@@ -2229,6 +2229,7 @@ static void wardriveTag(char* buf, size_t n, uint16_t& col) {
     const uint32_t r = Wardrive::written();
     if (st == Wardrive::SdState::NO_CARD)         { snprintf(buf, n, "NO CARD"); col = Theme::RED; }
     else if (st == Wardrive::SdState::LOW_MEMORY) { snprintf(buf, n, "WD MEM"); col = Theme::RED; }
+    else if (st == Wardrive::SdState::WRITE_ERROR) { snprintf(buf, n, "WD ERR"); col = Theme::RED; }
     else if (!talking)                            { snprintf(buf, n, "NO GPS"); col = Theme::RED; }
     else if (st == Wardrive::SdState::LOGGING) {
         if (r < 10000) snprintf(buf, n, "WD %lu", (unsigned long)r);
