@@ -32,7 +32,7 @@
 // the codec's I2S data in: it gets nothing.
 #if defined(ESP32) && !defined(CYD35) && !defined(AWOK) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(NM_CYD_C5) && !defined(TAB5)
 #define STATUS_LIGHT_HW 1
-#elif defined(WAVESHARE_C5)
+#elif defined(WAVESHARE_C5) || defined(WS_S3_35)   // WS_S3_35: no addressable LED on the Waveshare S3 3.5"
 #define STATUS_LIGHT_HW 0
 #elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8) && !defined(WS_C5_35))
 #define STATUS_LIGHT_HW 2
