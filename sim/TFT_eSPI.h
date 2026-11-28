@@ -606,6 +606,19 @@ public:
         if (!_parent || !_created) return;
         for (int32_t j = 0; j < _h; j++) _parent->copySpan(x, y + j, &_buf[(size_t)j * _w], _w);
     }
+    // The library's windowed push: only the (sx,sy,sw,sh) part of the
+    // buffer goes to (x,y). The Elecrow build's banded frame pushes its
+    // last, shorter band this way.
+    void pushSprite(int32_t x, int32_t y, int32_t sx, int32_t sy, int32_t sw, int32_t sh) {
+        if (!_parent || !_created) return;
+        if (sx < 0) { sw += sx; x -= sx; sx = 0; }
+        if (sy < 0) { sh += sy; y -= sy; sy = 0; }
+        if (sx + sw > _w) sw = _w - sx;
+        if (sy + sh > _h) sh = _h - sy;
+        if (sw <= 0 || sh <= 0) return;
+        for (int32_t j = 0; j < sh; j++)
+            _parent->copySpan(x, y + j, &_buf[(size_t)(sy + j) * _w + sx], sw);
+    }
 
     // Viewport support: main.cpp's CYD35 two-pass half-height render
     // path calls this to redirect drawing into the top/bottom half of a

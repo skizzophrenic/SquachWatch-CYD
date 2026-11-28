@@ -65,6 +65,17 @@ for (const id of ['installBtn', 'whiteScreenNote', 'elecrowGpsNote', 'versionNot
   'clockResult', 'clockDescription', 'clockHelp', 'clockGpsHelp',
   'identifyBtn', 'identifyResult']) ids[id] = new Element();
 select.appendChild = option => { option.parentNode = select; select.options.push(option); };
+// Lab builds arrive in a TEST BUILDS optgroup put at the top of the list.
+// A real select lists an optgroup's options in document order and keeps the
+// selected option selected, so the fake shifts selectedIndex to match.
+Object.defineProperty(select, 'firstChild', { get() { return this.options[0]; } });
+select.insertBefore = (node, ref) => {
+  const added = node.tagName === 'OPTGROUP' ? node.children : [node];
+  node.parentNode = select;
+  const at = ref ? Math.max(0, select.options.indexOf(ref)) : select.options.length;
+  select.options.splice(at, 0, ...added);
+  if (select.selectedIndex >= at) select.selectedIndex += added.length;
+};
 const fetched = [];
 let portRequests = 0;
 let pendingPort;
@@ -134,6 +145,11 @@ const pick = value => { select.value = value; select.dispatchEvent({ type: 'chan
   assert.equal(typeof ids.identifyBtn.listeners.click, 'function');
   await context.setBoardClock(); // A direct invocation must also avoid serial access.
   assert.equal(portRequests, 0);
+  // The flasher's own clock call after an install hands over the install's
+  // port; the Elecrow profile must not open it either.
+  let autoOpened = 0;
+  await context.setBoardClock(null, { port: { open: async () => { autoOpened++; } }, watch: false });
+  assert.equal(autoOpened, 0, 'the after-install clock call must leave the Elecrow port alone');
   ids.overclockChk.checked = true; // A stale tick cannot choose ordinary cyd-fast.
   ids.overclockChk.dispatchEvent({ type: 'change' });
   assert.equal(manifest(), kit);
@@ -178,6 +194,7 @@ const pick = value => { select.value = value; select.dispatchEvent({ type: 'chan
   // Lab options arrive asynchronously and must receive the same policy.
   const labKit = './manifest-lab-cyd-elecrow-gps.json';
   assert.ok(select.options.some(o => o.value === labKit));
+  assert.equal(select.options.find(o => o.value === labKit).parentNode.label, 'TEST BUILDS');
   pick(labKit);
   assert.equal(ids.clockBtn.disabled, true);
   assert.equal(ids.clockHelp.hidden, true);

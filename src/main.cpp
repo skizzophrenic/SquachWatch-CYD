@@ -8216,6 +8216,10 @@ static void cydGpsTick(uint32_t now) {
 #if defined(CYD_GPS_I2C)
         Serial.printf("[gps] status: I2C 0x50, %lu reads, %lu with no answer; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
                       (unsigned long)WsGps::cycles(), (unsigned long)WsGps::fails(),
+#elif defined(CYD_GPS_ELECROW)
+        // The fixed harness: one pin, one speed, owned by CydGpsUart.
+        Serial.printf("[gps] status: GPIO%d at %lu baud; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
+                      CydGpsUart::rxPin(), (unsigned long)CydGpsUart::baud(),
 #else
         Serial.printf("[gps] status: GPIO%d at %lu baud; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
                       (int)s_cydGpsPin, (unsigned long)s_cydGpsBaud,

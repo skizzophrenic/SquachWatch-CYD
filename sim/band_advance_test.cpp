@@ -24,9 +24,11 @@ int main() {
     uiAlertInit(panel, d);
     auto push = [](int, int) {};
     BandFrame::render(frame, 320, 240, TFT_BLACK,
-        [&](TFT_eSPI& t, bool advance) { uiAlertTick(t, 10000, engine, false, nullptr, nullptr, advance); }, push);
-    ck("alert background painted in both bands", backgroundCalls == 2);
-    ck("alert background advances once", backgroundAdvances == 1);
+        [&](TFT_eSPI& t, bool) { uiAlertTick(t, 10000, engine, false, nullptr, nullptr); }, push);
+    // The alert card no longer paints the animated background (upstream's
+    // alert skins), so nothing in it steps by the call: two passes are safe,
+    // as they are on cyd35.
+    ck("alert draws no stepping background in either band", backgroundCalls == 0);
     backgroundCalls = backgroundAdvances = 0;
     uiOutfitUnlockInit(panel, 0);
     BandFrame::render(frame, 320, 240, TFT_BLACK,
