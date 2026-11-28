@@ -8241,6 +8241,56 @@ static void chargeBacklight(uint8_t duty) {
 #endif
 }
 
+// The boards that read their cell through a divider (BOARD_BAT_ADC) show its
+// voltage under the time, refreshed every second while the screen is lit, so
+// the charge can be watched climbing and "full" seen rather than guessed.
+// Only the voltage: it is the one thing measured, and on the cable the charge
+// current lifts it, so a percentage read off it would run high.
+#if defined(BOARD_BAT_ADC)
+#define CHARGE_VOLTS 1
+#else
+#define CHARGE_VOLTS 0
+#endif
+
+#if CHARGE_VOLTS
+// Just the battery row, so the lit screen can refresh it without clearing
+// and redrawing the rest: TERMINAL MODE's four-segment cell at twice the size,
+// then the voltage. The segments come from the voltage table, so on the cable
+// they read a little high like everything else here; the voltage beside them
+// is the measured number. Red under 20%. No charging animation: with no
+// charger line, "charging" would be a guess.
+static uint32_t s_chargeVoltsAt = 0;
+static void chargeDrawVolts(uint32_t now, int w, int h) {
+    s_chargeVoltsAt = now;
+    const uint16_t mv = boardBatteryMv();
+    PANEL.fillRect(0, h / 2 - 10, w, 20, TFT_BLACK);
+    PANEL.setTextSize(2);
+    if (mv < 2500) {
+        PANEL.setTextDatum(MC_DATUM);
+        PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
+        PANEL.drawString("Battery: none", w / 2, h / 2);
+        PANEL.setTextDatum(TL_DATUM);
+        return;
+    }
+    const uint8_t pct = boardBatteryPct(mv);
+    const uint16_t c = pct < 20 ? Theme::RED : Theme::GREEN;
+    char v[8];
+    snprintf(v, sizeof v, "%u.%02uV", (unsigned)(mv / 1000), (unsigned)(mv % 1000 / 10));
+    const int cw = 38, ch = 14, nub = 2, gap = 8;
+    const int x = (w - (cw + nub + gap + (int)strlen(v) * 12)) / 2, y = h / 2 - ch / 2;
+    PANEL.drawRect(x, y, cw, ch, c);                       // the cell, two pixels thick
+    PANEL.drawRect(x + 1, y + 1, cw - 2, ch - 2, c);
+    PANEL.fillRect(x + cw, y + 4, nub, 6, c);              // its nub
+    const int lit = (pct + 24) / 25;                       // 1..4 for anything above 0
+    for (int k = 0; k < 4; k++)
+        PANEL.fillRect(x + 4 + k * 8, y + 4, 6, 6, k < lit ? c : Theme::blend(TFT_BLACK, TFT_WHITE, 60));
+    PANEL.setTextDatum(ML_DATUM);
+    PANEL.setTextColor(c, TFT_BLACK);
+    PANEL.drawString(v, x + cw + nub + gap, h / 2);
+    PANEL.setTextDatum(TL_DATUM);
+}
+#endif
+
 static void chargeDraw(uint32_t now) {
     s_chargeDrawnAt = now;
 #if !defined(FREENOVE_S3_35)
@@ -8274,25 +8324,37 @@ static void chargeDraw(uint32_t now) {
     panelShow();
     return;
 #endif
+#if CHARGE_VOLTS
+    const int up = 14, down = 14;             // room for the battery row between
+#else
+    const int up = 0, down = 0;
+#endif
     PANEL.setTextColor(Theme::CYAN, TFT_BLACK);
     PANEL.setTextSize(3);
-    PANEL.drawString("CHARGE MODE", w / 2, h / 2 - 50);
+    PANEL.drawString("CHARGE MODE", w / 2, h / 2 - 50 - up);
     PANEL.setTextColor(TFT_WHITE, TFT_BLACK);
     PANEL.setTextSize(2);
     snprintf(line, sizeof line, "Charging %luh %02lum", (unsigned long)(mins / 60), (unsigned long)(mins % 60));
-    PANEL.drawString(line, w / 2, h / 2 - 10);
+    PANEL.drawString(line, w / 2, h / 2 - 10 - up);
     PANEL.setTextSize(1);
     PANEL.setTextColor(Theme::blend(TFT_BLACK, TFT_WHITE, 170), TFT_BLACK);
     // Two lines, not one: at size 1 the sentence was 324 px, wider than a
     // portrait 240 px screen (and a landscape 320), and lost "Radios" and
     // "faster." off its ends.
-    PANEL.drawString("Radios and screen are off", w / 2, h / 2 + 20);
-    PANEL.drawString("so the battery fills faster.", w / 2, h / 2 + 32);
-    PANEL.drawString("About 4-6 hours from empty.", w / 2, h / 2 + 46);
+    PANEL.drawString("Radios and screen are off", w / 2, h / 2 + 20 + down);
+    PANEL.drawString("so the battery fills faster.", w / 2, h / 2 + 32 + down);
+#if CHARGE_VOLTS
+    PANEL.drawString("Full is about 4.20V.", w / 2, h / 2 + 46 + down);
+#else
+    PANEL.drawString("About 4-6 hours from empty.", w / 2, h / 2 + 46 + down);
+#endif
     PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
     PANEL.setTextSize(2);
-    PANEL.drawString("TAP TO WAKE UP", w / 2, h / 2 + 72);
+    PANEL.drawString("TAP TO WAKE UP", w / 2, h / 2 + 72 + down);
     PANEL.setTextDatum(TL_DATUM);
+#if CHARGE_VOLTS
+    chargeDrawVolts(now, w, h);
+#endif
 #if !defined(FREENOVE_S3_35)
     FramePush::busUnlock();
 #endif
@@ -8353,6 +8415,18 @@ static void chargeModeTick(uint32_t now) {
     // answer from the top of this tick put it straight back out.
     const bool litNow = s_chargeLitUntil && (int32_t)(s_chargeLitUntil - now) > 0;
     if (litNow && now - s_chargeDrawnAt > 30000) chargeDraw(now);
+#if CHARGE_VOLTS
+    else if (litNow && now - s_chargeVoltsAt >= 1000) {
+#if !defined(FREENOVE_S3_35)
+        FramePush::busLock();
+#endif
+        chargeDrawVolts(now, tft.width(), tft.height());
+#if !defined(FREENOVE_S3_35)
+        FramePush::busUnlock();
+#endif
+        panelShow();
+    }
+#endif
     if (!litNow && s_chargeLitUntil) { chargeBacklight(0); s_chargeLitUntil = 0; Serial.println("[charge] screen dark"); }
     // No light sleep here. It was tried (2026-09-29) and the chip sometimes
     // never woke from it -- the RTC watchdog reset the board after 5 h one
