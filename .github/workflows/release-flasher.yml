@@ -773,9 +773,12 @@ jobs:
             # esp32c5-* for the same reason: the C5's bootloader and boot_app0
             # were not in the list, and the first lab run after v1.28.0 failed
             # the check below instead of deploying a C5 install with two 404s.
+            # *-boot_app0.bin: the Tab5 ships its own (tab5-boot_app0.bin), and
+            # the first lab run after the Tab5 went public failed the check
+            # below for want of it (2026-11-28).
             gh release download "$LATEST" -D _site --clobber \
               -p '*-firmware.bin' -p 'manifest-*.json' -p 'esp32-*.bin' -p 'esp32s3-*.bin' -p 'esp32c5-*.bin' \
-              -p '*-partitions.bin' -p '*-bootloader.bin' -p '*-firmware.sig' || true
+              -p '*-partitions.bin' -p '*-bootloader.bin' -p '*-firmware.sig' -p '*-boot_app0.bin' || true
             # Every file a restored public manifest names must be here, or the
             # public page 404s on it. Fail the run rather than deploy that.
             python - <<'PY'
@@ -1012,7 +1015,7 @@ jobs:
             # rewriting at all.
             gh release download "$tag" -D "_site/$tag" \
               -p '*-bootloader.bin' -p '*-partitions.bin' \
-              -p '*-firmware.bin' -p 'manifest-*.json' -p 'esp32c5-boot_app0.bin' \
+              -p '*-firmware.bin' -p 'manifest-*.json' -p '*-boot_app0.bin' \
               || echo "::warning::could not fetch $tag; skipping it"
             # Releases from before Bluetooth updates have no otadata part in
             # their manifests. Rolling back to one over USB must still take
