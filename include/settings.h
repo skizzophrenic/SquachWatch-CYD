@@ -136,6 +136,7 @@ namespace Settings {
     void       setTab5Flip(bool on);
     bool       tab5Checked();
     void       markTab5Checked();
+    void       resetTab5Check();    // forget the answer and the flip: the check runs again
 #endif
 
     // Whether the RSSI/confidence primer (see DetectionInfo::

@@ -970,6 +970,10 @@ bool tab5Flip() { return s_tab5Flip; }
 void setTab5Flip(bool on) { s_tab5Flip = on; s_prefs.putBool("t5flip", on); }
 bool tab5Checked() { return s_tab5Checked; }
 void markTab5Checked() { s_tab5Checked = true; s_prefs.putBool("t5chk", true); }
+void resetTab5Check() {
+    s_tab5Checked = false; s_prefs.putBool("t5chk", false);
+    s_tab5Flip = false;    s_prefs.putBool("t5flip", false);
+}
 #endif
 
 bool infoPrimerShown() { return s_infoPrimerShown; }
