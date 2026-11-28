@@ -128,6 +128,16 @@ namespace Settings {
     bool       colorChecked();
     void       markColorChecked();
 
+#if defined(TAB5)
+    // The Tab5's SCREEN CHECK (main.cpp, runTab5ScreenCheck): whether the
+    // picture is turned half a turn (some units show ours upside down), and
+    // whether the check has been finished. Both survive a reboot.
+    bool       tab5Flip();
+    void       setTab5Flip(bool on);
+    bool       tab5Checked();
+    void       markTab5Checked();
+#endif
+
     // Whether the RSSI/confidence primer (see DetectionInfo::
     // rssiConfidencePrimer()) has ever been shown -- gates it to
     // appear exactly once, the first time anyone taps MORE INFO on a

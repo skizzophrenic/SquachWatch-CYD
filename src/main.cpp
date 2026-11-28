@@ -2812,9 +2812,9 @@ static bool readTouchRaw(int16_t& a, int16_t& b) {
     a = (int16_t)x; b = (int16_t)y;
     return true;
 #elif defined(TAB5)
-    uint16_t x, y;
+    int16_t x, y;
     if (!Tab5Touch::read(x, y)) return false;
-    a = (int16_t)x; b = (int16_t)y;
+    a = x; b = y;
     return true;
 #elif defined(WAVESHARE_C5)
     uint16_t x, y;
@@ -3525,6 +3525,173 @@ static void runTouchCalibration() {
     // than the screen timeout came back to a screen already dimmed.
     lastTouch = millis();
 }
+
+#if defined(TAB5)
+// ---- Tab5 SCREEN CHECK -------------------------------------------------------
+// A user's Tab5 (2026-11-28) showed our picture upside down where M5Stack's
+// own firmware is upright, and its taps did nothing useful; ours, an ST7123
+// unit, is upright and lines up. M5Stack ships three panels and touch chips
+// in the Tab5, and we only have the one, so this asks the unit itself:
+//   1. TAP THE BOX. A tap inside it means the touch already lines up; one
+//      anywhere else runs the five-target touch calibration, which fits any
+//      mapping the chip has, swapped or mirrored axes included.
+//   2. Is this text the right way up? NO turns the picture and the touch
+//      half a turn together (Tab5Panel::setFlip), and asks again.
+// Runs once on first boot (Settings::tab5Checked()) and from SETTINGS >
+// SCREEN CHECK. The bottom line shows what M5GFX found and, after a tap, the
+// reading: one photo of it says which unit this is and what its touch reads.
+static void t5Text(const char* s, int y, uint8_t size, uint16_t col) {
+    tft.setTextFont(1);
+    tft.setTextSize(size);
+    // No background colour: TFT_eSPI draws size-1 text with one through its
+    // bus macros, which skip Tab5TFT; without one it goes through drawPixel.
+    tft.setTextColor(col);
+    tft.setCursor((tft.width() - tft.textWidth(s)) / 2, y);
+    tft.print(s);
+}
+
+static void t5Button(int x, int y, int w, int h, const char* label, uint16_t col) {
+    tft.drawRoundRect(x, y, w, h, 10, col);
+    tft.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 9, col);
+    tft.drawRoundRect(x + 2, y + 2, w - 4, h - 4, 8, col);
+    tft.setTextFont(1);
+    tft.setTextSize(3);
+    tft.setTextColor(col);
+    tft.setCursor(x + (w - tft.textWidth(label)) / 2, y + (h - 24) / 2);
+    tft.print(label);
+}
+
+static void t5Info(const char* reading) {
+    char line[80];
+    snprintf(line, sizeof line, "SCREEN %s  TOUCH %s  CHIP %s%s",
+             Tab5Panel::panelName(), Tab5Panel::touchName(), Tab5Panel::chipRev(),
+             Tab5Panel::flipped() ? "  FLIPPED" : "");
+    tft.fillRect(0, tft.height() - 34, tft.width(), 34, Theme::BG);
+    t5Text(line, tft.height() - 14, 1, Theme::CYAN);
+    if (reading && *reading) t5Text(reading, tft.height() - 30, 1, Theme::WHITE);
+}
+
+// Waits for a tap and where it landed on the screen, through the touch
+// mapping in use. False after timeoutMs with nothing.
+static bool t5WaitTap(uint32_t timeoutMs, float& sx, float& sy, int16_t& ra, int16_t& rb) {
+    int16_t a, b;
+    uint32_t t0 = millis();
+    while (readTouchRaw(a, b) && millis() - t0 < 3000) delay(10);   // the last finger off first
+    t0 = millis();
+    while (!readTouchRaw(a, b)) {
+        if (millis() - t0 > timeoutMs) return false;
+        delay(10);
+    }
+    delay(60);   // a moment in, where a capacitive reading has settled
+    int16_t a2, b2;
+    if (readTouchRaw(a2, b2)) { a = a2; b = b2; }
+    ra = a; rb = b;
+    TouchFit::toScreen(s_touchFit, a, b, screenRotation, sx, sy);
+    t0 = millis();
+    while (readTouchRaw(a2, b2) && millis() - t0 < 3000) delay(10);
+    return true;
+}
+
+static void t5Mark(float sx, float sy, uint16_t col) {
+    const int x = (int)sx, y = (int)sy;
+    if (x < 0 || y < 0 || x >= tft.width() || y >= tft.height()) return;
+    tft.drawLine(x - 10, y - 10, x + 10, y + 10, col);
+    tft.drawLine(x - 10, y + 10, x + 10, y - 10, col);
+    tft.drawCircle(x, y, 12, col);
+}
+
+static void runTab5ScreenCheck(bool fromSettings) {
+    const int w = tft.width();
+    char reading[64] = "";
+    auto done = [&]() {
+        tft.fillScreen(Theme::BG);
+        Tab5Blit::invalidate();
+        FramePush::invalidate();
+        lastTouch = millis();
+    };
+    Serial.printf("[tab5] SCREEN CHECK (%s): screen %s, touch %s, chip %s, %s\n",
+                  fromSettings ? "settings" : "first boot", Tab5Panel::panelName(),
+                  Tab5Panel::touchName(), Tab5Panel::chipRev(), Tab5Panel::flipped() ? "flipped" : "not flipped");
+
+    // 1. Does a tap land where it is aimed?
+    bool touchOk = false;
+    for (int round = 0; round < 3 && !touchOk; round++) {
+        tft.fillScreen(Theme::BG);
+        t5Text("SCREEN CHECK", 20, 3, Theme::CYAN);
+        t5Text(round ? "Once more: tap the box." : "Tap inside the box.", 56, 2, Theme::WHITE);
+        const int bx = 70, by = 110, bw = 190, bh = 120;
+        t5Button(bx, by, bw, bh, "TAP HERE", Theme::GREEN);
+        t5Text("No tap for 30 s: carries on", 250, 1, Theme::WHITE);
+        t5Info(reading);
+        float sx, sy; int16_t ra, rb;
+        if (!t5WaitTap(30000, sx, sy, ra, rb)) {
+            Serial.println("[tab5] screen check: no tap in 30 s, asking again next boot");
+            done();
+            return;
+        }
+        touchOk = sx >= bx - 30 && sx < bx + bw + 30 && sy >= by - 30 && sy < by + bh + 30;
+        snprintf(reading, sizeof reading, "TAP READ %d,%d  LANDED %d,%d  %s",
+                 (int)ra, (int)rb, (int)sx, (int)sy, touchOk ? "OK" : "OFF");
+        Serial.printf("[tab5] screen check tap: raw %d,%d -> screen %.0f,%.0f (%s)\n",
+                      (int)ra, (int)rb, sx, sy, touchOk ? "in the box" : "missed");
+        t5Mark(sx, sy, touchOk ? Theme::GREEN : Theme::AMBER);
+        t5Info(reading);
+        delay(1200);
+        if (!touchOk && round < 2) {
+            tft.fillScreen(Theme::BG);
+            t5Text("TOUCH IS OFF", 110, 3, Theme::AMBER);
+            t5Text("Next: tap each target as it shows.", 160, 2, Theme::WHITE);
+            t5Info(reading);
+            delay(2500);
+            runTouchCalibration();
+        }
+    }
+    if (!touchOk) {
+        tft.fillScreen(Theme::BG);
+        t5Text("TOUCH STILL OFF", 110, 3, Theme::AMBER);
+        t5Text("A photo of this screen helps.", 160, 2, Theme::WHITE);
+        t5Info(reading);
+        Serial.println("[tab5] screen check: touch still off, asking again next boot");
+        delay(8000);
+        done();
+        return;
+    }
+
+    // 2. Which way up is the picture?
+    for (int q = 0; q < 6; q++) {
+        tft.fillScreen(Theme::BG);
+        t5Text("SCREEN CHECK", 20, 3, Theme::CYAN);
+        t5Text(q ? "And now? Right way up?" : "Is this text the right way up?", 70, 2, Theme::WHITE);
+        const int yb = 140, hb = 90, wb = 250;
+        t5Button(40, yb, wb, hb, "YES", Theme::GREEN);
+        t5Button(w - 40 - wb, yb, wb, hb, "NO, FLIP", Theme::AMBER);
+        t5Info(reading);
+        float sx, sy; int16_t ra, rb;
+        if (!t5WaitTap(30000, sx, sy, ra, rb)) {
+            Serial.println("[tab5] screen check: no answer, asking again next boot");
+            done();
+            return;
+        }
+        if (sy < yb - 20 || sy > yb + hb + 20) continue;   // between the buttons: ask again
+        if (sx < w / 2) {
+            Settings::markTab5Checked();
+            Serial.printf("[tab5] screen check done: %s\n", Tab5Panel::flipped() ? "flipped" : "as built");
+            tft.fillScreen(Theme::BG);
+            t5Text("SCREEN SET", 130, 3, Theme::GREEN);
+            t5Text("SETTINGS > SCREEN CHECK runs this again.", 180, 1, Theme::WHITE);
+            delay(1500);
+            done();
+            return;
+        }
+        const bool flip = !Tab5Panel::flipped();
+        Tab5Panel::setFlip(flip);
+        Settings::setTab5Flip(flip);
+        Tab5Blit::invalidate();
+        Serial.printf("[tab5] screen check: picture %s\n", flip ? "flipped" : "back as built");
+    }
+    done();
+}
+#endif
 
 static void enterBoot() {
     state = AppState::BOOT;
@@ -6297,6 +6464,10 @@ void setup() {
     // ST7796U and will lock up an ST7789 panel; do not re-add it unless
     // we confirm the panel is actually ST7796.
     tft.setRotation(screenRotation);
+#if defined(TAB5)
+    // Half a turn round if the SCREEN CHECK said so, before the first frame.
+    Tab5Panel::setFlip(Settings::tab5Flip());
+#endif
     {
         // The short side decides it, so it holds in every rotation.
         const int sw = tft.width(), sh = tft.height();
@@ -6807,6 +6978,9 @@ void setup() {
     // would only replace an exact mapping with a hand-aimed one. SETTINGS
     // can still run it.
     Serial.println("Touch: the panel reports pixels; no calibration needed.");
+#endif
+#if defined(TAB5)
+    if (!Settings::tab5Checked()) runTab5ScreenCheck(false);
 #endif
 
     // Seed the PRNG so the digital rain starts in a fresh-looking state
@@ -10852,7 +11026,11 @@ void loop() {
                     if (ct == SettingsConfirmTap::CONFIRM) {
                         uiSettingsSetConfirm(SettingsRow::NONE);
                         if (pending == SettingsRow::CALIBRATE) {
+#if defined(TAB5)
+                            runTab5ScreenCheck(true);
+#else
                             runTouchCalibration();
+#endif
                             enterSettings();
                         } else if (pending == SettingsRow::RESET_STATS) {
                             engine.resetLifetime();

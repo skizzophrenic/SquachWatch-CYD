@@ -54,14 +54,17 @@ inline uint32_t pairHash(const uint8_t* p, int32_t stride, int32_t h, bool two) 
 // staging row. Panel row Y = (y + r) * SCALE + s for s in 0..SCALE-1 lands at
 // native x = 719 - Y; the SCALE native pixels of one logical pixel are
 // adjacent, so with SCALE 2 they are one word at index 359 - (y + r).
-inline void expandCol(const uint8_t* src, int32_t w, int32_t h, int32_t fx, int32_t y) {
+// Half a turn round (Tab5Panel::flipped()): logical (X, Y) is panel
+// (1279 - X, 719 - Y), so native (Y, 1279 - X): the word index is ly itself
+// and the column lands on native rows counted from the bottom.
+inline void expandCol(const uint8_t* src, int32_t w, int32_t h, int32_t fx, int32_t y, bool flip) {
     memset(s_stage, 0, sizeof s_stage);
     const uint8_t* p = src + fx;
     for (int32_t r = 0; r < h; r++) {
         const int32_t ly = y + r;
         if (ly < 0 || ly >= TAB5_LOGICAL_H) continue;
         const uint32_t c = s_lut[p[(size_t)r * w]];
-        s_stage[(TAB5_NATIVE_W / TAB5_SCALE - 1) - ly] = c | (c << 16);
+        s_stage[flip ? ly : (TAB5_NATIVE_W / TAB5_SCALE - 1) - ly] = c | (c << 16);
     }
 }
 
@@ -91,6 +94,7 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
     // Every 64th push goes out whole, so a hash collision cannot leave a
     // wrong column on the panel for the rest of the session.
     const bool full = !s_valid || (s_pushCount % 64) == 0;
+    const bool flip = Tab5Panel::flipped();
     s_pushCount++;
 
     uint8_t* const fb = reinterpret_cast<uint8_t*>(Tab5Panel::frameBuffer());
@@ -111,10 +115,11 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
         for (int32_t c = fx; c < fx + (two ? 2 : 1); c++) {
             const int32_t lx = x + c;
             if (lx < 0 || lx >= TAB5_LOGICAL_W) continue;
-            expandCol(src, w, h, c, y);
-            const int32_t ny0 = lx * TAB5_SCALE;
-            if (runRows && runStart + runRows != ny0) flush();
-            if (runRows == 0) runStart = ny0;
+            expandCol(src, w, h, c, y, flip);
+            const int32_t ny0 = (flip ? (TAB5_LOGICAL_W - 1 - lx) : lx) * TAB5_SCALE;
+            // A run of written rows grows down the buffer, or (flipped) up it.
+            if (runRows && (flip ? ny0 + TAB5_SCALE != runStart : runStart + runRows != ny0)) flush();
+            if (runRows == 0 || flip) runStart = ny0;
             for (int s = 0; s < TAB5_SCALE; s++)
                 memcpy(fb + (size_t)(ny0 + s) * lineBytes, s_stage, TAB5_NATIVE_W * 2);
             runRows += TAB5_SCALE;
