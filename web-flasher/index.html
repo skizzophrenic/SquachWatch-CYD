@@ -690,6 +690,8 @@
   .tile-group{margin:12px 0 6px;font-family:'VT323', monospace;font-size:0.95rem;letter-spacing:0.08em;color:var(--vapor-pink)}
   .tile-group.lab{color:var(--vapor-yellow)}
   .lab-warn{margin:0 0 8px;font-size:13px;color:var(--vapor-yellow);opacity:.85}
+  .normal-toggle{margin:16px 0 4px;padding:7px 12px;background:transparent;color:var(--vapor-blue);border:1px dashed var(--vapor-blue);border-radius:6px;font-family:'VT323', monospace;font-size:1rem;letter-spacing:.06em;cursor:pointer}
+  .normal-toggle:hover{color:#fff;border-color:#fff}
   .tile-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
   .tile{display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer;padding:9px 10px;background:var(--bg);color:#fff;border:1px solid var(--purple);border-radius:8px;font-family:'Share Tech Mono', monospace;transition:border-color .15s, box-shadow .15s}
   .tile:hover{border-color:var(--vapor-pink)}
@@ -1680,7 +1682,7 @@
         //
         // One per board the release workflow's lab branch publishes. A
         // named lab run (the "label" input) puts its name in each one.
-        ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
+        var labs = ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
          './manifest-lab-cyd-ili9341.json', './manifest-lab-cyd-ili9341-fast.json',
          './manifest-lab-rlphantom-r.json', './manifest-lab-freenove32.json',
          './manifest-lab-twatch-s3.json', './manifest-lab-freenove-s3.json', './manifest-lab-freenove-s3-35.json',
@@ -1688,17 +1690,41 @@
          './manifest-lab-cyd35-fast.json', './manifest-lab-nm-cyd-c5.json', './manifest-lab-marauder-v8.json',
          './manifest-lab-cyd35c-fast.json', './manifest-lab-sticks3.json',
          './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json',
-         './manifest-lab-tab5.json'].forEach(function (path) {
-          fetch(path, { cache: 'no-store' })
+         './manifest-lab-tab5.json'].map(function (path) {
+          return fetch(path, { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (m) {
-              if (!m) return;
-              var o = document.createElement('option');
-              o.value = path;
-              o.textContent = (m.name || 'LAB — development build') + (m.version ? '  (' + m.version + ')' : '');
-              select.appendChild(o);
-            })
-            .catch(function () { /* not deployed; nothing to add */ });
+            .then(function (m) { return m ? { path: path, m: m } : null; })
+            .catch(function () { return null; /* not deployed; nothing to add */ });
+        });
+        // All at once, in this order, in a TEST BUILDS group at the TOP of
+        // the list, so on this page they come first and the released builds
+        // are the ones you have to go looking for.
+        Promise.all(labs).then(function (found) {
+          found = found.filter(Boolean);
+          if (!found.length) return;
+          var keep = select.options[select.selectedIndex];
+          var g = document.createElement('optgroup');
+          g.label = 'TEST BUILDS';
+          found.forEach(function (f) {
+            var o = document.createElement('option');
+            o.value = f.path;
+            o.textContent = (f.m.name || 'LAB — development build') + (f.m.version ? '  (' + f.m.version + ')' : '');
+            g.appendChild(o);
+          });
+          select.insertBefore(g, select.firstChild);
+          if (keep) keep.selected = true;
+          // ?lab=1&board=tab5 opens with that board's test build picked:
+          // the link to send a tester, so there is nothing to choose wrong.
+          var want = (window.location.search.match(/[?&]board=([a-z0-9-]+)/) || [])[1];
+          if (want) {
+            for (var i = 0; i < select.options.length; i++) {
+              if (select.options[i].value === './manifest-lab-' + want + '.json') {
+                select.selectedIndex = i;
+                applySelection('board');
+                break;
+              }
+            }
+          }
         });
       }
     } catch (e) { /* location unavailable in some embeddings */ }
@@ -2401,6 +2427,10 @@
     return { name: d[0], code: d.slice(1).join(' \u2014 '), tag: tag };
   }
 
+  // On ?lab=1 the released builds fold away under a button, so a tester
+  // does not install one by mistake. Kept across re-renders.
+  var showNormal = false;
+
   function render() {
     host.textContent = '';
     var groups = [], byLabel = {};
@@ -2410,17 +2440,36 @@
       if (!byLabel[label]) { byLabel[label] = []; groups.push(label); }
       byLabel[label].push(o);
     });
+    var hasLab = groups.indexOf('TEST BUILDS') >= 0;
+    var target = host, fold = null;
+    if (hasLab) {
+      groups.splice(groups.indexOf('TEST BUILDS'), 1);
+      groups.unshift('TEST BUILDS');
+    }
     groups.forEach(function (label) {
       var lab = label === 'TEST BUILDS';
+      if (hasLab && !lab && !fold) {
+        fold = document.createElement('div');
+        var t = document.createElement('button');
+        t.type = 'button';
+        t.className = 'normal-toggle';
+        t.textContent = showNormal ? 'HIDE THE RELEASED BUILDS' : 'SHOW THE RELEASED BUILDS';
+        t.setAttribute('aria-expanded', showNormal ? 'true' : 'false');
+        t.addEventListener('click', function () { showNormal = !showNormal; render(); });
+        host.appendChild(t);
+        fold.hidden = !showNormal;
+        host.appendChild(fold);
+        target = fold;
+      }
       var h = document.createElement('div');
       h.className = 'tile-group' + (lab ? ' lab' : '');
       h.textContent = label;
-      host.appendChild(h);
+      target.appendChild(h);
       if (lab) {
         var w = document.createElement('p');
         w.className = 'lab-warn';
-        w.textContent = 'Unreleased builds for testing. They may be broken; the normal list above is the safe choice.';
-        host.appendChild(w);
+        w.textContent = 'Unreleased builds for testing. Pick your board here. The released builds are folded away below.';
+        target.appendChild(w);
       }
       var row = document.createElement('div');
       row.className = 'tile-row';
@@ -2453,7 +2502,7 @@
         });
         row.appendChild(b);
       });
-      host.appendChild(row);
+      target.appendChild(row);
     });
     sync();
   }
@@ -2465,7 +2514,13 @@
       b.setAttribute('aria-checked', Number(b.dataset.optionIndex) === select.selectedIndex ? 'true' : 'false');
     });
     var o = select.options[select.selectedIndex];
-    if (picked) picked.textContent = o ? ('Installing for: ' + parts(o.textContent).name) : '';
+    if (picked) {
+      var nm = o ? parts(o.textContent).name : '';
+      var lm = o && /manifest-lab-/.test(o.value) &&
+               o.textContent.replace(/\s+/g, ' ').trim().match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)/);
+      if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
+      picked.textContent = o ? ('Installing for: ' + nm) : '';
+    }
   }
 
   render();
