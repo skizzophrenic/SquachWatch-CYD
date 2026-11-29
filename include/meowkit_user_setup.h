@@ -33,19 +33,18 @@
 #define LOAD_FONT4
 #define SMOOTH_FONT
 
-// SPI mode 0, as the maker runs this panel. TFT_eSPI picks mode 3 for every
-// ST7789 otherwise, and with the chip select held low for good that is fatal:
-// mode 3's clock idles HIGH, so setting the bus up gives the panel one stray
-// rising edge, and every command after it arrives a bit out of step -- a lit
-// but black screen, seen on the unit 2026-11-29. Mode 0 idles low, like the
-// pin before the bus takes it.
-#define TFT_SPI_MODE SPI_MODE0
-
-// 40 MHz for the bring-up: pins 40/41 go through the GPIO matrix (the T-Deck
-// runs these same two pins at 40). The maker's firmware writes at 80; try
-// -DSPI_FREQUENCY=80000000 once the picture is known good.
+// TFT_eSPI's own SPI mode for an ST7789 (mode 3) and 80 MHz, the maker's
+// write clock. This is what the unit showed a picture on (2026-11-29); a
+// clean build with mode 0 at 40 MHz gave a lit but black panel. The working
+// image had been built incrementally, and PlatformIO does not recompile
+// TFT_eSPI when this force-included header changes -- so after editing
+// anything here, delete .pio/build/meowkit before building, or the library
+// keeps the old settings and the test proves nothing.
+// What the black screen actually needed was the chip select taken low only
+// once the SPI bus is up, and the panel initialised again after it
+// (MeowKit::panelSelect(), main.cpp).
 #ifndef SPI_FREQUENCY
-#define SPI_FREQUENCY         40000000
+#define SPI_FREQUENCY         80000000
 #endif
 #define SPI_READ_FREQUENCY    16000000
 
