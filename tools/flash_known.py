@@ -70,6 +70,16 @@ BOARDS = {
     # the serial number. Its factory image was read off first
     # (sim/out/tdeck_plus/tdeck_plus_factory.bin). Bring-up began 2026-10-12.
     "30:ed:a0:a5:c3:f8": ("tdeck-plus",  "LilyGo T-Deck Plus, ESP32-S3, native USB"),
+    # The retail MeowKit (MeowKit-S3, the Kickstarter unit): ESP32-S3-WROOM-1-
+    # N16R8, ST7789 320x240, FT6336, AXP173, PCA9557. Its USB-C goes to a
+    # small hub with a CH340K on it as well; the CH340K is NOT the way in --
+    # the S3's own USB is, and only in download mode (BOOT held through the
+    # back while power is pressed): then it enumerates with its MAC as the
+    # serial. Its maker's v1.0.4 was read off whole first
+    # (sim/out/meowkit/meowkit_v104_factory.bin). Bring-up began 2026-11-29.
+    # The OLD prototype MeowKit (94:a9:90:2f:ac:18) is a different board and
+    # is deliberately not listed.
+    "98:c3:77:a7:a0:58": ("meowkit",     "MeowKit-S3 (retail), ESP32-S3, native USB in download mode"),
     # M5Stack Tab5: ESP32-P4 with an ESP32-C6 radio over SDIO (esp-hosted),
     # 1280x720 MIPI-DSI, ST7123 panel+touch on this unit. Native USB with its
     # MAC as the serial number. Refused here on purpose from 2026-09-29 until

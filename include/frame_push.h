@@ -53,6 +53,10 @@ class TFT_eSPI;
 #elif defined(ARDUINO_ARCH_ESP32) && (defined(FREENOVE_S3) || defined(TDECK_PLUS))
   // The T-Deck Plus takes the Freenove S3's route: the same chip, an SPI
   // panel, and pushSprite() cost it 40 of every 48 ms (measured 2026-10-12).
+  // NOT the MeowKit (yet): its panel's chip select is an expander pin held
+  // low, and on this route every frame went nowhere -- the panel lit and
+  // black, while TFT_eSPI's own drawing (the touch calibration) showed fine
+  // (2026-11-29). It stays on pushSprite() until that is understood.
   #define SQW_FRAME_PUSH    1
   #define SQW_PUSH_DMA_ONLY 1
   #define SQW_PUSH_QSPI     0

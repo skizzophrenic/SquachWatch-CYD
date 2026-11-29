@@ -31,6 +31,9 @@
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "clock.h"
+#if defined(MEOWKIT)
+#include "meowkit_board.h"
+#endif
 
 namespace Sound {
 
@@ -59,6 +62,13 @@ static const int PIN_AMP = -1;
 static const int PIN_MCK = -1, PIN_BCK = 7, PIN_WS = 5, PIN_DOUT = 6;
 static const int PIN_AMP = -1;
 #define SOUND_NO_CODEC 1
+#elif defined(MEOWKIT)
+// The MeowKit-S3: an ES8311 at 0x18 on the shared I2C bus with a master
+// clock, like the Freenove's, into an NS4150B amp whose enable is the PCA9557
+// expander's IO3 (high to play), not a GPIO (see amp()). I2S from the
+// maker's pin map: MCK 15, BCK 14, WS 13, DOUT 16.
+static const int PIN_MCK = 15, PIN_BCK = 14, PIN_WS = 13, PIN_DOUT = 16;
+static const int PIN_AMP = -1;
 #elif defined(WS_C5_35)
 // Waveshare C5 3.5": ESP32-C5 -> I2S -> ES8311 (0x18 on the shared touch bus)
 // -> NS4150B amp -> onboard speaker. NO external MCLK net: the codec clocks off
@@ -296,6 +306,9 @@ static void amp(bool on) {
     Wire.write(0x11); Wire.write(v);
     Wire.endTransmission();
 }
+#elif defined(MEOWKIT)
+// The expander's IO3, over I2C (meowkit_board.cpp keeps its output byte).
+static void amp(bool on) { MeowKit::amp(on); }
 #else
 static void amp(bool on) { if (PIN_AMP >= 0) digitalWrite(PIN_AMP, (on == s_ampLow) ? LOW : HIGH); }
 #endif

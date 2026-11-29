@@ -43,7 +43,7 @@ static bool        s_pocketNoteShown = false;
 // And on the T-Deck: a keyboard under the screen has exactly one way up.
 // And on the Tab5 for now: the blit turns the frame landscape and has no
 // portrait mapping yet (tab5_board.h).
-#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5)
+#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5) || defined(MEOWKIT)
 static const bool DEFAULT_ROTATION_LOCK = true;
 #else
 static const bool DEFAULT_ROTATION_LOCK = false;
@@ -77,6 +77,10 @@ static bool        s_deskFullVisit = false;   // one visitor: the whole visit, n
 // one step round from that with its crown on the right (LilyGo's default).
 #if defined(TWATCH_S3)
 static const uint8_t DEFAULT_ROTATION = 2;
+#elif defined(MEOWKIT)
+// Landscape with the joystick on the left is rotation 3 on this panel (the
+// maker's own firmware runs it there).
+static const uint8_t DEFAULT_ROTATION = 3;
 #elif defined(CROWPANEL7) || defined(TAB5)
 static const uint8_t DEFAULT_ROTATION = 0;   // the panel is landscape as wired (the Tab5: as blitted)
 #else
@@ -653,8 +657,8 @@ void load() {
     s_alertSunset    = s_prefs.getBool("asunset", true);
     s_rotation = s_prefs.getUChar("rot", DEFAULT_ROTATION);
     if (s_rotation > 3) s_rotation = DEFAULT_ROTATION;
-#if defined(TDECK_PLUS)
-    s_rotation = DEFAULT_ROTATION;   // landscape, keyboard down: the one way the T-Deck is held
+#if defined(TDECK_PLUS) || defined(MEOWKIT)
+    s_rotation = DEFAULT_ROTATION;   // landscape: the one way the T-Deck (keyboard down) and the MeowKit (controls either side) are held
 #endif
     s_backgroundLocked = s_prefs.getBool("bglock", false);
     s_deskBg = s_prefs.getUChar("deskBg", 255);

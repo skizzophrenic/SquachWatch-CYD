@@ -23,7 +23,7 @@
 #if defined(ESP32)
 // The card is SD_MMC on the Freenove S3 boards (sd_log.cpp mounts it there)
 // and SPI SD everywhere else.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT)
 #include <SD_MMC.h>
 #define WD_CARD SD_MMC
 #else

@@ -34,7 +34,7 @@
 #define STATUS_LIGHT_HW 1
 #elif defined(WAVESHARE_C5)
 #define STATUS_LIGHT_HW 0
-#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8) && !defined(WS_C5_35))
+#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8) && !defined(WS_C5_35))
 #define STATUS_LIGHT_HW 2
 // Not the Waveshare C5 3.5": its GPIO27 is the I2C SDA line (touch, expander,
 // codec, RTC, PMU, IMU all sit on it), NOT a WS2812. A neopixel write there
@@ -72,6 +72,8 @@ static const uint8_t PIN_ACT = 28;
 static const uint8_t PIN_WS2812 = 27;
 #elif defined(FREENOVE_S3_35)
 static const uint8_t PIN_WS2812 = 40;   // the 3.5", per Freenove's LED sketch
+#elif defined(MEOWKIT)
+static const uint8_t PIN_WS2812 = 38;   // the MeowKit's one WS2812
 #else
 static const uint8_t PIN_WS2812 = 42;
 #endif
