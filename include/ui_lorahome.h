@@ -23,7 +23,7 @@
 #include "lora_pkt.h"
 
 enum class LoraHomeHit : uint8_t { NONE = 0, CHAT_MESHTASTIC, CHAT_MESHCORE, SWITCH, CHATS, BACK,
-                                   TAB_MESHTASTIC, TAB_MESHCORE, SETTINGS, CHANNEL, TAB_DMS, CHAT_DMS, RADAR_DOT };
+                                   TAB_MESHTASTIC, TAB_MESHCORE, SETTINGS, CHANNEL, TAB_DMS, CHAT_DMS, RADAR_DOT, COMPOSE };
 
 void        uiLoraHomeInit(TFT_eSPI& t);
 void        uiLoraHomeTick(TFT_eSPI& t, uint32_t now);
@@ -49,3 +49,8 @@ uint8_t     uiLoraHomeNet();
 // The keyboard while the page is up: printable keys type, '\b' deletes,
 // '\n' sends what is typed on the switch's network.
 void        uiLoraHomeKey(char c, uint32_t now);
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraHomeEditText(TFT_eSPI& t);
+void uiLoraHomeFinishText(bool save, uint32_t now);
+#endif

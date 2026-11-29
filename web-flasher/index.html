@@ -819,6 +819,7 @@
       <option value="./manifest-freenove-s3-35.json">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
       <option value="./manifest-crowpanel7.json">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build.">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS (BETA)</option>
+      <option value="./manifest-wio-tracker-l2-pro.json" data-ocnote="The L2 Pro display runs at 40 MHz.">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       </optgroup>
       <optgroup label="ESP32-C5 BOARDS">
       <option value="./manifest-nm-cyd-c5.json" data-ocnote="The C5 runs its panel at its own full speed; there is no slower build.">RockBase NM-CYD-C5 2.8&quot; &mdash; ESP32-C5, RISC-V (BETA)</option>
@@ -907,14 +908,14 @@
           <button id="wigleSendBtn" class="identify-btn">[ UPLOAD FILES ]</button>
           <button id="wigleKeyBtn" class="identify-btn">[ SEND KEY TO MY BOARD ]</button>
         </div>
-        <p class="tool-desc">The name and token go only to wigle.net, and to your board over the cable. SEND KEY is for the boards that upload on their own: T-Deck Plus, T-Watch S3 Plus, and the Freenove S3 GPS builds. They then have UPLOAD NOW and AUTO UPLOAD under SETTINGS &gt; WARDRIVE.</p>
+        <p class="tool-desc">The name and token go only to wigle.net, and to your board over the cable. SEND KEY is for the boards that upload on their own: Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus, and the Freenove S3 GPS builds. They then have UPLOAD NOW and AUTO UPLOAD under SETTINGS &gt; WARDRIVE.</p>
       </div>
       <div class="identify-result" id="wigleUpResult"></div>
     </div>
       <details class="advanced">
         <summary>More about these tools</summary>
     <p class="browser-note"><strong>Download WiGLE File</strong> is for a T-Watch S3 Plus with WARDRIVE on (WATCH SETTINGS): it saves every network and device the watch logged, with where, as a WiGLE file. The log stays on the watch until you clear it.</p>
-    <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the watch's download, or the <code>wigle-*.csv</code> files a CYD, Cardputer or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
+    <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the watch's download, or the <code>wigle-*.csv</code> files a CYD, Cardputer or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
     <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. Installing from this page does it for you once the board reaches its main screen, so keep the page open for a moment after it says done. A T-Watch keeps the time from then on, even through a flat battery.</p>
       </details>
     </section>
@@ -1544,7 +1545,7 @@
       'freenove32': '3.2" Freenove', 'cyd32c': '3.2" CYD', 'cyd35-fast': '3.5" CYD', 'cyd35c-fast': '3.5" CYD',
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
       'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
-      'tdeck-plus': 'T-Deck', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
+      'tdeck-plus': 'T-Deck', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
       'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5'
     };
     var box = document.getElementById('wild');
@@ -1689,7 +1690,7 @@
          './manifest-lab-crowpanel7.json', './manifest-lab-cyd32c.json',
          './manifest-lab-cyd35-fast.json', './manifest-lab-nm-cyd-c5.json', './manifest-lab-marauder-v8.json',
          './manifest-lab-cyd35c-fast.json', './manifest-lab-sticks3.json',
-         './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json',
+         './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json', './manifest-lab-wio-tracker-l2-pro.json',
          './manifest-lab-tab5.json'].map(function (path) {
           return fetch(path, { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
@@ -1880,6 +1881,7 @@
       { re: /FNK0?104/,             v: './manifest-freenove-s3-40mhz.json', say: 'That’s the Freenove ESP32-S3 2.8" (BETA). Selected below.' },
       { re: /CROWPANEL|CROW/,       v: './manifest-crowpanel7.json',  say: 'That’s the CrowPanel 7" (BETA). Selected below.' },
       { re: /T-?WATCH/,             v: './manifest-twatch-s3.json',   say: 'That’s a T-Watch S3 (BETA). Selected below.' },
+      { re: /(?:WIO(?:TRACKER)?)?L2-?PRO/, v: './manifest-wio-tracker-l2-pro.json', say: 'Selected the Seeed Studio Wio Tracker L2 Pro (LCD).' },
       { re: /T-?DECK/,              v: './manifest-tdeck-plus.json',  say: 'That’s the LilyGo T-Deck Plus (BETA). Selected below.' },
       { re: /STICK-?S3|K150/,       v: './manifest-sticks3.json',     say: 'That’s the M5Stack StickS3 (BETA). Selected below.' },
       { re: /CARDPUTER.*ADV/,       v: './manifest-cardputer-adv.json', say: 'That’s the Cardputer ADV (BETA). Selected below.' },
