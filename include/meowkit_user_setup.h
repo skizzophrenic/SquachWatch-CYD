@@ -21,6 +21,15 @@
 #define TFT_WIDTH   240
 #define TFT_HEIGHT  320
 
+// The S3's SPI3 ("HSPI"), as the Freenove S3 uses. NOT the default SPI2: on
+// that port TFT_eSPI quietly turns a TFT_MISO of -1 into TFT_MOSI
+// (Processors/TFT_eSPI_ESP32_S3.h), and initDMA() then hands the IDF driver
+// pin 40 as MISO too -- it rewired GPIO40's output from FSPID to FSPIQ, and
+// the panel heard nothing ever again, the library's own push included
+// (measured 2026-11-29: GPIO_FUNC40_OUT_SEL 0x67 -> 0x66). On SPI3 the -1
+// stands. Nothing else on this board uses SPI3.
+#define USE_HSPI_PORT
+
 #define TFT_MISO  -1   // write-only: nothing to read the panel back on
 #define TFT_MOSI  40
 #define TFT_SCLK  41

@@ -70,7 +70,7 @@ From the maker's published v1.0.4 pin map, checked on a unit (see
 |---|---|
 | Module | ESP32-S3-WROOM-1-N16R8: 16 MB QIO flash, 8 MB OPI PSRAM |
 | USB | the S3's own, GPIO19/20 (the console), behind a hub on the USB-C; a CH340K shares the hub |
-| ST7789 IPS 240×320, held landscape | SPI MOSI 40, SCLK 41, DC 39, no MISO. **CS and RESET are on the PCA9557** (IO1, IO0). Inversion on, RGB, rotation 3, SPI mode 3; 80 MHz |
+| ST7789 IPS 240×320, held landscape | SPI MOSI 40, SCLK 41, DC 39, no MISO. **CS and RESET are on the PCA9557** (IO1, IO0). Inversion on, RGB, rotation 3, SPI mode 3; 80 MHz, on SPI3 |
 | Backlight | GPIO42, PWM, **active low** (HIGH is off) |
 | I2C (shared) | SDA 1, SCL 2, 100 kHz |
 | AXP173 power chip | 0x34. DCDC1 and LDO2/3/4 at 3.3 V feed the board; battery voltage and charge flag; PEK is the power button. PMU IRQ on GPIO43 (unused: polled) |
@@ -95,7 +95,7 @@ On one retail unit (MAC ending a0:58), 2026-11-29:
 
 | | |
 |---|---|
-| Screen | **works**: right way up in landscape, colours right, about 30 fps. Through TFT_eSPI's own `pushSprite()`, at 80 MHz |
+| Screen | **works**: right way up in landscape, colours right, about 40 fps. By the DMA frame push on SPI3, at 80 MHz |
 | Touch | **works**: taps land under the finger with no calibration (the FT6336 reports panel pixels). The five-target calibration measured a worst tap of 6 px |
 | Joystick, A, B | **work** (A and B also seen on the console) |
 | Power button | **works**: short press is POCKET MODE, screen off and on |
@@ -124,10 +124,15 @@ and finger on the unit.
   force-included `meowkit_user_setup.h` changes, so its library still ran
   mode 3 at 80 MHz. **After any edit to that header, delete
   `.pio/build/meowkit` before building.**
-- **No DMA push yet.** The Freenove's and T-Deck's DMA route (`frame_push`)
-  put nothing on this panel, even with a CS resync after it started, while
-  TFT_eSPI's own drawing showed. That test also ran on a stale library, so it
-  is worth another try. The plain push costs 24 ms a frame at 80 MHz.
+- **The DMA push needs SPI3.** The Freenove's and T-Deck's DMA route
+  (`frame_push`) works here, at 2 ms a frame instead of `pushSprite()`'s
+  24 ms (about 40 fps instead of 30), but only on the S3's SPI3
+  (`USE_HSPI_PORT`). On the default SPI2, TFT_eSPI turns a `TFT_MISO` of -1
+  into `TFT_MOSI` (`Processors/TFT_eSPI_ESP32_S3.h`), so `initDMA()` gives
+  the IDF driver pin 40 as MISO as well, and the driver rewires GPIO40's
+  output from FSPID to FSPIQ. From then on the panel hears nothing, the
+  library's own push included: lit and black (found 2026-11-29 by reading
+  `GPIO_FUNC40_OUT_SEL` before and after, 0x67 then 0x66).
 - **Uploading.** The USB-C goes through a small hub with a CH340K on it as
   well; the CH340K is not the way in, the S3's own USB is. From SquachWatch,
   esptool's USB reset reaches the bootloader by itself. Its RTS "hard reset"

@@ -701,7 +701,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
 #endif  // !SQW_PUSH_DMA_ONLY
         }
 #if SQW_PUSH_DMA && !SQW_PUSH_QSPI
-#if !defined(TDECK_PLUS) && !defined(FREENOVE_S3)
+#if !defined(TDECK_PLUS) && !defined(FREENOVE_S3) && !defined(MEOWKIT)   // the MeowKit: two cores, as the Freenove
         if (dma) { s_pushHolds = false; spi_device_release_bus(dmaHAL); }
 #endif
 #endif
