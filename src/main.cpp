@@ -807,6 +807,10 @@ __attribute__((unused)) static void diceSceneKey() {
 // fallback still needs to actually clear itself in a reasonable time
 // if nobody's there to tap it.
 const uint32_t      ALERT_AUTO_DISMISS_MS = 10000;
+// A card that waited in the pile gets a shorter turn: five cards in a row at
+// ten seconds each was most of a minute of alerts in a busy street. The
+// first card keeps its ten; everything behind it is in the LOG anyway.
+const uint32_t      ALERT_QUEUED_DISMISS_MS = 4000;
 // Longer than an alert's: this one is a reward, not a warning, and the
 // reveal animation alone eats the first second of it.
 const uint32_t      OUTFIT_UNLOCK_AUTO_MS = 12000;
@@ -3984,6 +3988,9 @@ static uint32_t s_snoozeTapAt = 0;
 // MORE chip): the address and type, since the log row can be overwritten.
 struct QueuedCatch { uint8_t mac[6]; DetectionType type; };
 static QueuedCatch s_queue[4];
+// The card on screen came out of the pile (nextQueued), so it gets the
+// shorter ALERT_QUEUED_DISMISS_MS. Every enterAlert() clears it.
+static bool s_alertFromQueue = false;
 static uint8_t     s_queueN = 0;
 static bool nextQueued();
 
@@ -4001,6 +4008,7 @@ static char s_alertSeenAt[40] = "";
 
 static void enterAlert(const Detection& d) {
     s_alertByHand = false;
+    s_alertFromQueue = false;
     s_cardFromTerminal = false;
     s_cardFromRawScan = false;
     if (state != AppState::ALERT) s_queueN = 0;   // a fresh card starts with nothing behind it
@@ -4108,6 +4116,7 @@ static bool nextQueued() {
             if (d && memcmp(d->mac, q.mac, 6) == 0 && d->type == q.type) {
                 const Detection copy = *d;
                 enterAlert(copy);
+                s_alertFromQueue = true;
                 return true;
             }
         }
@@ -10575,7 +10584,13 @@ void loop() {
                     uiAlertSetWatching(engine.isWatched(s_alertMac, s_alertIsBle));
                     alertStart = now;
                 } else if (uiAlertHitQueue(tp.x, tp.y, tft.width(), tft.height())) {
-                    // +N MORE: the next waiting catch.
+                    // +N MORE skips the whole pile, not just this card: a tap
+                    // anywhere else on the card still steps to the next one.
+                    // The skipped catches are all in the LOG; the pet still
+                    // counts them.
+                    for (uint8_t i = 0; i < s_queueN; i++) Pet::noteCatch((uint8_t)s_queue[i].type);
+                    if (s_queueN) Theme::showToast("SKIPPED", "The rest are in the LOG", Theme::CYAN);
+                    s_queueN = 0;
                     leaveAlert();
                 } else if (uiAlertHitHunt(tp.x, tp.y, tft.width(), tft.height())) {
                     // Same call pair LOG's confirm panel makes. Leaving via
@@ -10598,7 +10613,8 @@ void loop() {
                 } else {
                     leaveAlert();
                 }
-            } else if ((now - alertStart) > ALERT_AUTO_DISMISS_MS && !s_alertByHand) {
+            } else if ((now - alertStart) > (s_alertFromQueue ? ALERT_QUEUED_DISMISS_MS : ALERT_AUTO_DISMISS_MS) &&
+                       !s_alertByHand) {
                 leaveAlert();   // a card opened from LOG stays until it is closed
             }
             break;

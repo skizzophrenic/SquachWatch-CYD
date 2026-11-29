@@ -201,7 +201,7 @@ bool uiAlertRingCentre(int w, int h, int& cx, int& cy) {
     return true;
 }
 
-// The +N MORE chip: top right of the header (its own row when narrow).
+// The SKIP +N chip (skips every waiting card): top right of the header (its own row when narrow).
 static void queueRect(const Lay& L, int& bx, int& by, int& bw, int& bh) {
     bw = L.compact ? 44 : X(L, 52); bh = L.compact ? 12 : Y(L, 14);
     bx = L.w - bw - 3;
@@ -407,18 +407,28 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
     int row2 = L.compact ? 11 : Y(L, 17);
     if (L.narrow) { cx = 4; cy = H + 3; row2 = cy; }
     int qx, qy, qw, qh; queueRect(L, qx, qy, qw, qh);
-    if (own[0] && (!L.narrow || true)) { const int cw = chip(t, cx, cy, own, ownCol, Theme::labelOn(ownCol), 1, ch); if (L.narrow) cx += cw + 4; }
+    // A long title (FOLLOWING AIRTAG) pushes the owner chip under the SKIP
+    // chip. Then it drops to the second row, where it matters more than MET:
+    // MET follows it there if it still fits, and is left off if not.
+    const bool ownDown = own[0] && s_queue && !L.narrow && cx + sysW(t, own, 1) + 8 > qx - 4;
+    if (ownDown) {
+        const int cw = chip(t, cx, row2, own, ownCol, Theme::labelOn(ownCol), 1, ch);
+        if (met[0] && cx + cw + 4 + sysW(t, met, 1) + 8 <= L.w - 3)
+            chip(t, cx + cw + 4, row2, met, (uint16_t)0x2945, Theme::WHITE, 1, ch);
+        met[0] = 0;
+    }
+    if (own[0] && !ownDown) { const int cw = chip(t, cx, cy, own, ownCol, Theme::labelOn(ownCol), 1, ch); if (L.narrow) cx += cw + 4; }
     if (met[0]) {
         const uint16_t mc = (uint16_t)0x2945;
         const int mw = sysW(t, met, 1) + 8;
         if (!L.narrow || cx + mw <= (s_queue ? qx - 4 : L.w)) chip(t, cx, row2, met, mc, Theme::WHITE, 1, ch);
     }
     if (s_queue) {
-        char q[12]; snprintf(q, sizeof q, "+%u MORE", (unsigned)s_queue);
+        char q[12]; snprintf(q, sizeof q, "SKIP +%u", (unsigned)s_queue);
         t.fillRect(qx, qy, qw, qh, Theme::BLACK);
         t.drawRect(qx, qy, qw, qh, Theme::WHITE);
         sysTextC(t, qx + qw / 2, qy + (qh - 8) / 2, q, Theme::WHITE, Theme::BLACK, 1);
-        Theme::hotButton(qx, qy, qw, qh, "NEXT");
+        Theme::hotButton(qx, qy, qw, qh, "SKIP");
     }
 }
 

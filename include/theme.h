@@ -722,6 +722,9 @@ namespace Theme {
     // Total advance width of s at the given size, for centering —
     // same role as TFT_eSPI's textWidth().
     int bangersTextWidth(const char* s, BangersSize size);
+    // The inked box of s (x0,y0 inclusive, x1,y1 exclusive), relative to the
+    // x,y drawBangersText takes.
+    void bangersInkBox(const char* s, BangersSize size, int& x0, int& y0, int& x1, int& y1);
 
     // One LG glyph drawn at any scale, for the desk clock. Sampled rather
     // than pixel-doubled, so a digit at x1.6 keeps its curves instead of
