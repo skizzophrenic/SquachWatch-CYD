@@ -2092,7 +2092,10 @@
       }
       var epoch = Math.floor(Date.now() / 1000);
       // A blank line first: the first byte after an open can go missing.
-      var lines = '\nTIME ' + epoch + '\nZONE ' + z.zone + '\n';
+      // ZONE before TIME: the board's "[clock] set to" reply is in whatever
+      // zone it has at that moment, and on a fresh install that is UTC -- the
+      // page then showed the time hours off while the board itself was right.
+      var lines = '\nZONE ' + z.zone + '\nTIME ' + epoch + '\n';
       writer = port.writable.getWriter();
       await writer.write(new TextEncoder().encode(lines));
       writer.releaseLock(); writer = null;
