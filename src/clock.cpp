@@ -1,6 +1,9 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
 #include "clock.h"
 #include "december.h"
+#if defined(MEOWKIT)
+#include "meowkit_board.h"   // MEOW: the board's expander and power chip, read back
+#endif
 #include "serial_flush.h"
 #include "security.h"   // a locked device takes no console commands
 #include "ota_wifi.h"    // the WIFI command lists the saved networks
@@ -715,6 +718,10 @@ void pollSerial() {
         }
 #endif
         if (strcasecmp(line, "LEGEND") == 0) { g_consoleLegend = true; continue; }
+#if defined(MEOWKIT)
+        // MEOW: the MeowKit's expander and power chip, read back (bring-up).
+        if (strcasecmp(line, "MEOW") == 0) { MeowKit::report(); continue; }
+#endif
 #if SQW_TRACKBALL
         if (strcasecmp(line, "TBALL") == 0) {
             g_ballTrace = !g_ballTrace;

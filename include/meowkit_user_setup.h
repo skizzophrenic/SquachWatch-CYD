@@ -6,7 +6,7 @@
 // shared I2C bus (SDA 1, SCL 2), an AXP173 power chip feeding every rail, and
 // a PCA9557 I/O expander (0x19) that owns the panel's CHIP SELECT and RESET.
 // Neither of those is a GPIO, so TFT_eSPI gets -1 for both: meowkit_board.h
-// pulses the reset and then holds CS low for good before tft.init(). The
+// pulses the reset, and once the SPI bus is up holds CS low for good. The
 // panel is the only device on this SPI bus (the board's W25Q64 has its own
 // pins, 9-11, and the SD card is SDMMC), so a CS held low costs nothing.
 //
@@ -24,20 +24,28 @@
 #define TFT_MISO  -1   // write-only: nothing to read the panel back on
 #define TFT_MOSI  40
 #define TFT_SCLK  41
-#define TFT_CS    -1   // the PCA9557's IO1, held low by MeowKit::panelUp()
+#define TFT_CS    -1   // the PCA9557's IO1, held low from MeowKit::panelSelect() on
 #define TFT_DC    39
-#define TFT_RST   -1   // the PCA9557's IO0, pulsed by MeowKit::panelUp()
+#define TFT_RST   -1   // the PCA9557's IO0, pulsed by MeowKit::begin()
 
 #define LOAD_GLCD
 #define LOAD_FONT2
 #define LOAD_FONT4
 #define SMOOTH_FONT
 
-// 80 MHz, the maker's own write clock for this panel, by the DMA push
-// (frame_push.h). Build with -DSPI_FREQUENCY=40000000 if a panel ever shows
-// torn or speckled rows.
+// SPI mode 0, as the maker runs this panel. TFT_eSPI picks mode 3 for every
+// ST7789 otherwise, and with the chip select held low for good that is fatal:
+// mode 3's clock idles HIGH, so setting the bus up gives the panel one stray
+// rising edge, and every command after it arrives a bit out of step -- a lit
+// but black screen, seen on the unit 2026-11-29. Mode 0 idles low, like the
+// pin before the bus takes it.
+#define TFT_SPI_MODE SPI_MODE0
+
+// 40 MHz for the bring-up: pins 40/41 go through the GPIO matrix (the T-Deck
+// runs these same two pins at 40). The maker's firmware writes at 80; try
+// -DSPI_FREQUENCY=80000000 once the picture is known good.
 #ifndef SPI_FREQUENCY
-#define SPI_FREQUENCY         80000000
+#define SPI_FREQUENCY         40000000
 #endif
 #define SPI_READ_FREQUENCY    16000000
 

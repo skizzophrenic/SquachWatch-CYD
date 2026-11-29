@@ -17,9 +17,10 @@
 // PCF8563 RTC 0x51, BMI270 IMU 0x68, SHT30 0x44, ST25R3916 NFC 0x50. Only the
 // touch and the codec are used here.
 //
-// The order matters: rails first, then the expander, then the panel's reset
-// and chip select, and only then tft.init() -- the panel has no other way to
-// be selected. MeowKit::begin() does all of it, from setup(), before init.
+// The order matters: rails first, then the expander and the panel's reset
+// (MeowKit::begin(), before tft.init()), then -- with the SPI bus up -- the
+// panel's chip select (MeowKit::panelSelect()) and tft.init() once more. The
+// panel has no other way to be selected.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -35,10 +36,25 @@ static const int PIN_SD_CLK = 47, PIN_SD_CMD = 48, PIN_SD_D0 = 21;
 static const int PIN_LED = 38;                      // one WS2812
 static const int PIN_I2S_MCK = 15, PIN_I2S_BCK = 14, PIN_I2S_WS = 13, PIN_I2S_DOUT = 16;
 
-// Rails, expander, panel reset and chip select, touch reset. Leaves the
-// backlight dark. Returns false if the power chip or the expander did not
+// Rails, expander, panel reset, touch reset. Leaves the panel DESELECTED and
+// the backlight dark. Returns false if the power chip or the expander did not
 // answer (the screen will not come up then; the console says which).
 bool begin();
+
+// The panel's chip select low, for good. Only once the SPI bus is up: until
+// then the clock pin is not yet the bus's, and whatever it does on the way
+// would reach a selected panel as a stray bit. Run tft.init() again after
+// it, so the panel's set-up is the first thing it hears.
+void panelSelect();
+
+// The chip select high and low again: the panel's serial input starts over at
+// a byte boundary. After anything that may have put an edge on the clock with
+// the panel selected (the DMA push's bus set-up). From the loop task: I2C.
+void panelResync();
+
+// MEOW on the console: the expander's and the power chip's registers, the
+// battery's raw reading, and the bus scan.
+void report();
 
 // The backlight on LEDC channel `ch`, with the pin's output inverted in the
 // GPIO matrix, so the firmware's usual duty (0 off .. 255 full) is right on

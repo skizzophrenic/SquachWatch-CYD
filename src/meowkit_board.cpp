@@ -22,6 +22,8 @@ static const uint8_t IO_OUTPUTS = IO_LCD_RST | IO_LCD_CS | IO_FLASH_CS | IO_AMP 
 
 static bool    s_axpOk = false, s_expOk = false;
 static uint8_t s_expOut = 0;
+static uint32_t s_battAt = 0;
+static bool rd2(uint8_t dev, uint8_t reg, uint8_t& hi, uint8_t& lo);
 
 static bool wr(uint8_t dev, uint8_t reg, uint8_t v) {
     Wire.beginTransmission(dev);
@@ -99,11 +101,43 @@ bool begin() {
     // FT6336 about 100.
     expWrite(s_expOut | IO_LCD_RST | IO_TP_RST);
     delay(120);
-    // The panel selected for good: it is alone on its bus.
-    expWrite(s_expOut & (uint8_t)~IO_LCD_CS);
-    delay(5);
-    Serial.println("[meowkit] PCA9557: panel and touch out of reset, panel selected");
+    uint8_t out = 0, dir = 0;
+    rd(EXP, EXP_OUT, out); rd(EXP, EXP_DIR, dir);
+    Serial.printf("[meowkit] PCA9557: panel and touch out of reset (out 0x%02X, dir 0x%02X)\n", out, dir);
     return s_axpOk;
+}
+
+void panelSelect() {
+    if (!s_expOk) return;
+    // The panel alone on its bus, so selected for good.
+    expWrite(s_expOut & (uint8_t)~IO_LCD_CS);
+    delay(2);
+    uint8_t out = 0;
+    rd(EXP, EXP_OUT, out);
+    Serial.printf("[meowkit] panel selected (expander out 0x%02X)\n", out);
+}
+
+void panelResync() {
+    if (!s_expOk) return;
+    expWrite(s_expOut | IO_LCD_CS);
+    expWrite(s_expOut & (uint8_t)~IO_LCD_CS);
+    Serial.println("[meowkit] panel resynced (CS high, low)");
+}
+
+void report() {
+    uint8_t in = 0, out = 0, pol = 0, dir = 0;
+    const bool e = rd(EXP, 0x00, in) && rd(EXP, EXP_OUT, out) && rd(EXP, EXP_POL, pol) && rd(EXP, EXP_DIR, dir);
+    Serial.printf("[meowkit] PCA9557 %s: in 0x%02X out 0x%02X pol 0x%02X dir 0x%02X (RST %d CS %d AMP %d TP_RST %d)\n",
+                  e ? "ok" : "DID NOT ANSWER", in, out, pol, dir,
+                  !!(out & IO_LCD_RST), !!(out & IO_LCD_CS), !!(out & IO_AMP), !!(out & IO_TP_RST));
+    uint8_t r00 = 0, r01 = 0, r12 = 0, r26 = 0, r27 = 0, r28 = 0, r82 = 0, r44 = 0, hi = 0, lo = 0;
+    const bool a = rd(AXP, 0x00, r00) && rd(AXP, 0x01, r01) && rd(AXP, 0x12, r12) && rd(AXP, 0x26, r26) &&
+                   rd(AXP, 0x27, r27) && rd(AXP, 0x28, r28) && rd(AXP, 0x82, r82) && rd(AXP, 0x44, r44) && rd2(AXP, 0x78, hi, lo);
+    Serial.printf("[meowkit] AXP173 %s: 00=%02X 01=%02X 12=%02X 26=%02X 27=%02X 28=%02X 82=%02X 44=%02X bat %02X%02X\n",
+                  a ? "ok" : "DID NOT ANSWER", r00, r01, r12, r26, r27, r28, r82, r44, hi, lo);
+    char b[24]; s_battAt = 0; batteryLine(b, sizeof b);
+    Serial.printf("[meowkit] battery %s\n", b);
+    scanBus();
 }
 
 void backlightAttach(uint8_t ch) {
@@ -132,7 +166,6 @@ static uint8_t pctFromMv(uint16_t mv) {
 }
 
 // Read every two seconds at most; the I2C bus is the touch panel's too.
-static uint32_t s_battAt = 0;
 static bool     s_battHas = false, s_battChg = false, s_vbus = false;
 static uint16_t s_battMv = 0;
 static void battSample() {
@@ -147,6 +180,9 @@ static void battSample() {
     s_battChg = (ch & 0x40) != 0;   // charging now
     // 12 bits, 1.1 mV a step: the high byte, then the low nibble.
     if (rd2(AXP, 0x78, hi, lo)) s_battMv = (uint16_t)((((uint32_t)hi << 4) | (lo & 0x0F)) * 11 / 10);
+    // Read 0 V just after boot: the ADC was only switched on in begin() and
+    // has not sampled yet. Not a reading; ask again on the next call.
+    if (s_battHas && s_battMv == 0) s_battAt = 0;
 }
 
 bool battery(uint8_t& pct, bool& charging) {
