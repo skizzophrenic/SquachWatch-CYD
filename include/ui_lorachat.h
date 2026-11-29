@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include "lora_pkt.h"
 
-enum class LoraChatHit : uint8_t { NONE = 0, TAB_MESHTASTIC, TAB_MESHCORE, CHANNEL, TAB_DMS };
+enum class LoraChatHit : uint8_t { NONE = 0, TAB_MESHTASTIC, TAB_MESHCORE, CHANNEL, TAB_DMS, COMPOSE };
 
 void        uiLoraChatInit(TFT_eSPI& t);
 void        uiLoraChatTick(TFT_eSPI& t, uint32_t now);
@@ -34,3 +34,8 @@ void        uiLoraChatKey(char c, uint32_t now);
 // The T-Deck compose line's channel chip (CHANNEL above): step the open tab's
 // network to its next channel that can be sent on (Lora::Chan::txStep).
 void        uiLoraChatStepChannel(uint32_t now);
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraChatEditText(TFT_eSPI& t);
+void uiLoraChatFinishText(bool save, uint32_t now);
+#endif

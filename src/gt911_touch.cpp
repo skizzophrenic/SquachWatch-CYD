@@ -1,11 +1,16 @@
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
 #include "gt911_touch.h"
 #include <Arduino.h>
 #include <Wire.h>
 #if defined(CROWPANEL7)
 #include "crowpanel7_board.h"
 #include "crowpanel7_backlight.h"
-#elif defined(TDECK_PLUS)
+#elif defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
+#if defined(WIO_TRACKER_L2_PRO)
+#define PIN_I2C_SDA 47
+#define PIN_I2C_SCL 48
+#define I2C_HZ 100000
+#else
 // The LilyGo T-Deck Plus: the GT911 on the board's one I2C bus (SDA 18,
 // SCL 8), shared with the keyboard's helper chip at 0x55. INT on 16; no reset
 // line is wired, so the chip keeps whatever address it latched at power-on
@@ -15,6 +20,7 @@
 #define PIN_TOUCH_RST  -1
 #define PIN_TOUCH_INT  16
 #define I2C_HZ         400000
+#endif
 #define GT911_ADDR_A   0x5D
 #define GT911_ADDR_B   0x14
 #define GT911_REG_PRODUCT_ID 0x8140
@@ -84,7 +90,9 @@ static bool i2cPresent(uint8_t addr) {
 // of reset is also what latches its address to 0x5D rather than 0x14, which
 // is why this runs before the identify rather than after a failed one.
 static void wake() {
-#if defined(TDECK_PLUS)
+#if defined(WIO_TRACKER_L2_PRO)
+    // The board sequenced reset and INT on its TCA9535 before panel init.
+#elif defined(TDECK_PLUS)
     // No reset line to pulse: the chip woke with the power rail. INT is
     // left as the chip's output.
     pinMode(PIN_TOUCH_INT, INPUT);

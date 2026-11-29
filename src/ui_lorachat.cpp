@@ -17,6 +17,9 @@
 // defines it.
 #if SQUACH_LORA || SQUACH_LORA_FAKE
 #include "ui_lorachat.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "ui_wifipass.h"
+#endif
 #include "lora_sniffer.h"
 #include "lora_meshtastic.h"
 #include "lora_meshcore.h"
@@ -25,7 +28,7 @@
 #include "settings.h"
 #include "theme.h"
 #include "privacy.h"
-#if defined(TDECK_PLUS) || SQUACH_LORA_FAKE
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || SQUACH_LORA_FAKE
 #define LORACHAT_COMPOSE 1
 #include "ui_lorasettings.h"   // uiLoraMyName(): what MeshCore shows before the colon
 #else
@@ -304,6 +307,9 @@ void drawCompose(TFT_eSPI& t, int w, int y, uint32_t now) {
     if (s_status[0] && now - s_statusAt < 2500) { msg = s_status; col = Theme::VAPOR_YELLOW; }
     else if (!Settings::loraTxDbm() && !s_composeN) { msg = "TYPE HERE  (LORA TX IS OFF: SETTINGS)"; col = Theme::blend(Theme::BG, Theme::WHITE, 120); }
     else if (s_tab == 2 && !s_peer) { msg = "TAP A NAME TO MESSAGE THEM"; col = Theme::blend(Theme::BG, accent, 170); }
+#if defined(WIO_TRACKER_L2_PRO)
+    if (!msg && !s_composeN) msg = "TAP TO WRITE";
+#endif
     if (msg) {
         snprintf(line, sizeof line, "%s", msg);
         size_t n = strlen(line);
@@ -565,6 +571,10 @@ LoraChatHit uiLoraChatHit(TFT_eSPI& t, int x, int y) {
     // The chip, with a few pixels of slack round it.
     if (x >= s_chipX - 4 && x < s_chipX + s_chipW + 4 && y >= s_chipY - 4 && y < s_chipY + s_chipH + 4)
         return LoraChatHit::CHANNEL;
+#if defined(WIO_TRACKER_L2_PRO)
+    if (x >= 4 && x < s_chipX - 4 && y >= s_chipY - 3 && y < s_chipY + s_chipH + 3 && (s_tab != 2 || s_peer))
+        return LoraChatHit::COMPOSE;
+#endif
 #endif
     const int tabY = Theme::LIST_TOP;
     if (y < tabY || y > tabY + TAB_H + 4) return LoraChatHit::NONE;
@@ -572,5 +582,17 @@ LoraChatHit uiLoraChatHit(TFT_eSPI& t, int x, int y) {
     const int k = (x - 4) / tw;
     return k <= 0 ? LoraChatHit::TAB_MESHTASTIC : k == 1 ? LoraChatHit::TAB_MESHCORE : LoraChatHit::TAB_DMS;
 }
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraChatEditText(TFT_eSPI& t) {
+    uiWifiPassInitText(t, "SEND", s_tab == 2 ? "DIRECT MESSAGE" : s_tab == 1 ? "MESHCORE" : "MESHTASTIC", s_compose, s_tab == 1 ? 120 : 160, false);
+}
+void uiLoraChatFinishText(bool save, uint32_t now) {
+    if (!save) return;
+    snprintf(s_compose, sizeof s_compose, "%s", uiWifiPassText());
+    s_composeN = strlen(s_compose);
+    uiLoraChatKey('\n', now);
+}
+#endif
 
 #endif

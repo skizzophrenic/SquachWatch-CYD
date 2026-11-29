@@ -50,3 +50,8 @@ void       uiLoraSettingsNextPreset();
 // The name both chats send with: LORA SETTINGS' NAME, else the squad
 // nickname, else SQUACHY (include/lora_myname.h).
 const char* uiLoraMyName();
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraSettingsEditText(TFT_eSPI& t);
+void uiLoraSettingsFinishText(bool save, uint32_t now);
+#endif
