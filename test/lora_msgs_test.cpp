@@ -177,7 +177,6 @@ int main() {
         ck("held, total and dropped all reset", Msgs::count() == 0 && Msgs::total() == 0 && Msgs::dropped() == 0);
     }
 
-    free(mem);
     suite("A relay's copy is the same message, not a new one");
     {
         Msgs::begin(mem, Msgs::bytesNeeded());
@@ -217,5 +216,6 @@ int main() {
         ck("a sender name cannot break a row either", Msgs::at(0, m) && strcmp(m.sender, "BIG FOOT") == 0);
     }
 
+    free(mem);
     return report();
 }
