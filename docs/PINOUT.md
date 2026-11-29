@@ -276,6 +276,11 @@ board 2026-10-12. The console is the native USB port.
 Not used: 43 (GPS RX), 46 (keyboard INT, polled instead), 48/21/47/14 (the
 ES7210 microphones), 19/20 (USB).
 
+## MeowKit-S3 — `[env:meowkit]`
+
+See [MEOWKIT.md](MEOWKIT.md#hardware): the panel's chip select and reset are
+on a PCA9557 I/O expander, and every rail is an AXP173's.
+
 ## M5Stack Tab5 — `[env:tab5]`
 
 An ESP32-P4 (no radio of its own) with an ESP32-C6 for WiFi and Bluetooth on

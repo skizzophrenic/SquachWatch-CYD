@@ -4,7 +4,9 @@ The retail MeowKit (MeowKit-S3, the Kickstarter unit): an ESP32-S3 handheld
 with a 320×240 IPS screen, capacitive touch, a joystick, two buttons, a
 speaker, an SD slot and a battery. It builds as `meowkit`.
 
-**Status: bring-up.** Not on the web flasher. See [What works](#what-works).
+**Status: LAB.** Runs on a retail unit: screen, touch, joystick, buttons, power
+button and detection all work. Not on the web flasher. See
+[What works](#what-works).
 
 ## Build and install
 
@@ -12,18 +14,31 @@ speaker, an SD slot and a battery. It builds as `meowkit`.
 pio run -e meowkit -t upload --upload-port COMxx
 ```
 
-The board has one USB-C, the S3's own USB. If it is running the maker's
+The board has one USB-C, into a small USB hub with the S3's own USB and a
+CH340K behind it; uploads go to the S3's own port. If it is running the maker's
 firmware, put it in download mode first (the maker's steps): power it off,
 unplug it, hold the BOOT button through the hole on the back (a jumper wire
 fits), hold the power button for 1–2 s, let go of power and then BOOT, and
-plug the USB-C in. The screen stays dark. Once SquachWatch is on it, uploads
-reset it into download mode by themselves.
+plug the USB-C in. The screen stays dark, and a new COM port appears whose
+serial number is the board's MAC (not the CH340K's). Once SquachWatch is on it,
+uploads reset it into download mode by themselves.
 
-**Back the maker's firmware up first** if you may want it back. The whole
-16 MB, in download mode:
+**Back the maker's firmware up first** if you may want it back: the whole
+16 MB, in download mode. On the unit here a single `read-flash` of it stalled
+("The chip stopped responding") at the same few sectors every time, first at
+0x14E000: esptool's stub over the S3's USB chokes on them. Read it 1 MB at a
+time, and any 64 KB piece that stalls with `--no-stub` (the ROM's slower
+reader, which gets them), then join the pieces:
 
 ```bash
-python -m esptool --chip esp32s3 --port COMxx --baud 115200 read-flash 0 0x1000000 meowkit_factory.bin
+python -m esptool --chip esp32s3 --port COMxx read-flash 0x100000 0x100000 part01.bin
+python -m esptool --chip esp32s3 --port COMxx --no-stub read-flash 0x140000 0x10000 piece.bin
+```
+
+and check the joined file against the chip, which is fast (the chip hashes it):
+
+```bash
+python -m esptool --chip esp32s3 --port COMxx verify-flash 0 meowkit_factory.bin
 ```
 
 and to put it back:
@@ -54,8 +69,8 @@ From the maker's published v1.0.4 pin map, checked on a unit (see
 | Part | Pins |
 |---|---|
 | Module | ESP32-S3-WROOM-1-N16R8: 16 MB QIO flash, 8 MB OPI PSRAM |
-| USB | native only, GPIO19/20 (the console) |
-| ST7789 IPS 240×320, held landscape | SPI MOSI 40, SCLK 41, DC 39, no MISO. **CS and RESET are on the PCA9557** (IO1, IO0). Inversion on, RGB, rotation 3; 80 MHz by DMA |
+| USB | the S3's own, GPIO19/20 (the console), behind a hub on the USB-C; a CH340K shares the hub |
+| ST7789 IPS 240×320, held landscape | SPI MOSI 40, SCLK 41, DC 39, no MISO. **CS and RESET are on the PCA9557** (IO1, IO0). Inversion on, RGB, rotation 3, SPI mode 0; 40 MHz |
 | Backlight | GPIO42, PWM, **active low** (HIGH is off) |
 | I2C (shared) | SDA 1, SCL 2, 100 kHz |
 | AXP173 power chip | 0x34. DCDC1 and LDO2/3/4 at 3.3 V feed the board; battery voltage and charge flag; PEK is the power button. PMU IRQ on GPIO43 (unused: polled) |
@@ -68,11 +83,53 @@ From the maker's published v1.0.4 pin map, checked on a unit (see
 | Buttons | A 6, B 4 (to ground, pulled up) |
 | Not used | ES7210 mic ADC 0x41 (I2S DIN 3), PCF8563 RTC 0x51, BMI270 0x68, SHT30 0x44, ST25R3916 NFC 0x50, IR TX 7 / RX 5, the W25Q64 on 9/10/11 |
 
-The bring-up order matters: the AXP173's rails, then the expander, then the
-panel's reset and chip select, and only then the panel. The panel is alone on
-its SPI bus, so its chip select is simply held low from then on.
+The bring-up order matters: the AXP173's rails, then the expander and the
+panel's reset, then the SPI bus (a first `tft.init()`), and only then the
+panel's chip select and a second `tft.init()`. The panel is alone on its SPI
+bus, so its chip select is simply held low from then on.
 `src/meowkit_board.cpp` does it.
 
 ## What works
 
-To be filled in from the bench.
+On one retail unit (MAC ending a0:58), 2026-11-29:
+
+| | |
+|---|---|
+| Screen | **works**: right way up in landscape, colours right, about 30 fps. Through TFT_eSPI's own `pushSprite()`, at 40 MHz |
+| Touch | **works**: taps land under the finger with no calibration (the FT6336 reports panel pixels). The five-target calibration measured a worst tap of 6 px |
+| Joystick, A, B | **work** (A and B also seen on the console) |
+| Power button | **works**: short press is POCKET MODE, screen off and on |
+| WiFi and Bluetooth detection | **work**: scanning from boot, detections made |
+| Battery | **works**: percent and voltage from the AXP173 (94%, 4.14 V on USB) |
+| Speaker | **works** (the ES8311 answers as id 8311; heard on the unit) |
+| Status light | **works** (the WS2812 on the front) |
+| SD card | **not checked**: no card was in the slot (the mount said "no card") |
+
+How it was checked: an I2C scan at boot (0x18 codec, 0x19 expander, 0x34
+AXP173, 0x38 touch, 0x41 ES7210, 0x51 RTC, 0x68 BMI270 answer; the SHT30
+0x44 and the NFC chip 0x50 did not), the expander and power chip read back
+with `MEOW` on the console, the key lines with `TBALL`, and the rest by eye
+and finger on the unit.
+
+### Known limits and what was learned
+
+- **The panel's chip select is held low for good** (it is an expander pin),
+  so the panel never gets a CS edge to resync on. Two things follow. The SPI
+  bus runs in **mode 0** (TFT_eSPI's default for an ST7789 is mode 3, whose
+  idle-high clock gave the panel a stray bit at start-up: lit but black), and
+  the panel is selected only once the bus is up.
+- **No DMA push yet.** The Freenove's and T-Deck's DMA route (`frame_push`)
+  put nothing on this panel, even with a CS resync after it started, while
+  TFT_eSPI's own drawing showed. The plain push costs 24 ms a frame at
+  40 MHz. Getting the DMA route working (and 80 MHz, the maker's own clock)
+  would roughly double the frame rate.
+- **Uploading.** The USB-C goes through a small hub with a CH340K on it as
+  well; the CH340K is not the way in, the S3's own USB is. From SquachWatch,
+  esptool's USB reset reaches the bootloader by itself. Its RTS "hard reset"
+  afterwards does not always start the app: if the board stays dark after an
+  upload, `python -m esptool --chip esp32s3 --port COMxx --before no-reset
+  --after watchdog-reset read-mac` starts it.
+- **Serial monitors must open the port with DTR and RTS off**, or the
+  console goes quiet.
+- The rest of the board (microphones, RTC, IMU, IR, NFC, the W25Q64) is not
+  used by SquachWatch.
