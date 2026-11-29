@@ -215,7 +215,7 @@ void SdLog::openDaily() {
     // gets the nodate file, because its date can be days behind.
     _day = Clock::trusted() ? Clock::localDay() : 0;
     SdRow::fileName(_filename, sizeof(_filename), _day);
-#if defined(NM_CYD_C5)
+#if defined(NM_CYD_C5) || defined(WIO_TRACKER_L2_PRO)
     // Say what is already on the card for today. Mounting proves the card
     // answers; it does not prove a single row ever reached it, and until this
     // line existed the only way to tell the two apart was to pull the card.
