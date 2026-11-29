@@ -816,6 +816,7 @@
       </optgroup>
       <optgroup label="ESP32-S3 BOARDS">
       <option value="./manifest-freenove-s3-40mhz.json" data-fast="./manifest-freenove-s3.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture (about 40 frames a second instead of 34); if lines show, flash again with it unticked.">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104 (BETA)</option>
+      <option value="./manifest-freenove-s3-gps.json" data-ocnote="The GPS build only runs the screen at 80MHz; some of these screens show torn or speckled lines there, and there is no 40 MHz GPS build yet.">Freenove ESP32-S3 2.8&quot; + GPS module &mdash; FNK0104, GPS on the UART port (BETA)</option>
       <option value="./manifest-freenove-s3-35.json">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
       <option value="./manifest-crowpanel7.json">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build.">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS (BETA)</option>
@@ -1543,7 +1544,7 @@
       'cyd': '2.8" CYD', 'cyd-fast': '2.8" CYD', 'cyd-ili9341': '2.8" CYD', 'cyd-ili9341-fast': '2.8" CYD',
       'freenove32': '3.2" Freenove', 'cyd32c': '3.2" CYD', 'cyd35-fast': '3.5" CYD', 'cyd35c-fast': '3.5" CYD',
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
-      'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
+      'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-gps': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
       'tdeck-plus': 'T-Deck', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
       'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5'
     };
@@ -1685,7 +1686,7 @@
         var labs = ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
          './manifest-lab-cyd-ili9341.json', './manifest-lab-cyd-ili9341-fast.json',
          './manifest-lab-rlphantom-r.json', './manifest-lab-freenove32.json',
-         './manifest-lab-twatch-s3.json', './manifest-lab-freenove-s3.json', './manifest-lab-freenove-s3-35.json',
+         './manifest-lab-twatch-s3.json', './manifest-lab-freenove-s3.json', './manifest-lab-freenove-s3-gps.json', './manifest-lab-freenove-s3-35.json',
          './manifest-lab-crowpanel7.json', './manifest-lab-cyd32c.json',
          './manifest-lab-cyd35-fast.json', './manifest-lab-nm-cyd-c5.json', './manifest-lab-marauder-v8.json',
          './manifest-lab-cyd35c-fast.json', './manifest-lab-sticks3.json',
