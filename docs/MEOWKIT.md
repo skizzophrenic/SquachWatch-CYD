@@ -23,6 +23,16 @@ plug the USB-C in. The screen stays dark, and a new COM port appears whose
 serial number is the board's MAC (not the CH340K's). Once SquachWatch is on it,
 uploads reset it into download mode by themselves.
 
+**The first boot cleans up after the maker's firmware.** An install only writes
+SquachWatch's own regions, and the maker's firmware keeps its settings in the
+same place SquachWatch does: its own config, the WiFi store (the network and
+password it was given, in the clear) and radio calibration. On its first boot
+SquachWatch finds none of its own settings there, erases all of it once, along
+with its black box and crash summary areas, and leaves a mark so it never does
+it again (`MeowKit::firstInstallClean()`). A board already running SquachWatch
+keeps its settings. Tested 2026-11-29 by writing the maker's settings area
+back from a backup: 27 entries found and erased, a clean start.
+
 **Back the maker's firmware up first** if you may want it back: the whole
 16 MB, in download mode. On the unit here a single `read-flash` of it stalled
 ("The chip stopped responding") at the same few sectors every time, first at

@@ -7,8 +7,90 @@
 #include <driver/gpio.h>
 #include <soc/gpio_sig_map.h>
 #include <rom/gpio.h>
+#include <nvs.h>
+#include <nvs_flash.h>
+#include <esp_partition.h>
+#include <esp_idf_version.h>
+#include "blackbox.h"
 
 namespace MeowKit {
+
+// ---- the first boot over the maker's firmware (see meowkit_board.h) ----------
+
+// Namespaces only SquachWatch writes: any one of them means the store is ours.
+static const char* const OUR_NS[] = { "settings", "squachwatch", "squachy", "clock" };
+static const char* const MARK_NS = "sqwboard";   // the mark: first boot done
+
+// One NVS iteration step, either side of the IDF 5 signature change (the same
+// shapes main.cpp's physicalNvsWipe() uses).
+static nvs_iterator_t nvsFind(const char* ns) {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    nvs_iterator_t it = nullptr;
+    if (nvs_entry_find(NVS_DEFAULT_PART_NAME, ns, NVS_TYPE_ANY, &it) != ESP_OK) return nullptr;
+    return it;
+#else
+    return nvs_entry_find(NVS_DEFAULT_PART_NAME, ns, NVS_TYPE_ANY);
+#endif
+}
+static nvs_iterator_t nvsNext(nvs_iterator_t it) {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    if (!it) return nullptr;
+    if (nvs_entry_next(&it) == ESP_OK) return it;
+    if (it) nvs_release_iterator(it);
+    return nullptr;
+#else
+    return nvs_entry_next(it);
+#endif
+}
+static bool nvsHas(const char* ns) {
+    nvs_iterator_t it = nvsFind(ns);
+    if (!it) return false;
+    nvs_release_iterator(it);
+    return true;
+}
+
+void firstInstallClean() {
+    if (nvsHas(MARK_NS)) return;   // every boot after the first: nothing to do
+    bool ours = false;
+    for (const char* ns : OUR_NS) if (nvsHas(ns)) { ours = true; break; }
+    if (!ours) {
+        // Count what is there and name the namespaces, for the console. Names
+        // only: the values include the owner's WiFi password.
+        unsigned n = 0, shown = 0;
+        char seen[6][16] = {};
+        for (nvs_iterator_t it = nvsFind(nullptr); it; it = nvsNext(it)) {
+            nvs_entry_info_t info;
+            nvs_entry_info(it, &info);
+            n++;
+            bool dup = false;
+            for (unsigned i = 0; i < shown; i++) if (strcmp(seen[i], info.namespace_name) == 0) dup = true;
+            if (!dup && shown < 6) strlcpy(seen[shown++], info.namespace_name, sizeof seen[0]);
+        }
+        if (n) {
+            Serial.printf("[meowkit] first boot over other firmware: %u saved entries not ours (", n);
+            for (unsigned i = 0; i < shown; i++) Serial.printf("%s%s", i ? " " : "", seen[i]);
+            Serial.println(") -- erasing them, the black box and the crash summary");
+        } else {
+            Serial.println("[meowkit] first boot: clearing the black box and crash summary areas");
+        }
+        nvs_flash_erase();   // de-initialises, then erases every page
+        nvs_flash_init();
+        // The maker's app bytes under SquachWatch's crash records: both are
+        // checked on read, but a clean start costs a second, once.
+        if (const esp_partition_t* cd = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                                 ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr))
+            esp_partition_erase_range(cd, 0, cd->size);
+        BlackBox::wipe();
+    }
+    nvs_handle_t h;
+    if (nvs_open(MARK_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "done", 1);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    Serial.println(ours ? "[meowkit] SquachWatch settings found: first-boot mark written, nothing erased"
+                        : "[meowkit] first boot done: a clean start");
+}
 
 static const uint8_t AXP = 0x34;
 static const uint8_t EXP = 0x19;

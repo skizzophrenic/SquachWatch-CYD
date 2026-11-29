@@ -80,4 +80,18 @@ void powerOff();
 // Every address that answers on the bus, on the console. For bring-up.
 void scanBus();
 
+// The first boot after installing over the maker's firmware. The retail unit
+// ships with it, and a USB install only writes SquachWatch's own regions, so
+// three things of the maker's are left where SquachWatch keeps its own:
+//   - its NVS, in the same 20 KB at 0x9000: its own settings, the IDF's WiFi
+//     store (the owner's saved network and password, in the clear) and PHY
+//     calibration -- room SquachWatch's settings then have to share;
+//   - its app, 12.5 MB from 0x10000, right across SquachWatch's black box
+//     (0x810000) and crash summary (0x830000).
+// When NVS holds none of SquachWatch's namespaces and no mark of a first boot
+// already done, all three are erased, once, and the mark is written. A board
+// that already runs SquachWatch has its settings and is left alone. Call it
+// in setup() before anything opens NVS.
+void firstInstallClean();
+
 }  // namespace MeowKit
