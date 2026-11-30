@@ -1,4 +1,7 @@
 #include "frame_push.h"
+#if defined(MEOWKIT)
+#include "meowkit_board.h"   // panelResync(): its CS is an expander pin, held low
+#endif
 #include <TFT_eSPI.h>
 #if defined(NM_CYD_C5)
 #include <soc/pcr_reg.h>
@@ -383,6 +386,14 @@ static bool pushDma(TFT_eSPI& tft, int32_t w) {
         return false;
     }
     tft.setSwapBytes(false);                 // the table is already in wire order
+#if defined(MEOWKIT)
+    // initDMA() set the bus up again, and the MeowKit's panel is selected for
+    // good, so any edge that cost it went straight in as a stray bit: every
+    // frame after it arrived out of step, a black screen behind a working
+    // backlight (seen 2026-11-29). A CS high-low resets the panel's serial
+    // input, as every transfer does on the boards whose CS is a GPIO.
+    MeowKit::panelResync();
+#endif
     s_bounceW  = w;
     s_dmaState = 1;
     Serial.printf("[push] DMA on: %d-row chunks of %u bytes, heap %lu\n",
@@ -690,7 +701,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
 #endif  // !SQW_PUSH_DMA_ONLY
         }
 #if SQW_PUSH_DMA && !SQW_PUSH_QSPI
-#if !defined(TDECK_PLUS) && !defined(FREENOVE_S3)
+#if !defined(TDECK_PLUS) && !defined(FREENOVE_S3) && !defined(MEOWKIT)   // the MeowKit: two cores, as the Freenove
         if (dma) { s_pushHolds = false; spi_device_release_bus(dmaHAL); }
 #endif
 #endif

@@ -9,8 +9,8 @@
 #include "gnss.h"
 #endif
 #include <SD.h>
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
-// The Freenove S3's slot is wired for SDMMC, not SPI: every card call in this
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT)
+// The Freenove S3's slot (and the MeowKit's) is wired for SDMMC, not SPI: every card call in this
 // file goes through CARD, which is SD_MMC there and SD everywhere else. Both
 // are an fs::FS, so open/remove/cardSize read the same either way.
 #include <SD_MMC.h>
@@ -22,7 +22,11 @@
 // The Phantoms define CYD (they ARE a CYD) but still need this reference,
 // because their touch shares the display's bus and SdLog::begin() has to hand
 // SD the display's own SPI instance -- see the comment on that branch below.
-#if !defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R)
+// NM_CYD_C5 (and so WS_C5_35) also needs the `tft` reference: its branch below
+// hands SD the display's own SPI instance. The NM-CYD-C5 env gets here via its
+// -DRLPHANTOM_R, but the Waveshare C5 build does not set that flag, so key the
+// reference on NM_CYD_C5 directly rather than relying on RLPHANTOM_R.
+#if !defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R) || defined(NM_CYD_C5)
 #include <TFT_eSPI.h>
 #include <esp_heap_caps.h>
 // The single TFT_eSPI instance main.cpp already owns and has already
@@ -48,6 +52,9 @@ extern TFT_eSPI tft;
     #define SD_CS_PIN 14
 #elif defined(WAVESHARE_C5)
     #define SD_CS_PIN 23
+#elif defined(WS_C5_35)
+    // Waveshare C5 3.5": SD CS 9 on the display's shared bus (SCK 6/MISO 2/MOSI 7).
+    #define SD_CS_PIN 9
 #elif defined(NM_CYD_C5)
     #define SD_CS_PIN 10
 #elif defined(CARDPUTER_ADV)
@@ -85,7 +92,12 @@ bool SdLog::begin() {
     // mount was actually short of. See the note at the top of detection.cpp.
     Serial.printf("[sd] mounting: heap %lu, largest block %lu\n", (unsigned long)ESP.getFreeHeap(),
                   (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(MEOWKIT)
+    // The MeowKit's slot is SDMMC with one data line wired: CLK 47, CMD 48,
+    // D0 21 (the maker's pin map). 1-bit only, so no 4-bit try first.
+    SD_MMC.setPins(47, 48, 21);
+    if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
+#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
     // SDMMC on the S3's GPIO matrix. Pins from Freenove's own SDMMC sketch and
     // the schematic: CLK 38, CMD 40, D0 39, D1 41, D2 48, D3 47 on the 2.8",
     // CLK 5, CMD 4, D0 6, D1 7, D2 2, D3 3 on the 3.5", each with a 10K

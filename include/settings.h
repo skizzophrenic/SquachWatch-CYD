@@ -128,6 +128,17 @@ namespace Settings {
     bool       colorChecked();
     void       markColorChecked();
 
+#if defined(TAB5)
+    // The Tab5's SCREEN CHECK (main.cpp, runTab5ScreenCheck): whether the
+    // picture is turned half a turn (some units show ours upside down), and
+    // whether the check has been finished. Both survive a reboot.
+    bool       tab5Flip();
+    void       setTab5Flip(bool on);
+    bool       tab5Checked();
+    void       markTab5Checked();
+    void       resetTab5Check();    // forget the answer and the flip: the check runs again
+#endif
+
     // Whether the RSSI/confidence primer (see DetectionInfo::
     // rssiConfidencePrimer()) has ever been shown -- gates it to
     // appear exactly once, the first time anyone taps MORE INFO on a
@@ -163,6 +174,15 @@ namespace Settings {
     // screen's battery lamp, on (the default) or off (issue #132).
     bool       lavaLamp();
     void       toggleLavaLamp();
+    // SEASONAL on the APPEARANCE page: AUTO shows the December look from
+    // December 1 to 26 (december.h); OFF never does. The HOLIDAY MODE card
+    // asks once a year, and the year it last asked is kept so it does not
+    // ask again.
+    bool       seasonal();
+    void       setSeasonal(bool on);
+    void       toggleSeasonal();
+    uint16_t   seasonAskedYear();
+    void       setSeasonAskedYear(uint16_t year);
 
     // ALERT CARD on the APPEARANCE page (see alert_skin.h): which window the
     // alert card is drawn in (0 is the TRAIL card itself, then the eleven

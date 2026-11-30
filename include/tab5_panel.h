@@ -29,10 +29,29 @@ namespace Tab5Panel {
 
     // 0..255, 255 brightest -- the firmware's own convention.
     void backlight(uint8_t duty);
+
+    // The picture half a turn round (SCREEN CHECK, Settings::tab5Flip()).
+    // Some Tab5s show our picture upside down where M5Stack's own firmware is
+    // upright (a report from a user's unit, 2026-11-28). The blit, the
+    // fallback drawing and the touch all follow it, so the touch stays lined
+    // up with the picture either way.
+    void setFlip(bool on);
+    bool flipped();
+
+    // What M5GFX found, for the SCREEN CHECK and the boot log: "ST7123",
+    // "ST7121" or "ILI9881C" (the older units, GT911 touch), and the P4's
+    // silicon revision as "v1.0".
+    const char* panelName();
+    const char* touchName();
+    const char* chipRev();
 }
 
 namespace Tab5Touch {
     // One finger, in panel pixels of the rotated panel (0..1279, 0..719 in
-    // landscape). False when nothing is touching.
-    bool read(uint16_t& x, uint16_t& y);
+    // landscape), half a turn round when the picture is. False when nothing
+    // is touching. Not clipped: a touch chip that reports in another frame
+    // than M5GFX expects gives numbers outside that range, and the touch
+    // calibration can still fit them (it used to drop them, so on such a
+    // unit most of the glass did nothing at all).
+    bool read(int16_t& x, int16_t& y);
 }

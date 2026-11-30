@@ -21,11 +21,13 @@
 
 #include <TFT_eSPI.h>
 #include "theme.h"
+#include "december.h"
 #include "settings.h"
 #include "squachy.h"
 #include "pet.h"
 #include "detection.h"
 #include "detection_info.h"
+#include "info_card.h"
 #include "ui_clear.h"
 #include "encounters.h"
 #include "ui_log.h"
@@ -480,6 +482,8 @@ int main(int argc, char** argv) {
         else if (a == "--size" && i + 1 < argc) sizeArg = argv[++i];
     }
     if (sequence < 1) sequence = 1;
+    // SQUACHSIM_XMAS=1 shows the December look whatever the date (december.h).
+    if (const char* xm = getenv("SQUACHSIM_XMAS")) December::setForce((uint8_t)atoi(xm));
 
     // --size WxH renders at another panel's dimensions. Every screen already
     // composes itself against t.width()/t.height(), so this shows the 3.5"'s
@@ -857,6 +861,35 @@ int main(int argc, char** argv) {
             }
             uiAlertTick(frame, t, engine, false, nullptr, "");
         }
+        // The MORE INFO panel over the main screen: SQUACHSIM_INFO_TYPE=<DetectionType
+        // number>, and SQUACHSIM_INFO_VENDOR / _NAME pick a device page the way a
+        // real row's vendor and name do. For checking the wording renders.
+        else if (screen == "info") {
+            uiClearTick(frame, t, engine, true, false);
+            const DetectionType ty = (DetectionType)(getenv("SQUACHSIM_INFO_TYPE") ? atoi(getenv("SQUACHSIM_INFO_TYPE")) : 6);
+            const char* ven = getenv("SQUACHSIM_INFO_VENDOR");
+            const char* nm  = getenv("SQUACHSIM_INFO_NAME");
+            // The new card, fed as main.cpp feeds it, with a made-up history:
+            // SQUACHSIM_INFO_CONF=0..2 for the pill, SQUACHSIM_INFO_FOLLOW for
+            // FOLLOWING, SQUACHSIM_INFO_OLD=1 for the old panel.
+            if (!getenv("SQUACHSIM_INFO_OLD")) {
+                const DetectionInfo::CardLines L = DetectionInfo::cardLines(ty, ven, nm);
+                InfoCard::Card c{};
+                c.name = DetectionInfo::titleFor(ty, ven, nm);
+                c.head = L.head; c.why = L.why; c.tip = L.tip; c.kindA = L.kindA; c.kindB = L.kindB;
+                c.body = DetectionInfo::explainFor(ty, ven, nm, engine);
+                c.type = ty;
+                c.conf = getenv("SQUACHSIM_INFO_CONF") ? (uint8_t)atoi(getenv("SQUACHSIM_INFO_CONF")) : 2;
+                c.history = true;
+                c.following = getenv("SQUACHSIM_INFO_FOLLOW") != nullptr;
+                snprintf(c.seen, sizeof c.seen, "%s", c.following ? "41X" : "12X");
+                snprintf(c.places, sizeof c.places, "%s", c.following ? "3" : "1");
+                snprintf(c.first, sizeof c.first, "%s", "07:40");
+                InfoCard::feed(c, t);
+            }
+            Theme::drawInfoPanel(frame, frame.width(), frame.height(), t,
+                                 DetectionInfo::titleFor(ty, ven, nm), DetectionInfo::explainFor(ty, ven, nm, engine));
+        }
         else if (screen == "settings") uiSettingsTick(frame, t, engine);
         else if (screen == "detfilter") uiDetFilterTick(frame, t, engine);
         else if (screen == "power")    uiPowerTick(frame, t, engine);
@@ -866,8 +899,11 @@ int main(int argc, char** argv) {
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     uiDeskTick(frame, t, engine);
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }
+        else if (screen == "holidaycard") { December::setForce(1); uiClearTick(frame, t, engine, true, false); December::cardDraw(frame, t); }
         else if (screen == "hunt")     uiHuntTick(frame, t, engine);
-        else if (screen == "rawscan")  uiRawScanTick(frame, t, engine, true, true, false, "", false, false, false);
+        // SQUACHSIM_SCANNING=1: still listening (the SCAN.LOG feed); =wifi for a WiFi scan.
+        else if (screen == "rawscan")  uiRawScanTick(frame, t, engine, !(getenv("SQUACHSIM_SCANNING") && !strcmp(getenv("SQUACHSIM_SCANNING"), "wifi")),
+                                                     !getenv("SQUACHSIM_SCANNING"));
         else if (screen == "phone")    uiPhoneTick(frame, t, engine);
         else if (screen == "bingo")    uiBingoTick(frame, t, engine);
         else if (screen == "dex")      uiDexTick(frame, t, engine);
@@ -1058,7 +1094,7 @@ int main(int argc, char** argv) {
     };
 
     // Per-screen init, where the screen has one.
-    if      (screen == "clear" || screen == "zonecard") {
+    if      (screen == "clear" || screen == "zonecard" || screen == "holidaycard") {
         uiClearInit(frame);
         // SQUACHSIM_ZONE=<index into Clock's table> shows the zone card on
         // that zone, for rendering one of them.
@@ -1417,6 +1453,8 @@ int main(int argc, char** argv) {
                         break;
                     default: break;
                 }
+                // SQUACHSIM_OWNER=0/1/2: the tag's owner state (0 never set up, 1 with, 2 away).
+                if (const char* ow = getenv("SQUACHSIM_OWNER")) row.owner = (uint8_t)atoi(ow);
                 row.hits = 7;
                 row.firstSeen = t0;
                 row.lastSeen  = tEnd;

@@ -690,6 +690,8 @@
   .tile-group{margin:12px 0 6px;font-family:'VT323', monospace;font-size:0.95rem;letter-spacing:0.08em;color:var(--vapor-pink)}
   .tile-group.lab{color:var(--vapor-yellow)}
   .lab-warn{margin:0 0 8px;font-size:13px;color:var(--vapor-yellow);opacity:.85}
+  .normal-toggle{margin:16px 0 4px;padding:7px 12px;background:transparent;color:var(--vapor-blue);border:1px dashed var(--vapor-blue);border-radius:6px;font-family:'VT323', monospace;font-size:1rem;letter-spacing:.06em;cursor:pointer}
+  .normal-toggle:hover{color:#fff;border-color:#fff}
   .tile-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
   .tile{display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer;padding:9px 10px;background:var(--bg);color:#fff;border:1px solid var(--purple);border-radius:8px;font-family:'Share Tech Mono', monospace;transition:border-color .15s, box-shadow .15s}
   .tile:hover{border-color:var(--vapor-pink)}
@@ -813,7 +815,7 @@
       <option value="./manifest-rlphantom-r.json">RL Phantom 2.4&quot; &mdash; ESP32-2432S024R</option>
       </optgroup>
       <optgroup label="ESP32-S3 BOARDS">
-      <option value="./manifest-freenove-s3-40mhz.json" data-fast="./manifest-freenove-s3.json" data-fastdefault="1" data-ocdesc="On by default for this board. If the screen shows torn or jumbled lines, untick it for the 40 MHz build and flash again.">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104 (BETA)</option>
+      <option value="./manifest-freenove-s3-40mhz.json" data-fast="./manifest-freenove-s3.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture (about 40 frames a second instead of 34); if lines show, flash again with it unticked.">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104 (BETA)</option>
       <option value="./manifest-freenove-s3-35.json">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
       <option value="./manifest-crowpanel7.json">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build.">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS (BETA)</option>
@@ -913,7 +915,7 @@
         <summary>More about these tools</summary>
     <p class="browser-note"><strong>Download WiGLE File</strong> is for a T-Watch S3 Plus with WARDRIVE on (WATCH SETTINGS): it saves every network and device the watch logged, with where, as a WiGLE file. The log stays on the watch until you clear it.</p>
     <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the watch's download, or the <code>wigle-*.csv</code> files a CYD, Cardputer or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
-    <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. A T-Watch has its clock set for it after installing, and keeps the time from then on, even through a flat battery.</p>
+    <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. Installing from this page does it for you once the board reaches its main screen, so keep the page open for a moment after it says done. A T-Watch keeps the time from then on, even through a flat battery.</p>
       </details>
     </section>
   </div>
@@ -1615,6 +1617,7 @@
         if (state === 'INSTALL' || state === 'ASK_ERASE') wasInstalling = true;
         if (state === 'DASHBOARD' && wasInstalling) {
           wasInstalling = false;
+          window.squachJustInstalled = true;   // the clock is set once this dialog closes
           if (window.squachWildHit) window.squachWildHit();
           if (phase === 'auto') {
             mode = 'dance';
@@ -1679,7 +1682,7 @@
         //
         // One per board the release workflow's lab branch publishes. A
         // named lab run (the "label" input) puts its name in each one.
-        ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
+        var labs = ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
          './manifest-lab-cyd-ili9341.json', './manifest-lab-cyd-ili9341-fast.json',
          './manifest-lab-rlphantom-r.json', './manifest-lab-freenove32.json',
          './manifest-lab-twatch-s3.json', './manifest-lab-freenove-s3.json', './manifest-lab-freenove-s3-35.json',
@@ -1687,17 +1690,41 @@
          './manifest-lab-cyd35-fast.json', './manifest-lab-nm-cyd-c5.json', './manifest-lab-marauder-v8.json',
          './manifest-lab-cyd35c-fast.json', './manifest-lab-sticks3.json',
          './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json',
-         './manifest-lab-tab5.json'].forEach(function (path) {
-          fetch(path, { cache: 'no-store' })
+         './manifest-lab-tab5.json'].map(function (path) {
+          return fetch(path, { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (m) {
-              if (!m) return;
-              var o = document.createElement('option');
-              o.value = path;
-              o.textContent = (m.name || 'LAB — development build') + (m.version ? '  (' + m.version + ')' : '');
-              select.appendChild(o);
-            })
-            .catch(function () { /* not deployed; nothing to add */ });
+            .then(function (m) { return m ? { path: path, m: m } : null; })
+            .catch(function () { return null; /* not deployed; nothing to add */ });
+        });
+        // All at once, in this order, in a TEST BUILDS group at the TOP of
+        // the list, so on this page they come first and the released builds
+        // are the ones you have to go looking for.
+        Promise.all(labs).then(function (found) {
+          found = found.filter(Boolean);
+          if (!found.length) return;
+          var keep = select.options[select.selectedIndex];
+          var g = document.createElement('optgroup');
+          g.label = 'TEST BUILDS';
+          found.forEach(function (f) {
+            var o = document.createElement('option');
+            o.value = f.path;
+            o.textContent = (f.m.name || 'LAB — development build') + (f.m.version ? '  (' + f.m.version + ')' : '');
+            g.appendChild(o);
+          });
+          select.insertBefore(g, select.firstChild);
+          if (keep) keep.selected = true;
+          // ?lab=1&board=tab5 opens with that board's test build picked:
+          // the link to send a tester, so there is nothing to choose wrong.
+          var want = (window.location.search.match(/[?&]board=([a-z0-9-]+)/) || [])[1];
+          if (want) {
+            for (var i = 0; i < select.options.length; i++) {
+              if (select.options[i].value === './manifest-lab-' + want + '.json') {
+                select.selectedIndex = i;
+                applySelection('board');
+                break;
+              }
+            }
+          }
         });
       }
     } catch (e) { /* location unavailable in some embeddings */ }
@@ -1925,21 +1952,30 @@
       clockBtn.textContent = '[ SET TIME & ZONE ] (needs a desktop browser)';
     } else {
       clockBtn.addEventListener('click', setBoardClock);
-      // After a T-Watch install, set its clock without being asked: the watch
-      // keeps the time in its battery-backed clock chip from then on. The
-      // install dialog is removed from the page when it closes, which is the
-      // one signal that the port is free again.
+      // After an install, set the board's clock and zone without being asked,
+      // so a board with no WiFi, GPS or clock chip still knows the date (the
+      // December look, the trail times, DESK MODE). Only after a finished
+      // install, not after Connect just to look. The install dialog is removed
+      // from the page when it closes, which is the one signal that the port
+      // is free again; it carries the port it used.
       new MutationObserver(function (muts) {
         muts.forEach(function (m) {
           m.removedNodes.forEach(function (n) {
             if (!n.tagName || n.tagName.toLowerCase() !== 'ewt-install-dialog') return;
+            if (!window.squachJustInstalled || clockBtn.disabled) return;
+            window.squachJustInstalled = false;
             var mf = (document.getElementById('installBtn') || { getAttribute: function () { return ''; } }).getAttribute('manifest') || '';
-            if (mf.indexOf('twatch') < 0 || clockBtn.disabled) return;
-            navigator.serial.getPorts().then(function (ports) {
-              var p = ports.filter(isNativeUsb)[0];
+            var watch = mf.indexOf('twatch') >= 0;
+            var go = function (p) {
               if (!p) return;
               clockResult.scrollIntoView({ block: 'center', behavior: 'smooth' });
-              setBoardClock(null, { port: p });
+              setBoardClock(null, { port: p, watch: watch });
+            };
+            if (n.port) { go(n.port); return; }
+            navigator.serial.getPorts().then(function (ports) {
+              // The install's port when there is only one to choose from; a
+              // watch is the one on the S3's own USB.
+              go(watch ? ports.filter(isNativeUsb)[0] : (ports.length === 1 ? ports[0] : null));
             });
           });
         });
@@ -2005,12 +2041,13 @@
     return info.usbVendorId === 0x303A;
   }
 
-  // auto: { port } -- the flasher's own call after a watch install. No port
-  // picker (the install already has permission), and instead of a fixed
-  // boot wait it waits for the watch's main loop: a fresh install starts
-  // with touch calibration and the colour check, and nothing reads the
-  // console until those are done, so a line sent early would be read late
-  // and set the clock minutes slow.
+  // auto: { port, watch } -- the flasher's own call after an install. No
+  // port picker (the install already has permission), and instead of a
+  // fixed boot wait it waits for the board's main loop (its [frame] line,
+  // every ten seconds): a fresh install can start with touch targets, and
+  // on a watch the colour check, and nothing reads the console until those
+  // are done, so a line sent early would be read late and set the clock
+  // minutes slow.
   async function setBoardClock(ev, auto) {
     clockBtn.disabled = true;
     clockResult.className = 'identify-result';
@@ -2036,7 +2073,9 @@
         var seen = '', r0 = port.readable.getReader(), d0 = new TextDecoder(), w0 = Date.now(), up = false;
         while (Date.now() - w0 < 240000) {
           var left = Math.ceil((240000 - (Date.now() - w0)) / 1000);
-          clockResult.textContent = 'Setting the watch’s clock once it is on its main screen. Finish the touch targets and the colour check on the watch... (' + left + ' s)';
+          clockResult.textContent = auto.watch
+            ? 'Setting the watch’s clock once it is on its main screen. Finish the touch targets and the colour check on the watch... (' + left + ' s)'
+            : 'Setting the board’s clock and time zone once it is on its main screen. If it shows touch targets, tap them first. Keep this page open... (' + left + ' s)';
           var c0 = await Promise.race([r0.read(), new Promise(function (r) { setTimeout(function () { r({ done: false, value: null }); }, 1000); })]);
           if (c0.done) break;
           if (c0.value) seen += d0.decode(c0.value, { stream: true });
@@ -2044,7 +2083,7 @@
           if (seen.length > 20000) seen = seen.slice(-2000);
         }
         await r0.cancel(); r0.releaseLock();
-        if (!up) throw new Error('the watch never reached its main screen. Press Set Time & Zone once it does');
+        if (!up) throw new Error((auto.watch ? 'the watch' : 'the board') + ' never reached its main screen. Press Set Time & Zone once it does');
       } else {
         for (var sec = 9; sec > 0; sec--) {
           clockResult.textContent = 'Letting the board boot... ' + sec;
@@ -2053,7 +2092,10 @@
       }
       var epoch = Math.floor(Date.now() / 1000);
       // A blank line first: the first byte after an open can go missing.
-      var lines = '\nTIME ' + epoch + '\nZONE ' + z.zone + '\n';
+      // ZONE before TIME: the board's "[clock] set to" reply is in whatever
+      // zone it has at that moment, and on a fresh install that is UTC -- the
+      // page then showed the time hours off while the board itself was right.
+      var lines = '\nZONE ' + z.zone + '\nTIME ' + epoch + '\n';
       writer = port.writable.getWriter();
       await writer.write(new TextEncoder().encode(lines));
       writer.releaseLock(); writer = null;
@@ -2388,6 +2430,10 @@
     return { name: d[0], code: d.slice(1).join(' \u2014 '), tag: tag };
   }
 
+  // On ?lab=1 the released builds fold away under a button, so a tester
+  // does not install one by mistake. Kept across re-renders.
+  var showNormal = false;
+
   function render() {
     host.textContent = '';
     var groups = [], byLabel = {};
@@ -2397,17 +2443,36 @@
       if (!byLabel[label]) { byLabel[label] = []; groups.push(label); }
       byLabel[label].push(o);
     });
+    var hasLab = groups.indexOf('TEST BUILDS') >= 0;
+    var target = host, fold = null;
+    if (hasLab) {
+      groups.splice(groups.indexOf('TEST BUILDS'), 1);
+      groups.unshift('TEST BUILDS');
+    }
     groups.forEach(function (label) {
       var lab = label === 'TEST BUILDS';
+      if (hasLab && !lab && !fold) {
+        fold = document.createElement('div');
+        var t = document.createElement('button');
+        t.type = 'button';
+        t.className = 'normal-toggle';
+        t.textContent = showNormal ? 'HIDE THE RELEASED BUILDS' : 'SHOW THE RELEASED BUILDS';
+        t.setAttribute('aria-expanded', showNormal ? 'true' : 'false');
+        t.addEventListener('click', function () { showNormal = !showNormal; render(); });
+        host.appendChild(t);
+        fold.hidden = !showNormal;
+        host.appendChild(fold);
+        target = fold;
+      }
       var h = document.createElement('div');
       h.className = 'tile-group' + (lab ? ' lab' : '');
       h.textContent = label;
-      host.appendChild(h);
+      target.appendChild(h);
       if (lab) {
         var w = document.createElement('p');
         w.className = 'lab-warn';
-        w.textContent = 'Unreleased builds for testing. They may be broken; the normal list above is the safe choice.';
-        host.appendChild(w);
+        w.textContent = 'Unreleased builds for testing. Pick your board here. The released builds are folded away below.';
+        target.appendChild(w);
       }
       var row = document.createElement('div');
       row.className = 'tile-row';
@@ -2440,7 +2505,7 @@
         });
         row.appendChild(b);
       });
-      host.appendChild(row);
+      target.appendChild(row);
     });
     sync();
   }
@@ -2452,7 +2517,13 @@
       b.setAttribute('aria-checked', Number(b.dataset.optionIndex) === select.selectedIndex ? 'true' : 'false');
     });
     var o = select.options[select.selectedIndex];
-    if (picked) picked.textContent = o ? ('Installing for: ' + parts(o.textContent).name) : '';
+    if (picked) {
+      var nm = o ? parts(o.textContent).name : '';
+      var lm = o && /manifest-lab-/.test(o.value) &&
+               o.textContent.replace(/\s+/g, ' ').trim().match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)/);
+      if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
+      picked.textContent = o ? ('Installing for: ' + nm) : '';
+    }
   }
 
   render();

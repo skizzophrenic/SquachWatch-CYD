@@ -19,6 +19,9 @@ static uint8_t     s_mascotTempo  = 70;    // TEMPO: percent on his durations
 static bool        s_inverted   = false;
 static bool        s_rgbSwapped = false;
 static bool        s_colorChecked = false;
+#if defined(TAB5)
+static bool        s_tab5Flip = false, s_tab5Checked = false;
+#endif
 #if SQUACH_MESH
 // Declared with the other flags: load() reads them long before the accessors
 // below are defined.
@@ -40,7 +43,7 @@ static bool        s_pocketNoteShown = false;
 // And on the T-Deck: a keyboard under the screen has exactly one way up.
 // And on the Tab5 for now: the blit turns the frame landscape and has no
 // portrait mapping yet (tab5_board.h).
-#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5)
+#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5) || defined(MEOWKIT)
 static const bool DEFAULT_ROTATION_LOCK = true;
 #else
 static const bool DEFAULT_ROTATION_LOCK = false;
@@ -49,6 +52,8 @@ static bool        s_rotationLocked = DEFAULT_ROTATION_LOCK;
 static bool        s_aura = true;
 static bool        s_detXp = true;
 static bool        s_lavaLamp = true;
+static bool        s_seasonal = true;     // SEASONAL: AUTO (the December look) or OFF
+static uint16_t    s_seasonAsk = 0;       // the year the HOLIDAY MODE card last asked
 // The alert card's window. A skin the S3 boards can afford in glass; the
 // ESP32 boards get System 7, which costs nothing to read back.
 #if defined(SQW_S3)
@@ -72,6 +77,10 @@ static bool        s_deskFullVisit = false;   // one visitor: the whole visit, n
 // one step round from that with its crown on the right (LilyGo's default).
 #if defined(TWATCH_S3)
 static const uint8_t DEFAULT_ROTATION = 2;
+#elif defined(MEOWKIT)
+// Landscape with the joystick on the left is rotation 3 on this panel (the
+// maker's own firmware runs it there).
+static const uint8_t DEFAULT_ROTATION = 3;
 #elif defined(CROWPANEL7) || defined(TAB5)
 static const uint8_t DEFAULT_ROTATION = 0;   // the panel is landscape as wired (the Tab5: as blitted)
 #else
@@ -596,6 +605,10 @@ void load() {
     s_inverted   = s_prefs.getBool("inv", false);
     s_rgbSwapped = s_prefs.getBool("rgbswap", false);
     s_colorChecked = s_prefs.getBool("colorchk", false);
+#if defined(TAB5)
+    s_tab5Flip    = s_prefs.getBool("t5flip", false);
+    s_tab5Checked = s_prefs.getBool("t5chk", false);
+#endif
     // 120 and 70: chosen by eye on two boards the day the frame rate doubled
     // (2026-09-20), against 62 and 100, and kept.
     s_mascotPace   = (uint16_t)s_prefs.getUInt("pace", 120);
@@ -633,6 +646,8 @@ void load() {
     s_aura           = s_prefs.getBool("aura", true);
     s_detXp          = s_prefs.getBool("detxp", true);
     s_lavaLamp       = s_prefs.getBool("lavalamp", true);
+    s_seasonal       = s_prefs.getBool("seasonal", true);
+    s_seasonAsk      = (uint16_t)s_prefs.getUInt("seasonAsk", 0);
     s_alertSkin      = s_prefs.getUChar("askin", DEFAULT_ALERT_SKIN);
     // A pick this board does not carry (a settings file from a bigger board,
     // or a list that has since shrunk) comes up as the default instead.
@@ -642,8 +657,8 @@ void load() {
     s_alertSunset    = s_prefs.getBool("asunset", true);
     s_rotation = s_prefs.getUChar("rot", DEFAULT_ROTATION);
     if (s_rotation > 3) s_rotation = DEFAULT_ROTATION;
-#if defined(TDECK_PLUS)
-    s_rotation = DEFAULT_ROTATION;   // landscape, keyboard down: the one way the T-Deck is held
+#if defined(TDECK_PLUS) || defined(MEOWKIT)
+    s_rotation = DEFAULT_ROTATION;   // landscape: the one way the T-Deck (keyboard down) and the MeowKit (controls either side) are held
 #endif
     s_backgroundLocked = s_prefs.getBool("bglock", false);
     s_deskBg = s_prefs.getUChar("deskBg", 255);
@@ -954,6 +969,17 @@ void markColorChecked() {
     s_prefs.putBool("colorchk", true);
 }
 
+#if defined(TAB5)
+bool tab5Flip() { return s_tab5Flip; }
+void setTab5Flip(bool on) { s_tab5Flip = on; s_prefs.putBool("t5flip", on); }
+bool tab5Checked() { return s_tab5Checked; }
+void markTab5Checked() { s_tab5Checked = true; s_prefs.putBool("t5chk", true); }
+void resetTab5Check() {
+    s_tab5Checked = false; s_prefs.putBool("t5chk", false);
+    s_tab5Flip = false;    s_prefs.putBool("t5flip", false);
+}
+#endif
+
 bool infoPrimerShown() { return s_infoPrimerShown; }
 
 void markInfoPrimerShown() {
@@ -1026,6 +1052,18 @@ bool alertSunset() { return s_alertSunset; }
 void toggleAlertSunset() {
     s_alertSunset = !s_alertSunset;
     s_prefs.putBool("asunset", s_alertSunset);
+}
+
+bool seasonal() { return s_seasonal; }
+void setSeasonal(bool on) {
+    s_seasonal = on;
+    s_prefs.putBool("seasonal", s_seasonal);
+}
+void toggleSeasonal() { setSeasonal(!s_seasonal); }
+uint16_t seasonAskedYear() { return s_seasonAsk; }
+void setSeasonAskedYear(uint16_t y) {
+    s_seasonAsk = y;
+    s_prefs.putUInt("seasonAsk", s_seasonAsk);
 }
 
 bool lavaLamp() { return s_lavaLamp; }
