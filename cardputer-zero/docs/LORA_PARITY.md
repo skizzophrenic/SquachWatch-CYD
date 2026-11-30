@@ -1,5 +1,9 @@
 # LoRa parity check — upstream T-Deck vs the CM0 port (2026-11-29)
 
+> **2026-11-30:** `firmware/` is at **v1.51.1** (`f60b94f`). Nothing in
+> v1.51.0..v1.51.1 touches LoRa (detections, trackball direction, TERMINAL
+> TIME taps, CYD sensing, Tab5/CrowPanel touch), so this check stands.
+
 Upstream: skizzophrenic/SquachWatch-CYD at `fa5430a` (master, 5 Tab5/flasher
 commits past v1.51.0 — none touch LoRa). Parity target: the T-Deck, the only
 upstream board with a keyboard and LoRa (`TDECK_PLUS`). Method: every LoRa

@@ -425,16 +425,6 @@ define DIE_TAP_CM0
                        (uiClearEncounterTap(tp.x, tp.y, now) || cm0ClearDieStopTap(tp.x, tp.y))) {   // CM0: the die stop (see Makefile)
 endef
 export DIE_TAP_CM0
-# TERMINAL MODE: the menu icon's tap box (Theme::settingsButtonHit, 55x50,
-# far bigger than the icon) covers the terminal's TIME heading on this
-# 170-row screen, and it is tested first in loop(): ENTER on TIME opened
-# SETTINGS instead of sorting (user, 2026-11-29). Carved out the way
-# upstream carves out the watch pill. Upstream bug on short screens.
-define TERMINAL_GEAR_CM0
-        !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&
-        !(state == AppState::CLEAR && Settings::boringMode() && cm0TerminalBoxHit(tp.x, tp.y)) &&   // CM0 (see Makefile)
-endef
-export TERMINAL_GEAR_CM0
 # The HUMAN SENSING row (see GEN_INC): upstream's case is under
 # SENSE_CYD_APP (its radio engine); here the row opens the CM0 page, whose
 # BACK comes back to SETTINGS through cm0EnterSettings().
@@ -448,16 +438,6 @@ export SENSE_ROW_CM0
 define STICK_STOPS_TEST_CM0
 static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag
 bool cm0ClearDieStopTap(int x, int y);   // CM0: patched ui_clear.cpp (see Makefile)
-// CM0: a tap on one of TERMINAL MODE's own boxes (its headings, rows,
-// arrows, LATEST) is the terminal's, not the menu icon's, whose 55x50 tap
-// box reaches over the TIME heading on a 170-row screen (see Makefile).
-static bool cm0TerminalBoxHit(int x, int y) {
-    int16_t rx[STICK_STOPS_MAX], ry[STICK_STOPS_MAX], rw[STICK_STOPS_MAX], rh[STICK_STOPS_MAX];
-    const uint8_t k = uiTerminalStops(rx, ry, rw, rh, STICK_STOPS_MAX);
-    for (uint8_t i = 0; i < k; i++)
-        if (x >= rx[i] && x < rx[i] + rw[i] && y >= ry[i] && y < ry[i] + rh[i]) return true;
-    return false;
-}
 // CM0: SETTINGS, from the HUMAN SENSING page's BACK (see Makefile).
 static void enterSettings();
 void cm0EnterSettings() { enterSettings(); }
@@ -588,7 +568,6 @@ $(OBJ_DIR)/gen/main.cpp: $(SRC)/main.cpp tools/fw_patch.py Makefile
 	  '        if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill' "$$DIE_STOP_CM0" \
 	  "static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag" "$$STICK_STOPS_TEST_CM0" \
 	  '                       uiClearEncounterTap(tp.x, tp.y, now)) {' "$$DIE_TAP_CM0" \
-	  '        !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&' "$$TERMINAL_GEAR_CM0" \
 	  '        const bool partial = c[i].group >= 0 && members >= 2 && c[i].ht * 4 < maxH * 3;' "$$STICK_PARTIAL_CM0" \
 	  '                        case SettingsRow::POWER_SAVER: enterPower(); break;' "$$SENSE_ROW_CM0"
 

@@ -406,7 +406,7 @@ pill, LORA SETTINGS, the alert gate over the LoRa pages, the LoRa radio
 rest, BOTH's home-and-peek, the chats' BACK — enabled for this board;
 docs/LORA_PARITY.md; the HUMAN SENSING settings row, through a patched
 `ui_settings.h` too; the cursor's partial-row rule on short screens; and
-cursor stops for the free roll's die and TERMINAL MODE's headings) so the firmware's own sources stay as they are;
+the free roll's die as a cursor stop) so the firmware's own sources stay as they are;
 when a change moves one of the patched lines the build stops with
 `fw_patch: ... expected 1 line ...` — check the new code and update the line
 in the `Makefile`.
