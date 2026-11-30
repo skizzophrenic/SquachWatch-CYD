@@ -260,6 +260,7 @@ static bool     s_loraAlerts   = true;
 static uint8_t  s_loraHops     = 3;
 static bool     s_loraMsgSnd   = true;
 static char     s_loraMtPre[16] = { 0 };   // "" = LongFast
+static char     s_loraCustom[32] = { 0 };  // "" = CUSTOM off
 static char     s_loraTxCh[2][24] = { { 0 }, { 0 } };   // [0] Meshtastic, [1] MeshCore; "" = default
 
 // ---- status light --------------------------------------------------------
@@ -529,6 +530,12 @@ uint8_t loraHops() { return s_loraHops; }
 void cycleLoraHops() { s_loraHops = (uint8_t)(s_loraHops >= 7 ? 1 : s_loraHops + 1); s_prefs.putUChar("loraHops", s_loraHops); }
 bool loraMsgSound()       { return s_loraMsgSnd; }
 void toggleLoraMsgSound() { s_loraMsgSnd = !s_loraMsgSnd; s_prefs.putBool("loraMsgSnd", s_loraMsgSnd); }
+const char* loraCustom() { return s_loraCustom; }
+void setLoraCustom(const char* line) {
+    snprintf(s_loraCustom, sizeof s_loraCustom, "%s", line ? line : "");
+    if (s_loraCustom[0]) s_prefs.putString("loraCustom", s_loraCustom);
+    else                 s_prefs.remove("loraCustom");
+}
 const char* loraMtPreset() { return s_loraMtPre; }
 void setLoraMtPreset(const char* name) {
     snprintf(s_loraMtPre, sizeof s_loraMtPre, "%s", name ? name : "");
@@ -769,6 +776,8 @@ void load() {
     s_loraMsgSnd   = s_prefs.getBool("loraMsgSnd", true);
     s_loraMtPre[0] = '\0';
     if (s_prefs.isKey("loraMtPre")) s_prefs.getString("loraMtPre", s_loraMtPre, sizeof s_loraMtPre);
+    s_loraCustom[0] = '\0';
+    if (s_prefs.isKey("loraCustom")) s_prefs.getString("loraCustom", s_loraCustom, sizeof s_loraCustom);
     s_loraTxCh[0][0] = s_loraTxCh[1][0] = '\0';
     if (s_prefs.isKey("loraTxChMt")) s_prefs.getString("loraTxChMt", s_loraTxCh[0], sizeof s_loraTxCh[0]);
     if (s_prefs.isKey("loraTxChMc")) s_prefs.getString("loraTxChMc", s_loraTxCh[1], sizeof s_loraTxCh[1]);

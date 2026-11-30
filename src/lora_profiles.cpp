@@ -3,6 +3,7 @@
 #include "lora_profiles.h"
 #include "lora_crypto.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 namespace Lora {
 
@@ -158,19 +159,116 @@ static const Profile* s_tab = PROFILES_EU;
 static uint8_t        s_n   = (uint8_t)(sizeof(PROFILES_EU) / sizeof(PROFILES_EU[0]));
 static uint8_t        s_region = REGION_EU;
 
+// CUSTOM's rows, after the table's: [0] Meshtastic, [1] MeshCore. s_cuN is
+// how many there are (0 with CUSTOM off); s_cuIdx where each sits in the
+// whole list (-1 for a network with no row); s_cuBase the band-plan row each
+// was made from.
+static Profile s_cu[2];
+static uint8_t s_cuN = 0;
+static int16_t s_cuIdx[2]  = { -1, -1 };
+static uint8_t s_cuBase[2] = { 0, 0 };
+
 void setRegion(uint8_t r) {
     s_region = (r == REGION_US || r == REGION_AU) ? r : (uint8_t)REGION_EU;
     if (s_region == REGION_US)      { s_tab = PROFILES_US; s_n = (uint8_t)(sizeof(PROFILES_US) / sizeof(PROFILES_US[0])); }
     else if (s_region == REGION_AU) { s_tab = PROFILES_AU; s_n = (uint8_t)(sizeof(PROFILES_AU) / sizeof(PROFILES_AU[0])); }
     else                            { s_tab = PROFILES_EU; s_n = (uint8_t)(sizeof(PROFILES_EU) / sizeof(PROFILES_EU[0])); }
+    s_cuN = 0; s_cuIdx[0] = s_cuIdx[1] = -1;   // made from the old table: set again after this
 }
 uint8_t     region()     { return s_region; }
 const char* regionName() { return s_region == REGION_US ? "US 915" : s_region == REGION_AU ? "AU 915" : "EU 868"; }
 
 const Profile* profiles()     { return s_tab; }
-uint8_t        profileCount() { return s_n; }
-const Profile& profile(uint8_t i) { return s_tab[i < s_n ? i : 0]; }
+uint8_t        profileCount() { return (uint8_t)(s_n + s_cuN); }
+const Profile& profile(uint8_t i) {
+    if (i < s_n) return s_tab[i];
+    if (i < s_n + s_cuN) return s_cu[i - s_n];
+    return s_tab[0];
+}
 uint8_t        defaultProfile() { return 0; }
+
+bool parseCustom(const char* s, Custom& out, char* why, size_t cap) {
+    out = Custom{ 0, 0, 0, 0 };
+    if (why && cap) why[0] = '\0';
+    auto fail = [&](const char* m) { if (why && cap) snprintf(why, cap, "%s", m); return false; };
+    while (s && (*s == ' ' || *s == '\t')) s++;
+    if (!s || !*s) return true;                     // empty: CUSTOM off
+    // MHz, in whole kHz: "915", "915.0", "906.875". No float, so 906.875
+    // is exactly 906875000 Hz and never 906874999.
+    uint32_t mhz = 0, frac = 0, scale = 1000;
+    const char* p = s;
+    if (*p < '0' || *p > '9') return fail("TYPE A FREQUENCY IN MHz, e.g. 915.0");
+    while (*p >= '0' && *p <= '9') { mhz = mhz * 10 + (uint32_t)(*p - '0'); if (mhz > 10000) return fail("NOT A FREQUENCY"); p++; }
+    if (*p == '.') {
+        p++;
+        while (*p >= '0' && *p <= '9') {
+            if (scale > 1) { scale /= 10; frac += (uint32_t)(*p - '0') * scale; }
+            p++;
+        }
+    }
+    if (*p && *p != ' ' && *p != '\t') return fail("TYPE A FREQUENCY IN MHz, e.g. 915.0");
+    const uint32_t hz = mhz * 1000000u + frac * 1000u;
+    struct Band { uint32_t lo, hi; const char* say; };
+    const Band b = s_region == REGION_US ? Band{ 902000000u, 928000000u, "US 915 IS 902-928 MHz" }
+                 : s_region == REGION_AU ? Band{ 915000000u, 928000000u, "AU 915 IS 915-928 MHz" }
+                 :                         Band{ 863000000u, 870000000u, "EU 868 IS 863-870 MHz" };
+    if (hz < b.lo || hz > b.hi) return fail(b.say);
+    out.freqHz = hz;
+    // Then, optionally: bandwidth in kHz, SF, CR. The bandwidths a mesh uses.
+    char* end = nullptr;
+    const double bw = strtod(p, &end);
+    if (end == p) return true;
+    p = end;
+    static const uint16_t BW[] = { 625, 1250, 2500, 5000 };
+    uint16_t bw10 = 0;
+    for (uint16_t v : BW) if (bw * 10.0 > v - 1 && bw * 10.0 < v + 1) bw10 = v;
+    if (!bw10) return fail("BANDWIDTH: 62.5, 125, 250 OR 500");
+    out.bwKhz10 = bw10;
+    const long sf = strtol(p, &end, 10);
+    if (end == p) return fail("THEN THE SF (5-12)");
+    if (sf < 5 || sf > 12) return fail("SF IS 5 TO 12");
+    out.sf = (uint8_t)sf;
+    p = end;
+    const long cr = strtol(p, &end, 10);
+    if (end == p) return fail("THEN THE CODING RATE (5-8)");
+    if (cr < 5 || cr > 8) return fail("CODING RATE IS 5 TO 8");
+    out.cr = (uint8_t)cr;
+    p = end;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p) return fail("MHz, THEN BW SF CR: 915.0 250 11 5");
+    return true;
+}
+
+void setCustom(const Custom& c, const char* mtPreset) {
+    s_cuN = 0; s_cuIdx[0] = s_cuIdx[1] = -1;
+    if (!c.freqHz) return;
+    static const char* const NAME[2] = { "MT CUSTOM", "MC CUSTOM" };
+    for (int k = 0; k < 2; k++) {
+        const int16_t base = meshPresetFind(k ? Proto::MESHCORE : Proto::MESHTASTIC, k ? nullptr : mtPreset);
+        if (base < 0) continue;
+        Profile r = s_tab[base];
+        r.name = NAME[k];
+        r.freqHz = c.freqHz;
+        if (c.bwKhz10) r.bwKhz10 = c.bwKhz10;
+        if (c.sf)      r.sf = c.sf;
+        if (c.cr)      r.cr = c.cr;
+        s_cu[s_cuN] = r;
+        s_cuBase[k] = (uint8_t)base;
+        s_cuIdx[k] = (int16_t)(s_n + s_cuN);
+        s_cuN++;
+    }
+}
+bool    customOn() { return s_cuN > 0; }
+int16_t customRow(Proto p) {
+    if (p == Proto::MESHTASTIC) return s_cuIdx[0];
+    if (p == Proto::MESHCORE)   return s_cuIdx[1];
+    return -1;
+}
+const Profile& customBase(const Profile& p) {
+    for (int k = 0; k < 2; k++)
+        if (s_cuIdx[k] >= 0 && &p == &s_cu[s_cuIdx[k] - s_n]) return s_tab[s_cuBase[k]];
+    return p;
+}
 
 int16_t meshPresetFind(Proto p, const char* preset) {
     int16_t first = -1;

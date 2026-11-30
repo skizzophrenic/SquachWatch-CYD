@@ -36,6 +36,29 @@ int16_t meshPresetFind(Proto p, const char* preset);
 // the default). Returns how many went into out.
 uint8_t meshPresetRows(Proto p, uint8_t* out, uint8_t cap);
 
+// CUSTOM (LORA SETTINGS): a frequency of the user's own, for a mesh that is
+// not on its network's standard spot -- Meshtastic's "override frequency", or
+// a MeshCore group's own radio settings. Typed as "915.0", or as
+// "915.0 250 11 5" (MHz, then bandwidth in kHz, spreading factor, coding
+// rate). A zero in Custom means "the preset's own".
+struct Custom { uint32_t freqHz; uint16_t bwKhz10; uint8_t sf, cr; };
+// False, with a reason in capitals for the settings page, when the line is
+// not a frequency this band plan allows (EU 863-870, US 902-928, AU 915-928
+// MHz) or a bandwidth / SF / CR the radio takes. An empty line is CUSTOM off:
+// true, with freqHz 0.
+bool parseCustom(const char* s, Custom& out, char* why, size_t cap);
+// Two rows after the band plan's, "MT CUSTOM" and "MC CUSTOM": Meshtastic's
+// preset (`mtPreset`, as meshPresetFind takes it) and MeshCore's regional one,
+// moved to the custom frequency. freqHz 0 takes them away. Not seen by
+// meshPresetFind / meshPresetRows, so the preset picker never offers them.
+void    setCustom(const Custom& c, const char* mtPreset);
+bool    customOn();
+// The custom row a network listens and sends on, or -1 with CUSTOM off.
+int16_t customRow(Proto p);
+// The band-plan row a custom row was made from (its preset: the name a
+// Meshtastic channel hash is taken over), else `p` itself.
+const Profile& customBase(const Profile& p);
+
 // Meshtastic's frequency-slot rule (RadioInterface.cpp), for a channel with a
 // name that is not a preset's: the slot is a djb2 hash of the name. Region
 // edges in Hz, bandwidth in units of 100 Hz. Returns the centre frequency.

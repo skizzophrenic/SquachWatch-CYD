@@ -463,6 +463,13 @@ namespace Settings {
     // Key "loraMtPre".
     const char* loraMtPreset();
     void        setLoraMtPreset(const char* name);
+    // CUSTOM: a frequency of the user's own for both meshes, as typed on
+    // LORA SETTINGS ("915.0", or "915.0 250 11 5": MHz, BW kHz, SF, CR;
+    // Lora::parseCustom reads it). "" is off, the band plan's own spots.
+    // Kept as typed, so a line saved under another REGION is simply not
+    // used there. Key "loraCustom".
+    const char* loraCustom();
+    void        setLoraCustom(const char* line);
     // The CHANNEL CHIP on the T-Deck's compose lines: which channel each
     // network's texts go out on, by NAME ("#hiking", "RidgeCrew"), never by
     // index -- an index shifts when a channel above it is removed on the
