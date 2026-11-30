@@ -23,6 +23,9 @@
 // drawing side never puts a gap in a sound. Four 256-frame buffers is 64 ms
 // of DMA, 4 KB of internal RAM.
 #include "sound.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "wio_l2.h"
+#endif
 #if SQW_SPEAKER
 #include <Arduino.h>
 #include <Wire.h>
@@ -55,6 +58,9 @@ static const int PIN_AMP = -1;
 static const int PIN_MCK = -1, PIN_BCK = 41, PIN_WS = 43, PIN_DOUT = 42;
 static const int PIN_AMP = -1;
 #pragma GCC diagnostic ignored "-Wunused-function"
+#elif defined(WIO_TRACKER_L2_PRO)
+static const int PIN_MCK = 10, PIN_BCK = 11, PIN_WS = 12, PIN_DOUT = 16;
+static const int PIN_AMP = -1;
 #elif defined(TDECK_PLUS)
 // The T-Deck Plus: a MAX98357A class-D amp straight on I2S (LilyGo's
 // BOARD_I2S_BCK 7 / WS 5 / DOUT 6). No codec to set up, no master clock, and
@@ -309,6 +315,8 @@ static void amp(bool on) {
 #elif defined(MEOWKIT)
 // The expander's IO3, over I2C (meowkit_board.cpp keeps its output byte).
 static void amp(bool on) { MeowKit::amp(on); }
+#elif defined(WIO_TRACKER_L2_PRO)
+static void amp(bool on) { WioL2::amp(on); }
 #else
 static void amp(bool on) { if (PIN_AMP >= 0) digitalWrite(PIN_AMP, (on == s_ampLow) ? LOW : HIGH); }
 #endif
@@ -676,8 +684,13 @@ void begin() {
     s_q = xQueueCreate(4, sizeof(uint8_t));
     xTaskCreatePinnedToCore(soundTask, "sound", 4096, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
     s_ok = s_q && s_task;
+#if defined(WIO_TRACKER_L2_PRO)
+    Serial.printf("[sound] ES8311 id %02X%02X, volume %u%%, amp on TCA9535 P14%s\n",
+                  id1, id2, (unsigned)Settings::soundVolume(), s_ok ? "" : " -- task failed");
+#else
     Serial.printf("[sound] ES8311 id %02X%02X ready: MCK %d BCK %d WS %d DOUT %d, amp on GPIO%d%s\n",
                   id1, id2, PIN_MCK, PIN_BCK, PIN_WS, PIN_DOUT, PIN_AMP, s_ok ? "" : " -- task failed");
+#endif
 #endif
 }
 

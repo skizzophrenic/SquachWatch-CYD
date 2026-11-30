@@ -1,26 +1,19 @@
-// SquachWatch-CYD — the seam between the app and the Freenove 3.5"'s ST77922.
-//
-// The same arrangement as the CrowPanel 7 (crowpanel7_display.h says why at
-// length): main.cpp upcasts its off-screen sprite to TFT_eSPI*, so TFT_eSPI
-// has to stay as the TYPE, and it stops being a DRIVER. Its constructor is
-// inert, the hot drawing methods are virtual, and the sprite never reaches
-// the parent's bus except through pushSprite(), which this board never
-// calls: FramePush's QSPI route ships the frame instead, through the push
-// task, and St77922 (st77922_qspi.h) owns the bus.
-//
-// Rotation is the app's. The panel cannot swap its axes (its MADCTL has no
-// MV), so it is always addressed in portrait, and rotations 1 and 3 are done
-// in software -- by FramePush as it converts each chunk, and by toPanel()
-// below for the few things that draw straight at the panel. The library's
-// own width/height bookkeeping is kept in step so sprites and fonts measure
-// the right way round. The convention is TouchFit's (touch_fit.h), so a tap
-// lands where it was drawn in all four.
+// TFT_eSPI drawing surface for the Freenove ST77922 and Wio L2 Pro NV3031B.
+// FramePush sends the sprite to the panel in portrait chunks. Direct drawing
+// uses the same rotation so screen coordinates agree with the touch driver.
 #pragma once
 #include <TFT_eSPI.h>
+#if defined(WIO_TRACKER_L2_PRO)
+#include "wio_l2.h"
+namespace QspiPanel = WioL2;
+#else
+#include "st77922_qspi.h"
+namespace QspiPanel = St77922;
+#endif
 
-class St77922TFT : public TFT_eSPI {
+class QspiTFT : public TFT_eSPI {
 public:
-    St77922TFT() : TFT_eSPI(320, 480) {}
+    QspiTFT() : TFT_eSPI(QspiPanel::PANEL_W, QspiPanel::PANEL_H) {}
 
     // ---- hidden, not overridden -------------------------------------------
     // Non-virtual in the base and only ever called by name on the one global
