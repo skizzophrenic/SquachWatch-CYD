@@ -55,13 +55,11 @@
 // it (Settings::sensing() brings the screen back), and leaving restarts with
 // Bluetooth on again. Never torn down live: a NimBLE re-init that fails for
 // want of heap aborts. After PR #154's Ragnar link, which does the same.
-static bool senseNeedsNoBle() {
-#if defined(TAB5)
-    return false;
-#else
-    return !psramFound();
-#endif
-}
+// Not on the Tab5 (its Bluetooth is the C6's), and not in the web emulator,
+// which compiles this file and has no board to restart.
+#if defined(ARDUINO_ARCH_ESP32) && !defined(TAB5)
+#define SENSE_NO_BLE 1
+static bool senseNeedsNoBle() { return !psramFound(); }
 static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 [[noreturn]] static void senseRestart(const char* why) {
     Serial.printf("[sense] restarting %s\n", why);
@@ -70,6 +68,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
     ESP.restart();
     for (;;) {}
 }
+#else
+#define SENSE_NO_BLE 0
+#endif
 #endif
 // The frame buffer forced into INTERNAL RAM on the boards whose blit reads it
 // scattered (the CrowPanel's twitch, the Tab5's column-wise walk): plain
@@ -7366,7 +7367,7 @@ void setup() {
         Serial.printf("[boot] %s\n", g_bootRadioLine);
     }
 #endif
-#if defined(SENSE_CYD_APP)
+#if defined(SENSE_CYD_APP) && SENSE_NO_BLE
     if (Settings::sensing() && senseNeedsNoBle()) {
         s_senseNoBleBoot = true;
         DetectionEngine::skipBleThisBoot();
@@ -9144,19 +9145,23 @@ void loop() {
         }
 #endif
         const bool want = state == AppState::SENSING && millis() > 8000;
+#if SENSE_NO_BLE
         // A boot without Bluetooth that is not (or no longer) in HUMAN
         // SENSING -- one that came up locked, say: Bluetooth back after a minute.
         if (s_senseNoBleBoot && state != AppState::SENSING && !senseCydRunning() && millis() > 60000) {
             Settings::setSensing(false);
             senseRestart("with Bluetooth: not sensing");
         }
+#endif
         if (want && !senseCydRunning()) {
+#if SENSE_NO_BLE
             // Opening on a boot that has Bluetooth, on a board that needs it
             // gone (#175): remember the screen and restart without it.
             if (!s_senseNoBleBoot && senseNeedsNoBle() && DetectionEngine::bleUp()) {
                 Settings::setSensing(true);
                 senseRestart("without Bluetooth: HUMAN SENSING needs the heap");
             }
+#endif
             // Remembered (NVS), so a board switched off in SENSING boots back
             // into it (the boot screen's exit). Cleared below
             // when the screen is left any way but a power cut.
@@ -9196,8 +9201,10 @@ void loop() {
             if (Settings::sensing()) Settings::setSensing(false);
             senseCydStop();
             SenseStore::end();
+#if SENSE_NO_BLE
             // Bluetooth was never started this boot: the detector needs it back.
             if (s_senseNoBleBoot) senseRestart("with Bluetooth");
+#endif
             engine.stopUpdateRadio();
             Serial.println("[sense] detector back on");
         }
