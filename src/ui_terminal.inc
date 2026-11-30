@@ -367,8 +367,9 @@ void tmLog(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, TmRect r, cons
     if (live && !off) {
         const int cy = r.y + top + shown * RH;
         if (cy + RH - 2 <= r.y + r.h - foot) {
-            if ((now / 500) & 1) t.fillRect(r.x + 1, cy, 6 * k2 - (k2 - 1) * 4, RH - 2, T.FG);
-            if (!n) tmText(t, "all quiet, still listening", r.x + 6 * k2 + 6, cy, T.FGD, false, f);
+            // No blinking cursor box here any more (taken out 2026-11-29 at the
+            // owner's ask): it flashed on every frame of an otherwise still list.
+            if (!n) tmText(t, "all quiet, still listening", r.x + 4, cy, T.FGD, false, f);
         }
     }
 
