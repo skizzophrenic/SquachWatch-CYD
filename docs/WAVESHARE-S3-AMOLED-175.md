@@ -34,15 +34,26 @@ is a 320 px square in the middle of the disc. Its corners are 226 px from the
 centre and the disc's radius is 233, so nothing is clipped and every button is
 reachable.
 
+Left like that, the UI is a square on a black disc. So the frame is bigger than
+the UI: a **336 px canvas** with the UI in a 240 px datum viewport at its centre
+(`width()` and `height()` report the viewport, so no screen knows). The
+backgrounds are drawn without the viewport, across the whole canvas
+(`Theme::RoundCanvas`, around each background draw), and the push scales the
+canvas to 448 px. The remaining margin to the panel's 466 px is filled with the
+canvas's own edge pixels, which for art made of horizontal bands carries the
+bands on, and the disc has no black sliver at its sides. The ring outside the UI
+square is reset to the background colour every frame, so a screen with no art
+(TERMINAL MODE, alerts) gets a plain ring and not a stale one.
+
 The scale is `SQW_ROUND_NUM` / `SQW_ROUND_DEN` (4/3), and the geometry, with the
 mapping the push, the direct draws and the touch all share, is
 `include/ws_s3_amoled175_board.h`. `make -C test` checks that a tap lands on the
 pixel that was drawn there. Rotation is fixed: a square canvas on a round panel
-has nothing to rotate to.
+has nothing to rotate to. The env builds with `-DSQW_BG_MAX_W=336` for the
+backgrounds' buffers.
 
-The ring outside the square stays black, which on an AMOLED is off. The corner
-controls (the title icons, the BACK strip) sit where the watch has them, in the
-corners of the UI square.
+Not done: the corner controls (the title icons, the BACK strip) still sit where
+the watch has them, in the corners of the UI square.
 
 ## Pin map
 
@@ -80,8 +91,9 @@ Pins are from Waveshare's schematic as used by a working firmware on this board.
 ## Status
 
 BETA, checked on one board (2026-11-30). Seen working: the picture (colours right,
-centred, no streaks at the edges), touch (taps land where the finger is), the
-AXP2101 battery readout, the brightness setting, the screen timeout dimming and waking, BOOT as POCKET MODE, and WiFi and
+centred, no streaks at the edges), the backgrounds running out to the round edge,
+touch (taps land where the finger is), the AXP2101 battery readout, the brightness
+setting, the screen timeout dimming and waking, BOOT as POCKET MODE, and WiFi and
 BLE detection.
 
 Not tested: the QSPI bus at 80 MHz (`-DSQW_QSPI_HZ=80000000`; it runs at 40 MHz),

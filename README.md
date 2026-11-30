@@ -1014,7 +1014,7 @@ SquachWatch-CYD/
 - 3.5" capacitive (ESP32-3248S035C) build: **VV-B0Y**.
 - Waveshare ESP32-C5-Touch-LCD-2.8 port: **bobsdinner-cell**.
 - Waveshare ESP32-C5-Touch-LCD-3.5 port and its LC76G GPS: **slickrick773**.
-- Waveshare ESP32-S3-Touch-AMOLED-1.75C port: **dandinu**.
+- Waveshare ESP32-S3-Touch-AMOLED-1.75C port, the round screen and its edge-to-edge backgrounds: **dandinu**.
 - The E32R28T build with its battery reading: **phreakmonkey**.
 - Meshtastic channels with 32-byte keys: **rbales79**. The Meshtastic Turbo
   presets: **Bandicoot**.

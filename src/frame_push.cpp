@@ -297,7 +297,7 @@ static const int32_t CHUNK_ROWS = 8;
 static const int32_t QSPI_CHUNK_ROWS = 32;
 #if defined(WS_S3_AMOLED175)
 // The scaled canvas, not the whole 466 px panel: the rest is never written.
-static const int32_t QSPI_BOUNCE_W = WsAmoled::PHYS;
+static const int32_t QSPI_BOUNCE_W = WsAmoled::PANEL;   // the whole panel wide, see pushSpanQspi
 #else
 static const int32_t QSPI_BOUNCE_W = QspiPanel::PANEL_W;
 #endif
@@ -317,24 +317,34 @@ static bool pushDma(TFT_eSPI&, int32_t) {
 }
 
 #if defined(WS_S3_AMOLED175)
-// Logical rows [r0, r1) of the 240x240 frame, scaled up by NUM/DEN and centred
-// on the round panel (ws_s3_amoled175_board.h). Rotation is not a thing here:
-// a square canvas in a round panel stays as it is. The span is whole physical
-// rows, ROW_ALIGN logical rows at a time, so the window starts and ends on
-// even coordinates; each physical row takes the logical row it falls in (and
-// each column likewise through xmap), nearest neighbour, through the same
-// RGB332 -> wire colour table as every other board.
+// Canvas rows [r0, r1) of the 336x336 frame, scaled up by NUM/DEN and centred
+// on the round panel (ws_s3_amoled175_board.h). The scaled canvas is 448 px on a
+// 466 px panel, so a margin of 9 px is left round it that the disc still reaches
+// at the four points: it was a thin black bar down each side. The push fills it
+// with the canvas's own edge pixels instead (the first span reaches up to the
+// panel's top row and the last down to its bottom row; every row spans the
+// panel's whole width), which for art made of horizontal bands just carries the
+// bands on. Rotation is not a thing here. The span is whole physical rows,
+// ROW_ALIGN canvas rows at a time, so every window starts and ends on an even
+// coordinate; each physical row takes the canvas row it falls in (and each
+// column likewise through xmap), nearest neighbour, through the same RGB332 ->
+// wire colour table as every other board.
 static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, int32_t r0, int32_t r1) {
-    (void)h; (void)rot;
+    (void)rot;
     using namespace WsAmoled;
-    static uint8_t xmap[PHYS];
-    static bool    xmapOk = false;
+    static uint16_t xmap[PANEL];
+    static bool     xmapOk = false;
     if (!xmapOk) {
-        for (int i = 0; i < PHYS; i++) xmap[i] = (uint8_t)(i * DEN / NUM);
+        for (int i = 0; i < PANEL; i++) {
+            int v = i - CANVAS_ORIGIN;
+            v = v < 0 ? 0 : v * DEN / NUM;
+            xmap[i] = (uint16_t)(v > CANVAS - 1 ? CANVAS - 1 : v);
+        }
         xmapOk = true;
     }
-    const int32_t py0 = logicalToPhys((int)r0), py1 = logicalToPhys((int)r1) - 1;
-    QspiPanel::setWindow((int16_t)ORIGIN, (int16_t)py0, (int16_t)(ORIGIN + PHYS - 1), (int16_t)py1);
+    const int32_t py0 = r0 <= 0 ? 0 : canvasToPhys((int)r0);
+    const int32_t py1 = r1 >= h ? PANEL - 1 : canvasToPhys((int)r1) - 1;
+    QspiPanel::setWindow(0, (int16_t)py0, (int16_t)(PANEL - 1), (int16_t)py1);
     bool first = true;
     int  k = 0;
     for (int32_t py = py0; py <= py1; py += QSPI_CHUNK_ROWS, k++) {
@@ -342,12 +352,14 @@ static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, 
         const int32_t n = left < QSPI_CHUNK_ROWS ? left : QSPI_CHUNK_ROWS;
         uint16_t* b = s_bounce[k & 1];
         for (int32_t i = 0; i < n; i++) {
-            const int32_t ly = (py + i - ORIGIN) * DEN / NUM;
+            int32_t ly = py + i - CANVAS_ORIGIN;
+            ly = ly < 0 ? 0 : ly * DEN / NUM;
+            if (ly > CANVAS - 1) ly = CANVAS - 1;
             const uint8_t* s = src + (size_t)ly * (size_t)w;
-            uint16_t* d = b + i * PHYS;
-            for (int32_t x = 0; x < PHYS; x++) d[x] = s_lut[s[xmap[x]]];
+            uint16_t* d = b + i * PANEL;
+            for (int32_t x = 0; x < PANEL; x++) d[x] = s_lut[s[xmap[x]]];
         }
-        QspiPanel::queuePixels(b, (size_t)n * (size_t)PHYS, first);
+        QspiPanel::queuePixels(b, (size_t)n * (size_t)PANEL, first);
         first = false;
     }
     QspiPanel::wait();
@@ -600,7 +612,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
 #if defined(WS_S3_AMOLED175)
     // Whole physical rows, even on both edges (ws_s3_amoled175_board.h).
     const int32_t align = WsAmoled::ROW_ALIGN;
-    if (w != WsAmoled::LOGICAL) return false;
+    if (w != WsAmoled::CANVAS) return false;
 #else
     const int32_t align = 4;
 #endif

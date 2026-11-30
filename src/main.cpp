@@ -747,6 +747,36 @@ TFT_eSPI            tft = TFT_eSPI();
 // double buffer entirely and draws straight to the panel via `canvas`
 // below, accepting the erase/redraw flicker the buffer normally hides.
 ResizableSprite     frame = ResizableSprite(&tft);
+#if defined(WS_S3_AMOLED175)
+// The frame of the round panel: the 336 px canvas, with the UI's 240 px square
+// kept in a datum viewport inside it. width() and height() report the
+// viewport, so every screen lays out in 240x240 as on the T-Watch, while the
+// backgrounds draw without it and run on to the disc's edge (see
+// ws_s3_amoled175_board.h and Theme::RoundCanvas).
+static bool createFrameSprite() {
+    if (!frame.createSprite(WsAmoled::CANVAS, WsAmoled::CANVAS)) return false;
+    frame.setViewport(WsAmoled::INSET, WsAmoled::INSET, WsAmoled::LOGICAL, WsAmoled::LOGICAL, true);
+    return true;
+}
+// The ring round the UI's square, put back to the background colour. A screen
+// with no art never draws there, and one with art repaints it, so this is what
+// keeps a stale ring from an earlier screen off the glass.
+static void clearRing() {
+    uint8_t* const buf = frame.buf();
+    if (!buf || frame.getColorDepth() != 8) return;
+    const int W = WsAmoled::CANVAS, I = WsAmoled::INSET, L = WsAmoled::LOGICAL;
+    const uint16_t bg = Theme::BG;
+    const uint8_t  c = (uint8_t)((bg & 0xE000) >> 8 | (bg & 0x0700) >> 6 | (bg & 0x0018) >> 3);
+    memset(buf, c, (size_t)I * W);                                     // top
+    memset(buf + (size_t)(I + L) * W, c, (size_t)I * W);               // bottom
+    for (int y = I; y < I + L; y++) {                                  // the two sides
+        memset(buf + (size_t)y * W, c, I);
+        memset(buf + (size_t)y * W + I + L, c, I);
+    }
+}
+#else
+static bool createFrameSprite() { return frame.createSprite(tft.width(), tft.height()) != nullptr; }
+#endif
 // A pointer, not a reference: confirmed on real hardware that
 // re-createSprite()'ing `frame` after a rotation can fail even with
 // generous total free heap (NimBLE/WiFi churn fragments it -- see the
@@ -4775,7 +4805,7 @@ static void restoreFrameBuffer() {
 #if SQW_FRAME_FORCE_INTERNAL
     heap_caps_malloc_extmem_enable(1u << 20);   // back into internal RAM, see setup()
 #endif
-    const bool back = frame.createSprite(tft.width(), tft.height());
+    const bool back = createFrameSprite();
 #if SQW_FRAME_FORCE_INTERNAL
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 #endif
@@ -6987,7 +7017,7 @@ void setup() {
     // stays external on the C5 until something else makes room.
     heap_caps_malloc_extmem_enable(1u << 20);
 #endif
-    const bool frameOk = frame.createSprite(tft.width(), tft.height());
+    const bool frameOk = createFrameSprite();
 #if SQW_FRAME_FORCE_INTERNAL
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 #endif
@@ -7704,6 +7734,9 @@ static inline void pushFrame(int x, int y) {
                 s_pushedState = (int)state;
                 memcpy(frame.buf(), s_frameB, (size_t)frame.bufW() * (size_t)frame.bufH());
             }
+#if defined(WS_S3_AMOLED175)
+            clearRing();
+#endif
             s_pushAccumUs += micros() - t0;
             return;
         }
@@ -10792,7 +10825,8 @@ void loop() {
             // desks and Aqua's shadow landed in the one already on its way to
             // the panel, every other frame, and flashed (T-Deck, 2026-11-21).
             uiAlertSetFrame((canvas == &frame && frame.created() && frame.getColorDepth() == 8 &&
-                             frame.width() == tft.width() && frame.height() == tft.height())
+                             frame.width() == tft.width() && frame.height() == tft.height() &&
+                             frame.bufW() == frame.width())   // not under the round panel's viewport: the skin indexes by the screen's width
                             ? frame.buf() : nullptr, frame.width(), frame.height());
 #endif
             uiAlertTick(*canvas, now, engine, s_infoPending, alertInfoTypeName, alertInfoText);

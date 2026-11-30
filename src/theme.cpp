@@ -10,6 +10,10 @@
 #include "squachy.h"
 #include "settings.h"
 #include "security.h"
+#if defined(WS_S3_AMOLED175)
+#include "fast_sprite.h"
+#include "ws_s3_amoled175_board.h"
+#endif
 #include <new>
 #include <type_traits>
 
@@ -4907,6 +4911,31 @@ void setBackgroundFloor(int y, int textTop) {
 }
 void clearBackgroundFloor()     { s_bgFloor = -1; s_bgTextTop = -1; }
 
+#if defined(WS_S3_AMOLED175)
+RoundCanvas::RoundCanvas(TFT_eSPI& t, int a, int b)
+    : y0(a), y1(b), t_(nullptr), vx_(0), vy_(0), vw_(0), vh_(0), vd_(false), floor_(s_bgFloor), textTop_(s_bgTextTop) {
+    // Only the frame has the round panel's viewport; anything else being
+    // drawn to (a sprite of its own, the panel direct) is left alone.
+    if (!g_frameSprite || (TFT_eSPI*)g_frameSprite != &t) return;
+    t_  = &t;
+    vx_ = t.getViewportX();     vy_ = t.getViewportY();
+    vw_ = t.getViewportWidth(); vh_ = t.getViewportHeight();
+    vd_ = t.getViewportDatum();
+    t.setViewport(0, 0, WsAmoled::CANVAS, WsAmoled::CANVAS, false);
+    const int I = WsAmoled::INSET;
+    y0 = (a <= 0) ? 0 : a + I;
+    y1 = (b >= WsAmoled::LOGICAL) ? WsAmoled::CANVAS : b + I;
+    if (s_bgFloor >= 0)   s_bgFloor += I;
+    if (s_bgTextTop >= 0) s_bgTextTop += I;
+}
+RoundCanvas::~RoundCanvas() {
+    if (!t_) return;
+    t_->setViewport(vx_, vy_, vw_, vh_, vd_);
+    s_bgFloor   = floor_;
+    s_bgTextTop = textTop_;
+}
+#endif
+
 // Cost of the last background draw, exponentially smoothed. Measured
 // HERE rather than in loop(), because loop()'s own frame average is
 // whatever screen you are currently looking at -- and DIAGNOSTICS,
@@ -4960,9 +4989,11 @@ bool stillBackdrop(TFT_eSPI& t) {
     return true;
 }
 
-void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
+void drawActiveBackground(TFT_eSPI& t, uint32_t now, int bandTop, int bandBottom,
                           const DetectionEngine& eng, bool advance) {
     if (stillBackdrop(t)) return;
+    const RoundCanvas rc(t, bandTop, bandBottom);
+    const int yStart = rc.y0, yEnd = rc.y1;
     const uint32_t bgT0 = micros();
     // The frame's worth of motion for every per-call stepper -- see s_animK.
     // Zero on a non-advancing call (cyd35's second band), which is also
@@ -5474,7 +5505,12 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     // Its height is the same 160 so the grid also covers the band when the
     // Tab5 turns portrait (640 tall).
     using bgst_fire::MAXFW;
+#if defined(WS_S3_AMOLED175)
+    // The round panel's canvas is 336 tall: 84 cells.
+    static const int MAXFH = SQW_BG_MAX_W / CW;
+#else
     static const int MAXFH = (SQW_BG_MAX_W > 480) ? SQW_BG_MAX_W / CW : 80;
+#endif
     if (!s_fireHeat) {
         s_fireHeat = (uint8_t*)malloc(MAXFW * MAXFH);
         if (!s_fireHeat) { t.fillRect(0, yStart, t.width(), yEnd - yStart, BG); return; }
