@@ -56,6 +56,9 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
+
+#include "tuner.h"
 #include <cstring>
 #include <algorithm>
 #include <atomic>
@@ -415,8 +418,52 @@ uint16_t resolveNl80211(int sock, uint32_t& seq) {
     return 0;
 }
 
+// ---- a wedged driver (2026-11-30) ----
+//
+// The mt7921u oopsed mid-run and the SET_WIPHY in flight never returned:
+// the calling thread sat in the kernel (state D) for good, exit hung
+// joining it, and the launcher -- waiting on a process with a D-state
+// thread -- never got the screen back. Channel sets therefore run in a
+// helper process (tuner.h). One that has not answered in SET_TIMEOUT_MS
+// marks the adapter hung: the helper is abandoned and nothing here touches
+// the adapter again (no iw fallback, no ip/iw tools -- every one of those
+// would wedge the same way). Only a reboot clears a driver in this state.
+const int SET_TIMEOUT_MS = 3000;
+cm0::Tuner        s_tuner;
+std::atomic<bool> s_hung{false};
+
+// In the helper: async-signal-safe (stack buffers; nlTransact without a
+// reply allocates nothing). Its own sequence numbers; the socket is its.
+int tunerSetFreqOp(int nl, uint32_t mhz, uint32_t ifindex, uint32_t family) {
+    static uint32_t seq = 0x10000;
+    uint8_t buf[64];
+    memset(buf, 0, sizeof buf);
+    const uint32_t sq = seq++;
+    const size_t len = buildSetFreq(buf, (uint16_t)family, sq, (int)ifindex, mhz);
+    return nlTransact(nl, buf, len, sq, nullptr);
+}
+
+void markHung(uint32_t mhz) {
+    if (s_hung.exchange(true)) return;
+    std::fprintf(stderr,
+        "[wifi_mon] adapter hung: a channel set to %u MHz on %s did not return in "
+        "%d s -- the driver is stuck in the kernel (look for an mt7921/mt76 oops in "
+        "dmesg). Wi-Fi detection is stopped and the adapter is left alone; reboot "
+        "the device to recover (%llu frames so far)\n",
+        (unsigned)mhz, s_mon.monIf.empty() ? "?" : s_mon.monIf.c_str(),
+        SET_TIMEOUT_MS / 1000, s_mon.framesQueued);
+}
+
 bool netlinkSetFreq(uint32_t mhz) {
+    if (s_hung.load()) { s_lastSetErr = -ETIMEDOUT; return false; }
     if (s_mon.nl < 0 || !s_mon.nlFamily) { s_lastSetErr = -ENOPROTOOPT; return false; }
+    if (s_tuner.pid > 0) {
+        s_lastSetErr = cm0::tunerCall(s_tuner, mhz, (uint32_t)s_mon.ifindex,
+                                      s_mon.nlFamily, SET_TIMEOUT_MS);
+        if (s_tuner.hung) markHung(mhz);
+        return s_lastSetErr == 0;
+    }
+    // No helper (it could not be forked): the old in-process path.
     uint8_t buf[64];
     memset(buf, 0, sizeof buf);
     const uint32_t seq = s_mon.nlSeq++;
@@ -428,6 +475,7 @@ bool netlinkSetFreq(uint32_t mhz) {
 // Fallback for a driver/kernel whose nl80211 path refused: iw's own
 // request is the same command, but it is the reference implementation.
 bool iwSetFreq(const std::string& ifname, uint32_t mhz) {
+    if (s_hung.load()) return false;
     return runTool({"iw", "dev", ifname, "set", "freq", std::to_string(mhz)}) == 0;
 }
 
@@ -772,6 +820,12 @@ void scanRun(uint8_t* readBuf, size_t bufLen) {
     for (uint8_t ch : plan) {
         if (!s_running.load() || !s_scanActive.load()) break;
         if (!scanTune(ch)) {
+            if (s_hung.load()) {
+                std::fprintf(stderr, "[wifi_scan] sweep stopped: the Wi-Fi adapter is "
+                             "hung (tuned %u of %zu channel(s))\n", tuned, (size_t)plan.size());
+                scanFinish();
+                return;
+            }
             // A dead vif refuses every set: stop here and say so, rather
             // than report an empty room.
             if (!linkAlive(s_mon.monIf, s_mon.ifindex)) {
@@ -943,6 +997,12 @@ void* feedThread(void*) {
     static uint8_t readBuf[8192];
     afterMs(s_nextCheck, 1000);
     while (s_running.load()) {
+        if (s_hung.load()) {   // wedged driver: touch nothing, just wait for stop
+            if (s_scanActive.load()) scanFinish();
+            struct timespec ts = {0, 200 * 1000 * 1000};
+            nanosleep(&ts, nullptr);
+            continue;
+        }
         if (s_lost) { recoverStep(); continue; }
         if (!healthCheck(false)) continue;
         if (s_scanActive.load()) { scanRun(readBuf, sizeof readBuf); continue; }
@@ -968,6 +1028,7 @@ void* feedThread(void*) {
             const uint32_t mhz = chanToMHz(want);
             const bool ok = netlinkSetFreq(mhz) || iwSetFreq(s_mon.monIf, mhz);
             if (ok) s_appliedChan = want;
+            else if (s_hung.load()) continue;      // the loop top parks the thread
             else if (!healthCheck(true)) continue;   // the vif died: not a refusal
             else {
                 s_setFailed[want] = true;
@@ -1008,9 +1069,13 @@ void* feedThread(void*) {
 // Undo whatever wifiMonStart did so far: the sockets, the vif or the
 // converted interface. Used by stop and by every failure path of start.
 void teardown() {
+    cm0::tunerStop(s_tuner);   // a hung helper is abandoned, not waited on
     if (s_mon.sock >= 0) { close(s_mon.sock); s_mon.sock = -1; }
     if (s_mon.nl >= 0)   { close(s_mon.nl);   s_mon.nl = -1; }
-    if (s_mon.converted) {
+    if (s_hung.load()) {
+        // ip/iw against a wedged driver block in the kernel too: leave the
+        // vif and the adapter as they are (a reboot resets both).
+    } else if (s_mon.converted) {
         runTool({"ip", "link", "set", s_mon.adapter, "down"});
         runTool({"iw", "dev", s_mon.adapter, "set", "type", s_mon.origType});
         runTool({"ip", "link", "set", s_mon.adapter, s_mon.origUp ? "up" : "down"});
@@ -1143,6 +1208,9 @@ bool attachMonitor(bool quiet) {
         if (!s_mon.nlFamily)
             std::fprintf(stderr, "[wifi_mon] nl80211 family not resolved; channel sets go through iw\n");
     }
+    if (s_mon.nlFamily && !cm0::tunerStart(s_tuner, tunerSetFreqOp, s_mon.nl))
+        std::fprintf(stderr, "[wifi_mon] channel-set helper not started (%s); channel "
+                     "sets run in-process\n", strerror(errno));
     return true;
 }
 
@@ -1154,6 +1222,7 @@ namespace cm0 {
 
 bool wifiMonStart() {
     if (s_mon.threadStarted) return true;
+    if (s_hung.load()) return false;   // a wedged driver stays wedged until reboot
     raiseAmbientNetCaps();
     if (!attachMonitor(false)) return false;
     s_running = true;
@@ -1174,13 +1243,24 @@ bool wifiMonStart() {
 void wifiMonStop() {
     if (!s_mon.threadStarted) return;
     s_running = false;
-    pthread_join(s_mon.thread, nullptr);
+    // Bounded: the thread may be waiting out a channel set (SET_TIMEOUT_MS)
+    // or an ip/iw child on a misbehaving adapter. Never hang the exit on it.
+    struct timespec dl;
+    clock_gettime(CLOCK_REALTIME, &dl);
+    dl.tv_sec += SET_TIMEOUT_MS / 1000 + 2;
+    const int jr = pthread_timedjoin_np(s_mon.thread, nullptr, &dl);
     s_mon.threadStarted = false;
+    if (jr != 0) {
+        std::fprintf(stderr, "[wifi_mon] feed thread did not stop in %d s (%s); leaving it "
+                     "and the adapter as they are\n", SET_TIMEOUT_MS / 1000 + 2, strerror(jr));
+        return;
+    }
     teardown();
     std::fprintf(stderr, "[wifi_mon] down (%llu frames queued, %llu delivered, %llu dropped; "
-                 "adapter lost %u time(s)%s)\n",
+                 "adapter lost %u time(s)%s%s)\n",
                  s_mon.framesQueued, s_mon.framesDelivered, s_mon.framesDropped,
-                 s_losses, s_lost ? ", still gone at exit" : "");
+                 s_losses, s_lost ? ", still gone at exit" : "",
+                 s_hung.load() ? ", HUNG: vif left in place until reboot" : "");
 }
 
 size_t wifiMonPump(size_t maxFrames) {
@@ -1210,6 +1290,8 @@ size_t wifiMonPump(size_t maxFrames) {
 }
 
 // ------------------------------------------------------------ the forwards
+
+bool wifiMonHung() { return s_hung.load(); }
 
 void wifiMonRegisterRx(wifi_promiscuous_rx_cb_t cb) { s_rxCb = cb; }
 void wifiMonSetChannel(uint8_t ch) { if (ch) s_wantChan = ch; }

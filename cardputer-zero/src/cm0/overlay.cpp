@@ -15,6 +15,7 @@ const uint16_t C_TEXT  = 0xFFFF;
 const uint16_t C_DIM   = 0x7BEF;   // grey
 const uint16_t C_BAR   = 0x07FF;   // cyan
 const uint16_t C_TRACK = 0x2945;   // dark slate
+const uint16_t C_ALARM = 0xF800;   // red
 
 struct Canvas {
     std::vector<uint16_t>& px;
@@ -69,6 +70,18 @@ void composeExitHint(const std::vector<uint16_t>& in, int w, int h, float progre
     cv.rect(tx, ty, (int)(tw * progress + 0.5f), th, C_BAR);
 
     cv.textCentered(w / 2, by + 52, "let go to stay", 1, C_DIM);
+}
+
+void composeWifiHung(const std::vector<uint16_t>& in, int w, int h,
+                     std::vector<uint16_t>& out) {
+    out = in;
+    if (w <= 0 || h < WIFI_HUNG_H || out.size() < (size_t)w * h) return;
+    Canvas cv{out, w, h};
+    const int y = h - WIFI_HUNG_H;
+    cv.rect(0, y, w, WIFI_HUNG_H, C_PANEL);
+    cv.frame(0, y, w, WIFI_HUNG_H, 2, C_ALARM);
+    cv.textCentered(w / 2, y + 5, "WI-FI ADAPTER HUNG", 2, C_TEXT);
+    cv.textCentered(w / 2, y + 23, "driver stuck - reboot to scan Wi-Fi", 1, C_DIM);
 }
 
 }   // namespace cm0

@@ -504,13 +504,20 @@ static const std::vector<uint16_t>& frameFor(uint32_t now) {
     if (s_loraPage) cm0::loraHomeDraw(tft, now);   // the page owns the screen while it is up
 #endif
     if (s_sensePage) drawSensePage(tft);      // the page owns the screen while it is up
-    const std::vector<uint16_t>& px = tft.pixelsRGB565();
+    const std::vector<uint16_t>* px = &tft.pixelsRGB565();
+    // A wedged Wi-Fi driver (wifi_mon.h): say so for the rest of the run,
+    // rather than show a radar that has silently stopped hearing anything.
+    static std::vector<uint16_t> s_hungFrame;
+    if (cm0::wifiMonHung()) {
+        cm0::composeWifiHung(*px, tft.width(), tft.height(), s_hungFrame);
+        px = &s_hungFrame;
+    }
     if (s_escDownAt && (int32_t)(now - s_escDownAt) >= (int32_t)cm0::EXIT_HINT_MS) {
         const float p = (float)(now - s_escDownAt) / (float)ESC_EXIT_MS;
-        cm0::composeExitHint(px, tft.width(), tft.height(), p, s_composed);
+        cm0::composeExitHint(*px, tft.width(), tft.height(), p, s_composed);
         return s_composed;
     }
-    return px;
+    return *px;
 }
 
 // ------------------------------------------------------------ live modes

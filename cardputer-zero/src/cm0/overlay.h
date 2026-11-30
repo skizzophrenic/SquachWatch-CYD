@@ -21,4 +21,11 @@ const uint32_t EXIT_HINT_MS = 250;
 void composeExitHint(const std::vector<uint16_t>& in, int w, int h, float progress,
                      std::vector<uint16_t>& out);
 
+// The Wi-Fi adapter's driver is wedged (wifiMonHung): a strip along the
+// bottom of `in` saying so, into `out`. Stays up for the rest of the run --
+// only a reboot recovers the adapter. Compose it before the exit hint.
+const int WIFI_HUNG_H = 34;
+void composeWifiHung(const std::vector<uint16_t>& in, int w, int h,
+                     std::vector<uint16_t>& out);
+
 }   // namespace cm0

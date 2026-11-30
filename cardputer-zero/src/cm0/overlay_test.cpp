@@ -60,6 +60,30 @@ int main() {
     cm0::composeExitHint(empty, W, H, 0.5f, eout);
     CHECK(eout.empty(), "short buffer: returned as is");
 
+    // The hung-adapter banner (2026-11-30): a strip along the bottom, on a
+    // copy, red frame, white headline; the rest of the frame untouched.
+    {
+        std::vector<uint16_t> hb;
+        cm0::composeWifiHung(in, W, H, hb);
+        CHECK(in == orig, "hung: the input frame is not touched");
+        CHECK(hb.size() == in.size(), "hung: same size out");
+        const int sy = H - cm0::WIFI_HUNG_H;
+        CHECK(hb[(size_t)sy * W + 0] == 0xF800 && hb[(size_t)(H - 1) * W + W - 1] == 0xF800,
+              "hung: red frame at the strip's corners");
+        bool white = false;
+        for (int y = sy; y < H && !white; y++)
+            for (int x = 0; x < W; x++) if (hb[(size_t)y * W + x] == 0xFFFF) { white = true; break; }
+        CHECK(white, "hung: white headline drawn");
+        bool above = true;
+        for (int y = 0; y < sy && above; y++)
+            for (int x = 0; x < W; x++)
+                if (hb[(size_t)y * W + x] != in[(size_t)y * W + x]) { above = false; break; }
+        CHECK(above, "hung: everything above the strip unchanged");
+        std::vector<uint16_t> e2;
+        cm0::composeWifiHung(empty, W, H, e2);
+        CHECK(e2.empty(), "hung: short buffer returned as is");
+    }
+
     cm0::composeExitHint(in, W, H, 0.5f, out);
     std::vector<uint8_t> rgb;
     for (uint16_t v : out) {

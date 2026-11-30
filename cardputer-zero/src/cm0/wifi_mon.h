@@ -21,10 +21,18 @@
 // the monitor vif via nl80211 (generic netlink, NL80211_CMD_SET_WIPHY with
 // the frequency in MHz, acked) and falls back to `iw dev <if> set freq`.
 //
+// The nl80211 channel set itself runs in a helper process (tuner.h): a
+// driver that wedges inside it (the mt7921u oops of 2026-11-30) must not
+// trap one of OUR threads in the kernel, or neither exit nor the launcher
+// would ever get the screen back. A set unanswered for 3 s = the adapter is
+// hung (wifiMonHung): detection stops, and the adapter is never touched
+// again in this run.
+//
 // App, not kiosk: wifiMonStop() deletes the vif (or restores the
-// interface's original type and link state) and joins the thread, so an
-// exited squachd leaves the adapter exactly as it found it. A start that
-// fails half way undoes what it did before returning.
+// interface's original type and link state) and joins the thread (bounded),
+// so an exited squachd leaves the adapter exactly as it found it -- except
+// a hung one, which is left alone. A start that fails half way undoes what
+// it did before returning.
 //
 // Privileges: creating the vif needs CAP_NET_ADMIN, the packet socket
 // CAP_NET_RAW. Run as root, or `make caps` (setcap on the binary): the
@@ -52,6 +60,10 @@ bool wifiMonStart();
 // Stop the feed thread, close the sockets, delete the monitor vif (or
 // restore the converted interface). Idempotent.
 void wifiMonStop();
+
+// The adapter's driver stopped answering channel sets (stuck in the
+// kernel). Wi-Fi detection is over for this run; only a reboot recovers.
+bool wifiMonHung();
 
 // UI thread: deliver up to `maxFrames` queued frames to the registered
 // callback. Returns how many were delivered.

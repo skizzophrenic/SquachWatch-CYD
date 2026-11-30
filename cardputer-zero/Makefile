@@ -237,6 +237,7 @@ APP_SRCS := $(SRC)/main.cpp \
             $(SRC)/touch_cal.cpp \
             $(CM0)/main_linux.cpp \
             $(CM0)/wifi_mon.cpp \
+            $(CM0)/tuner.cpp \
             $(CM0)/ble_scan.cpp \
             $(CM0)/battery.cpp \
             $(CM0)/selftest.cpp \
@@ -703,7 +704,7 @@ TEST_BIN := build/wifi_mon_test
 $(OBJ_DIR)/test/wifi_mon_test.o: $(CM0)/wifi_mon_test.cpp Makefile
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
-$(TEST_BIN): $(OBJ_DIR)/test/wifi_mon_test.o $(OBJ_DIR)/cm0/wifi_mon.o
+$(TEST_BIN): $(OBJ_DIR)/test/wifi_mon_test.o $(OBJ_DIR)/cm0/wifi_mon.o $(OBJ_DIR)/cm0/tuner.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 # The BLE scanner's wire format + report parse: the real ble_scan.o.
 BLE_TEST_BIN := build/ble_scan_test
@@ -732,6 +733,13 @@ $(OBJ_DIR)/test/sd_test.o: $(CM0)/sd_test.cpp Makefile
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 $(SD_TEST_BIN): $(OBJ_DIR)/test/sd_test.o $(OBJ_DIR)/cm0/sd_card.o $(OBJ_DIR)/cm0/user_fs.o
+	$(CXX) $(CXXFLAGS) -o $@ $^
+# The helper-process channel set: a call that never returns (2026-11-30).
+TUNER_TEST_BIN := build/tuner_test
+$(OBJ_DIR)/test/tuner_test.o: $(CM0)/tuner_test.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+$(TUNER_TEST_BIN): $(OBJ_DIR)/test/tuner_test.o $(OBJ_DIR)/cm0/tuner.o
 	$(CXX) $(CXXFLAGS) -o $@ $^
 # The exit modal over a frame: geometry, the progress bar, bounds.
 OVERLAY_TEST_BIN := build/overlay_test
@@ -799,8 +807,9 @@ sound-enum-check:
 	   echo "sound-enum-check: ok"; \
 	 else echo "sound-enum-check: FAIL -- the shim's Sound::Id drifted from the firmware's"; \
 	   diff -u $(OBJ_DIR)/check/sound.enum.fw $(OBJ_DIR)/check/sound.enum.shim | head -20; exit 1; fi
-test: $(TEST_BIN) $(BLE_TEST_BIN) $(BATT_TEST_BIN) $(PREFS_TEST_BIN) $(SD_TEST_BIN) $(OVERLAY_TEST_BIN) $(DIM_TEST_BIN) $(SHAKE_TEST_BIN) $(KEYMAP_TEST_BIN) $(AUDIO_TEST_BIN) $(SENSE_TEST_BIN) sdlog-slot-check sound-odr-check sound-enum-check shake-sync-check
+test: $(TEST_BIN) $(TUNER_TEST_BIN) $(BLE_TEST_BIN) $(BATT_TEST_BIN) $(PREFS_TEST_BIN) $(SD_TEST_BIN) $(OVERLAY_TEST_BIN) $(DIM_TEST_BIN) $(SHAKE_TEST_BIN) $(KEYMAP_TEST_BIN) $(AUDIO_TEST_BIN) $(SENSE_TEST_BIN) sdlog-slot-check sound-odr-check sound-enum-check shake-sync-check
 	./$(TEST_BIN)
+	./$(TUNER_TEST_BIN)
 	./$(BLE_TEST_BIN)
 	./$(BATT_TEST_BIN)
 	./$(PREFS_TEST_BIN)
