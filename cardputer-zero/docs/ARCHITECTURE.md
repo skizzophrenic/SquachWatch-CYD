@@ -21,11 +21,19 @@ One `squachd` process; one thread per I/O domain:
  SDL2 window on      SDL keyboard -> firmware keyboard input path
  labwc (320x170)     (evdev event3 fallback)
                     ALSA (on demand) -> firmware sound samples
+                    sense feed (sense_serial.cpp): USB CDC /dev/ttyACM*
+                    (or SQUACH_SENSE_DEV) — a third feed, tick-driven on
+                    the ui thread with no thread of its own; the port is
+                    opened at startLive() before the user fs switch, like
+                    the GPS's root:dialout node
 ```
 
 The firmware's main loop, state machine, detection engine, and UI run
-**unchanged**. Linux provides: the two I/O feeds, the framebuffer blit,
-keyboard events, audio playback, file storage, and boot.
+**unchanged**. Linux provides: the two I/O feeds, a third feed tick-driven
+on the UI thread (the HUMAN SENSING radio's USB CDC port — opened at
+`startLive()` before the user fs switch like the GPS's, never a new
+thread), the framebuffer blit, keyboard events, audio playback, file
+storage, and boot.
 
 ## 2. Source reuse map
 
@@ -43,7 +51,13 @@ From the sim and test Makefiles (both already build these files on a host):
 - **New Linux backends (the only new C++ in this project):**
   radio shim (the contract in §4), SDL2 display (Wayland window on labwc),
   keyboard input (SDL scancodes; evdev fallback), ALSA audio, SD/preferences
-  files, OTA swap, main bootstrap.
+  files, OTA swap, main bootstrap. `sense_serial.{h,cpp}` — the HUMAN
+  SENSING radio's feed: the AtomS3's USB CDC port
+  (`/dev/ttyACM*` or `SQUACH_SENSE_DEV`), read in ticks on the UI thread
+  (no thread of its own) by a line splitter that resyncs on `$`, with the
+  NoDevice/Live/Stale/Lost loss state for the page; the line format is the
+  firmware's `tools/tab5-c6/sense/sense_proto.h`, included directly as the
+  single source of truth.
 - **Compiled from patched copies** (2026-11-25): `ui_settings.cpp` and
   `ui_clear.cpp`, where upstream gates a LoRa feature on `TDECK_PLUS` — the
   SYSTEM page's LoRa rows, the home-screen LORA pill. `tools/fw_patch.py`

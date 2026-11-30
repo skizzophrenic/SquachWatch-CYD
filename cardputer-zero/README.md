@@ -248,9 +248,12 @@ Start **SquachWatch** from the launcher. On the device:
 | `ENTER`, `SPACE` | press what the cursor is on |
 | `ESC`, `DEL` | back one screen; on the home screen, open the menu |
 | **hold `ESC` 1 s** | quit SquachWatch (a bar fills to show it) |
-| letters (home screen) | hotkeys: **S** scan, **L** log, **D** desk, **B** background (other screens have their own) |
+| letters (home screen) | hotkeys: **S** scan, **L** log, **D** desk, **B** background, **P** the free roll (other screens have their own) |
 | knock on the case | pokes Squachy (home screen) |
 | shake it | tosses Squachy; wakes a dimmed screen |
+
+The free roll's die, when one is waiting on the home screen, is a cursor
+stop too: move onto it and press to throw it (on touch boards it is a tap).
 
 On the **text screens** — the squad name and messages (SquachMesh), a Wi-Fi
 password, the PIN and the lock screen — the keyboard types: **ENTER** saves,
@@ -265,11 +268,31 @@ keyboard and LoRa:
   on — **LORA n NEW** with chats unread — beside the counter tiles.
 - **R** on the home screen opens the LORA page: the radar dish, signal tiles
   and strip, the chats, and a compose line. **TAB**/arrows move the cursor
-  (BACK, the tabs, the chats, the network switch), **ENTER** presses; typing
-  goes into the compose line and **ENTER** sends. The tabs and the switch
-  pick the network the page shows and sends to, and retune the radio to
-  listen to it for this run; what the radio hears at boot is the saved
-  SYSTEM > LORA row.
+  (the menu icon, BACK, the radar dish, the tabs, the chat rows, the
+  channel chip, the network switch), **ENTER** presses; typing goes into the compose line and
+  **ENTER** sends. The tabs and the switch pick the network the page shows
+  and sends to, and retune the radio to listen to it for this run; what the
+  radio hears at boot is the saved SYSTEM > LORA row.
+  - **DMs:** **ENTER** on a Meshtastic line starts a private conversation
+    with whoever sent it; **ENTER** on a row of the **DMs** tab opens that
+    one. The chip then reads **TO** *name* and the compose line sends a DM.
+    With no conversation picked, the DMs tab refuses to send (*PICK A NAME
+    FIRST*): nothing typed there ever goes out on a channel.
+  - **The radar dish:** on it, **LEFT**/**RIGHT** step through the nodes'
+    dots, nearest first; the line under the dish names the picked one.
+    **ENTER** opens a DM with it, as a tap on a dot does on the T-Deck (a
+    MeshCore node only once its advert has been heard: *NOT A CONTACT YET*).
+    Upstream picks dots by touch only; this stop is the CM0's keyboard way.
+  - **ENTER on the chip** steps the channel the line sends on.
+  - **The menu icon** (top left) opens **LORA SETTINGS**, upstream's page:
+    listen, Meshtastic preset, TX power, hops, region, channel keys, your
+    name and short name, announce, message sound, SQUACHWATCH DETECTIONS,
+    ON-SCREEN DETECTIONS, online lookups, clear chats, forget names. Arrows
+    move, **ENTER** changes a row (a NAME row opens a line to type in;
+    **ENTER** saves, **ESC** cancels), **ESC** comes back to the page.
+  - A detection still pops its ALERT card over the page or the chats
+    (ON-SCREEN DETECTIONS, on by default); dismissed, you are back where you
+    were. **BACK** on the chats (SYSTEM > LORA CHATS) goes to the LORA page.
 - **SETTINGS > SYSTEM** has the LoRa rows: **LORA CHATS** (the chat list),
   **LORA** (what the radio listens to: Meshtastic, MeshCore, both in turn, or
   off — saved) and **LORA TX** (OFF / 10 / 20 / 22 dBm; off by default). The
@@ -277,10 +300,37 @@ keyboard and LoRa:
 - A new chat message plays the two-note MESSAGE chime, as on the T-Deck: only
   with **SOUND = ALL** (it is not an alert sound), not on the LORA page or
   in the chats, not at night or with the screen dimmed, at most every 30 s.
-- Listen on **MESHTASTIC** (or MESHCORE) rather than both: "both in turn"
-  hops between the networks and misses single messages easily. The same goes
-  for the node you talk to — a T-LoRa Pager set to both missed the Zero's
-  messages until it was set to Meshtastic.
+- **Both** listens the T-Deck's way: it stays on the network with the
+  shorter preamble and looks in on the other between frames. Listening on
+  one network is still the surest for single messages, and the node you
+  talk to matters: a T-LoRa Pager set to both (a plain survey) missed the
+  Zero's messages until it was set to Meshtastic.
+
+**HUMAN SENSING** (with the M5Stack AtomS3 Lite coprocessor on USB — the
+`sense-s3/` radio; details in `docs/HUMAN_SENSING.md`):
+
+- The AtomS3 runs a standalone port of the upstream CSI motion engine and
+  streams the `sense_proto.h` line protocol over USB CDC. The app probes
+  `/dev/ttyACM0`..`/dev/ttyACM7` in order — USB CDC only; `/dev/serial0`
+  (`ttyS0`) is the Cap LoRa-1262 HAT's GPS UART and is never probed — and
+  `SQUACH_SENSE_DEV` points it at a specific port. Connect the S3 by USB
+  (directly or through a hub): the HAT's HY2.0-4P "Grove" connector is
+  I²C on the CM0's system bus, not a UART, so it cannot carry the stream.
+- **H** on the home screen (or **G** from the console) opens the HUMAN
+  SENSING page: the state banner (CAL / LOW DATA / CLEAR / POSSIBLE /
+  MOTION) with the score, the SPECTRUM and MOTION windows, the four
+  transmitter bars from the `$T` lines, and NOW/FLOOR/PEAK/MARGIN tiles
+  over the last 80 s. LEVEL or ENTER sends the radio its `cal` command
+  (RECAL); **BACK** goes home.
+- The feed is tick-driven on the UI thread (no thread of its own) and
+  survives the USB CDC stream dropping bytes: a record that fails to parse
+  is retried from its next `$`. The log keeps one line per transition:
+  `[sense] port /dev/ttyACM0`, `[sense] device lost: no line for 5 s`,
+  `[sense] device back after N s`. Without the radio the page shows
+  FEATURE COMING SOON; after 5 s of silence it shows DEVICE LOST.
+- The upstream vitals page (the `$V` decode, touch gestures) is not
+  ported — the page is display + RECAL only, and the SSID/join UI stays on
+  the bench console.
 
 After 60 seconds without a key the screen dims (any key, or a shake, brings
 it back); alerts still sound while it is dimmed. SETTINGS > BRIGHTNESS sets
@@ -312,13 +362,13 @@ synthetic detection, `Y <text>` type text as on the keyboard (`\n` = ENTER,
 Environment overrides (ignored when the binary runs with its capabilities,
 so they only apply to development copies): `SQUACHWATCH_STATE` (settings
 directory), `SQUACHWATCH_SD` (card directory), `SQUACH_WIFI_IF`,
-`SQUACH_BLE_DEV`, `SQUACH_GPS_DEV`, `SQUACH_KBD_DEV`, `SQUACH_AUDIO_DEV`,
+`SQUACH_BLE_DEV`, `SQUACH_GPS_DEV`, `SQUACH_SENSE_DEV`, `SQUACH_KBD_DEV`, `SQUACH_AUDIO_DEV`,
 `SQUACH_AUDIO_CTL`, and `SQUACH_I2S_TRACE=1` (log every sound sent to the
 speaker).
 
 **Not available on the Cardputer Zero (yet)** — the firmware's features
 that need hardware or ESP32 internals this board does not have: LoRa
-without the Cap LoRa-1262 (or in a build without `SQUACH_LORA=1`), HUMAN SENSING (ESP32 Wi-Fi CSI), RING (Bluetooth
+without the Cap LoRa-1262 (or in a build without `SQUACH_LORA=1`), RING (Bluetooth
 connections), the EXT SCREEN and firmware updates. The last two show
 **FEATURE COMING SOON** when selected.
 
@@ -340,7 +390,10 @@ here. `make test` flags the cases that would break silently: a new sound
 (`sound-enum-check`) or a changed shake detector (`shake-sync-check`).
 A few firmware files are compiled from patched copies (`tools/fw_patch.py`,
 rules in the `Makefile`: the T-Deck's LoRa settings rows and home-screen
-pill, enabled for this board) so the firmware's own sources stay as they are;
+pill, LORA SETTINGS, the alert gate over the LoRa pages, the LoRa radio
+rest, BOTH's home-and-peek, the chats' BACK — enabled for this board;
+docs/LORA_PARITY.md; and cursor stops for the free roll's die and TERMINAL
+MODE's headings) so the firmware's own sources stay as they are;
 when a change moves one of the patched lines the build stops with
 `fw_patch: ... expected 1 line ...` — check the new code and update the line
 in the `Makefile`.

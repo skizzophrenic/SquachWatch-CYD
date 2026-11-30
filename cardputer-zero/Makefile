@@ -120,6 +120,7 @@ endif
 CXXFLAGS = -std=c++17 -O2 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
             -DFIRMWARE_VERSION=\"$(FIRMWARE_VERSION)\" \
             -I$(CM0)/sys_shim -I$(STUB) -I$(CM0) -I$(SIM) -I$(INC) \
+            -I$(SQUACHWATCH)/tools/tab5-c6/sense \
             $(MBEDTLS_CFLAGS) \
             -include $(CM0)/sys_shim/arduino_cm0.h \
             -include $(CM0)/cardputer_zero_user_setup.h \
@@ -140,6 +141,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/squachmesh.cpp \
             $(SRC)/mesh.cpp \
             $(SRC)/goblin.cpp \
+            $(SRC)/december.cpp \
             $(SRC)/encounters.cpp \
             $(SRC)/meshmsg.cpp \
             $(SRC)/emote_script.cpp \
@@ -173,6 +175,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/notices.cpp \
             $(SRC)/ui_dex.cpp \
             $(SRC)/detection_info.cpp \
+            $(SRC)/info_card.cpp \
             $(SRC)/device_info.cpp \
             $(SRC)/idle_events.cpp \
             $(SRC)/ui_clear.cpp \
@@ -241,6 +244,7 @@ APP_SRCS := $(SRC)/main.cpp \
             $(CM0)/user_fs.cpp \
             $(CM0)/sd_card.cpp \
             $(CM0)/gps_serial.cpp \
+            $(CM0)/sense_serial.cpp \
             $(CM0)/fb_io.cpp \
             $(CM0)/overlay.cpp \
             $(CM0)/dimmer.cpp \
@@ -357,6 +361,86 @@ $(OBJ_DIR)/gen/ui_settings.cpp: $(SRC)/ui_settings.cpp tools/fw_patch.py Makefil
 # centred in the room left -- reserved through iconMargin, the way upstream
 # reserves the corner GPS label's width. upstream's twatchLoraBadge lives in
 # main.cpp under the T-Deck's #if, so this build's copy is src/cm0/lora_home.cpp's.
+# The free roll's die on the main screen: upstream throws it by a tap (or
+# the P key); the CM0 has no touch, so it is a cursor stop too (user,
+# 2026-11-29). ui_clear.cpp says where the die is now (it moves about);
+# main.cpp's CLEAR stops add it after the watch pill. SELECT taps it, which
+# runs upstream's own uiClearEncounterTap -> freeThrow.
+define DIE_AT_CM0
+// CM0: where the free roll's die is drawn now, for the cursor (see Makefile).
+bool cm0ClearDieAt(int16_t& x, int16_t& y) {
+    if (!s_freeShown || s_freeCx < -500) return false;
+    x = (int16_t)s_freeCx; y = (int16_t)s_freeCy;
+    return true;
+}
+// CM0: the cursor's die stop, where it was put. The die moves about (it
+// plays with Squachy) faster than the stops refresh, so a press there is
+// taken as meaning the die wherever it is now: the free roll's own
+// no-touch throw (uiClearFreeRoll, as the P key), not a hit test.
+static int16_t s_cm0DieStopX = -1000, s_cm0DieStopY = -1000;
+void cm0ClearDieStopAt(int16_t x, int16_t y) { s_cm0DieStopX = x; s_cm0DieStopY = y; }
+bool cm0ClearDieStopTap(int x, int y) {
+    if (!s_freeShown || x != s_cm0DieStopX || y != s_cm0DieStopY) return false;
+    s_freeWant = true; s_freeWantAt = 0;
+    return true;
+}
+// CM0: when TERMINAL MODE's order last changed, for the selftest.
+uint32_t cm0TerminalSortAt() { return s_tmSortAt; }
+bool uiClearFreeRoll() {
+endef
+export DIE_AT_CM0
+define DIE_AT_STUB_CM0
+bool uiClearFreeRoll() { return false; }
+bool cm0ClearDieAt(int16_t&, int16_t&) { return false; }   // CM0 (see Makefile)
+void cm0ClearDieStopAt(int16_t, int16_t) {}
+bool cm0ClearDieStopTap(int, int) { return false; }
+uint32_t cm0TerminalSortAt() { return 0; }
+endef
+export DIE_AT_STUB_CM0
+define DIE_STOP_CM0
+        if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill
+        { extern bool cm0ClearDieAt(int16_t&, int16_t&); extern void cm0ClearDieStopAt(int16_t, int16_t);   // CM0: the free roll's die (see Makefile)
+          int16_t dx, dy; if (cm0ClearDieAt(dx, dy)) { add(dx, dy); cm0ClearDieStopAt(dx, dy); } }
+endef
+export DIE_STOP_CM0
+define DIE_TAP_CM0
+                       (uiClearEncounterTap(tp.x, tp.y, now) || cm0ClearDieStopTap(tp.x, tp.y))) {   // CM0: the die stop (see Makefile)
+endef
+export DIE_TAP_CM0
+# TERMINAL MODE: the menu icon's tap box (Theme::settingsButtonHit, 55x50,
+# far bigger than the icon) covers the terminal's TIME heading on this
+# 170-row screen, and it is tested first in loop(): ENTER on TIME opened
+# SETTINGS instead of sorting (user, 2026-11-29). Carved out the way
+# upstream carves out the watch pill. Upstream bug on short screens.
+define TERMINAL_GEAR_CM0
+        !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&
+        !(state == AppState::CLEAR && Settings::boringMode() && cm0TerminalBoxHit(tp.x, tp.y)) &&   // CM0 (see Makefile)
+endef
+export TERMINAL_GEAR_CM0
+define STICK_STOPS_TEST_CM0
+static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag
+bool cm0ClearDieStopTap(int x, int y);   // CM0: patched ui_clear.cpp (see Makefile)
+// CM0: a tap on one of TERMINAL MODE's own boxes (its headings, rows,
+// arrows, LATEST) is the terminal's, not the menu icon's, whose 55x50 tap
+// box reaches over the TIME heading on a 170-row screen (see Makefile).
+static bool cm0TerminalBoxHit(int x, int y) {
+    int16_t rx[STICK_STOPS_MAX], ry[STICK_STOPS_MAX], rw[STICK_STOPS_MAX], rh[STICK_STOPS_MAX];
+    const uint8_t k = uiTerminalStops(rx, ry, rw, rh, STICK_STOPS_MAX);
+    for (uint8_t i = 0; i < k; i++)
+        if (x >= rx[i] && x < rx[i] + rw[i] && y >= ry[i] && y < ry[i] + rh[i]) return true;
+    return false;
+}
+// CM0: the cursor's stops as they are now, for the selftest (see Makefile).
+uint8_t cm0StickStops(int16_t* xs, int16_t* ys, uint8_t cap, uint8_t* cur) {
+    if (cur) *cur = s_stickStop;
+    StickPt p[STICK_STOPS_MAX];
+    const uint8_t n = stickStops(p, true);
+    uint8_t k = 0;
+    for (; k < n && k < cap; k++) { xs[k] = p[k].x; ys[k] = p[k].y; }
+    return k;
+}
+endef
+export STICK_STOPS_TEST_CM0
 $(OBJ_DIR)/gen/ui_clear.cpp: $(SRC)/ui_clear.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
@@ -367,9 +451,154 @@ $(OBJ_DIR)/gen/ui_clear.cpp: $(SRC)/ui_clear.cpp tools/fw_patch.py Makefile
 	  '                               + (gpsLabelShown() ? gpsLabelW() + 2 : 0)   // the GPS label, left of the icons' \
 	  "$$GPS_MARGIN_CM0" \
 	  'void twatchLoraBadge(TFT_eSPI& t);  // main.cpp: LORA n NEW, under it, while chats are unread' \
-	  "$$PILL_DECL_CM0"
+	  "$$PILL_DECL_CM0" \
+	  'bool uiClearFreeRoll() {' "$$DIE_AT_CM0" \
+	  'bool uiClearFreeRoll() { return false; }' "$$DIE_AT_STUB_CM0"
 
 $(OBJ_DIR)/ui/ui_settings.o $(OBJ_DIR)/ui/ui_clear.o: $(OBJ_DIR)/ui/%.o: $(OBJ_DIR)/gen/%.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -iquote $(SRC) -MMD -MP -c $< -o $@
+
+# main.cpp: ON-SCREEN DETECTIONS over the LoRa pages (docs/LORA_PARITY.md
+# gap 2). Upstream's loraPageAlertTick and its call in the LORA_CHAT case are
+# T-Deck-only, and enabling them pulls in the T-Deck's whole LoRa state
+# machine (LORA_HOME/SETTINGS pages this build replaces). So the case gets
+# the same gate inline: LORA SETTINGS' ON-SCREEN DETECTIONS, not during
+# onboarding, freshCatch + ALERT FILTER + IGNORE + alertMayInterrupt. The
+# harness (main_linux.cpp loraAlertBackTick) is the back point.
+define LORA_CHAT_ALERT_CM0
+        case AppState::LORA_CHAT: {
+            // CM0: upstream's loraPageAlertTick gate (see Makefile)
+            extern bool uiLoraSettingsEditing();   // ui_lorasettings.cpp: no card over a NAME being typed
+            if (Settings::loraAlerts() && !Squachy::onboardingActive() && !uiLoraSettingsEditing()) {
+                const Detection* latest = freshCatch(now);
+                if (latest &&
+                    latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
+                    alertMayInterrupt(*latest)) {
+                    uiAlertSetRedacted(false);
+                    enterAlert(*latest);
+                    break;
+                }
+            }
+endef
+export LORA_CHAT_ALERT_CM0
+# LORA SETTINGS' SQUACHWATCH DETECTIONS (docs/LORA_PARITY.md gap 4):
+# upstream's loraRadioTick, T-Deck-only, inline in the loop. OFF ON LORA PAGE
+# rests WiFi/BLE scanning while a LoRa page is up -- on the CM0 every LoRa
+# page is the firmware's LORA_CHAT state -- and OFF rests them everywhere.
+define LORA_RADIO_TICK_CM0
+#if SQUACH_LORA   // CM0: upstream's loraRadioTick (see Makefile)
+    {
+        static uint32_t triedAt = 0;
+        static bool rested = false;
+        const uint8_t mode = Settings::loraDetect();
+        bool want = mode == 2 || (mode == 1 && state == AppState::LORA_CHAT);
+        if (state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF || onRawScanScreen()) want = false;
+        if (want) {
+            if (!engine.radiosResting() && now - triedAt >= 1000) {
+                triedAt = now;
+                if (engine.restRadios(true)) {
+                    rested = true;
+                    Serial.printf("[radio] resting for LoRa: %s\n", mode == 2 ? "detections OFF" : "on a LoRa page");
+                }
+            }
+        } else if (rested) {
+            rested = false;
+            if (engine.radiosResting()) { engine.wakeRadios(); Serial.println("[radio] awake: detections back on"); }
+        }
+    }
+#endif
+#if SQUACH_LORA && defined(TWATCH_S3)
+endef
+export LORA_RADIO_TICK_CM0
+# BACK on the chats (docs/LORA_PARITY.md gap 7): the T-Deck goes to the LORA
+# page -- "not back to the settings page the chats were opened from"
+# (2026-10-13) -- other boards home. On the CM0 the chats have no back point
+# for the keys, so BACK lands on "no way back here"; the harness' LORA page
+# takes it there instead (cm0LoraChatsBack, main_linux.cpp).
+define LORA_CHATS_BACK_CM0
+#if SQUACH_LORA
+        { extern bool cm0LoraChatsBack(); if (state == AppState::LORA_CHAT && cm0LoraChatsBack()) { s_stickHome = false; return tp; } }   // CM0 (see Makefile)
+#endif
+        Serial.println("[keys] back: no way back here, going home");
+endef
+export LORA_CHATS_BACK_CM0
+$(OBJ_DIR)/gen/main.cpp: $(SRC)/main.cpp tools/fw_patch.py Makefile
+	@mkdir -p $(dir $@)
+	@$(FW_PATCH) $< $@ \
+	  '        case AppState::LORA_CHAT: {' "$$LORA_CHAT_ALERT_CM0" \
+	  '#if SQUACH_LORA && defined(TWATCH_S3)' "$$LORA_RADIO_TICK_CM0" \
+	  '        Serial.println("[keys] back: no way back here, going home");' "$$LORA_CHATS_BACK_CM0" \
+	  '        if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill' "$$DIE_STOP_CM0" \
+	  "static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag" "$$STICK_STOPS_TEST_CM0" \
+	  '                       uiClearEncounterTap(tp.x, tp.y, now)) {' "$$DIE_TAP_CM0" \
+	  '        !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&' "$$TERMINAL_GEAR_CM0"
+
+$(OBJ_DIR)/cm0/main.o: $(OBJ_DIR)/gen/main.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -iquote $(SRC) -MMD -MP -c $< -o $@
+
+# lora_sniffer.cpp: LISTEN = BOTH as the T-Deck does it (docs/LORA_PARITY.md
+# gap 3). Upstream sets the home/peek pair -- park on the shorter preamble,
+# one CAD look at the other -- only under TDECK_PLUS; every other board gets
+# the plain two-preset CAD survey, which misses one-shot messages (one
+# MeshCore in four on the T-Deck, 2026-10-13; the user's pager here). The
+# engine's homeAndPeek() itself is board-neutral and already compiled.
+$(OBJ_DIR)/gen/lora_sniffer.cpp: $(SRC)/lora_sniffer.cpp tools/fw_patch.py Makefile
+	@mkdir -p $(dir $@)
+	@$(FW_PATCH) $< $@ \
+	  '#if defined(TDECK_PLUS)' '#if 1   // CM0: the T-Deck'"'"'s home-and-peek for BOTH (see Makefile)'
+
+$(OBJ_DIR)/cm0/lora_sniffer.o: $(OBJ_DIR)/gen/lora_sniffer.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -iquote $(SRC) -MMD -MP -c $< -o $@
+
+# ui_lorasettings.cpp: upstream's LORA SETTINGS page itself (docs/LORA_PARITY.md
+# gap 4), T-Deck-only there. Its rows, values and every change are upstream's
+# code; only the panel (170 rows, not 240), the bar's touch wording, and a
+# few accessors for the CM0's key cursor (src/cm0/lora_home.cpp) differ.
+define LORASET_CM0_API
+bool uiLoraSettingsEditing() { return s_edit != Edit::NONE; }
+
+// CM0: the key cursor (src/cm0/lora_home.cpp). No touch panel here, so a row
+// is pressed by index; the rows are rebuilt first, as a frame would.
+int  cm0LoraSetRowCount() { build(); s_contentH = contentHeight(); clampScroll(); return s_rowN; }
+bool cm0LoraSetRowSection(int i) { return i >= 0 && i < s_rowN && s_rows[i].section; }
+int  cm0LoraSetRowOffset(int i) {   // from the top of the content
+    int off = 0;
+    for (int k = 0; k < i && k < s_rowN; k++) off += s_rows[k].section ? SEC_H : ROW_H;
+    return off;
+}
+int  cm0LoraSetRowH() { return ROW_H; }
+int  cm0LoraSetListTop() { return LIST_TOP; }
+int  cm0LoraSetListH() { return LIST_BOT - LIST_TOP; }
+int  cm0LoraSetScroll() { return s_scroll[(int)s_view]; }
+bool cm0LoraSetChannelsView() { return s_view == View::CHANNELS; }
+void cm0LoraSetPress(int i, uint32_t now) {   // uiLoraSettingsTap's row branch
+    s_now = now;
+    build();
+    if (i < 0 || i >= s_rowN) return;
+    const Row& r = s_rows[i];
+    if (s_edit != Edit::NONE) { if (!editOn(r)) { cancelEdit(); status("NOT SAVED"); } return; }
+    if (!r.section) tapRow(r);
+}
+void cm0LoraSetCancelEdit() { cancelEdit(); status("NOT SAVED"); }
+endef
+export LORASET_CM0_API
+$(OBJ_DIR)/gen/ui_lorasettings.cpp: $(SRC)/ui_lorasettings.cpp tools/fw_patch.py Makefile
+	@mkdir -p $(dir $@)
+	@$(FW_PATCH) $< $@ \
+	  '#if (SQUACH_LORA && defined(TDECK_PLUS)) || SQUACH_LORA_FAKE' '#if SQUACH_LORA   // CM0: LORA SETTINGS (see Makefile)' \
+	  'const int BAR_Y = 226;' 'const int BAR_Y = 156;   // CM0: a 170-row panel' \
+	  '    t.fillRect(0, BAR_Y, W, 240 - BAR_Y, 0x0862);' '    t.fillRect(0, BAR_Y, W, 170 - BAR_Y, 0x0862);' \
+	  '        snprintf(r.hint, sizeof r.hint, "BOTH NETWORKS. TAP TO TYPE");' '        snprintf(r.hint, sizeof r.hint, "BOTH NETWORKS. ENTER TO TYPE");' \
+	  '    else if (s_edit != Edit::NONE) s = "TYPE. ENTER SAVES, DEL ERASES, TAP AWAY = CANCEL";' '    else if (s_edit != Edit::NONE) s = "TYPE. ENTER SAVES, DEL ERASES, ESC CANCELS";' \
+	  '    else s = "DRAG OR W / S TO SCROLL.  TAP A ROW TO CHANGE IT";' '    else s = "UP / DOWN MOVES.  ENTER CHANGES IT.  ESC LEAVES";' \
+	  'bool uiLoraSettingsEditing() { return s_edit != Edit::NONE; }' "$$LORASET_CM0_API" \
+	  '        else if (Lora::region() == Lora::REGION_EU && Settings::loraTxDbm() > 14) snprintf(r.hint, sizeof r.hint, "EU 869: KEEP UNDER 10% DUTY CYCLE");' \
+	  '        else if (Lora::region() == Lora::REGION_EU && Settings::loraTxDbm() > 14) snprintf(r.hint, sizeof r.hint, "EU 869: KEEP UNDER 10%% DUTY CYCLE");   // CM0: upstream'"'"'s bare % is a format conversion'
+
+$(OBJ_DIR)/cm0/ui_lorasettings.o: $(OBJ_DIR)/gen/ui_lorasettings.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -iquote $(SRC) -MMD -MP -c $< -o $@
 
@@ -512,6 +741,16 @@ $(AUDIO_TEST_BIN): $(OBJ_DIR)/test/audio_test.o $(OBJ_DIR)/cm0/i2s_alsa.o \
                    $(OBJ_DIR)/cm0/prefs_store.o \
                    $(OBJ_DIR)/cm0/user_fs.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread -lasound
+# The sensing radio's line protocol: the real sense_serial.o (USB CDC feed
+# + line parser). --replay <file> runs a captured stream through the same
+# splitter the live feed uses: >= 1 report parsed, the buffer drained, and
+# the counts printed, or the test fails.
+SENSE_TEST_BIN := build/sense_serial_test
+$(OBJ_DIR)/test/sense_serial_test.o: $(CM0)/sense_serial_test.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+$(SENSE_TEST_BIN): $(OBJ_DIR)/test/sense_serial_test.o $(OBJ_DIR)/cm0/sense_serial.o
+	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
 # The shim's sound.h is a verbatim copy of the firmware's enum and API
 # declarations: if the firmware's Id list drifts (a new sound), the copy
 # is stale and the build must say so.
@@ -523,7 +762,7 @@ sound-enum-check:
 	   echo "sound-enum-check: ok"; \
 	 else echo "sound-enum-check: FAIL -- the shim's Sound::Id drifted from the firmware's"; \
 	   diff -u $(OBJ_DIR)/check/sound.enum.fw $(OBJ_DIR)/check/sound.enum.shim | head -20; exit 1; fi
-test: $(TEST_BIN) $(BLE_TEST_BIN) $(BATT_TEST_BIN) $(PREFS_TEST_BIN) $(SD_TEST_BIN) $(OVERLAY_TEST_BIN) $(DIM_TEST_BIN) $(SHAKE_TEST_BIN) $(KEYMAP_TEST_BIN) $(AUDIO_TEST_BIN) sdlog-slot-check sound-odr-check sound-enum-check shake-sync-check
+test: $(TEST_BIN) $(BLE_TEST_BIN) $(BATT_TEST_BIN) $(PREFS_TEST_BIN) $(SD_TEST_BIN) $(OVERLAY_TEST_BIN) $(DIM_TEST_BIN) $(SHAKE_TEST_BIN) $(KEYMAP_TEST_BIN) $(AUDIO_TEST_BIN) $(SENSE_TEST_BIN) sdlog-slot-check sound-odr-check sound-enum-check shake-sync-check
 	./$(TEST_BIN)
 	./$(BLE_TEST_BIN)
 	./$(BATT_TEST_BIN)
@@ -534,6 +773,7 @@ test: $(TEST_BIN) $(BLE_TEST_BIN) $(BATT_TEST_BIN) $(PREFS_TEST_BIN) $(SD_TEST_B
 	./$(SHAKE_TEST_BIN)
 	./$(KEYMAP_TEST_BIN)
 	./$(AUDIO_TEST_BIN)
+	./$(SENSE_TEST_BIN)
 
 # Non-root runs: the two capabilities the sniffer needs, on the binary.
 # wifi_mon raises them into the ambient set so its iw/ip children get them

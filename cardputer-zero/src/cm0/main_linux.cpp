@@ -73,9 +73,13 @@
 #if SQUACH_LORA
 #include "lora_sniffer.h"
 #include "ui_lorachat.h"
+#include "ui_lorasettings.h"   // LORASET PRESET: uiLoraSettingsNextPreset
+#include "lora_profiles.h"
 #include <Preferences.h>
 #endif
 #include "lora_home.h"
+#include "sense_serial.h"
+#include "theme.h"
 
 // Defined by the firmware's main.cpp, which this target compiles.
 void setup();
@@ -100,6 +104,10 @@ static void typeChar(char c);
 // dispatchLine() can route the console's typing to its compose box.
 static bool s_loraPage = false;
 #endif
+
+// The HUMAN SENSING page is up (the page itself, below): dispatchLine() and
+// the key paths consult it before that point.
+static bool s_sensePage = false;
 
 // The firmware's own step rate (main_live.cpp), one loop() per frame.
 static const uint32_t STEP_MS = 33;
@@ -150,6 +158,10 @@ static void loraSoundTick(uint32_t now) {
 
 // One firmware step: queued sniffer frames and BLE adverts first, then
 // the loop.
+#if SQUACH_LORA
+static void loraAlertBackTick();   // the LORA page's back point for an ALERT (below)
+static void loraConsoleTick();     // the console's LORASET (below)
+#endif
 static void step() {
 #if SQUACH_LORA
     // The first frame: the CM0's LoRa listen target, EVERY boot. The
@@ -179,9 +191,16 @@ static void step() {
 #endif
     cm0::wifiMonPump();
     cm0::blePump();
+    cm0::senseFeedTick(millis());   // the HUMAN SENSING feed (sense_serial.h)
     loop();
+    // The page's lifetime is the firmware's SENSING state: if the firmware
+    // went home without the harness' BACK (the console's H drives
+    // simCardKey directly), the page comes down with it.
+    if (s_sensePage && state != AppState::SENSING) s_sensePage = false;
 #if SQUACH_LORA
     loraSoundTick(millis());
+    loraAlertBackTick();
+    loraConsoleTick();
 #endif
 }
 
@@ -293,6 +312,9 @@ static void dispatchLine(const char* in, bool& quit) {
     } else if (cmd == 'Y') {
         // Type text as on the keyboard (a hotkey off a text screen); '\n'
         // and '\b' are written as \n and \b.
+        if (s_sensePage) {   // the sense page has no text input
+            fprintf(stderr, "[sense] Y dropped: the sense page is open\n");
+        } else {
         const char* t = l + 1;
         if (*t == ' ') t++;
         for (; *t && *t != '\n'; t++) {
@@ -311,6 +333,7 @@ static void dispatchLine(const char* in, bool& quit) {
             if (s_loraPage) { cm0::loraHomeChar(t[0], SDL_GetTicks()); continue; }
 #endif
             typeChar(t[0]);
+        }
         }
     } else if (cmd == 'N') {
         simCardKey(1, true);   // next: a down edge, consumed at the next loop()
@@ -331,9 +354,17 @@ static void dispatchLine(const char* in, bool& quit) {
             s_levelArmed = false;
             s_levelMs = (uint32_t)ms;
         }
+    } else if (cmd == 'G') {
+        // HUMAN SENSING: the console's Y path bypasses hotkeyLetter, so a
+        // dedicated command is the QA nav path (h on the keyboard, below).
+        if (state == AppState::CLEAR) {
+            cm0::sensePageEnter();
+        } else {
+            fprintf(stderr, "[sense] G ignored: not on the home screen\n");
+        }
     } else {
         fprintf(stderr,
-            "[console] unknown command (T <n|type> [rssi] / S [n] / Q / N / P / H / L / Y <text>)\n");
+            "[console] unknown command (T <n|type> [rssi] / S [n] / Q / N / P / H / L / G / Y <text>)\n");
     }
 }
 
@@ -362,6 +393,7 @@ static uint32_t s_escDownAt = 0;   // 0 = ESC not held
 // Headless: virtual time, boot the real setup(), run the loop until the
 // boot splash has long since finished, and write one frame to a PNG.
 static const std::vector<uint16_t>& frameFor(uint32_t now);
+static void drawSensePage(TFT_eSPI& t, uint32_t now);   // the SENSE page, below
 
 #if SQUACH_LORA
 static void enterLoraPage();   // the page-open path (below, LoRa block)
@@ -398,10 +430,26 @@ static int runShot(const char* outPath) {
 #if SQUACH_LORA
     // Dev channel: SQW_SHOT_PAGE=1 opens the LORA page for the shot, so the
     // page can be screenshotted headlessly. Unset (the normal --shot) leaves
-    // the home screen as before.
-    if (getenv("SQW_SHOT_PAGE")) { enterLoraPage(); }
+    // the home screen as before. SQW_SHOT_PAGE=settings: its LORA SETTINGS.
+    if (const char* sp = getenv("SQW_SHOT_PAGE")) {
+        enterLoraPage();
+        if (strcmp(sp, "settings") == 0) cm0::loraHomeOpenSettings(true);
+    }
     for (int i = 0; i < 12; i++) { SimClock::nowMs += STEP_MS; step(); }
 #endif
+    // Dev channel: SQW_SHOT_SENSE=1 opens the HUMAN SENSING page for the
+    // shot, so the page can be screenshotted headlessly. A synthetic $S
+    // (MOTION, score 65, pres 1) and two $T lines go through the same test
+    // inject the live feed's splitter sees -- no device is opened.
+    if (getenv("SQW_SHOT_SENSE")) {
+        const char stream[] =
+            "$S,2145762,65,4,72,4,2,-39,87,100,4,2,30,22,25,310,0,1\n"
+            "$T,0,7CD449,-39,18,54,100,91\n"
+            "$T,1,44B211,-52,14,38,100,84\n";
+        cm0::senseFeedTestInject(reinterpret_cast<const uint8_t*>(stream), sizeof stream - 1);
+        cm0::sensePageEnter();
+        for (int i = 0; i < 12; i++) { SimClock::nowMs += STEP_MS; step(); }
+    }
     cm0::bleScanShutdown();
     cm0::wifiMonStop();
     const int w = tft.width(), h = tft.height();
@@ -452,6 +500,7 @@ static const std::vector<uint16_t>& frameFor(uint32_t now) {
 #if SQUACH_LORA
     if (s_loraPage) cm0::loraHomeDraw(tft, now);   // the page owns the screen while it is up
 #endif
+    if (s_sensePage) drawSensePage(tft, now);      // the page owns the screen while it is up
     const std::vector<uint16_t>& px = tft.pixelsRGB565();
     if (s_escDownAt && (int32_t)(now - s_escDownAt) >= (int32_t)cm0::EXIT_HINT_MS) {
         const float p = (float)(now - s_escDownAt) / (float)ESC_EXIT_MS;
@@ -492,12 +541,434 @@ static void leaveLoraPage() {
     s_loraPage = false;
     cm0::loraHomeLeave();
 }
+// BACK off the page: the page comes down and the firmware's own BACK takes
+// the app home. Flagged, so the chats' BACK hook (cm0LoraChatsBack, below)
+// lets this one through instead of reopening the page.
+static bool s_pageBackSent = false;
+static void pageBackHome() {
+    leaveLoraPage();
+    s_pageBackSent = true;
+    simCardKey(3, true);
+}
+
+// ON-SCREEN DETECTIONS over the LORA page and the chats (docs/LORA_PARITY.md
+// gap 2). The patched main.cpp's LORA_CHAT case runs upstream's
+// loraPageAlertTick gate and opens the ALERT card. This is upstream's
+// s_backToLora: the page comes down so the card shows, and once the card
+// is dismissed (the firmware goes home, enterClear) the app goes back to
+// where it was. Entering either page again clears the back point, as
+// upstream does, so a stale one never bounces a later BACK.
+// The console's LORASET [DET|PRESET|HOME] (clock.cpp parses it into
+// g_consoleLoraSet; upstream acts on it in main.cpp for the T-Deck only):
+// the same four actions, on this board's page (docs/LORA_PARITY.md gap 8).
+extern volatile int8_t g_consoleLoraSet;
+static void loraConsoleTick() {
+    if (g_consoleLoraSet < 0) return;
+    const int8_t c = g_consoleLoraSet;
+    g_consoleLoraSet = -1;
+    if (c == 0) {
+        if (state != AppState::LORA_CHAT || !s_loraPage) enterLoraPage();
+        cm0::loraHomeOpenSettings(true);
+        fprintf(stderr, "[lora] LORA SETTINGS open\n");
+    } else if (c == 1) {
+        Settings::cycleLoraDetect();
+        fprintf(stderr, "[lora] SQUACHWATCH DETECTIONS %s\n", Settings::loraDetectName());
+    } else if (c == 3) {
+        uiLoraSettingsNextPreset();
+        const int16_t i = Lora::meshPresetFind(Lora::Proto::MESHTASTIC, Settings::loraMtPreset());
+        fprintf(stderr, "[lora] MESHTASTIC PRESET %s\n", i >= 0 ? Lora::profile((uint8_t)i).name : "none");
+    } else {
+        if (s_loraPage || state == AppState::LORA_CHAT) pageBackHome();
+        else if (state != AppState::CLEAR) simCardKey(3, true);
+        fprintf(stderr, "[lora] home\n");
+    }
+}
+
+// BACK on the chats page (SETTINGS > SYSTEM > LORA CHATS): the LORA page, as
+// on the T-Deck (the patched main.cpp asks here; docs/LORA_PARITY.md gap 7).
+bool cm0LoraChatsBack() {
+    if (s_pageBackSent) { s_pageBackSent = false; return false; }
+    if (s_loraPage) return false;
+    enterLoraPage();
+    fprintf(stderr, "[lora] chats BACK: the LORA page\n");
+    return true;
+}
+
+// The selftest's way onto the page (src/cm0/selftest.cpp), and whether it is up.
+namespace cm0 {
+void loraPageOpen() { enterLoraPage(); }
+bool loraPageUp()   { return s_loraPage; }
+}
+enum class LoraBack : uint8_t { NONE, PAGE, SETTINGS, CHATS };
+static LoraBack s_loraBack = LoraBack::NONE;
+static void loraAlertBackTick() {
+    static AppState prev = AppState::CLEAR;
+    const AppState was = prev;
+    prev = state;
+    if (was == AppState::LORA_CHAT && state == AppState::ALERT) {
+        s_loraBack = !s_loraPage ? LoraBack::CHATS : cm0::loraHomeSettingsOpen() ? LoraBack::SETTINGS : LoraBack::PAGE;
+        if (s_loraPage) leaveLoraPage();
+        fprintf(stderr, "[lora] ALERT over the %s; back there after it\n",
+                s_loraBack == LoraBack::PAGE ? "LORA page" : s_loraBack == LoraBack::SETTINGS ? "LORA SETTINGS" : "chats");
+        return;
+    }
+    if (state == AppState::LORA_CHAT) { s_loraBack = LoraBack::NONE; return; }
+    // The page's lifetime is the firmware's LORA_CHAT state, as the SENSE
+    // page's is SENSING: if the firmware left without the harness' BACK (a
+    // celebration, the console), the page must not overdraw what came next.
+    if (s_loraPage) leaveLoraPage();
+    if (state == AppState::CLEAR && s_loraBack != LoraBack::NONE) {
+        const LoraBack to = s_loraBack;
+        s_loraBack = LoraBack::NONE;
+        if (to == LoraBack::PAGE) enterLoraPage();
+        else if (to == LoraBack::SETTINGS) { enterLoraPage(); cm0::loraHomeOpenSettings(false); }
+        else { state = AppState::LORA_CHAT; transitionStart = millis(); uiLoraChatInit(*canvas); }
+        prev = state;
+    }
+}
 #endif
+
+// ------------------------------------------------------------ the SENSE page
+//
+// HUMAN SENSING: the AtomS3 coprocessor (sense-s3/) streams the firmware's
+// tools/tab5-c6/sense/sense_proto.h line protocol over USB CDC. The feed is
+// sense_serial.{h,cpp} (a UI-thread tick, the resyncing splitter, the
+// loss/return + reprobe), and the page is harness-owned, exactly like the
+// LORA page: it overdraws the firmware every frame (frameFor()), and the
+// firmware's state is set to SENSING -- inert in this build (SENSE_CYD_APP
+// off) and without a back point, so BACK takes the app home, the LORA
+// page's behaviour. h on the home screen or console G opens it;
+// LEVEL/ENTER sends RECAL; BACK leaves. The page reads the feed through
+// senseScreenState() alone: NoDevice is the FEATURE COMING SOON fallback,
+// Lost the waiting page, Live/Stale the instruments -- the upstream
+// drawSensingScreen (ui_sensing_cyd.cpp) compressed to 320x170.
+// (s_sensePage is defined with the other page flags, above.)
+
+static void small(TFT_eSPI& t, int x, int y, const char* s, uint16_t col) {
+    t.setTextFont(1); t.setTextSize(1);
+    t.setTextColor(col);
+    t.setCursor(x, y);
+    t.print(s);
+}
+// Stale dims everything toward the background (the page's last data).
+static uint16_t senseDim(uint16_t c, bool dimmed) {
+    return dimmed ? Theme::blend(Theme::BG, c, 140) : c;
+}
+// The windows' header strip: upstream's osWindow, verbatim.
+static void senseWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* name) {
+    t.fillRect(x, y, w, h, Theme::BG);
+    for (int i = 0; i < w; i++) {
+        const int f = i * 512 / w;
+        const uint16_t c = f < 256 ? Theme::blend(Theme::PURPLE, Theme::CYAN, (uint16_t)f)
+                                   : Theme::blend(Theme::CYAN, Theme::PINK, (uint16_t)(f - 256));
+        t.drawFastVLine(x + i, y, 9, Theme::blend(Theme::BG, c, 150));
+    }
+    small(t, x + 3, y + 1, name, Theme::WHITE);
+    t.drawRect(x, y, w, h, Theme::PURPLE);
+    t.fillRect(x + w - 8, y + 2, 5, 5, Theme::BG);
+    t.drawRect(x + w - 8, y + 2, 5, 5, Theme::WHITE);
+}
+// The waterfall's colours: BG -> purple -> pink -> pale yellow -> white
+// (upstream's ramp, verbatim).
+static uint16_t senseRamp(uint8_t v) {
+    if (v < 64)  return Theme::blend(Theme::BG, Theme::blend(Theme::BG, Theme::PURPLE, 170), (uint16_t)(v * 4));
+    if (v < 128) return Theme::blend(Theme::blend(Theme::BG, Theme::PURPLE, 170), Theme::PINK, (uint16_t)((v - 64) * 4));
+    if (v < 192) return Theme::blend(Theme::PINK, Theme::VAPOR_YELLOW, (uint16_t)((v - 128) * 4));
+    return Theme::blend(Theme::VAPOR_YELLOW, Theme::WHITE, (uint16_t)((v - 192) * 4));
+}
+
+// The page's ring buffers (static, as the contract has them), pushed when a
+// newer upMs report arrives: 80 s of (score, state) for the tiles, the last
+// 10 s of `live` for the SPECTRUM window.
+struct SenseSample { uint8_t score, state; };
+static const int SENSE_HIST_MAX = 800;   // 80 s at 10 Hz
+static const int SENSE_LIVE_MAX = 100;   // 10 s at 10 Hz
+static SenseSample s_senseHist[SENSE_HIST_MAX];
+static uint16_t    s_senseLive[SENSE_LIVE_MAX];
+static int         s_senseHistN = 0, s_senseHistHead = 0;
+static int         s_senseLiveN = 0, s_senseLiveHead = 0;
+static uint32_t    s_senseLastUp = 0;
+static bool        s_senseHave = false;
+
+static void sensePush() {
+    const SenseReport& r = cm0::senseFeedReport();
+    if (s_senseHave && r.upMs == s_senseLastUp) return;
+    s_senseHave = true;
+    s_senseLastUp = r.upMs;
+    s_senseHist[s_senseHistHead] = { r.score, r.state };
+    s_senseHistHead = (s_senseHistHead + 1) % SENSE_HIST_MAX;
+    if (s_senseHistN < SENSE_HIST_MAX) s_senseHistN++;
+    s_senseLive[s_senseLiveHead] = r.live;
+    s_senseLiveHead = (s_senseLiveHead + 1) % SENSE_LIVE_MAX;
+    if (s_senseLiveN < SENSE_LIVE_MAX) s_senseLiveN++;
+}
+
+// NOW / FLOOR / PEAK / MARGIN over the last 80 s (upstream's tiles(), the
+// same histogram-median FLOOR).
+struct SenseTiles { int now, floor, peak, margin; };
+static SenseTiles senseTilesData() {
+    SenseTiles r = { -1, -1, -1, -1 };
+    if (!s_senseHistN) return r;
+    const int n = s_senseHistN < SENSE_HIST_MAX ? s_senseHistN : SENSE_HIST_MAX;
+    const int start = (s_senseHistHead - n + SENSE_HIST_MAX) % SENSE_HIST_MAX;
+    uint16_t hist[34] = { 0 };
+    int still = 0;
+    for (int i = 0; i < n; i++) {
+        const SenseSample& s = s_senseHist[(start + i) % SENSE_HIST_MAX];
+        if (s.state >= SENSE_STATE_STILL) {
+            if ((int)s.score > r.peak) r.peak = s.score;
+            hist[s.score / 3 > 33 ? 33 : s.score / 3]++;
+            still++;
+        }
+    }
+    const SenseSample& last = s_senseHist[(start + n - 1) % SENSE_HIST_MAX];
+    if (last.state >= SENSE_STATE_STILL) r.now = last.score;
+    if (still) { int acc = 0; for (int b = 0; b <= 33; b++) { acc += hist[b]; if (acc * 2 >= still) { r.floor = b * 3 + 1; break; } } }
+    if (r.peak >= 0 && r.floor >= 0) r.margin = r.peak - r.floor;
+    return r;
+}
+
+// The banner's headline, by state (the contract's words; upstream's colours).
+struct SenseWord { const char* w; uint16_t c; };
+static SenseWord senseWord(const SenseReport& r) {
+    switch (r.state) {
+        case SENSE_STATE_CAL:      return { "PLEASE STAND BY", Theme::AMBER };
+        case SENSE_STATE_LOWDATA:  return { "LOW DATA",        Theme::AMBER };
+        case SENSE_STATE_STILL:    return { "CLEAR",           Theme::GREEN };
+        case SENSE_STATE_POSSIBLE: return { "POSSIBLE",        Theme::VAPOR_PINK };
+        default:                   return { "MOTION",          Theme::PINK };
+    }
+}
+// The page's own eye on the $T slots: the feed's per-slot lastAtMs is inside
+// sense_serial.o, so the page stamps a slot when it first sees it or when
+// the slot's value changes, and dims it once SENSE_STALE_MS have passed
+// without a change (a live slot's line arrives once a second and moves at
+// least its rssi or rate).
+static SenseTarget s_slotLast[4];
+static bool        s_slotHave[4] = { false, false, false, false };
+static uint32_t    s_slotSeen[4] = { 0, 0, 0, 0 };
+
+// The title row: the name, the LIVE/STALE dot, and the readings a second.
+static void senseTitle(TFT_eSPI& t, uint32_t now, const SenseReport& r, bool stale) {
+    t.fillRect(0, 0, t.width(), 13, Theme::TASKBAR);
+    small(t, 4, 3, "HUMAN SENSING", Theme::WHITE);
+    const int dotX = 4 + (int)t.textWidth("HUMAN SENSING") + 6;
+    const uint16_t col = stale ? Theme::AMBER : Theme::GREEN;
+    t.fillCircle(dotX, 7, 3, (stale || (now % 1000) < 600) ? col
+                 : Theme::blend(Theme::BG, col, 160));
+    small(t, dotX + 7, 3, stale ? "STALE" : "LIVE", col);
+    char rd[32];
+    snprintf(rd, sizeof rd, "ch%u %uG %u/s %ddBm",
+             (unsigned)r.chan, (unsigned)r.band, (unsigned)r.rate, (int)r.rssi);
+    small(t, t.width() - 4 - (int)t.textWidth(rd), 3, rd, Theme::CYAN);
+}
+
+// The motion model's MOTION threshold (upstream's ui_sensing_cyd.cpp).
+static const int MOTION_LINE_28 = 28;
+
+// The MOTION window: the last 30 s of the score, the marching MOTION line,
+// and the four $T mini bars (upstream's strip, compressed to one row).
+static void senseMotion(TFT_eSPI& t, uint32_t now, bool dimmed) {
+    const int wx = 2, wy = 14, ww = 316, wh = 44;
+    senseWindow(t, wx, wy, ww, wh, "MOTION.EXE  30 s");
+    const int ix = wx + 1, iw = ww - 2, iy = wy + 10, ih = wh - 11;
+    auto yAt = [ih, iy](int sc) { return iy + ih - 1 - sc * (ih - 2) / 100; };
+    const int n = s_senseHistN < 300 ? s_senseHistN : 300;
+    const int start = (s_senseHistHead - s_senseHistN + SENSE_HIST_MAX) % SENSE_HIST_MAX;
+    for (int i = 0; i < n; i++) {
+        const SenseSample& s = s_senseHist[(start + s_senseHistN - n + i) % SENSE_HIST_MAX];
+        const int x = ix + iw - n + i, y = yAt(s.score);
+        const uint16_t base = s.state == SENSE_STATE_MOTION ? Theme::VAPOR_PINK : Theme::VAPOR_BLUE;
+        t.drawFastVLine(x, y + 1, (iy + ih - 2) - y, senseDim(Theme::blend(Theme::BG, base, 45), dimmed));
+    }
+    int lpx = -1, lpy = 0;   // the trace, every second sample (upstream's polyline)
+    for (int i = 0; i < n; i += 2) {
+        const SenseSample& s = s_senseHist[(start + s_senseHistN - n + i) % SENSE_HIST_MAX];
+        const int x = ix + iw - n + i, y = yAt(s.score);
+        if (lpx >= 0) t.drawLine(lpx, lpy, x, y, senseDim(Theme::CYAN, dimmed));
+        lpx = x; lpy = y;
+    }
+    if (lpx >= 0) {
+        t.fillCircle(lpx, lpy, 2, senseDim(Theme::CYAN, dimmed));
+        t.fillRect(lpx - 1, lpy - 1, 2, 2, Theme::WHITE);
+    }
+    const int ty = yAt(MOTION_LINE_28);
+    const int off = (int)((now / 70) % 7);   // the threshold marches, as upstream's does
+    for (int x = ix + off; x < wx + ww - 1; x += 7)
+        t.drawFastHLine(x, ty, 3, senseDim(Theme::AMBER, dimmed));
+    small(t, wx + 5, ty - 9, "MOTION", senseDim(Theme::AMBER, dimmed));
+    // The four $T mini bars, inside the window's right edge (dimmed while
+    // the slot is stale; unseen slots stay an empty outline).
+    const int bx0 = wx + ww - 34, by0 = wy + 12;
+    t.fillRect(bx0 - 1, by0 - 1, 34, 24, Theme::BG);
+    t.drawRect(bx0 - 1, by0 - 1, 34, 24, Theme::blend(Theme::BG, Theme::PURPLE, 120));
+    for (int idx = 0; idx < 4; idx++) {
+        SenseTarget tg;
+        const bool have = cm0::senseFeedTarget((uint8_t)idx, tg);
+        const bool fresh = have && (
+            (s_slotHave[idx] && (now - s_slotSeen[idx]) < SENSE_STALE_MS) ||
+            (!s_slotHave[idx]) ||
+            (tg.idx != s_slotLast[idx].idx || tg.tag != s_slotLast[idx].tag ||
+             tg.rssi != s_slotLast[idx].rssi || tg.rate != s_slotLast[idx].rate ||
+             tg.score != s_slotLast[idx].score || tg.cal != s_slotLast[idx].cal ||
+             tg.rel != s_slotLast[idx].rel));
+        if (have) { s_slotLast[idx] = tg; s_slotHave[idx] = true; s_slotSeen[idx] = fresh ? now : s_slotSeen[idx]; }
+        const int x = bx0 + idx * 8;
+        const int hgt = have ? (int)tg.score * 15 / 100 : 0;
+        t.fillRect(x, by0 + 15, 5, 1, Theme::blend(Theme::BG, Theme::WHITE, 80));
+        if (hgt) {
+            const uint16_t col = fresh ? Theme::CYAN : Theme::blend(Theme::BG, Theme::CYAN, 90);
+            t.fillRect(x, by0 + 15 - hgt, 5, hgt, senseDim(col, dimmed));
+        }
+        const char* slotName = "0123" + idx;
+        small(t, x, by0 + 17, slotName, Theme::blend(Theme::BG, Theme::WHITE, 120));
+    }
+}
+
+// The SPECTRUM window: the last 10 s of `live`, one column a sample
+// (upstream's waterfall, compressed to a single scrolling trace).
+static void senseSpectrum(TFT_eSPI& t, bool dimmed) {
+    const int wx = 2, wy = 59, ww = 106, wh = 40;
+    senseWindow(t, wx, wy, ww, wh, "SPECTRUM.EXE");
+    const int ix = wx + 1, iw = ww - 2, iy = wy + 10, ih = wh - 11;
+    const int n = s_senseLiveN < SENSE_LIVE_MAX ? s_senseLiveN : SENSE_LIVE_MAX;
+    const int start = (s_senseLiveHead - s_senseLiveN + SENSE_LIVE_MAX) % SENSE_LIVE_MAX;
+    for (int i = 0; i < n; i++) {
+        const uint16_t live = s_senseLive[(start + s_senseLiveN - n + i) % SENSE_LIVE_MAX];
+        const int hgt = live * (ih - 2) / 1000;
+        if (!hgt) continue;
+        const int x = ix + iw - n + i;
+        t.fillRect(x, iy + ih - 1 - hgt, 1, hgt, senseDim(senseRamp((uint8_t)(live * 255 / 1000)), dimmed));
+    }
+}
+
+// The tiles row: NOW / FLOOR / PEAK / MARGIN over the last 80 s
+// (upstream's tileRow, four across).
+static void senseTiles(TFT_eSPI& t, uint32_t now, bool dimmed, const SenseReport& r) {
+    const SenseTiles n = senseTilesData();
+    static const char* const KEYS[4] = { "NOW", "FLOOR", "PEAK", "MARGIN" };
+    const int vals[4] = { n.now, n.floor, n.peak, n.margin };
+    const uint16_t dimW = Theme::blend(Theme::BG, Theme::WHITE, 150);
+    const uint16_t mcol = n.margin < 0 ? dimW
+                       : (n.margin >= 30 ? Theme::GREEN : (n.margin >= 12 ? Theme::AMBER : Theme::RED));
+    const uint16_t wc = senseWord(r).c;
+    const uint16_t nowc = cm0::senseFeedFresh(now) ? (wc == Theme::GREEN ? Theme::WHITE : wc) : Theme::WHITE;
+    const uint16_t colz[4] = { nowc, dimW, Theme::AMBER, mcol };
+    const uint16_t fill = Theme::blend(Theme::BG, Theme::VAPOR_BLUE, 26);
+    const uint16_t edge = Theme::blend(Theme::BG, Theme::VAPOR_BLUE, 70);
+    for (int i = 0; i < 4; i++) {
+        const int x = 112 + i * 52, y = 59;
+        t.fillRect(x, y, 49, 40, fill);
+        t.drawRect(x, y, 49, 40, edge);
+        char v[16];
+        if (vals[i] < 0) snprintf(v, sizeof v, "--");
+        else if (i == 3) snprintf(v, sizeof v, "%+d", vals[i]);
+        else snprintf(v, sizeof v, "%d", vals[i]);
+        small(t, x + (49 - (int)t.textWidth(KEYS[i])) / 2, y + 10, KEYS[i],
+              Theme::blend(Theme::BG, Theme::WHITE, 200));
+        small(t, x + (49 - (int)t.textWidth(v)) / 2, y + 22, v, senseDim(colz[i], dimmed));
+    }
+}
+
+// The headline banner: the state word in Bangers, the score beside it
+// (and the calibration while it runs) (upstream's banner, compressed).
+static void senseBanner(TFT_eSPI& t, const SenseReport& r, bool dimmed) {
+    const int bx = 2, by = 100, bw = 316, bh = 42;
+    const SenseWord w = senseWord(r);
+    const uint16_t base = Theme::blend(Theme::BG, w.c, 30);
+    t.fillRect(bx, by, bw, bh, base);
+    for (int y = by + 3; y < by + bh - 3; y += 3)   // scanlines through the band
+        t.drawFastHLine(bx + 2, y, bw - 4, Theme::blend(Theme::BG, w.c, 18));
+    t.drawRect(bx, by, bw, bh, w.c);
+    t.drawRect(bx + 1, by + 1, bw - 2, bh - 2, w.c);
+    const Theme::BangersSize bs = Theme::bangersTextWidth(w.w, Theme::BangersSize::MD) <= bw - 120
+                                  ? Theme::BangersSize::MD : Theme::BangersSize::SM;
+    const int hw = Theme::bangersTextWidth(w.w, bs);
+    const int hy = by + (bh - (bs == Theme::BangersSize::MD ? 27 : 20)) / 2;
+    Theme::drawBangersOutline(t, bx + 7, hy, w.w, Theme::BLACK, bs, 2);
+    Theme::drawBangersText(t, bx + 7, hy, w.w, senseDim(w.c, dimmed), bs);
+    char sub[32];
+    if (r.state == SENSE_STATE_CAL)
+        snprintf(sub, sizeof sub, "score %u  cal %u%%", (unsigned)r.score, (unsigned)r.cal);
+    else
+        snprintf(sub, sizeof sub, "score %u", (unsigned)r.score);
+    const int sx = bx + 7 + hw + 14;
+    if (sx + (int)strlen(sub) * 6 <= bx + bw - 4)
+        small(t, sx, by + bh / 2 - 4, sub, senseDim(Theme::CYAN, dimmed));
+}
+
+// The fallback pages, centred (the FEATURE COMING SOON look from
+// coming_soon.cpp, drawn as a page; the hint line names the fix).
+static void senseCenterWord(TFT_eSPI& t, int y, const char* s, uint16_t col) {
+    const int w = Theme::bangersTextWidth(s, Theme::BangersSize::MD);
+    const int x = (t.width() - w) / 2 > 2 ? (t.width() - w) / 2 : 2;
+    Theme::drawBangersOutline(t, x, y, s, Theme::BLACK, Theme::BangersSize::MD, 2);
+    Theme::drawBangersText(t, x, y, s, col, Theme::BangersSize::MD);
+}
+static void senseFallbackLine(TFT_eSPI& t, int y, const char* s, uint16_t col) {
+    small(t, (t.width() - (int)t.textWidth(s)) / 2, y, s, col);
+}
+static void senseNoDevice(TFT_eSPI& t) {
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    senseFallbackLine(t, 56, "HUMAN SENSING", Theme::blend(Theme::BG, Theme::WHITE, 140));
+    senseCenterWord(t, 70, "FEATURE COMING SOON", Theme::AMBER);
+    senseFallbackLine(t, 112, "plug in the AtomS3  (SQUACH_SENSE_DEV)",
+                      Theme::blend(Theme::BG, Theme::WHITE, 120));
+    senseFallbackLine(t, 152, "BACK: LEAVE", Theme::blend(Theme::BG, Theme::WHITE, 120));
+}
+static void senseLost(TFT_eSPI& t) {
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    senseFallbackLine(t, 56, "HUMAN SENSING", Theme::blend(Theme::BG, Theme::WHITE, 140));
+    senseCenterWord(t, 70, "DEVICE LOST", Theme::AMBER);
+    senseFallbackLine(t, 112, "waiting for the AtomS3 ...",
+                      Theme::blend(Theme::BG, Theme::WHITE, 120));
+    senseFallbackLine(t, 152, "BACK: LEAVE", Theme::blend(Theme::BG, Theme::WHITE, 120));
+}
+
+static void drawSensePage(TFT_eSPI& t, uint32_t now) {
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    const cm0::SenseScreenState sc = cm0::senseScreenState(now);
+    if (sc == cm0::SenseScreenState::NoDevice) { senseNoDevice(t); return; }
+    if (sc == cm0::SenseScreenState::Lost) { senseLost(t); return; }
+    const SenseReport& r = cm0::senseFeedReport();
+    sensePush();
+    const bool dimmed = sc == cm0::SenseScreenState::Stale;
+    senseTitle(t, now, r, dimmed);
+    senseMotion(t, now, dimmed);
+    senseSpectrum(t, dimmed);
+    senseTiles(t, now, dimmed, r);
+    senseBanner(t, r, dimmed);
+    senseFallbackLine(t, 152, "PRESS: RECAL   BACK: LEAVE",
+                      Theme::blend(Theme::BG, Theme::WHITE, 120));
+}
+
+// Declared in sense_serial.h: the selftest and the --shot path share these
+// entry points; they own the page's key state. The firmware's state is set
+// to SENSING -- inert in this build (SENSE_CYD_APP off) and without a back
+// point, so BACK takes the app home, the LORA page's behaviour.
+namespace cm0 {
+void sensePageEnter() {
+    s_sensePage = true;
+    state = AppState::SENSING;
+    transitionStart = millis();
+}
+void sensePageLeave() {
+    s_sensePage = false;
+}
+bool sensePageUp() {
+    return s_sensePage;
+}
+}   // namespace cm0
 
 static void hotkeyLetter(char c) {
 #if SQUACH_LORA
     if (c == 'r' && state == AppState::CLEAR) { enterLoraPage(); return; }
 #endif
+    if (c == 'h') {   // HUMAN SENSING (the console's G is the QA path, dispatchLine)
+        if (state == AppState::CLEAR) cm0::sensePageEnter();
+        else fprintf(stderr, "[sense] h ignored: not on the home screen\n");
+        return;
+    }
     typeChar(c);
 }
 
@@ -512,17 +983,33 @@ static void cardKeyEvent(CardKey k, bool isEsc, bool down, uint32_t nowMs) {
         // firmware's own back transition then runs, exactly as it does
         // for the chat page).
         if (k == CardKey::BACK) {
-            leaveLoraPage();
-            simCardKey(3, true);
+            if (cm0::loraHomeBack(nowMs)) return;   // LORA SETTINGS: up a level, not home
+            pageBackHome();
             return;
         }
         // The keyboards' keys arrive by direction (loraPageKey, below);
         // what still comes here is the card-key path (the dev console).
         const LmKey lk = k == CardKey::LEVEL ? LmKey::Enter : k == CardKey::NEXT ? LmKey::Tab : k == CardKey::PREV ? LmKey::Up : LmKey::None;
-        if (lk != LmKey::None && cm0::loraHomeKey(lk, nowMs)) { leaveLoraPage(); simCardKey(3, true); }
+        if (lk != LmKey::None && cm0::loraHomeKey(lk, nowMs)) pageBackHome();
         return;
     }
 #endif
+    if (s_sensePage && down) {
+        // The page owns the nav keys while it is up. BACK closes it (the
+        // firmware's own back transition then runs, exactly as it does
+        // for the LORA page).
+        if (k == CardKey::BACK) {
+            cm0::sensePageLeave();
+            simCardKey(3, true);
+            return;
+        }
+        // LEVEL/ENTER sends RECAL, the upstream's non-touch action.
+        if (k == CardKey::LEVEL) {
+            cm0::senseFeedSend("cal\n");
+            fprintf(stderr, "[sense] recal sent\n");
+        }
+        return;   // NEXT/PREV go nowhere while the page is up
+    }
     switch (k) {
         case CardKey::LEVEL: simCardKey(0, down); break;   // a state: down and up
         case CardKey::NEXT:  if (down) simCardKey(1, true); break;
@@ -538,7 +1025,7 @@ static void cardKeyEvent(CardKey k, bool isEsc, bool down, uint32_t nowMs) {
 // the card-key way, which also arms the long-press exit.
 static bool loraPageKey(LmKey k, bool down, uint32_t nowMs) {
     if (!s_loraPage || k == LmKey::None) return false;
-    if (down && cm0::loraHomeKey(k, nowMs)) { leaveLoraPage(); simCardKey(3, true); }
+    if (down && cm0::loraHomeKey(k, nowMs)) pageBackHome();
     return true;
 }
 static LmKey pageKeyEvdev(uint16_t c) {
@@ -614,6 +1101,13 @@ static CardKey fromEvdev(uint16_t c) {
 // One key from the device keyboard (--fb). SHIFT is tracked by the caller.
 static void evdevKey(uint16_t code, bool down, bool shift, uint32_t nowMs) {
     if (code == KEY_ESC) { cardKeyEvent(CardKey::BACK, true, down, nowMs); return; }
+    // ENTER/SPACE press the firmware's cursor as a held state (simCardKey 0),
+    // so its key-up must always reach the firmware -- whatever screen the
+    // key-down opened. A press that opened a typing screen (the squad menu's
+    // NAME row -> the payphone) or the LORA page used to lose its release
+    // there: the firmware read a finger held on the screen, so every BACK tap
+    // after it was no new touch and did nothing (2026-11-29).
+    if (!down && fromEvdev(code) == CardKey::LEVEL) { simCardKey(0, false); return; }
 #if SQUACH_LORA
     if (s_loraPage && down) {
         // The page is the compose box first: typed text and its editing keys
@@ -643,13 +1137,16 @@ static void evdevKey(uint16_t code, bool down, bool shift, uint32_t nowMs) {
     if (down && !shift) {
         const char c = cm0::evdevChar(code, false);
 #if SQUACH_LORA
-        if (c >= 'a' && c <= 'z' && !s_loraPage) { hotkeyLetter(c); return; }   // a hotkey
+        if (c >= 'a' && c <= 'z' && !s_loraPage && !s_sensePage) { hotkeyLetter(c); return; }   // a hotkey
 #else
         if (c >= 'a' && c <= 'z') { hotkeyLetter(c); return; }   // a hotkey
 #endif
     }
     cardKeyEvent(fromEvdev(code), false, down, nowMs);
 }
+
+// For the selftest: one device-keyboard event, as runFb() delivers it.
+void cm0TestEvdevKey(uint16_t code, bool down) { evdevKey(code, down, false, 0); }
 
 static uint32_t monoMs() {
     struct timespec ts;
@@ -717,6 +1214,9 @@ static bool startLive(bool fb) {
     // The GPS UART (root:dialout): opened before the fs switch below, held
     // for the run (gps_serial.h).
     cm0::gpsSerialPreopen();
+    // The HUMAN SENSING radio (root:plugdev): same preopen shape
+    // (sense_serial.h); no device now = the feed keeps probing on SENSE_REPROBE_MS.
+    cm0::senseFeedPreopen();
     // Radios up (they needed root); from here this thread's file access is
     // the user's own -- the firmware's fopen()s included (user_fs.h).
     cm0::useUserFsIds();
@@ -739,6 +1239,7 @@ static void stopLive() {
     cm0::bleScanShutdown();   // app, not kiosk: LE scan + adverts off
     cm0::wifiMonStop();       // ... and the adapter goes back to rest
     cm0::shakeClose();        // the IMU reader thread (shake_iio.h)
+    cm0::senseFeedClose();    // the radio's port (sense_serial.h)
     cm0::audioKeepAwake(false);   // the codec may sleep again
     fprintf(stderr, "[prefs] %lu saves this run\n", cm0::prefsSaveCount());
 }
@@ -866,13 +1367,16 @@ static int runSdl() {
                         if (s_loraPage) { cm0::loraHomeChar(c, SDL_GetTicks()); continue; }
 #endif
                         if (typingScreen()) typeChar(c);
-                        else if (c >= 'a' && c <= 'z') hotkeyLetter(c);
+                        else if (c >= 'a' && c <= 'z' && !s_sensePage) hotkeyLetter(c);
                     }
                     dirty = true;
                 }
                 else if ((ev.type == SDL_KEYDOWN && !ev.key.repeat) || ev.type == SDL_KEYUP) {
                     const SDL_Keycode sym = ev.key.keysym.sym;
                     const bool down = ev.type == SDL_KEYDOWN;
+                    // The cursor press is a held state: its key-up always
+                    // reaches the firmware (see evdevKey).
+                    if (!down && fromSdl(sym) == CardKey::LEVEL) { simCardKey(0, false); dirty = true; continue; }
 #if SQUACH_LORA
                     if (s_loraPage && down && cm0::loraHomeComposing() &&
                         (sym == SDLK_RETURN || sym == SDLK_KP_ENTER || sym == SDLK_BACKSPACE || sym == SDLK_DELETE)) {

@@ -12,6 +12,8 @@
 #pragma once
 #include <cstdint>
 #include "TFT_eSPI.h"
+#include "lora_msgs.h"
+#include "lora_nodes.h"
 
 // The page's keys, by direction: the card keys fold Down/Right/TAB into one
 // NEXT, but the page's cursor needs them apart.
@@ -41,10 +43,26 @@ void  loraHomeChar(char c, uint32_t now);
 // True while the compose box has text (the harness routes Enter/BACKSPACE
 // to the page instead of nav while this is set).
 bool  loraHomeComposing();
+// LORA SETTINGS, the page's sub-page (upstream's, from the menu icon).
+bool  loraHomeSettingsOpen();
+void  loraHomeOpenSettings(bool fresh);   // fresh: the top of the main list
+// BACK (ESC) while the sub-page is up: cancel an edit / up a level / back to
+// the page. False when the sub-page is not up (the caller's BACK applies).
+bool  loraHomeBack(uint32_t now);
+// The compose line's last status ("SENT", "LORA TX IS OFF", ...), for the
+// selftest; empty when none.
+const char* loraHomeStatus();
+// The compose line's chip as drawn ("PRIVATE", "TO <name>", the channel).
+void  loraHomeChip(char* out, size_t cap);
+// Selftest only: put `n` rows in tab `tab` (0 MT, 1 MC, 2 DMs) of the page's
+// snapshot -- the selftest has no radio task, so the ring cannot be read.
+void  loraHomeTestRows(uint8_t tab, const Lora::Msgs::Msg* rows, uint8_t n);
+// The selftest's nodes for the dish (n = 0 gives it back to the radio).
+void  loraHomeTestNodes(const Lora::Nodes::Node* nodes, uint8_t n);
 
-// The switch (upstream's uiLoraHomeToggleNet): which network the page shows
-// and sends to. It never retunes the radio -- that is SETTINGS > SYSTEM >
-// LORA, saved, as upstream.
+// The switch: which network the page shows and sends to, and (CM0, user
+// decision 2026-11-26) the radio retunes to it, session-only. Upstream's
+// uiLoraHomeToggleNet never retunes.
 void  loraHomeToggleNet();
 
 }

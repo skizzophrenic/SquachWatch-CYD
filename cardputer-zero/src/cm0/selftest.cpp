@@ -33,8 +33,31 @@
 #include "ota_wifi.h"
 
 extern DetectionEngine engine;
+extern AppState state;          // the firmware's current screen (main.cpp)
+extern void simCardKey(int what, bool down);   // the harness' card keys (main.cpp)
 
 #include "coming_soon.h"
+#include <string>
+#include "ui_phone.h"
+#include "squachy.h"
+#include "encounters.h"
+#include "ui_clear.h"
+uint8_t cm0StickStops(int16_t* xs, int16_t* ys, uint8_t cap, uint8_t* cur);   // patched main.cpp: the stops, and the cursor's
+bool cm0ClearDieAt(int16_t& x, int16_t& y);                     // patched ui_clear.cpp
+uint32_t cm0TerminalSortAt();                                   // patched ui_clear.cpp
+
+extern TFT_eSPI* canvas;
+extern char g_devType[48];                        // main.cpp: the typed-key channel
+extern volatile uint8_t g_devTypeAt, g_devTypeN;
+void cm0TestEvdevKey(uint16_t code, bool down);   // main_linux.cpp: one device-keyboard event
+#include <linux/input-event-codes.h>
+#include "sense_serial.h"
+#if SQUACH_LORA
+#include "lora_home.h"
+namespace cm0 { void loraPageOpen(); bool loraPageUp(); }   // main_linux.cpp
+#include "ui_lorasettings.h"
+extern volatile int8_t g_consoleLoraSet;   // main.cpp: the console's LORASET
+#endif
 
 namespace {
 
@@ -311,6 +334,421 @@ void testComingSoon() {
     OtaWifi::end();
 }
 
+// ------------------------------------------------------- HUMAN SENSING
+// The sense feed (sense_serial.cpp) through the real step()/loop(),
+// virtual time, no device: the contract's corpus lines in through
+// senseFeedTestInject(), the screen state out through senseScreenState().
+void testSense() {
+    check(state == AppState::CLEAR, "sense: starts on the home screen");
+    check(cm0::senseScreenState(SimClock::nowMs) == cm0::SenseScreenState::NoDevice,
+          "sense: no lines yet -> NoDevice (the FEATURE COMING SOON page)");
+    check(!cm0::senseFeedPresent(), "sense: no port in --selftest");
+
+    // Corpus $S (all 17 fields): the report is exactly what was injected.
+    const char* s1 = "$S,1898597,33,4,72,4,2,-39,87,100,4,2,21,19,22,121,0,1\n";
+    cm0::senseFeedTestInject(reinterpret_cast<const uint8_t*>(s1), std::strlen(s1));
+    advance(STEP_MS);   // the tick stamps the heartbeat
+    const SenseReport& r = cm0::senseFeedReport();
+    check(r.upMs == 1898597 && r.score == 33 && r.state == SENSE_STATE_MOTION &&
+          r.rate == 72 && r.chan == 4 && r.band == 2 && r.rssi == -39 &&
+          r.rel == 87 && r.cal == 100 && r.targets == 4 && r.mode == SENSE_MODE_STA &&
+          r.amp == 21 && r.phase == 19 && r.corr == 22 && r.live == 121 &&
+          r.drop == 0 && r.presence,
+          "sense: the 17-field $S lands field for field");
+    check(cm0::senseFeedFresh(SimClock::nowMs), "sense: fresh right after the line");
+    check(cm0::senseScreenState(SimClock::nowMs) == cm0::SenseScreenState::Live,
+          "sense: under the freshness window -> Live");
+
+    // Corpus $T: the tag is the low 16 bits of the hex value (truncation is
+    // the spec).
+    const char* t0 = "$T,0,7CD449,-39,12,79,100,90\n";
+    cm0::senseFeedTestInject(reinterpret_cast<const uint8_t*>(t0), std::strlen(t0));
+    advance(STEP_MS);
+    SenseTarget tg;
+    check(cm0::senseFeedTarget(0, tg) && tg.idx == 0 && tg.tag == 0xD449 &&
+          tg.rssi == -39 && tg.rate == 12 && tg.score == 79 && tg.cal == 100 &&
+          tg.rel == 90,
+          "sense: $T slot 0, tag 0x7CD449 truncated to 0xD449");
+
+    // Silence: Stale past the freshness window, Lost past the stale one.
+    advance(2200);
+    check(cm0::senseScreenState(SimClock::nowMs) == cm0::SenseScreenState::Stale,
+          "sense: 2.2 s without lines = the stale window (last data, dimmed)");
+    advance(3500);
+    check(cm0::senseScreenState(SimClock::nowMs) == cm0::SenseScreenState::Lost,
+          "sense: another 3.5 s -> Lost");
+
+    // A line after the silence: back to Live.
+    cm0::senseFeedTestInject(reinterpret_cast<const uint8_t*>(s1), std::strlen(s1));
+    advance(STEP_MS);
+    check(cm0::senseScreenState(SimClock::nowMs) == cm0::SenseScreenState::Live,
+          "sense: a line after the silence -> Live (recovery)");
+
+    // Concatenated records (a dropped newline): the first half fails and the
+    // splitter resyncs to the second '$'.
+    const char* cc = "$S,1903439,43,4,66,4,2,-39,87,100,4,2,3$S,1903540,43,4,66,4,2,"
+                     "-39,87,100,4,2,32,50,40,290,0,1\n";
+    cm0::senseFeedTestInject(reinterpret_cast<const uint8_t*>(cc), std::strlen(cc));
+    advance(STEP_MS);
+    check(r.upMs == 1903540 && r.score == 43 && r.live == 290 && r.presence,
+          "sense: concatenated record resyncs to the full $S");
+
+    // A '#' note and garbage: accepted by the splitter, no report change.
+    const char* note = "# the radio says hi\ngarbage line without a dollar\n";
+    cm0::senseFeedTestInject(reinterpret_cast<const uint8_t*>(note), std::strlen(note));
+    advance(STEP_MS);
+    check(r.upMs == 1903540, "sense: notes and garbage leave the report untouched");
+    check(cm0::senseScreenState(SimClock::nowMs) == cm0::SenseScreenState::Live,
+          "sense: a note is a heartbeat (the port is alive)");
+
+    // The page key cycle: enter sets the firmware's SENSING state (inert in
+    // this build, no back point); BACK takes it home, the LORA page's way.
+    cm0::sensePageEnter();
+    check(state == AppState::SENSING, "sense: enter -> firmware state SENSING (41)");
+    check(cm0::sensePageUp(), "sense: the page is up");
+    simCardKey(3, true);   // BACK
+    advance(150);
+    check(state == AppState::CLEAR, "sense: BACK -> back on home");
+    check(!cm0::sensePageUp(), "sense: the page is down");
+}
+
+#if SQUACH_LORA
+// The LORA page's compose line (src/cm0/lora_home.cpp). Gap 1 of
+// docs/LORA_PARITY.md: on the DMs tab (chip PRIVATE) Enter must refuse, as
+// upstream's uiLoraHomeKey does, never fall through to a channel send.
+void typeLine(const char* s) { for (; *s; s++) cm0::loraHomeChar(*s, SimClock::nowMs); }
+void testLoraCompose() {
+    cm0::loraHomeEnter();
+    // Control: a network tab with LORA TX off reaches the TX gate.
+    typeLine("hello");
+    cm0::loraHomeChar('\n', SimClock::nowMs);
+    check(std::strcmp(cm0::loraHomeStatus(), "LORA TX IS OFF") == 0,
+          "lora compose: channel tab, TX off -> LORA TX IS OFF");
+    // The DMs tab: cursor starts on the chat rows; Right steps the tab.
+    cm0::loraHomeKey(LmKey::Right, SimClock::nowMs);
+    cm0::loraHomeKey(LmKey::Right, SimClock::nowMs);
+    cm0::loraHomeChar('\n', SimClock::nowMs);
+    check(std::strcmp(cm0::loraHomeStatus(), "PICK A NAME FIRST") == 0,
+          "lora compose: DMs tab refuses Enter (no channel broadcast)");
+    check(cm0::loraHomeComposing(), "lora compose: the refused text stays in the line");
+    cm0::loraHomeLeave();
+}
+
+// Gaps 5 and 6: DMs and the channel chip, by keys. ENTER on a Meshtastic line
+// opens a DM with its sender; on a DMs row, that conversation; the compose
+// line then sends a DM (Lora::sendDm). ENTER on the chip steps the channel.
+// No radio here: sendDm returns 0, and a MeshCore DM's failure says
+// NOT A CONTACT YET -- only the DM path says that.
+void testLoraDms() {
+    cm0::loraHomeEnter();
+    cm0::loraHomeKey(LmKey::Left, SimClock::nowMs);   // to the MESHTASTIC tab
+    cm0::loraHomeKey(LmKey::Left, SimClock::nowMs);
+    Lora::Msgs::Msg mt[2] = {};
+    std::snprintf(mt[0].sender, sizeof mt[0].sender, "Bob");
+    mt[0].senderId = 0x1234abcd; mt[0].proto = Lora::Proto::MESHTASTIC;
+    std::snprintf(mt[0].text, sizeof mt[0].text, "anyone out there");
+    std::snprintf(mt[1].sender, sizeof mt[1].sender, "YOU");
+    mt[1].mine = true; mt[1].proto = Lora::Proto::MESHTASTIC;
+    cm0::loraHomeTestRows(0, mt, 2);
+    char chip[32];
+    cm0::loraHomeChip(chip, sizeof chip);
+    check(std::strcmp(chip, "PRIVATE") != 0 && std::strncmp(chip, "TO ", 3) != 0,
+          "lora dm: the MESHTASTIC tab's chip is a channel");
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);   // ENTER on Bob's line
+    cm0::loraHomeChip(chip, sizeof chip);
+    check(std::strncmp(chip, "TO ", 3) == 0, "lora dm: ENTER on a Meshtastic line opens a DM (chip TO ...)");
+    typeLine("hi bob");
+    cm0::loraHomeChar('\n', SimClock::nowMs);
+    check(std::strcmp(cm0::loraHomeStatus(), "LORA TX IS OFF") == 0,
+          "lora dm: a picked conversation passes the name gate (TX off stops it)");
+    cm0::loraHomeChar('\b', SimClock::nowMs);   // empty the line
+    while (cm0::loraHomeComposing()) cm0::loraHomeChar('\b', SimClock::nowMs);
+
+    // A MeshCore conversation in the DMs list, TX on: the DM path answers.
+    Lora::Msgs::Msg dm[1] = {};
+    std::snprintf(dm[0].sender, sizeof dm[0].sender, "Ann");
+    dm[0].peer = 0x00c0ffee; dm[0].proto = Lora::Proto::MESHCORE; dm[0].chan = Lora::Msgs::DM_CHAN;
+    cm0::loraHomeTestRows(2, dm, 1);
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);   // ENTER on Ann's row
+    Settings::cycleLoraTx();                            // OFF -> 10 dBm
+    typeLine("hi ann");
+    cm0::loraHomeChar('\n', SimClock::nowMs);
+    check(std::strcmp(cm0::loraHomeStatus(), "NOT A CONTACT YET") == 0,
+          "lora dm: compose sends a DM to the picked conversation (sendDm path)");
+    while (Settings::loraTxDbm()) Settings::cycleLoraTx();   // back to OFF
+    while (cm0::loraHomeComposing()) cm0::loraHomeChar('\b', SimClock::nowMs);
+
+    // The chip: a stop of its own; ENTER steps the channel (none to step to).
+    cm0::loraHomeKey(LmKey::Left, SimClock::nowMs);    // DMs -> MESHCORE
+    cm0::loraHomeKey(LmKey::Left, SimClock::nowMs);    // -> MESHTASTIC
+    cm0::loraHomeKey(LmKey::Down, SimClock::nowMs);    // Bob's line -> the YOU line
+    cm0::loraHomeKey(LmKey::Down, SimClock::nowMs);    // past the last row: on to the chip
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);
+    check(std::strcmp(cm0::loraHomeStatus(), "NO OTHER CHANNEL") == 0,
+          "lora chip: ENTER on the chip steps the channel (none to step to)");
+    cm0::loraHomeLeave();
+}
+
+// Gap 4: LORA SETTINGS, upstream's page, from the menu icon by keys. Gap 8:
+// the console's LORASET. Plus SQUACHWATCH DETECTIONS = OFF ON LORA PAGE
+// resting the scanners while the page is up (upstream's loraRadioTick).
+void testLoraSettings() {
+    cm0::loraPageOpen();
+    advance(STEP_MS * 2);
+    for (int i = 0; i < 4; i++) cm0::loraHomeKey(LmKey::Up, SimClock::nowMs);   // chats -> tabs -> dish -> BACK -> MENU
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);
+    check(cm0::loraHomeSettingsOpen(), "lora settings: ENTER on the menu icon opens LORA SETTINGS");
+    advance(STEP_MS * 2);   // a frame of it
+
+    const uint8_t listen0 = Settings::loraListen();
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);   // the first row: LISTEN
+    check(Settings::loraListen() != listen0, "lora settings: ENTER on LISTEN cycles it (sections skipped)");
+    Settings::setLoraListen(listen0);
+
+    for (int i = 0; i < 6; i++) cm0::loraHomeKey(LmKey::Down, SimClock::nowMs);   // -> NAME (past the NAME section)
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);
+    check(uiLoraSettingsEditing() && cm0::loraHomeComposing(), "lora settings: ENTER on NAME opens its edit line");
+    typeLine("Zed");
+    cm0::loraHomeChar('\n', SimClock::nowMs);
+    check(std::strcmp(Settings::loraName(), "Zed") == 0 && !uiLoraSettingsEditing(),
+          "lora settings: typed NAME + ENTER saves it");
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);   // edit again ...
+    typeLine("X");
+    check(cm0::loraHomeBack(SimClock::nowMs) && !uiLoraSettingsEditing() && cm0::loraHomeSettingsOpen(),
+          "lora settings: BACK cancels an edit and stays on the page");
+    check(std::strcmp(Settings::loraName(), "Zed") == 0, "lora settings: a cancelled edit saves nothing");
+    Settings::setLoraName("");
+    cm0::loraHomeBack(SimClock::nowMs);
+    check(!cm0::loraHomeSettingsOpen() && cm0::loraPageUp(), "lora settings: BACK again -> the LORA page");
+
+    // OFF ON LORA PAGE: the scanners rest while a LoRa page is up.
+    while (Settings::loraDetect() != 1) Settings::cycleLoraDetect();
+    advance(1500);
+    const bool rested = engine.radiosResting();
+    check(rested, "lora detections: OFF ON LORA PAGE rests the scanners on the page");
+
+    // LORASET DET (1) cycles SQUACHWATCH DETECTIONS; LORASET (0) opens LORA SETTINGS.
+    g_consoleLoraSet = 1;
+    advance(STEP_MS * 2);
+    check(Settings::loraDetect() == 2, "lora console: LORASET DET cycles SQUACHWATCH DETECTIONS");
+    while (Settings::loraDetect() != 0) Settings::cycleLoraDetect();   // back to ON
+    advance(1500);
+    check(!engine.radiosResting(), "lora detections: ON wakes the scanners again");
+    g_consoleLoraSet = 0;
+    advance(STEP_MS * 2);
+    check(cm0::loraPageUp() && cm0::loraHomeSettingsOpen(), "lora console: LORASET opens LORA SETTINGS");
+    g_consoleLoraSet = 2;   // LORASET HOME
+    advance(500);
+    check(!cm0::loraPageUp() && state != AppState::LORA_CHAT, "lora console: LORASET HOME leaves the LoRa pages");
+}
+
+// The dish as a cursor stop (a CM0 addition: upstream picks a dot by a tap).
+// ENTER does what upstream's tap does: a Meshtastic dot opens a DM, a
+// MeshCore one without its key says why not. LEFT/RIGHT step round the dots.
+void testLoraDish() {
+    Lora::Nodes::Node nodes[3] = {};
+    const uint64_t ids[3] = { 0x11111111ull, 0xAABBCCDD00000001ull, 0x22222222ull };
+    const Lora::Proto protos[3] = { Lora::Proto::MESHTASTIC, Lora::Proto::MESHCORE, Lora::Proto::MESHTASTIC };
+    const char* names[3] = { "Alpha", "Core", "Charlie" };
+    for (int i = 0; i < 3; i++) {
+        nodes[i].proto = protos[i]; nodes[i].id = ids[i]; nodes[i].lastMs = millis();
+        std::snprintf(nodes[i].name, sizeof nodes[i].name, "%s", names[i]);
+    }
+    auto toDish = []() {
+        cm0::loraHomeEnter();
+        cm0::loraHomeKey(LmKey::Up, SimClock::nowMs);   // chats -> tabs
+        cm0::loraHomeKey(LmKey::Up, SimClock::nowMs);   // tabs -> the dish
+    };
+    char chip[32];
+    cm0::loraHomeTestNodes(nodes, 3);
+    toDish();
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);   // the first dot: Alpha (Meshtastic)
+    cm0::loraHomeChip(chip, sizeof chip);
+    check(std::strstr(chip, "1111") != nullptr, "lora dish: ENTER on the first dot opens its DM (Alpha, !11111111)");
+    cm0::loraHomeChar('x', SimClock::nowMs);           // the cursor went to the conversation: typing works
+    check(cm0::loraHomeComposing(), "lora dish: after the pick, typing goes to the DM line");
+    while (cm0::loraHomeComposing()) cm0::loraHomeChar('\b', SimClock::nowMs);
+
+    toDish();
+    cm0::loraHomeKey(LmKey::Right, SimClock::nowMs);   // -> Core (MeshCore, no advert heard)
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);
+    check(std::strcmp(cm0::loraHomeStatus(), "NOT A CONTACT YET: NO ADVERT HEARD") == 0,
+          "lora dish: a MeshCore dot without its key says why it cannot be messaged");
+    cm0::loraHomeChip(chip, sizeof chip);
+    check(std::strncmp(chip, "TO ", 3) != 0, "lora dish: ... and opens nothing");
+
+    toDish();
+    cm0::loraHomeKey(LmKey::Left, SimClock::nowMs);    // from the first, round to the last: Charlie
+    cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);
+    cm0::loraHomeChip(chip, sizeof chip);
+    check(std::strstr(chip, "2222") != nullptr, "lora dish: LEFT wraps round the dots (Charlie's DM, !22222222)");
+    cm0::loraHomeTestNodes(nullptr, 0);
+}
+
+// Gap 7: BACK on the chats page (SETTINGS > SYSTEM > LORA CHATS) goes to
+// the LORA page, as on the T-Deck, not home.
+void testLoraChatsBack() {
+    state = AppState::LORA_CHAT;          // the chats, as the SYSTEM row opens them
+    advance(STEP_MS * 3);
+    check(state == AppState::LORA_CHAT && !cm0::loraPageUp(), "lora chats: on the chats page");
+    simCardKey(3, true);                  // BACK: the firmware taps the screen's way back
+    advance(500);
+    check(state == AppState::LORA_CHAT && cm0::loraPageUp(), "lora chats: BACK -> the LORA page, not home");
+    cm0::loraHomeLeave();
+    simCardKey(3, true);
+    advance(500);
+}
+
+// Gap 2: ON-SCREEN DETECTIONS over the LORA page. A fresh catch pops the
+// ALERT card over it (the page comes down so the card shows); dismissed,
+// the app goes back to the page, not home -- upstream's s_backToLora.
+void testLoraPageAlert() {
+    cm0::loraPageOpen();
+    advance(STEP_MS * 3);
+    check(state == AppState::LORA_CHAT && cm0::loraPageUp(), "lora alert: on the LORA page");
+    const uint8_t mac[6] = {0xC4, 0x21, 0x22, 0x23, 0x24, 0x25};   // an AirTag, new to this run
+    std::vector<uint8_t> ad = { 0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10 };
+    while (ad.size() < 31) ad.push_back(0xA5);
+    bleAdvert(mac, 1, 3, ad, -50);
+    advance(STEP_MS * 10);
+    check(state == AppState::ALERT, "lora alert: a fresh catch pops the ALERT card over the page");
+    check(!cm0::loraPageUp(), "lora alert: the page is down while the card shows");
+    simCardKey(3, true);   // BACK: dismiss the card
+    advance(500);
+    check(state == AppState::LORA_CHAT && cm0::loraPageUp(), "lora alert: dismissed -> back on the LORA page");
+    simCardKey(3, true);   // BACK off the page: home, and no bounce back
+    advance(500);
+    // Home -- where the firmware may push its own screen (this AirTag earns an
+    // OUTFIT UNLOCKED): either way not bounced back, and the page is down.
+    check(state != AppState::LORA_CHAT && !cm0::loraPageUp(),
+          "lora alert: BACK from the page leaves it (no bounce back, page down)");
+}
+#endif
+
+// The payphone (Squachy's name, from the squad menu's NAME row): typed
+// letters reach it through the firmware's g_devType channel and BACK leaves
+// without saving. The user lost both once (2026-11-29).
+void testPhoneName() {
+    state = AppState::PHONE;
+    uiPhoneInit(*canvas);
+    advance(STEP_MS * 3);
+    check(state == AppState::PHONE, "phone: the name board is up");
+    const char* name0 = Squachy::customName();
+    std::string before = name0 ? name0 : "";
+    g_devTypeAt = 0; g_devTypeN = 0;
+    for (const char* c = "zq"; *c; c++) g_devType[g_devTypeN++] = *c;
+    advance(STEP_MS * 6);
+    check(g_devTypeAt == g_devTypeN, "phone: typed keys are read");
+    simCardKey(3, true);   // BACK: leaves without saving
+    advance(500);
+    check(state != AppState::PHONE, "phone: BACK leaves the name board");
+    const char* name1 = Squachy::customName();
+    check(before == (name1 ? name1 : ""), "phone: BACK does not save the name");
+    state = AppState::PHONE;
+    uiPhoneInit(*canvas);
+    advance(STEP_MS * 3);
+    g_devTypeAt = 0; g_devTypeN = 0;
+    for (const char* c = "zq\n"; *c; c++) g_devType[g_devTypeN++] = *c;
+    advance(STEP_MS * 8);
+    name1 = Squachy::customName();
+    check(state != AppState::PHONE && name1 && std::string(name1).find("ZQ") != std::string::npos,
+          "phone: typed letters + ENTER save the name");
+    Squachy::setCustomName(before.empty() ? nullptr : before.c_str());
+
+    // The way the user opens it: ENTER on the squad menu's NAME row. The
+    // key-down presses the cursor (held), the board opens, and the key-up
+    // arrives on the board. That release must still reach the firmware, or
+    // it reads a finger held on the screen and BACK does nothing.
+    state = AppState::PHONE;
+    uiPhoneInit(*canvas);
+    simCardKey(0, true);                   // ENTER's key-down, on the menu row
+    advance(STEP_MS * 3);
+    cm0TestEvdevKey(KEY_ENTER, false);     // its key-up, now on the board
+    advance(STEP_MS * 3);
+    simCardKey(3, true);                   // BACK
+    advance(500);
+    check(state != AppState::PHONE, "phone: BACK works after the ENTER that opened it");
+}
+
+// The free roll's die on the main screen (upstream: a tap or the P key) is a
+// cursor stop on the CM0, which has no touch: SELECT on it throws it.
+void testFreeRollDie() {
+    while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
+    const bool zoneWas = Settings::timeZoneChosen();
+    Settings::markTimeZoneChosen();      // the first-boot zone card off: it takes the stops
+    // The first-boot walkthrough takes every tap on this screen (a device
+    // that has been used is long past it): tap it through.
+    for (int i = 0; i < 30 && Squachy::onboardingActive(); i++) {
+        simCardKey(0, true); advance(150); simCardKey(0, false); advance(400);
+    }
+    check(!Squachy::onboardingActive(), "free roll: (the first-boot walkthrough is done)");
+    Encounters::setFree(true);
+    int16_t dx = 0, dy = 0;
+    for (int i = 0; i < 40 && !cm0ClearDieAt(dx, dy); i++) advance(250);
+    check(cm0ClearDieAt(dx, dy), "free roll: the die is on the main screen");
+    advance(1500);                       // it rolls in from the edge
+    cm0ClearDieAt(dx, dy);
+    int16_t xs[24], ys[24];
+    const uint8_t n = cm0StickStops(xs, ys, 24, nullptr);
+    int at = -1;
+    for (uint8_t i = 0; i < n; i++) if (abs(xs[i] - dx) <= 8 && abs(ys[i] - dy) <= 8) at = i;
+    check(at >= 0, "free roll: the die is a cursor stop");
+    // Step the cursor onto it and press: upstream's tap throws it.
+    for (int i = 0; i <= at; i++) { simCardKey(1, true); advance(STEP_MS * 3); }
+    { uint8_t cur = 0; cm0StickStops(xs, ys, 24, &cur); check(at >= 0 && cur == at, "free roll: NEXT brings the cursor to the die"); }
+    advance(600);                        // a person's pause: the screen's tap debounce
+    simCardKey(0, true); advance(STEP_MS * 4); simCardKey(0, false);
+    advance(STEP_MS * 4);
+    check(!Encounters::freeReady() || !cm0ClearDieAt(dx, dy), "free roll: SELECT on the die throws it");
+    Encounters::setFree(false);
+    if (!zoneWas) Settings::unmarkTimeZoneChosen();
+    advance(4000);
+}
+
+// TERMINAL MODE: its column headings are cursor stops, and a press taps the
+// heading's centre. The TIME heading sits inside the menu icon's oversized
+// tap box (55x50) on this 170-row screen, which opened SETTINGS instead of
+// sorting (user, 2026-11-29).
+void testTerminalTimeHeading() {
+    while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
+    const bool zoneWas = Settings::timeZoneChosen();
+    Settings::markTimeZoneChosen();      // the first-boot zone card off: it takes the stops
+    if (!Settings::boringMode()) Settings::toggleBoringMode();
+    advance(1500);
+    int16_t xs[24], ys[24];
+    uint8_t cur = 0;
+    const uint8_t n = cm0StickStops(xs, ys, 24, &cur);
+    // The bar (3) and the menu, then the terminal: TIME is its first heading.
+    const int time = 4;
+    check(n > time && xs[time] < 55 && ys[time] < 50, "terminal: the TIME heading is inside the menu icon's tap box");
+    for (int i = 0; i < 30; i++) {       // NEXT until the cursor is on it (shown or not, wherever it was)
+        cm0StickStops(xs, ys, 24, &cur);
+        if (cur == time && i > 0) break;
+        simCardKey(1, true); advance(STEP_MS * 3);
+    }
+    check(cur == time, "terminal: NEXT brings the cursor to TIME");
+    advance(600);
+    const uint32_t sortAt = cm0TerminalSortAt();
+    simCardKey(0, true); advance(STEP_MS * 4); simCardKey(0, false);
+    advance(STEP_MS * 6);
+    check(state == AppState::CLEAR, "terminal: ENTER on TIME does not open SETTINGS");
+    check(cm0TerminalSortAt() != sortAt, "terminal: ENTER on TIME sorts by time");
+    // The menu icon itself still opens SETTINGS from the terminal.
+    for (int i = 0; i < 30; i++) {
+        cm0StickStops(xs, ys, 24, &cur);
+        if (cur == time - 1) break;
+        simCardKey(2, true); advance(STEP_MS * 3);
+    }
+    advance(600);
+    simCardKey(0, true); advance(STEP_MS * 4); simCardKey(0, false);
+    advance(STEP_MS * 6);
+    check(state == AppState::SETTINGS, "terminal: the menu icon still opens SETTINGS");
+    while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
+    Settings::toggleBoringMode();
+    if (!zoneWas) Settings::unmarkTimeZoneChosen();
+    advance(500);
+}
+
 }   // namespace
 
 // Called after setup() and the boot splash; `step` = one harness step
@@ -323,6 +761,21 @@ int runSelftest(void (*step)()) {
     testTrackers();
     testSquadTx();
     testComingSoon();
+    testSense();
+    testFreeRollDie();
+    testTerminalTimeHeading();
+    testPhoneName();
+    Settings::togglePhoneQwerty();
+    testPhoneName();
+    Settings::togglePhoneQwerty();
+#if SQUACH_LORA
+    testLoraCompose();
+    testLoraDms();
+    testLoraDish();
+    testLoraSettings();
+    testLoraChatsBack();
+    testLoraPageAlert();
+#endif
     std::printf("\n%d checks, %d failures\n", s_checks, s_failures);
     return s_failures ? 1 : 0;
 }

@@ -31,6 +31,8 @@
 #include "ui_lorachat.h"
 #include "lora_myname.h"
 #include "squachy.h"
+#include "ui_lorasettings.h"
+#include "detection.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,8 +60,22 @@ bool     s_netTouched = false;           // the page picked a network this run
 bool     s_dmTab = false;
 uint16_t s_scroll = 0;                   // rows scrolled down the open tab
 // The cursor's stops, top to bottom as they sit on the page.
-enum Focus : uint8_t { F_BACK, F_TABS, F_CHATS, F_SWITCH, F_COUNT };
+enum Focus : uint8_t { F_MENU, F_BACK, F_DISH, F_TABS, F_CHATS, F_CHIP, F_SWITCH, F_COUNT };
 uint8_t  s_focus = F_CHATS;
+// The row cursor on the chat rows (an index into the open tab's kept rows),
+// and the DM conversation the compose line sends to (0 = none picked):
+// upstream picks one by a tap (a DMs row, a Meshtastic line, a radar dot);
+// here ENTER on a row or a dish dot does (docs/LORA_PARITY.md gaps 5 and 6).
+uint8_t     s_sel = 0;
+// The dish stop (a CM0 addition: upstream picks a dot by a tap only). The
+// picked dot is followed by its node, not its place in the list, so a dish
+// that reorders as nodes move keeps the cursor on the same one. 0 = none
+// picked yet: the nearest.
+uint64_t    s_dotId = 0;
+Lora::Proto s_dotProto = Lora::Proto::MESHTASTIC;
+bool        s_testNodes = false;   // the selftest's nodes: the radio's don't replace them
+uint32_t    s_dmPeer = 0;
+Lora::Proto s_dmProto = Lora::Proto::MESHTASTIC;
 int      s_chipX = 180, s_chipW = 56;
 const size_t CHIP_CHARS = 10;
 
@@ -198,8 +214,8 @@ void refreshSnapshot(uint32_t now, bool force) {
         if (n || !s_pHitN) { memcpy(s_pHits, tmp, sizeof(Lora::Hit) * n); s_pHitN = n; }
     }
     if (force || now - s_pNodesAt >= 400) {
-        const uint8_t n = Lora::nodeSnapshot(s_ps->nodesTmp, SNAP_NODES);
-        if (n || Lora::nodeCount() == 0) {
+        const uint8_t n = s_testNodes ? 0 : Lora::nodeSnapshot(s_ps->nodesTmp, SNAP_NODES);
+        if (!s_testNodes && (n || Lora::nodeCount() == 0)) {
             memcpy(s_ps->nodes, s_ps->nodesTmp, sizeof(Lora::Nodes::Node) * n);
             s_pNodeN = n; s_pNodesAt = now;
         }
@@ -553,7 +569,7 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
 }
 
 // ---- the dish (upstream's, R 40 -> 31) ------------------------------------------------
-struct Blip { float x, y; bool known, direct; Lora::Proto proto; float miles; const char* tag; float bearing; };
+struct Blip { float x, y; bool known, direct; Lora::Proto proto; float miles; const char* tag; float bearing; uint64_t id; };
 
 const char* compass(float deg) {
     static const char* N[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
@@ -597,36 +613,21 @@ void drawPings(TFT_eSPI& t, uint32_t now, int cx, int cy, int R) {
     }
 }
 
-void drawDish(TFT_eSPI& t, uint32_t now) {
+// The dish's dots, as drawDish places them, nearest first in order[]: the
+// cursor's dots and the drawing's are one list.
+uint8_t buildBlips(uint32_t now, Blip* blips, uint8_t* order) {
     const int cx = DISH_CX, cy = DISH_CY, R = DISH_R;
-    t.fillCircle(cx, cy, R, 0x0041);
-    t.drawCircle(cx, cy, R, 0x0C67);
-    t.drawCircle(cx, cy, R * 2 / 3, 0x0A45);
-    t.drawCircle(cx, cy, R / 3, 0x0A45);
-    for (int a = 0; a < 360; a += 8) {
-        const float r = a * 0.0174533f;
-        t.drawPixel(cx + (int)lroundf((R - 4) * cosf(r)), cy + (int)lroundf((R - 4) * sinf(r)), 0x4208);
-    }
-    t.drawFastHLine(cx - R, cy, 2 * R, 0x0A45);
-    t.drawFastVLine(cx, cy - R, 2 * R, 0x0A45);
-    drawPings(t, now, cx, cy, R);
-    const float sweep = ((now % 4000) / 4000.0f) * 6.2831853f - 1.5707963f;
-    for (int k = 3; k >= 0; k--) {
-        const float a = sweep - k * 0.12f;
-        t.drawLine(cx, cy, cx + (int)lroundf(R * cosf(a)), cy + (int)lroundf(R * sinf(a)), dim(Theme::CYAN, (uint16_t)(k ? 60 - k * 14 : 180)));
-    }
     const Lora::Nodes::Node* nodes = s_ps ? s_ps->nodes : nullptr;
     const uint8_t nn = s_ps ? s_pNodeN : 0;
     const Gnss::Fix& fix = Gnss::fix();
     const bool haveFix = fix.valid && Gnss::fresh(now);
-    Blip blips[SNAP_NODES];
     uint8_t nb = 0, unknownN = 0;
     for (uint8_t i = 0; i < nn; i++) {
         const Lora::Nodes::Node& n = nodes[i];
         if (n.proto != Lora::Proto::MESHTASTIC && n.proto != Lora::Proto::MESHCORE) continue;
         if (now - n.lastMs > 3600000u) continue;
         Blip& b = blips[nb];
-        b.proto = n.proto; b.direct = n.directPackets > 0; b.tag = n.name[0] ? n.name : n.tag; b.known = false; b.miles = 0; b.bearing = 0;
+        b.id = n.id; b.proto = n.proto; b.direct = n.directPackets > 0; b.tag = n.name[0] ? n.name : n.tag; b.known = false; b.miles = 0; b.bearing = 0;
         if (haveFix && n.hasPos) {
             const float lat0 = fix.lat7 / 1e7f, lat1 = n.latE7 / 1e7f;
             const float dy = (lat1 - lat0) * 69.0f;
@@ -645,13 +646,50 @@ void drawDish(TFT_eSPI& t, uint32_t now) {
         const float a = 3.5f + (unknownN ? (6.2831853f * k) / unknownN : 0); k++;
         blips[i].x = cx + (R - 4) * cosf(a); blips[i].y = cy + (R - 4) * sinf(a);
     }
-    uint8_t order[SNAP_NODES];
     for (uint8_t i = 0; i < nb; i++) order[i] = i;
     for (uint8_t i = 1; i < nb; i++) for (uint8_t j = i; j > 0; j--) {
         const Blip& a = blips[order[j - 1]]; const Blip& b = blips[order[j]];
         const bool swap = (!a.known && b.known) || (a.known && b.known && b.miles < a.miles);
         if (swap) { const uint8_t tmp = order[j]; order[j] = order[j - 1]; order[j - 1] = tmp; } else break;
     }
+    return nb;
+}
+
+// The picked dot's place in order[] (the nearest when none is picked or it
+// has gone off the dish).
+uint8_t dotIndex(const Blip* blips, const uint8_t* order, uint8_t nb) {
+    for (uint8_t oi = 0; oi < nb; oi++)
+        if (blips[order[oi]].id == s_dotId && blips[order[oi]].proto == s_dotProto) return oi;
+    return 0;
+}
+
+// The tap ring (upstream's): where ENTER picked a dot, for a moment.
+int16_t  s_ringX = 0, s_ringY = 0;
+uint32_t s_ringAt = 0;
+
+void drawDish(TFT_eSPI& t, uint32_t now) {
+    const int cx = DISH_CX, cy = DISH_CY, R = DISH_R;
+    t.fillCircle(cx, cy, R, 0x0041);
+    t.drawCircle(cx, cy, R, 0x0C67);
+    t.drawCircle(cx, cy, R * 2 / 3, 0x0A45);
+    t.drawCircle(cx, cy, R / 3, 0x0A45);
+    for (int a = 0; a < 360; a += 8) {
+        const float r = a * 0.0174533f;
+        t.drawPixel(cx + (int)lroundf((R - 4) * cosf(r)), cy + (int)lroundf((R - 4) * sinf(r)), 0x4208);
+    }
+    t.drawFastHLine(cx - R, cy, 2 * R, 0x0A45);
+    t.drawFastVLine(cx, cy - R, 2 * R, 0x0A45);
+    drawPings(t, now, cx, cy, R);
+    const float sweep = ((now % 4000) / 4000.0f) * 6.2831853f - 1.5707963f;
+    for (int k = 3; k >= 0; k--) {
+        const float a = sweep - k * 0.12f;
+        t.drawLine(cx, cy, cx + (int)lroundf(R * cosf(a)), cy + (int)lroundf(R * sinf(a)), dim(Theme::CYAN, (uint16_t)(k ? 60 - k * 14 : 180)));
+    }
+    const Gnss::Fix& fix = Gnss::fix();
+    const bool haveFix = fix.valid && Gnss::fresh(now);
+    Blip blips[SNAP_NODES];
+    uint8_t order[SNAP_NODES];
+    const uint8_t nb = buildBlips(now, blips, order);
     // Two labels at most on this smaller dish (upstream: three at R40), and a
     // label that would sit on another is skipped rather than pushed down onto
     // the rim and the "10mi" mark.
@@ -682,6 +720,20 @@ void drawDish(TFT_eSPI& t, uint32_t now) {
             if (b.direct) t.fillCircle(x, y, 1, dim(c, 190)); else t.drawCircle(x, y, 2, dim(c, 150));
         }
     }
+    // The dish stop: a box on the picked dot (the nearest until LEFT/RIGHT
+    // pick another), and the ring where ENTER picked it, as upstream's tap.
+    const bool onDish = s_focus == F_DISH && !s_composeN;
+    const uint8_t picked = nb ? dotIndex(blips, order, nb) : 0;
+    if (onDish && nb) {
+        const Blip& b = blips[order[picked]];
+        cursorFrame(t, (int)lroundf(b.x) - 5, (int)lroundf(b.y) - 5, 11, 11, now);
+    } else if (onDish) {
+        cursorFrame(t, cx - R - 2, cy - R - 2, 2 * R + 5, 2 * R + 5, now);   // no dots: the dish itself
+    }
+    if (s_ringAt && now - s_ringAt < 600) {
+        const int r = 5 + (int)((now - s_ringAt) / 60);
+        t.drawCircle(s_ringX, s_ringY, r, Theme::VAPOR_YELLOW);
+    }
     t.fillCircle(cx, cy, 2, Theme::WHITE);
     small(t, cx - 2, cy - R + 2, "N", dim(Theme::WHITE, 110), 0x0041);
     small(t, cx - R + 1, cy + R - 9, "10mi", dim(Theme::WHITE, 110), 0x0041);
@@ -695,7 +747,17 @@ void drawDish(TFT_eSPI& t, uint32_t now) {
         else                         { snprintf(g, sizeof g, "GPS NOT HEARD"); gc = dim(Theme::WHITE, 150); }
         smallClip(t, 4, INFO_Y, g, gc, 84);
     }
-    if (nb && blips[order[0]].known) {
+    if (onDish && nb) {
+        // The picked node in the NEAR line's place: which of how many, who,
+        // and where when its position is known.
+        const Blip& b = blips[order[picked]];
+        char pv[24], line[48];
+        const char* nm = Privacy::name(b.tag, pv, sizeof pv);
+        if (!b.known)          snprintf(line, sizeof line, "%u/%u %s NO POS", (unsigned)picked + 1, (unsigned)nb, nm);
+        else if (b.miles < 10) snprintf(line, sizeof line, "%u/%u %s %u.%umi %s", (unsigned)picked + 1, (unsigned)nb, nm, (unsigned)b.miles, (unsigned)(b.miles * 10) % 10, compass(b.bearing));
+        else                   snprintf(line, sizeof line, "%u/%u %s %umi %s", (unsigned)picked + 1, (unsigned)nb, nm, (unsigned)b.miles, compass(b.bearing));
+        smallClip(t, 92, INFO_Y, line, netCol(b.proto), 132);
+    } else if (nb && blips[order[0]].known) {
         const Blip& b = blips[order[0]];
         char pv[24], line[48];
         const char* nm = Privacy::name(b.tag, pv, sizeof pv);
@@ -759,6 +821,8 @@ void drawChats(TFT_eSPI& t, uint32_t now) {
         const int y = CHAT_ROWS_Y + i * CHAT_ROW_H;
         const bool newest = ri == 0;
         if (newest) t.fillRect(5, y - 1, 310, CHAT_ROW_H, dim(cols[c], 22));
+        if (c == 2 && s_dmPeer && r.peer == s_dmPeer && r.proto == s_dmProto)
+            t.fillRect(5, y - 1, 2, CHAT_ROW_H - 1, Theme::VAPOR_YELLOW);   // the open conversation
         char pv[24], ago[8];
         const char* who = Privacy::name(r.sender[0] ? r.sender : "?", pv, sizeof pv);
         age(now, r.ms, ago, sizeof ago);
@@ -784,7 +848,16 @@ void drawChats(TFT_eSPI& t, uint32_t now) {
 Lora::Proto netProto() { return s_net ? Lora::Proto::MESHCORE : Lora::Proto::MESHTASTIC; }
 
 void chipLabel(char* out, size_t cap) {
-    if (s_dmTab) { snprintf(out, cap, "PRIVATE"); return; }
+    if (s_dmTab) {
+        if (!s_dmPeer) { snprintf(out, cap, "PRIVATE"); return; }
+        char nm[40], pv[24];
+        Lora::nodeName(s_dmProto, s_dmPeer, nm, sizeof nm);
+        const char* who = Privacy::name(nm, pv, sizeof pv);
+        char to[40]; snprintf(to, sizeof to, "TO %s", who);
+        if (strlen(to) > CHIP_CHARS) { to[CHIP_CHARS - 2] = '.'; to[CHIP_CHARS - 1] = '.'; to[CHIP_CHARS] = '\0'; }
+        snprintf(out, cap, "%s", to);
+        return;
+    }
     const Lora::Proto p = netProto();
     char name[24];
     Lora::Chan::txName(p, Lora::Chan::txPick(p), name, sizeof name);
@@ -857,6 +930,89 @@ void syncNetToListen() {
 
 }  // namespace
 
+// ---- LORA SETTINGS, a sub-page (docs/LORA_PARITY.md gap 4) -------------------------------
+// Upstream's own page (firmware ui_lorasettings.cpp, compiled from a patched
+// copy: Makefile), reached as on the T-Deck from the menu icon in the page's
+// top-left corner. Upstream is touch-driven; here a cursor walks its rows
+// (sections skipped), ENTER presses one (the cm0LoraSet* accessors), an open
+// NAME edit takes the typed text, and BACK cancels an edit, leaves CHANNELS,
+// or comes back to the LORA page.
+extern DetectionEngine engine;   // main.cpp
+int  cm0LoraSetRowCount();
+bool cm0LoraSetRowSection(int i);
+int  cm0LoraSetRowOffset(int i);
+int  cm0LoraSetRowH();
+int  cm0LoraSetListTop();
+int  cm0LoraSetListH();
+int  cm0LoraSetScroll();
+bool cm0LoraSetChannelsView();
+void cm0LoraSetPress(int i, uint32_t now);
+void cm0LoraSetCancelEdit();
+extern TFT_eSPI* canvas;         // main.cpp: the frame sprite
+namespace {
+bool s_setOpen = false;
+int  s_setSel = 0;
+
+// The cursor onto a row (never a section), and that row on screen.
+void setShowSel() {
+    const int n = cm0LoraSetRowCount();
+    if (n <= 0) { s_setSel = 0; return; }
+    if (s_setSel >= n) s_setSel = n - 1;
+    if (s_setSel < 0) s_setSel = 0;
+    while (s_setSel < n - 1 && cm0LoraSetRowSection(s_setSel)) s_setSel++;
+    const int off = cm0LoraSetRowOffset(s_setSel), sc = cm0LoraSetScroll(), h = cm0LoraSetListH();
+    if (off < sc) uiLoraSettingsScrollBy(off - sc);
+    else if (off + cm0LoraSetRowH() > sc + h) uiLoraSettingsScrollBy(off + cm0LoraSetRowH() - (sc + h));
+    // The section title above the first row, too, when there is one.
+    if (s_setSel > 0 && cm0LoraSetRowSection(s_setSel - 1) && cm0LoraSetRowOffset(s_setSel - 1) < cm0LoraSetScroll())
+        uiLoraSettingsScrollBy(cm0LoraSetRowOffset(s_setSel - 1) - cm0LoraSetScroll());
+}
+void setMove(int d) {
+    const int n = cm0LoraSetRowCount();
+    int i = s_setSel + d;
+    while (i >= 0 && i < n && cm0LoraSetRowSection(i)) i += d;
+    if (i >= 0 && i < n) s_setSel = i;
+    setShowSel();
+}
+void openSettings(bool fresh) {
+    s_setOpen = true;
+    uiLoraSettingsInit(*canvas, fresh);
+    if (fresh) s_setSel = 0;
+    setShowSel();
+}
+// BACK on the sub-page: an edit cancels, CHANNELS goes up to the main list
+// (upstream's header BACK), else the LORA page again.
+void settingsBack(uint32_t now) {
+    if (uiLoraSettingsEditing()) { cm0LoraSetCancelEdit(); return; }
+    const bool chans = cm0LoraSetChannelsView();
+    uiLoraSettingsTap(319, 2, now);   // the header's [ BACK ]
+    if (chans) { s_setSel = 0; setShowSel(); return; }
+    s_setOpen = false;
+}
+bool settingsKey(LmKey k, uint32_t now) {
+    switch (k) {
+        case LmKey::Back: settingsBack(now); return false;
+        case LmKey::Up:   case LmKey::Left:  setMove(-1); return false;
+        case LmKey::Down: case LmKey::Right: case LmKey::Tab: setMove(1); return false;
+        case LmKey::Enter: {
+            const bool chans = cm0LoraSetChannelsView();
+            cm0LoraSetPress(s_setSel, now);
+            if (chans != cm0LoraSetChannelsView()) s_setSel = 0;   // into CHANNELS: its top
+            setShowSel();
+            return false;
+        }
+        default: return false;
+    }
+}
+void drawSettings(TFT_eSPI& t, uint32_t now) {
+    uiLoraSettingsTick(t, now, engine.radiosResting());
+    if (uiLoraSettingsEditing()) return;   // the edit line is the cursor
+    const int y = cm0LoraSetListTop() + cm0LoraSetRowOffset(s_setSel) - cm0LoraSetScroll();
+    if (y >= cm0LoraSetListTop() - 1 && y + cm0LoraSetRowH() <= cm0LoraSetListTop() + cm0LoraSetListH() + 1)
+        cursorFrame(t, 4, y, t.width() - 10, cm0LoraSetRowH() - 1, now);
+}
+}  // namespace
+
 // ---- public API ----------------------------------------------------------------------------
 void cm0::loraHomeEnter() {
     s_composeN = 0; s_compose[0] = '\0';
@@ -865,6 +1021,11 @@ void cm0::loraHomeEnter() {
     s_dmTab = false;
     s_scroll = 0;
     s_focus = F_CHATS;
+    s_sel = 0;
+    s_dmPeer = 0;
+    s_dotId = 0;
+    s_ringAt = 0;
+    s_setOpen = false;
     syncNetToListen();
     s_lastFrame = 0;
     s_openedAt = 0;      // set by the first draw, on the caller's clock
@@ -875,6 +1036,7 @@ void cm0::loraHomeLeave() { s_active = false; }
 bool cm0::loraHomeActive() { return s_active; }
 
 void cm0::loraHomeDraw(TFT_eSPI& t, uint32_t now) {
+    if (s_setOpen) { drawSettings(t, now); return; }
     if (!s_openedAt) {
         s_openedAt = now ? now : 1;
         refreshSnapshot(now, true);
@@ -905,9 +1067,17 @@ void cm0::loraHomeDraw(TFT_eSPI& t, uint32_t now) {
     if (s_composeN)
         cursorFrame(t, 4, COMPOSE_Y, (s_chipX > 4 ? s_chipX - 2 : 232) - 4, COMPOSE_H, now);
     switch (s_focus) {
+        case F_MENU:   cursorFrame(t, 1, 0, 23, 13, now); break;
         case F_BACK:   cursorFrame(t, t.width() - 6 - 58, 0, 62, 13, now); break;
         case F_TABS:   cursorFrame(t, 4 + openTab() * TAB_W, CHAT_Y - 1, TAB_W + 1, CHAT_TAB_H + 2, now); break;
-        case F_CHATS:  if (!s_composeN) cursorFrame(t, 4, CHAT_Y + CHAT_TAB_H, 312, CHAT_BOTTOM - CHAT_Y - CHAT_TAB_H, now); break;
+        case F_CHATS:
+            if (s_composeN) break;
+            if (s_pKept[openTab()] && s_sel >= s_scroll && s_sel < s_scroll + CHAT_LINES)   // the row the cursor is on
+                cursorFrame(t, 4, CHAT_ROWS_Y + (s_sel - s_scroll) * CHAT_ROW_H - 2, 312, CHAT_ROW_H + 1, now);
+            else
+                cursorFrame(t, 4, CHAT_Y + CHAT_TAB_H, 312, CHAT_BOTTOM - CHAT_Y - CHAT_TAB_H, now);
+            break;
+        case F_CHIP:   if (!s_composeN) cursorFrame(t, s_chipX, COMPOSE_Y, s_chipW, COMPOSE_H, now); break;
         case F_SWITCH: if (!s_composeN) cursorFrame(t, 240, COMPOSE_Y, 76, t.height() - COMPOSE_Y, now); break;
         default: break;
     }
@@ -933,34 +1103,132 @@ void stepTab(int d) {
     s_dmTab = k == 2;
     if (k < 2) setNet((uint8_t)k);
     s_scroll = 0;
+    s_sel = 0;
+    s_dmPeer = 0;   // upstream's uiLoraChatSelect: a tab change closes the conversation
+}
+
+// Keep the row cursor on screen.
+void showSel() {
+    if (s_sel < s_scroll) s_scroll = s_sel;
+    if (s_sel >= s_scroll + CHAT_LINES) s_scroll = (uint16_t)(s_sel - CHAT_LINES + 1);
+}
+
+// A conversation picked: the compose line now sends to it. uiLoraChatOpenDm
+// marks it seen, as upstream's open does (the NEW marks and the DM count).
+void openDm(uint32_t peer, Lora::Proto p) {
+    s_dmPeer = peer;
+    s_dmProto = p;
+    uiLoraChatOpenDm(peer, p);
+}
+
+// ENTER on a chat row: upstream's taps. A DMs row opens that conversation; a
+// Meshtastic line starts (or reopens) one with whoever said it; a MeshCore
+// line has no DM to open (a contact is needed first): back to the newest.
+// A conversation opened from elsewhere on the page (a chat line, a dot):
+// the DMs tab, its row under the cursor when it has one, and the compose
+// line sending to it.
+void openDmTab(uint32_t peer, Lora::Proto p) {
+    s_dmTab = true;
+    s_sel = 0; s_scroll = 0;
+    if (s_ps)
+        for (uint8_t k = 0; k < s_pKept[2]; k++)
+            if (s_ps->keep[2][k].peer == peer && s_ps->keep[2][k].proto == p) { s_sel = k; break; }
+    showSel();
+    openDm(peer, p);
+}
+
+void pickRow() {
+    const uint8_t c = openTab();
+    if (!s_ps || s_sel >= s_pKept[c]) { s_sel = 0; s_scroll = 0; return; }
+    const Lora::Msgs::Msg& r = s_ps->keep[c][s_sel];
+    if (c == 2) { if (r.peer) openDm(r.peer, r.proto); return; }
+    const uint32_t from = (uint32_t)r.senderId;
+    if (c == 0 && !r.mine && strcmp(r.sender, "YOU") != 0 && from) { openDmTab(from, Lora::Proto::MESHTASTIC); return; }
+    s_sel = 0; s_scroll = 0;
+}
+
+// LEFT/RIGHT on the dish: the next dot, nearest first, round and round.
+void stepDot(int d, uint32_t now) {
+    Blip blips[SNAP_NODES];
+    uint8_t order[SNAP_NODES];
+    const uint8_t nb = buildBlips(now, blips, order);
+    if (!nb) return;
+    const uint8_t i = (uint8_t)((dotIndex(blips, order, nb) + nb + d) % nb);
+    s_dotId = blips[order[i]].id;
+    s_dotProto = blips[order[i]].proto;
+}
+
+// ENTER on the dish: upstream's dot tap (ui_lorahome.cpp uiLoraHomeTap ->
+// RADAR_DOT). A Meshtastic node opens a conversation; a MeshCore one only
+// once its advert gave us its key; anything else says why not. Upstream goes
+// on to the chats page; here the page's own DMs tab takes it.
+void pickDot(uint32_t now) {
+    Blip blips[SNAP_NODES];
+    uint8_t order[SNAP_NODES];
+    const uint8_t nb = buildBlips(now, blips, order);
+    if (!nb) { snprintf(s_status, sizeof s_status, "NOBODY HEARD YET"); s_statusAt = now; return; }
+    const Blip& b = blips[order[dotIndex(blips, order, nb)]];
+    s_ringX = (int16_t)lroundf(b.x); s_ringY = (int16_t)lroundf(b.y); s_ringAt = now ? now : 1;
+    uint32_t peer = 0;
+    if (b.proto == Lora::Proto::MESHTASTIC && b.id && b.id <= 0xFFFFFFFFull) peer = (uint32_t)b.id;
+    else if (b.proto == Lora::Proto::MESHCORE) {
+        // Its row's id is the key's first eight bytes, the conversation the first four.
+        const uint32_t p = (uint32_t)(b.id >> 32);
+        if (p && Lora::dmHasKey(Lora::Proto::MESHCORE, p)) peer = p;
+    }
+    if (!peer) { snprintf(s_status, sizeof s_status, "NOT A CONTACT YET: NO ADVERT HEARD"); s_statusAt = now; return; }
+    openDmTab(peer, b.proto);
+    s_focus = F_CHATS;   // on the conversation: type, ENTER sends
+}
+
+// ENTER on the chip: upstream's uiLoraHomeStepChannel / uiLoraChatStepChannel.
+void stepChannel(uint32_t now) {
+    if (s_dmTab) {
+        snprintf(s_status, sizeof s_status, s_dmPeer ? "PRIVATE: ONLY THEY CAN READ IT" : "PICK A NAME FIRST");
+        s_statusAt = now;
+        return;
+    }
+    const Lora::Proto p = netProto();
+    const uint8_t was = Lora::Chan::txPick(p);
+    if (Lora::Chan::txStep(p) == was) {
+        snprintf(s_status, sizeof s_status, "NO OTHER CHANNEL");
+        s_statusAt = now;
+    }
 }
 }  // namespace
 
 bool cm0::loraHomeKey(LmKey k, uint32_t now) {
+    if (s_setOpen) return settingsKey(k, now);
     switch (k) {
         case LmKey::Back: return true;
         case LmKey::Tab:  s_focus = (uint8_t)((s_focus + 1) % F_COUNT); return false;
         case LmKey::Left:
         case LmKey::Right: {
             const int d = k == LmKey::Right ? 1 : -1;
-            if (s_focus == F_TABS || s_focus == F_CHATS) stepTab(d);   // the rows follow the tab
-            else if (s_focus == F_SWITCH) s_focus = d < 0 ? F_CHATS : F_BACK;   // the bottom row, then BACK
+            if (s_focus == F_DISH) stepDot(d, now);                     // the next dot
+            else if (s_focus == F_TABS || s_focus == F_CHATS) stepTab(d);   // the rows follow the tab
+            else if (s_focus == F_CHIP) s_focus = d < 0 ? F_CHATS : F_SWITCH;   // the bottom row: chip, switch
+            else if (s_focus == F_SWITCH) s_focus = d < 0 ? F_CHIP : F_BACK;    // then BACK
+            else if (s_focus == F_MENU || s_focus == F_BACK) s_focus = s_focus == F_MENU ? F_BACK : F_MENU;   // the header's two
             else s_focus = F_SWITCH;
             return false;
         }
         case LmKey::Up:
-            if (s_focus == F_CHATS && s_scroll > 0) s_scroll--;
-            else if (s_focus > F_BACK) s_focus--;
+            if (s_focus == F_CHATS && s_sel > 0) { s_sel--; showSel(); }
+            else if (s_focus > F_MENU) s_focus--;
             return false;
         case LmKey::Down:
-            if (s_focus == F_CHATS && s_scroll < maxScroll()) s_scroll++;
+            if (s_focus == F_CHATS && s_sel + 1 < s_pKept[openTab()]) { s_sel++; showSel(); }
             else if (s_focus + 1 < F_COUNT) s_focus++;
             return false;
         case LmKey::Enter:
             switch (s_focus) {
+                case F_MENU:   openSettings(true); break;
                 case F_BACK:   return true;
+                case F_DISH:   pickDot(now); break;
                 case F_TABS:   stepTab(openTab() == 2 ? -2 : 1); break;   // cycles round
-                case F_CHATS:  s_scroll = 0; break;                        // back to the newest
+                case F_CHATS:  pickRow(); break;
+                case F_CHIP:   stepChannel(now); break;
                 case F_SWITCH: cm0::loraHomeToggleNet(); break;
                 default: break;
             }
@@ -970,11 +1238,27 @@ bool cm0::loraHomeKey(LmKey k, uint32_t now) {
 }
 
 void cm0::loraHomeChar(char c, uint32_t now) {
+    if (s_setOpen) { if (uiLoraSettingsEditing()) uiLoraSettingsKey(c, now); return; }   // a NAME / channel line
     if (c == '\b') { if (s_composeN) s_compose[--s_composeN] = '\0'; return; }
     if (c == '\n') {
         if (!s_composeN) return;
+        // Upstream's guard (ui_lorahome.cpp uiLoraHomeKey): the DMs tab's chip
+        // says PRIVATE, so Enter there must never fall through to netProto()'s
+        // public channel. A conversation has to be opened first.
+        if (s_dmTab && !s_dmPeer) { snprintf(s_status, sizeof s_status, "PICK A NAME FIRST"); s_statusAt = now; return; }
         if (!Settings::loraTxDbm()) {
             snprintf(s_status, sizeof s_status, "LORA TX IS OFF"); s_statusAt = now;
+            return;
+        }
+        if (s_dmTab) {
+            // Upstream's DM send (ui_lorachat.cpp uiLoraChatKey): queued, the
+            // sniffer sends it and the row's mark follows the ACK.
+            const bool key = Lora::dmHasKey(s_dmProto, s_dmPeer);
+            const uint32_t id = Lora::sendDm(s_dmProto, s_dmPeer, s_compose);
+            snprintf(s_status, sizeof s_status, !id ? (s_dmProto == Lora::Proto::MESHCORE ? "NOT A CONTACT YET" : "SEND FAILED")
+                                                    : key ? "SENDING..." : "ASKING FOR THEIR KEY...");
+            s_statusAt = now;
+            if (id) { s_composeN = 0; s_compose[0] = '\0'; s_pMsgAt = 0; }
             return;
         }
         const Lora::Proto p = netProto();
@@ -987,11 +1271,37 @@ void cm0::loraHomeChar(char c, uint32_t now) {
         return;
     }
     if (c < 32 || c > 126) return;
-    const uint8_t cap = s_net ? 120 : 160;
+    const uint8_t cap = s_net && !s_dmTab ? 120 : 160;   // MeshCore's group text is shorter; a DM takes 160
     if (s_composeN < cap) { s_compose[s_composeN++] = c; s_compose[s_composeN] = '\0'; }
 }
 
-bool cm0::loraHomeComposing() { return s_composeN > 0; }
+bool cm0::loraHomeComposing() { return s_setOpen ? uiLoraSettingsEditing() : s_composeN > 0; }
+bool cm0::loraHomeSettingsOpen() { return s_setOpen; }
+void cm0::loraHomeOpenSettings(bool fresh) { openSettings(fresh); }
+bool cm0::loraHomeBack(uint32_t now) {
+    if (!s_setOpen) return false;
+    settingsBack(now);
+    return true;
+}
+const char* cm0::loraHomeStatus() { return s_status; }
+void cm0::loraHomeChip(char* out, size_t cap) { chipLabel(out, cap); }
+void cm0::loraHomeTestNodes(const Lora::Nodes::Node* nodes, uint8_t n) {
+    if (!s_ps) s_ps = (PageSnap*)calloc(1, sizeof(PageSnap));
+    if (!s_ps) return;
+    if (n > SNAP_NODES) n = SNAP_NODES;
+    memcpy(s_ps->nodes, nodes, sizeof(Lora::Nodes::Node) * n);
+    s_pNodeN = n;
+    s_testNodes = n > 0;   // 0 hands the dish back to the radio
+}
+
+void cm0::loraHomeTestRows(uint8_t tab, const Lora::Msgs::Msg* rows, uint8_t n) {
+    if (!s_ps) s_ps = (PageSnap*)calloc(1, sizeof(PageSnap));
+    if (!s_ps || tab > 2) return;
+    if (n > KEEP) n = KEEP;
+    memcpy(s_ps->keep[tab], rows, sizeof(Lora::Msgs::Msg) * n);
+    s_pKept[tab] = n;
+    s_pCount[tab] = n;
+}
 
 // The double-height switch: flips the page's network and retunes the radio
 // to it (setNet). Upstream's uiLoraHomeToggleNet never retunes.

@@ -55,6 +55,10 @@ or a harness copy of the function — never an edit to the firmware's own files.
 - **New-message chime**: upstream's `tdeckLoraSoundTick` rules (harness copy
   in `main_linux.cpp`): MESSAGE sound, SOUND = ALL only, not on the LORA page
   or chats, at most every 30 s.
+- **2026-11-29 parity pass** (docs/LORA_PARITY.md): LORA SETTINGS from the
+  page's menu icon (upstream's page, key-driven), DMs and channel stepping
+  on the page, alerts over the LoRa pages, BOTH as the T-Deck's
+  home-and-peek, BACK on the chats → the LORA page, console LORASET.
 - **The other node matters**: a node listening to both networks in turn (a
   CAD survey) misses one-shot messages; the user's T-LoRa Pager only received
   the Zero's messages once set to Meshtastic.

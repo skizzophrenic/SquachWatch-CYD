@@ -6,7 +6,8 @@
 // this is receive-only.
 //
 //   Serial2 -> the GPS: SQUACH_GPS_DEV (ignored when AT_SECURE) or
-//              /dev/serial0 -- the Cardputer Zero's Grove UART (ttyS0).
+//              /dev/serial0 -- ttyS0, GPIO14/15: the Cap LoRa-1262 HAT's
+//              GPS (powered by the ext_5v_out switch).
 //   Serial1 -> nothing (available() is 0).
 //
 // With SQUACHSIM_NMEA set, both replay that file exactly as the firmware's

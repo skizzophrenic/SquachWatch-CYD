@@ -56,6 +56,38 @@ raw HCI + passive LE scan + advertising is well proven on this controller.
 **Decision made (2026-11-16): PATH B** — USB adapter on the board's USB-A
 (see `RADIO.md`).
 
+## Cap LoRa-1262 HAT (U214) — CM0 wiring (verified on the device 2026-11-28)
+
+The GPS + LoRa HAT installed on the device (SX1262 LoRa, ATGM336H-6N@AT6668
+GNSS), seated on the cap-bus. M5's page (docs.m5stack.com/en/cap/
+Cap_LoRa-1262) gives host pins only for the **Cardputer-Adv** (ESP32-S3
+"G" numbers: G8/G9, G13/G15, G40…) — those are **not** CM0 pins. The CM0
+side below is from the device itself and `docs/LORA_CM0.md`.
+
+| HAT function | Wiring to the CM0 (BCM numbering) |
+|---|---|
+| Cap 5 V rail | switched by `/sys/class/leds/ext_5v_out` (m5ioe1 pin 12). Off = the whole HAT is dark (no 0x43, ttyS0 silent); SquachWatch's LoRa bring-up turns it on |
+| GNSS (ATGM336H-6N, UART 115200 8N1, NMEA 0183) | GPIO14/15 (mini-UART) = `/dev/ttyS0` (`/dev/serial0`) |
+| LoRa (SX1262, SPI) | `/dev/spidev0.1` (SPI0 CE1); BUSY GPIO22, IRQ GPIO23, RESET GPIO26 (gpiochip0) |
+| RF antenna switch (FM8625H) | P0 of the PI4IOE5V6408 expander at **0x43 on i2c-1**, driven high |
+| **HY2.0-4P "Grove" connector** | **I²C, not UART**: black GND, red 5 V, yellow SDA, white SCL — the expander's bus, i.e. **i2c-1 (GPIO2/3)**, the CM0's system bus |
+
+i2c-1 with the HAT powered: 0x10 ES8390 codec, 0x32 RX8130 RTC, 0x34
+TCA8418 keyboard, **0x43 HAT PI4IOE**, 0x4f m5ioe1 (LCD reset/backlight,
+power switches), 0x55 bq27220 gauge, 0x68 BMI270 IMU.
+
+- **The AtomS3 does not go on this Grove.** Its firmware streams UART;
+  the connector is I²C. Re-firmwaring the S3 as an I²C slave would put it
+  on the bus that runs the keyboard, display expander and gauge, and the
+  CM0's I²C controller has the BCM clock-stretching bug — a stuck or
+  stretching slave can hang the keyboard/display. The S3 connects by USB
+  (see `HUMAN_SENSING.md`, decision 1).
+- **No hot-swapping the HAT**: M5 says power the CM0 off before inserting
+  or removing it.
+- Not yet investigated: the overlay also defines `grove_fun` (GPIO4) and
+  `grove_5v_out` (m5ioe1 pin 3) — apparently the Cardputer Zero's own
+  Grove port, separate from the HAT's. Its signals are unmapped.
+
 ## Implications for the port
 
 - 320×170 ≠ 320×240 (CYD): a new compact UI variant is required — new
