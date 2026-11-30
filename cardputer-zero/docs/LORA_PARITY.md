@@ -8,18 +8,20 @@ line in `firmware/src` whose `#if` stack names `TDECK_PLUS` / `TWATCH_S3` /
 `src/cm0/` and the patched copies `tools/fw_patch.py` makes. The gap list below is the original finding (2026-11-29); see Status for
 what was done about each.
 
-## Status (2026-11-29, later): gaps 1-9 closed in code
+## Status (2026-11-29, later): gaps 1-9 closed, all verified
 
-Each one is checked in `squachd --selftest` (89 checks, 0 failures),
-except gap 3, which needs a radio on air. Everything is built from patched
-copies (`tools/fw_patch.py`; the Makefile rules give the reasons) or done
-in the harness. The submodule is untouched.
+Each one is checked in `squachd --selftest` (116 checks, 0 failures on the
+2026-11-30 build), and the user confirmed them on the device 2026-11-30 —
+including gap 3 on air (LISTEN=BOTH catching single MT + MC messages).
+Everything is built from patched copies (`tools/fw_patch.py`; the Makefile
+rules give the reasons) or done in the harness. The submodule is untouched.
 
 | Gap | Fix | Verified |
 |---|---|---|
 | 1 DMs tab broadcast | `loraHomeChar`: no conversation picked → *PICK A NAME FIRST* (upstream's guard; the word *tap* changed for keys) | selftest `lora compose:` (FAILs with the guard removed) |
 | 2 alerts over the page | patched `main.cpp` LORA_CHAT case: upstream's `loraPageAlertTick` gate inline (+ not while a NAME is typed); `main_linux.cpp loraAlertBackTick` = `s_backToLora` (page / settings / chats); the page also drops whenever the firmware leaves LORA_CHAT on its own | selftest `lora alert:` |
-| 3 BOTH = survey | patched `lora_sniffer.cpp`: the home/peek pair set on this board too | preprocessed build has `s_peek = mcShorter`; **on air: pending (user)** |
+| 3 BOTH = survey | patched `lora_sniffer.cpp`: the home/peek pair set on this board too | preprocessed build has `s_peek = mcShorter`; **on air: verified (user,
+2026-11-30 — LISTEN=BOTH caught single MT + MC messages)** |
 | 4 no LORA SETTINGS | upstream's `ui_lorasettings.cpp` compiled (170-row bar, key wording, `%%` fix, `cm0LoraSet*` accessors); a sub-page of the LORA page from the menu icon, key cursor in `lora_home.cpp`; upstream's `loraRadioTick` inline in the patched loop (SQUACHWATCH DETECTIONS) | selftest `lora settings:` / `lora detections:`; `--shot` render |
 | 5 no DMs | row cursor; ENTER on a DMs row / a Meshtastic line opens the conversation (chip *TO name*), compose → `Lora::sendDm` | selftest `lora dm:` |
 | 6 no channel step | the chip is a cursor stop; ENTER → `Lora::Chan::txStep` | selftest `lora chip:` |
@@ -34,7 +36,8 @@ LoRa pages), so the CM0, with no touch, had no way to it. LEFT/RIGHT step
 the dots nearest first (followed by node id), ENTER runs upstream's tap
 logic (Meshtastic → DM; MeshCore only with its key, else *NOT A CONTACT
 YET: NO ADVERT HEARD*) and opens the conversation on the page's DMs tab.
-Selftest `lora dish:`.
+Selftest `lora dish:`; on the device the user confirmed it (LEFT/RIGHT
+step the dots, ENTER opens the DM — 2026-11-30).
 
 Not done, on purpose: the LORA page does not open upstream's chats page
 (its CHATS tap). On the CM0 that page has no key navigation (tabs and

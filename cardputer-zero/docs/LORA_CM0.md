@@ -1,10 +1,13 @@
 # LoRa on the Cardputer Zero — design spec (Phase 7)
 
-> Status (2026-11-25): **receive and transmit working on the device**,
-> with upstream's T-Deck behaviour (see "Current behaviour" below). G1–G3
-> and G5 pass; G4 (MeshCore on air) and G6 (pocket-lorascan side by side)
-> are still open. The current build is installed and running on the
-> test device (2026-11-25).
+> Status (2026-11-30): **receive and transmit working on the device**,
+> with upstream's T-Deck behaviour (see "Current behaviour" below).
+> G1–G5 pass; G4 (MeshCore on air) passed 2026-11-26 (the user's pager
+> decoded the Zero's MC frames); G6 (pocket-lorascan side by side) is the
+> only gate still open. The 2026-11-29 parity pass (LORA SETTINGS, DMs,
+> the radar-dish cursor, alerts over the page, BOTH home-and-peek) was
+> confirmed on the device by the user 2026-11-30. The current build is
+> installed and running on the test device (2026-11-30).
 > Phase A history is kept below as written. Session-state and gates are tracked in
 > `SESSION_STATE.md`; the per-fix status of the backend is in
 > `docs/LORA_FIXLIST.md` (its "Status" section is the up-to-date
@@ -58,7 +61,8 @@ or a harness copy of the function — never an edit to the firmware's own files.
 - **2026-11-29 parity pass** (docs/LORA_PARITY.md): LORA SETTINGS from the
   page's menu icon (upstream's page, key-driven), DMs and channel stepping
   on the page, alerts over the LoRa pages, BOTH as the T-Deck's
-  home-and-peek, BACK on the chats → the LORA page, console LORASET.
+  home-and-peek, BACK on the chats → the LORA page, console LORASET —
+  all confirmed on the device by the user 2026-11-30.
 - **The other node matters**: a node listening to both networks in turn (a
   CAD survey) misses one-shot messages; the user's T-LoRa Pager only received
   the Zero's messages once set to Meshtastic.

@@ -35,10 +35,16 @@ correct and should be kept.
   `r` radio-swap key is gone; new-message chime (SOUND = ALL); the LORA
   pill on the home screen beside the counter tiles.
 - **Installed** on the test device 2026-11-25 as a clean package build.
-- **Still open**: G4 (MeshCore on air: set SETTINGS > SYSTEM > LORA to
-  MESHCORE, then send MeshCore from another node) and G6 (frame parity
-  with pocket-lorascan). The older "press R on the page" instruction
-  below predates the SYSTEM-row LORA setting.
+- **G4 MeshCore on air: passed 2026-11-26** (the user's pager, SYSTEM >
+  LORA = MESHCORE, decoded the Zero's MC frames — SESSION_STATE gates).
+- **Still open**: G6 (frame parity with pocket-lorascan). The older
+  "press R on the page" instruction below predates the SYSTEM-row LORA
+  setting.
+- **2026-11-30 (user, on device):** the 2026-11-29/30 work confirmed
+  working — LORA SETTINGS keys, DMs to/from the pager, the alert over the
+  page, LISTEN=BOTH catching single MT + MC messages on air (parity gap
+  3), the radar-dish cursor, the squad NAME board, the free-roll die
+  stop, the TERMINAL TIME heading.
 
 
 ### Session 6 — engine + LORA page integrated (G5)
