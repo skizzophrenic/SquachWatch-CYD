@@ -89,16 +89,14 @@ on the camera being powered on and transmitting).
 the legacy Taser International block, is High; `E4:05:40` and
 `28:24:FF` are Low.
 
-**In-vehicle routers (2026-11-20).** The rugged routers that give a
-patrol car its own WiFi and link its cameras and laptop to the station:
+**In-vehicle routers: taken out (2026-11-20, removed 2026-11-30).**
 Cradlepoint (`00:30:44`, `00:E0:1C`) and Sierra Wireless AirLink
 (`00:A0:D5`, `28:A3:31`, `50:13:9D`, `64:CE:6E`, `84:DB:2F`,
-`CC:93:4A`), all IEEE MA-L. Filed here because this is the type the
-screens call LE equipment, and **Low** because buses, ambulances and
-utility trucks carry the same boxes: the label says whose router, the
-grade says it might be anyone's. Neither maker publishes a default
-hotspot name for its current models, so there is no SSID row; Peplink
-and Digi were left out because both also sell office and home gear.
+`CC:93:4A`) were filed here at **Low** for one release. A user's log
+review (issue #167) found 40 of 45 AXON rows were these routers, from
+buses, ambulances and shops, and every screen, alert and count called
+them body cameras. They are out of AXON; they return under a type of
+their own (FLEET ROUTER) rather than this one.
 
 ---
 

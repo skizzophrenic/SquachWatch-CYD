@@ -58,8 +58,6 @@ const Device kDevices[] = {
       "A radio on Axon's own registered block, from its days as TASER International. Axon body cameras and TASERs both carry these." },
     { DetectionType::AXON, "AXON BODYCAM", "Axon-Body", nullptr,
       "An address other detectors tie to modern Axon body cameras. A lead rather than proof, so it is graded low." },
-    { DetectionType::AXON, "FLEET ROUTER", "Cradlepoint|AirLink", nullptr,
-      "A rugged in-vehicle router, the kind that gives a patrol car its own WiFi and links its cameras and laptop to the station. Buses, ambulances and utility trucks carry the same boxes, so it is a hint, graded low." },
     { DetectionType::AXON, "AXON SIGNAL", "Axon-Signal", nullptr,
       "Axon Signal: small Bluetooth sensors on holsters and patrol cars that tell nearby body cameras to start recording when a gun is drawn or the lights go on. Graded low." },
     { DetectionType::AXON, "AXON BODY CAM", "Axon-BWC", nullptr,

@@ -831,6 +831,11 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             // three service UUIDs and the name prefix are both theirs. The Pineapple and the deauther arrive over WiFi
             // and are labelled in processWiFiQ().
             det.vendor = "Flipper";
+        } else if (det.type == DetectionType::LISTENER) {
+            // Sonos's company ID (0x05A7) and UUID (FE07) rows carry no label
+            // and fell through to "BLE" in the log (#167); the WiFi side's OUI
+            // rows already say Sonos. A HomePod's row names itself.
+            det.vendor = label ? label : "Sonos";
         } else if (det.type == DetectionType::SKIMMER && label) {
             // The serial-port UUID's row. A skimmer matched on its NAME has
             // no label and stays "BLE": its page is found by the name.
