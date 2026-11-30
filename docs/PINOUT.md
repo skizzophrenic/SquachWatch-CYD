@@ -281,6 +281,20 @@ ES7210 microphones), 19/20 (USB).
 See [MEOWKIT.md](MEOWKIT.md#hardware): the panel's chip select and reset are
 on a PCA9557 I/O expander, and every rail is an AXP173's.
 
+## Waveshare ESP32-S3-Touch-AMOLED-1.75C — `[env:ws-s3-amoled175]`
+
+Round 466×466 CO5300 AMOLED on QSPI and a CST9217 touch controller. Full notes
+in [WAVESHARE-S3-AMOLED-175.md](WAVESHARE-S3-AMOLED-175.md).
+
+| Function | GPIO |
+|---|---|
+| Display CS / CLK | 12 / 38 |
+| Display D0 / D1 / D2 / D3 | 4 / 5 / 6 / 7 |
+| Display RST | 39 (no backlight pin: brightness is a panel command) |
+| Touch SDA / SCL | 15 / 14, address `0x5A` |
+| Touch RST / INT | 40 / 11 |
+| BOOT | 0 |
+
 ## M5Stack Tab5 — `[env:tab5]`
 
 An ESP32-P4 (no radio of its own) with an ESP32-C6 for WiFi and Bluetooth on

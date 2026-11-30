@@ -12,7 +12,14 @@
 #include <string.h>
 #endif
 #if SQW_PUSH_QSPI
+#if defined(WS_S3_AMOLED175)
+#include "co5300_qspi.h"
+#include "ws_s3_amoled175_board.h"
+namespace QspiPanel = Co5300;
+#else
 #include "st77922_qspi.h"
+namespace QspiPanel = St77922;
+#endif
 #elif defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
 // The driver's device handle: a global in the processor port the library
 // compiles in, outside any namespace.
@@ -288,21 +295,64 @@ static const int32_t CHUNK_ROWS = 8;
 // frame in PSRAM -- one fetch per logical row per chunk instead of one per
 // pixel, which is the difference between a push and a crawl.
 static const int32_t QSPI_CHUNK_ROWS = 32;
+#if defined(WS_S3_AMOLED175)
+// The scaled canvas, not the whole 466 px panel: the rest is never written.
+static const int32_t QSPI_BOUNCE_W = WsAmoled::PHYS;
+#else
+static const int32_t QSPI_BOUNCE_W = QspiPanel::PANEL_W;
+#endif
 
 static bool pushDma(TFT_eSPI&, int32_t) {
     if (s_dmaState) return s_dmaState > 0;
     s_dmaState = -1;
-    if (!St77922::ready()) { Serial.println("[push] QSPI: the panel never came up"); return false; }
+    if (!QspiPanel::ready()) { Serial.println("[push] QSPI: the panel never came up"); return false; }
     for (int k = 0; k < 2; k++)
-        s_bounce[k] = (uint16_t*)heap_caps_malloc((size_t)St77922::PANEL_W * QSPI_CHUNK_ROWS * sizeof(uint16_t),
+        s_bounce[k] = (uint16_t*)heap_caps_malloc((size_t)QSPI_BOUNCE_W * QSPI_CHUNK_ROWS * sizeof(uint16_t),
                                                   MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!s_bounce[0] || !s_bounce[1]) { Serial.println("[push] QSPI: no room for the bounce buffers"); return false; }
     s_dmaState = 1;
     Serial.printf("[push] QSPI on: %d-row chunks of %u bytes, heap %lu\n",
-                  (int)QSPI_CHUNK_ROWS, (unsigned)(St77922::PANEL_W * QSPI_CHUNK_ROWS * 2), (unsigned long)ESP.getFreeHeap());
+                  (int)QSPI_CHUNK_ROWS, (unsigned)(QSPI_BOUNCE_W * QSPI_CHUNK_ROWS * 2), (unsigned long)ESP.getFreeHeap());
     return true;
 }
 
+#if defined(WS_S3_AMOLED175)
+// Logical rows [r0, r1) of the 240x240 frame, scaled up by NUM/DEN and centred
+// on the round panel (ws_s3_amoled175_board.h). Rotation is not a thing here:
+// a square canvas in a round panel stays as it is. The span is whole physical
+// rows, ROW_ALIGN logical rows at a time, so the window starts and ends on
+// even coordinates; each physical row takes the logical row it falls in (and
+// each column likewise through xmap), nearest neighbour, through the same
+// RGB332 -> wire colour table as every other board.
+static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, int32_t r0, int32_t r1) {
+    (void)h; (void)rot;
+    using namespace WsAmoled;
+    static uint8_t xmap[PHYS];
+    static bool    xmapOk = false;
+    if (!xmapOk) {
+        for (int i = 0; i < PHYS; i++) xmap[i] = (uint8_t)(i * DEN / NUM);
+        xmapOk = true;
+    }
+    const int32_t py0 = logicalToPhys((int)r0), py1 = logicalToPhys((int)r1) - 1;
+    QspiPanel::setWindow((int16_t)ORIGIN, (int16_t)py0, (int16_t)(ORIGIN + PHYS - 1), (int16_t)py1);
+    bool first = true;
+    int  k = 0;
+    for (int32_t py = py0; py <= py1; py += QSPI_CHUNK_ROWS, k++) {
+        const int32_t left = py1 - py + 1;
+        const int32_t n = left < QSPI_CHUNK_ROWS ? left : QSPI_CHUNK_ROWS;
+        uint16_t* b = s_bounce[k & 1];
+        for (int32_t i = 0; i < n; i++) {
+            const int32_t ly = (py + i - ORIGIN) * DEN / NUM;
+            const uint8_t* s = src + (size_t)ly * (size_t)w;
+            uint16_t* d = b + i * PHYS;
+            for (int32_t x = 0; x < PHYS; x++) d[x] = s_lut[s[xmap[x]]];
+        }
+        QspiPanel::queuePixels(b, (size_t)n * (size_t)PHYS, first);
+        first = false;
+    }
+    QspiPanel::wait();
+}
+#else
 // Logical rows [r0, r1) of a w x h frame in rotation `rot`, to the panel.
 // The panel is addressed in its own portrait frame, so a span of logical
 // rows is a band of panel rows in portrait and a band of panel COLUMNS in
@@ -312,7 +362,7 @@ static bool pushDma(TFT_eSPI&, int32_t) {
 // rectangles, so a tap lands where the pixel went in all four rotations.
 static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, int32_t r0, int32_t r1) {
     (void)h;
-    const int32_t W = St77922::PANEL_W, H = St77922::PANEL_H;
+    const int32_t W = QspiPanel::PANEL_W, H = QspiPanel::PANEL_H;
     int32_t px0, py0, px1, py1;
     switch (rot & 3) {
         case 0:  px0 = 0;      px1 = w - 1;      py0 = r0;     py1 = r1 - 1;     break;
@@ -320,7 +370,7 @@ static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, 
         case 2:  px0 = 0;      px1 = w - 1;      py0 = H - r1; py1 = H - 1 - r0; break;
         default: px0 = r0;     px1 = r1 - 1;     py0 = 0;      py1 = w - 1;      break;
     }
-    St77922::setWindow((int16_t)px0, (int16_t)py0, (int16_t)px1, (int16_t)py1);
+    QspiPanel::setWindow((int16_t)px0, (int16_t)py0, (int16_t)px1, (int16_t)py1);
     const int32_t wOut = px1 - px0 + 1;
     bool first = true;
     int  k = 0;
@@ -362,11 +412,12 @@ static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, 
                 }
                 break;
         }
-        St77922::queuePixels(b, (size_t)n * (size_t)wOut, first);
+        QspiPanel::queuePixels(b, (size_t)n * (size_t)wOut, first);
         first = false;
     }
-    St77922::wait();
+    QspiPanel::wait();
 }
+#endif  // WS_S3_AMOLED175
 #else
 
 static bool pushDma(TFT_eSPI& tft, int32_t w) {
@@ -546,7 +597,13 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     // column wide, or starting on an odd column, came out as a smear across
     // the top of the screen (the title bar's rows, changing every frame).
     // Four rows at a time keeps every window even on both edges.
+#if defined(WS_S3_AMOLED175)
+    // Whole physical rows, even on both edges (ws_s3_amoled175_board.h).
+    const int32_t align = WsAmoled::ROW_ALIGN;
+    if (w != WsAmoled::LOGICAL) return false;
+#else
     const int32_t align = 4;
+#endif
 #else
     const int32_t align = (int32_t)(PX_PER_BURST / gcd32((uint32_t)w, PX_PER_BURST));
 #endif
