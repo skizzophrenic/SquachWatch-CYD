@@ -1296,6 +1296,13 @@ static void afterStep(uint32_t now) {
     if (state != prev) {
         fprintf(stderr, "[state] %u -> %u\n", (unsigned)prev, (unsigned)state);
         if (state == AppState::ALERT || state == AppState::WATCH_ALERT) {
+            // POWER SAVER > WAKE ON ALERT (upstream's setting, default ON):
+            // an alert lights a screen this harness dimmed, or one the
+            // system's zeropowerd blanked (it does not blank it again; the
+            // battery saver brings the audio back when the backlight comes
+            // on -- measured on the device, 2026-11-30).
+            if (Settings::wakeOnAlert() && cm0::dimmerWake(monoMs()))
+                fprintf(stderr, "[dim] alert: screen woken (WAKE ON ALERT)\n");
             const Detection* d = engine.latest();
             fprintf(stderr, "[alert] %s: %s%s%s %ddBm (%s)\n",
                     state == AppState::WATCH_ALERT ? "WATCH" : "ALERT",

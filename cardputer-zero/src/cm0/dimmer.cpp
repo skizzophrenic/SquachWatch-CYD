@@ -21,6 +21,21 @@ bool     s_dimmed = false;
 uint16_t s_swallow = 0;       // the key that woke the panel, until its key-up
 bool     s_swallowing = false;
 uint32_t s_lastKey = 0;
+// After a wake, for WAKE_GUARD_MS: put our level back over anyone else's
+// non-zero write. The system's zeropowerd (package "zeropower") turns the
+// screen off after N idle minutes even inside apps, saving the level it
+// finds -- ours, dimmed -- and writes that back on the same key that wakes
+// us; whoever writes last wins, and the screen stayed at the dim level with
+// this dimmer believing it was awake (user, 2026-11-30).
+bool     s_guard = false;
+uint32_t s_guardUntil = 0;
+bool     s_guardSaid = false;   // one log line a wake
+
+void armGuard(uint32_t nowMs) {
+    s_guard = true;
+    s_guardUntil = nowMs + cm0::WAKE_GUARD_MS;
+    s_guardSaid = false;
+}
 
 int readInt(int fd) {
     char b[16] = {0};
@@ -62,7 +77,7 @@ bool dimmerOpen(uint32_t nowMs) {
 
 bool dimmerOpenAt(const char* dirc, uint32_t nowMs) {
     const std::string dir(dirc);
-    s_dimmed = false; s_swallowing = false;
+    s_dimmed = false; s_swallowing = false; s_guard = false;
     const int mfd = open((dir + "/max_brightness").c_str(), O_RDONLY | O_CLOEXEC);
     s_max = mfd >= 0 ? readInt(mfd) : -1;
     if (mfd >= 0) close(mfd);
@@ -85,15 +100,24 @@ bool dimmerOpenAt(const char* dirc, uint32_t nowMs) {
 void dimmerClose() {
     if (s_fd < 0) return;
     // The launcher's level, not the app's BRIGHTNESS: that setting is the
-    // app's own, and the OS gets its screen back as it lent it.
-    if (s_launcher > 0 && (s_dimmed || s_user != s_launcher)) writeLevel(s_launcher);
+    // app's own, and the OS gets its screen back as it lent it. Read, not
+    // believed: another writer (zeropowerd's stale restore, 2026-11-30) may
+    // have left a level this dimmer never knew of, and the launcher then
+    // took the screen back dim and kept that as its own.
+    if (s_launcher > 0 && (s_dimmed || s_user != s_launcher || readInt(s_fd) != s_launcher))
+        writeLevel(s_launcher);
     close(s_fd);
     s_fd = -1;
     s_dimmed = false;
+    s_guard = false;
 }
 
 bool dimmerKey(uint16_t code, bool down, uint32_t nowMs) {
     s_lastKey = nowMs;
+    // Every press, not just a waking one: after a wake with no key (an
+    // alert, a shake) zeropowerd still believes the screen is off, and it
+    // writes its stale level on the next key, which is no wake to us.
+    if (down && !s_swallowing) armGuard(nowMs);
     if (s_swallowing && code == s_swallow) {
         if (!down) s_swallowing = false;   // the waking key's release: done
         return true;
@@ -101,6 +125,7 @@ bool dimmerKey(uint16_t code, bool down, uint32_t nowMs) {
     if (s_dimmed && down) {
         if (s_user > 0) writeLevel(s_user);
         s_dimmed = false;
+        armGuard(nowMs);
         s_swallow = code;
         s_swallowing = true;
         return true;
@@ -113,10 +138,25 @@ bool dimmerWake(uint32_t nowMs) {
     if (!s_dimmed) return false;
     if (s_user > 0) writeLevel(s_user);
     s_dimmed = false;
+    armGuard(nowMs);
     return true;
 }
 
 void dimmerTick(uint32_t nowMs) {
+    if (s_fd >= 0 && s_guard && !s_dimmed) {
+        if ((int32_t)(nowMs - s_guardUntil) >= 0) {
+            s_guard = false;
+        } else {
+            // A 0 is a screen-off (the launcher's, zeropowerd's): not ours to
+            // undo. Any other level than ours, this soon after a wake, is a
+            // stale one written over our restore.
+            const int cur = readInt(s_fd);
+            if (cur > 0 && s_user > 0 && cur != s_user && writeLevel(s_user) && !s_guardSaid) {
+                std::fprintf(stderr, "[dim] level %d written over the wake: back to %d\n", cur, s_user);
+                s_guardSaid = true;
+            }
+        }
+    }
     if (s_fd < 0 || s_dimmed) return;
     if ((int32_t)(nowMs - s_lastKey) < (int32_t)DIM_AFTER_MS) return;
     // Until the app has set its own level, whatever the level is now is the

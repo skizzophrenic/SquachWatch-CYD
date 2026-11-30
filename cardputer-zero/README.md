@@ -337,9 +337,17 @@ keyboard and LoRa:
   the bench console.
 
 After 60 seconds without a key the screen dims (any key, or a shake, brings
-it back); alerts still sound while it is dimmed. SETTINGS > BRIGHTNESS sets
-the screen's brightness while the app runs; on exit the launcher's own level
-comes back.
+it back); an alert lights it again too while SETTINGS > POWER SAVER > WAKE
+ON ALERT is on (the default), and alerts sound either way. SETTINGS >
+BRIGHTNESS sets the screen's brightness while the app runs; on exit the
+launcher's own level comes back.
+
+The system's ZeroPower service (`zeropowerd`, if installed) also turns the
+screen off after its *Screen timeout* without a key, inside apps too, and
+on the next key writes back the level it saved — the app's dimmed one.
+For a few seconds after a wake or a key press the app puts its own level
+back over any such write, so the screen does not stay dim, and on exit it
+always hands the launcher its own level (both 2026-11-30).
 
 **Where things are** (in the home directory of the user running it):
 

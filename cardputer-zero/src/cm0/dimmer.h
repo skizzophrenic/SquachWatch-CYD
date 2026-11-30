@@ -19,6 +19,7 @@
 namespace cm0 {
 
 const uint32_t DIM_AFTER_MS = 60000;
+const uint32_t WAKE_GUARD_MS = 3000;   // after a wake: re-assert our level over a stale write (dimmer.cpp)
 
 bool dimmerOpen(uint32_t nowMs);   // false: no writable backlight (dimming off)
 // The same on a given backlight directory (brightness + max_brightness).
@@ -32,7 +33,10 @@ bool dimmerKey(uint16_t code, bool down, uint32_t nowMs);
 // Restarts the idle clock and, when dimmed, brings the level back. Returns
 // true when it woke the panel. No key is involved, so nothing is swallowed.
 bool dimmerWake(uint32_t nowMs);
-// From the loop: dims once DIM_AFTER_MS has passed without a key.
+// From the loop: dims once DIM_AFTER_MS has passed without a key. For
+// WAKE_GUARD_MS after a wake or any key press it also puts the awake level back over any
+// other non-zero level written meanwhile (zeropowerd restores the dimmed
+// level it saved at its screen timeout on the same key; 0 is left alone).
 void dimmerTick(uint32_t nowMs);
 bool dimmed();
 
