@@ -70,10 +70,17 @@ which one it lands on at the CM0 is the decision below.
   — and a lost port is reprobed every 2 s, so a later plug-in is picked up.
 - **The page** (`main_linux.cpp`, the LORA page's pattern: `s_sensePage` +
   enter/leave + `frameFor()` compositing + `cardKeyEvent` intercepts):
+  **SETTINGS > HUMAN SENSING** (upstream's row, among the detector rows),
   hotkey **H** on the home screen (next to **R** for LORA) or console
   **G** opens it. The firmware's `AppState::SENSING` (41) is inert in this
   build (`SENSE_CYD_APP` off) and has no back point, so **BACK goes home**
-  — exactly the LORA page's behaviour. The page is a compressed port of
+  — exactly the LORA page's behaviour — except when the page was opened
+  from the SETTINGS row, where BACK returns to SETTINGS as upstream's does.
+  The row is compiled in through a patched copy of `ui_settings.h`
+  (`GEN_INC` in the Makefile) and `ui_settings.cpp`; its action is the
+  `SENSE_ROW_CM0` patch of main.cpp → `cm0SenseFromSettings()`.
+  The page's design is deliberately the CM0's own (user, 2026-11-30: it
+  suits 320×170 better than upstream's look); don't restyle it to match. The page is a compressed port of
   upstream's `drawSensingScreen` to 320×170: a state banner (CAL / LOW DATA
   / CLEAR / POSSIBLE / MOTION) with the score (and `cal NN%` while
   calibrating), the SPECTRUM window (last 10 s of `live`), the MOTION

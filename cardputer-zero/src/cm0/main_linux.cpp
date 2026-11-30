@@ -108,6 +108,9 @@ static bool s_loraPage = false;
 // The HUMAN SENSING page is up (the page itself, below): dispatchLine() and
 // the key paths consult it before that point.
 static bool s_sensePage = false;
+// It was opened from SETTINGS' HUMAN SENSING row: BACK goes back there.
+static bool s_senseFromSettings = false;
+void cm0EnterSettings();   // patched main.cpp: SETTINGS (see Makefile)
 
 // The firmware's own step rate (main_live.cpp), one loop() per frame.
 static const uint32_t STEP_MS = 33;
@@ -196,7 +199,7 @@ static void step() {
     // The page's lifetime is the firmware's SENSING state: if the firmware
     // went home without the harness' BACK (the console's H drives
     // simCardKey directly), the page comes down with it.
-    if (s_sensePage && state != AppState::SENSING) s_sensePage = false;
+    if (s_sensePage && state != AppState::SENSING) { s_sensePage = false; s_senseFromSettings = false; }
 #if SQUACH_LORA
     loraSoundTick(millis());
     loraAlertBackTick();
@@ -393,7 +396,7 @@ static uint32_t s_escDownAt = 0;   // 0 = ESC not held
 // Headless: virtual time, boot the real setup(), run the loop until the
 // boot splash has long since finished, and write one frame to a PNG.
 static const std::vector<uint16_t>& frameFor(uint32_t now);
-static void drawSensePage(TFT_eSPI& t, uint32_t now);   // the SENSE page, below
+static void drawSensePage(TFT_eSPI& t);   // the SENSE page, below
 
 #if SQUACH_LORA
 static void enterLoraPage();   // the page-open path (below, LoRa block)
@@ -500,7 +503,7 @@ static const std::vector<uint16_t>& frameFor(uint32_t now) {
 #if SQUACH_LORA
     if (s_loraPage) cm0::loraHomeDraw(tft, now);   // the page owns the screen while it is up
 #endif
-    if (s_sensePage) drawSensePage(tft, now);      // the page owns the screen while it is up
+    if (s_sensePage) drawSensePage(tft);      // the page owns the screen while it is up
     const std::vector<uint16_t>& px = tft.pixelsRGB565();
     if (s_escDownAt && (int32_t)(now - s_escDownAt) >= (int32_t)cm0::EXIT_HINT_MS) {
         const float p = (float)(now - s_escDownAt) / (float)ESC_EXIT_MS;
@@ -925,8 +928,15 @@ static void senseLost(TFT_eSPI& t) {
     senseFallbackLine(t, 152, "BACK: LEAVE", Theme::blend(Theme::BG, Theme::WHITE, 120));
 }
 
-static void drawSensePage(TFT_eSPI& t, uint32_t now) {
+static void drawSensePage(TFT_eSPI& t) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    // The page's clock is the feed's own: the tick stamps everything it
+    // exposes with millis(), and on live hardware that is a different clock
+    // than the front end's (monoMs, since boot) -- the caller's `now` made
+    // every feed-relative age enormous, so a streaming radio drew DEVICE
+    // LOST. In virtual time the two coincide, which is why the selftest
+    // never saw it.
+    const uint32_t now = millis();
     const cm0::SenseScreenState sc = cm0::senseScreenState(now);
     if (sc == cm0::SenseScreenState::NoDevice) { senseNoDevice(t); return; }
     if (sc == cm0::SenseScreenState::Lost) { senseLost(t); return; }
@@ -954,11 +964,26 @@ void sensePageEnter() {
 }
 void sensePageLeave() {
     s_sensePage = false;
+    s_senseFromSettings = false;
 }
 bool sensePageUp() {
     return s_sensePage;
 }
+void sensePageBack() {
+    const bool toSettings = s_senseFromSettings;
+    sensePageLeave();
+    if (toSettings) ::cm0EnterSettings();   // patched main.cpp
+    else simCardKey(3, true);   // the firmware's BACK: no back point, so home
+}
 }   // namespace cm0
+
+// SETTINGS' HUMAN SENSING row (patched main.cpp, see Makefile): the page,
+// with BACK leading back to SETTINGS.
+void cm0SenseFromSettings() {
+    cm0::sensePageEnter();
+    s_senseFromSettings = true;
+    fprintf(stderr, "[sense] opened from SETTINGS\n");
+}
 
 static void hotkeyLetter(char c) {
 #if SQUACH_LORA
@@ -998,11 +1023,7 @@ static void cardKeyEvent(CardKey k, bool isEsc, bool down, uint32_t nowMs) {
         // The page owns the nav keys while it is up. BACK closes it (the
         // firmware's own back transition then runs, exactly as it does
         // for the LORA page).
-        if (k == CardKey::BACK) {
-            cm0::sensePageLeave();
-            simCardKey(3, true);
-            return;
-        }
+        if (k == CardKey::BACK) { cm0::sensePageBack(); return; }
         // LEVEL/ENTER sends RECAL, the upstream's non-touch action.
         if (k == CardKey::LEVEL) {
             cm0::senseFeedSend("cal\n");

@@ -60,6 +60,8 @@ static const char* L_I          = "$I,2.0.1,AA:BB:CC:DD:EE:FF,2,4,MyNet,123456\n
 static const char* L_NOTE       = "# s3 heapI (1900125) sense: ok\n";
 static const char* L_BLANK      = "\n";
 static const char* L_GARBAGE    = "2,16,21,12,64,0,1\n";
+static const char* L_BADDOLLAR    = "$# s3 the ap 2578922 (min 2)\n";
+static const char* L_BADDOLLAR_GLUE = "$#xx$S,1903640,43,4,66,4,2,-39,87,100,4,2,32,50,40,290,0,1\n";
 
 static void feedLine(const char* line, uint32_t now) {
     cm0::senseFeedTestInject(reinterpret_cast<const uint8_t*>(line), std::strlen(line));
@@ -186,6 +188,20 @@ static void runCorpus() {
     CHECK(cm0::senseFeedAgeMs(6700) == 200, "garbage: no heartbeat (age 200)");
     CHECK(cm0::senseFeedReport().upMs == 1901522, "garbage: report unchanged");
     CHECK(cm0::senseScreenState(6700) == cm0::SenseScreenState::Live, "garbage: state unchanged (Live)");
+
+    // A record starting with a bare '$' (the 2026-11-30 live freeze: an
+    // interleaved '$' + '# note' burst): the resync skips the bad '$' -- the
+    // next '$', never the same pointer. No heartbeat, no state change.
+    feedLine(L_BADDOLLAR, 6800);
+    CHECK(cm0::senseFeedAgeMs(6800) == 300, "bad-$ record: no heartbeat (age 300)");
+    CHECK(cm0::senseFeedReport().upMs == 1901522, "bad-$ record: report unchanged");
+    CHECK(cm0::senseScreenState(6800) == cm0::SenseScreenState::Live,
+          "bad-$ record: state unchanged (Live)");
+
+    // A bad '$' glued in front of a good record: resync lands on the good one.
+    feedLine(L_BADDOLLAR_GLUE, 6900);
+    CHECK(cm0::senseFeedAgeMs(6900) == 0 && cm0::senseFeedReport().upMs == 1903640,
+          "bad-$ + $S glued: resynced to the good record");
 
     // The slots never heard are empty, and sending with no port is a no-op.
     SenseTarget none;

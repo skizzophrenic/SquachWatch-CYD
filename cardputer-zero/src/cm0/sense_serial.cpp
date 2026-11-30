@@ -108,7 +108,10 @@ Rec processRecord(const char* p) {
         if (const char* q = strchr(p + 1, '$')) return processRecord(q);   // glued record
         s_ignored++; return { true, 0 };
     }
-    if (const char* q = strchr(p, '$')) { s_resync++; return processRecord(q); }
+    // The next '$', never p: a record that starts with a bare '$' (an
+    // interleaved or truncated record) would otherwise retry the same pointer
+    // forever -- strchr(p) returns p. The 2026-11-30 live freeze.
+    if (const char* q = strchr(p + 1, '$')) { s_resync++; return processRecord(q); }
     s_bad++; return { false, 0 };
 }
 

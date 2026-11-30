@@ -69,6 +69,9 @@ SenseScreenState senseScreenState(uint32_t now);
 void sensePageEnter();
 void sensePageLeave();
 bool sensePageUp();
+// The page's BACK: SETTINGS when the page was opened from its HUMAN SENSING
+// row, home otherwise.
+void sensePageBack();
 
 }   // namespace cm0
 

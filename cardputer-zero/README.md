@@ -254,6 +254,9 @@ Start **SquachWatch** from the launcher. On the device:
 
 The free roll's die, when one is waiting on the home screen, is a cursor
 stop too: move onto it and press to throw it (on touch boards it is a tap).
+Every settings row is a cursor stop, including the ones next to a tall
+preview row (SETTINGS > APPEARANCE's THEME, SHADES, BANTER, DET STYLE...,
+which upstream's cursor skipped on short screens; fixed here by a patch).
 
 On the **text screens** — the squad name and messages (SquachMesh), a Wi-Fi
 password, the PIN and the lock screen — the keyboard types: **ENTER** saves,
@@ -316,12 +319,13 @@ keyboard and LoRa:
   `SQUACH_SENSE_DEV` points it at a specific port. Connect the S3 by USB
   (directly or through a hub): the HAT's HY2.0-4P "Grove" connector is
   I²C on the CM0's system bus, not a UART, so it cannot carry the stream.
-- **H** on the home screen (or **G** from the console) opens the HUMAN
-  SENSING page: the state banner (CAL / LOW DATA / CLEAR / POSSIBLE /
+- **SETTINGS > HUMAN SENSING**, **H** on the home screen (or **G** from
+  the console) opens the HUMAN SENSING page: the state banner (CAL / LOW DATA / CLEAR / POSSIBLE /
   MOTION) with the score, the SPECTRUM and MOTION windows, the four
   transmitter bars from the `$T` lines, and NOW/FLOOR/PEAK/MARGIN tiles
   over the last 80 s. LEVEL or ENTER sends the radio its `cal` command
-  (RECAL); **BACK** goes home.
+  (RECAL); **BACK** goes home, or back to SETTINGS when the page was
+  opened from there.
 - The feed is tick-driven on the UI thread (no thread of its own) and
   survives the USB CDC stream dropping bytes: a record that fails to parse
   is retried from its next `$`. The log keeps one line per transition:
@@ -392,8 +396,9 @@ A few firmware files are compiled from patched copies (`tools/fw_patch.py`,
 rules in the `Makefile`: the T-Deck's LoRa settings rows and home-screen
 pill, LORA SETTINGS, the alert gate over the LoRa pages, the LoRa radio
 rest, BOTH's home-and-peek, the chats' BACK — enabled for this board;
-docs/LORA_PARITY.md; and cursor stops for the free roll's die and TERMINAL
-MODE's headings) so the firmware's own sources stay as they are;
+docs/LORA_PARITY.md; the HUMAN SENSING settings row, through a patched
+`ui_settings.h` too; the cursor's partial-row rule on short screens; and
+cursor stops for the free roll's die and TERMINAL MODE's headings) so the firmware's own sources stay as they are;
 when a change moves one of the patched lines the build stops with
 `fw_patch: ... expected 1 line ...` — check the new code and update the line
 in the `Makefile`.

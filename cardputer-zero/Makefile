@@ -119,7 +119,7 @@ endif
 # be added later in this file.
 CXXFLAGS = -std=c++17 -O2 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
             -DFIRMWARE_VERSION=\"$(FIRMWARE_VERSION)\" \
-            -I$(CM0)/sys_shim -I$(STUB) -I$(CM0) -I$(SIM) -I$(INC) \
+            -I$(CM0)/sys_shim -I$(STUB) -I$(CM0) -I$(SIM) -I$(GEN_INC) -I$(INC) \
             -I$(SQUACHWATCH)/tools/tab5-c6/sense \
             $(MBEDTLS_CFLAGS) \
             -include $(CM0)/sys_shim/arduino_cm0.h \
@@ -319,6 +319,23 @@ $(shell mkdir -p $(OBJ_DIR); [ "$$(cat $(VERSION_STAMP) 2>/dev/null)" = "$(FIRMW
 LORA_FLAG_STAMP := $(OBJ_DIR)/lora-flag
 $(shell mkdir -p $(OBJ_DIR); [ -f $(LORA_FLAG_STAMP) ] && [ "$$(cat $(LORA_FLAG_STAMP))" = "$(SQUACH_LORA)" ] || echo "$(SQUACH_LORA)" > $(LORA_FLAG_STAMP))
 
+# Patched upstream HEADERS (tools/fw_patch.py), found ahead of $(INC) on the
+# include path by every translation unit. Made when the Makefile is read --
+# every object needs them before its first compile -- and replaced only when
+# the text changes, so a make with nothing new rebuilds nothing.
+# ui_settings.h: the HUMAN SENSING row (SettingsRow::SENSING) is compiled in
+# without SENSE_CYD_APP (the CYD's own radio engine, off here): the row opens
+# the CM0's sense page (src/cm0/main_linux.cpp, cm0SenseFromSettings), fed
+# by the AtomS3 (user, 2026-11-30).
+GEN_INC := $(OBJ_DIR)/gen-inc
+$(shell mkdir -p $(GEN_INC) && python3 tools/fw_patch.py $(INC)/ui_settings.h $(GEN_INC)/ui_settings.h.new \
+    '#if defined(SENSE_CYD_APP)' '#if 1   // CM0: the HUMAN SENSING row (see Makefile, GEN_INC)' >&2 && \
+    { cmp -s $(GEN_INC)/ui_settings.h.new $(GEN_INC)/ui_settings.h && rm -f $(GEN_INC)/ui_settings.h.new || \
+      mv $(GEN_INC)/ui_settings.h.new $(GEN_INC)/ui_settings.h; })
+ifeq ($(wildcard $(GEN_INC)/ui_settings.h),)
+$(error GEN_INC: ui_settings.h was not generated -- upstream moved the SENSE_CYD_APP line?)
+endif
+
 $(OBJ_DIR)/ui/%.o: %.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
@@ -353,7 +370,8 @@ export PILL_DECL_CM0
 $(OBJ_DIR)/gen/ui_settings.cpp: $(SRC)/ui_settings.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
-	  '#if SQUACH_LORA && defined(TDECK_PLUS)' '#if SQUACH_LORA   // CM0: the T-Deck'"'"'s LoRa rows (see Makefile)'
+	  '#if SQUACH_LORA && defined(TDECK_PLUS)' '#if SQUACH_LORA   // CM0: the T-Deck'"'"'s LoRa rows (see Makefile)' \
+	  '3:#if defined(SENSE_CYD_APP)' '#if 1   // CM0: the HUMAN SENSING row (see Makefile, GEN_INC)'
 #
 # ui_clear.cpp: the LORA pill on the home screen. Upstream's T-Deck puts it
 # top centre and drops the counter tiles under it; here (user, 2026-11-25) the
@@ -417,6 +435,16 @@ define TERMINAL_GEAR_CM0
         !(state == AppState::CLEAR && Settings::boringMode() && cm0TerminalBoxHit(tp.x, tp.y)) &&   // CM0 (see Makefile)
 endef
 export TERMINAL_GEAR_CM0
+# The HUMAN SENSING row (see GEN_INC): upstream's case is under
+# SENSE_CYD_APP (its radio engine); here the row opens the CM0 page, whose
+# BACK comes back to SETTINGS through cm0EnterSettings().
+define SENSE_ROW_CM0
+                        case SettingsRow::POWER_SAVER: enterPower(); break;
+#if !defined(SENSE_CYD_APP)
+                        case SettingsRow::SENSING: { extern void cm0SenseFromSettings(); cm0SenseFromSettings(); break; }   // CM0 (see Makefile)
+#endif
+endef
+export SENSE_ROW_CM0
 define STICK_STOPS_TEST_CM0
 static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag
 bool cm0ClearDieStopTap(int x, int y);   // CM0: patched ui_clear.cpp (see Makefile)
@@ -430,6 +458,9 @@ static bool cm0TerminalBoxHit(int x, int y) {
         if (x >= rx[i] && x < rx[i] + rw[i] && y >= ry[i] && y < ry[i] + rh[i]) return true;
     return false;
 }
+// CM0: SETTINGS, from the HUMAN SENSING page's BACK (see Makefile).
+static void enterSettings();
+void cm0EnterSettings() { enterSettings(); }
 // CM0: the cursor's stops as they are now, for the selftest (see Makefile).
 uint8_t cm0StickStops(int16_t* xs, int16_t* ys, uint8_t cap, uint8_t* cur) {
     if (cur) *cur = s_stickStop;
@@ -523,6 +554,31 @@ define LORA_CHATS_BACK_CM0
         Serial.println("[keys] back: no way back here, going home");
 endef
 export LORA_CHATS_BACK_CM0
+# Keyboard reach on lists with tall rows (user, 2026-11-30: SETTINGS >
+# APPEARANCE's THEME, PET, SHADES, BANTER, BACKGROUND LOCK, DET STYLE,
+# SEASONAL... could not be reached by TAB/arrows). stickDropPartial() drops a
+# row as "cut off by the edge" when it is under 3/4 of the TALLEST row in
+# view -- and APPEARANCE's OUTFIT and BACKGROUND rows carry previews several
+# rows tall, so every ordinary row beside them was dropped as a sliver and
+# never became a stop. Here a row is partial only if it is the top or bottom
+# one of its list (only those can be cut) and short against a TYPICAL row
+# (the lower median; the tallest, as upstream, when there are just two).
+# Upstream bug: every board with a short screen.
+define STICK_PARTIAL_CM0
+        // CM0: only an edge row can be cut, and it is measured against a
+        // typical row, not the tallest (see Makefile, STICK_PARTIAL_CM0).
+        int16_t hs[STICK_STOPS_MAX]; int hn = 0, yMin = 32767, yMax = -32768;
+        for (uint8_t j = 0; j < n; j++)
+            if (c[j].group == c[i].group && c[i].group >= 0) {
+                if (hn < STICK_STOPS_MAX) { int k = hn++; while (k > 0 && hs[k - 1] > c[j].ht) { hs[k] = hs[k - 1]; k--; } hs[k] = c[j].ht; }
+                if (c[j].y < yMin) yMin = c[j].y;
+                if (c[j].y > yMax) yMax = c[j].y;
+            }
+        const int typH = members >= 3 && hn ? hs[(hn - 1) / 2] : maxH;
+        const bool edge = c[i].y == yMin || c[i].y == yMax;
+        const bool partial = c[i].group >= 0 && members >= 2 && edge && c[i].ht * 4 < typH * 3;
+endef
+export STICK_PARTIAL_CM0
 $(OBJ_DIR)/gen/main.cpp: $(SRC)/main.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
@@ -532,7 +588,9 @@ $(OBJ_DIR)/gen/main.cpp: $(SRC)/main.cpp tools/fw_patch.py Makefile
 	  '        if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill' "$$DIE_STOP_CM0" \
 	  "static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag" "$$STICK_STOPS_TEST_CM0" \
 	  '                       uiClearEncounterTap(tp.x, tp.y, now)) {' "$$DIE_TAP_CM0" \
-	  '        !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&' "$$TERMINAL_GEAR_CM0"
+	  '        !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&' "$$TERMINAL_GEAR_CM0" \
+	  '        const bool partial = c[i].group >= 0 && members >= 2 && c[i].ht * 4 < maxH * 3;' "$$STICK_PARTIAL_CM0" \
+	  '                        case SettingsRow::POWER_SAVER: enterPower(); break;' "$$SENSE_ROW_CM0"
 
 $(OBJ_DIR)/cm0/main.o: $(OBJ_DIR)/gen/main.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
 	@mkdir -p $(dir $@)

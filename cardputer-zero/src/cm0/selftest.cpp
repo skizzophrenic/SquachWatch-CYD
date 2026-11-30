@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <algorithm>
 
 #include "state.h"
 #include "detection.h"
@@ -28,6 +29,7 @@
 #include "NimBLEAdvertising.h"
 #include "settings.h"
 #include "theme.h"
+#include "ui_settings.h"
 #include "ota_core.h"
 #include "ota_ble.h"
 #include "ota_wifi.h"
@@ -749,6 +751,96 @@ void testTerminalTimeHeading() {
     advance(500);
 }
 
+// SETTINGS from the home screen: NEXT to the menu icon (stop 3), ENTER.
+void openSettingsFromHome() {
+    while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
+    const bool zoneWas = Settings::timeZoneChosen();
+    Settings::markTimeZoneChosen();      // the first-boot zone card off: it takes the stops
+    advance(1500);
+    int16_t xs[24], ys[24];
+    uint8_t cur = 0;
+    for (int i = 0; i < 30; i++) {
+        cm0StickStops(xs, ys, 24, &cur);
+        if (cur == 3 && i > 0) break;
+        simCardKey(1, true); advance(STEP_MS * 3);
+    }
+    advance(600);
+    simCardKey(0, true); advance(STEP_MS * 4); simCardKey(0, false);
+    advance(STEP_MS * 6);
+    if (!zoneWas) Settings::unmarkTimeZoneChosen();
+}
+
+// SETTINGS > APPEARANCE: NEXT from the top reaches every row on the page
+// (user, 2026-11-30: THEME and others could not be reached by TAB/arrows).
+void testAppearanceReach() {
+    openSettingsFromHome();
+    check(state == AppState::SETTINGS, "appearance: SETTINGS opens from the home screen");
+    uiSettingsOpenPage(SettingsPage::APPEARANCE);
+    advance(800);
+    const int w = canvas->width(), h = canvas->height();
+    std::vector<int> seen;
+    int16_t xs[24], ys[24];
+    uint8_t cur = 0;
+    for (int i = 0; i < 120; i++) {
+        const uint8_t n = cm0StickStops(xs, ys, 24, &cur);
+        if (cur < n) {
+            const SettingsRow r = uiSettingsHitTest(*canvas, xs[cur], ys[cur], w, h);
+            if (r != SettingsRow::NONE &&
+                std::find(seen.begin(), seen.end(), (int)r) == seen.end()) {
+                seen.push_back((int)r);
+                std::printf("[selftest] appearance: reached row %d at (%d,%d) stop %u/%u\n",
+                            (int)r, xs[cur], ys[cur], (unsigned)cur, (unsigned)n);
+            }
+        }
+        simCardKey(1, true); advance(STEP_MS * 3); simCardKey(1, false); advance(STEP_MS * 3);
+    }
+    // Every row the page draws here (LAVA LAMP needs a battery source, which
+    // --selftest has none of; PET is on the main list on this board).
+    const SettingsRow want[] = { SettingsRow::SQUACHY_SIZE, SettingsRow::OUTFIT, SettingsRow::SHADES_COLOR,
+                                 SettingsRow::BANTER, SettingsRow::THEME, SettingsRow::BACKGROUND,
+                                 SettingsRow::BACKGROUND_LOCK, SettingsRow::DET_STYLE, SettingsRow::SEASONAL,
+                                 SettingsRow::BRIGHTNESS, SettingsRow::INVERT, SettingsRow::RGB_SWAP,
+                                 SettingsRow::ROTATION_LOCK, SettingsRow::STATUS_LIGHT, SettingsRow::FONTS };
+    for (SettingsRow r : want) {
+        char msg[64];
+        std::snprintf(msg, sizeof msg, "appearance: NEXT reaches row %d", (int)r);
+        check(std::find(seen.begin(), seen.end(), (int)r) != seen.end(), msg);
+    }
+    while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
+}
+
+// SETTINGS' HUMAN SENSING row (user, 2026-11-30): NEXT reaches it, ENTER
+// opens the sense page, the page's BACK returns to SETTINGS. The home
+// screen's way in (h) still leaves to home.
+void testSensingRow() {
+    openSettingsFromHome();
+    check(state == AppState::SETTINGS, "sensing row: SETTINGS opens from the home screen");
+    advance(800);
+    const int w = canvas->width(), h = canvas->height();
+    int16_t xs[24], ys[24];
+    uint8_t cur = 0;
+    bool on = false;
+    for (int i = 0; i < 150 && !on; i++) {
+        const uint8_t n = cm0StickStops(xs, ys, 24, &cur);
+        if (i > 0 && cur < n && uiSettingsHitTest(*canvas, xs[cur], ys[cur], w, h) == SettingsRow::SENSING) on = true;
+        else { simCardKey(1, true); advance(STEP_MS * 3); simCardKey(1, false); advance(STEP_MS * 3); }
+    }
+    check(on, "sensing row: NEXT reaches HUMAN SENSING on SETTINGS");
+    advance(600);
+    simCardKey(0, true); advance(STEP_MS * 4); simCardKey(0, false);
+    advance(STEP_MS * 6);
+    check(cm0::sensePageUp() && state == AppState::SENSING, "sensing row: ENTER opens the sense page");
+    cm0::sensePageBack();
+    advance(STEP_MS * 6);
+    check(state == AppState::SETTINGS && !cm0::sensePageUp(), "sensing row: BACK returns to SETTINGS");
+    while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
+    cm0::sensePageEnter();               // the h hotkey's way in
+    advance(STEP_MS * 6);
+    cm0::sensePageBack();
+    advance(STEP_MS * 6);
+    check(state == AppState::CLEAR && !cm0::sensePageUp(), "sensing row: from h, BACK still goes home");
+}
+
 }   // namespace
 
 // Called after setup() and the boot splash; `step` = one harness step
@@ -764,6 +856,8 @@ int runSelftest(void (*step)()) {
     testSense();
     testFreeRollDie();
     testTerminalTimeHeading();
+    testAppearanceReach();
+    testSensingRow();
     testPhoneName();
     Settings::togglePhoneQwerty();
     testPhoneName();
