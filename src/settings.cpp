@@ -109,14 +109,14 @@ static bool        s_clock24Hour   = false;
 // its size lab (2026-10-20): button labels a step bigger and the counter
 // tiles a step smaller on its 5" glass, everything else as built.
 #if defined(TAB5)
-static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 3, 2, 1, 2 };
+static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 3, 2, 1, 2, 2 };
 #else
-static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 2, 2, 2, 2 };
+static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 2, 2, 2, 2, 2 };
 #endif
-static uint8_t     s_fontStep[(int)FontKind::COUNT] = { FONT_DEFAULT[0], FONT_DEFAULT[1], FONT_DEFAULT[2], FONT_DEFAULT[3], FONT_DEFAULT[4], FONT_DEFAULT[5] };
-static uint8_t     s_fontFace[(int)FontKind::COUNT] = { 0, 0, 0, 0, 0, 0 };
-static const char* const FONT_KEYS[(int)FontKind::COUNT] = { "fntMenu", "fntText", "fntBtn", "fntBub", "fntXp", "fntPet" };
-static const char* const FACE_KEYS[(int)FontKind::COUNT] = { "fcMenu", "fcText", "fcBtn", "fcBub", "fcXp", "fcPet" };
+static uint8_t     s_fontStep[(int)FontKind::COUNT] = { FONT_DEFAULT[0], FONT_DEFAULT[1], FONT_DEFAULT[2], FONT_DEFAULT[3], FONT_DEFAULT[4], FONT_DEFAULT[5], FONT_DEFAULT[6] };
+static uint8_t     s_fontFace[(int)FontKind::COUNT] = { 0, 0, 0, 0, 0, 0, 0 };
+static const char* const FONT_KEYS[(int)FontKind::COUNT] = { "fntMenu", "fntText", "fntBtn", "fntBub", "fntXp", "fntPet", "fntTerm" };
+static const char* const FACE_KEYS[(int)FontKind::COUNT] = { "fcMenu", "fcText", "fcBtn", "fcBub", "fcXp", "fcPet", "fcTerm" };
 static const uint8_t CLOCK_BG_N  = 7;
 // Bit N = DetectionType N enabled. UNKNOWN (0) is never included -- see
 // Types that arrive switched OFF, on a fresh install and on upgrade alike.

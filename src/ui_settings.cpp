@@ -234,12 +234,13 @@ static const uint8_t WD_ROWS_N = sizeof(WD_ROWS) / sizeof(WD_ROWS[0]);
 // only one size is left off (see buildDisplayList()).
 static const SettingsRow FONT_ROWS[] = {
     SettingsRow::FONT_MENUS, SettingsRow::FONT_TEXT, SettingsRow::FONT_BUTTONS, SettingsRow::FONT_BUBBLES,
-    SettingsRow::FONT_PETS, SettingsRow::FONT_XP,
+    SettingsRow::FONT_PETS, SettingsRow::FONT_XP, SettingsRow::FONT_TERMINAL,
 };
 static const uint8_t FONT_ROWS_N = sizeof(FONT_ROWS) / sizeof(FONT_ROWS[0]);
 static bool isFontRow(SettingsRow r) {
     return r == SettingsRow::FONT_MENUS || r == SettingsRow::FONT_TEXT ||
-           r == SettingsRow::FONT_BUTTONS || r == SettingsRow::FONT_BUBBLES || r == SettingsRow::FONT_XP || r == SettingsRow::FONT_PETS;
+           r == SettingsRow::FONT_BUTTONS || r == SettingsRow::FONT_BUBBLES || r == SettingsRow::FONT_XP || r == SettingsRow::FONT_PETS ||
+           r == SettingsRow::FONT_TERMINAL;
 }
 // Which kind the preview shows: the one moved last.
 static Settings::FontKind s_previewKind = Settings::FontKind::MENUS;
@@ -250,6 +251,7 @@ static Settings::FontKind fontKindFor(SettingsRow r) {
         case SettingsRow::FONT_BUBBLES: return Settings::FontKind::BUBBLES;
         case SettingsRow::FONT_XP:      return Settings::FontKind::XP_TILES;
         case SettingsRow::FONT_PETS:    return Settings::FontKind::PETS;
+        case SettingsRow::FONT_TERMINAL: return Settings::FontKind::TERMINAL;
         default:                        return Settings::FontKind::MENUS;
     }
 }
@@ -440,6 +442,7 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::FONT_BUBBLES:
         case SettingsRow::FONT_XP:
         case SettingsRow::FONT_PETS:
+        case SettingsRow::FONT_TERMINAL:
         case SettingsRow::FONT_PREVIEW:
             return RowGroupId::FONTS;
         case SettingsRow::BORING_MODE:
@@ -685,6 +688,10 @@ static const char* const PREVIEW_SAY  = "Like this?";
 static const char* const PREVIEW_PET  = "Me next!";
 static const int PREVIEW_CAP = 12;    // the "PREVIEW" caption's rows
 static int previewButtonH() { return Theme::dialogBtnH(24); }
+// TERMINAL MODE's LOG at the size FONTS > TERMINAL gives it: the same rule
+// ui_terminal.inc uses (font 2 in 18 px rows, or the 6x8 font in 10).
+static int previewTermFont() { return (Theme::large() ? 1 : 0) + Theme::fontDelta(Settings::FontKind::TERMINAL) >= 1 ? 2 : 1; }
+static int previewTermRowH() { return previewTermFont() == 2 ? 18 : 10; }
 static int previewHeight(TFT_eSPI& t, int w) {
     int sample = 0;
     switch (s_previewKind) {
@@ -701,6 +708,7 @@ static int previewHeight(TFT_eSPI& t, int w) {
         }
         case Settings::FontKind::BUTTONS:  sample = previewButtonH(); break;
         case Settings::FontKind::XP_TILES: sample = 12 * Theme::xpTileScale() + 4; break;
+        case Settings::FontKind::TERMINAL: sample = 2 * previewTermRowH() + 4; break;
         case Settings::FontKind::PETS: {
             Theme::petFontOn(t);
             const int fh = t.fontHeight();
@@ -722,7 +730,7 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
     t.setTextSize(1);
     t.setTextColor(Theme::CYAN, Theme::BG);
     t.setCursor(x0 + 5, y + 4);
-    static const char* const KIND[6] = { "MENUS", "TEXT", "BUTTONS", "BUBBLES", "XP TILES", "PETS" };
+    static const char* const KIND[7] = { "MENUS", "TEXT", "BUTTONS", "BUBBLES", "XP TILES", "PETS", "TERMINAL" };
     int8_t lo, hi;
     Theme::fontRange(t, s_previewKind, lo, hi);
     int8_t cur = Theme::fontDelta(s_previewKind);
@@ -774,6 +782,26 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
             // A pet's balloon, its tail on a pet-sized box just under it.
             Pet::drawSampleBalloon(t, x0 + ww / 2 - 11, y + hgt - 8, 22, PREVIEW_PET);
             break;
+        case Settings::FontKind::TERMINAL: {
+            // Two of TERMINAL MODE's LOG rows, in its own colours and spacing.
+            const int f = previewTermFont(), rh = previewTermRowH();
+            static const char* const ROW[2][4] = { { "00:53", "TAG", "AIRTAG x2", "-42" },
+                                                   { "00:51", "FLOCK", "FLOCK x3", "-66" } };
+            const int cx[3] = { 0, f == 1 ? 36 : 52, f == 1 ? 78 : 112 };
+            t.fillRect(x0 + 6, sy + 2, ww - 12, 2 * rh, 0x0802);
+            t.setTextFont(f);
+            t.setTextSize(1);
+            for (int i = 0; i < 2; i++) {
+                const int ry = sy + 2 + i * rh + (rh - t.fontHeight()) / 2;
+                if (i == 0) t.fillRect(x0 + 6, sy + 2, ww - 12, rh, Theme::CYAN);
+                const uint16_t fg = i == 0 ? Theme::BLACK : Theme::CYAN;
+                t.setTextColor(fg);
+                for (int c = 0; c < 3; c++) { t.setCursor(x0 + 10 + cx[c], ry); t.print(ROW[i][c]); }
+                t.setCursor(x0 + ww - 10 - t.textWidth(ROW[i][3]), ry);
+                t.print(ROW[i][3]);
+            }
+            break;
+        }
         case Settings::FontKind::XP_TILES: {
             // Two of the main screen's own counter tiles.
             int tx = x0 + 8;
@@ -801,6 +829,7 @@ static SliderGeom sliderGeom(TFT_eSPI& t, int w, int y, int hgt) {
     SliderGeom g;
     sliderLabelFace(t);
     int labelW = t.textWidth("XP TILES");
+    if (t.textWidth("TERMINAL") > labelW) labelW = t.textWidth("TERMINAL");
     t.setTextFont(2);
     if (t.textWidth("BUBBLES") > labelW) labelW = t.textWidth("BUBBLES");
     labelW += 14;
@@ -1813,6 +1842,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::FONT_BUBBLES: label = "BUBBLES"; value = nullptr; break;
         case SettingsRow::FONT_XP:      label = "XP TILES"; value = nullptr; break;
         case SettingsRow::FONT_PETS:    label = "PETS"; value = nullptr; break;
+        case SettingsRow::FONT_TERMINAL: label = "TERMINAL"; value = nullptr; break;
         case SettingsRow::FONT_PREVIEW: label = "PREVIEW"; value = nullptr; break;
         case SettingsRow::BACK:
             label = "< BACK";

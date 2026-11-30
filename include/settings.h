@@ -202,7 +202,9 @@ namespace Settings {
     // size each board was built with. 0..4 for -2..+2; 2 is as built. Theme
     // decides what a step means on this board and how far it can go
     // (Theme::fontDelta(), Theme::fontRange()).
-    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, BUBBLES, XP_TILES, PETS, COUNT };
+    // TERMINAL is TERMINAL MODE's LOG: its 6x8 font in 10 px rows, or font 2
+    // in 18 px rows (what the large panels are built with).
+    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, BUBBLES, XP_TILES, PETS, TERMINAL, COUNT };
     uint8_t    fontStep(FontKind k);
     void       setFontStep(FontKind k, uint8_t step);
     // And a face: 0 as built, 1 PIXEL, 2 SMOOTH (Theme::fontSmooth()).
