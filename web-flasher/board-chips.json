@@ -115,6 +115,10 @@
   "chip": "esp32s3",
   "flash": "16MB"
  },
+ "ws-s3-amoled175": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
  "zlx-esp32-2": {
   "chip": "esp32c5",
   "flash": "8MB"

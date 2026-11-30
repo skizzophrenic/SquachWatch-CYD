@@ -81,6 +81,7 @@ web flasher offers:
 | `freenove-s3-gps-40mhz` | The GPS build with the screen at 40 MHz: the flasher's default for the GPS row, as for the plain 2.8" |
 | `freenove-s3-35` | Freenove ESP32-S3 3.5", FNK0104N (BETA) |
 | `crowpanel7` | Elecrow CrowPanel Advance 7.0 (BETA) — see below |
+| `ws-s3-amoled175` | Waveshare ESP32-S3-Touch-AMOLED-1.75C, round (community board, `?lab=1`) — see [WAVESHARE-S3-AMOLED-175](WAVESHARE-S3-AMOLED-175.md) |
 | `nm-cyd-c5` | RockBase NM-CYD-C5, ESP32-C5 — see [NM-CYD-C5](NM-CYD-C5.md) |
 | `marauder-v8` | Marauder V8 (justcallmekoko), ESP32-C5 |
 | `tdeck-plus` | LilyGo T-Deck Plus |
