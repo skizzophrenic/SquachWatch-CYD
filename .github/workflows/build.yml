@@ -113,7 +113,7 @@ jobs:
       # The Freenove ESP32-S3 2.8" with a GPS module on its UART port:
       # freenove-s3 plus the CYD GPS/wardrive code. On the flasher.
       - name: Build Freenove ESP32-S3 2.8" with GPS
-        run: pio run -e freenove-s3-gps
+        run: pio run -e freenove-s3-gps -e freenove-s3-gps-40mhz
 
   tests:
     # The decoders are pure arithmetic over byte buffers, so they run on a
