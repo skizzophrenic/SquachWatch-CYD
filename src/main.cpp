@@ -835,8 +835,11 @@ uint8_t             screenRotation = 1;
 // The Tab5 and the 7in CrowPanel draw landscape only: their display shims
 // ignore setRotation(). A rotate there turned the touch map but not the
 // picture, so every tap landed somewhere else, and the saved rotation kept
-// it that way across power cycles. Those boards stay at rotation 1 and show
-// no rotate button.
+// it that way across power cycles. Those boards stay at rotation 0 (their
+// DEFAULT_ROTATION: landscape as wired, and the frame TouchFit's built-in
+// map expects) and show no rotate button. v1.51.0 left them at this file's
+// default of 1 instead, which turned every tap a quarter turn -- reported on
+// a Tab5 2026-11-30.
 #if defined(TAB5) || defined(CROWPANEL7)
 #define SQW_FIXED_LANDSCAPE 1
 #endif
@@ -6616,6 +6619,11 @@ void setup() {
     // orientation (see screenRotation's own comment above) -- only
     // boards that can actually rotate restore a saved orientation.
     screenRotation = Settings::rotation();
+#elif defined(SQW_FIXED_LANDSCAPE)
+    // The Tab5 and the CrowPanel 7: always 0, whatever was saved (see
+    // SQW_FIXED_LANDSCAPE). At 0 the touch fit is a plain divide by the
+    // panel scale; at 1 it turned already-landscape readings again.
+    screenRotation = 0;
 #endif
     // Landscape (320 wide × 240 tall) — the CYD's natural orientation
     // with the ST7789 driver. The 0xC2 unlock that was here was for
