@@ -62,6 +62,29 @@ int main() {
         ck("the last row ends on the canvas's last panel row", logicalToPhys(LOGICAL) - 1 == ORIGIN + PHYS - 1);
     }
 
+    suite("The canvas round the UI keeps the UI where it was");
+    {
+        ck("the canvas is 336 px, the UI inset 48", CANVAS == 336 && INSET == 48);
+        ck("the canvas scales to 448 px", CANVAS_PHYS == 448);
+        ck("its origin is even", (CANVAS_ORIGIN & 1) == 0);
+        ck("the UI's first pixel lands on the UI's own panel origin", canvasToPhys(INSET) == ORIGIN);
+        ck("and its last on the UI's own last panel pixel", canvasToPhys(INSET + LOGICAL) - 1 == ORIGIN + PHYS - 1);
+        bool spans = true;
+        for (int r = 0; r + ROW_ALIGN <= CANVAS; r += ROW_ALIGN) {
+            const int a = canvasToPhys(r), b = canvasToPhys(r + ROW_ALIGN);
+            if ((a & 1) || ((b - a) & 1)) spans = false;
+        }
+        ck("canvas push spans are even physical rows", spans && CANVAS % ROW_ALIGN == 0);
+        // The glass: the canvas's edge midpoints must sit within the disc, its
+        // corners outside it (that is the round look).
+        const double c = (PANEL - 1) / 2.0, R = PANEL / 2.0;
+        const int lo = CANVAS_ORIGIN, hi = CANVAS_ORIGIN + CANVAS_PHYS - 1;
+        const double mid = (lo + hi) / 2.0;
+        ck("the canvas's four edge midpoints are on the glass",
+           (mid - c) * (mid - c) + (lo - c) * (lo - c) <= R * R);
+        ck("its corners are off it", (lo - c) * (lo - c) * 2 > R * R);
+    }
+
     suite("Touch and push agree: a tap lands on the pixel that was drawn");
     {
         int bad = 0;
