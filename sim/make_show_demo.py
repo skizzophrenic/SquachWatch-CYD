@@ -32,6 +32,16 @@ CYAN  = (0, 214, 214)
 # ---- the clips ----
 
 CLIPS = {
+    # v1.51.1 "Bad Touch", 320x240 doubled: still snowing, the new icons on
+    # the DEX, an AirTag alert in its new icon, TERMINAL MODE (TIME taps sort
+    # now), and HUMAN SENSING on the 2.8in CYD's own size.
+    "bad-touch": [
+        ("clear", 120, 120, ["--bg", "5"], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_XMAS": "1", "SQUACHSIM_FREEROLL": "0", "SQUACHSIM_HUSH": "1", "SQUACHSIM_BATT": "80"}, 900, "1.51.1: TAPS LAND WHERE YOU AIM NOW."),
+        ("dex", 20, 30, [], {"_EVERY": 2, "_NVS": 1}, 1500, "20 NEW DETECTION ICONS."),
+        ("alert", 40, 30, ["--alert", "17"], {"_EVERY": 2, "_NVS": 1}, 1400, "THE FLIPPER LOOKS LIKE A FLIPPER NOW."),
+        ("clear", 60, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_TERMINAL": "1", "SQUACHSIM_BATT": "80"}, 1400, "TERMINAL MODE: TAP TIME. IT SORTS. NO MENU."),
+        ("sensing", 60, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_PAGE": "0", "SQUACHSIM_SENSE": "motion"}, 1600, "HUMAN SENSING ON THE 2.8\" CYD. FIXED."),
+    ],
     # v1.51.0 "Let It Snow", 320x240 doubled, December forced on
     # (SQUACHSIM_XMAS=1): the snow, lights and Santa hat on two outfits, the
     # HOLIDAY MODE card, YZZERD's own hat gone red, then SCAN.LOG listening,

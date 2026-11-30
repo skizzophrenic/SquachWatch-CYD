@@ -48,6 +48,28 @@
 #include "sense_store.h"
 #include "ui_sensing_cyd.h"
 #include "sense_cyd.h"
+// A board with no PSRAM (the 2.8" CYD) cannot run HUMAN SENSING with the
+// Bluetooth stack up: about 9 KB is left in one piece, the spectrum buffer
+// fails and the join is refused (issue #175, 2026-11-30). There, HUMAN
+// SENSING runs on a boot without Bluetooth: opening the screen restarts into
+// it (Settings::sensing() brings the screen back), and leaving restarts with
+// Bluetooth on again. Never torn down live: a NimBLE re-init that fails for
+// want of heap aborts. After PR #154's Ragnar link, which does the same.
+static bool senseNeedsNoBle() {
+#if defined(TAB5)
+    return false;
+#else
+    return !psramFound();
+#endif
+}
+static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
+[[noreturn]] static void senseRestart(const char* why) {
+    Serial.printf("[sense] restarting %s\n", why);
+    Serial.flush();
+    delay(200);
+    ESP.restart();
+    for (;;) {}
+}
 #endif
 // The frame buffer forced into INTERNAL RAM on the boards whose blit reads it
 // scattered (the CrowPanel's twitch, the Tab5's column-wise walk): plain
@@ -835,8 +857,11 @@ uint8_t             screenRotation = 1;
 // The Tab5 and the 7in CrowPanel draw landscape only: their display shims
 // ignore setRotation(). A rotate there turned the touch map but not the
 // picture, so every tap landed somewhere else, and the saved rotation kept
-// it that way across power cycles. Those boards stay at rotation 1 and show
-// no rotate button.
+// it that way across power cycles. Those boards stay at rotation 0 (their
+// DEFAULT_ROTATION: landscape as wired, and the frame TouchFit's built-in
+// map expects) and show no rotate button. v1.51.0 left them at this file's
+// default of 1 instead, which turned every tap a quarter turn -- reported on
+// a Tab5 2026-11-30.
 #if defined(TAB5) || defined(CROWPANEL7)
 #define SQW_FIXED_LANDSCAPE 1
 #endif
@@ -1261,7 +1286,12 @@ static const int      STICK_KEY1 = 11, STICK_KEY2 = 12;
 // stickPoll), at the cursor or at the screen's own way back.
 // `ch` is a character typed on the Cardputer's keyboard while a text screen
 // is up; `hot` a letter pressed anywhere else, for the hotkeys.
-struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; };
+// `dir` is set beside next/prev by the keys that have a way to them (the
+// T-Deck's ball, the MeowKit's stick): 1 up, 2 down, 3 left, 4 right. The
+// cursor then goes to the stop that way on the screen (stickDirStop), not
+// the next one in reading order: up from MODE is the box above it, not LOG.
+struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; uint8_t dir; };
+[[maybe_unused]] static const char* const STICK_DIR_NAME[5] = { "-", "up", "down", "left", "right" };
 #if SQW_DEVTOOLS
 // Dev builds only: keys typed on the serial console (KEY NEXT / PREV / HOME /
 // PRESS [ms]), so a screen can be reached without a hand on the device. Set by
@@ -1484,10 +1514,13 @@ void tdeckBallStatus() {
                   digitalRead(JOY_PINS[0]), digitalRead(JOY_PINS[1]), digitalRead(JOY_PINS[2]), digitalRead(JOY_PINS[3]),
                   digitalRead(MeowKit::PIN_BTN_A), digitalRead(MeowKit::PIN_BTN_B));
 }
+// The way the stick is pushed, as SmallKeys::dir: 1 up, 2 down, 3 left,
+// 4 right; 0 for none, or for two at once (a corner).
 static int8_t joyWayNow() {
-    const bool back = digitalRead(JOY_PINS[0]) == LOW || digitalRead(JOY_PINS[1]) == LOW;
-    const bool fwd  = digitalRead(JOY_PINS[2]) == LOW || digitalRead(JOY_PINS[3]) == LOW;
-    return back == fwd ? 0 : (back ? -1 : 1);
+    const bool u = digitalRead(JOY_PINS[0]) == LOW, l = digitalRead(JOY_PINS[1]) == LOW;
+    const bool d = digitalRead(JOY_PINS[2]) == LOW, r = digitalRead(JOY_PINS[3]) == LOW;
+    if (u + l + d + r != 1) return 0;
+    return u ? 1 : d ? 2 : l ? 3 : 4;
 }
 // Anything for stickPoll to do: a key down, or a BACK not yet taken.
 static bool tdeckBallPending() {
@@ -1513,12 +1546,13 @@ static SmallKeys smallKeysRead() {
     else if (!s_joyDir || way != s_joyWay) {
         s_joyDir = true; s_joyWay = way;
         s_joyNextAt = now + JOY_REPEAT_FIRST_MS;
-        if (way > 0) k.next = true; else k.prev = true;
+        k.dir = (uint8_t)way;
     } else if ((int32_t)(now - s_joyNextAt) >= 0 && !stickListBusy()) {
         s_joyNextAt = now + JOY_REPEAT_MS;
-        if (way > 0) k.next = true; else k.prev = true;
+        k.dir = (uint8_t)way;
     }
-    if ((k.next || k.prev) && g_ballTrace) Serial.printf("[keys] %s\n", k.next ? "next" : "prev");
+    if (k.dir) { k.next = k.dir == 2 || k.dir == 4; k.prev = !k.next; }
+    if (k.dir && g_ballTrace) Serial.printf("[keys] %s\n", STICK_DIR_NAME[k.dir]);
     // A: the press, debounced.
     const bool a = digitalRead(MeowKit::PIN_BTN_A) == LOW;
     if (a != s_aRaw) { s_aRaw = a; s_aAt = now; }
@@ -1546,8 +1580,11 @@ static SmallKeys smallKeysRead() {
 // (up GPIO3, down 15, left 1, right 2: LilyGo's utilities.h), each toggling
 // as the ball rolls that way, and the ball itself a button on GPIO0 (BOOT,
 // LOW while pressed). Every edge is counted in an interrupt; a few edges the
-// same way make one step of the cursor: down and right to the next stop, up
-// and left to the one before, as the Cardputer's arrows do. The press is the
+// same way make one step of the cursor, to the stop that way on the screen
+// (SmallKeys::dir). Up/down and left/right are counted apart, and a step one
+// way throws away what the other had: a roll down that wobbles left on the
+// way is still a roll down (on the bench, 2026-11-30, one or two sideways
+// edges in every few were pulling a straight roll back a stop). The press is the
 // press at the cursor, held as long as the ball is, so a long press is still
 // one. With the cursor hidden, the first roll or press only shows it. The
 // keyboard's Backspace, off a text screen, is BACK (tdeckKey, below).
@@ -1560,13 +1597,17 @@ static void IRAM_ATTR tbIsrRight() { s_tbEdges[3]++; }
 volatile uint8_t g_ballEdgesPerStep = 4;   // TBALL n on the console
 volatile bool    g_ballTrace = false;      // TBALL: print the edges as they come
 static uint16_t s_tbSeen[4];
-static int16_t  s_tbAcc = 0;               // edges towards the next stop (+) or the last (-), not yet a step
+static int16_t  s_tbAccV = 0, s_tbAccH = 0;   // edges down (+) / up (-), right (+) / left (-), not yet a step
 static uint32_t s_tbLastEdge = 0;
 static bool     s_tbPressRaw = false, s_tbPress = false, s_tbPressShowOnly = false;
 static uint32_t s_tbPressAt = 0;
 static bool     s_tbOk = false;
 static bool     s_tdeckBackKey = false;    // Backspace off a text screen
-static const uint32_t TB_ROLL_GAP_MS = 400;   // a pause this long starts a new roll
+// A pause this long starts a new roll. It was 400 ms, which threw a slow,
+// careful roll away a few edges at a time, so the ball seemed dead until it
+// was rolled harder. Nothing counts edges on a ball at rest (none in 90 s on
+// the bench), so the longer wait lets nothing stray in.
+static const uint32_t TB_ROLL_GAP_MS = 1000;
 static bool stickCursorShown(uint32_t now);
 static bool stickListBusy();
 #if defined(TDECK_PLUS)
@@ -1602,12 +1643,12 @@ static bool tdeckBallPending() {
     for (int i = 0; i < 4; i++) if (s_tbEdges[i] != s_tbSeen[i]) return true;
     const int step = g_ballEdgesPerStep ? g_ballEdgesPerStep : 1;
     return s_tdeckBackKey || s_tbPress || s_tbPressRaw || digitalRead(TB_PRESS) == LOW ||
-           s_tbAcc >= step || s_tbAcc <= -step;
+           abs(s_tbAccV) >= step || abs(s_tbAccH) >= step;
 }
 // Off the glass: nothing the ball did before the finger counts.
 static void tdeckBallForget() {
     for (int i = 0; i < 4; i++) s_tbSeen[i] = s_tbEdges[i];
-    s_tbAcc = 0;
+    s_tbAccV = s_tbAccH = 0;
 }
 static SmallKeys smallKeysRead() {
     SmallKeys k = {};
@@ -1621,20 +1662,30 @@ static SmallKeys smallKeysRead() {
         s_tbSeen[i] = e;
     }
     const int step = g_ballEdgesPerStep ? g_ballEdgesPerStep : 1;
-    const int fwd = d[1] + d[3], bwd = d[0] + d[2];
-    if (fwd || bwd) {
-        if (now - s_tbLastEdge > TB_ROLL_GAP_MS) s_tbAcc = 0;   // a new roll: the last one's leftovers don't count
+    if (d[0] || d[1] || d[2] || d[3]) {
+        if (now - s_tbLastEdge > TB_ROLL_GAP_MS) s_tbAccV = s_tbAccH = 0;   // a new roll: the last one's leftovers don't count
         s_tbLastEdge = now;
-        int acc = s_tbAcc + fwd - bwd;
         // A hard flick queues at most three steps, not a page of them.
-        if (acc > 3 * step) acc = 3 * step; else if (acc < -3 * step) acc = -3 * step;
-        s_tbAcc = (int16_t)acc;
-        if (g_ballTrace) Serial.printf("[ball] up %u down %u left %u right %u -> %d\n", d[0], d[1], d[2], d[3], acc);
+        const int cap = 3 * step;
+        s_tbAccV = (int16_t)constrain(s_tbAccV + (int)d[1] - (int)d[0], -cap, cap);
+        s_tbAccH = (int16_t)constrain(s_tbAccH + (int)d[3] - (int)d[2], -cap, cap);
+        if (g_ballTrace) Serial.printf("[ball] up %u down %u left %u right %u -> v %d h %d\n",
+                                       d[0], d[1], d[2], d[3], s_tbAccV, s_tbAccH);
     }
-    // One step a poll; the rest wait while a list step settles.
+    // One step a poll, along whichever way has gone further; the rest wait
+    // while a list step settles.
     if (!stickListBusy()) {
-        if (s_tbAcc >= step)       { k.next = true; s_tbAcc -= step; }
-        else if (s_tbAcc <= -step) { k.prev = true; s_tbAcc += step; }
+        const int av = abs(s_tbAccV), ah = abs(s_tbAccH);
+        if (av >= step && av >= ah) {
+            k.dir = s_tbAccV > 0 ? 2 : 1;
+            s_tbAccV += s_tbAccV > 0 ? -step : step;
+            s_tbAccH = 0;
+        } else if (ah >= step) {
+            k.dir = s_tbAccH > 0 ? 4 : 3;
+            s_tbAccH += s_tbAccH > 0 ? -step : step;
+            s_tbAccV = 0;
+        }
+        if (k.dir) { k.next = k.dir == 2 || k.dir == 4; k.prev = !k.next; }
     }
     const bool raw = digitalRead(TB_PRESS) == LOW;
     if (raw != s_tbPressRaw) { s_tbPressRaw = raw; s_tbPressAt = now; }
@@ -1649,7 +1700,7 @@ static SmallKeys smallKeysRead() {
 #if defined(TDECK_PLUS)
     // POCKET MODE: the press may be its own (held 2 s, or waking a dark
     // screen); then nothing else sees it, nor the ball rolled in the dark.
-    if (tdeckPocketBall(s_tbPress, s_tbPressAt, now)) { s_tbAcc = 0; return SmallKeys{}; }
+    if (tdeckPocketBall(s_tbPress, s_tbPressAt, now)) { s_tbAccV = s_tbAccH = 0; return SmallKeys{}; }
 #endif
     k.press = s_tbPress && !s_tbPressShowOnly;
     return k;
@@ -2212,6 +2263,30 @@ static uint8_t stickStops(StickPt* out, bool fresh = false) {
     return s_stickPtsN;
 }
 
+// The stop a key with a way to it lands on (SmallKeys::dir: 1 up, 2 down,
+// 3 left, 4 right): the nearest one that way, scored as the distance ahead
+// plus twice the distance off to the side, so the box straight above beats a
+// nearer one off to one side. Ones in a 60-degree-ish cone go first; only if
+// there are none does anything at all that way count, so no stop is left
+// out of reach. -1 when nothing is that way (the cursor stays put).
+static int stickDirStop(const StickPt* pts, uint8_t n, uint8_t from, uint8_t dir) {
+    if (from >= n || !dir) return -1;
+    const StickPt& c = pts[from];
+    int best = -1, bestWide = -1;
+    int32_t score = INT32_MAX, scoreWide = INT32_MAX;
+    for (uint8_t i = 0; i < n; i++) {
+        if (i == from) continue;
+        const int dx = pts[i].x - c.x, dy = pts[i].y - c.y;
+        const int ahead = dir == 1 ? -dy : dir == 2 ? dy : dir == 3 ? -dx : dx;
+        const int side  = abs(dir <= 2 ? dx : dy);
+        if (ahead < 8) continue;   // a row a few px off is not "that way"
+        const int32_t s = ahead + 2 * side;
+        if (side <= ahead * 2) { if (s < score) { score = s; best = i; } }
+        else if (s < scoreWide) { scoreWide = s; bestWide = i; }
+    }
+    return best >= 0 ? best : bestWide;
+}
+
 static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag
 #if defined(ESP32) && !defined(TWATCH_S3)
 static bool chargeModeOn();                 // below, with CHARGE MODE
@@ -2231,6 +2306,7 @@ static int      s_listPendId = -1;       // the edge row's id before the step
 static int16_t  s_listPendY = 0;         // ...and where it was
 static uint32_t s_listPendAt = 0;       // when the scroll was asked for
 static uint8_t  s_listPendTries = 0;
+static bool     s_listPendDir = false;   // asked for by a key with a way to it: see stickListSettle
 static const uint32_t LIST_SETTLE_MS = 150;   // several redraws: the hit tests read the last draw
 #if SQW_TRACKBALL
 static bool stickListBusy() { return s_listPend != 0; }
@@ -2253,16 +2329,21 @@ static bool stickListScroll(int delta) {
 }
 
 // Starts a list step if this press is one. False if it is an ordinary move.
-static bool stickListStep(bool down, const StickPt* pts, uint8_t n) {
+// `dir`: a key with a way to it (up or down). It still scrolls off the top
+// and bottom rows, but never jumps round the ends: from BACK, up is just the
+// row above it.
+static bool stickListStep(bool down, const StickPt* pts, uint8_t n, bool dir = false) {
     const uint8_t rows = s_stickRowsN;
     if (!stickIsList() || !rows || rows > n) return false;
     const uint8_t s = s_stickStop;
     int8_t pend = 0;
     if (down && s == rows - 1)      pend = 1;    // off the bottom row
     else if (!down && s == 0)       pend = -1;   // off the top row
+    else if (dir)                   return false;
     else if (down && s == n - 1)    pend = 2;    // past the last stop: to the top
     else if (!down && s == rows)    pend = -2;   // back from BACK: to the bottom
     if (!pend) return false;
+    s_listPendDir = dir;
     // The edge row as it is now: the hit tests follow the scroll at once,
     // so this has to be read before the list is moved.
     const StickPt& e = pts[pend > 0 ? rows - 1 : 0];
@@ -2302,6 +2383,13 @@ static bool stickListSettle(StickPt* pts, uint8_t& n) {
             return false;
         }
         s_stickStop = edge;
+    } else if (s_listPendDir && rows) {
+        // Already at its end, and the key has a way: whatever is that way
+        // from the edge row (LOG's bar or BACK below; a button above), or
+        // stay on the row.
+        const uint8_t edge = down ? rows - 1 : 0;
+        const int to = stickDirStop(pts, n, edge, down ? 2 : 1);
+        s_stickStop = to >= 0 ? (uint8_t)to : edge;
     } else {
         // The list was already at its end: on to BACK, or round to it.
         s_stickStop = down ? (rows < n ? rows : 0) : (uint8_t)(n - 1);
@@ -2471,6 +2559,13 @@ static TouchPoint stickPoll() {
         // A hidden cursor (only ever on the main screen) just reappears.
         // Everywhere else every press moves.
         if (!stickCursorShown(now)) {
+        } else if (keys.dir) {
+            // The way the ball or stick went: the stop that way on the screen.
+            const bool vert = keys.dir <= 2;
+            if (!(vert && stickListStep(keys.dir == 2, pts, n, true))) {
+                const int to = stickDirStop(pts, n, s_stickStop, keys.dir);
+                if (to >= 0) s_stickStop = (uint8_t)to;
+            }
         } else if (!stickListStep(keys.next, pts, n)) {
             s_stickStop = (uint8_t)((s_stickStop + (keys.next ? 1 : n - 1)) % n);
         }
@@ -6616,6 +6711,11 @@ void setup() {
     // orientation (see screenRotation's own comment above) -- only
     // boards that can actually rotate restore a saved orientation.
     screenRotation = Settings::rotation();
+#elif defined(SQW_FIXED_LANDSCAPE)
+    // The Tab5 and the CrowPanel 7: always 0, whatever was saved (see
+    // SQW_FIXED_LANDSCAPE). At 0 the touch fit is a plain divide by the
+    // panel scale; at 1 it turned already-landscape readings again.
+    screenRotation = 0;
 #endif
     // Landscape (320 wide × 240 tall) — the CYD's natural orientation
     // with the ST7789 driver. The 0xC2 unlock that was here was for
@@ -7264,6 +7364,12 @@ void setup() {
                  (unsigned)st.used_entries, (unsigned)st.free_entries,
                  s_calRanThisBoot ? "RAN this boot" : "skipped", (unsigned)s_healCount);
         Serial.printf("[boot] %s\n", g_bootRadioLine);
+    }
+#endif
+#if defined(SENSE_CYD_APP)
+    if (Settings::sensing() && senseNeedsNoBle()) {
+        s_senseNoBleBoot = true;
+        DetectionEngine::skipBleThisBoot();
     }
 #endif
     engine.init();
@@ -8417,6 +8523,10 @@ static void chargeBacklight(uint8_t duty) {
     Tab5Panel::backlight(duty);
 #elif defined(WAVESHARE_C5)
     WsC5::setBacklight(duty);
+#elif defined(TDECK_PLUS)
+    // The pulse-counting driver, not a PWM channel: the ledcWrite()s below
+    // reached nothing here, so CHARGE MODE never dimmed or darkened a T-Deck.
+    tdeckBacklight(duty);
 #else
     ledcWrite(BL_CH_ORIG, duty);
     ledcWrite(BL_CH_CAP,  duty);
@@ -9034,7 +9144,19 @@ void loop() {
         }
 #endif
         const bool want = state == AppState::SENSING && millis() > 8000;
+        // A boot without Bluetooth that is not (or no longer) in HUMAN
+        // SENSING -- one that came up locked, say: Bluetooth back after a minute.
+        if (s_senseNoBleBoot && state != AppState::SENSING && !senseCydRunning() && millis() > 60000) {
+            Settings::setSensing(false);
+            senseRestart("with Bluetooth: not sensing");
+        }
         if (want && !senseCydRunning()) {
+            // Opening on a boot that has Bluetooth, on a board that needs it
+            // gone (#175): remember the screen and restart without it.
+            if (!s_senseNoBleBoot && senseNeedsNoBle() && DetectionEngine::bleUp()) {
+                Settings::setSensing(true);
+                senseRestart("without Bluetooth: HUMAN SENSING needs the heap");
+            }
             // Remembered (NVS), so a board switched off in SENSING boots back
             // into it (the boot screen's exit). Cleared below
             // when the screen is left any way but a power cut.
@@ -9074,6 +9196,8 @@ void loop() {
             if (Settings::sensing()) Settings::setSensing(false);
             senseCydStop();
             SenseStore::end();
+            // Bluetooth was never started this boot: the detector needs it back.
+            if (s_senseNoBleBoot) senseRestart("with Bluetooth");
             engine.stopUpdateRadio();
             Serial.println("[sense] detector back on");
         }
@@ -9688,6 +9812,11 @@ void loop() {
         // title bar's middle where the pill lives. The pill is only ever drawn
         // while a target is set, so this gives up nothing the rest of the time.
         !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&
+        // ...nor on TERMINAL MODE's windows, whose TIME heading sits inside
+        // that box: off the glyph itself (and a few px round it), a touch on
+        // a window is the window's.
+        !(state == AppState::CLEAR && Settings::boringMode() && uiTerminalWindowAt(tp.x, tp.y) &&
+          (tp.x >= Theme::TITLE_ICON_W + 4 || tp.y >= Theme::TITLE_ICON_BAND_H + 4)) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
         lastTouch = now;
         if (state == AppState::STATUS_LIGHT) {

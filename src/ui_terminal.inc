@@ -618,6 +618,13 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
     s_tmDrawn = true;
 }
 
+// Whether one of the windows is under this point, as drawn last.
+bool uiTerminalWindowAt(int x, int y) {
+    if (!s_tmDrawn || !Settings::boringMode()) return false;
+    for (int i = 0; i < 4; i++) if (s_tmWin[i].in(x, y)) return true;
+    return false;
+}
+
 // Touches that land on a window. Claims the whole gesture from a press inside
 // one: drag the log to scroll it, tap a row to pick it (again to let go), tap
 // the arrows / track / NOW pill, tap any window to bring its title up.

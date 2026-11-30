@@ -22,22 +22,13 @@ const OuiEntry kOuiTable[] = {
     {{0x00, 0x1D, 0x96}, "WatchGuard",   DetectionType::AXON,       Confidence::MED_CONF},
     {{0x00, 0x23, 0xBD}, "DigitalAlly",  DetectionType::AXON,       Confidence::MED_CONF},
 
-    // ---- In-vehicle routers (2026-11-20) ----
-    // The two makers whose rugged routers sit in most North American patrol
-    // cars (Cradlepoint IBR/R-series, Sierra Wireless AirLink MG/MP/XR), on
-    // their own IEEE blocks. Filed under AXON, the LE-equipment type, at
-    // LOW with the maker as the label: buses, ambulances and utility trucks
-    // carry the same boxes, so a hit means "a fleet vehicle's router", not
-    // "police". Neither maker documents a default hotspot name for the
-    // current models, so there is no SSID row.
-    {{0x00, 0x30, 0x44}, "Cradlepoint",  DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x00, 0xE0, 0x1C}, "Cradlepoint",  DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x00, 0xA0, 0xD5}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x28, 0xA3, 0x31}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x50, 0x13, 0x9D}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x64, 0xCE, 0x6E}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x84, 0xDB, 0x2F}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0xCC, 0x93, 0x4A}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
+    // In-vehicle routers (Cradlepoint 00:30:44 / 00:E0:1C, Sierra Wireless
+    // AirLink 00:A0:D5 / 28:A3:31 / 50:13:9D / 64:CE:6E / 84:DB:2F /
+    // CC:93:4A) were here from 2026-11-20, filed under AXON. Taken out
+    // 2026-11-30 (issue #167): in one user's log 40 of 45 AXON rows were
+    // these routers -- buses, ambulances, shops -- and the screens, alerts and
+    // counts all called them body cameras. They come back under a type of
+    // their own (FLEET ROUTER), not this one.
 
     // ---- ShotSpotter / SoundThinking gunshot sensors ----
     // ShotSpotter, Inc.'s own block (IEEE MA-L). Filed with Raven, the other
