@@ -990,6 +990,10 @@ SquachWatch-CYD/
   (MIT).
 - Axon / skimmer / SSID prefix data: compiled with assistance from
   Gemini (Google), expanded against public sources.
+- 178 camera and glasses makers' OUIs, four camera company IDs and the
+  HeyCyan glasses UUID: based on MaxIntel Scout by Ned Walsch,
+  maxintel.org (MIT).
+- Seeed Studio Wio Tracker L2 Pro port (PR #170): **valleytechsolutions**.
 - AirTag manufacturer-data format: public Apple FindMy spec. The AirTag
   payload check is ported from [nyanBOX](https://github.com/jbohack/nyanBOX)
   by **jbohack** (MIT).
