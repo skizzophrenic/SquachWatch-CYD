@@ -10,6 +10,10 @@
 #endif
 #include <Wire.h>
 #include <TFT_eSPI.h>
+#if defined(CORES3)
+#include "cores3_display.h"
+#include "cores3_board.h"
+#endif
 #include "sound.h"          // the Freenove S3 speaker; no-ops everywhere else
 #include "shake.h"          // the small boards' BMI270; no-ops everywhere else
 // The software "hold BOOT to power off" feature (cbdPowerOff) deep-sleeps the
@@ -712,6 +716,8 @@ CrowPanelTFT        tft;
 // Likewise not a TFT_eSPI: a MIPI-DSI panel driven by M5GFX, wearing the
 // library's interface for the same reason -- see tab5_display.h.
 Tab5TFT             tft;
+#elif defined(CORES3)
+CoreS3Display       tft;
 #elif defined(FREENOVE_S3_35)
 // Likewise not a TFT_eSPI: an ST77922 on a four-lane QSPI bus, wearing the
 // library's interface for the same reason -- see st77922_display.h.
@@ -916,6 +922,9 @@ static uint8_t madctlRotationBits(uint8_t rotation) {
 // setRotation(), since the rotation-dependent bits above have to be
 // reissued alongside it either way.
 static void applyColorOrder() {
+#if defined(CORES3)
+    tft.swapRedBlue(Settings::rgbSwapped());
+#else
 #ifdef TFT_RGB_ORDER
     bool baselineBgr = (TFT_RGB_ORDER != TFT_RGB);
 #else
@@ -925,6 +934,7 @@ static void applyColorOrder() {
     uint8_t bits = madctlRotationBits(screenRotation) | (wantBgr ? MADCTL_BGR : 0);
     tft.writecommand(MADCTL_CMD);
     tft.writedata(bits);
+#endif
 }
 
 // ---- Touch helpers ----
@@ -960,6 +970,9 @@ static uint16_t CAP_NY_MIN = St77922Touch::NY_MIN, CAP_NY_MAX = St77922Touch::NY
 // five-target calibration still runs on first boot.
 static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = 239;
 static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 319;
+#elif defined(CORES3)
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = 240;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 320;
 #elif defined(MEOWKIT)
 // The FT6336 reports the panel's own 240x320 pixels in its native portrait
 // frame (register X across the short side, Y down the long one), the same
@@ -2986,7 +2999,9 @@ static bool rawReadFiltered(int16_t& a, int16_t& b) {
 // The one reader pollTouch(), the calibration and the diagnostics screen all
 // use, so what the calibration measures is exactly what touch then reads.
 static bool readTouchRaw(int16_t& a, int16_t& b) {
-#if defined(SQW_SMALL)
+#if defined(CORES3)
+    return usingCapTouch && tft.readTouch(a, b);
+#elif defined(SQW_SMALL)
     (void)a; (void)b;
     return false;   // no touch panel at all: the buttons drive it
 #elif defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS)
@@ -3346,6 +3361,8 @@ static void applyBrightness() {
     // takes a bare I2C command byte on an inverted scale. CrowBL::set()
     // keeps the firmware's own 0..255-with-255-brightest convention.
     CrowBL::set(duty);
+#elif defined(CORES3)
+    tft.brightness(duty);
 #elif defined(TAB5)
     // M5GFX's brightness: the backlight is a PWM pin it owns.
     Tab5Panel::backlight(duty);
@@ -5360,7 +5377,14 @@ static void sticksPowerUp() {
 }
 #endif
 
-#if defined(MEOWKIT)
+#if defined(CORES3)
+void boardBatteryLine(char* out, size_t n) {
+    uint8_t pct;
+    bool charging;
+    if (CoreS3::battery(pct, charging)) snprintf(out, n, "%u%%%s", pct, charging ? " charging" : "");
+    else snprintf(out, n, "unavailable");
+}
+#elif defined(MEOWKIT)
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
@@ -6619,7 +6643,9 @@ void setup() {
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
-#if defined(SQW_S3)
+#if defined(CORES3)
+    // M5GFX brings up the AXP2101 backlight rail with the LCD.
+#elif defined(SQW_S3)
     // GPIO27 and GPIO32 are the S3's PSRAM lines: touching either hangs the
     // chip until the watchdog reboots it. Both S3 boards' backlight is GPIO45.
     pinMode(BL_PIN_S3, OUTPUT); digitalWrite(BL_PIN_S3, HIGH);
@@ -6769,7 +6795,7 @@ void setup() {
 #if defined(CROWPANEL7)
     // No LEDC at all: the backlight is an I2C command byte. Claiming channels
     // here would only take them away from something that has a pin.
-#elif defined(TAB5)
+#elif defined(TAB5) || defined(CORES3)
     // No LEDC here either: M5GFX set the backlight's PWM up with the panel.
 #elif defined(TDECK_PLUS)
     // No LEDC: GPIO42 is a pulse-counting 16-step driver, and a PWM on it
@@ -6851,6 +6877,8 @@ void setup() {
         // browned the Phantom out into a second boot.
 #if defined(CROWPANEL7)
         CrowBL::set(24);
+#elif defined(CORES3)
+        tft.brightness(24);
 #elif defined(TAB5)
         Tab5Panel::backlight(24);
 #elif defined(TDECK_PLUS)
@@ -7112,6 +7140,10 @@ void setup() {
     uiClearSetBatterySource(boardBatteryState);
     Sound::begin();                       // the codec is on the touch bus, now up
     Serial.printf("[power] boot: %s, wake cause %d\n", resetReasonName(), (int)(s_wokeFromOff ? s_offWakeCause : esp_sleep_get_wakeup_cause()));
+#elif defined(CORES3)
+    usingCapTouch = tft.hasTouch();
+    uiClearSetBatterySource(CoreS3::battery);
+    Sound::begin();
 #elif defined(FREENOVE_S3)
     // The Freenove S3 2.8"'s FT6336, on I2C SDA 16 / SCL 15 at 0x38, reset on
     // GPIO18 (active low). The ES8311 codec shares the bus at 0x18. FNK0104A
@@ -7188,7 +7220,7 @@ void setup() {
         uint32_t windowStart = millis();
         while (millis() - windowStart < 1200) {
             int16_t a, b;
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(CORES3)
             // The GT911 (and the ST77922's touch, and the Waveshare C5's
             // FT6336) is neither of the two below; the two-way dispatch polled
             // a capacitive controller that is not on this bus, a hundred bus
@@ -7247,7 +7279,7 @@ void setup() {
     // injected against the compiled-in ranges -- a calibration screen would
     // just sit there waiting for a finger.
     initTouchFit();
-#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !defined(FREENOVE_S3_35) && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
+#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !defined(FREENOVE_S3_35) && !defined(TAB5) && !defined(MEOWKIT) && !defined(CORES3)   // nothing to calibrate on a stick with no touch
     if (s_calSource != CalSource::SAVED) {
         Serial.println("Touch: no five-target calibration yet -- running it now.");
         runTouchCalibration();
@@ -7299,6 +7331,8 @@ void setup() {
     // is the one large load that nobody misses for a second at boot.
 #if defined(CROWPANEL7)
     CrowBL::set(24);
+#elif defined(CORES3)
+    tft.brightness(24);
 #elif defined(TAB5)
     Tab5Panel::backlight(24);
 #elif defined(TDECK_PLUS)
@@ -7597,6 +7631,8 @@ static inline void pushFrame(int x, int y) {
     // the 8->16 bit conversion on the way. It declines only if the panel
     // never came up, in which case there is nowhere to put the frame at all.
     CrowBlit::push(frame.buf(), frame.bufW(), frame.bufH(), x, y);
+#elif defined(CORES3)
+    tft.pushFrame(frame.buf(), frame.bufW(), frame.bufH(), x, y);
 #elif defined(TAB5)
     // Same shape: the framebuffer is memory and Tab5Blit writes the changed
     // columns into it, turned landscape and doubled on the way.
@@ -8519,6 +8555,8 @@ static uint32_t s_chargeAt = 0, s_chargeLitAt = 0, s_chargeLitUntil = 0, s_charg
 static void chargeBacklight(uint8_t duty) {
 #if defined(CROWPANEL7)
     CrowBL::set(duty);
+#elif defined(CORES3)
+    tft.brightness(duty);
 #elif defined(TAB5)
     Tab5Panel::backlight(duty);
 #elif defined(WAVESHARE_C5)
@@ -8910,7 +8948,7 @@ void loop() {
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(CORES3)
     // The speaker's housekeeping: hushed while the saver has the screen
     // dimmed; a chime for a squad message that just landed (once per
     // message, by its arrival time); and the console's SOUND commands.
@@ -12893,6 +12931,8 @@ void loop() {
             info.usingCapTouch = usingCapTouch;
 #if defined(CROWPANEL7)
             info.boardName = "CrowPanel 7";
+#elif defined(CORES3)
+            info.boardName = "M5Stack CoreS3";
 #elif defined(TAB5)
             info.boardName = "Tab5 LAB";
 #elif defined(TOUCH_ON_DISPLAY_BUS)
