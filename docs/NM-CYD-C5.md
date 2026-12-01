@@ -132,13 +132,24 @@ check that SPECTRUM and MOTION respond. The owner reports that Human
 Sensing works on their NM-CYD-C5; CSI rates, 5 GHz behavior, and motion
 accuracy have not been measured.
 
+The build also includes the experimental **SCOPE**, **SNEAK**, and
+**VITALS** pages: swipe across the sensing screen to switch pages. SCOPE
+listens to other transmitters on the joined channel and shows up to three
+extra paths alongside the router. SNEAK is a timed motion-avoidance game.
+VITALS estimates breathing from the router's 8-bit CSI readings; it is
+not a medical device. The C5 uses a 53-tone LLTF layout, so VITALS reads
+its 50 data tones separately from the ESP32/S3 layout. The owner has
+confirmed only the base SENSING page on hardware; these three pages
+still need on-board validation.
+
 ## Validation
 
 A box under "Confirmed on the board" is only ticked from the board itself.
 It is on the web flasher as a BETA. HUMAN SENSING is compiled for the
-NM-CYD-C5, and its owner reports it working on a physical unit. CSI
-readings and motion accuracy still need controlled measurement; the
-other ESP32-C5 boards do not have this page.
+NM-CYD-C5, and its owner reports the base page working on a physical
+unit. SCOPE, SNEAK, and VITALS are compiled but have not been tested on
+this board; CSI readings and motion accuracy still need controlled
+measurement. Other ESP32-C5 boards do not yet have Human Sensing.
 
 ### Built, not yet run on hardware
 - [x] `pio run -e nm-cyd-c5` links a valid ESP32-C5 image
