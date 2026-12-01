@@ -15,12 +15,18 @@
 // the library, and extra_script.py adds the dispatch line for this env.
 #pragma once
 
+#ifdef DIYMALLS_P443
+#define USER_SETUP_INFO "SquachWatch / JC4880P443C / ST7701 DSI"
+#else
 #define USER_SETUP_INFO "SquachWatch / M5Stack Tab5 / MIPI-DSI via M5GFX"
+
+#endif
 
 // A driver has to be named for the library to compile; nothing is sent to it.
 #define ST7789_DRIVER
-#define TFT_WIDTH   640
-#define TFT_HEIGHT  360
+#include "tab5_board.h"
+#define TFT_WIDTH TAB5_LOGICAL_W
+#define TFT_HEIGHT TAB5_LOGICAL_H
 
 #define TFT_MISO  -1
 #define TFT_MOSI  -1
