@@ -16,9 +16,10 @@
 // the plate sits flat on the inside of the wall, its two holes over printed
 // pegs. SS12D00 (plain body): drops into a holder built up from the floor.
 //
-// GPS build: the patch antenna stands on edge against the inside of the right
-// end wall, face out, between two guides; the GPS board lies on the floor
-// beside the speaker, and the battery lies on top of the two.
+// GPS build: the patch antenna lies face-up in a pod (the antenna bulge) on the
+// plain right end, under the lid, with the old end wall as a divider between it
+// and the board, so the screen and radio aren't over it. The GPS board lies on
+// the floor at the right end, and the battery lies on top of it and the speaker.
 //
 // Numbers are from the board's outline drawing (LCDWIKI ES3C28P spec, fig 5.1,
 // in Freenove's repo under Datasheet/ES3C28P_ES2N28P_Specification_V1.0.pdf).
@@ -74,7 +75,7 @@ sw_fit = 0.25;
 sw_recess = 1.0;    // outside recess round the slot; thins the wall the lever reaches through
 sw_end = "usb";     // [usb, right]
 sw_y = 25;          // centred on the end
-sw_label = "PWR";   // engraved above the switch; "" for none
+sw_label = "PWR";   // engraved below the switch (above it clips the USB-C recess); "" for none
 
 /* [SS12F15: check the hole spacing with calipers] */
 f_plate_l = 19.59;  // mounting plate, ears included (measured)
@@ -117,10 +118,15 @@ spk_x = spk_across ? spk_w : spk_l;
 spk_y = spk_across ? spk_l : spk_w;
 
 /* [GPS and battery] */
-// "end": antenna on edge against the right end wall, face out (sees half the
-// sky lying flat, all of it with that end up). "floor": face down on the floor
-// with the GPS board on its back (sees out the back only)
-ant_mount = "end";  // [end, floor]
+// "pod": face-up in a bulge on the right end, beside the board rather than
+// under it, behind a divider wall (sees the whole sky lying screen-up).
+// "end": on edge against the right end wall inside the main case, face out
+// (half the sky). "floor": face down on the floor with the GPS board on its
+// back (sees out the back only)
+ant_mount = "pod";  // [pod, end, floor]
+pod_r = 4;          // pod's outside corner radius
+pod_fillet = 3;     // fillet where the pod meets the case
+pod_label = "GPS";  // engraved on the lid over the pod; "" for none
 bat = [66.1, 36.38, 10.05];        // LiPo, flat on top of the floor layer
 ant = [25.25, 25.25, 8.37];        // ceramic patch: width, height, thickness
 gps_pcb = [26.18, 35.64, 3.59];    // GPS board (x, y, t)
@@ -157,8 +163,9 @@ out_l = cav_l + 2 * wall; out_w = cav_w + 2 * wall;
 out_y1 = out_y0 + out_w;
 
 ant_end = gps && ant_mount == "end";
+ant_pod = gps && ant_mount == "pod";
 // floor layer under the battery: speaker, GPS board (and the antenna, floor-mounted)
-low_layer = max(speaker ? spk_d : 0, gps_pcb[2] + (ant_end ? 0 : ant[2]));
+low_layer = max(speaker ? spk_d : 0, gps_pcb[2] + (gps && ant_mount == "floor" ? ant[2] : 0));
 z_bat = floor_t + low_layer + 0.5;              // battery underside
 gps_clear = max(low_layer + 0.5 + bat[2] + 0.5 + back_parts,
                 ant_end ? ant[0] + 0.3 + ant_over : 0);
@@ -166,14 +173,29 @@ z_pcb_bot = floor_t + (gps ? gps_clear : back_clear);
 // right end: antenna face on the wall's inside, guides either side of it
 ant_x0 = pcb_l + end_fit - ant[2] - 0.3;       // antenna's back face
 ant_guide_h = low_layer;   // the battery overhangs the guides
-// battery: up against the antenna (end mount), clear of the switch lugs at the
-// USB end; or centred under the board
-bat_center = [ant_end ? ant_x0 - 0.5 - bat[0] / 2 : 43.5, 25];
-gps_pcb_center = ant_end ? [57.5, 25] : gps_center;
+// battery: up against the antenna (end mount) or the right-hand posts (pod),
+// clear of the switch lugs at the USB end; or centred under the board
+bat_center = [ant_end ? ant_x0 - 0.5 - bat[0] / 2
+            : ant_pod ? holes[1][0] - 3.25 - 0.5 - bat[0] / 2 : 43.5, 25];
+// pod: board lengthwise against the divider, between the right-hand posts,
+// with its antenna socket next to the cable slot
+gps_pcb_center = ant_end ? [57.5, 25]
+               : ant_pod ? [pcb_l + end_fit - 0.5 - gps_pcb[1] / 2, 25] : gps_center;
+gps_pcb_size = ant_pod ? [gps_pcb[1], gps_pcb[0], gps_pcb[2]] : gps_pcb;
 z_pcb_top = z_pcb_bot + pcb_t;
 z_glass = z_pcb_top + stack;
 tub_h = z_glass;
 step = skirt_t + bezel_fit;
+
+// antenna pod past the right end wall, which becomes the divider. Square
+// cavity; the antenna rests face-up on a ledge round it, 0.3 under the lid
+pod_in = ant[0] + 0.8;
+pod_x0 = pcb_l + end_fit + wall;          // cavity, past the divider
+pod_x1 = pod_x0 + pod_in;
+pod_ow = pod_in + 2 * wall;
+ant_z = z_glass - 0.3 - ant[2];           // antenna underside
+pod_ledge = 1.6;                          // 1.2 under the antenna's edge
+slot_w = 4;                               // cable slot through the divider
 
 z_usb = z_pcb_bot - 1.6;
 z_io = z_pcb_bot - 1.6;
@@ -203,15 +225,27 @@ sw_blk_y = sw_pk_l + 2 * 1.4;
 sw_blk_d = sw_pk_d + 1.2;
 sw_blk_top = sw_z + sw_h / 2;
 
-if (sw_on && !sw_usb && ant_end)
+// right end of the outside (the pod's end, with the pod)
+out_x1 = ant_pod ? pod_x1 + wall : out_x0 + out_l;
+
+if (sw_on && !sw_usb && (ant_end || ant_pod))
     echo("WARNING: the power switch and the GPS antenna are both at the right end; set sw_end = usb");
 
-echo(str("Case: ", out_l, " x ", out_w, " x ", z_glass + bezel_t, " mm"));
+echo(str("Case: ", out_x1 - out_x0, " x ", out_w, " x ", z_glass + bezel_t, " mm"));
 
 module rr2d(w, h, r) offset(r = r) offset(delta = -r) square([w, h]);
-module outer2d(inset = 0)
+module main2d(inset = 0)
     translate([out_x0 + inset, out_y0 + inset])
         rr2d(out_l - 2 * inset, out_w - 2 * inset, max(0.5, pcb_r + fit + wall - inset));
+// case outline, with the pod filleted onto the right end
+module outer2d(inset = 0)
+    if (!ant_pod) main2d(inset);
+    else offset(delta = -inset) offset(r = -pod_fillet) offset(delta = pod_fillet) union() {
+        main2d();
+        translate([pod_x0 - 8, 25 - pod_ow / 2]) rr2d(out_x1 - pod_x0 + 8, pod_ow, pod_r);
+    }
+module pod2d(inset = 0)
+    translate([pod_x0 + inset, 25 - pod_in / 2 + inset]) rr2d(pod_in - 2 * inset, pod_in - 2 * inset, 1);
 module cav2d() translate([cav_x0, cav_y0]) rr2d(cav_l, cav_w, pcb_r + fit);
 module win2d(grow = 0) {
     m = window_margin + grow;
@@ -234,6 +268,7 @@ module back() {
                     linear_extrude(tub_h) outer2d(step);
                 }
                 translate([0, 0, floor_t]) linear_extrude(tub_h) cav2d();
+                if (ant_pod) translate([0, 0, floor_t]) linear_extrude(tub_h) pod2d();
             }
             for (h = holes) translate([h[0], h[1], floor_t - eps]) {
                 cylinder(d = 6.5, h = z_pcb_bot - floor_t + eps);
@@ -248,6 +283,7 @@ module back() {
             if (speaker) locator(spk_center, spk_x, spk_y);
             if (gps && !ant_end) locator(gps_center, ant[0], ant[1]);
             if (ant_end) antenna_guides();
+            if (ant_pod) antenna_ledge();
             if (sw_on) sw_place() switch_holder();
         }
 
@@ -289,8 +325,22 @@ module back() {
 
         if (speaker) grille();
         if (sw_on) sw_place() switch_cuts();
+        // antenna cable through the divider; open at the top so the plug drops in
+        if (ant_pod) translate([pod_x0 - wall - 1, 25 - slot_w / 2, floor_t + 2])
+            cube([wall + 1 + pod_ledge + 0.1, slot_w, tub_h]);
     }
 }
+
+// ledge round the pod's cavity for the antenna to sit on, 45 degrees underneath
+// so it prints without supports
+module antenna_ledge()
+    difference() {
+        translate([0, 0, ant_z - pod_ledge]) linear_extrude(pod_ledge) offset(delta = eps) pod2d();
+        hull() {
+            translate([0, 0, ant_z - pod_ledge - eps]) linear_extrude(eps) pod2d();
+            translate([0, 0, ant_z]) linear_extrude(eps) pod2d(pod_ledge);
+        }
+    }
 
 // the switch is modelled at the right end; mirror it to the USB-C end
 module sw_place()
@@ -332,7 +382,7 @@ module switch_cuts() {
     port_x(sw_y, sw_z, sw_slot_w, sw_slot_h, sw_x_in - 1, sw_x_out + 1, 0.5);
     port_x(sw_y, sw_z, sw_slot_w + 6, sw_slot_h + 4.5, sw_x_out - sw_recess, sw_x_out + 1, 1.5);
     if (sw_label != "")
-        translate([sw_x_out - 0.4, sw_y, sw_z + (sw_slot_h + 4.5) / 2 + 2.2])
+        translate([sw_x_out - 0.4, sw_y, sw_z - (sw_slot_h + 4.5) / 2 - 2.2])
             rotate([90, 0, 90]) linear_extrude(1) mirror([sw_usb ? 1 : 0, 0])
                 text(sw_label, size = 2.4, halign = "center", valign = "center",
                      font = "Liberation Sans:style=Bold");
@@ -374,9 +424,14 @@ module bezel() {
                 cylinder(d = 5.6, h = z_glass - z_pcb_top);
             crush_ribs();
         }
-        // pry notch on the plain right end, for getting the lid off
-        translate([out_x0 + out_l - skirt_t - 1, out_y0 + out_w / 2 - 5, z_glass - skirt_h - 1])
+        // pry notch on the plain right end (the pod's end), for getting the lid off
+        translate([out_x1 - skirt_t - 1, out_y0 + out_w / 2 - 5, z_glass - skirt_h - 1])
             cube([skirt_t + 2, 10, 2.2]);
+        // label over the antenna, engraved in the face (printed face-down)
+        if (ant_pod && pod_label != "")
+            translate([pod_x0 + pod_in / 2, 25, z_glass + bezel_t - 0.4]) linear_extrude(1)
+                text(pod_label, size = 4, halign = "center", valign = "center",
+                     font = "Liberation Sans:style=Bold");
         hull() {
             translate([0, 0, z_glass - eps]) linear_extrude(eps) win2d(0);
             translate([0, 0, z_glass + bezel_t]) linear_extrude(eps * 2) win2d(bezel_t * 0.8);
@@ -399,8 +454,12 @@ module crush_ribs() {
     for (f = [1 / 3, 2 / 3]) {               // short ends
         y = iy0 + (iy1 - iy0) * f;
         translate([ix0 - eps, y - 0.5, z0]) cube([rh + eps, 1, z_glass - z0 + eps]);
-        translate([ix1 - rh, y - 0.5, z0]) cube([rh + eps, 1, z_glass - z0 + eps]);
+        if (!ant_pod) translate([ix1 - rh, y - 0.5, z0]) cube([rh + eps, 1, z_glass - z0 + eps]);
     }
+    // with the pod, the right-end ribs are on the pod's end, either side of the notch
+    if (ant_pod) for (s = [-1, 1])
+        translate([out_x1 - skirt_t - rh, 25 + s * pod_in / 4 - 0.5, z0])
+            cube([rh + eps, 1, z_glass - z0 + eps]);
 }
 
 // ---------------- mock board for the assembly view ----------------
@@ -416,12 +475,15 @@ module board() {
         cube([spk_x, spk_y, spk_d]);
     if (ant_end) color("#d8c9a0") translate([ant_x0, 25 - ant[1] / 2, floor_t])
         cube([ant[2], ant[1], ant[0]]);
+    else if (ant_pod) color("#d8c9a0") translate([pod_x0 + 0.4, 25 - ant[1] / 2, ant_z])
+        cube([ant[0], ant[1], ant[2]]);
     else if (gps) color("#d8c9a0") translate([gps_center[0] - ant[0] / 2, gps_center[1] - ant[1] / 2, floor_t])
         cube(ant);
     if (gps) {
-        color("#2e7d32") translate([gps_pcb_center[0] - gps_pcb[0] / 2, gps_pcb_center[1] - gps_pcb[1] / 2,
-                                    floor_t + (ant_end ? 0 : ant[2])])
-            cube(gps_pcb);
+        color("#2e7d32") translate([gps_pcb_center[0] - gps_pcb_size[0] / 2,
+                                    gps_pcb_center[1] - gps_pcb_size[1] / 2,
+                                    floor_t + (ant_mount == "floor" ? ant[2] : 0)])
+            cube(gps_pcb_size);
         color("#9aa4ad") translate([bat_center[0] - bat[0] / 2, bat_center[1] - bat[1] / 2, z_bat])
             cube(bat);
     }
@@ -452,8 +514,19 @@ else if (part == "print") {        // tub + lid as two separate pieces
     translate([0, 2 * out_y1 + 8, 0]) bezel_print();
 }
 else if (part == "inside") {      // tub with its front wall cut away, parts in
-    color("#e8e2d0") difference() { back(); translate([-10, -10, -1]) cube([120, 14, 80]); }
-    intersection() { board(); translate([-10, -10, 0]) cube([120, 80, z_pcb_bot - eps]); }
+    color("#e8e2d0") difference() {
+        back();
+        translate([-10, -10, -1]) cube([150, 14, 80]);
+        // and the pod's front wall
+        if (ant_pod) translate([pod_x0 - wall - eps, -10, -1]) cube([50, 10 + 25 - pod_in / 2 + eps, 80]);
+    }
+    intersection() {
+        board();
+        union() {
+            translate([-10, -10, 0]) cube([150, 80, z_pcb_bot - eps]);
+            if (ant_pod) translate([pod_x0 - eps, -10, 0]) cube([50, 80, 80]);   // the antenna
+        }
+    }
 }
 else {
     color("#e8e2d0") back();
