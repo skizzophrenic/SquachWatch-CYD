@@ -52,17 +52,17 @@ env.Append(BUILD_FLAGS=["-fno-exceptions"])
 if not any("CORE_DEBUG_LEVEL" in str(f) for f in env.get("BUILD_FLAGS", [])):
     env.Append(BUILD_FLAGS=["-DCORE_DEBUG_LEVEL=0"])
 
-# HUMAN SENSING (SETTINGS > HUMAN SENSING, src/sense_cyd/) in every build for
-# an ESP32 or an ESP32-S3: the shipping boards, their variants and the bench
-# builds that run the app. Not the ESP32-C5 boards (their radio's channel-state
-# calls differ: a port of its own) and not the Tab5 (no radio of its own), nor
-# the CrowPanel and Tab5 bench builds that have no app. It costs ~33 KB of
-# flash and ~0.3 KB of fixed RAM; its ~8.5 KB of buffers come from the heap
-# only while the screen is open (v1.42.0 had them fixed, and CYDs short of
-# heap went deaf).
+# HUMAN SENSING (SETTINGS > HUMAN SENSING, src/sense_cyd/) in every ESP32
+# and ESP32-S3 app build, and the NM-CYD-C5's 8-bit LLTF build. The other
+# ESP32-C5 boards are not yet enabled; the Tab5 senses on its C6 instead.
+# Bench builds without the app stay excluded. It costs ~33 KB of flash and
+# ~0.3 KB fixed RAM; its buffers come from the heap only while the screen
+# is open (v1.42.0 had them fixed, and CYDs short of heap went deaf).
 _SENSE_SKIP = ("crowpanel7-paneltest", "crowpanel7-probe", "crowpanel7-touchtrace", "crowpanel7-native")
 if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s3") and env["PIOENV"] not in _SENSE_SKIP \
         and not env["PIOENV"].startswith("tab5"):
+    env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
+elif env["PIOENV"] == "nm-cyd-c5":
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 # The Tab5 (ESP32-P4) senses through its C6 radio (src/sense_cyd/sense_tab5.cpp);
 # its bench envs (tab5-paneltest, tab5-radiotest) stay without it.
