@@ -30,7 +30,7 @@ bool CsiVitals::begin() {
 
 void CsiVitals::reset() {
   tones_ = 0; accN_ = 0; started_ = false; haveLast_ = false; meanN_ = 0;
-  head_ = count_ = sinceFit_ = 0; fitted_ = false; q_ = 0;
+  head_ = count_ = sinceFit_ = 0; fitted_ = false; q_ = 0; off1_ = off2_ = 0;
   memset(acc_, 0, sizeof acc_); memset(mean_, 0, sizeof mean_);
   memset(v1_, 0, sizeof v1_); memset(v2_, 0, sizeof v2_);
 }
@@ -102,9 +102,29 @@ bool CsiVitals::push(const float* x, int T, float& c1, float& c2, uint8_t& q) {
   float* row = win_ + (size_t)head_ * kMaxTones;
   for (int i = 0; i < T; i++) { mean_[i] += (x[i] - mean_[i]) * a; row[i] = x[i] - mean_[i]; }
   head_ = (head_ + 1) % kWindow; if (count_ < kWindow) count_++;
-  if (++sinceFit_ >= kRefitFrames && count_ >= 100) { sinceFit_ = 0; fit(); }
+  if (++sinceFit_ >= kRefitFrames && count_ >= 100) {
+    sinceFit_ = 0;
+    // A refit turns the directions a little, and the projection stepped by
+    // that much at once: a jump every 2 s, the strongest line in the
+    // spectrum (0.5 Hz, read as 30 breaths a minute against 9.5 counted by
+    // hand on the Marauder V8, 2026-11-26). The step is carried as an offset
+    // instead, so the signal stays continuous, and the offset fades out.
+    float o1 = 0, o2 = 0;
+    const bool was = fitted_;
+    if (was) for (int i = 0; i < T; i++) { o1 += row[i] * v1_[i]; o2 += row[i] * v2_[i]; }
+    fit();
+    if (was && fitted_) {
+      float n1 = 0, n2 = 0;
+      for (int i = 0; i < T; i++) { n1 += row[i] * v1_[i]; n2 += row[i] * v2_[i]; }
+      off1_ += o1 - n1; off2_ += o2 - n2;
+    }
+  }
   c1 = c2 = 0;
-  if (fitted_) for (int i = 0; i < T; i++) { c1 += row[i] * v1_[i]; c2 += row[i] * v2_[i]; }
+  if (fitted_) {
+    for (int i = 0; i < T; i++) { c1 += row[i] * v1_[i]; c2 += row[i] * v2_[i]; }
+    c1 += off1_; c2 += off2_;
+  }
+  off1_ *= kOffsetFade; off2_ *= kOffsetFade;
   q = q_;
   return true;
 }

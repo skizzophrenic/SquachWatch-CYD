@@ -79,14 +79,26 @@ float medianOf(float* v, int n) {
 
 // ---- FFT ------------------------------------------------------------------------
 const int NFFT = 512;
+// The breathing RATE comes from a longer look: 1024 frames, 51 s. At 512
+// (25.6 s) a calm 7-10 breaths a minute is only 3-4 breaths in the window,
+// one bin is 2.3 a minute, and the number hopped between bins and onto
+// stray lines. Replayed against a hand count on the Marauder V8
+// (2026-11-26): median error 2.7 a minute at 512, 1.8 at 1024. The screen's
+// spectrum, the waterfall and the heart band stay on the 512 look.
+const int NL = 1024;
+const int LONG_LO = 6, LONG_HI = 32;   // 0.117-0.625 Hz, as the short look's 3-16
+const int RATE_HIST = 33;              // the rate shown: the median of ~10 s of looks
 float *s_re = nullptr, *s_im = nullptr, *s_mag = nullptr, *s_scr = nullptr;
+float *s_reL = nullptr, *s_imL = nullptr, *s_magL = nullptr;
+float  s_rateHist[RATE_HIST]; uint8_t s_rateN = 0, s_rateHead = 0;
 bool ready() {
     if (s_d) return true;
     s_d = (float*)bigAlloc(sizeof(float) * HN); s_br = (float*)bigAlloc(sizeof(float) * HN); s_hb = (float*)bigAlloc(sizeof(float) * HN);
     s_mot = (uint8_t*)bigAlloc(HN); s_wf = (uint8_t(*)[BINS])bigAlloc((size_t)ROWS * BINS);
     s_re = (float*)bigAlloc(sizeof(float) * NFFT); s_im = (float*)bigAlloc(sizeof(float) * NFFT); s_mag = (float*)bigAlloc(sizeof(float) * NFFT / 2);
+    s_reL = (float*)bigAlloc(sizeof(float) * NL); s_imL = (float*)bigAlloc(sizeof(float) * NL); s_magL = (float*)bigAlloc(sizeof(float) * NL / 2);
     s_scr = (float*)bigAlloc(sizeof(float) * 1200);
-    if (s_d && s_br && s_hb && s_mot && s_wf && s_re && s_im && s_mag && s_scr) return true;
+    if (s_d && s_br && s_hb && s_mot && s_wf && s_re && s_im && s_mag && s_reL && s_imL && s_magL && s_scr) return true;
     end();
     return false;
 }
@@ -135,6 +147,35 @@ void spectrumStep() {
     const float bkf = interp(bk);
     s_m.peakHz = bkf * FS / NFFT;
     s_m.snr = s_mag[bk] > 0 ? (int)clampf(lroundf(20 * log10f(s_mag[bk] / floorM)), -99, 99) : 0;
+    // Once 51 s are in, the long look takes over the breathing peak (and so
+    // the rate, the refractory and the callouts), steadied by a median.
+    if (s_n >= NL) {
+        for (int i = 0; i < NL; i++) {
+            const float w = 0.5f - 0.5f * cosf(6.2831853f * i / (NL - 1));
+            s_reL[i] = s_d[idx((uint16_t)(NL - 1 - i))] * w; s_imL[i] = 0;
+        }
+        fft(s_reL, s_imL, NL);
+        for (int k = 0; k < NL / 2; k++) s_magL[k] = sqrtf(s_reL[k] * s_reL[k] + s_imL[k] * s_imL[k]);
+        int nf = 0; for (int k = 128; k < 400; k++) s_scr[nf++] = s_magL[k];   // 2.5-7.8 Hz, as above
+        const float floorL = medianOf(s_scr, nf) + 1e-9f;
+        int lk = LONG_LO; for (int k = LONG_LO; k <= LONG_HI; k++) if (s_magL[k] > s_magL[lk]) lk = k;
+        float off = 0;
+        {   // the parabola, only on a real local peak, at most half a bin (see interp)
+            const float a = s_magL[lk - 1], b = s_magL[lk], c = s_magL[lk + 1], d = a - 2 * b + c;
+            if (!(b < a || b < c || d > -1e-12f)) { off = 0.5f * (a - c) / d; off = clampf(off, -0.5f, 0.5f); }
+        }
+        if (!s_m.motion) {
+            s_rateHist[s_rateHead] = (lk + off) * FS / NL;
+            s_rateHead = (uint8_t)((s_rateHead + 1) % RATE_HIST); if (s_rateN < RATE_HIST) s_rateN++;
+        }
+        if (s_rateN) {
+            float tmpR[RATE_HIST]; memcpy(tmpR, s_rateHist, sizeof(float) * s_rateN);
+            s_m.peakHz = medianOf(tmpR, s_rateN);
+            const int pk = (int)lroundf(s_m.peakHz * NL / FS);
+            const float pm = s_magL[pk < LONG_LO ? LONG_LO : (pk > LONG_HI ? LONG_HI : pk)];
+            s_m.snr = pm > 0 ? (int)clampf(lroundf(20 * log10f(pm / floorL)), -99, 99) : 0;
+        }
+    }
     // the screen's spectrum and a waterfall row
     for (int b = 0; b < BINS; b++) {
         // the noise floor reads as black: only what stands out of it glows
@@ -294,6 +335,7 @@ void metricsStep() {
 void newSession(uint32_t now) {
     s_frames = 0; s_npk = s_ntr = 0; s_dir = 0; s_stillSince = 0; s_wasMotion = false;
     s_evHead = s_evN = 0; s_holdFrom = -1; s_locked = false; s_lockT = -100; s_hrN = 0;
+    s_rateN = s_rateHead = 0;
     const bool keep = s_m.live; const int rate = s_m.rate;
     memset(&s_m, 0, sizeof s_m); s_m.live = keep; s_m.rate = rate; s_m.hr = 0;
     s_sessionMs = now;
@@ -312,7 +354,9 @@ bool begin(uint32_t now) {
 
 void end() {
     free(s_d); free(s_br); free(s_hb); free(s_mot); free(s_wf); free(s_re); free(s_im); free(s_mag); free(s_scr);
+    free(s_reL); free(s_imL); free(s_magL);
     s_d = s_br = s_hb = nullptr; s_mot = nullptr; s_wf = nullptr; s_re = s_im = s_mag = s_scr = nullptr;
+    s_reL = s_imL = s_magL = nullptr; s_rateN = s_rateHead = 0;
     s_n = 0; s_wfN = 0; s_frameAt = 0;
 }
 

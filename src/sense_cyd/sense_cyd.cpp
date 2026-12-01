@@ -41,7 +41,73 @@
 static const uint8_t  kQueueSize   = 32;
 static const uint16_t kMaxCsiBytes = 128;   // L-LTF only: 64 tones x int8 imag, real
 
-struct Sample { uint16_t length; int8_t rssi; bool fwi; uint8_t who; uint32_t at; int8_t iq[kMaxCsiBytes]; };   // who: 0 the router, 1-3 SCOPE's other paths
+struct Sample { uint16_t length; int8_t rssi; bool fwi; uint8_t who; uint8_t shape; uint16_t frameLen; uint32_t at; int8_t iq[kMaxCsiBytes]; };   // who: 0 the router, 1-3 SCOPE's other paths
+
+// ---- A reading's kind: which frame it was measured on -----------------------
+// The radio measures the channel on whatever frame arrives, and the same
+// channel reads a little differently through an 11g frame, an 11n one, a wide
+// one or an STBC one. Mixed into one series, the switches look like movement.
+// And on the boards that listen to the whole channel (SENSE_RICH) the router's
+// frames to the OTHER devices in the house arrive too, each sent its own way
+// (its own rate, its own steering): on the T-Deck an empty room drifted up
+// into POSSIBLE as the router talked to someone else (2026-12-01, 62 router
+// readings a second against our 50 pings). So the router's readings are held
+// to one kind of frame: one shape and one length -- the answers to our pings,
+// which outnumber everything else. Other paths are held to a shape only (a
+// phone's own frames come in every length). Locks on the first second's
+// favourite; moves only when another kind outnumbers it three to one, which
+// starts the calibration again. 11b frames have no training field to measure
+// and are taken only if nothing else comes. (The C6 does the same by reading
+// length; on the classic ESP32 every reading is 128 bytes whatever the frame.)
+enum : uint8_t { SHAPE_11B, SHAPE_11G, SHAPE_HT20, SHAPE_HT20_STBC, SHAPE_HT40, SHAPE_HT40_STBC, SHAPES };
+static const char* const SHAPE_NAME[SHAPES] = { "11b", "11g", "HT20", "HT20-STBC", "HT40", "HT40-STBC" };
+static inline uint8_t IRAM_ATTR csiShape(const wifi_pkt_rx_ctrl_t& r) {
+  if (r.sig_mode == 0) return r.rate < 8 ? SHAPE_11B : SHAPE_11G;   // rates 0-7 are the 11b ones
+  return (uint8_t)(SHAPE_HT20 + (r.cwb ? 2 : 0) + (r.stbc ? 1 : 0));
+}
+// A kind: the shape in the top four bits, the frame's length (0 = any) below.
+static inline uint16_t kindOf(uint8_t shape, uint16_t len) { return (uint16_t)((shape << 12) | (len & 0x0FFF)); }
+static const uint16_t KIND_NONE = 0xFFFF;
+static void kindName(uint16_t k, char* out, size_t n) {
+  if (k == KIND_NONE) { snprintf(out, n, "none yet"); return; }
+  const uint8_t sh = k >> 12; const uint16_t len = k & 0x0FFF;
+  if (len) snprintf(out, n, "%s %u B", sh < SHAPES ? SHAPE_NAME[sh] : "?", (unsigned)len);
+  else     snprintf(out, n, "%s", sh < SHAPES ? SHAPE_NAME[sh] : "?");
+}
+struct KindLock {
+  static const uint8_t kSlots = 8;
+  uint16_t key[kSlots], n[kSlots];
+  uint16_t locked;
+  void reset() { memset(n, 0, sizeof n); for (uint8_t i = 0; i < kSlots; i++) key[i] = KIND_NONE; locked = KIND_NONE; }
+  void note(uint16_t k) {
+    uint8_t low = 0;
+    for (uint8_t i = 0; i < kSlots; i++) {
+      if (n[i] && key[i] == k) { if (n[i] < 60000) n[i]++; return; }
+      if (n[i] < n[low]) low = i;
+    }
+    if (n[low] <= 1) { key[low] = k; n[low] = 1; }   // a new kind takes the emptiest slot
+  }
+  bool accept(uint16_t k) const { return k == locked; }
+  uint16_t countOf(uint16_t k) const { for (uint8_t i = 0; i < kSlots; i++) if (n[i] && key[i] == k) return n[i]; return 0; }
+  // Once a second (or every ranking). True when a lock it already had moved.
+  bool review() {
+    int best = -1;
+    for (uint8_t i = 0; i < kSlots; i++)
+      if (n[i] && (key[i] >> 12) != SHAPE_11B && (best < 0 || n[i] > n[best])) best = i;
+    if (best < 0) for (uint8_t i = 0; i < kSlots; i++) if (n[i] && (best < 0 || n[i] > n[best])) best = i;
+    bool moved = false;
+    if (best >= 0 && key[best] != locked && n[best] >= 8) {
+      const uint16_t have = locked == KIND_NONE ? 0 : countOf(locked);
+      if (locked == KIND_NONE || n[best] >= 3 * have) { moved = locked != KIND_NONE; locked = key[best]; }
+    }
+    for (uint8_t i = 0; i < kSlots; i++) n[i] -= n[i] / 4;
+    return moved;
+  }
+};
+static KindLock s_shape;
+static wifi_bandwidth_t s_bwBefore = WIFI_BW_HT40;   // the STA's own, put back at the end
+static bool s_bwSaved = false;
+static volatile uint32_t s_shapeOther = 0;   // the router's readings set aside for their shape
 // The queue and the motion model (~6.6 KB) come from the heap while the
 // screen is up and go back when it closes (senseCydStart / senseCydStop).
 // As fixed RAM they cost every board that much heap all the time, sensing or
@@ -255,7 +321,7 @@ static const uint32_t kRankMs = 2000, kEvictMs = 10000;
 static const uint16_t kMinRate = 2;   // readings a second before a transmitter is worth a model
 struct Src { uint8_t mac[6]; volatile uint16_t frames; uint32_t lastAt; };
 static Src* s_src = nullptr;                    // the heap, with the rest
-struct Extra { bool used; uint8_t mac[6]; uint32_t accepted, lastAt; CsiMotionModel* m; };
+struct Extra { bool used; uint8_t mac[6]; uint32_t accepted, lastAt; CsiMotionModel* m; KindLock shape; };
 static Extra s_x[kExtra];
 static volatile bool s_xUsed[kExtra];           // the callback's copy: which slots to queue
 static uint8_t s_xMac[kExtra][6];
@@ -304,6 +370,8 @@ static void IRAM_ATTR csiCb(void* ctx, wifi_csi_info_t* info) {
   s.length = info->len > kMaxCsiBytes ? kMaxCsiBytes : info->len;
   s.rssi = info->rx_ctrl.rssi;
   s.fwi = info->first_word_invalid;
+  s.shape = csiShape(info->rx_ctrl);
+  s.frameLen = (uint16_t)info->rx_ctrl.sig_len;
   s.at = millis();
   memcpy(s.iq, info->buf, s.length);
   s_wr = next;
@@ -379,7 +447,7 @@ static void rankExtra(uint32_t now) {
     for (uint8_t k = 0; k < kExtra; k++) if (!s_x[k].used && s_x[k].m) { slot = k; break; }
     if (slot < 0) break;
     Extra& x = s_x[slot];
-    x.used = true; memcpy(x.mac, cand[i].mac, 6); x.accepted = 0; x.lastAt = now;
+    x.used = true; memcpy(x.mac, cand[i].mac, 6); x.accepted = 0; x.lastAt = now; x.shape.reset();
     x.m->reset(now, s_calMs, s_windowMs);
     memcpy(s_xMac[slot], x.mac, 6); s_xUsed[slot] = true;
     if (priv()) note("path %d: a transmitter, %u readings in 2 s", slot + 1, (unsigned)cand[i].frames);
@@ -485,6 +553,21 @@ static void startJoin() {
   WiFi.disconnect(false, false);   // as the WiFi update does: the radio stays up for the detector
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
+  // The strongest access point with this name, not the first one the scan
+  // happens on: the library's default fast scan stops at the first match, so
+  // in a house with a mesh or a second access point the board could sit on
+  // the far one, every reading weak (senseCydStop puts the fast scan back).
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  // 20 MHz only: told we cannot do 40, the router answers in 20 MHz frames,
+  // every reading the same 64 tones (a 40 MHz one is longer than the queue's
+  // 128 bytes, and its tones are laid out differently).
+  if (!s_bwSaved) { s_bwSaved = esp_wifi_get_bandwidth(WIFI_IF_STA, &s_bwBefore) == ESP_OK; }
+  esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+  // Without Bluetooth (a board short of memory boots sensing without it,
+  // issue #175) the radio need not doze between beacons, and the readings
+  // arrive on time rather than in bunches at each wake.
+  if (!DetectionEngine::bleUp()) esp_wifi_set_ps(WIFI_PS_NONE);
   // NOT WIFI_PS_NONE: with Bluetooth enabled (NimBLE, its scan merely paused)
   // ESP-IDF aborts in pm_set_sleep_type ("should enable WiFi modem sleep when
   // both WiFi and Bluetooth are enabled"). The default modem sleep stays.
@@ -526,6 +609,7 @@ static void onJoined() {
   s_staSince = s_lastReadingAt = millis();
   memcpy(s_apMac, b, 6);
   s_chan = (uint16_t)WiFi.channel();
+  s_shape.reset(); s_shapeOther = 0;
   resetModels();
   s_haveAp = true;
   const bool csi = csiStart();
@@ -583,23 +667,26 @@ static void sendRouter(uint32_t now) {
 
 // Every 10 s on the console: the numbers a bench run needs, in one line.
 static void sendStat(uint32_t now) {
-  static uint32_t lastSeen = 0, lastAcc = 0, lastOk = 0, lastAt = 0;
+  static uint32_t lastSeen = 0, lastAcc = 0, lastOk = 0, lastAt = 0, lastOther = 0;
   const uint32_t dt = now - lastAt ? now - lastAt : 1;
-  const uint32_t seen = s_seen, acc = s_accepted, ok = s_pingOk;
+  const uint32_t seen = s_seen, acc = s_accepted, ok = s_pingOk, other = s_shapeOther;
   if (seen < lastSeen) lastSeen = 0;   // the counts start again when the models reset
   if (acc < lastAcc) lastAcc = 0;
   if (ok < lastOk) lastOk = 0;
-  note("stat up %lu  csi_all %lu/s  csi_router %lu/s  ping_ok %lu/s  timeouts %lu  drop %lu  heap %lu min %lu big %lu",
+  if (other < lastOther) lastOther = 0;
+  char kindStr[24]; kindName(s_shape.locked, kindStr, sizeof kindStr);
+  note("stat up %lu  csi_all %lu/s  csi_router %lu/s (%s, %lu/s other frames set aside)  ping_ok %lu/s  timeouts %lu  drop %lu  heap %lu min %lu big %lu",
        (unsigned long)(now / 1000),
        (unsigned long)((seen - lastSeen) * 1000UL / dt), (unsigned long)((acc - lastAcc) * 1000UL / dt),
+       kindStr, (unsigned long)((other - lastOther) * 1000UL / dt),
        (unsigned long)((ok - lastOk) * 1000UL / dt), (unsigned long)s_pingTimeout, (unsigned long)s_dropped,
        (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(),
        (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-  lastSeen = seen; lastAcc = acc; lastOk = ok; lastAt = now;
+  lastSeen = seen; lastAcc = acc; lastOk = ok; lastOther = other; lastAt = now;
 }
 
 static void help() {
-  note("SENSE <cmd>: cal | win <ms> | caltime <ms> | hold <ms> | pingms <ms> | rates | stat | joins | wrongpass | help");
+  note("SENSE <cmd>: cal | win <ms> | caltime <ms> | hold <ms> | pingms <ms> | rates | stat | shapes | joins | wrongpass | help");
 }
 
 static void command(char* line) {
@@ -635,6 +722,18 @@ static void command(char* line) {
     sendStat(millis());
   } else if (!strcasecmp(line, "stat")) {
     sendStat(millis());
+  } else if (!strcasecmp(line, "shapes")) {
+    // The router's frames by kind over the last few seconds (the counts fade
+    // by a quarter a second), and the one the readings are held to.
+    char line2[160]; int o = 0; char nm[24];
+    for (uint8_t k = 0; k < KindLock::kSlots; k++) {
+      if (!s_shape.n[k]) continue;
+      kindName(s_shape.key[k], nm, sizeof nm);
+      o += snprintf(line2 + o, sizeof line2 - o, "%s %u  ", nm, (unsigned)s_shape.n[k]);
+      if (o >= (int)sizeof line2 - 1) break;
+    }
+    kindName(s_shape.locked, nm, sizeof nm);
+    note("router frames: %s-> using %s", o ? line2 : "none  ", nm);
   } else if (!strcasecmp(line, "joins")) {
     note("joins %lu  radio drops %lu  last reason %u", (unsigned long)s_tryCount, (unsigned long)s_discCount, (unsigned)s_discReason);
   } else if (!strcasecmp(line, "wrongpass")) {
@@ -685,16 +784,25 @@ static void tickBody(uint32_t now) {
 #if SENSE_RICH
     if (s.who) {
       Extra& x = s_x[s.who - 1];
-      if (x.used && x.m) { x.m->addSample(s.iq, s.length, s.rssi, s.at, s.fwi, CsiMotionModel::SampleEncoding::SIGNED_8_IMAG_REAL); x.accepted++; x.lastAt = s.at; }
+      if (x.used && x.m) {
+        const uint16_t k = kindOf(s.shape, 0);
+        x.shape.note(k); x.lastAt = s.at;
+        if (x.shape.accept(k)) { x.m->addSample(s.iq, s.length, s.rssi, s.at, s.fwi, CsiMotionModel::SampleEncoding::SIGNED_8_IMAG_REAL); x.accepted++; }
+      }
       s_rd = (uint8_t)((s_rd + 1) % kQueueSize);
       continue;
     }
+#endif
+    s_lastReadingAt = now;   // heard, whatever its shape: not deaf
+    const uint16_t kind = kindOf(s.shape, s.frameLen);
+    s_shape.note(kind);
+    if (!s_shape.accept(kind)) { s_shapeOther++; s_rd = (uint8_t)((s_rd + 1) % kQueueSize); continue; }
+#if SENSE_RICH
     if (s_vit) s_vit->addSample8(s.iq, s.length);
 #endif
     s_model->addSample(s.iq, s.length, s.rssi, s.at, s.fwi, CsiMotionModel::SampleEncoding::SIGNED_8_IMAG_REAL);
     specAdd(s.iq, s.length);
     s_modelAccepted++;
-    s_lastReadingAt = now;
     s_rd = (uint8_t)((s_rd + 1) % kQueueSize);
   }
 #if SENSE_RICH
@@ -708,6 +816,20 @@ static void tickBody(uint32_t now) {
 
   if (now - s_lastFusionMs >= 1000) {
     s_lastFusionMs = now;
+    const uint16_t was = s_shape.locked;
+    char a[24], b[24];
+    if (s_shape.review()) {
+      kindName(was, a, sizeof a); kindName(s_shape.locked, b, sizeof b);
+      note("the router's readings: %s -> %s frames, calibrating again", a, b);
+      resetModels();
+    } else if (was == KIND_NONE && s_shape.locked != KIND_NONE) {
+      kindName(s_shape.locked, b, sizeof b);
+      note("the router's readings: %s frames", b);
+    }
+#if SENSE_RICH
+    for (uint8_t k = 0; k < kExtra; k++)
+      if (s_x[k].used && s_x[k].m && s_x[k].shape.review()) { s_x[k].m->reset(now, s_calMs, s_windowMs); s_x[k].accepted = 0; }
+#endif
     fuse(now); sendRouter(now);
 #if SENSE_RICH
     extraFuse(now);
@@ -781,6 +903,9 @@ void senseCydStop() {
 #endif
   WiFi.disconnect(false, false);
   WiFi.setAutoReconnect(true);   // the library's default, for whatever uses WiFi next
+  WiFi.setScanMethod(WIFI_FAST_SCAN);   // ...and the rest of startJoin's, too
+  if (s_bwSaved) { esp_wifi_set_bandwidth(WIFI_IF_STA, s_bwBefore); s_bwSaved = false; }
+  esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
   stopPing(); s_pingGw = 0;
   s_failStreak = 0; s_waiting = false;
   memset(s_pass, 0, sizeof s_pass);
