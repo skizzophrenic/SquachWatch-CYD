@@ -1,5 +1,14 @@
 # Waveshare ESP32-S3-Touch-LCD-3.5 / -C
 
+> **Not for the ESP32-S3-Touch-LCD-3.5B or 3.5B-C.** Waveshare sells two different boards
+> with similar names. This port is for the **ESP32-S3-Touch-LCD-3.5 and 3.5-C**
+> (ST7796 display on SPI, FT6336 touch). The **3.5B / 3.5B-C** has an AXS15231B display
+> on QSPI instead; flashing this firmware onto it gives a screen full of random coloured
+> pixels (it is being sent the wrong init). Check the silkscreen on the back: it reads
+> `ESP32-S3-Touch-LCD-3.5` (this port) or `ESP32-S3-Touch-LCD-3.5B` (not supported yet).
+> Both the 3.5 and 3.5-C come in V1/V2 PCB revisions; Waveshare says they run the same
+> programs.
+
 Build: `pio run -e waveshare-s3-35 -t upload` (or `waveshare-s3-35-gps`).
 First flash over USB-C; hold BOOT while plugging in if the port does not appear.
 
