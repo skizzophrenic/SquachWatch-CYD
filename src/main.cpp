@@ -1473,6 +1473,78 @@ static SmallKeys smallKeysRead() {
     k.press = s_cardEnter;
     return k;
 }
+#elif SQW_TRACKBALL && defined(ES3N28P)
+// The LCDwiki ES3N28P: the Freenove 2.8"'s board with no touch panel, and one
+// button free to drive the cursor -- BOOT, GPIO0, LOW while pressed, with the
+// board's own pull-up (the 2.8" Freenove build gives it no other job: see
+// SQW_BOOT_BTN). One button, so its length says what it means:
+//
+//   tap (< ES_SELECT_MS)          the next stop on the screen
+//   held ES_SELECT_MS, released   SELECT: a tap at the cursor
+//   held ES_HOME_MS               HOME, at once, without waiting for the release
+//
+// With the cursor hidden (TDECK_CURSOR_MS after the last key) a tap or a
+// SELECT only shows it again, as the trackball's first roll does.
+static const int      ES_BTN = 0;
+static const uint32_t ES_DEBOUNCE_MS = 30, ES_SELECT_MS = 500, ES_HOME_MS = 1500;
+volatile uint8_t g_ballEdgesPerStep = 1;   // TBALL n on the console: unused here, kept for the console's sake
+volatile bool    g_ballTrace = false;      // TBALL: print each key as it goes
+static bool     s_tbOk = false;
+static bool     s_tdeckBackKey = false;    // nothing sets it here; stickPoll's BACK path reads it
+static bool     s_esRaw = false, s_esDown = false, s_esHome = false, s_esArmed = false;
+static uint32_t s_esRawAt = 0, s_esDownAt = 0;
+static bool stickCursorShown(uint32_t now);
+static bool stickListBusy();
+static void tdeckBallBegin() {
+    pinMode(ES_BTN, INPUT_PULLUP);
+    // A BOOT still held from the reset is not a press: nothing counts until
+    // it has been seen up once.
+    s_esArmed = digitalRead(ES_BTN) == HIGH;
+    s_tbOk = true;
+    Serial.printf("[keys] ES3N28P: BOOT (GPIO %d) is the cursor -- tap next, hold %lu ms select, %lu ms home\n",
+                  ES_BTN, (unsigned long)ES_SELECT_MS, (unsigned long)ES_HOME_MS);
+}
+// TBALL on the console: the button's level now (0 is pressed).
+void tdeckBallStatus() {
+    Serial.printf("[keys] %s; BOOT %d\n", s_tbOk ? "on" : "NOT STARTED", digitalRead(ES_BTN));
+}
+// Anything for stickPoll to do: the button down, or a BACK not yet taken.
+static bool tdeckBallPending() {
+#if SQW_DEVTOOLS
+    if (g_devKey || s_devPressUntil) return true;   // KEY NEXT / PRESS from the console
+#endif
+    if (!s_tbOk) return s_tdeckBackKey;
+    return s_tdeckBackKey || s_esDown || s_esRaw || digitalRead(ES_BTN) == LOW;
+}
+// A finger on the glass (an ES3C28P running this build): drop the press.
+static void tdeckBallForget() {
+    s_esDown = false; s_esHome = true;   // the release that follows does nothing
+}
+static SmallKeys smallKeysRead() {
+    SmallKeys k = {};
+    if (s_tdeckBackKey) { s_tdeckBackKey = false; k.back = true; }
+    if (!s_tbOk) return k;
+    const uint32_t now = millis();
+    const bool raw = digitalRead(ES_BTN) == LOW;
+    if (!raw) s_esArmed = true;
+    if (!s_esArmed) return k;
+    if (raw != s_esRaw) { s_esRaw = raw; s_esRawAt = now; return k; }
+    if (now - s_esRawAt < ES_DEBOUNCE_MS) return k;
+    if (raw && !s_esDown) {                       // pressed
+        s_esDown = true; s_esDownAt = s_esRawAt; s_esHome = false;
+    } else if (raw && !s_esHome && now - s_esDownAt >= ES_HOME_MS) {
+        s_esHome = true; k.home = true;           // held: home, now
+        if (g_ballTrace) Serial.println("[keys] BOOT held: home");
+    } else if (!raw && s_esDown) {                // released
+        s_esDown = false;
+        if (!s_esHome) {
+            const uint32_t held = s_esRawAt - s_esDownAt;
+            if (held >= ES_SELECT_MS) { k.select = true; if (g_ballTrace) Serial.printf("[keys] BOOT %lu ms: select\n", (unsigned long)held); }
+            else                      { k.next = true;   if (g_ballTrace) Serial.printf("[keys] BOOT %lu ms: next\n", (unsigned long)held); }
+        }
+    }
+    return k;
+}
 #elif SQW_TRACKBALL && defined(MEOWKIT)
 // The MeowKit's joystick and its A and B buttons, standing in for the
 // T-Deck's trackball: the same cursor beside the touch panel, through the
@@ -3037,7 +3109,12 @@ static bool readTouchRaw(int16_t& a, int16_t& b) {
     return true;
 #else
     if (usingCapTouch) return rawReadCap(a, b);
-#if defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
+#if defined(FREENOVE_S3)
+    // The Freenove 2.8" (and the LCDwiki ES3x28P) has only the FT6336: with it
+    // silent (FNK0104A, ES3N28P) there is no resistive XPT2046 to fall back on,
+    // and its SPI was never started. Nothing touched.
+    return false;
+#elif defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
     return rawReadFiltered(a, b);
 #else
     return rawReadResistive(a, b);
@@ -7182,10 +7259,13 @@ void setup() {
     CapTouch::begin(16, 15, 18, 0x38);
     usingCapTouch = CapTouch::probe();
     Serial.println(usingCapTouch ? "Freenove S3 -- FT6336 capacitive touch answered."
-                                 : "Freenove S3 -- FT6336 did not answer; no touch (FNK0104A?).");
+                                 : "Freenove S3 -- FT6336 did not answer; no touch (FNK0104A / ES3N28P?).");
     { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO%d %u mV)\n", b, BOARD_BAT_ADC, (unsigned)analogReadMilliVolts(BOARD_BAT_ADC)); }
     uiClearSetBatterySource(boardBatteryState);
     Sound::begin();                       // the codec is on the touch bus, now up
+#if SQW_TRACKBALL
+    tdeckBallBegin();                     // ES3N28P: BOOT drives the key cursor
+#endif
 #elif defined(WAVESHARE_C5)
     // The CST3530, on the helper chip's I2C bus (already up from
     // WsC5::begin()), reset through the helper's EXIO0. Units are the panel's
@@ -7250,13 +7330,15 @@ void setup() {
         uint32_t windowStart = millis();
         while (millis() - windowStart < 1200) {
             int16_t a, b;
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
             // The GT911 (and the ST77922's touch, and the Waveshare C5's
             // FT6336) is neither of the two below; the two-way dispatch polled
             // a capacitive controller that is not on this bus, a hundred bus
             // errors a boot. For WS_C5_35 that was the boot Error-259 flood:
             // rawReadCap() hits the generic CapTouch (addr 0x15, never begun,
             // no C5 per-read fix); readTouchRaw() routes to WsTouch with it.
+            // The Freenove 2.8" with no FT6336 (FNK0104A, ES3N28P) has no
+            // XPT2046 either: readTouchRaw() says nothing touched.
             bool down = readTouchRaw(a, b);
 #else
             bool down = usingCapTouch ? rawReadCap(a, b) : rawReadResistive(a, b);
@@ -7310,6 +7392,13 @@ void setup() {
     // just sit there waiting for a finger.
     initTouchFit();
 #if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !defined(FREENOVE_S3_35) && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
+#if defined(ES3N28P)
+    // No touch panel answered: five targets nobody can tap, timing out on
+    // every boot. A touch panel that did answer still gets them.
+    if (s_calSource != CalSource::SAVED && !usingCapTouch) {
+        Serial.println("Touch: none answered -- no calibration; BOOT drives the cursor.");
+    } else
+#endif
     if (s_calSource != CalSource::SAVED) {
         Serial.println("Touch: no five-target calibration yet -- running it now.");
         runTouchCalibration();
