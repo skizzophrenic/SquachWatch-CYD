@@ -1,15 +1,20 @@
 # Waveshare ESP32-S3-Touch-LCD-3.5 / -C
 
-> **Not for the ESP32-S3-Touch-LCD-3.5B or 3.5B-C.** Waveshare sells two different boards
-> with similar names. This port is for the **ESP32-S3-Touch-LCD-3.5 and 3.5-C**
-> (ST7796 display on SPI, FT6336 touch). The **3.5B / 3.5B-C** has an AXS15231B display
-> on QSPI instead; flashing this firmware onto it gives a screen full of random coloured
-> pixels (it is being sent the wrong init). Check the silkscreen on the back: it reads
-> `ESP32-S3-Touch-LCD-3.5` (this port) or `ESP32-S3-Touch-LCD-3.5B` (not supported yet).
-> Both the 3.5 and 3.5-C come in V1/V2 PCB revisions; Waveshare says they run the same
-> programs.
+> **Two different Waveshare boards, two builds.**
+> - **ESP32-S3-Touch-LCD-3.5 / 3.5-C** (ST7796 display on SPI, FT6336 touch): `waveshare-s3-35`.
+> - **ESP32-S3-Touch-LCD-3.5B / 3.5B-C** (AXS15231B display + touch on QSPI): `waveshare-s3-35b`.
+>
+> The silkscreen on the back says which you have: `ESP32-S3-Touch-LCD-3.5` or `ESP32-S3-Touch-LCD-3.5B`.
+> Flashing the wrong build gives a screen of random coloured pixels. Both boards come in PCB
+> revisions that Waveshare says run the same programs.
+>
+> **The 3.5B build is experimental.** It was written from Waveshare's examples and checked
+> only by compiling and by tests against their init data; it has not been run on a 3.5B yet.
+> Differences from the 3.5: display on QSPI (CS 12, CLK 5, D0-D3 1-4) at 32 MHz, touch at I2C
+> 0x3B, the codec's master clock on GPIO44 (GPIO12 is the display's chip select), and no GPS
+> build (header RXD is GPIO44).
 
-Build: `pio run -e waveshare-s3-35 -t upload` (or `waveshare-s3-35-gps`).
+Build: `pio run -e waveshare-s3-35 -t upload` (or `waveshare-s3-35-gps`; 3.5B: `waveshare-s3-35b`).
 First flash over USB-C; hold BOOT while plugging in if the port does not appear.
 
 The screen runs at 80 MHz. If you see torn rows or speckle, build
