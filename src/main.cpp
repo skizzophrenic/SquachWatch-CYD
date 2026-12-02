@@ -2096,6 +2096,10 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
             for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
         }
         StickPt c;
+#if SQUACH_MESH
+        int16_t sx, sy, sw, sh;
+        if (MeshTutor::skipRect(sx, sy, sw, sh)) add(sx + sw / 2, sy + sh / 2);
+#endif
         if (stickSweep(clearBubbleAt, c)) add(c.x, c.y);   // a visitor's speech bubble
         if (stickSweep(clearSquadAt, c))  add(c.x, c.y);   // the squad badge
         if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill
@@ -12357,6 +12361,7 @@ void loop() {
             // The wake-tap swallow near the top of loop() clears tp.valid and
             // both edges for the whole gesture, so a touch that only woke the
             // display reaches none of these.
+            if (tp.valid) lastTouch = now;
             if (touchJustDown)    uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::DOWN);
             else if (tp.valid)    uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::MOVE);
             else if (touchJustUp) uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::UP);
