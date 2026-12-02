@@ -83,7 +83,15 @@ static Theme::BangersSize fitName(char* name, Theme::BangersSize want, int room)
     return sz;
 }
 
-static char s_rows[32][80];
+// 32 rows of 80 letters in the shared draw scratch (theme.h, scratchClaim),
+// not a 2.5 KB block of the card's own: it is claimed at the top of each
+// draw, and the card and the INFO panel are never drawn in one call.
+static char (*s_rows)[80] = nullptr;
+static const char s_rowsTag = 0;
+static void claimRows() {
+    static_assert(32 * 80 <= Theme::SCRATCH_BYTES, "the card's rows fit the scratch");
+    s_rows = (char (*)[80])Theme::scratchClaim(&s_rowsTag);
+}
 
 // Word wrap for the description. With per > 0 the last line of every page
 // is kept to shortW, so the MORE n/m label sits beside it, not on top of it.
@@ -113,6 +121,7 @@ static uint8_t wrapPaged(TFT_eSPI& t, const char* text, int w, int per, int shor
 // given: on its own (drawTrail) or in a window skin's content box. Returns
 // the buttons it needs: 3 with MORE when the description pages, else 2.
 static uint8_t drawBody(TFT_eSPI& t, int bx, int by, int bw, int bh, const Size& S) {
+    claimRows();
     const Card& c = s_card;
     const uint16_t A = c.kindA, B = c.kindB;
     (void)B;
@@ -273,6 +282,7 @@ static Size s_skinSize;
 static uint8_t bodyThunk(TFT_eSPI& t, int x, int y, int w, int h) { return drawBody(t, x, y, w, h, s_skinSize); }
 
 void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
+    claimRows();
     const Size S = sizeFor(w, h);
     const uint8_t skin = Settings::alertSkin();
     if (skin != AlertSkin::TRAIL && AlertSkin::available(skin) && AlertSkin::fits(w, h)) {

@@ -811,6 +811,17 @@ namespace Theme {
     uint8_t wrapText(TFT_eSPI& t, const char* text, int maxW,
                      char lines[][80], uint8_t maxLines);
 
+    // Draw-time scratch, 2.5 KB, shared by things that are never drawn in
+    // the same call: the INFO panel's rows, the detection card's rows, the
+    // transition glitch's row and the alert card's colour tables. Each had
+    // its own block before, 5.4 KB on a board with 37 KB free at boot.
+    // scratchClaim() hands it over and remembers who has it. A holder that
+    // keeps something in it between frames (the alert tables) asks
+    // scratchHolder() first and rebuilds when it is not them any more.
+    constexpr size_t SCRATCH_BYTES = 2560;
+    uint8_t*    scratchClaim(const void* who);
+    const void* scratchHolder();
+
     // Modal "MORE INFO" explanation panel -- shared by LOG's confirm
     // panel and ALERT's own MORE INFO button (the two screens are never
     // showing it at the same time, so one implementation is enough).
