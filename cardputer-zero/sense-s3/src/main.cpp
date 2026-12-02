@@ -589,11 +589,12 @@ static void sendRates() {
 // ---- Network -----------------------------------------------------------------
 static void saveNet() {
   nvs_handle_t h;
-  if (nvs_open("sense", NVS_READWRITE, &h) != ESP_OK) return;
-  nvs_set_str(h, "ssid", s_ssid);
-  nvs_set_str(h, "pass", s_pass);
-  nvs_commit(h);
+  if (nvs_open("sense", NVS_READWRITE, &h) != ESP_OK) { note("saved net not stored: nvs open failed"); return; }
+  esp_err_t e = nvs_set_str(h, "ssid", s_ssid);
+  if (e == ESP_OK) e = nvs_set_str(h, "pass", s_pass);
+  if (e == ESP_OK) e = nvs_commit(h);
   nvs_close(h);
+  if (e != ESP_OK) note("saved net not stored: %s", esp_err_to_name(e));
 }
 static void loadNet() {
   nvs_handle_t h;
