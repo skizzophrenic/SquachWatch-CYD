@@ -29,9 +29,16 @@ The screen runs at 80 MHz. If you see torn rows or speckle, build
 | Buttons | BOOT = GPIO0 (hold 3 s = POWER OFF), PWR = EXIO6 |
 | GPS (`-gps` build) | module TX to the header's RXD (GPIO44), 5V, GND |
 
-## What works
-Detection (WiFi + BLE), touch, backlight, SD logging and wardriving, speaker, battery % and
-charging read from the AXP2101, RTC (PCF85063, kept in UTC), BOOT power-off.
+## Status
+Checked on a real ESP32-S3-Touch-LCD-3.5-C: the display (at 80 MHz), touch and its
+calibration, and running from the battery for a short while (it charges).
+
+Written from the schematic and Waveshare's examples, **not tested on hardware yet**: the SD card
+(logging and wardriving), the speaker, the battery percentage over a full discharge, the RTC with a
+backup battery fitted, the GPS build, and the whole 3.5B build.
+
+Implemented: detection (WiFi + BLE), touch, backlight, SD logging and wardriving, speaker,
+battery % and charging read from the AXP2101, RTC (PCF85063, kept in UTC), BOOT power-off.
 
 ## Not on this board / not wired
 LoRa (no radio), status light (no addressable LED), IMU shake (the shake code is BMI270-only;
