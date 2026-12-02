@@ -14001,7 +14001,11 @@ void loop() {
 #elif defined(MEOWKIT)
             info.boardName = "meowkit LAB";
 #elif defined(WS_S3_35)
+#if defined(WS_S3_35B)
+            info.boardName = "waveshare-s3-35b";
+#else
             info.boardName = "waveshare-s3-35";
+#endif
 #elif defined(FREENOVE_S3_35)
             info.boardName = "freenove-s3-35 BETA";
 #elif defined(FREENOVE_S3_40)

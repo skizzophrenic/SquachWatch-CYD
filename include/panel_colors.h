@@ -36,6 +36,10 @@ constexpr bool PANEL_NEEDS_INVERSION = true;
 constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(WIO_TRACKER_L2_PRO)
 constexpr bool PANEL_NEEDS_INVERSION = true;
+#elif defined(WS_S3_35B)
+// Waveshare's AXS15231B sequence leaves inversion off (invertDisplay(false)).
+// A 3.5B owner reports the colours look right with it off (#177).
+constexpr bool PANEL_NEEDS_INVERSION = false;
 #elif defined(FREENOVE_S3_35)
 // Freenove's init for the 3.5" ST77922 turns inversion on (0x21), which is
 // what QspiTFT::invertDisplay(true) sends. UNCONFIRMED by eye until the
