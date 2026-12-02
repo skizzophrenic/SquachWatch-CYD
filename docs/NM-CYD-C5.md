@@ -116,11 +116,40 @@ between `2.4+5` (the default) and `2.4`.
 **Still unused: 802.15.4.** The chip can hear Zigbee/Thread traffic; nothing in
 the firmware listens for it yet.
 
+## Human sensing bring-up
+
+The `nm-cyd-c5` build now includes **SETTINGS > HUMAN SENSING**. Save a
+network in **SETTINGS > WIFI NETWORKS**, then enter the sensing page.
+The radio uses 20 MHz while sensing on either 2.4 or 5 GHz and returns
+to its previous bandwidth on exit. The firmware requests 8-bit LLTF CSI;
+it rejects invalid samples and 40 MHz frames rather than treating their
+subcarriers as 20 MHz readings. Start with a 2.4 GHz network for the
+first board test, then test a 5 GHz network separately. The console
+reports `joined ... csi on`; every ten seconds a `stat` line shows
+`csi_router N/s` (N should exceed zero). Leave the room still through
+the 15-second calibration, then walk between the board and router and
+check that SPECTRUM and MOTION respond. The owner reports that Human
+Sensing works on their NM-CYD-C5; CSI rates, 5 GHz behavior, and motion
+accuracy have not been measured.
+
+The build also includes the experimental **SCOPE**, **SNEAK**, and
+**VITALS** pages: swipe across the sensing screen to switch pages. SCOPE
+listens to other transmitters on the joined channel and shows up to three
+extra paths alongside the router. SNEAK is a timed motion-avoidance game.
+VITALS estimates breathing from the router's 8-bit CSI readings; it is
+not a medical device. The C5 uses a 53-tone LLTF layout, so VITALS reads
+its 50 data tones separately from the ESP32/S3 layout. The owner has
+confirmed only the base SENSING page on hardware; these three pages
+still need on-board validation.
+
 ## Validation
 
 A box under "Confirmed on the board" is only ticked from the board itself.
-It is on the web flasher as a BETA. HUMAN SENSING is not on the ESP32-C5
-boards yet.
+It is on the web flasher as a BETA. HUMAN SENSING is compiled for the
+NM-CYD-C5, and its owner reports the base page working on a physical
+unit. SCOPE, SNEAK, and VITALS are compiled but have not been tested on
+this board; CSI readings and motion accuracy still need controlled
+measurement. Other ESP32-C5 boards do not yet have Human Sensing.
 
 ### Built, not yet run on hardware
 - [x] `pio run -e nm-cyd-c5` links a valid ESP32-C5 image
@@ -131,6 +160,11 @@ boards yet.
 
 ### Confirmed on the board
 Flashed and captured over the CH340 port on 2026-09-28.
+- [x] **Human sensing installed on another NM-CYD-C5 (2026-12-01):**
+      ESP32-C5 revision v1.0, 16 MB flash. Upload on `/dev/ttyUSB0`
+      verified the image hash; the running board replied to `SENSE help`.
+      Its owner then reported "it works." Band-specific CSI rates and
+      motion accuracy were not independently measured.
 
 - [x] **esptool identifies it**: `ESP32-C5 (revision v1.0)`, 16MB flash,
       "Wi-Fi 6 (dual-band), BT 5 (LE), IEEE802.15.4, Single Core + LP Core"

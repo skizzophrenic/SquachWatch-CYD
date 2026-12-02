@@ -7,7 +7,7 @@
 //   - joins the network and pings the router 50 times a second, so the
 //     router's replies are a steady stream of frames from one place;
 //   - takes the channel state (CSI, the legacy long training field: 64 tones
-//     of int8 I/Q) of every frame from the router;
+//     on ESP32/S3, 53 on ESP32-C5, of int8 I/Q) of every frame from the router;
 //   - runs the motion model (csi_motion_model.*, ESP32Marauder's) on it, and
 //     the SPECTRUM.EXE signal below;
 //   - hands the screen a status ten times a second and the router's own
@@ -27,6 +27,9 @@
 #include "sense_store.h"
 #include "settings.h"
 #include "csi_motion_model.h"
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+#include "csi_c5_format.h"
+#endif
 #include "detection.h"   // g_sniffMuted
 #if SENSE_RICH
 #include "csi_vitals.h"
@@ -39,7 +42,10 @@
 #include "lwip/prot/ip4.h"
 
 static const uint8_t  kQueueSize   = 32;
-static const uint16_t kMaxCsiBytes = 128;   // L-LTF only: 64 tones x int8 imag, real
+static const uint16_t kMaxCsiBytes = 128;   // largest queued L-LTF: 64 x int8 I/Q on ESP32/S3
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+static_assert(kC5Lltf20Bytes <= kMaxCsiBytes, "C5 L-LTF exceeds the CSI queue");
+#endif
 
 struct Sample { uint16_t length; int8_t rssi; bool fwi; uint8_t who; uint32_t at; int8_t iq[kMaxCsiBytes]; };   // who: 0 the router, 1-3 SCOPE's other paths
 // The queue and the motion model (~6.6 KB) come from the heap while the
@@ -59,6 +65,10 @@ static uint16_t s_chan = 0;
 // callback is still installed and would be fed.
 static uint32_t s_windowMs = 1000, s_calMs = 15000, s_holdMs = 15000, s_pingMs = 20;
 static bool     s_csiOn = false, s_running = false;
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+static wifi_bandwidths_t s_savedBw;
+static bool s_bwSaved = false, s_bwChanged = false;
+#endif
 static uint32_t s_joinStartedMs = 0, s_lastLineMs = 0, s_lastFusionMs = 0, s_lastMotionMs = 0;
 static uint32_t s_staSince = 0, s_lastReadingAt = 0;
 static bool     s_presence = false;
@@ -135,10 +145,19 @@ static void specBegin() {
 static void specEnd() { free(s_sp); s_sp = nullptr; }
 
 static void specAdd(const int8_t* iq, uint16_t len) {
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+  if (!s_sp || len != kC5Lltf20Bytes) return;
+#else
   if (!s_sp || len < 128) return;
+#endif
   float mag[kSpTones], total = 0; int n = 0;
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+  // 20 MHz C5 L-LTF is packed: 0..26, -26..-1 (no gaps for unused tones).
+  for (int k = 2; k <= 51; k++) {
+#else
   for (int k = 0; k < 64; k++) {
-    if (!((k >= 2 && k <= 26) || (k >= 38 && k <= 62))) continue;   // the data tones, +-2..26
+    if (!((k >= 2 && k <= 26) || (k >= 38 && k <= 62))) continue;
+#endif
     const float im = iq[k * 2], re = iq[k * 2 + 1];
     mag[n] = sqrtf(re * re + im * im); total += mag[n]; n++;
   }
@@ -271,6 +290,12 @@ static void IRAM_ATTR csiCb(void* ctx, wifi_csi_info_t* info) {
   Sample* const q = s_queue;
   if (!q || !info || !info->buf || info->len < 16) return;
   s_seen++;
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+  // A 40 MHz LLTF is also 106 bytes, but those tones cover half the band.
+  // Reject it (and invalid/12-bit/HT-LTF frames) rather than mixing layouts.
+  if (!c5Lltf20Usable(info->len, info->rx_ctrl.second == WIFI_SECOND_CHAN_NONE,
+                      info->rx_ctrl.rx_channel_estimate_info_vld)) return;
+#endif
   uint8_t who = 0;
   if (!s_haveAp || memcmp(info->mac, s_apMac, 6) != 0) {
 #if SENSE_RICH
@@ -312,13 +337,27 @@ static void IRAM_ATTR csiCb(void* ctx, wifi_csi_info_t* info) {
 
 static bool csiStart() {
   wifi_csi_config_t c = {};
-  c.lltf_en = true;            // the legacy long training field only: 64 tones, every frame alike
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+  c.enable = 1;
+  c.acquire_csi_legacy = 1;
+  c.acquire_csi_force_lltf = 1;
+  c.acquire_csi_ht20 = 1;
+  c.acquire_csi_ht40 = 1;
+  c.acquire_csi_vht = 1;
+  c.acquire_csi_su = 1;
+  c.acquire_csi_mu = 1;
+  c.acquire_csi_dcm = 1;
+  c.acquire_csi_beamformed = 1;
+  c.lltf_bit_mode = 1;        // 8-bit imag/real pairs; default 12-bit is different
+#else
+  c.lltf_en = true;           // legacy long training field only: 64 tones
   c.htltf_en = false;
   c.stbc_htltf2_en = false;
   c.ltf_merge_en = false;
-  c.channel_filter_en = false; // keep neighbouring tones independent
+  c.channel_filter_en = false;
   c.manu_scale = false;
   c.shift = 0;
+#endif
   esp_err_t e;
   if ((e = esp_wifi_set_csi_rx_cb(csiCb, nullptr)) != ESP_OK) { note("csi cb: %s", esp_err_to_name(e)); return false; }
   if ((e = esp_wifi_set_csi_config(&c)) != ESP_OK) { note("csi config: %s", esp_err_to_name(e)); return false; }
@@ -500,6 +539,21 @@ static void startJoin() {
     delay(30);
     esp_wifi_start();
   }
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+  // The detector uses AUTO band mode, so use the dual-band bandwidth API.
+  // Fix both bands at 20 MHz while sensing: 40 MHz LLTF uses another layout.
+  wifi_bandwidths_t bw;
+  const esp_err_t be = esp_wifi_get_bandwidths(WIFI_IF_STA, &bw);
+  if (be == ESP_OK) {
+    if (!s_bwSaved) { s_savedBw = bw; s_bwSaved = true; }
+    if (bw.ghz_2g != WIFI_BW_HT20 || bw.ghz_5g != WIFI_BW_HT20) {
+      wifi_bandwidths_t narrow = {WIFI_BW_HT20, WIFI_BW_HT20};
+      const esp_err_t se = esp_wifi_set_bandwidths(WIFI_IF_STA, &narrow);
+      if (se == ESP_OK) s_bwChanged = true;
+      else note("csi 20 MHz: %s", esp_err_to_name(se));
+    }
+  } else note("csi bandwidth: %s", esp_err_to_name(be));
+#endif
   // One attempt per startJoin: the library's instant retries are what get a
   // board blocked. (It still retries once on a first connect, by itself.)
   WiFi.setAutoReconnect(false);
@@ -780,6 +834,13 @@ void senseCydStop() {
   senseCydVitals(false);
 #endif
   WiFi.disconnect(false, false);
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+  if (s_bwChanged) {
+    const esp_err_t e = esp_wifi_set_bandwidths(WIFI_IF_STA, &s_savedBw);
+    if (e != ESP_OK) note("restore WiFi bandwidth: %s", esp_err_to_name(e));
+  }
+  s_bwSaved = s_bwChanged = false;
+#endif
   WiFi.setAutoReconnect(true);   // the library's default, for whatever uses WiFi next
   stopPing(); s_pingGw = 0;
   s_failStreak = 0; s_waiting = false;

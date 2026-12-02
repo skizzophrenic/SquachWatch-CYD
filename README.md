@@ -388,12 +388,12 @@ same, and O hands the radio straight back to the detector; on the StickS3
 and the Cardputer, the cursor's press re-calibrates and HOME leaves.
 
 **Three more pages** on the boards with the room for them (the Freenove S3
-3.5in and 2.8in, the T-Deck Plus and the Tab5): swipe, or press , and . on
-the T-Deck, to turn the page. The dots at the top say which page you are on,
-and the board comes back to the same page after a restart. These three are
-**EXPERIMENTAL** and say so at the top of the screen: telling more than "something
-moved" from one router's signal is hard, and they can be wrong. SENSING itself
-is not.
+3.5in and 2.8in, the T-Deck Plus, the Tab5 and the NM-CYD-C5): swipe, or
+press , and . on the T-Deck, to turn the page. The dots at the top say which
+page you are on, and the board comes back to the same page after a restart.
+These three are **EXPERIMENTAL** and say so at the top of the screen: telling
+more than "something moved" from one router's signal is hard, and they can be
+wrong. SENSING itself is not.
 
 | Page | What it shows |
 |---|---|
@@ -413,7 +413,12 @@ A board switched off on this screen comes back to it. Privacy Mode keeps
 the network's name and address off the screen and the console. Every
 ESP32 and ESP32-S3 board has it, and so does the Tab5, which senses with
 its own ESP32-C6 radio (it joins your network over the C6, so add one in
-**SETTINGS > WIFI NETWORKS** first). The ESP32-C5 boards do not yet.
+**SETTINGS > WIFI NETWORKS** first). The NM-CYD-C5 build also has these
+four pages, using 20 MHz WiFi on 2.4 or 5 GHz. Its owner reports the base
+SENSING page working on a physical NM-CYD-C5; SCOPE, SNEAK and VITALS have
+not yet been validated on hardware. CSI rates, 5 GHz behavior, and motion
+accuracy remain unmeasured. Other ESP32-C5
+boards do not yet have it.
 
 ## The alert card
 

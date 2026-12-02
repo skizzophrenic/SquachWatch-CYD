@@ -1,6 +1,7 @@
 // SquachWatch-CYD -- HUMAN SENSING: the chest signal. See csi_vitals.h.
 #include "csi_vitals.h"
 #if SENSE_RICH || defined(SENSE_MODEL_HOST)
+#include "csi_c5_format.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,15 +58,18 @@ void CsiVitals::addSample(const int8_t* bytes, size_t length, bool firstWordInva
 }
 
 void CsiVitals::addSample8(const int8_t* iq, size_t length) {
-  if (!iq || length < 128) return;
+  if (!iq || (length < 128 && length != kC5Lltf20Bytes)) return;
+  // Both layouts have 50 data tones. The C5's forced 20 MHz LLTF has 53
+  // packed tones (0..26, -26..-1), instead of the ESP32/S3's 64.
+  const int secondStart = length == kC5Lltf20Bytes ? 27 : 38;
   const int n = 50;
   if (tones_ && n != tones_) reset();
   tones_ = n;
-  float mag[kMaxTones], total = 0; int m = 0;
-  for (int k = 0; k < 64; k++) {
-    if (!((k >= 2 && k <= 26) || (k >= 38 && k <= 62))) continue;
+  float mag[kMaxTones], total = 0;
+  for (int i = 0; i < n; i++) {
+    const int k = i < 25 ? i + 2 : secondStart + i - 25;
     const float im = iq[k * 2], re = iq[k * 2 + 1];
-    mag[m] = sqrtf(re * re + im * im); total += mag[m]; m++;
+    mag[i] = sqrtf(re * re + im * im); total += mag[i];
   }
   if (total < 1.0f) return;
   const float scale = (float)n / total;

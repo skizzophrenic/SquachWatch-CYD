@@ -35,10 +35,10 @@ class CsiVitals {
   ~CsiVitals();
   bool begin();                          // allocate the window; false if out of memory
   void reset();
-  // One CSI sample (12-bit I/Q, little-endian words, as the C5 delivers them).
+  // One 12-bit I/Q sample, little-endian words (used by other capture modes).
   void addSample(const int8_t* bytes, size_t length, bool firstWordInvalid);
-  // One ESP32/S3 L-LTF sample: 64 tones of int8 imaginary, real; the 50 data
-  // tones (+-2..26) are used, the nulls and pilots-only edges left out.
+  // One 8-bit L-LTF sample (imaginary, real): 128 bytes on ESP32/S3 or
+  // 106 bytes on C5. Both layouts contribute 50 data tones (+-2..26).
   void addSample8(const int8_t* iq, size_t length);
   // True when a frame closed: c1/c2 are its projections, n how many samples
   // went into it (0 = a gap, the last frame repeated), q how much of the
