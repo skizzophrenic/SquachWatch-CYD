@@ -27,6 +27,7 @@
 #include "sense_store.h"
 #include "settings.h"
 #include "csi_motion_model.h"
+#include "sense_arena.h"   // the 2.8": model and spectrum in the frame buffer's spare half
 #include "detection.h"   // g_sniffMuted
 #if SENSE_RICH
 #include "csi_vitals.h"
@@ -145,6 +146,14 @@ static uint32_t s_retryAt = 0;
 static bool     s_waiting = false;
 
 static CsiMotionModel* s_model = nullptr;
+// Made in place (SenseArena: the frame buffer's spare half on the 2.8", the
+// heap everywhere else), so it is taken down by hand rather than deleted.
+static void dropModel() {
+  if (!s_model) return;
+  s_model->~CsiMotionModel();
+  SenseArena::release(s_model);
+  s_model = nullptr;
+}
 static uint32_t s_modelAccepted = 0;
 static uint8_t  s_score = 0, s_rel = 0, s_state = SENSE_STATE_CAL;
 static uint16_t s_rate = 0, s_live = 0;
@@ -194,11 +203,11 @@ static void specReset() {
   p.peak = -1; p.frameAt = millis();
 }
 static void specBegin() {
-  if (!s_sp) s_sp = (SpecState*)malloc(sizeof(SpecState));
+  if (!s_sp) s_sp = (SpecState*)SenseArena::alloc(sizeof(SpecState));
   if (s_sp) specReset();
   note("spectrum: %s, %u bytes", s_sp ? "on" : "NO MEMORY", (unsigned)sizeof(SpecState));
 }
-static void specEnd() { free(s_sp); s_sp = nullptr; }
+static void specEnd() { SenseArena::release(s_sp); s_sp = nullptr; }
 
 static void specAdd(const int8_t* iq, uint16_t len) {
   if (!s_sp || len < 128) return;
@@ -944,13 +953,13 @@ void senseCydStart(const char* ssid, const char* pass) {
   strncpy(s_ssid, ssid ? ssid : "", sizeof s_ssid - 1); s_ssid[sizeof s_ssid - 1] = 0;
   strncpy(s_pass, pass ? pass : "", sizeof s_pass - 1); s_pass[sizeof s_pass - 1] = 0;
   s_running = true;
-  if (!s_queue) s_queue = (Sample*)malloc(sizeof(Sample) * kQueueSize);
-  if (!s_model) s_model = new (std::nothrow) CsiMotionModel();
+  if (!s_queue) s_queue = (Sample*)SenseArena::alloc(sizeof(Sample) * kQueueSize);
+  if (!s_model) { void* m = SenseArena::alloc(sizeof(CsiMotionModel)); s_model = m ? new (m) CsiMotionModel() : nullptr; }
   if (!s_queue || !s_model) {
     note("HUMAN SENSING: NO MEMORY (queue %s, model %s, largest block %lu)", s_queue ? "ok" : "no",
          s_model ? "ok" : "no", (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-    free(s_queue); s_queue = nullptr;
-    delete s_model; s_model = nullptr;
+    SenseArena::release(s_queue); s_queue = nullptr;
+    dropModel();
     return;   // running, so the loop does not ask again; tickBody does nothing
   }
   specBegin();
@@ -990,8 +999,8 @@ void senseCydStop() {
   s_mode = SENSE_MODE_OFF; s_running = false;
   specEnd();
   // csiStop() took the callback away first, so nothing writes the queue now.
-  Sample* q = s_queue; s_queue = nullptr; free(q);
-  delete s_model; s_model = nullptr;
+  Sample* q = s_queue; s_queue = nullptr; SenseArena::release(q);
+  dropModel();
 #if SENSE_RICH
   extraClear();
   for (uint8_t k = 0; k < kExtra; k++) { delete s_x[k].m; s_x[k].m = nullptr; }

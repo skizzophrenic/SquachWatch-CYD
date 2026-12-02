@@ -90,6 +90,43 @@ public:
     }
 #endif
 
+#if defined(ARDUINO_ARCH_ESP32) && !defined(CYD35)
+    // HUMAN SENSING on the 2.8" lends the rows from `rows` down to its own
+    // buffers (main.cpp's senseArenaTake, sense_arena.h). While it does,
+    // setViewportCapped() sets a datum viewport that REPORTS the size asked
+    // for -- so a screen lays itself out full height -- but is clipped above
+    // that row, and setWindow() (pushImage, the wide lines, the arcs) crops
+    // to it too. 0 lifts the cap.
+    void setRowCap(int32_t rows) { _rowCap = rows; }
+    int32_t rowCap() const { return _rowCap; }
+    void setViewportCapped(int32_t x, int32_t y, int32_t w, int32_t h) {
+        // setViewport() clips to height(), which is _dheight with no datum set.
+        const int32_t dh = _dheight;
+        if (_rowCap) _dheight = _rowCap;
+        setViewport(x, y, w, h, true);
+        _dheight = dh;
+    }
+    // The 3.5"'s guard below, against the cap. Uncapped it is the library's.
+    void setWindow(int32_t x0, int32_t y0, int32_t x1, int32_t y1) override {
+        if (!_rowCap) { TFT_eSprite::setWindow(x0, y0, x1, y1); return; }
+        if (x0 > x1) { const int32_t t = x0; x0 = x1; x1 = t; }
+        if (y0 > y1) { const int32_t t = y0; y0 = y1; y1 = t; }
+        if ((x0 >= _iwidth) || (x1 < 0) || (y0 >= _rowCap) || (y1 < 0)) {
+            _xs = 0; _ys = _dheight; _xe = 0; _ye = _dheight;   // the spare pixel past the end
+        } else {
+            if (x0 < 0) x0 = 0;
+            if (y0 < 0) y0 = 0;
+            if (x1 >= _iwidth) x1 = _iwidth - 1;
+            if (y1 >= _rowCap) y1 = _rowCap - 1;
+            _xs = x0; _ys = y0; _xe = x1; _ye = y1;
+        }
+        _xptr = _xs; _yptr = _ys;
+    }
+private:
+    int32_t _rowCap = 0;
+public:
+#endif
+
 #if defined(ARDUINO_ARCH_ESP32)
     int32_t  bufW() const { return _dwidth; }
     int32_t  bufH() const { return _dheight; }
