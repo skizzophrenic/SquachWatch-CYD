@@ -357,6 +357,18 @@ bool        uiPhonePinForgot() { return s_pinForgotHit; }
 static bool forgotArmed(uint32_t now) { return s_pinForgot && s_forgotTaps == 1 && now - s_forgotAt < FORGOT_ARM_MS; }
 void        uiPhonePinWait(const char* m) { s_pinWaitMsg = m; if (m) { s_len = 0; s_buf[0] = '\0'; } }
 
+// Both the glass and a hardware keyboard complete the same PIN entry.
+static void pinKey(char c) {
+    if (s_pinWaitMsg || s_done) return;
+    if (c == '\b') {
+        if (s_len) s_buf[--s_len] = '\0';
+    } else if (c >= '0' && c <= '9' && s_len < s_pinLen) {
+        s_buf[s_len++] = c;
+        s_buf[s_len] = '\0';
+        if (s_len == s_pinLen) { s_pinReady = true; s_done = true; }
+    }
+}
+
 // A tap on the PIN pad: digits fill the dots, DEL rubs one out, and the PIN
 // submits itself the instant the last dot lands -- no OK to hunt for. During a
 // lockout wait nothing is accepted.
@@ -378,13 +390,9 @@ static void pinTouch(int x, int y, uint32_t now) {
         const int kx = keysX() + (i % 3) * (KW + KGAP);
         const int ky = KY + (i / 3) * (KH + KGAP);
         if (x < kx || x > kx + KW || y < ky || y > ky + KH) continue;
-        if (i == 9) { if (s_len) s_buf[--s_len] = '\0'; return; }   // DEL
-        char d = 0;
-        if (i <= 8)       d = (char)('1' + i);      // 1..9
-        else if (i == 10) d = '0';                  // 0
-        else return;                                // * / # unused
-        if (s_len < s_pinLen) { s_buf[s_len++] = d; s_buf[s_len] = '\0'; }
-        if (s_len == s_pinLen) { s_pinReady = true; s_done = true; }
+        if (i == 9) pinKey('\b');
+        else if (i <= 8) pinKey((char)('1' + i));
+        else if (i == 10) pinKey('0');
         return;
     }
 }
@@ -459,11 +467,11 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
 // go up; the name board takes letters and space only, the PIN pad digits
 // only, and the message board whatever it draws.
 void uiPhoneKey(char c) {
+    if (pin()) { pinKey(c); return; }
     if (c == '\r') c = Qwerty::OK;
     if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
     if      (c == Qwerty::BKSP) deleteLast();
     else if (c == Qwerty::OK)   saveAndClose();
-    else if (pin())             { if (c >= '0' && c <= '9') appendChar(c); }
     else if (msg())             { if (c >= ' ' && c < 0x7F) appendChar(c); }
     else                        { if ((c >= 'A' && c <= 'Z') || c == ' ') appendChar(c); }
 }
