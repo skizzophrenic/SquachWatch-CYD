@@ -125,11 +125,17 @@ void noteBssid(const uint8_t* bssid, int8_t rssi, const char* ssid, uint32_t now
 }
 
 static uint16_t metres(int32_t la1_7, int32_t lo1_7, int32_t la2_7, int32_t lo2_7) {
-    const double R = 6371000.0, k = 3.14159265358979 / 180.0 / 1e7;
-    const double la1 = la1_7 * k, la2 = la2_7 * k, dl = (lo2_7 - lo1_7) * k, dp = la2 - la1;
-    const double h = sin(dp / 2) * sin(dp / 2) + cos(la1) * cos(la2) * sin(dl / 2) * sin(dl / 2);
-    double m = 2.0 * R * asin(sqrt(h));
-    if (m > 65000.0) m = 65000.0;
+    // The differences are taken in whole ten-millionths of a degree, exact,
+    // before anything is rounded to float; only the trig is single precision.
+    // These were the firmware's only double-precision sin/cos/asin, and they
+    // carried 6 KB of the double libm with them (measured 2026-12-02).
+    const double k = 3.14159265358979 / 180.0 / 1e7;
+    const float la1 = (float)(la1_7 * k), la2 = (float)(la2_7 * k);
+    const float dl = (float)((lo2_7 - lo1_7) * k), dp = (float)((la2_7 - la1_7) * k);
+    const float sp = sinf(dp / 2), sl = sinf(dl / 2);
+    const float h = sp * sp + cosf(la1) * cosf(la2) * sl * sl;
+    float m = 2.0f * 6371000.0f * asinf(sqrtf(h));
+    if (m > 65000.0f) m = 65000.0f;
     return (uint16_t)m;
 }
 
