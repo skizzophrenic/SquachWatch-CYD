@@ -1,7 +1,11 @@
-# SquachWatch — two-slot partition table for the 8 MB Marauder V8 (ESP32-C5).
+# SquachWatch — two-slot partition table for the 8 MB boards: the Marauder V8
+# (ESP32-C5), and since 2026-12-02 the StickS3 and Cardputer ADV (ESP32-S3).
 #
 # The C5 build links at ~2.4 MB (Arduino core 3 / IDF 5.5), past the 4 MB
-# table's 1.9 MB slots, and the 16 MB table does not fit this flash. nvs and
+# table's 1.9 MB slots, and the 16 MB table does not fit this flash. The two
+# M5Stack boards had been on the CYDs' 1.9 MB slots and the Cardputer was at
+# 95% of one; a board already on the old table needs one USB install from the
+# web flasher to take this one (a table cannot change over the air). nvs and
 # otadata keep the exact offsets and sizes every other table uses (see
 # partitions_ota_16mb.csv for why: settings survive a table change).
 #

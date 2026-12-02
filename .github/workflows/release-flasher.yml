@@ -365,7 +365,7 @@ jobs:
               0x10000 ".pio/build/$v/firmware.bin"
           done
           # The two M5Stack boards: 8 MB, each with its own bootloader and the
-          # CYDs' two-slot table.
+          # 8 MB two-slot table (partitions_ota_8mb.csv, 3.5 MB slots).
           for v in sticks3 cardputer-adv; do
             python -m esptool --chip esp32s3 merge_bin \
               -o "firmware-$v-merged.bin" \
@@ -424,7 +424,7 @@ jobs:
           cp .pio/build/twatch-s3/bootloader.bin esp32s3-bootloader.bin
           cp .pio/build/twatch-s3/partitions.bin twatch-s3-partitions.bin
           # The StickS3 shares neither: 8 MB in the bootloader's header, and
-          # the two-slot 4 MB table.
+          # the two-slot 8 MB table.
           cp .pio/build/sticks3/bootloader.bin sticks3-bootloader.bin
           cp .pio/build/sticks3/partitions.bin sticks3-partitions.bin
           cp .pio/build/cardputer-adv/bootloader.bin cardputer-adv-bootloader.bin
