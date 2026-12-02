@@ -543,6 +543,13 @@ static void resetModels() {
 #endif
 }
 
+static bool     s_scanning = false;
+static uint32_t s_scanAt = 0;
+static bool     s_scanRetried = false;
+static uint8_t  s_pickBssid[6];
+static bool     s_havePick = false;   // kept for the boot: the same access point next visit
+static void beginJoin(const uint8_t* bssid, int channel);
+
 static void startJoin() {
   if (!s_ssid[0]) return;
   csiStop(); s_haveAp = false;   // the ping socket stays: see startPing
@@ -553,10 +560,9 @@ static void startJoin() {
   WiFi.disconnect(false, false);   // as the WiFi update does: the radio stays up for the detector
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
-  // The strongest access point with this name, not the first one the scan
-  // happens on: the library's default fast scan stops at the first match, so
-  // in a house with a mesh or a second access point the board could sit on
-  // the far one, every reading weak (senseCydStop puts the fast scan back).
+  // Belt and braces for a join without a picked access point (see
+  // pickAccessPoint): the library's default fast scan stops at the first
+  // match (senseCydStop puts it back).
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
   WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   // 20 MHz only: told we cannot do 40, the router answers in 20 MHz frames,
@@ -586,8 +592,59 @@ static void startJoin() {
   // One attempt per startJoin: the library's instant retries are what get a
   // board blocked. (It still retries once on a first connect, by itself.)
   WiFi.setAutoReconnect(false);
-  WiFi.begin(s_ssid, s_pass);
+  // First a look at every access point with this name (a scan of its own,
+  // in the background: the loop keeps drawing), then the join, to the one
+  // picked by its address. See pickAccessPoint.
+  if (s_scanning) esp_wifi_scan_stop();
+  WiFi.scanDelete();
+  s_scanRetried = false;
+  s_scanning = WiFi.scanNetworks(true, false, false, 120) == WIFI_SCAN_RUNNING;
+  s_scanAt = millis();
   s_mode = SENSE_MODE_JOINING; s_joinStartedMs = millis();
+  if (!s_scanning) beginJoin(nullptr, 0);
+  else note("looking for the nearest access point...");
+}
+
+// The access point to join, out of the scan: the strongest with this name,
+// by its own address and channel. Joining by name alone let the radio take
+// whichever answered first, and in a house with a mesh the T-Deck landed on
+// a different one of three almost every time (-59, -69, -77 dBm, all channel
+// 11; 2026-12-01) -- and on the far one an empty room read as MOTION. The
+// one picked last time is kept unless another beats it by 6 dB, so two
+// that are near level do not swap at every join.
+static void pickAccessPoint() {
+  const int n = WiFi.scanComplete();
+  int best = -1, prev = -1, matches = 0;
+  for (int i = 0; i < n; i++) {
+    if (strcmp(WiFi.SSID(i).c_str(), s_ssid) != 0) continue;
+    matches++;
+    if (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)) best = i;
+    if (s_havePick && memcmp(WiFi.BSSID(i), s_pickBssid, 6) == 0) prev = i;
+  }
+  int take = best;
+  if (prev >= 0 && best >= 0 && WiFi.RSSI(prev) + 6 >= WiFi.RSSI(best)) take = prev;
+  if (take < 0) {
+    note("no access point with that name in the scan (%d heard); joining by name", n < 0 ? 0 : n);
+    WiFi.scanDelete();
+    beginJoin(nullptr, 0);
+    return;
+  }
+  memcpy(s_pickBssid, WiFi.BSSID(take), 6); s_havePick = true;
+  const int ch = WiFi.channel(take), rssi = WiFi.RSSI(take);
+  if (priv()) note("%d access point%s with this name; the strongest at %d dBm, channel %d", matches, matches == 1 ? "" : "s", rssi, ch);
+  else note("%d access point%s with this name; taking %02X:%02X:%02X:%02X:%02X:%02X at %d dBm, channel %d%s", matches,
+            matches == 1 ? "" : "s", s_pickBssid[0], s_pickBssid[1], s_pickBssid[2], s_pickBssid[3], s_pickBssid[4],
+            s_pickBssid[5], rssi, ch, take == prev && take != best ? " (kept: within 6 dB of the best)" : "");
+  uint8_t b[6]; memcpy(b, s_pickBssid, 6);
+  WiFi.scanDelete();
+  beginJoin(b, ch);
+}
+
+static void beginJoin(const uint8_t* bssid, int channel) {
+  s_scanning = false;
+  if (bssid) WiFi.begin(s_ssid, s_pass, channel, bssid);
+  else       WiFi.begin(s_ssid, s_pass);
+  s_joinStartedMs = millis();
   if (priv()) note("joining a saved network...");
   else note("joining \"%s\"...", s_ssid);
 }
@@ -596,6 +653,7 @@ static void startJoin() {
 static void joinFailed(uint32_t now, const char* why) {
   const uint32_t wait = s_failStreak >= 4 ? 300000UL : 20000UL << s_failStreak;
   if (s_failStreak < 255) s_failStreak++;
+  s_havePick = false;   // the next try picks afresh: that one may be the trouble
   WiFi.disconnect(false, false);
   s_waiting = true; s_retryAt = now + wait;
   note("join %s (status %d, reason %u, try %u); next try in %lu s", why, (int)WiFi.status(),
@@ -686,7 +744,7 @@ static void sendStat(uint32_t now) {
 }
 
 static void help() {
-  note("SENSE <cmd>: cal | win <ms> | caltime <ms> | hold <ms> | pingms <ms> | rates | stat | shapes | joins | wrongpass | help");
+  note("SENSE <cmd>: cal | win <ms> | caltime <ms> | hold <ms> | pingms <ms> | rates | stat | shapes | rejoin | joins | wrongpass | help");
 }
 
 static void command(char* line) {
@@ -734,6 +792,9 @@ static void command(char* line) {
     }
     kindName(s_shape.locked, nm, sizeof nm);
     note("router frames: %s-> using %s", o ? line2 : "none  ", nm);
+  } else if (!strcasecmp(line, "rejoin")) {
+    // Bench: leave and join again (scan, pick, join), to see where it lands.
+    note("bench: joining again"); startJoin();
   } else if (!strcasecmp(line, "joins")) {
     note("joins %lu  radio drops %lu  last reason %u", (unsigned long)s_tryCount, (unsigned long)s_discCount, (unsigned)s_discReason);
   } else if (!strcasecmp(line, "wrongpass")) {
@@ -756,7 +817,23 @@ static void tickBody(uint32_t now) {
   if (s_mode == SENSE_MODE_JOINING) {
     const uint32_t jt = millis() - s_joinStartedMs;
     const wl_status_t st = WiFi.status();
-    if (s_waiting) { if ((int32_t)(now - s_retryAt) >= 0) startJoin(); }
+    if (s_scanning) {
+      // The scan, then the join. 13 channels at 120 ms is under 2 s; one
+      // that has not finished in 6 joins by name instead.
+      // A scan that failed or heard nothing at all (2 of 21 on the T-Deck,
+      // straight after leaving the last link) gets one more go before the
+      // join falls back to the name.
+      const int sc = WiFi.scanComplete();
+      if (sc != WIFI_SCAN_RUNNING && sc <= 0 && !s_scanRetried) {
+        s_scanRetried = true;
+        WiFi.scanDelete();
+        if (WiFi.scanNetworks(true, false, false, 120) == WIFI_SCAN_RUNNING) { s_scanAt = millis(); note("the scan heard nothing; once more"); }
+        else pickAccessPoint();
+      }
+      else if (sc != WIFI_SCAN_RUNNING) pickAccessPoint();
+      else if (millis() - s_scanAt > 6000) { note("the scan did not finish; joining by name"); WiFi.scanDelete(); beginJoin(nullptr, 0); }
+    }
+    else if (s_waiting) { if ((int32_t)(now - s_retryAt) >= 0) startJoin(); }
     else if (st == WL_CONNECTED) onJoined();
     // The router said no, or the network is not there: done after the
     // library's one retry has had its few seconds.
@@ -896,6 +973,7 @@ void senseCydStart(const char* ssid, const char* pass) {
 // no ping. The caller hands it back to the detector (stopUpdateRadio).
 void senseCydStop() {
   if (!s_running) return;
+  if (s_scanning) { esp_wifi_scan_stop(); WiFi.scanDelete(); s_scanning = false; }
   stopPing(); csiStop(); s_haveAp = false;
 #if SENSE_RICH
   promiscOff();
