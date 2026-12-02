@@ -167,6 +167,11 @@ TESTS += chestsig_test
 chestsig_test_SRCS  := $(SRC)/sense_cyd/csi_vitals.cpp
 chestsig_test_FLAGS := -DSENSE_MODEL_HOST=1
 
+# C5 forced 8-bit 20 MHz LLTF layout and the motion model's 53-tone input.
+TESTS += csi_c5_format_test
+csi_c5_format_test_SRCS := $(SRC)/sense_cyd/csi_motion_model.cpp
+csi_c5_format_test_FLAGS := -DSENSE_CYD_APP=1
+
 .PHONY: all clean
 all: $(addprefix run-,$(TESTS))
 

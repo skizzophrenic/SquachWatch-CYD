@@ -413,7 +413,11 @@ A board switched off on this screen comes back to it. Privacy Mode keeps
 the network's name and address off the screen and the console. Every
 ESP32 and ESP32-S3 board has it, and so does the Tab5, which senses with
 its own ESP32-C6 radio (it joins your network over the C6, so add one in
-**SETTINGS > WIFI NETWORKS** first). The ESP32-C5 boards do not yet.
+**SETTINGS > WIFI NETWORKS** first). The NM-CYD-C5 build also has the
+SENSING page, using 20 MHz WiFi on 2.4 or 5 GHz. Its owner reports
+Human Sensing working on a physical NM-CYD-C5; CSI rates, 5 GHz
+behavior, and motion accuracy remain unmeasured. Other ESP32-C5
+boards do not yet have it.
 
 ## The alert card
 
