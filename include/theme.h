@@ -564,6 +564,33 @@ namespace Theme {
     void setBackgroundFloor(int y, int textTop = -1);
     void clearBackgroundFloor();
 
+    // A background draws over more than the screen's own rectangle on the round
+    // 1.75C, where the UI is a 240 px square in a datum viewport inside a larger
+    // canvas and the art runs on to the disc's edge. Made around a background
+    // draw, it lifts that viewport for its life, and hands back the rows to
+    // draw: the caller's band in the canvas's own coordinates (the top band
+    // reaches the canvas's top, the bottom one its bottom), with the floor moved
+    // the same way. The draw functions then lay themselves out from the whole
+    // canvas's width, which is centred on the UI. Anywhere else it changes
+    // nothing: y0 and y1 are the band it was given.
+    class RoundCanvas {
+    public:
+        int y0, y1;
+#if defined(WS_S3_AMOLED175)
+        RoundCanvas(TFT_eSPI& t, int a, int b);
+        ~RoundCanvas();
+        RoundCanvas(const RoundCanvas&) = delete;
+        RoundCanvas& operator=(const RoundCanvas&) = delete;
+    private:
+        TFT_eSPI* t_;
+        int32_t   vx_, vy_, vw_, vh_;
+        bool      vd_;
+        int       floor_, textTop_;
+#else
+        RoundCanvas(TFT_eSPI&, int a, int b) : y0(a), y1(b) {}
+#endif
+    };
+
     // Draws whatever the active background needs placed ON TOP of the
     // mascot -- currently the werewolf's speech bubble, which drawFire
     // computes but must not paint, because the background runs before

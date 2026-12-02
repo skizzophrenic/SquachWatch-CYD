@@ -385,20 +385,23 @@ void uiLogTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int scroll
     // Only the BACKGROUND moves. Everything else on this screen still
     // begins where it did, so no content shifts.
     const int bgTop = 0;
+{   // the canvas lifts the round panel's viewport for the art only, and puts it back
+const Theme::RoundCanvas rc(t, bgTop, bodyBottom);   // the art runs on past the UI square on the round panel
 if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
-        case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TOASTERS:   Theme::drawFlyingToasters(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::AQUARIUM:   Theme::drawAquarium(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TERMINAL:   Theme::drawTerminalLog(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIREFLIES:  Theme::drawFireflies(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIRE:       Theme::drawFire(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SNOWFALL:   Theme::drawSnowfall(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SPECTRUM:   Theme::drawGibson(t, now, bgTop, bodyBottom, eng); break;
-        case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, bgTop, bodyBottom); break;
+        case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::TOASTERS:   Theme::drawFlyingToasters(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::AQUARIUM:   Theme::drawAquarium(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::TERMINAL:   Theme::drawTerminalLog(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::FIREFLIES:  Theme::drawFireflies(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::FIRE:       Theme::drawFire(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::SNOWFALL:   Theme::drawSnowfall(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::SPECTRUM:   Theme::drawGibson(t, now, rc.y0, rc.y1, eng); break;
+        case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, rc.y0, rc.y1); break;
         // Fills rather than skips -- see the note in drawActiveBackground.
-        case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
-        default:                               Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
+        case Settings::Background::BLACK:      t.fillRect(0, rc.y0, t.width(), rc.y1 - rc.y0, Theme::BG); break;
+        default:                               Theme::drawDigitalRain(t, now, rc.y0, rc.y1, true); break;
     }
+}
     Theme::restorePalette(saved);
     // Title bar
     char title[32];

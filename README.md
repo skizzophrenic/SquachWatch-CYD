@@ -140,6 +140,7 @@ whole firmware but has had fewer hours on it. The longer answer is in
 | Marauder V8 (justcallmekoko) | BETA | The ESP32-C5 Marauder: 2.8" screen, GPS for **wardriving** to the SD card (a WiGLE file), and a battery gauge. Scans 5 GHz too |
 | Waveshare ESP32-C5-Touch-LCD-3.5 | BETA (build it yourself) | An ESP32-C5 with a 3.5" 320×480 capacitive touchscreen, speaker and battery. Scans 5 GHz too. `pio run -e ws-c5-35 -t upload`, or `ws-c5-35-gps` with Waveshare's LC76G GPS on the header. [docs/WAVESHARE-C5-35.md](docs/WAVESHARE-C5-35.md) |
 | Waveshare ESP32-C5-Touch-LCD-2.8 | BETA | An ESP32-C5 with a 2.8" capacitive touchscreen and 32 MB flash. Scans 5 GHz too. Not yet on the flasher: `pio run -e waveshare-c5-28 -t upload`. [docs/WAVESHARE-C5-28.md](docs/WAVESHARE-C5-28.md) |
+| Waveshare ESP32-S3-Touch-AMOLED-1.75C | BETA (build it yourself) | A 1.75" round 466×466 AMOLED with capacitive touch and a battery gauge. Draws the T-Watch's 240×240 layout scaled into the disc. `pio run -e ws-s3-amoled175 -t upload`. [docs/WAVESHARE-S3-AMOLED-175.md](docs/WAVESHARE-S3-AMOLED-175.md) |
 | LilyGo T-Deck Plus | BETA | ESP32-S3 handheld: 2.8" screen, capacitive touch, a real keyboard that types into the message and password screens, speaker, GPS for **wardriving**, SD card, 2000 mAh battery, and **LoRa**: it listens to Meshtastic and MeshCore at once like the T-Watch, and can **send** to their public channels from the keyboard (off until you turn on LORA TX), with private messages too. The trackball moves a cursor through every screen and presses where it is; Backspace is BACK. LoRa details in [docs/LORA.md](docs/LORA.md#on-the-lilygo-t-deck-plus), pins in [docs/PINOUT.md](docs/PINOUT.md) |
 | MeowKit-S3 (the Kickstarter MeowKit) | LAB (build it yourself) | ESP32-S3 handheld: 320×240 screen, capacitive touch, joystick and A/B buttons that drive the cursor (A presses, B is BACK), the power button for POCKET MODE, battery readout. `pio run -e meowkit -t upload`; back its own firmware up first. [docs/MEOWKIT.md](docs/MEOWKIT.md) |
 | M5Stack StickS3 | BETA | 1.14" screen, landscape, two buttons. A keychain: shake and knock poke Squachy, FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
@@ -1017,6 +1018,7 @@ SquachWatch-CYD/
 - 3.5" capacitive (ESP32-3248S035C) build: **VV-B0Y**.
 - Waveshare ESP32-C5-Touch-LCD-2.8 port: **bobsdinner-cell**.
 - Waveshare ESP32-C5-Touch-LCD-3.5 port and its LC76G GPS: **slickrick773**.
+- Waveshare ESP32-S3-Touch-AMOLED-1.75C port, the round screen and its edge-to-edge backgrounds: **dandinu**.
 - The E32R28T build with its battery reading: **phreakmonkey**.
 - Meshtastic channels with 32-byte keys: **rbales79**. The Meshtastic Turbo
   presets: **Bandicoot**.

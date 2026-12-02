@@ -43,7 +43,10 @@ class TFT_eSPI;
 // Cardputer stay on pushSprite() until each has been measured on that
 // route. And not the CrowPanel 7, which has no SPI display at all: CrowBlit
 // writes rows into its RGB framebuffer (crowpanel7_blit.h).
-#if defined(ARDUINO_ARCH_ESP32) && defined(FREENOVE_S3_35)
+#if defined(ARDUINO_ARCH_ESP32) && (defined(FREENOVE_S3_35) || defined(WS_S3_AMOLED175))
+  // The Waveshare 1.75C takes the Freenove 3.5"'s route to a CO5300 instead
+  // (co5300_qspi.h), with the 240x240 canvas scaled onto the round panel as
+  // each chunk converts (ws_s3_amoled175_board.h).
   // The Freenove 3.5": no SPI panel at all. The same hashing, spans and
   // push task, but every span goes to the ST77922 over its four-lane QSPI
   // bus, with the rotation done as each chunk converts (st77922_qspi.h).

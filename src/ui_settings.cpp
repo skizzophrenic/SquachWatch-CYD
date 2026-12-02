@@ -64,7 +64,7 @@ static uint8_t s_dexCaught = 0;
 // has turned off) are filtered out by visibleRows() below rather than
 // removed here, so their SettingsRow values stay stable regardless of
 // which mode is active.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(MEOWKIT) || defined(WS_S3_AMOLED175)
 void boardBatteryLine(char* out, size_t n);    // main.cpp: the divider on GPIO9
 #endif
 #if defined(TWATCH_S3)
@@ -272,7 +272,7 @@ static const uint8_t WATCH_ROWS_N = sizeof(WATCH_ROWS) / sizeof(WATCH_ROWS[0]);
 // The SYSTEM page: the rarely-needed machinery, off the main list.
 static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::PRIVACY,
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WS_C5_35) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WS_C5_35) || defined(MEOWKIT) || defined(WS_S3_AMOLED175)
     SettingsRow::BOARD_BATTERY,
 #endif
 #if SQUACH_LORA && defined(TDECK_PLUS)
@@ -1425,7 +1425,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             snprintf(valBuf, valBufN, "%u", (unsigned)IgnoreList::count());
             value = valBuf;
             break;
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(MEOWKIT) || defined(WS_S3_AMOLED175)
         case SettingsRow::BOARD_BATTERY:
             label = "BATTERY"; boardBatteryLine(valBuf, valBufN); value = valBuf;
             break;
@@ -1856,20 +1856,23 @@ void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     // Only the BACKGROUND moves. Everything else on this screen still
     // begins where it did, so no content shifts.
     const int bgTop = 0;
+{   // the canvas lifts the round panel's viewport for the art only, and puts it back
+const Theme::RoundCanvas rc(t, bgTop, bodyBottom);   // the art runs on past the UI square on the round panel
 if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
-        case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TOASTERS:   Theme::drawFlyingToasters(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::AQUARIUM:   Theme::drawAquarium(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TERMINAL:   Theme::drawTerminalLog(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIREFLIES:  Theme::drawFireflies(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIRE:       Theme::drawFire(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SNOWFALL:   Theme::drawSnowfall(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SPECTRUM:   Theme::drawGibson(t, now, bgTop, bodyBottom, eng); break;
-        case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, bgTop, bodyBottom); break;
+        case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::TOASTERS:   Theme::drawFlyingToasters(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::AQUARIUM:   Theme::drawAquarium(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::TERMINAL:   Theme::drawTerminalLog(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::FIREFLIES:  Theme::drawFireflies(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::FIRE:       Theme::drawFire(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::SNOWFALL:   Theme::drawSnowfall(t, now, rc.y0, rc.y1); break;
+        case Settings::Background::SPECTRUM:   Theme::drawGibson(t, now, rc.y0, rc.y1, eng); break;
+        case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, rc.y0, rc.y1); break;
         // Fills rather than skips -- see the note in drawActiveBackground.
-        case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
-        default:                               Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
+        case Settings::Background::BLACK:      t.fillRect(0, rc.y0, t.width(), rc.y1 - rc.y0, Theme::BG); break;
+        default:                               Theme::drawDigitalRain(t, now, rc.y0, rc.y1, true); break;
     }
+}
     Theme::restorePalette(saved);
 
     const char* pageTitle = ">> SETTINGS <<";

@@ -43,7 +43,8 @@ static bool        s_pocketNoteShown = false;
 // And on the T-Deck: a keyboard under the screen has exactly one way up.
 // And on the Tab5 for now: the blit turns the frame landscape and has no
 // portrait mapping yet (tab5_board.h).
-#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5) || defined(MEOWKIT)
+// And on the Waveshare 1.75C: a square canvas on a round panel has no rotation.
+#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5) || defined(MEOWKIT) || defined(WS_S3_AMOLED175)
 static const bool DEFAULT_ROTATION_LOCK = true;
 #else
 static const bool DEFAULT_ROTATION_LOCK = false;
@@ -81,7 +82,7 @@ static const uint8_t DEFAULT_ROTATION = 2;
 // Landscape with the joystick on the left is rotation 3 on this panel (the
 // maker's own firmware runs it there).
 static const uint8_t DEFAULT_ROTATION = 3;
-#elif defined(CROWPANEL7) || defined(TAB5)
+#elif defined(CROWPANEL7) || defined(TAB5) || defined(WS_S3_AMOLED175)
 static const uint8_t DEFAULT_ROTATION = 0;   // the panel is landscape as wired (the Tab5: as blitted)
 #else
 static const uint8_t DEFAULT_ROTATION = 1;
