@@ -603,11 +603,13 @@ static void startJoin() {
   WiFi.setAutoReconnect(false);
   // First a look at every access point with this name (a scan of its own,
   // in the background: the loop keeps drawing), then the join, to the one
-  // picked by its address. See pickAccessPoint.
+  // picked by its address. See pickAccessPoint. Passive: it listens for
+  // beacons (about every 102 ms) rather than sending probe requests on every
+  // channel -- see tools/check_emissions.sh. 13 channels at 120 ms each.
   if (s_scanning) esp_wifi_scan_stop();
   WiFi.scanDelete();
   s_scanRetried = false;
-  s_scanning = WiFi.scanNetworks(true, false, false, 120) == WIFI_SCAN_RUNNING;
+  s_scanning = WiFi.scanNetworks(true, false, true, 120) == WIFI_SCAN_RUNNING;
   s_scanAt = millis();
   s_mode = SENSE_MODE_JOINING; s_joinStartedMs = millis();
   if (!s_scanning) beginJoin(nullptr, 0);
@@ -836,7 +838,7 @@ static void tickBody(uint32_t now) {
       if (sc != WIFI_SCAN_RUNNING && sc <= 0 && !s_scanRetried) {
         s_scanRetried = true;
         WiFi.scanDelete();
-        if (WiFi.scanNetworks(true, false, false, 120) == WIFI_SCAN_RUNNING) { s_scanAt = millis(); note("the scan heard nothing; once more"); }
+        if (WiFi.scanNetworks(true, false, true, 120) == WIFI_SCAN_RUNNING) { s_scanAt = millis(); note("the scan heard nothing; once more"); }
         else pickAccessPoint();
       }
       else if (sc != WIFI_SCAN_RUNNING) pickAccessPoint();
