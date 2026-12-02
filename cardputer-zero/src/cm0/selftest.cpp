@@ -854,6 +854,10 @@ int runSelftest(void (*step)()) {
     testSquadTx();
     testComingSoon();
     testSense();
+    // The HOLIDAY card (Dec 1-26) replaces the home screen's stops with its
+    // two buttons; the home-screen tests below want the plain screen, and
+    // none of them is about the holiday look.
+    Settings::setSeasonal(false);
     testFreeRollDie();
     testTerminalTimeHeading();
     testAppearanceReach();
