@@ -1,5 +1,6 @@
 #if defined(CORES3)
 #include <Arduino.h>
+#include <Wire.h>
 #include <M5GFX.h>
 #include "cores3_board.h"
 
@@ -13,6 +14,28 @@ bool writeAmp(uint8_t reg, uint16_t value) {
     const uint8_t bytes[] = { reg, uint8_t(value >> 8), uint8_t(value) };
     return lgfx::i2c::transactionWrite(bus, amplifier, bytes, sizeof(bytes)).has_value();
 }
+}
+
+// Port A is the external I2C controller (SDA 2, SCL 1).
+// The touch controller and power management share the separate internal bus.
+static bool cardBusReady;
+void beginCardKB() {
+    // SY7088 supplies accessory 5 V on battery, as in M5Unified's CoreS3 init.
+    lgfx::i2c::bitOn(bus, expander, 0x03, 0x80);
+    cardBusReady = Wire.begin(2, 1, 100000);
+    Wire.setTimeOut(5);
+}
+uint8_t readCardKey() {
+    static uint32_t nextPoll;
+    const uint32_t now = millis();
+    if (!cardBusReady || (int32_t)(now - nextPoll) < 0) return 0;
+    constexpr uint8_t address = 0x5F;
+    if (Wire.requestFrom(address, uint8_t(1)) != 1) {
+        nextPoll = now + 1000;  // optional keyboard, including hot-plug
+        return 0;
+    }
+    nextPoll = now + 15;
+    return Wire.read();
 }
 
 bool speakerPower(bool on) {

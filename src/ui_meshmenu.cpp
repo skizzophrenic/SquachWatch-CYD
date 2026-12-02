@@ -24,6 +24,7 @@ const uint8_t ROW_N = 8;     // BACK is pinned to the bottom edge now, not a row
 // codebase computes it rather than hard-coding it.
 void geom(TFT_eSPI& t, int& top, int& rowH) {
     top = topMargin();
+    t.setTextFont(1);
     t.setTextSize(Theme::uiMenuTextSize(t));
     rowH = t.fontHeight() + Theme::listRowPad();
     // Eight rows at that height run under BACK on a landscape panel, so there
@@ -37,6 +38,10 @@ void geom(TFT_eSPI& t, int& top, int& rowH) {
 // On a compact screen the rows keep their height and the list scrolls
 // instead: g_scroll is the first row shown.
 int g_scroll = 0;
+int drawnTop, drawnRowHeight, drawnRows;
+MeshMenuRow pressedRow = MeshMenuRow::NONE;
+int pressX, pressY, scrollY;
+bool tracking = false, dragged = false;
 int visibleRows(TFT_eSPI& t, int top, int rowH) {
     const int room = t.height() - Theme::pinnedBackH(t.width()) - 2 - top;
     const int v = room / rowH;
@@ -77,6 +82,8 @@ void row(TFT_eSPI& t, int w, int y, int hgt, const char* label,
 void uiMeshMenuScroll(int delta) { g_scroll += delta; if (g_scroll < 0) g_scroll = 0; }
 
 void uiMeshMenuInit(TFT_eSPI& t) {
+    tracking = false;
+    drawnRows = 0;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
@@ -97,6 +104,9 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     const int vis = visibleRows(t, top, rowH);
     if (g_scroll > (int)ROW_N - vis) g_scroll = (int)ROW_N - vis;
     if (g_scroll < 0) g_scroll = 0;
+    drawnTop = top;
+    drawnRowHeight = rowH;
+    drawnRows = vis;
     auto rowY = [&](int k) { return (k < g_scroll || k >= g_scroll + vis) ? -1 : top + (k - g_scroll) * rowH; };
 
     const char* nm = Squachy::customName();
@@ -197,18 +207,45 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
 }
 
 MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
-    (void)screenW; (void)screenH;
-    int top, rowH;
-    geom(t, top, rowH);
-    if (x < 0 || y < top) return MeshMenuRow::NONE;
-    const int vis = visibleRows(t, top, rowH);
-    if ((y - top) / rowH >= vis) return MeshMenuRow::NONE;
-    const int idx = (y - top) / rowH + g_scroll;
+    (void)t;
+    if (!drawnRows || x < 0 || x >= screenW || y < drawnTop || y >= screenH) return MeshMenuRow::NONE;
+    const int row = (y - drawnTop) / drawnRowHeight;
+    if (row >= drawnRows) return MeshMenuRow::NONE;
+    const int idx = row + g_scroll;
     if (idx < 0 || idx >= (int)ROW_N) return MeshMenuRow::NONE;
 #if defined(STICKS3)
     if ((MeshMenuRow)idx == MeshMenuRow::NAME) return MeshMenuRow::NONE;
 #endif
     return (MeshMenuRow)idx;
+}
+
+// A swipe and a tap start the same way. Commit only when a finger lifts
+// over the original control. A gesture carried in from another screen
+// has no down edge here, so its release cannot activate a second control.
+MeshMenuRow uiMeshMenuGesture(TFT_eSPI& t, int x, int y, bool down, bool held, bool up) {
+    if (down) {
+        pressedRow = Theme::pinnedBackHit(x, y, t.width(), t.height())
+            ? MeshMenuRow::BACK : uiMeshMenuHitTest(t, x, y, t.width(), t.height());
+        pressX = x;
+        pressY = scrollY = y;
+        tracking = true;
+        dragged = false;
+    }
+    if (!tracking) return MeshMenuRow::NONE;
+    if (held) {
+        if (abs(x - pressX) > 10 || abs(y - pressY) > 10) dragged = true;
+        if (dragged && drawnRowHeight > 0 && pressedRow != MeshMenuRow::BACK) {
+            const int steps = (scrollY - y) / drawnRowHeight;
+            uiMeshMenuScroll(steps);
+            scrollY -= steps * drawnRowHeight;
+        }
+        const MeshMenuRow current = Theme::pinnedBackHit(x, y, t.width(), t.height())
+            ? MeshMenuRow::BACK : uiMeshMenuHitTest(t, x, y, t.width(), t.height());
+        if (current != pressedRow) pressedRow = MeshMenuRow::NONE;
+    }
+    if (!up) return MeshMenuRow::NONE;
+    tracking = false;
+    return dragged ? MeshMenuRow::NONE : pressedRow;
 }
 
 #endif // SQUACH_MESH
