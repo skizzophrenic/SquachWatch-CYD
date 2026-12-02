@@ -31,10 +31,10 @@ The screen runs at 80 MHz. If you see torn rows or speckle, build
 
 ## Status
 Checked on a real ESP32-S3-Touch-LCD-3.5-C: the display (at 80 MHz), touch and its
-calibration, and running from the battery for a short while (it charges).
+calibration, and running on the battery from 100% down to 0%.
 
 Written from the schematic and Waveshare's examples, **not tested on hardware yet**: the SD card
-(logging and wardriving), the speaker, the battery percentage over a full discharge, the RTC with a
+(logging and wardriving), the speaker, the RTC with a
 backup battery fitted, the GPS build, and the whole 3.5B build.
 
 Implemented: detection (WiFi + BLE), touch, backlight, SD logging and wardriving, speaker,
