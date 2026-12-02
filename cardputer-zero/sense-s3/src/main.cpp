@@ -375,11 +375,12 @@ static void pingTick(uint32_t now) {
   s_pingAt = now;   // (a stall just loses pings, never a burst)
   uint8_t p[28];
   memset(p, 0, sizeof p);
-  p[0] = 0x00;                       // echo request
-  p[3] = PING_ID >> 8; p[4] = PING_ID & 0xFF;
-  p[5] = s_pingSeq >> 8; p[6] = s_pingSeq & 0xFF; s_pingSeq++;
-  *(uint32_t*)(p + 8) = now;         // timestamp-ish payload
-  *(uint16_t*)(p + 2) = icmpCksum(p, sizeof p);
+  p[0] = 8; p[1] = 0; p[2] = p[3] = 0;   // echo request
+  p[4] = PING_ID >> 8;   p[5] = PING_ID & 0xFF;
+  p[6] = s_pingSeq >> 8; p[7] = s_pingSeq & 0xFF; s_pingSeq++;
+  memcpy(p + 8, &now, sizeof now);       // timestamp-ish payload
+  const uint16_t ck = icmpCksum(p, sizeof p);
+  p[2] = ck >> 8; p[3] = ck & 0xFF;      // big-endian, after all other fields
   struct sockaddr_in dst4;
   memset(&dst4, 0, sizeof dst4);
   dst4.sin_family = AF_INET;
