@@ -179,8 +179,12 @@ int main() {
     ck("CLOUDCAM_1234 is a camera", lookupSsid("cloudcam_1234") == DetectionType::CAMERA);
     ck("Pineapple still wins over nothing", lookupSsid("Pineapple_1337") == DetectionType::HACKER);
     ck("a home network is still nothing", lookupSsid("Smith Family WiFi") == DetectionType::UNKNOWN);
-    ck("a Cradlepoint is LE kit at LOW",
-       lookupOui((const uint8_t[]){ 0x00, 0x30, 0x44, 1, 2, 3 }, &conf) == DetectionType::AXON && conf == Confidence::LOW_CONF);
+    // Fleet routers were AXON from 2026-11-20 and came out 2026-11-30 (#167):
+    // a bus's router must never read as a body camera.
+    ck("a Cradlepoint is not AXON",
+       lookupOui((const uint8_t[]){ 0x00, 0x30, 0x44, 1, 2, 3 }, &conf) != DetectionType::AXON);
+    ck("an AirLink is not AXON",
+       lookupOui((const uint8_t[]){ 0x00, 0xA0, 0xD5, 1, 2, 3 }, &conf) != DetectionType::AXON);
     ck("a BlackVue block is a camera at HIGH",
        lookupOui((const uint8_t[]){ 0x00, 0x25, 0x42, 1, 2, 3 }, &conf) == DetectionType::CAMERA && conf == Confidence::HIGH_CONF);
     ck("...and not every network that starts with it", lookupSsid("Flockhart Family") == DetectionType::UNKNOWN);

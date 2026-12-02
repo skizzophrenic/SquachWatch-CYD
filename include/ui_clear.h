@@ -63,6 +63,9 @@ bool uiClearHasBattery();   // a source is set: this board can show a battery
 // TERMINAL MODE (Settings::boringMode()): the windows on the home screen.
 // True while a gesture that started on a window is theirs.
 bool uiTerminalTouch(int x, int y, bool valid, bool justDown, uint32_t now);
+// Whether a TERMINAL MODE window is under (x, y): the menu's wide tap box
+// gives way to it everywhere but on the menu glyph itself.
+bool uiTerminalWindowAt(int x, int y);
 // The device the terminal asked to open (its WATCH/HUNT/INFO/IGNORE menu), once.
 bool uiTerminalTakeOpen(uint8_t mac[6]);
 // The LOG's order without a tap (emulator shots): 0 TIME, 1 KIND, 2 DEVICE, 3 dBm;

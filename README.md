@@ -430,7 +430,11 @@ OWNER, AWAY and for how long, or NOT SET UP for a tag nobody has paired),
 then confidence. Every skin keeps the OWNER row; on a card short of room,
 confidence goes first. Catches that arrive while a card
 is up wait behind it and the **+N MORE** chip steps through them; before
-this they were dropped.
+this they were dropped. Only the first card gathers a line: in a crowd,
+catches heard while a waiting card is up go to the LOG, and after a busy run
+the main screen gets 15 seconds before the next card, with a **BUSY HERE**
+toast counting what went to the LOG instead. A device you WATCH always
+gets through.
 
 **FOLLOWING** means the device was heard at three or more of your stops
 over at least a quarter of an hour, and at every stop in between. A "stop"
