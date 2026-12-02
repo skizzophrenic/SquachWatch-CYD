@@ -1,7 +1,8 @@
 #if defined(CORES3)
 #include <Arduino.h>
 #include <Wire.h>
-#include <M5GFX.h>
+#include <M5Unified.h>
+#include <cmath>
 #include "cores3_board.h"
 
 namespace CoreS3 {
@@ -14,6 +15,41 @@ bool writeAmp(uint8_t reg, uint16_t value) {
     const uint8_t bytes[] = { reg, uint8_t(value >> 8), uint8_t(value) };
     return lgfx::i2c::transactionWrite(bus, amplifier, bytes, sizeof(bytes)).has_value();
 }
+}
+
+// Reference edge is the top of the case in its normal landscape orientation.
+int magneticHeading(uint32_t now) {
+    static m5::I2C_Class internal;
+    static m5::IMU_Class imu;
+    static const bool ready = [] {
+        internal.setPort(I2C_NUM_1, 12, 11);
+        if (!imu.begin(&internal, m5::board_t::board_M5StackCoreS3)) return false;
+        imu.setCalibration(0, 0, 64);
+        return true;
+    }();
+    static uint32_t polled, sampled;
+    static int heading = -1;
+    if (!ready) return -1;
+    if (now - polled >= 50) {
+        polled = now;
+        if (imu.update() & m5::IMU_Class::sensor_mask_mag) {
+            const auto& data = imu.getImuData();
+            const auto& a = data.accel;
+            const auto& m = data.mag;
+            const float norm = sqrtf(a.x*a.x + a.y*a.y + a.z*a.z);
+            // Project magnetic north and the forward axis into the horizontal plane.
+            if (norm > 0.7f && norm < 1.3f) {
+                const float ux = a.x/norm, uy = a.y/norm, uz = a.z/norm;
+                const float east = m.z*ux - m.x*uz;
+                const float north = m.y - uy*(m.x*ux + m.y*uy + m.z*uz);
+                if (fabsf(uy) < 0.98f && hypotf(east, north) > 0.01f) {
+                    heading = (lroundf(atan2f(east, north)*180.0f/PI) + 360) % 360;
+                    sampled = now;
+                }
+            }
+        }
+    }
+    return now - sampled < 1000 ? heading : -1;
 }
 
 // Port A is the external I2C controller (SDA 2, SCL 1).

@@ -3281,7 +3281,11 @@ static const char* const SCAN_FOUND_LINES[] = {
 // one place someone learns there's no compass, just a strength meter
 // you sweep by hand.
 static const char* const HUNT_STARTED_LINE =
+#if defined(CORES3)
+    "Turn slowly. Watch the heading and signal strength.";
+#else
     "No compass. Turn your body -- weaker means it's behind you.";
+#endif
 static const char* const HUNT_FIRST_SIGNAL_LINES[] = {
     "Oh, there it is!",
     "Got a read. Start walking.",
