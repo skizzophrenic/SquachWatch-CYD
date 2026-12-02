@@ -51,6 +51,7 @@ EM_JS(void, squachsim_nvs_write, (const char* key, const char* val), {
 #include "detection.h"
 #include "sim_touch.h"
 #include "sim_detections.h"
+#include "sim_remote_id.h"
 #include "meshsim.h"
 #include "squachy.h"
 #include "frame_push.h"
@@ -215,6 +216,7 @@ EMSCRIPTEN_KEEPALIVE int sw_detect(int profile, int rssi) {
     static uint16_t serial = 0;
     Detection d;
     simMakeDetection(d, kSimProfiles[profile], millis(), rssi, serial++);
+    if (d.type == DetectionType::DRONE) simDroneRemoteId(engine, d.mac);   // its INFO page shows the drone and the pilot
     engine.postBle(d);
     return 1;
 }

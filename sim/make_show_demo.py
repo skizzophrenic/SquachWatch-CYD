@@ -32,6 +32,13 @@ CYAN  = (0, 214, 214)
 # ---- the clips ----
 
 CLIPS = {
+    # v1.51.2 "Learning to Fly", 320x240 doubled: the emulator's drone, which
+    # now sends a made-up Remote ID broadcast (sim/sim_remote_id.h), its alert
+    # and then its INFO page with the aircraft's and the pilot's positions.
+    "learning-to-fly": [
+        ("alert", 40, 40, ["--alert", "7"], {"_EVERY": 2, "_NVS": 1}, 1300, "A DRONE OVERHEAD. TAP INFO."),
+        ("info", 20, 30, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_INFO_TYPE": "7"}, 2600, "WHERE IT FLIES. WHERE THE PILOT STANDS."),
+    ],
     # v1.51.1 "Bad Touch", 320x240 doubled: still snowing, the new icons on
     # the DEX, an AirTag alert in its new icon, TERMINAL MODE (TIME taps sort
     # now), and HUMAN SENSING on the 2.8in CYD's own size.

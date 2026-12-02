@@ -55,13 +55,11 @@
 // it (Settings::sensing() brings the screen back), and leaving restarts with
 // Bluetooth on again. Never torn down live: a NimBLE re-init that fails for
 // want of heap aborts. After PR #154's Ragnar link, which does the same.
-static bool senseNeedsNoBle() {
-#if defined(TAB5)
-    return false;
-#else
-    return !psramFound();
-#endif
-}
+// Not on the Tab5 (its Bluetooth is the C6's), and not in the web emulator,
+// which compiles this file and has no board to restart.
+#if defined(ARDUINO_ARCH_ESP32) && !defined(TAB5)
+#define SENSE_NO_BLE 1
+static bool senseNeedsNoBle() { return !psramFound(); }
 static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 [[noreturn]] static void senseRestart(const char* why) {
     Serial.printf("[sense] restarting %s\n", why);
@@ -70,6 +68,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
     ESP.restart();
     for (;;) {}
 }
+#else
+#define SENSE_NO_BLE 0
+#endif
 #endif
 // The frame buffer forced into INTERNAL RAM on the boards whose blit reads it
 // scattered (the CrowPanel's twitch, the Tab5's column-wise walk): plain
@@ -3571,6 +3572,31 @@ static const Detection* freshCatch(uint32_t now) {
 #if defined(TWATCH_S3)
 static bool twatchStill();
 #endif
+// BUSY HERE: after a run of cards in a crowded place, the home screen gets a
+// breather before the next automatic card. A new device every six seconds
+// used to keep the card up for good: each catch joined the line behind the
+// card on screen, so the line never emptied. Catches in the breather (and
+// any the line had no room for) are in the LOG; a toast counts them when it
+// ends. Set by leaveAlert() only when the run that ended was busy, so a
+// quiet street never sees it.
+static const uint32_t ALERT_BREATHER_MS = 15000;
+static uint32_t s_breatherUntil = 0;   // 0 = none
+static uint16_t s_alertHeld     = 0;   // caught, gated in, never shown as a card
+static bool alertBreathing(uint32_t now) {
+    return s_breatherUntil && (int32_t)(s_breatherUntil - now) > 0;
+}
+// A catch that passed every gate but gets no card of its own: counted for the
+// toast, and the squad still hears about the serious ones -- held is not the
+// same as not worth saying.
+static void holdCatch(const Detection& d) {
+    s_alertHeld++;
+#if SQUACH_MESH
+    if (&d == engine.latest() && engine.latestIsNew())
+        MeshTalk::noteCatch((uint8_t)d.type, d.rssi, d.mac, millis());
+#else
+    (void)d;
+#endif
+}
 static bool alertMayInterrupt(const Detection& d) {
 #if SQW_DEVTOOLS
     if (g_devQuiet) return false;   // QUIET on the console: no alert takes the screen
@@ -3589,6 +3615,10 @@ static bool alertMayInterrupt(const Detection& d) {
         }
     }
 #endif
+    // The breather: held before AUTO SNOOZE counts it, so a device that was
+    // never shown does not spend one of its cards -- and before a flood's one
+    // announcement, which is then still there to be made when it ends.
+    if (!exempt && alertBreathing(millis())) { holdCatch(d); return false; }
     // A flood of fake tags of this type: one alert says so, and the rest are
     // logged without interrupting until it has been quiet five minutes. See
     // spam_watch.h. A device you asked to WATCH still always gets through.
@@ -4203,6 +4233,13 @@ static QueuedCatch s_queue[4];
 // shorter ALERT_QUEUED_DISMISS_MS. Every enterAlert() clears it.
 static bool s_alertFromQueue = false;
 static uint8_t     s_queueN = 0;
+// This run of cards met a crowd: something waited in the line, was held for
+// want of room, or the run began hard on the heels of the last one (tapping a
+// card away only to have the next device's card up a second later is the same
+// crowd). Its end starts the breather (see ALERT_BREATHER_MS).
+static bool        s_runBusy = false;
+static uint32_t    s_runEndAt = 0;   // when the last automatic run closed; 0 = never
+static const uint32_t ALERT_RUN_GAP_MS = 5000;
 static bool nextQueued();
 
 // The card on screen was opened by hand (holding a LOG row), not by a catch:
@@ -4222,7 +4259,10 @@ static void enterAlert(const Detection& d) {
     s_alertFromQueue = false;
     s_cardFromTerminal = false;
     s_cardFromRawScan = false;
-    if (state != AppState::ALERT) s_queueN = 0;   // a fresh card starts with nothing behind it
+    if (state != AppState::ALERT) {   // a fresh card starts with nothing behind it
+        s_queueN = 0;
+        s_runBusy = s_runEndAt && (millis() - s_runEndAt) < ALERT_RUN_GAP_MS;
+    }
     s_snoozeStep = 0;
     s_backToDesk = (state == AppState::DESK) || (state == AppState::CLEAR && s_fob);
 #if SQUACH_LORA && defined(TDECK_PLUS)
@@ -4305,15 +4345,17 @@ static void enterAlert(const Detection& d) {
 }
 
 // A catch heard while a card was up: behind it, once, unless it is the card.
-static void queueCatch(const Detection& d) {
-    if (memcmp(d.mac, s_alertMac, 6) == 0 && d.type == lastAlertType) return;
+// False when the line is full (the caller holds it for the toast).
+static bool queueCatch(const Detection& d) {
+    if (memcmp(d.mac, s_alertMac, 6) == 0 && d.type == lastAlertType) return true;
     for (uint8_t i = 0; i < s_queueN; i++)
-        if (memcmp(s_queue[i].mac, d.mac, 6) == 0 && s_queue[i].type == d.type) return;
-    if (s_queueN == sizeof s_queue / sizeof s_queue[0]) return;
+        if (memcmp(s_queue[i].mac, d.mac, 6) == 0 && s_queue[i].type == d.type) return true;
+    if (s_queueN == sizeof s_queue / sizeof s_queue[0]) return false;
     memcpy(s_queue[s_queueN].mac, d.mac, 6);
     s_queue[s_queueN].type = d.type;
     s_queueN++;
     uiAlertSetQueue(s_queueN);
+    return true;
 }
 // The next waiting catch's card, if its row is still in the log. False when
 // nothing waits, so the caller goes home.
@@ -4334,6 +4376,15 @@ static bool nextQueued() {
     }
     return false;
 }
+// What the crowd kept off the screen: one toast, when a busy run of cards
+// ends and again when the breather does, if anything was held meanwhile.
+static void alertHeldToast() {
+    if (!s_alertHeld) return;
+    char sub[32];
+    snprintf(sub, sizeof sub, "%u more in the LOG", (unsigned)s_alertHeld);
+    Theme::showToast("BUSY HERE", sub, Theme::CYAN);
+    s_alertHeld = 0;
+}
 // Leaving the card by any route that acknowledges it: Squachy hears about
 // it, and the next waiting catch takes the screen, or the main screen does.
 static void enterLog();   // further down; a card opened from LOG goes back to it
@@ -4350,7 +4401,18 @@ static void leaveAlert() {
         return;
     }
     squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
-    if (!nextQueued()) enterClear();
+    if (nextQueued()) return;
+    // The run is over. A busy one buys the home screen its breather, and the
+    // toast says what did not get a card.
+    s_runEndAt = millis();
+    if (!s_runEndAt) s_runEndAt = 1;
+    if (s_runBusy) {
+        s_runBusy = false;
+        s_breatherUntil = millis() + ALERT_BREATHER_MS;
+        if (!s_breatherUntil) s_breatherUntil = 1;
+    }
+    enterClear();
+    alertHeldToast();
 }
 
 // Holding a LOG row: that device's full card -- the trail, its owner state,
@@ -7366,7 +7428,7 @@ void setup() {
         Serial.printf("[boot] %s\n", g_bootRadioLine);
     }
 #endif
-#if defined(SENSE_CYD_APP)
+#if defined(SENSE_CYD_APP) && SENSE_NO_BLE
     if (Settings::sensing() && senseNeedsNoBle()) {
         s_senseNoBleBoot = true;
         DetectionEngine::skipBleThisBoot();
@@ -8883,6 +8945,12 @@ void loop() {
     s_pushAccumUs = 0;
     FramePush::newFrame();
     uint32_t now = millis();
+    // The breather's end: the toast for whatever it held, on the main screen
+    // only (a card or a menu opened meanwhile leaves it for later).
+    if (s_breatherUntil && !alertBreathing(now) && state == AppState::CLEAR) {
+        s_breatherUntil = 0;
+        alertHeldToast();
+    }
 #if defined(TWATCH_S3)
     twatchCrownTick(now);
     twatchMotionTick(now);
@@ -9144,19 +9212,23 @@ void loop() {
         }
 #endif
         const bool want = state == AppState::SENSING && millis() > 8000;
+#if SENSE_NO_BLE
         // A boot without Bluetooth that is not (or no longer) in HUMAN
         // SENSING -- one that came up locked, say: Bluetooth back after a minute.
         if (s_senseNoBleBoot && state != AppState::SENSING && !senseCydRunning() && millis() > 60000) {
             Settings::setSensing(false);
             senseRestart("with Bluetooth: not sensing");
         }
+#endif
         if (want && !senseCydRunning()) {
+#if SENSE_NO_BLE
             // Opening on a boot that has Bluetooth, on a board that needs it
             // gone (#175): remember the screen and restart without it.
             if (!s_senseNoBleBoot && senseNeedsNoBle() && DetectionEngine::bleUp()) {
                 Settings::setSensing(true);
                 senseRestart("without Bluetooth: HUMAN SENSING needs the heap");
             }
+#endif
             // Remembered (NVS), so a board switched off in SENSING boots back
             // into it (the boot screen's exit). Cleared below
             // when the screen is left any way but a power cut.
@@ -9196,8 +9268,10 @@ void loop() {
             if (Settings::sensing()) Settings::setSensing(false);
             senseCydStop();
             SenseStore::end();
+#if SENSE_NO_BLE
             // Bluetooth was never started this boot: the detector needs it back.
             if (s_senseNoBleBoot) senseRestart("with Bluetooth");
+#endif
             engine.stopUpdateRadio();
             Serial.println("[sense] detector back on");
         }
@@ -10769,11 +10843,21 @@ void loop() {
 
             // Catches that arrive while a card is up are not dropped any more:
             // they wait behind it, through the same gates the main screen
-            // applies, and the chip says how many.
+            // applies, and the chip says how many. Only behind the FIRST card,
+            // though: one caught while a card from the line is up goes to the
+            // LOG, or a new device every six seconds kept the line from ever
+            // emptying and the card never closed. A WATCH target still waits.
             if (const Detection* f = freshCatch(now)) {
-                if (f->conf >= Settings::minConfidence() && !IgnoreList::silenced(f->mac) &&
-                    alertMayInterrupt(*f))
-                    queueCatch(*f);
+                if (f->conf >= Settings::minConfidence() && !IgnoreList::silenced(f->mac)) {
+                    const bool watched = engine.isWatched(f->mac, true) || engine.isWatched(f->mac, false);
+                    if (s_alertFromQueue && !watched) {
+                        holdCatch(*f);
+                        s_runBusy = true;
+                    } else if (alertMayInterrupt(*f)) {
+                        if (!queueCatch(*f)) holdCatch(*f);
+                        s_runBusy = true;
+                    }
+                }
             }
 
             // Locked: an alert is for looking at, not acting on. MORE INFO,
