@@ -34,6 +34,7 @@
 #include "ui_alert.h"
 #include "ui_settings.h"
 #include "sim_detections.h"
+#include "sim_remote_id.h"
 #include "trail.h"
 #include "places.h"   // simMakeDetection(), for --alert on a kind the seeds lack
 #include "ui_diary.h"
@@ -143,43 +144,12 @@ static void seedDetections(DetectionEngine& eng) {
             for (uint32_t day = 20000; day < 20003; day++) Regulars::noteOnDay(d.mac, d.type, day);
     }
 
-    // Give the drone an actual Remote ID broadcast to have decoded.
-    //
-    // Built as three real ASTM F3411 adverts and pushed through the engine's
-    // own mergeRemoteId(), which in this build runs the REAL decoder -- so
-    // the info panel the emulator renders is showing genuinely decoded
-    // values, and a mistake in the decoder shows up here rather than only in
-    // a field with a drone overhead.
+    // Give the drone an actual Remote ID broadcast to have decoded, through
+    // the REAL decoder (sim/sim_remote_id.h, shared with the web emulator), so
+    // the INFO page the emulator renders shows genuinely decoded values.
     {
-        auto put32 = [](uint8_t* p, int32_t v) {
-            p[0] = (uint8_t)(v & 0xFF);         p[1] = (uint8_t)((v >> 8) & 0xFF);
-            p[2] = (uint8_t)((v >> 16) & 0xFF); p[3] = (uint8_t)((v >> 24) & 0xFF);
-        };
-        uint8_t msg[3][25];
-        memset(msg, 0, sizeof(msg));
-        msg[0][0] = (0x0 << 4) | 0x2;          // Basic ID
-        msg[0][1] = (0x1 << 4) | 0x2;          // serial, multirotor
-        memcpy(msg[0] + 2, "SIMDRONE-0001       ", 20);
-        msg[1][0] = (0x1 << 4) | 0x2;          // Location
-        put32(msg[1] + 5,  407128000);
-        put32(msg[1] + 9, -740060000);
-        { const uint16_t alt = (uint16_t)((120 + 1000) * 2);
-          msg[1][15] = (uint8_t)(alt & 0xFF); msg[1][16] = (uint8_t)(alt >> 8); }
-        msg[2][0] = (0x4 << 4) | 0x2;          // System: the operator
-        put32(msg[2] + 2,  407580000);
-        put32(msg[2] + 6, -739855000);
-
         const uint8_t mac[6] = { 0x02, 0xFF, 0xFA, 0xA0, 0x01, 0x5D };
-        for (int i = 0; i < 3; i++) {
-            uint8_t adv[32];
-            adv[0] = 1 + 2 + 27;               // AD type + UUID + body
-            adv[1] = 0x16;                     // service data, 16-bit UUID
-            adv[2] = 0xFA; adv[3] = 0xFF;      // 0xFFFA, little endian
-            adv[4] = 0x0D;                     // ODID application code
-            adv[5] = (uint8_t)(i + 1);         // message counter
-            memcpy(adv + 6, msg[i], 25);
-            eng.mergeRemoteId(mac, adv, (uint8_t)(1 + adv[0]));
-        }
+        simDroneRemoteId(eng, mac);
     }
 }
 
