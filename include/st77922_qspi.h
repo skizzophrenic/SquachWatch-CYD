@@ -30,9 +30,19 @@ static const int16_t PANEL_H = 480;
 // Pins, from Freenove's ST77922.h and the 3.5" schematic: the S3's FSPI
 // IO_MUX pins, which is what lets the bus run at 80 MHz. (IO_ rather than
 // PIN_: TFT_eSPI's setup header owns PIN_D0 and friends.)
+#if defined(WS_S3_35B)
+// The Waveshare ESP32-S3-Touch-LCD-3.5B: an AXS15231B on the same kind of
+// bus, wired from Waveshare's own examples (08_gfx_helloworld). Not IO_MUX
+// pins, so the bus goes through the GPIO matrix and runs at 32 MHz, the
+// rate Waveshare's driver uses for this panel.
+static const int IO_SCLK = 5, IO_D0 = 1, IO_D1 = 2, IO_D2 = 3, IO_D3 = 4;
+static const int IO_CS   = 12;
+static const int IO_BL   = 6;        // HIGH is on
+#else
 static const int IO_SCLK = 12, IO_D0 = 11, IO_D1 = 13, IO_D2 = 14, IO_D3 = 9;
 static const int IO_CS   = 10;
 static const int IO_BL   = 41;       // through a BSS138: HIGH is on
+#endif
 
 // The largest single transfer, in pixels: under the driver's 64 KB DMA cap.
 static const size_t MAX_PIXELS = 0x4000;

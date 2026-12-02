@@ -615,6 +615,10 @@ constexpr bool PANEL_NEEDS_INVERSION = true;
 // M5GFX sets invert for the StickS3's ST7789P3 and the Cardputer's ST7789V2.
 // Confirmed on the stick 2026-10-04.
 constexpr bool PANEL_NEEDS_INVERSION = true;
+#elif defined(WS_S3_35B)
+// Waveshare's AXS15231B sequence leaves inversion off (invertDisplay(false)).
+// UNCONFIRMED by eye until a 3.5B is looked at; INVERT in Settings flips it.
+constexpr bool PANEL_NEEDS_INVERSION = false;
 #elif defined(FREENOVE_S3_35)
 // Freenove's init for the 3.5" ST77922 turns inversion on (0x21), which is
 // what St77922TFT::invertDisplay(true) sends. UNCONFIRMED by eye until the
@@ -13034,7 +13038,11 @@ void loop() {
 #elif defined(MEOWKIT)
             info.boardName = "meowkit LAB";
 #elif defined(WS_S3_35)
+#if defined(WS_S3_35B)
+            info.boardName = "waveshare-s3-35b";
+#else
             info.boardName = "waveshare-s3-35";
+#endif
 #elif defined(FREENOVE_S3_35)
             info.boardName = "freenove-s3-35 BETA";
 #elif defined(FREENOVE_S3_40)
