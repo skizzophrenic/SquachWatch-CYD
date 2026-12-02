@@ -143,7 +143,10 @@ public:
         // gpio v2: get values ioctl writes into a 16-byte struct: u64 values @0, u64 mask @8
         uint8_t buf[16] = {0};
         buf[8] = (1u << (i & 63)) & 0xFF;   // mask
-        ::ioctl(_fd, GPIO_V2_LINE_GET_VALUES, buf);
+        if (::ioctl(_fd, GPIO_V2_LINE_GET_VALUES, buf) < 0) {
+            std::fprintf(stderr, "[lora] gpio get failed (line %u): %s\n", (unsigned)i, std::strerror(errno));
+            return -1;
+        }
         uint64_t values = 0, mask = 0;
         for (int k = 0; k < 8; k++) { values |= (uint64_t)buf[k] << (8 * k); mask |= (uint64_t)buf[8 + k] << (8 * k); }
         if (!(mask & (1ULL << (i & 63)))) return -1;
@@ -154,7 +157,8 @@ public:
         uint64_t values = v ? (1ULL << i) : 0ULL;
         for (int k = 0; k < 8; k++) buf[k] = (values >> (8 * k)) & 0xFF;
         buf[8] = (1u << (i & 63)) & 0xFF;   // mask
-        ::ioctl(_fd, GPIO_V2_LINE_SET_VALUES, buf);
+        if (::ioctl(_fd, GPIO_V2_LINE_SET_VALUES, buf) < 0)
+            std::fprintf(stderr, "[lora] gpio set failed (line %d): %s\n", i, std::strerror(errno));
     }
     void close() { if (_fd >= 0) { ::close(_fd); _fd = -1; } }
 private:
@@ -192,7 +196,8 @@ public:
         put_u16(24, 0);
         msg[26] = 8, msg[27] = 0, msg[28] = 0, msg[29] = 0, msg[30] = 0, msg[31] = 0;
         if (::ioctl(_fd, SPI_IOC_MESSAGE_1, msg) < 0) {
-            throw std::system_error(errno, std::system_category(), "spi ioctl");
+            std::fprintf(stderr, "[lora] spi ioctl failed: %s\n", std::strerror(errno));
+            return {};
         }
         return rxBuf;
     }
@@ -341,7 +346,8 @@ bool begin(LoraRadio::BringUp& r) {
     ver.insert(ver.end(), 16, 0);
     auto rx = s.spi->xfer(ver);
     const size_t vn = rx.size() >= 20 ? 16 : (rx.size() > 4 ? rx.size() - 4 : 0);
-    std::memcpy(r.version, rx.data() + 4, vn);
+    if (vn > 0)
+        std::memcpy(r.version, rx.data() + 4, vn);
     r.version[16] = '\0';
     r.chipFound = std::strncmp(r.version, "SX126", 5) == 0;
 
@@ -487,7 +493,8 @@ bool readPacket(Lora::Packet& pk) {
     auto raw = s.spi->xfer(rd);
     const size_t avail = raw.size() > 3 ? raw.size() - 3 : 0;
     const uint8_t n = avail < sizeof pk.data ? (uint8_t)avail : sizeof pk.data;
-    std::memcpy(pk.data, raw.data() + 3, n);
+    if (n > 0)
+        std::memcpy(pk.data, raw.data() + 3, n);
     pk.len = n;
     // GetPacketStatus: rssiPkt (dBm = -x/2), snrPkt (SNR x 4, signed)
     auto st14 = s.spi->xfer({0x14, 0, 0, 0, 0, 0});
