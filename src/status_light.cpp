@@ -34,7 +34,7 @@
 #define STATUS_LIGHT_HW 1
 #elif defined(WAVESHARE_C5)
 #define STATUS_LIGHT_HW 0
-#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8) && !defined(WS_C5_35))
+#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2))
 #define STATUS_LIGHT_HW 2
 // Not the Waveshare C5 3.5": its GPIO27 is the I2C SDA line (touch, expander,
 // codec, RTC, PMU, IMU all sit on it), NOT a WS2812. A neopixel write there
@@ -42,11 +42,11 @@
 // Not the Marauder V8: Marauder's own build leaves its WS2812 off
 // (HAS_NEOPIXEL_LED commented out) and 27 is a strapping pin on the C5, so it
 // is not driven on a guess.
-#elif defined(MARAUDER_V8)
-// STATUS_LIGHT_HW 3: one single-colour LED, lit high -- the V8's activity LED
-// on GPIO28 (Marauder: ACT_LED_PIN 28, LOW at boot, HIGH while it scans).
-// The colour rules still decide when and how strongly; the LED shows the
-// strongest of the three channels.
+#elif defined(MARAUDER_V8) || defined(ZLX_ESP32_2)
+// STATUS_LIGHT_HW 3: one single-colour, active-HIGH LED.
+// Marauder V8: GPIO28 (ACT_LED_PIN).
+// ZLX-ESP32-2: GPIO26 (GREENLED).
+// RGB status effects are represented as intensity rather than literal colour.
 #define STATUS_LIGHT_HW 3
 #else
 #define STATUS_LIGHT_HW 0
@@ -65,7 +65,11 @@ static const int     PIN_R = 4, PIN_G = 16, PIN_B = 17;
 #endif
 static const uint8_t CH_R  = 3, CH_G  = 4,  CH_B  = 5;
 #if STATUS_LIGHT_HW == 3
+#if defined(ZLX_ESP32_2)
+static const uint8_t PIN_ACT = 26;
+#else
 static const uint8_t PIN_ACT = 28;
+#endif
 #endif
 #if STATUS_LIGHT_HW == 2
 #if defined(NM_CYD_C5)
@@ -237,6 +241,21 @@ static Want tinted(uint16_t c, uint16_t level) {
 }
 
 static Want idleColour(uint16_t level) {
+#if defined(ZLX_ESP32_2)
+    // On the ZLX, the old colour selector represents idle LED intensity.
+    // Index 0 = 100%, index 10 = 0%.
+    static const uint8_t IDLE_LEVEL_PERCENT[11] = {
+        100, 90, 80, 70, 60, 50,
+         40, 30, 20, 10,  0
+    };
+    const uint8_t ix = Settings::lightColor() < 11
+        ? Settings::lightColor()
+        : 0;
+    const uint16_t adjusted =
+        (uint16_t)(((uint32_t)level * IDLE_LEVEL_PERCENT[ix] + 50u) / 100u);
+    return white(adjusted);
+#else
+    // Original RGB-board behaviour: select a theme, fixed or background colour.
     if (Settings::boringMode()) return white(level);
     const uint8_t ix = Settings::lightColor();
     if (ix == 10) {
@@ -246,6 +265,7 @@ static Want idleColour(uint16_t level) {
     if (ix == 0 || ix >= 10) return fromRgb565(Theme::PURPLE, level);
     Want w = { FIXED[ix][0], FIXED[ix][1], FIXED[ix][2], level };
     return w;
+#endif
 }
 
 // Rungs 4 to 6 of the ladder: what shows once nothing louder is happening.

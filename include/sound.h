@@ -1,10 +1,11 @@
 // SquachWatch-CYD — the speaker, on the boards that have one.
 //
-// The two Freenove S3 boards carry an ES8311 codec on the touch controller's
-// I2C bus and a small mono amplifier behind it, with a speaker plug on the
-// edge. Nothing else in the fleet has a speaker; this header is a set of
-// no-ops everywhere else, so the pets and the mascot can ask for a sound
-// without knowing whether anything is listening.
+// The speaker/audio output, on boards that have one.
+//
+// Freenove S3 boards use an ES8311 codec and I2S.
+// ZLX-ESP32-2 uses PWM audio on GPIO8 and active-HIGH AMP_EN on GPIO24.
+//
+// Boards without an audio output receive no-op implementations.
 //
 // Every sound is made on the fly from a short recipe (tones, a little voice,
 // FM bells, filtered air, an echo), picked in the two Sound Labs of
@@ -19,7 +20,7 @@
 #include <stdint.h>
 
 // SQUACHSIM: the browser emulator's builds have no speaker to drive.
-#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(MEOWKIT)) && !defined(SQUACHSIM)
+#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(MEOWKIT) || defined(ZLX_ESP32_2)) && !defined(SQUACHSIM)
 #define SQW_SPEAKER 1
 #else
 #define SQW_SPEAKER 0

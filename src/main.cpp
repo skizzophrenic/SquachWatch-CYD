@@ -139,6 +139,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #if defined(NM_CYD_C5) || defined(TAB5)
 #include <esp_memory_utils.h> // esp_ptr_external_ram(): is the frame in PSRAM? (IDF 5 only)
 #endif
+#if defined(ZLX_ESP32_2)
+#include <soc/usb_serial_jtag_reg.h>
+#endif
 #include <esp_system.h>      // esp_reset_reason() -- diagnostics screen
 #if defined(ESP32)
 #include <esp_sleep.h>       // deep sleep: the watch's heal cycle, the Freenove boards' POWER OFF
@@ -567,6 +570,10 @@ static void drawCrashCard(TFT_eSPI& t) {
     #define TOUCH_SCK  TFT_SCLK
     #define TOUCH_MOSI TFT_MOSI
     #define TOUCH_MISO TFT_MISO
+#elif defined(ZLX_ESP32_2)
+    #define TOUCH_SCK  4
+    #define TOUCH_MOSI 5
+    #define TOUCH_MISO 3
 #else
     #define TOUCH_SCK  25
     #define TOUCH_MOSI 32
@@ -577,9 +584,17 @@ static void drawCrashCard(TFT_eSPI& t) {
 // path needs that value armed, so this can't unconditionally redefine
 // it to 33 the way the other two boards share.
 #ifndef TOUCH_CS
+#if defined(ZLX_ESP32_2)
+#define TOUCH_CS   23
+#else
 #define TOUCH_CS   33
 #endif
+#endif
+#if defined(ZLX_ESP32_2)
+#define TOUCH_IRQ  25
+#else
 #define TOUCH_IRQ  36
+#endif
 #define CAP_SDA    33
 #define CAP_SCL    32
 #define CAP_RST    25
@@ -842,11 +857,11 @@ static uint8_t*     s_frameB = nullptr;
 // into the other buffer once (see pushFrame()).
 static int          s_pushedState = -1;
 #endif
-#if defined(NM_CYD_C5) && !defined(WS_C5_35)
+#if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
 // The touch sample pushFrame() takes while the bus is free, for pollTouch().
 // The C5's touch shares the display's SPI bus; the Freenove S3's is on I2C
 // and reads whenever it likes. (Not WS_C5_35: its FT6336 is on I2C too, so it
-// reads directly and skips this shared-bus deferral.)
+// reads directly and skips this shared-bus deferral. Also not ZLX_ESP32_2)
 static bool         s_tsValid = false, s_tsDown = false;
 static int16_t      s_tsA = 0, s_tsB = 0;
 static bool readTouchRaw(int16_t& a, int16_t& b);
@@ -1003,6 +1018,29 @@ static void applyColorOrder() {
 
 // ---- Touch helpers ----
 struct TouchPoint { bool valid; int x; int y; };
+
+#if defined(ZLX_ESP32_2)
+static uint16_t zlxSoftSpiXfer16(uint8_t cmd) {
+    digitalWrite(TOUCH_CS, LOW);
+    for (int i = 7; i >= 0; i--) {
+        digitalWrite(TOUCH_MOSI, (cmd >> i) & 1);
+        digitalWrite(TOUCH_SCK, HIGH);
+        delayMicroseconds(1);
+        digitalWrite(TOUCH_SCK, LOW);
+        delayMicroseconds(1);
+    }
+    uint16_t val = 0;
+    for (int i = 15; i >= 0; i--) {
+        digitalWrite(TOUCH_SCK, HIGH);
+        delayMicroseconds(1);
+        if (digitalRead(TOUCH_MISO)) val |= (1u << i);
+        digitalWrite(TOUCH_SCK, LOW);
+        delayMicroseconds(1);
+    }
+    digitalWrite(TOUCH_CS, HIGH);
+    return val >> 4;
+}
+#endif
 
 // Defined further down with the other raw readers, but pollTouch() needs it
 // above them on the boards whose touch shares the display bus: there is no
@@ -1211,7 +1249,7 @@ static void idleWait(uint32_t ms) {
 }
 
 static bool sampleTouchRaw(int16_t& a, int16_t& b) {
-#if defined(NM_CYD_C5) && !defined(WS_C5_35)
+#if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
     if (s_tsValid) { a = s_tsA; b = s_tsB; return s_tsDown; }
     FramePush::busLock();
     const bool down = readTouchRaw(a, b);
@@ -3078,7 +3116,27 @@ static bool rawReadCap(int16_t& a, int16_t& b) {
 }
 
 static bool rawReadResistive(int16_t& a, int16_t& b) {
-#if defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R)
+#if defined(ZLX_ESP32_2)
+    // XPT2046 PENIRQ is active LOW.
+    // These control bytes leave PD1=0 and PD0=0, keeping PENIRQ enabled.
+    if (digitalRead(TOUCH_IRQ) != LOW) return false;
+    
+    uint16_t z1 = zlxSoftSpiXfer16(0xB0);
+    if (z1 < 80 || z1 > 4000) return false;
+    
+    delayMicroseconds(200);
+    
+    uint16_t x1 = zlxSoftSpiXfer16(0xD0);
+    uint16_t y1 = zlxSoftSpiXfer16(0x90);
+    
+    uint16_t x2 = zlxSoftSpiXfer16(0xD0);
+    uint16_t y2 = zlxSoftSpiXfer16(0x90);
+	
+    if (abs((int)x1 - (int)x2) > 150 || abs((int)y1 - (int)y2) > 150) return false;
+    a = (int16_t)((x1 + x2) / 2);
+    b = (int16_t)((y1 + y2) / 2);
+    return true;
+#elif defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R)
     // None of these boards' `touch` (XPT2046_Touchscreen) object is ever
     // begin()'d -- a second SPI driver on the display's own bus produced
     // garbage -- so this goes through TFT_eSPI's raw-touch accessors.
@@ -3356,7 +3414,7 @@ static bool s_screenDimmed = false;
 // every byte of touch traffic would read as a press.
 // SQUACHSIM_BOOT is the browser emulator's drawn BOOT button (simBootPress
 // below); no board defines it.
-#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5)) || defined(SQUACHSIM_BOOT)
+#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) || defined(SQUACHSIM_BOOT)
 #define SQW_BOOT_BTN 1
 #else
 #define SQW_BOOT_BTN 0
@@ -3508,7 +3566,7 @@ static void applyBrightness() {
     // 0..255 with 255 brightest -- same convention as the slider. No GPIO LEDC.
     if (s_crownDark && s_screenDimmed) duty = 0;
     WsExio::backlight(duty);
-#elif defined(NM_CYD_C5)
+#elif defined(NM_CYD_C5) || defined(ZLX_ESP32_2)
     // One backlight, and a pin-based call. Arduino core 3 dropped the LEDC
     // channel API entirely: ledcWrite takes the PIN now, and the channel is
     // allocated inside ledcAttach. Writing BL_CH_ORIG/CAP/AWOK here would be
@@ -5588,7 +5646,7 @@ static void sticksPowerUp() {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(E32R28T)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(E32R28T) || defined(ZLX_ESP32_2)
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
 // not take it away) -- GPIO8 on the 3.5", per Freenove's battery sketch. The
@@ -5600,6 +5658,8 @@ void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #define BOARD_BAT_ADC 4
 #elif defined(E32R28T)
 #define BOARD_BAT_ADC 34
+#elif defined(ZLX_ESP32_2)
+#define BOARD_BAT_ADC 1
 #else
 #define BOARD_BAT_ADC 9
 #endif
@@ -6803,7 +6863,7 @@ void setup() {
     if (!MeowKit::begin()) Serial.println("[meowkit] board bring-up FAILED: expect no picture");
     MeowKit::scanBus();
 #endif
-#if defined(CYD35) || defined(NM_CYD_C5)
+#if defined(CYD35) || defined(NM_CYD_C5) || defined(ZLX_ESP32_2)
     // On the NM-CYD-C5 this answers a specific open question rather than a
     // general one. Its bootloader prints
     //   E MSPI Timing: Failed to allocate dummy cacheline for PSRAM memory barrier!
@@ -6819,6 +6879,13 @@ void setup() {
     // (see `frame`'s declaration up top) was from an earlier pass --
     // worth confirming directly before deciding whether a PSRAM-backed
     // full double buffer is even on the table.
+	//
+    // The original CYD/CYD35 paths do not request PSRAM, so for those
+    // boards the answer is informational.
+    //
+    // ZLX-ESP32-2 is different: its ESP32-C5-WROOM-1U-N8R8 module has
+    // 8 MB PSRAM, and the asynchronous frame path also allocates its
+    // second framebuffer there.
     Serial.printf("PSRAM found: %s (%u bytes)\n", psramFound() ? "yes" : "no", (unsigned)ESP.getPsramSize());
 #endif
 
@@ -6840,7 +6907,7 @@ void setup() {
 // ... and not on the CrowPanel 7, where GPIO21 is the panel's BLUE-0 data
 // line. Driving it high before the panel driver claims it is a stripe down the
 // picture at best.
-#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35)
+#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
 #if defined(SQW_S3)
@@ -6873,6 +6940,16 @@ void setup() {
     // Harmless in the sense that nothing crashes, and worth removing anyway:
     // three errors in the first 300 ms of every boot is noise that hides the
     // next real one.
+    pinMode(TFT_BL, OUTPUT); digitalWrite(TFT_BL, TFT_BACKLIGHT_ON);
+#elif defined(ZLX_ESP32_2)
+    // Detach the internal USB Serial/JTAG PHY from GPIO13 (USB_DM / TFT_BL)
+    // and GPIO14 (USB_DP / TFT_DC) so they operate safely as standard GPIOs
+    // (the console uses an external CH340 on UART0 GPIO11/GPIO12).
+    // ZLX-ESP32-2 is intentionally excluded from the early GPIO21/GPIO27
+    // backlight shortcut: its backlight is GPIO13 and is initialized below,
+    // after USB Serial/JTAG releases GPIO13 and GPIO14.
+    CLEAR_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_DP_PULLDOWN | USB_SERIAL_JTAG_DM_PULLDOWN | USB_SERIAL_JTAG_DP_PULLUP | USB_SERIAL_JTAG_DM_PULLUP);
+    CLEAR_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_USB_PAD_ENABLE);
     pinMode(TFT_BL, OUTPUT); digitalWrite(TFT_BL, TFT_BACKLIGHT_ON);
 #elif defined(WS_C5_35)
     // No backlight GPIO: the 0x24 I/O expander owns panel power, the LCD reset
@@ -7015,17 +7092,14 @@ void setup() {
 #endif
 #elif defined(WAVESHARE_C5)
     // No LEDC: the backlight is the CH32 helper's PWM (WsC5::setBacklight).
-#elif defined(NM_CYD_C5) && !defined(WS_C5_35)
-    // Backlight is TFT_BL (GPIO25) on this board and nothing else is a
-    // backlight. The CYD pins below are actively wrong here, not merely
-    // unused: BL_PIN_CAP is 27, which is this board's WS2812 status LED, and
-    // BL_PIN_AWOK is 32, which the C5 does not have at all. Attaching either
-    // is the same class of mistake the AWOK and Phantom guards above exist
-    // to stop, so this board gets its own branch rather than a new exclusion
-    // bolted onto theirs.
-    //
-    // ledcAttach(pin, freq, bits) is core 3's replacement for the
-    // ledcSetup + ledcAttachPin pair; it picks the channel itself.
+#elif (defined(NM_CYD_C5) || defined(ZLX_ESP32_2)) && !defined(WS_C5_35)
+    // Use TFT_BL from the active board's TFT_eSPI setup:
+    // NM-CYD-C5: GPIO25.
+    // ZLX-ESP32-2: GPIO13.
+    // The generic CYD backlight pins below are wrong here:
+    // GPIO27 is used by the NM-CYD-C5 WS2812 LED and the ZLX SD-card CS.
+    // GPIO32 is not a usable GPIO on these C5 boards.
+    // Keep this dedicated C5 branch rather than adding exclusions below.
     ledcAttach(TFT_BL, 5000, 8);
 #elif defined(WS_C5_35)
     // No LEDC: the backlight is the 0x24 expander's PWM register, set by
@@ -7081,6 +7155,8 @@ void setup() {
         tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
         WsC5::setBacklight(24);
+#elif defined(ZLX_ESP32_2)
+        ledcWrite(TFT_BL, 24);
 #else
         ledcWrite(BL_CH_ORIG, 24);
         ledcWrite(BL_CH_CAP,  24);
@@ -7159,8 +7235,11 @@ void setup() {
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 #endif
 #if SQW_FRAME_FORCE_INTERNAL || SQW_PUSH_ASYNC
-    // Say where it landed: a frame in the wrong memory is the CrowPanel's
-    // twitch and the C5's eight frames a second.
+    // Say where it landed: a frame in the wrong memory caused the CrowPanel's twitch.
+    //
+    // The NM-CYD-C5 measured eight frames per second with its frame
+    // in PSRAM. The ZLX shares this C5 frame-buffer path, but its
+    // own performance must be measured independently.
     if (frameOk) {
         const void* a = frame.buf();
 #if defined(NM_CYD_C5) || defined(TAB5)
@@ -7361,6 +7440,20 @@ void setup() {
     Cst3530::begin();
     usingCapTouch = true;
     Serial.println("Waveshare C5 -- CST3530 capacitive touch.");
+#elif defined(ZLX_ESP32_2)
+    usingCapTouch = false;
+    pinMode(TOUCH_CS, OUTPUT);   digitalWrite(TOUCH_CS, HIGH);
+    pinMode(TOUCH_SCK, OUTPUT);  digitalWrite(TOUCH_SCK, LOW);
+    pinMode(TOUCH_MOSI, OUTPUT); digitalWrite(TOUCH_MOSI, LOW);
+    pinMode(TOUCH_MISO, INPUT);
+    pinMode(TOUCH_IRQ, INPUT_PULLUP);
+    // Put the XPT2046 into power-down-between-conversions mode
+    // with its PENIRQ output enabled.
+	(void)zlxSoftSpiXfer16(0x90);
+    Serial.println("ZLX-ESP32-2 -- XPT2046 resistive touch on software SPI.");
+    { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO%d %u mV)\n", b, BOARD_BAT_ADC, (unsigned)analogReadMilliVolts(BOARD_BAT_ADC)); }
+    uiClearSetBatterySource(boardBatteryState);
+    Sound::begin();
 #elif defined(TOUCH_ON_DISPLAY_BUS)
     // AWOK's XPT2046 sits on the display's own shared VSPI bus (TOUCH_CS=21,
     // already armed by TFT_eSPI itself once awok_user_setup.h's #define
@@ -7504,7 +7597,7 @@ void setup() {
 
     // Seed the PRNG so the digital rain starts in a fresh-looking state
     // on every boot.
-#if defined(SQW_S3) || defined(CROWPANEL7) || defined(NM_CYD_C5) || defined(TAB5)
+#if defined(SQW_S3) || defined(CROWPANEL7) || defined(NM_CYD_C5) || defined(TAB5) || defined(ZLX_ESP32_2)
     // GPIO34 is not an ADC pin on an S3 (it is an octal PSRAM line on these
     // boards, the CrowPanel's N16R8 module included): analogRead() refuses
     // it and the seed was a constant. The hardware RNG instead -- before WiFi
@@ -7517,6 +7610,11 @@ void setup() {
     //   __analogRead(): Pin 34 is not ADC pin!
     // -- after which the seed is 0 and the digital rain opens on the same
     // frame every time. Confirmed on hardware, not inferred.
+    //
+    // The ZLX-ESP32-2 share the ESP32-C5 limitation:
+    // GPIO34 does not exist on this chip and is not an ADC input.
+    // Using analogRead() there would produce an invalid reading, so
+    // use the hardware RNG instead.
     randomSeed(esp_random());
 #else
     // Analog read on a floating pin is plenty.
@@ -7541,6 +7639,8 @@ void setup() {
     tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
     WsC5::setBacklight(24);
+#elif defined(ZLX_ESP32_2)
+    ledcWrite(TFT_BL, 24);
 #else
     ledcWrite(BL_CH_ORIG, 24);
     ledcWrite(BL_CH_CAP,  24);
@@ -7855,7 +7955,7 @@ static inline void pushFrame(int x, int y) {
         // Between the last push finishing and this one starting the bus is
         // free: the one place touch can be read without waiting on a frame.
         FramePush::asyncWait();
-#if defined(NM_CYD_C5) && !defined(WS_C5_35)
+#if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
         FramePush::busLock();
         s_tsDown  = readTouchRaw(s_tsA, s_tsB);
         s_tsValid = true;
@@ -8406,10 +8506,12 @@ static void wardriveBegin() {
 //
 // Console: GPS STATUS; GPS FAKE lat lon (a bench fix, marked FAKE on the
 // screens and the SD rows, and never used for the clock); GPS OFF ends it.
-// Where the module is, per board: the CYD's ATGM336H on GPIO35 at 9600 on the
-// third UART, by default. The Marauder V8's GPS talks on GPIO14 at 115200
-// (found on the board, 2026-10-12), and the C5 has no third UART, so it says
-// so in its own build flags.
+// Where the GPS module connects, per board:
+// CYD: GPIO35 at 9600 baud, using Serial2 by default.
+// Marauder V8: GPIO14 at 115200 baud.
+// ZLX-ESP32-2: GPS TX to ESP RX on GPIO0, using Serial1 at 9600 baud.
+// The ZLX pins and UART are supplied by its PlatformIO build flags.
+// NM-CYD-C5 does not enable CYD_GPS in its own build configuration.
 #ifndef CYD_GPS_RX
 #define CYD_GPS_RX 35
 #endif
@@ -8667,7 +8769,7 @@ static void cydGpsTick(uint32_t now) {
                 const char c = s_cydGpsRaw[(s_cydGpsRawAt - n + i) % sizeof s_cydGpsRaw];
                 raw[i] = (c >= 32 && c < 127) ? c : '.';
             }
-            raw[n] = ' ';
+            raw[n] = ' ';
             Serial.printf("raw bytes %lu, last \"%s\"; ", (unsigned long)s_cydGpsBytes, raw);
         }
         if (s_cydGpsFirstFixMs) Serial.printf("first fix %lu s after boot; ", (unsigned long)(s_cydGpsFirstFixMs / 1000));
@@ -8802,6 +8904,8 @@ static void chargeBacklight(uint8_t duty) {
     // The pulse-counting driver, not a PWM channel: the ledcWrite()s below
     // reached nothing here, so CHARGE MODE never dimmed or darkened a T-Deck.
     tdeckBacklight(duty);
+#elif defined(ZLX_ESP32_2)
+    ledcWrite(TFT_BL, duty);
 #else
     ledcWrite(BL_CH_ORIG, duty);
     ledcWrite(BL_CH_CAP,  duty);
@@ -8938,8 +9042,10 @@ static void enterChargeMode() {
     s_chargeWasDown = true;   // the tap that chose the row is not the first tap here
     engine.restRadios(true);
     StatusLight::off();
+#if !defined(ZLX_ESP32_2)
     setCpuFrequencyMhz(80);
     s_cpuMhzApplied = 80;
+#endif
     chargeBacklight(Settings::brightness() / 2);
     chargeDraw(now);
     Serial.println("[charge] CHARGE MODE on: radios, light and backlight off, CPU 80 MHz");
@@ -8952,7 +9058,9 @@ static void exitChargeMode() {
     s_crownDark = false;
 #endif
     engine.wakeRadios();
+#if !defined(ZLX_ESP32_2)
     applyCpuClock();
+#endif
     applyBrightness();
     lastTouch = millis();
     FramePush::invalidate();
@@ -9262,10 +9370,10 @@ void loop() {
         }, nullptr);
     }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(ZLX_ESP32_2)
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(ZLX_ESP32_2)
     // The speaker's housekeeping: hushed while the saver has the screen
     // dimmed; a chime for a squad message that just landed (once per
     // message, by its arrival time); and the console's SOUND commands.
@@ -13322,6 +13430,8 @@ void loop() {
             info.boardName = "freenove-s3-40";
 #elif defined(WS_C5_35)
             info.boardName = "Waveshare C5 3.5";
+#elif defined(ZLX_ESP32_2)
+            info.boardName = "ZLX-ESP32-2";
 #elif defined(CYD35C)
             info.boardName = "cyd35c BETA";
 #elif defined(CYD35)
