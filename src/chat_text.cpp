@@ -12,9 +12,9 @@ namespace {
 
 struct Glyph {
     uint16_t codepoint;
-    uint16_t rows[FULL_GLYPH];
+    uint8_t packed[(FULL_GLYPH * FULL_GLYPH + 4) / 5];
 };
-static_assert(sizeof(Glyph) == 34, "The bitmap layout must match the generator");
+static_assert(sizeof(Glyph) == 54, "The bitmap layout must match the generator");
 
 struct Character {
     uint32_t codepoint;
@@ -91,8 +91,7 @@ constexpr SampleSpan compactSpans[COMPACT_GLYPH] = {
     { 8, {5, 3, 0}}, { 9, {2, 5, 1}}, {11, {4, 4, 0}}, {12, {1, 5, 2}}, {14, {3, 5, 0}},
 };
 
-// RGB565 shade at quarter coverage. The preview is drawn into an RGB332
-// sprite, so a few distinct coverage levels are enough for its edges.
+// RGB565 shade at quarter coverage. Chat is drawn into an RGB332 sprite.
 uint16_t shade(uint16_t fg, uint16_t bg, unsigned quarters) {
     const unsigned r = ((fg >> 11) * quarters + (bg >> 11) * (4 - quarters)) / 4;
     const unsigned g = (((fg >> 5) & 63) * quarters + ((bg >> 5) & 63) * (4 - quarters)) / 4;
@@ -100,20 +99,18 @@ uint16_t shade(uint16_t fg, uint16_t bg, unsigned quarters) {
     return static_cast<uint16_t>((r << 11) | (g << 5) | b);
 }
 
-void drawCompactGlyph(TFT_eSPI& target, const Glyph& glyph, int x, int y,
+void drawCompactGlyph(TFT_eSPI& target, const uint8_t* pixels, int x, int y,
                       const uint16_t* palette) {
-    // The last three-pixel span includes one zero-weight sample beyond the
-    // source edge. A zero row pads the vertical pass for that sample.
+    // A zero row pads the last vertical span. The last horizontal span
+    // gives its third sample zero weight.
     uint8_t horizontal[FULL_GLYPH + 1][COMPACT_GLYPH] = {};
     for (int row = 0; row < FULL_GLYPH; ++row) {
-        const uint16_t bits = glyph.rows[row];
-        if (!bits) continue;
+        const uint8_t* source = pixels + row * FULL_GLYPH;
         for (int col = 0; col < COMPACT_GLYPH; ++col) {
             const auto& span = compactSpans[col];
-            int coverage = 0;
-            for (int tap = 0; tap < 3; ++tap) {
-                if (bits & (0x8000u >> (span.first + tap))) coverage += span.weights[tap];
-            }
+            int coverage = source[span.first] * span.weights[0] +
+                           source[span.first + 1] * span.weights[1];
+            if (span.weights[2]) coverage += source[span.first + 2] * span.weights[2];
             horizontal[row][col] = static_cast<uint8_t>(coverage);
         }
     }
@@ -124,33 +121,43 @@ void drawCompactGlyph(TFT_eSPI& target, const Glyph& glyph, int x, int y,
             const int coverage = samples[0][col] * span.weights[0] +
                                  samples[1][col] * span.weights[1] +
                                  samples[2][col] * span.weights[2];
-            const int level = (coverage + 8) / 16;
+            const int level = (coverage + 16) / 32;
             if (level) target.drawPixel(x + col, y + row, palette[level]);
         }
     }
 }
 
 void drawGlyph(TFT_eSPI& target, uint32_t codepoint, int x, int y,
-               uint16_t color, int size, const uint16_t* compactPalette) {
+               int size, const uint16_t* palette) {
     const Glyph* glyph = findGlyph(codepoint);
     if (!glyph) {
-        target.drawRect(x + 2, y + 2, size - 4, size - 4, color);
+        target.drawRect(x + 2, y + 2, size - 4, size - 4, palette[4]);
         return;
     }
+    // Each byte contains five base-3 pixels, least significant first. The
+    // padding at the end keeps the unpack loop the same for every byte.
+    uint8_t pixels[sizeof(glyph->packed) * 5];
+    size_t offset = 0;
+    for (uint8_t packed : glyph->packed) {
+        for (int i = 0; i < 5; ++i) {
+            pixels[offset++] = packed % 3;
+            packed /= 3;
+        }
+    }
     if (size == COMPACT_GLYPH) {
-        drawCompactGlyph(target, *glyph, x, y, compactPalette);
+        drawCompactGlyph(target, pixels, x, y, palette);
         return;
     }
     for (int iy = 0; iy < size; ++iy) {
-        const uint16_t row = glyph->rows[iy * FULL_GLYPH / size];
-        if (!row) continue;
-        int run = -1;
+        const uint8_t* row = pixels + (iy * FULL_GLYPH / size) * FULL_GLYPH;
+        int start = 0;
+        uint8_t previous = 0;
         for (int ix = 0; ix <= size; ++ix) {
-            const bool on = ix < size && (row & (0x8000u >> (ix * FULL_GLYPH / size)));
-            if (on && run < 0) run = ix;
-            if (!on && run >= 0) {
-                target.drawFastHLine(x + run, y + iy, ix - run, color);
-                run = -1;
+            const uint8_t level = ix < size ? row[ix * FULL_GLYPH / size] : 0;
+            if (level != previous) {
+                if (previous) target.drawFastHLine(x + start, y + iy, ix - start, palette[previous * 2]);
+                start = ix;
+                previous = level;
             }
         }
     }
@@ -160,11 +167,8 @@ int drawRange(TFT_eSPI& target, const char* p, const char* end, int x, int y,
               int width, uint16_t color, uint16_t background, int size, int ascent) {
     const int right = x + width;
     const bool compact = size == COMPACT_GLYPH;
-    uint16_t palette[5] = {};
-    if (compact) {
-        for (unsigned level = 1; level < 4; ++level) palette[level] = shade(color, background, level);
-        palette[4] = color;
-    }
+    const uint16_t palette[] = { background, shade(color, background, 1), shade(color, background, 2),
+                                 shade(color, background, 3), color };
     target.setTextColor(color, background);
     while (p != end && *p) {
         const Character c = decode(p);
@@ -174,7 +178,7 @@ int drawRange(TFT_eSPI& target, const char* p, const char* end, int x, int y,
             target.setCursor(x, y + ascent + (compact ? 1 : 0));
             target.write(static_cast<uint8_t>(latin(c.codepoint)));
         } else {
-            drawGlyph(target, c.codepoint, x, y + (compact ? 1 : 0), color, size, palette);
+            drawGlyph(target, c.codepoint, x, y + (compact ? 1 : 0), size, palette);
         }
         x += step;
         p = c.next;

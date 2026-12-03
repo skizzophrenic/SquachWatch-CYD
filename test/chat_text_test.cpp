@@ -32,7 +32,8 @@ int main() {
     ck("Plain ASCII uses the regular renderer", !ChatText::needsFallback("MediumFast"));
 
     const int x = ChatText::drawClipped(display, "臺灣中文", 0, 0, 32, INK, PAPER, ChatText::COMPACT_GLYPH);
-    ck("Two 10 px glyphs fit at an 11 px pitch", x == 22 && ink(display, 0, 1, x, 11) > 12);
+    ck("Two 10 px glyphs fit at an 11 px pitch",
+       x == 22 && ink(display, 0, 1, x, 11) + shadedInk(display, 0, 1, x, 11) > 75);
     ck("Preview uses shades between the text and background colors", shadedInk(display, 0, 1, x, 11) > 35);
     ck("Top and bottom padding are clear",
        ink(display, 0, 0, x, 1) == 0 && ink(display, 0, 11, x, 12) == 0 &&
@@ -48,6 +49,9 @@ int main() {
     ck("Both rows contain rendered glyphs",
        ink(display, 0, 0, 48, lineHeight) > 100 &&
        ink(display, 0, lineHeight, 48, 2 * lineHeight) > 100);
+    ck("Both full-sized lines have antialiased edges",
+       shadedInk(display, 0, 0, 48, lineHeight) > 60 &&
+       shadedInk(display, 0, lineHeight, 48, 2 * lineHeight) > 60);
     ck("CJK punctuation and mixed Latin text fit",
        ChatText::drawClipped(display, "A臺灣。", 0, 0, 80, INK, PAPER, ChatText::COMPACT_GLYPH) == 39);
     ck("A truncated UTF-8 sequence is handled safely",
