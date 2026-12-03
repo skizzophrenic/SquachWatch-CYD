@@ -9522,7 +9522,10 @@ void loop() {
             if (!Settings::sensing()) Settings::setSensing(true);
             engine.startUpdateRadio();
 #if SENSE_ARENA
-            if (!s_senseNoBleBoot && !psramFound() && senseArenaUsable()) senseArenaTake();
+            if (!s_senseNoBleBoot && !psramFound() && senseArenaUsable()) {
+                senseArenaTake();
+                engine.sd().release();   // its ~14 KB back for the visit; mounted again after (below)
+            }
 #endif
             SenseStore::begin();
             char ssid[33] = "", pass[65] = "";
@@ -9586,8 +9589,13 @@ void loop() {
         // gives up its active mode. Only then is leaving a restart. Five
         // seconds on, so the sniffer and the BLE scan have their buffers back
         // and this is the heap the detector will run on.
-        if (s_senseHeapCheckAt && (int32_t)(millis() - s_senseHeapCheckAt) >= 0) {
+        // The SD card, let go for the visit, mounts again first, as at boot:
+        // radios, then the card. Measured with it, so a mount that chops the
+        // heap counts toward the restart. Not while sensing is open again.
+        if (s_senseHeapCheckAt && (int32_t)(millis() - s_senseHeapCheckAt) >= 0 &&
+            state != AppState::SENSING && !senseCydRunning()) {
             s_senseHeapCheckAt = 0;
+            engine.sd().resume();
             const size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
             Serial.printf("[sense] largest free block %u after the visit\n", (unsigned)big);
             if (big < 10240 && state != AppState::SENSING && !senseCydRunning())
