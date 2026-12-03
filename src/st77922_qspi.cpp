@@ -10,7 +10,7 @@ namespace St77922 {
 
 #ifndef SQW_QSPI_HZ
 #if defined(WS_S3_35B)
-#define SQW_QSPI_HZ 32000000   // Waveshare's own rate for the AXS15231B (GPIO-matrix pins)
+#define SQW_QSPI_HZ 40000000   // Waveshare's ESP-IDF example rate for the AXS15231B (GPIO-matrix pins)
 #else
 #define SQW_QSPI_HZ 80000000
 #endif
@@ -278,6 +278,12 @@ void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t rgb565) {
     if (x + w > PANEL_W) w = PANEL_W - x;
     if (y + h > PANEL_H) h = PANEL_H - y;
     if (w <= 0 || h <= 0) return;
+#if defined(WS_S3_35B)
+    // No windows on the AXS15231B (see frame_push.cpp, pushSpanQspi): only a
+    // whole-panel fill can be drawn; anything smaller is left to the next
+    // frame push, which repaints everything.
+    if (x != 0 || y != 0 || w != PANEL_W || h != PANEL_H) return;
+#endif
     const uint16_t c = wire(rgb565);
     for (size_t i = 0; i < FILL_PX; i++) s_fill[i] = c;
     setWindow(x, y, x + w - 1, y + h - 1);

@@ -10,7 +10,7 @@
 >
 > **The 3.5B build is experimental.** It was written from Waveshare's examples and checked
 > only by compiling and by tests against their init data; it has not been run on a 3.5B yet.
-> Differences from the 3.5: display on QSPI (CS 12, CLK 5, D0-D3 1-4) at 32 MHz, touch at I2C
+> Differences from the 3.5: display on QSPI (CS 12, CLK 5, D0-D3 1-4) at 40 MHz (whole frames only: the panel ignores windows), touch at I2C
 > 0x3B, the codec's master clock on GPIO44 (GPIO12 is the display's chip select), and no GPS
 > build (header RXD is GPIO44).
 
