@@ -8,8 +8,10 @@
 > Flashing the wrong build gives a screen of random coloured pixels. Both boards come in PCB
 > revisions that Waveshare says run the same programs.
 >
-> **The 3.5B build is experimental.** It was written from Waveshare's examples and checked
-> only by compiling and by tests against their init data; it has not been run on a 3.5B yet.
+> **The 3.5B build is new.** It was written from Waveshare's examples, and a 3.5B owner
+> (issue #177) has reported that it works. The 3.5B-C has not been tried, though it should
+> be the same board with a different finish. Anything beyond the display and touch (SD card,
+> speaker, RTC) is untested on a 3.5B.
 > Differences from the 3.5: display on QSPI (CS 12, CLK 5, D0-D3 1-4) at 40 MHz (whole frames only: the panel ignores windows), touch at I2C
 > 0x3B, the codec's master clock on GPIO44 (GPIO12 is the display's chip select), and no GPS
 > build (header RXD is GPIO44).
@@ -35,7 +37,11 @@ calibration, and running on the battery from 100% down to 0%.
 
 Written from the schematic and Waveshare's examples, **not tested on hardware yet**: the SD card
 (logging and wardriving), the speaker, the RTC with a
-backup battery fitted, the GPS build, and the whole 3.5B build.
+backup battery fitted, and the GPS build.
+
+On a real 3.5B (not the 3.5B-C): reported working by its owner after the whole-frame fix, since
+the AXS15231B display ignores windows and needs complete frames. The same owner's report is
+the only 3.5B testing so far.
 
 Implemented: detection (WiFi + BLE), touch, backlight, SD logging and wardriving, speaker,
 battery % and charging read from the AXP2101, RTC (PCF85063, kept in UTC), BOOT power-off.
