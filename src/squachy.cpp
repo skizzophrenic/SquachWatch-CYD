@@ -666,6 +666,7 @@ static bool     s_parkaUnlocked      = false;  // earned by knocking five times 
 static bool     s_yzzerdUnlocked     = false;  // earned by tapping XYZZY three times on the TERMINAL background
 static bool     s_over9000Unlocked   = false;  // earned by tapping his shades while the aura is lit
 static bool     s_shamblerUnlocked   = false;  // earned by tapping the owl while it asks WHAT REEKS?!
+static bool     s_s8nUnlocked = false;
 static bool     s_th3Unlocked        = false;  // earned by tapping the red glyph in the DIGITAL rain
 static bool     s_stripesUnlocked    = false;  // earned by serving ten minutes for throwing a pet
 // The sentence: how much of it is left, and when that was last brought up to
@@ -1135,6 +1136,7 @@ enum class OutfitId : uint8_t {
     STRIPES,
     MOTH_HOOD,
     RED_WINGS,
+    S8N,
     COUNT
 };
 
@@ -1190,6 +1192,7 @@ static const OutfitDef OUTFITS[] = {
     { "STRIPES",        OUTFIT_BY_EVENT },
     { "MOTH HOOD",      OUTFIT_BY_EVENT },
     { "RED WINGS",      OUTFIT_BY_EVENT },
+    { "S8N",            OUTFIT_BY_EVENT },
 };
 static const uint8_t OUTFITS_N = sizeof(OUTFITS) / sizeof(OUTFITS[0]);
 static_assert(OUTFITS_N == (uint8_t)OutfitId::COUNT, "OUTFITS must match OutfitId");
@@ -1225,6 +1228,7 @@ static bool outfitUnlocked(uint8_t i) {
             case OutfitId::TH3_0N3:    return s_th3Unlocked;
             case OutfitId::STRIPES:    return s_stripesUnlocked;
             case OutfitId::MOTH_HOOD:  return s_mothmanUnlocked;
+            case OutfitId::S8N:        return s_s8nUnlocked;
             case OutfitId::RED_WINGS:  return s_mothmanPowerOutfit;
             default:                   return false;
         }
@@ -1592,6 +1596,7 @@ static void ensurePrefsLoaded() {
     s_yzzerdUnlocked     = s_petPrefs.getBool("yzzerd", false);
     s_over9000Unlocked   = s_petPrefs.getBool("over9000", false);
     s_shamblerUnlocked   = s_petPrefs.getBool("shambler", false);
+    s_s8nUnlocked        = s_petPrefs.getBool("s8n", false);
     s_th3Unlocked        = s_petPrefs.getBool("th3", false);
     s_stripesUnlocked    = s_petPrefs.getBool("stripes", false);
     s_jailLeft           = s_petPrefs.getUInt("jailMs", 0);
@@ -3914,6 +3919,11 @@ void setCustomName(const char* n) {
         s_petPrefs.remove("cname");
     } else {
         s_petPrefs.putString("cname", s_customName);
+        if (!s_s8nUnlocked && strcmp(s_customName, "BRIMSTONE") == 0) {
+            s_s8nUnlocked = true;
+            s_petPrefs.putBool("s8n", true);
+            refreshOutfitUnlocks();
+        }
     }
 }
 
@@ -6035,6 +6045,7 @@ static const int TOP_MARGIN  = 2;   // rows of air we insist on above the tufts
 // Everything else tops out at his own cowlick, which is what the default is.
 static int outfitReach(OutfitId o) {
     switch (o) {
+        case OutfitId::S8N:      return 15;
         case OutfitId::WOLFPELT: return 26;
         case OutfitId::YZZERD:   return 26;   // the hat; its star goes past
         case OutfitId::OVER9000: return 31;   // the hair; its tallest tip goes past
@@ -6509,12 +6520,16 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // color without redrawing every shape that used the old one).
     SQ_LAP(X1);
     OutfitId outfitNow = currentOutfit();
+    const bool s8n = outfitNow == OutfitId::S8N;
     // His own fur, kept for the outfits that dress the body in a colour and
     // then need the head -- and the hands -- back.
     const uint16_t furMain0 = furMain, furLight0 = furLight;
     const bool t3 = outfitNow == OutfitId::TH3_0N3;
     if (t3) t3Fur(furMain, furLight, furLight0, s_outfitOverride < 0);
-    if (outfitNow == OutfitId::YZZERD) {
+    if (s8n) {
+        furMain = 0x6083;   // oxblood
+        furLight = 0xD208;  // ember red
+    } else if (outfitNow == OutfitId::YZZERD) {
         // The robe: body and legs in its purple, the arms in the lighter
         // sleeve tone, so the arm chain below draws the sleeves for free.
         s_yzFur  = furLight0;
@@ -7053,6 +7068,15 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // edge, exactly under where the arms hang, so it was invisible at rest and
     // appeared as a second, lighter pair of arms the moment a pose lifted one.
 
+    if (s8n) {
+        // A brass figure-eight pendant hangs below the head, under the arms.
+        const uint16_t brass = 0xFE46;
+        t.drawLine(cx2 - S(7), hy + S(24), cx2, hy + S(30), brass);
+        t.drawLine(cx2 + S(7), hy + S(24), cx2, hy + S(30), brass);
+        const int radius = S(2) > 0 ? S(2) : 1;
+        t.drawCircle(cx2, hy + S(32), radius, brass);
+        t.drawCircle(cx2, hy + S(36), radius, brass);
+    }
     // Anything worn ON the torso has to go on here, between the torso and the
     // arms. drawOutfit() runs last, so a garment drawn there is painted over
     // his own sleeves -- fine for SHADOW's thin belt, wrong for a suit front.
@@ -7523,6 +7547,21 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             t.drawLine(cx2 + S(Q[i][0]), hh + S(Q[i][1]), cx2 + S(Q[i][4]), hh + S(Q[i][5]), qHi);
     }
 
+    if (s8n) {
+        // Draw behind the brow so the horn roots disappear into the fur.
+        for (int side : {-1, 1}) {
+            const int root = cx2 + side * S(7), outer = cx2 + side * S(15);
+            const int bend = cx2 + side * S(17), tip = cx2 + side * S(14);
+            inked(BLACK, 0xEDA4, [&](int dx, int dy, uint16_t c) {
+                t.fillTriangle(root + dx, hh + S(3) + dy, outer + dx, hh + S(3) + dy,
+                               bend + dx, hh - S(8) + dy, c);
+                t.fillTriangle(root + dx, hh + S(3) + dy, bend + dx, hh - S(8) + dy,
+                               tip + dx, hh - S(14) + dy, c);
+            });
+            t.drawLine(tip, hh - S(13), bend, hh - S(8), 0xFF8E);
+        }
+    }
+
     // TANOOKI's pointed ears, behind his head for the same reason as the
     // quills above: the head covers their roots and their outline with them.
     if (outfitNow == OutfitId::TANOOKI) {
@@ -7734,7 +7773,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // of the normal both-eyes blink cycle -- a wink is one eye,
         // not two.
         bool winking = (m == Mood::WINK);
-        uint16_t openLens = blend(BG, shadeTint, 60);
+        uint16_t openLens = s8n ? 0x194C : blend(BG, shadeTint, 60);
         uint16_t lensL = (blink || winking) ? BLACK : openLens;
         uint16_t lensR = blink ? BLACK : openLens;
         // sd slides the whole pair down the bridge of his nose during a

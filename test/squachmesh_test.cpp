@@ -225,7 +225,7 @@ int main() {
 
     suite("Unknown indices clamp rather than refuse");
     {
-        // Five bits hold 0..31 and this build has 22 outfits, so a peer on
+        // Five bits hold 0..31 and this build has 23 outfits, so a peer on
         // newer firmware can send one we do not have: a wrong hat, not an
         // attack.
         size_t n = encode(mk(15, 31, 3, nullptr), buf);
@@ -237,7 +237,9 @@ int main() {
 
     suite("The seventeenth outfit, and boards from before it");
     {
-        ck("twenty-two outfits", OUTFIT_N == 22);
+        ck("twenty-three outfits", OUTFIT_N == 23);
+        size_t newest = encode(mk(3, 22, 1, nullptr), buf);
+        ck("outfit 22 survives the trip", decode(buf, newest, p) && p.outfit == 22);
         size_t n = encode(mk(3, 16, 1, nullptr), buf);
         ck("outfit 16 survives the trip", decode(buf, n, p) && p.outfit == 16);
         ck("its fifth bit is a spare bit, not a new byte", n == LEN_INDEXED);
