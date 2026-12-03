@@ -8769,7 +8769,7 @@ static void cydGpsTick(uint32_t now) {
                 const char c = s_cydGpsRaw[(s_cydGpsRawAt - n + i) % sizeof s_cydGpsRaw];
                 raw[i] = (c >= 32 && c < 127) ? c : '.';
             }
-            raw[n] = '';
+            raw[n] = ' ';
             Serial.printf("raw bytes %lu, last \"%s\"; ", (unsigned long)s_cydGpsBytes, raw);
         }
         if (s_cydGpsFirstFixMs) Serial.printf("first fix %lu s after boot; ", (unsigned long)(s_cydGpsFirstFixMs / 1000));
