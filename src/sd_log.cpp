@@ -42,6 +42,13 @@ extern TFT_eSPI tft;
 // real SD-slot CS is unconfirmed -- 5 is a placeholder guess (SD has
 // failed to mount on every real unit tested so far regardless).
 //
+// ZLX-ESP32-2:
+// SD CS = GPIO27; LCD CS = GPIO10.
+// LCD and SD share SCK6, MOSI7 and MISO2.
+// Touch uses its independent software-SPI bus.
+// This condition must precede NM_CYD_C5 because the ZLX build
+// also defines NM_CYD_C5 to reuse common ESP32-C5 code.
+//
 // NM-CYD-C5: CS=10, on the DISPLAY's bus (SCK 6, MISO 2, MOSI 7), from
 // RockBase's connections.md. Not 5 -- GPIO5 on this board is the GPS header's
 // UART, and the card simply never answers.
@@ -55,6 +62,10 @@ extern TFT_eSPI tft;
 #elif defined(WS_C5_35)
     // Waveshare C5 3.5": SD CS 9 on the display's shared bus (SCK 6/MISO 2/MOSI 7).
     #define SD_CS_PIN 9
+#elif defined(ZLX_ESP32_2)
+    // This condition must precede NM_CYD_C5 because the ZLX build
+    // also defines NM_CYD_C5 to reuse common ESP32-C5 code.
+    #define SD_CS_PIN 27
 #elif defined(NM_CYD_C5)
     #define SD_CS_PIN 10
 #elif defined(CARDPUTER_ADV)
@@ -287,32 +298,7 @@ void SdLog::logEvent(const Detection& d) {
     (void)w;
 }
 
-void SdLog::release() {
-    if (!_ready) return;
-    FramePush::busLock();
-    CARD.end();
-    FramePush::busUnlock();
-    _ready = false;
-    _released = true;
-    _filename[0] = '\0';
-    Serial.printf("[sd] card let go for HUMAN SENSING: largest block now %lu\n",
-                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-}
-
-bool SdLog::resume() {
-    if (!_released) return _ready;
-    _released = false;
-    FramePush::busLock();
-    const bool ok = begin();
-    FramePush::busUnlock();
-    return ok;
-}
-
 void SdLog::wipe() {
-    // A wipe while the card is let go (the duress PIN during HUMAN SENSING)
-    // mounts it first: the history it must erase is still on the card.
-    if (!_ready && _released && !resume())
-        Serial.println("[sd] WIPE: the card would not mount again; its log files are NOT erased");
     if (!_ready) return;
     FramePush::busLock();
     // Walk the root and remove every file this firmware writes. Names are

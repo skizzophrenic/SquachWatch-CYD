@@ -56,7 +56,12 @@ static void rowContent(LightRow r, char* valBuf, size_t valBufN,
             label = "IDLE"; value = Settings::lightIdleName();
             break;
         case LightRow::IDLE_COLOR:
-            label = "IDLE COLOR"; value = Settings::lightColorName();
+		#if defined(ZLX_ESP32_2)
+            label = "IDLE LEVEL";
+		#else
+			label = "IDLE COLOR";
+		#endif
+            value = Settings::lightColorName();
             break;
         case LightRow::BRIGHTNESS:
             label = "BRIGHTNESS";

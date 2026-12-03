@@ -57,29 +57,9 @@
 // want of heap aborts. After PR #154's Ragnar link, which does the same.
 // Not on the Tab5 (its Bluetooth is the C6's), and not in the web emulator,
 // which compiles this file and has no board to restart.
-//
-// Where the frame buffer is the plain 8-bit full-screen one, no restart: the
-// sensing screen draws in two half-height bands through the top half of it,
-// and the bottom half is lent to the sensing buffers for the visit
-// (include/sense_arena.h). That leaves the heap to the WiFi join with
-// Bluetooth still up (measured 2026-12-02 on the soak board: Bluetooth takes
-// 18 KB, sensing's own buffers 15 KB of what the join needs). Leaving may
-// still restart, only when the join left the heap in pieces (the stop branch
-// in loop()). Not the 3.5", whose frame buffer is already half a screen.
 #if defined(ARDUINO_ARCH_ESP32) && !defined(TAB5)
 #define SENSE_NO_BLE 1
-#include "sense_arena.h"
-#if !defined(CYD35)
-#define SENSE_ARENA 1
-static bool s_senseArenaOn = false;      // the frame buffer's bottom half is sensing's
-static bool s_senseArenaVisit = false;   // this visit used it (checked on the way out)
-static uint32_t s_senseHeapCheckAt = 0;  // when to look at the heap after such a visit
-static bool senseArenaUsable();          // after `frame`, below
-static bool senseNeedsNoBle() { return !psramFound() && !senseArenaUsable(); }
-#else
-#define SENSE_ARENA 0
 static bool senseNeedsNoBle() { return !psramFound(); }
-#endif
 static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 [[noreturn]] static void senseRestart(const char* why) {
     Serial.printf("[sense] restarting %s\n", why);
@@ -90,11 +70,7 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 }
 #else
 #define SENSE_NO_BLE 0
-#define SENSE_ARENA 0
 #endif
-#endif
-#ifndef SENSE_ARENA
-#define SENSE_ARENA 0
 #endif
 // The frame buffer forced into INTERNAL RAM on the boards whose blit reads it
 // scattered (the CrowPanel's twitch, the Tab5's column-wise walk): plain
@@ -138,6 +114,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #include <esp_heap_caps.h>   // heap_caps_get_largest_free_block() -- diagnostics screen
 #if defined(NM_CYD_C5) || defined(TAB5)
 #include <esp_memory_utils.h> // esp_ptr_external_ram(): is the frame in PSRAM? (IDF 5 only)
+#endif
+#if defined(ZLX_ESP32_2)
+#include <soc/usb_serial_jtag_reg.h>
 #endif
 #include <esp_system.h>      // esp_reset_reason() -- diagnostics screen
 #if defined(ESP32)
@@ -567,6 +546,10 @@ static void drawCrashCard(TFT_eSPI& t) {
     #define TOUCH_SCK  TFT_SCLK
     #define TOUCH_MOSI TFT_MOSI
     #define TOUCH_MISO TFT_MISO
+#elif defined(ZLX_ESP32_2)
+    #define TOUCH_SCK  4
+    #define TOUCH_MOSI 5
+    #define TOUCH_MISO 3
 #else
     #define TOUCH_SCK  25
     #define TOUCH_MOSI 32
@@ -577,9 +560,17 @@ static void drawCrashCard(TFT_eSPI& t) {
 // path needs that value armed, so this can't unconditionally redefine
 // it to 33 the way the other two boards share.
 #ifndef TOUCH_CS
+#if defined(ZLX_ESP32_2)
+#define TOUCH_CS   23
+#else
 #define TOUCH_CS   33
 #endif
+#endif
+#if defined(ZLX_ESP32_2)
+#define TOUCH_IRQ  25
+#else
 #define TOUCH_IRQ  36
+#endif
 #define CAP_SDA    33
 #define CAP_SCL    32
 #define CAP_RST    25
@@ -785,55 +776,6 @@ bool                usingCapTouch = false;
 // banded render to direct-to-tft; the other board's `canvas` pointer
 // gets reseated to &tft directly at the point of failure instead.
 bool                frameBufferOk = true;
-#if SENSE_ARENA
-// The frame buffer HUMAN SENSING can borrow half of: the plain 8-bit sprite
-// the size of the screen, pushed by FramePush (which takes a buffer and a
-// row count, so the top half can go to either half of the panel).
-static bool senseArenaUsable() {
-    return frameBufferOk && canvas == &frame && frame.created() && frame.buf() &&
-           frame.getColorDepth() == 8 && frame.bufW() == tft.width() && frame.bufH() == tft.height() &&
-           (frame.bufH() & 1) == 0 && FramePush::available() && FramePush::enabled();
-}
-// Lent at the start of a visit, taken back once senseCydStop() and
-// SenseStore::end() are done with it.
-static void senseArenaTake() {
-    const size_t half = (size_t)frame.bufW() * (size_t)(frame.bufH() / 2);
-    SenseArena::set(frame.buf() + half, half);
-    s_senseArenaOn = true;
-    s_senseArenaVisit = true;
-    // Anything drawn outside drawTwoBand (the screen-change glitch, a stray
-    // overlay) is clipped to the top half from here on, so nothing paints
-    // over what sensing keeps below it.
-    frame.setRowCap(frame.bufH() / 2);
-    frame.setViewportCapped(0, 0, frame.bufW(), frame.bufH());
-    Serial.printf("[sense] buffers in the frame's lower half (%u bytes); Bluetooth stays on\n", (unsigned)half);
-}
-static void senseArenaGive() {
-    if (!s_senseArenaOn) return;
-    SenseArena::set(nullptr, 0);
-    s_senseArenaOn = false;
-    frame.setRowCap(0);
-    frame.resetViewport();
-    // What sensing kept there is not a picture. A screen entered through
-    // senseArenaLeave() draws over it in its Init; one entered any other way
-    // at least gets a blank lower half rather than noise.
-    frame.fillRect(0, frame.bufH() / 2, frame.bufW(), frame.bufH() - frame.bufH() / 2, Theme::BG);
-    FramePush::invalidate();
-}
-// Leaving the screen with the buffer lent out. Called first thing by the
-// screens sensing exits to (the main screen, SETTINGS, WIFI ADD, the lock),
-// so sensing lets go of the bottom half BEFORE the next screen's Init draws:
-// that Init would otherwise be clipped to the top half. The loop's sensing
-// block puts the detector back on its next pass, as it always has.
-static bool s_senseLeftEarly = false;
-static void senseArenaLeave() {
-    if (!s_senseArenaOn) return;
-    senseCydStop();
-    SenseStore::end();
-    senseArenaGive();
-    s_senseLeftEarly = true;
-}
-#endif
 #if SQW_PUSH_ASYNC
 // The frame the push task is reading while the loop draws into `frame`'s
 // own; the two trade places every pushFrame(). See FramePush::asyncSubmit().
@@ -842,11 +784,11 @@ static uint8_t*     s_frameB = nullptr;
 // into the other buffer once (see pushFrame()).
 static int          s_pushedState = -1;
 #endif
-#if defined(NM_CYD_C5) && !defined(WS_C5_35)
+#if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
 // The touch sample pushFrame() takes while the bus is free, for pollTouch().
 // The C5's touch shares the display's SPI bus; the Freenove S3's is on I2C
 // and reads whenever it likes. (Not WS_C5_35: its FT6336 is on I2C too, so it
-// reads directly and skips this shared-bus deferral.)
+// reads directly and skips this shared-bus deferral. Also not ZLX_ESP32_2)
 static bool         s_tsValid = false, s_tsDown = false;
 static int16_t      s_tsA = 0, s_tsB = 0;
 static bool readTouchRaw(int16_t& a, int16_t& b);
@@ -1003,6 +945,29 @@ static void applyColorOrder() {
 
 // ---- Touch helpers ----
 struct TouchPoint { bool valid; int x; int y; };
+
+#if defined(ZLX_ESP32_2)
+static uint16_t zlxSoftSpiXfer16(uint8_t cmd) {
+    digitalWrite(TOUCH_CS, LOW);
+    for (int i = 7; i >= 0; i--) {
+        digitalWrite(TOUCH_MOSI, (cmd >> i) & 1);
+        digitalWrite(TOUCH_SCK, HIGH);
+        delayMicroseconds(1);
+        digitalWrite(TOUCH_SCK, LOW);
+        delayMicroseconds(1);
+    }
+    uint16_t val = 0;
+    for (int i = 15; i >= 0; i--) {
+        digitalWrite(TOUCH_SCK, HIGH);
+        delayMicroseconds(1);
+        if (digitalRead(TOUCH_MISO)) val |= (1u << i);
+        digitalWrite(TOUCH_SCK, LOW);
+        delayMicroseconds(1);
+    }
+    digitalWrite(TOUCH_CS, HIGH);
+    return val >> 4;
+}
+#endif
 
 // Defined further down with the other raw readers, but pollTouch() needs it
 // above them on the boards whose touch shares the display bus: there is no
@@ -1211,7 +1176,7 @@ static void idleWait(uint32_t ms) {
 }
 
 static bool sampleTouchRaw(int16_t& a, int16_t& b) {
-#if defined(NM_CYD_C5) && !defined(WS_C5_35)
+#if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
     if (s_tsValid) { a = s_tsA; b = s_tsB; return s_tsDown; }
     FramePush::busLock();
     const bool down = readTouchRaw(a, b);
@@ -1544,78 +1509,6 @@ static SmallKeys smallKeysRead() {
     }
     cardReg(0x02, 0x0F);
     k.press = s_cardEnter;
-    return k;
-}
-#elif SQW_TRACKBALL && defined(ES3N28P)
-// The LCDwiki ES3N28P: the Freenove 2.8"'s board with no touch panel, and one
-// button free to drive the cursor -- BOOT, GPIO0, LOW while pressed, with the
-// board's own pull-up (the 2.8" Freenove build gives it no other job: see
-// SQW_BOOT_BTN). One button, so its length says what it means:
-//
-//   tap (< ES_SELECT_MS)          the next stop on the screen
-//   held ES_SELECT_MS, released   SELECT: a tap at the cursor
-//   held ES_HOME_MS               HOME, at once, without waiting for the release
-//
-// With the cursor hidden (TDECK_CURSOR_MS after the last key) a tap or a
-// SELECT only shows it again, as the trackball's first roll does.
-static const int      ES_BTN = 0;
-static const uint32_t ES_DEBOUNCE_MS = 30, ES_SELECT_MS = 500, ES_HOME_MS = 1500;
-volatile uint8_t g_ballEdgesPerStep = 1;   // TBALL n on the console: unused here, kept for the console's sake
-volatile bool    g_ballTrace = false;      // TBALL: print each key as it goes
-static bool     s_tbOk = false;
-static bool     s_tdeckBackKey = false;    // nothing sets it here; stickPoll's BACK path reads it
-static bool     s_esRaw = false, s_esDown = false, s_esHome = false, s_esArmed = false;
-static uint32_t s_esRawAt = 0, s_esDownAt = 0;
-static bool stickCursorShown(uint32_t now);
-static bool stickListBusy();
-static void tdeckBallBegin() {
-    pinMode(ES_BTN, INPUT_PULLUP);
-    // A BOOT still held from the reset is not a press: nothing counts until
-    // it has been seen up once.
-    s_esArmed = digitalRead(ES_BTN) == HIGH;
-    s_tbOk = true;
-    Serial.printf("[keys] ES3N28P: BOOT (GPIO %d) is the cursor -- tap next, hold %lu ms select, %lu ms home\n",
-                  ES_BTN, (unsigned long)ES_SELECT_MS, (unsigned long)ES_HOME_MS);
-}
-// TBALL on the console: the button's level now (0 is pressed).
-void tdeckBallStatus() {
-    Serial.printf("[keys] %s; BOOT %d\n", s_tbOk ? "on" : "NOT STARTED", digitalRead(ES_BTN));
-}
-// Anything for stickPoll to do: the button down, or a BACK not yet taken.
-static bool tdeckBallPending() {
-#if SQW_DEVTOOLS
-    if (g_devKey || s_devPressUntil) return true;   // KEY NEXT / PRESS from the console
-#endif
-    if (!s_tbOk) return s_tdeckBackKey;
-    return s_tdeckBackKey || s_esDown || s_esRaw || digitalRead(ES_BTN) == LOW;
-}
-// A finger on the glass (an ES3C28P running this build): drop the press.
-static void tdeckBallForget() {
-    s_esDown = false; s_esHome = true;   // the release that follows does nothing
-}
-static SmallKeys smallKeysRead() {
-    SmallKeys k = {};
-    if (s_tdeckBackKey) { s_tdeckBackKey = false; k.back = true; }
-    if (!s_tbOk) return k;
-    const uint32_t now = millis();
-    const bool raw = digitalRead(ES_BTN) == LOW;
-    if (!raw) s_esArmed = true;
-    if (!s_esArmed) return k;
-    if (raw != s_esRaw) { s_esRaw = raw; s_esRawAt = now; return k; }
-    if (now - s_esRawAt < ES_DEBOUNCE_MS) return k;
-    if (raw && !s_esDown) {                       // pressed
-        s_esDown = true; s_esDownAt = s_esRawAt; s_esHome = false;
-    } else if (raw && !s_esHome && now - s_esDownAt >= ES_HOME_MS) {
-        s_esHome = true; k.home = true;           // held: home, now
-        if (g_ballTrace) Serial.println("[keys] BOOT held: home");
-    } else if (!raw && s_esDown) {                // released
-        s_esDown = false;
-        if (!s_esHome) {
-            const uint32_t held = s_esRawAt - s_esDownAt;
-            if (held >= ES_SELECT_MS) { k.select = true; if (g_ballTrace) Serial.printf("[keys] BOOT %lu ms: select\n", (unsigned long)held); }
-            else                      { k.next = true;   if (g_ballTrace) Serial.printf("[keys] BOOT %lu ms: next\n", (unsigned long)held); }
-        }
-    }
     return k;
 }
 #elif SQW_TRACKBALL && defined(MEOWKIT)
@@ -3078,7 +2971,27 @@ static bool rawReadCap(int16_t& a, int16_t& b) {
 }
 
 static bool rawReadResistive(int16_t& a, int16_t& b) {
-#if defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R)
+#if defined(ZLX_ESP32_2)
+    // XPT2046 PENIRQ is active LOW.
+    // These control bytes leave PD1=0 and PD0=0, keeping PENIRQ enabled.
+    if (digitalRead(TOUCH_IRQ) != LOW) return false;
+    
+    uint16_t z1 = zlxSoftSpiXfer16(0xB0);
+    if (z1 < 80 || z1 > 4000) return false;
+    
+    delayMicroseconds(200);
+    
+    uint16_t x1 = zlxSoftSpiXfer16(0xD0);
+    uint16_t y1 = zlxSoftSpiXfer16(0x90);
+    
+    uint16_t x2 = zlxSoftSpiXfer16(0xD0);
+    uint16_t y2 = zlxSoftSpiXfer16(0x90);
+	
+    if (abs((int)x1 - (int)x2) > 150 || abs((int)y1 - (int)y2) > 150) return false;
+    a = (int16_t)((x1 + x2) / 2);
+    b = (int16_t)((y1 + y2) / 2);
+    return true;
+#elif defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R)
     // None of these boards' `touch` (XPT2046_Touchscreen) object is ever
     // begin()'d -- a second SPI driver on the display's own bus produced
     // garbage -- so this goes through TFT_eSPI's raw-touch accessors.
@@ -3182,12 +3095,7 @@ static bool readTouchRaw(int16_t& a, int16_t& b) {
     return true;
 #else
     if (usingCapTouch) return rawReadCap(a, b);
-#if defined(FREENOVE_S3)
-    // The Freenove 2.8" (and the LCDwiki ES3x28P) has only the FT6336: with it
-    // silent (FNK0104A, ES3N28P) there is no resistive XPT2046 to fall back on,
-    // and its SPI was never started. Nothing touched.
-    return false;
-#elif defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
+#if defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
     return rawReadFiltered(a, b);
 #else
     return rawReadResistive(a, b);
@@ -3356,7 +3264,7 @@ static bool s_screenDimmed = false;
 // every byte of touch traffic would read as a press.
 // SQUACHSIM_BOOT is the browser emulator's drawn BOOT button (simBootPress
 // below); no board defines it.
-#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5)) || defined(SQUACHSIM_BOOT)
+#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) || defined(SQUACHSIM_BOOT)
 #define SQW_BOOT_BTN 1
 #else
 #define SQW_BOOT_BTN 0
@@ -3508,7 +3416,7 @@ static void applyBrightness() {
     // 0..255 with 255 brightest -- same convention as the slider. No GPIO LEDC.
     if (s_crownDark && s_screenDimmed) duty = 0;
     WsExio::backlight(duty);
-#elif defined(NM_CYD_C5)
+#elif defined(NM_CYD_C5) || defined(ZLX_ESP32_2)
     // One backlight, and a pin-based call. Arduino core 3 dropped the LEDC
     // channel API entirely: ledcWrite takes the PIN now, and the channel is
     // allocated inside ledcAttach. Writing BL_CH_ORIG/CAP/AWOK here would be
@@ -4277,9 +4185,6 @@ static bool onRawScanScreen() {
         ;
 }
 static void enterClear() {
-#if SENSE_ARENA
-    senseArenaLeave();
-#endif
     s_fob = false;
     uiClearSetFob(false);
     if (Security::locked()) { enterLocked(); return; }
@@ -4670,9 +4575,6 @@ static void enterRawScan(bool isBle) {
 }
 
 static void enterSettings() {
-#if SENSE_ARENA
-    senseArenaLeave();
-#endif
 #if defined(SQW_SMALL)
     if (state == AppState::CLEAR) Squachy::noteSettingsOpened();   // C1iPPY's unlock on these boards
 #endif
@@ -5064,9 +4966,6 @@ static void myAlertsTyped(WifiPassResult r) {
 }
 
 static void enterWifiAdd() {
-#if SENSE_ARENA
-    senseArenaLeave();
-#endif
     state = AppState::WIFI_ADD;
     transitionStart = millis();
     engine.startRawWifiScan();
@@ -5205,9 +5104,6 @@ static void startPinFlow(PinFlow f, const char* prompt = nullptr) {
 }
 
 static void enterLocked() {
-#if SENSE_ARENA
-    senseArenaLeave();
-#endif
     Settings::deskActive(false);
     state = AppState::LOCKED;
     transitionStart = millis();
@@ -5588,7 +5484,7 @@ static void sticksPowerUp() {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(E32R28T)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(E32R28T) || defined(ZLX_ESP32_2)
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
 // not take it away) -- GPIO8 on the 3.5", per Freenove's battery sketch. The
@@ -5600,6 +5496,8 @@ void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #define BOARD_BAT_ADC 4
 #elif defined(E32R28T)
 #define BOARD_BAT_ADC 34
+#elif defined(ZLX_ESP32_2)
+#define BOARD_BAT_ADC 1
 #else
 #define BOARD_BAT_ADC 9
 #endif
@@ -6803,7 +6701,7 @@ void setup() {
     if (!MeowKit::begin()) Serial.println("[meowkit] board bring-up FAILED: expect no picture");
     MeowKit::scanBus();
 #endif
-#if defined(CYD35) || defined(NM_CYD_C5)
+#if defined(CYD35) || defined(NM_CYD_C5) || defined(ZLX_ESP32_2)
     // On the NM-CYD-C5 this answers a specific open question rather than a
     // general one. Its bootloader prints
     //   E MSPI Timing: Failed to allocate dummy cacheline for PSRAM memory barrier!
@@ -6819,6 +6717,13 @@ void setup() {
     // (see `frame`'s declaration up top) was from an earlier pass --
     // worth confirming directly before deciding whether a PSRAM-backed
     // full double buffer is even on the table.
+	//
+    // The original CYD/CYD35 paths do not request PSRAM, so for those
+    // boards the answer is informational.
+    //
+    // ZLX-ESP32-2 is different: its ESP32-C5-WROOM-1U-N8R8 module has
+    // 8 MB PSRAM, and the asynchronous frame path also allocates its
+    // second framebuffer there.
     Serial.printf("PSRAM found: %s (%u bytes)\n", psramFound() ? "yes" : "no", (unsigned)ESP.getPsramSize());
 #endif
 
@@ -6840,7 +6745,7 @@ void setup() {
 // ... and not on the CrowPanel 7, where GPIO21 is the panel's BLUE-0 data
 // line. Driving it high before the panel driver claims it is a stripe down the
 // picture at best.
-#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35)
+#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
 #if defined(SQW_S3)
@@ -6873,6 +6778,16 @@ void setup() {
     // Harmless in the sense that nothing crashes, and worth removing anyway:
     // three errors in the first 300 ms of every boot is noise that hides the
     // next real one.
+    pinMode(TFT_BL, OUTPUT); digitalWrite(TFT_BL, TFT_BACKLIGHT_ON);
+#elif defined(ZLX_ESP32_2)
+    // Detach the internal USB Serial/JTAG PHY from GPIO13 (USB_DM / TFT_BL)
+    // and GPIO14 (USB_DP / TFT_DC) so they operate safely as standard GPIOs
+    // (the console uses an external CH340 on UART0 GPIO11/GPIO12).
+    // ZLX-ESP32-2 is intentionally excluded from the early GPIO21/GPIO27
+    // backlight shortcut: its backlight is GPIO13 and is initialized below,
+    // after USB Serial/JTAG releases GPIO13 and GPIO14.
+    CLEAR_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_DP_PULLDOWN | USB_SERIAL_JTAG_DM_PULLDOWN | USB_SERIAL_JTAG_DP_PULLUP | USB_SERIAL_JTAG_DM_PULLUP);
+    CLEAR_PERI_REG_MASK(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_USB_PAD_ENABLE);
     pinMode(TFT_BL, OUTPUT); digitalWrite(TFT_BL, TFT_BACKLIGHT_ON);
 #elif defined(WS_C5_35)
     // No backlight GPIO: the 0x24 I/O expander owns panel power, the LCD reset
@@ -7015,17 +6930,14 @@ void setup() {
 #endif
 #elif defined(WAVESHARE_C5)
     // No LEDC: the backlight is the CH32 helper's PWM (WsC5::setBacklight).
-#elif defined(NM_CYD_C5) && !defined(WS_C5_35)
-    // Backlight is TFT_BL (GPIO25) on this board and nothing else is a
-    // backlight. The CYD pins below are actively wrong here, not merely
-    // unused: BL_PIN_CAP is 27, which is this board's WS2812 status LED, and
-    // BL_PIN_AWOK is 32, which the C5 does not have at all. Attaching either
-    // is the same class of mistake the AWOK and Phantom guards above exist
-    // to stop, so this board gets its own branch rather than a new exclusion
-    // bolted onto theirs.
-    //
-    // ledcAttach(pin, freq, bits) is core 3's replacement for the
-    // ledcSetup + ledcAttachPin pair; it picks the channel itself.
+#elif (defined(NM_CYD_C5) || defined(ZLX_ESP32_2)) && !defined(WS_C5_35)
+    // Use TFT_BL from the active board's TFT_eSPI setup:
+    // NM-CYD-C5: GPIO25.
+    // ZLX-ESP32-2: GPIO13.
+    // The generic CYD backlight pins below are wrong here:
+    // GPIO27 is used by the NM-CYD-C5 WS2812 LED and the ZLX SD-card CS.
+    // GPIO32 is not a usable GPIO on these C5 boards.
+    // Keep this dedicated C5 branch rather than adding exclusions below.
     ledcAttach(TFT_BL, 5000, 8);
 #elif defined(WS_C5_35)
     // No LEDC: the backlight is the 0x24 expander's PWM register, set by
@@ -7081,6 +6993,8 @@ void setup() {
         tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
         WsC5::setBacklight(24);
+#elif defined(ZLX_ESP32_2)
+        ledcWrite(TFT_BL, 24);
 #else
         ledcWrite(BL_CH_ORIG, 24);
         ledcWrite(BL_CH_CAP,  24);
@@ -7159,8 +7073,11 @@ void setup() {
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 #endif
 #if SQW_FRAME_FORCE_INTERNAL || SQW_PUSH_ASYNC
-    // Say where it landed: a frame in the wrong memory is the CrowPanel's
-    // twitch and the C5's eight frames a second.
+    // Say where it landed: a frame in the wrong memory caused the CrowPanel's twitch.
+    //
+    // The NM-CYD-C5 measured eight frames per second with its frame
+    // in PSRAM. The ZLX shares this C5 frame-buffer path, but its
+    // own performance must be measured independently.
     if (frameOk) {
         const void* a = frame.buf();
 #if defined(NM_CYD_C5) || defined(TAB5)
@@ -7344,13 +7261,10 @@ void setup() {
     CapTouch::begin(16, 15, 18, 0x38);
     usingCapTouch = CapTouch::probe();
     Serial.println(usingCapTouch ? "Freenove S3 -- FT6336 capacitive touch answered."
-                                 : "Freenove S3 -- FT6336 did not answer; no touch (FNK0104A / ES3N28P?).");
+                                 : "Freenove S3 -- FT6336 did not answer; no touch (FNK0104A?).");
     { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO%d %u mV)\n", b, BOARD_BAT_ADC, (unsigned)analogReadMilliVolts(BOARD_BAT_ADC)); }
     uiClearSetBatterySource(boardBatteryState);
     Sound::begin();                       // the codec is on the touch bus, now up
-#if SQW_TRACKBALL
-    tdeckBallBegin();                     // ES3N28P: BOOT drives the key cursor
-#endif
 #elif defined(WAVESHARE_C5)
     // The CST3530, on the helper chip's I2C bus (already up from
     // WsC5::begin()), reset through the helper's EXIO0. Units are the panel's
@@ -7361,6 +7275,20 @@ void setup() {
     Cst3530::begin();
     usingCapTouch = true;
     Serial.println("Waveshare C5 -- CST3530 capacitive touch.");
+#elif defined(ZLX_ESP32_2)
+    usingCapTouch = false;
+    pinMode(TOUCH_CS, OUTPUT);   digitalWrite(TOUCH_CS, HIGH);
+    pinMode(TOUCH_SCK, OUTPUT);  digitalWrite(TOUCH_SCK, LOW);
+    pinMode(TOUCH_MOSI, OUTPUT); digitalWrite(TOUCH_MOSI, LOW);
+    pinMode(TOUCH_MISO, INPUT);
+    pinMode(TOUCH_IRQ, INPUT_PULLUP);
+    // Put the XPT2046 into power-down-between-conversions mode
+    // with its PENIRQ output enabled.
+	(void)zlxSoftSpiXfer16(0x90);
+    Serial.println("ZLX-ESP32-2 -- XPT2046 resistive touch on software SPI.");
+    { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO%d %u mV)\n", b, BOARD_BAT_ADC, (unsigned)analogReadMilliVolts(BOARD_BAT_ADC)); }
+    uiClearSetBatterySource(boardBatteryState);
+    Sound::begin();
 #elif defined(TOUCH_ON_DISPLAY_BUS)
     // AWOK's XPT2046 sits on the display's own shared VSPI bus (TOUCH_CS=21,
     // already armed by TFT_eSPI itself once awok_user_setup.h's #define
@@ -7415,15 +7343,13 @@ void setup() {
         uint32_t windowStart = millis();
         while (millis() - windowStart < 1200) {
             int16_t a, b;
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35)
             // The GT911 (and the ST77922's touch, and the Waveshare C5's
             // FT6336) is neither of the two below; the two-way dispatch polled
             // a capacitive controller that is not on this bus, a hundred bus
             // errors a boot. For WS_C5_35 that was the boot Error-259 flood:
             // rawReadCap() hits the generic CapTouch (addr 0x15, never begun,
             // no C5 per-read fix); readTouchRaw() routes to WsTouch with it.
-            // The Freenove 2.8" with no FT6336 (FNK0104A, ES3N28P) has no
-            // XPT2046 either: readTouchRaw() says nothing touched.
             bool down = readTouchRaw(a, b);
 #else
             bool down = usingCapTouch ? rawReadCap(a, b) : rawReadResistive(a, b);
@@ -7477,13 +7403,6 @@ void setup() {
     // just sit there waiting for a finger.
     initTouchFit();
 #if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !defined(FREENOVE_S3_35) && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
-#if defined(ES3N28P)
-    // No touch panel answered: five targets nobody can tap, timing out on
-    // every boot. A touch panel that did answer still gets them.
-    if (s_calSource != CalSource::SAVED && !usingCapTouch) {
-        Serial.println("Touch: none answered -- no calibration; BOOT drives the cursor.");
-    } else
-#endif
     if (s_calSource != CalSource::SAVED) {
         Serial.println("Touch: no five-target calibration yet -- running it now.");
         runTouchCalibration();
@@ -7504,7 +7423,7 @@ void setup() {
 
     // Seed the PRNG so the digital rain starts in a fresh-looking state
     // on every boot.
-#if defined(SQW_S3) || defined(CROWPANEL7) || defined(NM_CYD_C5) || defined(TAB5)
+#if defined(SQW_S3) || defined(CROWPANEL7) || defined(NM_CYD_C5) || defined(TAB5) || defined(ZLX_ESP32_2)
     // GPIO34 is not an ADC pin on an S3 (it is an octal PSRAM line on these
     // boards, the CrowPanel's N16R8 module included): analogRead() refuses
     // it and the seed was a constant. The hardware RNG instead -- before WiFi
@@ -7517,6 +7436,11 @@ void setup() {
     //   __analogRead(): Pin 34 is not ADC pin!
     // -- after which the seed is 0 and the digital rain opens on the same
     // frame every time. Confirmed on hardware, not inferred.
+    //
+    // The ZLX-ESP32-2 share the ESP32-C5 limitation:
+    // GPIO34 does not exist on this chip and is not an ADC input.
+    // Using analogRead() there would produce an invalid reading, so
+    // use the hardware RNG instead.
     randomSeed(esp_random());
 #else
     // Analog read on a floating pin is plenty.
@@ -7541,6 +7465,8 @@ void setup() {
     tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
     WsC5::setBacklight(24);
+#elif defined(ZLX_ESP32_2)
+    ledcWrite(TFT_BL, 24);
 #else
     ledcWrite(BL_CH_ORIG, 24);
     ledcWrite(BL_CH_CAP,  24);
@@ -7778,11 +7704,6 @@ static void devShotDump(TFT_eSprite& f) {
 }
 #endif
 #endif
-#if SENSE_ARENA
-// Rows of the frame pushFrame sends: 0 is all of them. drawTwoBand sets it to
-// half while sensing has the bottom half of the buffer.
-static int32_t s_pushRows = 0;
-#endif
 static inline void pushFrame(int x, int y) {
 #if SQW_DEVTOOLS
     if (g_devShot) { g_devShot = false; devShotDump(); }
@@ -7855,7 +7776,7 @@ static inline void pushFrame(int x, int y) {
         // Between the last push finishing and this one starting the bus is
         // free: the one place touch can be read without waiting on a frame.
         FramePush::asyncWait();
-#if defined(NM_CYD_C5) && !defined(WS_C5_35)
+#if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
         FramePush::busLock();
         s_tsDown  = readTouchRaw(s_tsA, s_tsB);
         s_tsValid = true;
@@ -7880,16 +7801,6 @@ static inline void pushFrame(int x, int y) {
         }
     }
     FramePush::asyncWait();                   // the ordinary push below needs the panel free
-#endif
-#if SENSE_ARENA
-    if (s_pushRows) {
-        if (!FramePush::push(tft, frame.buf(), frame.bufW(), s_pushRows, x, y)) {
-            frame.pushSprite(x, y, 0, 0, frame.bufW(), s_pushRows);
-            FramePush::invalidate();
-        }
-        s_pushAccumUs += micros() - t0;
-        return;
-    }
 #endif
     if (frame.getColorDepth() != 8 ||
         !FramePush::push(tft, frame.buf(), frame.bufW(), frame.bufH(), x, y)) {
@@ -7945,30 +7856,6 @@ static inline void drawTwoBand(F&& draw) {
         pushFrame(0, halfH);
         DrawBand::all();
         frame.resetViewport();
-        return;
-    }
-#endif
-#if SENSE_ARENA
-    // HUMAN SENSING has the bottom half of the buffer (sense_arena.h): the
-    // screen is drawn the 3.5" way, twice through the top half, and each band
-    // is pushed as it is finished. loop()'s own push is skipped meanwhile.
-    if (s_senseArenaOn) {
-        const int w = frame.bufW(), halfH = frame.bufH() / 2;
-        // Laid out full size, clipped to the top half (fast_sprite.h).
-        DrawBand::set(0, halfH);
-        frame.setViewportCapped(0, 0, w, frame.bufH());
-        frame.fillRect(0, 0, w, frame.bufH(), Theme::BG);
-        draw((TFT_eSPI&)frame, true);
-        s_pushRows = halfH;
-        pushFrame(0, 0);
-        DrawBand::set(halfH, frame.bufH());
-        frame.setViewportCapped(0, -halfH, w, frame.bufH());
-        frame.fillRect(0, 0, w, frame.bufH(), Theme::BG);
-        draw((TFT_eSPI&)frame, false);
-        pushFrame(0, halfH);
-        s_pushRows = 0;
-        DrawBand::all();
-        frame.setViewportCapped(0, 0, w, frame.bufH());   // back to the top half only
         return;
     }
 #endif
@@ -8406,10 +8293,12 @@ static void wardriveBegin() {
 //
 // Console: GPS STATUS; GPS FAKE lat lon (a bench fix, marked FAKE on the
 // screens and the SD rows, and never used for the clock); GPS OFF ends it.
-// Where the module is, per board: the CYD's ATGM336H on GPIO35 at 9600 on the
-// third UART, by default. The Marauder V8's GPS talks on GPIO14 at 115200
-// (found on the board, 2026-10-12), and the C5 has no third UART, so it says
-// so in its own build flags.
+// Where the GPS module connects, per board:
+// CYD: GPIO35 at 9600 baud, using Serial2 by default.
+// Marauder V8: GPIO14 at 115200 baud.
+// ZLX-ESP32-2: GPS TX to ESP RX on GPIO0, using Serial1 at 9600 baud.
+// The ZLX pins and UART are supplied by its PlatformIO build flags.
+// NM-CYD-C5 does not enable CYD_GPS in its own build configuration.
 #ifndef CYD_GPS_RX
 #define CYD_GPS_RX 35
 #endif
@@ -8802,62 +8691,14 @@ static void chargeBacklight(uint8_t duty) {
     // The pulse-counting driver, not a PWM channel: the ledcWrite()s below
     // reached nothing here, so CHARGE MODE never dimmed or darkened a T-Deck.
     tdeckBacklight(duty);
+#elif defined(ZLX_ESP32_2)
+    ledcWrite(TFT_BL, duty);
 #else
     ledcWrite(BL_CH_ORIG, duty);
     ledcWrite(BL_CH_CAP,  duty);
     ledcWrite(BL_CH_AWOK, duty);
 #endif
 }
-
-// The boards that read their cell through a divider (BOARD_BAT_ADC) show its
-// voltage under the time, refreshed every second while the screen is lit, so
-// the charge can be watched climbing and "full" seen rather than guessed.
-// Only the voltage: it is the one thing measured, and on the cable the charge
-// current lifts it, so a percentage read off it would run high.
-#if defined(BOARD_BAT_ADC)
-#define CHARGE_VOLTS 1
-#else
-#define CHARGE_VOLTS 0
-#endif
-
-#if CHARGE_VOLTS
-// Just the battery row, so the lit screen can refresh it without clearing
-// and redrawing the rest: TERMINAL MODE's four-segment cell at twice the size,
-// then the voltage. The segments come from the voltage table, so on the cable
-// they read a little high like everything else here; the voltage beside them
-// is the measured number. Red under 20%. No charging animation: with no
-// charger line, "charging" would be a guess.
-static uint32_t s_chargeVoltsAt = 0;
-static void chargeDrawVolts(uint32_t now, int w, int h) {
-    s_chargeVoltsAt = now;
-    const uint16_t mv = boardBatteryMv();
-    PANEL.fillRect(0, h / 2 - 10, w, 20, TFT_BLACK);
-    PANEL.setTextSize(2);
-    if (mv < 2500) {
-        PANEL.setTextDatum(MC_DATUM);
-        PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
-        PANEL.drawString("Battery: none", w / 2, h / 2);
-        PANEL.setTextDatum(TL_DATUM);
-        return;
-    }
-    const uint8_t pct = boardBatteryPct(mv);
-    const uint16_t c = pct < 20 ? Theme::RED : Theme::GREEN;
-    char v[8];
-    snprintf(v, sizeof v, "%u.%02uV", (unsigned)(mv / 1000), (unsigned)(mv % 1000 / 10));
-    const int cw = 38, ch = 14, nub = 2, gap = 8;
-    const int x = (w - (cw + nub + gap + (int)strlen(v) * 12)) / 2, y = h / 2 - ch / 2;
-    PANEL.drawRect(x, y, cw, ch, c);                       // the cell, two pixels thick
-    PANEL.drawRect(x + 1, y + 1, cw - 2, ch - 2, c);
-    PANEL.fillRect(x + cw, y + 4, nub, 6, c);              // its nub
-    const int lit = (pct + 24) / 25;                       // 1..4 for anything above 0
-    for (int k = 0; k < 4; k++)
-        PANEL.fillRect(x + 4 + k * 8, y + 4, 6, 6, k < lit ? c : Theme::blend(TFT_BLACK, TFT_WHITE, 60));
-    PANEL.setTextDatum(ML_DATUM);
-    PANEL.setTextColor(c, TFT_BLACK);
-    PANEL.drawString(v, x + cw + nub + gap, h / 2);
-    PANEL.setTextDatum(TL_DATUM);
-}
-#endif
 
 static void chargeDraw(uint32_t now) {
     s_chargeDrawnAt = now;
@@ -8892,37 +8733,25 @@ static void chargeDraw(uint32_t now) {
     panelShow();
     return;
 #endif
-#if CHARGE_VOLTS
-    const int up = 14, down = 14;             // room for the battery row between
-#else
-    const int up = 0, down = 0;
-#endif
     PANEL.setTextColor(Theme::CYAN, TFT_BLACK);
     PANEL.setTextSize(3);
-    PANEL.drawString("CHARGE MODE", w / 2, h / 2 - 50 - up);
+    PANEL.drawString("CHARGE MODE", w / 2, h / 2 - 50);
     PANEL.setTextColor(TFT_WHITE, TFT_BLACK);
     PANEL.setTextSize(2);
     snprintf(line, sizeof line, "Charging %luh %02lum", (unsigned long)(mins / 60), (unsigned long)(mins % 60));
-    PANEL.drawString(line, w / 2, h / 2 - 10 - up);
+    PANEL.drawString(line, w / 2, h / 2 - 10);
     PANEL.setTextSize(1);
     PANEL.setTextColor(Theme::blend(TFT_BLACK, TFT_WHITE, 170), TFT_BLACK);
     // Two lines, not one: at size 1 the sentence was 324 px, wider than a
     // portrait 240 px screen (and a landscape 320), and lost "Radios" and
     // "faster." off its ends.
-    PANEL.drawString("Radios and screen are off", w / 2, h / 2 + 20 + down);
-    PANEL.drawString("so the battery fills faster.", w / 2, h / 2 + 32 + down);
-#if CHARGE_VOLTS
-    PANEL.drawString("Full is about 4.20V.", w / 2, h / 2 + 46 + down);
-#else
-    PANEL.drawString("About 4-6 hours from empty.", w / 2, h / 2 + 46 + down);
-#endif
+    PANEL.drawString("Radios and screen are off", w / 2, h / 2 + 20);
+    PANEL.drawString("so the battery fills faster.", w / 2, h / 2 + 32);
+    PANEL.drawString("About 4-6 hours from empty.", w / 2, h / 2 + 46);
     PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
     PANEL.setTextSize(2);
-    PANEL.drawString("TAP TO WAKE UP", w / 2, h / 2 + 72 + down);
+    PANEL.drawString("TAP TO WAKE UP", w / 2, h / 2 + 72);
     PANEL.setTextDatum(TL_DATUM);
-#if CHARGE_VOLTS
-    chargeDrawVolts(now, w, h);
-#endif
 #if !defined(FREENOVE_S3_35)
     FramePush::busUnlock();
 #endif
@@ -8938,8 +8767,10 @@ static void enterChargeMode() {
     s_chargeWasDown = true;   // the tap that chose the row is not the first tap here
     engine.restRadios(true);
     StatusLight::off();
+#if !defined(ZLX_ESP32_2)
     setCpuFrequencyMhz(80);
     s_cpuMhzApplied = 80;
+#endif
     chargeBacklight(Settings::brightness() / 2);
     chargeDraw(now);
     Serial.println("[charge] CHARGE MODE on: radios, light and backlight off, CPU 80 MHz");
@@ -8952,7 +8783,9 @@ static void exitChargeMode() {
     s_crownDark = false;
 #endif
     engine.wakeRadios();
+#if !defined(ZLX_ESP32_2)
     applyCpuClock();
+#endif
     applyBrightness();
     lastTouch = millis();
     FramePush::invalidate();
@@ -8983,18 +8816,6 @@ static void chargeModeTick(uint32_t now) {
     // answer from the top of this tick put it straight back out.
     const bool litNow = s_chargeLitUntil && (int32_t)(s_chargeLitUntil - now) > 0;
     if (litNow && now - s_chargeDrawnAt > 30000) chargeDraw(now);
-#if CHARGE_VOLTS
-    else if (litNow && now - s_chargeVoltsAt >= 1000) {
-#if !defined(FREENOVE_S3_35)
-        FramePush::busLock();
-#endif
-        chargeDrawVolts(now, tft.width(), tft.height());
-#if !defined(FREENOVE_S3_35)
-        FramePush::busUnlock();
-#endif
-        panelShow();
-    }
-#endif
     if (!litNow && s_chargeLitUntil) { chargeBacklight(0); s_chargeLitUntil = 0; Serial.println("[charge] screen dark"); }
     // No light sleep here. It was tried (2026-09-29) and the chip sometimes
     // never woke from it -- the RTC watchdog reset the board after 5 h one
@@ -9262,10 +9083,10 @@ void loop() {
         }, nullptr);
     }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(ZLX_ESP32_2)
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(ZLX_ESP32_2)
     // The speaker's housekeeping: hushed while the saver has the screen
     // dimmed; a chime for a squad message that just landed (once per
     // message, by its arrival time); and the console's SOUND commands.
@@ -9521,12 +9342,6 @@ void loop() {
             // when the screen is left any way but a power cut.
             if (!Settings::sensing()) Settings::setSensing(true);
             engine.startUpdateRadio();
-#if SENSE_ARENA
-            if (!s_senseNoBleBoot && !psramFound() && senseArenaUsable()) {
-                senseArenaTake();
-                engine.sd().release();   // its ~14 KB back for the visit; mounted again after (below)
-            }
-#endif
             SenseStore::begin();
             char ssid[33] = "", pass[65] = "";
             // Which saved network: there is no scan here (the screen should
@@ -9556,52 +9371,18 @@ void loop() {
 #endif
             senseCydStart(ssid, pass);
             memset(pass, 0, sizeof pass);
-#if SENSE_ARENA
-        } else if (!want && (senseCydRunning() || s_senseLeftEarly)) {
-            s_senseLeftEarly = false;
-#else
         } else if (!want && senseCydRunning()) {
-#endif
             if (s_senseDark) senseWake();   // left any other way (a lock, an alert): the screen comes back
             if (Settings::sensing()) Settings::setSensing(false);
             senseCydStop();
             SenseStore::end();
-#if SENSE_ARENA
-            senseArenaGive();
-#endif
 #if SENSE_NO_BLE
             // Bluetooth was never started this boot: the detector needs it back.
             if (s_senseNoBleBoot) senseRestart("with Bluetooth");
 #endif
             engine.stopUpdateRadio();
-#if SENSE_ARENA
-            // Looked at once the detector has its buffers back (below).
-            if (s_senseArenaVisit) { s_senseArenaVisit = false; s_senseHeapCheckAt = millis() + 5000; }
-#endif
             Serial.println("[sense] detector back on");
         }
-#if SENSE_ARENA
-        // The WiFi join leaves ~1 KB of small lasting allocations (the
-        // network library's, there until a restart) wherever the heap had
-        // room, and on some visits that is the middle of the one big free
-        // block. Measured on the soak board 2026-12-02: 17 KB before a visit,
-        // 7-14 KB after, by luck of where they fell; under 8 KB the BLE scan
-        // gives up its active mode. Only then is leaving a restart. Five
-        // seconds on, so the sniffer and the BLE scan have their buffers back
-        // and this is the heap the detector will run on.
-        // The SD card, let go for the visit, mounts again first, as at boot:
-        // radios, then the card. Measured with it, so a mount that chops the
-        // heap counts toward the restart. Not while sensing is open again.
-        if (s_senseHeapCheckAt && (int32_t)(millis() - s_senseHeapCheckAt) >= 0 &&
-            state != AppState::SENSING && !senseCydRunning()) {
-            s_senseHeapCheckAt = 0;
-            engine.sd().resume();
-            const size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
-            Serial.printf("[sense] largest free block %u after the visit\n", (unsigned)big);
-            if (big < 10240 && state != AppState::SENSING && !senseCydRunning())
-                senseRestart("to put the heap back in one piece");
-        }
-#endif
         senseCydTick();
         SenseStore::tick(now);
     }
@@ -13322,6 +13103,8 @@ void loop() {
             info.boardName = "freenove-s3-40";
 #elif defined(WS_C5_35)
             info.boardName = "Waveshare C5 3.5";
+#elif defined(ZLX_ESP32_2)
+            info.boardName = "ZLX-ESP32-2";
 #elif defined(CYD35C)
             info.boardName = "cyd35c BETA";
 #elif defined(CYD35)
@@ -13507,13 +13290,7 @@ void loop() {
     // straight at tft and every draw this frame already landed on the
     // real screen -- pushing `frame` here would just paint stale data
     // from the sprite we stopped using back over the top of it.
-#if SENSE_ARENA
-    // Sensing pushes its own two bands (drawTwoBand); half the buffer is not
-    // a picture.
-    if (frameBufferOk && !s_senseArenaOn) {
-#else
     if (frameBufferOk) {
-#endif
         if (now - transitionStart < TRANSITION_MS) {
             Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
         }
