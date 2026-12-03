@@ -13,6 +13,8 @@
 // The browser emulator has no IMU: nothing here ever happens.
 namespace Shake {
     enum class Event : uint8_t { NONE, SHAKE, TAP, WIGGLE };
+    inline void huntPoll(bool, uint32_t) {}
+    inline int huntDegrees() { return -2; }
     inline bool begin() { return false; }
     inline bool present() { return false; }
     inline Event poll(uint32_t) { return Event::NONE; }
@@ -26,6 +28,8 @@ namespace Shake {
     // Finds the chip on Wire (already begun by the board's own setup),
     // uploads its configuration and starts the accelerometer. False if there
     // is no BMI270 answering; poll() then always says NONE.
+    void huntPoll(bool active, uint32_t now);
+    int huntDegrees();   // -1 calibrating, -2 unavailable
     bool begin();
     bool present();
     // Call every loop. At most one event per call.

@@ -1,5 +1,8 @@
 // SquachWatch-CYD — HUNT MODE screen implementation
 #include "ui_hunt.h"
+#if defined(SQW_SMALL)
+#include "shake.h"
+#endif
 #if defined(CORES3)
 #include "cores3_board.h"
 #endif
@@ -180,8 +183,16 @@ void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     // sat on both.
     const int BAND = 27;
     Squachy::setBubbleSinkTo(BAND);
-    Squachy::tick(t, 36, bodyTop, sqH, now, advance, 0.6f, true);
+    Squachy::tick(t, 36, bodyTop, sqH - 10, now, advance, 0.6f, true);
     Squachy::setBubbleSinkTo(-1);
+    const int turn = Shake::huntDegrees();
+    char reading[12];
+    if (turn >= 0) snprintf(reading, sizeof reading, "REL %03d deg", turn);
+    else snprintf(reading, sizeof reading, "%s", turn == -1 ? "HOLD STILL" : "REL --");
+    t.setTextFont(1); t.setTextSize(1);
+    t.setTextColor(Theme::CYAN, Theme::BG);
+    t.setCursor(3, bodyBottom - 10);
+    t.print(reading);
 #else
     Squachy::tick(t, tiny ? 36 : w / 2, bodyTop, sqH, now, advance, 0.6f, true);
 #endif

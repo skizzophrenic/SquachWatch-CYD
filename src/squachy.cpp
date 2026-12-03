@@ -3288,6 +3288,8 @@ static const char* const SCAN_FOUND_LINES[] = {
 static const char* const HUNT_STARTED_LINE =
 #if defined(CORES3)
     "Turn slowly. Watch the heading and signal strength.";
+#elif defined(SQW_SMALL)
+    "Hold still to zero. Turn slowly to compare signal.";
 #else
     "No compass. Turn your body -- weaker means it's behind you.";
 #endif

@@ -9171,6 +9171,7 @@ void loop() {
     // bump in a pocket does not light it. A TAP on the case, awake on the main
     // screen, pokes Squachy as a tap on him does on the touch boards.
     {
+        Shake::huntPoll(state == AppState::HUNT, now);
         Shake::Event ev = Shake::poll(now);
 #if SQW_DEVTOOLS
         if (g_devImu) { ev = g_devImu == 1 ? Shake::Event::TAP : Shake::Event::SHAKE; g_devImu = 0; }
