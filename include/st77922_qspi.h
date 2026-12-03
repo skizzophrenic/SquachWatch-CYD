@@ -33,8 +33,9 @@ static const int16_t PANEL_H = 480;
 #if defined(WS_S3_35B)
 // The Waveshare ESP32-S3-Touch-LCD-3.5B: an AXS15231B on the same kind of
 // bus, wired from Waveshare's own examples (08_gfx_helloworld). Not IO_MUX
-// pins, so the bus goes through the GPIO matrix and runs at 32 MHz, the
-// rate Waveshare's driver uses for this panel.
+// pins, so the bus goes through the GPIO matrix and runs at 40 MHz, the
+// rate Waveshare's ESP-IDF example uses for this panel. The panel takes
+// whole frames only (no windows): see pushSpanQspi in frame_push.cpp.
 static const int IO_SCLK = 5, IO_D0 = 1, IO_D1 = 2, IO_D2 = 3, IO_D3 = 4;
 static const int IO_CS   = 12;
 static const int IO_BL   = 6;        // HIGH is on
