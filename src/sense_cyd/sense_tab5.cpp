@@ -398,7 +398,7 @@ static void startC6(const char* ssid, const char* pass) {
     s_linesLost = 0;
     strncpy(s_ssid, ssid ? ssid : "", sizeof s_ssid - 1); s_ssid[sizeof s_ssid - 1] = 0;
     Tab5Radio::senseSend("info");
-    note("HUMAN SENSING on the Tab5's own radio: heap %lu", (unsigned long)ESP.getFreeHeap());
+    note("HUMAN SENSING on the onboard C6: heap %lu", (unsigned long)ESP.getFreeHeap());
     if (s_ssid[0]) startJoin(pass);
     else listen("no saved network");
 }
@@ -426,6 +426,9 @@ void senseCydStart(const char* ssid, const char* pass) {
     s_running = true;
     if (!s_sp) s_sp = (SpecState*)calloc(1, sizeof(SpecState));
     if (s_sp) { memset(s_sp, 0, sizeof *s_sp); s_sp->peak = -1; }
+#ifdef DIYMALLS_P443
+    startC6(ssid, pass);
+#else
     // A Monster C5 on the back first. Nothing heard in time and it is the
     // Tab5's own radio, with the network the loop picked (held till then).
     strncpy(s_pendSsid, ssid ? ssid : "", sizeof s_pendSsid - 1); s_pendSsid[sizeof s_pendSsid - 1] = 0;
@@ -438,6 +441,7 @@ void senseCydStart(const char* ssid, const char* pass) {
     s_probeFor = s_monBoot == 1 ? 5000 : 2500;   // longer for one that answered at boot
     s_mode = SENSE_MODE_JOINING;
     note("looking for a Monster C5 on the M5-Bus (%lu ms)", (unsigned long)s_probeFor);
+#endif
 }
 
 void senseCydStop() {
@@ -507,7 +511,12 @@ void        senseCydCommand(const char* cmd) { if (s_running && cmd) radioSend(c
 const char* senseCydRadio() {
     switch (s_src) {
         case Src::MONSTER: return "MONSTER C5";
-        case Src::C6:      return "TAB5 C6";
+        case Src::C6:
+#ifdef DIYMALLS_P443
+            return "ONBOARD C6";
+#else
+            return "TAB5 C6";
+#endif
         case Src::PROBING: return "FINDING RADIO";
         default:           return s_monBoot == 1 ? "MONSTER C5" : "";
     }
@@ -520,6 +529,7 @@ const char* senseCydRadioInfo() { return s_src == Src::MONSTER ? s_monInfo : "";
 // running other firmware (JanOS, the MonsterC5 app) sends none of these lines
 // and is left alone.
 void senseTab5Probe(uint32_t now) {
+#ifndef DIYMALLS_P443
     static uint32_t openAt = 0;
     if (s_monBoot >= 0 || s_running) return;
     if (!openAt) {
@@ -544,6 +554,7 @@ void senseTab5Probe(uint32_t now) {
         uartClose();
         Serial.println("[sense] no Monster C5 on the M5-Bus");
     }
+#endif
 }
 bool senseTab5MonsterSeen() { return s_monBoot == 1; }
 // Listening with no network saved still reads as a network: the screen's

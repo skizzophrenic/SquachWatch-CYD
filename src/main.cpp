@@ -4027,9 +4027,9 @@ static void runTab5ScreenCheck(bool fromSettings) {
         tft.fillScreen(Theme::BG);
         t5Text("SCREEN CHECK", 20, 3, Theme::CYAN);
         t5Text(round ? "Once more: tap the box." : "Tap inside the box.", 56, 2, Theme::WHITE);
-        const int bx = 70, by = 110, bw = 190, bh = 120;
+        const int bx = 70, by = tft.height() < 300 ? 86 : 110, bw = 190, bh = tft.height() < 300 ? 70 : 120;
         t5Button(bx, by, bw, bh, "TAP HERE", Theme::GREEN);
-        t5Text("No tap for 30 s: carries on", 250, 1, Theme::WHITE);
+        t5Text("No tap for 30 s: carries on", tft.height() < 300 ? 175 : 250, 1, Theme::WHITE);
         t5Info(reading);
         float sx, sy; int16_t ra, rb;
         if (!t5WaitTap(30000, sx, sy, ra, rb)) {
@@ -4070,7 +4070,7 @@ static void runTab5ScreenCheck(bool fromSettings) {
         tft.fillScreen(Theme::BG);
         t5Text("SCREEN CHECK", 20, 3, Theme::CYAN);
         t5Text(q ? "And now? Right way up?" : "Is this text the right way up?", 70, 2, Theme::WHITE);
-        const int yb = 140, hb = 90, wb = 250;
+        const int yb = tft.height() < 300 ? 108 : 140, hb = tft.height() < 300 ? 55 : 90, wb = (w - 140) / 2;
         t5Button(40, yb, wb, hb, "YES", Theme::GREEN);
         t5Button(w - 40 - wb, yb, wb, hb, "NO, FLIP", Theme::AMBER);
         t5Info(reading);
@@ -6655,16 +6655,16 @@ static void tab5RadioScreen(const char* head, const char* l1, const char* l2, co
     const int w = t.width(), h = t.height();
     t.fillScreen(Theme::BG);
     t.setTextFont(1);
-    t.setTextSize(4);
+    t.setTextSize(h < 300 ? 3 : 4);
     t.setTextColor(Theme::AMBER, Theme::BG);
     t.setCursor((w - t.textWidth(head)) / 2, h / 6);
     t.print(head);
-    t.setTextSize(2);
+    t.setTextSize(h < 300 ? 1 : 2);
     t.setTextColor(Theme::WHITE, Theme::BG);
-    int y = h / 6 + 70;
+    int y = h / 6 + (h < 300 ? 34 : 70);
     for (const char* l : { l1, l2, l3 }) {
         if (l && *l) { t.setCursor((w - t.textWidth(l)) / 2, y); t.print(l); }
-        y += 34;
+        y += h < 300 ? 18 : 34;
     }
     if (pct >= 0) {
         const int bw = w * 2 / 3, bx = (w - bw) / 2, by = y + 20;
@@ -6679,10 +6679,14 @@ static void tab5RadioScreen(const char* head, const char* l1, const char* l2, co
 
 // Which of the two buttons tab5RadioScreen drew a tap landed on: -1 none,
 // 0 left, 1 right. Waits for a whole tap (down, then up).
-static int tab5RadioWaitTap() {
+static int tab5RadioWaitTap(bool allowUsbUpdate = false) {
     const int w = tft.width(), h = tft.height(), bh = 70, by = h - bh - 30, bw = w / 3;
     bool down = false; int x = 0, y = 0;
     for (;;) {
+#if defined(DIYMALLS_P443)
+        // Allow the local USB console to accept the same prompt as a tap.
+        if (allowUsbUpdate && Serial.available() && Serial.readStringUntil('\n') == "C6UPDATE") return 1;
+#endif
         TouchPoint tp = pollTouch();
         if (tp.valid) { down = true; x = tp.x; y = tp.y; }
         else if (down) {
@@ -6705,7 +6709,7 @@ static void tab5RadioProgress(uint32_t done, uint32_t total) {
     s_radioPctAt = now;
     char l[40];
     snprintf(l, sizeof l, "%lu of %lu KB", (unsigned long)(done / 1024), (unsigned long)(total / 1024));
-    tab5RadioScreen("UPDATING RADIO", "Writing the radio's firmware.", "Keep the Tab5 plugged in.", l,
+    tab5RadioScreen("UPDATING RADIO", "Writing the radio's firmware.", "Keep the board plugged in.", l,
                     nullptr, nullptr, (int)(done * 100 / total));
 }
 
@@ -6719,12 +6723,15 @@ static void tab5RadioUpdatePrompt(bool forSensing = false) {
         return;
     }
     if (forSensing)
-        tab5RadioScreen("RADIO UPDATE", "HUMAN SENSING needs newer firmware on", "this Tab5's radio. One update, about a",
-                        "minute, then the Tab5 restarts.", "LATER", "UPDATE", -1);
+        tab5RadioScreen("RADIO UPDATE", "HUMAN SENSING needs newer firmware on", "this board's radio. One update, about a",
+                        "minute, then the board restarts.", "LATER", "UPDATE", -1);
     else
-        tab5RadioScreen("RADIO UPDATE", "This Tab5's radio still runs its", "factory firmware. One update, about a",
+        tab5RadioScreen("RADIO UPDATE", "This board's radio still runs its", "factory firmware. One update, about a",
                         "minute, and it hears WiFi and Bluetooth.", "LATER", "UPDATE", -1);
-    if (tab5RadioWaitTap() != 1) {
+#if defined(DIYMALLS_P443)
+    Serial.println("[c6] radio update ready: tap UPDATE or send C6UPDATE over USB");
+#endif
+    if (tab5RadioWaitTap(true) != 1) {
         Serial.println(forSensing ? "[c6] sensing radio update: LATER" : "[c6] radio update: LATER; booting with the radio off");
         return;
     }
@@ -7254,8 +7261,7 @@ void setup() {
     // The ST7123's own touch, through M5GFX, which brought it up with the
     // panel in tft.init().
     usingCapTouch = Tab5Panel::up() && Tab5Panel::hasTouch();
-    Serial.println(usingCapTouch ? "Tab5 -- ST7123 touch through M5GFX."
-                                 : "Tab5 -- no touch controller; no touch.");
+    Serial.printf("Touch controller: %s\n", Tab5Panel::touchName());
     // Spelled out, because a brownout here looked like a lock-up on the
     // console until the reset reason was read (2026-10-19).
     Serial.printf("[power] boot: %s (esp_reset_reason %d)\n", resetReasonName(), (int)esp_reset_reason());
@@ -7498,7 +7504,7 @@ void setup() {
     // can still run it.
     Serial.println("Touch: the panel reports pixels; no calibration needed.");
 #endif
-#if defined(TAB5)
+#if defined(TAB5) && !defined(DIYMALLS_P443)
     if (!Settings::tab5Checked()) runTab5ScreenCheck(false);
 #endif
 
