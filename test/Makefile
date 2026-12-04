@@ -166,6 +166,11 @@ endif
 TESTS += chestsig_test
 chestsig_test_SRCS  := $(SRC)/sense_cyd/csi_vitals.cpp
 chestsig_test_FLAGS := -DSENSE_MODEL_HOST=1
+# ...and its motion model on the classic ESP32's int8 readings: the tones,
+# their order, the phase line, and a still room against a walk.
+TESTS += csi_motion_test
+csi_motion_test_SRCS  := $(SRC)/sense_cyd/csi_motion_model.cpp
+csi_motion_test_FLAGS := -DSENSE_CYD_APP=1
 
 .PHONY: all clean
 all: $(addprefix run-,$(TESTS))

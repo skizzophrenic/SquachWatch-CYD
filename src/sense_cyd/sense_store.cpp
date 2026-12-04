@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <string.h>
 #include "sense_store.h"
+#include "sense_arena.h"
 
 namespace SenseStore {
 
@@ -31,14 +32,14 @@ static uint8_t     s_evHead = 0, s_evCount = 0;
 static bool        s_inMotion = false;
 
 void begin() {
-    if (!s_h) s_h = (Hist*)calloc(1, sizeof(Hist));
+    if (!s_h) s_h = (Hist*)SenseArena::zalloc(sizeof(Hist));
     s_heard = false; s_motionSeen = false; s_inMotion = false;
     s_head = s_count = 0; s_evHead = s_evCount = 0; s_count_total = 0;
     memset(&s_last, 0, sizeof s_last);
     memset(s_path, 0, sizeof s_path);
     memset(s_pathAt, 0, sizeof s_pathAt);
 }
-void end() { s_heard = false; s_head = s_count = 0; s_evHead = s_evCount = 0; free(s_h); s_h = nullptr; }
+void end() { s_heard = false; s_head = s_count = 0; s_evHead = s_evCount = 0; SenseArena::release(s_h); s_h = nullptr; }
 
 void tick(uint32_t now) {
     // Signed: the engine stamps with a millis() read after the loop read `now`.

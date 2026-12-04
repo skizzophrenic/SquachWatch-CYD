@@ -21,8 +21,16 @@ public:
     // the phrase and the ignore list live in NVS, but the detection history a
     // wipe must also erase is here. A no-op when no card is mounted.
     void wipe();
+    // HUMAN SENSING on a board with no PSRAM: the mount holds ~14 KB of the
+    // heap's one big block (the FAT driver's sector buffers), which sensing
+    // needs. release() unmounts for the visit; resume() mounts again after,
+    // only if release() was what unmounted it. Rows seen meanwhile are not
+    // logged. See main.cpp's sensing block.
+    void release();
+    bool resume();
 private:
     bool     _ready = false;
+    bool     _released = false;  // unmounted by release(), not by a missing card
     uint32_t _lastFlush = 0;
     uint32_t _day = 0;           // the local day _filename is for; 0 is nodate
     char     _filename[32] = {0};

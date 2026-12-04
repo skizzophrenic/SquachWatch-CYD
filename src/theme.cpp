@@ -9765,8 +9765,12 @@ void drawTransitionGlitch(TFT_eSPI& t, uint32_t elapsedMs, uint32_t totalMs) {
     float fade = 1.0f - (float)elapsedMs / (float)totalMs;
     int bands = 2 + (int)(fade * 5);
 
+    // One row of pixels, in the shared draw scratch: the glitch is a
+    // whole-screen pass of its own, nothing else draws while it runs.
+    static const char tag = 0;
     static const int MAX_W = 400;
-    static uint16_t rowBuf[MAX_W];
+    static_assert(MAX_W * sizeof(uint16_t) <= SCRATCH_BYTES, "a glitch row fits the scratch");
+    uint16_t* rowBuf = (uint16_t*)scratchClaim(&tag);
     int useW = (w < MAX_W) ? w : MAX_W;
 
     for (int i = 0; i < bands; i++) {
@@ -10404,7 +10408,11 @@ static uint8_t wrapInto(TFT_eSPI& t, const char* text, int maxW,
     buf[sizeof(buf) - 1] = 0;
 
     uint8_t n = 0;
-    char lineBuf[N] = "";
+    // Cleared by its first byte, not with = "": in the web emulator (em++ -Os)
+    // that initializer also zeroed buf[0] right beside it, so every wrapped
+    // paragraph came out empty -- the INFO primer and the colour check's hint.
+    char lineBuf[N];
+    lineBuf[0] = 0;
     char* word = strtok(buf, " ");
     while (word) {
         char trial[N];
@@ -10441,11 +10449,21 @@ uint8_t wrapText(TFT_eSPI& t, const char* text, int maxW,
 // The compact panels' rows (and the small panels' narrow ones) and the large
 // panels' rows. A board is one or the
 // other (or neither), never both, so they share one block: 2.5 KB, not 3.6.
+// The same block is the draw scratch other screens borrow (theme.h,
+// scratchClaim): the panel claims it back before each use.
 static const uint8_t INFO_COMPACT_MAX = 24, INFO_WIDE_MAX = 32;
-static union {
-    char compact[INFO_COMPACT_MAX][48];
-    char wide[INFO_WIDE_MAX][80];
+alignas(4) static union {
+    char    compact[INFO_COMPACT_MAX][48];
+    char    wide[INFO_WIDE_MAX][80];
+    uint8_t raw[SCRATCH_BYTES];
 } s_infoRows;
+static_assert(sizeof s_infoRows == SCRATCH_BYTES, "the scratch is the info rows");
+static const void* s_scratchWho = nullptr;
+uint8_t* scratchClaim(const void* who) {
+    s_scratchWho = who;
+    return s_infoRows.raw;
+}
+const void* scratchHolder() { return s_scratchWho; }
 
 static void infoRects(int screenW, int screenH,
                        int& px, int& py, int& pw, int& ph,
@@ -10544,6 +10562,7 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
         }
         const int btnH = 18, btnY = py + ph - btnH - 4;
         const int per = (btnY - 3 - ly) / 10;
+        scratchClaim(&s_infoRows);
         char (*lines)[48] = s_infoRows.compact;
         t.setTextSize(1);
         const uint8_t n = wrapText(t, text, pw - 10, lines, INFO_COMPACT_MAX);
@@ -10588,6 +10607,7 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
     t.setTextWrap(false);
     t.setTextColor(WHITE, BG);
     const int step = s_large ? t.fontHeight() + 3 : 12;
+    scratchClaim(&s_infoRows);
     char (*wide)[80] = s_infoRows.wide;
     // The narrow rows share the compact panel's buffer: room for a long
     // paragraph, paged above. (Seven lines on the stack cut the rest off.)

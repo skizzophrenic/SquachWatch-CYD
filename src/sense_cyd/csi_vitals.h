@@ -61,6 +61,10 @@ class CsiVitals {
   float* cov_ = nullptr;                 // kMaxTones x kMaxTones
   int head_ = 0, count_ = 0, sinceFit_ = 0;
   float v1_[kMaxTones] = {}, v2_[kMaxTones] = {};
+  // What each refit would have stepped the projections by, carried so the
+  // signal stays continuous; it fades by kOffsetFade a frame (~10 s).
+  static constexpr float kOffsetFade = 0.995f;
+  float off1_ = 0, off2_ = 0;
   bool fitted_ = false;
   uint8_t q_ = 0;
 };

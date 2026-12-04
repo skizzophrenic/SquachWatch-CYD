@@ -287,7 +287,32 @@ void SdLog::logEvent(const Detection& d) {
     (void)w;
 }
 
+void SdLog::release() {
+    if (!_ready) return;
+    FramePush::busLock();
+    CARD.end();
+    FramePush::busUnlock();
+    _ready = false;
+    _released = true;
+    _filename[0] = '\0';
+    Serial.printf("[sd] card let go for HUMAN SENSING: largest block now %lu\n",
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
+
+bool SdLog::resume() {
+    if (!_released) return _ready;
+    _released = false;
+    FramePush::busLock();
+    const bool ok = begin();
+    FramePush::busUnlock();
+    return ok;
+}
+
 void SdLog::wipe() {
+    // A wipe while the card is let go (the duress PIN during HUMAN SENSING)
+    // mounts it first: the history it must erase is still on the card.
+    if (!_ready && _released && !resume())
+        Serial.println("[sd] WIPE: the card would not mount again; its log files are NOT erased");
     if (!_ready) return;
     FramePush::busLock();
     // Walk the root and remove every file this firmware writes. Names are
