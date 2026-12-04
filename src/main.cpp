@@ -8293,19 +8293,9 @@ static const char* cydWardriveStateName(Wardrive::SdState st) {
     return "?";
 }
 
-#if defined(CARDPUTER_ADV) || defined(FREENOVE_S3)
+#if defined(CARDPUTER_ADV)
 // While wardrive is on: one line a minute in /gps-status.log of whatever the
-// GPS is saying, so a run that never got a fix can be read afterwards. The
-// Freenove writes it always, wardrive or not: its GPS is tested by leaving
-// the board outside on battery and reading the card afterwards.
-#if defined(FREENOVE_S3)
-// Its slot is SDMMC (sd_log.cpp mounts it there): SD.open() fails on it, and
-// silently, which left the first outdoor test with no log (2026-12-01).
-#include <SD_MMC.h>
-#define GPSLOG_CARD SD_MMC
-#else
-#define GPSLOG_CARD SD
-#endif
+// GPS is saying, so a run that never got a fix can be read afterwards.
 static uint32_t s_gpsLogAt = 0, s_gpsLogGood = 0, s_gpsLogBad = 0, s_gpsLogBytes = 0, s_gpsLogDropped = 0;
 static bool     s_gpsLogWasOn = false;
 // Until the clock is trusted a line starts with a placeholder exactly as
@@ -8329,7 +8319,7 @@ static void cydGpsLogBackfill(uint32_t nowMs) {
     s_gpsLogFixed = true;
     const uint32_t nowEpoch = Clock::nowEpoch(), upNow = nowMs / 1000;
     FramePush::busLock();
-    File fl = GPSLOG_CARD.open("/gps-status.log", "r+");
+    File fl = SD.open("/gps-status.log", "r+");
     int fixed = 0;
     if (fl) {
         uint32_t pos = (uint32_t)s_gpsLogBootOff;
@@ -8380,10 +8370,10 @@ static void cydGpsLogLine(uint32_t now, const char* note) {
         const char* txt = Gnss::text(&txtAt);
         const bool txtNew = txtAt && now - txtAt < 60000;
         k += snprintf(line + k, sizeof line - k,
-                      "%s | last min %lu bytes, %lu ok, %lu bad at %lu baud | sats view %u heard %u strong %u used %u, best SNR %u",
+                      "%s | last min %lu bytes, %lu ok, %lu bad at %lu baud | sats view %u heard %u used %u",
                       st, (unsigned long)(Gnss::bytes() - s_gpsLogBytes),
                       (unsigned long)(Gnss::good() - s_gpsLogGood), (unsigned long)(Gnss::bad() - s_gpsLogBad),
-                      (unsigned long)s_cydGpsBaud, sky.view, sky.heard, sky.strong, f.used, sky.best);
+                      (unsigned long)s_cydGpsBaud, sky.view, sky.heard, f.used);
         if (k < (int)sizeof line && Gnss::fresh(now) && !Gnss::faked()) {
             char la[16], lo[16];
             SdRow::degreesText(la, sizeof la, f.lat7, 7);
@@ -8405,7 +8395,7 @@ static void cydGpsLogLine(uint32_t now, const char* note) {
     Serial.printf("[gpslog] %s\n", line);
     if (!engine.sd().ready()) return;
     FramePush::busLock();
-    File fl = GPSLOG_CARD.open("/gps-status.log", FILE_APPEND);
+    File fl = SD.open("/gps-status.log", FILE_APPEND);
     if (fl) {
         if (s_gpsLogBootOff < 0) s_gpsLogBootOff = (int32_t)fl.size();
         fl.println(line);
@@ -8440,12 +8430,7 @@ static void cydGpsLogTick(uint32_t now) {
         s_gpsLogAt = now;
         return;
     }
-#if defined(FREENOVE_S3)
-    const bool every = true;
-#else
-    const bool every = on;
-#endif
-    if (every && now - s_gpsLogAt >= 60000) { s_gpsLogAt = now; cydGpsLogLine(now, nullptr); }
+    if (on && now - s_gpsLogAt >= 60000) { s_gpsLogAt = now; cydGpsLogLine(now, nullptr); }
 }
 #endif
 
@@ -8531,10 +8516,8 @@ static void cydGpsTick(uint32_t now) {
 #endif
     cydGpsBaudTick(now);
     Wardrive::sdTick(now, engine.sd().ready());
-#if defined(CARDPUTER_ADV) || defined(FREENOVE_S3)
-    if (now > 10000) cydGpsLogTick(now);
-#endif
 #if defined(CARDPUTER_ADV)
+    if (now > 10000) cydGpsLogTick(now);
     cydWardriveSoundTick(now);
 #endif
 

@@ -25,7 +25,6 @@ char     s_text[40] = "";
 // complete one. A cycle is messages 1..n of one talker; message 1 restarts it.
 enum { T_GP, T_GL, T_GA, T_GB, T_GQ, T_OTHER, T_N };
 uint8_t s_viewDone[T_N], s_heardDone[T_N], s_heardNow[T_N];
-uint8_t s_strongDone[T_N], s_strongNow[T_N], s_bestDone[T_N], s_bestNow[T_N];
 
 char    s_line[96];
 uint8_t s_len = 0;
@@ -132,22 +131,14 @@ void onGsv(const char* id, char** f, uint8_t n) {
     if (n < 4) return;
     const uint8_t t = talker(id);
     const int total = atoi(f[1]), num = atoi(f[2]);
-    if (num == 1) s_heardNow[t] = s_strongNow[t] = s_bestNow[t] = 0;
+    if (num == 1) s_heardNow[t] = 0;
     // Four satellites a message at most: PRN, elevation, azimuth, SNR. A
     // trailing signal-ID field (NMEA 4.10) makes the count odd; ignored.
-    for (uint8_t k = 4; k + 3 < n; k += 4) {
-        if (!f[k][0] || !f[k + 3][0]) continue;
-        const int snr = atoi(f[k + 3]);
-        if (snr <= 0) continue;
-        s_heardNow[t]++;
-        if (snr >= STRONG_SNR) s_strongNow[t]++;
-        if (snr > s_bestNow[t]) s_bestNow[t] = (uint8_t)(snr > 99 ? 99 : snr);
-    }
+    for (uint8_t k = 4; k + 3 < n; k += 4)
+        if (f[k][0] && f[k + 3][0] && atoi(f[k + 3]) > 0) s_heardNow[t]++;
     if (num == total) {
-        s_viewDone[t]   = (uint8_t)atoi(f[3]);
-        s_heardDone[t]  = s_heardNow[t];
-        s_strongDone[t] = s_strongNow[t];
-        s_bestDone[t]   = s_bestNow[t];
+        s_viewDone[t]  = (uint8_t)atoi(f[3]);
+        s_heardDone[t] = s_heardNow[t];
     }
 }
 
@@ -218,10 +209,7 @@ const char* status(uint32_t nowMs, char* buf, size_t n) {
 
 Sky sky() {
     Sky k;
-    for (uint8_t t = 0; t < T_N; t++) {
-        k.view += s_viewDone[t]; k.heard += s_heardDone[t]; k.strong += s_strongDone[t];
-        if (s_bestDone[t] > k.best) k.best = s_bestDone[t];
-    }
+    for (uint8_t t = 0; t < T_N; t++) { k.view += s_viewDone[t]; k.heard += s_heardDone[t]; }
     return k;
 }
 
@@ -249,10 +237,6 @@ void reset() {
     memset(s_viewDone, 0, sizeof s_viewDone);
     memset(s_heardDone, 0, sizeof s_heardDone);
     memset(s_heardNow, 0, sizeof s_heardNow);
-    memset(s_strongDone, 0, sizeof s_strongDone);
-    memset(s_strongNow, 0, sizeof s_strongNow);
-    memset(s_bestDone, 0, sizeof s_bestDone);
-    memset(s_bestNow, 0, sizeof s_bestNow);
     s_len = 0;
 }
 

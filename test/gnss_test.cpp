@@ -69,15 +69,10 @@ int main() {
     Gnss::Sky k = Gnss::sky();
     ck("in view, all constellations", k.view == 8);
     ck("heard: only the ones with an SNR", k.heard == 4);
-    ck("strong: SNR 30 and up (46, 39, 42, 33)", k.strong == 4);
-    ck("best SNR across constellations", k.best == 46);
     // A new cycle replaces the old one rather than adding to it.
     Gnss::sentence(nmea("GPGSV,1,1,01,01,40,083,40"), 0);
     k = Gnss::sky();
     ck("a new GPS cycle replaces the last", k.view == 3 && k.heard == 1);
-    Gnss::sentence(nmea("GPGSV,1,1,02,01,40,083,22,02,17,308,18"), 0);
-    k = Gnss::sky();
-    ck("heard but weak: none strong", k.heard == 2 && k.strong == 0 && k.best == 22);
 
     suite("A character at a time, as the UART delivers it");
     Gnss::reset();

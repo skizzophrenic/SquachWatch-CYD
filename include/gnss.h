@@ -29,13 +29,7 @@ struct Fix {
 struct Sky {
     uint8_t view  = 0;         // satellites listed in view, every constellation
     uint8_t heard = 0;         // of those, the ones with a signal (SNR given)
-    uint8_t strong = 0;        // of those, at STRONG_SNR dB-Hz or better: enough to decode
-    uint8_t best  = 0;         // the strongest SNR heard, dB-Hz
 };
-// About what a receiver needs to read a satellite's orbit off the air: heard
-// below it counts for little, so a log line of 15 heard and 0 strong is an
-// antenna or interference problem, not a wait.
-const uint8_t STRONG_SNR = 30;
 
 // One character off the UART. Lines are assembled internally; a complete,
 // checksum-valid sentence updates the state. `nowMs` stamps a new fix.
