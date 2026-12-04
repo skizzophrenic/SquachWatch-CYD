@@ -6,7 +6,7 @@
 // settings page for the LoRa dashboard so we can set everything".
 //
 // One scrolling list, 320x240, in the LORA page's 6x8 font, by section:
-//   NETWORK     LISTEN, MESHTASTIC PRESET, TX POWER, HOPS, REGION, CHANNELS >
+//   NETWORK     LISTEN, MESHTASTIC PRESET, MESHCORE PRESET, TX POWER, HOPS, REGION, CHANNELS >
 //   NAME        NAME, SHORT NAME (typed on the keyboard), ANNOUNCE NAME
 //   CHATS       MESSAGE SOUND
 //   DETECTIONS  SQUACHWATCH DETECTIONS (ON / OFF ON LORA PAGE / OFF),
@@ -46,6 +46,8 @@ bool       uiLoraSettingsEditing();
 // LongFast), saved, the radio re-tuned, the NodeInfo due again. Also the
 // bench's LORASET PRESET.
 void       uiLoraSettingsNextPreset();
+// MESHCORE PRESET's tap: next regional preset, saved and re-tuned for RX/TX.
+void       uiLoraSettingsNextMcPreset();
 
 // The name both chats send with: LORA SETTINGS' NAME, else the squad
 // nickname, else SQUACHY (include/lora_myname.h).

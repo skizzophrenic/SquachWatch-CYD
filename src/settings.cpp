@@ -260,6 +260,7 @@ static bool     s_loraAlerts   = true;
 static uint8_t  s_loraHops     = 3;
 static bool     s_loraMsgSnd   = true;
 static char     s_loraMtPre[16] = { 0 };   // "" = LongFast
+static char     s_loraMcPre[16] = { 0 };   // "" = regional MeshCore default
 static char     s_loraTxCh[2][24] = { { 0 }, { 0 } };   // [0] Meshtastic, [1] MeshCore; "" = default
 
 // ---- status light --------------------------------------------------------
@@ -537,6 +538,13 @@ void setLoraMtPreset(const char* name) {
     else { s_loraMtPre[0] = '\0'; s_prefs.remove("loraMtPre"); }
 }
 
+const char* loraMcPreset() { return s_loraMcPre; }
+void setLoraMcPreset(const char* name) {
+    snprintf(s_loraMcPre, sizeof s_loraMcPre, "%s", name ? name : "");
+    if (s_loraMcPre[0]) s_prefs.putString("loraMcPre", s_loraMcPre);
+    else s_prefs.remove("loraMcPre");
+}
+
 // Keys 10 characters each, and neither begins "loraChans".
 const char* loraTxChan(bool meshcore) { return s_loraTxCh[meshcore ? 1 : 0]; }
 void setLoraTxChan(bool meshcore, const char* name) {
@@ -769,6 +777,8 @@ void load() {
     s_loraMsgSnd   = s_prefs.getBool("loraMsgSnd", true);
     s_loraMtPre[0] = '\0';
     if (s_prefs.isKey("loraMtPre")) s_prefs.getString("loraMtPre", s_loraMtPre, sizeof s_loraMtPre);
+    s_loraMcPre[0] = '\0';
+    if (s_prefs.isKey("loraMcPre")) s_prefs.getString("loraMcPre", s_loraMcPre, sizeof s_loraMcPre);
     s_loraTxCh[0][0] = s_loraTxCh[1][0] = '\0';
     if (s_prefs.isKey("loraTxChMt")) s_prefs.getString("loraTxChMt", s_loraTxCh[0], sizeof s_loraTxCh[0]);
     if (s_prefs.isKey("loraTxChMc")) s_prefs.getString("loraTxChMc", s_loraTxCh[1], sizeof s_loraTxCh[1]);

@@ -136,6 +136,7 @@ scroll; tap a row to change it.
 |---|---|
 | **LISTEN** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > SYSTEM > LORA |
 | **MESHTASTIC PRESET** | Which Meshtastic preset the radio uses, from the ones the band allows (the Turbo presets, ShortTurbo, MediumTurbo and LongTurbo, where the band permits them). It shows the frequency, spreading factor and bandwidth |
+| **MESHCORE PRESET** | Tap to cycle the MeshCore presets available in the active region, independently of Meshtastic. Shows frequency, SF, bandwidth and CR; applies to receiving and sending immediately and survives a restart. AU includes Mid, Narrow, Wide, SA/WA/Q and Legacy (915.800 MHz, BW250, SF10, CR4/5). Existing settings keep the regional default (AU Mid). If the saved preset is unavailable after a region change, that region's default is used |
 | **TX POWER** | OFF, 10, 20 or 22 dBm, the same setting as LORA TX. OFF means the chats cannot send |
 | **HOPS** | How many times a Meshtastic message you send may be relayed, 1 to 7 (3 is stock) |
 | **REGION** | AUTO (from the time zone), EU, US or AU. Takes effect at the next restart |

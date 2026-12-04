@@ -923,12 +923,12 @@ void tick(uint32_t now) {
 
 void setMode(Mode m) { if (m == Mode::SWEEP) { memset(s_specLive, 0, sizeof s_specLive); memset(s_specHold, 0, sizeof s_specHold); s_sweeps = 0; } s_mode = m; }
 // The profile a network listens and sends on: for Meshtastic the preset
-// chosen on the LORA SETTINGS page (Settings::loraMtPreset(), LongFast when
-// nothing is chosen or this band plan has no such row), for MeshCore the
-// regional preset, the first in the table. Every listen and every send goes
+// chosen on the LORA SETTINGS page, independently for each network. When
+// nothing is chosen or this band plan has no such row, use its first preset
+// (LongFast for Meshtastic). Every listen and every send goes
 // through here, so the choice reaches the BOTH hop on the T-Deck too.
 static bool meshProfile(Proto want, uint8_t& idx) {
-    const int16_t i = meshPresetFind(want, want == Proto::MESHTASTIC ? Settings::loraMtPreset() : nullptr);
+    const int16_t i = meshPresetFind(want, want == Proto::MESHTASTIC ? Settings::loraMtPreset() : Settings::loraMcPreset());
     if (i < 0) return false;
     idx = (uint8_t)i;
     return true;

@@ -119,6 +119,21 @@ int main() {
     ck("only the built-in MeshCore channel", MeshCore::channelCount() == 1);
     ck("only the built-in Meshtastic presets", Meshtastic::userChannelCount() == 0);
 
+    suite("Radio presets persist independently across a restart");
+    {
+        ck("old settings keep the regional MeshCore default", !Settings::loraMcPreset()[0]);
+        Settings::setLoraMtPreset("MediumFast");
+        Settings::setLoraMcPreset("AU Legacy");
+        Settings::load();
+        ck("MeshCore Legacy survives a restart", !strcmp(Settings::loraMcPreset(), "AU Legacy"));
+        ck("Meshtastic remains MediumFast", !strcmp(Settings::loraMtPreset(), "MediumFast"));
+        Settings::setLoraMcPreset("");
+        Settings::load();
+        ck("returning to the regional default survives a restart", !Settings::loraMcPreset()[0]);
+        ck("resetting MeshCore does not reset Meshtastic", !strcmp(Settings::loraMtPreset(), "MediumFast"));
+        Settings::setLoraMtPreset("");
+    }
+
     suite("Thirteen hashtags and two keys, entered by hand");
     {
         int added = 0;
