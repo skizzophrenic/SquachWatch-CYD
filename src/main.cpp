@@ -433,6 +433,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "flood_bench.h"
 #include "ui_boot.h"
 #include "ui_clear.h"
+#include "alley/alley_mode.h"   // ALLEY CAT: her cat takes the touches that land on her
 #include "crowd_bench.h"
 #include "ui_alert.h"
 #include "tag_ring.h"
@@ -4408,6 +4409,7 @@ static bool s_cardFromTerminal = false;
 static char s_alertSeenAt[40] = "";
 
 static void enterAlert(const Detection& d) {
+    AlleyMode::notifyDetection(millis());
     s_alertByHand = false;
     s_alertFromQueue = false;
     s_cardFromTerminal = false;
@@ -4797,6 +4799,7 @@ volatile bool g_consoleToaster = false;   // TOASTER: unlock T0@$TY, for the ben
 volatile bool g_consoleRing    = false;   // RING: ring the tracker heard most recently, for the bench
 volatile bool g_consoleBall    = false;   // BALL: unlock the ball and chain as a pet, for the bench
 volatile bool g_consoleMeaty = false;   // MEATY: unlock him, for the bench
+volatile bool g_consoleAlley = false;   // ALLEY: earn ALLEY CAT and choose her, for the bench
 volatile bool g_consolePet     = false;   // PET: the next earned pet, as the Settings row would
 volatile bool g_consoleJail = false;      // JAIL: the arrest, for the bench
 volatile bool g_consoleFree = false;      // FREE: time served, now
@@ -9449,6 +9452,27 @@ void loop() {
         touchJustDown = false;
         touchJustUp = false;
     }
+    // ALLEY CAT (her MeowKit code, src/alley/): she holds still under a menu,
+    // and a touch on her, her box or a spot in her alley is hers for the whole
+    // gesture -- picked up, thrown, booped, petted -- before anything else
+    // sees it. A card over the scene (time zone, December) keeps its taps.
+    {
+        const bool alleyScene = state == AppState::CLEAR && !s_scanPickerOpen;
+        AlleyMode::page(alleyScene, now);
+        bool covered = false;
+        if (tp.valid && alleyScene) {
+            if (uiZoneCardWanted())
+                covered = uiZoneCardHit(tp.x, tp.y, tft.width(), tft.height()) != ZoneHit::NONE;
+            else if (December::cardWanted(now))
+                covered = December::cardHit(tp.x, tp.y, tft.width(), tft.height()) != December::CardHit::NONE;
+        }
+        if (!s_swallowTouch && alleyScene && AlleyMode::captures(tp.valid, tp.x, tp.y, now, covered)) {
+            if (tp.valid) lastTouch = now;
+            tp.valid = false;
+            touchJustDown = false;
+            touchJustUp = prevTouchValid;
+        }
+    }
     engine.loop();
 #if SQW_WIGLE_UPLOAD
     {
@@ -9997,6 +10021,7 @@ void loop() {
     }
     if (g_consoleBall) { g_consoleBall = false; Squachy::unlockBall(); Serial.println("[pet] ball and chain unlocked"); }
     if (g_consolePet)  { g_consolePet = false; Squachy::cyclePet(); Serial.printf("[pet] now %s\n", Squachy::petName()); }
+    if (g_consoleAlley) { g_consoleAlley = false; Squachy::chooseAlleyCat(); Serial.printf("[pet] now %s\n", Squachy::petName()); }
     if (g_consoleMeaty) {
         g_consoleMeaty = false;
         const bool had = Squachy::meatyUnlocked();

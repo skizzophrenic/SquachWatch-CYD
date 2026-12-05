@@ -5,6 +5,7 @@
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
 #include "sd_row.h"
 #include "clock.h"
+#include "alley_bg.h"
 #if defined(CYD_GPS)
 #include "gnss.h"
 #endif
@@ -197,7 +198,22 @@ bool SdLog::begin() {
     // -- SD.begin()'s internal default-pin fallback happens to match
     // this board's real wiring too, but stay explicit for clarity.
     SPI.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
+#if SQW_ART_PACK
+    // 20 MHz where the card has this bus to itself, for ALLEY CAT: its
+    // picture is read off the card every frame, 61,440 bytes, which took
+    // 139 ms at 4 MHz and 38 ms at 20 (soak board, 2026-12-05; asking for
+    // more than 20 changed nothing). A card that will not start that fast
+    // gets the old 4 MHz, and the log says which it got.
+    bool mounted = SD.begin(SD_CS_PIN, SPI, 20000000, "/sd", SD_MAX_FILES);
+    if (!mounted) {
+        SD.end();
+        mounted = SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES);
+        if (mounted) Serial.println("[sd] the card would not run at 20 MHz; mounted at 4");
+    }
+    if (!mounted) {
+#else
     if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
+#endif
 #endif
         // Said out loud either way: a board with no card, or a card on the
         // wrong pins, ran exactly like one that was logging, and the only
@@ -209,6 +225,7 @@ bool SdLog::begin() {
     Serial.printf("[sd] card mounted: %llu MB\n", (unsigned long long)(CARD.cardSize() >> 20));
     _ready = true;
     openDaily();
+    AlleyBg::cardMounted();   // an art pack on the card (ALLEY CAT)
     return true;
 }
 
@@ -289,6 +306,7 @@ void SdLog::logEvent(const Detection& d) {
 
 void SdLog::release() {
     if (!_ready) return;
+    AlleyBg::cardGone();
     FramePush::busLock();
     CARD.end();
     FramePush::busUnlock();

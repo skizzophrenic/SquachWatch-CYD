@@ -83,6 +83,7 @@ extern volatile bool g_consoleToaster;
 extern volatile bool g_consoleBall;
 extern volatile bool g_consoleRing;
 extern volatile bool g_consoleMeaty;
+extern volatile bool g_consoleAlley;
 extern volatile bool g_consolePet;
 extern volatile bool g_consoleJail;
 extern volatile bool g_consoleFree;
@@ -756,6 +757,7 @@ void pollSerial() {
         }
         // MEATY unlocks him; MEATY IGLOO / DOG / SHAKE / SPLIT / DANCE, his shapes on demand.
         if (strcasecmp(line, "MEATY") == 0) { g_consoleMeaty = true; continue; }
+        if (strcasecmp(line, "ALLEY") == 0) { g_consoleAlley = true; continue; }
         if (strncasecmp(line, "MEATY ", 8) == 0) {
             const char* w = line + 8;
             // MEATY LOCK: take him back, so the igloo can be knocked on again.

@@ -976,6 +976,11 @@ jobs:
               echo "::notice::the committed emulator differs from this tag's build -- the site serves the freshly built one"
             fi
           fi
+          # ALLEY CAT's pack: the page fetches it and hands it to the 2.8in
+          # build in place of an SD card. Without it the emulator simply has
+          # no ALLEY CAT background, so a missing file is not a failed deploy.
+          mkdir -p _site/emulator/packs
+          cp packs/alleycat/ALLEYCAT.PAK _site/emulator/packs/ 2>/dev/null || echo "::notice::no ALLEYCAT.PAK in this tree"
 
       - name: Keep the previous two releases flashable
         # Runs on lab builds too. Skipping it was a mistake with a live

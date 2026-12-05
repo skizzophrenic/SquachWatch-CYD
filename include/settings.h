@@ -30,13 +30,29 @@ namespace Settings {
         // already strips Squachy, the pet and the idle flourishes. It did
         // not strip the backdrop, so "boring" still meant a screen full of
         // falling glyphs; this is the rest of that thought.
-        BLACK = 11
+        BLACK = 11,
+        // Alley Cat's rainy alley and her cat, read from ALLEYCAT.PAK on the
+        // SD card every frame (include/alley_bg.h). In the ring only while a
+        // good pack is on the card; saved like any other, so a card that is
+        // out for a while comes back to it.
+        ALLEY = 12
     };
-    static const uint8_t BACKGROUND_COUNT = 12;
+    static const uint8_t BACKGROUND_COUNT = 13;
 
     // Whether a background can be reached from the BACKGROUND row right
-    // now. Everything except BLACK always can.
+    // now. Everything except BLACK and ALLEY always can.
     bool backgroundSelectable(Background b);
+    // AlleyBg says whether its pack is on the card (on mount, on release).
+    void setArtPackReady(bool ready);
+    // The ALLEY CAT pet is earned: Neo's deja vu cat (TH3 0N3), tapped on
+    // both of her walks. unlockAlley() saves it; true the first time.
+    bool alleyUnlocked();
+    bool unlockAlley();
+    // ALLEY CAT mode: while she is the pet (and her card is in), background()
+    // is ALLEY on every screen and the edge taps do not change it. The
+    // question is asked of src/alley/alley_mode.cpp, which registers itself.
+    void setAlleyModeProvider(bool (*fn)());
+    bool alleyMode();
     const char* backgroundName(Background b);
 
     // Reads all fields from NVS (namespace "settings"), falling back to

@@ -10,6 +10,7 @@
 #include "squachy.h"
 #include "settings.h"
 #include "security.h"
+#include "alley_bg.h"
 #include <new>
 #include <type_traits>
 
@@ -92,9 +93,13 @@ void applyPalette(uint8_t idx) {
     AMBER = p.amber; RED = p.red;
 }
 
+static uint16_t s_overlayDim = 0;
+uint16_t overlayDim() { return s_overlayDim; }
+
 Palette dimPaletteForOverlay(uint16_t t) {
     Palette saved = { "", BG, TASKBAR, PURPLE, CYAN, PINK, VAPOR_PINK,
                       VAPOR_PURPLE, VAPOR_BLUE, VAPOR_YELLOW, GREEN, AMBER, RED };
+    s_overlayDim = t;
     PURPLE       = blend(PURPLE, BG, t);
     CYAN         = blend(CYAN, BG, t);
     PINK         = blend(PINK, BG, t);
@@ -109,6 +114,7 @@ Palette dimPaletteForOverlay(uint16_t t) {
 }
 
 void restorePalette(const Palette& saved) {
+    s_overlayDim = 0;
     BG = saved.bg; TASKBAR = saved.taskbar; PURPLE = saved.purple; CYAN = saved.cyan;
     PINK = saved.pink; VAPOR_PINK = saved.vaporPink; VAPOR_PURPLE = saved.vaporPurple;
     VAPOR_BLUE = saved.vaporBlue; VAPOR_YELLOW = saved.vaporYellow; GREEN = saved.green;
@@ -4960,6 +4966,10 @@ bool stillBackdrop(TFT_eSPI& t) {
     return true;
 }
 
+void drawAlley(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance) {
+    if (!AlleyBg::draw(t, now, yStart, yEnd)) drawDigitalRain(t, now, yStart, yEnd, advance);
+}
+
 void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
                           const DetectionEngine& eng, bool advance) {
     if (stillBackdrop(t)) return;
@@ -4995,6 +5005,7 @@ void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
         case Settings::Background::SNOWFALL:   drawSnowfall(t, now, yStart, yEnd); break;
         case Settings::Background::SPECTRUM:   drawGibson(t, now, yStart, yEnd, eng); break;
         case Settings::Background::SYNTHWAVE:  drawSynthwave(t, now, yStart, yEnd); break;
+        case Settings::Background::ALLEY:      drawAlley(t, now, yStart, yEnd, advance); break;
         // Still a fill, not a skip. Every screen that draws a backdrop
         // relies on it to erase the previous frame -- Squachy, the pet and
         // the counters all stopped clearing their own footprints once the
@@ -5247,6 +5258,8 @@ bool mothmanEyesTap(int x, int y, uint32_t now) {
 }
 
 bool backgroundTap(int x, int y, uint32_t now) {
+    // Neo's deja vu cat (TH3 0N3), where she walks out past him: ALLEY CAT's door.
+    if (Squachy::t3CatTap(x, y, now)) return true;
     // The lil guy, while he is crossing. Generous by a few pixels each way
     // on purpose -- he is twenty pixels square and moving, which is a much
     // harder target than a lodge that stays still, and this is the EARNED
