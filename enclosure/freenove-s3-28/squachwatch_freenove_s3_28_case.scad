@@ -77,19 +77,19 @@ sw_end = "usb";     // [usb, right]
 sw_y = 25;          // centred on the end
 sw_label = "PWR";   // engraved below the switch (above it clips the USB-C recess); "" for none
 
-/* [SS12F15: check the hole spacing with calipers] */
-f_plate_l = 19.59;  // mounting plate, ears included (measured)
+/* [SS12F15: from the Vimex SS-12F15 datasheet] */
+f_plate_l = 19.6;   // mounting plate, ears included
 f_plate_h = 4.6;
-f_plate_t = 0.5;
-f_hole_pitch = 14.0; // hole centre to centre. Scaled from a photo: MEASURE IT
-f_hole_d = 2.4;      // also scaled from the photo; pegs are 0.4 smaller
+f_plate_t = 0.5;    // 0.45 on the datasheet
+f_hole_pitch = 15.0; // hole centre to centre
+f_hole_d = 2.2;      // pegs are 0.4 smaller
 f_peg_proud = 0.8;   // peg left standing past the plate, to glue or melt over
-f_body_l = 10;
-f_body_w = 5.67;     // measured
+f_body_l = 11.5;
+f_body_w = 5.67;     // measured (5.5 on the datasheet)
 f_body_d = 5.0;      // behind the plate, lugs not included
 f_lever = 3.0;       // square
-f_lever_h = 5.0;     // above the plate
-f_travel = 3.3;      // lever throw, end to end (from the photo)
+f_lever_h = 5.0;     // above the plate (measured; the knob length varies by order)
+f_travel = 3.2;      // lever throw, end to end
 
 /* [SS12D00] */
 // body: length (slide direction), height, depth
@@ -130,6 +130,10 @@ pod_label = "GPS";  // engraved on the lid over the pod; "" for none
 bat = [66.1, 36.38, 10.05];        // LiPo, flat on top of the floor layer
 ant = [25.25, 25.25, 8.37];        // ceramic patch: width, height, thickness
 gps_pcb = [26.18, 35.64, 3.59];    // GPS board (x, y, t)
+// pod: u.FL socket centre on the GPS board (GY-GPS6MV2): in from the edge
+// opposite the pin header, and in from the nearer long edge. Estimated from a photo
+gps_sock = [3, 9];
+ant_reach = 27;     // the antenna cable's longest stretch, socket to the middle of its back
 // floor mount: antenna + board stacked beside the speaker
 gps_center = [54, 25];
 
@@ -182,6 +186,9 @@ bat_center = [ant_end ? ant_x0 - 0.5 - bat[0] / 2
 gps_pcb_center = ant_end ? [57.5, 25]
                : ant_pod ? [pcb_l + end_fit - 0.5 - gps_pcb[1] / 2, 25] : gps_center;
 gps_pcb_size = ant_pod ? [gps_pcb[1], gps_pcb[0], gps_pcb[2]] : gps_pcb;
+// GPS board underside. Pod: lifted on corner posts to just under the battery,
+// so the antenna's short cable reaches up to the pod
+gps_z0 = floor_t + (ant_mount == "floor" ? ant[2] : ant_pod ? low_layer - gps_pcb[2] : 0);
 z_pcb_top = z_pcb_bot + pcb_t;
 z_glass = z_pcb_top + stack;
 tub_h = z_glass;
@@ -195,7 +202,11 @@ pod_x1 = pod_x0 + pod_in;
 pod_ow = pod_in + 2 * wall;
 ant_z = z_glass - 0.3 - ant[2];           // antenna underside
 pod_ledge = 1.6;                          // 1.2 under the antenna's edge
-slot_w = 4;                               // cable slot through the divider
+slot_w = 10;                              // cable slot through the divider; wide, as the socket is off-centre
+// antenna cable: from the u.FL plug (~2.2 above the board's underside) to the
+// middle of the antenna's back, in a straight line
+gps_sock_pos = [pcb_l + end_fit - 0.5 - gps_sock[0], 25 - gps_pcb[0] / 2 + gps_sock[1], gps_z0 + 2.2];
+ant_cable = norm([pod_x0 + 0.4 + ant[0] / 2, 25, ant_z] - gps_sock_pos);
 
 z_usb = z_pcb_bot - 1.6;
 z_io = z_pcb_bot - 1.6;
@@ -232,6 +243,11 @@ if (sw_on && !sw_usb && (ant_end || ant_pod))
     echo("WARNING: the power switch and the GPS antenna are both at the right end; set sw_end = usb");
 
 echo(str("Case: ", out_x1 - out_x0, " x ", out_w, " x ", z_glass + bezel_t, " mm"));
+if (ant_pod) {
+    echo(str("GPS antenna cable: ", round(ant_cable * 10) / 10, " mm straight, socket to antenna; it stretches ", ant_reach));
+    if (ant_cable > ant_reach - 2)
+        echo("WARNING: the GPS antenna cable won't reach (or is too tight); get a longer u.FL pigtail");
+}
 
 module rr2d(w, h, r) offset(r = r) offset(delta = -r) square([w, h]);
 module main2d(inset = 0)
@@ -281,7 +297,8 @@ module back() {
             for (b = btns) translate([b[0], b[1], floor_t - eps])
                 cylinder(d = tube_d, h = tube_top - floor_t + eps);
             if (speaker) locator(spk_center, spk_x, spk_y);
-            if (gps && !ant_end) locator(gps_center, ant[0], ant[1]);
+            if (gps && ant_mount == "floor") locator(gps_center, ant[0], ant[1]);
+            if (ant_pod) gps_cradle();
             if (ant_end) antenna_guides();
             if (ant_pod) antenna_ledge();
             if (sw_on) sw_place() switch_holder();
@@ -388,6 +405,25 @@ module switch_cuts() {
                      font = "Liberation Sans:style=Bold");
 }
 
+// pod: four corner posts hold the GPS board up under the battery, with a lip
+// round each corner to keep it in place; the middle stays clear for its parts
+// underneath and the wires at the header end
+module gps_cradle() {
+    g = 0.4; t = 1.2; c = 4; lip = 1.5;
+    sx = gps_pcb_size[0]; sy = gps_pcb_size[1];
+    x0 = gps_pcb_center[0] - sx / 2; y0 = gps_pcb_center[1] - sy / 2;
+    for (i = [0, 1], j = [0, 1]) {
+        cx = x0 + i * sx; cy = y0 + j * sy;     // board corner
+        dx = i ? -1 : 1; dy = j ? -1 : 1;       // pointing in under the board
+        difference() {
+            translate([min(cx - dx * (g + t), cx + dx * c), min(cy - dy * (g + t), cy + dy * c), floor_t - eps])
+                cube([c + g + t, c + g + t, gps_z0 + lip - floor_t + eps]);
+            translate([min(cx - dx * g, cx + dx * (c + 1)), min(cy - dy * g, cy + dy * (c + 1)), gps_z0])
+                cube([c + 1 + g, c + 1 + g, lip + 1]);
+        }
+    }
+}
+
 // low corner fence on the floor that locates a part (speaker, GPS antenna);
 // gaps mid-side for wires and fingers
 module locator(c, sx, sy) {
@@ -482,7 +518,7 @@ module board() {
     if (gps) {
         color("#2e7d32") translate([gps_pcb_center[0] - gps_pcb_size[0] / 2,
                                     gps_pcb_center[1] - gps_pcb_size[1] / 2,
-                                    floor_t + (ant_mount == "floor" ? ant[2] : 0)])
+                                    gps_z0])
             cube(gps_pcb_size);
         color("#9aa4ad") translate([bat_center[0] - bat[0] / 2, bat_center[1] - bat[1] / 2, z_bat])
             cube(bat);
