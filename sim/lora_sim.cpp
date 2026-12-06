@@ -29,6 +29,7 @@
 #include "lora_meshcore.h"
 #include "ui_lorachat.h"
 #include "gnss.h"
+#include "settings.h"
 #include <Arduino.h>
 #include <math.h>
 #include <stdio.h>
@@ -400,7 +401,13 @@ std::vector<SimChan> s_chans = {
 
 namespace Lora {
 
-void applyListen(uint8_t) {}
+// Only CUSTOM's two rows, as the real one makes them, so LORA SETTINGS shows
+// what was typed. The fake air does not move.
+void applyListen(uint8_t) {
+    Custom c;
+    if (!parseCustom(Settings::loraCustom(), c, nullptr, 0)) c = Custom{ 0, 0, 0, 0 };
+    setCustom(c, Settings::loraMtPreset());
+}
 void identityChanged() {}
 void clearChats() {}
 void forgetNames() {}

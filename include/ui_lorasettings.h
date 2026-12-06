@@ -6,7 +6,9 @@
 // settings page for the LoRa dashboard so we can set everything".
 //
 // One scrolling list, 320x240, in the LORA page's 6x8 font, by section:
-//   NETWORK     LISTEN, MESHTASTIC PRESET, TX POWER, HOPS, REGION, CHANNELS >
+//   NETWORK     LISTEN, MESHTASTIC PRESET, CUSTOM (a frequency of your own,
+//               typed: "915.0" or "915.0 250 11 5"), TX POWER, HOPS, REGION,
+//               CHANNELS >
 //   NAME        NAME, SHORT NAME (typed on the keyboard), ANNOUNCE NAME
 //   CHATS       MESSAGE SOUND
 //   DETECTIONS  SQUACHWATCH DETECTIONS (ON / OFF ON LORA PAGE / OFF),
