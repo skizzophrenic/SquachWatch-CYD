@@ -4241,6 +4241,7 @@ static void enterLocked();
 // The frame buffer lent to a WiFi download, and taken back; defined with the update code below.
 static void lendFrameToDownload();
 static void restoreFrameBuffer();
+static bool beginWifiUpdate();
 // Every way home goes through here, which makes it the one place the lock has
 // to be honoured: while locked, "home" is the lock screen.
 // An ALERT opened from the desk's small card goes back to the desk when it
@@ -4852,9 +4853,7 @@ static void startNudgedUpdate() {
         return;
     }
     enterUpdate();
-    engine.startUpdateRadio();
-    if (!OtaWifi::begin()) {
-        engine.stopUpdateRadio();
+    if (!beginWifiUpdate()) {
         memset(s_auto.pass, 0, sizeof s_auto.pass);
         Theme::showToast("CAN'T START UPDATE", nullptr, Theme::AMBER);
         enterClear();
@@ -4969,6 +4968,21 @@ static void restoreFrameBuffer() {
                       (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     }
 #endif
+}
+
+// Every WiFi update starts here. The buffer is lent from the start now, not
+// at INSTALL: on the soak board with ALLEY CAT out (2026-12-05) the join
+// itself ran the heap down to 15.7 KB free and a 2.3 KB largest block, the
+// access point's handshake starved (drop reasons 200 then 202) and the
+// screen blamed the password. The art packs come down before INSTALL too,
+// and want the same room the firmware does.
+static bool beginWifiUpdate() {
+    lendFrameToDownload();
+    engine.startUpdateRadio();
+    if (OtaWifi::begin()) return true;
+    engine.stopUpdateRadio();
+    restoreFrameBuffer();
+    return false;
 }
 
 static void enterWifiPass(const char* ssid) {
@@ -10496,9 +10510,7 @@ void loop() {
                         // makes: the radio changes hands and the update screen
                         // carries it from there.
                         enterUpdate();
-                        engine.startUpdateRadio();
-                        if (!OtaWifi::begin()) {
-                            engine.stopUpdateRadio();
+                        if (!beginWifiUpdate()) {
                             Theme::showToast("CAN'T START UPDATE", updateRefusedWhy(), Theme::AMBER);
                         }
                         break;
@@ -11778,6 +11790,12 @@ void loop() {
             // that starts on the panel cannot scroll the list out from under
             // the question being asked.
             static int confirmDownX = 0, confirmDownY = 0;
+            // The scroll bar (ui_settings.h): the part the touch went down
+            // on, where on the thumb it took hold, and when an arrow last
+            // stepped, for the repeat while it is held.
+            static uint8_t  barPart = 0;
+            static int      barGrab = 0;
+            static uint32_t barStepAt = 0;
             if (uiSettingsConfirmRow() != SettingsRow::NONE) {
                 // Where the finger went DOWN, not where it came up: tp is not
                 // reliable on the release edge, which is why the row hit test
@@ -11819,14 +11837,40 @@ void loop() {
                 gestureStartY = tp.y;
                 lastY = tp.y;
                 gestureDownMs = now;
+                // On the bar: an arrow steps at once, the track brings the
+                // thumb to the finger. Nothing on the bar is a row tap.
+                barPart = uiSettingsBarPart(*canvas, tp.x, tp.y, tft.width(), tft.height());
+                if (barPart == 1 || barPart == 2) {
+                    uiSettingsScroll(barPart == 1 ? -1 : 1);
+                    barStepAt = now;
+                } else if (barPart == 3) {
+                    barGrab = uiSettingsBarGrab(*canvas, tp.y, tft.width(), tft.height());
+                    uiSettingsBarDrag(*canvas, tp.y, barGrab, tft.width(), tft.height());
+                }
+                uiSettingsBarHeld(barPart);
             }
-            if (tp.valid && gestureActive) {
+            if (tp.valid && gestureActive && barPart) {
+                lastTouch = now;
+                if (barPart == 3) {
+                    uiSettingsBarDrag(*canvas, tp.y, barGrab, tft.width(), tft.height());
+                } else if (now - gestureDownMs > 400 && now - barStepAt >= 110) {
+                    // Held: a row every 110 ms after the first 400.
+                    uiSettingsScroll(barPart == 1 ? -1 : 1);
+                    barStepAt = now;
+                }
+            } else if (tp.valid && gestureActive) {
                 int dy = tp.y - lastY;
                 if (abs(dy) > 10) {
                     gestureMoved = true;
                     uiSettingsScroll(dy > 0 ? -1 : 1);
                     lastY = tp.y;
                 }
+            }
+            if (touchJustUp && barPart) {
+                barPart = 0;
+                uiSettingsBarHeld(0);
+                gestureActive = false;
+                break;
             }
             if (touchJustUp && gestureActive) {
                 if (!gestureMoved && now - gestureDownMs > TAP_MAX_MS) {
@@ -12323,7 +12367,7 @@ void loop() {
                 } else {
                     static uint32_t lastKey = 0xFFFFFFFFUL, lastLive = 0;
                     const uint32_t key = ((uint32_t)OtaWifi::state() << 24) | ((uint32_t)OtaBle::state() << 20) |
-                                         ((uint32_t)OtaWifi::netCount() << 1) |
+                                         ((uint32_t)OtaWifi::netCount() << 1) | (OtaWifi::bytesExpected() ? 0x10000u : 0u) |
                                          (OtaWifi::canTryAgain() ? 2u : 0u) | (OtaCore::restartPending() ? 1u : 0u);
                     if (key != lastKey) {
                         uiUpdateTick(*canvas, now, true);
@@ -12343,9 +12387,7 @@ void loop() {
                 int netIndex = -1;
                 switch (uiUpdateHitTest(*canvas, tp.x, tp.y, &netIndex)) {
                     case UpdateHit::WIFI_START:
-                        engine.startUpdateRadio();
-                        if (!OtaWifi::begin()) {
-                            engine.stopUpdateRadio();
+                        if (!beginWifiUpdate()) {
                             Theme::showToast("CAN'T START UPDATE", updateRefusedWhy(), Theme::AMBER);
                         }
                         break;

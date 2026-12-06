@@ -36,6 +36,7 @@ enum class State : uint8_t {
     PICK,           // a list to choose from
     CONNECTING,     // joining the chosen network
     CHECKING,       // fetching the latest version number and its signature
+    PACKS,          // art packs onto the SD card (art-pack boards; see art_packs.h)
     READY,          // latestVersion() is known; waiting for INSTALL
     DOWNLOADING,
     VERIFYING,
@@ -121,5 +122,10 @@ uint8_t     percent();
 uint32_t    bytesReceived();
 uint32_t    bytesExpected();
 const char* failureText();
+// How the art packs went this time, for the READY screen: "ALLEY CAT ADDED",
+// "UP TO DATE", "NO SD CARD"... Empty on a board without art packs.
+const char* packsNote();
+// The pack being fetched while state() is PACKS ("" while reading the list).
+const char* packsName();
 
 }  // namespace OtaWifi

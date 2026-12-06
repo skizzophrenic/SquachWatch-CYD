@@ -22,7 +22,30 @@
 // commands at all (clock.cpp).
 #include <stdint.h>
 
+//
+// OVER WIFI. The WiFi update (UPDATE FIRMWARE > WIFI, ota_wifi.cpp) also
+// reads packs/packs.json from the site after its firmware check and fetches
+// any pack the card lacks or has an older copy of, with the calls below. It
+// writes NAME.NEW from its own task; the swap into NAME.PAK happens in the
+// main loop (tick()), where the packs reading the card can let go of it first.
+#include <stddef.h>
+
 namespace ArtPacks {
     void list();
     bool put(const char* name, uint32_t size, uint32_t crc);
+
+    // ---- the WiFi update's side, from its own task ----
+    // A card is in and mounted.
+    bool cardIn();
+    // The CRC in NAME.PAK's header (what packs.json calls body_crc), 0 when
+    // the card has no such pack.
+    uint32_t onCard(const char* name);
+    // NAME.NEW open for writing: a file descriptor, or -1.
+    int  newFile(const char* name);
+    bool write(int fd, const uint8_t* p, size_t n);
+    // Closes the file. ok: hands NAME.NEW to the main loop to put in place of
+    // NAME.PAK and waits for it (true once it is there). Not ok: deletes it.
+    bool finish(int fd, const char* name, bool ok);
+    // The main loop, every pass: does a swap finish() is waiting on.
+    void tick();
 }

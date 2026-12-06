@@ -43,6 +43,24 @@ bool goodName(const char* n) {
 void packsLetGo()   { AlleyBg::cardGone(); }
 void packsLookAgain() { AlleyBg::cardMounted(); }
 
+void pathOf(char* out, size_t cap, const char* name, const char* ext) {
+    snprintf(out, cap, "%s/%s.%s", DIR_PATH, name, ext);
+}
+
+// NAME.NEW in place of NAME.PAK. The caller holds the bus and the packs
+// have let go of the card.
+bool swapIn(const char* name) {
+    char tmp[40], dst[40];
+    pathOf(tmp, sizeof tmp, name, "NEW");
+    pathOf(dst, sizeof dst, name, "PAK");
+    ::unlink(dst);
+    return ::rename(tmp, dst) == 0;
+}
+
+// A swap the WiFi update's task is waiting on (finish() -> tick()).
+char          s_swapName[12] = "";
+volatile int8_t s_swapState = 0;   // 0 none, 1 asked, 2 done, 3 failed
+
 }  // namespace
 
 void list() {
@@ -77,9 +95,8 @@ void list() {
 bool put(const char* name, uint32_t size, uint32_t want) {
     if (!goodName(name))               { Serial.println("[pack] put failed: bad name"); return false; }
     if (size < 128 || size > MAX_SIZE) { Serial.println("[pack] put failed: bad size"); return false; }
-    char tmp[40], dst[40];
-    snprintf(tmp, sizeof tmp, "%s/%s.NEW", DIR_PATH, name);
-    snprintf(dst, sizeof dst, "%s/%s.PAK", DIR_PATH, name);
+    char tmp[40];
+    pathOf(tmp, sizeof tmp, name, "NEW");
 
     // The packs stop reading the card while it is written: ALLEY CAT steps
     // out and the stock pet stands in until the new file is checked.
@@ -131,10 +148,7 @@ bool put(const char* name, uint32_t size, uint32_t want) {
     FramePush::busLock();
     ::close(fd);
     if (!why && crc != want) why = "it arrived damaged (checksum)";
-    if (!why) {
-        ::unlink(dst);
-        if (::rename(tmp, dst) != 0) why = "could not rename it into place";
-    }
+    if (!why && !swapIn(name)) why = "could not rename it into place";
     if (why) ::unlink(tmp);
     FramePush::busUnlock();
 
@@ -147,6 +161,83 @@ bool put(const char* name, uint32_t size, uint32_t want) {
     }
     Serial.printf("[pack] put done %s.PAK %u bytes\n", name, (unsigned)size);
     return true;
+}
+
+// ---- the WiFi update's side ----------------------------------------------
+
+bool cardIn() {
+    FramePush::busLock();
+    DIR* d = ::opendir("/sd");
+    if (d) ::closedir(d);
+    FramePush::busUnlock();
+    return d != nullptr;
+}
+
+uint32_t onCard(const char* name) {
+    if (!goodName(name)) return 0;
+    char path[40];
+    pathOf(path, sizeof path, name, "PAK");
+    uint8_t h[32] = {0};
+    FramePush::busLock();
+    const int fd = ::open(path, O_RDONLY);
+    bool ok = false;
+    if (fd >= 0) { ok = ::read(fd, h, sizeof h) == (ssize_t)sizeof h; ::close(fd); }
+    FramePush::busUnlock();
+    if (!ok || memcmp(h, "SQPK", 4) != 0) return 0;
+    return (uint32_t)h[28] | ((uint32_t)h[29] << 8) | ((uint32_t)h[30] << 16) | ((uint32_t)h[31] << 24);
+}
+
+int newFile(const char* name) {
+    if (!goodName(name)) return -1;
+    char tmp[40];
+    pathOf(tmp, sizeof tmp, name, "NEW");
+    FramePush::busLock();
+    ::mkdir(DIR_PATH, 0777);
+    ::unlink(tmp);
+    const int fd = ::open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    FramePush::busUnlock();
+    return fd;
+}
+
+bool write(int fd, const uint8_t* p, size_t n) {
+    FramePush::busLock();
+    const ssize_t w = ::write(fd, p, n);
+    FramePush::busUnlock();
+    return w == (ssize_t)n;
+}
+
+bool finish(int fd, const char* name, bool ok) {
+    FramePush::busLock();
+    ::close(fd);
+    FramePush::busUnlock();
+    if (ok) {
+        strncpy(s_swapName, name, sizeof s_swapName - 1);
+        s_swapName[sizeof s_swapName - 1] = 0;
+        s_swapState = 1;
+        const uint32_t t0 = millis();
+        while (s_swapState == 1 && millis() - t0 < 10000) delay(20);
+        ok = s_swapState == 2;
+        s_swapState = 0;
+    }
+    if (!ok) {
+        char tmp[40];
+        pathOf(tmp, sizeof tmp, name, "NEW");
+        FramePush::busLock();
+        ::unlink(tmp);
+        FramePush::busUnlock();
+    }
+    return ok;
+}
+
+void tick() {
+    if (s_swapState != 1) return;
+    packsLetGo();
+    FramePush::busLock();
+    const bool ok = swapIn(s_swapName);
+    FramePush::busUnlock();
+    packsLookAgain();
+    Serial.printf("[pack] %s.PAK %s\n", s_swapName, ok ? "in place" : "could not be put in place");
+    s_swapState = ok ? 2 : 3;
 }
 
 }  // namespace ArtPacks
@@ -163,6 +254,12 @@ bool put(const char*, uint32_t, uint32_t) {
     Serial.println("[pack] put failed: this board has no art packs");
     return false;
 }
+bool     cardIn()                                 { return false; }
+uint32_t onCard(const char*)                      { return 0; }
+int      newFile(const char*)                     { return -1; }
+bool     write(int, const uint8_t*, size_t)       { return false; }
+bool     finish(int, const char*, bool)           { return false; }
+void     tick()                                   {}
 }
 
 #endif

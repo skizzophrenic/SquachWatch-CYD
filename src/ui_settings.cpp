@@ -40,6 +40,10 @@ static const int TOP_MARGIN = 32;
 // One scroll position per page, not one shared: see SettingsPage in the header.
 static SettingsPage s_page = SettingsPage::MAIN;
 static int g_scrollFor[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // one per SettingsPage
+// The bar's width while it is up, else 0: the pinned BACK strip stops short
+// of it. Set by every draw and every bar measurement; the strip's own tap
+// test runs after a draw, so it always agrees with what is on the screen.
+static int    s_barOnW  = 0;
 #define g_scroll (g_scrollFor[(uint8_t)s_page])
 
 // BACK is pinned along the bottom now. Height of that strip, reserved out of
@@ -672,6 +676,84 @@ static int maxScroll(const DisplayItem* items, uint8_t n,
     return s;
 }
 
+// ---- the scroll bar ------------------------------------------------------------
+// A real one down the right-hand side, for everybody who never takes to
+// dragging the list with a thumb (2026-12-05: "people keep not being good at
+// touch scrolling"). An arrow box at each end steps one row, and keeps
+// stepping while it is held; the track between them jumps to where it is
+// touched and follows a finger dragged along it. Dragging the list itself
+// still works as before.
+//
+// Only on a page longer than the screen, and then the rows give up its width
+// (listW): a bar drawn over the values would hide the very thing a row says.
+// Not on the small boards, which have no touch and move by buttons.
+#if defined(SQW_SMALL)
+static int barW(TFT_eSPI&) { return 0; }
+#else
+static int barW(TFT_eSPI&) { return Theme::large() ? 34 : 26; }
+#endif
+static int8_t s_barHeld = 0;   // the part a finger is on (uiSettingsBarPart), for the pressed look
+static int    g_barMax  = 0;   // the last scroll stop, as the bar's touches last measured it
+
+// The width the rows are drawn and hit-tested in. The row panel ends 8px
+// short of it and a value 18px short, so +5 leaves a 3px gap before the bar.
+static int listW(TFT_eSPI& t, int screenW, int maxS) {
+    return (barW(t) && maxS > 0) ? screenW - barW(t) + 5 : screenW;
+}
+
+struct BarGeom { bool on; int x, w, top, bottom, arrowH, trackY, trackH, thumbY, thumbH; };
+// Top to bottom of the screen down the right-hand edge (user, 2026-12-05:
+// "should take up all vertical space"): from under the corner icon's band
+// to the screen's last row, past the list and beside the BACK strip, which
+// gives up that width (pinnedBackRect).
+static BarGeom barGeom(TFT_eSPI& t, int screenW, int screenH, int scroll, int maxS,
+                       int totalItems) {
+    BarGeom g{};
+    g.w = barW(t);
+    const int top = Theme::TITLE_ICON_BAND_H + 2, bottom = screenH;
+    g.on = g.w > 0 && maxS > 0 && (bottom - top) >= 3 * g.w;
+    s_barOnW = g.on ? g.w : 0;
+    if (!g.on) return g;
+    g.x = screenW - g.w;
+    g.top = top;
+    g.bottom = bottom;
+    g.arrowH = g.w;
+    g.trackY = top + g.arrowH + 1;
+    g.trackH = bottom - g.arrowH - 1 - g.trackY;
+    // The thumb shows how much of the page is on screen: the rows past the
+    // last scroll stop are what the screen holds at the bottom.
+    const int shown = totalItems - maxS;
+    g.thumbH = totalItems > 0 ? g.trackH * shown / totalItems : g.trackH;
+    if (g.thumbH < g.w) g.thumbH = g.w;
+    if (g.thumbH > g.trackH) g.thumbH = g.trackH;
+    const int s = scroll < 0 ? 0 : (scroll > maxS ? maxS : scroll);
+    g.thumbY = g.trackY + (g.trackH - g.thumbH) * s / maxS;
+    return g;
+}
+
+static void barArrow(TFT_eSPI& t, int x, int y, int w, int h, bool up, bool held) {
+    t.fillRect(x, y, w, h, held ? Theme::PURPLE : Theme::BG);
+    t.drawRect(x, y, w, h, Theme::PURPLE);
+    const int cx = x + w / 2, cy = y + h / 2, r = w / 4;
+    const uint16_t c = held ? Theme::WHITE : Theme::CYAN;
+    if (up) t.fillTriangle(cx - r - 1, cy + r / 2 + 1, cx + r + 1, cy + r / 2 + 1, cx, cy - r, c);
+    else    t.fillTriangle(cx - r - 1, cy - r / 2 - 1, cx + r + 1, cy - r / 2 - 1, cx, cy + r, c);
+}
+
+static void drawBar(TFT_eSPI& t, const BarGeom& g) {
+    if (!g.on) return;
+    barArrow(t, g.x, g.top, g.w, g.arrowH, true, s_barHeld == 1);
+    barArrow(t, g.x, g.bottom - g.arrowH, g.w, g.arrowH, false, s_barHeld == 2);
+    t.fillRect(g.x, g.trackY, g.w, g.trackH, Theme::BG);
+    t.drawRect(g.x, g.trackY, g.w, g.trackH, Theme::PURPLE);
+    const uint16_t c = s_barHeld == 3 ? Theme::WHITE : Theme::CYAN;
+    t.fillRect(g.x + 3, g.thumbY + 2, g.w - 6, g.thumbH - 4, c);
+    // Three grip lines across the middle, the way a thumb says "hold me".
+    const int my = g.thumbY + g.thumbH / 2;
+    if (g.thumbH >= 16)
+        for (int k = -1; k <= 1; k++) t.drawFastHLine(g.x + 7, my + k * 3, g.w - 14, Theme::BG);
+}
+
 // ---- the FONTS page ----------------------------------------------------------
 static void rowPanel(TFT_eSPI& t, int w, int y, int hgt);   // below, with the other rows
 // The preview: a box with a sample of the kind moved last, drawn by the same
@@ -1065,7 +1147,7 @@ bool uiSettingsRowIsOff(SettingsRow r) {
 // ---- the pinned BACK strip ---------------------------------------------------
 static void pinnedBackRect(int screenW, int screenH, int& x, int& y, int& w, int& h) {
     x = 0;
-    w = screenW;
+    w = screenW - s_barOnW;   // the scroll bar runs down beside it
     h = Theme::pinnedBackH(screenW);
     y = screenH - h;
 }
@@ -1889,8 +1971,9 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     uint8_t n = buildDisplayList(items);
     // Clamped here rather than in uiSettingsScroll(): row heights come from
     // live font metrics, which that function has no display to ask.
-    { const int m = maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH);
-      if (g_scroll > m) g_scroll = m; }
+    const int maxS = maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH);
+    if (g_scroll > maxS) g_scroll = maxS;
+    const int lw = listW(t, w, maxS);   // the rows' width: the scroll bar has the rest
 
     int y = top;
     int idx = g_scroll;
@@ -1899,7 +1982,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         int itemH = itemHeight(items[idx], rowH, headerH, tallH);
         if (y + itemH > bodyBottom) break;
         if (items[idx].isHeader) {
-            drawHeader(t, w, y, itemH, items[idx].group);
+            drawHeader(t, lw, y, itemH, items[idx].group);
         } else {
             char valBuf[24];
             const char* label;
@@ -1910,17 +1993,17 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
             // value goes, rather than gone. See isSquachyOnlyRow().
             const bool off = Settings::boringMode() && isSquachyOnlyRow(items[idx].row);
             if (off) {
-                drawRow(t, w, y, itemH, label, "terminal", false, Theme::W95_SHADOW, h > w);
+                drawRow(t, lw, y, itemH, label, "terminal", false, Theme::W95_SHADOW, h > w);
             } else if (isTwoLineRow(items[idx].row)) {
-                drawTwoLineRow(t, w, y, itemH, label, value, groupColor(items[idx].group),
+                drawTwoLineRow(t, lw, y, itemH, label, value, groupColor(items[idx].group),
                                items[idx].row == SettingsRow::BACKGROUND ||
                                items[idx].row == SettingsRow::DESK_BACKGROUND);
             } else if (isFontRow(items[idx].row)) {
-                drawFontRow(t, w, y, itemH, label, fontKindFor(items[idx].row), groupColor(items[idx].group));
+                drawFontRow(t, lw, y, itemH, label, fontKindFor(items[idx].row), groupColor(items[idx].group));
             } else if (isStepperRow(items[idx].row)) {
-                drawStepperRow(t, w, y, itemH, label, value, groupColor(items[idx].group), h > w);
+                drawStepperRow(t, lw, y, itemH, label, value, groupColor(items[idx].group), h > w);
             } else {
-                drawRow(t, w, y, itemH, label, value, danger, groupColor(items[idx].group),
+                drawRow(t, lw, y, itemH, label, value, danger, groupColor(items[idx].group),
                         h > w);
             }
         }
@@ -1929,12 +2012,16 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         visibleCount++;
     }
 
-    Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
+    // The bar where the page is longer than the screen; the old hairline
+    // where it is not needed is nothing at all.
+    (void)visibleCount;
+    const BarGeom bar = barGeom(t, w, h, g_scroll, maxS, n);
 
     // The way out, always on screen. Drawn before the panels so a confirm or
     // an explanation sits over it rather than under.
     drawPinnedBack(t, w, h);
-    if (s_page == SettingsPage::FONTS) drawFontPreview(t, w, bodyBottom + 2, s_previewH);
+    if (s_page == SettingsPage::FONTS) drawFontPreview(t, w - s_barOnW, bodyBottom + 2, s_previewH);
+    drawBar(t, bar);
 
     // Over the top of everything, so the list is still visible around it and
     // it is obvious which screen you are being asked about.
@@ -1990,7 +2077,7 @@ void uiSettingsFontTap(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
             int cur = Theme::fontDelta(k);
             if (cur < lo) cur = lo;
             if (cur > hi) cur = hi;
-            const SliderGeom g = sliderGeom(t, screenW, cy, itemH);
+            const SliderGeom g = sliderGeom(t, listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH)), cy, itemH);
             // The buttons step; anywhere along the track jumps to the
             // nearest stop -- a few pixels of slack either way.
             if (x < g.minusX - 4) {                     // the label: the face, where it has one
@@ -2031,7 +2118,8 @@ int uiSettingsStepHit(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
             char valBuf[24];
             const char* value = stepperValue(items[idx].row, valBuf, sizeof valBuf);
             int mx, px, vx, bw, bh, by;
-            stepperLayout(t, screenW, cy, itemH, screenH > screenW, value, mx, px, vx, bw, bh, by);
+            stepperLayout(t, listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH)),
+                          cy, itemH, screenH > screenW, value, mx, px, vx, bw, bh, by);
             // A few pixels of slack either side: the buttons are the row's
             // height already, and a near miss should count, not do nothing.
             if (x >= mx - 4 && x < mx + bw + 4) return -1;
@@ -2043,3 +2131,47 @@ int uiSettingsStepHit(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
     }
     return 0;
 }
+
+// ---- the scroll bar's touches (main.cpp) ----------------------------------------
+static BarGeom barNow(TFT_eSPI& t, int screenW, int screenH) {
+    int top, bodyBottom, rowH, headerH, tallH;
+    computeGeom(t, screenH, top, bodyBottom, rowH, headerH, tallH);
+    DisplayItem items[LIST_MAX_N + 7];
+    const uint8_t n = buildDisplayList(items);
+    const int m = maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH);
+    if (g_scroll > m) g_scroll = m;
+    BarGeom g = barGeom(t, screenW, screenH, g_scroll, m, n);
+    g_barMax = m;
+    return g;
+}
+
+uint8_t uiSettingsBarPart(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+    const BarGeom g = barNow(t, screenW, screenH);
+    // A few pixels of slack to the left: the bar is at the screen's edge,
+    // and a thumb aiming at it lands a little inside.
+    if (!g.on || x < g.x - 4 || y < g.top || y >= g.bottom) return 0;
+    if (y < g.top + g.arrowH) return 1;
+    if (y >= g.bottom - g.arrowH) return 2;
+    return 3;
+}
+
+void uiSettingsBarDrag(TFT_eSPI& t, int y, int grabOffset, int screenW, int screenH) {
+    const BarGeom g = barNow(t, screenW, screenH);
+    if (!g.on || g_barMax <= 0) return;
+    const int span = g.trackH - g.thumbH;
+    int top = y - grabOffset - g.trackY;
+    if (top < 0) top = 0;
+    if (span > 0 && top > span) top = span;
+    g_scroll = span > 0 ? (top * g_barMax + span / 2) / span : 0;
+}
+
+int uiSettingsBarGrab(TFT_eSPI& t, int y, int screenW, int screenH) {
+    const BarGeom g = barNow(t, screenW, screenH);
+    if (!g.on) return 0;
+    // On the thumb: hold it where it was taken. Elsewhere on the track: the
+    // thumb's middle comes to the finger.
+    if (y >= g.thumbY && y < g.thumbY + g.thumbH) return y - g.thumbY;
+    return g.thumbH / 2;
+}
+
+void uiSettingsBarHeld(uint8_t part) { s_barHeld = (int8_t)part; }
