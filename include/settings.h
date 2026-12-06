@@ -484,6 +484,10 @@ namespace Settings {
     // Key "loraMtPre".
     const char* loraMtPreset();
     void        setLoraMtPreset(const char* name);
+    // MESHCORE PRESET: independent of Meshtastic, stored by name without
+    // "MC ". Empty or unavailable in this region uses its first MeshCore row.
+    const char* loraMcPreset();
+    void        setLoraMcPreset(const char* name);
     // The CHANNEL CHIP on the T-Deck's compose lines: which channel each
     // network's texts go out on, by NAME ("#hiking", "RidgeCrew"), never by
     // index -- an index shifts when a channel above it is removed on the

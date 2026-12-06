@@ -29,7 +29,7 @@ const int PILL_R = 310;                       // the value pills' right edge
 enum Id : uint8_t {
     NONE = 0,
     // the main list
-    LISTEN, PRESET, TX, HOPS, REGION, CHANNELS,
+    LISTEN, PRESET, MC_PRESET, TX, HOPS, REGION, CHANNELS,
     NAME, SHORTNAME, ANNOUNCE,
     MSGSOUND, SAVECHATS,
     DETECT, ONSCREEN,
@@ -149,6 +149,22 @@ void buildMain() {
         } else {
             snprintf(r.value, sizeof r.value, "NONE");
             snprintf(r.hint, sizeof r.hint, "NO MESHTASTIC IN THIS BAND PLAN");
+        }
+        r.valCol = Theme::CYAN;
+    }
+    {
+        Row& r = add(MC_PRESET, "MESHCORE PRESET");
+        const int16_t i = Lora::meshPresetFind(Lora::Proto::MESHCORE, Settings::loraMcPreset());
+        if (i >= 0) {
+            const Lora::Profile& p = Lora::profile((uint8_t)i);
+            snprintf(r.value, sizeof r.value, "%s", strncmp(p.name, "MC ", 3) == 0 ? p.name + 3 : p.name);
+            char mhz[12], bw[8];
+            Lora::formatMHz(p.freqHz, mhz, sizeof mhz);
+            Lora::formatBw(p.bwKhz10, bw, sizeof bw);
+            snprintf(r.hint, sizeof r.hint, "%sMHz SF%u BW%s CR4/%u", mhz, (unsigned)p.sf, bw, (unsigned)p.cr);
+        } else {
+            snprintf(r.value, sizeof r.value, "NONE");
+            snprintf(r.hint, sizeof r.hint, "NO MESHCORE IN THIS BAND PLAN");
         }
         r.valCol = Theme::CYAN;
     }
@@ -544,6 +560,7 @@ void tapRow(const Row& r) {
             Lora::applyListen(Settings::loraListen());
             break;
         case PRESET:   uiLoraSettingsNextPreset(); break;
+        case MC_PRESET: uiLoraSettingsNextMcPreset(); break;
         case TX:       Settings::cycleLoraTx(); break;
         case HOPS:     Settings::cycleLoraHops(); break;
         case REGION: {
@@ -617,6 +634,20 @@ void uiLoraSettingsNextPreset() {
     // Re-tuned now, and the new mesh hears the name before the first text.
     Lora::applyListen(Settings::loraListen());
     Lora::identityChanged();
+}
+
+void uiLoraSettingsNextMcPreset() {
+    uint8_t rows[24];
+    const uint8_t n = Lora::meshPresetRows(Lora::Proto::MESHCORE, rows, 24);
+    if (!n) return;
+    const int16_t cur = Lora::meshPresetFind(Lora::Proto::MESHCORE, Settings::loraMcPreset());
+    uint8_t k = 0;
+    for (uint8_t i = 0; i < n; i++) if (rows[i] == cur) { k = (uint8_t)((i + 1) % n); break; }
+    const Lora::Profile& p = Lora::profile(rows[k]);
+    // The first row is this region's default. Keep old installations and
+    // region changes on their default unless an alternative was selected.
+    Settings::setLoraMcPreset(k == 0 ? "" : (strncmp(p.name, "MC ", 3) == 0 ? p.name + 3 : p.name));
+    Lora::applyListen(Settings::loraListen());
 }
 
 const char* uiLoraMyName() {

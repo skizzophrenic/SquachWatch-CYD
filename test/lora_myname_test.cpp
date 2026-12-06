@@ -114,5 +114,28 @@ int main() {
         setRegion(REGION_EU);
     }
 
+    suite("MESHCORE PRESET: regional alternatives, independent of Meshtastic");
+    {
+        setRegion(REGION_AU);
+        uint8_t rows[24];
+        const uint8_t n = meshPresetRows(Proto::MESHCORE, rows, 24);
+        ck("all five Australian MeshCore presets are selectable", n == 5);
+        bool allMc = true;
+        for (uint8_t j = 0; j < n; j++) allMc = allMc && profile(rows[j]).hint == Proto::MESHCORE;
+        ck("no Meshtastic or LoRaWAN rows in the selector", allMc);
+        const int16_t legacy = meshPresetFind(Proto::MESHCORE, "AU Legacy");
+        ck("Legacy is 915.800 MHz BW250 SF10 CR4/5",
+           legacy >= 0 && !strcmp(profile((uint8_t)legacy).name, "MC AU Legacy") &&
+           profile((uint8_t)legacy).freqHz == 915800000u && profile((uint8_t)legacy).bwKhz10 == 2500 &&
+           profile((uint8_t)legacy).sf == 10 && profile((uint8_t)legacy).cr == 5);
+        const int16_t wide = meshPresetFind(Proto::MESHCORE, "AU Wide");
+        ck("Wide shares the frequency but is SF11, not Legacy", wide != legacy && profile((uint8_t)wide).sf == 11);
+        ck("MediumFast stays at 926.125 MHz", profile((uint8_t)meshPresetFind(Proto::MESHTASTIC, "MediumFast")).freqHz == 926125000u);
+        setRegion(REGION_US);
+        ck("unavailable Legacy falls back to the US default", meshPresetFind(Proto::MESHCORE, "AU Legacy") == meshPresetFind(Proto::MESHCORE, nullptr));
+        setRegion(REGION_EU);
+        ck("unavailable Legacy falls back to the EU default", meshPresetFind(Proto::MESHCORE, "AU Legacy") == meshPresetFind(Proto::MESHCORE, nullptr));
+    }
+
     return report();
 }
