@@ -473,6 +473,11 @@ namespace Settings {
     // message. ON by default. Key "loraMsgSnd".
     bool        loraMsgSound();
     void        toggleLoraMsgSound();
+    // SAVE CHATS: the LoRa chats kept in flash through a restart (the T-Deck,
+    // include/lora_chat_store.h). ON by default. Key "loraSaveCh". Flipping
+    // it is not enough on its own: the caller tells Lora::saveChatsChanged().
+    bool        loraSaveChats();
+    void        toggleLoraSaveChats();
     // MESHTASTIC PRESET: the preset Meshtastic is listened to and sent on, by
     // name ("MediumFast"), so it means the same in EU 868 and US 915. "" is
     // the default, LongFast. Found in the band plan by Lora::meshPresetFind.

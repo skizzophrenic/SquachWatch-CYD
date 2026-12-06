@@ -5399,6 +5399,7 @@ static void performWipe(WipeBoot after) {
     WigleUp::wipe();         // the WiGLE key is the owner's account
 #endif
     Encounters::wipe();      // the FIELD JOURNAL
+    Lora::wipeSavedChats();  // the T-Deck's LoRa chats kept in flash: who said what
 #if HAVE_NVS_ERASE
     // The frame buffer is 77 KB the wipe can have: the board restarts in a
     // moment and the screen is meant to go quiet anyway. Without it the copy

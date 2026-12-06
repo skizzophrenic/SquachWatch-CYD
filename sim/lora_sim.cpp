@@ -336,6 +336,7 @@ bool msgAt(uint16_t idxFromNewest, Msgs::Msg& out) {
 }
 
 uint32_t msgDropped() { return 0; }
+uint16_t msgRestored() { return 0; }
 
 bool sendText(Proto p, const char* name, const char* text, int8_t, int16_t chan) {
     if (!text || !*text) return false;
@@ -403,6 +404,11 @@ void applyListen(uint8_t) {}
 void identityChanged() {}
 void clearChats() {}
 void forgetNames() {}
+// The T-Deck's SAVE CHATS row, shown so the emulator's LORA SETTINGS matches
+// the board's; the emulator's chats are scripted and have nothing to keep.
+bool chatsSaveSupported() { return true; }
+void saveChatsChanged() {}
+void wipeSavedChats() {}
 
 uint8_t channelRowCount() { return (uint8_t)s_chans.size(); }
 bool channelRow(uint8_t i, ChannelRow& out) {
