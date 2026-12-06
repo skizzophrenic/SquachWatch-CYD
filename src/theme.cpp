@@ -531,6 +531,9 @@ void fontRange(TFT_eSPI& t, Settings::FontKind k, int8_t& lo, int8_t& hi) {
         case FontKind::XP_TILES: lo = (int8_t)(s_large && !s_compact ? -1 : 0); hi = (int8_t)(s_large || s_compact ? 0 : 1); break;
         // The pets' balloons: the 6x8 font, font 2, (font 4,) font 2 doubled.
         case FontKind::PETS:     lo = (int8_t)(s_large ? -1 : 0); hi = (int8_t)(s_compact ? 0 : PET_FACES_N - 1 - (s_large ? 1 : 0)); break;
+        // TERMINAL MODE's LOG has two sizes: the 6x8 font (the small panels'
+        // as built) and font 2 (the large panels'). One step either way.
+        case FontKind::TERMINAL: lo = (int8_t)(s_large ? -1 : 0); hi = (int8_t)(s_large || s_compact ? 0 : 1); break;
         default:                 lo = hi = 0; break;
     }
 }

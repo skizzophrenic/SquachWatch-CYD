@@ -4,8 +4,11 @@
 // snprintfs), so there is no copy of any value to fall out of step, and each
 // row remembers where it was drawn for the tap that follows. The list is
 // drawn first and the header and the bar over it, which is the clipping.
-#if (SQUACH_LORA && defined(TDECK_PLUS)) || SQUACH_LORA_FAKE
+#if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE
 #include "ui_lorasettings.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "ui_wifipass.h"
+#endif
 #include "lora_sniffer.h"
 #include "lora_profiles.h"
 #include "lora_myname.h"
@@ -492,8 +495,12 @@ void drawBar(TFT_eSPI& t) {
     const char* s;
     uint16_t c = dim(Theme::WHITE, 150);
     if (s_status[0] && s_now - s_statusAt < 2500) { s = s_status; c = Theme::VAPOR_YELLOW; }
+#if defined(WIO_TRACKER_L2_PRO)
+    else s = "DRAG TO SCROLL. TAP A ROW TO CHANGE IT";
+#else
     else if (s_edit != Edit::NONE) s = "TYPE. ENTER SAVES, DEL ERASES, TAP AWAY = CANCEL";
     else s = "DRAG OR W / S TO SCROLL.  TAP A ROW TO CHANGE IT";
+#endif
     clipText(t, 6, BAR_Y + 3, s, c, 0x0862, W - 12);
 }
 
@@ -762,5 +769,20 @@ void uiLoraSettingsKey(char c, uint32_t now) {
 }
 
 bool uiLoraSettingsEditing() { return s_edit != Edit::NONE; }
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraSettingsEditText(TFT_eSPI& t) {
+    const char* field = s_edit == Edit::NAME ? "NAME" : s_edit == Edit::SHORTNAME ? "SHORT NAME" :
+                        s_edit == Edit::CH_NAME ? "CHANNEL NAME" : "CHANNEL KEY";
+    uiWifiPassInitText(t, "EDIT", field, s_buf, editMax(), true, s_edit == Edit::CH_KEY);
+}
+void uiLoraSettingsFinishText(bool save, uint32_t now) {
+    s_now = now;
+    if (!save) { cancelEdit(); return; }
+    snprintf(s_buf, sizeof s_buf, "%s", uiWifiPassText());
+    s_bufN = strlen(s_buf);
+    commitEdit();
+}
+#endif
 
 #endif  // (SQUACH_LORA && TDECK_PLUS) || SQUACH_LORA_FAKE

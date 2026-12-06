@@ -879,7 +879,7 @@ bool begin() {
 #if defined(LORA_PROBE)
     s_mode = Mode::FOCUS;   // the bench parks; the survey is for the field
 #endif
-#if defined(TWATCH_S3) || defined(TDECK_PLUS)
+#if defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     // The watch (and the T-Deck) has no sysop screen: its one knob is which networks.
     applyListen(Settings::loraListen());
 #endif
@@ -1096,7 +1096,11 @@ static uint16_t meshtasticFrame(uint8_t port, const uint8_t* payload, size_t ple
 // (LoraRadio::transmit clamps there too), so that is the ceiling. The duty
 // cycle is the operator's to keep: chat text and the occasional NodeInfo stay
 // far under 10 %, a flood of DMs would not.
+#if defined(WIO_TRACKER_L2_PRO)
+static const int8_t EU_MESH_DBM_MAX = 14;  // Seeed Wio Tracker L2 Pro EU868 specification
+#else
 static const int8_t EU_MESH_DBM_MAX = 22;
+#endif
 
 // The sniffer parked, the preset applied, the frame out, and back to whatever
 // the radio was doing.
@@ -1410,7 +1414,7 @@ void applyListen(uint8_t listen) {
             // tens of milliseconds, far inside either network's preamble.
             s_survey = (haveMt ? (1ull << mt) : 0) | (haveMc ? (1ull << mc) : 0);
             s_noLinger = true;
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
             // The T-Deck parks on the short preamble and looks in on the long
             // one: see homeAndPeek().
             if (haveMt && haveMc) {
