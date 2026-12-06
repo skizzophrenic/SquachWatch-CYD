@@ -136,6 +136,10 @@ LDLIBS := -lSDL2 $(MBEDTLS_LIBS) -lpthread -lasound
 # stand-ins -- detection_sim.cpp (the real detection.cpp below replaces it)
 # and meshcrypto_sim.cpp (the real meshcrypto.cpp replaces it).
 UI_SRCS := $(SRC)/theme.cpp \
+            $(SRC)/alley_bg.cpp \
+            $(SRC)/art_packs.cpp \
+            $(SRC)/alley/alley_cat.cpp \
+            $(SRC)/alley/alley_mode.cpp \
             $(SRC)/gnss.cpp \
             $(SRC)/squachy.cpp \
             $(SRC)/squachmesh.cpp \
@@ -294,11 +298,15 @@ OBJS := $(UI_OBJS) $(CM0_OBJS)
 DEPS := $(OBJS:.o=.d)
 
 # Where a .cpp can come from. A same-basename collision would let vpath
-# silently pick the wrong file; the guard keeps that honest.
-vpath %.cpp $(SRC) $(SIM) $(CM0) $(STUB)
-CLASH := $(filter $(notdir $(wildcard $(SIM)/*.cpp) $(wildcard $(CM0)/*.cpp) $(wildcard $(STUB)/*.cpp)),$(notdir $(wildcard $(SRC)/*.cpp)))
+# silently pick the wrong file (src/ ahead of src/alley, which is ahead of
+# nothing): the guard checks alley's names against every directory before
+# it, and the sim/cm0 dirs' against src/.
+vpath %.cpp $(SRC) $(SIM) $(CM0) $(STUB) $(SRC)/alley
+CLASH := $(strip \
+  $(filter $(notdir $(wildcard $(SIM)/*.cpp) $(wildcard $(CM0)/*.cpp) $(wildcard $(STUB)/*.cpp)),$(notdir $(wildcard $(SRC)/*.cpp))) \
+  $(filter $(notdir $(wildcard $(SIM)/*.cpp) $(wildcard $(CM0)/*.cpp) $(wildcard $(STUB)/*.cpp) $(wildcard $(SRC)/*.cpp)),$(notdir $(wildcard $(SRC)/alley/*.cpp))))
 ifneq ($(CLASH),)
-$(error same basename in the firmware src/ and the sim/cm0 dirs; vpath would pick the wrong one: $(CLASH))
+$(error same basename across the vpath dirs; vpath would pick the wrong one: $(CLASH))
 endif
 
 all: $(BIN)

@@ -164,5 +164,10 @@ uint8_t     percent()                  { return 0; }
 uint32_t    bytesReceived()            { return 0; }
 uint32_t    bytesExpected()            { return 0; }
 const char* failureText()              { return COMING_SOON; }
+// Art packs ride the firmware's WiFi update (ui_update.cpp's READY screen);
+// this board does not update itself yet, so there is nothing to say about
+// them -- the header: "Empty on a board without art packs."
+const char* packsNote()                { return ""; }
+const char* packsName()                { return ""; }
 
 }  // namespace OtaWifi
