@@ -36,6 +36,7 @@ void consoleFrameShot();     // main.cpp: SENSE SHOT
 #endif
 #include "lora_sniffer.h" // LORA ..., the radio (a no-op on a board without one)
 #include "tag_ring.h"     // RING NAME <text>, for the bench
+#include "art_packs.h"    // PACK LS / PACK PUT, from the flasher page
 
 // RUNTIME: main.cpp lists how long the last few boots ran.
 volatile bool g_consoleRuntime = false;
@@ -677,6 +678,17 @@ void pollSerial() {
         if (strcasecmp(line, "WIFI ADD") == 0)    { g_senseConsole = 8; continue; }   // the add-a-network screen (its scan), for the bench
         if (strncasecmp(line, "SENSE ", 6) == 0) { ::senseCydCommand(line + 6); continue; }
 #endif
+        // Art packs onto the card, from the flasher page (include/art_packs.h).
+        // PUT takes over the port until the file is in, so it runs here and
+        // not on a flag for later: the file's bytes are next in line.
+        if (strcasecmp(line, "PACK LS") == 0) { ArtPacks::list(); continue; }
+        if (strncasecmp(line, "PACK PUT ", 9) == 0) {
+            char name[12] = {0};
+            unsigned long size = 0, crc = 0;
+            if (sscanf(line + 9, "%11s %lu %lx", name, &size, &crc) == 3) ArtPacks::put(name, (uint32_t)size, (uint32_t)crc);
+            else Serial.println("[pack] put failed: PACK PUT <NAME> <size> <crc hex>");
+            continue;
+        }
         if (strcasecmp(line, "INVERT") == 0) { g_consoleInvert = true; continue; }
         if (strcasecmp(line, "ADC") == 0)    { g_consoleAdc = true; continue; }
         if (strcasecmp(line, "XYZZY") == 0)  { g_consoleXyzzy = true; continue; }

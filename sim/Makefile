@@ -60,6 +60,7 @@ CXXFLAGS := -std=c++17 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
 
 UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/alley_bg.cpp \
+            $(SRC)/art_packs.cpp \
             $(SRC)/alley/alley_cat.cpp \
             $(SRC)/alley/alley_mode.cpp \
             $(SRC)/gnss.cpp \

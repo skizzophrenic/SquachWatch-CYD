@@ -639,7 +639,8 @@ jobs:
             $([ -f nm-cyd-c5-firmware.bin ] && cp web-flasher/manifest-nm-cyd-c5.json manifest-nm-cyd-c5.json && echo manifest-nm-cyd-c5.json)             $(ls marauder-v8-*.bin 2>/dev/null)             $([ -f marauder-v8-firmware.bin ] && cp web-flasher/manifest-marauder-v8.json manifest-marauder-v8.json && echo manifest-marauder-v8.json) \
             $(ls tab5-*.bin 2>/dev/null) \
             $([ -f tab5-firmware.bin ] && cp web-flasher/manifest-tab5.json manifest-tab5.json && echo manifest-tab5.json) \
-            $(ls *-firmware.sig 2>/dev/null)
+            $(ls *-firmware.sig 2>/dev/null) \
+            $(ls packs/*/*.PAK 2>/dev/null)
 
       - name: Build the browser emulator
         # On a lab run too: a lab run serves the RELEASED emulator, and the
@@ -981,6 +982,9 @@ jobs:
           # no ALLEY CAT background, so a missing file is not a failed deploy.
           mkdir -p _site/emulator/packs
           cp packs/alleycat/ALLEYCAT.PAK _site/emulator/packs/ 2>/dev/null || echo "::notice::no ALLEYCAT.PAK in this tree"
+          # Every art pack, with packs.json, for the flasher's ADD ART PACKS
+          # button (same origin: release assets send no CORS headers).
+          python3 tools/pack_index.py _site/packs
 
       - name: Keep the previous two releases flashable
         # Runs on lab builds too. Skipping it was a mistake with a live
