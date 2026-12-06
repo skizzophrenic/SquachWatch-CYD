@@ -1,21 +1,31 @@
-# MeowKit-S3 — LAB
+# MeowKit-S3 — BETA
 
 The retail MeowKit (MeowKit-S3, the Kickstarter unit): an ESP32-S3 handheld
 with a 320×240 IPS screen, capacitive touch, a joystick, two buttons, a
 speaker, an SD slot and a battery. It builds as `meowkit`.
 
-**Status: LAB.** Runs on a retail unit: screen, touch, joystick, buttons, power
-button and detection all work. Not on the web flasher. See
-[What works](#what-works).
+**Status: BETA, on the web flasher** from the release after v1.51.2. Runs on a
+retail unit: screen, touch, joystick, buttons, power button, SD card and
+detection all work. See [What works](#what-works).
 
 ## Build and install
+
+**From the web flasher:** pick **MeowKit-S3**, and when the browser lists two
+ports, pick the **CH340** one (USB-SERIAL CH340K). It resets the S3 into
+install mode by itself, no BOOT button: tested 2026-12-06 with SquachWatch
+running. If it does not answer from the maker's firmware, use the BOOT-button
+steps below and try again.
+
+**From source:**
 
 ```bash
 pio run -e meowkit -t upload --upload-port COMxx
 ```
 
 The board has one USB-C, into a small USB hub with the S3's own USB and a
-CH340K behind it; uploads go to the S3's own port. If it is running the maker's
+CH340K behind it. Uploads work through either; the CH340K's port is the
+dependable one (2026-12-06: the S3's own port in download mode did not answer
+esptool, the CH340K's did). If it is running the maker's
 firmware, put it in download mode first (the maker's steps): power it off,
 unplug it, hold the BOOT button through the hole on the back (a jumper wire
 fits), hold the power button for 1–2 s, let go of power and then BOOT, and
@@ -113,7 +123,7 @@ On one retail unit (MAC ending a0:58), 2026-11-29:
 | Battery | **works**: percent and voltage from the AXP173 (94%, 4.14 V on USB) |
 | Speaker | **works** (the ES8311 answers as id 8311; heard on the unit) |
 | Status light | **works** (the WS2812 on the front) |
-| SD card | **not checked**: no card was in the slot (the mount said "no card") |
+| SD card | **works** (2026-12-06): a 32 GB card mounted, and new detections were written to its log file and read back |
 
 How it was checked: an I2C scan at boot (0x18 codec, 0x19 expander, 0x34
 AXP173, 0x38 touch, 0x41 ES7210, 0x51 RTC, 0x68 BMI270 answer; the SHT30
