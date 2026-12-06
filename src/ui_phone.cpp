@@ -115,7 +115,7 @@ bool     s_done    = false;
 // QWERTY. The keys are laid out by the draw and read by the hit test, for the
 // same reason as s_backY below: one computation, so the two cannot disagree
 // about where anything is.
-Qwerty::Key         s_keys[Qwerty::KEY_N];
+Qwerty::Key* const  s_keys    = Qwerty::keyStore();   // shared with the WiFi password keyboard
 uint8_t             s_keyN    = 0;
 int8_t              s_armed   = -1;     // the key a release would type
 bool                s_sliding = false;  // a press that started on a key

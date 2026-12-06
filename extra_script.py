@@ -42,6 +42,46 @@ env.Append(BUILD_FLAGS=['-DSQW_ENV=\\"%s\\"' % env["PIOENV"]])
 # wins over the framework's -fexceptions (as a build flag: CXXFLAGS from
 # a pre: script land before the framework's and lose). C accepts it too.
 env.Append(BUILD_FLAGS=["-fno-exceptions"])
+# No lock around a function-local static's first use: ~4.7 KB of guard code
+# (measured 2026-12-02). The screens run on the loop task; the statics in the
+# radio callbacks are plain data, not constructed objects.
+env.Append(CXXFLAGS=["-fno-threadsafe-statics"])
+# Link-time optimisation for everything compiled from source: our files, the
+# Arduino core and the libraries (TFT_eSPI, NimBLE...). The linker inlines
+# and drops across all of them. -41 KB on the 2.8in for our sources alone,
+# -12 KB more with the core and libraries in (measured 2026-12-02). The
+# ESP-IDF .a files are prebuilt and untouched. Fat objects keep plain code
+# beside the optimiser's, for anything that reads them. Assembly stays as it
+# is. The framework appends -fno-lto to the LINK after this script's flags,
+# so lto_post.py (post:) puts -flto back; see platformio.ini's extra_scripts.
+def _lto(env, node):
+    if not str(node).endswith((".c", ".cpp", ".cc")):
+        return node
+    cxx = env["CXXFLAGS"] + ["-flto", "-ffat-lto-objects"]
+    # Alley Cat's cat (src/alley/) is her MeowKit code, written for C++17
+    # (std::clamp, inline variables). Only those files get it; the rest of
+    # the firmware keeps the framework's standard.
+    if "/alley/" in str(node).replace("\\", "/"):
+        cxx = [f for f in cxx if not f.startswith("-std=")] + ["-std=gnu++17"]
+    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects"],
+                      CXXFLAGS=cxx)
+env.AddBuildMiddleware(_lto, "*")
+env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"])
+
+# The exception runtime itself, 13 KB of it (measured 2026-12-02): a throw is
+# abort() here (above), so say so at the link. Every entry point of the C++
+# exception runtime, the stack unwinder and the standard library's throw
+# helpers becomes abort, and none of that code is linked. Not the frame-table
+# registry (unwind-dw2-fde): the framework's startup calls into it at boot.
+# (Tried the same day, no gain: pointing newlib's int-only printf engines at
+# the full ones -- the full engines call helpers that live in the int-only
+# objects, so those are always linked.)
+env.Append(LINKFLAGS=["-Wl,--defsym,%s=abort" % s for s in (
+    "__cxa_throw", "__cxa_allocate_exception", "__cxa_free_exception",
+    "__cxa_begin_catch", "__cxa_end_catch", "__cxa_rethrow", "__cxa_call_unexpected",
+    "__gxx_personality_v0", "_Unwind_Resume", "_Unwind_RaiseException", "_Unwind_Resume_or_Rethrow",
+    "_ZSt19__throw_logic_errorPKc", "_ZSt20__throw_length_errorPKc", "_ZSt25__throw_bad_function_callv", "_ZSt17__throw_bad_allocv", "_ZSt24__throw_invalid_argumentPKc", "_ZSt20__throw_out_of_rangePKc", "_ZSt24__throw_out_of_range_fmtPKcz", "_ZSt16__throw_bad_castv",
+)])
 
 # The Arduino core's own error lines (log_e: "nvs_open failed", "xSemaphore-
 # CreateMutex failed"...) off. They were on at the framework's default level,

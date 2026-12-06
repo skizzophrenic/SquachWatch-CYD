@@ -31,6 +31,7 @@
 #include "lora_myname.h"
 #include "lora_dm.h"
 #include "lora_mcdm.h"
+#include "lora_chat_store.h"
 #include "squachy.h"
 #include "clock.h"
 #include <Preferences.h>
@@ -518,6 +519,102 @@ static void namesSave(uint32_t now) {
     free(buf);
 }
 
+// ---- the chats, kept across a restart (include/lora_chat_store.h) ------------
+// The T-Deck's message ring goes to flash 30 quiet seconds after it changes,
+// at most once every five minutes, one sector per loop pass. It comes back
+// at boot before the radio task exists, so the very first frame lands on top
+// of it. SAVE CHATS (LORA SETTINGS) off: nothing is read or written, and
+// turning it off erases what is there.
+#if SQW_CHAT_SAVE
+static const uint32_t CHAT_QUIET_MS = 30000u;
+static const uint32_t CHAT_GAP_MS   = 300000u;
+static uint8_t*       s_chatBuf = nullptr;      // the copy being written, PSRAM
+static uint32_t       s_chatSavedRev = 0;       // Msgs::rev() that flash holds
+static uint32_t       s_chatWriteRev = 0;       // ...and the one being written
+static uint32_t       s_chatSeenRev = 0, s_chatChangedAt = 0, s_chatSavedAt = 0;
+static bool           s_chatDated = false;      // restored rows given their ages
+
+static void chatStop() {
+    ChatStore::abort();
+    free(s_chatBuf);
+    s_chatBuf = nullptr;
+}
+
+static void chatRestore() {
+    if (Settings::loraSaveChats() && Msgs::ready() && ChatStore::available()) {
+        const size_t cap = Msgs::saveBytesMax();
+        uint8_t* buf = (uint8_t*)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+        if (buf) {
+            const size_t n = ChatStore::restore(buf, cap);
+            if (n && Msgs::load(buf, n)) Serial.printf("[chats] %u messages back from flash\n", (unsigned)Msgs::count());
+            else if (n)                  Serial.println("[chats] the saved copy is from another build: not loaded");
+            free(buf);
+        }
+    }
+    s_chatSavedRev = s_chatSeenRev = Msgs::rev();
+}
+
+static void chatSave(uint32_t now) {
+    if (ChatStore::busy()) {
+        if (ChatStore::step()) {
+            s_chatSavedRev = s_chatWriteRev;
+            Serial.printf("[chats] %u messages saved\n", (unsigned)Msgs::count());
+        }
+        if (!ChatStore::busy()) { free(s_chatBuf); s_chatBuf = nullptr; s_chatSavedAt = now ? now : 1; }
+        return;
+    }
+    // The clock arrived (GPS, WiFi): restored rows learn how old they are.
+    if (!s_chatDated && Clock::trusted()) {
+        s_chatDated = true;
+        if (Msgs::restored() && xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) == pdTRUE) {
+            Msgs::dateRestored(Clock::nowEpoch(), now);
+            xSemaphoreGive(s_lock);
+        } else if (Msgs::restored()) s_chatDated = false;      // try again next pass
+    }
+    if (!Settings::loraSaveChats()) return;
+    const uint32_t r = Msgs::rev();         // one aligned word: read without the lock
+    if (r != s_chatSeenRev) { s_chatSeenRev = r; s_chatChangedAt = now; }
+    if (r == s_chatSavedRev || now - s_chatChangedAt < CHAT_QUIET_MS) return;
+    if (s_chatSavedAt && now - s_chatSavedAt < CHAT_GAP_MS) return;
+    const size_t cap = Msgs::saveBytesMax();
+    s_chatBuf = (uint8_t*)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    if (!s_chatBuf) return;
+    size_t n = 0;
+    // Messages are written on the radio task inside this lock; the copy is
+    // a memcpy of at most 72 kB, and the slow part runs on that copy.
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) == pdTRUE) {
+        n = Msgs::save(s_chatBuf, cap);
+        s_chatWriteRev = Msgs::rev();
+        xSemaphoreGive(s_lock);
+    }
+    if (!n || !ChatStore::begin(s_chatBuf, n)) { free(s_chatBuf); s_chatBuf = nullptr; }
+}
+#endif
+
+bool chatsSaveSupported() {
+#if SQW_CHAT_SAVE
+    return ChatStore::available();
+#else
+    return false;
+#endif
+}
+
+void wipeSavedChats() {
+#if SQW_CHAT_SAVE
+    chatStop();
+    ChatStore::wipe();
+    s_chatSavedRev = s_chatSeenRev = Msgs::rev();
+#endif
+}
+
+void saveChatsChanged() {
+#if SQW_CHAT_SAVE
+    if (!Settings::loraSaveChats()) { wipeSavedChats(); return; }
+    s_chatSavedRev = Msgs::rev() - 1;        // differs: saved after the quiet wait
+    s_chatSavedAt = 0;
+#endif
+}
+
 // ---- Meshtastic direct messages (Lora::Dm) -----------------------------------
 // Our X25519 key pair is made once, on the first boot that has a radio, and
 // kept in the 'loradm' NVS namespace: a node whose key changed is a stranger
@@ -668,6 +765,8 @@ void clearChats() {
     if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) != pdTRUE) return;
     Msgs::clear();
     xSemaphoreGive(s_lock);
+    // The flash copy too: cleared means gone, not gone until the next restart.
+    wipeSavedChats();
     Serial.println("[lora] chats cleared");
 }
 void forgetNames() {
@@ -750,6 +849,9 @@ bool begin() {
         if (mem && Msgs::begin(mem, want)) msgBytes = want;
         else if (mem)                      free(mem);
     }
+#if SQW_CHAT_SAVE
+    chatRestore();
+#endif
 
     // The survey's default: everything in the module's own band. The 433
     // rows are one command away for whoever wants to know what leaks in.
@@ -859,6 +961,9 @@ static void enrichScan(uint32_t now) {
 void tick(uint32_t now) {
     if (!s_present) return;
     namesSave(now);
+#if SQW_CHAT_SAVE
+    chatSave(now);
+#endif
     dmKeysSave(now);
     mcSave(now);
     dmTick(now);
@@ -1450,6 +1555,7 @@ bool surveyDropRun(uint8_t i) {
 
 uint16_t msgCount()   { return Msgs::count(); }
 uint32_t msgDropped() { return Msgs::dropped(); }
+uint16_t msgRestored() { return Msgs::restored(); }
 bool msgAt(uint16_t i, Msgs::Msg& out) {
     if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) != pdTRUE) { memset(&out, 0, sizeof out); return false; }
     const bool ok = Msgs::at(i, out);
@@ -2264,6 +2370,23 @@ static bool surveyConsole(const char* rest) {
 static bool msgsConsole(const char* rest) {
     while (*rest == ' ') rest++;
     const uint32_t now = millis();
+    // LORA MSGS BENCH <text>: a line in the ring as if it had been heard, for
+    // testing SAVE CHATS on a quiet band. Nothing is transmitted. "BENCH" is
+    // the sender so it cannot pass for anyone's real message.
+    // LORA MSGS CLEAR: CLEAR CHATS from the console, saved copy and all.
+    if (strcasecmp(rest, "CLEAR") == 0) { clearChats(); return true; }
+    if (strncasecmp(rest, "BENCH ", 6) == 0 && rest[6]) {
+        Packet pk;
+        memset(&pk, 0, sizeof pk);
+        pk.ms = now;
+        pk.epoch = Clock::trusted() ? Clock::nowEpoch() : 0;
+        pk.rssi = -99;
+        if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) != pdTRUE) return true;
+        Msgs::note(Proto::MESHCORE, 0, MeshCore::TYPE_GRP_TXT, "BENCH", 0, rest + 6, pk, now, true, 0);
+        xSemaphoreGive(s_lock);
+        Serial.printf("[lora] bench line added, not sent: %s\n", rest + 6);
+        return true;
+    }
     const bool byRow = *rest != '\0';
     Proto want = Proto::UNKNOWN;
     uint8_t wantIdx = 0;

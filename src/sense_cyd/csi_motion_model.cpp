@@ -109,26 +109,37 @@ void CsiMotionModel::addSample(const int8_t* bytes, size_t length, int8_t rssi,
                                SampleEncoding encoding) {
   if (!bytes || length < 16) return;
   const bool legacy = encoding == SampleEncoding::SIGNED_8_IMAG_REAL;
-  size_t scalar_count = legacy ? length : length / 2;
-  scalar_count &= ~static_cast<size_t>(1);
-  // first_word_invalid covers four bytes: two legacy int8 complex tones or
-  // one 12-bit-format complex tone made from two 16-bit scalar words.
-  size_t first_scalar = first_word_invalid ? (legacy ? 4 : 2) : 0;
-  if (scalar_count <= first_scalar + 3) return;
-  size_t carriers = (scalar_count - first_scalar) / 2;
-  if (carriers > kMaxCarriers) carriers = kMaxCarriers;
-
-  float real[kMaxCarriers], imag[kMaxCarriers], magnitude[kMaxCarriers];
+  float real[kMaxCarriers], imag[kMaxCarriers], magnitude[kMaxCarriers], xk[kMaxCarriers];
+  // The classic ESP32's full 64-tone reading: the data tones only, in
+  // frequency order (SquachWatch, 2026-12-01). Marauder's loop took all 64 in
+  // buffer order, so about 12 of them were guard and null tones (pure noise
+  // in every feature), the phase line was fitted across the jump from +31 to
+  // -32 in the middle of the buffer, and a first_word_invalid reading shifted
+  // every tone by two against the one before it.
+  size_t carriers = legacy ? legacyTones(bytes, length, real, imag, xk) : 0;
+  if (!carriers) {
+    size_t scalar_count = legacy ? length : length / 2;
+    scalar_count &= ~static_cast<size_t>(1);
+    // first_word_invalid covers four bytes: two legacy int8 complex tones or
+    // one 12-bit-format complex tone made from two 16-bit scalar words.
+    size_t first_scalar = first_word_invalid ? (legacy ? 4 : 2) : 0;
+    if (scalar_count <= first_scalar + 3) return;
+    carriers = (scalar_count - first_scalar) / 2;
+    if (carriers > kMaxCarriers) carriers = kMaxCarriers;
+    for (size_t i = 0; i < carriers; ++i) {
+      const size_t scalar = first_scalar + i * 2;
+      if (legacy) {
+        imag[i] = static_cast<float>(bytes[scalar]);
+        real[i] = static_cast<float>(bytes[scalar + 1]);
+      } else {
+        real[i] = static_cast<float>(decode12(bytes + scalar * 2));
+        imag[i] = static_cast<float>(decode12(bytes + (scalar + 1) * 2));
+      }
+      xk[i] = static_cast<float>(i);
+    }
+  }
   float total = 0.0f;
   for (size_t i = 0; i < carriers; ++i) {
-    const size_t scalar = first_scalar + i * 2;
-    if (legacy) {
-      imag[i] = static_cast<float>(bytes[scalar]);
-      real[i] = static_cast<float>(bytes[scalar + 1]);
-    } else {
-      real[i] = static_cast<float>(decode12(bytes + scalar * 2));
-      imag[i] = static_cast<float>(decode12(bytes + (scalar + 1) * 2));
-    }
     magnitude[i] = sqrtf(real[i] * real[i] + imag[i] * imag[i]);
     total += magnitude[i];
   }
@@ -151,32 +162,21 @@ void CsiMotionModel::addSample(const int8_t* bytes, size_t length, int8_t rssi,
   if (previous_carrier_count_ == carriers) {
     float dot = 0.0f, energy = 0.0f, previous_energy = 0.0f;
     float temporal = 0.0f;
-    float sx = 0.0f, sy = 0.0f, sxx = 0.0f, sxy = 0.0f;
     float phase_delta[kMaxCarriers];
     for (size_t i = 0; i < carriers; ++i) {
       dot += norm[i] * previous_norm_[i];
       energy += norm[i] * norm[i];
       previous_energy += previous_norm_[i] * previous_norm_[i];
       temporal += fabsf(norm[i] - previous_norm_[i]);
-      float delta = atan2f(imag[i] * previous_real_[i] - real[i] * previous_imag_[i],
-                           real[i] * previous_real_[i] + imag[i] * previous_imag_[i]);
-      phase_delta[i] = delta;
-      const float x = static_cast<float>(i);
-      sx += x; sy += delta; sxx += x * x; sxy += x * delta;
+      phase_delta[i] = atan2f(imag[i] * previous_real_[i] - real[i] * previous_imag_[i],
+                              real[i] * previous_real_[i] + imag[i] * previous_imag_[i]);
     }
-    const float denom = carriers * sxx - sx * sx;
-    const float slope = fabsf(denom) > 1e-6f ? (carriers * sxy - sx * sy) / denom : 0.0f;
-    const float intercept = (sy - slope * sx) / carriers;
-    float phase_energy = 0.0f;
-    for (size_t i = 0; i < carriers; ++i) {
-      const float residual = phase_delta[i] - (slope * i + intercept);
-      phase_energy += residual * residual;
-    }
+    const float phase_rms = phaseResidualRms(phase_delta, xk, carriers);
     const float decorrelation = energy > 0.0f && previous_energy > 0.0f ?
         1.0f - clampf(dot / sqrtf(energy * previous_energy), -1.0f, 1.0f) : 0.0f;
     const float features[3] = {
       decorrelation,
-      sqrtf(phase_energy / carriers),
+      phase_rms,
       temporal / carriers,
     };
     for (size_t i = 0; i < 3; ++i) {
@@ -201,6 +201,47 @@ void CsiMotionModel::addSample(const int8_t* bytes, size_t length, int8_t rssi,
 
   while (now_ms - window_started_ms_ >= window_ms_)
     finishWindow(window_started_ms_ + window_ms_);
+}
+
+size_t CsiMotionModel::legacyTones(const int8_t* bytes, size_t length, float* real, float* imag,
+                                   float* subcarrier) {
+  if (!bytes || length < 128) return 0;
+  size_t n = 0;
+  for (int k = -26; k <= 26; ++k) {
+    if (k >= -1 && k <= 1) continue;
+    const int slot = k < 0 ? 64 + k : k;   // 0..31 then -32..-1
+    imag[n] = static_cast<float>(bytes[slot * 2]);
+    real[n] = static_cast<float>(bytes[slot * 2 + 1]);
+    subcarrier[n] = static_cast<float>(k);
+    ++n;
+  }
+  return n;
+}
+
+float CsiMotionModel::phaseResidualRms(float* delta, const float* x, size_t n) {
+  if (n < 3) return 0.0f;
+  const float kPi = 3.14159265f, kTwoPi = 6.28318531f;
+  for (size_t i = 1; i < n; ++i) {
+    // Against the neighbour, or across a gap in the tones (the hole round
+    // subcarrier 0 is four wide) against the line the last two were on.
+    float expect = delta[i - 1];
+    const float gap = x[i] - x[i - 1];
+    if (gap > 1.5f && i >= 2 && x[i - 1] != x[i - 2])
+      expect += (delta[i - 1] - delta[i - 2]) / (x[i - 1] - x[i - 2]) * gap;
+    while (delta[i] - expect > kPi) delta[i] -= kTwoPi;
+    while (delta[i] - expect < -kPi) delta[i] += kTwoPi;
+  }
+  float sx = 0.0f, sy = 0.0f, sxx = 0.0f, sxy = 0.0f;
+  for (size_t i = 0; i < n; ++i) { sx += x[i]; sy += delta[i]; sxx += x[i] * x[i]; sxy += x[i] * delta[i]; }
+  const float denom = n * sxx - sx * sx;
+  const float slope = fabsf(denom) > 1e-6f ? (n * sxy - sx * sy) / denom : 0.0f;
+  const float intercept = (sy - slope * sx) / n;
+  float energy = 0.0f;
+  for (size_t i = 0; i < n; ++i) {
+    const float r = delta[i] - (slope * x[i] + intercept);
+    energy += r * r;
+  }
+  return sqrtf(energy / n);
 }
 
 void CsiMotionModel::finishCalibration() {

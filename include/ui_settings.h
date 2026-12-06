@@ -142,6 +142,15 @@ enum class SettingsRow : uint8_t {
 void uiSettingsInit(TFT_eSPI& t);
 void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);
 void uiSettingsScroll(int delta);     // positive = scroll down
+// The scroll bar down the right-hand side (only on a page longer than the
+// screen). Part under a touch: 0 none, 1 the up arrow, 2 the down arrow,
+// 3 the track. Grab says where on the thumb the finger took hold (pass it
+// back to every Drag); Drag moves the page so the thumb sits under the
+// finger. Held is the part to draw pressed (0 when the finger lifts).
+uint8_t uiSettingsBarPart(TFT_eSPI& t, int x, int y, int screenW, int screenH);
+int     uiSettingsBarGrab(TFT_eSPI& t, int y, int screenW, int screenH);
+void    uiSettingsBarDrag(TFT_eSPI& t, int y, int grabOffset, int screenW, int screenH);
+void    uiSettingsBarHeld(uint8_t part);
 
 // Sub-pages are this same screen with a different list on it, so their rows
 // draw and hit-test exactly as they always did. uiSettingsInit() always comes

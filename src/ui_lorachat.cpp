@@ -47,6 +47,7 @@ struct Row {
     bool     mine;
     uint8_t  dmState;
     uint8_t  unread;     // the DMs list: that conversation's unread count
+    uint8_t  saved;      // Msgs::SAVED_UNDATED: from before a restart, age unknown
 };
 
 const uint8_t  KEEP  = 24;       // the newest this many of the open tab
@@ -107,7 +108,9 @@ uint16_t dmCol() { return Theme::VAPOR_YELLOW; }
 uint16_t tabCol(uint8_t t) { return t == 2 ? dmCol() : t ? Theme::PINK : Theme::CYAN; }
 Lora::Proto tabProto(uint8_t t) { return t == 1 ? Lora::Proto::MESHCORE : Lora::Proto::MESHTASTIC; }
 
-uint32_t ringTotal() { return (uint32_t)Lora::msgCount() + Lora::msgDropped(); }
+// Messages that arrived this boot: the ones back from flash were read (or
+// not) before the restart and are not news now.
+uint32_t ringTotal() { return (uint32_t)Lora::msgCount() + Lora::msgDropped() - Lora::msgRestored(); }
 
 void chanName(Lora::Proto p, uint8_t idx, char* out, size_t cap) {
     if (p == Lora::Proto::MESHTASTIC) { Meshtastic::Channel c = Meshtastic::channel(idx); snprintf(out, cap, "%s", c.name[0] ? c.name : "?"); }
@@ -135,7 +138,7 @@ void refresh(uint32_t now) {
         if (!Lora::msgAt(i, m)) break;
         if (isDm(m)) {
             s_count[2]++;
-            const bool unread = !m.mine && m.ms > seenMs(m.peer) && !(s_tab == 2 && s_peer == m.peer && s_peerProto == m.proto);
+            const bool unread = !m.mine && !m.saved && m.ms > seenMs(m.peer) && !(s_tab == 2 && s_peer == m.peer && s_peerProto == m.proto);
             if (unread) s_dmUnread++;
             if (s_tab != 2) continue;
             if (s_peer) {
@@ -145,6 +148,7 @@ void refresh(uint32_t now) {
                 r.chan[0] = '\0';
                 snprintf(r.text, sizeof r.text, "%s", m.text);
                 r.ms = m.ms; r.rssi = m.rssi; r.peer = m.peer; r.mine = m.mine; r.dmState = m.dmState; r.unread = 0;
+                r.saved = m.saved;
                 r.proto = m.proto;
             } else {
                 // The list: one row a conversation, its newest line.
@@ -159,7 +163,7 @@ void refresh(uint32_t now) {
                     if (m.mine) Lora::nodeName(m.proto, m.peer, r->sender, sizeof r->sender);
                     else        snprintf(r->sender, sizeof r->sender, "%s", m.sender[0] ? m.sender : "?");
                     snprintf(r->text, sizeof r->text, "%s%s", m.mine ? "you: " : "", m.text);
-                    r->ms = m.ms; r->mine = m.mine; r->dmState = m.dmState;
+                    r->ms = m.ms; r->mine = m.mine; r->dmState = m.dmState; r->saved = m.saved;
                 } else if (!m.mine && r->mine) {
                     // The newest line was ours; their name as they gave it.
                     snprintf(r->sender, sizeof r->sender, "%s", m.sender[0] ? m.sender : r->sender);
@@ -181,10 +185,13 @@ void refresh(uint32_t now) {
         r.peer = m.proto == Lora::Proto::MESHTASTIC && strcmp(m.sender, "YOU") ? (uint32_t)m.senderId : 0;
         r.proto = m.proto;
         r.mine = false; r.dmState = 0; r.unread = 0;
+        r.saved = m.saved;
     }
 }
 
-void age(uint32_t now, uint32_t ms, char* out, size_t cap) {
+void age(uint32_t now, uint32_t ms, char* out, size_t cap, uint8_t saved = 0) {
+    // From before a restart, and the clock has not said when yet.
+    if (saved == Lora::Msgs::SAVED_UNDATED) { snprintf(out, cap, "old"); return; }
     const uint32_t s = (now - ms) / 1000;
     if (s < 60)         snprintf(out, cap, "%lus", (unsigned long)s);
     else if (s < 3600)  snprintf(out, cap, "%lum", (unsigned long)(s / 60));
@@ -446,7 +453,7 @@ void uiLoraChatTick(TFT_eSPI& t, uint32_t now) {
         const int top = y;
         t.setTextSize(1);
         char ago[8];
-        age(now, r.ms, ago, sizeof ago);
+        age(now, r.ms, ago, sizeof ago, r.saved);
         char pv[40];
         if (s_tab == 2 && !s_peer) {
             // The list: who, how long ago, their newest line, an unread count.

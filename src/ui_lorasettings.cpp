@@ -31,7 +31,7 @@ enum Id : uint8_t {
     // the main list
     LISTEN, PRESET, TX, HOPS, REGION, CHANNELS,
     NAME, SHORTNAME, ANNOUNCE,
-    MSGSOUND,
+    MSGSOUND, SAVECHATS,
     DETECT, ONSCREEN,
     LOOKUPS, LK_CALL, LK_OGN, LK_FEED,
     CLEARCHATS, FORGETNAMES,
@@ -210,6 +210,11 @@ void buildMain() {
         Row& r = add(MSGSOUND, "MESSAGE SOUND");
         onOff(r, Settings::loraMsgSound());
         snprintf(r.hint, sizeof r.hint, "A DING FOR A NEW LORA MESSAGE");
+    }
+    if (Lora::chatsSaveSupported()) {
+        Row& r = add(SAVECHATS, "SAVE CHATS");
+        onOff(r, Settings::loraSaveChats());
+        snprintf(r.hint, sizeof r.hint, Settings::loraSaveChats() ? "KEPT THROUGH A RESTART" : "GONE AT EVERY RESTART");
     }
 
     section("DETECTIONS");
@@ -554,6 +559,11 @@ void tapRow(const Row& r) {
             if (Settings::loraAnnounce()) Lora::identityChanged();
             break;
         case MSGSOUND: Settings::toggleLoraMsgSound(); break;
+        case SAVECHATS:
+            Settings::toggleLoraSaveChats();
+            Lora::saveChatsChanged();
+            status(Settings::loraSaveChats() ? "CHATS WILL BE KEPT THROUGH A RESTART" : "SAVED CHATS ERASED");
+            break;
         case DETECT:   Settings::cycleLoraDetect(); break;
         case ONSCREEN: Settings::toggleLoraAlerts(); break;
         case LOOKUPS:  Settings::toggleLoraLookups(); break;

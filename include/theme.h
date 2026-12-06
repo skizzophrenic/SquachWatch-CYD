@@ -105,6 +105,9 @@ namespace Theme {
     // BG/name aren't touched -- blending BG toward BG is a no-op.
     Palette dimPaletteForOverlay(uint16_t t);
     void restorePalette(const Palette& saved);
+    // The `t` of the dimPaletteForOverlay() in force, 0 when none is. For a
+    // background with no palette to fade (ALLEY CAT's picture).
+    uint16_t overlayDim();
 
     // Threat-tinted color for a detection type
     uint16_t colorFor(DetectionType t);
@@ -481,6 +484,9 @@ namespace Theme {
     // matching comment on Squachy::tick(). Boards that render in a
     // single pass never need to touch this (defaults to true).
     void drawDigitalRain(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
+    // ALLEY CAT from the SD card (include/alley_bg.h), or DIGITAL RAIN in its
+    // place on a frame it cannot draw (no card, no pack, a failed read).
+    void drawAlley(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
 
     // Classic "flying through space" starfield: points radiate outward
     // from the band's center, accelerating and brightening as they
@@ -810,6 +816,17 @@ namespace Theme {
     // The same, 80 letters to a row: running text on the large panels.
     uint8_t wrapText(TFT_eSPI& t, const char* text, int maxW,
                      char lines[][80], uint8_t maxLines);
+
+    // Draw-time scratch, 2.5 KB, shared by things that are never drawn in
+    // the same call: the INFO panel's rows, the detection card's rows, the
+    // transition glitch's row and the alert card's colour tables. Each had
+    // its own block before, 5.4 KB on a board with 37 KB free at boot.
+    // scratchClaim() hands it over and remembers who has it. A holder that
+    // keeps something in it between frames (the alert tables) asks
+    // scratchHolder() first and rebuilds when it is not them any more.
+    constexpr size_t SCRATCH_BYTES = 2560;
+    uint8_t*    scratchClaim(const void* who);
+    const void* scratchHolder();
 
     // Modal "MORE INFO" explanation panel -- shared by LOG's confirm
     // panel and ALERT's own MORE INFO button (the two screens are never
