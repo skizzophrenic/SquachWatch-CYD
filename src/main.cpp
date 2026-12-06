@@ -596,6 +596,8 @@ static void drawCrashCard(TFT_eSPI& t) {
 #define BL_PIN_AWOK 32
 #if defined(SQW_SMALL)
 #define BL_PIN_S3   38   // the StickS3's and the Cardputer ADV's
+#elif defined(WS_S3_35)
+#define BL_PIN_S3   6    // the Waveshare 3.5"'s, straight from the pin (HIGH is on)
 #elif defined(FREENOVE_S3_35)
 #define BL_PIN_S3   41   // the Freenove 3.5"'s, through a BSS138 (HIGH is on)
 #elif defined(MEOWKIT)
@@ -638,6 +640,10 @@ constexpr bool PANEL_NEEDS_INVERSION = true;
 // M5GFX sets invert for the StickS3's ST7789P3 and the Cardputer's ST7789V2.
 // Confirmed on the stick 2026-10-04.
 constexpr bool PANEL_NEEDS_INVERSION = true;
+#elif defined(WS_S3_35B)
+// Waveshare's AXS15231B sequence leaves inversion off (invertDisplay(false)).
+// UNCONFIRMED by eye until a 3.5B is looked at; INVERT in Settings flips it.
+constexpr bool PANEL_NEEDS_INVERSION = false;
 #elif defined(FREENOVE_S3_35)
 // Freenove's init for the 3.5" ST77922 turns inversion on (0x21), which is
 // what St77922TFT::invertDisplay(true) sends. UNCONFIRMED by eye until the
@@ -1025,6 +1031,14 @@ static uint16_t CAP_NY_MIN = CROW_CAP_NY_MIN, CAP_NY_MAX = CROW_CAP_NY_MAX;
 // M5GFX reports panel pixels of the rotated panel; a divide by TAB5_SCALE.
 static uint16_t CAP_NX_MIN = TAB5_CAP_NX_MIN, CAP_NX_MAX = TAB5_CAP_NX_MAX;
 static uint16_t CAP_NY_MIN = TAB5_CAP_NY_MIN, CAP_NY_MAX = TAB5_CAP_NY_MAX;
+#elif defined(WS_S3_35)
+// The Waveshare 3.5"'s FT6336 reports the panel's own 320x480 pixels (Waveshare's
+// examples hand them to the display unscaled), so until a five-target
+// calibration is saved the map is the identity. The generic default below is a
+// 2.8" board's 32..166 x 10..308, which put every tap past x=166 on the right
+// edge: a screen that "felt smaller".
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = 320;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 480;
 #elif defined(FREENOVE_S3_35)
 // The ST77922's own touch reports panel pixels too: a pass-through.
 static uint16_t CAP_NX_MIN = St77922Touch::NX_MIN, CAP_NX_MAX = St77922Touch::NX_MAX;
@@ -3883,7 +3897,9 @@ static bool    s_confirmArmed = false;
 // The compiled-in ranges are a 2.8" board's. Anywhere else -- the digitisers
 // on the display's own bus -- they put taps nowhere near the finger, so a
 // board with nothing better has no SKIP to offer.
-#if (defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R) || defined(SQW_S3)) && !defined(MEOWKIT)   // the MeowKit's touch is the panel's pixels
+#if defined(WS_S3_35)
+static const bool DEFAULT_TOUCH_USABLE = true;   // the identity map is the panel's own pixels
+#elif (defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R) || defined(SQW_S3)) && !defined(MEOWKIT)   // the MeowKit's touch is the panel's pixels
 static const bool DEFAULT_TOUCH_USABLE = false;
 #else
 static const bool DEFAULT_TOUCH_USABLE = true;
@@ -5602,6 +5618,9 @@ static void sticksPowerUp() {
 }
 #endif
 
+#if defined(WS_S3_35)
+#include "ws_s3_35.h"   // power chip, expander, RTC: all in src/ws_s3_35.cpp
+#endif
 #if defined(MEOWKIT)
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
@@ -5612,7 +5631,9 @@ void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 // not take it away) -- GPIO8 on the 3.5", per Freenove's battery sketch. The
 // T-Deck Plus is the same shape: its 2000 mAh cell through a 1:2 divider on
 // GPIO4 (LilyGo's BOARD_BAT_ADC), and a charger whose LED is the only status.
-#if defined(FREENOVE_S3_35)
+#if defined(WS_S3_35)
+#define BOARD_BAT_ADC 0   // no divider: the AXP2101 reads the cell
+#elif defined(FREENOVE_S3_35)
 #define BOARD_BAT_ADC 8
 #elif defined(TDECK_PLUS)
 #define BOARD_BAT_ADC 4
@@ -5626,6 +5647,9 @@ void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 // from the voltage jumping (see boardBatteryState). On the cable the cell
 // reads the charger's ~4.2 V, which is the honest reading.
 static uint16_t boardBatteryMv() {
+#if defined(WS_S3_35)
+    return Ws35::batteryMv();
+#endif
     uint32_t sum = 0;
     for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(BOARD_BAT_ADC);
     return (uint16_t)(sum / 8 * 2);   // the divider halves it
@@ -5678,12 +5702,18 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
         has = mv >= 2500;
         if (has) {
             p = boardBatteryPct(mv);
+#if defined(WS_S3_35)
+            { const int gp = Ws35::batteryPercent(); if (gp >= 0 && gp <= 100) p = (uint8_t)gp; }   // the chip's own gauge
+#endif
             hist[hi] = mv; hi = (uint8_t)((hi + 1) % 30); if (hn < 30) hn++;
             uint16_t lo = 0xFFFF, top = 0;
             for (uint8_t i = 0; i < hn; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > top) top = hist[i]; }
             const bool wasChg = chg;
             if (!chg && mv >= lo + 40) chg = true;
             else if (chg && mv + 40 <= top) chg = false;
+#if defined(WS_S3_35)
+            chg = Ws35::charging();   // read, not guessed
+#endif
             // The speaker's two cable sounds and its low-battery sigh. Not in
             // the first minute: the history is still filling and a board
             // booted on the cable would otherwise "see" it plugged in. The
@@ -6809,6 +6839,9 @@ void setup() {
 #if defined(E32R28T)
     uiClearSetBatterySource(e32r28tBattery);
 #endif
+#if defined(WS_S3_35)
+    Ws35::powerUp();   // before tft.init(): the panel's reset is on the expander
+#endif
 #if defined(STICKS3)
     sticksPowerUp();
 #endif
@@ -6936,6 +6969,9 @@ void setup() {
     Clock::begin();   // after Settings: the zone is applied there, the history here
 #if defined(CYD_GPS)
     cydGpsStart();
+#endif
+#if defined(WS_S3_35)
+    Ws35::rtcBegin();        // after Clock::begin(): a real time beats the note's guess
 #endif
 #if defined(TWATCH_S3)
     twatchRtcBegin();      // after Clock::begin(): a real time beats the note's guess
@@ -7354,6 +7390,18 @@ void setup() {
     uiClearSetBatterySource(boardBatteryState);
     Sound::begin();                       // the codec is on the touch bus, now up
     Serial.printf("[power] boot: %s, wake cause %d\n", resetReasonName(), (int)(s_wokeFromOff ? s_offWakeCause : esp_sleep_get_wakeup_cause()));
+#elif defined(WS_S3_35)
+    // The Waveshare 3.5"'s FT6336 on the shared I2C bus (SDA 8 / SCL 7, 0x38).
+    // Its reset is the LCD's (EXIO1), already pulsed by Ws35::powerUp(); no INT
+    // pin, so it is polled. The chip needs a moment after that reset.
+    CapTouch::begin(8, 7, -1, 0x38, 400000);
+    for (int i = 0; i < 20 && !(usingCapTouch = CapTouch::probe()); i++) delay(25);
+    if (usingCapTouch) CapTouch::ft6336Normal();   // factory firmware may have left gesture mode on
+    Serial.println(usingCapTouch ? "Waveshare S3 3.5 -- FT6336 capacitive touch answered."
+                                 : "Waveshare S3 3.5 -- FT6336 did not answer; no touch.");
+    { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s\n", b); }
+    uiClearSetBatterySource(boardBatteryState);
+    Sound::begin();                       // the codec is on this bus, now up
 #elif defined(FREENOVE_S3)
     // The Freenove S3 2.8"'s FT6336, on I2C SDA 16 / SCL 15 at 0x38, reset on
     // GPIO18 (active low). The ES8311 codec shares the bus at 0x18. FNK0104A
@@ -13384,6 +13432,12 @@ void loop() {
             info.boardName = "tdeck-plus LAB";
 #elif defined(MEOWKIT)
             info.boardName = "meowkit LAB";
+#elif defined(WS_S3_35)
+#if defined(WS_S3_35B)
+            info.boardName = "waveshare-s3-35b";
+#else
+            info.boardName = "waveshare-s3-35";
+#endif
 #elif defined(FREENOVE_S3_35)
             info.boardName = "freenove-s3-35 BETA";
 #elif defined(FREENOVE_S3_40)

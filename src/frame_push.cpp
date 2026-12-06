@@ -311,7 +311,18 @@ static bool pushDma(TFT_eSPI&, int32_t) {
 // touch_fit.h's screenToNative, the same one St77922TFT::toPanel() uses for
 // rectangles, so a tap lands where the pixel went in all four rotations.
 static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, int32_t r0, int32_t r1) {
+#if defined(WS_S3_35B)
+    // The AXS15231B takes no windows over QSPI: it ignores column and row
+    // addresses and treats memory write as one running stream, so a band, or
+    // in landscape a strip of columns, lands on the wrong rows (the top half
+    // refreshing slowly and echoed into the bottom half, seen on a real
+    // 3.5B). Espressif's driver for it: "continuous full-frame transfers,
+    // one bitmap or consecutive full-width strips, top to bottom". So every
+    // push is the whole frame, whatever span was asked for.
+    r0 = 0; r1 = h;
+#else
     (void)h;
+#endif
     const int32_t W = St77922::PANEL_W, H = St77922::PANEL_H;
     int32_t px0, py0, px1, py1;
     switch (rot & 3) {
@@ -589,6 +600,9 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
         // for the sizes this is built for) becomes a full push.
         for (int i = 0; i < n; i++)
             if (((uint32_t)(spans[i].r1 - spans[i].r0) * (uint32_t)w) % PX_PER_BURST) { spans[0].r0 = 0; spans[0].r1 = h; n = 1; break; }
+#if defined(WS_S3_35B)
+        if (n > 0) { spans[0].r0 = 0; spans[0].r1 = h; n = 1; }   // one whole frame, never several (see pushSpanQspi)
+#endif
 #if !SQW_PUSH_QSPI
         tft.startWrite();
 #endif
