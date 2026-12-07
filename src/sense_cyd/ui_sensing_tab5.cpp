@@ -16,7 +16,7 @@
 // emulator. P(n) gates a pass so the emulator can show any one of them; on
 // the board every pass is on and the gate compiles away.
 #include "sense_cyd.h"
-#if defined(SENSE_CYD_APP) && (defined(TAB5) || defined(SENSE_TAB5_SIM))   // SENSE_TAB5_SIM: the emulator (sim/build_tab5_sim.sh)
+#if defined(SENSE_CYD_APP) && !defined(DIYMALLS_P443) && (defined(TAB5) || defined(SENSE_TAB5_SIM))   // SENSE_TAB5_SIM: the emulator (sim/build_tab5_sim.sh)
 #include "ui_sensing_cyd.h"
 #include "sense_store.h"
 #include "sense_vitals.h"

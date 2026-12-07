@@ -21,8 +21,13 @@
 // (tab5_blit.cpp says what that is), so a fallback draw through M5GFX and a
 // frame through the blit land in the same place. Portrait later: rotation 0
 // here, a second mapping in the blit, and TAB5_PANEL_W/H swap.
+#if defined(DIYMALLS_P443)
+#define TAB5_NATIVE_W 480
+#define TAB5_NATIVE_H 800
+#else
 #define TAB5_NATIVE_W 720
 #define TAB5_NATIVE_H 1280
+#endif
 #define TAB5_ROTATION 1
 #define TAB5_PANEL_W  TAB5_NATIVE_H   // 1280, landscape
 #define TAB5_PANEL_H  TAB5_NATIVE_W   // 720

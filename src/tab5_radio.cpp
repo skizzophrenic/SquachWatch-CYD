@@ -59,12 +59,19 @@ struct __attribute__((packed)) WireHello { char tag[16]; uint8_t sniffing; };
 struct __attribute__((packed)) WireStats { uint32_t seen, forwarded, dropped; uint8_t channel; };
 
 // ---- The Tab5's wiring -------------------------------------------------------
+#if defined(DIYMALLS_P443)
+const int SDIO_CLK = BOARD_SDIO_ESP_HOSTED_CLK, SDIO_CMD = BOARD_SDIO_ESP_HOSTED_CMD;
+const int SDIO_D0 = BOARD_SDIO_ESP_HOSTED_D0, SDIO_D1 = BOARD_SDIO_ESP_HOSTED_D1;
+const int SDIO_D2 = BOARD_SDIO_ESP_HOSTED_D2, SDIO_D3 = BOARD_SDIO_ESP_HOSTED_D3;
+const int C6_RESET = BOARD_SDIO_ESP_HOSTED_RESET;
+#else
 const int SDIO_CLK = 12, SDIO_CMD = 13, SDIO_D0 = 11, SDIO_D1 = 10, SDIO_D2 = 9, SDIO_D3 = 8, C6_RESET = 15;
 const int      PI4IO2_PORT = 1;          // M5GFX's in_i2c_port for this board (I2C_NUM_1)
 const uint8_t  PI4IO2_ADDR = 0x44;
 const uint8_t  PI4IO2_OUT  = 0x05;
 const uint8_t  WLAN_PWR_EN = 1u << 0;
 const uint32_t PI4IO2_FREQ = 100000;
+#endif
 
 // ---- State -------------------------------------------------------------------
 bool              s_up = false;
@@ -178,6 +185,7 @@ bool send(uint32_t id, const void* p, size_t n) {
 }
 
 bool powerOn() {
+#if !defined(DIYMALLS_P443)  // The DIYmalls C6 is powered directly.
     // The expander's output register, bit 0. M5GFX's own init already wrote
     // the register with this bit set; this makes the fact explicit and
     // catches an expander that is not answering.
@@ -186,6 +194,7 @@ bool powerOn() {
         Serial.println("[c6] the radio's power bit did not take (expander 0x44 not answering)");
         return false;
     }
+#endif
     return true;
 }
 
