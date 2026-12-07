@@ -7,7 +7,7 @@
 // The speaker's two rows: on the boards with one, and in the emulator, where
 // they are listed only with SQUACHSIM_SPEAKER set (for the release clip) so
 // the web emulator never offers a sound it cannot make.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(MEOWKIT) || !defined(ESP32)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || !defined(ESP32)
 #define SQW_SOUND_ROWS 1
 #else
 #define SQW_SOUND_ROWS 0
@@ -105,6 +105,7 @@ enum class SettingsRow : uint8_t {
     FONT_BUBBLES,    // on the FONTS page: his bubble and the pets' balloons
     FONT_XP,         // on the FONTS page: the XP counter tiles, 1x or 2x
     FONT_PETS,       // on the FONTS page: the pets' balloons
+    FONT_TERMINAL,   // on the FONTS page: TERMINAL MODE's LOG
     FONT_PREVIEW,    // on the FONTS page: a sample of the last kind moved, at its size
     ALERT_CARD,      // on the APPEARANCE page: opens the ALERT CARD page
     ALERT_STYLE,     // on the ALERT CARD page: opens the style browser (a live card, arrows to step)
@@ -142,6 +143,15 @@ enum class SettingsRow : uint8_t {
 void uiSettingsInit(TFT_eSPI& t);
 void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);
 void uiSettingsScroll(int delta);     // positive = scroll down
+// The scroll bar down the right-hand side (only on a page longer than the
+// screen). Part under a touch: 0 none, 1 the up arrow, 2 the down arrow,
+// 3 the track. Grab says where on the thumb the finger took hold (pass it
+// back to every Drag); Drag moves the page so the thumb sits under the
+// finger. Held is the part to draw pressed (0 when the finger lifts).
+uint8_t uiSettingsBarPart(TFT_eSPI& t, int x, int y, int screenW, int screenH);
+int     uiSettingsBarGrab(TFT_eSPI& t, int y, int screenW, int screenH);
+void    uiSettingsBarDrag(TFT_eSPI& t, int y, int grabOffset, int screenW, int screenH);
+void    uiSettingsBarHeld(uint8_t part);
 
 // Sub-pages are this same screen with a different list on it, so their rows
 // draw and hit-test exactly as they always did. uiSettingsInit() always comes

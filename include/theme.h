@@ -105,6 +105,9 @@ namespace Theme {
     // BG/name aren't touched -- blending BG toward BG is a no-op.
     Palette dimPaletteForOverlay(uint16_t t);
     void restorePalette(const Palette& saved);
+    // The `t` of the dimPaletteForOverlay() in force, 0 when none is. For a
+    // background with no palette to fade (ALLEY CAT's picture).
+    uint16_t overlayDim();
 
     // Threat-tinted color for a detection type
     uint16_t colorFor(DetectionType t);
@@ -481,6 +484,9 @@ namespace Theme {
     // matching comment on Squachy::tick(). Boards that render in a
     // single pass never need to touch this (defaults to true).
     void drawDigitalRain(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
+    // ALLEY CAT from the SD card (include/alley_bg.h), or DIGITAL RAIN in its
+    // place on a frame it cannot draw (no card, no pack, a failed read).
+    void drawAlley(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
 
     // Classic "flying through space" starfield: points radiate outward
     // from the band's center, accelerating and brightening as they

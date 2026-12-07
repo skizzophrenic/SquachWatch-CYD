@@ -1,0 +1,129 @@
+# What ALLEY CAT says. Written by Alley Cat, from her MeowKit build.
+# tools/make_pack.py puts these in ALLEYCAT.PAK; the board reads one off the
+# card each time she speaks. Change a line, rebuild the pack, copy it over.
+#
+# Every [group] below must be here, in any order, with at least one line.
+# One line each, 47 characters at most. Lines starting with # are skipped.
+# Her own lines go in her bubble; sniff..visit are said by Squachy.
+
+[boop]
+boop!
+mrrp?
+nose detected!
+tiny beep.
+i boop back.
+that's my snoot.
+
+[pet]
+purrrrr...
+more, please?
+under the chin!
+you may continue.
+five stars.
+that's the spot.
+
+[nap]
+zzz... mice...
+do not disturb.
+catnap loading.
+no thoughts. just cat.
+
+[wake]
+was that breakfast?
+big stretch!
+oh. still here.
+morning already?
+
+[look]
+i found a thing!
+tiny detective.
+what's over there?
+are you watching?
+i'm helping!
+this needs a sniff.
+
+[box]
+cardboard palace.
+i fits!
+room with a view.
+inspection complete.
+best seat in the box.
+
+[hiding]
+nobody's home.
+shh. secret kitten.
+just a box.
+private office.
+
+[swat]
+gotcha!
+mighty paw!
+tag, you're it!
+surprise inspection!
+
+[perch]
+squachy is comfy.
+best seat in the house.
+look, no paws!
+captain of the head.
+
+[held]
+up we go!
+i am cargo.
+gentle paws, please.
+airplane ears!
+hold me close.
+
+[notice]
+did you hear that?
+ears on duty.
+i'll keep watch.
+that looks important.
+my whiskers knew.
+
+[sneak]
+stealth paws.
+just cargo.
+moving very secretly.
+mission: treats.
+
+[shelf]
+gravity did it.
+wasn't me!
+that needed dusting.
+quality control.
+
+# Squachy, when she hides in the box.
+[snake]
+Alley? Alley?! ALLLLEEEY!
+Snake? Is that you?
+That box has paws. I saw nothing.
+
+# Squachy, when she goes to look at a spot in the alley.
+[sniff]
+This needs a closer sniff.
+
+[crate]
+A box outside my box.
+
+[dumpster]
+Queen of the dumpster.
+
+[vent]
+Toasty paws, please.
+
+[door]
+Any snacks in there?
+
+[hatch]
+A cat-sized secret entrance.
+
+[upper shelf]
+I can see the whole shop.
+
+[lower shelf]
+This shelf is mine now.
+
+# Squachy, the first time she explores.
+[visit]
+So this is where Alley lives?

@@ -57,8 +57,14 @@ env.Append(CXXFLAGS=["-fno-threadsafe-statics"])
 def _lto(env, node):
     if not str(node).endswith((".c", ".cpp", ".cc")):
         return node
+    cxx = env["CXXFLAGS"] + ["-flto", "-ffat-lto-objects"]
+    # Alley Cat's cat (src/alley/) is her MeowKit code, written for C++17
+    # (std::clamp, inline variables). Only those files get it; the rest of
+    # the firmware keeps the framework's standard.
+    if "/alley/" in str(node).replace("\\", "/"):
+        cxx = [f for f in cxx if not f.startswith("-std=")] + ["-std=gnu++17"]
     return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects"],
-                      CXXFLAGS=env["CXXFLAGS"] + ["-flto", "-ffat-lto-objects"])
+                      CXXFLAGS=cxx)
 env.AddBuildMiddleware(_lto, "*")
 env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"])
 

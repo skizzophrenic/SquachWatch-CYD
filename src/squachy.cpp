@@ -29,6 +29,7 @@ static inline uint32_t tempo(uint32_t ms) { return ms * s_tempoPct / 100; }
 #include <Arduino.h>
 #include <Preferences.h>
 #include "december.h"
+#include "alley_bg.h"        // the deja vu cat needs her pack on the card
 // -DSQW_SQUACHY_LAPS splits his draw time onto the [frame] line's x slots:
 // x6 tick() before drawBody, x1 drawBody's start, x2 the fur colours, x3 a
 // costume's back layer, x4 the aura, x5 everything from the outline to the
@@ -915,6 +916,9 @@ static int      s_glideW    = 0;
 // the UN-animated base: a tap target that bobbed would move under a finger
 // mid-press. Anything standing ON him needs the opposite.
 static int   s_lastCrownY = 0;
+// Alley Cat's perches (companionAnchors): his painted head and right hand.
+static int s_paintedHeadX = 0, s_socketHeadX = 0, s_socketHeadY = 0;
+static int s_socketHandX = 0, s_socketHandY = 0;
 // Set while drawBody() is drawing somebody who is NOT our Squachy: a visiting
 // peer, the alert screen's cameo, the boot splash's wave. They all go through
 // the same body code, and drawBody() publishes the live crown -- so the last
@@ -990,6 +994,32 @@ static void say(const char* line, uint32_t ms) {
     bubbleUntil = bubbleStart + tempo(ms);
     s_bubbleTone = s_nextTone;
     s_nextTone   = 0;
+}
+
+// Alley Cat's cat (src/alley/alley_cat.cpp), as her MeowKit build has them.
+bool companionAnchors(int& headX, int& headY, int& handX, int& handY) {
+    if (s_lastCx < -5000) return false;
+    headX = s_socketHeadX;
+    headY = s_socketHeadY;
+    handX = s_socketHandX;
+    handY = s_socketHandY;
+    return true;
+}
+
+bool speechActive(uint32_t now) {
+    return bubbleText && int32_t(bubbleUntil - now) > 0;
+}
+
+bool tryCompanionLine(const char* line, uint32_t now) {
+    if (!line || !*line || s_onboardActive || speechActive(now)) return false;
+    // Her lines come off the card into her own buffers, which she reuses
+    // (and which go when she does); the bubble keeps the pointer, so it
+    // gets a copy of its own.
+    static char s_companionLine[48];
+    strncpy(s_companionLine, line, sizeof s_companionLine - 1);
+    s_companionLine[sizeof s_companionLine - 1] = 0;
+    say(s_companionLine, 4200);
+    return true;
 }
 
 void setIdleProvider(IdleProvider fn) { s_idleProvider = fn; }
@@ -1404,6 +1434,7 @@ static const char* const BG_LINES[][3] = {
     // Written anyway: the assert below wants a row, and a placeholder row
     // is how the last set of stale lines got in.
     /* BLACK     */ { "Nothing on the walls today.", "Just us and the dark. Suits me.", "Minimalist phase. It happens." },
+    /* ALLEY     */ { "Rainy alley. The cat was here first.", "That cat has seen things. Respect.", "If it fits, it sits. Same, honestly." },
 };
 static_assert(sizeof(BG_LINES) / sizeof(BG_LINES[0]) == Settings::BACKGROUND_COUNT,
               "BG_LINES must have exactly one row per Settings::Background value -- "
@@ -1417,7 +1448,7 @@ static_assert(sizeof(BG_LINES) / sizeof(BG_LINES[0]) == Settings::BACKGROUND_COU
 // brings one up it is a nudge, the second is clearer, and from then on he just
 // tells you what to do. Counted in RAM, so a reboot starts the nudges over,
 // which is right for somebody who has not been paying attention.
-enum Egg : uint8_t { EGG_WOLF, EGG_CHROME, EGG_PET, EGG_EYE, EGG_PARKA, EGG_YZZERD, EGG_O9K, EGG_REEK, EGG_GLYPH, EGG_TOASTY, EGG_IGLOO, EGG_N };
+enum Egg : uint8_t { EGG_WOLF, EGG_CHROME, EGG_PET, EGG_EYE, EGG_PARKA, EGG_YZZERD, EGG_O9K, EGG_REEK, EGG_GLYPH, EGG_TOASTY, EGG_IGLOO, EGG_ALLEY, EGG_N };
 static const char* const HINTS[EGG_N][3] = {
     /* FIRE: five taps on the moon */
     { "That moon's got a werewolf look to it.",
@@ -1463,6 +1494,10 @@ static const char* const HINTS[EGG_N][3] = {
     { "Somebody lives in that igloo.",
       "Two eyes in that igloo door. Saw 'em.",
       "Knock on the igloo three times!" },
+    /* DIGITAL: Neo's deja vu cat (in TH3 0N3, ALLEY CAT's pack on the card), tapped on both walks */
+    { "Ever see the same black cat twice?",
+      "In the long coat, a black cat walks by. Twice.",
+      "Wear TH3 0N3. Tap the black cat, then tap her again!" },
 };
 static uint8_t s_hintSaid[EGG_N] = {};
 
@@ -1482,6 +1517,7 @@ static bool eggLocked(uint8_t e) {
         case EGG_GLYPH:  return !outfitUnlocked((uint8_t)OutfitId::TH3_0N3);
         case EGG_TOASTY: return !s_toasterUnlocked;
         case EGG_IGLOO:  return !s_meatyUnlocked;
+        case EGG_ALLEY:  return s_th3Unlocked && AlleyBg::ready() && !Settings::alleyUnlocked();
         default:         return false;
     }
 }
@@ -1496,7 +1532,7 @@ static uint8_t eggsHere(uint8_t out[3]) {
         case Settings::Background::STARFIELD: add(EGG_EYE); break;
         case Settings::Background::SNOWFALL:  add(EGG_PARKA); add(EGG_IGLOO); break;
         case Settings::Background::TERMINAL:  add(EGG_YZZERD); break;
-        case Settings::Background::DIGITAL:   add(EGG_GLYPH); break;
+        case Settings::Background::DIGITAL:   add(EGG_GLYPH); add(EGG_ALLEY); break;
         default: break;
     }
     // The one that lives in no background: the aura is the place.
@@ -2779,10 +2815,13 @@ bool consumePetUnlockCard() {
     return true;
 }
 
+// ALLEY CAT can be out: earned (Neo's deja vu cat) and her pack on the card.
+static bool alleyCatOut() { return Settings::alleyUnlocked() && AlleyBg::ready(); }
+
 bool petUnlocked() { ensurePrefsLoaded(); return s_petUnlocked; }
 bool clippyUnlocked() { ensurePrefsLoaded(); return s_clippyUnlocked; }
 bool toasterUnlocked() { ensurePrefsLoaded(); return s_toasterUnlocked; }
-bool anyPetUnlocked() { ensurePrefsLoaded(); return s_petUnlocked || s_clippyUnlocked || s_toasterUnlocked || s_ballUnlocked || s_meatyUnlocked || s_mothmanUnlocked; }
+bool anyPetUnlocked() { ensurePrefsLoaded(); return s_petUnlocked || s_clippyUnlocked || s_toasterUnlocked || s_ballUnlocked || s_meatyUnlocked || s_mothmanUnlocked || alleyCatOut(); }
 bool meatyUnlocked() { ensurePrefsLoaded(); return s_meatyUnlocked; }
 bool ballUnlocked() { ensurePrefsLoaded(); return s_ballUnlocked; }
 bool ballPetOn() { ensurePrefsLoaded(); return s_ballUnlocked && (PetId)s_petSel == PetId::BALL && !s_jailLeft; }
@@ -2804,6 +2843,7 @@ static bool petOutNow() {
     if (p == PetId::BALL)    return s_ballUnlocked;
     if (p == PetId::MEATY) return s_meatyUnlocked;
     if (p == PetId::MOTHMAN) return s_mothmanUnlocked;
+    if (p == PetId::ALLEY_CAT) return alleyCatOut();
     return false;
 }
 
@@ -2914,6 +2954,14 @@ void unlockMeaty(const char* why) {
 
 const char* takeMeatyIntro() { const char* w = s_meatyIntro; s_meatyIntro = nullptr; return w; }
 
+// The console's ALLEY: earn her and put her out, for the bench.
+void chooseAlleyCat() {
+    ensurePrefsLoaded();
+    Settings::unlockAlley();
+    s_petSel = (uint8_t)PetId::ALLEY_CAT;
+    s_petPrefs.putUChar("petSel", s_petSel);
+}
+
 void relockMeaty() {
     ensurePrefsLoaded();
     s_meatyUnlocked = false;
@@ -2978,7 +3026,12 @@ bool petEnabled()  { ensurePrefsLoaded(); return s_petSel != 0;  }
 
 PetId petChoice() {
     ensurePrefsLoaded();
-    return (s_petSel < (uint8_t)PetId::COUNT) ? (PetId)s_petSel : PetId::OFF;
+    const PetId p = (s_petSel < (uint8_t)PetId::COUNT) ? (PetId)s_petSel : PetId::OFF;
+    // ALLEY CAT lives on the card. Started without it (or it was pulled, or
+    // her pack went bad): the stock pet stands in, if earned, and nothing
+    // is saved, so she is back the next time the card is.
+    if (p == PetId::ALLEY_CAT && !alleyCatOut()) return s_petUnlocked ? PetId::SHAGGY : PetId::OFF;
+    return p;
 }
 
 const char* petName() {
@@ -2990,6 +3043,7 @@ const char* petName() {
         case PetId::BALL:   return "BALL & CHAIN";
         case PetId::MEATY: return "M3@ty";
         case PetId::MOTHMAN: return "MOTHMAN";
+        case PetId::ALLEY_CAT: return "ALLEY CAT";
         default:            return "OFF";
     }
 }
@@ -2997,6 +3051,8 @@ const char* petName() {
 void cyclePet() {
     ensurePrefsLoaded();
     if (jailed()) return;
+    // From the stand-in the row shows while her card is out, not from her.
+    s_petSel = (uint8_t)petChoice();
     // Round to the next one that is earned: SHAGGY and the yeti come together,
     // C1iPPY and T0@$TY each on their own.
     for (uint8_t k = 0; k < (uint8_t)PetId::COUNT; k++) {
@@ -7467,7 +7523,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // while the head moved would read as detached.
     const int hh = hy + s_headDrop + actHead;
     // Only our own Squachy says where his head is -- see s_cameo.
-    if (!s_cameo) s_lastCrownY = hh;
+    if (!s_cameo) { s_lastCrownY = hh; s_paintedHeadX = cx2; }
 
     // PARKA recolours his fur orange so the coat's sleeves and legs need no
     // repainting -- but that recolour must stop at his neck. His HEAD is his
@@ -9298,6 +9354,10 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     SQ_LAP(X6);
     // Walking it off looks like walking, where he has nothing else on.
     drawBody(t, bodyCx, hy, headTopY, now, (gliding && mood == Mood::IDLE) ? Mood::WALK : mood, scale);
+    s_socketHeadX = s_paintedHeadX;
+    s_socketHeadY = s_lastCrownY - (int)(scale * 5.0f);
+    s_socketHandX = s_armR1x;
+    s_socketHandY = s_armR1y;
     s_actReact   = -1;
     if (now < s_petFxUntil) drawHeartFx(t, bodyCx, headTopY, now);
     if (scanningFx) drawScanFx(t, bodyCx, headTopY, now, scale);

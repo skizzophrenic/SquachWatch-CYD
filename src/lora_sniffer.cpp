@@ -31,6 +31,7 @@
 #include "lora_myname.h"
 #include "lora_dm.h"
 #include "lora_mcdm.h"
+#include "lora_chat_store.h"
 #include "squachy.h"
 #include "clock.h"
 #include <Preferences.h>
@@ -518,6 +519,102 @@ static void namesSave(uint32_t now) {
     free(buf);
 }
 
+// ---- the chats, kept across a restart (include/lora_chat_store.h) ------------
+// The T-Deck's message ring goes to flash 30 quiet seconds after it changes,
+// at most once every five minutes, one sector per loop pass. It comes back
+// at boot before the radio task exists, so the very first frame lands on top
+// of it. SAVE CHATS (LORA SETTINGS) off: nothing is read or written, and
+// turning it off erases what is there.
+#if SQW_CHAT_SAVE
+static const uint32_t CHAT_QUIET_MS = 30000u;
+static const uint32_t CHAT_GAP_MS   = 300000u;
+static uint8_t*       s_chatBuf = nullptr;      // the copy being written, PSRAM
+static uint32_t       s_chatSavedRev = 0;       // Msgs::rev() that flash holds
+static uint32_t       s_chatWriteRev = 0;       // ...and the one being written
+static uint32_t       s_chatSeenRev = 0, s_chatChangedAt = 0, s_chatSavedAt = 0;
+static bool           s_chatDated = false;      // restored rows given their ages
+
+static void chatStop() {
+    ChatStore::abort();
+    free(s_chatBuf);
+    s_chatBuf = nullptr;
+}
+
+static void chatRestore() {
+    if (Settings::loraSaveChats() && Msgs::ready() && ChatStore::available()) {
+        const size_t cap = Msgs::saveBytesMax();
+        uint8_t* buf = (uint8_t*)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+        if (buf) {
+            const size_t n = ChatStore::restore(buf, cap);
+            if (n && Msgs::load(buf, n)) Serial.printf("[chats] %u messages back from flash\n", (unsigned)Msgs::count());
+            else if (n)                  Serial.println("[chats] the saved copy is from another build: not loaded");
+            free(buf);
+        }
+    }
+    s_chatSavedRev = s_chatSeenRev = Msgs::rev();
+}
+
+static void chatSave(uint32_t now) {
+    if (ChatStore::busy()) {
+        if (ChatStore::step()) {
+            s_chatSavedRev = s_chatWriteRev;
+            Serial.printf("[chats] %u messages saved\n", (unsigned)Msgs::count());
+        }
+        if (!ChatStore::busy()) { free(s_chatBuf); s_chatBuf = nullptr; s_chatSavedAt = now ? now : 1; }
+        return;
+    }
+    // The clock arrived (GPS, WiFi): restored rows learn how old they are.
+    if (!s_chatDated && Clock::trusted()) {
+        s_chatDated = true;
+        if (Msgs::restored() && xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) == pdTRUE) {
+            Msgs::dateRestored(Clock::nowEpoch(), now);
+            xSemaphoreGive(s_lock);
+        } else if (Msgs::restored()) s_chatDated = false;      // try again next pass
+    }
+    if (!Settings::loraSaveChats()) return;
+    const uint32_t r = Msgs::rev();         // one aligned word: read without the lock
+    if (r != s_chatSeenRev) { s_chatSeenRev = r; s_chatChangedAt = now; }
+    if (r == s_chatSavedRev || now - s_chatChangedAt < CHAT_QUIET_MS) return;
+    if (s_chatSavedAt && now - s_chatSavedAt < CHAT_GAP_MS) return;
+    const size_t cap = Msgs::saveBytesMax();
+    s_chatBuf = (uint8_t*)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    if (!s_chatBuf) return;
+    size_t n = 0;
+    // Messages are written on the radio task inside this lock; the copy is
+    // a memcpy of at most 72 kB, and the slow part runs on that copy.
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) == pdTRUE) {
+        n = Msgs::save(s_chatBuf, cap);
+        s_chatWriteRev = Msgs::rev();
+        xSemaphoreGive(s_lock);
+    }
+    if (!n || !ChatStore::begin(s_chatBuf, n)) { free(s_chatBuf); s_chatBuf = nullptr; }
+}
+#endif
+
+bool chatsSaveSupported() {
+#if SQW_CHAT_SAVE
+    return ChatStore::available();
+#else
+    return false;
+#endif
+}
+
+void wipeSavedChats() {
+#if SQW_CHAT_SAVE
+    chatStop();
+    ChatStore::wipe();
+    s_chatSavedRev = s_chatSeenRev = Msgs::rev();
+#endif
+}
+
+void saveChatsChanged() {
+#if SQW_CHAT_SAVE
+    if (!Settings::loraSaveChats()) { wipeSavedChats(); return; }
+    s_chatSavedRev = Msgs::rev() - 1;        // differs: saved after the quiet wait
+    s_chatSavedAt = 0;
+#endif
+}
+
 // ---- Meshtastic direct messages (Lora::Dm) -----------------------------------
 // Our X25519 key pair is made once, on the first boot that has a radio, and
 // kept in the 'loradm' NVS namespace: a node whose key changed is a stranger
@@ -668,6 +765,8 @@ void clearChats() {
     if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) != pdTRUE) return;
     Msgs::clear();
     xSemaphoreGive(s_lock);
+    // The flash copy too: cleared means gone, not gone until the next restart.
+    wipeSavedChats();
     Serial.println("[lora] chats cleared");
 }
 void forgetNames() {
@@ -750,6 +849,9 @@ bool begin() {
         if (mem && Msgs::begin(mem, want)) msgBytes = want;
         else if (mem)                      free(mem);
     }
+#if SQW_CHAT_SAVE
+    chatRestore();
+#endif
 
     // The survey's default: everything in the module's own band. The 433
     // rows are one command away for whoever wants to know what leaks in.
@@ -777,7 +879,7 @@ bool begin() {
 #if defined(LORA_PROBE)
     s_mode = Mode::FOCUS;   // the bench parks; the survey is for the field
 #endif
-#if defined(TWATCH_S3) || defined(TDECK_PLUS)
+#if defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     // The watch (and the T-Deck) has no sysop screen: its one knob is which networks.
     applyListen(Settings::loraListen());
 #endif
@@ -859,6 +961,9 @@ static void enrichScan(uint32_t now) {
 void tick(uint32_t now) {
     if (!s_present) return;
     namesSave(now);
+#if SQW_CHAT_SAVE
+    chatSave(now);
+#endif
     dmKeysSave(now);
     mcSave(now);
     dmTick(now);
@@ -927,7 +1032,22 @@ void setMode(Mode m) { if (m == Mode::SWEEP) { memset(s_specLive, 0, sizeof s_sp
 // nothing is chosen or this band plan has no such row), for MeshCore the
 // regional preset, the first in the table. Every listen and every send goes
 // through here, so the choice reaches the BOTH hop on the T-Deck too.
+// CUSTOM on LORA SETTINGS moves both to a frequency of the user's own: the
+// "MT CUSTOM" / "MC CUSTOM" rows (Lora::setCustom), made fresh from the
+// settings on every applyListen.
+static void customFromSettings() {
+    Custom c;
+    char why[40];
+    if (!parseCustom(Settings::loraCustom(), c, why, sizeof why)) {
+        // Saved under another band plan, most likely: off, and said why.
+        if (Settings::loraCustom()[0]) Serial.printf("[lora] CUSTOM \"%s\" not used: %s\n", Settings::loraCustom(), why);
+        c = Custom{ 0, 0, 0, 0 };
+    }
+    setCustom(c, Settings::loraMtPreset());
+}
 static bool meshProfile(Proto want, uint8_t& idx) {
+    const int16_t cu = customRow(want);
+    if (cu >= 0) { idx = (uint8_t)cu; return true; }
     const int16_t i = meshPresetFind(want, want == Proto::MESHTASTIC ? Settings::loraMtPreset() : nullptr);
     if (i < 0) return false;
     idx = (uint8_t)i;
@@ -937,7 +1057,9 @@ static bool meshProfile(Proto want, uint8_t& idx) {
 // ("MT MediumFast" -> "MediumFast"), which is what a stock node's default
 // channel is called and what its one-byte hash is taken over.
 static const char* presetChannel(const Profile& prof) {
-    return strncmp(prof.name, "MT ", 3) == 0 ? prof.name + 3 : "LongFast";
+    // MT CUSTOM is its preset moved: the channel is still the preset's.
+    const Profile& b = customBase(prof);
+    return strncmp(b.name, "MT ", 3) == 0 ? b.name + 3 : "LongFast";
 }
 
 // The preset's own channel as a Channel: its name, the published default
@@ -974,7 +1096,11 @@ static uint16_t meshtasticFrame(uint8_t port, const uint8_t* payload, size_t ple
 // (LoraRadio::transmit clamps there too), so that is the ceiling. The duty
 // cycle is the operator's to keep: chat text and the occasional NodeInfo stay
 // far under 10 %, a flood of DMs would not.
+#if defined(WIO_TRACKER_L2_PRO)
+static const int8_t EU_MESH_DBM_MAX = 14;  // Seeed Wio Tracker L2 Pro EU868 specification
+#else
 static const int8_t EU_MESH_DBM_MAX = 22;
+#endif
 
 // The sniffer parked, the preset applied, the frame out, and back to whatever
 // the radio was doing.
@@ -1267,6 +1393,7 @@ static bool wanProfile(uint8_t& idx) {
 }
 
 void applyListen(uint8_t listen) {
+    customFromSettings();
     uint8_t mt = 0, mc = 0;
     const bool haveMt = meshProfile(Proto::MESHTASTIC, mt);
     const bool haveMc = meshProfile(Proto::MESHCORE, mc);
@@ -1287,7 +1414,7 @@ void applyListen(uint8_t listen) {
             // tens of milliseconds, far inside either network's preamble.
             s_survey = (haveMt ? (1ull << mt) : 0) | (haveMc ? (1ull << mc) : 0);
             s_noLinger = true;
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
             // The T-Deck parks on the short preamble and looks in on the long
             // one: see homeAndPeek().
             if (haveMt && haveMc) {
@@ -1300,6 +1427,12 @@ void applyListen(uint8_t listen) {
             break;
     }
     Serial.printf("[lora] listening: %s\n", listen == 0 ? "off" : listen == 1 ? "Meshtastic" : listen == 2 ? "MeshCore" : listen == 4 ? "LoRaWAN downlinks" : "Meshtastic and MeshCore in turn");
+    if (customOn() && listen != 0 && listen != 4) {
+        const Profile& p = profile(haveMt ? mt : mc);
+        char mhz[12], bw[8];
+        formatMHz(p.freqHz, mhz, sizeof mhz); formatBw(p.bwKhz10, bw, sizeof bw);
+        Serial.printf("[lora] CUSTOM: %s MHz, BW %s, SF%u, CR 4/%u\n", mhz, bw, (unsigned)p.sf, (unsigned)p.cr);
+    }
 }
 
 uint16_t rssiTrail(int8_t* out, uint16_t cap) {
@@ -1450,6 +1583,7 @@ bool surveyDropRun(uint8_t i) {
 
 uint16_t msgCount()   { return Msgs::count(); }
 uint32_t msgDropped() { return Msgs::dropped(); }
+uint16_t msgRestored() { return Msgs::restored(); }
 bool msgAt(uint16_t i, Msgs::Msg& out) {
     if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) != pdTRUE) { memset(&out, 0, sizeof out); return false; }
     const bool ok = Msgs::at(i, out);
@@ -2264,6 +2398,23 @@ static bool surveyConsole(const char* rest) {
 static bool msgsConsole(const char* rest) {
     while (*rest == ' ') rest++;
     const uint32_t now = millis();
+    // LORA MSGS BENCH <text>: a line in the ring as if it had been heard, for
+    // testing SAVE CHATS on a quiet band. Nothing is transmitted. "BENCH" is
+    // the sender so it cannot pass for anyone's real message.
+    // LORA MSGS CLEAR: CLEAR CHATS from the console, saved copy and all.
+    if (strcasecmp(rest, "CLEAR") == 0) { clearChats(); return true; }
+    if (strncasecmp(rest, "BENCH ", 6) == 0 && rest[6]) {
+        Packet pk;
+        memset(&pk, 0, sizeof pk);
+        pk.ms = now;
+        pk.epoch = Clock::trusted() ? Clock::nowEpoch() : 0;
+        pk.rssi = -99;
+        if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) != pdTRUE) return true;
+        Msgs::note(Proto::MESHCORE, 0, MeshCore::TYPE_GRP_TXT, "BENCH", 0, rest + 6, pk, now, true, 0);
+        xSemaphoreGive(s_lock);
+        Serial.printf("[lora] bench line added, not sent: %s\n", rest + 6);
+        return true;
+    }
     const bool byRow = *rest != '\0';
     Proto want = Proto::UNKNOWN;
     uint8_t wantIdx = 0;
@@ -2429,6 +2580,20 @@ bool console(const char* line) {
                           (p.flags & PF_INVERT) ? " iq-inv" : "", (p.flags & PF_IMPLICIT) ? " implicit" : "",
                           (unsigned)s_stats.byProfile[i < 64 ? i : 0]);
         }
+        return true;
+    }
+    // LORA CUSTOM 915.0 [BW SF CR] / LORA CUSTOM OFF: LORA SETTINGS' CUSTOM
+    // from the bench.
+    if (strncasecmp(a, "CUSTOM", 6) == 0 && (a[6] == '\0' || a[6] == ' ')) {
+        const char* v = a + 6;
+        while (*v == ' ') v++;
+        if (!*v) { Serial.printf("[lora] CUSTOM %s\n", Settings::loraCustom()[0] ? Settings::loraCustom() : "off"); return true; }
+        if (strcasecmp(v, "OFF") == 0) v = "";
+        Custom c; char why[40];
+        if (!parseCustom(v, c, why, sizeof why)) { Serial.printf("[lora] CUSTOM: %s\n", why); return true; }
+        Settings::setLoraCustom(v);
+        applyListen(Settings::loraListen());
+        if (!*v) Serial.println("[lora] CUSTOM off: the band plan's own frequencies");
         return true;
     }
     if (strncasecmp(a, "FOCUS", 5) == 0) {

@@ -5,12 +5,13 @@
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
 #include "sd_row.h"
 #include "clock.h"
+#include "alley_bg.h"
 #if defined(CYD_GPS)
 #include "gnss.h"
 #endif
 #include <SD.h>
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT)
-// The Freenove S3's slot (and the MeowKit's) is wired for SDMMC, not SPI: every card call in this
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
+// The Freenove S3's slot (and the MeowKit's and the Wio's) is wired for SDMMC, not SPI: every card call in this
 // file goes through CARD, which is SD_MMC there and SD everywhere else. Both
 // are an fs::FS, so open/remove/cardSize read the same either way.
 #include <SD_MMC.h>
@@ -97,6 +98,8 @@ bool SdLog::begin() {
     // D0 21 (the maker's pin map). 1-bit only, so no 4-bit try first.
     SD_MMC.setPins(47, 48, 21);
     if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
+#elif defined(WIO_TRACKER_L2_PRO)
+    if (!SD_MMC.setPins(2, 3, 1) || !SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
 #elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
     // SDMMC on the S3's GPIO matrix. Pins from Freenove's own SDMMC sketch and
     // the schematic: CLK 38, CMD 40, D0 39, D1 41, D2 48, D3 47 on the 2.8",
@@ -197,7 +200,22 @@ bool SdLog::begin() {
     // -- SD.begin()'s internal default-pin fallback happens to match
     // this board's real wiring too, but stay explicit for clarity.
     SPI.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
+#if SQW_ART_PACK
+    // 20 MHz where the card has this bus to itself, for ALLEY CAT: its
+    // picture is read off the card every frame, 61,440 bytes, which took
+    // 139 ms at 4 MHz and 38 ms at 20 (soak board, 2026-12-05; asking for
+    // more than 20 changed nothing). A card that will not start that fast
+    // gets the old 4 MHz, and the log says which it got.
+    bool mounted = SD.begin(SD_CS_PIN, SPI, 20000000, "/sd", SD_MAX_FILES);
+    if (!mounted) {
+        SD.end();
+        mounted = SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES);
+        if (mounted) Serial.println("[sd] the card would not run at 20 MHz; mounted at 4");
+    }
+    if (!mounted) {
+#else
     if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
+#endif
 #endif
         // Said out loud either way: a board with no card, or a card on the
         // wrong pins, ran exactly like one that was logging, and the only
@@ -209,6 +227,7 @@ bool SdLog::begin() {
     Serial.printf("[sd] card mounted: %llu MB\n", (unsigned long long)(CARD.cardSize() >> 20));
     _ready = true;
     openDaily();
+    AlleyBg::cardMounted();   // an art pack on the card (ALLEY CAT)
     return true;
 }
 
@@ -218,7 +237,7 @@ void SdLog::openDaily() {
     // gets the nodate file, because its date can be days behind.
     _day = Clock::trusted() ? Clock::localDay() : 0;
     SdRow::fileName(_filename, sizeof(_filename), _day);
-#if defined(NM_CYD_C5)
+#if defined(NM_CYD_C5) || defined(WIO_TRACKER_L2_PRO)
     // Say what is already on the card for today. Mounting proves the card
     // answers; it does not prove a single row ever reached it, and until this
     // line existed the only way to tell the two apart was to pull the card.
@@ -289,6 +308,7 @@ void SdLog::logEvent(const Detection& d) {
 
 void SdLog::release() {
     if (!_ready) return;
+    AlleyBg::cardGone();
     FramePush::busLock();
     CARD.end();
     FramePush::busUnlock();

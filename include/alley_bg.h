@@ -1,0 +1,73 @@
+#pragma once
+// ALLEY CAT: Alley Cat's alley and her cat, from the SD card. The cat herself
+// (src/alley/, her code from the MeowKit) is the ALLEY CAT pet; this file is
+// the card side: finding the pack, the picture, and painting her frames.
+//
+// The picture (her rainy alley, 320x192) and the cat (64 poses, 48x48) come
+// from ALLEYCAT.PAK on the card -- 209 KB that the firmware never carries.
+// tools/make_pack.py builds the file from packs/alleycat/*.png. Pixel art by
+// Alley Cat, used with her permission.
+//
+// A 2.8in CYD has no PSRAM and about 14 KB in its largest free block, so the
+// picture is never held in memory: every frame reads it from the card straight
+// into the screen buffer (61,440 bytes, 38 ms at 20 MHz, measured on the soak
+// board 2026-12-05), then the cat is drawn over it and Squachy over both.
+//
+// Only where that works: a 320x240 8-bit frame on a board whose card has a bus
+// of its own (the #else branch of SdLog::begin()). The emulator plays the
+// 2.8in, so it has it too, reading the pack from packs/alleycat/ (or
+// SQUACH_PACK) and in the browser from what the page hands it.
+#include <stdint.h>
+#include <stddef.h>
+
+class TFT_eSPI;
+
+#if !defined(ARDUINO_ARCH_ESP32)
+  #if !defined(TDECK_PLUS) && !defined(TWATCH_S3) && !defined(CARDPUTER_ADV) && !defined(SQW_S3) && !defined(TAB5)
+    #define SQW_ART_PACK 1
+  #endif
+#elif defined(CYD) && !defined(CYD35) && !defined(NM_CYD_C5) && !defined(WS_C5_35) && \
+      !defined(WAVESHARE_C5) && !defined(CROWPANEL7) && !defined(AWOK)
+  #define SQW_ART_PACK 1
+#endif
+#ifndef SQW_ART_PACK
+  #define SQW_ART_PACK 0
+#endif
+
+namespace AlleyBg {
+    // The card was mounted: look for the pack and check it end to end.
+    // SdLog::begin() calls it; it says what it found on the console.
+    void cardMounted();
+    // The card was let go (HUMAN SENSING borrows its memory) or is gone.
+    void cardGone();
+    // A good pack is on the card.
+    bool ready();
+    // Her alley alone into rows [yTop, yBottom) of t, stretched over rows
+    // 0..yBottom (behind menus, and while the card is in but ALLEY CAT mode
+    // is not drawing the main screen). False when it could not -- no pack, a
+    // read that failed, a frame that is not 320x240 8-bit -- and the caller
+    // draws another background instead.
+    bool draw(TFT_eSPI& t, uint32_t now, int yTop, int yBottom);
+    // Her scene the way her alley_scene.cpp lays it out: the picture's 192
+    // rows stretched over screen rows 0..floor, so her anchors (the crate,
+    // the dumpster, the door) land where her numbers say; below the floor
+    // the ground carries on mirrored. Clipped to [yTop, yBottom).
+    bool drawScene(TFT_eSPI& t, int yTop, int yBottom, int floor);
+    // One of her frames (0-63, packs/alleycat/cat.png) scaled to `size`
+    // pixels of 48, centred on feetX with its lowest visible row on feetY,
+    // mirrored if asked -- her AlleyCat::paint(), reading the card instead
+    // of flash. The painted box comes back in left/top/right/bottom.
+    bool paint(TFT_eSPI& t, uint8_t frame, int feetX, int feetY, int size, bool mirror,
+               int yTop, int yBottom, int& left, int& top, int& right, int& bottom);
+    // Done reading for this frame: lets go of the file (the card has two
+    // slots and the log needs one).
+    void endFrame();
+    // Her words (packs/alleycat/lines.txt, carried in the pack): how many
+    // lines group `group` has (0 for a pack from before there were words),
+    // and line `i` of it into out (NUL-ended, cut to fit). Read off the card
+    // each time she speaks; nothing is kept in memory.
+    uint8_t lineCount(uint8_t group);
+    bool line(uint8_t group, uint8_t i, char* out, size_t n);
+    // The emulator: the pack's bytes, from a file or from the web page.
+    bool loadFromMemory(const uint8_t* data, size_t len);
+}
