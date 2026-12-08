@@ -84,6 +84,7 @@ int main() {
     for (uint8_t v = 0; v < Settings::BACKGROUND_COUNT; v++) {
         if (v == (uint8_t)Background::TUNNEL) continue;
         if (v == (uint8_t)Background::BLACK)  continue;   // gated on boring mode
+        if (v == (uint8_t)Background::ALLEY)  continue;   // ALLEY CAT's pet brings it, never a save
         Preferences p;
         p.begin("settings", false);
         p.putUChar("bg", v);

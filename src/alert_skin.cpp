@@ -55,10 +55,19 @@ static int luma(uint16_t c) { const int r = (c >> 11) * 255 / 31, g = ((c >> 5) 
 static uint16_t inkOn(uint16_t face) { return luma(face) > 150 ? P.night : P.pale; }
 
 // ---- lookup tables over the 256 colours of an 8-bit frame ----------------------------
-static uint8_t L_frost[256], L_sheen[256], L_smoke[256], L_scan[256];
+// The four tables live in the shared draw scratch (theme.h, scratchClaim),
+// 1 KB that used to be the skins' own for good. The card's text rows borrow
+// the same block mid-frame, so the tables are rebuilt whenever something
+// else has held it since: a thousand colour mixes, well under a millisecond.
+static uint8_t *L_frost, *L_sheen, *L_smoke, *L_scan;
 static uint8_t s_lutsFor = 0xFF;
+static const char s_lutTag = 0;
 static void buildLuts() {
-    if (s_lutsFor == s_rolesFor) return;
+    static_assert(4 * 256 <= Theme::SCRATCH_BYTES, "the tables fit the scratch");
+    const bool held = Theme::scratchHolder() == &s_lutTag;
+    uint8_t* base = Theme::scratchClaim(&s_lutTag);
+    L_frost = base; L_sheen = base + 256; L_smoke = base + 512; L_scan = base + 768;
+    if (held && s_lutsFor == s_rolesFor) return;
     s_lutsFor = s_rolesFor;
     for (int i = 0; i < 256; i++) {
         const uint16_t c = from332((uint8_t)i);
@@ -967,7 +976,7 @@ static void sTerm(SC& s, const Card& c, const Clk& ck, bool) {
     const bool caught = c.queue && ck.qa < 100000;
     if (caught) { char nc[40]; snprintf(nc, sizeof nc, "> %u more waiting", (unsigned)c.queue); put(2, 21, nc, hi); }
     const int cr = caught ? 22 : 21;
-    if (row(cr)) { s.text(cx6(2), ry8(cr), ">", fg); if ((ck.amb / 500) % 2) s.fillRect(cx6(4), ry8(cr), 5, 7, fg); }
+    if (row(cr)) s.text(cx6(2), ry8(cr), ">", fg);   // the prompt, no blinking box after it (2026-11-29)
     // buttons: boxed labels, the hotkey in brackets
     float col = 1;
     for (int i = 0; i < 5; i++) {

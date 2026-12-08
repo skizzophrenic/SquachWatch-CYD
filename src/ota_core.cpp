@@ -159,7 +159,17 @@ const char* failWords(Fail f) {
         case Fail::CANCELLED:       return "Cancelled. Your current version is untouched.";
         case Fail::LOST_CONNECTION: return "The browser disconnected. Your current version is untouched. Try again closer to the board.";
         case Fail::BAD_CODE:        return "The wrong code was entered three times. Start again for a new code.";
-        case Fail::TOO_BIG:         return "That firmware is too big for this board. Nothing was changed.";
+        case Fail::TOO_BIG:
+#if defined(SQW_FLASH_8MB)
+            // The StickS3 and Cardputer ADV moved to 3.5 MB slots
+            // (partitions_ota_8mb.csv) on 2026-12-02. One still on the CYDs'
+            // 1.9 MB slots can only get them from a USB install: a partition
+            // table never changes over the air. Under 96 characters, so the
+            // Bluetooth reply carries all of it to the browser.
+            if (maxImageSize() && maxImageSize() < 0x300000)
+                return "Bigger updates need one USB install from squachwatch.com. Nothing was changed.";
+#endif
+            return "That firmware is too big for this board. Nothing was changed.";
         case Fail::NOT_FIRMWARE:    return "That file is not firmware. Nothing was changed.";
         case Fail::WRITE_ERROR:     return "Could not write to the board's memory. Your current version is untouched.";
         case Fail::BAD_SIGNATURE:   return "Not an official build for this board, so it was refused. Your current version is untouched.";

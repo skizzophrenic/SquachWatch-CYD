@@ -49,6 +49,12 @@ constexpr int BAND_BOTTOM_INSET = 26 + 6 + 6;
 // four-row letters-only board.
 uint8_t layout(int w, int bandTop, int bandBottom, Key out[KEY_N], bool message = false);
 
+// The one set of KEY_N key rectangles on the board. The phone screen's
+// QWERTY and the WiFi password keyboard both lay their keys out here: one
+// keyboard is ever on screen, and each lays out again when it draws, so
+// they need not each keep 480 bytes of their own.
+Key* keyStore();
+
 // The key nearest (x, y), measured to its RECTANGLE rather than its centre.
 //
 // That distinction is the fix for a real bug. Inside a key the distance is

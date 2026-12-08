@@ -36,6 +36,7 @@ void consoleFrameShot();     // main.cpp: SENSE SHOT
 #endif
 #include "lora_sniffer.h" // LORA ..., the radio (a no-op on a board without one)
 #include "tag_ring.h"     // RING NAME <text>, for the bench
+#include "art_packs.h"    // PACK LS / PACK PUT, from the flasher page
 
 // RUNTIME: main.cpp lists how long the last few boots ran.
 volatile bool g_consoleRuntime = false;
@@ -83,6 +84,7 @@ extern volatile bool g_consoleToaster;
 extern volatile bool g_consoleBall;
 extern volatile bool g_consoleRing;
 extern volatile bool g_consoleMeaty;
+extern volatile bool g_consoleAlley;
 extern volatile bool g_consolePet;
 extern volatile bool g_consoleJail;
 extern volatile bool g_consoleFree;
@@ -121,7 +123,7 @@ extern volatile bool g_consoleBattLog;
 extern volatile int8_t g_consoleSound;
 extern volatile bool g_consoleScreen;
 extern volatile int8_t g_consoleLoraSet;   // main.cpp: LORASET, the T-Deck's LORA SETTINGS from the bench
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
 extern volatile bool g_consolePowerOff;   // main.cpp: POWER OFF, the Freenove boards' deep sleep
 extern volatile bool g_consoleNapTest;       // main.cpp: NAPTEST, POWER OFF that wakes itself 3 s later
 extern volatile bool g_consolePowerLog;   // main.cpp: POWERLOG, the power diary
@@ -676,6 +678,17 @@ void pollSerial() {
         if (strcasecmp(line, "WIFI ADD") == 0)    { g_senseConsole = 8; continue; }   // the add-a-network screen (its scan), for the bench
         if (strncasecmp(line, "SENSE ", 6) == 0) { ::senseCydCommand(line + 6); continue; }
 #endif
+        // Art packs onto the card, from the flasher page (include/art_packs.h).
+        // PUT takes over the port until the file is in, so it runs here and
+        // not on a flag for later: the file's bytes are next in line.
+        if (strcasecmp(line, "PACK LS") == 0) { ArtPacks::list(); continue; }
+        if (strncasecmp(line, "PACK PUT ", 9) == 0) {
+            char name[12] = {0};
+            unsigned long size = 0, crc = 0;
+            if (sscanf(line + 9, "%11s %lu %lx", name, &size, &crc) == 3) ArtPacks::put(name, (uint32_t)size, (uint32_t)crc);
+            else Serial.println("[pack] put failed: PACK PUT <NAME> <size> <crc hex>");
+            continue;
+        }
         if (strcasecmp(line, "INVERT") == 0) { g_consoleInvert = true; continue; }
         if (strcasecmp(line, "ADC") == 0)    { g_consoleAdc = true; continue; }
         if (strcasecmp(line, "XYZZY") == 0)  { g_consoleXyzzy = true; continue; }
@@ -756,6 +769,7 @@ void pollSerial() {
         }
         // MEATY unlocks him; MEATY IGLOO / DOG / SHAKE / SPLIT / DANCE, his shapes on demand.
         if (strcasecmp(line, "MEATY") == 0) { g_consoleMeaty = true; continue; }
+        if (strcasecmp(line, "ALLEY") == 0) { g_consoleAlley = true; continue; }
         if (strncasecmp(line, "MEATY ", 8) == 0) {
             const char* w = line + 8;
             // MEATY LOCK: take him back, so the igloo can be knocked on again.
@@ -806,7 +820,7 @@ void pollSerial() {
         if (strcasecmp(line, "LORASET DET") == 0)  { g_consoleLoraSet = 1; continue; }
         if (strcasecmp(line, "LORASET HOME") == 0) { g_consoleLoraSet = 2; continue; }
         if (strcasecmp(line, "LORASET PRESET") == 0) { g_consoleLoraSet = 3; continue; }   // the next Meshtastic preset
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
         if (strcasecmp(line, "POWER OFF") == 0) { g_consolePowerOff = true; continue; }
         if (strcasecmp(line, "NAPTEST") == 0)   { g_consoleNapTest = true; g_consolePowerOff = true; continue; }
         if (strcasecmp(line, "POWERLOG") == 0)  { g_consolePowerLog = true; continue; }

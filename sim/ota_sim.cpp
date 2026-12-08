@@ -129,6 +129,8 @@ namespace OtaWifi {
 
 static State    s_state = State::OFF;
 static uint32_t s_t0    = 0;
+static char     s_packsNote[40] = "";
+static const uint32_t PACK_SIZE = 210516, PACK_MS = 2500;
 static char     s_net[33] = "";
 static bool     s_badPass = false;
 static bool     s_saved   = true;
@@ -153,7 +155,17 @@ void tick(uint32_t now) {
         case State::CONNECTING:  if (e > 2000) { if (s_badPass) s_state = State::FAILED; else { s_state = State::CHECKING; s_t0 = now; } } break;
         // SQUACHSIM_OTAFAIL=N: the check fails with Fail N (see ota_core.h),
         // for filming the new failure screens.
-        case State::CHECKING:    if (e > 2000) s_state = getenv("SQUACHSIM_OTAFAIL") ? State::FAILED : State::READY; break;
+        case State::CHECKING:    if (e > 2000) { s_state = getenv("SQUACHSIM_OTAFAIL") ? State::FAILED : State::PACKS; s_t0 = now; } break;
+        // Art packs: the list, then ALLEY CAT coming down. SQUACHSIM_PACKS=0
+        // plays a board whose card already has it.
+        case State::PACKS:
+            if (getenv("SQUACHSIM_PACKS") && !strcmp(getenv("SQUACHSIM_PACKS"), "0")) {
+                if (e > 700) { snprintf(s_packsNote, sizeof s_packsNote, "UP TO DATE"); s_state = State::READY; }
+            } else if (e > 700 + PACK_MS) {
+                snprintf(s_packsNote, sizeof s_packsNote, "ALLEY CAT ADDED");
+                s_state = State::READY;
+            }
+            break;
         case State::DOWNLOADING: if (e > 8000) { s_state = State::VERIFYING; s_t0 = now; } break;
         case State::VERIFYING:   if (e > 1500) { s_state = State::DONE; s_t0 = now; } break;
         case State::DONE:        if (e > 3000) s_state = State::OFF; break;
@@ -206,6 +218,7 @@ void        connectSavedAt(uint8_t i) { connect(i < s_n ? s_list[i].ssid : "Squa
 void connect(const char* ssid, const char*, bool) {
     strncpy(s_net, ssid, sizeof s_net - 1);
     s_badPass = !strcmp(ssid, "WrongPassword");
+    s_packsNote[0] = 0;
     s_state = State::CONNECTING;
     s_t0 = millis();
 }
@@ -217,8 +230,13 @@ void        install()       { if (s_state == State::READY) { s_state = State::DO
 bool        canTryAgain()   { return s_state == State::FAILED; }
 void        tryAgain()      { rescan(); }
 
-uint32_t bytesExpected() { return s_state >= State::DOWNLOADING ? SIM_SIZE : 0; }
+static uint32_t packsElapsed() { return s_state == State::PACKS && millis() - s_t0 > 700 ? millis() - s_t0 - 700 : 0; }
+uint32_t bytesExpected() {
+    if (s_state == State::PACKS) return packsElapsed() ? PACK_SIZE : 0;
+    return s_state >= State::DOWNLOADING ? SIM_SIZE : 0;
+}
 uint32_t bytesReceived() {
+    if (s_state == State::PACKS) { const uint32_t e = packsElapsed(); return (uint32_t)((uint64_t)PACK_SIZE * (e > PACK_MS ? PACK_MS : e) / PACK_MS); }
     if (s_state != State::DOWNLOADING) return s_state > State::DOWNLOADING ? SIM_SIZE : 0;
     return (uint32_t)((uint64_t)SIM_SIZE * (millis() - s_t0) / 8000);
 }
@@ -226,6 +244,8 @@ uint8_t percent() {
     const uint32_t x = bytesExpected();
     return x ? (uint8_t)((uint64_t)bytesReceived() * 100 / x) : 0;
 }
+const char* packsNote() { return s_packsNote; }
+const char* packsName() { return "ALLEY CAT"; }
 const char* failureText() {
     static char buf[160];
     if (const char* f = getenv("SQUACHSIM_OTAFAIL")) {

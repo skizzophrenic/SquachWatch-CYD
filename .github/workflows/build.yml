@@ -90,6 +90,13 @@ jobs:
       - name: Build LilyGo T-Deck Plus (ESP32-S3)
         run: pio run -e tdeck-plus
 
+      # The retail MeowKit-S3: the T-Deck's S3 and flash layout.
+      - name: Build MeowKit-S3 (ESP32-S3)
+        run: pio run -e meowkit
+
+      - name: Build Seeed Studio Wio Tracker L2 Pro (ESP32-S3)
+        run: pio run -e wio-tracker-l2-pro
+
       # The Freenove ESP32-S3 2.8" at 40 MHz, for panels that tear at 80.
       # Packaged as one image, flashed at 0x0, so it can be tested on
       # hardware before it goes on the flasher.

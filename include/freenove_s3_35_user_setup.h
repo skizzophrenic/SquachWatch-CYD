@@ -3,7 +3,7 @@
 //
 // The panel is an ST77922 on a four-lane (QSPI) bus, which TFT_eSPI cannot
 // drive. As on the CrowPanel 7, TFT_eSPI stays as a TYPE only: the app's
-// sprite derives from it, and St77922TFT (st77922_display.h) hides every
+// sprite derives from it, and QspiTFT (qspi_display.h) hides every
 // method that would reach a bus. st77922_qspi.cpp drives the panel through
 // the IDF's SPI master in quad mode, and FramePush's QSPI route ships each
 // frame (frame_push.h, SQW_PUSH_QSPI). tft.init() never reaches the library,

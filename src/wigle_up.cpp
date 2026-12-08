@@ -12,6 +12,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/stream_buffer.h>
 #include <mbedtls/base64.h>
+#include <esp_heap_caps.h>
 #include <string.h>
 
 #ifndef FIRMWARE_VERSION
@@ -76,7 +77,7 @@ const uint32_t MAX_ROWS    = 20000;                  // the watch: rows to a req
 Preferences s_prefs;
 bool     s_began = false;
 char     s_key[112] = "";      // base64 of "name:token"
-char     s_name[24] = "";      // the name part, for the row
+char     s_name[48] = "";      // the name part, for the row: WiGLE's are AID + 32 hex, 35 letters
 bool     s_auto = false;
 uint32_t s_lastEpoch = 0, s_lastRows = 0;
 #if !defined(CYD_GPS)
@@ -87,6 +88,7 @@ uint16_t s_markSlot = 0;
 // ---- the run ---------------------------------------------------------------------
 volatile State s_state = State::IDLE;
 char      s_fail[40] = "";
+bool      s_clockSynced = false;   // the last join got the date, which the certificate check needs
 void    (*s_pause)() = nullptr;
 void    (*s_resume)() = nullptr;
 StreamBufferHandle_t s_sb = nullptr;
@@ -184,7 +186,7 @@ bool joinWifi() {
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000 && !s_cancel) delay(100);
     if (WiFi.status() != WL_CONNECTED) { if (!s_cancel) fail("COULD NOT JOIN WIFI"); return false; }
     // The certificate check needs the date: one NTP round trip while joined.
-    Clock::syncWait(4000);
+    s_clockSynced = Clock::syncWait(4000);
     return true;
 }
 
@@ -202,7 +204,23 @@ bool sendJob() {
     WiFiClientSecure c;
     c.setCACert(ISRG_X1);
     c.setTimeout(20);
-    if (!c.connect(HOST, 443)) { fail("NO CONNECTION TO WIGLE"); return false; }
+    if (!c.connect(HOST, 443)) {
+        // Say why, on the screen and the console, so a report carries it
+        // (#169): 0 means it never reached the encryption -- the name lookup
+        // or the connection itself -- and a negative number is mbedtls's
+        // reason, -0x2700 the certificate, -0x7280 the server hanging up.
+        char why[96] = "";
+        const int e = c.lastError(why, sizeof why);
+        Serial.printf("[wigle] no connection to %s: %s%s (-0x%04X), clock %s, heap %u, largest %u\n",
+                      HOST, e ? "" : "never reached TLS", why, (unsigned)-e,
+                      s_clockSynced ? "set" : "NOT SET", (unsigned)ESP.getFreeHeap(),
+                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+        char f[40];
+        if (e) snprintf(f, sizeof f, "NO CONNECTION TO WIGLE -0x%04X", (unsigned)-e);
+        else   snprintf(f, sizeof f, "NO CONNECTION TO WIGLE (NETWORK)");
+        fail(f);
+        return false;
+    }
     char pre[256];
     const int preN = snprintf(pre, sizeof pre,
         "--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\nContent-Type: text/csv\r\n\r\n",

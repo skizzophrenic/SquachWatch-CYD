@@ -85,9 +85,62 @@ uint32_t t3DejaEvery = 240000u;
 
 bool th3Wearing() { return currentOutfit() == OutfitId::TH3_0N3; }
 
+// Where the deja vu cat was drawn last, which walk, and which round of them,
+// for t3CatTap(). With Alley Cat's pack on the card, tapping her on both
+// walks of one round earns ALLEY CAT -- her cat, her alley.
+static int      s_t3CatX = -9999, s_t3CatY = 0;
+static float    s_t3CatS = 1.0f;
+static uint32_t s_t3CatAt = 0;            // drawn at (tap freshness)
+static uint8_t  s_t3CatPass = 0;          // 1 the first walk, 2 the deja vu
+static uint32_t s_t3CatRound = 0;         // which pair of walks
+static uint32_t s_t3CatGot1 = 0xFFFFFFFFu;   // the round whose first walk was tapped
+static uint32_t s_t3CatDone = 0xFFFFFFFFu;   // the walk already answered (round*2+pass)
+
+bool t3CatTap(int x, int y, uint32_t now) {
+#ifndef ARDUINO
+    if (getenv("SQUACHSIM_CATBOX"))
+        fprintf(stderr, "[catbox] tap %d,%d now=%u (cat drawn %u at %d,%d, pack %d, earned %d)\n",
+                x, y, (unsigned)now, (unsigned)s_t3CatAt, s_t3CatX, s_t3CatY,
+                (int)AlleyBg::ready(), (int)Settings::alleyUnlocked());
+#endif
+    if (!s_t3CatAt || now - s_t3CatAt > 250u) return false;
+    if (!AlleyBg::ready() || Settings::alleyUnlocked()) return false;
+    const float cs = s_t3CatS;
+    auto C = [cs](int v) { return (int)(v * cs); };
+    const int m = 8;                            // she is small and walking
+    if (x < s_t3CatX - C(10) - m || x > s_t3CatX + C(9) + m ||
+        y < s_t3CatY - C(8) - m || y > s_t3CatY + C(6) + m) return false;
+    // His tap and the background's can both ask about one touch.
+    const uint32_t walk = s_t3CatRound * 2u + s_t3CatPass;
+    if (s_t3CatDone == walk) return true;
+    s_t3CatDone = walk;
+    if (s_t3CatPass == 1) {
+        s_t3CatGot1 = s_t3CatRound;
+        say("Here, kitty kitty.", 2000);
+        return true;
+    }
+    if (s_t3CatGot1 != s_t3CatRound) {
+        say("Same cat. Did you catch her the first time?", 3200);
+        return true;
+    }
+    s_t3CatGot1 = 0xFFFFFFFFu;
+    mood      = Mood::BOUNCE;
+    moodUntil = millis() + tempo(2000);
+    Settings::unlockAlley();
+    // Out at once, the way the other pets come: her alley comes with her.
+    if (!jailed()) {
+        s_petSel = (uint8_t)PetId::ALLEY_CAT;
+        s_petPrefs.putUChar("petSel", s_petSel);
+    }
+    Theme::showToast("ALLEY CAT", "new pet. Settings > Pet", Theme::VAPOR_PINK, 3500);
+    say("Follow the black cat.", 4000);
+    return true;
+}
+
 // A tap on him, before it becomes a pet. True if the costume answered it.
 static bool t3Tap(int x, int y, uint32_t now) {
     if (!th3Wearing()) return false;
+    if (t3CatTap(x, y, now)) return true;
     // In bullet time, any tap on him: he ducks under it.
     const int bt = t3Bullet(now);
     if (bt >= 0 && bt < (int)T3_BT_LEN - 300) {
@@ -151,6 +204,15 @@ static void t3Back(TFT_eSPI& t, int cx2, int hy, int ground, uint32_t now, Mood 
     if (e == 0xFFFFFFFFu) return;
     const int x = cx2 - C(40) + (int)(e * (uint32_t)C(80) / walk);
     const int y = ground - C(6);
+    s_t3CatX = x; s_t3CatY = y; s_t3CatS = cs; s_t3CatAt = now ? now : 1;
+    s_t3CatPass  = p >= 3000u ? 2 : 1;
+    s_t3CatRound = (now + t3DejaEvery - 20000u % t3DejaEvery) / t3DejaEvery;
+#ifndef ARDUINO
+    // Emulator only, and off unless asked: where she is, to aim a --tap at.
+    if (getenv("SQUACHSIM_CATBOX"))
+        fprintf(stderr, "[catbox] now=%u walk %u round %u at %d,%d\n",
+                (unsigned)now, (unsigned)s_t3CatPass, (unsigned)s_t3CatRound, x, y);
+#endif
     const bool step = (e / 180u) & 1u;
     for (int g = 1; g >= 0; g--) {
         const uint16_t c = g ? T3_EDGE : TFT_BLACK;

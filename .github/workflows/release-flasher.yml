@@ -255,7 +255,9 @@ jobs:
           # public BETA from v1.34.0: the 2.8"'s flash layout, its own QSPI panel.
           # tdeck-plus is the LilyGo T-Deck Plus: the same S3, flash layout and
           # bootloader as the watch, a public BETA from v1.36.0.
-          pio run -e twatch-s3 -e freenove-s3 -e freenove-s3-40mhz -e freenove-s3-35 -e crowpanel7 -e tdeck-plus
+          # meowkit is the retail MeowKit-S3: the T-Deck's flash layout and
+          # table exactly, a public BETA from the release after v1.51.2.
+          pio run -e twatch-s3 -e freenove-s3 -e freenove-s3-40mhz -e freenove-s3-35 -e crowpanel7 -e tdeck-plus -e meowkit -e wio-tracker-l2-pro
           # sticks3 is the M5Stack StickS3: an S3 with 8 MB of flash, so the
           # CYDs' partition table behind an S3 bootloader of its own. LAB ONLY:
           # built and signed every run, offered under ?lab=1, never attached
@@ -355,7 +357,7 @@ jobs:
             0x8000  .pio/build/twatch-s3/partitions.bin \
             0xe000  "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
             0x10000 .pio/build/twatch-s3/firmware.bin
-          for v in freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus; do
+          for v in freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro; do
             python -m esptool --chip esp32s3 merge_bin \
               -o "firmware-$v-merged.bin" \
               --flash_mode dio --flash_freq 80m --flash_size 16MB \
@@ -365,7 +367,7 @@ jobs:
               0x10000 ".pio/build/$v/firmware.bin"
           done
           # The two M5Stack boards: 8 MB, each with its own bootloader and the
-          # CYDs' two-slot table.
+          # 8 MB two-slot table (partitions_ota_8mb.csv, 3.5 MB slots).
           for v in sticks3 cardputer-adv; do
             python -m esptool --chip esp32s3 merge_bin \
               -o "firmware-$v-merged.bin" \
@@ -424,7 +426,7 @@ jobs:
           cp .pio/build/twatch-s3/bootloader.bin esp32s3-bootloader.bin
           cp .pio/build/twatch-s3/partitions.bin twatch-s3-partitions.bin
           # The StickS3 shares neither: 8 MB in the bootloader's header, and
-          # the two-slot 4 MB table.
+          # the two-slot 8 MB table.
           cp .pio/build/sticks3/bootloader.bin sticks3-bootloader.bin
           cp .pio/build/sticks3/partitions.bin sticks3-partitions.bin
           cp .pio/build/cardputer-adv/bootloader.bin cardputer-adv-bootloader.bin
@@ -434,7 +436,7 @@ jobs:
           # assumed, for the same reason as the ESP32 pair above.
           for f in bootloader partitions; do
             ref="$(sha256sum ".pio/build/twatch-s3/$f.bin" | cut -d' ' -f1)"
-            for v in freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus; do
+            for v in freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro; do
               got="$(sha256sum ".pio/build/$v/$f.bin" | cut -d' ' -f1)"
               if [ "$got" != "$ref" ]; then
                 echo "::error::$v/$f.bin differs from twatch-s3/$f.bin, which the S3 manifests share."
@@ -449,7 +451,7 @@ jobs:
           # merged image for those on purpose: the merged blob is a
           # manual-recovery artifact, and recovery should land you on the
           # spec-compliant build rather than the overclocked one.
-          for v in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus sticks3 cardputer-adv; do
+          for v in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro sticks3 cardputer-adv; do
             cp ".pio/build/$v/firmware.bin" "$v-firmware.bin"
           done
 
@@ -467,7 +469,7 @@ jobs:
           fi
           umask 077
           printf '%s\n' "$OTA_SIGNING_KEY" > "$RUNNER_TEMP/ota_key.pem"
-          for v in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus sticks3 cardputer-adv; do
+          for v in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro sticks3 cardputer-adv; do
             python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
               --env "$v" --bin "$v-firmware.bin" --out "$v-firmware.sig"
           done
@@ -521,6 +523,8 @@ jobs:
                     "web-flasher/manifest-nm-cyd-c5.json",
                     "web-flasher/manifest-marauder-v8.json",
                     "web-flasher/manifest-tdeck-plus.json",
+                    "web-flasher/manifest-meowkit.json",
+                    "web-flasher/manifest-wio-tracker-l2-pro.json",
                     "web-flasher/manifest-tab5.json"):
               m = json.load(open(p))
               m["version"] = "${{ steps.ver.outputs.version }}"
@@ -554,6 +558,8 @@ jobs:
           cp web-flasher/manifest-freenove-s3-35.json manifest-freenove-s3-35.json
           cp web-flasher/manifest-crowpanel7.json manifest-crowpanel7.json
           cp web-flasher/manifest-tdeck-plus.json manifest-tdeck-plus.json
+          cp web-flasher/manifest-meowkit.json manifest-meowkit.json
+          cp web-flasher/manifest-wio-tracker-l2-pro.json manifest-wio-tracker-l2-pro.json
           cp web-flasher/manifest-sticks3.json manifest-sticks3.json
           cp web-flasher/manifest-cardputer-adv.json manifest-cardputer-adv.json
 
@@ -607,8 +613,14 @@ jobs:
             firmware-crowpanel7-merged.bin \
             manifest-crowpanel7.json \
             tdeck-plus-firmware.bin \
+            wio-tracker-l2-pro-firmware.bin \
             firmware-tdeck-plus-merged.bin \
+            firmware-wio-tracker-l2-pro-merged.bin \
             manifest-tdeck-plus.json \
+            meowkit-firmware.bin \
+            firmware-meowkit-merged.bin \
+            manifest-meowkit.json \
+            manifest-wio-tracker-l2-pro.json \
             sticks3-bootloader.bin \
             sticks3-partitions.bin \
             sticks3-firmware.bin \
@@ -639,7 +651,8 @@ jobs:
             $([ -f nm-cyd-c5-firmware.bin ] && cp web-flasher/manifest-nm-cyd-c5.json manifest-nm-cyd-c5.json && echo manifest-nm-cyd-c5.json)             $(ls marauder-v8-*.bin 2>/dev/null)             $([ -f marauder-v8-firmware.bin ] && cp web-flasher/manifest-marauder-v8.json manifest-marauder-v8.json && echo manifest-marauder-v8.json) \
             $(ls tab5-*.bin 2>/dev/null) \
             $([ -f tab5-firmware.bin ] && cp web-flasher/manifest-tab5.json manifest-tab5.json && echo manifest-tab5.json) \
-            $(ls *-firmware.sig 2>/dev/null)
+            $(ls *-firmware.sig 2>/dev/null) \
+            $(ls packs/*/*.PAK 2>/dev/null)
 
       - name: Build the browser emulator
         # On a lab run too: a lab run serves the RELEASED emulator, and the
@@ -745,6 +758,8 @@ jobs:
           cp web-flasher/manifest-nm-cyd-c5.json _site/manifest-nm-cyd-c5.json
           cp web-flasher/manifest-marauder-v8.json _site/manifest-marauder-v8.json
           cp web-flasher/manifest-tdeck-plus.json _site/manifest-tdeck-plus.json
+          cp web-flasher/manifest-meowkit.json _site/manifest-meowkit.json
+          cp web-flasher/manifest-wio-tracker-l2-pro.json _site/manifest-wio-tracker-l2-pro.json
           cp web-flasher/manifest-tab5.json _site/manifest-tab5.json
           # A LAB RUN MUST NOT CHANGE WHAT THE PUBLIC PAGE SERVES.
           #
@@ -825,7 +840,7 @@ jobs:
           import json, shutil, os
           label = "${{ steps.ver.outputs.label }}"
           ver   = "${{ steps.ver.outputs.version }}"
-          for board in ("cyd", "cyd-ili9341", "cyd-fast", "cyd-ili9341-fast", "cyd35-fast", "cyd35c-fast", "rlphantom-r", "freenove32", "cyd32c", "twatch-s3", "freenove-s3", "freenove-s3-40mhz", "freenove-s3-35", "crowpanel7", "nm-cyd-c5", "marauder-v8", "tdeck-plus", "sticks3", "cardputer-adv", "tab5"):
+          for board in ("cyd", "cyd-ili9341", "cyd-fast", "cyd-ili9341-fast", "cyd35-fast", "cyd35c-fast", "rlphantom-r", "freenove32", "cyd32c", "twatch-s3", "freenove-s3", "freenove-s3-40mhz", "freenove-s3-35", "crowpanel7", "nm-cyd-c5", "marauder-v8", "tdeck-plus", "meowkit", "wio-tracker-l2-pro", "sticks3", "cardputer-adv", "tab5"):
               # The C5s and the Tab5 come from their own runner and may not have come at all.
               if not os.path.exists(board + "-firmware.bin"):
                   print("::warning::no %s build this run; not in the lab list" % board)
@@ -870,7 +885,7 @@ jobs:
             # firmware here: v1.16.0 shipped cyd35-fast to the release and into
             # index.html's <option> list but neither into _site, so the 3.5"
             # appeared in the picker and 404'd when chosen.
-            for board in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus sticks3 cardputer-adv; do
+            for board in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro sticks3 cardputer-adv; do
               cp "$board-firmware.bin" "_site/$board-firmware.bin"
               # The Bluetooth update page fetches the image and its signature
               # side by side from the site root.
@@ -976,6 +991,14 @@ jobs:
               echo "::notice::the committed emulator differs from this tag's build -- the site serves the freshly built one"
             fi
           fi
+          # ALLEY CAT's pack: the page fetches it and hands it to the 2.8in
+          # build in place of an SD card. Without it the emulator simply has
+          # no ALLEY CAT background, so a missing file is not a failed deploy.
+          mkdir -p _site/emulator/packs
+          cp packs/alleycat/ALLEYCAT.PAK _site/emulator/packs/ 2>/dev/null || echo "::notice::no ALLEYCAT.PAK in this tree"
+          # Every art pack, with packs.json, for the flasher's ADD ART PACKS
+          # button (same origin: release assets send no CORS headers).
+          python3 tools/pack_index.py _site/packs
 
       - name: Keep the previous two releases flashable
         # Runs on lab builds too. Skipping it was a mistake with a live

@@ -2,6 +2,9 @@
 #include "settings.h"
 #include "alert_skin.h"   // which alert card skins this board carries
 #include "lora_myname.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "lora_profiles.h"
+#endif
 #include <stdio.h>
 #include <strings.h>
 #include <string.h>
@@ -43,7 +46,7 @@ static bool        s_pocketNoteShown = false;
 // And on the T-Deck: a keyboard under the screen has exactly one way up.
 // And on the Tab5 for now: the blit turns the frame landscape and has no
 // portrait mapping yet (tab5_board.h).
-#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5) || defined(MEOWKIT)
+#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(TAB5)
 static const bool DEFAULT_ROTATION_LOCK = true;
 #else
 static const bool DEFAULT_ROTATION_LOCK = false;
@@ -106,14 +109,14 @@ static bool        s_clock24Hour   = false;
 // its size lab (2026-10-20): button labels a step bigger and the counter
 // tiles a step smaller on its 5" glass, everything else as built.
 #if defined(TAB5)
-static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 3, 2, 1, 2 };
+static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 3, 2, 1, 2, 2 };
 #else
-static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 2, 2, 2, 2 };
+static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 2, 2, 2, 2, 2 };
 #endif
-static uint8_t     s_fontStep[(int)FontKind::COUNT] = { FONT_DEFAULT[0], FONT_DEFAULT[1], FONT_DEFAULT[2], FONT_DEFAULT[3], FONT_DEFAULT[4], FONT_DEFAULT[5] };
-static uint8_t     s_fontFace[(int)FontKind::COUNT] = { 0, 0, 0, 0, 0, 0 };
-static const char* const FONT_KEYS[(int)FontKind::COUNT] = { "fntMenu", "fntText", "fntBtn", "fntBub", "fntXp", "fntPet" };
-static const char* const FACE_KEYS[(int)FontKind::COUNT] = { "fcMenu", "fcText", "fcBtn", "fcBub", "fcXp", "fcPet" };
+static uint8_t     s_fontStep[(int)FontKind::COUNT] = { FONT_DEFAULT[0], FONT_DEFAULT[1], FONT_DEFAULT[2], FONT_DEFAULT[3], FONT_DEFAULT[4], FONT_DEFAULT[5], FONT_DEFAULT[6] };
+static uint8_t     s_fontFace[(int)FontKind::COUNT] = { 0, 0, 0, 0, 0, 0, 0 };
+static const char* const FONT_KEYS[(int)FontKind::COUNT] = { "fntMenu", "fntText", "fntBtn", "fntBub", "fntXp", "fntPet", "fntTerm" };
+static const char* const FACE_KEYS[(int)FontKind::COUNT] = { "fcMenu", "fcText", "fcBtn", "fcBub", "fcXp", "fcPet", "fcTerm" };
 static const uint8_t CLOCK_BG_N  = 7;
 // Bit N = DetectionType N enabled. UNKNOWN (0) is never included -- see
 // Types that arrive switched OFF, on a fresh install and on upgrade alike.
@@ -148,6 +151,7 @@ static uint8_t     s_sqSizeIx = 1;
 static uint8_t     s_brightness = 255;
 static Confidence  s_minConf    = Confidence::LOW_CONF;
 static bool        s_boringMode = false;
+static bool        s_alleyUnlocked = false;   // ALLEY CAT earned (the deja vu cat)
 
 // ---- power saver ---------------------------------------------------------
 // Indices into the tables below rather than raw values, so the menu can
@@ -234,7 +238,12 @@ static uint8_t  s_radioDutyIx  = RADIO_DUTY_DEFAULT;
 static bool     s_buzzer       = false;
 // The speaker (sound.h): off until somebody finds the row, MED when they do.
 static uint8_t  s_soundMode    = 0;    // 0 OFF, 1 ALERTS, 2 ALL
-static uint8_t  s_soundVol     = 25;   // percent: the speaker is loud, so it starts low
+#if defined(WIO_TRACKER_L2_PRO)
+static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
+#else
+static constexpr uint8_t DEFAULT_SOUND_VOLUME = 25;
+#endif
+static uint8_t  s_soundVol     = DEFAULT_SOUND_VOLUME;
 
 // ---- LoRa -----------------------------------------------------------------
 // SURVEY by default: the detector posture, everything in the band. FOCUS is
@@ -259,7 +268,9 @@ static uint8_t  s_loraDetect   = 0;   // ON
 static bool     s_loraAlerts   = true;
 static uint8_t  s_loraHops     = 3;
 static bool     s_loraMsgSnd   = true;
+static bool     s_loraSaveCh   = true;
 static char     s_loraMtPre[16] = { 0 };   // "" = LongFast
+static char     s_loraCustom[32] = { 0 };  // "" = CUSTOM off
 static char     s_loraTxCh[2][24] = { { 0 }, { 0 } };   // [0] Meshtastic, [1] MeshCore; "" = default
 
 // ---- status light --------------------------------------------------------
@@ -300,6 +311,7 @@ const char* backgroundName(Background b) {
         case Background::TUNNEL:    return "WIREFRAME TUNNEL";
         case Background::SYNTHWAVE: return "SYNTHWAVE";
         case Background::BLACK:     return "BLACK";
+        case Background::ALLEY:     return "ALLEY CAT";
         default:                    return "?";
     }
 }
@@ -476,12 +488,29 @@ const char* loraListenName() {
     static const char* const N[5] = { "OFF", "MESHTASTIC", "MESHCORE", "BOTH", "LORAWAN" };
     return N[s_loraListen <= 4 ? s_loraListen : 3];
 }
-uint8_t loraTxDbm() { return s_loraTx; }
+uint8_t loraTxDbm() {
+#if defined(WIO_TRACKER_L2_PRO)
+    if (Lora::region() == Lora::REGION_EU && s_loraTx > 14) return 14;
+#endif
+    return s_loraTx;
+}
 void cycleLoraTx() {
-    s_loraTx = s_loraTx == 0 ? 10 : s_loraTx == 10 ? 20 : s_loraTx == 20 ? 22 : 0;
+    const uint8_t current = loraTxDbm();
+    s_loraTx = current == 0 ? 10 : current == 10 ? 20 : current == 20 ? 22 : 0;
     s_prefs.putUChar("loraTx", s_loraTx);
 }
-const char* loraTxName() { return s_loraTx == 0 ? "OFF" : s_loraTx == 10 ? "10 dBm" : s_loraTx == 20 ? "20 dBm" : "22 dBm"; }
+const char* loraTxName() {
+    const uint8_t dbm = loraTxDbm();
+    switch (dbm) {
+        case 0: return "OFF";
+        case 10: return "10 dBm";
+#if defined(WIO_TRACKER_L2_PRO)
+        case 14: return "14 dBm";
+#endif
+        case 20: return "20 dBm";
+        default: return "22 dBm";
+    }
+}
 uint8_t loraRegion() { return s_loraRegion; }
 void setLoraRegion(uint8_t r) { s_loraRegion = r > 3 ? 0 : r; s_prefs.putUChar("loraRgn", s_loraRegion); }   // 0 AUTO, 1 EU, 2 US, 3 AU
 uint8_t loraFocus() { return s_loraFocus; }
@@ -529,6 +558,14 @@ uint8_t loraHops() { return s_loraHops; }
 void cycleLoraHops() { s_loraHops = (uint8_t)(s_loraHops >= 7 ? 1 : s_loraHops + 1); s_prefs.putUChar("loraHops", s_loraHops); }
 bool loraMsgSound()       { return s_loraMsgSnd; }
 void toggleLoraMsgSound() { s_loraMsgSnd = !s_loraMsgSnd; s_prefs.putBool("loraMsgSnd", s_loraMsgSnd); }
+bool loraSaveChats()       { return s_loraSaveCh; }
+void toggleLoraSaveChats() { s_loraSaveCh = !s_loraSaveCh; s_prefs.putBool("loraSaveCh", s_loraSaveCh); }
+const char* loraCustom() { return s_loraCustom; }
+void setLoraCustom(const char* line) {
+    snprintf(s_loraCustom, sizeof s_loraCustom, "%s", line ? line : "");
+    if (s_loraCustom[0]) s_prefs.putString("loraCustom", s_loraCustom);
+    else                 s_prefs.remove("loraCustom");
+}
 const char* loraMtPreset() { return s_loraMtPre; }
 void setLoraMtPreset(const char* name) {
     snprintf(s_loraMtPre, sizeof s_loraMtPre, "%s", name ? name : "");
@@ -685,6 +722,7 @@ void load() {
     s_minConf    = (Confidence)s_prefs.getUChar("conf", (uint8_t)Confidence::LOW_CONF);
     if ((uint8_t)s_minConf > (uint8_t)Confidence::HIGH_CONF) s_minConf = Confidence::LOW_CONF;
     s_boringMode = s_prefs.getBool("boring", false);
+    s_alleyUnlocked = s_prefs.getBool("alleyCat", false);
     // BLACK only exists while boring mode does. A board that saved it and
     // then had boring mode turned off -- or one restored from someone
     // else's settings -- would otherwise boot to a flat screen with the
@@ -697,6 +735,9 @@ void load() {
     // cycle out. Moved to the default rather than to DIGITAL -- it is what a
     // fresh device shows, and the two look nothing alike.
     if (s_background == Background::TUNNEL) s_background = Background::SYNTHWAVE;
+    // ALLEY was briefly a background of its own (never released); it is the
+    // ALLEY CAT pet's now.
+    if (s_background == Background::ALLEY) s_background = Background::DIGITAL;
     s_powerSaver   = s_prefs.getBool("pwrOn", DEFAULT_POWER_SAVER);
 #if SQW_WIFI_5G
     s_wifi5        = s_prefs.getBool("wifi5", true);
@@ -739,8 +780,8 @@ void load() {
     s_buzzer       = s_prefs.getBool("buzzer", false);
     s_soundMode    = s_prefs.getUChar("sndMode", 0);
     if (s_soundMode > 2) s_soundMode = 0;
-    s_soundVol     = s_prefs.getUChar("sndLvl", 25);
-    if (s_soundVol > 100) s_soundVol = 25;
+    s_soundVol     = s_prefs.getUChar("sndLvl", DEFAULT_SOUND_VOLUME);
+    if (s_soundVol > 100) s_soundVol = DEFAULT_SOUND_VOLUME;
     s_loraMode     = s_prefs.getUChar("loraMode", 2);
     if (s_loraMode > 2) s_loraMode = 2;
     s_loraFocus    = s_prefs.getUChar("loraFocus", 0);
@@ -767,8 +808,11 @@ void load() {
     s_loraHops     = s_prefs.getUChar("loraHops", 3);
     if (s_loraHops < 1 || s_loraHops > 7) s_loraHops = 3;
     s_loraMsgSnd   = s_prefs.getBool("loraMsgSnd", true);
+    s_loraSaveCh   = s_prefs.getBool("loraSaveCh", true);
     s_loraMtPre[0] = '\0';
     if (s_prefs.isKey("loraMtPre")) s_prefs.getString("loraMtPre", s_loraMtPre, sizeof s_loraMtPre);
+    s_loraCustom[0] = '\0';
+    if (s_prefs.isKey("loraCustom")) s_prefs.getString("loraCustom", s_loraCustom, sizeof s_loraCustom);
     s_loraTxCh[0][0] = s_loraTxCh[1][0] = '\0';
     if (s_prefs.isKey("loraTxChMt")) s_prefs.getString("loraTxChMt", s_loraTxCh[0], sizeof s_loraTxCh[0]);
     if (s_prefs.isKey("loraTxChMc")) s_prefs.getString("loraTxChMc", s_loraTxCh[1], sizeof s_loraTxCh[1]);
@@ -843,8 +887,15 @@ void cyclePalette() {
     Theme::applyPalette(s_palette);
 }
 
+// ALLEY CAT mode (src/alley/alley_mode.cpp): while she is the pet, her alley
+// is the background, on every screen, and the edge taps leave it alone.
+static bool (*s_alleyMode)() = nullptr;
+void setAlleyModeProvider(bool (*fn)()) { s_alleyMode = fn; }
+bool alleyMode() { return s_alleyMode && s_alleyMode(); }
+
 Background background() {
     if (s_deskActive && s_deskBg != 255 && backgroundSelectable((Background)s_deskBg)) return (Background)s_deskBg;
+    if (alleyMode()) return Background::ALLEY;
     return s_background;
 }
 void deskActive(bool on) {
@@ -896,12 +947,20 @@ Background deskBackground() {
 void cycleDeskBackground()     { stepDeskBackground(1); }
 void cyclePrevDeskBackground() { stepDeskBackground(-1); }
 
+// Constant-initialised, so the emulator can set it before main() runs.
+static bool s_artPackReady = false;
+void setArtPackReady(bool ready) { s_artPackReady = ready; }
+bool alleyUnlocked() { return s_alleyUnlocked; }
+
 bool backgroundSelectable(Background b) {
     // TUNNEL is retired and never selectable again -- see the note on the
     // enum. Everything else about it is deleted; only the number survives,
     // so that saved bytes keep meaning what they meant.
     if (b == Background::TUNNEL) return false;
-    // BLACK is the only conditional one, and it is gated on boring mode
+    // ALLEY is never in the ring: it comes with the ALLEY CAT pet (her cat
+    // belongs in her alley), and alleyMode() puts it up while she is out.
+    if (b == Background::ALLEY) return false;
+    // BLACK is the other conditional one, and it is gated on boring mode
     // rather than hidden behind a second setting: somebody who has already
     // turned the mascot off is exactly the person who wants the option, and
     // nobody else would go looking for it.
@@ -926,6 +985,7 @@ static const uint32_t BG_SAVE_AFTER_MS = 1500;
 static uint32_t s_bgDirtyAt = 0;   // 0 = saved
 
 void cycleBackground() {
+    if (alleyMode()) return;
     for (uint8_t i = 0; i < BACKGROUND_COUNT; i++) {
         s_background = (Background)(((uint8_t)s_background + 1) % BACKGROUND_COUNT);
         if (backgroundSelectable(s_background)) break;
@@ -934,11 +994,20 @@ void cycleBackground() {
 }
 
 void cyclePrevBackground() {
+    if (alleyMode()) return;
     for (uint8_t i = 0; i < BACKGROUND_COUNT; i++) {
         s_background = (Background)(((uint8_t)s_background + BACKGROUND_COUNT - 1) % BACKGROUND_COUNT);
         if (backgroundSelectable(s_background)) break;
     }
     s_bgDirtyAt = millis() | 1u;
+}
+
+// The ALLEY CAT pet, earned (Neo's deja vu cat, both walks). True the first time.
+bool unlockAlley() {
+    if (s_alleyUnlocked) return false;
+    s_alleyUnlocked = true;
+    s_prefs.putBool("alleyCat", true);
+    return true;
 }
 
 void tick(uint32_t now) {

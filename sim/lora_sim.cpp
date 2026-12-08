@@ -29,6 +29,7 @@
 #include "lora_meshcore.h"
 #include "ui_lorachat.h"
 #include "gnss.h"
+#include "settings.h"
 #include <Arduino.h>
 #include <math.h>
 #include <stdio.h>
@@ -336,6 +337,7 @@ bool msgAt(uint16_t idxFromNewest, Msgs::Msg& out) {
 }
 
 uint32_t msgDropped() { return 0; }
+uint16_t msgRestored() { return 0; }
 
 bool sendText(Proto p, const char* name, const char* text, int8_t, int16_t chan) {
     if (!text || !*text) return false;
@@ -399,10 +401,21 @@ std::vector<SimChan> s_chans = {
 
 namespace Lora {
 
-void applyListen(uint8_t) {}
+// Only CUSTOM's two rows, as the real one makes them, so LORA SETTINGS shows
+// what was typed. The fake air does not move.
+void applyListen(uint8_t) {
+    Custom c;
+    if (!parseCustom(Settings::loraCustom(), c, nullptr, 0)) c = Custom{ 0, 0, 0, 0 };
+    setCustom(c, Settings::loraMtPreset());
+}
 void identityChanged() {}
 void clearChats() {}
 void forgetNames() {}
+// The T-Deck's SAVE CHATS row, shown so the emulator's LORA SETTINGS matches
+// the board's; the emulator's chats are scripted and have nothing to keep.
+bool chatsSaveSupported() { return true; }
+void saveChatsChanged() {}
+void wipeSavedChats() {}
 
 uint8_t channelRowCount() { return (uint8_t)s_chans.size(); }
 bool channelRow(uint8_t i, ChannelRow& out) {

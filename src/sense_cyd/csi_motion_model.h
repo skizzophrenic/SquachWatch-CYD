@@ -69,6 +69,21 @@ class CsiMotionModel {
   // later. For the live graph, not for the PRESENCE decision.
   float live() const { return live_; }
 
+  // The classic ESP32's int8 L-LTF reading as the 50 data tones, in frequency
+  // order: subcarriers -26..-2 then +2..+26, with each one's number in
+  // `subcarrier`. The radio hands the 64 over as 0..31 then -32..-1, so a tone's
+  // place in the buffer is not its place in frequency; the guard tones, the
+  // null at 0 and the +-1 pair beside it (the first of which the radio may
+  // flag invalid) are left out every time, so every reading has the same
+  // tones in the same places. 0 when the buffer is short of 64 tones.
+  static size_t legacyTones(const int8_t* bytes, size_t length, float* real, float* imag, float* subcarrier);
+  // The RMS of each tone's phase change between two readings after a straight
+  // line across frequency is taken out (that line is the timing jitter every
+  // reading carries, not the room). `delta` is unwrapped in place first, so a
+  // slope steeper than pi between neighbours is still a line. `x` is each
+  // tone's subcarrier number.
+  static float phaseResidualRms(float* delta, const float* x, size_t n);
+
  private:
   static constexpr size_t kFeatureCount = 4;
   static constexpr size_t kMaxCalibrationWindows = 32;

@@ -10,6 +10,7 @@
 #include "squachy.h"
 #include "settings.h"
 #include "security.h"
+#include "alley_bg.h"
 #include <new>
 #include <type_traits>
 
@@ -92,9 +93,13 @@ void applyPalette(uint8_t idx) {
     AMBER = p.amber; RED = p.red;
 }
 
+static uint16_t s_overlayDim = 0;
+uint16_t overlayDim() { return s_overlayDim; }
+
 Palette dimPaletteForOverlay(uint16_t t) {
     Palette saved = { "", BG, TASKBAR, PURPLE, CYAN, PINK, VAPOR_PINK,
                       VAPOR_PURPLE, VAPOR_BLUE, VAPOR_YELLOW, GREEN, AMBER, RED };
+    s_overlayDim = t;
     PURPLE       = blend(PURPLE, BG, t);
     CYAN         = blend(CYAN, BG, t);
     PINK         = blend(PINK, BG, t);
@@ -109,6 +114,7 @@ Palette dimPaletteForOverlay(uint16_t t) {
 }
 
 void restorePalette(const Palette& saved) {
+    s_overlayDim = 0;
     BG = saved.bg; TASKBAR = saved.taskbar; PURPLE = saved.purple; CYAN = saved.cyan;
     PINK = saved.pink; VAPOR_PINK = saved.vaporPink; VAPOR_PURPLE = saved.vaporPurple;
     VAPOR_BLUE = saved.vaporBlue; VAPOR_YELLOW = saved.vaporYellow; GREEN = saved.green;
@@ -525,6 +531,9 @@ void fontRange(TFT_eSPI& t, Settings::FontKind k, int8_t& lo, int8_t& hi) {
         case FontKind::XP_TILES: lo = (int8_t)(s_large && !s_compact ? -1 : 0); hi = (int8_t)(s_large || s_compact ? 0 : 1); break;
         // The pets' balloons: the 6x8 font, font 2, (font 4,) font 2 doubled.
         case FontKind::PETS:     lo = (int8_t)(s_large ? -1 : 0); hi = (int8_t)(s_compact ? 0 : PET_FACES_N - 1 - (s_large ? 1 : 0)); break;
+        // TERMINAL MODE's LOG has two sizes: the 6x8 font (the small panels'
+        // as built) and font 2 (the large panels'). One step either way.
+        case FontKind::TERMINAL: lo = (int8_t)(s_large ? -1 : 0); hi = (int8_t)(s_large || s_compact ? 0 : 1); break;
         default:                 lo = hi = 0; break;
     }
 }
@@ -4960,6 +4969,10 @@ bool stillBackdrop(TFT_eSPI& t) {
     return true;
 }
 
+void drawAlley(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance) {
+    if (!AlleyBg::draw(t, now, yStart, yEnd)) drawDigitalRain(t, now, yStart, yEnd, advance);
+}
+
 void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
                           const DetectionEngine& eng, bool advance) {
     if (stillBackdrop(t)) return;
@@ -4995,6 +5008,7 @@ void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
         case Settings::Background::SNOWFALL:   drawSnowfall(t, now, yStart, yEnd); break;
         case Settings::Background::SPECTRUM:   drawGibson(t, now, yStart, yEnd, eng); break;
         case Settings::Background::SYNTHWAVE:  drawSynthwave(t, now, yStart, yEnd); break;
+        case Settings::Background::ALLEY:      drawAlley(t, now, yStart, yEnd, advance); break;
         // Still a fill, not a skip. Every screen that draws a backdrop
         // relies on it to erase the previous frame -- Squachy, the pet and
         // the counters all stopped clearing their own footprints once the
@@ -5247,6 +5261,8 @@ bool mothmanEyesTap(int x, int y, uint32_t now) {
 }
 
 bool backgroundTap(int x, int y, uint32_t now) {
+    // Neo's deja vu cat (TH3 0N3), where she walks out past him: ALLEY CAT's door.
+    if (Squachy::t3CatTap(x, y, now)) return true;
     // The lil guy, while he is crossing. Generous by a few pixels each way
     // on purpose -- he is twenty pixels square and moving, which is a much
     // harder target than a lodge that stays still, and this is the EARNED
@@ -9765,8 +9781,12 @@ void drawTransitionGlitch(TFT_eSPI& t, uint32_t elapsedMs, uint32_t totalMs) {
     float fade = 1.0f - (float)elapsedMs / (float)totalMs;
     int bands = 2 + (int)(fade * 5);
 
+    // One row of pixels, in the shared draw scratch: the glitch is a
+    // whole-screen pass of its own, nothing else draws while it runs.
+    static const char tag = 0;
     static const int MAX_W = 400;
-    static uint16_t rowBuf[MAX_W];
+    static_assert(MAX_W * sizeof(uint16_t) <= SCRATCH_BYTES, "a glitch row fits the scratch");
+    uint16_t* rowBuf = (uint16_t*)scratchClaim(&tag);
     int useW = (w < MAX_W) ? w : MAX_W;
 
     for (int i = 0; i < bands; i++) {
@@ -10404,7 +10424,11 @@ static uint8_t wrapInto(TFT_eSPI& t, const char* text, int maxW,
     buf[sizeof(buf) - 1] = 0;
 
     uint8_t n = 0;
-    char lineBuf[N] = "";
+    // Cleared by its first byte, not with = "": in the web emulator (em++ -Os)
+    // that initializer also zeroed buf[0] right beside it, so every wrapped
+    // paragraph came out empty -- the INFO primer and the colour check's hint.
+    char lineBuf[N];
+    lineBuf[0] = 0;
     char* word = strtok(buf, " ");
     while (word) {
         char trial[N];
@@ -10441,11 +10465,21 @@ uint8_t wrapText(TFT_eSPI& t, const char* text, int maxW,
 // The compact panels' rows (and the small panels' narrow ones) and the large
 // panels' rows. A board is one or the
 // other (or neither), never both, so they share one block: 2.5 KB, not 3.6.
+// The same block is the draw scratch other screens borrow (theme.h,
+// scratchClaim): the panel claims it back before each use.
 static const uint8_t INFO_COMPACT_MAX = 24, INFO_WIDE_MAX = 32;
-static union {
-    char compact[INFO_COMPACT_MAX][48];
-    char wide[INFO_WIDE_MAX][80];
+alignas(4) static union {
+    char    compact[INFO_COMPACT_MAX][48];
+    char    wide[INFO_WIDE_MAX][80];
+    uint8_t raw[SCRATCH_BYTES];
 } s_infoRows;
+static_assert(sizeof s_infoRows == SCRATCH_BYTES, "the scratch is the info rows");
+static const void* s_scratchWho = nullptr;
+uint8_t* scratchClaim(const void* who) {
+    s_scratchWho = who;
+    return s_infoRows.raw;
+}
+const void* scratchHolder() { return s_scratchWho; }
 
 static void infoRects(int screenW, int screenH,
                        int& px, int& py, int& pw, int& ph,
@@ -10544,6 +10578,7 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
         }
         const int btnH = 18, btnY = py + ph - btnH - 4;
         const int per = (btnY - 3 - ly) / 10;
+        scratchClaim(&s_infoRows);
         char (*lines)[48] = s_infoRows.compact;
         t.setTextSize(1);
         const uint8_t n = wrapText(t, text, pw - 10, lines, INFO_COMPACT_MAX);
@@ -10588,6 +10623,7 @@ void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
     t.setTextWrap(false);
     t.setTextColor(WHITE, BG);
     const int step = s_large ? t.fontHeight() + 3 : 12;
+    scratchClaim(&s_infoRows);
     char (*wide)[80] = s_infoRows.wide;
     // The narrow rows share the compact panel's buffer: room for a long
     // paragraph, paged above. (Seven lines on the stack cut the rest off.)

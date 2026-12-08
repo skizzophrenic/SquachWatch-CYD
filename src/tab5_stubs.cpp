@@ -25,6 +25,8 @@ void SdLog::logEvent(const Detection&) {}
 void SdLog::tick() {}
 void SdLog::wipe() {}
 void SdLog::openDaily() {}
+void SdLog::release() {}
+bool SdLog::resume() { return _ready; }
 
 // ---- OtaBle: no Bluetooth on this board yet --------------------------------
 namespace OtaBle {
@@ -155,6 +157,8 @@ uint8_t     percent()             { return 0; }
 uint32_t    bytesReceived()       { return 0; }
 uint32_t    bytesExpected()       { return 0; }
 const char* failureText()         { return "No WiFi update on this board yet: the Tab5's radio sniffs, it does not connect."; }
+const char* packsNote()           { return ""; }   // no art packs on the Tab5
+const char* packsName()           { return ""; }
 }  // namespace OtaWifi
 
 #endif  // TAB5

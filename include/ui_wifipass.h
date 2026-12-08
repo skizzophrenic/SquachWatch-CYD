@@ -23,7 +23,7 @@ void           uiWifiPassInit(TFT_eSPI& t, const char* ssid);
 // `initial`, takes at most `maxLen` characters, and OK takes an empty field
 // when `allowEmpty` (an optional label). uiWifiPassSsid() returns `subject`.
 void           uiWifiPassInitText(TFT_eSPI& t, const char* prompt, const char* subject, const char* initial,
-                                  uint8_t maxLen, bool allowEmpty);
+                                  uint8_t maxLen, bool allowEmpty, bool secret = false);
 void           uiWifiPassTick(TFT_eSPI& t, uint32_t now);
 // The next tick draws everything, not only what changed. For a caller whose
 // buffer does not keep the last frame (the 3.5"'s half-height sprite).
