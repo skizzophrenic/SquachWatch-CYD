@@ -507,7 +507,7 @@ void testLoraSettings() {
     check(Settings::loraListen() != listen0, "lora settings: ENTER on LISTEN cycles it (sections skipped)");
     Settings::setLoraListen(listen0);
 
-    for (int i = 0; i < 6; i++) cm0::loraHomeKey(LmKey::Down, SimClock::nowMs);   // -> NAME (past the NAME section)
+    for (int i = 0; i < 7; i++) cm0::loraHomeKey(LmKey::Down, SimClock::nowMs);   // -> NAME (past the NAME section; v1.52.0's CUSTOM row is one more)
     cm0::loraHomeKey(LmKey::Enter, SimClock::nowMs);
     check(uiLoraSettingsEditing() && cm0::loraHomeComposing(), "lora settings: ENTER on NAME opens its edit line");
     typeLine("Zed");

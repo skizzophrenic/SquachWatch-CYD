@@ -379,7 +379,7 @@ export PILL_DECL_CM0
 $(OBJ_DIR)/gen/ui_settings.cpp: $(SRC)/ui_settings.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
-	  '#if SQUACH_LORA && defined(TDECK_PLUS)' '#if SQUACH_LORA   // CM0: the T-Deck'"'"'s LoRa rows (see Makefile)' \
+	  '#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the T-Deck'"'"'s LoRa rows (see Makefile)' \
 	  '3:#if defined(SENSE_CYD_APP)' '#if 1   // CM0: the HUMAN SENSING row (see Makefile, GEN_INC)'
 #
 # ui_clear.cpp: the LORA pill on the home screen. Upstream's T-Deck puts it
@@ -464,8 +464,8 @@ export STICK_STOPS_TEST_CM0
 $(OBJ_DIR)/gen/ui_clear.cpp: $(SRC)/ui_clear.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
-	  '#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS))' '#if SQUACH_LORA   // CM0: the LORA pill (see Makefile)' \
-	  '3:#if SQUACH_LORA && defined(TDECK_PLUS)' '#if SQUACH_LORA   // CM0: the LORA pill (include, tiles, draw)' \
+	  '#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the LORA pill (see Makefile)' \
+	  '3:#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the LORA pill (include, tiles, draw)' \
 	  '                          || Settings::loraListen() != 0   // the LORA pill is up whenever the radio is on (2026-10-15)' \
 	  '                          // CM0: the tiles stay on the top row, beside the pill (iconMargin below)' \
 	  '                               + (gpsLabelShown() ? gpsLabelW() + 2 : 0)   // the GPS label, left of the icons' \
@@ -593,7 +593,7 @@ $(OBJ_DIR)/cm0/main.o: $(OBJ_DIR)/gen/main.cpp Makefile $(VERSION_STAMP) $(LORA_
 $(OBJ_DIR)/gen/lora_sniffer.cpp: $(SRC)/lora_sniffer.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
-	  '#if defined(TDECK_PLUS)' '#if 1   // CM0: the T-Deck'"'"'s home-and-peek for BOTH (see Makefile)'
+	  '#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)' '#if 1   // CM0: the T-Deck'"'"'s home-and-peek for BOTH (see Makefile)'
 
 $(OBJ_DIR)/cm0/lora_sniffer.o: $(OBJ_DIR)/gen/lora_sniffer.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
 	@mkdir -p $(dir $@)
@@ -634,7 +634,7 @@ export LORASET_CM0_API
 $(OBJ_DIR)/gen/ui_lorasettings.cpp: $(SRC)/ui_lorasettings.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
-	  '#if (SQUACH_LORA && defined(TDECK_PLUS)) || SQUACH_LORA_FAKE' '#if SQUACH_LORA   // CM0: LORA SETTINGS (see Makefile)' \
+	  '#if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE' '#if SQUACH_LORA   // CM0: LORA SETTINGS (see Makefile)' \
 	  'const int BAR_Y = 226;' 'const int BAR_Y = 156;   // CM0: a 170-row panel' \
 	  '    t.fillRect(0, BAR_Y, W, 240 - BAR_Y, 0x0862);' '    t.fillRect(0, BAR_Y, W, 170 - BAR_Y, 0x0862);' \
 	  '        snprintf(r.hint, sizeof r.hint, "BOTH NETWORKS. TAP TO TYPE");' '        snprintf(r.hint, sizeof r.hint, "BOTH NETWORKS. ENTER TO TYPE");' \
