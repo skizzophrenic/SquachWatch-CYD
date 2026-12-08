@@ -1,6 +1,6 @@
 // SquachWatch-CYD — clear (idle) screen implementation
 #include "ui_clear.h"
-#if SQUACH_LORA && defined(TDECK_PLUS)
+#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 #include "ui_lorachat.h"   // the LORA n NEW pill: the tiles drop under it while it is up
 #endif
 #include "clock.h"      // the watch's corner clock
@@ -26,6 +26,7 @@
 #include "ignore_list.h"   // the NEARBY headline leaves ignored and snoozed devices out
 #include "my_alerts.h"     // MY ALERTS takes the twelfth counter while its list is in use
 #include "emote_script.h"
+#include "alley/alley_mode.h"   // ALLEY CAT: her cat and her alley, when she is the pet
 #include <esp_system.h>
 #include "crowd_bench.h"
 #if defined(CYD_GPS)
@@ -2188,7 +2189,7 @@ static void drawBatteryGauge(TFT_eSPI& t, uint32_t now) {
 #if defined(TWATCH_S3)
 void twatchGpsBadge(TFT_eSPI& t);   // main.cpp: the GPS counter, top centre, while the GPS is on
 #endif
-#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS))
+#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 void twatchLoraBadge(TFT_eSPI& t);  // main.cpp: LORA n NEW, under it, while chats are unread
 #endif
 #if defined(TWATCH_S3)
@@ -3753,7 +3754,10 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
     // standing close on a big panel stood right over them.
     Squachy::redrawOwnBubble(t, now);
 
-    // Where he is this frame, for the message bubble and its button.
+    // Where he is this frame, for the message bubble and its button. Not for
+    // one the dice made up: nobody is on the other end of him, and the
+    // button by his head read as "message this one" (2026-12-05).
+    if (encGuestHere()) return;
     s_msgGuestOn = true;
     s_msgGx      = gx;
     s_msgHeadTop = squachyBottom - (int)(58.0f * gs);
@@ -5122,7 +5126,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #else
     const bool tilesLow = eng.watchKind() != DetectionEngine::WatchKind::NONE ||
                           eng.huntKind()  != DetectionEngine::WatchKind::NONE
-#if SQUACH_LORA && defined(TDECK_PLUS)
+#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
                           || Settings::loraListen() != 0   // the LORA pill is up whenever the radio is on (2026-10-15)
 #endif
                           ;
@@ -5199,7 +5203,12 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // that would have stood in the scene -- Squachy, the pets, the tiles,
     // the headline -- already stays out in this mode (see below).
     // The Cardputer's built-in screen with the EXT screen on shows neither.
-    if (s_infoOnly)                   t.fillRect(0, 0, w, h, Theme::BG);
+    // ALLEY CAT: her alley, laid out her way (the floor where Squachy stands),
+    // and whatever of hers stands behind him.
+    const bool alleyPainted = !s_infoOnly && !Settings::boringMode() &&
+                              AlleyMode::backdrop(t, now, bandTop, squachyBottom, advance);
+    if (alleyPainted)                 {}
+    else if (s_infoOnly)              t.fillRect(0, 0, w, h, Theme::BG);
     else if (Settings::boringMode())  uiTerminalDraw(t, now, eng, titleBottom + 2, bar.y - 2);
     else                              Theme::drawActiveBackground(t, now, 0, h, eng, advance);
     Theme::clearBackgroundFloor();
@@ -5222,7 +5231,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(CYD_GPS)
     if (DrawBand::has(0, titleBottom)) s_cornerClockPillR = drawGpsLabel(t, w);
 #endif
-#if SQUACH_LORA && defined(TDECK_PLUS)
+#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     twatchLoraBadge(t);   // LORA n NEW, under the GPS label, under the bubbles
 #endif
     // Everything from here that moves by the call, not by the clock, moves
@@ -5755,7 +5764,8 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 
     // The pet, last of the scene: over the counters, under the buttons.
     Pet::setGround(sqFeet);
-    if (!Settings::boringMode() && !s_infoOnly) drawPets(t, now, w, h, bandTop, petFloor);
+    if (alleyPainted) AlleyMode::overlay(t, now, bandTop, squachyBottom);
+    else if (!Settings::boringMode() && !s_infoOnly) drawPets(t, now, w, h, bandTop, petFloor);
     if (s_infoOnly) {
         const int top = (s_tileRowsLast ? tilesTop + s_tileRowsLast * tileLineH : 18) + 6;
         int y = top;

@@ -177,7 +177,6 @@ int main() {
         ck("held, total and dropped all reset", Msgs::count() == 0 && Msgs::total() == 0 && Msgs::dropped() == 0);
     }
 
-    free(mem);
     suite("A relay's copy is the same message, not a new one");
     {
         Msgs::begin(mem, Msgs::bytesNeeded());
@@ -217,5 +216,71 @@ int main() {
         ck("a sender name cannot break a row either", Msgs::at(0, m) && strcmp(m.sender, "BIG FOOT") == 0);
     }
 
+    suite("Saved and loaded: the chats survive a restart");
+    {
+        Msgs::clear();
+        ck("a clear leaves nothing restored", Msgs::restored() == 0);
+        const uint32_t r0 = Msgs::rev();
+        say(Proto::MESHCORE, 2, "YETI", "oldest", -90, 1000);
+        ck("a message moves the revision", Msgs::rev() != r0);
+        say(Proto::MESHTASTIC, 0, "!0badf00d", "middle", -80, 2000);
+        Msgs::noteDm(0x1234u, true, 77, 1 /* SENDING */, "YOU", "still going", pk, 3000, true, 0, 0);
+        const uint32_t r1 = Msgs::rev();
+        ck("a DM mark that stays put leaves the revision", Msgs::setDmState(77, 1) && Msgs::rev() == r1);
+        ck("one that moves moves it", Msgs::setDmState(77, 4 /* WAIT_KEY */) && Msgs::rev() != r1);
+        Msgs::noteDm(0x1234u, false, 0, 0, "BIGFOOT", "newest", pk, 4000, true, 0, 0);
+
+        uint8_t* buf = (uint8_t*)malloc(Msgs::saveBytesMax());
+        const size_t n = Msgs::save(buf, Msgs::saveBytesMax());
+        ck("four messages save", n == 8 + 4 * sizeof(Msgs::Msg));
+        ck("a short buffer saves nothing", Msgs::save(buf, n - 1) == 0);
+
+        Msgs::clear();
+        ck("a copy from a different build is refused", ([&] {
+            uint8_t* bad = (uint8_t*)malloc(n);
+            memcpy(bad, buf, n);
+            bad[4] ^= 1;                                  // msgSize
+            const bool ok = Msgs::load(bad, n);
+            free(bad);
+            return !ok;
+        })());
+        ck("a truncated copy is refused", !Msgs::load(buf, n - 1));
+        ck("the real one loads", Msgs::load(buf, n));
+        ck("four held, four restored", Msgs::count() == 4 && Msgs::restored() == 4);
+        Msgs::Msg m;
+        ck("newest first, still", Msgs::at(0, m) && strcmp(m.text, "newest") == 0 && m.peer == 0x1234u);
+        ck("restored rows wait for the clock", m.saved == Msgs::SAVED_UNDATED && m.ms == 0);
+        ck("oldest last", Msgs::at(3, m) && strcmp(m.text, "oldest") == 0 && m.chan == 2 && m.proto == Proto::MESHCORE);
+        ck("a send still waiting is failed", Msgs::at(1, m) && m.mine && m.dmState == 3);
+        ck("channel filters see them", Msgs::countFor(Proto::MESHTASTIC, 0) == 1);
+        ck("the conversation is there", Msgs::countForPeer(0x1234u) == 2);
+
+        // The clock arrives: 1,750,000,000 + 90 s, at millis 500,000.
+        ck("all four dated", Msgs::dateRestored(1750000090u, 500000u) == 4);
+        ck("dated rows are the right age", Msgs::at(0, m) && 500000u - m.ms == 90000u && m.saved == Msgs::SAVED_DATED);
+        ck("dating twice changes nothing", Msgs::dateRestored(1750000090u, 600000u) == 0);
+
+        say(Proto::MESHCORE, 0, "LATE", "after boot", -70, 700000);
+        ck("a new arrival is not restored", Msgs::at(0, m) && m.saved == 0 && Msgs::restored() == 4);
+        ck("the ring carries on after a load", Msgs::count() == 5);
+
+        // A full ring round-trips and keeps going.
+        Msgs::clear();
+        for (int i = 0; i < Msgs::CAP + 10; i++) {
+            char t[16]; snprintf(t, sizeof t, "m%d", i);
+            say(Proto::MESHCORE, 0, "X", t, -80, 10000 + i);
+        }
+        const size_t full = Msgs::save(buf, Msgs::saveBytesMax());
+        ck("a full ring fits saveBytesMax", full == Msgs::saveBytesMax());
+        Msgs::clear();
+        ck("and loads", Msgs::load(buf, full) && Msgs::count() == Msgs::CAP);
+        ck("newest is the last said", Msgs::at(0, m) && strcmp(m.text, "m265") == 0);
+        ck("oldest is the first kept", Msgs::at(Msgs::CAP - 1, m) && strcmp(m.text, "m10") == 0);
+        say(Proto::MESHCORE, 0, "X", "one more", -80, 20000);
+        ck("one more pushes the oldest out", Msgs::at(Msgs::CAP - 1, m) && strcmp(m.text, "m11") == 0 && Msgs::dropped() == 1);
+        free(buf);
+    }
+
+    free(mem);
     return report();
 }

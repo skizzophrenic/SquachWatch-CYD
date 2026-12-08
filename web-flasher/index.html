@@ -819,6 +819,8 @@
       <option value="./manifest-freenove-s3-35.json">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
       <option value="./manifest-crowpanel7.json">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build.">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS (BETA)</option>
+      <option value="./manifest-meowkit.json" data-ocnote="The MeowKit runs its screen at its own full speed; there is no slower build." data-port="when the browser lists two ports, pick the CH340 one.">MeowKit-S3 &mdash; the Kickstarter MeowKit, joystick + A/B (BETA)</option>
+      <option value="./manifest-wio-tracker-l2-pro.json" data-ocnote="The L2 Pro display runs at 40 MHz.">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       </optgroup>
       <optgroup label="ESP32-C5 BOARDS">
       <option value="./manifest-nm-cyd-c5.json" data-ocnote="The C5 runs its panel at its own full speed; there is no slower build.">RockBase NM-CYD-C5 2.8&quot; &mdash; ESP32-C5, RISC-V (BETA)</option>
@@ -885,6 +887,11 @@
       <div class="identify-result" id="clockResult"></div>
     </div>
     <div class="identify-row">
+      <button id="packBtn" class="identify-btn">[ ADD ART PACKS ]</button>
+      <p class="tool-desc">Puts the art packs (ALLEY CAT and friends) on the board's SD card over this cable. No card reader needed. 2.8in CYDs with a card in.</p>
+      <div class="identify-result" id="packResult"></div>
+    </div>
+    <div class="identify-row">
       <button id="wigleBtn" class="identify-btn">[ DOWNLOAD WIGLE FILE ]</button>
       <p class="tool-desc">T-Watch S3 Plus with WARDRIVE on: saves its log for WiGLE.</p>
       <div class="identify-result" id="wigleResult"></div>
@@ -907,14 +914,15 @@
           <button id="wigleSendBtn" class="identify-btn">[ UPLOAD FILES ]</button>
           <button id="wigleKeyBtn" class="identify-btn">[ SEND KEY TO MY BOARD ]</button>
         </div>
-        <p class="tool-desc">The name and token go only to wigle.net, and to your board over the cable. SEND KEY is for the boards that upload on their own: T-Deck Plus, T-Watch S3 Plus, and the Freenove S3 GPS builds. They then have UPLOAD NOW and AUTO UPLOAD under SETTINGS &gt; WARDRIVE.</p>
+        <p class="tool-desc">The name and token go only to wigle.net, and to your board over the cable. SEND KEY is for the boards that upload on their own: Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus, and the Freenove S3 GPS builds. They then have UPLOAD NOW and AUTO UPLOAD under SETTINGS &gt; WARDRIVE.</p>
       </div>
       <div class="identify-result" id="wigleUpResult"></div>
     </div>
       <details class="advanced">
         <summary>More about these tools</summary>
     <p class="browser-note"><strong>Download WiGLE File</strong> is for a T-Watch S3 Plus with WARDRIVE on (WATCH SETTINGS): it saves every network and device the watch logged, with where, as a WiGLE file. The log stays on the watch until you clear it.</p>
-    <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the watch's download, or the <code>wigle-*.csv</code> files a CYD, Cardputer or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
+    <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the watch's download, or the <code>wigle-*.csv</code> files a CYD, Cardputer or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
+    <p class="browser-note"><strong>Add Art Packs</strong> copies every art pack this site has onto the SD card in the board, over the cable, and skips any it already has. A pack is art that lives on the card instead of in the firmware, like ALLEY CAT (pixel art by Alley Cat). It takes a few seconds a pack. With a card reader you can do the same by hand: put the <code>.PAK</code> files from the release in a <code>packs</code> folder on the card.</p>
     <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. Installing from this page does it for you once the board reaches its main screen, so keep the page open for a moment after it says done. A T-Watch keeps the time from then on, even through a flat battery.</p>
       </details>
     </section>
@@ -1544,7 +1552,7 @@
       'freenove32': '3.2" Freenove', 'cyd32c': '3.2" CYD', 'cyd35-fast': '3.5" CYD', 'cyd35c-fast': '3.5" CYD',
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
       'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
-      'tdeck-plus': 'T-Deck', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
+      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
       'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5'
     };
     var box = document.getElementById('wild');
@@ -1689,7 +1697,7 @@
          './manifest-lab-crowpanel7.json', './manifest-lab-cyd32c.json',
          './manifest-lab-cyd35-fast.json', './manifest-lab-nm-cyd-c5.json', './manifest-lab-marauder-v8.json',
          './manifest-lab-cyd35c-fast.json', './manifest-lab-sticks3.json',
-         './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json',
+         './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json', './manifest-lab-meowkit.json', './manifest-lab-wio-tracker-l2-pro.json',
          './manifest-lab-tab5.json'].map(function (path) {
           return fetch(path, { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
@@ -1880,7 +1888,9 @@
       { re: /FNK0?104/,             v: './manifest-freenove-s3-40mhz.json', say: 'That’s the Freenove ESP32-S3 2.8" (BETA). Selected below.' },
       { re: /CROWPANEL|CROW/,       v: './manifest-crowpanel7.json',  say: 'That’s the CrowPanel 7" (BETA). Selected below.' },
       { re: /T-?WATCH/,             v: './manifest-twatch-s3.json',   say: 'That’s a T-Watch S3 (BETA). Selected below.' },
+      { re: /(?:WIO(?:TRACKER)?)?L2-?PRO/, v: './manifest-wio-tracker-l2-pro.json', say: 'Selected the Seeed Studio Wio Tracker L2 Pro (LCD).' },
       { re: /T-?DECK/,              v: './manifest-tdeck-plus.json',  say: 'That’s the LilyGo T-Deck Plus (BETA). Selected below.' },
+      { re: /MEOW/,                 v: './manifest-meowkit.json',     say: 'That’s the MeowKit-S3 (BETA). Selected below. Pick the CH340 port when the browser asks.' },
       { re: /STICK-?S3|K150/,       v: './manifest-sticks3.json',     say: 'That’s the M5Stack StickS3 (BETA). Selected below.' },
       { re: /CARDPUTER.*ADV/,       v: './manifest-cardputer-adv.json', say: 'That’s the Cardputer ADV (BETA). Selected below.' },
       { re: /CARDPUTER/,            v: null,                          say: 'Only the Cardputer ADV is on the flasher. The original Cardputer has a different keyboard and is not supported yet.' }
@@ -1938,6 +1948,16 @@
   var clockResult = document.getElementById('clockResult');
   var wigleBtn = document.getElementById('wigleBtn');
   var wigleResult = document.getElementById('wigleResult');
+  var packBtn = document.getElementById('packBtn');
+  var packResult = document.getElementById('packResult');
+  if (packBtn) {
+    if (!('serial' in navigator)) {
+      packBtn.disabled = true;
+      packBtn.textContent = '[ ADD ART PACKS ] (needs a desktop browser)';
+    } else {
+      packBtn.addEventListener('click', addArtPacks);
+    }
+  }
   if (wigleBtn) {
     if (!('serial' in navigator)) {
       wigleBtn.disabled = true;
@@ -2133,6 +2153,142 @@
       try { if (port) await port.close(); } catch (e4) {}
     } finally {
       clockBtn.disabled = false;
+    }
+  }
+
+  // ADD ART PACKS: every pack in packs/packs.json (tools/pack_index.py, run
+  // by the release) onto the board's SD card over the cable. The board's
+  // side is include/art_packs.h: PACK LS says what it has, PACK PUT takes a
+  // file in 256-byte blocks, answering each with "[pk]" before the next.
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  async function addArtPacks() {
+    packBtn.disabled = true;
+    packResult.className = 'identify-result';
+    var port = null, reader = null, writer = null;
+    try {
+      packResult.textContent = 'Getting the list of packs...';
+      var list = [];
+      try {
+        var r = await fetch('packs/packs.json', { cache: 'no-store' });
+        if (r.ok) list = await r.json();
+      } catch (e) {}
+      if (!list.length) throw new Error('this site has no art packs yet');
+
+      packResult.textContent = 'Pick the board’s port...';
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: isNativeUsb(port) ? 115200 : 2000000, bufferSize: 65536 });
+      try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+      reader = port.readable.getReader();
+      writer = port.writable.getWriter();
+      var dec = new TextDecoder(), enc = new TextEncoder(), seen = '', pending = null;
+      var TIMEOUT = {};
+      // Reads until one of marks arrives. One read is kept in flight across
+      // calls, so a chunk that lands after a timeout is not lost -- with the
+      // board answering every block, a lost "[pk]" would stall the copy.
+      async function waitFor(marks, ms) {
+        var t0 = Date.now();
+        for (;;) {
+          for (var i = 0; i < marks.length; i++) {
+            var at = seen.indexOf(marks[i]);
+            if (at >= 0) {
+              var before = seen.slice(0, at);
+              seen = seen.slice(at + marks[i].length);
+              return { mark: marks[i], before: before };
+            }
+          }
+          var left = ms - (Date.now() - t0);
+          if (left <= 0) return { mark: null, before: seen };
+          if (!pending) pending = reader.read();
+          var c = await Promise.race([pending, new Promise(function (res) { setTimeout(function () { res(TIMEOUT); }, Math.min(left, 250)); })]);
+          if (c === TIMEOUT) continue;
+          pending = null;
+          if (c.done) throw new Error('the board went away');
+          seen += dec.decode(c.value, { stream: true });
+          if (seen.length > 200000) seen = seen.slice(-4000);
+        }
+      }
+      async function send(text) { await writer.write(enc.encode(text)); }
+
+      // Opening the port can restart the board: ask until it answers.
+      var ls = null, t0 = Date.now();
+      while (!ls && Date.now() - t0 < 60000) {
+        packResult.textContent = 'Waiting for the board to answer... (' + Math.ceil((60000 - (Date.now() - t0)) / 1000) + ' s)';
+        await send('\nPACK LS\n');
+        var got = await waitFor(['[pack] ls end'], 2000);
+        if (got.mark) ls = got.before;
+        else if (seen.indexOf('[security] locked') >= 0) throw new Error('the board is locked. Unlock it on the screen, then try again');
+      }
+      if (!ls) throw new Error('the board never answered. Is it on, and running SquachWatch?');
+      if (ls.indexOf('has no art packs') >= 0) {
+        packResult.textContent = 'This board doesn’t use art packs. For now they are for the 2.8in CYDs.';
+        return;
+      }
+      var have = {};
+      ls.split(/\r?\n/).forEach(function (l) {
+        var m = /\[pack\] has (\S+) (\d+) ([0-9a-f]{8})/i.exec(l);
+        if (m) have[m[1].toUpperCase()] = m[3].toLowerCase();
+      });
+
+      var done = [], skipped = [];
+      for (var p = 0; p < list.length; p++) {
+        var pk = list[p];
+        if (have[pk.file] === pk.body_crc) { skipped.push(pk.name); continue; }
+        packResult.textContent = pk.name + ': downloading...';
+        var data = new Uint8Array(await (await fetch('packs/' + pk.file, { cache: 'no-store' })).arrayBuffer());
+        var crc = crc32(data);
+        if (('00000000' + crc.toString(16)).slice(-8) !== pk.crc) throw new Error(pk.name + ' did not download whole. Reload the page and try again');
+        var name = pk.file.replace(/\.PAK$/i, '');
+        await send('PACK PUT ' + name + ' ' + data.length + ' ' + ('00000000' + crc.toString(16)).slice(-8) + '\n');
+        var ready = await waitFor(['[pack] put ready', '[pack] put failed'], 8000);
+        if (ready.mark !== '[pack] put ready') {
+          var why0 = ready.mark ? (await waitFor(['\n'], 1000)).before.replace(/^[:\s]+/, '') : 'no answer';
+          throw new Error(pk.name + ': the board said ' + why0);
+        }
+        for (var off = 0; off < data.length; off += 256) {
+          await writer.write(data.subarray(off, Math.min(off + 256, data.length)));
+          var ack = await waitFor(['[pk]', '[pack] put failed'], 6000);
+          if (ack.mark !== '[pk]') {
+            var why1 = ack.mark ? (await waitFor(['\n'], 1000)).before.replace(/^[:\s]+/, '') : 'it stopped answering';
+            throw new Error(pk.name + ' stopped at ' + Math.round(off * 100 / data.length) + '%: ' + why1);
+          }
+          if ((off / 256) % 16 === 0)
+            packResult.textContent = pk.name + ': copying to the card... ' + Math.round(off * 100 / data.length) + '%';
+        }
+        var fin = await waitFor(['[pack] put done', '[pack] put failed'], 15000);
+        if (fin.mark !== '[pack] put done') {
+          var why2 = fin.mark ? (await waitFor(['\n'], 1000)).before.replace(/^[:\s]+/, '') : 'no answer at the end';
+          throw new Error(pk.name + ': ' + why2);
+        }
+        done.push(pk.name + (pk.credit ? ' (' + pk.credit.toLowerCase() + ')' : ''));
+      }
+      packResult.textContent = (done.length ? 'ADDED: ' + done.join(', ') + '.' : 'Nothing new.') +
+        (skipped.length ? ' Already there: ' + skipped.join(', ') + '.' : '') +
+        (done.length ? ' No restart needed.' : '');
+      if (done.length) say('New art on the card. I’m going to need a minute with it.', 7600);
+    } catch (err) {
+      packResult.className = 'identify-result err';
+      var msg = err && err.message ? err.message : 'unknown error';
+      if (err && err.name === 'NotFoundError') msg = 'no port picked';
+      packResult.textContent = 'Couldn’t add them: ' + msg;
+    } finally {
+      try { if (writer) writer.releaseLock(); } catch (e2) {}
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e3) {}
+      try { if (port) await port.close(); } catch (e4) {}
+      packBtn.disabled = false;
     }
   }
 
@@ -2522,7 +2678,9 @@
       var lm = o && /manifest-lab-/.test(o.value) &&
                o.textContent.replace(/\s+/g, ' ').trim().match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)/);
       if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
-      picked.textContent = o ? ('Installing for: ' + nm) : '';
+      // A board with two USB ports behind one plug says which to pick
+      // (data-port), right above the button that asks.
+      picked.textContent = o ? ('Installing for: ' + nm + (o.dataset.port ? ' \u2014 ' + o.dataset.port : '')) : '';
     }
   }
 

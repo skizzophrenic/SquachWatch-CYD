@@ -39,7 +39,12 @@ Key     s_keys[KEY_CAP];
 uint8_t s_keyN = 0;
 
 char     s_ssid[33] = "";
-char     s_buf[PASS_MAX + 1] = "";
+#if defined(WIO_TRACKER_L2_PRO)
+constexpr uint8_t TEXT_MAX = 160; // longest Meshtastic message
+#else
+constexpr uint8_t TEXT_MAX = PASS_MAX;
+#endif
+char     s_buf[TEXT_MAX + 1] = "";
 uint8_t  s_len     = 0;
 bool     s_shift   = false;
 bool     s_sym     = false;
@@ -241,7 +246,7 @@ void drawField(TFT_eSPI& t, int w, uint32_t now) {
     Theme::drawSteelPanel(t, MARGIN - 3, FIELD_Y - 3, fw + 6, FIELD_H + 6, true);
     t.fillRect(MARGIN, FIELD_Y, fw, FIELD_H, Theme::BLACK);
     const bool reveal = s_len && now - s_typedAt < 900;
-    char shown[PASS_MAX + 1];
+    char shown[TEXT_MAX + 1];
     for (uint8_t i = 0; i < s_len; i++) shown[i] = (s_show || (reveal && i + 1 == s_len)) ? s_buf[i] : '*';
     shown[s_len] = '\0';
     t.setTextSize(2);
@@ -334,12 +339,12 @@ void uiWifiPassInit(TFT_eSPI& t, const char* ssid) {
 }
 
 void uiWifiPassInitText(TFT_eSPI& t, const char* prompt, const char* subject, const char* initial,
-                        uint8_t maxLen, bool allowEmpty) {
+                        uint8_t maxLen, bool allowEmpty, bool secret) {
     uiWifiPassInit(t, subject);
     s_prompt     = prompt ? prompt : "";
-    s_max        = maxLen && maxLen < PASS_MAX ? maxLen : PASS_MAX;
+    s_max        = maxLen && maxLen < TEXT_MAX ? maxLen : TEXT_MAX;
     s_allowEmpty = allowEmpty;
-    s_show       = true;
+    s_show       = !secret;
     if (initial) {
         snprintf(s_buf, (size_t)s_max + 1, "%s", initial);
         s_len = (uint8_t)strlen(s_buf);

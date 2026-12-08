@@ -2092,6 +2092,18 @@ async function engine(kind) {
   };
   E.setup();
   engines[E.kind] = E;
+  // ALLEY CAT (pixel art by Alley Cat) lives on the SD card on a real board;
+  // here the page is the card. Only the builds that have it export the call,
+  // and a page without the file simply goes on without the background.
+  if (M._sw_pack_buf) {
+    fetch('packs/ALLEYCAT.PAK').then(r => r.ok ? r.arrayBuffer() : null).then(b => {
+      if (!b) return;
+      const p = M.ccall('sw_pack_buf', 'number', ['number'], [b.byteLength]);
+      if (!p) return;
+      M.HEAPU8.set(new Uint8Array(b), p);
+      M.ccall('sw_pack_load', 'number', ['number'], [b.byteLength]);
+    }).catch(() => {});
+  }
   return E;
 }
 let E = null;

@@ -1,0 +1,29 @@
+{
+  "name": "SquachWatch-CYD (Seeed Studio Wio Tracker L2 Pro)",
+  "version": "0.0.0",
+  "funding_url": "https://talkingsasquach.com",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "esp32s3-bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "twatch-s3-partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "esp32-otadata.bin",
+          "offset": 57344
+        },
+        {
+          "path": "wio-tracker-l2-pro-firmware.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

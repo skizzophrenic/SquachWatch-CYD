@@ -358,7 +358,13 @@ void drawReady(TFT_eSPI& t) {
     pair(t, y, "LATEST", OtaWifi::latestVersion());
     y += lineH(t);
     pair(t, y, "RUNNING", OtaCore::runningVersion());
-    y += lineH(t) + 6;
+    y += lineH(t);
+    // What the art packs did on the way here (art_packs.h), on boards that have them.
+    if (OtaWifi::packsNote()[0]) {
+        pair(t, y, "ART PACKS", OtaWifi::packsNote());
+        y += lineH(t);
+    }
+    y += 6;
     para(t, y, Theme::W95_SHADOW, "Bluetooth and detection stay off until the board restarts.");
     char b[40];
     snprintf(b, sizeof b, "%s %.20s", same ? "REINSTALL" : "INSTALL", OtaWifi::latestVersion());
@@ -387,6 +393,17 @@ void drawWifi(TFT_eSPI& t) {
         case OtaWifi::State::CHECKING:
             label(t, 24, Theme::AMBER, "CHECKING FOR UPDATES...");
             backButton(t, "CANCEL");
+            break;
+        case OtaWifi::State::PACKS:
+            if (!OtaWifi::bytesExpected()) {
+                label(t, 24, Theme::AMBER, "CHECKING ART PACKS...");
+                backButton(t, "CANCEL");
+            } else {
+                char b[40];
+                snprintf(b, sizeof b, "GETTING %.24s", OtaWifi::packsName());
+                drawProgress(t, b, OtaWifi::bytesReceived(), OtaWifi::bytesExpected(),
+                             OtaWifi::percent(), "Art for the SD card. Nothing on the board changes until it is all in.");
+            }
             break;
         case OtaWifi::State::READY:
             drawReady(t);
@@ -426,7 +443,8 @@ void uiUpdateTick(TFT_eSPI& t, uint32_t now, bool full) {
 static void tickBody(TFT_eSPI& t, bool full) {
     if (!full) {
         t.setTextWrap(false);
-        if (OtaWifi::state() == OtaWifi::State::DOWNLOADING)
+        if (OtaWifi::state() == OtaWifi::State::DOWNLOADING ||
+            (OtaWifi::state() == OtaWifi::State::PACKS && OtaWifi::bytesExpected()))
             progressLive(t, OtaWifi::bytesReceived(), OtaWifi::bytesExpected(), OtaWifi::percent());
         else if (OtaBle::state() == OtaBle::State::RECEIVING)
             progressLive(t, OtaBle::bytesReceived(), OtaBle::bytesExpected(), OtaBle::percent());
@@ -492,6 +510,7 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
             case OtaWifi::State::SCANNING:
             case OtaWifi::State::CONNECTING:
             case OtaWifi::State::CHECKING:
+            case OtaWifi::State::PACKS:
             case OtaWifi::State::DOWNLOADING:
                 return onBack ? UpdateHit::CANCEL : UpdateHit::NONE;
             default:

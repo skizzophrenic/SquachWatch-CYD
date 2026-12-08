@@ -976,7 +976,7 @@ static void sTerm(SC& s, const Card& c, const Clk& ck, bool) {
     const bool caught = c.queue && ck.qa < 100000;
     if (caught) { char nc[40]; snprintf(nc, sizeof nc, "> %u more waiting", (unsigned)c.queue); put(2, 21, nc, hi); }
     const int cr = caught ? 22 : 21;
-    if (row(cr)) { s.text(cx6(2), ry8(cr), ">", fg); if ((ck.amb / 500) % 2) s.fillRect(cx6(4), ry8(cr), 5, 7, fg); }
+    if (row(cr)) s.text(cx6(2), ry8(cr), ">", fg);   // the prompt, no blinking box after it (2026-11-29)
     // buttons: boxed labels, the hotkey in brackets
     float col = 1;
     for (int i = 0; i < 5; i++) {

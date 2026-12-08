@@ -21,6 +21,16 @@
 #define LORA_PIN_BUSY  7
 static SPIClass s_loraSpi(HSPI);
 #define LORA_SPI s_loraSpi
+#elif defined(WIO_TRACKER_L2_PRO)
+// Native FSPI (SPI2). The NV3031B uses SPI3 and SD uses SDMMC.
+#define LORA_SPI SPI
+#define LORA_PIN_SCK 4
+#define LORA_PIN_MISO 5
+#define LORA_PIN_MOSI 6
+#define LORA_PIN_NSS 21
+#define LORA_PIN_RST 7
+#define LORA_PIN_BUSY 8
+#define LORA_PIN_DIO1 9
 #elif defined(TDECK_PLUS)
 // The T-Deck Plus's SX1262 sits on the DISPLAY's bus (SCK 40, MISO 38, MOSI
 // 41), beside the SD card. The radio shares the screen's SETUP, not just its
@@ -253,7 +263,11 @@ bool begin(BringUp& r) {
     // the datasheet wants the rail 200 mV above it. Try the datasheet-legal
     // ones first and take the first that starts; RadioLib itself falls back
     // to a crystal when the oscillator does not start at all.
+#if defined(WIO_TRACKER_L2_PRO)
+    static const uint8_t tries[] = { 30 };  // Wio-S3 module TCXO
+#else
     static const uint8_t tries[] = { 18, 33, 16, 0 };
+#endif
     for (uint8_t i = 0; i < sizeof tries; i++) {
         const float v = tries[i] / 10.0f;
         const int16_t st = s_radio->begin(869.525f, 250.0f, 11, 5, 0x2B, 10, 16, v, false);
