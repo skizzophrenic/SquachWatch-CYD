@@ -262,6 +262,9 @@ enum class AppState : uint8_t {
     SENSING          = 41, // HUMAN SENSING (SENSE_CYD_APP builds): WiFi motion sensing on the CYD's own
                            // radio, from Settings > HUMAN SENSING. See ui_sensing_cyd.h and sense_cyd.h.
     MY_ALERTS        = 42, // MY ALERTS, from Settings: the owner's own WiFi names. See ui_myalerts.h.
+#if defined(WIO_TRACKER_L2_PRO)
+    LORA_TEXT        = 44, // touch editor for the handheld radio pages
+#endif
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };
 

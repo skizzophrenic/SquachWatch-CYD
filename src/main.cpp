@@ -106,12 +106,14 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #else
 #define SQW_FRAME_FORCE_INTERNAL 0
 #endif
+#if defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
+#include "qspi_display.h"
+#endif
 #if defined(FREENOVE_S3_35)
-#include "st77922_display.h"
 #include "st77922_qspi.h"
 #include "st77922_touch.h"
 #endif
-#if defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS)
+#if defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
 #include "gt911_touch.h"
 #endif
 #if defined(MEOWKIT)
@@ -638,9 +640,11 @@ constexpr bool PANEL_NEEDS_INVERSION = true;
 // M5GFX sets invert for the StickS3's ST7789P3 and the Cardputer's ST7789V2.
 // Confirmed on the stick 2026-10-04.
 constexpr bool PANEL_NEEDS_INVERSION = true;
+#elif defined(WIO_TRACKER_L2_PRO)
+constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(FREENOVE_S3_35)
 // Freenove's init for the 3.5" ST77922 turns inversion on (0x21), which is
-// what St77922TFT::invertDisplay(true) sends. UNCONFIRMED by eye until the
+// what QspiTFT::invertDisplay(true) sends. UNCONFIRMED by eye until the
 // board is looked at; INVERT in Settings flips it if wrong.
 constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(FREENOVE_S3)
@@ -738,10 +742,10 @@ CrowPanelTFT        tft;
 // Likewise not a TFT_eSPI: a MIPI-DSI panel driven by M5GFX, wearing the
 // library's interface for the same reason -- see tab5_display.h.
 Tab5TFT             tft;
-#elif defined(FREENOVE_S3_35)
+#elif defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
 // Likewise not a TFT_eSPI: an ST77922 on a four-lane QSPI bus, wearing the
-// library's interface for the same reason -- see st77922_display.h.
-St77922TFT          tft;
+// library's interface for the same reason -- see qspi_display.h.
+QspiTFT             tft;
 #else
 TFT_eSPI            tft = TFT_eSPI();
 #endif
@@ -937,7 +941,9 @@ uint8_t             screenRotation = 1;
 // map expects) and show no rotate button. v1.51.0 left them at this file's
 // default of 1 instead, which turned every tap a quarter turn -- reported on
 // a Tab5 2026-11-30.
-#if defined(TAB5) || defined(CROWPANEL7)
+// The Wio Tracker L2 Pro is fixed too, but its panel is portrait as wired:
+// it stays at 1, its landscape, as PR #170 ran it.
+#if defined(TAB5) || defined(CROWPANEL7) || defined(WIO_TRACKER_L2_PRO)
 #define SQW_FIXED_LANDSCAPE 1
 #endif
 // Timestamp of the last screen/rotation change — drives a brief CRT
@@ -991,6 +997,11 @@ static uint8_t madctlRotationBits(uint8_t rotation) {
 // setRotation(), since the rotation-dependent bits above have to be
 // reissued alongside it either way.
 static void applyColorOrder() {
+#if defined(WIO_TRACKER_L2_PRO)
+    FramePush::busLock();
+    WioL2::colorOrder(Settings::rgbSwapped());
+    FramePush::busUnlock();
+#else
 #ifdef TFT_RGB_ORDER
     bool baselineBgr = (TFT_RGB_ORDER != TFT_RGB);
 #else
@@ -1000,6 +1011,7 @@ static void applyColorOrder() {
     uint8_t bits = madctlRotationBits(screenRotation) | (wantBgr ? MADCTL_BGR : 0);
     tft.writecommand(MADCTL_CMD);
     tft.writedata(bits);
+#endif
 }
 
 // ---- Touch helpers ----
@@ -1025,6 +1037,9 @@ static uint16_t CAP_NY_MIN = CROW_CAP_NY_MIN, CAP_NY_MAX = CROW_CAP_NY_MAX;
 // M5GFX reports panel pixels of the rotated panel; a divide by TAB5_SCALE.
 static uint16_t CAP_NX_MIN = TAB5_CAP_NX_MIN, CAP_NX_MAX = TAB5_CAP_NX_MAX;
 static uint16_t CAP_NY_MIN = TAB5_CAP_NY_MIN, CAP_NY_MAX = TAB5_CAP_NY_MAX;
+#elif defined(WIO_TRACKER_L2_PRO)
+static uint16_t CAP_NX_MIN = 239, CAP_NX_MAX = 0;
+static uint16_t CAP_NY_MIN = 319, CAP_NY_MAX = 0;
 #elif defined(FREENOVE_S3_35)
 // The ST77922's own touch reports panel pixels too: a pass-through.
 static uint16_t CAP_NX_MIN = St77922Touch::NX_MIN, CAP_NX_MAX = St77922Touch::NX_MAX;
@@ -3136,7 +3151,7 @@ static bool readTouchRaw(int16_t& a, int16_t& b) {
 #if defined(SQW_SMALL)
     (void)a; (void)b;
     return false;   // no touch panel at all: the buttons drive it
-#elif defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS)
+#elif defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     // The GT911 already reports panel pixels; TouchFit divides by the scale,
     // so nothing else differs.
     uint16_t x, y;
@@ -3357,7 +3372,7 @@ static bool s_screenDimmed = false;
 // every byte of touch traffic would read as a press.
 // SQUACHSIM_BOOT is the browser emulator's drawn BOOT button (simBootPress
 // below); no board defines it.
-#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5)) || defined(SQUACHSIM_BOOT)
+#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5)) || defined(SQUACHSIM_BOOT)
 #define SQW_BOOT_BTN 1
 #else
 #define SQW_BOOT_BTN 0
@@ -3403,6 +3418,8 @@ static uint32_t s_pocketNoteUntil = 0;
 static const uint32_t POCKET_NOTE_MS = 4000;
 #if defined(TWATCH_S3)
 static const char* const POCKET_HOW = "Press the crown to wake";
+#elif defined(WIO_TRACKER_L2_PRO)
+static const char* const POCKET_HOW = "Press WAKE or BOOT to wake";
 #elif defined(TDECK_PLUS)
 static const char* const POCKET_HOW = "Press the trackball to wake";
 #elif defined(MEOWKIT)
@@ -3516,6 +3533,8 @@ static void applyBrightness() {
     // writing to GPIO 0, 1 and 2 -- and on this board GPIO1 is the touch chip
     // select. Three shots in the foot from what looks like dead code.
     ledcWrite(TFT_BL, duty);
+#elif defined(WIO_TRACKER_L2_PRO)
+    WioL2::backlight(s_crownDark && s_screenDimmed ? 0 : duty);
 #elif defined(TDECK_PLUS)
     if (s_crownDark && s_screenDimmed) duty = 0;   // POCKET MODE is OFF, whatever DIM LEVEL says
     tdeckBacklight(duty);   // a stepped driver chip, not a PWM pin
@@ -4191,6 +4210,9 @@ static bool stickBackPoint(StickPt& at) {
             return sweep([&](int x, int y) { return uiNudgeHit(*canvas, x, y) == NudgeHit::SKIP; });
         case AppState::COLOR_CHECK:
             return sweep([&](int x, int y) { return uiColorCheckHitTest(x, y, w, h) == ColorCheckTap::DONE; });
+#if defined(WIO_TRACKER_L2_PRO)
+        case AppState::LORA_TEXT:
+#endif
         case AppState::WIFI_PASS: {
             int16_t x, y, bw, bh;
             if (!uiWifiPassBackRect(x, y, bw, bh)) return false;
@@ -4248,7 +4270,7 @@ static bool beginWifiUpdate();
 // is dismissed, not to CLEAR. Set in enterAlert(), spent here.
 static bool s_backToDesk = false;
 static void enterDesk();
-#if SQUACH_LORA && defined(TDECK_PLUS)
+#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 // The same for an ALERT that popped over the LORA page, its settings or the
 // chats (ON-SCREEN DETECTIONS): dismissed, it goes back to that page. Set in
 // enterAlert(), spent in enterClear(), and cleared whenever one of those
@@ -4258,6 +4280,9 @@ static void enterLoraChat();
 static void enterLoraHome();
 static void enterLoraSettings(bool fresh);
 static bool onLoraPage() {
+#if defined(WIO_TRACKER_L2_PRO)
+    if (state == AppState::LORA_TEXT) return true;
+#endif
     return state == AppState::LORA_HOME || state == AppState::LORA_SETTINGS || state == AppState::LORA_CHAT;
 }
 #endif
@@ -4287,10 +4312,13 @@ static void enterClear() {
     if (Security::locked()) { enterLocked(); return; }
     restoreFrameBuffer();   // lent to a download that did not end in a restart
     if (s_backToDesk) { s_backToDesk = false; enterDesk(); return; }
-#if SQUACH_LORA && defined(TDECK_PLUS)
+#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     if (s_backToLora != AppState::CLEAR) {
         const AppState to = s_backToLora;
         s_backToLora = AppState::CLEAR;
+#if defined(WIO_TRACKER_L2_PRO)
+        if (to == AppState::LORA_TEXT) { state = to; uiWifiPassRedrawAll(); return; }
+#endif
         if (to == AppState::LORA_HOME)          { enterLoraHome(); return; }
         if (to == AppState::LORA_SETTINGS)      { enterLoraSettings(false); return; }
         if (to == AppState::LORA_CHAT)          { enterLoraChat(); return; }
@@ -4421,7 +4449,7 @@ static void enterAlert(const Detection& d) {
     }
     s_snoozeStep = 0;
     s_backToDesk = (state == AppState::DESK) || (state == AppState::CLEAR && s_fob);
-#if SQUACH_LORA && defined(TDECK_PLUS)
+#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     s_backToLora = onLoraPage() ? state : AppState::CLEAR;
 #endif
     state = AppState::ALERT;
@@ -5431,7 +5459,7 @@ static void enterPower() {
 
 #if SQUACH_LORA
 static void enterLoraChat() {
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     s_backToLora = AppState::CLEAR;
 #endif
     state = AppState::LORA_CHAT;
@@ -5439,7 +5467,7 @@ static void enterLoraChat() {
     uiLoraChatInit(*canvas);
 }
 static void enterLoraHome() {
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     s_backToLora = AppState::CLEAR;
     state = AppState::LORA_HOME;
     transitionStart = millis();
@@ -5448,13 +5476,34 @@ static void enterLoraHome() {
     enterLoraChat();   // the watches have no room for the landing page
 #endif
 }
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
 static void enterLoraSettings(bool fresh) {
     s_backToLora = AppState::CLEAR;
     state = AppState::LORA_SETTINGS;
     transitionStart = millis();
     uiLoraSettingsInit(*canvas, fresh);
 }
+
+#if defined(WIO_TRACKER_L2_PRO)
+static AppState s_loraTextFrom;
+static void openLoraText() {
+    s_loraTextFrom = state;
+    if (state == AppState::LORA_SETTINGS) uiLoraSettingsEditText(*canvas);
+    else if (state == AppState::LORA_CHAT) uiLoraChatEditText(*canvas);
+    else uiLoraHomeEditText(*canvas);
+    state = AppState::LORA_TEXT;
+}
+
+static void finishLoraText(bool save, uint32_t now) {
+    state = s_loraTextFrom;
+    if (state == AppState::LORA_SETTINGS) uiLoraSettingsFinishText(save, now);
+    else if (state == AppState::LORA_CHAT) uiLoraChatFinishText(save, now);
+    else uiLoraHomeFinishText(save, now);
+    uiWifiPassClear();
+    if (state == AppState::LORA_SETTINGS && uiLoraSettingsEditing()) openLoraText();
+    else if (state == AppState::LORA_CHAT) uiLoraChatInit(*canvas);
+}
+#endif
 
 // SQUACHWATCH DETECTIONS on LORA SETTINGS: OFF ON LORA PAGE rests WiFi and
 // Bluetooth scanning while a LoRa page is up and wakes them on the way out;
@@ -5606,7 +5655,7 @@ static void sticksPowerUp() {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(E32R28T)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T)
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
 // not take it away) -- GPIO8 on the 3.5", per Freenove's battery sketch. The
@@ -5626,9 +5675,13 @@ void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 // from the voltage jumping (see boardBatteryState). On the cable the cell
 // reads the charger's ~4.2 V, which is the honest reading.
 static uint16_t boardBatteryMv() {
+#if defined(WIO_TRACKER_L2_PRO)
+    return WioL2::batteryMv();
+#else
     uint32_t sum = 0;
     for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(BOARD_BAT_ADC);
     return (uint16_t)(sum / 8 * 2);   // the divider halves it
+#endif
 }
 // Resting LiPo, per cell: rough, but a percent that moves the right way.
 static uint8_t boardBatteryPct(uint16_t mv) {
@@ -6633,7 +6686,7 @@ volatile bool g_consolePowerLog = false;
 // draw into the frame and push it, once the frame exists. Everywhere else
 // PANEL is the panel and panelShow() is nothing, which is what they did.
 static inline void pushFrame(int x, int y);
-#if defined(FREENOVE_S3_35)
+#if SQW_PUSH_QSPI
 #define PANEL ((TFT_eSPI&)frame)
 static bool panelTextOk() { return frameBufferOk && frame.created(); }
 // Pushed the plain, waiting way rather than handed to the push task: these
@@ -6861,7 +6914,9 @@ void setup() {
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
-#if defined(SQW_S3)
+#if defined(WIO_TRACKER_L2_PRO)
+    // Panel power and backlight are on I2C. WioL2::begin() sequences both.
+#elif defined(SQW_S3)
     // GPIO27 and GPIO32 are the S3's PSRAM lines: touching either hangs the
     // chip until the watchdog reboots it. Both S3 boards' backlight is GPIO45.
     pinMode(BL_PIN_S3, OUTPUT); digitalWrite(BL_PIN_S3, HIGH);
@@ -6957,7 +7012,12 @@ void setup() {
     // The Tab5 and the CrowPanel 7: always 0, whatever was saved (see
     // SQW_FIXED_LANDSCAPE). At 0 the touch fit is a plain divide by the
     // panel scale; at 1 it turned already-landscape readings again.
+    // The Wio's panel is portrait as wired, so its landscape is 1.
+#if defined(WIO_TRACKER_L2_PRO)
+    screenRotation = 1;
+#else
     screenRotation = 0;
+#endif
 #endif
     // Landscape (320 wide × 240 tall) — the CYD's natural orientation
     // with the ST7789 driver. The 0xC2 unlock that was here was for
@@ -7013,6 +7073,8 @@ void setup() {
     // here would only take them away from something that has a pin.
 #elif defined(TAB5)
     // No LEDC here either: M5GFX set the backlight's PWM up with the panel.
+#elif defined(WIO_TRACKER_L2_PRO)
+    // The LP5814 controls the backlight.
 #elif defined(TDECK_PLUS)
     // No LEDC: GPIO42 is a pulse-counting 16-step driver, and a PWM on it
     // would walk the brightness round and round. tdeckBacklight() steps it.
@@ -7095,6 +7157,8 @@ void setup() {
         CrowBL::set(24);
 #elif defined(TAB5)
         Tab5Panel::backlight(24);
+#elif defined(WIO_TRACKER_L2_PRO)
+        WioL2::backlight(24);
 #elif defined(TDECK_PLUS)
         tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
@@ -7147,7 +7211,7 @@ void setup() {
     // 16-bit — the full 16-bit buffer didn't fit in the available
     // contiguous heap on this board.
     frame.setColorDepth(8);
-#if (defined(SQW_S3) && !defined(FREENOVE_S3_35) && !defined(FREENOVE_S3_40)) || SQW_FRAME_FORCE_INTERNAL
+#if (defined(SQW_S3) && !SQW_PUSH_QSPI && !defined(FREENOVE_S3_40)) || SQW_FRAME_FORCE_INTERNAL
     // 57.6 KB fits in internal RAM with room to spare (75 KB at 320x240), and a sprite in
     // PSRAM pushes slower and cannot go by DMA. Keep it inside. (Not the
     // Freenove 3.5": its 154 KB frame goes to PSRAM on purpose, and the QSPI
@@ -7299,6 +7363,10 @@ void setup() {
 #if SQW_TRACKBALL
     tdeckBallBegin();                     // the joystick and A/B: a cursor beside the touch panel
 #endif
+#elif defined(WIO_TRACKER_L2_PRO)
+    usingCapTouch = Gt911::begin();
+    uiClearSetBatterySource(boardBatteryState);
+    Sound::begin();
 #elif defined(TDECK_PLUS)
     // The T-Deck's GT911, on I2C SDA 18 / SCL 8 (the keyboard's bus too), INT
     // on 16, no reset line. Raw panel pixels in the panel's own frame, so the
@@ -7433,7 +7501,7 @@ void setup() {
         uint32_t windowStart = millis();
         while (millis() - windowStart < 1200) {
             int16_t a, b;
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
             // The GT911 (and the ST77922's touch, and the Waveshare C5's
             // FT6336) is neither of the two below; the two-way dispatch polled
             // a capacitive controller that is not on this bus, a hundred bus
@@ -7494,7 +7562,7 @@ void setup() {
     // injected against the compiled-in ranges -- a calibration screen would
     // just sit there waiting for a finger.
     initTouchFit();
-#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !defined(FREENOVE_S3_35) && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
+#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !SQW_PUSH_QSPI && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
 #if defined(ES3N28P)
     // No touch panel answered: five targets nobody can tap, timing out on
     // every boot. A touch panel that did answer still gets them.
@@ -7555,6 +7623,8 @@ void setup() {
     CrowBL::set(24);
 #elif defined(TAB5)
     Tab5Panel::backlight(24);
+#elif defined(WIO_TRACKER_L2_PRO)
+    WioL2::backlight(24);
 #elif defined(TDECK_PLUS)
     tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
@@ -7911,7 +7981,11 @@ static inline void pushFrame(int x, int y) {
 #endif
     if (frame.getColorDepth() != 8 ||
         !FramePush::push(tft, frame.buf(), frame.bufW(), frame.bufH(), x, y)) {
+#if defined(WIO_TRACKER_L2_PRO)
+        WioL2::pushFallback(frame.buf(), frame.bufW(), frame.bufH());
+#else
         frame.pushSprite(x, y);
+#endif
         FramePush::invalidate();   // the panel now holds something push() did not record
     }
 #endif
@@ -8131,7 +8205,7 @@ static void gpsStop() {
 }
 
 #endif  // TWATCH_S3, for a moment: the LoRa pill is the T-Deck's too
-#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS))
+#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 // New LoRa chat messages: a pink pill at the top of the main screen, under
 // the GPS counter when that is showing, and only while there is something
 // unread. A tap opens LORA CHATS. Drawn with the GPS counter, under the
@@ -8141,7 +8215,7 @@ void twatchLoraBadge(TFT_eSPI& t) {
     s_loraBadgeX = -1;
     const uint16_t u = uiLoraChatUnread();
     if (Settings::loraListen() == 0) return;
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     // Up whenever the radio is on, not only with something unread: with
     // nothing new the chats were three taps away through Settings, and the
     // keyboard is right there (asked for 2026-10-15). The watch keeps the
@@ -8170,7 +8244,7 @@ void twatchLoraBadge(TFT_eSPI& t) {
     t.print(txt);
     s_loraBadgeX = (int16_t)x; s_loraBadgeY = (int16_t)y; s_loraBadgeW = (int16_t)w; s_loraBadgeH = (int16_t)h;
 }
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
 // The T-Deck has a speaker and no buzzer: the squad's ding-dong for a new
 // LoRa chat message, under the same rules as the watch's buzz below (not
 // with the chats open, once in thirty seconds at most; play() applies the
@@ -8810,7 +8884,9 @@ static bool     s_chargeWanted = false;
 static uint32_t s_chargeAt = 0, s_chargeLitAt = 0, s_chargeLitUntil = 0, s_chargeDrawnAt = 0;
 
 static void chargeBacklight(uint8_t duty) {
-#if defined(CROWPANEL7)
+#if defined(WIO_TRACKER_L2_PRO)
+    WioL2::backlight(duty);
+#elif defined(CROWPANEL7)
     CrowBL::set(duty);
 #elif defined(TAB5)
     Tab5Panel::backlight(duty);
@@ -9052,7 +9128,9 @@ static void cbdPowerOff() {
     Serial.println("[power] OFF: deep sleep, BOOT wakes it");
     FramePush::asyncWait();
     FramePush::busLock();
-#if defined(FREENOVE_S3_35)
+#if defined(WIO_TRACKER_L2_PRO)
+    WioL2::sleep();
+#elif defined(FREENOVE_S3_35)
     St77922::writeReg(0x28, nullptr, 0);   // DISPOFF
     St77922::writeReg(0x10, nullptr, 0);   // SLPIN
 #else
@@ -9215,6 +9293,12 @@ void loop() {
 #if SQW_BOOT_BTN
     bootButtonTick(millis());
 #endif
+#if defined(WIO_TRACKER_L2_PRO)
+    if (WioL2::wakePressed(millis())) {
+        if (chargeModeOn()) exitChargeMode();
+        else pocketPress(millis());
+    }
+#endif
 #if defined(TDECK_PLUS)
     tdeckKeysTick(millis());
 #endif
@@ -9280,10 +9364,10 @@ void loop() {
         }, nullptr);
     }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WIO_TRACKER_L2_PRO)
     // The speaker's housekeeping: hushed while the saver has the screen
     // dimmed; a chime for a squad message that just landed (once per
     // message, by its arrival time); and the console's SOUND commands.
@@ -9683,7 +9767,7 @@ void loop() {
 #endif
 #if SQUACH_LORA && defined(TWATCH_S3)
     twatchLoraBuzzTick(now);
-#elif SQUACH_LORA && defined(TDECK_PLUS)
+#elif SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     tdeckLoraSoundTick(now);
     loraRadioTick(now);
     if (g_consoleLoraSet >= 0) {
@@ -10902,7 +10986,7 @@ void loop() {
                 lastTouch = now;
                 sqActive  = false;
                 enterMeshCompose();
-#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS))
+#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
             } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
                        twatchLoraBadgeHit(tp.x, tp.y)) {
                 // The LORA pill: the landing page on the T-Deck, the chats on a watch.
@@ -12450,6 +12534,9 @@ void loop() {
             }
             break;
         }
+#if defined(WIO_TRACKER_L2_PRO)
+        case AppState::LORA_TEXT:
+#endif
         case AppState::WIFI_PASS: {
             // Still inside update mode, with detection paused: the same pin on
             // lastTouch keeps auto-lock from taking the screen mid-password.
@@ -12479,6 +12566,12 @@ void loop() {
             else if (tp.valid)    uiWifiPassTouch(tp.x, tp.y, now, WifiPassTouch::MOVE);
             else if (touchJustUp) uiWifiPassTouch(tp.x, tp.y, now, WifiPassTouch::UP);
             const WifiPassResult r = uiWifiPassResult();
+#if defined(WIO_TRACKER_L2_PRO)
+            if (state == AppState::LORA_TEXT) {
+                if (r != WifiPassResult::NONE) finishLoraText(r == WifiPassResult::OK, now);
+                break;
+            }
+#endif
             if (s_alertTyping != AlertTyping::NONE) {
                 if (r != WifiPassResult::NONE) myAlertsTyped(r);
             } else if (r == WifiPassResult::OK && s_passForNets) {
@@ -13096,7 +13189,7 @@ void loop() {
         }
 #if SQUACH_LORA
         case AppState::LORA_CHAT: {
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
             if (loraPageAlertTick(now)) break;   // ON-SCREEN DETECTIONS
 #endif
             drawTwoBand([&](TFT_eSPI& t, bool) { uiLoraChatTick(t, now); });
@@ -13126,7 +13219,7 @@ void loop() {
                         // from (asked for 2026-10-13): the LORA page on the
                         // T-Deck, which is where the chats open from now; home
                         // on a watch.
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
                         enterLoraHome();
 #else
                         enterClear();
@@ -13134,6 +13227,9 @@ void loop() {
                         break;
                     }
                     const LoraChatHit hit = uiLoraChatHit(*canvas, gestureStartX, gestureStartY);
+#if defined(WIO_TRACKER_L2_PRO)
+                    if (hit == LoraChatHit::COMPOSE) { openLoraText(); break; }
+#endif
                     if (hit == LoraChatHit::TAB_MESHTASTIC) uiLoraChatSelect(0);
                     else if (hit == LoraChatHit::TAB_MESHCORE) uiLoraChatSelect(1);
                     else if (hit == LoraChatHit::TAB_DMS) uiLoraChatSelect(2);
@@ -13143,7 +13239,7 @@ void loop() {
             }
             break;
         }
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
         case AppState::LORA_HOME: {
             if (loraPageAlertTick(now)) break;   // ON-SCREEN DETECTIONS
             drawTwoBand([&](TFT_eSPI& t, bool) { uiLoraHomeTick(t, now); });
@@ -13156,6 +13252,9 @@ void loop() {
                 if (now - gestureDownMs <= TAP_MAX_MS) {
                     lastTouch = now;
                     switch (uiLoraHomeHit(*canvas, gestureStartX, gestureStartY)) {
+#if defined(WIO_TRACKER_L2_PRO)
+                        case LoraHomeHit::COMPOSE:         openLoraText(); break;
+#endif
                         case LoraHomeHit::BACK:            enterClear(); break;
                         case LoraHomeHit::CHATS:           uiLoraChatSelect(uiLoraHomeNet()); enterLoraChat(); break;
                         case LoraHomeHit::CHAT_MESHTASTIC: uiLoraChatSelect(0); enterLoraChat(); break;
@@ -13209,6 +13308,9 @@ void loop() {
                 if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS) {
                     lastTouch = now;
                     if (uiLoraSettingsTap(gestureStartX, gestureStartY, now) == LoraSetHit::BACK) enterLoraHome();
+#if defined(WIO_TRACKER_L2_PRO)
+                    else if (uiLoraSettingsEditing()) openLoraText();
+#endif
                 }
             }
             break;
@@ -13380,6 +13482,8 @@ void loop() {
             info.boardName = "StickS3 LAB";
 #elif defined(CARDPUTER_ADV)
             info.boardName = "Cardputer ADV LAB";
+#elif defined(WIO_TRACKER_L2_PRO)
+            info.boardName = "Wio Tracker L2 Pro";
 #elif defined(TDECK_PLUS)
             info.boardName = "tdeck-plus LAB";
 #elif defined(MEOWKIT)

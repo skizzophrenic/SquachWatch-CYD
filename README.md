@@ -141,7 +141,8 @@ whole firmware but has had fewer hours on it. The longer answer is in
 | Waveshare ESP32-C5-Touch-LCD-3.5 | BETA (build it yourself) | An ESP32-C5 with a 3.5" 320×480 capacitive touchscreen, speaker and battery. Scans 5 GHz too. `pio run -e ws-c5-35 -t upload`, or `ws-c5-35-gps` with Waveshare's LC76G GPS on the header. [docs/WAVESHARE-C5-35.md](docs/WAVESHARE-C5-35.md) |
 | Waveshare ESP32-C5-Touch-LCD-2.8 | BETA | An ESP32-C5 with a 2.8" capacitive touchscreen and 32 MB flash. Scans 5 GHz too. Not yet on the flasher: `pio run -e waveshare-c5-28 -t upload`. [docs/WAVESHARE-C5-28.md](docs/WAVESHARE-C5-28.md) |
 | LilyGo T-Deck Plus | BETA | ESP32-S3 handheld: 2.8" screen, capacitive touch, a real keyboard that types into the message and password screens, speaker, GPS for **wardriving**, SD card, 2000 mAh battery, and **LoRa**: it listens to Meshtastic and MeshCore at once like the T-Watch, and can **send** to their public channels from the keyboard (off until you turn on LORA TX), with private messages too. The trackball moves a cursor through every screen and presses where it is; Backspace is BACK. LoRa details in [docs/LORA.md](docs/LORA.md#on-the-lilygo-t-deck-plus), pins in [docs/PINOUT.md](docs/PINOUT.md) |
-| MeowKit-S3 (the Kickstarter MeowKit) | LAB (build it yourself) | ESP32-S3 handheld: 320×240 screen, capacitive touch, joystick and A/B buttons that drive the cursor (A presses, B is BACK), the power button for POCKET MODE, battery readout. `pio run -e meowkit -t upload`; back its own firmware up first. [docs/MEOWKIT.md](docs/MEOWKIT.md) |
+| MeowKit-S3 (the Kickstarter MeowKit) | BETA | ESP32-S3 handheld: 320×240 screen, capacitive touch, joystick and A/B buttons that drive the cursor (A presses, B is BACK), the power button for POCKET MODE, battery readout, SD card. On the web flasher: pick the CH340 port when the browser asks. Back its own firmware up first if you may want it back. [docs/MEOWKIT.md](docs/MEOWKIT.md) |
+| Seeed Studio Wio Tracker L2 Pro (LCD) | BETA | 320×240 touch, Wi-Fi and BLE, GPS, microSD, speaker and SX1262. Tap the LoRa compose field to type a channel message or DM. [Board notes and build instructions](docs/WIO-TRACKER-L2-PRO.md) |
 | M5Stack StickS3 | BETA | 1.14" screen, landscape, two buttons. A keychain: shake and knock poke Squachy, FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | M5Stack Cardputer ADV | BETA | Driven from its keyboard, with hotkeys. Not the original Cardputer. SD card, the XL mod EXT screen, and a Grove GPS for **wardriving**. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | LilyGo T-Watch S3 / S3 Plus | BETA | On your wrist, with a battery and a buzz. Listens to **LoRa**; the S3 Plus adds **GPS**. See [On the watch](#on-the-watch) |
@@ -993,6 +994,15 @@ SquachWatch-CYD/
   (MIT).
 - Axon / skimmer / SSID prefix data: compiled with assistance from
   Gemini (Google), expanded against public sources.
+- 178 camera and glasses makers' OUIs, four camera company IDs and the
+  HeyCyan glasses UUID: based on MaxIntel Scout by Ned Walsch,
+  maxintel.org (MIT).
+- Seeed Studio Wio Tracker L2 Pro port (PR #170): **valleytechsolutions**.
+- ALLEY CAT, the cat, her alley, her box and her words: pixel art by
+  **Alley Cat**, used with her permission.
+- CHARGE MODE's battery gauge and voltage (PR #168): **MisterLotto**.
+- LCDwiki ES3N28P build, and the silent-touch fix for the Freenove S3
+  builds (PR #178): **kevinelliott**.
 - AirTag manufacturer-data format: public Apple FindMy spec. The AirTag
   payload check is ported from [nyanBOX](https://github.com/jbohack/nyanBOX)
   by **jbohack** (MIT).

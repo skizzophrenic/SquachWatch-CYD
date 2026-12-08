@@ -218,7 +218,9 @@ namespace Settings {
     // size each board was built with. 0..4 for -2..+2; 2 is as built. Theme
     // decides what a step means on this board and how far it can go
     // (Theme::fontDelta(), Theme::fontRange()).
-    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, BUBBLES, XP_TILES, PETS, COUNT };
+    // TERMINAL is TERMINAL MODE's LOG: its 6x8 font in 10 px rows, or font 2
+    // in 18 px rows (what the large panels are built with).
+    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, BUBBLES, XP_TILES, PETS, TERMINAL, COUNT };
     uint8_t    fontStep(FontKind k);
     void       setFontStep(FontKind k, uint8_t step);
     // And a face: 0 as built, 1 PIXEL, 2 SMOOTH (Theme::fontSmooth()).
@@ -484,6 +486,13 @@ namespace Settings {
     // Key "loraMtPre".
     const char* loraMtPreset();
     void        setLoraMtPreset(const char* name);
+    // CUSTOM: a frequency of the user's own for both meshes, as typed on
+    // LORA SETTINGS ("915.0", or "915.0 250 11 5": MHz, BW kHz, SF, CR;
+    // Lora::parseCustom reads it). "" is off, the band plan's own spots.
+    // Kept as typed, so a line saved under another REGION is simply not
+    // used there. Key "loraCustom".
+    const char* loraCustom();
+    void        setLoraCustom(const char* line);
     // The CHANNEL CHIP on the T-Deck's compose lines: which channel each
     // network's texts go out on, by NAME ("#hiking", "RidgeCrew"), never by
     // index -- an index shifts when a channel above it is removed on the

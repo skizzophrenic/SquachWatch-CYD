@@ -6,8 +6,11 @@
 // 226.
 // SQUACH_LORA_FAKE: the PC emulator's one-shot renderer, which drives this
 // page off sim/lora_sim.cpp. No board defines it.
-#if (SQUACH_LORA && defined(TDECK_PLUS)) || SQUACH_LORA_FAKE
+#if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE
 #include "ui_lorahome.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "ui_wifipass.h"
+#endif
 #include "ui_lorachat.h"
 #include "ui_lorasettings.h"
 #include "lora_sniffer.h"
@@ -938,7 +941,11 @@ void drawCompose(TFT_eSPI& t, uint32_t now) {
     } else if (!Settings::loraTxDbm() && !s_composeN) {
         smallClipBg(t, 8, COMPOSE_Y + 2, "LORA TX IS OFF: SETTINGS", dim(Theme::WHITE, 120), bg, w - 8);
     } else if (!s_composeN) {
+#if defined(WIO_TRACKER_L2_PRO)
+        smallClipBg(t, 8, COMPOSE_Y + 2, "TAP TO WRITE", dim(accent, 170), bg, w - 8);
+#else
         smallClipBg(t, 8, COMPOSE_Y + 2, "TYPE TO SEND, ENTER SENDS", dim(accent, 170), bg, w - 8);
+#endif
     } else {
         char line[168]; snprintf(line, sizeof line, "%s_", s_compose);
         const char* p = line;
@@ -1079,6 +1086,9 @@ LoraHomeHit uiLoraHomeHit(TFT_eSPI& t, int x, int y) {
     // the switch's slack begins.
     if (y >= COMPOSE_Y - 3 && y < COMPOSE_Y + COMPOSE_H + 2 && x >= s_chipX - 3) return LoraHomeHit::CHANNEL;
     if (y >= BAR_Y - 4) return x < 80 ? LoraHomeHit::CHATS : LoraHomeHit::NONE;
+#if defined(WIO_TRACKER_L2_PRO)
+    if (y >= COMPOSE_Y - 2 && !s_dmTab) return LoraHomeHit::COMPOSE;
+#endif
     if (y >= COMPOSE_Y - 2) return LoraHomeHit::NONE;
     if (y >= CHAT_Y - 2 && y < CHAT_Y + CHAT_TAB_H + 2)
         return x < 4 + TAB_W ? LoraHomeHit::TAB_MESHTASTIC : x < 4 + 2 * TAB_W ? LoraHomeHit::TAB_MESHCORE : LoraHomeHit::TAB_DMS;
@@ -1106,5 +1116,17 @@ void uiLoraHomeKey(char c, uint32_t now) {
     const uint8_t cap = s_net ? 120 : 160;
     if (s_composeN < cap) { s_compose[s_composeN++] = c; s_compose[s_composeN] = '\0'; }
 }
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraHomeEditText(TFT_eSPI& t) {
+    uiWifiPassInitText(t, "SEND", s_net ? "MESHCORE" : "MESHTASTIC", s_compose, s_net ? 120 : 160, false);
+}
+void uiLoraHomeFinishText(bool save, uint32_t now) {
+    if (!save) return;
+    snprintf(s_compose, sizeof s_compose, "%s", uiWifiPassText());
+    s_composeN = strlen(s_compose);
+    uiLoraHomeKey('\n', now);
+}
+#endif
 
 #endif  // (SQUACH_LORA && TDECK_PLUS) || SQUACH_LORA_FAKE

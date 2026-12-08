@@ -879,7 +879,7 @@ bool begin() {
 #if defined(LORA_PROBE)
     s_mode = Mode::FOCUS;   // the bench parks; the survey is for the field
 #endif
-#if defined(TWATCH_S3) || defined(TDECK_PLUS)
+#if defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     // The watch (and the T-Deck) has no sysop screen: its one knob is which networks.
     applyListen(Settings::loraListen());
 #endif
@@ -1032,7 +1032,22 @@ void setMode(Mode m) { if (m == Mode::SWEEP) { memset(s_specLive, 0, sizeof s_sp
 // nothing is chosen or this band plan has no such row), for MeshCore the
 // regional preset, the first in the table. Every listen and every send goes
 // through here, so the choice reaches the BOTH hop on the T-Deck too.
+// CUSTOM on LORA SETTINGS moves both to a frequency of the user's own: the
+// "MT CUSTOM" / "MC CUSTOM" rows (Lora::setCustom), made fresh from the
+// settings on every applyListen.
+static void customFromSettings() {
+    Custom c;
+    char why[40];
+    if (!parseCustom(Settings::loraCustom(), c, why, sizeof why)) {
+        // Saved under another band plan, most likely: off, and said why.
+        if (Settings::loraCustom()[0]) Serial.printf("[lora] CUSTOM \"%s\" not used: %s\n", Settings::loraCustom(), why);
+        c = Custom{ 0, 0, 0, 0 };
+    }
+    setCustom(c, Settings::loraMtPreset());
+}
 static bool meshProfile(Proto want, uint8_t& idx) {
+    const int16_t cu = customRow(want);
+    if (cu >= 0) { idx = (uint8_t)cu; return true; }
     const int16_t i = meshPresetFind(want, want == Proto::MESHTASTIC ? Settings::loraMtPreset() : nullptr);
     if (i < 0) return false;
     idx = (uint8_t)i;
@@ -1042,7 +1057,9 @@ static bool meshProfile(Proto want, uint8_t& idx) {
 // ("MT MediumFast" -> "MediumFast"), which is what a stock node's default
 // channel is called and what its one-byte hash is taken over.
 static const char* presetChannel(const Profile& prof) {
-    return strncmp(prof.name, "MT ", 3) == 0 ? prof.name + 3 : "LongFast";
+    // MT CUSTOM is its preset moved: the channel is still the preset's.
+    const Profile& b = customBase(prof);
+    return strncmp(b.name, "MT ", 3) == 0 ? b.name + 3 : "LongFast";
 }
 
 // The preset's own channel as a Channel: its name, the published default
@@ -1079,7 +1096,11 @@ static uint16_t meshtasticFrame(uint8_t port, const uint8_t* payload, size_t ple
 // (LoraRadio::transmit clamps there too), so that is the ceiling. The duty
 // cycle is the operator's to keep: chat text and the occasional NodeInfo stay
 // far under 10 %, a flood of DMs would not.
+#if defined(WIO_TRACKER_L2_PRO)
+static const int8_t EU_MESH_DBM_MAX = 14;  // Seeed Wio Tracker L2 Pro EU868 specification
+#else
 static const int8_t EU_MESH_DBM_MAX = 22;
+#endif
 
 // The sniffer parked, the preset applied, the frame out, and back to whatever
 // the radio was doing.
@@ -1372,6 +1393,7 @@ static bool wanProfile(uint8_t& idx) {
 }
 
 void applyListen(uint8_t listen) {
+    customFromSettings();
     uint8_t mt = 0, mc = 0;
     const bool haveMt = meshProfile(Proto::MESHTASTIC, mt);
     const bool haveMc = meshProfile(Proto::MESHCORE, mc);
@@ -1392,7 +1414,7 @@ void applyListen(uint8_t listen) {
             // tens of milliseconds, far inside either network's preamble.
             s_survey = (haveMt ? (1ull << mt) : 0) | (haveMc ? (1ull << mc) : 0);
             s_noLinger = true;
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
             // The T-Deck parks on the short preamble and looks in on the long
             // one: see homeAndPeek().
             if (haveMt && haveMc) {
@@ -1405,6 +1427,12 @@ void applyListen(uint8_t listen) {
             break;
     }
     Serial.printf("[lora] listening: %s\n", listen == 0 ? "off" : listen == 1 ? "Meshtastic" : listen == 2 ? "MeshCore" : listen == 4 ? "LoRaWAN downlinks" : "Meshtastic and MeshCore in turn");
+    if (customOn() && listen != 0 && listen != 4) {
+        const Profile& p = profile(haveMt ? mt : mc);
+        char mhz[12], bw[8];
+        formatMHz(p.freqHz, mhz, sizeof mhz); formatBw(p.bwKhz10, bw, sizeof bw);
+        Serial.printf("[lora] CUSTOM: %s MHz, BW %s, SF%u, CR 4/%u\n", mhz, bw, (unsigned)p.sf, (unsigned)p.cr);
+    }
 }
 
 uint16_t rssiTrail(int8_t* out, uint16_t cap) {
@@ -2552,6 +2580,20 @@ bool console(const char* line) {
                           (p.flags & PF_INVERT) ? " iq-inv" : "", (p.flags & PF_IMPLICIT) ? " implicit" : "",
                           (unsigned)s_stats.byProfile[i < 64 ? i : 0]);
         }
+        return true;
+    }
+    // LORA CUSTOM 915.0 [BW SF CR] / LORA CUSTOM OFF: LORA SETTINGS' CUSTOM
+    // from the bench.
+    if (strncasecmp(a, "CUSTOM", 6) == 0 && (a[6] == '\0' || a[6] == ' ')) {
+        const char* v = a + 6;
+        while (*v == ' ') v++;
+        if (!*v) { Serial.printf("[lora] CUSTOM %s\n", Settings::loraCustom()[0] ? Settings::loraCustom() : "off"); return true; }
+        if (strcasecmp(v, "OFF") == 0) v = "";
+        Custom c; char why[40];
+        if (!parseCustom(v, c, why, sizeof why)) { Serial.printf("[lora] CUSTOM: %s\n", why); return true; }
+        Settings::setLoraCustom(v);
+        applyListen(Settings::loraListen());
+        if (!*v) Serial.println("[lora] CUSTOM off: the band plan's own frequencies");
         return true;
     }
     if (strncasecmp(a, "FOCUS", 5) == 0) {
