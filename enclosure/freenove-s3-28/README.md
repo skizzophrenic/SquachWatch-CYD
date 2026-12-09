@@ -66,7 +66,7 @@ The default part, `print`, renders the tub and the lid as two separate bodies, s
 
 ## Assembly
 
-1. Put the speaker face-down in its pocket. Stick the GPS board on the floor against the divider, socket end at the slot. Drop the antenna's cable through the slot in the divider and plug it in, then set the antenna face-up on the pod's ledge and put a dab of hot glue at two corners. Fit the switch on its pegs at the USB-C end and wire it. Then lay the battery across the speaker and GPS board, with foam tape under it. Plug everything in. Without GPS, the battery goes on the floor beside the speaker.
+1. Put the speaker face-down in its pocket. Set the GPS board on its four corner posts against the divider, socket end at the slot, with a dab of hot glue or foam tape to hold it. Drop the antenna's cable through the slot in the divider and plug it in, then set the antenna face-up on the pod's ledge and put a dab of hot glue at two corners. Fit the switch on its pegs at the USB-C end and wire it. Then lay the battery across the speaker and GPS board, with foam tape under it. Plug everything in. Without GPS, the battery goes on the floor beside the speaker.
 2. Lower the board in, screen up, so the four pins drop into its corner holes.
 3. Press the lid straight down until it sits flush. To open it, put a fingernail or a flat tool in the pry notch and lift.
 
