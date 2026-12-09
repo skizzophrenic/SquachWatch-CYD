@@ -18,6 +18,7 @@
 #include <Arduino.h>
 #include <string.h>
 #include <Preferences.h>
+#include "tab5_board.h"
 
 // ---- SdLog: no card driven on this board yet ------------------------------
 bool SdLog::begin() { _ready = false; return false; }
@@ -156,7 +157,7 @@ void        tryAgain()            {}
 uint8_t     percent()             { return 0; }
 uint32_t    bytesReceived()       { return 0; }
 uint32_t    bytesExpected()       { return 0; }
-const char* failureText()         { return "No WiFi update on this board yet: the Tab5's radio sniffs, it does not connect."; }
+const char* failureText()         { return "No WiFi update on this board yet: the " TAB5_NAME "'s radio sniffs, it does not connect."; }
 const char* packsNote()           { return ""; }   // no art packs on the Tab5
 const char* packsName()           { return ""; }
 }  // namespace OtaWifi

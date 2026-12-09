@@ -1,4 +1,4 @@
-#if defined(TAB5)
+#if defined(TAB5) && !defined(CROWPANEL_P4)
 #include "tab5_blit.h"
 #include "tab5_panel.h"
 #include "tab5_board.h"

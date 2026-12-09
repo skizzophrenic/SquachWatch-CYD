@@ -22,7 +22,9 @@
 #include "tab5_radio.h"
 #include "tab5_panel.h"
 #include <Arduino.h>
+#if !defined(CROWPANEL_P4)
 #include <M5GFX.h>
+#endif
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -59,7 +61,14 @@ struct __attribute__((packed)) WireHello { char tag[16]; uint8_t sniffing; };
 struct __attribute__((packed)) WireStats { uint32_t seen, forwarded, dropped; uint8_t channel; };
 
 // ---- The Tab5's wiring -------------------------------------------------------
+#if defined(CROWPANEL_P4)
+#ifndef CROWPANEL_P4_C6_RESET
+#define CROWPANEL_P4_C6_RESET 32
+#endif
+const int SDIO_CLK = 18, SDIO_CMD = 19, SDIO_D0 = 17, SDIO_D1 = 16, SDIO_D2 = 15, SDIO_D3 = 14, C6_RESET = CROWPANEL_P4_C6_RESET;
+#else
 const int SDIO_CLK = 12, SDIO_CMD = 13, SDIO_D0 = 11, SDIO_D1 = 10, SDIO_D2 = 9, SDIO_D3 = 8, C6_RESET = 15;
+#endif
 const int      PI4IO2_PORT = 1;          // M5GFX's in_i2c_port for this board (I2C_NUM_1)
 const uint8_t  PI4IO2_ADDR = 0x44;
 const uint8_t  PI4IO2_OUT  = 0x05;
@@ -178,6 +187,9 @@ bool send(uint32_t id, const void* p, size_t n) {
 }
 
 bool powerOn() {
+#if defined(CROWPANEL_P4)
+    return true;
+#else
     // The expander's output register, bit 0. M5GFX's own init already wrote
     // the register with this bit set; this makes the fact explicit and
     // catches an expander that is not answering.
@@ -187,6 +199,7 @@ bool powerOn() {
         return false;
     }
     return true;
+#endif
 }
 
 }  // namespace
