@@ -8544,9 +8544,11 @@ static void cydGpsStart() {
     // TX -1: the module's RX is not wired. The core fills in its default
     // pins only when both are negative, so TX stays unassigned here; the
     // default TX2 is GPIO17, the status light.
-#if defined(CARDPUTER_ADV)
+#if !defined(CYD_GPS_I2C)
     // 115200 baud is about 11 KB a second at most; the default 256-byte
-    // buffer overflows in one slow frame and the lost bytes break sentences.
+    // buffer is 22 ms of that and overflows in one slow frame, and the lost
+    // bytes break sentences. Every UART build, not only the Cardputer: the
+    // Freenove and the Marauder talk at 115200 too.
     CYD_GPS_SERIAL.setRxBufferSize(2048);
 #endif
 #if defined(CYD_GPS_I2C)
