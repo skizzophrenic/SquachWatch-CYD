@@ -55,6 +55,7 @@ BOARDS = {
     # flash, ILI9341, FT6336 capacitive touch, native USB with its MAC as the
     # serial number. greasy-electronics' BETA build, first run here 2026-10-09.
     "28:84:85:42:ef:28": ("freenove-s3", "Freenove ESP32-S3 Display 2.8in (FNK0104B), native USB"),
+    "cc:68:c7:8e:7a:d0": ("freenove-s3", "Freenove ESP32-S3 Display 2.8in (FNK0104B), the second one, for the GPS build (2026-11-29)"),
     # Freenove ESP32-S3 Display 3.5in (FNK0104N, Amazon's 3.5in of the same
     # line): ST77922 over QSPI, touch in the panel chip. Bring-up began
     # 2026-10-09.
@@ -101,6 +102,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PENV = os.path.join(os.path.expanduser("~"), ".platformio", "penv", "Scripts")
 PY   = os.path.join(PENV, "python.exe")
+ESPTOOL_PKG = os.path.join(os.path.expanduser("~"), ".platformio", "packages", "tool-esptoolpy", "esptool.py")
 PIO  = os.path.join(PENV, "pio.exe")
 
 
@@ -112,13 +114,17 @@ C5_PY = os.path.join(os.path.expanduser("~"), ".pioarduino", "penv", "Scripts", 
 
 def read_mac(port):
     mac = read_mac_with(PY, port)
+    # The penv does not always have esptool as a module ("No module named
+    # esptool", 2026-11-29); PlatformIO's own copy is in its packages.
+    if not mac and os.path.exists(ESPTOOL_PKG):
+        mac = read_mac_with(PY, port, [ESPTOOL_PKG])
     if not mac and os.path.exists(C5_PY):
         mac = read_mac_with(C5_PY, port)
     return mac
 
 
-def read_mac_with(py, port):
-    out = subprocess.run([py, "-m", "esptool", "--port", port, "--baud", "115200", "read_mac"],
+def read_mac_with(py, port, tool=("-m", "esptool")):
+    out = subprocess.run([py] + list(tool) + ["--port", port, "--baud", "115200", "read_mac"],
                          capture_output=True, text=True).stdout
     mac = None
     for line in out.splitlines():
