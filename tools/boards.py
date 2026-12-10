@@ -225,6 +225,15 @@ def cmd_check():
             errs.append("web-flasher/manifest-%s.json has no release board in tools/boards.json" % env)
     for f, fam in FAMILIES.items():
         if fam["pick"] not in BY_ENV: errs.append("family %s picks %s, which is not a board" % (f, fam["pick"]))
+    # Every board on the flasher can be searched for: data-keys holds the
+    # words people use for it (maker, nicknames, what it has).
+    sel = re.search(r'<select[^>]*id="boardSelect".*?</select>', page, re.S)
+    for o in re.findall(r'<option [^>]*>', sel.group(0) if sel else ""):
+        m = re.search(r'data-keys="([^"]*)"', o)
+        if not m or len(m.group(1).split()) < 2:
+            v = re.search(r'value="([^"]*)"', o)
+            errs.append("flasher option %s needs data-keys=\"...\": the maker, nicknames and what it has, "
+                        "so the search box finds it" % (v.group(1) if v else o[:60]))
     if errs:
         print("\n".join("::error::" + e for e in errs))
         sys.exit(1)

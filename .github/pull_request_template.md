@@ -16,8 +16,9 @@ We may not have your board, so you are its tester: it goes on the flasher as a
 - [ ] `[env:...]` in `platformio.ini`
 - [ ] An entry in `tools/boards.json`, with `"owner": "<your GitHub name>"`
       and, for a new board, `"stage": "lab"`
-- [ ] `web-flasher/manifest-<env>.json`, and its `<option ... data-owner="<you>">`
-      under COMMUNITY BOARDS in `web-flasher/index.html`
+- [ ] `web-flasher/manifest-<env>.json`, and its `<option ... data-owner="<you>" data-keys="...">`
+      under COMMUNITY BOARDS in `web-flasher/index.html` (data-keys: the maker,
+      nicknames and features people would search for)
 - [ ] Its name in `BOARDS` in `tools/install-counter/worker.js`
 - [ ] `python tools/boards.py check` passes (CI runs it too)
 - [ ] Code for your board is behind its own `#if`, or in files of its own;

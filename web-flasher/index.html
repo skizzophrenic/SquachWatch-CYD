@@ -705,6 +705,17 @@
   .tile-tag{align-self:flex-start;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--purple);color:#fff;letter-spacing:.05em}
   .tile-tag.new{background:var(--green);color:#000}
   .tile-tag.lab{background:var(--vapor-yellow);color:#000}
+  .tile-row.popular{margin-top:4px}
+  .all-toggle{margin:12px 0 2px}
+  .search-status{margin:10px 0 6px;font-family:'VT323', monospace;font-size:1.05rem;color:var(--vapor-yellow)}
+  .search-status button{margin-left:10px;background:none;border:0;padding:0;color:var(--vapor-blue);font:inherit;text-decoration:underline;cursor:pointer}
+  .variant-pick{margin-top:12px;border:1px dashed var(--vapor-blue);border-radius:8px;padding:10px 12px;display:grid;gap:8px}
+  .variant-pick[hidden]{display:none}
+  .variant-pick .vp-title{font-family:'VT323', monospace;font-size:1.05rem;color:var(--vapor-blue)}
+  .variant-pick .vp-row{display:flex;flex-wrap:wrap;gap:8px}
+  .variant-pick label{display:flex;align-items:center;gap:6px;cursor:pointer;padding:6px 10px;border:1px solid var(--purple);border-radius:6px;font-size:14px}
+  .variant-pick input{accent-color:var(--cyan)}
+  .variant-pick .vp-hint{margin:0;font-size:13px;color:#b9b0d6}
   .select-fallback{margin-top:14px}
   .tiles-on .select-fallback{display:none}
   .picked{margin:0 0 10px;font-family:'VT323', monospace;font-size:1.1rem;color:var(--vapor-yellow)}
@@ -775,8 +786,8 @@
     <section class="step" aria-labelledby="step1">
       <h3 class="step-title" id="step1"><span class="step-num">1</span> PICK YOUR BOARD</h3>
     <div class="board-finder">
-      <label class="board-picker-label" for="boardCode">Code on the back of your board (optional):</label>
-      <input class="board-code" id="boardCode" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. ESP32-2432S032C">
+      <label class="board-picker-label" for="boardCode">Find your board: its name, the code on the back, the maker, or what it has</label>
+      <input class="board-code" id="boardCode" type="search" autocomplete="off" spellcheck="false" placeholder="e.g. 2432S028, T-Deck, M5Stack, keyboard, GPS">
       <div class="board-code-answer" id="boardCodeAnswer" aria-live="polite"></div>
     </div>
     <!-- The version picker, up here on purpose (asked for 2026-10-15): it was
@@ -797,48 +808,48 @@
     <p class="white-screen-note" id="whiteScreenNote">
       The 2.8&quot; CYD ships with one of two display drivers depending on the batch, and there's no way
       to tell from the outside. Got a <strong>solid white screen</strong>? It's not broken: untick
-      <strong>80 MHz</strong> and flash again, and if it's still white, flash the other 2.8&quot; option above.
+      <strong>80 MHz</strong> and flash again, and if it's still white, pick <strong>Older screen</strong> under the boards and flash again.
     </p>
       <div class="tiles" id="boardTiles" role="radiogroup" aria-label="Board"></div>
       <div class="select-fallback">
     <label class="board-picker-label" for="boardSelect">Or pick from the list:</label>
     <select class="board-select" id="boardSelect" aria-label="Board select">
       <optgroup label="CHEAP YELLOW DISPLAYS (CYD)">
-      <option value="./manifest-cyd.json" data-board-id="cyd-st7789" data-cyd28="1" data-fast="./manifest-cyd-fast.json" data-fastdefault="1" selected>2.8&quot; CYD &middot; ST7789 &mdash; ESP32-2432S028R, the usual screen</option>
-      <option value="./manifest-cyd.json" data-board-id="diymalls-jc2432w328c" data-fast="./manifest-cyd-fast.json" data-fastdefault="1">DIYmalls 2.8&quot; &mdash; JC2432W328C (Capacitive)</option>
-      <option value="./manifest-cyd-ili9341.json" data-cyd28="1" data-fast="./manifest-cyd-ili9341-fast.json" data-ocdesc="This screen usually can’t keep up at 80 MHz. Leave it unticked unless you want to try your luck.">2.8&quot; CYD &middot; ILI9341 &mdash; ESP32-2432S028R, older screen</option>
-      <option value="./manifest-freenove32.json">3.2&quot; &middot; resistive &mdash; Freenove FNK0103</option>
-      <option value="./manifest-cyd32c.json" data-ocnote="The 3.2&quot; capacitive already ships at 80MHz.">3.2&quot; &middot; capacitive &mdash; ESP32-2432S032C (NEW)</option>
-      <option value="./manifest-cyd35-fast.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to.">3.5&quot; &middot; resistive &mdash; ESP32-3248S035R (BETA)</option>
-      <option value="./manifest-cyd35c-fast.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to.">3.5&quot; &middot; capacitive &mdash; ESP32-3248S035C (BETA)</option>
+      <option value="./manifest-cyd.json" data-board-id="cyd-st7789" data-cyd28="1" data-tile="cyd28" data-tilename="2.8&quot; CYD" data-tilecode="ESP32-2432S028R" data-variant="Usual screen (ST7789)" data-fast="./manifest-cyd-fast.json" data-fastdefault="1" selected data-keys="cheap yellow display cyd sunton resistive st7789">2.8&quot; CYD &middot; ST7789 &mdash; ESP32-2432S028R, the usual screen</option>
+      <option value="./manifest-cyd.json" data-board-id="diymalls-jc2432w328c" data-fast="./manifest-cyd-fast.json" data-fastdefault="1" data-keys="diymalls cheap yellow display cyd capacitive st7789">DIYmalls 2.8&quot; &mdash; JC2432W328C (Capacitive)</option>
+      <option value="./manifest-cyd-ili9341.json" data-cyd28="1" data-tile="cyd28" data-variant="Older screen (ILI9341)" data-fast="./manifest-cyd-ili9341-fast.json" data-ocdesc="This screen usually can’t keep up at 80 MHz. Leave it unticked unless you want to try your luck." data-keys="cheap yellow display cyd sunton resistive ili9341 e32r28t 32e 240x320">2.8&quot; CYD &middot; ILI9341 &mdash; ESP32-2432S028R, older screen</option>
+      <option value="./manifest-freenove32.json" data-keys="freenove fnk103 2432s032r resistive">3.2&quot; &middot; resistive &mdash; Freenove FNK0103</option>
+      <option value="./manifest-cyd32c.json" data-ocnote="The 3.2&quot; capacitive already ships at 80MHz." data-keys="cheap yellow display cyd sunton capacitive">3.2&quot; &middot; capacitive &mdash; ESP32-2432S032C (NEW)</option>
+      <option value="./manifest-cyd35-fast.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton resistive e32r35t 32e 320x480">3.5&quot; &middot; resistive &mdash; ESP32-3248S035R (BETA)</option>
+      <option value="./manifest-cyd35c-fast.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton capacitive">3.5&quot; &middot; capacitive &mdash; ESP32-3248S035C (BETA)</option>
       </optgroup>
       <optgroup label="OTHER ESP32 BOARDS">
-      <option value="./manifest-awok.json">AWOK 2.4&quot; &mdash; ESP32 Marauder v6.1</option>
-      <option value="./manifest-rlphantom-r.json">RL Phantom 2.4&quot; &mdash; ESP32-2432S024R</option>
+      <option value="./manifest-awok.json" data-keys="awok marauder v6 handheld">AWOK 2.4&quot; &mdash; ESP32 Marauder v6.1</option>
+      <option value="./manifest-rlphantom-r.json" data-keys="rl phantom cyd sunton resistive">RL Phantom 2.4&quot; &mdash; ESP32-2432S024R</option>
       </optgroup>
       <optgroup label="ESP32-S3 BOARDS">
-      <option value="./manifest-freenove-s3-40mhz.json" data-fast="./manifest-freenove-s3.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture (about 40 frames a second instead of 34); if lines show, flash again with it unticked.">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104 (BETA)</option>
-      <option value="./manifest-freenove-s3-35.json">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
-      <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build.">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS (BETA)</option>
-      <option value="./manifest-meowkit.json" data-ocnote="The MeowKit runs its screen at its own full speed; there is no slower build." data-port="when the browser lists two ports, pick the CH340 one.">MeowKit-S3 &mdash; the Kickstarter MeowKit, joystick + A/B (BETA)</option>
+      <option value="./manifest-freenove-s3-40mhz.json" data-fast="./manifest-freenove-s3.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture (about 40 frames a second instead of 34); if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104 (BETA)</option>
+      <option value="./manifest-freenove-s3-35.json" data-keys="freenove fnk104n esp32-s3 s3 capacitive">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
+      <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build." data-keys="lilygo t-deck tdeck keyboard gps lora trackball handheld battery">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS (BETA)</option>
+      <option value="./manifest-meowkit.json" data-ocnote="The MeowKit runs its screen at its own full speed; there is no slower build." data-port="when the browser lists two ports, pick the CH340 one." data-keys="meowkit kickstarter cat handheld joystick buttons">MeowKit-S3 &mdash; the Kickstarter MeowKit, joystick + A/B (BETA)</option>
       </optgroup>
       <optgroup label="ESP32-C5 BOARDS">
-      <option value="./manifest-nm-cyd-c5.json" data-ocnote="The C5 runs its panel at its own full speed; there is no slower build.">RockBase NM-CYD-C5 2.8&quot; &mdash; ESP32-C5, RISC-V (BETA)</option>
-      <option value="./manifest-marauder-v8.json" data-ocnote="The V8's ILI9341 runs at 40MHz, the fastest it draws clean; there is no other build.">Marauder V8 &mdash; ESP32-C5, GPS + battery (BETA)</option>
+      <option value="./manifest-nm-cyd-c5.json" data-ocnote="The C5 runs its panel at its own full speed; there is no slower build." data-keys="rockbase nm-cyd-c5 cyd c5 esp32-c5 5ghz risc-v">RockBase NM-CYD-C5 2.8&quot; &mdash; ESP32-C5, RISC-V (BETA)</option>
+      <option value="./manifest-marauder-v8.json" data-ocnote="The V8's ILI9341 runs at 40MHz, the fastest it draws clean; there is no other build." data-keys="marauder justcallmekoko v8 esp32-c5 c5 5ghz gps battery handheld">Marauder V8 &mdash; ESP32-C5, GPS + battery (BETA)</option>
       </optgroup>
       <optgroup label="M5STACK">
-      <option value="./manifest-sticks3.json" data-ocnote="The StickS3 runs its screen at its own full speed; there is no slower build.">M5Stack StickS3 &mdash; 1.14&quot; landscape, two buttons (BETA)</option>
-      <option value="./manifest-cardputer-adv.json" data-ocnote="The Cardputer runs its screen at its own full speed; there is no slower build.">M5Stack Cardputer ADV &mdash; keyboard; not the original Cardputer (BETA)</option>
-      <option value="./manifest-tab5.json" data-ocnote="The Tab5 has one build. On its first boot it offers a one-time update for its radio chip: keep it plugged in for that minute.">M5Stack Tab5 &mdash; 5&quot; ESP32-P4; updates its radio on first boot (BETA)</option>
+      <option value="./manifest-sticks3.json" data-ocnote="The StickS3 runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 stick sticks3 k150 battery buttons">M5Stack StickS3 &mdash; 1.14&quot; landscape, two buttons (BETA)</option>
+      <option value="./manifest-cardputer-adv.json" data-ocnote="The Cardputer runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 cardputer keyboard battery">M5Stack Cardputer ADV &mdash; keyboard; not the original Cardputer (BETA)</option>
+      <option value="./manifest-tab5.json" data-ocnote="The Tab5 has one build. On its first boot it offers a one-time update for its radio chip: keep it plugged in for that minute." data-keys="m5stack m5 tab5 tablet esp32-p4 p4 battery">M5Stack Tab5 &mdash; 5&quot; ESP32-P4; updates its radio on first boot (BETA)</option>
       </optgroup>
       <optgroup label="WATCHES">
-      <option value="./manifest-twatch-s3.json">LilyGo T-Watch S3 / S3 Plus (BETA)</option>
+      <option value="./manifest-twatch-s3.json" data-keys="lilygo t-watch twatch watch battery lora gps">LilyGo T-Watch S3 / S3 Plus (BETA)</option>
       </optgroup>
       <!-- Boards added and tested by the people who own them; we do not have
            one. data-owner is their GitHub name (tools/boards.json "owner"). -->
       <optgroup label="COMMUNITY BOARDS">
-      <option value="./manifest-crowpanel7.json" data-owner="DH5DAX">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
-      <option value="./manifest-wio-tracker-l2-pro.json" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz.">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
+      <option value="./manifest-crowpanel7.json" data-owner="DH5DAX" data-keys="elecrow crowpanel crow advance panel">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
+      <option value="./manifest-wio-tracker-l2-pro.json" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz." data-keys="seeed wio tracker l2 pro gps lora handheld">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       </optgroup>
     </select>
       </div>
@@ -1582,6 +1593,9 @@
     function render(d) {
       if (!d || typeof d.total !== 'number') return;
       box.hidden = false;
+      // The board tiles put the most-installed boards first.
+      window.squachBoardCounts = d.boards || {};
+      document.dispatchEvent(new Event('squachcounts'));
       countTo(d.total);
       // Board families, merged by shown name, most first.
       var fam = {};
@@ -1888,7 +1902,7 @@
     var codeOut = document.getElementById('boardCodeAnswer');
     var CODES = [
       { re: /JC2432W328C/,           boardId: 'diymalls-jc2432w328c',   say: 'That’s the DIYmalls 2.8" (JC2432W328C), with capacitive touch. Selected its ST7789 build.' },
-      { re: /2432S028/,             v: './manifest-cyd.json',         say: 'That’s the 2.8" CYD. If the screen goes white, untick 80 MHz first; still white, pick the ILI9341 one.' },
+      { re: /2432S028/,             v: './manifest-cyd.json',         say: 'That’s the 2.8" CYD. If the screen goes white, untick 80 MHz first; still white, pick Older screen under the boards.' },
       { re: /E32R28|32E.*240X320|32E.*2\.8|2\.8.*32E/, v: './manifest-cyd-ili9341.json', say: 'That’s the ESP32-32E 2.8" (E32R28T): the 2.8" CYD’s ILI9341 build. Selected below; leave the overclock box unticked.' },
       { re: /E32R35|32E.*320X480|32E.*3\.5|3\.5.*32E/, v: './manifest-cyd35-fast.json', say: 'That’s the ESP32-32E 3.5" (E32R35T), the 3.5" resistive (BETA). Selected below.' },
       { re: /ESP32-?32E$/, v: null, say: 'ESP32-32E boards come in 2.8" and 3.5". Add the size or the resolution printed beside it, e.g. 32E 240x320.' },
@@ -1932,8 +1946,10 @@
         codeOut.textContent = CODES[i].say;
         return;
       }
+      // Not a code we know: the tiles below show what the words match.
+      if (window.squachBoardMatches && window.squachBoardMatches(codeIn.value) > 0) { codeOut.textContent = ''; return; }
       codeOut.className = 'board-code-answer warn';
-      codeOut.textContent = 'Not on the list yet. Tell us what it is on GitHub and we’ll look at it.';
+      codeOut.textContent = 'Nothing matches that. Tell us what it is on GitHub and we’ll look at it.';
     });
   })();
 
@@ -2586,132 +2602,327 @@
 // Board tiles drawn from the <select>, which stays the one source
 // of truth -- every existing handler (the code box, versions, overclock,
 // lab builds) keeps working on it, and a tile only sets it and says so.
+//
+// Finding a board among dozens (2026-12-10):
+//  - One tile per physical board. Options that share data-tile (the 2.8"
+//    CYD's two screens) are one tile; the choice between them sits under
+//    the tiles while that board is picked.
+//  - The search box (#boardCode) filters the tiles by every word typed,
+//    against the name, the code, the maker and what the board has
+//    (data-keys on each option).
+//  - With no search, the six most-installed boards come first (numbers from
+//    the install counter, a fixed order if it cannot be reached), and the
+//    full list folds under SHOW ALL.
 (function () {
   var select = document.getElementById('boardSelect');
   var host = document.getElementById('boardTiles');
   var picked = document.getElementById('pickedLine');
+  var search = document.getElementById('boardCode');
   if (!select || !host) return;
   document.querySelector('.card').classList.add('tiles-on');
+
+  var POPULAR = 6;
+  // Used until the install counter answers, or if it never does: the
+  // most-installed boards as of December 2026.
+  var FALLBACK = ['./manifest-cyd.json', './manifest-tdeck-plus.json', './manifest-cyd35-fast.json',
+                  './manifest-nm-cyd-c5.json', './manifest-freenove-s3-35.json', './manifest-freenove-s3-40mhz.json'];
 
   function parts(text) {
     var t = text.replace(/\s+/g, ' ').trim(), tag = '';
     var m = t.match(/\((BETA|NEW)\)\s*$/);
     if (m) { tag = m[1]; t = t.slice(0, m.index).trim(); }
-    var d = t.split(' \u2014 ');
-    return { name: d[0], code: d.slice(1).join(' \u2014 '), tag: tag };
+    var d = t.split(' — ');
+    return { name: d[0], code: d.slice(1).join(' — '), tag: tag };
+  }
+  function isLab(o) { return /manifest-lab-/.test(o.value); }
+  function groupOf(o) {
+    return isLab(o) ? 'TEST BUILDS' : (o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : 'OTHER');
+  }
+  function envOf(path) { var m = (path || '').match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/); return m ? m[1] : ''; }
+  function norm(t) { return String(t || '').toLowerCase().replace(/[“”″"]/g, ''); }
+  function compact(t) { return t.replace(/[\s\-_]/g, ''); }
+  function words(q) {
+    return norm(q).split(/\s+/).map(function (w) { return w.replace(/^(\d+(?:\.\d+)?)(?:in|inch|inches)$/, '$1'); })
+      .filter(Boolean);
   }
 
-  // On ?lab=1 the released builds fold away under a button, so a tester
-  // does not install one by mistake. Kept across re-renders.
-  var showNormal = false;
+  // One entry per tile: the options of one physical board.
+  function families() {
+    var out = [], byTile = {};
+    Array.prototype.forEach.call(select.options, function (o, i) {
+      var key = o.dataset.tile;
+      if (key && byTile[key]) { byTile[key].members.push(i); return; }
+      var f = { head: i, members: [i], group: groupOf(o), lab: isLab(o) };
+      if (key) byTile[key] = f;
+      out.push(f);
+    });
+    out.forEach(function (f) {
+      var h = [f.group];
+      f.members.forEach(function (i) {
+        var o = select.options[i];
+        h.push(o.textContent, o.dataset.keys || '', o.dataset.owner ? o.dataset.owner + ' community' : '', envOf(o.value));
+      });
+      f.hay = norm(h.join(' '));
+      f.hayc = compact(f.hay);
+    });
+    return out;
+  }
+  function matches(f, ws) {
+    return ws.every(function (w) { return f.hay.indexOf(w) >= 0 || f.hayc.indexOf(compact(w)) >= 0; });
+  }
+  // For the code box: how many tiles a search would show.
+  window.squachBoardMatches = function (q) {
+    var ws = words(q);
+    if (!ws.length) return 0;
+    return families().filter(function (f) { return matches(f, ws); }).length;
+  };
+
+  function popular(fams) {
+    var counts = window.squachBoardCounts, ranked;
+    var pool = fams.filter(function (f) { return !f.lab; });
+    if (counts) {
+      // A build shared by two tiles (the DIYmalls rides on the CYD's) counts
+      // once, for the first.
+      var claimed = {};
+      pool.forEach(function (f) {
+        f.score = 0;
+        f.members.forEach(function (i) {
+          var o = select.options[i];
+          [envOf(o.value), envOf(o.dataset.fast)].forEach(function (e) {
+            if (e && !claimed[e]) { claimed[e] = 1; f.score += counts[e] || 0; }
+          });
+        });
+      });
+      ranked = pool.slice().sort(function (a, b) { return b.score - a.score || a.head - b.head; });
+    } else {
+      ranked = [];
+      FALLBACK.forEach(function (v) {
+        var f = pool.filter(function (x) { return select.options[x.head].value === v; })[0];
+        if (f && ranked.indexOf(f) < 0) ranked.push(f);
+      });
+    }
+    var top = ranked.slice(0, POPULAR);
+    // The board that is picked is always on show.
+    var cur = famOf(fams, select.selectedIndex);
+    if (cur && !cur.lab && top.indexOf(cur) < 0) top.push(cur);
+    return top;
+  }
+  function famOf(fams, idx) {
+    for (var i = 0; i < fams.length; i++) if (fams[i].members.indexOf(idx) >= 0) return fams[i];
+    return null;
+  }
+
+  function tile(f) {
+    var o = select.options[f.head];
+    var p = parts(o.textContent);
+    if (o.dataset.tilename) p.name = o.dataset.tilename;
+    if (o.dataset.tilecode) p.code = o.dataset.tilecode;
+    if (f.lab) {
+      // "LAB Small-Screens -- SquachWatch-CYD (M5Stack StickS3)  (lab-small-screens)"
+      // reads as the board, with the build's name under it.
+      var t = o.textContent.replace(/\s+/g, ' ').trim();
+      var m = t.match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)(?: \(lab-[^)]*\))?$/);
+      if (m) { p.name = m[2]; p.code = m[1] + ' test build'; }
+      else   { p.name = t.replace(/^LAB\s+/, ''); }
+      p.tag = 'TEST';
+    }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tile' + (f.lab ? ' lab' : '');
+    b.setAttribute('role', 'radio');
+    b.dataset.value = o.value;
+    b.dataset.members = f.members.join(',');
+    var n = document.createElement('span'); n.className = 'tile-name'; n.textContent = p.name; b.appendChild(n);
+    if (p.code) { var c = document.createElement('span'); c.className = 'tile-code'; c.textContent = p.code; b.appendChild(c); }
+    if (o.dataset.owner) { var ow = document.createElement('span'); ow.className = 'tile-owner'; ow.textContent = 'tested by ' + o.dataset.owner + ', not by us'; b.appendChild(ow); }
+    if (p.tag) { var g = document.createElement('span'); g.className = 'tile-tag ' + p.tag.toLowerCase(); g.textContent = p.tag; b.appendChild(g); }
+    b.addEventListener('click', function () {
+      // Picking the tile of the board already picked keeps its screen choice.
+      if (f.members.indexOf(select.selectedIndex) >= 0) return;
+      select.selectedIndex = f.head;
+      select.dispatchEvent(new Event('change'));
+      sync();
+    });
+    return b;
+  }
+  function row(list, cls) {
+    var r = document.createElement('div');
+    r.className = 'tile-row' + (cls ? ' ' + cls : '');
+    list.forEach(function (f) { r.appendChild(tile(f)); });
+    return r;
+  }
+  function heading(target, label, lab) {
+    var h = document.createElement('div');
+    h.className = 'tile-group' + (lab ? ' lab' : '');
+    h.textContent = label;
+    target.appendChild(h);
+    if (label === 'COMMUNITY BOARDS') {
+      var cn = document.createElement('p');
+      cn.className = 'community-note';
+      cn.textContent = 'Added and tested by the people who own them. We don’t have these boards, so their owners test each release; problems go to GitHub, where the owner is asked first.';
+      target.appendChild(cn);
+    }
+    if (lab) {
+      var w = document.createElement('p');
+      w.className = 'lab-warn';
+      w.textContent = 'Unreleased builds for testing. Pick your board here. The released builds are folded away below.';
+      target.appendChild(w);
+    }
+  }
+  function grouped(target, list) {
+    var order = [], by = {};
+    list.forEach(function (f) {
+      if (!by[f.group]) { by[f.group] = []; order.push(f.group); }
+      by[f.group].push(f);
+    });
+    order.forEach(function (label) {
+      heading(target, label, label === 'TEST BUILDS');
+      target.appendChild(row(by[label]));
+    });
+  }
+  function toggle(open, label, onClick, extra) {
+    var t = document.createElement('button');
+    t.type = 'button';
+    t.className = 'normal-toggle' + (extra ? ' ' + extra : '');
+    t.textContent = label;
+    t.setAttribute('aria-expanded', open ? 'true' : 'false');
+    t.addEventListener('click', onClick);
+    return t;
+  }
+
+  // Kept across re-renders: ?lab=1's released builds, and the full list.
+  var showNormal = false, showAll = false;
 
   function render() {
     host.textContent = '';
-    var groups = [], byLabel = {};
-    Array.prototype.forEach.call(select.options, function (o) {
-      var lab = /manifest-lab-/.test(o.value);
-      var label = lab ? 'TEST BUILDS' : (o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : 'OTHER');
-      if (!byLabel[label]) { byLabel[label] = []; groups.push(label); }
-      byLabel[label].push(o);
-    });
-    var hasLab = groups.indexOf('TEST BUILDS') >= 0;
-    var target = host, fold = null;
-    if (hasLab) {
-      groups.splice(groups.indexOf('TEST BUILDS'), 1);
-      groups.unshift('TEST BUILDS');
+    var fams = families();
+    var ws = words(search ? search.value : '');
+
+    if (ws.length) {
+      var hits = fams.filter(function (f) { return matches(f, ws); });
+      var st = document.createElement('p');
+      st.className = 'search-status';
+      st.textContent = hits.length === 1 ? '1 board matches' : (hits.length ? hits.length + ' boards match' : 'No board matches');
+      var clr = document.createElement('button');
+      clr.type = 'button';
+      clr.textContent = 'show every board';
+      clr.addEventListener('click', function () {
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        showAll = true;
+        render();
+      });
+      st.appendChild(clr);
+      host.appendChild(st);
+      if (hits.length) host.appendChild(row(hits));
+      sync();
+      return;
     }
-    groups.forEach(function (label) {
-      var lab = label === 'TEST BUILDS';
-      if (hasLab && !lab && !fold) {
-        fold = document.createElement('div');
-        var t = document.createElement('button');
-        t.type = 'button';
-        t.className = 'normal-toggle';
-        t.textContent = showNormal ? 'HIDE THE RELEASED BUILDS' : 'SHOW THE RELEASED BUILDS';
-        t.setAttribute('aria-expanded', showNormal ? 'true' : 'false');
-        t.addEventListener('click', function () { showNormal = !showNormal; render(); });
-        host.appendChild(t);
-        fold.hidden = !showNormal;
-        host.appendChild(fold);
-        target = fold;
-      }
-      var h = document.createElement('div');
-      h.className = 'tile-group' + (lab ? ' lab' : '');
-      h.textContent = label;
-      target.appendChild(h);
-      if (label === 'COMMUNITY BOARDS') {
-        var cn = document.createElement('p');
-        cn.className = 'community-note';
-        cn.textContent = 'Added and tested by the people who own them. We don\u2019t have these boards, so their owners test each release; problems go to GitHub, where the owner is asked first.';
-        target.appendChild(cn);
-      }
-      if (lab) {
-        var w = document.createElement('p');
-        w.className = 'lab-warn';
-        w.textContent = 'Unreleased builds for testing. Pick your board here. The released builds are folded away below.';
-        target.appendChild(w);
-      }
-      var row = document.createElement('div');
-      row.className = 'tile-row';
-      byLabel[label].forEach(function (o) {
-        var optionIndex = Array.prototype.indexOf.call(select.options, o);
-        var p = parts(o.textContent);
-        if (lab) {
-          // "LAB Small-Screens -- SquachWatch-CYD (M5Stack StickS3)  (lab-small-screens)"
-          // reads as the board, with the build's name under it.
-          var t = o.textContent.replace(/\s+/g, ' ').trim();
-          var m = t.match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)(?: \(lab-[^)]*\))?$/);
-          if (m) { p.name = m[2]; p.code = m[1] + ' test build'; }
-          else   { p.name = t.replace(/^LAB\s+/, ''); }
-          p.tag = 'TEST';
-        }
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'tile' + (lab ? ' lab' : '');
-        b.setAttribute('role', 'radio');
-        b.dataset.value = o.value;
-        b.dataset.optionIndex = String(optionIndex);
-        var n = document.createElement('span'); n.className = 'tile-name'; n.textContent = p.name; b.appendChild(n);
-        if (p.code) { var c = document.createElement('span'); c.className = 'tile-code'; c.textContent = p.code; b.appendChild(c); }
-        if (o.dataset.owner) { var ow = document.createElement('span'); ow.className = 'tile-owner'; ow.textContent = 'tested by ' + o.dataset.owner + ', not by us'; b.appendChild(ow); }
-        if (p.tag) { var g = document.createElement('span'); g.className = 'tile-tag ' + p.tag.toLowerCase(); g.textContent = p.tag; b.appendChild(g); }
-        b.addEventListener('click', function () {
-          if (select.selectedIndex === optionIndex) return;
-          select.selectedIndex = optionIndex;
+
+    var labs = fams.filter(function (f) { return f.lab; });
+    var normal = fams.filter(function (f) { return !f.lab; });
+    if (labs.length) {
+      // ?lab=1: the test builds first, the released ones folded away so a
+      // tester does not install one by mistake.
+      grouped(host, labs);
+      host.appendChild(toggle(showNormal, showNormal ? 'HIDE THE RELEASED BUILDS' : 'SHOW THE RELEASED BUILDS',
+        function () { showNormal = !showNormal; render(); }));
+      var fold = document.createElement('div');
+      fold.hidden = !showNormal;
+      grouped(fold, normal);
+      host.appendChild(fold);
+      sync();
+      return;
+    }
+
+    heading(host, 'MOST INSTALLED', false);
+    host.appendChild(row(popular(fams), 'popular'));
+    host.appendChild(toggle(showAll, showAll ? 'HIDE THE FULL LIST' : 'SHOW ALL ' + normal.length + ' BOARDS',
+      function () { showAll = !showAll; render(); }, 'all-toggle'));
+    if (showAll) {
+      var all = document.createElement('div');
+      grouped(all, normal);
+      host.appendChild(all);
+    }
+    sync();
+  }
+
+  // The choice between a board's builds (the 2.8" CYD's two screens), shown
+  // under the tiles while that board is picked.
+  var vp = document.createElement('div');
+  vp.className = 'variant-pick';
+  vp.hidden = true;
+  host.parentNode.insertBefore(vp, host.nextSibling);
+  function variants() {
+    var o = select.options[select.selectedIndex];
+    var key = o && o.dataset.tile;
+    var sib = key ? Array.prototype.filter.call(select.options, function (x) { return x.dataset.tile === key; }) : [];
+    if (sib.length < 2) { vp.hidden = true; vp.textContent = ''; vp.dataset.key = ''; return; }
+    vp.hidden = false;
+    if (vp.dataset.key !== key) {
+      vp.dataset.key = key;
+      vp.textContent = '';
+      var t = document.createElement('div'); t.className = 'vp-title'; t.textContent = 'WHICH SCREEN?'; vp.appendChild(t);
+      var r = document.createElement('div'); r.className = 'vp-row'; vp.appendChild(r);
+      sib.forEach(function (x) {
+        var idx = Array.prototype.indexOf.call(select.options, x);
+        var l = document.createElement('label');
+        var i = document.createElement('input');
+        i.type = 'radio'; i.name = 'variant-' + key; i.value = String(idx);
+        i.addEventListener('change', function () {
+          if (!i.checked || select.selectedIndex === idx) return;
+          select.selectedIndex = idx;
           select.dispatchEvent(new Event('change'));
           sync();
         });
-        row.appendChild(b);
+        l.appendChild(i);
+        l.appendChild(document.createTextNode(x.dataset.variant || parts(x.textContent).name));
+        r.appendChild(l);
       });
-      target.appendChild(row);
+      var hint = document.createElement('p'); hint.className = 'vp-hint';
+      hint.textContent = 'Can’t tell from the outside. Start with the usual one; if the screen stays white after installing, pick the other and install again.';
+      vp.appendChild(hint);
+    }
+    Array.prototype.forEach.call(vp.querySelectorAll('input'), function (i) {
+      i.checked = Number(i.value) === select.selectedIndex;
     });
-    sync();
   }
 
   var last = null;
   function sync() {
     last = select.selectedIndex;
     Array.prototype.forEach.call(host.querySelectorAll('.tile'), function (b) {
-      b.setAttribute('aria-checked', Number(b.dataset.optionIndex) === select.selectedIndex ? 'true' : 'false');
+      var on = b.dataset.members.split(',').map(Number).indexOf(select.selectedIndex) >= 0;
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
     });
+    variants();
     var o = select.options[select.selectedIndex];
     if (picked) {
       var nm = o ? parts(o.textContent).name : '';
-      var lm = o && /manifest-lab-/.test(o.value) &&
+      var lm = o && isLab(o) &&
                o.textContent.replace(/\s+/g, ' ').trim().match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)/);
       if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
       // A board with two USB ports behind one plug says which to pick
       // (data-port), right above the button that asks.
       picked.textContent = o ? ('Installing for: ' + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
-                                (o.dataset.port ? ' \u2014 ' + o.dataset.port : '')) : '';
+                                (o.dataset.port ? ' — ' + o.dataset.port : '')) : '';
     }
   }
 
   render();
+  if (search) search.addEventListener('input', render);
+  document.addEventListener('squachcounts', render);
   // Lab builds arrive later, from a fetch; the code box changes the select
-  // without an event. One cheap look a third of a second covers both.
+  // without an event. One cheap look a third of a second covers both: a
+  // board picked off the short list re-renders so its tile shows.
   new MutationObserver(render).observe(select, { childList: true, subtree: true });
-  setInterval(function () { if (select.selectedIndex !== last) sync(); }, 300);
+  setInterval(function () {
+    if (select.selectedIndex === last) return;
+    var visible = Array.prototype.some.call(host.querySelectorAll('.tile'), function (b) {
+      return b.dataset.members.split(',').map(Number).indexOf(select.selectedIndex) >= 0;
+    });
+    if (visible) sync(); else render();
+  }, 300);
 })();
 </script>
 </body>

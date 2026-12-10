@@ -254,7 +254,9 @@ with the crash on it. Those are the things to put in a bug report.
 3. For a released board, also:
    - `web-flasher/manifest-<name>.json`, its four files and offsets
      (copy a board with the same chip);
-   - its `<option>` in `web-flasher/index.html`;
+   - its `<option>` in `web-flasher/index.html`, with `data-keys="..."`:
+     the words people search for it by (maker, nicknames, codes, and
+     what it has, like keyboard, GPS, LoRa, battery);
    - its name in `BOARDS` in `tools/install-counter/worker.js`, and the
      counter redeployed (see its README).
 
