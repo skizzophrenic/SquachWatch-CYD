@@ -1,40 +1,39 @@
-// SquachWatch-CYD — St77922TFT. See st77922_display.h.
-#include "st77922_display.h"
-#if defined(FREENOVE_S3_35)
-#include "st77922_qspi.h"
+// SquachWatch-CYD — QspiTFT. See qspi_display.h.
+#if defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
+#include "qspi_display.h"
 #include "frame_push.h"
 
-void St77922TFT::init(uint8_t) {
+void QspiTFT::init(uint8_t) {
     // Deliberately does NOT call TFT_eSPI::init(): that would emit an ST7789
     // initialisation sequence down a bus this board does not have. The real
     // panel comes up here instead.
-    St77922::begin();
-    _init_width  = _width  = St77922::PANEL_W;
-    _init_height = _height = St77922::PANEL_H;
+    QspiPanel::begin();
+    _init_width  = _width  = QspiPanel::PANEL_W;
+    _init_height = _height = QspiPanel::PANEL_H;
     rotation = 0;
     resetViewport();
 }
 
-void St77922TFT::setRotation(uint8_t r) {
+void QspiTFT::setRotation(uint8_t r) {
     rotation = (uint8_t)(r & 3);
-    if (rotation & 1) { _width = St77922::PANEL_H; _height = St77922::PANEL_W; }
-    else              { _width = St77922::PANEL_W; _height = St77922::PANEL_H; }
+    if (rotation & 1) { _width = QspiPanel::PANEL_H; _height = QspiPanel::PANEL_W; }
+    else              { _width = QspiPanel::PANEL_W; _height = QspiPanel::PANEL_H; }
     resetViewport();
     // Whatever the panel shows is in the old orientation now.
     FramePush::invalidate();
 }
 
-void St77922TFT::invertDisplay(bool on) {
+void QspiTFT::invertDisplay(bool on) {
     FramePush::busLock();
-    St77922::invert(on);
+    QspiPanel::invert(on);
     FramePush::busUnlock();
 }
 
 // touch_fit.h's screenToNative, for whole pixels: rotation 1 puts screen x
 // down the panel and screen y across it from the right.
-void St77922TFT::toPanel(uint8_t rot, int32_t x, int32_t y, int32_t w, int32_t h,
+void QspiTFT::toPanel(uint8_t rot, int32_t x, int32_t y, int32_t w, int32_t h,
                          int32_t& px, int32_t& py, int32_t& pw, int32_t& ph) {
-    const int32_t W = St77922::PANEL_W, H = St77922::PANEL_H;
+    const int32_t W = QspiPanel::PANEL_W, H = QspiPanel::PANEL_H;
     switch (rot & 3) {
         case 0:  px = x;         py = y;         pw = w; ph = h; break;
         case 1:  px = W - y - h; py = x;         pw = h; ph = w; break;
@@ -43,9 +42,9 @@ void St77922TFT::toPanel(uint8_t rot, int32_t x, int32_t y, int32_t w, int32_t h
     }
 }
 
-void St77922TFT::fillScreen(uint32_t color) { fillRect(0, 0, _width, _height, color); }
+void QspiTFT::fillScreen(uint32_t color) { fillRect(0, 0, _width, _height, color); }
 
-void St77922TFT::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+void QspiTFT::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
     if (w <= 0 || h <= 0) return;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
@@ -57,16 +56,16 @@ void St77922TFT::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c
     // Not while a frame is on its way out: the window and the pixels are two
     // transfers, and a chunk of the frame between them would land in it.
     FramePush::busLock();
-    St77922::fillRect((int16_t)px, (int16_t)py, (int16_t)pw, (int16_t)ph, (uint16_t)color);
+    QspiPanel::fillRect((int16_t)px, (int16_t)py, (int16_t)pw, (int16_t)ph, (uint16_t)color);
     FramePush::busUnlock();
     FramePush::invalidate();   // the panel now holds something the push did not record
 }
 
-void St77922TFT::drawPixel(int32_t x, int32_t y, uint32_t color) { fillRect(x, y, 1, 1, color); }
-void St77922TFT::drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) { fillRect(x, y, w, 1, color); }
-void St77922TFT::drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) { fillRect(x, y, 1, h, color); }
+void QspiTFT::drawPixel(int32_t x, int32_t y, uint32_t color) { fillRect(x, y, 1, 1, color); }
+void QspiTFT::drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) { fillRect(x, y, w, 1, color); }
+void QspiTFT::drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) { fillRect(x, y, 1, h, color); }
 
-void St77922TFT::drawLine(int32_t xs, int32_t ys, int32_t xe, int32_t ye, uint32_t color) {
+void QspiTFT::drawLine(int32_t xs, int32_t ys, int32_t xe, int32_t ye, uint32_t color) {
     // Bresenham through our own drawPixel; the base's version writes through
     // the bus rather than the primitives, so it cannot be inherited.
     int32_t dx = abs(xe - xs), sx = xs < xe ? 1 : -1;
@@ -81,7 +80,7 @@ void St77922TFT::drawLine(int32_t xs, int32_t ys, int32_t xe, int32_t ye, uint32
     }
 }
 
-uint16_t St77922TFT::readPixel(int32_t, int32_t) {
+uint16_t QspiTFT::readPixel(int32_t, int32_t) {
     // No read-back on this path, and it is only the net under a failed
     // sprite allocation; the sprite answers readPixel from its own buffer.
     return 0;
@@ -90,7 +89,7 @@ uint16_t St77922TFT::readPixel(int32_t, int32_t) {
 // A rendered sprite onto the panel, one run of one colour at a time. With
 // `transparent`, pixels of the key colour are left alone, which is how the
 // library draws text whose background matches its foreground.
-static void blitRuns(St77922TFT& t, TFT_eSprite& s, int32_t x0, int32_t y0, int32_t w, int32_t h,
+static void blitRuns(QspiTFT& t, TFT_eSprite& s, int32_t x0, int32_t y0, int32_t w, int32_t h,
                      bool transparent, uint16_t key) {
     for (int32_t y = 0; y < h; y++) {
         int32_t x = 0;
@@ -104,7 +103,7 @@ static void blitRuns(St77922TFT& t, TFT_eSprite& s, int32_t x0, int32_t y0, int3
     }
 }
 
-void St77922TFT::drawChar(int32_t x, int32_t y, uint16_t c, uint32_t color, uint32_t bg, uint8_t size) {
+void QspiTFT::drawChar(int32_t x, int32_t y, uint16_t c, uint32_t color, uint32_t bg, uint8_t size) {
     if (size < 1) size = 1;
     const int32_t w = 6 * size, h = 8 * size;
     const bool transparent = (color == bg);
@@ -118,7 +117,7 @@ void St77922TFT::drawChar(int32_t x, int32_t y, uint16_t c, uint32_t color, uint
     s.deleteSprite();
 }
 
-int16_t St77922TFT::drawChar(uint16_t uniCode, int32_t x, int32_t y, uint8_t font) {
+int16_t QspiTFT::drawChar(uint16_t uniCode, int32_t x, int32_t y, uint8_t font) {
     if (font <= 1) {
         drawChar(x, y, uniCode, textcolor, textbgcolor, textsize);
         return (int16_t)(6 * textsize);
@@ -140,17 +139,17 @@ int16_t St77922TFT::drawChar(uint16_t uniCode, int32_t x, int32_t y, uint8_t fon
     return (int16_t)w;
 }
 
-int16_t St77922TFT::drawChar(uint16_t uniCode, int32_t x, int32_t y) {
+int16_t QspiTFT::drawChar(uint16_t uniCode, int32_t x, int32_t y) {
     return drawChar(uniCode, x, y, textfont);
 }
 
-void St77922TFT::setWindow(int32_t xs, int32_t ys, int32_t xe, int32_t ye) {
+void QspiTFT::setWindow(int32_t xs, int32_t ys, int32_t xe, int32_t ye) {
     _wx0 = _wcx = xs; _wy0 = _wcy = ys; _wx1 = xe; _wy1 = ye;
 }
 
-void St77922TFT::pushColor(uint16_t color) {
+void QspiTFT::pushColor(uint16_t color) {
     drawPixel(_wcx, _wcy, color);
     if (++_wcx > _wx1) { _wcx = _wx0; if (++_wcy > _wy1) _wcy = _wy0; }
 }
 
-#endif  // FREENOVE_S3_35
+#endif

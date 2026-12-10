@@ -234,7 +234,9 @@ namespace Squachy {
 
     // Which one. There are two now, so the Settings row cycles rather than
     // toggles: OFF, then each companion in turn.
-    enum class PetId : uint8_t { OFF = 0, SHAGGY, YETI, CLIPPY, TOASTER, BALL, MEATY, MOTHMAN, COUNT };
+    // ALLEY_CAT is Alley Cat's own cat (src/alley/), with her alley as the
+    // background: only on boards that read her pack off the card.
+    enum class PetId : uint8_t { OFF = 0, SHAGGY, YETI, CLIPPY, TOASTER, BALL, MEATY, MOTHMAN, ALLEY_CAT, COUNT };
     PetId       petChoice();
     const char* petName();     // for the row's value column
     void        cyclePet();
@@ -263,6 +265,7 @@ namespace Squachy {
     // he is earned, like the other two.
     bool meatyUnlocked();
     void unlockMeaty(const char* why);
+    void chooseAlleyCat();   // console ALLEY: earn ALLEY CAT and choose her
     // Mothman: found by tapping the red eyes in the FIREFLIES treeline, which
     // brings MOTH HOOD with him; tapping him while he is out earns RED WINGS.
     // relockMothman() is the console's MOTHMAN LOCK, false if NVS refused it.
@@ -354,6 +357,17 @@ namespace Squachy {
     // TH3 0N3: main.cpp calls this when the one red glyph in the DIGITAL rain
     // is tapped -- see Theme::consumeRedGlyph().
     void unlockTh3();
+    // Neo's deja vu cat, the one that walks past him twice in TH3 0N3. With
+    // ALLEY CAT's pack on the card, a tap on her on both walks earns her
+    // alley (Settings::unlockAlley()). True if the tap landed on her. Asked
+    // by his own tap and by Theme::backgroundTap(): she walks out past him.
+    bool t3CatTap(int x, int y, uint32_t now);
+    // For Alley Cat's cat (her MeowKit code, src/alley/): where she can sit
+    // on his head and in his hand this frame, whether he is mid-sentence,
+    // and a line of hers for him to say if he is free (false if not).
+    bool companionAnchors(int& headX, int& headY, int& handX, int& handY);
+    bool speechActive(uint32_t now);
+    bool tryCompanionLine(const char* line, uint32_t now);
     // Whether TH3 0N3 is wearable. The rain stops sending its red glyph once
     // it is -- see Theme::setRedGlyph().
     bool th3Unlocked();

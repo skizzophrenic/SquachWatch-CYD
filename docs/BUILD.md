@@ -81,6 +81,7 @@ web flasher offers:
 | `nm-cyd-c5` | RockBase NM-CYD-C5, ESP32-C5 (BETA) — see [NM-CYD-C5](NM-CYD-C5.md) |
 | `marauder-v8` | Marauder V8 (justcallmekoko), ESP32-C5 (BETA) |
 | `tdeck-plus` | LilyGo T-Deck Plus (BETA) |
+| `wio-tracker-l2-pro` | [Seeed Studio Wio Tracker L2 Pro (LCD)](WIO-TRACKER-L2-PRO.md) |
 | `sticks3` | M5Stack StickS3 (BETA) |
 | `cardputer-adv` | M5Stack Cardputer ADV — not the original Cardputer (BETA) |
 | `twatch-s3` | LilyGo T-Watch S3 / S3 Plus (BETA) |

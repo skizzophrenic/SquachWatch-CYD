@@ -725,11 +725,39 @@ news; on the main screen it counts in the CAM column.
 | Google Fast Pair FMDN spec | public | Find Hub frame types `0x40` / `0x41` |
 | furiousMAC/continuity | public research | HomePod "Hey Siri" device class `0x0007` |
 | ESPresense | MIT | Sonos company ID `0x05A7` / UUID `0xFE07` cross-check |
+| MaxIntel Scout (Ned Walsch, maxintel.org) | MIT | 178 camera and glasses OUIs, four camera company IDs, the HeyCyan glasses service UUID (2026-11-29). Based on MaxIntel Scout by Ned Walsch, maxintel.org |
 
 We use signature *data* (OUIs, UUIDs, names) as facts; we don't
 copy GPL code into this project.
 
 ---
+
+## 2026-11-29 additions: MaxIntel Scout's camera makers
+
+Based on MaxIntel Scout by Ned Walsch, maxintel.org (MIT): the camera and
+glasses makers in its signature table (`scout_sigs.h`, v1.10) that this
+detector did not have. Every OUI was read against the IEEE MA-L registry the
+same day and kept only where the registrant is the brand, and every company
+ID against the Bluetooth SIG's list.
+
+- **OUIs, 178:** Hikvision 83, Dahua 33, EZVIZ 15, GoPro 8, Uniview 5,
+  Imilab 5, Hanwha 4, Amcrest 3, Tiandy 3, Axis 2, Bosch 2, Nest 2, FLIR 2,
+  Luxottica 2 (under `META`), and one each for Vivotek, Mobotix, GeoVision,
+  Hankvision, Lorex, Swann, Reolink, Yi and Vuzix (`META`). High where the
+  maker sells little but surveillance, Medium where its blocks cover other
+  lines too (EZVIZ, Bosch Security, Hanwha, Dahua's Zhilian brand, GoPro,
+  Yi, Luxottica's Tristar factory), Low where the camera is the minority
+  (Imilab's watches, Nest's thermostats, FLIR's lab gear, Vuzix).
+- **Company IDs, 4:** Arlo `0x0C19`, Hikvision `0x0E25`, Yi (Shanghai
+  Xiaoyi) `0x05A1`, GoPro `0x02F2`, all `CAMERA`.
+- **Service UUID:** HeyCyan camera glasses,
+  `7905fff0-b5ce-4e99-a40f-4b1e122d00d0`, under `META`.
+- **Left out, with reasons:** Scout's DJI OUIs (all three are the Ronin and
+  Osmo gimbal blocks this table already leaves out); FLIR Radiation (it makes
+  radiation detectors); Scout's "FLOCK?" Espressif blocks (retired here on
+  2026-10-14); its Meta OUIs (Scout itself grades them 40 of 100); the Wyze,
+  Nest and DJI company IDs (the company-ID table has no per-row grade, and
+  those cover locks, scales, thermostats and wireless mics as well).
 
 ## 2026-11-20 additions
 

@@ -74,6 +74,8 @@ ALLOW = {
     "BlackVue":    ["pittasoft"],        # BlackVue's maker
     "Lytx":        ["lytx", "drivecam"], # DriveCam was Lytx's old name
     "Rokid":       ["lingban"],          # Rokid's legal name
+    # 2026-11-29: the MaxIntel Scout additions.
+    "Hanwha":      ["hanwha", "samsung techwin"],   # Hanwha Vision was Samsung Techwin
 }
 
 # Blocks belonging to the chip this project runs on. DETECTIONS.md says a

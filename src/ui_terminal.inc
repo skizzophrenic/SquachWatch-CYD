@@ -367,8 +367,9 @@ void tmLog(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, TmRect r, cons
     if (live && !off) {
         const int cy = r.y + top + shown * RH;
         if (cy + RH - 2 <= r.y + r.h - foot) {
-            if ((now / 500) & 1) t.fillRect(r.x + 1, cy, 6 * k2 - (k2 - 1) * 4, RH - 2, T.FG);
-            if (!n) tmText(t, "all quiet, still listening", r.x + 6 * k2 + 6, cy, T.FGD, false, f);
+            // No blinking cursor box here any more (taken out 2026-11-29 at the
+            // owner's ask): it flashed on every frame of an otherwise still list.
+            if (!n) tmText(t, "all quiet, still listening", r.x + 4, cy, T.FGD, false, f);
         }
     }
 
@@ -564,10 +565,16 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
 
     for (auto& r : s_tmWin) r = { 0, 0, 0, 0 };
     const int H = bottom - top;
-    const bool side  = w >= 300 && w > h && H >= 150;
-    const bool below = !side && h > w && H >= 220;     // upright: the same windows, under the LOG
     const bool big   = (w > h ? w : h) >= 480;
-    s_tmM = big ? TmM{ 2, 18, 21, 20 } : TmM{ 1, 10, 13, 14 };
+    // The LOG's text size: as built for the panel, moved one step by
+    // APPEARANCE > FONTS > TERMINAL.
+    const bool bigText = (big ? 1 : 0) + Theme::fontDelta(Settings::FontKind::TERMINAL) >= 1;
+    s_tmM = bigText ? TmM{ 2, 18, 21, 20 } : TmM{ 1, 10, 13, 14 };
+    // Big text on a small panel held sideways: the LOG takes the whole width
+    // and the side windows step aside, or the device names come down to three
+    // letters (seen in the emulator, 2026-11-30).
+    const bool side  = w >= 300 && w > h && H >= 150 && !(bigText && !big);
+    const bool below = !side && h > w && H >= 220;     // upright: the same windows, under the LOG
     const int sideW = side ? (w >= 400 ? 120 : 90) : 0;
     const int logW  = side ? w - sideW - 8 : w - 4;
     const int botH  = below ? (H * 34 / 100 < 96 ? 96 : H * 34 / 100) : 0;

@@ -6,6 +6,9 @@
 #endif
 #include "security.h"
 #include "clock.h"
+#include "alley_bg.h"     // SQW_ART_PACK
+#include "art_packs.h"
+#include <ctype.h>
 #include <Arduino.h>
 #include <WiFi.h>
 #include <Preferences.h>
@@ -626,6 +629,163 @@ bool check() {
     return true;
 }
 
+#if SQW_ART_PACK
+// ---- Art packs, while the network is up anyway -----------------------------
+//
+// After the firmware check: packs/packs.json from the site (what
+// tools/pack_index.py writes for the flasher page), and every pack the card
+// lacks or holds an older copy of comes down into NAME.NEW, is checked
+// against the list's CRC, and goes into place from the main loop
+// (ArtPacks::finish). Nothing here fails the update: a site without the
+// list, a board without a card, a pack that broke off half-way -- each is a
+// few words on the READY screen and the firmware carries on as before.
+
+const uint8_t PACK_MAX = 8;
+struct PackInfo { char file[16]; char name[24]; uint32_t size, crc, bodyCrc; };
+
+// "key": "value" or "key": number inside one object [b, e).
+static bool jsonField(const char* b, const char* e, const char* key, char* out, size_t cap) {
+    char k[16];
+    snprintf(k, sizeof k, "\"%s\"", key);
+    const char* p = strstr(b, k);
+    if (!p || p >= e) return false;
+    const char* v = p + strlen(k);
+    while (v < e && (*v == ' ' || *v == ':')) v++;
+    if (v >= e) return false;
+    if (*v == '"') return jsonString(v, out, cap) != nullptr;
+    size_t n = 0;
+    while (v < e && n + 1 < cap && isdigit((unsigned char)*v)) out[n++] = *v++;
+    out[n] = '\0';
+    return n > 0;
+}
+
+uint8_t parsePacks(const char* body, PackInfo* out) {
+    uint8_t n = 0;
+    for (const char* b = strchr(body, '{'); b && n < PACK_MAX; b = strchr(b + 1, '{')) {
+        const char* e = strchr(b, '}');
+        if (!e) break;
+        PackInfo& pk = out[n];
+        char num[16];
+        if (!jsonField(b, e, "file", pk.file, sizeof pk.file)) continue;
+        if (!jsonField(b, e, "name", pk.name, sizeof pk.name)) strncpy(pk.name, pk.file, sizeof pk.name);
+        pk.name[sizeof pk.name - 1] = '\0';
+        pk.size    = jsonField(b, e, "size", num, sizeof num) ? strtoul(num, nullptr, 10) : 0;
+        pk.crc     = jsonField(b, e, "crc", num, sizeof num) ? strtoul(num, nullptr, 16) : 0;
+        pk.bodyCrc = jsonField(b, e, "body_crc", num, sizeof num) ? strtoul(num, nullptr, 16) : 0;
+        // NAME.PAK and nothing else: the name is all the card ever sees.
+        const size_t len = strlen(pk.file);
+        if (len < 5 || len > 12 || strcasecmp(pk.file + len - 4, ".PAK") != 0 || !pk.size) continue;
+        pk.file[len - 4] = '\0';
+        for (char* c = pk.file; *c; c++) *c = (char)toupper((unsigned char)*c);
+        n++;
+        b = e;
+    }
+    return n;
+}
+
+char s_packsNote[40]  = "";
+char s_packsName[24]  = "";
+
+uint32_t packCrc32(uint32_t c, const uint8_t* p, size_t n) {
+    c = ~c;
+    while (n--) {
+        c ^= *p++;
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    }
+    return ~c;
+}
+
+// One pack from the site into the card. True once it is in place.
+bool fetchPack(const PackInfo& pk, uint8_t* buf, size_t cap) {
+    char file[32];
+    snprintf(file, sizeof file, "packs/%s.PAK", pk.file);
+    WiFiClient& c = *client();
+    const Reply r = getTries(c, file, STALL_TIMEOUT_MS, 3);
+    if (r.got != Got::OK || r.length != (int32_t)pk.size) {
+        Serial.printf("[pack] %s: %s, size %ld of %lu\n", file, r.got == Got::OK ? "wrong size" : s_why,
+                      (long)r.length, (unsigned long)pk.size);
+        c.stop();
+        return false;
+    }
+    const int fd = ArtPacks::newFile(pk.file);
+    if (fd < 0) { c.stop(); Serial.printf("[pack] %s: cannot write to the card\n", pk.file); return false; }
+    s_rx = 0;
+    s_size = pk.size;
+    uint32_t crc = 0, last = millis();
+    const uint32_t t0 = millis();
+    bool ok = true;
+    while (s_rx < s_size && !s_cancel) {
+        const int a = c.available();
+        if (a <= 0) {
+            if (!c.connected() || millis() - last > STALL_TIMEOUT_MS) { ok = false; break; }
+            delay(5);
+            continue;
+        }
+        size_t want = (size_t)a < cap ? (size_t)a : cap;
+        if (want > s_size - s_rx) want = s_size - s_rx;
+        const int n = c.read(buf, want);
+        if (n <= 0) continue;
+        if (!ArtPacks::write(fd, buf, (size_t)n)) { ok = false; snprintf(s_packsNote, sizeof s_packsNote, "SD CARD FULL?"); break; }
+        crc = packCrc32(crc, buf, (size_t)n);
+        s_rx += (uint32_t)n;
+        last = millis();
+    }
+    c.stop();
+    ok = ok && !s_cancel && s_rx == s_size && crc == pk.crc;
+    Serial.printf("[pack] %s: %lu of %lu bytes in %lu ms, crc %08lx%s\n", pk.file, (unsigned long)s_rx,
+                  (unsigned long)s_size, (unsigned long)(millis() - t0), (unsigned long)crc,
+                  crc == pk.crc ? "" : " (wrong)");
+    return ArtPacks::finish(fd, pk.file, ok);
+}
+
+void syncPacks() {
+    s_packsNote[0] = s_packsName[0] = '\0';
+    if (!ArtPacks::cardIn()) { snprintf(s_packsNote, sizeof s_packsNote, "NO SD CARD"); return; }
+    s_state = State::PACKS;
+    s_rx = s_size = 0;
+    // The list, then the buffer the packs come through: one at a time, so
+    // the board never holds more than a few KB of either.
+    char* body = (char*)malloc(2048);
+    if (!body) { snprintf(s_packsNote, sizeof s_packsNote, "NOT ENOUGH MEMORY"); return; }
+    size_t len = 0;
+    const Reply r = getSmall("packs/packs.json", (uint8_t*)body, 2047, len);
+    PackInfo packs[PACK_MAX];
+    uint8_t n = 0;
+    if (r.got == Got::OK) { body[len] = '\0'; n = parsePacks(body, packs); }
+    free(body);
+    if (r.got != Got::OK) {
+        Serial.printf("[pack] packs.json: %s\n", s_why);
+        snprintf(s_packsNote, sizeof s_packsNote, r.got == Got::MISSING ? "NONE ON THE SITE YET" : "COULD NOT GET THE LIST");
+        s_why[0] = '\0';   // not the firmware's trouble
+        return;
+    }
+    uint8_t* buf = (uint8_t*)malloc(2048);
+    if (!buf) { snprintf(s_packsNote, sizeof s_packsNote, "NOT ENOUGH MEMORY"); return; }
+    uint8_t added = 0, failed = 0, have = 0;
+    char first[24] = "";
+    for (uint8_t i = 0; i < n && !s_cancel; i++) {
+        const uint32_t mine = ArtPacks::onCard(packs[i].file);
+        if (mine && mine == packs[i].bodyCrc) { have++; continue; }
+        strncpy(s_packsName, packs[i].name, sizeof s_packsName - 1);
+        Serial.printf("[pack] %s: card has %08lx, site has %08lx; fetching\n", packs[i].file,
+                      (unsigned long)mine, (unsigned long)packs[i].bodyCrc);
+        if (fetchPack(packs[i], buf, 2048)) { if (!added++) strncpy(first, packs[i].name, sizeof first - 1); }
+        else failed++;
+    }
+    free(buf);
+    s_why[0] = '\0';
+    s_packsName[0] = '\0';
+    s_rx = s_size = 0;
+    if (s_packsNote[0]) {}                                          // the card said why
+    else if (failed)        snprintf(s_packsNote, sizeof s_packsNote, "%u COULD NOT BE ADDED", (unsigned)failed);
+    else if (added == 1)    snprintf(s_packsNote, sizeof s_packsNote, "%.24s ADDED", first);
+    else if (added)         snprintf(s_packsNote, sizeof s_packsNote, "%u ADDED", (unsigned)added);
+    else if (have)          snprintf(s_packsNote, sizeof s_packsNote, "UP TO DATE");
+    else                    snprintf(s_packsNote, sizeof s_packsNote, "NONE ON THE SITE YET");
+    Serial.printf("[pack] over WiFi: %s (%u on the site, %u already here)\n", s_packsNote, (unsigned)n, (unsigned)have);
+}
+#endif  // SQW_ART_PACK
+
 void download() {
     s_state = State::DOWNLOADING;
     s_downloadStarted = true;
@@ -731,6 +891,9 @@ void run(void*) {
         // The password has done its job; it only lives on in NVS if saved.
         memset(s_pass, 0, sizeof s_pass);
         if (check()) {
+#if SQW_ART_PACK
+            syncPacks();
+#endif
             s_state = State::READY;
             while (!s_install && !s_cancel) delay(50);
             if (!s_cancel) download();
@@ -801,6 +964,7 @@ bool end() {
 }
 
 void tick(uint32_t) {
+    ArtPacks::tick();   // a pack the update's task fetched, put in place from here
     if (s_state != State::SCANNING) return;
     const int n = WiFi.scanComplete();
     if (n == WIFI_SCAN_RUNNING) return;
@@ -1156,6 +1320,14 @@ uint32_t    bytesReceived() { return s_rx; }
 uint32_t    bytesExpected() { return s_size; }
 // The failure's sentence, and what the fetch ran into after it in brackets
 // when there is something: "(HTTP 403)", "(name lookup failed)".
+#if SQW_ART_PACK
+const char* packsNote() { return s_packsNote; }
+const char* packsName() { return s_packsName; }
+#else
+const char* packsNote() { return ""; }
+const char* packsName() { return ""; }
+#endif
+
 const char* failureText() {
     static char buf[144];
     const char* w = OtaCore::failWords(s_fail);

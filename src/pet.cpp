@@ -195,6 +195,8 @@ static const char* placeLine(uint8_t pick) {
         { static const char* const L[3] = { "SKY MOVING.", "STARS COLD.", "YETI DIZZY." };    return L[pick % 3]; }
     case Settings::Background::TERMINAL:
         { static const char* const L[3] = { "WORDS FALL.", "YETI NO READ.", "GREEN. HUH." };  return L[pick % 3]; }
+    case Settings::Background::ALLEY:
+        { static const char* const L[3] = { "KITTY!", "CAT. SMALL.", "BOX MINE?" };          return L[pick % 3]; }
     default: return nullptr;
     }
 }
@@ -1343,6 +1345,8 @@ static void yetiTick(TFT_eSPI& t, uint32_t now, int screenW, int cx, int halfW, 
 
 void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
     now = pnow(now);
+    // ALLEY CAT is drawn by her own code (src/alley/), not here.
+    if (Squachy::petChoice() == Squachy::PetId::ALLEY_CAT) return;
     s_balloonCeil = bandTop * s_k;
     if (Squachy::petChoice() != Squachy::PetId::MEATY || ballOut(now)) meatyAway();
     // Serving time: the pet is in custody, and the ball is out instead. Or
@@ -1634,6 +1638,7 @@ void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
 // the 3.5", measured 2026-10-09).
 bool anyOut(uint32_t now) {
     now = pnow(now);
+    if (Squachy::petChoice() == Squachy::PetId::ALLEY_CAT) return false;
     if (ballOut(now)) return true;
     const Squachy::PetId which = Squachy::petChoice();
     if (which == Squachy::PetId::CLIPPY)  return Squachy::clippyUnlocked();

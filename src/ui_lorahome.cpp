@@ -6,8 +6,11 @@
 // 226.
 // SQUACH_LORA_FAKE: the PC emulator's one-shot renderer, which drives this
 // page off sim/lora_sim.cpp. No board defines it.
-#if (SQUACH_LORA && defined(TDECK_PLUS)) || SQUACH_LORA_FAKE
+#if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE
 #include "ui_lorahome.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "ui_wifipass.h"
+#endif
 #include "ui_lorachat.h"
 #include "ui_lorasettings.h"
 #include "lora_sniffer.h"
@@ -61,7 +64,9 @@ const size_t CHIP_CHARS = 10;
 uint16_t dim(uint16_t col, uint16_t t) { return Theme::blend(Theme::BG, col, t); }
 uint16_t netCol(Lora::Proto p) { return p == Lora::Proto::MESHCORE ? Theme::PINK : Theme::CYAN; }
 
-void age(uint32_t now, uint32_t ms, char* out, size_t cap) {
+void age(uint32_t now, uint32_t ms, char* out, size_t cap, uint8_t saved = 0) {
+    // From before a restart, and the clock has not said when yet.
+    if (saved == Lora::Msgs::SAVED_UNDATED) { snprintf(out, cap, "old"); return; }
     const uint32_t s = (now - ms) / 1000;
     if (s < 60)         snprintf(out, cap, "%lus", (unsigned long)s);
     else if (s < 3600)  snprintf(out, cap, "%lum", (unsigned long)(s / 60));
@@ -886,12 +891,12 @@ void drawChats(TFT_eSPI& t, uint32_t now) {
         if (i == 0) t.fillRect(5, y - 1, 310, CHAT_ROW_H, dim(cols[c], 22));
         char pv[24], ago[8];
         const char* who = Privacy::name(r.sender[0] ? r.sender : "?", pv, sizeof pv);
-        age(now, r.ms, ago, sizeof ago);
+        age(now, r.ms, ago, sizeof ago, r.saved);
         const uint16_t bg = i == 0 ? dim(cols[c], 22) : Theme::BG;
         // In DMs, each name in its own network's colour.
         t.setTextColor(c == 2 ? netCol(r.proto) : cols[c], bg); t.setCursor(8, y + 1); t.print(who);
         // A conversation with something we have not read: NEW after the name.
-        if (c == 2 && !r.mine && r.ms > uiLoraChatDmSeenMs(r.peer)) { t.setTextColor(Theme::WHITE, bg); t.print(" NEW"); }
+        if (c == 2 && !r.mine && !r.saved && r.ms > uiLoraChatDmSeenMs(r.peer)) { t.setTextColor(Theme::WHITE, bg); t.print(" NEW"); }
         const int tx = t.getCursorX() + 6;
         const int agoW = t.textWidth(ago);
         char text[64]; snprintf(text, sizeof text, "%s%s", c == 2 && r.mine ? "you: " : "", r.text);
@@ -936,7 +941,11 @@ void drawCompose(TFT_eSPI& t, uint32_t now) {
     } else if (!Settings::loraTxDbm() && !s_composeN) {
         smallClipBg(t, 8, COMPOSE_Y + 2, "LORA TX IS OFF: SETTINGS", dim(Theme::WHITE, 120), bg, w - 8);
     } else if (!s_composeN) {
+#if defined(WIO_TRACKER_L2_PRO)
+        smallClipBg(t, 8, COMPOSE_Y + 2, "TAP TO WRITE", dim(accent, 170), bg, w - 8);
+#else
         smallClipBg(t, 8, COMPOSE_Y + 2, "TYPE TO SEND, ENTER SENDS", dim(accent, 170), bg, w - 8);
+#endif
     } else {
         char line[168]; snprintf(line, sizeof line, "%s_", s_compose);
         const char* p = line;
@@ -1077,6 +1086,9 @@ LoraHomeHit uiLoraHomeHit(TFT_eSPI& t, int x, int y) {
     // the switch's slack begins.
     if (y >= COMPOSE_Y - 3 && y < COMPOSE_Y + COMPOSE_H + 2 && x >= s_chipX - 3) return LoraHomeHit::CHANNEL;
     if (y >= BAR_Y - 4) return x < 80 ? LoraHomeHit::CHATS : LoraHomeHit::NONE;
+#if defined(WIO_TRACKER_L2_PRO)
+    if (y >= COMPOSE_Y - 2 && !s_dmTab) return LoraHomeHit::COMPOSE;
+#endif
     if (y >= COMPOSE_Y - 2) return LoraHomeHit::NONE;
     if (y >= CHAT_Y - 2 && y < CHAT_Y + CHAT_TAB_H + 2)
         return x < 4 + TAB_W ? LoraHomeHit::TAB_MESHTASTIC : x < 4 + 2 * TAB_W ? LoraHomeHit::TAB_MESHCORE : LoraHomeHit::TAB_DMS;
@@ -1104,5 +1116,17 @@ void uiLoraHomeKey(char c, uint32_t now) {
     const uint8_t cap = s_net ? 120 : 160;
     if (s_composeN < cap) { s_compose[s_composeN++] = c; s_compose[s_composeN] = '\0'; }
 }
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraHomeEditText(TFT_eSPI& t) {
+    uiWifiPassInitText(t, "SEND", s_net ? "MESHCORE" : "MESHTASTIC", s_compose, s_net ? 120 : 160, false);
+}
+void uiLoraHomeFinishText(bool save, uint32_t now) {
+    if (!save) return;
+    snprintf(s_compose, sizeof s_compose, "%s", uiWifiPassText());
+    s_composeN = strlen(s_compose);
+    uiLoraHomeKey('\n', now);
+}
+#endif
 
 #endif  // (SQUACH_LORA && TDECK_PLUS) || SQUACH_LORA_FAKE

@@ -15,6 +15,7 @@
 // is what makes the port small: there are no threads, no sockets and no
 // filesystem to emulate, and the framebuffer was already a plain array.
 #include <emscripten/emscripten.h>
+#include "alley_bg.h"
 
 // ---- NVS backing store ------------------------------------------------
 // Defined here rather than in Preferences.h because EM_JS emits symbols
@@ -146,6 +147,24 @@ EMSCRIPTEN_KEEPALIVE void sw_setup() {
     setup();
     g_rgba.assign((size_t)tft.width() * tft.height() * 4, 0);
 }
+
+#if SQW_ART_PACK
+// ALLEY CAT's pack: the browser has no SD card, so the page fetches
+// ALLEYCAT.PAK and hands it over -- a buffer here to copy it into, then the
+// call that checks it and puts ALLEY CAT in the BACKGROUND ring.
+static std::vector<uint8_t> g_pack;
+EMSCRIPTEN_KEEPALIVE uint8_t* sw_pack_buf(int n) {
+    if (n <= 0 || n > (4 << 20)) return nullptr;
+    g_pack.assign((size_t)n, 0);
+    return g_pack.data();
+}
+EMSCRIPTEN_KEEPALIVE int sw_pack_load(int n) {
+    if (n <= 0 || (size_t)n > g_pack.size()) return 0;
+    const bool ok = AlleyBg::loadFromMemory(g_pack.data(), (size_t)n);
+    g_pack.clear(); g_pack.shrink_to_fit();
+    return ok ? 1 : 0;
+}
+#endif
 
 EMSCRIPTEN_KEEPALIVE int sw_width()  { return tft.width(); }
 EMSCRIPTEN_KEEPALIVE int sw_height() { return tft.height(); }

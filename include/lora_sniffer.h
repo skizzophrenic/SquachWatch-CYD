@@ -95,6 +95,13 @@ bool sendText(Proto p, const char* name, const char* text, int8_t dbm, int16_t c
 void identityChanged();
 void clearChats();
 void forgetNames();
+// SAVE CHATS (the T-Deck; include/lora_chat_store.h): the message ring kept
+// in flash across a restart. Supported where the board has the flash for it.
+// Changed is called after the setting flips: off erases every saved copy, on
+// saves soon. Wipe erases them all, for CLEAR CHATS and the PIN lock's wipe.
+bool chatsSaveSupported();
+void saveChatsChanged();
+void wipeSavedChats();
 // A Meshtastic direct message to node `to` (include/lora_dm.h): queued, its
 // row in the chat at once, sealed and sent from tick(), ACKed or retried
 // there. Returns its packet id, 0 when refused (no radio, LORA TX off, empty
@@ -265,6 +272,9 @@ void        surveyVerdictLine(const Survey::Compare& c, char* out, size_t cap);
 // include/lora_msgs.h for what is kept and what is not.
 uint16_t msgCount();
 uint32_t msgDropped();
+// How many held messages came back from flash at boot (0 after a clear): the
+// unread count is what arrived since, so it takes these off.
+uint16_t msgRestored();
 bool     msgAt(uint16_t idxFromNewest, Msgs::Msg& out);
 uint16_t msgCountFor(Proto p, uint8_t chan);
 uint16_t msgPageFor(Proto p, uint8_t chan, Msgs::Msg* out, uint16_t cap, uint16_t from = 0);
@@ -287,6 +297,9 @@ inline bool sendText(Proto, const char*, const char*, int8_t, int16_t = -1) { re
 inline void identityChanged() {}
 inline void clearChats() {}
 inline void forgetNames() {}
+inline bool chatsSaveSupported() { return false; }
+inline void saveChatsChanged() {}
+inline void wipeSavedChats() {}
 inline uint32_t sendDm(Proto, uint32_t, const char*) { return 0; }
 inline uint8_t  dmState(uint32_t) { return 0; }
 inline bool     dmHasKey(Proto, uint32_t) { return false; }
@@ -346,6 +359,7 @@ inline const char* surveyVerdictText(Survey::Verdict) { return "NO DATA"; }
 inline void surveyVerdictLine(const Survey::Compare&, char* out, size_t cap) { if (cap) out[0] = '\0'; }
 inline uint16_t msgCount() { return 0; }
 inline uint32_t msgDropped() { return 0; }
+inline uint16_t msgRestored() { return 0; }
 inline bool msgAt(uint16_t, Msgs::Msg& o) { o = Msgs::Msg(); return false; }
 inline uint16_t msgCountFor(Proto, uint8_t) { return 0; }
 inline uint16_t msgPageFor(Proto, uint8_t, Msgs::Msg*, uint16_t, uint16_t = 0) { return 0; }

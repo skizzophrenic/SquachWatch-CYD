@@ -4,8 +4,11 @@
 // snprintfs), so there is no copy of any value to fall out of step, and each
 // row remembers where it was drawn for the tap that follows. The list is
 // drawn first and the header and the bar over it, which is the clipping.
-#if (SQUACH_LORA && defined(TDECK_PLUS)) || SQUACH_LORA_FAKE
+#if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE
 #include "ui_lorasettings.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "ui_wifipass.h"
+#endif
 #include "lora_sniffer.h"
 #include "lora_profiles.h"
 #include "lora_myname.h"
@@ -29,9 +32,9 @@ const int PILL_R = 310;                       // the value pills' right edge
 enum Id : uint8_t {
     NONE = 0,
     // the main list
-    LISTEN, PRESET, TX, HOPS, REGION, CHANNELS,
+    LISTEN, PRESET, CUSTOMFREQ, TX, HOPS, REGION, CHANNELS,
     NAME, SHORTNAME, ANNOUNCE,
-    MSGSOUND,
+    MSGSOUND, SAVECHATS,
     DETECT, ONSCREEN,
     LOOKUPS, LK_CALL, LK_OGN, LK_FEED,
     CLEARCHATS, FORGETNAMES,
@@ -65,7 +68,7 @@ int      s_scroll[2] = { 0, 0 };
 int      s_contentH = 0;
 
 // The edit line.
-enum class Edit : uint8_t { NONE, NAME, SHORTNAME, CH_NAME, CH_KEY };
+enum class Edit : uint8_t { NONE, NAME, SHORTNAME, CH_NAME, CH_KEY, CUSTOM };
 Edit     s_edit = Edit::NONE;
 char     s_buf[81] = { 0 };
 uint8_t  s_bufN = 0;
@@ -145,12 +148,43 @@ void buildMain() {
             char mhz[12], bw[8];
             Lora::formatMHz(p.freqHz, mhz, sizeof mhz);
             Lora::formatBw(p.bwKhz10, bw, sizeof bw);
-            snprintf(r.hint, sizeof r.hint, "%s MHz  SF%u  BW %s", mhz, (unsigned)p.sf, bw);
+            if (Lora::customRow(Lora::Proto::MESHTASTIC) >= 0) snprintf(r.hint, sizeof r.hint, "ON CUSTOM'S FREQUENCY, BELOW");
+            else snprintf(r.hint, sizeof r.hint, "%s MHz  SF%u  BW %s", mhz, (unsigned)p.sf, bw);
         } else {
             snprintf(r.value, sizeof r.value, "NONE");
             snprintf(r.hint, sizeof r.hint, "NO MESHTASTIC IN THIS BAND PLAN");
         }
         r.valCol = Theme::CYAN;
+    }
+    {
+        // A frequency of the user's own (Meshtastic's "override frequency",
+        // a MeshCore group's own radio settings): both meshes move to it.
+        Row& r = add(CUSTOMFREQ, "CUSTOM");
+        r.editable = true;
+        const int16_t mt = Lora::customRow(Lora::Proto::MESHTASTIC), mc = Lora::customRow(Lora::Proto::MESHCORE);
+        if (mt >= 0 || mc >= 0) {
+            const Lora::Profile& p = Lora::profile((uint8_t)(mt >= 0 ? mt : mc));
+            char mhz[12], bw[8];
+            Lora::formatMHz(p.freqHz, mhz, sizeof mhz);
+            Lora::formatBw(p.bwKhz10, bw, sizeof bw);
+            snprintf(r.value, sizeof r.value, "%s MHz", mhz);
+            r.valCol = Theme::AMBER;
+            if (mt >= 0 && mc >= 0) {
+                const Lora::Profile& q = Lora::profile((uint8_t)mc);
+                char bw2[8];
+                Lora::formatBw(q.bwKhz10, bw2, sizeof bw2);
+                snprintf(r.hint, sizeof r.hint, "MT SF%u %s, MC SF%u %s", (unsigned)p.sf, bw, (unsigned)q.sf, bw2);
+            } else snprintf(r.hint, sizeof r.hint, "SF%u  BW %s  CR 4/%u", (unsigned)p.sf, bw, (unsigned)p.cr);
+        } else if (Settings::loraCustom()[0]) {
+            // Saved, but not usable in this band plan (REGION changed since).
+            snprintf(r.value, sizeof r.value, "OFF");
+            r.valCol = Theme::AMBER;
+            snprintf(r.hint, sizeof r.hint, "%s IS NOT IN %s", Settings::loraCustom(), Lora::regionName());
+        } else {
+            snprintf(r.value, sizeof r.value, "OFF");
+            r.valCol = dim(Theme::WHITE, 150);
+            snprintf(r.hint, sizeof r.hint, "YOUR OWN FREQUENCY. TAP TO TYPE");
+        }
     }
     {
         Row& r = add(TX, "TX POWER");
@@ -210,6 +244,11 @@ void buildMain() {
         Row& r = add(MSGSOUND, "MESSAGE SOUND");
         onOff(r, Settings::loraMsgSound());
         snprintf(r.hint, sizeof r.hint, "A DING FOR A NEW LORA MESSAGE");
+    }
+    if (Lora::chatsSaveSupported()) {
+        Row& r = add(SAVECHATS, "SAVE CHATS");
+        onOff(r, Settings::loraSaveChats());
+        snprintf(r.hint, sizeof r.hint, Settings::loraSaveChats() ? "KEPT THROUGH A RESTART" : "GONE AT EVERY RESTART");
     }
 
     section("DETECTIONS");
@@ -346,6 +385,7 @@ bool editOn(const Row& r) {
     switch (s_edit) {
         case Edit::NAME:      return r.id == NAME;
         case Edit::SHORTNAME: return r.id == SHORTNAME;
+        case Edit::CUSTOM:    return r.id == CUSTOMFREQ;
         case Edit::CH_NAME:
         case Edit::CH_KEY:    return r.id == (s_addProto == Lora::Proto::MESHCORE ? ADD_MC : ADD_MT);
         default:              return false;
@@ -381,6 +421,7 @@ void drawEditLine(TFT_eSPI& t, const Row& r, int y) {
     switch (s_edit) {
         case Edit::NAME:      snprintf(hint, sizeof hint, "ENTER SAVES. EMPTY = %s", Squachy::nickname() && *Squachy::nickname() ? "THE NICKNAME" : "SQUACHY"); break;
         case Edit::SHORTNAME: snprintf(hint, sizeof hint, "UP TO 4. ENTER SAVES. EMPTY = DEFAULT"); break;
+        case Edit::CUSTOM:    snprintf(hint, sizeof hint, "MHz, OR MHz BW SF CR. EMPTY = OFF"); break;
         case Edit::CH_NAME:   snprintf(hint, sizeof hint, s_addProto == Lora::Proto::MESHCORE ? "#TAG OR A NAME, THEN ENTER" : "THE CHANNEL'S NAME, THEN ENTER"); break;
         default:              snprintf(hint, sizeof hint, s_addProto == Lora::Proto::MESHCORE ? "HEX KEY; EMPTY FOR A #TAG. ENTER" : "BASE64 KEY, THEN ENTER"); break;
     }
@@ -454,8 +495,12 @@ void drawBar(TFT_eSPI& t) {
     const char* s;
     uint16_t c = dim(Theme::WHITE, 150);
     if (s_status[0] && s_now - s_statusAt < 2500) { s = s_status; c = Theme::VAPOR_YELLOW; }
+#if defined(WIO_TRACKER_L2_PRO)
+    else s = "DRAG TO SCROLL. TAP A ROW TO CHANGE IT";
+#else
     else if (s_edit != Edit::NONE) s = "TYPE. ENTER SAVES, DEL ERASES, TAP AWAY = CANCEL";
     else s = "DRAG OR W / S TO SCROLL.  TAP A ROW TO CHANGE IT";
+#endif
     clipText(t, 6, BAR_Y + 3, s, c, 0x0862, W - 12);
 }
 
@@ -482,6 +527,7 @@ uint8_t editMax() {
         case Edit::NAME:      return (uint8_t)Lora::MyName::NAME_LEN;
         case Edit::SHORTNAME: return (uint8_t)Lora::MyName::SHORT_LEN;
         case Edit::CH_NAME:   return 23;
+        case Edit::CUSTOM:    return 31;
         default:              return 80;
     }
 }
@@ -500,6 +546,23 @@ void commitEdit() {
             status(Settings::loraShortName()[0] ? "SHORT NAME SAVED" : "SHORT NAME BACK TO THE DEFAULT");
             cancelEdit();
             break;
+        case Edit::CUSTOM: {
+            Lora::Custom c;
+            char why[40];
+            if (!Lora::parseCustom(s_buf, c, why, sizeof why)) { status(why); return; }   // the line stays to fix
+            Settings::setLoraCustom(c.freqHz ? s_buf : "");
+            // Re-tuned now, and the mesh it moved to hears the name first.
+            Lora::applyListen(Settings::loraListen());
+            Lora::identityChanged();
+            if (c.freqHz) {
+                char mhz[12], line[48];
+                Lora::formatMHz(c.freqHz, mhz, sizeof mhz);
+                snprintf(line, sizeof line, "CUSTOM: BOTH MESHES ON %s MHz", mhz);
+                status(line);
+            } else status("CUSTOM OFF: THE BAND PLAN'S OWN SPOTS");
+            cancelEdit();
+            break;
+        }
         case Edit::CH_NAME: {
             // Spaces end a name on the console (LORA CHAN MT <name> <key>), so
             // they are not part of one here either.
@@ -539,6 +602,7 @@ void tapRow(const Row& r) {
             Lora::applyListen(Settings::loraListen());
             break;
         case PRESET:   uiLoraSettingsNextPreset(); break;
+        case CUSTOMFREQ: startEdit(Edit::CUSTOM, Settings::loraCustom()); break;
         case TX:       Settings::cycleLoraTx(); break;
         case HOPS:     Settings::cycleLoraHops(); break;
         case REGION: {
@@ -554,6 +618,11 @@ void tapRow(const Row& r) {
             if (Settings::loraAnnounce()) Lora::identityChanged();
             break;
         case MSGSOUND: Settings::toggleLoraMsgSound(); break;
+        case SAVECHATS:
+            Settings::toggleLoraSaveChats();
+            Lora::saveChatsChanged();
+            status(Settings::loraSaveChats() ? "CHATS WILL BE KEPT THROUGH A RESTART" : "SAVED CHATS ERASED");
+            break;
         case DETECT:   Settings::cycleLoraDetect(); break;
         case ONSCREEN: Settings::toggleLoraAlerts(); break;
         case LOOKUPS:  Settings::toggleLoraLookups(); break;
@@ -700,5 +769,20 @@ void uiLoraSettingsKey(char c, uint32_t now) {
 }
 
 bool uiLoraSettingsEditing() { return s_edit != Edit::NONE; }
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraSettingsEditText(TFT_eSPI& t) {
+    const char* field = s_edit == Edit::NAME ? "NAME" : s_edit == Edit::SHORTNAME ? "SHORT NAME" :
+                        s_edit == Edit::CH_NAME ? "CHANNEL NAME" : "CHANNEL KEY";
+    uiWifiPassInitText(t, "EDIT", field, s_buf, editMax(), true, s_edit == Edit::CH_KEY);
+}
+void uiLoraSettingsFinishText(bool save, uint32_t now) {
+    s_now = now;
+    if (!save) { cancelEdit(); return; }
+    snprintf(s_buf, sizeof s_buf, "%s", uiWifiPassText());
+    s_bufN = strlen(s_buf);
+    commitEdit();
+}
+#endif
 
 #endif  // (SQUACH_LORA && TDECK_PLUS) || SQUACH_LORA_FAKE

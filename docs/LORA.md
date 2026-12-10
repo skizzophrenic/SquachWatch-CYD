@@ -136,6 +136,7 @@ scroll; tap a row to change it.
 |---|---|
 | **LISTEN** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > SYSTEM > LORA |
 | **MESHTASTIC PRESET** | Which Meshtastic preset the radio uses, from the ones the band allows (the Turbo presets, ShortTurbo, MediumTurbo and LongTurbo, where the band permits them). It shows the frequency, spreading factor and bandwidth |
+| **CUSTOM** | A frequency of your own, for a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928 MHz) |
 | **TX POWER** | OFF, 10, 20 or 22 dBm, the same setting as LORA TX. OFF means the chats cannot send |
 | **HOPS** | How many times a Meshtastic message you send may be relayed, 1 to 7 (3 is stock) |
 | **REGION** | AUTO (from the time zone), EU, US or AU. Takes effect at the next restart |
@@ -144,6 +145,7 @@ scroll; tap a row to change it.
 | **SHORT NAME** | Meshtastic's four letters |
 | **ANNOUNCE NAME** | ON sends your name card before your first Meshtastic text; OFF shows a number instead |
 | **MESSAGE SOUND** | A ding for a new LoRa message while you are on another screen |
+| **SAVE CHATS** | ON by default: the chats are kept in the T-Deck's flash and come back after a restart. OFF keeps them only until the next restart |
 | **SQUACHWATCH DETECTIONS** | ON (WiFi and Bluetooth detection keeps running), OFF ON LORA PAGE (it rests while you are on the LoRa pages and wakes when you leave) or OFF (it rests) |
 | **ON-SCREEN DETECTIONS** | ON lets alerts pop up over the LoRa pages; OFF keeps them caught, logged and counted, without the pop-up |
 | **ONLINE LOOKUPS** | OFF by default. When on, with CALLSIGNS (hamrig.com, for APRS and MeshCom), OGN (the OGN database, for FANET) or MESHCORE FEED switched on too, the board asks those sites about nodes it heard. Plain HTTP, and only while it is already on WiFi for an update; it never joins WiFi for this |

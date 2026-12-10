@@ -17,6 +17,9 @@
 // defines it.
 #if SQUACH_LORA || SQUACH_LORA_FAKE
 #include "ui_lorachat.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "ui_wifipass.h"
+#endif
 #include "lora_sniffer.h"
 #include "lora_meshtastic.h"
 #include "lora_meshcore.h"
@@ -25,7 +28,7 @@
 #include "settings.h"
 #include "theme.h"
 #include "privacy.h"
-#if defined(TDECK_PLUS) || SQUACH_LORA_FAKE
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || SQUACH_LORA_FAKE
 #define LORACHAT_COMPOSE 1
 #include "ui_lorasettings.h"   // uiLoraMyName(): what MeshCore shows before the colon
 #else
@@ -47,6 +50,7 @@ struct Row {
     bool     mine;
     uint8_t  dmState;
     uint8_t  unread;     // the DMs list: that conversation's unread count
+    uint8_t  saved;      // Msgs::SAVED_UNDATED: from before a restart, age unknown
 };
 
 const uint8_t  KEEP  = 24;       // the newest this many of the open tab
@@ -107,7 +111,9 @@ uint16_t dmCol() { return Theme::VAPOR_YELLOW; }
 uint16_t tabCol(uint8_t t) { return t == 2 ? dmCol() : t ? Theme::PINK : Theme::CYAN; }
 Lora::Proto tabProto(uint8_t t) { return t == 1 ? Lora::Proto::MESHCORE : Lora::Proto::MESHTASTIC; }
 
-uint32_t ringTotal() { return (uint32_t)Lora::msgCount() + Lora::msgDropped(); }
+// Messages that arrived this boot: the ones back from flash were read (or
+// not) before the restart and are not news now.
+uint32_t ringTotal() { return (uint32_t)Lora::msgCount() + Lora::msgDropped() - Lora::msgRestored(); }
 
 void chanName(Lora::Proto p, uint8_t idx, char* out, size_t cap) {
     if (p == Lora::Proto::MESHTASTIC) { Meshtastic::Channel c = Meshtastic::channel(idx); snprintf(out, cap, "%s", c.name[0] ? c.name : "?"); }
@@ -135,7 +141,7 @@ void refresh(uint32_t now) {
         if (!Lora::msgAt(i, m)) break;
         if (isDm(m)) {
             s_count[2]++;
-            const bool unread = !m.mine && m.ms > seenMs(m.peer) && !(s_tab == 2 && s_peer == m.peer && s_peerProto == m.proto);
+            const bool unread = !m.mine && !m.saved && m.ms > seenMs(m.peer) && !(s_tab == 2 && s_peer == m.peer && s_peerProto == m.proto);
             if (unread) s_dmUnread++;
             if (s_tab != 2) continue;
             if (s_peer) {
@@ -145,6 +151,7 @@ void refresh(uint32_t now) {
                 r.chan[0] = '\0';
                 snprintf(r.text, sizeof r.text, "%s", m.text);
                 r.ms = m.ms; r.rssi = m.rssi; r.peer = m.peer; r.mine = m.mine; r.dmState = m.dmState; r.unread = 0;
+                r.saved = m.saved;
                 r.proto = m.proto;
             } else {
                 // The list: one row a conversation, its newest line.
@@ -159,7 +166,7 @@ void refresh(uint32_t now) {
                     if (m.mine) Lora::nodeName(m.proto, m.peer, r->sender, sizeof r->sender);
                     else        snprintf(r->sender, sizeof r->sender, "%s", m.sender[0] ? m.sender : "?");
                     snprintf(r->text, sizeof r->text, "%s%s", m.mine ? "you: " : "", m.text);
-                    r->ms = m.ms; r->mine = m.mine; r->dmState = m.dmState;
+                    r->ms = m.ms; r->mine = m.mine; r->dmState = m.dmState; r->saved = m.saved;
                 } else if (!m.mine && r->mine) {
                     // The newest line was ours; their name as they gave it.
                     snprintf(r->sender, sizeof r->sender, "%s", m.sender[0] ? m.sender : r->sender);
@@ -181,10 +188,13 @@ void refresh(uint32_t now) {
         r.peer = m.proto == Lora::Proto::MESHTASTIC && strcmp(m.sender, "YOU") ? (uint32_t)m.senderId : 0;
         r.proto = m.proto;
         r.mine = false; r.dmState = 0; r.unread = 0;
+        r.saved = m.saved;
     }
 }
 
-void age(uint32_t now, uint32_t ms, char* out, size_t cap) {
+void age(uint32_t now, uint32_t ms, char* out, size_t cap, uint8_t saved = 0) {
+    // From before a restart, and the clock has not said when yet.
+    if (saved == Lora::Msgs::SAVED_UNDATED) { snprintf(out, cap, "old"); return; }
     const uint32_t s = (now - ms) / 1000;
     if (s < 60)         snprintf(out, cap, "%lus", (unsigned long)s);
     else if (s < 3600)  snprintf(out, cap, "%lum", (unsigned long)(s / 60));
@@ -304,6 +314,9 @@ void drawCompose(TFT_eSPI& t, int w, int y, uint32_t now) {
     if (s_status[0] && now - s_statusAt < 2500) { msg = s_status; col = Theme::VAPOR_YELLOW; }
     else if (!Settings::loraTxDbm() && !s_composeN) { msg = "TYPE HERE  (LORA TX IS OFF: SETTINGS)"; col = Theme::blend(Theme::BG, Theme::WHITE, 120); }
     else if (s_tab == 2 && !s_peer) { msg = "TAP A NAME TO MESSAGE THEM"; col = Theme::blend(Theme::BG, accent, 170); }
+#if defined(WIO_TRACKER_L2_PRO)
+    if (!msg && !s_composeN) msg = "TAP TO WRITE";
+#endif
     if (msg) {
         snprintf(line, sizeof line, "%s", msg);
         size_t n = strlen(line);
@@ -446,7 +459,7 @@ void uiLoraChatTick(TFT_eSPI& t, uint32_t now) {
         const int top = y;
         t.setTextSize(1);
         char ago[8];
-        age(now, r.ms, ago, sizeof ago);
+        age(now, r.ms, ago, sizeof ago, r.saved);
         char pv[40];
         if (s_tab == 2 && !s_peer) {
             // The list: who, how long ago, their newest line, an unread count.
@@ -565,6 +578,10 @@ LoraChatHit uiLoraChatHit(TFT_eSPI& t, int x, int y) {
     // The chip, with a few pixels of slack round it.
     if (x >= s_chipX - 4 && x < s_chipX + s_chipW + 4 && y >= s_chipY - 4 && y < s_chipY + s_chipH + 4)
         return LoraChatHit::CHANNEL;
+#if defined(WIO_TRACKER_L2_PRO)
+    if (x >= 4 && x < s_chipX - 4 && y >= s_chipY - 3 && y < s_chipY + s_chipH + 3 && (s_tab != 2 || s_peer))
+        return LoraChatHit::COMPOSE;
+#endif
 #endif
     const int tabY = Theme::LIST_TOP;
     if (y < tabY || y > tabY + TAB_H + 4) return LoraChatHit::NONE;
@@ -572,5 +589,17 @@ LoraChatHit uiLoraChatHit(TFT_eSPI& t, int x, int y) {
     const int k = (x - 4) / tw;
     return k <= 0 ? LoraChatHit::TAB_MESHTASTIC : k == 1 ? LoraChatHit::TAB_MESHCORE : LoraChatHit::TAB_DMS;
 }
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraChatEditText(TFT_eSPI& t) {
+    uiWifiPassInitText(t, "SEND", s_tab == 2 ? "DIRECT MESSAGE" : s_tab == 1 ? "MESHCORE" : "MESHTASTIC", s_compose, s_tab == 1 ? 120 : 160, false);
+}
+void uiLoraChatFinishText(bool save, uint32_t now) {
+    if (!save) return;
+    snprintf(s_compose, sizeof s_compose, "%s", uiWifiPassText());
+    s_composeN = strlen(s_compose);
+    uiLoraChatKey('\n', now);
+}
+#endif
 
 #endif

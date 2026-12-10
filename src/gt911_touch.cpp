@@ -1,4 +1,4 @@
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WS_P4_4B)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WS_P4_4B) || defined(WIO_TRACKER_L2_PRO)
 #include "gt911_touch.h"
 #include <Arduino.h>
 #include <Wire.h>
@@ -19,7 +19,12 @@
 #define GT911_REG_PRODUCT_ID 0x8140
 #define GT911_REG_STATUS     0x814E
 #define GT911_REG_POINT1     0x814F
-#elif defined(TDECK_PLUS)
+#elif defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
+#if defined(WIO_TRACKER_L2_PRO)
+#define PIN_I2C_SDA 47
+#define PIN_I2C_SCL 48
+#define I2C_HZ 100000
+#else
 // The LilyGo T-Deck Plus: the GT911 on the board's one I2C bus (SDA 18,
 // SCL 8), shared with the keyboard's helper chip at 0x55. INT on 16; no reset
 // line is wired, so the chip keeps whatever address it latched at power-on
@@ -29,6 +34,7 @@
 #define PIN_TOUCH_RST  -1
 #define PIN_TOUCH_INT  16
 #define I2C_HZ         400000
+#endif
 #define GT911_ADDR_A   0x5D
 #define GT911_ADDR_B   0x14
 #define GT911_REG_PRODUCT_ID 0x8140
@@ -102,6 +108,8 @@ static void wake() {
     // ws4b_panel.cpp pulsed the reset (GPIO23) before begin(); INT is not
     // wired, so the chip latched whichever address it latched. Settle only.
     delay(20);
+#elif defined(WIO_TRACKER_L2_PRO)
+    // The board sequenced reset and INT on its TCA9535 before panel init.
 #elif defined(TDECK_PLUS)
     // No reset line to pulse: the chip woke with the power rail. INT is
     // left as the chip's output.

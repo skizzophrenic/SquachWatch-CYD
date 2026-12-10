@@ -1,0 +1,213 @@
+// ALLEY CAT mode -- see alley_mode.h. Adapted from Alley Cat's src/alley/mode.cpp
+// (MeowKit): the alley half of it, without the shop, the sounds or the splash.
+#include "alley_mode.h"
+#include "alley_bg.h"
+
+#if SQW_ART_PACK
+#include "alley_cat.h"
+#include "alley_scene.h"
+#include "companion_options.h"
+#include "settings.h"
+#include "squachy.h"
+#include "theme.h"
+#include <Arduino.h>
+#include <TFT_eSPI.h>
+#include <algorithm>
+#include <new>
+#include <stdlib.h>
+
+namespace AlleyMode {
+namespace {
+
+struct Runtime {
+    AlleyCat cat;
+    int  floor = 188, startX = 0, startY = 0;
+    bool clear = true, gestureMoved = false, wasDown = false;
+    bool ignoreHeld = false, chromeGesture = false;
+    int  environmentCapture = -1;
+};
+Runtime* s_rt = nullptr;
+
+// Her lamp glow, the flickering sign and the steam off the vent: the alley's
+// effects from her layout (alley_scene.cpp's drawEffects, alley scene only).
+void drawEffects(TFT_eSPI& t, uint32_t now, int floor) {
+    if (floor <= 0) return;
+    for (unsigned i = 0; i < AlleyScene::effectCount && i < AlleyLayout::MaxEffects; ++i) {
+        const auto& e = AlleyScene::effects[i];
+        if (!e.enabled || !AlleyScene::inScene(e.scene, false)) continue;
+        auto screenY = [&](int value) { return AlleyScene::alleyY(value, floor); };
+        const int x = e.x, y = screenY(e.y);
+        const int* p = e.values;
+        switch (e.type) {
+        case 0: {  // lamp glow cycle
+            const int cycle = std::max(1, p[2]), on = std::clamp(p[3], 0, cycle);
+            if ((now / std::max(1, p[1]) % cycle) < (uint32_t)on)
+                t.drawFastHLine(x, y, std::max(1, p[0]), 0x46d6);
+            break;
+        }
+        case 1: {  // accent light
+            const int cycle = std::max(1, p[3]), on = std::clamp(p[4], 0, cycle);
+            if ((now / std::max(1, p[2]) % cycle) < (uint32_t)on)
+                t.fillRect(x, y, std::max(1, p[0]), std::max(1, screenY(p[1])), 0x6fbb);
+            break;
+        }
+        case 2: {  // moving beam
+            const int cycle = std::max(1, p[2]);
+            const int phase = int(now / std::max(1, p[1]) % cycle);
+            if (phase < p[3]) t.drawFastHLine(x + phase, y, std::max(1, p[0]), 0x9339);
+            break;
+        }
+        case 3: {  // rising steam puffs
+            const int count = std::clamp(p[0], 0, 10);
+            for (int puff = 0; puff < count; ++puff) {
+                const int period = std::max(1, p[1] + puff * p[2]);
+                const int rise = std::max(1, p[3]);
+                const int lift = int((now / period + puff * 7) % rise);
+                if (lift < p[4])
+                    t.drawFastHLine(x + puff * p[5] + lift / std::max(1, p[6]), y - screenY(lift),
+                                    std::max(1, p[7] + lift / std::max(1, p[8])),
+                                    lift < p[4] * 2 / 3 ? 0x7c35 : 0x4a8f);
+            }
+            break;
+        }
+        case 4: {  // expanding water ripple
+            const int cycle = std::max(1, p[1]);
+            const int radius = int(now / std::max(1, p[0]) % cycle);
+            if (radius <= p[2]) t.drawFastHLine(x - radius, y, 2 * radius + 1, 0x544f);
+            break;
+        }
+        default: break;
+        }
+    }
+}
+
+bool enter(uint32_t now) {
+    if (s_rt) return true;
+    s_rt = new (std::nothrow) Runtime;
+    if (!s_rt) {
+        Serial.println("[alley] not enough memory for the cat");
+        return false;
+    }
+    CompanionOptions::alleyway = true;
+    CompanionOptions::inStore = false;
+    s_rt->cat.reset(now);
+    Serial.printf("[alley] on (heap %u)\n", (unsigned)ESP.getFreeHeap());
+    return true;
+}
+
+void leave() {
+    if (!s_rt) return;
+    delete s_rt;
+    s_rt = nullptr;
+    CompanionOptions::alleyway = false;
+    Serial.println("[alley] off");
+}
+
+// Registered with Settings at start-up: it asks this whenever it is asked
+// for the background, so her alley is the background wherever she is out.
+struct Register {
+    Register() { Settings::setAlleyModeProvider(&wanted); }
+} s_register;
+
+}  // namespace
+
+bool wanted() {
+    return Squachy::petChoice() == Squachy::PetId::ALLEY_CAT && Settings::alleyUnlocked() &&
+           AlleyBg::ready() && !Settings::boringMode();
+}
+
+bool enabled() { return s_rt != nullptr; }
+
+bool backdrop(TFT_eSPI& t, uint32_t now, int ceiling, int floor, bool advance) {
+    if (!wanted()) { leave(); return false; }
+    if (!enter(now)) return false;
+    s_rt->floor = floor;
+    if (!AlleyBg::drawScene(t, 0, t.height(), floor)) { AlleyBg::endFrame(); return false; }
+    drawEffects(t, now, floor);
+    if (advance) s_rt->cat.drawBehind(t, now, ceiling + 32, floor, true);
+    return true;
+}
+
+void overlay(TFT_eSPI& t, uint32_t now, int ceiling, int floor) {
+    if (!s_rt) return;
+    s_rt->cat.draw(t, now, ceiling + 32, floor, true);
+    AlleyBg::endFrame();
+#ifndef ARDUINO
+    // Emulator only, and off unless asked: where her feet are, to aim a --tap.
+    if (getenv("SQUACHSIM_ALLEYBOX"))
+        fprintf(stderr, "[alleybox] now=%u feet %d,%d\n", (unsigned)now, s_rt->cat.x(), s_rt->cat.y());
+#endif
+}
+
+bool captures(bool down, int x, int y, uint32_t now, bool blockNew) {
+    if (!s_rt || !s_rt->clear) return false;
+    Runtime& r = *s_rt;
+    if (r.ignoreHeld) {
+        if (!down) r.ignoreHeld = false;
+        return false;
+    }
+    const bool began = down && !r.wasDown;
+    const bool released = !down && r.wasDown;
+    r.wasDown = down;
+    if (began) {
+        r.startX = x;
+        r.startY = y;
+        r.gestureMoved = false;
+        r.environmentCapture = -1;
+        const int w = 320, h = 240;
+        r.chromeGesture = blockNew || Theme::settingsButtonHit(x, y) || Theme::rotateButtonHit(x, y, w) ||
+                          Theme::lockButtonHit(x, y, w) ||
+                          Theme::hitTestButtonBar(x, y, w, h) != ButtonId::NONE;
+    }
+    if (r.chromeGesture) {
+        if (released) r.chromeGesture = false;
+        return false;
+    }
+    if (down && (abs(x - r.startX) > 10 || abs(y - r.startY) > 10)) r.gestureMoved = true;
+    if (r.environmentCapture >= 0) {
+        if (released) {
+            if (!r.gestureMoved) r.cat.requestEnvironment(r.environmentCapture, now);
+            r.environmentCapture = -1;
+        }
+        return true;
+    }
+    AlleyCat::Reaction cue{};
+    if (r.cat.touch(down, x, y, now, cue)) return true;
+    if (began) {
+        // A tap on the crate, the dumpster, the vent or the door: she goes there.
+        r.environmentCapture = AlleyScene::nearest(x, y, r.floor, false);
+        if (r.environmentCapture >= 0) return true;
+    }
+    return false;
+}
+
+void page(bool clear, uint32_t now) {
+    if (!s_rt || s_rt->clear == clear) return;
+    Runtime& r = *s_rt;
+    r.clear = clear;
+    r.wasDown = r.chromeGesture = false;
+    r.ignoreHeld = true;
+    r.environmentCapture = -1;
+    if (!clear) r.cat.pause(now);
+    else        r.cat.resume(now);
+}
+
+void notifyDetection(uint32_t now) {
+    if (s_rt) s_rt->cat.notice(now);
+}
+
+}  // namespace AlleyMode
+
+#else  // no card pack on this board
+
+namespace AlleyMode {
+bool wanted() { return false; }
+bool enabled() { return false; }
+bool backdrop(TFT_eSPI&, uint32_t, int, int, bool) { return false; }
+void overlay(TFT_eSPI&, uint32_t, int, int) {}
+bool captures(bool, int, int, uint32_t, bool) { return false; }
+void page(bool, uint32_t) {}
+void notifyDetection(uint32_t) {}
+}
+
+#endif

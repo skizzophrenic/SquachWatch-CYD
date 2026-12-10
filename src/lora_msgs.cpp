@@ -22,6 +22,9 @@ struct Store {
 };
 
 Store* s_st = nullptr;
+// Outside the Store, so a clear() (which zeroes it) still moves them.
+uint32_t s_rev = 0;
+uint16_t s_restored = 0;
 
 // The ring index of the i-th newest, or CAP when there is no such message.
 uint16_t newest(uint16_t i) {
@@ -58,6 +61,8 @@ void clear() {
     // The counters go too: "256 held, 40 dropped" after a clear would be a
     // report about messages nobody can read any more.
     memset(s_st, 0, sizeof(Store));
+    s_restored = 0;
+    s_rev++;
 }
 
 uint32_t meshtasticKey(uint32_t from, uint32_t packetId) {
@@ -121,6 +126,7 @@ void note(Proto p, uint8_t chan, uint8_t port, const char* sender, uint64_t send
     if (s_st->held < CAP) s_st->held++;
     else                  s_st->dropped++;
     s_st->total++;
+    s_rev++;
 }
 
 void noteDm(uint32_t peer, bool mine, uint32_t pktId, uint8_t dmState, const char* sender, const char* text,
@@ -141,7 +147,10 @@ bool setDmState(uint32_t pktId, uint8_t dmState) {
     if (!s_st || !pktId) return false;
     for (uint16_t i = 0; i < s_st->held; i++) {
         Msg& m = s_st->m[newest(i)];
-        if (m.chan == DM_CHAN && m.mine && m.pktId == pktId) { m.dmState = dmState; return true; }
+        if (m.chan == DM_CHAN && m.mine && m.pktId == pktId) {
+            if (m.dmState != dmState) { m.dmState = dmState; s_rev++; }
+            return true;
+        }
     }
     return false;
 }
@@ -190,6 +199,7 @@ uint16_t renameSender(Proto p, uint64_t senderId, const char* sender) {
         put(m.sender, sizeof m.sender, sender);
         n++;
     }
+    if (n) s_rev++;
     return n;
 }
 
@@ -231,6 +241,85 @@ uint16_t pageFor(Proto p, uint8_t chan, Msg* out, uint16_t cap, uint16_t from) {
         out[w++] = m;
     }
     return w;
+}
+
+// ---- kept across a restart -------------------------------------------------
+namespace {
+// What a saved copy starts with. `msgSize` is how a copy from a build whose
+// Msg grew a field is refused instead of read sideways.
+struct SaveHead {
+    uint32_t magic;
+    uint16_t msgSize;
+    uint16_t n;
+};
+const uint32_t SAVE_MAGIC = 0x3153474Du;   // "MGS1"
+// Lora::Dm::State (include/lora_dm.h), by value: this file stays standalone.
+const uint8_t DM_SENDING = 1, DM_FAILED = 3, DM_WAIT_KEY = 4;
+}
+
+uint32_t rev()      { return s_rev; }
+uint16_t restored() { return s_restored; }
+
+size_t saveBytesMax() { return sizeof(SaveHead) + (size_t)CAP * sizeof(Msg); }
+
+size_t save(uint8_t* out, size_t cap) {
+    if (!s_st || !out) return 0;
+    const size_t need = sizeof(SaveHead) + (size_t)s_st->held * sizeof(Msg);
+    if (cap < need) return 0;
+    SaveHead h;
+    h.magic = SAVE_MAGIC;
+    h.msgSize = (uint16_t)sizeof(Msg);
+    h.n = s_st->held;
+    memcpy(out, &h, sizeof h);
+    uint8_t* w = out + sizeof h;
+    for (uint16_t i = s_st->held; i-- > 0; ) {          // oldest first
+        memcpy(w, &s_st->m[newest(i)], sizeof(Msg));
+        w += sizeof(Msg);
+    }
+    return need;
+}
+
+bool load(const uint8_t* in, size_t len) {
+    if (!s_st || !in || len < sizeof(SaveHead)) return false;
+    SaveHead h;
+    memcpy(&h, in, sizeof h);
+    if (h.magic != SAVE_MAGIC || h.msgSize != sizeof(Msg) || h.n > CAP) return false;
+    if (len != sizeof(SaveHead) + (size_t)h.n * sizeof(Msg)) return false;
+    memset(s_st, 0, sizeof(Store));
+    const uint8_t* r = in + sizeof h;
+    for (uint16_t i = 0; i < h.n; i++, r += sizeof(Msg)) {
+        Msg& m = s_st->m[i];
+        memcpy(&m, r, sizeof m);
+        // Flash is not trusted to hold a terminated string just because the
+        // checksum matched: a row printed past its end shows the next one.
+        m.sender[sizeof m.sender - 1] = '\0';
+        m.text[sizeof m.text - 1] = '\0';
+        m.ms = 0;
+        m.saved = SAVED_UNDATED;
+        if (m.mine && (m.dmState == DM_SENDING || m.dmState == DM_WAIT_KEY)) m.dmState = DM_FAILED;
+    }
+    s_st->held = h.n;
+    s_st->head = (uint16_t)(h.n % CAP);
+    s_st->total = h.n;
+    s_restored = h.n;
+    s_rev++;
+    return true;
+}
+
+uint16_t dateRestored(uint32_t nowEpoch, uint32_t nowMs) {
+    if (!s_st || !nowEpoch) return 0;
+    const uint32_t MAX_AGE = 40u * 86400u;
+    uint16_t n = 0;
+    for (uint16_t i = 0; i < s_st->held; i++) {
+        Msg& m = s_st->m[i];
+        if (m.saved != SAVED_UNDATED || !m.epoch || m.epoch > nowEpoch) continue;
+        uint32_t age = nowEpoch - m.epoch;
+        if (age > MAX_AGE) age = MAX_AGE;
+        m.ms = nowMs - age * 1000u;
+        m.saved = SAVED_DATED;
+        n++;
+    }
+    return n;
 }
 
 }

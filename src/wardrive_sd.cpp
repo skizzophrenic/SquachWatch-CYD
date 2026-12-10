@@ -23,7 +23,7 @@
 #if defined(ESP32)
 // The card is SD_MMC on the Freenove S3 boards (sd_log.cpp mounts it there)
 // and SPI SD everywhere else.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
 #include <SD_MMC.h>
 #define WD_CARD SD_MMC
 #else
@@ -43,6 +43,13 @@
 namespace Wardrive {
 
 namespace {
+#if defined(WIO_TRACKER_L2_PRO)
+const char* const CARD_MODEL = "Wio Tracker L2 Pro";
+const char* const CARD_MAKER = "Seeed Studio";
+#else
+const char* const CARD_MODEL = "ESP32-2432S028R";
+const char* const CARD_MAKER = "Sunton";
+#endif
 
 // The scanner's SCAN_FLUSH_BLOCK_B in detection.cpp: wardriving gives way at
 // the point where detection starts fighting for heap.
@@ -110,7 +117,7 @@ bool writeOut(const char* path, const char* buf, size_t len) {
     bool ok = true;
     if (fresh) {
         char h[512];
-        const size_t n = headerLines(h, sizeof h, FIRMWARE_VERSION, SQW_ENV, "ESP32-2432S028R", "Sunton");
+        const size_t n = headerLines(h, sizeof h, FIRMWARE_VERSION, SQW_ENV, CARD_MODEL, CARD_MAKER);
         ok = n && f.write((const uint8_t*)h, n) == n;
     }
     ok = ok && f.write((const uint8_t*)buf, len) == len;
@@ -136,7 +143,7 @@ bool writeOut(const char* path, const char* buf, size_t len) {
     fseek(f, 0, SEEK_END);
     if (ftell(f) == 0) {
         char h[512];
-        const size_t n = headerLines(h, sizeof h, FIRMWARE_VERSION, SQW_ENV, "ESP32-2432S028R", "Sunton");
+        const size_t n = headerLines(h, sizeof h, FIRMWARE_VERSION, SQW_ENV, CARD_MODEL, CARD_MAKER);
         ok = n && fwrite(h, 1, n, f) == n;
     }
     ok = ok && fwrite(buf, 1, len, f) == len;
