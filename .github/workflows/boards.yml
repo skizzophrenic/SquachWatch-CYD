@@ -1,0 +1,134 @@
+# Builds boards in parallel, one runner each, from tools/boards.json.
+#
+# Called by build.yml (every push and pull request: set "ci", every board
+# including the compile-only ones) and by release-flasher.yml (set
+# "release", with upload: each board's four files as an artifact fw-<env>
+# for the release job to assemble).
+#
+# This used to be one runner compiling ~20 boards in a row: 26 minutes of a
+# 41-minute release (v1.52.0), and every new board made it longer. One
+# runner per board costs the same few minutes however many boards there are.
+#
+# The C5/P4 boards (tool: pioarduino) are a different platform whose
+# installer puts its own core into the Python it runs in; they never shared a
+# runner with the Xtensa boards before and still do not -- every board has its
+# own runner now.
+name: Build boards
+
+on:
+  workflow_call:
+    inputs:
+      set:
+        description: "ci (every board) or release (the released ones)"
+        type: string
+        default: ci
+      upload:
+        description: "Upload each board's files as artifact fw-<env>"
+        type: boolean
+        default: false
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request is checked out as a merge commit whose first
+          # parent is the base: two commits are enough to see what it changes.
+          fetch-depth: 2
+      - name: Board list
+        id: m
+        run: |
+          python3 tools/boards.py check
+          # On a pull request, the boards it is about get a test image (see
+          # the build job): their own files, their platformio.ini section or
+          # their boards.json entry changed.
+          REF=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then REF="HEAD^1"; fi
+          echo "matrix=$(python3 tools/boards.py matrix '${{ inputs.set }}' $REF)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: list
+    name: ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
+    # An optional board (the C5s, the Tab5) never holds a release up: its
+    # failure shows here and the release goes out without it.
+    continue-on-error: ${{ matrix.optional }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'   # pioarduino refuses newer (3.15, 2026-10-20)
+
+      # One cache per chip: an ESP32 runner and an S3 runner download
+      # different toolchains, and a shared key would keep only whichever
+      # saved first.
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ matrix.tool }}-${{ matrix.chip }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ matrix.tool }}-${{ matrix.chip }}-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build ${{ matrix.env }}
+        run: pio run -e ${{ matrix.env }}
+
+      - name: Collect
+        if: inputs.upload
+        run: |
+          mkdir -p "fw-${{ matrix.env }}"
+          for f in bootloader partitions firmware; do
+            cp ".pio/build/${{ matrix.env }}/$f.bin" "fw-${{ matrix.env }}/"
+          done
+          # otadata comes from the framework that built the board: the Xtensa
+          # boards' and the C5/P4 platform's are different packages.
+          cp "$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)" \
+             "fw-${{ matrix.env }}/boot_app0.bin"
+          ls -l "fw-${{ matrix.env }}"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.upload
+        with:
+          name: fw-${{ matrix.env }}
+          path: fw-${{ matrix.env }}/
+          retention-days: 7
+
+      # A TEST IMAGE: the board's four files in one image to write at 0x0,
+      # for a pull request's own board (and any board marked ci_image, like
+      # the Freenove 2.8" at 40 MHz, #65/#14). Whoever sent the pull request
+      # flashes exactly what CI built on the board they have and we do not.
+      - name: Test image
+        if: matrix.image
+        run: |
+          pip install esptool
+          python tools/boards.py merge "${{ matrix.env }}" ".pio/build/${{ matrix.env }}" \
+            "$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)" \
+            "firmware-${{ matrix.env }}-merged.bin"
+          {
+            echo "### Test image: ${{ matrix.env }}"
+            echo ""
+            echo "Download the artifact **firmware-${{ matrix.env }}** at the bottom of this run's Summary page, unzip it, and write it at 0x0:"
+            echo ""
+            echo '```'
+            echo "python -m esptool --chip ${{ matrix.chip }} write_flash 0x0 firmware-${{ matrix.env }}-merged.bin"
+            echo '```'
+            echo ""
+            echo "It starts the board clean (settings are wiped). Then reply on the pull request with a photo or clip of it running, the first lines of its serial log, and what you tested: screen, touch or buttons, WiFi, Bluetooth, battery, SD."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: matrix.image
+        with:
+          name: firmware-${{ matrix.env }}
+          path: firmware-${{ matrix.env }}-merged.bin
+          retention-days: 14

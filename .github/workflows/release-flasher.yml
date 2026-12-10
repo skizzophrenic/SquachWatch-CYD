@@ -19,6 +19,11 @@ name: Build and release firmware
 # (GitHub release assets don't send CORS headers, so the flasher page
 # can't fetch them directly from the Releases tab). index.html's board
 # picker swaps which manifest the install button targets.
+#
+# The boards come from tools/boards.json. Each builds on its own runner at the
+# same time (.github/workflows/boards.yml), the browser emulator builds beside
+# them, and one job then puts the release together with tools/boards.py. Until
+# 2026-12-10 one runner built every board in a row: 41 minutes for v1.52.0.
 on:
   push:
     tags:
@@ -44,6 +49,10 @@ on:
         description: "Lab build name, e.g. Anubis: what the flasher's ?lab=1 picker calls it (blank: the commit)"
         type: string
         default: ""
+      dry_run:
+        description: "Dry run: build and assemble everything, but create no Release and deploy nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # create the GitHub Release
@@ -60,13 +69,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # And the run that comes second finds the Release already there and stops
-  # cleanly, before the four-minute build, rather than after it with a red X.
+  # A run that comes second for a tag finds the Release already there and
+  # stops cleanly here, before any board is built. This job also settles the
+  # version and checks for release notes, so a missing notes file fails in
+  # seconds instead of after the builds.
   preflight:
     runs-on: ubuntu-latest
     outputs:
       skip: ${{ steps.chk.outputs.skip }}
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+      label: ${{ steps.ver.outputs.label }}
+      is_lab: ${{ steps.ver.outputs.is_lab }}
     steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
       - name: Stop if this tag is already released
         id: chk
         env:
@@ -82,85 +100,16 @@ jobs:
           esac
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-  # The RockBase NM-CYD-C5 (ESP32-C5, PR #21) builds in a runner of its own.
-  # Its platform is pioarduino (Arduino 3.3 / IDF 5.5), whose installer puts
-  # a core of its own into whatever Python it runs in -- on a Windows bench it
-  # left `pio` unable to start for every other board (2026-10-02). So it never
-  # shares a runner with the Xtensa builds; it hands its four files over as
-  # an artifact. Allowed to fail: a release is never held up by the one board
-  # most people do not have, and the main job attaches what it gets.
-  build-c5:
-    needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"   # pioarduino refuses newer (3.15 broke the C5 runner, 2026-10-20)
-      - name: Install PlatformIO
-        run: pip install --upgrade platformio
-      - name: Build RockBase NM-CYD-C5 (ESP32-C5)
-        run: pio run -e nm-cyd-c5
-      # The Marauder V8 (ESP32-C5, 8 MB) on the same runner and platform. Its
-      # own step can fail without taking the NM-CYD-C5 with it.
-      - name: Build Marauder V8 (ESP32-C5)
-        continue-on-error: true
-        run: pio run -e marauder-v8
-      # The M5Stack Tab5 (ESP32-P4) on the same platform. LAB ONLY: offered
-      # under ?lab=1, never on the public page or attached to a release. Its
-      # radio is an ESP32-C6 that needs our own firmware written to it first
-      # (docs/TAB5.md); a stock Tab5 runs this build with WiFi and Bluetooth
-      # off. Its own step, so a failure here never costs the C5 boards.
-      - name: Build M5Stack Tab5 (ESP32-P4)
-        continue-on-error: true
-        run: pio run -e tab5
-      - name: Collect
-        run: |
-          mkdir -p c5
-          cp .pio/build/nm-cyd-c5/bootloader.bin .pio/build/nm-cyd-c5/partitions.bin .pio/build/nm-cyd-c5/firmware.bin c5/
-          # The V8's bootloader and table are its own (DIO, 8 MB, 3.5 MB
-          # slots), named for it so they never mix with the NM-CYD-C5's.
-          if [ -f .pio/build/marauder-v8/firmware.bin ]; then
-            for f in bootloader partitions firmware; do cp ".pio/build/marauder-v8/$f.bin" "c5/marauder-v8-$f.bin"; done
-          fi
-          # boot_app0 lives in the framework the C5 was built with, not the
-          # Xtensa boards' one.
-          cp "$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)" c5/boot_app0.bin
-          # The Tab5: bootloader at 0x2000 like the C5, the 16 MB table, and
-          # the same framework's boot_app0 under its own name, so its lab
-          # manifest never depends on a C5 build having come through.
-          if [ -f .pio/build/tab5/firmware.bin ]; then
-            for f in bootloader partitions firmware; do cp ".pio/build/tab5/$f.bin" "c5/tab5-$f.bin"; done
-            cp c5/boot_app0.bin c5/tab5-boot_app0.bin
-          fi
-          ls -l c5
-      - uses: actions/upload-artifact@v4
-        with:
-          name: nm-cyd-c5
-          path: c5/
-          retention-days: 7
-
-  build-and-release:
-    needs: [preflight, build-c5]
-    if: needs.preflight.outputs.skip != 'true'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-
       - name: Determine version
         id: ver
         run: |
           TAG="${GITHUB_REF_NAME}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          if [ "${{ inputs.lab }}" = "true" ]; then
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            # A dry run is a release rehearsal: stamped with its commit, so
+            # nothing it builds could be mistaken for a real version.
+            echo "version=dry-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.lab }}" = "true" ]; then
             # A manual lab run has no tag -- REF_NAME is the branch. Stamping
             # the manifests "master" would put that in the flasher's version
             # line, so lab builds are stamped with the commit they came from,
@@ -196,8 +145,8 @@ jobs:
         # write. The gate itself is NOT relaxed for real tags: it exists
         # because v1.5.5 and v1.5.6 both shipped with an auto-generated body
         # containing nothing but a changelog link.
-        if: steps.ver.outputs.is_lab != 'true'
-        # Fails in seconds, before the ~4 minute firmware build, because a
+        if: steps.chk.outputs.skip != 'true' && steps.ver.outputs.is_lab != 'true' && inputs.dry_run != true
+        # Fails in seconds, before any board is built, because a
         # release with no notes is not a finished release and finding that
         # out afterwards means the tag is already public.
         #
@@ -220,439 +169,26 @@ jobs:
           fi
           echo "Using $NOTES_FILE ($(wc -l < "$NOTES_FILE") lines)"
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"   # pioarduino refuses newer (3.15 broke the C5 runner, 2026-10-20)
+  # Every released board, each on its own runner, all at once. The C5s and
+  # the Tab5 are "optional" in tools/boards.json: a failure there never holds
+  # the release up, the board just comes off this release's page. Each board
+  # hands its bootloader, table, app and otadata over as artifact fw-<env>.
+  build:
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
+    uses: ./.github/workflows/boards.yml
+    with:
+      set: release
+      upload: true
 
-      - name: Install PlatformIO
-        run: pip install --upgrade platformio
-
-      - name: Build firmware
-        # cyd35-fast (the 3.5" ST7796) ships from v1.16.0 as a BETA, and
-        # only at 80 MHz: the plain cyd35 at 40 MHz halves the frame rate on
-        # a board that needs every frame it can get, so there is no slow
-        # build to offer and the flasher's overclock box is disabled for it.
-        # That board's boot screen says BETA on it, every boot.
-        run: |
-          # rlphantom-r is the RL Phantom 2.4" (Sunton ESP32-2432S024R), the
-          # resistive-touch version, confirmed on real boards.
-          # freenove32 is the Freenove 3.2" (FNK0103L): the RL Phantom
-          # resistive's pins with an ST7789, confirmed on a real board.
-          # cyd32c is the Sunton ESP32-2432S032C: the Freenove 3.2"'s screen with
-          # a GT911 capacitive panel, confirmed on a real board (issue #6).
-          pio run -e cyd -e cyd-ili9341 -e awok -e rlphantom-r -e freenove32 -e cyd32c -e cyd-fast -e cyd-ili9341-fast -e cyd35-fast -e cyd35c-fast
-          # twatch-s3 is the LilyGo T-Watch S3: an ESP32-S3, so its own
-          # bootloader (at 0x0, not 0x1000) and its own 16 MB partition
-          # table. A lab board until the watch work settles; see ?lab=1.
-          # freenove-s3 (Freenove ESP32-S3 2.8", FNK0104B) and crowpanel7
-          # (Elecrow CrowPanel Advance 7.0) are S3s too, public BETAs from
-          # v1.24.0, contributed and tested on their authors' boards (#16, #11).
-          # freenove-s3-40mhz is the same 2.8" at a 40 MHz screen wire, for the
-          # panels that tear at 80 (#65, #14); the flasher offers it by unticking
-          # 80 MHz under Advanced on the 2.8"'s row. A public BETA from v1.40.0.
-          # freenove-s3-35 is the black Freenove ESP32-S3 3.5" (FNK0104N), a
-          # public BETA from v1.34.0: the 2.8"'s flash layout, its own QSPI panel.
-          # tdeck-plus is the LilyGo T-Deck Plus: the same S3, flash layout and
-          # bootloader as the watch, a public BETA from v1.36.0.
-          # meowkit is the retail MeowKit-S3: the T-Deck's flash layout and
-          # table exactly, a public BETA from the release after v1.51.2.
-          pio run -e twatch-s3 -e freenove-s3 -e freenove-s3-40mhz -e freenove-s3-35 -e crowpanel7 -e tdeck-plus -e meowkit -e wio-tracker-l2-pro
-          # sticks3 is the M5Stack StickS3: an S3 with 8 MB of flash, so the
-          # CYDs' partition table behind an S3 bootloader of its own. LAB ONLY:
-          # built and signed every run, offered under ?lab=1, never attached
-          # to a release or listed on the public page.
-          pio run -e sticks3
-          # cardputer-adv is the M5Stack Cardputer ADV: the StickS3's screen
-          # and layouts with a keyboard, 8 MB and no PSRAM. LAB ONLY, the same
-          # way, with its own bootloader and table.
-          pio run -e cardputer-adv
-          # The Phantom's capacitive version has never run on a real board, so
-          # it is compiled to keep its code honest but NOT published anywhere.
-          pio run -e rlphantom
-
-      - name: Fetch the NM-CYD-C5 build
-        # Only if its runner managed one (see build-c5). The C5 shares no
-        # file with the other boards: the bootloader sits at 0x2000 on this
-        # chip, there is a boot_app0 at 0xe000, and the flash is 16 MB. It is
-        # on the flasher page as a BETA -- the browser library lists the C5
-        # but nobody here has watched it flash one, and a BETA is how this
-        # project finds that out.
-        if: needs.build-c5.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: nm-cyd-c5
-          path: c5
-
-      - name: Merge into one flashable image (per board)
-        run: |
-          pip install esptool
-          if [ -f c5/firmware.bin ]; then
-            # Four parts and NO merged image for this board, on purpose: a
-            # merged image starts at 0x0 and so covers 0x9000-0xe000, which
-            # is NVS, and flashing it wipes every setting on the board. The
-            # four-part esptool command is in docs/NM-CYD-C5.md.
-            cp c5/firmware.bin   nm-cyd-c5-firmware.bin
-            cp c5/bootloader.bin esp32c5-bootloader.bin
-            cp c5/partitions.bin nm-cyd-c5-partitions.bin
-            cp c5/boot_app0.bin  esp32c5-boot_app0.bin
-          else
-            echo "::warning::No NM-CYD-C5 build this run; the release goes out without it."
-          fi
-          # The Marauder V8, four parts like the NM-CYD-C5 and for the same
-          # reason; boot_app0 is the C5's one, shared.
-          if [ -f c5/marauder-v8-firmware.bin ]; then
-            cp c5/marauder-v8-firmware.bin c5/marauder-v8-bootloader.bin c5/marauder-v8-partitions.bin .
-            cp c5/boot_app0.bin esp32c5-boot_app0.bin
-          else
-            echo "::warning::No Marauder V8 build this run; the release goes out without it."
-          fi
-          # The Tab5: its four files. Public from v1.47.0, once the firmware
-          # learned to update the C6 radio itself on first boot.
-          if [ -f c5/tab5-firmware.bin ]; then
-            cp c5/tab5-firmware.bin c5/tab5-bootloader.bin c5/tab5-partitions.bin c5/tab5-boot_app0.bin .
-          else
-            echo "::warning::No Tab5 build this run; it is not in the lab list."
-          fi
-          python -m esptool --chip esp32 merge_bin \
-            -o firmware-cyd-merged.bin \
-            --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000  .pio/build/cyd/bootloader.bin \
-            0x8000  .pio/build/cyd/partitions.bin \
-            0x10000 .pio/build/cyd/firmware.bin
-          python -m esptool --chip esp32 merge_bin \
-            -o firmware-cyd-ili9341-merged.bin \
-            --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000  .pio/build/cyd-ili9341/bootloader.bin \
-            0x8000  .pio/build/cyd-ili9341/partitions.bin \
-            0x10000 .pio/build/cyd-ili9341/firmware.bin
-          python -m esptool --chip esp32 merge_bin \
-            -o firmware-awok-merged.bin \
-            --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000  .pio/build/awok/bootloader.bin \
-            0x8000  .pio/build/awok/partitions.bin \
-            0x10000 .pio/build/awok/firmware.bin
-          python -m esptool --chip esp32 merge_bin \
-            -o firmware-rlphantom-r-merged.bin \
-            --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000  .pio/build/rlphantom-r/bootloader.bin \
-            0x8000  .pio/build/rlphantom-r/partitions.bin \
-            0x10000 .pio/build/rlphantom-r/firmware.bin
-          python -m esptool --chip esp32 merge_bin \
-            -o firmware-freenove32-merged.bin \
-            --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000  .pio/build/freenove32/bootloader.bin \
-            0x8000  .pio/build/freenove32/partitions.bin \
-            0x10000 .pio/build/freenove32/firmware.bin
-          python -m esptool --chip esp32 merge_bin \
-            -o firmware-cyd32c-merged.bin \
-            --flash_mode dio --flash_freq 40m --flash_size 4MB \
-            0x1000  .pio/build/cyd32c/bootloader.bin \
-            0x8000  .pio/build/cyd32c/partitions.bin \
-            0x10000 .pio/build/cyd32c/firmware.bin
-          python -m esptool --chip esp32s3 merge_bin \
-            -o firmware-twatch-s3-merged.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 16MB \
-            0x0     .pio/build/twatch-s3/bootloader.bin \
-            0x8000  .pio/build/twatch-s3/partitions.bin \
-            0xe000  "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
-            0x10000 .pio/build/twatch-s3/firmware.bin
-          for v in freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro; do
-            python -m esptool --chip esp32s3 merge_bin \
-              -o "firmware-$v-merged.bin" \
-              --flash_mode dio --flash_freq 80m --flash_size 16MB \
-              0x0     ".pio/build/$v/bootloader.bin" \
-              0x8000  ".pio/build/$v/partitions.bin" \
-              0xe000  "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
-              0x10000 ".pio/build/$v/firmware.bin"
-          done
-          # The two M5Stack boards: 8 MB, each with its own bootloader and the
-          # 8 MB two-slot table (partitions_ota_8mb.csv, 3.5 MB slots).
-          for v in sticks3 cardputer-adv; do
-            python -m esptool --chip esp32s3 merge_bin \
-              -o "firmware-$v-merged.bin" \
-              --flash_mode dio --flash_freq 80m --flash_size 8MB \
-              0x0     ".pio/build/$v/bootloader.bin" \
-              0x8000  ".pio/build/$v/partitions.bin" \
-              0xe000  "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
-              0x10000 ".pio/build/$v/firmware.bin"
-          done
-          # Every board's raw PlatformIO artifacts share the same basenames
-          # (bootloader.bin/partitions.bin/firmware.bin), and release assets
-          # need unique names -- the very first two-board release failed
-          # partway through uploading when the second partitions.bin
-          # collided with the first. The firmware is board-prefixed below.
-          #
-          # The bootloader and the partition table are NOT. All five builds
-          # produce them byte for byte identical: they depend on the chip,
-          # the partition CSV and the flash mode/size, and every environment
-          # shares all of those. Only the display driver header and the pin
-          # map differ, and both live entirely in the app. Five copies of
-          # two identical files was eight redundant assets on the release
-          # and eight more on the Pages site, every one of them fetched
-          # over the wire by somebody.
-          #
-          # That identity is a property of today's configuration, not a
-          # guarantee, so it is checked rather than assumed. Add a board
-          # with a different flash size or partition table and this fails
-          # loudly right here, which is far better than shipping it: a
-          # mismatched bootloader does not report an error, it produces a
-          # board that looks bricked.
-          for f in bootloader partitions; do
-            ref="$(sha256sum ".pio/build/cyd/$f.bin" | cut -d' ' -f1)"
-            for v in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast; do
-              got="$(sha256sum ".pio/build/$v/$f.bin" | cut -d' ' -f1)"
-              if [ "$got" != "$ref" ]; then
-                echo "::error::$v/$f.bin differs from cyd/$f.bin."
-                echo "These ship as one shared esp32-$f.bin, which is only"
-                echo "valid while every environment produces the same file."
-                echo "Give that board its own copy, or work out why it"
-                echo "diverged, before releasing this."
-                exit 1
-              fi
-            done
-            cp ".pio/build/cyd/$f.bin" "esp32-$f.bin"
-            echo "esp32-$f.bin is identical across all six builds ($ref)"
-          done
-          # The OTA data partition (0xE000), written blank-but-valid on every
-          # USB install. Without it, a board that has taken a Bluetooth update
-          # keeps booting the slot that update went into, and a USB install --
-          # which always writes app0 -- would be silently ignored. It is the
-          # same boot_app0.bin `pio run -t upload` has always written.
-          cp "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" esp32-otadata.bin
-          test "$(stat -c%s esp32-otadata.bin)" -eq 8192
-          # The S3 watch shares none of that: its own chip, its own bootloader
-          # and its own table. otadata is the same eight bytes of boot_app0.
-          cp .pio/build/twatch-s3/bootloader.bin esp32s3-bootloader.bin
-          cp .pio/build/twatch-s3/partitions.bin twatch-s3-partitions.bin
-          # The StickS3 shares neither: 8 MB in the bootloader's header, and
-          # the two-slot 8 MB table.
-          cp .pio/build/sticks3/bootloader.bin sticks3-bootloader.bin
-          cp .pio/build/sticks3/partitions.bin sticks3-partitions.bin
-          cp .pio/build/cardputer-adv/bootloader.bin cardputer-adv-bootloader.bin
-          cp .pio/build/cardputer-adv/partitions.bin cardputer-adv-partitions.bin
-          # The other two S3 boards share both: the same flash mode, size and
-          # speed, and partition tables with the same rows. Checked, not
-          # assumed, for the same reason as the ESP32 pair above.
-          for f in bootloader partitions; do
-            ref="$(sha256sum ".pio/build/twatch-s3/$f.bin" | cut -d' ' -f1)"
-            for v in freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro; do
-              got="$(sha256sum ".pio/build/$v/$f.bin" | cut -d' ' -f1)"
-              if [ "$got" != "$ref" ]; then
-                echo "::error::$v/$f.bin differs from twatch-s3/$f.bin, which the S3 manifests share."
-                exit 1
-              fi
-            done
-          done
-          # The app, which is the only part that actually differs. cyd-fast
-          # and cyd-ili9341-fast are the 80MHz display-overclock variants
-          # the flasher's "experimental overclock" checkbox targets,
-          # identical to their base build apart from -DSPI_FREQUENCY. No
-          # merged image for those on purpose: the merged blob is a
-          # manual-recovery artifact, and recovery should land you on the
-          # spec-compliant build rather than the overclocked one.
-          for v in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro sticks3 cardputer-adv; do
-            cp ".pio/build/$v/firmware.bin" "$v-firmware.bin"
-          done
-
-      - name: Sign firmware for Bluetooth updates
-        # Each board checks an update against the public key compiled into
-        # include/ota_pubkey.h, over a message that includes its own build
-        # name -- see tools/sign_firmware.py. No secret, no signatures: the
-        # release still ships, and the update page tells people to use USB.
-        env:
-          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
-        run: |
-          if [ -z "$OTA_SIGNING_KEY" ]; then
-            echo "::warning::OTA_SIGNING_KEY is not set; this release cannot be installed over Bluetooth."
-            exit 0
-          fi
-          umask 077
-          printf '%s\n' "$OTA_SIGNING_KEY" > "$RUNNER_TEMP/ota_key.pem"
-          for v in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro sticks3 cardputer-adv; do
-            python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
-              --env "$v" --bin "$v-firmware.bin" --out "$v-firmware.sig"
-          done
-          # The boards built on the C5 runner, when it managed them (the merge
-          # step above copied them in). They were left out of the list above
-          # until v1.46.0, so a C5 or a Marauder V8 found its update but no
-          # signature beside it: every WiFi update stopped on HTTP 404 (#121).
-          for v in nm-cyd-c5 marauder-v8 tab5; do
-            [ -f "$v-firmware.bin" ] || continue
-            python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
-              --env "$v" --bin "$v-firmware.bin" --out "$v-firmware.sig"
-          done
-          rm -f "$RUNNER_TEMP/ota_key.pem"
-
-      - name: Stamp manifest versions
-        run: |
-          python - <<'PY'
-          import json, os, re
-          # The release's name and its lines for a board's own screen. The
-          # name is the one the Release title already uses; the lines come
-          # from an optional
-          #     <!-- board: first line | second | third -->
-          # in the notes file, written for a 33-character panel rather than
-          # cut out of the prose. SYSTEM PROPERTIES shows them after the
-          # board finds this release; ESP Web Tools ignores keys it does not
-          # know, so the browser flasher reads the file exactly as before.
-          name, news = "", []
-          nf = os.path.join(".github", "release-notes", "${{ steps.ver.outputs.tag }}.md")
-          if os.path.exists(nf):
-              head = open(nf, encoding="utf-8").read(4096)
-              m = re.search(r"<!--\s*name:\s*(.+?)\s*-->", head)
-              if m: name = m.group(1)[:19]
-              m = re.search(r"<!--\s*board:\s*(.+?)\s*-->", head)
-              if m: news = [x.strip()[:38] for x in m.group(1).split("|") if x.strip()][:4]
-          print("manifest: name %r, %d line(s)" % (name, len(news)))
-          for p in ("web-flasher/manifest-cyd.json", "web-flasher/manifest-cyd-ili9341.json",
-                    "web-flasher/manifest-awok.json", "web-flasher/manifest-cyd-fast.json",
-                    "web-flasher/manifest-cyd-ili9341-fast.json",
-                    "web-flasher/manifest-rlphantom-r.json",
-                    "web-flasher/manifest-freenove32.json",
-                    "web-flasher/manifest-cyd32c.json",
-                    "web-flasher/manifest-cyd35-fast.json",
-                    "web-flasher/manifest-cyd35c-fast.json",
-                    "web-flasher/manifest-twatch-s3.json",
-                    "web-flasher/manifest-freenove-s3.json",
-                    "web-flasher/manifest-freenove-s3-40mhz.json",
-                    "web-flasher/manifest-freenove-s3-35.json",
-                    "web-flasher/manifest-crowpanel7.json",
-                    "web-flasher/manifest-sticks3.json",
-                    "web-flasher/manifest-cardputer-adv.json",
-                    "web-flasher/manifest-nm-cyd-c5.json",
-                    "web-flasher/manifest-marauder-v8.json",
-                    "web-flasher/manifest-tdeck-plus.json",
-                    "web-flasher/manifest-meowkit.json",
-                    "web-flasher/manifest-wio-tracker-l2-pro.json",
-                    "web-flasher/manifest-tab5.json"):
-              m = json.load(open(p))
-              m["version"] = "${{ steps.ver.outputs.version }}"
-              if name: m["release_name"] = name
-              else:    m.pop("release_name", None)
-              if news: m["whats_new"] = news
-              else:    m.pop("whats_new", None)
-              json.dump(m, open(p, "w"), indent=2)
-          PY
-          # These are attached to the release as well, and they are not
-          # redundant with the Pages copies even though the flasher only
-          # ever loads the Pages ones. "Keep the previous two releases
-          # flashable" downloads each OLD release's manifest and drops it
-          # into that release's own directory, where its relative paths
-          # resolve against that release's binaries with no rewriting.
-          # Stop attaching them and every release silently falls out of the
-          # version picker one tag after it ships.
-          cp web-flasher/manifest-cyd.json manifest-cyd.json
-          cp web-flasher/manifest-cyd-ili9341.json manifest-cyd-ili9341.json
-          cp web-flasher/manifest-awok.json manifest-awok.json
-          cp web-flasher/manifest-cyd-fast.json manifest-cyd-fast.json
-          cp web-flasher/manifest-cyd-ili9341-fast.json manifest-cyd-ili9341-fast.json
-          cp web-flasher/manifest-rlphantom-r.json manifest-rlphantom-r.json
-          cp web-flasher/manifest-freenove32.json manifest-freenove32.json
-          cp web-flasher/manifest-cyd32c.json manifest-cyd32c.json
-          cp web-flasher/manifest-cyd35-fast.json manifest-cyd35-fast.json
-          cp web-flasher/manifest-cyd35c-fast.json manifest-cyd35c-fast.json
-          cp web-flasher/manifest-twatch-s3.json manifest-twatch-s3.json
-          cp web-flasher/manifest-freenove-s3.json manifest-freenove-s3.json
-          cp web-flasher/manifest-freenove-s3-40mhz.json manifest-freenove-s3-40mhz.json
-          cp web-flasher/manifest-freenove-s3-35.json manifest-freenove-s3-35.json
-          cp web-flasher/manifest-crowpanel7.json manifest-crowpanel7.json
-          cp web-flasher/manifest-tdeck-plus.json manifest-tdeck-plus.json
-          cp web-flasher/manifest-meowkit.json manifest-meowkit.json
-          cp web-flasher/manifest-wio-tracker-l2-pro.json manifest-wio-tracker-l2-pro.json
-          cp web-flasher/manifest-sticks3.json manifest-sticks3.json
-          cp web-flasher/manifest-cardputer-adv.json manifest-cardputer-adv.json
-
-      - name: Create GitHub Release with build artifacts
-        # A lab tag publishes a flashable build and nothing else. Creating a
-        # Release for one would put an unfinished feature in the download list
-        # next to the real firmware, which is the opposite of unlisted.
-        if: steps.ver.outputs.is_lab != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Existence was already checked before the build, so there is
-          # no fallback here -- the fallback is what let two releases
-          # ship with an empty body.
-          # A release can carry a name: the notes file's first line, as an
-          # HTML comment GitHub does not render, e.g. <!-- name: Anubis -->.
-          NAME="$(sed -n '1s/^<!-- name: \(.*\) -->$/\1/p' ".github/release-notes/${{ steps.ver.outputs.tag }}.md")"
-          TITLE="SquachWatch-CYD ${{ steps.ver.outputs.tag }}"
-          if [ -n "$NAME" ]; then TITLE="$TITLE \"$NAME\""; fi
-          gh release create "${{ steps.ver.outputs.tag }}" \
-            --title "$TITLE" \
-            --notes-file ".github/release-notes/${{ steps.ver.outputs.tag }}.md" \
-            esp32-bootloader.bin \
-            esp32-partitions.bin \
-            esp32-otadata.bin \
-            cyd-firmware.bin \
-            cyd-ili9341-firmware.bin \
-            awok-firmware.bin \
-            rlphantom-r-firmware.bin \
-            freenove32-firmware.bin \
-            cyd32c-firmware.bin \
-            cyd-fast-firmware.bin \
-            cyd-ili9341-fast-firmware.bin \
-            cyd35-fast-firmware.bin \
-            cyd35c-fast-firmware.bin \
-            esp32s3-bootloader.bin \
-            twatch-s3-partitions.bin \
-            twatch-s3-firmware.bin \
-            firmware-twatch-s3-merged.bin \
-            manifest-twatch-s3.json \
-            freenove-s3-firmware.bin \
-            firmware-freenove-s3-merged.bin \
-            manifest-freenove-s3.json \
-            freenove-s3-40mhz-firmware.bin \
-            firmware-freenove-s3-40mhz-merged.bin \
-            manifest-freenove-s3-40mhz.json \
-            freenove-s3-35-firmware.bin \
-            firmware-freenove-s3-35-merged.bin \
-            manifest-freenove-s3-35.json \
-            crowpanel7-firmware.bin \
-            firmware-crowpanel7-merged.bin \
-            manifest-crowpanel7.json \
-            tdeck-plus-firmware.bin \
-            wio-tracker-l2-pro-firmware.bin \
-            firmware-tdeck-plus-merged.bin \
-            firmware-wio-tracker-l2-pro-merged.bin \
-            manifest-tdeck-plus.json \
-            meowkit-firmware.bin \
-            firmware-meowkit-merged.bin \
-            manifest-meowkit.json \
-            manifest-wio-tracker-l2-pro.json \
-            sticks3-bootloader.bin \
-            sticks3-partitions.bin \
-            sticks3-firmware.bin \
-            firmware-sticks3-merged.bin \
-            manifest-sticks3.json \
-            cardputer-adv-bootloader.bin \
-            cardputer-adv-partitions.bin \
-            cardputer-adv-firmware.bin \
-            firmware-cardputer-adv-merged.bin \
-            manifest-cardputer-adv.json \
-            firmware-cyd-merged.bin \
-            firmware-cyd-ili9341-merged.bin \
-            firmware-awok-merged.bin \
-            firmware-rlphantom-r-merged.bin \
-            firmware-freenove32-merged.bin \
-            firmware-cyd32c-merged.bin \
-            manifest-cyd.json \
-            manifest-cyd-ili9341.json \
-            manifest-awok.json \
-            manifest-rlphantom-r.json \
-            manifest-freenove32.json \
-            manifest-cyd32c.json \
-            manifest-cyd-fast.json \
-            manifest-cyd-ili9341-fast.json \
-            manifest-cyd35-fast.json \
-            manifest-cyd35c-fast.json \
-            $(ls nm-cyd-c5-*.bin esp32c5-*.bin 2>/dev/null) \
-            $([ -f nm-cyd-c5-firmware.bin ] && cp web-flasher/manifest-nm-cyd-c5.json manifest-nm-cyd-c5.json && echo manifest-nm-cyd-c5.json)             $(ls marauder-v8-*.bin 2>/dev/null)             $([ -f marauder-v8-firmware.bin ] && cp web-flasher/manifest-marauder-v8.json manifest-marauder-v8.json && echo manifest-marauder-v8.json) \
-            $(ls tab5-*.bin 2>/dev/null) \
-            $([ -f tab5-firmware.bin ] && cp web-flasher/manifest-tab5.json manifest-tab5.json && echo manifest-tab5.json) \
-            $(ls *-firmware.sig 2>/dev/null) \
-            $(ls packs/*/*.PAK 2>/dev/null)
+  # The browser emulator, beside the boards rather than after them.
+  emulator:
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
 
       - name: Build the browser emulator
         # On a lab run too: a lab run serves the RELEASED emulator, and the
@@ -673,7 +209,7 @@ jobs:
         run: |
           set -euo pipefail
           em++ --version | head -1
-          if [ "${{ steps.ver.outputs.is_lab }}" = "true" ]; then
+          if [ "${{ needs.preflight.outputs.is_lab }}" = "true" ]; then
             # A lab run builds the LATEST RELEASE's emulator, from that tag's
             # own tree, into released-emulator/ for the Pages step. It used
             # to copy the files committed in web-flasher/emulator/ instead,
@@ -699,7 +235,7 @@ jobs:
             done
             OUT=released-emulator
           else
-            make -C sim wasm-all WASM_VERSION="v${{ steps.ver.outputs.version }}"
+            make -C sim wasm-all WASM_VERSION="v${{ needs.preflight.outputs.version }}"
             for b in tdeck twatch cardputer; do
               test "$(stat -c%s "sim/web/squachsim-$b.wasm")" -gt 200000
             done
@@ -710,6 +246,190 @@ jobs:
           # would then serve a page that loads nothing and sits there blank.
           test -s "$OUT/squachsim.wasm"
           test "$(stat -c%s "$OUT/squachsim.wasm")" -gt 200000
+
+      - name: Collect the emulator
+        run: |
+          mkdir -p emu
+          if [ "${{ needs.preflight.outputs.is_lab }}" = "true" ]; then
+            # Built from the release tag's sources by the compile step above.
+            # Not the tag's committed web-flasher/emulator/ files: those went
+            # stale at v1.12.0 and served a v1.7 emulator for weeks.
+            cp released-emulator/index.html released-emulator/squachsim.js released-emulator/squachsim.wasm emu/
+            cp released-emulator/squachsim-*.* emu/ 2>/dev/null || true
+          else
+            # index.html is hand-written and not a build product, so it always
+            # comes from the tree. The build products come from the step above,
+            # which has just compiled them from this tag's sources.
+            cp web-flasher/emulator/index.html emu/index.html
+            cp sim/web/squachsim.js sim/web/squachsim.wasm emu/
+            # The boards' own builds (the T-Deck's keyboard and LORA page, the
+            # watch's screens, the Cardputer's cursor), each loaded by the page
+            # the first time somebody picks that board.
+            for b in tdeck twatch cardputer; do
+              cp "sim/web/squachsim-$b.js" "sim/web/squachsim-$b.wasm" emu/
+            done
+            if ! cmp -s sim/web/squachsim.wasm web-flasher/emulator/squachsim.wasm; then
+              echo "::notice::the committed emulator differs from this tag's build -- the site serves the freshly built one"
+            fi
+          fi
+          ls -l emu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator
+          path: emu/
+          retention-days: 7
+
+  # Puts the release together from the boards' artifacts: no compiling here.
+  release:
+    needs: [preflight, build, emulator]
+    # Runs when an optional board failed, too; tools/boards.py assemble stops
+    # it if any board that is not optional has no build.
+    if: ${{ !cancelled() && needs.preflight.outputs.skip != 'true' && needs.emulator.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.preflight.outputs.tag }}
+      VERSION: ${{ needs.preflight.outputs.version }}
+      IS_LAB: ${{ needs.preflight.outputs.is_lab }}
+      LABEL: ${{ needs.preflight.outputs.label }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Fetch every board's build
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          path: fw
+
+      - name: Assemble the release files
+        # Every file each board's manifest flashes, under the name the
+        # manifest gives it, plus a merged image for the boards that have one.
+        # Boards that share a file name (the CYDs' esp32-bootloader.bin, the
+        # 16 MB S3s' twatch-s3-partitions.bin) are checked to have built the
+        # same bytes: a mismatched bootloader does not report an error, it
+        # produces a board that looks bricked. See tools/boards.py.
+        #
+        # The merged images are a manual-recovery artifact (esptool write_flash
+        # 0x0); the flasher never serves them, because a merged image covers
+        # NVS at 0x9000 and wipes every setting. No merged image for the -fast
+        # builds (recovery should land on the spec-compliant one) or for the
+        # C5s and the Tab5 (their four-part esptool line is in their docs).
+        run: |
+          pip install esptool
+          python tools/boards.py assemble fw
+          ls -l *.bin
+
+      - name: Sign firmware for Bluetooth updates
+        # Each board checks an update against the public key compiled into
+        # include/ota_pubkey.h, over a message that includes its own build
+        # name -- see tools/sign_firmware.py. No secret, no signatures: the
+        # release still ships, and the update page tells people to use USB.
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: |
+          if [ -z "$OTA_SIGNING_KEY" ]; then
+            echo "::warning::OTA_SIGNING_KEY is not set; this release cannot be installed over Bluetooth."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$OTA_SIGNING_KEY" > "$RUNNER_TEMP/ota_key.pem"
+          for v in $(python tools/boards.py list --present fw); do
+            python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
+              --env "$v" --bin "$v-firmware.bin" --out "$v-firmware.sig"
+          done
+          # Every board that built, the C5s and the Tab5 included: they were
+          # left out until v1.46.0, and a C5 found its update but no signature
+          # beside it, so every WiFi update stopped on HTTP 404 (#121).
+          rm -f "$RUNNER_TEMP/ota_key.pem"
+
+      - name: Stamp manifest versions
+        run: |
+          python - <<'PY'
+          import json, os, re
+          # The release's name and its lines for a board's own screen. The
+          # name is the one the Release title already uses; the lines come
+          # from an optional
+          #     <!-- board: first line | second | third -->
+          # in the notes file, written for a 33-character panel rather than
+          # cut out of the prose. SYSTEM PROPERTIES shows them after the
+          # board finds this release; ESP Web Tools ignores keys it does not
+          # know, so the browser flasher reads the file exactly as before.
+          name, news = "", []
+          nf = os.path.join(".github", "release-notes", "${{ env.TAG }}.md")
+          if os.path.exists(nf):
+              head = open(nf, encoding="utf-8").read(4096)
+              m = re.search(r"<!--\s*name:\s*(.+?)\s*-->", head)
+              if m: name = m.group(1)[:19]
+              m = re.search(r"<!--\s*board:\s*(.+?)\s*-->", head)
+              if m: news = [x.strip()[:38] for x in m.group(1).split("|") if x.strip()][:4]
+          print("manifest: name %r, %d line(s)" % (name, len(news)))
+          import subprocess
+          envs = subprocess.run(["python", "tools/boards.py", "list"], capture_output=True, text=True, check=True).stdout.split()
+          for p in ["web-flasher/manifest-%s.json" % e for e in envs]:
+              m = json.load(open(p))
+              m["version"] = "${{ env.VERSION }}"
+              if name: m["release_name"] = name
+              else:    m.pop("release_name", None)
+              if news: m["whats_new"] = news
+              else:    m.pop("whats_new", None)
+              json.dump(m, open(p, "w"), indent=2)
+          PY
+          # These are attached to the release as well, and they are not
+          # redundant with the Pages copies even though the flasher only
+          # ever loads the Pages ones. "Keep the previous two releases
+          # flashable" downloads each OLD release's manifest and drops it
+          # into that release's own directory, where its relative paths
+          # resolve against that release's binaries with no rewriting.
+          # Stop attaching them and every release silently falls out of the
+          # version picker one tag after it ships.
+          # A board with no build this run (an optional one) ships no manifest.
+          for v in $(python tools/boards.py list --present fw); do
+            cp "web-flasher/manifest-$v.json" "manifest-$v.json"
+          done
+
+      - name: Create GitHub Release with build artifacts
+        # A lab tag publishes a flashable build and nothing else. Creating a
+        # Release for one would put an unfinished feature in the download list
+        # next to the real firmware, which is the opposite of unlisted.
+        if: env.IS_LAB != 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Existence was already checked before the build, so there is
+          # no fallback here -- the fallback is what let two releases
+          # ship with an empty body.
+          # A release can carry a name: the notes file's first line, as an
+          # HTML comment GitHub does not render, e.g. <!-- name: Anubis -->.
+          NAME="$(sed -n '1s/^<!-- name: \(.*\) -->$/\1/p' ".github/release-notes/${{ env.TAG }}.md")"
+          TITLE="SquachWatch-CYD ${{ env.TAG }}"
+          if [ -n "$NAME" ]; then TITLE="$TITLE \"$NAME\""; fi
+          gh release create "${{ env.TAG }}" \
+            --title "$TITLE" \
+            --notes-file ".github/release-notes/${{ env.TAG }}.md" \
+            $(python tools/boards.py release-files) \
+            $(ls *-firmware.sig 2>/dev/null) \
+            $(ls packs/*/*.PAK 2>/dev/null)
+
+      - name: What a release would attach (dry run)
+        if: inputs.dry_run == true
+        run: |
+          set -o pipefail
+          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null); do
+            test -s "$f" || { echo "::error::$f is missing or empty"; exit 1; }
+            ls -l "$f"
+          done | tee release-files.txt
+          echo "$(wc -l < release-files.txt) files would be attached"
+
+      - name: Fetch the emulator
+        uses: actions/download-artifact@v4
+        with:
+          name: emulator
+          path: emu
 
       - name: Assemble Pages site
         env:
@@ -738,29 +458,7 @@ jobs:
           # next.html, the three-step layout, became index.html on 2026-10-11. A
           # page put there again for review is served the same way.
           if [ -f web-flasher/next.html ]; then cp web-flasher/next.html _site/next.html; fi
-          cp web-flasher/manifest-cyd.json _site/manifest-cyd.json
-          cp web-flasher/manifest-cyd-ili9341.json _site/manifest-cyd-ili9341.json
-          cp web-flasher/manifest-awok.json _site/manifest-awok.json
-          cp web-flasher/manifest-cyd-fast.json _site/manifest-cyd-fast.json
-          cp web-flasher/manifest-cyd-ili9341-fast.json _site/manifest-cyd-ili9341-fast.json
-          cp web-flasher/manifest-rlphantom-r.json _site/manifest-rlphantom-r.json
-          cp web-flasher/manifest-freenove32.json _site/manifest-freenove32.json
-          cp web-flasher/manifest-cyd32c.json _site/manifest-cyd32c.json
-          cp web-flasher/manifest-cyd35-fast.json _site/manifest-cyd35-fast.json
-          cp web-flasher/manifest-cyd35c-fast.json _site/manifest-cyd35c-fast.json
-          cp web-flasher/manifest-twatch-s3.json _site/manifest-twatch-s3.json
-          cp web-flasher/manifest-freenove-s3.json _site/manifest-freenove-s3.json
-          cp web-flasher/manifest-freenove-s3-40mhz.json _site/manifest-freenove-s3-40mhz.json
-          cp web-flasher/manifest-freenove-s3-35.json _site/manifest-freenove-s3-35.json
-          cp web-flasher/manifest-crowpanel7.json _site/manifest-crowpanel7.json
-          cp web-flasher/manifest-sticks3.json _site/manifest-sticks3.json
-          cp web-flasher/manifest-cardputer-adv.json _site/manifest-cardputer-adv.json
-          cp web-flasher/manifest-nm-cyd-c5.json _site/manifest-nm-cyd-c5.json
-          cp web-flasher/manifest-marauder-v8.json _site/manifest-marauder-v8.json
-          cp web-flasher/manifest-tdeck-plus.json _site/manifest-tdeck-plus.json
-          cp web-flasher/manifest-meowkit.json _site/manifest-meowkit.json
-          cp web-flasher/manifest-wio-tracker-l2-pro.json _site/manifest-wio-tracker-l2-pro.json
-          cp web-flasher/manifest-tab5.json _site/manifest-tab5.json
+          cp web-flasher/manifest-*.json _site/
           # A LAB RUN MUST NOT CHANGE WHAT THE PUBLIC PAGE SERVES.
           #
           # A Pages deploy is wholesale -- there is no partial update -- so a
@@ -773,7 +471,7 @@ jobs:
           # So the root site is restored from the latest release first, and
           # only then does the lab build get added alongside it. The lab
           # firmware is the sole thing this run contributes.
-          if [ "${{ steps.ver.outputs.is_lab }}" = "true" ]; then
+          if [ "${{ env.IS_LAB }}" = "true" ]; then
             LATEST="$(gh release list --limit 1 --json tagName -q '.[0].tagName')"
             if [ -z "$LATEST" ]; then
               echo "::error::No release to restore the root site from."
@@ -838,10 +536,11 @@ jobs:
             # ?lab=1 list is what offers them.
             python - <<'PY'
           import json, shutil, os
-          label = "${{ steps.ver.outputs.label }}"
-          ver   = "${{ steps.ver.outputs.version }}"
-          for board in ("cyd", "cyd-ili9341", "cyd-fast", "cyd-ili9341-fast", "cyd35-fast", "cyd35c-fast", "rlphantom-r", "freenove32", "cyd32c", "twatch-s3", "freenove-s3", "freenove-s3-40mhz", "freenove-s3-35", "crowpanel7", "nm-cyd-c5", "marauder-v8", "tdeck-plus", "meowkit", "wio-tracker-l2-pro", "sticks3", "cardputer-adv", "tab5"):
-              # The C5s and the Tab5 come from their own runner and may not have come at all.
+          label = "${{ env.LABEL }}"
+          ver   = "${{ env.VERSION }}"
+          boards = [b["env"] for b in json.load(open("tools/boards.json"))["boards"] if b["status"] == "release" and b.get("lab", True)]
+          for board in boards:
+              # An optional board (the C5s, the Tab5) may not have built at all.
               if not os.path.exists(board + "-firmware.bin"):
                   print("::warning::no %s build this run; not in the lab list" % board)
                   continue
@@ -865,7 +564,7 @@ jobs:
               json.dump(m, open("_site/manifest-lab-" + board + ".json", "w"), indent=2)
           print("lab boards added:", label, ver)
           PY
-            echo "root site restored from $LATEST; lab build $LATEST + ${{ steps.ver.outputs.version }}"
+            echo "root site restored from $LATEST; lab build $LATEST + ${{ env.VERSION }}"
           fi
           # One shared bootloader and partition table (see the build step
           # for why that is safe and how it is enforced), then one app per
@@ -874,71 +573,13 @@ jobs:
           # used to run regardless and put master's binaries under the
           # release's manifests, which is the exact thing the restore above
           # was written to prevent.
-          if [ "${{ steps.ver.outputs.is_lab }}" != "true" ]; then
-            cp esp32-bootloader.bin _site/esp32-bootloader.bin
-            cp esp32-partitions.bin _site/esp32-partitions.bin
-            cp esp32-otadata.bin    _site/esp32-otadata.bin
-            cp esp32s3-bootloader.bin  _site/esp32s3-bootloader.bin
-            cp twatch-s3-partitions.bin _site/twatch-s3-partitions.bin
-            cp sticks3-bootloader.bin sticks3-partitions.bin cardputer-adv-bootloader.bin cardputer-adv-partitions.bin _site/
-            # Every board in the picker needs BOTH its manifest above and its
-            # firmware here: v1.16.0 shipped cyd35-fast to the release and into
-            # index.html's <option> list but neither into _site, so the 3.5"
-            # appeared in the picker and 404'd when chosen.
-            for board in cyd cyd-ili9341 awok rlphantom-r freenove32 cyd32c cyd-fast cyd-ili9341-fast cyd35-fast cyd35c-fast twatch-s3 freenove-s3 freenove-s3-40mhz freenove-s3-35 crowpanel7 tdeck-plus meowkit wio-tracker-l2-pro sticks3 cardputer-adv; do
-              cp "$board-firmware.bin" "_site/$board-firmware.bin"
-              # The Bluetooth update page fetches the image and its signature
-              # side by side from the site root.
-              if [ -f "$board-firmware.sig" ]; then cp "$board-firmware.sig" "_site/$board-firmware.sig"; fi
-            done
-            # The NM-CYD-C5 (ESP32-C5) when its own runner built it (see
-            # build-c5): its own bootloader, table and boot_app0 beside its
-            # firmware, nothing shared with the boards above. Without a build
-            # its manifest and its <option> come off THIS release's page,
-            # rather than sit in the picker and 404 when chosen.
-            if [ -f nm-cyd-c5-firmware.bin ]; then
-              cp nm-cyd-c5-firmware.bin nm-cyd-c5-partitions.bin esp32c5-bootloader.bin esp32c5-boot_app0.bin _site/
-              # ...and its signature, which a WiFi or Bluetooth update fetches
-              # from the site root beside the image (#121).
-              if [ -f nm-cyd-c5-firmware.sig ]; then cp nm-cyd-c5-firmware.sig _site/; fi
-            else
-              rm -f _site/manifest-nm-cyd-c5.json
-              python3 - <<'PY'
-          import re
-          p = open("_site/index.html", encoding="utf-8").read()
-          p, n = re.subn(r'[ \t]*<option value="\./manifest-nm-cyd-c5\.json"[^\n]*</option>\n', "", p)
-          open("_site/index.html", "w", encoding="utf-8").write(p)
-          print("::warning::no NM-CYD-C5 build this run: its option is off the page (%d removed)" % n)
-          PY
-            fi
-            # The Marauder V8, the same way: its own three files and the
-            # C5's boot_app0, or off this release's page.
-            if [ -f marauder-v8-firmware.bin ]; then
-              cp marauder-v8-firmware.bin marauder-v8-bootloader.bin marauder-v8-partitions.bin esp32c5-boot_app0.bin _site/
-              if [ -f marauder-v8-firmware.sig ]; then cp marauder-v8-firmware.sig _site/; fi
-            else
-              rm -f _site/manifest-marauder-v8.json
-              python3 - <<'PY'
-          import re
-          p = open("_site/index.html", encoding="utf-8").read()
-          p, n = re.subn(r'[ \t]*<option value="\./manifest-marauder-v8\.json"[^\n]*</option>\n', "", p)
-          open("_site/index.html", "w", encoding="utf-8").write(p)
-          print("::warning::no Marauder V8 build this run: its option is off the page (%d removed)" % n)
-          PY
-            fi
-            # The Tab5, the same way: its four files, or off this release's page.
-            if [ -f tab5-firmware.bin ]; then
-              cp tab5-firmware.bin tab5-bootloader.bin tab5-partitions.bin tab5-boot_app0.bin _site/
-            else
-              rm -f _site/manifest-tab5.json
-              python3 - <<'PY'
-          import re
-          p = open("_site/index.html", encoding="utf-8").read()
-          p, n = re.subn(r'[ \t]*<option value="\./manifest-tab5\.json"[^\n]*</option>\n', "", p)
-          open("_site/index.html", "w", encoding="utf-8").write(p)
-          print("::warning::no Tab5 build this run: its option is off the page (%d removed)" % n)
-          PY
-            fi
+          if [ "${{ env.IS_LAB }}" != "true" ]; then
+            # Every file each built board's manifest names, and its signature
+            # (the update pages fetch image and .sig side by side). A board with
+            # no build this run -- an optional one -- comes off this release's
+            # page, manifest and <option>, rather than sit in the picker and
+            # 404 when chosen. Checked: every manifest's files must be there.
+            python tools/boards.py site _site
           fi
           mkdir -p _site/update
           cp web-flasher/update/index.html _site/update/index.html
@@ -961,36 +602,10 @@ jobs:
           # renderer needs nothing but g++ and the sources already here --
           # see sim/make_demo.py.
           mkdir -p _site/emulator
-          # A lab run serves the RELEASED emulator, for the same reason it
-          # serves the released firmware: master's is built from unreleased
-          # features, and the emulator is the public page's "try it". So it
-          # is the release tag's page and a build of the tag's own sources.
-          if [ "${{ steps.ver.outputs.is_lab }}" = "true" ]; then
-            # Built from the release tag's sources by the compile step above.
-            # Not the tag's committed web-flasher/emulator/ files: those went
-            # stale at v1.12.0 and served a v1.7 emulator for weeks.
-            cp released-emulator/index.html released-emulator/squachsim.js released-emulator/squachsim.wasm _site/emulator/
-            cp released-emulator/squachsim-*.* _site/emulator/ 2>/dev/null || true
-            echo "emulator rebuilt from $LATEST's sources"
-          else
-            # index.html is hand-written and not a build product, so it always
-            # comes from the tree. The two build products come from the build
-            # step, which has just compiled them from this tag's sources.
-            cp web-flasher/emulator/index.html _site/emulator/index.html
-            cp sim/web/squachsim.js            _site/emulator/squachsim.js
-            cp sim/web/squachsim.wasm          _site/emulator/squachsim.wasm
-            # The boards' own builds (the T-Deck's keyboard and LORA page, the
-            # watch's screens, the Cardputer's cursor), each loaded by the page
-            # the first time somebody picks that board.
-            for b in tdeck twatch cardputer; do
-              cp "sim/web/squachsim-$b.js" "sim/web/squachsim-$b.wasm" _site/emulator/
-            done
-            # Loud, because a silent mismatch here is the whole bug this step
-            # exists to stop.
-            if ! cmp -s sim/web/squachsim.wasm web-flasher/emulator/squachsim.wasm; then
-              echo "::notice::the committed emulator differs from this tag's build -- the site serves the freshly built one"
-            fi
-          fi
+          # Built by the emulator job: from this tag's sources on a release, or
+          # from the latest release's on a lab run (a lab run must not put
+          # unreleased features on the public "try it").
+          cp emu/* _site/emulator/
           # ALLEY CAT's pack: the page fetches it and hands it to the 2.8in
           # build in place of an SD card. Without it the emulator simply has
           # no ALLEY CAT background, so a missing file is not a failed deploy.
@@ -999,6 +614,9 @@ jobs:
           # Every art pack, with packs.json, for the flasher's ADD ART PACKS
           # button (same origin: release assets send no CORS headers).
           python3 tools/pack_index.py _site/packs
+          # What the flasher's ?lab=1 list offers: this run's test builds, or a
+          # new board's first release ("stage": "lab" in tools/boards.json).
+          python3 tools/boards.py lab-index _site
 
       - name: Keep the previous two releases flashable
         # Runs on lab builds too. Skipping it was a mistake with a live
@@ -1008,13 +626,12 @@ jobs:
         # RELEASES -- it has nothing to do with what triggered the run.
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.ver.outputs.tag }}
         run: |
           # A lab run has no release tag of its own -- TAG is the branch name.
           # The root site it serves was restored from the latest release, so
           # that release is what "latest" means here. Without this the public
           # version picker read "master (latest)" after the 2026-09-12 lab run.
-          if [ "${{ steps.ver.outputs.is_lab }}" = "true" ]; then
+          if [ "${{ env.IS_LAB }}" = "true" ]; then
             TAG="$(gh release list --limit 1 --json tagName -q '.[0].tagName')"
           fi
           # Release assets carry no CORS headers, so a browser cannot fetch
@@ -1079,6 +696,16 @@ jobs:
         with:
           path: _site
 
+  # Its own job so a dry run (and a branch, which the github-pages environment
+  # refuses) can do everything up to here.
+  deploy:
+    needs: [preflight, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

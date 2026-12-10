@@ -8,7 +8,7 @@
 #
 # This is deliberately not a copy of the release job. It builds and stops:
 # no merged images, no manifests, no Pages deploy, no release. Just the
-# question "does this still compile", answered in about two minutes.
+# question "does every board still compile", answered in a few minutes.
 name: Build
 
 on:
@@ -30,92 +30,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every board in tools/boards.json, released or compile-only, each on its
+  # own runner at the same time (.github/workflows/boards.yml). A green
+  # check here means every board builds, which is what used to take an hour
+  # of building them one at a time by hand before each release.
   firmware:
+    uses: ./.github/workflows/boards.yml
+    with:
+      set: ci
+
+  # On a pull request: which of the maintainer's own boards to flash before
+  # merging. A change to one board's own files is that board's owner's to
+  # test (the test image above); a change to shared code reaches every
+  # board, so one board of each chip on the bench gets it first. Written to
+  # the run's Summary page.
+  flash-list:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
         with:
-          python-version: '3.13'   # pioarduino refuses newer (3.15, 2026-10-20)
-
-      # Both caches matter: the toolchain is a ~200MB download and the
-      # framework another large unpack, and neither changes between runs.
-      - name: Cache PlatformIO
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.platformio
-            ~/.cache/pip
-          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
-          restore-keys: pio-${{ runner.os }}-
-
-      - name: Install PlatformIO
-        run: pip install --upgrade platformio
-
-      # The three that ship, which is what `pio run` with no -e does --
-      # cyd35 is excluded on purpose (see platformio.ini: it is frozen and
-      # boot loops on hardware, so a green build here would mean nothing)
-      # and the two -fast variants differ from their base build by one
-      # -D flag, so they cannot break independently of it.
-      - name: Build
-        run: pio run
-
-      # Compile the opt-in board without adding it to release publishing.
-      - name: Build Elecrow CrowPanel Advance 7.0
-        run: pio run -e crowpanel7
-
-      # Same idea for the NM-CYD-C5, with one difference worth knowing: it is
-      # the only environment on a different platform (Arduino 3.3 / IDF 5.5,
-      # because the ESP32-C5 did not exist when core 2.0.14 was cut), so this
-      # step downloads a second toolchain -- a RISC-V one -- that no other job
-      # here needs. It is cached with the rest under the platformio.ini hash,
-      # so it is a cold-cache cost rather than a per-run one. Drop this step if
-      # that is not worth it; the board is opt-in either way.
-      - name: Build RockBase NM-CYD-C5 (ESP32-C5)
-        run: pio run -e nm-cyd-c5
-
-      # The Marauder V8: the same C5 platform, so no new toolchain.
-      - name: Build Marauder V8 (ESP32-C5)
-        run: pio run -e marauder-v8
-
-      # The Waveshare ESP32-C5-Touch-LCD-2.8: the same C5 platform again.
-      - name: Build Waveshare ESP32-C5-Touch-LCD-2.8 (ESP32-C5)
-        run: pio run -e waveshare-c5-28
-      # The Waveshare C5 3.5": the same C5 platform, so no new toolchain.
-      - name: Build Waveshare ESP32-C5-Touch-LCD-3.5
-        run: pio run -e ws-c5-35
-
-      # The LilyGo T-Deck Plus: an S3 like the watch, on the ordinary platform.
-      - name: Build LilyGo T-Deck Plus (ESP32-S3)
-        run: pio run -e tdeck-plus
-
-      # The retail MeowKit-S3: the T-Deck's S3 and flash layout.
-      - name: Build MeowKit-S3 (ESP32-S3)
-        run: pio run -e meowkit
-
-      - name: Build Seeed Studio Wio Tracker L2 Pro (ESP32-S3)
-        run: pio run -e wio-tracker-l2-pro
-
-      # The Freenove ESP32-S3 2.8" at 40 MHz, for panels that tear at 80.
-      # Packaged as one image, flashed at 0x0, so it can be tested on
-      # hardware before it goes on the flasher.
-      - name: Build Freenove ESP32-S3 2.8" at 40 MHz
+          fetch-depth: 2
+      - name: Boards to flash before merging
         run: |
-          pio run -e freenove-s3-40mhz
-          pip install esptool
-          python -m esptool --chip esp32s3 merge_bin \
-            -o firmware-freenove-s3-40mhz-merged.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 16MB \
-            0x0     .pio/build/freenove-s3-40mhz/bootloader.bin \
-            0x8000  .pio/build/freenove-s3-40mhz/partitions.bin \
-            0xe000  "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
-            0x10000 .pio/build/freenove-s3-40mhz/firmware.bin
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: firmware-freenove-s3-40mhz
-          path: firmware-freenove-s3-40mhz-merged.bin
+          {
+            echo "### Before merging: boards to flash"
+            echo '```'
+            python3 tools/boards.py touched HEAD^1
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   tests:
     # The decoders are pure arithmetic over byte buffers, so they run on a
