@@ -34,7 +34,7 @@ enum Id : uint8_t {
     // the main list
     LISTEN, PRESET, CUSTOMFREQ, TX, HOPS, REGION, CHANNELS,
     NAME, SHORTNAME, ANNOUNCE,
-    MSGSOUND, SAVECHATS,
+    MSGSOUND, SAVECHATS, LOOK,
     DETECT, ONSCREEN,
     LOOKUPS, LK_CALL, LK_OGN, LK_FEED,
     CLEARCHATS, FORGETNAMES,
@@ -131,6 +131,17 @@ void onOff(Row& r, bool on) {
 
 void buildMain() {
     s_rowN = 0;
+    section("SCREEN");
+    {
+        Row& r = add(LOOK, "LOOK");
+        static const char* const H[4] = { "EVERY EFFECT ON", "SAME PAGE, NO SPARKLE",
+                                          "A LIST OF NODES, NO RADAR", "MOSTLY CHAT" };
+        const uint8_t k = Settings::loraLook();
+        snprintf(r.value, sizeof r.value, "%s", Settings::loraLookName());
+        snprintf(r.hint, sizeof r.hint, "%s", H[k < 4 ? k : 0]);
+        r.valCol = k ? Theme::WHITE : Theme::PURPLE;
+    }
+
     section("NETWORK");
     {
         Row& r = add(LISTEN, "LISTEN");
@@ -618,6 +629,7 @@ void tapRow(const Row& r) {
             if (Settings::loraAnnounce()) Lora::identityChanged();
             break;
         case MSGSOUND: Settings::toggleLoraMsgSound(); break;
+        case LOOK:     Settings::cycleLoraLook(); break;
         case SAVECHATS:
             Settings::toggleLoraSaveChats();
             Lora::saveChatsChanged();

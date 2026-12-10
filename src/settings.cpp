@@ -269,6 +269,7 @@ static bool     s_loraAlerts   = true;
 static uint8_t  s_loraHops     = 3;
 static bool     s_loraMsgSnd   = true;
 static bool     s_loraSaveCh   = true;
+static uint8_t  s_loraLook     = 0;   // FANCY
 static char     s_loraMtPre[16] = { 0 };   // "" = LongFast
 static char     s_loraCustom[32] = { 0 };  // "" = CUSTOM off
 static char     s_loraTxCh[2][24] = { { 0 }, { 0 } };   // [0] Meshtastic, [1] MeshCore; "" = default
@@ -558,6 +559,12 @@ uint8_t loraHops() { return s_loraHops; }
 void cycleLoraHops() { s_loraHops = (uint8_t)(s_loraHops >= 7 ? 1 : s_loraHops + 1); s_prefs.putUChar("loraHops", s_loraHops); }
 bool loraMsgSound()       { return s_loraMsgSnd; }
 void toggleLoraMsgSound() { s_loraMsgSnd = !s_loraMsgSnd; s_prefs.putBool("loraMsgSnd", s_loraMsgSnd); }
+uint8_t loraLook() { return s_loraLook; }
+void cycleLoraLook() { s_loraLook = (uint8_t)((s_loraLook + 1) % 4); s_prefs.putUChar("loraLook", s_loraLook); }
+const char* loraLookName() {
+    static const char* const N[4] = { "FANCY", "CALM", "PLAIN", "CHATS" };
+    return N[s_loraLook < 4 ? s_loraLook : 0];
+}
 bool loraSaveChats()       { return s_loraSaveCh; }
 void toggleLoraSaveChats() { s_loraSaveCh = !s_loraSaveCh; s_prefs.putBool("loraSaveCh", s_loraSaveCh); }
 const char* loraCustom() { return s_loraCustom; }
@@ -809,6 +816,8 @@ void load() {
     if (s_loraHops < 1 || s_loraHops > 7) s_loraHops = 3;
     s_loraMsgSnd   = s_prefs.getBool("loraMsgSnd", true);
     s_loraSaveCh   = s_prefs.getBool("loraSaveCh", true);
+    s_loraLook     = s_prefs.getUChar("loraLook", 0);
+    if (s_loraLook > 3) s_loraLook = 0;
     s_loraMtPre[0] = '\0';
     if (s_prefs.isKey("loraMtPre")) s_prefs.getString("loraMtPre", s_loraMtPre, sizeof s_loraMtPre);
     s_loraCustom[0] = '\0';

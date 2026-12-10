@@ -9909,6 +9909,11 @@ void loop() {
             const int16_t i = Lora::meshPresetFind(Lora::Proto::MESHTASTIC, Settings::loraMtPreset());
             Serial.printf("[lora] MESHTASTIC PRESET %s\n", i >= 0 ? Lora::profile((uint8_t)i).name : "none");
         }
+        else if (c == 4) {
+            Settings::cycleLoraLook();
+            if (state != AppState::LORA_HOME) enterLoraHome();
+            Serial.printf("[lora] LOOK %s\n", Settings::loraLookName());
+        }
         else             { enterClear(); Serial.println("[lora] home"); }
     }
 #endif
