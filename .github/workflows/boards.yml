@@ -1,0 +1,116 @@
+# Builds boards in parallel, one runner each, from tools/boards.json.
+#
+# Called by build.yml (every push and pull request: set "ci", every board
+# including the compile-only ones) and by release-flasher.yml (set
+# "release", with upload: each board's four files as an artifact fw-<env>
+# for the release job to assemble).
+#
+# This used to be one runner compiling ~20 boards in a row: 26 minutes of a
+# 41-minute release (v1.52.0), and every new board made it longer. One
+# runner per board costs the same few minutes however many boards there are.
+#
+# The C5/P4 boards (tool: pioarduino) are a different platform whose
+# installer puts its own core into the Python it runs in; they never shared a
+# runner with the Xtensa boards before and still do not -- every board has its
+# own runner now.
+name: Build boards
+
+on:
+  workflow_call:
+    inputs:
+      set:
+        description: "ci (every board) or release (the released ones)"
+        type: string
+        default: ci
+      upload:
+        description: "Upload each board's files as artifact fw-<env>"
+        type: boolean
+        default: false
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Board list
+        id: m
+        run: |
+          python3 tools/boards.py check
+          echo "matrix=$(python3 tools/boards.py matrix '${{ inputs.set }}')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: list
+    name: ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
+    # An optional board (the C5s, the Tab5) never holds a release up: its
+    # failure shows here and the release goes out without it.
+    continue-on-error: ${{ matrix.optional }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'   # pioarduino refuses newer (3.15, 2026-10-20)
+
+      # One cache per chip: an ESP32 runner and an S3 runner download
+      # different toolchains, and a shared key would keep only whichever
+      # saved first.
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ matrix.tool }}-${{ matrix.chip }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ matrix.tool }}-${{ matrix.chip }}-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build ${{ matrix.env }}
+        run: pio run -e ${{ matrix.env }}
+
+      - name: Collect
+        if: inputs.upload
+        run: |
+          mkdir -p "fw-${{ matrix.env }}"
+          for f in bootloader partitions firmware; do
+            cp ".pio/build/${{ matrix.env }}/$f.bin" "fw-${{ matrix.env }}/"
+          done
+          # otadata comes from the framework that built the board: the Xtensa
+          # boards' and the C5/P4 platform's are different packages.
+          cp "$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)" \
+             "fw-${{ matrix.env }}/boot_app0.bin"
+          ls -l "fw-${{ matrix.env }}"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.upload
+        with:
+          name: fw-${{ matrix.env }}
+          path: fw-${{ matrix.env }}/
+          retention-days: 7
+
+      # The Freenove ESP32-S3 2.8" at 40 MHz, packaged as one image flashed
+      # at 0x0, so a push can be tested on hardware before it goes on the
+      # flasher (#65, #14).
+      - name: Package the Freenove 2.8" at 40 MHz as one image
+        if: inputs.set == 'ci' && matrix.env == 'freenove-s3-40mhz'
+        run: |
+          pip install esptool
+          python -m esptool --chip esp32s3 merge_bin \
+            -o firmware-freenove-s3-40mhz-merged.bin \
+            --flash_mode dio --flash_freq 80m --flash_size 16MB \
+            0x0     .pio/build/freenove-s3-40mhz/bootloader.bin \
+            0x8000  .pio/build/freenove-s3-40mhz/partitions.bin \
+            0xe000  "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
+            0x10000 .pio/build/freenove-s3-40mhz/firmware.bin
+      - uses: actions/upload-artifact@v4
+        if: inputs.set == 'ci' && matrix.env == 'freenove-s3-40mhz'
+        with:
+          name: firmware-freenove-s3-40mhz
+          path: firmware-freenove-s3-40mhz-merged.bin
