@@ -34,11 +34,20 @@ jobs:
       matrix: ${{ steps.m.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A pull request is checked out as a merge commit whose first
+          # parent is the base: two commits are enough to see what it changes.
+          fetch-depth: 2
       - name: Board list
         id: m
         run: |
           python3 tools/boards.py check
-          echo "matrix=$(python3 tools/boards.py matrix '${{ inputs.set }}')" >> "$GITHUB_OUTPUT"
+          # On a pull request, the boards it is about get a test image (see
+          # the build job): their own files, their platformio.ini section or
+          # their boards.json entry changed.
+          REF=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then REF="HEAD^1"; fi
+          echo "matrix=$(python3 tools/boards.py matrix '${{ inputs.set }}' $REF)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: list
@@ -95,22 +104,31 @@ jobs:
           path: fw-${{ matrix.env }}/
           retention-days: 7
 
-      # The Freenove ESP32-S3 2.8" at 40 MHz, packaged as one image flashed
-      # at 0x0, so a push can be tested on hardware before it goes on the
-      # flasher (#65, #14).
-      - name: Package the Freenove 2.8" at 40 MHz as one image
-        if: inputs.set == 'ci' && matrix.env == 'freenove-s3-40mhz'
+      # A TEST IMAGE: the board's four files in one image to write at 0x0,
+      # for a pull request's own board (and any board marked ci_image, like
+      # the Freenove 2.8" at 40 MHz, #65/#14). Whoever sent the pull request
+      # flashes exactly what CI built on the board they have and we do not.
+      - name: Test image
+        if: matrix.image
         run: |
           pip install esptool
-          python -m esptool --chip esp32s3 merge_bin \
-            -o firmware-freenove-s3-40mhz-merged.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 16MB \
-            0x0     .pio/build/freenove-s3-40mhz/bootloader.bin \
-            0x8000  .pio/build/freenove-s3-40mhz/partitions.bin \
-            0xe000  "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
-            0x10000 .pio/build/freenove-s3-40mhz/firmware.bin
+          python tools/boards.py merge "${{ matrix.env }}" ".pio/build/${{ matrix.env }}" \
+            "$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)" \
+            "firmware-${{ matrix.env }}-merged.bin"
+          {
+            echo "### Test image: ${{ matrix.env }}"
+            echo ""
+            echo "Download the artifact **firmware-${{ matrix.env }}** at the bottom of this run's Summary page, unzip it, and write it at 0x0:"
+            echo ""
+            echo '```'
+            echo "python -m esptool --chip ${{ matrix.chip }} write_flash 0x0 firmware-${{ matrix.env }}-merged.bin"
+            echo '```'
+            echo ""
+            echo "It starts the board clean (settings are wiped). Then reply on the pull request with a photo or clip of it running, the first lines of its serial log, and what you tested: screen, touch or buttons, WiFi, Bluetooth, battery, SD."
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: inputs.set == 'ci' && matrix.env == 'freenove-s3-40mhz'
+        if: matrix.image
         with:
-          name: firmware-freenove-s3-40mhz
-          path: firmware-freenove-s3-40mhz-merged.bin
+          name: firmware-${{ matrix.env }}
+          path: firmware-${{ matrix.env }}-merged.bin
+          retention-days: 14

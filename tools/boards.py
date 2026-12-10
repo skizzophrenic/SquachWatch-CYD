@@ -78,16 +78,81 @@ def present(fwdir, env):
     return os.path.isfile(os.path.join(fwdir, "fw-" + env, "firmware.bin"))
 
 
+def optional(b):
+    """A community board is always optional: nobody here can fix it in a hurry."""
+    return bool(b.get("optional") or b.get("owner"))
+
+
 def sha(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 
+# Where each part goes when a board has no manifest to say (a compile-only
+# board's test image): the bootloader offset is the chip's.
+BOOT_AT = {"esp32": 0x1000, "esp32s3": 0x0, "esp32c5": 0x2000, "esp32p4": 0x2000}
+
+
 # ---- matrix / list -----------------------------------------------------------
-def cmd_matrix(which):
+def pr_boards(ref):
+    """Boards a change since ref is about: its own files changed, its
+    platformio.ini section changed, or its boards.json entry is new or
+    different. Shared code is left out on purpose -- that is every board, and
+    the bench boards are flashed for it (`touched`). Plus every board marked
+    "ci_image", whose test image is always wanted."""
+    out = {b["env"] for b in BOARDS if b.get("ci_image")}
+    if not ref:
+        return out
+    try:
+        changed = [l for l in git("diff", "--name-only", ref).splitlines() if l]
+    except subprocess.CalledProcessError:
+        return out
+    for f in changed:
+        for b in BOARDS:
+            if any(fnmatch.fnmatch(f, g) for g in b.get("files", [])):
+                out.add(b["env"])
+        if f == "platformio.ini":
+            envs = ini_touched(ref)
+            if envs: out |= {e for e in envs if e in BY_ENV}
+    try:
+        old = {b["env"]: b for b in json.loads(git("show", "%s:tools/boards.json" % ref))["boards"]}
+    except (subprocess.CalledProcessError, ValueError, KeyError):
+        return out          # no board list back then: nothing to compare with
+    for b in BOARDS:
+        if old.get(b["env"]) != b:
+            out.add(b["env"])
+    return out
+
+
+def cmd_matrix(which, ref=None):
     keep = ("release",) if which == "release" else ("release", "compile")
+    images = pr_boards(ref) if which == "ci" else set()
     inc = [{"env": b["env"], "chip": b["chip"], "tool": b["tool"],
-            "optional": bool(b.get("optional"))} for b in BOARDS if b["status"] in keep]
+            "optional": optional(b), "image": b["env"] in images}
+           for b in BOARDS if b["status"] in keep]
     print(json.dumps({"include": inc}, separators=(",", ":")))
+
+
+def cmd_merge(env, builddir, boot_app0, out):
+    """One image to write at 0x0, for testing a build on a board: every part
+    at its offset, otadata included. It covers NVS, so it starts the board
+    clean -- fine for a test, and why the flasher never uses one."""
+    b = BY_ENV[env]
+    src = {"bootloader": os.path.join(builddir, "bootloader.bin"),
+           "partitions": os.path.join(builddir, "partitions.bin"),
+           "boot_app0": boot_app0,
+           "firmware": os.path.join(builddir, "firmware.bin")}
+    if os.path.isfile(manifest_path(env)):
+        layout = [(r, off) for r, _, off in parts(env)]
+    else:
+        layout = [("bootloader", BOOT_AT[b["chip"]]), ("partitions", 0x8000),
+                  ("boot_app0", 0xE000), ("firmware", 0x10000)]
+    freq = MERGE.get(b["chip"], {"freq": "80m"})["freq"]
+    cmd = [sys.executable, "-m", "esptool", "--chip", b["chip"], "merge_bin", "-o", out,
+           "--flash_mode", "dio", "--flash_freq", freq, "--flash_size", b["flash"]]
+    for role, off in sorted(layout, key=lambda x: x[1]):
+        cmd += ["0x%x" % off, src[role]]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+    print("%s: %s (%d bytes), write it at 0x0" % (env, out, os.path.getsize(out)))
 
 
 def cmd_list(args):
@@ -141,6 +206,19 @@ def cmd_check():
             errs.append("%s is not in web-flasher/index.html (no manifest-%s.json there)" % (env, env))
         if env not in counted:
             errs.append("%s is not in the install counter's BOARDS (tools/install-counter/worker.js)" % env)
+        if b.get("stage") not in (None, "lab"):
+            errs.append("%s: stage is \"lab\" (its first release, ?lab=1 only) or absent" % env)
+        opt = re.search(r'<option value="\./manifest-' + re.escape(env) + r'\.json"[^>]*>', page)
+        if b.get("owner"):
+            if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", b["owner"]):
+                errs.append("%s: owner is a GitHub user name, not %r" % (env, b["owner"]))
+            grp = re.search(r'<optgroup label="COMMUNITY BOARDS">(.*?)</optgroup>', page, re.S)
+            if not grp or ('manifest-%s.json"' % env) not in grp.group(1):
+                errs.append("%s has an owner, so its <option> goes in the COMMUNITY BOARDS group" % env)
+            if not opt or ('data-owner="%s"' % b["owner"]) not in opt.group(0):
+                errs.append("%s: its <option> needs data-owner=\"%s\" (the flasher shows who tested it)" % (env, b["owner"]))
+        elif opt and "data-owner=" in opt.group(0):
+            errs.append("%s: data-owner on its <option> but no owner in boards.json" % env)
     for p in glob.glob(os.path.join(ROOT, "web-flasher", "manifest-*.json")):
         env = os.path.basename(p)[len("manifest-"):-len(".json")]
         if env not in BY_ENV or BY_ENV[env]["status"] != "release":
@@ -161,7 +239,7 @@ def cmd_assemble(fwdir):
         env = b["env"]
         d = os.path.join(fwdir, "fw-" + env)
         if not present(fwdir, env):
-            if b.get("optional"):
+            if optional(b):
                 print("::warning::No %s build this run; the release goes out without it." % env)
                 continue
             missing_required.append(env)
@@ -224,6 +302,16 @@ def cmd_site(site):
     names, and its signature. A board with no build this run comes off the
     page -- manifest and <option> -- rather than sit in the picker and 404."""
     pages = [p for p in (os.path.join(site, "index.html"), os.path.join(site, "next.html")) if os.path.isfile(p)]
+
+    def drop_option(env):
+        n = 0
+        for p in pages:
+            t = open(p, encoding="utf-8").read()
+            t, k = re.subn(r'[ \t]*<option value="\./manifest-' + re.escape(env) + r'\.json"[^\n]*</option>\n', "", t)
+            open(p, "w", encoding="utf-8").write(t)
+            n += k
+        return n
+
     for b in released():
         env = b["env"]
         if os.path.isfile(env + "-firmware.bin"):
@@ -231,15 +319,20 @@ def cmd_site(site):
                 shutil.copyfile(name, os.path.join(site, name))
             if os.path.isfile(env + "-firmware.sig"):
                 shutil.copyfile(env + "-firmware.sig", os.path.join(site, env + "-firmware.sig"))
+            if b.get("stage") == "lab":
+                # A new board's first release: everything ships (so its WiFi
+                # updates find their files), but it is offered only under
+                # ?lab=1 until its owner has flashed it from the page and said
+                # it works. Then "stage" comes out of boards.json.
+                n = drop_option(env)
+                m = json.load(open(os.path.join(site, "manifest-%s.json" % env), encoding="utf-8"))
+                m["name"] = "LAB New board -- " + m["name"]
+                json.dump(m, open(os.path.join(site, "manifest-lab-%s.json" % env), "w"), indent=2)
+                print("%s: new board, under ?lab=1 only (%d option off the public list)" % (env, n))
             continue
         mf = os.path.join(site, "manifest-%s.json" % env)
         if os.path.isfile(mf): os.remove(mf)
-        n = 0
-        for p in pages:
-            t = open(p, encoding="utf-8").read()
-            t, k = re.subn(r'[ \t]*<option value="\./manifest-' + re.escape(env) + r'\.json"[^\n]*</option>\n', "", t)
-            open(p, "w", encoding="utf-8").write(t)
-            n += k
+        n = drop_option(env)
         print("::warning::no %s build this run: its option is off the page (%d removed)" % (env, n))
     missing = []
     for mf in glob.glob(os.path.join(site, "manifest-*.json")):
@@ -250,6 +343,17 @@ def cmd_site(site):
     if missing:
         sys.exit("::error::The site is missing files its manifests name:\n" + "\n".join(missing))
     print("site: every manifest's files are present")
+
+
+def cmd_lab_index(site):
+    """manifest-lab-index.json: every test build on the site, for the
+    flasher's ?lab=1 list to fetch instead of a list kept in the page."""
+    order = {b["env"]: i for i, b in enumerate(BOARDS)}
+    found = [os.path.basename(p) for p in glob.glob(os.path.join(site, "manifest-lab-*.json"))
+             if not p.endswith("manifest-lab-index.json")]
+    found.sort(key=lambda n: order.get(n[len("manifest-lab-"):-len(".json")], 999))
+    json.dump(["./" + n for n in found], open(os.path.join(site, "manifest-lab-index.json"), "w"), indent=1)
+    print("lab index: %d test build(s)" % len(found))
 
 
 # ---- touched -------------------------------------------------------------------
@@ -365,7 +469,10 @@ def main(a):
     except AttributeError: pass
     if not a: sys.exit(__doc__)
     c, rest = a[0], a[1:]
-    if c == "matrix": cmd_matrix(rest[0] if rest else "ci")
+    if c == "matrix": cmd_matrix(rest[0] if rest else "ci", rest[1] if len(rest) > 1 else None)
+    elif c == "merge": cmd_merge(*rest[:4])
+    elif c == "lab-index": cmd_lab_index(rest[0])
+    elif c == "pr-boards": print("\n".join(sorted(pr_boards(rest[0] if rest else None))))
     elif c == "list": cmd_list(rest)
     elif c == "check": cmd_check()
     elif c == "assemble": cmd_assemble(rest[0])

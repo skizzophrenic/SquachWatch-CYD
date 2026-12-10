@@ -614,6 +614,9 @@ jobs:
           # Every art pack, with packs.json, for the flasher's ADD ART PACKS
           # button (same origin: release assets send no CORS headers).
           python3 tools/pack_index.py _site/packs
+          # What the flasher's ?lab=1 list offers: this run's test builds, or a
+          # new board's first release ("stage": "lab" in tools/boards.json).
+          python3 tools/boards.py lab-index _site
 
       - name: Keep the previous two releases flashable
         # Runs on lab builds too. Skipping it was a mistake with a live

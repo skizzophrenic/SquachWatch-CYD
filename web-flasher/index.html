@@ -690,6 +690,8 @@
   .tile-group{margin:12px 0 6px;font-family:'VT323', monospace;font-size:0.95rem;letter-spacing:0.08em;color:var(--vapor-pink)}
   .tile-group.lab{color:var(--vapor-yellow)}
   .lab-warn{margin:0 0 8px;font-size:13px;color:var(--vapor-yellow);opacity:.85}
+  .community-note{margin:0 0 8px;font-size:13px;color:var(--vapor-blue);opacity:.9}
+  .tile-owner{font-size:11px;color:var(--vapor-yellow);overflow-wrap:anywhere}
   .normal-toggle{margin:16px 0 4px;padding:7px 12px;background:transparent;color:var(--vapor-blue);border:1px dashed var(--vapor-blue);border-radius:6px;font-family:'VT323', monospace;font-size:1rem;letter-spacing:.06em;cursor:pointer}
   .normal-toggle:hover{color:#fff;border-color:#fff}
   .tile-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
@@ -817,10 +819,8 @@
       <optgroup label="ESP32-S3 BOARDS">
       <option value="./manifest-freenove-s3-40mhz.json" data-fast="./manifest-freenove-s3.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture (about 40 frames a second instead of 34); if lines show, flash again with it unticked.">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104 (BETA)</option>
       <option value="./manifest-freenove-s3-35.json">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
-      <option value="./manifest-crowpanel7.json">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build.">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS (BETA)</option>
       <option value="./manifest-meowkit.json" data-ocnote="The MeowKit runs its screen at its own full speed; there is no slower build." data-port="when the browser lists two ports, pick the CH340 one.">MeowKit-S3 &mdash; the Kickstarter MeowKit, joystick + A/B (BETA)</option>
-      <option value="./manifest-wio-tracker-l2-pro.json" data-ocnote="The L2 Pro display runs at 40 MHz.">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       </optgroup>
       <optgroup label="ESP32-C5 BOARDS">
       <option value="./manifest-nm-cyd-c5.json" data-ocnote="The C5 runs its panel at its own full speed; there is no slower build.">RockBase NM-CYD-C5 2.8&quot; &mdash; ESP32-C5, RISC-V (BETA)</option>
@@ -833,6 +833,12 @@
       </optgroup>
       <optgroup label="WATCHES">
       <option value="./manifest-twatch-s3.json">LilyGo T-Watch S3 / S3 Plus (BETA)</option>
+      </optgroup>
+      <!-- Boards added and tested by the people who own them; we do not have
+           one. data-owner is their GitHub name (tools/boards.json "owner"). -->
+      <optgroup label="COMMUNITY BOARDS">
+      <option value="./manifest-crowpanel7.json" data-owner="DH5DAX">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
+      <option value="./manifest-wio-tracker-l2-pro.json" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz.">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       </optgroup>
     </select>
       </div>
@@ -1690,7 +1696,10 @@
         //
         // One per board the release workflow's lab branch publishes. A
         // named lab run (the "label" input) puts its name in each one.
-        var labs = ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
+        // The site's manifest-lab-index.json lists every test build it
+        // carries (tools/boards.py lab-index); the fixed list is the fallback
+        // for a site deployed before that file existed.
+        var fallback = ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
          './manifest-lab-cyd-ili9341.json', './manifest-lab-cyd-ili9341-fast.json',
          './manifest-lab-rlphantom-r.json', './manifest-lab-freenove32.json',
          './manifest-lab-twatch-s3.json', './manifest-lab-freenove-s3.json', './manifest-lab-freenove-s3-35.json',
@@ -1698,16 +1707,22 @@
          './manifest-lab-cyd35-fast.json', './manifest-lab-nm-cyd-c5.json', './manifest-lab-marauder-v8.json',
          './manifest-lab-cyd35c-fast.json', './manifest-lab-sticks3.json',
          './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json', './manifest-lab-meowkit.json', './manifest-lab-wio-tracker-l2-pro.json',
-         './manifest-lab-tab5.json'].map(function (path) {
-          return fetch(path, { cache: 'no-store' })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (m) { return m ? { path: path, m: m } : null; })
-            .catch(function () { return null; /* not deployed; nothing to add */ });
-        });
+         './manifest-lab-tab5.json'];
+        var labs = fetch('./manifest-lab-index.json', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : fallback; })
+          .catch(function () { return fallback; })
+          .then(function (list) {
+            return Promise.all(list.map(function (path) {
+              return fetch(path, { cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (m) { return m ? { path: path, m: m } : null; })
+                .catch(function () { return null; /* not deployed; nothing to add */ });
+            }));
+          });
         // All at once, in this order, in a TEST BUILDS group at the TOP of
         // the list, so on this page they come first and the released builds
         // are the ones you have to go looking for.
-        Promise.all(labs).then(function (found) {
+        labs.then(function (found) {
           found = found.filter(Boolean);
           if (!found.length) return;
           var keep = select.options[select.selectedIndex];
@@ -2624,6 +2639,12 @@
       h.className = 'tile-group' + (lab ? ' lab' : '');
       h.textContent = label;
       target.appendChild(h);
+      if (label === 'COMMUNITY BOARDS') {
+        var cn = document.createElement('p');
+        cn.className = 'community-note';
+        cn.textContent = 'Added and tested by the people who own them. We don\u2019t have these boards, so their owners test each release; problems go to GitHub, where the owner is asked first.';
+        target.appendChild(cn);
+      }
       if (lab) {
         var w = document.createElement('p');
         w.className = 'lab-warn';
@@ -2652,6 +2673,7 @@
         b.dataset.optionIndex = String(optionIndex);
         var n = document.createElement('span'); n.className = 'tile-name'; n.textContent = p.name; b.appendChild(n);
         if (p.code) { var c = document.createElement('span'); c.className = 'tile-code'; c.textContent = p.code; b.appendChild(c); }
+        if (o.dataset.owner) { var ow = document.createElement('span'); ow.className = 'tile-owner'; ow.textContent = 'tested by ' + o.dataset.owner + ', not by us'; b.appendChild(ow); }
         if (p.tag) { var g = document.createElement('span'); g.className = 'tile-tag ' + p.tag.toLowerCase(); g.textContent = p.tag; b.appendChild(g); }
         b.addEventListener('click', function () {
           if (select.selectedIndex === optionIndex) return;
@@ -2680,7 +2702,8 @@
       if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
       // A board with two USB ports behind one plug says which to pick
       // (data-port), right above the button that asks.
-      picked.textContent = o ? ('Installing for: ' + nm + (o.dataset.port ? ' \u2014 ' + o.dataset.port : '')) : '';
+      picked.textContent = o ? ('Installing for: ' + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
+                                (o.dataset.port ? ' \u2014 ' + o.dataset.port : '')) : '';
     }
   }
 

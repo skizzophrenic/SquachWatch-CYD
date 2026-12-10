@@ -238,6 +238,52 @@ with the crash on it. Those are the things to put in a bug report.
   The same goes for `marauder-v8` and `tab5`.
 - **One `pio run` at a time.** Two builds running at once can wipe
   each other's `.pio/build` folders.
+- **CI builds every board.** Each board in `tools/boards.json` builds on
+  its own runner, all at once, on every push and pull request. Build the
+  board you are working on locally; CI covers the rest.
+- **What to flash before a release:** `python tools/boards.py touched`
+  lists the boards that changed since the last release, and one board
+  per chip if shared code changed.
+
+### Adding a board
+
+1. An `[env:<name>]` in `platformio.ini`.
+2. One entry in `tools/boards.json`: chip, platform, flash size, and
+   `"status": "release"` to publish it or `"compile"` to only build it
+   in CI. The file's `_readme` explains each field.
+3. For a released board, also:
+   - `web-flasher/manifest-<name>.json`, its four files and offsets
+     (copy a board with the same chip);
+   - its `<option>` in `web-flasher/index.html`;
+   - its name in `BOARDS` in `tools/install-counter/worker.js`, and the
+     counter redeployed (see its README).
+
+`python tools/boards.py check` says what is missing, and CI runs it.
+The release builds, signs, attaches and publishes the board from that
+entry; the release workflow itself needs no edit.
+
+### Community boards
+
+A board the maintainer does not own is a **community board**: its
+`boards.json` entry has `"owner": "<GitHub name>"`, the person who added it
+and tests it. Its `<option>` goes under the COMMUNITY BOARDS group in
+`web-flasher/index.html` with `data-owner="<same name>"`, and the flasher
+says "tested by <owner>, not by us".
+
+- **Never holds a release up.** A community board is always optional: if
+  it fails to build, it comes off that release's page and the rest ships.
+- **The owner tests it.** CI builds a test image of the board a pull
+  request is about (artifact `firmware-<env>`, written at 0x0, steps on
+  the run's Summary page). The pull request template asks for a photo or
+  clip, the start of the serial log, and what was tested.
+- **Shared code is the maintainer's to test.** The pull request's Build run
+  lists which bench boards to flash before merging (`boards.py touched`).
+- **Hidden for its first release.** A new board gets `"stage": "lab"`: it
+  ships, but the flasher offers it only under `?lab=1` until its owner has
+  flashed it from the page and confirmed. Then the `stage` line comes out.
+- **When nobody looks after it.** If its owner does not answer bug reports
+  for a release or two, set its `status` to `compile`: still built, off the
+  flasher, nothing deleted. It goes back when someone tests it again.
 
 ## Next steps
 

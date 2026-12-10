@@ -39,6 +39,27 @@ jobs:
     with:
       set: ci
 
+  # On a pull request: which of the maintainer's own boards to flash before
+  # merging. A change to one board's own files is that board's owner's to
+  # test (the test image above); a change to shared code reaches every
+  # board, so one board of each chip on the bench gets it first. Written to
+  # the run's Summary page.
+  flash-list:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Boards to flash before merging
+        run: |
+          {
+            echo "### Before merging: boards to flash"
+            echo '```'
+            python3 tools/boards.py touched HEAD^1
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   tests:
     # The decoders are pure arithmetic over byte buffers, so they run on a
     # desktop with no board and no display. Worth a job of their own: the
