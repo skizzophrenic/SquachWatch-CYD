@@ -472,9 +472,11 @@ void uiMeshPhraseDemo(uint8_t mode) {
 uint8_t uiMeshPhraseStopRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
     uint8_t n = 0;
     auto add = [&](const Rect& r) { if (r.w > 0 && r.h > 0 && n < cap) { rx[n] = r.x; ry[n] = r.y; rw[n] = r.w; rh[n] = r.h; n++; } };
-    add(s_showRow);
-    for (uint8_t i = 0; i < 26; i++) if (s_letterOn[i]) add(s_letterRect[i]);
-    for (uint8_t i = 0; i < s_wordN && i < 18; i++) add(s_wordRect[i]);
+    if (s_mode == Mode::SHOW) add(s_showRow);
+    if (s_mode == Mode::PICK) {
+        for (uint8_t i = 0; i < 26; i++) if (s_letterOn[i]) add(s_letterRect[i]);
+        for (uint8_t i = 0; i < s_wordN && i < 18; i++) add(s_wordRect[i]);
+    }
     for (uint8_t i = 0; i < 3; i++) if (s_btnOn[i]) add(s_btn[i]);
     return n;
 }

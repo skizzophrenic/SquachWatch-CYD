@@ -1,5 +1,8 @@
 // SquachWatch-CYD — HUNT MODE screen implementation
 #include "ui_hunt.h"
+#if defined(CORES3)
+#include "cores3_board.h"
+#endif
 #include "theme.h"
 #include "privacy.h"
 #include "squachy.h"
@@ -228,6 +231,18 @@ void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     int textBlockH = tiny ? 26 : Theme::large() ? 52 : 36;
 #endif
     int gaugeTop = labelY + t.fontHeight() + 4;
+#if defined(CORES3)
+    const int heading = CoreS3::magneticHeading(now);
+    char compass[28] = "MAG  --";
+    if (heading >= 0) {
+        static const char* const points[] = {"N","NE","E","SE","S","SW","W","NW"};
+        snprintf(compass, sizeof compass, "MAG  %03d deg  %s", heading, points[((heading + 22) / 45) % 8]);
+    }
+    t.setTextColor(Theme::WHITE, Theme::BG);
+    t.setCursor((w - t.textWidth(compass)) / 2, gaugeTop);
+    t.print(compass);
+    gaugeTop += t.fontHeight() + 3;
+#endif
     int gaugeBottom = bodyBottom - textBlockH;
     int r = gaugeBottom - gaugeTop;
     int maxRw = (colW - 40) / 2;

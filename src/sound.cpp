@@ -36,6 +36,8 @@
 #include "clock.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
+#elif defined(CORES3)
+#include "cores3_board.h"
 #endif
 
 namespace Sound {
@@ -58,6 +60,10 @@ static const int PIN_AMP = -1;
 static const int PIN_MCK = -1, PIN_BCK = 41, PIN_WS = 43, PIN_DOUT = 42;
 static const int PIN_AMP = -1;
 #pragma GCC diagnostic ignored "-Wunused-function"
+#elif defined(CORES3)
+static const int PIN_MCK = -1, PIN_BCK = 34, PIN_WS = 33, PIN_DOUT = 13;
+static const int PIN_AMP = -1;
+#define SOUND_NO_CODEC 1   // AW88298 setup is part of amp enable
 #elif defined(WIO_TRACKER_L2_PRO)
 static const int PIN_MCK = 10, PIN_BCK = 11, PIN_WS = 12, PIN_DOUT = 16;
 static const int PIN_AMP = -1;
@@ -312,6 +318,8 @@ static void amp(bool on) {
     Wire.write(0x11); Wire.write(v);
     Wire.endTransmission();
 }
+#elif defined(CORES3)
+static void amp(bool on) { CoreS3::speakerPower(on); }
 #elif defined(MEOWKIT)
 // The expander's IO3, over I2C (meowkit_board.cpp keeps its output byte).
 static void amp(bool on) { MeowKit::amp(on); }
