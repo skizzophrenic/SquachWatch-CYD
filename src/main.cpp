@@ -596,7 +596,11 @@ static void drawCrashCard(TFT_eSPI& t) {
 #define BL_PIN_ORIG 21
 #define BL_PIN_CAP  27
 #define BL_PIN_AWOK 32
-#if defined(SQW_SMALL)
+#if defined(XIAOZHI_CUBE)
+#define BL_PIN_S3   13   // the cube's backlight
+#elif defined(XIAOZHI_ZHENGCHEN)
+#define BL_PIN_S3   20   // zhengchen's backlight
+#elif defined(SQW_SMALL)
 #define BL_PIN_S3   38   // the StickS3's and the Cardputer ADV's
 #elif defined(FREENOVE_S3_35)
 #define BL_PIN_S3   41   // the Freenove 3.5"'s, through a BSS138 (HIGH is on)
@@ -1380,7 +1384,8 @@ static const int      STICK_KEY1 = 11, STICK_KEY2 = 12;
 // T-Deck's ball, the MeowKit's stick): 1 up, 2 down, 3 left, 4 right. The
 // cursor then goes to the stop that way on the screen (stickDirStop), not
 // the next one in reading order: up from MODE is the box above it, not LOG.
-struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; uint8_t dir; };
+struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; uint8_t dir;
+                   bool nextLong, prevLong; };  // cube VOL hold >600ms (alert bubble like/dislike)
 [[maybe_unused]] static const char* const STICK_DIR_NAME[5] = { "-", "up", "down", "left", "right" };
 #if SQW_DEVTOOLS
 // Dev builds only: keys typed on the serial console (KEY NEXT / PREV / HOME /
@@ -1865,6 +1870,52 @@ static SmallKeys smallKeysRead() {
     if (tdeckPocketBall(s_tbPress, s_tbPressAt, now)) { s_tbAccV = s_tbAccH = 0; return SmallKeys{}; }
 #endif
     k.press = s_tbPress && !s_tbPressShowOnly;
+    return k;
+}
+#elif defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+// The cube and zhengchen: three keys. BOOT presses where the cursor is
+// (held past STICK_HOLD_MS it goes home, the StickS3 KEY2 gesture); VOL+
+// and VOL- step the cursor, once on the press edge, then auto-repeat
+// 420 -> 110 ms. A hold past STICK_HOLD_MS also reports nextLong/prevLong:
+// the alert bubble reads it (VOL+ like, VOL- dislike). The two boards
+// differ only in the VOL pins — passed by the env because the shared
+// default VOL+ (40) is TFT_DC on zhengchen — and the backlight pin above.
+#ifndef CUBE_KEY_BOOT
+#define CUBE_KEY_BOOT 0
+#endif
+#ifndef CUBE_KEY_UP
+#define CUBE_KEY_UP 40
+#endif
+#ifndef CUBE_KEY_DN
+#define CUBE_KEY_DN 39
+#endif
+static bool     s_cubeBootWas = false, s_cubeBootLong = false;
+static bool     s_cubeUpWas = false, s_cubeDnWas = false;
+static uint32_t s_cubeBootAt = 0, s_cubeUpAt = 0, s_cubeDnAt = 0;
+static uint32_t s_cubeUpRepeat = 0, s_cubeDnRepeat = 0;
+static bool     s_cubeUpLong = false, s_cubeDnLong = false;
+static SmallKeys smallKeysRead() {
+    SmallKeys k = {};
+    const uint32_t now = millis();
+    const bool boot = digitalRead(CUBE_KEY_BOOT) == LOW;
+    if (boot && !s_cubeBootWas) { s_cubeBootAt = now; s_cubeBootLong = false; }
+    if (boot && !s_cubeBootLong && now - s_cubeBootAt > STICK_HOLD_MS) { s_cubeBootLong = true; k.home = true; }
+    s_cubeBootWas = boot;
+    k.press = boot;
+    const bool up = digitalRead(CUBE_KEY_UP) == LOW;
+    const bool dn = digitalRead(CUBE_KEY_DN) == LOW;
+    if (up) {
+        if (!s_cubeUpWas) { k.next = true; s_cubeUpAt = now; s_cubeUpLong = false; s_cubeUpRepeat = now + 420; }
+        else if (!s_cubeUpLong && now - s_cubeUpAt > STICK_HOLD_MS) { k.nextLong = true; s_cubeUpLong = true; }
+        else if ((int32_t)(now - s_cubeUpRepeat) >= 0) { k.next = true; s_cubeUpRepeat = now + 110; }
+    }
+    if (dn) {
+        if (!s_cubeDnWas) { k.prev = true; s_cubeDnAt = now; s_cubeDnLong = false; s_cubeDnRepeat = now + 420; }
+        else if (!s_cubeDnLong && now - s_cubeDnAt > STICK_HOLD_MS) { k.prevLong = true; s_cubeDnLong = true; }
+        else if ((int32_t)(now - s_cubeDnRepeat) >= 0) { k.prev = true; s_cubeDnRepeat = now + 110; }
+    }
+    s_cubeUpWas = up;
+    s_cubeDnWas = dn;
     return k;
 }
 #else
@@ -6840,7 +6891,7 @@ void setup() {
 #if SQW_BOOT_POWEROFF
     powerDiaryBoot();
 #endif
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if (defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)) && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
     // Native USB: with nothing reading the port, every print would otherwise
     // wait its full timeout for a host, and after the chatty first-boot
     // calibration the loop crawled so slowly the screen looked frozen black.
@@ -7039,6 +7090,10 @@ void setup() {
 #if defined(STICKS3)
     pinMode(STICK_KEY1, INPUT_PULLUP);
     pinMode(STICK_KEY2, INPUT_PULLUP);
+#elif defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+    pinMode(CUBE_KEY_BOOT, INPUT_PULLUP);
+    pinMode(CUBE_KEY_UP, INPUT_PULLUP);
+    pinMode(CUBE_KEY_DN, INPUT_PULLUP);
 #endif
     // Its colours were looked at on the bench, and the check's own buttons
     // sit below the bottom of a 135-row screen.
@@ -7395,6 +7450,16 @@ void setup() {
 #if defined(CARDPUTER_ADV)
     Serial.printf("Cardputer ADV -- no touch panel; keyboard %s.\n", cardKeysBegin() ? "answered" : "DID NOT ANSWER");
     Sound::begin();   // the ES8311 is on the keyboard's bus
+#elif defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+    // CUBE_KEY_* are defined with the keys branch above; both boards are
+    // no-touch by construction, and Wire was never begun for an IMU here.
+    Serial.printf("%s -- no touch panel; BOOT on GPIO%d, VOL+ %d, VOL- %d.\n",
+#if defined(XIAOZHI_CUBE)
+                  "Xiaozhi cube 1.54",
+#else
+                  "Zhengchen",
+#endif
+                  CUBE_KEY_BOOT, CUBE_KEY_UP, CUBE_KEY_DN);
 #else
     Serial.println("StickS3 -- no touch panel; buttons on GPIO11 and GPIO12.");
 #endif
@@ -8075,7 +8140,7 @@ void consoleFrameShot() {
     if (!frameBufferOk || frame.getColorDepth() != 8 || !frame.getPointer()) { Serial.println("[sense] shot: no 8-bit frame"); return; }
     const uint8_t* px = (const uint8_t*)frame.getPointer();
     const int w = frame.width(), h = frame.height();
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if (defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)) && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
     // Native USB drops what the host has not read yet (setup()); a shot is
     // only ever asked for by a host that is reading, so it may wait for it.
     Serial.setTxTimeoutMs(250);
@@ -8096,7 +8161,7 @@ void consoleFrameShot() {
     }
     free(line);
     Serial.println("#SHOT END");
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if (defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)) && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
     Serial.flush();
     Serial.setTxTimeoutMs(0);
 #endif
@@ -13482,6 +13547,10 @@ void loop() {
             info.boardName = "StickS3 LAB";
 #elif defined(CARDPUTER_ADV)
             info.boardName = "Cardputer ADV LAB";
+#elif defined(XIAOZHI_CUBE)
+            info.boardName = "xiaozhi-cube-154 LAB";
+#elif defined(XIAOZHI_ZHENGCHEN)
+            info.boardName = "zhengchen-154 LAB";
 #elif defined(WIO_TRACKER_L2_PRO)
             info.boardName = "Wio Tracker L2 Pro";
 #elif defined(TDECK_PLUS)
