@@ -6776,24 +6776,24 @@ static void tab5RadioProgress(uint32_t done, uint32_t total) {
     s_radioPctAt = now;
     char l[40];
     snprintf(l, sizeof l, "%lu of %lu KB", (unsigned long)(done / 1024), (unsigned long)(total / 1024));
-    tab5RadioScreen("UPDATING RADIO", "Writing the radio's firmware.", "Keep the Tab5 plugged in.", l,
+    tab5RadioScreen("UPDATING RADIO", "Writing the radio's firmware.", "Keep the " TAB5_NAME " plugged in.", l,
                     nullptr, nullptr, (int)(done * 100 / total));
 }
 
 static void tab5RadioUpdatePrompt(bool forSensing = false) {
     if (!Tab5Radio::needsUpdate()) return;
     if (Tab5Radio::updateTries() >= 2) {
-        Serial.println("[c6] radio update tried twice without a hello; not offering again (docs/TAB5.md)");
+        Serial.println("[c6] radio update tried twice without a hello; not offering again (" TAB5_DOCS ")");
         tab5RadioScreen("RADIO UPDATE", "The radio update did not take, twice.", "SquachWatch runs without WiFi and",
-                        "Bluetooth. See docs/TAB5.md for help.", nullptr, "OK", -1);
+                        "Bluetooth. See " TAB5_DOCS " for help.", nullptr, "OK", -1);
         tab5RadioWaitTap();
         return;
     }
     if (forSensing)
-        tab5RadioScreen("RADIO UPDATE", "HUMAN SENSING needs newer firmware on", "this Tab5's radio. One update, about a",
-                        "minute, then the Tab5 restarts.", "LATER", "UPDATE", -1);
+        tab5RadioScreen("RADIO UPDATE", "HUMAN SENSING needs newer firmware on", "this " TAB5_NAME "'s radio. One update, about a",
+                        "minute, then the " TAB5_NAME " restarts.", "LATER", "UPDATE", -1);
     else
-        tab5RadioScreen("RADIO UPDATE", "This Tab5's radio still runs its", "factory firmware. One update, about a",
+        tab5RadioScreen("RADIO UPDATE", "This " TAB5_NAME "'s radio still runs its", "factory firmware. One update, about a",
                         "minute, and it hears WiFi and Bluetooth.", "LATER", "UPDATE", -1);
     if (tab5RadioWaitTap() != 1) {
         Serial.println(forSensing ? "[c6] sensing radio update: LATER" : "[c6] radio update: LATER; booting with the radio off");
@@ -6840,7 +6840,7 @@ void setup() {
 #if SQW_BOOT_POWEROFF
     powerDiaryBoot();
 #endif
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if defined(SQW_S3) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WAVESHARE_C5)
     // Native USB: with nothing reading the port, every print would otherwise
     // wait its full timeout for a host, and after the chatty first-boot
     // calibration the loop crawled so slowly the screen looked frozen black.
@@ -7336,8 +7336,13 @@ void setup() {
     // The ST7123's own touch, through M5GFX, which brought it up with the
     // panel in tft.init().
     usingCapTouch = Tab5Panel::up() && Tab5Panel::hasTouch();
+#if defined(CROWPANEL_P4)
+    Serial.println(usingCapTouch ? "CrowPanel P4 -- GT911 touch."
+                                 : "CrowPanel P4 -- no touch controller; no touch.");
+#else
     Serial.println(usingCapTouch ? "Tab5 -- ST7123 touch through M5GFX."
                                  : "Tab5 -- no touch controller; no touch.");
+#endif
     // Spelled out, because a brownout here looked like a lock-up on the
     // console until the reset reason was read (2026-10-19).
     Serial.printf("[power] boot: %s (esp_reset_reason %d)\n", resetReasonName(), (int)esp_reset_reason());
@@ -7584,7 +7589,7 @@ void setup() {
     // can still run it.
     Serial.println("Touch: the panel reports pixels; no calibration needed.");
 #endif
-#if defined(TAB5)
+#if defined(TAB5) && !defined(CROWPANEL_P4)
     if (!Settings::tab5Checked()) runTab5ScreenCheck(false);
 #endif
 
@@ -8075,7 +8080,7 @@ void consoleFrameShot() {
     if (!frameBufferOk || frame.getColorDepth() != 8 || !frame.getPointer()) { Serial.println("[sense] shot: no 8-bit frame"); return; }
     const uint8_t* px = (const uint8_t*)frame.getPointer();
     const int w = frame.width(), h = frame.height();
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if defined(SQW_S3) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WAVESHARE_C5)
     // Native USB drops what the host has not read yet (setup()); a shot is
     // only ever asked for by a host that is reading, so it may wait for it.
     Serial.setTxTimeoutMs(250);
@@ -8096,7 +8101,7 @@ void consoleFrameShot() {
     }
     free(line);
     Serial.println("#SHOT END");
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if defined(SQW_S3) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WAVESHARE_C5)
     Serial.flush();
     Serial.setTxTimeoutMs(0);
 #endif
@@ -13475,7 +13480,7 @@ void loop() {
 #if defined(CROWPANEL7)
             info.boardName = "CrowPanel 7";
 #elif defined(TAB5)
-            info.boardName = "Tab5 LAB";
+            info.boardName = TAB5_NAME " LAB";
 #elif defined(TOUCH_ON_DISPLAY_BUS)
             info.boardName = "AWOK";
 #elif defined(STICKS3)
