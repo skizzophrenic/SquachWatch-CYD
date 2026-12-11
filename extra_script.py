@@ -111,7 +111,11 @@ elif env["PIOENV"] == "tab5":
 
 
 # ---------------------------------------------------------------------------
-# TFT_eSPI, ESP32-C5. Only for the nm-cyd-c5 environment.
+# TFT_eSPI, ESP32-C5.
+#
+# The C5 processor port originated with the NM-CYD-C5 work and is
+# shared by the following environments:
+# NM-CYD-C5, Marauder V8, Waveshare C5 and ZLX-ESP32-2.
 #
 # TFT_eSPI 2.5.43 is upstream's newest release (March 2024) and has no C5
 # branch, so it falls through to the plain-Xtensa processor and dies on
@@ -177,7 +181,7 @@ def patch_tft_espi_for_c5(env):
         print("TFT_eSPI: added ESP32-C5 branch to %s" % fname)
 
 
-if env["PIOENV"] in ("nm-cyd-c5", "marauder-v8", "waveshare-c5-28", "ws-c5-35", "ws-c5-35-gps"):
+if env["PIOENV"] in ("nm-cyd-c5", "marauder-v8", "waveshare-c5-28", "ws-c5-35", "ws-c5-35-gps", "zlx-esp32-2"):
     patch_tft_espi_for_c5(env)
 
 
