@@ -86,13 +86,28 @@ pocket/charge behaviour.
 
 ## Builds (compile proof, 2026-12-11, this tree)
 
+Reproducible protocol (raw logs live as card artifacts, not in git):
+
+```sh
+pio run -e xiaozhi-cube-154
+pio run -e zhengchen-154
+pio run -e cyd
+make -C test -j4
+```
+
 | Env | Result | RAM | Flash used / slot | `firmware.bin` |
 |---|---|---|---|---|
-| `xiaozhi-cube-154` | SUCCESS | 94100 / 327680 (28.7%) | 1779381 / 4194304 (42.4%) | 1779744 B |
-| `zhengchen-154` | SUCCESS | 93220 / 327680 (28.4%) | 1770285 / 4194304 (42.2%) | 1770656 B |
-| `cyd` (regression) | SUCCESS | 97704 / 327680 (29.8%) | 1865961 / 1966080 (94.9%) | 1872256 B |
+| `xiaozhi-cube-154` | SUCCESS | 94100 / 327680 (28.7%) | 1779365 / 4194304 (42.4%) | 1779728 B |
+| `zhengchen-154` | SUCCESS | 93220 / 327680 (28.4%) | 1770269 / 4194304 (42.2%) | 1770640 B |
+| `cyd` (regression) | SUCCESS | 97704 / 327680 (29.8%) | 1865945 / 1966080 (94.9%) | 1872240 B |
 
-`make -C test -j4`: all passed.
+`make -C test -j4`: exit 0, "all passed", 2380 lines matching ` ok`.
+
+Note: `firmware.bin` sizes are **not byte-reproducible across days** —
+`src/clock.cpp` embeds `__DATE__`, so rebuilds of the same commit on a
+different date differ by a few bytes (observed −16 B). Treat the sizes
+above as this run's measurement, not a checksum; do not use a bin
+sha256 as build proof.
 
 One bug found by the zhengchen build and fixed here:
 `Serial.setTxTimeoutMs()` exists only on the native-USB Serial class.
