@@ -1,0 +1,3837 @@
+make: Entering directory '/run/media/al/ARCHIVE/code/PotsWatch-CYD/.worktrees/t_a6451f9f/test'
+../src/settings.cpp:78:20: warning: ‘Settings::s_deskFullVisit’ defined but not used [-Wunused-variable]
+   78 | static bool        s_deskFullVisit = false;   // one visitor: the whole visit, not a chat
+      |                    ^~~~~~~~~~~~~~~
+../src/settings.cpp:77:20: warning: ‘Settings::s_deskCrowd’ defined but not used [-Wunused-variable]
+   77 | static uint8_t     s_deskCrowd     = 1;       // the desk's own HOW MANY
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:76:20: warning: ‘Settings::s_deskSquad’ defined but not used [-Wunused-variable]
+   76 | static bool        s_deskSquad     = false;   // the squad on the desk clock as well
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:75:20: warning: ‘Settings::s_meshCrowd’ defined but not used [-Wunused-variable]
+   75 | static uint8_t     s_meshCrowd = 1;   // how many on screen at once, 1..CROWD_MAX; 0 = NONE
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:78:20: warning: ‘Settings::s_deskFullVisit’ defined but not used [-Wunused-variable]
+   78 | static bool        s_deskFullVisit = false;   // one visitor: the whole visit, not a chat
+      |                    ^~~~~~~~~~~~~~~
+../src/settings.cpp:77:20: warning: ‘Settings::s_deskCrowd’ defined but not used [-Wunused-variable]
+   77 | static uint8_t     s_deskCrowd     = 1;       // the desk's own HOW MANY
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:76:20: warning: ‘Settings::s_deskSquad’ defined but not used [-Wunused-variable]
+   76 | static bool        s_deskSquad     = false;   // the squad on the desk clock as well
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:75:20: warning: ‘Settings::s_meshCrowd’ defined but not used [-Wunused-variable]
+   75 | static uint8_t     s_meshCrowd = 1;   // how many on screen at once, 1..CROWD_MAX; 0 = NONE
+      |                    ^~~~~~~~~~~
+../src/sd_row.cpp: In function ‘int SdRow::line(char*, size_t, const Detection&, uint32_t, uint32_t, const Gnss::Fix*, bool, uint32_t)’:
+../src/sd_row.cpp:54:48: warning: ‘%02d’ directive output may be truncated writing between 2 and 11 bytes into a region of size between 0 and 16 [-Wformat-truncation=]
+   54 |         snprintf(when, sizeof when, "%04d-%02d-%02dT%02d:%02d:%02dZ",
+      |                                                ^~~~
+../src/sd_row.cpp:54:17: note: ‘snprintf’ output between 21 and 73 bytes into a destination of size 24
+   54 |         snprintf(when, sizeof when, "%04d-%02d-%02dT%02d:%02d:%02dZ",
+      |         ~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                  tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+      |                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                  tm.tm_hour, tm.tm_min, tm.tm_sec);
+      |                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../src/settings.cpp:78:20: warning: ‘Settings::s_deskFullVisit’ defined but not used [-Wunused-variable]
+   78 | static bool        s_deskFullVisit = false;   // one visitor: the whole visit, not a chat
+      |                    ^~~~~~~~~~~~~~~
+../src/settings.cpp:77:20: warning: ‘Settings::s_deskCrowd’ defined but not used [-Wunused-variable]
+   77 | static uint8_t     s_deskCrowd     = 1;       // the desk's own HOW MANY
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:76:20: warning: ‘Settings::s_deskSquad’ defined but not used [-Wunused-variable]
+   76 | static bool        s_deskSquad     = false;   // the squad on the desk clock as well
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:75:20: warning: ‘Settings::s_meshCrowd’ defined but not used [-Wunused-variable]
+   75 | static uint8_t     s_meshCrowd = 1;   // how many on screen at once, 1..CROWD_MAX; 0 = NONE
+      |                    ^~~~~~~~~~~
+../src/lora_enrich.cpp: In function ‘Lora::Enrich::Answer Lora::Enrich::parseOgn(const char*, size_t, int, Record&)’:
+../src/lora_enrich.cpp:254:65: warning: ‘%s’ directive output may be truncated writing up to 23 bytes into a region of size 16 [-Wformat-truncation=]
+  254 |     if (reg[0] || cn[0]) snprintf(out.extra, sizeof out.extra, "%s%s%s", reg, (reg[0] && cn[0]) ? " " : "", cn);
+      |                                                                 ^~       ~~~
+../src/lora_enrich.cpp:254:34: note: ‘snprintf’ output between 1 and 32 bytes into a destination of size 16
+  254 |     if (reg[0] || cn[0]) snprintf(out.extra, sizeof out.extra, "%s%s%s", reg, (reg[0] && cn[0]) ? " " : "", cn);
+      |                          ~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../src/lora_ident.cpp: In function ‘bool Lora::Ident::grid(int32_t, int32_t, char*, size_t)’:
+../src/lora_ident.cpp:61:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+   61 |     if (la < 0) la = 0; if (la > 1799999999ll) la = 1799999999ll;
+      |     ^~
+../src/lora_ident.cpp:61:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+   61 |     if (la < 0) la = 0; if (la > 1799999999ll) la = 1799999999ll;
+      |                         ^~
+../src/lora_ident.cpp:62:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+   62 |     if (lo < 0) lo = 0; if (lo > 3599999999ll) lo = 3599999999ll;
+      |     ^~
+../src/lora_ident.cpp:62:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+   62 |     if (lo < 0) lo = 0; if (lo > 3599999999ll) lo = 3599999999ll;
+      |                         ^~
+../src/lora_enrich.cpp: In function ‘Lora::Enrich::Answer Lora::Enrich::parseOgn(const char*, size_t, int, Record&)’:
+../src/lora_enrich.cpp:254:65: warning: ‘%s’ directive output may be truncated writing up to 23 bytes into a region of size 16 [-Wformat-truncation=]
+  254 |     if (reg[0] || cn[0]) snprintf(out.extra, sizeof out.extra, "%s%s%s", reg, (reg[0] && cn[0]) ? " " : "", cn);
+      |                                                                 ^~       ~~~
+../src/lora_enrich.cpp:254:34: note: ‘snprintf’ output between 1 and 32 bytes into a destination of size 16
+  254 |     if (reg[0] || cn[0]) snprintf(out.extra, sizeof out.extra, "%s%s%s", reg, (reg[0] && cn[0]) ? " " : "", cn);
+      |                          ~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../src/settings.cpp:78:20: warning: ‘Settings::s_deskFullVisit’ defined but not used [-Wunused-variable]
+   78 | static bool        s_deskFullVisit = false;   // one visitor: the whole visit, not a chat
+      |                    ^~~~~~~~~~~~~~~
+../src/settings.cpp:77:20: warning: ‘Settings::s_deskCrowd’ defined but not used [-Wunused-variable]
+   77 | static uint8_t     s_deskCrowd     = 1;       // the desk's own HOW MANY
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:76:20: warning: ‘Settings::s_deskSquad’ defined but not used [-Wunused-variable]
+   76 | static bool        s_deskSquad     = false;   // the squad on the desk clock as well
+      |                    ^~~~~~~~~~~
+../src/settings.cpp:75:20: warning: ‘Settings::s_meshCrowd’ defined but not used [-Wunused-variable]
+   75 | static uint8_t     s_meshCrowd = 1;   // how many on screen at once, 1..CROWD_MAX; 0 = NONE
+      |                    ^~~~~~~~~~~
+mesh_appearance_test.cpp: In function ‘int main()’:
+mesh_appearance_test.cpp:10:48: warning: missing initializer for member ‘SquachMesh::Peer::aura’ [-Wmissing-field-initializers]
+   10 |     SquachMesh::Peer me = { 2, 3, 1, false, "" };
+      |                                                ^
+mesh_appearance_test.cpp:10:48: warning: missing initializer for member ‘SquachMesh::Peer::phone’ [-Wmissing-field-initializers]
+mesh_appearance_test.cpp:10:48: warning: missing initializer for member ‘SquachMesh::Peer::id’ [-Wmissing-field-initializers]
+mesh_primary_transport_test.cpp: In function ‘int main()’:
+mesh_primary_transport_test.cpp:54:43: warning: missing initializer for member ‘SquachMesh::Peer::aura’ [-Wmissing-field-initializers]
+   54 |     SquachMesh::Peer me{2, 4, 1, false, ""}, decoded{};
+      |                                           ^
+mesh_primary_transport_test.cpp:54:43: warning: missing initializer for member ‘SquachMesh::Peer::phone’ [-Wmissing-field-initializers]
+mesh_primary_transport_test.cpp:54:43: warning: missing initializer for member ‘SquachMesh::Peer::id’ [-Wmissing-field-initializers]
+mesh_visit_appearance_test.cpp: In function ‘int main()’:
+mesh_visit_appearance_test.cpp:10:53: warning: missing initializer for member ‘SquachMesh::Peer::aura’ [-Wmissing-field-initializers]
+   10 |     SquachMesh::Peer hosting = { 1, 2, 0, false, "" };
+      |                                                     ^
+mesh_visit_appearance_test.cpp:10:53: warning: missing initializer for member ‘SquachMesh::Peer::phone’ [-Wmissing-field-initializers]
+mesh_visit_appearance_test.cpp:10:53: warning: missing initializer for member ‘SquachMesh::Peer::id’ [-Wmissing-field-initializers]
+
+Basic ID (message type 0)
+  decoded                                              ok
+  haveBasic set                                        ok
+  serial                                               ok
+  UAType is the LOW nibble of byte 1                   ok
+  named QUAD                                           ok
+
+Location (message type 1)
+  decoded                                              ok
+  haveLoc set                                          ok
+  latitude                                             ok (40.71280 vs 40.71280)
+  longitude (negative, sign preserved)                 ok (-74.00600 vs -74.00600)
+  altitude, offset by 1000m                            ok (120.00000 vs 120.00000)
+
+System (message type 4) — the operator
+  decoded                                              ok
+  haveOperator set                                     ok
+  operator latitude                                    ok (40.75800 vs 40.75800)
+  operator longitude                                   ok (-73.98550 vs -73.98550)
+
+Accumulation across adverts
+  basic survived two later merges                      ok
+  location survived                                    ok
+  all three parts held at once                         ok
+  aircraft and operator are different places           ok
+
+Malformed input
+  null buffer                                          ok
+  AD length running past the buffer                    ok
+  all zeros                                            ok
+  claims Remote ID but the message is short            ok
+  wrong application code                               ok
+  nothing written by any reject                        ok
+
+Zero coordinates are not a fix
+  0,0 refused — it is a real place off Africa        ok
+
+present(): the only place a real drone puts it
+  a bare Remote ID advert is Remote ID                 ok
+  with a Flags structure first, too                    ok
+  a UUID list naming 0xFFFA is not                     ok
+  other service data is not                            ok
+
+mergeBeacon(): the WiFi Beacon form
+  found past the SSID element                          ok
+  serial from the pack's Basic ID                      ok
+  location from the pack's second message              ok (51.50000 vs 51.50000)
+  a pack claiming nine messages reads only the two it holds ok
+  an element cut short by the frame is refused         ok
+  another vendor's element is not                      ok
+
+all passed
+
+iBeacon
+  textbook advert matches                              ok
+  major reads 10 big-endian                            ok
+  minor reads 42 big-endian                            ok
+
+Near misses
+  wrong company ID low byte                            ok
+  wrong company ID high byte                           ok
+  wrong beacon type byte                               ok
+  wrong inner length byte                              ok
+  24 bytes — one short                               ok
+  4 bytes — header only                              ok
+  empty                                                ok
+  null                                                 ok
+
+Other Apple adverts must not match
+  continuity advert (AirPods and friends)              ok
+  Find My advert                                       ok
+  nearby-info advert                                   ok
+
+all passed
+
+Every OUI row is well formed
+  3 locally-administered rows, none graded above LOW   ok
+  no duplicate prefixes                                ok
+  every row has a label that fits Detection::vendor    ok
+  no row matches to UNKNOWN                            ok
+
+lookupOui hands back the row's own grade
+  Flock Safety's own block is FLOCK                    ok
+  ...and graded HIGH                                   ok
+  a generic Espressif block is no longer FLOCK         ok
+  ...nor is the one this board's own C3/S3 chips use   ok
+  ShotSpotter's own block is a gunshot sensor          ok
+  WatchGuard VIDEO is a body cam                       ok
+  ...and WatchGuard Technologies, the firewall maker, is not ok
+  Skydio is a drone                                    ok
+  the HC-05 maker's real block is a skimmer            ok
+  Ring's own block is RING                             ok
+  ...and graded HIGH                                   ok
+  Amazon's umbrella block is RING                      ok
+  ...and graded MED                                    ok
+
+A miss leaves the caller's value alone
+  no match returns UNKNOWN                             ok
+  ...and does not touch conf                           ok
+  null mac is safe                                     ok
+  the one-argument form still compiles and works       ok
+
+Sonos is not a licence plate reader
+  00:0E:58 is Sonos, never ALPR                        ok
+
+An ESP32 is not a camera
+  Espressif's BC:DD:C2 is not a camera                 ok
+  Arlo Technology's own FC:9C:98 is a camera           ok
+  ...and graded HIGH                                   ok
+  Arlo's 48:62:64 is a camera                          ok
+  Arlo's A4:11:62 is a camera                          ok
+  no Espressif block matches any signature (0 did)     ok
+
+Flock-You's additions (issue #15)
+  a Liteon block from the field list is FLOCK          ok
+  ...graded LOW                                        ok
+  Atheros's firmware-default block is FLOCK            ok
+  ...graded LOW                                        ok
+  Samsung's 48:27:EA is left out                       ok
+  a bare Flock network is FLOCK                        ok
+
+Dashcam and hidden-camera hotspots (2026-11-20)
+  VIOFO_A139_1234 is a camera                          ok
+  ...labelled Viofo                                    ok
+  BlackVue770X-ABC123                                  ok
+  70mai_d06_1234                                       ok
+  Thinkware_68 (any case)                              ok
+  NEXTBASE 312GW 123 (with the space)                  ok
+  ...but NEXTBASE_ fan page is not                     ok
+  E1 Lite_VANTRUE_1234 (name in the middle)            ok
+  ...labelled Vantrue                                  ok
+  ROVE_R2-4K_123456                                    ok
+  a P2P camera's UID hotspot                           ok
+  ...three-letter prefix too                           ok
+  ...is a CAMERA                                       ok
+  ...labelled P2P-Cam when the family is unknown       ok
+  ...and LookCam when it is                            ok
+  five digits is not one                               ok
+  lower case is not one                                ok
+  a trailing character is not one                      ok
+  two letters is not one                               ok
+  MV12345678 is a V380                                 ok
+  MV Motors is not                                     ok
+  MV123 is too short                                   ok
+  CLOUDCAM_1234 is a camera                            ok
+  Pineapple still wins over nothing                    ok
+  a home network is still nothing                      ok
+  a Cradlepoint is not AXON                            ok
+  an AirLink is not AXON                               ok
+  a BlackVue block is a camera at HIGH                 ok
+  ...and not every network that starts with it         ok
+  a ten-digit serial name is FLOCK                     ok
+  eleven digits is not                                 ok
+  nine digits is not                                   ok
+  digits with a letter is not                          ok
+
+The 2026-10-14 signatures
+  a Flock hotspot's network is FLOCK                   ok
+  FS- and a hex serial is FLOCK                        ok
+  ...but not FS- and a word                            ok
+  ...nor FS- and two digits                            ok
+  a BodyWorn remote is a body cam                      ok
+  Axon's company ID is AXON                            ok
+  Axon's SIG UUIDs are AXON                            ok
+  Meta's 0x058E (the Quest's) is gone                  ok
+  Axon's BWCDEVICE tag, reversed, is found             ok
+  ...and forwards                                      ok
+  ...but not a part of it                              ok
+  a Find Hub tag (frame 0x40) is one                   ok
+  ...and in unwanted-tracking mode (0x41)              ok
+  an Eddystone URL beacon on the same UUID is not      ok
+  frame type 0x40 reads back (with owner)              ok
+  frame type 0x41 reads back (apart from owner)        ok
+  no frame type on the URL beacon                      ok
+  Tile's UUID as service data is found                 ok
+  the DULT tracker standard is a TRACKER               ok
+  an unknown service data UUID is nothing              ok
+  a malformed advert is read safely                    ok
+
+all passed
+
+Three adverts, as SquachEmit sends them
+  advert 1 decoded                                     ok
+  fills a legacy advert exactly (31 bytes)             ok
+  advert 2 decoded                                     ok
+  advert 3 decoded                                     ok
+
+What the detector ends up holding
+  serial                                               ok
+  airframe type survives as a multirotor               ok
+  aircraft latitude                                    ok (40.71280 vs 40.71280)
+  aircraft longitude                                   ok (-74.00600 vs -74.00600)
+  aircraft altitude                                    ok (120.00000 vs 120.00000)
+  operator latitude                                    ok (40.75800 vs 40.75800)
+  operator longitude                                   ok (-73.98550 vs -73.98550)
+  all three messages landed in one record              ok
+  the operator is not the aircraft — the whole point ok
+
+all passed
+
+Removing one of several leaves the rest on disk
+  adding the first device works                        ok
+  adding the second works                              ok
+  count is 2                                           ok
+  two records on disk                                  ok
+  removing the first reports success                   ok
+  count is 1                                           ok
+  the removed device is gone                           ok
+  the other one is still there                         ok
+  one record on disk                                   ok
+  and it is the right one                              ok
+
+Removing the last one empties the stored list too
+  removing the last reports success                    ok
+  count is 0                                           ok
+  nothing in memory                                    ok
+  nothing on disk either -- it must not come back on reboot ok
+
+clear() empties an already-populated list
+  re-add                                               ok
+  on disk                                              ok
+  count is 0 after clear                               ok
+  nothing on disk after clear                          ok
+
+An address ignored backwards (before v1.25.0) still matches
+  ignored the old way round                            ok
+  heard the new way round, still ignored               ok
+  not added twice either way                           ok
+  UN-IGNORE the new way round takes it off             ok
+
+Timed snoozes run out when they should
+  10 min snooze taken                                  ok
+  4 hour snooze taken                                  ok
+  both quiet now                                       ok
+  10 min one is back after 11 min                      ok
+  4 hour one still quiet after 11 min                  ok
+  4 hour one still quiet after 3 h 11 min              ok
+  4 hour one back after 4 h 1 min                      ok
+  a timed snooze writes nothing to disk                ok
+
+all passed
+
+Flipper Zero
+  Flipper's IEEE block is not HACKER (the BUSY Bar's WiFi) ok
+  80:E1:26 matches nothing                             ok
+  80:E1:27 matches nothing                             ok
+  SIG company ID 0x0E29 is not HACKER (the BUSY Bar sends it) ok
+  the BUSY Bar's own UUID 0x308A is not HACKER         ok
+  0x0FBA (Cosonic) is not                              ok
+  service UUID 0x3081 is HACKER                        ok
+  service UUID 0x3082 is HACKER                        ok
+  service UUID 0x3083 is HACKER                        ok
+  0x3080 is not                                        ok
+  0x3084 is not                                        ok
+  Raven's 0x3100 is still RAVEN                        ok
+  an advertised name beginning Flipper matches         ok
+
+Hak5, which has no IEEE registration at all
+  02:C0:CA is HACKER                                   ok
+  ...and graded LOW                                    ok
+  02:13:37 is HACKER                                   ok
+  ...and graded LOW                                    ok
+
+SSID prefixes
+  Pineapple_1337 is HACKER                             ok
+  case-insensitive, as the table promises              ok
+  pwned is HACKER                                      ok
+  so is a fork's pwned-1234                            ok
+  but not a network that merely contains it            ok
+  vendor label fits Detection::vendor                  ok
+
+The type's own grade is the conservative one
+  confidenceFor(HACKER) is MED, not HIGH               ok
+
+all passed
+
+A real advertisement
+  matches                                              ok
+  and reads the name back                              ok
+
+Both keys are required
+  a name without pwnd_tot does not match               ok
+  ...and leaves the buffer alone                       ok
+  pwnd_tot without a name does not match               ok
+  an ordinary AP beacon does not match                 ok
+
+Layout is not assumed
+  whitespace around the colon is fine                  ok
+  name still read                                      ok
+  name before pwnd_tot is fine                         ok
+  name still read                                      ok
+
+Malformed input, which is the point
+  an unterminated name stays inside the buffer         ok
+  an empty name is not a match                         ok
+  a control character rejects the name                 ok
+  an over-long name still matches                      ok
+  ...truncated to the buffer                           ok
+
+Lengths and pointers
+  a length shorter than the header is safe             ok
+  a length of exactly the element offset is safe       ok
+  an absurd length does not walk off the buffer        ok
+  a null frame is safe                                 ok
+  a null output is safe                                ok
+  a one-byte output is safe                            ok
+
+all passed
+
+drawRoundRect draws corner arcs, not whole circles
+  no outline pixels inside the fill                    ok
+  the top-left corner still has an arc                 ok
+  the corner is cut away, not filled                   ok
+  the top edge is drawn                                ok
+  the left edge is drawn                               ok
+
+The GLCD cell is 8 rows and 6 columns
+  fontHeight() is 8 at size 1                          ok
+  ...and 16 at size 2                                  ok
+  ...and 24 at size 3                                  ok
+  fontHeight(1) agrees                                 ok
+  fontHeight(2) is 16 on both sides                    ok
+
+Opaque text fills the whole advance width
+  the spacer column is painted, not skipped            ok
+  row 8 of the cell is painted                         ok
+
+Descenders reach the eighth row
+  the GLCD font uses the bottom row at all             ok
+  ',' draws ink on the bottom row                      ok
+
+Ellipses reject the radii the hardware rejects
+  rx of 1 draws nothing, as on hardware                ok
+  ry of 1 draws nothing either                         ok
+  radius 2 still draws                                 ok
+
+all passed
+
+A payload round-trips
+  an indexed payload is 8 bytes                        ok
+  it decodes                                           ok
+  nickname survives                                    ok
+  outfit survives                                      ok
+  shades survive                                       ok
+  it is not custom                                     ok
+  the name is empty                                    ok
+  a named payload is 20 bytes                          ok
+  it decodes                                           ok
+  nickname survives                                    ok
+  outfit survives                                      ok
+  shades survive                                       ok
+  it is custom                                         ok
+  the name survives                                    ok
+
+A name exactly fills the field
+  it is a named payload                                ok
+  it decodes                                           ok
+  all twelve characters survive                        ok
+
+Encoding refuses to produce nonsense
+  an empty custom name encodes as indexed              ok
+  and decodes as not-custom                            ok
+  a full-width name still fits                         ok
+  and comes back whole                                 ok
+
+The header must be right
+  magic byte 0 wrong is refused                        ok
+  magic byte 1 wrong is refused                        ok
+  magic byte 2 wrong is refused                        ok
+  magic byte 3 wrong is refused                        ok
+  an unknown version is refused                        ok
+  a reserved flags bit is refused                      ok
+  the phone flag without its identity bytes is refused ok
+
+A phone carries an identity after everything else
+  an indexed phone payload is 12 bytes                 ok
+  its flags byte says phone                            ok
+  it decodes                                           ok
+  as a phone                                           ok
+  with the identity                                    ok
+  and the look                                         ok
+  one byte short is refused                            ok
+  one byte long is refused                             ok
+  a named phone payload is 24 bytes                    ok
+  it decodes                                           ok
+  with the name                                        ok
+  and the identity after the name                      ok
+  the sealing address is a local prefix and the identity ok
+  a board's payload has no phone bytes                 ok
+  and decodes as not a phone                           ok
+
+Only two lengths are legal
+  the real length decodes                              ok
+  every truncation short of 20 is refused              ok
+  one byte too many is refused                         ok
+  a null buffer is refused                             ok
+
+The custom bit and the length must agree
+  custom bit on a short payload is refused             ok
+  name bytes without the custom bit are refused        ok
+
+Names are printable ASCII or they are refused
+  a control character is refused                       ok
+  a newline is refused                                 ok
+  an escape is refused                                 ok
+  DEL is refused                                       ok
+  a high-bit byte is refused                           ok
+  0xFF is refused                                      ok
+  an empty custom name is refused                      ok
+
+Nothing hides in the padding
+  data after the terminator is refused                 ok
+  ...but a short name with clean padding is fine       ok
+
+Unknown indices clamp rather than refuse
+  a payload with out-of-range indices still decodes    ok
+  nickname lands in range                              ok
+  outfit lands in range                                ok
+  shades land in range                                 ok
+
+The seventeenth outfit, and boards from before it
+  twenty-two outfits                                   ok
+  outfit 16 survives the trip                          ok
+  its fifth bit is a spare bit, not a new byte         ok
+  an older board sees outfit 0, plain Squachy          ok
+  and the rest of the word is unchanged                ok
+  outfit 15 sets no fifth bit                          ok
+
+The eighteenth outfit, and boards from before it
+  outfit 17 survives the trip                          ok
+  its low four bits are 1 and the fifth is set         ok
+
+The nineteenth outfit, and boards from before it
+  outfit 18 survives the trip                          ok
+  its low four bits are 2 and the fifth is set         ok
+
+MOTH HOOD and RED WINGS, and boards from before them
+  outfit 20 survives the trip                          ok
+  outfit 21 survives the trip                          ok
+  its low four bits are 5 and the fifth is set         ok
+  and it is still the short frame                      ok
+
+The aura goes visiting, and boards from before it
+  a lit aura survives the trip                         ok
+  it is a spare bit, not a new byte                    ok
+  and the flags byte is still zero, which older boards insist on ok
+  an older board reads the same nickname, outfit and shades ok
+  and no custom name                                   ok
+  no aura sets no bit                                  ok
+  it rides with a typed name too                       ok
+
+A rejected payload leaves the output alone
+  decode fails                                         ok
+  the caller's peer is untouched                       ok
+
+SquachEmit's hand-built payload decodes
+  it decodes                                           ok
+  nickname agrees                                      ok
+  outfit agrees                                        ok
+  shades agree                                         ok
+  it is custom                                         ok
+  the name agrees                                      ok
+  the indexed form decodes                             ok
+  and reports no name                                  ok
+
+all passed
+
+The word list
+  at least 256 words                                   ok
+  capital letters only                                 ok
+  three to eight letters each                          ok
+  in alphabetical order, the order the picker shows    ok
+  no two words share their first three letters         ok
+  every word is under exactly one letter               ok
+  no letter has more words than the picker shows (18)  ok
+  the golden phrase is made of real words              ok
+  (314 words: 41.5 bits in a five-word phrase)
+
+The canned lines
+  at least one, and every index fits a byte            ok
+  every line fits one row of one speech bubble         ok
+  the golden line is a real line                       ok
+
+Rolling is uniform, not merely random
+  values past the last whole multiple are drawn again  ok
+  and the first acceptable one is used                 ok
+  a power of two throws nothing away                   ok
+
+A rolled phrase
+  five indices, all inside the list                    ok
+  it becomes text                                      ok
+  five words, one space between each                   ok
+  the longest possible phrase fits the buffer          ok
+  an index past the list is refused                    ok
+  a buffer too small is refused, never truncated       ok
+
+Headers and nonce agree with an independent implementation
+  the nonce is the golden nonce, byte for byte         ok
+  a canned frame is the golden length                  ok
+  its header is the golden header, byte for byte       ok
+  the cipher was handed exactly that nonce             ok
+  and exactly that header as associated data           ok
+  the salt is the one the vectors were made with       ok
+  the golden text is a two-part message                ok
+  a typed part is the golden length                    ok
+  its header is the golden header, byte for byte       ok
+
+A frame fits the packet it rides in
+  a typed part and its company ID fill one 29-byte AD, and no more ok
+  a canned frame is smaller than a typed part          ok
+
+A message round-trips
+  it seals                                             ok
+  it opens                                             ok
+  the counter survives                                 ok
+  the line survives                                    ok
+  a counter past three bytes is refused, not wrapped   ok
+  the last three-byte counter is fine                  ok
+
+A hello carries the version, and from v1.9.0 the clock
+  the version-only hello is four bytes of plaintext    ok
+  it opens                                             ok
+  the version survives                                 ok
+  and it carries no clock                              ok
+  the full hello is nine bytes of plaintext            ok
+  it fits a frame                                      ok
+  it opens                                             ok
+  the counter survives                                 ok
+  the epoch survives                                   ok
+  the zone survives                                    ok
+  the old opener still takes it                        ok
+
+A phone's position round-trips, south and west included
+  a position is 23 bytes                               ok
+  it opens                                             ok
+  the latitude survives                                ok
+  the longitude survives, negative                     ok
+  the accuracy survives                                ok
+  the southern hemisphere opens                        ok
+  a latitude past the pole is refused                  ok
+  it is not a hello                                    ok
+
+Anything tampered with is refused, not misread
+  a flipped ciphertext bit                             ok
+  a flipped tag bit                                    ok
+  a changed counter                                    ok
+  the right frame from the wrong sender                ok
+  the right frame under the wrong key                  ok
+
+Frames that are not ours, or not well formed
+  another magic is not ours                            ok
+  SquachMesh's own advert magic is not ours            ok
+  one byte is not ours                                 ok
+  version 1 is refused                                 ok
+  an unknown kind is refused                           ok
+  a truncated frame is refused                         ok
+  a trailing byte is refused                           ok
+
+A line this firmware does not know yet
+  it authenticates and is flagged unknown              ok
+  and sealCanned will not build one                    ok
+
+What can be typed
+  letters, digits, space and the punctuation           ok
+  nothing is not a message                             ok
+  lowercase is not typeable here                       ok
+  nor is anything outside the set                      ok
+  sixteen characters is one part                       ok
+  seventeen is two                                     ok
+  forty-eight is three                                 ok
+  forty-nine is refused, never truncated               ok
+  the golden text is typeable                          ok
+
+A typed message round-trips, whatever order its parts arrive in
+  three parts, all sealed                              ok
+  every part opens as itself, and nothing completes early ok
+  the last part completes it                           ok
+  the text comes back whole                            ok
+  and says where it started                            ok
+  one part is not a message                            ok
+  nor is the same part twice                           ok
+  a short message is one part                          ok
+  and completes on its own                             ok
+
+A typed part is as tamper-proof as a canned line
+  a flipped text bit                                   ok
+  a part moved to another counter                      ok
+  the right part from the wrong sender                 ok
+  a typed part is not a canned line                    ok
+  and a canned line is not a typed part                ok
+
+A code this build has no character for
+  it authenticates                                     ok
+  and reads as H?                                      ok
+
+Each counter is delivered once per sender
+  a sender never heard from is fresh                   ok
+  the same counter again is not                        ok
+  an older counter is not                              ok
+  a newer counter is                                   ok
+  another sender is judged separately                  ok
+  before delivery every part is fresh                  ok
+  after it, none is                                    ok
+  and the next message is                              ok
+  the four most recent are remembered                  ok
+  the oldest was dropped, so it is fresh again         ok
+
+The counter never repeats, even across a crash
+  strictly increasing across a thousand sends and many crashes ok
+  a fresh counter reserves before its first value      ok
+  the reservation is one block past what flash held    ok
+  and the first value is what flash held               ok
+
+An emote round-trips, and is never read as a line
+  an emote is sixteen bytes                            ok
+  it seals                                             ok
+  it opens                                             ok
+  to the same emote, setup and counter                 ok
+  the last emote round-trips, with a full byte of setup ok
+  a canned reader refuses it                           ok
+  and an emote reader refuses a line                   ok
+  from any other address it does not authenticate      ok
+  sealEmote will not build one this build lacks        ok
+  nor into too small a buffer                          ok
+  a newer emote reads as unknown, not as an error      ok
+
+The squad heads-up
+  a heads-up is nineteen bytes                         ok
+  it seals                                             ok
+  it opens                                             ok
+  to the same type, signal, device and counter         ok
+  from any other address it does not authenticate      ok
+  an emote reader refuses it                           ok
+  nor does it seal into too small a buffer             ok
+
+The replay table survives a reboot
+  it saves to its fixed size                           ok
+  it loads                                             ok
+  what was delivered before the reboot is still stale  ok
+  and the next message from each is fresh              ok
+  after loading, the one heard from longest ago is the one dropped ok
+  a record of the wrong size loads as empty            ok
+  and so does one claiming too many senders            ok
+  an empty table round-trips as empty                  ok
+
+The line picker shows every canned line exactly once
+  six tabs of eight hold every line                    ok
+  no empty slots                                       ok
+  each line on exactly one tab                         ok
+  every line fits a bubble                             ok
+  a tab out of range answers empty                     ok
+  a slot out of range answers empty                    ok
+
+all passed
+
+Every signature a multi-device type can log has its own page
+  every row reaches a page                             ok
+  a pwnagotchi, labelled in processWiFiQ(), has its page ok
+  a Flipper Zero gets the Flipper Zero page            ok
+  a type without device pages falls back to its own paragraph ok
+  a name wins over the generic label its type gets     ok
+  a device name matches whatever its case              ok
+
+Every page can be summoned in the emulator
+  every device page has a profile that reaches it      ok
+  and every type has at least one                      ok
+  every profile fits the Detection it builds           ok
+
+Every page fits the MORE INFO panel
+  seven lines of 34 or fewer                           ok
+  titles of 13 characters Bangers can draw             ok
+
+all passed
+
+Off until a PIN is set
+  no PIN at first                                      ok
+  and lock() cannot lock a device without one          ok
+
+Setting a PIN
+  the length is chosen first                           ok
+  a PIN of another length is refused                   ok
+  the chosen length is taken                           ok
+  and the length is fixed once a PIN exists            ok
+  verify() accepts it                                  ok
+  and refuses anything else                            ok
+
+The digits are never stored
+  a 32-byte hash is                                    ok
+  and the digits are not in it                         ok
+
+Unlocking
+  it locks                                             ok
+  a wrong PIN leaves it locked                         ok
+  the right one unlocks                                ok
+  and clears the count                                 ok
+
+Five free guesses, then a wait that doubles
+  no wait after four                                   ok
+  thirty seconds after the fifth                       ok
+  even the right PIN is refused while waiting          ok
+  the wait runs down                                   ok
+  sixty after the sixth                                ok
+
+A reboot resets none of it
+  it comes back locked                                 ok
+  with the wait served from boot                       ok
+  and then the right PIN unlocks                       ok
+  LOCK AT BOOT locks a clean boot                      ok
+  and without it a clean boot is open                  ok
+
+The duress PIN
+  cannot be the real PIN                               ok
+  must be the same length                              ok
+  is set                                               ok
+  is recognised, and the real PIN is not it            ok
+  entering it unlocks, as the real one would           ok
+  the message phrase is gone                           ok
+  the ignore list is empty                             ok
+  the duress PIN is spent                              ok
+  the real PIN is untouched                            ok
+  and a reboot finds no duress PIN either              ok
+
+Ten wrong guesses wipe, when asked to
+  the tenth wipes                                      ok
+  the phrase is gone                                   ok
+  and it is still locked                               ok
+  with the count cleared, so the owner is not made to wait ok
+  the real PIN still opens it                          ok
+
+Without WIPE AFTER 10, guessing never wipes
+  twelve wrong and the phrase is still there           ok
+
+Turning it off
+  no PIN, no duress, unlocked                          ok
+  and it stays off across a reboot                     ok
+
+all passed
+
+Every scripted emote has a well-formed script
+  the six originals have none -- ui_clear plays those itself ok
+  every other emote has one                            ok
+  every beat's poses and effects are inside their enums ok
+  every line a beat names exists                       ok
+  every script runs between 1.5 and 9 seconds          ok
+
+Lines
+  every pool has three lines                           ok
+  and none is longer than a small bubble holds         ok
+  pool 0 is silence                                    ok
+  a pool past the end is silence too                   ok
+  the detection is named                               ok
+  and with nothing caught yet it still makes sense     ok
+  every detection's line fits a bubble                 ok
+  a right call on tails is TAILS                       ok
+  a wrong call on tails is HEADS                       ok
+  dice gloat with the winner's number first            ok
+  whichever side won                                   ok
+  and a tie is a tie                                   ok
+
+The setup byte: one roll, one result, on both boards
+  every roll lands inside what its emote reads         ok
+  an emote with nothing to agree on sends zero         ok
+  SPOTTED carries the last detection                   ok
+  and never a type this build does not have            ok
+  paper beats rock                                     ok
+  rock loses to paper                                  ok
+  scissors and scissors is a tie                       ok
+  the caller wins a coin they called                   ok
+  the flipper wins one they did not                    ok
+  the higher die wins                                  ok
+  equal dice tie                                       ok
+  dice faces run one to six                            ok
+  arm wrestling's bit is the sender winning            ok
+  an emote with no contest has no result               ok
+
+The picker shows every emote exactly once
+  six tabs of six hold all thirty-five, and one empty tile ok
+  exactly one tile is empty                            ok
+  each on exactly one tab                              ok
+  each with a name that fits its tile                  ok
+
+all passed
+[blackbox] boot 1: 0 detections, 0 crashes kept
+[blackbox] boot 2: 100 detections, 0 crashes kept
+[blackbox] boot 3: 1850 detections, 0 crashes kept
+[blackbox] boot 4: 2 detections, 0 crashes kept
+[blackbox] boot 4: 2 detections, 0 crashes kept
+[blackbox] boot 5: 6 detections, 1 crashes kept
+[blackbox] boot 6: 6 detections, 2 crashes kept
+[blackbox] boot 7: 6 detections, 2 crashes kept
+[blackbox] boot 8: 6 detections, 2 crashes kept
+[blackbox] boot 9: 6 detections, 3 crashes kept
+[blackbox] boot 10: 6 detections, 3 crashes kept
+[blackbox] boot 11: 6 detections, 3 crashes kept
+[blackbox] boot 12: 6 detections, 4 crashes kept
+[blackbox] boot 13: 6 detections, 4 crashes kept
+[blackbox] boot 14: 6 detections, 4 crashes kept
+[blackbox] boot 15: 6 detections, 5 crashes kept
+[blackbox] boot 16: 6 detections, 5 crashes kept
+[blackbox] boot 17: 6 detections, 5 crashes kept
+[blackbox] boot 18: 6 detections, 6 crashes kept
+[blackbox] boot 19: 6 detections, 6 crashes kept
+[blackbox] boot 20: 6 detections, 6 crashes kept
+[blackbox] boot 21: 6 detections, 7 crashes kept
+[blackbox] boot 22: 6 detections, 7 crashes kept
+[blackbox] boot 23: 6 detections, 7 crashes kept
+[blackbox] boot 24: 6 detections, 8 crashes kept
+[blackbox] boot 25: 6 detections, 8 crashes kept
+[blackbox] boot 26: 6 detections, 8 crashes kept
+[blackbox] boot 27: 6 detections, 9 crashes kept
+
+The board is complete (landscape, name)
+  thirty keys                                          ok
+  every letter exactly once                            ok
+  space                                                ok
+  backspace                                            ok
+  shuffle                                              ok
+  OK                                                   ok
+
+Every key is on screen, in its band (landscape, name)
+  inside the screen and inside the band                ok
+  no key under 18px in either direction                ok
+
+No two keys overlap (landscape, name)
+  every pair of keys is disjoint                       ok
+
+Backspace does not cover the key before it (landscape, name)
+  they share a row                                     ok
+  backspace starts after M ends                        ok
+  with the full gap between them                       ok
+
+What you see is what you press (landscape, name)
+  every pixel inside a key resolves to that key        ok
+  M's last column is M                                 ok
+  one pixel into the gutter is still M                 ok
+  the pixel just before backspace is backspace         ok
+
+The gutters are live (landscape, name)
+  no dead pixel inside the keyboard's outline          ok
+  a press well clear of it resolves to nothing         ok
+
+The board is complete (portrait, name)
+  thirty keys                                          ok
+  every letter exactly once                            ok
+  space                                                ok
+  backspace                                            ok
+  shuffle                                              ok
+  OK                                                   ok
+
+Every key is on screen, in its band (portrait, name)
+  inside the screen and inside the band                ok
+  no key under 18px in either direction                ok
+
+No two keys overlap (portrait, name)
+  every pair of keys is disjoint                       ok
+
+Backspace does not cover the key before it (portrait, name)
+  they share a row                                     ok
+  backspace starts after M ends                        ok
+  with the full gap between them                       ok
+
+What you see is what you press (portrait, name)
+  every pixel inside a key resolves to that key        ok
+  M's last column is M                                 ok
+  one pixel into the gutter is still M                 ok
+  the pixel just before backspace is backspace         ok
+
+The gutters are live (portrait, name)
+  no dead pixel inside the keyboard's outline          ok
+  a press well clear of it resolves to nothing         ok
+
+The board is complete (landscape, message)
+  forty-six keys                                       ok
+  every digit and mark exactly once                    ok
+  every letter exactly once                            ok
+  space                                                ok
+  backspace                                            ok
+  clear                                                ok
+  OK                                                   ok
+
+Every key is on screen, in its band (landscape, message)
+  inside the screen and inside the band                ok
+  no key under 18px in either direction                ok
+
+No two keys overlap (landscape, message)
+  every pair of keys is disjoint                       ok
+
+Backspace does not cover the key before it (landscape, message)
+  they share a row                                     ok
+  backspace starts after M ends                        ok
+  with the full gap between them                       ok
+
+What you see is what you press (landscape, message)
+  every pixel inside a key resolves to that key        ok
+  M's last column is M                                 ok
+  one pixel into the gutter is still M                 ok
+  the pixel just before backspace is backspace         ok
+
+The gutters are live (landscape, message)
+  no dead pixel inside the keyboard's outline          ok
+  a press well clear of it resolves to nothing         ok
+
+The board is complete (portrait,[blackbox] boot 28: 6 detections, 9 crashes kept
+[blackbox] boot 29: 6 detections, 9 crashes kept
+[blackbox] boot 30: 6 detections, 10 crashes kept
+[blackbox] boot 31: 6 detections, 10 crashes kept
+[blackbox] boot 32: 6 detections, 10 crashes kept
+[blackbox] boot 33: 6 detections, 11 crashes kept
+[blackbox] boot 34: 6 detections, 11 crashes kept
+[blackbox] boot 35: 6 detections, 11 crashes kept
+[blackbox] boot 36: 6 detections, 12 crashes kept
+[blackbox] boot 37: 6 detections, 12 crashes kept
+[blackbox] boot 38: 6 detections, 12 crashes kept
+[blackbox] boot 39: 6 detections, 13 crashes kept
+[blackbox] boot 40: 6 detections, 13 crashes kept
+[blackbox] boot 41: 6 detections, 13 crashes kept
+[blackbox] boot 42: 6 detections, 14 crashes kept
+[blackbox] boot 43: 6 detections, 14 crashes kept
+[blackbox] boot 44: 6 detections, 14 crashes kept
+[blackbox] boot 45: 6 detections, 15 crashes kept
+[blackbox] boot 46: 6 detections, 15 crashes kept
+[blackbox] boot 47: 6 detections, 15 crashes kept
+[blackbox] boot 48: 6 detections, 16 crashes kept
+[blackbox] boot 49: 6 detections, 16 crashes kept
+[blackbox] boot 50: 6 detections, 16 crashes kept
+[blackbox] boot 51: 6 detections, 17 crashes kept
+[blackbox] boot 52: 6 detections, 17 crashes kept
+[blackbox] boot 53: 6 detections, 17 crashes kept
+[blackbox] boot 54: 6 detections, 18 crashes kept
+[blackbox] boot 55: 6 detections, 18 crashes kept
+[blackbox] boot 56: 6 detections, 18 crashes kept
+[blackbox] boot 57: 6 detections, 19 crashes kept
+[blackbox] boot 58: 6 detections, 19 crashes kept
+[blackbox] boot 59: 6 detections, 19 crashes kept
+[blackbox] boot 60: 6 detections, 20 crashes kept
+[blackbox] boot 61: 6 detections, 20 crashes kept
+[blackbox] boot 62: 6 detections, 20 crashes kept
+[blackbox] boot 63: 6 detections, 21 crashes kept
+[blackbox] boot 64: 6 detections, 21 crashes kept
+[blackbox] boot 65: 6 detections, 21 crashes kept
+[blackbox] boot 66: 6 detections, 22 crashes kept
+[blackbox] boot 67: 6 detections, 22 crashes kept
+[blackbox] boot 68: 6 detections, 22 crashes kept
+[blackbox] boot 69: 6 detections, 23 crashes kept
+[blackbox] boot 70: 6 detections, 23 crashes kept
+[blackbox] boot 71: 6 detections, 23 crashes kept
+[blackbox] boot 72: 6 detections, 24 crashes kept
+[blackbox] boot 73: 6 detections, 24 crashes kept
+[blackbox] boot 74: 6 detections, 24 crashes kept
+[blackbox] boot 75: 6 detections, 25 crashes kept
+[blackbox] boot 76: 6 detections, 25 crashes kept
+[blackbox] boot 77: 6 detections, 25 crashes kept
+[blackbox] boot 78: 6 detections, 26 crashes kept
+[blackbox] boot 79: 6 detections, 26 crashes kept
+[blackbox] boot 80: 6 detections, 26 crashes kept
+[blackbox] boot 81: 6 detections, 27 crashes kept
+[blackbox] boot 82: 6 detections, 27 crashes kept
+[blackbox] boot 83: 6 detections, 27 crashes kept
+[blackbox] boot 84: 6 detections, 28 crashes kept
+[blackbox] boot 85: 6 detections, 28 crashes kept
+[blackbox] boot 86: 6 detections, 28 crashes kept
+[blackbox] boot 87: 6 detections, 29 crashes kept
+[blackbox] boot 88: 6 detections, 29 crashes kept
+[blackbox] boot 89: 6 detections, 29 crashes kept
+[blackbox] boot 90: 6 detections, 30 crashes kept
+[blackbox] boot 91: 6 detections, 30 crashes kept
+[blackbox] boot 92: 6 detections, 30 crashes kept
+[blackbox] boot 93: 6 detections, 31 crashes kept
+[blackbox] boot 94: 6 detections, 31 crashes kept
+[blackbox] boot 95: 6 detections, 31 crashes kept
+[blackbox] boot 96: 6 detections, 32 crashes kept
+[blackbox] boot 97: 6 detections, 32 crashes kept
+[blackbox] boot 98: 6 detections, 32 crashes kept
+[blackbox] boot 99: 6 detections, 33 crashes kept
+[blackbox] boot 100: 6 detections, 33 crashes kept
+[blackbox] boot 101: 6 detections, 33 crashes kept
+[blackbox] boot 102: 6 detections, 34 crashes kept
+[blackbox] boot 103: 6 detections, 34 crashes kept
+[blackbox] boot 104: 6 detections, 34 crashes kept
+[blackbox] boot 105: 6 detections, 35 crashes kept
+[blackbox] boot 106: 6 detections, 35 crashes kept
+[blackbox] boot 107: 6 detections, 35 crashes kept
+[blackbox] boot 108: 6 detections, 36 crashes kept
+[blackbox] boot 109: 6 detections, 36 crashes kept
+[blackbox] boot 110: 6 detections, 36 crashes kept
+[blackbox] boot 111: 6 detections, 37 crashes kept
+[blackbox] boot 112: 6 detections, 37 crashes kept
+[blackbox] boot 113: 6 detections, 37 crashes kept
+[blackbox] boot 114: 6 detections, 38 crashes kept
+[blackbox] boot 115: 6 detections, 38 crashes kept
+[blackbox] boot 116: 6 detections, 38 crashes kept
+[blackbox] boot 117: 6 detections, 39 crashes kept
+[blackbox] boot 118: 6 detections, 39 crashes kept
+[blackbox] boot 119: 6 detections, 39 crashes kept
+[blackbox] boot 120: 6 detections, 40 crashes kept
+[blackbox] boot 121: 6 detections, 40 crashes kept
+[blackbox] boot 122: 6 detections, 40 crashes kept
+[blackbox] boot 123: 6 detections, 41 crashes kept
+[blackbox] boot 124: 6 detections, 41 crashes kept
+[blackbox] boot 125: 6 detections, 41 crashes kept
+[blackbox] boot 126: 6 detections, 42 crashes kept
+[blackbox] boot 127: 6 detections, 42 crashes kept
+[blackbox] boot 128: 6 detections, 42 crashes kept
+[blackbox] boot 129: 6 detections, 43 crashes kept
+[blackbox] boot 130: 6 detections, 21 crashes kept
+[blackbox] boot 131: 6 detections, 21 crashes kept
+[blackbox] boot 132: 6 detections, 22 crashes kept
+[blackbox] boot 133: 6 detections, 22 crashes kept
+[blackbox] boot 134: 6 detections, 22 crashes kept
+[blackbox] boot 135: 6 detections, 23 crashes kept
+[blackbox] boot 136: 6 detections, 23 crashes kept
+[blackbox] boot 137: 6 detections, 23 crashes kept
+[blackbox] boot 138: 6 detections, 24 crashes kept
+[blackbox] boot 139: 6 detections, 24 crashes kept
+[blackbox] boot 140: 6 detections, 24 crashes kept
+[blackbox] boot 141: 6 detections, 25 crashes kept
+[blackbox] boot 142: 6 detections, 25 crashes kept
+[blackbox] boot 143: 6 detections, 25 crashes kept
+[blackbox] boot 144: 6 detections, 26 crashes kept
+[blackbox] boot 145: 6 detections, 26 crashes kept
+[blackbox] boot 146: 6 detections, 26 crashes kept
+[blackbox] boot 147: 6 detections, 27 crashes kept
+[blackbox] boot 148: 6 detections, 27 crashes kept
+[blackbox] boot 149: 6 detections, 27 crashes kept
+[blackbox] boot 150: 6 detections, 28 crashes kept
+[blackbox] boot 151: 6 detections, 28 crashes kept
+[blackbox] boot 152: 6 detections, 28 crashes kept
+[blackbox] boot 153: 6 detections, 29 crashes kept
+[blackbox] boot 154: 6 detections, 29 crashes kept
+[blackbox] boot 155: 6 detections, 29 crashes kept
+[blackbox] boot 156: 6 detections, 30 crashes kept
+[blackbox] boot 157: 6 detections, 30 crashes kept
+[blackbox] boot 158: 6 detections, 30 crashes kept
+[blackbox] boot 159: 6 detections, 31 crashes kept
+[blackbox] boot 160: 6 detections, 31 crashes kept
+[blackbox] boot 161: 6 detections, 31 crashes kept
+[blackbox] boot 162: 6 detections, 32 crashes kept
+[blackbox] boot 163: 6 detections, 32 crashes kept
+[blackbox] boot 164: 6 detections, 32 crashes kept
+[blackbox] boot 165: 6 detections, 33 crashes kept
+[blackbox] boot 166: 6 detections, 33 crashes kept
+[blackbox] boot 167: 6 detections, 33 crashes kept
+[blackbox] boot 168: 6 detections, 34 crashes kept
+[blackbox] boot 169: 6 detections, 34 crashes kept
+[blackbox] boot 170: 6 detections, 34 crashes kept
+[blackbox] boot 171: 6 detections, 35 crashes kept
+[blackbox] boot 172: 6 detections, 35 crashes kept
+[blackbox] boot 173: 6 detections, 35 crashes kept
+[blackbox] boot 174: 6 detections, 36 crashes kept
+[blackbox] boot 175: 6 detections, 36 crashes kept
+[blackbox] boot 176: 6 detections, 36 crashes kept
+[blackbox] boot 177: 6 detections, 37 crashes kept
+[blackbox] boot 178: 6 detections, 37 crashes kept
+[blackbox] boot 179: 6 detections, 37 crashes kept
+[blackbox] boot 180: 6 detections, 38 crashes kept
+[blackbox] boot 181: 6 detections, 38 crashes kept
+[blackbox] boot 182: 6 detections, 38 crashes kept
+[blackbox] boot 183: 6 detections, 39 crashes kept
+[blackbox] boot 184: 6 detections, 39 crashes kept
+[blackbox] boot 185: 6 detections, 39 crashes kept
+[blackbox] boot 186: 6 detections, 40 crashes kept
+[blackbox] boot 187: 6 detections, 40 crashes kept
+[blackbox] boot 188: 6 detections, 40 crashes kept
+[blackbox] boot 189: 6 detections, 41 crashes kept
+[blackbox] boot 190: 6 detections, 41 crashes kept
+[blackbox] boot 191: 6 detections, 41 crashes kept
+[blackbox] boot 192: 6 detections, 42 crashes kept
+[blackbox] boot 193: 6 detections, 21 crashes kept
+[blackbox] boot 194: 6 detections, 21 crashes kept
+[blackbox] boot 195: 6 detections, 22 crashes kept
+[blackbox] boot 196: 6 detections, 22 crashes kept
+[blackbox] boot 197: 6 detections, 22 crashes kept
+[blackbox] boot 198: 6 detections, 23 crashes kept
+[blackbox] boot 199: 6 detections, 23 crashes kept
+[blackbox] boot 200: 6 detections, 23 crashes kept
+[blackbox] boot 201: 6 detections, 24 crashes kept
+[blackbox] boot 202: 6 detections, 24 crashes kept
+[blackbox] boot 203: 6 detections, 24 crashes kept
+[blackbox] boot 204: 6 detections, 25 crashes kept
+[blackbox] boot 205: 6 detections, 25 crashes kept
+[blackbox] boot 206: 6 detections, 25 crashes kept
+[blackbox] boot 207: 6 detections, 26 crashes kept
+[blackbox] boot 208: 6 detections, 26 crashes kept
+[blackbox] boot 209: 6 detections, 26 crashes kept
+[blackbox] boot 210: 6 detections, 27 crashes kept
+[blackbox] boot 211: 6 detections, 27 crashes kept
+[blackbox] boot 212: 6 detections, 27 crashes kept
+[blackbox] boot 213: 6 detections, 28 crashes kept
+[blackbox] boot 214: 6 detections, 28 crashes kept
+[blackbox] boot 215: 6 detections, 28 crashes kept
+[blackbox] boot 216: 6 detections, 29 crashes kept
+[blackbox] boot 217: 6 detections, 29 crashes kept
+[blackbox] boot 218: 6 detections, 29 crashes kept
+[blackbox] boot 219: 6 detections, 30 crashes kept
+[blackbox] boot 220: 6 detections, 30 crashes kept
+[blackbox] boot 221: 6 detections, 30 crashes kept
+[blackbox] boot 222: 6 detections, 31 crashes kept
+[blackbox] boot 223: 6 detections, 31 crashes kept
+[blackbox] boot 224: 6 detections, 31 crashes kept
+ message)
+  forty-six keys                                       ok
+  every digit and mark exactly once                    ok
+  every letter exactly once                            ok
+  space                                                ok
+  backspace                                            ok
+  clear                                                ok
+  OK                                                   ok
+
+Every key is on screen, in its band (portrait, message)
+  inside the screen and inside the band                ok
+  no key under 18px in either direction                ok
+
+No two keys overlap (portrait, message)
+  every pair of keys is disjoint                       ok
+
+Backspace does not cover the key before it (portrait, message)
+  they share a row                                     ok
+  backspace starts after M ends                        ok
+  with the full gap between them                       ok
+
+What you see is what you press (portrait, message)
+  every pixel inside a key resolves to that key        ok
+  M's last column is M                                 ok
+  one pixel into the gutter is still M                 ok
+  the pixel just before backspace is backspace         ok
+
+The gutters are live (portrait, message)
+  no dead pixel inside the keyboard's outline          ok
+  a press well clear of it resolves to nothing         ok
+
+Any reasonable band, not just today's
+  on screen, disjoint, and M clear of backspace throughout ok
+
+A single wild sample on release is ignored
+  an ordinary slide is followed                        ok
+  one wild sample does not move it                     ok
+
+A bad press sample does not lock the anchor
+  two agreeing samples are not enough yet              ok
+  the third moves the anchor to the finger             ok
+  and from there it follows normally                   ok
+
+Wild samples that disagree never add up
+  scattered garbage leaves the anchor alone            ok
+
+all passed
+[blackbox] boot 225: 6 detections, 32 crashes kept
+[blackbox] boot 226: 6 detections, 32 crashes kept
+[blackbox] boot 227: 6 detections, 32 crashes kept
+[blackbox] boot 228: 6 detections, 33 crashes kept
+[blackbox] boot 229: 6 detections, 33 crashes kept
+[blackbox] boot 230: 6 detections, 33 crashes kept
+[blackbox] boot 231: 6 detections, 34 crashes kept
+[blackbox] boot 232: 6 detections, 34 crashes kept
+[blackbox] boot 233: 6 detections, 34 crashes kept
+[blackbox] boot 234: 6 detections, 35 crashes kept
+[blackbox] boot 235: 6 detections, 35 crashes kept
+[blackbox] boot 236: 6 detections, 35 crashes kept
+[blackbox] boot 237: 6 detections, 36 crashes kept
+[blackbox] boot 238: 6 detections, 36 crashes kept
+[blackbox] boot 239: 6 detections, 36 crashes kept
+[blackbox] boot 240: 6 detections, 37 crashes kept
+[blackbox] boot 241: 6 detections, 37 crashes kept
+[blackbox] boot 242: 6 detections, 37 crashes kept
+[blackbox] boot 243: 6 detections, 38 crashes kept
+[blackbox] boot 244: 6 detections, 38 crashes kept
+[blackbox] boot 245: 6 detections, 38 crashes kept
+[blackbox] boot 246: 6 detections, 39 crashes kept
+[blackbox] boot 247: 6 detections, 39 crashes kept
+[blackbox] boot 248: 6 detections, 39 crashes kept
+[blackbox] boot 249: 6 detections, 40 crashes kept
+[blackbox] boot 250: 6 detections, 40 crashes kept
+[blackbox] boot 251: 6 detections, 40 crashes kept
+[blackbox] boot 252: 6 detections, 41 crashes kept
+[blackbox] boot 253: 6 detections, 41 crashes kept
+[blackbox] boot 254: 6 detections, 41 crashes kept
+[blackbox] boot 255: 6 detections, 42 crashes kept
+[blackbox] boot 256: 6 detections, 21 crashes kept
+[blackbox] boot 257: 6 detections, 21 crashes kept
+[blackbox] boot 258: 6 detections, 22 crashes kept
+[blackbox] boot 259: 6 detections, 22 crashes kept
+[blackbox] boot 260: 6 detections, 22 crashes kept
+[blackbox] boot 261: 6 detections, 23 crashes kept
+[blackbox] boot 262: 6 detections, 23 crashes kept
+[blackbox] boot 263: 6 detections, 23 crashes kept
+[blackbox] boot 264: 6 detections, 24 crashes kept
+[blackbox] boot 265: 6 detections, 24 crashes kept
+[blackbox] boot 266: 6 detections, 24 crashes kept
+[blackbox] boot 267: 6 detections, 25 crashes kept
+[blackbox] boot 268: 6 detections, 25 crashes kept
+[blackbox] boot 269: 6 detections, 25 crashes kept
+[blackbox] boot 270: 6 detections, 26 crashes kept
+[blackbox] boot 271: 6 detections, 26 crashes kept
+[blackbox] boot 272: 6 detections, 26 crashes kept
+[blackbox] boot 273: 6 detections, 27 crashes kept
+[blackbox] boot 274: 6 detections, 27 crashes kept
+[blackbox] boot 275: 6 detections, 27 crashes kept
+[blackbox] boot 276: 6 detections, 28 crashes kept
+[blackbox] boot 277: 6 detections, 28 crashes kept
+[blackbox] boot 278: 6 detections, 28 crashes kept
+[blackbox] boot 279: 6 detections, 29 crashes kept
+[blackbox] boot 280: 6 detections, 29 crashes kept
+[blackbox] boot 281: 6 detections, 29 crashes kept
+[blackbox] boot 282: 6 detections, 30 crashes kept
+[blackbox] boot 283: 6 detections, 30 crashes kept
+[blackbox] boot 284: 6 detections, 30 crashes kept
+[blackbox] boot 285: 6 detections, 31 crashes kept
+[blackbox] boot 286: 6 detections, 31 crashes kept
+[blackbox] boot 287: 6 detections, 31 crashes kept
+[blackbox] boot 288: 6 detections, 32 crashes kept
+[blackbox] boot 289: 6 detections, 32 crashes kept
+[blackbox] boot 290: 6 detections, 32 crashes kept
+[blackbox] boot 291: 6 detections, 33 crashes kept
+[blackbox] boot 292: 6 detections, 33 crashes kept
+[blackbox] boot 293: 6 detections, 33 crashes kept
+[blackbox] boot 294: 6 detections, 34 crashes kept
+[blackbox] boot 295: 6 detections, 34 crashes kept
+[blackbox] boot 296: 6 detections, 34 crashes kept
+[blackbox] boot 297: 6 detections, 35 crashes kept
+[blackbox] boot 298: 6 detections, 35 crashes kept
+[blackbox] boot 299: 6 detections, 35 crashes kept
+[blackbox] boot 300: 6 detections, 36 crashes kept
+[blackbox] boot 301: 6 detections, 36 crashes kept
+[blackbox] boot 302: 6 detections, 36 crashes kept
+[blackbox] boot 303: 6 detections, 37 crashes kept
+[blackbox] boot 304: 6 detections, 37 crashes kept
+[blackbox] boot 305: 6 detections, 37 crashes kept
+[blackbox] boot 1: 0 detections, 0 crashes kept
+[blackbox] boot 2: 1 detections, 0 crashes kept
+[blackbox] boot 1: 0 detections, 0 crashes kept
+
+An empty space
+  begin() takes it                                     ok
+  nothing kept                                         ok
+  the first boot is boot 1                             ok
+
+Detections come back newest first
+  100 kept                                             ok
+  newest first                                         ok
+  the fields survive                                   ok
+
+A reopened board finds the same records
+  still 100, newest first                              ok
+  the next boot is boot 2                              ok
+
+A full ring keeps its newest
+  no more than 30 sectors of records                   ok
+  at least 29 sectors of records                       ok
+  the newest is the last written                       ok
+  the oldest kept is a recent one                      ok
+  and the same after a reopen                          ok
+
+CLR hides what came before it
+  nothing kept                                         ok
+  only what came after                                 ok
+  and the same after a reopen                          ok
+
+A torn record is skipped, and its slot not reused
+  the next slot is found                               ok
+  the torn one is not read                             ok
+  the next write lands after it                        ok
+
+A sighting with a fresh position keeps it
+  the two noted with a fix have a position             ok
+  the one noted before it has none                     ok
+  the position survives, west negative                 ok
+  the name is cut to eleven to make room               ok
+  lastPosition finds the device                        ok
+  and nothing for one never seen with a fix            ok
+
+Crashes
+  a power-on is not a crash                            ok
+  a panic is                                           ok
+  with where it died                                   ok
+  boot numbers keep rising                             ok
+  the boot ring holds at most two sectors              ok
+
+Somebody else's bytes are not ours
+  nothing kept from noise                              ok
+  the boot count starts over                           ok
+  and it writes over it cleanly                        ok
+
+The wipe erases everything
+  nothing kept                                         ok
+  every byte erased                                    ok
+
+all passed
+
+A fresh device
+  no hunt is under way                                 ok
+
+One eye caught
+  the board knows                                      ok
+
+And then it restarts
+  the first eye still counts                           ok
+
+The second eye finishes it
+  nothing stale is kept                                ok
+
+Writing the same value again
+  the value stands                                     ok
+
+A counter that does not exist
+  is ignored, not written over a real one              ok
+
+all passed
+
+A fresh card
+  sixteen squares, all real types                      ok
+  no type twice -- a repeat is an unfillable square    ok
+  nothing marked yet                                   ok
+
+Marking
+  a sighting marks its square                          ok
+  and only its square                                  ok
+  with the day on it                                   ok
+  and says so once                                     ok
+  then has nothing more to say                         ok
+  seeing it again changes nothing                      ok
+
+A line
+  four in a row is one line                            ok
+  the squares know they are in it                      ok
+  and the others do not                                ok
+  the line is what it announces                        ok
+  lines ever counts it                                 ok
+
+What it keeps across a restart
+  the same card                                        ok
+  the same marks                                       ok
+  the same lines                                       ok
+
+A full card, then the week turns
+  sixteen of sixteen                                   ok
+  ten lines                                            ok
+  a full card announces itself                         ok
+  best card remembered                                 ok
+  a new card is dealt                                  ok
+  the finished one is counted                          ok
+  and the streak is running                            ok
+  it says a new card arrived                           ok
+
+A week that got away
+  the streak ends                                      ok
+  the best streak stands                               ok
+  cards filled stands                                  ok
+
+Asking for a new card mid-week
+  the card is empty again                              ok
+  the lines already called are kept                    ok
+  but the streak is gone                               ok
+
+No clock, no weeks
+  the card stands until somebody asks                  ok
+
+all passed
+
+Off means off
+  twenty alerts all get through                        ok
+  and nothing was counted against it                   ok
+
+The watch target is never held back
+  asking to be told beats asking to be told less       ok
+
+Five free ones, then it has to earn them
+  the first four are free                              ok
+  the fifth says it is the last one                    ok
+  the sixth is held                                    ok
+
+Noise does not count as coming closer
+  a wobble short of the margin is still held           ok
+
+Genuinely closer gets through
+  the margin exactly is enough                         ok
+  ...and the bar moved up behind it                    ok
+
+The bar is the strongest it ever alerted at
+  a distant first alert                                ok
+  then a close one, which is its last free             ok
+  back at arm's length it is held, though that beats -90 ok
+
+Gone long enough and it starts over
+  uses both                                            ok
+  and is held                                          ok
+  after the decay window it is free again              ok
+  with a fresh allowance, not a spent one              ok
+
+A still watch keeps a bobbing device quiet
+  uses both                                            ok
+  forty minutes of coming back, all held               ok
+  the same on a moving watch gets its allowance back   ok
+
+A still watch still hears a device that was really gone
+  uses both                                            ok
+  gone over half an hour, it is free again             ok
+
+A device nobody has logged
+  is allowed through rather than silently swallowed    ok
+
+all passed
+
+Every one of the 256 colours
+  red lands where the bits say                         ok
+  green lands where the bits say                       ok
+  blue lands where the bits say                        ok
+
+The ends of the scale
+  black is black                                       ok
+  white is white                                       ok
+
+Each channel on its own
+  full red is red alone                                ok
+  full green is green alone                            ok
+  full blue is blue alone                              ok
+
+Blue really does only have four steps
+  four distinct blues across all 256 colours           ok
+
+The high byte is in the low half of the word
+  red's bits are in the byte that goes out first       ok
+
+Rows to send: nothing changed, everything changed, one row
+  no change, no spans                                  ok
+  all changed is one span of the whole frame           ok
+  one row, aligned to pairs, is the pair that holds it ok
+  the last row, aligned, stays inside the frame        ok
+  alternate rows at pair alignment merge into one span ok
+
+Rows to send: a thousand random patterns
+  every changed row is inside a span, every span is sound ok
+
+all passed
+
+The picker never lands on it
+  two laps forward never reach it                      ok
+  two laps back never reach it                         ok
+  and it says so when asked                            ok
+
+The ring still turns
+  cycling still changes the background                 ok
+
+The desk screen picks from the same ring
+  the desk never lands on it either                    ok
+
+A board that had it saved
+  it does not come back                                ok
+  and it lands on something the picker offers          ok
+
+Everything else still loads as saved
+  every other saved background survives a reboot       ok
+
+all passed
+
+Rotation step is its own inverse
+  screen -> native -> screen, all rotations            ok (0.00000 vs 0.00000)
+
+Screen corners land on the native corners
+  rot 1 top-left is native top-right                   ok
+  rot 2 top-left is native bottom-right                ok
+  rot 3 top-left is native bottom-left                 ok
+
+Five taps solve back to the map that made them
+  calibrated in rotation 0                             ok
+    worst error across the panel, px                   ok (0.00006 vs 0.00000)
+  calibrated in rotation 1                             ok
+    worst error across the panel, px                   ok (0.00006 vs 0.00000)
+  calibrated in rotation 2                             ok
+    worst error across the panel, px                   ok (0.00006 vs 0.00000)
+  calibrated in rotation 3                             ok
+    worst error across the panel, px                   ok (0.00006 vs 0.00000)
+
+Noisy taps still fit, and the bad tap shows
+  fits                                                 ok
+  residual under 3 px with ordinary noise              ok
+  a slipped tap leaves a residual over 8 px            ok
+
+Degenerate readings are refused
+  the same reading at every target                     ok
+  every reading on one line                            ok
+
+Skipping keeps the old 2.8" touch exactly
+  a 200..3800 b 200..3800, all rotations, within 1 px  ok
+  a 3712..318 b 241..3790, all rotations, within 1 px  ok
+  a 32..166 b 10..308, all rotations, within 1 px      ok
+
+TFT_eSPI's blob converts to the same map
+  blob 0 (flags 0) at rotation 0                       ok
+    worst disagreement with convertRawXY, px           ok (0.00005 vs 0.00000)
+  blob 1 (flags 3) at rotation 1                       ok
+    worst disagreement with convertRawXY, px           ok (0.00005 vs 0.00000)
+
+all passed
+
+Every type has a card, in order
+  nineteen entries                                     ok
+  LISTENER is the last                                 ok
+  and none for MY ALERTS                               ok
+  typeAt and indexOf agree                             ok
+  no empty field                                       ok
+  every text fits its box                              ok
+  UNKNOWN has no entry                                 ok
+  stars follow rarity                                  ok
+
+The record
+  empty to start                                       ok
+  first catch stamped                                  ok
+  closest is -70                                       ok
+  first stays, last moves                              ok
+  a weaker signal does not replace the closest         ok
+  a stronger one does                                  ok
+  two at night                                         ok
+  another type untouched                               ok
+
+No clock: signal only
+  no date without a clock                              ok
+  but the signal is kept                               ok
+
+Reset
+  everything back to empty                             ok
+
+all passed
+[blackbox] boot 1: 0 detections, 0 crashes kept
+  black box up                                         ok
+
+Yesterday's devices, some of them twice
+  six records kept                                     ok
+  index builds                                         ok
+  four rows, one per device                            ok
+  newest visit of each, newest first: 1 4 2 3          ok
+
+Seen again today: the grey copy goes
+  index builds                                         ok
+  2 and 5 only in the live rows: kept shows 1 4 3      ok
+
+Same MAC, different type, is a different row
+  index builds                                         ok
+  four kept rows now                                   ok
+
+Records added after the build keep positions exact
+  same rows until the next rebuild                     ok
+  row 0 shifted by the two new records                 ok
+  and still reads the same device                      ok
+
+A CLR empties it
+  index builds                                         ok
+  no kept rows                                         ok
+
+Released, it shows everything, as before
+  all three copies                                     ok
+
+all passed
+
+Three days makes a regular
+  five sightings in one day is one day                 ok
+  two days, still no name                              ok
+  three days: named                                    ok
+  it just became one, once                             ok
+  the name sticks                                      ok
+  count is one                                         ok
+
+Different devices, different names
+  both named, differently                              ok
+
+A full table drops the one not seen for longest
+  the ring, last seen day 103, was dropped             ok
+  a newcomer is in                                     ok
+
+A regular kept backwards (before v1.25.0) keeps its name
+  it had a name                                        ok
+  the same name the new way round                      ok
+  seen again: one more day, not a new regular          ok
+
+Reset
+  empty                                                ok
+
+all passed
+
+Seven fakes are not a flood; the eighth is
+  seven short-lived addresses do not trip it           ok
+  the eighth does                                      ok
+  and the type is quiet now                            ok
+  eight fakes counted                                  ok
+
+A flood gets exactly one alert
+  the first ask announces it                           ok
+  the second does not                                  ok
+  nor does more of the same flood                      ok
+  which keeps counting                                 ok
+
+Real tags are never evidence
+  thirty tags each heard for half a minute: nothing    ok
+  thirty that came back: nothing                       ok
+
+Strays spread over half an hour are not a flood
+  one every four minutes never adds up                 ok
+
+It ends on its own, and the next flood is announced again
+  still quiet at five minutes                          ok
+  over a moment later                                  ok
+  a new flood trips it again                           ok
+  and gets its own alert                               ok
+  counted from scratch                                 ok
+
+One type's flood never quiets another
+  AirTags are quiet                                    ok
+  Tiles are not                                        ok
+
+A flood too fast to vanish trips on the count
+  39 new in a minute is a crowd                        ok
+  40 is a flood                                        ok
+  and is announced                                     ok
+
+Out of range types are ignored
+  type 200                                             ok
+
+all passed
+
+Checksums
+  a good sentence is taken                             ok
+  a flipped character is refused                       ok
+  no checksum at all is refused                        ok
+  counted                                              ok
+
+A fix: GGA after RMC
+  RMC gives UTC                                        ok
+  no fix from RMC alone                                ok
+  valid                                                ok
+  latitude to the 7th place                            ok
+  longitude to the 7th place                           ok
+  altitude                                             ok
+  used                                                 ok
+  accuracy is HDOP x 4, rounded                        ok
+  the fix is dated by the RMC and timed by the GGA     ok
+  fresh at once                                        ok
+  stale after FRESH_MS                                 ok
+  fresh when asked with a time a little before the fix landed ok
+
+Hemispheres
+  south is negative                                    ok
+  west is negative                                     ok
+  a tiny south latitude keeps its sign                 ok
+
+No fix
+  quality 0 is no fix                                  ok
+  but the count of satellites used still updates       ok
+  a void RMC does not move the clock                   ok
+
+Satellites in view and heard (GSV)
+  in view, all constellations                          ok
+  heard: only the ones with an SNR                     ok
+  a new GPS cycle replaces the last                    ok
+
+A character at a time, as the UART delivers it
+  fixed                                                ok
+  2026-09-28 01:02:04 UTC                              ok
+
+Dates
+  the Unix epoch                                       ok
+  2000-03-01 (after a leap day)                        ok
+  2026-09-28 00:00                                     ok
+
+A bench fix
+  fake is a fix                                        ok
+  a real fix ends the fake                             ok
+
+all passed
+
+Seven columns without GPS
+  today's format                                       ok
+  no trailing commas                                   ok
+
+Wall-clock time
+  UTC first, when the clock is trusted                 ok
+
+Position from a fresh fix
+  south and west keep their sign under one degree      ok
+  the first seven columns are unchanged                ok
+
+A bench fix
+  FAKE in place of the accuracy                        ok
+
+A stale fix
+  three empty columns                                  ok
+  the first seven columns are unchanged                ok
+  no fix at all is also empty                          ok
+
+A comma in the name
+  becomes a dot                                        ok
+  the position stays in its own columns                ok
+
+all passed
+
+Security from a beacon
+  open                                                 ok
+  Privacy with no WPA or RSN is WEP                    ok
+  WPA2 personal                                        ok
+  WPA2/WPA3 transition                                 ok
+  WPA3 only                                            ok
+  WPA2 enterprise                                      ok
+  WPA + WPA2 mixed, TKIP and CCMP                      ok
+  Enhanced Open (OWE)                                  ok
+  an element running off the frame is not read         ok
+
+Channels
+  1 is 2412                                            ok
+  13 is 2472                                           ok
+  14 is 2484                                           ok
+  0 is unknown                                         ok
+
+Time
+  2026-09-28 01:02:04                                  ok
+  the last second of a leap day                        ok
+
+The header
+  pre-header                                           ok
+  ends star=Sol,body=3,subBody=0                       ok
+  columns, exactly                                     ok
+
+A WiFi row
+  whole line                                           ok
+
+Names that would break a CSV
+  quoted, quotes doubled                               ok
+  a hidden SSID's zero bytes become an empty field     ok
+  a newline in a name cannot end the row               ok
+
+A Bluetooth row
+  whole line                                           ok
+  no company ID: an empty MfgrId                       ok
+
+all passed
+[wardrive] 0 records kept of 1008, off
+[wardrive] 5 records kept of 1008, ON
+[wardrive] 961 records kept of 1008, ON
+[wardrive] 0 records kept of 1008, ON
+
+Nothing without the switch, nothing without a fix
+  mounts                                               ok
+  starts empty                                         ok
+  switched off: no row                                 ok
+  no fix: no row                                       ok
+  and a queue from before the fix is not stamped with it ok
+
+A row, stamped
+  one row                                              ok
+  its network                                          ok
+  where and when                                       ok
+  marked as a bench row                                ok
+
+Not again from the same spot
+  five more hearings, still one row                    ok
+  from 67 m away: a new row                            ok
+  five minutes later, same spot: a new row             ok
+
+Bluetooth
+  a Bluetooth row with its company                     ok
+  the same address over WiFi is a different thing      ok
+
+A reboot finds it all again
+  remounts                                             ok
+  same count                                           ok
+  same order                                           ok
+
+Wrapping
+  full, less the sector being reused                   ok
+  oldest first, all the way round                      ok
+  the newest is the last one written                   ok
+  still there after a reboot                           ok
+
+Clear
+  empty                                                ok
+  and still empty after a reboot                       ok
+  and writes again                                     ok
+
+all passed
+
+Standing still
+  ten hearings in a minute from one spot: one row      ok
+
+Moving, or waiting
+  about 67 m away: a row                               ok
+  same spot, 301 s after that row: a row               ok
+  same spot, soon after: no row                        ok
+
+Bluetooth and WiFi kept apart
+  the same address over Bluetooth: its own row         ok
+  and then a repeat of its own                         ok
+
+A full table
+  a full table of devices: one row each                ok
+  all of them heard again at once: no rows             ok
+
+Past a full table, the oldest goes
+  one more device: a row                               ok
+  the second-oldest heard again: still no row          ok
+  the oldest heard again: a row, it was replaced       ok
+
+all passed
+
+Off: every string passes through
+  name unchanged                                       ok
+  RING unchanged when off                              ok
+
+On: names masked, placeholders and empty spared
+  privacy is on                                        ok
+  device name keeps three chars + stars                ok
+  Unnamed device spared                                ok
+  (hidden) spared                                      ok
+
+On: Privacy::name still truncates type tokens (callers must not pass them)
+  RING becomes RIN*** if wrongly passed in             ok
+  APPLE becomes APP*** if wrongly passed in            ok
+  FLOCK-LITEO becomes FLO*** if wrongly passed in      ok
+
+all passed
+store: 130224 bytes (127 kB) -- 4 runs x 32 nodes, plus 32 trend rows of 64 readings
+
+Nothing is recorded before a store is handed over
+  not ready                                            ok
+  a reading before begin() is dropped, not crashed     ok
+  and start() refuses                                  ok
+  begin() refuses a block one byte short               ok
+  and takes an exact one                               ok
+  now ready                                            ok
+
+The median: the middle reading, and rounded DOWN on an even count
+  a run starts at slot 0                               ok
+  the row is there                                     ok
+  five frames                                          ok
+  min is the weakest reading                           ok
+  max is the strongest                                 ok
+  median is -85, not the mean of -87                   ok
+  nothing out of range                                 ok
+  five frames is enough for a figure                   ok
+  even count rounds down to -86, not up to -85         ok
+
+SNR is kept at the resolution the networks carry
+  snr min is 4.25 dB                                   ok
+  snr median is 4.50 dB                                ok
+  snr max is 4.75 dB                                   ok
+  the whole int8 range of snr4 is binned               ok
+
+A reading no receiver can produce is counted, not swallowed
+  the frame is counted                                 ok
+  and flagged out of range                             ok
+  the median is over the three real readings           ok
+  but min/max still hold what arrived                  ok
+
+The paired delta: the same node, differenced B minus A
+  the pair compares                                    ok
+  three nodes paired                                   ok
+  none gained or lost                                  ok
+  all three improved                                   ok
+  median paired delta is +4 dB                         ok
+  the scatter behind it is +2 to +5                    ok
+  snr moved +2.00 dB                                   ok
+  sign test is exactly 250 per-mille                   ok
+  verdict: B is better                                 ok
+  verdict line: +4 dB median over 3 nodes (spread +2 to +5), snr +2.00 dB, 0 gained 0 lost
+  the line carries the node count and the spread       ok
+  A against B is the negative of B against A           ok
+  and the verdict flips                                ok
+  with the scatter mirrored                            ok
+  three rows                                           ok
+  biggest improvement first                            ok
+  each row carries its own evidence on both sides      ok
+  and the tag the node gave                            ok
+
+A node in one run and not the other is gained or lost, never a delta
+  one node paired                                      ok
+  charlie is gained                                    ok
+  bravo is lost                                        ok
+  the gained node has no delta to average in           ok
+  verdict: too thin                                    ok
+  verdict line: 1 node in common: +0 dB is that node's luck as much as the antenna's. Listen longer
+  and it says so in words                              ok
+
+A run with one frame from one node is not a measurement
+  one frame                                            ok
+  min = median = max = the one reading                 ok
+  and it is not enough                                 ok
+  nothing is paired                                    ok
+  the node is counted as thin, not as a pair           ok
+  nothing is gained or lost either                     ok
+  no 20 dB verdict                                     ok
+  verdict line: no node heard 3+ times in both runs (0 gained, 0 lost) -- nothing to compare
+  and the words say what is missing                    ok
+
+Two runs with very different evidence say so
+  three nodes still paired                             ok
+  the run lengths are flagged as uneven                ok
+  a figure is still there                              ok
+  verdict: uneven runs                                 ok
+  verdict line: the two runs hold very different evidence: 3 nodes paired, but run the shorter one again before believing +4 dB
+  and it says to run the short one again               ok
+
+A hopping run against a parked one is refused
+  the runs are marked incomparable                     ok
+  verdict: mixed                                       ok
+  verdict line: one run hopped profiles and the other was parked: not comparable. Park with LORA FOCUS and redo
+  and it names the fix                                 ok
+
+Nodes that disagree get no verdict
+  three paired, one up two down                        ok
+  a coin does this every time                          ok
+  verdict: mixed                                       ok
+  verdict line: 1 of 3 nodes better, 2 worse (a coin does this 100.0% of the time): no result
+
+The exact two-sided sign test, through the verdict
+  5 better 0 worse -> 62 per-mille                     ok
+  4 better 1 worse -> 375 per-mille                    ok
+  8 better 0 worse -> 7 per-mille                      ok
+
+A node gained is worth more than a decibel, and is never traded for one
+  four paired, one gained                              ok
+  every paired node lost a decibel                     ok
+  verdict: mixed, not a confident WORSE                ok
+  verdict line: nodes and dB disagree: -1 dB median over 4 nodes, but 1 gained and 0 lost
+  and the line names both numbers                      ok
+
+A run's rows come out loudest first, with the thin ones last
+  four rows                                            ok
+  loudest median first                                 ok
+  then mid, then quiet                                 ok
+  the one-frame row sorts last despite being loudest   ok
+  a page of two from the top                           ok
+  and the next page continues                          ok
+
+The trend ring: the last readings, oldest first
+  nothing is recording                                 ok
+  six readings                                         ok
+  oldest first                                         ok
+  each carries its own timestamp, so a view can break the line ok
+  no run was needed                                    ok
+  the ring holds exactly TREND_LEN                     ok
+  and they are the newest, still oldest-first          ok
+  a short buffer gets the newest five                  ok
+  an unheard node has no trend                         ok
+
+The run slots: four held, and the oldest finished one gives way
+  four runs held                                       ok
+  slot 0 is the oldest                                 ok
+  the fifth start reuses slot 0                        ok
+  and slot 0 is now the new run with none of the old rows ok
+  the three runs that were not oldest are untouched    ok
+  the new run is recording                             ok
+  the previous one was stopped, not dropped            ok
+
+Dropping ONE run: the slot empties where it is and the rest do not move
+  four runs held                                       ok
+  dropping run 2 says it was there                     ok
+  and it is gone                                       ok
+  the slot reads empty                                 ok
+  slot 0 did not move                                  ok
+  slot 2 did not move                                  ok
+  slot 3 did not move                                  ok
+  and 3 against 4 still compares, by those numbers     ok
+  dropping the empty slot says nothing was there       ok
+  a slot past the end is refused                       ok
+  and neither took anything with it                    ok
+  the next start takes the freed slot                  ok
+  and nothing else was disturbed by that either        ok
+
+Dropping the RECORDING run aborts it; the live trend belongs to no run
+  slot 1 is the one recording                          ok
+  dropping it succeeds                                 ok
+  nothing is recording afterwards                      ok
+  and the finished ruring: 76048 bytes (74 kB) for 256 messages
+
+Nothing is kept before a store is handed over
+  not ready                                            ok
+  the message is dropped, not crashed                  ok
+  a block one byte short is refused                    ok
+  an exact one is taken                                ok
+
+Newest first, with the signal the copy was heard at
+  two held                                             ok
+  index 0 is the newest                                ok
+  index 1 is the older                                 ok
+  past the end is false and zeroed                     ok
+  the signal travels with it                           ok
+  and the wall clock when it was trusted               ok
+  the sender is what it claimed                        ok
+  heard first-hand                                     ok
+  and it carries the network's own type byte           ok
+
+A relayed copy says so, because its signal is the relay's
+  marked as not direct                                 ok
+  but the reading is kept                              ok
+
+One channel at a time, over a ring every channel shares
+  five held in total                                   ok
+  two on MeshCore channel 0                            ok
+  two on MeshCore channel 3                            ok
+  one on Meshtastic channel 0, not three               ok
+  none on a channel nothing arrived on                 ok
+  newest first within the channel                      ok
+  and the one before it                                ok
+  past that channel's end is false                     ok
+  a page of that channel is two rows                   ok
+  newest first                                         ok
+  and it pages                                         ok
+
+An alert and a chat line on one channel stay tellable apart
+  both on the same channel                             ok
+  the alert is the newest and says which port it came on ok
+  and the chat line keeps its own                      ok
+
+A busy channel does push a quiet one out, and the count says so
+  the ring is full and not overfull                    ok
+  everything that arrived is counted                   ok
+  one was pushed out                                   ok
+  and it was the quiet channel's                       ok
+  the newest is the last of the chatter                ok
+  the oldest held is the second of it                  ok
+
+Long fields are cut, never run past
+  the sender fills its field and is terminated         ok
+  the text likewise                                    ok
+  the text field holds Meshtastic's full 200 characters ok
+
+A frame that opened but said nothing is not a row
+  an empty line is not kept                            ok
+  nor is a null one                                    ok
+  and nothing is counted as dropped                    ok
+
+Clearing forgets the counters too
+  held, total and dropped all reset                    ok
+
+A relay's copy is the same message, not a new one
+  our send and two relays' echoes are one row          ok
+  ...and it is the one we sent                         ok
+  the same words from someone else are a new message   ok
+  the same words sent again (a new id) are a new message ok
+  key 0 never merges                                   ok
+  a copy after ten minutes counts again                ok
+  MeshCore: same name, text and stamp, same key        ok
+  MeshCore: another second is another message          ok
+  MeshCore: the name and text do not run together      ok
+
+A line break in a message stays on its own row
+  the break is a space, the CR is gone                 ok
+  a sender name cannot break a row either              ok
+
+Saved and loaded: the chats survive a restart
+  a clear leaves nothing restored                      ok
+  a message moves the revision                         ok
+  a DM mark that stays put leaves the revision         ok
+  one that moves moves it                              ok
+  four messages save                                   ok
+  a short buffer saves nothing                         ok
+  a copy from a different build is refused             ok
+  a truncated copy is refused                          ok
+  the real one loads                                   ok
+  four held, four restored                             ok
+  newest first, still                                  ok
+  restored rows wait for the clock                     ok
+  oldest last                                          ok
+  a send still waiting is failed                       ok
+  channel filters see them                             ok
+  the conversation is there                            ok
+  all four dated                                       ok
+  dated rows are the right age                         ok
+  dating twice changes nothing                         ok
+  a new arrival is not restored                        ok
+  the ring carries on after a load                     ok
+  a full ring fits saveBytesMax                        ok
+  and loads                                            ok
+  newest is the last said                              ok
+  oldest is the first kept                             ok
+  one more pushes the oldest out                       ok
+
+all passed
+
+reading a string
+  a plain value                                        ok
+  a string value                                       ok
+  a number is not a string                             ok
+  null is not a string                                 ok
+  an empty string reads as absent                      ok
+  a missing key                                        ok
+  an escaped quote does not end the value              ok
+  a \u escape is one character wide                    ok
+  a short buffer truncates and terminates              ok
+  and a tiny one                                       ok
+  a zero cap is refused                                ok
+
+reading inside one object
+  the named object is found                            ok
+  it starts at its brace and ends past the matching one ok
+  a key is read from THIS object                       ok
+  and the sibling's value is not visible               ok
+  a nested object is found within it                   ok
+  an array is not an object                            ok
+  a missing object                                     ok
+  a brace inside a string does not close the object    ok
+
+walking an array of objects
+  the array is found by name                           ok
+  it is bracketed                                      ok
+  three rows, not four                                 ok
+  in order                                             ok
+  an empty array walks to nothing                      ok
+  a truncated array is not found as an array           ok
+  but the complete rows before the cut still walk      ok
+
+the literal search
+  a present literal                                    ok
+  an absent one                                        ok
+  and the exact bytes, not a prefix                    ok
+  an empty range finds nothing                         ok
+
+all passed
+
+the prefix a node row pins down
+  an advert row gives eight bytes                      ok
+  and they are the key, big-endian                     ok
+  a relay-only row gives one byte                      ok
+  and it is the path hash                              ok
+  a Meshtastic row gives nothing                       ok
+  an APRS row gives nothing                            ok
+  a LoRaWAN row gives nothing                          ok
+  a FANET row gives nothing                            ok
+
+the parser, and what it refuses to keep
+  three rows out of the envelope                       ok
+  the key is the first eight bytes of advert_pubkey    ok
+  the name comes through                               ok
+  and the role                                         ok
+  a null lat/lon row parses like any other             ok
+  and a third role the feed really uses                ok
+  no position, signal, timestamp, iata or feed hash survives ok
+  only eight key bytes are kept                        ok
+  a non-200 parses to nothing                          ok
+  so does an empty body                                ok
+  and a body that is not this feed at all              ok
+  an empty feed is zero rows, not a failure            ok
+  a short key is dropped                               ok
+  a row with no name has nothing to give               ok
+  a truncated body keeps the rows before the cut       ok
+  and the partial row is not among them                ok
+  cap is honoured                                      ok
+
+matching a node row against the table
+  three ingested                                       ok
+  and held                                             ok
+  an eight-byte prefix names exactly one               ok
+  it is the right one                                  ok
+  the other eight-byte row too                         ok
+  a one-byte prefix over two rows is ambiguous         ok
+  two candidates are reported                          ok
+  and NO row is handed back                            ok
+  the word for it is a word                            ok
+  a one-byte prefix over one row is a candidate, not a name ok
+  and hands back no row, so nothing can print it by accident ok
+  it still says a candidate exists                     ok
+  and the word for it is not 'named'                   ok
+  an unknown prefix is not in the feed                 ok
+  and reports no candidates                            ok
+  a Meshtastic row is never matched, whatever its id   ok
+
+the table: dedup, rename, and a bound
+  the same poll again adds nothing                     ok
+  and the table has not grown                          ok
+  a rename is not a new row                            ok
+  and the new name is what matches                     ok
+  the table stops at its bound                         ok
+  one write per row merged, no more                    ok
+  the least recently seen went                         ok
+  the newest is held                                   ok
+  newest first out of rowAt                            ok
+  re-seeing an old row is not a new row                ok
+  and it is now the most recently seen                 ok
+  the refreshed row survived ten newcomers             ok
+
+what leaves the board
+  nothing polls with both off                          ok
+  nor with the master off                              ok
+  nor with the source off                              ok
+  armed is both                                        ok
+  nor with no network                                  ok
+  armed and up, it polls                               ok
+  what was sent is the limit and nothing else          ok
+  to the feed's own source slot                        ok
+  and the rows landed                                  ok
+  a poll inside the period does not                    ok
+  and no request was made                              ok
+  at the period it does                                ok
+  two polls counted                                    ok
+  due-in falls to zero                                 ok
+  a 503 keeps the table                                ok
+  and is still counted as a poll                       ok
+
+the feed is not a queue source
+  plan() never routes a node row to the feed           ok
+  but the host is named where the log can print it     ok
+  and the path interpolates a count, not an identifier ok
+
+the request log is the audit surface, and covers the feed
+  the poll is in the log                               ok
+  with the feed as its source                          ok
+  and "24" as what was sent                            ok
+  the byte count is the body's                         ok
+  and the status                                       ok
+
+all passed
+
+The preambles the reference table depends on
+  MeshCore EU Narrow sends 32 symbols                  ok
+  Meshtastic sends 16                                  ok
+  MeshCom sends 32                                     ok
+  LoRaWAN uplinks send 8                               ok
+  LoRa APRS sends 8                                    ok
+
+Time on air against docs/LORA.md's table
+  LongFast, 50-byte payload: 723 ms vs the doc's 0.72 s ok
+  MeshCore Narrow, 60 bytes: 706 ms vs 0.71 s          ok
+  LoRaWAN SF12, 23 bytes: 1483 ms vs 1.48 s            ok
+  LoRaWAN SF7, 23 bytes: 61.7 ms vs 62 ms              ok
+  LoRa APRS, 80 bytes: 3285 ms vs 3.3 s                ok
+  MeshCom, 80 bytes: 1100 ms vs 1.1 s                  ok
+
+A flat 8-symbol preamble undercounts, and by how much
+  MeshCore Narrow at 8 symbols is 607 ms               ok
+  13.9 % low, and the doc's 0.71 s is unreachable that way ok
+  LongFast at 8 symbols is 657 ms                      ok
+  9.1 % low                                            ok
+  MeshCom at 8 symbols is 903 ms, not the doc's 1.1 s  ok
+
+The formula's own edges
+  SF12 at 125 kHz is an LDRO symbol                    ok
+  SF7 at 125 kHz is not                                ok
+  62.5 kHz SF8 symbol is 4096 us                       ok
+  an impossible SF is zero, not a wild number          ok
+  a zero bandwidth is zero                             ok
+  the beacon is implicit and 17 bytes                  ok
+  and its airtime comes out 152.6 ms                   ok
+
+Duty ceilings per sub-band, BNetzA Vfg. 91/2025
+  869.4-869.65 is 10 %: the mesh band                  ok
+  MeshCore Narrow on 869.618 is in it                  ok
+  868.0-868.6 is 1 %                                   ok
+  FANET on 868.2 is 1 %                                ok
+  868.7-869.2 is 0.1 %: a hundred times stricter       ok
+  863-865 is 0.1 %                                     ok
+  865-868 is 1 %                                       ok
+  869.7-870 is 1 % for the 25 mW option                ok
+  433.05-434.79 is 10 % for the 10 mW option           ok
+  865.0 exactly takes the 0.1 % row                    ok
+  868.65 is in no row: no figure                       ok
+  869.3 is in no row                                   ok
+  2.4 GHz is not in this table at all                  ok
+  nor is 0                                             ok
+
+Every profile in the table has a ceiling to be judged against
+  no profile sits in a gap                             ok
+  (43 profiles in the table)
+  the table still fits the 64-bit survey mask          ok
+
+all passed
+
+Reading the typed line (US 915)
+  empty is off, and fine                               ok
+  spaces only is off too                               ok
+  915 is 915.000 MHz                                   ok
+  915.0 the same                                       ok
+  906.875 exactly, no float rounding                   ok
+  digits past kHz are dropped                          ok
+  with BW SF CR                                        ok
+  62.5 kHz                                             ok
+  the band's edges are in                              ok
+  868 refused in the US                                ok
+  928.001 refused                                      ok
+  not a number refused                                 ok
+  915x refused                                         ok
+  an odd bandwidth refused                             ok
+  a bandwidth needs SF and CR                          ok
+  SF 13 refused                                        ok
+  CR 9 refused                                         ok
+  anything after CR refused                            ok
+  a null reason buffer is fine                         ok
+
+The other band plans
+  EU: 869.525 in                                       ok
+  EU: 915 refused                                      ok
+  AU: 915.8 in                                         ok
+  AU: 906.875 refused (AU starts at 915)               ok
+
+The rows CUSTOM adds (US 915)
+  off: no custom rows                                  ok
+  on: two rows after the table                         ok
+  the rows are where it says                           ok
+  MT CUSTOM on 915.000                                 ok
+  ...with MediumFast's modulation (SF9 250k)           ok
+  its channel is still MediumFast's                    ok
+  MC CUSTOM on 915.000, MeshCore US modulation         ok
+  a band-plan row is its own base                      ok
+  the preset picker never sees them                    ok
+  ...nor the preset list                               ok
+  BW SF CR typed: both rows take them                  ok
+  an empty preset is LongFast's channel                ok
+  off again: the table as it was                       ok
+  a new band plan drops them (set again after)         ok
+
+all passed
+
+Maidenhead, against locators established elsewhere
+  51.424655, 8.019218 is JO41ak                        ok
+  41.714707, -72.728411 is FN31pr                      ok
+  the advert's 51.3435, 8.0845 is JO41bi               ok
+  0, 0 is JJ00aa                                       ok
+  the south-west corner is AA00aa                      ok
+  the north pole clamps into RR                        ok
+  the antimeridian clamps in longitude                 ok
+  a buffer too small is refused                        ok
+
+DXCC entity from a prefix
+  DL1TMA is Germany in EU                              ok
+  W1AW is the United States in NA                      ok
+  VK3GRK is Australia in OC                            ok
+  M7GVK is in the table even though QRZ has not got it ok
+  BV is Taiwan                                         ok
+  BV9P is Pratas, not Taiwan                           ok
+  1C8WR has no allocation                              ok
+  an SSID does not confuse the prefix                  ok
+  lower case resolves the same                         ok
+  an empty string is not an entity                     ok
+
+callsigns out of real corpus names
+  DE-NW-HSK-AR-DL1TMA                                  ok
+  KY4TB-R keeps the call and drops the -R              ok
+  Tbeam Repeater DO2DNI A                              ok
+  PARC (W3YJ) -- a four-character club call            ok
+  ZS1MJT -Home                                         ok
+  HB9Y Roc Blanc                                       ok
+  DE-BY-DB7SG-Langdorf                                 ok
+  N7JMV/KC7OOU-ROSEHILL-R gives two                    ok
+  K4FAU (de N1AVI) gives two                           ok
+  an SSID survives                                     ok
+  a plain name yields nothing                          ok
+  nothing in an empty name                             ok
+  no token inside SE-VINSLOV02                         ok
+  five trailing letters is not a callsign              ok
+
+rule 2: the node's own id in hex
+  Meshtastic d9ec rejected beside node !3b1cd9ec       ok
+  Dashtastic ec3f rejected beside its own ec3f         ok
+  DE-NW-GM-0C0A rejected beside key 0C0A4232           ok
+  SE-Vinslov02-1e6e rejected beside key 1E6E311B       ok
+  FNL-LOVE-CNTRRA-RE-0A8F rejected beside 0A8F8327     ok
+  EC3F kept beside a node whose id is not ec3f         ok
+  a hex token survives when the row has no id at all   ok
+  f57ca is five characters, so rule 2 leaves it        ok
+  KA4NQS f57c drops only the hex                       ok
+
+selfHex reads the right identifier per network
+  Meshtastic: the low 16 bits of the node number       ok
+  MeshCore: the top two bytes of the key prefix        ok
+  APRS appends nothing, so there is nothing to reject  ok
+  LoRaWAN likewise                                     ok
+
+describe(): claimed against transmitted
+  a MeshCore advert name yields one claimed callsign   ok
+  ...with the entity from the prefix                   ok
+  ...and the grid from the ADVERT's own position       ok
+  an APRS tag is the callsign itself, not a claim      ok
+  ...and its length excludes the SSID                  ok
+  FANET has no callsign but still has a grid           ok
+  no position, no grid                                 ok
+
+all passed
+
+plan(): what may be asked about, and what may never be
+  a MeshCore advert name is never looked up            ok
+  a Meshtastic long name is never looked up            ok
+  an APRS source callsign is asked about               ok
+  ...without the SSID                                  ok
+  a MeshCom source callsign is asked about             ok
+  a FANET address becomes an OGN device id             ok
+  a LoRaWAN DevAddr is never sent anywhere             ok
+  callsigns off means no callsign request              ok
+  OGN off means no OGN request                         ok
+  both off means nothing at all                        ok
+  a tag too short to be a callsign is not sent         ok
+
+parseHamrig(): four keys out, everything else dropped
+  a hit is a hit                                       ok
+  country                                              ok
+  city                                                 ok
+  grid square                                          ok
+  licence class                                        ok
+  no street address (`address`)                        ok
+  no street address (`addr1`)                          ok
+  no postcode                                          ok
+  no first name                                        ok
+  no surname                                           ok
+  no coordinates                                       ok
+  no photo URL                                         ok
+  the city came from the callsign object, not its sibling ok
+  404 is a miss                                        ok
+  ...and carries nothing                               ok
+  200 with NOT_FOUND everywhere is also a miss         ok
+  ...and does not put NOT_FOUND on the screen          ok
+  429 is a failure to ask, not a miss                  ok
+  no answer at all is a failure to ask                 ok
+
+parseOgn(): an aircraft, and a pilot who said no
+  a hit is a hit                                       ok
+  aircraft model                                       ok
+  registration and competition number                  ok
+  tracked=N reads as opted out                         ok
+  ...and carries no identity and no position           ok
+  an unregistered address is a miss                    ok
+  429 is a failure to ask                              ok
+
+the queue: order, and one entrance
+  only the four askable rows are queued                ok
+  the directly-heard 99-packet row goes first          ok
+  then the other directly-heard row                    ok
+  then the relayed row with 200 packets                ok
+  then the relayed row heard once                      ok
+  the queue is empty and four misses are remembered    ok
+  a miss is never re-enqueued                          ok
+  ...and nothing goes out for it                       ok
+
+rate limits: the spacing, and what a 429 costs
+  the first request goes out                           ok
+  a second is refused one second later                 ok
+  still refused four seconds later                     ok
+  allowed after twelve                                 ok
+  a 429 is issued and counted                          ok
+  the source is stalled for its spacing                ok
+  and the entry is still there to ask again            ok
+  the answer landed after the stall                    ok
+
+failures: four goes, then no answer -- which is not a miss
+  try 1                                                ok
+  not retried a second later                           ok
+  try 2 after a minute                                 ok
+  not retried a minute later                           ok
+  try 3 after two minutes                              ok
+  try 4 after four minutes                             ok
+  and then it stops                                    ok
+  the row is remembered as no answer, not as a miss    ok
+  ...and the word on the screen says so                ok
+  a miss and a no-answer do not read alike             ok
+
+the switches stop what is already queued
+  two queued                                           ok
+  the OGN entry still goes                             ok
+  the callsign entry does not                          ok
+  the master switch stops everything                   ok
+  and armed() says so                                  ok
+  no network, no request                               ok
+  the network comes back and the entry is still there  ok
+
+the log: one row per request, before anything is read
+  it starts empty                                      ok
+  one row                                              ok
+  the identifier that was sent, verbatim               ok
+  the host it went to                                  ok
+  the status                                           ok
+  the byte count                                       ok
+  the time                                             ok
+  a MeshCore row leaves the log empty                  ok
+
+the cache: one write per response
+  exactly one write                                    ok
+  and it is readable                                   ok
+  a row nobody asked about has no record               ok
+  and neither does the same id on another network      ok
+
+the queue is bounded, and keeps the best
+  no more than the queue holds                         ok
+  and the busiest directly-heard row is first out      ok
+
+all passed
+
+A fresh device
+  nothing stored, nothing restored                     ok
+  only the built-in MeshCore channel                   ok
+  only the built-in Meshtastic presets                 ok
+
+Thirteen hashtags and two keys, entered by hand
+  all thirteen took                                    ok
+  a second #bochum is refused, not given a slot        ok
+  a MeshCore key can be pasted in                      ok
+  a Meshtastic key too                                 ok
+  fourteen of the user's, of twenty-four               ok
+
+What the blob actually holds
+  every record is exactly as long as its kind needs    ok
+  it fits in one NVS entry with room to spare          ok
+  #bochum's key is not in the blob                     ok
+  #bochum's tag is                                     ok
+  the pasted key is stored in full                     ok
+
+And then the power goes
+  the tables really are empty first                    ok
+  fifteen channels came back                           ok
+  fourteen MeshCore                                    ok
+  one Meshtastic                                       ok
+  in the order they were typed                         ok
+  every hashtag key re-derived and its hash with it    ok
+  the pasted key came back byte for byte               ok
+  the Meshtastic key too, all 32 bytes                 ok
+
+A restored key decrypts the first frame after the boot
+  it opens                                             ok
+  on #dortmund                                         ok
+  and reads back                                       ok
+
+Muting one, and keeping it muted
+  a muted channel's frames stop opening                ok
+  restored                                             ok
+  #ping is still in the list                           ok
+  and still muted                                      ok
+  its neighbours are not                               ok
+  unmuting sticks as well                              ok
+
+Dropping one
+  it refuses to drop the built-in Public               ok
+  dropped                                              ok
+  fourteen came back                                   ok
+  #essen is gone for good                              ok
+  the one after it shifted up, not lost                ok
+  the one before it is untouched                       ok
+
+CLEAR, the case that used to come back from the dead
+  the entry is gone, not merely overwritten            ok
+  nothing comes back                                   ok
+  the list is the built-in one                         ok
+
+A full table
+  it stops at twenty-four                              ok
+  all twenty-four come back                            ok
+  the last one is the twenty-fourth added              ok
+
+The NRW group: eleven tags, and every hash pinned
+  the group is there                                   ok
+  with eleven channels                                 ok
+  the tags are the ones that were given, in order      ok
+  every hash matches the documented table              ok
+  one command adds all eleven                          ok
+  and the store took the list                          ok
+  adding it twice adds nothing twice                   ok
+  an unknown group is refused                          ok
+  and they are there after the power goes              ok
+  #gelsenkirchen among them, with its hash             ok
+
+The radar groups: every tag from /api/init, every hash pinned
+  every tag derives the hash it is supposed to         ok
+  and sits in the group it is supposed to              ok
+  no group holds an unpinned tag                       ok
+  and the count is the whole radar list plus #hamradio ok
+  #public derives a key of its own                     ok
+  and it is not the built-in Public channel's          ok
+  ten groups                                           ok
+  no single group is bigger than the table             ok
+  the two biggest groups fit together                  ok
+  and a third fills the table rather than overrunning it ok
+  a group added to a full table adds nothing           ok
+  #bochum and #rheine really do collide at 0x6c        ok
+  so do #news and #weather at 0x03                     ok
+  and #mesh and #beer at 0xb0                          ok
+
+A Meshtastic channel with no key at all
+  added                                                ok
+  no key on it                                         ok
+  it comes back                                        ok
+  still plaintext, and its hash still the name's       ok
+
+A blob this build does not understand
+  it is refused, not guessed at                        ok
+  and the live list is left alone                      ok
+
+The send pick: defaults, stepping, muting, and remembering by name
+  Meshtastic defaults to the preset's own channel      ok
+  on MediumFast, MediumFast's keyed row                ok
+  MeshCore defaults to Public                          ok
+  another preset's row is not pickable                 ok
+  a built-in ham-mode row is not pickable              ok
+  alone, a step stays on the default                   ok
+  step: Yowie                                          ok
+  step: Big, the 32-byte key                           ok
+  step: OpenCamp                                       ok
+  step: round to LongFast, stored as the default       ok
+  step: Yowie again                                    ok
+  MeshCore step: #hiking                               ok
+  MeshCore step: past the muted Priv to #ping          ok
+  MeshCore step: round to Public                       ok
+  MeshCore pick: Priv                                  ok
+  muted: sends fall back to Public                     ok
+  but the pick is kept                                 ok
+  unmuted: Priv again                                  ok
+  a channel above it removed: still Priv, at its new index ok
+  after a power cycle: Yowie and Priv                  ok
+  the picked channel removed: Public                   ok
+  re-adding the name does not bring the pick back      ok
+  CLEAR: Meshtastic back to its default                ok
+  names: what the chip shows                           ok
+
+all passed
+
+A Meshtastic node, named by its NodeInfo
+  classified as Meshtastic                             ok
+  one node                                             ok
+  tag is the node id                                   ok
+  no flags on a default-hop text                       ok
+  still one node                                       ok
+  named Bob, tagged BOB                                ok
+  REPEATER is a deprecated role                        ok
+  a hop limit of 7 is flagged                          ok
+  flags text                                           ok
+  airtime counted                                      ok
+
+A LoRaWAN device counts its frames
+  classified as LoRaWAN                                ok
+  two nodes now                                        ok
+  tagged by DevAddr, named by operator                 ok
+  two frames lost between 11 and 14                    ok
+  a counter going backwards is a reset                 ok
+
+Order and duty
+  two in order                                         ok
+  the LoRaWAN device, heard last, is first             ok
+  duty per mille is airtime over the window            ok
+  cleared                                              ok
+
+A relayed advert is not a link measurement
+  classified as MeshCore                               ok
+  one node, named by its advert                        ok
+  zero hops: a measured link at -63 dBm                ok
+  counted as direct                                    ok
+  its airtime is its own                               ok
+  still one node, two frames                           ok
+  the -63 link stands: it was not overwritten          ok
+  the relayed copy is kept as via, -99                 ok
+  eleven hops recorded                                 ok
+  a relay's transmission is not the advertiser's airtime ok
+
+A node heard only through repeaters has no RSSI of its own
+  the row exists: the node does                        ok
+  but rssi is the never-heard sentinel                 ok
+  and the number we did measure is on via              ok
+  no airtime attributed at all                         ok
+
+The repeater that transmitted a relayed frame IS heard directly
+  a row for the last relay                             ok
+  we received its transmitter, so -71 is a link to it  ok
+  and the airtime was its own                          ok
+
+A relayed Meshtastic frame does not credit the originator
+  direct at -70                                        ok
+  two hops away: via, and -70 stands                   ok
+  hops counted                                         ok
+  no hop_start: the old firmware is flagged            ok
+  and its signal is not claimed as a link              ok
+
+The duty ceiling follows the band the frame was heard in
+  five frames, 5 s of air                              ok
+  the window is 400 s, so 12 per-mille                 ok
+  868.1 allows 1 %: flagged                            ok
+  the same traffic on 869.525 is well inside 10 %      ok
+  no figure for the band, so no flag either            ok
+
+A fresh hour bucket has no duty figure to show
+  1.5 s into the bucket the raw ratio is 46.6 %        ok
+  and it is not a figure yet                           ok
+  nor at 4 minutes                                     ok
+  at 5 minutes it becomes one                          ok
+  and 0.7 s of 300 s is 2 per-mille                    ok
+  so nothing is flagged                                ok
+
+A name learned later reaches the chat rows that came first
+  message ring up                                      ok
+  the text is held under the node number               ok
+  the NodeInfo renames the earlier row                 ok
+  and the name is remembered                           ok
+  the store saves                                      ok
+  and loads                                            ok
+  after a restart the first text is already named      ok
+  and so is the row                                    ok
+  an unknown node is its number                        ok
+  and the other sender's rows are untouched            ok
+
+all passed
+
+AES-128 (FIPS-197 C.1)
+  encrypt                                              ok
+  decrypt round trip                                   ok
+
+AES-256 (FIPS-197 C.3)
+  encrypt                                              ok
+
+AES-256-CCM, 13-byte nonce, 8-byte tag (vector from Python's cryptography)
+  ciphertext                                           ok
+  tag                                                  ok
+  opens                                                ok
+  a flipped bit is refused                             ok
+  a flipped tag bit is refused                         ok
+  sealing in place gives the same bytes                ok
+
+X25519 (RFC 7748)
+  section 5.2, first vector                            ok
+  section 6.1, Alice's public key                      ok
+  section 6.1, Bob's public key                        ok
+  section 6.1, the shared secret both ways             ok
+  a low-order point is refused (all-zero result)       ok
+
+SHA-512 (FIPS 180-2 example) and Ed25519 (RFC 8032 section 7.1)
+  SHA-512 of "abc"                                     ok
+  in two pieces across a block edge, the same digest   ok
+  test 1: public key                                   ok
+  test 1: signature of nothing                         ok
+  test 2: public key                                   ok
+  test 2: signature of 0x72                            ok
+
+MeshCore identities (vectors from Python's cryptography, scratchpad ed_vectors.py)
+  A's public key                                       ok
+  A's 64-byte private key, orlp's layout               ok
+  B's public key                                       ok
+  an advert's signature: key, time, app data           ok
+  the shared secret, both ways                         ok
+
+AES-CMAC (RFC 4493)
+  empty                                                ok
+  16 bytes                                             ok
+  40 bytes                                             ok
+  64 bytes                                             ok
+
+SHA-256 and HMAC
+  sha256(abc)                                          ok
+  sha256(empty)                                        ok
+  hmac case 1                                          ok
+  hmac case 2                                          ok
+
+CRCs, djb2, codings
+  crc32 check string                                   ok
+  crc16 ccitt-false (UKHAS seed)                       ok
+  crc16 xmodem (beacon seed)                           ok
+  djb2(LongFast) % 104 == 19                           ok
+  base64 AQ== is one byte 0x01                         ok
+  base64 MeshCore public key                           ok
+  hex with colons                                      ok
+  hex rejects a bad digit                              ok
+
+all passed
+
+The default key and the channel hashes
+  AQ== expands to d4f1bb3a...6901                      ok
+  psk 2 raises the last byte                           ok
+  LongFast hash 0x08                                   ok
+  MediumFast hash 0x1F                                 ok
+  ShortSlow hash 0x77                                  ok
+  NarrowSlow in ham mode 0x10                          ok
+  NarrowFast hash 0x15                                 ok
+  built-in channel 0 is LongFast on the default key    ok
+
+The header
+  parses                                               ok
+  to is broadcast                                      ok
+  from                                                 ok
+  id                                                   ok
+  hop_limit 2                                          ok
+  hop_start 3                                          ok
+  want_ack                                             ok
+  one hop away                                         ok
+  relay_node is the sender's last byte                 ok
+  node id string                                       ok
+  a zero id is not a packet                            ok
+
+A text on LongFast, through the cipher and back
+  the bytes on the air are not the plaintext           ok
+  decodes                                              ok
+  opened by a channel                                  ok
+  portnum TEXT                                         ok
+  the text                                             ok
+  summary names it                                     ok
+  an unknown channel hash stays private                ok
+  a wrong key does not parse as Data                   ok
+
+A long payload crosses a CTR block boundary
+  decodes                                              ok
+  all forty come back                                  ok
+
+NodeInfo
+  decodes                                              ok
+  long name                                            ok
+  short name                                           ok
+  hardware Heltec V3                                   ok
+  role ROUTER                                          ok
+
+Position and telemetry
+  position decodes                                     ok
+  lat 50.7                                             ok
+  lon 7.0                                              ok
+  altitude 42                                          ok
+  precision 16 bits                                    ok
+  telemetry decodes                                    ok
+  battery 87                                           ok
+  voltage                                              ok (3.90000 vs 3.90000)
+  channel utilisation                                  ok (12.50000 vs 12.50000)
+
+Traceroute
+  decodes                                              ok
+  two hops                                             ok
+  snr 6.0 and -2.0                                     ok
+
+The user's own channel
+  added                                                ok
+  hash is name xor default key                         ok
+  a 16-byte hex key                                    ok
+  garbage is refused                                   ok
+
+A frame we build on a private channel opens on that channel
+  a private channel added                              ok
+  it can be sent on                                    ok
+  a frame came out                                     ok
+  its hash byte is the channel's                       ok
+  and not LongFast's                                   ok
+  hop limit 3, hop start 3                             ok
+  the text is not on the air in the clear              ok
+  decodes                                              ok
+  on that channel                                      ok
+  as the text that went in                             ok
+  from us, to everyone                                 ok
+  muted: shut                                          ok
+  muted: nothing to send on                            ok
+
+The default channel, a plaintext one, and a key we cannot seal
+  LongFast: hash 0x08, the default key                 ok
+  and it reads back on channel 0                       ok
+  a no-key channel added                               ok
+  plaintext: the hash is the name's alone              ok
+  plaintext: the text is in the clear                  ok
+  and it reads back on that channel                    ok
+  a 32-byte key added                                  ok
+  can be sent on (AES-256)                             ok
+  sealed: the text is not in the clear                 ok
+  and it reads back on that channel                    ok
+
+A direct message, against a vector made by Python's cryptography
+  our public key                                       ok
+  the same AES key from both ends                      ok
+  and it is SHA-256 of the shared secret               ok
+  encodeData builds the same Data                      ok
+  sealed: ciphertext, tag, extra nonce, byte for byte  ok
+  opened by the other end                              ok
+  the wrong sender in the nonce is refused             ok
+  the wrong key is refused                             ok
+  a DM frame: to one node, channel 0, want_ack, the vector's bytes after the header ok
+  never to everyone                                    ok
+  without an opener it stays shut                      ok
+  with one it opens as a direct message                ok
+  a frame touched in the air does not                  ok
+
+An ACK, the way a stock node sends one
+  opens on LongFast as a routing reply to that packet  ok
+  want_response travels in the Data                    ok
+  AES-256 channel opens to the known plaintext         ok
+  and seals back to the same ciphertext                ok
+  a 32-byte channel can send                           ok
+  its hash covers all 32 key bytes                     ok
+
+all passed
+
+Our key pair
+  a first boot makes one and says to keep it           ok
+  the public half belongs to the private half          ok
+  the next boot loads it and says nothing to save      ok
+  and it is the same key                               ok
+
+A DM to a node whose key we do not have yet
+  queued, waiting for their key                        ok
+  first job: our NodeInfo to them, asking for theirs   ok
+  and nothing else is due yet                          ok
+  not asked again within the gap                       ok
+  their NodeInfo decodes with a key                    ok
+  the key is learned                                   ok
+  now the DM goes out                                  ok
+  as SENDING                                           ok
+  to them, from us, channel 0, want_ack                ok
+  their key agrees                                     ok
+  and the text inside is ours                          ok
+  their ACK decodes                                    ok
+  DELIVERED                                            ok
+  and no resend is due                                 ok
+
+A DM nobody answers
+  sent three times in all                              ok
+  then FAILED, out of retries                          ok
+  a send the radio dropped                             ok
+  is tried again soon                                  ok
+  without losing one of its three tries to the radio   ok
+
+A DM to us
+  opens, as a DM                                       ok
+  an ACK is owed to them for that packet               ok
+  their retry is ACKed again (the first ACK was lost)  ok
+  a DM between two other nodes stays shut              ok
+
+A DM to us from a node we have no key for
+  cannot be opened                                     ok
+  they are told we lack their key (PKI_UNKNOWN_PUBKEY) ok
+  and get our NodeInfo, asking for theirs              ok
+  their retry does not send our NodeInfo again so soon ok
+
+Their NAK: they never heard our key
+  out it goes                                          ok
+  our NodeInfo goes to them first                      ok
+  still SENDING                                        ok
+  then the DM again                                    ok
+  a second time is a failure, with their reason        ok
+
+Their NodeInfo asking for ours
+  ours goes back, not asking again                     ok
+  a second request inside 30 s gets nothing            ok
+  a broadcast NodeInfo is not answered                 ok
+
+A second key for a node we know
+  is refused: the first key heard wins                 ok
+  the same key again is fine                           ok
+  our own key from someone else is refused             ok
+
+Keys across a restart
+  saved: one key, 37 bytes                             ok
+  cleared                                              ok
+  loaded back                                          ok
+  a damaged blob is refused                            ok
+  a flood of made-up nodes does not push a saved key out ok
+
+What send() refuses
+  empty text                                           ok
+  everyone                                             ok
+  ourselves                                            ok
+  more than the outbox holds                           ok
+
+Hops for an answer (RoutingModule::getHopLimitForResponse)
+  heard directly: 2                                    ok
+  came 6 hops with a limit of 3: answer with 6         ok
+  an old firmware's frame: our own setting             ok
+
+all passed
+
+Our identity
+  a first boot makes one and says to keep it           ok
+  the next boot loads the same one                     ok
+
+Their advert makes them a contact
+  not a contact yet: send() refuses                    ok
+  their advert decodes                                 ok
+  now they are, by name                                ok
+  and the list wants saving                            ok
+  our own key is never a contact                       ok
+
+A DM out, and its ACK inside their PATH return
+  queued                                               ok
+  our advert goes first                                ok
+  signed, named, ours                                  ok
+  then the DM                                          ok
+  decodes as a TXT_MSG to them from us                 ok
+  and opens with their secret                          ok
+  still SENDING until they answer                      ok
+  their PATH return's ACK: DELIVERED                   ok
+  and nothing is resent                                ok
+
+A DM nobody answers, and one answered late
+  three sends                                          ok
+  the attempt counted up in the flags                  ok
+  each attempt with its own ACK                        ok
+  then FAILED                                          ok
+  an earlier attempt's bare ACK still counts           ok
+
+A DM to us
+  decodes, two hops                                    ok
+  handed on: from them, the text                       ok
+  a PATH return is owed                                ok
+  they open it: the path it came by, and our ACK       ok
+  a relay's second copy is not answered twice          ok
+  a direct one gets a bare ACK with the same four bytes ok
+
+What is not ours
+  a DM from somebody who is not a contact is not opened ok
+  nor one to somebody else                             ok
+
+Contacts across a restart
+  one contact, 65 bytes                                ok
+  gone                                                 ok
+  back, with the name                                  ok
+
+all passed
+
+Channels
+  Public is channel 0 with hash 0x11                   ok
+  #test key                                            ok
+  #test hash 0xD9                                      ok
+  adding 'test' derives the same key                   ok
+  adding '#test' too                                   ok
+  a hex key                                            ok
+  a short key is refused                               ok
+
+The frame
+  parses                                               ok
+  flood                                                ok
+  GRP_TXT                                              ok
+  two hops of one byte                                 ok
+  payload                                              ok
+  transport codes                                      ok
+  version 1 is refused                                 ok
+  a path past the end is refused                       ok
+
+An advert
+  decodes                                              ok
+  node hash is the key's first byte                    ok
+  timestamp                                            ok
+  repeater                                             ok
+  position                                             ok
+  name                                                 ok
+  summary                                              ok
+  too short is not an advert                           ok
+
+A Public channel message, sealed and opened
+  decodes                                              ok
+  opened on Public                                     ok
+  sender                                               ok
+  text                                                 ok
+  timestamp                                            ok
+  summary                                              ok
+  a broken MAC does not open                           ok
+  an unknown hash stays shut                           ok
+
+A trace with SNR per hop
+  decodes                                              ok
+  tag                                                  ok
+  two repeaters named                                  ok
+  two SNRs                                             ok
+
+A group text we seal on a hashtag channel opens on that channel
+  #hiking added                                        ok
+  its key is SHA256("#hiking")                         ok
+  a frame came out                                     ok
+  flood GRP_TXT, no path                               ok
+  its hash byte is the channel's                       ok
+  and not Public's                                     ok
+  the echo is what a relay's copy reads                ok
+  decodes                                              ok
+  on that channel                                      ok
+  sender and text                                      ok
+  the stamp                                            ok
+  without the channel it stays shut                    ok
+
+A keyed channel, and Public
+  a keyed channel added                                ok
+  opens on it                                          ok
+  Public: hash 0x11, opens on channel 0                ok
+  a muted channel seals nothing                        ok
+
+A direct message, against frames built by Python's cryptography (scratchpad mc_vectors.py)
+  the shared secret                                    ok
+  TXT_MSG by flood, byte for byte                      ok
+  the ACK it should bring back                         ok
+  decodes: TXT_MSG, dest B, src A                      ok
+  and opens with the other end's secret                ok
+  whose ACK is the one the sender expects              ok
+  a touched frame does not open                        ok
+  PATH return with the ACK, byte for byte              ok
+  A opens it and finds the ACK                         ok
+  a bare ACK decodes with its four bytes               ok
+
+Our advert
+  decodes as a chat node named SQUACHY                 ok
+  signed exactly as Python's Ed25519 signs key | time | app data ok
+
+all passed
+
+An unconfirmed uplink (lora-packet's vector)
+  parses                                               ok
+  unconfirmed up                                       ok
+  DevAddr 49BE7DF1                                     ok
+  FCnt 2                                               ok
+  port 1, 4 bytes                                      ok
+  MIC 2b11ff0d                                         ok
+  MIC verifies with the NwkSKey                        ok
+  ...and not with the wrong counter half               ok
+  payload is 'test'                                    ok
+  session added                                        ok
+  decodes                                              ok
+  keys matched and MIC ok                              ok
+  plaintext in the record                              ok
+  summary                                              ok
+  without keys it is an envelope                       ok
+
+A join request (lora-packet's README example)
+  parses                                               ok
+  join request                                         ok
+  JoinEUI 70B3D57ED00000DC                             ok
+  DevEUI 00AFEE7CF5ED6F1E                              ok
+  DevNonce CC85                                        ok
+  join server is The Things Industries                 ok
+  OUI A8:40:41 is Dragino                              ok
+  70B3D57ED0 is the TTN Foundation block               ok
+  70B3D5 elsewhere is the MA-S pool                    ok
+  22 bytes is not a join request                       ok
+
+DevAddr to operator
+  26xxxxxx is TTN (type 0, NwkID 0x13)                 ok
+  27xxxxxx too                                         ok
+  78xxxxxx is Helium                                   ok
+  E05Axxxx is Helium's type 3                          ok
+  FC014Cxx is Helium's type 6                          ok
+  FC0160xx is the TTN Foundation                       ok
+  74xxxxxx is Minol ZENNER                             ok
+  00xxxxxx is a private network                        ok
+  an unlisted NwkID has no operator                    ok
+  0Fxxxxxx (type 0) now names Orange                   ok
+  a type 7 NetID resolves at all                       ok
+
+MAC commands in the clear
+  two commands                                         ok
+  LinkADRReq text                                      ok
+  one command                                          ok
+  DevStatusAns text                                    ok
+  an unknown CID stops the walk                        ok
+
+Join accept and the session it starts
+  opens                                                ok
+  MIC ok                                               ok
+  JoinNonce 332211                                     ok
+  NetID 000013                                         ok
+  DevAddr 26011B2C                                     ok
+  RX2 DR3, RX1 offset 0, delay 5                       ok
+  the two session keys differ                          ok
+  a flipped byte fails the MIC                         ok
+
+The Class B beacon (RP002's worked example)
+  17 bytes parse                                       ok
+  first CRC                                            ok
+  second CRC                                           ok
+  GPS time                                             ok
+  a position                                           ok
+  decode() sees a beacon on an implicit frame          ok
+
+Cayenne LPP
+  three channels                                       ok
+  temperature 23.4                                     ok
+  humidity 40                                          ok
+  gps                                                  ok
+  not LPP reads as nothing                             ok
+
+all passed
+
+The name fits the panel
+  Oresundskraft, without the dots                      ok
+  the letters with marks keep their letter             ok
+  what has no letter is dropped whole                  ok
+  a long name is cut to the field                      ok
+  a sequence cut short at the end is survived          ok
+
+An uplink whose CRC held counts at once
+  the frame decodes                                    ok
+  and names its operator                               ok
+  The Things Network                                   ok
+  NetID 0x000013                                       ok
+  address 02:4C:57 and the NetID                       ok
+  the packet's signal                                  ok
+  type 0 carries the whole NetID                       ok
+
+A downlink has no CRC, so one is not enough
+  the frame decodes                                    ok
+  the first one names nobody                           ok
+  a second device of the same operator does            ok
+  Oresundskraft                                        ok
+  NetID 0x60000A                                       ok
+  type 3 is the likeliest owner, not the only one      ok
+  and every frame after it                             ok
+  a second one over an hour later is a first again     ok
+  and the one after that counts                        ok
+  two operators do not vouch for each other            ok
+
+One address per operator
+  two meters, one address                              ok
+  another operator, another address                    ok
+  locally administered, unicast                        ok
+
+What is not an operator
+  an all-zero address                                  ok
+  NetID 1, private/experimental                        ok
+  a prefix the registry does not know                  ok
+  a join request decodes                               ok
+  and carries no DevAddr to name anybody by            ok
+
+More operators than slots
+  heard                                                ok
+    33 type-0 operators named
+  more than the table holds went through it            ok
+  and the first is still heard                         ok
+
+all passed
+
+APRS uncompressed position (APRS 1.01 chapter 8 example)
+  4903.50N/07201.75W-                                  ok
+  lat 49.0583                                          ok (49.05833 vs 49.05833)
+  lon -72.0292                                         ok (-72.02917 vs -72.02917)
+  symbol /-                                            ok
+  ambiguity reads as zeros                             ok
+  a bad minute is refused                              ok
+
+A LoRa APRS frame
+  parses                                               ok
+  source                                               ok
+  tocall                                               ok
+  path                                                 ok
+  a position                                           ok
+  lat 50.735                                           ok (50.73500 vs 50.73500)
+  lon 7.1                                              ok (7.10000 vs 7.10000)
+  course 120, 18 knots = 33 km/h                       ok
+  altitude 328 ft = 99 m                               ok
+  comment                                              ok
+  summary                                              ok
+  without the marker it is not APRS                    ok
+
+APRS message, status, compressed and Mic-E
+  message parses                                       ok
+  addressee trimmed                                    ok
+  text                                                 ok
+  status                                               ok
+  compressed parses                                    ok
+  compressed lat 49.5                                  ok (49.50000 vs 49.50000)
+  compressed lon -72.75                                ok (-72.75000 vs -72.75000)
+  Mic-E parses                                         ok
+  Mic-E lat 33.4273                                    ok (33.42733 vs 33.42733)
+  Mic-E lon -112.1217                                  ok (-112.12167 vs -112.12167)
+  Mic-E 20 kn = 37 km/h, course 251                    ok
+  Mic-E symbol j/                                      ok
+
+A MeshCom position
+  parses                                               ok
+  position type                                        ok
+  message id                                           ok
+  track flag, 4 hops                                   ok
+  source                                               ok
+  relay path                                           ok
+  to everyone                                          ok
+  hardware and preset                                  ok
+  checksum                                             ok
+  firmware 4.35t                                       ok
+  lat 48.2057                                          ok (48.20567 vs 48.20567)
+  lon 16.376                                           ok (16.37600 vs 16.37600)
+  battery 87                                           ok
+  altitude 560 ft = 170 m                              ok
+  summary                                              ok
+  a changed byte fails the checksum                    ok
+  an ACK                                               ok
+
+FANET tracking and name
+  parses                                               ok
+  tracking from 11:A3F0                                ok
+  lat 47.5                                             ok (47.50000 vs 47.50000)
+  lon 11.0                                             ok (11.00000 vs 11.00000)
+  paraglider, online, 1234 m                           ok
+  36 km/h                                              ok
+  +1.2 m/s                                             ok
+  heading 90                                           ok
+  summary                                              ok
+  a unicast name                                       ok
+  a negative climb                                     ok
+
+all passed
+
+Learning and looking up
+  empty to start                                       ok
+  nothing known about a stranger                       ok
+  a NodeInfo is learned                                ok
+  and makes the store dirty                            ok
+  it comes back                                        ok
+  the same NodeInfo again changes nothing              ok
+  a new long name is a change                          ok
+  an empty short name kept the old one                 ok
+  node 0 and two empty names are ignored               ok
+  a long name is cut to the row's size                 ok
+
+Full: the one learned longest ago gives way
+  full                                                 ok
+  still full                                           ok
+  node 1, heard again, stayed                          ok
+  node 2, the oldest, went                             ok
+  the newcomer is in                                   ok
+
+To flash and back
+  too small a buffer saves nothing                     ok
+  an image of two names                                ok
+  the full store fits bytesNeeded                      ok
+  loads                                                ok
+  both names back                                      ok
+  Yeti, saved first, is the one that went              ok
+  a wrong magic is refused and leaves it empty         ok
+  an unknown version is refused                        ok
+  a short image is refused                             ok
+  unterminated names from flash come back terminated   ok
+
+all passed
+
+The long name: typed, else the nickname, else SQUACHY
+  nothing typed, default nickname                      ok
+  nothing typed, a named Squachy                       ok
+  a typed name wins                                    ok
+  spaces only count as nothing typed                   ok
+  null everywhere is SQUACHY                           ok
+  an empty nickname is SQUACHY                         ok
+
+The short name: the rule announceIfDue always used
+  SQUACHY goes as SQWT                                 ok
+  any other name: its first four                       ok
+  a short name is kept whole                           ok
+  a cut that ends on a space drops it                  ok
+  a typed short name wins over SQWT                    ok
+  a typed short name is cut to four                    ok
+  spaces only is nothing typed                         ok
+  no long name at all is SQWT                          ok
+  a small buffer is never overrun                      ok
+
+What a typed name keeps
+  spaces trimmed both ends                             ok
+  no colon (MeshCore splits on it)                     ok
+  cut to twenty-four                                   ok
+  spaces only is empty (the default)                   ok
+  control characters dropped                           ok
+  a short name is cut to four                          ok
+
+MESHTASTIC PRESET: found by name in either band plan
+  nothing chosen is LongFast                           ok
+  null is LongFast too                                 ok
+  MediumFast is its own row                            ok
+  case does not matter                                 ok
+  a preset this plan lacks falls back to LongFast      ok
+  Medium is not MediumFast                             ok
+  MeshCore keeps its regional row                      ok
+  the list is every Meshtastic preset, LongFast first  ok
+  nothing chosen is LongFast                           ok
+  null is LongFast too                                 ok
+  MediumFast is its own row                            ok
+  case does not matter                                 ok
+  a preset this plan lacks falls back to LongFast      ok
+  Medium is not MediumFast                             ok
+  MeshCore keeps its regional row                      ok
+  the list is every Meshtastic preset, LongFast first  ok
+  nothing chosen is LongFast                           ok
+  null is LongFast too                                 ok
+  MediumFast is its own row                            ok
+  case does not matter                                 ok
+  a preset this plan lacks falls back to LongFast      ok
+  Medium is not MediumFast                             ok
+  MeshCore keeps its regional row                      ok
+  the list is every Meshtastic preset, LongFast first  ok
+  EU NarrowFast is 869.442 MHz SF7 BW62.5 CR4/6        ok
+  NarrowSlow is still its own row                      ok
+  US MediumSlow is 914.875 MHz SF10                    ok
+  AU is its own plan                                   ok
+  AU Meshtastic rows sit on ANZ's slots                ok
+  AU LongFast is 919.875 (slot 20)                     ok
+  AU MeshCore's own row is Mid, 915.075 SF9            ok
+
+all passed
+PASS: fast message beacons with preserved idle airtime
+PASS: advertising retry backoff and consent gate
+PASS: outfit, shade and name updates change advertised payload
+PASS: primary BLE frame budget, all 7 parts, periodic presence, old codec
+PASS: live same-peer outfit and nickname refresh, identity and exit preserved
+
+Apple Continuity
+  Nearby Info is an iPhone                             ok
+  Handoff is an iPhone                                 ok
+  proximity pairing is AirPods                         ok
+  Find My alone is just Apple                          ok
+  the phone outranks Find My in one advert             ok
+
+Android and Samsung
+  0xFEF3 in a UUID list is Android                     ok
+  0xFEF3 service data is Android                       ok
+  service data's own UUID only, not its payload        ok
+  Samsung's company ID                                 ok
+
+Nothing to go on, and broken adverts
+  flags only: nothing                                  ok
+  a field longer than the advert stops the walk        ok
+  a Continuity TLV off the end is not read past        ok
+  a zero length stops the walk                         ok
+  empty                                                ok
+
+Labels
+  iPhone label                                         ok
+  none is (unnamed)                                    ok
+  every label is bracketed, so Privacy Mode leaves it be ok
+
+all passed
+
+The swap is offered
+  not while the target is still talking                ok
+  offered once the target has been quiet 10 s          ok
+  with the new address's reading                       ok
+  YES: the hunt follows the new address                ok
+  and the question is gone                             ok
+
+What is not offered
+  a phone that was already about                       ok
+  a different kind of phone                            ok
+  much weaker than the target was                      ok
+  after ten minutes of quiet                           ok
+
+NO is remembered
+  offered                                              ok
+  not asked again after NO                             ok
+  the hunt stays on the old address                    ok
+
+A long hunt with phones coming and going
+  a bystander heard all along is not offered           ok
+  a genuinely new ID still is                          ok
+
+A room with more phones than the table
+  no guess when the room outgrows the table            ok
+
+Only phones the scan labelled
+  no guessing for a hunt without a kind                ok
+  nor for a WiFi hunt                                  ok
+
+all passed
+
+Plain text is a prefix
+  veh catches veh912                                   ok
+  veh9 catches veh912                                  ok
+  and the name itself                                  ok
+  case does not matter                                 ok
+  not in the middle                                    ok
+  not longer than the name                             ok
+  veh8 is not veh912                                   ok
+
+Wildcards match the whole name
+  veh* is the prefix again                             ok
+  veh9* catches the 900s                               ok
+  veh9?? is three digits                               ok
+  *veh is a suffix                                     ok
+  *pd* is anywhere                                     ok
+  ? needs a character                                  ok
+  stars run backwards when they must                   ok
+  a pathological pattern still finishes                ok
+  nothing matches an empty name                        ok
+  an empty pattern matches nothing                     ok
+
+How wide a pattern is
+  * alone is refused                                   ok
+  one letter is refused                                ok
+  two letters are saved with a warning                 ok
+  veh is fine                                          ok
+
+The list
+  starts empty                                         ok
+  refuses a pattern that is too wide                   ok
+  adds into the first slots                            ok
+  matches by slot                                      ok
+  the tag is the label, or the pattern without one     ok
+  a removed slot goes empty, it does not move          ok
+  and the row that pointed at it reads blank, not the next one's label ok
+  the empty slot is reused                             ok
+  a label is cut to fit the plate                      ok
+  eight and no more                                    ok
+  a long pattern is cut at an SSID's length            ok
+
+all passed
+
+The first network starts the first place
+  place 1                                              ok
+  not home yet                                         ok
+  the saved network makes it home                      ok
+
+The same room, checked for an hour, stays one place
+  still place 1                                        ok
+
+A new set of networks is a new place, after two checks
+  not on the first check                               ok
+  place 2 within a minute                              ok
+  place 2 is not home                                  ok
+
+A lift with nothing to hear does not end a place
+  no networks: still place 2                           ok
+
+GPS: 300 m away is a new place
+  first fix stays put                                  ok
+  111 m: same place                                    ok
+  444 m: place 3                                       ok
+  about 444 m apart                                    ok
+  no position, no distance                             ok
+
+The trail: a tag heard at every stop is FOLLOWING
+  one stop                                             ok
+  not following on one stop                            ok
+  three stops                                          ok
+  span is 17 min                                       ok
+  at every stop                                        ok
+  FOLLOWING                                            ok
+
+A tag heard at two of five stops is not
+  two stops                                            ok
+  five places passed                                   ok
+  not at every stop                                    ok
+  not following                                        ok
+
+Three stops too quickly is not following either
+  three stops in two minutes: no                       ok
+
+The signal ring keeps the last readings, four seconds apart
+  full                                                 ok
+  newest is the last reading                           ok
+  oldest is SPARK_N back                               ok
+  getting closer                                       ok
+  two readings in one second are one sample            ok
+
+A fourth stop drops the oldest
+  three kept                                           ok
+  they are places 2, 3, 4                              ok
+
+AirPods are not AirTags
+  proximity pairing is not a tag                       ok
+  offline finding is                                   ok
+  status byte read                                     ok
+  maintained bit                                       ok
+  no block, no byte                                    ok
+  the nearby frame is a tag too                        ok
+  ...read as frame 0x02                                ok
+  the separated frame reads as 0x19                    ok
+  proximity pairing is neither                         ok
+  an AirTag out of the box is a tag                    ok
+  ...read as frame 0x07                                ok
+  AirPods with the model where a tag's would be are still not ok
+
+all passed
+
+Every role is a colour an 8-bit frame holds exactly
+  all 21 roles, all seven themes                       ok
+  DU5K's own palette row is exact too                  ok
+  snap565 of a level is itself                         ok
+  is332 says no to a 565 in-between                    ok
+
+A built-in theme keeps its own background
+  desk, window and panel are the theme's background    ok
+  CYB3RGR33N's background is black                     ok
+
+A theme's hue carries through
+  CYB3RGR33N's text is green-tinted                    ok
+  ...its sun is green, not orange                      ok
+  ...and its highlight                                 ok
+  AMB3RTERM's sun has no blue                          ok
+
+DU5K is the opener's dusk, by hand
+  its night is indigo, not black                       ok
+  its light windows stay light                         ok
+  peach is (255,182,170)                               ok
+
+Eleven skins and TRAIL, all named
+  twelve names                                         ok
+  an out-of-range id names TRAIL                       ok
+  a 320x240 panel takes a window                       ok
+  a 240x240 watch does not                             ok
+  nor a 240x135 stick                                  ok
+  nor a portrait panel                                 ok
+
+Which skins a board carries
+  TRAIL on every board                                 ok
+  SYSTEM 7 and GLASS, the defaults, on every board     ok
+  nothing past the list                                ok
+  TRAIL plus seven, or plus eleven                     ok
+  the last one counts them all                         ok
+
+all passed
+
+The example from issue #37
+  decodes                                              ok
+  id 0x12345678                                        ok
+  level 12                                             ok
+  hue 200                                              ok
+  no hat, no hoard                                     ok
+  name Mock                                            ok
+
+Flags split into hat and hoard
+  hat 5, hoard 3                                       ok
+  hat 31, hoard 7                                      ok
+
+Refusals
+  wrong magic                                          ok
+  version 0                                            ok
+  goblin ID 0                                          ok
+  too short                                            ok
+  null                                                 ok
+  a SquachMesh advert is not a goblin                  ok
+
+Later versions and odd names
+  version 4 accepted                                   ok
+  no name at all                                       ok
+  name stops at a control byte                         ok
+  name capped at twelve                                ok
+
+Round trip
+  length                                               ok
+  decodes back                                         ok
+  skin colour is not black                             ok
+
+all passed
+
+The chance per roll
+  OFF never rolls                                      ok
+  NORMAL starts at 5%                                  ok
+  each miss adds 2%                                    ok
+  NORMAL is sure after 24 misses (4 h)                 ok
+  RARE is sure after 48 (8 h)                          ok
+  OFTEN is sure after 12 (2 h)                         ok
+
+What that comes to
+    mean wait: RARE 109 min, NORMAL 73 min, OFTEN 48 min
+  NORMAL: about an hour and a quarter                  ok
+  RARE: about an hour and three quarters               ok
+  OFTEN: under an hour                                 ok
+
+The d100
+  1-60 common                                          ok
+  61-85 uncommon                                       ok
+  86-96 rare                                           ok
+  97-100 legendary                                     ok
+  quiet air: legendary from 96                         ok
+
+The pick
+  no catch yet: no living icons                        ok
+  a catch: living icons can come                       ok
+  a rare roll only picks rare ones                     ok
+  no visit scene: no drifter, no goblin                ok
+  nothing possible: NONE                               ok
+  after an evil twin catch, the twin is likelier       ok
+  every kind has a name                                ok
+
+The free roll's d20
+  five faces come to nothing                           ok
+  seven are COMMON, four UNCOMMON, two RARE            ok
+  19 is LEGENDARY                                      ok
+  only a 20 is a shiny                                 ok
+  a new one every twelve hours of running              ok
+  its die waits thirty seconds, then rolls off         ok
+
+The mimic
+  the dice never pick it: only the free roll's die turns into one ok
+  it is RARE, and it has a name                        ok
+  ten kinds in the journal                             ok
+
+all passed
+n is still there                  ok
+  ...under its own number                              ok
+  a reading after the abort lands in no run            ok
+  the dropped run's station keeps its trend            ok
+  and clear() takes the trend too                      ok
+
+A run keeps the rows it has rather than evicting mid-window
+  the table filled                                     ok
+  and the frames it had no row for are counted         ok
+  the first node kept all its frames                   ok
+  and the 33rd was never taken                         ok
+
+A node heard exactly once has no tag, and the second frame names it
+  no tag yet                                           ok
+  the second frame names it                            ok
+  and both frames are counted                          ok
+
+Comparing a run with itself, or with one that does not exist
+  a run against itself is refused                      ok
+  an empty slot is refused                             ok
+  a slot past the end is refused                       ok
+  and the refused Compare is zeroed, not stale         ok
+  the swept comparison ran                             ok
+  swapping A and B negates the dB figure, every time   ok
+  and never changes which way the verdict points       ok
+
+all passed
+
+Names, NimBLE's way
+  a complete name                                      ok
+  complete wins over a short one before it             ok
+  two short names: the last                            ok
+  no name                                              ok
+  copyName truncates to the buffer                     ok
+  and stops at a NUL, as strncpy did                   ok
+
+Manufacturer data
+  the first block                                      ok
+  the second block                                     ok
+  two counted                                          ok
+  no third                                             ok
+  a length past the end stops the walk                 ok
+
+Random payloads, against NimBLE's walk
+  200,000 payloads agree on name, count and blocks     ok
+
+all passed
+chest signal (8-bit L-LTF): tones 50  frames 1799 (20.0/s)  q 88  |corr(c1, breathing)| 0.991 over 1201 frames
+  c1 follows the breathing, gain steps and all            ok
+chest signal (Tab5: C6 frames, u16 wire, fit on the P4): frames 1800  |corr| 0.986 over 1199
+  c1 follows the breathing through the wire's rounding    ok
+csi motion model (classic ESP32 readings):
+  50 data tones                                              ok
+  in frequency order, -26 to +26                             ok
+  each one read from its own slot, no guards, no +-1         ok
+  a short reading gives none                                 ok
+    line 0.00000  line + a bump on six tones 0.259
+  a wrapped straight line leaves nothing                     ok
+  a bump on a few tones still shows                          ok
+    still: MOTION in 0 of 25 s   walking: MOTION in 25 of 27 s   tones 50
+  the model reads 50 tones                                   ok
+  a still room with timing jitter is mostly still            ok
+  someone walking reads as MOTION                            ok
+csi motion: all ok
+
+L2 Pro radio and WiFi touch keyboard
+  an empty message stays in the editor                 ok
+  a Meshtastic message accepts 160 characters          ok
+  touch OK submits the full message                    ok
+  a MeshCore group message stops at 120                ok
+  Back cancels the draft                               ok
+  all 64 hex digits fit                                ok
+  opening a WiFi field clears the previous text        ok
+  WiFi still stops at 63                               ok
+  the buffer clears after use                          ok
+
+all passed
+make: Leaving directory '/run/media/al/ARCHIVE/code/PotsWatch-CYD/.worktrees/t_a6451f9f/test'
