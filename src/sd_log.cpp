@@ -6,6 +6,7 @@
 #include "sd_row.h"
 #include "clock.h"
 #include "alley_bg.h"
+#include "pack_shelf.h"
 #if defined(CYD_GPS)
 #include "gnss.h"
 #endif
@@ -222,6 +223,9 @@ bool SdLog::begin() {
         // way to tell was to pull the card and look.
         Serial.println("[sd] no card, or it did not answer: nothing will be logged");
         _ready = false;
+#if SQW_PACK_SHELF
+        AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash
+#endif
         return false;
     }
     Serial.printf("[sd] card mounted: %llu MB\n", (unsigned long long)(CARD.cardSize() >> 20));

@@ -17,6 +17,11 @@
 // replaces NAME.PAK once it all arrived and matched, so a cable pulled
 // half-way leaves the old pack as it was.
 //
+// On the boards with flash to spare (SQW_PACK_SHELF, include/pack_shelf.h)
+// the same commands write the board's own flash instead of the card, and a
+// card is not needed; NAME.NEW and the swap become the shelf's free slot and
+// its label.
+//
 // Only on the boards that read packs (SQW_ART_PACK, include/alley_bg.h);
 // the others answer that they have none. A locked board takes no console
 // commands at all (clock.cpp).

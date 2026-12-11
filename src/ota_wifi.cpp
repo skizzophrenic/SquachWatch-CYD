@@ -8,6 +8,7 @@
 #include "clock.h"
 #include "alley_bg.h"     // SQW_ART_PACK
 #include "art_packs.h"
+#include "pack_shelf.h"   // SQW_PACK_SHELF: packs in the board's own flash
 #include <ctype.h>
 #include <Arduino.h>
 #include <WiFi.h>
@@ -708,7 +709,7 @@ bool fetchPack(const PackInfo& pk, uint8_t* buf, size_t cap) {
         return false;
     }
     const int fd = ArtPacks::newFile(pk.file);
-    if (fd < 0) { c.stop(); Serial.printf("[pack] %s: cannot write to the card\n", pk.file); return false; }
+    if (fd < 0) { c.stop(); Serial.printf("[pack] %s: nowhere to write it\n", pk.file); return false; }
     s_rx = 0;
     s_size = pk.size;
     uint32_t crc = 0, last = millis();
@@ -725,7 +726,7 @@ bool fetchPack(const PackInfo& pk, uint8_t* buf, size_t cap) {
         if (want > s_size - s_rx) want = s_size - s_rx;
         const int n = c.read(buf, want);
         if (n <= 0) continue;
-        if (!ArtPacks::write(fd, buf, (size_t)n)) { ok = false; snprintf(s_packsNote, sizeof s_packsNote, "SD CARD FULL?"); break; }
+        if (!ArtPacks::write(fd, buf, (size_t)n)) { ok = false; snprintf(s_packsNote, sizeof s_packsNote, SQW_PACK_SHELF ? "NO ROOM FOR PACKS" : "SD CARD FULL?"); break; }
         crc = packCrc32(crc, buf, (size_t)n);
         s_rx += (uint32_t)n;
         last = millis();

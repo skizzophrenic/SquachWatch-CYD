@@ -939,7 +939,7 @@
         <summary>More about these tools</summary>
     <p class="browser-note"><strong>Download WiGLE File</strong> is for a T-Watch S3 Plus with WARDRIVE on (WATCH SETTINGS): it saves every network and device the watch logged, with where, as a WiGLE file. The log stays on the watch until you clear it.</p>
     <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the watch's download, or the <code>wigle-*.csv</code> files a CYD, Cardputer or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
-    <p class="browser-note"><strong>Add Art Packs</strong> copies every art pack this site has onto the SD card in the board, over the cable, and skips any it already has. A pack is art that lives on the card instead of in the firmware, like ALLEY CAT (pixel art by Alley Cat). It takes a few seconds a pack. With a card reader you can do the same by hand: put the <code>.PAK</code> files from the release in a <code>packs</code> folder on the card.</p>
+    <p class="browser-note"><strong>Add Art Packs</strong> copies every art pack this site has onto the board, over the cable, and skips any it already has. Boards with flash to spare (T-Deck, Wio, MeowKit, Freenove S3, NM-CYD-C5, Marauder V8) keep packs in their own memory and need no card; the classic CYDs keep them on the SD card. A pack is art that lives outside the firmware, like ALLEY CAT (pixel art by Alley Cat). It takes a few seconds a pack. With a card reader you can do the same by hand: put the <code>.PAK</code> files from the release in a <code>packs</code> folder on the card.</p>
     <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. Installing from this page does it for you once the board reaches its main screen, so keep the page open for a moment after it says done. A T-Watch keeps the time from then on, even through a flat battery.</p>
       </details>
     </section>
@@ -2297,7 +2297,7 @@
             throw new Error(pk.name + ' stopped at ' + Math.round(off * 100 / data.length) + '%: ' + why1);
           }
           if ((off / 256) % 16 === 0)
-            packResult.textContent = pk.name + ': copying to the card... ' + Math.round(off * 100 / data.length) + '%';
+            packResult.textContent = pk.name + ': copying to the board... ' + Math.round(off * 100 / data.length) + '%';
         }
         var fin = await waitFor(['[pack] put done', '[pack] put failed'], 15000);
         if (fin.mark !== '[pack] put done') {
@@ -2309,7 +2309,7 @@
       packResult.textContent = (done.length ? 'ADDED: ' + done.join(', ') + '.' : 'Nothing new.') +
         (skipped.length ? ' Already there: ' + skipped.join(', ') + '.' : '') +
         (done.length ? ' No restart needed.' : '');
-      if (done.length) say('New art on the card. I’m going to need a minute with it.', 7600);
+      if (done.length) say('New art on the board. I’m going to need a minute with it.', 7600);
     } catch (err) {
       packResult.className = 'identify-result err';
       var msg = err && err.message ? err.message : 'unknown error';

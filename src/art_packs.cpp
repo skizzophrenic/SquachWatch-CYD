@@ -1,6 +1,7 @@
 // Art packs onto the SD card over the cable -- see include/art_packs.h.
 #include "art_packs.h"
 #include "alley_bg.h"
+#include "pack_shelf.h"
 
 #if SQW_ART_PACK && defined(ARDUINO_ARCH_ESP32)
 
@@ -39,7 +40,8 @@ bool goodName(const char* n) {
 }
 
 // Every pack the board knows about lets go of its file, and looks again
-// afterwards. ALLEY CAT is the only one so far.
+// afterwards. ALLEY CAT is the only one so far. (A pack read from the
+// board's own flash is held in PSRAM and keeps drawing while it is written.)
 void packsLetGo()   { AlleyBg::cardGone(); }
 void packsLookAgain() { AlleyBg::cardMounted(); }
 
@@ -61,9 +63,79 @@ bool swapIn(const char* name) {
 char          s_swapName[12] = "";
 volatile int8_t s_swapState = 0;   // 0 none, 1 asked, 2 done, 3 failed
 
+// The file off the cable, `size` bytes in 256-byte blocks, each handed to
+// `sink` and answered "[pk]". Lock-step: the PC sends a block only after the
+// last one was answered, so nothing waits in the 256-byte receive buffer
+// while it is written. The main loop is held here for the few seconds it
+// takes. nullptr when it all arrived, else why not.
+const char* receive(uint32_t size, bool (*sink)(int, const uint8_t*, size_t), int fd,
+                    uint32_t& crc, char* whyBuf, size_t whyCap) {
+    uint8_t buf[BLOCK];
+    uint32_t got = 0;
+    crc = 0;
+    while (got < size) {
+        const size_t want_n = (size - got) < BLOCK ? (size_t)(size - got) : BLOCK;
+        size_t have = 0;
+        const uint32_t t0 = millis();
+        while (have < want_n && millis() - t0 < 4000) {
+            const int a = Serial.available();
+            if (a > 0) have += Serial.read(buf + have, (size_t)a < want_n - have ? (size_t)a : want_n - have);
+            else delay(1);
+        }
+        if (have != want_n) {
+            snprintf(whyBuf, whyCap, "the computer stopped sending (%u of %u bytes at %u)",
+                     (unsigned)have, (unsigned)want_n, (unsigned)got);
+            return whyBuf;
+        }
+        crc = crc32(crc, buf, want_n);
+        if (!sink(fd, buf, want_n)) return "the board would not take it (full?)";
+        got += want_n;
+        Serial.print("[pk]\n");
+    }
+    return nullptr;
+}
+
+bool cardSink(int fd, const uint8_t* p, size_t n) {
+    FramePush::busLock();
+    const ssize_t w = ::write(fd, p, n);
+    FramePush::busUnlock();
+    return w == (ssize_t)n;
+}
+
+#if SQW_PACK_SHELF
+// newFile()'s answer on a board whose packs live in its flash.
+const int SHELF_FD = 1000;
+bool s_swapShelf = false;
+bool shelfSink(int, const uint8_t* p, size_t n) { return PackShelf::write(p, n); }
+
+bool putShelf(const char* name, uint32_t size, uint32_t want) {
+    if (size > PackShelf::maxSize()) { Serial.println("[pack] put failed: too big for the board's pack space"); return false; }
+    if (!PackShelf::begin(name))     { Serial.println("[pack] put failed: no room in the board's pack space"); return false; }
+    Serial.println("[pack] put ready");
+    char whyBuf[64];
+    uint32_t crc = 0;
+    const char* why = receive(size, shelfSink, 0, crc, whyBuf, sizeof whyBuf);
+    if (!why && crc != want) why = "it arrived damaged (checksum)";
+    if (why) {
+        PackShelf::abort();
+        Serial.printf("[pack] put failed: %s\n", why);
+        return false;
+    }
+    packsLetGo();
+    const bool ok = PackShelf::commit();
+    packsLookAgain();
+    if (!ok) { Serial.println("[pack] put failed: it did not read back right from flash"); return false; }
+    Serial.printf("[pack] put done %s.PAK %u bytes\n", name, (unsigned)size);
+    return true;
+}
+#endif
+
 }  // namespace
 
 void list() {
+#if SQW_PACK_SHELF
+    if (PackShelf::ok()) { PackShelf::list(); Serial.println("[pack] ls end"); return; }
+#endif
     FramePush::busLock();
     DIR* d = ::opendir(DIR_PATH);
     if (d) {
@@ -95,6 +167,9 @@ void list() {
 bool put(const char* name, uint32_t size, uint32_t want) {
     if (!goodName(name))               { Serial.println("[pack] put failed: bad name"); return false; }
     if (size < 128 || size > MAX_SIZE) { Serial.println("[pack] put failed: bad size"); return false; }
+#if SQW_PACK_SHELF
+    if (PackShelf::ok()) return putShelf(name, size, want);
+#endif
     char tmp[40];
     pathOf(tmp, sizeof tmp, name, "NEW");
 
@@ -113,37 +188,9 @@ bool put(const char* name, uint32_t size, uint32_t want) {
     }
     Serial.println("[pack] put ready");
 
-    // Lock-step: the PC sends a block only after the last one was answered,
-    // so nothing waits in the 256-byte receive buffer while the card writes.
-    // The main loop is held here for the few seconds it takes.
-    uint8_t buf[BLOCK];
-    uint32_t got = 0, crc = 0;
-    const char* why = nullptr;
     char whyBuf[64];
-    while (got < size) {
-        const size_t want_n = (size - got) < BLOCK ? (size_t)(size - got) : BLOCK;
-        size_t have = 0;
-        const uint32_t t0 = millis();
-        while (have < want_n && millis() - t0 < 4000) {
-            const int a = Serial.available();
-            if (a > 0) have += Serial.read(buf + have, (size_t)a < want_n - have ? (size_t)a : want_n - have);
-            else delay(1);
-        }
-        if (have != want_n) {
-            snprintf(whyBuf, sizeof whyBuf, "the computer stopped sending (%u of %u bytes at %u)",
-                     (unsigned)have, (unsigned)want_n, (unsigned)got);
-            why = whyBuf;
-            break;
-        }
-        crc = crc32(crc, buf, want_n);
-        FramePush::busLock();
-        const ssize_t w = ::write(fd, buf, want_n);
-        FramePush::busUnlock();
-        if (w != (ssize_t)want_n) { why = "the card would not take it (full?)"; break; }
-        got += want_n;
-        Serial.print("[pk]\n");
-    }
-
+    uint32_t crc = 0;
+    const char* why = receive(size, cardSink, fd, crc, whyBuf, sizeof whyBuf);
 
     FramePush::busLock();
     ::close(fd);
@@ -166,6 +213,9 @@ bool put(const char* name, uint32_t size, uint32_t want) {
 // ---- the WiFi update's side ----------------------------------------------
 
 bool cardIn() {
+#if SQW_PACK_SHELF
+    if (PackShelf::ok()) return true;   // the board's own flash, card or no card
+#endif
     FramePush::busLock();
     DIR* d = ::opendir("/sd");
     if (d) ::closedir(d);
@@ -175,9 +225,16 @@ bool cardIn() {
 
 uint32_t onCard(const char* name) {
     if (!goodName(name)) return 0;
+    uint8_t h[32] = {0};
+#if SQW_PACK_SHELF
+    if (PackShelf::ok()) {
+        int slot;
+        if (!PackShelf::find(name, slot) || !PackShelf::read(slot, 0, h, sizeof h) || memcmp(h, "SQPK", 4) != 0) return 0;
+        return (uint32_t)h[28] | ((uint32_t)h[29] << 8) | ((uint32_t)h[30] << 16) | ((uint32_t)h[31] << 24);
+    }
+#endif
     char path[40];
     pathOf(path, sizeof path, name, "PAK");
-    uint8_t h[32] = {0};
     FramePush::busLock();
     const int fd = ::open(path, O_RDONLY);
     bool ok = false;
@@ -189,6 +246,9 @@ uint32_t onCard(const char* name) {
 
 int newFile(const char* name) {
     if (!goodName(name)) return -1;
+#if SQW_PACK_SHELF
+    if (PackShelf::ok()) return PackShelf::begin(name) ? SHELF_FD : -1;
+#endif
     char tmp[40];
     pathOf(tmp, sizeof tmp, name, "NEW");
     FramePush::busLock();
@@ -200,16 +260,23 @@ int newFile(const char* name) {
 }
 
 bool write(int fd, const uint8_t* p, size_t n) {
-    FramePush::busLock();
-    const ssize_t w = ::write(fd, p, n);
-    FramePush::busUnlock();
-    return w == (ssize_t)n;
+#if SQW_PACK_SHELF
+    if (fd == SHELF_FD) return PackShelf::write(p, n);
+#endif
+    return cardSink(fd, p, n);
 }
 
 bool finish(int fd, const char* name, bool ok) {
-    FramePush::busLock();
-    ::close(fd);
-    FramePush::busUnlock();
+#if SQW_PACK_SHELF
+    s_swapShelf = fd == SHELF_FD;
+    if (s_swapShelf && !ok) { PackShelf::abort(); return false; }
+    if (!s_swapShelf)
+#endif
+    {
+        FramePush::busLock();
+        ::close(fd);
+        FramePush::busUnlock();
+    }
     if (ok) {
         strncpy(s_swapName, name, sizeof s_swapName - 1);
         s_swapName[sizeof s_swapName - 1] = 0;
@@ -219,6 +286,9 @@ bool finish(int fd, const char* name, bool ok) {
         ok = s_swapState == 2;
         s_swapState = 0;
     }
+#if SQW_PACK_SHELF
+    if (s_swapShelf) return ok;   // tick() labelled it, or dropped it
+#endif
     if (!ok) {
         char tmp[40];
         pathOf(tmp, sizeof tmp, name, "NEW");
@@ -232,9 +302,17 @@ bool finish(int fd, const char* name, bool ok) {
 void tick() {
     if (s_swapState != 1) return;
     packsLetGo();
-    FramePush::busLock();
-    const bool ok = swapIn(s_swapName);
-    FramePush::busUnlock();
+    bool ok;
+#if SQW_PACK_SHELF
+    if (s_swapShelf) {
+        ok = PackShelf::commit();
+    } else
+#endif
+    {
+        FramePush::busLock();
+        ok = swapIn(s_swapName);
+        FramePush::busUnlock();
+    }
     packsLookAgain();
     Serial.printf("[pack] %s.PAK %s\n", s_swapName, ok ? "in place" : "could not be put in place");
     s_swapState = ok ? 2 : 3;

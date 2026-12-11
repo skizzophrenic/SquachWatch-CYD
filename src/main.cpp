@@ -10085,10 +10085,7 @@ void loop() {
         Serial.printf("[ext] %s\n", s_extOn ? "on" : "off");
     }
 #endif
-#if defined(ESP32) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(TAB5)   // hardware only: the emulators build this too
-    // ADC: every input-only analog pin the CYDs leave free, in millivolts,
-    // averaged over 16 reads. A battery divider shows up as about half the
-    // cell's voltage, and moves when the cell is unplugged.
+#if defined(ESP32)   // hardware only: the emulators build this too
 #if SQUACH_MESH
     if (g_consoleHeadsUp) {
         const uint8_t ty = g_consoleHeadsUp;
@@ -10152,6 +10149,10 @@ void loop() {
         Theme::summonXyzzy();
         Serial.println("[xyzzy] the terminal types it now (TERMINAL background only)");
     }
+#if !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(TAB5)   // the CYDs' spare pins
+    // ADC: every input-only analog pin the CYDs leave free, in millivolts,
+    // averaged over 16 reads. A battery divider shows up as about half the
+    // cell's voltage, and moves when the cell is unplugged.
     if (g_consoleAdc) {
         g_consoleAdc = false;
         const uint8_t pins[] = { 34, 35, 36, 39 };
@@ -10186,6 +10187,7 @@ void loop() {
         }
         Serial.println(line);
     }
+#endif  // the CYDs' spare pins
 #endif
 #if SQW_RING
     {
