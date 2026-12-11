@@ -16,3 +16,4 @@ void        uiMyAlertsTick(TFT_eSPI& t, uint32_t now);
 MyAlertsHit uiMyAlertsHit(TFT_eSPI& t, int x, int y, int* slot);
 void        uiMyAlertsSelect(int slot);   // -1 clears the highlight
 int         uiMyAlertsSelected();
+bool        uiMyAlertsScroll(int delta);  // the cursor's step past an edge

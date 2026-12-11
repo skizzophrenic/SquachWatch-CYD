@@ -18,6 +18,9 @@
 //               type name for that type's first profile ("T AIRTAG")
 //   Y           every profile: one "DETS <json>" line on stdout
 //   R           report current AppState on stderr
+//   V <n>       button-cursor key (1 next, 2 prev, 3 home, 5 back, 6 select,
+//               7 press) through the firmware's simStickKey; needs S to poll
+//   W           report cursor + stops on stderr (see simStickCursor above)
 //   P <cmd>     the virtual SquachMesh peer -- see meshsim.h for <cmd>.
 //               (P for peer: M was already touch-move.)
 //   K           the peer's pickers: one "CAT <json>" line on stdout
@@ -49,6 +52,18 @@ extern TFT_eSPI tft;
 extern AppState state;
 extern uint8_t  screenRotation;
 extern DetectionEngine engine;
+
+// Button-cursor harness (SQUACHSIM_STICK_STOPS): 'V <n>' injects one cursor
+// key through the firmware's own simStickKey (1 next, 2 prev, 3 home, 5 back,
+// 6 select, 7 press), 'W' reports the cursor (stop/index + stickListId at the
+// stop) and the stop list (count, coordinates, kinds) on stderr. The dump
+// reads the firmware's stop list, never a second driver, so the walk checks
+// the real stickPoll path.
+void simStickKey(int what);
+void simStickCursor(int* stop, int* id, int* rows);
+int  simStickIdAt(int x, int y);
+uint8_t simStickStops(int16_t* xs, int16_t* ys, uint8_t* kinds, uint8_t cap);
+int  simStickStopCount();
 
 // pollTouch()'s XPT2046 defaults. These are `static` inside main.cpp so
 // they can't be read from here -- but the sim's Preferences shim starts
@@ -116,6 +131,25 @@ static const char* stateName(AppState s) {
         case AppState::WIFI_PASS: return "WIFI_PASS";
         case AppState::MESH_PHRASE: return "MESH_PHRASE";
         case AppState::MESH_COMPOSE: return "MESH_COMPOSE";
+        case AppState::POWER_SAVER: return "POWER_SAVER";
+        case AppState::IGNORE_LIST: return "IGNORE_LIST";
+        case AppState::MY_ALERTS: return "MY_ALERTS";
+        case AppState::WIFI_NETS: return "WIFI_NETS";
+        case AppState::WIFI_ADD: return "WIFI_ADD";
+        case AppState::STATUS_LIGHT: return "STATUS_LIGHT";
+        case AppState::DESK: return "DESK";
+        case AppState::DEX: return "DEX";
+        case AppState::BINGO: return "BINGO";
+        case AppState::SYS_PROPS: return "SYS_PROPS";
+        case AppState::SENSING: return "SENSING";
+        case AppState::OUTFIT_UNLOCK: return "OUTFIT_UNLOCK";
+        case AppState::INVITE: return "INVITE";
+        case AppState::NUDGE: return "NUDGE";
+        case AppState::SQUAD_UPDATE: return "SQUAD_UPDATE";
+        case AppState::LORA_CHAT: return "LORA_CHAT";
+        case AppState::LORA_HOME: return "LORA_HOME";
+        case AppState::LORA_SETTINGS: return "LORA_SETTINGS";
+        case AppState::PHONE: return "PHONE";
         default: return "?";
     }
 }
@@ -219,6 +253,25 @@ int main() {
             fflush(stdout);
         } else if (cmd == 'R') {
             fprintf(stderr, "[state] %s\n", stateName(state));
+        } else if (cmd == 'V') {
+            // The key goes in through the firmware's own injector and is
+            // consumed by the next S: exactly one poll per key, so a walk
+            // sees every edge the board would see.
+            int n = 0;
+            if (sscanf(line + 1, "%d", &n) == 1 && n) simStickKey(n);
+        } else if (cmd == 'W') {
+            // One line a caller can parse: the cursor, then every stop. The
+            // ids come from the firmware's own stickListId, so a stop that
+            // names nothing shows as -1 rather than being skipped.
+            int stop = -1, id = -1, rows = 0;
+            simStickCursor(&stop, &id, &rows);
+            fprintf(stderr, "[cursor] stop=%d id=%d rows=%d n=%d state=%s\n",
+                    stop, id, rows, simStickStopCount(), stateName(state));
+            int16_t xs[64], ys[64]; uint8_t kinds[64];
+            const uint8_t ns = simStickStops(xs, ys, kinds, 64);
+            for (uint8_t i = 0; i < ns; i++)
+                fprintf(stderr, "[stop] %u %d %d kind=%u id=%d\n", (unsigned)i,
+                        (int)xs[i], (int)ys[i], (unsigned)kinds[i], simStickIdAt(xs[i], ys[i]));
         } else if (cmd == 'S') {
             int n = 1;
             sscanf(line + 1, "%d", &n);

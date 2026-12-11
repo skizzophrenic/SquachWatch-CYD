@@ -98,7 +98,7 @@ inline void randomSeed(unsigned long s) { ::srand((unsigned)s); }
 #define LOW          0x0
 inline void pinMode(uint8_t, uint8_t) {}
 inline void digitalWrite(uint8_t, uint8_t) {}
-inline int  digitalRead(uint8_t) { return 0; }
+inline int  digitalRead(uint8_t) { return HIGH; }
 inline int  analogRead(uint8_t) { return 0; }
 // A battery divider's pin reads half a cell on the charger (4.2 V): the
 // emulator is always on the cable, which is the honest reading.

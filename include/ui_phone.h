@@ -30,6 +30,9 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase);
 void uiPhoneKey(char c);
 // The rectangle of BACK, when shown. Never the lock screen FORGOT / WIPE.
 bool uiPhoneBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h);
+// Every tappable key's rect (keypad, QWERTY, PIN pad, chrome), for the
+// keyboard-capable cursor. See ui_phone.cpp.
+uint8_t uiPhoneStopRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap);
 
 bool uiPhoneDone();
 bool uiPhoneMessageMode();

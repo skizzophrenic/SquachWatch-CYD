@@ -110,6 +110,9 @@ uint8_t uiClearCounterStops(int16_t* xs, int16_t* ys, uint8_t cap);
 // something is live. Long-pressing it opens the closest device -- see
 // main.cpp. False whenever it is not drawn.
 bool uiClearNearbyHit(int x, int y);
+// The NEARBY headline's centre, for the cursor on the boards with buttons.
+// A long press there is kind 3 (see main.cpp). False whenever not drawn.
+bool uiClearNearbyStop(int16_t& x, int16_t& y);
 // A tap on somebody in the CROWD, which puts his name over him for a few
 // seconds. True if it landed on one. Past four of them the nameplates come
 // off -- at eight they are more clutter than label -- and this is how you ask

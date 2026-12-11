@@ -430,3 +430,27 @@ bool uiWifiPassBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
     x = BACK_X; y = BACK_Y; w = BACK_W; h = BACK_H;
     return true;
 }
+
+// Every tappable key's rect, in draw order: BACK, SHOW, then the keys the
+// last layout() pass placed (blank K_NONE holes excluded -- a tap there
+// does nothing). The cursor aims at these; the press goes through the same
+// uiWifiPassTouch path a finger takes.
+uint8_t uiWifiPassStopRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
+    uint8_t n = 0;
+    auto put = [&](int x, int y, int w, int h) {
+        if (n < cap) { rx[n] = (int16_t)x; ry[n] = (int16_t)y; rw[n] = (int16_t)w; rh[n] = (int16_t)h; n++; }
+    };
+    put(BACK_X, BACK_Y, BACK_W, BACK_H);
+    if (s_keyN) {
+        // showX(w) needs the panel width; the keys span it, so the rightmost
+        // key's right edge + MARGIN is w (layout() centres the 10-wide rows).
+        const int w = s_keys[9].x + s_keys[9].w + MARGIN;
+        put(showX(w), FIELD_Y, SHOW_W, FIELD_H);
+    }
+    for (uint8_t i = 0; i < s_keyN; i++) {
+        const Key& k = s_keys[i];
+        if (k.ch == K_NONE) continue;
+        put(k.x, k.y, k.w, k.h);
+    }
+    return n;
+}
