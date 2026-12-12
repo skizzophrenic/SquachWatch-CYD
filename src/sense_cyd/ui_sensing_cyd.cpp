@@ -17,7 +17,7 @@
 // One radio path, the router answering the CYD's pings, so there is no list of
 // paths: the room goes to the two windows.
 // The Tab5 has its own screens (ui_sensing_tab5.cpp), the sensing app's.
-#if defined(SENSE_CYD_APP) && !defined(TAB5) && !defined(SENSE_TAB5_SIM)   // SENSE_TAB5_SIM: the emulator draws the Tab5 screens
+#if defined(SENSE_CYD_APP) && (!defined(TAB5) || defined(DIYMALLS_P443)) && !defined(SENSE_TAB5_SIM)   // SENSE_TAB5_SIM: the emulator draws the Tab5 screens
 #include "ui_sensing_cyd.h"
 #include "sense_store.h"
 #include "sense_cyd.h"
