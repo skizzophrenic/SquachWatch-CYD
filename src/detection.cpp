@@ -2791,6 +2791,17 @@ bool DetectionEngine::noteApBeacon(const uint8_t* bssid, const char* ssid, bool 
     return false;
 }
 
+// MY ALERTS by address: the access point tracker remembers which name each
+// BSSID beacons, so a frame with no name from that address can be matched
+// against the owner's patterns too. -1 when the address is not a known AP or
+// its name is not on the list (any more).
+int8_t DetectionEngine::mineByBssid(const uint8_t* mac) const {
+    if (!MyAlerts::count()) return -1;
+    for (uint8_t i = 0; i < _apCount; i++)
+        if (memcmp(_aps[i].bssid, mac, 6) == 0) return MyAlerts::match(_aps[i].ssid);
+    return -1;
+}
+
 void DetectionEngine::processWiFiQ() {
     while (_wifiQTail != _wifiQHead) {
         LogLock lock;   // per frame, so the host task is never kept waiting long
@@ -2861,6 +2872,14 @@ void DetectionEngine::processWiFiQ() {
         } else if (e.ssid[0] && (mine = MyAlerts::match(e.ssid)) >= 0) {
             t = DetectionType::MINE;
             conf = Confidence::HIGH_CONF;   // the owner said so, by name
+        } else if (!e.ssid[0] && (mine = mineByBssid(e.mac)) >= 0) {
+            // The same access point's other frames -- data, probes -- carry
+            // no name, and would otherwise go to the maker tables on its MAC
+            // alone. A router whose chip maker is on the Flock list then
+            // alerted FLOCK once a minute beside its own MY ALERT (#203). The
+            // owner named this box; its traffic is the same box.
+            t = DetectionType::MINE;
+            conf = Confidence::HIGH_CONF;
         } else {
             // Check OUI first (per DESIGN.md §6.2 precedence); fall back
             // to the SSID prefix (e.g. an Axon/Flock unit in pairing

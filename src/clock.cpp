@@ -865,6 +865,14 @@ void pollSerial() {
         }
         // WIGLEKEY <WiGLE's "Encoded for use" value>, from the flasher page:
         // the key for UPLOAD NOW. WIGLEKEY CLEAR forgets it. Never echoed.
+        if (strcasecmp(line, "WIGLE PING") == 0) {
+#if SQW_WIGLE_UPLOAD
+            if (!WigleUp::ping()) Serial.printf("[wigle] PING not started: %s\n", WigleUp::failText());
+#else
+            Serial.println("[wigle] no upload on this board");
+#endif
+            continue;
+        }
         if (strncasecmp(line, "WIGLEKEY", 8) == 0) {
 #if SQW_WIGLE_UPLOAD
             const char* v = line + 8;

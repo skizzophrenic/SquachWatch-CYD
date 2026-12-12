@@ -875,6 +875,7 @@ private:
 
     void pushLog(const Detection& d);
     void processWiFiQ();
+    int8_t mineByBssid(const uint8_t* mac) const;   // MY ALERTS slot for a known AP's address, or -1
     void processDeauthQ();
     void expireStale();
     void resumeAgeing();     // give active rows back the time the radios were away
