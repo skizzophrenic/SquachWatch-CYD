@@ -47,6 +47,8 @@
       "files": ["include/awok_user_setup.h"] },
     { "env": "rlphantom-r",       "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "merged": true,
       "files": ["include/rlphantom_r_user_setup.h"] },
+    { "env": "cyd24-st7789",      "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "merged": true, "owner": "IMXNOOBX", "stage": "lab",
+      "files": ["include/cyd24_st7789_user_setup.h"] },
     { "env": "freenove32",        "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "merged": true,
       "files": ["include/freenove32_user_setup.h"] },
     { "env": "cyd32c",            "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "merged": true,

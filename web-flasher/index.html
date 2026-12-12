@@ -852,6 +852,7 @@
       <option value="./manifest-wio-tracker-l2-pro.json" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz." data-keys="seeed wio tracker l2 pro gps lora handheld">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       <option value="./manifest-freenove-s3-gps-40mhz.json" data-owner="imubergeek" data-fast="./manifest-freenove-s3-gps.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture; if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive gps wardrive uart module">Freenove ESP32-S3 2.8&quot; + GPS module &mdash; FNK0104, GPS on the UART port (BETA)</option>
       <option value="./manifest-crowpanel-p4.json" data-owner="ak-rex" data-ocnote="The CrowPanel 10.1&quot; runs the Tab5 build&apos;s screen scaled up; there is one build." data-keys="elecrow crowpanel crow advanced 10.1 10 inch tablet esp32-p4 p4 c6">Elecrow CrowPanel Advanced 10.1&quot; &mdash; ESP32-P4 + C6 (BETA)</option>
+      <option value="./manifest-cyd24-st7789.json" data-owner="IMXNOOBX" data-keys="cheap yellow display cyd sunton 2.4 2432s024r resistive st7789">2.4&quot; CYD &middot; ST7789 resistive &mdash; ESP32-2432S024R (BETA)</option>
       </optgroup>
     </select>
       </div>
@@ -1912,7 +1913,8 @@
       { re: /FNK0?103|2432S032R?$/, v: './manifest-freenove32.json',  say: 'That’s the 3.2" resistive. Selected below.' },
       { re: /3248S035C/,            v: './manifest-cyd35c-fast.json', say: 'That’s the 3.5" capacitive (BETA). Selected below.' },
       { re: /3248S035/,             v: './manifest-cyd35-fast.json',  say: 'That’s the 3.5" (BETA). Selected below.' },
-      { re: /2432S024R/,            v: './manifest-rlphantom-r.json', say: 'That’s the RL Phantom 2.4". Selected below.' },
+      { re: /2432S024R.*ST7789|ST7789.*2432S024R/, v: './manifest-cyd24-st7789.json', say: 'That’s the 2.4" CYD with an ST7789. Selected below.' },
+      { re: /2432S024R/,            v: './manifest-rlphantom-r.json', say: 'That’s the RL Phantom 2.4" with ILI9341. Selected below.' },
       { re: /2432S024C/,            v: null,                          say: 'The capacitive 2.4" isn’t on the flasher yet.' },
       { re: /AWOK|MARAUDER/,        v: './manifest-awok.json',        say: 'That’s the AWOK 2.4". Selected below.' },
       { re: /FNK0?104N/,            v: './manifest-freenove-s3-35.json', say: 'That’s the Freenove ESP32-S3 3.5" (BETA). Selected below.' },
