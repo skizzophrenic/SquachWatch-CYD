@@ -721,9 +721,11 @@
   .tile .spark.s4{bottom:-15px;left:20%;color:var(--vapor-yellow);animation-delay:calc(var(--found-delay,0s) + .75s)}
   @keyframes found-spark{0%{opacity:0;transform:scale(.2) rotate(0)}35%{opacity:1;transform:scale(1.25) rotate(90deg)}100%{opacity:0;transform:scale(.4) rotate(180deg)}}
   .tile-tag.found-tag{background:var(--cyan);color:#000}
+  /* Animations off (Windows "Show animations" off, or the browser's
+     reduce-motion): the same glow and sparkles, held still. */
   @media (prefers-reduced-motion:reduce){
-    .tile.found{animation:none;box-shadow:0 0 26px 5px rgba(0,255,245,.65)}
-    .tile .spark{display:none}
+    .tile.found{animation:none;box-shadow:0 0 34px 8px rgba(0,255,245,.8),0 0 60px 16px rgba(255,113,206,.4)}
+    .tile .spark{animation:none;opacity:1}
   }
   .tile-row.popular{margin-top:4px}
   .all-toggle{margin:12px 0 2px}
