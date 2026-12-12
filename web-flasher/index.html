@@ -710,6 +710,21 @@
   .tile-tag{align-self:flex-start;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--purple);color:#fff;letter-spacing:.05em}
   .tile-tag.new{background:var(--green);color:#000}
   .tile-tag.lab{background:var(--vapor-yellow);color:#000}
+  /* The board FIND MY BOARD (or a board link) picked: a glow and sparkles
+     for a few seconds, then a FOUND badge while it stays picked. */
+  .tile.found{position:relative;z-index:1;border-color:var(--cyan);animation:found-glow 1.1s ease-in-out 3 var(--found-delay,0s) both}
+  @keyframes found-glow{0%,100%{box-shadow:0 0 14px rgba(0,255,245,.35);transform:scale(1)}50%{box-shadow:0 0 34px 8px rgba(0,255,245,.85),0 0 60px 16px rgba(255,113,206,.45);transform:scale(1.045)}}
+  .tile .spark{position:absolute;pointer-events:none;font-size:22px;line-height:1;opacity:0;text-shadow:0 0 8px currentColor;animation:found-spark 1.1s ease-out 3 both}
+  .tile .spark.s1{top:-13px;left:-10px;color:var(--cyan);animation-delay:var(--found-delay,0s)}
+  .tile .spark.s2{top:-15px;right:16%;color:var(--vapor-pink);animation-delay:calc(var(--found-delay,0s) + .25s)}
+  .tile .spark.s3{bottom:-13px;right:-10px;color:var(--green);animation-delay:calc(var(--found-delay,0s) + .5s)}
+  .tile .spark.s4{bottom:-15px;left:20%;color:var(--vapor-yellow);animation-delay:calc(var(--found-delay,0s) + .75s)}
+  @keyframes found-spark{0%{opacity:0;transform:scale(.2) rotate(0)}35%{opacity:1;transform:scale(1.25) rotate(90deg)}100%{opacity:0;transform:scale(.4) rotate(180deg)}}
+  .tile-tag.found-tag{background:var(--cyan);color:#000}
+  @media (prefers-reduced-motion:reduce){
+    .tile.found{animation:none;box-shadow:0 0 26px 5px rgba(0,255,245,.65)}
+    .tile .spark{display:none}
+  }
   .tile-row.popular{margin-top:4px}
   .all-toggle{margin:12px 0 2px}
   .search-status{margin:10px 0 6px;font-family:'VT323', monospace;font-size:1.05rem;color:var(--vapor-yellow)}
@@ -2753,6 +2768,18 @@
     if (p.code) { var c = document.createElement('span'); c.className = 'tile-code'; c.textContent = p.code; b.appendChild(c); }
     if (o.dataset.owner) { var ow = document.createElement('span'); ow.className = 'tile-owner'; ow.textContent = 'tested by ' + o.dataset.owner + ', not by us'; b.appendChild(ow); }
     if (p.tag) { var g = document.createElement('span'); g.className = 'tile-tag ' + p.tag.toLowerCase(); g.textContent = p.tag; b.appendChild(g); }
+    if (f.members.indexOf(found.idx) >= 0) {
+      var ft = document.createElement('span'); ft.className = 'tile-tag found-tag'; ft.textContent = '\u2726 FOUND'; b.appendChild(ft);
+      var age = Date.now() - found.at;
+      if (age < FOUND_MS) {
+        b.classList.add('found');
+        b.style.setProperty('--found-delay', (-age) + 'ms');
+        [1, 2, 3, 4].forEach(function (k) {
+          var sp = document.createElement('span'); sp.className = 'spark s' + k; sp.textContent = '\u2726';
+          sp.setAttribute('aria-hidden', 'true'); b.appendChild(sp);
+        });
+      }
+    }
     b.addEventListener('click', function () {
       // Picking the tile of the board already picked keeps its screen choice.
       if (f.members.indexOf(select.selectedIndex) >= 0) return;
@@ -2816,12 +2843,37 @@
     f.members.forEach(function (i) { var o = select.options[i]; out.push(envOf(o.value), envOf(o.dataset.fast)); });
     return out;
   }
+  // The tile FIND MY BOARD picked: it glows and sparkles for FOUND_MS (a
+  // re-render mid-way picks the animation up where it was), and wears a
+  // FOUND badge for as long as it stays picked.
+  var found = { idx: -1, at: 0 }, FOUND_MS = 3400;
+  function flash(idx) {
+    found = { idx: idx, at: Date.now() };
+    render();
+    var t = host.querySelector('.tile.found');
+    if (t) {
+      var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      try { t.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); } catch (e) {}
+    }
+    setTimeout(function () {
+      Array.prototype.forEach.call(host.querySelectorAll('.tile.found'), function (b) {
+        b.classList.remove('found');
+        Array.prototype.forEach.call(b.querySelectorAll('.spark'), function (sp) { sp.remove(); });
+      });
+    }, FOUND_MS + 50);
+  }
   window.squachOnly = function (label, envs) {
     only = envs ? { label: label, envs: envs } : null;
     if (only && search && search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
     render();
     if (!only) return 0;
-    return families().filter(function (f) { return !f.lab && famEnvs(f).some(function (e) { return e && envs.indexOf(e) >= 0; }); }).length;
+    var mine = families().filter(function (f) { return !f.lab && famEnvs(f).some(function (e) { return e && envs.indexOf(e) >= 0; }); });
+    if (mine.length === 1) {
+      select.selectedIndex = mine[0].head;
+      select.dispatchEvent(new Event('change'));
+      flash(mine[0].head);
+    }
+    return mine.length;
   };
   // FIND MY BOARD's answer from a board running SquachWatch: its build name.
   // Picks that board's tile, and its overclock tick when the build is the
@@ -2837,7 +2889,7 @@
     select.dispatchEvent(new Event('change'));
     var oc = document.getElementById('overclockChk');
     if (oc && !oc.disabled && oc.checked !== fast) { oc.checked = fast; oc.dispatchEvent(new Event('change')); }
-    render();
+    flash(idx);
     return parts(opts[idx].textContent).name;
   };
 
@@ -2964,6 +3016,8 @@
     Array.prototype.forEach.call(host.querySelectorAll('.tile'), function (b) {
       var on = b.dataset.members.split(',').map(Number).indexOf(select.selectedIndex) >= 0;
       b.setAttribute('aria-checked', on ? 'true' : 'false');
+      var ft = b.querySelector('.found-tag');
+      if (ft) ft.hidden = select.selectedIndex !== found.idx;
     });
     variants();
     var o = select.options[select.selectedIndex];
