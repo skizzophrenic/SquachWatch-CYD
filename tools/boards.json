@@ -115,7 +115,7 @@
       "files": ["include/waveshare_s3_35_user_setup.h", "*/ws_s3_35.*"] },
     { "env": "waveshare-s3-35-gps", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "compile", "merged": true, "owner": "Heerinks",
       "files": ["include/waveshare_s3_35_user_setup.h", "*/ws_s3_35.*"] },
-    { "env": "waveshare-s3-35b", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "compile", "merged": true, "owner": "Heerinks",
+    { "env": "waveshare-s3-35b", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "stage": "lab",
       "files": ["*/ws_s3_35.*"] },
     { "env": "crowpanel7",        "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "DH5DAX",
       "files": ["*/crowpanel7_*", "partitions_crowpanel7.csv"] },
