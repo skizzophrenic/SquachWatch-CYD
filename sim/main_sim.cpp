@@ -1129,7 +1129,7 @@ int main(int argc, char** argv) {
     else if (screen == "colorcheck") uiColorCheckInit(frame);
     else if (screen == "icons")      {}
     else if (screen == "boot")       uiBootInit(frame);
-    else if (screen == "update")     uiUpdateInit(frame);
+    else if (screen == "update")     { uiUpdateInit(frame); if (getenv("SQUACHSIM_UPDATEQR")) uiUpdateShowQr(true); }   // USB LINK open
     else if (screen == "nudge")      { const uint8_t v[3] = { 1, 7, 6 }; uiNudgeInit(frame, "BIGFOOT", v, 30, 0); }
     else if (screen == "squadupdate") uiSquadUpdateInit(frame);
     else if (screen == "invite") {

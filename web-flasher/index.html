@@ -421,6 +421,8 @@
   .board-code:focus{ outline:none; border-color:var(--cyan); box-shadow:0 0 14px rgba(0,255,245,0.3); }
   .board-code-answer{ font-family:'VT323', monospace; font-size:1.1rem; min-height:1.3em; color:var(--green); }
   .board-code-answer.warn{ color:var(--vapor-yellow); }
+  .board-link{ margin:-4px 0 10px; font-family:'VT323', monospace; font-size:1.05rem; color:#b9b0d6; overflow-wrap:anywhere; }
+  .board-link button{ background:none; border:0; padding:0; color:var(--vapor-blue); font:inherit; text-decoration:underline; cursor:pointer; }
   .find-row{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:4px; }
   .find-row .identify-btn{ flex:0 1 auto; }
   .find-row .tool-desc{ flex:1 1 220px; min-width:0; }
@@ -871,6 +873,7 @@
     <section class="step" aria-labelledby="step2">
       <h3 class="step-title" id="step2"><span class="step-num">2</span> INSTALL</h3>
       <p class="picked" id="pickedLine"></p>
+      <p class="board-link" id="boardLinkRow"><button type="button" id="boardLinkBtn">copy a link to this board</button> <span id="boardLinkOut"></span></p>
     <esp-web-install-button id="installBtn" manifest="./manifest-cyd.json">
       <button slot="activate" class="install-btn">[ CONNECT &amp; INSTALL ]</button>
       <span slot="unsupported" class="unsupported">
@@ -3014,10 +3017,11 @@
   var btn = document.getElementById('findBtn');
   var out = document.getElementById('findAnswer');
   if (!btn || !out) return;
-  if (!('serial' in navigator)) {
+  // A phone (no Web Serial) still follows a board link; it cannot install.
+  var noSerial = !('serial' in navigator);
+  if (noSerial) {
     btn.disabled = true;
     btn.textContent = '[ FIND MY BOARD ] (needs Chrome or Edge on a computer)';
-    return;
   }
   var CHIP = { 'ESP32': 'esp32', 'ESP32-S3': 'esp32s3', 'ESP32-C5': 'esp32c5', 'ESP32-P4': 'esp32p4' };
   function tell(t, warn) { out.className = 'board-code-answer' + (warn ? ' warn' : ''); out.textContent = t; }
@@ -3076,7 +3080,34 @@
     }
   }
 
-  btn.addEventListener('click', async function () {
+  // A link to one board: ?board=<env> opens the page with it picked. Each
+  // board shows its own as a QR code (UPDATE FIRMWARE > USB LINK), and
+  // "copy a link to this board" makes one to send someone. ?lab=1 keeps its
+  // own meaning for board= (that board's test build); see the lab block.
+  var want = '';
+  try { want = (window.location.search.match(/[?&]board=([a-z0-9-]+)/) || [])[1] || ''; } catch (e) {}
+  if (want && !/(?:^|[?&])lab=1(?:&|$)/.test(window.location.search)) {
+    var nm = window.squachPickEnv && window.squachPickEnv(want);
+    if (nm) tell('From your link: ' + nm + (noSerial ? '. Open this page in Chrome or Edge on a computer, with the board plugged in, to install.'
+                                                     : '. Check it and press Install.'));
+    else tell('That link names the ' + want + ' build, which is not on this list: it may be a test build. Open squachwatch.com/?lab=1&board=' + want + ' for those.', true);
+  }
+  var linkBtn = document.getElementById('boardLinkBtn'), linkOut = document.getElementById('boardLinkOut');
+  if (linkBtn) linkBtn.addEventListener('click', function () {
+    var m = (document.getElementById('installBtn').getAttribute('manifest') || '').match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/);
+    if (!m) return;
+    var url = 'https://squachwatch.com/?board=' + m[1];
+    linkOut.textContent = url;
+    var done = function () { linkOut.textContent = url + '  (copied)'; };
+    try {
+      navigator.clipboard.writeText(url).then(done, function () {
+        var r = document.createRange(); r.selectNodeContents(linkOut);
+        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      });
+    } catch (e) {}
+  });
+
+  if (!noSerial) btn.addEventListener('click', async function () {
     btn.disabled = true;
     var port;
     try {

@@ -24,6 +24,8 @@ enum class UpdateHit : uint8_t {
     CANCEL,          // leaves update mode
     OK,              // dismisses a failure and leaves update mode
     BACK,            // out to Settings
+    QR_SHOW,         // USB LINK: this board's own flasher link as a QR code
+    QR_CLOSE,
 };
 
 void      uiUpdateInit(TFT_eSPI& t);
@@ -33,3 +35,4 @@ void      uiUpdateInit(TFT_eSPI& t);
 void      uiUpdateTick(TFT_eSPI& t, uint32_t now, bool full = true);
 UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex);
 void      uiUpdateAskSwitch(bool ask);
+void      uiUpdateShowQr(bool show);

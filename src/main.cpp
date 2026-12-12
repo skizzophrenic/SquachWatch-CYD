@@ -12791,6 +12791,8 @@ void loop() {
                         break;
                     case UpdateHit::SWITCH:        uiUpdateAskSwitch(true);  break;
                     case UpdateHit::SWITCH_CANCEL: uiUpdateAskSwitch(false); break;
+                    case UpdateHit::QR_SHOW:       uiUpdateShowQr(true);     break;
+                    case UpdateHit::QR_CLOSE:      uiUpdateShowQr(false);    break;
                     case UpdateHit::SWITCH_CONFIRM:
                         uiUpdateAskSwitch(false);
                         if (OtaCore::switchToOther() != OtaCore::Fail::NONE)
