@@ -1,5 +1,11 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
 #include "clock.h"
+#ifndef SQW_ENV
+#define SQW_ENV "unknown"   // the emulator; extra_script.py sets it for a board
+#endif
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "unknown"
+#endif
 #include "december.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"   // MEOW: the board's expander and power chip, read back
@@ -584,6 +590,13 @@ void pollSerial() {
         line[len] = '\0';
         len = 0;
         if (line[0] == '\0') continue;
+        // WHO: which build this is, for the flasher's FIND MY BOARD. Answered
+        // even while locked: the board's model is printed on its back anyway,
+        // and nothing else is said.
+        if (strcasecmp(line, "WHO") == 0) {
+            Serial.printf("[who] board=%s version=%s\n", SQW_ENV, FIRMWARE_VERSION);
+            continue;
+        }
         // Locked means locked here too -- otherwise the lock screen is a door
         // with a USB cable propped against it.
         if (Security::locked()) {

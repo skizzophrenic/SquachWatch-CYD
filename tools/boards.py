@@ -11,6 +11,8 @@
     boards.py site SITEDIR          a release's firmware into the Pages site
     boards.py touched [REF]         which boards to flash before releasing what
                                     changed since REF (default: the last v* tag)
+    boards.py chips                 rewrites web-flasher/board-chips.json (the
+                                    flasher's FIND MY BOARD reads it)
     boards.py size ENV BUILDLOG     the size alarm: fails when the app fills more
                                     than SIZE_FAIL of its slot (CI runs it)
 
@@ -172,6 +174,25 @@ def cmd_list(args):
         print(b["env"])
 
 
+# ---- chips: what FIND MY BOARD narrows the list by --------------------------
+# A board not yet running SquachWatch cannot say what it is; the flasher reads
+# its chip and flash size through the bootloader and shows only the released
+# boards built for that pair. The file is generated from this list and
+# checked by cmd_check, so it cannot drift.
+CHIPS_FILE = os.path.join(ROOT, "web-flasher", "board-chips.json")
+
+
+def chips_json():
+    out = {b["env"]: {"chip": b["chip"], "flash": b["flash"]} for b in released()}
+    return json.dumps(out, indent=1, sort_keys=True) + "\n"
+
+
+def cmd_chips():
+    with open(CHIPS_FILE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(chips_json())
+    print("wrote web-flasher/board-chips.json (%d boards)" % len(released()))
+
+
 # ---- check -------------------------------------------------------------------
 def cmd_check():
     errs = []
@@ -236,6 +257,12 @@ def cmd_check():
             v = re.search(r'value="([^"]*)"', o)
             errs.append("flasher option %s needs data-keys=\"...\": the maker, nicknames and what it has, "
                         "so the search box finds it" % (v.group(1) if v else o[:60]))
+    try:
+        have = open(CHIPS_FILE, encoding="utf-8").read()
+    except OSError:
+        have = ""
+    if have.replace("\r\n", "\n") != chips_json():
+        errs.append("web-flasher/board-chips.json is out of date: run python tools/boards.py chips")
     if errs:
         print("\n".join("::error::" + e for e in errs))
         sys.exit(1)
@@ -526,6 +553,7 @@ def main(a):
     elif c == "site": cmd_site(rest[0])
     elif c == "touched": cmd_touched(rest[0] if rest else None)
     elif c == "size": cmd_size(rest[0], rest[1])
+    elif c == "chips": cmd_chips()
     else: sys.exit(__doc__)
 
 

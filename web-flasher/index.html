@@ -421,6 +421,9 @@
   .board-code:focus{ outline:none; border-color:var(--cyan); box-shadow:0 0 14px rgba(0,255,245,0.3); }
   .board-code-answer{ font-family:'VT323', monospace; font-size:1.1rem; min-height:1.3em; color:var(--green); }
   .board-code-answer.warn{ color:var(--vapor-yellow); }
+  .find-row{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:4px; }
+  .find-row .identify-btn{ flex:0 1 auto; }
+  .find-row .tool-desc{ flex:1 1 220px; min-width:0; }
   .board-help{ margin:0 0 16px; padding-left:18px; font-size:0.82rem; color:#b9b0d6; display:grid; gap:4px; }
   .board-help strong{ color:var(--text); font-weight:400; }
   .white-screen-note{
@@ -789,6 +792,11 @@
       <label class="board-picker-label" for="boardCode">Find your board: its name, the code on the back, the maker, or what it has</label>
       <input class="board-code" id="boardCode" type="search" autocomplete="off" spellcheck="false" placeholder="e.g. 2432S028, T-Deck, M5Stack, keyboard, GPS">
       <div class="board-code-answer" id="boardCodeAnswer" aria-live="polite"></div>
+      <div class="find-row">
+        <button id="findBtn" class="identify-btn" type="button">[ PLUG IN &amp; FIND MY BOARD ]</button>
+        <p class="tool-desc">Or plug the board into this computer: a board already on SquachWatch says exactly what it is, and a new one is narrowed down by its chip.</p>
+      </div>
+      <div class="board-code-answer" id="findAnswer" aria-live="polite"></div>
     </div>
     <!-- The version picker, up here on purpose (asked for 2026-10-15): it was
          folded under Advanced and people thought the older builds were gone. -->
@@ -2813,11 +2821,60 @@
 
   // Kept across re-renders: ?lab=1's released builds, and the full list.
   var showNormal = false, showAll = false;
+  // FIND MY BOARD's short list: the boards built for the chip it read.
+  var only = null;
+  function famEnvs(f) {
+    var out = [];
+    f.members.forEach(function (i) { var o = select.options[i]; out.push(envOf(o.value), envOf(o.dataset.fast)); });
+    return out;
+  }
+  window.squachOnly = function (label, envs) {
+    only = envs ? { label: label, envs: envs } : null;
+    if (only && search && search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
+    render();
+    if (!only) return 0;
+    return families().filter(function (f) { return !f.lab && famEnvs(f).some(function (e) { return e && envs.indexOf(e) >= 0; }); }).length;
+  };
+  // FIND MY BOARD's answer from a board running SquachWatch: its build name.
+  // Picks that board's tile, and its overclock tick when the build is the
+  // fast one. False when the page has no such board (a test build).
+  window.squachPickEnv = function (env) {
+    var opts = select.options, idx = -1, fast = false;
+    for (var i = 0; i < opts.length && idx < 0; i++) if (!isLab(opts[i]) && envOf(opts[i].value) === env) idx = i;
+    for (var j = 0; j < opts.length && idx < 0; j++) if (!isLab(opts[j]) && envOf(opts[j].dataset.fast) === env) { idx = j; fast = true; }
+    if (idx < 0) return false;
+    only = null;
+    if (search && search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
+    select.selectedIndex = idx;
+    select.dispatchEvent(new Event('change'));
+    var oc = document.getElementById('overclockChk');
+    if (oc && !oc.disabled && oc.checked !== fast) { oc.checked = fast; oc.dispatchEvent(new Event('change')); }
+    render();
+    return parts(opts[idx].textContent).name;
+  };
 
   function render() {
     host.textContent = '';
     var fams = families();
     var ws = words(search ? search.value : '');
+
+    if (only && !ws.length) {
+      var mine = fams.filter(function (f) {
+        return !f.lab && famEnvs(f).some(function (e) { return e && only.envs.indexOf(e) >= 0; });
+      });
+      var os = document.createElement('p');
+      os.className = 'search-status';
+      os.textContent = only.label + (mine.length === 1 ? ': this board' : ': one of these ' + mine.length + ' boards');
+      var back = document.createElement('button');
+      back.type = 'button';
+      back.textContent = 'show every board';
+      back.addEventListener('click', function () { only = null; showAll = true; render(); });
+      os.appendChild(back);
+      host.appendChild(os);
+      if (mine.length) host.appendChild(row(mine));
+      sync();
+      return;
+    }
 
     if (ws.length) {
       var hits = fams.filter(function (f) { return matches(f, ws); });
@@ -2944,6 +3001,122 @@
     });
     if (visible) sync(); else render();
   }, 300);
+})();
+
+// ---- FIND MY BOARD -----------------------------------------------------
+// Two ways to know a plugged-in board. One already running SquachWatch
+// (v1.54 on) answers WHO on its console with its build name: that picks the
+// exact board and screen. Anything else -- a new board, or an older
+// SquachWatch -- is read through its bootloader: the chip and the flash
+// size, and the list narrows to the released boards built for that pair
+// (web-flasher/board-chips.json, from tools/boards.json).
+(function () {
+  var btn = document.getElementById('findBtn');
+  var out = document.getElementById('findAnswer');
+  if (!btn || !out) return;
+  if (!('serial' in navigator)) {
+    btn.disabled = true;
+    btn.textContent = '[ FIND MY BOARD ] (needs Chrome or Edge on a computer)';
+    return;
+  }
+  var CHIP = { 'ESP32': 'esp32', 'ESP32-S3': 'esp32s3', 'ESP32-C5': 'esp32c5', 'ESP32-P4': 'esp32p4' };
+  function tell(t, warn) { out.className = 'board-code-answer' + (warn ? ' warn' : ''); out.textContent = t; }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // The console, for WHO. Null when nothing answered in time.
+  async function askWho(port) {
+    var native = false;
+    try { native = (port.getInfo() || {}).usbVendorId === 0x303A; } catch (e) {}
+    await port.open({ baudRate: native ? 115200 : 2000000, bufferSize: 65536 });
+    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+    var reader = port.readable.getReader(), dec = new TextDecoder(), enc = new TextEncoder();
+    var text = '', t0 = Date.now(), asked = 0, next = 300, ours = false, m = null;
+    try {
+      while (Date.now() - t0 < 16000) {
+        if (Date.now() - t0 >= next && asked < 7) {
+          var w = port.writable.getWriter();
+          await w.write(enc.encode('\nWHO\n'));
+          w.releaseLock();
+          asked++; next += 2500;
+        }
+        var c = await Promise.race([reader.read(), wait(300).then(function () { return { done: false, value: null }; })]);
+        if (c.done) break;
+        if (c.value) text += dec.decode(c.value, { stream: true });
+        m = /\[who\] board=([A-Za-z0-9_-]+) version=(\S+)/.exec(text);
+        if (m) break;
+        if (/\[frame\]|SQWVER/.test(text)) ours = true;
+        if (/\[security\] locked/.test(text)) ours = true;
+        if (text.length > 40000) text = text.slice(-4000);
+      }
+    } finally {
+      try { await reader.cancel(); } catch (e) {}
+      try { reader.releaseLock(); } catch (e) {}
+      try { await port.close(); } catch (e) {}
+    }
+    return { who: m ? { env: m[1], version: m[2] } : null, ours: ours };
+  }
+
+  // The bootloader, for the chip and its flash.
+  async function readChip(port) {
+    var mod = await import('https://unpkg.com/esptool-js@0.6.1/bundle.js');
+    var transport = new mod.Transport(port);
+    var loader = new mod.ESPLoader({ transport: transport, baudrate: 115200, enableTracing: false });
+    try {
+      var desc = await loader.main();
+      var name = loader.chip.CHIP_NAME;
+      var flash = await loader.detectFlashSize();
+      return { desc: desc, chip: CHIP[name] || '', name: name, flash: flash };
+    } finally {
+      try {
+        await transport.setRTS(true);
+        await wait(100);
+        await loader.after();
+      } catch (e) {}
+      try { await transport.disconnect(); } catch (e) {}
+    }
+  }
+
+  btn.addEventListener('click', async function () {
+    btn.disabled = true;
+    var port;
+    try {
+      tell('Pick the board\u2019s port...');
+      port = await navigator.serial.requestPort();
+      tell('Asking the board what it is... (up to 15 s)');
+      var r = await askWho(port);
+      if (r.who) {
+        var name = window.squachPickEnv && window.squachPickEnv(r.who.env);
+        if (name) tell('FOUND: ' + name + ', running SquachWatch ' + r.who.version + '. Picked below: check it and press Install.');
+        else tell('It runs the ' + r.who.env + ' build (' + r.who.version + '), which is not on this list: it may be a test build. Open squachwatch.com/?lab=1 for those.', true);
+        return;
+      }
+      tell((r.ours ? 'It runs an older SquachWatch that cannot say its model, so ' : 'No SquachWatch answered, so ') +
+           'reading its chip instead. If nothing happens, hold BOOT while you press RESET...');
+      await wait(400);
+      var c = await readChip(port);
+      var chips = await (await fetch('./board-chips.json', { cache: 'no-store' })).json();
+      var envs = Object.keys(chips).filter(function (e) { return chips[e].chip === c.chip && chips[e].flash === c.flash; });
+      var label = 'An ' + c.name + ' with ' + c.flash + ' of flash';
+      if (!envs.length) {
+        envs = Object.keys(chips).filter(function (e) { return chips[e].chip === c.chip; });
+        label = 'An ' + c.name;
+      }
+      if (!envs.length) { tell('It is an ' + c.desc + ', and SquachWatch has no build for that chip yet.', true); return; }
+      var n = window.squachOnly ? window.squachOnly(label, envs) : 0;
+      if (n === 1) {
+        var only1 = envs.filter(function (e) { return window.squachPickEnv && window.squachPickEnv(e); })[0];
+        tell(label + ': that is the ' + (only1 ? 'board picked below' : 'one board below') + '. Check it and press Install.');
+      } else {
+        tell(label + ' (' + c.desc + '). ' + n + ' boards use it: tap yours below.');
+      }
+    } catch (err) {
+      var msg = err && err.message ? err.message : 'unknown error';
+      if (err && err.name === 'NotFoundError') tell('No port picked. Plug the board in with a data cable and try again.', true);
+      else tell('Couldn\u2019t read it: ' + msg + '. Close any other page or program using the board and try again.', true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 })();
 </script>
 </body>

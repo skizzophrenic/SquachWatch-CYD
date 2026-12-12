@@ -459,6 +459,7 @@ jobs:
           # page put there again for review is served the same way.
           if [ -f web-flasher/next.html ]; then cp web-flasher/next.html _site/next.html; fi
           cp web-flasher/manifest-*.json _site/
+          cp web-flasher/board-chips.json _site/   # FIND MY BOARD: chip + flash per board
           # A LAB RUN MUST NOT CHANGE WHAT THE PUBLIC PAGE SERVES.
           #
           # A Pages deploy is wholesale -- there is no partial update -- so a
