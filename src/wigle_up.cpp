@@ -2,6 +2,11 @@
 #include "wigle_up.h"
 #if SQW_WIGLE_UPLOAD
 #include "wardrive.h"
+// The SD builds upload the card's files; the watch, the T-Deck and the Wio
+// (WD_FLASH) upload rows from the flash store.
+#if defined(CYD_GPS) && !defined(WD_FLASH)
+#define WD_CARD_FILES 1
+#endif
 #include "ota_wifi.h"
 #include "clock.h"
 #include "security.h"
@@ -69,7 +74,7 @@ const uint32_t TASK_STACK  = 12288;    // the updater's was 12 KB when it spoke 
 const size_t   SB_SIZE     = 8192;
 const size_t   CHUNK       = 1024;
 const uint32_t AUTO_GAP_MS = 30UL * 60UL * 1000UL;   // between automatic attempts
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
 const uint32_t MAX_ROWS    = 20000;                  // the watch: rows to a request
 #endif
 
@@ -80,7 +85,7 @@ char     s_key[112] = "";      // base64 of "name:token"
 char     s_name[48] = "";      // the name part, for the row: WiGLE's are AID + 32 hex, 35 letters
 bool     s_auto = false;
 uint32_t s_lastEpoch = 0, s_lastRows = 0;
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
 uint32_t s_markSeq = 0;        // the last record WiGLE has: sector sequence and slot
 uint16_t s_markSlot = 0;
 #endif
@@ -113,7 +118,7 @@ uint32_t s_jobRows = 0;
 uint8_t  s_buf[CHUNK];
 uint16_t s_bufLen = 0, s_bufPos = 0;   // bytes read but not yet in the stream buffer
 
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
 char     s_files[16][32];
 uint32_t s_sizes[16];
 uint8_t  s_fileN = 0, s_fileAt = 0;
@@ -142,7 +147,7 @@ void load() {
     s_auto      = s_prefs.getBool("auto", false);
     s_lastEpoch = s_prefs.getUInt("lastAt", 0);
     s_lastRows  = s_prefs.getUInt("lastRows", 0);
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
     s_markSeq   = s_prefs.getUInt("mSeq", 0);
     s_markSlot  = (uint16_t)s_prefs.getUInt("mSlot", 0);
 #endif
@@ -294,7 +299,7 @@ void run(void*) {
 }
 
 // ---- the loop: preparing jobs and feeding them ----------------------------------------
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
 bool nextJob() {
     while (s_fileAt < s_fileN) {
         const char* path = s_files[s_fileAt];
@@ -346,7 +351,7 @@ void beginRun() {
 // rows again from the same place. Nothing is appended while the radios are
 // paused, so the second pass finds exactly what the first one counted.
 size_t headerBytes(char* out, size_t n) {
-    return Wardrive::headerLines(out, n, FIRMWARE_VERSION, "twatch-s3", "LilyGo T-Watch S3 Plus", "LilyGo");
+    return Wardrive::fileHeader(out, n);
 }
 bool countStep() {
     Wardrive::Record r; uint32_t seq; uint16_t slot;
@@ -406,7 +411,7 @@ void beginRun() { s_jobsKnown = 0; }
 
 void finishRun() {
     if (s_sb) { vStreamBufferDelete(s_sb); s_sb = nullptr; }
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
     Wardrive::sdClose();
 #endif
     if (s_paused && s_resume) s_resume();
@@ -493,7 +498,7 @@ void tick(uint32_t nowMs, bool autoOk) {
     }
     // A job asked for and not yet prepared.
     if (s_wantJob && !s_preparing && !s_jobReady && !s_feeding) {
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
         if (nextJob()) { s_feeding = true; s_jobReady = true; }
         else s_noMore = true;
 #else
@@ -503,7 +508,7 @@ void tick(uint32_t nowMs, bool autoOk) {
         s_preparing = true;
 #endif
     }
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
     if (s_preparing && countStep()) {
         s_preparing = false;
         if (!s_countRows) s_noMore = true;
@@ -556,7 +561,7 @@ const char* status(char* buf, size_t n) {
             if (!s_key[0]) snprintf(buf, n, "NEEDS A KEY");
             else {
                 const uint32_t w = waiting();
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
                 if (w) snprintf(buf, n, "%lu FILE%s READY", (unsigned long)w, w == 1 ? "" : "S");
 #else
                 if (w) snprintf(buf, n, "%lu ROWS READY", (unsigned long)w);
@@ -575,7 +580,7 @@ uint32_t lastRows()  { load(); return s_lastRows; }
 
 uint32_t waiting() {
     load();
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
     return Wardrive::sdWaitingCount();
 #else
     if (s_markSeq > Wardrive::newestSeq()) return Wardrive::count();
@@ -585,7 +590,7 @@ uint32_t waiting() {
 
 void forgetProgress() {
     load();
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
     s_markSeq = 0; s_markSlot = 0;
     s_prefs.remove("mSeq"); s_prefs.remove("mSlot");
 #endif

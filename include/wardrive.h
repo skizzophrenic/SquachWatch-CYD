@@ -7,18 +7,28 @@
 // only enough to spare the flash, and never shown one row at a time -- it
 // leaves the watch as a WigleWifi-1.6 CSV that uploads to wigle.net as it is.
 //
-// Where it lives: the T-Watch keeps sightings in raw flash. Its 16 MB chip
-// has about 7.5 MB that nothing uses, after the coredump partition. It is
-// written raw, like the black box, so taking it needs no partition-table
-// change -- which an update over the air could never make. The CYD GPS
-// builds have 4 MB and two app slots, so they write sightings straight to
-// the SD card as /wigle-YYYYMMDD-HHMM.csv (wardrive_sd.cpp).
+// Where it lives: the T-Watch, the T-Deck Plus and the Wio Tracker keep
+// sightings in raw flash. Their 16 MB chips have megabytes that nothing
+// uses past the partition table: 7.5 MB on the watch, from 0x840000; the
+// top 4 MB on the other two, from 0xC00000, above the LoRa chats and the
+// art packs. It is written raw, like the black box, so taking it needs no
+// partition-table change -- which an update over the air could never make.
+// The other GPS builds have no such room (the CYDs have 4 MB and two app
+// slots), so they write sightings straight to the SD card as
+// /wigle-YYYYMMDD-HHMM.csv (wardrive_sd.cpp).
 //
 // The record and its CSV line are plain C++ (wardrive_fmt.cpp) so the host
 // tests check the file WiGLE will read, byte for byte.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+
+// WD_FLASH: a CYD_GPS board (its GPS on a UART, driven by main.cpp's
+// cydGps*) whose log goes to the flash store in wardrive.cpp, as the
+// watch's does, rather than to files on the card.
+#if defined(CYD_GPS) && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
+#define WD_FLASH 1
+#endif
 
 namespace Wardrive {
 
@@ -75,7 +85,7 @@ uint32_t writtenBle();     // ...and Bluetooth devices
 uint32_t skipped();        // this boot: heard again too soon, same place
 uint32_t dropped();        // this boot: the queue was full, or (CYD) memory ran low
 
-// The watch's flash store. The CYD GPS builds do not have these.
+// The flash store: the watch, and WD_FLASH. The SD builds do not have these.
 // From loop(): drains the queue, skips what was written recently from about
 // the same place, and appends the rest to flash.
 void tick(uint32_t nowMs);
@@ -92,7 +102,9 @@ void clear();
 // Mounts the region and finds the newest sector. Call once at boot.
 bool begin();
 
-#if !defined(CYD_GPS)
+#if !defined(CYD_GPS) || defined(WD_FLASH)
+// The two header lines of a WiGLE file from this board.
+size_t fileHeader(char* out, size_t n);
 // For the WiGLE upload: the kept records one at a time, oldest first, each
 // with where it sits -- its sector's sequence number and its slot -- so an
 // upload can remember how far it got. Resumable: a fresh Cursor starts at the
@@ -108,14 +120,19 @@ uint32_t newestSeq();
 #endif
 
 #if defined(CYD_GPS)
+// What the WARDRIVE row and the top-bar tag show. A WD_FLASH board is only
+// ever OFF, WAITING_FOR_FIX or LOGGING: it needs no card and no buffers.
+enum class SdState : uint8_t { OFF, NO_CARD, LOW_MEMORY, WAITING_FOR_FIX, LOGGING };
+SdState sdState(uint32_t nowMs);
+#endif
+
+#if defined(CYD_GPS) && !defined(WD_FLASH)
 // ---- the CYD GPS builds' SD writer (wardrive_sd.cpp) ------------------------
 // Reads the switch. Call once at boot.
 void sdBegin();
 // From loop(): makes the buffers while on with a card in and frees them when
 // off, drains the queues, and appends rows to the session's file.
 void sdTick(uint32_t nowMs, bool cardMounted);
-enum class SdState : uint8_t { OFF, NO_CARD, LOW_MEMORY, WAITING_FOR_FIX, LOGGING };
-SdState sdState(uint32_t nowMs);
 // WARDRIVE SOUND (the Cardputer): beeps for fix and loss, a tick for new rows.
 bool soundOn();
 void toggleSound();

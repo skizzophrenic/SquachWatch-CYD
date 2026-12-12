@@ -5418,7 +5418,7 @@ static void performWipe(WipeBoot after) {
     Security::wipeSecrets();
     engine.sd().wipe();
     BlackBox::wipe();        // the log and the crash history kept in flash
-#if defined(TWATCH_S3)
+#if defined(TWATCH_S3) || defined(WD_FLASH)
     Wardrive::clear();       // where the watch has been, and everything it heard there
 #elif defined(CYD_GPS)
     Wardrive::sdWipe();      // the WiGLE file is a record of everywhere the board has been
@@ -8315,6 +8315,8 @@ void twatchGpsBadge(TFT_eSPI& t) {
     t.print(txt);
 }
 
+#endif  // TWATCH_S3
+#if defined(TWATCH_S3) || defined(WD_FLASH)   // the flash store's export
 // The WiGLE file over USB, between two marker lines tools/wigle_dump.py looks
 // for. The native USB console drops what does not fit its buffer (see the
 // setTxTimeoutMs(0) in setup), and the first export lost the end of the
@@ -8342,7 +8344,7 @@ static void wigleExport(bool includeFake) {
     char buf[512];   // the two header lines run past 330 with a long version string
     struct Ctx { bool fake, ok; uint32_t rows, skipped; char* buf; } c = { includeFake, true, 0, 0, buf };
     usbWriteAll("=== WIGLE BEGIN ===\n", 20);
-    const size_t h = Wardrive::headerLines(buf, sizeof buf, FIRMWARE_VERSION, "twatch-s3", "LilyGo T-Watch S3 Plus", "LilyGo");
+    const size_t h = Wardrive::fileHeader(buf, sizeof buf);
     c.ok = usbWriteAll(buf, h);
     if (c.ok) Wardrive::forEach([](const Wardrive::Record& r, void* p) {
         Ctx& c = *(Ctx*)p;
@@ -8356,6 +8358,8 @@ static void wigleExport(bool includeFake) {
                            (unsigned long)c.rows, (unsigned long)c.skipped, c.ok ? "" : " INCOMPLETE");
     usbWriteAll(buf, (size_t)n);
 }
+#endif  // TWATCH_S3 || WD_FLASH
+#if defined(TWATCH_S3)
 
 static void gpsTick() {
     const uint8_t cmd = g_consoleGps;
@@ -8555,7 +8559,11 @@ static void cydGpsStart() {
     CYD_GPS_SERIAL.begin(s_cydGpsBaud, SERIAL_8N1, s_cydGpsPin, -1);
 #endif
     s_cydGpsBaudAt = millis();
+#if defined(WD_FLASH)
+    Wardrive::begin();     // the log in the top of the flash: scanned once, here
+#else
     Wardrive::sdBegin();
+#endif
 }
 static void cydGpsBaudTick(uint32_t now) {
 #if defined(CYD_GPS_I2C)
@@ -8773,29 +8781,58 @@ static void cydGpsTick(uint32_t now) {
         } else {
             Serial.println("no position");
         }
+#if defined(WD_FLASH)
+        Serial.printf("[wardrive] %s; %lu rows kept of %lu in flash; this boot %lu written, %lu skipped as repeats, %lu dropped\n",
+                      cydWardriveStateName(Wardrive::sdState(now)),
+                      (unsigned long)Wardrive::count(), (unsigned long)Wardrive::capacity(),
+                      (unsigned long)Wardrive::written(), (unsigned long)Wardrive::skipped(),
+                      (unsigned long)Wardrive::dropped());
+#else
         const char* fn = Wardrive::sdFileName();
         Serial.printf("[wardrive] %s; file %s; written %lu, skipped %lu as repeats, dropped %lu\n",
                       cydWardriveStateName(Wardrive::sdState(now)), *fn ? fn : "none yet",
                       (unsigned long)Wardrive::written(), (unsigned long)Wardrive::skipped(),
                       (unsigned long)Wardrive::dropped());
+#endif
     }
     else if (cmd == 4) {
         Gnss::fake(g_consoleFakeLat7, g_consoleFakeLon7, Clock::isSet() ? Clock::nowEpoch() : 0, now);
         char la[16], lo[16];
         SdRow::degreesText(la, sizeof la, g_consoleFakeLat7, 7);
         SdRow::degreesText(lo, sizeof lo, g_consoleFakeLon7, 7);
+#if defined(WD_FLASH)
+        Serial.printf("[gps] BENCH FIX at %s,%s: rows written now carry FAKE and stay out of WIGLE; the clock is left alone\n",
+                      la, lo);
+#else
         Serial.printf("[gps] BENCH FIX at %s,%s: SD rows written now carry FAKE, and the clock is left alone\n",
                       la, lo);
+#endif
     }
     else if (cmd == 5) {
         Wardrive::setEnabled(true);
+#if defined(WD_FLASH)
+        Serial.println("[wardrive] ON: rows go to the board's flash once the GPS has a real fix");
+#else
         Serial.println("[wardrive] ON: rows go to the SD card once the GPS has a real fix");
+#endif
     }
     else if (cmd == 6) { Wardrive::setEnabled(false); Serial.println("[wardrive] off"); }
+#if defined(WD_FLASH)
+    else if (cmd == 7) wigleExport(false);
+    else if (cmd == 8) wigleExport(true);
+    else if (cmd == 9) {
+        Wardrive::clear();
+#if SQW_WIGLE_UPLOAD
+        WigleUp::forgetProgress();
+#endif
+        Serial.println("[wardrive] cleared");
+    }
+#else
     else if (cmd >= 7 && cmd <= 9) {
         const char* fn = Wardrive::sdFileName();
         Serial.printf("[wardrive] the WiGLE file is on the SD card: %s\n", *fn ? fn : "none yet");
     }
+#endif
     else if (cmd == 10) { Gnss::echo(now + 4000); Serial.println("[gps] raw lines for 4 s:"); }
     else if (cmd) Serial.println("[gps] not on this board");
 
@@ -8818,7 +8855,11 @@ static void cydGpsTick(uint32_t now) {
     }
 #endif
     cydGpsBaudTick(now);
+#if defined(WD_FLASH)
+    Wardrive::tick(now);
+#else
     Wardrive::sdTick(now, engine.sd().ready());
+#endif
 #if defined(CARDPUTER_ADV)
     if (now > 10000) cydGpsLogTick(now);
     cydWardriveSoundTick(now);
@@ -12152,7 +12193,9 @@ void loop() {
                             g_consoleGps = Wardrive::enabled() ? 6 : 5;
                             Theme::showToast(Wardrive::enabled() ? "WARDRIVE OFF" : "WARDRIVE ON",
                                              Wardrive::enabled() ? nullptr
+#if !defined(WD_FLASH)   // the T-Deck and the Wio keep it in flash
                                                  : !engine.sd().ready() ? "Needs an SD card"
+#endif
                                                  : "Logging once the GPS has a fix",
                                              Theme::CYAN);
                             break;
@@ -13528,7 +13571,15 @@ void loop() {
                 info.wdOn = Wardrive::enabled();
                 info.wdState = (uint8_t)Wardrive::sdState(nowMs);
                 info.wdWritten = Wardrive::written(); info.wdSkipped = Wardrive::skipped();
+#if defined(WD_FLASH)
+                {
+                    static char kept[24];
+                    snprintf(kept, sizeof kept, "%lu rows in flash", (unsigned long)Wardrive::count());
+                    info.wdDropped = Wardrive::dropped(); info.wdFile = kept;
+                }
+#else
                 info.wdDropped = Wardrive::dropped(); info.wdFile = Wardrive::sdFileName();
+#endif
             }
 #endif
             info.resetReason = resetReasonName();

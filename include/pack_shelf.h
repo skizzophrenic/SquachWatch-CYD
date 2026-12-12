@@ -27,7 +27,7 @@
 #include "alley_bg.h"
 
 #if SQW_ART_PACK && defined(ARDUINO_ARCH_ESP32) && \
-    (defined(TDECK_PLUS) || defined(MEOWKIT) || defined(FREENOVE_S3) || defined(NM_CYD_C5) || defined(MARAUDER_V8))
+    (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(FREENOVE_S3) || defined(NM_CYD_C5) || defined(MARAUDER_V8))
 #define SQW_PACK_SHELF 1
 #else
 #define SQW_PACK_SHELF 0

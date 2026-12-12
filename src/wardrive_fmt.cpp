@@ -99,4 +99,20 @@ size_t csvRow(const Record& r, char* out, size_t n) {
     return (w > 0 && (size_t)w < n) ? (size_t)w : 0;
 }
 
+#if !defined(CYD_GPS) || defined(WD_FLASH)
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "sim"
+#endif
+// The flash store's boards, each with its own name in the file.
+size_t fileHeader(char* out, size_t n) {
+#if defined(WIO_TRACKER_L2_PRO)
+    return headerLines(out, n, FIRMWARE_VERSION, "wio-tracker-l2-pro", "Wio Tracker L2 Pro", "Seeed Studio");
+#elif defined(TDECK_PLUS)
+    return headerLines(out, n, FIRMWARE_VERSION, "tdeck-plus", "LilyGo T-Deck Plus", "LilyGo");
+#else
+    return headerLines(out, n, FIRMWARE_VERSION, "twatch-s3", "LilyGo T-Watch S3 Plus", "LilyGo");
+#endif
+}
+#endif
+
 }  // namespace Wardrive

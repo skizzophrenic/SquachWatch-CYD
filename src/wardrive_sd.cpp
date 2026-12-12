@@ -8,7 +8,7 @@
 // empty.
 //
 // In the emulator the card is the host directory named by SQUACHSIM_SD.
-#if defined(CYD_GPS)
+#if defined(CYD_GPS) && !defined(TDECK_PLUS) && !defined(WIO_TRACKER_L2_PRO)   // those two: wardrive.cpp
 #include "wardrive.h"
 #include "wardrive_capture.h"
 #include "gnss.h"

@@ -1694,7 +1694,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = valBuf;
             break;
         case SettingsRow::WD_KEPT:
-#if defined(CYD_GPS)
+#if defined(CYD_GPS) && !defined(WD_FLASH)
             label = "FILE";
             if (Wardrive::sdFileName()[0]) value = Wardrive::sdFileName() + 1;   // without the slash
             else value = Wardrive::enabled() ? "AT THE FIRST FIX" : "NONE THIS DRIVE";

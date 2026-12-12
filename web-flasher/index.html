@@ -910,7 +910,7 @@
     </div>
     <div class="identify-row">
       <button id="wigleBtn" class="identify-btn">[ DOWNLOAD WIGLE FILE ]</button>
-      <p class="tool-desc">T-Watch S3 Plus with WARDRIVE on: saves its log for WiGLE.</p>
+      <p class="tool-desc">T-Watch S3 Plus, T-Deck Plus or Wio Tracker with WARDRIVE on: saves the log kept in the board for WiGLE.</p>
       <div class="identify-result" id="wigleResult"></div>
     </div>
     <div class="identify-row">
@@ -937,8 +937,8 @@
     </div>
       <details class="advanced">
         <summary>More about these tools</summary>
-    <p class="browser-note"><strong>Download WiGLE File</strong> is for a T-Watch S3 Plus with WARDRIVE on (WATCH SETTINGS): it saves every network and device the watch logged, with where, as a WiGLE file. The log stays on the watch until you clear it.</p>
-    <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the watch's download, or the <code>wigle-*.csv</code> files a CYD, Cardputer or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
+    <p class="browser-note"><strong>Download WiGLE File</strong> is for a T-Watch S3 Plus, T-Deck Plus or Wio Tracker L2 Pro with WARDRIVE on: it saves every network and device the board logged, with where, as a WiGLE file. Those three keep the log in their own memory, no SD card needed, and it stays there until you clear it.</p>
+    <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the file Download WiGLE File saved, or the <code>wigle-*.csv</code> files a CYD, Cardputer, Freenove or Marauder writes to its SD card. <strong>Send Key to My Board</strong> gives a Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus or Freenove S3 GPS build your key over the cable, and from then on it uploads by itself over your saved WiFi.</p>
     <p class="browser-note"><strong>Add Art Packs</strong> copies every art pack this site has onto the board, over the cable, and skips any it already has. Boards with flash to spare (T-Deck, Wio, MeowKit, Freenove S3, NM-CYD-C5, Marauder V8) keep packs in their own memory and need no card; the classic CYDs keep them on the SD card. A pack is art that lives outside the firmware, like ALLEY CAT (pixel art by Alley Cat). It takes a few seconds a pack. With a card reader you can do the same by hand: put the <code>.PAK</code> files from the release in a <code>packs</code> folder on the card.</p>
     <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. Installing from this page does it for you once the board reaches its main screen, so keep the page open for a moment after it says done. A T-Watch keeps the time from then on, even through a flat battery.</p>
       </details>
@@ -2334,7 +2334,7 @@
     wigleResult.className = 'identify-result';
     var port, writer, reader;
     try {
-      wigleResult.textContent = 'Pick the watch’s port...';
+      wigleResult.textContent = 'Pick the board’s port...';
       port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] });
       await port.open({ baudRate: 115200, bufferSize: 65536 });
       try { await port.setSignals({ requestToSend: false }); } catch (e) {}
@@ -2360,20 +2360,20 @@
         if (started) {
           var rows = (text.match(/\n[0-9a-f]{2}(:[0-9a-f]{2}){5},/g) || []).length;
           wigleResult.textContent = 'Receiving... ' + rows + ' rows';
-          if (Date.now() - lastData > 10000) throw new Error('the watch stopped sending part-way');
+          if (Date.now() - lastData > 10000) throw new Error('the board stopped sending part-way');
         } else {
-          // Opening the port can restart the watch. If nothing answers, wait
+          // Opening the port can restart the board. If nothing answers, wait
           // for its main screen and ask again.
           if (text.indexOf('[frame]') >= 0 && Date.now() - sentAt > 4000 && asked < 3) { text = ''; await ask(); }
-          if (Date.now() - t0 > 60000) throw new Error('the watch did not answer. Is it a T-Watch S3 Plus on this firmware?');
-          if (!started) wigleResult.textContent = 'Asking the watch for its log...';
+          if (Date.now() - t0 > 60000) throw new Error('the board did not answer. Is it a T-Watch S3 Plus, T-Deck Plus or Wio Tracker on this firmware?');
+          if (!started) wigleResult.textContent = 'Asking the board for its log...';
         }
         if (text.length > 40000000) throw new Error('far more came back than a wardrive log holds');
       }
       await reader.cancel(); reader.releaseLock(); reader = null;
       await port.close(); port = null;
       if (!ended) throw new Error('the export did not finish');
-      if (ended[3]) throw new Error('the watch says the export was cut short');
+      if (ended[3]) throw new Error('the board says the export was cut short');
       var body = text.slice(text.indexOf('=== WIGLE BEGIN'), text.indexOf('=== WIGLE END')).split(/\r?\n/);
       var pre = null, cols = null, keep = [], noise = 0;
       var macRe = /^[0-9a-f]{2}(:[0-9a-f]{2}){5},/;
@@ -2384,8 +2384,8 @@
       });
       if (!pre || !cols) throw new Error('no WiGLE header came back');
       if (!keep.length) {
-        wigleResult.textContent = 'The watch has no wardrive rows yet' + (ended[2] !== '0' ? ' (' + ended[2] + ' bench rows are left out)' : '') +
-          '. Turn WARDRIVE on under WATCH SETTINGS and go for a walk.';
+        wigleResult.textContent = 'The board has no wardrive rows yet' + (ended[2] !== '0' ? ' (' + ended[2] + ' bench rows are left out)' : '') +
+          '. Turn WARDRIVE on (WATCH SETTINGS on the watch, Settings on the others) and go for a walk.';
         return;
       }
       var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -2396,7 +2396,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
       var sent = +ended[1];
-      wigleResult.textContent = 'SAVED ' + keep.length + ' rows as ' + name + (sent !== keep.length ? ' (the watch sent ' + sent + '; ' + (sent - keep.length) + ' arrived damaged and were left out)' : '') +
+      wigleResult.textContent = 'SAVED ' + keep.length + ' rows as ' + name + (sent !== keep.length ? ' (the board sent ' + sent + '; ' + (sent - keep.length) + ' arrived damaged and were left out)' : '') +
         '. UPLOAD TO WIGLE below sends it.';
       wiglePending = new File([blob], name, { type: 'text/csv' });
       if (wiglePanel) { wiglePanel.hidden = false; wigleUpResult.textContent = 'Ready to send ' + name + ': fill in your API name and token, then UPLOAD FILES.'; }
@@ -2451,7 +2451,7 @@
     if (!enc) { wigleSay('Fill in your API name and API token from wigle.net/account first.', true); return; }
     var files = Array.prototype.slice.call(wigleFiles.files || []);
     if (wiglePending) files.unshift(wiglePending);
-    if (!files.length) { wigleSay('Pick a file first: the wigle-*.csv files on the SD card, or download the watch\u2019s above.', true); return; }
+    if (!files.length) { wigleSay('Pick a file first: the wigle-*.csv files on the SD card, or the one Download WiGLE File saved above.', true); return; }
     wigleSendBtn.disabled = true;
     var sent = 0;
     try {

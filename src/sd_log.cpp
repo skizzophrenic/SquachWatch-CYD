@@ -362,6 +362,36 @@ void SdLog::wipe() {
     }
     dir.close();
     for (int i = 0; i < n; i++) CARD.remove(victims[i]);
+#if defined(CYD_GPS) && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
+    // The T-Deck and the Wio wardrove to the card before their log moved to
+    // flash (wardrive.cpp, WD_FLASH): those /wigle-*.csv files, and the
+    // uploaded ones in /wigle-sent, are a record of where the board has been.
+    // The flash log is cleared by the duress wipe's own Wardrive::clear().
+    for (const char* dirName : { "/", "/wigle-sent" }) {
+        const bool sent = dirName[1] != 0;
+        for (int pass = 0; pass < 64; pass++) {
+            File d = CARD.open(dirName);
+            if (!d) break;
+            char gone[16][48];
+            int  k = 0;
+            for (File f = d.openNextFile(); f && k < 16; f = d.openNextFile()) {
+                const char* nm = f.name();
+                const char* base = nm;
+                for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
+                const size_t len = strlen(base);
+                const bool csv = len > 4 && strcmp(base + len - 4, ".csv") == 0;
+                if (!f.isDirectory() && (sent || (strncmp(base, "wigle-", 6) == 0 && csv)) && len < 36) {
+                    snprintf(gone[k], sizeof gone[k], "%s/%s", sent ? dirName : "", base);
+                    k++;
+                }
+                f.close();
+            }
+            d.close();
+            for (int i = 0; i < k; i++) CARD.remove(gone[i]);
+            if (k < 16) { if (sent) CARD.rmdir(dirName); break; }
+        }
+    }
+#endif
     FramePush::busUnlock();
     _filename[0] = '\0';       // force a fresh openDaily() on the next event
 }

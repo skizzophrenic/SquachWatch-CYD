@@ -7,10 +7,11 @@
 #include <string.h>
 #include <math.h>
 
-// The CYD GPS builds take the same API from wardrive_sd.cpp.
-#if !defined(CYD_GPS)
+// The CYD GPS builds take the same API from wardrive_sd.cpp -- all but
+// the T-Deck Plus and the Wio (WD_FLASH), which keep it here.
+#if !defined(CYD_GPS) || defined(WD_FLASH)
 
-#if __has_include(<esp_flash.h>) && defined(TWATCH_S3)
+#if __has_include(<esp_flash.h>) && (defined(TWATCH_S3) || defined(WD_FLASH))
 #include <esp_flash.h>
 #include <esp_partition.h>
 #define WD_ON_DEVICE 1
@@ -24,9 +25,15 @@ namespace {
 
 // ---- where ----------------------------------------------------------------
 // After the coredump partition (0x830000 + 64 KB) to the end of the 16 MB
-// chip on the S3 watches: 1984 sectors, 63 records each. The emulator and
-// the tests get 16 sectors of RAM, which is plenty to wrap in a test.
-#if WD_ON_DEVICE
+// chip on the S3 watches: 1984 sectors, 63 records each. On the T-Deck Plus
+// and the Wio the top 4 MB, above the LoRa chats (0x880000) and the art
+// pack shelf (0x900000-0xC00000, pack_shelf.cpp): 1024 sectors, 64,512
+// records. The emulator and the tests get 16 sectors of RAM, which is
+// plenty to wrap in a test.
+#if WD_ON_DEVICE && defined(WD_FLASH)
+const uint32_t BASE    = 0xC00000;
+const uint32_t SECTORS = (0x1000000 - BASE) / 4096;
+#elif WD_ON_DEVICE
 const uint32_t BASE    = 0x840000;
 const uint32_t SECTORS = (0x1000000 - BASE) / 4096;
 #else
@@ -261,6 +268,15 @@ void tick(uint32_t nowMs) {
     }
 }
 
+#if defined(WD_FLASH)
+// The WARDRIVE row's word for it. Never NO_CARD or LOW_MEMORY here: the log
+// needs neither a card nor buffers.
+SdState sdState(uint32_t nowMs) {
+    if (!s_on) return SdState::OFF;
+    return (s_ready && Gnss::fresh(nowMs) && Gnss::fix().epoch) ? SdState::LOGGING : SdState::WAITING_FOR_FIX;
+}
+#endif
+
 bool     ready()    { return s_ready; }
 uint32_t capacity() { return SECTORS * PER; }
 uint32_t count()    { return s_head < 0 ? 0 : s_full * PER + s_used; }
@@ -338,4 +354,4 @@ void clear() {
 
 }  // namespace Wardrive
 
-#endif  // !CYD_GPS
+#endif  // !CYD_GPS || WD_FLASH

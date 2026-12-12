@@ -26,8 +26,8 @@ struct Pending {
 // The Cardputer drains about 17 times a second, and a street's beacons
 // overflowed 8 within a frame: 24 costs about 2 KB more.
 const uint8_t QN = 24;
-#elif defined(CYD_GPS)
-const uint8_t QN = 8;
+#elif defined(CYD_GPS) && !(defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
+const uint8_t QN = 8;          // the T-Deck and the Wio have the watch's room: 32
 #else
 const uint8_t QN = 32;
 #endif
