@@ -13,7 +13,7 @@ namespace PackShelf {
 namespace {
 
 // MARAUDER_V8 builds also define NM_CYD_C5, so it is asked first.
-#if defined(MARAUDER_V8)
+#if defined(MARAUDER_V8) || defined(ZLX_ESP32_2)   // the ZLX is an NM_CYD_C5 build on the 8 MB table
 const uint32_t BASE  = 0x730000;   // after the black box (0x710000, 128 KB), up to the coredump at 0x7F0000
 const uint32_t SLOT  = 0xC0000;
 const uint8_t  SLOTS = 1;
