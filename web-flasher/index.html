@@ -910,11 +910,6 @@
     <section class="step" aria-labelledby="step3">
       <h3 class="step-title" id="step3"><span class="step-num">3</span> AFTER INSTALLING</h3>
     <div class="identify-row">
-      <button id="identifyBtn" class="identify-btn">[ IDENTIFY MY BOARD ]</button>
-      <p class="tool-desc">Reads the board over USB and says which build it runs.</p>
-      <div class="identify-result" id="identifyResult"></div>
-    </div>
-    <div class="identify-row">
       <button id="clockBtn" class="identify-btn">[ SET TIME &amp; ZONE ]</button>
       <p class="tool-desc">Sends this computer's clock and time zone to the board.</p>
       <div class="identify-result" id="clockResult"></div>
@@ -1981,26 +1976,11 @@
       // Not a code we know: the tiles below show what the words match.
       if (window.squachBoardMatches && window.squachBoardMatches(codeIn.value) > 0) { codeOut.textContent = ''; return; }
       codeOut.className = 'board-code-answer warn';
-      codeOut.textContent = 'Nothing matches that. Tell us what it is on GitHub and we’ll look at it.';
+      var noChip = window.squachChipNone ? window.squachChipNone(codeIn.value) : '';
+      codeOut.textContent = noChip ? 'SquachWatch has no build for the ' + noChip + ' chip yet. Tell us the board on GitHub and we’ll look at it.'
+                                   : 'Nothing matches that. Tell us what it is on GitHub and we’ll look at it.';
     });
   })();
-
-  // ---- Identify board -------------------------------------------------
-  // Uses esptool-js directly — the same library esp-web-tools itself
-  // uses internally — over its own independent serial connection
-  // (separate port request from the install button), and disconnects
-  // cleanly afterward so the install button can use the port next.
-  var identifyBtn = document.getElementById('identifyBtn');
-  var identifyResult = document.getElementById('identifyResult');
-
-  if (identifyBtn) {
-    if (!('serial' in navigator)) {
-      identifyBtn.disabled = true;
-      identifyBtn.textContent = '[ IDENTIFY MY BOARD ] (needs a desktop browser)';
-    } else {
-      identifyBtn.addEventListener('click', identifyBoard);
-    }
-  }
 
   // ---- Set time & zone -------------------------------------------------
   // The firmware reads two lines on its console at 2,000,000 baud: TIME
@@ -2560,40 +2540,6 @@
       wigleKeyBtn.disabled = false;
     }
   }
-
-  async function identifyBoard() {
-    identifyBtn.disabled = true;
-    identifyResult.className = 'identify-result';
-    identifyResult.textContent = 'Connecting...';
-    var port, transport, esploader;
-    try {
-      port = await navigator.serial.requestPort();
-      // The bundle, not lib/index.js: lib imports "pako" and "atob-lite" by
-      // bare name, which a browser cannot resolve, so the import threw before
-      // anything was sent. And the port is NOT opened here: esploader.main()
-      // opens it itself, and a port opened twice fails with "already open".
-      var mod = await import('https://unpkg.com/esptool-js@0.6.1/bundle.js');
-      transport = new mod.Transport(port);
-      esploader = new mod.ESPLoader({ transport: transport, baudrate: 115200, enableTracing: false });
-      var chipDesc = await esploader.main();
-      var mac = await esploader.chip.readMac(esploader);
-      identifyResult.textContent = 'IDENTIFIED: ' + chipDesc + '  ·  MAC ' + mac;
-      say('That’s a ' + chipDesc + '. I know a fellow cryptid when I see one.', 7600);
-      await transport.setRTS(true);
-      await new Promise(function (r) { setTimeout(r, 100); });
-      await esploader.after();
-      await transport.disconnect();
-    } catch (err) {
-      identifyResult.className = 'identify-result err';
-      identifyResult.textContent = 'Couldn’t identify it: ' + (err && err.message ? err.message : 'unknown error');
-      try {
-        if (transport) await transport.disconnect();
-        else if (port) await port.close();
-      } catch (e2) { /* already gone, nothing to clean up */ }
-    } finally {
-      identifyBtn.disabled = false;
-    }
-  }
 })();
 
 // ---- Ambient background rain -----------------------------------------
@@ -2702,12 +2648,51 @@
   function matches(f, ws) {
     return ws.every(function (w) { return f.hay.indexOf(w) >= 0 || f.hayc.indexOf(compact(w)) >= 0; });
   }
-  // For the code box: how many tiles a search would show.
+  // A chip name typed or pasted in -- "ESP32-D0WD-V3 (revision 3)", what
+  // esptool and other flashers print, or just "S3" -- lists the boards built for
+  // that chip (web-flasher/board-chips.json). Null when the text is not only
+  // a chip, so "ESP32 GPS" stays an ordinary word search.
+  var chipMap = null;
+  fetch('./board-chips.json', { cache: 'no-store' }).then(function (r) { return r.json(); })
+    .then(function (j) { chipMap = j; if (search && search.value) { render(); search.dispatchEvent(new Event('input')); } })
+    .catch(function () {});
+  var CHIPS = { S3: ['esp32s3', 'ESP32-S3'], C5: ['esp32c5', 'ESP32-C5'], P4: ['esp32p4', 'ESP32-P4'] };
+  function chipQuery(q) {
+    var t = String(q || '').toUpperCase()
+      .replace(/\([^)]*\)/g, ' ')                          // (revision 3), (QFN56)
+      .replace(/IDENTIFIED:?|CHIP TYPE:?|MAC\b:?/g, ' ')
+      .replace(/[0-9A-F]{2}(?::[0-9A-F]{2}){5}/g, ' ')         // a MAC address
+      .replace(/[\u00b7\u2022|,;]/g, ' ');
+    var flash = null, fm = t.match(/\b(\d+)\s*MB\b/);
+    if (fm) { flash = fm[1] + 'MB'; t = t.replace(fm[0], ' '); }
+    var m = t.match(/\bESP32(?:-?([A-Z]{1,2}\d[A-Z0-9]*))?(?:-[A-Z0-9]+)*/) ||
+            t.match(/^\s*(S3|C5|P4|C3|C6|S2|H2)\s*$/);
+    if (!m) return null;
+    var rest = t.replace(m[0], ' ').replace(/\b(CHIP|FLASH|WITH|OF|AN?)\b/g, ' ').trim();
+    if (rest) return null;
+    var fam = (m[1] || '').match(/^(S3|C5|P4|C3|C6|C2|C61|S2|H2|H4)/);
+    if (fam && !CHIPS[fam[1]]) return { none: 'ESP32-' + fam[1] };
+    var c = fam ? CHIPS[fam[1]] : ['esp32', 'classic ESP32'];
+    return { chip: c[0], name: c[1], flash: flash };
+  }
+  function chipHits(fams, cq) {
+    if (!chipMap || !cq || !cq.chip) return [];
+    var envs = Object.keys(chipMap).filter(function (e) {
+      return chipMap[e].chip === cq.chip && (!cq.flash || chipMap[e].flash === cq.flash);
+    });
+    return fams.filter(function (f) { return !f.lab && famEnvs(f).some(function (e) { return e && envs.indexOf(e) >= 0; }); });
+  }
+  // For the code box: how many tiles a search would show, and for a chip
+  // SquachWatch has no build for, its name.
   window.squachBoardMatches = function (q) {
+    var cq = chipQuery(q);
+    if (cq && cq.none) return 0;
+    if (cq) return chipMap ? chipHits(families(), cq).length : 1;   // still loading: say nothing yet
     var ws = words(q);
     if (!ws.length) return 0;
     return families().filter(function (f) { return matches(f, ws); }).length;
   };
+  window.squachChipNone = function (q) { var cq = chipQuery(q); return cq && cq.none ? cq.none : ''; };
 
   function popular(fams) {
     var counts = window.squachBoardCounts, ranked;
@@ -2880,10 +2865,14 @@
     }
 
     if (ws.length) {
-      var hits = fams.filter(function (f) { return matches(f, ws); });
+      var cq = chipQuery(search.value);
+      var hits = cq ? chipHits(fams, cq) : fams.filter(function (f) { return matches(f, ws); });
       var st = document.createElement('p');
       st.className = 'search-status';
-      st.textContent = hits.length === 1 ? '1 board matches' : (hits.length ? hits.length + ' boards match' : 'No board matches');
+      if (cq && cq.none) st.textContent = 'No board here uses the ' + cq.none;
+      else if (cq) st.textContent = (hits.length === 1 ? '1 board uses' : hits.length + ' boards use') + ' the ' + cq.name +
+                                    (cq.flash ? ' with ' + cq.flash : '') + (hits.length > 1 ? ': tap yours' : '');
+      else st.textContent = hits.length === 1 ? '1 board matches' : (hits.length ? hits.length + ' boards match' : 'No board matches');
       var clr = document.createElement('button');
       clr.type = 'button';
       clr.textContent = 'show every board';
