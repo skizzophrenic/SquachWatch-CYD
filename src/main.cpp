@@ -4262,7 +4262,10 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::MY_ALERTS:
             return sweep([&](int x, int y) { return uiMyAlertsHit(*canvas, x, y, nullptr) == MyAlertsHit::BACK; });
         case AppState::UPDATE:
-            return sweep([&](int x, int y) { return uiUpdateHitTest(*canvas, x, y, nullptr) == UpdateHit::BACK; });
+            return sweep([&](int x, int y) {
+                const UpdateHit h = uiUpdateHitTest(*canvas, x, y, nullptr);
+                return h == UpdateHit::BACK || h == UpdateHit::QR_CLOSE;   // BACK on the QR panel closes it
+            });
         case AppState::SQUAD_UPDATE:
             return sweep([&](int x, int y) { return uiSquadUpdateHit(*canvas, x, y) == SquadUpdateHit::BACK; });
         case AppState::INVITE:
@@ -4742,6 +4745,7 @@ static void enterWatchAlert() {
 static void enterLog() {
     state = AppState::LOG;
     transitionStart = millis();
+    s_logClearArmedAt = 0;          // a SURE? left armed elsewhere must not clear on one tap
     s_confirmPending = false;
     s_infoPending    = false;
     uiLogInit(*canvas);
@@ -5550,6 +5554,7 @@ static void performWipe(WipeBoot after) {
 #endif
     Encounters::wipe();      // the FIELD JOURNAL
     Lora::wipeSavedChats();  // the T-Deck's LoRa chats kept in flash: who said what
+    Lora::wipeBook();        // and its address book: names, DM keys, MeshCore contacts
 #if HAVE_NVS_ERASE
     // The frame buffer is 77 KB the wipe can have: the board restarts in a
     // moment and the screen is meant to go quiet anyway. Without it the copy
@@ -12741,7 +12746,8 @@ void loop() {
                     static uint32_t lastKey = 0xFFFFFFFFUL, lastLive = 0;
                     const uint32_t key = ((uint32_t)OtaWifi::state() << 24) | ((uint32_t)OtaBle::state() << 20) |
                                          ((uint32_t)OtaWifi::netCount() << 1) | (OtaWifi::bytesExpected() ? 0x10000u : 0u) |
-                                         (OtaWifi::canTryAgain() ? 2u : 0u) | (OtaCore::restartPending() ? 1u : 0u);
+                                         (OtaWifi::canTryAgain() ? 2u : 0u) | (OtaCore::restartPending() ? 1u : 0u) |
+                                         ((uint32_t)uiUpdatePanels() << 12);
                     if (key != lastKey) {
                         uiUpdateTick(*canvas, now, true);
                         lastKey  = key;

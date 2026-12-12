@@ -343,10 +343,17 @@ void forEach(bool (*fn)(const Record& r, void* ctx), void* ctx) {
 
 void clear() {
     if (!s_ready) return;
-    // Only what was written: a run of sectors ending at the head.
+    // Only what was written: a run of sectors ending at the head, in at most
+    // two calls (two when the run wraps past the end). One call per sector
+    // took ~45 ms each, 46 s for a full T-Deck log, a frozen screen in the
+    // middle of a duress wipe; a long run lets the driver use 64 kB block
+    // erases and yield to the other tasks between them.
     if (s_head >= 0) {
-        uint32_t sec = ((uint32_t)s_head + SECTORS - s_full) % SECTORS;
-        for (uint32_t k = 0; k <= s_full; k++, sec = (sec + 1) % SECTORS) flashErase(sec * SECTOR, SECTOR);
+        const uint32_t start = ((uint32_t)s_head + SECTORS - s_full) % SECTORS;
+        const uint32_t n = s_full + 1;
+        const uint32_t first = (start + n <= SECTORS) ? n : SECTORS - start;
+        flashErase(start * SECTOR, first * SECTOR);
+        if (first < n) flashErase(0, (n - first) * SECTOR);
     }
     s_head = -1; s_headSeq = 0; s_used = 0; s_full = 0;
     if (s_seen) memset(s_seen, 0, sizeof(Seen) * SEEN_N);

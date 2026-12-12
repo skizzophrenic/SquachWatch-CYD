@@ -484,6 +484,7 @@ void uiUpdateInit(TFT_eSPI& t) {
 
 void uiUpdateAskSwitch(bool ask) { s_askSwitch = ask; }
 void uiUpdateShowQr(bool show)   { s_showQr = show && boardQr().n; }
+uint8_t uiUpdatePanels()         { return (uint8_t)((s_askSwitch ? 1 : 0) | (s_showQr ? 2 : 0)); }
 
 static void tickBody(TFT_eSPI& t, bool full);
 

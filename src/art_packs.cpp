@@ -61,7 +61,13 @@ bool swapIn(const char* name) {
 
 // A swap the WiFi update's task is waiting on (finish() -> tick()).
 char          s_swapName[12] = "";
-volatile int8_t s_swapState = 0;   // 0 none, 1 asked, 2 done, 3 failed
+volatile int8_t s_swapState = 0;   // 0 none, 1 asked, 4 tick() at it, 2 done, 3 failed
+
+// One side takes the asked hand-off: tick() to do it, finish() to call it off.
+bool swapClaim(int8_t to) {
+    int8_t want = 1;
+    return __atomic_compare_exchange_n(&s_swapState, &want, to, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
 
 // The file off the cable, `size` bytes in 256-byte blocks, each handed to
 // `sink` and answered "[pk]". Lock-step: the PC sends a block only after the
@@ -283,7 +289,18 @@ bool finish(int fd, const char* name, bool ok) {
         s_swapState = 1;
         const uint32_t t0 = millis();
         while (s_swapState == 1 && millis() - t0 < 10000) delay(20);
-        ok = s_swapState == 2;
+        // Not taken in 10 s: called off, so a late tick() cannot put in
+        // place a pack this side has already reported as failed. Taken: it
+        // is a label write or a rename, so wait for it to end.
+        if (swapClaim(0)) {
+            ok = false;
+#if SQW_PACK_SHELF
+            if (s_swapShelf) PackShelf::abort();   // or the shelf stays busy until a restart
+#endif
+        } else {
+            while (s_swapState == 4 && millis() - t0 < 60000) delay(20);
+            ok = s_swapState == 2;
+        }
         s_swapState = 0;
     }
 #if SQW_PACK_SHELF
@@ -300,7 +317,7 @@ bool finish(int fd, const char* name, bool ok) {
 }
 
 void tick() {
-    if (s_swapState != 1) return;
+    if (s_swapState != 1 || !swapClaim(4)) return;
     packsLetGo();
     bool ok;
 #if SQW_PACK_SHELF

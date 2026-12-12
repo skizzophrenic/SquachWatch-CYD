@@ -108,7 +108,19 @@ uint32_t find(const char* name, int& slot) {
 
 bool read(int slot, uint32_t off, void* dst, size_t n) {
     if (slot < 0 || slot >= SLOTS || (uint64_t)off + n > SLOT - DATA) return false;
-    return flashRead(at(slot) + DATA + off, dst, n);
+    // Through a stack buffer: straight into PSRAM, the driver wants a 16 kB
+    // internal bounce buffer per chunk, and a fragmented heap has none, so
+    // the pack quietly failed to load (lora_chat_store.cpp reads the same way).
+    uint8_t b[512];
+    uint8_t* out = (uint8_t*)dst;
+    uint32_t a = at(slot) + DATA + off;
+    while (n) {
+        const size_t k = n < sizeof b ? n : sizeof b;
+        if (!flashRead(a, b, (uint32_t)k)) return false;
+        memcpy(out, b, k);
+        out += k; a += (uint32_t)k; n -= k;
+    }
+    return true;
 }
 
 void list() {

@@ -489,6 +489,14 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
     // heat the newest one; everything cools.
     if (!s_spec) heatPrefill(now);
     if (s_spec && !s_look) {
+        // Back from a quiet look after a long while: more columns owed than
+        // the screen has means the whole picture has scrolled off. Start it
+        // clean instead of shifting it thousands of times in one frame.
+        if (now - s_colAt >= SP_COL_MS * SP_COLS) {
+            memset(s_spec->heat, 0, sizeof s_spec->heat);
+            memset(s_spec->kind, 0, sizeof s_spec->kind);
+            s_colAt = now;
+        }
         while (now - s_colAt >= SP_COL_MS) {
             s_colAt += SP_COL_MS;
             memmove(&s_spec->heat[0][0], &s_spec->heat[1][0], sizeof(float) * SP_ROWS * (SP_COLS - 1));

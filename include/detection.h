@@ -838,6 +838,22 @@ private:
     // this they never came off at all, and the home counters only climbed.
     uint16_t _outCount[(uint8_t)DetectionType::COUNT] = {0};
     uint32_t _outAt[(uint8_t)DetectionType::COUNT]    = {0};
+    // Who was pushed out, the last 32: one of them heard again makes a new
+    // row, and without this it was counted a second time, so a busy room's
+    // tile climbed into the thousands. Back, it moves from _outCount to its
+    // row and the count stays put. type is the type + 1, 0 for an empty entry.
+    struct OutSeen { uint8_t mac[6]; uint8_t type; };
+    static const uint8_t OUT_SEEN = 32;
+    OutSeen  _outSeen[OUT_SEEN] = {};
+    uint8_t  _outSeenAt = 0;
+    void     outSeenClear(int type);   // -1: all
+    // The last AirTag fold (postBle), kept 30 s in case it was wrong: the
+    // old address heard again means that tag never left, so its row gets
+    // its address back and the newcomer gets a row and an alert of its own.
+    Detection _foldNew = {};
+    uint8_t   _foldOld[6] = {0};
+    int16_t   _foldSlot = -1;
+    uint32_t  _foldAt = 0;
 
     SdLog       _sd;
     Preferences _prefs;

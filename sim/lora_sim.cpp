@@ -416,6 +416,7 @@ void forgetNames() {}
 bool chatsSaveSupported() { return true; }
 void saveChatsChanged() {}
 void wipeSavedChats() {}
+void wipeBook() {}
 
 uint8_t channelRowCount() { return (uint8_t)s_chans.size(); }
 bool channelRow(uint8_t i, ChannelRow& out) {

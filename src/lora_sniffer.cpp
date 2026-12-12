@@ -35,6 +35,7 @@
 #include "squachy.h"
 #include "clock.h"
 #include <Preferences.h>
+#include "lora_book.h"
 #include "settings.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -483,7 +484,71 @@ void task(void*) {
 static const char*    NAMES_NS = "loranames";
 static uint32_t       s_namesSavedAt = 0;
 
+// NVS says nothing when it is full: putBytes() returns 0 and the save is
+// simply not there at the next boot. Said out loud here, on the console and
+// in the black box's serial log, so a "my names keep vanishing" report has
+// its cause in it. For the DM keys it matters most: a private key that never
+// saves is a new identity every restart, and every peer that knew the old one
+// can no longer reach this board.
+static void putOrSay(Preferences& p, const char* key, const uint8_t* b, size_t n) {
+    if (p.putBytes(key, b, n) != n)
+        Serial.printf("[lora] NOT SAVED: '%s' (%u bytes): the settings store is full; see DIAGNOSTICS\n",
+                      key, (unsigned)n);
+}
+
+// ---- the address book in flash (include/lora_book.h) -------------------------
+// On the T-Deck and the Wio the names, the DM keys and the MeshCore contacts
+// are one record in flash, read once at boot and handed to the three
+// restores below. Once a record exists the old NVS copies are not read; the
+// first good save deletes them, which is the whole point: those three lists
+// were most of what could fill NVS.
+#if SQW_LORA_BOOK
+static uint8_t*  s_book = nullptr;
+static size_t    s_bookLen = 0;
+static bool      s_bookFound = false;
+static bool      s_bookNvsGone = false;
+static uint32_t  s_bookSavedAt = 0;
+static const uint32_t BOOK_GAP_MS = 300000u;
+
+static void bookLoad() {
+    if (!Book::available()) return;
+    s_book = (uint8_t*)malloc(Book::capacity());
+    if (!s_book) return;
+    s_bookLen = Book::restore(s_book, Book::capacity());
+    s_bookFound = s_bookLen > 0;
+    if (s_bookFound) Serial.printf("[book] LoRa address book: %u bytes from flash\n", (unsigned)s_bookLen);
+}
+static void bookDone() { free(s_book); s_book = nullptr; s_bookLen = 0; }
+
+// List `tag` in the record. False: not there, or empty.
+static bool bookPart(char tag, const uint8_t** out, size_t* outLen) {
+    size_t i = 0;
+    while (s_book && i + 3 <= s_bookLen) {
+        const size_t len = s_book[i + 1] | ((size_t)s_book[i + 2] << 8);
+        if (i + 3 + len > s_bookLen) return false;
+        if (s_book[i] == (uint8_t)tag) { *out = s_book + i + 3; *outLen = len; return len > 0; }
+        i += 3 + len;
+    }
+    return false;
+}
+#endif
+static bool bookFoundNow() {
+#if SQW_LORA_BOOK
+    return s_bookFound;
+#else
+    return false;
+#endif
+}
+
 static void namesRestore() {
+#if SQW_LORA_BOOK
+    if (s_bookFound) {
+        const uint8_t* b; size_t n;
+        if (bookPart('N', &b, &n)) Names::load(b, n);
+        if (Names::count()) Serial.printf("[lora] %u Meshtastic names remembered\n", (unsigned)Names::count());
+        return;
+    }
+#endif
     Preferences p;
     if (!p.begin(NAMES_NS, true)) return;               // nothing saved yet
     const size_t len = p.getBytesLength("v1");
@@ -513,7 +578,7 @@ static void namesSave(uint32_t now) {
     }
     if (n) {
         Preferences p;
-        if (p.begin(NAMES_NS, false)) { p.putBytes("v1", buf, n); p.end(); }
+        if (p.begin(NAMES_NS, false)) { putOrSay(p, "v1", buf, n); p.end(); }
         s_namesSavedAt = now;
     }
     free(buf);
@@ -651,7 +716,7 @@ static void dmRestore() {
         Preferences p;
         if (p.begin(DM_NS, true)) {
             have = p.getBytes("priv", priv, 32) == 32;
-            keysLen = p.getBytesLength("keys");
+            keysLen = bookFoundNow() ? 0 : p.getBytesLength("keys");
             if (keysLen && (keys = (uint8_t*)malloc(keysLen)) != nullptr && p.getBytes("keys", keys, keysLen) != keysLen) keysLen = 0;
             p.end();
         }
@@ -660,10 +725,13 @@ static void dmRestore() {
     memset(priv, 0, sizeof priv);
     if (fresh) {
         Preferences w;
-        if (w.begin(DM_NS, false)) { w.putBytes("priv", Dm::privateKey(), 32); w.end(); }
+        if (w.begin(DM_NS, false)) { putOrSay(w, "priv", Dm::privateKey(), 32); w.end(); }
     }
     if (keys && keysLen) Dm::loadKeys(keys, keysLen);
     free(keys);
+#if SQW_LORA_BOOK
+    { const uint8_t* b; size_t n; if (s_bookFound && bookPart('K', &b, &n)) Dm::loadKeys(b, n); }
+#endif
     Meshtastic::setPkiOpener(Dm::open);
     Nodes::setMeshtasticHook(dmHook);
     Dm::onState(dmOnState);
@@ -699,7 +767,7 @@ static void mcRestore() {
         Preferences p;
         if (p.begin(DM_NS, true)) {
             have = p.getBytes("mcseed", seed, 32) == 32;
-            contLen = p.getBytesLength("mccont");
+            contLen = bookFoundNow() ? 0 : p.getBytesLength("mccont");
             if (contLen && (cont = (uint8_t*)malloc(contLen)) != nullptr && p.getBytes("mccont", cont, contLen) != contLen) contLen = 0;
             p.end();
         }
@@ -708,10 +776,13 @@ static void mcRestore() {
     memset(seed, 0, sizeof seed);
     if (fresh) {
         Preferences w;
-        if (w.begin(DM_NS, false)) { w.putBytes("mcseed", McDm::seed(), 32); w.end(); }
+        if (w.begin(DM_NS, false)) { putOrSay(w, "mcseed", McDm::seed(), 32); w.end(); }
     }
     if (cont && contLen) McDm::loadContacts(cont, contLen);
     free(cont);
+#if SQW_LORA_BOOK
+    { const uint8_t* b; size_t n; if (s_bookFound && bookPart('C', &b, &n)) McDm::loadContacts(b, n); }
+#endif
     Nodes::setMeshCoreHook(mcHook);
     McDm::onState(mcOnState);
     McDm::onText(mcOnText);
@@ -734,7 +805,7 @@ static void mcSave(uint32_t now) {
     }
     if (n) {
         Preferences p;
-        if (p.begin(DM_NS, false)) { p.putBytes("mccont", buf, n); p.end(); }
+        if (p.begin(DM_NS, false)) { putOrSay(p, "mccont", buf, n); p.end(); }
         s_mcSavedAt = now;
     }
     free(buf);
@@ -754,10 +825,72 @@ static void dmKeysSave(uint32_t now) {
     }
     if (n) {
         Preferences p;
-        if (p.begin(DM_NS, false)) { p.putBytes("keys", buf, n); p.end(); }
+        if (p.begin(DM_NS, false)) { putOrSay(p, "keys", buf, n); p.end(); }
         s_dmKeysSavedAt = now;
     }
     free(buf);
+}
+
+#if SQW_LORA_BOOK
+// One record for all three lists, at most every five minutes, the lists
+// copied under the lock the radio task changes them in. A flash error puts
+// them in NVS instead, as before, so nothing is lost; the next boot still
+// reads the book (the newest good record), which is at worst five minutes old.
+static void nvsPut(const char* ns, const char* key, const uint8_t* b, size_t n) {
+    Preferences p;
+    if (p.begin(ns, false)) {
+        if (n) putOrSay(p, key, b, n); else p.remove(key);
+        p.end();
+    }
+}
+static void bookSave(uint32_t now, bool force) {
+    if (!Dm::ready() || !McDm::ready()) return;     // nothing loaded to save over the old record
+    const bool dirty = Names::dirty() || Dm::keysDirty() || McDm::contactsDirty();
+    if (!force) {
+        if (!dirty || now < 60000u) return;
+        if (s_bookSavedAt && now - s_bookSavedAt < BOOK_GAP_MS) return;
+    }
+    const size_t cap = 9 + Names::bytesNeeded() + Dm::keysBytesNeeded() + McDm::contactsBytesNeeded();
+    if (cap > Book::capacity()) return;             // cannot happen with today's list sizes
+    uint8_t* buf = (uint8_t*)malloc(cap);
+    if (!buf) return;
+    size_t at = 0, nN = 0, nK = 0, nC = 0;
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) != pdTRUE) { free(buf); return; }
+    buf[at] = 'N'; nN = Names::save(buf + at + 3, cap - at - 3);
+    buf[at + 1] = (uint8_t)nN; buf[at + 2] = (uint8_t)(nN >> 8); at += 3 + nN;
+    buf[at] = 'K'; nK = Dm::saveKeys(buf + at + 3, cap - at - 3);
+    buf[at + 1] = (uint8_t)nK; buf[at + 2] = (uint8_t)(nK >> 8); at += 3 + nK;
+    buf[at] = 'C'; nC = McDm::saveContacts(buf + at + 3, cap - at - 3);
+    buf[at + 1] = (uint8_t)nC; buf[at + 2] = (uint8_t)(nC >> 8); at += 3 + nC;
+    Names::markSaved(); Dm::keysSaved(); McDm::contactsSaved();
+    xSemaphoreGive(s_lock);
+    s_bookSavedAt = now ? now : 1;
+    if (Book::save(buf, at)) {
+        Serial.printf("[book] saved: %u names, %u keys, %u contacts\n", (unsigned)Names::count(),
+                      (unsigned)Dm::keyCount(), (unsigned)McDm::contactCount());
+        s_bookFound = true;
+        if (!s_bookNvsGone) {
+            // The old copies, so a full NVS gets its room back.
+            nvsPut(NAMES_NS, "v1", nullptr, 0);
+            nvsPut(DM_NS, "keys", nullptr, 0);
+            nvsPut(DM_NS, "mccont", nullptr, 0);
+            s_bookNvsGone = true;
+        }
+    } else {
+        Serial.println("[book] flash save failed; kept in NVS this time");
+        nvsPut(NAMES_NS, "v1", buf + 3, nN);
+        nvsPut(DM_NS, "keys", buf + 3 + nN + 3, nK);
+        nvsPut(DM_NS, "mccont", buf + 3 + nN + 3 + nK + 3, nC);
+    }
+    free(buf);
+}
+#endif
+
+void wipeBook() {
+#if SQW_LORA_BOOK
+    Book::wipe();
+    s_bookFound = false;
+#endif
 }
 
 // CLEAN UP on LORA SETTINGS. Both under the lock the radio task writes them in.
@@ -777,6 +910,9 @@ void forgetNames() {
     Preferences p;
     if (p.begin(NAMES_NS, false)) { p.clear(); p.end(); }
     s_namesSavedAt = 0;
+#if SQW_LORA_BOOK
+    if (Book::available()) bookSave(millis(), true);   // the flash copy, now, not in five minutes
+#endif
     Serial.println("[lora] remembered Meshtastic names forgotten, stored copy included");
 }
 
@@ -786,9 +922,15 @@ bool begin() {
     s_lock = xSemaphoreCreateMutex();
     // Before the radio, like the channel keys below: the names are the
     // decoders', and the radio task is not running yet to race this.
+#if SQW_LORA_BOOK
+    bookLoad();
+#endif
     namesRestore();
     dmRestore();
     mcRestore();
+#if SQW_LORA_BOOK
+    bookDone();
+#endif
     Nodes::setLoRaWANHook(wanHook);
     memset(&s_stats, 0, sizeof s_stats);
     // The request log exists before the first request can be issued, which is
@@ -960,12 +1102,14 @@ static void enrichScan(uint32_t now) {
 
 void tick(uint32_t now) {
     if (!s_present) return;
-    namesSave(now);
+#if SQW_LORA_BOOK
+    if (Book::available()) bookSave(now, false);
+    else
+#endif
+    { namesSave(now); dmKeysSave(now); mcSave(now); }
 #if SQW_CHAT_SAVE
     chatSave(now);
 #endif
-    dmKeysSave(now);
-    mcSave(now);
     dmTick(now);
     mcTick(now);
     enrichScan(now);

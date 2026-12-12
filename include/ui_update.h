@@ -36,3 +36,6 @@ void      uiUpdateTick(TFT_eSPI& t, uint32_t now, bool full = true);
 UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex);
 void      uiUpdateAskSwitch(bool ask);
 void      uiUpdateShowQr(bool show);
+// Which panel is up (bit 0 SWITCH, bit 1 USB LINK): part of the unbuffered
+// screen's repaint key, or opening one drew nothing until something else moved.
+uint8_t   uiUpdatePanels();
