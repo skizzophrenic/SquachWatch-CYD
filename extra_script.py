@@ -102,11 +102,11 @@ if not any("CORE_DEBUG_LEVEL" in str(f) for f in env.get("BUILD_FLAGS", [])):
 # heap went deaf).
 _SENSE_SKIP = ("crowpanel7-paneltest", "crowpanel7-probe", "crowpanel7-touchtrace", "crowpanel7-native")
 if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s3") and env["PIOENV"] not in _SENSE_SKIP \
-        and not env["PIOENV"].startswith("tab5"):
+        and not env["PIOENV"].startswith("tab5") and not env["PIOENV"].startswith("crowpanel-p4"):
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 # The Tab5 (ESP32-P4) senses through its C6 radio (src/sense_cyd/sense_tab5.cpp);
 # its bench envs (tab5-paneltest, tab5-radiotest) stay without it.
-elif env["PIOENV"] == "tab5":
+elif env["PIOENV"] in ("tab5", "crowpanel-p4"):
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 
 
@@ -252,6 +252,6 @@ def patch_tft_espi_for_p4(env):
         print("TFT_eSPI: added ESP32-P4 (Generic processor) branch to %s" % fname)
 
 
-if env["PIOENV"] == "tab5" or env["PIOENV"].startswith("tab5-"):
+if env["PIOENV"] == "tab5" or env["PIOENV"].startswith("tab5-") or env["PIOENV"] == "crowpanel-p4":
     if env["PIOENV"] not in ("tab5-paneltest", "tab5-radiotest"):   # the bench builds have no TFT_eSPI at all
         patch_tft_espi_for_p4(env)
