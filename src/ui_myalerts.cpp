@@ -17,6 +17,11 @@ int btnH() { return Theme::dialogBtnH(28); }
 int rowH(TFT_eSPI& t) { return t.fontHeight() + 8; }
 
 int s_selected = -1;   // a slot, not a row
+// The cursor's scroll window (the top row on screen), and the rows that fit
+// as the last draw measured them: uiMyAlertsScroll has no canvas, and the
+// stick walk asks it between frames.
+int s_listFirst = 0;
+int s_lastFit   = 0;
 
 bool in(int x, int y, int bx, int by, int bw, int bh) {
     const int slop = 6;
@@ -48,17 +53,16 @@ int rowsThatFit(TFT_eSPI& t, int barTop) {
     return n < 1 ? 1 : n;
 }
 
-// The first row on screen: the top, unless the selection would be off the
-// bottom, in which case the list slides up to keep it in view.
+// The first row on screen: the cursor's scroll window, clamped. The
+// selection leads the window only when a slot is selected (uiMyAlertsSelect
+// slides it), not every frame -- otherwise the button cursor could never
+// scroll away from a selection left at the top.
 int firstRow(int fit) {
     const int n = MyAlerts::count();
-    if (n <= fit) return 0;
-    int selRow = -1;
-    for (int r = 0; r < n; r++) if (MyAlerts::nth((uint8_t)r) == s_selected) { selRow = r; break; }
-    int first = selRow - fit + 1;
-    if (first < 0) first = 0;
-    if (first > n - fit) first = n - fit;
-    return first;
+    if (n <= fit) { s_listFirst = 0; return 0; }
+    if (s_listFirst < 0)       s_listFirst = 0;
+    if (s_listFirst > n - fit) s_listFirst = n - fit;
+    return s_listFirst;
 }
 
 void paragraph(TFT_eSPI& t, int y, uint16_t c, const char* s) {
@@ -88,12 +92,47 @@ void paragraph(TFT_eSPI& t, int y, uint16_t c, const char* s) {
 
 void uiMyAlertsInit(TFT_eSPI& t) {
     MyAlerts::begin();
+    s_listFirst = 0;
+    s_lastFit = 0;
     if (!MyAlerts::used((uint8_t)(s_selected < 0 ? 0xFF : s_selected))) s_selected = MyAlerts::nth(0);
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
-void uiMyAlertsSelect(int slot) { s_selected = slot; }
+// The selection leads the window: a touch tap picks a row already in view
+// (no slide), but the ADD flow picks the new last slot and REMOVE resets to
+// the first -- both expect the list to follow at once. The button cursor's
+// scroll (uiMyAlertsScroll) moves the window on its own and does not come
+// through here.
+void uiMyAlertsSelect(int slot) {
+    s_selected = slot;
+    if (slot < 0) { s_listFirst = 0; return; }
+    const uint8_t n = MyAlerts::count();
+    if (!n) { s_listFirst = 0; return; }
+    int selRow = -1;
+    for (uint8_t r = 0; r < n; r++) if (MyAlerts::nth(r) == slot) { selRow = r; break; }
+    if (selRow < 0) { s_listFirst = 0; return; }
+    const int fit = s_lastFit > 0 ? s_lastFit : n;
+    if (selRow < s_listFirst)              s_listFirst = selRow;
+    if (selRow >= s_listFirst + fit)       s_listFirst = selRow - fit + 1;
+}
 int  uiMyAlertsSelected()       { return s_selected; }
+
+// The list's scroll is an explicit window now (s_listFirst): firstRow()
+// keeps the selected row inside it, so the touch path and the ADD flow
+// (which select a slot and expect the list to follow) work as before, and
+// the button cursor can move the window without moving the selection.
+bool uiMyAlertsScroll(int delta) {
+    const uint8_t n = MyAlerts::count();
+    if (!n || delta == 0) return false;
+    const int fit = s_lastFit > 0 ? s_lastFit : 1;
+    if (n <= fit) return false;   // the whole list is on screen: nothing to scroll
+    int first = s_listFirst + delta;
+    if (first < 0)         first = 0;                    // ±10000 clamps to the ends
+    if (first > (int)n - fit) first = (int)n - fit;
+    if (first == s_listFirst) return false;
+    s_listFirst = first;
+    return true;
+}
 
 void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
@@ -114,6 +153,7 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
 #endif
     }
     const int fit   = rowsThatFit(t, b.y[0]);
+    s_lastFit = fit;
     const int first = firstRow(fit);
     const int rh    = rowH(t);
     for (int r = first; r < n && r < first + fit; r++) {
@@ -165,6 +205,7 @@ MyAlertsHit uiMyAlertsHit(TFT_eSPI& t, int x, int y, int* slot) {
     Theme::bodyFontOn(t);
     const Bar b = bar(t, 4);
     const int fit   = rowsThatFit(t, b.y[0]);
+    s_lastFit = fit;
     const int first = firstRow(fit);
     const int rh    = rowH(t);
     Theme::bodyFontOff(t);

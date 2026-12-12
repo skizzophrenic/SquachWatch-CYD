@@ -498,6 +498,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #endif
 #include "status_light.h"
 #include "ui_light.h"
+#include "debounced_key.h"
 #if SQUACH_LORA
 #include "ui_lorachat.h"
 #include "ui_lorahome.h"
@@ -596,7 +597,11 @@ static void drawCrashCard(TFT_eSPI& t) {
 #define BL_PIN_ORIG 21
 #define BL_PIN_CAP  27
 #define BL_PIN_AWOK 32
-#if defined(SQW_SMALL)
+#if defined(XIAOZHI_CUBE)
+#define BL_PIN_S3   13   // the cube's backlight
+#elif defined(XIAOZHI_ZHENGCHEN)
+#define BL_PIN_S3   20   // zhengchen's backlight
+#elif defined(SQW_SMALL)
 #define BL_PIN_S3   38   // the StickS3's and the Cardputer ADV's
 #elif defined(FREENOVE_S3_35)
 #define BL_PIN_S3   41   // the Freenove 3.5"'s, through a BSS138 (HIGH is on)
@@ -747,7 +752,13 @@ Tab5TFT             tft;
 // library's interface for the same reason -- see qspi_display.h.
 QspiTFT             tft;
 #else
+#if defined(POTSSIM_SIZE_W)
+// The host renders another panel's size (sim/Makefile, POTSSIM_SIZE=WxH):
+// board builds keep the default, so this cannot move a real device.
+TFT_eSPI            tft = TFT_eSPI(POTSSIM_SIZE_W, POTSSIM_SIZE_H);
+#else
 TFT_eSPI            tft = TFT_eSPI();
+#endif
 #endif
 // All screens draw into this off-screen buffer, pushed to the physical
 // display in one shot at the end of each loop(). Without it, every
@@ -1345,8 +1356,10 @@ static void extPush() {
 
 // The key cursor below: the boards with no touch panel, and the ones with a
 // trackball (SQW_TRACKBALL, set in platformio.ini: the T-Deck Plus), whose
-// ball drives the same cursor beside the touch panel (see pollTouch).
-#if defined(SQW_SMALL) || SQW_TRACKBALL
+// ball drives the same cursor beside the touch panel (see pollTouch). The
+// host live-sim (SQUACHSIM_STICK_STOPS) joins them: its 'V' keys walk the
+// exact stickPoll path a board's buttons walk.
+#if defined(SQW_SMALL) || SQW_TRACKBALL || defined(SQUACHSIM_STICK_STOPS)
 #define SQW_KEYCURSOR 1
 #else
 #define SQW_KEYCURSOR 0
@@ -1359,7 +1372,7 @@ static void extPush() {
 // a long press is still a long press. KEY2 held is the way home from anywhere.
 // A screen with no stops of its own gets BACK and a grid, which reaches
 // everything, slowly.
-static bool           s_stickKey2Was = false, s_stickKey2Long = false, s_stickKey1Was = false;
+static bool           s_stickKey2Long = false, s_stickKey1Was = false;
 static uint32_t       s_stickKey2At = 0;
 static const uint32_t STICK_HOLD_MS = 600, STICK_SHOW_MS = 8000;
 static const uint32_t TDECK_CURSOR_MS = 15000;   // the T-Deck's highlight, after the ball last moved
@@ -1380,7 +1393,27 @@ static const int      STICK_KEY1 = 11, STICK_KEY2 = 12;
 // T-Deck's ball, the MeowKit's stick): 1 up, 2 down, 3 left, 4 right. The
 // cursor then goes to the stop that way on the screen (stickDirStop), not
 // the next one in reading order: up from MODE is the box above it, not LOG.
-struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; uint8_t dir; };
+struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; uint8_t dir;
+                   bool nextLong, prevLong; };  // cube VOL hold >600ms (alert bubble like/dislike)
+#if defined(SQUACHSIM_STICK_STOPS)
+// squachsim-live's own key injector ('V <n>' in sim/main_live.cpp): the same
+// shape the devtools console keys take (1 next, 2 prev, 3 home, 5 back,
+// 6 select, 7 press), but its own slot, so the live build keeps its link set
+// without arming SQW_DEVTOOLS (which wants shake.cpp's trace and the SD bench).
+volatile uint8_t g_simKey = 0;
+void simStickKey(int what) { g_simKey = (uint8_t)what; }
+static void simKeysMerge(SmallKeys& k) {
+    const uint8_t key = g_simKey;
+    if (!key) return;
+    g_simKey = 0;
+    if (key == 1) k.next = true;
+    else if (key == 2) k.prev = true;
+    else if (key == 3) k.home = true;
+    else if (key == 5) k.back = true;
+    else if (key == 6) k.select = true;
+    else if (key == 7) k.press = true;
+}
+#endif
 [[maybe_unused]] static const char* const STICK_DIR_NAME[5] = { "-", "up", "down", "left", "right" };
 #if SQW_DEVTOOLS
 // Dev builds only: keys typed on the serial console (KEY NEXT / PREV / HOME /
@@ -1867,36 +1900,110 @@ static SmallKeys smallKeysRead() {
     k.press = s_tbPress && !s_tbPressShowOnly;
     return k;
 }
+#elif defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+// The cube and zhengchen: three keys. BOOT presses where the cursor is
+// (held past STICK_HOLD_MS it goes home, the StickS3 KEY2 gesture); VOL+
+// and VOL- step the cursor, once on the press edge, then auto-repeat
+// 420 -> 110 ms. A hold past STICK_HOLD_MS also reports nextLong/prevLong:
+// the alert bubble reads it (VOL+ like, VOL- dislike). The two boards
+// differ only in the VOL pins — passed by the env because the shared
+// default VOL+ (40) is TFT_DC on zhengchen — and the backlight pin above.
+#ifndef CUBE_KEY_BOOT
+#define CUBE_KEY_BOOT 0
+#endif
+#ifndef CUBE_KEY_UP
+#define CUBE_KEY_UP 40
+#endif
+#ifndef CUBE_KEY_DN
+#define CUBE_KEY_DN 39
+#endif
+static bool     s_cubeBootLong = false;
+static uint32_t s_cubeBootAt = 0, s_cubeUpAt = 0, s_cubeDnAt = 0;
+static uint32_t s_cubeUpRepeat = 0, s_cubeDnRepeat = 0;
+static bool     s_cubeUpLong = false, s_cubeDnLong = false;
+// Mechanical contacts bounce: every edge/repeat below reads the DEBOUNCED
+// level, adopted only after DebouncedKey's window (include/debounced_key.h,
+// host-tested). A bounce pulse never steps the cursor or fires a long.
+static DebouncedKey s_cubeBootKey, s_cubeUpKey, s_cubeDnKey;
+static SmallKeys smallKeysRead() {
+    SmallKeys k = {};
+    const uint32_t now = millis();
+    const bool bootEdge = s_cubeBootKey.update(digitalRead(CUBE_KEY_BOOT) == LOW, now);
+    const bool boot = s_cubeBootKey.down;
+    if (bootEdge && boot) { s_cubeBootAt = now; s_cubeBootLong = false; }
+    if (boot && !s_cubeBootLong && now - s_cubeBootAt > STICK_HOLD_MS) { s_cubeBootLong = true; k.home = true; }
+    k.press = boot;
+    const bool upEdge = s_cubeUpKey.update(digitalRead(CUBE_KEY_UP) == LOW, now);
+    const bool up = s_cubeUpKey.down;
+    if (up) {
+        if (upEdge) { k.next = true; s_cubeUpAt = now; s_cubeUpLong = false; s_cubeUpRepeat = now + 420; }
+        else if (!s_cubeUpLong && now - s_cubeUpAt > STICK_HOLD_MS) { k.nextLong = true; s_cubeUpLong = true; }
+        else if ((int32_t)(now - s_cubeUpRepeat) >= 0) { k.next = true; s_cubeUpRepeat = now + 110; }
+    }
+    const bool dnEdge = s_cubeDnKey.update(digitalRead(CUBE_KEY_DN) == LOW, now);
+    const bool dn = s_cubeDnKey.down;
+    if (dn) {
+        if (dnEdge) { k.prev = true; s_cubeDnAt = now; s_cubeDnLong = false; s_cubeDnRepeat = now + 420; }
+        else if (!s_cubeDnLong && now - s_cubeDnAt > STICK_HOLD_MS) { k.prevLong = true; s_cubeDnLong = true; }
+        else if ((int32_t)(now - s_cubeDnRepeat) >= 0) { k.prev = true; s_cubeDnRepeat = now + 110; }
+    }
+    return k;
+}
 #else
 // The StickS3, the same scheme as FUD: FRONT (KEY1) click steps to the next
 // stop, FRONT held selects. SIDE (KEY2) click is BACK, SIDE held is HOME.
 // A click acts on release, so a hold never also counts as a click.
-static bool     s_stickFrontWas = false, s_stickFrontLong = false;
+static bool     s_stickFrontLong = false;
 static uint32_t s_stickFrontAt = 0;
 static const uint32_t STICK_SELECT_MS = 500;
+// Same debounce as the cube keys: a click is judged on the adopted level, so
+// a bounce cannot become a phantom NEXT/BACK on release.
+static DebouncedKey s_stickKey1Deb, s_stickKey2Deb;
 static SmallKeys smallKeysRead() {
     SmallKeys k = {};
     const uint32_t now = millis();
-    const bool k1 = digitalRead(STICK_KEY1) == LOW;
-    if (k1 && !s_stickFrontWas) { s_stickFrontAt = now; s_stickFrontLong = false; }
+    const bool k1Edge = s_stickKey1Deb.update(digitalRead(STICK_KEY1) == LOW, now);
+    const bool k1 = s_stickKey1Deb.down;
+    if (k1Edge && k1) { s_stickFrontAt = now; s_stickFrontLong = false; }
     if (k1 && !s_stickFrontLong && now - s_stickFrontAt >= STICK_SELECT_MS) { s_stickFrontLong = true; k.select = true; }
-    if (!k1 && s_stickFrontWas && !s_stickFrontLong && now - s_stickFrontAt > 25) k.next = true;
-    s_stickFrontWas = k1;
-    const bool k2 = digitalRead(STICK_KEY2) == LOW;
-    if (k2 && !s_stickKey2Was) { s_stickKey2At = now; s_stickKey2Long = false; }
+    if (k1Edge && !k1 && !s_stickFrontLong && now - s_stickFrontAt > 25) k.next = true;
+    const bool k2Edge = s_stickKey2Deb.update(digitalRead(STICK_KEY2) == LOW, now);
+    const bool k2 = s_stickKey2Deb.down;
+    if (k2Edge && k2) { s_stickKey2At = now; s_stickKey2Long = false; }
     if (k2 && !s_stickKey2Long && now - s_stickKey2At >= STICK_HOLD_MS) { s_stickKey2Long = true; k.home = true; }
-    if (!k2 && s_stickKey2Was && !s_stickKey2Long && now - s_stickKey2At > 25) k.back = true;
-    s_stickKey2Was = k2;
+    if (k2Edge && !k2 && !s_stickKey2Long && now - s_stickKey2At > 25) k.back = true;
     return k;
 }
 #endif
 static uint8_t        s_stickStop = 0;
 static AppState       s_stickStopState = AppState::BOOT;
+// Focus restore: the stop the cursor sat on when it left a screen. A screen
+// that comes straight back (SETTINGS after a modal, LOG after its confirm
+// panel) gets its stop back instead of starting at the top. Keyed by state,
+// one slot per screen, and invalidated by stickPoll when the screen's stop
+// list no longer has that index.
+struct StickFocusMem { AppState state; uint8_t stop; bool valid; };
+static StickFocusMem  s_stickFocus[48] = {};
+static int            s_stickFocusN = 0;
+static void stickFocusSave(AppState st, uint8_t stop) {
+    for (int i = 0; i < s_stickFocusN; i++)
+        if (s_stickFocus[i].state == st) { s_stickFocus[i].stop = stop; s_stickFocus[i].valid = true; return; }
+    if (s_stickFocusN < (int)(sizeof(s_stickFocus) / sizeof(s_stickFocus[0])))
+        s_stickFocus[s_stickFocusN++] = { st, stop, true };
+}
+static bool stickFocusTake(AppState st, uint8_t& stop) {
+    for (int i = 0; i < s_stickFocusN; i++)
+        if (s_stickFocus[i].state == st && s_stickFocus[i].valid) { stop = s_stickFocus[i].stop; return true; }
+    return false;
+}
 static uint32_t       s_stickShownAt = 0;       // the cursor shows for a while after a press
 static bool           s_stickHome = false;      // KEY2 held: loop() goes home
 static int8_t         s_stickDrag = 0;          // a scripted drag under way: +1 down the list, -1 up
 static uint8_t        s_stickDragStep = 0;
-static const uint8_t  STICK_STOPS_MAX = 24;
+// 64, not 24: the keyboards are rect screens with one stop per key (the
+// password board is 40 keys + BACK/SHOW), and a stop nobody can point at is
+// worse than the RAM. Every screen's sweep is capped by its own hit tests.
+static const uint8_t  STICK_STOPS_MAX = 64;
 
 // What is under a point on a list screen, as that screen's own hit test
 // sees it, or -1. The stops are found by sweeping this over the screen, so
@@ -1943,6 +2050,14 @@ static int stickListId(int x, int y) {
             const DetectionType r = uiDetFilterHitTest(*canvas, x, y, w, h);
             return r == DetectionType::COUNT ? -1 : (int)r;
         }
+        case AppState::MY_ALERTS: {
+            // Same ids the thin sweep named (stickSweepId): ROW*100+slot,
+            // the buttons their enum value -- the settle walk after a scroll
+            // compares the edge row's id against the new frame.
+            int slot = 0;
+            const MyAlertsHit r = uiMyAlertsHit(*canvas, x, y, &slot);
+            return r == MyAlertsHit::NONE ? -1 : (int)r * 100 + (r == MyAlertsHit::ROW ? slot : 0);
+        }
         case AppState::IGNORE_LIST: {
             const uint8_t r = uiIgnoreListHitRemove(*canvas, x, y, w, h);
             return r == 0xFF ? -1 : (int)r;
@@ -1965,16 +2080,19 @@ static bool stickIsList() {
     return state == AppState::SETTINGS || state == AppState::POWER_SAVER ||
            state == AppState::SECURITY || state == AppState::DETECTION_FILTER ||
            state == AppState::MESH_MENU || state == AppState::LOG ||
-           state == AppState::RAWSCAN || state == AppState::IGNORE_LIST;
+           state == AppState::RAWSCAN || state == AppState::IGNORE_LIST ||
+           state == AppState::MY_ALERTS;
 }
 
 // Screens whose every target is found by sweeping one id over the screen:
 // each button, and each row with its index, its own id. The stops come out
 // in reading order and the highlight grows from the same ids. Only hit tests
-// that answer without acting.
+// that answer without acting. MY ALERTS used to live here too, but its list
+// scrolls with the selection and only the list branch scrolls under the
+// cursor: there the rows beyond the fold were unreachable without a touch.
 static bool stickIsSweep() {
     return state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
-           state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS
+           state == AppState::WIFI_NETS || state == AppState::WIFI_ADD
 #if SQUACH_MESH
            || state == AppState::INVITE || state == AppState::NUDGE ||
            state == AppState::SQUAD_UPDATE
@@ -2077,8 +2195,9 @@ static bool stickIsRectScreen() {
     return state == AppState::BINGO
 #if SQUACH_MESH
         || state == AppState::MESH_COMPOSE || state == AppState::SQUAD || state == AppState::MESH_PHRASE
+        || state == AppState::PHONE || state == AppState::PIN_ENTRY || state == AppState::LOCKED
 #endif
-        ;
+        || state == AppState::WIFI_PASS;
 }
 static uint8_t stickScreenRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
     switch (state) {
@@ -2087,7 +2206,11 @@ static uint8_t stickScreenRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* 
         case AppState::MESH_COMPOSE: return uiMeshComposeStopRects(rx, ry, rw, rh, cap);
         case AppState::SQUAD:        return uiSquadStopRects(rx, ry, rw, rh, cap);
         case AppState::MESH_PHRASE:  return uiMeshPhraseStopRects(rx, ry, rw, rh, cap);
+        case AppState::PHONE:
+        case AppState::PIN_ENTRY:
+        case AppState::LOCKED:       return uiPhoneStopRects(rx, ry, rw, rh, cap);
 #endif
+        case AppState::WIFI_PASS:    return uiWifiPassStopRects(rx, ry, rw, rh, cap);
         default: return 0;
     }
 }
@@ -2168,13 +2291,27 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         return n;
     }
     if (state == AppState::CLEAR) {
-        // The bar first, left to right, then the menu, the tiles, and any
-        // card that is up. Squachy and his pet are not stops on these boards:
-        // a cursor parked on him is clutter, and he gets poked by a shake.
+        // The bar first, left to right, then the menu, the hero, his pet,
+        // the tiles, and any card that is up. On a 135-row panel his box
+        // reaches over the buttons, so there the cursor must not park on
+        // him: a knock on the case pokes him instead (see the SQW_SMALL
+        // guards in loop()'s CLEAR case).
         add(w / 6 + 2, h - 16);         // SCAN
         add(w / 2, h - 16);             // LOG
         add(w * 5 / 6 - 4, h - 16);     // DESK
         add(13, 11);                    // the menu
+#if !defined(STICKS3) && !defined(CARDPUTER_ADV)
+        {
+            int cx = 0, halfW = 0, top = 0, bot = 0;
+            if (!Settings::boringMode() && Squachy::lastFootprint(cx, halfW, top, bot))
+                add(cx, (top + bot) / 2);            // Squachy himself: a press pets him
+            int px = 0, py = 0;
+            if (!Settings::boringMode() && Pet::clippyCenter(px, py))
+                add(px, py);                         // his companion: a press pokes/grabs it
+            int16_t nx = 0, ny = 0;
+            if (uiClearNearbyStop(nx, ny)) add(nx, ny, 3);   // NEARBY: long-press opens the closest
+        }
+#endif
         {
             int16_t xs[8], ys[8];        // the counter tiles
             const uint8_t k = uiClearCounterStops(xs, ys, 8);
@@ -2329,6 +2466,15 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         // No scroll arrows: stepping past the last row scrolls the list
         // (see stickListStep), so the rows are all the cursor needs.
         if (!panel) s_stickRowsN = n;
+        if (state == AppState::MY_ALERTS) {
+            // The bar of four buttons is part of the same sweep; the scroll
+            // edges are the list's rows, so count those (id < 200: ROW*100+
+            // slot) and let the walk step off the bottom row onto ADD.
+            uint8_t rows = 0;
+            for (uint8_t i = 0; i < n; i++)
+                if (stickListId(out[i].x, out[i].y) < 200) rows++;
+            s_stickRowsN = rows;
+        }
         if (state == AppState::RAWSCAN) {
             if (!panel) {
                 StickPt c;
@@ -2338,7 +2484,10 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         } else if (logRows) {
             const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
             for (int b = 0; b < 3; b++) add(bar.x[b] + bar.w[b] / 2, bar.y + bar.h / 2);   // SCAN, LOG, CLR
-        } else if (!panel) {
+        } else if (!panel && state != AppState::MY_ALERTS) {
+            // BACK as a pinned strip is the other screens' shape. MY ALERTS's
+            // BACK is the bottom-right button its hit test names already, so
+            // a stop at the strip would land nowhere to press.
             add(w / 2, h - Theme::pinnedBackH(w) / 2);                      // BACK
         }
         return n;
@@ -2483,6 +2632,7 @@ static bool stickListScroll(int delta) {
         case AppState::LOG:              uiLogScroll(delta);       return true;
         case AppState::RAWSCAN:          uiRawScanScroll(delta);   return true;
         case AppState::IGNORE_LIST:      uiIgnoreListScroll(delta); return true;
+        case AppState::MY_ALERTS:        return uiMyAlertsScroll(delta);
 #if SQUACH_MESH
         case AppState::MESH_MENU:        uiMeshMenuScroll(delta);  return true;
 #endif
@@ -2591,7 +2741,10 @@ static TouchPoint stickPoll() {
     // key that opened it does not count, so a scan opening on nothing found
     // shows no highlight.
     if (state != s_stickStopState) {
-        s_stickStopState = state; s_stickStop = 0; s_listPend = 0;
+        stickFocusSave(s_stickStopState, s_stickStop);
+        s_stickStopState = state; s_listPend = 0;
+        uint8_t saved = 0;
+        s_stickStop = stickFocusTake(state, saved) ? saved : 0;
 #if SQW_TRACKBALL
         // The ball that opened this screen goes on through it: the
         // highlight stays up, on the first stop.
@@ -2602,12 +2755,20 @@ static TouchPoint stickPoll() {
     }
     StickPt pts[STICK_STOPS_MAX];
     uint8_t n = stickStops(pts);
-    if (s_stickStop >= n) s_stickStop = 0;
+    // While a list step is pending the settle owns the cursor: mid-settle the
+    // stops can be one short for a frame (the list just scrolled), and the
+    // reset here would otherwise fling the cursor to the top of the screen.
+    if (s_stickStop >= n && !s_listPend) s_stickStop = 0;
 #if SQW_DEVTOOLS
     SmallKeys keys = smallKeysRead();
     devKeysMerge(keys);
 #else
-    const SmallKeys keys = smallKeysRead();
+    SmallKeys keys = smallKeysRead();
+#endif
+#if defined(SQUACHSIM_STICK_STOPS)
+    // The harness's 'V' lands here, so the cursor walks the exact path the
+    // board's buttons walk (no second driver behind the stick code).
+    simKeysMerge(keys);
 #endif
 #if defined(CARDPUTER_ADV)
     // The keyboard: a character goes to the text screen that is up, a letter
@@ -2731,6 +2892,11 @@ static TouchPoint stickPoll() {
         } else if (!stickListStep(keys.next, pts, n)) {
             s_stickStop = (uint8_t)((s_stickStop + (keys.next ? 1 : n - 1)) % n);
         }
+        // The first press only shows where the cursor is; the next ones move
+        // it. The move itself happens once, in the list-aware block below:
+        // this block also runs on every press edge (the cube's keys set next
+        // and nextEdge together), so a move here doubled with the one below
+        // and every press after the first skipped two stops.
         s_stickShownAt = now ? now : 1;
         lastTouch = now;
         if (!s_listPend)
@@ -3026,11 +3192,41 @@ static void stickDrawCursor(TFT_eSPI& t, uint32_t now) {
 }
 #endif
 
+#if defined(SQUACHSIM_STICK_STOPS)
+// The cursor itself for the walk: which stop it sits on, what that stop
+// names (stickListId), and where the list's rows end (s_stickRowsN) -- the
+// log shows the selection follow a scroll without reading pixels.
+void simStickCursor(int* stop, int* id, int* rows) {
+    StickPt pts[STICK_STOPS_MAX];
+    const uint8_t n = stickStops(pts, true);
+    *rows = s_stickRowsN;
+    if (!n || s_stickStop >= n) { *stop = -1; *id = -1; return; }
+    *stop = s_stickStop;
+    *id = stickListId(pts[s_stickStop].x, pts[s_stickStop].y);
+}
+// The same naming the walk uses (stickListId), for any point on the screen.
+// The host walk sweeps the panel with it and holds the stop list against what
+// the hit tests say is there -- the same source the stops themselves come
+// from, so the two cannot drift apart silently. Host only.
+int simStickIdAt(int x, int y) { return stickListId(x, y); }
+uint8_t simStickStops(int16_t* xs, int16_t* ys, uint8_t* kinds, uint8_t cap) {
+    StickPt pts[STICK_STOPS_MAX];
+    const uint8_t n = stickStops(pts, true);
+    const uint8_t k = n < cap ? n : cap;
+    for (uint8_t i = 0; i < k; i++) { xs[i] = pts[i].x; ys[i] = pts[i].y; kinds[i] = pts[i].kind; }
+    return k;
+}
+int simStickStopCount() {
+    StickPt pts[STICK_STOPS_MAX];
+    return (int)stickStops(pts, true);
+}
+#endif
+
 // Raw touch -> screen, the same way on every board: the Fit gives a point
 // in the panel's native (rotation 0) frame, and the rotation step turns it
 // into this rotation's coordinates. No board has its own maths any more.
 static TouchPoint pollTouch() {
-#if defined(SQW_SMALL)
+#if defined(SQW_SMALL) || defined(SQUACHSIM_STICK_STOPS)
     return stickPoll();
 #endif
     TouchPoint tp = { false, 0, 0 };
@@ -6840,7 +7036,7 @@ void setup() {
 #if SQW_BOOT_POWEROFF
     powerDiaryBoot();
 #endif
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if (defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)) && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
     // Native USB: with nothing reading the port, every print would otherwise
     // wait its full timeout for a host, and after the chatty first-boot
     // calibration the loop crawled so slowly the screen looked frozen black.
@@ -7032,6 +7228,30 @@ void setup() {
         // The short side decides it, so it holds in every rotation.
         const int sw = tft.width(), sh = tft.height();
         Theme::setLarge((sw < sh ? sw : sh) >= 320);
+#if defined(POTSSIM_SIZE_W)
+        // Same derivation the one-shot renderer makes (sim/main_sim.cpp):
+        // short side under 200 runs compact -- and POTSSIM_COMPACT mimics a
+        // button board (SQW_SMALL always runs compact, whatever its height).
+        // The real mark: BOOT asks colorChecked() 3000 ms later whether to
+        // open the check; the shim's Preferences persists it for the run.
+        if (getenv("POTSSIM_COMPACT")) Theme::setCompact(true);
+        else Theme::setCompact((sw < sh ? sw : sh) < 200);
+        // The button boards never see the first-boot colour check (its own
+        // buttons sit below a 135-row screen, hence the SQW_SMALL branch
+        // below). The walk of every screen starts at CLEAR, so it may skip
+        // it the same way.
+        Settings::markColorChecked();
+        // The zone card is a first-boot overlay whose stops are three
+        // buttons (uiZoneCardStops); a walk that begins at CLEAR must not
+        // start inside it, so the run starts with a zone already chosen.
+        // (The card only shows with a trusted clock; the live harness has
+        // none, so this is belt-and-braces for a stepped clock.)
+        Settings::markTimeZoneChosen();
+        // Same for the holiday card: in its season its two stops are the
+        // card's, for a year. Answering KEEP IT here means the walk starts
+        // on the main screen (the card draws there) with December on.
+        December::cardAnswer(true);
+#endif
     }
 #if defined(SQW_SMALL)
     Theme::setRotateIconVisible(false);
@@ -7039,6 +7259,10 @@ void setup() {
 #if defined(STICKS3)
     pinMode(STICK_KEY1, INPUT_PULLUP);
     pinMode(STICK_KEY2, INPUT_PULLUP);
+#elif defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+    pinMode(CUBE_KEY_BOOT, INPUT_PULLUP);
+    pinMode(CUBE_KEY_UP, INPUT_PULLUP);
+    pinMode(CUBE_KEY_DN, INPUT_PULLUP);
 #endif
     // Its colours were looked at on the bench, and the check's own buttons
     // sit below the bottom of a 135-row screen.
@@ -7395,6 +7619,16 @@ void setup() {
 #if defined(CARDPUTER_ADV)
     Serial.printf("Cardputer ADV -- no touch panel; keyboard %s.\n", cardKeysBegin() ? "answered" : "DID NOT ANSWER");
     Sound::begin();   // the ES8311 is on the keyboard's bus
+#elif defined(XIAOZHI_CUBE) || defined(XIAOZHI_ZHENGCHEN)
+    // CUBE_KEY_* are defined with the keys branch above; both boards are
+    // no-touch by construction, and Wire was never begun for an IMU here.
+    Serial.printf("%s -- no touch panel; BOOT on GPIO%d, VOL+ %d, VOL- %d.\n",
+#if defined(XIAOZHI_CUBE)
+                  "Xiaozhi cube 1.54",
+#else
+                  "Zhengchen",
+#endif
+                  CUBE_KEY_BOOT, CUBE_KEY_UP, CUBE_KEY_DN);
 #else
     Serial.println("StickS3 -- no touch panel; buttons on GPIO11 and GPIO12.");
 #endif
@@ -8075,7 +8309,7 @@ void consoleFrameShot() {
     if (!frameBufferOk || frame.getColorDepth() != 8 || !frame.getPointer()) { Serial.println("[sense] shot: no 8-bit frame"); return; }
     const uint8_t* px = (const uint8_t*)frame.getPointer();
     const int w = frame.width(), h = frame.height();
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if (defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)) && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
     // Native USB drops what the host has not read yet (setup()); a shot is
     // only ever asked for by a host that is reading, so it may wait for it.
     Serial.setTxTimeoutMs(250);
@@ -8096,7 +8330,7 @@ void consoleFrameShot() {
     }
     free(line);
     Serial.println("#SHOT END");
-#if defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)
+#if (defined(SQW_S3) || defined(TAB5) || defined(WAVESHARE_C5)) && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
     Serial.flush();
     Serial.setTxTimeoutMs(0);
 #endif
@@ -10950,11 +11184,13 @@ void loop() {
                 }
             }
             static bool clipActive = false;
-            // On the small boards neither he nor Squachy takes a tap: the
-            // cursor never points at them (a knock on the case pokes them),
-            // and their boxes reach down over the buttons on a 135-row
-            // screen, where they took presses meant for DESK and SCAN.
-#if defined(SQW_SMALL)
+            // On the 135-row panels neither he nor Squachy takes a tap: the
+            // cursor never points at them, and their boxes reach down over
+            // the buttons, where they took presses meant for DESK and SCAN.
+            // On the 240-row cube/zhengchen the cursor DOES point at them
+            // (see stickStopsBuild's CLEAR case), so a press there must pet
+            // and poke exactly as a finger does -- same handler, same tap.
+#if defined(STICKS3) || defined(CARDPUTER_ADV)
             if (false) {
 #else
             if (touchJustDown && !boring && Pet::clippyHit(tp.x, tp.y)) {
@@ -10971,7 +11207,7 @@ void loop() {
                 break;
             }
             if (touchJustDown) {
-#if defined(SQW_SMALL)
+#if defined(STICKS3) || defined(CARDPUTER_ADV)
                 sqActive = false;
 #else
                 sqActive = !boring && Squachy::hitTest(tp.x, tp.y);
@@ -13527,6 +13763,10 @@ void loop() {
             info.boardName = "StickS3 LAB";
 #elif defined(CARDPUTER_ADV)
             info.boardName = "Cardputer ADV LAB";
+#elif defined(XIAOZHI_CUBE)
+            info.boardName = "xiaozhi-cube-154 LAB";
+#elif defined(XIAOZHI_ZHENGCHEN)
+            info.boardName = "zhengchen-154 LAB";
 #elif defined(WIO_TRACKER_L2_PRO)
             info.boardName = "Wio Tracker L2 Pro";
 #elif defined(TDECK_PLUS)

@@ -736,3 +736,41 @@ bool uiPhoneBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
     x = BX; y = (int16_t)s_backY; w = (int16_t)BW_(); h = BH;
     return s_backY > 0;
 }
+
+// Every key the cursor can point at, as rectangles in draw order: the same
+// geometry the touch handlers read (s_keys after a QWERTY draw, keysX()/KY
+// for the keypad and the PIN pad, BX/s_toggleX for the chrome). A key whose
+// label is empty does nothing on a tap and gets no stop. The PIN pad's FORGOT
+// is the BACK rect's place, so uiPhoneBackRect's false there is kept: the
+// cursor points at it, the touch handler arms it, two presses wipe.
+uint8_t uiPhoneStopRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
+    uint8_t n = 0;
+    auto put = [&](int x, int y, int w, int h) {
+        if (n < cap) { rx[n] = (int16_t)x; ry[n] = (int16_t)y; rw[n] = (int16_t)w; rh[n] = (int16_t)h; n++; }
+    };
+    const int qw = !pin() && Settings::phoneQwerty();
+    if (qw && s_keyN) {
+        for (uint8_t i = 0; i < s_keyN; i++) {
+            const Qwerty::Key& k = s_keys[i];
+            if (k.ch) put(k.x, k.y, k.w, k.h);
+        }
+    } else {
+        for (int i = 0; i < 12; i++) {
+            if (pin()) {
+                const bool blank = (i == 9) ? false : (i > 8 && i != 10);  // DEL, digits, 0; * and # blank
+                if (blank) continue;
+            }
+            put(keysX() + (i % 3) * (KW + KGAP), KY + (i / 3) * (KH + KGAP), KW, KH);
+        }
+    }
+    if (!pin() && s_panelW > 0) {
+        toggleRect(s_panelW, s_panelH, qw != 0);
+        put(s_toggleX, s_toggleY, BW_(), BH);
+    }
+    {
+        int16_t x, y, w, h;
+        if (uiPhoneBackRect(x, y, w, h)) put(x, y, w, h);
+        else if (pin() && s_pinForgot) put(BX, s_backY, BW_(), BH);
+    }
+    return n;
+}

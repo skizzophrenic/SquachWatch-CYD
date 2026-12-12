@@ -198,12 +198,28 @@ LIVE_SRCS := $(SRC)/main.cpp \
 # every translation unit: cap_touch.cpp and friends call pinMode/delay
 # without including it themselves and rely on that being implicit.
 LIVE_FLAGS := -include $(SIM_DIR)/Arduino.h -include $(INC)/cyd_user_setup.h \
-              -DSQUACHSIM_SERIAL_IN=1
+              -DSQUACHSIM_SERIAL_IN=1 -DSQUACHSIM_STICK_STOPS=1
+# POTSSIM_SIZE=WxH renders another panel's dimensions (e.g. 240x240 for the
+# cube), POTSSIM_COMPACT=1 runs the compact metrics a button board always
+# runs. Board builds never see these: the size lands only in main.cpp's
+# POTSSIM_SIZE_W guard, the compact flag only in the matching setup() branch.
+ifdef POTSSIM_SIZE
+LIVE_FLAGS += -DPOTSSIM_SIZE_W=$(word 1,$(subst x, ,$(POTSSIM_SIZE))) \
+              -DPOTSSIM_SIZE_H=$(word 2,$(subst x, ,$(POTSSIM_SIZE)))
+endif
 # clock.cpp is compiled again for the live build, the one place Serial reads
 # console lines (SQUACHSIM_SERIAL_IN, sim/Arduino.h). Its console commands
 # name globals that only main.cpp defines, so the one-shot renderer keeps the
 # shared copy, where Serial never has input.
 LIVE_UI_OBJS = $(filter-out $(OBJ_DIR)/ui/clock.o,$(UI_OBJS))
+
+# The live build's whole source set, one line. test/Makefile's stickstops_test
+# compiles exactly this (minus main_live.cpp, which owns main()) so the
+# button-cursor test runs against what the emulator runs, not a second copy of
+# the list that would drift from it.
+.PHONY: print-live-srcs
+print-live-srcs:
+	@echo $(UI_SRCS) $(SRC)/cap_touch.cpp $(SRC)/touch_cal.cpp $(SIM_DIR)/detection_sim.cpp $(SRC)/clock.cpp
 
 # ---- WebAssembly ----------------------------------------------------
 # The same sources as squachsim-live, compiled for the browser. The port

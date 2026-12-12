@@ -2313,6 +2313,13 @@ bool uiClearNearbyHit(int x, int y) {
            x >= s_nbX && x < s_nbX + s_nbW && y >= s_nbY && y < s_nbY + s_nbH;
 }
 
+bool uiClearNearbyStop(int16_t& x, int16_t& y) {
+    if (!s_nearbyOn) return false;
+    x = (int16_t)(s_nbX + s_nbW / 2);
+    y = (int16_t)(s_nbY + s_nbH / 2);
+    return true;
+}
+
 bool uiClearCounterHit(int x, int y, DetectionType& column) {
     // A few pixels past the tile each way: they are only 12 rows tall.
     for (uint8_t i = 0; i < s_tileN; i++) {
