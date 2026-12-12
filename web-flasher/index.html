@@ -1947,7 +1947,22 @@
               break;
             }
           }
-        } else if (CODES[i].v) { select.value = CODES[i].v; applySelection('board'); }
+        } else if (CODES[i].v) {
+          // A community board on its first release has no option of its own:
+          // the release step moves it to the ?lab=1 list as manifest-lab-*.
+          // Pick that copy when it is listed; otherwise say where it lives.
+          var want = CODES[i].v, labV = want.replace('./manifest-', './manifest-lab-'), was = select.value;
+          select.value = want;
+          if (select.value !== want) select.value = labV;
+          if (select.value === want || select.value === labV) applySelection('board');
+          else {
+            select.value = was;
+            codeOut.className = 'board-code-answer warn';
+            codeOut.textContent = CODES[i].say.replace(/ Selected below\.?$/, '') +
+              ' It’s a community board on the test list for now: open squachwatch.com/?lab=1 to install it.';
+            return;
+          }
+        }
         else codeOut.className = 'board-code-answer warn';
         codeOut.textContent = CODES[i].say;
         return;
