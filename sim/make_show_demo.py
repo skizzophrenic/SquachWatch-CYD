@@ -32,6 +32,16 @@ CYAN  = (0, 214, 214)
 # ---- the clips ----
 
 CLIPS = {
+    # v1.53.0 "Follow the Black Cat", 320x240 doubled:
+    # ALLEY CAT first (six more boards now), then the T-Deck's LORA page in
+    # its four LOOKs (SQUACHSIM_LORALOOK steps the setting as the LOOK row does).
+    "follow-the-black-cat": [
+        ("clear", 120, 150, ["--pet", "8"], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_FREEROLL": "0", "SQUACHSIM_HUSH": "1", "SQUACHSIM_BATT": "80"}, 1400, "FOLLOW THE BLACK CAT. SIX MORE BOARDS, NO CARD."),
+        ("lora", 40, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_LORATX": "1", "SQUACHSIM_LORALOOK": "0"}, 1000, "THE T-DECK'S LORA PAGE. FANCY..."),
+        ("lora", 40, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_LORATX": "1", "SQUACHSIM_LORALOOK": "1"}, 1000, "...CALM..."),
+        ("lora", 40, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_LORATX": "1", "SQUACHSIM_LORALOOK": "2"}, 1200, "...PLAIN..."),
+        ("lora", 40, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_LORATX": "1", "SQUACHSIM_LORALOOK": "3"}, 1400, "...OR JUST THE CHATS. YOUR PICK."),
+    ],
     # v1.52.0 "Stray Cat Strut", 320x240 doubled: ALLEY CAT (her pack from
     # packs/alleycat, the emulator's card) in her alley, then tapped so she
     # bolts; the Settings scroll bar; LORA SETTINGS' CUSTOM row typed in; and

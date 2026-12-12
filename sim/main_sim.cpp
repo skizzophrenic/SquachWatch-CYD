@@ -803,6 +803,11 @@ int main(int argc, char** argv) {
 
     // The LORA page's compose line, typed: one key every two frames from the
     // capture (SQUACHSIM_LORATYPE), then Enter.
+    // SQUACHSIM_LORALOOK: the LoRa page's LOOK (0 FANCY, 1 CALM, 2 PLAIN,
+    // 3 CHATS), stepped the way the LOOK row steps it.
+    if (const char* lk = getenv("SQUACHSIM_LORALOOK")) {
+        for (int i = 0; i < 4 && Settings::loraLook() != (uint8_t)atoi(lk); i++) Settings::cycleLoraLook();
+    }
     const char* loraType = (screen == "lora" || screen == "lorasettings" || screen == "lorachat") ? getenv("SQUACHSIM_LORATYPE") : nullptr;
     const bool loraRest = getenv("SQUACHSIM_LORAREST") != nullptr;
     // LORA SETTINGS types from frame 30 of the warm-up, after the --tap that
