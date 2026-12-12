@@ -257,6 +257,14 @@ public:
     // the loop gets to it -- not only if it got there within 200 ms.
     uint32_t latestSeq() const { return _latestSeq; }
     uint16_t countByType(DetectionType t) const { return _typeCounts[(uint8_t)t]; }
+    // True while devices that were still around are being pushed off the end
+    // of the full log (a room busier than LOG_CAP). The counts above keep
+    // them for a minute after the last push-out, so the numbers can go past
+    // the log's size instead of stopping at it (#201).
+    bool logOverflowing() const {
+        for (uint8_t i = 0; i < (uint8_t)DetectionType::COUNT; i++) if (_outCount[i]) return true;
+        return false;
+    }
 
     // Lifetime total across reboots (persisted to NVS), unlike the
     // live _typeCounts above which decay when a detection goes stale.
@@ -824,6 +832,12 @@ private:
 
     // Live counters (one per DetectionType)
     uint16_t _typeCounts[(uint8_t)DetectionType::COUNT] = {0};
+    // Still-active rows pushed off the end of the full log, by type, and when
+    // the last one went. They stay in _typeCounts until a minute passes with
+    // no more push-outs of that type; then they come off together. Before
+    // this they never came off at all, and the home counters only climbed.
+    uint16_t _outCount[(uint8_t)DetectionType::COUNT] = {0};
+    uint32_t _outAt[(uint8_t)DetectionType::COUNT]    = {0};
 
     SdLog       _sd;
     Preferences _prefs;

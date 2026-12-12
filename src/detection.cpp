@@ -661,6 +661,17 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             isAirTagPayload(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) {
             det.type = DetectionType::AIRTAG;
         }
+        // A Find My device sends from a random static address: the top two
+        // bits of the first printed byte are 11, because they are part of the
+        // key. An Apple advert from any other kind of address is something
+        // else that shares the loose 1E FF 4C 00 shape (#167: 82 such rows in
+        // one log). The not-yet-set-up tag's pairing block is left alone; its
+        // address was never checked on the bench.
+        if (det.type == DetectionType::AIRTAG && (det.mac[0] & 0xC0) != 0xC0 &&
+            !isAirTagPairingPayload(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) {
+            det.type = DetectionType::UNKNOWN;
+            label    = nullptr;
+        }
 
         // Remote ID (issue #15). A real drone's advert is its service data and
         // nothing else -- the 25-byte message fills all 31 bytes -- so 0xFFFA
@@ -984,6 +995,7 @@ void DetectionEngine::resetLifetime() {
     _prefs.putUInt("total", 0);
     for (uint8_t i = 0; i < (uint8_t)DetectionType::COUNT; i++) {
         _typeCounts[i]     = 0;
+        _outCount[i]       = 0;
         _lifetimeByType[i] = 0;
     }
     saveLifetimeByType();
@@ -1995,6 +2007,7 @@ void DetectionEngine::clearLog() {
     _latest   = nullptr;
     for (uint8_t i = 0; i < (uint8_t)DetectionType::COUNT; i++) {
         _typeCounts[i] = 0;
+        _outCount[i]   = 0;
     }
 }
 
@@ -2232,6 +2245,42 @@ void DetectionEngine::postBle(Detection d) {
                 _latestSeq = _latestSeq + 1;
                 queueBlackBox(_log[slot], true);
             }
+            return;
+        }
+    }
+    // An AirTag near its owner changes its address every fifteen minutes, and
+    // each new address used to be logged as another tag: one person's tag made
+    // four rows an hour (#167). A new AirTag that turns up just as one with a
+    // similar signal went quiet is taken to be that tag under its new address:
+    // the old row takes the new address and carries on. Quiet means 2.5 s or
+    // more (a tag advertises every 2 s, and the new address takes over at the
+    // very next advert) and under 15 s (a scan that missed a few); similar
+    // means within 6 dB. A second tag arriving just as the first left, at the
+    // same strength, would be folded into the first one's row: it carries on
+    // being watched there, but does not get a "new tag" alert of its own.
+    if (d.type == DetectionType::AIRTAG) {
+        const uint32_t now = millis();
+        int best = -1;
+        int bestDiff = 7;
+        for (uint8_t i = 0; i < _logCount; i++) {
+            const uint8_t slot = (_logHead + LOG_CAP - 1 - i) % LOG_CAP;
+            const Detection& r = _log[slot];
+            if (r.type != DetectionType::AIRTAG || r.restored) continue;
+            const uint32_t quiet = now - r.lastSeen;
+            if (quiet < 2500 || quiet > 15000) continue;
+            const int diff = abs((int)r.rssi - (int)d.rssi);
+            if (diff < bestDiff) { bestDiff = diff; best = slot; }
+        }
+        if (best >= 0) {
+            Detection& r = _log[best];
+            Serial.printf("[airtag] new address %02x:%02x:%02x:..., %d dBm: the tag from %lu s ago, folded into its row\n",
+                          d.mac[0], d.mac[1], d.mac[2], (int)d.rssi, (unsigned long)((now - r.lastSeen) / 1000));
+            memcpy(r.mac, d.mac, 6);
+            r.prevRssi = r.rssi;
+            r.rssi     = d.rssi;
+            r.lastSeen = now;
+            Trail::noteSighting(r, d.rssi, now);
+            if (!r.active) { r.active = true; _typeCounts[(uint8_t)r.type]++; }
             return;
         }
     }
@@ -2987,6 +3036,15 @@ void DetectionEngine::processWiFiQ() {
 
 void DetectionEngine::pushLog(const Detection& d) {
     LogLock lock;
+    // A full log overwrites its oldest row. If that device was still being
+    // heard, it is still in the room: keep it counted for now (see _outCount).
+    if (_logCount == LOG_CAP && _log[_logHead].active) {
+        const uint8_t ot = (uint8_t)_log[_logHead].type;
+        if (ot < (uint8_t)DetectionType::COUNT) {
+            if (_outCount[ot] < 0xFFFF) _outCount[ot]++;
+            _outAt[ot] = millis();
+        }
+    }
     _log[_logHead] = d;
     _log[_logHead].prevRssi = d.rssi;                 // no trend on a first sight
     _log[_logHead].prevAt   = (uint8_t)(millis() >> 11);
@@ -3141,6 +3199,14 @@ static_assert((uint8_t)DetectionType::COUNT <= SpamWatch::TYPES, "SpamWatch is s
 void DetectionEngine::expireStale() {
     LogLock lock;
     uint32_t now = millis();
+    // Pushed-out rows leave the counts a minute after the last one of their
+    // type went: by then the room has thinned out or they would still be
+    // being pushed.
+    for (uint8_t t = 0; t < (uint8_t)DetectionType::COUNT; t++) {
+        if (!_outCount[t] || (int32_t)(now - _outAt[t]) < (int32_t)STALE_MS) continue;
+        _typeCounts[t] = _typeCounts[t] > _outCount[t] ? _typeCounts[t] - _outCount[t] : 0;
+        _outCount[t] = 0;
+    }
     for (uint8_t i = 0; i < _logCount; i++) {
         uint8_t slot = (_logHead + LOG_CAP - 1 - i) % LOG_CAP;
         // Signed: lastSeen is written from the radio tasks and can land a

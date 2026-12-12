@@ -910,6 +910,12 @@ static bool isAirTagPairing(const uint8_t* p, uint8_t left) {
            p[5] == 0x00 && p[6] == 0x55;
 }
 
+bool isAirTagPairingPayload(const uint8_t* payload, uint8_t len) {
+    if (!payload) return false;
+    for (uint8_t i = 0; i + 6 < len; i++) if (isAirTagPairing(payload + i, (uint8_t)(len - i))) return true;
+    return false;
+}
+
 bool isAirTagPayload(const uint8_t* payload, uint8_t len) {
     if (!payload || len < 4) return false;
     for (uint8_t i = 0; i + 3 < len; i++) {

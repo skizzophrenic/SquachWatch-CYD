@@ -549,6 +549,7 @@ bool senseTab5MonsterSeen() { return s_monBoot == 1; }
 // Listening with no network saved still reads as a network: the screen's
 // ADD WIFI is for the boards that have a list to add one to.
 const char* senseCydNetwork() { return s_ssid[0] ? s_ssid : (s_running ? "LISTENING" : ""); }
+bool senseCydNoMemory() { return false; }   // the Tab5 has PSRAM to spare
 uint16_t    senseCydReason()  { return s_join == Join::JOINING ? s_reason : 0; }
 uint16_t    senseCydRetryIn() { return (s_join == Join::JOINING && s_retryAt) ? (uint16_t)(((int32_t)(s_retryAt - millis()) + 999) / 1000) : 0; }
 uint8_t     senseCydMode()    { return s_mode; }
