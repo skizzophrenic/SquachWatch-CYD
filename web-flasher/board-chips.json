@@ -115,10 +115,6 @@
   "chip": "esp32s3",
   "flash": "16MB"
  },
- "waveshare-s3-35-40mhz": {
-  "chip": "esp32s3",
-  "flash": "16MB"
- },
  "wio-tracker-l2-pro": {
   "chip": "esp32s3",
   "flash": "16MB"
