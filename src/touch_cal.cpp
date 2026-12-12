@@ -394,7 +394,9 @@ Outcome runInteractive(TFT_eSPI& t, RawReader readRaw, uint8_t rot,
                 return Outcome::NO_TOUCH;
             }
             a[i] = ra; b[i] = rb;
+#if defined(WS_S3_35)
             Serial.printf("[touchcal] target %d at (%d,%d): raw (%d,%d)\n", i + 1, (int)sxs[i], (int)sys[i], (int)ra, (int)rb);
+#endif
             TouchFit::screenToNative(sxs[i], sys[i], rot, w0, h0, nx[i], ny[i]);
         }
 
@@ -441,8 +443,12 @@ Outcome runInteractive(TFT_eSPI& t, RawReader readRaw, uint8_t rot,
         TouchFit::toScreen(fit, ra, rb, rot, gx, gy);
         const float err = hypotf(gx - dx, gy - dy);
         const bool good = err <= verifyTol;
+#if defined(WS_S3_35)
         Serial.printf("[touchcal] check dot (%d,%d): raw (%d,%d) landed (%.0f,%.0f), off by %.1f px (limit %.1f)\n",
                       dx, dy, (int)ra, (int)rb, gx, gy, err, verifyTol);
+#else
+        Serial.printf("[touchcal] check tap off by %.1f px (limit %.1f)\n", err, verifyTol);
+#endif
         t.fillCircle(dx, dy, 6, s.accent);
         const uint16_t mark = good ? GREEN : RED;
         t.drawLine((int)gx - 6, (int)gy - 6, (int)gx + 6, (int)gy + 6, mark);
