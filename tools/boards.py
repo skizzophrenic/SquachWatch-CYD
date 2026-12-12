@@ -11,6 +11,8 @@
     boards.py site SITEDIR          a release's firmware into the Pages site
     boards.py touched [REF]         which boards to flash before releasing what
                                     changed since REF (default: the last v* tag)
+    boards.py size ENV BUILDLOG     the size alarm: fails when the app fills more
+                                    than SIZE_FAIL of its slot (CI runs it)
 
 A build artifact is FWDIR/fw-<env>/ holding bootloader.bin, partitions.bin,
 firmware.bin and boot_app0.bin, straight out of .pio/build/<env>/ and the
@@ -472,6 +474,41 @@ def cmd_touched(ref):
         print("\n(%d more files are docs, tests, the emulator, the flasher page or tools: no flashing)" % len(quiet))
 
 
+# The size alarm. The classic CYDs' 1.9 MB app slot is ~95% full (2026-12-12,
+# v1.53.0: 88-97 KB left), and a slot that fills up cannot be grown over the
+# air -- the 128 KB after it is the black box. Every board builds with this
+# check, so a change that would leave a board nearly out of room fails in CI
+# instead of surfacing as a board that will not take the next update.
+SIZE_WARN = 96.0   # a warning on the run's summary
+SIZE_FAIL = 97.0   # the build fails
+
+
+def cmd_size(env, log):
+    m = None
+    for line in open(log, encoding="utf-8", errors="replace"):
+        m = re.search(r"Flash:.*?used (\d+) bytes from (\d+) bytes", line) or m
+    if not m:
+        sys.exit("size: no 'Flash: ... used N bytes from M bytes' line in %s" % log)
+    used, slot = int(m.group(1)), int(m.group(2))
+    pct = 100.0 * used / slot
+    msg = "%s: app %d of %d bytes (%.1f%%), %d KB left" % (env, used, slot, pct, (slot - used) // 1024)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if pct > SIZE_FAIL:
+        line = "%s -- over the %.0f%% size alarm. Make room before adding to this board." % (msg, SIZE_FAIL)
+        print("::error title=Size alarm::" + line)
+    elif pct > SIZE_WARN:
+        line = "%s -- nearly full (alarm at %.0f%%)." % (msg, SIZE_FAIL)
+        print("::warning title=Nearly full::" + line)
+    else:
+        line = msg
+        print(line)
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("**Size:** " + line + "\n")
+    if pct > SIZE_FAIL:
+        sys.exit(1)
+
+
 def main(a):
     # One name a line with no \r, so a shell loop gets clean names on Windows too.
     try: sys.stdout.reconfigure(newline="\n")
@@ -488,6 +525,7 @@ def main(a):
     elif c == "release-files": cmd_release_files()
     elif c == "site": cmd_site(rest[0])
     elif c == "touched": cmd_touched(rest[0] if rest else None)
+    elif c == "size": cmd_size(rest[0], rest[1])
     else: sys.exit(__doc__)
 
 
