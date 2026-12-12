@@ -111,7 +111,7 @@
       "files": ["include/freenove_s3_35_user_setup.h", "*/st77922_touch.*"] },
     { "env": "waveshare-s3-35", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "Heerinks", "stage": "lab",
       "files": ["include/waveshare_s3_35_user_setup.h", "*/ws_s3_35.*", "docs/WAVESHARE-S3-35.md"] },
-    { "env": "waveshare-s3-35-40mhz", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "Heerinks", "stage": "lab",
+    { "env": "waveshare-s3-35-40mhz", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "compile", "merged": true, "owner": "Heerinks",
       "files": ["include/waveshare_s3_35_user_setup.h", "*/ws_s3_35.*"] },
     { "env": "waveshare-s3-35-gps", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "compile", "merged": true, "owner": "Heerinks",
       "files": ["include/waveshare_s3_35_user_setup.h", "*/ws_s3_35.*"] },
