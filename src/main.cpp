@@ -8611,7 +8611,9 @@ static void cydGpsStart() {
     // TX -1: the module's RX is not wired. The core fills in its default
     // pins only when both are negative, so TX stays unassigned here; the
     // default TX2 is GPIO17, the status light.
-#if !defined(CYD_GPS_I2C)
+#if !defined(CYD_GPS_I2C) && !defined(CONFIG_IDF_TARGET_ESP32)
+    // (The classic CYD GPS builds run at 9600 baud, where 256 bytes is a
+    // quarter second, and their RAM is tight: they keep the default.)
     // 115200 baud is about 11 KB a second at most; the default 256-byte
     // buffer is 22 ms of that and overflows in one slow frame, and the lost
     // bytes break sentences. Every UART build, not only the Cardputer: the
