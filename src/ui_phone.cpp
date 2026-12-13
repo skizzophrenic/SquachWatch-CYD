@@ -459,6 +459,18 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
 // go up; the name board takes letters and space only, the PIN pad digits
 // only, and the message board whatever it draws.
 void uiPhoneKey(char c) {
+#if defined(CORES3)
+    if (pin()) {
+        if (s_pinWaitMsg || s_done) return;
+        if (c == '\b' && s_len) s_buf[--s_len] = 0;
+        if (c >= '0' && c <= '9' && s_len < s_pinLen) {
+            s_buf[s_len++] = c;
+            s_buf[s_len] = 0;
+            if (s_len == s_pinLen) { s_pinReady = true; s_done = true; }
+        }
+        return;
+    }
+#endif
     if (c == '\r') c = Qwerty::OK;
     if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
     if      (c == Qwerty::BKSP) deleteLast();

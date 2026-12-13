@@ -78,6 +78,8 @@
       "files": ["*/crowpanel7_*", "partitions_crowpanel7.csv"] },
     { "env": "tdeck-plus",        "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true,
       "files": ["include/tdeck_plus_user_setup.h", "*/ui_lora*", "*/lora_*", "*/gt911_touch.*"] },
+    { "env": "cores3",            "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "H3llawts", "stage": "lab",
+      "files": ["*/cores3_*"] },
     { "env": "meowkit",           "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true,
       "files": ["*/meowkit_*"] },
     { "env": "wio-tracker-l2-pro","chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "valleytechsolutions",
