@@ -13879,11 +13879,11 @@ void loop() {
 #elif defined(ZLX_ESP32_2)
             info.boardName = "ZLX-ESP32-2";
 #elif defined(CYD35C)
-            info.boardName = "cyd35c BETA";
+            info.boardName = "cyd35c";
 #elif defined(CYD40)
             info.boardName = "Hosyond CYD40";
 #elif defined(CYD35)
-            info.boardName = "cyd35 BETA";
+            info.boardName = "cyd35";
 #else
             info.boardName = "cyd";
 #endif

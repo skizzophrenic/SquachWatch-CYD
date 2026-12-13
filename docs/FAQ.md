@@ -44,21 +44,27 @@ Everything on the [web flasher](https://squachwatch.com/), with the names it use
 | 2.8" CYD, ILI9341 (ESP32-2432S028R) | Resistive | Yes | The older screen on the same board. Also the build for the ESP32-32E 2.8" (E32R28T). Leave 80 MHz unticked. |
 | 3.2" resistive (Freenove FNK0103) | Resistive | Yes | |
 | 3.2" capacitive (ESP32-2432S032C) | Capacitive | Yes (NEW) | Already runs at 80 MHz. |
-| 3.5" resistive (ESP32-3248S035R) | Resistive | BETA | 80 MHz only. Also the build for the ESP32-32E 3.5" (E32R35T). Says BETA on its own boot screen. |
-| 3.5" capacitive (ESP32-3248S035C) | Capacitive | BETA | 80 MHz only. Contributed by VV-B0Y. |
+| 3.5" resistive (ESP32-3248S035R) | Resistive | Yes | 80 MHz only. Also the build for the ESP32-32E 3.5" (E32R35T). |
+| 3.5" capacitive (ESP32-3248S035C) | Capacitive | Yes | 80 MHz only. Contributed by VV-B0Y. |
 | AWOK 2.4" (ESP32 Marauder v6.1) | Resistive | Yes | No rotate button; it stays in one orientation. |
 | RL Phantom 2.4" (ESP32-2432S024R) | Resistive | Yes | Only the resistive one (R). The capacitive one isn't on the flasher. |
-| Freenove ESP32-S3 2.8" (FNK0104) | Capacitive | BETA | The release notes name the FNK0104B, the touch version. |
+| Freenove ESP32-S3 2.8" (FNK0104) | Capacitive | Yes | The release notes name the FNK0104B, the touch version. |
 | Elecrow CrowPanel Advance 7.0 | Capacitive | BETA | Draws the small-screen layout doubled. Has a buzzer. Notes in [CROWPANEL7.md](CROWPANEL7.md). |
-| RockBase NM-CYD-C5 2.8" (ESP32-C5) | Resistive | BETA | The only board that scans 5 GHz WiFi too. Contributed by quietradio. Notes in [NM-CYD-C5.md](NM-CYD-C5.md). |
-| M5Stack StickS3 | None, two buttons | BETA | Tiny 1.14" screen, landscape only. Front click next, front hold select, side click back, side hold home. Shake and knock poke Squachy. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
-| M5Stack Cardputer ADV | None, keyboard | BETA | Not the original Cardputer. Arrows move, ENTER presses, ESC goes back, hold ESC for home, letters are hotkeys. Optional EXT screen and Grove GPS for wardriving. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
-| LilyGo T-Watch S3 / S3 Plus | Capacitive | BETA | On your wrist. Battery, buzz, LoRa listening; the S3 Plus adds GPS. |
+| RockBase NM-CYD-C5 2.8" (ESP32-C5) | Resistive | Yes | The only board that scans 5 GHz WiFi too. Contributed by quietradio. Notes in [NM-CYD-C5.md](NM-CYD-C5.md). |
+| M5Stack StickS3 | None, two buttons | Yes | Tiny 1.14" screen, landscape only. Front click next, front hold select, side click back, side hold home. Shake and knock poke Squachy. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
+| M5Stack Cardputer ADV | None, keyboard | Yes | Not the original Cardputer. Arrows move, ENTER presses, ESC goes back, hold ESC for home, letters are hotkeys. Optional EXT screen and Grove GPS for wardriving. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
+| LilyGo T-Watch S3 / S3 Plus | Capacitive | Yes | On your wrist. Battery, buzz, LoRa listening; the S3 Plus adds GPS. |
 | M5Stack Tab5 | Capacitive | Test builds only (`?lab=1`) | Experimental. A 5" tablet whose radio is a separate chip that needs our firmware first. Notes in [TAB5.md](TAB5.md). |
 
 Not sure which one you've got? Type the code on the back into the flasher's box. `JC2432W328C` selects the named DIYmalls option; `ESP32-2432S028R` selects the original CYD entry. For that CYD family, the last letter is the touch: R is resistive (press), C is capacitive (tap).
 
-BETA means it runs the whole firmware but has had less time on real hardware than the 2.8". It works; it just hasn't earned the right to be boring yet.
+BETA means it runs the whole firmware but hasn't earned the right to be boring yet. A board loses BETA when all three are true:
+
+1. It has been on the flasher for at least two releases.
+2. Someone has run the current release on the real board: it boots, touch or buttons work, it scans, and it stays up a full day without a crash.
+3. No open bug report is about that board alone.
+
+Community boards start on the hidden test list (`?lab=1`) and move to the public list once their owner says the flasher install works; they keep BETA until they pass the same three checks.
 
 ## How do I install it?
 

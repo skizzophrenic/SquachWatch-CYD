@@ -119,8 +119,12 @@ is the board everything here is designed on: built-in 320×240 TFT,
 resistive touch, a microSD slot and an RGB light, and nothing else to add.
 No GPS, no extra modules; the board is the whole device. Every board below
 is on the [web flasher](https://squachwatch.com/). BETA means it runs the
-whole firmware but has had fewer hours on it. The longer answer is in
-[docs/FAQ.md](docs/FAQ.md).
+whole firmware but has not passed the release check yet. A board loses
+BETA when all three are true: it has been on the flasher for at least two
+releases; someone has run the current release on the real board (it boots,
+touch or buttons work, it scans, and it stays up a full day without a
+crash); and no open bug report is about that board alone. The longer
+answer is in [docs/FAQ.md](docs/FAQ.md).
 
 | Board | Flasher | Worth knowing |
 |---|---|---|
@@ -130,23 +134,23 @@ whole firmware but has had fewer hours on it. The longer answer is in
 | 3.2" resistive — Freenove FNK0103 | Yes | IPS screen |
 | RL Phantom 2.4" — ESP32-2432S024R | Yes | Status light on the front |
 | AWOK 2.4" — ESP32 Marauder v6.1 | Yes | |
-| 3.5" resistive / capacitive — ESP32-3248S035R / C | BETA | |
+| 3.5" resistive / capacitive — ESP32-3248S035R / C | Yes | |
 | ESP32-32E 2.8" / 3.5" — E32R28T / E32R35T | Via another build | Takes the 2.8" CYD ILI9341 build and the 3.5" resistive one; type the code into the flasher's board finder. The 2.8" also has a build of its own that reads its battery: `pio run -e cyd-e32r28t -t upload` |
-| Freenove ESP32-S3 2.8" — FNK0104B | BETA | Capacitive touch, SDMMC card slot, WS2812 light, battery connector. The flasher starts it on the 40 MHz screen build; tick 80 MHz under Advanced for a smoother picture, and untick it again if lines show. A GPS module on its UART port has its own row on the flasher's test list (?lab=1) for now, tested by imubergeek, also on 40 MHz by default. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
+| Freenove ESP32-S3 2.8" — FNK0104B | Yes | Capacitive touch, SDMMC card slot, WS2812 light, battery connector. The flasher starts it on the 40 MHz screen build; tick 80 MHz under Advanced for a smoother picture, and untick it again if lines show. A GPS module on its UART port has its own row on the flasher's test list (?lab=1) for now, tested by imubergeek, also on 40 MHz by default. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
 | Freenove ESP32-S3 4.0" — FNK0104S | BETA (build it yourself) | The 2.8"'s board with a 320×480 ST7796: `pio run -e freenove-s3-40 -t upload`. Not on the flasher yet |
 | Freenove ESP32-S3 3.5" — FNK0104N | BETA | The black 3.5": a 320×480 panel on its own QSPI driver, capacitive touch, SDMMC card slot, WS2812 light, battery connector. Big text, and pets at double size |
 | Elecrow CrowPanel Advance 7.0 | BETA | 800×480, drawn at 400×240 doubled on purpose. Has a buzzer, silent unless you switch it on. [docs/CROWPANEL7.md](docs/CROWPANEL7.md) |
-| RockBase NM-CYD-C5 | BETA | The 2.8" CYD's glass on an ESP32-C5, the first RISC-V chip here. Scans **5 GHz** too (WIFI BANDS in Settings). [docs/NM-CYD-C5.md](docs/NM-CYD-C5.md) |
-| Marauder V8 (justcallmekoko) | BETA | The ESP32-C5 Marauder: 2.8" screen, GPS for **wardriving** to the SD card (a WiGLE file), and a battery gauge. Scans 5 GHz too |
+| RockBase NM-CYD-C5 | Yes | The 2.8" CYD's glass on an ESP32-C5, the first RISC-V chip here. Scans **5 GHz** too (WIFI BANDS in Settings). [docs/NM-CYD-C5.md](docs/NM-CYD-C5.md) |
+| Marauder V8 (justcallmekoko) | Yes | The ESP32-C5 Marauder: 2.8" screen, GPS for **wardriving** to the SD card (a WiGLE file), and a battery gauge. Scans 5 GHz too |
 | Waveshare ESP32-C5-Touch-LCD-3.5 | BETA (build it yourself) | An ESP32-C5 with a 3.5" 320×480 capacitive touchscreen, speaker and battery. Scans 5 GHz too. `pio run -e ws-c5-35 -t upload`, or `ws-c5-35-gps` with Waveshare's LC76G GPS on the header. [docs/WAVESHARE-C5-35.md](docs/WAVESHARE-C5-35.md) |
 | Waveshare ESP32-C5-Touch-LCD-2.8 | BETA | An ESP32-C5 with a 2.8" capacitive touchscreen and 32 MB flash. Scans 5 GHz too. Not yet on the flasher: `pio run -e waveshare-c5-28 -t upload`. [docs/WAVESHARE-C5-28.md](docs/WAVESHARE-C5-28.md) |
-| LilyGo T-Deck Plus | BETA | ESP32-S3 handheld: 2.8" screen, capacitive touch, a real keyboard that types into the message and password screens, speaker, GPS for **wardriving**, SD card, 2000 mAh battery, and **LoRa**: it listens to Meshtastic and MeshCore at once like the T-Watch, and can **send** to their public channels from the keyboard (off until you turn on LORA TX), with private messages too. The trackball moves a cursor through every screen and presses where it is; Backspace is BACK. LoRa details in [docs/LORA.md](docs/LORA.md#on-the-lilygo-t-deck-plus), pins in [docs/PINOUT.md](docs/PINOUT.md) |
-| MeowKit-S3 (the Kickstarter MeowKit) | BETA | ESP32-S3 handheld: 320×240 screen, capacitive touch, joystick and A/B buttons that drive the cursor (A presses, B is BACK), the power button for POCKET MODE, battery readout, SD card. On the web flasher: pick the CH340 port when the browser asks. Back its own firmware up first if you may want it back. [docs/MEOWKIT.md](docs/MEOWKIT.md) |
+| LilyGo T-Deck Plus | Yes | ESP32-S3 handheld: 2.8" screen, capacitive touch, a real keyboard that types into the message and password screens, speaker, GPS for **wardriving**, SD card, 2000 mAh battery, and **LoRa**: it listens to Meshtastic and MeshCore at once like the T-Watch, and can **send** to their public channels from the keyboard (off until you turn on LORA TX), with private messages too. The trackball moves a cursor through every screen and presses where it is; Backspace is BACK. LoRa details in [docs/LORA.md](docs/LORA.md#on-the-lilygo-t-deck-plus), pins in [docs/PINOUT.md](docs/PINOUT.md) |
+| MeowKit-S3 (the Kickstarter MeowKit) | Yes | ESP32-S3 handheld: 320×240 screen, capacitive touch, joystick and A/B buttons that drive the cursor (A presses, B is BACK), the power button for POCKET MODE, battery readout, SD card. On the web flasher: pick the CH340 port when the browser asks. Back its own firmware up first if you may want it back. [docs/MEOWKIT.md](docs/MEOWKIT.md) |
 | Seeed Studio Wio Tracker L2 Pro (LCD) | BETA | 320×240 touch, Wi-Fi and BLE, GPS, microSD, speaker and SX1262. Tap the LoRa compose field to type a channel message or DM. [Board notes and build instructions](docs/WIO-TRACKER-L2-PRO.md) |
-| M5Stack StickS3 | BETA | 1.14" screen, landscape, two buttons. A keychain: shake and knock poke Squachy, FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
-| M5Stack Cardputer ADV | BETA | Driven from its keyboard, with hotkeys. Not the original Cardputer. SD card, the XL mod EXT screen, and a Grove GPS for **wardriving**. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
-| LilyGo T-Watch S3 / S3 Plus | BETA | On your wrist, with a battery and a buzz. Listens to **LoRa**; the S3 Plus adds **GPS**. See [On the watch](#on-the-watch) |
-| M5Stack Tab5 | BETA | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). No SD, sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
+| M5Stack StickS3 | Yes | 1.14" screen, landscape, two buttons. A keychain: shake and knock poke Squachy, FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
+| M5Stack Cardputer ADV | Yes | Driven from its keyboard, with hotkeys. Not the original Cardputer. SD card, the XL mod EXT screen, and a Grove GPS for **wardriving**. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
+| LilyGo T-Watch S3 / S3 Plus | Yes | On your wrist, with a battery and a buzz. Listens to **LoRa**; the S3 Plus adds **GPS**. See [On the watch](#on-the-watch) |
+| M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). No SD, sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
@@ -580,7 +584,7 @@ to three characters. It changes the screen only; nothing stored changes.
 
 ## On the watch
 
-The LilyGo T-Watch S3 and S3 Plus (BETA) run the whole firmware on a
+The LilyGo T-Watch S3 and S3 Plus run the whole firmware on a
 240×240 screen, plus a few things only a watch needs. They live under
 **WATCH SETTINGS**, the first row in Settings.
 

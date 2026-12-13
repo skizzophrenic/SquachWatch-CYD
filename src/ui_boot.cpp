@@ -258,12 +258,11 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     t.setTextColor(Theme::CYAN);
     char init[56];   // room for a full "git describe --dirty" string, not just a bare tag
 #if defined(CYD35)
-    // The 3.5" ships as a beta and says so on every boot. That board is newer
-    // than the rest of the port by years, it is the only one that draws in two
-    // bands, and it is the one most likely to still surprise somebody -- so
-    // the word goes where nobody can miss it rather than in a release note
-    // they may never have read.
-    snprintf(init, sizeof(init), "3.5in BETA   %s", FIRMWARE_VERSION);
+    // The 3.5" said BETA here from v1.16 until it passed the release check
+    // (two releases on the flasher, a day on the current one, no open bug of
+    // its own) in v1.53. It keeps its own line: it is still the one board
+    // that draws in two bands.
+    snprintf(init, sizeof(init), "3.5in   %s", FIRMWARE_VERSION);
 #else
     snprintf(init, sizeof(init), "INITIALIZING...  %s", FIRMWARE_VERSION);
 #endif
