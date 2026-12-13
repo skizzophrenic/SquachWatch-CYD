@@ -21,10 +21,29 @@ static SmallKeys smallKeysRead() {
     return k;
 }
 
+// Only skip the cooldown for a new Back edge. The main loop still consumes
+// wake taps. Use the previous timestamp because the frame clock predates poll.
+static void stopwatchAllowBack() {
+    if(millis()-lastTouch <= TOUCH_DEBOUNCE_MS) lastTouch-=TOUCH_DEBOUNCE_MS+1;
+}
+
+template<typename F>
+static bool stopwatchBackHit(F hit, StickPt& at) {
+    // Validate the drawn target with this screen's own hit test. Modals
+    // and screens without a matching footer use the normal fallback.
+    int x,y;
+    if(StopWatchUI::backPoint(x,y) && hit(x,y)) {
+        at={(int16_t)x,(int16_t)y,0};
+        return true;
+    }
+    return stickSweep(hit,at);
+}
+
 static TouchPoint stopwatchPoll() {
     const uint16_t ctx=stopwatchContext();
     if(StopWatchUI::context()!=ctx) return {false,0,0};
-    if(ctx!=s_watchContext) {
+    const bool changed=ctx!=s_watchContext;
+    if(changed) {
         if(s_watchDepth && s_watchTrail[s_watchDepth-1]==ctx) --s_watchDepth;
         else if(s_watchContext!=0xffff) {
             if(s_watchDepth==16) {for(int i=1;i<16;++i)s_watchTrail[i-1]=s_watchTrail[i];--s_watchDepth;}
@@ -32,18 +51,32 @@ static TouchPoint stopwatchPoll() {
         }
         s_watchParent=s_watchDepth ? (AppState)(s_watchTrail[s_watchDepth-1]/64) : AppState::CLEAR;
         s_watchContext=ctx; s_stickHoldUntil=0; s_stickDrag=0; s_listPend=0; s_stickPtsAt=0;
-        StickPt points[STICK_STOPS_MAX]; const uint8_t n=stickStops(points,true);
-        int ids[STICK_STOPS_MAX];for(uint8_t i=0;i<n;++i)ids[i]=stopwatchFocusId(points[i]);
-        s_stickStop=s_watchFocus.restore(ctx,ids,n);
+    }
+    const bool back=s_watchActions==StopWatchInput::BACK;
+    if(back) {
+        // Finish the preceding synthetic tap before consuming the queued
+        // yellow click. Otherwise stickPoll drops it during a SELECT hold.
+        s_listPend=0; s_stickHoldUntil=0; s_stickDrag=0;
+        if(prevTouchValid) return {false,0,0};
+        stopwatchAllowBack();
+    } else if(prevTouchValid && !s_watchActions && !s_stickHoldUntil && !s_stickDrag && !s_listPend) {
+        // Release the tap before rebuilding the cursor's list of targets.
+        return {false,0,0};
     }
     // Keep a stable item selected when asynchronous scan results change.
     // A pending list scroll chooses its new edge row in stickListSettle.
     if(!s_listPend && !s_stickHoldUntil) {
-        StickPt current[STICK_STOPS_MAX];const uint8_t k=stickStops(current);
+        StickPt current[STICK_STOPS_MAX];const uint8_t k=stickStops(current,changed);
         int ids[STICK_STOPS_MAX];for(uint8_t i=0;i<k;++i)ids[i]=stopwatchFocusId(current[i]);
         s_stickStop=s_watchFocus.restore(ctx,ids,k);
     }
     const TouchPoint result=stickPoll();
+    if(back) {
+        // BACK is already debounced. Send the up edge next frame, even
+        // on screens that normally wait 120 ms for a simulated key tap.
+        s_stickHoldUntil=0;
+        return result;
+    }
     StickPt points[STICK_STOPS_MAX];const uint8_t n=stickStops(points);
     if(s_stickStop<n) s_watchFocus.save(ctx,stopwatchFocusId(points[s_stickStop]),s_stickStop);
     return result;

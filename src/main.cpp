@@ -2545,11 +2545,12 @@ static uint8_t  s_stickPtsN = 0;
 static uint32_t s_stickPtsAt = 0;
 static AppState s_stickPtsState = AppState::BOOT;
 static uint8_t stickStops(StickPt* out, bool fresh = false) {
-    const uint32_t now = millis();
+    uint32_t now = millis();
     if (fresh || !s_stickPtsAt || state != s_stickPtsState || now - s_stickPtsAt > 200) {
         s_stickPtsN = stickStopsBuild(s_stickPts, STICK_STOPS_MAX);
 #if defined(M5_STOPWATCH)
         stopwatchHeaderStops(s_stickPts, s_stickPtsN);
+        now = millis(); // Cache from completion of the round-screen hit tests.
 #endif
         s_stickPtsAt = now ? now : 1;
         s_stickPtsState = state;
@@ -3250,7 +3251,13 @@ static TouchPoint pollTouch() {
     }
     tp.valid = sane;
 #if defined(M5_STOPWATCH)
-    if(tp.valid && StopWatchUI::context()==stopwatchContext()) tp.valid=StopWatchUI::touchSample(true,tp.x,tp.y);
+    if(tp.valid && StopWatchUI::context()==stopwatchContext()) {
+        bool back=false;
+        tp.valid=StopWatchUI::touchSample(true,tp.x,tp.y,&back);
+        // Only a new contact can fire BACK. A preceding tap's cooldown
+        // must not suppress it on screens that act on touch-down.
+        if(back && !prevTouchValid) stopwatchAllowBack();
+    }
 #endif
 #if defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
     if (sane) { s_held = tp; s_heldMs = millis(); }
@@ -4347,7 +4354,11 @@ static DetectionType s_tileColumn = DetectionType::UNKNOWN;
 static bool stickBackPoint(StickPt& at) {
     const int w = tft.width(), h = tft.height();
     auto put = [&](int x, int y) { at = { (int16_t)x, (int16_t)y, 0 }; return true; };
+#if defined(M5_STOPWATCH)
+#define sweep(fn) stopwatchBackHit(fn, at)
+#else
 #define sweep(fn) stickSweep(fn, at)
+#endif
     if (s_infoPending && (state == AppState::LOG || state == AppState::ALERT)) {
         int bx, by;
         if (InfoCard::fresh(millis()) && InfoCard::buttonCenter(0, bx, by)) return put(bx, by);   // the card's BACK

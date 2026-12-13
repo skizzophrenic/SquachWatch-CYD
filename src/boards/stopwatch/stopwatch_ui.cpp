@@ -192,9 +192,21 @@ bool touchPoint(uint8_t index,int& x,int& y) {
     } else {x=c.box.x+c.box.w/2;y=c.box.y+c.box.h/2;}
     return true;
 }
-// Keep a rim press on its original logical target until physical release.
-// Crossing an arc edge must not synthesize a release or a large list swipe.
-bool touchSample(bool down,int& x,int& y) {
+static bool isBack(const Control& c) {
+    return c.rim && (!strcmp(c.label,"BACK") || !strcmp(c.label,"UP"));
+}
+bool backPoint(int& x,int& y) {
+    for(uint8_t i=0;i<visibleCount;++i) if(isBack(visible[i])) {
+        const Rect& b=visible[i].box;
+        x=b.x+b.w/2; y=b.y+b.h/2;
+        return true;
+    }
+    return false;
+}
+// A navigation tap gets one down frame and one release, even if the
+// finger rests on the glass. Keep other rim holds pinned for long presses.
+bool touchSample(bool down,int& x,int& y,bool* back) {
+    if(back) *back=false;
     static bool held=false, blocked=false, captured=false;
     static uint16_t ctx=0xffff;
     static int tx=0,ty=0;
@@ -208,10 +220,12 @@ bool touchSample(bool down,int& x,int& y) {
     held=true;ctx=visibleContext;
     const int i=rimAt(x,y);
     if(i>=0) {
+        blocked=isBack(visible[i]); // Consume subsequent samples until lift.
+        if(back) *back=blocked;
 #if defined(ESP32)
         // Report navigation only. Never emit raw coordinates or typed input.
         const char* label=visible[i].label;
-        if ((!strcmp(label,"MODE") || !strcmp(label,"UP")) && Serial && Serial.availableForWrite()>48)
+        if ((!strcmp(label,"MODE") || blocked) && Serial && Serial.availableForWrite()>48)
             Serial.printf("[watch-touch] %s on screen %u\n",label,(unsigned)(ctx/64));
 #endif
         tx=visible[i].box.x+visible[i].box.w/2;ty=visible[i].box.y+visible[i].box.h/2;
