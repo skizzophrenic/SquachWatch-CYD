@@ -1,3 +1,4 @@
+#include "ui_board.h"
 // SquachWatch-CYD — SECURITY submenu. See include/ui_security.h.
 #include "ui_security.h"
 #include "ui_scroll.h"
@@ -6,7 +7,7 @@
 #include "security.h"
 #include <Arduino.h>
 
-static const int TOP_MARGIN = 16;
+static const int TOP_MARGIN = Theme::LIST_TOP;
 static int g_scroll = 0;
 
 static uint8_t rowCount() { return (uint8_t)SecurityRow::COUNT; }
@@ -15,6 +16,7 @@ static SecurityRow rowAt(uint8_t i) { return (SecurityRow)i; }
 static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int& rowH) {
     top = TOP_MARGIN + Theme::listHeadingH();
     bodyBottom = screenH - Theme::pinnedBackH(t.width()) - 2;
+    BoardUI::rowMetrics(t);
     t.setTextSize(Theme::uiMenuTextSize(t));
     // Two pixels taller than the text strictly needs on each side: a 24 px
     // row was a near miss for a thumb, 26 is not, and seven of them still
@@ -78,6 +80,7 @@ static void rowContent(SecurityRow r, char* buf, size_t bufN,
 }
 
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, SecurityRow r, bool compact) {
+    RoundRow roundRow(t, w, y, hgt);
     char buf[12];
     const char* label = "";
     const char* value = nullptr;
