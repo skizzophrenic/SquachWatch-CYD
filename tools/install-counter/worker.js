@@ -29,7 +29,7 @@ const BOARDS = new Set([
   "cyd", "cyd-fast", "cyd-ili9341", "cyd-ili9341-fast",
   "freenove32", "cyd32c", "cyd35-fast", "cyd35c-fast", "cyd40", "cyd40-fast",
   "awok", "rlphantom-r", "cyd24-st7789",
-  "freenove-s3", "freenove-s3-40mhz", "freenove-s3-gps", "freenove-s3-gps-40mhz", "freenove-s3-35", "crowpanel7", "tdeck-plus", "meowkit", "wio-tracker-l2-pro",
+  "freenove-s3", "freenove-s3-40mhz", "freenove-s3-gps", "freenove-s3-gps-40mhz", "freenove-s3-35", "crowpanel7", "tdeck-plus", "meowkit", "wio-tracker-l2-pro", "nmtech28",
   "nm-cyd-c5", "marauder-v8", "zlx-esp32-2",
   "sticks3", "cardputer-adv",
   "twatch-s3",

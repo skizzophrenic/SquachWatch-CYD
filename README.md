@@ -151,6 +151,7 @@ whole firmware but has had fewer hours on it. The longer answer is in
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
 | ZLX-ESP32-2 | Community, test list (?lab=1) | An ESP32-C5 with a 2.8" ST7789 and resistive touch, GPS header, speaker. Scans 5 GHz too. Tested by Alpine74Rocket |
+| NMTech NM-Display 2.8 | Community, test list (?lab=1) | ESP32-S3, 2.8" ST7789, capacitive touch, SDMMC card slot, speaker, battery through its AXP2101. No status light (the board has none). Tested by jcarr. `pio run -e nmtech28`. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
 
 Board builds and their confirmed hardware support are listed in
 `platformio.ini`. Compatible variants can share an environment when runtime
@@ -1028,6 +1029,7 @@ SquachWatch-CYD/
   [ESP32Marauder](https://github.com/justcallmekoko/ESP32Marauder)'s
   CsiMotionModel (MIT).
 - Freenove ESP32-S3 Display 2.8" port: **greasy-electronics**.
+- NMTech NM-Display 2.8 port: **jcarr**.
 - Freenove 3.2" pin work: **DevOpsDAdams**.
 - 3.5" capacitive (ESP32-3248S035C) build: **VV-B0Y**.
 - Waveshare ESP32-C5-Touch-LCD-2.8 port: **bobsdinner-cell**.

@@ -240,6 +240,8 @@ static bool     s_buzzer       = false;
 static uint8_t  s_soundMode    = 0;    // 0 OFF, 1 ALERTS, 2 ALL
 #if defined(WIO_TRACKER_L2_PRO)
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
+#elif defined(NMTECH28)
+static constexpr uint8_t DEFAULT_SOUND_VOLUME = 12;   // its amplifier is louder still
 #else
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 25;
 #endif

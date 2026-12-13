@@ -91,6 +91,10 @@
   "chip": "esp32c5",
   "flash": "16MB"
  },
+ "nmtech28": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
  "rlphantom-r": {
   "chip": "esp32",
   "flash": "4MB"
