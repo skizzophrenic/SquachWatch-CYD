@@ -71,6 +71,13 @@ static const char* shortLabel(DetectionType t) {
 
 // ---- state ------------------------------------------------------------
 static Detection s_last;
+// The card's type names, with a recorder told apart from a speaker.
+static const char* cardLabel(const Detection& d) {
+    return (d.type == DetectionType::LISTENER && isRecorderVendor(d.vendor)) ? "VOICE RECORDER" : targetLabel(d.type);
+}
+static const char* cardShort(const Detection& d) {
+    return (d.type == DetectionType::LISTENER && isRecorderVendor(d.vendor)) ? "RECORDER" : shortLabel(d.type);
+}
 static bool s_touched = false;
 static bool s_ringing = false;
 static bool s_watching = false;
@@ -349,7 +356,7 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
     // Bangers MD is a 27-row face: it fits a 30-row tab. The compact boards
     // get the system font at size 2.
     const bool bang = !L.compact;
-    const char* tl = targetLabel(s_last.type);
+    const char* tl = cardLabel(s_last);
     int vwid, twid;
     if (bang) {
         vwid = Theme::bangersTextWidth(vw, Theme::BangersSize::MD) + 14;
@@ -357,10 +364,10 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
         // Chips need about 110 px beside the tabs on a 320 panel; a long type
         // name takes its short form, then the verdict loses its tab to a word.
         const int room = L.narrow ? w : w - X(L, 112);
-        if (vwid + twid > room) { tl = shortLabel(s_last.type); twid = Theme::bangersTextWidth(tl, Theme::BangersSize::MD) + 14 + 26; }
+        if (vwid + twid > room) { tl = cardShort(s_last); twid = Theme::bangersTextWidth(tl, Theme::BangersSize::MD) + 14 + 26; }
     } else {
         vwid = sysW(t, vw, 2) + 8;
-        tl = shortLabel(s_last.type);
+        tl = cardShort(s_last);
         twid = sysW(t, tl, 2) + 8;
         if (vwid + twid > w) { vwid = sysW(t, vw, 1) + 8; twid = sysW(t, tl, 1) + 8; }
     }
@@ -669,8 +676,8 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     memset(&c, 0, sizeof c);
     c.verdict = (AlertSkin::Verdict)v;
     c.verdictWord = verdictWord(v);
-    c.typeLabel = targetLabel(s_last.type);
-    c.typeShort = shortLabel(s_last.type);
+    c.typeLabel = cardLabel(s_last);
+    c.typeShort = cardShort(s_last);
     c.type = s_last.type;
     ownerAndMet(v, c.owner, sizeof c.owner, c.ownerAway, c.met, sizeof c.met);
     ownerRowText(c.ownerRow, sizeof c.ownerRow);

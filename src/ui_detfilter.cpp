@@ -10,8 +10,17 @@ static int g_scroll = 0;
 
 // Real types only (1..COUNT-1) -- UNKNOWN is the "matched something but
 // not a specific brand" fallback, not a type someone would toggle off.
-static uint8_t rowCount() { return CATALOGUE_N; }   // MY ALERTS is switched by its own list
-static DetectionType rowType(uint8_t i) { return catalogueAt(i); }
+// Plus one: voice recorders, a LISTENER with its own switch, sit right under
+// LISTENER (DETFILTER_RECORDERS).
+static uint8_t rowCount() { return CATALOGUE_N + 1; }   // MY ALERTS is switched by its own list
+static DetectionType rowType(uint8_t i) {
+    uint8_t k = 0;
+    for (uint8_t j = 0; j < CATALOGUE_N; j++) {
+        if (k++ == i) return catalogueAt(j);
+        if (catalogueAt(j) == DetectionType::LISTENER && k++ == i) return DETFILTER_RECORDERS;
+    }
+    return DETFILTER_RECORDERS;   // LISTENER missing from the catalogue: last
+}
 
 // Same fixed-height-at-size-2 approach Settings uses -- needs a live
 // TFT_eSPI& since it depends on actual font metrics, shared by drawing
@@ -37,12 +46,13 @@ void uiDetFilterScroll(int delta) {
 }
 
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, DetectionType type) {
-    bool on = Settings::typeEnabled(type);
+    const bool rec = (type == DETFILTER_RECORDERS);
+    bool on = rec ? Settings::recordersEnabled() : Settings::typeEnabled(type);
     Theme::drawListRowPanel(t, w, y, hgt);
     Theme::menuFontOn(t, false);   // FONTS > MENUS
     t.setTextColor(Theme::AMBER, Theme::BG);
     t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
-    t.print(detectionTypeName(type));
+    t.print(rec ? "RECORDER" : detectionTypeName(type));
 
     const char* value = on ? "ON" : "OFF";
     t.setTextColor(on ? Theme::WHITE : Theme::RED, Theme::BG);

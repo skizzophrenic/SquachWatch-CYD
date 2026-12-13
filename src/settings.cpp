@@ -144,6 +144,7 @@ static const uint32_t DEFAULT_OFF = (1u << (uint8_t)DetectionType::IBEACON) |
 // last type silently loses its switch. NVS has always stored this through
 // putUInt/getUInt, so the saved format is unchanged and nothing migrates.
 static uint32_t    s_typeMask = 0;
+static bool        s_recorders = true;   // RECORDER row in the TYPE FILTER
 // MEDIUM (85%). Only ever consulted on a board that has never been told
 // otherwise -- anyone who has touched the SIZE row has a stored value and
 // keeps it, which is why changing this default is safe.
@@ -866,6 +867,7 @@ void load() {
     for (uint8_t t = 1; t < (uint8_t)DetectionType::COUNT; t++) allTypesOn |= (1u << t);
     allTypesOn &= ~DEFAULT_OFF;
     s_typeMask = s_prefs.getUInt("typemask", allTypesOn);
+    s_recorders = s_prefs.getBool("recorders", true);
     // A mask saved by an older build only has bits for the types that
     // existed then, so every type added since would come back OFF for
     // anyone who had ever touched the TYPE FILTER screen -- a new
@@ -1482,6 +1484,13 @@ void toggleType(DetectionType t) {
     // Stamped alongside the mask so a later firmware can tell which
     // types this mask was written against -- see load()'s upgrade path.
     s_prefs.putUInt("typecount", (uint32_t)DetectionType::COUNT);
+}
+
+bool recordersEnabled() { return s_recorders; }
+
+void toggleRecorders() {
+    s_recorders = !s_recorders;
+    s_prefs.putBool("recorders", s_recorders);
 }
 
 uint8_t enabledTypeCount() {

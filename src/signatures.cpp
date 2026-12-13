@@ -816,6 +816,18 @@ DetectionType lookupOui(const uint8_t* mac, Confidence* conf) {
     return DetectionType::UNKNOWN;
 }
 
+const char* ouiVendor(const uint8_t* mac) {
+    if (!mac) return nullptr;
+    for (uint16_t i = 0; i < kOuiCount; i++)
+        if (mac[0] == kOuiTable[i].b[0] && mac[1] == kOuiTable[i].b[1] && mac[2] == kOuiTable[i].b[2])
+            return kOuiTable[i].name;
+    return nullptr;
+}
+
+bool isRecorderVendor(const char* vendor) {
+    return vendor && strcmp(vendor, "PLAUD") == 0;
+}
+
 DetectionType lookupUuid(uint16_t uuid16) {
     for (uint16_t i = 0; i < kUuidCount; i++) {
         if (kUuidTable[i].uuid == uuid16) return kUuidTable[i].type;

@@ -869,10 +869,14 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         } else if (det.type == DetectionType::IBEACON) {
             det.vendor = "iBeacon";
         } else if (det.type == DetectionType::HACKER) {
-            // Everything that reaches HACKER over BLE is a Flipper: the
-            // three service UUIDs and the name prefix are both theirs. The Pineapple and the deauther arrive over WiFi
-            // and are labelled in processWiFiQ().
-            det.vendor = "Flipper";
+            // Over BLE: a Flipper (its three service UUIDs, or its name), a
+            // wardriving bridge or a Biscuit (their rows set the label). The
+            // Pineapple and the deauther arrive over WiFi and are labelled in
+            // processWiFiQ().
+            if (label && strcmp(label, "Flipper") != 0) det.vendor = label;
+            else if (strncmp(det.name, "WardriveESP", 11) == 0 || strncmp(det.name, "iosESP", 6) == 0)
+                det.vendor = "WardriveESP";
+            else det.vendor = "Flipper";
         } else if (det.type == DetectionType::LISTENER) {
             // Sonos's company ID (0x05A7) and UUID (FE07) rows carry no label
             // and fell through to "BLE" in the log (#167); the WiFi side's OUI
@@ -2208,6 +2212,13 @@ void DetectionEngine::mergeRemoteId(const uint8_t* mac, const uint8_t* payload,
     RemoteId::merge(payload, len, _rid, millis());
 }
 
+// The TYPE FILTER's verdict on one detection. A voice recorder is a LISTENER
+// with a switch of its own, so speakers can stay muted while recorders show.
+static bool wanted(DetectionType t, const char* vendor) {
+    if (t == DetectionType::LISTENER && isRecorderVendor(vendor)) return Settings::recordersEnabled();
+    return Settings::typeEnabled(t);
+}
+
 void DetectionEngine::postBle(Detection d) {
     // Disabled types (Settings > DETECTION FILTER) are dropped here,
     // before the dedupe/merge below -- that merge branch re-activates
@@ -2217,7 +2228,7 @@ void DetectionEngine::postBle(Detection d) {
     // touched or removed; it just stops updating and ages out through
     // the normal expireStale() path like any other device that goes
     // out of range.
-    if (!Settings::typeEnabled(d.type)) return;
+    if (!wanted(d.type, d.vendor)) return;
     LogLock lock;
     // Try to dedupe / merge with existing log entry by MAC
     for (uint8_t i = 0; i < _logCount; i++) {
@@ -3001,7 +3012,7 @@ void DetectionEngine::processWiFiQ() {
         // -- same reasoning as postBle()'s guard: the dedupe/merge loop
         // just below can re-activate and re-count an already-logged
         // device without ever reaching pushLog().
-        if (!Settings::typeEnabled(t)) continue;
+        if (!wanted(t, t == DetectionType::LISTENER ? ouiVendor(e.mac) : nullptr)) continue;
         // Try to dedupe / merge. Same reactivation fix as postBle()'s
         // merge branch — a device that went stale and comes back needs
         // active flipped back on and the counter bumped again, or it

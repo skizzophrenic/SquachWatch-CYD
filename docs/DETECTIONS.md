@@ -777,6 +777,9 @@ Bluetooth SIG's lists the same day.
   UUIDs `0xFC2D`-`0xFC30` and block `F0:55:82` (`CAMERA`, Medium: it sells
   gimbals and webcams too); PLAUD voice recorders, company ID `0x0FB2` and
   block `9C:06:CF` (`LISTENER`, not yet seen on the air).
+- **Voice recorders get their own switch.** PLAUD rows are `LISTENER`, but
+  a recorder has a RECORDER row of its own in the TYPE FILTER that arrives
+  ON (speakers stay off by default), and its alert card says VOICE RECORDER.
 - **Left out, with reasons:** Motorola Solutions' Bluetooth IDs (`0x04EC`,
   `0xFE04`, `0xFD8E`: they fire on MOTOTRBO radios); Ubicquia, Neology,
   Jenoptik, Safety Vision, Seon and Decatur (mostly streetlights, tolls,
