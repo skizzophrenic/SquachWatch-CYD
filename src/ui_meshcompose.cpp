@@ -116,41 +116,11 @@ const char* const EMOTE_HINT   = "Pick one: you both act it out.";
 const char* const EMOTE_HINT   = "Tap one: you both act it out.";
 #endif
 
-// The reasons a message could not go out, given BEFORE anything is chosen or
-// typed rather than after the person has confirmed it. Null when it can.
+// Show the radio status while browsing. Drafting is local; SEND checks again.
 const char* cannotSend() {
     if (!MeshTalk::ready())             return NEED_PHRASE;
     if (!Settings::meshTransmit())      return TRANSMIT_OFF;
     return nullptr;
-}
-
-// The tutorial's rules for this screen: only the step's target does anything,
-// and nothing is ever sent. SEND moves the lesson on and goes back to the main
-// screen for the pretend reply; MeshTalk is never called.
-ComposeHit tutorTouch(int x, int y) {
-    if (MeshTutor::cardTap(x, y) == MeshTutor::Tap::SKIP) {
-        MeshTutor::stop();
-        s_sel = -1;
-        return ComposeHit::NONE;       // the screen is theirs again, as it is
-    }
-    const MeshTutor::Step st = MeshTutor::step();
-    if (st == MeshTutor::Step::PRESS_SEND) {
-        if (inRect(s_send, x, y)) { s_sel = -1; MeshTutor::next(); return ComposeHit::SENT; }
-        if (inRect(s_back, x, y)) {    // CANCEL: back a step, as it would be
-            s_sel = -1;
-            MeshTutor::setStep(MeshTutor::Step::PICK_LINE);
-            return ComposeHit::NONE;
-        }
-    }
-    if (st == MeshTutor::Step::PICK_LINE || st == MeshTutor::Step::PRESS_SEND) {
-        for (uint8_t i = 0; i < s_lineN; i++) {
-            if (!inRect(s_lineRect[i], x, y)) continue;
-            s_sel = (int8_t)s_lineIdx[i];
-            if (st == MeshTutor::Step::PICK_LINE) MeshTutor::next();
-            return ComposeHit::NONE;
-        }
-    }
-    return ComposeHit::NONE;
 }
 
 void heart(TFT_eSPI& t, int cx, int cy, int r, uint16_t c) {
@@ -406,6 +376,8 @@ void uiMeshComposeInit(TFT_eSPI& t) {
     // Opening this screen is reading the message, so the bubble on the main
     // screen stops calling for attention.
     MeshTalk::markRead();
+    if (MeshTutor::step() == MeshTutor::Step::PRESS_SEND)
+        MeshTutor::setStep(MeshTutor::Step::PICK_LINE);
 }
 
 void uiMeshComposeSetTyped(const char* text) {
@@ -414,6 +386,7 @@ void uiMeshComposeSetTyped(const char* text) {
     while (n && s_typed[n - 1] == ' ') n--;
     s_typed[n] = '\0';
     s_typedOn = MeshMsg::textParts(s_typed) > 0;
+    if (s_typedOn && MeshTutor::step() == MeshTutor::Step::PICK_LINE) MeshTutor::next();
     s_emoteOn = false;
     s_sel     = -1;
     s_status  = nullptr;
@@ -726,13 +699,7 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
 #endif
         // No page arrows any more: the lines are on labelled tabs, and the
         // emote half never had arrows either.
-        int right = w - 4;
-        // TYPE between BACK and the arrows, where the page count used to sit;
-        // the count moved up beside "?".
-#if defined(SQW_SMALL)
-        // 240 wide: between BACK and FILL, or it sits on FILL.
-        if (s_fill.w) right = s_fill.x;
-#endif
+        const int right = s_fill.w ? s_fill.x : w - 4;
         const int mid = (s_back.x + s_back.w + right) / 2;
         s_type = { (int16_t)(mid - TWof(t) / 2), (int16_t)BYof(t), (int16_t)TWof(t), (int16_t)BHof(t) };
 #if defined(STICKS3)
@@ -762,7 +729,7 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
             const Rect& r = s_lineRect[0];
             MeshTutor::drawFrame(t, now, r.x, r.y, r.w, r.h);
             MeshTutor::drawArrow(t, now, r.x + r.w - 28, r.y + r.h / 2, MeshTutor::Dir::LEFT);
-        } else if (ts == MeshTutor::Step::PRESS_SEND && s_sel >= 0) {
+        } else if (ts == MeshTutor::Step::PRESS_SEND && (s_sel >= 0 || s_typedOn)) {
             MeshTutor::drawFrame(t, now, s_send.x, s_send.y, s_send.w, s_send.h);
             MeshTutor::drawArrow(t, now, s_send.x - 4, s_send.y + s_send.h / 2, MeshTutor::Dir::RIGHT);
         }
@@ -771,7 +738,17 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
 }
 
 ComposeHit uiMeshComposeTouch(int x, int y, uint32_t now) {
-    if (MeshTutor::active()) return tutorTouch(x, y);
+    const bool tutorial = MeshTutor::active();
+    if (tutorial) {
+        switch (MeshTutor::cardTap(x, y)) {
+            case MeshTutor::Tap::SKIP:
+                MeshTutor::stop();
+                uiMeshComposeSetTyped("");
+                return ComposeHit::NONE;
+            case MeshTutor::Tap::CARD: return ComposeHit::NONE;
+            default: break;
+        }
+    }
 
     auto sent = [](MeshTalk::Send r) {
         switch (r) {
@@ -783,31 +760,32 @@ ComposeHit uiMeshComposeTouch(int x, int y, uint32_t now) {
         return false;
     };
 
-    if (s_typedOn) {
-        if (inRect(s_back, x, y)) return ComposeHit::TYPE;          // EDIT
+    if (s_typedOn || s_sel >= 0) {
         if (inRect(s_send, x, y)) {
-            if (!sent(MeshTalk::sendText(s_typed, now))) return ComposeHit::NONE;
+            // A tutorial confirmation advances only the local pretend reply.
+            if (tutorial) MeshTutor::next();
+            else if (!sent(s_typedOn ? MeshTalk::sendText(s_typed, now)
+                                     : MeshTalk::send((uint8_t)s_sel, now))) return ComposeHit::NONE;
+            s_sel = -1;
             s_typedOn = false;
             s_typed[0] = '\0';
             return ComposeHit::SENT;
         }
-        return ComposeHit::NONE;
-    }
-    if (s_sel >= 0) {
-        if (inRect(s_back, x, y)) { s_sel = -1; return ComposeHit::NONE; }
-        if (inRect(s_send, x, y)) {
-            const uint8_t line = (uint8_t)s_sel;
+        if (inRect(s_back, x, y)) {
+            if (s_typedOn) return ComposeHit::TYPE;    // EDIT keeps the draft
+            if (tutorial) MeshTutor::setStep(MeshTutor::Step::PICK_LINE);
+            s_status = nullptr;
             s_sel = -1;
-            return sent(MeshTalk::send(line, now)) ? ComposeHit::SENT : ComposeHit::NONE;
+            return ComposeHit::NONE;
         }
-        // Anything else falls through: another line changes the choice.
+        if (s_typedOn) return ComposeHit::NONE;
     } else {
-        if (inRect(s_emoteBtn, x, y)) {
+        if (!tutorial && inRect(s_emoteBtn, x, y)) {
             s_emoteOn = !s_emoteOn;
             s_status  = nullptr;
             return ComposeHit::NONE;
         }
-        if (s_emoteOn) {
+        if (s_emoteOn && !tutorial) {
             if (inRect(s_back, x, y)) { s_emoteOn = false; s_status = nullptr; return ComposeHit::NONE; }
             for (uint8_t i = 0; i < EmoteScript::TABS; i++)
                 if (inRect(s_tabRect[i], x, y)) { s_tab = i; s_status = nullptr; return ComposeHit::NONE; }
@@ -824,19 +802,20 @@ ComposeHit uiMeshComposeTouch(int x, int y, uint32_t now) {
             return sendEmoteNow((MeshMsg::Emote)pick, now, sent);
         }
         if (inRect(s_help, x, y)) return ComposeHit::HELP;
-        if (inRect(s_back, x, y)) return ComposeHit::BACK;
+        if (inRect(s_back, x, y)) {
+            if (tutorial) MeshTutor::stop();
+            return ComposeHit::BACK;
+        }
         if (inRect(s_type, x, y)) {
-            if (const char* why = cannotSend()) { s_status = why; s_statusCol = Theme::AMBER; return ComposeHit::NONE; }
             s_typed[0] = '\0';
             return ComposeHit::TYPE;
         }
-        // A tab switches which eight are showing. It never changes what is
-        // selected: picking a line then browsing another tab should not quietly
-        // drop the thing you were about to send.
+    }
+    if (!s_fillOn) {
         for (uint8_t i = 0; i < MeshMsg::CANNED_TABS; i++) {
             if (!inRect(s_lineTabRect[i], x, y)) continue;
             s_lineTab = i;
-            s_status  = nullptr;
+            s_status = nullptr;
             return ComposeHit::NONE;
         }
     }
@@ -845,7 +824,6 @@ ComposeHit uiMeshComposeTouch(int x, int y, uint32_t now) {
         if (!inRect(s_lineRect[i], x, y)) continue;
         if (s_fillOn) {
             // An opening: to the keyboard with it typed, blank at the end.
-            if (const char* why = cannotSend()) { s_status = why; s_statusCol = Theme::AMBER; return ComposeHit::NONE; }
             // Straight into the buffer, not through uiMeshComposeSetTyped():
             // that trims trailing spaces, and the space after "MEET AT" is
             // the whole point of an opening.
@@ -854,8 +832,9 @@ ComposeHit uiMeshComposeTouch(int x, int y, uint32_t now) {
             s_fillOn  = false;
             return ComposeHit::TYPE;
         }
-        if (const char* why = cannotSend()) { s_sel = -1; s_status = why; s_statusCol = Theme::AMBER; }
-        else                                { s_sel = (int8_t)s_lineIdx[i]; s_status = nullptr; }
+        s_sel = (int8_t)s_lineIdx[i];
+        s_status = nullptr;
+        if (MeshTutor::step() == MeshTutor::Step::PICK_LINE) MeshTutor::next();
         return ComposeHit::NONE;
     }
     return ComposeHit::NONE;
@@ -869,12 +848,15 @@ uint8_t uiMeshComposeStopRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* r
         for (uint8_t i = 0; i < EmoteScript::TABS; i++)    add(s_tabRect[i]);
         for (uint8_t i = 0; i < EmoteScript::PER_TAB; i++) add(s_emoteRect[i]);
         add(s_random); add(s_emoteBtn);
-    } else {
-        for (uint8_t i = 0; i < MeshMsg::CANNED_TABS; i++) add(s_lineTabRect[i]);
+    } else if (!s_typedOn) {
+        if (!s_fillOn)
+            for (uint8_t i = 0; i < MeshMsg::CANNED_TABS; i++) add(s_lineTabRect[i]);
         for (uint8_t i = 0; i < s_lineN && i < 12; i++)    add(s_lineRect[i]);
         add(s_type); add(s_fill); add(s_emoteBtn); add(s_help);
     }
     add(s_send); add(s_back);
+    Rect skip;
+    if (MeshTutor::skipRect(skip.x, skip.y, skip.w, skip.h)) add(skip);
     return n;
 }
 
