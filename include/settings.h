@@ -475,6 +475,13 @@ namespace Settings {
     // message. ON by default. Key "loraMsgSnd".
     bool        loraMsgSound();
     void        toggleLoraMsgSound();
+    // LOOK: how busy the LORA page is. 0 FANCY (every effect, the default),
+    // 1 CALM (same layout, no sparkle), 2 PLAIN (a NODES HEARD list in place
+    // of the radar), 3 CHATS (one numbers line and a tall chat window).
+    // Key "loraLook".
+    uint8_t     loraLook();
+    void        cycleLoraLook();                 // FANCY -> CALM -> PLAIN -> CHATS -> FANCY
+    const char* loraLookName();
     // SAVE CHATS: the LoRa chats kept in flash through a restart (the T-Deck,
     // include/lora_chat_store.h). ON by default. Key "loraSaveCh". Flipping
     // it is not enough on its own: the caller tells Lora::saveChatsChanged().

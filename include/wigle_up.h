@@ -44,6 +44,9 @@ bool        hasKey();
 const char* keyName();          // the API name part, for the row: "AID0123..."
 
 bool start();                   // UPLOAD NOW; false (and why in failText) if it cannot
+// WIGLE PING (console): join the saved WiFi and reach WiGLE over TLS with no
+// key and nothing uploaded; the console says how far it got (#169).
+bool ping();
 void cancel();
 State       state();
 bool        busy();             // JOINING or SENDING

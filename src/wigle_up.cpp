@@ -2,6 +2,11 @@
 #include "wigle_up.h"
 #if SQW_WIGLE_UPLOAD
 #include "wardrive.h"
+// The SD builds upload the card's files; the watch, the T-Deck and the Wio
+// (WD_FLASH) upload rows from the flash store.
+#if defined(CYD_GPS) && !defined(WD_FLASH)
+#define WD_CARD_FILES 1
+#endif
 #include "ota_wifi.h"
 #include "clock.h"
 #include "security.h"
@@ -13,6 +18,7 @@
 #include <freertos/stream_buffer.h>
 #include <mbedtls/base64.h>
 #include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
 #include <string.h>
 
 #ifndef FIRMWARE_VERSION
@@ -69,7 +75,7 @@ const uint32_t TASK_STACK  = 12288;    // the updater's was 12 KB when it spoke 
 const size_t   SB_SIZE     = 8192;
 const size_t   CHUNK       = 1024;
 const uint32_t AUTO_GAP_MS = 30UL * 60UL * 1000UL;   // between automatic attempts
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
 const uint32_t MAX_ROWS    = 20000;                  // the watch: rows to a request
 #endif
 
@@ -80,7 +86,7 @@ char     s_key[112] = "";      // base64 of "name:token"
 char     s_name[48] = "";      // the name part, for the row: WiGLE's are AID + 32 hex, 35 letters
 bool     s_auto = false;
 uint32_t s_lastEpoch = 0, s_lastRows = 0;
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
 uint32_t s_markSeq = 0;        // the last record WiGLE has: sector sequence and slot
 uint16_t s_markSlot = 0;
 #endif
@@ -95,6 +101,7 @@ StreamBufferHandle_t s_sb = nullptr;
 TaskHandle_t s_task = nullptr;
 bool      s_paused = false;
 bool      s_automatic = false;
+bool      s_pingOnly = false;  // WIGLE PING: join and reach WiGLE, send nothing
 uint32_t  s_autoTriedAt = 0;
 uint32_t  s_rowsRun = 0;       // rows WiGLE has taken this run
 uint16_t  s_jobNo = 0, s_jobsKnown = 0;
@@ -113,7 +120,7 @@ uint32_t s_jobRows = 0;
 uint8_t  s_buf[CHUNK];
 uint16_t s_bufLen = 0, s_bufPos = 0;   // bytes read but not yet in the stream buffer
 
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
 char     s_files[16][32];
 uint32_t s_sizes[16];
 uint8_t  s_fileN = 0, s_fileAt = 0;
@@ -142,7 +149,7 @@ void load() {
     s_auto      = s_prefs.getBool("auto", false);
     s_lastEpoch = s_prefs.getUInt("lastAt", 0);
     s_lastRows  = s_prefs.getUInt("lastRows", 0);
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
     s_markSeq   = s_prefs.getUInt("mSeq", 0);
     s_markSlot  = (uint16_t)s_prefs.getUInt("mSlot", 0);
 #endif
@@ -199,28 +206,94 @@ bool writeAll(WiFiClientSecure& c, const uint8_t* p, size_t n) {
     return true;
 }
 
-// One file to WiGLE. True when it answered "success":true.
-bool sendJob() {
-    WiFiClientSecure c;
+// The encryption's memory. This build of mbedtls takes every buffer from
+// internal RAM, and a handshake wants ~40 KB of it, a 16 KB block among them,
+// at the moment WiFi has taken its own share: on a board with a busy internal
+// heap the connection fails before a byte is sent (#169's T-Decks, whose WiFi
+// update -- plain HTTP, no encryption -- works). A board with PSRAM lends the
+// encryption that instead, for the length of the connection, the way
+// ESP-IDF's own MBEDTLS_EXTERNAL_MEM_ALLOC does it; internal RAM is the
+// fallback if PSRAM is full.
+void* tlsCalloc(size_t n, size_t size) {
+    void* p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+void tlsFree(void* p) { heap_caps_free(p); }   // either heap: free() finds the owner
+// What this build's own allocator does (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC),
+// put back when the connection closes.
+void* tlsCallocInternal(size_t n, size_t size) {
+    return heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+struct TlsInPsram {
+    bool on;
+    TlsInPsram() : on(psramFound()) { if (on) mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree); }
+    ~TlsInPsram() { if (on) mbedtls_platform_set_calloc_free(tlsCallocInternal, tlsFree); }
+};
+
+// The TLS connection to WiGLE, and on failure everything a report needs:
+// whether the name resolved, mbedtls's reason, the clock and the heap.
+bool connectWigle(WiFiClientSecure& c) {
     c.setCACert(ISRG_X1);
     c.setTimeout(20);
-    if (!c.connect(HOST, 443)) {
+    IPAddress ip;
+    const bool named = WiFi.hostByName(HOST, ip) == 1;
+    Serial.printf("[wigle] %s is %s; WiFi RSSI %d, clock %s, internal heap %u, largest %u, TLS in %s\n", HOST,
+                  named ? ip.toString().c_str() : "NOT FOUND (DNS)", (int)WiFi.RSSI(),
+                  s_clockSynced ? "set" : "NOT SET",
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                  psramFound() ? "PSRAM" : "internal RAM");
+    if (c.connect(HOST, 443)) return true;
+    {
         // Say why, on the screen and the console, so a report carries it
         // (#169): 0 means it never reached the encryption -- the name lookup
         // or the connection itself -- and a negative number is mbedtls's
         // reason, -0x2700 the certificate, -0x7280 the server hanging up.
         char why[96] = "";
         const int e = c.lastError(why, sizeof why);
-        Serial.printf("[wigle] no connection to %s: %s%s (-0x%04X), clock %s, heap %u, largest %u\n",
+        Serial.printf("[wigle] no connection to %s: %s%s (-0x%04X), clock %s, internal heap %u, largest %u\n",
                       HOST, e ? "" : "never reached TLS", why, (unsigned)-e,
-                      s_clockSynced ? "set" : "NOT SET", (unsigned)ESP.getFreeHeap(),
-                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+                      s_clockSynced ? "set" : "NOT SET",
+                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
         char f[40];
         if (e) snprintf(f, sizeof f, "NO CONNECTION TO WIGLE -0x%04X", (unsigned)-e);
+        else if (!named) snprintf(f, sizeof f, "NO CONNECTION TO WIGLE (DNS)");
         else   snprintf(f, sizeof f, "NO CONNECTION TO WIGLE (NETWORK)");
         fail(f);
         return false;
     }
+}
+
+// WIGLE PING: the connection alone, and one unauthenticated GET, so the
+// path to WiGLE can be checked with no key on the board and nothing sent.
+// Any HTTP answer at all means WiFi, DNS and TLS all work.
+bool pingJob() {
+    TlsInPsram tls;          // before the client: outlives it
+    WiFiClientSecure c;
+    if (!connectWigle(c)) return false;
+    char head[160];
+    const int n = snprintf(head, sizeof head,
+        "GET /api/v2/stats/site HTTP/1.1\r\nHost: %s\r\nUser-Agent: SquachWatch/%s\r\nConnection: close\r\n\r\n",
+        HOST, FIRMWARE_VERSION);
+    if (!writeAll(c, (const uint8_t*)head, (size_t)n)) { fail("WIGLE HUNG UP"); c.stop(); return false; }
+    String status = c.readStringUntil('\n');
+    const size_t inFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    const size_t inBig  = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    c.stop();
+    int code = 0;
+    sscanf(status.c_str(), "HTTP/%*s %d", &code);
+    Serial.printf("[wigle] PING: TLS ok, HTTP %d; internal heap while connected %u, largest %u\n", code,
+                  (unsigned)inFree, (unsigned)inBig);
+    if (!code) { fail("WIGLE SAID NOTHING"); return false; }
+    return true;
+}
+
+// One file to WiGLE. True when it answered "success":true.
+bool sendJob() {
+    TlsInPsram tls;          // before the client: outlives it
+    WiFiClientSecure c;
+    if (!connectWigle(c)) return false;
     char pre[256];
     const int preN = snprintf(pre, sizeof pre,
         "--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\nContent-Type: text/csv\r\n\r\n",
@@ -273,6 +346,12 @@ bool sendJob() {
 
 void run(void*) {
     bool ok = joinWifi();
+    if (ok && s_pingOnly) {
+        s_state = State::SENDING;
+        ok = pingJob();
+        Serial.printf("[wigle] PING %s\n", ok ? "OK: this board can reach WiGLE" : s_fail);
+        ok = false;
+    }
     while (ok && !s_cancel) {
         s_wantJob = true;
         while (!s_jobReady && !s_noMore && !s_cancel) delay(20);
@@ -294,7 +373,7 @@ void run(void*) {
 }
 
 // ---- the loop: preparing jobs and feeding them ----------------------------------------
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
 bool nextJob() {
     while (s_fileAt < s_fileN) {
         const char* path = s_files[s_fileAt];
@@ -346,7 +425,7 @@ void beginRun() {
 // rows again from the same place. Nothing is appended while the radios are
 // paused, so the second pass finds exactly what the first one counted.
 size_t headerBytes(char* out, size_t n) {
-    return Wardrive::headerLines(out, n, FIRMWARE_VERSION, "twatch-s3", "LilyGo T-Watch S3 Plus", "LilyGo");
+    return Wardrive::fileHeader(out, n);
 }
 bool countStep() {
     Wardrive::Record r; uint32_t seq; uint16_t slot;
@@ -406,7 +485,7 @@ void beginRun() { s_jobsKnown = 0; }
 
 void finishRun() {
     if (s_sb) { vStreamBufferDelete(s_sb); s_sb = nullptr; }
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
     Wardrive::sdClose();
 #endif
     if (s_paused && s_resume) s_resume();
@@ -417,7 +496,7 @@ void finishRun() {
         s_prefs.putUInt("lastAt", s_lastEpoch);
         s_prefs.putUInt("lastRows", s_lastRows);
     }
-    if (s_state != State::FAILED) s_state = State::DONE;
+    if (s_state != State::FAILED) s_state = s_pingOnly ? State::IDLE : State::DONE;
     // A run nobody asked for goes quietly: AUTO UPLOAD tries again later, and
     // a failure it hit is not left on the row as if somebody had pressed it.
     if (s_automatic && s_state == State::FAILED) s_state = State::IDLE;
@@ -451,10 +530,34 @@ void clearKey() { load(); s_key[0] = 0; s_name[0] = 0; s_prefs.remove("key"); }
 bool hasKey() { load(); return s_key[0] != 0; }
 const char* keyName() { load(); return s_name; }
 
+bool ping() {
+    load();
+    if (busy()) return false;
+    s_fail[0] = 0;
+    if (!OtaWifi::savedCount()) { fail("NO WIFI SAVED"); return false; }
+    if (OtaWifi::state() != OtaWifi::State::OFF) { fail("AN UPDATE HAS THE WIFI"); return false; }
+    s_pingOnly = true;
+    s_wantJob = s_jobReady = s_noMore = s_jobDone = s_jobOk = s_cancel = s_taskDone = false;
+    s_preparing = s_feeding = false;
+    s_rowsRun = 0; s_jobNo = 0;
+    if (s_pause) s_pause();
+    s_paused = true;
+    s_state = State::JOINING;
+    if (xTaskCreatePinnedToCore(run, "wigle", TASK_STACK, nullptr, 1, &s_task, 0) != pdPASS) {
+        s_task = nullptr;
+        fail("NOT ENOUGH MEMORY");
+        finishRun();
+        return false;
+    }
+    Serial.println("[wigle] PING: joining the saved WiFi to reach WiGLE, nothing will be sent");
+    return true;
+}
+
 bool start() {
     load();
     if (busy()) return true;
     s_fail[0] = 0;
+    s_pingOnly = false;
     if (Security::locked())     { fail("LOCKED"); return false; }
     if (!s_key[0])              { fail("NO WIGLE KEY"); return false; }
     if (!OtaWifi::savedCount()) { fail("NO WIFI SAVED"); return false; }
@@ -493,7 +596,7 @@ void tick(uint32_t nowMs, bool autoOk) {
     }
     // A job asked for and not yet prepared.
     if (s_wantJob && !s_preparing && !s_jobReady && !s_feeding) {
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
         if (nextJob()) { s_feeding = true; s_jobReady = true; }
         else s_noMore = true;
 #else
@@ -503,7 +606,7 @@ void tick(uint32_t nowMs, bool autoOk) {
         s_preparing = true;
 #endif
     }
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
     if (s_preparing && countStep()) {
         s_preparing = false;
         if (!s_countRows) s_noMore = true;
@@ -556,7 +659,7 @@ const char* status(char* buf, size_t n) {
             if (!s_key[0]) snprintf(buf, n, "NEEDS A KEY");
             else {
                 const uint32_t w = waiting();
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
                 if (w) snprintf(buf, n, "%lu FILE%s READY", (unsigned long)w, w == 1 ? "" : "S");
 #else
                 if (w) snprintf(buf, n, "%lu ROWS READY", (unsigned long)w);
@@ -575,7 +678,7 @@ uint32_t lastRows()  { load(); return s_lastRows; }
 
 uint32_t waiting() {
     load();
-#if defined(CYD_GPS)
+#if defined(WD_CARD_FILES)
     return Wardrive::sdWaitingCount();
 #else
     if (s_markSeq > Wardrive::newestSeq()) return Wardrive::count();
@@ -585,7 +688,7 @@ uint32_t waiting() {
 
 void forgetProgress() {
     load();
-#if !defined(CYD_GPS)
+#if !defined(WD_CARD_FILES)
     s_markSeq = 0; s_markSlot = 0;
     s_prefs.remove("mSeq"); s_prefs.remove("mSlot");
 #endif

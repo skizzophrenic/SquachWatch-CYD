@@ -924,6 +924,9 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     return g;
 }
 
+static bool s_logClearArmed = false;
+void setLogClearArmed(bool armed) { s_logClearArmed = armed; }
+
 void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
     ButtonBarGeom g = computeButtonBar(t.width(), t.height());
     if (mode == ButtonBarMode::SCAN_PICKER) {
@@ -932,14 +935,17 @@ void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
         drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ BACK ]", highlighted == ButtonId::CLR);
         return;
     }
-    drawButton(t, g.x[0], g.y, g.w[0], g.h, "[ SCAN ]", highlighted == ButtonId::SCAN);
+    // On LOG the left slot closes the log, so it says so.
+    drawButton(t, g.x[0], g.y, g.w[0], g.h, mode == ButtonBarMode::LOG ? "[ BACK ]" : "[ SCAN ]", highlighted == ButtonId::SCAN);
     drawButton(t, g.x[1], g.y, g.w[1], g.h, "[ LOG ]",  highlighted == ButtonId::LOG);
 #if defined(STICKS3)
     // On the StickS3 that slot opens FOB MODE, the keychain screen.
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ FOB ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h,
+               mode == ButtonBarMode::LOG ? (s_logClearArmed ? "[ SURE? ]" : "[ CLR ]") : "[ FOB ]",
 #else
     // MODE: the main screen, the desk and TERMINAL MODE in turn (main.cpp).
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ MODE ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h,
+               mode == ButtonBarMode::LOG ? (s_logClearArmed ? "[ SURE? ]" : "[ CLR ]") : "[ MODE ]",
 #endif
                highlighted == ButtonId::CLR);
 }

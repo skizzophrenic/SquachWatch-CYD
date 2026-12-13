@@ -68,7 +68,7 @@ static uint8_t s_dexCaught = 0;
 // has turned off) are filtered out by visibleRows() below rather than
 // removed here, so their SettingsRow values stay stable regardless of
 // which mode is active.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(CORES3) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2) || defined(CORES3)
 void boardBatteryLine(char* out, size_t n);    // main.cpp: the divider on GPIO9
 #endif
 #if defined(TWATCH_S3)
@@ -278,7 +278,7 @@ static const uint8_t WATCH_ROWS_N = sizeof(WATCH_ROWS) / sizeof(WATCH_ROWS[0]);
 // The SYSTEM page: the rarely-needed machinery, off the main list.
 static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::PRIVACY,
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(CORES3) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(WS_C5_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(WS_C5_35) || defined(ZLX_ESP32_2) || defined(CORES3)
     SettingsRow::BOARD_BATTERY,
 #endif
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
@@ -1010,6 +1010,14 @@ void uiSettingsInit(TFT_eSPI& t) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
+// Coming BACK to Settings from one of its own tools (a filter, WIFI
+// NETWORKS, DIAGNOSTICS...) is not arriving: it puts you on the page and at
+// the place you left. Only the pending question is dropped.
+void uiSettingsResume(TFT_eSPI& t) {
+    uiSettingsSetConfirm(SettingsRow::NONE);
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+}
+
 // ---- confirmation panel ---------------------------------------------------
 // Which row is waiting to be answered, or NONE. Cleared by main.cpp on either
 // button and by uiSettingsInit(), so leaving the screen and coming back never
@@ -1047,6 +1055,14 @@ static const ConfirmText CONFIRMS[] = {
     { SettingsRow::REPLAY_INTRO, "REPLAY INTRO?",
       "Runs the first-boot walkthrough",
       "again, from the top.", "REPLAY" },
+    // One tap took the screen and every radio away.
+    { SettingsRow::CHARGE_MODE, "CHARGE MODE?",
+      "Screen and radios off so the",
+      "battery charges. Tap to wake.", "CHARGE" },
+    // One tap joined the WiFi and started sending the whole log.
+    { SettingsRow::WD_UPLOAD, "UPLOAD TO WIGLE?",
+      "Joins your saved WiFi and",
+      "sends the wardrive log.", "UPLOAD" },
 };
 static const uint8_t CONFIRMS_N = sizeof(CONFIRMS) / sizeof(CONFIRMS[0]);
 
@@ -1536,7 +1552,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             snprintf(valBuf, valBufN, "%u", (unsigned)IgnoreList::count());
             value = valBuf;
             break;
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(CORES3) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2) || defined(CORES3)
         case SettingsRow::BOARD_BATTERY:
             label = "BATTERY"; boardBatteryLine(valBuf, valBufN); value = valBuf;
             break;
@@ -1694,7 +1710,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = valBuf;
             break;
         case SettingsRow::WD_KEPT:
-#if defined(CYD_GPS)
+#if defined(CYD_GPS) && !defined(WD_FLASH)
             label = "FILE";
             if (Wardrive::sdFileName()[0]) value = Wardrive::sdFileName() + 1;   // without the slash
             else value = Wardrive::enabled() ? "AT THE FIRST FIX" : "NONE THIS DRIVE";

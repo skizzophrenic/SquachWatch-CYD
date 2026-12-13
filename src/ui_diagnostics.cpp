@@ -8,6 +8,10 @@
 #endif
 #include <Arduino.h>
 #include <stdarg.h>
+#if __has_include(<nvs.h>)
+#include <nvs.h>
+#define SQW_HAVE_NVS_STATS 1
+#endif
 #if defined(CYD_GPS)
 #include "sd_row.h"   // degreesText() for the FIX line
 #endif
@@ -120,6 +124,19 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     }
     y = drawLine(t, y, Theme::CYAN, "HEAP:", "%lu free / %lu largest",
                  (unsigned long)info.freeHeap, (unsigned long)info.largestBlock);
+    // How full the settings store (NVS) is. Past ~90% a save can fail without
+    // a sound, and settings, WiFi networks or squad keys stop surviving a
+    // restart; pink here says so before it happens.
+    {
+        size_t used = 325, total = 504;   // the emulator: a typical CYD
+#if SQW_HAVE_NVS_STATS
+        nvs_stats_t st;
+        if (nvs_get_stats(nullptr, &st) == ESP_OK) { used = st.used_entries; total = st.total_entries; }
+#endif
+        const unsigned pct = total ? (unsigned)(used * 100 / total) : 0;
+        y = drawLine(t, y, pct >= 85 ? Theme::VAPOR_PINK : Theme::CYAN, "SETTINGS:", "%u%% full (%u of %u)",
+                     pct, (unsigned)used, (unsigned)total);
+    }
 #if defined(CYD_GPS)
     if (info.gpsShown) {
         if (info.gpsGood == 0)

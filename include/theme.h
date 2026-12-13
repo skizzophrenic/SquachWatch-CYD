@@ -418,6 +418,9 @@ namespace Theme {
     // is actually on screen.
     enum class ButtonBarMode { MAIN, SCAN_PICKER, LOG };
     void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode = ButtonBarMode::MAIN);
+    // LOG's CLR asks first: armed, it reads SURE? until a second tap clears or
+    // the moment passes (main.cpp).
+    void setLogClearArmed(bool armed);
     ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH);
 
     // 1-pixel horizontal scanline (used on the boot screen).

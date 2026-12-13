@@ -120,6 +120,21 @@ bool enabled() { return s_rt != nullptr; }
 
 bool backdrop(TFT_eSPI& t, uint32_t now, int ceiling, int floor, bool advance) {
     if (!wanted()) { leave(); return false; }
+    // Her alley is a 320x240 picture with her spots (crate, door, dumpster)
+    // at fixed places in it, so upright she cannot be laid out. Say so, once
+    // each time she is asked for upright, rather than showing the rain and
+    // leaving the user to guess (#211).
+    static bool s_toldUpright = false;
+    if (t.width() != 320 || t.height() != 240) {
+        leave();
+        if (!s_toldUpright) {
+            s_toldUpright = true;
+            Serial.println("[alley] needs the screen sideways (320x240); not shown upright");
+            Theme::showToast("ALLEY CAT", "Turn the screen sideways to see her", Theme::AMBER, 4000);
+        }
+        return false;
+    }
+    s_toldUpright = false;
     if (!enter(now)) return false;
     s_rt->floor = floor;
     if (!AlleyBg::drawScene(t, 0, t.height(), floor)) { AlleyBg::endFrame(); return false; }

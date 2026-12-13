@@ -79,6 +79,8 @@ const char* mfgIdName(uint16_t mfgId);
 // that costs; the short version is that this deliberately trades some
 // precision for actually catching a tag that has just been powered on.
 bool isAirTagPayload(const uint8_t* payload, uint8_t len);
+// The pairing block of an AirTag not yet set up (4C 00 07 19 xx 00 55).
+bool isAirTagPairingPayload(const uint8_t* payload, uint8_t len);
 // A HomePod's "Hey Siri" block: Apple's Continuity type 0x08, seven bytes,
 // whose device class is 0x0007. `mfg` starts at the company ID (4C 00).
 bool isHomePodSiri(const uint8_t* mfg, uint8_t len);

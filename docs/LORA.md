@@ -134,6 +134,7 @@ scroll; tap a row to change it.
 
 | Row | What it does |
 |---|---|
+| **LOOK** | The LoRa page itself: FANCY (the radar and its effects, the default), CALM (the same page without the effects), PLAIN (a list of the nodes heard instead of the radar) or CHATS (the conversation fills the screen). The three quiet ones draw about three times faster |
 | **LISTEN** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > SYSTEM > LORA |
 | **MESHTASTIC PRESET** | Which Meshtastic preset the radio uses, from the ones the band allows (the Turbo presets, ShortTurbo, MediumTurbo and LongTurbo, where the band permits them). It shows the frequency, spreading factor and bandwidth |
 | **CUSTOM** | A frequency of your own, for a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928 MHz) |

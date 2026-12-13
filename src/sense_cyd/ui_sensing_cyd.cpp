@@ -288,7 +288,10 @@ void statusLine(TFT_eSPI& t, uint32_t now) {
     // so where a board says LIVE, so nobody takes it for their own room.
     textT(t, 42, 6, "DEMO", Theme::AMBER, 1);
 #else
-    textT(t, 42, 6, fresh ? "LIVE" : (senseCydNetwork()[0] ? "WAIT" : "NO WIFI"), fresh ? Theme::GREEN : Theme::AMBER, 1);
+    // NO MEMORY: the board could not spare the room for its readings, so it
+    // would otherwise sit on WAIT for good with nothing to say why (#175).
+    textT(t, 42, 6, fresh ? "LIVE" : senseCydNoMemory() ? "NO MEMORY - RESTART" : (senseCydNetwork()[0] ? "WAIT" : "NO WIFI"),
+          fresh ? Theme::GREEN : senseCydNoMemory() ? Theme::RED : Theme::AMBER, 1);
 #endif
     int cx = 84;
 #if SENSE_RICH

@@ -1,10 +1,21 @@
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(CROWPANEL_P4)
 #include "gt911_touch.h"
 #include <Arduino.h>
 #include <Wire.h>
 #if defined(CROWPANEL7)
 #include "crowpanel7_board.h"
 #include "crowpanel7_backlight.h"
+#elif defined(CROWPANEL_P4)
+#define PIN_I2C_SDA    45
+#define PIN_I2C_SCL    46
+#define PIN_TOUCH_RST  40
+#define PIN_TOUCH_INT  42
+#define I2C_HZ         400000
+#define GT911_ADDR_A   0x5D
+#define GT911_ADDR_B   0x14
+#define GT911_REG_PRODUCT_ID 0x8140
+#define GT911_REG_STATUS     0x814E
+#define GT911_REG_POINT1     0x814F
 #elif defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
 #if defined(WIO_TRACKER_L2_PRO)
 #define PIN_I2C_SDA 47
@@ -97,7 +108,7 @@ static void wake() {
     // left as the chip's output.
     pinMode(PIN_TOUCH_INT, INPUT);
     delay(20);
-#elif defined(CYD32C) || defined(CYD35C)
+#elif defined(CYD32C) || defined(CYD35C) || defined(CROWPANEL_P4)
     // Goodix's own power-on sequence: INT low across the release of reset
     // latches 0x5D, then INT goes back to being the chip's output.
     pinMode(PIN_TOUCH_RST, OUTPUT);

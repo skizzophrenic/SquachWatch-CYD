@@ -297,11 +297,13 @@ wasm: $(WASM_OUT)
 # around Bluff Creek) and sim/gt911_sim.cpp the touch chip. SQUACHSIM leaves
 # out what a browser cannot do: the speaker and POWER OFF (include/sound.h).
 # No BOOT button: the T-Deck's POCKET MODE is not wired on the board either.
+# Its wardrive log is the flash store (wardrive.cpp, WD_FLASH), 16 sectors of
+# RAM here, as on the watch.
 WASM_TDECK_OUT  := $(WASM_DIR)/squachsim-tdeck.js
 WASM_TDECK_SRCS := $(UI_SRCS) $(SRC)/main.cpp $(SRC)/cap_touch.cpp $(SRC)/touch_cal.cpp \
              $(SRC)/ui_lorahome.cpp $(SRC)/ui_lorasettings.cpp $(SRC)/ui_lorachat.cpp \
              $(SRC)/lora_profiles.cpp $(SRC)/lora_crypto.cpp $(SRC)/lora_meshtastic.cpp \
-             $(SRC)/lora_meshcore.cpp $(SRC)/lora_channels.cpp \
+             $(SRC)/lora_meshcore.cpp $(SRC)/lora_channels.cpp $(SRC)/wardrive.cpp \
              $(SIM_DIR)/lora_sim.cpp $(SIM_DIR)/gt911_sim.cpp $(SIM_DIR)/main_wasm.cpp $(SIM_DIR)/detection_sim.cpp \
              $(SENSE_SRCS)
 WASM_TDECK_FLAGS := $(filter-out -DSQUACHSIM_BOOT=1,$(WASM_FLAGS)) \

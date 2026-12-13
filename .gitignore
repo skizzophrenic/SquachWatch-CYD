@@ -6,3 +6,6 @@
 
 # Host test binaries (test/Makefile builds into here)
 test/out/
+
+# OpenSCAD Customizer parameter sets (they override the .scad defaults)
+enclosure/**/*.json

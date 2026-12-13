@@ -102,6 +102,9 @@ void forgetNames();
 bool chatsSaveSupported();
 void saveChatsChanged();
 void wipeSavedChats();
+// The names, DM keys and MeshCore contacts kept in flash (T-Deck and Wio;
+// include/lora_book.h). The PIN lock's wipe erases them.
+void wipeBook();
 // A Meshtastic direct message to node `to` (include/lora_dm.h): queued, its
 // row in the chat at once, sealed and sent from tick(), ACKed or retried
 // there. Returns its packet id, 0 when refused (no radio, LORA TX off, empty
@@ -300,6 +303,7 @@ inline void forgetNames() {}
 inline bool chatsSaveSupported() { return false; }
 inline void saveChatsChanged() {}
 inline void wipeSavedChats() {}
+inline void wipeBook() {}
 inline uint32_t sendDm(Proto, uint32_t, const char*) { return 0; }
 inline uint8_t  dmState(uint32_t) { return 0; }
 inline bool     dmHasKey(Proto, uint32_t) { return false; }

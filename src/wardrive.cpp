@@ -7,10 +7,11 @@
 #include <string.h>
 #include <math.h>
 
-// The CYD GPS builds take the same API from wardrive_sd.cpp.
-#if !defined(CYD_GPS)
+// The CYD GPS builds take the same API from wardrive_sd.cpp -- all but
+// the T-Deck Plus and the Wio (WD_FLASH), which keep it here.
+#if !defined(CYD_GPS) || defined(WD_FLASH)
 
-#if __has_include(<esp_flash.h>) && defined(TWATCH_S3)
+#if __has_include(<esp_flash.h>) && (defined(TWATCH_S3) || defined(WD_FLASH))
 #include <esp_flash.h>
 #include <esp_partition.h>
 #define WD_ON_DEVICE 1
@@ -24,9 +25,15 @@ namespace {
 
 // ---- where ----------------------------------------------------------------
 // After the coredump partition (0x830000 + 64 KB) to the end of the 16 MB
-// chip on the S3 watches: 1984 sectors, 63 records each. The emulator and
-// the tests get 16 sectors of RAM, which is plenty to wrap in a test.
-#if WD_ON_DEVICE
+// chip on the S3 watches: 1984 sectors, 63 records each. On the T-Deck Plus
+// and the Wio the top 4 MB, above the LoRa chats (0x880000) and the art
+// pack shelf (0x900000-0xC00000, pack_shelf.cpp): 1024 sectors, 64,512
+// records. The emulator and the tests get 16 sectors of RAM, which is
+// plenty to wrap in a test.
+#if WD_ON_DEVICE && defined(WD_FLASH)
+const uint32_t BASE    = 0xC00000;
+const uint32_t SECTORS = (0x1000000 - BASE) / 4096;
+#elif WD_ON_DEVICE
 const uint32_t BASE    = 0x840000;
 const uint32_t SECTORS = (0x1000000 - BASE) / 4096;
 #else
@@ -261,6 +268,15 @@ void tick(uint32_t nowMs) {
     }
 }
 
+#if defined(WD_FLASH)
+// The WARDRIVE row's word for it. Never NO_CARD or LOW_MEMORY here: the log
+// needs neither a card nor buffers.
+SdState sdState(uint32_t nowMs) {
+    if (!s_on) return SdState::OFF;
+    return (s_ready && Gnss::fresh(nowMs) && Gnss::fix().epoch) ? SdState::LOGGING : SdState::WAITING_FOR_FIX;
+}
+#endif
+
 bool     ready()    { return s_ready; }
 uint32_t capacity() { return SECTORS * PER; }
 uint32_t count()    { return s_head < 0 ? 0 : s_full * PER + s_used; }
@@ -327,10 +343,17 @@ void forEach(bool (*fn)(const Record& r, void* ctx), void* ctx) {
 
 void clear() {
     if (!s_ready) return;
-    // Only what was written: a run of sectors ending at the head.
+    // Only what was written: a run of sectors ending at the head, in at most
+    // two calls (two when the run wraps past the end). One call per sector
+    // took ~45 ms each, 46 s for a full T-Deck log, a frozen screen in the
+    // middle of a duress wipe; a long run lets the driver use 64 kB block
+    // erases and yield to the other tasks between them.
     if (s_head >= 0) {
-        uint32_t sec = ((uint32_t)s_head + SECTORS - s_full) % SECTORS;
-        for (uint32_t k = 0; k <= s_full; k++, sec = (sec + 1) % SECTORS) flashErase(sec * SECTOR, SECTOR);
+        const uint32_t start = ((uint32_t)s_head + SECTORS - s_full) % SECTORS;
+        const uint32_t n = s_full + 1;
+        const uint32_t first = (start + n <= SECTORS) ? n : SECTORS - start;
+        flashErase(start * SECTOR, first * SECTOR);
+        if (first < n) flashErase(0, (n - first) * SECTOR);
     }
     s_head = -1; s_headSeq = 0; s_used = 0; s_full = 0;
     if (s_seen) memset(s_seen, 0, sizeof(Seen) * SEEN_N);
@@ -338,4 +361,4 @@ void clear() {
 
 }  // namespace Wardrive
 
-#endif  // !CYD_GPS
+#endif  // !CYD_GPS || WD_FLASH

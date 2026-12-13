@@ -1,0 +1,17 @@
+# sense-s3 (M5Stack AtomS3 Lite, ESP32-S3): console on native USB.
+CONFIG_USB_SERIAL_JTAG_ENABLED=y
+CONFIG_CONSOLE_USB_SERIAL_JTAG=y
+
+# 1 kHz tick: the sense task naps 1-2 ms while sensing (as the C5/C6 do).
+CONFIG_FREERTOS_HZ=1000
+
+# Log to the console (USB-Serial-JTAG) at INFO.
+CONFIG_LOG_DEFAULT_LEVEL_INFO
+
+# CSI (Channel State Information): the sensing path. The firmware rejects
+# esp_wifi_set_csi() with ESP_FAIL unless this is built in (static mgmt +
+# static RX buffers are already set, as it requires).
+CONFIG_ESP_WIFI_CSI_ENABLED=y
+
+# The S3FN8's 8 MB flash (the builder and esptool default to less).
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y

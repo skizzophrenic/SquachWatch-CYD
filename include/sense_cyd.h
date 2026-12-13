@@ -67,6 +67,7 @@ void        senseCydTick();                 // every loop pass; nothing when sto
 bool        senseCydRunning();
 void        senseCydCommand(const char* cmd);   // "cal", "rates", ... (the console's SENSE <cmd>)
 const char* senseCydNetwork();              // the network it was given, "" for none
+bool        senseCydNoMemory();             // it could not get its buffers: the screen says so (#175)
 uint16_t    senseCydReason();
 uint16_t    senseCydRetryIn();              // seconds until the next join try after a refusal; 0 = trying now               // the driver's last disconnect reason
 uint8_t     senseCydMode();                 // SENSE_MODE_*

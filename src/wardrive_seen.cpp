@@ -4,7 +4,7 @@
 // 256 entries, searched in full, since a CYD hears far fewer devices a minute
 // than it has entries. When all are in use, the entry written longest ago
 // makes room. Every other board compiles this file empty.
-#if defined(CYD_GPS)
+#if defined(CYD_GPS) && !defined(TDECK_PLUS) && !defined(WIO_TRACKER_L2_PRO)   // those two: wardrive.cpp
 #include "wardrive_capture.h"
 
 namespace Wardrive {

@@ -93,7 +93,7 @@ Animation flipBoxAnimation() {
     return animation(AlleyAnimations::Id::BoxFlip);
 }
 uint32_t scaledDuration(uint32_t duration, int speedPercent) {
-    return duration ? std::max(1u, duration * 100u / uint32_t(std::max(1, speedPercent))) : 0;
+    return duration ? std::max<uint32_t>(1u, duration * 100u / uint32_t(std::max(1, speedPercent))) : 0;
 }
 }
 
@@ -1398,7 +1398,7 @@ int AlleyCat::boxFrame(uint32_t now) const {
         if (const auto* frame = flipBoxAnimation().at(elapsed, box_.duration, box_.inverted))
             return frame->rightSprite;
         constexpr int flip[] = {0, 8, 9, 10, 11};
-        const unsigned step = std::min(4u, elapsed * 5 / std::max(1u, box_.duration));
+        const unsigned step = std::min<uint32_t>(4u, elapsed * 5 / std::max<uint32_t>(1u, box_.duration));
         frame = flip[box_.inverted ? 4 - step : step];
         break;
     }

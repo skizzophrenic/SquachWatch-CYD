@@ -1,5 +1,11 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
 #include "clock.h"
+#ifndef SQW_ENV
+#define SQW_ENV "unknown"   // the emulator; extra_script.py sets it for a board
+#endif
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "unknown"
+#endif
 #include "december.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"   // MEOW: the board's expander and power chip, read back
@@ -584,6 +590,13 @@ void pollSerial() {
         line[len] = '\0';
         len = 0;
         if (line[0] == '\0') continue;
+        // WHO: which build this is, for the flasher's FIND MY BOARD. Answered
+        // even while locked: the board's model is printed on its back anyway,
+        // and nothing else is said.
+        if (strcasecmp(line, "WHO") == 0) {
+            Serial.printf("[who] board=%s version=%s\n", SQW_ENV, FIRMWARE_VERSION);
+            continue;
+        }
         // Locked means locked here too -- otherwise the lock screen is a door
         // with a USB cable propped against it.
         if (Security::locked()) {
@@ -813,6 +826,7 @@ void pollSerial() {
         if (strcasecmp(line, "SCREEN") == 0) { g_consoleScreen = true; continue; }
         // LORASET: open LORA SETTINGS (over the LORA page); LORASET DET: step
         // SQUACHWATCH DETECTIONS; LORASET PRESET: the next Meshtastic preset;
+        // LORASET LOOK: the next LOOK, on the LORA page (its [frame] times);
         // LORASET HOME: back to the main screen. The
         // T-Deck's bench, where a finger is not always to hand. Before LORA's
         // own commands below, which take every line that starts LORA.
@@ -820,6 +834,7 @@ void pollSerial() {
         if (strcasecmp(line, "LORASET DET") == 0)  { g_consoleLoraSet = 1; continue; }
         if (strcasecmp(line, "LORASET HOME") == 0) { g_consoleLoraSet = 2; continue; }
         if (strcasecmp(line, "LORASET PRESET") == 0) { g_consoleLoraSet = 3; continue; }   // the next Meshtastic preset
+        if (strcasecmp(line, "LORASET LOOK") == 0) { g_consoleLoraSet = 4; continue; }     // the next LOOK, on the LORA page
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
         if (strcasecmp(line, "POWER OFF") == 0) { g_consolePowerOff = true; continue; }
         if (strcasecmp(line, "NAPTEST") == 0)   { g_consoleNapTest = true; g_consolePowerOff = true; continue; }
@@ -865,6 +880,14 @@ void pollSerial() {
         }
         // WIGLEKEY <WiGLE's "Encoded for use" value>, from the flasher page:
         // the key for UPLOAD NOW. WIGLEKEY CLEAR forgets it. Never echoed.
+        if (strcasecmp(line, "WIGLE PING") == 0) {
+#if SQW_WIGLE_UPLOAD
+            if (!WigleUp::ping()) Serial.printf("[wigle] PING not started: %s\n", WigleUp::failText());
+#else
+            Serial.println("[wigle] no upload on this board");
+#endif
+            continue;
+        }
         if (strncasecmp(line, "WIGLEKEY", 8) == 0) {
 #if SQW_WIGLE_UPLOAD
             const char* v = line + 8;

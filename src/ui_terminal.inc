@@ -461,6 +461,18 @@ void tmCounts(TFT_eSPI& t, const DetectionEngine& eng, TmRect r, const TmTheme& 
         if (!d) continue;
         for (uint8_t c = 0; c < nc; c++) if (uiClearColumnHolds(cols[c], d->type)) { cnt[c]++; break; }
     }
+    // A room busier than the log: the rows stop at its size, but the live
+    // counts keep the devices pushed off the end, so take whichever is more
+    // (#201). Each type lands in the first column that holds it, as above.
+    if (eng.logOverflowing()) {
+        uint16_t live[MAX_COUNTER_TYPES] = {};
+        for (uint8_t ty = 0; ty < (uint8_t)DetectionType::COUNT; ty++) {
+            const uint16_t n = eng.countByType((DetectionType)ty);
+            if (!n) continue;
+            for (uint8_t c = 0; c < nc; c++) if (uiClearColumnHolds(cols[c], (DetectionType)ty)) { live[c] += n; break; }
+        }
+        for (uint8_t c = 0; c < nc; c++) if (live[c] > cnt[c]) cnt[c] = live[c];
+    }
     // Busiest first; the empty kinds fill whatever room is left, dim.
     uint8_t ord[MAX_COUNTER_TYPES];
     for (uint8_t i = 0; i < nc; i++) ord[i] = i;
@@ -469,7 +481,9 @@ void tmCounts(TFT_eSPI& t, const DetectionEngine& eng, TmRect r, const TmTheme& 
     char b[8];
     int y = r.y + 1;
     tmText(t, "ALL", r.x + 1, y, T.FGD);
-    snprintf(b, sizeof b, "%u", (unsigned)eng.logCount());
+    // "64+": the list is full and still turning over, so the room holds more
+    // than it can show.
+    snprintf(b, sizeof b, eng.logOverflowing() ? "%u+" : "%u", (unsigned)eng.logCount());
     tmText(t, b, r.x + r.w - 1, y, T.FG, true);
     y += 10;
     t.drawFastHLine(r.x, y, r.w, T.LO);
