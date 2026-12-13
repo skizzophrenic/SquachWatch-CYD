@@ -255,6 +255,16 @@ namespace Theme {
     void showToast(const char* head, const char* sub, uint16_t accent, uint32_t ms = 1500);
     // A toast is on screen right now (TERMINAL MODE keeps full speed for it).
     bool toastUp(uint32_t now);
+    // The UNDO strip (2026-12-12): a removal happens at once and this gives it
+    // six seconds to be taken back. A pink card along the bottom of the screen
+    // with the deed in words and an UNDO button; a tap on the button calls
+    // `fn`, a tap anywhere else on the strip dismisses it. Drawn by the three
+    // screens that remove things (WIFI NETWORKS, MY ALERTS, IGNORED), after
+    // their own tick, and their taps go to undoTap() first while it is up.
+    void    showUndo(const char* head, void (*fn)(), uint32_t ms = 6000);
+    bool    undoUp(uint32_t now);
+    void    drawUndo(TFT_eSPI& t, uint32_t now);
+    uint8_t undoTap(int x, int y, int screenW, int screenH, uint32_t now);   // 0 not on it, 1 undone, 2 dismissed
 
     // No-op unless a toast is live. Call last, after the screen has drawn.
     void drawToast(TFT_eSPI& t, uint32_t now);

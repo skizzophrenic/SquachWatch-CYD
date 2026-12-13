@@ -634,8 +634,10 @@ void setHuntProgress(Hunt h, uint8_t v) {
     s_prefs.putUInt("hunt", s_hunt);
 }
 
+static uint16_t s_fold = 0;   // the Settings screen's folded groups, one bit per RowGroupId
 void load() {
     s_prefs.begin("settings", false);
+    s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
     s_hunt       = s_prefs.getUInt("hunt", 0);
     s_palette    = (uint8_t)s_prefs.getUChar("pal", 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
@@ -889,6 +891,18 @@ void load() {
 }
 
 uint8_t paletteIndex() { return s_palette; }
+
+// Which Settings groups are folded to their strip (ui_settings.cpp), one bit
+// per RowGroupId; and the defaults the dots there compare against, which
+// live in this file's board-specific constants.
+uint16_t foldMask() { return s_fold; }
+void setFoldMask(uint16_t m) {
+    if (m == s_fold) return;
+    s_fold = m;
+    s_prefs.putShort("fold", (int16_t)m);
+}
+bool    defaultRotationLock() { return DEFAULT_ROTATION_LOCK; }
+uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
 
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);

@@ -63,6 +63,12 @@ namespace Settings {
 
     uint8_t    paletteIndex();
     void       cyclePalette();       // advances+wraps, persists, applies to Theme
+    // The Settings screen's folded groups (one bit per group), and the board
+    // defaults its changed-dots compare against.
+    uint16_t   foldMask();
+    void       setFoldMask(uint16_t m);
+    bool       defaultRotationLock();
+    uint8_t    defaultAlertSkin();
 
     Background background();
     void       cycleBackground();    // advances+wraps, persists (saved by tick() once the taps stop)
