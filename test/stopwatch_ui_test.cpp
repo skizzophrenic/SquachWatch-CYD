@@ -49,6 +49,20 @@ int main() {
         mapped &= StopWatchUI::mapTouch(x,y) && x==bar.x[i]+bar.w[i]/2 && y==bar.y+bar.h/2;
     }
     ck("curved touch targets map to the existing handlers",mapped);
+    // Press, drift, release. Exercise the real screen's touch handlers, not
+    // just the lookup of a logical rectangle from an ideal centre point.
+    auto pressFooter=[&](int x,int y,auto accepts) {
+        StopWatchUI::touchSample(false,x,y);
+        bool ok=StopWatchUI::touchSample(true,x,y) && accepts(x,y);
+        int mx=233,my=405;
+        ok &= StopWatchUI::touchSample(true,mx,my) && mx==x && my==y;
+        return !StopWatchUI::touchSample(false,mx,my) && ok;
+    };
+    auto pointOnRim=[&](float angle, float radius,auto accepts) {
+        const auto pt=StopWatchArc::point(radius,angle);
+        return pressFooter(lroundf(pt.x),lroundf(pt.y),accepts);
+    };
+
     int x=233,y=465;ck("space beyond the padded round button is inert",!StopWatchUI::mapTouch(x,y));
     x=233;y=200;ck("body touches are unchanged",StopWatchUI::mapTouch(x,y)&&x==233&&y==200);
     ck("focus finds the curved footer",StopWatchUI::focus(t,bar.x[1]+bar.w[1]/2,bar.y+bar.h/2));
@@ -73,6 +87,20 @@ int main() {
     uiSettingsInit(t);draw();ck("return from another screen retains scroll",first()==scrolled);
     uiSettingsOpenPage(SettingsPage::DESK);draw();
     ck("Desk settings expose both OK and UP",StopWatchUI::controls(controls,64)>=2);
+    auto up=[&](int x,int y) {
+        return uiSettingsTapPinnedBack(t,x,y,466,466) && !uiSettingsTapPinnedOk(x,y,466,466)
+            && !uiSettingsBarPart(t,x,y,466,466) && StopWatchUI::focus(t,x,y);
+    };
+    ck("right UP accepts centre press and release",pointOnRim(25,179,up));
+    ck("right UP accepts the outer edge of the glass",pointOnRim(25,224,up));
+    ck("right UP accepts an inward finger offset",pointOnRim(25,135,up));
+    ck("right UP accepts a press just past its rounded end",pointOnRim(51,187,up));
+    ck("left OK stays separate from UP",pointOnRim(-25,179,[](int x,int y){
+        return uiSettingsTapPinnedOk(x,y,466,466);
+    }));
+    int gapX=233,gapY=412;
+    ck("gap between OK and UP stays inert",!StopWatchUI::touchSample(true,gapX,gapY));
+    StopWatchUI::touchSample(false,gapX,gapY);
     uiSettingsOpenPage(SettingsPage::FONTS);draw();
     bool minus=false,plus=false;
     for(int y=72;y<340;y+=2)for(int x=8;x<458;x+=4) {
@@ -245,6 +273,13 @@ int main() {
     Settings::toggleBoringMode();uiClearInit(t);
     Squachy::announce("Speech stays below the found devices.");
     for(int i=0;i<20;++i){SimClock::nowMs+=40;home();}
+    auto mode=[&](int x,int y) {
+        return Theme::hitTestButtonBar(x,y,466,466)==ButtonId::CLR && StopWatchUI::focus(t,x,y);
+    };
+    ck("Home MODE uses the right action",pointOnRim(33,179,mode));
+    ck("Home MODE accepts the outer edge",pointOnRim(33,224,mode));
+    ck("Home MODE accepts an inward finger offset",pointOnRim(33,137,mode));
+    ck("Home MODE accepts the outer cap",pointOnRim(51,184,mode));
     int16_t counterX[16],counterY[16];
     const int counterN=uiClearCounterStops(counterX,counterY,16);
     bool curved=counterN>0;
@@ -370,6 +405,12 @@ int main() {
     ck("desktop notification focus uses full card",StopWatchUI::focus(t,233,304));
     ck("desktop notification focus stays inside glass",StopWatchGeometry::visible(80,269)&&StopWatchGeometry::visible(386,339));
     StopWatchUI::beginFrame(700);uiDeskTick(t,110000,eng,false);StopWatchUI::endFrame(t);
+    auto deskMode=[&](int x,int y) {
+        return uiDeskHitBack(x,y,466,466) && !uiDeskHitTimer(x,y,466,466) &&
+               !uiDeskHitSettings(x,y,466,466) && StopWatchUI::focus(t,x,y);
+    };
+    ck("Desktop MODE uses the right action",pointOnRim(33,179,deskMode));
+    ck("Desktop MODE accepts the outer edge",pointOnRim(33,224,deskMode));
     ck("expired desktop notification loses tap and focus",!uiDeskHitAlert(233,304,110000)&&!StopWatchUI::focus(t,233,304));
     uiClearSetBatterySource([](uint8_t& pct,bool& charging){pct=100;charging=true;return true;});
     t.fillRect(0,0,466,466,Theme::BLACK);

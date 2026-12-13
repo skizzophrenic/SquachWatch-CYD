@@ -12,6 +12,7 @@
 namespace StopWatch {
 namespace {
 bool up = false;
+bool haveTouchSample = false;
 struct Edge { uint32_t at; uint8_t mask; };
 QueueHandle_t edges = nullptr;
 esp_timer_handle_t keyTimer = nullptr;
@@ -94,6 +95,16 @@ bool ready() { return up; }
 bool hasTouch() { return up && M5.Display.touch() != nullptr; }
 bool readTouch(int16_t& x, int16_t& y) {
     if (!hasTouch()) return false;
+    // M5.update() already read the CST820 and converted its coordinates.
+    // A second I2C transaction can lose a short contact before pollTouch().
+    if (haveTouchSample) {
+        haveTouchSample = false;
+        if (!M5.Touch.getCount()) return false;
+        const auto& point = M5.Touch.getDetail();
+        if (!point.isPressed()) return false;
+        return StopWatchGeometry::toLogical(point.x, point.y, x, y, M5.Display.width(), M5.Display.height());
+    }
+    // Boot and calibration also poll directly outside the main loop.
     lgfx::touch_point_t p;
     if (M5.Display.getTouch(&p, 1) < 1) return false;
     return StopWatchGeometry::toLogical(p.x, p.y, x, y, M5.Display.width(), M5.Display.height());
@@ -102,6 +113,7 @@ void brightness(uint8_t value) { if (up) M5.Display.setBrightness(value); }
 void update() {
     if (!up) return;
     M5.update();
+    haveTouchSample = M5.Touch.isEnabled();
     static bool started = false;
     if (!started) {
         startKeys();
