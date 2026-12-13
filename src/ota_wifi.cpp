@@ -788,6 +788,15 @@ void syncPacks() {
 #endif  // SQW_ART_PACK
 
 void download() {
+    if (OtaCore::updaterLayout()) {
+        // One SquachWatch slot: the updater does the download (ota_core.h).
+        s_state = State::VERIFYING;
+        const Fail f = OtaCore::handToUpdater(s_ssid, s_pass, s_latest);
+        memset(s_pass, 0, sizeof s_pass);
+        if (f != Fail::NONE) { fail(f); return; }
+        s_state = State::DONE;
+        return;
+    }
     s_state = State::DOWNLOADING;
     s_downloadStarted = true;
     s_rx = 0;
@@ -890,7 +899,9 @@ void run(void*) {
         ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
     if (join()) {
         // The password has done its job; it only lives on in NVS if saved.
-        memset(s_pass, 0, sizeof s_pass);
+        // The updater layout hands it on to the updater at INSTALL, so there
+        // it is kept until then (and wiped below either way).
+        if (!OtaCore::updaterLayout()) memset(s_pass, 0, sizeof s_pass);
         if (check()) {
 #if SQW_ART_PACK
             syncPacks();

@@ -73,6 +73,9 @@ uint32_t    maxImageSize()                     { return 1966080; }
 void        refreshOther()                     {}
 const char* otherVersion()                     { return "v1.7.0"; }
 Fail        switchToOther()                    { restartSoon(3000); return Fail::NONE; }
+// The emulator plays a two-slot board; the updater layout is the CYD's real flash.
+bool        updaterLayout()                    { return false; }
+Fail        handToUpdater(const char*, const char*, const char*) { return Fail::WRITE_ERROR; }
 void        restartSoon(uint32_t ms)           { s_restart = true; s_restartAt = millis() + ms; }
 bool        restartPending()                   { return s_restart; }
 Fail        begin(uint32_t, const uint8_t*, uint8_t) { return Fail::NONE; }

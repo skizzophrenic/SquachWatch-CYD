@@ -119,6 +119,11 @@ const char* s_noteHead  = nullptr;
 const char* s_noteSub   = nullptr;
 bool        s_noteGood  = false;
 char        s_noteSubBuf[40];
+bool        s_quietConfirm = false;   // back from the updater without a new version
+// The updater's mailbox (partitions_updater.csv): ssid, pass, from, to, n,
+// done, res. Written by handToUpdater(), read by src/updater_main.cpp,
+// cleared once an image confirms. Wiped with the other secrets (security.cpp).
+const char* UPD_NS = "sqwupd";
 
 void lock()   { if (!s_lock) s_lock = xSemaphoreCreateMutex(); xSemaphoreTake(s_lock, portMAX_DELAY); }
 void unlock() { xSemaphoreGive(s_lock); }
@@ -192,13 +197,26 @@ const char* failWords(Fail f) {
     }
 }
 
-bool available() { return esp_ota_get_next_update_partition(nullptr) != nullptr; }
+bool updaterLayout() {
+    static int8_t s_is = -1;
+    if (s_is < 0)
+        s_is = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "updater") != nullptr;
+    return s_is == 1;
+}
+
+bool available() { return updaterLayout() || esp_ota_get_next_update_partition(nullptr) != nullptr; }
 
 const char* runningSlot() {
     const esp_partition_t* p = esp_ota_get_running_partition();
     return p ? p->label : "?";
 }
+#if defined(SQW_UPDATER)
+static char s_runVer[24] = "0.0.0";
+void setRunningVersion(const char* v) { snprintf(s_runVer, sizeof s_runVer, "%s", v && *v ? v : "0.0.0"); }
+const char* runningVersion() { return s_runVer; }
+#else
 const char* runningVersion() { return FIRMWARE_VERSION; }
+#endif
 static char     s_avail[16]  = "";
 static char     s_availFrom[13] = "";
 static bool     s_availSaid = true;
@@ -252,6 +270,13 @@ bool takeAvailableNotice() {
 
 const char* buildName()      { return SQW_ENV; }
 uint32_t maxImageSize() {
+#if !defined(SQW_UPDATER)
+    // One slot: the next image goes where this one is, via the updater.
+    if (updaterLayout()) {
+        const esp_partition_t* run = esp_ota_get_running_partition();
+        return run ? run->size : 0;
+    }
+#endif
     const esp_partition_t* p = esp_ota_get_next_update_partition(nullptr);
     return p ? p->size : 0;
 }
@@ -274,6 +299,33 @@ void boot() {
 
     esp_ota_img_states_t st;
     s_probation = esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+
+#if !defined(SQW_UPDATER)
+    // Back from the updater. A note it left (it could not install, and put
+    // this version back) is shown once; the request itself goes once this
+    // image is confirmed, or now if it is not on probation at all. An image
+    // that does not confirm rolls back to the updater, which still needs it.
+    if (updaterLayout()) {
+        Preferences u;
+        if (u.begin(UPD_NS, false)) {
+            const String res = u.getString("res", "");
+            if (res.length()) {
+                snprintf(s_noteSubBuf, sizeof s_noteSubBuf, "%s", res.c_str());
+                s_noteHead  = "UPDATE NOT INSTALLED";
+                s_noteSub   = s_noteSubBuf;
+                s_noteGood  = false;
+                s_quietConfirm = true;
+                u.remove("res");
+                Serial.printf("[ota] the updater came back without installing: %s\n", res.c_str());
+            }
+            if (!s_probation && u.isKey("ssid")) {
+                u.clear();
+                Serial.println("[ota] the updater's request is done with: cleared");
+            }
+            u.end();
+        }
+    }
+#endif
 
     const String tried = p.getString("try", "");
     if (tried.length() && tried != run->label) {
@@ -308,6 +360,20 @@ void tick(uint32_t now) {
     p.begin(NVS_NS, false);
     p.remove("try");
     p.end();
+#if !defined(SQW_UPDATER)
+    if (updaterLayout()) {
+        Preferences u;
+        if (u.begin(UPD_NS, false)) {   // the request, and the password it carried
+            if (u.isKey("ssid")) Serial.println("[ota] the updater's request is done with: cleared");
+            u.clear();
+            u.end();
+        }
+    }
+#endif
+    if (s_quietConfirm) {   // the updater put this same version back: nothing new to confirm
+        Serial.println("[ota] confirmed after the updater put it back");
+        return;
+    }
     snprintf(s_noteSubBuf, sizeof s_noteSubBuf, "Now on %s", FIRMWARE_VERSION);
     s_noteHead = "UPDATE CONFIRMED";
     s_noteSub  = s_noteSubBuf;
@@ -328,7 +394,8 @@ void refreshOther() {
     s_otherOk     = false;
     s_otherVer[0] = '\0';
     const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
-    if (!other) return;
+    // With one SquachWatch slot the "next" one wraps round to this one.
+    if (!other || other == esp_ota_get_running_partition()) return;
 
     // Rolled back or never finished: the bootloader will not take it.
     esp_ota_img_states_t st;
@@ -380,12 +447,39 @@ void restartSoon(uint32_t ms) {
 }
 bool restartPending() { return s_restart; }
 
+Fail handToUpdater(const char* ssid, const char* pass, const char* target) {
+    const esp_partition_t* f =
+        esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "updater");
+    if (!f || !ssid || !*ssid) return Fail::WRITE_ERROR;
+    esp_app_desc_t d;
+    if (esp_ota_get_partition_description(f, &d) != ESP_OK) {
+        Serial.println("[ota] the updater slot holds no program");
+        return Fail::DAMAGED;
+    }
+    Preferences u;
+    if (!u.begin(UPD_NS, false)) return Fail::WRITE_ERROR;
+    u.clear();
+    u.putString("ssid", ssid);
+    u.putString("pass", pass ? pass : "");
+    u.putString("from", FIRMWARE_VERSION);
+    u.putString("to", target ? target : "");
+    u.end();
+    // Erases otadata, so the bootloader falls through to the updater.
+    if (esp_ota_set_boot_partition(f) != ESP_OK) {
+        if (u.begin(UPD_NS, false)) { u.clear(); u.end(); }
+        return Fail::DAMAGED;
+    }
+    Serial.printf("[ota] handing %s to the updater (%s)\n", target ? target : "?", d.version);
+    restartSoon(2500);
+    return Fail::NONE;
+}
+
 // ---- installer --------------------------------------------------------------
 
 Fail begin(uint32_t size, const uint8_t* sig, uint8_t sigLen) {
     abort();
     const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
-    if (!target) return Fail::WRITE_ERROR;
+    if (!target || target == esp_ota_get_running_partition()) return Fail::WRITE_ERROR;
     if (size < 1024 || size > target->size) return Fail::TOO_BIG;
     if (!sig || sigLen == 0 || sigLen > sizeof s_sig) return Fail::BAD_SIGNATURE;
     Serial.printf("[ota] receiving %lu bytes into %s\n", (unsigned long)size, target->label);

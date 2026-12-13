@@ -114,6 +114,19 @@ const char* otherVersion();
 // probation as an update. Fail::DAMAGED if the bootloader would not take it.
 Fail switchToOther();
 
+// The updater layout (partitions_updater.csv): this board has ONE SquachWatch
+// slot and a separate small updater program, instead of two equal slots. An
+// update is not written by SquachWatch at all: handToUpdater() saves what to
+// install and with which network, points the bootloader at the updater and
+// restarts, and the updater does the download. False on every other layout.
+bool updaterLayout();
+Fail handToUpdater(const char* ssid, const char* pass, const char* target);
+#if defined(SQW_UPDATER)
+// The updater itself refuses images older than the SquachWatch that asked
+// for the update, not older than its own (unrelated) version number.
+void setRunningVersion(const char* v);
+#endif
+
 void restartSoon(uint32_t ms);
 bool restartPending();
 

@@ -467,7 +467,8 @@ void drawWifi(TFT_eSPI& t) {
                          OtaWifi::percent(), "Keep the board powered and in range of your WiFi.");
             break;
         case OtaWifi::State::VERIFYING: drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false); break;
-        case OtaWifi::State::DONE:      drawFinishing(t, "UPDATE INSTALLED", Theme::CYAN, true); break;
+        case OtaWifi::State::DONE:      drawFinishing(t, OtaCore::updaterLayout() ? "RESTARTING TO UPDATE" : "UPDATE INSTALLED",
+                                                      Theme::CYAN, true); break;
         case OtaWifi::State::FAILED:    drawFailed(t, OtaWifi::failureText(), OtaWifi::canTryAgain()); break;
         default: break;
     }
