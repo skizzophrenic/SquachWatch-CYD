@@ -12,15 +12,44 @@ Control pending[MAX], visible[MAX];
 uint8_t count = 0, visibleCount = 0;
 uint16_t pendingContext = 0xffff, visibleContext = 0xffff;
 bool in(const Rect& r, int x, int y) { return x >= r.x && y >= r.y && x < r.x+r.w && y < r.y+r.h; }
-// Prefer an exact arc hit. Outside it, allow eight pixels of finger error,
-// but reject ambiguous padding between neighbours instead of guessing.
+// The painted arc always wins. Below the content, also accept finger
+// centres radially inside or outside the paint. Preserve the gaps between
+// adjacent actions and keep the outermost pixels of the bezel inactive.
 int rimAt(int x,int y) {
-    for(uint8_t i=0;i<visibleCount;++i)
-        if(visible[i].rim && StopWatchArc::contains(visible[i].arc,x,y)) return i;
+    float first=180, last=-180;
+    for (uint8_t i=0; i<visibleCount; ++i) {
+        if (!visible[i].rim) continue;
+        if (visible[i].arc.start<first) first=visible[i].arc.start;
+        if (visible[i].arc.end>last) last=visible[i].arc.end;
+        if (StopWatchArc::contains(visible[i].arc,x,y)) return i;
+    }
+    if (last<first) return -1;
+    for (uint8_t i=0; i<visibleCount; ++i)
+        if (!visible[i].rim && in(visible[i].box,x,y)) return -1;
+
+    const float dx=x-232.5f, dy=y-232.5f;
+    const float r2=dx*dx+dy*dy;
+    if (y>=344 && r2>=130*130 && r2<=228*228) {
+        const float angle=atan2f(dx,dy)*180/StopWatchArc::RADIANS_PI;
+        for (uint8_t i=0; i<visibleCount; ++i) {
+            if (!visible[i].rim) continue;
+            const auto& a=visible[i].arc;
+            // Project only onto the angular span of the drawn capsule.
+            // At the outer ends there is no neighbouring control to steal.
+            const float endPad=asinf(a.half/a.radius)*180/StopWatchArc::RADIANS_PI;
+            const float left = a.start == first ? endPad+5 : endPad;
+            const float right = a.end == last ? endPad+5 : endPad;
+            if (angle >= a.start-left && angle <= a.end+right) return i;
+        }
+    }
+    // A near miss at a rounded corner can still be unambiguous.
     int hit=-1;
-    for(uint8_t i=0;i<visibleCount;++i) if(visible[i].rim) {
+    for (uint8_t i=0; i<visibleCount; ++i) if (visible[i].rim) {
         auto padded=visible[i].arc; padded.half+=8;
-        if(StopWatchArc::contains(padded,x,y)) { if(hit>=0) return -1; hit=i; }
+        if (StopWatchArc::contains(padded,x,y)) {
+            if (hit>=0) return -1;
+            hit=i;
+        }
     }
     return hit;
 }
@@ -179,6 +208,12 @@ bool touchSample(bool down,int& x,int& y) {
     held=true;ctx=visibleContext;
     const int i=rimAt(x,y);
     if(i>=0) {
+#if defined(ESP32)
+        // Report navigation only. Never emit raw coordinates or typed input.
+        const char* label=visible[i].label;
+        if ((!strcmp(label,"MODE") || !strcmp(label,"UP")) && Serial && Serial.availableForWrite()>48)
+            Serial.printf("[watch-touch] %s on screen %u\n",label,(unsigned)(ctx/64));
+#endif
         tx=visible[i].box.x+visible[i].box.w/2;ty=visible[i].box.y+visible[i].box.h/2;
         captured=true;x=tx;y=ty;return true;
     }

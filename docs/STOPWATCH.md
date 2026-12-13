@@ -174,7 +174,7 @@ For the color check, install the board libraries first and run `make -C test sto
 ### Community-board rebase
 
 The board registry check passed. On Windows, the 466×466 simulator passed
-98 UI checks, including focus and touch alignment for alerts and snooze,
+110 UI checks, including focus and touch alignment for alerts and snooze,
 Settings group folding, brightness steps, battery placement and all four
 Desktop clock sizes. The 61 controller and geometry checks include a short
 blue press between display frames, bounce, a hold and repeated focus IDs.
@@ -396,10 +396,19 @@ no response, so live operation has not yet been verified in this check.
 
 ## Touch and keyboard follow-up
 
-Rim buttons accept an eight-pixel margin beyond their curved outline. Exact
-hits take priority; overlapping margins are rejected rather than selecting an
-arbitrary neighbour. A held rim touch stays on its original target until release.
-This helps near misses only when the touch controller reports a contact.
+The StopWatch uses the touch sample collected by M5Unified on each frame.
+Direct panel reads remain available during boot and calibration. On the
+footer, a press inside a painted button wins. In the surrounding space below
+the content, the button also accepts a finger centre 130 to 228 pixels from
+the display centre along its arc, with extra room at the two outside ends.
+The gap between adjacent controls stays inactive. A captured press stays on
+the same action until release. The USB log identifies MODE and UP presses
+without recording the coordinates or keyboard input.
+
+The simulator checks the lower-right MODE button on Home and Desktop, and
+the separate OK and UP buttons in Desktop settings. On hardware, tap MODE
+to open the desk clock, tap SETUP and then UP to go to the parent menu.
+Also test MODE on the desk clock to enter Terminal mode.
 
 Footer buttons use a 179-pixel radius (14 pixels farther inward), leaving
 25 pixels between their outline and the glass edge. Their narrower angular
