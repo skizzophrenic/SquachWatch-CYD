@@ -128,6 +128,12 @@ behavior (single click power-on/reset, double click off).
 
 Bottom touch buttons are separated, round-ended arcs along the lower rim.
 Their touch regions follow the arcs, including rounded ends; gaps do nothing.
+BACK and UP send one tap on contact and release on the next frame. A resting
+finger cannot press another control until lifted. A short yellow click waits
+for a previous selection to release, then uses the screen's own Back action
+without the extra 120 ms hold. A dim screen still consumes the first tap or
+button press to wake. The simulator checks contact, release, a second tap,
+and UP beside OK. End-to-end latency depends on the device's frame rate.
 The hamburger is a larger curved capsule at the top of the glass. Detection
 counters follow concentric upper arcs. Phone keyboards reserve room above
 the footer. These controls are compiled only for `M5_STOPWATCH`; other boards
@@ -174,7 +180,7 @@ For the color check, install the board libraries first and run `make -C test sto
 ### Community-board rebase
 
 The board registry check passed. On Windows, the 466×466 simulator passed
-110 UI checks, including focus and touch alignment for alerts and snooze,
+117 UI checks, including focus and touch alignment for alerts and snooze,
 Settings group folding, brightness steps, battery placement and all four
 Desktop clock sizes. The 61 controller and geometry checks include a short
 blue press between display frames, bounce, a hold and repeated focus IDs.

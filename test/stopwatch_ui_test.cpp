@@ -51,16 +51,17 @@ int main() {
     ck("curved touch targets map to the existing handlers",mapped);
     // Press, drift, release. Exercise the real screen's touch handlers, not
     // just the lookup of a logical rectangle from an ideal centre point.
-    auto pressFooter=[&](int x,int y,auto accepts) {
+    auto pressFooter=[&](int x,int y,auto accepts,bool single=false) {
         StopWatchUI::touchSample(false,x,y);
         bool ok=StopWatchUI::touchSample(true,x,y) && accepts(x,y);
         int mx=233,my=405;
-        ok &= StopWatchUI::touchSample(true,mx,my) && mx==x && my==y;
+        const bool held=StopWatchUI::touchSample(true,mx,my);
+        ok &= single ? !held : (held && mx==x && my==y);
         return !StopWatchUI::touchSample(false,mx,my) && ok;
     };
-    auto pointOnRim=[&](float angle, float radius,auto accepts) {
+    auto pointOnRim=[&](float angle, float radius,auto accepts,bool single=false) {
         const auto pt=StopWatchArc::point(radius,angle);
-        return pressFooter(lroundf(pt.x),lroundf(pt.y),accepts);
+        return pressFooter(lroundf(pt.x),lroundf(pt.y),accepts,single);
     };
 
     int x=233,y=465;ck("space beyond the padded round button is inert",!StopWatchUI::mapTouch(x,y));
@@ -71,6 +72,8 @@ int main() {
     StopWatchUI::modal();Theme::drawButton(t,160,250,120,30,"CANCEL",false);StopWatchUI::endFrame(t);
     StopWatchUI::Rect controls[64];
     ck("modal removes obscured controls",StopWatchUI::controls(controls,64)==1 && controls[0].y==250);
+    int footerBackX=0,footerBackY=0;
+    ck("physical Back cannot select a covered control",!StopWatchUI::backPoint(footerBackX,footerBackY));
     TFT_eSprite viewport(&t);viewport.createSprite(466,466);
     viewport.setViewport(40,0,386,466,true);ck("simulator matches TFT_eSprite viewport dimensions",viewport.width()==386 && viewport.height()==466);StopWatchUI::beginFrame(2);
     Theme::drawButton(viewport,10,180,80,30,"OFFSET",false);viewport.resetViewport();StopWatchUI::endFrame(viewport);
@@ -79,6 +82,16 @@ int main() {
     auto draw=[&](){StopWatchUI::beginFrame(3);uiSettingsTick(t,100,eng);StopWatchUI::endFrame(t);};
     auto first=[&](){for(int y=72;y<340;++y){auto r=uiSettingsHitTest(t,233,y,466,466);if(r!=SettingsRow::NONE)return r;}return SettingsRow::NONE;};
     draw();ck("Settings Back remains available without a modal",StopWatchUI::controls(controls,64)>=1);const auto initial=first();
+    ck("yellow points to the visible Settings Back",StopWatchUI::backPoint(footerBackX,footerBackY) && uiSettingsTapPinnedBack(t,footerBackX,footerBackY,466,466));
+    bool back=false;
+    ck("Back starts on first contact",StopWatchUI::touchSample(true,footerBackX,footerBackY,&back) && back);
+    ck("resting finger releases Back next frame",!StopWatchUI::touchSample(true,footerBackX,footerBackY,&back) && !back);
+    uiSettingsOpenPage(SettingsPage::APPEARANCE);draw();
+    ck("held Back cannot press the destination",!StopWatchUI::touchSample(true,footerBackX,footerBackY));
+    StopWatchUI::touchSample(false,footerBackX,footerBackY);
+    ck("new tap after lift works immediately",StopWatchUI::touchSample(true,footerBackX,footerBackY,&back) && back);
+    StopWatchUI::touchSample(false,footerBackX,footerBackY);
+    uiSettingsOpenPage(SettingsPage::MAIN);draw();
     uiSettingsScroll(5);draw();const auto scrolled=first();
     ck("scroll exposes additional menu items",initial!=scrolled && scrolled!=SettingsRow::NONE);
     uiSettingsOpenPage(SettingsPage::APPEARANCE);draw();uiSettingsScroll(3);draw();
@@ -91,10 +104,11 @@ int main() {
         return uiSettingsTapPinnedBack(t,x,y,466,466) && !uiSettingsTapPinnedOk(x,y,466,466)
             && !uiSettingsBarPart(t,x,y,466,466) && StopWatchUI::focus(t,x,y);
     };
-    ck("right UP accepts centre press and release",pointOnRim(25,179,up));
-    ck("right UP accepts the outer edge of the glass",pointOnRim(25,224,up));
-    ck("right UP accepts an inward finger offset",pointOnRim(25,135,up));
-    ck("right UP accepts a press just past its rounded end",pointOnRim(51,187,up));
+    ck("yellow chooses UP instead of OK",StopWatchUI::backPoint(footerBackX,footerBackY) && up(footerBackX,footerBackY));
+    ck("right UP accepts centre press and release",pointOnRim(25,179,up,true));
+    ck("right UP accepts the outer edge of the glass",pointOnRim(25,224,up,true));
+    ck("right UP accepts an inward finger offset",pointOnRim(25,135,up,true));
+    ck("right UP accepts a press just past its rounded end",pointOnRim(51,187,up,true));
     ck("left OK stays separate from UP",pointOnRim(-25,179,[](int x,int y){
         return uiSettingsTapPinnedOk(x,y,466,466);
     }));
@@ -180,7 +194,7 @@ int main() {
     uiUpdateAskSwitch(true);audit("Firmware switch confirmation touch",[&](){uiUpdateTick(t,100);},[&](int x,int y){return (int)uiUpdateHitTest(t,x,y,nullptr);});uiUpdateAskSwitch(false);
     uiColorCheckInit(t);audit("Color-check buttons touch",[&](){uiColorCheckTick(t,100);},[&](int x,int y){return (int)uiColorCheckHitTest(x,y,466,466);});
     uiSquadUpdateInit(t);audit("Squad update buttons touch",[&](){uiSquadUpdateTick(t,100,eng);},[&](int x,int y){return (int)uiSquadUpdateHit(t,x,y);});
-    StopWatchUI::beginFrame(301);Theme::drawButton(t,150,398,166,38,"BACK",false);StopWatchUI::endFrame(t);
+    StopWatchUI::beginFrame(301);Theme::drawButton(t,150,398,166,38,"MODE",false);StopWatchUI::endFrame(t);
     int px=233,py=426;StopWatchUI::touchSample(false,px,py);
     bool capture=StopWatchUI::touchSample(true,px,py);const int tx=px,ty=py;
     px=40;py=350;capture &= StopWatchUI::touchSample(true,px,py) && px==tx && py==ty;

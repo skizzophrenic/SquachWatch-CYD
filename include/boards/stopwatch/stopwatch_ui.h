@@ -15,7 +15,8 @@ bool button(int x, int y, int w, int h, const char* label, bool pressed, bool al
 uint8_t controls(Rect* out, uint8_t cap);
 bool mapTouch(int& x, int& y);
 bool touchPoint(uint8_t index, int& x, int& y);
-bool touchSample(bool down, int& x, int& y);
+bool backPoint(int& x, int& y);
+bool touchSample(bool down, int& x, int& y, bool* back = nullptr);
 bool focus(TFT_eSPI& t, int logicalX, int logicalY);
 void holdProgress(TFT_eSPI& t, uint16_t left, uint16_t right);
 void drawArc(TFT_eSPI& t, const StopWatchArc::Arc& arc, uint16_t fill, uint16_t border);
