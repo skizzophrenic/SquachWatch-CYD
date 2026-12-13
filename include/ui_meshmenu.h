@@ -11,7 +11,9 @@
 // and has three that collide in portrait: the NAME row moved in here, so two
 // rows out there became one.
 //
-// Rows scroll when the selected font and orientation need more space.
+// Deliberately not scrollable. Seven rows fit, and a list that cannot
+// overflow does not need the gesture -- see uiDetFilterScroll for the one
+// that does.
 #pragma once
 #if SQUACH_MESH
 #include <TFT_eSPI.h>
@@ -35,6 +37,5 @@ void uiMeshMenuScroll(int delta);
 // same frame drawn again -- so anything that steps by the call rather
 // than by the clock must sit still for it. Other boards draw once.
 void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance = true);
-MeshMenuRow uiMeshMenuGesture(TFT_eSPI& t, int x, int y, bool down, bool held, bool up);
 MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH);
 #endif
