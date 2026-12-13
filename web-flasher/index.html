@@ -107,6 +107,29 @@
     margin:6px 0 0;
   }
 
+  /* ---- Donate ---------------------------------------------------------
+     A real button under the wordmark, not a line in the small print: the
+     project runs on tips, and the bottom of the page is past where most
+     people stop reading. Ko-fi's own page does the money; this only links. */
+  .donate{
+    display:inline-flex; align-items:center; gap:.5em;
+    margin:14px 0 34px;   /* clears Squachy's speech bubble, which rises above his stage */
+    padding:.45em 1.1em;
+    font-family:'VT323', monospace;
+    font-size:1.35rem;
+    letter-spacing:.06em;
+    color:#0a000f;
+    background:var(--cyan);
+    border:2px solid var(--cyan);
+    border-radius:4px;
+    text-decoration:none;
+    box-shadow:0 0 18px rgba(0,255,245,.45);
+  }
+  .donate:hover{ filter:brightness(1.08); box-shadow:0 0 26px rgba(0,255,245,.7); }
+  .donate:focus-visible{ outline:3px solid var(--vapor-pink); outline-offset:3px; }
+  .donate .heart{ color:#d4006a; font-size:1.1em; line-height:1; }
+  .donate-foot a{ color:var(--cyan); }
+
   /* ---- "Try it now" sunburst ----------------------------------------
      The emulator link used to live only in the about text at the very
      bottom, which is past the point most people stop reading. This is
@@ -768,6 +791,7 @@
     <div class="header-text">
       <h1 class="wordmark">SQUACHWATCH</h1>
       <p class="tagline">&gt;&gt; WEB FLASHER &lt;&lt;</p>
+      <a class="donate" href="https://ko-fi.com/squach" target="_blank" rel="noopener"><span class="heart" aria-hidden="true">&#9829;</span> SUPPORT SQUACHWATCH &middot; DONATE ON KO-FI</a>
     </div>
     <a class="starburst" href="./emulator/" aria-label="Try SquachWatch now in your browser, no install needed">
       <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
@@ -1032,7 +1056,7 @@
 
   <div class="about">
     <p>SquachWatch-CYD is an open-source surveillance detector for the ESP32 "Cheap Yellow Display" board.</p>
-    <p><a href="./emulator/">Try it in your browser first</a> &middot; <a href="https://github.com/skizzophrenic/SquachWatch-CYD" target="_blank" rel="noopener">Source on GitHub</a> &middot; <a href="https://talkingsasquach.com" target="_blank" rel="noopener">talkingsasquach.com</a></p>
+    <p><a href="./emulator/">Try it in your browser first</a> &middot; <a href="https://github.com/skizzophrenic/SquachWatch-CYD" target="_blank" rel="noopener">Source on GitHub</a> &middot; <a href="https://talkingsasquach.com" target="_blank" rel="noopener">talkingsasquach.com</a> &middot; <a href="https://ko-fi.com/squach" target="_blank" rel="noopener">Donate on Ko-fi</a></p>
     <p class="driver-note">Board not showing up as a port? Most CYDs use a CH340 USB chip — grab the driver:
       <a href="https://www.wch-ic.com/downloads/ch341ser_exe.html" target="_blank" rel="noopener">Windows</a> &middot;
       <a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html" target="_blank" rel="noopener">macOS</a> &middot;
@@ -1043,7 +1067,7 @@
 
 <div class="bolt-emoji" id="boltEmoji">&#x1F529;</div>
 
-<footer>Stay squachy out there.</footer>
+<footer>Stay squachy out there. <span class="donate-foot">Like it? <a href="https://ko-fi.com/squach" target="_blank" rel="noopener">Buy Squachy a coffee &#9829;</a></span></footer>
 
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <script>
