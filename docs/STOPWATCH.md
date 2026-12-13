@@ -13,9 +13,12 @@ manifest reuses the ESP32-S3 bootloader and T-Watch partition layout.
 
 The display, hardware, buttons, round backgrounds, keyboard, navigation and
 layout helpers live under `include/boards/stopwatch/` and `src/boards/stopwatch/`.
-The shared alert and information cards render in a centered 320×320 viewport.
-Their buttons and focus stops use the same origin as drawing. Settings rows
-use the available width of the circle at each height, including sliders and
+Alert and information cards use the full 466×466 display. The alert keeps
+two actions above the rim and three on the curved footer. Snooze uses a
+two-by-two grid. The watch uses the shared alert data and its own circular
+layout. Alert skin selection changes the accent on the watch, without the
+rectangular window decorations. Long descriptions and tips page together.
+Settings rows use the available width of the circle at each height, including sliders and
 group headers. The scroll gesture and physical buttons move through the list.
 
 ## Sources and hardware
@@ -112,6 +115,11 @@ cannot join a new combined gesture until both buttons have been released.
 The menu shortcut cannot bypass the PIN or interrupt an active update.
 Power-off is also suppressed during firmware installation and calibration.
 
+The firmware samples GPIO2 and GPIO1 every 5 ms with a 10 ms debounce
+interval. It queues changes with their original timestamps so a short press
+between two display frames still counts. If the timer is unavailable the
+firmware falls back to M5Unified button polling and reports that over USB.
+
 The first physical press while dimmed only wakes the screen. Its entire hold
 and release are consumed. Touch remains available. Input is suppressed during
 firmware installation and calibration; Home cannot bypass the lock or leave
@@ -166,9 +174,11 @@ For the color check, install the board libraries first and run `make -C test sto
 ### Community-board rebase
 
 The board registry check passed. On Windows, the 466×466 simulator passed
-93 UI checks, including focus and touch alignment for alerts and snooze,
+98 UI checks, including focus and touch alignment for alerts and snooze,
 Settings group folding, brightness steps, battery placement and all four
-Desktop clock sizes. Host tests also covered the two-button controller,
+Desktop clock sizes. The 61 controller and geometry checks include a short
+blue press between display frames, bounce, a hold and repeated focus IDs.
+Host tests also covered
 circle geometry, color conversion, sensing, keyboards, alert skins, frame
 transfer, touch calibration and security. These runs used Zig C++ with
 Windows compatibility shims. Fifteen shared UI files also compiled with

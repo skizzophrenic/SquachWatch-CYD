@@ -13,7 +13,10 @@ inline void panel(TFT_eSPI& t, int x, int y, int w, int h, int radius, uint16_t 
 }
 inline void rowMetrics(TFT_eSPI&) {}
 
-inline void cardArea(int&, int&, int& x, int& y) { x = y = 0; }
+constexpr bool roundCards = false;
+inline void alertButton(int, int&, int&, int&, int&) {}
+inline void alertChip(int, int&, int&, int&, int&) {}
+inline void alertQueue(int&, int&, int&, int&) {}
 
 inline bool titleBar(TFT_eSPI& t) { return false; }
 inline bool pinnedBack(TFT_eSPI& t, const char* label) { return false; }
@@ -24,26 +27,3 @@ inline void modal() {}
 inline bool button(TFT_eSPI&, int, int, int, int, const char*, bool) { return false; }
 }
 #endif
-
-namespace BoardUI {
-inline void cardPoint(int& x, int& y, int& w, int& h) {
-    int ox, oy; cardArea(w, h, ox, oy); x -= ox; y -= oy;
-}
-// A nested card keeps its parent's viewport. Save and restore all viewport state.
-class CardViewport {
-    TFT_eSPI& t;
-    int x, y, w, h;
-    bool datum, changed;
-public:
-    explicit CardViewport(TFT_eSPI& display) : t(display), x(t.getViewportX()), y(t.getViewportY()),
-        w(t.getViewportWidth()), h(t.getViewportHeight()), datum(t.getViewportDatum()), changed(false) {
-        int cw=t.width(), ch=t.height(), ox, oy;
-        cardArea(cw, ch, ox, oy);
-        changed = ox || oy;
-        if (changed) { t.fillRect(0,0,t.width(),t.height(),Theme::BG); t.setViewport(ox,oy,cw,ch,true); }
-    }
-    ~CardViewport() { if(changed) t.setViewport(x,y,w,h,datum); }
-    CardViewport(const CardViewport&) = delete;
-    CardViewport& operator=(const CardViewport&) = delete;
-};
-}

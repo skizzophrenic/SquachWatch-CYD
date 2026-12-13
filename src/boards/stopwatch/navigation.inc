@@ -7,6 +7,20 @@ static int stopwatchFocusId(const StickPt& p) {
     const int id=stickRegionId(p.x,p.y);
     return id>=0 ? id : 100000 + p.y*512+p.x;
 }
+static SmallKeys smallKeysRead() {
+    // Leave a blue click queued until the shared list scroll settles.
+    if (s_listPend && s_watchActions == StopWatchInput::NEXT) return SmallKeys{};
+    const uint8_t a = s_watchActions;
+    s_watchActions = 0;
+    SmallKeys k = {};
+    k.next = a & StopWatchInput::NEXT;
+    k.select = a & StopWatchInput::SELECT;
+    k.back = a & StopWatchInput::BACK;
+    k.home = a & StopWatchInput::HOME;
+    if (k.back && stopwatchBackOverride()) k.back = false;
+    return k;
+}
+
 static TouchPoint stopwatchPoll() {
     const uint16_t ctx=stopwatchContext();
     if(StopWatchUI::context()!=ctx) return {false,0,0};

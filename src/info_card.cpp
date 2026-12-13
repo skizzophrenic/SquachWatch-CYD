@@ -1,4 +1,3 @@
-#include "ui_board.h"
 // SquachWatch-CYD — the MORE INFO card. See include/info_card.h.
 #include "info_card.h"
 #include "theme.h"
@@ -17,7 +16,6 @@ static const char* s_lastName = nullptr;
 // Where the last draw put the buttons, for the tap.
 struct Rect { int16_t x, y, w, h; bool in(int px, int py) const { return w > 0 && px >= x && px < x + w && py >= y && py < y + h; } };
 static Rect s_back, s_more, s_got;
-static int s_originX=0, s_originY=0;
 
 void feed(const Card& c, uint32_t now) {
     // A different card, or one opened again after a pause: page one.
@@ -283,15 +281,15 @@ static void drawTrail(TFT_eSPI& t, int w, int h, const Size& S) {
 static Size s_skinSize;
 static uint8_t bodyThunk(TFT_eSPI& t, int x, int y, int w, int h) { return drawBody(t, x, y, w, h, s_skinSize); }
 
-static void recordControls(TFT_eSPI& t) {
-    for(const Rect& r : {s_back,s_more,s_got}) if(r.w>0) BoardUI::control(t,r.x,r.y,r.w,r.h);
-}
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/info.inc"
+#endif
 
 void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
-    BoardUI::CardViewport cardView(t);
-    w=t.width(); h=t.height();
-    s_originX=t.getViewportDatum()?t.getViewportX():0;
-    s_originY=t.getViewportDatum()?t.getViewportY():0;
+#if defined(M5_STOPWATCH)
+    drawRoundInfo(t);
+    return;
+#endif
     claimRows();
     const Size S = sizeFor(w, h);
     const uint8_t skin = Settings::alertSkin();
@@ -306,11 +304,9 @@ void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
         if (AlertSkin::buttonRect(0, x, y, bw, bh)) s_back = { (int16_t)x, (int16_t)y, (int16_t)bw, (int16_t)bh };
         if (AlertSkin::buttonRect(1, x, y, bw, bh)) (three ? s_more : s_got) = { (int16_t)x, (int16_t)y, (int16_t)bw, (int16_t)bh };
         if (three && AlertSkin::buttonRect(2, x, y, bw, bh)) s_got = { (int16_t)x, (int16_t)y, (int16_t)bw, (int16_t)bh };
-        recordControls(t);
         return;
     }
     drawTrail(t, w, h, S);
-    recordControls(t);
 }
 
 
@@ -318,12 +314,11 @@ void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
 bool buttonCenter(uint8_t i, int& x, int& y) {
     const Rect& r = i == 0 ? s_back : i == 1 ? s_more : s_got;
     if (r.w <= 0) return false;
-    x = s_originX + r.x + r.w / 2; y = s_originY + r.y + r.h / 2;
+    x = r.x + r.w / 2; y = r.y + r.h / 2;
     return true;
 }
 
 bool tapCloses(int x, int y, int w, int h) {
-    x -= s_originX; y -= s_originY;
     (void)w; (void)h;
     static uint32_t last = 0;
     const uint32_t now = millis();

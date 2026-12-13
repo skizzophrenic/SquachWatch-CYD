@@ -4,10 +4,47 @@
 #include "frame_push.h"
 #include "settings.h"
 #include <M5Unified.h>
+#include "boards/stopwatch/stopwatch_input.h"
+#include <driver/gpio.h>
+#include <esp_timer.h>
+#include <freertos/queue.h>
 
 namespace StopWatch {
 namespace {
 bool up = false;
+struct Edge { uint32_t at; uint8_t mask; };
+QueueHandle_t edges = nullptr;
+esp_timer_handle_t keyTimer = nullptr;
+StopWatchInput::Contacts contacts;
+
+void samplePins(void*) {
+    // M5Unified configures GPIO2 (yellow) and GPIO1 (blue) active low.
+    const uint8_t mask = (!gpio_get_level(GPIO_NUM_2) ? 1 : 0)
+                       | (!gpio_get_level(GPIO_NUM_1) ? 2 : 0);
+    const uint32_t now = millis();
+    if (!contacts.changed(mask, now)) return;
+    const Edge event{now, mask};
+    if (xQueueSend(edges, &event, 0) != pdTRUE) {
+        // Discard stale gestures after an unusually long stall. Never lose
+        // the last release, which would leave a button held indefinitely.
+        xQueueReset(edges);
+        xQueueSend(edges, &event, 0);
+    }
+}
+
+void startKeys() {
+    edges = xQueueCreate(16, sizeof(Edge));
+    if (!edges) return;
+    esp_timer_create_args_t args{};
+    args.callback = samplePins;
+    args.name = "watch.keys";
+    if (esp_timer_create(&args, &keyTimer) == ESP_OK &&
+        esp_timer_start_periodic(keyTimer, 5000) == ESP_OK) return;
+    if (keyTimer) esp_timer_delete(keyTimer);
+    vQueueDelete(edges);
+    edges = nullptr;
+}
+
 int rows = 0;
 int padX = 0, padY = 0;
 uint16_t colors[256];
@@ -62,17 +99,37 @@ bool readTouch(int16_t& x, int16_t& y) {
     return StopWatchGeometry::toLogical(p.x, p.y, x, y, M5.Display.width(), M5.Display.height());
 }
 void brightness(uint8_t value) { if (up) M5.Display.setBrightness(value); }
-void update() { if (up) M5.update(); }
+void update() {
+    if (!up) return;
+    M5.update();
+    static bool started = false;
+    if (!started) {
+        startKeys();
+        Serial.printf("[stopwatch] buttons: %s\n", edges ? "5 ms sampler" : "frame polling");
+        started = true;
+    }
+}
 void powerOff() {
     if (!up) return;
     M5.Power.setVibration(0);
     M5.Display.setBrightness(0);
     M5.Power.powerOff(); // StopWatch M5PM1 shutdown, with the library's sleep fallback.
 }
-bool buttonAPressed() { return up && M5.BtnA.wasPressed(); }
-bool buttonADown() { return up && M5.BtnA.isPressed(); }
-bool buttonBPressed() { return up && M5.BtnB.wasPressed(); }
-bool buttonBDown() { return up && M5.BtnB.isPressed(); }
+bool buttonSample(bool& left, bool& right, uint32_t& at) {
+    static uint8_t held = 0;
+    at = millis();
+    if (!edges) {
+        left = up && M5.BtnA.isPressed();
+        right = up && M5.BtnB.isPressed();
+        return false;
+    }
+    Edge e;
+    const bool changed = xQueueReceive(edges, &e, 0) == pdTRUE;
+    if (changed) { held = e.mask; at = e.at; }
+    left = held & 1;
+    right = held & 2;
+    return changed;
+}
 bool batteryState(uint8_t& percent, bool& charging) {
     if (!up) return false;
     static uint32_t sampled = 0;

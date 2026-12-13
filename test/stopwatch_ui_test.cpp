@@ -8,6 +8,7 @@
 #include "ui_wifipass.h"
 #include "ui_clear.h"
 #include "ui_alert.h"
+#include "info_card.h"
 #include "ui_boot.h"
 #include "ui_desk.h"
 #include "squachy.h"
@@ -279,6 +280,8 @@ int main() {
     ck("restored incoming focus is visible",StopWatchUI::focusReady(401,401));
     ck("incoming focus follows its curved outline",StopWatchUI::focus(t,233,417));
     Settings::previewBackground(Settings::Background::BLACK);
+    StopWatchUI::beginFrame(402); StopWatchUI::endFrame(t);
+    ck("list-only frames still accept button focus",StopWatchUI::focusReady(402,402));
     Detection alert{};alert.type=DetectionType::AIRTAG;alert.rssi=-60;alert.hits=1;
     uiAlertInit(t,alert);StopWatchUI::beginFrame((uint16_t)AppState::ALERT*64);
     uiAlertTick(t,100030,eng,false,nullptr,nullptr);StopWatchUI::endFrame(t);
@@ -298,6 +301,15 @@ int main() {
        uiAlertHitWatch(ax[1],ay[1],466,466) && uiAlertHitSnooze(ax[2],ay[2],466,466) &&
        uiAlertHitIgnore(ax[3],ay[3],466,466) && uiAlertHitMoreInfo(ax[4],ay[4],466,466) &&
        uiAlertHitQueue(ax[5],ay[5],466,466));
+    ck("alert queue reaches the upper arc",ay[5]<68);
+    bool rimHits=true;
+    for (int i=0; i<3; ++i) {
+        const auto arc=StopWatchArc::footer(i,3);
+        const auto pos=StopWatchArc::point(arc.radius,(arc.start+arc.end)/2);
+        int x=(int)pos.x, y=(int)pos.y;
+        rimHits &= StopWatchUI::mapTouch(x,y) && x==ax[2+i] && y==ay[2+i];
+    }
+    ck("alert rim maps every curved action to its focus stop",rimHits);
     uiAlertSetSnoozePicking(true);
     StopWatchUI::beginFrame((uint16_t)AppState::ALERT*64);
     uiAlertTick(t,100050,eng,false,nullptr,nullptr);
@@ -307,6 +319,30 @@ int main() {
     ck("snooze choices use panel coordinates",snooze);
     uiAlertSetSnoozePicking(false);
     ck("card restores the full panel",t.width()==466 && t.height()==466 && !t.getViewportX() && !t.getViewportY());
+    InfoCard::Card info{};
+    info.name="TEST"; info.head="Device"; info.why="Reason"; info.tip="Advice";
+    info.kindA=Theme::CYAN; info.kindB=Theme::AMBER;
+    info.body="Short text";
+    auto renderInfo=[&]() {
+        InfoCard::feed(info,101000);
+        StopWatchUI::beginFrame(512);
+        InfoCard::draw(t,466,466,101000);
+        StopWatchUI::endFrame(t);
+    };
+    renderInfo();
+    int ix=0,iy=0;
+    ck("short info has two curved actions",StopWatchUI::controls(controls,64)==2 &&
+       !InfoCard::buttonCenter(1,ix,iy) && InfoCard::buttonCenter(2,ix,iy) && iy>375);
+    info.body="A long description with enough text to require paging on the watch. "
+              "A long description with enough text to require paging on the watch. "
+              "A long description with enough text to require paging on the watch. "
+              "A long description with enough text to require paging on the watch. "
+              "A long description with enough text to require paging on the watch. "
+              "A long description with enough text to require paging on the watch. "
+              "A long description with enough text to require paging on the watch. ";
+    renderInfo();
+    ck("long info puts MORE on the central arc",StopWatchUI::controls(controls,64)==3 &&
+       InfoCard::buttonCenter(1,ix,iy) && ix==233 && StopWatchUI::focus(t,ix,iy));
     uiSettingsOpenPage(SettingsPage::MAIN); uiSettingsScroll(-100); draw();
     const auto beforeFold=first();
     const bool folded=uiSettingsHeaderTap(t,233,82,466,466)==1;

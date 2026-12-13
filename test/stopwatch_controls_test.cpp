@@ -77,7 +77,25 @@ int main() {
     both.tick(false,false,0x200u,false,false);
     both.tick(false,true,8000,false,false);
     ck("individual controls work after a chord",both.tick(false,false,8100,false,false)==NEXT);
+    Contacts pins;
+    Controller sampled;
+    sampled.tick(false,false,0,false,false);
+    int advances=0, selects=0;
+    // A short press ends between frames, followed by bounce and a hold.
+    for (uint32_t ms=0; ms<=850; ms+=5) {
+        const bool blue=(ms>=20 && ms<70) || ms==75 || (ms>=190 && ms<790);
+        if (pins.changed(blue ? 2 : 0,ms)) {
+            const auto event=sampled.tick(false,pins.stable&2,ms,false,false);
+            advances += event==NEXT;
+            selects += event==SELECT;
+        }
+    }
+    ck("sampled blue press survives slow rendering and bounce",advances==1);
+    ck("queued blue hold selects once",selects==1 && !sampled.right.down);
     FocusMemory memory;
+    int sameRow[]={7,7,8};
+    memory.save(33,7,1);
+    ck("second target of a shared row stays focused",memory.restore(33,sameRow,3)==1);
     int parent[]={10,20,30}, nested[]={40,50}, changed[]={30,10,20}, removed[]={10};
     memory.save(64,20,1);memory.save(65,50,1);
     ck("parent focus remembered after nested menu",memory.restore(64,parent,3)==1);
