@@ -731,6 +731,7 @@ news; on the main screen it counts in the CAM column.
 | eye-spy (simeononsecurity) | Apache-2.0 | Flock QCA9377 factory-default addresses (2026-12-13) |
 | WardriveESP (RocketGod) | MIT | Wardrive Go bridge UUIDs and names (2026-12-13) |
 | Biscuit wiki (CodeHedge) | public docs | Biscuit's name and service UUID (2026-12-13) |
+| OUI-SPY detector, dev branch (colonelpanichacks) | MIT | Teal Drones, Snap, GoPro, Insta360 and PLAUD identifiers (2026-12-13) |
 
 We use signature *data* (OUIs, UUIDs, names) as facts; we don't
 copy GPL code into this project.
@@ -769,6 +770,13 @@ Bluetooth SIG's lists the same day.
   (CodeHedge) only when it is named exactly `Biscuit` **and** carries
   `4fafc201-1fb5-459e-8fcc-c5c9c331914b` -- that UUID alone is Espressif's
   BLE example and on thousands of hobby gadgets.
+- **From OUI-SPY's newer detector (dev branch, MIT) and the registry:**
+  police and military drones Teal Drones `B0:30:C8` and Shield AI `14:DD:48`
+  (`DRONE`, Medium); Snap's own block `98:A4:0E` (`META`, Medium); GoPro's
+  SIG UUIDs `0xFEA6`/`0xFEA5`; Insta360 (Arashi Vision) company ID `0x10D7`,
+  UUIDs `0xFC2D`-`0xFC30` and block `F0:55:82` (`CAMERA`, Medium: it sells
+  gimbals and webcams too); PLAUD voice recorders, company ID `0x0FB2` and
+  block `9C:06:CF` (`LISTENER`, not yet seen on the air).
 - **Left out, with reasons:** Motorola Solutions' Bluetooth IDs (`0x04EC`,
   `0xFE04`, `0xFD8E`: they fire on MOTOTRBO radios); Ubicquia, Neology,
   Jenoptik, Safety Vision, Seon and Decatur (mostly streetlights, tolls,

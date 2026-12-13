@@ -80,6 +80,8 @@ ALLOW = {
     "BodyWorn":    ["utility"],          # Utility, Inc. makes BodyWorn
     "DigitalBarr": ["digital barriers"],
     "ALPR-Carmen": ["adaptive recognition"],   # Carmen is its ANPR line
+    "Insta360":    ["arashi vision"],     # Insta360's maker
+    "ShieldAI":    ["shield ai"],
 }
 
 # Blocks belonging to the chip this project runs on. DETECTIONS.md says a

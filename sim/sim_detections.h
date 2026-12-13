@@ -87,6 +87,7 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::RAVEN,       {0x02, 0x31, 0x00}, "Raven",       "Gunshot Sensor", -79, false, "Raven gunshot sensor" },
     { DetectionType::AIRTAG,      {0x02, 0x00, 0x4C}, "Apple",       "AirTag",         -42, false, "Apple AirTag" },
     { DetectionType::DRONE,       {0x02, 0xFF, 0xFA}, "DroneID",     "OpenDroneID",    -71, false, "Drone Remote ID" },
+    { DetectionType::DRONE,       {0xB0, 0x30, 0xC8}, "Teal",        "",               -70, true,  "Teal police drone" },
     // ALPR -- Motorola Solutions, which absorbed Vigilant, and Genetec AutoVu
     { DetectionType::ALPR,        {0x00, 0x04, 0x7D}, "ALPR-Mtrla",  "",               -76, true,  "Motorola plate reader" },
     { DetectionType::ALPR,        {0x00, 0xBF, 0x15}, "ALPR-Gentec", "",               -75, true,  "Genetec AutoVu" },
@@ -120,6 +121,7 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::CAMERA,      {0xBC, 0x51, 0xFE}, "Swann",       "",               -71, true,  "Swann camera" },
     { DetectionType::CAMERA,      {0xEC, 0x71, 0xDB}, "Reolink",     "",               -72, true,  "Reolink camera" },
     { DetectionType::CAMERA,      {0x0C, 0xA6, 0x4C}, "EZVIZ",       "",               -73, true,  "EZVIZ camera" },
+    { DetectionType::CAMERA,      {0x02, 0x10, 0xD7}, "Insta360",    "",               -66, false, "Insta360 camera" },
     { DetectionType::CAMERA,      {0x58, 0x70, 0xC6}, "Yi",          "",               -74, true,  "Yi camera" },
     { DetectionType::CAMERA,      {0x60, 0x7E, 0xA4}, "Imilab",      "",               -75, true,  "Imilab device" },
     { DetectionType::CAMERA,      {0x18, 0xB4, 0x30}, "Nest",        "",               -76, true,  "Nest device" },
@@ -158,6 +160,7 @@ inline const SimDetectionProfile kSimProfiles[] = {
     // LISTENER -- a Sonos on the room's WiFi, and a HomePod that heard "Hey Siri".
     { DetectionType::LISTENER,    {0x34, 0x7E, 0x5C}, "Sonos",       "",               -58, true,  "Sonos speaker" },
     { DetectionType::LISTENER,    {0x02, 0x00, 0x4C}, "HomePod",     "",               -63, false, "HomePod" },
+    { DetectionType::LISTENER,    {0x02, 0x0F, 0xB2}, "PLAUD",       "",               -64, false, "PLAUD recorder" },
 };
 inline const size_t kSimProfileCount = sizeof(kSimProfiles) / sizeof(kSimProfiles[0]);
 

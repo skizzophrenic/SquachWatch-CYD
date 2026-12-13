@@ -414,6 +414,11 @@ const OuiEntry kOuiTable[] = {
     {{0xD4, 0xD9, 0x19}, "GoPro",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xD8, 0x96, 0x85}, "GoPro",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xF4, 0xDD, 0x9E}, "GoPro",       DetectionType::CAMERA,    Confidence::MED_CONF},
+    // 2026-12-13, OUI-SPY / IEEE. Insta360's maker (Arashi Vision) also sells
+    // phone gimbals and webcams, so MED. Snap's own block: Spectacles are
+    // the only hardware Snap sells now.
+    {{0xF0, 0x55, 0x82}, "Insta360",    DetectionType::CAMERA,    Confidence::MED_CONF},
+    {{0x98, 0xA4, 0x0E}, "Snap",        DetectionType::META,      Confidence::MED_CONF},
     {{0x00, 0x1B, 0xD8}, "FLIR",        DetectionType::CAMERA,    Confidence::LOW_CONF},
     {{0x00, 0x40, 0x7F}, "FLIR",        DetectionType::CAMERA,    Confidence::LOW_CONF},
     {{0x38, 0x47, 0x12}, "Luxottica",   DetectionType::META,      Confidence::MED_CONF},
@@ -481,6 +486,11 @@ const OuiEntry kOuiTable[] = {
     {{0xA0, 0x14, 0x3D}, "Parrot",       DetectionType::DRONE,      Confidence::MED_CONF},
     {{0x00, 0x12, 0x1C}, "Parrot",       DetectionType::DRONE,      Confidence::LOW_CONF},
     {{0x00, 0x26, 0x7E}, "Parrot",       DetectionType::DRONE,      Confidence::LOW_CONF},
+    // 2026-12-13: small drones sold to police and the military. Teal from
+    // OUI-SPY's detector (dev branch, MIT); Shield AI read off the IEEE
+    // registry. Both makers sell nothing else.
+    {{0xB0, 0x30, 0xC8}, "Teal",         DetectionType::DRONE,      Confidence::MED_CONF},   // Teal Drones, Inc.
+    {{0x14, 0xDD, 0x48}, "ShieldAI",     DetectionType::DRONE,      Confidence::MED_CONF},   // Shield AI
 
     // ---- Pentest hardware ------------------------------------------
     // No Flipper prefix here. Flipper Devices' own IEEE block, 0C:FA:22,
@@ -518,6 +528,9 @@ const OuiEntry kOuiTable[] = {
     {{0x54,0x2A,0x1B}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x5C,0xAA,0xFD}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x60,0xF6,0x20}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
+    // PLAUD's AI voice recorders: a microphone you clip on or stick to a
+    // phone, sold to record meetings (IEEE: PLAUD Inc., 2026-12-13).
+    {{0x9C,0x06,0xCF}, "PLAUD",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x74,0xCA,0x60}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x78,0x28,0xCA}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x80,0x4A,0xF2}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
@@ -587,6 +600,16 @@ const UuidEntry kUuidTable[] = {
     {0xFD3A, "Verkada",    DetectionType::CAMERA},
     {0xFD3B, "Verkada",    DetectionType::CAMERA},
     {0xFC2C, "Verkada",    DetectionType::CAMERA},
+
+    // GoPro's two SIG UUIDs; FEA6 is what the cameras advertise for the
+    // phone app (OUI-SPY detector, dev branch; SIG "GoPro, Inc.").
+    {0xFEA6, "GoPro",      DetectionType::CAMERA},
+    {0xFEA5, "GoPro",      DetectionType::CAMERA},
+    // Insta360's four (SIG: Arashi Vision Inc.).
+    {0xFC2D, "Insta360",   DetectionType::CAMERA},
+    {0xFC2E, "Insta360",   DetectionType::CAMERA},
+    {0xFC2F, "Insta360",   DetectionType::CAMERA},
+    {0xFC30, "Insta360",   DetectionType::CAMERA},
 };
 const uint16_t kUuidCount = sizeof(kUuidTable) / sizeof(kUuidTable[0]);
 
@@ -714,6 +737,7 @@ const MfgIdEntry kMfgIdTable[] = {
     // Axis Communications AB (SIG, checked 2026-12-13; Flock-You-Android).
     // Axis makes network cameras and door stations; its OUIs are above.
     {0x0D5B, "Axis",       DetectionType::CAMERA},
+    {0x10D7, "Insta360",   DetectionType::CAMERA},     // Arashi Vision Inc. (SIG)
 
     // ---- Trackers ----------------------------------------------------------
     {0x08C3, "Chipolo",    DetectionType::GOOGLE_TAG},
@@ -722,6 +746,9 @@ const MfgIdEntry kMfgIdTable[] = {
     // Sonos, Inc. (SIG). Every Sonos product, the portable Roam and Move with
     // their microphones among them.
     {0x05A7, "Sonos",      DetectionType::LISTENER},
+    // PLAUD Inc. (SIG): AI voice recorders. Not yet seen on the air by
+    // anybody -- OUI-SPY lists it from the registry, as we do.
+    {0x0FB2, "PLAUD",      DetectionType::LISTENER},
 
     // ---- Pentest hardware -----------------------------------------------
     // None. Flipper Devices' SIG company ID is 0x0E29 (not 0x0FBA, which

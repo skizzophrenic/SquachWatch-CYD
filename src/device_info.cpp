@@ -149,6 +149,8 @@ const Device kDevices[] = {
       "An Imilab device. Imilab makes home cameras but also smartwatches, so this is a weak camera guess." },
     { DetectionType::CAMERA, "NEST", "Nest", nullptr,
       "A Google Nest device. Nest makes cameras and doorbells, but also thermostats and smoke alarms, so a weak camera guess." },
+    { DetectionType::CAMERA, "INSTA360", "Insta360", nullptr,
+      "An Insta360 camera: 360-degree action cams that film everything around them at once. The maker also sells webcams and phone gimbals." },
     { DetectionType::CAMERA, "GOPRO", "GoPro", nullptr,
       "A GoPro action camera, often worn on a helmet or chest: usually someone filming their ride or hike." },
     { DetectionType::CAMERA, "FLIR", "FLIR", nullptr,
