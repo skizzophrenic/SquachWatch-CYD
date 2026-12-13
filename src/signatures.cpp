@@ -21,6 +21,15 @@ const OuiEntry kOuiTable[] = {
     // 00:90:7F would name every office firewall a police camera.
     {{0x00, 0x1D, 0x96}, "WatchGuard",   DetectionType::AXON,       Confidence::MED_CONF},
     {{0x00, 0x23, 0xBD}, "DigitalAlly",  DetectionType::AXON,       Confidence::MED_CONF},
+    // 2026-12-13: makers that sell body cameras and in-car video to police and
+    // little else, each checked against the IEEE MA-L registry (owner in the
+    // comment). Found in datafx/alpr_detector (GPL-3.0; the addresses only).
+    {{0x00, 0x09, 0xBC}, "BodyWorn",     DetectionType::AXON,       Confidence::MED_CONF},  // Utility, Inc
+    {{0x00, 0x16, 0xED}, "BodyWorn",     DetectionType::AXON,       Confidence::MED_CONF},  // Utility, Inc
+    {{0xFC, 0x01, 0x9E}, "VIEVU",        DetectionType::AXON,       Confidence::MED_CONF},  // VIEVU (now Axon's)
+    {{0x9C, 0x83, 0xBF}, "PRO-VISION",   DetectionType::AXON,       Confidence::MED_CONF},  // PRO-VISION, Inc.
+    {{0x48, 0x46, 0x8D}, "Zepcam",       DetectionType::AXON,       Confidence::MED_CONF},  // Zepcam B.V.
+    {{0x00, 0x24, 0x39}, "DigitalBarr",  DetectionType::AXON,       Confidence::MED_CONF},  // Digital Barriers Advanced Technologies
 
     // In-vehicle routers (Cradlepoint 00:30:44 / 00:E0:1C, Sierra Wireless
     // AirLink 00:A0:D5 / 28:A3:31 / 50:13:9D / 64:CE:6E / 84:DB:2F /
@@ -114,6 +123,17 @@ const OuiEntry kOuiTable[] = {
     // Genetec's AutoVu is an LPR platform, so these sit with the ALPR set.
     {{0x00, 0xBF, 0x15}, "ALPR-Gentec",  DetectionType::ALPR,       Confidence::HIGH_CONF},
     {{0x0C, 0xBF, 0x15}, "ALPR-Gentec",  DetectionType::ALPR,       Confidence::HIGH_CONF},
+    // 2026-12-13. Two more Motorola Solutions Malaysia blocks (alpr_detector,
+    // Flock-You-Android). Those blocks are mostly radios, so LOW, not the
+    // HIGH of the plate-reader-era blocks above.
+    {{0x10, 0x74, 0x6F}, "ALPR-Mtrla",   DetectionType::ALPR,       Confidence::LOW_CONF},
+    {{0x9C, 0x86, 0x2B}, "ALPR-Mtrla",   DetectionType::ALPR,       Confidence::LOW_CONF},
+    // Carmen ANPR cameras: Adaptive Recognition Hungary, who make plate
+    // readers and nothing else (Flock-You-Android, GPL-3.0; the address only).
+    {{0x00, 0x1D, 0x4D}, "ALPR-Carmen",  DetectionType::ALPR,       Confidence::HIGH_CONF},
+    // Redflex red-light and speed cameras. Registered to Redflex
+    // Communication Systems, the group's older arm, so MED (alpr_detector).
+    {{0x00, 0x30, 0x7E}, "Redflex",      DetectionType::ALPR,       Confidence::MED_CONF},
     // Verkada sells LPR too but is mostly general-purpose surveillance, so
     // it is filed as a camera rather than overstated as a plate reader.
 
@@ -304,6 +324,7 @@ const OuiEntry kOuiTable[] = {
     {{0xFC, 0x9F, 0xFD}, "Hikvision",   DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x08, 0xED, 0xED}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x14, 0xA7, 0x8B}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
+    {{0x40, 0x12, 0x33}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},  // 2026-12-13, Flock-You-Android; IEEE: Zhejiang Dahua
     {{0x24, 0x52, 0x6A}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x30, 0xDD, 0xAA}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x38, 0xAF, 0x29}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
@@ -376,6 +397,7 @@ const OuiEntry kOuiTable[] = {
     {{0xEC, 0x97, 0xE0}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xF4, 0x70, 0x18}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xFC, 0x24, 0x22}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},
+    {{0x08, 0x53, 0xB1}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},   // 2026-12-13, Flock-You-Android; IEEE: Hangzhou Ezviz
     {{0x58, 0x70, 0xC6}, "Yi",          DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0x60, 0x7E, 0xA4}, "Imilab",      DetectionType::CAMERA,    Confidence::LOW_CONF},
     {{0x78, 0xDF, 0x72}, "Imilab",      DetectionType::CAMERA,    Confidence::LOW_CONF},
@@ -558,6 +580,13 @@ const UuidEntry kUuidTable[] = {
 
     // Sonos's SIG-assigned service UUID (ESPresense keys Sonos on it too).
     {0xFE07, "Sonos",      DetectionType::LISTENER},
+
+    // Verkada's three SIG-assigned UUIDs: cameras, door readers and sensors
+    // (Flock-You-Android; checked against the SIG's member UUID list
+    // 2026-12-13, all three "Verkada Inc.").
+    {0xFD3A, "Verkada",    DetectionType::CAMERA},
+    {0xFD3B, "Verkada",    DetectionType::CAMERA},
+    {0xFC2C, "Verkada",    DetectionType::CAMERA},
 };
 const uint16_t kUuidCount = sizeof(kUuidTable) / sizeof(kUuidTable[0]);
 
@@ -682,6 +711,9 @@ const MfgIdEntry kMfgIdTable[] = {
     {0x0E25, "Hikvision",  DetectionType::CAMERA},
     {0x05A1, "Yi",         DetectionType::CAMERA},     // Shanghai Xiaoyi
     {0x02F2, "GoPro",      DetectionType::CAMERA},
+    // Axis Communications AB (SIG, checked 2026-12-13; Flock-You-Android).
+    // Axis makes network cameras and door stations; its OUIs are above.
+    {0x0D5B, "Axis",       DetectionType::CAMERA},
 
     // ---- Trackers ----------------------------------------------------------
     {0x08C3, "Chipolo",    DetectionType::GOOGLE_TAG},
@@ -725,8 +757,25 @@ bool isIBeacon(const uint8_t* mfg, uint8_t len) {
 
 // --- lookups ---
 
+// The two factory-default addresses in a Flock camera's QCA9377 radio
+// images (eye-spy, Apache-2.0, from a firmware dump: bdwlan30.bin and
+// otp30.bin). A unit sends one of these only until it is provisioned. The
+// block is every Atheros device, but the whole address is far rarer -- MED,
+// not HIGH, since any never-set-up board built on the same reference
+// files would send it too.
+static const uint8_t kFlockDefaultMacs[][6] = {
+    {0x00, 0x03, 0x7F, 0x50, 0x00, 0x01},
+    {0x00, 0x03, 0x7F, 0x4F, 0x00, 0x16},
+};
+
 DetectionType lookupOui(const uint8_t* mac, Confidence* conf) {
     if (!mac) return DetectionType::UNKNOWN;
+    for (const auto& m : kFlockDefaultMacs) {
+        if (memcmp(mac, m, 6) == 0) {
+            if (conf) *conf = Confidence::MED_CONF;
+            return DetectionType::FLOCK;
+        }
+    }
     for (uint16_t i = 0; i < kOuiCount; i++) {
         if (mac[0] == kOuiTable[i].b[0] &&
             mac[1] == kOuiTable[i].b[1] &&
@@ -791,6 +840,12 @@ DetectionType lookupBtName(const char* name) {
     // because the default is what most of them are still called, and it
     // costs nothing next to three exact signatures that cannot be typed.
     if (strcasestr(name, "Flipper"))  return DetectionType::HACKER;
+    // RocketGod's WardriveESP firmware names its phone bridge "WardriveESP-"
+    // and four hex digits; before 1.6.1 it was "iosESP-", and Piglet still
+    // uses that (wardriveesp-tdongle-c5, MIT; hamspiced/piglet). The name is
+    // only in the scan response. Graded like the Flipper name: a string.
+    if (strncmp(name, "WardriveESP", 11) == 0) return DetectionType::HACKER;
+    if (strncmp(name, "iosESP", 6) == 0)       return DetectionType::HACKER;
     return DetectionType::UNKNOWN;
 }
 

@@ -752,6 +752,29 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
                         label    = "HeyCyan";
                         break;
                     }
+                    // The Wardrive Go phone bridge ("GhostESPBridgeSv" in
+                    // ASCII): WardriveESP, GhostESP's GhostLink, Piglet and
+                    // their forks all advertise it, and so does nothing a
+                    // shop sells. The second is what the board sends while a
+                    // phone is linked, when it drops its name (issue #202).
+                    static const NimBLEUUID kWdBridge("47686f73-7445-5350-4272-696467655376");
+                    static const NimBLEUUID kWdLinked("0547686f-7374-4553-5042-726964675354");
+                    if (u.equals(kWdBridge) || u.equals(kWdLinked)) {
+                        det.type = DetectionType::HACKER;
+                        label    = "WardriveESP";
+                        break;
+                    }
+                    // A Biscuit wardriver (CodeHedge) is "Biscuit" with the
+                    // service UUID from Espressif's BLE examples -- which
+                    // thousands of hobby gadgets copy, so the UUID alone is
+                    // nothing. Only the pair is a Biscuit (its wiki's GATT
+                    // reference; the firmware is closed).
+                    static const NimBLEUUID kEspExample("4fafc201-1fb5-459e-8fcc-c5c9c331914b");
+                    if (u.equals(kEspExample) && strcmp(det.name, "Biscuit") == 0) {
+                        det.type = DetectionType::HACKER;
+                        label    = "Biscuit";
+                        break;
+                    }
                 }
             }
         }

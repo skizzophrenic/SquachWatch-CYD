@@ -65,6 +65,11 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::AXON,        {0x00, 0x09, 0xBC}, "BodyWorn",    "BodyWorn Remote",-71, false, "BodyWorn remote" },
     { DetectionType::AXON,        {0x00, 0x1D, 0x96}, "WatchGuard",  "",               -73, true,  "WatchGuard Video" },
     { DetectionType::AXON,        {0x00, 0x23, 0xBD}, "DigitalAlly", "",               -74, true,  "Digital Ally" },
+    { DetectionType::AXON,        {0x00, 0x16, 0xED}, "BodyWorn",    "",               -72, true,  "BodyWorn camera" },
+    { DetectionType::AXON,        {0xFC, 0x01, 0x9E}, "VIEVU",       "",               -73, true,  "VIEVU body cam" },
+    { DetectionType::AXON,        {0x9C, 0x83, 0xBF}, "PRO-VISION",  "",               -72, true,  "PRO-VISION body cam" },
+    { DetectionType::AXON,        {0x48, 0x46, 0x8D}, "Zepcam",      "",               -71, true,  "Zepcam body cam" },
+    { DetectionType::AXON,        {0x00, 0x24, 0x39}, "DigitalBarr", "",               -74, true,  "Digital Barriers" },
     // META
     { DetectionType::META,        {0x02, 0xFD, 0x5F}, "RayBanMeta",  "",               -66, false, "Ray-Ban Meta glasses" },
     { DetectionType::META,        {0x02, 0x01, 0xAB}, "Meta",        "",               -64, false, "Meta radio (glasses or Quest)" },
@@ -85,6 +90,8 @@ inline const SimDetectionProfile kSimProfiles[] = {
     // ALPR -- Motorola Solutions, which absorbed Vigilant, and Genetec AutoVu
     { DetectionType::ALPR,        {0x00, 0x04, 0x7D}, "ALPR-Mtrla",  "",               -76, true,  "Motorola plate reader" },
     { DetectionType::ALPR,        {0x00, 0xBF, 0x15}, "ALPR-Gentec", "",               -75, true,  "Genetec AutoVu" },
+    { DetectionType::ALPR,        {0x00, 0x1D, 0x4D}, "ALPR-Carmen", "",               -74, true,  "Carmen ANPR" },
+    { DetectionType::ALPR,        {0x00, 0x30, 0x7E}, "Redflex",     "",               -76, true,  "Redflex traffic camera" },
     // CAMERA -- each maker's own prefix from the OUI table
     { DetectionType::CAMERA,      {0x2C, 0xAA, 0x8E}, "Wyze",        "",               -63, true,  "Wyze camera" },
     { DetectionType::CAMERA,      {0xB8, 0xD7, 0xAF}, "Wyze-Mod",    "",               -66, true,  "Wyze module" },
@@ -140,6 +147,8 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::HACKER,      {0x06, 0x50, 0x49}, "Pineapple",   "",               -60, true,  "WiFi Pineapple" },
     { DetectionType::HACKER,      {0x06, 0xDE, 0xA7}, "Deauther",    "",               -57, true,  "ESP deauther" },
     { DetectionType::HACKER,      {0x02, 0xC0, 0xCA}, "Hak5-LA",     "",               -63, true,  "Hak5 address" },
+    { DetectionType::HACKER,      {0x06, 0x47, 0x68}, "WardriveESP", "WardriveESP-3F2A", -58, false, "WardriveESP board" },
+    { DetectionType::HACKER,      {0x06, 0xB1, 0x5C}, "Biscuit",     "Biscuit",        -61, false, "Biscuit wardriver" },
     // LORAWAN -- the made-up address Lora::OpAlert::macFor gives an operator,
     // and the operator's name where a device's would be.
     { DetectionType::LORAWAN,     {0x02, 0x4C, 0x57}, "LoRaWAN",     "Oresundskraft",  -97, false, "LoRaWAN operator" },
