@@ -1,3 +1,4 @@
+#include "ui_board.h"
 // SquachWatch-CYD — per-type detection filter screen implementation
 #include "ui_detfilter.h"
 #include "ui_scroll.h"
@@ -5,7 +6,7 @@
 #include "settings.h"
 #include <Arduino.h>
 
-static const int TOP_MARGIN = 16;
+static const int TOP_MARGIN = Theme::LIST_TOP;
 static int g_scroll = 0;
 
 // Real types only (1..COUNT-1) -- UNKNOWN is the "matched something but
@@ -28,6 +29,7 @@ static DetectionType rowType(uint8_t i) {
 static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int& rowH) {
     top = TOP_MARGIN + Theme::listHeadingH();
     bodyBottom = screenH - Theme::pinnedBackH(t.width()) - 2;
+    BoardUI::rowMetrics(t);
     t.setTextSize(Theme::uiMenuTextSize(t));
     // Two pixels taller than the text strictly needs on each side: a 24 px
     // row was a near miss for a thumb, 26 is not, and seven of them still
@@ -46,6 +48,7 @@ void uiDetFilterScroll(int delta) {
 }
 
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, DetectionType type) {
+    RoundRow roundRow(t, w, y, hgt);
     const bool rec = (type == DETFILTER_RECORDERS);
     bool on = rec ? Settings::recordersEnabled() : Settings::typeEnabled(type);
     Theme::drawListRowPanel(t, w, y, hgt);

@@ -553,6 +553,10 @@ void tmDetails(TFT_eSPI& t, uint32_t now, const Detection* d, TmRect r, const Tm
 
 // The whole terminal, into rows top..bottom of the panel. Paints the desktop
 // over the whole screen first: the title bar and the buttons go on top.
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/terminal.inc"
+#endif
+
 void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int top, int bottom) {
     const int w = t.width(), h = t.height();
     const TmTheme T = tmTheme();
@@ -571,6 +575,10 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
         s_tmNew    += (uint16_t)(total - s_tmLastTotal);
     }
     s_tmLastTotal = total;
+
+#if defined(M5_STOPWATCH)
+    tmRoundLog(t,now,eng);return;
+#endif
 
     // The desktop: faint graph paper.
     t.fillRect(0, 0, w, h, T.ZEB);
@@ -718,7 +726,11 @@ bool uiTerminalTouch(int x, int y, bool valid, bool justDown, uint32_t now) {
         s_tmOpenReq = true;
     } else if (!dragged && !done && inBody) {
         const int j = (lastY - s_tmRowY0 + 1) / s_tmRowH;
-        if (lastY >= s_tmRowY0 - 1 && j >= 0 && j < s_tmRowN) {
+        if (lastY >= s_tmRowY0 - 1 && j >= 0 && j < s_tmRowN
+#if defined(M5_STOPWATCH)
+            && s_tmRoundRows[j].in(lastX,lastY)
+#endif
+        ) {
             if (s_tmSelOn && !memcmp(s_tmSel, s_tmRowMac[j], 6)) {
                 memcpy(s_tmOpenMac, s_tmSel, 6);
                 s_tmOpenReq = true;
@@ -745,7 +757,16 @@ uint8_t uiTerminalStops(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint
     };
     const int hy = s_tmBody.y - s_tmM.bh - 3;
     for (int k = 0; k < 4; k++) add(s_tmColX[k] + 1, hy, s_tmColX[k + 1] - s_tmColX[k] - 2, s_tmM.bh);
-    for (int j = 0; j < s_tmRowN; j++) add(s_tmBody.x, s_tmRowY0 + j * s_tmRowH - 1, s_tmBody.w, s_tmRowH);
+    for (int j = 0; j < s_tmRowN; j++) {
+#if defined(M5_STOPWATCH)
+        const auto r=s_tmRoundRows[j];add(r.x,r.y,r.w,r.h);
+#else
+        add(s_tmBody.x, s_tmRowY0 + j * s_tmRowH - 1, s_tmBody.w, s_tmRowH);
+#endif
+    }
+#if defined(M5_STOPWATCH)
+    add(s_tmPill.x,s_tmPill.y,s_tmPill.w,s_tmPill.h);
+#endif
     add(s_tmUp.x, s_tmUp.y, s_tmUp.w, s_tmUp.h);
     add(s_tmDn.x, s_tmDn.y, s_tmDn.w, s_tmDn.h);
     if (s_tmDetOn) add(s_tmWin[3].x, s_tmWin[3].y, s_tmWin[3].w, s_tmWin[3].h);

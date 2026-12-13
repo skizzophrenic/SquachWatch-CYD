@@ -99,6 +99,10 @@
   "chip": "esp32s3",
   "flash": "8MB"
  },
+ "stopwatch": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
  "tab5": {
   "chip": "esp32p4",
   "flash": "16MB"

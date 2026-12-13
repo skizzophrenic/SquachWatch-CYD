@@ -1,3 +1,6 @@
+#include "ui_board.h"
+#include "boards/stopwatch/stopwatch_ui.h"
+
 // SquachWatch-CYD — settings screen implementation
 #include "ui_settings.h"
 #include "gnss.h"
@@ -35,7 +38,11 @@
 // 32 leaves 12px of clear space under the icons. Shared by computeGeom()
 // for both drawing and hit-testing, so the rows and their tap targets
 // move together.
+#if defined(M5_STOPWATCH)
+static const int TOP_MARGIN = RoundLayout::HEADER;
+#else
 static const int TOP_MARGIN = 32;
+#endif
 
 // One scroll position per page, not one shared: see SettingsPage in the header.
 static SettingsPage s_page = SettingsPage::MAIN;
@@ -213,7 +220,10 @@ static const SettingsRow APPEARANCE_ROWS[] = {
     // Then how the SCREEN looks.
     SettingsRow::THEME, SettingsRow::BACKGROUND, SettingsRow::BACKGROUND_LOCK, SettingsRow::DET_STYLE,
     SettingsRow::LAVA_LAMP, SettingsRow::SEASONAL, SettingsRow::BRIGHTNESS,
-    SettingsRow::INVERT, SettingsRow::RGB_SWAP, SettingsRow::ROTATION_LOCK,
+    SettingsRow::INVERT, SettingsRow::RGB_SWAP,
+#if !defined(M5_STOPWATCH)   // the circular viewport has one orientation
+    SettingsRow::ROTATION_LOCK,
+#endif
     // And the one light that is not on the screen at all.
     SettingsRow::STATUS_LIGHT,
     // How big the words are, on a page of its own.
@@ -749,7 +759,7 @@ static int maxScroll(const DisplayItem* items, uint8_t n,
 // Only on a page longer than the screen, and then the rows give up its width
 // (listW): a bar drawn over the values would hide the very thing a row says.
 // Not on the small boards, which have no touch and move by buttons.
-#if defined(SQW_SMALL)
+#if defined(SQW_SMALL) || defined(M5_STOPWATCH)
 static int barW(TFT_eSPI&) { return 0; }
 #else
 static int barW(TFT_eSPI&) { return Theme::large() ? 34 : 26; }
@@ -989,6 +999,8 @@ static SliderGeom sliderGeom(TFT_eSPI& t, int w, int y, int hgt) {
 }
 static void drawFontRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
                         Settings::FontKind k, uint16_t labelColor) {
+    RoundRow roundRow(t, w, y, hgt);
+    setCardSpan(w, t.width());
     rowPanel(t, w, y, hgt);
     int8_t lo, hi;
     Theme::fontRange(t, k, lo, hi);
@@ -1027,6 +1039,7 @@ static void drawFontRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
 static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom,
                         int& rowH, int& headerH, int& tallH) {
     top = TOP_MARGIN;
+    BoardUI::rowMetrics(t);
     // The pinned BACK strip owns the bottom of the screen, so the list stops
     // above it -- otherwise the last row draws underneath and cannot be tapped.
     bodyBottom = screenH - backH(t.width()) - 1;   // -1, not -2: a strip and five 31 px rows fit the 2.8" exactly
@@ -1039,6 +1052,9 @@ static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom,
     // Five more than the other lists: the Builder's 31 px row (5.6 mm on
     // the 2.8"), the whole of it the target. Not on a compact panel.
     rowH = t.fontHeight() + Theme::listRowPad() + (Theme::compact() ? 0 : 5);
+#if defined(M5_STOPWATCH)
+    if(rowH<44) rowH=44;
+#endif
     const int big = t.fontHeight();
     t.setTextSize(Theme::large() ? 2 : 1);
     // The group strip, and the gap of backdrop above it that separates the cards.
@@ -1065,8 +1081,10 @@ void uiSettingsInit(TFT_eSPI& t) {
     // Arriving at Settings is arriving at its main page, at the top. Scroll memory is for moving BETWEEN pages inside one
     // visit -- carrying it across a fresh entry would drop you mid-list with
     // no idea why.
+#if !defined(M5_STOPWATCH)
     s_page = SettingsPage::MAIN;
     for (uint8_t i = 0; i < sizeof g_scrollFor / sizeof g_scrollFor[0]; i++) g_scrollFor[i] = 0;
+#endif
     // Any pending question dies with the screen. Coming back to Settings and
     // finding a confirm panel still up from last time would be answering
     // something you no longer remember asking.
@@ -1201,6 +1219,7 @@ SettingsConfirmTap uiSettingsConfirmButtonAt(int x, int y, int screenW, int scre
 static void drawSettingsConfirm(TFT_eSPI& t, int w, int h) {
     const ConfirmText* ct = confirmTextFor(s_confirmRow);
     if (!ct) return;
+    BoardUI::modal();
     int px, py, pw, ph, okX, okY, okW, okH, cnX, cnY, cnW, cnH;
     settingsConfirmRects(w, h, px, py, pw, ph, okX, okY, okW, okH, cnX, cnY, cnW, cnH);
 
@@ -1264,11 +1283,22 @@ static void pinnedBackRect(int screenW, int screenH, int& x, int& y, int& w, int
     w = screenW - s_barOnW;   // the scroll bar runs down beside it
     h = backH(screenW);
     y = screenH - h;
+#if defined(M5_STOPWATCH)
+    w = 220; h = 38; x = (screenW - w) / 2; y = screenH - 68;
+#endif
 }
 
 static void drawPinnedBack(TFT_eSPI& t, int screenW, int screenH) {
     int x, y, w, h;
     pinnedBackRect(screenW, screenH, x, y, w, h);
+#if defined(M5_STOPWATCH)
+    t.fillRect(0,screenH-RoundLayout::FOOTER,screenW,RoundLayout::FOOTER,Theme::BG);
+    if(s_page==SettingsPage::DESK) {
+        Theme::drawButton(t,x,y,w/2,h,"OK",false);
+        Theme::drawButton(t,x+w/2,y,w/2,h,"UP",false);
+    } else Theme::drawButton(t,x,y,w,h,s_page==SettingsPage::MAIN ? "BACK" : "UP",false);
+    return;
+#endif
     // A full-width cyan card, the same object as the rows above it, with a
     // row of backdrop between: the way out reads as a button, not a border.
     t.fillRect(x, y, w, h, Theme::BG);
@@ -1366,6 +1396,8 @@ static bool resetChip(TFT_eSPI& t, RowGroupId g, int& cx, int& cw) {
     return true;
 }
 static void drawHeader(TFT_eSPI& t, int w, int y, int hgt, RowGroupId g, const DetectionEngine& eng) {
+    RoundRow roundRow(t, w, y, hgt);
+    setCardSpan(w, t.width());
     (void)w;
     const bool folded = (s_folded & foldBit(g)) && pageFolds();
     const uint16_t ink = Theme::BG, paper = groupColor(g);
@@ -1528,6 +1560,8 @@ static ValueKind valueKind(const char* v) {
 }
 static void drawTwoLineRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
                            const char* value, uint16_t labelColor, bool cycles) {
+    RoundRow roundRow(t, w, y, hgt);
+    setCardSpan(w, t.width());
     rowPanel(t, w, y, hgt);
     Theme::bodyFontOn(t);
     t.setTextColor(labelColor, s_rowFill);
@@ -1570,6 +1604,8 @@ static SettingsRow s_rowDotFor = SettingsRow::NONE;
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
                     const char* value, bool danger, uint16_t labelColor,
                     bool compact) {
+    RoundRow roundRow(t, w, y, hgt);
+    setCardSpan(w, t.width());
     // The full-row fill is back, as a card -- see rowPanel. The glyph-cell
     // backing below stays anyway: it costs nothing now and it is what keeps
     // text crisp if a row is ever drawn without a panel behind it.
@@ -1692,6 +1728,7 @@ static void stepperLayout(TFT_eSPI& t, int w, int y, int hgt, bool compact, cons
     minusX = valX - 8 - bw;
 }
 static void stepperButton(TFT_eSPI& t, int x, int y, int w, int h, bool plus, uint16_t c) {
+    BoardUI::control(t, x, y, w, h);
     if (plus) { t.fillRect(x, y, w, h, c); chamferTop(t, x, x + w, y); chamferBottom(t, x, x + w, y + h); }
     else      { t.drawRect(x, y, w, h, c); }
     const uint16_t ink = plus ? Theme::BG : c;
@@ -1701,6 +1738,8 @@ static void stepperButton(TFT_eSPI& t, int x, int y, int w, int h, bool plus, ui
 }
 static void drawStepperRow(TFT_eSPI& t, int w, int y, int hgt, const char* label, const char* value,
                            uint16_t labelColor, bool compact) {
+    RoundRow roundRow(t, w, y, hgt);
+    setCardSpan(w, t.width());
     drawRow(t, w, y, hgt, label, nullptr, false, labelColor, compact);
     int mx, px, vx, bw, bh, by;
     stepperLayout(t, w, y, hgt, compact, value, mx, px, vx, bw, bh, by);
@@ -2402,6 +2441,9 @@ uint8_t uiSettingsHeaderTap(TFT_eSPI& t, int x, int y, int screenW, int screenH)
         if (cy + itemH > bodyBottom) break;
         if (y >= cy && y < cy + itemH) {
             if (!items[idx].isHeader) return 0;
+            const int margin=RoundLayout::inset(cy,itemH,screenW);
+            x-=margin;
+            setCardSpan(listW(t,screenW,maxScroll(items,n,top,bodyBottom,rowH,headerH,tallH))-2*margin,screenW-2*margin);
             const RowGroupId g = items[idx].group;
             int rx, rw;
             if (resetChip(t, g, rx, rw) && x >= rx - 4 && x < rx + rw + 4) {
@@ -2618,7 +2660,9 @@ void uiSettingsFontTap(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
             int cur = Theme::fontDelta(k);
             if (cur < lo) cur = lo;
             if (cur > hi) cur = hi;
-            const SliderGeom g = sliderGeom(t, listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH)), cy, itemH);
+            const int margin=RoundLayout::inset(cy,itemH,screenW);
+            x-=margin;
+            const SliderGeom g = sliderGeom(t, listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH))-2*margin, cy, itemH);
             // The buttons step; anywhere along the track jumps to the
             // nearest stop -- a few pixels of slack either way.
             if (x < g.minusX - 4) {                     // the label: the face, where it has one
@@ -2659,8 +2703,10 @@ int uiSettingsStepHit(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
             char valBuf[24];
             const char* value = stepperValue(items[idx].row, valBuf, sizeof valBuf);
             int mx, px, vx, bw, bh, by;
-            const int lw2 = listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH));
-            setCardSpan(lw2, screenW);
+            const int margin=RoundLayout::inset(cy,itemH,screenW);
+            x-=margin;
+            const int lw2 = listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH))-2*margin;
+            setCardSpan(lw2, screenW-2*margin);
             stepperLayout(t, lw2, cy, itemH, screenH > screenW, value, mx, px, vx, bw, bh, by);
             // A few pixels of slack either side: the buttons are the row's
             // height already, and a near miss should count, not do nothing.
@@ -2717,3 +2763,29 @@ int uiSettingsBarGrab(TFT_eSPI& t, int y, int screenW, int screenH) {
 }
 
 void uiSettingsBarHeld(uint8_t part) { s_barHeld = (int8_t)part; }
+#if defined(M5_STOPWATCH)
+int uiSettingsFontFocusPart(TFT_eSPI& t,int x,int y,int screenW,int screenH) {
+    int top,bottom,rowH,headerH,tallH;
+    computeGeom(t,screenH,top,bottom,rowH,headerH,tallH);
+    DisplayItem items[LIST_MAX_N+7];const uint8_t n=buildDisplayList(items);
+    int cy=top;
+    for(int i=g_scroll;i<n;++i) {
+        const int h=itemHeight(items[i],rowH,headerH,tallH);
+        if(cy+h>bottom) break;
+        if(y>=cy && y<cy+h) {
+            if(items[i].isHeader || !isFontRow(items[i].row)) return 0;
+            const auto k=fontKindFor(items[i].row);
+            int8_t lo,hi;Theme::fontRange(t,k,lo,hi);const int cur=Theme::fontDelta(k);
+            const int margin=RoundLayout::inset(cy,h,screenW);x-=margin;
+            const auto g=sliderGeom(t,screenW-2*margin,cy,h);
+            if(y<g.by || y>=g.by+g.bh) return -1;
+            if(x>=g.minusX && x<g.minusX+g.bw && cur>lo) return 2;
+            if(x>=g.plusX && x<g.plusX+g.bw && cur<hi) return 3;
+            if(x>=5 && x<g.minusX-5 && Theme::fontHasFace(k)) return 1;
+            return -1;
+        }
+        cy+=h;
+    }
+    return 0;
+}
+#endif

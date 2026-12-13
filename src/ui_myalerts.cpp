@@ -1,3 +1,4 @@
+#include "ui_layout.h"
 // SquachWatch-CYD -- MY ALERTS. See include/ui_myalerts.h.
 #include "ui_myalerts.h"
 #include "my_alerts.h"
@@ -9,7 +10,7 @@
 
 namespace {
 
-const int ROW_Y0  = 36;
+const int ROW_Y0 = UiLayout::listStart;
 const int ROW_GAP = 2;
 int btnH() { return Theme::dialogBtnH(28); }
 // One line a row, pattern left and label right: eight of them have to fit
@@ -40,10 +41,12 @@ Bar bar(TFT_eSPI& t, int n) {
         b.x[i] = (t.width() - span) / 2 + c * (b.w + gap);
         b.y[i] = t.height() - 6 - (b.rows - r) * btnH() - (b.rows - 1 - r) * 6;
     }
+    UiLayout::listActions(b, t.width(), t.height(), btnH(), n, gap);
     return b;
 }
 
 int rowsThatFit(TFT_eSPI& t, int barTop) {
+    barTop = UiLayout::listBottom(t.height(), barTop);
     const int n = (barTop - 4 - ROW_Y0) / (rowH(t) + ROW_GAP);
     return n < 1 ? 1 : n;
 }
@@ -100,7 +103,7 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
     Theme::drawTitleBar(t, ">> MY ALERTS <<");
     Theme::bodyFontOn(t);
     t.setTextWrap(false);
-    const int w = t.width();
+    int w = t.width();
     const uint8_t n = MyAlerts::count();
     const Bar b = bar(t, 4);
     if (!n) {
@@ -119,6 +122,7 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
     for (int r = first; r < n && r < first + fit; r++) {
         const int slot = MyAlerts::nth((uint8_t)r);
         const int y = ROW_Y0 + (r - first) * (rh + ROW_GAP);
+        RoundRow roundRow(t, w, y, rh);
         const bool sel = slot == s_selected;
         t.fillRect(8, y, w - 16, rh, Theme::TASKBAR);
         t.drawRect(8, y, w - 16, rh, sel ? Theme::VAPOR_PINK : Theme::VAPOR_PURPLE);

@@ -1,3 +1,4 @@
+#include "ui_board.h"
 // SquachWatch-CYD — ALERT screen: the Trail card (see ui_alert.h).
 //
 // Laid out in a 320x240 design space and mapped onto the panel: a landscape
@@ -183,6 +184,7 @@ static bool inRect(int x, int y, int bx, int by, int bw, int bh, int slop = 0) {
     return x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop;
 }
 static bool hitSlot(int x, int y, int w, int h, int i) {
+    BoardUI::cardPoint(x,y,w,h);
     if (s_skinned) { int bx, by, bw, bh; if (AlertSkin::buttonRect((uint8_t)i, bx, by, bw, bh)) return inRect(x, y, bx, by, bw, bh, 2); }
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; btnRect(L, i, bx, by, bw, bh);
@@ -200,11 +202,12 @@ bool uiAlertHitSnooze(int x, int y, int w, int h)   { return !huntInSnoozeSlot()
 bool uiAlertHitIgnore(int x, int y, int w, int h)   { return hitSlot(x, y, w, h, 3); }
 bool uiAlertHitMoreInfo(int x, int y, int w, int h) { return hitSlot(x, y, w, h, 4); }
 bool uiAlertRingCentre(int w, int h, int& cx, int& cy) {
+    int ox,oy; BoardUI::cardArea(w,h,ox,oy);
     if (!ringShown()) return false;
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; btnRect(L, 0, bx, by, bw, bh);
     if (s_skinned) AlertSkin::buttonRect(0, bx, by, bw, bh);
-    cx = bx + bw / 2; cy = by + bh / 2;
+    cx = ox + bx + bw / 2; cy = oy + by + bh / 2;
     return true;
 }
 
@@ -215,6 +218,7 @@ static void queueRect(const Lay& L, int& bx, int& by, int& bw, int& bh) {
     by = L.narrow ? L.tabsH + 3 : (L.compact ? 4 : Y(L, 3));
 }
 bool uiAlertHitQueue(int x, int y, int w, int h) {
+    BoardUI::cardPoint(x,y,w,h);
     if (!s_queue) return false;
     if (s_skinned) { int bx, by, bw, bh; return AlertSkin::queueRect(bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 6); }
     const Lay L = layoutFor(w, h);
@@ -232,6 +236,7 @@ static void chipRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
     by = L.compact ? L.btnY - bh - 4 : Y(L, 134);
 }
 int uiAlertHitSnoozeChip(int x, int y, int w, int h) {
+    BoardUI::cardPoint(x,y,w,h);
     if (!s_picking) return -1;
     if (s_skinned) {
         for (int i = 0; i < 4; i++) { int bx, by, bw, bh; if (AlertSkin::chipRect((uint8_t)i, bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 3)) return i; }
@@ -245,13 +250,24 @@ int uiAlertHitSnoozeChip(int x, int y, int w, int h) {
     return -1;
 }
 
-uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
+static uint8_t alertStopsLocal(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
     if (s_preview && cap >= 3) {   // the browser: next, before, and back -- OUTFIT's three
         const int y = h - browseH(h) / 2;
         xs[0] = (int16_t)(w - 17); ys[0] = (int16_t)y;
         xs[1] = 17;               ys[1] = (int16_t)y;
         xs[2] = (int16_t)(w / 2); ys[2] = (int16_t)(h / 2);
         return 3;
+    }
+    if (s_picking) {
+        const Lay L=layoutFor(w,h);
+        uint8_t n=0;
+        for(int i=0;i<4 && n<cap;++i) {
+            int x,y,bw,bh;
+            if (s_skinned) { if(!AlertSkin::chipRect(i,x,y,bw,bh)) continue; }
+            else chipRect(L,i,x,y,bw,bh);
+            xs[n]=x+bw/2; ys[n++]=y+bh/2;
+        }
+        return n;
     }
     if (s_skinned) {
         uint8_t n = 0; int bx, by, bw, bh;
@@ -270,6 +286,30 @@ uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
         xs[n] = (int16_t)(bx + bw / 2); ys[n] = (int16_t)(by + bh / 2); n++;
     }
     return n;
+}
+
+// Register the exact controls drawn by either the trail card or a skin.
+static void recordControls(TFT_eSPI& t, const Lay& L) {
+    if(s_preview) {
+        const int bh=browseH(L.h), y=L.h-bh;
+        BoardUI::control(t,0,y,34,bh); BoardUI::control(t,L.w-34,y,34,bh);
+        BoardUI::control(t,L.w/2-16,L.h/2-16,32,32);
+        return;
+    }
+    for(int i=0;i<(s_picking?4:5);++i) {
+        int x,y,w,h;
+        if(s_skinned) {
+            if (!(s_picking ? AlertSkin::chipRect(i,x,y,w,h) : AlertSkin::buttonRect(i,x,y,w,h))) continue;
+        } else if(s_picking) chipRect(L,i,x,y,w,h);
+        else btnRect(L,i,x,y,w,h);
+        BoardUI::control(t,x,y,w,h);
+    }
+    if(s_queue && !s_picking) {
+        int x,y,w,h;
+        if(s_skinned) { if(!AlertSkin::queueRect(x,y,w,h)) return; }
+        else queueRect(L,x,y,w,h);
+        BoardUI::control(t,x,y,w,h);
+    }
 }
 
 // ---- the verdict ---------------------------------------------------------
@@ -811,6 +851,7 @@ static void drawBrowseStrip(TFT_eSPI& t, int w, int h) {
     t.fillTriangle(w - 24, ay, w - 10, ay + 10, w - 24, ay + 20, Theme::CYAN);
 }
 bool uiAlertPreviewArrow(int x, int y, int w, int h) {
+    BoardUI::cardPoint(x,y,w,h);
     if (!s_preview || y < h - browseH(h) - 8) return false;
     const int zone = w / 5;
     if (x >= zone && x <= w - zone) return false;
@@ -822,9 +863,17 @@ bool uiAlertPreviewArrow(int x, int y, int w, int h) {
     return true;
 }
 
+uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
+    int ox, oy; BoardUI::cardArea(w,h,ox,oy);
+    const uint8_t n=alertStopsLocal(w,h,xs,ys,cap);
+    for(uint8_t i=0;i<n;++i) { xs[i]+=ox; ys[i]+=oy; }
+    return n;
+}
+
 // ---- the card -------------------------------------------------------------------
 void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
                  bool infoPending, const char* infoTypeName, const char* infoText) {
+    BoardUI::CardViewport cardView(t);
     const int w = t.width(), h = t.height();
     const Lay L = layoutFor(w, h);
     refresh(eng);
@@ -846,6 +895,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
         AlertSkin::draw(t, skin, c, now, s_alertStart, s_queueAt, Settings::alertAnimate() ? 0 : 2, Settings::alertSunset(), Settings::paletteIndex());
         s_skinned = true;
         if (s_preview) drawBrowseStrip(t, w, h);
+        recordControls(t,L);
         if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
         return;
     }
@@ -879,6 +929,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     drawButtons(t, L, typeCol);
     if (s_preview) drawBrowseStrip(t, w, h);
 
+    recordControls(t,L);
     Theme::drawGlitchStatic(t, 0, 0, w, h);
     if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
 }
