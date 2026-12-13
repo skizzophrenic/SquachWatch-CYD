@@ -5,6 +5,18 @@ namespace StopWatchInput {
 constexpr uint32_t HOLD_MS = 500;
 inline uint8_t nextFocus(uint8_t index,uint8_t count) { return count ? (index+1)%count : 0; }
 enum Action : uint8_t { NONE = 0, BACK = 1, HOME = 2, NEXT = 4, SELECT = 8, WAKE = 16, MENU = 32, POWER_OFF = 64 };
+// Debounce both contacts together, independently of the display frame rate.
+struct Contacts {
+    uint8_t pending = 0, stable = 0;
+    uint32_t since = 0;
+    bool changed(uint8_t levels, uint32_t now) {
+        if (levels != pending) { pending = levels; since = now; }
+        if (stable == pending || now - since < 10) return false;
+        stable = pending;
+        return true;
+    }
+};
+
 struct Button {
     bool down = false, fired = false, consumed = false, armed = false;
     uint32_t since = 0;
@@ -89,6 +101,9 @@ public:
     uint8_t restore(uint16_t context, const int* ids, uint8_t count) const {
         if (!count) return 0;
         for (const auto& e : entries) if (e.context == context) {
+            // Multiple controls may belong to one Settings row. Keep the
+            // chosen control while it is still there, even if IDs repeat.
+            if (e.index < count && ids[e.index] == e.id) return e.index;
             for (uint8_t i = 0; i < count; ++i) if (ids[i] == e.id) return i;
             return e.index < count ? e.index : 0;
         }

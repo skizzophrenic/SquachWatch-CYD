@@ -9,10 +9,8 @@ bool readTouch(int16_t& x, int16_t& y);
 void brightness(uint8_t value);
 void update();
 void powerOff();
-bool buttonAPressed();
-bool buttonADown();
-bool buttonBDown();
-bool buttonBPressed();
+// Return the next debounced edge, or the held state if no edge is pending.
+bool buttonSample(bool& left, bool& right, uint32_t& at);
 bool batteryState(uint8_t& percent, bool& charging);
 void fillRect(int x, int y, int w, int h, uint16_t color);
 void invert(bool enabled);

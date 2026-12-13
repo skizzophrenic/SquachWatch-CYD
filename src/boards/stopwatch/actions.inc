@@ -18,10 +18,17 @@ static bool stopwatchUpdate() {
 #if defined(SENSE_CYD_APP)
     dimmed=dimmed || s_senseDark;
 #endif
-    const bool l=StopWatch::buttonADown(), r=StopWatch::buttonBDown();
-    const bool began=(l&&!s_watchInput.left.down)||(r&&!s_watchInput.right.down);
-    const uint8_t actions=s_watchInput.tick(l,r,millis(),dimmed,installing || state==AppState::BOOT || s_chargeMode);
-    if(began) lastTouch=millis();
+    uint8_t actions = 0;
+    // Consume edges in timestamp order. Leave subsequent gestures queued
+    // until the current action has been dispatched to its screen.
+    bool changed;
+    do {
+        bool l, r;
+        uint32_t at;
+        changed = StopWatch::buttonSample(l, r, at);
+        if ((l && !s_watchInput.left.down) || (r && !s_watchInput.right.down)) lastTouch=millis();
+        actions = s_watchInput.tick(l,r,at,dimmed,installing || state==AppState::BOOT || s_chargeMode);
+    } while (changed && !actions);
     if(actions&StopWatchInput::WAKE) {
         s_screenDimmed=false;
 #if defined(SENSE_CYD_APP)

@@ -179,12 +179,12 @@ static inline int Y(const Lay& L, int y) { return (int)(y * L.ky + 0.5f); }
 static void btnRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
     bx = L.btnGap + i * (L.btnW + L.btnGap);
     by = L.btnY; bw = L.btnW; bh = L.btnH;
+    BoardUI::alertButton(i,bx,by,bw,bh);
 }
 static bool inRect(int x, int y, int bx, int by, int bw, int bh, int slop = 0) {
     return x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop;
 }
 static bool hitSlot(int x, int y, int w, int h, int i) {
-    BoardUI::cardPoint(x,y,w,h);
     if (s_skinned) { int bx, by, bw, bh; if (AlertSkin::buttonRect((uint8_t)i, bx, by, bw, bh)) return inRect(x, y, bx, by, bw, bh, 2); }
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; btnRect(L, i, bx, by, bw, bh);
@@ -202,12 +202,11 @@ bool uiAlertHitSnooze(int x, int y, int w, int h)   { return !huntInSnoozeSlot()
 bool uiAlertHitIgnore(int x, int y, int w, int h)   { return hitSlot(x, y, w, h, 3); }
 bool uiAlertHitMoreInfo(int x, int y, int w, int h) { return hitSlot(x, y, w, h, 4); }
 bool uiAlertRingCentre(int w, int h, int& cx, int& cy) {
-    int ox,oy; BoardUI::cardArea(w,h,ox,oy);
     if (!ringShown()) return false;
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; btnRect(L, 0, bx, by, bw, bh);
     if (s_skinned) AlertSkin::buttonRect(0, bx, by, bw, bh);
-    cx = ox + bx + bw / 2; cy = oy + by + bh / 2;
+    cx = bx + bw / 2; cy = by + bh / 2;
     return true;
 }
 
@@ -216,9 +215,9 @@ static void queueRect(const Lay& L, int& bx, int& by, int& bw, int& bh) {
     bw = L.compact ? 44 : X(L, 52); bh = L.compact ? 12 : Y(L, 14);
     bx = L.w - bw - 3;
     by = L.narrow ? L.tabsH + 3 : (L.compact ? 4 : Y(L, 3));
+    BoardUI::alertQueue(bx,by,bw,bh);
 }
 bool uiAlertHitQueue(int x, int y, int w, int h) {
-    BoardUI::cardPoint(x,y,w,h);
     if (!s_queue) return false;
     if (s_skinned) { int bx, by, bw, bh; return AlertSkin::queueRect(bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 6); }
     const Lay L = layoutFor(w, h);
@@ -234,9 +233,9 @@ static void chipRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
     bh = L.compact ? 18 : Y(L, 30);
     bx = gap + i * (bw + gap);
     by = L.compact ? L.btnY - bh - 4 : Y(L, 134);
+    BoardUI::alertChip(i,bx,by,bw,bh);
 }
 int uiAlertHitSnoozeChip(int x, int y, int w, int h) {
-    BoardUI::cardPoint(x,y,w,h);
     if (!s_picking) return -1;
     if (s_skinned) {
         for (int i = 0; i < 4; i++) { int bx, by, bw, bh; if (AlertSkin::chipRect((uint8_t)i, bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 3)) return i; }
@@ -250,8 +249,13 @@ int uiAlertHitSnoozeChip(int x, int y, int w, int h) {
     return -1;
 }
 
-static uint8_t alertStopsLocal(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
+uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
     if (s_preview && cap >= 3) {   // the browser: next, before, and back -- OUTFIT's three
+        if (BoardUI::roundCards) {
+            xs[0]=327; xs[1]=139; xs[2]=233;
+            ys[0]=ys[1]=ys[2]=396;
+            return 3;
+        }
         const int y = h - browseH(h) / 2;
         xs[0] = (int16_t)(w - 17); ys[0] = (int16_t)y;
         xs[1] = 17;               ys[1] = (int16_t)y;
@@ -289,29 +293,6 @@ static uint8_t alertStopsLocal(int w, int h, int16_t* xs, int16_t* ys, uint8_t c
 }
 
 // Register the exact controls drawn by either the trail card or a skin.
-static void recordControls(TFT_eSPI& t, const Lay& L) {
-    if(s_preview) {
-        const int bh=browseH(L.h), y=L.h-bh;
-        BoardUI::control(t,0,y,34,bh); BoardUI::control(t,L.w-34,y,34,bh);
-        BoardUI::control(t,L.w/2-16,L.h/2-16,32,32);
-        return;
-    }
-    for(int i=0;i<(s_picking?4:5);++i) {
-        int x,y,w,h;
-        if(s_skinned) {
-            if (!(s_picking ? AlertSkin::chipRect(i,x,y,w,h) : AlertSkin::buttonRect(i,x,y,w,h))) continue;
-        } else if(s_picking) chipRect(L,i,x,y,w,h);
-        else btnRect(L,i,x,y,w,h);
-        BoardUI::control(t,x,y,w,h);
-    }
-    if(s_queue && !s_picking) {
-        int x,y,w,h;
-        if(s_skinned) { if(!AlertSkin::queueRect(x,y,w,h)) return; }
-        else queueRect(L,x,y,w,h);
-        BoardUI::control(t,x,y,w,h);
-    }
-}
-
 // ---- the verdict ---------------------------------------------------------
 enum class Verdict : uint8_t { NEW, MET, FOLLOWING, SPAM };
 static Verdict verdictOf(const Detection& d) {
@@ -850,9 +831,8 @@ static void drawBrowseStrip(TFT_eSPI& t, int w, int h) {
     t.fillTriangle(w - 24, ay, w - 10, ay + 10, w - 24, ay + 20, Theme::CYAN);
 }
 bool uiAlertPreviewArrow(int x, int y, int w, int h) {
-    BoardUI::cardPoint(x,y,w,h);
-    if (!s_preview || y < h - browseH(h) - 8) return false;
-    const int zone = w / 5;
+    if (!s_preview || y < (BoardUI::roundCards ? 370 : h - browseH(h) - 8)) return false;
+    const int zone = BoardUI::roundCards ? 185 : w / 5;
     if (x >= zone && x <= w - zone) return false;
     Settings::cycleAlertSkin(x < zone);
     s_alertStart = millis();
@@ -862,17 +842,13 @@ bool uiAlertPreviewArrow(int x, int y, int w, int h) {
     return true;
 }
 
-uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
-    int ox, oy; BoardUI::cardArea(w,h,ox,oy);
-    const uint8_t n=alertStopsLocal(w,h,xs,ys,cap);
-    for(uint8_t i=0;i<n;++i) { xs[i]+=ox; ys[i]+=oy; }
-    return n;
-}
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/alert.inc"
+#endif
 
 // ---- the card -------------------------------------------------------------------
 void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
                  bool infoPending, const char* infoTypeName, const char* infoText) {
-    BoardUI::CardViewport cardView(t);
     const int w = t.width(), h = t.height();
     const Lay L = layoutFor(w, h);
     refresh(eng);
@@ -888,13 +864,20 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     }
 
     const Verdict v = verdictOf(s_last);
+#if defined(M5_STOPWATCH)
+    s_skinned = false;
+    AlertSkin::Card card;
+    buildCard(card, v);
+    drawRoundAlert(t, card, L, verdictColour(v));
+    if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
+    return;
+#endif
     if (skinned) {
         AlertSkin::Card c;
         buildCard(c, v);
         AlertSkin::draw(t, skin, c, now, s_alertStart, s_queueAt, Settings::alertAnimate() ? 0 : 2, Settings::alertSunset(), Settings::paletteIndex());
         s_skinned = true;
         if (s_preview) drawBrowseStrip(t, w, h);
-        recordControls(t,L);
         if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
         return;
     }
@@ -928,7 +911,6 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     drawButtons(t, L, typeCol);
     if (s_preview) drawBrowseStrip(t, w, h);
 
-    recordControls(t,L);
     Theme::drawGlitchStatic(t, 0, 0, w, h);
     if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
 }

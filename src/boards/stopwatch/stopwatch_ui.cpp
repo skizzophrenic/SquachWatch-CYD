@@ -36,7 +36,8 @@ void beginFrame(uint16_t ctx) { count = 0; pendingContext = ctx; }
 void modal() { count=0; }
 uint16_t context() { return visibleContext; }
 bool focusReady(uint16_t activeContext,uint16_t navigationContext) {
-    return visibleCount && visibleContext==activeContext && navigationContext==activeContext;
+    // A list or keyboard can expose cursor stops without drawing any buttons.
+    return activeContext != 0xffff && visibleContext == activeContext && navigationContext == activeContext;
 }
 bool endFrameIfCurrent(TFT_eSPI& t,uint16_t activeContext) {
     if(pendingContext!=activeContext) {

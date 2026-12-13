@@ -18,10 +18,4 @@ static uint16_t stopwatchContext() {
     return (uint16_t)state * 64 + sub;
 }
 static bool stopwatchBackOverride();
-static SmallKeys smallKeysRead() {
-    const uint8_t a=s_watchActions; s_watchActions=0;
-    SmallKeys k={}; k.next=a&StopWatchInput::NEXT; k.select=a&StopWatchInput::SELECT;
-    k.back=a&StopWatchInput::BACK; k.home=a&StopWatchInput::HOME;
-    if(k.back && stopwatchBackOverride()) k.back=false;
-    return k;
-}
+static SmallKeys smallKeysRead();
