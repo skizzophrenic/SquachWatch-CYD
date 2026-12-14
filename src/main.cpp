@@ -3287,7 +3287,9 @@ static TouchPoint pollTouch() {
     }
     tp.valid = sane;
 #if defined(M5_STOPWATCH)
-    if(tp.valid && StopWatchUI::context()==stopwatchContext()) {
+    // Never pass unmapped glass coordinates to a screen still being drawn.
+    if(StopWatchUI::context()!=stopwatchContext()) tp.valid=false;
+    if(tp.valid) {
         bool back=false;
         tp.valid=StopWatchUI::touchSample(true,tp.x,tp.y,&back);
         // Only a new contact can fire BACK. A preceding tap's cooldown
@@ -11425,6 +11427,12 @@ void loop() {
         (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
         lastTouch = now;
 #if defined(M5_STOPWATCH)
+        // Home's round menu sits over the incoming Settings rows. Consume
+        // this press here so releasing it cannot also activate a row.
+        s_swallowTouch = true;
+        tp.valid = false;
+        touchJustDown = false;
+        touchJustUp = false;
         if (state == AppState::WIFI_ADD) enterWifiNets();
         else if(state==AppState::WIFI_NETS && s_senseWifiPicker) {s_senseWifiPicker=false;enterSensing();}
         else if(state == AppState::WIFI_NETS || state == AppState::UPDATE) {
@@ -15117,7 +15125,9 @@ void loop() {
     // slowing the animation down is barely noticeable, and blanking the screen
     // is not, so most people will want them on different clocks.
     {
-        const uint32_t idleMs = now - lastTouch;
+        // Key navigation can update lastTouch after the frame's timestamp.
+        // Read the clock here so a fresh press cannot look like 49 days idle.
+        const uint32_t idleMs = millis() - lastTouch;
 
         // An alert has to be visible. A detector that dims itself and then
         // hides the thing it just found is worse than one with no saver at all.

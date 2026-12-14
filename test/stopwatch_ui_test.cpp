@@ -305,6 +305,21 @@ int main() {
     }
     ck("rendered rim counters share touch and focus targets",curved);
     ck("home menu sits beneath the outer counters",Theme::settingsButtonHit(233,120) && !Theme::settingsButtonHit(233,20));
+    int menuX=233,menuY=120;
+    StopWatchUI::touchSample(false,menuX,menuY);
+    ck("home hamburger receives the first contact",StopWatchUI::touchSample(true,menuX,menuY) &&
+        Theme::settingsButtonHit(menuX,menuY));
+    uiSettingsInit(t);
+    StopWatchUI::beginFrame((uint16_t)AppState::SETTINGS*64);
+    uiSettingsTick(t,SimClock::nowMs,eng); StopWatchUI::endFrame(t);
+    ck("held hamburger cannot press a Settings row",!StopWatchUI::touchSample(true,menuX,menuY));
+    menuY=52;
+    ck("sliding to the new hamburger cannot close Settings",!StopWatchUI::touchSample(true,menuX,menuY));
+    StopWatchUI::touchSample(false,menuX,menuY);
+    ck("a fresh tap can close Settings",StopWatchUI::touchSample(true,menuX,menuY) &&
+        Theme::settingsButtonHit(menuX,menuY));
+    StopWatchUI::touchSample(false,menuX,menuY);
+    home();
     int bx,by,bw,bh;
     ck("avatar speech stays below the badge rail",Squachy::ownBubble(bx,by,bw,bh) && by>=212);
     uiSensingInit(t);
