@@ -265,7 +265,8 @@ enum class AppState : uint8_t {
 #if defined(WIO_TRACKER_L2_PRO)
     LORA_TEXT        = 44, // touch editor for the handheld radio pages
 #endif
-    CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
+    CRYPTID_GUIDE    = 43, // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
+    LOG_SHARE        = 45  // SHARE LOGS, from the SYSTEM page (-DSQW_LOG_SHARE=1). See ui_logshare.h.
 };
 
 enum class ButtonId : uint8_t {

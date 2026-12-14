@@ -318,6 +318,10 @@ where the time is UTC once the clock is set and milliseconds since boot
 before that. Boards with GPS add `lat,lon,accuracy` columns, filled in
 while they have a fresh fix.
 
+On the 2.8" CYD, Freenove 3.2" and 3.5" resistive builds, **Settings → SYSTEM → SHARE LOGS** serves those
+files and the black box to a browser on your WiFi network; see
+[docs/LOG-SHARE.md](docs/LOG-SHARE.md).
+
 **Settings** sorts its rows into cards, one per group, each with a
 coloured strip that names it and sums it up ("2 OF 5 ON"). Tap a strip to
 fold the card away; it stays folded. A row you have changed from its
