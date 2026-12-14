@@ -55,6 +55,7 @@ const SquachMesh::Peer* guest();
 void drawCard(TFT_eSPI& t, bool atTop);
 enum class Tap : uint8_t { NONE, SKIP, CARD };
 Tap  cardTap(int x, int y);
+bool skipRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h);
 
 // A bobbing arrow whose tip points at (x, y), and a blinking frame around a
 // target. Outlined in the ground colour, so both read over any background.

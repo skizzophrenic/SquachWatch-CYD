@@ -2020,7 +2020,7 @@ static bool stickIsSweep() {
     return state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
            state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS
 #if SQUACH_MESH
-           || state == AppState::INVITE || state == AppState::NUDGE ||
+           || state == AppState::MESH_WARN || state == AppState::INVITE || state == AppState::NUDGE ||
            state == AppState::SQUAD_UPDATE
 #endif
            || state == AppState::BEACON_WARN;
@@ -2053,6 +2053,10 @@ static int stickSweepId(int x, int y) {
             return r == MyAlertsHit::NONE ? -1 : (int)r * 100 + (r == MyAlertsHit::ROW ? slot : 0);
         }
 #if SQUACH_MESH
+        case AppState::MESH_WARN: {
+            const MeshWarnHit r = uiMeshWarnHitTest(*canvas, x, y);
+            return r == MeshWarnHit::NONE ? -1 : (int)r;
+        }
         case AppState::INVITE: {
             const InviteHit r = uiInviteHit(*canvas, x, y);
             return r == InviteHit::NONE ? -1 : (int)r;
@@ -2225,6 +2229,10 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
             for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
         }
         StickPt c;
+#if SQUACH_MESH
+        int16_t sx, sy, sw, sh;
+        if (MeshTutor::skipRect(sx, sy, sw, sh)) add(sx + sw / 2, sy + sh / 2);
+#endif
         if (stickSweep(clearBubbleAt, c)) add(c.x, c.y);   // a visitor's speech bubble
         if (stickSweep(clearSquadAt, c))  add(c.x, c.y);   // the squad badge
         if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill
@@ -12692,7 +12700,7 @@ void loop() {
 #if SQUACH_MESH
         case AppState::MESH_PHRASE: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiMeshPhraseTick(t, now, engine, advance); });
-            if (touchJustDown) uiMeshPhraseTouch(tp.x, tp.y);
+            if (touchJustDown) { lastTouch = now; uiMeshPhraseTouch(tp.x, tp.y); }
             if (uiMeshPhraseDone()) enterMeshMenu();
             break;
         }
@@ -12701,6 +12709,7 @@ void loop() {
             // Sent or not, back to the main screen -- that is where the
             // bubble's dots show it going out.
             if (touchJustDown) {
+                lastTouch = now;
                 const ComposeHit hit = uiMeshComposeTouch(tp.x, tp.y, now);
                 // TYPE -- or EDIT on a typed message -- opens the keyboard,
                 // carrying whatever is typed so far.
@@ -12718,6 +12727,7 @@ void loop() {
         case AppState::MESH_WARN: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiMeshWarnTick(t, now, engine, advance); });
             if (touchJustDown) {
+                lastTouch = now;
                 switch (uiMeshWarnHitTest(*canvas, tp.x, tp.y)) {
                     case MeshWarnHit::YES:
                         Settings::setMeshConsent(true);
@@ -12733,43 +12743,37 @@ void loop() {
         }
         case AppState::MESH_MENU: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiMeshMenuTick(t, now, engine, advance); });
-            if (touchJustDown && Theme::pinnedBackHit(tp.x, tp.y, canvas->width(), canvas->height())) {
-                lastTouch = now;
-                enterSettings();
-                break;
-            }
-            if (touchJustDown) {
-                switch (uiMeshMenuHitTest(*canvas, tp.x, tp.y,
-                                          canvas->width(), canvas->height())) {
-                    case MeshMenuRow::DETECT:   Settings::cycleMeshDetect();   break;
-                    case MeshMenuRow::TRANSMIT: Settings::cycleMeshTransmit(); break;
-                    case MeshMenuRow::MESSAGES:
-                        Settings::toggleMessages();
-                        // The first time they go on, the tutorial runs. It is
-                        // marked seen as it STARTS, so skipping it counts; the
-                        // "?" on the message screen replays it. Not in boring
-                        // mode, which has no Squachy to visit.
+            if (tp.valid) lastTouch = now;
+            const MeshMenuRow row = uiMeshMenuGesture(*canvas, tp.x, tp.y, touchJustDown, tp.valid, touchJustUp);
+            switch (row) {
+                case MeshMenuRow::DETECT:   Settings::cycleMeshDetect();   break;
+                case MeshMenuRow::TRANSMIT: Settings::cycleMeshTransmit(); break;
+                case MeshMenuRow::MESSAGES:
+                    Settings::toggleMessages();
+                    // The first time they go on, the tutorial runs. It is
+                    // marked seen as it STARTS, so skipping it counts; the
+                    // "?" on the message screen replays it. Not in boring
+                    // mode, which has no Squachy to visit.
 #if defined(SQW_SMALL)
-                        // Nor the walkthrough: its cards and arrows are laid
-                        // out for a screen with room for them.
-                        if (!Settings::meshTutorSeen()) Settings::setMeshTutorSeen();
+                    // Nor the walkthrough: its cards and arrows are laid
+                    // out for a screen with room for them.
+                    if (!Settings::meshTutorSeen()) Settings::setMeshTutorSeen();
 #else
-                        if (Settings::messagesOn() && !Settings::meshTutorSeen() &&
-                            !Settings::boringMode()) {
-                            Settings::setMeshTutorSeen();
-                            MeshTutor::start();
-                            enterClear();
-                        }
+                    if (Settings::messagesOn() && !Settings::meshTutorSeen() &&
+                        !Settings::boringMode()) {
+                        Settings::setMeshTutorSeen();
+                        MeshTutor::start();
+                        enterClear();
+                    }
 #endif
-                        break;
-                    case MeshMenuRow::HEADSUP:  Settings::toggleMeshHeadsUp(); break;
-                    case MeshMenuRow::CROWD:    Settings::cycleMeshCrowd();    break;
-                    case MeshMenuRow::SQUAD:    enterSquad(true);              break;
-                    case MeshMenuRow::PHRASE:   enterMeshPhrase();             break;
-                    case MeshMenuRow::NAME:     enterPhone();                  break;
-                    case MeshMenuRow::BACK:     enterSettings();               break;
-                    default: break;
-                }
+                    break;
+                case MeshMenuRow::HEADSUP:  Settings::toggleMeshHeadsUp(); break;
+                case MeshMenuRow::CROWD:    Settings::cycleMeshCrowd();    break;
+                case MeshMenuRow::SQUAD:    enterSquad(true);              break;
+                case MeshMenuRow::PHRASE:   enterMeshPhrase();             break;
+                case MeshMenuRow::NAME:     enterPhone();                  break;
+                case MeshMenuRow::BACK:     enterSettings();               break;
+                default: break;
             }
             break;
         }
@@ -13192,6 +13196,7 @@ void loop() {
             // The wake-tap swallow near the top of loop() clears tp.valid and
             // both edges for the whole gesture, so a touch that only woke the
             // display reaches none of these.
+            if (tp.valid) lastTouch = now;
             if (touchJustDown)    uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::DOWN);
             else if (tp.valid)    uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::MOVE);
             else if (touchJustUp) uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::UP);
