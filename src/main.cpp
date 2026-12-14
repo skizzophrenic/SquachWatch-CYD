@@ -4096,6 +4096,14 @@ static uint32_t s_bootDrawn = 0;
 #endif
 // PSRAM scratch for drawing into the frame: two strips and the bake. Not on
 // the 3.5in, whose frame is half the screen.
+// The buffer the frame draws into right now. Not frame.getPointer(): TFT_eSprite
+// returns the first buffer it allocated, and the async boards (T-Deck, the S3s,
+// the C5s) swap buffers after every push, so half the frames were drawn where
+// the panel never looked and the opening static kept showing through.
+static uint8_t* frameNow() {
+    uint8_t* p = frame.buf();
+    return p ? p : (uint8_t*)frame.getPointer();
+}
 static uint8_t* s_introMem = nullptr;
 static uint8_t* introMem(size_t& len) {
     len = (size_t)frame.width() * frame.height() + (size_t)frame.width() * 64;
@@ -4134,7 +4142,7 @@ static void startBootIntro(int force = 0) {
     size_t len = 0;
     uint8_t* mem = introMem(len);
     if (mem) {
-        UpdScreen::setFrameTarget((uint8_t*)frame.getPointer(), frame.width(), frame.height());
+        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
         s_bootIntro = UpdScreen::beginBoot(tft, mem, len, full, ver);
         s_introDirect = false;
         transitionStart = millis() - TRANSITION_MS;   // no glitch wipe over the intro
@@ -4186,7 +4194,7 @@ static bool updCastTick(uint32_t now) {
 #else
         const char* from = "this version";
 #endif
-        UpdScreen::setFrameTarget((uint8_t*)frame.getPointer(), frame.width(), frame.height());
+        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
         if (!UpdScreen::beginInApp(tft, mem, len, from, OtaWifi::latestVersion())) {
             UpdScreen::setFrameTarget(nullptr, 0, 0);
             introMemFree();
@@ -4199,8 +4207,9 @@ static bool updCastTick(uint32_t now) {
     }
     UpdScreen::set(st == S::DOWNLOADING ? UpdScreen::Moment::DOWN : st == S::VERIFYING ? UpdScreen::Moment::CHECK : UpdScreen::Moment::DONE);
     UpdScreen::progress(OtaWifi::bytesReceived(), OtaWifi::bytesExpected());
-    if (now - s_updCastDrawn >= 50) {   // ~20 frames a second, and a breath for the download
+    {   // every pass, like the intro: the loop pushes (and swaps) every pass
         s_updCastDrawn = now;
+        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());   // the current buffer (async boards swap)
         UpdScreen::drawInApp(now - s_updCastStart);
     }
     return true;
@@ -10826,10 +10835,16 @@ void loop() {
 #if defined(BOOT_SIGNAL)
             if (s_bootIntro) {
                 static uint16_t frames = 0;
-                if (now - s_bootDrawn >= 33) {   // up to ~30 frames a second
+                // Into the frame, it draws on every pass: the loop pushes the
+                // frame on every pass, and the async boards swap buffers each
+                // time, so a pass without a draw shows the buffer before last.
+                if (!s_introDirect || now - s_bootDrawn >= 33) {   // direct: up to ~30 frames a second
                     s_bootDrawn = now;
                     // `now` was read at the top of the loop; the replay can start after it
                     const uint32_t el = (int32_t)(now - bootStart) < 0 ? 0 : now - bootStart;
+                    // The frame swaps buffers after every push on the async
+                    // boards (T-Deck, C5s): draw into the current one.
+                    if (!s_introDirect) UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
                     if (!UpdScreen::drawBoot(el)) introOver = true; else frames++;
                 }
                 bool tapped = false;
