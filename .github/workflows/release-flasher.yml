@@ -280,10 +280,22 @@ jobs:
           retention-days: 7
 
   # Puts the release together from the boards' artifacts: no compiling here.
+  # The Cardputer Zero's Linux app, attached to the release as
+  # squachwatch-cardputer-zero_arm64.deb (the flasher links to it). Not on a
+  # lab run: a lab run makes no release.
+  cardputer-zero:
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true' && needs.preflight.outputs.is_lab != 'true'
+    uses: ./.github/workflows/cardputer-zero.yml
+    with:
+      upload: true
+
   release:
-    needs: [preflight, build, emulator]
+    needs: [preflight, build, emulator, cardputer-zero]
     # Runs when an optional board failed, too; tools/boards.py assemble stops
-    # it if any board that is not optional has no build.
+    # it if any board that is not optional has no build. The Cardputer Zero
+    # app is optional the same way: a failed app build warns, it does not
+    # hold back the firmware.
     if: ${{ !cancelled() && needs.preflight.outputs.skip != 'true' && needs.emulator.result == 'success' }}
     runs-on: ubuntu-latest
     env:
@@ -305,6 +317,20 @@ jobs:
         with:
           pattern: fw-*
           path: fw
+
+      - name: Fetch the Cardputer Zero app
+        if: env.IS_LAB != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: cz-deb
+          path: .
+
+      - name: Warn when the Cardputer Zero app is missing
+        if: env.IS_LAB != 'true'
+        run: |
+          test -s squachwatch-cardputer-zero_arm64.deb ||
+            echo "::warning::No Cardputer Zero app this release: the flasher's download link will fail until the next one."
 
       - name: Assemble the release files
         # Every file each board's manifest flashes, under the name the
@@ -422,13 +448,14 @@ jobs:
             $(python tools/boards.py release-files) \
             $(ls *-firmware.sig 2>/dev/null) \
             $(ls *-updater.sig 2>/dev/null) \
-            $(ls packs/*/*.PAK 2>/dev/null)
+            $(ls packs/*/*.PAK 2>/dev/null) \
+            $(ls squachwatch-cardputer-zero_arm64.deb 2>/dev/null)
 
       - name: What a release would attach (dry run)
         if: inputs.dry_run == true
         run: |
           set -o pipefail
-          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls *-updater.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null); do
+          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls *-updater.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null) $(ls squachwatch-cardputer-zero_arm64.deb 2>/dev/null); do
             test -s "$f" || { echo "::error::$f is missing or empty"; exit 1; }
             ls -l "$f"
           done | tee release-files.txt

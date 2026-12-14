@@ -123,6 +123,12 @@ above):
 
 ## Install on the Cardputer Zero
 
+**No need to build it:** every release has a ready-made package,
+[squachwatch-cardputer-zero_arm64.deb](https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest/download/squachwatch-cardputer-zero_arm64.deb),
+built by GitHub from the release tag. Install it as in A below (its file name
+is that one, not `squachwatch_<version>_arm64.deb`). Remember the USB Wi-Fi
+adapter: without one the app only sees Bluetooth.
+
 Pick **one** of the two ways; the package is the normal one.
 
 ### A. The Debian package (recommended)

@@ -157,7 +157,7 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
-| M5Stack Cardputer Zero | Build it yourself (Linux app) | Not firmware: SquachWatch as a Linux program on the Cardputer Zero (Raspberry Pi CM0), with a USB WiFi adapter in monitor mode, Bluetooth, a Grove GPS and the Cap LoRa-1262. By Bratag-labs. [cardputer-zero/README.md](cardputer-zero/README.md) |
+| M5Stack Cardputer Zero | BETA, Linux app ([download](#cardputer-zero)) | Not firmware: SquachWatch as a Linux program on the Cardputer Zero (Raspberry Pi CM0). **Needs a USB WiFi adapter that supports monitor mode**: the built-in WiFi can't sniff, so without one it only sees Bluetooth. Grove GPS and the Cap LoRa-1262 optional. By Bratag-labs. See [Cardputer Zero](#cardputer-zero) |
 | ZLX-ESP32-2 | Community, test list (?lab=1) | An ESP32-C5 with a 2.8" ST7789 and resistive touch, GPS header, speaker. Scans 5 GHz too. Tested by Alpine74Rocket |
 
 Board builds and their confirmed hardware support are listed in
@@ -178,6 +178,19 @@ what it has ("keyboard", "gps lora"). Not sure? Plug it in and press
 **PLUG IN & FIND MY BOARD**: the flasher reads the chip and picks the board,
 with a sparkle. Then click Connect & Install, done. Leave the page open a moment afterwards: once the board
 reaches its main screen, the page sets its clock and time zone.
+
+### Cardputer Zero
+
+The Cardputer Zero runs Linux, so there is nothing to flash: SquachWatch is an app you install on it, and it opens from the Zero's app menu.
+
+> **You need extra hardware: a USB WiFi adapter that supports monitor mode**, in the Zero's USB-A port. The Zero's own WiFi can't listen in monitor mode, so without the adapter SquachWatch only sees Bluetooth. Tested: the EDUP EP-AX1672 (MediaTek MT7921AU, 2.4 and 5 GHz).
+
+1. Download **[squachwatch-cardputer-zero_arm64.deb](https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest/download/squachwatch-cardputer-zero_arm64.deb)** (also on every [release](https://github.com/skizzophrenic/SquachWatch-CYD/releases), and on [squachwatch.com](https://squachwatch.com/) under LINUX APP).
+2. Put the Zero on your WiFi, plug in the adapter, and copy the file over: `scp squachwatch-cardputer-zero_arm64.deb user@cardputer:` (your Zero's user name and address).
+3. Install it: `ssh -t user@cardputer "sudo apt install ./squachwatch-cardputer-zero_arm64.deb"`
+4. Open **SquachWatch** from the Zero's app menu.
+
+To update, download the new file and install it the same way. Optional: a Grove GPS for wardriving. Everything else (the speaker fix, keys, building it yourself) is in [cardputer-zero/README.md](cardputer-zero/README.md). It is BETA until it has passed the [three checks](docs/FAQ.md#which-board-should-i-buy) on a real Zero.
 
 ## Build
 

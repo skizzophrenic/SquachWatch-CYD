@@ -718,6 +718,11 @@
   .tile-group{margin:12px 0 6px;font-family:'VT323', monospace;font-size:0.95rem;letter-spacing:0.08em;color:var(--vapor-pink)}
   .tile-group.lab{color:var(--vapor-yellow)}
   .lab-warn{margin:0 0 8px;font-size:13px;color:var(--vapor-yellow);opacity:.85}
+  .hw-warn{margin:0 0 12px;padding:10px 12px;border:2px solid var(--vapor-yellow);background:rgba(255,251,150,.08);color:var(--text);font-size:14px;line-height:1.45}
+  .hw-warn strong:first-child{display:block;color:var(--vapor-yellow);letter-spacing:.06em;margin-bottom:4px}
+  .linux-app .linux-what{margin:0 0 10px;font-size:14px}
+  .linux-app a.install-btn{text-align:center;text-decoration:none;box-sizing:border-box}
+  .linux-app code{word-break:break-all;font-size:12px}
   .community-note{margin:0 0 8px;font-size:13px;color:var(--vapor-blue);opacity:.9}
   .tile-owner{font-size:11px;color:var(--vapor-yellow);overflow-wrap:anywhere}
   .normal-toggle{margin:16px 0 4px;padding:7px 12px;background:transparent;color:var(--vapor-blue);border:1px dashed var(--vapor-blue);border-radius:6px;font-family:'VT323', monospace;font-size:1rem;letter-spacing:.06em;cursor:pointer}
@@ -893,6 +898,9 @@
       <option value="./manifest-cardputer-adv.json" data-ocnote="The Cardputer runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 cardputer keyboard battery">M5Stack Cardputer ADV &mdash; keyboard; not the original Cardputer</option>
       <option value="./manifest-tab5.json" data-ocnote="The Tab5 has one build. On its first boot it offers a one-time update for its radio chip: keep it plugged in for that minute." data-keys="m5stack m5 tab5 tablet esp32-p4 p4 battery">M5Stack Tab5 &mdash; 5&quot; ESP32-P4; updates its radio on first boot</option>
       </optgroup>
+      <optgroup label="LINUX APP (NOT FIRMWARE)">
+      <option value="./linux-cardputer-zero" data-linux="cardputer-zero" data-keys="m5stack m5 cardputer zero cm0 raspberry pi linux debian app usb wifi adapter">M5Stack Cardputer Zero &mdash; Linux app, needs a USB WiFi adapter (BETA)</option>
+      </optgroup>
       <optgroup label="WATCHES">
       <option value="./manifest-twatch-s3.json" data-keys="lilygo t-watch twatch watch battery lora gps">LilyGo T-Watch S3 / S3 Plus</option>
       </optgroup>
@@ -915,6 +923,27 @@
       <h3 class="step-title" id="step2"><span class="step-num">2</span> INSTALL</h3>
       <p class="picked" id="pickedLine"></p>
       <p class="board-link" id="boardLinkRow"><button type="button" id="boardLinkBtn">copy a link to this board</button> <span id="boardLinkOut"></span></p>
+    <div class="linux-app" id="linuxPanel" hidden>
+      <div class="hw-warn">
+        <strong>EXTRA HARDWARE NEEDED: A USB WIFI ADAPTER.</strong>
+        The Cardputer Zero's built-in WiFi can't listen in monitor mode, so WiFi detection needs a
+        <strong>USB WiFi adapter that supports monitor mode</strong>, plugged into the Zero's USB-A port.
+        Tested: EDUP EP-AX1672 (MediaTek MT7921AU, 2.4 + 5 GHz). Without one, SquachWatch still runs,
+        but it only sees Bluetooth.
+      </div>
+      <p class="linux-what">Nothing to flash here: on the Zero, SquachWatch is an app that runs on its own Linux, from its app menu.</p>
+      <a class="install-btn" id="linuxDl" href="https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest/download/squachwatch-cardputer-zero_arm64.deb">[ DOWNLOAD FOR CARDPUTER ZERO ]</a>
+      <ol class="steps">
+        <li>Put the Zero on your WiFi (it has SSH on out of the box) and plug in the USB WiFi adapter.</li>
+        <li>Copy the file over, from this computer:<br><code>scp squachwatch-cardputer-zero_arm64.deb user@cardputer:</code></li>
+        <li>Install it:<br><code>ssh -t user@cardputer "sudo apt install ./squachwatch-cardputer-zero_arm64.deb"</code></li>
+        <li>Open <strong>SquachWatch</strong> from the Zero's app menu.</li>
+      </ol>
+      <p class="browser-note">Use your Zero's own user name and address in place of <code>user@cardputer</code>.
+        To update, download the new file and install it the same way. Optional: a GPS module on the Grove port, for wardriving.
+        Full guide: <a href="https://github.com/skizzophrenic/SquachWatch-CYD/tree/master/cardputer-zero#readme" target="_blank" rel="noopener">cardputer-zero/README.md</a>.</p>
+    </div>
+    <div id="fwInstall">
     <esp-web-install-button id="installBtn" manifest="./manifest-cyd-std-next.json">
       <button slot="activate" class="install-btn">[ CONNECT &amp; INSTALL ]</button>
       <span slot="unsupported" class="unsupported">
@@ -946,9 +975,10 @@
       </span>
     </label>
       </details>
+    </div>
     </section>
 
-    <section class="step" aria-labelledby="step3">
+    <section class="step" id="step3Sec" aria-labelledby="step3">
       <h3 class="step-title" id="step3"><span class="step-num">3</span> AFTER INSTALLING</h3>
     <div class="identify-row">
       <button id="clockBtn" class="identify-btn">[ SET TIME &amp; ZONE ]</button>
@@ -1913,6 +1943,20 @@
 
     function applySelection(announce) {
       var opt = select.options[select.selectedIndex];
+      // A Linux app (the Cardputer Zero) is downloaded, not flashed: the
+      // download panel takes the install step's place, and the board tools
+      // in step 3 (they talk to firmware over USB) go away.
+      var isLinux = !!opt.dataset.linux;
+      var lp = document.getElementById('linuxPanel'), fw = document.getElementById('fwInstall'),
+          s3 = document.getElementById('step3Sec');
+      if (lp) lp.hidden = !isLinux;
+      if (fw) fw.hidden = isLinux;
+      if (s3) s3.hidden = isLinux;
+      if (isLinux) {
+        if (note) note.hidden = true;
+        if (announce === 'board') say('The Zero needs a USB WiFi adapter that does monitor mode, or it only sees Bluetooth.', 9000);
+        return;
+      }
       var fast = opt.dataset.fast;
       // A new board (or the page opening) puts the box back to that board's
       // own default: on for the usual ST7789 2.8", which almost always takes
@@ -3054,7 +3098,7 @@
       if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
       // A board with two USB ports behind one plug says which to pick
       // (data-port), right above the button that asks.
-      picked.textContent = o ? ('Installing for: ' + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
+      picked.textContent = o ? ((o.dataset.linux ? 'Downloading for: ' : 'Installing for: ') + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
                                 (o.dataset.port ? ' — ' + o.dataset.port : '')) : '';
     }
   }

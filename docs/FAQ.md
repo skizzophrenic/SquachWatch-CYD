@@ -86,6 +86,8 @@ On first boot it'll walk you through a touch calibration, a colour check and a q
 
 Want to build from source instead? Grab [PlatformIO](https://platformio.org/) and follow [BUILD.md](BUILD.md).
 
+**Got a Cardputer Zero?** It isn't flashed: SquachWatch is a Linux app on it. Pick **M5Stack Cardputer Zero** on the flasher (under LINUX APP) to download it, then copy it over and `sudo apt install` it, as the page shows. **It needs a USB WiFi adapter that supports monitor mode** plugged into the Zero; the Zero's own WiFi can't do it, so without one SquachWatch only sees Bluetooth. Steps in the [README](../README.md#cardputer-zero).
+
 ## How do I update it?
 
 Go to **Settings > SYSTEM > UPDATE FIRMWARE**. The screen shows the version you're running and offers:
