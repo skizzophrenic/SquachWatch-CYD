@@ -3337,7 +3337,11 @@ static const char* const SCAN_FOUND_LINES[] = {
 // one place someone learns there's no compass, just a strength meter
 // you sweep by hand.
 static const char* const HUNT_STARTED_LINE =
+#if defined(SQW_SMALL)
+    "Hold still to zero. Turn slowly to compare signal.";
+#else
     "No compass. Turn your body -- weaker means it's behind you.";
+#endif
 static const char* const HUNT_FIRST_SIGNAL_LINES[] = {
     "Oh, there it is!",
     "Got a read. Start walking.",

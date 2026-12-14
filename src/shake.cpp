@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "bmi270_config.h"
+#include "hunt_turn.h"
 
 namespace Shake {
 namespace {
@@ -210,6 +211,39 @@ bool begin() {
     Serial.printf("[imu] BMI270 %s (config %s, status 0x%02X)\n",
                   s_ok ? "ready: shake and tap are on" : "NOT ready", up ? "sent" : "FAILED", st);
     return s_ok;
+}
+
+static HuntTurn turn;
+static bool hunting, gyroOn;
+static uint32_t enabledAt, readAt, validAt;
+
+void huntPoll(bool active, uint32_t now) {
+    if (!s_ok) return;
+    if (active != hunting) {
+        hunting = active;
+        turn = HuntTurn{};
+        if (!active) { wr(REG_PWR_CTRL, 0x04); gyroOn = false; return; }
+        // 100 Hz performance mode, +/-500 deg/s. FIFO remains accel-only.
+        gyroOn = wr(0x42, 0xE8) && wr(0x43, 0x02) && wr(REG_PWR_CTRL, 0x06);
+        enabledAt = readAt = validAt = now;
+    }
+    if (!gyroOn || now - enabledAt < 100 || now - readAt < 10) return;
+    readAt = now;
+    uint8_t data[12];
+    if (!rdN(0x0C, data, sizeof(data))) return;
+    float accel[3], gyro[3];
+    for (int i = 0; i < 3; ++i) {
+        const int j = 2*i;
+        accel[i] = (int16_t)(data[j] | data[j+1]<<8) / LSB_PER_G;
+        gyro[i] = (int16_t)(data[j+6] | data[j+7]<<8) / 65.536f;
+    }
+    validAt = now;
+    turn.feed(now, accel, gyro);
+}
+
+int huntDegrees() {
+    if (!gyroOn || readAt - validAt > 350) return -2;
+    return turn.ready() ? turn.turnDegrees() : -1;
 }
 
 bool present() { return s_ok; }
