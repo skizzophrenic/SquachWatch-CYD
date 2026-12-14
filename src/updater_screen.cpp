@@ -23,14 +23,77 @@ using UpdArt::PICS;
 using UpdArt::Pic;
 
 TFT_eSPI* s_tft = nullptr;
-int W = 320, H = 240;
-float K = 1.0f;                       // 1 on a 320x240 panel, 1.5 on 480x320
+// The picture is composed W x H and placed at OX, OY on a PW x PH panel. It is
+// the whole panel on everything from 240x135 up to 480x320; wider panels (the
+// CrowPanel 7, the Tab5) cap W at UPD_MAXW, and a portrait panel draws a
+// landscape band across its middle. K scales every distance: 1 on 320x240,
+// 1.5 on 480x320, under 1 on the watches and sticks.
+#ifndef UPD_MAXW
+#if defined(TAB5)
+#define UPD_MAXW 1280
+#elif defined(CROWPANEL7)
+#define UPD_MAXW 800
+#else
+#define UPD_MAXW 480
+#endif
+#endif
+int W = 320, H = 240, PW = 320, PH = 240, OX = 0, OY = 0;
+float K = 1.0f;
+int s_big = 1;                        // the 6x8 font's scale for the tape machine's bits
+void fit(int pw, int ph) {
+    PW = pw; PH = ph;
+    W = pw > UPD_MAXW ? UPD_MAXW : pw;
+    H = ph;
+    if (H > W) H = W * 3 / 4;                              // portrait: a landscape band
+    OX = (PW - W) / 2; OY = (PH - H) / 2;
+    K = W / 320.0f < H / 213.0f ? W / 320.0f : H / 213.0f;
+    s_big = K >= 3.2f ? 4 : K >= 2.2f ? 3 : K > 1.0f ? 2 : 1;
+}
+// Where a finished strip goes. Most boards: TFT_eSPI's DMA push. The boards
+// that draw through a framebuffer of their own (setPusher) give a function.
+PushFn s_push = nullptr;
+WaitFn s_wait = nullptr;
+// Frame mode (setFrameTarget): strips go into the app's own 8-bit frame
+// (RRRGGGBB, TFT_eSPI's 8-bit sprite) and the board's usual push sends it.
+uint8_t* s_fb = nullptr;
+int      s_fbW = 0, s_fbH = 0;
+void toFrame(int x, int y, int w, int h, uint16_t* p) {
+    for (int r = 0; r < h; r++) {
+        const int yy = y + r;
+        if (yy < 0 || yy >= s_fbH) continue;
+        const uint16_t* s = p + (size_t)r * w;
+#if defined(SQUACHSIM_PSRAM)
+        // the emulator's sprites keep 16-bit pixels whatever their depth:
+        // the same RGB332 rounding, stored the emulator's way
+        uint16_t* d = (uint16_t*)s_fb + (size_t)yy * s_fbW + x;
+        for (int i = 0; i < w; i++) if (x + i >= 0 && x + i < s_fbW) d[i] = s[i] & 0xE71C;
+#else
+        uint8_t* d = s_fb + (size_t)yy * s_fbW + x;
+        for (int i = 0; i < w; i++) {
+            if (x + i < 0 || x + i >= s_fbW) continue;
+            const uint16_t c = s[i];
+            d[i] = (uint8_t)(((c >> 8) & 0xE0) | ((c >> 6) & 0x1C) | ((c >> 3) & 0x03));
+        }
+#endif
+    }
+}
 
 volatile Moment   s_m      = Moment::JOIN;
 volatile uint32_t s_got    = 0, s_total = 0, s_retryAt = 0;
 char s_why[40] = "";
 char s_from[24] = "", s_to[24] = "";
 
+// The ESP32-P4 boards' TFT_eSPI has no DMA, and their panels never take the
+// direct path anyway (the Tab5 draws into the frame): plain pushes there.
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+#define DMA_PUSH(x, y, w, h, p) s_tft->pushImage(x, y, w, h, p)
+#define DMA_WAIT()              do {} while (0)
+#define DMA_INIT(t)             do {} while (0)
+#else
+#define DMA_PUSH(x, y, w, h, p) s_tft->pushImageDMA(x, y, w, h, p)
+#define DMA_WAIT()              s_tft->dmaWait()
+#define DMA_INIT(t)             (t).initDMA()
+#endif
 constexpr int SH = 16;                // rows per strip
 // Two strips: one is sent to the panel while the other is drawn. The updater
 // gets them from the heap; the boot intro borrows them, and the bake, out of the
@@ -74,6 +137,30 @@ IRAM_ATTR double rnd(double n) {
 // ---- drawing into the strip --------------------------------------------------------
 
 int s_y0 = 0;   // the strip's first row on the panel
+void pushRows(int y, int rows) {
+    if (s_push) s_push(OX, OY + y, W, rows, s_buf);
+    else        DMA_PUSH(OX, OY + y, W, rows, s_buf);
+}
+void waitPush() {
+    if (!s_push)     DMA_WAIT();
+    else if (s_wait) s_wait();
+}
+// Black around a picture smaller than its panel, once: strips of zeros.
+void clearBorders(uint16_t* z) {
+    if (OX == 0 && OY == 0) return;
+    memset(z, 0, (size_t)W * SH * 2);
+    if (!s_push) s_tft->startWrite();
+    for (int y = 0; y < PH; y += SH) {
+        const int rows = PH - y < SH ? PH - y : SH;
+        for (int x = 0; x < PW; x += W) {
+            const int w = PW - x < W ? PW - x : W;
+            if (y >= OY && y + rows <= OY + H && x == OX) continue;   // the picture's own rows
+            if (s_push) s_push(x, y, w, rows, z);
+            else { DMA_PUSH(x, y, w, rows, z); DMA_WAIT(); }
+        }
+    }
+    if (!s_push) s_tft->endWrite();
+}
 uint32_t s_tBg, s_tSq, s_tTxt, s_tTape, s_tWait;   // where a frame's time goes (us)
 IRAM_ATTR void px(int x, int y, uint16_t c) {
     if (x < 0 || x >= W || y < s_y0 || y >= s_y0 + SH || y >= H) return;
@@ -179,7 +266,7 @@ uint8_t* s_bakeM = nullptr;                    // the mouth-open rows, s_bw x s_
 int s_bw = 0, s_bh = 0, s_bCap = 0, s_mY0 = 0, s_mRows = 0, s_mCap = 0;
 int s_kPid = -1, s_kGhost = 0; float s_kS = 0; bool s_kMirror = false;
 uint16_t s_pal[32];                            // his colours, copied into RAM
-uint16_t s_rib[480 + 128];                     // one row of the panel, long enough to slide
+uint16_t s_rib[UPD_MAXW + 128];                     // one row of the panel, long enough to slide
 
 // ---- unpacking a picture row ----------------------------------------------------------
 
@@ -192,7 +279,7 @@ void unpack(const Pic& p, int y, uint8_t* out) {
 
 // Scale one source row to screen columns, then lay the copies around it.
 void bakeRow(const Pic& p, const uint8_t* src, int span, float inv, bool mirror, int fr, int gdx, uint8_t* out) {
-    static uint8_t main_[480 + 2 * BPAD];
+    static uint8_t main_[UPD_MAXW + 2 * BPAD];
     memset(main_, 0, s_bw);
     const int32_t step = (int32_t)(inv * 65536);
     int32_t acc = 0;
@@ -422,7 +509,7 @@ void frame(uint32_t ms) {
         wrapRows(part, W - (int)(24 * K), subSz, [&](int i, const char* r) { if (nSub < 4) snprintf(subRows[nSub++], 72, "%s", r); });
     }
 
-    s_tft->startWrite();
+    if (!s_push) s_tft->startWrite();
     int which = 0;
     for (s_y0 = 0; s_y0 < H; s_y0 += SH) {
         const int rows = min(SH, H - s_y0);
@@ -479,25 +566,29 @@ void frame(uint32_t ms) {
 
         // 4. the strip along the bottom
         {
-            const int big = K > 1 ? 2 : 1;
+            const int big = s_big;
             fill(0, ly, W, lowerH, BLACK);
             fill(0, ly, W, (int)(2 * K), VPINK);
             const char* L1 = m == Moment::JOIN ? "WE INTERRUPT THIS SQUACHWATCH" : m == Moment::CHECK ? "VERIFYING TRANSMISSION" : m == Moment::DONE ? "WE NOW RETURN YOU TO"
                            : m == Moment::RETRY ? "PLEASE STAND BY" : m == Moment::BACK ? "SIGNAL LOST"
                            : m == Moment::LIVE ? "SQUACHWATCH LIVE" : "UPDATE IN PROGRESS";
+            const int sm = big > 1 ? big - 1 : 1;          // the small lines grow with the panel too
+            const bool lgN = K >= 2.2f;                      // and the number takes the big Bangers
             text((int)(8 * K), ly + (int)(7 * K), L1, YELLOW, big);
             if (m == Moment::LIVE) {
-                text((int)(8 * K), ly + (int)(21 * K), s_liveLine, GREY, 1);
-                text((int)(8 * K), ly + (int)(33 * K), "DON'T TOUCH THAT DIAL", (ptm / 600) % 2 ? GREY : WHITE, 1);
+                text((int)(8 * K), ly + (int)(21 * K), s_liveLine, GREY, sm);
+                text((int)(8 * K), ly + (int)(33 * K), "DON'T TOUCH THAT DIAL", (ptm / 600) % 2 ? GREY : WHITE, sm);
                 char nb[8]; snprintf(nb, sizeof nb, "%d", s_liveBig);
-                bangers(W - (int)(12 * K) - bw(nb, false), ly + (int)(10 * K), nb, false, VPINK);
+                bangers(W - (int)(12 * K) - bw(nb, lgN), ly + (int)(10 * K), nb, lgN, VPINK);
             } else if (m == Moment::DOWN) {
-                const int bx = (int)(8 * K), bwid = W - (int)(70 * K), by = ly + (int)(21 * K), bh = (int)(9 * K), n = 20, lit = n * pct / 100;
+                // the bar stops short of where "100%" would start, on every panel
+                const int bx = (int)(8 * K), bwid = W - bx - (int)(12 * K) - bw("100%", lgN) - (int)(8 * K),
+                          by = ly + (int)(21 * K), bh = (int)(9 * K), n = 20, lit = n * pct / 100;
                 const float cw = (bwid - (n - 1) * 2) / (float)n;
                 for (int i = 0; i < n; i++) fill((int)lroundf(bx + i * (cw + 2)), by, (int)ceilf(cw), bh, i < lit ? CYAN : DGREY);
                 char p[8]; snprintf(p, sizeof p, "%d%%", pct);
-                bangers(W - (int)(58 * K), ly + (int)(10 * K), p, false, VPINK);
-                text((int)(8 * K), ly + (int)(33 * K), "DON'T TOUCH THAT DIAL", (ptm / 600) % 2 ? GREY : WHITE, 1);
+                bangers(W - (int)(12 * K) - bw(p, lgN), ly + (int)(10 * K), p, lgN, VPINK);
+                text((int)(8 * K), ly + (int)(33 * K), "DON'T TOUCH THAT DIAL", (ptm / 600) % 2 ? GREY : WHITE, sm);
             } else {
                 char L2[96];
                 if (m == Moment::JOIN) snprintf(L2, sizeof L2, "joining wifi...");
@@ -505,7 +596,7 @@ void frame(uint32_t ms) {
                 else if (m == Moment::DONE) snprintf(L2, sizeof L2, "YOUR REGULARLY SCHEDULED SQUACHWATCH");
                 else if (m == Moment::RETRY) snprintf(L2, sizeof L2, "%s - again in %d s", s_why, retrySecs);
                 else snprintf(L2, sizeof L2, "%s. %s is coming back", s_why, s_from);
-                wrapRows(L2, W - (int)(16 * K), 1, [&](int i, const char* r) { text((int)(8 * K), ly + (int)(21 * K) + i * 10, r, GREY, 1); });
+                wrapRows(L2, W - (int)(16 * K), sm, [&](int i, const char* r) { text((int)(8 * K), ly + (int)(21 * K) + i * 10 * sm, r, GREY, sm); });
             }
             if (m == Moment::RETRY) { char c[6]; snprintf(c, sizeof c, "%d", retrySecs); bangersFX(W - (int)(34 * K), (int)(H * 0.22), c, true, WHITE, BLACK, BLACK); }
         }
@@ -525,8 +616,8 @@ void frame(uint32_t ms) {
 
         // 6. the tape machine's own bits
         {
-            const int big = K > 1 ? 2 : 1;
-            text(8, 6, paused ? "PAUSE ||" : rew ? "<< REW" : "CH 3", WHITE, big);
+            const int big = s_big;
+            text(8, 6, paused ? "PAUSE ||" : rew ? "<< REW" : "CH 1337", WHITE, big);
             if ((ms / 500) % 2 == 0) circ(W - 8 - tw("REC", big) - (int)(8 * K), (int)(9 * K), (int)(3 * K), RED);
             textR(W - 8, 6, "REC", WHITE, big);
             textR(W - 8, ly - (int)(12 * K), "NOV.22 1987", WHITE, big);
@@ -535,12 +626,12 @@ void frame(uint32_t ms) {
         }
         s_tTape += micros() - tq;
     push:
-        { const uint32_t tw0 = micros(); s_tft->dmaWait(); s_tWait += micros() - tw0; }                          // the other buffer is free again
-        s_tft->pushImageDMA(0, s_y0, W, rows, s_buf);
+        { const uint32_t tw0 = micros(); waitPush(); s_tWait += micros() - tw0; }                          // the other buffer is free again
+        pushRows(s_y0, rows);
         which ^= 1;
     }
-    s_tft->dmaWait();
-    s_tft->endWrite();
+    waitPush();
+    if (!s_push) s_tft->endWrite();
 }
 
 void task(void*) {
@@ -564,18 +655,18 @@ void task(void*) {
 
 void begin(TFT_eSPI& tft, const char* from, const char* to) {
     s_tft = &tft;
-    W = tft.width(); H = tft.height();
-    if (W > 480) W = 480;
-    K = W >= 480 ? 1.5f : 1.0f;
+    fit(tft.width(), tft.height());
     snprintf(s_from, sizeof s_from, "%s", from ? from : "");
     snprintf(s_to, sizeof s_to, "%s", to ? to : "");
 #if defined(SQW_UPDATER)
     memcpy(s_glcdRam, UpdArt::GLCD, sizeof s_glcdRam);
 #endif
     for (int i = 0; i < 32; i++) s_pal[i] = i < (int)(sizeof UpdArt::PAL / 2) ? UpdArt::PAL[i] : 0;
-    for (auto& b : s_bufs) b = (uint16_t*)heap_caps_malloc(W * SH * 2, MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+    // DMA-capable for TFT_eSPI's push; anywhere for a board's own pusher.
+    for (auto& b : s_bufs) b = (uint16_t*)heap_caps_malloc(W * SH * 2, s_push ? MALLOC_CAP_8BIT : (MALLOC_CAP_DMA | MALLOC_CAP_8BIT));
     tft.setSwapBytes(true);
-    tft.initDMA();
+    if (!s_push) DMA_INIT(tft);
+    clearBorders(s_bufs[0]);
     // Core 1: core 0 carries the WiFi, and the download must not wait on pictures.
     xTaskCreatePinnedToCore(task, "updscreen", 6144, nullptr, 1, nullptr, 1);
 }
@@ -584,6 +675,40 @@ void set(Moment m, const char* why) {
     s_m = m;
 }
 void progress(uint32_t got, uint32_t total) { s_total = total; s_got = got; }
+void setPusher(PushFn push, WaitFn wait) { s_push = push; s_wait = wait; s_fb = nullptr; }
+#if defined(BOOT_SIGNAL) && !defined(SQW_UPDATER)
+void setFrameTarget(uint8_t* fb, int fw, int fh) {
+    s_fb = fb; s_fbW = fw; s_fbH = fh;
+    s_push = fb ? toFrame : nullptr; s_wait = nullptr;
+}
+// The same broadcast inside SquachWatch, for the boards whose own update is
+// downloaded by SquachWatch itself (everything but the updater-layout CYDs):
+// drawn from the loop into the frame (setFrameTarget first), no task.
+bool beginInApp(TFT_eSPI& tft, uint8_t* lend, size_t len, const char* from, const char* to) {
+    s_tft = &tft;
+    fit(s_fb ? s_fbW : tft.width(), s_fb ? s_fbH : tft.height());
+    const size_t strip = (size_t)W * SH * 2;
+    if (!lend || len < 2 * strip + 16 * 1024) return false;
+    s_bufs[0] = (uint16_t*)lend;
+    s_bufs[1] = (uint16_t*)(lend + strip);
+    s_scratch = lend + 2 * strip;
+    s_scratchLen = len - 2 * strip;
+    s_kPid = -1;
+    snprintf(s_from, sizeof s_from, "%s", from ? from : "");
+    snprintf(s_to, sizeof s_to, "%s", to ? to : "");
+    for (int i = 0; i < 32; i++) s_pal[i] = i < (int)(sizeof UpdArt::PAL / 2) ? UpdArt::PAL[i] : 0;
+    s_m = Moment::JOIN; s_got = s_total = 0;
+    if (!s_push) { tft.setSwapBytes(true); DMA_INIT(tft); }
+    clearBorders(s_bufs[0]);
+    return true;
+}
+void drawInApp(uint32_t ms) { if (s_bufs[0]) frame(ms); }
+void endInApp() {
+    if (s_tft && !s_push) waitPush();
+    s_bufs[0] = s_bufs[1] = nullptr;
+    s_scratch = nullptr; s_scratchLen = 0; s_bake = nullptr; s_kPid = -1;
+}
+#endif
 void retryAt(uint32_t when) { s_retryAt = when; }
 
 #if defined(BOOT_SIGNAL) && !defined(SQW_UPDATER)   // the boot intro: SquachWatch only, never the updater
@@ -757,13 +882,13 @@ void himRows(int rows, int X, int Y, bool talk) {
 
 void bootFrame(uint32_t ms) {
     const float k = K;
-    const int big = K > 1 ? 2 : 1;
+    const int big = s_big;
     // which scene, and how far into it
     uint32_t at = ms, st = 0; int si = 0;
     for (; si < s_recN; si++) { if (at < s_rec[si].ms) break; at -= s_rec[si].ms; st += s_rec[si].ms; }
     if (si >= s_recN) { si = s_recN - 1; at = s_rec[si].ms; }
     const Scene& sc = s_rec[si];
-    const float prog = min(1.0f, ms / (float)max(1u, s_recTotal - s_recHome));
+    const float prog = min(1.0f, ms / (float)max((uint32_t)1, (uint32_t)(s_recTotal - s_recHome)));
     // what he is saying, from when; where the run of card scenes began
     const char* line = nullptr; uint32_t lineAt = 0, cardAt = st;
     { uint32_t s0 = 0;
@@ -870,7 +995,7 @@ void bootFrame(uint32_t ms) {
         }
     }
 
-    s_tft->startWrite();
+    if (!s_push) s_tft->startWrite();
     int which = 0;
     for (s_y0 = 0; s_y0 < H; s_y0 += SH) {
         const int rows = min(SH, H - s_y0);
@@ -981,12 +1106,12 @@ void bootFrame(uint32_t ms) {
             const char* dt = "NOV.22 1987";
             fill(W - 11 - tw(dt, big), y - 2, tw(dt, big) + 6, h, BLACK); textR(W - 8, y, dt, WHITE, big);
         }
-        s_tft->dmaWait();
-        s_tft->pushImageDMA(0, s_y0, W, rows, s_buf);
+        waitPush();
+        pushRows(s_y0, rows);
         which ^= 1;
     }
-    s_tft->dmaWait();
-    s_tft->endWrite();
+    waitPush();
+    if (!s_push) s_tft->endWrite();
 }
 
 void stutter(const char* s, char* out, size_t cap) {
@@ -999,9 +1124,7 @@ void stutter(const char* s, char* out, size_t cap) {
 
 bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* version) {
     s_tft = &tft;
-    W = tft.width(); H = tft.height();
-    if (W > 480) W = 480;
-    K = W >= 480 ? 1.5f : 1.0f;
+    fit(tft.width(), tft.height());
     const size_t strip = (size_t)W * SH * 2;
     if (!lend || len < 2 * strip + 16 * 1024) return false;
     s_bufs[0] = (uint16_t*)lend;
@@ -1024,7 +1147,13 @@ bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* 
     wordExtent("SQUACHWATCH", false, s_mdTop, s_mdBot);
     wordExtent("SQUACHWATCH", true, s_lgTop, s_lgBot);
     s_bootOn = true;
-    tft.initDMA();
+    if (!s_push) DMA_INIT(tft);
+    {   // black around the picture, with the panel's own byte order
+        const bool swap = tft.getSwapBytes();
+        tft.setSwapBytes(true);
+        clearBorders(s_bufs[0]);
+        tft.setSwapBytes(swap);
+    }
     return true;
 }
 bool drawBoot(uint32_t ms) {
@@ -1036,7 +1165,7 @@ bool drawBoot(uint32_t ms) {
     return true;
 }
 void endBoot() {
-    if (s_tft) s_tft->dmaWait();
+    if (s_tft) waitPush();
     s_bootOn = false;
     s_bufs[0] = s_bufs[1] = nullptr;
     s_scratch = nullptr; s_scratchLen = 0; s_bake = nullptr; s_kPid = -1;

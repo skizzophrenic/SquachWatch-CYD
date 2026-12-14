@@ -15,6 +15,23 @@ namespace UpdScreen {
 enum class Moment : uint8_t { JOIN, DOWN, CHECK, DONE, RETRY, BACK, LIVE };
 
 // Starts the screen. `from` and `to` are the versions it shows.
+// A board that does not draw through TFT_eSPI's SPI bus (the CrowPanel 7,
+// the Tab5, the QSPI boards) gives its own way to put a block of RGB565
+// pixels on the panel, before begin()/beginBoot(). Pixels arrive in the
+// order setSwapBytes(true) expects: native 16-bit values.
+using PushFn = void (*)(int x, int y, int w, int h, uint16_t* px);
+using WaitFn = void (*)();
+void setPusher(PushFn push, WaitFn wait = nullptr);
+#if defined(BOOT_SIGNAL) && !defined(SQW_UPDATER)
+// Draw into the app's own 8-bit frame instead (fb = frame.getPointer(), its
+// width and height), for the board's usual push to send. nullptr: direct.
+void setFrameTarget(uint8_t* fb, int fw, int fh);
+// The broadcast inside SquachWatch while it downloads its own update: lend
+// it a buffer (2 strips + 16 KB at least), then drawInApp() from the loop.
+bool beginInApp(TFT_eSPI& tft, uint8_t* lend, size_t len, const char* from, const char* to);
+void drawInApp(uint32_t ms);
+void endInApp();
+#endif
 void begin(TFT_eSPI& tft, const char* from, const char* to);
 // What is happening now. `why` is the short reason for RETRY and BACK.
 void set(Moment m, const char* why = nullptr);

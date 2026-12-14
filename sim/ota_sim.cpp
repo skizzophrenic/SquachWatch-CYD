@@ -229,6 +229,7 @@ void connectSaved() { connect("SquachNet", "", false); }
 const char* network()       { return s_net; }
 const char* latestVersion() { return "v1.7.2"; }
 bool        upToDate()      { return false; }
+bool        moving()        { return false; }   // the emulator is never on the old two-slot layout
 void        install()       { if (s_state == State::READY) { s_state = State::DOWNLOADING; s_t0 = millis(); } }
 bool        canTryAgain()   { return s_state == State::FAILED; }
 void        tryAgain()      { rescan(); }

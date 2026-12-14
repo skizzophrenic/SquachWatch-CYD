@@ -15,5 +15,6 @@
 // emulator reads like one printed off a board.
 #define MALLOC_CAP_INTERNAL (1 << 11)
 inline void* heap_caps_calloc(size_t n, size_t size, uint32_t) { return calloc(n, size); }
+inline void* heap_caps_malloc(size_t size, uint32_t) { return malloc(size); }
 inline size_t heap_caps_get_largest_free_block(uint32_t) { return 110 * 1024; }
 inline size_t heap_caps_get_free_size(uint32_t) { return 180 * 1024; }

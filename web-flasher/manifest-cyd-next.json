@@ -1,5 +1,5 @@
 {
-  "name": "SquachWatch-CYD (2.8\" CYD, next layout + boot intro)",
+  "name": "SquachWatch-CYD (2.8\" CYD, 80MHz)",
   "version": "0.0.0",
   "funding_url": "https://talkingsasquach.com",
   "new_install_prompt_erase": true,

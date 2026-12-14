@@ -182,6 +182,16 @@ Fail commit(const char* ssid, const char* pass, const char* version) {
 
     // Map A: the updater must find its orders the first time it runs.
     if (s_mapA && !OtaCore::writeUpdaterRequest(ssid, pass, version)) { free(tbl); return Fail::WRITE_ERROR; }
+    // Map B: SquachWatch stays in app0, but under the new map a blank boot
+    // record means "start the factory program", the updater. A board that
+    // has only ever been installed over USB has a blank one. So point it at
+    // app0 now, while the old map is still the one in place: app0 is ota_0
+    // in both maps, and a power cut here leaves a board that boots app0
+    // under either.
+    if (!s_mapA) {
+        const esp_partition_t* run = esp_ota_get_running_partition();
+        if (!run || esp_ota_set_boot_partition(run) != ESP_OK) { free(tbl); return Fail::WRITE_ERROR; }
+    }
 
     s_phase = Phase::MAP;
     delay(400);   // the DO NOT UNPLUG screen is up before anything happens

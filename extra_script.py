@@ -32,6 +32,37 @@ env.Append(BUILD_FLAGS=['-DFIRMWARE_VERSION=\\"%s\\"' % get_version()])
 # rather than installed as a white screen. See include/ota_ble.h.
 env.Append(BUILD_FLAGS=['-DSQW_ENV=\\"%s\\"' % env["PIOENV"]])
 
+# The WiFi move (include/ota_move.h). A classic board's two-slot build moves
+# itself onto the updater layout during a WiFi update when that board has a
+# new-layout twin: [env:<name>-next] in platformio.ini (the 2.8in ST7789's
+# is cyd-next, from before the others, so the plain 40 MHz cyd's is
+# cyd-std-next). The twin is the build it installs.
+# Not in the twin itself, nor in the updater.
+_MOVE_TWIN = {"cyd-fast": "cyd-next", "cyd": "cyd-std-next"}
+def _move_target():
+    me = env["PIOENV"]
+    if os.environ.get("SQW_UPDATER", "").strip() == "1": return None
+    cfg = env.GetProjectConfig()
+    part = cfg.get("env:" + me, "board_build.partitions", "")
+    if os.path.basename(str(part)) != "partitions_ota.csv": return None
+    twin = _MOVE_TWIN.get(me, me + "-next")
+    return twin if cfg.has_section("env:" + twin) else None
+_mt = _move_target()
+if _mt:
+    env.Append(BUILD_FLAGS=['-DSQW_MOVE_TO=\\"%s\\"' % _mt])
+    print("WiFi move: this build moves the board to %s" % _mt)
+
+# The Cold Open boot intro and the broadcast update screen (BOOT_SIGNAL,
+# updater_screen.cpp) are in every SquachWatch build except the old classic
+# two-slot table, which has no room for the art (its twin has them), and the
+# updater itself (which draws the broadcast its own way).
+def _old_classic():
+    part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
+    return os.path.basename(str(part)) == "partitions_ota.csv"
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and not _old_classic() \
+        and not any("BOOT_SIGNAL" in str(f) for f in env.get("BUILD_FLAGS", [])):
+    env.Append(BUILD_FLAGS=["-DBOOT_SIGNAL=1"])
+
 # C++ exceptions off, for everything this build compiles: our code, the
 # Arduino core and the libraries built from source. The framework turns them
 # on, and that keeps an unwind table for every function so a throw can find

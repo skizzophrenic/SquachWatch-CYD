@@ -342,6 +342,14 @@ jobs:
             python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
               --env "$v" --bin "$v-firmware.bin" --out "$v-firmware.sig"
           done
+          # The updater of each updater-layout board, signed for "<env>:updater":
+          # a classic board's two-slot build downloads it to move itself onto
+          # that layout over WiFi (include/ota_move.h), and refuses anything
+          # signed for a SquachWatch image or for another board.
+          for v in $(python tools/boards.py list --present fw --updater); do
+            python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
+              --env "$v:updater" --bin "$v-updater.bin" --out "$v-updater.sig"
+          done
           # Every board that built, the C5s and the Tab5 included: they were
           # left out until v1.46.0, and a C5 found its update but no signature
           # beside it, so every WiFi update stopped on HTTP 404 (#121).
@@ -413,13 +421,14 @@ jobs:
             --notes-file ".github/release-notes/${{ env.TAG }}.md" \
             $(python tools/boards.py release-files) \
             $(ls *-firmware.sig 2>/dev/null) \
+            $(ls *-updater.sig 2>/dev/null) \
             $(ls packs/*/*.PAK 2>/dev/null)
 
       - name: What a release would attach (dry run)
         if: inputs.dry_run == true
         run: |
           set -o pipefail
-          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null); do
+          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls *-updater.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null); do
             test -s "$f" || { echo "::error::$f is missing or empty"; exit 1; }
             ls -l "$f"
           done | tee release-files.txt
@@ -492,7 +501,8 @@ jobs:
             # below for want of it (2026-11-28).
             gh release download "$LATEST" -D _site --clobber \
               -p '*-firmware.bin' -p 'manifest-*.json' -p 'esp32-*.bin' -p 'esp32s3-*.bin' -p 'esp32c5-*.bin' \
-              -p '*-partitions.bin' -p '*-bootloader.bin' -p '*-firmware.sig' -p '*-boot_app0.bin' || true
+              -p '*-partitions.bin' -p '*-bootloader.bin' -p '*-firmware.sig' -p '*-boot_app0.bin' \
+              -p '*-updater.bin' -p '*-updater.sig' || true
             # Every file a restored public manifest names must be here, or the
             # public page 404s on it. Fail the run rather than deploy that.
             python - <<'PY'
@@ -656,7 +666,7 @@ jobs:
             # rewriting at all.
             gh release download "$tag" -D "_site/$tag" \
               -p '*-bootloader.bin' -p '*-partitions.bin' \
-              -p '*-firmware.bin' -p 'manifest-*.json' -p '*-boot_app0.bin' \
+              -p '*-firmware.bin' -p 'manifest-*.json' -p '*-boot_app0.bin' -p '*-updater.bin' \
               || echo "::warning::could not fetch $tag; skipping it"
             # Releases from before Bluetooth updates have no otadata part in
             # their manifests. Rolling back to one over USB must still take

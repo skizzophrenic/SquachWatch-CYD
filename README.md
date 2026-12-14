@@ -60,15 +60,15 @@ keychain mode, so TERMINAL MODE is a row in its Settings instead.)
 
 | Type | What | How |
 |---|---|---|
-| `FLOCK` | Flock Safety ALPR cameras | 49 WiFi OUI prefixes + `flock-` and bare `Flock` SSIDs + BLE names (Flock, Penguin, Pigvision, a bare ten-digit battery serial) + company ID `0x09C8` + Flock's own BLE service UUID |
-| `AXON` | Axon body cameras, TASERs, LE equipment | 3 WiFi OUI + SSID prefixes `AB2-`/`AB3-`/`AB4-`/`AXON-` |
-| `META` | Camera glasses — Ray-Ban Meta, Snap Spectacles | BLE service UUID `0xFD5F` + Meta / Luxottica / Snap company IDs |
+| `FLOCK` | Flock Safety ALPR cameras | 49 WiFi OUI prefixes + `flock-` and bare `Flock` SSIDs + BLE names (Flock, Penguin, Pigvision, a bare ten-digit battery serial) + company ID `0x09C8` + Flock's own BLE service UUID + the two factory-default addresses of a not-yet-set-up Flock radio |
+| `AXON` | Axon body cameras, TASERs, LE equipment, and other police body and in-car video (BodyWorn, VIEVU, PRO-VISION, Zepcam, Digital Barriers) | WiFi OUI + SSID prefixes `AB2-`/`AB3-`/`AB4-`/`AXON-` |
+| `META` | Camera glasses — Ray-Ban Meta, Snap Spectacles | BLE service UUID `0xFD5F` + Meta / Luxottica / Snap company IDs + Snap's own WiFi OUI |
 | `SKIMMER` | Bluetooth card skimmers (HC-05/06/03, RN42, BT04-A) | BLE advertised-name match + SPP UUID `0x1101` + 3 OUI |
 | `RAVEN` | Raven gunshot detector | Any service UUID from `0x3100` to `0x3500` |
 | `AIRTAG` | Apple AirTag / Find My trackers | Company ID `0x004C` + Find My payload check |
-| `DRONE` | Remote ID drones | Remote ID in a BLE advert's service data (`0xFFFA`) or in a WiFi beacon's vendor element, then the ASTM F3411 message **decoded** — aircraft position, altitude, serial, and the operator's location |
-| `ALPR` | Motorola Solutions / Genetec plate readers | 7 WiFi OUI (5 Motorola, 2 Genetec) |
-| `CAMERA` | Generic / covert IP cameras | 17 WiFi OUI (Wyze, Amazon, Tuya, Verkada, Avigilon, Axis, …) |
+| `DRONE` | Remote ID drones, and police and military drones (Teal, Shield AI) | Teal and Shield AI WiFi OUI; Remote ID in a BLE advert's service data (`0xFFFA`) or in a WiFi beacon's vendor element, then the ASTM F3411 message **decoded** — aircraft position, altitude, serial, and the operator's location |
+| `ALPR` | Plate readers and traffic cameras: Motorola Solutions, Genetec, Carmen, Redflex | WiFi OUI (Motorola, Genetec, Carmen ANPR, Redflex) |
+| `CAMERA` | Generic / covert IP cameras, action and 360° cameras | WiFi OUI (Wyze, Amazon, Tuya, Verkada, Avigilon, Axis, Dahua, EZVIZ, Insta360, …) + Verkada's, GoPro's and Insta360's Bluetooth IDs and Axis's company ID |
 | `SAMSUNG_TAG` | Samsung Galaxy SmartTag / SmartTag+ | BLE service UUID `0xFD5A` |
 | `GOOGLE_TAG` | Google Find My Device trackers (Chipolo, Pebblebee, Moto Tag) | BLE service UUID `0xFEAA` |
 | `TILE` | Tile BLE trackers | BLE service UUID `0xFEED` / `0xFEEC` |
@@ -77,15 +77,16 @@ keychain mode, so TERMINAL MODE is a row in its Settings instead.)
 | `EVILTWIN` | Rogue / spoofed access points | One SSID beaconing from two BSSIDs that disagree about encryption |
 | `IBEACON` | Retail proximity beacons | Exact Apple header `4C 00 02 15` — **off by default**, see below |
 | `MY ALERT` | WiFi networks whose names match your own patterns | Settings → MY ALERTS; see [Alert controls](#alert-controls) |
-| `HACKER` | Flipper Zero, Pwnagotchi, WiFi Pineapple, ESP deauthers | Flipper Zero's service UUIDs `0x3081`–`0x3083` and its name (not Flipper's company ID or OUI, which the BUSY Bar desk sign uses); the Pwnagotchi's own beacon payload; `Pineapple_` and `pwned` SSIDs |
-| `LISTENER` | Smart speakers with microphones (Sonos, HomePod; Echo and Google speakers only while being set up) | 15 Sonos WiFi OUI, Sonos company ID `0x05A7` and UUID `0xFE07`, a HomePod's "Hey Siri" block, the `GoogleHome` setup hotspot — **off by default**, see below |
+| `HACKER` | Flipper Zero, Pwnagotchi, WiFi Pineapple, ESP deauthers, wardrivers (WardriveESP, GhostESP, Piglet), a Biscuit | Flipper Zero's service UUIDs `0x3081`–`0x3083` and its name (not Flipper's company ID or OUI, which the BUSY Bar desk sign uses); the Pwnagotchi's own beacon payload; `Pineapple_` and `pwned` SSIDs |
+| `LISTENER` | Smart speakers with microphones (Sonos, HomePod; Echo and Google speakers only while being set up) | 15 Sonos WiFi OUI, Sonos company ID `0x05A7` and UUID `0xFE07`, a HomePod's "Hey Siri" block, the `GoogleHome` setup hotspot — **off by default**, see below. PLAUD AI voice recorders (company ID `0x0FB2` + their OUI) have a **RECORDER** switch of their own, **on by default** |
 | `LORAWAN` | A LoRaWAN operator's network in range (a utility's meters, city sensors, The Things Network) | LoRa boards only, with LORA set to LORAWAN: the DevAddr prefix of a data frame, looked up in the LoRa Alliance NetID registry. One alert per operator, not per device |
 
 ### Confidence is per signature, not per type
 
 Every hardware prefix in the firmware was checked against the IEEE registry
 rather than against other detectors. Of 97 rows: **33 High, 4 Medium, 60
-Low**.
+Low** at the time; today, with everything added since, it is 338 rows:
+**180 High, 94 Medium, 64 Low**.
 
 That grading matters most on `FLOCK`, where exactly **one** of 49 prefixes is
 registered to Flock Safety and the rest are the generic chip and module
@@ -104,7 +105,9 @@ volume. One shop can put more beacons in range than this device would
 otherwise see all week. It is one tap away in `TYPE FILTER`.
 
 `LISTENER` ships switched off too: a speaker on your own kitchen counter is
-not news. Turn it on for a hotel or rental check. It counts in the main
+not news. Turn it on for a hotel or rental check. Voice recorders are the
+exception: RECORDER is its own row in `TYPE FILTER` and starts on, since
+nobody leaves one running in a room by accident. It counts in the main
 screen's CAM column, with the cameras, because that is the question the
 column answers in a strange room: what in here is recording? Sonos is
 certain as the maker and likely as a microphone (a few Sonos models have
@@ -154,6 +157,7 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
+| M5Stack Cardputer Zero | Build it yourself (Linux app) | Not firmware: SquachWatch as a Linux program on the Cardputer Zero (Raspberry Pi CM0), with a USB WiFi adapter in monitor mode, Bluetooth, a Grove GPS and the Cap LoRa-1262. By Bratag-labs. [cardputer-zero/README.md](cardputer-zero/README.md) |
 | ZLX-ESP32-2 | Community, test list (?lab=1) | An ESP32-C5 with a 2.8" ST7789 and resistive touch, GPS header, speaker. Scans 5 GHz too. Tested by Alpine74Rocket |
 
 Board builds and their confirmed hardware support are listed in
@@ -169,9 +173,10 @@ from your browser:
 **[https://squachwatch.com/](https://squachwatch.com/)**
 
 Works in Firefox, Chrome, Edge, or Brave on desktop. Pick your board from
-the list (it is grouped by family, and there is a box for the code printed
-on the back if you are not sure which you have), plug in, click Connect &
-Install, done. Leave the page open a moment afterwards: once the board
+the list, or search it by name, the code printed on its back, its maker or
+what it has ("keyboard", "gps lora"). Not sure? Plug it in and press
+**PLUG IN & FIND MY BOARD**: the flasher reads the chip and picks the board,
+with a sparkle. Then click Connect & Install, done. Leave the page open a moment afterwards: once the board
 reaches its main screen, the page sets its clock and time zone.
 
 ## Build
@@ -204,13 +209,34 @@ Your settings, PIN and squad stay put whichever way you go.
 |---|---|---|
 | **UPDATE OVER WIFI** | Settings → SYSTEM → UPDATE FIRMWARE | Every board except the StickS3 (it has no way to type a password, so it updates over Bluetooth) and the Tab5 (not yet). It joins a saved network (or lists the ones in range and takes the password) and downloads the release for its exact board from squachwatch.com |
 | **UPDATE OVER BLUETOOTH (BETA)** | The same screen, then [squachwatch.com/update](https://squachwatch.com/update/) in a desktop browser | The T-Watch S3 and the other ESP32-S3 boards. Every other board dropped it to make room |
-| **USB** | The [web flasher](https://squachwatch.com/) | Every board, and the way back if the other two can't get through |
+| **USB** | The [web flasher](https://squachwatch.com/) | Every board, and the way back if the other two can't get through. **USB LINK** on UPDATE FIRMWARE shows a QR code for this board's own flasher link (`squachwatch.com/?board=<build>`), which opens the flasher with your board already picked |
 | **UPDATE SQUAD** | The same screen | Tells your squad to update themselves; see [Updating the squad](#updating-the-squad) |
 
 Every over-the-air update is signed, and a board refuses anything not signed
 by this project or not built for its own board. A new version starts on trial: if
 it crashes or loses power in its first 30 seconds the board goes back to
 the one it had, and **SWITCH TO** on the same screen goes back by hand.
+While it downloads, the screen turns into a broadcast: "UPDATE IN PROGRESS.
+DON'T TOUCH THAT DIAL." (on boards with PSRAM, and on every classic board,
+whose updater draws it; the others keep the plain progress bar).
+
+### More room on the classic boards (v1.54.0)
+
+The ESP32 CYDs and their cousins (every 2.4", 2.8", 3.2", 3.5" and 4.0" CYD,
+the AWOK and the RL Phantom) used to keep two copies of SquachWatch, each
+in 1.9 MB, and were 96% full. From v1.54.0 they keep a small **updater**
+(1 MB) and one **2.75 MB** SquachWatch: about 900 KB more room, which is
+where the boot intro came from. Your settings, log and history come along.
+
+- **Over WiFi:** the first update to v1.54.0 offers **MOVE + UPDATE**. It
+  downloads the updater, rewrites the board's storage map (about a tenth of
+  a second, under a red DO NOT UNPLUG screen), restarts into the updater,
+  and the updater downloads the new SquachWatch. **Keep it plugged in**: a
+  power cut during that tenth of a second means one USB install.
+- **Over USB:** the flasher installs the new layout directly.
+- **SWITCH TO** goes away on these boards: there is one SquachWatch, not
+  two. If an update fails, the updater keeps trying, and the flasher always
+  works.
 
 When a WiFi update can't get through, the screen says which thing is in the
 way: a hotel or school network that wants a sign-in page first, a network
@@ -250,8 +276,12 @@ none of the saved networks is in range. REMOVE takes one off the list.
 ## Usage
 
 1. Plug the CYD into USB-C.
-2. The splash runs for a second and a half, stamped with the build's own
-   version (from `git describe`, so a working-tree build says so).
+2. **Cold Open** plays: a pirate broadcast on CH 1337, Squachy talking to
+   camera, the SQUACHWATCH banner with the build's own version (from
+   `git describe`, so a working-tree build says so), then straight to the
+   main screen. About 6.5 seconds on power-on and on the first boot of a
+   new version, 3.6 when the board restarts itself; a tap skips it. After
+   a crash the old splash comes back with the crash card instead.
 3. The main screen appears: your chosen background, Squachy, and a counter
    button along the top for each kind of thing in range. He says something
    reassuring every thirty seconds.
@@ -287,6 +317,15 @@ the clock is set). Each row is CSV: `time,type,rssi,mac,channel,vendor,name`,
 where the time is UTC once the clock is set and milliseconds since boot
 before that. Boards with GPS add `lat,lon,accuracy` columns, filled in
 while they have a fresh fix.
+
+**Settings** sorts its rows into cards, one per group, each with a
+coloured strip that names it and sums it up ("2 OF 5 ON"). Tap a strip to
+fold the card away; it stays folded. A row you have changed from its
+default wears a dot, and its card's strip grows a **RESET** chip that puts
+just that group back. **RESTORE DEFAULTS** on the SYSTEM page puts every
+setting back, keeping your squad, WiFi networks, MY ALERTS, log and
+unlocks. Removing a saved network, a MY ALERT or an ignored device happens
+at once, with a six-second **UNDO** strip in case your thumb slipped.
 
 ### The clock
 
@@ -522,7 +561,7 @@ the screen.
 | **SNOOZE** | The alert card | The same, for a while: tap it and pick 10 MIN, 30 MIN, 1 HOUR or 4 HOURS from the chips that come up |
 | **AUTO SNOOZE** | Settings: OFF, AFTER 5, AFTER 10 | After that many alerts a device has to come 7 dB closer than it ever has before it may interrupt again. Its allowance comes back after half an hour. The alert that uses up the last one says QUIET UNLESS IT NEARS |
 | **ALERT FILTER** | Settings: ALL, MED+, HIGH ONLY | The lowest confidence allowed to take over the screen |
-| **TYPE FILTER** | Settings | Whole detection types on or off. An off type is dropped, not logged |
+| **TYPE FILTER** | Settings | Whole detection types on or off. An off type is dropped, not logged. IBEACON and LISTENER start off; RECORDER starts on |
 | **MY ALERTS** | Settings | Up to eight WiFi names of your own to alert on, each with an optional label for the alert card. Plain text catches names that start with it; `*` stands for anything and `?` for one character, so `veh*` catches `veh912` and `veh9??` catches `veh901`. Patterns need at least two fixed characters. A duress wipe clears the list |
 | **Watch list** | WATCH on the alert card, or hold a LOG row for its card, then WATCH | When that device turns up you get **LOCKED ON**: a radar scope with its signal and whether it is getting closer, which stays until you tap it. A watched device always gets through AUTO SNOOZE and spam floods. While one is set, Settings shows a **WATCHING** row with its name; tap it to stop watching |
 | **RING** | RING on a tracker's alert card, or hold its LOG row → RING IT | On the S3 and C5 boards, for an AirTag, Samsung, Google or Tile tracker: the board connects for a few seconds and asks it to play its sound, then says how it went (RINGING, NO ANSWER, NO SOUND or IT SAID NO). Trackers only beep for strangers while they are away from their owner's phone, so one sitting next to its owner will usually say no. The idea came from JBoHack and Hedge |
@@ -1006,6 +1045,14 @@ SquachWatch-CYD/
 - 178 camera and glasses makers' OUIs, four camera company IDs and the
   HeyCyan glasses UUID: based on MaxIntel Scout by Ned Walsch,
   maxintel.org (MIT).
+- The Cardputer Zero app (PR #159): **Bratag-labs**, with **apeacock**.
+- Signatures added in v1.54.0 (police video, plate and traffic cameras,
+  Verkada and Axis Bluetooth, Teal and Shield AI drones, Snap, GoPro,
+  Insta360, PLAUD, wardrivers): identifiers from the open detectors listed
+  in [docs/DETECTIONS.md](docs/DETECTIONS.md), including
+  [OUI-SPY](https://github.com/colonelpanichacks) by **colonelpanichacks**,
+  checked against the IEEE and Bluetooth SIG registries. Wardriver
+  detection was asked for by **bakerandrewc** (#202).
 - Seeed Studio Wio Tracker L2 Pro port (PR #170): **valleytechsolutions**.
 - ALLEY CAT, the cat, her alley, her box and her words: pixel art by
   **Alley Cat**, used with her permission.

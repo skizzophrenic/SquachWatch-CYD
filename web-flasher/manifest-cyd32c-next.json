@@ -1,0 +1,33 @@
+{
+  "name": "SquachWatch-CYD (3.2\" capacitive, ESP32-2432S032C)",
+  "version": "0.0.0",
+  "funding_url": "https://talkingsasquach.com",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "path": "esp32-bootloader.bin",
+          "offset": 4096
+        },
+        {
+          "path": "cyd32c-next-partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "esp32-otadata.bin",
+          "offset": 57344
+        },
+        {
+          "path": "cyd32c-next-updater.bin",
+          "offset": 65536
+        },
+        {
+          "path": "cyd32c-next-firmware.bin",
+          "offset": 1114112
+        }
+      ]
+    }
+  ]
+}

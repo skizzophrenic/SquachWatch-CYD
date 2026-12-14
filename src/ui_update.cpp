@@ -427,12 +427,14 @@ void drawMoveMap(TFT_eSPI& t) {
     const int w = t.width(), h = t.height(), sz = w >= 480 ? 3 : 2;
     t.fillScreen(Theme::RED);
     t.setTextColor(Theme::WHITE, Theme::RED);
-    t.setTextSize(sz + 1);
-    t.setTextDatum(MC_DATUM);
-    t.drawString("DO NOT UNPLUG", w / 2, h / 2 - 8 * (sz + 1));
-    t.setTextSize(sz - 1 > 0 ? sz - 1 : 1);
-    t.drawString("Rewriting the storage map", w / 2, h / 2 + 12 * sz);
-    t.setTextDatum(TL_DATUM);
+    // centred by hand: 6 px a character at size 1, as everywhere else here
+    auto centre = [&](const char* s, int size, int y) {
+        t.setTextSize(size);
+        t.setCursor(w / 2 - (int)strlen(s) * 6 * size / 2, y);
+        t.print(s);
+    };
+    centre("DO NOT UNPLUG", sz + 1, h / 2 - 12 * (sz + 1));
+    centre("Rewriting the storage map", sz - 1 > 0 ? sz - 1 : 1, h / 2 + 12 * sz);
     t.setTextSize(1);
 }
 
