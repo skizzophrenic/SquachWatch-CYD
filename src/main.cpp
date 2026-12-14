@@ -236,6 +236,18 @@ static bool takeBootCheckSkip() {
     g_bootCheckSkip = 0;
     return esp_reset_reason() == ESP_RST_SW && v == CHKSKIP_MAGIC;
 }
+#if SQW_BOOT_CLOCK
+// The boot clock join restarts the board once it has asked (see setup()), and
+// this says, across that restart, that it has: the second boot goes straight
+// on, whether the time came back or not, rather than ask again forever.
+static const uint32_t CLOCKTRIED_MAGIC = 0xC10C7EDu;
+RTC_NOINIT_ATTR static uint32_t g_bootClockTried;
+static bool takeBootClockTried() {
+    const uint32_t v = g_bootClockTried;
+    g_bootClockTried = 0;
+    return esp_reset_reason() == ESP_RST_SW && v == CLOCKTRIED_MAGIC;
+}
+#endif
 #if SQW_BOOT_POWEROFF
 // The Freenove boards' wake from POWER OFF restarts once, at the very top of
 // setup(), before anything runs. A deep-sleep wake brings the native USB port
@@ -7395,6 +7407,49 @@ void setup() {
         OtaWifi::bootCheck(9000);
         if (panelTextOk()) { PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG); panelShow(); }
     }
+#if SQW_BOOT_CLOCK
+    // UPDATE CHECK off -- a board kept on a build of its own has every reason
+    // to turn it off -- left nothing to set the clock after a power cut, and
+    // the SD log wrote every row to the nodate file until someone noticed.
+    // The same join for the time alone, and only when the time was lost: a
+    // software restart keeps it, and costs no WiFi.
+    //
+    // Then a restart, whatever the answer. The join leaves the heap cut up
+    // even with the driver torn down: on the 3.5" the block the SD card mounts
+    // into came out 17 KB instead of 25, and the first loop ran on a 3.4 KB
+    // largest block. The restart keeps the time it fetched and boots clean,
+    // about five seconds once per power cut.
+    else if (!takeBootClockTried() && !Settings::updateCheck() && !Clock::trusted() && !Security::locked() &&
+             OtaWifi::hasSaved()) {
+#if defined(CROWPANEL7)
+        CrowBL::set(24);
+#elif defined(TAB5)
+        Tab5Panel::backlight(24);
+#elif defined(TDECK_PLUS)
+        tdeckBacklight(24);
+#else
+        ledcWrite(BL_CH_ORIG, 24);
+        ledcWrite(BL_CH_CAP,  24);
+        ledcWrite(BL_CH_AWOK, 24);
+#endif
+        if (panelTextOk()) {
+            PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
+            PANEL.setTextSize(1);
+            PANEL.setTextWrap(false);
+            PANEL.setTextColor(Theme::CYAN, Theme::BG);
+            const char* m = "SETTING THE CLOCK...";
+            PANEL.setCursor((tft.width() - PANEL.textWidth(m)) / 2, tft.height() / 2 - 4);
+            PANEL.print(m);
+            panelShow();
+        }
+        OtaWifi::bootCheck(9000, false);   // the update check's budget: 6000 gave up mid-join
+        Serial.printf("[clock] boot join done (%s): restarting for a clean heap\n",
+                      Clock::trusted() ? "set" : "not set");
+        g_bootClockTried = CLOCKTRIED_MAGIC;
+        serialFlush();
+        ESP.restart();
+    }
+#endif
 
 
 #if defined(CYD35)
