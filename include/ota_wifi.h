@@ -112,6 +112,9 @@ bool bootCheck(uint32_t budgetMs);
 const char* network();          // the one being joined or used
 const char* latestVersion();    // meaningful from READY on
 bool        upToDate();
+// This update also moves the board onto the updater layout (ota_move.h):
+// the READY screen warns first. Meaningful from READY on.
+bool        moving();
 void        install();          // READY -> DOWNLOADING
 
 // From FAILED, before anything was downloaded: back to the network list.

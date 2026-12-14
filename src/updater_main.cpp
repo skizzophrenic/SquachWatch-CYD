@@ -29,6 +29,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <Preferences.h>
+#include "panel_colors.h"
 #include <TFT_eSPI.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -340,6 +341,30 @@ void park(const char* head, const char* sub) {
     for (;;) delay(1000);
 }
 
+// The same colours SquachWatch draws on this board: the panel's own
+// inversion and RGB/BGR baseline (panel_colors.h), with the owner's INVERT
+// and colour-swap settings over it, read from SquachWatch's settings.
+void applyPanelColours() {
+    bool inv = false, swap = false;
+    Preferences p;
+    if (p.begin("settings", true)) {
+        inv  = p.getBool("inv", false);
+        swap = p.getBool("rgbswap", false);
+        p.end();
+    }
+    tft.invertDisplay(PANEL_NEEDS_INVERSION != inv);
+#ifdef TFT_RGB_ORDER
+    const bool baselineBgr = (TFT_RGB_ORDER != TFT_RGB);
+#else
+    const bool baselineBgr = true;
+#endif
+    const bool bgr = baselineBgr != swap;
+    tft.writecommand(MADCTL_CMD);
+    tft.writedata(madctlRotationBits(1) | (bgr ? MADCTL_BGR : 0));
+    Serial.printf("[upd] colours: invert %d (panel %d, setting %d), %s\n", PANEL_NEEDS_INVERSION != inv,
+                  PANEL_NEEDS_INVERSION, inv, bgr ? "BGR" : "RGB");
+}
+
 }  // namespace
 
 void setup() {
@@ -348,6 +373,7 @@ void setup() {
     Serial.printf("\n[upd] SquachWatch updater %s for %s\n", FIRMWARE_VERSION, SQW_ENV);
     tft.init();
     tft.setRotation(1);
+    applyPanelColours();
     W = tft.width();
     H = tft.height();
     frame();

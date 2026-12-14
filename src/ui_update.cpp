@@ -3,6 +3,7 @@
 #include "ota_core.h"
 #include "ota_ble.h"
 #include "ota_wifi.h"
+#include "ota_move.h"
 #include "theme.h"
 #include "privacy.h"
 #include <Arduino.h>
@@ -403,7 +404,40 @@ void drawPick(TFT_eSPI& t) {
     Theme::drawWin95Button(t, r.x[r.n - 1], r.y, r.w, btnH(), "CANCEL", false);
 }
 
+// The WiFi move's warnings (ota_move.h). Before: what is about to happen and
+// the one moment not to pull the plug. During that moment: the whole screen.
+void drawMoveReady(TFT_eSPI& t) {
+    const Geom g = geom(t);
+    int y = 22;
+    label(t, y, Theme::VAPOR_PINK, "UPDATE + MORE ROOM");
+    y += lineH(t) + 6;
+    pair(t, y, "LATEST", OtaWifi::latestVersion());
+    y += lineH(t) + 6;
+    y = para(t, y, Theme::WHITE, OtaMove::downloadsAfter()
+        ? "This update moves the board to a roomier layout. About 3 minutes. Settings stay."
+        : "This update moves the board to a roomier layout. About a minute. Settings stay.");
+    y += 4;
+    y = para(t, y, Theme::RED, "KEEP IT PLUGGED IN. For a tenth of a second it rewrites its storage map. "
+                               "Losing power at that exact moment means a USB reinstall at squachwatch.com.");
+    Theme::drawWin95Button(t, g.x, g.switchY, g.w, btnH(), "MOVE + UPDATE", false);
+    backButton(t, "CANCEL");
+}
+
+void drawMoveMap(TFT_eSPI& t) {
+    const int w = t.width(), h = t.height(), sz = w >= 480 ? 3 : 2;
+    t.fillScreen(Theme::RED);
+    t.setTextColor(Theme::WHITE, Theme::RED);
+    t.setTextSize(sz + 1);
+    t.setTextDatum(MC_DATUM);
+    t.drawString("DO NOT UNPLUG", w / 2, h / 2 - 8 * (sz + 1));
+    t.setTextSize(sz - 1 > 0 ? sz - 1 : 1);
+    t.drawString("Rewriting the storage map", w / 2, h / 2 + 12 * sz);
+    t.setTextDatum(TL_DATUM);
+    t.setTextSize(1);
+}
+
 void drawReady(TFT_eSPI& t) {
+    if (OtaWifi::moving()) { drawMoveReady(t); return; }
     const Geom g = geom(t);
     const bool same = OtaWifi::upToDate();
     int y = 22;
@@ -463,11 +497,17 @@ void drawWifi(TFT_eSPI& t) {
             drawReady(t);
             break;
         case OtaWifi::State::DOWNLOADING:
-            drawProgress(t, "DOWNLOADING UPDATE", OtaWifi::bytesReceived(), OtaWifi::bytesExpected(),
-                         OtaWifi::percent(), "Keep the board powered and in range of your WiFi.");
+            drawProgress(t, OtaWifi::moving() ? "DOWNLOADING THE UPDATER" : "DOWNLOADING UPDATE",
+                         OtaWifi::bytesReceived(), OtaWifi::bytesExpected(), OtaWifi::percent(),
+                         OtaWifi::moving() ? "Keep it plugged in. Nothing on the board has changed yet."
+                                           : "Keep the board powered and in range of your WiFi.");
             break;
-        case OtaWifi::State::VERIFYING: drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false); break;
-        case OtaWifi::State::DONE:      drawFinishing(t, OtaCore::updaterLayout() ? "RESTARTING TO UPDATE" : "UPDATE INSTALLED",
+        case OtaWifi::State::VERIFYING:
+            if (OtaMove::phase() == OtaMove::Phase::MAP) drawMoveMap(t);
+            else drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false);
+            break;
+        case OtaWifi::State::DONE:      drawFinishing(t, OtaWifi::moving() ? "MOVED. RESTARTING..."
+                                                      : OtaCore::updaterLayout() ? "RESTARTING TO UPDATE" : "UPDATE INSTALLED",
                                                       Theme::CYAN, true); break;
         case OtaWifi::State::FAILED:    drawFailed(t, OtaWifi::failureText(), OtaWifi::canTryAgain()); break;
         default: break;

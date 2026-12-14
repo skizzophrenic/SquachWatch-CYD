@@ -121,6 +121,13 @@ Fail switchToOther();
 // restarts, and the updater does the download. False on every other layout.
 bool updaterLayout();
 Fail handToUpdater(const char* ssid, const char* pass, const char* target);
+// The updater's mailbox on its own (handToUpdater() writes it, then points the
+// bootloader at the updater). The WiFi move (ota_move.h) writes it before it
+// rewrites the storage map, so the updater finds its orders on first boot.
+bool writeUpdaterRequest(const char* ssid, const char* pass, const char* target);
+// Is this signature over this hash ours? (0 = yes.) For the WiFi move, which
+// checks the updater it downloads the same way an update is checked.
+int  checkSig(const uint8_t hash[32], const uint8_t* sig, size_t sigLen);
 #if defined(SQW_UPDATER)
 // The updater itself refuses images older than the SquachWatch that asked
 // for the update, not older than its own (unrelated) version number.

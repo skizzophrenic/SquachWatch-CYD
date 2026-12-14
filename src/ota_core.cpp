@@ -447,6 +447,20 @@ void restartSoon(uint32_t ms) {
 }
 bool restartPending() { return s_restart; }
 
+int checkSig(const uint8_t hash[32], const uint8_t* sig, size_t sigLen) { return checkSignature(hash, sig, sigLen); }
+
+bool writeUpdaterRequest(const char* ssid, const char* pass, const char* target) {
+    if (!ssid || !*ssid) return false;
+    Preferences u;
+    if (!u.begin(UPD_NS, false)) return false;
+    u.clear();
+    const bool ok = u.putString("ssid", ssid) && u.putString("from", FIRMWARE_VERSION);
+    u.putString("pass", pass ? pass : "");
+    u.putString("to", target ? target : "");
+    u.end();
+    return ok;
+}
+
 Fail handToUpdater(const char* ssid, const char* pass, const char* target) {
     const esp_partition_t* f =
         esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "updater");
@@ -456,14 +470,8 @@ Fail handToUpdater(const char* ssid, const char* pass, const char* target) {
         Serial.println("[ota] the updater slot holds no program");
         return Fail::DAMAGED;
     }
+    if (!writeUpdaterRequest(ssid, pass, target)) return Fail::WRITE_ERROR;
     Preferences u;
-    if (!u.begin(UPD_NS, false)) return Fail::WRITE_ERROR;
-    u.clear();
-    u.putString("ssid", ssid);
-    u.putString("pass", pass ? pass : "");
-    u.putString("from", FIRMWARE_VERSION);
-    u.putString("to", target ? target : "");
-    u.end();
     // Erases otadata, so the bootloader falls through to the updater.
     if (esp_ota_set_boot_partition(f) != ESP_OK) {
         if (u.begin(UPD_NS, false)) { u.clear(); u.end(); }
@@ -580,7 +588,13 @@ Fail finish() {
     s_shaOpen = false;
     unlock();
 
+#if defined(SQW_BENCH_UNSIGNED)
+#warning "SQW_BENCH_UNSIGNED: updates skip the signature check. Bench builds only."
+    const int rc = 0;
+    Serial.println("[ota] BENCH BUILD: signature not checked");
+#else
     const int rc = checkSignature(hash, s_sig, s_sigLen);
+#endif
     if (rc != 0) {
         Serial.printf("[ota] signature check failed (-0x%04x)\n", (unsigned)-rc);
         abort();
