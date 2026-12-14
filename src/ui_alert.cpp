@@ -1,3 +1,4 @@
+#include "ui_board.h"
 // SquachWatch-CYD — ALERT screen: the Trail card (see ui_alert.h).
 //
 // Laid out in a 320x240 design space and mapped onto the panel: a landscape
@@ -178,6 +179,7 @@ static inline int Y(const Lay& L, int y) { return (int)(y * L.ky + 0.5f); }
 static void btnRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
     bx = L.btnGap + i * (L.btnW + L.btnGap);
     by = L.btnY; bw = L.btnW; bh = L.btnH;
+    BoardUI::alertButton(i,bx,by,bw,bh);
 }
 static bool inRect(int x, int y, int bx, int by, int bw, int bh, int slop = 0) {
     return x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop;
@@ -213,6 +215,7 @@ static void queueRect(const Lay& L, int& bx, int& by, int& bw, int& bh) {
     bw = L.compact ? 44 : X(L, 52); bh = L.compact ? 12 : Y(L, 14);
     bx = L.w - bw - 3;
     by = L.narrow ? L.tabsH + 3 : (L.compact ? 4 : Y(L, 3));
+    BoardUI::alertQueue(bx,by,bw,bh);
 }
 bool uiAlertHitQueue(int x, int y, int w, int h) {
     if (!s_queue) return false;
@@ -230,6 +233,7 @@ static void chipRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
     bh = L.compact ? 18 : Y(L, 30);
     bx = gap + i * (bw + gap);
     by = L.compact ? L.btnY - bh - 4 : Y(L, 134);
+    BoardUI::alertChip(i,bx,by,bw,bh);
 }
 int uiAlertHitSnoozeChip(int x, int y, int w, int h) {
     if (!s_picking) return -1;
@@ -247,11 +251,27 @@ int uiAlertHitSnoozeChip(int x, int y, int w, int h) {
 
 uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
     if (s_preview && cap >= 3) {   // the browser: next, before, and back -- OUTFIT's three
+        if (BoardUI::roundCards) {
+            xs[0]=327; xs[1]=139; xs[2]=233;
+            ys[0]=ys[1]=ys[2]=396;
+            return 3;
+        }
         const int y = h - browseH(h) / 2;
         xs[0] = (int16_t)(w - 17); ys[0] = (int16_t)y;
         xs[1] = 17;               ys[1] = (int16_t)y;
         xs[2] = (int16_t)(w / 2); ys[2] = (int16_t)(h / 2);
         return 3;
+    }
+    if (s_picking) {
+        const Lay L=layoutFor(w,h);
+        uint8_t n=0;
+        for(int i=0;i<4 && n<cap;++i) {
+            int x,y,bw,bh;
+            if (s_skinned) { if(!AlertSkin::chipRect(i,x,y,bw,bh)) continue; }
+            else chipRect(L,i,x,y,bw,bh);
+            xs[n]=x+bw/2; ys[n++]=y+bh/2;
+        }
+        return n;
     }
     if (s_skinned) {
         uint8_t n = 0; int bx, by, bw, bh;
@@ -272,6 +292,7 @@ uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
     return n;
 }
 
+// Register the exact controls drawn by either the trail card or a skin.
 // ---- the verdict ---------------------------------------------------------
 enum class Verdict : uint8_t { NEW, MET, FOLLOWING, SPAM };
 static Verdict verdictOf(const Detection& d) {
@@ -810,8 +831,8 @@ static void drawBrowseStrip(TFT_eSPI& t, int w, int h) {
     t.fillTriangle(w - 24, ay, w - 10, ay + 10, w - 24, ay + 20, Theme::CYAN);
 }
 bool uiAlertPreviewArrow(int x, int y, int w, int h) {
-    if (!s_preview || y < h - browseH(h) - 8) return false;
-    const int zone = w / 5;
+    if (!s_preview || y < (BoardUI::roundCards ? 370 : h - browseH(h) - 8)) return false;
+    const int zone = BoardUI::roundCards ? 185 : w / 5;
     if (x >= zone && x <= w - zone) return false;
     Settings::cycleAlertSkin(x < zone);
     s_alertStart = millis();
@@ -820,6 +841,10 @@ bool uiAlertPreviewArrow(int x, int y, int w, int h) {
     AlertSkin::forget();
     return true;
 }
+
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/alert.inc"
+#endif
 
 // ---- the card -------------------------------------------------------------------
 void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
@@ -839,6 +864,14 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     }
 
     const Verdict v = verdictOf(s_last);
+#if defined(M5_STOPWATCH)
+    s_skinned = false;
+    AlertSkin::Card card;
+    buildCard(card, v);
+    drawRoundAlert(t, card, L, verdictColour(v));
+    if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
+    return;
+#endif
     if (skinned) {
         AlertSkin::Card c;
         buildCard(c, v);

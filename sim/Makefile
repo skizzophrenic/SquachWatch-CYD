@@ -63,6 +63,11 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/art_packs.cpp \
             $(SRC)/alley/alley_cat.cpp \
             $(SRC)/alley/alley_mode.cpp \
+            $(SRC)/boards/stopwatch/stopwatch_round.cpp \
+            $(SRC)/boards/stopwatch/stopwatch_ui.cpp \
+            $(SRC)/boards/stopwatch/ui_hooks.cpp \
+            $(SRC)/boards/stopwatch/keyboard.cpp \
+            $(SRC)/boards/stopwatch/boot.cpp \
             $(SRC)/gnss.cpp \
             $(SRC)/squachy.cpp \
             $(SRC)/squachmesh.cpp \
@@ -281,7 +286,7 @@ DEPS      := $(UI_OBJS:.o=.d) $(SIM_OBJS:.o=.d) $(LIVE_OBJS:.o=.d) $(SENSE_OBJS:
 # cwd always wins over vpath), then the firmware tree -- so a file here
 # that shared a name with one in src/ would silently shadow it. None do
 # today; the guard keeps it that way.
-vpath %.cpp $(SRC) $(SIM_DIR) $(SRC)/sense_cyd $(SRC)/alley
+vpath %.cpp $(SRC) $(SIM_DIR) $(SRC)/sense_cyd $(SRC)/alley $(SRC)/boards/stopwatch
 CLASH := $(filter $(notdir $(wildcard $(SIM_DIR)/*.cpp)),$(notdir $(wildcard $(SRC)/*.cpp)))
 ifneq ($(CLASH),)
 $(error same basename in $(SRC) and $(SIM_DIR), vpath would pick the wrong one: $(CLASH))
@@ -399,3 +404,14 @@ clean:
 	rm -rf out .nvs $(WASM_DIR)/squachsim.js $(WASM_DIR)/squachsim.wasm $(WASM_DIR)/squachsim-*.js $(WASM_DIR)/squachsim-*.wasm
 
 .PHONY: all live wasm shots clean
+
+# StopWatch UI integration tests use a separate object directory.
+.PHONY: stopwatch-check stopwatch-ui-check-run
+stopwatch-check:
+	$(MAKE) OBJ_DIR=build-stopwatch EXTRA_CXXFLAGS="$(EXTRA_CXXFLAGS) -DM5_STOPWATCH=1" stopwatch-ui-check-run
+
+stopwatch-ui-check-run: $(OBJ_DIR)/stopwatch_ui_test
+	./$(OBJ_DIR)/stopwatch_ui_test
+
+$(OBJ_DIR)/stopwatch_ui_test: $(UI_OBJS) $(filter-out $(OBJ_DIR)/sim/main_sim.o,$(SIM_OBJS)) $(SENSE_OBJS) $(SQUACHWATCH)/test/stopwatch_ui_test.cpp
+	$(CXX) $(CXXFLAGS) -o $@ $^ -lm

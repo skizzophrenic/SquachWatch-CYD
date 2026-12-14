@@ -1,8 +1,11 @@
+#include "ui_keyboard.h"
 // SquachWatch-CYD — the WiFi password keyboard. See include/ui_wifipass.h.
 #include "ui_wifipass.h"
 #include "theme.h"
 #include "privacy.h"
 #include "qwerty.h"
+#include "boards/stopwatch/stopwatch_ui.h"
+
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +24,7 @@ const uint8_t PASS_MAX = 63;          // the WPA2 limit
 const char K_NONE  = 0;
 const char K_SHIFT = 1;
 const char K_SYM   = 2;
+
 const char K_DEL   = '\b';
 const char K_OK    = '\n';
 
@@ -37,6 +41,7 @@ struct Key { int16_t x, y, w, h; char ch; };
 Key     s_keys[KEY_CAP];
 #endif
 uint8_t s_keyN = 0;
+int s_panelW=320;
 
 char     s_ssid[33] = "";
 #if defined(WIO_TRACKER_L2_PRO)
@@ -84,10 +89,11 @@ struct Filter {
     }
 } s_filter;
 
-const int TOP_H   = 52;               // header and field above the keys
-const int MARGIN  = 4, GAP = 2, ROW_GAP = 4;
-const int BACK_X  = 4, BACK_Y = 3, BACK_W = 52, BACK_H = 18;
-const int FIELD_Y = 28, FIELD_H = 20;
+using BoardKeyboard::TOP_H;
+using BoardKeyboard::BACK_X; using BoardKeyboard::BACK_Y;
+using BoardKeyboard::BACK_W; using BoardKeyboard::BACK_H;
+using BoardKeyboard::FIELD_Y; using BoardKeyboard::FIELD_H;
+const int MARGIN = 4, GAP = 2, ROW_GAP = 4;
 const int SHOW_W  = 50;
 
 // Letters page and symbols page, row by row. A zero is a blank key.
@@ -107,6 +113,8 @@ void put(int x, int y, int w, int h, char ch) {
 
 void layout(int w, int h) {
     s_keyN = 0;
+    s_panelW=w;
+    if (BoardKeyboard::layout(w,s_shift,s_keyTop,put)) return;
 #if defined(CARDPUTER_ADV)
     // The Cardputer types on its own keyboard: no keys on the screen, which
     // at 135 rows covered the field being typed into.
@@ -115,7 +123,8 @@ void layout(int w, int h) {
     return;
 #endif
     const int avail = w - 2 * MARGIN;
-    const int bandTop = TOP_H + 4, bandBottom = h - 4;
+    const int bandTop = TOP_H + 4, bandBottom = h -
+        4;
     int rh = (bandBottom - bandTop - 4 * ROW_GAP) / 5;
     if (rh > 40) rh = 40;
     if (rh < 22) rh = 22;
@@ -145,6 +154,7 @@ void layout(int w, int h) {
     put(MARGIN, y, side, rh, K_SYM);
     put(MARGIN + side + GAP, y, avail - 2 * side - 2 * GAP, rh, ' ');
     put(MARGIN + avail - side, y, side, rh, K_OK);
+    RoundLayout::keys(s_keys, s_keyN, w);
 }
 
 int keyAt(int x, int y, int reach) {
@@ -163,9 +173,11 @@ int keyAt(int x, int y, int reach) {
 }
 
 const char* label(char ch, char* one) {
+    if (const char* custom=BoardKeyboard::label(ch)) return custom;
     switch (ch) {
         case K_SHIFT: return "SHIFT";
-        case K_SYM:   return s_sym ? "abc" : "#+=";
+        case K_SYM:
+            return s_sym ? "abc" : "#+=";
         case K_DEL:   return "DEL";
         case K_OK:    return "OK";
         case ' ':     return "SPACE";
@@ -177,7 +189,7 @@ bool inRect(int x, int y, int rx, int ry, int rw, int rh) {
     return x >= rx - 4 && x <= rx + rw + 4 && y >= ry - 4 && y <= ry + rh + 4;
 }
 
-int showX(int w) { return w - MARGIN - SHOW_W; }
+int showX(int w) { return w - MARGIN - SHOW_W - RoundLayout::inset(FIELD_Y, FIELD_H, w); }
 
 void press(int x, int y, uint32_t now) {
     s_filter.down(x, y);
@@ -186,9 +198,11 @@ void press(int x, int y, uint32_t now) {
 }
 
 void type(char ch, uint32_t now) {
+    if (BoardKeyboard::type(ch)) return;
     switch (ch) {
         case K_SHIFT: s_shift = !s_shift; break;
-        case K_SYM:   s_sym = !s_sym; s_shift = false; break;
+        case K_SYM:
+            s_sym = !s_sym; s_shift = false; break;
         case K_DEL:   if (s_len) s_buf[--s_len] = '\0'; break;
         case K_OK:    if (s_len || s_allowEmpty) s_result = WifiPassResult::OK; break;
         case K_NONE:  break;
@@ -217,13 +231,16 @@ int      s_cursorX = 0;
 // whole screen is drawn every frame until it is done.
 const uint32_t SETTLE_MS = 400;
 
-int fieldW(int w) { return showX(w) - GAP - MARGIN; }
+int fieldX(int w) { return MARGIN + RoundLayout::inset(FIELD_Y - 3, FIELD_H + 6, w); }
+int fieldW(int w) { return showX(w) - GAP - fieldX(w); }
 
 void drawKey(TFT_eSPI& t, uint8_t i) {
     const Key& k = s_keys[i];
     // A blank on the symbols page is chassis, not a hole in it.
     if (k.ch == K_NONE) { t.fillRect(k.x, k.y, k.w, k.h, Theme::W95_FACE); return; }
     const bool lit = (s_armed == (int8_t)i) || (k.ch == K_SHIFT && s_shift);
+    char customLabel[2];
+    if (BoardKeyboard::drawKey(t,k.x,k.y,k.w,k.h,k.ch,label(k.ch,customLabel),lit)) return;
     Theme::drawSteelKey(t, k.x, k.y, k.w, k.h, lit);
     char one[2];
     const char* lab = label(k.ch, one);
@@ -243,8 +260,8 @@ void drawField(TFT_eSPI& t, int w, uint32_t now) {
     // black screen in it and green text on that. Drawn here rather than
     // once in drawAll() because the cursor brings us back every frame and
     // a bezel that is only painted on a full redraw gets eaten by it.
-    Theme::drawSteelPanel(t, MARGIN - 3, FIELD_Y - 3, fw + 6, FIELD_H + 6, true);
-    t.fillRect(MARGIN, FIELD_Y, fw, FIELD_H, Theme::BLACK);
+    Theme::drawSteelPanel(t, fieldX(w) - 3, FIELD_Y - 3, fw + 6, FIELD_H + 6, true);
+    t.fillRect(fieldX(w), FIELD_Y, fw, FIELD_H, Theme::BLACK);
     const bool reveal = s_len && now - s_typedAt < 900;
     char shown[TEXT_MAX + 1];
     for (uint8_t i = 0; i < s_len; i++) shown[i] = (s_show || (reveal && i + 1 == s_len)) ? s_buf[i] : '*';
@@ -254,9 +271,9 @@ void drawField(TFT_eSPI& t, int w, uint32_t now) {
     const int fits = (fw - 8) / cw;
     const char* tail = s_len > fits ? shown + (s_len - fits) : shown;
     t.setTextColor(Theme::GREEN, Theme::BLACK);
-    t.setCursor(MARGIN + 4, FIELD_Y + (FIELD_H - t.fontHeight()) / 2);
+    t.setCursor(fieldX(w) + 4, FIELD_Y + (FIELD_H - t.fontHeight()) / 2);
     t.print(tail);
-    s_cursorX = MARGIN + 4 + t.textWidth(tail) + 1;
+    s_cursorX = fieldX(w) + 4 + t.textWidth(tail) + 1;
     const bool cursor = (now / 500) % 2;
     t.fillRect(s_cursorX, FIELD_Y + 3, 2, FIELD_H - 6, cursor ? Theme::GREEN : Theme::BLACK);
     t.setTextSize(1);
@@ -282,12 +299,14 @@ void drawAll(TFT_eSPI& t, uint32_t now) {
     // but floating on black they read as a wireframe of a keyboard rather
     // than as one. The panel is the whole difference.
     const int panelTop = s_keyTop - ROW_GAP;
-    if (s_keyN) Theme::drawSteelPanel(t, 0, panelTop, w, h - panelTop, false);
+    if (BoardKeyboard::steelChassis && s_keyN) Theme::drawSteelPanel(t,0,panelTop,w,h-panelTop,false);
     t.setTextWrap(false);
     // Header: BACK, then which network this is for.
     Theme::drawWin95Button(t, BACK_X, BACK_Y, BACK_W, BACK_H, "BACK", false);
     // On the large panels the two lines become one, in the body font: the
     // 16-row face has no room to stack in the 25 rows above the field.
+    if (!BoardKeyboard::title(t,w,s_ssid)) {
+
     const bool big = Theme::large();
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
@@ -303,6 +322,7 @@ void drawAll(TFT_eSPI& t, uint32_t now) {
     snprintf(ssid, sizeof ssid, "%.*s", maxChars > 32 ? 32 : maxChars, Privacy::name(s_ssid, pv, sizeof pv));
     t.print(ssid);
     Theme::bodyFontOff(t);
+    }
     drawField(t, w, now);
     drawShow(t, w);
     drawKeys(t);
@@ -327,6 +347,7 @@ void uiWifiPassInit(TFT_eSPI& t, const char* ssid) {
     s_ssid[sizeof s_ssid - 1] = '\0';
     uiWifiPassClear();
     s_shift = s_sym = s_show = false;
+    BoardKeyboard::reset();
     s_prompt = "PASSWORD FOR";
     s_max = PASS_MAX;
     s_allowEmpty = false;
@@ -352,6 +373,7 @@ void uiWifiPassInitText(TFT_eSPI& t, const char* prompt, const char* subject, co
 }
 
 void uiWifiPassTick(TFT_eSPI& t, uint32_t now) {
+    if (BoardKeyboard::fullRedraw) s_full=true;
     const int w = t.width(), h = t.height();
     layout(w, h);
     if (s_full || now - s_initAt < SETTLE_MS) { drawAll(t, now); return; }
@@ -391,7 +413,9 @@ void uiWifiPassTouch(int x, int y, uint32_t now, WifiPassTouch phase) {
             // SHOW sits right of the field; its x depends on the screen width,
             // which the last layout() pass left in the rightmost key.
             if (s_keyN && y >= FIELD_Y - 4 && y <= FIELD_Y + FIELD_H + 4 &&
-                x >= (s_keys[9].x + s_keys[9].w) - SHOW_W - 4) {
+                x >=
+                showX(s_panelW)-4 && x<=showX(s_panelW)+SHOW_W+4
+                ) {
                 s_show = !s_show;
                 return;
             }
@@ -430,3 +454,18 @@ bool uiWifiPassBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
     x = BACK_X; y = BACK_Y; w = BACK_W; h = BACK_H;
     return true;
 }
+
+#if defined(M5_STOPWATCH)
+uint8_t uiWifiPassStopRects(int16_t* x,int16_t* y,int16_t* w,int16_t* h,uint8_t cap) {
+    uint8_t n=0;
+    auto add=[&](int a,int b,int c,int d) {if(n<cap){x[n]=a;y[n]=b;w[n]=c;h[n]=d;++n;}};
+    add(BACK_X,BACK_Y,BACK_W,BACK_H);
+    add(showX(466),FIELD_Y,SHOW_W,FIELD_H);
+    for(uint8_t i=0;i<s_keyN;++i) {
+        const auto& k=s_keys[i];
+        if(k.ch==K_OK && !s_allowEmpty && !s_len) continue;
+        add(k.x,k.y,k.w,k.h);
+    }
+    return n;
+}
+#endif

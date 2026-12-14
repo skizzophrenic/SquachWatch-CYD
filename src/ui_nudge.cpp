@@ -1,3 +1,4 @@
+#include "ui_layout.h"
 // SquachWatch-CYD — the SQUAD UPDATE prompt. See ui_nudge.h.
 #if SQUACH_MESH
 #include "ui_nudge.h"
@@ -24,7 +25,8 @@ Btns btns(TFT_eSPI& t) {
     const int gap = 14;
     b.nowX  = (t.width() - (b.w * 2 + gap)) / 2;
     b.skipX = b.nowX + b.w + gap;
-    b.y     = t.height() - btnH() - 8;
+    b.y     = t.height() - btnH() -
+UiLayout::noticeTop();
     return b;
 }
 

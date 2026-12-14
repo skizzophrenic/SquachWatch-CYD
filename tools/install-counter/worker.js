@@ -32,7 +32,7 @@ const BOARDS = new Set([
   "freenove-s3", "freenove-s3-40mhz", "freenove-s3-gps", "freenove-s3-gps-40mhz", "freenove-s3-35", "crowpanel7", "tdeck-plus", "meowkit", "wio-tracker-l2-pro",
   "nm-cyd-c5", "marauder-v8", "zlx-esp32-2",
   "sticks3", "cardputer-adv",
-  "twatch-s3",
+  "twatch-s3", "stopwatch",
   "tab5", "crowpanel-p4",
 ]);
 const ORIGINS = new Set(["https://squachwatch.com", "https://www.squachwatch.com"]);

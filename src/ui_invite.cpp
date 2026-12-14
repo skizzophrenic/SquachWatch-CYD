@@ -1,3 +1,4 @@
+#include "ui_layout.h"
 // SquachWatch-CYD — the ADD TO SQUAD screen. See ui_invite.h.
 #if SQUACH_MESH
 #include "ui_invite.h"
@@ -34,7 +35,8 @@ Btns btns(TFT_eSPI& t) {
     b.leftX  = (t.width() - (b.w * 2 + gap)) / 2;
     b.rightX = b.leftX + b.w + gap;
     b.oneX   = (t.width() - b.w) / 2;
-    b.y      = t.height() - btnH() - 8;
+    b.y      = t.height() - btnH() -
+UiLayout::noticeTop();
     return b;
 }
 

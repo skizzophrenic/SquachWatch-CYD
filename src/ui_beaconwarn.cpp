@@ -1,3 +1,4 @@
+#include "ui_layout.h"
 // SquachWatch-CYD — the iBeacon warning. See include/ui_beaconwarn.h.
 #include "ui_beaconwarn.h"
 #include "theme.h"
@@ -31,7 +32,8 @@ void buttonGeom(TFT_eSPI& t, int& enX, int& offX, int& y) {
     const int total = BTN_W * 2 + BTN_GAP;
     enX  = (w - total) / 2;
     offX = enX + BTN_W + BTN_GAP;
-    y    = h - BTN_H - 10;
+    y = h - BTN_H -
+        UiLayout::warningBottom(false);
 }
 
 } // namespace
@@ -52,12 +54,12 @@ void uiBeaconWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
     t.setTextWrap(false);
     t.setTextSize(2);
     t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
-    t.setCursor(8, 6);
+    t.setCursor(UiLayout::headingX(w,t.textWidth("IBEACONS")),UiLayout::warningTitleY());
     t.print("IBEACONS");
 
     t.setTextSize(1);
     t.setTextColor(Theme::AMBER, Theme::BG);
-    t.setCursor(8, 26);
+    t.setCursor(UiLayout::warningIntroX(),UiLayout::warningIntroY());
     t.print("THIS CAN BE A LOT OF ALERTS");
 
     // wrapText fills fixed 48-character rows, so the width is capped at what
@@ -67,13 +69,13 @@ void uiBeaconWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
     if (maxW > 47 * charW) maxW = 47 * charW;
 
     const int lineH = t.fontHeight() + 1;
-    int y = 40;
+    int y = UiLayout::warningBodyTop();
     t.setTextColor(Theme::WHITE, Theme::BG);
     for (uint8_t p = 0; p < PARA_N; p++) {
         char lines[8][48];
         const uint8_t n = Theme::wrapText(t, PARAS[p], maxW, lines, 8);
         for (uint8_t i = 0; i < n; i++) {
-            t.setCursor(8, y);
+            t.setCursor(UiLayout::warningBodyX(w,maxW),y);
             t.print(lines[i]);
             y += lineH;
         }

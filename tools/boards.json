@@ -39,6 +39,8 @@
     "esp32p4": { "name": "ESP32-P4",    "pick": "tab5"       }
   },
   "boards": [
+    { "env": "stopwatch", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "igalosher", "stage": "lab", "ci_image": true,
+      "files": ["*/boards/stopwatch/*", "test/stopwatch_*", "docs/STOPWATCH.md"] },
     { "env": "cyd",               "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "merged": true,
       "files": ["include/cyd_user_setup.h"] },
     { "env": "cyd-ili9341",       "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "merged": true,
