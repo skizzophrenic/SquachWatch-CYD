@@ -69,10 +69,12 @@ def manifest_path(env):
 def parts(env):
     """(role, file name, offset) for each part the board's manifest flashes."""
     m = json.load(open(manifest_path(env), encoding="utf-8"))
+    upd = bool(BY_ENV.get(env, {}).get("updater"))   # the updater layout: updater at 0x10000, SquachWatch at 0x110000
     out = []
     for p in m["builds"][0]["parts"]:
         off = p["offset"]
-        role = ("firmware" if off == 0x10000 else "partitions" if off == 0x8000
+        role = ("updater" if upd and off == 0x10000 else "firmware" if off == (0x110000 if upd else 0x10000)
+                else "partitions" if off == 0x8000
                 else "boot_app0" if off == 0xE000 else "bootloader" if off < 0x8000 else None)
         if role is None:
             sys.exit("::error::%s: a part at 0x%x is not one this script knows" % (env, off))
@@ -133,7 +135,7 @@ def cmd_matrix(which, ref=None):
     keep = ("release",) if which == "release" else ("release", "compile")
     images = pr_boards(ref) if which == "ci" else set()
     inc = [{"env": b["env"], "chip": b["chip"], "tool": b["tool"],
-            "optional": optional(b), "image": b["env"] in images}
+            "optional": optional(b), "image": b["env"] in images, "updater": bool(b.get("updater"))}
            for b in BOARDS if b["status"] in keep]
     print(json.dumps({"include": inc}, separators=(",", ":")))
 
@@ -146,7 +148,8 @@ def cmd_merge(env, builddir, boot_app0, out):
     src = {"bootloader": os.path.join(builddir, "bootloader.bin"),
            "partitions": os.path.join(builddir, "partitions.bin"),
            "boot_app0": boot_app0,
-           "firmware": os.path.join(builddir, "firmware.bin")}
+           "firmware": os.path.join(builddir, "firmware.bin"),
+           "updater": os.path.join(builddir, "updater.bin")}
     if os.path.isfile(manifest_path(env)):
         layout = [(r, off) for r, _, off in parts(env)]
     else:
@@ -290,8 +293,10 @@ def cmd_check():
         except SystemExit as e:
             errs.append(str(e)); continue
         roles = sorted(r for r, _, _ in ps)
-        if roles != ["boot_app0", "bootloader", "firmware", "partitions"]:
-            errs.append("%s: its manifest should flash bootloader, table, otadata and app, has %s" % (env, roles))
+        want = ["boot_app0", "bootloader", "firmware", "partitions"] + (["updater"] if b.get("updater") else [])
+        if roles != want:
+            errs.append("%s: its manifest should flash bootloader, table, otadata%s and app, has %s"
+                        % (env, ", updater" if b.get("updater") else "", roles))
         fw = [p for r, p, _ in ps if r == "firmware"]
         if fw and fw[0] != env + "-firmware.bin":
             errs.append("%s: its app must be %s-firmware.bin (updates fetch it by that name), not %s" % (env, env, fw[0]))

@@ -30,7 +30,10 @@
     "         only under ?lab=1 until the owner has flashed it from the page",
     "         and said it works; then delete this line.",
     "ci_image CI always posts its test image (one file, written at 0x0),",
-    "         not only when a pull request changes it."
+    "         not only when a pull request changes it.",
+    "updater  the board runs the updater layout (partitions_updater.csv): CI also",
+    "         builds the env with SQW_UPDATER=1, and the manifest flashes it at",
+    "         0x10000 as <env>-updater.bin, with SquachWatch at 0x110000."
   ],
   "families": {
     "esp32":   { "name": "ESP32 CYDs",  "pick": "cyd-fast"   },
@@ -55,6 +58,8 @@
       "files": ["include/cyd32c_user_setup.h", "*/gt911_touch.*", "*/cap_touch.*"] },
     { "env": "cyd-fast",          "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release",
       "files": ["include/cyd_user_setup.h"] },
+    { "env": "cyd-next",          "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "stage": "lab", "optional": true, "updater": true,
+      "files": ["partitions_updater.csv", "src/updater_main.cpp", "src/updater_screen.cpp", "include/updater_screen.h", "include/updater_art.h"] },
     { "env": "cyd-ili9341-fast",  "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release",
       "files": ["include/cyd_ili9341_user_setup.h"] },
     { "env": "cyd35-fast",        "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release",

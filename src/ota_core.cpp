@@ -492,7 +492,29 @@ Fail begin(uint32_t size, const uint8_t* sig, uint8_t sigLen) {
     // fetch (the bench image before it was just small enough to squeak past).
     // Sequential erase costs a few tens of milliseconds per 4 KB sector, spread
     // across the download, and never blocks anything for long.
+#if defined(SQW_UPDATER)
+    // The updater erases the whole image's room first, 64 KB at a time with a
+    // breath between blocks (so no watchdog sees a long hold, see above), and
+    // then writes with no erasing at all. Every flash erase stops the other
+    // core, and a sector erase in the middle of every 4 KB of download froze
+    // the updater's screen hundreds of times; big blocks are also faster per
+    // byte. esp_ota_begin() with a size erases only that size (one sector here,
+    // already blank) and then does not erase as the writes arrive.
+    esp_err_t e = ESP_OK;
+    {
+        const uint32_t BLK = 64 * 1024, want = (size + BLK - 1) / BLK * BLK;
+        const uint32_t room = want < target->size ? want : target->size;
+        const uint32_t t0 = millis();
+        for (uint32_t at = 0; at < room && e == ESP_OK; at += BLK) {
+            e = esp_partition_erase_range(target, at, (room - at) < BLK ? (room - at) : BLK);
+            vTaskDelay(1);
+        }
+        Serial.printf("[ota] erased %lu KB first, in %lu ms\n", (unsigned long)(room / 1024), (unsigned long)(millis() - t0));
+    }
+    if (e == ESP_OK) e = esp_ota_begin(target, 1, &s_handle);
+#else
     const esp_err_t e = esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &s_handle);
+#endif
     if (e == ESP_OK) {
         s_target  = target;
         s_open    = true;

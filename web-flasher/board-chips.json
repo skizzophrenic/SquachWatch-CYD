@@ -31,6 +31,10 @@
   "chip": "esp32",
   "flash": "4MB"
  },
+ "cyd-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
  "cyd24-st7789": {
   "chip": "esp32",
   "flash": "4MB"

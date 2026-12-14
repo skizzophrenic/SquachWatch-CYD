@@ -493,6 +493,10 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "board_audio.h"
 #include "signatures.h"
 #include "ota_core.h"
+#if defined(BOOT_SIGNAL)
+#include "updater_screen.h"
+#include <Preferences.h>
+#endif
 #include "ota_ble.h"
 #include "ota_wifi.h"
 #include "ui_update.h"
@@ -4185,11 +4189,48 @@ static void runTab5ScreenCheck(bool fromSettings) {
 }
 #endif
 
+#if defined(BOOT_SIGNAL)
+// The boot intro ("Cold Open", updater_screen.cpp) plays instead of the waving
+// splash. The whole 6.9 s when the board is switched on or runs a new version
+// for the first time, the 3 s cut when it restarts itself; never after a
+// crash, where the old splash holds the crash card. It borrows the frame
+// buffer, so nothing pushes that buffer while it plays.
+static bool s_bootIntro = false;
+static uint32_t s_bootDrawn = 0;
+volatile uint8_t g_consoleIntro = 0;   // INTRO / INTRO SHORT on the console: replay it (1 full, 2 short)
+static void startBootIntro(int force = 0) {
+    if ((crashCardWanted() && !force) || !frameBufferOk || !frame.getPointer()) return;
+#ifdef FIRMWARE_VERSION
+    const char* ver = FIRMWARE_VERSION;
+#else
+    const char* ver = "dev";
+#endif
+    bool full = esp_reset_reason() == ESP_RST_POWERON;
+    {   // the first boot of a new version gets the whole show too
+        Preferences p;
+        if (p.begin("bootintro", false)) {
+            char last[24] = "";
+            p.getString("ver", last, sizeof last);
+            if (strcmp(last, ver) != 0) { full = true; p.putString("ver", ver); }
+            p.end();
+        }
+    }
+    if (force) full = force == 1;
+    FramePush::asyncWait();
+    s_bootIntro = UpdScreen::beginBoot(tft, (uint8_t*)frame.getPointer(), (size_t)frame.width() * frame.height(), full, ver);
+    s_bootDrawn = 0;
+    Serial.printf("[boot] intro: %s\n", s_bootIntro ? (full ? "full" : "short") : "could not start");
+}
+#endif
+
 static void enterBoot() {
     state = AppState::BOOT;
     bootStart = millis();
     transitionStart = bootStart;
     uiBootInit(*canvas);
+#if defined(BOOT_SIGNAL)
+    startBootIntro();
+#endif
 #if defined(CYD35)
     clearSharedFrameBuffer();
 #endif
@@ -10437,6 +10478,16 @@ void loop() {
         Squachy::wearForBench(g_consoleOutfit);
         Serial.printf("[outfit] bench %d until the next boot\n", (int)g_consoleOutfit);
     }
+#if defined(BOOT_SIGNAL)
+    if (g_consoleIntro) {   // replay the boot intro, then on to the home screen as after a boot
+        const int f = g_consoleIntro; g_consoleIntro = 0;
+        if (state == AppState::CLEAR || state == AppState::DESK) {
+            state = AppState::BOOT; bootStart = millis(); transitionStart = bootStart;
+            startBootIntro(f);
+            if (!s_bootIntro) enterClear();
+        }
+    }
+#endif
     if (g_consoleXyzzy) {
         g_consoleXyzzy = false;
         Theme::summonXyzzy();
@@ -10781,6 +10832,7 @@ void loop() {
 #endif
     switch (state) {
         case AppState::BOOT: {
+            bool introOver = false;
 #if defined(CYD35)
             if (frameBufferOk) {
                 // Same two-pass half-height `frame` trick CLEAR uses --
@@ -10802,10 +10854,31 @@ void loop() {
                 uiBootTick(tft, now);
             }
 #else
-            uiBootTick(*canvas, now);
-            if (crashCardWanted()) drawCrashCard(*canvas);
+#if defined(BOOT_SIGNAL)
+            if (s_bootIntro) {
+                static uint16_t frames = 0;
+                if (now - s_bootDrawn >= 33) {   // up to ~30 frames a second
+                    s_bootDrawn = now;
+                    // `now` was read at the top of the loop; the replay can start after it
+                    const uint32_t el = (int32_t)(now - bootStart) < 0 ? 0 : now - bootStart;
+                    if (!UpdScreen::drawBoot(el)) introOver = true; else frames++;
+                }
+                bool tapped = false;
+                if (touchJustDown && now - bootStart > 300) { introOver = tapped = true; lastTouch = now; }   // a tap skips it
+                if (!introOver) break;
+                Serial.printf("[boot] intro over at %lu ms, %u frames%s\n", (unsigned long)(now - bootStart), (unsigned)frames, tapped ? " (tapped)" : "");
+                frames = 0;
+                UpdScreen::endBoot();
+                FramePush::invalidate();   // the panel no longer shows what the buffer last held
+                s_bootIntro = false;
+            } else
 #endif
-            bool leave = uiBootDone(bootStart, crashCardWanted() ? 9000 : 3000);
+            {
+                uiBootTick(*canvas, now);
+                if (crashCardWanted()) drawCrashCard(*canvas);
+            }
+#endif
+            bool leave = introOver || uiBootDone(bootStart, crashCardWanted() ? 9000 : 3000);
             if (leave) {
                 // First-ever boot only -- goes straight into the normal
                 // onboarding overlay once this screen's own DONE button
@@ -14084,10 +14157,15 @@ void loop() {
 #if SENSE_ARENA
     // Sensing pushes its own two bands (drawTwoBand); half the buffer is not
     // a picture.
-    if (frameBufferOk && !s_senseArenaOn) {
+    if (frameBufferOk && !s_senseArenaOn
 #else
-    if (frameBufferOk) {
+    if (frameBufferOk
 #endif
+#if defined(BOOT_SIGNAL)
+        // the boot intro has the frame buffer on loan and draws itself
+        && !s_bootIntro
+#endif
+        ) {
         if (now - transitionStart < TRANSITION_MS) {
             Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
         }

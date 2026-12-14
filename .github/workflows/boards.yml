@@ -98,6 +98,12 @@ jobs:
           for f in bootloader partitions firmware; do
             cp ".pio/build/${{ matrix.env }}/$f.bin" "fw-${{ matrix.env }}/"
           done
+          # The updater layout (tools/boards.json "updater"): the same env built
+          # again as the small install-only program, flashed at 0x10000.
+          if [ "${{ matrix.updater }}" = "true" ]; then
+            SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e "${{ matrix.env }}"
+            cp ".pio/updater/${{ matrix.env }}/firmware.bin" "fw-${{ matrix.env }}/updater.bin"
+          fi
           # otadata comes from the framework that built the board: the Xtensa
           # boards' and the C5/P4 platform's are different packages.
           cp "$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)" \

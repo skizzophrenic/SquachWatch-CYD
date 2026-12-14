@@ -50,7 +50,7 @@ env.Append(BUILD_FLAGS=["-fno-exceptions"])
 # updater's own file and the install core are compiled.
 if os.environ.get("SQW_UPDATER", "").strip() == "1":
     env.Append(BUILD_FLAGS=["-DSQW_UPDATER=1"])
-    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<ota_core.cpp>"])
+    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>"])
     # Sized against its own 1 MB slot, not SquachWatch's (app_partition_name).
     env.BoardConfig().update("build.app_partition_name", "updater")
 # No lock around a function-local static's first use: ~4.7 KB of guard code
