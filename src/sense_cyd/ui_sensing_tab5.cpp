@@ -24,6 +24,7 @@
 #include "sense_vitals.h"
 #include "theme.h"
 #include "squachy.h"
+#include "tab5_board.h"
 #include "settings.h"
 #include <Arduino.h>
 #include <math.h>
@@ -736,7 +737,7 @@ void radioBadge(TFT_eSPI& t, uint32_t now) {
         textT(t, x + 5, y + 3, r, Theme::BG, 1);
     } else {
         monAt = 0;
-        const uint16_t c = !strcmp(r, "TAB5 C6") ? Theme::CYAN : Theme::AMBER;
+        const uint16_t c = !strcmp(r, TAB5_C6_TAG) ? Theme::CYAN : Theme::AMBER;
         t.drawRoundRect(x, y, w, h, 3, c);
         textT(t, x + 5, y + 3, r, c, 1);
     }

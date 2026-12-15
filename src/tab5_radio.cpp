@@ -22,7 +22,9 @@
 #include "tab5_radio.h"
 #include "tab5_panel.h"
 #include <Arduino.h>
+#if !defined(CROWPANEL_P4)
 #include <M5GFX.h>
+#endif
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -70,6 +72,11 @@ struct __attribute__((packed)) WireStats { uint32_t seen, forwarded, dropped; ui
 // the working code uses.) No power switch: CHIP_PU on GPIO54 is the reset
 // line ESP-Hosted pulses itself.
 #include "ws_p4_4b_board.h"
+#elif defined(CROWPANEL_P4)
+#ifndef CROWPANEL_P4_C6_RESET
+#define CROWPANEL_P4_C6_RESET 32
+#endif
+const int SDIO_CLK = 18, SDIO_CMD = 19, SDIO_D0 = 17, SDIO_D1 = 16, SDIO_D2 = 15, SDIO_D3 = 14, C6_RESET = CROWPANEL_P4_C6_RESET;
 #else
 const int SDIO_CLK = 12, SDIO_CMD = 13, SDIO_D0 = 11, SDIO_D1 = 10, SDIO_D2 = 9, SDIO_D3 = 8, C6_RESET = 15;
 #endif
@@ -193,7 +200,9 @@ bool send(uint32_t id, const void* p, size_t n) {
 bool powerOn() {
 #if defined(WS_P4_4B)
     return true;   // always powered; ESP-Hosted resets it through GPIO54
-#endif
+#elif defined(CROWPANEL_P4)
+    return true;
+#else
     // The expander's output register, bit 0. M5GFX's own init already wrote
     // the register with this bit set; this makes the fact explicit and
     // catches an expander that is not answering.
@@ -203,6 +212,7 @@ bool powerOn() {
         return false;
     }
     return true;
+#endif
 }
 
 }  // namespace

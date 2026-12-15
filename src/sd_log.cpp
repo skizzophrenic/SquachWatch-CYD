@@ -6,6 +6,7 @@
 #include "sd_row.h"
 #include "clock.h"
 #include "alley_bg.h"
+#include "pack_shelf.h"
 #if defined(CYD_GPS)
 #include "gnss.h"
 #endif
@@ -43,6 +44,13 @@ extern TFT_eSPI tft;
 // real SD-slot CS is unconfirmed -- 5 is a placeholder guess (SD has
 // failed to mount on every real unit tested so far regardless).
 //
+// ZLX-ESP32-2:
+// SD CS = GPIO27; LCD CS = GPIO10.
+// LCD and SD share SCK6, MOSI7 and MISO2.
+// Touch uses its independent software-SPI bus.
+// This condition must precede NM_CYD_C5 because the ZLX build
+// also defines NM_CYD_C5 to reuse common ESP32-C5 code.
+//
 // NM-CYD-C5: CS=10, on the DISPLAY's bus (SCK 6, MISO 2, MOSI 7), from
 // RockBase's connections.md. Not 5 -- GPIO5 on this board is the GPS header's
 // UART, and the card simply never answers.
@@ -56,6 +64,10 @@ extern TFT_eSPI tft;
 #elif defined(WS_C5_35)
     // Waveshare C5 3.5": SD CS 9 on the display's shared bus (SCK 6/MISO 2/MOSI 7).
     #define SD_CS_PIN 9
+#elif defined(ZLX_ESP32_2)
+    // This condition must precede NM_CYD_C5 because the ZLX build
+    // also defines NM_CYD_C5 to reuse common ESP32-C5 code.
+    #define SD_CS_PIN 27
 #elif defined(NM_CYD_C5)
     #define SD_CS_PIN 10
 #elif defined(CARDPUTER_ADV)
@@ -222,6 +234,9 @@ bool SdLog::begin() {
         // way to tell was to pull the card and look.
         Serial.println("[sd] no card, or it did not answer: nothing will be logged");
         _ready = false;
+#if SQW_PACK_SHELF
+        AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash
+#endif
         return false;
     }
     Serial.printf("[sd] card mounted: %llu MB\n", (unsigned long long)(CARD.cardSize() >> 20));
@@ -358,6 +373,36 @@ void SdLog::wipe() {
     }
     dir.close();
     for (int i = 0; i < n; i++) CARD.remove(victims[i]);
+#if defined(CYD_GPS) && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
+    // The T-Deck and the Wio wardrove to the card before their log moved to
+    // flash (wardrive.cpp, WD_FLASH): those /wigle-*.csv files, and the
+    // uploaded ones in /wigle-sent, are a record of where the board has been.
+    // The flash log is cleared by the duress wipe's own Wardrive::clear().
+    for (const char* dirName : { "/", "/wigle-sent" }) {
+        const bool sent = dirName[1] != 0;
+        for (int pass = 0; pass < 64; pass++) {
+            File d = CARD.open(dirName);
+            if (!d) break;
+            char gone[16][48];
+            int  k = 0;
+            for (File f = d.openNextFile(); f && k < 16; f = d.openNextFile()) {
+                const char* nm = f.name();
+                const char* base = nm;
+                for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
+                const size_t len = strlen(base);
+                const bool csv = len > 4 && strcmp(base + len - 4, ".csv") == 0;
+                if (!f.isDirectory() && (sent || (strncmp(base, "wigle-", 6) == 0 && csv)) && len < 36) {
+                    snprintf(gone[k], sizeof gone[k], "%s/%s", sent ? dirName : "", base);
+                    k++;
+                }
+                f.close();
+            }
+            d.close();
+            for (int i = 0; i < k; i++) CARD.remove(gone[i]);
+            if (k < 16) { if (sent) CARD.rmdir(dirName); break; }
+        }
+    }
+#endif
     FramePush::busUnlock();
     _filename[0] = '\0';       // force a fresh openDaily() on the next event
 }

@@ -13,13 +13,23 @@
 // reference BSP's, the memory numbers were read off the board (2026-10-19).
 #pragma once
 
-// What the screens call the board: this build also runs the Waveshare 4B.
+// What the screens call the board. The Waveshare 4B and the CrowPanel build
+// as the Tab5. TAB5_BOARD_NAME is DIAGNOSTICS' board line.
 #if defined(WS_P4_4B)
 #define TAB5_NAME       "board"              // "Keep the board plugged in."
-#define TAB5_BOARD_NAME "Waveshare P4 4B"    // DIAGNOSTICS
+#define TAB5_BOARD_NAME "Waveshare P4 4B"
+#define TAB5_DOCS       "docs/WS-P4-4B.md"
+#define TAB5_C6_TAG     "ONBOARD C6"
+#elif defined(CROWPANEL_P4)
+#define TAB5_NAME       "CrowPanel"
+#define TAB5_BOARD_NAME TAB5_NAME " LAB"
+#define TAB5_DOCS       "docs/CROWPANEL-P4.md"
+#define TAB5_C6_TAG     "P4 C6"
 #else
 #define TAB5_NAME       "Tab5"
-#define TAB5_BOARD_NAME "Tab5 LAB"
+#define TAB5_BOARD_NAME TAB5_NAME " LAB"
+#define TAB5_DOCS       "docs/TAB5.md"
+#define TAB5_C6_TAG     "TAB5 C6"
 #endif
 
 // ---- Geometry -------------------------------------------------------------
@@ -30,6 +40,13 @@
 // (tab5_blit.cpp says what that is), so a fallback draw through M5GFX and a
 // frame through the blit land in the same place. Portrait later: rotation 0
 // here, a second mapping in the blit, and TAB5_PANEL_W/H swap.
+#if defined(CROWPANEL_P4)
+#define TAB5_NATIVE_W 1024
+#define TAB5_NATIVE_H 600
+#define TAB5_ROTATION 0
+#define TAB5_PANEL_W  TAB5_NATIVE_W
+#define TAB5_PANEL_H  TAB5_NATIVE_H
+#else
 #define TAB5_NATIVE_W 720
 #define TAB5_NATIVE_H 1280
 #define TAB5_ROTATION 1
@@ -46,6 +63,7 @@
 #define TAB5_PANEL_W  TAB5_NATIVE_H   // 1280, landscape
 #define TAB5_PANEL_H  TAB5_NATIVE_W   // 720
 #endif
+#endif  // CROWPANEL_P4
 
 // ---- What the UI thinks the screen is -------------------------------------
 // The app renders at PANEL / TAB5_SCALE and the blit doubles it up, the
@@ -57,16 +75,29 @@
 #ifndef TAB5_SCALE
 #define TAB5_SCALE 2
 #endif
+#if defined(CROWPANEL_P4)
+#define TAB5_LOGICAL_W 640
+#define TAB5_LOGICAL_H 360
+#define CROWPANEL_P4_NUM 8
+#define CROWPANEL_P4_DEN 5
+#define CROWPANEL_P4_TOP ((TAB5_NATIVE_H - TAB5_LOGICAL_H * CROWPANEL_P4_NUM / CROWPANEL_P4_DEN) / 2)
+#else
 #define TAB5_LOGICAL_W (TAB5_PANEL_W / TAB5_SCALE)   // 640
 #define TAB5_LOGICAL_H (TAB5_PANEL_H / TAB5_SCALE)   // 360
+#endif
 #define TAB5_FRAME_INTERNAL 1
 
 // The touch reports panel pixels (M5GFX applies the rotation), so these make
 // main.cpp's initTouchFit() a plain divide by the scale; no calibration.
 #define TAB5_CAP_NX_MIN 0
 #define TAB5_CAP_NX_MAX TAB5_PANEL_W
+#if defined(CROWPANEL_P4)
+#define TAB5_CAP_NY_MIN CROWPANEL_P4_TOP
+#define TAB5_CAP_NY_MAX (TAB5_PANEL_H - CROWPANEL_P4_TOP)
+#else
 #define TAB5_CAP_NY_MIN 0
 #define TAB5_CAP_NY_MAX TAB5_PANEL_H
+#endif
 
 // ---- I2C (M5GFX owns the bus; here for the record) -------------------------
 #define TAB5_I2C_SDA    31

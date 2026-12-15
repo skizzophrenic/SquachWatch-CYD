@@ -3,15 +3,31 @@
 #include "ota_core.h"
 #include "ota_ble.h"
 #include "ota_wifi.h"
+#include "ota_move.h"
 #include "theme.h"
 #include "privacy.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
 
+// This board's own flasher link, squachwatch.com/?board=<env>, as a QR code
+// made by tools/boards.py qr. The emulator has no SQW_ENV: it shows the link
+// for the board it is pretending to be.
+#if defined(SQW_ENV)
+#define SQW_QR_ENV SQW_ENV
+#elif defined(TDECK_PLUS)
+#define SQW_QR_ENV "tdeck-plus"
+#elif defined(TWATCH_S3)
+#define SQW_QR_ENV "twatch-s3"
+#else
+#define SQW_QR_ENV "cyd-fast"
+#endif
+#include "board_qr.h"
+
 namespace {
 
 bool s_askSwitch = false;
+bool s_showQr    = false;
 
 const int SLOP    = 6;
 const int ROW_GAP = 3;
@@ -166,7 +182,46 @@ void drawMenu(TFT_eSPI& t) {
         snprintf(b, sizeof b, "SWITCH TO %.20s", other);
         Theme::drawWin95Button(t, g.x, g.switchY, g.w, btnH(), b, false);
     }
-    backButton(t, "BACK");
+    if (boardQr().n) {
+        const Row r = bottomRow(t, 2);
+        Theme::drawWin95Button(t, r.x[0], r.y, r.w, btnH(), "BACK", false);
+        Theme::drawWin95Button(t, r.x[1], r.y, r.w, btnH(), "USB LINK", false);
+    } else {
+        backButton(t, "BACK");
+    }
+}
+
+// USB LINK: the code, as big as the screen allows, on a white card with the
+// quiet zone a phone needs, and the link spelled out under it for anyone
+// typing it instead. A tap anywhere closes it.
+void drawQrPanel(TFT_eSPI& t) {
+    const BoardQr q = boardQr();
+    if (!q.n) return;
+    const int w = t.width(), h = t.height();
+    t.fillRect(0, 0, w, h, Theme::BG);
+    const int lh = lineH(t);
+    const int top = 4 + lh + 4, bottom = h - 2 * lh - 8;
+    const int quiet = 3;
+    int sc = (bottom - top) / (q.n + 2 * quiet);
+    const int scw = (w - 16) / (q.n + 2 * quiet);
+    if (scw < sc) sc = scw;
+    if (sc < 1) sc = 1;
+    const int side = (q.n + 2 * quiet) * sc;
+    const int x0 = (w - side) / 2, y0 = top + (bottom - top - side) / 2;
+    centred(t, 4, Theme::VAPOR_PINK, "INSTALL OVER USB");
+    t.fillRect(x0, y0, side, side, 0xFFFF);
+    const int rowBytes = (q.n + 7) / 8;
+    for (int yy = 0; yy < q.n; yy++) {
+        const uint8_t* row = q.bits + yy * rowBytes;
+        for (int xx = 0; xx < q.n; xx++)
+            if (row[xx >> 3] & (0x80 >> (xx & 7)))
+                t.fillRect(x0 + (quiet + xx) * sc, y0 + (quiet + yy) * sc, sc, sc, 0x0000);
+    }
+    const char* link = q.url;
+    if (!strncmp(link, "https://", 8)) link += 8;
+    if (t.textWidth(link) > w - 8) link = strchr(link, '=') ? strchr(link, '=') + 1 : link;
+    centred(t, h - 2 * lh - 4, Theme::WHITE, link);
+    centred(t, h - lh - 2, Theme::CYAN, "TAP TO CLOSE");
 }
 
 void drawSwitchPanel(TFT_eSPI& t) {
@@ -349,7 +404,42 @@ void drawPick(TFT_eSPI& t) {
     Theme::drawWin95Button(t, r.x[r.n - 1], r.y, r.w, btnH(), "CANCEL", false);
 }
 
+// The WiFi move's warnings (ota_move.h). Before: what is about to happen and
+// the one moment not to pull the plug. During that moment: the whole screen.
+void drawMoveReady(TFT_eSPI& t) {
+    const Geom g = geom(t);
+    int y = 22;
+    label(t, y, Theme::VAPOR_PINK, "UPDATE + MORE ROOM");
+    y += lineH(t) + 6;
+    pair(t, y, "LATEST", OtaWifi::latestVersion());
+    y += lineH(t) + 6;
+    y = para(t, y, Theme::WHITE, OtaMove::downloadsAfter()
+        ? "This update moves the board to a roomier layout. About 3 minutes. Settings stay."
+        : "This update moves the board to a roomier layout. About a minute. Settings stay.");
+    y += 4;
+    y = para(t, y, Theme::RED, "KEEP IT PLUGGED IN. For a tenth of a second it rewrites its storage map. "
+                               "Losing power at that exact moment means a USB reinstall at squachwatch.com.");
+    Theme::drawWin95Button(t, g.x, g.switchY, g.w, btnH(), "MOVE + UPDATE", false);
+    backButton(t, "CANCEL");
+}
+
+void drawMoveMap(TFT_eSPI& t) {
+    const int w = t.width(), h = t.height(), sz = w >= 480 ? 3 : 2;
+    t.fillScreen(Theme::RED);
+    t.setTextColor(Theme::WHITE, Theme::RED);
+    // centred by hand: 6 px a character at size 1, as everywhere else here
+    auto centre = [&](const char* s, int size, int y) {
+        t.setTextSize(size);
+        t.setCursor(w / 2 - (int)strlen(s) * 6 * size / 2, y);
+        t.print(s);
+    };
+    centre("DO NOT UNPLUG", sz + 1, h / 2 - 12 * (sz + 1));
+    centre("Rewriting the storage map", sz - 1 > 0 ? sz - 1 : 1, h / 2 + 12 * sz);
+    t.setTextSize(1);
+}
+
 void drawReady(TFT_eSPI& t) {
+    if (OtaWifi::moving()) { drawMoveReady(t); return; }
     const Geom g = geom(t);
     const bool same = OtaWifi::upToDate();
     int y = 22;
@@ -409,11 +499,18 @@ void drawWifi(TFT_eSPI& t) {
             drawReady(t);
             break;
         case OtaWifi::State::DOWNLOADING:
-            drawProgress(t, "DOWNLOADING UPDATE", OtaWifi::bytesReceived(), OtaWifi::bytesExpected(),
-                         OtaWifi::percent(), "Keep the board powered and in range of your WiFi.");
+            drawProgress(t, OtaWifi::moving() ? "DOWNLOADING THE UPDATER" : "DOWNLOADING UPDATE",
+                         OtaWifi::bytesReceived(), OtaWifi::bytesExpected(), OtaWifi::percent(),
+                         OtaWifi::moving() ? "Keep it plugged in. Nothing on the board has changed yet."
+                                           : "Keep the board powered and in range of your WiFi.");
             break;
-        case OtaWifi::State::VERIFYING: drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false); break;
-        case OtaWifi::State::DONE:      drawFinishing(t, "UPDATE INSTALLED", Theme::CYAN, true); break;
+        case OtaWifi::State::VERIFYING:
+            if (OtaMove::phase() == OtaMove::Phase::MAP) drawMoveMap(t);
+            else drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false);
+            break;
+        case OtaWifi::State::DONE:      drawFinishing(t, OtaWifi::moving() ? "MOVED. RESTARTING..."
+                                                      : OtaCore::updaterLayout() ? "RESTARTING TO UPDATE" : "UPDATE INSTALLED",
+                                                      Theme::CYAN, true); break;
         case OtaWifi::State::FAILED:    drawFailed(t, OtaWifi::failureText(), OtaWifi::canTryAgain()); break;
         default: break;
     }
@@ -424,10 +521,13 @@ void drawWifi(TFT_eSPI& t) {
 void uiUpdateInit(TFT_eSPI& t) {
     OtaCore::refreshOther();
     s_askSwitch = false;
+    s_showQr = false;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
 void uiUpdateAskSwitch(bool ask) { s_askSwitch = ask; }
+void uiUpdateShowQr(bool show)   { s_showQr = show && boardQr().n; }
+uint8_t uiUpdatePanels()         { return (uint8_t)((s_askSwitch ? 1 : 0) | (s_showQr ? 2 : 0)); }
 
 static void tickBody(TFT_eSPI& t, bool full);
 
@@ -470,6 +570,7 @@ static void tickBody(TFT_eSPI& t, bool full) {
     }
     if (wifiOn) { drawWifi(t); return; }
     if (btOn)   { drawBt(t);   return; }
+    if (s_showQr) { drawQrPanel(t); return; }
     drawMenu(t);
     if (s_askSwitch) drawSwitchPanel(t);
 }
@@ -520,6 +621,7 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
 
     switch (OtaBle::state()) {
         case OtaBle::State::OFF:
+            if (s_showQr) return UpdateHit::QR_CLOSE;
             if (s_askSwitch) {
                 const Panel p = panel(t);
                 if (in(x, y, p.yesX, p.btnY, p.btnW, btnH())) return UpdateHit::SWITCH_CONFIRM;
@@ -534,6 +636,12 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
             if (in(x, y, g.x, g.squadY, g.w, btnH())) return UpdateHit::SQUAD_START;
 #endif
             if (OtaCore::otherVersion() && in(x, y, g.x, g.switchY, g.w, btnH())) return UpdateHit::SWITCH;
+            if (boardQr().n) {
+                const Row r = bottomRow(t, 2);
+                if (in(x, y, r.x[0], r.y, r.w, btnH())) return UpdateHit::BACK;
+                if (in(x, y, r.x[1], r.y, r.w, btnH())) return UpdateHit::QR_SHOW;
+                return UpdateHit::NONE;
+            }
             return onBack ? UpdateHit::BACK : UpdateHit::NONE;
         case OtaBle::State::WAITING:
         case OtaBle::State::CONNECTED:

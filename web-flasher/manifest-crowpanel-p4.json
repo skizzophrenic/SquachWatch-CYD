@@ -1,0 +1,29 @@
+{
+  "name": "SquachWatch-CYD (Elecrow CrowPanel Advanced 10.1\" on an ESP32-P4)",
+  "version": "0.0.0",
+  "funding_url": "https://talkingsasquach.com",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-P4",
+      "parts": [
+        {
+          "path": "crowpanel-p4-bootloader.bin",
+          "offset": 8192
+        },
+        {
+          "path": "crowpanel-p4-partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "crowpanel-p4-boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "crowpanel-p4-firmware.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

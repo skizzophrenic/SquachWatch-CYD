@@ -144,6 +144,7 @@ static const uint32_t DEFAULT_OFF = (1u << (uint8_t)DetectionType::IBEACON) |
 // last type silently loses its switch. NVS has always stored this through
 // putUInt/getUInt, so the saved format is unchanged and nothing migrates.
 static uint32_t    s_typeMask = 0;
+static bool        s_recorders = true;   // RECORDER row in the TYPE FILTER
 // MEDIUM (85%). Only ever consulted on a board that has never been told
 // otherwise -- anyone who has touched the SIZE row has a stored value and
 // keeps it, which is why changing this default is safe.
@@ -269,6 +270,7 @@ static bool     s_loraAlerts   = true;
 static uint8_t  s_loraHops     = 3;
 static bool     s_loraMsgSnd   = true;
 static bool     s_loraSaveCh   = true;
+static uint8_t  s_loraLook     = 0;   // FANCY
 static char     s_loraMtPre[16] = { 0 };   // "" = LongFast
 static char     s_loraCustom[32] = { 0 };  // "" = CUSTOM off
 static char     s_loraTxCh[2][24] = { { 0 }, { 0 } };   // [0] Meshtastic, [1] MeshCore; "" = default
@@ -278,7 +280,7 @@ static bool    s_lightOn     = true;
 static bool    s_lightAlerts = true;
 static bool    s_lightMsgs   = true;
 static uint8_t s_lightIdle   = 1;    // BREATHE
-static uint8_t s_lightColor  = 0;    // THEME
+static uint8_t s_lightColor  = 0;    // THEME on RGB boards; 100% on ZLX
 static uint8_t s_lightBright = 4;    // of 7
 static bool    s_remoteUpdate = false;
 static bool    s_phraseShown  = true;
@@ -558,6 +560,12 @@ uint8_t loraHops() { return s_loraHops; }
 void cycleLoraHops() { s_loraHops = (uint8_t)(s_loraHops >= 7 ? 1 : s_loraHops + 1); s_prefs.putUChar("loraHops", s_loraHops); }
 bool loraMsgSound()       { return s_loraMsgSnd; }
 void toggleLoraMsgSound() { s_loraMsgSnd = !s_loraMsgSnd; s_prefs.putBool("loraMsgSnd", s_loraMsgSnd); }
+uint8_t loraLook() { return s_loraLook; }
+void cycleLoraLook() { s_loraLook = (uint8_t)((s_loraLook + 1) % 4); s_prefs.putUChar("loraLook", s_loraLook); }
+const char* loraLookName() {
+    static const char* const N[4] = { "FANCY", "CALM", "PLAIN", "CHATS" };
+    return N[s_loraLook < 4 ? s_loraLook : 0];
+}
 bool loraSaveChats()       { return s_loraSaveCh; }
 void toggleLoraSaveChats() { s_loraSaveCh = !s_loraSaveCh; s_prefs.putBool("loraSaveCh", s_loraSaveCh); }
 const char* loraCustom() { return s_loraCustom; }
@@ -627,8 +635,10 @@ void setHuntProgress(Hunt h, uint8_t v) {
     s_prefs.putUInt("hunt", s_hunt);
 }
 
+static uint16_t s_fold = 0;   // the Settings screen's folded groups, one bit per RowGroupId
 void load() {
     s_prefs.begin("settings", false);
+    s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
     s_hunt       = s_prefs.getUInt("hunt", 0);
     s_palette    = (uint8_t)s_prefs.getUChar("pal", 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
@@ -809,6 +819,8 @@ void load() {
     if (s_loraHops < 1 || s_loraHops > 7) s_loraHops = 3;
     s_loraMsgSnd   = s_prefs.getBool("loraMsgSnd", true);
     s_loraSaveCh   = s_prefs.getBool("loraSaveCh", true);
+    s_loraLook     = s_prefs.getUChar("loraLook", 0);
+    if (s_loraLook > 3) s_loraLook = 0;
     s_loraMtPre[0] = '\0';
     if (s_prefs.isKey("loraMtPre")) s_prefs.getString("loraMtPre", s_loraMtPre, sizeof s_loraMtPre);
     s_loraCustom[0] = '\0';
@@ -855,6 +867,7 @@ void load() {
     for (uint8_t t = 1; t < (uint8_t)DetectionType::COUNT; t++) allTypesOn |= (1u << t);
     allTypesOn &= ~DEFAULT_OFF;
     s_typeMask = s_prefs.getUInt("typemask", allTypesOn);
+    s_recorders = s_prefs.getBool("recorders", true);
     // A mask saved by an older build only has bits for the types that
     // existed then, so every type added since would come back OFF for
     // anyone who had ever touched the TYPE FILTER screen -- a new
@@ -880,6 +893,18 @@ void load() {
 }
 
 uint8_t paletteIndex() { return s_palette; }
+
+// Which Settings groups are folded to their strip (ui_settings.cpp), one bit
+// per RowGroupId; and the defaults the dots there compare against, which
+// live in this file's board-specific constants.
+uint16_t foldMask() { return s_fold; }
+void setFoldMask(uint16_t m) {
+    if (m == s_fold) return;
+    s_fold = m;
+    s_prefs.putShort("fold", (int16_t)m);
+}
+bool    defaultRotationLock() { return DEFAULT_ROTATION_LOCK; }
+uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
 
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);
@@ -1174,7 +1199,17 @@ uint8_t     lightIdle()       { return s_lightIdle; }
 uint8_t     lightColor()      { return s_lightColor; }
 uint8_t     lightBrightness() { return s_lightBright; }
 const char* lightIdleName()   { return LIGHT_IDLE_NAMES[s_lightIdle > 2 ? 1 : s_lightIdle]; }
-const char* lightColorName()  { return LIGHT_COLOR_NAMES[s_lightColor < LIGHT_COLOR_N ? s_lightColor : 0]; }
+const char* lightColorName() {
+#if defined(ZLX_ESP32_2)
+    static const char* const LEVEL_NAMES[11] = {
+        "100%", "90%", "80%", "70%", "60%", "50%",
+        "40%", "30%", "20%", "10%", "0%"
+    };
+    return LEVEL_NAMES[s_lightColor < 11 ? s_lightColor : 0];
+#else
+    return LIGHT_COLOR_NAMES[s_lightColor < LIGHT_COLOR_N ? s_lightColor : 0];
+#endif
+}
 void toggleLight()         { s_lightOn = !s_lightOn;         s_prefs.putBool("ltOn", s_lightOn); }
 void toggleLightAlerts()   { s_lightAlerts = !s_lightAlerts; s_prefs.putBool("ltAlert", s_lightAlerts); }
 void toggleLightMessages() { s_lightMsgs = !s_lightMsgs;     s_prefs.putBool("ltMsg", s_lightMsgs); }
@@ -1185,11 +1220,17 @@ float       banterScale()  { return BANTER_SCALE[s_banter > 3 ? 2 : s_banter]; }
 // Quiet to loud: IMPORTANT, LESS, NORMAL, MORE, round again.
 void cycleBanter()         { s_banter = (uint8_t)((s_banter + 1) % 4);                 s_prefs.putUChar("banter", s_banter); }
 void cycleLightColor() {
+#if defined(ZLX_ESP32_2)
+    // ZLX: 100%, 90%, ... 10%, 0%, then back to 100%.
+    s_lightColor = (uint8_t)((s_lightColor + 1) % 11);
+#else
+    // Original RGB-board behaviour:
     // THEME -> BACKGROUND -> RED ... WHITE -> THEME.
     if      (s_lightColor == 0)  s_lightColor = 10;
     else if (s_lightColor == 10) s_lightColor = 1;
     else if (s_lightColor >= 9)  s_lightColor = 0;
     else                         s_lightColor++;
+#endif
     s_prefs.putUChar("ltColor", s_lightColor);
 }
 void cycleLightBrightness() { s_lightBright = (uint8_t)(s_lightBright % 7 + 1);          s_prefs.putUChar("ltBri7", s_lightBright); }
@@ -1443,6 +1484,13 @@ void toggleType(DetectionType t) {
     // Stamped alongside the mask so a later firmware can tell which
     // types this mask was written against -- see load()'s upgrade path.
     s_prefs.putUInt("typecount", (uint32_t)DetectionType::COUNT);
+}
+
+bool recordersEnabled() { return s_recorders; }
+
+void toggleRecorders() {
+    s_recorders = !s_recorders;
+    s_prefs.putBool("recorders", s_recorders);
 }
 
 uint8_t enabledTypeCount() {

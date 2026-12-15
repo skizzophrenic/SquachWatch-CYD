@@ -948,6 +948,7 @@ void senseCydCommand(const char* cmd) {
 
 // The detector has already let go of the radio (startUpdateRadio). ssid
 // empty: nothing to join, and the screen says ADD WIFI.
+static bool s_noMemory = false;   // the buffers could not be had: see senseCydNoMemory()
 void senseCydStart(const char* ssid, const char* pass) {
   if (s_running) return;
   static wifi_event_id_t evId = 0;
@@ -955,6 +956,7 @@ void senseCydStart(const char* ssid, const char* pass) {
   strncpy(s_ssid, ssid ? ssid : "", sizeof s_ssid - 1); s_ssid[sizeof s_ssid - 1] = 0;
   strncpy(s_pass, pass ? pass : "", sizeof s_pass - 1); s_pass[sizeof s_pass - 1] = 0;
   s_running = true;
+  s_noMemory = false;
   if (!s_queue) s_queue = (Sample*)SenseArena::alloc(sizeof(Sample) * kQueueSize);
   if (!s_model) { void* m = SenseArena::alloc(sizeof(CsiMotionModel)); s_model = m ? new (m) CsiMotionModel() : nullptr; }
   if (!s_queue || !s_model) {
@@ -962,6 +964,7 @@ void senseCydStart(const char* ssid, const char* pass) {
          s_model ? "ok" : "no", (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     SenseArena::release(s_queue); s_queue = nullptr;
     dropModel();
+    s_noMemory = true;   // the status line says NO MEMORY rather than WAIT forever
     return;   // running, so the loop does not ask again; tickBody does nothing
   }
   specBegin();
@@ -1015,6 +1018,7 @@ volatile uint8_t g_senseConsole = 0;
 void senseCydTick() { if (s_running) tickBody(millis()); }
 bool senseCydRunning() { return s_running; }
 const char* senseCydNetwork() { return s_ssid; }
+bool senseCydNoMemory() { return s_noMemory; }
 uint16_t senseCydReason() { return s_discReason; }
 uint16_t senseCydRetryIn() {
   if (!s_running || s_mode != SENSE_MODE_JOINING || !s_waiting) return 0;

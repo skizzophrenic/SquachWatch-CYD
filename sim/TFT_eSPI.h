@@ -301,6 +301,13 @@ public:
     // The real library byte-swaps on the way out when asked; here the
     // colours are already native, so the flag is accepted and ignored.
     void setSwapBytes(bool) {}
+    bool getSwapBytes() const { return true; }
+    // The DMA pushes the boot intro and the updater screen use: immediate here.
+    bool initDMA() { return true; }
+    void startWrite() {}
+    void endWrite() {}
+    void dmaWait() {}
+    void pushImageDMA(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t* data) { pushImage(x, y, w, h, data); }
     void pushImage(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t* data) {
         for (int32_t j = 0; j < h; j++)
             for (int32_t i = 0; i < w; i++) drawPixel(x + i, y + j, data[j * w + i]);

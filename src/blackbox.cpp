@@ -27,7 +27,7 @@ const uint32_t BASE    = 0x810000;   // the gap after app1; partitions_twatch.cs
 // inside an app slot on both (app0 on the NM-CYD-C5's, app1 on the Marauder
 // V8's): regionFree() saw it and kept the black box off, so neither board
 // had one (found drawing the partition tables, 2026-10-12).
-#elif defined(MARAUDER_V8)
+#elif defined(MARAUDER_V8) || defined(ZLX_ESP32_2)   // both on partitions_ota_8mb.csv; the ZLX also defines NM_CYD_C5, whose 16 MB address is past its 8 MB chip
 const uint32_t BASE    = 0x710000;   // the gap after app1; see partitions_ota_8mb.csv
 #elif defined(SQW_FLASH_8MB) && BB_ON_DEVICE
 // The StickS3 and Cardputer ADV moved from the CYDs' table to

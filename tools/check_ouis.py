@@ -76,6 +76,12 @@ ALLOW = {
     "Rokid":       ["lingban"],          # Rokid's legal name
     # 2026-11-29: the MaxIntel Scout additions.
     "Hanwha":      ["hanwha", "samsung techwin"],   # Hanwha Vision was Samsung Techwin
+    # 2026-12-13: police body-cam and ANPR makers under their product names.
+    "BodyWorn":    ["utility"],          # Utility, Inc. makes BodyWorn
+    "DigitalBarr": ["digital barriers"],
+    "ALPR-Carmen": ["adaptive recognition"],   # Carmen is its ANPR line
+    "Insta360":    ["arashi vision"],     # Insta360's maker
+    "ShieldAI":    ["shield ai"],
 }
 
 # Blocks belonging to the chip this project runs on. DETECTIONS.md says a

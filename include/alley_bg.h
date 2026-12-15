@@ -13,9 +13,19 @@
 // into the screen buffer (61,440 bytes, 38 ms at 20 MHz, measured on the soak
 // board 2026-12-05), then the cat is drawn over it and Squachy over both.
 //
-// Only where that works: a 320x240 8-bit frame on a board whose card has a bus
-// of its own (the #else branch of SdLog::begin()). The emulator plays the
-// 2.8in, so it has it too, reading the pack from packs/alleycat/ (or
+// A board with PSRAM reads the whole pack into it once, when the card is
+// mounted, and draws from there: no card traffic per frame, so a card on a
+// slow or shared bus (the T-Deck's 4 MHz, shared with its screen) is fine.
+//
+// Only where that works: a 320x240 8-bit frame, and either PSRAM or a card
+// with a bus of its own (the #else branch of SdLog::begin()). So the classic
+// CYDs, and the 320x240 boards with PSRAM and a card slot: the T-Deck Plus,
+// the Wio Tracker L2 Pro (built as a T-Deck), the MeowKit, the Freenove S3
+// 2.8in, and the C5 boards (NM-CYD-C5, Marauder V8). Not the bigger panels
+// (her scene is laid out for 320x240), the boards with no slot in use (the
+// watch, the CrowPanel), the StickS3 or the Cardputer (by choice), the
+// 3.5in CYDs (no PSRAM, banded frame) or the AWOK (no PSRAM, 4 MHz card).
+// The emulator has it too, reading the pack from packs/alleycat/ (or
 // SQUACH_PACK) and in the browser from what the page hands it.
 #include <stdint.h>
 #include <stddef.h>
@@ -23,11 +33,12 @@
 class TFT_eSPI;
 
 #if !defined(ARDUINO_ARCH_ESP32)
-  #if !defined(TDECK_PLUS) && !defined(TWATCH_S3) && !defined(CARDPUTER_ADV) && !defined(SQW_S3) && !defined(TAB5)
+  #if !defined(TWATCH_S3) && !defined(CARDPUTER_ADV) && !defined(SQW_SMALL) && !defined(TAB5)
     #define SQW_ART_PACK 1
   #endif
-#elif defined(CYD) && !defined(CYD35) && !defined(NM_CYD_C5) && !defined(WS_C5_35) && \
-      !defined(WAVESHARE_C5) && !defined(CROWPANEL7) && !defined(AWOK)
+#elif (defined(CYD) && !defined(CYD35) && !defined(WS_C5_35) && !defined(WAVESHARE_C5) && \
+       !defined(CROWPANEL7) && !defined(AWOK)) || \
+      defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(FREENOVE_S3)
   #define SQW_ART_PACK 1
 #endif
 #ifndef SQW_ART_PACK

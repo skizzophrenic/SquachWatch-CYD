@@ -70,6 +70,9 @@ char     s_pendSsid[33] = "", s_pendPass[65] = "";   // held while it looks, for
 uint32_t s_monLines = 0;
 
 void uartOpen() {
+#if defined(CROWPANEL_P4) || defined(WS_P4_4B)   // GPIO37/38 are their consoles, not an M5-Bus
+    return;
+#endif
     if (s_uart) return;
     // Ten $S lines a second is ~1 KB/s, and VITALS adds twenty $V: 4 KB is
     // two seconds of slack.
@@ -513,11 +516,7 @@ void        senseCydCommand(const char* cmd) { if (s_running && cmd) radioSend(c
 const char* senseCydRadio() {
     switch (s_src) {
         case Src::MONSTER: return "MONSTER C5";
-#if defined(WS_P4_4B)
-        case Src::C6:      return "ONBOARD C6";
-#else
-        case Src::C6:      return "TAB5 C6";
-#endif
+        case Src::C6:      return TAB5_C6_TAG;
         case Src::PROBING: return "FINDING RADIO";
         default:           return s_monBoot == 1 ? "MONSTER C5" : "";
     }
@@ -535,6 +534,9 @@ void senseTab5Probe(uint32_t now) {
     (void)now; s_monBoot = 0; return;
 #endif
     static uint32_t openAt = 0;
+#if defined(CROWPANEL_P4)
+    s_monBoot = 0;
+#endif
     if (s_monBoot >= 0 || s_running) return;
     if (!openAt) {
         if (now < 4000) return;
@@ -563,6 +565,7 @@ bool senseTab5MonsterSeen() { return s_monBoot == 1; }
 // Listening with no network saved still reads as a network: the screen's
 // ADD WIFI is for the boards that have a list to add one to.
 const char* senseCydNetwork() { return s_ssid[0] ? s_ssid : (s_running ? "LISTENING" : ""); }
+bool senseCydNoMemory() { return false; }   // the Tab5 has PSRAM to spare
 uint16_t    senseCydReason()  { return s_join == Join::JOINING ? s_reason : 0; }
 uint16_t    senseCydRetryIn() { return (s_join == Join::JOINING && s_retryAt) ? (uint16_t)(((int32_t)(s_retryAt - millis()) + 999) / 1000) : 0; }
 uint8_t     senseCydMode()    { return s_mode; }

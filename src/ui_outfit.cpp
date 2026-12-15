@@ -10,7 +10,7 @@
 // title bar, same idea as the CLEAR screen reserving room for its
 // counter row.
 static const int FOOTER_H    = 44;
-static const int ARROW_ZONE_W = 50;
+static const int ARROW_ZONE_W = 70;   // wider than the 14 px glyph: thumbs miss
 
 void uiOutfitInit(TFT_eSPI& t) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
@@ -80,5 +80,7 @@ bool uiOutfitTapArrow(int x, int y, int screenW, int screenH) {
     if (y < footerTop) return false;
     if (x < ARROW_ZONE_W) { Squachy::cyclePrevOutfit(); return true; }
     if (x > screenW - ARROW_ZONE_W) { Squachy::cycleOutfit(); return true; }
-    return false;
+    // The footer between the arrows is the arrows' row: a near miss there
+    // does nothing, rather than leaving the screen. Only a tap above it does.
+    return true;
 }

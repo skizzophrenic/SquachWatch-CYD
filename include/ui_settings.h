@@ -7,7 +7,7 @@
 // The speaker's two rows: on the boards with one, and in the emulator, where
 // they are listed only with SQUACHSIM_SPEAKER set (for the release clip) so
 // the web emulator never offers a sound it cannot make.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || !defined(ESP32)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(ZLX_ESP32_2) || !defined(ESP32)
 #define SQW_SOUND_ROWS 1
 #else
 #define SQW_SOUND_ROWS 0
@@ -83,7 +83,7 @@ enum class SettingsRow : uint8_t {
     BUZZER,          // the CrowPanel 7 only, the one board with a buzzer: OFF, or NEW ONLY
 #endif
 #if SQW_SOUND_ROWS
-    SOUND,           // the Freenove S3 boards, which have a speaker: OFF, ALERTS or ALL
+    SOUND,           // Audio output mode on boards which have a speaker: OFF, ALERTS or ALL
     SOUND_VOLUME,    // and how loud: 0-100% on its - and + buttons
 #endif
 #if SQW_WIFI_5G
@@ -135,12 +135,16 @@ enum class SettingsRow : uint8_t {
     FREE_ROLL,       // READY, or how long until the next: selecting it rolls
     JOURNAL_0, JOURNAL_1, JOURNAL_2, JOURNAL_3, JOURNAL_4, JOURNAL_5, JOURNAL_6, JOURNAL_7, JOURNAL_8,
     JOURNAL_9,
+    RESTORE_DEFAULTS, // on the SYSTEM page: every setting back to new; data and unlocks stay (asks first)
     BACK,
     COUNT,
     NONE = 255
 };
 
 void uiSettingsInit(TFT_eSPI& t);
+// Back from one of Settings' own screens: same page, same scroll (main.cpp
+// decides which of the two applies).
+void uiSettingsResume(TFT_eSPI& t);
 void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);
 void uiSettingsScroll(int delta);     // positive = scroll down
 // The scroll bar down the right-hand side (only on a page longer than the
@@ -194,6 +198,21 @@ SettingsRow uiSettingsHitTest(TFT_eSPI& t, int x, int y, int screenW, int screen
 // resting on the label never nudges the value.
 int uiSettingsStepHit(TFT_eSPI& t, int x, int y, int screenW, int screenH);
 bool uiSettingsIsStepper(SettingsRow r);
+
+// ---- the Group Cards look (2026-12-12) ----
+// A tap that uiSettingsHitTest put on no row may be on a group's strip: fold
+// or unfold its card (1), or its RESET chip (2). 0 for neither.
+uint8_t uiSettingsHeaderTap(TFT_eSPI& t, int x, int y, int screenW, int screenH);
+// Where a finger is resting on the list (the row under it tints), and when
+// it lifts (the tint fades). main.cpp calls these every frame it knows.
+void uiSettingsPress(int y);
+void uiSettingsRelease(uint32_t now);
+// The row a tap just acted on: its switch's knob slides, its value blinks.
+void uiSettingsNoteChanged(SettingsRow r, uint32_t now);
+// RESTORE DEFAULTS, after its panel: every known setting back to new through
+// its own setter. Brightness and the panel's inversion are the caller's
+// (they need the display).
+void uiSettingsRestoreDefaults();
 // The FONTS page's sliders: a tap on a FONT_ row's - or + steps it, a tap on
 // its track jumps to the nearest stop. Call for a tap uiSettingsHitTest put
 // on one of those rows.

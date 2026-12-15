@@ -1,4 +1,7 @@
-// SquachWatch-CYD — the speaker on the Freenove S3 boards. See sound.h.
+// SquachWatch-CYD — audio output implementations.
+//
+// Freenove S3 boards: ES8311 codec and I2S.
+// ZLX-ESP32-2: PWM output and amplifier enable.
 //
 // The hardware, from Freenove's schematics and their Sketch_07.1_Music: an
 // ES8311 codec at I2C 0x18 on the touch bus, fed over I2S, driving a small
@@ -30,7 +33,9 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <math.h>
+#if !defined(ZLX_ESP32_2)
 #include <driver/i2s.h>
+#endif
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "clock.h"
@@ -40,6 +45,14 @@
 
 namespace Sound {
 
+#if !defined(ZLX_ESP32_2)
+// Board pinout. The Freenove 2.8" and 3.5" wiring differs; the 3.5" pins
+// come straight from Freenove's own 06.1_PlayMusic sketch. StickS3 has an
+// ES8311 too, on its own pins and with no separate amp-enable line (the
+// AW8737A speaker amp wakes automatically when the ES8311 starts clocking).
+// Cardputer-Adv puts an ES8311 on G41/G42/G43 with no MCLK (the codec derives
+// its clock from BCLK) and routes the amp enable through an AW9523B I2C
+// expander at 0x58 (port 0 bit 2, active high — see es8311Init).
 #if defined(FREENOVE_S3_35)
 static const int PIN_MCK = 17, PIN_BCK = 18, PIN_WS = 21, PIN_DOUT = 15;
 static const int PIN_AMP = 1;
@@ -101,6 +114,7 @@ static bool          s_ampLow  = true;        // the amp plays with the pin LOW
 static volatile bool s_hush    = false;
 static QueueHandle_t s_q       = nullptr;
 static TaskHandle_t  s_task    = nullptr;
+#endif  // !defined(ZLX_ESP32_2)
 
 // ---- the sounds ------------------------------------------------------------
 // A sound is a short list of parts, played one after another unless a part is
@@ -191,6 +205,145 @@ static const Sound SOUNDS[(int)Id::COUNT] = {
 };
 #undef SND
 
+#if defined(ZLX_ESP32_2)
+// ZLX-ESP32-2: PWM audio on GPIO8 (AUDIOPWM) and active-HIGH amplifier enable on GPIO24 (AMP_EN).
+static const int PIN_PWM = 8;
+static const int PIN_AMP = 24;
+static bool          s_ok     = false;
+static bool          s_ampLow = false;       // ZLX-ESP32-2 manual: HIGH-level enable
+static volatile bool s_hush   = false;
+static QueueHandle_t s_q      = nullptr;
+static TaskHandle_t  s_task   = nullptr;
+static void amp(bool on) {
+    digitalWrite(PIN_AMP, (on == !s_ampLow) ? HIGH : LOW);
+}
+// ZLX PWM audio: 12-bit duty resolution gives good amplitude steps
+// while still allowing the low frequencies used by the sound recipes.
+static const uint8_t PWM_BITS = 12;
+static const uint32_t PWM_COUNTS = (1UL << PWM_BITS);
+// Convert the volume percentage into a PWM duty cycle.
+//
+// The sound recipes use a squared volume curve, like the I2S renderer.
+// For an AC-coupled PWM waveform, its fundamental amplitude is proportional
+// to sin(pi * duty). Inverting that relationship gives the duty needed for
+// the requested amplitude.
+//
+// 100% volume = 50% duty (maximum fundamental amplitude).
+static uint16_t pwmDutyForVolume(uint8_t percent) {
+    if (percent == 0) return 0;
+    if (percent > 100) percent = 100;
+    const float p = (float)percent / 100.0f;
+    const float targetAmplitude = p * p;
+    const float dutyFraction =
+        asinf(targetAmplitude) * 0.31830988618f; // 1 / PI
+    uint32_t duty =
+        (uint32_t)(dutyFraction * (float)PWM_COUNTS + 0.5f);
+    if (duty < 1) duty = 1;
+    const uint32_t maxDuty = PWM_COUNTS / 2;
+    if (duty > maxDuty) duty = maxDuty;
+    return (uint16_t)duty;
+}
+static void playPwm(Id id) {
+    const Sound& snd = SOUNDS[(int)id];
+    const uint8_t vol = Settings::soundVolume();
+    if (vol == 0) return;
+    const uint16_t duty = pwmDutyForVolume(vol);
+    amp(true);
+    delay(8);
+    const uint8_t parts = snd.n < 8 ? snd.n : 8;
+    for (uint8_t i = 0; i < parts; i++) {
+        const Part& st = snd.p[i];
+        if (st.flags & WITH) continue;   // single-channel PWM plays sequential parts
+        if (st.off > 0) delay(st.off);
+        uint16_t f0 = st.p[0];
+        uint16_t f1 = f0;
+        for (int k = 3; k >= 1; k--) {
+            if (st.p[k] > 0) { f1 = st.p[k]; break; }
+        }
+        if (f0 == 0 && (st.kind == NOISE || st.kind == AIR)) { f0 = 1200; f1 = 400; }
+        if (f0 > 0 && st.ms > 0) {
+            const int steps = st.ms / 8 > 1 ? st.ms / 8 : 1;
+            const int stepMs = st.ms / steps;
+            for (int s = 0; s < steps; s++) {
+                const float u = steps > 1 ? (float)s / (float)(steps - 1) : 0.0f;
+                const uint32_t freq = (uint32_t)(f0 + (f1 - f0) * u);
+                const uint32_t actualFreq =
+                    ledcChangeFrequency(PIN_PWM, freq, PWM_BITS);
+				if (actualFreq != 0) {
+				    ledcWrite(PIN_PWM, duty);
+				} else {
+					ledcWrite(PIN_PWM, 0);
+				}
+				delay(stepMs > 0 ? stepMs : 1);
+            }
+            ledcWrite(PIN_PWM, 0);
+        } else if (st.ms > 0) {
+            delay(st.ms);
+        }
+        if (st.gap > 0) delay(st.gap);
+    }
+    ledcWrite(PIN_PWM, 0);
+    amp(false);
+}
+static void soundTask(void*) {
+    uint8_t id;
+    for (;;) {
+        if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
+        if (id < (uint8_t)Id::COUNT) playPwm((Id)id);
+    }
+}
+void begin() {
+    pinMode(PIN_AMP, OUTPUT);
+    amp(false);
+    if (!ledcAttach(PIN_PWM, 1000, PWM_BITS)) {
+        Serial.printf("[sound] PWM attach failed on GPIO%d\n", PIN_PWM);
+        return;
+    }
+    ledcWrite(PIN_PWM, 0);
+    s_q = xQueueCreate(4, sizeof(uint8_t));
+    if (!s_q) {
+        Serial.println("[sound] queue allocation failed");
+        return;
+    }
+    if (xTaskCreatePinnedToCore(
+            soundTask, "sound", 4096, nullptr, 2, &s_task, 0
+        ) != pdPASS) {
+        vQueueDelete(s_q);
+        s_q = nullptr;
+        s_task = nullptr;
+        Serial.println("[sound] task creation failed");
+        return;
+    }
+    s_ok = true;
+    Serial.printf(
+        "[sound] PWM audio ready: PWM GPIO%d, AMP_EN GPIO%d\n",
+        PIN_PWM, PIN_AMP
+    );
+}
+void play(Id id, bool sample) {
+    if (!s_ok || id >= Id::COUNT) return;
+    if (!sample) {
+        const uint8_t mode = Settings::soundMode();
+        const bool alert = id == Id::NEW_DEVICE || id == Id::WATCH_HIT || id == Id::LOW_BATTERY
+                        || id == Id::HEADS_UP;
+        if (mode == 0 || (!alert && mode < 2)) return;
+        if (s_hush) return;
+        if (Clock::night() && id != Id::WATCH_HIT) return;
+    }
+    const uint8_t b = (uint8_t)id;
+    xQueueSend(s_q, &b, 0);
+}
+void hush(bool on) { s_hush = on; }
+void quiet() {
+    if (!s_ok) return;
+    xQueueReset(s_q);
+    ledcWrite(PIN_PWM, 0);
+    amp(false);
+}
+bool present() { return s_ok; }
+void ampLow(bool activeLow) { s_ampLow = activeLow; amp(false); }
+}  // namespace Sound
+#else
 // ---- the codec -------------------------------------------------------------
 static bool wr(uint8_t r, uint8_t v) {
     Wire.beginTransmission(CODEC); Wire.write(r); Wire.write(v);
@@ -721,4 +874,5 @@ bool present() { return s_ok; }
 void ampLow(bool activeLow) { s_ampLow = activeLow; amp(false); }
 
 }  // namespace Sound
+#endif  // defined(ZLX_ESP32_2)
 #endif  // SQW_SPEAKER

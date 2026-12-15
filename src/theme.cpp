@@ -924,6 +924,9 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     return g;
 }
 
+static bool s_logClearArmed = false;
+void setLogClearArmed(bool armed) { s_logClearArmed = armed; }
+
 void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
     ButtonBarGeom g = computeButtonBar(t.width(), t.height());
     if (mode == ButtonBarMode::SCAN_PICKER) {
@@ -932,14 +935,17 @@ void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
         drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ BACK ]", highlighted == ButtonId::CLR);
         return;
     }
-    drawButton(t, g.x[0], g.y, g.w[0], g.h, "[ SCAN ]", highlighted == ButtonId::SCAN);
+    // On LOG the left slot closes the log, so it says so.
+    drawButton(t, g.x[0], g.y, g.w[0], g.h, mode == ButtonBarMode::LOG ? "[ BACK ]" : "[ SCAN ]", highlighted == ButtonId::SCAN);
     drawButton(t, g.x[1], g.y, g.w[1], g.h, "[ LOG ]",  highlighted == ButtonId::LOG);
 #if defined(STICKS3)
     // On the StickS3 that slot opens FOB MODE, the keychain screen.
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ FOB ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h,
+               mode == ButtonBarMode::LOG ? (s_logClearArmed ? "[ SURE? ]" : "[ CLR ]") : "[ FOB ]",
 #else
     // MODE: the main screen, the desk and TERMINAL MODE in turn (main.cpp).
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, mode == ButtonBarMode::LOG ? "[ CLR ]" : "[ MODE ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h,
+               mode == ButtonBarMode::LOG ? (s_logClearArmed ? "[ SURE? ]" : "[ CLR ]") : "[ MODE ]",
 #endif
                highlighted == ButtonId::CLR);
 }
@@ -4870,6 +4876,59 @@ void showToast(const char* head, const char* sub, uint16_t accent, uint32_t ms) 
 }
 
 bool toastUp(uint32_t now) { return s_toastUntil && (int32_t)(now - s_toastUntil) < 0; }
+
+// ---- the UNDO strip --------------------------------------------------------------------
+static char     s_undoHead[28] = {0};
+static void   (*s_undoFn)()    = nullptr;
+static uint32_t s_undoUntil    = 0;
+void showUndo(const char* head, void (*fn)(), uint32_t ms) {
+    strncpy(s_undoHead, head ? head : "", sizeof(s_undoHead) - 1);
+    s_undoHead[sizeof(s_undoHead) - 1] = 0;
+    s_undoFn    = fn;
+    s_undoUntil = millis() + ms;
+}
+bool undoUp(uint32_t now) { return s_undoUntil && (int32_t)(now - s_undoUntil) < 0; }
+static void undoRect(int w, int h, int& x, int& y, int& bw, int& bh, int& ux, int& uw) {
+    bh = compact() ? 20 : (large() ? 40 : 30);
+    x = 3; bw = w - 6; y = h - bh - 2;
+    uw = compact() ? 40 : (large() ? 86 : 64);
+    ux = x + bw - uw - 4;
+}
+void drawUndo(TFT_eSPI& t, uint32_t now) {
+    if (!s_undoUntil) return;
+    if ((int32_t)(now - s_undoUntil) >= 0) { s_undoUntil = 0; return; }
+    int x, y, bw, bh, ux, uw;
+    undoRect(t.width(), t.height(), x, y, bw, bh, ux, uw);
+    const uint16_t fill = blend(PINK, BG, 205);   // a fifth of the pink over the backdrop
+    t.fillRect(x, y, bw, bh, fill);
+    t.drawRect(x, y, bw, bh, PINK);
+    t.setTextFont(1);
+    t.setTextSize(compact() ? 1 : (large() ? 3 : 2));
+    const int fh = t.fontHeight();
+    t.setTextColor(WHITE, fill);
+    // The words, cut to the room before the button rather than run under it.
+    char head[sizeof s_undoHead];
+    strcpy(head, s_undoHead);
+    for (size_t n = strlen(head); n > 1 && t.textWidth(head) > ux - x - 16; ) head[--n] = 0;
+    t.setCursor(x + 8, y + (bh - fh) / 2);
+    t.print(head);
+    // The button: filled, so it is the one thing on the strip that looks pressable.
+    t.fillRect(ux, y + 4, uw, bh - 8, PINK);
+    t.setTextColor(BG, PINK);
+    t.setCursor(ux + (uw - t.textWidth("UNDO")) / 2, y + (bh - fh) / 2);
+    t.print("UNDO");
+    t.setTextSize(1);
+}
+uint8_t undoTap(int x, int y, int screenW, int screenH, uint32_t now) {
+    if (!undoUp(now)) return 0;
+    int sx, sy, bw, bh, ux, uw;
+    undoRect(screenW, screenH, sx, sy, bw, bh, ux, uw);
+    if (y < sy - 4 || x < sx || x >= sx + bw) return 0;
+    const bool onButton = x >= ux - 6;
+    s_undoUntil = 0;
+    if (onButton && s_undoFn) { s_undoFn(); return 1; }
+    return 2;
+}
 
 void drawToast(TFT_eSPI& t, uint32_t now) {
     if (!s_toastUntil) return;

@@ -44,6 +44,33 @@ static int g_scrollFor[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // one per Settings
 // of it. Set by every draw and every bar measurement; the strip's own tap
 // test runs after a draw, so it always agrees with what is on the screen.
 static int    s_barOnW  = 0;
+
+// ---- the Group Cards look (2026-12-12) --------------------------------------------
+// One card per group: a filled strip in the group's colour carries the name,
+// an 8x8 glyph and a live summary; the rows sit under it on a near-black
+// card with a dim border, two rows of backdrop between neighbours. Picked
+// from the Settings Look Lab and sized in the Settings Builder: 31 px rows
+// on the 2.8", labels 7 px in, a 41 px switch that says ON or OFF, 33 px
+// stepper buttons, a 24% tint under a resting finger.
+static const int CARD_X0 = 3;          // the cards' left edge
+static int      s_cardX1 = 317;        // their right edge, from setCardSpan()
+static int      s_pressY   = -1;       // where a finger is resting on the list, or -1
+static int      s_pressUpY = -1;       // where it lifted: the tint fades out from there
+static uint32_t s_pressUpMs = 0;
+static SettingsRow s_animRow = SettingsRow::NONE;   // the row tapped last: its knob slides, its value blinks
+static uint32_t s_animAt   = 0;
+static uint32_t s_nowMs    = 0;        // the tick's clock, for the drawing helpers
+static uint16_t s_rowFill  = 0;        // the card fill under the row being drawn (text backing)
+static bool     s_rowLast  = false;    // ...and whether it closes the card
+static uint16_t s_folded   = 0;        // RowGroupId bits: a folded group shows its strip alone
+static bool     s_foldLoaded = false;
+static int cardGap() { return Theme::compact() ? 3 : 6; }
+// The BACK card is a little taller than the old strip: a 30 px button on the 2.8".
+static int backH(int w) { return Theme::pinnedBackH(w) + (Theme::compact() ? 0 : 4); }
+static void setCardSpan(int listW, int screenW) { s_cardX1 = listW - (listW < screenW ? 8 : 3); }
+// `pct` percent of `c` over `base` (Theme::blend moves c toward base by t/256).
+static uint16_t mix(uint16_t c, uint16_t base, int pct) { return Theme::blend(c, base, (uint16_t)(256 - pct * 256 / 100)); }
+static uint16_t dimOf(uint16_t c) { return mix(c, Theme::BG, 42); }
 #define g_scroll (g_scrollFor[(uint8_t)s_page])
 
 // BACK is pinned along the bottom now. Height of that strip, reserved out of
@@ -68,7 +95,7 @@ static uint8_t s_dexCaught = 0;
 // has turned off) are filtered out by visibleRows() below rather than
 // removed here, so their SettingsRow values stay stable regardless of
 // which mode is active.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2)
 void boardBatteryLine(char* out, size_t n);    // main.cpp: the divider on GPIO9
 #endif
 #if defined(TWATCH_S3)
@@ -278,7 +305,7 @@ static const uint8_t WATCH_ROWS_N = sizeof(WATCH_ROWS) / sizeof(WATCH_ROWS[0]);
 // The SYSTEM page: the rarely-needed machinery, off the main list.
 static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::PRIVACY,
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(WS_C5_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(WS_C5_35) || defined(ZLX_ESP32_2)
     SettingsRow::BOARD_BATTERY,
 #endif
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
@@ -298,6 +325,7 @@ static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::WIFI_NETWORKS,
 #endif
     SettingsRow::RESET_STATS,
+    SettingsRow::RESTORE_DEFAULTS,
 };
 static const uint8_t SYSTEM_ROWS_N = sizeof(SYSTEM_ROWS) / sizeof(SYSTEM_ROWS[0]);
 
@@ -352,6 +380,8 @@ static bool isSquachyOnlyRow(SettingsRow r) {
 }
 
 enum class RowGroupId : uint8_t { APPEARANCE, BEHAVIOR, SQUACHY, SYSTEM, DESK, SQUAD, WATCH, FONTS, ALERTS, WARDRIVE, JOURNAL };
+static RowGroupId s_rowGroup = RowGroupId::SYSTEM;  // the row being drawn: its group...
+static uint16_t foldBit(RowGroupId g) { return (uint16_t)(1u << (uint8_t)g); }
 
 static RowGroupId groupFor(SettingsRow r) {
     // Appearance sits with the Squachy rows because that is where it was asked
@@ -535,6 +565,8 @@ struct DisplayItem {
     SettingsRow row;   // only meaningful when !isHeader
 };
 
+static DisplayItem s_fullItems[LIST_MAX_N + 7];
+static uint8_t     s_fullN = 0;
 static uint8_t buildDisplayList(DisplayItem* out) {
     SettingsRow rows[LIST_MAX_N + 2];   // + the two tracking rows
     uint8_t n = 0;
@@ -612,7 +644,27 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         out[count].row = rows[i];
         count++;
     }
+    // The whole list, for the strips' summaries and row counts (a folded
+    // group's rows are not in `out`). Folding is for a page with more than one
+    // card: with one, its strip is a label.
+    s_fullN = count;
+    for (uint8_t i = 0; i < count; i++) s_fullItems[i] = out[i];
+    uint8_t headers = 0;
+    for (uint8_t i = 0; i < count; i++) if (out[i].isHeader) headers++;
+    if (headers > 1 && s_folded) {
+        uint8_t k = 0;
+        for (uint8_t i = 0; i < count; i++) {
+            if (!out[i].isHeader && (s_folded & foldBit(out[i].group))) continue;
+            out[k++] = out[i];
+        }
+        count = k;
+    }
     return count;
+}
+static bool pageFolds() {
+    uint8_t headers = 0;
+    for (uint8_t i = 0; i < s_fullN; i++) if (s_fullItems[i].isHeader) headers++;
+    return headers > 1;
 }
 
 // Fixed heights at the bigger text size, not "shrink to fit everything
@@ -720,7 +772,9 @@ static BarGeom barGeom(TFT_eSPI& t, int screenW, int screenH, int scroll, int ma
     g.x = screenW - g.w;
     g.top = top;
     g.bottom = bottom;
-    g.arrowH = g.w;
+    // A pad a thumb can land on: 30 px tall on the 2.8" (the Builder's
+    // number), whatever the rail's width.
+    g.arrowH = Theme::large() ? 40 : (Theme::compact() ? g.w : 30);
     g.trackY = top + g.arrowH + 1;
     g.trackH = bottom - g.arrowH - 1 - g.trackY;
     // The thumb shows how much of the page is on screen: the rows past the
@@ -735,10 +789,10 @@ static BarGeom barGeom(TFT_eSPI& t, int screenW, int screenH, int scroll, int ma
 }
 
 static void barArrow(TFT_eSPI& t, int x, int y, int w, int h, bool up, bool held) {
-    t.fillRect(x, y, w, h, held ? Theme::PURPLE : Theme::BG);
-    t.drawRect(x, y, w, h, Theme::PURPLE);
+    t.fillRect(x, y, w, h, held ? Theme::CYAN : Theme::TASKBAR);
+    t.drawRect(x, y, w, h, dimOf(Theme::CYAN));
     const int cx = x + w / 2, cy = y + h / 2, r = w / 4;
-    const uint16_t c = held ? Theme::WHITE : Theme::CYAN;
+    const uint16_t c = held ? Theme::BG : Theme::CYAN;
     if (up) t.fillTriangle(cx - r - 1, cy + r / 2 + 1, cx + r + 1, cy + r / 2 + 1, cx, cy - r, c);
     else    t.fillTriangle(cx - r - 1, cy - r / 2 - 1, cx + r + 1, cy - r / 2 - 1, cx, cy + r, c);
 }
@@ -748,8 +802,8 @@ static void drawBar(TFT_eSPI& t, const BarGeom& g) {
     barArrow(t, g.x, g.top, g.w, g.arrowH, true, s_barHeld == 1);
     barArrow(t, g.x, g.bottom - g.arrowH, g.w, g.arrowH, false, s_barHeld == 2);
     t.fillRect(g.x, g.trackY, g.w, g.trackH, Theme::BG);
-    t.drawRect(g.x, g.trackY, g.w, g.trackH, Theme::PURPLE);
-    const uint16_t c = s_barHeld == 3 ? Theme::WHITE : Theme::CYAN;
+    t.drawRect(g.x, g.trackY, g.w, g.trackH, dimOf(Theme::CYAN));
+    const uint16_t c = s_barHeld == 3 ? Theme::WHITE : mix(Theme::CYAN, Theme::BG, 55);
     t.fillRect(g.x + 3, g.thumbY + 2, g.w - 6, g.thumbH - 4, c);
     // Three grip lines across the middle, the way a thumb says "hold me".
     const int my = g.thumbY + g.thumbH / 2;
@@ -968,17 +1022,20 @@ static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom,
     top = TOP_MARGIN;
     // The pinned BACK strip owns the bottom of the screen, so the list stops
     // above it -- otherwise the last row draws underneath and cannot be tapped.
-    bodyBottom = screenH - Theme::pinnedBackH(t.width()) - 2;
+    bodyBottom = screenH - backH(t.width()) - 1;   // -1, not -2: a strip and five 31 px rows fit the 2.8" exactly
     t.setTextSize(Theme::uiMenuTextSize(t));
     // Two pixels taller than the text strictly needs on each side: a 24 px
     // row was a near miss for a thumb, 26 is not, and seven of them still
     // fit above the BACK strip in landscape. A wide panel draws the row a
     // size bigger, and this carries it: taller letters, taller row, bigger
     // thumb target, all off the one number.
-    rowH = t.fontHeight() + Theme::listRowPad();
+    // Five more than the other lists: the Builder's 31 px row (5.6 mm on
+    // the 2.8"), the whole of it the target. Not on a compact panel.
+    rowH = t.fontHeight() + Theme::listRowPad() + (Theme::compact() ? 0 : 5);
     const int big = t.fontHeight();
-    t.setTextSize(Theme::uiTextSize(t, 1));
-    headerH = t.fontHeight() + 6;
+    t.setTextSize(Theme::large() ? 2 : 1);
+    // The group strip, and the gap of backdrop above it that separates the cards.
+    headerH = t.fontHeight() + (Theme::compact() ? 6 : 8) + cardGap();
     Theme::bodyFontOn(t);   // a two-line row's label line (drawTwoLineRow)
     tallH   = t.fontHeight() + big + 7;
     Theme::bodyFontOff(t);
@@ -1006,6 +1063,14 @@ void uiSettingsInit(TFT_eSPI& t) {
     // Any pending question dies with the screen. Coming back to Settings and
     // finding a confirm panel still up from last time would be answering
     // something you no longer remember asking.
+    uiSettingsSetConfirm(SettingsRow::NONE);
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+}
+
+// Coming BACK to Settings from one of its own tools (a filter, WIFI
+// NETWORKS, DIAGNOSTICS...) is not arriving: it puts you on the page and at
+// the place you left. Only the pending question is dropped.
+void uiSettingsResume(TFT_eSPI& t) {
     uiSettingsSetConfirm(SettingsRow::NONE);
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
@@ -1047,6 +1112,19 @@ static const ConfirmText CONFIRMS[] = {
     { SettingsRow::REPLAY_INTRO, "REPLAY INTRO?",
       "Runs the first-boot walkthrough",
       "again, from the top.", "REPLAY" },
+    // Only the settings. The squad, WiFi, MY ALERTS, the ignore list, the log
+    // and every unlock stay, and the second line says so.
+    { SettingsRow::RESTORE_DEFAULTS, "RESTORE DEFAULTS?",
+      "Every setting back to new.",
+      "Squad, WiFi, alerts, log stay.", "RESTORE" },
+    // One tap took the screen and every radio away.
+    { SettingsRow::CHARGE_MODE, "CHARGE MODE?",
+      "Screen and radios off so the",
+      "battery charges. Tap to wake.", "CHARGE" },
+    // One tap joined the WiFi and started sending the whole log.
+    { SettingsRow::WD_UPLOAD, "UPLOAD TO WIGLE?",
+      "Joins your saved WiFi and",
+      "sends the wardrive log.", "UPLOAD" },
 };
 static const uint8_t CONFIRMS_N = sizeof(CONFIRMS) / sizeof(CONFIRMS[0]);
 
@@ -1177,32 +1255,38 @@ bool uiSettingsRowIsOff(SettingsRow r) {
 static void pinnedBackRect(int screenW, int screenH, int& x, int& y, int& w, int& h) {
     x = 0;
     w = screenW - s_barOnW;   // the scroll bar runs down beside it
-    h = Theme::pinnedBackH(screenW);
+    h = backH(screenW);
     y = screenH - h;
 }
 
 static void drawPinnedBack(TFT_eSPI& t, int screenW, int screenH) {
     int x, y, w, h;
     pinnedBackRect(screenW, screenH, x, y, w, h);
+    // A full-width cyan card, the same object as the rows above it, with a
+    // row of backdrop between: the way out reads as a button, not a border.
     t.fillRect(x, y, w, h, Theme::BG);
-    t.drawFastHLine(x, y, w, Theme::PURPLE);
+    const int bx = x + CARD_X0, bw2 = w - 2 * CARD_X0, by = y + 2, bh = h - 4;
+    const uint16_t fill = mix(Theme::CYAN, Theme::BG, 16);
+    t.fillRect(bx, by, bw2, bh, fill);
+    t.drawRect(bx, by, bw2, bh, Theme::CYAN);
     t.setTextFont(1);
     t.setTextSize(Theme::compact() ? 1 : Theme::uiMenuTextSize(t));
-    t.setTextColor(Theme::CYAN, Theme::BG);
-    // The DESK MODE page splits the strip: OK on the left goes straight out
+    t.setTextColor(Theme::CYAN, fill);
+    const int ty = by + (bh - t.fontHeight()) / 2;
+    // The DESK MODE page splits the card: OK on the left goes straight out
     // to wherever Settings was opened from, the desk or the main screen; UP
     // on the right is the usual one level up.
     if (s_page == SettingsPage::DESK) {
-        const int half = w / 2;
-        t.drawFastVLine(x + half, y + 4, h - 8, Theme::PURPLE);
-        t.setCursor(x + (half - t.textWidth("[ OK ]")) / 2, y + (h - t.fontHeight()) / 2);
-        t.print("[ OK ]");
-        t.setCursor(x + half + (half - t.textWidth("[ UP ]")) / 2, y + (h - t.fontHeight()) / 2);
-        t.print("[ UP ]");
+        const int half = bw2 / 2;
+        t.drawFastVLine(bx + half, by + 3, bh - 6, Theme::CYAN);
+        t.setCursor(bx + (half - t.textWidth("OK")) / 2, ty);
+        t.print("OK");
+        t.setCursor(bx + half + (half - t.textWidth("< UP")) / 2, ty);
+        t.print("< UP");
         return;
     }
-    const char* lbl = (s_page == SettingsPage::MAIN) ? "[ BACK ]" : "[ UP ]";
-    t.setCursor(x + (w - t.textWidth(lbl)) / 2, y + (h - t.fontHeight()) / 2);
+    const char* lbl = (s_page == SettingsPage::MAIN) ? "< BACK" : "< UP";
+    t.setCursor(bx + (bw2 - t.textWidth(lbl)) / 2, ty);
     t.print(lbl);
 }
 
@@ -1220,13 +1304,104 @@ bool uiSettingsTapPinnedBack(TFT_eSPI& t, int x, int y, int screenW, int screenH
     return x >= bx && x < bx + bw && y >= by && y < by + bh;
 }
 
-static void drawHeader(TFT_eSPI& t, int w, int y, int hgt, RowGroupId g) {
-    // One short word, alone on its row: the easiest thing on the screen to
-    // step up, and the thing that vanished most on a 480-wide panel.
-    t.setTextSize(Theme::uiTextSize(t, 1));
-    t.setTextColor(groupColor(g), Theme::BG);
-    t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
-    t.print(groupName(g));
+// Two pixels off each top corner: the Builder's chamfer, the one the alert
+// card and the counter tiles wear.
+static void chamferTop(TFT_eSPI& t, int x0, int x1, int y) {
+    t.drawFastHLine(x0, y, 2, Theme::BG); t.drawPixel(x0, y + 1, Theme::BG);
+    t.drawFastHLine(x1 - 2, y, 2, Theme::BG); t.drawPixel(x1 - 1, y + 1, Theme::BG);
+}
+static void chamferBottom(TFT_eSPI& t, int x0, int x1, int y1) {
+    t.drawFastHLine(x0, y1 - 1, 2, Theme::BG); t.drawPixel(x0, y1 - 2, Theme::BG);
+    t.drawFastHLine(x1 - 2, y1 - 1, 2, Theme::BG); t.drawPixel(x1 - 1, y1 - 2, Theme::BG);
+}
+
+// An 8x8 mark for each group, in the strip's ink: the shape says which card
+// this is before the word does. One byte a row, in RowGroupId order; drawn at
+// `s` pixels a dot (two on a wide panel). Eleven glyphs, 88 bytes.
+static const uint8_t GROUP_GLYPHS[11][8] = {
+    { 0x7C, 0xDE, 0xFB, 0xFF, 0xBF, 0xF3, 0x7E, 0x3C },   // APPEARANCE: a palette
+    { 0x18, 0x3C, 0x3C, 0x3C, 0x7E, 0xFF, 0x00, 0x18 },   // BEHAVIOR: a bell
+    { 0x7E, 0xFF, 0xDB, 0xFF, 0xFF, 0xBD, 0xC3, 0x7E },   // SQUACHY: his face
+    { 0x18, 0x5A, 0x3C, 0xE7, 0xE7, 0x3C, 0x5A, 0x18 },   // SYSTEM: a gear
+    { 0x3C, 0x4A, 0x89, 0x8D, 0x81, 0x81, 0x42, 0x3C },   // DESK: a clock
+    { 0x92, 0x00, 0xDB, 0xDB, 0xDB, 0xDB, 0x00, 0x00 },   // SQUAD: three of us
+    { 0x00, 0x42, 0xA5, 0xA5, 0x99, 0x18, 0x18, 0x18 },   // WATCH / LORA: an aerial
+    { 0x18, 0x24, 0x42, 0x42, 0x7E, 0x42, 0x42, 0x00 },   // FONTS: an A
+    { 0xFF, 0xFF, 0x81, 0xBD, 0x81, 0xB1, 0x81, 0xFF },   // ALERTS: a card with a title bar
+    { 0x3C, 0x7E, 0xE7, 0xE7, 0x7E, 0x3C, 0x18, 0x18 },   // WARDRIVE: a map pin
+    { 0xFF, 0x91, 0x91, 0x91, 0x91, 0x91, 0x91, 0xFF },   // JOURNAL: a book
+};
+static void drawGroupGlyph(TFT_eSPI& t, RowGroupId g, int x, int y, int s, uint16_t c) {
+    const uint8_t* rows = GROUP_GLYPHS[(uint8_t)g < 11 ? (uint8_t)g : 3];
+    for (int j = 0; j < 8; j++)
+        for (int i = 0; i < 8; i++)
+            if (rows[j] & (0x80 >> i)) t.fillRect(x + i * s, y + j * s, s, s, c);
+}
+
+// What the strip says at its right-hand end: for a folded card how many rows
+// it hides; for an open one how many of its switches are on, or a word about
+// the group where one says more.
+static const char* groupSummary(RowGroupId g, const DetectionEngine& eng, bool folded, char* buf, size_t n);
+static bool rowIsDefault(SettingsRow r);
+static bool groupHasChanges(RowGroupId g) {
+    for (uint8_t i = 0; i < s_fullN; i++)
+        if (!s_fullItems[i].isHeader && s_fullItems[i].group == g && !rowIsDefault(s_fullItems[i].row)) return true;
+    return false;
+}
+static int stripY(int y) { return y + cardGap(); }
+// The RESET chip's span on a strip, when the group has one: at the right,
+// before the fold arrow.
+static bool resetChip(TFT_eSPI& t, RowGroupId g, int& cx, int& cw) {
+    if (!groupHasChanges(g) || (s_folded & foldBit(g))) return false;
+    t.setTextFont(1); t.setTextSize(Theme::large() ? 2 : 1);
+    cw = t.textWidth("RESET") + 8;
+    cx = s_cardX1 - 12 - cw;
+    return true;
+}
+static void drawHeader(TFT_eSPI& t, int w, int y, int hgt, RowGroupId g, const DetectionEngine& eng) {
+    (void)w;
+    const bool folded = (s_folded & foldBit(g)) && pageFolds();
+    const uint16_t ink = Theme::BG, paper = groupColor(g);
+    const int sy = stripY(y), sh = hgt - cardGap();
+    const int x0 = CARD_X0, x1 = s_cardX1;
+    t.fillRect(x0, sy, x1 - x0, sh, paper);
+    chamferTop(t, x0, x1, sy);
+    if (folded) chamferBottom(t, x0, x1, sy + sh);
+    t.setTextFont(1);
+    t.setTextSize(Theme::large() ? 2 : 1);
+    const int fh = t.fontHeight();
+    const int ty = sy + (sh - fh) / 2;
+    const int gs = Theme::large() ? 2 : 1;   // the glyph's scale: 8 px, or 16 on a wide panel
+    drawGroupGlyph(t, g, x0 + 5, sy + (sh - 8 * gs) / 2, gs, ink);
+    // Bold: the system font has no weight, so the name is printed twice, a
+    // pixel apart, the way the lab drew it.
+    t.setTextColor(ink, paper);
+    const int nx = x0 + 5 + 8 * gs + 5;
+    t.setCursor(nx, ty); t.print(groupName(g));
+    t.setCursor(nx + 1, ty); t.print(groupName(g));
+    // The right-hand end: [summary] [RESET] [arrow]. The arrow is the fold's
+    // cue -- down on an open card, right on a folded one -- and it is what
+    // makes a tap on the strip a thing a person can see coming.
+    int rx = x1 - 6;
+    const int ah = fh > 8 ? 8 : 6;
+    const int ay = sy + (sh - ah) / 2;
+    if (pageFolds()) {
+        if (folded) t.fillTriangle(rx - ah, ay, rx - ah, ay + ah, rx - 1, ay + ah / 2, ink);
+        else        t.fillTriangle(rx - ah - 1, ay + 1, rx, ay + 1, rx - ah / 2, ay + ah, ink);
+        rx -= ah + 6;
+    }
+    int cx, cw;
+    if (resetChip(t, g, cx, cw)) {
+        t.drawRect(cx, sy + 2, cw, sh - 4, ink);
+        t.setCursor(cx + 4, ty); t.print("RESET");
+        rx = cx - 6;
+    }
+    char sb[24];
+    const char* sum = groupSummary(g, eng, folded, sb, sizeof sb);
+    if (sum && *sum) {
+        const int sw = t.textWidth(sum);
+        if (nx + t.textWidth(groupName(g)) + 8 + sw <= rx) { t.setCursor(rx - sw, ty); t.print(sum); }
+    }
 }
 
 // `compact` drops the row text from size 2 to size 1. Used in portrait,
@@ -1270,20 +1445,86 @@ static void drawHeader(TFT_eSPI& t, int w, int y, int hgt, RowGroupId g) {
 // the edges read as separate cards rather than one long grid, and the
 // right inset clears the scrollbar at w-4, which draws later and would
 // otherwise sit on top of the border.
+// The slice of the group's card this row sits on: the near-black fill, the
+// dim coloured edges down both sides, a two-pixel gutter of backdrop under
+// it (so a thumb never lands on two rows) and, on the last row, the card's
+// bottom edge with its chamfered corners. A resting finger tints the slice
+// toward the group colour, and the tint fades out after it lifts.
 static void rowPanel(TFT_eSPI& t, int w, int y, int hgt) {
-    // The same tile Theme::drawListRowPanel draws: four rows of backdrop
-    // between neighbours, inset a row from the top so the text stays centred.
-    const int x0 = 3, ww = w - 10, hh = hgt - 4;
-    if (ww <= 0 || hh <= 0) return;
-    t.fillRect(x0, y + 1, ww, hh, Theme::BG);
-    t.drawRect(x0, y + 1, ww, hh, Theme::PURPLE);
+    (void)w;
+    const int x0 = CARD_X0, x1 = s_cardX1;
+    if (x1 - x0 <= 4 || hgt <= 4) return;
+    const uint16_t gc = groupColor(s_rowGroup);
+    int tint = 0;                       // 0..61 of 256: the Builder's 24%
+    if (s_pressY >= y && s_pressY < y + hgt) tint = 61;
+    else if (s_pressUpY >= y && s_pressUpY < y + hgt) {
+        const uint32_t age = s_nowMs - s_pressUpMs;
+        if (age < 180) tint = 61 - (int)(61 * age / 180);
+    }
+    s_rowFill = tint ? Theme::blend(gc, Theme::TASKBAR, (uint16_t)(256 - tint)) : Theme::TASKBAR;
+    const int gutter = s_rowLast ? 0 : 2;
+    t.fillRect(x0, y, x1 - x0, hgt - gutter, s_rowFill);
+    if (gutter) t.fillRect(x0, y + hgt - gutter, x1 - x0, gutter, Theme::BG);
+    const uint16_t edge = dimOf(gc);
+    t.drawFastVLine(x0, y, hgt - gutter, edge);
+    t.drawFastVLine(x1 - 1, y, hgt - gutter, edge);
+    if (s_rowLast) {
+        t.drawFastHLine(x0, y + hgt - 1, x1 - x0, edge);
+        chamferBottom(t, x0, x1, y + hgt);
+    }
+}
+
+// ---- the controls at a row's right-hand end ----------------------------------------
+// The whole row is the target; these only say what the row is at.
+static int switchW() { return Theme::large() ? 56 : (Theme::compact() ? 30 : 41); }
+// A switch that says which way it is: the word inside, the knob at the on
+// side. `slide` is 0..256 along the way from off to on, for the frames after
+// a tap -- the knob gets there in about 120 ms rather than appearing.
+static void drawSwitch(TFT_eSPI& t, int x, int y, int w, int h, bool on, uint16_t c, int slide) {
+    const uint16_t off = mix(Theme::WHITE, s_rowFill, 45);
+    const int kw = Theme::compact() ? 9 : 13, kx0 = x + 2, kx1 = x + w - kw - 2;
+    if (on) { t.fillRect(x, y, w, h, c); chamferTop(t, x, x + w, y); chamferBottom(t, x, x + w, y + h); }
+    else    { t.fillRect(x, y, w, h, s_rowFill); t.drawRect(x, y, w, h, off); }
+    t.setTextFont(1); t.setTextSize(Theme::large() ? 2 : 1);
+    if (slide >= 256) {
+        if (on) { t.setTextColor(Theme::BG, c);     t.setCursor(x + 4, y + (h - t.fontHeight()) / 2); t.print("ON"); }
+        else    { t.setTextColor(off, s_rowFill);   t.setCursor(x + w - 4 - t.textWidth("OFF"), y + (h - t.fontHeight()) / 2); t.print("OFF"); }
+    }
+    const int kx = on ? kx0 + (kx1 - kx0) * slide / 256 : kx1 - (kx1 - kx0) * slide / 256;
+    t.fillRect(kx, y + 2, kw, h - 4, on ? Theme::WHITE : off);
+}
+static void drawChevron(TFT_eSPI& t, int xRight, int cy, uint16_t c) {
+    const int a = Theme::large() ? 7 : 5;
+    t.fillTriangle(xRight - a - 1, cy - a, xRight - a - 1, cy + a, xRight, cy, c);
+    t.fillTriangle(xRight - a - 1 - 2, cy - a + 2, xRight - a - 1 - 2, cy + a - 2, xRight - 3, cy, s_rowFill);
+}
+static void drawBadge(TFT_eSPI& t, int xRight, int cy, const char* txt, uint16_t c) {
+    const int tw = t.textWidth(txt), fh = t.fontHeight();
+    const int bw = tw + 10, bh = fh + 6;
+    t.drawRect(xRight - bw, cy - bh / 2, bw, bh, c);
+    t.setTextColor(c, s_rowFill);
+    t.setCursor(xRight - bw + 5, cy - fh / 2);
+    t.print(txt);
+}
+// What kind of value this is, from the words themselves: a switch's two
+// words, a page's chevron, a count's badge, or plain text.
+enum class ValueKind : uint8_t { NONE, SWITCH_ON, SWITCH_OFF, PAGE, BADGE, TEXT };
+static ValueKind valueKind(const char* v) {
+    if (!v || !*v) return ValueKind::NONE;
+    if (!strcmp(v, "ON")  || !strcmp(v, "YES")) return ValueKind::SWITCH_ON;
+    if (!strcmp(v, "OFF") || !strcmp(v, "NO"))  return ValueKind::SWITCH_OFF;
+    const size_t n = strlen(v);
+    if (v[n - 1] == '>') return ValueKind::PAGE;
+    bool digits = true;
+    for (const char* p = v; *p; p++) if (!(*p >= '0' && *p <= '9') && *p != '/') digits = false;
+    return digits ? ValueKind::BADGE : ValueKind::TEXT;
 }
 static void drawTwoLineRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
                            const char* value, uint16_t labelColor, bool cycles) {
     rowPanel(t, w, y, hgt);
     Theme::bodyFontOn(t);
-    t.setTextColor(labelColor, Theme::BG);
-    t.setCursor(8, y + 2);
+    t.setTextColor(labelColor, s_rowFill);
+    t.setCursor(CARD_X0 + 7, y + 2);
     t.print(label);
     const int lineY = y + 2 + t.fontHeight() + 1;
     Theme::bodyFontOff(t);
@@ -1294,29 +1535,31 @@ static void drawTwoLineRow(TFT_eSPI& t, int w, int y, int hgt, const char* label
     if (vs < 1) vs = 1;
     if (vs > 4) vs = 4;
     Theme::menuFontSized(t, vs);
-    while (vs > 2 && value && t.textWidth(value) > w - 18 - 8 - 2 * (t.textWidth(">") + 4)) Theme::menuFontSized(t, --vs);
+    const int right = s_cardX1 - 7;
+    while (vs > 2 && value && t.textWidth(value) > right - CARD_X0 - 7 - 2 * (t.textWidth(">") + 4)) Theme::menuFontSized(t, --vs);
     const int chev = t.textWidth(">");
-    const int lo = 8 + chev + 4;
-    const int hi = w - 18 - chev - 4;
+    const int lo = CARD_X0 + 7 + chev + 4;
+    const int hi = right - chev - 4;
     const int vw = value ? t.textWidth(value) : 0;
     // Centred between the arrows rather than in the row, so the longest name
     // still cannot slide underneath one of them.
     int vx = lo + ((hi - lo) - vw) / 2;
     if (vx < lo) vx = lo;
     if (value) {
-        t.setTextColor(Theme::WHITE, Theme::BG);
+        t.setTextColor(Theme::WHITE, s_rowFill);
         t.setCursor(vx, lineY);
         t.print(value);
     }
-    t.setTextColor(Theme::PURPLE, Theme::BG);
-    if (cycles) { t.setCursor(8, lineY); t.print("<"); }
-    t.setCursor(w - 18 - chev, lineY);
+    t.setTextColor(labelColor, s_rowFill);
+    if (cycles) { t.setCursor(CARD_X0 + 7, lineY); t.print("<"); }
+    t.setCursor(right - chev, lineY);
     t.print(">");
 
     t.setTextSize(1);
     t.setTextFont(1);
 }
 
+static SettingsRow s_rowDotFor = SettingsRow::NONE;
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
                     const char* value, bool danger, uint16_t labelColor,
                     bool compact) {
@@ -1324,24 +1567,77 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     // backing below stays anyway: it costs nothing now and it is what keeps
     // text crisp if a row is ever drawn without a panel behind it.
     rowPanel(t, w, y, hgt);
+    const uint16_t gc = labelColor;          // the group's colour: the value, the control, the dot
+    const ValueKind kind = valueKind(value);
+    // What the value's control takes up at the right, so the label's shrink
+    // loop measures against the room that is really there.
+    int ctrlW = 0;
+    char shown[24] = {0};                    // the value's text, less a trailing ">"
+    if (value) { strncpy(shown, value, sizeof shown - 1); }
+    if (kind == ValueKind::PAGE) {
+        size_t n = strlen(shown);
+        shown[--n] = 0;
+        while (n && shown[n - 1] == ' ') shown[--n] = 0;
+    }
     // A compact row on a large panel (the 3.5" in portrait) takes the body
     // font: about as wide a letter as size 1, so every row still fits, and
     // half again as tall. FONTS > MENUS moves both; a row the bigger size
     // would run off the screen steps back down, label and value together.
     Theme::menuFontOn(t, compact);
-    while (t.textWidth(label) + (value ? t.textWidth(value) + 8 : 0) > w - 8 - 18
-           && Theme::menuFontSmaller(t)) {}
-    t.setTextColor(danger ? Theme::RED : labelColor, Theme::BG);
-    t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
+    if (kind == ValueKind::SWITCH_ON || kind == ValueKind::SWITCH_OFF) ctrlW = switchW();
+    else if (kind == ValueKind::PAGE)  ctrlW = (Theme::large() ? 10 : 8) + (shown[0] ? t.textWidth(shown) + 6 : 0);
+    else if (kind == ValueKind::BADGE) ctrlW = t.textWidth(shown) + 10;
+    else if (kind == ValueKind::TEXT)  ctrlW = t.textWidth(shown);
+    while (t.textWidth(label) + (ctrlW ? ctrlW + 10 : 0) + 8 > (s_cardX1 - 7) - (CARD_X0 + 7)
+           && Theme::menuFontSmaller(t)) {
+        if (kind == ValueKind::PAGE)       ctrlW = (Theme::large() ? 10 : 8) + (shown[0] ? t.textWidth(shown) + 6 : 0);
+        else if (kind == ValueKind::BADGE) ctrlW = t.textWidth(shown) + 10;
+        else if (kind == ValueKind::TEXT)  ctrlW = t.textWidth(shown);
+    }
+    const int fh = t.fontHeight();
+    const int ty = y + (hgt - fh) / 2;
+    const int cy = y + hgt / 2;
+    // Labels in white, the Builder's pick: the group's colour is for what
+    // the row is set to, which is the part a glance is looking for.
+    const uint16_t lc = danger ? Theme::RED : (labelColor == Theme::W95_SHADOW ? labelColor : Theme::WHITE);
+    t.setTextColor(lc, s_rowFill);
+    t.setCursor(CARD_X0 + 7, ty);
     t.print(label);
-    if (value) {
-        t.setTextColor(Theme::WHITE, Theme::BG);
-        int vw = t.textWidth(value);
-        // 18px, not 8px, reserved on the right -- leaves room for the
-        // scroll indicator without it overlapping right-aligned value
-        // text.
-        t.setCursor(w - 18 - vw, y + (hgt - t.fontHeight()) / 2);
-        t.print(value);
+    // Changed from how it came: a dot after the label, in the group's colour.
+    if (s_rowDotFor != SettingsRow::NONE && !rowIsDefault(s_rowDotFor))
+        t.fillRect(CARD_X0 + 7 + t.textWidth(label) + 4, cy - 1, 3, 3, gc);
+    const int right = s_cardX1 - 7;
+    // The value blinks white for a moment after the row that owns it was
+    // tapped -- a changed thing says so.
+    const bool blink = s_rowDotFor != SettingsRow::NONE && s_rowDotFor == s_animRow && s_nowMs - s_animAt < 250;
+    const uint16_t vc = labelColor == Theme::W95_SHADOW ? labelColor : (blink ? Theme::WHITE : gc);
+    switch (kind) {
+        case ValueKind::SWITCH_ON:
+        case ValueKind::SWITCH_OFF: {
+            const int sw = switchW(), sh = hgt - (Theme::compact() ? 8 : 12);
+            int slide = 256;
+            if (s_rowDotFor != SettingsRow::NONE && s_rowDotFor == s_animRow && s_nowMs - s_animAt < 120)
+                slide = (int)((s_nowMs - s_animAt) * 256 / 120);
+            drawSwitch(t, right - sw, cy - sh / 2, sw, sh, kind == ValueKind::SWITCH_ON, vc, slide);
+            break;
+        }
+        case ValueKind::PAGE:
+            drawChevron(t, right, cy, vc);
+            if (shown[0]) {
+                t.setTextColor(vc, s_rowFill);
+                t.setCursor(right - (Theme::large() ? 10 : 8) - 6 - t.textWidth(shown), ty);
+                t.print(shown);
+            }
+            break;
+        case ValueKind::BADGE:
+            drawBadge(t, right, cy, shown, vc);
+            break;
+        case ValueKind::TEXT:
+            t.setTextColor(vc, s_rowFill);
+            t.setCursor(right - t.textWidth(shown), ty);
+            t.print(shown);
+            break;
+        default: break;
     }
     t.setTextFont(1);
 }
@@ -1378,12 +1674,23 @@ static void stepperLayout(TFT_eSPI& t, int w, int y, int hgt, bool compact, cons
     Theme::menuFontOn(t, compact);
     const int vw = t.textWidth(value);
     t.setTextFont(1);
-    bh = hgt - 4;
-    bw = bh + 10;
+    (void)w;
+    // The Builder's 33 px button, 44 on a wide panel; the row's height less a
+    // rim. The touch zone (uiSettingsStepHit) is the row's full height.
+    bh = hgt - 6;
+    bw = Theme::large() ? 44 : (Theme::compact() ? 24 : 33);
     by = y + (hgt - bh) / 2;
-    plusX  = w - 18 - bw;
+    plusX  = s_cardX1 - 7 - bw;
     valX   = plusX - 8 - vw;
     minusX = valX - 8 - bw;
+}
+static void stepperButton(TFT_eSPI& t, int x, int y, int w, int h, bool plus, uint16_t c) {
+    if (plus) { t.fillRect(x, y, w, h, c); chamferTop(t, x, x + w, y); chamferBottom(t, x, x + w, y + h); }
+    else      { t.drawRect(x, y, w, h, c); }
+    const uint16_t ink = plus ? Theme::BG : c;
+    const int cx = x + w / 2, cy = y + h / 2, a = Theme::large() ? 6 : 4, th = Theme::large() ? 3 : 2;
+    t.fillRect(cx - a, cy - th / 2, 2 * a + 1, th, ink);
+    if (plus) t.fillRect(cx - th / 2, cy - a, th, 2 * a + 1, ink);
 }
 static void drawStepperRow(TFT_eSPI& t, int w, int y, int hgt, const char* label, const char* value,
                            uint16_t labelColor, bool compact) {
@@ -1391,12 +1698,13 @@ static void drawStepperRow(TFT_eSPI& t, int w, int y, int hgt, const char* label
     int mx, px, vx, bw, bh, by;
     stepperLayout(t, w, y, hgt, compact, value, mx, px, vx, bw, bh, by);
     Theme::menuFontOn(t, compact);
-    t.setTextColor(Theme::WHITE, Theme::BG);
+    const bool blink = s_rowDotFor != SettingsRow::NONE && s_rowDotFor == s_animRow && s_nowMs - s_animAt < 250;
+    t.setTextColor(blink ? Theme::WHITE : labelColor, s_rowFill);
     t.setCursor(vx, y + (hgt - t.fontHeight()) / 2);
     t.print(value);
     t.setTextFont(1);
-    Theme::drawWin95Button(t, mx, by, bw, bh, "-", false, true);
-    Theme::drawWin95Button(t, px, by, bw, bh, "+", false, true);
+    stepperButton(t, mx, by, bw, bh, false, labelColor);
+    stepperButton(t, px, by, bw, bh, true,  labelColor);
     t.setTextSize(1);
 }
 
@@ -1536,7 +1844,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             snprintf(valBuf, valBufN, "%u", (unsigned)IgnoreList::count());
             value = valBuf;
             break;
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2)
         case SettingsRow::BOARD_BATTERY:
             label = "BATTERY"; boardBatteryLine(valBuf, valBufN); value = valBuf;
             break;
@@ -1694,7 +2002,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = valBuf;
             break;
         case SettingsRow::WD_KEPT:
-#if defined(CYD_GPS)
+#if defined(CYD_GPS) && !defined(WD_FLASH)
             label = "FILE";
             if (Wardrive::sdFileName()[0]) value = Wardrive::sdFileName() + 1;   // without the slash
             else value = Wardrive::enabled() ? "AT THE FIRST FIX" : "NONE THIS DRIVE";
@@ -1891,6 +2199,9 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "DESK SETTINGS";
             value = ">";
             break;
+        case SettingsRow::RESTORE_DEFAULTS:
+            label = "RESTORE DEFAULTS"; value = nullptr;
+            break;
         case SettingsRow::RESET_STATS:
             label = "RESET STATS";
             snprintf(valBuf, valBufN, "%lu total", (unsigned long)eng.lifetimeTotal());
@@ -1935,6 +2246,173 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
     }
 }
 
+// Where you are, across the top of a sub-page: the parent dim, the page
+// bright, between the two corner icons. The main page needs no sign.
+static const char* pageName(SettingsPage p) {
+    switch (p) {
+        case SettingsPage::APPEARANCE: return "APPEARANCE";
+        case SettingsPage::SYSTEM:     return "SYSTEM";
+        case SettingsPage::DESK:       return "DESK SETTINGS";
+        case SettingsPage::WATCH:      return "WATCH SETTINGS";
+        case SettingsPage::FONTS:      return "FONTS";
+        case SettingsPage::ALERT_CARD: return "ALERT CARD";
+        case SettingsPage::WARDRIVE:   return "WARDRIVE";
+        case SettingsPage::JOURNAL:    return "FIELD JOURNAL";
+        default:                       return "SETTINGS";
+    }
+}
+static void drawPath(TFT_eSPI& t, int w) {
+    if (s_page == SettingsPage::MAIN) return;
+    t.setTextFont(1);
+    t.setTextSize(Theme::uiTextSize(t, 1));
+    const char* parent = pageName(uiSettingsParentPage());
+    const char* here   = pageName(s_page);
+    const int lo = Theme::TITLE_ICON_W + 6, hi = Theme::titleBarRightIconsX(w) - 6;
+    const int sep = t.textWidth(" > ");
+    int tw = t.textWidth(parent) + sep + t.textWidth(here);
+    bool withParent = true;
+    if (tw > hi - lo) { withParent = false; tw = t.textWidth(here); }
+    if (tw > hi - lo) return;
+    int x = (w - tw) / 2;
+    if (x < lo) x = lo;
+    const int y = (Theme::TITLE_ICON_BAND_H - t.fontHeight()) / 2;
+    if (withParent) {
+        t.setTextColor(dimOf(Theme::CYAN), Theme::BG);
+        t.setCursor(x, y); t.print(parent); t.print(" > ");
+        x += t.textWidth(parent) + sep;
+    }
+    t.setTextColor(Theme::CYAN, Theme::BG);
+    t.setCursor(x, y); t.print(here);
+}
+
+// Is this row at the value a fresh board has? Only the rows whose default is
+// known here get a dot and a place in the group's RESET; the rest are
+// readings, pages, or things with no sensible "default" (a time zone).
+static bool rowIsDefault(SettingsRow r) {
+    switch (r) {
+        case SettingsRow::THEME:          return Settings::paletteIndex() == 0;
+        case SettingsRow::BACKGROUND:     return Settings::background() == Settings::Background::SYNTHWAVE;
+        case SettingsRow::ROTATION_LOCK:  return Settings::rotationLocked() == Settings::defaultRotationLock();
+        case SettingsRow::BORING_MODE:    return !Settings::boringMode();
+        case SettingsRow::CONFIDENCE:     return Settings::minConfidence() == Confidence::LOW_CONF;
+        case SettingsRow::AUTO_QUIET:     return Settings::autoQuietAfter() == 0;
+        case SettingsRow::PRIVACY:        return !Settings::privacyMode();
+        case SettingsRow::SEASONAL:       return Settings::seasonal();
+        case SettingsRow::LAVA_LAMP:      return Settings::lavaLamp();
+        case SettingsRow::DET_STYLE:      return Settings::detXp();
+        case SettingsRow::AURA:           return Settings::auraShown();
+        case SettingsRow::ALERT_MOTION:   return Settings::alertAnimate();
+        case SettingsRow::ALERT_DESK:     return Settings::alertSunset();
+        case SettingsRow::ALERT_STYLE:    return Settings::alertSkin() == Settings::defaultAlertSkin();
+        case SettingsRow::BANTER:         return Settings::banter() == 2;
+        case SettingsRow::CLOCK_FORMAT:   return !Settings::clock24Hour();
+        case SettingsRow::UPDATE_CHECK:   return Settings::updateCheck();
+        case SettingsRow::WATCH_QUIET_TAGS: return Settings::quietTrackers();
+        default:                          return true;
+    }
+}
+// Back to how it came, through the same setters a tap uses, so nothing is
+// written that a tap could not have written. The cycles are bounded.
+static void resetRow(SettingsRow r) {
+    int guard = 0;
+    switch (r) {
+        case SettingsRow::THEME:          while (!rowIsDefault(r) && guard++ < 40) Settings::cyclePalette(); break;
+        case SettingsRow::BACKGROUND:     while (!rowIsDefault(r) && guard++ < 40) Settings::cycleBackground(); break;
+        case SettingsRow::ROTATION_LOCK:  if (!rowIsDefault(r)) Settings::toggleRotationLock(); break;
+        case SettingsRow::BORING_MODE:    if (!rowIsDefault(r)) Settings::toggleBoringMode(); break;
+        case SettingsRow::CONFIDENCE:     while (!rowIsDefault(r) && guard++ < 8) Settings::cycleMinConfidence(); break;
+        case SettingsRow::AUTO_QUIET:     while (!rowIsDefault(r) && guard++ < 8) Settings::cycleAutoQuiet(); break;
+        case SettingsRow::PRIVACY:        if (!rowIsDefault(r)) Settings::togglePrivacyMode(); break;
+        case SettingsRow::SEASONAL:       if (!rowIsDefault(r)) Settings::toggleSeasonal(); break;
+        case SettingsRow::LAVA_LAMP:      if (!rowIsDefault(r)) Settings::toggleLavaLamp(); break;
+        case SettingsRow::DET_STYLE:      if (!rowIsDefault(r)) Settings::toggleDetXp(); break;
+        case SettingsRow::AURA:           if (!rowIsDefault(r)) Settings::toggleAura(); break;
+        case SettingsRow::ALERT_MOTION:   if (!rowIsDefault(r)) Settings::toggleAlertAnimate(); break;
+        case SettingsRow::ALERT_DESK:     if (!rowIsDefault(r)) Settings::toggleAlertSunset(); break;
+        case SettingsRow::ALERT_STYLE:    while (!rowIsDefault(r) && guard++ < 24) Settings::cycleAlertSkin(false); break;
+        case SettingsRow::BANTER:         while (!rowIsDefault(r) && guard++ < 8) Settings::cycleBanter(); break;
+        case SettingsRow::CLOCK_FORMAT:   if (!rowIsDefault(r)) Settings::toggleClock24Hour(); break;
+        case SettingsRow::UPDATE_CHECK:   if (!rowIsDefault(r)) Settings::toggleUpdateCheck(); break;
+        case SettingsRow::WATCH_QUIET_TAGS: if (!rowIsDefault(r)) Settings::toggleQuietTrackers(); break;
+        default: break;
+    }
+}
+static void resetGroup(RowGroupId g) {
+    for (uint8_t i = 0; i < s_fullN; i++)
+        if (!s_fullItems[i].isHeader && s_fullItems[i].group == g) resetRow(s_fullItems[i].row);
+}
+void uiSettingsRestoreDefaults() {
+    for (uint8_t r = 0; r < (uint8_t)SettingsRow::COUNT; r++) resetRow((SettingsRow)r);
+    s_folded = 0;
+    Settings::setFoldMask(0);
+}
+
+static const char* groupSummary(RowGroupId g, const DetectionEngine& eng, bool folded, char* buf, size_t n) {
+    (void)eng;
+    unsigned rows = 0, sw = 0, on = 0;
+    for (uint8_t i = 0; i < s_fullN; i++) {
+        if (s_fullItems[i].isHeader || s_fullItems[i].group != g) continue;
+        rows++;
+        char vb[24];
+        const char* label; const char* value; bool danger;
+        rowContent(s_fullItems[i].row, eng, vb, sizeof vb, label, value, danger);
+        const ValueKind k = valueKind(value);
+        if (k == ValueKind::SWITCH_ON)  { sw++; on++; }
+        if (k == ValueKind::SWITCH_OFF) { sw++; }
+    }
+    if (folded) { snprintf(buf, n, "%u ROWS", rows); return buf; }
+    if (g == RowGroupId::SYSTEM && Settings::privacyMode()) return "PRIVACY ON";
+    if (sw >= 2) { snprintf(buf, n, "%u OF %u ON", on, sw); return buf; }
+    return "";
+}
+
+// ---- folding, presses, the row changed last (main.cpp) ----------------------------------
+// A tap on a strip folds its card to the strip alone, or opens it again; the
+// choice is remembered. The RESET chip on a strip puts that group back.
+// Returns 0 for a tap on nothing of the kind, 1 for a fold or unfold, 2 for a
+// reset.
+uint8_t uiSettingsHeaderTap(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+    int top, bodyBottom, rowH, headerH, tallH;
+    computeGeom(t, screenH, top, bodyBottom, rowH, headerH, tallH);
+    DisplayItem items[LIST_MAX_N + 7];
+    const uint8_t n = buildDisplayList(items);
+    { const int m = maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH);
+      if (g_scroll > m) g_scroll = m;
+      setCardSpan(listW(t, screenW, m), screenW); }
+    int cy = top;
+    for (int idx = g_scroll; idx < n; idx++) {
+        const int itemH = itemHeight(items[idx], rowH, headerH, tallH);
+        if (cy + itemH > bodyBottom) break;
+        if (y >= cy && y < cy + itemH) {
+            if (!items[idx].isHeader) return 0;
+            const RowGroupId g = items[idx].group;
+            int rx, rw;
+            if (resetChip(t, g, rx, rw) && x >= rx - 4 && x < rx + rw + 4) {
+                resetGroup(g);
+                Theme::showToast("BACK TO DEFAULT", groupName(g), groupColor(g));
+                return 2;
+            }
+            if (!pageFolds()) return 0;
+            s_folded ^= foldBit(g);
+            Settings::setFoldMask(s_folded);
+            static bool s_said = false;
+            if ((s_folded & foldBit(g)) && !s_said) {
+                s_said = true;
+                Theme::showToast("FOLDED", "Tap the strip to open it", groupColor(g));
+            }
+            return 1;
+        }
+        cy += itemH;
+    }
+    return 0;
+}
+void uiSettingsPress(int y) { s_pressY = y; }
+void uiSettingsRelease(uint32_t now) {
+    if (s_pressY < 0) return;
+    s_pressUpY = s_pressY; s_pressUpMs = now; s_pressY = -1;
+}
+void uiSettingsNoteChanged(SettingsRow r, uint32_t now) { s_animRow = r; s_animAt = now; }
+
 void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     int w = t.width(), h = t.height();
 
@@ -1950,6 +2428,8 @@ void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 
     int top, bodyBottom, rowH, headerH, tallH;
     computeGeom(t, h, top, bodyBottom, rowH, headerH, tallH);
+    s_nowMs = now;
+    if (!s_foldLoaded) { s_folded = Settings::foldMask(); s_foldLoaded = true; }
 
     // Whatever background style CLEAR is showing, drawn at reduced
     // strength behind this screen's own rows -- see
@@ -1995,6 +2475,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     else if (s_page == SettingsPage::WARDRIVE) pageTitle = ">> WARDRIVE <<";
     else if (s_page == SettingsPage::JOURNAL) pageTitle = ">> FIELD JOURNAL <<";
     Theme::drawTitleBar(t, pageTitle);
+    drawPath(t, w);
 
     // +6, not +4: four group headers plus the two tracking rows.
     DisplayItem items[LIST_MAX_N + 7];
@@ -2004,6 +2485,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     const int maxS = maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH);
     if (g_scroll > maxS) g_scroll = maxS;
     const int lw = listW(t, w, maxS);   // the rows' width: the scroll bar has the rest
+    setCardSpan(lw, w);
 
     int y = top;
     int idx = g_scroll;
@@ -2012,13 +2494,18 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         int itemH = itemHeight(items[idx], rowH, headerH, tallH);
         if (y + itemH > bodyBottom) break;
         if (items[idx].isHeader) {
-            drawHeader(t, lw, y, itemH, items[idx].group);
+            drawHeader(t, lw, y, itemH, items[idx].group, eng);
         } else {
             char valBuf[24];
             const char* label;
             const char* value;
             bool danger;
             rowContent(items[idx].row, eng, valBuf, sizeof(valBuf), label, value, danger);
+            // The card slice under this row: its group, and whether it is the
+            // last row of the card (the next item is a strip, or nothing).
+            s_rowGroup = items[idx].group;
+            s_rowLast  = idx + 1 >= n || items[idx + 1].isHeader;
+            s_rowDotFor = items[idx].row;
             // Switched off by boring mode: greyed, with the reason where the
             // value goes, rather than gone. See isSquachyOnlyRow().
             const bool off = Settings::boringMode() && isSquachyOnlyRow(items[idx].row);
@@ -2036,10 +2523,17 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
                 drawRow(t, lw, y, itemH, label, value, danger, groupColor(items[idx].group),
                         h > w);
             }
+            s_rowDotFor = SettingsRow::NONE;
         }
         y += itemH;
         idx++;
         visibleCount++;
+    }
+    // A card cut off by the bottom of the list still closes: its last visible
+    // row gets the edge, so the list never looks torn.
+    if (idx < n && y > top) {
+        const uint16_t edge = dimOf(groupColor(items[idx - 1].group));
+        t.drawFastHLine(CARD_X0, y - 1, s_cardX1 - CARD_X0, edge);
     }
 
     // The bar where the page is longer than the screen; the old hairline
@@ -2148,8 +2642,9 @@ int uiSettingsStepHit(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
             char valBuf[24];
             const char* value = stepperValue(items[idx].row, valBuf, sizeof valBuf);
             int mx, px, vx, bw, bh, by;
-            stepperLayout(t, listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH)),
-                          cy, itemH, screenH > screenW, value, mx, px, vx, bw, bh, by);
+            const int lw2 = listW(t, screenW, maxScroll(items, n, top, bodyBottom, rowH, headerH, tallH));
+            setCardSpan(lw2, screenW);
+            stepperLayout(t, lw2, cy, itemH, screenH > screenW, value, mx, px, vx, bw, bh, by);
             // A few pixels of slack either side: the buttons are the row's
             // height already, and a near miss should count, not do nothing.
             if (x >= mx - 4 && x < mx + bw + 4) return -1;

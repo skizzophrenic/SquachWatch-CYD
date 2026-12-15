@@ -32,6 +32,37 @@ env.Append(BUILD_FLAGS=['-DFIRMWARE_VERSION=\\"%s\\"' % get_version()])
 # rather than installed as a white screen. See include/ota_ble.h.
 env.Append(BUILD_FLAGS=['-DSQW_ENV=\\"%s\\"' % env["PIOENV"]])
 
+# The WiFi move (include/ota_move.h). A classic board's two-slot build moves
+# itself onto the updater layout during a WiFi update when that board has a
+# new-layout twin: [env:<name>-next] in platformio.ini (the 2.8in ST7789's
+# is cyd-next, from before the others, so the plain 40 MHz cyd's is
+# cyd-std-next). The twin is the build it installs.
+# Not in the twin itself, nor in the updater.
+_MOVE_TWIN = {"cyd-fast": "cyd-next", "cyd": "cyd-std-next"}
+def _move_target():
+    me = env["PIOENV"]
+    if os.environ.get("SQW_UPDATER", "").strip() == "1": return None
+    cfg = env.GetProjectConfig()
+    part = cfg.get("env:" + me, "board_build.partitions", "")
+    if os.path.basename(str(part)) != "partitions_ota.csv": return None
+    twin = _MOVE_TWIN.get(me, me + "-next")
+    return twin if cfg.has_section("env:" + twin) else None
+_mt = _move_target()
+if _mt:
+    env.Append(BUILD_FLAGS=['-DSQW_MOVE_TO=\\"%s\\"' % _mt])
+    print("WiFi move: this build moves the board to %s" % _mt)
+
+# The Cold Open boot intro and the broadcast update screen (BOOT_SIGNAL,
+# updater_screen.cpp) are in every SquachWatch build except the old classic
+# two-slot table, which has no room for the art (its twin has them), and the
+# updater itself (which draws the broadcast its own way).
+def _old_classic():
+    part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
+    return os.path.basename(str(part)) == "partitions_ota.csv"
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and not _old_classic() \
+        and not any("BOOT_SIGNAL" in str(f) for f in env.get("BUILD_FLAGS", [])):
+    env.Append(BUILD_FLAGS=["-DBOOT_SIGNAL=1"])
+
 # C++ exceptions off, for everything this build compiles: our code, the
 # Arduino core and the libraries built from source. The framework turns them
 # on, and that keeps an unwind table for every function so a throw can find
@@ -42,6 +73,17 @@ env.Append(BUILD_FLAGS=['-DSQW_ENV=\\"%s\\"' % env["PIOENV"]])
 # wins over the framework's -fexceptions (as a build flag: CXXFLAGS from
 # a pre: script land before the framework's and lose). C accepts it too.
 env.Append(BUILD_FLAGS=["-fno-exceptions"])
+
+# The updater (src/updater_main.cpp, partitions_updater.csv): the same
+# environment built as the small install-only program instead of SquachWatch.
+#   SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e cyd-fast
+# Same screen setup and signs-for name as the board's SquachWatch; only the
+# updater's own file and the install core are compiled.
+if os.environ.get("SQW_UPDATER", "").strip() == "1":
+    env.Append(BUILD_FLAGS=["-DSQW_UPDATER=1"])
+    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>"])
+    # Sized against its own 1 MB slot, not SquachWatch's (app_partition_name).
+    env.BoardConfig().update("build.app_partition_name", "updater")
 # No lock around a function-local static's first use: ~4.7 KB of guard code
 # (measured 2026-12-02). The screens run on the loop task; the statics in the
 # radio callbacks are plain data, not constructed objects.
@@ -102,16 +144,20 @@ if not any("CORE_DEBUG_LEVEL" in str(f) for f in env.get("BUILD_FLAGS", [])):
 # heap went deaf).
 _SENSE_SKIP = ("crowpanel7-paneltest", "crowpanel7-probe", "crowpanel7-touchtrace", "crowpanel7-native")
 if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s3") and env["PIOENV"] not in _SENSE_SKIP \
-        and not env["PIOENV"].startswith("tab5"):
+        and not env["PIOENV"].startswith("tab5") and not env["PIOENV"].startswith("crowpanel-p4"):
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 # The Tab5 (ESP32-P4) senses through its C6 radio (src/sense_cyd/sense_tab5.cpp);
 # its bench envs (tab5-paneltest, tab5-radiotest) stay without it.
-elif env["PIOENV"] in ("tab5", "ws-p4-4b"):   # ws-p4-4b builds as the Tab5
+elif env["PIOENV"] in ("tab5", "ws-p4-4b", "crowpanel-p4"):   # ws-p4-4b and crowpanel-p4 build as the Tab5
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 
 
 # ---------------------------------------------------------------------------
-# TFT_eSPI, ESP32-C5. Only for the nm-cyd-c5 environment.
+# TFT_eSPI, ESP32-C5.
+#
+# The C5 processor port originated with the NM-CYD-C5 work and is
+# shared by the following environments:
+# NM-CYD-C5, Marauder V8, Waveshare C5 and ZLX-ESP32-2.
 #
 # TFT_eSPI 2.5.43 is upstream's newest release (March 2024) and has no C5
 # branch, so it falls through to the plain-Xtensa processor and dies on
@@ -177,7 +223,7 @@ def patch_tft_espi_for_c5(env):
         print("TFT_eSPI: added ESP32-C5 branch to %s" % fname)
 
 
-if env["PIOENV"] in ("nm-cyd-c5", "marauder-v8", "waveshare-c5-28", "ws-c5-35", "ws-c5-35-gps"):
+if env["PIOENV"] in ("nm-cyd-c5", "marauder-v8", "waveshare-c5-28", "ws-c5-35", "ws-c5-35-gps", "zlx-esp32-2"):
     patch_tft_espi_for_c5(env)
 
 
@@ -252,6 +298,6 @@ def patch_tft_espi_for_p4(env):
         print("TFT_eSPI: added ESP32-P4 (Generic processor) branch to %s" % fname)
 
 
-if env["PIOENV"] in ("tab5", "ws-p4-4b") or env["PIOENV"].startswith("tab5-"):
+if env["PIOENV"] in ("tab5", "ws-p4-4b", "crowpanel-p4") or env["PIOENV"].startswith("tab5-"):
     if env["PIOENV"] not in ("tab5-paneltest", "tab5-radiotest"):   # the bench builds have no TFT_eSPI at all
         patch_tft_espi_for_p4(env)

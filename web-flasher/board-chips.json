@@ -1,0 +1,122 @@
+{
+ "awok-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cardputer-adv": {
+  "chip": "esp32s3",
+  "flash": "8MB"
+ },
+ "crowpanel-p4": {
+  "chip": "esp32p4",
+  "flash": "16MB"
+ },
+ "crowpanel7": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "cyd-ili9341-fast-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd-ili9341-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd-std-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd24-st7789-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd32c-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd35-fast-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd35c-fast-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd40-fast-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd40-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "freenove-s3": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "freenove-s3-35": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "freenove-s3-40mhz": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "freenove-s3-gps": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "freenove-s3-gps-40mhz": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "freenove32-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "marauder-v8": {
+  "chip": "esp32c5",
+  "flash": "8MB"
+ },
+ "meowkit": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "nm-cyd-c5": {
+  "chip": "esp32c5",
+  "flash": "16MB"
+ },
+ "rlphantom-r-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "sticks3": {
+  "chip": "esp32s3",
+  "flash": "8MB"
+ },
+ "tab5": {
+  "chip": "esp32p4",
+  "flash": "16MB"
+ },
+ "tdeck-plus": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "twatch-s3": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "wio-tracker-l2-pro": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
+ "zlx-esp32-2": {
+  "chip": "esp32c5",
+  "flash": "8MB"
+ }
+}

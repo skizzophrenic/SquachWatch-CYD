@@ -1,10 +1,10 @@
-# MeowKit-S3 — BETA
+# MeowKit-S3
 
 The retail MeowKit (MeowKit-S3, the Kickstarter unit): an ESP32-S3 handheld
 with a 320×240 IPS screen, capacitive touch, a joystick, two buttons, a
 speaker, an SD slot and a battery. It builds as `meowkit`.
 
-**Status: BETA, on the web flasher** from the release after v1.51.2. Runs on a
+**Status: on the web flasher** from the release after v1.51.2 (BETA until v1.53.0). Runs on a
 retail unit: screen, touch, joystick, buttons, power button, SD card and
 detection all work. See [What works](#what-works).
 

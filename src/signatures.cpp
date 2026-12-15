@@ -21,6 +21,15 @@ const OuiEntry kOuiTable[] = {
     // 00:90:7F would name every office firewall a police camera.
     {{0x00, 0x1D, 0x96}, "WatchGuard",   DetectionType::AXON,       Confidence::MED_CONF},
     {{0x00, 0x23, 0xBD}, "DigitalAlly",  DetectionType::AXON,       Confidence::MED_CONF},
+    // 2026-12-13: makers that sell body cameras and in-car video to police and
+    // little else, each checked against the IEEE MA-L registry (owner in the
+    // comment). Found in datafx/alpr_detector (GPL-3.0; the addresses only).
+    {{0x00, 0x09, 0xBC}, "BodyWorn",     DetectionType::AXON,       Confidence::MED_CONF},  // Utility, Inc
+    {{0x00, 0x16, 0xED}, "BodyWorn",     DetectionType::AXON,       Confidence::MED_CONF},  // Utility, Inc
+    {{0xFC, 0x01, 0x9E}, "VIEVU",        DetectionType::AXON,       Confidence::MED_CONF},  // VIEVU (now Axon's)
+    {{0x9C, 0x83, 0xBF}, "PRO-VISION",   DetectionType::AXON,       Confidence::MED_CONF},  // PRO-VISION, Inc.
+    {{0x48, 0x46, 0x8D}, "Zepcam",       DetectionType::AXON,       Confidence::MED_CONF},  // Zepcam B.V.
+    {{0x00, 0x24, 0x39}, "DigitalBarr",  DetectionType::AXON,       Confidence::MED_CONF},  // Digital Barriers Advanced Technologies
 
     // In-vehicle routers (Cradlepoint 00:30:44 / 00:E0:1C, Sierra Wireless
     // AirLink 00:A0:D5 / 28:A3:31 / 50:13:9D / 64:CE:6E / 84:DB:2F /
@@ -114,6 +123,17 @@ const OuiEntry kOuiTable[] = {
     // Genetec's AutoVu is an LPR platform, so these sit with the ALPR set.
     {{0x00, 0xBF, 0x15}, "ALPR-Gentec",  DetectionType::ALPR,       Confidence::HIGH_CONF},
     {{0x0C, 0xBF, 0x15}, "ALPR-Gentec",  DetectionType::ALPR,       Confidence::HIGH_CONF},
+    // 2026-12-13. Two more Motorola Solutions Malaysia blocks (alpr_detector,
+    // Flock-You-Android). Those blocks are mostly radios, so LOW, not the
+    // HIGH of the plate-reader-era blocks above.
+    {{0x10, 0x74, 0x6F}, "ALPR-Mtrla",   DetectionType::ALPR,       Confidence::LOW_CONF},
+    {{0x9C, 0x86, 0x2B}, "ALPR-Mtrla",   DetectionType::ALPR,       Confidence::LOW_CONF},
+    // Carmen ANPR cameras: Adaptive Recognition Hungary, who make plate
+    // readers and nothing else (Flock-You-Android, GPL-3.0; the address only).
+    {{0x00, 0x1D, 0x4D}, "ALPR-Carmen",  DetectionType::ALPR,       Confidence::HIGH_CONF},
+    // Redflex red-light and speed cameras. Registered to Redflex
+    // Communication Systems, the group's older arm, so MED (alpr_detector).
+    {{0x00, 0x30, 0x7E}, "Redflex",      DetectionType::ALPR,       Confidence::MED_CONF},
     // Verkada sells LPR too but is mostly general-purpose surveillance, so
     // it is filed as a camera rather than overstated as a plate reader.
 
@@ -304,6 +324,7 @@ const OuiEntry kOuiTable[] = {
     {{0xFC, 0x9F, 0xFD}, "Hikvision",   DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x08, 0xED, 0xED}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x14, 0xA7, 0x8B}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
+    {{0x40, 0x12, 0x33}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},  // 2026-12-13, Flock-You-Android; IEEE: Zhejiang Dahua
     {{0x24, 0x52, 0x6A}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x30, 0xDD, 0xAA}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
     {{0x38, 0xAF, 0x29}, "Dahua",       DetectionType::CAMERA,    Confidence::HIGH_CONF},
@@ -376,6 +397,7 @@ const OuiEntry kOuiTable[] = {
     {{0xEC, 0x97, 0xE0}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xF4, 0x70, 0x18}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xFC, 0x24, 0x22}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},
+    {{0x08, 0x53, 0xB1}, "EZVIZ",       DetectionType::CAMERA,    Confidence::MED_CONF},   // 2026-12-13, Flock-You-Android; IEEE: Hangzhou Ezviz
     {{0x58, 0x70, 0xC6}, "Yi",          DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0x60, 0x7E, 0xA4}, "Imilab",      DetectionType::CAMERA,    Confidence::LOW_CONF},
     {{0x78, 0xDF, 0x72}, "Imilab",      DetectionType::CAMERA,    Confidence::LOW_CONF},
@@ -392,6 +414,11 @@ const OuiEntry kOuiTable[] = {
     {{0xD4, 0xD9, 0x19}, "GoPro",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xD8, 0x96, 0x85}, "GoPro",       DetectionType::CAMERA,    Confidence::MED_CONF},
     {{0xF4, 0xDD, 0x9E}, "GoPro",       DetectionType::CAMERA,    Confidence::MED_CONF},
+    // 2026-12-13, OUI-SPY / IEEE. Insta360's maker (Arashi Vision) also sells
+    // phone gimbals and webcams, so MED. Snap's own block: Spectacles are
+    // the only hardware Snap sells now.
+    {{0xF0, 0x55, 0x82}, "Insta360",    DetectionType::CAMERA,    Confidence::MED_CONF},
+    {{0x98, 0xA4, 0x0E}, "Snap",        DetectionType::META,      Confidence::MED_CONF},
     {{0x00, 0x1B, 0xD8}, "FLIR",        DetectionType::CAMERA,    Confidence::LOW_CONF},
     {{0x00, 0x40, 0x7F}, "FLIR",        DetectionType::CAMERA,    Confidence::LOW_CONF},
     {{0x38, 0x47, 0x12}, "Luxottica",   DetectionType::META,      Confidence::MED_CONF},
@@ -459,6 +486,11 @@ const OuiEntry kOuiTable[] = {
     {{0xA0, 0x14, 0x3D}, "Parrot",       DetectionType::DRONE,      Confidence::MED_CONF},
     {{0x00, 0x12, 0x1C}, "Parrot",       DetectionType::DRONE,      Confidence::LOW_CONF},
     {{0x00, 0x26, 0x7E}, "Parrot",       DetectionType::DRONE,      Confidence::LOW_CONF},
+    // 2026-12-13: small drones sold to police and the military. Teal from
+    // OUI-SPY's detector (dev branch, MIT); Shield AI read off the IEEE
+    // registry. Both makers sell nothing else.
+    {{0xB0, 0x30, 0xC8}, "Teal",         DetectionType::DRONE,      Confidence::MED_CONF},   // Teal Drones, Inc.
+    {{0x14, 0xDD, 0x48}, "ShieldAI",     DetectionType::DRONE,      Confidence::MED_CONF},   // Shield AI
 
     // ---- Pentest hardware ------------------------------------------
     // No Flipper prefix here. Flipper Devices' own IEEE block, 0C:FA:22,
@@ -496,6 +528,9 @@ const OuiEntry kOuiTable[] = {
     {{0x54,0x2A,0x1B}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x5C,0xAA,0xFD}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x60,0xF6,0x20}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
+    // PLAUD's AI voice recorders: a microphone you clip on or stick to a
+    // phone, sold to record meetings (IEEE: PLAUD Inc., 2026-12-13).
+    {{0x9C,0x06,0xCF}, "PLAUD",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x74,0xCA,0x60}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x78,0x28,0xCA}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
     {{0x80,0x4A,0xF2}, "Sonos",      DetectionType::LISTENER, Confidence::MED_CONF},
@@ -558,6 +593,23 @@ const UuidEntry kUuidTable[] = {
 
     // Sonos's SIG-assigned service UUID (ESPresense keys Sonos on it too).
     {0xFE07, "Sonos",      DetectionType::LISTENER},
+
+    // Verkada's three SIG-assigned UUIDs: cameras, door readers and sensors
+    // (Flock-You-Android; checked against the SIG's member UUID list
+    // 2026-12-13, all three "Verkada Inc.").
+    {0xFD3A, "Verkada",    DetectionType::CAMERA},
+    {0xFD3B, "Verkada",    DetectionType::CAMERA},
+    {0xFC2C, "Verkada",    DetectionType::CAMERA},
+
+    // GoPro's two SIG UUIDs; FEA6 is what the cameras advertise for the
+    // phone app (OUI-SPY detector, dev branch; SIG "GoPro, Inc.").
+    {0xFEA6, "GoPro",      DetectionType::CAMERA},
+    {0xFEA5, "GoPro",      DetectionType::CAMERA},
+    // Insta360's four (SIG: Arashi Vision Inc.).
+    {0xFC2D, "Insta360",   DetectionType::CAMERA},
+    {0xFC2E, "Insta360",   DetectionType::CAMERA},
+    {0xFC2F, "Insta360",   DetectionType::CAMERA},
+    {0xFC30, "Insta360",   DetectionType::CAMERA},
 };
 const uint16_t kUuidCount = sizeof(kUuidTable) / sizeof(kUuidTable[0]);
 
@@ -682,6 +734,10 @@ const MfgIdEntry kMfgIdTable[] = {
     {0x0E25, "Hikvision",  DetectionType::CAMERA},
     {0x05A1, "Yi",         DetectionType::CAMERA},     // Shanghai Xiaoyi
     {0x02F2, "GoPro",      DetectionType::CAMERA},
+    // Axis Communications AB (SIG, checked 2026-12-13; Flock-You-Android).
+    // Axis makes network cameras and door stations; its OUIs are above.
+    {0x0D5B, "Axis",       DetectionType::CAMERA},
+    {0x10D7, "Insta360",   DetectionType::CAMERA},     // Arashi Vision Inc. (SIG)
 
     // ---- Trackers ----------------------------------------------------------
     {0x08C3, "Chipolo",    DetectionType::GOOGLE_TAG},
@@ -690,6 +746,9 @@ const MfgIdEntry kMfgIdTable[] = {
     // Sonos, Inc. (SIG). Every Sonos product, the portable Roam and Move with
     // their microphones among them.
     {0x05A7, "Sonos",      DetectionType::LISTENER},
+    // PLAUD Inc. (SIG): AI voice recorders. Not yet seen on the air by
+    // anybody -- OUI-SPY lists it from the registry, as we do.
+    {0x0FB2, "PLAUD",      DetectionType::LISTENER},
 
     // ---- Pentest hardware -----------------------------------------------
     // None. Flipper Devices' SIG company ID is 0x0E29 (not 0x0FBA, which
@@ -725,8 +784,25 @@ bool isIBeacon(const uint8_t* mfg, uint8_t len) {
 
 // --- lookups ---
 
+// The two factory-default addresses in a Flock camera's QCA9377 radio
+// images (eye-spy, Apache-2.0, from a firmware dump: bdwlan30.bin and
+// otp30.bin). A unit sends one of these only until it is provisioned. The
+// block is every Atheros device, but the whole address is far rarer -- MED,
+// not HIGH, since any never-set-up board built on the same reference
+// files would send it too.
+static const uint8_t kFlockDefaultMacs[][6] = {
+    {0x00, 0x03, 0x7F, 0x50, 0x00, 0x01},
+    {0x00, 0x03, 0x7F, 0x4F, 0x00, 0x16},
+};
+
 DetectionType lookupOui(const uint8_t* mac, Confidence* conf) {
     if (!mac) return DetectionType::UNKNOWN;
+    for (const auto& m : kFlockDefaultMacs) {
+        if (memcmp(mac, m, 6) == 0) {
+            if (conf) *conf = Confidence::MED_CONF;
+            return DetectionType::FLOCK;
+        }
+    }
     for (uint16_t i = 0; i < kOuiCount; i++) {
         if (mac[0] == kOuiTable[i].b[0] &&
             mac[1] == kOuiTable[i].b[1] &&
@@ -738,6 +814,18 @@ DetectionType lookupOui(const uint8_t* mac, Confidence* conf) {
     // Left alone rather than zeroed on a miss: the caller seeds it with the
     // type-level default before asking, so a non-OUI match keeps that.
     return DetectionType::UNKNOWN;
+}
+
+const char* ouiVendor(const uint8_t* mac) {
+    if (!mac) return nullptr;
+    for (uint16_t i = 0; i < kOuiCount; i++)
+        if (mac[0] == kOuiTable[i].b[0] && mac[1] == kOuiTable[i].b[1] && mac[2] == kOuiTable[i].b[2])
+            return kOuiTable[i].name;
+    return nullptr;
+}
+
+bool isRecorderVendor(const char* vendor) {
+    return vendor && strcmp(vendor, "PLAUD") == 0;
 }
 
 DetectionType lookupUuid(uint16_t uuid16) {
@@ -791,6 +879,12 @@ DetectionType lookupBtName(const char* name) {
     // because the default is what most of them are still called, and it
     // costs nothing next to three exact signatures that cannot be typed.
     if (strcasestr(name, "Flipper"))  return DetectionType::HACKER;
+    // RocketGod's WardriveESP firmware names its phone bridge "WardriveESP-"
+    // and four hex digits; before 1.6.1 it was "iosESP-", and Piglet still
+    // uses that (wardriveesp-tdongle-c5, MIT; hamspiced/piglet). The name is
+    // only in the scan response. Graded like the Flipper name: a string.
+    if (strncmp(name, "WardriveESP", 11) == 0) return DetectionType::HACKER;
+    if (strncmp(name, "iosESP", 6) == 0)       return DetectionType::HACKER;
     return DetectionType::UNKNOWN;
 }
 
@@ -908,6 +1002,12 @@ static bool isAirTagPairing(const uint8_t* p, uint8_t left) {
     // p points at 4C; needs 4C 00 07 19 xx 00 55.
     return left >= 7 && p[0] == 0x4C && p[1] == 0x00 && p[2] == 0x07 && p[3] == 0x19 &&
            p[5] == 0x00 && p[6] == 0x55;
+}
+
+bool isAirTagPairingPayload(const uint8_t* payload, uint8_t len) {
+    if (!payload) return false;
+    for (uint8_t i = 0; i + 6 < len; i++) if (isAirTagPairing(payload + i, (uint8_t)(len - i))) return true;
+    return false;
 }
 
 bool isAirTagPayload(const uint8_t* payload, uint8_t len) {

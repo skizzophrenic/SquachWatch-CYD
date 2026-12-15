@@ -19,6 +19,7 @@
 #include <Arduino.h>
 #include <string.h>
 #include <Preferences.h>
+#include "tab5_board.h"
 
 // ---- SdLog: no card driven on this board yet ------------------------------
 bool SdLog::begin() { _ready = false; return false; }
@@ -151,6 +152,7 @@ bool        bootCheck(uint32_t)   { return false; }
 const char* network()             { return ""; }
 const char* latestVersion()       { return ""; }
 bool        upToDate()            { return true; }
+bool        moving()              { return false; }
 void        install()             {}
 bool        canTryAgain()         { return false; }
 void        tryAgain()            {}

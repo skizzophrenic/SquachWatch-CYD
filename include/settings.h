@@ -63,6 +63,12 @@ namespace Settings {
 
     uint8_t    paletteIndex();
     void       cyclePalette();       // advances+wraps, persists, applies to Theme
+    // The Settings screen's folded groups (one bit per group), and the board
+    // defaults its changed-dots compare against.
+    uint16_t   foldMask();
+    void       setFoldMask(uint16_t m);
+    bool       defaultRotationLock();
+    uint8_t    defaultAlertSkin();
 
     Background background();
     void       cycleBackground();    // advances+wraps, persists (saved by tick() once the taps stop)
@@ -475,6 +481,13 @@ namespace Settings {
     // message. ON by default. Key "loraMsgSnd".
     bool        loraMsgSound();
     void        toggleLoraMsgSound();
+    // LOOK: how busy the LORA page is. 0 FANCY (every effect, the default),
+    // 1 CALM (same layout, no sparkle), 2 PLAIN (a NODES HEARD list in place
+    // of the radar), 3 CHATS (one numbers line and a tall chat window).
+    // Key "loraLook".
+    uint8_t     loraLook();
+    void        cycleLoraLook();                 // FANCY -> CALM -> PLAIN -> CHATS -> FANCY
+    const char* loraLookName();
     // SAVE CHATS: the LoRa chats kept in flash through a restart (the T-Deck,
     // include/lora_chat_store.h). ON by default. Key "loraSaveCh". Flipping
     // it is not enough on its own: the caller tells Lora::saveChatsChanged().
@@ -618,6 +631,11 @@ namespace Settings {
     // included -- it's the "matched a signature but not a specific
     // brand" fallback, not a type someone would want to blanket-mute.
     bool     typeEnabled(DetectionType t);
+    // Voice recorders: LISTENER devices with a switch of their own that
+    // arrives ON. Somebody recording a room is worth knowing about even for
+    // an owner who keeps speakers muted (see isRecorderVendor()).
+    bool     recordersEnabled();
+    void     toggleRecorders();
 
     // How big Squachy is drawn, as a percentage of the size the layout
     // would otherwise give him. SMALL 70, MEDIUM 85, LARGE 100.

@@ -8,7 +8,7 @@
 // empty.
 //
 // In the emulator the card is the host directory named by SQUACHSIM_SD.
-#if defined(CYD_GPS)
+#if defined(CYD_GPS) && !defined(TDECK_PLUS) && !defined(WIO_TRACKER_L2_PRO)   // those two: wardrive.cpp
 #include "wardrive.h"
 #include "wardrive_capture.h"
 #include "gnss.h"
@@ -43,9 +43,26 @@
 namespace Wardrive {
 
 namespace {
+// The device WiGLE files the upload under. It said 2.8" CYD on every board
+// until these were added.
 #if defined(WIO_TRACKER_L2_PRO)
 const char* const CARD_MODEL = "Wio Tracker L2 Pro";
 const char* const CARD_MAKER = "Seeed Studio";
+#elif defined(CARDPUTER_ADV)
+const char* const CARD_MODEL = "Cardputer ADV";
+const char* const CARD_MAKER = "M5Stack";
+#elif defined(FREENOVE_S3_35)
+const char* const CARD_MODEL = "ESP32-S3 3.5in Display (FNK0104N)";
+const char* const CARD_MAKER = "Freenove";
+#elif defined(FREENOVE_S3)
+const char* const CARD_MODEL = "ESP32-S3 2.8in Display (FNK0104B)";
+const char* const CARD_MAKER = "Freenove";
+#elif defined(MARAUDER_V8)
+const char* const CARD_MODEL = "Marauder V8 (ESP32-C5)";
+const char* const CARD_MAKER = "justcallmekoko";
+#elif defined(WS_C5_35)
+const char* const CARD_MODEL = "ESP32-C5 3.5in Touch LCD";
+const char* const CARD_MAKER = "Waveshare";
 #else
 const char* const CARD_MODEL = "ESP32-2432S028R";
 const char* const CARD_MAKER = "Sunton";

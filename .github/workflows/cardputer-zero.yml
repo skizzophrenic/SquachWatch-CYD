@@ -1,0 +1,67 @@
+# The Cardputer Zero app (cardputer-zero/): SquachWatch as a Linux program on
+# the M5Stack Cardputer Zero, not firmware. Built natively on GitHub's Arm
+# runner inside the Zero's own OS (Debian 13 trixie, arm64), so it links
+# against exactly the libraries the device has.
+#
+# Called by build.yml on every push (does it still build, do its tests pass:
+# v1.54.0 broke it and nothing noticed, because nothing built it) and by
+# release-flasher.yml (the .deb attached to every release, which the
+# flasher's Cardputer Zero entry links to).
+name: Cardputer Zero app
+
+on:
+  workflow_call:
+    inputs:
+      upload:
+        description: "Keep the .deb as the cz-deb artifact for the release job"
+        type: boolean
+        default: false
+
+jobs:
+  cardputer-zero:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    steps:
+      - name: Tools
+        # git before the checkout, so it is a real clone: the version comes
+        # from git describe.
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            g++ make git ca-certificates libsdl2-dev libasound2-dev libmbedtls-dev >/dev/null
+
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build the app
+        working-directory: cardputer-zero
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make -j"$(nproc)"
+
+      - name: Test
+        working-directory: cardputer-zero
+        run: |
+          make -j"$(nproc)" test
+          ./squachd --selftest
+
+      - name: Package
+        if: inputs.upload
+        working-directory: cardputer-zero
+        env:
+          # Not the git user of whoever triggered the run.
+          DEB_MAINTAINER: "SquachWatch <noreply@localhost>"
+        run: |
+          make deb
+          # One fixed name, so releases/latest/download/<name> always works.
+          mv dist/squachwatch_*_arm64.deb ../squachwatch-cardputer-zero_arm64.deb
+          ls -l ../squachwatch-cardputer-zero_arm64.deb
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.upload
+        with:
+          name: cz-deb
+          path: squachwatch-cardputer-zero_arm64.deb
+          if-no-files-found: error
