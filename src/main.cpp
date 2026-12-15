@@ -4853,12 +4853,21 @@ static void enterDesk() {
 // on MODE, after TERMINAL MODE.
 static void enterSignal() {
     s_backToSignal = false;
+#if defined(SQW_STEPPING_STONE)
+    // The old two-slot build has no show (extra_script.py): MODE goes
+    // straight back to the main screen, and a remembered show is forgotten.
+    Settings::signalActive(false);
+    enterClear();
+    return;
+#endif
     Settings::deskActive(false);
     Settings::signalActive(true);
     Theme::releaseClockBackdrop();
     state = AppState::SIGNAL;
     transitionStart = millis();
+#if !defined(SQW_STEPPING_STONE)
     uiSignalInit(*canvas);
+#endif
 }
 
 #if defined(SENSE_CYD_APP)
@@ -13951,6 +13960,7 @@ void loop() {
             }
             break;
         }
+#if !defined(SQW_STEPPING_STONE)
         case AppState::SIGNAL: {
             // SIGNAL MODE: the broadcast (ui_signal.h). A fresh catch cuts in
             // as BREAKING, or takes the screen outright when DESK ALERT is
@@ -14015,6 +14025,7 @@ void loop() {
             }
             break;
         }
+#endif
         case AppState::DIAGNOSTICS: {
             DiagnosticsInfo info;
             {

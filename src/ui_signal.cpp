@@ -1,4 +1,6 @@
 // SquachWatch-CYD -- SIGNAL MODE. See ui_signal.h.
+// Not in the old two-slot stepping-stone build (extra_script.py).
+#if !defined(SQW_STEPPING_STONE)
 #include "ui_signal.h"
 #include "theme.h"
 #include "squachy.h"
@@ -1414,3 +1416,4 @@ void uiSignalSetLook(uint8_t pass) { s_look = pass > 5 ? 5 : pass; }
 void uiSignalSetBufferHooks(void (*pull)(), void (*push)()) { s_pull = pull; s_push = push; }
 void uiSignalSetDemo(bool on) { s_demo = on; }
 const uint8_t* uiSignalStoryMac() { return s_story >= 0 ? s_guest[s_story].mac : nullptr; }
+#endif // !SQW_STEPPING_STONE
