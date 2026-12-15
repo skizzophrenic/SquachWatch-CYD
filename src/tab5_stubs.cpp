@@ -13,7 +13,6 @@
 #if defined(TAB5)
 
 #include "detection.h"
-#include "tab5_board.h"
 #include "ota_ble.h"
 #include "ota_wifi.h"
 #include <Arduino.h>

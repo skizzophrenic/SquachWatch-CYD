@@ -6959,7 +6959,14 @@ static void tab5RadioScreen(const char* head, const char* l1, const char* l2, co
         if (l && *l) {
             // Size 2 unless the line is wider than the 4B's 360.
             t.setTextSize(2);
-            if (t.textWidth(l) > w - 8) t.setTextSize(1);
+            t.setTextColor(Theme::WHITE, Theme::BG);
+            if (t.textWidth(l) > w - 8) {
+                // Size 1 with no background: with one, TFT_eSPI draws it through
+                // its bus macros, which skip Tab5TFT (see t5Text). The screen
+                // was just cleared, so nothing needs painting over.
+                t.setTextSize(1);
+                t.setTextColor(Theme::WHITE);
+            }
             t.setCursor((w - t.textWidth(l)) / 2, y); t.print(l);
         }
 #else
