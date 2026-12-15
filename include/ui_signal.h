@@ -54,3 +54,10 @@ bool uiSignalSleepDue();
 // The emulator's films: force the slot, the holiday and the rare event
 // (-1: the clock decides). See ui_signal.cpp's Slot, Hol and Rare.
 void uiSignalForce(int slot, int hol, int rare);
+#if defined(SQW_AD_LAB)
+void uiSignalSolo(int kind, int arg);   // the emulator: one segment (Seg number) over and over
+const char* uiSignalLabJson();          // the Ad Lab: every ad, the scene lengths and the lists, as JSON
+void uiSignalLabSet(int ad, const char* field, const char* value);
+void uiSignalLabBeat(int fmt, int scene, int ms);
+void uiSignalLabGap(int seconds);
+#endif

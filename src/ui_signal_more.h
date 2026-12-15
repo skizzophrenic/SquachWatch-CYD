@@ -205,7 +205,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         t.fillTriangle(cx - SX(44), SY(46), cx + SX(44), SY(46), cx, SY(118), C_YEL); t.fillRect(cx - SX(44), SY(46), SX(88), SY(30), C_YEL);
         Theme::drawTypeIcon(t, (DetectionType)tp.type, cx, SY(66), SY(18));
         bngC(t, W / 2, SY(4), "CATCH OF THE WEEK", C_YEL, big);
-        squachy(t, castHost(), W - SX(70), H - STRIP_H - 2, now, 1.2f, true, VP::CHEER);
+        squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.65f, true, VP::CHEER);
         bar(t, SX(10), SY(176), SX(180), 8 * (TS + 1) + 8, C_INK); txt(t, SX(16), SY(176) + 4, tp.title, C_PINK, TS + 1);
         strip(t, eng, now);
         return;
@@ -236,7 +236,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
 // ---- rare: the telethon ----------------------------------------------------------------------
 void segTelethon(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, PAL_PURP, now);
-    squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.3f, true, VP::HANDS_UP);
+    squachy(t, castHost(), W - SX(58), H - STRIP_H - 2, now, 1.75f, true, VP::HANDS_UP);
     bar(t, 0, 4, W, 8 * TS + 8, C_PINK); txt(t, 8, 8, "THE HTP TELETHON", C_INK, TS);
     const int bx = SX(10), by = SY(32), bw = SX(176), bh = SY(76);
     bar(t, bx, by, bw, bh, C_INK); bar(t, bx, by, bw, 3, C_YEL);
@@ -370,7 +370,7 @@ void segOffAir(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 // ---- New Year's Eve, New Year's Day, and the show's birthday ----------------------------------------
 void segNye(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, PAL_DARK, now);
-    squachy(t, castHost(), W - SX(70), H - STRIP_H - 2, now, 1.2f, true, s_hol == HO_NEWYEAR ? VP::CHEER : VP::LOOK_AROUND);
+    squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.75f, true, s_hol == HO_NEWYEAR ? VP::CHEER : VP::LOOK_AROUND);
     if (s_hol == HO_NEWYEAR) {
         bngC(t, W / 2, SY(60), "HAPPY NEW YEAR!", C_PINK, BS::LG);
         confetti(t, now, 50, H - STRIP_H);
@@ -382,8 +382,8 @@ void segNye(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT
         char cd[24];
         if (secs <= 10) snprintf(cd, sizeof cd, "%lu", (unsigned long)secs);
         else snprintf(cd, sizeof cd, "%02lu:%02lu:%02lu", (unsigned long)(secs / 3600), (unsigned long)(secs / 60 % 60), (unsigned long)(secs % 60));
-        txtC(t, bx, SY(140), secs <= 10 ? "" : "NEW YEAR IN", C_MUTE, TS);
-        if (secs <= 10) bngC(t, bx, SY(130), cd, C_YEL, BS::LG); else txtC(t, bx, SY(140) + 8 * TS + 6, cd, C_YEL, TS + 1);
+        if (secs > 10) plainC(t, F_NEWS, bx, SY(128), "NEW YEAR IN", SX(160), 14, C_MUTE);
+        bigC(t, F_ARCADE, bx, SY(148), cd, SX(170), secs <= 10 ? 24 : 16, C_YEL, C_INK, rgb(120, 60, 0), 2);
     }
     bug(t, now); live(t, now, "LIVE", C_RED);
     strip(t, eng, now, "DEC 31", "# LIVE FROM YOUR POCKET  # COUNTDOWN  ", C_YEL);
@@ -413,32 +413,100 @@ void segBirthday(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 // ---- the remote -----------------------------------------------------------------------------------
 static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON SCENE", "NUMBERS", "COMMERCIALS", "THE BAND" };
 // The cells, in screen space: six segments in two columns, then SOUND,
-// SLEEP and DONE across the bottom.
+// SLEEP, SPEED and DONE across the bottom. Every one is thumb-sized.
 void remoteCell(int i, int& x, int& y, int& w, int& h) {
-    const int top = 8 * (TS + 1) + 14, rh = (H - top - 4) / 4;
-    if (i < ShowMem::S_N) { w = (W - 12) / 2; h = rh - 4; x = 4 + (i & 1) * (w + 4); y = top + (i >> 1) * rh; }
-    else { w = (W - 16) / 3; h = rh - 4; x = 4 + (i - ShowMem::S_N) * (w + 4); y = top + 3 * rh; }
+    const int top = SY(52), rh = SY(37);
+    if (i < ShowMem::S_N) { w = (W - SX(24)) / 2; h = rh - SY(5); x = SX(8) + (i & 1) * (w + SX(8)); y = top + (i >> 1) * rh; }
+    else { w = (W - SX(16) - 3 * SX(6)) / 4; h = SY(48); x = SX(8) + (i - ShowMem::S_N) * (w + SX(6)); y = top + 3 * rh + SY(4); }
+}
+// A raised plastic key: a lit top edge, a shadowed bottom, a soft drop.
+void remoteKey(TFT_eSPI& t, int x, int y, int w, int h, uint16_t body, bool hot) {
+    const int r = SY(6);
+    t.fillRoundRect(x + 1, y + 3, w, h, r, rgb(2, 2, 8));                 // drop
+    t.fillRoundRect(x, y, w, h, r, tone(body, -0.35f));                    // the key's side
+    t.fillRoundRect(x, y, w, h - 3, r, body);                              // its face
+    t.drawFastHLine(x + r, y + 1, w - 2 * r, tone(body, 0.35f));          // the lit edge
+    if (hot) t.drawRoundRect(x - 1, y - 1, w + 2, h + 2, r + 1, tone(body, 0.55f));
+}
+// The bottom row's little pictures.
+void remoteIcon(TFT_eSPI& t, int k, int cx, int cy, int s, uint16_t c, uint16_t bg, bool on) {
+    if (k == 0) {          // a speaker, its waves when on
+        t.fillRect(cx - s, cy - s / 3, s / 2, s * 2 / 3, c);
+        t.fillTriangle(cx - s / 2, cy - s / 3, cx, cy - s, cx, cy + s, c);
+        t.fillTriangle(cx - s / 2, cy + s / 3, cx - s / 2, cy - s / 3, cx, cy + s, c);
+        if (on) for (int r : { s / 2 + 1, s }) for (int d = -50; d <= 50; d += 6) { const float a = d * 0.01745f; t.drawPixel(cx + 1 + (int)(cosf(a) * r), cy + (int)(sinf(a) * r), c); }
+        else { t.drawLine(cx + 3, cy - s / 2, cx + s, cy + s / 2, C_RED); t.drawLine(cx + 3, cy + s / 2, cx + s, cy - s / 2, C_RED); }
+    } else if (k == 1) {   // a moon
+        t.fillCircle(cx, cy, s * 3 / 4, c); t.fillCircle(cx + s / 2, cy - s / 3, s * 3 / 4, bg);
+        if (on) { t.drawPixel(cx + s, cy + s / 2, c); t.drawPixel(cx + s / 2 + 2, cy + s, c); }
+    } else if (k == 2) {   // fast-forward arrows
+        t.fillTriangle(cx - s, cy - s * 2 / 3, cx - s, cy + s * 2 / 3, cx, cy, c);
+        t.fillTriangle(cx, cy - s * 2 / 3, cx, cy + s * 2 / 3, cx + s, cy, c);
+    } else {               // a tick
+        for (int d = -1; d <= 1; d++) { t.drawLine(cx - s, cy + d, cx - s / 3, cy + s * 2 / 3 + d, c); t.drawLine(cx - s / 3, cy + s * 2 / 3 + d, cx + s, cy - s * 2 / 3 + d, c); }
+    }
 }
 void drawRemote(TFT_eSPI& t) {
-    t.fillRect(0, 0, W, H, rgb(10, 9, 26));
-    t.fillRect(0, 0, W, 8 * (TS + 1) + 10, C_INK); t.drawFastHLine(0, 8 * (TS + 1) + 10, W, C_CYAN);
-    txtNow(t, 8, 5, "SHOW REMOTE", C_CYAN, TS + 1);
-    for (int i = 0; i < ShowMem::S_N + 3; i++) {
+    // The set behind it: deep blue, faint scan ribs, the channel's glow.
+    for (int y = 0; y < H; y += 2) { const float k = (float)y / H; t.drawFastHLine(0, y, W, mix565(rgb(16, 12, 44), rgb(6, 4, 16), k)); t.drawFastHLine(0, y + 1, W, mix565(rgb(12, 10, 36), rgb(4, 3, 12), k)); }
+    // The header: the show's name, the channel in a little green LCD.
+    const int hh = SY(34);
+    t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_PINK); t.fillRect(0, hh + 2, W, 1, mix565(C_PINK, C_INK, 0.6f));
+    const uint8_t tc = sf(F_SHOUT, 20);
+    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, "HTP REMOTE", rgb(120, 0, 70), tc, 0, W);
+    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, "HTP REMOTE", C_WHITE, tc, 0, W);
+    const uint8_t lc = sf(F_ARCADE, 8); const int lw = sfW("CH 1337", lc) + SX(14), lh = sfCap(lc) + SY(10);
+    const int lx = W - SX(10) - lw, ly = (hh - lh) / 2;
+    t.fillRoundRect(lx, ly, lw, lh, 3, rgb(6, 30, 12)); t.drawRoundRect(lx, ly, lw, lh, 3, rgb(40, 120, 60));
+    sfNow(t, lx + SX(7), ly + SY(5), "CH 1337", rgb(120, 255, 140), lc, 0, W);
+    // The segments, and what tapping does.
+    const uint8_t hc = sf(F_NEWS, 11);
+    sfNow(t, SX(10), SY(40), "SEGMENTS   TAP: ON > FAV > OFF", C_MUTE, hc, 0, W);
+    const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8);
+    for (int i = 0; i < ShowMem::S_N + 4; i++) {
         int x, y, w, h; remoteCell(i, x, y, w, h);
-        t.fillRect(x, y, w, h, rgb(24, 22, 58));
-        const char* name; const char* val; uint16_t vc;
-        if (i < ShowMem::S_N) { const ShowMem::Pick p = ShowMem::pick((ShowMem::Seg)i); name = REMOTE_SEG[i]; val = p == ShowMem::P_FAV ? "FAV" : p == ShowMem::P_OFF ? "OFF" : "ON"; vc = p == ShowMem::P_FAV ? C_PINK : p == ShowMem::P_OFF ? C_MUTE : C_GRN; }
-        else if (i == ShowMem::S_N) { name = "SOUND"; val = ShowMem::sound() ? "ON" : "OFF"; vc = ShowMem::sound() ? C_GRN : C_MUTE; }
-        else if (i == ShowMem::S_N + 1) { static char sl[8]; const uint8_t m = ShowMem::sleepMin(); snprintf(sl, sizeof sl, m ? "%dM" : "OFF", m); name = "SLEEP"; val = sl; vc = m ? C_YEL : C_MUTE; }
-        else { name = "DONE"; val = ""; vc = C_CYAN; t.fillRect(x, y, w, h, C_CYAN); }
-        t.fillRect(x, y, 4, h, vc);
-        txtNow(t, x + 10, y + h / 2 - 8 * TS / 2 - (val[0] ? 6 * TS : 0), name, i == ShowMem::S_N + 2 ? C_INK : C_WHITE, TS);
-        if (val[0]) { const int vw = tw(t, val, TS + 1) + 12; t.fillRect(x + 10, y + h / 2 + 2, vw, 8 * (TS + 1) + 4, vc); txtNow(t, x + 16, y + h / 2 + 4, val, C_INK, TS + 1); }
+        if (i < ShowMem::S_N) {
+            const ShowMem::Pick p = ShowMem::pick((ShowMem::Seg)i);
+            const uint16_t vc = p == ShowMem::P_FAV ? C_PINK : p == ShowMem::P_OFF ? rgb(90, 88, 120) : C_GRN;
+            const char* val = p == ShowMem::P_FAV ? "FAV" : p == ShowMem::P_OFF ? "OFF" : "ON";
+            remoteKey(t, x, y, w, h, p == ShowMem::P_OFF ? rgb(26, 24, 52) : rgb(38, 34, 92), p == ShowMem::P_FAV);
+            const int fh = h - 3, cy = y + fh / 2;
+            // its light
+            if (p != ShowMem::P_OFF) t.fillCircle(x + SX(12), cy, SY(6), mix565(vc, rgb(38, 34, 92), 0.6f));
+            t.fillCircle(x + SX(12), cy, SY(3) + 1, vc); t.drawPixel(x + SX(12) - 1, cy - 1, C_WHITE);
+            const int pw = sfW(val, pc) + SX(10), ph = sfCap(pc) + SY(8), px = x + w - SX(6) - pw;
+            const char* nm = sfW(REMOTE_SEG[i], nc) <= px - (x + SX(22)) - SX(4) ? REMOTE_SEG[i] : i == ShowMem::S_ADS ? "ADS" : REMOTE_SEG[i];
+            sfNow(t, x + SX(22), cy - sfCap(nc) / 2, nm, p == ShowMem::P_OFF ? C_MUTE : C_WHITE, nc, 0, px - SX(3));
+            t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, vc);
+            sfNow(t, px + SX(5), cy - sfCap(pc) / 2, val, C_INK, pc, 0, W);
+            continue;
+        }
+        const int k = i - ShowMem::S_N;
+        const bool done = k == 3;
+        const uint8_t q = ShowMem::speed(); const uint8_t m = ShowMem::sleepMin();
+        const bool on = k == 0 ? ShowMem::sound() : k == 1 ? m != 0 : k == 2 ? q != 2 : true;
+        const uint16_t body = done ? C_CYAN : rgb(38, 34, 92);
+        remoteKey(t, x, y, w, h, body, done);
+        const uint16_t ic = done ? C_INK : on ? C_YEL : C_WHITE;
+        const int fh = h - 3, icy = y + fh * 32 / 100;
+        remoteIcon(t, k, x + w / 2, icy, SY(8), ic, body, on);
+        static const char* NAME[4] = { "SOUND", "SLEEP", "SPEED", "DONE" };
+        char v[8] = "";
+        if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
+        else if (k == 1) snprintf(v, sizeof v, m ? "%dM" : "OFF", m);
+        else if (k == 2) snprintf(v, sizeof v, "%s", q == 1 ? "1/2X" : q == 3 ? "1.5X" : q == 4 ? "2X" : "1X");
+        if (done) { const uint8_t dc = sf(F_SHOUT, 14); sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); continue; }
+        const uint8_t sc = sf(F_NEWS, 10);
+        char line[16]; snprintf(line, sizeof line, "%s %s", NAME[k], v);
+        sfNow(t, x + w / 2 - sfW(line, sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, line, on ? C_YEL : C_WHITE, sc, 0, W);
     }
+    const uint8_t fc = sf(F_NEWS, 9);
+    const char* foot = "CLOSES BY ITSELF AFTER 15 SECONDS";
+    sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(110, 104, 160), fc, 0, W);
 }
 // A tap on the remote: cycle what was tapped. True when the remote closes.
 bool remoteTap(int px, int py, uint32_t now) {
-    for (int i = 0; i < ShowMem::S_N + 3; i++) {
+    for (int i = 0; i < ShowMem::S_N + 4; i++) {
         int x, y, w, h; remoteCell(i, x, y, w, h);
         if (px < x || px >= x + w || py < y || py >= y + h) continue;
         if (i < ShowMem::S_N) { const ShowMem::Seg s = (ShowMem::Seg)i; ShowMem::setPick(s, (ShowMem::Pick)((ShowMem::pick(s) + 1) % 3)); }
@@ -449,6 +517,7 @@ bool remoteTap(int px, int py, uint32_t now) {
             const uint8_t m = M[(k + 1) % 4]; ShowMem::setSleepMin(m);
             s_sleepAt = m ? now + (uint32_t)m * 60000u : 0; s_sleepDue = false; s_sleepSignoff = false;
         }
+        else if (i == ShowMem::S_N + 2) { const uint8_t q = ShowMem::speed(); ShowMem::setSpeed(q >= 4 ? 1 : q + 1); }
         else return true;
         return false;
     }

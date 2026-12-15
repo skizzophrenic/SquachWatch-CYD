@@ -1130,6 +1130,10 @@ int main(int argc, char** argv) {
         // SQUACHSIM_REGULARS=1: the first three on the log have been around for days.
         if (getenv("SQUACHSIM_REGULARS")) for (uint8_t i = 0; i < 3 && i < engine.logCount(); i++) { const Detection* d = engine.logAt(i); if (d) for (uint32_t day = 100; day < 103 + i * 4; day++) Regulars::noteOnDay(d->mac, d->type, day); }
         if (const char* f = getenv("SQUACHSIM_SIGFORCE")) { int a = -1, b = -1, c = -1; sscanf(f, "%d,%d,%d", &a, &b, &c); uiSignalForce(a, b, c); }
+        // SQUACHSIM_SIGSOLO=kind,arg: one segment over and over (the Seg number in ui_signal.cpp; for an ad, arg is the ad).
+#if defined(SQW_AD_LAB)
+        if (const char* f = getenv("SQUACHSIM_SIGSOLO")) { int a = -1, b = 0; sscanf(f, "%d,%d", &a, &b); uiSignalSolo(a, b); }
+#endif
         // The board's frame is 8 bits; the emulator's is 565. The tape works
         // on an 8-bit copy, filled before and put back after.
         static std::vector<uint8_t> shadow; static uint16_t* px = nullptr; static size_t npx = 0;

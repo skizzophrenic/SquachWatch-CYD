@@ -22,7 +22,13 @@ struct Ad {
     int8_t outfit; VP pose; const char* name; const char* tag; const char* legal; Settings::Background bg; Pal pal;
     uint8_t fmt; const char* word; const char* a; const char* b; const char* c; const char* phone;
 };
-const Ad ADS[] = {
+// The emulator's editor (the Ad Lab artifact) changes them as it plays.
+#if defined(SQW_AD_LAB)
+#define AD_TABLE
+#else
+#define AD_TABLE const
+#endif
+AD_TABLE Ad ADS[] = {
     // ---- the infomercials ----
     { O_TINFOIL, VP::HANDS_UP, "TINFOIL HAT CO.", "BLOCKS 5G, 4G AND SOME THOUGHTS.", "DOES NOT BLOCK BLUETOOTH. NOTHING DOES.", Settings::Background::DIGITAL, PAL_GRN,
       F_INFO, "HAT", "$49.99|$19.99", "TIRED OF YOUR THOUGHTS BEING READ?", "IT WORKED!*|I FEEL SAFE*|NO MORE 5G*", "1-800-SQUACHY" },
@@ -72,7 +78,34 @@ const Ad ADS[] = {
       F_LOCAL, "MAUREEN", "MY PORCH IS SAFE. THE WORLD IS NOT.", "*TENTACLE MAY TAKE OVER.|*THE WORLD.", "TAKE OVER!|THE WORLD!|0 HUMANS LEFT", "555-SUCKER" },
 };
 constexpr uint8_t ADS_N = sizeof(ADS) / sizeof(ADS[0]);
-inline uint16_t adMs(const Ad& a) { return a.fmt == F_INFO ? 14500 : 13000; }
+// How long each scene of a commercial runs. `orig` is where each scene ended
+// when the ads were written (and what the drawing code still counts in);
+// `ms` is how long it is shown for now. The scenes were a second and a half
+// each and the ads went by too fast to follow, so the show stretches each
+// scene to its `ms`, animation and all (adWarp).
+struct Beats { uint8_t n; uint16_t orig[6]; uint16_t ms[6]; };
+AD_TABLE Beats AD_BEATS[3] = {
+    // Show time, at the show's 1X (half real time): no scene under 4000 here,
+    // so none is on screen for less than eight seconds.
+    //      sound familiar  before/after  pitch  customers  theirs  operators
+    { 6, { 1300, 3200, 10000, 11500, 13000, 14500 }, { 4000, 4000, 10000, 4500, 4000, 4500 } },  // F_INFO
+    //        reveal   cuts   pack shot slow-mo  grab  family
+    { 6, { 2600, 5400, 9000, 10500, 11800, 13000 }, { 4000, 4000, 5500, 4000, 4000, 4500 } },   // F_SPOT
+    //       customer  owner  end card  board  wordart tube man
+    { 6, { 4200, 6800, 9000, 10500, 11800, 13000 }, { 6000, 4500, 4000, 4000, 4000, 4000 } },   // F_LOCAL
+};
+inline uint32_t adLen(uint8_t f) { uint32_t m = 0; for (uint8_t i = 0; i < AD_BEATS[f].n; i++) m += AD_BEATS[f].ms[i]; return m; }
+inline uint16_t adMs(const Ad& a) { const uint32_t m = adLen(a.fmt); return (uint16_t)(m > 60000 ? 60000 : m); }
+// Show time into the ad -> the time the drawing code counts in.
+inline uint32_t adWarp(uint8_t f, uint32_t t) {
+    const Beats& b = AD_BEATS[f]; uint32_t s0 = 0, o0 = 0;
+    for (uint8_t i = 0; i < b.n; i++) {
+        const uint32_t len = b.ms[i] ? b.ms[i] : 1, olen = b.orig[i] - o0;
+        if (t < s0 + len) return o0 + (uint32_t)((uint64_t)(t - s0) * olen / len);
+        s0 += len; o0 = b.orig[i];
+    }
+    return o0 + (t - s0);
+}
 
 // The n-th '|' piece of s into out.
 const char* piece(const char* s, int n, char* out, size_t cap) {

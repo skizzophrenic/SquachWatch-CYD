@@ -54,6 +54,10 @@ bool     sound();
 void     setSound(bool on);
 uint8_t  sleepMin();                    // 0 off, 30, 60, 90 (not kept across restarts)
 void     setSleepMin(uint8_t m);
+// How fast the show runs, in quarters of real time: 1 is 1/2X, 2 is the
+// show's 1X (half real time, so every screen has time to be read), 3 is 1.5X, 4 is 2X.
+uint8_t  speed();
+void     setSpeed(uint8_t q);
 
 void     reset();
 // The week index of a local day: Monday-start weeks.

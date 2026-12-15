@@ -25,6 +25,7 @@ constexpr uint8_t VER = 1;
 
 Blob        s_b;
 uint8_t     s_sleep = 0;
+uint8_t     s_speed = 2;     // kept under its own key, so older saves still load
 bool        s_began = false;
 Preferences s_p;
 
@@ -59,6 +60,8 @@ void begin() {
     if (!s_p.begin("htpshow", true)) return;
     Blob b;
     if (s_p.getBytesLength("m") == sizeof b && s_p.getBytes("m", &b, sizeof b) == sizeof b && b.ver == VER) s_b = b;
+    s_speed = s_p.getUChar("spd2", 2);
+    if (s_speed < 1 || s_speed > 4) s_speed = 2;
     s_p.end();
     if (!s_b.episode) s_b.episode = 1;
 }
@@ -114,7 +117,14 @@ bool sound() { return s_b.sound != 0; }
 void setSound(bool on) { s_b.sound = on; save(); }
 uint8_t sleepMin() { return s_sleep; }
 void setSleepMin(uint8_t m) { s_sleep = m; }
+uint8_t speed() { return s_speed; }
+void setSpeed(uint8_t q) {
+    s_speed = q;
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUChar("spd2", q);
+    s_p.end();
+}
 
-void reset() { fresh(); save(); }
+void reset() { fresh(); save(); setSpeed(2); }
 
 }  // namespace ShowMem

@@ -4869,6 +4869,9 @@ static void enterSignal() {
     uiSignalInit(*canvas);
 #endif
 }
+#if defined(SQW_AD_LAB)
+void simEnterSignal() { enterSignal(); }   // the Ad Lab in the browser emulator
+#endif
 
 #if defined(SENSE_CYD_APP)
 // HUMAN SENSING: the CYD's own radio, borrowed from the detector while this
@@ -11883,9 +11886,23 @@ void loop() {
             const bool tapped   = tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
                                   uiOutfitUnlockDismissable(now);
             if (tapped || timedOut) {
-                if (tapped) lastTouch = now;
-                // Straight into the next one if two were earned at once,
-                // rather than bouncing through CLEAR between them.
+                if (tapped) {
+                    lastTouch = now;
+                    // A tap means "got it" for all of them. With several
+                    // earned at once (a stretch in SIGNAL MODE, which shows
+                    // no cards, can bank a few) each tap used to open the
+                    // next card on a fresh timer, which read as the card
+                    // refusing to go. They are all still unlocked and in
+                    // OUTFITS; the toast says how many more there were.
+                    uint8_t idx, more = 0;
+                    while (Squachy::consumeOutfitUnlock(idx)) more++;
+                    if (Squachy::consumePetUnlockCard()) more++;
+                    enterClear();
+                    if (more) { char m[32]; snprintf(m, sizeof m, "+%u MORE UNLOCKED", (unsigned)more); Theme::showToast(m, "SEE OUTFITS", Theme::AMBER, 2500); }
+                    break;
+                }
+                // Timed out: straight into the next one if two were earned at
+                // once, rather than bouncing through CLEAR between them.
                 if (!maybeEnterOutfitUnlock()) enterClear();
             }
             break;
@@ -13991,8 +14008,15 @@ void loop() {
 #else
             {
                 uint8_t* fb = frameBufferOk && canvas == &frame && frame.created() && frame.getColorDepth() == 8 ? frame.buf() : nullptr;
-                if (fb && frame.bufW() == tft.width() && frame.bufH() == tft.height()) uiSignalSetBuffer(fb, tft.width(), tft.height());
+                const bool tapeOk = fb && frame.bufW() == tft.width() && frame.bufH() == tft.height();
+                if (tapeOk) uiSignalSetBuffer(fb, tft.width(), tft.height());
                 else uiSignalSetBuffer(nullptr, 0, 0);
+                static uint32_t s_tapeSaid = 0;
+                if (s_tapeSaid != transitionStart) {
+                    s_tapeSaid = transitionStart;
+                    Serial.printf("[signal] tape %s (frame %dx%d %d-bit, screen %dx%d)\n", tapeOk ? "on" : "OFF",
+                                  frame.created() ? frame.bufW() : 0, frame.created() ? frame.bufH() : 0, (int)frame.getColorDepth(), tft.width(), tft.height());
+                }
             }
 #endif
             drawTwoBand([&](TFT_eSPI& t, bool advance) {

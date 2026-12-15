@@ -1,7 +1,9 @@
 // SquachWatch-CYD -- SIGNAL MODE. See ui_signal.h.
 // Not in the old two-slot stepping-stone build (extra_script.py).
 #if !defined(SQW_STEPPING_STONE)
+#include <string>
 #include "ui_signal.h"
+#include "show_fonts.h"
 #include "theme.h"
 #include "squachy.h"
 #include "settings.h"
@@ -80,6 +82,9 @@ constexpr uint8_t RUN_CAP = 24;
 Item     s_run[RUN_CAP];
 uint8_t  s_runN = 0, s_idx = 0;
 uint32_t s_segStart = 0, s_loop = 0, s_lastNow = 0;
+// The show's own clock: real time scaled by the remote's SPEED. Segments
+// start, run and end on it; the sleep timer and ad spacing keep real time.
+uint32_t s_showClock = 0, s_showLast = 0; uint8_t s_showFrac = 0;
 bool     s_fresh = true;
 
 // A guest is a copy, not a pointer: the log moves under us.
@@ -97,6 +102,8 @@ struct Guest {
 constexpr uint8_t GUEST_CAP = 4;
 Guest   s_guest[GUEST_CAP];
 uint8_t s_guestN = 0;
+uint32_t s_lastBreakAt = 0;   // the last cut-in
+uint16_t s_heldBreaks = 0;    // catches held off it since, for the crawl
 int8_t  s_story = -1;           // the guest a tap opens, or -1
 Guest   s_break;                // a fresh catch that cut in
 bool    s_breakPending = false;
@@ -133,6 +140,8 @@ enum Hol  : uint8_t { HO_NONE = 0, HO_HALLOWEEN, HO_SQUACHMAS, HO_NYE, HO_NEWYEA
 enum Rare : uint8_t { RA_NONE = 0, RA_HIJACK, RA_STANDIN, RA_1957, RA_TELETHON, RA_DOUBLE };
 uint8_t s_slot = SL_NEWS, s_hol = HO_NONE, s_rare = RA_NONE;
 int8_t  s_forceSlot = -1, s_forceHol = -1, s_forceRare = -1;
+int8_t  s_soloKind = -1; uint8_t s_soloArg = 0;   // the emulator: one segment, over and over
+uint32_t s_adOkAt = 0;                              // no commercial break before this (0: any time)
 bool    s_hijackDesk = false;     // the band has the desk (RA_HIJACK's DESK)
 // The remote: open or not, the sleep timer, the channel number after a skip,
 // and where its chip on the strip was drawn.
@@ -552,10 +561,17 @@ uint8_t  s_tqN = 0;
 char     s_tqBuf[2600];
 uint16_t s_tqUsed = 0;
 bool     s_defer = false;
-inline int bnH(BS z) { return z == BS::LG ? 27 : z == BS::MD ? 22 : 16; }
-inline int bnW(const char* s, BS z) { return Theme::bangersTextWidth(s, z); }
+uint8_t s_face = 0;   // the heading face of the segment on now (show_fonts.h)
+uint8_t sfPx(uint8_t face, int capPx);
+// A heading size, in the segment's own face: LG, MD and SM at the cap
+// heights the old title face had, so the layouts built round it still fit.
+inline uint8_t bsCode(BS z) { return sfPx(s_face, z == BS::LG ? 21 : z == BS::MD ? 17 : 13); }
+int sfW(const char* s, uint8_t code);
+int sfCapOf(uint8_t code);
+inline int bnH(BS z) { return sfCapOf(bsCode(z)) + 3; }
+inline int bnW(const char* s, BS z) { return sfW(s, bsCode(z)); }
 inline BS fontBS(uint8_t f) { return f == 1 ? BS::LG : f == 2 ? BS::MD : BS::SM; }
-inline uint8_t bsFont(BS z) { return z == BS::LG ? 1 : z == BS::MD ? 2 : 3; }
+inline uint8_t bsFont(BS z) { return bsCode(z); }
 // The biggest title size that fits in maxW.
 BS bnFit(const char* s, int maxW, BS want) {
     if (want == BS::LG && bnW(s, BS::LG) <= maxW) return BS::LG;
@@ -584,10 +600,73 @@ void bnNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, BS z, int cl, i
     Theme::drawBangersText(t, x, y, s, c, z);
     if (clip) t.resetViewport();
 }
+// ---- the show's own faces (show_fonts.h) -------------------------------------
+// A queued word's font byte: 0 the 6x8, 1-3 Bangers, 16 and up a show face:
+// 16 + face * 8 + size. Sizes are cap heights; sf() picks one for this panel.
+enum FaceId : uint8_t { F_NEWS = ShowFonts::NEWS, F_SHOUT = ShowFonts::SHOUT, F_SCRIPT = ShowFonts::SCRIPT, F_BLOCK = ShowFonts::BLOCK,
+                        F_ARCADE = ShowFonts::ARCADE, F_CREEP = ShowFonts::CREEP, F_ROUND = ShowFonts::ROUND };
+inline bool isSf(uint8_t code) { return code >= 16; }
+inline const ShowFonts::Size& sfSz(uint8_t code) { const ShowFonts::Face& f = ShowFonts::FACES[(code - 16) >> 3]; uint8_t i = (code - 16) & 7; if (i >= f.n) i = f.n - 1; return f.sizes[i]; }
+inline int sfCap(uint8_t code) { return sfSz(code).cap; }
+int sfCapOf(uint8_t code) { return sfCap(code); }
+inline int sfLine(uint8_t code) { return sfSz(code).lineH; }
+// The face at the cap height closest to `cap` (in 2.8in pixels, scaled for this panel), never bigger.
+uint8_t sf(uint8_t face, int cap) {
+    const ShowFonts::Face& f = ShowFonts::FACES[face]; const int want = (int)(cap * K + 0.5f);
+    uint8_t best = 0; for (uint8_t i = 0; i < f.n; i++) if (f.sizes[i].cap <= want) best = i;
+    return (uint8_t)(16 + face * 8 + best);
+}
+// The script face reads in Title Case: the show's words are all capitals.
+inline char sfCh(uint8_t code, const char* s, const char* p) {
+    char c = *p;
+    if (((code - 16) >> 3) == ShowFonts::SCRIPT && c >= 'A' && c <= 'Z' && p > s && ((p[-1] >= 'A' && p[-1] <= 'Z') || (p[-1] >= 'a' && p[-1] <= 'z') || p[-1] == '\'')) c = (char)(c + 32);
+    if ((c >= 'a' && c <= 'z') && !sfSz(code).g[c - 32].adv) c = (char)(c - 32);
+    return c;
+}
+int sfW(const char* s, uint8_t code) {
+    const ShowFonts::Size& z = sfSz(code); int w = 0;
+    for (const char* p = s; *p; p++) { const char c = sfCh(code, s, p); if (c >= 32 && c < 127) w += z.g[c - 32].adv; }
+    return w;
+}
+// A face at an exact cap height in pixels (the nearest one not bigger).
+uint8_t sfPx(uint8_t face, int capPx) {
+    const ShowFonts::Face& f = ShowFonts::FACES[face];
+    uint8_t best = 0; for (uint8_t i = 0; i < f.n; i++) if (f.sizes[i].cap <= capPx) best = i;
+    return (uint8_t)(16 + face * 8 + best);
+}
+int wrapPx(char* buf, uint8_t code, int maxW, const char** ln, int maxN);
+int plainC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c);
+int bigC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, uint16_t o, uint16_t drop, int depth);
+// The biggest size of `face`, up to `cap`, that fits s in maxW.
+uint8_t sfFit(uint8_t face, const char* s, int maxW, int cap) {
+    uint8_t code = sf(face, cap);
+    while (((code - 16) & 7) > 0 && sfW(s, code) > maxW) code--;
+    return code;
+}
+void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int cl, int cr) {
+    const ShowFonts::Size& z = sfSz(code);
+    for (const char* p = s; *p; p++) {
+        const char c = sfCh(code, s, p); if (c < 32 || c >= 127) continue;
+        const ShowFonts::G& g = z.g[c - 32];
+        if (g.w && x + g.xo >= cl && x + g.xo + g.w <= cr) {
+            const uint8_t* b = z.bits + g.off; const int rb = (g.w + 7) / 8;
+            for (int r = 0; r < g.h; r++) {
+                int run = -1;
+                for (int k = 0; k <= g.w; k++) {
+                    const bool on = k < g.w && (b[r * rb + k / 8] & (0x80 >> (k & 7)));
+                    if (on && run < 0) run = k;
+                    if (!on && run >= 0) { t.drawFastHLine(x + g.xo + run, y + g.yo + r, k - run, col); run = -1; }
+                }
+            }
+        }
+        x += g.adv;
+    }
+}
 void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int cl, int cr, bool digits, uint8_t font = 0) {
     const size_t n = strlen(s) + 1;
     if (!s_defer || s_tqN >= TQ_N || s_tqUsed + n > sizeof s_tqBuf) {
-        if (font) bnNow(t, x, y, s, c, fontBS(font), cl, cr);
+        if (isSf(font)) sfNow(t, x, y, s, c, font, cl, cr);
+        else if (font) bnNow(t, x, y, s, c, fontBS(font), cl, cr);
         else if (cl > -30000) txtClipNow(t, x, y, s, c, size, cl, cr, digits); else txtNow(t, x, y, s, c, size);
         return;
     }
@@ -601,6 +680,23 @@ inline void bng(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, BS z, int 
 inline void bngC(TFT_eSPI& t, int cx, int y, const char* s, uint16_t c, BS z) { bng(t, cx - bnW(s, z) / 2, y, s, c, z); }
 // A title with a hard drop shadow: the infomercial's, the WordArt's.
 inline void bngShadow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t sh, BS z, int d = 2) { bng(t, x + d, y + d, s, sh, z); bng(t, x, y, s, c, z); }
+// The show faces, queued like any other word.
+inline void ft(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t code) { tq(t, x, y, s, c, 1, -32000, 32000, false, code); }
+inline void ftClip(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t code, int cl, int cr) { tq(t, x, y, s, c, 1, cl, cr, false, code); }
+inline void ftC(TFT_eSPI& t, int cx, int y, const char* s, uint16_t c, uint8_t code) { ft(t, cx - sfW(s, code) / 2, y, s, c, code); }
+inline void ftR(TFT_eSPI& t, int rx, int y, const char* s, uint16_t c, uint8_t code) { ft(t, rx - sfW(s, code), y, s, c, code); }
+// A hard drop shadow, d pixels down and right.
+inline void ftShadow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t sh, uint8_t code, int d = 2) { ft(t, x + d, y + d, s, sh, code); ft(t, x, y, s, c, code); }
+// An outline all round, then the face: signage, the cans, the WordArt.
+void ftOutline(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t o, uint8_t code, int d = 1) {
+    for (int dy = -d; dy <= d; dy++) for (int dx = -d; dx <= d; dx++) if (dx || dy) ft(t, x + dx, y + dy, s, o, code);
+    ft(t, x, y, s, c, code);
+}
+// Outline, then a deep drop, then the face: the loudest a title gets.
+void ftLoud(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t o, uint16_t drop, uint8_t code, int depth = 3) {
+    for (int k = depth; k >= 1; k--) ft(t, x + k, y + k, s, drop, code);
+    ftOutline(t, x, y, s, c, o, code);
+}
 // The queue, drawn: `dy` follows the picture when the hold slips.
 void flushText(TFT_eSPI& t, int dy, int h) {
     for (uint8_t i = 0; i < s_tqN; i++) {
@@ -608,7 +704,8 @@ void flushText(TFT_eSPI& t, int dy, int h) {
         if (!e.size) continue;
         int y = e.y + dy; if (y >= h) y -= h;
         const char* str = s_tqBuf + e.off;
-        if (e.font) bnNow(t, e.x, y, str, e.c, fontBS(e.font), e.cl, e.cr);
+        if (isSf(e.font)) sfNow(t, e.x, y, str, e.c, e.font, e.cl, e.cr);
+        else if (e.font) bnNow(t, e.x, y, str, e.c, fontBS(e.font), e.cl, e.cr);
         else if (e.cl > -30000) txtClipNow(t, e.x, y, str, e.c, e.size, e.cl, e.cr, e.digits);
         else txtNow(t, e.x, y, str, e.c, e.size);
     }
@@ -677,6 +774,9 @@ void snow(TFT_eSPI& t) {
         }
     }
 }
+// Ground the tape leaves alone on the 2.8in (the speech bubbles): see tape().
+int16_t s_clean[6][4]; uint8_t s_cleanN = 0;
+void cleanZone(int x, int y, int w, int h) { if (s_cleanN < 6) { s_clean[s_cleanN][0] = (int16_t)x; s_clean[s_cleanN][1] = (int16_t)y; s_clean[s_cleanN][2] = (int16_t)(x + w); s_clean[s_cleanN][3] = (int16_t)(y + h); s_cleanN++; } }
 // Anything painted over queued words hides them, as it would have if the
 // words had been drawn straight away.
 void coverText(int x, int y, int w, int h) {
@@ -686,7 +786,8 @@ void coverText(int x, int y, int w, int h) {
         if (!e.size) continue;
         const char* str = s_tqBuf + e.off;
         int ex = e.x, ew, eh;
-        if (e.font) { ew = bnW(str, fontBS(e.font)); eh = bnH(fontBS(e.font)); }
+        if (isSf(e.font)) { ew = sfW(str, e.font); eh = sfCap(e.font) + 2; }
+        else if (e.font) { ew = bnW(str, fontBS(e.font)); eh = bnH(fontBS(e.font)); }
         else { ew = 6 * e.size * (int)strlen(str); eh = 8 * e.size; }
         if (e.cl > -30000) { if (ex < e.cl) { ew -= e.cl - ex; ex = e.cl; } if (ex + ew > e.cr) ew = e.cr - ex; }
         if (ex < x + w && ex + ew > x && e.y < y + h && e.y + eh > y) e.size = 0;
@@ -865,11 +966,11 @@ void lowerThird(TFT_eSPI& t, uint32_t segT, uint32_t t0, const char* name, const
     bar(t, x, y, w1, NAME_H, C_INK);
     bar(t, x, y, w1, 1, C_LINE);
     bar(t, x, y, 5, NAME_H, c);
-    const BS z = TS > 1 ? BS::MD : BS::SM;
+    const uint8_t nc = sfPx(F_NEWS, NAME_H - 6);
     const size_t len = strlen(name);
     size_t n = e < 250 ? 0 : (size_t)((e - 250) / 35); if (n > len) n = len;
     char nm[28]; snprintf(nm, sizeof nm, "%.*s", (int)n, name);
-    if (n) bng(t, x + 12, y + (NAME_H - bnH(z)) / 2, nm, C_WHITE, z);
+    if (n) ft(t, x + 12, y + (NAME_H - sfCap(nc)) / 2, nm, C_WHITE, nc);
     if (!role) return;
     const float k2 = out3(prog(e, 500, 850));
     const int ry = y + NAME_H, rw = (int)(w2 * k2);
@@ -884,7 +985,7 @@ void lowerThird(TFT_eSPI& t, uint32_t segT, uint32_t t0, const char* name, const
     const int sh = (int)(ROLE_H * sq);
     bar(t, x, ry, rw, ROLE_H, C_INK);
     bar(t, x, ry + (ROLE_H - sh) / 2, rw, sh, line == fact ? C_CYAN : c);
-    if (sq > 0.7f && k2 > 0.9f) txt(t, x + 10, ry + 3, line, C_INK, TS);
+    if (sq > 0.7f && k2 > 0.9f) { const uint8_t rc = sfFit(F_ROUND, line, rw - 14, (int)((ROLE_H - 5) / K)); ft(t, x + 10, ry + (ROLE_H - sfCap(rc)) / 2, line, C_INK, rc); }
 }
 // The newsreel along the bottom: a section at a time, each with its label
 // chip that flips over to the next; the count of what's in range now; and
@@ -910,9 +1011,12 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
         for (uint8_t s = 0; s < 6; s++) if (any[s]) have[nh++] = s;
         have[nh++] = 6;
     }
-    constexpr uint32_t SEC = 3600;
-    const uint8_t cur = have[(now / SEC) % nh];
-    const uint32_t into = alertLabel ? now : now % SEC;
+    // Each section of the crawl stays until its whole line has gone by
+    // once, at a pace you can read: about five letters a second.
+    static uint8_t secI = 0; static uint32_t secAt = 0;
+    if (!secAt) secAt = now ? now : 1;
+    const uint8_t cur = have[secI % nh];
+    const uint32_t into = alertLabel ? now : now - secAt;
     static char reel[220]; static uint8_t reelSect = 255; static uint32_t reelAt = 0;
     if (alertLabel) snprintf(reel, sizeof reel, "%s", alertText ? alertText : "");
     else if (cur != reelSect || now - reelAt > 2000) {
@@ -920,18 +1024,32 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
         size_t o = 0; reel[0] = 0;
         if (cur == 6) {
             o += snprintf(reel, sizeof reel, "# CH %d CROWDED  # BLUETOOTH %s  # %d ON THE LOG  ", s_facts.c, s_facts.b > 24 ? "HEAVY" : s_facts.b > 8 ? "STEADY" : "LIGHT", s_facts.k);
-        } else for (uint8_t i = 0; i < eng.logCount() && o < sizeof reel - 40; i++) {
-            const Detection* d = eng.logAt(i);
-            if (!d || sectOf(d->type) != cur) continue;
-            char nm[22]; const char* pn = Privacy::name(d->name, nm, sizeof nm);
-            const char* tl = DetectionInfo::titleFor(d->type, d->vendor, pn);
-            char label[16]; snprintf(label, sizeof label, "%s", tl && tl[0] ? tl : detectionTypeName(d->type));
-            for (char* q = label; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
-            const uint32_t ago = (now - d->lastSeen) / 60000u;
-            if (d->stops >= 2)  o += snprintf(reel + o, sizeof reel - o, "# %s FOLLOWING %lu MIN  ", label, (unsigned long)((d->lastSeen - d->firstSeen) / 60000u));
-            else if (ago == 0)  o += snprintf(reel + o, sizeof reel - o, "# %s NOW  ", label);
-            else                o += snprintf(reel + o, sizeof reel - o, "# %s %lu MIN AGO  ", label, (unsigned long)ago);
+        } else {
+            // In a crowded room the log is thirty of the same thing: the crawl
+            // says "14 AIRTAGS", once, and keeps its words for anything
+            // following you.
+            struct Grp { char label[16]; uint16_t n; uint32_t ago; };
+            Grp grp[8]; uint8_t ng = 0;
+            for (uint8_t i = 0; i < eng.logCount() && o < sizeof reel - 40; i++) {
+                const Detection* d = eng.logAt(i);
+                if (!d || sectOf(d->type) != cur) continue;
+                char nm[22]; const char* pn = Privacy::name(d->name, nm, sizeof nm);
+                const char* tl = DetectionInfo::titleFor(d->type, d->vendor, pn);
+                char label[16]; snprintf(label, sizeof label, "%s", tl && tl[0] ? tl : detectionTypeName(d->type));
+                for (char* q = label; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+                const uint32_t ago = (now - d->lastSeen) / 60000u;
+                if (d->stops >= 2) { o += snprintf(reel + o, sizeof reel - o, "# %s FOLLOWING %lu MIN  ", label, (unsigned long)((d->lastSeen - d->firstSeen) / 60000u)); continue; }
+                uint8_t g = 0; while (g < ng && strcmp(grp[g].label, label)) g++;
+                if (g == ng) { if (ng == 8) continue; snprintf(grp[ng].label, sizeof grp[ng].label, "%s", label); grp[ng].n = 0; grp[ng].ago = ago; ng++; }
+                grp[g].n++; if (ago < grp[g].ago) grp[g].ago = ago;
+            }
+            for (uint8_t g = 0; g < ng && o < sizeof reel - 40; g++) {
+                if (grp[g].n > 1)          o += snprintf(reel + o, sizeof reel - o, "# %u %sS AROUND  ", (unsigned)grp[g].n, grp[g].label);
+                else if (grp[g].ago == 0)  o += snprintf(reel + o, sizeof reel - o, "# %s NOW  ", grp[g].label);
+                else                       o += snprintf(reel + o, sizeof reel - o, "# %s %lu MIN AGO  ", grp[g].label, (unsigned long)grp[g].ago);
+            }
         }
+        if (s_heldBreaks && o < sizeof reel - 48) snprintf(reel + o, sizeof reel - o, "# +%u MORE CATCHES. WE CAN'T COVER THEM ALL.  ", (unsigned)s_heldBreaks);
     }
     // The label chip, and its flip: a line rolling down through it.
     const char* lab = alertLabel ? alertLabel : SECTS[cur].label;
@@ -960,7 +1078,10 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
         const int l0 = lw + 4, room = cx - 4, cwid = 6 * TS;
         const int len = tw(t, reel, TS) + 30;
         const int span = room - l0;
-        int x = room - (int)((into / (uint32_t)(9 / TS)) % (uint32_t)(len + span));
+        const uint32_t pps = (uint32_t)(32 * K + 0.5f);           // pixels a second
+        const uint32_t moved = (uint32_t)((uint64_t)into * pps / 1000u);
+        int x = room - (int)(moved % (uint32_t)(len + span));
+        if (!alertLabel && moved >= (uint32_t)(len + span)) { secI++; secAt = now ? now : 1; }
         static char words[220];
         int xs = x;
         for (const char* p = reel; *p; p++, xs += cwid) {
@@ -1021,6 +1142,15 @@ void desk(TFT_eSPI& t, int top) {
 // Who is talking: where his feet are and how big he is drawn. Squachy's
 // head is about 44 px tall at scale 1 and sits 72 px above his feet.
 struct Spk { int cx, baseY; float sc; };
+// Everyone drawn on screen this frame, so a speech bubble can keep off the
+// faces of the people who are not talking.
+struct CastBox { int16_t cx, x, y, w, h; };
+CastBox s_castB[8]; uint8_t s_castN = 0;
+inline void castAdd(int cx, int baseY, float sc) {
+    if (s_castN >= 8) return;
+    const int w = (int)(48 * sc * K), h = (int)(78 * sc * K);
+    s_castB[s_castN++] = { (int16_t)cx, (int16_t)(cx - w / 2), (int16_t)(baseY - h), (int16_t)w, (int16_t)h };
+}
 inline int headTopY(const Spk& k)  { return k.baseY - (int)(72 * k.sc * K); }
 inline int headMidY(const Spk& k)  { return k.baseY - (int)(50 * k.sc * K); }
 inline int headR(const Spk& k)     { const int r = (int)(21 * k.sc * K); return r < 4 ? 4 : r; }
@@ -1030,28 +1160,76 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     char buf[80]; snprintf(buf, sizeof buf, "%s", lines);
     const char* ln[3]; int n = 0; ln[n++] = buf;
     for (char* p = buf; *p && n < 3; p++) if (*p == '|') { *p = 0; ln[n++] = p + 1; }
-    const int LH = 8 * TS + 2;
-    int w = 0; for (int i = 0; i < n; i++) { const int ww = tw(t, ln[i], TS); if (ww > w) w = ww; }
-    w += 10; const int h = n * LH + 6;
-    const int ax = k.cx, top = headTopY(k), mid = headMidY(k), r = headR(k);
-    int x = ax - w / 2, y = top - h - 9;
-    if (avoidX && x < avoidX + 2) x = avoidX + 2;
-    if (x + w > W - 2) x = W - 2 - w;
-    if (x < 2) x = 2;
-    bool over = y >= 22 && !(avoidX && ax < avoidX);
-    if (!over) {
-        y = mid - h / 2; if (y < 22) y = 22; if (y + h > H - LOW_Y - 2) y = H - LOW_Y - 2 - h;
-        x = ax + r + 10;
-        if (avoidX && x < avoidX + 2) x = avoidX + 2;
-        if (x + w > W - 2) x = ax - r - 10 - w;
-        if (x < 2) x = 2;
+    // Boxed in beside a chart: the words wrap to the room there is.
+    if (s_bubbleMaxR) {
+        const uint8_t c0 = sfPx(F_ROUND, TS > 1 ? 17 : 12); const int room = s_bubbleMaxR - 16;
+        int wide = 0; for (int i = 0; i < n; i++) { const int ww = sfW(ln[i], c0); if (ww > wide) wide = ww; }
+        if (wide > room) { for (int i = 1; i < n; i++) ((char*)ln[i])[-1] = ' '; n = wrapPx(buf, c0, room, ln, 3); }
     }
-    if (s_bubbleMaxR && x + w > s_bubbleMaxR) {
-        // No room beside him: sit it above his head, inside the space we have.
-        x = s_bubbleMaxR - w; if (x < 2) x = 2;
-        y = top - h - 9; if (y < 22) y = 22;
+    const int ax = k.cx, top = headTopY(k), mid = headMidY(k), r = headR(k);
+    int x = 0, y = 0, w = 0, h = 0, LH = 0;
+    // Speech is in the round face: wider and friendlier than the terminal's,
+    // and a size up wherever the bigger bubble fits.
+    auto codeFor = [&](uint8_t ts) { return sfPx(F_ROUND, TS > 1 ? (ts > TS ? 20 : 17) : (ts > 1 ? 14 : 12)); };
+    auto place = [&](uint8_t ts) {
+        const uint8_t code = codeFor(ts);
+        LH = sfCap(code) + (ts > 1 ? 5 : 4);
+        w = 0; for (int i = 0; i < n; i++) { const int ww = sfW(ln[i], code); if (ww > w) w = ww; }
+        w += ts > 1 ? 14 : 12; h = n * LH + (ts > 1 ? 8 : 7);
+        x = ax - w / 2; y = top - h - 9;
+        if (avoidX && x < avoidX + 2) x = avoidX + 2;
+        if (x + w > W - 2) x = W - 2 - w;
+        if (x < 2) x = 2;
+        bool over = y >= 22 && !(avoidX && ax < avoidX);
+        if (!over) {
+            y = mid - h / 2; if (y < 22) y = 22; if (y + h > H - LOW_Y - 2) y = H - LOW_Y - 2 - h;
+            x = ax + r + 10;
+            if (avoidX && x < avoidX + 2) x = avoidX + 2;
+            if (x + w > W - 2) x = ax - r - 10 - w;
+            if (x < 2) x = 2;
+        }
+        if (s_bubbleMaxR && x + w > s_bubbleMaxR) {
+            // No room beside him: sit it above his head, inside the space we have.
+            x = s_bubbleMaxR - w; if (x < 2) x = 2;
+            y = top - h - 9; if (y < 22) y = 22;
+        }
+    };
+    // On the 2.8in the words were too small to read from across a desk: they
+    // go up a size wherever the bigger bubble still fits on screen and clear
+    // of his face, and are drawn heavier where it does not.
+    uint8_t ts = TS;
+    if (!s_bubbleMaxR) {
+        place(TS + 1);
+        const bool onScreen = x >= 2 && x + w <= W - 2 && y >= 22 && y + h <= H - LOW_Y - 2;
+        const bool clearOfFace = x + w <= ax - r || x >= ax + r || y + h <= top || y >= mid + r;
+        const bool clearOfWall = !avoidX || x >= avoidX + 2;
+        const bool inRoom = !s_bubbleMaxR || x + w <= s_bubbleMaxR;
+        if (onScreen && clearOfFace && clearOfWall && inRoom) ts = TS + 1;
+    }
+    place(ts);
+    // Never over someone else's face: try the other sides, then the corners.
+    auto hitsOther = [&](int bx, int by) {
+        for (uint8_t i = 0; i < s_castN; i++) {
+            const CastBox& c = s_castB[i];
+            if (abs(c.cx - ax) < 6) continue;
+            const int fh = c.h * 55 / 100;
+            if (bx < c.x + c.w && bx + w > c.x && by < c.y + fh && by + h > c.y) return true;
+        }
+        return false;
+    };
+    if (hitsOther(x, y)) {
+        const int cand[6][2] = { { ax - w / 2, top - h - 9 }, { ax + r + 10, mid - h / 2 }, { ax - r - 10 - w, mid - h / 2 },
+                                 { ax - w / 2, 22 }, { 2, 22 }, { W - 2 - w, 22 } };
+        for (const auto& c : cand) {
+            int cx = c[0], cy = c[1];
+            if (cx < 2) cx = 2; if (cx + w > W - 2) cx = W - 2 - w;
+            if (cy < 22) cy = 22; if (cy + h > H - LOW_Y - 2) cy = H - LOW_Y - 2 - h;
+            const bool clearOfFace = cx + w <= ax - r || cx >= ax + r || cy + h <= top || cy >= mid + r;
+            if (clearOfFace && !hitsOther(cx, cy)) { x = cx; y = cy; break; }
+        }
     }
     coverText(x, y, w, h);
+    cleanZone(x, y, w, h);
     t.fillRoundRect(x, y, w, h, 3, C_WHITE);
     t.drawRoundRect(x, y, w, h, 3, C_INK);
     int bx = ax < x ? x : ax > x + w ? x + w : ax;
@@ -1062,7 +1240,8 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     const bool horiz = (by == y || by == y + h);
     if (horiz) t.fillTriangle(bx - 4, by, bx + 4, by, tipX, tipY, C_WHITE);
     else       t.fillTriangle(bx, by - 4, bx, by + 4, tipX, tipY, C_WHITE);
-    for (int i = 0; i < n; i++) txt(t, x + 5, y + 3 + i * LH, ln[i], C_INK, TS);
+    const uint8_t code = codeFor(ts);
+    for (int i = 0; i < n; i++) ftC(t, x + w / 2, y + (ts > 1 ? 5 : 4) + i * LH, ln[i], C_INK, code);
 }
 // Squachy, in a given outfit (or his own with -1), feet at (cx, baseY).
 void squachy(TFT_eSPI& t, Costume c, int cx, int baseY, uint32_t now, float scale, bool talking, VP pose, bool wave = false) {
@@ -1075,6 +1254,7 @@ void squachy(TFT_eSPI& t, Costume c, int cx, int baseY, uint32_t now, float scal
     Squachy::setBobDamp(1.0f);
     Squachy::setOutfitTop(-1);
     Squachy::setOutfitPreview(-1);
+    castAdd(cx, baseY, scale);
 }
 
 // The story box: over the anchor's shoulder, on the left of the set.
@@ -1250,6 +1430,9 @@ void otsRadar(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, int x, int 
 }
 // The band's box under the story box.
 void bandBox(TFT_eSPI& t, uint32_t now, bool playing, bool speaking) {
+    // Kilowatt is only on the desk when he has something to say, and then he
+    // says it from the talk spot (captionLeft), face and all.
+    if (!playing) return;
     const int w = monW(), h = H - LOW_Y - 6 - (30 + monH() + 12), x = 8, y = 30 + monH() + 12;
     if (h < 16) return;
     bar(t, x - 4, y - 4, w + 8, h + 8, C_LINE);
@@ -1292,42 +1475,86 @@ const Line* said(const Line* bank, uint8_t n, uint8_t bankId, uint32_t segT, uin
 
 // A caption on the right side of the set, the speaker's name on a tab.
 void caption(TFT_eSPI& t, const char* who, uint16_t wc, char* buf) {
-    const int l = rightL(), cw = W - l - 4, maxC = (cw - 14) / (6 * TS);
-    const char* ln[4]; const int n = wrapLines(buf, maxC, ln, 4);
-    const int LH = 8 * TS + 3, ch = n * LH + 8;
+    const int l = rightL(), cw = W - l - 4;
+    // The 2.8in reads its lines a size up when they wrap to three lines or
+    // fewer there, and heavier when they do not (see bubble()).
+    uint8_t code = sfPx(F_ROUND, TS > 1 ? 20 : 14);
+    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, cw - 14, q, 8) > 3) code = sfPx(F_ROUND, TS > 1 ? 17 : 12); }
+    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, cw - 14, q, 8) > 4) code = sfPx(F_ROUND, TS > 1 ? 14 : 10); }
+    const char* ln[4]; const int n = wrapPx(buf, code, cw - 14, ln, 4);
+    const int LH = sfCap(code) + 4 + (TS > 1 ? 2 : 0), ch = n * LH + 10 + (TS > 1 ? 4 : 0);
     const int cy = H - LOW_Y - 4 - ch;
     bar(t, l, cy, cw, ch, C_WHITE);
     bar(t, l, cy, 3, ch, wc);
-    const int tabW = tw(t, who, TS) + 10, tabH = 8 * TS + 5;
+    cleanZone(l, cy, cw, ch);
+    const uint8_t tc = sfPx(F_NEWS, TS > 1 ? 17 : 12);
+    const int tabW = sfW(who, tc) + 12, tabH = sfCap(tc) + 6;
     bar(t, l, cy - tabH, tabW, tabH, wc);
-    txt(t, l + 5, cy - tabH + 3, who, C_INK, TS);
-    for (int i = 0; i < n; i++) txt(t, l + 9, cy + 5 + i * LH, ln[i], C_INK, TS);
+    ft(t, l + 6, cy - tabH + 3, who, C_INK, tc);
+    for (int i = 0; i < n; i++) ft(t, l + 9, cy + 6 + (TS > 1 ? 2 : 0) + i * LH, ln[i], C_INK, code);
 }
 // The same across the whole width, just over the strip: for shots where
 // nobody is at the desk (the field, the big graphics, the pushed-in card).
 int captionWideH() { return 2 * (8 * TS + 3) + 8 + 8 * TS + 5; }
+// The talk spot: the lower left of the desk, under the story box, where the
+// words never sit on the anchor's face. It grows upward if it has to.
+bool s_talkLeft = false;
+void captionLeft(TFT_eSPI& t, const char* who, uint16_t wc, char* buf, bool kilowatt) {
+    const int x = 8, faceL = rightC() - (int)(21 * 2.7f * K) - 10;     // the close-up's face, the widest he gets
+    const int w = faceL - x, pw = kilowatt ? SX(46) : 0, tw0 = w - 14 - pw;
+    uint8_t code = sfPx(F_ROUND, TS > 1 ? 20 : 14);
+    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = sfPx(F_ROUND, TS > 1 ? 17 : 12); }
+    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = sfPx(F_ROUND, TS > 1 ? 14 : 10); }
+    const char* ln[4]; const int n = wrapPx(buf, code, tw0, ln, 4);
+    const int LH = sfCap(code) + 4 + (TS > 1 ? 2 : 0);
+    int ch = n * LH + 10 + (TS > 1 ? 4 : 0); if (kilowatt && ch < SY(40)) ch = SY(40);
+    const int cy = H - LOW_Y - 4 - ch;
+    // it slides in from the left with each new line
+    static uint32_t hash = 0, at = 0; uint32_t hh = 5381; for (const char* p = buf; *p; p++) hh = hh * 33 + (uint8_t)*p;
+    if (hh != hash) { hash = hh; at = s_lastNow; }
+    const int ox = -(int)((w + 16) * (1.0f - out3(prog(s_lastNow - at, 0, 220))));
+    bar(t, x + ox, cy, w, ch, C_WHITE);
+    bar(t, x + ox, cy, 3, ch, wc);
+    if (kilowatt) {
+        const int px = x + ox + 5, py = cy + 4, pww = pw - 8, phh = ch - 8;
+        bar(t, px, py, pww, phh, C_INK);
+        const float sc = 0.78f;
+        if (clipOn(t, px, py, pww, phh)) { squachy(t, CAST_BAND, px + pww / 2, py + 2 + (int)(72 * sc * K), s_lastNow, sc, true, VP::NONE); clipOff(t); }
+    }
+    cleanZone(x + ox, cy, w, ch);
+    const uint8_t tc = sfPx(F_NEWS, TS > 1 ? 17 : 12);
+    const int tabW = sfW(who, tc) + 12, tabH = sfCap(tc) + 6;
+    bar(t, x + ox, cy - tabH, tabW, tabH, wc);
+    ft(t, x + ox + 6, cy - tabH + 3, who, C_INK, tc);
+    const int ty = cy + (ch - n * LH) / 2 + 1;
+    for (int i = 0; i < n; i++) ft(t, x + ox + 9 + pw, ty + i * LH, ln[i], C_INK, code);
+}
 void captionWide(TFT_eSPI& t, const char* who, uint16_t wc, const char* text) {
     char buf[110]; snprintf(buf, sizeof buf, "%s", text);
-    const int l = 6, cw = W - 12, maxC = (cw - 14) / (6 * TS);
-    const char* ln[3]; const int n = wrapLines(buf, maxC, ln, 3);
-    const int LH = 8 * TS + 3, ch = n * LH + 8;
+    const int l = 6, cw = W - 12;
+    uint8_t code = sfPx(F_ROUND, TS > 1 ? 17 : 12);
+    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[6]; if (wrapPx(probe, code, cw - 14, q, 6) > 3) code = sfPx(F_ROUND, TS > 1 ? 14 : 10); }
+    const char* ln[3]; const int n = wrapPx(buf, code, cw - 14, ln, 3);
+    const int LH = sfCap(code) + 4, ch = n * LH + 8;
     const int cy = H - STRIP_H - 4 - ch;
     bar(t, l, cy, cw, ch, C_WHITE);
     bar(t, l, cy, 3, ch, wc);
     if (who) {
-        const int tabW = tw(t, who, TS) + 10, tabH = 8 * TS + 5;
+        const uint8_t tc = sfPx(F_NEWS, TS > 1 ? 17 : 12);
+        const int tabW = sfW(who, tc) + 12, tabH = sfCap(tc) + 6;
         bar(t, l, cy - tabH, tabW, tabH, wc);
-        txt(t, l + 5, cy - tabH + 3, who, C_INK, TS);
+        ft(t, l + 6, cy - tabH + 3, who, C_INK, tc);
     }
-    for (int i = 0; i < n; i++) txt(t, l + 9, cy + 5 + i * LH, ln[i], C_INK, TS);
+    for (int i = 0; i < n; i++) ft(t, l + 9, cy + 5 + i * LH, ln[i], C_INK, code);
+    cleanZone(l, cy, cw, ch);
 }
 void say(TFT_eSPI& t, const Line* l, const Guest* g, Spk wx) {
     if (!l) return;
     char buf[110]; fillLine(l->s, g, buf, sizeof buf);
     switch (l->who) {
-        case 'H': caption(t, "SQUACHY", C_PINK, buf); break;
-        case 'B': caption(t, "KILOWATT", C_CYAN, buf); break;
-        case 'G': { char who[16]; snprintf(who, sizeof who, "%.12s", g ? g->title : "GUEST"); caption(t, who, g ? kindOf(g->type).c : C_YEL, buf); break; }
+        case 'H': if (s_talkLeft) captionLeft(t, "SQUACHY", C_PINK, buf, false); else caption(t, "SQUACHY", C_PINK, buf); break;
+        case 'B': if (s_talkLeft) captionLeft(t, "KILOWATT", C_CYAN, buf, true); else caption(t, "KILOWATT", C_CYAN, buf); break;
+        case 'G': { char who[16]; snprintf(who, sizeof who, "%.12s", g ? g->title : "GUEST"); if (s_talkLeft) captionLeft(t, who, g ? kindOf(g->type).c : C_YEL, buf, false); else caption(t, who, g ? kindOf(g->type).c : C_YEL, buf); break; }
         case 'W': case 'S': bubble(t, buf, wx, 0); break;
     }
 }
@@ -1380,6 +1607,14 @@ void refreshFacts(const DetectionEngine& eng, uint32_t now) {
 }
 
 void add(Seg k, uint16_t ms, uint8_t arg = 0) { if (s_runN < RUN_CAP) s_run[s_runN++] = { k, ms, arg }; }
+// The commercials come about every four minutes, as on real TV (two and a
+// half when they are a favourite on the remote), not at every gap in the
+// rundown: an empty room makes a short loop, and the breaks used to come
+// round almost as often as the news.
+uint32_t runMs() { uint32_t m = 0; for (uint8_t i = 0; i < s_runN; i++) m += s_run[i].ms; return m; }
+bool adBreakDue(uint32_t now) { return s_demo || s_adOkAt == 0 || (int32_t)(now + runMs() - s_adOkAt) >= 0; }
+uint32_t s_adGapMs = 240000;   // between the starts of two breaks (the Ad Lab can change it in the emulator)
+void adBreakTaken(uint32_t now) { s_adOkAt = now + runMs() + (ShowMem::pick(ShowMem::S_ADS) == ShowMem::P_FAV ? s_adGapMs * 5 / 8 : s_adGapMs); if (!s_adOkAt) s_adOkAt = 1; }
 constexpr uint16_t FIELD_MS = 10000, FIELD_LOST_MS = 12600;
 
 void build(const DetectionEngine& eng, uint32_t now) {
@@ -1414,7 +1649,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
             if (ShowMem::hasPrevious() && (uint8_t)G.type == pt && !strncmp(G.title, ptl, ShowMem::TITLE_N - 1)) s_callback = (int8_t)g;
         }
     }
-    s_idx = 0; s_segStart = now;
+    s_idx = 0; s_segStart = s_showClock;
     // Off the air: the bars, and nothing else until morning.
     if (s_slot == SL_OFFAIR) { add(Seg::OFFAIR, 30000); s_deck = { 0, 0, 0, 0 }; return; }
     // Who the field report is about: a drone if there is one, else the last
@@ -1452,11 +1687,12 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (stories) for (uint8_t g = 0; g < s_guestN; g++) if (!s_guest[g].hot && (int8_t)g != s_fieldG) add(Seg::GUEST, pick(ShowMem::S_STORIES) == P_FAV ? 13600 : 10400, g);
     if (Regulars::count() >= 2 && (s_loop % 4 == 2 || s_demo)) add(Seg::CAST, 6000);
     if (pick(ShowMem::S_SCENE) != P_OFF) add(Seg::FIELD, s_fieldLost ? FIELD_LOST_MS : FIELD_MS);
-    if (ads) {
-        add(Seg::BUMPER, 2000);
+    if (ads && (s_rare == RA_TELETHON || adBreakDue(now))) {
+        add(Seg::BUMPER, 4000);
         if (s_rare == RA_TELETHON) add(Seg::TELETHON, 10200);
         else add(Seg::AD, adMs(ADS[adA]), adA);
-        add(Seg::BUMPER, 1800);
+        add(Seg::BUMPER, 4000);
+        adBreakTaken(now);
     }
     if (Clock::trusted() && Clock::weekday() == 0 && (s_loop & 1)) add(Seg::WEEK, 12000);
     // The middle: the weather and the numbers trade places from loop to loop,
@@ -1467,14 +1703,22 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (MeshTalk::inboxCount()) add(Seg::MAIL, 7200);
 #endif
     if (wxFirst) { if (nums) add(Seg::NUMBERS, 12000); } else add(Seg::WEATHER, 7200);
-    if (ads) {
-        add(Seg::BUMPER, 1800);
+    if (ads && adBreakDue(now)) {
+        add(Seg::BUMPER, 4000);
         add(Seg::AD, adB == ShowMem::ADS_N ? 8000 : adMs(ADS[adB]), adB);
         if (pick(ShowMem::S_ADS) == P_FAV) add(Seg::AD, adMs(ADS[adC]), adC);
         if (s_collectDone || (ShowMem::adsSeen() && s_loop % 8 == 5)) { add(Seg::COLLECT, 6000); s_collectDone = false; }
+        adBreakTaken(now);
     }
     if (pick(ShowMem::S_BAND) != P_OFF) add(Seg::MUSIC, pick(ShowMem::S_BAND) == P_FAV ? 11000 : 7200);
-    add(Seg::SIGNOFF, 5400); add(Seg::IDENT, 2400);
+    add(Seg::SIGNOFF, 6000); add(Seg::IDENT, 4000);
+#if defined(SQW_AD_LAB)
+    if (s_soloKind >= 0) {
+        uint16_t ms = 12000; for (uint8_t i = 0; i < s_runN; i++) if ((int)s_run[i].kind == s_soloKind) ms = s_run[i].ms;
+        if ((Seg)s_soloKind == Seg::AD) ms = s_soloArg >= ADS_N ? 8000 : adMs(ADS[s_soloArg]);
+        s_runN = 0; add((Seg)s_soloKind, ms, s_soloArg); s_deck = { 0, 0, 0, 0 }; return;
+    }
+#endif
     // One deck moment a loop, at a cut in a talking segment: a PAUSE or a REW.
     s_deck = { 0, 0, 0, 0 };
     if (s_demo) {
@@ -1499,7 +1743,7 @@ void endEpisode() {
 }
 
 void advanceTo(uint8_t idx, uint32_t now) {
-    s_idx = idx; s_segStart = now;
+    s_idx = idx; s_segStart = s_showClock;
     const Seg k = s_run[s_idx].kind;
     if (k != Seg::AD && k != Seg::FIELD && k != Seg::PREV && k != Seg::SQUAD) Theme::releaseBackgroundBuffers();   // a backdrop may have taken RAM
     s_story = (k == Seg::GUEST || k == Seg::BREAKING) ? (int8_t)s_run[s_idx].arg : k == Seg::FIELD ? s_fieldG : -1;
@@ -1651,7 +1895,7 @@ void segIdent(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     bar(t, 0, y0, W, bh, C_INK); bar(t, 0, y0, W, 3, C_PINK); bar(t, 0, y0 + bh - 3, W, 3, C_CYAN);
     const float k = out3(prog(segT, 0, 400));
     bngC(t, W / 2, y0 + SY(10) + (int)((1 - k) * SY(20)), "1337", C_YEL, BS::LG);
-    txtC(t, W / 2, y0 + SY(10) + bnH(BS::LG) + SY(12), "YOU'RE WATCHING HTP", C_WHITE, TS + 1);
+    plainC(t, F_ROUND, W / 2, y0 + SY(10) + bnH(BS::LG) + SY(12), "YOU'RE WATCHING HTP", W - 20, 17, C_WHITE);
     char dt[24] = "TONIGHT", tm[12] = "";
     if (Clock::trusted()) { Clock::formatDate(dt, sizeof dt); Clock::formatTime(tm, sizeof tm, !Settings::clock24Hour(), nullptr); }
     char line[40]; snprintf(line, sizeof line, "%s%s%s", dt, tm[0] ? " * " : "", tm);
@@ -1675,14 +1919,18 @@ void segHijack(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
         return;
     }
     if (s_look >= 1) ribs(t, 0, H, PAL_RED, now); else snow(t);
-    const int by = H * 34 / 240;
-    bar(t, 0, by, W, 24 + 16 * TS, C_RED);
-    txtC(t, W / 2, by + 8, "WE INTERRUPT THIS PROGRAM", C_WHITE, TS);
-    txtC(t, W / 2, by + 8 + 8 * TS + 4, "FOR SOMETHING BETTER.", C_WHITE, TS);
+    // The card that cuts in: a slab of red, the words big enough to read across a room.
+    const int by = SY(14), bh = SY(70);
+    bar(t, 0, by - 3, W, bh + 6, C_INK);
+    bar(t, 0, by, W, bh, C_RED);
+    bar(t, 0, by + 3, W, 2, rgb(255, 140, 140)); bar(t, 0, by + bh - 5, W, 2, rgb(120, 0, 0));
+    const int c1 = bigC(t, F_SHOUT, W / 2, by + SY(8), "WE INTERRUPT THIS PROGRAM", W - 16, 26, C_WHITE, C_INK, rgb(110, 0, 0), 2);
+    bigC(t, F_NEWS, W / 2, by + SY(8) + c1 + SY(8), "FOR SOMETHING BETTER.", W - 24, 20, C_YEL, C_INK, rgb(110, 0, 0), 1);
     if (segT > 900) {
-        squachy(t, CAST_BAND, W - 66, H + 16, now, 1.5f, segT > 1300, VP::POINT);
+        const Spk kw = { W - SX(78), H + SY(30), 2.6f };
+        squachy(t, CAST_BAND, kw.cx, kw.baseY, now, kw.sc, segT > 1300, VP::POINT);
         uint8_t slot; const Line* l = said(BANK(L_HIJACK), 0, segT, 1100, slot);
-        if (l) { char b[96]; fillLine(l->s, nullptr, b, sizeof b); bubble(t, b, { W - 66, H + 16, 1.5f }, 0); }
+        if (l) { char b[96]; fillLine(l->s, nullptr, b, sizeof b); bubble(t, b, kw, 0); }
     }
     if (segT < 400 && s_look == 0) tear(t);
 }
@@ -1715,7 +1963,7 @@ void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     if (ShowMem::hasPrevious() && segT >= 5400 && !s_hijackDesk) scorePanel(t, now, segT - 5400, x, y, w, h, lean);
     else if (s_guestN) otsRundown(t, now, x, y, w, h, lean); else otsRadar(t, eng, now, x, y, w, h, lean);
     if (!s_hijackDesk) bandBox(t, now, false, l && l->who == 'B');
-    say(t, l, s_guestN ? &s_guest[0] : nullptr, { 0, 0, 1 });
+    s_talkLeft = true; say(t, l, s_guestN ? &s_guest[0] : nullptr, { 0, 0, 1 }); s_talkLeft = false;
     bug(t, now); live(t, now, s_hijackDesk ? "HIJACKED" : "LIVE", C_RED);
     if (!s_hijackDesk && s_rare != RA_1957) callButton(t, now);
     char ep[20]; snprintf(ep, sizeof ep, "EPISODE %lu", (unsigned long)ShowMem::episode());
@@ -1753,7 +2001,7 @@ void segGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         // The next story slides in from the left.
         const int sx = (int)(-(1 - out3(prog(segT, 0, 500))) * (w + 20));
         otsGuest(t, g, now, x + sx, y, w, h, lean, false, no, of);
-        say(t, l, &g, { 0, 0, 1 });
+        s_talkLeft = true; say(t, l, &g, { 0, 0, 1 }); s_talkLeft = false;
         bug(t, now); live(t, now, "LIVE", C_RED);
         char sb[24]; char fact[24]; const uint32_t with = (g.lastSeen - g.firstSeen) / 60000u;
         snprintf(fact, sizeof fact, "WITH US %luM", (unsigned long)(with ? with : 1));
@@ -2141,102 +2389,220 @@ void segBumper(TFT_eSPI& t, uint32_t now, uint32_t segT, bool back) {
     static const char* AWAY[] = { "WE'LL BE RIGHT BACK", "DON'T TOUCH THAT DIAL. IT'S A SCREEN.", "BACK IN 6 SECONDS. COUNT THEM.", "STAY TUNED. IT'S NOT LIKE YOU'RE BUSY." };
     static const char* BACK[] = { "AND WE'RE BACK", "WE NEVER LEFT", "STILL ON. STILL WATCHING.", "AND... ACTION" };
     txtC(t, W / 2, H / 2 + 12, back ? BACK[(s_loop + s_idx) % 4] : AWAY[(s_loop + s_idx) % 4], C_WHITE, TS);
-    if (back) squachy(t, CAST_BAND, W - 44, H - 2, now, 0.9f, false, VP::NONE, true);
+    if (back) squachy(t, CAST_BAND, W - SX(50), H - 2, now, 1.25f, false, VP::NONE, true);
 }
 
 // ---- the commercials -----------------------------------------------------------------
 // The thing being sold: a can, a box, or (for the hat people) a hat.
-void can(TFT_eSPI& t, int cx, int cy, int w, int h, uint16_t body, uint16_t band, const char* word) {
-    coverText(cx - w / 2, cy - h / 2, w, h);
-    t.fillRect(cx - w / 2, cy - h / 2, w, h, body);
-    t.fillRect(cx - w / 2, cy - h / 2, w, h / 16 + 2, rgb(229, 231, 235)); t.fillRect(cx - w / 2, cy + h / 2 - h / 16 - 2, w, h / 16 + 2, rgb(229, 231, 235));
-    t.fillRect(cx - w / 2 + 3, cy - h / 5, w - 6, h / 3, band);
-    txtC(t, cx, cy - h / 5 + (h / 3 - 8 * TS) / 2, word, C_INK, TS);
-}
-void canShine(TFT_eSPI& t, int cx, int cy, int w, int h, uint32_t now) {
-    const int sx = cx - w / 2 + (int)((now / 8) % (uint32_t)(w + 30)) - 15;
-    for (int r = 0; r < h; r++) { const int x = sx - r / 6; if (x > cx - w / 2 && x + 4 < cx + w / 2) t.drawFastHLine(x, cy - h / 2 + r, 4, rgb(200, 220, 255)); }
-}
-int canW(const char* word) { const int n = (int)strlen(word); return (n * 6 * TS + 12 > (int)(34 * K)) ? n * 6 * TS + 12 : (int)(34 * K); }
-void product(TFT_eSPI& t, const Ad& ad, int cx, int cy) {
-    if (!strcmp(ad.word, "HAT")) {
-        coverText(cx - SX(30), cy - SY(14), SX(60), SY(50));
-        t.fillTriangle(cx - SX(26), cy + SY(30), cx, cy - SY(12), cx + SX(26), cy + SY(30), rgb(207, 214, 230));
-        t.fillTriangle(cx - SX(8), cy + SY(2), cx - SX(2), cy - SY(6), cx + SX(2), cy + SY(6), C_WHITE);
-    } else {
-        const int w = canW(ad.word) + SX(10), h = SY(36);
-        coverText(cx - w / 2, cy - SY(6), w, h + SY(6));
-        t.fillRect(cx - w / 2, cy - SY(6), w, h, ad.pal.b); t.drawRect(cx - w / 2, cy - SY(6), w, h, C_WHITE);
-        t.fillRect(cx - w / 2 + 3, cy - SY(6) + 3, w - 6, 3, ad.pal.a);
-        txtC(t, cx, cy - SY(6) + (h - 8 * TS) / 2, ad.word, C_WHITE, TS);
+#include "ui_signal_props.h"
+// The local owner's green screen, once it is finally keyed: one cheesy
+// backdrop per ad, the kind a lot owner pays $40 for.
+void greenScreenDeal(TFT_eSPI& t, uint8_t ai, int x, int y, int w, int h, uint32_t now, uint32_t in) {
+    if (!clipOn(t, x, y, w, h)) { t.fillRect(x, y, w, h, rgb(20, 20, 60)); return; }
+    switch (ai % 4) {
+        case 0: {   // fireworks over the city
+            t.fillRect(x, y, w, h, rgb(10, 8, 40));
+            for (int i = 0; i < 9; i++) { const int bw = w / 9, bh = h / 5 + (int)(hash32(i * 13) % (uint32_t)(h / 4));
+                t.fillRect(x + i * bw, y + h - bh, bw - 1, bh, rgb(30, 26, 70));
+                for (int k = 0; k < 4; k++) if (hash32(i * 31 + k) & 1) t.fillRect(x + i * bw + 2 + (k % 2) * (bw / 2), y + h - bh + 4 + (k / 2) * 8, 2, 3, rgb(255, 220, 90)); }
+            for (int f = 0; f < 3; f++) {
+                const uint32_t ph = (in + f * 700) % 2100; const int cx = x + w * (2 + f * 3) / 10, cy = y + h * (2 + (f & 1)) / 7;
+                const float r = (float)ph / 2100.0f * (w / 2);
+                const uint16_t c = f == 0 ? rgb(255, 80, 200) : f == 1 ? rgb(80, 220, 255) : rgb(255, 220, 60);
+                for (int k = 0; k < 16; k++) { const float a = k * 0.3927f; for (int q = 0; q < 3; q++) { const float rr = r * (1.0f - q * 0.12f); t.fillRect(cx + (int)(cosf(a) * rr), cy + (int)(sinf(a) * rr) + (int)(rr * rr / (w * 1.5f)), 3 + TS - q, 3 + TS - q, c); } }
+            }
+            break; }
+        case 1: {   // sunset beach
+            for (int i = 0; i < h * 6 / 10; i++) t.drawFastHLine(x, y + i, w, rgb(255, 120 + i * 100 / h, 60 + i * 80 / h));
+            t.fillCircle(x + w / 2, y + h * 6 / 10, w / 5, rgb(255, 230, 120));
+            t.fillRect(x, y + h * 6 / 10, w, h / 4, rgb(30, 110, 200));
+            for (int i = 0; i < 6; i++) t.drawFastHLine(x + (int)((i * 37 + in / 20) % (uint32_t)w), y + h * 6 / 10 + 4 + i * 5, w / 6, rgb(170, 220, 255));
+            t.fillRect(x, y + h * 85 / 100, w, h, rgb(240, 210, 140));
+            { const int px = x + w / 8, py = y + h * 85 / 100; t.fillRect(px, py - h / 3, 3, h / 3, rgb(120, 80, 40));
+              for (int k = -2; k <= 2; k++) t.fillTriangle(px, py - h / 3, px + k * w / 14, py - h / 3 + h / 16, px + k * w / 12, py - h / 3 + h / 10, rgb(40, 160, 60)); }
+            break; }
+        case 2: {   // it is raining money
+            for (int i = 0; i < h; i++) t.drawFastHLine(x, y + i, w, rgb(250 - i * 60 / h, 210 - i * 40 / h, 60));
+            for (int i = 0; i < 16; i++) {
+                const int bx = x + (int)(hash32(i * 17) % (uint32_t)w), by = y + (int)((hash32(i * 29) % (uint32_t)h + in / (6 + i % 4)) % (uint32_t)(h + 20)) - 10;
+                const int bw = SX(24), bh = SY(12);
+                t.fillRect(bx, by, bw, bh, rgb(120, 210, 120)); t.drawRect(bx, by, bw, bh, rgb(30, 110, 50)); t.drawRect(bx + 2, by + 2, bw - 4, bh - 4, rgb(60, 150, 70));
+                t.fillCircle(bx + bw / 2, by + bh / 2, bh / 3, rgb(30, 110, 50));
+            }
+            break; }
+        default: {  // outer space, obviously
+            t.fillRect(x, y, w, h, rgb(4, 2, 20));
+            for (int i = 0; i < 40; i++) { const int sx = x + (int)(hash32(i * 7) % (uint32_t)w), sy = y + (int)(hash32(i * 11) % (uint32_t)h);
+                t.drawPixel(sx, sy, ((in / 200 + i) % 5) ? rgb(200, 200, 255) : rgb(255, 255, 255)); }
+            t.fillCircle(x + w * 3 / 4, y + h / 4, w / 7, rgb(220, 120, 60));
+            t.drawEllipse(x + w * 3 / 4, y + h / 4, w / 4, w / 18, rgb(255, 210, 150));
+            { const int ex = x + w / 5, ey = y + h * 3 / 4; t.fillCircle(ex, ey, w / 6, rgb(40, 110, 220)); t.fillCircle(ex - w / 20, ey - w / 30, w / 14, rgb(60, 180, 80)); }
+            break; }
     }
-    t.fillRect(cx - SX(30), cy + SY(30), SX(60), SY(8), rgb(89, 96, 121));
+    clipOff(t);
 }
-// A title, as big as it fits, centred.
-void adTitle(TFT_eSPI& t, const char* s, int cx, int y, int maxW, uint16_t c, uint16_t sh) {
-    const BS z = bnFit(s, maxW, BS::LG);
-    if (bnW(s, z) <= maxW) { bngShadow(t, cx - bnW(s, z) / 2, y, s, c, sh, z); return; }
-    char b[48]; snprintf(b, sizeof b, "%s", s); const char* ln[2]; const int n = wrapLines(b, (int)strlen(b) / 2 + 2, ln, 2);
-    for (int i = 0; i < n; i++) bngShadow(t, cx - bnW(ln[i], BS::SM) / 2, y + i * (bnH(BS::SM) + 2), ln[i], c, sh, BS::SM);
+// ---- the commercials' furniture ----
+// Squachy's size in a commercial: two thirds of the screen tall.
+constexpr float AD_SC = 2.8f;
+// A line of a show face, centred, as big as fits, loud. Returns its cap height.
+int bigC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, uint16_t o, uint16_t drop, int depth = 2) {
+    uint8_t code = sf(face, capPx);
+    while (((code - 16) & 7) > 0 && sfW(s, code) > maxW) code--;
+    ftLoud(t, cx - sfW(s, code) / 2, y, s, c, o, drop, code, depth);
+    return sfCap(code);
 }
+// A plain line of a show face, centred, as big as fits. Returns its line height.
+int plainC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c) {
+    uint8_t code = sf(face, capPx);
+    while (((code - 16) & 7) > 0 && sfW(s, code) > maxW) code--;
+    ftC(t, cx, y, s, c, code);
+    return sfLine(code);
+}
+// Words wrapped to a width in a show face; '|' forces a break. Returns how many lines.
+int wrapPx(char* buf, uint8_t code, int maxW, const char** ln, int maxN) {
+    for (char* p = buf; *p; p++) if (*p == '|') *p = '\n';
+    int n = 0; char* start = buf;
+    while (*start && n < maxN) {
+        char* end = start; char* lastSp = nullptr; char save;
+        while (*end && *end != '\n') {
+            save = end[1]; end[1] = 0; const int w = sfW(start, code); end[1] = save;
+            if (w > maxW && lastSp) break;
+            if (*end == ' ') lastSp = end;
+            end++;
+        }
+        if (*end && *end != '\n' && lastSp) end = lastSp;
+        const bool more = *end != 0; *end = 0; ln[n++] = start;
+        start = more ? end + 1 : end;
+        while (*start == ' ') start++;
+    }
+    return n;
+}
+// A block of wrapped words, centred under cx.
+int textBlock(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, int maxN = 3) {
+    char b[96]; snprintf(b, sizeof b, "%s", s); const char* ln[4];
+    const uint8_t code = sf(face, capPx);
+    const int n = wrapPx(b, code, maxW, ln, maxN > 4 ? 4 : maxN);
+    for (int i = 0; i < n; i++) ftC(t, cx, y + i * sfLine(code), ln[i], c, code);
+    return n * sfLine(code);
+}
+// A cone of light from above, every other row, so the set shows through.
+void beam(TFT_eSPI& t, int x0, int y0, int x1, int y1, int w0, int w1, uint16_t c) {
+    if (y1 <= y0) return;
+    for (int y = y0; y < y1; y += 3) {
+        const float f = (float)(y - y0) / (y1 - y0); const int cx = x0 + (int)((x1 - x0) * f), hw = (int)(w0 + (w1 - w0) * f) / 2;
+        t.drawFastHLine(cx - hw, y, 2 * hw, c);
+    }
+}
+// The pedestal a product stands on: a lit drum.
+void pedestal(TFT_eSPI& t, int cx, int top, int w, int h, uint16_t c) {
+    const int ry = w / 10 + 1;
+    t.fillEllipse(cx, top + h, w / 2, ry, tone(c, -0.55f));
+    cylSide(t, cx - w / 2, w, top, top + h, c, 0.45f);
+    t.fillEllipse(cx, top, w / 2, ry, tone(c, 0.3f));
+    t.drawFastHLine(cx - w / 2 + 2, top + 2, w - 4, tone(c, 0.6f));
+}
+// A sunburst of stripes turning behind a word card.
+void rays(TFT_eSPI& t, int cx, int cy, uint16_t a, uint16_t b, float rot) {
+    t.fillRect(0, 0, W, H, a);
+    const int r = W + H;
+    for (int i = 0; i < 12; i++) {
+        const float a0 = rot + i * 0.5236f, a1 = a0 + 0.2618f;
+        t.fillTriangle(cx, cy, cx + (int)(cosf(a0) * r), cy + (int)(sinf(a0) * r), cx + (int)(cosf(a1) * r), cy + (int)(sinf(a1) * r), b);
+    }
+}
+// Speed lines going past.
+void speed(TFT_eSPI& t, uint32_t now, int n, int y0, int y1, uint16_t c) {
+    for (int i = 0; i < n; i++) t.fillRect((int)((now * 2 + i * 70) % (uint32_t)(W + 80)) - 80, y0 + (int)(unit(i * 7 + now / 700) * (y1 - y0)), SX(30 + (i % 3) * 14), 2, c);
+}
+// The phone number on its strip, blinking, the operators standing by.
 void phoneBar(TFT_eSPI& t, const Ad& ad, uint32_t now, bool blink) {
-    const int ph = 8 * (TS + 1) + 10, y = H - ph;
+    const int ph = SY(26), y = H - ph;
     bar(t, 0, y, W, ph, rgb(26, 12, 64)); bar(t, 0, y, W, 2, C_YEL);
-    txt(t, 8, y + 6, ad.phone ? ad.phone : "1-800-SQUACHY", blink && ((now / 300) & 1) ? C_WHITE : C_YEL, TS + 1);
-    txtR(t, W - 8, y + 6 + 4 * TS, ((now / 700) & 1) ? "OPERATORS" : "STANDING BY", C_CYAN, TS);
+    const char* num = ad.phone ? ad.phone : "1-800-SQUACHY";
+    const uint16_t c = blink && ((now / 300) & 1) ? C_WHITE : C_YEL;
+    const uint8_t code = sfFit(F_SHOUT, num, W * 62 / 100, 18);
+    ftShadow(t, 8, y + (ph - sfCap(code)) / 2, num, c, rgb(120, 0, 0), code, 1);
+    const char* sb = ((now / 700) & 1) ? "OPERATORS" : "STANDING BY";
+    const uint8_t sc = sf(F_NEWS, 10);
+    ftR(t, W - 8, y + (ph - sfCap(sc)) / 2, sb, C_CYAN, sc);
 }
+// The price, old and struck, then new and dropped in.
+void priceCard(TFT_eSPI& t, const Ad& ad, int x, int y, int w, int h, uint32_t tt, uint32_t now) {
+    char p0[24], p1[24]; piece(ad.a, 0, p0, sizeof p0); piece(ad.a, 1, p1, sizeof p1);
+    bar(t, x, y, w, h, C_INK); t.drawRect(x, y, w, h, C_YEL); bar(t, x, y + h, w, SY(15), C_RED);
+    const uint8_t oc = sfFit(F_NEWS, p0, w / 2, 16);
+    ft(t, x + 6, y + 5, p0, C_MUTE, oc);
+    const float k = prog(tt, 200, 500); if (k > 0) t.drawLine(x + 4, y + 5 + sfCap(oc), x + 4 + (int)((sfW(p0, oc) + 4) * k), y + 3, C_RED), t.drawLine(x + 4, y + 6 + sfCap(oc), x + 4 + (int)((sfW(p0, oc) + 4) * k), y + 4, C_RED);
+    ft(t, x + 6, y + h - SY(11), "PLUS S&H", C_MUTE, sf(F_NEWS, 8));
+    if (tt > 600) {
+        const float d = out3(prog(tt, 600, 900)); const uint8_t nc = sfFit(F_SHOUT, p1, w - 12, 26);
+        ftLoud(t, x + w - 6 - sfW(p1, nc), y + h - 4 - sfCap(nc) - (int)((1 - d) * SY(40)), p1, C_YEL, C_INK, rgb(150, 0, 0), nc, 2);
+    }
+    char cl[28]; snprintf(cl, sizeof cl, "CALL IN THE NEXT 0:%02u", (unsigned)(59 - (now / 1000) % 60));
+    ftC(t, x + w / 2, y + h + (SY(15) - sfCap(sf(F_NEWS, 9))) / 2, cl, C_WHITE, sf(F_NEWS, 9));
+}
+
+// ---- the infomercial ----
 void adInfo(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now, uint32_t e) {
-    char p0[24], p1[24];
-    const int phH = 8 * (TS + 1) + 10;
+    const uint8_t ai = (uint8_t)(&ad - ADS); const AdStyle& st = AD_STYLE[ai];
+    const int phH = SY(26);
     if (e < 3200) {
-        // Before and after.
-        t.fillRect(0, 0, W / 2, H, rgb(58, 58, 68));
-        ribsIn(t, W / 2, W, 0, H, PAL_CAM, now);
-        squachy(t, wear(O_PLAIN), W / 4, H - SY(30), now, 1.3f, false, VP::SAD);
-        if (e > 1200) squachy(t, wear(ad.outfit), W * 3 / 4, H - SY(30), now, 1.3f, true, VP::CHEER);
-        s_greyX0 = 0; s_greyX1 = W / 2;
-        bar(t, W / 4 - SX(32), SY(8), SX(64), 8 * TS + 8, C_INK); txtC(t, W / 4, SY(8) + 4, "BEFORE", C_MUTE, TS);
-        if (e > 1200) { bar(t, W * 3 / 4 - SX(32), SY(8), SX(64), 8 * TS + 8, C_YEL); txtC(t, W * 3 / 4, SY(8) + 4, "AFTER", C_INK, TS); }
-        bar(t, 0, H - SY(26), W, SY(26), C_INK); txtC(t, W / 2, H - SY(26) + (SY(26) - 8 * TS) / 2, ad.b, C_WHITE, TS);
+        // The problem, asked of a grey, sad man; then the answer walks in.
+        t.fillRect(0, 0, W, H, rgb(58, 58, 68));
+        for (int y = 0; y < H; y += 3) t.drawFastHLine(0, y, W, rgb(50, 50, 60));
+        if (e < 1300) {
+            squachy(t, wear(O_PLAIN), W / 2, H - SY(34), now, AD_SC, false, VP::SAD);
+            s_greyX0 = 0; s_greyX1 = W;
+            bar(t, 0, H - SY(30), W, SY(30), C_INK);
+            textBlock(t, F_SHOUT, W / 2, H - SY(27), ad.b, W - 16, 14, C_WHITE, 2);
+            bigC(t, F_NEWS, W / 2, SY(10), "SOUND FAMILIAR?", W - 20, 18, C_MUTE, C_INK, C_BLACK, 1);
+            return;
+        }
+        const float k = out3(prog(e, 1300, 1700));
+        const int split = W / 2 + (int)((1 - k) * W / 2);
+        ribsIn(t, split, W, 0, H, ad.pal, now);
+        squachy(t, wear(O_PLAIN), W / 4, H - SY(36), now, AD_SC, false, VP::SAD);
+        s_greyX0 = 0; s_greyX1 = split;
+        if (k > 0.6f) {
+            squachy(t, wear(ad.outfit), W * 3 / 4 - SX(12), H - SY(36), now, AD_SC, true, VP::CHEER);
+            adProp(t, ai, W - SX(26), H - SY(34), SY(46), now);
+        }
+        bar(t, split - 2, 0, 4, H, C_WHITE);
+        bigC(t, F_SHOUT, W / 4, SY(8), "BEFORE", W / 2 - 10, 18, C_MUTE, C_INK, C_BLACK, 1);
+        if (k > 0.6f) bigC(t, F_SHOUT, W * 3 / 4, SY(8), "AFTER", W / 2 - 10, 18, C_YEL, C_INK, rgb(150, 0, 0), 2);
+        bar(t, 0, H - SY(32), W, SY(32), C_INK);
+        textBlock(t, F_SHOUT, W / 2, H - SY(29), ad.b, W - 16, 12, C_WHITE, 2);
         return;
     }
     if (e < 10000) {
         const uint32_t tt = e - 3200;
         drawBg(t, ad.bg, eng, now, 0, H);
-        squachy(t, wear(ad.outfit), SX(84), H - phH - 2, now, 1.5f, true, VP::POINT);
-        bar(t, 0, 0, W, SY(34), C_INK); bar(t, 0, SY(34), W, 2, C_YEL);
-        const BS nz = bnFit(ad.name, W - 12, BS::MD);
-        bngC(t, W / 2, (SY(34) - bnH(nz)) / 2, ad.name, C_WHITE, nz);
-        const int pyy = SY(92) + (int)(sinf(now / 400.0f) * 3);
-        product(t, ad, SX(236), pyy);
+        // The product, lit, on its drum.
+        const int pcx = SX(232), ptop = SY(122), ph = SY(66) + (int)(sinf(now / 400.0f) * 2);
+        beam(t, pcx - SX(40), 0, pcx, ptop, SX(10), SX(92), tone(st.accent, -0.6f));
+        pedestal(t, pcx, ptop, SX(76), SY(16), rgb(150, 150, 178));
+        adProp(t, ai, pcx, ptop, ph, now);
+        squachy(t, wear(ad.outfit), SX(74), H - phH - SY(4), now, AD_SC * 0.86f, true, VP::POINT);
+        // The name, in the brand's own face.
+        bar(t, 0, 0, W, SY(36), C_INK); bar(t, 0, SY(36), W, 2, st.accent);
+        brandTitle(t, ai, W / 2, SY(6), W - 12, 22, C_WHITE, C_BLACK, tone(st.accent, -0.3f));
         // AS SEEN ON.
-        starburst(t, SX(30), SY(62), SY(26), 12, C_YEL, -(float)now / 1300.0f);
-        txtC(t, SX(30), SY(62) - 12 * TS, "AS SEEN", C_INK, 1); txtC(t, SX(30), SY(62) - 4 * TS, "ON CH", C_INK, 1); txtC(t, SX(30), SY(62) + 4 * TS, "1337", C_INK, 1);
+        starburst(t, SX(290), SY(64), SY(24), 12, C_YEL, -(float)now / 1300.0f);
+        plainC(t, F_NEWS, SX(290), SY(64) - SY(11), "AS SEEN", SX(40), 8, C_INK); plainC(t, F_NEWS, SX(290), SY(64) - SY(1), "ON", SX(40), 8, C_INK);
+        plainC(t, F_SHOUT, SX(290), SY(64) + SY(8), "1337", SX(40), 10, C_RED);
         // A second one flies in.
         if (tt > 3000) {
             const float k = out3(prog(tt, 3000, 3500));
-            product(t, ad, W + SX(40) - (int)(SX(70) * k), pyy + SY(4));
-            if (k > 0.9f) { starburst(t, SX(282), SY(60), SY(24), 10, C_RED, (float)now / 900.0f); txtC(t, SX(282), SY(60) - 4 * TS, "2 FOR 1!", C_WHITE, 1); }
+            adProp(t, ai, W + SX(40) - (int)(SX(58) * k), ptop - SY(6), SY(46), now + 300);
+            if (k > 0.9f) { starburst(t, SX(176), SY(60), SY(22), 10, C_RED, (float)now / 900.0f); bigC(t, F_SHOUT, SX(176), SY(54), "2 FOR 1!", SY(40), 11, C_WHITE, C_INK, C_BLACK, 1); }
         }
         // BUT WAIT.
         if (tt > 600 && tt < 2200) {
             const int jx = tt < 800 ? (int)((hash32(now / 40) % 7) - 3) : 0;
-            const BS z1 = TS > 1 ? BS::LG : BS::MD;
-            bngShadow(t, SX(150) - bnW("BUT WAIT!", z1) / 2 + jx, SY(84), "BUT WAIT!", C_YEL, C_RED, z1, 3);
-            bngShadow(t, SX(150) - bnW("THERE'S MORE!", BS::SM) / 2 + jx, SY(84) + bnH(z1) + 4, "THERE'S MORE!", C_WHITE, C_RED, BS::SM);
+            const int c1 = bigC(t, F_SHOUT, W / 2 + jx, SY(58), "BUT WAIT!", W - 30, 34, C_YEL, C_INK, rgb(200, 0, 0), 4);
+            bigC(t, F_SHOUT, W / 2 + jx, SY(58) + c1 + SY(10), "THERE'S MORE!", W - 40, 18, C_WHITE, C_INK, rgb(200, 0, 0), 2);
         }
-        // The price.
-        if (tt > 2200) {
-            piece(ad.a, 0, p0, sizeof p0); piece(ad.a, 1, p1, sizeof p1);
-            const int bx = SX(150), by = SY(132), bw = W - bx - 4, bh = SY(48);
-            bar(t, bx, by, bw, bh, C_INK);
-            txt(t, bx + 6, by + 4, p0, C_MUTE, TS + 1);
-            const float k = prog(tt, 2400, 2700); bar(t, bx + 4, by + 4 + 4 * (TS + 1), (int)((tw(t, p0, TS + 1) + 4) * k), 2 + TS, C_RED);
-            if (tt > 2800) { const float d = out3(prog(tt, 2800, 3100)); txtR(t, bx + bw - 6, by - SY(24) + (int)(SY(40) * d) - 8 * TS, p1, C_YEL, TS + 1 + (tw(t, p1, TS + 2) < bw / 2 ? 1 : 0)); }
-            txt(t, bx + 6, by + bh - 8 * TS - 3, "PLUS S&H", C_MUTE, TS);
-            char cl[28]; snprintf(cl, sizeof cl, "CALL IN THE NEXT 0:%02u", (unsigned)(59 - (now / 1000) % 60));
-            bar(t, bx, by + bh + 2, bw, 8 * TS + 6, C_RED); txt(t, bx + 6, by + bh + 5, cl, C_WHITE, TS);
-        }
+        if (tt > 2200) priceCard(t, ad, SX(146), SY(146), W - SX(146) - 4, SY(40), tt - 2200, now);
         // The fine print, far too fast to read.
         char fine[140]; snprintf(fine, sizeof fine, "RESULTS NOT TYPICAL. %s SQUACHY IS NOT A DOCTOR. VOID WHERE SIGNALS EXIST.", ad.legal);
         const int fy = H - phH - 10, fw = tw(t, fine, 1);
@@ -2246,59 +2612,79 @@ void adInfo(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
         return;
     }
     if (e < 11500) {
-        // Real customers*.
+        // Real customers*, each with a word to say.
         drawBg(t, Settings::Background::SYNTHWAVE, eng, now, 0, H);
-        const int8_t cast[3] = { O_SHARK, O_PLUMBER, O_YZZERD };
-        for (int i = 0; i < 3; i++) squachy(t, wear(cast[i]), SX(64 + i * 96), H - SY(22), now + i * 200, 1.0f, true, VP::CHEER);
-        bngShadow(t, W / 2 - bnW("REAL CUSTOMERS*", BS::MD) / 2, SY(4), "REAL CUSTOMERS*", C_YEL, C_INK, BS::MD);
+        const int8_t cast[3] = { (int8_t)((ai & 1) ? O_SHARK : O_CAPTAIN), (int8_t)((ai & 2) ? O_PLUMBER : O_WOLF), (int8_t)((ai & 4) ? O_YZZERD : O_PARKA) };
+        for (int i = 0; i < 3; i++) squachy(t, wear(cast[i]), SX(56 + i * 104), H - SY(16), now + i * 200, 2.15f, true, VP::CHEER);
+        bigC(t, F_SHOUT, W / 2, SY(4), "REAL CUSTOMERS*", W - 16, 20, C_YEL, C_INK, rgb(150, 0, 0), 2);
         for (int i = 0; i < 3; i++) {
             if (e < 10100 + i * 300u) continue;
             char q[24]; piece(ad.c, i, q, sizeof q);
-            const int cw = SX(92), x = SX(18) + i * SX(96) - SX(16) + SX(14), y = SY(36);
-            bar(t, x, y, cw, 8 * TS + 10, C_WHITE); txtC(t, x + cw / 2, y + 5, q, C_INK, TS);
+            const int cw = SX(96), x = SX(56 + i * 104) - cw / 2, y = SY(34);
+            const uint8_t code = sf(F_ROUND, 11); char b[24]; snprintf(b, sizeof b, "%s", q); const char* ln[2];
+            const int nl = wrapPx(b, code, cw - 8, ln, 2), bh = nl * sfLine(code) + SY(8);
+            t.fillRoundRect(x, y, cw, bh, 4, C_WHITE); t.fillTriangle(x + cw / 2 - 5, y + bh - 1, x + cw / 2 + 5, y + bh - 1, x + cw / 2, y + bh + 6, C_WHITE);
+            coverText(x, y, cw, bh);
+            for (int k = 0; k < nl; k++) ftC(t, x + cw / 2, y + SY(4) + k * sfLine(code), ln[k], C_INK, code);
         }
-        bar(t, 0, H - SY(16), W, SY(16), C_INK); txtC(t, W / 2, H - SY(16) + (SY(16) - 8) / 2, "*PAID ACTORS. ALL OF THEM SQUACHY.", C_MUTE, 1);
+        bar(t, 0, H - SY(16), W, SY(16), C_INK); plainC(t, F_NEWS, W / 2, H - SY(13), "*PAID ACTORS. ALL OF THEM SQUACHY.", W - 8, 9, C_MUTE);
         return;
     }
     if (e < 13000) {
-        // Theirs, on fire. Ours, glowing.
+        // Theirs: grey, broken, on fire. Ours: glowing.
         drawBg(t, Settings::Background::FIRE, eng, now, 0, H);
-        ribsIn(t, W / 2, W, 0, H, PAL_CAM, now);
-        squachy(t, wear(O_PLAIN), W / 4, H - SY(14), now, 1.2f, false, VP::SAD);
-        const int gl = SY(36) + (int)(sinf(now / 200.0f) * SY(4));
-        t.fillCircle(W * 3 / 4, H - SY(14) - (int)(52 * 1.2f * K), gl, rgb(90, 90, 60));
-        squachy(t, wear(ad.outfit), W * 3 / 4, H - SY(14), now, 1.2f, true, VP::CHEER);
-        bar(t, W / 4 - SX(50), SY(6), SX(100), 8 * TS + 10, C_INK); txtC(t, W / 4, SY(6) + 5, "THEIRS", C_MUTE, TS);
-        bar(t, W * 3 / 4 - SX(50), SY(6), SX(100), 8 * TS + 10, C_YEL); txtC(t, W * 3 / 4, SY(6) + 5, "OURS", C_INK, TS);
-        if (e > 11900) for (int d = -3; d <= 3; d++) { t.drawLine(SX(30) + d, SY(50), SX(130) + d, SY(190), C_RED); t.drawLine(SX(130) + d, SY(50), SX(30) + d, SY(190), C_RED); }
+        ribsIn(t, W / 2, W, 0, H, ad.pal, now);
+        squachy(t, wear(O_PLAIN), W / 4 - SX(10), H - SY(20), now, AD_SC, false, VP::SAD);
+        prop(t, st.prop, W / 2 - SX(22), H - SY(14), SY(40), rgb(110, 110, 110), rgb(80, 80, 80), "CHEAP", F_NEWS, 0);
+        const int gl = SY(34) + (int)(sinf(now / 200.0f) * SY(4));
+        for (int k = 3; k >= 1; k--) t.drawCircle(W * 3 / 4 + SX(40), H - SY(50), gl + k * 3, tone(st.accent, -0.15f * k));
+        squachy(t, wear(ad.outfit), W * 3 / 4 - SX(12), H - SY(20), now, AD_SC, true, VP::CHEER);
+        adProp(t, ai, W - SX(26), H - SY(14), SY(48), now);
+        bigC(t, F_SHOUT, W / 4, SY(8), "THEIRS", W / 2 - 12, 20, C_MUTE, C_INK, C_BLACK, 1);
+        bigC(t, F_SHOUT, W * 3 / 4, SY(8), "OURS", W / 2 - 12, 20, C_YEL, C_INK, rgb(150, 0, 0), 2);
+        if (e > 11900) for (int d = -3; d <= 3; d++) { t.drawLine(SX(20) + d, SY(50), SX(140) + d, SY(200), C_RED); t.drawLine(SX(140) + d, SY(50), SX(20) + d, SY(200), C_RED); }
         return;
     }
-    // The operators, standing by.
+    // The operators, standing by, and the thing itself, turning on a drum.
     ribs(t, 0, H, PAL_PURP, now * 2);
-    txtC(t, W / 2, SY(6), "OPERATORS", C_CYAN, TS + 1);
-    for (int r = 0; r < 3; r++) for (int c = 0; c < 6; c++) {
-        const bool on = unit(r * 9 + c + now / 200) > 0.5f; const int x = SX(40 + c * 42), y = SY(32 + r * 30);
+    bigC(t, F_NEWS, (W - SX(86)) / 2, SY(6), "OPERATORS ARE STANDING BY", W - SX(96), 14, C_CYAN, C_INK, C_BLACK, 1);
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 5; c++) {
+        const bool on = unit(r * 9 + c + now / 200) > 0.5f; const int x = SX(14 + c * 40), y = SY(30 + r * 28);
         bar(t, x, y, SX(32), SY(22), rgb(34, 32, 64)); bar(t, x + SX(4), y + SY(4), SX(8), SY(8), on ? C_RED : rgb(68, 17, 17)); bar(t, x + SX(14), y + SY(6), SX(14), SY(10), rgb(58, 56, 96));
     }
+    pedestal(t, SX(262), SY(112), SX(70), SY(12), rgb(150, 150, 178));
+    adProp(t, ai, SX(262), SY(112), SY(64) + (int)(sinf(now / 250.0f) * 2), now);
     char ord[32]; snprintf(ord, sizeof ord, "ORDERS TODAY: %d", 1300 + (int)(prog(e, 13000, 14200) * 37));
-    txtC(t, W / 2, SY(128), ord, C_YEL, TS + 1);
-    if (e > 13500) { const BS z = BS::LG; bngShadow(t, W / 2 - bnW("ORDER NOW!", z) / 2, SY(150), "ORDER NOW!", C_WHITE, C_RED, z, 3); }
+    plainC(t, F_ARCADE, W / 2, SY(130), ord, W - 16, 8, C_YEL);
+    if (e > 13500) bigC(t, F_SHOUT, W / 2, SY(150), "ORDER NOW!", W - 20, 34, C_WHITE, C_INK, rgb(200, 0, 0), 4);
     phoneBar(t, ad, now, false);
 }
+
+// ---- the glossy product spot ----
 void adSpot(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now, uint32_t e) {
-    // The stage: a glow behind the product.
+    const uint8_t ai = (uint8_t)(&ad - ADS); const AdStyle& st = AD_STYLE[ai];
+    const uint16_t deep = mix565(rgb(4, 6, 20), st.body, 0.22f), glow = mix565(rgb(4, 6, 20), tone(st.body, 0.15f), 0.6f);
+    // The stage: a glow behind the product, a floor that shines.
     auto stage = [&]() {
-        t.fillRect(0, 0, W, H, rgb(5, 10, 42));
-        for (int i = 0; i < 6; i++) t.fillCircle(W / 2, SY(100), SY(200) - i * SY(32), mix565(rgb(5, 10, 42), rgb(29, 79, 209), (i + 1) / 6.0f));
+        t.fillRect(0, 0, W, H, deep);
+        for (int i = 0; i < 6; i++) t.fillCircle(W / 2, SY(96), SY(200) - i * SY(32), mix565(deep, glow, (i + 1) / 6.0f));
+        for (int y = SY(176); y < H; y += 3) t.drawFastHLine(0, y, W, mix565(deep, glow, 0.25f));
     };
-    const int cw = canW(ad.word), chh = (int)(94 * K);
     char f[3][12]; for (int i = 0; i < 3; i++) piece(ad.b, i, f[i], sizeof f[i]);
+    const int heroH = SY(106);
     if (e < 2600) {
+        // The reveal: lights find it, it rises out of the drum.
         stage();
-        const int w = cw + (int)(fabsf(sinf(now / 900.0f)) * 4 * K);
-        t.fillRect(W / 2 - SX(40), SY(112) + chh / 2 + SY(4), SX(80), SY(10), rgb(10, 15, 48)); t.drawFastHLine(W / 2 - SX(40), SY(112) + chh / 2 + SY(4), SX(80), C_CYAN);
-        can(t, W / 2, SY(112), w, chh, ad.pal.b, C_YEL, ad.word); canShine(t, W / 2, SY(112), w, chh, now);
-        adTitle(t, ad.name, W / 2, SY(8), W - 12, C_WHITE, rgb(10, 26, 110));
+        const float k = out3(prog(e, 200, 1600));
+        const float sw = sinf(now / 500.0f);
+        beam(t, SX(30), 0, W / 2 + (int)(sw * SX(14)), SY(160), SX(8), SX(70), mix565(deep, C_WHITE, 0.22f));
+        beam(t, W - SX(30), 0, W / 2 - (int)(sw * SX(14)), SY(160), SX(8), SX(70), mix565(deep, C_WHITE, 0.22f));
+        const int top = SY(170);
+        if (ai % 3 == 1) adProp(t, ai, W / 2, top - (int)((1 - k) * SY(200)) + (k > 0.98f ? 0 : (int)(sinf(k * 12) * 3)), heroH, now);
+        else adProp(t, ai, W / 2, top + (int)((1 - k) * heroH), heroH, now);
+        pedestal(t, W / 2, top, SX(96), SY(22), rgb(110, 110, 140));
+        if (k > 0.95f) { glint(t, W / 2 - SX(26), top - heroH + SY(16), 3 + (int)((now / 90) % 3)); }
+        brandTitle(t, ai, W / 2, SY(8), W - 16, 24, C_WHITE, C_BLACK, tone(st.accent, -0.3f));
         return;
     }
     if (e < 5400) {
@@ -2306,115 +2692,158 @@ void adSpot(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
         const uint32_t c = (e - 2600) / 700;
         if ((c & 1) == 0) {
             drawBg(t, ad.bg, eng, now * 3, 0, H);
-            squachy(t, wear(ad.outfit), SX(120) + (int)((e % 700) / 5), H - SY(12), now, 1.4f, true, VP::DANCE);
-            for (int i = 0; i < 12; i++) bar(t, (int)((now * 2 + i * 70) % (uint32_t)(W + 80)) - 80, (int)(unit(i + c * 13) * H), SX(50), 2, C_WHITE);
+            speed(t, now, 12, 0, H, C_WHITE);
+            const int sx = (c == 0 ? SX(110) : SX(210)) + (int)((e % 700) / 6);
+            squachy(t, wear(ad.outfit), sx, H - SY(18), now, AD_SC, true, VP::DANCE);
+            adProp(t, ai, sx + (c == 0 ? SX(96) : -SX(96)), H - SY(14), SY(64), now);
         } else {
-            t.fillRect(0, 0, W, H, rgb(10, 26, 110));
+            rays(t, W / 2, H / 2, st.accent, tone(st.accent, -0.25f), (float)now / 1800.0f);
             char wd[20]; piece(ad.a, c == 1 ? 0 : 1, wd, sizeof wd);
-            const BS z = bnFit(wd, W - 20, BS::LG);
-            bngShadow(t, W / 2 - bnW(wd, z) / 2, H / 2 - bnH(z) / 2, wd, C_WHITE, C_INK, z, 3);
+            const uint8_t code = sfFit(st.face, wd, W - 24, 52);
+            const int z = (int)((e % 700) / 60);
+            ftLoud(t, W / 2 - sfW(wd, code) / 2 - z / 2, H / 2 - sfCap(code) / 2, wd, C_WHITE, C_BLACK, tone(st.body, -0.3f), code, 4);
         }
         return;
     }
     if (e < 9000) {
-        // The pack shot.
+        // The pack shot: it, big, on the left; the words on the right.
         stage();
-        const int cx = SX(80), cy = SY(110);
-        t.fillRect(cx - SX(40), cy + chh / 2 + SY(4), SX(80), SY(10), rgb(10, 15, 48));
-        can(t, cx, cy, cw, chh, ad.pal.b, C_YEL, ad.word); canShine(t, cx, cy, cw, chh, now);
-        const int rx = SX(146), rw = W - rx - 6, rcx = rx + rw / 2;
-        adTitle(t, ad.name, rcx, SY(30), rw, C_WHITE, rgb(10, 26, 110));
-        char tg[80]; snprintf(tg, sizeof tg, "%s", ad.tag); const char* ln[3]; const int n = wrapLines(tg, rw / (6 * TS), ln, 3);
-        for (int i = 0; i < n; i++) txtC(t, rcx, SY(96) + i * (8 * TS + 3), ln[i], C_CYAN, TS);
+        const int cx = SX(86), top = SY(176);
+        beam(t, cx, 0, cx, top, SX(10), SX(100), mix565(deep, C_WHITE, 0.18f));
+        pedestal(t, cx, top, SX(100), SY(18), rgb(110, 110, 140));
+        adProp(t, ai, cx, top, SY(120), now);
+        const int rx = SX(170), rw = W - rx - 8, rcx = rx + rw / 2;
+        brandTitle(t, ai, rcx, SY(30), rw, 22, C_WHITE, C_BLACK, tone(st.accent, -0.3f));
+        textBlock(t, F_NEWS, rcx, SY(96), ad.tag, rw, 11, C_CYAN, 3);
         const uint32_t n3 = (e - 5400) / 350;
-        for (uint32_t i = 0; i < 3 && i < n3; i++) note(t, rcx - SX(30) + (int)i * SX(24), SY(140) - (int)i * SY(6), i == 0 ? C_PINK : i == 1 ? C_CYAN : C_YEL);
-        if (n3 >= 3) { const float s = (now % 600) / 600.0f; starburst(t, rcx + SX(50), SY(140), (int)(SY(6) + s * SY(10)), 4, C_WHITE, s); }
-        if (n3 >= 4) txtC(t, rcx, SY(172), ad.c, C_WHITE, 1);
-        bar(t, 0, H - SY(16), W, SY(16), C_INK); txtC(t, W / 2, H - SY(16) + (SY(16) - 8) / 2, ad.legal, C_MUTE, 1);
+        for (uint32_t i = 0; i < 3 && i < n3; i++) note(t, rcx - SX(30) + (int)i * SX(24), SY(146) - (int)i * SY(6), i == 0 ? C_PINK : i == 1 ? C_CYAN : C_YEL);
+        if (n3 >= 3) { const float s = (now % 600) / 600.0f; starburst(t, rcx + SX(50), SY(146), (int)(SY(6) + s * SY(10)), 4, C_WHITE, s); }
+        if (n3 >= 4) textBlock(t, F_SCRIPT, rcx, SY(158), ad.c, rw, 14, C_WHITE, 2);
+        bar(t, 0, H - SY(16), W, SY(16), C_INK); plainC(t, F_NEWS, W / 2, H - SY(13), ad.legal, W - 8, 9, C_MUTE);
         return;
     }
     if (e < 10500) {
-        // Slow motion: it falls, turning, drops flying off it.
+        // Slow motion: it falls, drops flying off it, the light following.
         stage();
-        const float k = prog(e, 9000, 10500); const int y = -SY(60) + (int)(SY(230) * k), x = W / 2 + (int)(sinf(k * 6) * SX(10));
-        can(t, x, y, cw, chh, ad.pal.b, C_YEL, ad.word);
-        for (int i = 0; i < 14; i++) { const float a = unit(i) * 6.28f, d = SY(20) + k * SY(80) * unit(i + 3); bar(t, x + (int)(cosf(a) * d), y + (int)(sinf(a) * d), 2 + TS, 2 + TS, (i & 1) ? rgb(124, 196, 255) : rgb(199, 230, 255)); }
-        bar(t, SX(8), SY(8), tw(t, "SLOW-MO", TS) + 10, 8 * TS + 6, C_INK); txt(t, SX(8) + 5, SY(8) + 3, "SLOW-MO", C_WHITE, TS);
+        const float k = prog(e, 9000, 10500); const int by = SY(40) + (int)(SY(160) * k), x = W / 2 + (int)(sinf(k * 6) * SX(10));
+        adProp(t, ai, x, by, SY(96), now / 4);
+        for (int i = 0; i < 18; i++) {
+            const float a = unit(i) * 6.28f, d = SY(30) + k * SY(90) * unit(i + 3);
+            const int px = x + (int)(cosf(a) * d), py = by - SY(48) + (int)(sinf(a) * d);
+            if (st.prop == PR_CAN || st.prop == PR_PERFUME || st.prop == PR_PILLS) { t.fillRect(px, py, 2 + TS, 3 + TS, rgb(199, 230, 255)); t.drawPixel(px, py, C_WHITE); }
+            else glint(t, px, py, 1 + (i % 3), i & 1 ? st.accent : C_WHITE);
+        }
+        const uint8_t sc = sf(F_NEWS, 12);
+        bar(t, SX(8), SY(8), sfW("SLOW-MO", sc) + 12, sfCap(sc) + 8, C_INK); ft(t, SX(8) + 6, SY(8) + 4, "SLOW-MO", C_WHITE, sc);
         return;
     }
     if (e < 11800) {
-        // The grab: he tears past, and the can goes with him.
+        // The grab: he tears past, and it goes with him.
         stage();
-        t.fillRect(W / 2 - SX(40), SY(112) + chh / 2 + SY(4), SX(80), SY(10), rgb(10, 15, 48)); t.drawFastHLine(W / 2 - SX(40), SY(112) + chh / 2 + SY(4), SX(80), C_CYAN);
-        if (e < 10950) can(t, W / 2, SY(112), cw, chh, ad.pal.b, C_YEL, ad.word);
-        else { const float k = prog(e, 10950, 11500); t.fillCircle(W / 2, SY(140), SY(6) + (int)(SY(20) * k), mix565(C_WHITE, rgb(29, 79, 209), k)); if (e > 11300) bngShadow(t, W / 2 - bnW("?!", BS::LG) / 2, SY(70), "?!", C_YEL, C_INK, BS::LG); }
+        const int top = SY(170);
+        pedestal(t, W / 2, top, SX(96), SY(22), rgb(110, 110, 140));
+        if (e < 10950) adProp(t, ai, W / 2, top, heroH, now);
+        else {
+            const float k = prog(e, 10950, 11500);
+            for (int r = 0; r < 4; r++) t.drawCircle(W / 2, top - heroH / 2, SY(6) + (int)(SY(36) * k) + r * 3, mix565(C_WHITE, glow, k));
+            if (e > 11300) bigC(t, F_SHOUT, W / 2, SY(60), "?!", W, 48, C_YEL, C_INK, rgb(150, 0, 0), 3);
+        }
         const float k = prog(e, 10700, 11200);
-        if (k > 0 && k < 1) squachy(t, wear(ad.outfit), -SX(60) + (int)((W + SX(120)) * k), H - SY(20), now, 1.4f, true, VP::DANCE);
-        for (int i = 0; i < 10; i++) bar(t, (int)((now * 3 / 2 + i * 60) % (uint32_t)(W + 80)) - 80, SY(60) + (int)(unit(i) * SY(120)), SX(40), 2, C_WHITE);
+        if (k > 0 && k < 1) { squachy(t, wear(ad.outfit), -SX(80) + (int)((W + SX(160)) * k), H - SY(16), now, AD_SC, true, VP::DANCE); speed(t, now, 10, SY(60), SY(190), C_WHITE); }
         return;
     }
-    // The family.
+    // The family: three of them, rising, one each.
     stage();
-    const uint16_t fc[3] = { ad.pal.b, rgb(225, 29, 72), rgb(22, 163, 74) };
-    int fw = 0; for (int i = 0; i < 3; i++) { const int w = canW(f[i]); if (w > fw) fw = w; }
-    for (int i = 0; i < 3; i++) { const float k = out3(prog(e, 11800 + i * 200, 12200 + i * 200)); can(t, W / 2 + (i - 1) * (fw + SX(14)), SY(104) + (int)((1 - k) * SY(160)), fw, chh, fc[i], i == 0 ? C_YEL : C_WHITE, f[i]); }
-    starburst(t, W - SX(40), SY(30), SY(24), 12, C_RED, (float)now / 700.0f); txtC(t, W - SX(40), SY(30) - 4 * TS, "NEW!", C_WHITE, TS);
-    adTitle(t, ad.name, W / 2, SY(176), W - 12, C_WHITE, rgb(10, 26, 110));
-    txtC(t, W / 2, H - 8 * TS - 6, "NOW IN THREE FLAVOURS.", C_CYAN, TS);
+    const uint16_t fc[3] = { st.body, rgb(225, 29, 72), rgb(22, 163, 74) };
+    const int hh = SY(84), pw = propW(st.prop, hh), gap = (W - 3 * pw) / 4 > 4 ? (W - 3 * pw) / 4 : 4;
+    const int fh = pw * 3 + gap * 2 > W - 8 ? hh * (W - 8 - gap * 2) / (pw * 3) : hh;
+    const int pw2 = propW(st.prop, fh);
+    for (int i = 0; i < 3; i++) {
+        const float k = out3(prog(e, 11800 + i * 200, 12200 + i * 200));
+        const int cx = W / 2 + (i - 1) * (pw2 + gap), by = SY(156) + (int)((1 - k) * SY(170));
+        floorShadow(t, cx, SY(156), pw2 * 6 / 10);
+        prop(t, st.prop, cx, by, fh, fc[i], st.accent, f[i], st.face, now + i * 400);
+    }
+    starburst(t, W - SX(36), SY(30), SY(24), 12, C_RED, (float)now / 700.0f);
+    bigC(t, F_SHOUT, W - SX(36), SY(30) - SY(7), "NEW!", SY(40), 13, C_WHITE, C_INK, C_BLACK, 1);
+    brandTitle(t, ai, W / 2, SY(166), W - 16, 18, C_WHITE, C_BLACK, tone(st.accent, -0.3f));
+    plainC(t, F_NEWS, W / 2, H - SY(16), "NOW IN THREE FLAVOURS.", W - 16, 11, C_CYAN);
 }
+
+// ---- the late-night local ad ----
 void adLocal(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now, uint32_t e) {
+    const uint8_t ai = (uint8_t)(&ad - ADS); const AdStyle& st = AD_STYLE[ai];
     const int8_t owner = ad.outfit == O_CAPTAIN ? O_TALL : O_CAPTAIN;
     char s1[28], s2[32], s3[24]; piece(ad.c, 0, s1, sizeof s1); piece(ad.c, 1, s2, sizeof s2); piece(ad.c, 2, s3, sizeof s3);
-    const int cbH = 8 * (TS + 1) + 10;
-    auto comeOnDown = [&](uint32_t n) { bar(t, 0, H - cbH, W, cbH, C_RED); txtC(t, W / 2, H - cbH + 5, ((n / 250) & 1) ? "COME ON DOWN!!!" : "COME ON DOWN!", C_WHITE, TS + 1); };
+    const int cbH = SY(26);
+    auto comeOnDown = [&](uint32_t n) {
+        bar(t, 0, H - cbH, W, cbH, C_RED); bar(t, 0, H - cbH, W, 2, C_YEL);
+        bigC(t, F_BLOCK, W / 2, H - cbH + SY(5), ((n / 250) & 1) ? "COME ON DOWN!!!" : "COME ON DOWN!", W - 16, 15, C_WHITE, C_BLACK, rgb(120, 0, 0), 1);
+    };
     // The end card, behind the star wipe.
     auto endCard = [&]() {
         drawBg(t, ad.bg, eng, now, 0, H);
-        squachy(t, wear(ad.outfit), SX(72), H - SY(14), now, 1.3f, false, VP::CHEER);
-        const int rx = SX(140), rw = W - rx - 6, rcx = rx + rw / 2;
-        adTitle(t, ad.name, rcx, SY(24), rw, C_WHITE, rgb(0, 49, 74));
-        char tg[80]; snprintf(tg, sizeof tg, "%s", ad.tag); const char* ln[3]; const int n = wrapLines(tg, rw / (6 * TS), ln, 3);
-        for (int i = 0; i < n; i++) txtC(t, rcx, SY(90) + i * (8 * TS + 3), ln[i], C_WHITE, TS);
-        bar(t, rx, SY(150), rw, 8 * (TS + 1) + 10, C_INK); txtC(t, rcx, SY(150) + 5, ad.phone, C_YEL, TS + 1);
+        squachy(t, wear(ad.outfit), SX(70), H - SY(22), now, AD_SC * 0.92f, false, VP::CHEER);
+        adProp(t, ai, SX(140), H - SY(10), SY(44), now);
+        const int rx = SX(168), rw = W - rx - 6, rcx = rx + rw / 2;
+        brandTitle(t, ai, rcx, SY(18), rw, 20, C_WHITE, C_BLACK, rgb(0, 49, 74));
+        textBlock(t, F_NEWS, rcx, SY(88), ad.tag, rw, 11, C_WHITE, 3);
+        bar(t, rx, SY(150), rw, SY(30), C_INK); t.drawRect(rx, SY(150), rw, SY(30), C_YEL);
+        bigC(t, F_SHOUT, rcx, SY(155), ad.phone, rw - 8, 18, C_YEL, C_INK, rgb(150, 0, 0), 1);
     };
     if (e < 4200) {
-        // The real customer*, in an office, talking to camera.
+        // The real customer*, in an office, talking to camera, his purchase on the shelf.
         for (int y = 0; y < H; y++) t.drawFastHLine(0, y, W, mix565(rgb(59, 74, 110), rgb(27, 34, 54), (float)y / H));
-        t.fillRect(SX(200), SY(30), SX(90), SY(70), rgb(75, 90, 128)); t.fillRect(SX(204), SY(34), SX(82), SY(62), rgb(122, 164, 214));
-        t.drawFastVLine(SX(245), SY(34), SY(62), rgb(75, 90, 128));
-        squachy(t, wear(ad.outfit), SX(110), H - SY(24), now, 1.45f, true, VP::NONE);
-        const int ly = H - SY(66);
-        bar(t, 0, ly, SX(150), SY(36), C_INK); bar(t, 0, ly, 4, SY(36), rgb(45, 108, 223));
-        bng(t, 10, ly + 2, ad.word, C_WHITE, TS > 1 ? BS::MD : BS::SM); txt(t, 10, ly + SY(36) - 8 * TS - 3, "REAL CUSTOMER*", C_YEL, TS);
+        t.fillRect(SX(188), SY(86), SX(124), SY(5), rgb(120, 84, 50)); t.drawFastHLine(SX(188), SY(86), SX(124), rgb(170, 124, 80));
+        adProp(t, ai, SX(250), SY(86), SY(54), now);
+        t.fillRect(SX(20), SY(20), SX(40), SY(52), rgb(80, 60, 40)); t.fillRect(SX(23), SY(23), SX(34), SY(46), rgb(160, 200, 160)); // a certificate on the wall
+        squachy(t, wear(ad.outfit), SX(86), H - SY(20), now, AD_SC, true, VP::NONE);
+        const int ly = SY(188), lx = SX(176), lwid = W - lx - 4;
+        bar(t, lx, ly, lwid, SY(34), C_INK); bar(t, lx, ly, 4, SY(34), rgb(45, 108, 223));
+        const uint8_t nc = sfFit(F_BLOCK, ad.word, lwid - 16, 15);
+        ft(t, lx + 10, ly + SY(3), ad.word, C_WHITE, nc);
+        ft(t, lx + 10, ly + SY(34) - SY(12), "REAL CUSTOMER*", C_YEL, sf(F_NEWS, 10));
         // Five stars, one by one.
-        for (int i = 0; i < 5; i++) { const bool lit = e > 600u + i * 250u; starburst(t, SX(196 + i * 24), SY(116), SY(10), 5, lit ? C_YEL : rgb(60, 60, 80), -1.5708f); }
+        for (int i = 0; i < 5; i++) { const bool lit = e > 600u + i * 250u; starburst(t, SX(200 + i * 24), SY(108), SY(10), 5, lit ? C_YEL : rgb(60, 60, 80), -1.5708f); }
         // His quote, typed out.
         if (e > 1900) {
-            const size_t len = strlen(ad.a); size_t n = (e - 1900) / 45; if (n > len) n = len;
-            char q[64]; snprintf(q, sizeof q, "\"%.*s%s", (int)n, ad.a, n == len ? "\"" : "");
-            const char* ln[3]; const int nl = wrapLines(q, (SX(130) - 10) / (6 * TS), ln, 3);
-            bar(t, SX(180), SY(132), SX(134), nl * (8 * TS + 3) + 10, C_WHITE);
-            for (int i = 0; i < nl; i++) txt(t, SX(180) + 5, SY(132) + 5 + i * (8 * TS + 3), ln[i], C_INK, TS);
+            // Wrapped whole first, then typed through, so words never jump lines.
+            const uint8_t code = sf(F_ROUND, 10); const char* ln[3]; char b[72]; snprintf(b, sizeof b, "\"%s\"", ad.a);
+            const int bw = SX(138), nl = wrapPx(b, code, bw - 16, ln, 3);
+            size_t left = (e - 1900) / 45 + 1;
+            t.fillRoundRect(SX(176), SY(122), bw, nl * sfLine(code) + 10, 4, C_WHITE); coverText(SX(176), SY(122), bw, nl * sfLine(code) + 10);
+            for (int i = 0; i < nl && left; i++) {
+                char part[64]; const size_t L = strlen(ln[i]), k = left < L ? left : L; snprintf(part, sizeof part, "%.*s", (int)k, ln[i]); left -= k;
+                ft(t, SX(176) + 7, SY(122) + 5 + i * sfLine(code), part, C_INK, code);
+            }
         }
-        char ft[64]; snprintf(ft, sizeof ft, "%s", ad.b); for (char* p = ft; *p; p++) if (*p == '|') *p = ' ';
-        bar(t, 0, H - SY(16), W, SY(16), C_INK); txtC(t, W / 2, H - SY(16) + (SY(16) - 8) / 2, ft, C_MUTE, 1);
+        char ft2[64]; snprintf(ft2, sizeof ft2, "%s", ad.b); for (char* p = ft2; *p; p++) if (*p == '|') *p = ' ';
+        bar(t, 0, H - SY(16), W, SY(16), C_INK); plainC(t, F_NEWS, W / 2, H - SY(13), ft2, W - 8, 9, C_MUTE);
         return;
     }
     if (e < 6800) {
         // The owner bursts in, shouting, his cheap green screen showing.
         ribs(t, 0, H, { rgb(255, 210, 63), rgb(255, 176, 32) }, now * 3);
-        const int x = SX(90) + (int)(sinf(now / 90.0f) * 3), feet = H - cbH - 2;
+        const int x = SX(84) + (int)(sinf(now / 90.0f) * 3), feet = H - cbH - 2;
         const int jit = (int)(hash32(now / 80) % 3);
-        t.fillRoundRect(x - SX(46) - jit, feet - (int)(118 * K), SX(92) + 2 * jit, (int)(118 * K), 10, rgb(45, 255, 106));
-        squachy(t, wear(owner), x, feet, now, 1.5f, true, VP::HANDS_UP);
+        const int gx = x - SX(70) - jit, gw = SX(140) + 2 * jit, gh = (int)(186 * K), gy = feet - gh;
+        // It starts as a bare green screen. Then someone finds the button.
+        const uint32_t keyAt = 5000, glitchEnd = 5180;
+        if (e < keyAt) t.fillRoundRect(gx, gy, gw, gh, 10, rgb(45, 255, 106));
+        else if (e < glitchEnd) {
+            for (int yy = gy; yy < gy + gh; yy += SY(6)) {
+                const int sh = (int)(hash32(yy * 7 + now / 40) % (uint32_t)SX(30)) - SX(15);
+                t.fillRect(gx + sh, yy, gw, SY(6), (hash32(yy + now / 30) & 1) ? rgb(45, 255, 106) : rgb(255, 0, 200));
+            }
+        } else greenScreenDeal(t, ai, gx, gy, gw, gh, now, e - glitchEnd);
+        squachy(t, wear(owner), x, feet - SY(6), now, AD_SC, true, VP::HANDS_UP);
+        if (e >= glitchEnd) t.drawRoundRect(gx, gy, gw, gh, 10, rgb(45, 255, 106));   // the key never quite takes
         const bool fl = (now / 250) & 1;
-        starburst(t, SX(238), SY(64), SY(52), 14, fl ? C_RED : C_WHITE, (float)now / 500.0f);
-        char a1[16], a2[16]; snprintf(a1, sizeof a1, "%s", s1); char* sp = strchr(a1, ' '); a2[0] = 0; if (sp) { *sp = 0; snprintf(a2, sizeof a2, "%s", sp + 1); }
-        bngC(t, SX(238), SY(64) - bnH(BS::SM) - 1, a1, fl ? C_WHITE : C_RED, BS::SM); bngC(t, SX(238), SY(64) + 1, a2, fl ? C_YEL : C_INK, BS::SM);
+        starburst(t, SX(236), SY(62), SY(54), 14, fl ? C_RED : C_WHITE, (float)now / 500.0f);
+        textBlock(t, F_BLOCK, SX(236), SY(46), s1, SX(84), 15, fl ? C_WHITE : C_RED, 2);
         if (e > 5300) {
-            starburst(t, SX(236), SY(160), SY(46), 12, rgb(45, 108, 223), -(float)now / 600.0f);
-            char b[32]; snprintf(b, sizeof b, "%s", s2); const char* ln[2]; const int n = wrapLines(b, 12, ln, 2);
-            for (int i = 0; i < n; i++) txtC(t, SX(236), SY(160) - n * (4 * TS + 2) + i * (8 * TS + 4), ln[i], C_WHITE, TS);
+            starburst(t, SX(234), SY(160), SY(48), 12, rgb(45, 108, 223), -(float)now / 600.0f);
+            textBlock(t, F_BLOCK, SX(234), SY(146), s2, SX(76), 11, C_WHITE, 2);
         }
         comeOnDown(now);
         return;
@@ -2427,55 +2856,59 @@ void adLocal(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now
     if (e < 10500) {
         // The price board, every line flapping over.
         ribs(t, 0, H, { rgb(255, 210, 63), rgb(255, 176, 32) }, now * 2);
-        squachy(t, wear(owner), SX(66), H - cbH - 2, now, 1.4f, true, VP::POINT);
-        const int bx = SX(140), by = SY(24), bw = W - bx - 8, bh = SY(150);
+        squachy(t, wear(owner), SX(62), H - cbH - SY(6), now, AD_SC * 0.92f, true, VP::POINT);
+        const int bx = SX(126), by = SY(18), bw = W - bx - 8, bh = SY(160);
         bar(t, bx, by, bw, bh, rgb(17, 17, 17)); t.drawRect(bx, by, bw, bh, rgb(150, 150, 150));
         const char* L[3] = { "$0 DOWN", "$0 A MONTH", s3 };
         int longest = 0; for (int r = 0; r < 3; r++) { const int n = (int)strlen(L[r]); if (n > longest) longest = n; }
-        const uint8_t fs = (6 * (TS + 1) + 4) * longest <= bw - 12 ? TS + 1 : TS;
-        const int cellW = 6 * fs + 4, cells = (bw - 12) / cellW, cellH = 8 * fs + 10;
+        const int cells = longest < 10 ? 10 : longest > 14 ? 14 : longest, cellW = (bw - 12) / cells, cellH = SY(36);
+        const uint8_t code = sfFit(F_NEWS, "W", cellW - 4, (int)(cellH * 6 / 10 / K));
         for (int r = 0; r < 3; r++) {
             const int flip = (int)(prog(e, 9100 + r * 300, 9700 + r * 300) * 6);
             for (int c = 0; c < cells; c++) {
-                const int x = bx + 6 + c * cellW, y = by + SY(14) + r * (cellH + SY(14));
+                const int x = bx + 6 + c * cellW, y = by + SY(12) + r * (cellH + SY(14));
                 bar(t, x, y, cellW - 2, cellH, rgb(38, 38, 46)); t.drawFastHLine(x, y + cellH / 2, cellW - 2, C_BLACK);
                 char ch[2] = { flip >= 6 ? (c < (int)strlen(L[r]) ? L[r][c] : ' ') : "0123456789$AB"[(c + flip * 3 + r) % 13], 0 };
-                if (ch[0] != ' ') txt(t, x + (cellW - 2 - 6 * fs) / 2, y + 5, ch, C_WHITE, fs);
+                if (ch[0] != ' ') ftC(t, x + (cellW - 2) / 2, y + (cellH - sfCap(code)) / 2, ch, flip >= 6 && r == 2 ? C_YEL : C_WHITE, code);
             }
         }
         comeOnDown(now);
         return;
     }
     if (e < 11800) {
-        // Home-made WordArt: a rainbow, a hard shadow, a wobble.
+        // Home-made WordArt: a rainbow, a deep shadow, a wobble.
         ribs(t, 0, H, { rgb(45, 108, 223), rgb(255, 63, 176) }, now * 4);
-        const uint16_t rainbow[5] = { rgb(255, 59, 59), rgb(255, 210, 63), rgb(92, 255, 122), rgb(56, 232, 255), rgb(196, 92, 255) };
+        static const uint16_t rainbow[5] = { rgb(255, 59, 59), rgb(255, 210, 63), rgb(92, 255, 122), rgb(56, 232, 255), rgb(196, 92, 255) };
         const char* words[2] = { "AS LOW AS", "FREE!" };
         for (int wi = 0; wi < 2; wi++) {
-            const char* s = words[wi]; const BS z = BS::LG; const int ww = bnW(s, z);
-            int x = W / 2 - ww / 2; const int y0 = SY(36) + wi * (bnH(z) + SY(14));
+            const char* s = words[wi]; const uint8_t code = sfFit(F_BLOCK, s, W - 20, wi ? 44 : 28); const int ww = sfW(s, code);
+            int x = W / 2 - ww / 2; const int y0 = wi ? SY(80) : SY(24);
             for (int i = 0; s[i]; i++) {
                 char ch[2] = { s[i], 0 }; const int dy = (int)(sinf(now / 180.0f + i * 0.7f) * 4);
-                bngShadow(t, x, y0 + dy, ch, rainbow[(i + wi) % 5], C_BLACK, z, 3);
-                x += bnW(ch, z);
+                ftLoud(t, x, y0 + dy, ch, rainbow[(i + wi) % 5], C_BLACK, C_BLACK, code, 4);
+                x += sfW(ch, code);
             }
         }
-        bar(t, 0, SY(160), W, SY(40), C_INK);
-        txtC(t, W / 2, SY(164), "1337 SIGNAL BLVD", C_YEL, TS + 1);
-        txtC(t, W / 2, SY(164) + 8 * (TS + 1) + 4, "NEXT TO THE TOWER", C_WHITE, TS);
+        bar(t, 0, SY(160), W, SY(42), C_INK);
+        plainC(t, F_SHOUT, W / 2, SY(164), "1337 SIGNAL BLVD", W - 16, 15, C_YEL);
+        plainC(t, F_NEWS, W / 2, SY(186), "NEXT TO THE TOWER", W - 16, 11, C_WHITE);
         return;
     }
-    // The tube man on the lot, flags, and the number bouncing.
+    // The tube man on the lot, flags, the thing for sale, and the number bouncing.
     for (int y = 0; y < SY(150); y++) t.drawFastHLine(0, y, W, mix565(rgb(125, 211, 252), rgb(186, 230, 253), (float)y / SY(150)));
     t.fillRect(0, SY(150), W, H - SY(150), rgb(107, 114, 128));
-    for (int i = 0; i < 8; i++) { const int x = SX(10 + i * 42); t.fillRect(x, SY(18), 2, SY(30), rgb(68, 68, 68)); t.fillRect(x + 2, SY(18) + (int)(sinf(now / 200.0f + i) * 2), SX(14), SY(9), (i & 1) ? C_RED : C_YEL); }
+    for (int x = 0; x < W; x += SX(40)) t.fillRect(x, SY(196), SX(20), 2, C_WHITE);
+    for (int i = 0; i < 8; i++) { const int x = SX(10 + i * 42); t.fillRect(x, SY(14), 2, SY(30), rgb(68, 68, 68)); t.fillRect(x + 2, SY(14) + (int)(sinf(now / 200.0f + i) * 2), SX(14), SY(9), (i & 1) ? C_RED : C_YEL); }
     const int sway = (int)(sinf(now / 140.0f) * SX(14));
-    squachy(t, wear(O_PLAIN), W / 2 + sway, SY(210), now, 1.4f, true, VP::DANCE);
-    t.fillRect(W / 2 - SX(20), SY(206), SX(40), SY(18), rgb(51, 51, 51));
-    const char* num = ad.phone; const BS z = TS > 1 ? BS::LG : BS::MD;
-    int x = W / 2 - bnW(num, z) / 2;
-    for (int i = 0; num[i]; i++) { char ch[2] = { num[i], 0 }; const int b = (int)(fmaxf(0, sinf(now / 120.0f - i * 0.6f)) * 10); bngShadow(t, x, SY(156) - b, ch, C_YEL, C_INK, z); x += bnW(ch, z); }
-    adTitle(t, ad.name, W / 2, SY(56), W - 12, C_WHITE, rgb(0, 49, 74));
+    squachy(t, wear(O_PLAIN), SX(74) + sway, SY(212), now, AD_SC * 0.92f, true, VP::DANCE);
+    t.fillRect(SX(74) - SX(24), SY(206), SX(48), SY(20), rgb(51, 51, 51));
+    adProp(t, ai, SX(250), SY(200), SY(60), now);
+    starburst(t, SX(250), SY(124), SY(18), 10, C_YEL, (float)now / 600.0f); plainC(t, F_BLOCK, SX(250), SY(119), "SALE", SY(30), 10, C_RED);
+    const char* num = ad.phone; const int rcx = SX(214), rw = W - SX(150);
+    const uint8_t code = sfFit(F_SHOUT, num, rw, 30);
+    int x = rcx - sfW(num, code) / 2;
+    for (int i = 0; num[i]; i++) { char ch[2] = { num[i], 0 }; const int b = (int)(fmaxf(0, sinf(now / 120.0f - i * 0.6f)) * 10); ftLoud(t, x, SY(96) - b, ch, C_YEL, C_INK, rgb(150, 0, 0), code, 2); x += sfW(ch, code); }
+    brandTitle(t, ai, rcx, SY(50), rw, 22, C_WHITE, C_BLACK, rgb(0, 49, 74));
 }
 void adStamp(TFT_eSPI& t, uint32_t now, uint32_t segT, uint32_t ms, uint8_t ad);
 void adSecret(TFT_eSPI& t, uint32_t now, uint32_t e);
@@ -2483,23 +2916,38 @@ void segAd(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT)
     const uint8_t a = s_run[s_idx].arg;
     if (a >= ADS_N) { adSecret(t, now, segT); return; }
     const Ad& ad = ADS[a];
-    if (ad.fmt == F_INFO) adInfo(t, eng, ad, now, segT);
-    else if (ad.fmt == F_SPOT) adSpot(t, eng, ad, now, segT);
-    else adLocal(t, eng, ad, now, segT);
+    const uint32_t e = adWarp(ad.fmt, segT);
+    if (ad.fmt == F_INFO) adInfo(t, eng, ad, now, e);
+    else if (ad.fmt == F_SPOT) adSpot(t, eng, ad, now, e);
+    else adLocal(t, eng, ad, now, e);
     adStamp(t, now, segT, s_run[s_idx].ms, a);
 }
 void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    ribs(t, 0, H - STRIP_H, deskPal(), now);
+    // Outside, live: snow on a quiet night, stars on an ordinary one, and the
+    // whole sky on fire when the air is packed.
+    int busy = s_facts.inRange;
+#if defined(SQW_AD_LAB)
+    if (const char* f = getenv("SQUACHSIM_WXBUSY")) busy = atoi(f);   // the emulator's quiet and busy nights
+#endif
+    const Settings::Background sky = busy <= 4 ? Settings::Background::SNOWFALL : busy >= 15 ? Settings::Background::FIRE : Settings::Background::STARFIELD;
+    if (sky == Settings::Background::FIRE) {
+        // the flames stand above the name strap, where you can see them
+        drawBg(t, sky, eng, now, 0, H - LOW_Y);
+        t.fillRect(0, H - LOW_Y, W, LOW_Y - STRIP_H, rgb(60, 8, 0));
+    } else drawBg(t, sky, eng, now, 0, H - STRIP_H);
     uint8_t slot = 0; const Line* l = said(BANK(L_WX), 6, segT, 200, slot);
     const int wx = W * 146 / 320 / 2;
-    squachy(t, CAST_WX, wx, H - ANCHOR_FEET, now, 1.6f, l != nullptr, l ? VP::POINT : VP::NONE);
+    squachy(t, CAST_WX, wx, H - ANCHOR_FEET, now, 1.5f, l != nullptr, l ? VP::POINT : VP::NONE);
     const int x = W * 146 / 320, y = 30, w = W - x - 6, h = H * 118 / 240;
     bar(t, x - 4, y - 4, w + 8, h + 8, C_LINE); bar(t, x, y, w, h, C_INK);
-    bar(t, x, y, w, 8 + 6 * TS, C_CYAN); txt(t, x + 4, y + 3, "SIGNAL WEATHER", C_INK, TS);
-    txt(t, x + 4, y + 12 + 6 * TS, "WIFI BY CHANNEL", C_MUTE, TS);
+    const uint8_t hc = sf(F_ROUND, 12), fcode = sf(F_NEWS, 11);
+    const int hb = sfCap(hc) + SY(8), fy = y + hb + SY(4);
+    bar(t, x, y, w, hb, C_CYAN); ft(t, x + 5, y + SY(4), "SIGNAL WEATHER", C_INK, hc);
+    const char* fc = sky == Settings::Background::SNOWFALL ? "FORECAST: SNOW DAY" : sky == Settings::Background::FIRE ? "FORECAST: SCORCHER" : "FORECAST: CLEAR";
+    const uint16_t fcc = sky == Settings::Background::FIRE ? rgb(255, 120, 60) : sky == Settings::Background::SNOWFALL ? C_WHITE : C_YEL;
     uint8_t chan[15] = { 0 }; uint8_t mx = 1;
     for (uint8_t i = 0; i < eng.logCount(); i++) { const Detection* d = eng.logAt(i); if (d && d->channel >= 1 && d->channel <= 14) { chan[d->channel]++; if (chan[d->channel] > mx) mx = chan[d->channel]; } }
-    const int bw = (w - 12) / 14, base = y + h - 24, bh = h - 60;
+    const int bw = (w - 12) / 14, base = y + h - 8 * TS * 2 - 10, bh = base - (fy + sfCap(fcode) + SY(8));
     for (int c = 1; c <= 14; c++) {
         const int v = chan[c] * bh / mx;
         bar(t, x + 6 + (c - 1) * bw, base - v, bw - 2, v, c == s_facts.c ? C_PINK : (c == 1 || c == 6 || c == 11) ? C_CYAN : C_GRN);
@@ -2507,8 +2955,9 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     }
     char bt[28]; snprintf(bt, sizeof bt, "BLUETOOTH: %s (%d)", s_facts.b > 24 ? "HEAVY" : s_facts.b > 8 ? "STEADY" : "LIGHT", s_facts.b);
     txtR(t, x + w - 4, y + h - 3 - 8 * TS, bt, C_PINK, TS);
+    ft(t, x + 5, fy, fc, fcc, fcode);          // after the bars, which would cover it
     s_bubbleMaxR = x - 8;
-    say(t, l, nullptr, { wx, H - ANCHOR_FEET, 1.6f });
+    say(t, l, nullptr, { wx, H - ANCHOR_FEET, 1.5f });
     s_bubbleMaxR = 0;
     bug(t, now); live(t, now, "LIVE", C_RED);
     char fact[24]; snprintf(fact, sizeof fact, "CH %d IS PACKED", s_facts.c);
@@ -2523,20 +2972,46 @@ void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     shearPanel(t, x, y, w, h, lean, PAL_CAM, C_CYAN, now);
     const int hh = 8 * TS + 8;
     shearBand(t, x, y, w, h, lean, 2, hh, C_CYAN);
-    txt(t, x + leanAt(lean, hh / 2, h) + 6, y + 4, "VIEWER MAIL", C_INK, TS);
+    ft(t, x + leanAt(lean, hh / 2, h) + 6, y + (hh - sfCap(sf(F_NEWS, 12))) / 2, "VIEWER MAIL", C_INK, sf(F_NEWS, 12));
+    // The envelope: open, with the letter out, when the squad wrote in;
+    // sealed, with a sad little stamp, when nobody did.
+    {
+        const int ex = x + lean / 3 + SX(10), ew = w - SX(20) - lean / 3, ey = y + hh + SY(10), eh = h - hh - SY(18);
+        const uint16_t paper = rgb(246, 236, 210), edge = rgb(170, 150, 110);
+        bool any = false; const char* from = nullptr; const char* body = nullptr;
 #if SQUACH_MESH
-    if (MeshTalk::inboxCount()) {
-        const MeshTalk::Message& m = MeshTalk::inboxAt(0);
-        char from[20]; snprintf(from, sizeof from, "FROM %s", m.from);
-        txt(t, x + lean / 2 + 6, y + hh + 6, from, C_YEL, TS);
-        const char* body = m.text ? m.body : (m.canned < MeshMsg::CANNED_N ? MeshMsg::CANNED[m.canned] : "...");
-        const int LH = 8 * TS + 2, mc = (w - 12) / (6 * TS) - 2;
-        char b[40]; snprintf(b, sizeof b, "\"%.*s\"", mc, body); txt(t, x + lean / 3 + 6, y + hh + 6 + LH + 4, b, C_WHITE, TS);
-        if ((int)strlen(body) > mc) { snprintf(b, sizeof b, "%.*s", mc, body + mc); txt(t, x + lean / 4 + 6, y + hh + 6 + 2 * LH + 4, b, C_WHITE, TS); }
-    }
+        if (MeshTalk::inboxCount()) {
+            const MeshTalk::Message& m = MeshTalk::inboxAt(0);
+            any = true; from = m.from;
+            body = m.text ? m.body : (m.canned < MeshMsg::CANNED_N ? MeshMsg::CANNED[m.canned] : "...");
+        }
 #endif
+        const float bob = sinf(now / 700.0f) * SY(2);
+        const int top = ey + (int)bob;
+        t.fillRect(ex + 3, top + 4, ew, eh, rgb(4, 8, 20));                       // shadow
+        t.fillRect(ex, top, ew, eh, paper); t.drawRect(ex, top, ew, eh, edge);
+        t.drawLine(ex, top + eh - 1, ex + ew / 2, top + eh / 2, edge); t.drawLine(ex + ew - 1, top + eh - 1, ex + ew / 2, top + eh / 2, edge);
+        const int sw = SX(22), sh = SY(18), sx = ex + ew - sw - SX(5), sy = top + SY(5);
+        t.fillRect(sx, sy, sw, sh, any ? C_PINK : rgb(120, 120, 140));
+        for (int k = 0; k < sw; k += 3) { t.drawPixel(sx + k, sy, paper); t.drawPixel(sx + k, sy + sh - 1, paper); }
+        if (!any) {
+            t.fillTriangle(ex, top, ex + ew - 1, top, ex + ew / 2, top + eh / 2, mix565(paper, edge, 0.25f));
+            t.drawLine(ex, top, ex + ew / 2, top + eh / 2, edge); t.drawLine(ex + ew - 1, top, ex + ew / 2, top + eh / 2, edge);
+            t.fillCircle(ex + ew / 2, top + eh / 2, SY(6), rgb(190, 30, 40));
+            plainC(t, F_SCRIPT, ex + ew / 2, top + eh * 64 / 100, "No Mail Tonight", ew - SX(12), 14, rgb(140, 30, 50));
+        } else {
+            // the letter, out of the envelope and up
+            const int lx = ex + SX(8), lw = ew - SX(16), lh = eh - SY(4), ly = top - SY(8);
+            t.fillRect(lx, ly, lw, lh, C_WHITE); t.drawRect(lx, ly, lw, lh, edge);
+            for (int r = ly + SY(16); r < ly + lh - 2; r += SY(10)) t.drawFastHLine(lx + 4, r, lw - 8, rgb(190, 210, 240));
+            char fb[24]; snprintf(fb, sizeof fb, "FROM %s", from); for (char* q = fb; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+            ft(t, lx + 5, ly + 4, fb, C_PINK, sf(F_NEWS, 11));
+            char bb[64]; snprintf(bb, sizeof bb, "%s", body);
+            textBlock(t, F_ROUND, lx + lw / 2, ly + SY(18), bb, lw - 10, 10, C_INK, 3);
+        }
+    }
     bandBox(t, now, false, l && l->who == 'B');
-    say(t, l, nullptr, { 0, 0, 1 });
+    s_talkLeft = true; say(t, l, nullptr, { 0, 0, 1 }); s_talkLeft = false;
     bug(t, now); live(t, now, "LIVE", C_RED);
     lowerThird(t, segT, 300, "VIEWER MAIL", "FROM THE SQUAD", "ONE HOP. NO STAMP.", C_CYAN);
     strip(t, eng, now);
@@ -2545,10 +3020,10 @@ void segMusic(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     ribs(t, 0, H - STRIP_H, PAL_HOT, now);
     uint8_t slot = 0; const Line* l = said(BANK(L_MUSIC), 9, segT, 200, slot);
     const int bx = W * 96 / 320;
-    squachy(t, CAST_BAND, bx, H - ANCHOR_FEET, now, 1.5f, l && l->who == 'B', VP::DANCE);
-    squachy(t, castHost(), W - (int)(40 * K), H - ANCHOR_FEET, now, 1.0f, l && l->who == 'H', VP::NONE);
+    squachy(t, CAST_BAND, bx, H - ANCHOR_FEET, now, 2.1f, l && l->who == 'B', VP::DANCE);
+    squachy(t, castHost(), W - (int)(52 * K), H - ANCHOR_FEET, now, 1.8f, l && l->who == 'H', VP::NONE);
     for (int i = 0; i < 9; i++) { const int v = 6 + (int)(unit(now / 80 + i * 7) * 36); bar(t, W * 200 / 320 + i * 7, H - ANCHOR_FEET - 6 - v, 5, v, i % 3 == 0 ? C_PINK : i % 3 == 1 ? C_CYAN : C_GRN); }
-    if (l) { char b[96]; fillLine(l->s, nullptr, b, sizeof b); bubble(t, b, l->who == 'B' ? Spk{ bx, H - ANCHOR_FEET, 1.5f } : Spk{ W - (int)(40 * K), H - ANCHOR_FEET, 1.0f }, 0); }
+    if (l) { char b[96]; fillLine(l->s, nullptr, b, sizeof b); bubble(t, b, l->who == 'B' ? Spk{ bx, H - ANCHOR_FEET, 2.1f } : Spk{ W - (int)(52 * K), H - ANCHOR_FEET, 1.8f }, 0); }
     bug(t, now); live(t, now, "LIVE", C_RED);
     char song[40]; snprintf(song, sizeof song, "\"%s\"", SONGS[(s_loop * 7 + 3) % SONGS_N]);
     lowerThird(t, segT, 300, "KILOWATT", song, "ONE GUY. LEGALLY A BAND.", C_PINK);
@@ -2556,19 +3031,20 @@ void segMusic(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
 }
 void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     ribs(t, 0, H, PAL_HOT, now);
-    squachy(t, castHost(), W * 80 / 320, H - 2, now, 1.35f, true, VP::CHEER);
-    squachy(t, CAST_BAND, W * 240 / 320, H - 2, now, 1.35f, true, VP::CHEER);
-    bar(t, 0, 6, W, 62 + 8 * TS, C_INK); bar(t, 0, 6, W, 3, C_CYAN); bar(t, 0, 65 + 8 * TS, W, 3, C_CYAN);
-    bngC(t, W / 2, 12, "HACK THE PLANET!", (segT / 1200) % 2 ? C_YEL : C_PINK, BS::MD);
-    txtC(t, W / 2, 54, "SAME TIME. SAME CHANNEL. 1337.", C_WHITE, TS);
+    squachy(t, castHost(), W * 78 / 320, H + SY(8), now, 2.5f, true, VP::CHEER);
+    squachy(t, CAST_BAND, W * 242 / 320, H + SY(8), now, 2.5f, true, VP::CHEER);
+    const int bh = SY(78);
+    bar(t, 0, SY(4), W, bh, C_INK); bar(t, 0, SY(4), W, 3, C_CYAN); bar(t, 0, SY(4) + bh - 3, W, 3, C_CYAN);
+    const int c1 = bigC(t, F_SCRIPT, W / 2, SY(10), "HACK THE PLANET!", W - 16, 38, (segT / 1200) % 2 ? C_YEL : C_PINK, C_INK, rgb(90, 0, 60), 2);
+    plainC(t, F_NEWS, W / 2, SY(10) + c1 + SY(14), "SAME TIME. SAME CHANNEL. 1337.", W - 20, 14, C_WHITE);
     uint8_t slot = 0; const Line* l = said(BANK(L_SIGNOFF), 10, segT, 200, slot);
     static Line gagLine = { 'H', nullptr };
     if (l && slot == 0) { gagLine.s = GAGS[gagToday()].payoff; l = &gagLine; }
     if (l) {
         char b[96]; fillLine(l->s, nullptr, b, sizeof b); for (char* p = b; *p; p++) if (*p == '|') *p = ' ';
-        const char* ln[2]; const int n = wrapLines(b, (W - 12) / (6 * TS), ln, 2), LH = 8 * TS + 3, bh = n * LH + 10;
+        const uint8_t code = sf(F_ROUND, 12); const char* ln[2]; const int n = wrapPx(b, code, W - 16, ln, 2), LH = sfLine(code), bh = n * LH + SY(10);
         bar(t, 0, H - bh - 2, W, bh, C_INK);
-        for (int i = 0; i < n; i++) txtC(t, W / 2, H - bh + 3 + i * LH, ln[i], l->who == 'B' ? C_CYAN : C_YEL, TS);
+        for (int i = 0; i < n; i++) ftC(t, W / 2, H - bh + SY(4) + i * LH, ln[i], l->who == 'B' ? C_CYAN : C_YEL, code);
     }
 }
 #include "ui_signal_more.h"
@@ -2640,9 +3116,27 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
         const int tearH = 12 + (int)(unit(g.seed + 2) * 30), tearS = 16 + (int)(unit(g.seed + 3) * 50);
         const bool breakTear = now < s_tearUntil;   // the cut into BREAKING
         const int cr = TS, cb = 1;                   // how far red and blue slip
+        // On the 2.8in the words sit on clean ground: the scanlines and the
+        // colour slip are kept off a small margin round every queued word and
+        // off the speech bubbles, or the 6x8 letters read as striped. The
+        // bigger screens keep the tape over everything.
+        int16_t cz[40][4]; int nz = 0;
+        if (TS == 1) {
+            for (uint8_t i = 0; i < s_tqN && nz < 40; i++) {
+                const TxtQ& e = s_tq[i]; if (!e.size) continue;
+                const char* str = s_tqBuf + e.off; int ex = e.x, ew, eh;
+                if (isSf(e.font)) { ew = sfW(str, e.font); eh = sfLine(e.font); } else if (e.font) { ew = bnW(str, fontBS(e.font)); eh = bnH(fontBS(e.font)); } else { ew = 6 * e.size * (int)strlen(str); eh = 8 * e.size; }
+                if (e.cl > -30000) { if (ex < e.cl) { ew -= e.cl - ex; ex = e.cl; } if (ex + ew > e.cr) ew = e.cr - ex; }
+                if (ew <= 0) continue;
+                int y0 = e.y + dy - 2; if (y0 >= h) y0 -= h;
+                cz[nz][0] = (int16_t)(ex - 2); cz[nz][1] = (int16_t)y0; cz[nz][2] = (int16_t)(ex + ew + 2); cz[nz][3] = (int16_t)(y0 + eh + 4); nz++;
+            }
+            for (uint8_t i = 0; i < s_cleanN && nz < 40; i++) { int y0 = s_clean[i][1] + dy; if (y0 >= h) y0 -= h; cz[nz][0] = s_clean[i][0]; cz[nz][1] = (int16_t)y0; cz[nz][2] = s_clean[i][2]; cz[nz][3] = (int16_t)(y0 + s_clean[i][3] - s_clean[i][1]); nz++; }
+        }
         for (int y = 0; y < h; y++) {
             uint8_t* row = fb + (size_t)y * w;
             int sh = 0; bool lift = false;
+            bool zoned = false; for (int z = 0; z < nz && !zoned; z++) zoned = y >= cz[z][1] && y < cz[z][3];
             if (s_look >= 3) {
                 // The picture flags a pixel now and then, in slow bands.
                 if (sinf(y * 0.09f + now * 0.0021f) > 0.95f) sh += 1;
@@ -2656,6 +3150,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             if (breakTear && (y / 9) % 3 == 0) sh += 6 + (int)(hash32(now / 30 + y / 9) % 20);
             if (sh) shiftRow(row, w, sh);
             if (s_greyX1 > s_greyX0) { if (!s_lut) buildLut(); for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
+            if (zoned && s_look < 2) memcpy(s_rowTmp, row, (size_t)w);
             if (s_look >= 2) {
                 // The colour slips off its edges: red trails right, blue leads left.
                 memcpy(s_rowTmp, row, (size_t)w);
@@ -2667,7 +3162,12 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             if (g.kind == Gl::DROP) for (int x = 0; x < w; x++) row[x] = s_grey[row[x]];
             if (lift) for (int x = 0; x < w; x++) row[x] = s_lift[row[x]];
             else if (y & 1) for (int x = 0; x < w; x++) row[x] = s_dim[row[x]];   // the scanlines
+            if (zoned) for (int z = 0; z < nz; z++) if (y >= cz[z][1] && y < cz[z][3]) {
+                int x0 = cz[z][0] < 0 ? 0 : cz[z][0], x1 = cz[z][2] > w ? w : cz[z][2];
+                if (x1 > x0) memcpy(row + x0, s_rowTmp + x0, (size_t)(x1 - x0));
+            }
         }
+        s_cleanN = 0;
         if (s_push) s_push();
     }
     return dy;
@@ -2693,6 +3193,13 @@ static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg:
 
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
+    if (!s_showLast) s_showClock = now;
+    else {
+        uint32_t dt = now - s_showLast; if (dt > 500) dt = 500;      // a stall is not a fast-forward
+        const uint32_t q = dt * ShowMem::speed() + s_showFrac;
+        s_showClock += q / 4; s_showFrac = (uint8_t)(q % 4);
+    }
+    s_showLast = now ? now : 1;
     if (s_demo && !s_demoT0) s_demoT0 = now ? now : 1;
     s_rng = hash32(now / 50) | 1;         // the static is the same inside one frame's bands
     refreshFacts(eng, now);
@@ -2707,20 +3214,20 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::BREAKING, 13000, g }; s_runN++; }
             advanceTo(s_idx + 1, now);
         }
-        if (now - s_segStart >= s_run[s_idx].ms) {
+        if (s_showClock - s_segStart >= s_run[s_idx].ms) {
             if (s_sleepSignoff && s_run[s_idx].kind == Seg::SIGNOFF) { s_sleepDue = true; s_sleepSignoff = false; s_sleepAt = 0; ShowMem::setSleepMin(0); }
-            if (s_idx + 1 >= s_runN) { endEpisode(); s_loop++; build(eng, now); advanceTo(0, now); }
+            if (s_idx + 1 >= s_runN) { endEpisode(); s_loop++; s_heldBreaks = 0; build(eng, now); advanceTo(0, now); }
             else advanceTo(s_idx + 1, now);
         }
         // The sleep timer ran out: the show signs off, and then the board
         // goes back to its main screen.
         if (s_sleepAt && now >= s_sleepAt && !s_sleepSignoff) {
             s_sleepSignoff = true;
-            if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::SIGNOFF, 5400, 0 }; s_runN++; }
+            if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::SIGNOFF, 6000, 0 }; s_runN++; }
             advanceTo(s_idx + 1, now);
         }
     }
-    const uint32_t segT0 = now - s_segStart;
+    const uint32_t segT0 = s_showClock - s_segStart;
     // PAUSE freezes the picture; REW runs it backwards, fast. Only the
     // drawing sees it: the rundown keeps real time.
     uint32_t vnow = now, segT = segT0;
@@ -2732,9 +3239,17 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         else { const uint32_t back = into * 4; segT = s_deck.at > back ? s_deck.at - back : 0; vnow = now - into - back; }
     }
     const Item& it = s_run[s_idx];
-    s_tqN = 0; s_tqUsed = 0;
+    s_tqN = 0; s_tqUsed = 0; s_castN = 0;
     s_greyX0 = s_greyX1 = 0; s_blocks = 0; s_callW = 0;
     s_defer = s_look >= 1 && s_fb != nullptr;
+    switch (it.kind) {
+        case Seg::WEATHER: case Seg::CAST: case Seg::CALL:                  s_face = F_ROUND; break;
+        case Seg::MAIL: case Seg::SIGNOFF: case Seg::NYE: case Seg::BDAY:   s_face = F_SCRIPT; break;
+        case Seg::MUSIC: case Seg::SQUAD: case Seg::COLLECT:                s_face = F_BLOCK; break;
+        case Seg::HIJACK: case Seg::OFFAIR: case Seg::IDENT: case Seg::STATIC: s_face = F_ARCADE; break;
+        case Seg::WEEK: case Seg::TELETHON: case Seg::BUMPER:               s_face = F_SHOUT; break;
+        default:                                                            s_face = F_NEWS; break;
+    }
     switch (it.kind) {
         case Seg::STATIC:   segStatic(t, vnow); break;
         case Seg::HIJACK:   segHijack(t, eng, vnow, segT); break;
@@ -2797,10 +3312,18 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     s_lastNow = now;
 }
 
+// A crowded room is dozens of catches an hour. The show cuts in for one,
+// then holds the rest for a while (longer for the everyday kinds), counting
+// them on the crawl; a tag that is following you gets in sooner.
 void uiSignalBreaking(const Detection& d, uint32_t now) {
+    const bool follow = d.stops >= 2;
+    const uint32_t gap = follow ? 90000u : isTracker(d.type) || d.type == DetectionType::RING ? 300000u : 180000u;
+    const Seg cur = s_runN ? s_run[s_idx].kind : Seg::STATIC;
+    if (s_breakPending || cur == Seg::BREAKING || (s_lastBreakAt && now - s_lastBreakAt < gap)) { if (s_heldBreaks < 999) s_heldBreaks++; return; }
     copyGuest(s_break, d, now);
     s_break.hot = true;
     s_breakPending = true;
+    s_lastBreakAt = now ? now : 1;
 }
 
 // Upside down on April Fools: a tap lands where the picture is.
@@ -2834,6 +3357,68 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     return false;
 }
 bool uiSignalSleepDue() { const bool d = s_sleepDue; s_sleepDue = false; return d; }
+
+#if defined(SQW_AD_LAB)
+// ---- the Ad Lab (the emulator's editor) ------------------------------------------
+namespace {
+struct PalName { const char* n; Pal p; };
+const PalName PALS[] = { { "CAM", PAL_CAM }, { "HOT", PAL_HOT }, { "RED", PAL_RED }, { "GRN", PAL_GRN }, { "GOLD", PAL_GOLD },
+                         { "PURP", PAL_PURP }, { "DARK", PAL_DARK }, { "LIT", PAL_LIT }, { "CLEAR", PAL_CLEAR }, { "MORN", PAL_MORN },
+                         { "LATE", PAL_LATE }, { "SPOOK", PAL_SPOOK }, { "XMAS", PAL_XMAS }, { "GREY", PAL_GREY } };
+const char* POSES[] = { "NONE", "HIGH_FIVE", "LOW_FIVE", "FIST", "STARTLED", "DANCE", "PUMP", "SLEEPY", "STRETCH", "LAUGH", "SALUTE", "BOW",
+                        "HUG", "SAD", "GRR", "CROUCH", "PULL", "WIGGLE", "CHEER", "SELFIE", "HOWL", "POINT", "STRAIN", "COVER",
+                        "LOOK_AROUND", "HANDS_UP", "SCRATCH", "KICK" };
+std::string s_json;
+void jstr(const char* k, const char* v, bool comma = true) {
+    s_json += '"'; s_json += k; s_json += "\":\"";
+    for (const char* p = v ? v : ""; *p; p++) { if (*p == '"' || *p == '\\') s_json += '\\'; s_json += *p; }
+    s_json += comma ? "\"," : "\"";
+}
+void jnum(const char* k, int v, bool comma = true) { char b[48]; snprintf(b, sizeof b, "\"%s\":%d%s", k, v, comma ? "," : ""); s_json += b; }
+int palIndex(const Pal& p) { for (int i = 0; i < (int)(sizeof PALS / sizeof PALS[0]); i++) if (PALS[i].p.a == p.a && PALS[i].p.b == p.b) return i; return 0; }
+}
+const char* uiSignalLabJson() {
+    s_json = "{\"ads\":[";
+    for (uint8_t i = 0; i < ADS_N; i++) {
+        const Ad& a = ADS[i]; s_json += i ? ",{" : "{";
+        jnum("outfit", a.outfit); jnum("pose", (int)a.pose); jnum("bg", (int)a.bg); jnum("pal", palIndex(a.pal)); jnum("fmt", a.fmt);
+        jstr("name", a.name); jstr("tag", a.tag); jstr("legal", a.legal); jstr("word", a.word); jstr("a", a.a); jstr("b", a.b); jstr("c", a.c); jstr("phone", a.phone, false);
+        s_json += "}";
+    }
+    s_json += "],\"beats\":[";
+    for (uint8_t f = 0; f < 3; f++) { s_json += f ? ",[" : "["; for (uint8_t i = 0; i < AD_BEATS[f].n; i++) { char b[12]; snprintf(b, sizeof b, "%s%u", i ? "," : "", (unsigned)AD_BEATS[f].ms[i]); s_json += b; } s_json += "]"; }
+    s_json += "],\"outfits\":[";
+    for (uint8_t i = 0; i < Squachy::outfitCount(); i++) { s_json += i ? ",\"" : "\""; s_json += Squachy::outfitNameAt(i); s_json += "\""; }
+    s_json += "],\"poses\":[";
+    for (int i = 0; i < (int)(sizeof POSES / sizeof POSES[0]); i++) { s_json += i ? ",\"" : "\""; s_json += POSES[i]; s_json += "\""; }
+    s_json += "],\"bgs\":[";
+    for (uint8_t i = 0; i < Settings::BACKGROUND_COUNT; i++) { s_json += i ? ",\"" : "\""; s_json += Settings::backgroundName((Settings::Background)i); s_json += "\""; }
+    s_json += "],\"pals\":[";
+    for (int i = 0; i < (int)(sizeof PALS / sizeof PALS[0]); i++) { s_json += i ? ",\"" : "\""; s_json += PALS[i].n; s_json += "\""; }
+    char g[48]; snprintf(g, sizeof g, "],\"gap\":%u}", (unsigned)(s_adGapMs / 1000)); s_json += g;
+    return s_json.c_str();
+}
+void uiSignalLabSet(int i, const char* field, const char* v) {
+    if (i < 0 || i >= ADS_N || !field || !v) return;
+    Ad& a = ADS[i]; const int n = atoi(v);
+    if (!strcmp(field, "outfit")) a.outfit = (int8_t)n;
+    else if (!strcmp(field, "pose")) a.pose = (VP)n;
+    else if (!strcmp(field, "bg")) a.bg = (Settings::Background)n;
+    else if (!strcmp(field, "pal")) { if (n >= 0 && n < (int)(sizeof PALS / sizeof PALS[0])) a.pal = PALS[n].p; }
+    else if (!strcmp(field, "fmt")) a.fmt = (uint8_t)(n < 0 ? 0 : n > 2 ? 2 : n);
+    else {
+        const char* d = strdup(v);   // a few bytes leaked per edit: the emulator's editor only
+        if (!strcmp(field, "name")) a.name = d; else if (!strcmp(field, "tag")) a.tag = d; else if (!strcmp(field, "legal")) a.legal = d;
+        else if (!strcmp(field, "word")) a.word = d; else if (!strcmp(field, "a")) a.a = d; else if (!strcmp(field, "b")) a.b = d;
+        else if (!strcmp(field, "c")) a.c = d; else if (!strcmp(field, "phone")) a.phone = d;
+    }
+}
+void uiSignalLabBeat(int fmt, int i, int ms) { if (fmt >= 0 && fmt < 3 && i >= 0 && i < AD_BEATS[fmt].n) AD_BEATS[fmt].ms[i] = (uint16_t)(ms < 200 ? 200 : ms > 20000 ? 20000 : ms); }
+void uiSignalLabGap(int sec) { s_adGapMs = (uint32_t)(sec < 0 ? 0 : sec) * 1000u; }
+#endif
+#if defined(SQW_AD_LAB)
+void uiSignalSolo(int kind, int arg) { s_soloKind = (int8_t)kind; s_soloArg = (uint8_t)arg; s_fresh = true; }
+#endif
 void uiSignalForce(int slot, int hol, int rare) { s_forceSlot = (int8_t)slot; s_forceHol = (int8_t)hol; s_forceRare = (int8_t)rare; s_fresh = true; }
 void uiSignalSetBuffer(uint8_t* fb, int w, int h) { s_fb = fb; s_fbW = w; s_fbH = h; }
 void uiSignalSetLook(uint8_t pass) { s_look = pass > 5 ? 5 : pass; }
