@@ -1,5 +1,5 @@
 {
- "awok": {
+ "awok-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
@@ -15,43 +15,43 @@
   "chip": "esp32s3",
   "flash": "16MB"
  },
- "cyd": {
+ "cyd-ili9341-fast-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd-fast": {
+ "cyd-ili9341-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd-ili9341": {
+ "cyd-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd-ili9341-fast": {
+ "cyd-std-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd24-st7789": {
+ "cyd24-st7789-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd32c": {
+ "cyd32c-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd35-fast": {
+ "cyd35-fast-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd35c-fast": {
+ "cyd35c-fast-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd40": {
+ "cyd40-fast-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
- "cyd40-fast": {
+ "cyd40-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
@@ -75,7 +75,7 @@
   "chip": "esp32s3",
   "flash": "16MB"
  },
- "freenove32": {
+ "freenove32-next": {
   "chip": "esp32",
   "flash": "4MB"
  },
@@ -91,7 +91,7 @@
   "chip": "esp32c5",
   "flash": "16MB"
  },
- "rlphantom-r": {
+ "rlphantom-r-next": {
   "chip": "esp32",
   "flash": "4MB"
  },

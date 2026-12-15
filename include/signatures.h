@@ -48,6 +48,12 @@ bool isFlockFsName(const char* name);
 // Axon's body-cam tag, "BWCDEVICE", in either byte order, anywhere in a raw
 // advertisement.
 bool isAxonBwcPayload(const uint8_t* payload, uint8_t len);
+// A LISTENER row that is a voice recorder rather than a speaker: it has its
+// own switch (RECORDER in the TYPE FILTER) and arrives ON, where speakers
+// arrive off. By the vendor label the matched row wrote.
+bool isRecorderVendor(const char* vendor);
+// The label of the OUI row a MAC matches, or nullptr.
+const char* ouiVendor(const uint8_t* mac);
 // Google Find Hub (FMDN): a service-data structure for 0xFEAA whose frame
 // type is 0x40 or 0x41. Eddystone's own frames (0x00-0x30) are not.
 bool isFmdnPayload(const uint8_t* payload, uint8_t len);

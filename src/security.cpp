@@ -279,6 +279,7 @@ const char* lockAlertsLabel() {
 void wipeSecrets() {
     clearNamespace("meshtalk");
     clearNamespace("otawifi");       // the saved WiFi password for updates
+    clearNamespace("sqwupd");        // an update handed to the updater carries one too
     IgnoreList::clear();            // empties RAM and its NVS blob
 }
 

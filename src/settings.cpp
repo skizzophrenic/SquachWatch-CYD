@@ -144,6 +144,7 @@ static const uint32_t DEFAULT_OFF = (1u << (uint8_t)DetectionType::IBEACON) |
 // last type silently loses its switch. NVS has always stored this through
 // putUInt/getUInt, so the saved format is unchanged and nothing migrates.
 static uint32_t    s_typeMask = 0;
+static bool        s_recorders = true;   // RECORDER row in the TYPE FILTER
 // MEDIUM (85%). Only ever consulted on a board that has never been told
 // otherwise -- anyone who has touched the SIZE row has a stored value and
 // keeps it, which is why changing this default is safe.
@@ -634,8 +635,10 @@ void setHuntProgress(Hunt h, uint8_t v) {
     s_prefs.putUInt("hunt", s_hunt);
 }
 
+static uint16_t s_fold = 0;   // the Settings screen's folded groups, one bit per RowGroupId
 void load() {
     s_prefs.begin("settings", false);
+    s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
     s_hunt       = s_prefs.getUInt("hunt", 0);
     s_palette    = (uint8_t)s_prefs.getUChar("pal", 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
@@ -864,6 +867,7 @@ void load() {
     for (uint8_t t = 1; t < (uint8_t)DetectionType::COUNT; t++) allTypesOn |= (1u << t);
     allTypesOn &= ~DEFAULT_OFF;
     s_typeMask = s_prefs.getUInt("typemask", allTypesOn);
+    s_recorders = s_prefs.getBool("recorders", true);
     // A mask saved by an older build only has bits for the types that
     // existed then, so every type added since would come back OFF for
     // anyone who had ever touched the TYPE FILTER screen -- a new
@@ -889,6 +893,18 @@ void load() {
 }
 
 uint8_t paletteIndex() { return s_palette; }
+
+// Which Settings groups are folded to their strip (ui_settings.cpp), one bit
+// per RowGroupId; and the defaults the dots there compare against, which
+// live in this file's board-specific constants.
+uint16_t foldMask() { return s_fold; }
+void setFoldMask(uint16_t m) {
+    if (m == s_fold) return;
+    s_fold = m;
+    s_prefs.putShort("fold", (int16_t)m);
+}
+bool    defaultRotationLock() { return DEFAULT_ROTATION_LOCK; }
+uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
 
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);
@@ -1468,6 +1484,13 @@ void toggleType(DetectionType t) {
     // Stamped alongside the mask so a later firmware can tell which
     // types this mask was written against -- see load()'s upgrade path.
     s_prefs.putUInt("typecount", (uint32_t)DetectionType::COUNT);
+}
+
+bool recordersEnabled() { return s_recorders; }
+
+void toggleRecorders() {
+    s_recorders = !s_recorders;
+    s_prefs.putBool("recorders", s_recorders);
 }
 
 uint8_t enabledTypeCount() {

@@ -147,7 +147,11 @@ struct EspClass {
     uint32_t getCpuFreqMHz()  { return 240; }
 };
 inline EspClass ESP;
+#if defined(SQUACHSIM_PSRAM)   // a test build that takes the PSRAM paths
+inline bool psramFound() { return true; }
+#else
 inline bool psramFound() { return false; }
+#endif
 
 // ---- Serial: the firmware's debug/log channel -------------------------
 // Routed to stderr, not stdout, on purpose: the interactive harness

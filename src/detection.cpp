@@ -752,6 +752,29 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
                         label    = "HeyCyan";
                         break;
                     }
+                    // The Wardrive Go phone bridge ("GhostESPBridgeSv" in
+                    // ASCII): WardriveESP, GhostESP's GhostLink, Piglet and
+                    // their forks all advertise it, and so does nothing a
+                    // shop sells. The second is what the board sends while a
+                    // phone is linked, when it drops its name (issue #202).
+                    static const NimBLEUUID kWdBridge("47686f73-7445-5350-4272-696467655376");
+                    static const NimBLEUUID kWdLinked("0547686f-7374-4553-5042-726964675354");
+                    if (u.equals(kWdBridge) || u.equals(kWdLinked)) {
+                        det.type = DetectionType::HACKER;
+                        label    = "WardriveESP";
+                        break;
+                    }
+                    // A Biscuit wardriver (CodeHedge) is "Biscuit" with the
+                    // service UUID from Espressif's BLE examples -- which
+                    // thousands of hobby gadgets copy, so the UUID alone is
+                    // nothing. Only the pair is a Biscuit (its wiki's GATT
+                    // reference; the firmware is closed).
+                    static const NimBLEUUID kEspExample("4fafc201-1fb5-459e-8fcc-c5c9c331914b");
+                    if (u.equals(kEspExample) && strcmp(det.name, "Biscuit") == 0) {
+                        det.type = DetectionType::HACKER;
+                        label    = "Biscuit";
+                        break;
+                    }
                 }
             }
         }
@@ -846,10 +869,14 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         } else if (det.type == DetectionType::IBEACON) {
             det.vendor = "iBeacon";
         } else if (det.type == DetectionType::HACKER) {
-            // Everything that reaches HACKER over BLE is a Flipper: the
-            // three service UUIDs and the name prefix are both theirs. The Pineapple and the deauther arrive over WiFi
-            // and are labelled in processWiFiQ().
-            det.vendor = "Flipper";
+            // Over BLE: a Flipper (its three service UUIDs, or its name), a
+            // wardriving bridge or a Biscuit (their rows set the label). The
+            // Pineapple and the deauther arrive over WiFi and are labelled in
+            // processWiFiQ().
+            if (label && strcmp(label, "Flipper") != 0) det.vendor = label;
+            else if (strncmp(det.name, "WardriveESP", 11) == 0 || strncmp(det.name, "iosESP", 6) == 0)
+                det.vendor = "WardriveESP";
+            else det.vendor = "Flipper";
         } else if (det.type == DetectionType::LISTENER) {
             // Sonos's company ID (0x05A7) and UUID (FE07) rows carry no label
             // and fell through to "BLE" in the log (#167); the WiFi side's OUI
@@ -2185,6 +2212,13 @@ void DetectionEngine::mergeRemoteId(const uint8_t* mac, const uint8_t* payload,
     RemoteId::merge(payload, len, _rid, millis());
 }
 
+// The TYPE FILTER's verdict on one detection. A voice recorder is a LISTENER
+// with a switch of its own, so speakers can stay muted while recorders show.
+static bool wanted(DetectionType t, const char* vendor) {
+    if (t == DetectionType::LISTENER && isRecorderVendor(vendor)) return Settings::recordersEnabled();
+    return Settings::typeEnabled(t);
+}
+
 void DetectionEngine::postBle(Detection d) {
     // Disabled types (Settings > DETECTION FILTER) are dropped here,
     // before the dedupe/merge below -- that merge branch re-activates
@@ -2194,7 +2228,7 @@ void DetectionEngine::postBle(Detection d) {
     // touched or removed; it just stops updating and ages out through
     // the normal expireStale() path like any other device that goes
     // out of range.
-    if (!Settings::typeEnabled(d.type)) return;
+    if (!wanted(d.type, d.vendor)) return;
     LogLock lock;
     // Try to dedupe / merge with existing log entry by MAC
     for (uint8_t i = 0; i < _logCount; i++) {
@@ -2978,7 +3012,7 @@ void DetectionEngine::processWiFiQ() {
         // -- same reasoning as postBle()'s guard: the dedupe/merge loop
         // just below can re-activate and re-count an already-logged
         // device without ever reaching pushLog().
-        if (!Settings::typeEnabled(t)) continue;
+        if (!wanted(t, t == DetectionType::LISTENER ? ouiVendor(e.mac) : nullptr)) continue;
         // Try to dedupe / merge. Same reactivation fix as postBle()'s
         // merge branch — a device that went stale and comes back needs
         // active flipped back on and the counter bumped again, or it

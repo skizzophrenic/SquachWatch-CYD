@@ -9,6 +9,7 @@
 #include "alley_bg.h"     // SQW_ART_PACK
 #include "art_packs.h"
 #include "pack_shelf.h"   // SQW_PACK_SHELF: packs in the board's own flash
+#include "ota_move.h"     // SQW_MOVE: the WiFi move onto the updater layout
 #include <ctype.h>
 #include <Arduino.h>
 #include <WiFi.h>
@@ -55,6 +56,11 @@ uint8_t s_n = 0, s_use = 0;
 char    s_latest[24] = "";
 uint8_t s_sig[80];
 uint8_t s_sigLen = 0;
+#if SQW_MOVE
+bool    s_move = false;          // this update moves the board onto the updater layout
+uint8_t s_moveSig[80];
+uint8_t s_moveSigLen = 0;
+#endif
 
 TaskHandle_t s_task       = nullptr;
 // What the last fetch from the site ran into, in a few words: shown after the
@@ -627,6 +633,20 @@ bool check() {
     }
     s_sigLen = (uint8_t)len;
     Serial.printf("[ota] latest is %s, running %s\n", s_latest, FIRMWARE_VERSION);
+#if SQW_MOVE
+    // A two-slot board whose site offers the updater moves while it updates.
+    s_move = false;
+    if (OtaMove::can()) {
+        snprintf(file, sizeof file, "%s-updater.sig", OtaMove::target());
+        r = getSmall(file, s_moveSig, sizeof s_moveSig, len);
+        if (r.got == Got::OK && len >= 8 && len < sizeof s_moveSig) {
+            s_moveSigLen = (uint8_t)len;
+            s_move = true;
+            Serial.printf("[move] the site offers the updater: this update moves the board (%s)\n",
+                          OtaMove::downloadsAfter() ? "map A, SquachWatch downloaded after" : "map B, SquachWatch stays");
+        }
+    }
+#endif
     return true;
 }
 
@@ -787,7 +807,66 @@ void syncPacks() {
 }
 #endif  // SQW_ART_PACK
 
+#if SQW_MOVE
+// The WiFi move (ota_move.h): the updater into the spare half, checked, then
+// the storage map. The password stays for map A, where the updater needs it.
+void moveDownload() {
+    s_state = State::DOWNLOADING;
+    s_downloadStarted = true;
+    s_rx = 0;
+    WiFiClient& c = *client();
+    char file[48];
+    snprintf(file, sizeof file, "%s-updater.bin", OtaMove::target());
+    const Reply r = getTries(c, file, STALL_TIMEOUT_MS, 3);
+    if (r.got != Got::OK || (int)r.length <= 0) { c.stop(); fail(r.got == Got::OK ? Fail::NET_BLOCKED : failFor(r.got)); return; }
+    Fail f = OtaMove::begin((uint32_t)r.length, s_moveSig, s_moveSigLen);
+    if (f != Fail::NONE) { c.stop(); fail(f); return; }
+    s_size = (uint32_t)r.length;
+    uint8_t* buf = (uint8_t*)malloc(4096);
+    if (!buf) { c.stop(); OtaMove::abort(); fail(Fail::LOW_MEMORY); return; }
+    uint32_t last = millis();
+    while (s_rx < s_size && !s_cancel && s_state == State::DOWNLOADING) {
+        const int a = c.available();
+        if (a <= 0) {
+            if (!c.connected() || millis() - last > STALL_TIMEOUT_MS) break;
+            delay(5);
+            continue;
+        }
+        size_t want = (size_t)a > 4096 ? 4096 : (size_t)a;
+        if (want > s_size - s_rx) want = s_size - s_rx;
+        const int n = c.read(buf, want);
+        if (n <= 0) continue;
+        if (!OtaMove::write(buf, (size_t)n)) { fail(s_rx == 0 ? Fail::NOT_FIRMWARE : Fail::WRITE_ERROR); break; }
+        s_rx += (uint32_t)n;
+        last = millis();
+    }
+    free(buf);
+    c.stop();
+    if (s_cancel || s_state == State::FAILED) { OtaMove::abort(); return; }
+    if (s_rx != s_size) { OtaMove::abort(); fail(Fail::TIMEOUT); return; }
+    s_state = State::VERIFYING;
+    f = OtaMove::finish();
+    if (f != Fail::NONE) { fail(f); return; }
+    f = OtaMove::commit(s_ssid, s_pass, s_latest);
+    memset(s_pass, 0, sizeof s_pass);
+    if (f != Fail::NONE) { fail(f); return; }
+    s_state = State::DONE;
+}
+#endif
+
 void download() {
+#if SQW_MOVE
+    if (s_move) { moveDownload(); return; }
+#endif
+    if (OtaCore::updaterLayout()) {
+        // One SquachWatch slot: the updater does the download (ota_core.h).
+        s_state = State::VERIFYING;
+        const Fail f = OtaCore::handToUpdater(s_ssid, s_pass, s_latest);
+        memset(s_pass, 0, sizeof s_pass);
+        if (f != Fail::NONE) { fail(f); return; }
+        s_state = State::DONE;
+        return;
+    }
     s_state = State::DOWNLOADING;
     s_downloadStarted = true;
     s_rx = 0;
@@ -890,7 +969,9 @@ void run(void*) {
         ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
     if (join()) {
         // The password has done its job; it only lives on in NVS if saved.
-        memset(s_pass, 0, sizeof s_pass);
+        // The updater layout hands it on to the updater at INSTALL, so there
+        // it is kept until then (and wiped below either way).
+        if (!OtaCore::updaterLayout() && !OtaMove::can()) memset(s_pass, 0, sizeof s_pass);
         if (check()) {
 #if SQW_ART_PACK
             syncPacks();
@@ -1306,6 +1387,11 @@ void connectSaved() {
 const char* network()       { return s_ssid; }
 const char* latestVersion() { return s_latest; }
 bool        upToDate()      { return s_latest[0] && strcmp(s_latest, FIRMWARE_VERSION) == 0; }
+#if SQW_MOVE
+bool        moving()        { return s_move; }
+#else
+bool        moving()        { return false; }
+#endif
 void        install()       { if (s_state == State::READY) s_install = true; }
 
 bool canTryAgain() { return s_state == State::FAILED && !s_downloadStarted && !s_task; }

@@ -70,24 +70,24 @@ web flasher offers:
 | `cyd-ili9341` | Original 2.8" CYD with the older ILI9341 screen. The JC2432W328C uses ST7789 and should use `cyd` or `cyd-fast`. (`cyd-ili9341-fast` exists, but this panel usually can't keep up at 80 MHz.) |
 | `freenove32` | 3.2" resistive, Freenove FNK0103 |
 | `cyd32c` | 3.2" capacitive, ESP32-2432S032C (already runs at 80 MHz) |
-| `cyd35-fast` | 3.5" resistive, ESP32-3248S035R (BETA) |
-| `cyd35c-fast` | 3.5" capacitive, ESP32-3248S035C (BETA) |
+| `cyd35-fast` | 3.5" resistive, ESP32-3248S035R |
+| `cyd35c-fast` | 3.5" capacitive, ESP32-3248S035C |
 | `awok` | AWOK 2.4", ESP32 Marauder v6.1 |
 | `rlphantom-r` | RL Phantom 2.4", ESP32-2432S024R |
 | `cyd24-st7789` | 2.4" CYD, ST7789 resistive touch (ESP32-2432S024R wiring) |
-| `freenove-s3` | Freenove ESP32-S3 2.8", FNK0104 (BETA) |
+| `freenove-s3` | Freenove ESP32-S3 2.8", FNK0104 |
 | `freenove-s3-40mhz` | The same Freenove 2.8" with the screen at 40 MHz, for a torn picture: untick 80 MHz under Advanced on the flasher |
 | `freenove-s3-gps` | The same Freenove 2.8" with a GPS module on its UART port (TX into GPIO44); see [PINOUT](PINOUT.md). Display at 80 MHz |
 | `freenove-s3-gps-40mhz` | The GPS build with the screen at 40 MHz: the flasher's default for the GPS row, as for the plain 2.8" |
 | `freenove-s3-35` | Freenove ESP32-S3 3.5", FNK0104N (BETA) |
 | `crowpanel7` | Elecrow CrowPanel Advance 7.0 (BETA) — see below |
-| `nm-cyd-c5` | RockBase NM-CYD-C5, ESP32-C5 (BETA) — see [NM-CYD-C5](NM-CYD-C5.md) |
-| `marauder-v8` | Marauder V8 (justcallmekoko), ESP32-C5 (BETA) |
-| `tdeck-plus` | LilyGo T-Deck Plus (BETA) |
+| `nm-cyd-c5` | RockBase NM-CYD-C5, ESP32-C5 — see [NM-CYD-C5](NM-CYD-C5.md) |
+| `marauder-v8` | Marauder V8 (justcallmekoko), ESP32-C5 |
+| `tdeck-plus` | LilyGo T-Deck Plus |
 | `wio-tracker-l2-pro` | [Seeed Studio Wio Tracker L2 Pro (LCD)](WIO-TRACKER-L2-PRO.md) |
-| `sticks3` | M5Stack StickS3 (BETA) |
-| `cardputer-adv` | M5Stack Cardputer ADV — not the original Cardputer (BETA) |
-| `twatch-s3` | LilyGo T-Watch S3 / S3 Plus (BETA) |
+| `sticks3` | M5Stack StickS3 |
+| `cardputer-adv` | M5Stack Cardputer ADV — not the original Cardputer |
+| `twatch-s3` | LilyGo T-Watch S3 / S3 Plus |
 
 The rest are not on the flasher: `freenove-s3-40` is the Freenove
 ESP32-S3 4.0" (FNK0104S), run on one board so far; `meowkit` is the retail
