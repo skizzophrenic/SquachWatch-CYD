@@ -395,6 +395,10 @@ namespace Squachy {
     // the override. Set it, draw, clear it -- leaving it set would
     // silently take over every other screen.
     void setOutfitPreview(int8_t idx);
+    // A second outfit over the first (its hat, hair, glasses or wings), for
+    // mixes: TH3 0N3's glasses on OVER 9000's hair. -1 clears it. Set it,
+    // draw, clear it, like the preview.
+    void setOutfitTop(int8_t idx);
 
     // The same override for the shades tint, and it exists for the same
     // reason setOutfitPreview does: a visiting Squachy has to arrive in his

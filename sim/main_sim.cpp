@@ -63,6 +63,7 @@
 #include "ui_diagnostics.h"
 #include "gnss.h"
 #include "ui_desk.h"
+#include "ui_signal.h"
 #include "ui_outfit.h"
 #include "ui_zone.h"
 #include "clock.h"
@@ -877,6 +878,7 @@ int main(int argc, char** argv) {
         else if (screen == "light")    uiLightTick(frame, t, engine);
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     uiDeskTick(frame, t, engine);
+        else if (screen == "signal")   uiSignalTick(frame, t, engine);
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }
         else if (screen == "holidaycard") { December::setForce(1); uiClearTick(frame, t, engine, true, false); December::cardDraw(frame, t); }
         else if (screen == "hunt")     uiHuntTick(frame, t, engine);
@@ -1106,6 +1108,7 @@ int main(int argc, char** argv) {
     }
     else if (screen == "detfilter")  uiDetFilterInit(frame);
     else if (screen == "diary")      uiDiaryInit(frame);
+    else if (screen == "signal")     uiSignalInit(frame);
     else if (screen == "desk")       {
         uiDeskInit(frame);
         if (getenv("SQUACH_TIMER")) uiDeskTapTimer(now);

@@ -430,6 +430,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "detection.h"
 #include "clock.h"
 #include "ui_desk.h"
+#include "ui_signal.h"
 #include "ui_zone.h"
 #include "december.h"
 #include "ui_wifinets.h"
@@ -4370,6 +4371,9 @@ static bool beginWifiUpdate();
 // An ALERT opened from the desk's small card goes back to the desk when it
 // is dismissed, not to CLEAR. Set in enterAlert(), spent here.
 static bool s_backToDesk = false;
+static bool s_backToSignal = false;   // a card opened from SIGNAL MODE goes back to the show
+static void enterSignal();
+volatile bool g_consoleSignal = false;   // SIGNAL on the console: into the show, as MODE would
 static void enterDesk();
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 // The same for an ALERT that popped over the LORA page, its settings or the
@@ -4406,6 +4410,7 @@ static bool onRawScanScreen() {
 }
 static void enterClear() {
     s_logClearArmedAt = 0;          // a CLR armed on LOG does not outlive it
+    if (!s_backToSignal) Settings::signalActive(false);   // the main screen is the screen now, unless a card is on its way back to the show
     Theme::setLogClearArmed(false);
 #if SENSE_ARENA
     senseArenaLeave();
@@ -4415,6 +4420,7 @@ static void enterClear() {
     if (Security::locked()) { enterLocked(); return; }
     restoreFrameBuffer();   // lent to a download that did not end in a restart
     if (s_backToDesk) { s_backToDesk = false; enterDesk(); return; }
+    if (s_backToSignal) { s_backToSignal = false; enterSignal(); return; }
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     if (s_backToLora != AppState::CLEAR) {
         const AppState to = s_backToLora;
@@ -4552,6 +4558,7 @@ static void enterAlert(const Detection& d) {
     }
     s_snoozeStep = 0;
     s_backToDesk = (state == AppState::DESK) || (state == AppState::CLEAR && s_fob);
+    s_backToSignal = (state == AppState::SIGNAL);
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     s_backToLora = onLoraPage() ? state : AppState::CLEAR;
 #endif
@@ -4822,6 +4829,7 @@ static void enterSettings() {
 }
 
 static void enterDesk() {
+    Settings::signalActive(false);   // the desk is the screen now, not the show
 #if defined(STICKS3)
     // FOB MODE takes desk mode's place on the StickS3: the main screen with
     // nothing on it but Squachy, the counters and the alerts. It keeps desk
@@ -4839,6 +4847,18 @@ static void enterDesk() {
     state = AppState::DESK;
     transitionStart = millis();
     uiDeskInit(*canvas);
+}
+
+// SIGNAL MODE: the broadcast as a home screen (ui_signal.h). The fourth stop
+// on MODE, after TERMINAL MODE.
+static void enterSignal() {
+    s_backToSignal = false;
+    Settings::deskActive(false);
+    Settings::signalActive(true);
+    Theme::releaseClockBackdrop();
+    state = AppState::SIGNAL;
+    transitionStart = millis();
+    uiSignalInit(*canvas);
 }
 
 #if defined(SENSE_CYD_APP)
@@ -5138,8 +5158,9 @@ static bool s_passForNets = false;
 // screen for every other one. Where anything that took the screen over goes
 // when it is done -- the update window, and BINGO's OK.
 static void goHome() {
-    if (Settings::deskWanted()) enterDesk();
-    else                        enterClear();
+    if (Settings::signalWanted())    enterSignal();
+    else if (Settings::deskWanted()) enterDesk();
+    else                             enterClear();
 }
 
 // The corner buttons (gear, rotate, padlock) take a 55x50 box round a 28x20
@@ -10487,6 +10508,13 @@ void loop() {
         }
     }
 #endif
+    if (g_consoleSignal) {   // SIGNAL: the show, from any home screen
+        g_consoleSignal = false;
+        if (state == AppState::CLEAR || state == AppState::DESK || state == AppState::SIGNAL) {
+            if (Settings::boringMode()) Settings::toggleBoringMode();
+            enterSignal();
+        }
+    }
     if (g_consoleXyzzy) {
         g_consoleXyzzy = false;
         Theme::summonXyzzy();
@@ -10896,6 +10924,7 @@ void loop() {
                 // Switched off with HUMAN SENSING up: straight back to it.
                 else if (Settings::sensing() && !Security::locked()) enterSensing();
 #endif
+                else if (Settings::signalWanted()) enterSignal();   // switched off on the show: back to it
                 else if (Settings::deskWanted())  enterDesk();   // switched off on the desk: back to it
                 else                              enterClear();
             }
@@ -11560,11 +11589,13 @@ void loop() {
 #if defined(STICKS3)
                     enterDesk();                       // FOB MODE: the StickS3 has no desk
 #else
-                    // MODE: normal -> desk -> TERMINAL MODE -> normal. The desk's
-                    // own MODE button takes the middle step.
+                    // MODE: normal -> desk -> TERMINAL MODE -> SIGNAL MODE -> normal.
+                    // The desk's own MODE button takes the second step; the
+                    // show's MODE chip takes the last.
                     if (Settings::boringMode()) {
                         Settings::toggleBoringMode();
-                        Theme::showToast("NORMAL MODE", "Squachy's back", Theme::CYAN);
+                        enterSignal();
+                        Theme::showToast("SIGNAL MODE", "MODE again for Squachy", Theme::PINK);
                     } else {
                         enterDesk();
                         if (state == AppState::DESK)
@@ -13916,6 +13947,59 @@ void loop() {
                     if (tp.x < ez) Settings::cyclePrevDeskBackground();
                     else           Settings::cycleDeskBackground();
                     Theme::showToast(Settings::backgroundName(Settings::background()), "DESK BACKGROUND", Theme::CYAN);
+                }
+            }
+            break;
+        }
+        case AppState::SIGNAL: {
+            // SIGNAL MODE: the broadcast (ui_signal.h). A fresh catch cuts in
+            // as BREAKING, or takes the screen outright when DESK ALERT is
+            // FULL SCREEN, as the desk does.
+            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
+                enterSysProps();
+                break;
+            }
+            {
+                const Detection* latest = freshCatch(now);
+                if (latest &&
+                    latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
+                    alertMayInterrupt(*latest)) {
+                    lastAlertType = latest->type;
+                    if (Settings::deskAlertFull()) {
+                        uiAlertSetRedacted(false);
+                        enterAlert(*latest);
+                        break;
+                    }
+                    squachyCatch(latest->type, latest->mac, latest->hits, latest->rssi, latest->conf);
+                    uiSignalBreaking(*latest, now);
+                }
+            }
+            drawTwoBand([&](TFT_eSPI& t, bool advance) {
+                uiSignalTick(t, now, engine, advance);
+                Theme::drawToast(t, now);
+            });
+            if (touchJustDown && tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
+                if (uiSignalHitMode(tp.x, tp.y, tft.width(), tft.height())) {
+                    // MODE: the step after the show is the main screen.
+                    lastTouch = now;
+                    Settings::signalActive(false);
+                    enterClear();
+                    Theme::showToast("NORMAL MODE", "Squachy's back", Theme::CYAN);
+                } else if (uiSignalHitMonitor(tp.x, tp.y)) {
+                    // The guest's real card. The show keeps a copy of the
+                    // guest; the row is found again by its MAC.
+                    lastTouch = now;
+                    const uint8_t* mac = uiSignalStoryMac();
+                    const Detection* d = nullptr;
+                    for (uint8_t i = 0; mac && i < engine.logCount(); i++) {
+                        const Detection* e = engine.logAt(i);
+                        if (e && !memcmp(e->mac, mac, 6)) { d = e; break; }
+                    }
+                    if (d) { uiAlertSetRedacted(false); enterAlert(*d); }
+                } else {
+                    // Anywhere else: skip to the next segment.
+                    lastTouch = now;
+                    uiSignalSkip(now);
                 }
             }
             break;

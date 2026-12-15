@@ -86,6 +86,7 @@ extern volatile bool g_consoleXyzzy;
 #if defined(BOOT_SIGNAL)
 extern volatile uint8_t g_consoleIntro;
 #endif
+extern volatile bool g_consoleSignal;   // SIGNAL: the show, on every board
 extern volatile bool g_consoleLegend;
 extern volatile uint8_t g_consoleHeadsUp;
 extern volatile bool g_consoleClippy;
@@ -712,6 +713,7 @@ void pollSerial() {
         if (strcasecmp(line, "INTRO") == 0)       { g_consoleIntro = 1; continue; }   // replay the boot intro, full
         if (strcasecmp(line, "INTRO SHORT") == 0) { g_consoleIntro = 2; continue; }   // ... or the 3 s cut
 #endif
+        if (strcasecmp(line, "SIGNAL") == 0)      { g_consoleSignal = true; continue; }   // SIGNAL MODE, as MODE would
 #if SQW_DEVTOOLS
         if (strcasecmp(line, "SHOT") == 0)      { g_devShot = true; continue; }
         if (strcasecmp(line, "SHOT EXT") == 0)  { g_devShotExt = true; continue; }

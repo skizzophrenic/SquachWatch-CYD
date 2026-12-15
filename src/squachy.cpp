@@ -1326,6 +1326,10 @@ static void refreshOutfitUnlocks() {
 // outfit is consulted from several places in the draw, and duplicating
 // that path would leave two versions to keep in step.
 static int8_t s_outfitOverride = -1;
+// A second outfit drawn over the first: its hat, hair, glasses or wings on
+// top of whatever he wears. Mixes for the SIGNAL MODE cast and guests.
+static int8_t s_outfitTop = -1;
+static inline bool topIs(OutfitId o) { return s_outfitTop >= 0 && (OutfitId)s_outfitTop == o; }
 static int8_t s_shadeOverride  = -1;
 // A visitor's aura: -1 is nobody's business (our own rule applies), 0 and 1
 // are what his advert said. See setAuraPreview().
@@ -2645,6 +2649,10 @@ const char* outfitNameAt(uint8_t idx) {
 
 void setOutfitPreview(int8_t idx) {
     s_outfitOverride = idx;
+}
+
+void setOutfitTop(int8_t idx) {
+    s_outfitTop = (idx >= 0 && idx < (int8_t)OUTFITS_N) ? idx : -1;
 }
 
 void setShadesPreview(int8_t idx) {
@@ -6564,7 +6572,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // His own fur, kept for the outfits that dress the body in a colour and
     // then need the head -- and the hands -- back.
     const uint16_t furMain0 = furMain, furLight0 = furLight;
-    const bool t3 = outfitNow == OutfitId::TH3_0N3;
+    const bool t3 = outfitNow == OutfitId::TH3_0N3 || topIs(OutfitId::TH3_0N3);
     if (t3) t3Fur(furMain, furLight, furLight0, s_outfitOverride < 0);
     if (outfitNow == OutfitId::YZZERD) {
         // The robe: body and legs in its purple, the arms in the lighter
@@ -6635,7 +6643,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // last, so drawn there they came out ON TOP of him -- a pair of wings
     // lying across his chest rather than a pair he is wearing.
     //
-    if (outfitNow == OutfitId::CHROMEWING) {
+    if (outfitNow == OutfitId::CHROMEWING || topIs(OutfitId::CHROMEWING)) {
         // BROAD: the flock's own wing routine, not an imitation of it.
         // Same curved lobe, blunt tip, two-tone shading and feather
         // divisions the toasters wear, just wider in the chord because
@@ -6693,7 +6701,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                         -38.0f, beat, 0.22f, 0, WHITE, WHITE, 0.55f, 26.0f, cBr);
     }
 
-    if (outfitNow == OutfitId::RED_WINGS) {
+    if (outfitNow == OutfitId::RED_WINGS || topIs(OutfitId::RED_WINGS)) {
         const float y = hy + S(20);
         // drawWing() multiplies the flap by its lift (26 degrees here), so it
         // is a fraction: 0.3 is a beat of about eight degrees either way.
@@ -7884,6 +7892,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     }   // end if (!hideFace)
 
     drawOutfit(t, cx2, hh, now, m, scale, outfitNow);
+    // The top layer of a mix: a second outfit's hat, hair or horn over the first.
+    if (s_outfitTop >= 0 && (OutfitId)s_outfitTop != outfitNow && (OutfitId)s_outfitTop != OutfitId::TH3_0N3)
+        drawOutfit(t, cx2, hh, now, m, scale, (OutfitId)s_outfitTop);
     // December 1 to 26: a Santa hat over whatever he wears (december.h). Ears,
     // horns and hair poke out round it, which is the joke. The two outfits that
     // are hats already turn their own hat into a Santa one instead: YZZERD's

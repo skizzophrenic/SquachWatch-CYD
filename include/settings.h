@@ -83,6 +83,10 @@ namespace Settings {
     // every drawing routine works unchanged.
     void       deskActive(bool on);   // also remembered, so a board switched off on the desk comes back to it
     bool       deskWanted();
+    // SIGNAL MODE (the show), remembered the same way: a board switched off
+    // on the show comes back to it.
+    void       signalActive(bool on);
+    bool       signalWanted();
     void       cycleDeskBackground();
     void       cyclePrevDeskBackground();
     // The desk's own pick, for the DESK MODE page's row -- background() only
