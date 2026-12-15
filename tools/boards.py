@@ -69,8 +69,11 @@ def manifest_path(env):
 
 def parts(env):
     """(role, file name, offset) for each part the board's manifest flashes."""
-    m = json.load(open(manifest_path(env), encoding="utf-8"))
+    
+m = json.load(open(manifest_path(env), encoding="utf-8-sig"))
     upd = bool(BY_ENV.get(env, {}).get("updater"))   # the updater layout: updater at 0x10000, SquachWatch at 0x110000
+
+
     out = []
     for p in m["builds"][0]["parts"]:
         off = p["offset"]

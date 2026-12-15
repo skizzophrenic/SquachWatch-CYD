@@ -897,10 +897,13 @@
       <option value="./manifest-sticks3.json" data-ocnote="The StickS3 runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 stick sticks3 k150 battery buttons">M5Stack StickS3 &mdash; 1.14&quot; landscape, two buttons</option>
       <option value="./manifest-cardputer-adv.json" data-ocnote="The Cardputer runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 cardputer keyboard battery">M5Stack Cardputer ADV &mdash; keyboard; not the original Cardputer</option>
       <option value="./manifest-tab5.json" data-ocnote="The Tab5 has one build. On its first boot it offers a one-time update for its radio chip: keep it plugged in for that minute." data-keys="m5stack m5 tab5 tablet esp32-p4 p4 battery">M5Stack Tab5 &mdash; 5&quot; ESP32-P4; updates its radio on first boot</option>
+     
+     
       </optgroup>
       <optgroup label="LINUX APP (NOT FIRMWARE)">
       <option value="./linux-cardputer-zero" data-linux="cardputer-zero" data-keys="m5stack m5 cardputer zero cm0 raspberry pi linux debian app usb wifi adapter">M5Stack Cardputer Zero &mdash; Linux app, needs a USB WiFi adapter (BETA)</option>
       </optgroup>
+
       <optgroup label="WATCHES">
       <option value="./manifest-twatch-s3.json" data-keys="lilygo t-watch twatch watch battery lora gps">LilyGo T-Watch S3 / S3 Plus</option>
       </optgroup>
@@ -913,8 +916,11 @@
       <option value="./manifest-crowpanel-p4.json" data-owner="ak-rex" data-ocnote="The CrowPanel 10.1&quot; runs the Tab5 build&apos;s screen scaled up; there is one build." data-keys="elecrow crowpanel crow advanced 10.1 10 inch tablet esp32-p4 p4 c6">Elecrow CrowPanel Advanced 10.1&quot; &mdash; ESP32-P4 + C6 (BETA)</option>
       <option value="./manifest-cyd24-st7789-next.json" data-owner="IMXNOOBX" data-keys="cheap yellow display cyd sunton 2.4 2432s024r resistive st7789">2.4&quot; CYD &middot; ST7789 resistive &mdash; ESP32-2432S024R (BETA)</option>
       <option value="./manifest-zlx-esp32-2.json" data-owner="Alpine74Rocket" data-ocnote="The ZLX runs its ST7789 at 40 MHz; there is no other build." data-keys="zlx esp32-c5 c5 5ghz risc-v 2.8 resistive st7789 gps">ZLX-ESP32-2 2.8&quot; &mdash; ESP32-C5, resistive touch (BETA)</option>
-      <option value="./manifest-cyd40-next.json" data-owner="mjwgeek" data-fast="./manifest-cyd40-fast-next.json" data-keys="hosyond lcdwiki e32r40t 4.0 4 inch cheap yellow display cyd resistive st7796 speaker">Hosyond 4.0&quot; CYD &mdash; E32R40T, resistive (BETA)</option>
-      </optgroup>
+     
+      <option value="./manifest-cyd40-next.json" data-owner="mjwgeek" data-fast="./manifest-cyd40-fast-next.json" data-keys="hosyond lcdwiki e32r40t 4.0 4 inch cheap yellow display cyd resistive st7796 speaker">Hosyond 4.0" CYD — E32R40T, resistive (BETA)</option>
+
+      <option value="./manifest-m5tough.json" data-owner="electromechpro" data-ocnote="The M5Stack Tough runs its screen at 40 MHz; there is no faster build." data-keys="m5stack m5 tough m5tough k034 ili9342c capacitive speaker battery">M5Stack Tough — 2.0" rugged, capacitive, speaker, battery (BETA)</option>
+
     </select>
       </div>
     </section>
@@ -1652,7 +1658,7 @@
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
       'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-gps': 'Freenove S3 2.8"', 'freenove-s3-gps-40mhz': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
       'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
-      'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5'
+      'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5', 'm5tough': 'M5Stack Tough'
     };
     var box = document.getElementById('wild');
     var countEl = document.getElementById('wildCount');
@@ -2020,6 +2026,7 @@
       { re: /STICK-?S3|K150/,       v: './manifest-sticks3.json',     say: 'That’s the M5Stack StickS3. Selected below.' },
       { re: /CARDPUTER.*ADV/,       v: './manifest-cardputer-adv.json', say: 'That’s the Cardputer ADV. Selected below.' },
       { re: /CARDPUTER/,            v: null,                          say: 'Only the Cardputer ADV is on the flasher. The original Cardputer has a different keyboard and is not supported yet.' }
+      { re: /M5-?TOUGH|K034/,      v: './manifest-m5tough.json',  say: 'That’s the M5Stack Tough. Selected below.' },
     ];
     if (codeIn && codeOut) codeIn.addEventListener('input', function () {
       var v = codeIn.value.toUpperCase().replace(/\s+/g, '');
