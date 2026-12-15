@@ -83,6 +83,9 @@ extern volatile bool g_benchUpdateStop;
 extern volatile bool g_consoleInvert;
 extern volatile bool g_consoleAdc;
 extern volatile bool g_consoleXyzzy;
+#if defined(BOOT_SIGNAL)
+extern volatile uint8_t g_consoleIntro;
+#endif
 extern volatile bool g_consoleLegend;
 extern volatile uint8_t g_consoleHeadsUp;
 extern volatile bool g_consoleClippy;
@@ -705,6 +708,10 @@ void pollSerial() {
         if (strcasecmp(line, "INVERT") == 0) { g_consoleInvert = true; continue; }
         if (strcasecmp(line, "ADC") == 0)    { g_consoleAdc = true; continue; }
         if (strcasecmp(line, "XYZZY") == 0)  { g_consoleXyzzy = true; continue; }
+#if defined(BOOT_SIGNAL)
+        if (strcasecmp(line, "INTRO") == 0)       { g_consoleIntro = 1; continue; }   // replay the boot intro, full
+        if (strcasecmp(line, "INTRO SHORT") == 0) { g_consoleIntro = 2; continue; }   // ... or the 3 s cut
+#endif
 #if SQW_DEVTOOLS
         if (strcasecmp(line, "SHOT") == 0)      { g_devShot = true; continue; }
         if (strcasecmp(line, "SHOT EXT") == 0)  { g_devShotExt = true; continue; }

@@ -280,10 +280,22 @@ jobs:
           retention-days: 7
 
   # Puts the release together from the boards' artifacts: no compiling here.
+  # The Cardputer Zero's Linux app, attached to the release as
+  # squachwatch-cardputer-zero_arm64.deb (the flasher links to it). Not on a
+  # lab run: a lab run makes no release.
+  cardputer-zero:
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true' && needs.preflight.outputs.is_lab != 'true'
+    uses: ./.github/workflows/cardputer-zero.yml
+    with:
+      upload: true
+
   release:
-    needs: [preflight, build, emulator]
+    needs: [preflight, build, emulator, cardputer-zero]
     # Runs when an optional board failed, too; tools/boards.py assemble stops
-    # it if any board that is not optional has no build.
+    # it if any board that is not optional has no build. The Cardputer Zero
+    # app is optional the same way: a failed app build warns, it does not
+    # hold back the firmware.
     if: ${{ !cancelled() && needs.preflight.outputs.skip != 'true' && needs.emulator.result == 'success' }}
     runs-on: ubuntu-latest
     env:
@@ -305,6 +317,20 @@ jobs:
         with:
           pattern: fw-*
           path: fw
+
+      - name: Fetch the Cardputer Zero app
+        if: env.IS_LAB != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: cz-deb
+          path: .
+
+      - name: Warn when the Cardputer Zero app is missing
+        if: env.IS_LAB != 'true'
+        run: |
+          test -s squachwatch-cardputer-zero_arm64.deb ||
+            echo "::warning::No Cardputer Zero app this release: the flasher's download link will fail until the next one."
 
       - name: Assemble the release files
         # Every file each board's manifest flashes, under the name the
@@ -341,6 +367,14 @@ jobs:
           for v in $(python tools/boards.py list --present fw); do
             python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
               --env "$v" --bin "$v-firmware.bin" --out "$v-firmware.sig"
+          done
+          # The updater of each updater-layout board, signed for "<env>:updater":
+          # a classic board's two-slot build downloads it to move itself onto
+          # that layout over WiFi (include/ota_move.h), and refuses anything
+          # signed for a SquachWatch image or for another board.
+          for v in $(python tools/boards.py list --present fw --updater); do
+            python tools/sign_firmware.py --key "$RUNNER_TEMP/ota_key.pem" \
+              --env "$v:updater" --bin "$v-updater.bin" --out "$v-updater.sig"
           done
           # Every board that built, the C5s and the Tab5 included: they were
           # left out until v1.46.0, and a C5 found its update but no signature
@@ -413,13 +447,15 @@ jobs:
             --notes-file ".github/release-notes/${{ env.TAG }}.md" \
             $(python tools/boards.py release-files) \
             $(ls *-firmware.sig 2>/dev/null) \
-            $(ls packs/*/*.PAK 2>/dev/null)
+            $(ls *-updater.sig 2>/dev/null) \
+            $(ls packs/*/*.PAK 2>/dev/null) \
+            $(ls squachwatch-cardputer-zero_arm64.deb 2>/dev/null)
 
       - name: What a release would attach (dry run)
         if: inputs.dry_run == true
         run: |
           set -o pipefail
-          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null); do
+          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls *-updater.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null) $(ls squachwatch-cardputer-zero_arm64.deb 2>/dev/null); do
             test -s "$f" || { echo "::error::$f is missing or empty"; exit 1; }
             ls -l "$f"
           done | tee release-files.txt
@@ -492,7 +528,8 @@ jobs:
             # below for want of it (2026-11-28).
             gh release download "$LATEST" -D _site --clobber \
               -p '*-firmware.bin' -p 'manifest-*.json' -p 'esp32-*.bin' -p 'esp32s3-*.bin' -p 'esp32c5-*.bin' \
-              -p '*-partitions.bin' -p '*-bootloader.bin' -p '*-firmware.sig' -p '*-boot_app0.bin' || true
+              -p '*-partitions.bin' -p '*-bootloader.bin' -p '*-firmware.sig' -p '*-boot_app0.bin' \
+              -p '*-updater.bin' -p '*-updater.sig' || true
             # Every file a restored public manifest names must be here, or the
             # public page 404s on it. Fail the run rather than deploy that.
             python - <<'PY'
@@ -656,7 +693,7 @@ jobs:
             # rewriting at all.
             gh release download "$tag" -D "_site/$tag" \
               -p '*-bootloader.bin' -p '*-partitions.bin' \
-              -p '*-firmware.bin' -p 'manifest-*.json' -p '*-boot_app0.bin' \
+              -p '*-firmware.bin' -p 'manifest-*.json' -p '*-boot_app0.bin' -p '*-updater.bin' \
               || echo "::warning::could not fetch $tag; skipping it"
             # Releases from before Bluetooth updates have no otadata part in
             # their manifests. Rolling back to one over USB must still take

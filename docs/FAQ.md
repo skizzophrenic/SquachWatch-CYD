@@ -72,6 +72,8 @@ Community boards start on the hidden test list (`?lab=1`) and move to the public
 2. Open [squachwatch.com](https://squachwatch.com/) in Firefox, Chrome, Edge or another Chromium browser. It has to be a computer: phones and tablets can't flash, whatever browser they run.
 3. Pick your board, hit **CONNECT & INSTALL**, pick the port, wait.
 
+**Not sure which board you have?** Type what you know into the search box (the code on the back, the maker, "keyboard", "gps lora"), or plug it in and press **PLUG IN & FIND MY BOARD**: the flasher reads the chip and picks the board for you. A board already running SquachWatch can show its own link too: **Settings > SYSTEM > UPDATE FIRMWARE > USB LINK** puts a QR code on the screen for `squachwatch.com/?board=<its build>`, which opens the flasher with it picked.
+
 No compiler, no IDE, no account.
 
 **Board doesn't show up as a port?** Most CYDs use a CH340 USB chip, and Windows usually needs its driver. The flasher links it for Windows, macOS and Linux.
@@ -84,6 +86,8 @@ On first boot it'll walk you through a touch calibration, a colour check and a q
 
 Want to build from source instead? Grab [PlatformIO](https://platformio.org/) and follow [BUILD.md](BUILD.md).
 
+**Got a Cardputer Zero?** It isn't flashed: SquachWatch is a Linux app on it. Pick **M5Stack Cardputer Zero** on the flasher (under LINUX APP) to download it, then copy it over and `sudo apt install` it, as the page shows. **It needs a USB WiFi adapter that supports monitor mode** plugged into the Zero; the Zero's own WiFi can't do it, so without one SquachWatch only sees Bluetooth. Steps in the [README](../README.md#cardputer-zero).
+
 ## How do I update it?
 
 Go to **Settings > SYSTEM > UPDATE FIRMWARE**. The screen shows the version you're running and offers:
@@ -91,13 +95,14 @@ Go to **Settings > SYSTEM > UPDATE FIRMWARE**. The screen shows the version you'
 - **UPDATE OVER WIFI.** Joins one of your saved WiFi networks (or asks you to pick one and type the password), checks squachwatch.com, and shows UPDATE AVAILABLE or YOU'RE UP TO DATE. Tap INSTALL. Detection and Bluetooth stay off until the board restarts.
 - **UPDATE OVER BLUETOOTH (BETA).** Only on the S3 boards (T-Watch, StickS3, Cardputer ADV, Freenove S3, T-Deck Plus, CrowPanel); the CYDs dropped it in v1.22.0 to free up memory. Open [squachwatch.com/update](https://squachwatch.com/update/) in Chrome or Edge on a computer, or Chrome on Android, and type the code the board shows. Brave blocks website Bluetooth, and iPhone and iPad browsers can't do it at all.
 - **UPDATE SQUAD.** Once one board is updated, this tells every squad board in range to update to the same version. More on that in [SquachMesh and squads](#squachmesh-and-squads).
-- **SWITCH TO.** Goes back to the version in the other firmware slot. Your settings stay.
+- **SWITCH TO.** Goes back to the version in the other firmware slot. Your settings stay. (Not on the classic ESP32 CYDs from v1.54.0: they have one big slot and a small updater, so there is no second copy to switch to.)
 
 Or just run the web flasher again. That always works, and it's the answer to any "it won't update" problem.
 
 **Things worth knowing:**
 
 - Every update has to be signed for your exact board, or it's refused. An older release than the one you're running is refused too; reinstalling the same one is allowed, because that's a repair.
+- **Classic CYDs updating to v1.54.0 over WiFi** get **MOVE + UPDATE**: the board moves onto a new storage layout (a small updater plus one bigger SquachWatch, about 900 KB more room) and then updates. Keep it plugged in. For about a tenth of a second it rewrites its storage map, and losing power at that exact moment means one USB install at squachwatch.com. Settings, log and history come along. The USB flasher installs the new layout directly.
 - After a new version starts, **leave it on for 30 seconds** so it can confirm itself. If it doesn't make it, it rolls back to the old one on its own.
 - If you have a saved WiFi network, the board checks for a newer release for a few seconds at boot and tells you (it never installs on its own). The SYSTEM row then reads UPDATE. Don't want that? **UPDATE CHECK** on the SYSTEM page turns it off.
 - Since v1.33.0, a failed WiFi update says why: the network wants you to sign in first, the network blocks squachwatch.com, the site didn't answer in time, the site is having trouble, the site wants a secure link the board can't make, the release can't be installed over the air yet, or the board ran out of memory. Each one says what to try, and some add a short code in brackets, like "(name lookup failed)", which is worth pasting into a bug report. When the router can't look up squachwatch.com, the board tries the site's fixed addresses on its own. Every failure message also tells you whether your current version is untouched (it almost always is).
@@ -201,7 +206,7 @@ The buttons:
 
 - **AUTO SNOOZE** (Settings > BEHAVIOR): OFF, AFTER 5 or AFTER 10. Past its allowance a device has to come 7 dB closer than it ever has to alert again, and the allowance comes back after thirty minutes. Made for the doorbell across the street that takes your screen every time you walk past.
 - **ALERT FILTER**: ALL, MED+ or HIGH ONLY. Lower-confidence matches still go in the LOG; they just don't take over the screen.
-- **TYPE FILTER**: switch whole detection types on or off.
+- **TYPE FILTER**: switch whole detection types on or off. Smart speakers (LISTENER) and shop beacons (IBEACON) start off; voice recorders (RECORDER) start on.
 
 **Alerting on a WiFi name of your own.** Settings > **MY ALERTS** holds up to eight network names to watch for: police car routers named by unit number, a neighbour's camera, anything with a name. ADD asks for the name, then an optional label (up to 15 characters) that goes on the alert card. Plain text catches names that start with it. `*` stands for anything and `?` for one character: `veh*` catches `veh912`, `veh9??` catches `veh901` but not `veh9012`, and `*-pd-*` catches any name with `-pd-` in it. Upper and lower case are the same. A pattern needs at least two fixed characters, and under three the board warns you it will catch other people's networks too. Anyone can name a router anything, so a match means the name matched, not who owns it. The 5 GHz boards (the C5s) hear it on both bands.
 - **Spam floods.** If a type suddenly produces a pile of addresses that are heard once and never again (somebody's tracker spammer, for example), you get one alert with a "SPAM: N FAKE TAGS" banner, and then that type is logged quietly until five minutes pass without more.

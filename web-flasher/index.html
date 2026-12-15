@@ -718,6 +718,11 @@
   .tile-group{margin:12px 0 6px;font-family:'VT323', monospace;font-size:0.95rem;letter-spacing:0.08em;color:var(--vapor-pink)}
   .tile-group.lab{color:var(--vapor-yellow)}
   .lab-warn{margin:0 0 8px;font-size:13px;color:var(--vapor-yellow);opacity:.85}
+  .hw-warn{margin:0 0 12px;padding:10px 12px;border:2px solid var(--vapor-yellow);background:rgba(255,251,150,.08);color:var(--text);font-size:14px;line-height:1.45}
+  .hw-warn strong:first-child{display:block;color:var(--vapor-yellow);letter-spacing:.06em;margin-bottom:4px}
+  .linux-app .linux-what{margin:0 0 10px;font-size:14px}
+  .linux-app a.install-btn{text-align:center;text-decoration:none;box-sizing:border-box}
+  .linux-app code{word-break:break-all;font-size:12px}
   .community-note{margin:0 0 8px;font-size:13px;color:var(--vapor-blue);opacity:.9}
   .tile-owner{font-size:11px;color:var(--vapor-yellow);overflow-wrap:anywhere}
   .normal-toggle{margin:16px 0 4px;padding:7px 12px;background:transparent;color:var(--vapor-blue);border:1px dashed var(--vapor-blue);border-radius:6px;font-family:'VT323', monospace;font-size:1rem;letter-spacing:.06em;cursor:pointer}
@@ -866,17 +871,17 @@
     <label class="board-picker-label" for="boardSelect">Or pick from the list:</label>
     <select class="board-select" id="boardSelect" aria-label="Board select">
       <optgroup label="CHEAP YELLOW DISPLAYS (CYD)">
-      <option value="./manifest-cyd.json" data-board-id="cyd-st7789" data-cyd28="1" data-tile="cyd28" data-tilename="2.8&quot; CYD" data-tilecode="ESP32-2432S028R" data-variant="Usual screen (ST7789)" data-fast="./manifest-cyd-fast.json" data-fastdefault="1" selected data-keys="cheap yellow display cyd sunton resistive st7789">2.8&quot; CYD &middot; ST7789 &mdash; ESP32-2432S028R, the usual screen</option>
-      <option value="./manifest-cyd.json" data-board-id="diymalls-jc2432w328c" data-fast="./manifest-cyd-fast.json" data-fastdefault="1" data-keys="diymalls cheap yellow display cyd capacitive st7789">DIYmalls 2.8&quot; &mdash; JC2432W328C (Capacitive)</option>
-      <option value="./manifest-cyd-ili9341.json" data-cyd28="1" data-tile="cyd28" data-variant="Older screen (ILI9341)" data-fast="./manifest-cyd-ili9341-fast.json" data-ocdesc="This screen usually can’t keep up at 80 MHz. Leave it unticked unless you want to try your luck." data-keys="cheap yellow display cyd sunton resistive ili9341 e32r28t 32e 240x320">2.8&quot; CYD &middot; ILI9341 &mdash; ESP32-2432S028R, older screen</option>
-      <option value="./manifest-freenove32.json" data-keys="freenove fnk103 2432s032r resistive">3.2&quot; &middot; resistive &mdash; Freenove FNK0103</option>
-      <option value="./manifest-cyd32c.json" data-ocnote="The 3.2&quot; capacitive already ships at 80MHz." data-keys="cheap yellow display cyd sunton capacitive">3.2&quot; &middot; capacitive &mdash; ESP32-2432S032C (NEW)</option>
-      <option value="./manifest-cyd35-fast.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton resistive e32r35t 32e 320x480">3.5&quot; &middot; resistive &mdash; ESP32-3248S035R</option>
-      <option value="./manifest-cyd35c-fast.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton capacitive">3.5&quot; &middot; capacitive &mdash; ESP32-3248S035C</option>
+      <option value="./manifest-cyd-std-next.json" data-board-id="cyd-st7789" data-cyd28="1" data-tile="cyd28" data-tilename="2.8&quot; CYD" data-tilecode="ESP32-2432S028R" data-variant="Usual screen (ST7789)" data-fast="./manifest-cyd-next.json" data-fastdefault="1" selected data-keys="cheap yellow display cyd sunton resistive st7789">2.8&quot; CYD &middot; ST7789 &mdash; ESP32-2432S028R, the usual screen</option>
+      <option value="./manifest-cyd-std-next.json" data-board-id="diymalls-jc2432w328c" data-fast="./manifest-cyd-next.json" data-fastdefault="1" data-keys="diymalls cheap yellow display cyd capacitive st7789">DIYmalls 2.8&quot; &mdash; JC2432W328C (Capacitive)</option>
+      <option value="./manifest-cyd-ili9341-next.json" data-cyd28="1" data-tile="cyd28" data-variant="Older screen (ILI9341)" data-fast="./manifest-cyd-ili9341-fast-next.json" data-ocdesc="This screen usually can’t keep up at 80 MHz. Leave it unticked unless you want to try your luck." data-keys="cheap yellow display cyd sunton resistive ili9341 e32r28t 32e 240x320">2.8&quot; CYD &middot; ILI9341 &mdash; ESP32-2432S028R, older screen</option>
+      <option value="./manifest-freenove32-next.json" data-keys="freenove fnk103 2432s032r resistive">3.2&quot; &middot; resistive &mdash; Freenove FNK0103</option>
+      <option value="./manifest-cyd32c-next.json" data-ocnote="The 3.2&quot; capacitive already ships at 80MHz." data-keys="cheap yellow display cyd sunton capacitive">3.2&quot; &middot; capacitive &mdash; ESP32-2432S032C (NEW)</option>
+      <option value="./manifest-cyd35-fast-next.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton resistive e32r35t 32e 320x480">3.5&quot; &middot; resistive &mdash; ESP32-3248S035R</option>
+      <option value="./manifest-cyd35c-fast-next.json" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton capacitive">3.5&quot; &middot; capacitive &mdash; ESP32-3248S035C</option>
       </optgroup>
       <optgroup label="OTHER ESP32 BOARDS">
-      <option value="./manifest-awok.json" data-keys="awok marauder v6 handheld">AWOK 2.4&quot; &mdash; ESP32 Marauder v6.1</option>
-      <option value="./manifest-rlphantom-r.json" data-keys="rl phantom cyd sunton resistive">RL Phantom 2.4&quot; &mdash; ESP32-2432S024R</option>
+      <option value="./manifest-awok-next.json" data-keys="awok marauder v6 handheld">AWOK 2.4&quot; &mdash; ESP32 Marauder v6.1</option>
+      <option value="./manifest-rlphantom-r-next.json" data-keys="rl phantom cyd sunton resistive">RL Phantom 2.4&quot; &mdash; ESP32-2432S024R</option>
       </optgroup>
       <optgroup label="ESP32-S3 BOARDS">
       <option value="./manifest-freenove-s3-40mhz.json" data-fast="./manifest-freenove-s3.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture (about 40 frames a second instead of 34); if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104</option>
@@ -892,8 +897,13 @@
       <option value="./manifest-sticks3.json" data-ocnote="The StickS3 runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 stick sticks3 k150 battery buttons">M5Stack StickS3 &mdash; 1.14&quot; landscape, two buttons</option>
       <option value="./manifest-cardputer-adv.json" data-ocnote="The Cardputer runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 cardputer keyboard battery">M5Stack Cardputer ADV &mdash; keyboard; not the original Cardputer</option>
       <option value="./manifest-tab5.json" data-ocnote="The Tab5 has one build. On its first boot it offers a one-time update for its radio chip: keep it plugged in for that minute." data-keys="m5stack m5 tab5 tablet esp32-p4 p4 battery">M5Stack Tab5 &mdash; 5&quot; ESP32-P4; updates its radio on first boot</option>
-      
-    </optgroup>
+     
+     
+      </optgroup>
+      <optgroup label="LINUX APP (NOT FIRMWARE)">
+      <option value="./linux-cardputer-zero" data-linux="cardputer-zero" data-keys="m5stack m5 cardputer zero cm0 raspberry pi linux debian app usb wifi adapter">M5Stack Cardputer Zero &mdash; Linux app, needs a USB WiFi adapter (BETA)</option>
+      </optgroup>
+
       <optgroup label="WATCHES">
       <option value="./manifest-twatch-s3.json" data-keys="lilygo t-watch twatch watch battery lora gps">LilyGo T-Watch S3 / S3 Plus</option>
       </optgroup>
@@ -904,11 +914,13 @@
       <option value="./manifest-wio-tracker-l2-pro.json" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz." data-keys="seeed wio tracker l2 pro gps lora handheld">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       <option value="./manifest-freenove-s3-gps-40mhz.json" data-owner="imubergeek" data-fast="./manifest-freenove-s3-gps.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture; if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive gps wardrive uart module">Freenove ESP32-S3 2.8&quot; + GPS module &mdash; FNK0104, GPS on the UART port (BETA)</option>
       <option value="./manifest-crowpanel-p4.json" data-owner="ak-rex" data-ocnote="The CrowPanel 10.1&quot; runs the Tab5 build&apos;s screen scaled up; there is one build." data-keys="elecrow crowpanel crow advanced 10.1 10 inch tablet esp32-p4 p4 c6">Elecrow CrowPanel Advanced 10.1&quot; &mdash; ESP32-P4 + C6 (BETA)</option>
-      <option value="./manifest-cyd24-st7789.json" data-owner="IMXNOOBX" data-keys="cheap yellow display cyd sunton 2.4 2432s024r resistive st7789">2.4&quot; CYD &middot; ST7789 resistive &mdash; ESP32-2432S024R (BETA)</option>
+      <option value="./manifest-cyd24-st7789-next.json" data-owner="IMXNOOBX" data-keys="cheap yellow display cyd sunton 2.4 2432s024r resistive st7789">2.4&quot; CYD &middot; ST7789 resistive &mdash; ESP32-2432S024R (BETA)</option>
       <option value="./manifest-zlx-esp32-2.json" data-owner="Alpine74Rocket" data-ocnote="The ZLX runs its ST7789 at 40 MHz; there is no other build." data-keys="zlx esp32-c5 c5 5ghz risc-v 2.8 resistive st7789 gps">ZLX-ESP32-2 2.8&quot; &mdash; ESP32-C5, resistive touch (BETA)</option>
-      <option value="./manifest-cyd40.json" data-owner="mjwgeek" data-fast="./manifest-cyd40-fast.json" data-keys="hosyond lcdwiki e32r40t 4.0 4 inch cheap yellow display cyd resistive st7796 speaker">Hosyond 4.0&quot; CYD &mdash; E32R40T, resistive (BETA)</option>
-      <option value="./manifest-m5tough.json" data-owner="electromechpro" data-ocnote="The M5Stack Tough runs its screen at 40 MHz; there is no faster build." data-keys="m5stack m5 tough m5tough k034 ili9342c capacitive speaker battery">M5Stack Tough &mdash; 2.0&quot; rugged, capacitive, speaker, battery (BETA)</option>  
-    </optgroup>
+     
+      <option value="./manifest-cyd40-next.json" data-owner="mjwgeek" data-fast="./manifest-cyd40-fast-next.json" data-keys="hosyond lcdwiki e32r40t 4.0 4 inch cheap yellow display cyd resistive st7796 speaker">Hosyond 4.0" CYD — E32R40T, resistive (BETA)</option>
+
+      <option value="./manifest-m5tough.json" data-owner="electromechpro" data-ocnote="The M5Stack Tough runs its screen at 40 MHz; there is no faster build." data-keys="m5stack m5 tough m5tough k034 ili9342c capacitive speaker battery">M5Stack Tough — 2.0" rugged, capacitive, speaker, battery (BETA)</option>
+
     </select>
       </div>
     </section>
@@ -917,7 +929,28 @@
       <h3 class="step-title" id="step2"><span class="step-num">2</span> INSTALL</h3>
       <p class="picked" id="pickedLine"></p>
       <p class="board-link" id="boardLinkRow"><button type="button" id="boardLinkBtn">copy a link to this board</button> <span id="boardLinkOut"></span></p>
-    <esp-web-install-button id="installBtn" manifest="./manifest-cyd.json">
+    <div class="linux-app" id="linuxPanel" hidden>
+      <div class="hw-warn">
+        <strong>EXTRA HARDWARE NEEDED: A USB WIFI ADAPTER.</strong>
+        The Cardputer Zero's built-in WiFi can't listen in monitor mode, so WiFi detection needs a
+        <strong>USB WiFi adapter that supports monitor mode</strong>, plugged into the Zero's USB-A port.
+        Tested: EDUP EP-AX1672 (MediaTek MT7921AU, 2.4 + 5 GHz). Without one, SquachWatch still runs,
+        but it only sees Bluetooth.
+      </div>
+      <p class="linux-what">Nothing to flash here: on the Zero, SquachWatch is an app that runs on its own Linux, from its app menu.</p>
+      <a class="install-btn" id="linuxDl" href="https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest/download/squachwatch-cardputer-zero_arm64.deb">[ DOWNLOAD FOR CARDPUTER ZERO ]</a>
+      <ol class="steps">
+        <li>Put the Zero on your WiFi (it has SSH on out of the box) and plug in the USB WiFi adapter.</li>
+        <li>Copy the file over, from this computer:<br><code>scp squachwatch-cardputer-zero_arm64.deb user@cardputer:</code></li>
+        <li>Install it:<br><code>ssh -t user@cardputer "sudo apt install ./squachwatch-cardputer-zero_arm64.deb"</code></li>
+        <li>Open <strong>SquachWatch</strong> from the Zero's app menu.</li>
+      </ol>
+      <p class="browser-note">Use your Zero's own user name and address in place of <code>user@cardputer</code>.
+        To update, download the new file and install it the same way. Optional: a GPS module on the Grove port, for wardriving.
+        Full guide: <a href="https://github.com/skizzophrenic/SquachWatch-CYD/tree/master/cardputer-zero#readme" target="_blank" rel="noopener">cardputer-zero/README.md</a>.</p>
+    </div>
+    <div id="fwInstall">
+    <esp-web-install-button id="installBtn" manifest="./manifest-cyd-std-next.json">
       <button slot="activate" class="install-btn">[ CONNECT &amp; INSTALL ]</button>
       <span slot="unsupported" class="unsupported">
         Your browser can't do this. Flashing needs Web Serial &mdash; Firefox,
@@ -948,9 +981,10 @@
       </span>
     </label>
       </details>
+    </div>
     </section>
 
-    <section class="step" aria-labelledby="step3">
+    <section class="step" id="step3Sec" aria-labelledby="step3">
       <h3 class="step-title" id="step3"><span class="step-num">3</span> AFTER INSTALLING</h3>
     <div class="identify-row">
       <button id="clockBtn" class="identify-btn">[ SET TIME &amp; ZONE ]</button>
@@ -1915,6 +1949,20 @@
 
     function applySelection(announce) {
       var opt = select.options[select.selectedIndex];
+      // A Linux app (the Cardputer Zero) is downloaded, not flashed: the
+      // download panel takes the install step's place, and the board tools
+      // in step 3 (they talk to firmware over USB) go away.
+      var isLinux = !!opt.dataset.linux;
+      var lp = document.getElementById('linuxPanel'), fw = document.getElementById('fwInstall'),
+          s3 = document.getElementById('step3Sec');
+      if (lp) lp.hidden = !isLinux;
+      if (fw) fw.hidden = isLinux;
+      if (s3) s3.hidden = isLinux;
+      if (isLinux) {
+        if (note) note.hidden = true;
+        if (announce === 'board') say('The Zero needs a USB WiFi adapter that does monitor mode, or it only sees Bluetooth.', 9000);
+        return;
+      }
       var fast = opt.dataset.fast;
       // A new board (or the page opening) puts the box back to that board's
       // own default: on for the usual ST7789 2.8", which almost always takes
@@ -1956,18 +2004,18 @@
     var codeOut = document.getElementById('boardCodeAnswer');
     var CODES = [
       { re: /JC2432W328C/,           boardId: 'diymalls-jc2432w328c',   say: 'That’s the DIYmalls 2.8" (JC2432W328C), with capacitive touch. Selected its ST7789 build.' },
-      { re: /2432S028/,             v: './manifest-cyd.json',         say: 'That’s the 2.8" CYD. If the screen goes white, untick 80 MHz first; still white, pick Older screen under the boards.' },
-      { re: /E32R28|32E.*240X320|32E.*2\.8|2\.8.*32E/, v: './manifest-cyd-ili9341.json', say: 'That’s the ESP32-32E 2.8" (E32R28T): the 2.8" CYD’s ILI9341 build. Selected below; leave the overclock box unticked.' },
-      { re: /E32R35|32E.*320X480|32E.*3\.5|3\.5.*32E/, v: './manifest-cyd35-fast.json', say: 'That’s the ESP32-32E 3.5" (E32R35T), the 3.5" resistive. Selected below.' },
+      { re: /2432S028/,             v: './manifest-cyd-std-next.json',         say: 'That’s the 2.8" CYD. If the screen goes white, untick 80 MHz first; still white, pick Older screen under the boards.' },
+      { re: /E32R28|32E.*240X320|32E.*2\.8|2\.8.*32E/, v: './manifest-cyd-ili9341-next.json', say: 'That’s the ESP32-32E 2.8" (E32R28T): the 2.8" CYD’s ILI9341 build. Selected below; leave the overclock box unticked.' },
+      { re: /E32R35|32E.*320X480|32E.*3\.5|3\.5.*32E/, v: './manifest-cyd35-fast-next.json', say: 'That’s the ESP32-32E 3.5" (E32R35T), the 3.5" resistive. Selected below.' },
       { re: /ESP32-?32E$/, v: null, say: 'ESP32-32E boards come in 2.8" and 3.5". Add the size or the resolution printed beside it, e.g. 32E 240x320.' },
-      { re: /2432S032C/,            v: './manifest-cyd32c.json',      say: 'That’s the 3.2" capacitive. Selected below.' },
-      { re: /FNK0?103|2432S032R?$/, v: './manifest-freenove32.json',  say: 'That’s the 3.2" resistive. Selected below.' },
-      { re: /3248S035C/,            v: './manifest-cyd35c-fast.json', say: 'That’s the 3.5" capacitive. Selected below.' },
-      { re: /3248S035/,             v: './manifest-cyd35-fast.json',  say: 'That’s the 3.5". Selected below.' },
-      { re: /2432S024R.*ST7789|ST7789.*2432S024R/, v: './manifest-cyd24-st7789.json', say: 'That’s the 2.4" CYD with an ST7789. Selected below.' },
-      { re: /2432S024R/,            v: './manifest-rlphantom-r.json', say: 'That’s the RL Phantom 2.4" with ILI9341. Selected below.' },
+      { re: /2432S032C/,            v: './manifest-cyd32c-next.json',      say: 'That’s the 3.2" capacitive. Selected below.' },
+      { re: /FNK0?103|2432S032R?$/, v: './manifest-freenove32-next.json',  say: 'That’s the 3.2" resistive. Selected below.' },
+      { re: /3248S035C/,            v: './manifest-cyd35c-fast-next.json', say: 'That’s the 3.5" capacitive. Selected below.' },
+      { re: /3248S035/,             v: './manifest-cyd35-fast-next.json',  say: 'That’s the 3.5". Selected below.' },
+      { re: /2432S024R.*ST7789|ST7789.*2432S024R/, v: './manifest-cyd24-st7789-next.json', say: 'That’s the 2.4" CYD with an ST7789. Selected below.' },
+      { re: /2432S024R/,            v: './manifest-rlphantom-r-next.json', say: 'That’s the RL Phantom 2.4" with ILI9341. Selected below.' },
       { re: /2432S024C/,            v: null,                          say: 'The capacitive 2.4" isn’t on the flasher yet.' },
-      { re: /AWOK|MARAUDER/,        v: './manifest-awok.json',        say: 'That’s the AWOK 2.4". Selected below.' },
+      { re: /AWOK|MARAUDER/,        v: './manifest-awok-next.json',        say: 'That’s the AWOK 2.4". Selected below.' },
       { re: /FNK0?104N/,            v: './manifest-freenove-s3-35.json', say: 'That’s the Freenove ESP32-S3 3.5" (BETA). Selected below.' },
       { re: /FNK0?104/,             v: './manifest-freenove-s3-40mhz.json', say: 'That’s the Freenove ESP32-S3 2.8". Selected below.' },
       { re: /CROWPANEL|CROW/,       v: './manifest-crowpanel7.json',  say: 'That’s the CrowPanel 7" (BETA). Selected below.' },
@@ -2646,7 +2694,7 @@
   var POPULAR = 6;
   // Used until the install counter answers, or if it never does: the
   // most-installed boards as of December 2026.
-  var FALLBACK = ['./manifest-cyd.json', './manifest-tdeck-plus.json', './manifest-cyd35-fast.json',
+  var FALLBACK = ['./manifest-cyd-std-next.json', './manifest-tdeck-plus.json', './manifest-cyd35-fast-next.json',
                   './manifest-nm-cyd-c5.json', './manifest-freenove-s3-35.json', './manifest-freenove-s3-40mhz.json'];
 
   function parts(text) {
@@ -3057,7 +3105,7 @@
       if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
       // A board with two USB ports behind one plug says which to pick
       // (data-port), right above the button that asks.
-      picked.textContent = o ? ('Installing for: ' + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
+      picked.textContent = o ? ((o.dataset.linux ? 'Downloading for: ' : 'Installing for: ') + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
                                 (o.dataset.port ? ' — ' + o.dataset.port : '')) : '';
     }
   }

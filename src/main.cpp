@@ -496,6 +496,10 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "board_audio.h"
 #include "signatures.h"
 #include "ota_core.h"
+#if defined(BOOT_SIGNAL)
+#include "updater_screen.h"
+#include <Preferences.h>
+#endif
 #include "ota_ble.h"
 #include "ota_wifi.h"
 #include "ui_update.h"
@@ -630,96 +634,12 @@ static void drawCrashCard(TFT_eSPI& t) {
 #define BL_CH_CAP   1
 #define BL_CH_AWOK  2
 
-// invertDisplay() sets an ABSOLUTE panel state -- it doesn't toggle
-// relative to whatever TFT_INVERSION_ON/OFF a board's user-setup header
-// set at compile time, it just overwrites it. That header define is
-// therefore dead code for actually choosing a board's polarity -- a
-// real bug found on real hardware (AWOK), several rounds of flipping
-// the header setting with zero visible effect, before finding this is
-// the actual control point. Settings::inverted() is a cosmetic
-// per-user theme toggle, unrelated to a given panel's actual required
-// polarity, so every invertDisplay() call XORs the two: this constant
-// is the panel's own baseline, and the user's cosmetic toggle flips
-// relative to it. File-scope (not local to setup()) so the Settings >
-// INVERT row handler in loop() can use the same XOR instead of
-// clobbering this baseline with an absolute call.
-#if defined(WAVESHARE_C5)
-// Waveshare's own ST7789 init sends INVON (0x21). UNCONFIRMED by eye until
-// the board is looked at; INVERT in Settings flips it if wrong.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(RLPHANTOM_R_ALT)
-// The S024R batch that wants ILI9341_2 also wants inversion on: confirmed on
-// the reporter's board (#88), washed-out colours without it.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(TWATCH_S3)
-// Confirmed on the watch 2026-09-22: the ST7789 wants inversion on (as
-// LilyGo's own setup says); false showed every colour inverted.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(SQW_SMALL)
-// M5GFX sets invert for the StickS3's ST7789P3 and the Cardputer's ST7789V2.
-// Confirmed on the stick 2026-10-04.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(WIO_TRACKER_L2_PRO)
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(FREENOVE_S3_35)
-// Freenove's init for the 3.5" ST77922 turns inversion on (0x21), which is
-// what QspiTFT::invertDisplay(true) sends. UNCONFIRMED by eye until the
-// board is looked at; INVERT in Settings flips it if wrong.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(FREENOVE_S3)
-// Freenove's own setup for the S3 2.8" (FNK0104AB) turns inversion on, and
-// confirmed on an FNK0104B 2026-09-25: colours right with INVERT untouched.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(MEOWKIT)
-// The maker's own panel setup for the MeowKit's IPS ST7789 turns inversion on.
-#elif defined(M5TOUGH)
-// M5GFX's Panel_M5StackCore2 (which the Tough shares) sets invert = true for the
-// ILI9342C. Confirmed on a Tough: colours right with INVERT untouched. f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(TDECK_PLUS)
-// LilyGo's T-Deck setup turns inversion on for its ST7789. UNCONFIRMED by
-// eye until the board is looked at; INVERT in Settings flips it if wrong.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(CYD32C)
-// The same IPS ST7789 as the Freenove 3.2". UNCONFIRMED until looked at;
-// INVERT in Settings flips it if wrong.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(FREENOVE32)
-// Freenove's own setup for the 3.2" turns inversion on. UNCONFIRMED here
-// until the board is looked at; INVERT in Settings flips it if wrong.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#elif defined(CYD35)
-// UNCONFIRMED on real hardware post-fix: the original port's "true"
-// guess predates discovering the override bug above, so whatever
-// testing produced that value was toggling a header define that does
-// nothing -- not a real confirmation. Trying false first, same as
-// AWOK's ILI9341 (this panel's ST7796 may differ; adjust from live
-// observation).
-constexpr bool PANEL_NEEDS_INVERSION = false;
-#elif defined(AWOK)
-// Confirmed on real hardware: true visibly changed something (proving
-// this, not the dead awok_user_setup.h define, is the actual control
-// point) but looked inverted/wrong. false is the ILI9341's normal
-// (non-inverted) polarity, matching the original CYD board this panel
-// shares a driver with.
-constexpr bool PANEL_NEEDS_INVERSION = false;
-#elif defined(CROWPANEL7)
-// An RGB panel has no inversion register at all; Panel_RGB's invertDisplay()
-// is a no-op and CrowPanelTFT hides it. False keeps the XOR in the Settings
-// handler meaningful rather than pretending a control exists.
-constexpr bool PANEL_NEEDS_INVERSION = false;
-#elif defined(TAB5)
-// A DSI video panel behind M5GFX; the app's INVERT setting has nothing to
-// send, so false keeps the Settings handler's XOR honest.
-constexpr bool PANEL_NEEDS_INVERSION = false;
-#elif defined(WS_C5_35)
-// The Waveshare C5 3.5" ST7796 wants inversion on (Waveshare's own init sends
-// 0x21), validated on this board. As everywhere, the live control point is this
-// constant, not the header's TFT_INVERSION_ON; INVERT in Settings flips it.
-constexpr bool PANEL_NEEDS_INVERSION = true;
-#else
-constexpr bool PANEL_NEEDS_INVERSION = false;
-#endif
+
+// PANEL_NEEDS_INVERSION, the panel's own colour baseline, and why it is
+// XORed with Settings::inverted(): include/panel_colors.h (the updater
+// draws with the same rules).
+#include "panel_colors.h"
+
 
 // TFT_eSprite::createSprite() no-ops (returns the existing buffer
 // untouched) if the sprite is already created, so the only way to
@@ -983,46 +903,6 @@ static const uint32_t TRANSITION_MS = 220;
 // TFT_eSPI driver headers for ST7789, ILI9341, and ST7796 -- not
 // reachable as named macros from here (they live in each driver's own
 // TFT_Drivers/<X>_Defines.h, which main.cpp has no normal include path
-// to), so hardcoded directly rather than re-derived by guesswork.
-static const uint8_t MADCTL_CMD = 0x36;
-static const uint8_t MADCTL_MY  = 0x80;
-static const uint8_t MADCTL_MX  = 0x40;
-static const uint8_t MADCTL_MV  = 0x20;
-static const uint8_t MADCTL_BGR = 0x08;
-
-// Per-rotation MX/MY/MV bits (color-order bit excluded, ORed in
-// separately below) -- copied verbatim from this project's vendored
-// TFT_Drivers/<X>_Rotation.h for whichever driver this board actually
-// uses, not re-derived, so a transcription slip can't quietly rotate
-// or mirror the image on some rotation instead of just its color.
-// ILI9341 and ST7796's tables happen to be identical; ST7789's is its
-// own.
-static uint8_t madctlRotationBits(uint8_t rotation) {
-#if defined(M5TOUGH)
-    // The table TFT_eSPI itself uses under -DM5STACK (ILI9341_Rotation.h), which
-    // is the one the ILI9342C wants. The stock-ILI9341 rows below would be written
-    // over it by applyColorOrder() and come out mirrored on this panel.
-    // TOUGH_MADCTL_XOR is a bench knob: if the picture is STILL mirrored or
-    // upside down, build with -DTOUGH_MADCTL_XOR=0x40 (or 0x80, 0xC0) to flip
-    // the X / Y / both memory directions in every rotation.
-#ifndef TOUGH_MADCTL_XOR
-#define TOUGH_MADCTL_XOR 0x00
-#endif
-    static const uint8_t BITS[4] = {
-        MADCTL_MY | MADCTL_MV, 0, MADCTL_MV | MADCTL_MX, MADCTL_MX | MADCTL_MY
-    };
-    return (uint8_t)(BITS[rotation % 4] ^ TOUGH_MADCTL_XOR);
-#elif defined(ST7789_DRIVER)
-    static const uint8_t BITS[4] = {
-        0, MADCTL_MX | MADCTL_MV, MADCTL_MX | MADCTL_MY, MADCTL_MV | MADCTL_MY
-    };
-#else  // ILI9341_DRIVER or ST7796_DRIVER -- identical rotation table
-    static const uint8_t BITS[4] = {
-        MADCTL_MX, MADCTL_MV, MADCTL_MY, MADCTL_MX | MADCTL_MY | MADCTL_MV
-    };
-#endif
-    return BITS[rotation % 4];
-}
 
 // Same XOR-against-a-compile-time-baseline convention
 // PANEL_NEEDS_INVERSION/Settings::inverted() already uses, for the same
@@ -4207,11 +4087,148 @@ static void runTab5ScreenCheck(bool fromSettings) {
 }
 #endif
 
+#if defined(BOOT_SIGNAL)
+// The boot intro ("Cold Open", updater_screen.cpp) plays instead of the waving
+// splash. The whole 6.9 s when the board is switched on or runs a new version
+// for the first time, the 3 s cut when it restarts itself; never after a
+// crash, where the old splash holds the crash card. It borrows the frame
+// buffer, so nothing pushes that buffer while it plays.
+static bool s_bootIntro = false;
+static bool s_introDirect = false;      // borrowing the frame and pushing straight out
+static uint32_t s_bootDrawn = 0;
+#if defined(TAB5) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
+#define INTRO_FRAME_ONLY 1   // the panel is not on TFT_eSPI's bus: into the frame, or not at all
+#endif
+// PSRAM scratch for drawing into the frame: two strips and the bake. Not on
+// the 3.5in, whose frame is half the screen.
+// The buffer the frame draws into right now. Not frame.getPointer(): TFT_eSprite
+// returns the first buffer it allocated, and the async boards (T-Deck, the S3s,
+// the C5s) swap buffers after every push, so half the frames were drawn where
+// the panel never looked and the opening static kept showing through.
+static uint8_t* frameNow() {
+    uint8_t* p = frame.buf();
+    return p ? p : (uint8_t*)frame.getPointer();
+}
+static uint8_t* s_introMem = nullptr;
+static uint8_t* introMem(size_t& len) {
+    len = (size_t)frame.width() * frame.height() + (size_t)frame.width() * 64;
+#if defined(CYD35) || !defined(BOARD_HAS_PSRAM) && !defined(CONFIG_SPIRAM)
+    return nullptr;
+#else
+    if (!s_introMem && psramFound()) s_introMem = (uint8_t*)heap_caps_malloc(len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return s_introMem;
+#endif
+}
+static void introMemFree() { free(s_introMem); s_introMem = nullptr; }
+volatile uint8_t g_consoleIntro = 0;   // INTRO / INTRO SHORT on the console: replay it (1 full, 2 short)
+static void startBootIntro(int force = 0) {
+    if ((crashCardWanted() && !force) || !frameBufferOk || !frame.getPointer()) return;
+#ifdef FIRMWARE_VERSION
+    const char* ver = FIRMWARE_VERSION;
+#else
+    const char* ver = "dev";
+#endif
+    bool full = esp_reset_reason() == ESP_RST_POWERON;
+    {   // the first boot of a new version gets the whole show too
+        Preferences p;
+        if (p.begin("bootintro", false)) {
+            char last[24] = "";
+            p.getString("ver", last, sizeof last);
+            if (strcmp(last, ver) != 0) { full = true; p.putString("ver", ver); }
+            p.end();
+        }
+    }
+    if (force) full = force == 1;
+    FramePush::asyncWait();
+    // Two ways to draw it. With PSRAM (and on every board whose panel is not
+    // on TFT_eSPI's own bus: the 7in, the Tab5, the QSPI panels) it draws into
+    // the frame from a PSRAM scratch and the loop's usual push sends it.
+    // Otherwise it borrows the frame as its scratch and pushes straight out.
+    size_t len = 0;
+    uint8_t* mem = introMem(len);
+    if (mem) {
+        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
+        s_bootIntro = UpdScreen::beginBoot(tft, mem, len, full, ver);
+        s_introDirect = false;
+        transitionStart = millis() - TRANSITION_MS;   // no glitch wipe over the intro
+    } else {
+#if defined(INTRO_FRAME_ONLY)
+        s_bootIntro = false;
+#else
+        UpdScreen::setFrameTarget(nullptr, 0, 0);
+        s_bootIntro = UpdScreen::beginBoot(tft, (uint8_t*)frame.getPointer(), (size_t)frame.width() * frame.height(), full, ver);
+        s_introDirect = true;
+#endif
+    }
+    if (!s_bootIntro) introMemFree();
+    s_bootDrawn = 0;
+    Serial.printf("[boot] intro: %s%s\n", s_bootIntro ? (full ? "full" : "short") : "could not start", s_bootIntro ? (s_introDirect ? ", direct" : ", into the frame") : "");
+}
+static void endBootIntro() {
+    UpdScreen::endBoot();
+    UpdScreen::setFrameTarget(nullptr, 0, 0);
+    introMemFree();
+    FramePush::invalidate();   // the panel no longer shows what the buffer last held
+    s_bootIntro = false;
+}
+
+// The broadcast while SquachWatch downloads its own update (WiFi), on the
+// boards that do that themselves: everything but the updater-layout classic
+// boards, whose updater draws it. Into the frame, so PSRAM only; the plain
+// update screen otherwise, and for picking a network, failures and BLE.
+static bool s_updCast = false;
+static uint32_t s_updCastStart = 0, s_updCastDrawn = 0;
+static void updCastEnd() {
+    if (!s_updCast) return;
+    UpdScreen::endInApp();
+    UpdScreen::setFrameTarget(nullptr, 0, 0);
+    introMemFree();
+    FramePush::invalidate();
+    s_updCast = false;
+}
+static bool updCastTick(uint32_t now) {
+    using S = OtaWifi::State;
+    const S st = OtaWifi::state();
+    if (!(st == S::DOWNLOADING || st == S::VERIFYING || st == S::DONE) || !frameBufferOk || !frame.getPointer()) { updCastEnd(); return false; }
+    if (!s_updCast) {
+        size_t len = 0;
+        uint8_t* mem = introMem(len);
+        if (!mem) return false;
+#ifdef FIRMWARE_VERSION
+        const char* from = FIRMWARE_VERSION;
+#else
+        const char* from = "this version";
+#endif
+        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
+        if (!UpdScreen::beginInApp(tft, mem, len, from, OtaWifi::latestVersion())) {
+            UpdScreen::setFrameTarget(nullptr, 0, 0);
+            introMemFree();
+            return false;
+        }
+        s_updCast = true;
+        s_updCastStart = now;
+        s_updCastDrawn = 0;
+        Serial.println("[upd] the broadcast, in SquachWatch");
+    }
+    UpdScreen::set(st == S::DOWNLOADING ? UpdScreen::Moment::DOWN : st == S::VERIFYING ? UpdScreen::Moment::CHECK : UpdScreen::Moment::DONE);
+    UpdScreen::progress(OtaWifi::bytesReceived(), OtaWifi::bytesExpected());
+    {   // every pass, like the intro: the loop pushes (and swaps) every pass
+        s_updCastDrawn = now;
+        UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());   // the current buffer (async boards swap)
+        UpdScreen::drawInApp(now - s_updCastStart);
+    }
+    return true;
+}
+#endif
+
 static void enterBoot() {
     state = AppState::BOOT;
     bootStart = millis();
     transitionStart = bootStart;
     uiBootInit(*canvas);
+#if defined(BOOT_SIGNAL)
+    startBootIntro();
+#endif
 #if defined(CYD35)
     clearSharedFrameBuffer();
 #endif
@@ -5002,6 +5019,12 @@ static void autoUpdateTick(uint32_t now) {
             // Bluetooth is already gone, so this restarts the board.
             s_auto.active = false;
             if (!OtaWifi::end()) { engine.stopUpdateRadio(); enterClear(); }
+        } else if (OtaWifi::moving() && strcmp(s_nudge.from, "the bench") != 0) {
+            // This update also moves the board to the roomier layout
+            // (ota_move.h). That has one moment where a power cut costs a USB
+            // reinstall, so a person reads the warning and taps it: the READY
+            // screen stays up with MOVE + UPDATE instead of installing itself.
+            s_auto.active = false;
         } else {
             MeshTalk::markNudged();
             lendFrameToDownload();
@@ -10505,6 +10528,16 @@ void loop() {
         Squachy::wearForBench(g_consoleOutfit);
         Serial.printf("[outfit] bench %d until the next boot\n", (int)g_consoleOutfit);
     }
+#if defined(BOOT_SIGNAL)
+    if (g_consoleIntro) {   // replay the boot intro, then on to the home screen as after a boot
+        const int f = g_consoleIntro; g_consoleIntro = 0;
+        if (state == AppState::CLEAR || state == AppState::DESK) {
+            state = AppState::BOOT; bootStart = millis(); transitionStart = bootStart;
+            startBootIntro(f);
+            if (!s_bootIntro) enterClear();
+        }
+    }
+#endif
     if (g_consoleXyzzy) {
         g_consoleXyzzy = false;
         Theme::summonXyzzy();
@@ -10853,6 +10886,31 @@ void loop() {
 #endif
     switch (state) {
         case AppState::BOOT: {
+            bool introOver = false;
+#if defined(BOOT_SIGNAL)
+            if (s_bootIntro) {
+                static uint16_t frames = 0;
+                // Into the frame, it draws on every pass: the loop pushes the
+                // frame on every pass, and the async boards swap buffers each
+                // time, so a pass without a draw shows the buffer before last.
+                if (!s_introDirect || now - s_bootDrawn >= 33) {   // direct: up to ~30 frames a second
+                    s_bootDrawn = now;
+                    // `now` was read at the top of the loop; the replay can start after it
+                    const uint32_t el = (int32_t)(now - bootStart) < 0 ? 0 : now - bootStart;
+                    // The frame swaps buffers after every push on the async
+                    // boards (T-Deck, C5s): draw into the current one.
+                    if (!s_introDirect) UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
+                    if (!UpdScreen::drawBoot(el)) introOver = true; else frames++;
+                }
+                bool tapped = false;
+                if (touchJustDown && now - bootStart > 300) { introOver = tapped = true; lastTouch = now; }   // a tap skips it
+                if (!introOver) break;
+                Serial.printf("[boot] intro over at %lu ms, %u frames%s\n", (unsigned long)(now - bootStart), (unsigned)frames, tapped ? " (tapped)" : "");
+                frames = 0;
+                endBootIntro();
+            } else
+#endif
+            {
 #if defined(CYD35)
             if (frameBufferOk) {
                 // Same two-pass half-height `frame` trick CLEAR uses --
@@ -10874,10 +10932,11 @@ void loop() {
                 uiBootTick(tft, now);
             }
 #else
-            uiBootTick(*canvas, now);
-            if (crashCardWanted()) drawCrashCard(*canvas);
+                uiBootTick(*canvas, now);
+                if (crashCardWanted()) drawCrashCard(*canvas);
 #endif
-            bool leave = uiBootDone(bootStart, crashCardWanted() ? 9000 : 3000);
+            }
+            bool leave = introOver || uiBootDone(bootStart, crashCardWanted() ? 9000 : 3000);
             if (leave) {
                 // First-ever boot only -- goes straight into the normal
                 // onboarding overlay once this screen's own DONE button
@@ -12868,6 +12927,11 @@ void loop() {
                 // rows while they were still being drawn. Through the bands it
                 // is buffered like everything else, and a screen that is not
                 // changing sends no rows at all.
+#if defined(BOOT_SIGNAL)
+                if (updCastTick(now)) {
+                    // the broadcast is in the frame; the loop's push sends it
+                } else
+#endif
                 if (frameBufferOk) {
                     drawTwoBand([&](TFT_eSPI& t, bool) { uiUpdateTick(t, now); });
                 } else {
@@ -12890,7 +12954,12 @@ void loop() {
             autoUpdateTick(now);
 #endif
             // touchJustDown, not the debounce timer: lastTouch is pinned above.
-            if (touchJustDown) {
+            // Not over the broadcast: its screen has no buttons to hit.
+            if (touchJustDown
+#if defined(BOOT_SIGNAL)
+                && !s_updCast
+#endif
+                ) {
                 int netIndex = -1;
                 switch (uiUpdateHitTest(*canvas, tp.x, tp.y, &netIndex)) {
                     case UpdateHit::WIFI_START:
@@ -14156,10 +14225,15 @@ void loop() {
 #if SENSE_ARENA
     // Sensing pushes its own two bands (drawTwoBand); half the buffer is not
     // a picture.
-    if (frameBufferOk && !s_senseArenaOn) {
+    if (frameBufferOk && !s_senseArenaOn
 #else
-    if (frameBufferOk) {
+    if (frameBufferOk
 #endif
+#if defined(BOOT_SIGNAL)
+        // the boot intro has the frame buffer on loan and draws itself
+        && !(s_bootIntro && s_introDirect)
+#endif
+        ) {
         if (now - transitionStart < TRANSITION_MS) {
             Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
         }

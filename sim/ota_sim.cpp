@@ -73,6 +73,9 @@ uint32_t    maxImageSize()                     { return 1966080; }
 void        refreshOther()                     {}
 const char* otherVersion()                     { return "v1.7.0"; }
 Fail        switchToOther()                    { restartSoon(3000); return Fail::NONE; }
+// The emulator plays a two-slot board; the updater layout is the CYD's real flash.
+bool        updaterLayout()                    { return false; }
+Fail        handToUpdater(const char*, const char*, const char*) { return Fail::WRITE_ERROR; }
 void        restartSoon(uint32_t ms)           { s_restart = true; s_restartAt = millis() + ms; }
 bool        restartPending()                   { return s_restart; }
 Fail        begin(uint32_t, const uint8_t*, uint8_t) { return Fail::NONE; }
@@ -226,6 +229,7 @@ void connectSaved() { connect("SquachNet", "", false); }
 const char* network()       { return s_net; }
 const char* latestVersion() { return "v1.7.2"; }
 bool        upToDate()      { return false; }
+bool        moving()        { return false; }   // the emulator is never on the old two-slot layout
 void        install()       { if (s_state == State::READY) { s_state = State::DOWNLOADING; s_t0 = millis(); } }
 bool        canTryAgain()   { return s_state == State::FAILED; }
 void        tryAgain()      { rescan(); }
