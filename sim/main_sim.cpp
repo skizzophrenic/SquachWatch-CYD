@@ -878,7 +878,7 @@ int main(int argc, char** argv) {
         else if (screen == "light")    uiLightTick(frame, t, engine);
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     uiDeskTick(frame, t, engine);
-        else if (screen == "signal")   uiSignalTick(frame, t, engine);
+        else if (screen == "signal")   { uiSignalTick(frame, t, engine); }
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }
         else if (screen == "holidaycard") { December::setForce(1); uiClearTick(frame, t, engine, true, false); December::cardDraw(frame, t); }
         else if (screen == "hunt")     uiHuntTick(frame, t, engine);
@@ -1108,7 +1108,21 @@ int main(int argc, char** argv) {
     }
     else if (screen == "detfilter")  uiDetFilterInit(frame);
     else if (screen == "diary")      uiDiaryInit(frame);
-    else if (screen == "signal")     uiSignalInit(frame);
+    else if (screen == "signal")     {
+        if (const char* lk = getenv("SQUACHSIM_SIGLOOK")) uiSignalSetLook((uint8_t)atoi(lk));
+        if (getenv("SQUACHSIM_SIGDEMO")) uiSignalSetDemo(true);
+        // The board's frame is 8 bits; the emulator's is 565. The tape works
+        // on an 8-bit copy, filled before and put back after.
+        static std::vector<uint8_t> shadow; static uint16_t* px = nullptr; static size_t npx = 0;
+        npx = (size_t)W * H; shadow.assign(npx, 0); px = (uint16_t*)frame.getPointer();
+        uiSignalSetBuffer(shadow.data(), W, H);
+        uiSignalSetBufferHooks(
+            [] { for (size_t i = 0; i < npx; i++) { const uint16_t c = px[i]; shadow[i] = (uint8_t)(((c >> 13) << 5) | (((c >> 8) & 7) << 2) | ((c >> 3) & 3)); } },
+            [] { static const uint8_t blue[] = {0, 11, 21, 31};
+                 for (size_t i = 0; i < npx; i++) { const uint8_t c = shadow[i];
+                     px[i] = (uint16_t)(((c & 0xE0) << 8) | ((c & 0xC0) << 5) | ((c & 0x1C) << 6) | ((c & 0x1C) << 3) | blue[c & 3]); } });
+        uiSignalInit(frame);
+    }
     else if (screen == "desk")       {
         uiDeskInit(frame);
         if (getenv("SQUACH_TIMER")) uiDeskTapTimer(now);

@@ -29,3 +29,19 @@ const uint8_t* uiSignalStoryMac();
 bool uiSignalHitMonitor(int x, int y);
 bool uiSignalHitMode(int x, int y, int screenW, int screenH);
 void uiSignalSkip(uint32_t now);
+// The frame's 8-bit buffer, for the tape look (scanlines, colour bleed,
+// tracking, the deck's moments and the rare glitch), which works on the
+// pixels after everything is drawn. nullptr where the frame is not one
+// full-screen 8-bit buffer (the 3.5in CYD's half buffer): the show still
+// plays there, with the look's drawn parts only.
+void uiSignalSetBuffer(uint8_t* fb, int w, int h);
+// The tape look's pass: 0 the first version, 1 to 5 the passes, cumulative.
+// 5 is the default. For the emulator's films; nothing on the board sets it.
+void uiSignalSetLook(uint8_t pass);
+// The emulator's frame is RGB565, not the board's 8 bits: it hands the tape
+// an 8-bit copy and two calls, one to fill the copy before the tape works on
+// it and one to put it back after. Nothing on the board sets these.
+void uiSignalSetBufferHooks(void (*pull)(), void (*push)());
+// For a short film: the loop's deck moment goes in the desk segment and one
+// of each glitch lands in the first half minute, so a clip can show them.
+void uiSignalSetDemo(bool on);

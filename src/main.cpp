@@ -13974,6 +13974,17 @@ void loop() {
                     uiSignalBreaking(*latest, now);
                 }
             }
+            // The tape look works on the pixels: hand it the frame's buffer
+            // when the frame is one full-screen 8-bit buffer.
+#if defined(CYD35)
+            uiSignalSetBuffer(nullptr, 0, 0);
+#else
+            {
+                uint8_t* fb = frameBufferOk && canvas == &frame && frame.created() && frame.getColorDepth() == 8 ? frame.buf() : nullptr;
+                if (fb && frame.bufW() == tft.width() && frame.bufH() == tft.height()) uiSignalSetBuffer(fb, tft.width(), tft.height());
+                else uiSignalSetBuffer(nullptr, 0, 0);
+            }
+#endif
             drawTwoBand([&](TFT_eSPI& t, bool advance) {
                 uiSignalTick(t, now, engine, advance);
                 Theme::drawToast(t, now);

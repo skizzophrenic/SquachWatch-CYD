@@ -1329,6 +1329,9 @@ static int8_t s_outfitOverride = -1;
 // A second outfit drawn over the first: its hat, hair, glasses or wings on
 // top of whatever he wears. Mixes for the SIGNAL MODE cast and guests.
 static int8_t s_outfitTop = -1;
+// How much of the idle bob drawWaving() keeps: 1 is the boot splash's
+// bounce, below 1 a slow breath. SIGNAL MODE's cast sits still on a set.
+static float s_bobDamp = 1.0f;
 static inline bool topIs(OutfitId o) { return s_outfitTop >= 0 && (OutfitId)s_outfitTop == o; }
 static int8_t s_shadeOverride  = -1;
 // A visitor's aura: -1 is nobody's business (our own rule applies), 0 and 1
@@ -2650,6 +2653,8 @@ const char* outfitNameAt(uint8_t idx) {
 void setOutfitPreview(int8_t idx) {
     s_outfitOverride = idx;
 }
+
+void setBobDamp(float f) { s_bobDamp = f < 0 ? 0 : f > 1 ? 1 : f; }
 
 void setOutfitTop(int8_t idx) {
     s_outfitTop = (idx >= 0 && idx < (int8_t)OUTFITS_N) ? idx : -1;
@@ -8067,6 +8072,12 @@ void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const
     // bob, so the two of them move to the same beat when they dance together.
     if (pose == VisitPose::DANCE)  { bobAmt = 6.0f * scale; bobPeriod = 300u; }
     if (pose == VisitPose::SLEEPY) { bobAmt = 1.5f * scale; bobPeriod = 2200u; }
+    // A damped cameo breathes instead of bouncing: a little of the height,
+    // at a resting pace. A dance keeps half its beat so it still reads.
+    if (s_bobDamp < 1.0f) {
+        if (pose == VisitPose::DANCE) bobAmt *= 0.5f;
+        else { bobAmt *= s_bobDamp; bobPeriod = 2600u; }
+    }
     float bob = sinf((float)(now % bobPeriod) / (float)bobPeriod * 6.2831853f) * bobAmt;
     // Startled: up on his toes and shaking, the jolt tick()'s double-take
     // gives the host, cut down to what a pose can do without his timing.
