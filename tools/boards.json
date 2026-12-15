@@ -130,6 +130,8 @@
       "files": ["*/tab5_*", "boards/tab5.json", "tools/tab5-c6/*", "tools/tab5_wifi.py"] },
     { "env": "crowpanel-p4",      "chip": "esp32p4", "tool": "pioarduino",  "flash": "16MB", "status": "release", "owner": "ak-rex", "stage": "lab",
       "files": ["*/crowpanel_p4_*", "boards/crowpanel-p4.json", "variants/crowpanel-p4/*", "docs/CROWPANEL-P4.md"] },
+    { "env": "ws-p4-4b",          "chip": "esp32p4", "tool": "pioarduino",  "flash": "16MB", "status": "release", "owner": "anphonic", "stage": "lab",
+      "files": ["*/ws4b_*", "*/ws_p4_4b_*", "*/esp_lcd_st7703.h", "boards/ws-p4-4b.json", "docs/WS-P4-4B.md"] },
 
     { "env": "rlphantom",         "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "compile",
       "files": ["include/rlphantom_user_setup.h"] },

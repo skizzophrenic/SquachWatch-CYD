@@ -1,10 +1,24 @@
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(CROWPANEL_P4)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WS_P4_4B) || defined(WIO_TRACKER_L2_PRO) || defined(CROWPANEL_P4)
 #include "gt911_touch.h"
 #include <Arduino.h>
 #include <Wire.h>
 #if defined(CROWPANEL7)
 #include "crowpanel7_board.h"
 #include "crowpanel7_backlight.h"
+#elif defined(WS_P4_4B)
+// The Waveshare ESP32-P4-WIFI6-Touch-LCD-4B: a GT911 on SDA 7 / SCL 8 (Waveshare's
+// BSP, BSP_I2C_SDA/SCL). Its reset (GPIO23) is pulsed by ws4b_panel.cpp before
+// begin(); INT is not wired, so identify() tries both addresses.
+#define PIN_I2C_SDA     7
+#define PIN_I2C_SCL     8
+#define PIN_TOUCH_RST  -1
+#define PIN_TOUCH_INT  -1
+#define I2C_HZ         400000
+#define GT911_ADDR_A   0x5D
+#define GT911_ADDR_B   0x14
+#define GT911_REG_PRODUCT_ID 0x8140
+#define GT911_REG_STATUS     0x814E
+#define GT911_REG_POINT1     0x814F
 #elif defined(CROWPANEL_P4)
 #define PIN_I2C_SDA    45
 #define PIN_I2C_SCL    46
@@ -101,7 +115,11 @@ static bool i2cPresent(uint8_t addr) {
 // of reset is also what latches its address to 0x5D rather than 0x14, which
 // is why this runs before the identify rather than after a failed one.
 static void wake() {
-#if defined(WIO_TRACKER_L2_PRO)
+#if defined(WS_P4_4B)
+    // ws4b_panel.cpp pulsed the reset (GPIO23) before begin(); INT is not
+    // wired, so the chip latched whichever address it latched. Settle only.
+    delay(20);
+#elif defined(WIO_TRACKER_L2_PRO)
     // The board sequenced reset and INT on its TCA9535 before panel init.
 #elif defined(TDECK_PLUS)
     // No reset line to pulse: the chip woke with the power rail. INT is
