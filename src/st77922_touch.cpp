@@ -1,6 +1,63 @@
 // SquachWatch-CYD — the ST77922's touch, over I2C. See st77922_touch.h.
 #include "st77922_touch.h"
-#if defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3_35) && defined(WS_S3_35B)
+#include <Arduino.h>
+#include <Wire.h>
+
+// The Waveshare ESP32-S3-Touch-LCD-3.5B: the AXS15231B's touch, on the shared
+// I2C bus (SDA 8 / SCL 7) at 0x3B. Protocol from Waveshare's own
+// esp_lcd_touch_axs15231b example: write an 11-byte command, read 14 bytes
+// back; byte 1 is the touch count, then 6 bytes a point (x high nibble, x low,
+// y high nibble, y low, ...). Panel pixels in the portrait 320 x 480 frame.
+// The chip's reset is the LCD's (EXIO1), already pulsed by Ws35::powerUp(), and
+// the bus is already up, so begin() ignores the pins it is given: main.cpp
+// passes the Freenove 3.5"'s.
+namespace St77922Touch {
+
+static bool s_up = false;
+
+void begin(int, int, int, int) {
+    // The chip needs a moment after the reset before it answers.
+    for (int i = 0; i < 20 && !s_up; i++) {
+        Wire.beginTransmission(ADDR);
+        s_up = (Wire.endTransmission() == 0);
+        if (!s_up) delay(25);
+    }
+    Serial.printf("[touch] AXS15231B %s at 0x%02X\n", s_up ? "answered" : "did NOT answer", ADDR);
+}
+
+bool probe() { return s_up; }
+
+bool read(uint16_t& x, uint16_t& y) {
+    if (!s_up) return false;
+    static const uint8_t cmd[11] = { 0xB5, 0xAB, 0xA5, 0x5A, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x00, 0x00 };
+    // A refused read is not retried for a few ms: the Wire library logs each.
+    static uint32_t s_nextTry = 0;
+    static bool     s_down = false;
+    static uint16_t s_x = 0, s_y = 0;
+    const uint32_t now = millis();
+    if ((int32_t)(now - s_nextTry) < 0) { x = s_x; y = s_y; return s_down; }
+    Wire.beginTransmission(ADDR);
+    Wire.write(cmd, sizeof cmd);
+    if (Wire.endTransmission() != 0) { s_nextTry = now + 30; return false; }
+    uint8_t d[14];
+    if (Wire.requestFrom((uint16_t)ADDR, (size_t)sizeof d) != sizeof d) { s_nextTry = now + 30; return false; }
+    for (size_t i = 0; i < sizeof d; i++) d[i] = (uint8_t)Wire.read();
+    const uint8_t n = d[1];
+    if (d[0] == 0xFF || n == 0 || n > 2) {          // all ones is a bad read; 0 is a lifted finger
+        s_down = false;
+    } else {
+        const uint16_t px = (uint16_t)(((d[2] & 0x0F) << 8) | d[3]);
+        const uint16_t py = (uint16_t)(((d[4] & 0x0F) << 8) | d[5]);
+        s_down = px < 320 && py < 480;
+        if (s_down) { s_x = px; s_y = py; }
+    }
+    x = s_x; y = s_y;
+    return s_down;
+}
+
+}  // namespace St77922Touch
+#elif defined(FREENOVE_S3_35)
 #include <Arduino.h>
 #include <Wire.h>
 
