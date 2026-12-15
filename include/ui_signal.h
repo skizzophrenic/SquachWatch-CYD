@@ -45,3 +45,12 @@ void uiSignalSetBufferHooks(void (*pull)(), void (*push)());
 // For a short film: the loop's deck moment goes in the desk segment and one
 // of each glitch lands in the first half minute, so a clip can show them.
 void uiSignalSetDemo(bool on);
+// The show's own taps, before the main loop's: the remote (the TV chip on
+// the strip, and the remote's own buttons while it is up) and the CALL
+// button on the desk. True when the tap was the show's.
+bool uiSignalTap(int x, int y, uint32_t now);
+// The sleep timer ran out and the show has signed off: true once.
+bool uiSignalSleepDue();
+// The emulator's films: force the slot, the holiday and the rare event
+// (-1: the clock decides). See ui_signal.cpp's Slot, Hol and Rare.
+void uiSignalForce(int slot, int hol, int rare);

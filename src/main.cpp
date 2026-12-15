@@ -13999,8 +13999,18 @@ void loop() {
                 uiSignalTick(t, now, engine, advance);
                 Theme::drawToast(t, now);
             });
+            if (uiSignalSleepDue()) {
+                // The sleep timer ran out and the show signed off.
+                Settings::signalActive(false);
+                enterClear();
+                Theme::showToast("GOOD NIGHT", "1337 signing off", Theme::CYAN);
+                break;
+            }
             if (touchJustDown && tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                if (uiSignalHitMode(tp.x, tp.y, tft.width(), tft.height())) {
+                if (uiSignalTap(tp.x, tp.y, now)) {
+                    // The remote, or the call-in line.
+                    lastTouch = now;
+                } else if (uiSignalHitMode(tp.x, tp.y, tft.width(), tft.height())) {
                     // MODE: the step after the show is the main screen.
                     lastTouch = now;
                     Settings::signalActive(false);

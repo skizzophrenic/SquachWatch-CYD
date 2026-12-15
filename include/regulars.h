@@ -29,6 +29,8 @@ uint8_t     daysFor(const uint8_t* mac);
 // True once, the first time a device crosses the line: it just got its name.
 bool takeNewRegular(const uint8_t* mac);
 uint8_t count();   // regulars (named) in the table
+// The named ones, in table order, for the show's cast card: false past the end.
+bool at(uint8_t i, const char*& name, uint8_t& days, DetectionType& type);
 
 void reset();
 

@@ -878,7 +878,21 @@ int main(int argc, char** argv) {
         else if (screen == "light")    uiLightTick(frame, t, engine);
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     uiDeskTick(frame, t, engine);
-        else if (screen == "signal")   { uiSignalTick(frame, t, engine); }
+        else if (screen == "signal")   {
+            // SQUACHSIM_SIGTAPS="ms:x:y;ms:x:y": taps at those show times, for
+            // filming the remote and the call-in line.
+            static uint32_t t0 = t;
+            if (const char* taps = getenv("SQUACHSIM_SIGTAPS")) {
+                static uint32_t lastT = t;
+                for (const char* p = taps; p && *p; ) {
+                    unsigned ms = 0; int x = 0, y = 0;
+                    if (sscanf(p, "%u:%d:%d", &ms, &x, &y) == 3 && t - t0 >= ms && lastT - t0 < ms) uiSignalTap(x, y, t);
+                    p = strchr(p, ';'); if (p) p++;
+                }
+                lastT = t;
+            }
+            uiSignalTick(frame, t, engine);
+        }
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }
         else if (screen == "holidaycard") { December::setForce(1); uiClearTick(frame, t, engine, true, false); December::cardDraw(frame, t); }
         else if (screen == "hunt")     uiHuntTick(frame, t, engine);
@@ -1111,6 +1125,11 @@ int main(int argc, char** argv) {
     else if (screen == "signal")     {
         if (const char* lk = getenv("SQUACHSIM_SIGLOOK")) uiSignalSetLook((uint8_t)atoi(lk));
         if (getenv("SQUACHSIM_SIGDEMO")) uiSignalSetDemo(true);
+        // SQUACHSIM_SIGFORCE=slot,holiday,rare (see ui_signal.cpp; -1 = the clock decides).
+        if (const char* ep = getenv("SQUACHSIM_EPOCH")) Clock::setEpoch((uint32_t)strtoul(ep, nullptr, 10));
+        // SQUACHSIM_REGULARS=1: the first three on the log have been around for days.
+        if (getenv("SQUACHSIM_REGULARS")) for (uint8_t i = 0; i < 3 && i < engine.logCount(); i++) { const Detection* d = engine.logAt(i); if (d) for (uint32_t day = 100; day < 103 + i * 4; day++) Regulars::noteOnDay(d->mac, d->type, day); }
+        if (const char* f = getenv("SQUACHSIM_SIGFORCE")) { int a = -1, b = -1, c = -1; sscanf(f, "%d,%d,%d", &a, &b, &c); uiSignalForce(a, b, c); }
         // The board's frame is 8 bits; the emulator's is 565. The tape works
         // on an 8-bit copy, filled before and put back after.
         static std::vector<uint8_t> shadow; static uint16_t* px = nullptr; static size_t npx = 0;
@@ -1655,7 +1674,9 @@ int main(int argc, char** argv) {
         std::vector<uint8_t> rgb = toRgb888(tft.pixelsRGB565());
 
         if (rawOut) {
-            fwrite(rgb.data(), 1, rgb.size(), rawOut);
+            // SQUACHSIM_RAWEVERY=n keeps one frame in n: a long film in a small file.
+            static const int every = getenv("SQUACHSIM_RAWEVERY") ? atoi(getenv("SQUACHSIM_RAWEVERY")) : 1;
+            if (every <= 1 || s % every == 0) fwrite(rgb.data(), 1, rgb.size(), rawOut);
             continue;
         }
         // Multi-frame PNG output gets an index suffix; a single frame

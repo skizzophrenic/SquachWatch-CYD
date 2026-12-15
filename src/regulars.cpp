@@ -123,6 +123,17 @@ const char* nameFor(const uint8_t* mac) {
     return NAMES[s_t[i].nameIdx % NAMES_N];
 }
 
+bool at(uint8_t i, const char*& name, uint8_t& days, DetectionType& type) {
+    uint8_t n = 0;
+    for (uint8_t k = 0; k < CAP; k++) {
+        if (!s_t[k].lastDay || s_t[k].days < DAYS_TO_BE) continue;
+        if (n++ != i) continue;
+        name = NAMES[s_t[k].nameIdx % NAMES_N]; days = s_t[k].days; type = (DetectionType)s_t[k].type;
+        return true;
+    }
+    return false;
+}
+
 uint8_t daysFor(const uint8_t* mac) {
     const int i = find(mac);
     return i < 0 ? 0 : s_t[i].days;

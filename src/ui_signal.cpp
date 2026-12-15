@@ -8,6 +8,9 @@
 #include "clock.h"
 #include "privacy.h"
 #include "detection_info.h"
+#include "show_memory.h"
+#include "regulars.h"
+#include "sound.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
@@ -70,7 +73,8 @@ bool isHacker(DetectionType t)  { return t == DetectionType::HACKER || t == Dete
 bool isListen(DetectionType t)  { return t == DetectionType::LISTENER || t == DetectionType::META; }
 
 // ---- the rundown -------------------------------------------------------------
-enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT };
+enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT,
+                          PREV, GUIDE, CAST, SQUAD, WEEK, TELETHON, COLLECT, CALL, OFFAIR, NYE, BDAY };
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
 constexpr uint8_t RUN_CAP = 24;
 Item     s_run[RUN_CAP];
@@ -119,6 +123,100 @@ constexpr Costume CAST_HOST   = { -1, -1 };            // the user's own outfit
 constexpr Costume CAST_BAND   = { O_9000, O_ONE };     // the hair, and the glasses
 constexpr Costume CAST_WX     = { O_PARKA, -1 };
 inline Costume wear(int8_t o) { return { o, -1 }; }
+
+// ---- what kind of night it is ------------------------------------------------
+// The clock picks the slot and the holiday; once a loop a roll picks a rare
+// event. All three dress the same rundown: the set's colours, who sits at the
+// desk, the titles and the lines. The emulator can force any of them.
+enum Slot : uint8_t { SL_NEWS = 0, SL_MORNING, SL_LATE, SL_FRIDAY, SL_OFFAIR };
+enum Hol  : uint8_t { HO_NONE = 0, HO_HALLOWEEN, HO_SQUACHMAS, HO_NYE, HO_NEWYEAR, HO_FOOLS, HO_BIRTHDAY };
+enum Rare : uint8_t { RA_NONE = 0, RA_HIJACK, RA_STANDIN, RA_1957, RA_TELETHON, RA_DOUBLE };
+uint8_t s_slot = SL_NEWS, s_hol = HO_NONE, s_rare = RA_NONE;
+int8_t  s_forceSlot = -1, s_forceHol = -1, s_forceRare = -1;
+bool    s_hijackDesk = false;     // the band has the desk (RA_HIJACK's DESK)
+// The remote: open or not, the sleep timer, the channel number after a skip,
+// and where its chip on the strip was drawn.
+bool     s_remote = false;
+uint32_t s_remoteAt = 0;        // the last tap on it: left alone 15 s, it closes
+uint32_t s_sleepAt = 0;
+bool     s_sleepDue = false, s_sleepSignoff = false;
+uint32_t s_chUntil = 0;
+int16_t  s_tvX = 0, s_tvY = 0, s_tvW = 0, s_tvH = 0;
+// Local day -> year, month, day (Howard Hinnant's civil-from-days).
+void civil(uint32_t day, int& y, int& m, int& d) {
+    const int32_t z = (int32_t)day + 719468, era = (z >= 0 ? z : z - 146096) / 146097;
+    const uint32_t doe = (uint32_t)(z - era * 146097);
+    const uint32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const uint32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+    d = (int)(doy - (153 * mp + 2) / 5 + 1); m = (int)(mp < 10 ? mp + 3 : mp - 9); y = (int)yoe + era * 400 + (m <= 2);
+}
+uint8_t slotNow() {
+    if (s_forceSlot >= 0) return (uint8_t)s_forceSlot;
+    if (!Clock::trusted()) return SL_NEWS;
+    const uint8_t h = Clock::hour();
+    if (h >= 3 && h < 6) return SL_OFFAIR;
+    if (h >= 6 && h < 10) return SL_MORNING;
+    if (h >= 23 || h < 3) return SL_LATE;
+    if (Clock::weekday() == 5 && h >= 19) return SL_FRIDAY;
+    return SL_NEWS;
+}
+uint8_t holidayNow() {
+    if (s_forceHol >= 0) return (uint8_t)s_forceHol;
+    if (!Clock::trusted()) return HO_NONE;
+    int y, m, d; civil(Clock::localDay(), y, m, d);
+    if (m == 10 && d == 31) return HO_HALLOWEEN;
+    if (m == 12 && (d == 24 || d == 25)) return HO_SQUACHMAS;
+    if (m == 12 && d == 31 && Clock::hour() >= 20) return HO_NYE;
+    if (m == 1 && d == 1 && Clock::hour() < 3) return HO_NEWYEAR;
+    if (m == 4 && d == 1) return HO_FOOLS;
+    if (m == 8 && d == 26) return HO_BIRTHDAY;          // the first commit, 2026
+    return HO_NONE;
+}
+// Who sits at the desk tonight.
+Costume castHost() {
+    if (s_hijackDesk) return CAST_BAND;
+    if (s_rare == RA_STANDIN) return wear(O_SHARK);
+    if (s_hol == HO_HALLOWEEN) return wear(O_SHAMBLER);
+    if (s_hol == HO_SQUACHMAS) return wear(O_PARKA);
+    return CAST_HOST;
+}
+// The set's colours tonight.
+constexpr Pal PAL_MORN  = { rgb(96, 54, 20),  rgb(140, 84, 30) };
+constexpr Pal PAL_LATE  = { rgb(6, 7, 26),    rgb(11, 13, 40) };
+constexpr Pal PAL_SPOOK = { rgb(70, 30, 4),   rgb(110, 50, 8) };
+constexpr Pal PAL_XMAS  = { rgb(8, 52, 26),   rgb(90, 14, 18) };
+constexpr Pal PAL_GREY  = { rgb(40, 40, 40),  rgb(58, 58, 58) };
+Pal deskPal() {
+    if (s_hijackDesk) return PAL_RED;
+    if (s_rare == RA_1957) return PAL_GREY;
+    if (s_hol == HO_HALLOWEEN) return PAL_SPOOK;
+    if (s_hol == HO_SQUACHMAS) return PAL_XMAS;
+    if (s_slot == SL_MORNING) return PAL_MORN;
+    if (s_slot == SL_LATE) return PAL_LATE;
+    if (s_slot == SL_FRIDAY) return PAL_PURP;
+    return PAL_CAM;
+}
+// The name on the anchor's strap.
+const char* anchorName() { return s_hijackDesk ? "KILOWATT" : s_rare == RA_STANDIN ? "BRUCE" : s_rare == RA_1957 ? "SQUACHY SR." : "SQUACHY"; }
+const char* anchorRole() {
+    if (s_hijackDesk) return "ANCHOR * SELF-APPOINTED";
+    if (s_rare == RA_STANDIN) return "FILLING IN * NOT AN ANCHOR";
+    if (s_rare == RA_1957) return "ANCHOR * 1957";
+    if (s_slot == SL_MORNING) return "GOOD MORNING HTP";
+    if (s_slot == SL_LATE) return "HTP AFTER DARK";
+    if (s_slot == SL_FRIDAY) return "FRIDAY NIGHT SPECIAL";
+    return "ANCHOR * HTP NEWS";
+}
+// The show's title tonight, for the open.
+const char* showTitle() {
+    if (s_rare == RA_1957) return "HTP NEWSREEL";
+    if (s_hol == HO_HALLOWEEN) return "HORROR HOUR";
+    if (s_hol == HO_SQUACHMAS) return "SQUACHMAS";
+    if (s_slot == SL_MORNING) return "GOOD MORNING";
+    if (s_slot == SL_LATE) return "AFTER DARK";
+    if (s_slot == SL_FRIDAY) return "FRIDAY NIGHT";
+    return "HTP NEWS";
+}
 
 using VP = Squachy::VisitPose;
 using BS = Theme::BangersSize;
@@ -306,8 +404,46 @@ const Line L_SIGNOFF[] = {
     { 'H', "THAT'S OUR SHOW.|%K DEVICES.|ONE WAS A CAMERA." },
 };
 
+// Lines for the kind of night it is.
+const Line L_MORNING[] = {
+    { 'H', "GOOD MORNING!|COFFEE IS ON.|SO ARE %K DEVICES." },
+    { 'H', "RISE AND SHINE.|CHANNEL %C IS|ALREADY AWAKE." },
+    { 'B', "TOO EARLY.|TOO BRIGHT.|TOO MANY BARS." },
+};
+const Line L_FRIDAY[] = {
+    { 'H', "IT'S FRIDAY.|NO NEWS TONIGHT.|ONLY VIBES." },
+    { 'B', "FRIDAY NIGHT.|THE BAND IS|THE NEWS NOW." },
+    { 'H', "%K DEVICES AT|THE PARTY. NOBODY|BROUGHT CHIPS." },
+};
+const Line L_STANDIN[] = {
+    { 'H', "UH. GOOD EVENING.|SQUACHY IS OUT.|I AM A SHARK." },
+    { 'H', "TOP STORY:|THERE IS A FISH|NEAR YOU. NOM." },
+    { 'B', "WHO HIRED|THE SHARK." },
+};
+const Line L_HIJACKDESK[] = {
+    { 'B', "TOP STORY:|ME.|MORE AFTER THIS." },
+    { 'B', "THE SHOW IS|MINE NOW.|SQUACHY IS FINE." },
+    { 'B', "TONIGHT'S NEWS|IS A GUITAR SOLO." },
+};
+const Line L_1957[] = {
+    { 'H', "THE TRANSISTOR|RADIO IS HERE.|IT IS A FAD." },
+    { 'H', "GOOD EVENING,|AMERICA. %K|RADIOS ARE ON." },
+};
+const Line L_SPOOKY[] = {
+    { 'H', "BRAAAINS.|ALSO %K DEVICES.|MOSTLY BRAINS." },
+    { 'B', "SPOOKY.|SCARY.|STILL ON 2.4 GHz." },
+};
+const Line L_XMAS[] = {
+    { 'H', "HAPPY HOLIDAYS.|THE TAG IN YOUR|STOCKING IS MINE." },
+    { 'B', "ALL I WANT|FOR SQUACHMAS IS|CHANNEL 11." },
+};
+const Line L_CALL[] = {
+    { 'H', "GO AHEAD, CALLER." },
+    { 'H', "YOU'RE ON THE AIR.|DON'T SAY HI." },
+};
+
 // The no-repeat memory: the last line drawn from each bank.
-uint8_t s_lastPick[16];
+uint8_t s_lastPick[32];
 uint8_t gagToday() { return (uint8_t)((Clock::trusted() ? Clock::localDay() : s_loop / 4) % GAGS_N); }
 
 // The facts the slots are filled from, refreshed once a frame.
@@ -810,7 +946,11 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     if (s_facts.inRange > s_inRangeLast) s_inRangeFlash = now + 600;
     s_inRangeLast = s_facts.inRange;
     char cnt[16]; snprintf(cnt, sizeof cnt, "IN RANGE %d", s_facts.inRange);
-    const int cw = tw(t, cnt, TS) + 10, cx = W - modeW - cw;
+    const int tvW = tw(t, "TV", TS) + 12;
+    const int cw = tw(t, cnt, TS) + 10, cx = W - modeW - tvW - cw;
+    s_tvX = (int16_t)(W - modeW - tvW); s_tvY = (int16_t)y; s_tvW = (int16_t)tvW; s_tvH = (int16_t)h;
+    bar(t, s_tvX, y + 2, tvW, h - 2, C_PANEL); bar(t, s_tvX, y + 2, 2, h - 2, C_PINK);
+    txtC(t, s_tvX + tvW / 2 + 1, ty, "TV", C_PINK, TS);
     const bool fl = now < s_inRangeFlash && ((now / 120) & 1);
     bar(t, cx, y + 2, cw, h - 2, fl ? C_WHITE : C_PANEL);
     bar(t, cx, y + 2, 2, h - 2, C_GRN);
@@ -1134,7 +1274,7 @@ Head host(TFT_eSPI& t, uint32_t now, uint32_t segT, uint8_t seed, bool talking, 
     const float sc = close ? 2.7f : 2.0f;
     const int baseY = headTop + (int)(72 * sc * K);
     s_hostX = rightL(); s_hostY = 20; s_hostW = W - rightL(); s_hostH = H - LOW_Y - 20;
-    squachy(t, CAST_HOST, hx, baseY, now, sc, talking, pose);
+    squachy(t, castHost(), hx, baseY, now, sc, talking, pose);
     if (!close) desk(t, baseY - (int)(28 * sc * K));
     return { { hx, baseY, sc }, close };
 }
@@ -1192,6 +1332,29 @@ void say(TFT_eSPI& t, const Line* l, const Guest* g, Spk wx) {
     }
 }
 
+// ---- what the builder keeps about tonight ----------------------------------------
+// Tonight's tally, for the score and the episode's record.
+uint8_t  s_tonight[3] = { 0, 0, 0 }, s_newTonight[3] = { 0, 0, 0 };   // drones, tags, cameras
+uint32_t s_epStart = 0;
+int8_t   s_callback = -1;       // a guest who was last episode's biggest story
+uint8_t  tallyOf(DetectionType ty) { return ty == DetectionType::DRONE ? 0 : isTracker(ty) ? 1 : isCamera(ty) ? 2 : 255; }
+bool s_adNew = false, s_collectDone = false;
+#if SQUACH_MESH
+struct SquadGuest { char name[16]; int8_t outfit; };
+uint8_t squadNearby(uint32_t now, SquadGuest* out, uint8_t cap) {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < MeshTalk::rosterCount() && n < cap; i++) {
+        const MeshTalk::Member& m = MeshTalk::rosterAt(i);
+        if (!MeshTalk::inSquad(m.mac, now)) continue;
+        snprintf(out[n].name, sizeof out[n].name, "%s", m.look.custom ? m.look.name : Squachy::nicknameAt(m.look.nick));
+        for (char* p = out[n].name; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+        out[n].outfit = (int8_t)(m.look.outfit < 22 ? m.look.outfit : 0);
+        n++;
+    }
+    return n;
+}
+#endif
+
 // ---- the rundown builder ----------------------------------------------------------
 void copyGuest(Guest& g, const Detection& d, uint32_t now) {
     memcpy(g.mac, d.mac, 6);
@@ -1221,45 +1384,97 @@ constexpr uint16_t FIELD_MS = 10000, FIELD_LOST_MS = 12600;
 
 void build(const DetectionEngine& eng, uint32_t now) {
     s_runN = 0; s_guestN = 0;
+    s_slot = slotNow(); s_hol = holidayNow();
+    // The rare event: about one loop in forty, never off the air.
+    s_rare = RA_NONE;
+    if (s_forceRare >= 0) s_rare = (uint8_t)s_forceRare;
+    else if (s_slot != SL_OFFAIR && hash32(s_loop * 31u + (Clock::trusted() ? Clock::localDay() : 7u)) % 40 == 0) s_rare = (uint8_t)(1 + hash32(s_loop * 17u + 3) % 5);
+    using ShowMem::pick; using ShowMem::P_OFF; using ShowMem::P_FAV;
     // The guests: the newest few, one per type, seen in the last half hour.
     const uint8_t n = eng.logCount();
-    for (uint8_t i = 0; i < n && s_guestN < GUEST_CAP; i++) {
+    memset(s_tonight, 0, sizeof s_tonight); memset(s_newTonight, 0, sizeof s_newTonight);
+    for (uint8_t i = 0; i < n; i++) {
         const Detection* d = eng.logAt(i); if (!d) continue;
         if (now - d->lastSeen > 1800000u) continue;
+        const uint8_t k = tallyOf(d->type);
+        if (k < 3) { if (s_tonight[k] < 250) s_tonight[k]++; if (d->firstSeen >= s_epStart && s_newTonight[k] < 250) s_newTonight[k]++; }
+        if (s_guestN >= GUEST_CAP) continue;
         bool dup = false; for (uint8_t j = 0; j < s_guestN; j++) if (s_guest[j].type == d->type) dup = true;
         if (dup) continue;
         copyGuest(s_guest[s_guestN++], *d, now);
     }
+    s_epStart = now;
+    // The week's top five, and last episode's story coming back.
+    s_callback = -1;
+    {
+        uint8_t pc[3], pt; const char* ptl; ShowMem::previous(pc, pt, ptl);
+        for (uint8_t g = 0; g < s_guestN; g++) {
+            const Guest& G = s_guest[g];
+            ShowMem::offerTop((uint8_t)G.type, G.title, (uint16_t)((G.lastSeen - G.firstSeen) / 60000u + G.stops * 30u + (G.hot ? 100u : 0u)));
+            if (ShowMem::hasPrevious() && (uint8_t)G.type == pt && !strncmp(G.title, ptl, ShowMem::TITLE_N - 1)) s_callback = (int8_t)g;
+        }
+    }
+    s_idx = 0; s_segStart = now;
+    // Off the air: the bars, and nothing else until morning.
+    if (s_slot == SL_OFFAIR) { add(Seg::OFFAIR, 30000); s_deck = { 0, 0, 0, 0 }; return; }
     // Who the field report is about: a drone if there is one, else the last
     // of the ordinary guests when there are two or more, else the room.
     s_fieldG = -1;
     for (uint8_t g = 0; g < s_guestN; g++) if (!s_guest[g].hot && s_guest[g].type == DetectionType::DRONE) s_fieldG = (int8_t)g;
     if (s_fieldG < 0) { uint8_t calm = 0; int8_t last = -1; for (uint8_t g = 0; g < s_guestN; g++) if (!s_guest[g].hot) { calm++; last = (int8_t)g; } if (calm >= 2) s_fieldG = last; }
     s_fieldPlace = (uint8_t)(hash32(s_loop * 5 + 3) % PLACES_N);
-    s_fieldLost = !s_demo && hash32(s_loop * 13 + 7) % 3 == 0;
-    // Two commercials of different kinds.
+    s_fieldLost = !s_demo && pick(ShowMem::S_SCENE) != P_FAV && hash32(s_loop * 13 + 7) % 3 == 0;
+    // The commercials: two of different kinds (three for a favourite), and
+    // once all 22 have aired, now and then the secret one.
     const uint8_t adA = (uint8_t)(hash32(s_loop * 7 + 1) % ADS_N);
     uint8_t adB = (uint8_t)(hash32(s_loop * 7 + 2) % ADS_N);
     for (uint8_t k = 0; k < ADS_N && (adB == adA || ADS[adB].fmt == ADS[adA].fmt); k++) adB = (uint8_t)((adB + 1) % ADS_N);
+    if (ShowMem::secretUnlocked() && hash32(s_loop * 7 + 9) % 6 == 0) adB = ShowMem::ADS_N;
+    const uint8_t adC = (uint8_t)((adA + 11) % ADS_N);
+    const bool ads = pick(ShowMem::S_ADS) != P_OFF, open = pick(ShowMem::S_OPEN) != P_OFF, stories = pick(ShowMem::S_STORIES) != P_OFF;
     add(Seg::STATIC, 700);
-    if (s_loop % 4 == 0 || s_demo) add(Seg::HIJACK, 4300);
-    add(Seg::OPEN, 7400); add(Seg::DESK, 10400);
+    if (s_rare == RA_HIJACK || s_rare == RA_DOUBLE) add(Seg::HIJACK, s_rare == RA_DOUBLE ? 6500 : 4300);
+    else if (s_loop % 4 == 0 || s_demo) add(Seg::HIJACK, 4300);
+    if (open) {
+        add(Seg::OPEN, 7400);
+        const bool extras = pick(ShowMem::S_OPEN) == P_FAV || s_loop % 3 == 1 || s_demo;
+        if (ShowMem::hasPrevious() && extras) add(Seg::PREV, 4400);
+        if (extras && Clock::trusted() && s_loop % 3 != 0) add(Seg::GUIDE, 5200);
+    }
+    if (s_hol == HO_NYE || s_hol == HO_NEWYEAR) add(Seg::NYE, 8000);
+    if (s_hol == HO_BIRTHDAY) add(Seg::BDAY, 7000);
+    add(Seg::DESK, 10400);
+#if SQUACH_MESH
+    { SquadGuest sq[3]; if (squadNearby(now, sq, 3)) add(Seg::SQUAD, 10400); }
+#endif
     // Breaking first, then the rest of the guests, then the field report.
     for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) add(Seg::BREAKING, 13000, g);
-    for (uint8_t g = 0; g < s_guestN; g++) if (!s_guest[g].hot && (int8_t)g != s_fieldG) add(Seg::GUEST, 10400, g);
-    add(Seg::FIELD, s_fieldLost ? FIELD_LOST_MS : FIELD_MS);
-    add(Seg::BUMPER, 2000); add(Seg::AD, adMs(ADS[adA]), adA); add(Seg::BUMPER, 1800);
+    if (stories) for (uint8_t g = 0; g < s_guestN; g++) if (!s_guest[g].hot && (int8_t)g != s_fieldG) add(Seg::GUEST, pick(ShowMem::S_STORIES) == P_FAV ? 13600 : 10400, g);
+    if (Regulars::count() >= 2 && (s_loop % 4 == 2 || s_demo)) add(Seg::CAST, 6000);
+    if (pick(ShowMem::S_SCENE) != P_OFF) add(Seg::FIELD, s_fieldLost ? FIELD_LOST_MS : FIELD_MS);
+    if (ads) {
+        add(Seg::BUMPER, 2000);
+        if (s_rare == RA_TELETHON) add(Seg::TELETHON, 10200);
+        else add(Seg::AD, adMs(ADS[adA]), adA);
+        add(Seg::BUMPER, 1800);
+    }
+    if (Clock::trusted() && Clock::weekday() == 0 && (s_loop & 1)) add(Seg::WEEK, 12000);
     // The middle: the weather and the numbers trade places from loop to loop,
     // and the mail comes between when there is any.
-    const bool wxFirst = (s_loop & 1) == 0;
-    add(wxFirst ? Seg::WEATHER : Seg::NUMBERS, wxFirst ? 7200 : 12000);
+    const bool wxFirst = (s_loop & 1) == 0, nums = pick(ShowMem::S_NUMBERS) != P_OFF;
+    if (wxFirst) add(Seg::WEATHER, 7200); else if (nums) add(Seg::NUMBERS, 12000);
 #if SQUACH_MESH
     if (MeshTalk::inboxCount()) add(Seg::MAIL, 7200);
 #endif
-    add(wxFirst ? Seg::NUMBERS : Seg::WEATHER, wxFirst ? 12000 : 7200);
-    add(Seg::BUMPER, 1800); add(Seg::AD, adMs(ADS[adB]), adB);
-    add(Seg::MUSIC, 7200); add(Seg::SIGNOFF, 5400); add(Seg::IDENT, 2400);
-    s_idx = 0; s_segStart = now;
+    if (wxFirst) { if (nums) add(Seg::NUMBERS, 12000); } else add(Seg::WEATHER, 7200);
+    if (ads) {
+        add(Seg::BUMPER, 1800);
+        add(Seg::AD, adB == ShowMem::ADS_N ? 8000 : adMs(ADS[adB]), adB);
+        if (pick(ShowMem::S_ADS) == P_FAV) add(Seg::AD, adMs(ADS[adC]), adC);
+        if (s_collectDone || (ShowMem::adsSeen() && s_loop % 8 == 5)) { add(Seg::COLLECT, 6000); s_collectDone = false; }
+    }
+    if (pick(ShowMem::S_BAND) != P_OFF) add(Seg::MUSIC, pick(ShowMem::S_BAND) == P_FAV ? 11000 : 7200);
+    add(Seg::SIGNOFF, 5400); add(Seg::IDENT, 2400);
     // One deck moment a loop, at a cut in a talking segment: a PAUSE or a REW.
     s_deck = { 0, 0, 0, 0 };
     if (s_demo) {
@@ -1276,12 +1491,32 @@ void build(const DetectionEngine& eng, uint32_t now) {
     }
 }
 
+// The episode is over: what it had goes into the show's memory.
+void endEpisode() {
+    int8_t best = -1; uint32_t bs = 0;
+    for (uint8_t g = 0; g < s_guestN; g++) { const uint32_t sc = (s_guest[g].lastSeen - s_guest[g].firstSeen) / 60000u + s_guest[g].stops * 30u + (s_guest[g].hot ? 100u : 0u) + 1; if (sc > bs) { bs = sc; best = (int8_t)g; } }
+    ShowMem::endEpisode(s_tonight, best >= 0 ? (uint8_t)s_guest[best].type : 255, best >= 0 ? s_guest[best].title : "", s_newTonight, Clock::trusted() ? Clock::localDay() : 0);
+}
+
 void advanceTo(uint8_t idx, uint32_t now) {
     s_idx = idx; s_segStart = now;
     const Seg k = s_run[s_idx].kind;
-    if (k != Seg::AD && k != Seg::FIELD) Theme::releaseBackgroundBuffers();   // a backdrop may have taken RAM
+    if (k != Seg::AD && k != Seg::FIELD && k != Seg::PREV && k != Seg::SQUAD) Theme::releaseBackgroundBuffers();   // a backdrop may have taken RAM
     s_story = (k == Seg::GUEST || k == Seg::BREAKING) ? (int8_t)s_run[s_idx].arg : k == Seg::FIELD ? s_fieldG : -1;
     if (k == Seg::BREAKING || k == Seg::HIJACK) s_tearUntil = now + 500;
+    s_hijackDesk = s_rare == RA_HIJACK && k == Seg::DESK;
+    if (k == Seg::AD) {
+        const uint8_t a = s_run[s_idx].arg;
+        const uint8_t before = ShowMem::adsSeen();
+        s_adNew = a < ShowMem::ADS_N && ShowMem::markAd(a);
+        if (s_adNew && before + 1 == ShowMem::ADS_N) s_collectDone = true;
+    }
+    if (ShowMem::sound()) {
+        if (k == Seg::OPEN) Sound::play(Sound::Id::SHOW_STING);
+        else if (k == Seg::AD) Sound::play(Sound::Id::SHOW_JINGLE);
+        else if (k == Seg::BREAKING) Sound::play(Sound::Id::SHOW_SIREN);
+        else if (k == Seg::MUSIC) Sound::play(Sound::Id::SHOW_OUTRO);
+    }
     tapArea(0, 0, 0, 0);
 }
 // Where this guest falls among tonight's stories, and how many there are.
@@ -1325,9 +1560,9 @@ void studioCam(TFT_eSPI& t, int x, int y, bool live) {
 // The set, drawn at a scale inside the studio: the panel, the anchor, the desk.
 void miniSet(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h) {
     const float s = (float)w / W;
-    ribsIn(t, x, x + w, y, y + h, PAL_CAM, now);
+    ribsIn(t, x, x + w, y, y + h, deskPal(), now);
     const int hx = x + (int)(rightC() * s), baseY = y + (int)(((30 * K) + 72 * 2.0f * K) * s);
-    squachy(t, CAST_HOST, hx, baseY, now, 2.0f * s, false, VP::NONE);
+    squachy(t, castHost(), hx, baseY, now, 2.0f * s, false, VP::NONE);
     const int top = y + (int)((30 * K + 72 * 2.0f * K - 56 * K) * s), l = x + (int)((rightL() - 6) * s);
     t.fillRect(l, top, x + w - l, y + h - top, rgb(34, 30, 78));
     t.drawFastHLine(l, top, x + w - l, C_CYAN);
@@ -1368,7 +1603,7 @@ void segOpen(TFT_eSPI& t, uint32_t now, uint32_t segT) {
         dotGlobe(t, W / 2, SY(100), SY(72), now, rgb(60, 200, 230), rgb(24, 90, 110));
         const float shrink = ease(prog(e, 2800, 3400));
         if (shrink < 0.5f) {
-            const char* logo = "HTP NEWS";
+            const char* logo = showTitle();
             const int lw = bnW(logo, BS::LG), lx = W / 2 - lw / 2, ly = SY(66);
             const int rx = (int)(prog(e, 200, 700) * (W + 40));
             if (rx > 0) {
@@ -1385,6 +1620,10 @@ void segOpen(TFT_eSPI& t, uint32_t now, uint32_t segT) {
                 txtC(t, W / 2, SY(146), tm, C_YEL, TS + 1);
                 char dt[24] = "TONIGHT"; if (Clock::trusted()) Clock::formatDate(dt, sizeof dt);
                 txtC(t, W / 2, SY(146) + 8 * (TS + 1) + 6, dt, C_MUTE, TS);
+                char ep[28]; const uint32_t e = ShowMem::episode();
+                if (e % 50 == 0) snprintf(ep, sizeof ep, "THE %luTH EPISODE!", (unsigned long)e); else snprintf(ep, sizeof ep, "EPISODE %lu", (unsigned long)e);
+                bar(t, W / 2 - tw(t, ep, TS) / 2 - 6, SY(146) + 8 * (TS + 1) + 8 * TS + 12, tw(t, ep, TS) + 12, 8 * TS + 6, e % 50 == 0 ? C_PINK : C_YEL);
+                txtC(t, W / 2, SY(146) + 8 * (TS + 1) + 8 * TS + 15, ep, C_INK, TS);
             }
         } else {
             // The logo shrinks off into the corner, where the bug will be.
@@ -1424,7 +1663,17 @@ void segStatic(TFT_eSPI& t, uint32_t now) {
     if (s_look >= 1) { vcrBlue(t, now, 'P', "PLAY"); return; }
     snow(t); bar(t, 0, H - 46, W, 8 * TS + 12, C_INK); txtC(t, W / 2, H - 40, "PLEASE STAND BY", C_WHITE, TS); }
 
-void segHijack(TFT_eSPI& t, uint32_t now, uint32_t segT) {
+void segHijack(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    if (s_rare == RA_DOUBLE && segT > 3000) {
+        // The hijacker gets hijacked.
+        drawBg(t, Settings::Background::STARFIELD, eng, now, 0, H);
+        squachy(t, wear(O_VOID), W / 2, H - 2, now, 1.6f, false, VP::NONE);
+        const bool fl = (now % 400) < 80;
+        bar(t, 0, H / 2 - SY(30), W, SY(60), fl ? C_WHITE : C_INK);
+        bngC(t, W / 2, H / 2 - SY(26), "WE INTERRUPT", C_PURPLE, BS::MD);
+        bngC(t, W / 2, H / 2 - SY(26) + bnH(BS::MD) + 2, "THE INTERRUPTION", C_WHITE, BS::MD);
+        return;
+    }
     if (s_look >= 1) ribs(t, 0, H, PAL_RED, now); else snow(t);
     const int by = H * 34 / 240;
     bar(t, 0, by, W, 24 + 16 * TS, C_RED);
@@ -1439,21 +1688,40 @@ void segHijack(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 }
 // The box's resting place, and where it slides in from for the next story.
 void otsRect(int& x, int& y, int& w, int& h, int& lean) { x = 8; y = 30; w = monW(); h = monH(); lean = (int)(10 * K); }
+void scorePanel(TFT_eSPI& t, uint32_t now, uint32_t e, int x, int y, int w, int h, int lean);
+void callButton(TFT_eSPI& t, uint32_t now);
 void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    ribs(t, 0, H - STRIP_H, PAL_CAM, now);
+    ribs(t, 0, H - STRIP_H, deskPal(), now);
     uint8_t slot = 0;
-    const Line* l = s_guestN ? said(BANK(L_DESK), 1, segT, 200, slot) : said(BANK(L_QUIET), 2, segT, 200, slot);
+    // Tonight's lines: the kind of night picks the bank.
+    const Line* bank = s_guestN ? L_DESK : L_QUIET; uint8_t bn = s_guestN ? (uint8_t)(sizeof(L_DESK) / sizeof(Line)) : (uint8_t)(sizeof(L_QUIET) / sizeof(Line)), bid = s_guestN ? 1 : 2;
+    if (s_hijackDesk)                { bank = L_HIJACKDESK; bn = sizeof(L_HIJACKDESK) / sizeof(Line); bid = 19; }
+    else if (s_rare == RA_STANDIN)   { bank = L_STANDIN;    bn = sizeof(L_STANDIN) / sizeof(Line);    bid = 18; }
+    else if (s_rare == RA_1957)      { bank = L_1957;       bn = sizeof(L_1957) / sizeof(Line);       bid = 20; }
+    else if (s_hol == HO_HALLOWEEN)  { bank = L_SPOOKY;     bn = sizeof(L_SPOOKY) / sizeof(Line);     bid = 21; }
+    else if (s_hol == HO_SQUACHMAS)  { bank = L_XMAS;       bn = sizeof(L_XMAS) / sizeof(Line);       bid = 22; }
+    else if (s_slot == SL_MORNING)   { bank = L_MORNING;    bn = sizeof(L_MORNING) / sizeof(Line);    bid = 16; }
+    else if (s_slot == SL_FRIDAY)    { bank = L_FRIDAY;     bn = sizeof(L_FRIDAY) / sizeof(Line);     bid = 17; }
+    const Line* l = said(bank, bn, bid, segT, 200, slot);
+    const bool plain = bank == L_DESK || bank == L_QUIET;
     static Line gagLine = { 'H', nullptr };
-    if (l && slot == 2) { gagLine.s = GAGS[gagToday()].setup; l = &gagLine; }
-    if (l && slot == 1 && Clock::trusted() && Clock::night()) l = pickLine(BANK(L_LATE), 9, (uint8_t)s_loop);
+    if (plain && l && slot == 2) { gagLine.s = GAGS[gagToday()].setup; l = &gagLine; }
+    if (plain && l && slot == 1 && Clock::trusted() && Clock::night()) l = pickLine(BANK(L_LATE), 9, (uint8_t)s_loop);
+    // A callback: last episode's biggest story is here again.
+    static char cb[72]; static Line cbLine = { 'H', cb };
+    if (plain && l && slot == 1 && s_callback >= 0) { snprintf(cb, sizeof cb, "REMEMBER|%s|FROM LAST TIME?", s_guest[s_callback].title); l = &cbLine; }
     host(t, now, segT, 3, l && l->who == 'H', VP::NONE);
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
-    if (s_guestN) otsRundown(t, now, x, y, w, h, lean); else otsRadar(t, eng, now, x, y, w, h, lean);
-    bandBox(t, now, false, l && l->who == 'B');
+    if (ShowMem::hasPrevious() && segT >= 5400 && !s_hijackDesk) scorePanel(t, now, segT - 5400, x, y, w, h, lean);
+    else if (s_guestN) otsRundown(t, now, x, y, w, h, lean); else otsRadar(t, eng, now, x, y, w, h, lean);
+    if (!s_hijackDesk) bandBox(t, now, false, l && l->who == 'B');
     say(t, l, s_guestN ? &s_guest[0] : nullptr, { 0, 0, 1 });
-    bug(t, now); live(t, now, "LIVE", C_RED);
-    lowerThird(t, segT, 300, "SQUACHY", "ANCHOR * HTP NEWS", "ON AIR SINCE 1987*", C_PINK);
-    strip(t, eng, now);
+    bug(t, now); live(t, now, s_hijackDesk ? "HIJACKED" : "LIVE", C_RED);
+    if (!s_hijackDesk && s_rare != RA_1957) callButton(t, now);
+    char ep[20]; snprintf(ep, sizeof ep, "EPISODE %lu", (unsigned long)ShowMem::episode());
+    lowerThird(t, segT, 300, anchorName(), anchorRole(), ep, s_hijackDesk ? C_RED : C_PINK);
+    if (s_hijackDesk) strip(t, eng, now, "KILOWATT", "# THE SHOW IS MINE NOW  # SQUACHY IS FINE  # PROBABLY  ", C_RED);
+    else strip(t, eng, now);
 }
 // A guest: the anchor reads it with the story box over his shoulder; on his
 // second line the camera pushes into the box until it fills the screen, holds
@@ -1475,7 +1743,7 @@ void segGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     uint8_t no, of; storyCount(no, of);
     if (push < 1) {
-        ribs(t, 0, H - STRIP_H, PAL_CAM, now);
+        ribs(t, 0, H - STRIP_H, deskPal(), now);
         // He turns to the box as he introduces it.
         const bool looking = slot == 0 && segT >= 200 && segT < 1200;
         host(t, now, segT, 5 + s_run[s_idx].arg, l && l->who == 'H', looking ? VP::LOOK_AROUND : VP::NONE);
@@ -1521,7 +1789,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     constexpr uint32_t CARD = 2200, ANCHOR = 4800, TODO = 9000, END = 11000;
     char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # TAP THE STORY FOR WHAT IT IS  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
     if (segT < CARD) {
-        ribs(t, 0, H - STRIP_H, PAL_CAM, now);
+        ribs(t, 0, H - STRIP_H, deskPal(), now);
         host(t, now, 0, 7, false, VP::NONE);
         // The stripes sweep across, a globe flashes, the words punch in.
         const float k = prog(segT, 100, 1100);
@@ -1577,7 +1845,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const Line* l = g.stops >= 2 ? said(BANK(L_BREAK), 4, segT, ANCHOR + 200, slot) : said(BANK(L_BREAK_NOW), 6, segT, ANCHOR + 200, slot);
         const float sc = 2.3f;
         const int hx = rightC() + SX(8), baseY = (int)(24 * K) + (int)(72 * sc * K);
-        squachy(t, CAST_HOST, hx, baseY, now, sc, l && l->who == 'H', VP::GRR);
+        squachy(t, castHost(), hx, baseY, now, sc, l && l->who == 'H', VP::GRR);
         int x, y, w, h, lean; otsRect(x, y, w, h, lean);
         if (g.stops >= 2) {
             shearPanel(t, x, y, w, h, lean, PAL_DARK, C_PINK, now);
@@ -1721,9 +1989,9 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     const int capH = captionWideH();
     const int by = SY(34), bh = H - STRIP_H - 4 - capH - 6 - by, bw = (W - SX(24)) / 2, lx = SX(8), rx = lx + bw + SX(8);
     const bool lost = s_fieldLost && segT >= LOST;
-    ribs(t, 0, H - STRIP_H, PAL_CAM, now);
+    ribs(t, 0, H - STRIP_H, deskPal(), now);
     const bool hostTalks = segT < ASK || (lost && segT > LOST + 300);
-    if (clipOn(t, lx, by, bw, bh)) { ribsIn(t, lx, lx + bw, by, by + bh, { rgb(18, 30, 106), rgb(26, 42, 136) }, now); squachy(t, CAST_HOST, lx + bw / 2, by + bh + (int)(8 * K), now, 1.7f, hostTalks, VP::NONE); clipOff(t); }
+    if (clipOn(t, lx, by, bw, bh)) { ribsIn(t, lx, lx + bw, by, by + bh, { rgb(18, 30, 106), rgb(26, 42, 136) }, now); squachy(t, castHost(), lx + bw / 2, by + bh + (int)(8 * K), now, 1.7f, hostTalks, VP::NONE); clipOff(t); }
     if (lost) t.fillRect(rx, by, bw, bh, C_BLACK);
     else if (clipOn(t, rx, by, bw, bh)) {
         drawBg(t, pl.bg, eng, now, by, by + bh);
@@ -1859,7 +2127,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     // The anchor in the corner, talking over it.
     const int cw = SX(62) + 10 * TS, ch = SY(44) + 8 * TS, cx0 = W - 4 - cw, cy0 = 4;
     bar(t, cx0 - 2, cy0 - 2, cw + 4, ch + 4, C_PINK);
-    if (clipOn(t, cx0, cy0, cw, ch)) { ribsIn(t, cx0, cx0 + cw, cy0, cy0 + ch, PAL_CAM, now); squachy(t, CAST_HOST, cx0 + cw / 2, cy0 + ch + (int)(18 * K), now, 0.9f, ((segT / 170) & 1) && (segT % 2400) > 200, VP::NONE); clipOff(t); }
+    if (clipOn(t, cx0, cy0, cw, ch)) { ribsIn(t, cx0, cx0 + cw, cy0, cy0 + ch, deskPal(), now); squachy(t, castHost(), cx0 + cw / 2, cy0 + ch + (int)(18 * K), now, 0.9f, ((segT / 170) & 1) && (segT % 2400) > 200, VP::NONE); clipOff(t); }
     else bar(t, cx0, cy0, cw, ch, C_INK);
     captionWide(t, "SQUACHY", C_PINK, line);
     strip(t, eng, now);
@@ -2209,14 +2477,19 @@ void adLocal(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now
     for (int i = 0; num[i]; i++) { char ch[2] = { num[i], 0 }; const int b = (int)(fmaxf(0, sinf(now / 120.0f - i * 0.6f)) * 10); bngShadow(t, x, SY(156) - b, ch, C_YEL, C_INK, z); x += bnW(ch, z); }
     adTitle(t, ad.name, W / 2, SY(56), W - 12, C_WHITE, rgb(0, 49, 74));
 }
+void adStamp(TFT_eSPI& t, uint32_t now, uint32_t segT, uint32_t ms, uint8_t ad);
+void adSecret(TFT_eSPI& t, uint32_t now, uint32_t e);
 void segAd(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    const Ad& ad = ADS[s_run[s_idx].arg % ADS_N];
+    const uint8_t a = s_run[s_idx].arg;
+    if (a >= ADS_N) { adSecret(t, now, segT); return; }
+    const Ad& ad = ADS[a];
     if (ad.fmt == F_INFO) adInfo(t, eng, ad, now, segT);
     else if (ad.fmt == F_SPOT) adSpot(t, eng, ad, now, segT);
     else adLocal(t, eng, ad, now, segT);
+    adStamp(t, now, segT, s_run[s_idx].ms, a);
 }
 void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    ribs(t, 0, H - STRIP_H, PAL_CAM, now);
+    ribs(t, 0, H - STRIP_H, deskPal(), now);
     uint8_t slot = 0; const Line* l = said(BANK(L_WX), 6, segT, 200, slot);
     const int wx = W * 146 / 320 / 2;
     squachy(t, CAST_WX, wx, H - ANCHOR_FEET, now, 1.6f, l != nullptr, l ? VP::POINT : VP::NONE);
@@ -2243,7 +2516,7 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     strip(t, eng, now);
 }
 void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    ribs(t, 0, H - STRIP_H, PAL_CAM, now);
+    ribs(t, 0, H - STRIP_H, deskPal(), now);
     uint8_t slot = 0; const Line* l = said(BANK(L_MAIL), 8, segT, 200, slot);
     host(t, now, segT, 13, l && l->who == 'H', VP::NONE);
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
@@ -2273,7 +2546,7 @@ void segMusic(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     uint8_t slot = 0; const Line* l = said(BANK(L_MUSIC), 9, segT, 200, slot);
     const int bx = W * 96 / 320;
     squachy(t, CAST_BAND, bx, H - ANCHOR_FEET, now, 1.5f, l && l->who == 'B', VP::DANCE);
-    squachy(t, CAST_HOST, W - (int)(40 * K), H - ANCHOR_FEET, now, 1.0f, l && l->who == 'H', VP::NONE);
+    squachy(t, castHost(), W - (int)(40 * K), H - ANCHOR_FEET, now, 1.0f, l && l->who == 'H', VP::NONE);
     for (int i = 0; i < 9; i++) { const int v = 6 + (int)(unit(now / 80 + i * 7) * 36); bar(t, W * 200 / 320 + i * 7, H - ANCHOR_FEET - 6 - v, 5, v, i % 3 == 0 ? C_PINK : i % 3 == 1 ? C_CYAN : C_GRN); }
     if (l) { char b[96]; fillLine(l->s, nullptr, b, sizeof b); bubble(t, b, l->who == 'B' ? Spk{ bx, H - ANCHOR_FEET, 1.5f } : Spk{ W - (int)(40 * K), H - ANCHOR_FEET, 1.0f }, 0); }
     bug(t, now); live(t, now, "LIVE", C_RED);
@@ -2283,7 +2556,7 @@ void segMusic(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
 }
 void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     ribs(t, 0, H, PAL_HOT, now);
-    squachy(t, CAST_HOST, W * 80 / 320, H - 2, now, 1.35f, true, VP::CHEER);
+    squachy(t, castHost(), W * 80 / 320, H - 2, now, 1.35f, true, VP::CHEER);
     squachy(t, CAST_BAND, W * 240 / 320, H - 2, now, 1.35f, true, VP::CHEER);
     bar(t, 0, 6, W, 62 + 8 * TS, C_INK); bar(t, 0, 6, W, 3, C_CYAN); bar(t, 0, 65 + 8 * TS, W, 3, C_CYAN);
     bngC(t, W / 2, 12, "HACK THE PLANET!", (segT / 1200) % 2 ? C_YEL : C_PINK, BS::MD);
@@ -2298,6 +2571,8 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
         for (int i = 0; i < n; i++) txtC(t, W / 2, H - bh + 3 + i * LH, ln[i], l->who == 'B' ? C_CYAN : C_YEL, TS);
     }
 }
+#include "ui_signal_more.h"
+
 // ---- the tape, worked on the pixels ----------------------------------------
 // A glitch now and then: about one every twelve seconds, never two at once.
 Glitch glitchAt(uint32_t now) {
@@ -2409,6 +2684,8 @@ void uiSignalInit(TFT_eSPI& t) {
     s_fresh = true; s_story = -1; s_breakPending = false;
     s_loop = Clock::trusted() ? (Clock::nowEpoch() / 97) % 4096 : (millis() / 977) % 4096;   // a different show after every restart
     memset(s_lastPick, 0xFF, sizeof s_lastPick);
+    ShowMem::begin();
+    s_remote = false;
 }
 
 // The segments the branded wipe runs between.
@@ -2431,8 +2708,16 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             advanceTo(s_idx + 1, now);
         }
         if (now - s_segStart >= s_run[s_idx].ms) {
-            if (s_idx + 1 >= s_runN) { s_loop++; build(eng, now); advanceTo(0, now); }
+            if (s_sleepSignoff && s_run[s_idx].kind == Seg::SIGNOFF) { s_sleepDue = true; s_sleepSignoff = false; s_sleepAt = 0; ShowMem::setSleepMin(0); }
+            if (s_idx + 1 >= s_runN) { endEpisode(); s_loop++; build(eng, now); advanceTo(0, now); }
             else advanceTo(s_idx + 1, now);
+        }
+        // The sleep timer ran out: the show signs off, and then the board
+        // goes back to its main screen.
+        if (s_sleepAt && now >= s_sleepAt && !s_sleepSignoff) {
+            s_sleepSignoff = true;
+            if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::SIGNOFF, 5400, 0 }; s_runN++; }
+            advanceTo(s_idx + 1, now);
         }
     }
     const uint32_t segT0 = now - s_segStart;
@@ -2448,11 +2733,22 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     }
     const Item& it = s_run[s_idx];
     s_tqN = 0; s_tqUsed = 0;
-    s_greyX0 = s_greyX1 = 0; s_blocks = 0;
+    s_greyX0 = s_greyX1 = 0; s_blocks = 0; s_callW = 0;
     s_defer = s_look >= 1 && s_fb != nullptr;
     switch (it.kind) {
         case Seg::STATIC:   segStatic(t, vnow); break;
-        case Seg::HIJACK:   segHijack(t, vnow, segT); break;
+        case Seg::HIJACK:   segHijack(t, eng, vnow, segT); break;
+        case Seg::PREV:     segPrev(t, eng, vnow, segT); break;
+        case Seg::GUIDE:    segGuide(t, vnow, segT); break;
+        case Seg::CAST:     segCast(t, vnow, segT); break;
+        case Seg::SQUAD:    segSquad(t, eng, vnow, segT); break;
+        case Seg::WEEK:     segWeek(t, eng, vnow, segT); break;
+        case Seg::TELETHON: segTelethon(t, eng, vnow, segT); break;
+        case Seg::COLLECT:  segCollect(t, vnow, segT); break;
+        case Seg::CALL:     segCall(t, eng, vnow, segT); break;
+        case Seg::OFFAIR:   segOffAir(t, vnow, segT); break;
+        case Seg::NYE:      segNye(t, eng, vnow, segT); break;
+        case Seg::BDAY:     segBirthday(t, eng, vnow, segT); break;
         case Seg::OPEN:     segOpen(t, vnow, segT); break;
         case Seg::DESK:     segDesk(t, eng, vnow, segT); break;
         case Seg::GUEST:    segGuest(t, eng, vnow, segT); break;
@@ -2467,6 +2763,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::SIGNOFF:  segSignoff(t, vnow, segT); break;
         case Seg::IDENT:    segIdent(t, vnow, segT); break;
     }
+    if (s_rare == RA_1957) { s_greyX0 = 0; s_greyX1 = W; }        // the lost episode is in black and white
     const int dy = tape(t, now, segT0, decking);
     s_defer = false;
     flushText(t, dy, H);
@@ -2482,9 +2779,20 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     if (s_look >= 4 && decking) { if (s_deck.kind == 1) osdLine(t, 'I', "PAUSE"); else osdLine(t, 'R', "REW"); }
     if (s_look >= 4 && s_idx == 1 && segT0 < 1800 && ((segT0 / 400) & 1) == 0) osdLine(t, 'P', "PLAY");
     if (s_look >= 1 && it.kind == Seg::IDENT && segT0 + 700 >= it.ms) vcrBlue(t, now, 'S', "STOP");
+    // The remote's on-screen numbers: the channel after a skip, the sleep timer.
+    if (now < s_chUntil) { char ch[8]; snprintf(ch, sizeof ch, "CH %02d", s_idx + 1); txtNow(t, 8 + 1, 6 + 1, ch, C_BLACK, TS * 3); txtNow(t, 8, 6, ch, C_GRN, TS * 3); }
+    if (s_sleepAt && now + 60000u > s_sleepAt) { char sl[12]; snprintf(sl, sizeof sl, "SLEEP %lu", (unsigned long)((s_sleepAt > now ? s_sleepAt - now : 0) / 1000)); txtNow(t, 9, H - STRIP_H - 8 * (TS + 1) - 5, sl, C_BLACK, TS + 1); txtNow(t, 8, H - STRIP_H - 8 * (TS + 1) - 6, sl, C_GRN, TS + 1); }
+    if (s_remote && now - s_remoteAt > 15000) s_remote = false;
+    if (s_remote) drawRemote(t);
+    // April Fools: the whole show upside down, and nobody mentions it.
+    if (s_hol == HO_FOOLS && s_fb && !s_remote) {
+        if (s_pull) s_pull();
+        std::reverse(s_fb, s_fb + (size_t)s_fbW * s_fbH);
+        if (s_push) s_push();
+    }
     // Remember what was said, so the next loop says something else.
     if (advance && (now / LINE_MS) != (s_lastNow / LINE_MS)) {
-        for (uint8_t b = 0; b < 12; b++) s_lastPick[b] = (uint8_t)(hash32(s_loop * 977u + b * 131u) % 8);
+        for (uint8_t b = 0; b < 32; b++) s_lastPick[b] = (uint8_t)(hash32(s_loop * 977u + b * 131u) % 8);
     }
     s_lastNow = now;
 }
@@ -2495,16 +2803,38 @@ void uiSignalBreaking(const Detection& d, uint32_t now) {
     s_breakPending = true;
 }
 
+// Upside down on April Fools: a tap lands where the picture is.
+static void flipTap(int& x, int& y) { if (s_hol == HO_FOOLS && s_fb && !s_remote) { x = W - 1 - x; y = H - 1 - y; } }
 bool uiSignalHitMonitor(int x, int y) {
+    flipTap(x, y);
+    if (s_remote) return false;
     return s_story >= 0 && s_monW > 0 && x >= s_monX && x < s_monX + s_monW && y >= s_monY && y < s_monY + s_monH;
 }
 bool uiSignalHitMode(int x, int y, int, int) {
+    flipTap(x, y);
+    if (s_remote) return false;
     return x >= s_modeX && x < s_modeX + s_modeW && y >= s_modeY && y < s_modeY + s_modeH;
 }
 void uiSignalSkip(uint32_t now) {
     if (s_idx + 1 < s_runN) advanceTo(s_idx + 1, now);
     else s_fresh = true;
+    s_chUntil = now + 1200;
 }
+bool uiSignalTap(int x, int y, uint32_t now) {
+    flipTap(x, y);
+    if (s_remote) { s_remoteAt = now; if (remoteTap(x, y, now)) s_remote = false; return true; }
+    if (s_tvW && x >= s_tvX && x < s_tvX + s_tvW && y >= s_tvY && y < s_tvY + s_tvH) { s_remote = true; s_remoteAt = now; return true; }
+    // The call-in line, from the desk.
+    if (s_run[s_idx].kind == Seg::DESK && s_callW && x >= s_callX && x < s_callX + s_callW && y >= s_callY && y < s_callY + s_callH && s_runN < RUN_CAP) {
+        for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1];
+        s_run[s_idx + 1] = { Seg::CALL, 9300, 0 }; s_runN++;
+        advanceTo(s_idx + 1, now);
+        return true;
+    }
+    return false;
+}
+bool uiSignalSleepDue() { const bool d = s_sleepDue; s_sleepDue = false; return d; }
+void uiSignalForce(int slot, int hol, int rare) { s_forceSlot = (int8_t)slot; s_forceHol = (int8_t)hol; s_forceRare = (int8_t)rare; s_fresh = true; }
 void uiSignalSetBuffer(uint8_t* fb, int w, int h) { s_fb = fb; s_fbW = w; s_fbH = h; }
 void uiSignalSetLook(uint8_t pass) { s_look = pass > 5 ? 5 : pass; }
 void uiSignalSetBufferHooks(void (*pull)(), void (*push)()) { s_pull = pull; s_push = push; }

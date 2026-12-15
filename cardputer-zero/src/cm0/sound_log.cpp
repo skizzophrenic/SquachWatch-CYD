@@ -26,7 +26,7 @@ static const char* idName(Sound::Id id) {
     static const char* const N[] = {
         "NEW_DEVICE", "WATCH_HIT", "LOW_BATTERY", "MESSAGE", "VISITOR", "THROW", "LAND",
         "CLIPPY", "TOAST_POP", "PLUG_IN", "UNPLUG", "LAND_TOASTER", "LAND_YETI", "HEADS_UP",
-        "WD_FIX", "WD_LOST", "WD_TICK",
+        "WD_FIX", "WD_LOST", "WD_TICK", "SHOW_STING", "SHOW_JINGLE", "SHOW_SIREN", "SHOW_OUTRO",
     };
     static_assert(sizeof N / sizeof N[0] == (size_t)Sound::Id::COUNT, "a name per Sound::Id");
     const unsigned i = (unsigned)id;

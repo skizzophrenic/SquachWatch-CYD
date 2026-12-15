@@ -161,6 +161,15 @@ static const Part TOAST_POP[]  = { BEEP(200, 1800, 80, SQ, 0) };
 static const Part WD_FIX[]     = { BEEP(880, 0, 70, TRI, 30), BEEP(1320, 0, 110, TRI, 0) };
 static const Part WD_LOST[]    = { BEEP(660, 220, 320, TRI, 0) };
 static const Part WD_TICK[]    = { BEEP(1800, 0, 14, SIN, 0) };
+// SIGNAL MODE: the news sting (four rising notes, a held last one), a
+// commercial's jingle, the BREAKING siren, and the band's sign-off.
+static const Part SHOW_STING[] = { BEEP(523, 0, 110, SQ, 10), BEEP(659, 0, 110, SQ, 10), BEEP(784, 0, 110, SQ, 10),
+                                   { BELL, 0, 0, 0, 420, 0, 2, 0, 100, { 1047 }, {}, { 2.0f, 1.5f, 300 } } };
+static const Part SHOW_JINGLE[] = { BEEP(784, 0, 90, TRI, 10), BEEP(988, 0, 90, TRI, 10), BEEP(784, 0, 90, TRI, 10),
+                                    BEEP(1175, 0, 200, TRI, 40), BEEP(1047, 0, 260, TRI, 0) };
+static const Part SHOW_SIREN[] = { BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0), BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0) };
+static const Part SHOW_OUTRO[] = { BEEP(392, 0, 170, TRI, 10), BEEP(494, 0, 170, TRI, 10), BEEP(587, 0, 170, TRI, 10),
+                                   BEEP(494, 0, 170, TRI, 10), BEEP(392, 0, 360, TRI, 0) };
 #undef BEEP
 // The Bigfoot whoop, twice, echoing through the trees.
 static const Part WATCH_HIT[]  = {
@@ -202,6 +211,7 @@ static const Sound SOUNDS[(int)Id::COUNT] = {
     { SND(PLUG_IN), 90, 0.3f, 0.35f }, { SND(UNPLUG), 90, 0.3f, 0.35f },
     { SND(LAND_TOASTER) }, { SND(LAND_YETI) }, { SND(HEADS_UP), 190, 0.38f, 0.45f, 0.75f },
     { SND(WD_FIX) }, { SND(WD_LOST) }, { SND(WD_TICK), 0, 0, 0, 0.35f },
+    { SND(SHOW_STING), 80, 0.25f, 0.3f }, { SND(SHOW_JINGLE) }, { SND(SHOW_SIREN), 0, 0, 0, 0.6f }, { SND(SHOW_OUTRO), 60, 0.2f, 0.25f },
 };
 #undef SND
 
