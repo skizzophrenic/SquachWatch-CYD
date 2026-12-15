@@ -3919,9 +3919,11 @@ static void runTouchCalibration() {
 static void t5Text(const char* s, int y, uint8_t size, uint16_t col) {
     tft.setTextFont(1);
     tft.setTextSize(size);
-    // A narrower screen than the Tab5's 640 (the Waveshare 4B's 360): a line
-    // that will not fit drops a size rather than running off both edges.
+#if defined(WS_P4_4B)
+    // The Waveshare 4B's 360 wide: a line that will not fit drops a size
+    // rather than running off both edges.
     while (size > 1 && tft.textWidth(s) > tft.width() - 8) tft.setTextSize(--size);
+#endif
     // No background colour: TFT_eSPI draws size-1 text with one through its
     // bus macros, which skip Tab5TFT; without one it goes through drawPixel.
     tft.setTextColor(col);
@@ -3934,13 +3936,19 @@ static void t5Button(int x, int y, int w, int h, const char* label, uint16_t col
     tft.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 9, col);
     tft.drawRoundRect(x + 2, y + 2, w - 4, h - 4, 8, col);
     tft.setTextFont(1);
+#if defined(WS_P4_4B)
     uint8_t size = 3;
     tft.setTextSize(size);
-    // A label wider than a narrow button (the 4B's 130 px) drops to size 2.
+    // A label wider than the 4B's 130 px button drops to size 2.
     if (tft.textWidth(label) > w - 12) tft.setTextSize(--size);
     const int th = size * 8;
     tft.setTextColor(col);
     tft.setCursor(x + (w - tft.textWidth(label)) / 2, y + (h - th) / 2);
+#else
+    tft.setTextSize(3);
+    tft.setTextColor(col);
+    tft.setCursor(x + (w - tft.textWidth(label)) / 2, y + (h - 24) / 2);
+#endif
     tft.print(label);
 }
 
@@ -4058,7 +4066,11 @@ static void runTab5ScreenCheck(bool fromSettings) {
         tft.fillScreen(Theme::BG);
         t5Text("SCREEN CHECK", 20, 3, Theme::CYAN);
         t5Text(q ? "And now? Right way up?" : "Is this text the right way up?", 70, 2, Theme::WHITE);
-        const int yb = 140, hb = 90, wb = w >= 620 ? 250 : (w - 100) / 2;   // two that fit, with a gap
+#if defined(WS_P4_4B)
+        const int yb = 140, hb = 90, wb = w >= 620 ? 250 : (w - 100) / 2;   // two that fit the 4B's 360, with a gap
+#else
+        const int yb = 140, hb = 90, wb = 250;
+#endif
         t5Button(40, yb, wb, hb, "YES", Theme::GREEN);
         t5Button(w - 40 - wb, yb, wb, hb, "NO, FLIP", Theme::AMBER);
         t5Info(reading);
@@ -6943,12 +6955,16 @@ static void tab5RadioScreen(const char* head, const char* l1, const char* l2, co
     t.setTextColor(Theme::WHITE, Theme::BG);
     int y = h / 6 + 70;
     for (const char* l : { l1, l2, l3 }) {
+#if defined(WS_P4_4B)
         if (l && *l) {
-            // Size 2 unless the line is wider than the screen (the 4B's 360).
+            // Size 2 unless the line is wider than the 4B's 360.
             t.setTextSize(2);
             if (t.textWidth(l) > w - 8) t.setTextSize(1);
             t.setCursor((w - t.textWidth(l)) / 2, y); t.print(l);
         }
+#else
+        if (l && *l) { t.setCursor((w - t.textWidth(l)) / 2, y); t.print(l); }
+#endif
         y += 34;
     }
     if (pct >= 0) {
