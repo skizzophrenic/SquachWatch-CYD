@@ -130,8 +130,7 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #endif
 #if defined(M5TOUGH)
 #include "m5tough_board.h"   // the AXP192: screen power, reset, backlight, battery
-#endif f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
-#endif
+#endif 
 // The 3.5" comes resistive (ESP32-3248S035R: touch on the display's own bus)
 // and capacitive (ESP32-3248S035C: a GT911, the 3.2" capacitive's chip on the
 // same pins). CYD35 is both, for the panel and its two-band drawing; CYD35R
@@ -3457,7 +3456,7 @@ static bool s_screenDimmed = false;
 // every byte of touch traffic would read as a press.
 // SQUACHSIM_BOOT is the browser emulator's drawn BOOT button (simBootPress
 // below); no board defines it.
-#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2) && !defined(M5TOUGH)) || defined(SQUACHSIM_BOOT) f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
+#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2) && !defined(M5TOUGH)) || defined(SQUACHSIM_BOOT) 
 #define SQW_BOOT_BTN 1
 #else
 #define SQW_BOOT_BTN 0
@@ -7056,8 +7055,7 @@ void setup() {
     // and released the panel's reset, nothing on the bus answers.
     M5Tough::powerUp();
     uiClearSetBatterySource(M5Tough::batteryState);
-#endif f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
-#endif
+#endif 
 #if defined(STICKS3)
     sticksPowerUp();
 #endif
@@ -7434,7 +7432,7 @@ void setup() {
     // 16-bit — the full 16-bit buffer didn't fit in the available
     // contiguous heap on this board.
     frame.setColorDepth(8);
-#if (defined(SQW_S3) && !SQW_PUSH_QSPI && !defined(FREENOVE_S3_40)) || SQW_FRAME_FORCE_INTERNAL || defined(M5TOUGH) f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
+#if (defined(SQW_S3) && !SQW_PUSH_QSPI && !defined(FREENOVE_S3_40)) || SQW_FRAME_FORCE_INTERNAL || defined(M5TOUGH) 
     // 57.6 KB fits in internal RAM with room to spare (75 KB at 320x240), and a sprite in
     // PSRAM pushes slower and cannot go by DMA. Keep it inside. (Not the
     // Freenove 3.5": its 154 KB frame goes to PSRAM on purpose, and the QSPI

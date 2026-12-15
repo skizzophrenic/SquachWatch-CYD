@@ -111,7 +111,6 @@ static const int PIN_AMP = -1;
 static const int PIN_MCK = -1, PIN_BCK = 12, PIN_WS = 0, PIN_DOUT = 2;
 static const int PIN_AMP = -1;
 #define SOUND_NO_CODEC 1
->>>>>>> f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
 #else
 static const int PIN_MCK = 4,  PIN_BCK = 5,  PIN_WS = 7,  PIN_DOUT = 8;
 static const int PIN_AMP = 1;
