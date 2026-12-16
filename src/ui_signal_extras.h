@@ -66,7 +66,7 @@ void clapper(TFT_eSPI& t, int x, int y, int w, int h, uint32_t tt, int take) {
     t.drawRect(x, sy, w + sh / 2, sh + 1, C_WHITE);
     plainC(t, F_NEWS, x + w / 2, body + SY(6), "HTP NEWS", w - 6, 12, C_WHITE);
     char tk[12]; snprintf(tk, sizeof tk, "TAKE %d", take);
-    plainC(t, F_ARCADE, x + w / 2, body + SY(30), tk, w - 6, TS > 1 ? 14 : 10, C_YEL);
+    plainC(t, F_ARCADE, x + w / 2, body + SY(28), tk, w - 6, 16, C_YEL);
 }
 void segBlooper(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
@@ -122,7 +122,7 @@ void segAfterHours(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32
     t.fillRect(0, bh, W, H - bh, rgb(12, 12, 22));
     bar(t, W / 2 - SX(120), SY(30), SX(240), SY(52), C_INK); t.drawRect(W / 2 - SX(120), SY(30), SX(240), SY(52), C_WHITE);
     plainC(t, F_BLOCK, W / 2, SY(36), "PLEASE STAND BY", SX(228), 18, C_WHITE);
-    plainC(t, F_NEWS, W / 2, SY(62), "HTP AFTER DARK * THE HOST IS RESTING HIS EYES", SX(228), 9, C_MUTE);
+    plainC(t, F_NEWS, W / 2, SY(60), "THE HOST IS RESTING HIS EYES", SX(228), 14, C_WHITE);
     const int hx = W * 36 / 100, base = H - SY(2);   // room on the right for the Zs, and for waking up
     squachy(t, castHost(), hx, base, now, 2.1f, awake && up < 5000, !awake ? VP::SLEEPY : up < 1200 ? VP::STARTLED : VP::LOOK_AROUND);
     desk(t, base - (int)(28 * 2.1f * K));

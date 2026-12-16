@@ -75,9 +75,13 @@ void segGuide(TFT_eSPI& t, uint32_t now, uint32_t segT) {
         const int y = top + i * rh, x = -W + (int)(W * k);
         cell(t, x + SX(12), y, W - SX(24), rh - 4, on ? C_PINK : C_CYAN, on);
         txt(t, x + SX(22), y + (rh - 4 - 8 * (TS + 1)) / 2, ROWS[i][0], on ? C_INK : C_CYAN, TS + 1);
-        txt(t, x + SX(96), y + (rh - 4 - 8 * TS) / 2, ROWS[i][1], on ? C_INK : C_WHITE, TS);
-        if (fri && !on) txtR(t, x + W - SX(18), y + (rh - 4 - 8 * TS) / 2, "FRI", C_MUTE, TS);
-        if (on && ((now / 500) & 1)) txtR(t, x + W - SX(18), y + (rh - 4 - 8 * TS) / 2, "ON NOW", C_INK, TS);
+        // the name takes the row, less only the tag this row has
+        const int my = y + (rh - 4) / 2;
+        const char* tag = on ? "ON NOW" : fri ? "FRI" : nullptr;
+        const int tagW = tag ? sfW(tag, lblCode(tag, SX(60))) + SX(10) : 0;
+        const int tx = x + SX(22) + tw(t, "10 AM", TS + 1) + SX(10);
+        lbl(t, tx, my, ROWS[i][1], on ? C_INK : C_WHITE, x + W - SX(18) - tagW - tx, 14);
+        if (tag && (!on || ((now / 500) & 1))) lblR(t, x + W - SX(18), my, tag, on ? C_INK : C_MUTE, SX(60));
     }
 }
 
@@ -102,10 +106,12 @@ void segCast(TFT_eSPI& t, uint32_t now, uint32_t segT) {
         clipOff(t);
         char up[20]; snprintf(up, sizeof up, "%s", nm); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
         const int tx = x + SX(12) + 2 * r, room = x + cw - 4 - tx;
-        txt(t, tx, y + SY(10), up, C_WHITE, TS);
+        const uint8_t nc = sfFit(F_BLOCK, up, room, 14);
+        ft(t, tx, y + SY(10), up, C_WHITE, nc);
         char d[12]; snprintf(d, sizeof d, "DAY %d", days);
-        txt(t, tx, y + SY(10) + 8 * TS + 6, d, kd.c, tw(t, d, TS + 1) <= room ? TS + 1 : TS);
-        txt(t, tx, y + ch - 8 * TS - SY(8), "REGULAR", C_MUTE, TS);
+        const uint8_t dc = sfFit(F_SHOUT, d, room, 24);
+        ft(t, tx, y + SY(14) + sfCap(nc), d, kd.c, dc);
+        lbl(t, tx, y + ch - SY(14), "REGULAR", C_MUTE, room);
     }
 }
 
@@ -181,7 +187,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         ribs(t, 0, H, PAL_PURP, now);
         bngC(t, W / 2, SY(4), "TOP 5 OF THE WEEK", C_YEL, big);
         const int top = SY(4) + bnH(big) + SY(6), rh = (H - top - SY(6)) / 5, n = ShowMem::topCount();
-        if (!n) { txtC(t, W / 2, H / 2, "A QUIET WEEK. A GOOD WEEK.", C_WHITE, TS); return; }
+        if (!n) { lblC(t, W / 2, H / 2, "A QUIET WEEK. A GOOD WEEK.", C_WHITE, W - 20, 17); return; }
         // From five up to one, a row every 900 ms.
         for (int k = 0; k < n; k++) {
             const int i = n - 1 - k;                 // rank i+1, drawn bottom to top in time
@@ -192,7 +198,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
             char r[4]; snprintf(r, sizeof r, "%d", i + 1);
             txt(t, x + SX(22), y + (rh - 4 - 8 * (TS + 1)) / 2, r, i == 0 ? C_INK : C_YEL, TS + 1);
             iconIn(t, (DetectionType)tp.type, x + SX(52), y + (rh - 4) / 2, (rh - 4) / 2 - 2);
-            txt(t, x + SX(72), y + (rh - 4 - 8 * TS) / 2, tp.title, i == 0 ? C_INK : C_WHITE, TS);
+            lbl(t, x + SX(72), y + (rh - 4) / 2, tp.title, i == 0 ? C_INK : C_WHITE, W - SX(72) - SX(20), 14);
         }
         return;
     }
@@ -237,12 +243,12 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
 void segTelethon(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, PAL_PURP, now);
     squachy(t, castHost(), W - SX(58), H - STRIP_H - 2, now, 1.75f, true, VP::HANDS_UP);
-    bar(t, 0, 4, W, 8 * TS + 8, C_PINK); txt(t, 8, 8, "THE HTP TELETHON", C_INK, TS);
+    bar(t, 0, 4, W, SY(22), C_PINK); lbl(t, 8, 4 + SY(11), "THE HTP TELETHON", C_INK, W - 16, 14);
     const int bx = SX(10), by = SY(32), bw = SX(176), bh = SY(76);
     bar(t, bx, by, bw, bh, C_INK); bar(t, bx, by, bw, 3, C_YEL);
-    txt(t, bx + 8, by + 8, "RAISED SO FAR", C_MUTE, TS);
+    lbl(t, bx + 8, by + SY(12), "RAISED SO FAR", C_MUTE, bw - 16);
     txtC(t, bx + bw / 2, by + 8 + 8 * TS + 6, "$0", C_YEL, TS * 3 + 1);
-    txt(t, bx + 8, by + bh - 8 * TS - 6, "GOAL: $0", C_GRN, TS);
+    lbl(t, bx + 8, by + bh - SY(11), "GOAL: $0", C_GRN, bw - 16);
     for (int i = 0; i < 6; i++) phoneIcon(t, bx + i * (bw / 6), by + bh + SY(10), TS, ((now / 400 + i) % 3) == 0, now);
     static const char* const L[3] = { "WE NEED NOTHING. PLEASE KEEP CALLING.", "LINES ARE OPEN. NOBODY KNOWS WHY.", "THANK YOU. YOUR $0 MEANS EVERYTHING." };
     captionWide(t, anchorName(), C_PINK, L[(segT / 3400) % 3]);
@@ -276,7 +282,7 @@ void segCollect(TFT_eSPI& t, uint32_t now, uint32_t segT) {
         else txtC(t, x + cw / 2, y + chh / 2 - 4 * (TS + 1), secret && seen ? "*" : "?", secret && seen ? C_INK : C_LINE, TS + 1);
     }
     char s[40]; snprintf(s, sizeof s, all ? "A SECRET AD WILL NOW AIR." : "%d OF %d. KEEP WATCHING.", ShowMem::adsSeen(), ShowMem::ADS_N);
-    bar(t, 0, H - 8 * TS - SY(10), W, 8 * TS + SY(10), C_INK); txtC(t, W / 2, H - 8 * TS - SY(6), s, all ? C_PINK : C_MUTE, TS);
+    bar(t, 0, H - SY(22), W, SY(22), C_INK); lblC(t, W / 2, H - SY(11), s, all ? C_PINK : C_MUTE, W - 16, 14);
     if (all) confetti(t, now, 30, H);
     (void)segT;
 }
@@ -310,7 +316,7 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     if (segT < 1500) {
         phoneIcon(t, x + SX(30), y + SY(20), 2 * TS, true, now);
-        if ((now / 300) & 1) { bar(t, x, y + SY(64), w, 8 * TS + 10, C_RED); txt(t, x + 6, y + SY(64) + 5, "CALLER ON LINE 1", C_WHITE, TS); }
+        if ((now / 300) & 1) { bar(t, x, y + SY(64), w, SY(22), C_RED); lbl(t, x + 6, y + SY(75), "CALLER ON LINE 1", C_WHITE, w - 12, 14); }
     } else {
         shearPanel(t, x, y, w, h, lean, PAL_DARK, C_CYAN, now);
         const int hh = 8 * TS + 8; shearBand(t, x, y, w, h, lean, 2, hh, C_CYAN);
@@ -382,7 +388,7 @@ void segNye(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT
         char cd[24];
         if (secs <= 10) snprintf(cd, sizeof cd, "%lu", (unsigned long)secs);
         else snprintf(cd, sizeof cd, "%02lu:%02lu:%02lu", (unsigned long)(secs / 3600), (unsigned long)(secs / 60 % 60), (unsigned long)(secs % 60));
-        if (secs > 10) plainC(t, F_NEWS, bx, SY(128), "NEW YEAR IN", SX(160), 14, C_MUTE);
+        if (secs > 10) plainC(t, F_NEWS, bx, SY(124), "NEW YEAR IN", SX(160), 20, C_WHITE);
         bigC(t, F_ARCADE, bx, SY(148), cd, SX(170), secs <= 10 ? 24 : 16, C_YEL, C_INK, rgb(120, 60, 0), 2);
     }
     bug(t, now); live(t, now, "LIVE", C_RED);
@@ -403,7 +409,7 @@ void segBirthday(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const char* nm; uint8_t days; DetectionType ty; if (!Regulars::at(i, nm, days, ty)) break;
         if (segT < 1200u + i * 900u) continue;
         char c[28]; snprintf(c, sizeof c, "FROM %s", nm); for (char* p = c; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
-        const int cw = (W - SX(16)) / 3; bar(t, SX(4) + i * (cw + SX(4)), H - LOW_Y - SY(28), cw, SY(24), C_WHITE); txt(t, SX(8) + i * (cw + SX(4)), H - LOW_Y - SY(22), c, C_INK, 1);
+        const int cw = (W - SX(16)) / 3; bar(t, SX(4) + i * (cw + SX(4)), H - LOW_Y - SY(28), cw, SY(24), C_WHITE); lblC(t, SX(4) + i * (cw + SX(4)) + cw / 2, H - LOW_Y - SY(16), c, C_INK, cw - 6);
     }
     confetti(t, now, 20, H - STRIP_H);
     lowerThird(t, segT, 300, anchorName(), "HTP TURNS ONE MORE", "CAKE: YES", C_PINK);
