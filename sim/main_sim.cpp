@@ -131,6 +131,11 @@ static void seedDetections(DetectionEngine& eng) {
         d.conf      = confidenceFor(seeds[i].type);
         d.vendor = seeds[i].vendor;
         snprintf(d.name,   sizeof(d.name),   "%s", seeds[i].name);
+        // SQUACHSIM_HACKER=Pwnagotchi (or Pineapple, Deauther, WardriveESP)
+        // makes the hacker gadget that one, to check its own picture.
+        if (seeds[i].type == DetectionType::HACKER && getenv("SQUACHSIM_HACKER")) {
+            d.vendor = getenv("SQUACHSIM_HACKER"); snprintf(d.name, sizeof(d.name), "%s", d.vendor);
+        }
         d.firstSeen = now - 30000 - (uint32_t)i * 5000;
         d.lastSeen  = now - (uint32_t)i * 1200;
         d.hits      = seeds[i].hits;

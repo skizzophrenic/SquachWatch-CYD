@@ -1425,6 +1425,13 @@ void iconIn(TFT_eSPI& t, DetectionType ty, int cx, int cy, int r) {
     int sz = (int)(40 * k); if (sz < 4) sz = 4;
     Theme::drawTypeIcon(t, ty, cx - (int)((q[1] - q[0]) * k / 2), cy - (int)((q[3] - q[2]) * k / 2), sz);
 }
+// The picture for one device: its own gadget when HACKER knows which (a
+// Pwnagotchi is not drawn as a Flipper), else its kind's icon, fitted.
+void iconFor(TFT_eSPI& t, DetectionType ty, const char* title, int cx, int cy, int r) {
+    const uint8_t gd = ty == DetectionType::HACKER ? Theme::gadgetOf(title) : 0;
+    if (gd) { int s = (int)(r / 1.3f); if (s < 3) s = 3; Theme::drawGadgetIcon(t, gd, cx, cy, s); }
+    else iconIn(t, ty, cx, cy, r);
+}
 // The box at the desk before the guests: tonight's rundown, the rows lit in
 // turn; on a quiet night, the room itself as a radar.
 void otsRundown(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, int lean) {
@@ -1438,7 +1445,7 @@ void otsRundown(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, int lean)
         const int r = hh + 5 + i * LH, o = x + leanAt(lean, r + LH / 2, h);
         const bool on = ((now / 900) % n) == i;
         if (on) bar(t, o + 3, y + r - 2, w - 6, LH - 1, C_PANEL);
-        iconIn(t, s_guest[i].type, o + 8 + 4 * TS, y + r + 4 * TS - 1, 4 * TS);
+        iconFor(t, s_guest[i].type, s_guest[i].title, o + 8 + 4 * TS, y + r + 4 * TS - 1, 4 * TS);
         char tl[22]; snprintf(tl, sizeof tl, "%.*s", maxC, s_guest[i].title);
         txt(t, o + 14 + 8 * TS, y + r, tl, s_guest[i].hot ? C_RED : on ? C_WHITE : C_TEXT, TS);
     }
@@ -2222,7 +2229,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         if ((segT / 200) & 1) { sideArcs(t, spx + 9 * TS, spy, 6 * TS, C_WHITE); sideArcs(t, spx + 9 * TS, spy, 10 * TS, C_WHITE); }
         const int icx = cx0 + cw / 4 + SX(4), icy = cy0 + hh + (ch - hh - SY(38)) / 2, ir = SY(40);
         waves(t, icx, icy, now, kd.c, ir, ir + SY(16));
-        t.fillCircle(icx, icy, ir, rgb(10, 12, 30)); iconIn(t, g.type, icx, icy, ir - 4);
+        t.fillCircle(icx, icy, ir, rgb(10, 12, 30)); iconFor(t, g.type, g.title, icx, icy, ir - 4);
         const int fx = cx0 + cw / 2 - SX(6), fw = cx0 + cw - SX(8) - fx, fcx = fx + fw / 2;
         int fy = cy0 + hh + SY(10);
         fy += textBlock(t, F_BLOCK, fcx, fy, g.title, fw, 26, C_WHITE, 2) + SY(8);
@@ -2342,7 +2349,7 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         drawBg(t, Settings::Background::TERMINAL, eng, now, 0, H - STRIP_H);
         const int cx = W / 2, cy = (H - STRIP_H) / 2, r = SY(34);
         waves(t, cx, cy, now, kc, r, r + SY(30));
-        t.fillCircle(cx, cy, r, rgb(10, 12, 30)); iconIn(t, icon, cx, cy, r - 4);
+        t.fillCircle(cx, cy, r, rgb(10, 12, 30)); iconFor(t, icon, g ? g->title : nullptr, cx, cy, r - 4);
         const int fb = H - STRIP_H - 8 * TS - 10;
         bar(t, 0, fb, W, 8 * TS + 10, C_INK);
         bar(t, 0, fb, tw(t, "FILE FOOTAGE", TS) + 12, 8 * TS + 10, C_YEL); txt(t, 6, fb + 5, "FILE FOOTAGE", C_INK, TS);
@@ -2374,7 +2381,7 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
             const int dx = -SX(50) + (int)((W + SX(100)) * k), dy = SY(40) + (int)(sinf(now / 150.0f) * 4);
             t.fillEllipse(dx, dy + SY(26), SX(26), SY(8), rgb(20, 24, 40));
             waves(t, dx, dy, now, kc, SY(14), SY(30));
-            iconIn(t, icon, dx, dy, SY(16));
+            iconFor(t, icon, g ? g->title : nullptr, dx, dy, SY(16));
             captionWide(t, "STATIC", C_CYAN, "SORRY, SQUACHY. IT'S BACK.");
         } else {
             char role[40]; snprintf(role, sizeof role, "FIELD REPORTER * %s", pl.name);
@@ -3527,6 +3534,12 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     }
 #if defined(SQW_AD_LAB)
     { static const char* wt = getenv("SQUACHSIM_WIPETEST"); if (wt) wipe(t, atof(wt)); }   // the emulator's look at the wipe
+    if (getenv("SQUACHSIM_GADGETSHOW")) {   // the hacker gadgets side by side, big and small, for the labs
+        t.fillRect(0, 0, W, H, rgb(10, 12, 30));
+        static const char* TL[5] = { "FLIPPER ZERO", "PWNAGOTCHI", "PINEAPPLE", "DEAUTHER", "WARDRIVER" };
+        for (int i = 0; i < 5; i++) { const int cx = W * (2 * i + 1) / 10;
+            iconFor(t, DetectionType::HACKER, TL[i], cx, H / 3, W / 12);
+            iconFor(t, DetectionType::HACKER, TL[i], cx, H * 3 / 4, W / 40); } }
     { static int f = 0; if (getenv("SQUACHSIM_ICONSHOW")) {   // one icon per frame, big, for the labs
         const int ty = 1 + (f++ % 20); t.fillRect(0, 0, W, H, 0); Theme::drawTypeIcon(t, (DetectionType)ty, W / 2, H / 2, 60); } }
     { static bool done = false; if (!done && getenv("SQUACHSIM_ICONMEASURE")) { done = true;   // every icon's real reach at s = 40

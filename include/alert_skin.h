@@ -83,6 +83,7 @@ struct Card {
     const char* typeLabel;
     const char* typeShort;
     DetectionType type;
+    uint8_t gadget;     // which hacker gadget (Theme::gadgetOf), 0 for its type's icon
     char owner[18];     // the chip: "AWAY 2 H", "WITH OWNER", or empty
     bool ownerAway;
     char ownerRow[20];  // the fact row, trackers only: "WITH OWNER", "AWAY 2 H", "NOT SET UP"; empty otherwise

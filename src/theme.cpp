@@ -6,6 +6,7 @@
 #include "caustic_tile.h"
 #include "lil_guy.h"
 #include "detection.h"
+#include "detection_info.h"
 #include "bangers_font.h"
 #include "squachy.h"
 #include "settings.h"
@@ -1002,6 +1003,13 @@ void drawScrollbar(TFT_eSPI& t, int x, int y, int h,
 // own file because it is long and generated from the lab's designs; see the
 // notes at the top of it.
 #include "type_icons_art.h"
+uint8_t gadgetOf(const Detection& d) {
+    return d.type == DetectionType::HACKER ? gadgetOf(DetectionInfo::titleFor(d.type, d.vendor, d.name)) : 0;
+}
+void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s) {
+    const uint8_t g = gadgetOf(d);
+    if (g) drawGadgetIcon(t, g, cx, cy, s); else drawTypeIcon(t, d.type, cx, cy, s);
+}
 
 void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
                        uint8_t thick) {

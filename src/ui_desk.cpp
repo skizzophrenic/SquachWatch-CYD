@@ -369,7 +369,7 @@ static void drawAlertBig(TFT_eSPI& t, int barY, uint32_t now) {
     const int blockH = 2 * s + 12 + sz * 8 + 8 + 16 + 6 + 16;
     int yy = y + (ch - 12 - blockH) / 2;
     const int cx = x + cw / 2;
-    Theme::drawTypeIcon(t, d.type, cx, yy + s, s);
+    Theme::drawDetectionIcon(t, d, cx, yy + s, s);
     yy += 2 * s + 12;
     t.setTextSize(sz);
     t.setTextColor(c, Theme::BG);
@@ -408,7 +408,7 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
     const bool lit = (now - s_alertAt > 2000) || ((now / 250) & 1);
     t.fillRoundRect(x, y, cw, CARD_H, 4, Theme::BG);
     t.drawRoundRect(x, y, cw, CARD_H, 4, lit ? c : Theme::W95_SHADOW);
-    Theme::drawTypeIcon(t, d.type, x + (compact ? 10 : 12), y + CARD_H / 2, compact ? 7 : 8);
+    Theme::drawDetectionIcon(t, d, x + (compact ? 10 : 12), y + CARD_H / 2, compact ? 7 : 8);
     t.setTextSize(1);
     // The three lines sit against the card's right edge, so whatever their
     // length the icon on the left keeps its own room; the caps below keep

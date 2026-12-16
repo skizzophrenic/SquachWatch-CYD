@@ -79,6 +79,7 @@ static void buildLuts() {
 }
 
 // ---- the design space on the panel ----------------------------------------------------
+static uint8_t s_gadget = 0;   // the card being drawn is this hacker gadget (0: its type's icon)
 struct SC {
     TFT_eSPI& t;
     float k; int ox, oy, pw, ph, ts;
@@ -153,7 +154,8 @@ struct SC {
     // whatever the title bar is, so BG is lent for the one call.
     void icon(DetectionType ty, float cx, float cy, float s, uint16_t bg) {
         const uint16_t keep = Theme::BG; Theme::BG = bg;
-        Theme::drawTypeIcon(t, ty, X(cx), Y(cy), (int)lroundf(s * k));
+        if (ty == DetectionType::HACKER && s_gadget) Theme::drawGadgetIcon(t, s_gadget, X(cx), Y(cy), (int)lroundf(s * k));
+        else Theme::drawTypeIcon(t, ty, X(cx), Y(cy), (int)lroundf(s * k));
         Theme::BG = keep;
     }
     // one pixel in panel space: straight into the frame when there is one
@@ -1003,6 +1005,7 @@ static void sTerm(SC& s, const Card& c, const Clk& ck, bool) {
 // ---- the entry point -------------------------------------------------------------------
 void draw(TFT_eSPI& t, uint8_t id, const Card& c, uint32_t now, uint32_t openedAt, uint32_t queueAt, uint8_t motion, bool sunset, uint8_t palette) {
     useTheme(palette);
+    s_gadget = c.gadget;
     SC s(t);
     Clk ck;
     const uint32_t age = now - openedAt;
@@ -1039,6 +1042,7 @@ void drawInfo(TFT_eSPI& t, uint8_t id, const char* name, DetectionType type, Inf
     c.typeLabel = name ? name : "";
     c.typeShort = c.typeLabel;
     c.type = type;
+    c.gadget = type == DetectionType::HACKER ? Theme::gadgetOf(name) : 0;
     c.conf = "";
     c.trend = "";
     static const char* const NONE[5] = { "", "", "", "", "" };

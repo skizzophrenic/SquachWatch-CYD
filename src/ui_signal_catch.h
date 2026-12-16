@@ -37,17 +37,25 @@ void distOf(int8_t rssi, char* b, size_t n) {
     const float m = powf(10.0f, (-59.0f - rssi) / 22.0f);
     if (m < 1) snprintf(b, n, "<1 M"); else if (m > 99) snprintf(b, n, "99+ M"); else snprintf(b, n, "~%d M", (int)(m + 0.5f));
 }
-// What it is, in one plain sentence, from its INFO page.
-void whatItIs(const Guest& g, char* b, size_t n) {
-    const DeviceInfo::Device* best = nullptr;
+// The INFO page for exactly this catch, matched by its name -- never just
+// another gadget of the same kind (a Flipper is not a Pwnagotchi).
+const DeviceInfo::Device* deviceFor(const Guest& g) {
     for (uint8_t i = 0; i < DeviceInfo::kDeviceCount; i++) {
-        const DeviceInfo::Device& d = DeviceInfo::kDevices[i]; if (d.type != g.type) continue;
-        if (!best) best = &d;
-        if (!strncmp(d.title, g.title, strlen(d.title))) { best = &d; break; }   // both are capitals
+        const DeviceInfo::Device& d = DeviceInfo::kDevices[i];
+        if (d.type == g.type && !strncmp(d.title, g.title, strlen(g.title))) return &d;   // both are capitals; the title may be cut to 15
     }
-    const char* s = best ? best->text : detectionTypeName(g.type);
+    return nullptr;
+}
+// What it is, in one plain sentence: its own INFO page, or its kind's.
+void whatItIs(const Guest& g, char* b, size_t n) {
+    const DeviceInfo::Device* dv = deviceFor(g);
+    const char* s = dv ? dv->text : DetectionInfo::explain(g.type);
+    if (!s) s = detectionTypeName(g.type);
     size_t k = 0; for (; s[k] && k + 1 < n; k++) { b[k] = s[k] == '\n' ? ' ' : (s[k] >= 'a' && s[k] <= 'z' ? (char)(s[k] - 32) : s[k]); if (s[k] == '.' && k > 12) { k++; break; } }
     b[k < n ? k : n - 1] = 0;
+    // "A PWNAGOTCHI: A TINY COMPUTER..." -- the header already says its name
+    const char* c = strchr(b, ':');
+    if (c && c - b < 28 && c[1] == ' ') memmove(b, c + 2, strlen(c + 2) + 1);
 }
 
 // ---- 1. the monitor ---------------------------------------------------------------
@@ -78,7 +86,7 @@ void catchMonitor(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w
     }
     // the device, pushing in slowly over the story
     const int ir = (int)(((w < h - nb) ? w : h - nb) * 0.40f * (1 + 0.12f * drift));
-    iconIn(t, g.type, cx, cy, ir);
+    iconFor(t, g.type, g.title, cx, cy, ir);
     // the frame, in the kind's colour
     for (int r = 0; r < h; r++) { const int o = leanAt(lean, r, h); t.drawPixel(x + o, y + r, kc); t.drawPixel(x + o + w - 1, y + r, kc); }
     t.drawFastHLine(x + lean, y, w, kc); t.drawFastHLine(x, y + h - 1, w, kc);
@@ -127,7 +135,7 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     if (e < 500) dy = -(int)((1 - out3(e / 500.0f)) * (pcy + pr));
     else if (e < 700) dy = -(int)(sinf((e - 500) / 200.0f * 3.14159f) * 6 * K);
     const int ir = pr * 86 / 100;
-    iconIn(t, g.type, pcx, pcy - ir + dy, ir);
+    iconFor(t, g.type, g.title, pcx, pcy - ir + dy, ir);
     // the header: the case number
     const int hh = 8 * TS + 10;
     bar(t, x, y, w, hh, C_INK); bar(t, x, y + hh - 1, w, 1, kc);
@@ -166,9 +174,17 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
         txt(t, x + w - 8 - vw, yy, sh, C_WHITE, TS);
     }
     // what it is, at the bottom
-    char wi[96]; whatItIs(g, wi, sizeof wi);
+    char wi[200]; whatItIs(g, wi, sizeof wi);
     const uint8_t wc = sfPx(F_ROUND, TS > 1 ? 14 : 10);
-    const char* ln[3]; const int n = wrapPx(wi, wc, w - 34, ln, 2), WL = sfCap(wc) + 4;
+    const char* ln[4]; int n = wrapPx(wi, wc, w - 34, ln, 4); const int WL = sfCap(wc) + 4;
+    static char l3[64];
+    if (n > 3) {   // more than three lines: end the third on a whole word and "..."
+        snprintf(l3, sizeof l3, "%s", ln[2]);
+        for (;;) { char* sp = strrchr(l3, ' '); const int lw = (int)strlen(l3);
+                   if (sfW(l3, wc) + sfW("...", wc) <= w - 34 || !sp) { if (lw < (int)sizeof l3 - 4) strcat(l3, "..."); break; }
+                   *sp = 0; }
+        ln[2] = l3; n = 3;
+    }
     const uint8_t lc = sfPx(F_NEWS, TS > 1 ? 12 : 9);
     const int bh = n * WL + sfCap(lc) + 12, by = y + h - bh - 4;
     bar(t, x + 8, by, w - 16, bh, C_INK); bar(t, x + 8, by, 3, bh, kc);
@@ -181,8 +197,10 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
         const uint8_t sc = sfPx(F_BLOCK, (int)((TS > 1 ? 18 : 13) * (2.0f - k)));
         const int sw = sfW(word, sc) + 14, shh = sfCap(sc) + 10;
         const int shake = e > 760 && e < 900 ? (int)((hash32(e) % 5) - 2) : 0;
-        const int sx = x + w - 10 - sw + shake, sy = by - shh - (int)(6 * K);
-        if (sy > ry + 4 * LH - 4) {
+        const int sx = x + w - 10 - sw + shake;
+        int sy = by - shh - (int)(6 * K);
+        if (sy <= ry + 4 * LH - 4) { sy = by - shh / 2; t.fillRect(sx, sy, sw, shh, C_INK); }   // no gap: stamp it on the box's edge
+        {
             t.drawRect(sx, sy, sw, shh, C_RED); t.drawRect(sx + 1, sy + 1, sw - 2, shh - 2, C_RED); t.drawRect(sx + 3, sy + 3, sw - 6, shh - 6, C_RED);
             ft(t, sx + 7, sy + 5, word, C_RED, sc);
         }
@@ -201,7 +219,7 @@ void catchStrap(TFT_eSPI& t, uint32_t segT, uint32_t tin, uint32_t tout, const G
     if (x <= -w1 - SX(60)) return;
     // the kind block, with the icon
     bar(t, x, y, bw, th, kd.c); bar(t, x + 2, y + 2, bw - 4, th - 4, C_INK);
-    iconIn(t, g.type, x + bw / 2, y + th / 2, bw / 2 - 3);
+    iconFor(t, g.type, g.title, x + bw / 2, y + th / 2, bw / 2 - 3);
     // the top tier: the name, its kind, and which story of tonight's this is
     const float t1 = out3(prog(segT, tin + 150, tin + 500));
     const int tw1 = (int)((w1 - bw) * t1);
@@ -257,7 +275,7 @@ void segCatchNum(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     // the header strap
     const int hh = SY(26);
     bar(t, 0, 0, W, hh, C_INK); bar(t, 0, hh - 1, W, 1, kd.c);
-    iconIn(t, g.type, SX(14), hh / 2, hh / 2 - 3);
+    iconFor(t, g.type, g.title, SX(14), hh / 2, hh / 2 - 3);
     char hd[40]; snprintf(hd, sizeof hd, "BY THE NUMBERS: %s", g.title);
     const uint8_t hc = sfFit(F_SHOUT, hd, W - SX(36), (int)((hh - 6) / K));
     ft(t, SX(28), (hh - sfCap(hc)) / 2, hd, C_WHITE, hc);

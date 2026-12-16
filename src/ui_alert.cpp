@@ -381,7 +381,7 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
         // in Theme::BG, lent the tab's colour for the one call.
         const int sz = 9, ix = vwid + 7 + Theme::bangersTextWidth(tl, Theme::BangersSize::MD) + 4 + sz * 135 / 100;
         const uint16_t keep = Theme::BG; Theme::BG = typeCol;
-        Theme::drawTypeIcon(t, s_last.type, ix, (H - 27) / 2 + 24 - sz * 117 / 100, sz);
+        Theme::drawDetectionIcon(t, s_last, ix, (H - 27) / 2 + 24 - sz * 117 / 100, sz);
         Theme::BG = keep;
     } else {
         const int sz = (vwid + twid > w) ? 1 : (sysW(t, vw, 2) + 8 == vwid ? 2 : 1);
@@ -679,6 +679,7 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     c.typeLabel = cardLabel(s_last);
     c.typeShort = cardShort(s_last);
     c.type = s_last.type;
+    c.gadget = Theme::gadgetOf(s_last);
     ownerAndMet(v, c.owner, sizeof c.owner, c.ownerAway, c.met, sizeof c.met);
     ownerRowText(c.ownerRow, sizeof c.ownerRow);
     // the stops: to scale when every leg has a distance, evenly otherwise
