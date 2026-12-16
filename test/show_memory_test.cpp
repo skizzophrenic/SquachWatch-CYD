@@ -2,7 +2,7 @@
 //
 // What this guards: episodes count up and remember the last one; the week's
 // tally rolls over on Monday; the top five stay sorted and hold each device
-// once; a commercial counts once, and all 22 unlock the secret one; the
+// once; a commercial counts once, and all of them unlock the secret one; the
 // remote's choices survive a restart.
 #include "test_util.h"
 #include "show_memory.h"
@@ -36,7 +36,7 @@ int main() {
     suite("Commercials");
     ck("the first airing is new, the second is not", ShowMem::markAd(3) && !ShowMem::markAd(3) && ShowMem::adsSeen() == 1);
     for (uint8_t i = 0; i < ShowMem::ADS_N; i++) ShowMem::markAd(i);
-    ck("all 22 unlock the secret one", ShowMem::adsSeen() == 22 && ShowMem::secretUnlocked());
+    ck("all of them unlock the secret one", ShowMem::adsSeen() == ShowMem::ADS_N && ShowMem::secretUnlocked());
 
     suite("The remote survives a restart");
     ShowMem::setPick(ShowMem::S_ADS, ShowMem::P_FAV); ShowMem::setSound(false);
