@@ -386,8 +386,9 @@ public:
     static bool bleUp();
     void     startUpdateRadio();
     void     stopUpdateRadio();
-    // The watch's duty cycle: WiFi off (and BLE scanning too, if asked)
-    // until wakeRadios(). False when something else owns the radio.
+    // Pause the watch's radio duty cycle. Wi-Fi is stopped by default;
+    // pass stopWifi=false when a Wi-Fi service must remain available.
+    // BLE scanning also stops when bleToo is true.
     bool     restRadios(bool bleToo, bool stopWifi = true);
     void     wakeRadios();
     bool     radiosResting();
