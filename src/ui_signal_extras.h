@@ -166,7 +166,54 @@ void bolt(TFT_eSPI& t, int x, int y, int s, uint16_t c) {
     t.fillTriangle(x + s / 2, y, x, y + s * 6 / 10, x + s * 45 / 100, y + s * 55 / 100, c);
     t.fillTriangle(x + s * 55 / 100, y + s * 45 / 100, x + s, y + s * 4 / 10, x + s * 3 / 10, y + s, c);
 }
+// The PSA sign-off, our way: a rainbow shooting star swooshes across the
+// night and the words write on behind it, then twinkle.
+void star5(TFT_eSPI& t, int cx, int cy, int r, uint16_t c) {
+    int px[10], py[10];
+    for (int i = 0; i < 10; i++) { const float a = -1.5708f + i * 0.6283f, rr = (i & 1) ? r * 0.42f : r; px[i] = cx + (int)(cosf(a) * rr); py[i] = cy + (int)(sinf(a) * rr); }
+    for (int i = 0; i < 10; i++) t.fillTriangle(cx, cy, px[i], py[i], px[(i + 1) % 10], py[(i + 1) % 10], c);
+}
+void knowBumper(TFT_eSPI& t, uint32_t now, uint32_t e) {
+    const int BH = H - STRIP_H;
+    for (int y = 0; y < BH; y++) t.drawFastHLine(0, y, W, mix565(rgb(2, 4, 26), rgb(20, 8, 60), y / (float)BH));
+    for (int i = 0; i < 28; i++) { const uint32_t hsh = hash32(i * 7919u + 3); if (((now / 300) + i) % 5) t.drawPixel(hsh % W, (hsh >> 12) % BH, rgb(150, 160, 220)); }
+    // the star's path: in low from the left, arcing up to rest top right
+    auto at = [&](float u, int& x, int& y) { x = -SX(20) + (int)(u * (W * 0.86f)); y = (int)(BH * 0.78f - u * BH * 0.62f + sinf(u * 3.1416f) * -BH * 0.08f); };
+    const float head = out3(prog(e, 0, 1000));
+    static const uint16_t RB[6] = { rgb(255, 60, 60), rgb(255, 160, 40), rgb(255, 230, 60), rgb(70, 220, 90), rgb(60, 140, 255), rgb(170, 90, 255) };
+    const int band = (int)(2 * K) < 2 ? 2 : (int)(2 * K);
+    const float tail = head - 0.55f < 0 ? 0 : head - 0.55f;
+    for (int s = 0; s < 40; s++) {
+        const float u0 = tail + (head - tail) * s / 40.0f, u1 = tail + (head - tail) * (s + 1) / 40.0f;
+        int x0, y0, x1, y1; at(u0, x0, y0); at(u1, x1, y1);
+        const float fade = s / 40.0f;
+        for (int b = 0; b < 6; b++) {
+            const int o = (b - 3) * band;
+            const uint16_t c = mix565(rgb(2, 4, 26), RB[b], 0.25f + 0.75f * fade);
+            t.fillRect(x0, y0 + o, x1 - x0 + 1, band, c);
+        }
+    }
+    int sx, sy; at(head, sx, sy);
+    const int sr = (int)(SY(10) * (1 + 0.15f * sinf(now / 120.0f)));
+    star5(t, sx, sy, sr + 2, rgb(255, 200, 60)); star5(t, sx, sy, sr, C_WHITE);
+    // the words write on under the star's arc
+    const float k1 = prog(e, 800, 1300), k2 = prog(e, 1150, 1650);
+    const int ty = (int)(BH * 0.40f);
+    const uint16_t night = rgb(14, 6, 50);
+    if (k1 > 0) bigC(t, F_SCRIPT, W / 2, ty, "THE MORE", W - SX(30), 24, mix565(night, C_WHITE, k1), night, mix565(night, rgb(60, 140, 255), k1), 1);
+    if (k2 > 0) bigC(t, F_SCRIPT, W / 2, ty + SY(30), "YOU KNOW", W - SX(30), 24, mix565(night, C_WHITE, k2), night, mix565(night, rgb(170, 90, 255), k2), 1);
+    // twinkles once it's all said
+    if (e > 2100) for (int i = 0; i < 5; i++) {
+        const uint32_t hsh = hash32(i * 131u + (e / 260) * 17u);
+        star5(t, W / 2 - SX(90) + (int)(hsh % SX(180)), ty - SY(10) + (int)((hsh >> 10) % SY(70)), SY(3), (hsh >> 20) & 1 ? C_YEL : C_WHITE);
+    }
+}
 void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    if (segT >= 14000) {   // the sign-off takes the whole screen
+        knowBumper(t, now, segT - 14000);
+        strip(t, eng, now, "LEARN", "# KNOW YOUR SIGNALS  # TAP INFO ON ANY ALERT FOR MORE  ", C_CYAN);
+        return;
+    }
     ribs(t, 0, H - STRIP_H, { rgb(8, 30, 60), rgb(12, 44, 84) }, now);
     // The banner: a bolt, the name, a sweep of light across it.
     const int bh = SY(34);
@@ -182,8 +229,11 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         const int iw = SX(116), icx = SX(8) + iw / 2, icy = bh + SY(56);
         bar(t, SX(8), bh + SY(10), iw, SY(132), rgb(6, 16, 36)); t.drawRect(SX(8), bh + SY(10), iw, SY(132), kindOf(d->type).c);
         iconFor(t, d->type, d->title, icx, icy, SY(60));
-        textBlock(t, F_BLOCK, icx, bh + SY(102), d->title, iw - SX(8), 13, C_WHITE, 2);
-        if (s_knowTonight) plainC(t, F_ARCADE, icx, bh + SY(128), "SEEN TONIGHT", iw - 6, TS > 1 ? 11 : 8, C_GRN);
+        // one line for the name when it can, so SEEN TONIGHT has its own row
+        const uint8_t nc = sfFit(F_BLOCK, d->title, iw - SX(8), 13);
+        if (sfW(d->title, nc) <= iw - SX(8)) ftC(t, icx, bh + SY(104), d->title, C_WHITE, nc);
+        else textBlock(t, F_BLOCK, icx, bh + SY(98), d->title, iw - SX(8), 11, C_WHITE, 2);
+        if (s_knowTonight) plainC(t, F_ARCADE, icx, bh + SY(129), "SEEN TONIGHT", iw - 6, TS > 1 ? 11 : 8, C_GRN);
         const int tx = SX(132), twd = W - tx - SX(8);
         if (segT > 600) {   // the whole paragraph, not just the first lines
             char b[300]; snprintf(b, sizeof b, "%s", d->text); const char* ln[12];
@@ -193,14 +243,15 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         }
     } else {
         // The host, with the moral of the story.
+        const float hs = TS > 1 ? 2.0f : 1.5f;   // on the small screen he leaves room for his line
         const int hx = SX(96), base = H - STRIP_H + SY(12);
-        squachy(t, castHost(), hx, base, now, 2.0f, true, segT < 12500 ? VP::POINT : VP::NONE);
+        squachy(t, castHost(), hx, base, now, hs, true, segT < 11800 ? VP::POINT : VP::NONE);
         iconFor(t, d->type, d->title, W - SX(60), bh + SY(54), SY(52));
         plainC(t, F_BLOCK, W - SX(60), bh + SY(90), d->title, SX(110), 11, C_WHITE);
         char moral[80];
-        if (segT < 12500) snprintf(moral, sizeof moral, s_knowTonight ? "YOU PASSED ONE|OF THESE TONIGHT.|HI, NEIGHBOR." : "SEE ONE OF THESE?|NOW YOU KNOW|WHAT IT IS.");
+        if (segT < 11800) snprintf(moral, sizeof moral, s_knowTonight ? "YOU PASSED ONE|OF THESE TONIGHT.|HI, NEIGHBOR." : "SEE ONE OF THESE?|NOW YOU KNOW|WHAT IT IS.");
         else snprintf(moral, sizeof moral, "%s", KNOW_JOKE[s_loop % (sizeof(KNOW_JOKE) / sizeof(KNOW_JOKE[0]))]);
-        bubble(t, moral, { hx, base, 2.0f }, 0);
+        bubble(t, moral, { hx, base, hs }, 0);
     }
     strip(t, eng, now, "LEARN", "# KNOW YOUR SIGNALS  # TAP INFO ON ANY ALERT FOR MORE  ", C_CYAN);
 }
