@@ -1987,32 +1987,40 @@ void openSky(TFT_eSPI& t, uint32_t now, uint32_t e) {
 // The show's name in thick 3D block letters: each slams down in turn and
 // bounces, then a shine runs across. Drawn over the tape, so it stays crisp.
 void logo3D(TFT_eSPI& t, const char* s, int cx, int y, int maxW, int maxH, uint32_t e) {
-    uint8_t code; int k; if (!sfPick(F_SHOUT, s, maxW - 10 * TS, maxH, code, k)) return;
-    const int w = sfW(s, code) * k, x0 = cx - w / 2, dep = 2 + 2 * k > 12 ? 12 : 2 + 2 * k;
-    const int n = (int)strlen(s), land = 160 + n * 80 + 260;
+    const int n = (int)strlen(s);
+    // Letters get real air between them, or the block sides run them together.
+    uint8_t code = 0; int k = 1, gap = 0;
+    for (int tries = 0; tries < 4; tries++) {
+        if (!sfPick(F_SHOUT, s, maxW - 10 * TS - (n - 1) * gap, maxH, code, k)) return;
+        const int want = k + 2; if (gap >= want) break; gap = want;
+    }
+    const int x0 = cx - (sfW(s, code) * k + (n - 1) * gap) / 2, dep = 2 + 2 * k > 12 ? 12 : 2 + 2 * k;
+    const int land = 160 + n * 80 + 260;
     char pre[24], one[2] = { 0, 0 };
+    int xs[24];
+    for (int i = 0; i < n && i < 23; i++) { memcpy(pre, s, i); pre[i] = 0; xs[i] = x0 + (i ? sfW(pre, code) * k : 0) + i * gap; }
     for (int i = 0; i < n && i < 23; i++) {
         if (s[i] == ' ') continue;
         const uint32_t ti = 160 + i * 80; if (e < ti) continue;
-        memcpy(pre, s, i); pre[i] = 0;
-        const int xi = x0 + (i ? sfW(pre, code) * k : 0);
         const float f = prog(e, ti, ti + 240);
         int yy = y - (int)((1 - out3(f)) * (y + maxH + dep));
         if (e > ti + 240 && e < ti + 420) yy += (int)(sinf((e - ti - 240) / 180.0f * 3.14159f) * 2 * k);
-        one[0] = s[i];
+        one[0] = s[i]; const int xi = xs[i];
         for (int d = dep; d >= 1; d--) sfBig(t, xi + d, yy + d, one, mix565(rgb(150, 0, 100), rgb(36, 0, 50), d / (float)dep), code, k);
-        sfBig(t, xi - 1, yy, one, C_BLACK, code, k); sfBig(t, xi, yy - 1, one, C_BLACK, code, k);
+        for (int oy = -1; oy <= 1; oy++) for (int ox = -1; ox <= 1; ox++) if (ox || oy) sfBig(t, xi + ox, yy + oy, one, C_BLACK, code, k);
         sfBig(t, xi, yy, one, C_PINK, code, k);
-        sfBig(t, xi, yy, one, rgb(255, 170, 215), code, k, -30000, 30000);   // the lit top edge
-        sfBig(t, xi, yy + k, one, C_PINK, code, k);
     }
     // the shine: a white band sweeping across, every few seconds
     if (e > (uint32_t)land) {
         const uint32_t ph = (e - land) % 2400;
         if (ph < 700) {
+            const int w = xs[n - 1 < 22 ? n - 1 : 22] + sfW(s + (n - 1 < 22 ? n - 1 : 22), code) * k - x0;
             const int bw = 10 * k, sx = x0 - bw + (int)((w + 2 * bw) * (ph / 700.0f));
-            sfBig(t, x0, y, s, C_WHITE, code, k, sx, sx + bw);
-            sfBig(t, x0, y, s, rgb(255, 210, 240), code, k, sx - bw / 2, sx);
+            for (int i = 0; i < n && i < 23; i++) {
+                if (s[i] == ' ') continue; one[0] = s[i];
+                sfBig(t, xs[i], y, one, C_WHITE, code, k, sx, sx + bw);
+                sfBig(t, xs[i], y, one, rgb(255, 210, 240), code, k, sx - bw / 2, sx);
+            }
         }
     }
 }
