@@ -37,25 +37,25 @@ AD_TABLE Ad ADS[] = {
     { O_SHAMBLER, VP::LOOK_AROUND, "SHAMBLER DENTAL", "BRAAAINS. SORRY. FLOSS.", "SHAMBLE-INS WELCOME.", Settings::Background::FIRE, PAL_GRN,
       F_INFO, "FLOSS", "$39.99|$12.99", "BRAINS STUCK IN YOUR TEETH?", "MRRRGH!*|SMILE AGAIN*|BRAAAINS*", "1-800-SHAMBLE" },
     { O_SPACE, VP::NONE, "MOONBASE TIMESHARES", "LOW GRAVITY. LOWER RATES. ZERO NETS.", "AIR NOT INCLUDED.", Settings::Background::TOASTERS, PAL_CAM,
-      F_INFO, "MOON", "$1,000,000|$999,999", "TIRED OF GRAVITY?", "SO LIGHT!*|NO NETS!*|CAN'T BREATHE*", "1-800-MOONBASE" },
-    { O_TALL, VP::POINT, "TALL BRO LADDER CO.", "WE'LL GET IT. IT'S FINE. HOLD THE BOTTOM.", "IT WAS NOT FINE.", Settings::Background::SPECTRUM, PAL_GRN,
+      F_INFO, "MOON", "$1,000,000|$999,999", "TIRED OF GRAVITY?", "SO LIGHT!*|NO NETS!*|AIR IS EXTRA*", "1-800-MOONBASE" },
+    { O_TALL, VP::POINT, "TALL BRO LADDER CO.", "WE'LL GET IT. IT'S FINE. HOLD THE LADDER.", "IT WAS NOT FINE.", Settings::Background::SPECTRUM, PAL_GRN,
       F_INFO, "LADDER", "$79.99|$29.99", "CAN'T REACH THE TOP SHELF?", "I'M TALLER*|IT WAS FINE*|IT WASN'T*", "1-800-TALLBRO" },
     { O_UNICORN, VP::CHEER, "GLITTER DEFENSE SYSTEMS", "PROTECTION THAT SPARKLES. THE HORN IS REAL.", "GLITTER IS FOREVER.", Settings::Background::SYNTHWAVE, PAL_HOT,
       F_INFO, "GLITTER", "$59.99|$19.99", "INTRUDERS? SPARKLE THEM.", "SO SHINY*|STILL SHINY*|FOREVER SHINY*", "1-800-SPARKLE" },
     { O_WOLF, VP::CHEER, "HOWLING ACADEMY", "HOWL AT YOUR OWN PACE. FULL MOON NOT REQUIRED.", "MOON NOT GUARANTEED.", Settings::Background::FIREFLIES, PAL_PURP,
       F_INFO, "HOWL", "$49.99|$14.99", "CAN'T HOWL ON KEY?", "AWOOOO!*|AWOO*|AWO?*", "1-800-AWOOOO" },
-    { O_MOTH, VP::LOOK_AROUND, "MOTH HOOD PORCH LIGHTS", "HE WILL COME. HE ALWAYS DOES. LOOK UP.", "HE ALWAYS COMES.", Settings::Background::FIREFLIES, PAL_PURP,
-      F_INFO, "LAMP", "$29.99|$9.99", "NOT ENOUGH MOTHS?", "HE CAME!*|HE STAYED*|HE'S HERE NOW*", "1-800-MOTHMAN" },
+    { O_MOTH, VP::LOOK_AROUND, "MOTH HOOD PORCH LIGHTS", "HE SHOWS UP. HE ALWAYS DOES. LOOK UP.", "HE ALWAYS SHOWS UP.", Settings::Background::FIREFLIES, PAL_PURP,
+      F_INFO, "LAMP", "$29.99|$9.99", "NOT ENOUGH MOTHS?", "HE'S HERE!*|HE STAYED*|HE'S STILL HERE*", "1-800-MOTHMAN" },
     // ---- the product spots ----
-    { O_BLUR, VP::DANCE, "BLUE BLUR ENERGY", "FAST. TOO FAST. NO REFUNDS.", "SIDE EFFECTS INCLUDE RINGS, LOOPS AND DROWNING.", Settings::Background::SYNTHWAVE, PAL_CAM,
+    { O_BLUR, VP::DANCE, "BLUE BLUR ENERGY", "FAST. TOO FAST. NO REFUNDS.", "SIDE EFFECTS INCLUDE RINGS, LOOPS AND SPEED.", Settings::Background::SYNTHWAVE, PAL_CAM,
       F_SPOT, "BLUR", "FAST.|TOO FAST.", "BLUR|WINGS|LIME", "WHEREVER SIGNALS ARE SOLD", nullptr },
-    { O_STRIPES, VP::SAD, "STRIPES: THE FRAGRANCE", "NOTES OF CONCRETE, REGRET, AND MESH.", "TEN MINUTES TO A SENTENCE.", Settings::Background::TERMINAL, PAL_GOLD,
+    { O_STRIPES, VP::SAD, "STRIPES: THE FRAGRANCE", "NOTES OF CONCRETE, REGRET, AND MESH.", "TEN MINUTES TO A FIRST IMPRESSION.", Settings::Background::TERMINAL, PAL_GOLD,
       F_SPOT, "EAU", "CONCRETE.|REGRET.", "EAU|NOIR|MESH", "FOR THE ONE WHO DID IT", nullptr },
     { O_VOID, VP::NONE, "VOID OPTICAL", "SEE NOTHING. KNOW EVERYTHING. BLINK ANYWAY.", "THE VOID ALSO SEES YOU.", Settings::Background::STARFIELD, PAL_PURP,
       F_SPOT, "VOID", "BLINK.|DON'T.", "VOID|DARK|NULL", "NOW SEEING YOU", nullptr },
-    { O_ONE, VP::POINT, "RED PILL PHARMACY", "ASK YOUR DOCTOR IF REALITY IS RIGHT FOR YOU. NOW IN GUMMY.", "THERE IS NO SPOON. OR REFUND.", Settings::Background::DIGITAL, PAL_RED,
+    { O_ONE, VP::POINT, "NO SPOON PHARMACY", "ASK YOUR DOCTOR IF REALITY IS RIGHT FOR YOU. NOW IN GUMMY.", "THERE IS NO SPOON. OR REFUND.", Settings::Background::DIGITAL, PAL_RED,
       F_SPOT, "RED", "WAKE UP.|STAY UP.", "RED|BLUE|GUMMY", "THE RABBIT HOLE GOES DEEP", nullptr },
-    { O_REDWINGS, VP::DANCE, "RED WINGS DELIVERY", "IT GIVES YOU WINGS. DECORATIVE ONES.", "WINGS ARE DECORATIVE.", Settings::Background::FIRE, PAL_RED,
+    { O_REDWINGS, VP::DANCE, "RED WINGS DELIVERY", "WINGS INCLUDED. FLYING IS NOT.", "WINGS ARE DECORATIVE.", Settings::Background::FIRE, PAL_RED,
       F_SPOT, "WINGS", "IT FLIES.|SORT OF.", "WINGS|WINGS|WINGS", "FLIGHT NOT INCLUDED", nullptr },
     { O_CHROME, VP::CHEER, "CHROMEWING CHOPPERS", "NO ROAD. ONLY THROTTLE. NO BRAKES, EITHER.", "WHENEVER YOU SMELL ASPHALT, THINK OF US.", Settings::Background::SYNTHWAVE, PAL_RED,
       F_SPOT, "VROOM", "NO ROAD.|NO BRAKES.", "VROOM|FLAME|NIGHT", "ONE DESOTO. NO WAITING", nullptr },
@@ -75,9 +75,44 @@ AD_TABLE Ad ADS[] = {
     { O_SHADOW, VP::NONE, "FREELANCE POLICE SUPPLY", "CRIME SOLVED. MOSTLY. WE ATE THE EVIDENCE.", "A DOG AND A RABBIT THING ARE NOT LIABLE.", Settings::Background::SPECTRUM, PAL_CAM,
       F_LOCAL, "LOU", "THEY SOLVED MY CASE. THEN THEY ATE IT.", "*CASE NOT SOLVED.|*CASE EATEN.", "CRIME SOLVED!|MOSTLY!|0 CLUES LEFT", "555-COPS" },
     { O_VOID, VP::HANDS_UP, "TENTACLE HOME SECURITY", "TAKES ON THE WORLD. STARTS WITH YOUR PORCH.", "TENTACLE MAY TAKE OVER THE WORLD.", Settings::Background::AQUARIUM, PAL_PURP,
-      F_LOCAL, "MAUREEN", "MY PORCH IS SAFE. THE WORLD IS NOT.", "*TENTACLE MAY TAKE OVER.|*THE WORLD.", "TAKE OVER!|THE WORLD!|0 HUMANS LEFT", "555-SUCKER" },
+      F_LOCAL, "MAUREEN", "MY PORCH IS SAFE. THE WORLD IS NOT.", "*TENTACLE MAY TAKE OVER.|*THE WORLD.", "TAKE OVER!|THE WORLD!|0 PORCHES LEFT", "555-SUCTION" },
+    // ---- late, the 23rd: a diamond the size of a toaster, from the 2 AM shopping channel ----
+    { O_ONE, VP::POINT, "ROCK BOTTOM DIAMONDS", "A GORGEOUS NINE-THOUSAND CARAT DIAMOND. YOURS. TONIGHT.", "*DIAMOND MAY BE GLASS. POWERS NOTHING. PROBABLY.", Settings::Background::SYNTHWAVE, PAL_HOT,
+      F_INFO, "DIAMOND", "$4,000,000|$2,000,000", "TIRED OF ORDINARY ROCKS?", "SO SPARKLY*|SO HEAVY*|CAN'T LIFT IT*", "555-ROCKS" },
 };
 constexpr uint8_t ADS_N = sizeof(ADS) / sizeof(ADS[0]);
+// Each ad's spokespet (a Squachy::PetId) and its one line. The infomercials
+// cast it as the third real customer, the spots sit it on the empty stand
+// after the grab, and the local ads stand it on the lot by the sale sign.
+// A pet not yet earned turns up as a shadow and asks to be unlocked.
+struct AdPet { uint8_t pet; const char* line; };
+enum : uint8_t { P_SHAGGY = 1, P_YETI, P_CLIPPY, P_TOASTER, P_BALL, P_MEATY, P_MOTH };
+const AdPet AD_PET[] = {
+    { P_CLIPPY,  "LOOKS LIKE YOU'RE WATCHED*" },   // tinfoil hats
+    { P_SHAGGY,  "I WAS A NEWT*" },                         // the school of magic
+    { P_MEATY,   "I WAS IN HIS TEETH*" },                   // shambler dental
+    { P_TOASTER, "I TOAST IN SPACE*" },                     // moonbase
+    { P_YETI,    "I DON'T NEED IT*" },                      // the ladder
+    { P_BALL,    "I CAN'T LEAVE*" },                        // glitter: forever
+    { P_CLIPPY,  "LOOKS LIKE YOU'RE HOWLING*" },         // the howling academy
+    { P_MOTH,    "I'M HE*" },                               // porch lights
+    { P_TOASTER, "I'M FASTER. I'M TOAST." },                // blue blur
+    { P_BALL,    "I'M THE ACCESSORY." },                    // stripes
+    { P_MOTH,    "I SEE YOU TOO." },                        // void optical
+    { P_CLIPPY,  "LOOKS LIKE A SIMULATION." }, // red pill
+    { P_MEATY,   "SAUCE ON THE SIDE." },                    // red wings
+    { P_YETI,    "I WALK." },                               // choppers
+    { P_SHAGGY,  "MY POWER LEVEL? VAPOR." },                // scouters
+    { P_MEATY,   "I'M THE BAIT." },                         // shark suits
+    { P_TOASTER, "I'M MOSTLY CRUMBS." },             // plumbing
+    { P_TOASTER, "I SINK." },     // cruises
+    { P_MOTH,    "I FLY. NO LEAF." },                       // tanooki
+    { P_MOTH,    "I\'M ALREADY FUZZY." },                       // parkas
+    { P_BALL,    "I DID THE CRIME." },                      // police supply
+    { P_SHAGGY,  "I'M ON THE PORCH." },                     // tentacle security
+    { P_TOASTER, "I'D PLUG IT IN*" },                       // rock bottom diamonds
+};
+static_assert(sizeof(AD_PET) / sizeof(AD_PET[0]) == sizeof(ADS) / sizeof(ADS[0]), "one spokespet per ad");
 // How long each scene of a commercial runs. `orig` is where each scene ended
 // when the ads were written (and what the drawing code still counts in);
 // `ms` is how long it is shown for now. The scenes were a second and a half

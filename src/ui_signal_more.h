@@ -265,7 +265,7 @@ void adStamp(TFT_eSPI& t, uint32_t now, uint32_t segT, uint32_t ms, uint8_t ad) 
 void segCollect(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     ribs(t, 0, H, PAL_PURP, now);
     const bool all = ShowMem::secretUnlocked();
-    bngC(t, W / 2, SY(4), all ? "ALL 22!" : "COMMERCIALS SEEN", C_YEL, TS > 1 ? BS::LG : BS::MD);
+    bngC(t, W / 2, SY(4), all ? "ALL 23!" : "COMMERCIALS SEEN", C_YEL, TS > 1 ? BS::LG : BS::MD);
     const int top = SY(4) + bnH(TS > 1 ? BS::LG : BS::MD) + SY(6);
     const int cw = (W - SX(16)) / 8, chh = (H - top - 8 * TS - SY(16)) / 3;
     for (int i = 0; i < ShowMem::ADS_N + 1; i++) {
@@ -291,7 +291,7 @@ void adSecret(TFT_eSPI& t, uint32_t now, uint32_t e) {
     bngC(t, W / 2, SY(6), "SQUACHWATCH", C_PINK, BS::LG);
     txtC(t, bx + bw / 2, by + bh + SY(12), "THE DEVICE YOU'RE HOLDING.", C_CYAN, TS);
     if (e > 2600) { bar(t, SX(10), SY(192), W - SX(20), 8 * (TS + 1) + 10, C_YEL); txtC(t, W / 2, SY(192) + 5, "YOU ALREADY BOUGHT IT.", C_INK, TS + 1); }
-    bar(t, 0, H - 12, W, 12, C_INK); txtC(t, W / 2, H - 10, "AD 23 OF 22. THAT'S NOT HOW NUMBERS WORK.", C_MUTE, 1);
+    bar(t, 0, H - 12, W, 12, C_INK); txtC(t, W / 2, H - 10, "AD 24 OF 23. THAT'S NOT HOW NUMBERS WORK.", C_MUTE, 1);
 }
 
 // ---- the call-in line ---------------------------------------------------------------------------

@@ -12,6 +12,7 @@ enum PropId : uint8_t {
     PR_HAT, PR_BOOK, PR_FLOSS, PR_MOON, PR_LADDER, PR_JAR, PR_VHS, PR_LAMP,          // the infomercials
     PR_CAN, PR_PERFUME, PR_SHADES, PR_PILLS, PR_HELMET, PR_SCOUTER,                   // the spots
     PR_SHIELD, PR_PIPE, PR_RING, PR_PARCEL, PR_PARKA, PR_BADGE, PR_CAMERA,            // the local lot
+    PR_DIAMOND,                                                                       // the shopping channel
 };
 // Each commercial's look: what it sells, its brand face, its colours, and
 // (for the local ads, whose customers sell nothing) what the sign says.
@@ -39,6 +40,7 @@ const AdStyle AD_STYLE[] = {
     { PR_PARKA,   F_BLOCK,  rgb(244, 122, 30),  rgb(250, 250, 250), "40% OFF" },  // PARKA OUTLET
     { PR_BADGE,   F_NEWS,   rgb(232, 182, 40),  rgb(30, 60, 140),   "POLICE" },   // FREELANCE POLICE SUPPLY
     { PR_CAMERA,  F_CREEP,  rgb(222, 226, 232), rgb(150, 60, 204),  "SECURE" },   // TENTACLE HOME SECURITY
+    { PR_DIAMOND, F_SCRIPT, rgb(150, 220, 255), rgb(255, 120, 200), nullptr },    // ROCK BOTTOM DIAMONDS
 };
 static_assert(sizeof(AD_STYLE) / sizeof(AD_STYLE[0]) == ADS_N, "one style a commercial");
 
@@ -260,6 +262,43 @@ void pScouter(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const 
     char rd[8]; snprintf(rd, sizeof rd, "%u", 8990u + (unsigned)((now / 90) % 12u));
     label(t, lx + lw / 2, ly + lh / 2, rd, F_ARCADE, lw - 4, lh / 3, a, C_BLACK);
     label(t, cx + w / 8, by - 4, w0, face, w / 2, h / 8, C_WHITE, C_BLACK);
+}
+// A brilliant cut, seen from the side: the table, the crown in bright facets,
+// the pavilion down to the point in darker ones, sparkles walking across it.
+void pDiamond(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const char* w0, uint8_t face, uint32_t now) {
+    const int w = h * 90 / 100, tw = w * 52 / 100, top = by - h, girdle = top + h * 30 / 100;
+    coverText(cx - w / 2 - 2, top - 2, w + 4, h + 4);
+    constexpr int N = 6;   // facets across the crown and the pavilion
+    int gx[N + 1], tx[N + 1];
+    for (int i = 0; i <= N; i++) { gx[i] = cx - w / 2 + w * i / N; tx[i] = cx - tw / 2 + tw * i / N; }
+    // The pavilion: long triangles down to the point, dark on the right.
+    for (int i = 0; i < N; i++) {
+        const float k = 0.35f - 1.1f * i / N + ((i & 1) ? -0.12f : 0.1f);
+        t.fillTriangle(gx[i], girdle, gx[i + 1], girdle, cx, by, tone(c, k));
+    }
+    for (int i = 1; i < N; i++) t.drawLine(gx[i], girdle, cx, by, tone(c, 0.55f));
+    // The crown: quads from the table to the girdle, brighter.
+    for (int i = 0; i < N; i++) {
+        const float k = 0.6f - 0.9f * i / N + ((i & 1) ? -0.1f : 0.15f);
+        t.fillTriangle(tx[i], top, tx[i + 1], top, gx[i + 1], girdle, tone(c, k));
+        t.fillTriangle(tx[i], top, gx[i], girdle, gx[i + 1], girdle, tone(c, k - 0.12f));
+    }
+    // The table, and the girdle line.
+    t.fillRect(tx[0], top, tw, 2, tone(c, 0.85f));
+    t.drawFastHLine(gx[0], girdle, w, C_WHITE);
+    t.drawLine(gx[0], girdle, tx[0], top, tone(c, -0.4f)); t.drawLine(gx[N], girdle, tx[N], top, tone(c, -0.6f));
+    t.drawLine(gx[0], girdle, cx, by, tone(c, -0.3f)); t.drawLine(gx[N], girdle, cx, by, tone(c, -0.7f));
+    // Fire: a little pink and gold caught in the pavilion.
+    t.drawLine(cx - w / 6, girdle + h / 8, cx - w / 12, girdle + h / 4, a);
+    t.drawLine(cx + w / 10, girdle + h / 10, cx + w / 7, girdle + h / 5, C_YEL);
+    // Sparkles, walking facet to facet.
+    for (int i = 0; i < 3; i++) {
+        const uint32_t ph = (now / 140 + i * 4) % 12;
+        if (ph < 5) { const int r = (int)(ph < 3 ? ph + 2 : 6 - ph);
+            const int sx = cx - w / 3 + (int)(hash32(i + now / 1680) % (uint32_t)(w * 2 / 3)), sy = top + (int)(hash32(i * 7 + now / 1680) % (uint32_t)(h / 2));
+            glint(t, sx, sy, r + h / 40); }
+    }
+    (void)w0; (void)face;
 }
 void pHat(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const char* w0, uint8_t face, uint32_t now) {
     const int w = h * 84 / 100, ax = cx + h / 16, ay = by - h, ry = h / 9;
@@ -559,6 +598,7 @@ void prop(TFT_eSPI& t, uint8_t id, int cx, int by, int h, uint16_t c, uint16_t a
         case PR_PARCEL: pParcel(t, cx, by, h, c, a, word, face, now); break;
         case PR_PARKA: pParka(t, cx, by, h, c, a, word, face, now); break;
         case PR_BADGE: pBadge(t, cx, by, h, c, a, word, face, now); break;
+        case PR_DIAMOND: pDiamond(t, cx, by, h, c, a, word, face, now); break;
         default: pCamera(t, cx, by, h, c, a, word, face, now); break;
     }
 }
@@ -567,7 +607,7 @@ int propW(uint8_t id, int h) {
     switch (id) {
         case PR_SHADES: case PR_SCOUTER: case PR_CAMERA: return h * 115 / 100;
         case PR_RING: return h * 92 / 100;
-        case PR_PARCEL: case PR_HAT: case PR_MOON: case PR_BADGE: case PR_PARKA: return h * 90 / 100;
+        case PR_PARCEL: case PR_HAT: case PR_MOON: case PR_BADGE: case PR_PARKA: case PR_DIAMOND: return h * 90 / 100;
         case PR_PILLS: case PR_LAMP: return h * 80 / 100;
         default: return h * 70 / 100;
     }

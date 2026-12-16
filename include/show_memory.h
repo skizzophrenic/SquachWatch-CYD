@@ -12,7 +12,7 @@
 
 namespace ShowMem {
 
-constexpr uint8_t ADS_N   = 22;      // the commercials; the 23rd is the secret
+constexpr uint8_t ADS_N   = 23;      // the commercials; the 24th is the secret
 constexpr uint8_t TOP_N   = 5;
 constexpr uint8_t TITLE_N = 16;
 

@@ -9625,6 +9625,7 @@ void loop() {
     Clock::pollSerial();
     runtimeTick(millis());
     Encounters::runTick(millis());      // running time towards the next free roll
+    if (state != AppState::SIGNAL) Pet::cameoFree();   // the show's spokespet layer, 4 KB, only while the show is up
 #if defined(ESP32) && !defined(TWATCH_S3)
 #if SQW_BOOT_BTN
     bootButtonTick(millis());

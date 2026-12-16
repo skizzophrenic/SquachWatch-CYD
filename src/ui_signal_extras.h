@@ -1,0 +1,249 @@
+// SIGNAL MODE: the extras. The blooper reel, the pet who wanders onto the
+// desk, after hours, KNOW YOUR SIGNALS, and how to work the remote.
+//
+// Included from ui_signal.cpp, inside its anonymous namespace, after
+// ui_signal_more.h (it uses the remote's drawing and the spokespets).
+#pragma once
+// device_info.h is included at the top of ui_signal.cpp, outside the namespace.
+
+// ---- the pet who wanders onto the desk ---------------------------------------------------------
+// Now and then the pet you picked (or one you've earned) walks along the
+// crawl mid-story, stops, says its piece, and walks off.
+const char* const DESK_PET[8] = {
+    nullptr,
+    "AM I ON? HI MOM!",                       // shaggy
+    "I'M NOT NEWS.|I'M A YETI.",              // yeti
+    "LOOKS LIKE YOU'RE|READING THE NEWS.",    // clippy
+    "BREAKING: TOAST.|MORE AT 11.",           // toaster
+    "BOING.|THAT'S THE STORY.",               // ball
+    "SAUCE REPORT:|SAUCY.",                   // meaty
+    "LAMP IN THE|STUDIO. BRB.",               // mothman
+};
+uint8_t deskPetToday() {
+    uint8_t p = (uint8_t)Squachy::petChoice();
+    if (p >= 1 && p <= 7 && petEarned(p)) return p;
+    for (uint8_t k = 0; k < 7; k++) { const uint8_t q = (uint8_t)(1 + (s_loop + k) % 7); if (petEarned(q)) return q; }
+    return 0;
+}
+void deskPet(TFT_eSPI& t, uint32_t now, uint32_t segT) {
+    if (!s_demo && hash32(s_loop * 41u + 7) % 3) return;
+    if (segT < 2500 || segT > 9500) return;
+    const uint8_t p = deskPetToday(); if (!p) return;
+    const int stop = W * 76 / 100;   // in front of the desk, clear of the talk spot
+    int x;
+    if (segT < 4000) x = -SX(30) + (int)(prog(segT, 2500, 4000) * (stop + SX(30)));
+    else if (segT < 8000) x = stop;
+    else x = stop + (int)(prog(segT, 8000, 9500) * (W - stop + SX(40)));
+    const bool talking = segT >= 4200 && segT < 8000;
+    const int by = p == 6 ? H - STRIP_H / 3 : H - STRIP_H;   // the meatball rolls along the crawl itself
+    int top = by - SY(30);
+    const bool tall = p == 1 || p == 2 || p == 7;   // shaggy, the yeti and the moth stand taller
+    Pet::drawCameo(t, p, x, by, (int)((tall ? 2 : 3) * K + 0.5f), now, talking, false, &top);
+    // Low enough to stay off the host's face: it may sit on the pet's own head.
+    if (talking) petSay(t, x, top - 2 > SY(150) ? top - 2 : SY(150), SX(120), DESK_PET[p]);
+}
+
+// ---- the blooper reel ---------------------------------------------------------------------------
+// Three takes. Squachy flubs, the boom mic dips in, a cue card falls, and
+// the band can't hold it together.
+const char* const FLUBS[3][3] = {
+    { "GOOD EVENING. I'M|SQUACH- SQUATCH-|SQUAWK. AGAIN.",   "IS THAT A MIC?|HI, MIC. YOU'RE|IN THE SHOT.",   "THE CARD SAYS|'SAY SOMETHING|SMART.' ...SMART." },
+    { "TONIGHT: %K|CAMERAS. NO.|THAT'S TOO MANY.",           "WHO KEEPS|DIPPING THAT?|IT'S A MIC. YES.",       "THE CARD SAYS|'LOOK SERIOUS.'|I'M TRYING." },
+    { "GOOD EVENING.|I FORGOT THE|REST. LINE?",              "THE MIC IS|LISTENING. I KNOW|THAT ONE. WE DO A BIT.", "THE CARD JUST|SAYS 'HACK THE|PLANET.' FAIR." },
+};
+const char* const CUE_CARD[3] = { "SAY SOMETHING SMART", "LOOK SERIOUS", "HACK THE PLANET" };
+void clapper(TFT_eSPI& t, int x, int y, int w, int h, uint32_t tt, int take) {
+    const int sh = h / 5, body = y + sh + 2;
+    bar(t, x, body, w, h - sh - 2, rgb(20, 20, 24)); t.drawRect(x, body, w, h - sh - 2, C_WHITE);
+    for (int r = 1; r < 3; r++) t.drawFastHLine(x + 4, body + r * (h - sh) / 3, w - 8, rgb(90, 90, 100));
+    const int lift = tt < 300 ? (int)((1.0f - prog(tt, 0, 300)) * h / 3) : 0;   // open, then clapped shut
+    const int sy = y - lift;
+    for (int i = 0; i < 6; i++) {   // the stick: black and white slants
+        const int a = x + i * w / 6, b = x + (i + 1) * w / 6;
+        const uint16_t c = (i & 1) ? C_WHITE : C_BLACK;
+        t.fillTriangle(a, sy + sh, b, sy + sh, b + sh / 2, sy, c); t.fillTriangle(a, sy + sh, a + sh / 2, sy, b + sh / 2, sy, c);
+    }
+    t.drawRect(x, sy, w + sh / 2, sh + 1, C_WHITE);
+    plainC(t, F_NEWS, x + w / 2, body + SY(6), "HTP NEWS", w - 6, 12, C_WHITE);
+    char tk[12]; snprintf(tk, sizeof tk, "TAKE %d", take);
+    plainC(t, F_ARCADE, x + w / 2, body + SY(30), tk, w - 6, TS > 1 ? 14 : 10, C_YEL);
+}
+void segBlooper(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    ribs(t, 0, H - STRIP_H, deskPal(), now);
+    const uint8_t set = (uint8_t)(s_loop % 3), take = (uint8_t)(segT / 4600 > 2 ? 2 : segT / 4600);
+    const uint32_t tt = segT - take * 4600;
+    const int hx = W * 64 / 100, base = H - STRIP_H + SY(14); const float sc = 2.1f;
+    const int headTop = base - (int)(80 * sc * K);
+    // The flub's props: take 2 the boom mic, take 3 the cue card.
+    if (take == 1 && tt > 900) {
+        const int my = -SY(40) + (int)(fminf(1.0f, prog(tt, 900, 1500)) * (headTop + SY(10)));
+        t.fillRect(hx - SX(70), 0, SX(4), my, rgb(120, 120, 130));
+        t.fillRoundRect(hx - SX(84), my, SX(32), SY(20), SY(8), rgb(70, 70, 80));
+        for (int i = 0; i < 10; i++) t.drawPixel(hx - SX(80) + (int)(hash32(i) % (uint32_t)SX(24)), my + 2 + (int)(hash32(i * 3) % (uint32_t)SY(16)), rgb(110, 110, 120));
+    }
+    const bool laugh = tt >= 3600;
+    const VP pose = laugh ? VP::LAUGH : take == 1 && tt > 1500 ? VP::STARTLED : VP::NONE;
+    squachy(t, castHost(), hx, base, now, sc, tt >= 700 && tt < 3600, pose);
+    desk(t, base - (int)(28 * sc * K));
+    if (take == 2 && tt > 900) {
+        const float f = fminf(1.0f, prog(tt, 900, 1400));
+        const int cw = SX(124), chh = SY(58), cx = SX(10), cy = -chh + (int)(f * (SY(28) + chh));
+        t.fillRect(cx + 3, cy + 3, cw, chh, rgb(10, 10, 20)); t.fillRect(cx, cy, cw, chh, rgb(250, 248, 235)); t.drawRect(cx, cy, cw, chh, C_INK);
+        textBlock(t, F_BLOCK, cx + cw / 2, cy + SY(6), CUE_CARD[set], cw - SX(10), 12, C_INK, 3);
+    }
+    if (tt < 700) clapper(t, SX(16), SY(44), SX(140), SY(96), tt, take + 1);
+    else if (!laugh) {
+        char b[96]; fillLine(FLUBS[set][take], nullptr, b, sizeof b);
+        bubble(t, b, { hx, base, sc }, 0);
+    } else {
+        squachy(t, CAST_BAND, SX(54), H - STRIP_H + SY(10), now, 1.5f, true, VP::LAUGH);
+        bigC(t, F_SHOUT, W / 2 - SX(30), SY(64), (now / 300) & 1 ? "HAHAHA!" : "HA HA HA!", SX(170), 26, C_YEL, C_INK, rgb(120, 0, 60), 3);
+        if (tt > 4000) bigC(t, F_BLOCK, W / 2 - SX(30), SY(110), "CUT!", SX(120), 30, C_RED, C_INK, C_BLACK, 3);
+    }
+    bar(t, 0, 0, SX(130), SY(24), C_RED);
+    plainC(t, F_SHOUT, SX(65), SY(4), "BLOOPERS", SX(122), 16, C_WHITE);
+    strip(t, eng, now, "BLOOPERS", "# WE DO IT LIVE  # BADLY  # TAKE THREE IS THE ONE  ", C_YEL);
+}
+
+// ---- after hours ---------------------------------------------------------------------------------
+// Late, after the sign-off: the test pattern, and Squachy asleep on the desk.
+// Something new turns up and he wakes with a start.
+uint8_t  s_ahK0 = 0;
+uint32_t s_ahWake = 0;
+void segAfterHours(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    if (segT < 120) { s_ahK0 = s_facts.k; s_ahWake = 0; }
+    if (!s_ahWake && ((s_facts.k > s_ahK0) || (s_demo && segT > 6000 && segT < 15000))) s_ahWake = segT ? segT : 1;
+    if (s_ahWake && segT >= s_ahWake + 9000) { s_ahWake = 0; s_ahK0 = s_facts.k; }   // ...and back to sleep, until the next one
+    const bool awake = s_ahWake && segT >= s_ahWake;
+    const uint32_t up = awake ? segT - s_ahWake : 0;
+    static const uint16_t BARS[7] = { rgb(150, 150, 150), rgb(150, 150, 0), rgb(0, 150, 150), rgb(0, 150, 0), rgb(150, 0, 150), rgb(150, 0, 0), rgb(0, 0, 150) };
+    const int bh = H * 55 / 100;
+    for (int i = 0; i < 7; i++) t.fillRect(i * W / 7, 0, W / 7 + 1, bh, awake && up < 400 ? tone(BARS[i], 0.5f) : BARS[i]);
+    t.fillRect(0, bh, W, H - bh, rgb(12, 12, 22));
+    bar(t, W / 2 - SX(120), SY(30), SX(240), SY(52), C_INK); t.drawRect(W / 2 - SX(120), SY(30), SX(240), SY(52), C_WHITE);
+    plainC(t, F_BLOCK, W / 2, SY(36), "PLEASE STAND BY", SX(228), 18, C_WHITE);
+    plainC(t, F_NEWS, W / 2, SY(62), "HTP AFTER DARK * THE HOST IS RESTING HIS EYES", SX(228), 9, C_MUTE);
+    const int hx = W * 36 / 100, base = H - SY(2);   // room on the right for the Zs, and for waking up
+    squachy(t, castHost(), hx, base, now, 2.1f, awake && up < 5000, !awake ? VP::SLEEPY : up < 1200 ? VP::STARTLED : VP::LOOK_AROUND);
+    desk(t, base - (int)(28 * 2.1f * K));
+    if (!awake) {
+        for (int i = 0; i < 3; i++) {
+            const uint32_t ph = (now / 50 + i * 20) % 60;
+            plainC(t, F_ROUND, hx + SX(40) + (int)(sinf(now / 400.0f + i) * SX(6)) + i * SX(8), base - SY(90) - (int)ph * SY(1), "Z", SX(30), 10 + i * 3, C_WHITE);
+        }
+        if ((now / 3000) % 3 == 1) plainC(t, F_SHOUT, hx - SX(70), base - SY(96), "SNRRRK", SX(90), 13, C_YEL);
+    } else if (up < 5000) {
+        bubble(t, up < 2400 ? "I'M UP!|I'M UP!" : "...WHAT DID|I MISS? ANOTHER|CAMERA. FIGURES.", { hx, base, 2.1f }, 0);
+    }
+    char tm[12] = "3:00"; if (Clock::trusted()) Clock::formatTime(tm, sizeof tm, !Settings::clock24Hour(), nullptr);
+    plainC(t, F_ARCADE, W - SX(30), H - SY(14), tm, SX(56), 8, C_MUTE);
+    (void)eng;
+}
+
+// ---- KNOW YOUR SIGNALS ---------------------------------------------------------------------------
+// A short public-service bit between the news and the commercials: one kind
+// of device, what it is, in the same words as its INFO page. Something the
+// board actually saw tonight comes first.
+void pickKnow() {
+    s_knowDev = -1; s_knowTonight = false;
+    if (!DeviceInfo::kDeviceCount) return;
+    for (uint8_t g = 0; g < s_guestN && s_knowDev < 0; g++) {
+        uint8_t n = 0; for (uint8_t i = 0; i < DeviceInfo::kDeviceCount; i++) if (DeviceInfo::kDevices[i].type == s_guest[g].type) n++;
+        if (!n) continue;
+        uint8_t want = (uint8_t)(hash32(s_loop * 29u + g) % n);
+        for (uint8_t i = 0; i < DeviceInfo::kDeviceCount; i++) if (DeviceInfo::kDevices[i].type == s_guest[g].type && want-- == 0) { s_knowDev = i; s_knowTonight = true; break; }
+    }
+    if (s_knowDev < 0) s_knowDev = (int16_t)(hash32(s_loop * 31u + 3) % DeviceInfo::kDeviceCount);
+}
+const char* const KNOW_JOKE[] = {
+    "NOW YOU KNOW.|KNOWING IS HALF|THE BATTERY.",
+    "STAY CURIOUS.|STAY ELITE.|STAY OFF CHANNEL 6.",
+    "THAT'S THE LESSON.|THERE'S NO QUIZ.|PROBABLY.",
+    "REMEMBER, KIDS:|IF IT BEEPS,|LOOK IT UP.",
+    "TELL A FRIEND.|TELL TWO.|TELL THE BAND.",
+};
+void bolt(TFT_eSPI& t, int x, int y, int s, uint16_t c) {
+    t.fillTriangle(x + s / 2, y, x, y + s * 6 / 10, x + s * 45 / 100, y + s * 55 / 100, c);
+    t.fillTriangle(x + s * 55 / 100, y + s * 45 / 100, x + s, y + s * 4 / 10, x + s * 3 / 10, y + s, c);
+}
+void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    ribs(t, 0, H - STRIP_H, { rgb(8, 30, 60), rgb(12, 44, 84) }, now);
+    // The banner: a bolt, the name, a sweep of light across it.
+    const int bh = SY(34);
+    bar(t, 0, 0, W, bh, C_INK); bar(t, 0, bh, W, 2, C_YEL);
+    bolt(t, SX(8), SY(4), SY(26), C_YEL);
+    const int sweep = (int)((now / 6) % (uint32_t)(W + SX(80))) - SX(40);
+    for (int d = 0; d < SX(14); d++) t.drawFastVLine(sweep + d, 0, bh, mix565(C_INK, C_CYAN, 0.25f));
+    bigC(t, F_SHOUT, W / 2 + SX(12), SY(5), "KNOW YOUR SIGNALS", W - SX(50), 22, C_YEL, C_INK, rgb(0, 40, 110), 2);
+    const DeviceInfo::Device* d = s_knowDev >= 0 ? &DeviceInfo::kDevices[s_knowDev] : nullptr;
+    if (!d) { strip(t, eng, now); return; }
+    if (segT < 9000) {
+        // The device: its icon, big, its name under it; the facts beside it.
+        const int iw = SX(116), icx = SX(8) + iw / 2, icy = bh + SY(56);
+        bar(t, SX(8), bh + SY(10), iw, SY(132), rgb(6, 16, 36)); t.drawRect(SX(8), bh + SY(10), iw, SY(132), kindOf(d->type).c);
+        Theme::drawTypeIcon(t, d->type, icx, icy, SY(60));
+        textBlock(t, F_BLOCK, icx, bh + SY(102), d->title, iw - SX(8), 13, C_WHITE, 2);
+        if (s_knowTonight) plainC(t, F_ARCADE, icx, bh + SY(128), "SEEN TONIGHT", iw - 6, TS > 1 ? 11 : 8, C_GRN);
+        const int tx = SX(132), twd = W - tx - SX(8);
+        if (segT > 600) {   // the whole paragraph, not just the first lines
+            char b[300]; snprintf(b, sizeof b, "%s", d->text); const char* ln[12];
+            const uint8_t code = sf(F_NEWS, 13); const int LH = sfLine(code), room = (H - STRIP_H - bh - SY(16)) / LH;
+            const int n = wrapPx(b, code, twd, ln, room < 12 ? room : 12);
+            for (int i = 0; i < n; i++) ft(t, tx, bh + SY(12) + i * LH, ln[i], C_WHITE, code);
+        }
+    } else {
+        // The host, with the moral of the story.
+        const int hx = SX(96), base = H - STRIP_H + SY(12);
+        squachy(t, castHost(), hx, base, now, 2.0f, true, segT < 12500 ? VP::POINT : VP::NONE);
+        Theme::drawTypeIcon(t, d->type, W - SX(60), bh + SY(54), SY(52));
+        plainC(t, F_BLOCK, W - SX(60), bh + SY(90), d->title, SX(110), 11, C_WHITE);
+        char moral[80];
+        if (segT < 12500) snprintf(moral, sizeof moral, s_knowTonight ? "YOU PASSED ONE|OF THESE TONIGHT.|HI, NEIGHBOR." : "SEE ONE OF THESE?|NOW YOU KNOW|WHAT IT IS.");
+        else snprintf(moral, sizeof moral, "%s", KNOW_JOKE[s_loop % (sizeof(KNOW_JOKE) / sizeof(KNOW_JOKE[0]))]);
+        bubble(t, moral, { hx, base, 2.0f }, 0);
+    }
+    strip(t, eng, now, "LEARN", "# KNOW YOUR SIGNALS  # TAP INFO ON ANY ALERT FOR MORE  ", C_CYAN);
+}
+
+// ---- how to work the remote ----------------------------------------------------------------------
+// The first few episodes, and now and then after: Squachy points at the TV
+// button, the remote opens and he walks through it, then the CALL button.
+void ring(TFT_eSPI& t, int x, int y, int w, int h, uint32_t now) {
+    const int g = (int)((now / 90) % 4);
+    for (int i = 0; i < 2; i++) t.drawRoundRect(x - 3 - g - i, y - 3 - g - i, w + 6 + 2 * (g + i), h + 6 + 2 * (g + i), SY(6), (now / 250) & 1 ? C_YEL : C_PINK);
+}
+void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    ribs(t, 0, H - STRIP_H, deskPal(), now);
+    if (segT >= 4500 && segT < 12500) return;        // the remote itself goes on over the tape, below
+    const int hx = SX(100), base = H - STRIP_H + SY(12);
+    bigC(t, F_SHOUT, W / 2, SY(6), "HOW TO WORK YOUR REMOTE", W - SX(16), 20, C_YEL, C_INK, rgb(90, 0, 60), 2);
+    if (segT < 4500) {
+        const int rx = W * 64 / 100;
+        squachy(t, castHost(), rx, base, now, 2.0f, true, VP::POINT);
+        bubble(t, segT < 2300 ? "SEE THE TV BUTTON|DOWN THERE?|TAP IT." : "IT OPENS THE|REMOTE. DON'T LOSE|IT IN THE COUCH.", { rx, base, 2.0f }, 0);
+        strip(t, eng, now);
+        ring(t, s_tvX, s_tvY, s_tvW, s_tvH, now);
+        const int ax = s_tvX + s_tvW / 2, ay = s_tvY - SY(8) - (int)((now / 120) % 3) * 2;
+        t.fillTriangle(ax - SX(8), ay - SY(12), ax + SX(8), ay - SY(12), ax, ay, C_YEL);
+        return;
+    }
+    squachy(t, castHost(), hx, base, now, 2.0f, true, VP::POINT);
+    callButton(t, now);
+    ring(t, s_callX + 6, 4, s_callW - 12, 8 * TS + 10, now);
+    bubble(t, segT < 14300 ? "AND TAP CALL|UP TOP TO CALL|IN. I'LL PICK UP." : "PROBABLY.|I'M VERY BUSY.|I'M A SHOW.", { hx, base, 2.0f }, 0);
+    strip(t, eng, now);
+}
+// Over the tape: the real remote, one key at a time lit up and explained.
+void remoteHowOverlay(TFT_eSPI& t, uint32_t now, uint32_t e) {
+    drawRemote(t);
+    const int key = e < 2700 ? 0 : e < 5400 ? ShowMem::S_N + 2 : ShowMem::S_N + 1;
+    int x, y, w, h; remoteCell(key, x, y, w, h); ring(t, x, y, w, h, now);
+    const char* say = e < 2700 ? "TAP A SHOW: ON, FAV, OFF. FAV MEANS MORE OF IT."
+                    : e < 5400 ? "SPEED: 1/2X FOR NAPS. 2X FOR CAFFEINE."
+                               : "SLEEP: THE SHOW GOES OFF. YOU GO TO BED.";
+    char b[64]; snprintf(b, sizeof b, "%s", say);
+    const uint8_t c = sf(F_ROUND, 11); const char* ln[2]; const int n = wrapPx(b, c, W - SX(16), ln, 2), LH = sfLine(c), ch = n * LH + SY(10);
+    const int hh = SY(36) > ch ? SY(36) : ch;   // over the remote's header, clear of its keys
+    t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_YEL);
+    for (int i = 0; i < n; i++) sfNow(t, W / 2 - sfW(ln[i], c) / 2, (hh - n * LH) / 2 + i * LH, ln[i], C_YEL, c, 0, W);
+}
