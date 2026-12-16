@@ -675,6 +675,7 @@ uint8_t sfPx(uint8_t face, int capPx) {
 }
 int wrapPx(char* buf, uint8_t code, int maxW, const char** ln, int maxN);
 int plainC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c);
+int textBlock(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, int maxN = 3);
 int bigC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, uint16_t o, uint16_t drop, int depth);
 // The biggest size of `face`, up to `cap`, that fits s in maxW.
 uint8_t sfFit(uint8_t face, const char* s, int maxW, int cap) {
@@ -700,6 +701,41 @@ void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code,
         }
         x += g.adv;
     }
+}
+// A show face blown up k times, square pixels: for words bigger than any size we carry.
+void sfBig(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int k) {
+    const ShowFonts::Size& z = sfSz(code);
+    for (const char* p = s; *p; p++) {
+        const char c = sfCh(code, s, p); if (c < 32 || c >= 127) continue;
+        const ShowFonts::G& g = z.g[c - 32];
+        const uint8_t* b = z.bits + g.off; const int rb = (g.w + 7) / 8;
+        for (int r = 0; r < g.h; r++) {
+            int run = -1;
+            for (int q = 0; q <= g.w; q++) {
+                const bool on = q < g.w && (b[r * rb + q / 8] & (0x80 >> (q & 7)));
+                if (on && run < 0) run = q;
+                if (!on && run >= 0) { t.fillRect(x + (g.xo + run) * k, y + (g.yo + r) * k, (q - run) * k, k, col); run = -1; }
+            }
+        }
+        x += g.adv * k;
+    }
+}
+// The biggest a word can be in a box: the size and blow-up that fill it most.
+// Drawn at once, with a black outline and a drop: call it after the tape.
+int sfHuge(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int maxH, uint16_t col, uint16_t drop) {
+    const ShowFonts::Face& f = ShowFonts::FACES[face];
+    int bestA = 0; uint8_t bc = 0; int bk = 1;
+    for (uint8_t i = 0; i < f.n; i++) for (int k = 1; k <= 8; k++) {
+        const uint8_t code = (uint8_t)(16 + face * 8 + i);
+        const int w = sfW(s, code) * k, h = sfCap(code) * k;
+        if (w <= maxW && h <= maxH && w * h > bestA) { bestA = w * h; bc = code; bk = k; }
+    }
+    if (!bestA) return 0;
+    const int w = sfW(s, bc) * bk, x = cx - w / 2, o = bk / 2 + 1;
+    sfBig(t, x + o + 2, y + o + 2, s, drop, bc, bk);
+    for (int dy = -o; dy <= o; dy += o) for (int dx = -o; dx <= o; dx += o) if (dx || dy) sfBig(t, x + dx, y + dy, s, C_BLACK, bc, bk);
+    sfBig(t, x, y, s, col, bc, bk);
+    return sfCap(bc) * bk;
 }
 void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int cl, int cr, bool digits, uint8_t font = 0) {
     const size_t n = strlen(s) + 1;
@@ -2118,12 +2154,12 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         for (int i = 0; i < 8; i++) { const int sx = -W + (int)(W * 2.2f * k) - i * SX(40); bar(t, sx, 0, SX(20), H - STRIP_H, (i & 1) ? C_WHITE : C_RED); }
         if (segT > 700 && segT < 1100) dotGlobe(t, W / 2, SY(110), SY(70), now, C_WHITE, C_MUTE);
         if (segT > 1000) {
+            // The red band slams open to fill the screen; its words go on over the tape.
             const float pk = out3(prog(segT, 1000, 1150));
-            const int bh = (int)(SY(92) * pk), by = SY(70) + (SY(92) - bh) / 2;
+            const int full = H - STRIP_H - SY(12), bh = (int)(full * pk), by = SY(6) + (full - bh) / 2;
             bar(t, 0, by, W, bh, C_RED);
+            if (bh > SY(20)) { bar(t, 0, by + SY(4), W, SY(4), C_WHITE); bar(t, 0, by + bh - SY(8), W, SY(4), C_WHITE); }
             if (segT < 1080) bar(t, 0, by, W, bh, C_WHITE);
-            if (pk > 0.95f) { bngC(t, W / 2 + 2, SY(76) + 2, "BREAKING", rgb(122, 0, 0), BS::LG); bngC(t, W / 2, SY(76), "BREAKING", C_WHITE, BS::LG);
-                              bngC(t, W / 2 + 2, SY(76) + bnH(BS::LG) + 8, "NEWS", rgb(122, 0, 0), BS::LG); bngC(t, W / 2, SY(76) + bnH(BS::LG) + 6, "NEWS", C_YEL, BS::LG); }
         }
         strip(t, eng, now, "ALERT", crawl, C_RED);
         return;
@@ -2137,25 +2173,25 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const int cx0 = SX(26), cy0 = SY(18), cw = W - 2 * SX(26), ch = H - STRIP_H - SY(30);
         for (int i = 0; i < th; i++) t.drawRect(cx0 - 4 - i, cy0 - 4 - i, cw + 8 + 2 * i, ch + 8 + 2 * i, C_RED);
         bar(t, cx0, cy0, cw, ch, rgb(18, 4, 6));
-        const int hh = 8 * TS + 10;
-        bar(t, cx0, cy0, cw, hh, C_RED); txt(t, cx0 + 8, cy0 + 5, "ALERT", C_WHITE, TS);
+        const int hh = SY(26);
+        bar(t, cx0, cy0, cw, hh, C_RED); plainC(t, F_SHOUT, cx0 + SX(36), cy0 + SY(4), "ALERT", SX(64), 17, C_WHITE);
         // The speaker, sounding off.
         const int spx = cx0 + cw - SX(30), spy = cy0 + hh / 2;
         t.fillRect(spx, spy - 3 * TS, 4 * TS, 6 * TS, C_WHITE); t.fillTriangle(spx + 4 * TS, spy - 3 * TS, spx + 9 * TS, spy - 7 * TS, spx + 4 * TS, spy + 3 * TS, C_WHITE);
         t.fillTriangle(spx + 4 * TS, spy + 3 * TS, spx + 9 * TS, spy - 7 * TS, spx + 9 * TS, spy + 7 * TS, C_WHITE);
         if ((segT / 200) & 1) { sideArcs(t, spx + 9 * TS, spy, 6 * TS, C_WHITE); sideArcs(t, spx + 9 * TS, spy, 10 * TS, C_WHITE); }
-        const int icx = cx0 + cw / 4, icy = cy0 + hh + (ch - hh - SY(30)) / 2, ir = SY(28);
+        const int icx = cx0 + cw / 4 + SX(4), icy = cy0 + hh + (ch - hh - SY(38)) / 2, ir = SY(40);
         waves(t, icx, icy, now, kd.c, ir, ir + SY(16));
         t.fillCircle(icx, icy, ir, rgb(10, 12, 30)); Theme::drawTypeIcon(t, g.type, icx, icy, ir - 4);
-        const int fx = cx0 + cw / 2 - SX(10), fw = cx0 + cw - 8 - fx;
-        const BS z = bnFit(g.title, fw, BS::MD);
-        bng(t, fx, cy0 + hh + SY(14), g.title, C_WHITE, z);
+        const int fx = cx0 + cw / 2 - SX(6), fw = cx0 + cw - SX(8) - fx, fcx = fx + fw / 2;
+        int fy = cy0 + hh + SY(10);
+        fy += textBlock(t, F_BLOCK, fcx, fy, g.title, fw, 26, C_WHITE, 2) + SY(8);
         uint16_t sc; char st[24]; statusOf(g, now, st, sizeof st, sc);
-        txt(t, fx, cy0 + hh + SY(14) + bnH(z) + 8, g.stops >= 2 ? "FOLLOWING YOU" : st, C_RED, TS + (TS == 1 && tw(t, "FOLLOWING YOU", 2) <= fw ? 1 : 0));
+        fy += plainC(t, F_SHOUT, fcx, fy, g.stops >= 2 ? "FOLLOWING YOU" : st, fw, 22, C_RED) + SY(8);
         char fl[32]; snprintf(fl, sizeof fl, "%luM * %d PLACE%s", (unsigned long)((g.lastSeen - g.firstSeen) / 60000u), g.stops ? g.stops : 1, g.stops > 1 ? "S" : "");
-        txt(t, fx, cy0 + hh + SY(14) + bnH(z) + 8 + 8 * (TS + 1) + 6, fl, C_YEL, TS);
-        bar(t, cx0, cy0 + ch - SY(26), cw, SY(26), C_YEL);
-        txtC(t, W / 2, cy0 + ch - SY(26) + (SY(26) - 8 * TS) / 2, "TAP FOR WHAT IT IS", C_INK, TS);
+        plainC(t, F_NEWS, fcx, fy, fl, fw, 16, C_YEL);
+        bar(t, cx0, cy0 + ch - SY(34), cw, SY(34), C_YEL);
+        plainC(t, F_BLOCK, W / 2, cy0 + ch - SY(27), "TAP FOR WHAT IT IS", cw - SX(12), 18, C_INK);
         tapArea(cx0, cy0, cw, ch);
         strip(t, eng, now, "ALERT", crawl, C_RED);
         return;
@@ -2209,18 +2245,20 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     if (segT < END) {
         // What to do: a safety card, three steps.
         t.fillRect(0, 0, W, H - STRIP_H, rgb(10, 16, 32));
-        bngC(t, W / 2, SY(6), "WHAT TO DO", C_YEL, BS::LG);
+        const int th = bigC(t, F_SHOUT, W / 2, SY(6), "WHAT TO DO", W - SX(20), 34, C_YEL, C_INK, rgb(110, 60, 0), 2);
         const char* st[3]; whatToDo(g, st);
+        const int y0 = SY(6) + th + SY(10), gap = SY(6), rh = (H - STRIP_H - SY(6) - y0 - 2 * gap) / 3;
         for (int i = 0; i < 3; i++) {
             const float k = out3(prog(segT, TODO + 200 + i * 400, TODO + 600 + i * 400)); if (k <= 0) continue;
-            const int y = SY(46) + i * SY(50), x = -W + (int)(W * k), bw = W - 2 * SX(16), bh = SY(40);
-            bar(t, x + SX(16), y, bw, bh, rgb(20, 26, 48)); bar(t, x + SX(16), y, bh, bh, C_YEL);
+            const int y = y0 + i * (rh + gap), x = -W + (int)(W * k), bw = W - 2 * SX(10), bh = rh;
+            bar(t, x + SX(10), y, bw, bh, rgb(20, 26, 48)); bar(t, x + SX(10), y, bh, bh, C_YEL);
             char d[2] = { (char)('1' + i), 0 };
-            bngC(t, x + SX(16) + bh / 2, y + (bh - bnH(BS::MD)) / 2, d, C_INK, BS::MD);
-            const int tx = x + SX(16) + bh + 8, room = (bw - bh - 12) / (6 * TS);
-            char line[48]; snprintf(line, sizeof line, "%s", st[i]);
-            const char* ln[2]; const int n = wrapLines(line, room, ln, 2);
-            for (int j = 0; j < n; j++) txt(t, tx, y + (bh - n * (8 * TS + 3)) / 2 + j * (8 * TS + 3), ln[j], C_WHITE, TS);
+            const uint8_t dc = sfFit(F_BLOCK, d, bh - SY(8), (int)(bh * 7 / 10 / K));
+            ftC(t, x + SX(10) + bh / 2, y + (bh - sfCap(dc)) / 2, d, C_INK, dc);
+            const int tx = x + SX(10) + bh + SX(8), twd = bw - bh - SX(14);
+            char line[64]; snprintf(line, sizeof line, "%s", st[i]);
+            const uint8_t lc = sf(F_ROUND, 16); const char* ln[2]; const int n = wrapPx(line, lc, twd, ln, 2), LH = sfLine(lc);
+            for (int j = 0; j < n; j++) ft(t, tx, y + (bh - n * LH) / 2 + j * LH, ln[j], C_WHITE, lc);
         }
         tapArea(0, 0, W, H - STRIP_H);
         strip(t, eng, now, "ALERT", crawl, C_RED);
@@ -2593,7 +2631,7 @@ int wrapPx(char* buf, uint8_t code, int maxW, const char** ln, int maxN) {
     return n;
 }
 // A block of wrapped words, centred under cx.
-int textBlock(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, int maxN = 3) {
+int textBlock(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, int maxN) {
     char b[96]; snprintf(b, sizeof b, "%s", s); const char* ln[4];
     const uint8_t code = sf(face, capPx);
     const int mx = maxN > 4 ? 4 : maxN;
@@ -3448,6 +3486,12 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
 #if defined(SQW_AD_LAB)
     { static const char* wt = getenv("SQUACHSIM_WIPETEST"); if (wt) wipe(t, atof(wt)); }   // the emulator's look at the wipe
 #endif
+    // BREAKING NEWS, as big as the screen allows, clean over the tape.
+    if (it.kind == Seg::BREAKING && segT0 > 1150 && segT0 < 2200) {
+        const int top = SY(18), room = H - STRIP_H - SY(36) - top;
+        const int h1 = sfHuge(t, F_SHOUT, W / 2, top, "BREAKING", W - SX(20), room * 56 / 100, C_WHITE, rgb(110, 0, 0));
+        sfHuge(t, F_SHOUT, W / 2, top + h1 + SY(10), "NEWS", W - SX(20), room - h1 - SY(10), C_YEL, rgb(110, 0, 0));
+    }
     // The deck's words go on last: a VCR printed them over everything.
     if (s_look >= 4 && decking) { if (s_deck.kind == 1) osdLine(t, 'I', "PAUSE"); else osdLine(t, 'R', "REW"); }
     if (s_look >= 4 && s_idx == 1 && segT0 < 1800 && ((segT0 / 400) & 1) == 0) osdLine(t, 'P', "PLAY");
