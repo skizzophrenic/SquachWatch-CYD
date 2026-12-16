@@ -388,7 +388,7 @@ public:
     void     stopUpdateRadio();
     // The watch's duty cycle: WiFi off (and BLE scanning too, if asked)
     // until wakeRadios(). False when something else owns the radio.
-    bool     restRadios(bool bleToo);
+    bool     restRadios(bool bleToo, bool stopWifi = true);
     void     wakeRadios();
     bool     radiosResting();
 
