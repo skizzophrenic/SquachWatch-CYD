@@ -79,7 +79,7 @@ bool isListen(DetectionType t)  { return t == DetectionType::LISTENER || t == De
 // ---- the rundown -------------------------------------------------------------
 enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT,
                           PREV, GUIDE, CAST, SQUAD, WEEK, TELETHON, COLLECT, CALL, OFFAIR, NYE, BDAY,
-                          BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM };
+                          BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP };
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
 constexpr uint8_t RUN_CAP = 32;
 Item     s_run[RUN_CAP];
@@ -1743,7 +1743,10 @@ void build(const DetectionEngine& eng, uint32_t now) {
     { SquadGuest sq[3]; if (squadNearby(now, sq, 3)) add(Seg::SQUAD, 10400); }
 #endif
     // Breaking first, then the rest of the guests, then the field report.
-    for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) add(Seg::BREAKING, 13000, g);
+    // Two at most get a BREAKING each; three or more share one roundup card.
+    { uint8_t nh = 0; for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) nh++;
+      if (nh >= 3) add(Seg::ROUNDUP, 14000);
+      else for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) add(Seg::BREAKING, 13000, g); }
     if (stories) for (uint8_t g = 0; g < s_guestN; g++) if (!s_guest[g].hot && (int8_t)g != s_fieldG) add(Seg::GUEST, pick(ShowMem::S_STORIES) == P_FAV ? 13600 : 10400, g);
     // BY THE NUMBERS on the catch the board has heard most of, every other loop.
     if (stories && s_guestN && ((s_loop & 1) || s_demo)) { const int8_t ng = numbersGuest(); if (ng >= 0 || s_demo) add(Seg::CATCHNUM, 9000, (uint8_t)(ng >= 0 ? ng : 0)); }
@@ -1751,7 +1754,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (pick(ShowMem::S_SCENE) != P_OFF) add(Seg::FIELD, s_fieldLost ? FIELD_LOST_MS : FIELD_MS);
     // KNOW YOUR SIGNALS: between the news and the commercials, every other loop.
     pickKnow();
-    if (s_knowDev >= 0 && (s_demo || (s_loop & 1) == 0)) add(Seg::KNOW, 16000);
+    if (s_knowDev >= 0 && (s_demo || (s_loop & 1) == 0)) add(Seg::KNOW, 17000);
     if (ads && (s_rare == RA_TELETHON || adBreakDue(now))) {
         add(Seg::BUMPER, 4000);
         if (s_rare == RA_TELETHON) add(Seg::TELETHON, 10200);
@@ -3422,7 +3425,7 @@ void uiSignalInit(TFT_eSPI& t) {
 }
 
 // The segments the branded wipe runs between.
-static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC; }
+static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::ROUNDUP || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC; }
 
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
@@ -3445,8 +3448,21 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             if (s_guestN < GUEST_CAP) { s_guest[s_guestN] = s_break; s_guest[s_guestN].hot = true; }
             else s_guest[GUEST_CAP - 1] = s_break;
             const uint8_t g = s_guestN < GUEST_CAP ? s_guestN++ : GUEST_CAP - 1;
-            if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::BREAKING, 13000, g }; s_runN++; }
-            advanceTo(s_idx + 1, now);
+            // Never on top of another: a roundup already up or next just takes it;
+            // a BREAKING next becomes the roundup (and the ones after it fold in).
+            const Seg cur = s_run[s_idx].kind, nxt = s_idx + 1 < s_runN ? s_run[s_idx + 1].kind : Seg::STATIC;
+            if (cur == Seg::ROUNDUP || nxt == Seg::ROUNDUP || cur == Seg::BREAKING) {
+                // it is on the card already (the roundup lists every hot catch), or waits its turn
+            } else if (nxt == Seg::BREAKING) {
+                s_run[s_idx + 1] = { Seg::ROUNDUP, 14000, 0 };
+                uint8_t w = s_idx + 2;
+                for (uint8_t i = s_idx + 2; i < s_runN; i++) if (s_run[i].kind != Seg::BREAKING) s_run[w++] = s_run[i];
+                s_runN = w;
+                advanceTo(s_idx + 1, now);
+            } else {
+                if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::BREAKING, 13000, g }; s_runN++; }
+                advanceTo(s_idx + 1, now);
+            }
         }
         if (s_showClock - s_segStart >= s_run[s_idx].ms) {
             if (s_sleepSignoff && s_run[s_idx].kind == Seg::SIGNOFF) { s_sleepDue = true; s_sleepSignoff = false; s_sleepAt = 0; ShowMem::setSleepMin(0); }
@@ -3480,7 +3496,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::WEATHER: case Seg::CAST: case Seg::CALL:                  s_face = F_ROUND; break;
         case Seg::MAIL: case Seg::SIGNOFF: case Seg::NYE: case Seg::BDAY:   s_face = F_SCRIPT; break;
         case Seg::MUSIC: case Seg::SQUAD: case Seg::COLLECT:                s_face = F_BLOCK; break;
-        case Seg::BLOOPER: case Seg::CATCHNUM:                              s_face = F_SHOUT; break;
+        case Seg::BLOOPER: case Seg::CATCHNUM: case Seg::ROUNDUP:           s_face = F_SHOUT; break;
         case Seg::REMOTEHOW:                                                s_face = F_ROUND; break;
         case Seg::AFTER:                                                    s_face = F_ARCADE; break;
         case Seg::HIJACK: case Seg::OFFAIR: case Seg::IDENT: case Seg::STATIC: s_face = F_ARCADE; break;
@@ -3512,6 +3528,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::MAIL:     segMail(t, eng, vnow, segT); break;
         case Seg::NUMBERS:  segNumbers(t, eng, vnow, segT); break;
         case Seg::CATCHNUM: segCatchNum(t, eng, vnow, segT); break;
+        case Seg::ROUNDUP:  segRoundup(t, eng, vnow, segT); break;
         case Seg::MUSIC:    segMusic(t, eng, vnow, segT); break;
         case Seg::SIGNOFF:  segSignoff(t, vnow, segT); break;
         case Seg::IDENT:    segIdent(t, vnow, segT); break;
@@ -3587,9 +3604,10 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
 // them on the crawl; a tag that is following you gets in sooner.
 void uiSignalBreaking(const Detection& d, uint32_t now) {
     const bool follow = d.stops >= 2;
+    const Seg nxt = s_runN && s_idx + 1 < s_runN ? s_run[s_idx + 1].kind : Seg::STATIC;
     const uint32_t gap = follow ? 90000u : isTracker(d.type) || d.type == DetectionType::RING ? 300000u : 180000u;
     const Seg cur = s_runN ? s_run[s_idx].kind : Seg::STATIC;
-    if (s_breakPending || cur == Seg::BREAKING || (s_lastBreakAt && now - s_lastBreakAt < gap)) { if (s_heldBreaks < 999) s_heldBreaks++; return; }
+    if (s_breakPending || cur == Seg::BREAKING || cur == Seg::ROUNDUP || (s_lastBreakAt && now - s_lastBreakAt < gap && nxt != Seg::BREAKING)) { if (s_heldBreaks < 999) s_heldBreaks++; return; }
     copyGuest(s_break, d, now);
     s_break.hot = true;
     s_breakPending = true;

@@ -335,3 +335,102 @@ void segCatchNum(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     tapArea(0, hh, W, H - STRIP_H - hh);
     strip(t, eng, now, "DATA", cr, kd.c);
 }
+
+// ---- the roundup: three or more at once ------------------------------------------
+// A crowded room makes several BREAKINGs at once. Back to back they are a
+// siren loop, so past two the show runs one calm card of them all instead:
+// a tile each, dropping in, the lit one tappable for its file.
+uint8_t hotGuests(uint8_t* out) {
+    uint8_t n = 0;
+#if defined(SQW_AD_LAB)
+    if (getenv("SQUACHSIM_ALLHOT")) { for (uint8_t g = 0; g < s_guestN && g < atoi(getenv("SQUACHSIM_ALLHOT")); g++) out[n++] = g; return n; }
+#endif
+    for (uint8_t g = 0; g < s_guestN && n < GUEST_CAP; g++) if (s_guest[g].hot) out[n++] = g;
+    if (!n) for (uint8_t g = 0; g < s_guestN && n < GUEST_CAP; g++) out[n++] = g;   // they cooled: show who was here
+    return n;
+}
+void segRoundup(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    uint8_t ids[GUEST_CAP]; const uint8_t n = hotGuests(ids);
+    t.fillRect(0, 0, W, H - STRIP_H, rgb(14, 6, 22));
+    for (int y = 0; y < H - STRIP_H; y += 4) t.drawFastHLine(0, y, W, rgb(20, 10, 32));
+    // the header slides in: BREAKING, and how many
+    const int hh = bnH(TS > 1 ? BS::MD : BS::SM) + (int)(8 * K);
+    const int hx = (int)(-(1 - out3(prog(segT, 0, 450))) * W);
+    bar(t, hx, 0, W, hh, C_RED); bar(t, hx, hh, W, 2, C_WHITE);
+    char head[32]; snprintf(head, sizeof head, "BREAKING * %u CATCHES", (unsigned)n);
+    const BS hz = bnFit(head, W - 20, TS > 1 ? BS::MD : BS::SM);
+    bng(t, hx + 10, (hh - bnH(hz)) / 2 + 1, head, C_WHITE, hz);
+    if ((now / 500) & 1) t.fillCircle(hx + W - 10 - 2 * TS, hh / 2, 2 + TS, C_WHITE);   // on air
+    // the tiles: 3 across for three, 2 by 2 for four
+    const int cols = n == 4 ? 2 : n, rows = (n + cols - 1) / cols;
+    const int capH = 8 * TS + 10;                                    // his line along the bottom
+    const int gx = (int)(8 * K), top = hh + (int)(8 * K), bot = H - STRIP_H - capH - (int)(6 * K);
+    const int tw0 = (W - gx * (cols + 1)) / cols, th0 = (bot - top - gx * (rows - 1)) / rows;
+    const uint32_t LIT0 = 2000, LIT = 2600;
+    const int lit = segT >= LIT0 ? (int)(((segT - LIT0) / LIT) % n) : -1;
+    for (uint8_t i = 0; i < n; i++) {
+        const Guest& g = s_guest[ids[i]];
+        const Kind kd = kindOf(g.type);
+        const float d = out3(prog(segT, 500 + i * 300, 850 + i * 300));
+        if (d <= 0) continue;
+        const int c = i % cols, r = i / cols;
+        const int x = gx + c * (tw0 + gx), y = top + r * (th0 + gx) - (int)((1 - d) * SY(20));
+        const bool on = (int)i == lit;
+        bar(t, x, y, tw0, th0, rgb(8, 4, 14));
+        t.drawRect(x, y, tw0, th0, on ? C_YEL : kd.c); if (on) t.drawRect(x + 1, y + 1, tw0 - 2, th0 - 2, C_YEL);
+        bar(t, x, y, 3, th0, kd.c);
+        // the picture, then its name, kind and how close
+        const bool tall = th0 > tw0 * 6 / 10;                        // narrow tiles stack, wide ones sit side by side
+        const uint8_t nc0 = sfPx(F_BLOCK, TS > 1 ? 16 : 11), kc0 = sfPx(F_ROUND, TS > 1 ? 12 : 9), sc0 = sfPx(F_NEWS, TS > 1 ? 12 : 9);
+        const int words = sfCap(nc0) + (int)(5 * K) + sfCap(kc0) + 6 + (int)(4 * K) + sfCap(sc0);   // name, chip, status
+        int ir = tall ? tw0 * 30 / 100 : th0 * 32 / 100;
+        if (tall && 2 * ir + 10 + words > th0 - 8) ir = (th0 - 18 - words) / 2;
+        const int top0 = tall ? y + (th0 - (2 * ir + 10 + words)) / 2 : y;
+        const int icx = tall ? x + tw0 / 2 : x + 8 + ir + 2, icy = tall ? top0 + ir + 2 : y + th0 / 2;
+        t.fillCircle(icx, icy, ir + 2, rgb(20, 22, 40)); t.drawCircle(icx, icy, ir + 2, kd.c);
+        iconFor(t, g.type, g.title, icx, icy, ir - 1);
+        const int tx = tall ? x + 6 : icx + ir + 8, tr = x + tw0 - 6, twd = tr - tx;
+        int ty = tall ? icy + ir + 8 : y + (th0 - words) / 2;
+        uint8_t nc = sfFit(F_BLOCK, g.title, twd, 11);
+        if (sfW(g.title, nc) > twd) nc = sfFit(F_NEWS, g.title, twd, 11);   // the narrow face before it spills
+        if (tall) ftC(t, x + tw0 / 2, ty, g.title, C_WHITE, nc); else ft(t, tx, ty, g.title, C_WHITE, nc);
+        ty += sfCap(nc) + (int)(5 * K);
+        const uint8_t kcode = sfPx(F_ROUND, TS > 1 ? 12 : 9);
+        const int kw = sfW(kd.word, kcode) + 8, kh = sfCap(kcode) + 6;
+        const int kx = tall ? x + (tw0 - kw - 22 * TS) / 2 : tx;
+        bar(t, kx, ty, kw, kh, kd.c); ft(t, kx + 4, ty + 3, kd.word, C_INK, kcode);
+        sigBars(t, kx + kw + 5, ty + kh - 9 * TS, g.rssi, TS);
+        ty += kh + (int)(4 * K);
+        const char* st = g.stops >= 2 ? "FOLLOWING" : "IN THE ROOM";
+        const uint8_t scode = sfPx(F_NEWS, TS > 1 ? 12 : 9);
+        if (ty + sfCap(scode) < y + th0 - 4) { if (tall) ftC(t, x + tw0 / 2, ty, st, g.stops >= 2 ? C_RED : C_MUTE, scode); else ft(t, tx, ty, st, g.stops >= 2 ? C_RED : C_MUTE, scode); }
+        if (on) {   // the lit one: tap it for its file
+            const uint8_t pc = sfPx(F_ROUND, TS > 1 ? 11 : 8);
+            const char* pl = "TAP";
+            const int pw = sfW(pl, pc) + 10, ph = sfCap(pc) + 6;
+            bar(t, x + tw0 - pw - 3, y + th0 - ph - 3, pw, ph, C_YEL); ft(t, x + tw0 - pw + 2, y + th0 - ph, pl, C_INK, pc);
+            s_story = (int8_t)ids[i]; tapArea(x, y, tw0, th0);
+        }
+    }
+    if (lit < 0) s_story = -1;
+    // his line, plainly, along the bottom
+    static const char* const LINE[] = {
+        "BUSY ROOM. HERE'S THE LOT.",
+        "ONE CARD. ALL OF THEM.",
+        "TOO MANY FOR SIRENS.",
+        "IT'S A CROWD IN HERE.",
+    };
+    if (segT > 900) {
+        const int cy = H - STRIP_H - capH;
+        bar(t, 0, cy, W, capH, C_INK); bar(t, 0, cy, 4, capH, C_PINK);
+        const char* ln = LINE[s_loop % 4];
+        const uint8_t lc = sfFit(F_ROUND, ln, W - 20 - sfW("SQUACHY: ", sfPx(F_ROUND, TS > 1 ? 14 : 10)), TS > 1 ? 14 : 10);
+        const int ly = cy + (capH - sfCap(lc)) / 2;
+        if (10 + sfW("SQUACHY: ", lc) + sfW(ln, lc) <= W - 8) { ft(t, 10, ly, "SQUACHY:", C_PINK, lc); ft(t, 10 + sfW("SQUACHY: ", lc), ly, ln, C_WHITE, lc); }
+        else ft(t, 10, ly, ln, C_WHITE, lc);
+    }
+    char crawl[120]; int o = snprintf(crawl, sizeof crawl, "# ");
+    for (uint8_t i = 0; i < n && o < (int)sizeof crawl - 24; i++) o += snprintf(crawl + o, sizeof crawl - o, "%s  # ", s_guest[ids[i]].title);
+    if (o < (int)sizeof crawl - 24) snprintf(crawl + o, sizeof crawl - o, "TAP THE LIT ONE  ");
+    strip(t, eng, now, "ROUNDUP", crawl, C_RED);
+}
