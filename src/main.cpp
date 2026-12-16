@@ -11608,7 +11608,7 @@ void loop() {
                     if (Settings::boringMode()) {
                         Settings::toggleBoringMode();
                         enterSignal();
-                        Theme::showToast("SIGNAL MODE", "MODE again for Squachy", Theme::PINK);
+                        Theme::showToast("NEWSROOM", "MODE again for Squachy", Theme::PINK);
                     } else {
                         enterDesk();
                         if (state == AppState::DESK)
@@ -14030,6 +14030,19 @@ void loop() {
                 enterClear();
                 Theme::showToast("GOOD NIGHT", "1337 signing off", Theme::CYAN);
                 break;
+            }
+            {   // Held anywhere for 1.5 s: out of the show, whatever is on it. The
+                // sure way back to the main screen, wherever MODE happens to be.
+                static uint32_t holdAt = 0; static bool held = false;
+                if (!tp.valid) { holdAt = 0; held = false; }
+                else if (touchJustDown) { holdAt = now ? now : 1; held = false; }
+                else if (holdAt && !held && now - holdAt >= 1500) {
+                    held = true; lastTouch = now;
+                    Settings::signalActive(false);
+                    enterClear();
+                    Theme::showToast("NORMAL MODE", "Held to leave the show", Theme::CYAN);
+                    break;
+                }
             }
             if (touchJustDown && tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                 if (uiSignalTap(tp.x, tp.y, now)) {

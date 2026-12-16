@@ -354,11 +354,11 @@ void segRoundup(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     t.fillRect(0, 0, W, H - STRIP_H, rgb(14, 6, 22));
     for (int y = 0; y < H - STRIP_H; y += 4) t.drawFastHLine(0, y, W, rgb(20, 10, 32));
     // the header slides in: BREAKING, and how many
-    const int hh = bnH(TS > 1 ? BS::MD : BS::SM) + (int)(8 * K);
+    const int hh = bnH(BS::MD) + (int)(8 * K);
     const int hx = (int)(-(1 - out3(prog(segT, 0, 450))) * W);
     bar(t, hx, 0, W, hh, C_RED); bar(t, hx, hh, W, 2, C_WHITE);
     char head[32]; snprintf(head, sizeof head, "BREAKING * %u CATCHES", (unsigned)n);
-    const BS hz = bnFit(head, W - 20, TS > 1 ? BS::MD : BS::SM);
+    const BS hz = bnFit(head, W - 20, BS::MD);
     bng(t, hx + 10, (hh - bnH(hz)) / 2 + 1, head, C_WHITE, hz);
     if ((now / 500) & 1) t.fillCircle(hx + W - 10 - 2 * TS, hh / 2, 2 + TS, C_WHITE);   // on air
     // the tiles: 3 across for three, 2 by 2 for four
@@ -381,7 +381,7 @@ void segRoundup(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         bar(t, x, y, 3, th0, kd.c);
         // the picture, then its name, kind and how close
         const bool tall = th0 > tw0 * 6 / 10;                        // narrow tiles stack, wide ones sit side by side
-        const uint8_t nc0 = sfPx(F_BLOCK, TS > 1 ? 16 : 11), kc0 = sfPx(F_ROUND, TS > 1 ? 12 : 9), sc0 = sfPx(F_NEWS, TS > 1 ? 12 : 9);
+        const uint8_t nc0 = sfPx(F_BLOCK, TS > 1 ? 16 : 11), kc0 = sfPx(F_ROUND, TS > 1 ? 12 : 9), sc0 = sf(F_ROUND, 10);
         const int words = sfCap(nc0) + (int)(5 * K) + sfCap(kc0) + 6 + (int)(4 * K) + sfCap(sc0);   // name, chip, status
         int ir = tall ? tw0 * 30 / 100 : th0 * 32 / 100;
         if (tall && 2 * ir + 10 + words > th0 - 8) ir = (th0 - 18 - words) / 2;
@@ -392,7 +392,7 @@ void segRoundup(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         const int tx = tall ? x + 6 : icx + ir + 8, tr = x + tw0 - 6, twd = tr - tx;
         int ty = tall ? icy + ir + 8 : y + (th0 - words) / 2;
         uint8_t nc = sfFit(F_BLOCK, g.title, twd, 11);
-        if (sfW(g.title, nc) > twd) nc = sfFit(F_NEWS, g.title, twd, 11);   // the narrow face before it spills
+        if (sfW(g.title, nc) > twd) nc = lblCode(g.title, twd, 11);   // the round face before it spills
         if (tall) ftC(t, x + tw0 / 2, ty, g.title, C_WHITE, nc); else ft(t, tx, ty, g.title, C_WHITE, nc);
         ty += sfCap(nc) + (int)(5 * K);
         const uint8_t kcode = sfPx(F_ROUND, TS > 1 ? 12 : 9);
@@ -402,7 +402,7 @@ void segRoundup(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         sigBars(t, kx + kw + 5, ty + kh - 9 * TS, g.rssi, TS);
         ty += kh + (int)(4 * K);
         const char* st = g.stops >= 2 ? "FOLLOWING" : "IN THE ROOM";
-        const uint8_t scode = sfPx(F_NEWS, TS > 1 ? 12 : 9);
+        const uint8_t scode = lblCode(st, tall ? tw0 - 8 : twd, 10);
         if (ty + sfCap(scode) < y + th0 - 4) { if (tall) ftC(t, x + tw0 / 2, ty, st, g.stops >= 2 ? C_RED : C_MUTE, scode); else ft(t, tx, ty, st, g.stops >= 2 ? C_RED : C_MUTE, scode); }
         if (on) {   // the lit one: tap it for its file
             const uint8_t pc = sfPx(F_ROUND, TS > 1 ? 11 : 8);
