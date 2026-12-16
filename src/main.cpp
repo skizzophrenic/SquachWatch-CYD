@@ -459,6 +459,9 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_outfit_unlock.h"
 #include "ui_ignorelist.h"
 #include "frame_push.h"
+#if defined(ZLX_ESP32_2)
+#include "sd_manager.h"
+#endif
 #include "draw_band.h"
 #include "frame_prof.h"
 #include "fast_sprite.h"
@@ -9626,6 +9629,9 @@ void loop() {
     runtimeTick(millis());
     Encounters::runTick(millis());      // running time towards the next free roll
     if (state != AppState::SIGNAL) Pet::cameoFree();   // the show's spokespet layer, 4 KB, only while the show is up
+#if defined(ZLX_ESP32_2)
+    SdManager::tick();
+#endif
 #if defined(ESP32) && !defined(TWATCH_S3)
 #if SQW_BOOT_BTN
     bootButtonTick(millis());
@@ -12299,6 +12305,15 @@ void loop() {
             // Nothing on this screen moves by the call -- no background, no
             // mascot -- so both passes are the same picture and the row
             // hashes find nothing to send once it has settled.
+#if defined(ZLX_ESP32_2)
+            if (SdManager::active()) {
+                // Keep the QR and address visible while the phone or browser
+                // is using the temporary AP; normal dim/lock resumes on stop.
+                lastTouch = now;
+                drawTwoBand([&](TFT_eSPI& t, bool) { SdManager::drawScreen(t); });
+            }
+            else
+#endif
             drawTwoBand([&](TFT_eSPI& t, bool) { uiSettingsTick(t, now, engine); });
             // Row taps commit on release, not on press, and only if
             // the touch never moved past the scroll threshold -- same
@@ -12327,6 +12342,38 @@ void loop() {
             static uint8_t  barPart = 0;
             static int      barGrab = 0;
             static uint32_t barStepAt = 0;
+#if defined(ZLX_ESP32_2)
+            // The SD Manager takes over this Settings screen while its AP is active.
+            // Reuse the normal short-tap gesture, but do not let settings rows or
+            // the scroll bar see touches while the QR/credentials screen is shown.
+            if (SdManager::active()) {
+                if (touchJustDown) {
+                    gestureActive = true;
+                    gestureMoved = false;
+                    gestureStartX = tp.x;
+                    gestureStartY = tp.y;
+                    gestureDownMs = now;
+                    barPart = 0;
+                    uiSettingsBarHeld(0);
+                }
+                if (tp.valid && gestureActive &&
+                    (abs(tp.x - gestureStartX) > 10 || abs(tp.y - gestureStartY) > 10)) {
+                    gestureMoved = true;
+                }
+                if (touchJustUp) {
+                    lastTouch = now;
+                    if (gestureActive && !gestureMoved && now - gestureDownMs <= TAP_MAX_MS) {
+                        SdManager::handleTouch(gestureStartX, gestureStartY,
+                                               tft.width(), tft.height());
+                    }
+                    gestureActive = false;
+                    gestureMoved = false;
+                    barPart = 0;
+                    uiSettingsBarHeld(0);
+                }
+                break;
+            }
+#endif
             if (uiSettingsConfirmRow() != SettingsRow::NONE) {
                 // Where the finger went DOWN, not where it came up: tp is not
                 // reliable on the release edge, which is why the row hit test
@@ -12734,6 +12781,25 @@ void loop() {
                         case SettingsRow::CHECK_COLORS: enterColorCheck(true); break;
                         case SettingsRow::DIAGNOSTICS:  enterDiagnostics(); break;
                         case SettingsRow::WIFI_NETWORKS: enterWifiNets(); break;
+#if defined(ZLX_ESP32_2)
+                        case SettingsRow::SD_MANAGER:
+                            if (SdManager::active()) {
+                                SdManager::stop();
+                                Theme::showToast("SD MANAGER OFF",
+                                                 "Detection scanning resumed",
+                                                 Theme::CYAN, 2500);
+                            } else if (SdManager::start(engine)) {
+                                // The manager now occupies this screen and shows its QR,
+                                // password and browser address. Never log the password.
+                                Serial.printf("[sdmgr] AP %s; open http://192.168.4.1\n",
+                                              SdManager::ssid());
+                            } else {
+                                Theme::showToast("SD MANAGER FAILED",
+                                                 SdManager::error(),
+                                                 Theme::AMBER, 3500);
+                            }
+                            break;
+#endif
                         case SettingsRow::DESK_MODE:    uiSettingsOpenPage(SettingsPage::DESK); break;
                         case SettingsRow::DESK_OPEN:
                             // Settings' BACK from the desk comes back to it;

@@ -1,6 +1,9 @@
 // SquachWatch-CYD — settings screen implementation
 #include "ui_settings.h"
 #include "gnss.h"
+#if defined(ZLX_ESP32_2)
+#include "sd_manager.h" // Temporary Wi-Fi access to the SD card
+#endif
 #if !defined(ESP32)
 #include <stdlib.h>     // getenv: the emulator's SQUACHSIM_SPEAKER
 #endif
@@ -323,6 +326,9 @@ static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_CHECK,
 #if !defined(STICKS3)   // no WiFi password on two buttons: the StickS3 updates over Bluetooth
     SettingsRow::WIFI_NETWORKS,
+#endif
+#if defined(ZLX_ESP32_2)
+    SettingsRow::SD_MANAGER,
 #endif
     SettingsRow::RESET_STATS,
     SettingsRow::RESTORE_DEFAULTS,
@@ -2105,6 +2111,12 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             if (OtaWifi::savedCount()) { snprintf(valBuf, valBufN, "%u SAVED >", (unsigned)OtaWifi::savedCount()); value = valBuf; }
             else value = "NONE >";
             break;
+#if defined(ZLX_ESP32_2)
+        case SettingsRow::SD_MANAGER:
+            label = "SD MANAGER";
+            value = SdManager::active() ? "ON >" : "START >";
+            break;
+#endif
         case SettingsRow::TIME_ZONE:
             // Two arrows like BRIGHT's minus and plus: the left half of the
             // row steps west, the right half east, so going one past your
