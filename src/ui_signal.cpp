@@ -703,7 +703,7 @@ void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code,
     }
 }
 // A show face blown up k times, square pixels: for words bigger than any size we carry.
-void sfBig(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int k) {
+void sfBig(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int k, int cl = -30000, int cr = 30000) {
     const ShowFonts::Size& z = sfSz(code);
     for (const char* p = s; *p; p++) {
         const char c = sfCh(code, s, p); if (c < 32 || c >= 127) continue;
@@ -714,7 +714,11 @@ void sfBig(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code,
             for (int q = 0; q <= g.w; q++) {
                 const bool on = q < g.w && (b[r * rb + q / 8] & (0x80 >> (q & 7)));
                 if (on && run < 0) run = q;
-                if (!on && run >= 0) { t.fillRect(x + (g.xo + run) * k, y + (g.yo + r) * k, (q - run) * k, k, col); run = -1; }
+                if (!on && run >= 0) {
+                    int a = x + (g.xo + run) * k, b = x + (g.xo + q) * k; if (a < cl) a = cl; if (b > cr) b = cr;
+                    if (b > a) t.fillRect(a, y + (g.yo + r) * k, b - a, k, col);
+                    run = -1;
+                }
             }
         }
         x += g.adv * k;
@@ -722,15 +726,18 @@ void sfBig(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code,
 }
 // The biggest a word can be in a box: the size and blow-up that fill it most.
 // Drawn at once, with a black outline and a drop: call it after the tape.
-int sfHuge(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int maxH, uint16_t col, uint16_t drop) {
+bool sfPick(uint8_t face, const char* s, int maxW, int maxH, uint8_t& bc, int& bk) {
     const ShowFonts::Face& f = ShowFonts::FACES[face];
-    int bestA = 0; uint8_t bc = 0; int bk = 1;
+    int bestA = 0; bc = 0; bk = 1;
     for (uint8_t i = 0; i < f.n; i++) for (int k = 1; k <= 8; k++) {
         const uint8_t code = (uint8_t)(16 + face * 8 + i);
         const int w = sfW(s, code) * k, h = sfCap(code) * k;
         if (w <= maxW && h <= maxH && w * h > bestA) { bestA = w * h; bc = code; bk = k; }
     }
-    if (!bestA) return 0;
+    return bestA > 0;
+}
+int sfHuge(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int maxH, uint16_t col, uint16_t drop) {
+    uint8_t bc; int bk; if (!sfPick(face, s, maxW, maxH, bc, bk)) return 0;
     const int w = sfW(s, bc) * bk, x = cx - w / 2, o = bk / 2 + 1;
     sfBig(t, x + o + 2, y + o + 2, s, drop, bc, bk);
     for (int dy = -o; dy <= o; dy += o) for (int dx = -o; dx <= o; dx += o) if (dx || dy) sfBig(t, x + dx, y + dy, s, C_BLACK, bc, bk);
@@ -1403,6 +1410,21 @@ void shearBand(TFT_eSPI& t, int x, int y, int w, int h, int lean, int r0, int r1
 // The story box with a guest in it: the live picture (the device's own icon,
 // its signal rippling out), the slug, LIVE, the TAP corner, and the dots for
 // where we are in tonight's stories.
+// A detection's picture, sized so all of it stays inside radius r and
+// centred on what it draws. Each icon's reach at size 40, measured in the
+// emulator: left, right, up, down.
+void iconIn(TFT_eSPI& t, DetectionType ty, int cx, int cy, int r) {
+    static const uint8_t REACH[21][4] = { {40,40,40,40},
+        {48,44,44,43}, {28,47,49,39}, {56,62,27,26}, {40,57,50,39}, {51,50,50,49}, {38,41,66,51}, {68,68,22,32},
+        {40,43,34,42}, {52,51,32,29}, {38,37,40,39}, {28,31,52,51}, {34,35,29,56}, {24,23,44,43}, {53,53,44,38},
+        {40,48,16,39}, {44,43,48,14}, {48,48,20,21}, {40,40,60,43}, {53,48,46,41}, {30,29,28,43} };
+    const uint8_t* q = REACH[(uint8_t)ty < 21 ? (uint8_t)ty : 0];
+    const float hx = (q[0] + q[1]) / 2.0f, hy = (q[2] + q[3]) / 2.0f;
+    float e = hx > hy ? hx : hy; const float dg = 0.8f * sqrtf(hx * hx + hy * hy); if (dg > e) e = dg;
+    const float k = r / e;
+    int sz = (int)(40 * k); if (sz < 4) sz = 4;
+    Theme::drawTypeIcon(t, ty, cx - (int)((q[1] - q[0]) * k / 2), cy - (int)((q[3] - q[2]) * k / 2), sz);
+}
 void otsGuest(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w, int h, int lean, bool hot, uint8_t no, uint8_t of) {
     const Kind kd = kindOf(g.type);
     const uint16_t ec = hot && ((now / 500) & 1) ? C_RED : kd.c;
@@ -1414,7 +1436,7 @@ void otsGuest(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w, in
     const int cx = x + w / 2 + lean / 2, cy = y + (h - sh) / 2 + 4, ir = (h - sh) / 2 - 8;
     waves(t, cx, cy, now, kd.c, ir, ir + 18);
     t.fillCircle(cx, cy, ir, rgb(10, 12, 30));
-    Theme::drawTypeIcon(t, g.type, cx, cy, ir - 3);
+    iconIn(t, g.type, cx, cy, ir - 3);
     const bool fresh = now - g.lastSeen < 120000u;
     const char* lw = isCamera(g.type) && ((now / 900) & 1) ? "REC" : fresh ? "LIVE" : "FILE";
     const int lx = x + lean + 5, ly = y + 5, lww = tw(t, lw, TS) + 8;
@@ -1423,7 +1445,7 @@ void otsGuest(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w, in
     const int tri = 16 + 10 * TS, rx = x + lean + w - 1;
     coverText(rx - tri, y, tri, tri);
     t.fillTriangle(rx, y, rx - tri, y, rx, y + tri, C_YEL);
-    if ((now / 500) & 1) txt(t, rx - tri + tri / 2 - 1, y + 2, "TAP", C_INK, 1);
+    if ((now / 500) & 1) txt(t, rx - 18, y + 1, "TAP", C_INK, 1);
     // The dots: one for each story tonight, this one lit.
     for (uint8_t i = 0; i < of && i < 6; i++) {
         const int dx = x + 6 + i * (8 + 2 * TS), dy = y + h + 4;
@@ -1450,7 +1472,7 @@ void fullCard(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     t.drawRect(px - 1, py - 1, pw + 2, ph + 2, hc);
     const int icx = px + pw / 2, icy = py + ph / 2, ir = (pw < ph ? pw : ph) / 2 - 6;
     waves(t, icx, icy, now, hc, ir / 2, ir);
-    Theme::drawTypeIcon(t, g.type, icx, icy, ir * 2 / 3);
+    iconIn(t, g.type, icx, icy, ir * 2 / 3);
     // The facts, big.
     const int fx = px + pw + 10, fw = x + w - 8 - fx;
     const BS z = bnFit(g.title, fw, TS > 1 ? BS::LG : BS::MD);
@@ -1486,7 +1508,7 @@ void otsRundown(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, int lean)
         const int r = hh + 5 + i * LH, o = x + leanAt(lean, r + LH / 2, h);
         const bool on = ((now / 900) % n) == i;
         if (on) bar(t, o + 3, y + r - 2, w - 6, LH - 1, C_PANEL);
-        Theme::drawTypeIcon(t, s_guest[i].type, o + 8 + 4 * TS, y + r + 4 * TS - 1, 4 * TS);
+        iconIn(t, s_guest[i].type, o + 8 + 4 * TS, y + r + 4 * TS - 1, 4 * TS);
         char tl[22]; snprintf(tl, sizeof tl, "%.*s", maxC, s_guest[i].title);
         txt(t, o + 14 + 8 * TS, y + r, tl, s_guest[i].hot ? C_RED : on ? C_WHITE : C_TEXT, TS);
     }
@@ -1922,6 +1944,78 @@ void miniSet(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h) {
     const int bx = x + (int)(8 * s), by = y + (int)(30 * s), bw = (int)(monW() * s), bh = (int)(monH() * s);
     t.fillRect(bx, by, bw, bh, rgb(70, 10, 60)); t.drawRect(bx, by, bw, bh, C_PINK);
 }
+// The opener's sky: turning light rays, a star warp, a big globe with two
+// tilted orbits and a satellite on each.
+void openSky(TFT_eSPI& t, uint32_t now, uint32_t e) {
+    t.fillRect(0, 0, W, H, rgb(6, 2, 18));
+    const int ocx = W / 2, ocy = SY(96), R = W + H;
+    const float a0 = now / 2600.0f;
+    for (int i = 0; i < 12; i++) {
+        const float a = a0 + i * 0.5236f, b = a + 0.27f;
+        t.fillTriangle(ocx, ocy, ocx + (int)(cosf(a) * R), ocy + (int)(sinf(a) * R), ocx + (int)(cosf(b) * R), ocy + (int)(sinf(b) * R), (i & 1) ? rgb(44, 8, 70) : rgb(22, 4, 46));
+    }
+    // stars: a hard warp as it opens, then a slow drift
+    const bool warp = e < 1000;
+    for (int i = 0; i < 46; i++) {
+        const uint32_t h = hash32(i * 977u + 3u);
+        const float ang = (h % 6283) / 1000.0f, sp = 0.5f + ((h >> 12) % 100) / 100.0f;
+        const float d = fmodf(now * sp * (warp ? 0.9f : 0.1f) + (h >> 20) % 400, 400.0f) / 400.0f;
+        const float r0 = d * d * W * 0.75f, r1 = r0 + (warp ? 26.0f * K * d + 2 : 2.0f * K * d + 1);
+        t.drawLine(ocx + (int)(cosf(ang) * r0), ocy + (int)(sinf(ang) * r0), ocx + (int)(cosf(ang) * r1), ocy + (int)(sinf(ang) * r1), (h & 1) ? C_WHITE : C_CYAN);
+    }
+    // the orbits: the back half behind the globe, the front half over it
+    const int gr = SY(80);
+    for (int pass = 0; pass < 2; pass++) {
+        for (int j = 0; j < 2; j++) {
+            const float tilt = j ? 0.38f : -0.30f, ct = cosf(tilt), st = sinf(tilt);
+            const float rx = gr * 1.55f, ry = gr * 0.34f;
+            for (int q = 0; q < 120; q++) {
+                const float th = q * 0.05236f, sx = cosf(th) * rx, sy = sinf(th) * ry;
+                if ((sinf(th) > 0) != (pass == 1)) continue;
+                t.drawPixel(ocx + (int)(sx * ct - sy * st), ocy + (int)(sx * st + sy * ct), pass ? (j ? C_PINK : C_CYAN) : rgb(70, 30, 90));
+            }
+            const float th = now / (j ? 900.0f : 1300.0f) + j * 3.14f;
+            if ((sinf(th) > 0) == (pass == 1)) {
+                const float sx = cosf(th) * rx, sy = sinf(th) * ry;
+                const int px = ocx + (int)(sx * ct - sy * st), py = ocy + (int)(sx * st + sy * ct);
+                t.fillCircle(px, py, 1 + TS, C_WHITE); t.drawFastHLine(px - 3 * TS, py, 6 * TS + 1, j ? C_PINK : C_CYAN);
+            }
+        }
+        if (pass == 0) dotGlobe(t, ocx, ocy, gr, now, rgb(60, 200, 230), rgb(24, 90, 110));
+    }
+}
+// The show's name in thick 3D block letters: each slams down in turn and
+// bounces, then a shine runs across. Drawn over the tape, so it stays crisp.
+void logo3D(TFT_eSPI& t, const char* s, int cx, int y, int maxW, int maxH, uint32_t e) {
+    uint8_t code; int k; if (!sfPick(F_SHOUT, s, maxW - 10 * TS, maxH, code, k)) return;
+    const int w = sfW(s, code) * k, x0 = cx - w / 2, dep = 2 + 2 * k > 12 ? 12 : 2 + 2 * k;
+    const int n = (int)strlen(s), land = 160 + n * 80 + 260;
+    char pre[24], one[2] = { 0, 0 };
+    for (int i = 0; i < n && i < 23; i++) {
+        if (s[i] == ' ') continue;
+        const uint32_t ti = 160 + i * 80; if (e < ti) continue;
+        memcpy(pre, s, i); pre[i] = 0;
+        const int xi = x0 + (i ? sfW(pre, code) * k : 0);
+        const float f = prog(e, ti, ti + 240);
+        int yy = y - (int)((1 - out3(f)) * (y + maxH + dep));
+        if (e > ti + 240 && e < ti + 420) yy += (int)(sinf((e - ti - 240) / 180.0f * 3.14159f) * 2 * k);
+        one[0] = s[i];
+        for (int d = dep; d >= 1; d--) sfBig(t, xi + d, yy + d, one, mix565(rgb(150, 0, 100), rgb(36, 0, 50), d / (float)dep), code, k);
+        sfBig(t, xi - 1, yy, one, C_BLACK, code, k); sfBig(t, xi, yy - 1, one, C_BLACK, code, k);
+        sfBig(t, xi, yy, one, C_PINK, code, k);
+        sfBig(t, xi, yy, one, rgb(255, 170, 215), code, k, -30000, 30000);   // the lit top edge
+        sfBig(t, xi, yy + k, one, C_PINK, code, k);
+    }
+    // the shine: a white band sweeping across, every few seconds
+    if (e > (uint32_t)land) {
+        const uint32_t ph = (e - land) % 2400;
+        if (ph < 700) {
+            const int bw = 10 * k, sx = x0 - bw + (int)((w + 2 * bw) * (ph / 700.0f));
+            sfBig(t, x0, y, s, C_WHITE, code, k, sx, sx + bw);
+            sfBig(t, x0, y, s, rgb(255, 210, 240), code, k, sx - bw / 2, sx);
+        }
+    }
+}
 void segOpen(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     constexpr uint32_t HEADS = 2600, LOGO = 6000;
     const BS hz = TS > 1 ? BS::MD : BS::SM;
@@ -1940,7 +2034,7 @@ void segOpen(TFT_eSPI& t, uint32_t now, uint32_t segT) {
             const int tx = x + SX(22), ty0 = y + SY(4), twd = SX(52), th = ph - SY(8);
             bar(t, tx, ty0, twd, th, rgb(10, 13, 30)); t.drawRect(tx, ty0, twd, th, hc[i]);
             waves(t, tx + twd / 2, ty0 + th / 2, now + i * 300, hc[i], th / 3, th / 2 + 6);
-            Theme::drawTypeIcon(t, ty[i], tx + twd / 2, ty0 + th / 2, th / 3);
+            iconIn(t, ty[i], tx + twd / 2, ty0 + th / 2, th / 3);
             const int hx = tx + twd + SX(10), room = x + W - SX(14) - hx;
             const BS z = bnW(hl[i], hz) <= room ? hz : BS::SM;
             if (bnW(hl[i], z) <= room) bng(t, hx, y + (ph - bnH(z)) / 2, hl[i], C_WHITE, z);
@@ -1951,19 +2045,11 @@ void segOpen(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     }
     if (segT < LOGO) {
         const uint32_t e = segT - HEADS;
-        ribs(t, 0, H, PAL_DARK, now);
-        dotGlobe(t, W / 2, SY(100), SY(72), now, rgb(60, 200, 230), rgb(24, 90, 110));
+        openSky(t, now, e);
         const float shrink = ease(prog(e, 2800, 3400));
         if (shrink < 0.5f) {
-            const char* logo = showTitle();
-            const int lw = bnW(logo, BS::LG), lx = W / 2 - lw / 2, ly = SY(66);
-            const int rx = (int)(prog(e, 200, 700) * (W + 40));
-            if (rx > 0) {
-                bar(t, lx - 10, ly - 6, lw + 20, bnH(BS::LG) + 12, C_INK);
-                bng(t, lx, ly, logo, C_PINK, BS::LG, 0, rx);
-                if (rx < W + 40) for (int j = 0; j < 8; j++) t.drawFastVLine(rx - j * 4, ly - 14, bnH(BS::LG) + 28, mix565(C_WHITE, rgb(5, 4, 14), j / 8.0f));
-            }
-            if (e > 900) txtC(t, W / 2, SY(124), "LIVE FROM YOUR POCKET", C_CYAN, TS);
+            // The logo itself goes on over the tape, in 3D (see logo3D).
+            if (e > 1100) plainC(t, F_SHOUT, W / 2, SY(116), "LIVE FROM YOUR POCKET", W - SX(30), 16, C_CYAN);
             if (e > 1200) {
                 char tm[24] = "11:04", ss[6];
                 if (Clock::trusted()) Clock::formatTime(tm, sizeof tm, !Settings::clock24Hour(), nullptr);
@@ -2123,7 +2209,7 @@ void segGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         shearPanel(t, fx, fy, fw, fh, (int)(lean * (1 - push)), kd.pal, kd.c, now);
         const int cx = fx + fw / 2, cy = fy + fh / 2, ir = (fh < fw ? fh : fw) / 4;
         waves(t, cx, cy, now, kd.c, ir, ir + 18);
-        Theme::drawTypeIcon(t, g.type, cx, cy, ir);
+        iconIn(t, g.type, cx, cy, ir);
     } else {
         fullCard(t, g, now, false, 0, 0, W, H - STRIP_H);
         if (l) { char buf[110]; fillLine(l->s, &g, buf, sizeof buf); for (char* p = buf; *p; p++) if (*p == '|') *p = ' ';
@@ -2182,7 +2268,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         if ((segT / 200) & 1) { sideArcs(t, spx + 9 * TS, spy, 6 * TS, C_WHITE); sideArcs(t, spx + 9 * TS, spy, 10 * TS, C_WHITE); }
         const int icx = cx0 + cw / 4 + SX(4), icy = cy0 + hh + (ch - hh - SY(38)) / 2, ir = SY(40);
         waves(t, icx, icy, now, kd.c, ir, ir + SY(16));
-        t.fillCircle(icx, icy, ir, rgb(10, 12, 30)); Theme::drawTypeIcon(t, g.type, icx, icy, ir - 4);
+        t.fillCircle(icx, icy, ir, rgb(10, 12, 30)); iconIn(t, g.type, icx, icy, ir - 4);
         const int fx = cx0 + cw / 2 - SX(6), fw = cx0 + cw - SX(8) - fx, fcx = fx + fw / 2;
         int fy = cy0 + hh + SY(10);
         fy += textBlock(t, F_BLOCK, fcx, fy, g.title, fw, 26, C_WHITE, 2) + SY(8);
@@ -2302,7 +2388,7 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         drawBg(t, Settings::Background::TERMINAL, eng, now, 0, H - STRIP_H);
         const int cx = W / 2, cy = (H - STRIP_H) / 2, r = SY(34);
         waves(t, cx, cy, now, kc, r, r + SY(30));
-        t.fillCircle(cx, cy, r, rgb(10, 12, 30)); Theme::drawTypeIcon(t, icon, cx, cy, r - 4);
+        t.fillCircle(cx, cy, r, rgb(10, 12, 30)); iconIn(t, icon, cx, cy, r - 4);
         const int fb = H - STRIP_H - 8 * TS - 10;
         bar(t, 0, fb, W, 8 * TS + 10, C_INK);
         bar(t, 0, fb, tw(t, "FILE FOOTAGE", TS) + 12, 8 * TS + 10, C_YEL); txt(t, 6, fb + 5, "FILE FOOTAGE", C_INK, TS);
@@ -2334,7 +2420,7 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
             const int dx = -SX(50) + (int)((W + SX(100)) * k), dy = SY(40) + (int)(sinf(now / 150.0f) * 4);
             t.fillEllipse(dx, dy + SY(26), SX(26), SY(8), rgb(20, 24, 40));
             waves(t, dx, dy, now, kc, SY(14), SY(30));
-            Theme::drawTypeIcon(t, icon, dx, dy, SY(16));
+            iconIn(t, icon, dx, dy, SY(16));
             captionWide(t, "STATIC", C_CYAN, "SORRY, SQUACHY. IT'S BACK.");
         } else {
             char role[40]; snprintf(role, sizeof role, "FIELD REPORTER * %s", pl.name);
@@ -2427,7 +2513,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         const int rh = (bot - top) / 4, bx = SX(130), bwMax = W - bx - SX(40);
         for (int i = 0; i < 4; i++) {
             const int y = top + i * rh; const float k = out3(prog(tt, 200 + i * 350, 700 + i * 350));
-            Theme::drawTypeIcon(t, rows[i].ty, SX(24), y + rh / 2, rh / 2 - 3);
+            iconIn(t, rows[i].ty, SX(24), y + rh / 2, rh / 2 - 3);
             txt(t, SX(44), y + rh / 2 - 4 * TS, rows[i].name, C_WHITE, TS);
             const int bw = (int)(bwMax * rows[i].v / mx * k);
             bar(t, bx, y + rh / 2 - SY(7), bw > 2 ? bw : 2, SY(14), rows[i].c);
@@ -3485,7 +3571,17 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     }
 #if defined(SQW_AD_LAB)
     { static const char* wt = getenv("SQUACHSIM_WIPETEST"); if (wt) wipe(t, atof(wt)); }   // the emulator's look at the wipe
+    { static bool done = false; if (!done && getenv("SQUACHSIM_ICONMEASURE")) { done = true;   // every icon's real reach at s = 40
+        for (int ty = 1; ty < 24; ty++) {
+            t.fillRect(0, 0, W, H, 0); Theme::drawTypeIcon(t, (DetectionType)ty, W / 2, H / 2, 40);
+            int x0 = W, x1 = -1, y0 = H, y1 = -1;
+            for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) if (t.readPixel(xx, yy)) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+            printf("ICON %d L%d R%d T%d B%d\n", ty, W / 2 - x0, x1 - W / 2, H / 2 - y0, y1 - H / 2);
+        } } }
 #endif
+    // The opener's 3D logo, clean over the tape.
+    if (it.kind == Seg::OPEN && segT0 >= 2600 && segT0 < 6000 && ease(prog(segT0 - 2600, 2800, 3400)) < 0.5f)
+        logo3D(t, showTitle(), W / 2, SY(30), W - SX(20), SY(62), segT0 - 2600);
     // BREAKING NEWS, as big as the screen allows, clean over the tape.
     if (it.kind == Seg::BREAKING && segT0 > 1150 && segT0 < 2200) {
         const int top = SY(18), room = H - STRIP_H - SY(36) - top;

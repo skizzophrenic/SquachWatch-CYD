@@ -32,7 +32,7 @@ void segPrev(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     drawBg(t, Settings::Background::STARFIELD, eng, now, 0, H);
     const int cx = W / 2, cy = H / 2 - SY(6), r = SY(40);
     waves(t, cx, cy, now, C_WHITE, r, r + SY(40));
-    t.fillCircle(cx, cy, r, rgb(20, 20, 20)); Theme::drawTypeIcon(t, (DetectionType)ty, cx, cy, r - 4);
+    t.fillCircle(cx, cy, r, rgb(20, 20, 20)); iconIn(t, (DetectionType)ty, cx, cy, r - 4);
     s_greyX0 = 0; s_greyX1 = W;            // the clip is in black and white
     const int hh = 8 * (TS + 1) + 8;
     bar(t, 0, 0, W, hh, C_INK);
@@ -55,7 +55,7 @@ void scorePanel(TFT_eSPI& t, uint32_t now, uint32_t e, int x, int y, int w, int 
     const int rh = (h - hh - 8 * TS - 12) / 3;
     for (int i = 0; i < 3; i++) {
         const int ry = y + hh + 8 * TS + 10 + i * rh;
-        Theme::drawTypeIcon(t, TY[i], x + lean / 3 + SX(18), ry + rh / 2, rh / 2 - 2);
+        iconIn(t, TY[i], x + lean / 3 + SX(18), ry + rh / 2, rh / 2 - 2);
         char a[6], b[6]; snprintf(a, sizeof a, "%d", p[i]); snprintf(b, sizeof b, "%d", e > 300u + i * 350u ? s_tonight[i] : 0);
         txtC(t, c1, ry + rh / 2 - 4 * (TS + 1), a, C_MUTE, TS + 1);
         txtC(t, c2, ry + rh / 2 - 4 * (TS + 1), b, s_tonight[i] > p[i] ? C_GRN : C_PINK, TS + 1);
@@ -98,7 +98,7 @@ void segCast(TFT_eSPI& t, uint32_t now, uint32_t segT) {
         const int r = std::min(ch / 2 - SY(10), cw / 5);
         clipOn(t, x, y, cw, ch);
         waves(t, x + SX(6) + r, y + ch / 2, now + i * 300, kd.c, r - 2, r + SY(6));
-        Theme::drawTypeIcon(t, ty, x + SX(6) + r, y + ch / 2, r - 2);
+        iconIn(t, ty, x + SX(6) + r, y + ch / 2, r - 2);
         clipOff(t);
         char up[20]; snprintf(up, sizeof up, "%s", nm); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
         const int tx = x + SX(12) + 2 * r, room = x + cw - 4 - tx;
@@ -191,7 +191,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
             cell(t, x + SX(12), y, W - SX(24), rh - 4, i == 0 ? C_PINK : C_CYAN, i == 0);
             char r[4]; snprintf(r, sizeof r, "%d", i + 1);
             txt(t, x + SX(22), y + (rh - 4 - 8 * (TS + 1)) / 2, r, i == 0 ? C_INK : C_YEL, TS + 1);
-            Theme::drawTypeIcon(t, (DetectionType)tp.type, x + SX(52), y + (rh - 4) / 2, (rh - 4) / 2 - 2);
+            iconIn(t, (DetectionType)tp.type, x + SX(52), y + (rh - 4) / 2, (rh - 4) / 2 - 2);
             txt(t, x + SX(72), y + (rh - 4 - 8 * TS) / 2, tp.title, i == 0 ? C_INK : C_WHITE, TS);
         }
         return;
@@ -203,7 +203,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         const int cx = SX(96);
         t.fillRect(cx - SX(40), SY(150), SX(80), SY(14), rgb(161, 98, 7)); t.fillRect(cx - SX(26), SY(134), SX(52), SY(18), rgb(202, 138, 4)); t.fillRect(cx - SX(10), SY(118), SX(20), SY(18), rgb(234, 179, 8));
         t.fillTriangle(cx - SX(44), SY(46), cx + SX(44), SY(46), cx, SY(118), C_YEL); t.fillRect(cx - SX(44), SY(46), SX(88), SY(30), C_YEL);
-        Theme::drawTypeIcon(t, (DetectionType)tp.type, cx, SY(66), SY(18));
+        iconIn(t, (DetectionType)tp.type, cx, SY(66), SY(18));
         bngC(t, W / 2, SY(4), "CATCH OF THE WEEK", C_YEL, big);
         squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.65f, true, VP::CHEER);
         bar(t, SX(10), SY(176), SX(180), 8 * (TS + 1) + 8, C_INK); txt(t, SX(16), SY(176) + 4, tp.title, C_PINK, TS + 1);
@@ -222,7 +222,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     const int rh = (h - hh - 8) / 3;
     for (int i = 0; i < 3; i++) {
         const int ry = y + hh + 6 + i * rh;
-        Theme::drawTypeIcon(t, TY[i], x + lean / 3 + SX(18), ry + rh / 2, rh / 2 - 2);
+        iconIn(t, TY[i], x + lean / 3 + SX(18), ry + rh / 2, rh / 2 - 2);
         char s1[8], s2[8]; snprintf(s1, sizeof s1, "%u", b[i]); snprintf(s2, sizeof s2, "%u", a[i]);
         txt(t, x + lean / 3 + SX(40), ry + rh / 2 - 4 * (TS + 1), s1, C_MUTE, TS + 1);
         const bool up = a[i] > b[i]; txt(t, x + lean / 3 + SX(72), ry + rh / 2 - 4 * (TS + 1), up ? "+" : a[i] < b[i] ? "-" : "=", up ? C_RED : C_GRN, TS + 1);

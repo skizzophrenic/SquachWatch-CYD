@@ -987,21 +987,31 @@ static const int D_FZ_FLAT[16] ={410,610, 1650,610, 1855,800, 1855,1300, 1815,13
 // Everything on the face. glow: brighter screen with light coming off it.
 static void d_fzface(TFT_eSPI& t,const d_FZ& f,bool glow,bool bold){
     int s=f.s;
-    d_fzpoly(t,f,s>=14?D_FZ_LCD:D_FZ_LCDS,8,glow?D_FZGLOW:D_FZLCD);
+    // The LCD runs SquachWare: a vaporwave sunset over a neon grid.
+    const uint16_t SW_BG=ICO_RGB(30,0,52), SW_PINK=ICO_RGB(255,45,120), SW_GOLD=ICO_RGB(255,200,90),
+                   SW_CYAN=ICO_RGB(0,255,245), SW_PURP=ICO_RGB(180,0,255);
+    d_fzpoly(t,f,s>=14?D_FZ_LCD:D_FZ_LCDS,8,glow?ICO_RGB(70,10,100):SW_BG);
     if(s>=14) d_fzedge(t,f,D_FZ_LCD,8,D_FZT);                                // thin bezel
-    // the LCD's dark-orange line art: status bar, then the dolphin
-    if(s>=14){
-        d_fzline(t,f,590,712,1150,712,D_FZMARK);
-        d_fzdisc(t,f,660,880,s>=20?2:1,D_FZMARK);                           // eye
-        if(s>=20){
-            d_fzline(t,f,1070,690,1150,690,D_FZMARK); d_fzline(t,f,1070,735,1150,735,D_FZMARK);
-            d_fzline(t,f,590,960,600,860,D_FZMARK); d_fzline(t,f,600,860,700,790,D_FZMARK);
-            d_fzline(t,f,700,790,820,790,D_FZMARK); d_fzline(t,f,820,790,880,850,D_FZMARK);
-            d_fzline(t,f,740,960,880,850,D_FZMARK); d_fzline(t,f,760,960,890,870,D_FZMARK);
-            d_fzline(t,f,940,860,1060,860,D_FZMARK);                          // the caption
+    int lx0,ly0,lx1,ly1; d_fzpt(f,575,668,lx0,ly0); d_fzpt(f,s>=14?1165:1055,990,lx1,ly1);
+    const int lw=lx1-lx0, lh=ly1-ly0;
+    if(lw>=6 && lh>=4){
+        const int hz=ly0+lh*58/100, cxs=lx0+lw/2;
+        // the sun: striped bands, gold at the top to pink at the horizon
+        const int r=lh*42/100>1?lh*42/100:1;
+        for(int y=hz-r;y<hz;y++){
+            const int dy=hz-y; int hw=0; while((hw+1)*(hw+1)+dy*dy<=r*r) hw++;
+            const bool gap=lh>=20 && y>hz-r*55/100 && ((hz-y)%(lh>=40?4:3)==0);
+            if(!gap && hw>0) t.drawFastHLine(cxs-hw,y,2*hw+1,(hz-y)>r/2?SW_GOLD:SW_PINK);
         }
-    } else {
-        d_fzline(t,f,600,760,1000,760,D_FZMARK);
+        // the grid: lines that crowd toward the horizon, and spokes from the middle
+        t.drawFastHLine(lx0,hz,lw,SW_CYAN);
+        if(lh>=12){
+            for(int k=1;k<5;k++){ const int y=hz+(ly1-hz)*k*k/16; if(y<ly1) t.drawFastHLine(lx0,y,lw,SW_PURP); }
+            for(int k=-4;k<=4;k++){ const int xb=cxs+k*lw/5; t.drawLine(cxs+k*lw/14,hz,xb,ly1-1,SW_PURP); }
+            t.drawFastHLine(lx0,hz,lw,SW_CYAN);
+        }
+        // the status bar, in SquachWare pink
+        if(lh>=16) t.drawFastHLine(lx0+1,ly0+1,lw/3,SW_PINK);
     }
     if(s>=14) d_fzdisc(t,f,1248,983,1,D_FZLED);
     else if(s>=10){ int x,y; d_fzpt(f,1248,990,x,y); t.drawPixel(x,y,D_FZLED); }
