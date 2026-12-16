@@ -3,7 +3,7 @@
 // the helpers it uses.
 //
 //   catchMonitor  the picture over the anchor's shoulder: a framed monitor
-//                 that pushes in, a radar behind the device, a glint, the
+//                 that pushes in, a radar behind the device, the
 //                 name burned in, and a pill that says TAP FOR THE FILE.
 //   caseFile      the full-screen card: the device on a lit podium, a case
 //                 number, a stamp, the facts in rows, what it is.
@@ -79,10 +79,6 @@ void catchMonitor(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w
     // the device, pushing in slowly over the story
     const int ir = (int)(((w < h - nb) ? w : h - nb) * 0.40f * (1 + 0.12f * drift));
     iconIn(t, g.type, cx, cy, ir);
-    // a glint across the glass every few seconds
-    { const int span = w + 120, gx = (int)((now % 3200) * span / 3200) - 60, gw = (int)(14 * K);
-      for (int r = 0; r < h - nb; r++) { const int o = leanAt(lean, r, h), sx = gx + (h - r) * 30 / h; int a0 = sx < 0 ? 0 : sx, a1 = sx + gw > w ? w : sx + gw;
-        if (a1 > a0) t.drawFastHLine(x + o + a0, y + r, a1 - a0, mix565(mix565(bg, kc, 0.30f * r / h), C_WHITE, 0.20f)); } }
     // the frame, in the kind's colour
     for (int r = 0; r < h; r++) { const int o = leanAt(lean, r, h); t.drawPixel(x + o, y + r, kc); t.drawPixel(x + o + w - 1, y + r, kc); }
     t.drawFastHLine(x + lean, y, w, kc); t.drawFastHLine(x, y + h - 1, w, kc);
