@@ -79,7 +79,8 @@ bool isListen(DetectionType t)  { return t == DetectionType::LISTENER || t == De
 // ---- the rundown -------------------------------------------------------------
 enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT,
                           PREV, GUIDE, CAST, SQUAD, WEEK, TELETHON, COLLECT, CALL, OFFAIR, NYE, BDAY,
-                          BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP };
+                          BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP, BACKROW, SHORT };
+constexpr uint16_t BACKROW_MS = 32000, SHORT_MS = 30000;   // MOVIE NIGHT (ui_signal_riff.h)
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
 constexpr uint8_t RUN_CAP = 32;
 Item     s_run[RUN_CAP];
@@ -555,7 +556,7 @@ uint8_t  s_look = 5;
 // Picture-only effects a segment asks the tape for, this frame: a part of the
 // picture in grey (the infomercial's BEFORE), and the feed breaking into
 // blocks (a field report losing its signal).
-int      s_greyX0 = 0, s_greyX1 = 0;
+int      s_greyX0 = 0, s_greyX1 = 0, s_greyY0 = 0, s_greyY1 = 0;   // Y1 <= Y0: the whole height
 uint32_t s_blocks = 0;
 // RGB332 (RRRGGGBB) tables: a scanline's dimmer copy, a tracking line's
 // lifted one, and the grey a dropped colour signal leaves.
@@ -1347,11 +1348,11 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     };
     if (hitsOther(x, y)) {
         const int cand[6][2] = { { ax - w / 2, top - h - 9 }, { ax + r + 10, mid - h / 2 }, { ax - r - 10 - w, mid - h / 2 },
-                                 { ax - w / 2, 22 }, { 2, 22 }, { W - 2 - w, 22 } };
+                                 { ax - w / 2, s_bubbleTop }, { 2, s_bubbleTop }, { W - 2 - w, s_bubbleTop } };
         for (const auto& c : cand) {
             int cx = c[0], cy = c[1];
             if (cx < 2) cx = 2; if (cx + w > W - 2) cx = W - 2 - w;
-            if (cy < 22) cy = 22; if (cy + h > H - LOW_Y - 2) cy = H - LOW_Y - 2 - h;
+            if (cy < s_bubbleTop) cy = s_bubbleTop; if (cy + h > H - LOW_Y - 2) cy = H - LOW_Y - 2 - h;
             const bool clearOfFace = cx + w <= ax - r || cx >= ax + r || cy + h <= top || cy >= mid + r;
             if (clearOfFace && !hitsOther(cx, cy)) { x = cx; y = cy; break; }
         }
@@ -1826,6 +1827,9 @@ void build(const DetectionEngine& eng, uint32_t now) {
         if (s_collectDone || (ShowMem::adsSeen() && s_loop % 8 == 5)) { add(Seg::COLLECT, 6000); s_collectDone = false; }
         adBreakTaken(now);
     }
+    // MOVIE NIGHT on the back row, every third loop; every other time, a
+    // public service short before the feature.
+    if (s_demo || s_loop % 3 == 2) { if (s_demo || (s_loop / 3) % 2 == 1) add(Seg::SHORT, SHORT_MS); add(Seg::BACKROW, BACKROW_MS); }
     if (pick(ShowMem::S_BAND) != P_OFF) add(Seg::MUSIC, pick(ShowMem::S_BAND) == P_FAV ? 11000 : 7200);
     // The blooper reel, rarely, before we say good night.
     if (s_demo || hash32(s_loop * 53u + 11) % 7 == 0) add(Seg::BLOOPER, 14000);
@@ -3341,6 +3345,7 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 }
 #include "ui_signal_more.h"
 #include "ui_signal_extras.h"
+#include "ui_signal_riff.h"     // MOVIE NIGHT: the back row, and the safety short
 
 // ---- the tape, worked on the pixels ----------------------------------------
 // A glitch now and then: about one every twelve seconds, never two at once.
@@ -3442,7 +3447,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             if (y >= tearY && y < tearY + tearH) sh += tearS;
             if (breakTear && (y / 9) % 3 == 0) sh += 6 + (int)(hash32(now / 30 + y / 9) % 20);
             if (sh) shiftRow(row, w, sh);
-            if (s_greyX1 > s_greyX0) { if (!s_lut) buildLut(); for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
+            if (s_greyX1 > s_greyX0 && (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1))) { if (!s_lut) buildLut(); for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
             if (zoned && s_look < 2) memcpy(s_rowTmp, row, (size_t)w);
             if (s_look >= 2) {
                 // The colour slips off its edges: red trails right, blue leads left.
@@ -3473,6 +3478,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
 uint32_t s_lastTickAt = 0;   // millis() of the show's last frame
 bool     s_resumeSkip = false;   // back from a story's card: on to the next segment
 void uiSignalInit(TFT_eSPI& t) {
+    riffRelease();
     W = t.width(); H = t.height(); sizeUp();
     s_demoT0 = 0;   // set by the first frame
     t.fillRect(0, 0, W, H, Theme::BG);
@@ -3498,6 +3504,7 @@ static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg:
 
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
+    if (s_runN && s_run[s_idx].kind != Seg::BACKROW && s_run[s_idx].kind != Seg::SHORT) riffRelease();
     if (!s_showLast) s_showClock = now;
     else {
         uint32_t dt = now - s_showLast; if (dt > 500) dt = 500;      // a stall is not a fast-forward
@@ -3561,14 +3568,14 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     }
     const Item& it = s_run[s_idx];
     s_tqN = 0; s_tqUsed = 0; s_castN = 0;
-    s_greyX0 = s_greyX1 = 0; s_blocks = 0; s_callW = 0;
+    s_greyX0 = s_greyX1 = s_greyY0 = s_greyY1 = 0; s_blocks = 0; s_callW = 0;
     s_defer = s_look >= 1 && s_fb != nullptr;
     switch (it.kind) {
         case Seg::WEATHER: case Seg::CAST: case Seg::CALL:                  s_face = F_ROUND; break;
         case Seg::MAIL: case Seg::SIGNOFF: case Seg::NYE: case Seg::BDAY:   s_face = F_SCRIPT; break;
         case Seg::MUSIC: case Seg::SQUAD: case Seg::COLLECT:                s_face = F_BLOCK; break;
         case Seg::BLOOPER: case Seg::CATCHNUM: case Seg::ROUNDUP:           s_face = F_SHOUT; break;
-        case Seg::REMOTEHOW:                                                s_face = F_ROUND; break;
+        case Seg::REMOTEHOW: case Seg::BACKROW: case Seg::SHORT:            s_face = F_ROUND; break;
         case Seg::AFTER:                                                    s_face = F_ARCADE; break;
         case Seg::HIJACK: case Seg::OFFAIR: case Seg::IDENT: case Seg::STATIC: s_face = F_ARCADE; break;
         case Seg::WEEK: case Seg::TELETHON: case Seg::BUMPER:               s_face = F_SHOUT; break;
@@ -3607,6 +3614,8 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::KNOW:     segKnow(t, eng, vnow, segT); break;
         case Seg::AFTER:    segAfterHours(t, eng, vnow, segT); break;
         case Seg::REMOTEHOW: segRemoteHow(t, eng, vnow, segT); break;
+        case Seg::BACKROW:  segBackRow(t, eng, vnow, segT); break;
+        case Seg::SHORT:    segShort(t, eng, vnow, segT); break;
     }
     if (s_rare == RA_1957) { s_greyX0 = 0; s_greyX1 = W; }        // the lost episode is in black and white
     const int dy = tape(t, now, segT0, decking);
