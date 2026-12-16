@@ -147,11 +147,11 @@ void segAfterHours(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32
 void pickKnow() {
     s_knowDev = -1; s_knowTonight = false;
     if (!DeviceInfo::kDeviceCount) return;
-    for (uint8_t g = 0; g < s_guestN && s_knowDev < 0; g++) {
-        uint8_t n = 0; for (uint8_t i = 0; i < DeviceInfo::kDeviceCount; i++) if (DeviceInfo::kDevices[i].type == s_guest[g].type) n++;
-        if (!n) continue;
-        uint8_t want = (uint8_t)(hash32(s_loop * 29u + g) % n);
-        for (uint8_t i = 0; i < DeviceInfo::kDeviceCount; i++) if (DeviceInfo::kDevices[i].type == s_guest[g].type && want-- == 0) { s_knowDev = i; s_knowTonight = true; break; }
+    // One of tonight's own catches, by its own page: SEEN TONIGHT only when it was.
+    for (uint8_t k = 0; k < s_guestN && s_knowDev < 0; k++) {
+        const uint8_t g = (uint8_t)((k + s_loop) % s_guestN);
+        const DeviceInfo::Device* d = deviceFor(s_guest[g]);
+        if (d) { s_knowDev = (int16_t)(d - DeviceInfo::kDevices); s_knowTonight = true; }
     }
     if (s_knowDev < 0) s_knowDev = (int16_t)(hash32(s_loop * 31u + 3) % DeviceInfo::kDeviceCount);
 }
@@ -181,7 +181,7 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         // The device: its icon, big, its name under it; the facts beside it.
         const int iw = SX(116), icx = SX(8) + iw / 2, icy = bh + SY(56);
         bar(t, SX(8), bh + SY(10), iw, SY(132), rgb(6, 16, 36)); t.drawRect(SX(8), bh + SY(10), iw, SY(132), kindOf(d->type).c);
-        iconIn(t, d->type, icx, icy, SY(60));
+        iconFor(t, d->type, d->title, icx, icy, SY(60));
         textBlock(t, F_BLOCK, icx, bh + SY(102), d->title, iw - SX(8), 13, C_WHITE, 2);
         if (s_knowTonight) plainC(t, F_ARCADE, icx, bh + SY(128), "SEEN TONIGHT", iw - 6, TS > 1 ? 11 : 8, C_GRN);
         const int tx = SX(132), twd = W - tx - SX(8);
@@ -195,7 +195,7 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         // The host, with the moral of the story.
         const int hx = SX(96), base = H - STRIP_H + SY(12);
         squachy(t, castHost(), hx, base, now, 2.0f, true, segT < 12500 ? VP::POINT : VP::NONE);
-        iconIn(t, d->type, W - SX(60), bh + SY(54), SY(52));
+        iconFor(t, d->type, d->title, W - SX(60), bh + SY(54), SY(52));
         plainC(t, F_BLOCK, W - SX(60), bh + SY(90), d->title, SX(110), 11, C_WHITE);
         char moral[80];
         if (segT < 12500) snprintf(moral, sizeof moral, s_knowTonight ? "YOU PASSED ONE|OF THESE TONIGHT.|HI, NEIGHBOR." : "SEE ONE OF THESE?|NOW YOU KNOW|WHAT IT IS.");

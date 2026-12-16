@@ -460,6 +460,14 @@ namespace Theme {
     // erases nothing, so the caller owns the background.
     void drawTypeIcon(TFT_eSPI& t, DetectionType type, int cx, int cy, int s);
 
+    // A hacker gadget that is not a Flipper (all of HACKER draws as one in
+    // drawTypeIcon): gadgetOf() reads its title, 0 for none of these.
+    uint8_t gadgetOf(const char* title);
+    void drawGadgetIcon(TFT_eSPI& t, uint8_t gadget, int cx, int cy, int s);
+    // A catch's own picture: its gadget when it is one, else its type's icon.
+    uint8_t gadgetOf(const Detection& d);
+    void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s);
+
     // Animated pulsing border (call once per frame from a ui tick).
     void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
                            uint8_t thick = 4);
