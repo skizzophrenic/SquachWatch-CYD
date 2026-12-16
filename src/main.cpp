@@ -14066,9 +14066,9 @@ void loop() {
                     }
                     if (d) { uiAlertSetRedacted(false); enterAlert(*d); }
                 } else {
-                    // Anywhere else: skip to the next segment.
+                    // Anywhere else: the remote comes up. Its NEXT skips.
                     lastTouch = now;
-                    uiSignalSkip(now);
+                    uiSignalOpenRemote(now);
                 }
             }
             break;

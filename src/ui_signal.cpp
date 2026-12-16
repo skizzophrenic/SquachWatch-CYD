@@ -1158,6 +1158,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
         }
         if (s_heldBreaks && o < sizeof reel - 48) o += snprintf(reel + o, sizeof reel - o, "# +%u MORE CATCHES. WE CAN'T COVER THEM ALL.  ", (unsigned)s_heldBreaks);
         if ((s_loop & 3) == 1 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# HOLD THE SCREEN TO LEAVE THE SHOW  ");
+        else if ((s_loop & 3) == 3 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# TAP ANYWHERE FOR THE REMOTE  ");
     }
     // The label chip, and its flip: a line rolling down through it.
     const char* lab = alertLabel ? alertLabel : SECTS[cur].label;
@@ -1282,6 +1283,7 @@ inline int headMidY(const Spk& k)  { return k.baseY - (int)(50 * k.sc * K); }
 inline int headR(const Spk& k)     { const int r = (int)(21 * k.sc * K); return r < 4 ? 4 : r; }
 // A speech bubble for `k`, over his head when there is room, else beside him.
 int s_bubbleMaxR = 0;   // when set, a bubble stays left of this x
+int s_bubbleTop = 22;   // a bubble's top stays at or below this y (a title above)
 void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     char buf[80]; snprintf(buf, sizeof buf, "%s", lines);
     const char* ln[3]; int n = 0; ln[n++] = buf;
@@ -1306,9 +1308,9 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
         if (avoidX && x < avoidX + 2) x = avoidX + 2;
         if (x + w > W - 2) x = W - 2 - w;
         if (x < 2) x = 2;
-        bool over = y >= 22 && !(avoidX && ax < avoidX);
+        bool over = y >= s_bubbleTop && !(avoidX && ax < avoidX);
         if (!over) {
-            y = mid - h / 2; if (y < 22) y = 22; if (y + h > H - LOW_Y - 2) y = H - LOW_Y - 2 - h;
+            y = mid - h / 2; if (y < s_bubbleTop) y = s_bubbleTop; if (y + h > H - LOW_Y - 2) y = H - LOW_Y - 2 - h;
             x = ax + r + 10;
             if (avoidX && x < avoidX + 2) x = avoidX + 2;
             if (x + w > W - 2) x = ax - r - 10 - w;
@@ -1317,7 +1319,7 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
         if (s_bubbleMaxR && x + w > s_bubbleMaxR) {
             // No room beside him: sit it above his head, inside the space we have.
             x = s_bubbleMaxR - w; if (x < 2) x = 2;
-            y = top - h - 9; if (y < 22) y = 22;
+            y = top - h - 9; if (y < s_bubbleTop) y = s_bubbleTop;
         }
     };
     // On the 2.8in the words were too small to read from across a desk: they
@@ -1326,7 +1328,7 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     uint8_t ts = TS;
     if (!s_bubbleMaxR) {
         place(TS + 1);
-        const bool onScreen = x >= 2 && x + w <= W - 2 && y >= 22 && y + h <= H - LOW_Y - 2;
+        const bool onScreen = x >= 2 && x + w <= W - 2 && y >= s_bubbleTop && y + h <= H - LOW_Y - 2;
         const bool clearOfFace = x + w <= ax - r || x >= ax + r || y + h <= top || y >= mid + r;
         const bool clearOfWall = !avoidX || x >= avoidX + 2;
         const bool inRoom = !s_bubbleMaxR || x + w <= s_bubbleMaxR;
@@ -2251,7 +2253,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     const Guest& g = s_guest[s_run[s_idx].arg];
     const Kind kd = kindOf(g.type);
     constexpr uint32_t CARD = 2200, ANCHOR = 4800, TODO = 9000, END = 11000;
-    char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # TAP THE STORY FOR WHAT IT IS  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
+    char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # TAP THE STORY FOR MORE INFO  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
     if (segT < CARD) {
         ribs(t, 0, H - STRIP_H, deskPal(), now);
         host(t, now, 0, 7, false, VP::NONE);
@@ -2297,7 +2299,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         char fl[32]; snprintf(fl, sizeof fl, "%luM * %d PLACE%s", (unsigned long)((g.lastSeen - g.firstSeen) / 60000u), g.stops ? g.stops : 1, g.stops > 1 ? "S" : "");
         plainC(t, F_NEWS, fcx, fy, fl, fw, 16, C_YEL);
         bar(t, cx0, cy0 + ch - SY(34), cw, SY(34), C_YEL);
-        plainC(t, F_BLOCK, W / 2, cy0 + ch - SY(27), "TAP FOR WHAT IT IS", cw - SX(12), 18, C_INK);
+        plainC(t, F_BLOCK, W / 2, cy0 + ch - SY(27), "TAP FOR MORE INFO", cw - SX(12), 18, C_INK);
         tapArea(cx0, cy0, cw, ch);
         strip(t, eng, now, "ALERT", crawl, C_RED);
         return;
@@ -3702,7 +3704,13 @@ void uiSignalSkip(uint32_t now) {
 }
 bool uiSignalTap(int x, int y, uint32_t now) {
     flipTap(x, y);
-    if (s_remote) { s_remoteAt = now; if (remoteTap(x, y, now)) s_remote = false; return true; }
+    if (s_remote) {
+        s_remoteAt = now;
+        const int r = remoteTap(x, y, now);
+        if (r) s_remote = false;
+        if (r == 2) uiSignalSkip(now);
+        return true;
+    }
     if (s_tvW && x >= s_tvX && x < s_tvX + s_tvW && y >= s_tvY && y < s_tvY + s_tvH) { s_remote = true; s_remoteAt = now; return true; }
     // The call-in line, from the desk.
     if (s_run[s_idx].kind == Seg::DESK && s_callW && x >= s_callX && x < s_callX + s_callW && y >= s_callY && y < s_callY + s_callH && s_runN < RUN_CAP) {
@@ -3713,6 +3721,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     }
     return false;
 }
+void uiSignalOpenRemote(uint32_t now) { s_remote = true; s_remoteAt = now; }
 bool uiSignalSleepDue() { const bool d = s_sleepDue; s_sleepDue = false; return d; }
 
 #if defined(SQW_AD_LAB)

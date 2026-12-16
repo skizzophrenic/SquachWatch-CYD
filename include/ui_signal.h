@@ -25,7 +25,7 @@ void uiSignalBreaking(const Detection& d, uint32_t now);
 // (the show keeps copies; the log moves under it). nullptr when nobody is on.
 const uint8_t* uiSignalStoryMac();
 // Taps. The monitor opens the card; MODE (the chip on the strip) leaves;
-// the host skips to the next segment.
+// anywhere else opens the remote, whose NEXT skips to the next segment.
 bool uiSignalHitMonitor(int x, int y);
 bool uiSignalHitMode(int x, int y, int screenW, int screenH);
 void uiSignalSkip(uint32_t now);
@@ -49,6 +49,8 @@ void uiSignalSetDemo(bool on);
 // the strip, and the remote's own buttons while it is up) and the CALL
 // button on the desk. True when the tap was the show's.
 bool uiSignalTap(int x, int y, uint32_t now);
+// A tap that was nobody's: the remote comes up.
+void uiSignalOpenRemote(uint32_t now);
 // The sleep timer ran out and the show has signed off: true once.
 bool uiSignalSleepDue();
 // The emulator's films: force the slot, the holiday and the rare event

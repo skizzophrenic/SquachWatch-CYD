@@ -419,9 +419,12 @@ void segBirthday(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 // ---- the remote -----------------------------------------------------------------------------------
 static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON SCENE", "NUMBERS", "COMMERCIALS", "THE BAND" };
 // The cells, in screen space: six segments in two columns, then SOUND,
-// SLEEP, SPEED and DONE across the bottom. Every one is thumb-sized.
+// SLEEP, SPEED and DONE across the bottom, and NEXT up in the header's
+// right end. Every one is thumb-sized.
+constexpr int REMOTE_NEXT = ShowMem::S_N + 4;
 void remoteCell(int i, int& x, int& y, int& w, int& h) {
     const int top = SY(52), rh = SY(37);
+    if (i == REMOTE_NEXT) { w = SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
     if (i < ShowMem::S_N) { w = (W - SX(24)) / 2; h = rh - SY(5); x = SX(8) + (i & 1) * (w + SX(8)); y = top + (i >> 1) * rh; }
     else { w = (W - SX(16) - 3 * SX(6)) / 4; h = SY(48); x = SX(8) + (i - ShowMem::S_N) * (w + SX(6)); y = top + 3 * rh + SY(4); }
 }
@@ -461,10 +464,22 @@ void drawRemote(TFT_eSPI& t) {
     const uint8_t tc = sf(F_SHOUT, 20);
     sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, "HTP REMOTE", rgb(120, 0, 70), tc, 0, W);
     sfNow(t, SX(12), (hh - sfCap(tc)) / 2, "HTP REMOTE", C_WHITE, tc, 0, W);
+    // NEXT, at the header's right end: the channel button, the skip.
+    int nx, ny, nw, nh; remoteCell(REMOTE_NEXT, nx, ny, nw, nh);
+    remoteKey(t, nx, ny, nw, nh, C_PINK, true);
+    {   const int fh = nh - 3, cy = ny + fh / 2, s = SY(7), ix = nx + SX(14);
+        t.fillTriangle(ix - s, cy - s, ix - s, cy + s, ix, cy, C_WHITE);
+        t.fillTriangle(ix, cy - s, ix, cy + s, ix + s, cy, C_WHITE);
+        t.fillRect(ix + s, cy - s, SX(3), 2 * s + 1, C_WHITE);
+        const uint8_t xc = sf(F_SHOUT, 14);
+        sfNow(t, ix + s + SX(9), cy - sfCap(xc) / 2, "NEXT", C_WHITE, xc, 0, W); }
+    // The channel's little green LCD, between the name and NEXT, where it fits.
     const uint8_t lc = sf(F_ARCADE, 8); const int lw = sfW("CH 1337", lc) + SX(14), lh = sfCap(lc) + SY(10);
-    const int lx = W - SX(10) - lw, ly = (hh - lh) / 2;
-    t.fillRoundRect(lx, ly, lw, lh, 3, rgb(6, 30, 12)); t.drawRoundRect(lx, ly, lw, lh, 3, rgb(40, 120, 60));
-    sfNow(t, lx + SX(7), ly + SY(5), "CH 1337", rgb(120, 255, 140), lc, 0, W);
+    const int lx = nx - SX(8) - lw, ly = (hh - lh) / 2;
+    if (lx > SX(12) + sfW("HTP REMOTE", tc) + SX(8)) {
+        t.fillRoundRect(lx, ly, lw, lh, 3, rgb(6, 30, 12)); t.drawRoundRect(lx, ly, lw, lh, 3, rgb(40, 120, 60));
+        sfNow(t, lx + SX(7), ly + SY(5), "CH 1337", rgb(120, 255, 140), lc, 0, W);
+    }
     // The segments, and what tapping does.
     const uint8_t hc = sf(F_NEWS, 11);
     sfNow(t, SX(10), SY(40), "SEGMENTS   TAP: ON > FAV > OFF", C_MUTE, hc, 0, W);
@@ -510,9 +525,10 @@ void drawRemote(TFT_eSPI& t) {
     const char* foot = "CLOSES BY ITSELF AFTER 15 SECONDS";
     sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(110, 104, 160), fc, 0, W);
 }
-// A tap on the remote: cycle what was tapped. True when the remote closes.
-bool remoteTap(int px, int py, uint32_t now) {
-    for (int i = 0; i < ShowMem::S_N + 4; i++) {
+// A tap on the remote: cycle what was tapped. 1 when the remote closes,
+// 2 for NEXT (close, and on to the next segment), 0 otherwise.
+int remoteTap(int px, int py, uint32_t now) {
+    for (int i = 0; i <= REMOTE_NEXT; i++) {
         int x, y, w, h; remoteCell(i, x, y, w, h);
         if (px < x || px >= x + w || py < y || py >= y + h) continue;
         if (i < ShowMem::S_N) { const ShowMem::Seg s = (ShowMem::Seg)i; ShowMem::setPick(s, (ShowMem::Pick)((ShowMem::pick(s) + 1) % 3)); }
@@ -524,8 +540,9 @@ bool remoteTap(int px, int py, uint32_t now) {
             s_sleepAt = m ? now + (uint32_t)m * 60000u : 0; s_sleepDue = false; s_sleepSignoff = false;
         }
         else if (i == ShowMem::S_N + 2) { const uint8_t q = ShowMem::speed(); ShowMem::setSpeed(q >= 4 ? 1 : q + 1); }
-        else return true;
-        return false;
+        else if (i == REMOTE_NEXT) return 2;
+        else return 1;
+        return 0;
     }
-    return false;
+    return 0;
 }

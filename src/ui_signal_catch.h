@@ -4,7 +4,7 @@
 //
 //   catchMonitor  the picture over the anchor's shoulder: a framed monitor
 //                 that pushes in, a radar behind the device, the
-//                 name burned in, and a pill that says TAP FOR THE FILE.
+//                 name burned in, and a pill that says TAP FOR MORE INFO.
 //   caseFile      the full-screen card: the device on a lit podium, a case
 //                 number, a stamp, the facts in rows, what it is.
 //   catchStrap    the name strap: a kind block with the icon, the name, what
@@ -105,8 +105,8 @@ void catchMonitor(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w
     bar(t, lx, ly, lww, 8 * TS + 4, fresh ? C_RED : C_PANEL); txt(t, lx + 4, ly + 2, lw, C_WHITE, TS);
     // the tap, said plainly: a pill on the top edge, right side, as small as reads
     uint8_t pcode = sfPx(F_ROUND, TS > 1 ? 14 : 10);
-    const char* pl = "TAP FOR THE FILE";
-    if (sfW(pl, pcode) + 22 > w - lww - 16) { pcode = sfPx(F_ROUND, TS > 1 ? 12 : 9); if (sfW(pl, pcode) + 22 > w - lww - 16) pl = "TAP FOR FILE"; }
+    const char* pl = "TAP FOR MORE INFO";
+    if (sfW(pl, pcode) + 22 > w - lww - 16) { pcode = sfPx(F_ROUND, TS > 1 ? 12 : 9); if (sfW(pl, pcode) + 22 > w - lww - 16) pl = "TAP FOR INFO"; }
     const int phh = sfCap(pcode) + 8, pw = sfW(pl, pcode) + 14 + phh / 2, px = x + lean + w - pw - 4, py = y - phh / 2 - 1;
     const bool on = (now / 500) & 1;
     bar(t, px, py, pw, phh, on ? C_YEL : rgb(138, 122, 42)); t.drawRect(px - 1, py - 1, pw + 2, phh + 2, C_INK);
@@ -331,7 +331,7 @@ void segCatchNum(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     for (int i = 0; i < 4; i++) { const int dx = plx + SX(8) + i * SX(22); if (i < (g.stops ? g.stops : 1)) t.fillCircle(dx, ry + SY(4), SY(7), C_PINK); else t.drawCircle(dx, ry + SY(4), SY(7), C_LINE); }
     const uint8_t fc = sfPx(F_ROUND, TS > 1 ? 12 : 9);
     ftC(t, W / 2, H - STRIP_H - sfCap(fc) - SY(5), "SIGNAL IS A HINT, NOT A TAPE MEASURE.", C_MUTE, fc);
-    char cr[64]; snprintf(cr, sizeof cr, "# THE NUMBERS ON %s  # TAP FOR ITS INFO PAGE  ", g.title);
+    char cr[64]; snprintf(cr, sizeof cr, "# THE NUMBERS ON %s  # TAP FOR MORE INFO  ", g.title);
     tapArea(0, hh, W, H - STRIP_H - hh);
     strip(t, eng, now, "DATA", cr, kd.c);
 }
