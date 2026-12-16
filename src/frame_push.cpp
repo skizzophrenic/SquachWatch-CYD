@@ -12,7 +12,14 @@
 #include <string.h>
 #endif
 #if SQW_PUSH_QSPI
+#if defined(WS_S3_AMOLED175)
+// The round 1.75C's CO5300, on the same QSPI route (co5300_qspi.h).
+#include "co5300_qspi.h"
+#include "ws_s3_amoled175_board.h"
+namespace QspiPanel = Co5300;
+#else
 #include "qspi_display.h"
+#endif
 #elif defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
 // The driver's device handle: a global in the processor port the library
 // compiles in, outside any namespace.
@@ -303,6 +310,55 @@ static bool pushDma(TFT_eSPI&, int32_t) {
     return true;
 }
 
+#if defined(WS_S3_AMOLED175)
+// Canvas rows [r0, r1) of the 336x336 frame, scaled up by NUM/DEN and centred
+// on the round panel (ws_s3_amoled175_board.h). The scaled canvas is 448 px on a
+// 466 px panel, so a margin of 9 px is left round it that the disc still reaches
+// at the four points: it was a thin black bar down each side. The push fills it
+// with the canvas's own edge pixels instead (the first span reaches up to the
+// panel's top row and the last down to its bottom row; every row spans the
+// panel's whole width), which for art made of horizontal bands just carries the
+// bands on. Rotation is not a thing here. The span is whole physical rows,
+// ROW_ALIGN canvas rows at a time, so every window starts and ends on an even
+// coordinate; each physical row takes the canvas row it falls in (and each
+// column likewise through xmap), nearest neighbour, through the same RGB332 ->
+// wire colour table as every other board.
+static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, int32_t r0, int32_t r1) {
+    (void)rot;
+    using namespace WsAmoled;
+    static uint16_t xmap[PANEL];
+    static bool     xmapOk = false;
+    if (!xmapOk) {
+        for (int i = 0; i < PANEL; i++) {
+            int v = i - CANVAS_ORIGIN;
+            v = v < 0 ? 0 : v * DEN / NUM;
+            xmap[i] = (uint16_t)(v > CANVAS - 1 ? CANVAS - 1 : v);
+        }
+        xmapOk = true;
+    }
+    const int32_t py0 = r0 <= 0 ? 0 : canvasToPhys((int)r0);
+    const int32_t py1 = r1 >= h ? PANEL - 1 : canvasToPhys((int)r1) - 1;
+    QspiPanel::setWindow(0, (int16_t)py0, (int16_t)(PANEL - 1), (int16_t)py1);
+    bool first = true;
+    int  k = 0;
+    for (int32_t py = py0; py <= py1; py += QSPI_CHUNK_ROWS, k++) {
+        const int32_t left = py1 - py + 1;
+        const int32_t n = left < QSPI_CHUNK_ROWS ? left : QSPI_CHUNK_ROWS;
+        uint16_t* b = s_bounce[k & 1];
+        for (int32_t i = 0; i < n; i++) {
+            int32_t ly = py + i - CANVAS_ORIGIN;
+            ly = ly < 0 ? 0 : ly * DEN / NUM;
+            if (ly > CANVAS - 1) ly = CANVAS - 1;
+            const uint8_t* s = src + (size_t)ly * (size_t)w;
+            uint16_t* d = b + i * PANEL;
+            for (int32_t x = 0; x < PANEL; x++) d[x] = s_lut[s[xmap[x]]];
+        }
+        QspiPanel::queuePixels(b, (size_t)n * (size_t)PANEL, first);
+        first = false;
+    }
+    QspiPanel::wait();
+}
+#else
 // Logical rows [r0, r1) of a w x h frame in rotation `rot`, to the panel.
 // The panel is addressed in its own portrait frame, so a span of logical
 // rows is a band of panel rows in portrait and a band of panel COLUMNS in
@@ -367,6 +423,7 @@ static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, 
     }
     QspiPanel::wait();
 }
+#endif  // WS_S3_AMOLED175
 #else
 
 static bool pushDma(TFT_eSPI& tft, int32_t w) {
@@ -546,7 +603,13 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     // column wide, or starting on an odd column, came out as a smear across
     // the top of the screen (the title bar's rows, changing every frame).
     // Four rows at a time keeps every window even on both edges.
+#if defined(WS_S3_AMOLED175)
+    // Whole physical rows, even on both edges (ws_s3_amoled175_board.h).
+    const int32_t align = WsAmoled::ROW_ALIGN;
+    if (w != WsAmoled::CANVAS) return false;
+#else
     const int32_t align = 4;
+#endif
 #else
     const int32_t align = (int32_t)(PX_PER_BURST / gcd32((uint32_t)w, PX_PER_BURST));
 #endif

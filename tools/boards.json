@@ -105,6 +105,8 @@
       "files": ["include/freenove_s3_35_user_setup.h", "*/st77922_touch.*"] },
     { "env": "crowpanel7",        "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "DH5DAX",
       "files": ["*/crowpanel7_*", "partitions_crowpanel7.csv"] },
+    { "env": "ws-s3-amoled175",   "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "dandinu", "stage": "lab",
+      "files": ["*/co5300_*", "*/cst9217_*", "*/ws_s3_amoled175_*", "docs/WAVESHARE-S3-AMOLED-175.md", "test/ws_amoled_test.cpp"] },
     { "env": "tdeck-plus",        "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true,
       "files": ["include/tdeck_plus_user_setup.h", "*/ui_lora*", "*/lora_*", "*/gt911_touch.*"] },
     { "env": "meowkit",           "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true,

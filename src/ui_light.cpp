@@ -109,6 +109,11 @@ void uiLightTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 
     Theme::Palette saved = Theme::dimPaletteForOverlay(179);
     const int bgTop = 0;
+#if defined(WS_S3_AMOLED175)
+    {   // the art runs on past the UI square to the round panel's edge (Theme::RoundCanvas)
+    const Theme::RoundCanvas rc(t, bgTop, bodyBottom);
+    const int bgTop = rc.y0, bodyBottom = rc.y1;   // the art's band only; the UI's comes back at the brace
+#endif
     if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
         case Settings::Background::TOASTERS:  Theme::drawFlyingToasters(t, now, bgTop, bodyBottom); break;
@@ -123,6 +128,9 @@ void uiLightTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
         default:                              Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
     }
+#if defined(WS_S3_AMOLED175)
+    }
+#endif
     Theme::restorePalette(saved);
 
     Theme::drawTitleBar(t, ">> STATUS LIGHT <<");
