@@ -79,7 +79,7 @@ bool isListen(DetectionType t)  { return t == DetectionType::LISTENER || t == De
 // ---- the rundown -------------------------------------------------------------
 enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT,
                           PREV, GUIDE, CAST, SQUAD, WEEK, TELETHON, COLLECT, CALL, OFFAIR, NYE, BDAY,
-                          BLOOPER, KNOW, AFTER, REMOTEHOW };
+                          BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM };
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
 constexpr uint8_t RUN_CAP = 32;
 Item     s_run[RUN_CAP];
@@ -1425,76 +1425,6 @@ void iconIn(TFT_eSPI& t, DetectionType ty, int cx, int cy, int r) {
     int sz = (int)(40 * k); if (sz < 4) sz = 4;
     Theme::drawTypeIcon(t, ty, cx - (int)((q[1] - q[0]) * k / 2), cy - (int)((q[3] - q[2]) * k / 2), sz);
 }
-void otsGuest(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w, int h, int lean, bool hot, uint8_t no, uint8_t of) {
-    const Kind kd = kindOf(g.type);
-    const uint16_t ec = hot && ((now / 500) & 1) ? C_RED : kd.c;
-    shearPanel(t, x, y, w, h, lean, hot ? PAL_RED : kd.pal, ec, now);
-    const int sh = 8 * TS + 8;
-    shearBand(t, x, y, w, h, lean, h - sh, h - 2, hot ? C_RED : kd.c);
-    char tl[22]; snprintf(tl, sizeof tl, "%.*s", (w - 12) / (6 * TS), g.title);
-    txt(t, x + leanAt(lean, h - sh / 2, h) + 6, y + h - sh + 4, tl, hot ? C_WHITE : C_INK, TS);
-    const int cx = x + w / 2 + lean / 2, cy = y + (h - sh) / 2 + 4, ir = (h - sh) / 2 - 8;
-    waves(t, cx, cy, now, kd.c, ir, ir + 18);
-    t.fillCircle(cx, cy, ir, rgb(10, 12, 30));
-    iconIn(t, g.type, cx, cy, ir - 3);
-    const bool fresh = now - g.lastSeen < 120000u;
-    const char* lw = isCamera(g.type) && ((now / 900) & 1) ? "REC" : fresh ? "LIVE" : "FILE";
-    const int lx = x + lean + 5, ly = y + 5, lww = tw(t, lw, TS) + 8;
-    bar(t, lx, ly, lww, 8 * TS + 4, fresh ? C_RED : C_PANEL); txt(t, lx + 4, ly + 2, lw, C_WHITE, TS);
-    // The TAP corner: a folded-over yellow tab.
-    const int tri = 16 + 10 * TS, rx = x + lean + w - 1;
-    coverText(rx - tri, y, tri, tri);
-    t.fillTriangle(rx, y, rx - tri, y, rx, y + tri, C_YEL);
-    if ((now / 500) & 1) txt(t, rx - 18, y + 1, "TAP", C_INK, 1);
-    // The dots: one for each story tonight, this one lit.
-    for (uint8_t i = 0; i < of && i < 6; i++) {
-        const int dx = x + 6 + i * (8 + 2 * TS), dy = y + h + 4;
-        if (i == no) t.fillCircle(dx, dy, 2 + TS / 2, kd.c); else t.drawCircle(dx, dy, 2 + TS / 2, C_MUTE);
-    }
-    tapArea(x - 4, y - 4, w + lean + 8, h + 8);
-}
-// The same story, the camera pushed all the way in: the whole card.
-void fullCard(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y, int w, int h) {
-    const Kind kd = kindOf(g.type);
-    const uint16_t hc = hot ? C_RED : kd.c;
-    ribsIn(t, x, x + w, y, y + h, hot ? PAL_RED : kd.pal, now);
-    coverText(x, y, w, h);
-    const int hh = 8 * TS + 10;
-    bar(t, x, y, w, hh, hc);
-    txt(t, x + 8, y + 5, hot ? "BREAKING" : kd.word, hot ? C_WHITE : C_INK, TS);
-    const bool fresh = now - g.lastSeen < 120000u;
-    if (fresh && ((now / 500) & 1)) t.fillCircle(x + w - 60 * TS, y + hh / 2, 3 * TS, C_RED);
-    txtR(t, x + w - 24 - 20 * TS, y + 5, fresh ? "LIVE" : "FILE", hot ? C_WHITE : C_INK, TS);
-    // The portrait.
-    const int capRes = 2 * (8 * TS + 3) + 8 + 8 * TS + 5 + 8;   // the anchor's caption sits under the card
-    const int pw = w * 36 / 100, ph = h - hh - capRes - 8, px = x + 10, py = y + hh + 6;
-    bar(t, px, py, pw, ph, rgb(10, 12, 30));
-    t.drawRect(px - 1, py - 1, pw + 2, ph + 2, hc);
-    const int icx = px + pw / 2, icy = py + ph / 2, ir = (pw < ph ? pw : ph) / 2 - 6;
-    waves(t, icx, icy, now, hc, ir / 2, ir);
-    iconIn(t, g.type, icx, icy, ir * 2 / 3);
-    // The facts, big.
-    const int fx = px + pw + 10, fw = x + w - 8 - fx;
-    const BS z = bnFit(g.title, fw, TS > 1 ? BS::LG : BS::MD);
-    char tl[22]; snprintf(tl, sizeof tl, "%s", g.title);
-    if (bnW(tl, z) <= fw) bng(t, fx, py, tl, C_WHITE, z); else { snprintf(tl, sizeof tl, "%.*s", fw / (6 * TS), g.title); txt(t, fx, py + 2, tl, C_WHITE, TS); }
-    const int big = TS + 1 > 3 ? 3 : TS + 1, LH = 8 * big + 4;
-    int ly = py + bnH(z) + 6;
-    char sb[24]; char s2[24];
-    snprintf(s2, sizeof s2, "%.*s", fw / (6 * TS), subOf(g, sb, sizeof sb)); txt(t, fx, ly, s2, C_YEL, TS); ly += 8 * TS + 6;
-    sigBars(t, fx, ly, g.rssi, big); char db[12]; snprintf(db, sizeof db, "%d dBm", g.rssi); txt(t, fx + 18 * big + 6, ly + 2 * big, db, C_MUTE, TS); ly += 9 * big + 6;
-    uint16_t sc; char st[24]; statusOf(g, now, st, sizeof st, sc);
-    if (tw(t, st, big) <= fw) { txt(t, fx, ly, st, sc, big); ly += LH; } else { txt(t, fx, ly, st, sc, TS); ly += 8 * TS + 4; }
-    const uint32_t with = (g.lastSeen - g.firstSeen) / 60000u;
-    if (with >= 1 && g.stops < 2 && ly + 8 * TS < py + ph) { char wu[24]; snprintf(wu, sizeof wu, "WITH US %luM", (unsigned long)with); txt(t, fx, ly, wu, C_MUTE, TS); }
-    // The TAP corner.
-    const int tri = 26 + 12 * TS, rx = x + w - 1;
-    coverText(rx - tri, y, tri, tri);
-    t.fillTriangle(rx, y, rx - tri, y, rx, y + tri, C_YEL);
-    if ((now / 500) & 1) txt(t, rx - tri / 2 - 2, y + 3, "TAP", C_INK, TS);
-    t.drawRect(x, y, w, h, hc);
-    tapArea(x, y, w, h);
-}
 // The box at the desk before the guests: tonight's rundown, the rows lit in
 // turn; on a quiet night, the room itself as a radar.
 void otsRundown(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, int lean) {
@@ -1737,6 +1667,7 @@ uint32_t s_adGapMs = 240000;   // between the starts of two breaks (the Ad Lab c
 void adBreakTaken(uint32_t now) { s_adOkAt = now + runMs() + (ShowMem::pick(ShowMem::S_ADS) == ShowMem::P_FAV ? s_adGapMs * 5 / 8 : s_adGapMs); if (!s_adOkAt) s_adOkAt = 1; }
 constexpr uint16_t FIELD_MS = 10000, FIELD_LOST_MS = 12600;
 
+int8_t numbersGuest();   // ui_signal_catch.h
 void build(const DetectionEngine& eng, uint32_t now) {
     s_runN = 0; s_guestN = 0;
     s_slot = slotNow(); s_hol = holidayNow();
@@ -1807,6 +1738,8 @@ void build(const DetectionEngine& eng, uint32_t now) {
     // Breaking first, then the rest of the guests, then the field report.
     for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) add(Seg::BREAKING, 13000, g);
     if (stories) for (uint8_t g = 0; g < s_guestN; g++) if (!s_guest[g].hot && (int8_t)g != s_fieldG) add(Seg::GUEST, pick(ShowMem::S_STORIES) == P_FAV ? 13600 : 10400, g);
+    // BY THE NUMBERS on the catch the board has heard most of, every other loop.
+    if (stories && s_guestN && ((s_loop & 1) || s_demo)) { const int8_t ng = numbersGuest(); if (ng >= 0 || s_demo) add(Seg::CATCHNUM, 9000, (uint8_t)(ng >= 0 ? ng : 0)); }
     if (Regulars::count() >= 2 && (s_loop % 4 == 2 || s_demo)) add(Seg::CAST, 6000);
     if (pick(ShowMem::S_SCENE) != P_OFF) add(Seg::FIELD, s_fieldLost ? FIELD_LOST_MS : FIELD_MS);
     // KNOW YOUR SIGNALS: between the news and the commercials, every other loop.
@@ -1876,7 +1809,7 @@ void advanceTo(uint8_t idx, uint32_t now) {
     const Seg k = s_run[s_idx].kind;
     if (k != Seg::AD) Pet::cameoFree();
     if (k != Seg::AD && k != Seg::FIELD && k != Seg::PREV && k != Seg::SQUAD) Theme::releaseBackgroundBuffers();   // a backdrop may have taken RAM
-    s_story = (k == Seg::GUEST || k == Seg::BREAKING) ? (int8_t)s_run[s_idx].arg : k == Seg::FIELD ? s_fieldG : -1;
+    s_story = (k == Seg::GUEST || k == Seg::BREAKING || k == Seg::CATCHNUM) ? (int8_t)s_run[s_idx].arg : k == Seg::FIELD ? s_fieldG : -1;
     if (k == Seg::BREAKING || k == Seg::HIJACK) s_tearUntil = now + 500;
     s_hijackDesk = s_rare == RA_HIJACK && k == Seg::DESK;
     if (k == Seg::AD) {
@@ -2175,9 +2108,10 @@ void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     else strip(t, eng, now);
     if (!s_hijackDesk && s_rare == RA_NONE) deskPet(t, now, segT);
 }
-// A guest: the anchor reads it with the story box over his shoulder; on his
-// second line the camera pushes into the box until it fills the screen, holds
-// on the whole card, and pulls back out to him.
+#include "ui_signal_catch.h"   // the monitor, the file, the strap, the numbers
+// A guest: the anchor reads it with the monitor over his shoulder and its
+// strap along the bottom; on his second line the camera pushes through the
+// monitor to the case file, holds, and pulls back out for his reaction.
 void segGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     const Guest& g = s_guest[s_run[s_idx].arg];
     uint8_t slot = 0;
@@ -2191,37 +2125,49 @@ void segGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     const Line* l = said(bank, n, id, segT, 200, slot);
     const bool regular = (g.lastSeen - g.firstSeen) >= 1800000u || g.hits > 200;
     if (l && slot == 0 && regular) l = pickLine(BANK(L_REGULAR), 15, (uint8_t)s_loop);
-    const float push = ease(prog(segT, 3600, 4400)) * (1 - ease(prog(segT, 6800, 7600)));
+    constexpr uint32_t IN0 = 3400, IN1 = 4100, OUT0 = 7500, OUT1 = 8200;
+    const float push = ease(prog(segT, IN0, IN1)) * (1 - ease(prog(segT, OUT0, OUT1)));
+    // Back out of the file, he reacts.
+    static char rx[48]; static Line rxLine = { 'H', rx };
+    const bool react = segT >= OUT1 && segT < OUT1 + 1900;
+    if (react) { char first[16]; snprintf(first, sizeof first, "%s", g.title); for (char* p = first; *p; p++) if (*p == ' ') { *p = 0; break; }
+                 snprintf(rx, sizeof rx, "AND THAT'S|YOUR %s.", first); l = &rxLine; }
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     uint8_t no, of; storyCount(no, of);
+    const uint32_t ms = s_run[s_idx].ms;
     if (push < 1) {
         ribs(t, 0, H - STRIP_H, deskPal(), now);
-        // He turns to the box as he introduces it.
         const bool looking = slot == 0 && segT >= 200 && segT < 1200;
-        host(t, now, segT, 5 + s_run[s_idx].arg, l && l->who == 'H', looking ? VP::LOOK_AROUND : VP::NONE);
+        host(t, now, segT, 5 + s_run[s_idx].arg, l && l->who == 'H', react ? VP::LAUGH : looking ? VP::LOOK_AROUND : VP::NONE);
         if (push <= 0) bandBox(t, now, false, l && l->who == 'B');
     }
     if (push <= 0) {
-        // The next story slides in from the left.
+        // The story slides in from the left, and pushes in slowly while he reads it.
         const int sx = (int)(-(1 - out3(prog(segT, 0, 500))) * (w + 20));
-        otsGuest(t, g, now, x + sx, y, w, h, lean, false, no, of);
+        catchMonitor(t, g, now, x + sx, y, w, h, lean, false, segT < IN0 ? segT / (float)IN0 : 1.0f);
         s_talkLeft = true; say(t, l, &g, { 0, 0, 1 }); s_talkLeft = false;
         bug(t, now); live(t, now, "LIVE", C_RED);
-        char sb[24]; char fact[24]; const uint32_t with = (g.lastSeen - g.firstSeen) / 60000u;
-        snprintf(fact, sizeof fact, "WITH US %luM", (unsigned long)(with ? with : 1));
-        lowerThird(t, segT, 400, g.title, subOf(g, sb, sizeof sb), fact, kindOf(g.type).c);
+        if (segT < IN0) catchStrap(t, segT, 400, IN0 - 450, g, no, of);
+        else catchStrap(t, segT, OUT1 + 200, ms > OUT1 + 1500 ? ms - 650 : OUT1 + 900, g, no, of);
     } else if (push < 1) {
+        // Through the monitor: it grows to fill the screen, with zoom streaks.
         const int fx = (int)(x * (1 - push)), fy = (int)(y * (1 - push));
         const int fw = (int)(w + (W - w) * push), fh = (int)(h + (H - STRIP_H - h) * push);
-        const Kind kd = kindOf(g.type);
-        shearPanel(t, fx, fy, fw, fh, (int)(lean * (1 - push)), kd.pal, kd.c, now);
-        const int cx = fx + fw / 2, cy = fy + fh / 2, ir = (fh < fw ? fh : fw) / 4;
-        waves(t, cx, cy, now, kd.c, ir, ir + 18);
-        iconIn(t, g.type, cx, cy, ir);
+        catchMonitor(t, g, now, fx, fy, fw, fh, (int)(lean * (1 - push)), false, 1 + push * 3);
+        const int cx = W / 2, cy = (H - STRIP_H) / 2;
+        for (int i = 0; i < 18; i++) {
+            const float a = i / 18.0f * 6.283f + 0.2f, r0 = (40 + push * 60) * K, r1 = r0 + (30 + 40 * push) * K;
+            t.drawLine(cx + (int)(cosf(a) * r0), cy + (int)(sinf(a) * r0), cx + (int)(cosf(a) * r1), cy + (int)(sinf(a) * r1), mix565(C_WHITE, C_BLACK, 0.35f));
+        }
     } else {
-        fullCard(t, g, now, false, 0, 0, W, H - STRIP_H);
-        if (l) { char buf[110]; fillLine(l->s, &g, buf, sizeof buf); for (char* p = buf; *p; p++) if (*p == '|') *p = ' ';
-                 captionWide(t, l->who == 'B' ? "KILOWATT" : l->who == 'G' ? g.title : "SQUACHY", l->who == 'B' ? C_CYAN : l->who == 'G' ? kindOf(g.type).c : C_PINK, buf); }
+        const uint32_t fe = segT - IN1;
+        caseFile(t, g, now, false, 0, 0, W, H - STRIP_H, fe);
+        if (fe < 90) t.fillRect(0, 0, W, H - STRIP_H, C_WHITE);           // the flash as it lands
+        // LIVE slams in, big then home
+        const bool big = fe < 220;
+        const int lw = tw(t, "LIVE", big ? TS + 1 : TS) + 14, lh = 8 * (big ? TS + 1 : TS) + 6;
+        bar(t, 4, 8 * TS + 14, lw, lh, C_RED); if ((now / 500) & 1) t.fillCircle(9, 8 * TS + 14 + lh / 2, 2 + TS, C_WHITE);
+        txt(t, 14, 8 * TS + 17, "LIVE", C_WHITE, big ? TS + 1 : TS);
     }
     strip(t, eng, now);
 }
@@ -2322,7 +2268,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
             }
             if ((now / 500) & 1) { bar(t, x, y + h + 3, w, 8 * TS + 6, C_YEL); txt(t, x + 4, y + h + 6, "TAP TO SEE WHERE", C_INK, TS); }
             tapArea(x - 4, y - 4, w + lean + 8, h + 8 + 8 * TS + 8);
-        } else otsGuest(t, g, now, x, y, w, h, lean, true, 0, 1);
+        } else catchMonitor(t, g, now, x, y, w, h, lean, true, prog(segT, ANCHOR, TODO));
         say(t, l, &g, { 0, 0, 1 });
         live(t, now, "BREAKING", C_RED);
         char oa[20]; const uint32_t s = (segT - ANCHOR) / 1000 + 14; snprintf(oa, sizeof oa, "ON AIR %02lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
@@ -3469,7 +3415,7 @@ void uiSignalInit(TFT_eSPI& t) {
 }
 
 // The segments the branded wipe runs between.
-static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC; }
+static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC; }
 
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
@@ -3483,6 +3429,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     if (s_demo && !s_demoT0) s_demoT0 = now ? now : 1;
     s_rng = hash32(now / 50) | 1;         // the static is the same inside one frame's bands
     refreshFacts(eng, now);
+    sampleHist(eng, now);
     if (s_fresh) { s_fresh = false; build(eng, now); advanceTo(0, now); }
     if (advance) {
         // A catch that cut in: it becomes BREAKING right now.
@@ -3526,7 +3473,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::WEATHER: case Seg::CAST: case Seg::CALL:                  s_face = F_ROUND; break;
         case Seg::MAIL: case Seg::SIGNOFF: case Seg::NYE: case Seg::BDAY:   s_face = F_SCRIPT; break;
         case Seg::MUSIC: case Seg::SQUAD: case Seg::COLLECT:                s_face = F_BLOCK; break;
-        case Seg::BLOOPER:                                                  s_face = F_SHOUT; break;
+        case Seg::BLOOPER: case Seg::CATCHNUM:                              s_face = F_SHOUT; break;
         case Seg::REMOTEHOW:                                                s_face = F_ROUND; break;
         case Seg::AFTER:                                                    s_face = F_ARCADE; break;
         case Seg::HIJACK: case Seg::OFFAIR: case Seg::IDENT: case Seg::STATIC: s_face = F_ARCADE; break;
@@ -3557,6 +3504,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::WEATHER:  segWeather(t, eng, vnow, segT); break;
         case Seg::MAIL:     segMail(t, eng, vnow, segT); break;
         case Seg::NUMBERS:  segNumbers(t, eng, vnow, segT); break;
+        case Seg::CATCHNUM: segCatchNum(t, eng, vnow, segT); break;
         case Seg::MUSIC:    segMusic(t, eng, vnow, segT); break;
         case Seg::SIGNOFF:  segSignoff(t, vnow, segT); break;
         case Seg::IDENT:    segIdent(t, vnow, segT); break;
@@ -3579,6 +3527,8 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     }
 #if defined(SQW_AD_LAB)
     { static const char* wt = getenv("SQUACHSIM_WIPETEST"); if (wt) wipe(t, atof(wt)); }   // the emulator's look at the wipe
+    { static int f = 0; if (getenv("SQUACHSIM_ICONSHOW")) {   // one icon per frame, big, for the labs
+        const int ty = 1 + (f++ % 20); t.fillRect(0, 0, W, H, 0); Theme::drawTypeIcon(t, (DetectionType)ty, W / 2, H / 2, 60); } }
     { static bool done = false; if (!done && getenv("SQUACHSIM_ICONMEASURE")) { done = true;   // every icon's real reach at s = 40
         for (int ty = 1; ty < 24; ty++) {
             t.fillRect(0, 0, W, H, 0); Theme::drawTypeIcon(t, (DetectionType)ty, W / 2, H / 2, 40);
