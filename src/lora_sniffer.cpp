@@ -12,6 +12,7 @@
 // the ring and the counters; the task only ever writes them, under one mutex.
 #if SQUACH_LORA
 #include "lora_sniffer.h"
+#include "scan_num.h"
 #include "lora_radio.h"
 #include "lora_profiles.h"
 #include "lora_classify.h"
@@ -2430,7 +2431,7 @@ static bool surveyConsole(const char* rest) {
     }
     if (strncasecmp(rest, "CMP", 3) == 0) {
         int a = 0, b = 0;
-        if (sscanf(rest + 3, "%d %d", &a, &b) != 2) { Serial.println("[lora] LORA SURVEY CMP <a> <b>"); return true; }
+        int ab[2]; if (!ScanNum::ints(rest + 3, ab, 2)) { Serial.println("[lora] LORA SURVEY CMP <a> <b>"); return true; } a = ab[0]; b = ab[1];
         Survey::Compare c;
         if (!surveyCompare((uint8_t)(a - 1), (uint8_t)(b - 1), c)) {
             Serial.println("[lora] no such pair of runs -- see LORA SURVEY LIST");
@@ -2795,7 +2796,7 @@ bool console(const char* line) {
         vTaskDelay(pdMS_TO_TICKS(300));
         uint32_t from = 863000000, to = 870000000, step = 100000;
         unsigned f0, f1, st;
-        if (sscanf(a + 5, "%u %u %u", &f0, &f1, &st) == 3) { from = f0 * 1000u; to = f1 * 1000u; step = st * 1000u; }
+        unsigned fs[3]; if (ScanNum::uints(a + 5, fs, 3)) { f0 = fs[0]; f1 = fs[1]; st = fs[2]; from = f0 * 1000u; to = f1 * 1000u; step = st * 1000u; }
         LoraRadio::apply(profile(s_focus));
         LoraRadio::startReceive();
         for (uint32_t hz = from; hz <= to; hz += step) {
