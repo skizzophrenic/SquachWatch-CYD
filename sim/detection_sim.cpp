@@ -277,7 +277,7 @@ void DetectionEngine::decayChannelActivity() {}
 
 // The radios' rest, which the T-Deck build's LoRa duty cycle asks for (and
 // the watch's). Nothing here to rest: they report awake.
-bool DetectionEngine::restRadios(bool) { return false; }
+bool DetectionEngine::restRadios(bool, bool) { return false; }
 void DetectionEngine::wakeRadios() {}
 bool DetectionEngine::radiosResting() { return false; }
 
