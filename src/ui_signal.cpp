@@ -172,6 +172,7 @@ uint32_t s_sleepAt = 0;
 bool     s_sleepDue = false, s_sleepSignoff = false;
 uint32_t s_chUntil = 0;
 int16_t  s_tvX = 0, s_tvY = 0, s_tvW = 0, s_tvH = 0;
+int16_t  s_rgX = 0, s_rgY = 0, s_rgW = 0, s_rgH = 0;   // IN RANGE on the strip: the log
 // Local day -> year, month, day (Howard Hinnant's civil-from-days).
 void civil(uint32_t day, int& y, int& m, int& d) {
     const int32_t z = (int32_t)day + 719468, era = (z >= 0 ? z : z - 146096) / 146097;
@@ -1242,6 +1243,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     bar(t, s_tvX, y + 2, tvW, h - 2, C_PANEL); bar(t, s_tvX, y + 2, 2, h - 2, C_PINK);
     txtC(t, s_tvX + tvW / 2 + 1, ty, "TV", C_PINK, TS);
     const bool fl = now < s_inRangeFlash && ((now / 120) & 1);
+    s_rgX = (int16_t)cx; s_rgY = (int16_t)y; s_rgW = (int16_t)cw; s_rgH = (int16_t)h;
     bar(t, cx, y + 2, cw, h - 2, fl ? C_WHITE : C_PANEL);
     bar(t, cx, y + 2, 2, h - 2, C_GRN);
     txt(t, cx + 6, ty, cnt, fl ? C_INK : C_GRN, TS);
@@ -3828,7 +3830,26 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
 // A crowded room is dozens of catches an hour. The show cuts in for one,
 // then holds the rest for a while (longer for the everyday kinds), counting
 // them on the crawl; a tag that is following you gets in sooner.
+// BREAKING is for news: a device's first catch, and once more on the day it
+// starts following you. A device coming round again is not news: it's on the
+// log and in the stories, not cut in. Kept for the power-on (48 devices; the
+// oldest go first).
+struct BrokeSeen { uint32_t mac; bool follow; };
+BrokeSeen s_broke[48]; uint8_t s_brokeN = 0, s_brokeAt = 0;
+static bool breakingIsNews(const Detection& d) {
+    uint32_t mh = 2166136261u; for (int i = 0; i < 6; i++) mh = (mh ^ d.mac[i]) * 16777619u;
+    const bool follow = d.stops >= 2 && isTracker(d.type);
+    for (uint8_t i = 0; i < s_brokeN; i++) {
+        if (s_broke[i].mac != mh) continue;
+        if (!follow || s_broke[i].follow) return false;
+        s_broke[i].follow = true; return true;   // it was news; now it's following you
+    }
+    s_broke[s_brokeAt] = { mh, follow };
+    s_brokeAt = (uint8_t)((s_brokeAt + 1) % 48); if (s_brokeN < 48) s_brokeN++;
+    return true;
+}
 void uiSignalBreaking(const Detection& d, uint32_t now) {
+    if (!breakingIsNews(d)) return;
     const bool follow = d.stops >= 2;
     const Seg nxt = s_runN && s_idx + 1 < s_runN ? s_run[s_idx + 1].kind : Seg::STATIC;
     const uint32_t gap = follow ? 90000u : isTracker(d.type) || d.type == DetectionType::RING ? 300000u : 180000u;
@@ -3850,6 +3871,10 @@ bool uiSignalHitMonitor(int x, int y) {
     flipTap(x, y);
     if (s_remote) return false;
     return s_story >= 0 && s_monW > 0 && x >= s_monX && x < s_monX + s_monW && y >= s_monY && y < s_monY + s_monH;
+}
+bool uiSignalHitRange(int x, int y) {
+    if (s_remote || !s_rgW) return false;
+    return x >= s_rgX && x < s_rgX + s_rgW && y >= s_rgY && y < s_rgY + s_rgH;
 }
 bool uiSignalHitMode(int x, int y, int, int) {
     flipTap(x, y);
@@ -3893,6 +3918,16 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     return false;
 }
 void uiSignalOpenRemote(uint32_t now) { s_remote = true; s_remoteAt = now; }
+bool uiSignalRemoteUp() { return s_remote; }
+uint8_t uiSignalRemoteKeys(int16_t* xs, int16_t* ys, int16_t* ws, int16_t* hs, uint8_t cap) {
+    uint8_t n = 0;
+    for (int k = 0; k <= REMOTE_NEXT && n < cap; k++) {
+        const int i = k == 0 ? REMOTE_NEXT : k - 1;   // NEXT first: where the ball lands
+        int x, y, w, h; remoteCell(i, x, y, w, h);
+        xs[n] = (int16_t)x; ys[n] = (int16_t)y; ws[n] = (int16_t)w; hs[n] = (int16_t)h; n++;
+    }
+    return n;
+}
 bool uiSignalSleepDue() { const bool d = s_sleepDue; s_sleepDue = false; return d; }
 
 #if defined(SQW_AD_LAB)

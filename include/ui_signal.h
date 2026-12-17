@@ -55,6 +55,12 @@ void uiSignalSetAnchor(int staff);   // the emulator: tonight's anchor (0 Squach
 bool uiSignalTap(int x, int y, uint32_t now);
 // A tap that was nobody's: the remote comes up.
 void uiSignalOpenRemote(uint32_t now);
+// The remote's keys for a pointer that steps (the T-Deck's trackball): NEXT
+// first, then the segments and the bottom row, as rectangles. Up or not.
+bool    uiSignalRemoteUp();
+// IN RANGE on the strip: the log of what's here.
+bool    uiSignalHitRange(int x, int y);
+uint8_t uiSignalRemoteKeys(int16_t* x, int16_t* y, int16_t* w, int16_t* h, uint8_t cap);
 // The sleep timer ran out and the show has signed off: true once.
 bool uiSignalSleepDue();
 // The emulator's films: force the slot, the holiday and the rare event

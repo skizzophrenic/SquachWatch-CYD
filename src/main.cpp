@@ -1305,7 +1305,10 @@ static void extPush() {
 static bool           s_stickKey2Was = false, s_stickKey2Long = false, s_stickKey1Was = false;
 static uint32_t       s_stickKey2At = 0;
 static const uint32_t STICK_HOLD_MS = 600, STICK_SHOW_MS = 8000;
-static const uint32_t TDECK_CURSOR_MS = 15000;   // the T-Deck's highlight, after the ball last moved
+static const uint32_t TDECK_CURSOR_MS = 15000;
+#if SQW_TRACKBALL
+static bool s_tpFromBall = false;   // the last touch read was the ball's, not a finger's
+#endif   // the T-Deck's highlight, after the ball last moved
 // kind 0 presses; 1 scrolls the list down, 2 up; 3 presses and holds
 // for a long press (a LOG row's WATCH/HUNT panel opens on a hold).
 struct StickPt { int16_t x, y; uint8_t kind; };
@@ -2346,6 +2349,19 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
 #endif
     }
 #endif
+#if !defined(SQW_STEPPING_STONE)
+    if (state == AppState::SIGNAL) {
+        // NEWSROOM: nothing to point at on the picture (the ball is the TV's
+        // own buttons there: stickPoll); the remote's keys, lit whole, while
+        // it is up.
+        if (!uiSignalRemoteUp()) return 0;
+        int16_t xs[STICK_STOPS_MAX], ys[STICK_STOPS_MAX], ws[STICK_STOPS_MAX], hs[STICK_STOPS_MAX];
+        const uint8_t k = uiSignalRemoteKeys(xs, ys, ws, hs, cap < STICK_STOPS_MAX ? cap : STICK_STOPS_MAX);
+        for (uint8_t i = 0; i < k; i++) { s_stickRect[n] = { xs[i], ys[i], ws[i], hs[i] }; add(xs[i] + ws[i] / 2, ys[i] + hs[i] / 2); }
+        s_stickRectOn = n > 0;
+        return n;
+    }
+#endif
     add(w / 2, h - 12);                 // BACK, pinned to the bottom edge
     for (int r = 0; r < 3; r++)
         for (int c = 0; c < 4; c++) add(w * (2 * c + 1) / 8, h * (2 * r + 1) / 6);
@@ -2631,6 +2647,34 @@ static TouchPoint stickPoll() {
         }
     }
     if (keys.hot) s_cardHot = keys.hot;
+#endif
+#if SQW_TRACKBALL && !defined(SQW_STEPPING_STONE)
+    // NEWSROOM: the ball is the TV's own buttons. With the remote down, a
+    // press brings it up (and only that: the press that opened it is not also
+    // a press on its first key) and a roll right skips to the next segment;
+    // nothing is drawn over the picture. With it up, its keys are the stops.
+    if (state == AppState::SIGNAL) {
+        static bool swallow = false;
+        if (swallow) {
+            if (keys.press || keys.select) { s_stickKey1Was = keys.press; return tp; }
+            swallow = false;
+        }
+        if (!uiSignalRemoteUp()) {
+            if (keys.select || (keys.press && !s_stickKey1Was)) {
+                uiSignalOpenRemote(now);
+                swallow = true;
+                s_stickStop = 0; s_stickPtsAt = 0; s_stickShownAt = now ? now : 1;
+                lastTouch = now;
+                Serial.println("[keys] newsroom: the remote");
+            } else if (keys.dir == 4) {
+                uiSignalSkip(now);
+                lastTouch = now;
+                Serial.println("[keys] newsroom: next");
+            }
+            s_stickKey1Was = keys.press;
+            return tp;
+        }
+    }
 #endif
     const bool k1 = keys.press;
     if (keys.home) {
@@ -2980,6 +3024,7 @@ static TouchPoint pollTouch() {
     int16_t a, b;
     const bool gotTouch = sampleTouchRaw(a, b);
 #if SQW_TRACKBALL
+    s_tpFromBall = !gotTouch;
     if (!gotTouch) return tdeckBallPoll();   // the trackball's cursor, off the glass
     tdeckBallTouched();
 #elif defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
@@ -4373,6 +4418,7 @@ static bool beginWifiUpdate();
 // is dismissed, not to CLEAR. Set in enterAlert(), spent here.
 static bool s_backToDesk = false;
 static bool s_backToSignal = false;   // a card opened from SIGNAL MODE goes back to the show
+static bool s_logFromSignal = false;  // the LOG opened from the show's IN RANGE: its BACK is the show
 static void enterSignal();
 volatile bool g_consoleSignal = false;   // SIGNAL on the console: into the show, as MODE would
 static void enterDesk();
@@ -4411,6 +4457,7 @@ static bool onRawScanScreen() {
 }
 static void enterClear() {
     s_logClearArmedAt = 0;          // a CLR armed on LOG does not outlive it
+    if (s_logFromSignal) { s_logFromSignal = false; s_backToSignal = true; }   // out of the LOG the show opened: back to the show
     if (!s_backToSignal) Settings::signalActive(false);   // the main screen is the screen now, unless a card is on its way back to the show
     Theme::setLogClearArmed(false);
 #if SENSE_ARENA
@@ -4854,6 +4901,7 @@ static void enterDesk() {
 // on MODE, after TERMINAL MODE.
 static void enterSignal() {
     s_backToSignal = false;
+    s_logFromSignal = false;
 #if defined(SQW_STEPPING_STONE)
     // The old two-slot build has no show (extra_script.py): MODE goes
     // straight back to the main screen, and a remembered show is forgotten.
@@ -14059,7 +14107,12 @@ void loop() {
             {   // Held anywhere for 1.5 s: out of the show, whatever is on it. The
                 // sure way back to the main screen, wherever MODE happens to be.
                 static uint32_t holdAt = 0; static bool held = false;
-                if (!tp.valid) { holdAt = 0; held = false; }
+#if SQW_TRACKBALL
+                const bool ballHold = s_tpFromBall;   // the ball held is POCKET MODE, not a way out
+#else
+                const bool ballHold = false;
+#endif
+                if (!tp.valid || ballHold) { holdAt = 0; held = false; }
                 else if (touchJustDown) { holdAt = now ? now : 1; held = false; }
                 else if (holdAt && !held && now - holdAt >= 1500) {
                     held = true; lastTouch = now;
@@ -14073,6 +14126,11 @@ void loop() {
                 if (uiSignalTap(tp.x, tp.y, now)) {
                     // The remote, or the call-in line.
                     lastTouch = now;
+                } else if (uiSignalHitRange(tp.x, tp.y)) {
+                    // IN RANGE: the log of what's here. Its BACK is the show.
+                    lastTouch = now;
+                    s_logFromSignal = true;
+                    enterLog();
                 } else if (uiSignalHitMode(tp.x, tp.y, tft.width(), tft.height())) {
                     // MODE: the step after the show is the main screen.
                     lastTouch = now;
