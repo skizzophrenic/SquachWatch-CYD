@@ -1,4 +1,4 @@
-# M5Stack Tab5 (ESP32-P4 + ESP32-C6): BETA
+# M5Stack Tab5 (ESP32-P4 + ESP32-C6)
 
 A 5" tablet: an **ESP32-P4** application processor with a 1280×720 MIPI-DSI
 panel and capacitive touch, and an **ESP32-C6** beside it for the radios. It is
@@ -17,7 +17,7 @@ C6.
 | Flash / PSRAM | 4 MB / none | **16 MB / 32 MB** |
 | USB | CH340 | the P4's own USB-serial-JTAG (USB-C) |
 
-**Status: BETA, on the web flasher** from v1.47.0. It runs the whole UI with
+**Status: on the web flasher** from v1.47.0 (BETA until v1.53.0). It runs the whole UI with
 WiFi and Bluetooth detection. The C6 radio needs our firmware, and the app
 carries it: on the first boot of a Tab5 whose C6 still runs M5Stack's (or any
 other) firmware, a **RADIO UPDATE** screen offers to write it. Tap UPDATE and
@@ -39,7 +39,7 @@ next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
 | Speaker, battery, power button | Not driven yet |
 | HUMAN SENSING | Works, on the C6: it joins your saved network, pings the router 50 times a second and reads the C6's channel data. All four pages (SENSING, plus SCOPE, SNEAK and VITALS tagged EXPERIMENTAL); VITALS' 20 s fit runs on the P4. With an M5MonsterC5 on the M5-Bus (UART1, TX 37 / RX 38), found at boot, the Monster runs it instead, VITALS included, and hears 5 GHz too; a MONSTER C5 or TAB5 C6 badge on each page says which |
 | Updates over WiFi or Bluetooth | Not yet. The radio joins a network only for HUMAN SENSING |
-| Web flasher | Yes, from v1.47.0 (BETA) |
+| Web flasher | Yes, from v1.47.0 |
 | Radio update | The app updates the C6 itself on first boot (proven on the bench from Espressif's stock 2.12.13; not yet from M5Stack's factory 1.4.1) |
 
 ## Build and flash

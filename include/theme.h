@@ -255,6 +255,16 @@ namespace Theme {
     void showToast(const char* head, const char* sub, uint16_t accent, uint32_t ms = 1500);
     // A toast is on screen right now (TERMINAL MODE keeps full speed for it).
     bool toastUp(uint32_t now);
+    // The UNDO strip (2026-12-12): a removal happens at once and this gives it
+    // six seconds to be taken back. A pink card along the bottom of the screen
+    // with the deed in words and an UNDO button; a tap on the button calls
+    // `fn`, a tap anywhere else on the strip dismisses it. Drawn by the three
+    // screens that remove things (WIFI NETWORKS, MY ALERTS, IGNORED), after
+    // their own tick, and their taps go to undoTap() first while it is up.
+    void    showUndo(const char* head, void (*fn)(), uint32_t ms = 6000);
+    bool    undoUp(uint32_t now);
+    void    drawUndo(TFT_eSPI& t, uint32_t now);
+    uint8_t undoTap(int x, int y, int screenW, int screenH, uint32_t now);   // 0 not on it, 1 undone, 2 dismissed
 
     // No-op unless a toast is live. Call last, after the screen has drawn.
     void drawToast(TFT_eSPI& t, uint32_t now);
@@ -449,6 +459,14 @@ namespace Theme {
     // (cx, cy). It is drawn opaquely over whatever is already there and
     // erases nothing, so the caller owns the background.
     void drawTypeIcon(TFT_eSPI& t, DetectionType type, int cx, int cy, int s);
+
+    // A hacker gadget that is not a Flipper (all of HACKER draws as one in
+    // drawTypeIcon): gadgetOf() reads its title, 0 for none of these.
+    uint8_t gadgetOf(const char* title);
+    void drawGadgetIcon(TFT_eSPI& t, uint8_t gadget, int cx, int cy, int s);
+    // A catch's own picture: its gadget when it is one, else its type's icon.
+    uint8_t gadgetOf(const Detection& d);
+    void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s);
 
     // Animated pulsing border (call once per frame from a ui tick).
     void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,

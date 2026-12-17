@@ -6,6 +6,7 @@
 #include "caustic_tile.h"
 #include "lil_guy.h"
 #include "detection.h"
+#include "detection_info.h"
 #include "bangers_font.h"
 #include "squachy.h"
 #include "settings.h"
@@ -1002,6 +1003,13 @@ void drawScrollbar(TFT_eSPI& t, int x, int y, int h,
 // own file because it is long and generated from the lab's designs; see the
 // notes at the top of it.
 #include "type_icons_art.h"
+uint8_t gadgetOf(const Detection& d) {
+    return d.type == DetectionType::HACKER ? gadgetOf(DetectionInfo::titleFor(d.type, d.vendor, d.name)) : 0;
+}
+void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s) {
+    const uint8_t g = gadgetOf(d);
+    if (g) drawGadgetIcon(t, g, cx, cy, s); else drawTypeIcon(t, d.type, cx, cy, s);
+}
 
 void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
                        uint8_t thick) {
@@ -4876,6 +4884,59 @@ void showToast(const char* head, const char* sub, uint16_t accent, uint32_t ms) 
 }
 
 bool toastUp(uint32_t now) { return s_toastUntil && (int32_t)(now - s_toastUntil) < 0; }
+
+// ---- the UNDO strip --------------------------------------------------------------------
+static char     s_undoHead[28] = {0};
+static void   (*s_undoFn)()    = nullptr;
+static uint32_t s_undoUntil    = 0;
+void showUndo(const char* head, void (*fn)(), uint32_t ms) {
+    strncpy(s_undoHead, head ? head : "", sizeof(s_undoHead) - 1);
+    s_undoHead[sizeof(s_undoHead) - 1] = 0;
+    s_undoFn    = fn;
+    s_undoUntil = millis() + ms;
+}
+bool undoUp(uint32_t now) { return s_undoUntil && (int32_t)(now - s_undoUntil) < 0; }
+static void undoRect(int w, int h, int& x, int& y, int& bw, int& bh, int& ux, int& uw) {
+    bh = compact() ? 20 : (large() ? 40 : 30);
+    x = 3; bw = w - 6; y = h - bh - 2;
+    uw = compact() ? 40 : (large() ? 86 : 64);
+    ux = x + bw - uw - 4;
+}
+void drawUndo(TFT_eSPI& t, uint32_t now) {
+    if (!s_undoUntil) return;
+    if ((int32_t)(now - s_undoUntil) >= 0) { s_undoUntil = 0; return; }
+    int x, y, bw, bh, ux, uw;
+    undoRect(t.width(), t.height(), x, y, bw, bh, ux, uw);
+    const uint16_t fill = blend(PINK, BG, 205);   // a fifth of the pink over the backdrop
+    t.fillRect(x, y, bw, bh, fill);
+    t.drawRect(x, y, bw, bh, PINK);
+    t.setTextFont(1);
+    t.setTextSize(compact() ? 1 : (large() ? 3 : 2));
+    const int fh = t.fontHeight();
+    t.setTextColor(WHITE, fill);
+    // The words, cut to the room before the button rather than run under it.
+    char head[sizeof s_undoHead];
+    strcpy(head, s_undoHead);
+    for (size_t n = strlen(head); n > 1 && t.textWidth(head) > ux - x - 16; ) head[--n] = 0;
+    t.setCursor(x + 8, y + (bh - fh) / 2);
+    t.print(head);
+    // The button: filled, so it is the one thing on the strip that looks pressable.
+    t.fillRect(ux, y + 4, uw, bh - 8, PINK);
+    t.setTextColor(BG, PINK);
+    t.setCursor(ux + (uw - t.textWidth("UNDO")) / 2, y + (bh - fh) / 2);
+    t.print("UNDO");
+    t.setTextSize(1);
+}
+uint8_t undoTap(int x, int y, int screenW, int screenH, uint32_t now) {
+    if (!undoUp(now)) return 0;
+    int sx, sy, bw, bh, ux, uw;
+    undoRect(screenW, screenH, sx, sy, bw, bh, ux, uw);
+    if (y < sy - 4 || x < sx || x >= sx + bw) return 0;
+    const bool onButton = x >= ux - 6;
+    s_undoUntil = 0;
+    if (onButton && s_undoFn) { s_undoFn(); return 1; }
+    return 2;
+}
 
 void drawToast(TFT_eSPI& t, uint32_t now) {
     if (!s_toastUntil) return;

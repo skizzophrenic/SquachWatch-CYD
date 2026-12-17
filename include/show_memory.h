@@ -1,0 +1,66 @@
+// SquachWatch-CYD -- what SIGNAL MODE remembers between episodes.
+//
+// One small NVS blob ("htpshow"): the episode count, what happened in the
+// last episode (for PREVIOUSLY ON HTP and the score), the week's tally and
+// its top five (for the Sunday recap), which commercials have aired (for
+// the collection and the secret one), and the remote's choices (which
+// segments air, favourites, the show's sound). Written once an episode, at
+// most; the show runs a loop every two or three minutes.
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+
+namespace ShowMem {
+
+constexpr uint8_t ADS_N   = 23;      // the commercials; the 24th is the secret
+constexpr uint8_t TOP_N   = 5;
+constexpr uint8_t TITLE_N = 16;
+
+// The segments the remote can switch. OFF skips it, FAV airs it more.
+enum Seg : uint8_t { S_OPEN = 0, S_STORIES, S_SCENE, S_NUMBERS, S_ADS, S_BAND, S_N };
+enum Pick : uint8_t { P_ON = 0, P_FAV, P_OFF };
+
+struct Top { uint8_t type; char title[TITLE_N]; uint16_t score; };
+
+void begin();
+
+// ---- episodes ---------------------------------------------------------------
+uint32_t episode();                     // the one airing now, from 1
+// The last one: its counts and its biggest guest, for PREVIOUSLY ON HTP.
+bool     hasPrevious();
+void     previous(uint8_t counts[3], uint8_t& type, const char*& title);
+// An episode ended. counts: drones, tags, cameras seen in it; the biggest
+// guest of the night (type 255: none). newCounts: what was new this episode,
+// added to the week. Saves.
+void     endEpisode(const uint8_t counts[3], uint8_t bestType, const char* bestTitle, const uint8_t newCounts[3], uint32_t localDay);
+
+// ---- the week (Monday to Sunday) --------------------------------------------
+void        weekCounts(uint16_t thisWeek[3], uint16_t lastWeek[3]);
+uint8_t     topCount();
+const Top&  topAt(uint8_t i);           // 0 is the biggest
+// A candidate for the week's top five; the same device is kept once.
+void        offerTop(uint8_t type, const char* title, uint16_t score);
+
+// ---- commercials ------------------------------------------------------------
+bool     markAd(uint8_t i);             // true the first time it airs
+bool     adSeen(uint8_t i);
+uint8_t  adsSeen();                     // of ADS_N
+bool     secretUnlocked();              // all ADS_N seen
+
+// ---- the remote ---------------------------------------------------------------
+Pick     pick(Seg s);
+void     setPick(Seg s, Pick p);
+bool     sound();
+void     setSound(bool on);
+uint8_t  sleepMin();                    // 0 off, 30, 60, 90 (not kept across restarts)
+void     setSleepMin(uint8_t m);
+// How fast the show runs, in quarters of real time: 1 is 1/2X, 2 is the
+// show's 1X (half real time, so every screen has time to be read), 3 is 1.5X, 4 is 2X.
+uint8_t  speed();
+void     setSpeed(uint8_t q);
+
+void     reset();
+// The week index of a local day: Monday-start weeks.
+uint32_t weekOf(uint32_t localDay);
+
+}  // namespace ShowMem

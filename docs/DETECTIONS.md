@@ -726,11 +726,67 @@ news; on the main screen it counts in the CAM column.
 | furiousMAC/continuity | public research | HomePod "Hey Siri" device class `0x0007` |
 | ESPresense | MIT | Sonos company ID `0x05A7` / UUID `0xFE07` cross-check |
 | MaxIntel Scout (Ned Walsch, maxintel.org) | MIT | 178 camera and glasses OUIs, four camera company IDs, the HeyCyan glasses service UUID (2026-11-29). Based on MaxIntel Scout by Ned Walsch, maxintel.org |
+| alpr_detector (datafx) | GPL-3.0 | Body-cam, Redflex and Motorola OUIs (2026-12-13; addresses only) |
+| Flock-You-Android (MaxwellDPS) | GPL-3.0 | Carmen, Dahua and EZVIZ OUIs, Verkada UUIDs, Axis company ID (2026-12-13; identifiers only) |
+| eye-spy (simeononsecurity) | Apache-2.0 | Flock QCA9377 factory-default addresses (2026-12-13) |
+| WardriveESP (RocketGod) | MIT | Wardrive Go bridge UUIDs and names (2026-12-13) |
+| Biscuit wiki (CodeHedge) | public docs | Biscuit's name and service UUID (2026-12-13) |
+| OUI-SPY detector, dev branch (colonelpanichacks) | MIT | Teal Drones, Snap, GoPro, Insta360 and PLAUD identifiers (2026-12-13) |
 
 We use signature *data* (OUIs, UUIDs, names) as facts; we don't
 copy GPL code into this project.
 
 ---
+
+## 2026-12-13 additions: police video, plate readers, wardrivers
+
+A sweep of four newer open detectors (datafx/alpr_detector, GPL-3.0;
+MaxwellDPS/Flock-You-Android, GPL-3.0; colonelpanichacks/oui-spy-unified-blue;
+simeononsecurity/eye-spy, Apache-2.0) for signatures this one lacked, plus
+issue #202. Only the identifiers were taken, never code. Every OUI was read
+against the IEEE MA-L registry and every UUID and company ID against the
+Bluetooth SIG's lists the same day.
+
+- **Body cameras and in-car video, `AXON`, Medium:** Utility Inc's BodyWorn
+  `00:09:BC` and `00:16:ED`, VIEVU `FC:01:9E`, PRO-VISION `9C:83:BF`,
+  Zepcam `48:46:8D`, Digital Barriers `00:24:39`. Each maker sells to police
+  and security and little else.
+- **Plate and traffic cameras, `ALPR`:** Carmen ANPR (Adaptive Recognition
+  Hungary) `00:1D:4D`, High; Redflex `00:30:7E`, Medium (an older group
+  block); Motorola Solutions Malaysia `10:74:6F` and `9C:86:2B`, Low, since
+  those blocks are mostly radios.
+- **Cameras, `CAMERA`:** Dahua `40:12:33` (High) and EZVIZ `08:53:B1`
+  (Medium), gaps in families already here; Verkada's three SIG UUIDs `0xFD3A`,
+  `0xFD3B`, `0xFC2C`; Axis Communications' company ID `0x0D5B`.
+- **Flock:** the two factory-default addresses in a Flock camera's QCA9377
+  radio images, `00:03:7F:50:00:01` and `00:03:7F:4F:00:16` (eye-spy, from a
+  firmware dump), matched on all six bytes and graded Medium rather than the
+  block's Low. A unit sends one only until it is provisioned.
+- **Wardrivers, `HACKER` (issue #202):** the Wardrive Go phone bridge's
+  128-bit service `47686F73-7445-5350-4272-696467655376` and its linked-state
+  twin `0547686F-7374-4553-5042-726964675354` (RocketGod's WardriveESP, MIT;
+  also GhostESP's GhostLink and Piglet), High; the bridge's names
+  `WardriveESP-` and `iosESP` (scan response only), Medium. A Biscuit
+  (CodeHedge) only when it is named exactly `Biscuit` **and** carries
+  `4fafc201-1fb5-459e-8fcc-c5c9c331914b` -- that UUID alone is Espressif's
+  BLE example and on thousands of hobby gadgets.
+- **From OUI-SPY's newer detector (dev branch, MIT) and the registry:**
+  police and military drones Teal Drones `B0:30:C8` and Shield AI `14:DD:48`
+  (`DRONE`, Medium); Snap's own block `98:A4:0E` (`META`, Medium); GoPro's
+  SIG UUIDs `0xFEA6`/`0xFEA5`; Insta360 (Arashi Vision) company ID `0x10D7`,
+  UUIDs `0xFC2D`-`0xFC30` and block `F0:55:82` (`CAMERA`, Medium: it sells
+  gimbals and webcams too); PLAUD voice recorders, company ID `0x0FB2` and
+  block `9C:06:CF` (`LISTENER`, not yet seen on the air).
+- **Voice recorders get their own switch.** PLAUD rows are `LISTENER`, but
+  a recorder has a RECORDER row of its own in the TYPE FILTER that arrives
+  ON (speakers stay off by default), and its alert card says VOICE RECORDER.
+- **Left out, with reasons:** Motorola Solutions' Bluetooth IDs (`0x04EC`,
+  `0xFE04`, `0xFD8E`: they fire on MOTOTRBO radios); Ubicquia, Neology,
+  Jenoptik, Safety Vision, Seon and Decatur (mostly streetlights, tolls,
+  optics, buses or radar); the MA-M and MA-S blocks of Federal Signal,
+  L-3 Mobile-Vision, Kustom, ELSAG and others (`OuiEntry` is 24-bit);
+  "WardriverESP32" (no source shows it); and the roughly hundred name
+  patterns in Flock-You-Android with no capture behind them.
 
 ## 2026-11-29 additions: MaxIntel Scout's camera makers
 

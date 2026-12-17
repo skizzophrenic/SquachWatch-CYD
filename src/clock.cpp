@@ -1,5 +1,6 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
 #include "clock.h"
+#include "scan_num.h"
 #ifndef SQW_ENV
 #define SQW_ENV "unknown"   // the emulator; extra_script.py sets it for a board
 #endif
@@ -83,6 +84,10 @@ extern volatile bool g_benchUpdateStop;
 extern volatile bool g_consoleInvert;
 extern volatile bool g_consoleAdc;
 extern volatile bool g_consoleXyzzy;
+#if defined(BOOT_SIGNAL)
+extern volatile uint8_t g_consoleIntro;
+#endif
+extern volatile bool g_consoleSignal;   // SIGNAL: the show, on every board
 extern volatile bool g_consoleLegend;
 extern volatile uint8_t g_consoleHeadsUp;
 extern volatile bool g_consoleClippy;
@@ -646,7 +651,7 @@ void pollSerial() {
         }
         if (strncasecmp(line, "INTERVAL ", 9) == 0) {
             unsigned ms = 0, win = 0;
-            if (sscanf(line + 9, "%u %u", &ms, &win) == 2) {
+            unsigned mw[2]; if (ScanNum::uints(line + 9, mw, 2)) { ms = mw[0]; win = mw[1];
                 setScanInterval((uint16_t)ms, (uint8_t)win);
                 Serial.printf("[scan] interval %u ms, window %u ms from the next restart\n", ms, win);
             }
@@ -661,7 +666,7 @@ void pollSerial() {
             // look, set from the bench, so its frame time can be measured for
             // each without a finger on the glass.
             int f = -1, z = -1, b = -1;
-            if (sscanf(line + 6, "%d %d %d", &f, &z, &b) == 3 && f >= 0 && f < 2 && z >= 0 && z < 4 && b >= 0 && b < 7) {
+            int fzb[3]; if (ScanNum::ints(line + 6, fzb, 3) && ((f = fzb[0]), (z = fzb[1]), (b = fzb[2]), true) && f >= 0 && f < 2 && z >= 0 && z < 4 && b >= 0 && b < 7) {
                 for (int g = 0; g < 2 && Settings::clockFont() != f; g++)     Settings::cycleClockFont();
                 for (int g = 0; g < 4 && Settings::clockSize() != z; g++)     Settings::cycleClockSize();
                 for (int g = 0; g < 7 && Settings::clockBackdrop() != b; g++) Settings::cycleClockBackdrop();
@@ -698,13 +703,21 @@ void pollSerial() {
         if (strncasecmp(line, "PACK PUT ", 9) == 0) {
             char name[12] = {0};
             unsigned long size = 0, crc = 0;
-            if (sscanf(line + 9, "%11s %lu %lx", name, &size, &crc) == 3) ArtPacks::put(name, (uint32_t)size, (uint32_t)crc);
+            const char* p = ScanNum::token(line + 9, name, sizeof name);
+            if (p) p = ScanNum::u(p, size);
+            if (p) p = ScanNum::u(p, crc, 16);
+            if (p) ArtPacks::put(name, (uint32_t)size, (uint32_t)crc);
             else Serial.println("[pack] put failed: PACK PUT <NAME> <size> <crc hex>");
             continue;
         }
         if (strcasecmp(line, "INVERT") == 0) { g_consoleInvert = true; continue; }
         if (strcasecmp(line, "ADC") == 0)    { g_consoleAdc = true; continue; }
         if (strcasecmp(line, "XYZZY") == 0)  { g_consoleXyzzy = true; continue; }
+#if defined(BOOT_SIGNAL)
+        if (strcasecmp(line, "INTRO") == 0)       { g_consoleIntro = 1; continue; }   // replay the boot intro, full
+        if (strcasecmp(line, "INTRO SHORT") == 0) { g_consoleIntro = 2; continue; }   // ... or the 3 s cut
+#endif
+        if (strcasecmp(line, "SIGNAL") == 0 || strcasecmp(line, "NEWSROOM") == 0) { g_consoleSignal = true; continue; }   // the NEWSROOM, as MODE would
 #if SQW_DEVTOOLS
         if (strcasecmp(line, "SHOT") == 0)      { g_devShot = true; continue; }
         if (strcasecmp(line, "SHOT EXT") == 0)  { g_devShotExt = true; continue; }

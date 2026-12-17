@@ -151,6 +151,9 @@ bool        bootCheck(uint32_t)   { return false; }
 const char* network()             { return ""; }
 const char* latestVersion()       { return ""; }
 bool        upToDate()            { return true; }
+bool        moving()              { return false; }
+bool        refreshing()          { return false; }   // no updater to refresh here
+void        setNoteHook(void (*)(const char*)) {}
 void        install()             {}
 bool        canTryAgain()         { return false; }
 void        tryAgain()            {}

@@ -39,6 +39,12 @@ jobs:
     with:
       set: ci
 
+  # The Cardputer Zero's Linux app builds the firmware's own sources, so a
+  # firmware change can break it (v1.54.0 did, unnoticed). Builds it and runs
+  # its tests on an Arm runner.
+  cardputer-zero:
+    uses: ./.github/workflows/cardputer-zero.yml
+
   # On a pull request: which of the maintainer's own boards to flash before
   # merging. A change to one board's own files is that board's owner's to
   # test (the test image above); a change to shared code reaches every

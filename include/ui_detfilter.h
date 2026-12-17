@@ -32,4 +32,6 @@ void uiDetFilterScroll(int delta);   // positive = scroll down
 // Needs a live TFT_eSPI& since row height depends on actual font
 // metrics -- same reasoning as every other row-list hit-test in this
 // codebase.
+// The RECORDER row's hit value: not a DetectionType, one past COUNT.
+constexpr DetectionType DETFILTER_RECORDERS = (DetectionType)((uint8_t)DetectionType::COUNT + 1);
 DetectionType uiDetFilterHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH);

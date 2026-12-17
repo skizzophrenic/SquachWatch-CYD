@@ -94,4 +94,16 @@ namespace Pet {
     // 2 Shake it, 3 three of him. The console's MEATY IGLOO and the rest, and
     // the emulator.
     void meatyAct(int8_t which);
+
+    // SIGNAL MODE's spokespets: draw pet `which` (a Squachy::PetId) with its feet
+    // on (cx, by), k times its own size; `shadow` draws a pet not yet earned as
+    // a silhouette. False if it could not be drawn. cameoFree() gives the
+    // scratch layer back when the show is done with it.
+    // flip: mirrored, for a pet walking right to left (the art faces right).
+    bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now, bool talking, bool shadow, int* top = nullptr, bool flip = false);
+    // How a shadow cameo looks (movie night's back row): 0 black, 1 indigo,
+    // 2 their own colours turned down, 3 dark with a lit rim, 4 turned down
+    // and rim-lit, 5 turned down and seen from behind (no face). rim is the light's colour.
+    void setShadowLook(uint8_t look, uint16_t rim);
+    void cameoFree();
 }

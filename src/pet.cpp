@@ -1648,4 +1648,93 @@ bool anyOut(uint32_t now) {
     return Squachy::petUnlocked() && which != Squachy::PetId::OFF;
 }
 
+// ---- the show's spokespets ------------------------------------------------
+// SIGNAL MODE's commercials borrow the pets. Each is drawn exactly as it is
+// on the home screen, once, at its own size, into a small scratch layer;
+// what it drew is then found, and set down on the show's frame at a whole
+// multiple, feet on (cx, by). A pet not yet earned stands in as a shadow.
+static TFT_eSprite* s_cam = nullptr;
+static const int CAM_W = 64, CAM_H = 64;
+static const uint16_t CAM_KEY = 0xF81F;
+void cameoFree() { if (s_cam) { s_cam->deleteSprite(); delete s_cam; s_cam = nullptr; } }
+static uint8_t s_shadeLook = 0; static uint16_t s_shadeRim = 0x7BBF;
+void setShadowLook(uint8_t look, uint16_t rim) { s_shadeLook = look; s_shadeRim = rim; }
+// A 565 colour turned down to f/256.
+// Two 565 colours: how far apart, in 8-bit steps summed.
+static inline int far565(uint16_t a, uint16_t b) {
+    return abs((int)((a >> 11) & 31) - (int)((b >> 11) & 31)) * 8 + abs((int)((a >> 5) & 63) - (int)((b >> 5) & 63)) * 4 + abs((int)(a & 31) - (int)(b & 31)) * 8;
+}
+static inline uint16_t dim565(uint16_t p, uint16_t f);
+// The colour most of a figure is: the back of it.
+uint16_t backColour(const uint16_t* cols, const uint16_t* counts, int n) { int b = 0; for (int i = 1; i < n; i++) if (counts[i] > counts[b]) b = i; return n ? cols[b] : 0; }
+static inline uint16_t dim565(uint16_t p, uint16_t f) {
+    const uint16_t r = (uint16_t)((((p >> 11) & 31) * f) >> 8), g = (uint16_t)((((p >> 5) & 63) * f) >> 8), b = (uint16_t)(((p & 31) * f) >> 8);
+    return (uint16_t)((r << 11) | (g << 5) | b);
+}
+bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now, bool talking, bool shadow, int* top, bool flip) {
+    if (!s_cam) {
+        s_cam = new TFT_eSprite(&dst);
+        if (!s_cam) return false;
+        s_cam->setColorDepth(8);   // 4 KB, not 8
+        if (!s_cam->createSprite(CAM_W, CAM_H)) { delete s_cam; s_cam = nullptr; return false; }
+    }
+    TFT_eSprite& c = *s_cam;
+    c.fillRect(0, 0, CAM_W, CAM_H, CAM_KEY);
+    const uint16_t key = c.readPixel(0, 0);   // the key as the 8-bit layer gives it back
+    const int mx = CAM_W / 2, fy = CAM_H - 3;
+    switch ((Squachy::PetId)which) {
+        case Squachy::PetId::SHAGGY:  Theme::drawLilGuy(c, mx - LILGUY_W * SCALE / 2, fy, now, SCALE, false); break;
+        case Squachy::PetId::YETI:    Theme::drawYeti(c, mx, fy, now, Theme::YetiPose::STAND); break;
+        case Squachy::PetId::CLIPPY:  clipDraw(c, mx - CLIP_W / 2, fy - CLIP_H, now, talking ? ClipFace::TALK : ClipFace::SMUG); break;
+        case Squachy::PetId::TOASTER: toastDraw(c, mx - TOAST_W / 2, fy - TOAST_H, now, talking ? TFace::TALK : TFace::BRAVE, 1.0f, 0.0f, false, false); break;
+        case Squachy::PetId::BALL:    ballDraw(c, mx, fy, 10, now, talking ? 0 : 3); break;
+        case Squachy::PetId::MEATY: { const int k0 = MW_K, ox = s_mOx, oy = s_mOy; MW_K = 256; mwAnchor(mx, fy);   // his own size, round his own feet
+                                      mwBall(c, mx, fy, MW_W, MW_H, 256, 256, 0, 0, talking ? MFace::TALK : MFace::HAPPY, now, talking, false);
+                                      MW_K = k0; mwAnchor(ox, oy); break; }
+        case Squachy::PetId::MOTHMAN: drawMothman(c, mx, fy - 22, 1, now, false); break;
+        default: return false;
+    }
+    // what it drew
+    int x0 = CAM_W, x1 = -1, y0 = CAM_H, y1 = -1;
+    for (int y = 0; y < CAM_H; y++) for (int x = 0; x < CAM_W; x++)
+        if (c.readPixel(x, y) != key) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return false;
+    const int ox = cx - ((x0 + x1 + 1) * k) / 2, oy = by - (y1 + 1) * k;
+    if (top) *top = oy + y0 * k;
+    const int litTo = y0 + (y1 - y0) * 7 / 10;   // the screen's light falls on heads and shoulders
+    // From behind (look 5): what most of them is coloured, so a face turns
+    // into the back of a head; colours close to it (its shading) stay.
+    uint16_t body = 0;
+    if (shadow && s_shadeLook == 5) {
+        uint16_t cols[12], cnt[12]; int n = 0;
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+            const uint16_t p = c.readPixel(x, y); if (p == key) continue;
+            int i = 0; while (i < n && cols[i] != p) i++;
+            if (i == n) { if (n == 12) continue; cols[n] = p; cnt[n] = 0; n++; }
+            cnt[i]++;
+        }
+        body = backColour(cols, cnt, n);
+    }
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+        const uint16_t p = c.readPixel(x, y);
+        if (p == key) continue;
+        uint16_t col = p;
+        if (shadow) {
+            const bool edge = y <= litTo && (x == 0 || c.readPixel(x - 1, y) == key || x + 1 >= CAM_W || c.readPixel(x + 1, y) == key || y == 0 || c.readPixel(x, y - 1) == key);
+            switch (s_shadeLook) {
+                case 1: { const uint16_t l = (uint16_t)(((p >> 11) & 31) * 2 + ((p >> 5) & 63) + (p & 31) * 2);   // 0..250
+                          col = l > 150 ? (uint16_t)0x6B75 : l > 70 ? (uint16_t)0x4A4A : (uint16_t)0x212A; /* slate, in steps the 8-bit screen has */ if (edge) col = s_shadeRim; break; }
+                case 2:  col = dim565(p, 92); break;
+                case 3:  col = edge ? s_shadeRim : (uint16_t)0x1084; break;
+                case 4:  col = edge ? s_shadeRim : dim565(p, 92); break;
+                case 5:  col = dim565(far565(p, body) < 120 ? p : body, 128); break;
+                default: col = 0x18C6; break;
+            }
+        }
+        const int px = flip ? (x0 + x1 - x) : x;
+        dst.fillRect(ox + px * k, oy + y * k, k, k, col);
+    }
+    return true;
+}
+
 }  // namespace Pet

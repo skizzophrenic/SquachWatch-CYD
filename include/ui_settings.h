@@ -135,6 +135,7 @@ enum class SettingsRow : uint8_t {
     FREE_ROLL,       // READY, or how long until the next: selecting it rolls
     JOURNAL_0, JOURNAL_1, JOURNAL_2, JOURNAL_3, JOURNAL_4, JOURNAL_5, JOURNAL_6, JOURNAL_7, JOURNAL_8,
     JOURNAL_9,
+    RESTORE_DEFAULTS, // on the SYSTEM page: every setting back to new; data and unlocks stay (asks first)
     BACK,
     COUNT,
     NONE = 255
@@ -197,6 +198,21 @@ SettingsRow uiSettingsHitTest(TFT_eSPI& t, int x, int y, int screenW, int screen
 // resting on the label never nudges the value.
 int uiSettingsStepHit(TFT_eSPI& t, int x, int y, int screenW, int screenH);
 bool uiSettingsIsStepper(SettingsRow r);
+
+// ---- the Group Cards look (2026-12-12) ----
+// A tap that uiSettingsHitTest put on no row may be on a group's strip: fold
+// or unfold its card (1), or its RESET chip (2). 0 for neither.
+uint8_t uiSettingsHeaderTap(TFT_eSPI& t, int x, int y, int screenW, int screenH);
+// Where a finger is resting on the list (the row under it tints), and when
+// it lifts (the tint fades). main.cpp calls these every frame it knows.
+void uiSettingsPress(int y);
+void uiSettingsRelease(uint32_t now);
+// The row a tap just acted on: its switch's knob slides, its value blinks.
+void uiSettingsNoteChanged(SettingsRow r, uint32_t now);
+// RESTORE DEFAULTS, after its panel: every known setting back to new through
+// its own setter. Brightness and the panel's inversion are the caller's
+// (they need the display).
+void uiSettingsRestoreDefaults();
 // The FONTS page's sliders: a tap on a FONT_ row's - or + steps it, a tap on
 // its track jumps to the nearest stop. Call for a tap uiSettingsHitTest put
 // on one of those rows.

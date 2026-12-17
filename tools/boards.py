@@ -2,8 +2,9 @@
 """Everything that needs the board list, reading tools/boards.json.
 
     boards.py matrix ci|release     the GitHub Actions build matrix, as JSON
-    boards.py list [--status S] [--present FWDIR] [--lab]
-                                    env names, one a line
+    boards.py list [--status S] [--present FWDIR] [--lab] [--updater]
+                                    env names, one a line (--updater: only the
+                                    boards on the updater layout)
     boards.py check                 every board is wired up everywhere (CI runs it)
     boards.py assemble FWDIR        a release's files, in the current directory,
                                     from the build jobs' artifacts (FWDIR/fw-<env>/)
@@ -69,10 +70,12 @@ def manifest_path(env):
 def parts(env):
     """(role, file name, offset) for each part the board's manifest flashes."""
     m = json.load(open(manifest_path(env), encoding="utf-8"))
+    upd = bool(BY_ENV.get(env, {}).get("updater"))   # the updater layout: updater at 0x10000, SquachWatch at 0x110000
     out = []
     for p in m["builds"][0]["parts"]:
         off = p["offset"]
-        role = ("firmware" if off == 0x10000 else "partitions" if off == 0x8000
+        role = ("updater" if upd and off == 0x10000 else "firmware" if off == (0x110000 if upd else 0x10000)
+                else "partitions" if off == 0x8000
                 else "boot_app0" if off == 0xE000 else "bootloader" if off < 0x8000 else None)
         if role is None:
             sys.exit("::error::%s: a part at 0x%x is not one this script knows" % (env, off))
@@ -133,7 +136,7 @@ def cmd_matrix(which, ref=None):
     keep = ("release",) if which == "release" else ("release", "compile")
     images = pr_boards(ref) if which == "ci" else set()
     inc = [{"env": b["env"], "chip": b["chip"], "tool": b["tool"],
-            "optional": optional(b), "image": b["env"] in images}
+            "optional": optional(b), "image": b["env"] in images, "updater": bool(b.get("updater"))}
            for b in BOARDS if b["status"] in keep]
     print(json.dumps({"include": inc}, separators=(",", ":")))
 
@@ -146,7 +149,8 @@ def cmd_merge(env, builddir, boot_app0, out):
     src = {"bootloader": os.path.join(builddir, "bootloader.bin"),
            "partitions": os.path.join(builddir, "partitions.bin"),
            "boot_app0": boot_app0,
-           "firmware": os.path.join(builddir, "firmware.bin")}
+           "firmware": os.path.join(builddir, "firmware.bin"),
+           "updater": os.path.join(builddir, "updater.bin")}
     if os.path.isfile(manifest_path(env)):
         layout = [(r, off) for r, _, off in parts(env)]
     else:
@@ -162,17 +166,19 @@ def cmd_merge(env, builddir, boot_app0, out):
 
 
 def cmd_list(args):
-    status, fwdir, lab = "release", None, False
+    status, fwdir, lab, upd = "release", None, False, False
     i = 0
     while i < len(args):
         if args[i] == "--status": status = args[i + 1]; i += 2
         elif args[i] == "--present": fwdir = args[i + 1]; i += 2
         elif args[i] == "--lab": lab = True; i += 1
+        elif args[i] == "--updater": upd = True; i += 1
         else: sys.exit("list: unknown %s" % args[i])
     for b in BOARDS:
         if status != "all" and b["status"] != status: continue
         if lab and not b.get("lab", True): continue
         if fwdir and not present(fwdir, b["env"]): continue
+        if upd and not b.get("updater"): continue
         print(b["env"])
 
 
@@ -185,7 +191,9 @@ CHIPS_FILE = os.path.join(ROOT, "web-flasher", "board-chips.json")
 
 
 def chips_json():
-    out = {b["env"]: {"chip": b["chip"], "flash": b["flash"]} for b in released()}
+    # A classic board with a "next" twin is installed as the twin; only the
+    # twin is offered.
+    out = {b["env"]: {"chip": b["chip"], "flash": b["flash"]} for b in released() if not b.get("next")}
     return json.dumps(out, indent=1, sort_keys=True) + "\n"
 
 
@@ -225,7 +233,9 @@ def cmd_qr():
     envs = sorted(b["env"] for b in released())
     size = {}
     for env in envs:
-        url = QR_BASE + env
+        # A classic board's two-slot build points at its twin, the install
+        # the flasher offers for it now (the "next" key in boards.json).
+        url = QR_BASE + BY_ENV[env].get("next", env)
         img = enc.encode(url)
         dark = np.argwhere(img == 0)
         y0, x0 = dark.min(axis=0); y1, x1 = dark.max(axis=0)
@@ -258,7 +268,7 @@ def cmd_qr():
               "inline BoardQr boardQr() {"]
     for env in envs:
         lines.append('    if (boardQrEq(SQW_QR_ENV, "%s")) return {%d, %s, "%s"};'
-                     % (env, size[env], qr_name(env), QR_BASE + env))
+                     % (env, size[env], qr_name(env), QR_BASE + BY_ENV[env].get("next", env)))
     lines += ["    return {0, nullptr, nullptr};", "}", ""]
     with open(QR_FILE, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines))
@@ -283,6 +293,15 @@ def cmd_check():
         if b.get("chip") not in FAMILIES: errs.append("%s: chip %s has no family" % (env, b.get("chip")))
         if "[env:%s]" % env not in ini: errs.append("%s has no [env:%s] in platformio.ini" % (env, env))
         if b["status"] != "release": continue
+        if b.get("next"):
+            # A classic board's two-slot build: still built, signed and
+            # published (boards on the old layout update from it, and it moves
+            # them, include/ota_move.h), but the flasher installs its twin.
+            t = BY_ENV.get(b["next"])
+            if not t or not t.get("updater") or t["status"] != "release":
+                errs.append("%s: its twin %s must be a released updater-layout board" % (env, b["next"]))
+            if "[env:%s]" % b["next"] not in ini:
+                errs.append("%s: its twin has no [env:%s] in platformio.ini" % (env, b["next"]))
         if not os.path.isfile(manifest_path(env)):
             errs.append("%s has no web-flasher/manifest-%s.json" % (env, env)); continue
         try:
@@ -290,13 +309,19 @@ def cmd_check():
         except SystemExit as e:
             errs.append(str(e)); continue
         roles = sorted(r for r, _, _ in ps)
-        if roles != ["boot_app0", "bootloader", "firmware", "partitions"]:
-            errs.append("%s: its manifest should flash bootloader, table, otadata and app, has %s" % (env, roles))
+        want = ["boot_app0", "bootloader", "firmware", "partitions"] + (["updater"] if b.get("updater") else [])
+        if roles != want:
+            errs.append("%s: its manifest should flash bootloader, table, otadata%s and app, has %s"
+                        % (env, ", updater" if b.get("updater") else "", roles))
         fw = [p for r, p, _ in ps if r == "firmware"]
         if fw and fw[0] != env + "-firmware.bin":
             errs.append("%s: its app must be %s-firmware.bin (updates fetch it by that name), not %s" % (env, env, fw[0]))
         if b.get("merged") and b["chip"] not in MERGE:
             errs.append("%s: no merged-image settings for %s" % (env, b["chip"]))
+        if b.get("next"):
+            if ('manifest-%s.json"' % env) in page or ("manifest-%s.json'" % env) in page:
+                errs.append("%s: the flasher should offer its twin %s, not the two-slot build" % (env, b["next"]))
+            continue
         if "manifest-%s.json" % env not in page:
             errs.append("%s is not in web-flasher/index.html (no manifest-%s.json there)" % (env, env))
         if env not in counted:
@@ -434,8 +459,9 @@ def cmd_site(site):
         if os.path.isfile(env + "-firmware.bin"):
             for _, name, _ in parts(env):
                 shutil.copyfile(name, os.path.join(site, name))
-            if os.path.isfile(env + "-firmware.sig"):
-                shutil.copyfile(env + "-firmware.sig", os.path.join(site, env + "-firmware.sig"))
+            for sig in (env + "-firmware.sig", env + "-updater.sig"):
+                if os.path.isfile(sig):
+                    shutil.copyfile(sig, os.path.join(site, sig))
             if b.get("stage") == "lab":
                 # A new board's first release: everything ships (so its WiFi
                 # updates find their files), but it is offered only under
