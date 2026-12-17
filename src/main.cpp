@@ -14124,8 +14124,13 @@ void loop() {
             }
             if (touchJustDown && tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                 if (uiSignalTap(tp.x, tp.y, now)) {
-                    // The remote, or the call-in line.
+                    // The remote, the call-in line, or YAH, I KNOW.
                     lastTouch = now;
+                    uint8_t km[6];
+                    if (uiSignalTakeSnooze(km)) {
+                        if (IgnoreList::snooze(km, IgnoreList::SnoozeDuration::HOUR_1)) Theme::showToast("SNOOZED", "This one, for an hour", Theme::AMBER);
+                        else Theme::showToast("SNOOZED", "Snooze list full", Theme::AMBER);
+                    }
                 } else if (uiSignalHitRange(tp.x, tp.y)) {
                     // IN RANGE: the log of what's here. Its BACK is the show.
                     lastTouch = now;

@@ -60,6 +60,8 @@ void uiSignalOpenRemote(uint32_t now);
 bool    uiSignalRemoteUp();
 // IN RANGE on the strip: the log of what's here.
 bool    uiSignalHitRange(int x, int y);
+// YAH, I KNOW was tapped on BREAKING: the device to snooze (once).
+bool    uiSignalTakeSnooze(uint8_t* mac);
 uint8_t uiSignalRemoteKeys(int16_t* x, int16_t* y, int16_t* w, int16_t* h, uint8_t cap);
 // The sleep timer ran out and the show has signed off: true once.
 bool uiSignalSleepDue();

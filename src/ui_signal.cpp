@@ -116,6 +116,11 @@ uint32_t s_lastBreakAt = 0;   // the last cut-in
 uint16_t s_heldBreaks = 0;    // catches held off it since, for the crawl
 int8_t  s_story = -1;           // the guest a tap opens, or -1
 Guest   s_break;                // a fresh catch that cut in
+constexpr uint16_t BREAK_MS = 16000;   // the cut-in: card, anchor, WHAT TO DO (5 s), how it ends
+// YAH, I KNOW: the ticker's button on WHAT TO DO. A tap snoozes the device
+// for an hour (main.cpp, through uiSignalTakeSnooze) and the show goes on.
+bool     s_knowOn = false; int16_t s_knowX = 0, s_knowY = 0, s_knowW = 0, s_knowH = 0;
+uint8_t  s_knowMac[6]; bool s_knowPending = false;
 bool    s_breakPending = false;
 uint32_t s_tearUntil = 0;
 // The field report: who it's about (-1: the quiet room), where, and
@@ -1247,8 +1252,19 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     bar(t, cx, y + 2, cw, h - 2, fl ? C_WHITE : C_PANEL);
     bar(t, cx, y + 2, 2, h - 2, C_GRN);
     txt(t, cx + 6, ty, cnt, fl ? C_INK : C_GRN, TS);
+    // YAH, I KNOW: on the cut-in's last card, the button sits where the crawl runs.
+    const bool know = s_knowOn; s_knowOn = false; s_knowW = 0;
+    if (know) {
+        const int l0 = lw + 4, room = cx - 4;
+        const int bw = tw(t, "YAH, I KNOW", TS) + 16 < room - l0 ? tw(t, "YAH, I KNOW", TS) + 16 : room - l0;
+        const bool lit = (now / 450) & 1;
+        s_knowX = (int16_t)l0; s_knowY = (int16_t)y; s_knowW = (int16_t)bw; s_knowH = (int16_t)h;
+        bar(t, l0, y + 3, bw, h - 4, lit ? C_YEL : C_ORANGE);
+        txtC(t, l0 + bw / 2, ty, "YAH, I KNOW", C_INK, TS);
+        if (room - l0 - bw > tw(t, "SNOOZE 1 HR", TS) + 8) txt(t, l0 + bw + 6, ty, "SNOOZE 1 HR", C_MUTE, TS);
+    }
     // The crawl between them, the '#' drawn as a little diamond.
-    if (!flipping) {
+    if (!flipping && !know) {
         const int l0 = lw + 4, room = cx - 4, cwid = 6 * TS;
         const int len = tw(t, reel, TS) + 30;
         const int span = room - l0;
@@ -1859,7 +1875,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
     // Two at most get a BREAKING each; three or more share one roundup card.
     { uint8_t nh = 0; for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) nh++;
       if (nh >= 3) add(Seg::ROUNDUP, 14000);
-      else for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) add(Seg::BREAKING, 13000, g); }
+      else for (uint8_t g = 0; g < s_guestN; g++) if (s_guest[g].hot) add(Seg::BREAKING, BREAK_MS, g); }
     if (stories) {
         // Three stories a loop at most (two when something's breaking), taking
         // turns from loop to loop: a busy room still gets the rest of the show.
@@ -1926,7 +1942,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
         switch ((Seg)s_soloKind) {   // movie night: arg's low 5 bits the movie + 1, then 32 snap, 64 part III, 128 part II
             case Seg::BACKROW: ms = BACKROW_MS; break; case Seg::SHORT: ms = SHORT_MS; break; case Seg::CREATURE: ms = CREATURE_MS; break;
             case Seg::TRAILER: ms = TRAILER_MS; break; case Seg::CLIFFIE: ms = CLIFFIE_MS; break;
-            case Seg::PANEL: ms = PANEL_MS; break; case Seg::DESK: ms = 12800; break; case Seg::GUEST: ms = 13300; break;
+            case Seg::PANEL: ms = PANEL_MS; break; case Seg::DESK: ms = 12800; break; case Seg::GUEST: ms = 13300; break; case Seg::BREAKING: ms = BREAK_MS; break;
             default: if ((Seg)s_soloKind >= Seg::TRAFFIC && (Seg)s_soloKind <= Seg::LETTERS) ms = STAFF_MS; break;
         }
         if ((Seg)s_soloKind == Seg::BACKROW || (Seg)s_soloKind == Seg::CREATURE) {
@@ -2365,7 +2381,7 @@ void whatToDo(const Guest& g, const char* s[3]) {
 void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     const Guest& g = s_guest[s_run[s_idx].arg];
     const Kind kd = kindOf(g.type);
-    constexpr uint32_t CARD = 2200, ANCHOR = 4800, TODO = 9000, END = 11000;
+    constexpr uint32_t CARD = 2200, ANCHOR = 4800, TODO = 9000, END = 14000;
     char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # TAP THE STORY FOR MORE INFO  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
     if (segT < CARD) {
         ribs(t, 0, H - STRIP_H, deskPal(), now);
@@ -2482,6 +2498,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
             for (int j = 0; j < n; j++) ft(t, tx, y + (bh - n * LH) / 2 + j * LH, ln[j], C_WHITE, lc);
         }
         tapArea(0, 0, W, H - STRIP_H);
+        s_knowOn = true; memcpy(s_knowMac, g.mac, 6);
         strip(t, eng, now, "ALERT", crawl, C_RED);
         return;
     }
@@ -2497,6 +2514,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     char cap[64]; snprintf(cap, sizeof cap, "%s", gone ? "AND IT'S GONE.|I WASN'T WORRIED." : "IT'S STILL HERE.|SO ARE WE.");
     caption(t, anchorName(), anchorC(), cap);
     live(t, now, "LIVE", gone ? C_GRN : C_RED); bug(t, now);
+    if (!gone) { s_knowOn = true; memcpy(s_knowMac, g.mac, 6); }
     strip(t, eng, now, gone ? "ALL CLEAR" : "ALERT", gone ? "# STORY OVER  # NOTHING FOLLOWING YOU  " : crawl, gone ? C_GRN : C_RED);
 }
 // LIVE ON SCENE: the toss to the field reporter, the satellite delay, the
@@ -3644,7 +3662,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
                 const uint32_t off = s_showClock - s_segStart;
                 const Item movie = s_run[s_idx];
                 for (uint8_t i = s_runN + 1; i > s_idx + 2; i--) s_run[i] = s_run[i - 2];
-                s_run[s_idx + 1] = { Seg::BREAKING, 13000, g }; s_run[s_idx + 2] = movie; s_runN += 2;
+                s_run[s_idx + 1] = { Seg::BREAKING, BREAK_MS, g }; s_run[s_idx + 2] = movie; s_runN += 2;
                 s_movieResumeIdx = (int8_t)(s_idx + 2); s_movieResumeT = off > 1500 ? off - 1500 : 0;
                 advanceTo(s_idx + 1, now);
             } else if (isMovieNight(cur)) {
@@ -3654,7 +3672,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
                 uint8_t at = s_idx + 1; while (at < s_runN && isMovieNight(s_run[at].kind)) at++;
                 bool queued = false; for (uint8_t i = at; i < s_runN; i++) if (s_run[i].kind == Seg::BREAKING || s_run[i].kind == Seg::ROUNDUP) queued = true;
                 if (queued) { if (at < s_runN && s_run[at].kind == Seg::BREAKING) s_run[at] = { Seg::ROUNDUP, 14000, 0 }; }
-                else if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > at; i--) s_run[i] = s_run[i - 1]; s_run[at] = { Seg::BREAKING, 13000, g }; s_runN++; }
+                else if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > at; i--) s_run[i] = s_run[i - 1]; s_run[at] = { Seg::BREAKING, BREAK_MS, g }; s_runN++; }
             } else if (nxt == Seg::BREAKING) {
                 s_run[s_idx + 1] = { Seg::ROUNDUP, 14000, 0 };
                 uint8_t w = s_idx + 2;
@@ -3662,7 +3680,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
                 s_runN = w;
                 advanceTo(s_idx + 1, now);
             } else {
-                if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::BREAKING, 13000, g }; s_runN++; }
+                if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::BREAKING, BREAK_MS, g }; s_runN++; }
                 advanceTo(s_idx + 1, now);
             }
         }
@@ -3897,8 +3915,18 @@ void uiSignalSkip(uint32_t now) {
     else s_fresh = true;
     s_chUntil = now + 1200;
 }
+bool uiSignalTakeSnooze(uint8_t* mac) {
+    if (!s_knowPending) return false;
+    s_knowPending = false; memcpy(mac, s_knowMac, 6); return true;
+}
 bool uiSignalTap(int x, int y, uint32_t now) {
     flipTap(x, y);
+    if (!s_remote && s_knowW && x >= s_knowX && x < s_knowX + s_knowW && y >= s_knowY && y < s_knowY + s_knowH) {
+        // YAH, I KNOW: snoozed (main.cpp), and on with the show.
+        s_knowPending = true; s_knowW = 0;
+        if (s_idx + 1 < s_runN) advanceTo(s_idx + 1, now); else s_fresh = true;
+        return true;
+    }
     if (s_remote) {
         s_remoteAt = now;
         const int r = remoteTap(x, y, now);

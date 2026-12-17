@@ -477,8 +477,26 @@ void castRow(TFT_eSPI& t, uint32_t now, int speaker, uint32_t reactUntil, uint32
             const float ph2 = (float)((tt + BOB_LAG[s] + BOB_MS[s] - 70) % BOB_MS[s]) / BOB_MS[s];
             hop = -(int)(BOB_PX[s] * 1.5f * K * sinf(ph2 * 3.14159f) + 0.5f) - bob;
         }
-        const int lean = ((int)who == speaker ? -2 : 0) + bob;
-        const int x = x0;
+        // Talking: a small nod in time with the line. Now and then, each on a
+        // clock of their own (never two at once): a shift in the seat, a
+        // glance aside, a slump and back up. A pixel or two: a live room, not
+        // a bouncing one.
+        int nod = 0, dx = 0;
+        if ((int)who == speaker) nod = -(int)(1.4f * K * fabsf(sinf((tt + BOB_LAG[s]) * 0.0095f)) + 0.5f);
+        else if (tt >= reactUntil) {
+            static const uint16_t FID_MS[SEAT_N] = { 9100, 12300, 7300, 14100, 10700 }, FID_AT[SEAT_N] = { 1800, 6100, 3900, 9800, 300 };
+            const uint32_t ft = (tt + FID_AT[s]) % FID_MS[s], n = (tt + FID_AT[s]) / FID_MS[s];
+            if (ft < 900) {
+                const float e = sinf(ft / 900.0f * 3.14159f);
+                switch ((n + s) % 3) {
+                    case 0:  dx = (int)((((n >> 1) & 1) ? 1 : -1) * 1.5f * K * e + ((n >> 1) & 1 ? 0.5f : -0.5f)); break;   // a shift in the seat
+                    case 1:  dx = (int)((((n >> 2) & 1) ? 2 : -2) * K * (ft < 700 ? 1.0f : e)); break;                       // a glance aside
+                    default: nod = (int)(2 * K * e + 0.5f); break;                                                           // a slump, and back up
+                }
+            }
+        }
+        const int lean = ((int)who == speaker ? -2 : 0) + bob + nod;
+        const int x = x0 + dx;
         if (who == WH_SQUACHY) {
             // about the same of everyone shows over the seat backs: head and shoulders
             const float sc = 1.6f; const int by = fy - SY(19) + (int)(58 * sc * K) - SY(50) + lean;
@@ -506,8 +524,19 @@ void castRow(TFT_eSPI& t, uint32_t now, int speaker, uint32_t reactUntil, uint32
             // his void, 20 of his pixels across, centred at (29.5, 21) in his art
             if (who == WH_ROBOT) {   // the plasma inside his dome, then his fez on top of it
                 plasma(t, a, x - (int)(a.w * sc / 2), top, sc, now);
-                drawBack(t, BK_FEZ, x, top + hop, sc, true);
-                tassel(t, x - (int)(a.w * sc / 2), top + hop, sc, now, s);
+                // His fez has a mind of its own: every so often it hops up off
+                // the dome, or slides a little round it and back.
+                int fx = 0, fy2 = 0;
+                {
+                    const uint32_t ft = (tt + 4700) % 11300, n = (tt + 4700) / 11300;
+                    if (ft < 1000 && tt >= reactUntil) {
+                        const float e = sinf(ft / 1000.0f * 3.14159f);
+                        if (n & 1) fy2 = -(int)(4 * sc * fabsf(sinf(ft / 1000.0f * 6.28318f)) * (ft < 500 ? 1.0f : 0.4f) + 0.5f);   // a hop, and a little one
+                        else       fx = (int)(((n >> 1) & 1 ? 2 : -2) * sc * e + ((n >> 1) & 1 ? 0.5f : -0.5f));                    // a slide, and back
+                    }
+                }
+                drawBack(t, BK_FEZ, x + fx, top + hop + fy2, sc, true);
+                tassel(t, x + fx - (int)(a.w * sc / 2), top + hop + fy2, sc, now, s);
             }
             if (who == WH_VOID) voidStars(t, x - (int)(a.w * sc / 2) + (int)(29.5f * sc), top + (int)(21 * sc), (int)(19 * sc), now, sc);
         }
