@@ -160,6 +160,8 @@ const char* network()                  { return s_net; }
 const char* latestVersion()            { return ""; }
 bool        upToDate()                 { return true; }
 bool        moving()                   { return false; }   // no storage-map move on Linux (v1.54.0)
+bool        refreshing()               { return false; }   // no updater to refresh on Linux
+void        setNoteHook(void (*)(const char*)) {}
 void        install()                  {}
 bool        canTryAgain()              { return false; }   // OK only: trying again would say the same
 void        tryAgain()                 {}
