@@ -39,6 +39,8 @@ jobs:
         working-directory: cardputer-zero
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch https://github.com/skizzophrenic/SquachWatch-CYD.git --tags
+          git describe --tags --always --dirty
           make -j"$(nproc)"
 
       - name: Test

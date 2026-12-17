@@ -184,6 +184,7 @@ bool DetectionEngine::bleUp() { return s_bleLive; }
 // usual, which is what sets it apart from UPDATE.
 enum class RawScanMode : uint8_t { NONE, BLE, WIFI, UPDATE, REST };
 static bool g_restBle = false;   // REST: is the BLE scan resting too?
+static bool g_restWifiStopped = false;
 static RawScanMode g_rawMode        = RawScanMode::NONE;
 static uint32_t    g_rawBleStartMs  = 0;
 // How long a raw BLE sweep stays open before the UI is told it's
@@ -2633,7 +2634,7 @@ void DetectionEngine::stopUpdateRadio() {
 // asked, or keeps going in the BLE-always mode, where trackers walking past
 // are the catches that cannot wait. Only from NONE: a raw scan or an update
 // owns the radio, and the cycle waits its turn.
-bool DetectionEngine::restRadios(bool bleToo) {
+bool DetectionEngine::restRadios(bool bleToo, bool stopWifi) {
     if (g_rawMode != RawScanMode::NONE) return false;
     if (!s_updEvReady && bleLive()) {
         ble_npl_event_init(&s_updStopEv,  updScanStopOnHost,  nullptr);
@@ -2644,7 +2645,10 @@ bool DetectionEngine::restRadios(bool bleToo) {
     g_restBle = bleToo;
     sniffOff();
 #if !SQW_WIFI_HOSTED
-    esp_wifi_stop();   // not the C6's: its driver carries the sniff extension
+    g_restWifiStopped = stopWifi;
+    if (stopWifi) esp_wifi_stop();
+#else
+    g_restWifiStopped = false;
 #endif
     if (bleToo) {
 #if SQUACH_MESH
@@ -2659,8 +2663,9 @@ void DetectionEngine::wakeRadios() {
     if (g_rawMode != RawScanMode::REST) return;
     g_rawMode = RawScanMode::NONE;
 #if !SQW_WIFI_HOSTED
-    esp_wifi_start();
+    if (g_restWifiStopped) esp_wifi_start();
 #endif
+    g_restWifiStopped = false;
     sniffOn();
 #if SQW_WIFI_5G
     s5Len = s5Pos = 0;                           // a slice cut short by the rest is dropped, not scored
@@ -2690,10 +2695,12 @@ void DetectionEngine::stopUpdateRadio() {
     sniffOn();
 }
 
-bool DetectionEngine::restRadios(bool bleToo) {
+bool DetectionEngine::restRadios(bool bleToo, bool stopWifi) {
+    (void)stopWifi;
     if (g_rawMode != RawScanMode::NONE) return false;
     g_rawMode = RawScanMode::REST;
     g_restBle = bleToo;
+    g_restWifiStopped = false;
     sniffOff();
     return true;
 }
@@ -2701,6 +2708,7 @@ bool DetectionEngine::restRadios(bool bleToo) {
 void DetectionEngine::wakeRadios() {
     if (g_rawMode != RawScanMode::REST) return;
     g_rawMode = RawScanMode::NONE;
+    g_restWifiStopped = false;
     setSniffChannel(_wifiChannel);
     sniffOn();
     _lastHopMs = millis();                       // the visit starts now, not before the rest
