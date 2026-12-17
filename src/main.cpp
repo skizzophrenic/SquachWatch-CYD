@@ -3802,7 +3802,15 @@ static bool alertMayInterrupt(const Detection& d) {
     // The speaker's version of the same chirp, under the same four rules.
     // The SOUND row, night and the dimmed screen are checked in play().
     if (&d == engine.latest() && engine.latestIsNew())
+#if defined(WAVESHARE_C5)
+        // The Waveshare C5 gives two kinds a voice of their own: a drone
+        // swooshes past, an Axon body camera oinks. Other boards: NEW_DEVICE.
+        Sound::play(d.type == DetectionType::DRONE ? Sound::Id::DRONE
+                  : d.type == DetectionType::AXON  ? Sound::Id::OINK
+                  :                                  Sound::Id::NEW_DEVICE);
+#else
         Sound::play(Sound::Id::NEW_DEVICE);
+#endif
 #endif
 #if SQUACH_MESH
     // And the squad, for the serious kinds: the same gate, so what this board
@@ -5889,7 +5897,7 @@ static void sticksPowerUp() {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(ZLX_ESP32_2)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5)
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
 // not take it away) -- GPIO8 on the 3.5", per Freenove's battery sketch. The
@@ -5913,6 +5921,13 @@ void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 static uint16_t boardBatteryMv() {
 #if defined(WIO_TRACKER_L2_PRO)
     return WioL2::batteryMv();
+#elif defined(WAVESHARE_C5)
+    // The Waveshare C5 2.8": the cell read through the CH32 helper's ADC, a
+    // third of VBAT (WsC5::batteryMv). Everything below -- the lava lamp, the
+    // cable sounds, BATT -- is the Freenove's, unchanged.
+    uint32_t sum = 0;
+    for (int i = 0; i < 4; i++) sum += WsC5::batteryMv();
+    return (uint16_t)(sum / 4);
 #else
     uint32_t sum = 0;
     for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(BOARD_BAT_ADC);
@@ -7732,6 +7747,10 @@ void setup() {
     Cst3530::begin();
     usingCapTouch = true;
     Serial.println("Waveshare C5 -- CST3530 capacitive touch.");
+    Sound::begin();                       // the ES8311 is on the same I2C bus, now up
+    { char b[16]; boardBatteryLine(b, sizeof b);
+      Serial.printf("[batt] %s (helper ADC raw %u)\n", b, (unsigned)WsC5::batteryRaw()); }
+    uiClearSetBatterySource(boardBatteryState);
 #elif defined(ZLX_ESP32_2)
     usingCapTouch = false;
     pinMode(TOUCH_CS, OUTPUT);   digitalWrite(TOUCH_CS, HIGH);
@@ -9724,10 +9743,10 @@ void loop() {
         }, nullptr);
     }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5)
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5)
     // The speaker's housekeeping: hushed while the saver has the screen
     // dimmed; a chime for a squad message that just landed (once per
     // message, by its arrival time); and the console's SOUND commands.
