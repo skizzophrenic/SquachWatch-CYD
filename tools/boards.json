@@ -115,6 +115,8 @@
       "files": ["include/freenove_s3_user_setup.h"] },
     { "env": "freenove-s3-gps-40mhz", "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "imubergeek", "stage": "lab",
       "files": ["include/freenove_s3_user_setup.h", "include/freenove_s3_40_user_setup.h"] },
+    { "env": "nmtech28",          "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "jcarr", "stage": "lab",
+      "files": ["include/nmtech28_user_setup.h"] },
     { "env": "sticks3",           "chip": "esp32s3", "tool": "espressif32", "flash": "8MB",  "status": "release", "merged": true,
       "files": ["include/sticks3_user_setup.h", "partitions_ota_8mb.csv"] },
     { "env": "cardputer-adv",     "chip": "esp32s3", "tool": "espressif32", "flash": "8MB",  "status": "release", "merged": true,

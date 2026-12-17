@@ -48,6 +48,10 @@ constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(MEOWKIT)
 // The maker's own panel setup for the MeowKit's IPS ST7789 turns inversion on.
 constexpr bool PANEL_NEEDS_INVERSION = true;
+#elif defined(NMTECH28)
+// The stock firmware's init sends 0x21, and red/green/blue/white came out
+// right with it on the bench 2026-10-20.
+constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(TDECK_PLUS)
 // LilyGo's T-Deck setup turns inversion on for its ST7789. UNCONFIRMED by
 // eye until the board is looked at; INVERT in Settings flips it if wrong.
