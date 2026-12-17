@@ -5096,6 +5096,50 @@ volatile bool g_consoleAura = false;  // AURA: the APPEARANCE page's AURA row, L
 volatile bool g_consolePins = false;    // PINS: digital levels, for finding a button
 volatile bool g_consoleI2c = false;     // I2C: a scan of the touch bus
 volatile bool g_consoleRotate = false;
+// A rotation the board's own motion sensor asked for (nmtechAutoRotate()),
+// taken by the rotate button's handler in loop(); -1 for none.
+static int8_t s_autoRotateTo = -1;
+#if defined(NMTECH28)
+// Auto-rotate: the screen follows the way the board is held. Gravity from
+// the QMI8658 (Shake::gravity()) on its own axes; for each rotation, the
+// chip axis that points down when that rotation's picture is upright
+// (1 = +x, 2 = +y, -1 = -x, -2 = -y). Measured on the bench (2026-12-12):
+// landscape with the USB-C on the left, rotation 1, is -x; each quarter turn
+// clockwise from there gave +y, +x, -y. Flat, gravity is -z.
+static const int8_t NMTECH_DOWN_AXIS[4] = { 2, -1, -2, 1 };
+// Held at least this far from flat (|z| under it, in mg; 700 is about 45
+// degrees), the axis pointing down by this much and clearly more than the
+// other, for this long, before it turns. Flat on a table it keeps the way
+// it was.
+static const int16_t  AUTOROT_FLAT_MG   = 700;
+static const int16_t  AUTOROT_DOWN_MG   = 600;
+static const uint32_t AUTOROT_STEADY_MS = 600;
+static void nmtechAutoRotate(uint32_t now, bool touching) {
+    static int8_t   cand = -1;
+    static uint32_t candSince = 0;
+    int16_t x, y, z;
+    if (!Shake::gravity(x, y, z)) return;
+    const int16_t ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, az = z < 0 ? -z : z;
+    int8_t down = 0;
+    if (az < AUTOROT_FLAT_MG) {
+        if (ax >= AUTOROT_DOWN_MG && ax > ay + ay / 2) down = x > 0 ? 1 : -1;
+        else if (ay >= AUTOROT_DOWN_MG && ay > ax + ax / 2) down = y > 0 ? 2 : -2;
+    }
+    int8_t want = -1;
+    for (int8_t r = 0; r < 4; r++) if (down && NMTECH_DOWN_AXIS[r] == down) want = r;
+    if (want != cand) { cand = want; candSince = now; return; }
+    if (want < 0 || want == (int8_t)screenRotation || now - candSince < AUTOROT_STEADY_MS) return;
+    // Only where the rotate button works, and never mid-touch or mid-carry.
+    const bool rotatable = state == AppState::CLEAR || state == AppState::LOG ||
+                           state == AppState::SETTINGS || state == AppState::OUTFIT ||
+                           state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
+                           state == AppState::IGNORE_LIST || state == AppState::DESK ||
+                           state == AppState::CRYPTID_GUIDE;
+    if (!rotatable || touching || s_screenDimmed || Settings::rotationLocked() || Squachy::isHeld()) return;
+    s_autoRotateTo = want;
+    candSince = now;   // once per steady spell
+}
+#endif
 volatile bool g_consoleWatchTest = false; // WATCHTEST: watch the newest Bluetooth device, fire its alert
 volatile bool g_consoleRadioTest = false; // RADIO TEST: cycle even on the cable with the screen on (bench)
 volatile int8_t g_consoleSound = -1;      // SOUND n: play sound n on the speaker; 20/21 flip the amp pin (Freenove S3)
@@ -7776,6 +7820,7 @@ void setup() {
     boardBatteryPrintLog();
     uiClearSetBatterySource(boardBatteryState);
     Sound::begin();                       // the ES8311 is on the touch bus, now up
+    Shake::begin();                       // the QMI8658 too: shake to wake, and the way up
 #elif defined(FREENOVE_S3)
     // The Freenove S3 2.8"'s FT6336, on I2C SDA 16 / SCL 15 at 0x38, reset on
     // GPIO18 (active low). The ES8311 codec shares the bus at 0x18. FNK0104A
@@ -9868,6 +9913,26 @@ void loop() {
     }
 
     TouchPoint tp = pollTouch();
+#if defined(NMTECH28)
+    // The QMI8658. A shake or a wiggle wakes a dimmed screen, and a shake on
+    // the main screen tosses Squachy, as on the StickS3. No TAP here: on a
+    // touch screen every tap on the glass is a knock on the case too.
+    {
+        Shake::Event ev = Shake::poll(now);
+#if SQW_DEVTOOLS
+        if (g_devImu) { ev = g_devImu == 1 ? Shake::Event::TAP : Shake::Event::SHAKE; g_devImu = 0; }
+#endif
+        if (ev == Shake::Event::WIGGLE || ev == Shake::Event::SHAKE) {
+            if (s_screenDimmed) { Serial.println("[imu] wake"); lastTouch = now; }
+            else if (ev == Shake::Event::SHAKE && state == AppState::CLEAR && !Settings::boringMode()) {
+                Squachy::toss(random(0, 2) ? 1 : -1);
+                Serial.println("[imu] toss");
+                lastTouch = now;
+            }
+        }
+        nmtechAutoRotate(now, tp.valid);
+    }
+#endif
 #if defined(SQW_SMALL)
     // The case is the finger. A SHAKE wakes a dimmed screen (lastTouch is the
     // saver's clock) and is the only thing short of a button that does, so a
@@ -10712,7 +10777,7 @@ void loop() {
     g_consoleRotate = false;
     if (false && (tp.valid && !Settings::rotationLocked() && !Squachy::isHeld() &&
 #else
-    if (g_consoleRotate || (tp.valid && !Settings::rotationLocked() && !Squachy::isHeld() &&
+    if (g_consoleRotate || s_autoRotateTo >= 0 || (tp.valid && !Settings::rotationLocked() && !Squachy::isHeld() &&
 #endif
         (state == AppState::CLEAR || state == AppState::LOG ||
                       state == AppState::SETTINGS || state == AppState::OUTFIT ||
@@ -10724,7 +10789,13 @@ void loop() {
         if (g_consoleRotate) { g_consoleRotate = false; Serial.printf("[console] rotation -> %u\n", (unsigned)((screenRotation + 1) % 4)); }
         lastTouch = now;
         Squachy::trigger(Squachy::Event::ROTATED);
-        screenRotation = (screenRotation + 1) % 4;
+        if (s_autoRotateTo >= 0) {
+            Serial.printf("[imu] rotation -> %d (the way it is held)\n", (int)s_autoRotateTo);
+            screenRotation = (uint8_t)s_autoRotateTo;
+            s_autoRotateTo = -1;
+        } else {
+            screenRotation = (screenRotation + 1) % 4;
+        }
         Settings::saveRotation(screenRotation);
         FramePush::asyncWait();
         FramePush::busLock();

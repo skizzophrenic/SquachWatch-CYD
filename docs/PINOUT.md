@@ -301,7 +301,8 @@ the native USB port.
 | ES8311 codec | the I2C bus, address 0x18; I2S MCLK 12, BCLK 13, LRCK 15, DOUT 16, DIN 14 (microphone) |
 | Speaker amplifier enable | P7 of the TCA9554, high = on |
 | SD card (SDMMC, 1-bit) | CLK 11, CMD 10, D0 9 |
-| QMI8658 IMU / PCF85063 RTC | the I2C bus, 0x6B / 0x51 (not used) |
+| QMI8658 IMU | the I2C bus, 0x6B (0x6A tried too): shake to wake, and auto-rotate |
+| PCF85063 RTC | the I2C bus, 0x51 (not used) |
 | Buttons | BOOT on GPIO 0, RST, and POWDN on the AXP2101 |
 
 Three things this board will not let you skip:
@@ -324,6 +325,16 @@ Three things this board will not let you skip:
 LEDs: LED1 (green, by the UART header) is a hard-wired power light, and CHG
 (red) is the AXP2101's charge light. Neither is a GPIO, so there is no
 status light -- every free GPIO and expander pin was toggled to check.
+
+Motion: the QMI8658's accelerometer runs into its FIFO, read every loop
+(`src/shake.cpp`). A shake or a wiggle wakes a dimmed screen, and a shake
+on the main screen tosses Squachy; there is no TAP, since every tap on the
+glass is a knock on the case too. The screen follows the way the board is
+held (main.cpp, `nmtechAutoRotate()`): tilted at least about 45 degrees
+from flat and held steady for 0.6 s, on a screen the rotate button works
+on, when nothing is touching it. Flat on a table it keeps the way it was,
+and ROTATION LOCK stops it. Rotation 1 (landscape, USB-C on the left) has
+the chip's -x axis pointing down.
 
 Free on the 2x16 header: 17, 18, 21, 38-42, 45-48, and 43/44 (UART0).
 
