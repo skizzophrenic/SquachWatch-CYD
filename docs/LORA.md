@@ -1,7 +1,8 @@
 # LoRa
 
 How SquachWatch uses LoRa on the T-Watch S3 and the T-Deck Plus (the next
-two sections), and the research behind it, done on the CrowPanel 7: what the
+two sections), the LR2021 bring-up that follows them, and the research behind
+the SX1262, done on the CrowPanel 7: what the
 Elecrow LoRa module can hear, decode and send, and how it could make
 SquachWatch a LoRa pocket knife for detection, classification, decoding and
 for the people who run LoRa networks.
@@ -17,11 +18,12 @@ are collected in [Measure first](#10-measure-first), and the ones a bench
 session on 2026-09-26 answered are marked there as answered, with the reading
 that answered them.
 
-Everything after the next two sections is about the CrowPanel. The T-Watch
-S3 and S3 Plus use the same radio driver and decoders in a much smaller
-package, and so does the LilyGo T-Deck Plus, which can also send; those are
-the next two sections. The CrowPanel's own public build no longer carries
-LoRa: the watches and the T-Deck are the boards that ship it.
+The T-Watch S3 and S3 Plus use the same radio driver and decoders in a much
+smaller package, and so does the LilyGo T-Deck Plus, which can also send;
+those are the next two sections. The section after them is an LR2021 on that
+same driver. Everything from [What is built](#what-is-built) on is about the
+CrowPanel. The CrowPanel's own public build no longer carries LoRa: the
+watches and the T-Deck are the boards that ship it.
 
 ## On the T-Watch S3 and S3 Plus
 
@@ -152,6 +154,50 @@ scroll; tap a row to change it.
 | **ONLINE LOOKUPS** | OFF by default. When on, with CALLSIGNS (hamrig.com, for APRS and MeshCom), OGN (the OGN database, for FANET) or MESHCORE FEED switched on too, the board asks those sites about nodes it heard. Plain HTTP, and only while it is already on WiFi for an update; it never joins WiFi for this |
 | **CLEAR CHATS** | Deletes the messages it holds, after a second tap to confirm |
 | **FORGET NAMES** | Forgets the Meshtastic names it has learned, after a second tap to confirm |
+
+## On an LR2021
+
+The SX1262 path above is unchanged. A Semtech LR2021 — sub-GHz, 2.4 GHz and
+S-band, including FLRC, multi-SF receive and a build that runs with no TCXO —
+is a second modem behind the same `LoraRadio` calls, selected at build time.
+One radio in the build. Two LR2021s at once (one Meshtastic, one MeshCore) is
+a later change; the sniffer still talks to a single modem, and the IRQ word
+it matches is the same sixteen bits either chip is translated into.
+
+RadioLib **7.7.1**, the version already pinned for the SX1262, has the LR2021
+driver (it landed in 7.6.0). It was not moved to 8.0: that release drops the
+`begin(freq, bw, sf, ...)` the SX1262 path calls.
+
+**Build.** `env:lr2021` is the watch application with `-DLORA_LR2021=1`. It is
+a compile and bring-up target, not a board on the flasher: a T-Watch does not
+have an LR2021. Any other `-DSQUACH_LORA=1` environment can take the same flag.
+Pins and the radio-side interrupt are `-D` overrides; the defaults are the
+`env:lr2021` wiring.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `LORA_PIN_SCK` `MISO` `MOSI` `NSS` | 41, 42, 2, 6 | SPI, the radio's own bus. On a T-Watch or T-Deck the panel already owns the global SPI object, so the LR2021 takes HSPI |
+| `LORA_PIN_RST` `LORA_PIN_BUSY` | 15, 17 | Reset and BUSY |
+| `LORA_PIN_IRQ` | 21 | The MCU GPIO the interrupt is wired to |
+| `LORA_LR2021_IRQ_DIO` | 5 | Which **radio** DIO that GPIO is. RadioLib's `irqDioNum`. **5 or 8** on the modules in circulation; any of 5–11 is accepted. This is not SX1262's DIO1. DIO5 can only be a pull-up; any other DIO is a pull-down |
+| `LORA_TCXO_DECI` | unset, crystal | Tenths of a volt on DIO3. Unset, or 0, is TCXO-less: the chip's own crystal, and DIO3 is not driven. 16, 17, 18, 22, 24, 27, 30 or 33 ask for that TCXO voltage; if it does not start, bring-up falls back to the crystal |
+
+**Wiring.** SCK, MISO, MOSI, NSS, RESET, BUSY, and one IRQ. Tie the MCU's
+`LORA_PIN_IRQ` to the module's **DIO5** (the default) or **DIO8**, and set
+`LORA_LR2021_IRQ_DIO` to that same number. `begin()` is what programs the
+DIO. Leave DIO3 open for a crystal module.
+
+**What the modem is asked to do.** Bring-up tunes 869.525 MHz, SF11, BW 250,
+the EU Meshtastic spot, then the sniffer's existing profiles take over. Those
+profiles are sub-GHz. The chip can tune 150–960 MHz, 1900–2200 MHz and
+2400–2500 MHz, and a hop across 30 MHz recalibrates the image the same way the
+SX1262 path does; this step does not add 2.4 GHz or S-band profiles. Transmit
+power is clamped to −9…+22 dBm on sub-GHz and to +12 dBm above 1.5 GHz, which
+is as far as that PA goes. Low-data-rate optimisation follows the profile flag.
+CAD uses RadioLib's datasheet detection peaks rather than the SX1262's `sf+16`
+tweak, because the two thresholds are not the same register. Frequency error
+on a received frame stays 0: RadioLib 7.7.1 does not expose that reading for
+this chip.
 
 ## What is built
 

@@ -1,9 +1,51 @@
-// SquachWatch-CYD — the SX1262 behind RadioLib. See include/lora_radio.h.
+// SquachWatch-CYD — one LoRa modem behind RadioLib. See include/lora_radio.h.
+// SX1262 unless -DLORA_LR2021. The public calls do not change between the two.
 #if SQUACH_LORA
 #include "lora_radio.h"
 #include <Arduino.h>
 #include <SPI.h>
-#if defined(CROWPANEL7)
+#if defined(LORA_LR2021)
+// Semtech LR2021 on its own SPI. Pins and the radio-side IRQ DIO are build
+// flags (a board header or platformio.ini) so this stays one chip, wired
+// once. The MCU's IRQ GPIO is LORA_PIN_IRQ; LORA_LR2021_IRQ_DIO is which of
+// the radio's DIO pins that wire lands on. RadioLib's default is DIO5.
+// DIO8 is the other line modules bring out. DIO1 is not an IRQ on this chip.
+// Defaults are a sub-GHz breakout that does not share a display bus: the
+// T-Watch's panel owns the global SPI object, so on that board the radio
+// takes HSPI, the same split the SX1262 build uses.
+#ifndef LORA_PIN_SCK
+#define LORA_PIN_SCK  41
+#endif
+#ifndef LORA_PIN_MISO
+#define LORA_PIN_MISO 42
+#endif
+#ifndef LORA_PIN_MOSI
+#define LORA_PIN_MOSI 2
+#endif
+#ifndef LORA_PIN_NSS
+#define LORA_PIN_NSS  6
+#endif
+#ifndef LORA_PIN_IRQ
+#define LORA_PIN_IRQ  21
+#endif
+#ifndef LORA_PIN_RST
+#define LORA_PIN_RST  15
+#endif
+#ifndef LORA_PIN_BUSY
+#define LORA_PIN_BUSY 17
+#endif
+#ifndef LORA_LR2021_IRQ_DIO
+#define LORA_LR2021_IRQ_DIO 5
+#endif
+static_assert(LORA_LR2021_IRQ_DIO >= 5 && LORA_LR2021_IRQ_DIO <= 11,
+              "LR2021 IRQ DIO must be 5..11 (DIO5 or DIO8 on current modules)");
+#if defined(TWATCH_S3) || defined(TDECK_PLUS)
+static SPIClass s_loraSpi(HSPI);
+#define LORA_SPI s_loraSpi
+#else
+#define LORA_SPI SPI
+#endif
+#elif defined(CROWPANEL7)
 #include "crowpanel7_board.h"
 // The slot has the bus to itself; the panel is RGB, not SPI.
 #define LORA_SPI SPI
@@ -60,6 +102,10 @@ extern spi_device_handle_t dmaHAL;   // TFT_eSPI's device for the panel's DMA pu
 #ifndef LORA_SHARED_BUS
 #define LORA_SHARED_BUS 0
 #endif
+// Every board's MCU IRQ GPIO, whatever the radio calls that pin.
+#if !defined(LORA_PIN_IRQ) && defined(LORA_PIN_DIO1)
+#define LORA_PIN_IRQ LORA_PIN_DIO1
+#endif
 #include <RadioLib.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -68,6 +114,28 @@ extern spi_device_handle_t dmaHAL;   // TFT_eSPI's device for the panel's DMA pu
 
 namespace {
 
+#if defined(LORA_LR2021)
+// RadioLib 7.7.1 has the LR2021, but forceLDRO/autoLDRO arrive in 7.8.1.
+// The protected flags those methods set are already here, and setSpreadingFactor
+// writes them through. Same result as 7.8.1's forceLDRO: ldroAuto off, then
+// the modulation word again. autoLDRO turns the automatic symbol-length check
+// back on (16 ms, inside setLoRaModulationParams).
+class Lr2021Open : public LR2021 {
+public:
+    using LR2021::LR2021;
+    int16_t forceLdro(bool enable) {
+        this->ldroAuto = false;
+        this->ldrOptimize = enable ? RADIOLIB_LR2021_LORA_LDRO_ENABLED
+                                   : RADIOLIB_LR2021_LORA_LDRO_DISABLED;
+        return this->setSpreadingFactor(this->spreadingFactor);
+    }
+    int16_t autoLdro() {
+        this->ldroAuto = true;
+        return this->setSpreadingFactor(this->spreadingFactor);
+    }
+};
+using RadioChip = Lr2021Open;
+#else
 // The handful of protected calls a sniffer needs and a node never does: the
 // version register, the chip's own error word, and the packet status word
 // with the despread signal RSSI in it.
@@ -78,6 +146,8 @@ public:
     uint16_t devErrors()  { return getDeviceErrors(); }
     int16_t  clearErrors() { return clearDeviceErrors(); }
 };
+using RadioChip = Sx1262Open;
+#endif
 
 #if LORA_SHARED_BUS
 // One exchange, full duplex, through the host's own word registers: up to 64
@@ -160,7 +230,7 @@ public:
 };
 #endif
 
-Sx1262Open*        s_radio  = nullptr;
+RadioChip*         s_radio  = nullptr;
 SemaphoreHandle_t  s_irqSem = nullptr;
 LoraRadio::BringUp s_up;
 uint32_t           s_calHz  = 0;       // where the image was last calibrated
@@ -179,7 +249,7 @@ void IRAM_ATTR onDio1() {
     if (woken) portYIELD_FROM_ISR();
 }
 
-// A reset pulse, then wait for BUSY to fall. An SX126x holds BUSY high while
+// A reset pulse, then wait for BUSY to fall. The modem holds BUSY high while
 // it boots and drops it within a millisecond or two; a floating pin (nothing
 // in the slot, or K1 on the card) stays wherever the pull-up leaves it.
 bool resetAndWaitBusy() {
@@ -228,6 +298,108 @@ void rawVersion(char out[17]) {
     out[16] = '\0';
 }
 
+#if defined(LORA_LR2021)
+// GetVersion (0x0101) the way RadioLib's stream read does it: one transaction
+// for the 16-bit command, BUSY low again, then a second transaction whose
+// first two bytes are status and the next two are firmware major, minor.
+// major 0x01 is the LR2021 family. RadioLib then insists on 1.18 itself.
+bool rawLr2021Version(uint8_t& major, uint8_t& minor) {
+    uint8_t cmd[2] = { 0x01, 0x01 };
+    uint8_t rx[4] = { 0 };
+#if LORA_SHARED_BUS
+    uint8_t junk[2] = { 0 };
+    FramePush::busLock();
+    digitalWrite(LORA_PIN_NSS, LOW);
+    sharedXfer(cmd, junk, sizeof cmd);
+    digitalWrite(LORA_PIN_NSS, HIGH);
+    FramePush::busUnlock();
+#else
+    LORA_SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(LORA_PIN_NSS, LOW);
+    LORA_SPI.transfer(cmd[0]);
+    LORA_SPI.transfer(cmd[1]);
+    digitalWrite(LORA_PIN_NSS, HIGH);
+    LORA_SPI.endTransaction();
+#endif
+    // The command raises BUSY; give it a moment to rise, then wait until it
+    // falls. A pin that stays high is nothing answering.
+    delayMicroseconds(50);
+    const uint32_t t0 = millis();
+    while (digitalRead(LORA_PIN_BUSY) == HIGH) {
+        if (millis() - t0 > 20) return false;
+        delay(1);
+    }
+    uint8_t nop[4] = { 0, 0, 0, 0 };
+#if LORA_SHARED_BUS
+    FramePush::busLock();
+    digitalWrite(LORA_PIN_NSS, LOW);
+    sharedXfer(nop, rx, sizeof nop);
+    digitalWrite(LORA_PIN_NSS, HIGH);
+    FramePush::busUnlock();
+#else
+    LORA_SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(LORA_PIN_NSS, LOW);
+    for (int i = 0; i < 4; i++) rx[i] = LORA_SPI.transfer(nop[i]);
+    digitalWrite(LORA_PIN_NSS, HIGH);
+    LORA_SPI.endTransaction();
+#endif
+    major = rx[2];
+    minor = rx[3];
+    return major != 0x00 && major != 0xFF;
+}
+#endif
+
+// The sniffer's IRQ mask, in RadioLib's chip-independent bit positions.
+// startReceive maps them onto the modem. irq() below maps the modem back.
+static const RadioLibIrqFlags_t RX_IRQS =
+    (1UL << RADIOLIB_IRQ_RX_DONE) | (1UL << RADIOLIB_IRQ_TIMEOUT) | (1UL << RADIOLIB_IRQ_CRC_ERR) |
+    (1UL << RADIOLIB_IRQ_HEADER_VALID) | (1UL << RADIOLIB_IRQ_HEADER_ERR) | (1UL << RADIOLIB_IRQ_PREAMBLE_DETECTED);
+static const RadioLibIrqFlags_t CAD_IRQS =
+    RX_IRQS | (1UL << RADIOLIB_IRQ_CAD_DONE) | (1UL << RADIOLIB_IRQ_CAD_DETECTED);
+
+uint32_t rxTimeoutRaw(bool infinite, uint32_t ms) {
+#if defined(LORA_LR2021)
+    // 30.52 us RTC steps. 0xFFFFFF is continuous.
+    if (infinite) return RADIOLIB_LR2021_RX_TIMEOUT_INF;
+    float raw = (ms * 1000.0f) / 30.52f;
+    if (raw > 16777214.0f) raw = 16777214.0f;
+    if (raw < 1.0f) raw = 1.0f;
+    return (uint32_t)raw;
+#else
+    if (infinite) return RADIOLIB_SX126X_RX_TIMEOUT_INF;
+    uint32_t raw = ms * 64u;   // 15.625 us steps
+    if (raw > 0xFFFFFEu) raw = 0xFFFFFEu;
+    return raw;
+#endif
+}
+
+#if defined(LORA_LR2021)
+uint16_t irqFromChip(uint32_t raw) {
+    uint16_t f = 0;
+    if (raw & RADIOLIB_LR2021_IRQ_RX_DONE)            f |= LoraRadio::IRQ_RX_DONE;
+    if (raw & RADIOLIB_LR2021_IRQ_PREAMBLE_DETECTED)  f |= LoraRadio::IRQ_PREAMBLE;
+    if (raw & RADIOLIB_LR2021_IRQ_LORA_HEADER_VALID)  f |= LoraRadio::IRQ_HDR_VALID;
+    if (raw & RADIOLIB_LR2021_IRQ_LORA_HDR_CRC_ERROR) f |= LoraRadio::IRQ_HDR_ERR;
+    if (raw & RADIOLIB_LR2021_IRQ_CRC_ERROR)          f |= LoraRadio::IRQ_CRC_ERR;
+    if (raw & RADIOLIB_LR2021_IRQ_CAD_DONE)           f |= LoraRadio::IRQ_CAD_DONE;
+    if (raw & RADIOLIB_LR2021_IRQ_CAD_DETECTED)       f |= LoraRadio::IRQ_CAD_HIT;
+    if (raw & RADIOLIB_LR2021_IRQ_TIMEOUT)            f |= LoraRadio::IRQ_TIMEOUT;
+    return f;
+}
+uint32_t irqToChip(uint16_t bits) {
+    uint32_t raw = 0;
+    if (bits & LoraRadio::IRQ_RX_DONE)   raw |= RADIOLIB_LR2021_IRQ_RX_DONE;
+    if (bits & LoraRadio::IRQ_PREAMBLE)  raw |= RADIOLIB_LR2021_IRQ_PREAMBLE_DETECTED;
+    if (bits & LoraRadio::IRQ_HDR_VALID) raw |= RADIOLIB_LR2021_IRQ_LORA_HEADER_VALID;
+    if (bits & LoraRadio::IRQ_HDR_ERR)   raw |= RADIOLIB_LR2021_IRQ_LORA_HDR_CRC_ERROR;
+    if (bits & LoraRadio::IRQ_CRC_ERR)   raw |= RADIOLIB_LR2021_IRQ_CRC_ERROR;
+    if (bits & LoraRadio::IRQ_CAD_DONE)  raw |= RADIOLIB_LR2021_IRQ_CAD_DONE;
+    if (bits & LoraRadio::IRQ_CAD_HIT)   raw |= RADIOLIB_LR2021_IRQ_CAD_DETECTED;
+    if (bits & LoraRadio::IRQ_TIMEOUT)   raw |= RADIOLIB_LR2021_IRQ_TIMEOUT;
+    return raw;
+}
+#endif
+
 }
 
 namespace LoraRadio {
@@ -243,21 +415,46 @@ bool begin(BringUp& r) {
     digitalWrite(LORA_PIN_NSS, HIGH);
 
     s_up.busyLow = resetAndWaitBusy();
+#if defined(LORA_LR2021)
+    uint8_t major = 0, minor = 0;
+    const bool got = rawLr2021Version(major, minor);
+    snprintf(s_up.version, sizeof s_up.version, "LR2021 %u.%u", (unsigned)major, (unsigned)minor);
+    s_up.chipFound = got && major == 0x01;
+    Serial.printf("[lora] slot: BUSY %s after reset; GetVersion \"%s\" -> %s\n",
+                  s_up.busyLow ? "fell" : "stayed high", s_up.version,
+                  s_up.chipFound ? "an LR2021" : "no LR2021");
+#else
     rawVersion(s_up.version);
     s_up.chipFound = strncmp(s_up.version, "SX126", 5) == 0;
     Serial.printf("[lora] slot: BUSY %s after reset; version register \"%s\" -> %s\n",
                   s_up.busyLow ? "fell" : "stayed high", s_up.version,
                   s_up.chipFound ? "an SX126x" : "no module (K1 on the card or speaker?)");
+#endif
     if (!s_up.chipFound) { r = s_up; return false; }
 
 #if LORA_SHARED_BUS
     // The global SPI object is handed over for the type only: SharedHal never
     // begins it or sends through it.
-    if (!s_radio) s_radio = new Sx1262Open(new Module(new SharedHal(SPI), LORA_PIN_NSS, LORA_PIN_DIO1, LORA_PIN_RST, LORA_PIN_BUSY));
+    if (!s_radio) s_radio = new RadioChip(new Module(new SharedHal(SPI), LORA_PIN_NSS, LORA_PIN_IRQ, LORA_PIN_RST, LORA_PIN_BUSY));
 #else
-    if (!s_radio) s_radio = new Sx1262Open(new Module(LORA_PIN_NSS, LORA_PIN_DIO1, LORA_PIN_RST, LORA_PIN_BUSY, LORA_SPI));
+    if (!s_radio) s_radio = new RadioChip(new Module(LORA_PIN_NSS, LORA_PIN_IRQ, LORA_PIN_RST, LORA_PIN_BUSY, LORA_SPI));
 #endif
 
+#if defined(LORA_LR2021)
+    // Which radio DIO drives LORA_PIN_IRQ. Has to be set before begin():
+    // that is when the chip's DIO function is routed. DIO5 is pull-up only.
+    s_radio->irqDioNum = LORA_LR2021_IRQ_DIO;
+    // TCXO-less unless the board names a DIO3 voltage. A named voltage that
+    // does not start falls back to the crystal, which is this chip's own
+    // default. Driving DIO3 on a crystal module is not the thing to guess.
+#if defined(LORA_TCXO_DECI) && (LORA_TCXO_DECI != 0)
+    static const uint8_t tries[] = { LORA_TCXO_DECI, 0 };
+#else
+    static const uint8_t tries[] = { 0 };
+#endif
+    Serial.printf("[lora] LR2021 IRQ DIO%u on GPIO %d; sub-GHz\n",
+                  (unsigned)LORA_LR2021_IRQ_DIO, (int)LORA_PIN_IRQ);
+#else
     // The TCXO's voltage is not documented for this module (docs/LORA.md
     // section 1): Elecrow's S3 code says 3.3 V, their P4 code 1.6 V, and
     // the datasheet wants the rail 200 mV above it. Try the datasheet-legal
@@ -268,8 +465,23 @@ bool begin(BringUp& r) {
 #else
     static const uint8_t tries[] = { 18, 33, 16, 0 };
 #endif
+#endif
     for (uint8_t i = 0; i < sizeof tries; i++) {
         const float v = tries[i] / 10.0f;
+#if defined(LORA_LR2021)
+        // No LDO argument: the LR2021 begin() ends at the TCXO voltage.
+        // 0 leaves the crystal in charge and does not drive DIO3.
+        const int16_t st = s_radio->begin(869.525f, 250.0f, 11, 5, 0x2B, 10, 16, v);
+        const uint16_t de = 0;
+        Serial.printf("[lora] begin with TCXO %.1f V: err %d\n", v, (int)st);
+        s_up.err = st;
+        s_up.devErrors = de;
+        if (st == RADIOLIB_ERR_NONE) {
+            s_up.tcxoDeci = tries[i];
+            s_up.ok = true;
+            break;
+        }
+#else
         const int16_t st = s_radio->begin(869.525f, 250.0f, 11, 5, 0x2B, 10, 16, v, false);
         const uint16_t de = (st == RADIOLIB_ERR_NONE) ? s_radio->devErrors() : 0;
         Serial.printf("[lora] begin with TCXO %.1f V: err %d, device errors 0x%03x\n", v, (int)st, (unsigned)de);
@@ -281,12 +493,20 @@ bool begin(BringUp& r) {
             break;
         }
         if (st == RADIOLIB_ERR_NONE) s_radio->clearErrors();
+#endif
     }
     if (!s_up.ok) { r = s_up; return false; }
 
     s_calHz = 869525000;
+#if defined(LORA_LR2021)
+    // LF boost is the library's own sub-GHz receive path. Above 1.5 GHz the
+    // driver switches path when the frequency does.
+    s_radio->setRxBoostedGainMode(RADIOLIB_LR2021_RX_BOOST_LF);
+    attachInterrupt(digitalPinToInterrupt(LORA_PIN_IRQ), onDio1, RISING);
+#else
     s_radio->setRxBoostedGainMode(true);
     s_radio->setDio1Action(onDio1);
+#endif
     r = s_up;
     return true;
 }
@@ -324,8 +544,13 @@ bool apply(const Lora::Profile& p) {
     if (p.flags & Lora::PF_IMPLICIT) st = s_radio->implicitHeader(p.implicitLen);
     else                             st = s_radio->explicitHeader();
     if (st) { s_up.err = st; return false; }
+#if defined(LORA_LR2021)
+    if (p.flags & Lora::PF_LDRO) st = s_radio->forceLdro(true);
+    else                         st = s_radio->autoLdro();
+#else
     if (p.flags & Lora::PF_LDRO) st = s_radio->forceLDRO(true);
     else                         st = s_radio->autoLDRO();
+#endif
     if (st) { s_up.err = st; return false; }
     s_implicit    = (p.flags & Lora::PF_IMPLICIT) != 0;
     s_implicitLen = p.implicitLen;
@@ -344,26 +569,19 @@ bool tuneHz(uint32_t hz) {
     return true;
 }
 
-// Every event a sniffer counts, all routed to DIO1.
-static const RadioLibIrqFlags_t RX_IRQS =
-    (1UL << RADIOLIB_IRQ_RX_DONE) | (1UL << RADIOLIB_IRQ_TIMEOUT) | (1UL << RADIOLIB_IRQ_CRC_ERR) |
-    (1UL << RADIOLIB_IRQ_HEADER_VALID) | (1UL << RADIOLIB_IRQ_HEADER_ERR) | (1UL << RADIOLIB_IRQ_PREAMBLE_DETECTED);
-static const RadioLibIrqFlags_t CAD_IRQS =
-    RX_IRQS | (1UL << RADIOLIB_IRQ_CAD_DONE) | (1UL << RADIOLIB_IRQ_CAD_DETECTED);
+// Every event a sniffer counts, routed to the IRQ line (DIO1 on an SX1262,
+// DIO5 or DIO8 on an LR2021). RX_IRQS is the chip-independent mask.
 
 bool startReceive() {
     if (!s_radio || !s_up.ok) return false;
-    const int16_t st = s_radio->startReceive(RADIOLIB_SX126X_RX_TIMEOUT_INF, RX_IRQS, RX_IRQS, 0);
+    const int16_t st = s_radio->startReceive(rxTimeoutRaw(true, 0), RX_IRQS, RX_IRQS, 0);
     if (st) s_up.err = st;
     return st == RADIOLIB_ERR_NONE;
 }
 
 bool startReceiveFor(uint32_t ms) {
     if (!s_radio || !s_up.ok) return false;
-    // The chip's timeout counts in 15.625 us steps.
-    uint32_t raw = ms * 64u;
-    if (raw > 0xFFFFFEu) raw = 0xFFFFFEu;
-    const int16_t st = s_radio->startReceive(raw, RX_IRQS, RX_IRQS, 0);
+    const int16_t st = s_radio->startReceive(rxTimeoutRaw(false, ms), RX_IRQS, RX_IRQS, 0);
     if (st) s_up.err = st;
     return st == RADIOLIB_ERR_NONE;
 }
@@ -372,12 +590,27 @@ bool startCad(uint8_t symbols, bool gotoRx, uint32_t rxMs, uint8_t detPeak) {
     if (!s_radio || !s_up.ok) return false;
     ChannelScanConfig_t cfg;
     memset(&cfg, 0, sizeof cfg);
+#if defined(LORA_LR2021)
+    // The count is the count. The SX126x enums are 0, 1, 2 for 2, 4, 8 symbols,
+    // which would be a one-symbol CAD here. detPeak from the sniffer is an
+    // SX126x threshold (sf+16 against RadioLib's sf+13). This chip's threshold
+    // is a different scale, about 56 to 68 in the datasheet table RadioLib
+    // applies when the peak is left at its default. Passing sf+16 would call
+    // noise a preamble constantly, so a raised SX126x peak is not forwarded.
+    (void)detPeak;
+    cfg.cad.symNum   = symbols <= 2 ? 2 : symbols >= 8 ? 8 : 4;
+    cfg.cad.detPeak  = RADIOLIB_LR2021_CAD_PARAM_DEFAULT;
+    cfg.cad.detMin   = RADIOLIB_LR2021_CAD_PARAM_DEFAULT;
+    cfg.cad.exitMode = gotoRx ? RADIOLIB_LR2021_CAD_EXIT_MODE_RX : RADIOLIB_LR2021_CAD_EXIT_MODE_FALLBACK;
+#else
     cfg.cad.symNum   = symbols <= 2 ? RADIOLIB_SX126X_CAD_ON_2_SYMB : symbols >= 8 ? RADIOLIB_SX126X_CAD_ON_8_SYMB : RADIOLIB_SX126X_CAD_ON_4_SYMB;
     cfg.cad.detPeak  = detPeak ? detPeak : RADIOLIB_SX126X_CAD_PARAM_DEFAULT;
     cfg.cad.detMin   = RADIOLIB_SX126X_CAD_PARAM_DEFAULT;
     cfg.cad.exitMode = gotoRx ? RADIOLIB_SX126X_CAD_GOTO_RX : RADIOLIB_SX126X_CAD_GOTO_STDBY;
-    // setCad takes this one in microseconds and divides by 15.625 itself;
-    // the chip's field holds about 262 s at most.
+#endif
+    // Timeout is in microseconds; the library converts it (15.625 us on an
+    // SX126x, 30.52 us on an LR2021). The field holds about 262 s at the
+    // SX126x step, which is inside the LR2021 field too.
     if (rxMs > 262000u) rxMs = 262000u;
     cfg.cad.timeout  = rxMs * 1000u;
     cfg.cad.irqFlags = CAD_IRQS;
@@ -389,8 +622,23 @@ bool startCad(uint8_t symbols, bool gotoRx, uint32_t rxMs, uint8_t detPeak) {
 
 void standby() { if (s_radio && s_up.ok) s_radio->standby(); }
 
-uint16_t irq() { return s_radio ? (uint16_t)s_radio->getIrqFlags() : 0; }
-void clearIrq(uint16_t bits) { if (s_radio) s_radio->clearIrqFlags(bits); }
+uint16_t irq() {
+    if (!s_radio) return 0;
+#if defined(LORA_LR2021)
+    return irqFromChip(s_radio->getIrqFlags());
+#else
+    return (uint16_t)s_radio->getIrqFlags();
+#endif
+}
+void clearIrq(uint16_t bits) {
+    if (!s_radio) return;
+#if defined(LORA_LR2021)
+    const uint32_t raw = irqToChip(bits);
+    if (raw) s_radio->clearIrqFlags(raw);
+#else
+    s_radio->clearIrqFlags(bits);
+#endif
+}
 
 bool waitIrq(uint32_t ms) {
     if (!s_irqSem) return false;
@@ -399,7 +647,11 @@ bool waitIrq(uint32_t ms) {
 
 bool readPacket(Lora::Packet& pk) {
     if (!s_radio || !s_up.ok) return false;
+#if defined(LORA_LR2021)
+    const uint16_t flags = irqFromChip(s_radio->getIrqFlags());
+#else
     const uint16_t flags = (uint16_t)s_radio->getIrqFlags();
+#endif
     size_t len = s_radio->getPacketLength(true);
     if (len > sizeof pk.data) len = sizeof pk.data;
     const int16_t st = s_radio->readData(pk.data, sizeof pk.data);
@@ -409,7 +661,12 @@ bool readPacket(Lora::Packet& pk) {
     pk.len   = (uint8_t)len;
     pk.rssi  = (int16_t)lroundf(s_radio->getRSSI());
     pk.snr4  = (int8_t)lroundf(s_radio->getSNR() * 4.0f);
+#if defined(LORA_LR2021)
+    // RadioLib 7.7.1 does not read the LR2021 frequency-error register.
+    pk.ferrHz = 0;
+#else
     pk.ferrHz = (int32_t)lroundf(s_radio->getFrequencyError());
+#endif
     pk.freqHz = s_freqHz; pk.bwKhz10 = s_bw10; pk.sf = s_sf; pk.sync = s_sync; pk.pflags = s_pflags;
     pk.flags = 0;
     pk.cr = 0;
@@ -422,7 +679,7 @@ bool readPacket(Lora::Packet& pk) {
             if (hasCrc) pk.flags |= Lora::PK_CRC_PRESENT;
         }
     }
-    if (flags & RADIOLIB_SX126X_IRQ_CRC_ERR) pk.flags |= Lora::PK_CRC_ERR;
+    if (flags & IRQ_CRC_ERR) pk.flags |= Lora::PK_CRC_ERR;
     else if (pk.flags & Lora::PK_CRC_PRESENT) pk.flags |= Lora::PK_CRC_OK;
     // The preamble is the one field of the air interface a received frame does
     // not carry: the chip detects the preamble and reports nothing about how
@@ -450,7 +707,13 @@ bool readPacket(Lora::Packet& pk) {
 
 bool transmit(const uint8_t* d, uint8_t n, int8_t dbm) {
     if (!s_radio || !s_up.ok) return false;
-    if (dbm > 22) dbm = 22;
+    int8_t hi = 22;
+#if defined(LORA_LR2021)
+    // The high-frequency PA (above 1.5 GHz: 2.4 GHz and S-band) stops at
+    // +12 dBm. Sub-GHz, which is what the profiles use, stops at +22.
+    if (s_freqHz > 1500000000u) hi = 12;
+#endif
+    if (dbm > hi) dbm = hi;
     if (dbm < -9) dbm = -9;
     s_radio->setOutputPower(dbm);
     const int16_t st = s_radio->transmit(const_cast<uint8_t*>(d), n);
@@ -463,7 +726,13 @@ bool benchTransmit(const uint8_t* d, uint8_t n, int8_t dbm) { return transmit(d,
 
 int16_t rssiNow() {
     if (!s_radio || !s_up.ok) return -200;
+#if defined(LORA_LR2021)
+    // skipReceive: without it the library leaves standby after a live RSSI,
+    // which would drop the sweep out of reception.
+    return (int16_t)lroundf(s_radio->getRSSI(false, true));
+#else
     return (int16_t)lroundf(s_radio->getRSSI(false));
+#endif
 }
 
 }
