@@ -501,8 +501,9 @@ void drawWifi(TFT_eSPI& t) {
         case OtaWifi::State::DOWNLOADING:
             drawProgress(t, OtaWifi::moving() ? "DOWNLOADING THE UPDATER" : "DOWNLOADING UPDATE",
                          OtaWifi::bytesReceived(), OtaWifi::bytesExpected(), OtaWifi::percent(),
-                         OtaWifi::moving() ? "Keep it plugged in. Nothing on the board has changed yet."
-                                           : "Keep the board powered and in range of your WiFi.");
+                         OtaWifi::refreshing() ? "The updater first, once. SquachWatch itself is not touched."
+                         : OtaWifi::moving() ? "Keep it plugged in. Nothing on the board has changed yet."
+                                             : "Keep the board powered and in range of your WiFi.");
             break;
         case OtaWifi::State::VERIFYING:
             if (OtaMove::phase() == OtaMove::Phase::MAP) drawMoveMap(t);

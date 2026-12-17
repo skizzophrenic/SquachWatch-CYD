@@ -195,7 +195,8 @@ static void cydGpsTick(uint32_t now);
 #include "places.h"
 #include "notices.h"
 #include "theme.h"            // the crash card on the splash
-#include "clock.h"            // ...and the ten-minute IGNORE on it
+#include "clock.h"
+#include "scan_num.h"            // ...and the ten-minute IGNORE on it
 
 // Written every second, read once on the next boot. RTC_NOINIT_ATTR is the
 // point: it survives a software reset WITHOUT being zeroed on the way back
@@ -7402,7 +7403,12 @@ void setup() {
     bool bootCheckRan = false;
     if (takeBootCheckSkip()) {
         Serial.println("[ota] boot check skipped: the frame buffer failed after the last one");
+#if defined(SQW_BENCH_BOOTCHECK)
+    // Bench: the boot check runs whatever UPDATE CHECK says (the refresh test).
+    } else if (!Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
+#else
     } else if (Settings::updateCheck() && !Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
+#endif
         bootCheckRan = true;
         // The backlight down first, for the same reason it goes down at the
         // radio start below: WiFi's RF calibration plus a full backlight is
@@ -7437,7 +7443,24 @@ void setup() {
             PANEL.print(m);
             panelShow();
         }
+        // A refresh of the updater (once, after a release whose close-ups
+        // it lacks) says so on the same screen.
+        OtaWifi::setNoteHook([](const char* m) {
+            if (!panelTextOk()) return;
+            PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
+            PANEL.setTextSize(1);
+            PANEL.setTextWrap(false);
+            PANEL.setTextColor(Theme::CYAN, Theme::BG);
+            PANEL.setCursor((tft.width() - PANEL.textWidth(m)) / 2, tft.height() / 2 - 4);
+            PANEL.print(m);
+            const char* sub = "KEEP IT PLUGGED IN IF YOU CAN";
+            PANEL.setTextColor(Theme::VAPOR_PURPLE, Theme::BG);
+            PANEL.setCursor((tft.width() - PANEL.textWidth(sub)) / 2, tft.height() / 2 + 10);
+            PANEL.print(sub);
+            panelShow();
+        });
         OtaWifi::bootCheck(9000);
+        OtaWifi::setNoteHook(nullptr);
         if (panelTextOk()) { PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG); panelShow(); }
     }
 
@@ -8934,7 +8957,7 @@ static void cydGpsLogBackfill(uint32_t nowMs) {
             head[got] = 0;
             if (got > 30 && !memcmp(head, GPSLOG_WAIT, 20) && !memcmp(head + 20, "  up ", 5)) {
                 unsigned h = 0, m = 0, sec = 0;
-                if (sscanf(head + 25, "%u:%u:%u", &h, &m, &sec) == 3) {
+                unsigned hms[3]; if (ScanNum::uints(head + 25, hms, 3, ':') && ((h = hms[0]), (m = hms[1]), (sec = hms[2]), true)) {
                     const uint32_t u = h * 3600u + m * 60u + sec;
                     char stamp[21];
                     gpsLogStamp(stamp, nowEpoch - (upNow > u ? upNow - u : 0));
@@ -9734,7 +9757,7 @@ void loop() {
 #endif
     Clock::tick(now);   // the note to self, when it is due
 #if SQUACH_MESH && defined(BENCH_TOOLS)
-    if (g_benchUpdateNow && (state == AppState::CLEAR || state == AppState::DESK)) {
+    if (g_benchUpdateNow && (state == AppState::CLEAR || state == AppState::DESK || state == AppState::SIGNAL)) {
         // Waits for the main screen rather than barging in from wherever the
         // board happens to be -- the same place a person would start from.
         g_benchUpdateNow = false;
@@ -14059,7 +14082,9 @@ void loop() {
                     latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
                     alertMayInterrupt(*latest)) {
                     lastAlertType = latest->type;
-                    if (Settings::deskAlertFull()) {
+                    // FULL SCREEN alerts still wait for the credits on movie night,
+                    // unless it's a tag following you (the show queues the rest).
+                    if (Settings::deskAlertFull() && !uiSignalMovieHolds(*latest)) {
                         uiAlertSetRedacted(false);
                         enterAlert(*latest);
                         break;
@@ -14132,9 +14157,9 @@ void loop() {
                     }
                     if (d) { uiAlertSetRedacted(false); enterAlert(*d); }
                 } else {
-                    // Anywhere else: skip to the next segment.
+                    // Anywhere else: the remote comes up. Its NEXT skips.
                     lastTouch = now;
-                    uiSignalSkip(now);
+                    uiSignalOpenRemote(now);
                 }
             }
             break;

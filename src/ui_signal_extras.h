@@ -257,25 +257,46 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
 }
 
 // ---- how to work the remote ----------------------------------------------------------------------
-// The first few episodes, and now and then after: Squachy points at the TV
-// button, the remote opens and he walks through it, then the CALL button.
+// The first few episodes, and now and then after: Squachy holds out the
+// remote (tap anywhere and it's yours), it opens and he walks through it,
+// then the CALL button.
 void ring(TFT_eSPI& t, int x, int y, int w, int h, uint32_t now) {
     const int g = (int)((now / 90) % 4);
     for (int i = 0; i < 2; i++) t.drawRoundRect(x - 3 - g - i, y - 3 - g - i, w + 6 + 2 * (g + i), h + 6 + 2 * (g + i), SY(6), (now / 250) & 1 ? C_YEL : C_PINK);
+}
+// A TV remote, held out to the viewer: it slides out from beside him and
+// grows, then bobs, its little red light blinking at you.
+void handRemote(TFT_eSPI& t, int cx, int cy, float sc, uint32_t now) {
+    const int w = (int)(SX(24) * sc), h = (int)(SY(58) * sc), x = cx - w / 2, y = cy - h / 2, r = w / 4;
+    t.fillRoundRect(x + 2, y + 3, w, h, r, rgb(4, 4, 10));                       // its shadow
+    t.fillRoundRect(x, y, w, h, r, rgb(46, 46, 58));
+    t.drawRoundRect(x, y, w, h, r, rgb(110, 110, 132));
+    t.drawFastVLine(x + 2, y + r, h - 2 * r, rgb(84, 84, 104));                   // a lit edge
+    const bool blink = (now / 300) & 1;
+    t.fillCircle(cx, y + h / 12 + 1, (w + 9) / 10, blink ? C_RED : rgb(110, 20, 20)); // the IR light
+    if (blink) for (int a = 1; a <= 2; a++) t.drawCircle(cx, y + h / 12 + 1, (w + 9) / 10 + a * w / 5, mix565(C_RED, C_INK, 0.45f));
+    const int kw = w / 4, kg = w / 8, kx = x + (w - 2 * kw - kg) / 2;
+    const uint16_t keys[4] = { C_GRN, C_YEL, C_CYAN, C_WHITE };
+    for (int i = 0; i < 4; i++) t.fillRoundRect(kx + (i & 1) * (kw + kg), y + h * 30 / 100 + (i >> 1) * (kw + kg), kw, kw, 1, keys[i]);
+    t.fillRoundRect(x + w / 6, y + h * 66 / 100, w - w / 3, h / 7, 2, C_PINK);    // NEXT
+    t.fillTriangle(cx - w / 8, y + h * 66 / 100 + 2, cx - w / 8, y + h * 66 / 100 + h / 7 - 2, cx + w / 8, y + h * 66 / 100 + h / 14, C_WHITE);
 }
 void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
     if (segT >= 4500 && segT < 12500) return;        // the remote itself goes on over the tape, below
     const int hx = SX(100), base = H - STRIP_H + SY(12);
-    bigC(t, F_SHOUT, W / 2, SY(6), "HOW TO WORK YOUR REMOTE", W - SX(16), 20, C_YEL, C_INK, rgb(90, 0, 60), 2);
+    const int titleB = SY(6) + 4 + bigC(t, F_SHOUT, W / 2, SY(6), "HOW TO WORK YOUR REMOTE", W - SX(16), 20, C_YEL, C_INK, rgb(90, 0, 60), 2);
     if (segT < 4500) {
         const int rx = W * 64 / 100;
         squachy(t, castHost(), rx, base, now, 2.0f, true, VP::POINT);
-        bubble(t, segT < 2300 ? "SEE THE TV BUTTON|DOWN THERE?|TAP IT." : "IT OPENS THE|REMOTE. DON'T LOSE|IT IN THE COUCH.", { rx, base, 2.0f }, 0);
+        // The remote, held out: out from beside him over the first second.
+        const float k = segT < 900 ? segT / 900.0f : 1.0f, ease = 1.0f - (1.0f - k) * (1.0f - k);
+        const int bob = segT < 900 ? 0 : (int)(sinf(now * 0.006f) * SY(2));
+        handRemote(t, rx + SX(30) + (int)(SX(36) * ease), base - SY(74) + bob, 0.7f + 0.6f * ease, now);
+        s_bubbleTop = titleB + SY(4) > 22 ? titleB + SY(4) : 22;   // under the title, never over it
+        bubble(t, segT < 2300 ? "TAP ANYWHERE.|I'LL HAND YOU|THE REMOTE." : "IT LIVES IN|THE COUCH. LIKE|MY KEYS.", { rx, base, 2.0f }, 0);
+        s_bubbleTop = 22;
         strip(t, eng, now);
-        ring(t, s_tvX, s_tvY, s_tvW, s_tvH, now);
-        const int ax = s_tvX + s_tvW / 2, ay = s_tvY - SY(8) - (int)((now / 120) % 3) * 2;
-        t.fillTriangle(ax - SX(8), ay - SY(12), ax + SX(8), ay - SY(12), ax, ay, C_YEL);
         return;
     }
     squachy(t, castHost(), hx, base, now, 2.0f, true, VP::POINT);
@@ -287,14 +308,19 @@ void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_
 // Over the tape: the real remote, one key at a time lit up and explained.
 void remoteHowOverlay(TFT_eSPI& t, uint32_t now, uint32_t e) {
     drawRemote(t);
-    const int key = e < 2700 ? 0 : e < 5400 ? ShowMem::S_N + 2 : ShowMem::S_N + 1;
+    // Four keys, two seconds each: a show, NEXT, SPEED, SLEEP.
+    const int key = e < 2000 ? 0 : e < 4000 ? REMOTE_NEXT : e < 6000 ? ShowMem::S_N + 2 : ShowMem::S_N + 1;
     int x, y, w, h; remoteCell(key, x, y, w, h); ring(t, x, y, w, h, now);
-    const char* say = e < 2700 ? "TAP A SHOW: ON, FAV, OFF. FAV MEANS MORE OF IT."
-                    : e < 5400 ? "SPEED: 1/2X FOR NAPS. 2X FOR CAFFEINE."
+    const char* say = e < 2000 ? "TAP A SHOW: ON, FAV, OFF. FAV MEANS MORE OF IT."
+                    : e < 4000 ? "NEXT: ON TO THE NEXT BIT. LIKE FLIPPING CHANNELS."
+                    : e < 6000 ? "SPEED: 1/2X FOR NAPS. 2X FOR CAFFEINE."
                                : "SLEEP: THE SHOW GOES OFF. YOU GO TO BED.";
     char b[64]; snprintf(b, sizeof b, "%s", say);
     const uint8_t c = sf(F_ROUND, 11); const char* ln[2]; const int n = wrapPx(b, c, W - SX(16), ln, 2), LH = sfLine(c), ch = n * LH + SY(10);
-    const int hh = SY(36) > ch ? SY(36) : ch;   // over the remote's header, clear of its keys
-    t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_YEL);
-    for (int i = 0; i < n; i++) sfNow(t, W / 2 - sfW(ln[i], c) / 2, (hh - n * LH) / 2 + i * LH, ln[i], C_YEL, c, 0, W);
+    const int hh = SY(36) > ch ? SY(36) : ch;
+    // Over the remote's header, clear of its keys; for NEXT, which lives in
+    // the header, across the middle instead.
+    const int by = key == REMOTE_NEXT ? (H - hh) / 2 : 0;
+    t.fillRect(0, by, W, hh, C_INK); t.fillRect(0, by + hh, W, 2, C_YEL); if (by) t.fillRect(0, by - 2, W, 2, C_YEL);
+    for (int i = 0; i < n; i++) sfNow(t, W / 2 - sfW(ln[i], c) / 2, by + (hh - n * LH) / 2 + i * LH, ln[i], C_YEL, c, 0, W);
 }

@@ -48,10 +48,7 @@ def main():
     L.append('const uint16_t PAL[%d] = {0x0000,' % (len(pal) + 1))
     L.append('  ' + ','.join('0x%04X' % rgb565(c) for c in pal) + '};')
     L.append('')
-    total = 0
-    for n in ORDER + BODIES:
-        if n == BODIES[0]:
-            L.append('#if !defined(SQW_UPDATER)   // the boot intro\'s poses: SquachWatch only')
+    def rle(n):
         im = ims[n]
         w, h = im.size
         px = im.load()
@@ -70,20 +67,66 @@ def main():
                 data += [r, c]
                 x += r
         offs.append(len(data))
-        total += len(data) + 4 * len(offs)
-        L.append('const uint8_t %s_rle[%d] = {%s};' % (n, len(data), ','.join(map(str, data))))
-        L.append('const uint32_t %s_offs[%d] = {%s};' % (n, len(offs), ','.join(map(str, offs))))
+        assert len(data) < 65536, n
+        return data, offs
+
+    # The close-ups, packed into one block: the updater keeps it in its own
+    # flash, and SquachWatch on the updater layout reads the updater's copy
+    # instead of carrying a second one (SQW_SHARE_HEADS). The block starts
+    # with "SQWHEADS", a hash of everything after the header and its size,
+    # so SquachWatch can find it and trust it is the copy it was built with.
+    blob = bytearray(16)
+    specs = []
+    for n in ORDER:
+        data, offs = rle(n)
+        if len(blob) % 2:
+            blob.append(0)
+        oo = len(blob)
+        for o in offs:
+            blob += o.to_bytes(2, 'little')
+        ro = len(blob)
+        blob += bytes(data)
+        specs.append((n, ro, oo))
+    while len(blob) % 4:
+        blob.append(0)
+    hsh = 0x811C9DC5
+    for b in blob[16:]:
+        hsh = ((hsh ^ b) * 0x01000193) & 0xFFFFFFFF
+    blob[0:8] = b'SQWHEADS'
+    blob[8:12] = hsh.to_bytes(4, 'little')
+    blob[12:16] = len(blob).to_bytes(4, 'little')
+    total = len(blob)
+    L.append('const uint32_t HEADS_HASH = 0x%08X, HEADS_SIZE = %d;' % (hsh, len(blob)))
+    L.append('#if defined(SQW_UPDATER) || !defined(SQW_SHARE_HEADS)')
+    L.append('alignas(16) const uint8_t HEADS_BLOB[%d] = {%s};' % (len(blob), ','.join(map(str, blob))))
     L.append('#endif')
     L.append('')
-    L.append('struct Pic { const uint8_t* rle; const uint32_t* offs; int16_t w, h, fx, fy, mx, my, mw, mh; };')
+    L.append('#if !defined(SQW_UPDATER)   // the boot intro\'s poses: SquachWatch only')
+    for n in BODIES:
+        data, offs = rle(n)
+        total += len(data) + 2 * len(offs)
+        L.append('const uint8_t %s_rle[%d] = {%s};' % (n, len(data), ','.join(map(str, data))))
+        L.append('const uint16_t %s_offs[%d] = {%s};' % (n, len(offs), ','.join(map(str, offs))))
+    L.append('#endif')
+    L.append('')
+    L.append('struct Pic { const uint8_t* rle; const uint16_t* offs; int16_t w, h, fx, fy, mx, my, mw, mh; };')
     L.append('enum PicId : uint8_t { %s, PIC_COUNT };' % ', '.join(n.upper() for n in ORDER))
+    L.append('// Where each close-up sits in the block: its rows, then its row starts.')
+    L.append('struct PicSpec { uint32_t rle, offs; int16_t w, h, fx, fy, mx, my, mw, mh; };')
     rows = []
-    for n in ORDER:
+    for n, ro, oo in specs:
         m = meta['heads'][n]
         mm = m['m'] or [-1, -1, 0, 0]
         w, h = ims[n].size
-        rows.append('  {%s_rle, %s_offs, %d, %d, %d, %d, %d, %d, %d, %d}' % (n, n, w, h, m['fx'], m['fy'], *mm))
-    L.append('const Pic PICS[PIC_COUNT] = {\n%s};' % ',\n'.join(rows))
+        rows.append('  {%d, %d, %d, %d, %d, %d, %d, %d, %d, %d}' % (ro, oo, w, h, m['fx'], m['fy'], *mm))
+    L.append('const PicSpec HEAD_SPECS[PIC_COUNT] = {\n%s};' % ',\n'.join(rows))
+    L.append('// Points pics at a block (this program\'s own, or the updater\'s in flash).')
+    L.append('inline void bindHeads(const uint8_t* base, Pic* pics) {')
+    L.append('    for (int i = 0; i < PIC_COUNT; i++) {')
+    L.append('        const PicSpec& s = HEAD_SPECS[i];')
+    L.append('        pics[i] = { base + s.rle, (const uint16_t*)(base + s.offs), s.w, s.h, s.fx, s.fy, s.mx, s.my, s.mw, s.mh };')
+    L.append('    }')
+    L.append('}')
     L.append('#if !defined(SQW_UPDATER)')
     L.append('enum BodyId : uint8_t { %s, BODY_COUNT };' % ', '.join(n.upper() for n in BODIES))
     rows = []

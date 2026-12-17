@@ -3,6 +3,9 @@
 #if !defined(SQW_STEPPING_STONE)
 #include <string>
 #include "ui_signal.h"
+#include "kittens_back.h"   // movie night: Kittens from behind
+#include "backrow_art.h"    // movie night: the rest of the back row, from behind
+#include "void_eye.h"       // the Void Squachy's stars, as his outfit runs them
 #include "show_fonts.h"
 #include "theme.h"
 #include "squachy.h"
@@ -79,7 +82,10 @@ bool isListen(DetectionType t)  { return t == DetectionType::LISTENER || t == De
 // ---- the rundown -------------------------------------------------------------
 enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT,
                           PREV, GUIDE, CAST, SQUAD, WEEK, TELETHON, COLLECT, CALL, OFFAIR, NYE, BDAY,
-                          BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP };
+                          BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP, BACKROW, SHORT,
+                          CREATURE, TRAILER, CLIFFIE };   // (CLIFFIE: the serial; SERIAL is taken by Arduino)
+// MOVIE NIGHT (ui_signal_riff.h): the feature, the short, the double bill, the trailer, the serial.
+constexpr uint16_t BACKROW_MS = 32000, SHORT_MS = 30000, CREATURE_MS = 45000, TRAILER_MS = 12000, CLIFFIE_MS = 24000;
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
 constexpr uint8_t RUN_CAP = 32;
 Item     s_run[RUN_CAP];
@@ -144,11 +150,22 @@ enum Rare : uint8_t { RA_NONE = 0, RA_HIJACK, RA_STANDIN, RA_1957, RA_TELETHON, 
 uint8_t s_slot = SL_NEWS, s_hol = HO_NONE, s_rare = RA_NONE;
 int8_t  s_forceSlot = -1, s_forceHol = -1, s_forceRare = -1;
 int8_t  s_soloKind = -1; uint8_t s_soloArg = 0;   // the emulator: one segment, over and over
+// The emulator's movie night: which feature (-1: tonight's catch), the film
+// snapping, and a sequel's part.
+int8_t  s_forceMovie = -1; bool s_forceSnap = false; uint8_t s_forcePart = 0;
+// A movie stopped for a serious catch picks up here: its slot in the run, and how far in.
+int8_t  s_movieResumeIdx = -1; uint32_t s_movieResumeT = 0;
+// The creature double feature's nights: Fridays, Halloween, and every fourth movie night.
+inline bool creatureNight() { return s_hol == HO_HALLOWEEN || s_slot == SL_FRIDAY || (s_loop / 3) % 4 == 3; }
+inline bool isMovieNight(Seg k) { return k == Seg::BACKROW || k == Seg::SHORT || k == Seg::CREATURE || k == Seg::TRAILER || k == Seg::CLIFFIE; }
 uint32_t s_adOkAt = 0;                              // no commercial break before this (0: any time)
 bool    s_hijackDesk = false;     // the band has the desk (RA_HIJACK's DESK)
 // The remote: open or not, the sleep timer, the channel number after a skip,
 // and where its chip on the strip was drawn.
 bool     s_remote = false;
+// MOVIE on the remote: movie after movie (a pre-show, then a feature) until
+// NEXT, or a tag following you, which cuts in and then goes back to the movie.
+bool     s_movieMode = false;
 uint32_t s_remoteAt = 0;        // the last tap on it: left alone 15 s, it closes
 uint32_t s_sleepAt = 0;
 bool     s_sleepDue = false, s_sleepSignoff = false;
@@ -555,7 +572,7 @@ uint8_t  s_look = 5;
 // Picture-only effects a segment asks the tape for, this frame: a part of the
 // picture in grey (the infomercial's BEFORE), and the feed breaking into
 // blocks (a field report losing its signal).
-int      s_greyX0 = 0, s_greyX1 = 0;
+int      s_greyX0 = 0, s_greyX1 = 0, s_greyY0 = 0, s_greyY1 = 0;   // Y1 <= Y0: the whole height
 uint32_t s_blocks = 0;
 // RGB332 (RRRGGGBB) tables: a scanline's dimmer copy, a tracking line's
 // lifted one, and the grey a dropped colour signal leaves.
@@ -1158,6 +1175,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
         }
         if (s_heldBreaks && o < sizeof reel - 48) o += snprintf(reel + o, sizeof reel - o, "# +%u MORE CATCHES. WE CAN'T COVER THEM ALL.  ", (unsigned)s_heldBreaks);
         if ((s_loop & 3) == 1 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# HOLD THE SCREEN TO LEAVE THE SHOW  ");
+        else if ((s_loop & 3) == 3 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# TAP ANYWHERE FOR THE REMOTE  ");
     }
     // The label chip, and its flip: a line rolling down through it.
     const char* lab = alertLabel ? alertLabel : SECTS[cur].label;
@@ -1282,6 +1300,7 @@ inline int headMidY(const Spk& k)  { return k.baseY - (int)(50 * k.sc * K); }
 inline int headR(const Spk& k)     { const int r = (int)(21 * k.sc * K); return r < 4 ? 4 : r; }
 // A speech bubble for `k`, over his head when there is room, else beside him.
 int s_bubbleMaxR = 0;   // when set, a bubble stays left of this x
+int s_bubbleTop = 22;   // a bubble's top stays at or below this y (a title above)
 void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     char buf[80]; snprintf(buf, sizeof buf, "%s", lines);
     const char* ln[3]; int n = 0; ln[n++] = buf;
@@ -1306,9 +1325,9 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
         if (avoidX && x < avoidX + 2) x = avoidX + 2;
         if (x + w > W - 2) x = W - 2 - w;
         if (x < 2) x = 2;
-        bool over = y >= 22 && !(avoidX && ax < avoidX);
+        bool over = y >= s_bubbleTop && !(avoidX && ax < avoidX);
         if (!over) {
-            y = mid - h / 2; if (y < 22) y = 22; if (y + h > H - LOW_Y - 2) y = H - LOW_Y - 2 - h;
+            y = mid - h / 2; if (y < s_bubbleTop) y = s_bubbleTop; if (y + h > H - LOW_Y - 2) y = H - LOW_Y - 2 - h;
             x = ax + r + 10;
             if (avoidX && x < avoidX + 2) x = avoidX + 2;
             if (x + w > W - 2) x = ax - r - 10 - w;
@@ -1317,7 +1336,7 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
         if (s_bubbleMaxR && x + w > s_bubbleMaxR) {
             // No room beside him: sit it above his head, inside the space we have.
             x = s_bubbleMaxR - w; if (x < 2) x = 2;
-            y = top - h - 9; if (y < 22) y = 22;
+            y = top - h - 9; if (y < s_bubbleTop) y = s_bubbleTop;
         }
     };
     // On the 2.8in the words were too small to read from across a desk: they
@@ -1326,7 +1345,7 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     uint8_t ts = TS;
     if (!s_bubbleMaxR) {
         place(TS + 1);
-        const bool onScreen = x >= 2 && x + w <= W - 2 && y >= 22 && y + h <= H - LOW_Y - 2;
+        const bool onScreen = x >= 2 && x + w <= W - 2 && y >= s_bubbleTop && y + h <= H - LOW_Y - 2;
         const bool clearOfFace = x + w <= ax - r || x >= ax + r || y + h <= top || y >= mid + r;
         const bool clearOfWall = !avoidX || x >= avoidX + 2;
         const bool inRoom = !s_bubbleMaxR || x + w <= s_bubbleMaxR;
@@ -1345,11 +1364,11 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     };
     if (hitsOther(x, y)) {
         const int cand[6][2] = { { ax - w / 2, top - h - 9 }, { ax + r + 10, mid - h / 2 }, { ax - r - 10 - w, mid - h / 2 },
-                                 { ax - w / 2, 22 }, { 2, 22 }, { W - 2 - w, 22 } };
+                                 { ax - w / 2, s_bubbleTop }, { 2, s_bubbleTop }, { W - 2 - w, s_bubbleTop } };
         for (const auto& c : cand) {
             int cx = c[0], cy = c[1];
             if (cx < 2) cx = 2; if (cx + w > W - 2) cx = W - 2 - w;
-            if (cy < 22) cy = 22; if (cy + h > H - LOW_Y - 2) cy = H - LOW_Y - 2 - h;
+            if (cy < s_bubbleTop) cy = s_bubbleTop; if (cy + h > H - LOW_Y - 2) cy = H - LOW_Y - 2 - h;
             const bool clearOfFace = cx + w <= ax - r || cx >= ax + r || cy + h <= top || cy >= mid + r;
             if (clearOfFace && !hitsOther(cx, cy)) { x = cx; y = cy; break; }
         }
@@ -1711,6 +1730,7 @@ constexpr uint16_t FIELD_MS = 10000, FIELD_LOST_MS = 12600;
 
 int8_t numbersGuest();   // ui_signal_catch.h
 void build(const DetectionEngine& eng, uint32_t now) {
+    s_movieResumeIdx = -1;   // a new running order: nothing to pick up
     s_runN = 0; s_guestN = 0; s_adPlanAt = 0;
     s_slot = slotNow(); s_hol = holidayNow();
     // The rare event: about one loop in forty, never off the air.
@@ -1824,6 +1844,15 @@ void build(const DetectionEngine& eng, uint32_t now) {
         if (s_collectDone || (ShowMem::adsSeen() && s_loop % 8 == 5)) { add(Seg::COLLECT, 6000); s_collectDone = false; }
         adBreakTaken(now);
     }
+    // MOVIE NIGHT on the back row, every third loop. Before the feature, in
+    // turn: a trailer, a public service short, a chapter of the serial. On a
+    // Friday, at Halloween and every fourth movie night, the creature double
+    // feature instead.
+    if (s_demo || s_loop % 3 == 2) {
+        const uint8_t pre = s_demo ? 1 : (uint8_t)((s_loop / 3) % 3);
+        add(pre == 0 ? Seg::TRAILER : pre == 1 ? Seg::SHORT : Seg::CLIFFIE, pre == 0 ? TRAILER_MS : pre == 1 ? SHORT_MS : CLIFFIE_MS);
+        if (creatureNight()) add(Seg::CREATURE, CREATURE_MS); else add(Seg::BACKROW, BACKROW_MS);
+    }
     if (pick(ShowMem::S_BAND) != P_OFF) add(Seg::MUSIC, pick(ShowMem::S_BAND) == P_FAV ? 11000 : 7200);
     // The blooper reel, rarely, before we say good night.
     if (s_demo || hash32(s_loop * 53u + 11) % 7 == 0) add(Seg::BLOOPER, 14000);
@@ -1834,6 +1863,14 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (s_soloKind >= 0) {
         uint16_t ms = 12000; for (uint8_t i = 0; i < s_runN; i++) if ((int)s_run[i].kind == s_soloKind) ms = s_run[i].ms;
         if ((Seg)s_soloKind == Seg::AD) ms = s_soloArg >= ADS_N ? 8000 : adMs(ADS[s_soloArg]);
+        switch ((Seg)s_soloKind) {   // movie night: arg's low 5 bits the movie + 1, then 32 snap, 64 part III, 128 part II
+            case Seg::BACKROW: ms = BACKROW_MS; break; case Seg::SHORT: ms = SHORT_MS; break; case Seg::CREATURE: ms = CREATURE_MS; break;
+            case Seg::TRAILER: ms = TRAILER_MS; break; case Seg::CLIFFIE: ms = CLIFFIE_MS; break; default: break;
+        }
+        if ((Seg)s_soloKind == Seg::BACKROW || (Seg)s_soloKind == Seg::CREATURE) {
+            s_forceMovie = (s_soloArg & 31) ? (int8_t)((s_soloArg & 31) - 1) : -1; s_forceSnap = (s_soloArg & 32) != 0;
+            s_forcePart = (s_soloArg & 64) ? 3 : (s_soloArg & 128) ? 2 : 0;
+        }
         s_runN = 0; add((Seg)s_soloKind, ms, s_soloArg); s_deck = { 0, 0, 0, 0 }; return;
     }
 #endif
@@ -1868,6 +1905,8 @@ void endEpisode() {
 
 void advanceTo(uint8_t idx, uint32_t now) {
     s_idx = idx; s_segStart = s_showClock;
+    if (s_movieResumeIdx >= 0 && idx == (uint8_t)s_movieResumeIdx) { s_segStart = s_showClock - s_movieResumeT; s_movieResumeIdx = -1; }
+    else if (s_movieResumeIdx >= 0 && idx > (uint8_t)s_movieResumeIdx) s_movieResumeIdx = -1;
     const Seg k = s_run[s_idx].kind;
     if (k != Seg::AD) Pet::cameoFree();
     if (k != Seg::AD && k != Seg::FIELD && k != Seg::PREV && k != Seg::SQUAD) Theme::releaseBackgroundBuffers();   // a backdrop may have taken RAM
@@ -2251,7 +2290,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     const Guest& g = s_guest[s_run[s_idx].arg];
     const Kind kd = kindOf(g.type);
     constexpr uint32_t CARD = 2200, ANCHOR = 4800, TODO = 9000, END = 11000;
-    char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # TAP THE STORY FOR WHAT IT IS  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
+    char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # TAP THE STORY FOR MORE INFO  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
     if (segT < CARD) {
         ribs(t, 0, H - STRIP_H, deskPal(), now);
         host(t, now, 0, 7, false, VP::NONE);
@@ -2297,7 +2336,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         char fl[32]; snprintf(fl, sizeof fl, "%luM * %d PLACE%s", (unsigned long)((g.lastSeen - g.firstSeen) / 60000u), g.stops ? g.stops : 1, g.stops > 1 ? "S" : "");
         plainC(t, F_NEWS, fcx, fy, fl, fw, 16, C_YEL);
         bar(t, cx0, cy0 + ch - SY(34), cw, SY(34), C_YEL);
-        plainC(t, F_BLOCK, W / 2, cy0 + ch - SY(27), "TAP FOR WHAT IT IS", cw - SX(12), 18, C_INK);
+        plainC(t, F_BLOCK, W / 2, cy0 + ch - SY(27), "TAP FOR MORE INFO", cw - SX(12), 18, C_INK);
         tapArea(cx0, cy0, cw, ch);
         strip(t, eng, now, "ALERT", crawl, C_RED);
         return;
@@ -3339,6 +3378,7 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 }
 #include "ui_signal_more.h"
 #include "ui_signal_extras.h"
+#include "ui_signal_riff.h"     // MOVIE NIGHT: the back row, and the safety short
 
 // ---- the tape, worked on the pixels ----------------------------------------
 // A glitch now and then: about one every twelve seconds, never two at once.
@@ -3440,7 +3480,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             if (y >= tearY && y < tearY + tearH) sh += tearS;
             if (breakTear && (y / 9) % 3 == 0) sh += 6 + (int)(hash32(now / 30 + y / 9) % 20);
             if (sh) shiftRow(row, w, sh);
-            if (s_greyX1 > s_greyX0) { if (!s_lut) buildLut(); for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
+            if (s_greyX1 > s_greyX0 && (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1))) { if (!s_lut) buildLut(); for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
             if (zoned && s_look < 2) memcpy(s_rowTmp, row, (size_t)w);
             if (s_look >= 2) {
                 // The colour slips off its edges: red trails right, blue leads left.
@@ -3471,6 +3511,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
 uint32_t s_lastTickAt = 0;   // millis() of the show's last frame
 bool     s_resumeSkip = false;   // back from a story's card: on to the next segment
 void uiSignalInit(TFT_eSPI& t) {
+    riffRelease();
     W = t.width(); H = t.height(); sizeUp();
     s_demoT0 = 0;   // set by the first frame
     t.fillRect(0, 0, W, H, Theme::BG);
@@ -3484,7 +3525,7 @@ void uiSignalInit(TFT_eSPI& t) {
         s_resumeSkip = k == Seg::GUEST || k == Seg::BREAKING || k == Seg::ROUNDUP || k == Seg::CATCHNUM;   // that one was just seen, close up
         return;
     }
-    s_fresh = true;
+    s_fresh = true; s_movieMode = false;   // a fresh show starts with the news
     s_loop = Clock::trusted() ? (Clock::nowEpoch() / 97) % 4096 : (millis() / 977) % 4096;   // a different show after every restart
     memset(s_lastPick, 0xFF, sizeof s_lastPick);
     ShowMem::begin();
@@ -3496,6 +3537,7 @@ static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg:
 
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
+    if (s_runN && !isMovieNight(s_run[s_idx].kind)) riffRelease();
     if (!s_showLast) s_showClock = now;
     else {
         uint32_t dt = now - s_showLast; if (dt > 500) dt = 500;      // a stall is not a fast-forward
@@ -3522,6 +3564,24 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             const Seg cur = s_run[s_idx].kind, nxt = s_idx + 1 < s_runN ? s_run[s_idx + 1].kind : Seg::STATIC;
             if (cur == Seg::ROUNDUP || nxt == Seg::ROUNDUP || cur == Seg::BREAKING) {
                 // it is on the card already (the roundup lists every hot catch), or waits its turn
+            } else if (isMovieNight(cur) && s_break.stops >= 2 && isTracker(s_break.type) && s_runN + 2 <= RUN_CAP) {
+                // A tag that is following you is the one thing that stops the
+                // movie: BREAKING now, then back to the movie where it was
+                // (a second and a half before, so you catch up).
+                const uint32_t off = s_showClock - s_segStart;
+                const Item movie = s_run[s_idx];
+                for (uint8_t i = s_runN + 1; i > s_idx + 2; i--) s_run[i] = s_run[i - 2];
+                s_run[s_idx + 1] = { Seg::BREAKING, 13000, g }; s_run[s_idx + 2] = movie; s_runN += 2;
+                s_movieResumeIdx = (int8_t)(s_idx + 2); s_movieResumeT = off > 1500 ? off - 1500 : 0;
+                advanceTo(s_idx + 1, now);
+            } else if (isMovieNight(cur)) {
+                // Anything else never cuts into movie night: the news waits for
+                // the credits, straight after the feature (after the pre-show and
+                // the feature both).
+                uint8_t at = s_idx + 1; while (at < s_runN && isMovieNight(s_run[at].kind)) at++;
+                bool queued = false; for (uint8_t i = at; i < s_runN; i++) if (s_run[i].kind == Seg::BREAKING || s_run[i].kind == Seg::ROUNDUP) queued = true;
+                if (queued) { if (at < s_runN && s_run[at].kind == Seg::BREAKING) s_run[at] = { Seg::ROUNDUP, 14000, 0 }; }
+                else if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > at; i--) s_run[i] = s_run[i - 1]; s_run[at] = { Seg::BREAKING, 13000, g }; s_runN++; }
             } else if (nxt == Seg::BREAKING) {
                 s_run[s_idx + 1] = { Seg::ROUNDUP, 14000, 0 };
                 uint8_t w = s_idx + 2;
@@ -3532,6 +3592,17 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
                 if (s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1]; s_run[s_idx + 1] = { Seg::BREAKING, 13000, g }; s_runN++; }
                 advanceTo(s_idx + 1, now);
             }
+        }
+        if (s_showClock - s_segStart >= s_run[s_idx].ms && s_movieMode && isMovieNight(s_run[s_idx].kind) &&
+            !(s_idx + 1 < s_runN && isMovieNight(s_run[s_idx + 1].kind))) {
+            // movie mode: the next one plays in this same slot, so the news waits
+            const Seg cur = s_run[s_idx].kind;
+            if (cur == Seg::BACKROW || cur == Seg::CREATURE) {
+                s_loop++;   // a new feature next time
+                const uint8_t pre = (uint8_t)((s_loop / 3) % 3);
+                s_run[s_idx] = pre == 0 ? Item{ Seg::TRAILER, TRAILER_MS, 0 } : pre == 1 ? Item{ Seg::SHORT, SHORT_MS, 0 } : Item{ Seg::CLIFFIE, CLIFFIE_MS, 0 };
+            } else s_run[s_idx] = creatureNight() ? Item{ Seg::CREATURE, CREATURE_MS, 0 } : Item{ Seg::BACKROW, BACKROW_MS, 0 };
+            advanceTo(s_idx, now);
         }
         if (s_showClock - s_segStart >= s_run[s_idx].ms) {
             if (s_sleepSignoff && s_run[s_idx].kind == Seg::SIGNOFF) { s_sleepDue = true; s_sleepSignoff = false; s_sleepAt = 0; ShowMem::setSleepMin(0); }
@@ -3559,14 +3630,15 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     }
     const Item& it = s_run[s_idx];
     s_tqN = 0; s_tqUsed = 0; s_castN = 0;
-    s_greyX0 = s_greyX1 = 0; s_blocks = 0; s_callW = 0;
+    s_greyX0 = s_greyX1 = s_greyY0 = s_greyY1 = 0; s_blocks = 0; s_callW = 0;
     s_defer = s_look >= 1 && s_fb != nullptr;
     switch (it.kind) {
         case Seg::WEATHER: case Seg::CAST: case Seg::CALL:                  s_face = F_ROUND; break;
         case Seg::MAIL: case Seg::SIGNOFF: case Seg::NYE: case Seg::BDAY:   s_face = F_SCRIPT; break;
         case Seg::MUSIC: case Seg::SQUAD: case Seg::COLLECT:                s_face = F_BLOCK; break;
         case Seg::BLOOPER: case Seg::CATCHNUM: case Seg::ROUNDUP:           s_face = F_SHOUT; break;
-        case Seg::REMOTEHOW:                                                s_face = F_ROUND; break;
+        case Seg::REMOTEHOW: case Seg::BACKROW: case Seg::SHORT:
+        case Seg::CREATURE: case Seg::TRAILER: case Seg::CLIFFIE:          s_face = F_ROUND; break;
         case Seg::AFTER:                                                    s_face = F_ARCADE; break;
         case Seg::HIJACK: case Seg::OFFAIR: case Seg::IDENT: case Seg::STATIC: s_face = F_ARCADE; break;
         case Seg::WEEK: case Seg::TELETHON: case Seg::BUMPER:               s_face = F_SHOUT; break;
@@ -3605,6 +3677,11 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::KNOW:     segKnow(t, eng, vnow, segT); break;
         case Seg::AFTER:    segAfterHours(t, eng, vnow, segT); break;
         case Seg::REMOTEHOW: segRemoteHow(t, eng, vnow, segT); break;
+        case Seg::BACKROW:  segBackRow(t, eng, vnow, segT); break;
+        case Seg::SHORT:    segShort(t, eng, vnow, segT); break;
+        case Seg::CREATURE: segCreature(t, eng, vnow, segT); break;
+        case Seg::TRAILER:  segTrailer(t, eng, vnow, segT); break;
+        case Seg::CLIFFIE:   segSerial(t, eng, vnow, segT); break;
     }
     if (s_rare == RA_1957) { s_greyX0 = 0; s_greyX1 = W; }        // the lost episode is in black and white
     const int dy = tape(t, now, segT0, decking);
@@ -3683,6 +3760,10 @@ void uiSignalBreaking(const Detection& d, uint32_t now) {
     s_lastBreakAt = now ? now : 1;
 }
 
+bool uiSignalMovieHolds(const Detection& d) {
+    return s_runN && isMovieNight(s_run[s_idx].kind) && !(d.stops >= 2 && isTracker(d.type));
+}
+
 // Upside down on April Fools: a tap lands where the picture is.
 static void flipTap(int& x, int& y) { if (s_hol == HO_FOOLS && s_fb && !s_remote) { x = W - 1 - x; y = H - 1 - y; } }
 bool uiSignalHitMonitor(int x, int y) {
@@ -3695,14 +3776,32 @@ bool uiSignalHitMode(int x, int y, int, int) {
     if (s_remote) return false;
     return x >= s_modeX && x < s_modeX + s_modeW && y >= s_modeY && y < s_modeY + s_modeH;
 }
+// The remote's MOVIE: tonight's feature (or the double bill), next and now.
+void uiSignalMovie(uint32_t now) {
+    if (!s_runN) return;
+    s_movieMode = true;
+    if (isMovieNight(s_run[s_idx].kind)) return;
+    if (s_runN >= RUN_CAP) s_runN = RUN_CAP - 1;
+    for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1];
+    s_run[s_idx + 1] = creatureNight() ? Item{ Seg::CREATURE, CREATURE_MS, 0 } : Item{ Seg::BACKROW, BACKROW_MS, 0 }; s_runN++;
+    advanceTo(s_idx + 1, now);
+}
 void uiSignalSkip(uint32_t now) {
+    if (s_movieMode) { s_movieMode = false; while (s_idx + 1 < s_runN && isMovieNight(s_run[s_idx + 1].kind)) s_idx++; }   // NEXT ends movie mode: on to the news
     if (s_idx + 1 < s_runN) advanceTo(s_idx + 1, now);
     else s_fresh = true;
     s_chUntil = now + 1200;
 }
 bool uiSignalTap(int x, int y, uint32_t now) {
     flipTap(x, y);
-    if (s_remote) { s_remoteAt = now; if (remoteTap(x, y, now)) s_remote = false; return true; }
+    if (s_remote) {
+        s_remoteAt = now;
+        const int r = remoteTap(x, y, now);
+        if (r) s_remote = false;
+        if (r == 2) uiSignalSkip(now);
+        if (r == 3) uiSignalMovie(now);
+        return true;
+    }
     if (s_tvW && x >= s_tvX && x < s_tvX + s_tvW && y >= s_tvY && y < s_tvY + s_tvH) { s_remote = true; s_remoteAt = now; return true; }
     // The call-in line, from the desk.
     if (s_run[s_idx].kind == Seg::DESK && s_callW && x >= s_callX && x < s_callX + s_callW && y >= s_callY && y < s_callY + s_callH && s_runN < RUN_CAP) {
@@ -3713,6 +3812,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     }
     return false;
 }
+void uiSignalOpenRemote(uint32_t now) { s_remote = true; s_remoteAt = now; }
 bool uiSignalSleepDue() { const bool d = s_sleepDue; s_sleepDue = false; return d; }
 
 #if defined(SQW_AD_LAB)
