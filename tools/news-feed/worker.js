@@ -52,11 +52,11 @@ const BLOCK = new Set((
   "sex sexual porn pornography nude nudes nsfw escort " +
   "trump biden harris vance obama musk netanyahu putin democrat democrats republican republicans gop " +
   "maga election elections ballot ballots campaign impeach impeachment " +
+  "gaza israel israeli palestine palestinian ukraine ukrainian russia russian hamas iran " +
   "bill bills law laws legislation legislative lawmaker lawmakers congress congressional senate senator " +
   "senators parliament parliamentary minister ministers president presidential governor government " +
   "governments politics political politician politicians vote votes voted voting voter voters " +
   "court courts judge judges lawsuit regulator regulators supreme " +
-  "gaza israel israeli palestine palestinian ukraine ukrainian russia russian hamas iran " +
   "nazi nazis hitler racist racism slur fuck fucking shit"
 ).split(" "));
 
