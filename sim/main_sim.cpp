@@ -1130,6 +1130,7 @@ int main(int argc, char** argv) {
     else if (screen == "signal")     {
         if (const char* lk = getenv("SQUACHSIM_SIGLOOK")) uiSignalSetLook((uint8_t)atoi(lk));
         if (getenv("SQUACHSIM_SIGDEMO")) uiSignalSetDemo(true);
+        if (const char* an = getenv("SQUACHSIM_SIGANCHOR")) uiSignalSetAnchor(atoi(an));   // tonight's anchor: 0 Squachy ... 10 Meaty
         // SQUACHSIM_SIGFORCE=slot,holiday,rare (see ui_signal.cpp; -1 = the clock decides).
         if (const char* ep = getenv("SQUACHSIM_EPOCH")) Clock::setEpoch((uint32_t)strtoul(ep, nullptr, 10));
         // SQUACHSIM_REGULARS=1: the first three on the log have been around for days.

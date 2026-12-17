@@ -48,6 +48,7 @@ void uiSignalSetBufferHooks(void (*pull)(), void (*push)());
 // For a short film: the loop's deck moment goes in the desk segment and one
 // of each glitch lands in the first half minute, so a clip can show them.
 void uiSignalSetDemo(bool on);
+void uiSignalSetAnchor(int staff);   // the emulator: tonight's anchor (0 Squachy ... 10 Meaty, -1 the schedule)
 // The show's own taps, before the main loop's: the remote (the TV chip on
 // the strip, and the remote's own buttons while it is up) and the CALL
 // button on the desk. True when the tap was the show's.

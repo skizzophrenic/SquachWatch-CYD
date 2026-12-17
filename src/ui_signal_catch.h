@@ -424,9 +424,10 @@ void segRoundup(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         const int cy = H - STRIP_H - capH;
         bar(t, 0, cy, W, capH, C_INK); bar(t, 0, cy, 4, capH, C_PINK);
         const char* ln = LINE[s_loop % 4];
-        const uint8_t lc = sfFit(F_ROUND, ln, W - 20 - sfW("SQUACHY: ", sfPx(F_ROUND, TS > 1 ? 14 : 10)), TS > 1 ? 14 : 10);
+        char who[24]; snprintf(who, sizeof who, "%s: ", anchorName());
+        const uint8_t lc = sfFit(F_ROUND, ln, W - 20 - sfW(who, sfPx(F_ROUND, TS > 1 ? 14 : 10)), TS > 1 ? 14 : 10);
         const int ly = cy + (capH - sfCap(lc)) / 2;
-        if (10 + sfW("SQUACHY: ", lc) + sfW(ln, lc) <= W - 8) { ft(t, 10, ly, "SQUACHY:", C_PINK, lc); ft(t, 10 + sfW("SQUACHY: ", lc), ly, ln, C_WHITE, lc); }
+        if (10 + sfW(who, lc) + sfW(ln, lc) <= W - 8) { ft(t, 10, ly, who, anchorC(), lc); ft(t, 10 + sfW(who, lc), ly, ln, C_WHITE, lc); }
         else ft(t, 10, ly, ln, C_WHITE, lc);
     }
     char crawl[120]; int o = snprintf(crawl, sizeof crawl, "# ");

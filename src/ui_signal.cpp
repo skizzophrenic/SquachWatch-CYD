@@ -83,7 +83,8 @@ bool isListen(DetectionType t)  { return t == DetectionType::LISTENER || t == De
 enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT,
                           PREV, GUIDE, CAST, SQUAD, WEEK, TELETHON, COLLECT, CALL, OFFAIR, NYE, BDAY,
                           BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP, BACKROW, SHORT,
-                          CREATURE, TRAILER, CLIFFIE };   // (CLIFFIE: the serial; SERIAL is taken by Arduino)
+                          CREATURE, TRAILER, CLIFFIE,     // (CLIFFIE: the serial; SERIAL is taken by Arduino)
+                          TRAFFIC, MARKETS, MEMORIAM, CORRECT, COLDCASE, HILITES, PANEL, INVEST, LETTERS };   // the newsroom's own (ui_signal_staff.h)
 // MOVIE NIGHT (ui_signal_riff.h): the feature, the short, the double bill, the trailer, the serial.
 constexpr uint16_t BACKROW_MS = 32000, SHORT_MS = 30000, CREATURE_MS = 45000, TRAILER_MS = 12000, CLIFFIE_MS = 24000;
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
@@ -201,13 +202,34 @@ uint8_t holidayNow() {
     if (m == 8 && d == 26) return HO_BIRTHDAY;          // the first commit, 2026
     return HO_NONE;
 }
+// ---- the staff -----------------------------------------------------------------------
+// Squachy anchors most nights; the rest of the newsroom have their shifts,
+// their own segments and seats on THE PANEL (ui_signal_staff.h). One outfit
+// each; Meaty the intern is a pet.
+enum Staff : uint8_t { ST_SQUACHY = 0, ST_TINFOIL, ST_ELDER, ST_DALE, ST_CAPTAIN, ST_SUNNY, ST_JAWS, ST_ORBIT, ST_LEFTY, ST_NIGHT, ST_MEATY, ST_N };
+struct StaffInfo { const char* name; const char* role; int8_t outfit; uint16_t c; };
+const StaffInfo STAFF[ST_N] = {
+    { "SQUACHY",         "ANCHOR * HTP NEWS",             -1,         C_PINK },
+    { "AGENT TINFOIL",   "INVESTIGATIONS * LATE",         O_TINFOIL,  C_GRN },
+    { "THE ELDER",       "ANCHOR EMERITUS * 2400 BAUD",   O_YZZERD,   C_PURPLE },
+    { "OVERNIGHT DALE",  "OVERNIGHT DESK * HOUR 72",      O_SHAMBLER, rgb(150, 210, 120) },
+    { "CAPTAIN SIGNAL",  "WEEKEND DESK * SEA STORIES",    O_CAPTAIN,  C_YEL },
+    { "SUNNY",           "GOOD NEWS DESK",                O_UNICORN,  C_PINK },
+    { "BIG JAWS",        "SPORTS * SIGNAL STRENGTH",      O_SHARK,    C_CYAN },
+    { "COMMANDER ORBIT", "FIELD DESK * FROM ORBIT",       O_SPACE,    C_CYAN },
+    { "LEFTY",           "CONSUMER WATCH * WORK RELEASE", O_STRIPES,  C_ORANGE },
+    { "NIGHTDESK",       "ANCHOR * SUNGLASSES ON",        O_ONE,      C_GRN },
+    { "MEATY",           "INTERN * CUE CARDS",            -1,         C_ORANGE },
+};
+uint8_t s_anchor = ST_SQUACHY; int8_t s_forceAnchor = -1;
+inline Costume staffLook(uint8_t st) { return STAFF[st].outfit >= 0 ? wear(STAFF[st].outfit) : CAST_HOST; }
 // Who sits at the desk tonight.
 Costume castHost() {
     if (s_hijackDesk) return CAST_BAND;
     if (s_rare == RA_STANDIN) return wear(O_SHARK);
     if (s_hol == HO_HALLOWEEN) return wear(O_SHAMBLER);
     if (s_hol == HO_SQUACHMAS) return wear(O_PARKA);
-    return CAST_HOST;
+    return staffLook(s_anchor);
 }
 // The set's colours tonight.
 constexpr Pal PAL_MORN  = { rgb(96, 54, 20),  rgb(140, 84, 30) };
@@ -226,11 +248,17 @@ Pal deskPal() {
     return PAL_CAM;
 }
 // The name on the anchor's strap.
-const char* anchorName() { return s_hijackDesk ? "KILOWATT" : s_rare == RA_STANDIN ? "BRUCE" : s_rare == RA_1957 ? "SQUACHY SR." : "SQUACHY"; }
+const char* anchorName() { return s_hijackDesk ? "KILOWATT" : s_rare == RA_STANDIN ? "BRUCE" : s_rare == RA_1957 ? "SQUACHY SR." : STAFF[s_anchor].name; }
+const char* callName() {
+    static const char* const CALL[ST_N] = { "SQUACHY", "TINFOIL", "ELDER", "DALE", "CAPTAIN", "SUNNY", "JAWS", "COMMANDER", "LEFTY", "NIGHTDESK", "MEATY" };
+    return s_hijackDesk ? "KILOWATT" : s_rare == RA_STANDIN ? "BRUCE" : CALL[s_anchor];
+}
+uint16_t anchorC() { return s_hijackDesk ? C_RED : s_rare == RA_NONE ? STAFF[s_anchor].c : C_PINK; }
 const char* anchorRole() {
     if (s_hijackDesk) return "ANCHOR * SELF-APPOINTED";
     if (s_rare == RA_STANDIN) return "FILLING IN * NOT AN ANCHOR";
     if (s_rare == RA_1957) return "ANCHOR * 1957";
+    if (s_anchor != ST_SQUACHY) return STAFF[s_anchor].role;
     if (s_slot == SL_MORNING) return "GOOD MORNING HTP";
     if (s_slot == SL_LATE) return "HTP AFTER DARK";
     if (s_slot == SL_FRIDAY) return "FRIDAY NIGHT SPECIAL";
@@ -517,12 +545,30 @@ struct Facts { uint8_t k, c, b, inRange; } s_facts = { 0, 6, 0, 0 };
 // Draw a bank's line for this moment: which of the bank's lines is said
 // `slot`-th in this segment, this loop. Never the line said in that slot last
 // loop.
+// Lines come off a deck: every line in a bank is said once before any of
+// them comes round again, and the deck keeps its place from loop to loop.
+// The same moment of the same segment always draws the same card (the memo),
+// so a line holds still while it's on screen.
+constexpr uint8_t DECK_N = 192;
+uint16_t s_deckUsed[DECK_N];
+struct PickMemo { uint32_t tag; uint8_t i; };
+PickMemo s_memo[16]; uint8_t s_memoAt = 0;
+uint8_t deckPick(uint8_t n, uint8_t bankId, uint8_t slot) {
+    if (n <= 1) return 0;
+    const uint32_t tag = hash32(s_loop * 2654435761u ^ (s_idx * 40503u + 1u) ^ (bankId * 977u) ^ (slot * 131u + 7u)) | 1u;
+    for (const PickMemo& m : s_memo) if (m.tag == tag) return m.i < n ? m.i : 0;
+    uint16_t& used = s_deckUsed[bankId < DECK_N ? bankId : DECK_N - 1];
+    const uint16_t full = (uint16_t)(n >= 16 ? 0xFFFFu : (1u << n) - 1u);
+    if ((used & full) == full) used = 0;
+    uint8_t i = (uint8_t)(hash32(tag) % n);
+    for (uint8_t k = 0; k < n; k++) { const uint8_t j = (uint8_t)((i + k) % n); if (!(used & (1u << (j & 15)))) { i = j; break; } }
+    used |= (uint16_t)(1u << (i & 15));
+    s_memo[s_memoAt] = { tag, i }; s_memoAt = (uint8_t)((s_memoAt + 1) & 15);
+    return i;
+}
 const Line* pickLine(const Line* bank, uint8_t n, uint8_t bankId, uint8_t slot) {
     if (!n) return nullptr;
-    uint32_t h = hash32(s_loop * 977u + bankId * 131u + slot * 17u);
-    uint8_t i = (uint8_t)(h % n);
-    if (n > 1 && i == s_lastPick[bankId]) i = (uint8_t)((i + 1 + (h >> 8) % (n - 1)) % n);
-    return &bank[i];
+    return &bank[deckPick(n, bankId, slot)];
 }
 
 // Fill the slots. out holds up to 3 lines, each ends at '|' or the end.
@@ -1554,6 +1600,14 @@ Head host(TFT_eSPI& t, uint32_t now, uint32_t segT, uint8_t seed, bool talking, 
     const float sc = close ? 2.7f : 2.0f;
     const int baseY = headTop + (int)(72 * sc * K);
     s_hostX = rightL(); s_hostY = 20; s_hostW = W - rightL(); s_hostH = H - LOW_Y - 20;
+    if (s_anchor == ST_MEATY && !s_hijackDesk && s_rare == RA_NONE) {
+        // the intern: a meatball on a stack of phone books, behind the desk
+        const int dt = baseY - (int)(28 * sc * K);
+        bar(t, hx - (int)(26 * K), dt - (int)(14 * K), (int)(52 * K), (int)(14 * K), rgb(200, 180, 60));
+        Pet::drawCameo(t, 6, hx, dt - (int)(14 * K), (int)((close ? 4 : 3) * K + 0.5f), now, talking, false);
+        if (!close) desk(t, dt);
+        return { { hx, dt, sc }, close };
+    }
     squachy(t, castHost(), hx, baseY, now, sc, talking, pose);
     if (!close) desk(t, baseY - (int)(28 * sc * K));
     return { { hx, baseY, sc }, close };
@@ -1649,7 +1703,7 @@ void say(TFT_eSPI& t, const Line* l, const Guest* g, Spk wx) {
     if (!l) return;
     char buf[110]; fillLine(l->s, g, buf, sizeof buf);
     switch (l->who) {
-        case 'H': if (s_talkLeft) captionLeft(t, "SQUACHY", C_PINK, buf, false); else caption(t, "SQUACHY", C_PINK, buf); break;
+        case 'H': if (s_talkLeft) captionLeft(t, anchorName(), anchorC(), buf, false); else caption(t, anchorName(), anchorC(), buf); break;
         case 'B': if (s_talkLeft) captionLeft(t, "KILOWATT", C_CYAN, buf, true); else caption(t, "KILOWATT", C_CYAN, buf); break;
         case 'G': { char who[16]; snprintf(who, sizeof who, "%.12s", g ? g->title : "GUEST"); if (s_talkLeft) captionLeft(t, who, g ? kindOf(g->type).c : C_YEL, buf, false); else caption(t, who, g ? kindOf(g->type).c : C_YEL, buf); break; }
         case 'W': case 'S': bubble(t, buf, wx, 0); break;
@@ -1728,6 +1782,7 @@ void adBreakTaken(uint32_t now) { s_adPlanAt = now + runMs(); if (!s_adPlanAt) s
 void adBreakAired(uint32_t now) { s_adOkAt = now + adGap(); if (!s_adOkAt) s_adOkAt = 1; }
 constexpr uint16_t FIELD_MS = 10000, FIELD_LOST_MS = 12600;
 
+#include "ui_signal_staff.h"   // the newsroom: anchors, voices, their segments
 int8_t numbersGuest();   // ui_signal_catch.h
 void build(const DetectionEngine& eng, uint32_t now) {
     s_movieResumeIdx = -1;   // a new running order: nothing to pick up
@@ -1737,6 +1792,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
     s_rare = RA_NONE;
     if (s_forceRare >= 0) s_rare = (uint8_t)s_forceRare;
     else if (s_slot != SL_OFFAIR && hash32(s_loop * 31u + (Clock::trusted() ? Clock::localDay() : 7u)) % 40 == 0) s_rare = (uint8_t)(1 + hash32(s_loop * 17u + 3) % 5);
+    pickAnchor();
     using ShowMem::pick; using ShowMem::P_OFF; using ShowMem::P_FAV;
     // The guests: the newest few, one per type, seen in the last half hour.
     const uint8_t n = eng.logCount();
@@ -1791,7 +1847,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
     }
     if (s_hol == HO_NYE || s_hol == HO_NEWYEAR) add(Seg::NYE, 8000);
     if (s_hol == HO_BIRTHDAY) add(Seg::BDAY, 7000);
-    add(Seg::DESK, 10400);
+    add(Seg::DESK, 12800);   // three lines and the handoff
     // How to work the remote: the first episodes, then now and then.
     if (s_demo || ShowMem::episode() <= 2 || s_loop % 15 == 7) add(Seg::REMOTEHOW, 16000);
 #if SQUACH_MESH
@@ -1811,13 +1867,15 @@ void build(const DetectionEngine& eng, uint32_t now) {
         for (uint8_t k = 0; k < s_guestN && told < cap; k++) {
             const uint8_t g = (uint8_t)((k + s_loop) % s_guestN);
             if (s_guest[g].hot || (int8_t)g == s_fieldG) continue;
-            add(Seg::GUEST, pick(ShowMem::S_STORIES) == P_FAV ? 13600 : 10400, g); told++;
+            add(Seg::GUEST, pick(ShowMem::S_STORIES) == P_FAV ? 16300 : 13300, g); told++;
         }
     }
     // BY THE NUMBERS on the catch the board has heard most of, every other loop.
     if (stories && s_guestN && ((s_loop & 1) || s_demo)) { const int8_t ng = numbersGuest(); if (ng >= 0 || s_demo) add(Seg::CATCHNUM, 9000, (uint8_t)(ng >= 0 ? ng : 0)); }
     if (Regulars::count() >= 2 && (s_loop % 4 == 2 || s_demo)) add(Seg::CAST, 6000);
     if (pick(ShowMem::S_SCENE) != P_OFF) add(Seg::FIELD, s_fieldLost ? FIELD_LOST_MS : FIELD_MS);
+    // The newsroom's own segments: two a loop, three for a favourite, in turn.
+    if (stories) staffSegments(eng, now, pick(ShowMem::S_STORIES) == P_FAV ? 3 : 2);
     // KNOW YOUR SIGNALS: between the news and the commercials, every other loop.
     pickKnow();
     if (s_knowDev >= 0 && (s_demo || (s_loop & 1) == 0)) add(Seg::KNOW, 17000);
@@ -1865,7 +1923,9 @@ void build(const DetectionEngine& eng, uint32_t now) {
         if ((Seg)s_soloKind == Seg::AD) ms = s_soloArg >= ADS_N ? 8000 : adMs(ADS[s_soloArg]);
         switch ((Seg)s_soloKind) {   // movie night: arg's low 5 bits the movie + 1, then 32 snap, 64 part III, 128 part II
             case Seg::BACKROW: ms = BACKROW_MS; break; case Seg::SHORT: ms = SHORT_MS; break; case Seg::CREATURE: ms = CREATURE_MS; break;
-            case Seg::TRAILER: ms = TRAILER_MS; break; case Seg::CLIFFIE: ms = CLIFFIE_MS; break; default: break;
+            case Seg::TRAILER: ms = TRAILER_MS; break; case Seg::CLIFFIE: ms = CLIFFIE_MS; break;
+            case Seg::PANEL: ms = PANEL_MS; break; case Seg::DESK: ms = 12800; break; case Seg::GUEST: ms = 13300; break;
+            default: if ((Seg)s_soloKind >= Seg::TRAFFIC && (Seg)s_soloKind <= Seg::LETTERS) ms = STAFF_MS; break;
         }
         if ((Seg)s_soloKind == Seg::BACKROW || (Seg)s_soloKind == Seg::CREATURE) {
             s_forceMovie = (s_soloArg & 31) ? (int8_t)((s_soloArg & 31) - 1) : -1; s_forceSnap = (s_soloArg & 32) != 0;
@@ -2199,12 +2259,17 @@ void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     // A callback: last episode's biggest story is here again.
     static char cb[72]; static Line cbLine = { 'H', cb };
     if (plain && l && slot == 1 && s_callback >= 0) { snprintf(cb, sizeof cb, "REMEMBER|%s|FROM LAST TIME?", s_guest[s_callback].title); l = &cbLine; }
+    static char vo[110]; static Line voLine = { 'H', vo };
+    if (plain && l && slot == 0 && (s_anchor != ST_SQUACHY || (s_loop & 1))) { snprintf(vo, sizeof vo, "%s", voiceOpen(s_anchor, 0)); l = &voLine; }
+    static char to[110]; static Line toLine = { 'H', to };
+    if (l && slot == 3 && !s_hijackDesk && tossLine(s_anchor, to, sizeof to)) l = &toLine;
     host(t, now, segT, 3, l && l->who == 'H', VP::NONE);
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     if (ShowMem::hasPrevious() && segT >= 5400 && !s_hijackDesk) scorePanel(t, now, segT - 5400, x, y, w, h, lean);
     else if (s_guestN) otsRundown(t, now, x, y, w, h, lean); else otsRadar(t, eng, now, x, y, w, h, lean);
     if (!s_hijackDesk) bandBox(t, now, false, l && l->who == 'B');
     s_talkLeft = true; say(t, l, s_guestN ? &s_guest[0] : nullptr, { 0, 0, 1 }); s_talkLeft = false;
+    if (s_anchor == ST_MEATY && l && slot == 1) narrator(t, NARRATION[deckPick(sizeof NARRATION / sizeof NARRATION[0], 180, 1)]);
     bug(t, now); live(t, now, s_hijackDesk ? "HIJACKED" : "LIVE", C_RED);
     if (!s_hijackDesk && s_rare != RA_1957) callButton(t, now);
     char ep[20]; snprintf(ep, sizeof ep, "EPISODE %lu", (unsigned long)ShowMem::episode());
@@ -2230,13 +2295,22 @@ void segGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     const Line* l = said(bank, n, id, segT, 200, slot);
     const bool regular = (g.lastSeen - g.firstSeen) >= 1800000u || g.hits > 200;
     if (l && slot == 0 && regular) l = pickLine(BANK(L_REGULAR), 15, (uint8_t)s_loop);
+    static char fx[110]; static Line fxLine = { 'H', fx };
+    if (l && slot == 0 && !regular && ((s_loop + s_run[s_idx].arg) & 1)) { snprintf(fx, sizeof fx, "%s", factFor(g)); l = &fxLine; }
     constexpr uint32_t IN0 = 3400, IN1 = 4100, OUT0 = 7500, OUT1 = 8200;
     const float push = ease(prog(segT, IN0, IN1)) * (1 - ease(prog(segT, OUT0, OUT1)));
     // Back out of the file, he reacts.
-    static char rx[48]; static Line rxLine = { 'H', rx };
-    const bool react = segT >= OUT1 && segT < OUT1 + 1900;
-    if (react) { char first[16]; snprintf(first, sizeof first, "%s", g.title); for (char* p = first; *p; p++) if (*p == ' ') { *p = 0; break; }
-                 snprintf(rx, sizeof rx, "AND THAT'S|YOUR %s.", first); l = &rxLine; }
+    static char rx[110]; static Line rxLine = { 'H', rx };
+    const bool react = segT >= OUT1 && segT < OUT1 + 2500;
+    if (react) {
+        if (s_anchor == ST_SQUACHY && !((s_loop + s_run[s_idx].arg) & 1)) {
+            char first[16]; snprintf(first, sizeof first, "%s", g.title); for (char* p = first; *p; p++) if (*p == ' ') { *p = 0; break; }
+            snprintf(rx, sizeof rx, "AND THAT'S|YOUR %s.", first);
+        } else snprintf(rx, sizeof rx, "%s", voiceTurn(s_anchor, g.type, 0));
+        l = &rxLine;
+    }
+    static char gt[110]; static Line gtLine = { 'H', gt };
+    if (segT >= OUT1 + 2600 && tossLine(s_anchor, gt, sizeof gt)) l = &gtLine;
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     uint8_t no, of; storyCount(no, of);
     const uint32_t ms = s_run[s_idx].ms;
@@ -2419,7 +2493,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     const BS z = TS > 1 ? BS::MD : BS::SM;
     if (k > 0.9f) bng(t, 6, by + (bh - bnH(z)) / 2, gone ? "ALL CLEAR * IT HAS GONE" : "STILL DEVELOPING * WE'RE ON IT", gone ? C_INK : C_WHITE, z);
     char cap[64]; snprintf(cap, sizeof cap, "%s", gone ? "AND IT'S GONE.|I WASN'T WORRIED." : "IT'S STILL HERE.|SO ARE WE.");
-    caption(t, "SQUACHY", C_PINK, cap);
+    caption(t, anchorName(), anchorC(), cap);
     live(t, now, "LIVE", gone ? C_GRN : C_RED); bug(t, now);
     strip(t, eng, now, gone ? "ALL CLEAR" : "ALERT", gone ? "# STORY OVER  # NOTHING FOLLOWING YOU  " : crawl, gone ? C_GRN : C_RED);
 }
@@ -2428,12 +2502,12 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 // the story barging through the shot, and BACK TO YOU -- or, now and then,
 // the feed breaking up and SIGNAL LOST.
 void fieldAnswer(const Guest* g, char* out, size_t n) {
-    if (!g) { snprintf(out, n, "SQUACHY, IT'S QUIET OUT HERE. TOO QUIET. ALSO COLD."); return; }
-    if (isTracker(g->type))                  snprintf(out, n, "SQUACHY, THERE'S A TAG OUT HERE. IT'S BEEN HERE %lu MIN.", (unsigned long)((g->lastSeen - g->firstSeen) / 60000u + 1));
-    else if (isCamera(g->type))              snprintf(out, n, "SQUACHY, A CAMERA. IT'S FILMING ME FILMING IT.");
-    else if (g->type == DetectionType::DRONE) snprintf(out, n, "SQUACHY, I'M NEXT TO A DRONE. IT IS STANDING OVER ME.");
-    else if (isHacker(g->type))              snprintf(out, n, "SQUACHY, SOMEONE'S ON OUR CHANNEL. I CAN HEAR TYPING.");
-    else                                     snprintf(out, n, "SQUACHY, I'M NEXT TO %s. IT'S AT %d dBm.", g->title, g->rssi);
+    if (!g) { snprintf(out, n, "%s, IT'S QUIET OUT HERE. TOO QUIET. ALSO COLD.", callName()); return; }
+    if (isTracker(g->type))                  snprintf(out, n, "%s, THERE'S A TAG OUT HERE. IT'S BEEN HERE %lu MIN.", callName(), (unsigned long)((g->lastSeen - g->firstSeen) / 60000u + 1));
+    else if (isCamera(g->type))              snprintf(out, n, "%s, A CAMERA. IT'S FILMING ME FILMING IT.", callName());
+    else if (g->type == DetectionType::DRONE) snprintf(out, n, "%s, I'M NEXT TO A DRONE. IT IS STANDING OVER ME.", callName());
+    else if (isHacker(g->type))              snprintf(out, n, "%s, SOMEONE'S ON OUR CHANNEL. I CAN HEAR TYPING.", callName());
+    else                                     snprintf(out, n, "%s, I'M NEXT TO %s. IT'S AT %d dBm.", callName(), g->title, g->rssi);
 }
 void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     const Guest* g = s_fieldG >= 0 ? &s_guest[s_fieldG] : nullptr;
@@ -2480,7 +2554,7 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
             t.fillEllipse(dx, dy + SY(26), SX(26), SY(8), rgb(20, 24, 40));
             waves(t, dx, dy, now, kc, SY(14), SY(30));
             iconFor(t, icon, g ? g->title : nullptr, dx, dy, SY(16));
-            captionWide(t, "STATIC", C_CYAN, "SORRY, SQUACHY. IT'S BACK.");
+            { char sb[48]; snprintf(sb, sizeof sb, "SORRY, %s. IT'S BACK.", callName()); captionWide(t, "STATIC", C_CYAN, sb); }
         } else {
             char role[40]; snprintf(role, sizeof role, "FIELD REPORTER * %s", pl.name);
             lowerThird(t, segT, ANS + 200, "STATIC", role, "LIVE VIA SATELLITE", C_CYAN);
@@ -2506,7 +2580,7 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     }
     coverText(lx, by, W - 2 * lx, bh);
     for (int i = 0; i < 2; i++) { t.drawRect(lx - i, by - i, bw + 2 * i, bh + 2 * i, C_PINK); t.drawRect(rx - i, by - i, bw + 2 * i, bh + 2 * i, C_CYAN); }
-    bar(t, lx, by + bh - 8 * TS - 6, tw(t, "SQUACHY", TS) + 10, 8 * TS + 6, C_INK); txt(t, lx + 5, by + bh - 8 * TS - 3, "SQUACHY", C_WHITE, TS);
+    bar(t, lx, by + bh - 8 * TS - 6, tw(t, anchorName(), TS) + 10, 8 * TS + 6, C_INK); txt(t, lx + 5, by + bh - 8 * TS - 3, anchorName(), C_WHITE, TS);
     if (!lost) {
         bar(t, rx, by + bh - 8 * TS - 6, tw(t, "STATIC", TS) + 10, 8 * TS + 6, C_INK); txt(t, rx + 5, by + bh - 8 * TS - 3, "STATIC", C_WHITE, TS);
         const int lw = tw(t, "LIVE", TS) + 18; bar(t, rx + 4, by + 4, lw, 8 * TS + 6, C_RED); if ((now / 500) & 1) t.fillCircle(rx + 11, by + 4 + (8 * TS + 6) / 2, 3, C_WHITE); txt(t, rx + 18, by + 7, "LIVE", C_WHITE, TS);
@@ -2517,11 +2591,11 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     }
     bngC(t, W / 2, SY(4), "LIVE ON SCENE", C_YEL, TS > 1 ? BS::MD : BS::SM);
     char ans[96];
-    if (segT < ASK) captionWide(t, "SQUACHY", C_PINK, "LET'S GO LIVE TO STATIC. STATIC, WHAT ARE YOU SEEING?");
+    if (segT < ASK) captionWide(t, anchorName(), anchorC(), "LET'S GO LIVE TO STATIC. STATIC, WHAT ARE YOU SEEING?");
     else if (segT < WAIT) captionWide(t, "STATIC", C_CYAN, ". . .");
     else if (segT < ANS) { fieldAnswer(g, ans, sizeof ans); captionWide(t, "STATIC", C_CYAN, ans); }
-    else if (lost) captionWide(t, "SQUACHY", C_PINK, "WE SEEM TO HAVE LOST STATIC. HE'LL BE FINE. PROBABLY.");
-    else if (segT < BLOCKS || !s_fieldLost) captionWide(t, "STATIC", C_CYAN, s_fieldLost ? "BACK TO YOU, SQUA--" : "BACK TO YOU, SQUACHY.");
+    else if (lost) captionWide(t, anchorName(), anchorC(), "WE SEEM TO HAVE LOST STATIC. HE'LL BE FINE. PROBABLY.");
+    else if (segT < BLOCKS || !s_fieldLost) { char bk[48]; if (s_fieldLost) snprintf(bk, sizeof bk, "BACK TO YOU, %.4s--", callName()); else snprintf(bk, sizeof bk, "BACK TO YOU, %s.", callName()); captionWide(t, "STATIC", C_CYAN, bk); }
     if (s_fieldLost && segT >= BLOCKS && segT < LOST) s_blocks = 1 + (now / 120);
     tapArea(rx, by, bw, bh);
     bug(t, now); live(t, now, "LIVE", C_RED);
@@ -2630,11 +2704,8 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     }
     lblR(t, W - SX(8), bot + SY(9), "THIS DEVICE * LAST 30 MIN", C_MUTE, W - SX(16), 10);
     // The anchor in the corner, talking over it.
-    const int cw = SX(62) + 10 * TS, ch = SY(44) + 8 * TS, cx0 = W - 4 - cw, cy0 = 4;
-    bar(t, cx0 - 2, cy0 - 2, cw + 4, ch + 4, C_PINK);
-    if (clipOn(t, cx0, cy0, cw, ch)) { ribsIn(t, cx0, cx0 + cw, cy0, cy0 + ch, deskPal(), now); squachy(t, castHost(), cx0 + cw / 2, cy0 + ch + (int)(18 * K), now, 0.9f, ((segT / 170) & 1) && (segT % 2400) > 200, VP::NONE); clipOff(t); }
-    else bar(t, cx0, cy0, cw, ch, C_INK);
-    captionWide(t, "SQUACHY", C_PINK, line);
+    staffBox(t, s_anchor, now, ((segT / 170) & 1) && (segT % 2400) > 200);
+    captionWide(t, anchorName(), anchorC(), line);
     strip(t, eng, now);
 }
 void segBumper(TFT_eSPI& t, uint32_t now, uint32_t segT, bool back) {
@@ -3533,7 +3604,7 @@ void uiSignalInit(TFT_eSPI& t) {
 }
 
 // The segments the branded wipe runs between.
-static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::ROUNDUP || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC; }
+static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::ROUNDUP || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC || (k >= Seg::TRAFFIC && k <= Seg::LETTERS); }
 
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
@@ -3682,6 +3753,15 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::CREATURE: segCreature(t, eng, vnow, segT); break;
         case Seg::TRAILER:  segTrailer(t, eng, vnow, segT); break;
         case Seg::CLIFFIE:   segSerial(t, eng, vnow, segT); break;
+        case Seg::TRAFFIC:  segTraffic(t, eng, vnow, segT); break;
+        case Seg::MARKETS:  segMarkets(t, eng, vnow, segT); break;
+        case Seg::MEMORIAM: segMemoriam(t, eng, vnow, segT); break;
+        case Seg::CORRECT:  segCorrect(t, eng, vnow, segT); break;
+        case Seg::COLDCASE: segColdCase(t, eng, vnow, segT); break;
+        case Seg::HILITES:  segHilites(t, eng, vnow, segT); break;
+        case Seg::PANEL:    segPanel(t, eng, vnow, segT); break;
+        case Seg::INVEST:   segInvest(t, eng, vnow, segT); break;
+        case Seg::LETTERS:  segLetters(t, eng, vnow, segT); break;
     }
     if (s_rare == RA_1957) { s_greyX0 = 0; s_greyX1 = W; }        // the lost episode is in black and white
     const int dy = tape(t, now, segT0, decking);
@@ -3881,5 +3961,6 @@ void uiSignalSetBuffer(uint8_t* fb, int w, int h) { s_fb = fb; s_fbW = w; s_fbH 
 void uiSignalSetLook(uint8_t pass) { s_look = pass > 5 ? 5 : pass; }
 void uiSignalSetBufferHooks(void (*pull)(), void (*push)()) { s_pull = pull; s_push = push; }
 void uiSignalSetDemo(bool on) { s_demo = on; }
+void uiSignalSetAnchor(int st) { s_forceAnchor = (int8_t)st; s_fresh = true; }
 const uint8_t* uiSignalStoryMac() { return s_story >= 0 ? s_guest[s_story].mac : nullptr; }
 #endif // !SQW_STEPPING_STONE
