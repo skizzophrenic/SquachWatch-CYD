@@ -61,6 +61,7 @@ EM_JS(void, squachsim_nvs_write, (const char* key, const char* val), {
 #include "blackbox.h"
 #include "clock.h"
 #include "settings.h"
+#include "news_feed.h"
 #if defined(TDECK_PLUS)
 #include "lora_sim.h"
 #endif
@@ -263,6 +264,15 @@ EMSCRIPTEN_KEEPALIVE int sw_log_catch(int profile, int rssi, int tail, double ep
 EMSCRIPTEN_KEEPALIVE void sw_set_time(double epoch, int zone) {
     Clock::setEpoch((uint32_t)epoch);
     if (zone >= 0) Settings::setTimeZone((uint8_t)zone);
+}
+
+// NEWS FEED: a board fetches NEWSROOM's headlines at boot; here the page does,
+// from the same worker, once the switch is on (sw_news_wanted). The text is
+// the worker's /feed reply as it came.
+EMSCRIPTEN_KEEPALIVE int sw_news_wanted() { return Settings::newsFeed() ? 1 : 0; }
+EMSCRIPTEN_KEEPALIVE int sw_news(const char* text) {
+    if (!text || !NewsFeed::parse(text, strlen(text), Clock::trusted() ? Clock::nowEpoch() : 0)) return 0;
+    return NewsFeed::count();
 }
 
 // [[index, "TYPE", "label"], ...] -- the page's picker, from the same table.

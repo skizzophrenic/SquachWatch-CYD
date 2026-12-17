@@ -44,5 +44,11 @@ int main() {
     ck("kept", ShowMem::pick(ShowMem::S_ADS) == ShowMem::P_FAV && !ShowMem::sound());
     ShowMem::reset();
     ck("reset starts over", ShowMem::episode() == 1 && ShowMem::adsSeen() == 0 && ShowMem::sound());
+
+    suite("The remote lesson stops after five");
+    for (int i = 0; i < 7; i++) ShowMem::markRemoteLesson();
+    ck("counted", ShowMem::remoteLessons() == 7 && ShowMem::remoteLessons() >= ShowMem::REMOTE_LESSONS);
+    ShowMem::reset();
+    ck("reset shows it again", ShowMem::remoteLessons() == 0);
     return report();
 }

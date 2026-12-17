@@ -58,6 +58,11 @@ void     setSleepMin(uint8_t m);
 // show's 1X (half real time, so every screen has time to be read), 3 is 1.5X, 4 is 2X.
 uint8_t  speed();
 void     setSpeed(uint8_t q);
+// The remote lesson (REMOTE 101) airs at most REMOTE_LESSONS times ever;
+// the count only goes up when one actually starts.
+constexpr uint8_t REMOTE_LESSONS = 5;
+uint8_t  remoteLessons();
+void     markRemoteLesson();
 
 void     reset();
 // The week index of a local day: Monday-start weeks.

@@ -100,6 +100,7 @@ void simSenseStep(uint32_t now);
 #include "ui_lorachat.h"
 #include "lora_channels.h"
 #include "lora_sim.h"           // the made-up band the LORA page reads
+#include "news_feed.h"          // SQUACHSIM_NEWS: NEWSROOM's headlines from a file
 
 // A few plausible log entries so screens have something real to draw --
 // counters, LOG rows, an ALERT target. Seeded through the engine's own
@@ -1131,6 +1132,12 @@ int main(int argc, char** argv) {
         if (const char* lk = getenv("SQUACHSIM_SIGLOOK")) uiSignalSetLook((uint8_t)atoi(lk));
         if (getenv("SQUACHSIM_SIGDEMO")) uiSignalSetDemo(true);
         if (const char* an = getenv("SQUACHSIM_SIGANCHOR")) uiSignalSetAnchor(atoi(an));   // tonight's anchor: 0 Squachy ... 10 Meaty
+        // SQUACHSIM_NEWS=file: a saved /feed reply, as the boot check would have fetched it.
+        if (const char* nf = getenv("SQUACHSIM_NEWS")) {
+            if (!Settings::newsFeed()) Settings::toggleNewsFeed();   // the file stands for a board with the switch on
+            if (FILE* f = fopen(nf, "rb")) { char b[2048]; const size_t n = fread(b, 1, sizeof b - 1, f); fclose(f); b[n] = 0;
+                fprintf(stderr, "news: %s, %u headlines\n", NewsFeed::parse(b, n, 0) ? "read" : "not a feed", (unsigned)NewsFeed::count()); }
+        }
         // SQUACHSIM_SIGFORCE=slot,holiday,rare (see ui_signal.cpp; -1 = the clock decides).
         if (const char* ep = getenv("SQUACHSIM_EPOCH")) Clock::setEpoch((uint32_t)strtoul(ep, nullptr, 10));
         // SQUACHSIM_REGULARS=1: the first three on the log have been around for days.

@@ -124,6 +124,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_diagnostics.cpp \
             $(SRC)/ui_desk.cpp \
             $(SRC)/ui_signal.cpp \
+            $(SRC)/news_feed.cpp \
             $(SRC)/ui_zone.cpp \
             $(SRC)/ui_diary.cpp \
             $(SRC)/ui_hunt.cpp \

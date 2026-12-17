@@ -580,6 +580,12 @@ namespace Settings {
     bool        updateCheck();
     void        toggleUpdateCheck();
 
+    // NEWS FEED: while the boot check is on the saved WiFi, also fetch real
+    // headlines for NEWSROOM from news.squachwatch.com (news_feed.h). Off
+    // from new: it is the board asking a server for something, if only that.
+    bool        newsFeed();
+    void        toggleNewsFeed();
+
     // TIME ZONE: an index into Clock's zone table, applied at load and on
     // every change. UTC until somebody picks one; timeZoneChosen() says
     // whether anybody has, so Squachy can ask once.

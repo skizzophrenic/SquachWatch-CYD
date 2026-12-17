@@ -135,6 +135,7 @@ enum class SettingsRow : uint8_t {
     FREE_ROLL,       // READY, or how long until the next: selecting it rolls
     JOURNAL_0, JOURNAL_1, JOURNAL_2, JOURNAL_3, JOURNAL_4, JOURNAL_5, JOURNAL_6, JOURNAL_7, JOURNAL_8,
     JOURNAL_9,
+    NEWS_FEED,        // on the SYSTEM page: real headlines for NEWSROOM, fetched at boot
     RESTORE_DEFAULTS, // on the SYSTEM page: every setting back to new; data and unlocks stay (asks first)
     BACK,
     COUNT,

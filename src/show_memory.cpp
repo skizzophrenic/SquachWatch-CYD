@@ -26,6 +26,7 @@ constexpr uint8_t VER = 1;
 Blob        s_b;
 uint8_t     s_sleep = 0;
 uint8_t     s_speed = 2;     // kept under its own key, so older saves still load
+uint8_t     s_lessons = 0;   // remote lessons shown, ever (own key too)
 bool        s_began = false;
 Preferences s_p;
 
@@ -62,6 +63,7 @@ void begin() {
     if (s_p.getBytesLength("m") == sizeof b && s_p.getBytes("m", &b, sizeof b) == sizeof b && b.ver == VER) s_b = b;
     s_speed = s_p.getUChar("spd2", 2);
     if (s_speed < 1 || s_speed > 4) s_speed = 2;
+    s_lessons = s_p.getUChar("rhow", 0);
     s_p.end();
     if (!s_b.episode) s_b.episode = 1;
 }
@@ -125,6 +127,19 @@ void setSpeed(uint8_t q) {
     s_p.end();
 }
 
-void reset() { fresh(); save(); setSpeed(2); }
+uint8_t remoteLessons() { return s_lessons; }
+void markRemoteLesson() {
+    if (s_lessons == 255) return;
+    s_lessons++;
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUChar("rhow", s_lessons);
+    s_p.end();
+}
+
+void reset() {
+    fresh(); save(); setSpeed(2);
+    s_lessons = 0;
+    if (s_p.begin("htpshow", false)) { s_p.remove("rhow"); s_p.end(); }
+}
 
 }  // namespace ShowMem

@@ -10,6 +10,7 @@
 #include "art_packs.h"
 #include "pack_shelf.h"   // SQW_PACK_SHELF: packs in the board's own flash
 #include "ota_move.h"     // SQW_MOVE: the WiFi move onto the updater layout
+#include "news_feed.h"    // NEWS FEED: headlines while the boot check is joined
 #if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
 #include "updater_screen.h"   // the updater refresh: are its close-ups this build's?
 #include <esp_partition.h>
@@ -1394,6 +1395,83 @@ void connect(const char* ssid, const char* pass, bool save) {
     }
 }
 
+#ifndef NEWS_HOST
+#define NEWS_HOST "news.squachwatch.com"
+#endif
+#ifndef NEWS_PORT
+#define NEWS_PORT 80
+#endif
+bool s_bootUpdates = true;
+bool s_bootNews    = false;
+
+// NEWSROOM's headlines (news_feed.h): GET /feed from the news worker, plain
+// HTTP like the manifest -- headlines are public, and a TLS handshake wants
+// 40 KB in one piece (above). About 1 KB comes back. Chunked or not, as the
+// worker's edge sends it. Never longer than `budgetMs`; a miss costs nothing
+// but the headlines, and the show has its own news.
+void fetchNews(uint32_t budgetMs) {
+    const uint32_t t0 = millis();
+    auto left = [&]() -> uint32_t { const uint32_t u = millis() - t0; return u < budgetMs ? budgetMs - u : 0; };
+    IPAddress ip;
+    if (!WiFi.hostByName(NEWS_HOST, ip)) { Serial.printf("[news] name lookup for %s failed\n", NEWS_HOST); return; }
+    WiFiClient c;
+    if (left() < 300 || !c.connect(ip, NEWS_PORT, (int32_t)left())) { Serial.println("[news] no connection"); return; }
+    c.printf("GET /feed HTTP/1.1\r\nHost: %s\r\nUser-Agent: SquachWatch/%s\r\nConnection: close\r\n\r\n", NEWS_HOST, FIRMWARE_VERSION);
+    char line[96];
+    int code = 0;
+    if (readLine(c, line, sizeof line, left()) && strncmp(line, "HTTP/", 5) == 0) {
+        const char* sp = strchr(line, ' ');
+        if (sp) code = atoi(sp + 1);
+    }
+    int32_t length = -1;
+    bool chunked = false, text = false;
+    while (code && readLine(c, line, sizeof line, left()) && line[0]) {
+        if (strncasecmp(line, "Content-Length:", 15) == 0)          length = atol(line + 15);
+        else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0)  chunked = strstr(line + 18, "chunked") != nullptr;
+        else if (strncasecmp(line, "Content-Type:", 13) == 0)       text = strstr(line + 13, "text/plain") != nullptr;
+    }
+    if (code != 200 || !text) {
+        Serial.printf("[news] HTTP %d%s\n", code, code == 200 ? ", not the feed" : "");
+        c.stop();
+        return;
+    }
+    const size_t CAP = 2048;
+    char* body = (char*)malloc(CAP);
+    if (!body) { c.stop(); return; }
+    size_t len = 0;
+    // One byte at a time is fine for a kilobyte, and keeps chunked simple.
+    auto byte = [&]() -> int {
+        while (c.available() <= 0) {
+            if (!c.connected() || !left()) return -1;
+            delay(5);
+        }
+        return c.read();
+    };
+    if (chunked) {
+        bool cut = false;
+        while (!cut && readLine(c, line, sizeof line, left())) {
+            const long n = strtol(line, nullptr, 16);
+            if (n <= 0) break;
+            for (long i = 0; i < n; i++) {
+                const int ch = byte();
+                if (ch < 0) { cut = true; break; }
+                if (len < CAP - 1) body[len++] = (char)ch;
+            }
+            if (!cut) readLine(c, line, sizeof line, left());   // the CR LF after the chunk
+        }
+    } else {
+        while (len < CAP - 1 && (length < 0 || (int32_t)len < length)) { const int ch = byte(); if (ch < 0) break; body[len++] = (char)ch; }
+    }
+    c.stop();
+    body[len] = '\0';
+    const bool ok = NewsFeed::parse(body, len, Clock::trusted() ? Clock::nowEpoch() : 0);
+    free(body);
+    Serial.printf("[news] %u bytes in %lu ms: %s, %u headlines\n", (unsigned)len, (unsigned long)(millis() - t0),
+                  ok ? "read" : "not a feed", (unsigned)NewsFeed::count());
+}
+
+void setBootWants(bool updates, bool news) { s_bootUpdates = updates; s_bootNews = news; }
+
 bool bootCheck(uint32_t budgetMs) {
     readSaved();
     if (!s_n) return false;
@@ -1500,6 +1578,7 @@ bool bootCheck(uint32_t budgetMs) {
         // its block -- measured, twice. Nothing rides on this answer but a
         // notice; an install checks the signature. One try only: the boot
         // is waiting, and the update screen knocks again with words.
+        if (s_bootUpdates) {
         WiFiClient plain;
         char file[48];
         snprintf(file, sizeof file, "manifest-%s.json", OtaCore::buildName());
@@ -1532,6 +1611,7 @@ bool bootCheck(uint32_t budgetMs) {
             }
             plain.stop();
         }
+        }
         // The clock, asked AFTER the manifest rather than alongside it. The
         // two used to overlap to save a moment, and on two boots in three
         // the manifest's GET then took 2.8-3.0 s instead of 70 ms: two name
@@ -1556,8 +1636,10 @@ bool bootCheck(uint32_t budgetMs) {
                       (unsigned long)(millis() - t2), clk);
     }
     Clock::syncStop();
+    // The headlines last: after the clock, so their age can be told.
+    if (st == WL_CONNECTED && s_bootNews) fetchNews(3000);
 #if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-    if (st == WL_CONNECTED) refreshUpdater(siteLatest);
+    if (st == WL_CONNECTED && s_bootUpdates) refreshUpdater(siteLatest);
 #endif
     // Everything back the way it was: the driver torn down, so Bluetooth
     // starts into the heap it always had.

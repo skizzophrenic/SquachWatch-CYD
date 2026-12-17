@@ -323,6 +323,7 @@ static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::DIAGNOSTICS, SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_CHECK,
 #if !defined(STICKS3)   // no WiFi password on two buttons: the StickS3 updates over Bluetooth
     SettingsRow::WIFI_NETWORKS,
+    SettingsRow::NEWS_FEED,
 #endif
     SettingsRow::RESET_STATS,
     SettingsRow::RESTORE_DEFAULTS,
@@ -606,7 +607,7 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         if (r == SettingsRow::LAVA_LAMP && !uiClearHasBattery()) continue;
         // Not a secret, just impossible: a board without a second app slot or
         // a Bluetooth server has nothing to update into.
-        if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK) && !OtaCore::available()) continue;
+        if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK || r == SettingsRow::NEWS_FEED) && !OtaCore::available()) continue;
         // TEXT has one size off the large panels (it never grows): no
         // slider, rather than one with a single stop.
         if (r == SettingsRow::FONT_TEXT && !Theme::large()) continue;
@@ -2100,6 +2101,9 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::UPDATE_CHECK:
             label = "UPDATE CHECK"; value = Settings::updateCheck() ? "AT BOOT" : "OFF";
             break;
+        case SettingsRow::NEWS_FEED:
+            label = "NEWS FEED"; value = Settings::newsFeed() ? "AT BOOT" : "OFF";
+            break;
         case SettingsRow::WIFI_NETWORKS:
             label = "WIFI NETWORKS";
             if (OtaWifi::savedCount()) { snprintf(valBuf, valBufN, "%u SAVED >", (unsigned)OtaWifi::savedCount()); value = valBuf; }
@@ -2307,6 +2311,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::BANTER:         return Settings::banter() == 2;
         case SettingsRow::CLOCK_FORMAT:   return !Settings::clock24Hour();
         case SettingsRow::UPDATE_CHECK:   return Settings::updateCheck();
+        case SettingsRow::NEWS_FEED:      return !Settings::newsFeed();
         case SettingsRow::WATCH_QUIET_TAGS: return Settings::quietTrackers();
         default:                          return true;
     }
@@ -2333,6 +2338,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::BANTER:         while (!rowIsDefault(r) && guard++ < 8) Settings::cycleBanter(); break;
         case SettingsRow::CLOCK_FORMAT:   if (!rowIsDefault(r)) Settings::toggleClock24Hour(); break;
         case SettingsRow::UPDATE_CHECK:   if (!rowIsDefault(r)) Settings::toggleUpdateCheck(); break;
+        case SettingsRow::NEWS_FEED:      if (!rowIsDefault(r)) Settings::toggleNewsFeed(); break;
         case SettingsRow::WATCH_QUIET_TAGS: if (!rowIsDefault(r)) Settings::toggleQuietTrackers(); break;
         default: break;
     }

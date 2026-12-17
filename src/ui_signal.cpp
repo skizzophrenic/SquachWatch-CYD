@@ -18,6 +18,7 @@
 #include "regulars.h"
 #include "sound.h"
 #include "pet.h"
+#include "news_feed.h"   // THE WIRE and the ticker's HEADLINES
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
@@ -79,12 +80,17 @@ bool isCamera(DetectionType t)  { return t == DetectionType::AXON || t == Detect
 bool isHacker(DetectionType t)  { return t == DetectionType::HACKER || t == DetectionType::DEAUTH || t == DetectionType::EVILTWIN || t == DetectionType::SKIMMER; }
 bool isListen(DetectionType t)  { return t == DetectionType::LISTENER || t == DetectionType::META; }
 
+// The real headlines the show may use: NEWS FEED on, and fetched (news_feed.h).
+// Off means off at once, not at the next boot.
+inline uint8_t newsN() { return Settings::newsFeed() ? NewsFeed::count() : 0; }
+
 // ---- the rundown -------------------------------------------------------------
 enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, BUMPER, AD, WEATHER, MAIL, NUMBERS, MUSIC, SIGNOFF, IDENT,
                           PREV, GUIDE, CAST, SQUAD, WEEK, TELETHON, COLLECT, CALL, OFFAIR, NYE, BDAY,
                           BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP, BACKROW, SHORT,
                           CREATURE, TRAILER, CLIFFIE,     // (CLIFFIE: the serial; SERIAL is taken by Arduino)
-                          TRAFFIC, MARKETS, MEMORIAM, CORRECT, COLDCASE, HILITES, PANEL, INVEST, LETTERS };   // the newsroom's own (ui_signal_staff.h)
+                          TRAFFIC, MARKETS, MEMORIAM, CORRECT, COLDCASE, HILITES, PANEL, INVEST, LETTERS,   // the newsroom's own (ui_signal_staff.h)
+                          WIRE };   // real headlines (ui_signal_wire.h)
 // MOVIE NIGHT (ui_signal_riff.h): the feature, the short, the double bill, the trailer, the serial.
 constexpr uint16_t BACKROW_MS = 32000, SHORT_MS = 30000, CREATURE_MS = 45000, TRAILER_MS = 12000, CLIFFIE_MS = 24000;
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
@@ -555,7 +561,7 @@ struct Facts { uint8_t k, c, b, inRange; } s_facts = { 0, 6, 0, 0 };
 // them comes round again, and the deck keeps its place from loop to loop.
 // The same moment of the same segment always draws the same card (the memo),
 // so a line holds still while it's on screen.
-constexpr uint8_t DECK_N = 192;
+constexpr uint8_t DECK_N = 208;   // 196-201: THE WIRE
 uint16_t s_deckUsed[DECK_N];
 struct PickMemo { uint32_t tag; uint8_t i; };
 PickMemo s_memo[16]; uint8_t s_memoAt = 0;
@@ -1168,7 +1174,7 @@ void lowerThird(TFT_eSPI& t, uint32_t segT, uint32_t t0, const char* name, const
 // MODE, the way out.
 struct Sect { const char* label; uint16_t c; };
 const Sect SECTS[] = { { "TRACKERS", C_PINK }, { "CAMERAS", C_ORANGE }, { "DRONES", C_CYAN }, { "HACKERS", C_GRN },
-                       { "LISTENING", C_PURPLE }, { "GADGETS", C_YEL }, { "WEATHER", C_CYAN } };
+                       { "LISTENING", C_PURPLE }, { "GADGETS", C_YEL }, { "WEATHER", C_CYAN }, { "HEADLINES", C_WHITE } };
 uint8_t sectOf(DetectionType ty) {
     if (isTracker(ty)) return 0; if (isCamera(ty)) return 1; if (ty == DetectionType::DRONE) return 2;
     if (isHacker(ty)) return 3; if (isListen(ty)) return 4; return 5;
@@ -1179,13 +1185,15 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     const int y = H - STRIP_H, h = STRIP_H;
     bar(t, 0, y, W, h, C_INK);
     bar(t, 0, y, W, 2, C_YEL);
-    // Which sections have anything to say. WEATHER always does.
-    uint8_t have[7]; uint8_t nh = 0;
+    // Which sections have anything to say. WEATHER always does; HEADLINES
+    // when NEWS FEED brought some (news_feed.h).
+    uint8_t have[8]; uint8_t nh = 0;
     {
         bool any[7] = { false, false, false, false, false, false, false };
         for (uint8_t i = 0; i < eng.logCount(); i++) { const Detection* d = eng.logAt(i); if (d) any[sectOf(d->type)] = true; }
         for (uint8_t s = 0; s < 6; s++) if (any[s]) have[nh++] = s;
         have[nh++] = 6;
+        if (newsN()) have[nh++] = 7;
     }
     // Each section of the crawl stays until its whole line has gone by
     // once, at a pace you can read: about five letters a second.
@@ -1196,9 +1204,19 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     static char reel[220]; static uint8_t reelSect = 255; static uint32_t reelAt = 0;
     if (alertLabel) snprintf(reel, sizeof reel, "%s", alertText ? alertText : "");
     else if (cur != reelSect || now - reelAt > 2000) {
+        const bool entering = cur != reelSect;
         reelSect = cur; reelAt = now;
         size_t o = 0; reel[0] = 0;
-        if (cur == 6) {
+        if (cur == 7) {
+            // Three real headlines at a time, taking turns, each with who said it.
+            static uint8_t headI = 0; static bool headOnce = false;
+            const uint8_t hn = newsN();
+            if (entering && hn) { if (headOnce) headI = (uint8_t)((headI + 3) % hn); headOnce = true; }
+            for (uint8_t k = 0; k < 3 && k < hn && o < sizeof reel - 20; k++) {
+                const NewsFeed::Item* it = NewsFeed::at((uint8_t)((headI + k) % hn));
+                if (it) o += snprintf(reel + o, sizeof reel - o, "# %s  VIA %s  ", it->text, NewsFeed::sourceLong(*it));
+            }
+        } else if (cur == 6) {
             o += snprintf(reel, sizeof reel, "# CH %d CROWDED  # BLUETOOTH %s  # %d ON THE LOG  ", s_facts.c, s_facts.b > 24 ? "HEAVY" : s_facts.b > 8 ? "STEADY" : "LIGHT", s_facts.k);
         } else {
             // In a crowded room the log is thirty of the same thing: the crawl
@@ -1801,6 +1819,7 @@ void adBreakAired(uint32_t now) { s_adOkAt = now + adGap(); if (!s_adOkAt) s_adO
 constexpr uint16_t FIELD_MS = 10000, FIELD_LOST_MS = 12600;
 
 #include "ui_signal_staff.h"   // the newsroom: anchors, voices, their segments
+#include "ui_signal_wire.h"    // THE WIRE: one real headline, read off the teletype
 int8_t numbersGuest();   // ui_signal_catch.h
 void build(const DetectionEngine& eng, uint32_t now) {
     s_movieResumeIdx = -1;   // a new running order: nothing to pick up
@@ -1867,7 +1886,8 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (s_hol == HO_BIRTHDAY) add(Seg::BDAY, 7000);
     add(Seg::DESK, 12800);   // three lines and the handoff
     // How to work the remote: the first episodes, then now and then.
-    if (s_demo || ShowMem::episode() <= 2 || s_loop % 15 == 7) add(Seg::REMOTEHOW, 16000);
+    // The remote lesson: the first two episodes, then now and then, five times ever.
+    if (s_demo || (ShowMem::remoteLessons() < ShowMem::REMOTE_LESSONS && (ShowMem::episode() <= 2 || s_loop % 15 == 7))) add(Seg::REMOTEHOW, 16000);
 #if SQUACH_MESH
     { SquadGuest sq[3]; if (squadNearby(now, sq, 3)) add(Seg::SQUAD, 10400); }
 #endif
@@ -1894,6 +1914,9 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (pick(ShowMem::S_SCENE) != P_OFF) add(Seg::FIELD, s_fieldLost ? FIELD_LOST_MS : FIELD_MS);
     // The newsroom's own segments: two a loop, three for a favourite, in turn.
     if (stories) staffSegments(eng, now, pick(ShowMem::S_STORIES) == P_FAV ? 3 : 2);
+    // THE WIRE: a real headline, when NEWS FEED brought some. One a loop, in turn.
+    NewsFeed::setNow(Clock::trusted() ? Clock::nowEpoch() : 0);
+    if (stories && newsN()) { add(Seg::WIRE, WIRE_MS); s_wireI++; }
     // KNOW YOUR SIGNALS: between the news and the commercials, every other loop.
     pickKnow();
     if (s_knowDev >= 0 && (s_demo || (s_loop & 1) == 0)) add(Seg::KNOW, 17000);
@@ -1943,6 +1966,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
             case Seg::BACKROW: ms = BACKROW_MS; break; case Seg::SHORT: ms = SHORT_MS; break; case Seg::CREATURE: ms = CREATURE_MS; break;
             case Seg::TRAILER: ms = TRAILER_MS; break; case Seg::CLIFFIE: ms = CLIFFIE_MS; break;
             case Seg::PANEL: ms = PANEL_MS; break; case Seg::DESK: ms = 12800; break; case Seg::GUEST: ms = 13300; break; case Seg::BREAKING: ms = BREAK_MS; break;
+            case Seg::WIRE: ms = WIRE_MS; break;
             default: if ((Seg)s_soloKind >= Seg::TRAFFIC && (Seg)s_soloKind <= Seg::LETTERS) ms = STAFF_MS; break;
         }
         if ((Seg)s_soloKind == Seg::BACKROW || (Seg)s_soloKind == Seg::CREATURE) {
@@ -1991,6 +2015,7 @@ void advanceTo(uint8_t idx, uint32_t now) {
     s_story = (k == Seg::GUEST || k == Seg::BREAKING || k == Seg::CATCHNUM) ? (int8_t)s_run[s_idx].arg : k == Seg::FIELD ? s_fieldG : -1;
     if (k == Seg::BREAKING || k == Seg::HIJACK) s_tearUntil = now + 500;
     if (k == Seg::AD || k == Seg::TELETHON) adBreakAired(now);
+    if (k == Seg::REMOTEHOW && !s_demo) ShowMem::markRemoteLesson();
     s_hijackDesk = s_rare == RA_HIJACK && k == Seg::DESK;
     if (k == Seg::AD) {
         const uint8_t a = s_run[s_idx].arg;
@@ -2627,7 +2652,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     ribs(t, 0, H - STRIP_H, PAL_DARK, now);
     bng(t, SX(12), SY(6), "BY THE NUMBERS", C_YEL, TS > 1 ? BS::LG : BS::MD);
     const int ty = SY(6) + bnH(TS > 1 ? BS::LG : BS::MD) + 4;
-    bar(t, SX(12), ty, W - SX(90), 2, C_YEL);
+    bar(t, SX(12), ty, boxL() - SX(20), 2, C_YEL);
     // The counts.
     uint8_t trk = 0, cam = 0, drn = 0, oth = 0; DetectionType othT = DetectionType::META; int rs = 0, rn = 0;
     uint8_t chan[15] = { 0 };
@@ -2663,7 +2688,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         struct Row { DetectionType ty; const char* name; uint8_t v; uint16_t c; };
         const Row rows[4] = { { DetectionType::AIRTAG, "TRACKERS", trk, C_PINK }, { DetectionType::CAMERA, "CAMERAS", cam, C_ORANGE }, { DetectionType::DRONE, "DRONES", drn, C_CYAN }, { othT, "GADGETS", oth, C_GRN } };
         uint8_t mx = 1; for (int i = 0; i < 4; i++) if (rows[i].v > mx) mx = rows[i].v;
-        const int rh = (bot - top) / 4, bx = SX(130), bwMax = W - bx - SX(40);
+        const int rh = (bot - top) / 4, bx = SX(130), bwMax = boxL() - bx - SX(26);
         for (int i = 0; i < 4; i++) {
             const int y = top + i * rh; const float k = out3(prog(tt, 200 + i * 350, 700 + i * 350));
             iconIn(t, rows[i].ty, SX(24), y + rh / 2, rh / 2 - 3);
@@ -2676,7 +2701,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         else if (trk) snprintf(line, sizeof line, "%d TRACKER%s. CHECK YOUR BAG.", trk, trk == 1 ? "" : "S");
         else snprintf(line, sizeof line, "MOSTLY GADGETS. NOBODY PANIC.");
     } else if (stage == 2) {
-        const int r = (bot - top) / 2 - 4, cx = W / 2 - SX(40), cy = top + (bot - top) / 2;
+        const int r = (bot - top) / 2 - 4, cx = W / 2 - SX(78), cy = top + (bot - top) / 2;   // the legend stays left of the corner box
         t.fillCircle(cx, cy, r, rgb(8, 20, 14));
         roomRadar(t, eng, now, cx, cy, r);
         const int lx = cx + r + SX(16);
@@ -2686,7 +2711,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         const int avg = rn ? rs / rn : -90;
         snprintf(line, sizeof line, "%s", avg > -70 ? "MOST OF IT IS CLOSE. OF COURSE IT IS." : "EVERYTHING'S FAR AWAY. GOOD.");
     } else if (stage == 3) {
-        const int gx = SX(30), gw = W - 2 * SX(30) - SX(40), gy = top, gh = bot - top - 8 * TS - 6;
+        const int gx = SX(30), gw = boxL() - SX(8) - gx, gy = top, gh = bot - top - 8 * TS - 6;
         bar(t, gx, gy, gw, gh, rgb(10, 9, 32));
         for (int k = 1; k < 4; k++) t.drawFastHLine(gx, gy + k * gh / 4, gw, rgb(29, 26, 68));
         int mn = 255, mx = 0; for (int b = 0; b < 12; b++) { if (hist[b] < mn) mn = hist[b]; if (hist[b] > mx) mx = hist[b]; }
@@ -3624,7 +3649,7 @@ void uiSignalInit(TFT_eSPI& t) {
 }
 
 // The segments the branded wipe runs between.
-static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::ROUNDUP || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC || (k >= Seg::TRAFFIC && k <= Seg::LETTERS); }
+static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::ROUNDUP || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC || (k >= Seg::TRAFFIC && k <= Seg::WIRE); }
 
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
@@ -3782,6 +3807,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::PANEL:    segPanel(t, eng, vnow, segT); break;
         case Seg::INVEST:   segInvest(t, eng, vnow, segT); break;
         case Seg::LETTERS:  segLetters(t, eng, vnow, segT); break;
+        case Seg::WIRE:     segWire(t, eng, vnow, segT); break;
     }
     if (s_rare == RA_1957) { s_greyX0 = 0; s_greyX1 = W; }        // the lost episode is in black and white
     const int dy = tape(t, now, segT0, decking);

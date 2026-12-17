@@ -7452,7 +7452,7 @@ void setup() {
     // Bench: the boot check runs whatever UPDATE CHECK says (the refresh test).
     } else if (!Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
 #else
-    } else if (Settings::updateCheck() && !Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
+    } else if ((Settings::updateCheck() || Settings::newsFeed()) && !Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
 #endif
         bootCheckRan = true;
         // The backlight down first, for the same reason it goes down at the
@@ -7483,7 +7483,7 @@ void setup() {
             PANEL.setTextSize(1);
             PANEL.setTextWrap(false);
             PANEL.setTextColor(Theme::CYAN, Theme::BG);
-            const char* m = "CHECKING FOR UPDATES...";
+            const char* m = Settings::updateCheck() ? "CHECKING FOR UPDATES..." : "TUNING IN THE NEWS...";
             PANEL.setCursor((tft.width() - PANEL.textWidth(m)) / 2, tft.height() / 2 - 4);
             PANEL.print(m);
             panelShow();
@@ -7504,6 +7504,11 @@ void setup() {
             PANEL.print(sub);
             panelShow();
         });
+#if defined(SQW_BENCH_BOOTCHECK)
+        OtaWifi::setBootWants(true, Settings::newsFeed());
+#else
+        OtaWifi::setBootWants(Settings::updateCheck(), Settings::newsFeed());
+#endif
         OtaWifi::bootCheck(9000);
         OtaWifi::setNoteHook(nullptr);
         if (panelTextOk()) { PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG); panelShow(); }
@@ -12564,6 +12569,7 @@ void loop() {
                         case SettingsRow::BACKGROUND: Settings::cycleBackground(); break;
                         case SettingsRow::BACKGROUND_LOCK: Settings::toggleBackgroundLocked(); break;
                         case SettingsRow::UPDATE_CHECK:    Settings::toggleUpdateCheck();     break;
+                        case SettingsRow::NEWS_FEED:       Settings::toggleNewsFeed();        break;
                         case SettingsRow::TIME_ZONE:
                             // Left half back, right half forward -- see the row's label.
                             Settings::stepTimeZone(gestureStartX < tft.width() / 2 ? -1 : 1);

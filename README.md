@@ -276,6 +276,14 @@ the **Look for updates every boot** box is the same switch as UPDATE CHECK.
 Until you install it, the SYSTEM row reads UPDATE and UPDATE FIRMWARE names
 the version.
 
+**NEWS FEED** on the SYSTEM page (off from new) rides along on that boot
+visit: the board also asks news.squachwatch.com for about a dozen real
+headlines from Hacker News, CISA, EFF and OWASP's tool releases, already
+cleaned up and filtered there (tools/news-feed). NEWSROOM then runs them
+along the bottom as HEADLINES, and the anchor reads one on THE WIRE.
+Headlines older than a day and a half drop out. It only ever fetches at
+boot, so a board left running for days shows the show's own news after that.
+
 **WIFI NETWORKS** on the SYSTEM page is where the board keeps the networks it
 knows: up to six, with USE marking the one it tries first. ADD picks one from
 a scan and takes the password on the board's keyboard; it is not checked by
