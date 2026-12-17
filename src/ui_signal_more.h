@@ -419,14 +419,14 @@ void segBirthday(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 // ---- the remote -----------------------------------------------------------------------------------
 static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON SCENE", "NUMBERS", "COMMERCIALS", "THE BAND" };
 // The cells, in screen space: six segments in two columns, then SOUND,
-// SLEEP, SPEED and DONE across the bottom, and NEXT up in the header's
+// SLEEP, SPEED, MOVIE and DONE across the bottom, and NEXT up in the header's
 // right end. Every one is thumb-sized.
-constexpr int REMOTE_NEXT = ShowMem::S_N + 4;
+constexpr int REMOTE_NEXT = ShowMem::S_N + 5, REMOTE_MOVIE = ShowMem::S_N + 3;
 void remoteCell(int i, int& x, int& y, int& w, int& h) {
     const int top = SY(52), rh = SY(37);
     if (i == REMOTE_NEXT) { w = SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
     if (i < ShowMem::S_N) { w = (W - SX(24)) / 2; h = rh - SY(5); x = SX(8) + (i & 1) * (w + SX(8)); y = top + (i >> 1) * rh; }
-    else { w = (W - SX(16) - 3 * SX(6)) / 4; h = SY(48); x = SX(8) + (i - ShowMem::S_N) * (w + SX(6)); y = top + 3 * rh + SY(4); }
+    else { w = (W - SX(16) - 4 * SX(6)) / 5; h = SY(48); x = SX(8) + (i - ShowMem::S_N) * (w + SX(6)); y = top + 3 * rh + SY(4); }
 }
 // A raised plastic key: a lit top edge, a shadowed bottom, a soft drop.
 void remoteKey(TFT_eSPI& t, int x, int y, int w, int h, uint16_t body, bool hot) {
@@ -451,6 +451,10 @@ void remoteIcon(TFT_eSPI& t, int k, int cx, int cy, int s, uint16_t c, uint16_t 
     } else if (k == 2) {   // fast-forward arrows
         t.fillTriangle(cx - s, cy - s * 2 / 3, cx - s, cy + s * 2 / 3, cx, cy, c);
         t.fillTriangle(cx, cy - s * 2 / 3, cx, cy + s * 2 / 3, cx + s, cy, c);
+    } else if (k == 3) {   // a strip of film
+        t.fillRect(cx - s, cy - s * 2 / 3, 2 * s + 1, s * 4 / 3 + 1, c);
+        for (int i = -1; i <= 1; i++) { t.fillRect(cx + i * s * 2 / 3 - 1, cy - s * 2 / 3 + 1, 3, 2, bg); t.fillRect(cx + i * s * 2 / 3 - 1, cy + s * 2 / 3 - 2, 3, 2, bg); }
+        t.fillTriangle(cx - s / 3, cy - s / 4, cx - s / 3, cy + s / 4, cx + s / 3, cy, bg);
     } else {               // a tick
         for (int d = -1; d <= 1; d++) { t.drawLine(cx - s, cy + d, cx - s / 3, cy + s * 2 / 3 + d, c); t.drawLine(cx - s / 3, cy + s * 2 / 3 + d, cx + s, cy - s * 2 / 3 + d, c); }
     }
@@ -484,7 +488,7 @@ void drawRemote(TFT_eSPI& t) {
     const uint8_t hc = sf(F_NEWS, 11);
     sfNow(t, SX(10), SY(40), "SEGMENTS   TAP: ON > FAV > OFF", C_MUTE, hc, 0, W);
     const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8);
-    for (int i = 0; i < ShowMem::S_N + 4; i++) {
+    for (int i = 0; i < ShowMem::S_N + 5; i++) {
         int x, y, w, h; remoteCell(i, x, y, w, h);
         if (i < ShowMem::S_N) {
             const ShowMem::Pick p = ShowMem::pick((ShowMem::Seg)i);
@@ -503,30 +507,33 @@ void drawRemote(TFT_eSPI& t) {
             continue;
         }
         const int k = i - ShowMem::S_N;
-        const bool done = k == 3;
+        const bool done = k == 4, movie = k == 3;
         const uint8_t q = ShowMem::speed(); const uint8_t m = ShowMem::sleepMin();
-        const bool on = k == 0 ? ShowMem::sound() : k == 1 ? m != 0 : k == 2 ? q != 2 : true;
-        const uint16_t body = done ? C_CYAN : rgb(38, 34, 92);
+        const bool on = k == 0 ? ShowMem::sound() : k == 1 ? m != 0 : k == 2 ? q != 2 : !movie;
+        const uint16_t body = done ? C_CYAN : movie ? rgb(150, 20, 40) : rgb(38, 34, 92);
         remoteKey(t, x, y, w, h, body, done);
         const uint16_t ic = done ? C_INK : on ? C_YEL : C_WHITE;
         const int fh = h - 3, icy = y + fh * 32 / 100;
         remoteIcon(t, k, x + w / 2, icy, SY(8), ic, body, on);
-        static const char* NAME[4] = { "SOUND", "SLEEP", "SPEED", "DONE" };
+        static const char* NAME[5] = { "SOUND", "SLEEP", "SPEED", "MOVIE", "DONE" };
         char v[8] = "";
         if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
         else if (k == 1) snprintf(v, sizeof v, m ? "%dM" : "OFF", m);
         else if (k == 2) snprintf(v, sizeof v, "%s", q == 1 ? "1/2X" : q == 3 ? "1.5X" : q == 4 ? "2X" : "1X");
         if (done) { const uint8_t dc = sf(F_SHOUT, 14); sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); continue; }
         const uint8_t sc = sf(F_NEWS, 10);
-        char line[16]; snprintf(line, sizeof line, "%s %s", NAME[k], v);
-        sfNow(t, x + w / 2 - sfW(line, sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, line, on ? C_YEL : C_WHITE, sc, 0, W);
+        if (movie) { sfNow(t, x + w / 2 - sfW("MOVIE", sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, "MOVIE", C_WHITE, sc, 0, W); continue; }
+        // the value under the name, where the key is too narrow for both on one line
+        if (sfW(NAME[k], sc) + sfW(" ", sc) + sfW(v, sc) <= w - SX(6)) { char line[16]; snprintf(line, sizeof line, "%s %s", NAME[k], v); sfNow(t, x + w / 2 - sfW(line, sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, line, on ? C_YEL : C_WHITE, sc, 0, W); }
+        else sfNow(t, x + w / 2 - sfW(v, sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, v, on ? C_YEL : C_WHITE, sc, 0, W);
     }
     const uint8_t fc = sf(F_NEWS, 9);
     const char* foot = "CLOSES BY ITSELF AFTER 15 SECONDS";
     sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(110, 104, 160), fc, 0, W);
 }
 // A tap on the remote: cycle what was tapped. 1 when the remote closes,
-// 2 for NEXT (close, and on to the next segment), 0 otherwise.
+// 2 for NEXT (close, and on to the next segment), 3 for MOVIE (close, and
+// on to movie night), 0 otherwise.
 int remoteTap(int px, int py, uint32_t now) {
     for (int i = 0; i <= REMOTE_NEXT; i++) {
         int x, y, w, h; remoteCell(i, x, y, w, h);
@@ -541,6 +548,7 @@ int remoteTap(int px, int py, uint32_t now) {
         }
         else if (i == ShowMem::S_N + 2) { const uint8_t q = ShowMem::speed(); ShowMem::setSpeed(q >= 4 ? 1 : q + 1); }
         else if (i == REMOTE_NEXT) return 2;
+        else if (i == REMOTE_MOVIE) return 3;
         else return 1;
         return 0;
     }

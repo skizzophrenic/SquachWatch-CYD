@@ -21,6 +21,9 @@ void uiSignalInit(TFT_eSPI& t);
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance = true);
 // A fresh catch the main loop decided may interrupt: the show cuts to it.
 void uiSignalBreaking(const Detection& d, uint32_t now);
+// Movie night keeps the screen: true while a movie is on and this catch is not
+// a tag that is following you, the one thing that stops the movie.
+bool uiSignalMovieHolds(const Detection& d);
 // The guest on the monitor right now: its MAC, to find the row a tap opens
 // (the show keeps copies; the log moves under it). nullptr when nobody is on.
 const uint8_t* uiSignalStoryMac();

@@ -14016,7 +14016,9 @@ void loop() {
                     latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
                     alertMayInterrupt(*latest)) {
                     lastAlertType = latest->type;
-                    if (Settings::deskAlertFull()) {
+                    // FULL SCREEN alerts still wait for the credits on movie night,
+                    // unless it's a tag following you (the show queues the rest).
+                    if (Settings::deskAlertFull() && !uiSignalMovieHolds(*latest)) {
                         uiAlertSetRedacted(false);
                         enterAlert(*latest);
                         break;
