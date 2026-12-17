@@ -110,6 +110,7 @@ uint32_t    pairingCode()   { return 0; }
 namespace OtaWifi {
 
 static State s_state = State::OFF;
+void setBootWants(bool, bool) {}   // no boot check here, so no headlines either
 static char  s_net[33] = "";
 
 bool begin()        { s_state = State::FAILED; return true; }
