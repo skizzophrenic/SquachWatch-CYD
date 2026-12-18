@@ -49,7 +49,7 @@ Everything on the [web flasher](https://squachwatch.com/), with the names it use
 | 3.5" capacitive (ESP32-3248S035C) | Capacitive | Yes | 80 MHz only. Contributed by VV-B0Y. |
 | AWOK 2.4" (ESP32 Marauder v6.1) | Resistive | Yes | No rotate button; it stays in one orientation. |
 | RL Phantom 2.4" (ESP32-2432S024R) | Resistive | Yes | Only the resistive one (R). The capacitive one isn't on the flasher. |
-| Freenove ESP32-S3 2.8" (FNK0104) | Capacitive | Yes | The release notes name the FNK0104B, the touch version. |
+| Freenove ESP32-S3 2.8" (FNK0104) | Capacitive | Yes | The release notes name the FNK0104B, the touch version. Leave 80 MHz unticked: some of these screens flicker or tear at 80. |
 | Elecrow CrowPanel Advance 7.0 | Capacitive | BETA | Draws the small-screen layout doubled. Has a buzzer. Notes in [CROWPANEL7.md](CROWPANEL7.md). |
 | RockBase NM-CYD-C5 2.8" (ESP32-C5) | Resistive | Yes | The only board that scans 5 GHz WiFi too. Contributed by quietradio. Notes in [NM-CYD-C5.md](NM-CYD-C5.md). |
 | M5Stack StickS3 | None, two buttons | Yes | Tiny 1.14" screen, landscape only. Front click next, front hold select, side click back, side hold home. Shake and knock poke Squachy. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
@@ -290,6 +290,10 @@ Other things hiding in Settings: the SQUACHY-DEX (a card per detection type with
 The fourth stop on **MODE** (after the desk and TERMINAL MODE): the detection log as a late-night newscast. Every device in the room is a guest on the monitor, a serious catch is BREAKING NEWS, there are field reports, the signal weather, commercials, viewer mail from your squad and a band, and every third episode the cast goes to the movies. Detection is exactly the same as on any other screen. The [README](../README.md#newsroom) has the full tour.
 
 **It keeps interrupting with BREAKING NEWS.** It shouldn't, much: BREAKING only runs the first time the show sees a device, and again if a tracker starts following you. When it does, tap **YAH, I KNOW** in the ticker to snooze that device for an hour. Three or more at once share one ROUNDUP card.
+
+**It's 3 AM and the news turned into something weird.** That's **[sw] squachwatch**, the late-night block: white words on black, a call-in hour, a cooking show that sets itself on fire, infomercials for nothing. It runs 3 to 6 AM, and with no clock set, for twenty minutes about every two hours. **NEXT** goes back to the news, and the faint **[sw]** in the remote's bottom-left corner turns it on or off whenever you like.
+
+**Someone keeps hijacking the show.** That's the WE INTERRUPT THIS PROGRAM bit, about once an hour: one of the cast up close for a few seconds, then the show carries on. Tap to send it away early. It never cuts into movie night, BREAKING NEWS or [sw].
 
 **How do I skip something?** Tap any empty spot for the remote and press **NEXT**, or turn a segment off for good with the remote's segment keys. On the T-Deck, roll the trackball right.
 

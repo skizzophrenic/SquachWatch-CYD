@@ -144,7 +144,7 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | AWOK 2.4" — ESP32 Marauder v6.1 | Yes | |
 | 3.5" resistive / capacitive — ESP32-3248S035R / C | Yes | |
 | ESP32-32E 2.8" / 3.5" — E32R28T / E32R35T | Via another build | Takes the 2.8" CYD ILI9341 build and the 3.5" resistive one; type the code into the flasher's board finder. The 2.8" also has a build of its own that reads its battery: `pio run -e cyd-e32r28t -t upload` |
-| Freenove ESP32-S3 2.8" — FNK0104B | Yes | Capacitive touch, SDMMC card slot, WS2812 light, battery connector. The flasher starts it on the 40 MHz screen build; tick 80 MHz under Advanced for a smoother picture, and untick it again if lines show. A GPS module on its UART port has its own row on the flasher's test list (?lab=1) for now, tested by imubergeek, also on 40 MHz by default. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
+| Freenove ESP32-S3 2.8" — FNK0104B | Yes | Capacitive touch, SDMMC card slot, WS2812 light, battery connector. Runs its screen at 40 MHz, the flasher's default and the one to use. 80 MHz under Advanced is a little faster but flickers or tears on some of these panels. A GPS module on its UART port has its own row on the flasher's test list (?lab=1) for now, tested by imubergeek, also on 40 MHz by default. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
 | Freenove ESP32-S3 4.0" — FNK0104S | BETA (build it yourself) | The 2.8"'s board with a 320×480 ST7796: `pio run -e freenove-s3-40 -t upload`. Not on the flasher yet |
 | Freenove ESP32-S3 3.5" — FNK0104N | BETA | The black 3.5": a 320×480 panel on its own QSPI driver, capacitive touch, SDMMC card slot, WS2812 light, battery connector. Big text, and pets at double size |
 | Elecrow CrowPanel Advance 7.0 | BETA | 800×480, drawn at 400×240 doubled on purpose. Has a buzzer, silent unless you switch it on. [docs/CROWPANEL7.md](docs/CROWPANEL7.md) |
@@ -448,6 +448,11 @@ about the room it's in. Detection is exactly the same as on every other
 screen; the show is the log told better. It stays on through restarts until
 MODE takes you back to Squachy.
 
+<p align="center">
+  <img src="docs/sw.gif" width="640"
+       alt="[sw] squachwatch on a 2.8 inch CYD: white words on black; the late-night call-in set with a caller in signal bars and then Kittens on line 2; the [sw] KITCHEN going up in flames until colour bars and TECHNICAL DIFFICULTIES; an ad for this ad zooming into itself; then WE INTERRUPT THIS PROGRAM and Kittens up close, yelling about a file called PASSWORDS.">
+</p>
+
 - **The desk.** Squachy or one of ten other anchors (each with a shift: the
   Elder on mornings, Dale or Nightdesk late, Captain Signal on weekends)
   reads the night's stories. Each catch walks on as a guest on the monitor
@@ -473,11 +478,22 @@ MODE takes you back to Squachy.
   after.
 - **It remembers.** Episodes count up, devices seen on three days join THE
   CAST OF HTP, mornings, Fridays and holidays look different, Sundays get THIS
-  WEEK ON HTP, and from 3 to 6 AM the channel turns into **[sw] squachwatch**:
-  white words on black, a call-in hour with a guest who only answers in
-  signal bars, a cooking show, infomercials for nothing, and a loop the back
-  row notices. With no clock set it takes over now and then anyway ("it is 3
-  am somewhere"); NEXT sends it back to the news.
+  WEEK ON HTP, and from 3 to 6 AM the channel turns into **[sw] squachwatch**
+  (below).
+- **[sw] squachwatch.** White lowercase words on black, a call-in hour on a
+  late-night set where the guest only answers in signal bars until Kittens
+  takes line 2, a cooking hour with M3@TY that burns the kitchen down to
+  TECHNICAL DIFFICULTIES, infomercials for nothing (one is an ad for this
+  ad, punching into itself), a loop the back row notices, and a late movie
+  once an hour. With no clock set it takes over for twenty minutes about
+  every two hours anyway ("it is 3 am somewhere"). NEXT sends it back to the
+  news; the faint **[sw]** in the remote's bottom-left corner turns it on or
+  off any time.
+- **WE INTERRUPT THIS PROGRAM.** About once an hour the signal gets hijacked
+  between segments: static, the WE INTERRUPT card, and one of the cast up
+  close on spinning wireframe, stuttering through a line (the Void, M3@TY,
+  T0@$TY, Kittens, or on boards with the boot intro, the painted Squachy).
+  Never during movie night, BREAKING NEWS or [sw]. A tap sends it away.
 - **Real headlines.** With **NEWS FEED** on (Settings → SYSTEM, off from new)
   the ticker runs real security headlines and the anchor reads one on THE
   WIRE. See [Knowing there is an update](#knowing-there-is-an-update) for
@@ -488,6 +504,8 @@ MODE takes you back to Squachy.
 | Do this | What happens |
 |---|---|
 | Tap an empty spot | The remote: **NEXT** skips, **MOVIE** goes to the movies, each segment can be on, a favourite or off, plus sound (speaker boards), a sleep timer and **SPEED** (1/2X to 2X). It closes itself after 15 seconds |
+| Tap the faint **[sw]** in the remote's bottom-left corner | [sw] squachwatch now, or back to the news if it's on |
+| Tap during WE INTERRUPT | Back to the show straight away |
 | Tap **IN RANGE** on the strip | Opens the LOG; BACK comes back to the show |
 | Tap **CALL** on the desk | The anchor takes your call with true facts about the room |
 | Tap **TAP FOR MORE INFO** | The catch's real alert card |
