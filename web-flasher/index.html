@@ -1652,7 +1652,16 @@
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
       'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-gps': 'Freenove S3 2.8"', 'freenove-s3-gps-40mhz': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
       'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
-      'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5'
+      'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5',
+      'freenove-s3-40mhz': 'Freenove S3 2.8"', 'cyd24-st7789': '2.4" CYD', 'cyd40': '4.0" CYD', 'cyd40-fast': '4.0" CYD',
+      'zlx-esp32-2': 'ZLX-ESP32-2', 'crowpanel-p4': 'CrowPanel P4'
+    };
+    // A classic board's build on the updater layout (-next) counts with the
+    // build it replaced: cyd-std-next was cyd, cyd-next was cyd-fast.
+    window.squachOldBuild = function (e) {
+      if (!/-next$/.test(e || '')) return '';
+      var b = e.slice(0, -5);
+      return b === 'cyd-std' ? 'cyd' : b === 'cyd' ? 'cyd-fast' : b;
     };
     var box = document.getElementById('wild');
     var countEl = document.getElementById('wildCount');
@@ -1682,7 +1691,7 @@
       // Board families, merged by shown name, most first.
       var fam = {};
       Object.keys(d.boards || {}).forEach(function (k) {
-        var n = NAMES[k]; if (!n) return;
+        var n = NAMES[k] || NAMES[window.squachOldBuild(k)]; if (!n) return;
         fam[n] = (fam[n] || 0) + d.boards[k];
       });
       var top = Object.keys(fam).sort(function (a, b) { return fam[b] - fam[a]; }).slice(0, 5);
@@ -2790,7 +2799,9 @@
         f.score = 0;
         f.members.forEach(function (i) {
           var o = select.options[i];
-          [envOf(o.value), envOf(o.dataset.fast)].forEach(function (e) {
+          var es = [envOf(o.value), envOf(o.dataset.fast)];
+          if (window.squachOldBuild) es = es.concat(es.map(window.squachOldBuild));   // the old layout's installs too
+          es.forEach(function (e) {
             if (e && !claimed[e]) { claimed[e] = 1; f.score += counts[e] || 0; }
           });
         });
