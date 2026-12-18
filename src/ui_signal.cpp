@@ -3844,9 +3844,19 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         logo3D(t, showTitle(), W / 2, SY(30), W - SX(20), SY(62), segT0 - 2600);
     // BREAKING NEWS, as big as the screen allows, clean over the tape.
     if (it.kind == Seg::BREAKING && segT0 > 1150 && segT0 < 2200) {
-        const int top = SY(18), room = H - STRIP_H - SY(36) - top;
-        const int h1 = sfHuge(t, F_SHOUT, W / 2, top, "BREAKING", W - SX(20), room * 56 / 100, C_WHITE, rgb(110, 0, 0));
-        sfHuge(t, F_SHOUT, W / 2, top + h1 + SY(10), "NEWS", W - SX(20), room - h1 - SY(10), C_YEL, rgb(110, 0, 0));
+        // The red band (segBreaking): SY(6) down, H - STRIP_H - SY(12) tall, white rules SY(8) in from each edge.
+        const int full = H - STRIP_H - SY(12), top = SY(20), room = full - SY(28), gap = SY(10);
+        uint8_t face = F_BLOCK;
+#if defined(SQW_AD_LAB)
+        if (const char* bf = getenv("SQUACHSIM_BREAKFACE")) face = (uint8_t)atoi(bf);
+#endif
+        // Sized first, then the pair centred in the room, not hung from the top.
+        uint8_t b1 = 0, b2 = 0; int k1 = 0, k2 = 0;
+        const int h1 = sfPick(face, "BREAKING", W - SX(20), room * 56 / 100, b1, k1) ? sfCap(b1) * k1 : 0;
+        const int h2 = sfPick(face, "NEWS", W - SX(20), room - h1 - gap, b2, k2) ? sfCap(b2) * k2 : 0;
+        const int y = top + (room - h1 - gap - h2) / 2;
+        sfHuge(t, face, W / 2, y, "BREAKING", W - SX(20), room * 56 / 100, C_WHITE, rgb(110, 0, 0));
+        sfHuge(t, face, W / 2, y + h1 + gap, "NEWS", W - SX(20), room - h1 - gap, C_YEL, rgb(110, 0, 0));
     }
     // The deck's words go on last: a VCR printed them over everything.
     if (s_look >= 4 && decking) { if (s_deck.kind == 1) osdLine(t, 'I', "PAUSE"); else osdLine(t, 'R', "REW"); }
