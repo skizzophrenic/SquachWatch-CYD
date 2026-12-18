@@ -1828,6 +1828,16 @@
             var o = document.createElement('option');
             o.value = f.path;
             o.textContent = (f.m.name || 'LAB — development build') + (f.m.version ? '  (' + f.m.version + ')' : '');
+            // A new board's first release (boards.json "stage": "lab") is
+            // taken off the public list; tools/boards.py site keeps its
+            // option's owner, port hint, overclock note and search words in
+            // the lab manifest, so the copy here says the same things.
+            var d = f.m.sqw_option;
+            if (d && typeof d === 'object') {
+              ['owner', 'port', 'ocnote', 'keys'].forEach(function (k) {
+                if (typeof d[k] === 'string' && d[k]) o.dataset[k] = d[k];
+              });
+            }
             g.appendChild(o);
           });
           select.insertBefore(g, select.firstChild);
