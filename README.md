@@ -17,7 +17,7 @@ the glitchy SquachWatch wordmark.
 <p align="center">
   <a href="https://squachwatch.com/emulator/" title="Drive it in your browser">
     <img src="docs/demo.gif" width="640"
-         alt="SquachWatch booting with the Cold Open: static, WE INTERRUPT, the painted Squachy and THIS IS SQUACHWATCH; then Squachy on the synthwave sunset, a Flock camera detection card, his reaction, and a visiting SquachWatch saying hello; then NEWSROOM, with the anchor desk and BREAKING NEWS for a drone; and last, the signal hijacked by Kittens up close, yelling about a file called PASSWORDS">
+         alt="SquachWatch booting with the Cold Open: static, WE INTERRUPT, the painted Squachy and THIS IS SQUACHWATCH; then NEWSROOM, with the anchor desk and BREAKING NEWS for a drone; then Squachy on the synthwave sunset, a Flock camera detection card, his reaction, and a visiting SquachWatch saying hello; and last, the signal hijacked by Kittens up close, yelling about a file called PASSWORDS">
   </a>
 </p>
 
