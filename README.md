@@ -473,7 +473,11 @@ MODE takes you back to Squachy.
   after.
 - **It remembers.** Episodes count up, devices seen on three days join THE
   CAST OF HTP, mornings, Fridays and holidays look different, Sundays get THIS
-  WEEK ON HTP, and after 3 AM it goes off the air.
+  WEEK ON HTP, and from 3 to 6 AM the channel turns into **[sw] squachwatch**:
+  white words on black, a call-in hour with a guest who only answers in
+  signal bars, a cooking show, infomercials for nothing, and a loop the back
+  row notices. With no clock set it takes over now and then anyway ("it is 3
+  am somewhere"); NEXT sends it back to the news.
 - **Real headlines.** With **NEWS FEED** on (Settings → SYSTEM, off from new)
   the ticker runs real security headlines and the anchor reads one on THE
   WIRE. See [Knowing there is an update](#knowing-there-is-an-update) for

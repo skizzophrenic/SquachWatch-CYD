@@ -4136,6 +4136,7 @@ static void runTab5ScreenCheck(bool fromSettings) {
 // crash, where the old splash holds the crash card. It borrows the frame
 // buffer, so nothing pushes that buffer while it plays.
 static bool s_bootIntro = false;
+static bool s_introFull = false;   // what startBootIntro last chose, for the emulator's refit
 static bool s_introDirect = false;      // borrowing the frame and pushing straight out
 static uint32_t s_bootDrawn = 0;
 #if defined(TAB5) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
@@ -4162,6 +4163,10 @@ static uint8_t* introMem(size_t& len) {
 #endif
 }
 static void introMemFree() { free(s_introMem); s_introMem = nullptr; }
+// The show's Max Headroom interruption, when it is the painted Squachy: the
+// intro's short cut, played inside SIGNAL, then on with the show.
+static bool s_showIntro = false;
+static uint32_t s_showIntroAt = 0;
 volatile uint8_t g_consoleIntro = 0;   // INTRO / INTRO SHORT on the console: replay it (1 full, 2 short)
 static void startBootIntro(int force = 0) {
     if ((crashCardWanted() && !force) || !frameBufferOk || !frame.getPointer()) return;
@@ -4180,7 +4185,11 @@ static void startBootIntro(int force = 0) {
             p.end();
         }
     }
+#if !defined(ESP32)
+    if (!force && g_consoleIntro) { force = g_consoleIntro; g_consoleIntro = 0; }   // the emulator: sw_intro before sw_setup picks the cut
+#endif
     if (force) full = force == 1;
+    s_introFull = full;
     FramePush::asyncWait();
     // Two ways to draw it. With PSRAM (and on every board whose panel is not
     // on TFT_eSPI's own bus: the 7in, the Tab5, the QSPI panels) it draws into
@@ -4212,6 +4221,32 @@ static void endBootIntro() {
     introMemFree();
     FramePush::invalidate();   // the panel no longer shows what the buffer last held
     s_bootIntro = false;
+}
+static void showIntroEnd(uint32_t now, bool onWithShow) {
+    if (!s_showIntro) return;
+    endBootIntro();
+    UpdScreen::setShowCut(false);
+    s_showIntro = false;
+    Serial.printf("[signal] headroom: painted Squachy off after %lu ms\n", (unsigned long)(now - s_showIntroAt));
+    if (onWithShow) uiSignalSkip(now);
+}
+// Whether this board can play the cut inside the show (else he sits out).
+static bool showIntroOk() {
+#if defined(INTRO_FRAME_ONLY)
+    return psramFound();
+#else
+    return true;
+#endif
+}
+// The browser emulator boots every board at 320x240 and only then resizes
+// the panel (sw_resize); the intro lays itself out once, at its start, so a
+// 3.5in played a 320x240 intro in its top-left corner. Start it again at the
+// new size, the same full or short cut. A board never resizes its panel.
+void simRefitIntro() {
+    if (!s_bootIntro) return;
+    const bool full = s_introFull;
+    endBootIntro();
+    startBootIntro(full ? 1 : 2);
 }
 
 // The broadcast while SquachWatch downloads its own update (WiFi), on the
@@ -4261,6 +4296,9 @@ static bool updCastTick(uint32_t now) {
     }
     return true;
 }
+#endif
+#if !defined(BOOT_SIGNAL)
+void simRefitIntro() {}   // no intro on this build: nothing to refit
 #endif
 
 static void enterBoot() {
@@ -4916,9 +4954,12 @@ static void enterSignal() {
     transitionStart = millis();
 #if !defined(SQW_STEPPING_STONE)
     uiSignalInit(*canvas);
+#if defined(BOOT_SIGNAL)
+    uiSignalSetIntroOk(showIntroOk());
+#endif
 #endif
 }
-#if defined(SQW_AD_LAB)
+#if defined(SQW_AD_LAB) || !defined(ESP32)
 void simEnterSignal() { enterSignal(); }   // the Ad Lab in the browser emulator
 #endif
 
@@ -10946,6 +10987,9 @@ void loop() {
         }
     }
 #endif
+#if defined(BOOT_SIGNAL)
+    if (s_showIntro && state != AppState::SIGNAL) showIntroEnd(now, false);   // left the show some other way
+#endif
     switch (state) {
         case AppState::BOOT: {
             bool introOver = false;
@@ -14061,6 +14105,9 @@ void loop() {
             // as BREAKING, or takes the screen outright when DESK ALERT is
             // FULL SCREEN, as the desk does.
             if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
+#if defined(BOOT_SIGNAL)
+                showIntroEnd(now, true);
+#endif
                 enterSysProps();
                 break;
             }
@@ -14072,6 +14119,9 @@ void loop() {
                     lastAlertType = latest->type;
                     // FULL SCREEN alerts still wait for the credits on movie night,
                     // unless it's a tag following you (the show queues the rest).
+#if defined(BOOT_SIGNAL)
+                    showIntroEnd(now, true);   // a catch: the interruption gives way
+#endif
                     if (Settings::deskAlertFull() && !uiSignalMovieHolds(*latest)) {
                         uiAlertSetRedacted(false);
                         enterAlert(*latest);
@@ -14081,6 +14131,27 @@ void loop() {
                     uiSignalBreaking(*latest, now);
                 }
             }
+#if defined(BOOT_SIGNAL)
+            // The interruption, when it is the painted Squachy: the intro's
+            // short cut has the screen, then on with the show. A tap skips it.
+            if (!s_showIntro && uiSignalTakeIntro()) {
+                UpdScreen::setShowCut(true);
+                startBootIntro(2);
+                if (s_bootIntro) { s_showIntro = true; s_showIntroAt = now; }
+                else { UpdScreen::setShowCut(false); uiSignalSkip(now); }
+            }
+            if (s_showIntro) {
+                bool over = false;
+                if (!s_introDirect || now - s_bootDrawn >= 33) {
+                    s_bootDrawn = now;
+                    if (!s_introDirect) UpdScreen::setFrameTarget(frameNow(), frame.width(), frame.height());
+                    if (!UpdScreen::drawBoot((int32_t)(now - s_showIntroAt) < 0 ? 0 : now - s_showIntroAt)) over = true;
+                }
+                if (touchJustDown && now - s_showIntroAt > 300) { over = true; lastTouch = now; }
+                if (!over) break;
+                showIntroEnd(now, true);
+            }
+#endif
             // The tape look works on the pixels: hand it the frame's buffer
             // when the frame is one full-screen 8-bit buffer.
 #if defined(CYD35)

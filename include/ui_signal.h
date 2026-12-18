@@ -55,6 +55,12 @@ void uiSignalSetAnchor(int staff);   // the emulator: tonight's anchor (0 Squach
 bool uiSignalTap(int x, int y, uint32_t now);
 // A tap that was nobody's: the remote comes up.
 void uiSignalOpenRemote(uint32_t now);
+// The Max Headroom interruption, about once an hour. One of its cast is the
+// painted Squachy, the boot intro's short cut: true (once) when it is his
+// turn; main.cpp plays the cut, then uiSignalSkip goes on with the show.
+// SetIntroOk tells the show the board can play it (else he sits out).
+bool uiSignalTakeIntro();
+void uiSignalSetIntroOk(bool ok);
 // The remote's keys for a pointer that steps (the T-Deck's trackball): NEXT
 // first, then the segments and the bottom row, as rectangles. Up or not.
 bool    uiSignalRemoteUp();

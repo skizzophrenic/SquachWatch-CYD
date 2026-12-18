@@ -425,6 +425,7 @@ void tassel(TFT_eSPI& t, int x0, int y0, float sc, uint32_t now, uint8_t seat) {
 struct RowHead { int x, top; bool ok; };
 bool s_alleyOk = true;   // she always has a seat: her art, or a cat's shadow
 // The row, heads up against the screen. speaker leans in; react shakes.
+uint8_t s_rowSkip = 0;   // seats left empty, by Who (the [sw] loop seats Squachy at the desk)
 void castRow(TFT_eSPI& t, uint32_t now, int speaker, uint32_t reactUntil, uint32_t tt, RowHead* heads) {
     const int fy = riffFloor();
 #if defined(SQW_AD_LAB)
@@ -466,6 +467,7 @@ void castRow(TFT_eSPI& t, uint32_t now, int speaker, uint32_t reactUntil, uint32
 #endif
     for (uint8_t s = 0; s < SEAT_N; s++) {
         const uint8_t who = SEAT_WHO[s]; const int x0 = W * SEAT_X[s] / 320;
+        if ((s_rowSkip >> who) & 1) continue;
         // Laughing, everyone bobs, each to a beat of their own so they never
         // move together: their own speed, height and head start.
         static const uint16_t BOB_MS[SEAT_N] = { 210, 170, 250, 190, 230 }, BOB_LAG[SEAT_N] = { 0, 90, 40, 130, 60 };

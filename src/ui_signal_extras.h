@@ -301,7 +301,7 @@ void handRemote(TFT_eSPI& t, int cx, int cy, float sc, uint32_t now) {
 }
 void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
-    if (segT >= 4500 && segT < 12500) return;        // the remote itself goes on over the tape, below
+    if (segT >= 4500 && segT < 14500) return;        // the remote itself goes on over the tape, below
     const int hx = SX(100), base = H - STRIP_H + SY(12);
     const int titleB = SY(6) + 4 + bigC(t, F_SHOUT, W / 2, SY(6), "HOW TO WORK YOUR REMOTE", W - SX(16), 20, C_YEL, C_INK, rgb(90, 0, 60), 2);
     if (segT < 4500) {
@@ -320,18 +320,19 @@ void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_
     squachy(t, castHost(), hx, base, now, 2.0f, true, VP::POINT);
     callButton(t, now);
     ring(t, s_callX + 6, 4, s_callW - 12, 8 * TS + 10, now);
-    bubble(t, segT < 14300 ? "AND TAP CALL|UP TOP TO CALL|IN. I'LL PICK UP." : "PROBABLY.|I'M VERY BUSY.|I'M A SHOW.", { hx, base, 2.0f }, 0);
+    bubble(t, segT < 16300 ? "AND TAP CALL|UP TOP TO CALL|IN. I'LL PICK UP." : "PROBABLY.|I'M VERY BUSY.|I'M A SHOW.", { hx, base, 2.0f }, 0);
     strip(t, eng, now);
 }
 // Over the tape: the real remote, one key at a time lit up and explained.
 void remoteHowOverlay(TFT_eSPI& t, uint32_t now, uint32_t e) {
     drawRemote(t);
-    // Four keys, two seconds each: a show, NEXT, SPEED, SLEEP.
-    const int key = e < 2000 ? 0 : e < 4000 ? REMOTE_NEXT : e < 6000 ? ShowMem::S_N + 2 : ShowMem::S_N + 1;
+    // Five keys, two seconds each: a show, NEXT, MOVIE, SPEED, SLEEP.
+    const int key = e < 2000 ? 0 : e < 4000 ? REMOTE_NEXT : e < 6000 ? REMOTE_MOVIE : e < 8000 ? ShowMem::S_N + 2 : ShowMem::S_N + 1;
     int x, y, w, h; remoteCell(key, x, y, w, h); ring(t, x, y, w, h, now);
     const char* say = e < 2000 ? "TAP A SHOW: ON, FAV, OFF. FAV MEANS MORE OF IT."
                     : e < 4000 ? "NEXT: ON TO THE NEXT BIT. LIKE FLIPPING CHANNELS."
-                    : e < 6000 ? "SPEED: 1/2X FOR NAPS. 2X FOR CAFFEINE."
+                    : e < 6000 ? "MOVIE: STRAIGHT TO MOVIE NIGHT. IT STAYS UNTIL YOU HIT NEXT."
+                    : e < 8000 ? "SPEED: 1/2X FOR NAPS. 2X FOR CAFFEINE."
                                : "SLEEP: THE SHOW GOES OFF. YOU GO TO BED.";
     char b[64]; snprintf(b, sizeof b, "%s", say);
     const uint8_t c = sf(F_ROUND, 11); const char* ln[2]; const int n = wrapPx(b, c, W - SX(16), ln, 2), LH = sfLine(c), ch = n * LH + SY(10);

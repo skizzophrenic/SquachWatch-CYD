@@ -66,7 +66,7 @@ void scorePanel(TFT_eSPI& t, uint32_t now, uint32_t e, int x, int y, int w, int 
 void segGuide(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     ribs(t, 0, H, PAL_PURP, now);
     bngC(t, W / 2, SY(4), "TODAY ON 1337", C_YEL, TS > 1 ? BS::LG : BS::MD);
-    static const char* const ROWS[5][2] = { { "6 AM", "GOOD MORNING HTP" }, { "10 AM", "HTP NEWS" }, { "7 PM", "FRIDAY NIGHT SPECIAL" }, { "11 PM", "HTP AFTER DARK" }, { "3 AM", "OFF THE AIR" } };
+    static const char* const ROWS[5][2] = { { "6 AM", "GOOD MORNING HTP" }, { "10 AM", "HTP NEWS" }, { "7 PM", "FRIDAY NIGHT SPECIAL" }, { "11 PM", "HTP AFTER DARK" }, { "3 AM", "[sw] SQUACHWATCH" } };
     static const uint8_t SL[5] = { SL_MORNING, SL_NEWS, SL_FRIDAY, SL_LATE, SL_OFFAIR };
     const int top = SY(4) + bnH(TS > 1 ? BS::LG : BS::MD) + SY(8), rh = (H - top - SY(8)) / 5;
     for (int i = 0; i < 5; i++) {
@@ -312,7 +312,12 @@ void callButton(TFT_eSPI& t, uint32_t now) {
 }
 void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
-    host(t, now, segT, 19, segT > 1500, segT < 1500 ? VP::LOOK_AROUND : VP::NONE);
+    // He hears it ring; Kittens picks up.
+    if (segT < 1500) host(t, now, segT, 19, false, VP::LOOK_AROUND);
+    else {   // on the right, clear of the board, standing on her caption
+        const float sc = 1.15f * K;
+        kittensFront(t, W - (int)(KITTENS_FRONT_W * sc / 2) - SX(4), H - STRIP_H - SY(50), sc, ((segT - 1500) % 2600 < 1900 && (now / 150) & 1) ? -1 : 0);
+    }
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     if (segT < 1500) {
         phoneIcon(t, x + SX(30), y + SY(20), 2 * TS, true, now);
@@ -343,15 +348,16 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     char line[96]; line[0] = 0;
     const uint32_t k = segT < 1500 ? 9 : (segT - 1500) / 2600;
     if (segT < 1500) snprintf(line, sizeof line, "OH! A CALLER.");
-    else if (k == 0) { if (cams) snprintf(line, sizeof line, "THANKS FOR CALLING. YOU'RE NEAR %d CAMERA%s. SMILE.", cams, cams == 1 ? "" : "S"); else snprintf(line, sizeof line, "THANKS FOR CALLING. NO CAMERAS NEAR YOU. LUCKY."); }
+    else if (k == 0) { if (cams) snprintf(line, sizeof line, "YEAH, HI. YOU'RE NEAR %d CAMERA%s. WAVE, I GUESS.", cams, cams == 1 ? "" : "S"); else snprintf(line, sizeof line, "YEAH, HI. NO CAMERAS NEAR YOU. ENJOY IT."); }
     else if (k == 1) {
         if (near) { char nm[22]; const char* pn = Privacy::name(near->name, nm, sizeof nm); const char* tl = DetectionInfo::titleFor(near->type, near->vendor, pn);
                     char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : detectionTypeName(near->type)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
-                    snprintf(line, sizeof line, "THE CLOSEST THING TO YOU: %s, AT %d dBm.", up, near->rssi); }
-        else snprintf(line, sizeof line, "NOTHING CLOSE TO YOU. JUST ME. HI.");
+                    snprintf(line, sizeof line, "CLOSEST THING TO YOU? %s, AT %d dBm.", up, near->rssi); }
+        else snprintf(line, sizeof line, "NOTHING NEAR YOU. JUST ME. YOU'RE WELCOME.");
     }
-    else snprintf(line, sizeof line, "CHANNEL %d IS THE BUSIEST. STAY OFF IT. BYE.", s_facts.c);
-    captionWide(t, anchorName(), C_PINK, line);
+    else snprintf(line, sizeof line, "CHANNEL %d'S THE BUSIEST. STAY OFF IT. OKAY, BYE.", s_facts.c);
+    if (segT < 1500) captionWide(t, anchorName(), C_PINK, line);
+    else captionWide(t, "KITTENS", C_CYAN, line);
     if (segT > 1500) { const int dw = tw(t, "DUMP", TS) + 14; bar(t, W - dw - 6, 4, dw, 8 * TS + 8, C_RED); txt(t, W - dw + 1, 8, "DUMP", C_WHITE, TS); txtR(t, W - 6, 8 * TS + 16, "7-SEC DELAY", C_MUTE, 1); }
     live(t, now, "LIVE", C_RED);
     strip(t, eng, now, "CALL-IN", "# LINES ARE OPEN  # TAP CALL ON THE DESK  ", C_YEL);
@@ -428,6 +434,9 @@ void remoteCell(int i, int& x, int& y, int& w, int& h) {
     if (i < ShowMem::S_N) { w = (W - SX(24)) / 2; h = rh - SY(5); x = SX(8) + (i & 1) * (w + SX(8)); y = top + (i >> 1) * rh; }
     else { w = (W - SX(16) - 4 * SX(6)) / 5; h = SY(48); x = SX(8) + (i - ShowMem::S_N) * (w + SX(6)); y = top + 3 * rh + SY(4); }
 }
+// The hidden one: a faint [sw] in the bottom-left corner, under the keys.
+// Tapping it turns [sw] squachwatch on (or back off). Brighter while it is on.
+void remoteSwCell(int& x, int& y, int& w, int& h) { w = SX(46); h = H - SY(216); x = 0; y = SY(216); }
 // A raised plastic key: a lit top edge, a shadowed bottom, a soft drop.
 void remoteKey(TFT_eSPI& t, int x, int y, int w, int h, uint16_t body, bool hot) {
     const int r = SY(6);
@@ -530,11 +539,13 @@ void drawRemote(TFT_eSPI& t) {
     const uint8_t fc = sf(F_NEWS, 9);
     const char* foot = "CLOSES BY ITSELF AFTER 15 SECONDS";
     sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(110, 104, 160), fc, 0, W);
+    sfNow(t, SX(8), H - sfCap(fc) - SY(4), "[sw]", s_swOn ? rgb(150, 146, 190) : rgb(34, 30, 70), fc, 0, W);
 }
 // A tap on the remote: cycle what was tapped. 1 when the remote closes,
 // 2 for NEXT (close, and on to the next segment), 3 for MOVIE (close, and
-// on to movie night), 0 otherwise.
+// on to movie night), 4 for the hidden [sw], 0 otherwise.
 int remoteTap(int px, int py, uint32_t now) {
+    { int x, y, w, h; remoteSwCell(x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return 4; }   // the hidden [sw]
     for (int i = 0; i <= REMOTE_NEXT; i++) {
         int x, y, w, h; remoteCell(i, x, y, w, h);
         if (px < x || px >= x + w || py < y || py >= y + h) continue;

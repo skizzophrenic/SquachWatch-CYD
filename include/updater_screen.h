@@ -51,6 +51,7 @@ void forgetArt();
 bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* version);
 bool drawBoot(uint32_t ms);   // false once it has finished
 void endBoot();
+void setShowCut(bool on);   // the boot intro's short cut inside the show: no STARTING bar
 #endif
 
 }  // namespace UpdScreen

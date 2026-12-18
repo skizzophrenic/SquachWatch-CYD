@@ -19,6 +19,7 @@
 #include "sound.h"
 #include "pet.h"
 #include "news_feed.h"   // THE WIRE and the ticker's HEADLINES
+#include "december.h"    // [sw]: the chef's hat goes on without the Santa one
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
@@ -90,7 +91,8 @@ enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, B
                           BLOOPER, KNOW, AFTER, REMOTEHOW, CATCHNUM, ROUNDUP, BACKROW, SHORT,
                           CREATURE, TRAILER, CLIFFIE,     // (CLIFFIE: the serial; SERIAL is taken by Arduino)
                           TRAFFIC, MARKETS, MEMORIAM, CORRECT, COLDCASE, HILITES, PANEL, INVEST, LETTERS,   // the newsroom's own (ui_signal_staff.h)
-                          WIRE };   // real headlines (ui_signal_wire.h)
+                          WIRE,     // real headlines (ui_signal_wire.h)
+                          SW_CARD, SW_BUMP, SW_BIT, HEADROOM };   // [sw] squachwatch, the 3 AM block (ui_signal_sw.h)
 // MOVIE NIGHT (ui_signal_riff.h): the feature, the short, the double bill, the trailer, the serial.
 constexpr uint16_t BACKROW_MS = 32000, SHORT_MS = 30000, CREATURE_MS = 45000, TRAILER_MS = 12000, CLIFFIE_MS = 24000;
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
@@ -178,6 +180,23 @@ bool     s_remote = false;
 // MOVIE on the remote: movie after movie (a pre-show, then a feature) until
 // NEXT, or a tag following you, which cuts in and then goes back to the movie.
 bool     s_movieMode = false;
+// [sw] squachwatch (ui_signal_sw.h): the run is a [sw] block; when a takeover
+// ends (show clock); when the next one is due with no clock; the day one ran
+// with a clock; NEXT out of the 3 AM block keeps the news on till then.
+bool     s_swOn = false, s_swDress = false;
+uint32_t s_swUntil = 0, s_swNextAt = 0, s_swDay = 0, s_swSkipUntil = 0;
+uint8_t  s_swBump = 0, s_swBit = 0;
+constexpr uint8_t SW_BITS_N = 5;
+constexpr uint16_t SW_CARD_MS = 4500, SW_BUMP_MS = 4500;
+constexpr uint16_t HEADROOM_MS = 3800;   // the Max Headroom interruption (ui_signal_headroom.h)
+// It cuts in between segments about once an hour of show. Its cast: four the
+// show draws (ui_signal_headroom.h) and the painted Squachy, which is the boot
+// intro's short cut, played by main.cpp (uiSignalTakeIntro).
+constexpr uint8_t  HR_PAINTED = 4;
+uint32_t s_hrNextAt = 0;   // the show clock it is next due at (0: not set yet)
+uint8_t  s_hrLast = 0xFF;  // who cut in last, so nobody does twice running
+bool     s_introOk = false, s_introWant = false;
+uint16_t swBitMs(uint8_t b);
 uint32_t s_remoteAt = 0;        // the last tap on it: left alone 15 s, it closes
 uint32_t s_sleepAt = 0;
 bool     s_sleepDue = false, s_sleepSignoff = false;
@@ -1183,8 +1202,8 @@ uint8_t  s_inRangeLast = 0;
 uint32_t s_inRangeFlash = 0;
 void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* alertLabel = nullptr, const char* alertText = nullptr, uint16_t alertC = C_RED) {
     const int y = H - STRIP_H, h = STRIP_H;
-    bar(t, 0, y, W, h, C_INK);
-    bar(t, 0, y, W, 2, C_YEL);
+    bar(t, 0, y, W, h, s_swDress ? 0 : C_INK);
+    bar(t, 0, y, W, 2, s_swDress ? rgb(60, 60, 60) : C_YEL);
     // Which sections have anything to say. WEATHER always does; HEADLINES
     // when NEWS FEED brought some (news_feed.h).
     uint8_t have[8]; uint8_t nh = 0;
@@ -1297,7 +1316,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
             if (*p == '#' && xs >= l0) { const int m = y + h / 2, d = 5 * TS; t.fillTriangle(xs + cwid / 2, m - d, xs + cwid, m, xs + cwid / 2, m + d, C_YEL); t.fillTriangle(xs + cwid / 2, m - d, xs, m, xs + cwid / 2, m + d, C_YEL); }
         }
         size_t k = 0; for (const char* p = reel; *p && k < sizeof words - 1; p++) words[k++] = *p == '#' ? ' ' : *p; words[k] = 0;
-        txtClip(t, x, ty, words, C_WHITE, TS, l0, room, true);
+        txtClip(t, x, ty, words, s_swDress ? rgb(170, 170, 170) : C_WHITE, TS, l0, room, true);
     }
     s_modeX = W - modeW; s_modeY = y; s_modeW = modeW; s_modeH = h;
     bar(t, s_modeX, y + 2, modeW, h - 2, C_PANEL);
@@ -1716,14 +1735,14 @@ void captionLeft(TFT_eSPI& t, const char* who, uint16_t wc, char* buf, bool kilo
     const int ty = cy + (ch - n * LH) / 2 + 1;
     for (int i = 0; i < n; i++) ft(t, x + ox + 9 + pw, ty + i * LH, ln[i], C_INK, code);
 }
-void captionWide(TFT_eSPI& t, const char* who, uint16_t wc, const char* text) {
+void captionWide(TFT_eSPI& t, const char* who, uint16_t wc, const char* text, int topY = -1) {
     char buf[110]; snprintf(buf, sizeof buf, "%s", text);
     const int l = 6, cw = W - 12;
     uint8_t code = sfPx(F_ROUND, TS > 1 ? 14 : 12);
     { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[6]; if (wrapPx(probe, code, cw - 14, q, 6) > 3) code = sfPx(F_ROUND, TS > 1 ? 14 : 10); }
     const char* ln[3]; const int n = wrapPx(buf, code, cw - 14, ln, 3);
     const int LH = sfCap(code) + 4, ch = n * LH + 8;
-    const int cy = H - STRIP_H - 4 - ch;
+    const int cy = topY >= 0 ? topY : H - STRIP_H - 4 - ch;
     bar(t, l, cy, cw, ch, C_WHITE);
     bar(t, l, cy, 3, ch, wc);
     if (who) {
@@ -1818,9 +1837,54 @@ void adBreakTaken(uint32_t now) { s_adPlanAt = now + runMs(); if (!s_adPlanAt) s
 void adBreakAired(uint32_t now) { s_adOkAt = now + adGap(); if (!s_adOkAt) s_adOkAt = 1; }
 constexpr uint16_t FIELD_MS = 10000, FIELD_LOST_MS = 12600;
 
+#include "ui_signal_kittens.h" // Kittens up close: her picture, for every scene she is in
 #include "ui_signal_staff.h"   // the newsroom: anchors, voices, their segments
 #include "ui_signal_wire.h"    // THE WIRE: one real headline, read off the teletype
 int8_t numbersGuest();   // ui_signal_catch.h
+// [sw] squachwatch: is it on? 3 to 6 AM with the clock set (NEXT out of it
+// keeps the news on for an hour). Otherwise a takeover: with no clock, about
+// every two hours of the show for 20 minutes ("it is 3 am somewhere"); with
+// the clock, now and then by day for 15 minutes, once a day at most.
+constexpr uint32_t SW_EVERY = 2u * 3600000u, SW_TAKE_NOCLOCK = 20u * 60000u, SW_TAKE_DAY = 15u * 60000u;
+bool swDue() {
+    if (s_soloKind >= 0 || s_demo) return false;
+    const uint32_t c = s_showClock;
+    if (s_slot == SL_OFFAIR) {
+        if (s_swSkipUntil && (int32_t)(c - s_swSkipUntil) < 0) { s_slot = SL_LATE; return false; }
+        s_swSkipUntil = 0;
+        return true;
+    }
+    if (s_swUntil && (int32_t)(c - s_swUntil) < 0) return true;
+    s_swUntil = 0;
+    if (!Clock::trusted()) {
+        if (!s_swNextAt) s_swNextAt = c + SW_EVERY;
+        if ((int32_t)(c - s_swNextAt) < 0) return false;
+        s_swUntil = c + SW_TAKE_NOCLOCK;
+        s_swNextAt = c + SW_EVERY - 10u * 60000u + (hash32(c) % 20u) * 60000u;   // two hours, give or take ten minutes
+        return true;
+    }
+    const uint32_t day = Clock::localDay();
+    if (day == s_swDay || hash32(s_loop * 97u + day) % 30 != 0) return false;
+    s_swDay = day; s_swUntil = c + SW_TAKE_DAY;
+    return true;
+}
+// One [sw] block: the card when it starts, then bumps and bits by turns.
+// Now and then, only at night, it pretends to go off the air for half a minute.
+void buildSw() {
+    if (!s_swOn) add(Seg::SW_CARD, SW_CARD_MS);
+    s_swOn = true;
+    for (uint8_t i = 0; i < 2; i++) {
+        add(Seg::SW_BUMP, SW_BUMP_MS, (uint8_t)(s_swBump++ % 5));
+        const uint8_t b = (uint8_t)(s_swBit++ % SW_BITS_N);
+        add(Seg::SW_BIT, swBitMs(b), b);
+    }
+    add(Seg::SW_BUMP, SW_BUMP_MS, (uint8_t)(s_swBump++ % 5));
+    if (s_slot == SL_OFFAIR && hash32(s_loop * 41u + 5) % 9 == 0) add(Seg::OFFAIR, 30000);
+    s_deck = { 0, 0, 0, 0 };
+    char b[96]; int o = snprintf(b, sizeof b, "[show] [sw] loop %u:", (unsigned)s_loop);
+    for (uint8_t i = 0; i < s_runN && o < (int)sizeof b - 8; i++) o += snprintf(b + o, sizeof b - o, " %u.%u", (unsigned)s_run[i].kind, (unsigned)s_run[i].arg);
+    Serial.println(b);
+}
 void build(const DetectionEngine& eng, uint32_t now) {
     s_movieResumeIdx = -1;   // a new running order: nothing to pick up
     s_runN = 0; s_guestN = 0; s_adPlanAt = 0;
@@ -1856,8 +1920,9 @@ void build(const DetectionEngine& eng, uint32_t now) {
         }
     }
     s_idx = 0; s_segStart = s_showClock;
-    // Off the air: the bars, and nothing else until morning.
-    if (s_slot == SL_OFFAIR) { add(Seg::OFFAIR, 30000); s_deck = { 0, 0, 0, 0 }; return; }
+    // [sw] squachwatch: 3 to 6 AM, and now and then a takeover at any hour.
+    if (swDue()) { buildSw(); return; }
+    s_swOn = false;
     // Who the field report is about: a drone if there is one, else the last
     // of the ordinary guests when there are two or more, else the room.
     s_fieldG = -1;
@@ -1887,7 +1952,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
     add(Seg::DESK, 12800);   // three lines and the handoff
     // How to work the remote: the first episodes, then now and then.
     // The remote lesson: the first two episodes, then now and then, five times ever.
-    if (s_demo || (ShowMem::remoteLessons() < ShowMem::REMOTE_LESSONS && (ShowMem::episode() <= 2 || s_loop % 15 == 7))) add(Seg::REMOTEHOW, 16000);
+    if (s_demo || (ShowMem::remoteLessons() < ShowMem::REMOTE_LESSONS && (ShowMem::episode() <= 2 || s_loop % 15 == 7))) add(Seg::REMOTEHOW, 18000);
 #if SQUACH_MESH
     { SquadGuest sq[3]; if (squadNearby(now, sq, 3)) add(Seg::SQUAD, 10400); }
 #endif
@@ -1968,6 +2033,10 @@ void build(const DetectionEngine& eng, uint32_t now) {
             case Seg::PANEL: ms = PANEL_MS; break; case Seg::DESK: ms = 12800; break; case Seg::GUEST: ms = 13300; break; case Seg::BREAKING: ms = BREAK_MS; break;
             case Seg::WIRE: ms = WIRE_MS; break;
             case Seg::KNOW: ms = 17000; break;   // the full run, sign-off and all
+            case Seg::REMOTEHOW: ms = 18000; break;
+            case Seg::SW_CARD: ms = SW_CARD_MS; break; case Seg::SW_BUMP: ms = SW_BUMP_MS; break;
+            case Seg::SW_BIT: ms = swBitMs(s_soloArg); break;
+            case Seg::HEADROOM: ms = HEADROOM_MS; break;
             default: if ((Seg)s_soloKind >= Seg::TRAFFIC && (Seg)s_soloKind <= Seg::LETTERS) ms = STAFF_MS; break;
         }
         if ((Seg)s_soloKind == Seg::BACKROW || (Seg)s_soloKind == Seg::CREATURE) {
@@ -2017,6 +2086,7 @@ void advanceTo(uint8_t idx, uint32_t now) {
     if (k == Seg::BREAKING || k == Seg::HIJACK) s_tearUntil = now + 500;
     if (k == Seg::AD || k == Seg::TELETHON) adBreakAired(now);
     if (k == Seg::REMOTEHOW && !s_demo) ShowMem::markRemoteLesson();
+    if (k == Seg::HEADROOM && s_run[s_idx].arg == HR_PAINTED) s_introWant = true;   // main.cpp plays him
     s_hijackDesk = s_rare == RA_HIJACK && k == Seg::DESK;
     if (k == Seg::AD) {
         const uint8_t a = s_run[s_idx].arg;
@@ -2511,9 +2581,11 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const int th = bigC(t, F_SHOUT, W / 2, SY(6), "WHAT TO DO", W - SX(20), 34, C_YEL, C_INK, rgb(110, 60, 0), 2);
         const char* st[3]; whatToDo(g, st);
         const int y0 = SY(6) + th + SY(10), gap = SY(6), rh = (H - STRIP_H - SY(6) - y0 - 2 * gap) / 3;
+        constexpr uint32_t KIT = END - 1700;   // Kittens' beat, at the end
+        const float kout = out3(prog(segT, KIT, KIT + 320));
         for (int i = 0; i < 3; i++) {
-            const float k = out3(prog(segT, TODO + 200 + i * 400, TODO + 600 + i * 400)); if (k <= 0) continue;
-            const int y = y0 + i * (rh + gap), x = -W + (int)(W * k), bw = W - 2 * SX(10), bh = rh;
+            const float k = out3(prog(segT, TODO + 200 + i * 400, TODO + 600 + i * 400)); if (k <= 0 || kout >= 1.0f) continue;
+            const int y = y0 + i * (rh + gap), x = -W + (int)(W * k) - (int)(W * kout), bw = W - 2 * SX(10), bh = rh;
             bar(t, x + SX(10), y, bw, bh, rgb(20, 26, 48)); bar(t, x + SX(10), y, bh, bh, C_YEL);
             char d[2] = { (char)('1' + i), 0 };
             const uint8_t dc = sfFit(F_BLOCK, d, bh - SY(8), (int)(bh * 7 / 10 / K));
@@ -2522,6 +2594,16 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
             char line[64]; snprintf(line, sizeof line, "%s", st[i]);
             const uint8_t lc = sf(F_ROUND, 16); const char* ln[2]; const int n = wrapPx(line, lc, twd, ln, 2), LH = sfLine(lc);
             for (int j = 0; j < n; j++) ft(t, tx, y + (bh - n * LH) / 2 + j * LH, ln[j], C_WHITE, lc);
+        }
+        // The last beat: the steps slide off and Kittens slides in, pointing
+        // at you, in case it didn't land.
+        if (segT >= KIT) {
+            const float ki = out3(prog(segT, KIT, KIT + 350)), sc = 1.3f * K;
+            const int kw = (int)(KITTENS_FRONT_W * sc);
+            const bool talk = segT - KIT < 1300 && ((segT - KIT) / 150) % 2 == 0;
+            kittensFront(t, W / 2 + SX(30) + (int)((1.0f - ki) * (W / 2 + kw)), H - STRIP_H, sc, talk ? -1 : 0);
+            static const char* const KL[3] = { "DO ALL THREE. I'M NOT KIDDING.", "YOU READ THAT? GOOD. NOW DO IT.", "START WITH NUMBER ONE. GO." };
+            if (ki > 0.9f) captionWide(t, "KITTENS", C_CYAN, KL[g.mac[5] % 3], SY(6) + th + SY(24));
         }
         tapArea(0, 0, W, H - STRIP_H);
         s_knowOn = true; memcpy(s_knowMac, g.mac, 6);
@@ -3496,6 +3578,8 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 #include "ui_signal_more.h"
 #include "ui_signal_extras.h"
 #include "ui_signal_riff.h"     // MOVIE NIGHT: the back row, and the safety short
+#include "ui_signal_sw.h"       // [sw] squachwatch: the 3 AM block
+#include "ui_signal_headroom.h" // the Max Headroom interruption (draft)
 
 // ---- the tape, worked on the pixels ----------------------------------------
 // A glitch now and then: about one every twelve seconds, never two at once.
@@ -3642,7 +3726,7 @@ void uiSignalInit(TFT_eSPI& t) {
         s_resumeSkip = k == Seg::GUEST || k == Seg::BREAKING || k == Seg::ROUNDUP || k == Seg::CATCHNUM;   // that one was just seen, close up
         return;
     }
-    s_fresh = true; s_movieMode = false;   // a fresh show starts with the news
+    s_fresh = true; s_movieMode = false; s_swOn = false;   // a fresh show starts with the news ([sw] with its card)
     s_loop = Clock::trusted() ? (Clock::nowEpoch() / 97) % 4096 : (millis() / 977) % 4096;   // a different show after every restart
     memset(s_lastPick, 0xFF, sizeof s_lastPick);
     ShowMem::begin();
@@ -3652,6 +3736,36 @@ void uiSignalInit(TFT_eSPI& t) {
 // The segments the branded wipe runs between.
 static bool newsy(Seg k) { return k == Seg::DESK || k == Seg::GUEST || k == Seg::CATCHNUM || k == Seg::ROUNDUP || k == Seg::FIELD || k == Seg::NUMBERS || k == Seg::WEATHER || k == Seg::MAIL || k == Seg::MUSIC || (k >= Seg::TRAFFIC && k <= Seg::WIRE); }
 
+// The interruption's timing: about once an hour of show (45 to 75 minutes),
+// the first one half an hour to an hour in. The emulator can make it sooner.
+#if !defined(ESP32)
+int g_simHrCast = -1, g_simHrEvery = 0;   // the emulator (sw_hr): who cuts in, and every how many seconds
+#endif
+uint32_t hrGap(uint32_t now) {
+#if !defined(ESP32)
+    if (g_simHrEvery > 0) return (uint32_t)g_simHrEvery * 1000u;
+    if (const char* e = getenv("SQUACHSIM_HREVERY")) return (uint32_t)atoi(e) * 1000u;
+#endif
+    return 45u * 60000u + hash32(now * 2654435761u) % (30u * 60000u);
+}
+// Due, and nothing it would cut across: never over BREAKING or a roundup,
+// movie night, [sw], the sleep timer's sign-off, or a catch waiting to cut in.
+bool headroomDue(uint32_t now) {
+    if (s_soloKind >= 0 || s_demo || !s_runN || s_runN >= RUN_CAP) return false;
+    if (!s_hrNextAt) {
+        s_hrNextAt = s_showClock + hrGap(now) - 15u * 60000u;
+#if !defined(ESP32)
+        if (g_simHrEvery > 0 || getenv("SQUACHSIM_HREVERY")) s_hrNextAt = s_showClock + hrGap(now);
+#endif
+        return false;
+    }
+    if ((int32_t)(s_showClock - s_hrNextAt) < 0) return false;
+    if (s_swOn || s_movieMode || s_sleepSignoff || s_breakPending) return false;
+    auto busy = [](Seg k) { return isMovieNight(k) || k == Seg::BREAKING || k == Seg::ROUNDUP || k == Seg::SIGNOFF || k == Seg::HEADROOM || k == Seg::OPEN; };
+    if (busy(s_run[s_idx].kind)) return false;
+    if (s_idx + 1 < s_runN && busy(s_run[s_idx + 1].kind)) return false;
+    return true;
+}
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     W = t.width(); H = t.height(); sizeUp();
     if (s_runN && !isMovieNight(s_run[s_idx].kind)) riffRelease();
@@ -3721,9 +3835,23 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             } else s_run[s_idx] = creatureNight() ? Item{ Seg::CREATURE, CREATURE_MS, 0 } : Item{ Seg::BACKROW, BACKROW_MS, 0 };
             advanceTo(s_idx, now);
         }
+        if (s_showClock - s_segStart >= s_run[s_idx].ms && headroomDue(now)) {
+            // The interruption: between this segment and the next one
+            uint8_t who = (uint8_t)(hash32(now ^ s_showClock) % (s_introOk ? HR_PAINTED + 1 : HR_PAINTED));
+            if (who == s_hrLast) who = (uint8_t)((who + 1) % (s_introOk ? HR_PAINTED + 1 : HR_PAINTED));
+#if !defined(ESP32)
+            if (g_simHrCast >= 0) who = (uint8_t)g_simHrCast;
+#endif
+            s_hrLast = who;
+            for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1];
+            s_run[s_idx + 1] = { Seg::HEADROOM, HEADROOM_MS, who }; s_runN++;
+            s_hrNextAt = s_showClock + hrGap(now);
+            Serial.printf("[show] headroom: cast %u, next in %lu s\n", (unsigned)who, (unsigned long)((s_hrNextAt - s_showClock) / 1000));
+            advanceTo(s_idx + 1, now);
+        }
         if (s_showClock - s_segStart >= s_run[s_idx].ms) {
             if (s_sleepSignoff && s_run[s_idx].kind == Seg::SIGNOFF) { s_sleepDue = true; s_sleepSignoff = false; s_sleepAt = 0; ShowMem::setSleepMin(0); }
-            if (s_idx + 1 >= s_runN) { endEpisode(); s_loop++; s_heldBreaks = 0; build(eng, now); advanceTo(0, now); }
+            if (s_idx + 1 >= s_runN) { if (!s_swOn) endEpisode(); s_loop++; s_heldBreaks = 0; build(eng, now); advanceTo(0, now); }
             else advanceTo(s_idx + 1, now);
         }
         // The sleep timer ran out: the show signs off, and then the board
@@ -3809,6 +3937,10 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::INVEST:   segInvest(t, eng, vnow, segT); break;
         case Seg::LETTERS:  segLetters(t, eng, vnow, segT); break;
         case Seg::WIRE:     segWire(t, eng, vnow, segT); break;
+        case Seg::SW_CARD:  segSwCard(t, eng, vnow, segT); break;
+        case Seg::SW_BUMP:  segSwBump(t, eng, vnow, segT, it.arg); break;
+        case Seg::SW_BIT:   segSwBit(t, eng, vnow, segT, it.arg); break;
+        case Seg::HEADROOM: segHeadroom(t, eng, vnow, segT, it.arg); break;
     }
     if (s_rare == RA_1957) { s_greyX0 = 0; s_greyX1 = W; }        // the lost episode is in black and white
     const int dy = tape(t, now, segT0, decking);
@@ -3868,7 +4000,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     if (s_sleepAt && now + 60000u > s_sleepAt) { char sl[12]; snprintf(sl, sizeof sl, "SLEEP %lu", (unsigned long)((s_sleepAt > now ? s_sleepAt - now : 0) / 1000)); txtNow(t, 9, H - STRIP_H - 8 * (TS + 1) - 5, sl, C_BLACK, TS + 1); txtNow(t, 8, H - STRIP_H - 8 * (TS + 1) - 6, sl, C_GRN, TS + 1); }
     if (s_remote && now - s_remoteAt > 15000) s_remote = false;
     if (s_remote) drawRemote(t);
-    else if (it.kind == Seg::REMOTEHOW && segT0 >= 4500 && segT0 < 12500) remoteHowOverlay(t, now, segT0 - 4500);
+    else if (it.kind == Seg::REMOTEHOW && segT0 >= 4500 && segT0 < 14500) remoteHowOverlay(t, now, segT0 - 4500);
     // April Fools: the whole show upside down, and nobody mentions it.
     if (s_hol == HO_FOOLS && s_fb && !s_remote) {
         if (s_pull) s_pull();
@@ -3948,6 +4080,11 @@ void uiSignalMovie(uint32_t now) {
 }
 void uiSignalSkip(uint32_t now) {
     if (s_movieMode) { s_movieMode = false; while (s_idx + 1 < s_runN && isMovieNight(s_run[s_idx + 1].kind)) s_idx++; }   // NEXT ends movie mode: on to the news
+    else if (s_swOn && s_runN && !isMovieNight(s_run[s_idx].kind)) {   // NEXT ends [sw]: back to the news (an hour of it, at 3 AM)
+        if (slotNow() == SL_OFFAIR) s_swSkipUntil = s_showClock + 3600000u;
+        s_swUntil = 0; s_swOn = false; s_fresh = true; s_chUntil = now + 1200;
+        return;
+    }
     if (s_idx + 1 < s_runN) advanceTo(s_idx + 1, now);
     else s_fresh = true;
     s_chUntil = now + 1200;
@@ -3958,6 +4095,7 @@ bool uiSignalTakeSnooze(uint8_t* mac) {
 }
 bool uiSignalTap(int x, int y, uint32_t now) {
     flipTap(x, y);
+    if (!s_remote && s_runN && s_run[s_idx].kind == Seg::HEADROOM) { uiSignalSkip(now); return true; }   // a tap: back to the show
     if (!s_remote && s_knowW && x >= s_knowX && x < s_knowX + s_knowW && y >= s_knowY && y < s_knowY + s_knowH) {
         // YAH, I KNOW: snoozed (main.cpp), and on with the show.
         s_knowPending = true; s_knowW = 0;
@@ -3970,6 +4108,10 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         if (r) s_remote = false;
         if (r == 2) uiSignalSkip(now);
         if (r == 3) uiSignalMovie(now);
+        if (r == 4) {   // the hidden [sw]: on for twenty minutes, or off again (as NEXT)
+            if (s_swOn) uiSignalSkip(now);
+            else { s_swUntil = s_showClock + SW_TAKE_NOCLOCK; s_swSkipUntil = 0; s_movieMode = false; s_fresh = true; s_chUntil = now + 1200; }
+        }
         return true;
     }
     if (s_tvW && x >= s_tvX && x < s_tvX + s_tvW && y >= s_tvY && y < s_tvY + s_tvH) { s_remote = true; s_remoteAt = now; return true; }
@@ -3983,6 +4125,8 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     return false;
 }
 void uiSignalOpenRemote(uint32_t now) { s_remote = true; s_remoteAt = now; }
+void uiSignalSetIntroOk(bool ok) { s_introOk = ok; }
+bool uiSignalTakeIntro() { const bool w = s_introWant; s_introWant = false; return w; }
 bool uiSignalRemoteUp() { return s_remote; }
 uint8_t uiSignalRemoteKeys(int16_t* xs, int16_t* ys, int16_t* ws, int16_t* hs, uint8_t cap) {
     uint8_t n = 0;

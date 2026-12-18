@@ -72,6 +72,7 @@ EM_JS(void, squachsim_nvs_write, (const char* key, const char* val), {
 void setup();
 void loop();
 void simResizeFrame(int w, int h);
+void simRefitIntro();
 extern TFT_eSPI tft;
 extern AppState state;
 extern uint8_t  screenRotation;
@@ -200,6 +201,16 @@ EMSCRIPTEN_KEEPALIVE void sw_step_ms(int ms) {
 
 // Converts the sprite's RGB565 to RGBA and returns the buffer address.
 // Sized on every call because a rotation changes the geometry.
+// The boot intro again, for filming: 1 the full cut, 2 the short, 3 the
+// short as the show would play it (no STARTING bar). Draft, for the Max
+// Headroom interruption lab.
+extern volatile uint8_t g_consoleIntro;
+extern "C++" { namespace UpdScreen { void setShowCut(bool on); } }
+EMSCRIPTEN_KEEPALIVE void sw_intro(int f) { UpdScreen::setShowCut(f == 3); g_consoleIntro = (uint8_t)(f == 3 ? 2 : f); }
+// The show's Max Headroom interruption, for testing: this cast (0 VOID ... 4
+// the painted Squachy, -1 any), every `every` seconds of show, starting now.
+extern "C++" { extern int g_simHrCast, g_simHrEvery; }
+EMSCRIPTEN_KEEPALIVE void sw_hr(int cast, int every) { g_simHrCast = cast; g_simHrEvery = every; simEnterSignal(); }
 EMSCRIPTEN_KEEPALIVE uint8_t* sw_frame() {
     const int w = tft.width(), h = tft.height();
     const size_t need = (size_t)w * h * 4;
@@ -348,6 +359,7 @@ EMSCRIPTEN_KEEPALIVE void sw_resize(int w, int h) {
     tft.setRotation(screenRotation);
     simResizeFrame(tft.width(), tft.height());
     FramePush::invalidate();
+    simRefitIntro();   // a boot intro still running starts again at the new size
 }
 
 // A line from the host, said once in his bubble: the phone app's status and

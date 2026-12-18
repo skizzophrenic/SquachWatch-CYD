@@ -863,6 +863,7 @@ const Scene* s_rec = nullptr;
 int s_recN = 0;
 uint32_t s_recTotal = 0, s_recHome = 0;
 bool s_bootOn = false;
+bool s_showCut = false;   // the show's cut: no STARTING bar
 char s_bootLine[64] = "", s_ver[16] = "";
 const char* s_signoff = SIGNOFF[0];
 const char* s_quip = QUIPS[0];
@@ -990,7 +991,8 @@ void bootFrame(uint32_t ms) {
     // the strip's layout: the title on the left, the version, steps and status stacked right
     const int pad = (int)lroundf(4 * k);
     const int rightH = 8 * big + pad + 8 * big;
-    const int lowerH = (int)(2 * k) + pad + max(s_mdBot - s_mdTop, rightH) + pad, ly = H - lowerH;
+    // the show's cut has no strip: its room goes to him, so the face punch-in fills the screen
+    const int lowerH = s_showCut ? (int)lroundf(4 * k) : (int)(2 * k) + pad + max(s_mdBot - s_mdTop, rightH) + pad, ly = H - lowerH;
     const int titleY = ly + (int)(2 * k) + pad - s_mdTop, row1 = ly + (int)(2 * k) + pad, row2 = row1 + 8 * big + pad;
     const int step = min(5, (int)(prog * 6));
 
@@ -1047,8 +1049,9 @@ void bootFrame(uint32_t ms) {
         dashDir = right ? 1 : -1; dashX0 = (int)lroundf(x - 65); dashTop = (int)lroundf(foot - 110 - hop);
     } else if (sc.k == SK::CARD && sc.act == Act::PUNCH && at >= 50) {
         const Pic& P = PICS[UpdArt::CHEER0];
-        const float faceTop = P.fy - 48, faceBot = P.mx >= 0 ? P.my + P.mh + 14 : P.fy + 52;
-        const float S = (ly - areaTop) * 1.05f / (faceBot - faceTop);
+        // the boot crops in on his face; the show's cut keeps his whole head, hair to chin
+        const float faceTop = s_showCut ? 0.0f : P.fy - 48, faceBot = P.mx >= 0 ? P.my + P.mh + 14 : P.fy + 52;
+        const float S = (ly - areaTop) * (s_showCut ? 0.94f : 1.05f) / (faceBot - faceTop);
         const int shake = at < 260 ? (int)lround((rnd(ms / 30) - 0.5) * 8 * k) : 0;
         hx = (int)lroundf(W / 2.0f - P.fx * S) + shake;
         hy = (int)lroundf(areaTop + (ly - areaTop) / 2.0f - (faceTop + faceBot) / 2 * S) + shake / 2;
@@ -1162,7 +1165,7 @@ void bootFrame(uint32_t ms) {
                 osd = strip = true;
                 break;
         }
-        if (strip) {   // the strip along the bottom
+        if (strip && !s_showCut) {   // the strip along the bottom (not in the show's cut)
             fill(0, ly, W, lowerH, BLACK); fill(0, ly, W, (int)(2 * k), VPINK);
             word(8 * k, titleY, "SQUACHWATCH", false, 1.0f, VPINK);
             textR(W - (int)(8 * k), row1, s_ver, GREY, big);
@@ -1207,6 +1210,7 @@ void stutter(const char* s, char* out, size_t cap) {
 
 }  // namespace
 
+void setShowCut(bool on) { s_showCut = on; }
 bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* version) {
     if (!bindHeads()) return false;
     s_tft = &tft;
