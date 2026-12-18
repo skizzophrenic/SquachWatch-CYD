@@ -173,6 +173,17 @@ void star5(TFT_eSPI& t, int cx, int cy, int r, uint16_t c) {
     for (int i = 0; i < 10; i++) { const float a = -1.5708f + i * 0.6283f, rr = (i & 1) ? r * 0.42f : r; px[i] = cx + (int)(cosf(a) * rr); py[i] = cy + (int)(sinf(a) * rr); }
     for (int i = 0; i < 10; i++) t.fillTriangle(cx, cy, px[i], py[i], px[(i + 1) % 10], py[(i + 1) % 10], c);
 }
+// A line laid along a slope, a letter at a time: each one sits on a baseline
+// that climbs with the star's streak. Mixed case in, so the script face's
+// lower-case letters survive being drawn one by one.
+void ftSlope(TFT_eSPI& t, int cx, int cy, const char* s, float slope, uint8_t code, uint16_t c, uint16_t o, uint16_t drop) {
+    int x = cx - sfW(s, code) / 2; char one[2] = { 0, 0 };
+    for (const char* p = s; *p; p++) {
+        one[0] = *p; const int aw = sfW(one, code);
+        if (*p != ' ') ftPop(t, x, cy + (int)((x + aw / 2 - cx) * slope), one, c, o, drop, code);
+        x += aw;
+    }
+}
 void knowBumper(TFT_eSPI& t, uint32_t now, uint32_t e) {
     const int BH = H - STRIP_H;
     for (int y = 0; y < BH; y++) t.drawFastHLine(0, y, W, mix565(rgb(2, 4, 26), rgb(20, 8, 60), y / (float)BH));
@@ -196,12 +207,16 @@ void knowBumper(TFT_eSPI& t, uint32_t now, uint32_t e) {
     int sx, sy; at(head, sx, sy);
     const int sr = (int)(SY(10) * (1 + 0.15f * sinf(now / 120.0f)));
     star5(t, sx, sy, sr + 2, rgb(255, 200, 60)); star5(t, sx, sy, sr, C_WHITE);
-    // the words write on under the star's arc
+    // the words write on under the star's arc, tilted the way it flies: the
+    // path's slope where it crosses the middle of the screen (u = 0.62)
     const float k1 = prog(e, 800, 1300), k2 = prog(e, 1150, 1650);
-    const int ty = (int)(BH * 0.40f);
+    const float slope = -(0.62f * BH + cosf(0.62f * 3.1416f) * 3.1416f * 0.08f * BH) / (0.86f * W);
+    uint8_t code = sf(F_SCRIPT, 34);
+    while (((code - 16) & 7) > 0 && sfW("You Know", code) > W - SX(40)) code--;
+    const int ty = (int)(BH * 0.36f), gap = sfCap(code) + SY(12);
     const uint16_t night = rgb(14, 6, 50);
-    if (k1 > 0) bigC(t, F_SCRIPT, W / 2, ty, "THE MORE", W - SX(30), 24, mix565(night, C_WHITE, k1), night, mix565(night, rgb(60, 140, 255), k1), 1);
-    if (k2 > 0) bigC(t, F_SCRIPT, W / 2, ty + SY(30), "YOU KNOW", W - SX(30), 24, mix565(night, C_WHITE, k2), night, mix565(night, rgb(170, 90, 255), k2), 1);
+    if (k1 > 0) ftSlope(t, W / 2 - SX(14), ty, "The More", slope, code, mix565(night, C_WHITE, k1), night, mix565(night, rgb(60, 140, 255), k1));
+    if (k2 > 0) ftSlope(t, W / 2 + SX(14), ty + gap, "You Know", slope, code, mix565(night, C_WHITE, k2), night, mix565(night, rgb(170, 90, 255), k2));
     // twinkles once it's all said
     if (e > 2100) for (int i = 0; i < 5; i++) {
         const uint32_t hsh = hash32(i * 131u + (e / 260) * 17u);
@@ -209,6 +224,9 @@ void knowBumper(TFT_eSPI& t, uint32_t now, uint32_t e) {
     }
 }
 void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+#if defined(SQW_AD_LAB)
+    if (getenv("SQUACHSIM_KNOWEND")) segT += 14000;   // the emulator: straight to the sign-off
+#endif
     if (segT >= 14000) {   // the sign-off takes the whole screen
         knowBumper(t, now, segT - 14000);
         strip(t, eng, now, "LEARN", "# KNOW YOUR SIGNALS  # TAP INFO ON ANY ALERT FOR MORE  ", C_CYAN);

@@ -462,7 +462,10 @@ void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         if (s >= 0 && s <= 2) snprintf(line, sizeof line, RIP[deckPick(4, 166, (uint8_t)s)], title, (unsigned long)(mins ? mins : 1));
     } else if (s >= 0 && s <= 2) {
         static const char* const NONE[] = { "NOBODY LEFT TONIGHT. EVERYONE'S STILL HERE. THAT'S WORSE.", "NO GOODBYES TONIGHT. THE ROUTER SENDS ITS REGARDS.", "NOTHING HAS LEFT. NOTHING EVER LEAVES. I'M SURE IT'S FINE." };
-        plainC(t, F_SCRIPT, (px + boxL()) / 2, py + ph / 2 - SY(10), "Everyone's still here", boxL() - px - SX(8), TS > 1 ? 20 : 16, C_MUTE);
+        // two lines, so the script face can be big enough to read beside the candle
+        const int cap = TS > 1 ? 24 : 20, lh = sfLine(sf(F_SCRIPT, cap)), mcx = (px + boxL()) / 2, mw = boxL() - px - SX(8);
+        plainC(t, F_SCRIPT, mcx, py + ph / 2 - lh, "Everyone's", mw, cap, C_MUTE);
+        plainC(t, F_SCRIPT, mcx, py + ph / 2, "still here", mw, cap, C_MUTE);
         snprintf(line, sizeof line, "%s", NONE[deckPick(3, 167, (uint8_t)s)]);
     }
     if (s == 3 && !tossLine(ST_ELDER, line, sizeof line)) line[0] = 0;
@@ -705,10 +708,13 @@ void segLetters(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     bar(t, px + 3, yy + 3, pw, ph, rgb(40, 10, 30));
     bar(t, px, yy, pw, ph, rgb(250, 244, 228));
     for (int y = yy + SY(22); y < yy + ph - 4; y += SY(14)) t.drawFastHLine(px + 6, y, pw - 12, rgb(200, 210, 236));
-    ft(t, px + SX(10), yy + SY(8), "Dear Desk,", rgb(40, 40, 110), sfPx(F_SCRIPT, TS > 1 ? 18 : 13));
-    const int qh = textBlock(t, F_SCRIPT, px + pw / 2, yy + SY(28), L.q, pw - SX(24), TS > 1 ? 16 : 13, rgb(40, 40, 110), 3);
-    const int sy = yy + SY(28) + qh + SY(7);
-    lblR(t, px + pw - SX(8), sy < yy + ph - SY(8) ? sy : yy + ph - SY(8), "- A BUILDER, SOMEWHERE", rgb(90, 90, 120), pw - SX(16), 9);
+    ft(t, px + SX(10), yy + SY(8), "Dear Desk,", rgb(40, 40, 110), sfPx(F_SCRIPT, TS > 1 ? 24 : 17));
+    // textBlock counts lines; the signature goes under the last one, or not at all
+    const int qcap = TS > 1 ? 20 : 17, qy = yy + SY(28);
+    const int qn = textBlock(t, F_SCRIPT, px + pw / 2, qy, L.q, pw - SX(16), qcap, rgb(40, 40, 110), 3);
+    const uint8_t qc = sf(F_SCRIPT, qcap);
+    const int sy = qy + (qn - 1) * sfLine(qc) + sfCap(qc) + SY(9);
+    if (sy <= yy + ph - SY(7)) lblR(t, px + pw - SX(8), sy, "- A BUILDER, SOMEWHERE", rgb(90, 90, 120), pw - SX(16), 9);
     const int s = talkSlot(segT); char line[110] = "";
     static const char* const READ[] = { "OOH, A LETTER! LET'S SEE!", "MAIL! I LOVE MAIL! EVEN THIS MAIL!", "A VIEWER WRITES! HI, VIEWER!" };
     if (s == 0) snprintf(line, sizeof line, "%s", READ[deckPick(3, 179, 0)]);

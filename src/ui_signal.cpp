@@ -1967,6 +1967,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
             case Seg::TRAILER: ms = TRAILER_MS; break; case Seg::CLIFFIE: ms = CLIFFIE_MS; break;
             case Seg::PANEL: ms = PANEL_MS; break; case Seg::DESK: ms = 12800; break; case Seg::GUEST: ms = 13300; break; case Seg::BREAKING: ms = BREAK_MS; break;
             case Seg::WIRE: ms = WIRE_MS; break;
+            case Seg::KNOW: ms = 17000; break;   // the full run, sign-off and all
             default: if ((Seg)s_soloKind >= Seg::TRAFFIC && (Seg)s_soloKind <= Seg::LETTERS) ms = STAFF_MS; break;
         }
         if ((Seg)s_soloKind == Seg::BACKROW || (Seg)s_soloKind == Seg::CREATURE) {
@@ -3146,7 +3147,7 @@ void adSpot(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
         const uint32_t n3 = (e - 5400) / 350;
         for (uint32_t i = 0; i < 3 && i < n3; i++) note(t, rcx - SX(30) + (int)i * SX(24), SY(146) - (int)i * SY(6), i == 0 ? C_PINK : i == 1 ? C_CYAN : C_YEL);
         if (n3 >= 3) { const float s = (now % 600) / 600.0f; starburst(t, rcx + SX(50), SY(146), (int)(SY(6) + s * SY(10)), 4, C_WHITE, s); }
-        if (n3 >= 4) textBlock(t, F_SCRIPT, rcx, SY(158), ad.c, rw, 14, C_WHITE, 2);
+        if (n3 >= 4) textBlock(t, F_SCRIPT, rcx, SY(158), ad.c, rw, 17, C_WHITE, 2);
         bar(t, 0, H - SY(16), W, SY(16), C_INK); plainC(t, F_NEWS, W / 2, H - SY(13), ad.legal, W - 8, 9, C_MUTE);
         return;
     }
@@ -3437,7 +3438,7 @@ void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
             t.fillTriangle(ex, top, ex + ew - 1, top, ex + ew / 2, top + eh / 2, mix565(paper, edge, 0.25f));
             t.drawLine(ex, top, ex + ew / 2, top + eh / 2, edge); t.drawLine(ex + ew - 1, top, ex + ew / 2, top + eh / 2, edge);
             t.fillCircle(ex + ew / 2, top + eh / 2, SY(6), rgb(190, 30, 40));
-            plainC(t, F_SCRIPT, ex + ew / 2, top + eh * 64 / 100, "No Mail Tonight", ew - SX(12), 14, rgb(140, 30, 50));
+            plainC(t, F_SCRIPT, ex + ew / 2, top + eh * 64 / 100, "No Mail Tonight", ew - SX(12), 17, rgb(140, 30, 50));
         } else {
             // the letter, out of the envelope and up
             const int lx = ex + SX(8), lw = ew - SX(16), lh = eh - SY(4), ly = top - SY(8);
