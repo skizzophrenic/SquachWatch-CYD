@@ -725,6 +725,27 @@ const char* testVersionDecision(const char* version) {
     return out;
 }
 
+void peekReset() {
+    lock();
+    s_tagMatch  = 0;
+    s_verTaking = false;
+    s_verFound  = false;
+    s_imgVer[0] = 0;
+    unlock();
+}
+bool peekFeed(const uint8_t* data, size_t len) {
+    lock();
+    scanVersion(data, len);
+    const bool found = s_verFound;
+    unlock();
+    return found;
+}
+Fail peekVerdict() {
+    if (!s_verFound) return Fail::TOO_OLD;   // no marker: v1.19.0 or older, which finish() refuses too
+    return verNewer(runningVersion(), s_imgVer) ? Fail::TOO_OLD : Fail::NONE;
+}
+const char* peekVersion() { return s_verFound ? s_imgVer : ""; }
+
 void abort() {
     lock();
     closeLocked();
