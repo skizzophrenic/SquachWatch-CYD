@@ -193,13 +193,15 @@ DIO. Leave DIO3 open for a crystal module.
 the EU Meshtastic spot, then the sniffer's existing profiles take over. Those
 profiles are sub-GHz. The chip can tune 150–960 MHz, 1900–2200 MHz and
 2400–2500 MHz, and a hop across 30 MHz recalibrates the image the same way the
-SX1262 path does; this step does not add 2.4 GHz or S-band profiles. Transmit
-power is clamped to −9…+22 dBm on sub-GHz and to +12 dBm above 1.5 GHz, which
-is as far as that PA goes. Low-data-rate optimisation follows the profile flag.
-CAD uses RadioLib's datasheet detection peaks rather than the SX1262's `sf+16`
-tweak, because the two thresholds are not the same register. Frequency error
-on a received frame stays 0: RadioLib 7.7.1 does not expose that reading for
-this chip.
+SX1262 path does. 2.4 GHz LoRa and FLRC are a separate opt-in on top of this
+driver, documented in [LR2021 2.4 GHz and FLRC](LR2021_24GHZ_FLRC.md).
+`env:lr2021` builds them in. S-band profiles are still not in this tree.
+Transmit power is clamped to −9…+22 dBm on sub-GHz and to +12 dBm above 1.5 GHz,
+which is as far as that PA goes. Low-data-rate optimisation follows the profile
+flag. CAD uses RadioLib's datasheet detection peaks rather than the SX1262's
+`sf+16` tweak, because the two thresholds are not the same register. Frequency
+error on a received frame stays 0: RadioLib 7.7.1 does not expose that reading
+for this chip.
 
 **Two LR2021s.** `env:lr2021-dual` is `env:lr2021` plus `-DLORA_DUAL_LR2021=1`.
 It is the same kind of compile and bring-up target: not a board on the

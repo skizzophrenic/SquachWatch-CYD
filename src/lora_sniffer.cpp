@@ -21,6 +21,9 @@
 #include "lora_dual.h"
 #endif
 #include "lora_profiles.h"
+#if defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC)
+#include "lora_lr2021_profiles.h"
+#endif
 #include "lora_classify.h"
 #include "lora_meshcore.h"
 #include "lora_nodes.h"
@@ -535,6 +538,39 @@ void task(void*) {
         // The hop in one turn on the bus: see LoraRadio::busHold().
         LoraRadio::busHold();
         const bool tuned = LoraRadio::apply(p);
+        // FLRC has no CAD. One short receive is the activity check: a burst
+        // is a millisecond or two, so thirty milliseconds either catches it
+        // or it was not on this dwell. LoRa, including 2.4 GHz LoRa, stays
+        // on the CAD below.
+        if (tuned && LoraRadio::detectByRx()) {
+            const bool rx = LoraRadio::startReceiveFor(30);
+            LoraRadio::busRelease();
+            s_stats.cadRounds++;
+            if (!rx) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+            listening = true;
+            s_listenStart = millis();
+            if (!LoraRadio::waitIrq(40)) { LoraRadio::standby(); listening = false; continue; }
+            LoraRadio::busHold();
+            const uint16_t hf = LoraRadio::irq();
+            if (!(hf & LoraRadio::IRQ_RX_DONE)) {
+                LoraRadio::clearIrq(hf);
+                LoraRadio::busRelease();
+                listening = false;
+                continue;
+            }
+            s_stats.cadHits++;
+            LoraRadio::busRelease();
+            const bool got = handleIrq(idx);
+            if (!got || s_noLinger) { LoraRadio::standby(); listening = false; continue; }
+            LoraRadio::startReceiveFor(200);
+            const uint32_t l0 = millis();
+            while (millis() - l0 < 200 && s_mode == Mode::SURVEY) {
+                if (LoraRadio::waitIrq(50)) handleIrq(idx);
+            }
+            LoraRadio::standby();
+            listening = false;
+            continue;
+        }
         const bool cadOn = tuned && LoraRadio::startCad(cadSymbols(p), true, maxFrameMs(p), cadPeak(p));
         LoraRadio::busRelease();
         if (!tuned) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
@@ -1113,7 +1149,11 @@ bool begin() {
     }
     uint64_t mask = 0;
     for (uint8_t i = 0; i < profileCount() && i < 64; i++)
-        if (!(profile(i).flags & PF_433)) mask |= 1ull << i;
+        // 2.4 GHz and FLRC stay out of the default walk. A CAD round is sized
+        // to fit inside a LongFast preamble; those rows are a different band
+        // and, for FLRC, a timed listen instead of a CAD. LORA 24 adds them.
+        // LORA FOCUS parks on one without the walk.
+        if (!(profile(i).flags & PF_433) && !(profile(i).flags & PF_HF)) mask |= 1ull << i;
     s_survey = mask;
     s_focus = Settings::loraFocus() < profileCount() ? Settings::loraFocus() : defaultProfile();
     s_mode = (Mode)Settings::loraMode();
@@ -2857,11 +2897,55 @@ bool console(const char* line) {
                       (unsigned long)s_stats.airtimeMs, (int)s_stats.noiseDbm);
         return true;
     }
+#if defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC)
+    if (strcasecmp(a, "24") == 0 || strcasecmp(a, "HF") == 0) {
+        uint8_t n = 0;
+        for (uint8_t i = 0; i < profileCount() && i < 64; i++) {
+            if (profile(i).flags & PF_HF) { s_survey |= 1ull << i; n++; }
+        }
+        Serial.printf("[lora] survey includes %u 2.4 GHz / FLRC profiles (LORA FOCUS <n> parks on one)\n", (unsigned)n);
+        return true;
+    }
+#endif
+#if defined(LORA_LR2021_FLRC)
+    if (strncasecmp(a, "ELRS", 4) == 0 && (a[4] == '\0' || a[4] == ' ')) {
+        const char* v = a + 4;
+        while (*v == ' ') v++;
+        if (!*v) {
+            Serial.printf("[lora] ELRS sync %08lx%s\n", (unsigned long)Lr2021Hf::elrsSyncNow(),
+                          Lr2021Hf::elrsUidSet() ? " from UID" : " (RadioLib default, no UID)");
+            return true;
+        }
+        if (strcasecmp(v, "OFF") == 0) {
+            Lr2021Hf::clearElrsUid();
+            Serial.println("[lora] ELRS UID cleared; refocus the FLRC row to program the default sync");
+            return true;
+        }
+        if (!Lr2021Hf::setElrsUidHex(v)) {
+            Serial.println("[lora] LORA ELRS <12 hex digits> | OFF");
+            return true;
+        }
+        Serial.printf("[lora] ELRS sync %08lx; refocus the FLRC row so the radio takes it\n",
+                      (unsigned long)Lr2021Hf::elrsSyncNow());
+        return true;
+    }
+#endif
     if (strcasecmp(a, "LIST") == 0) {
         for (uint8_t i = 0; i < profileCount(); i++) {
             const Profile& p = profile(i);
             char mhz[12], bw[8];
             formatMHz(p.freqHz, mhz, sizeof mhz); formatBw(p.bwKhz10, bw, sizeof bw);
+#if defined(LORA_LR2021_FLRC) || defined(LORA_LR2021_24GHZ)
+            Lr2021Hf::Plan hp;
+            if ((p.flags & PF_HF) && p.sf == 0 && Lr2021Hf::planFor(p, hp)) {
+                Serial.printf("[lora] %2u %c %-14s %s FLRC %u kb/s cr %u pre %ub sync %08lx%s  %u\n",
+                              (unsigned)i, (s_survey & (1ull << i)) ? '*' : ' ', p.name, mhz,
+                              (unsigned)hp.bitrateKbps, (unsigned)hp.flrcCr, (unsigned)hp.preamble,
+                              (unsigned long)hp.flrcSync, hp.syncFromUid ? " uid" : "",
+                              (unsigned)s_stats.byProfile[i < 64 ? i : 0]);
+                continue;
+            }
+#endif
             Serial.printf("[lora] %2u %c %-14s %s SF%-2u %s sync %02x pre %u%s%s  %u\n", (unsigned)i,
                           (s_survey & (1ull << i)) ? '*' : ' ', p.name, mhz, (unsigned)p.sf, bw,
                           (unsigned)p.sync, (unsigned)p.preamble,

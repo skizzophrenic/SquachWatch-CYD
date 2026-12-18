@@ -182,6 +182,9 @@ extern spi_device_handle_t dmaHAL;   // TFT_eSPI's device for the panel's DMA pu
 #define LORA_PIN_IRQ LORA_PIN_DIO1
 #endif
 #include <RadioLib.h>
+#if defined(LORA_LR2021) && (defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC))
+#include "lora_lr2021_modem.h"
+#endif
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <string.h>
@@ -307,7 +310,8 @@ public:
 
 // One modem's pins and the settings the last apply() wrote. A single-radio
 // build has slot 0 only, and every public call leaves s_cur there. Dual
-// builds switch s_cur for the length of one call and put it back.
+// builds switch s_cur for the length of one call and put it back. FLRC state
+// is per slot, so one LR2021 can be in FLRC while the other stays in LoRa.
 struct Slot {
     RadioChip*         radio = nullptr;
     SemaphoreHandle_t  irqSem = nullptr;
@@ -328,6 +332,13 @@ struct Slot {
     bool               claimSpi = false;
     bool               prepared = false;
     const char*        tag = "A";
+#if defined(LORA_LR2021) && (defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC))
+    uint8_t            air = 0;     // 0 until the first apply; 2 while this radio is FLRC
+#endif
+#if defined(LORA_LR2021) && defined(LORA_LR2021_FLRC)
+    Lr2021Hf::Plan     flrc{};
+    bool               flrcOk = false;
+#endif
 };
 
 #if defined(LORA_DUAL_LR2021)
@@ -688,8 +699,47 @@ void busHold()    {}
 void busRelease() {}
 #endif
 
+static void remember(const Lora::Profile& p) {
+    cur().implicit    = (p.flags & Lora::PF_IMPLICIT) != 0;
+    cur().implicitLen = p.implicitLen;
+    cur().preamble    = p.preamble;
+    cur().sf = p.sf; cur().bw10 = p.bwKhz10; cur().sync = p.sync; cur().pflags = p.flags; cur().freqHz = p.freqHz;
+}
+
 bool apply(const Lora::Profile& p) {
     if (!cur().radio || !cur().up.ok) return false;
+#if defined(LORA_LR2021) && (defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC))
+    const float tcxo = cur().up.tcxoDeci ? (cur().up.tcxoDeci / 10.0f) : 0.0f;
+    Lr2021Hf::Plan hp;
+    const bool hf = Lr2021Hf::planFor(p, hp);
+    if (hf && (hp.air == Lr2021Hf::Air::FLRC || hp.air == Lr2021Hf::Air::ELRS_FLRC)) {
+        const int16_t st = Lr2021Hf::applyFlrc(*cur().radio, p, tcxo, cur().air == 2);
+        if (st) { cur().up.err = st; return false; }
+        cur().air = 2;
+#if defined(LORA_LR2021_FLRC)
+        cur().flrc = hp;
+        cur().flrcOk = true;
+#endif
+        cur().calHz = p.freqHz;
+        remember(p);
+        return true;
+    }
+    if (cur().air == 2) {
+        // Back to LoRa. begin() is what RadioLib uses to leave FLRC: setModem
+        // does not know FLRC, and the LoRa setters refuse the wrong packet type.
+        // It resets the die. The setters below replace the defaults it writes.
+        // Only this slot is reset, so a second LR2021 stays where it was.
+        const int16_t st = cur().radio->begin(p.freqHz / 1000000.0f, p.bwKhz10 / 10.0f,
+                                              p.sf, p.cr ? p.cr : 5, p.sync, 10,
+                                              p.preamble ? p.preamble : 8, tcxo);
+        if (st) { cur().up.err = st; return false; }
+        cur().air = 1;
+#if defined(LORA_LR2021_FLRC)
+        cur().flrcOk = false;
+#endif
+        cur().calHz = p.freqHz;
+    }
+#endif
     cur().radio->standby();
     // Image calibration is per band (the chip's own table: 902-928 is one
     // calibration, 863-870 another), so a hop inside one needs none; run it
@@ -719,10 +769,24 @@ bool apply(const Lora::Profile& p) {
     else                         st = cur().radio->autoLDRO();
 #endif
     if (st) { cur().up.err = st; return false; }
-    cur().implicit    = (p.flags & Lora::PF_IMPLICIT) != 0;
-    cur().implicitLen = p.implicitLen;
-    cur().preamble    = p.preamble;
-    cur().sf = p.sf; cur().bw10 = p.bwKhz10; cur().sync = p.sync; cur().pflags = p.flags; cur().freqHz = p.freqHz;
+#if defined(LORA_LR2021) && defined(LORA_LR2021_24GHZ)
+    // ExpressLRS LoRa is the long interleaver. The call above programmed the
+    // ordinary rate; this one replaces it. 406.25 kHz does not fit in the
+    // 100 Hz profile field (406.3 does, and both select the same register),
+    // so the exact width is written again when the two differ.
+    if (hf && hp.longInterleave) {
+        st = cur().radio->setCodingRate(p.cr, true);
+        if (st) { cur().up.err = st; return false; }
+    }
+    if (hf && hp.bwHz && hp.bwHz != (uint32_t)p.bwKhz10 * 100u) {
+        st = cur().radio->setBandwidth(hp.bwHz / 1000.0f);
+        if (st) { cur().up.err = st; return false; }
+    }
+#elif defined(LORA_LR2021) && defined(LORA_LR2021_FLRC)
+    (void)hf;
+    (void)hp;
+#endif
+    remember(p);
     return true;
 }
 
@@ -787,6 +851,14 @@ bool startCad(uint8_t symbols, bool gotoRx, uint32_t rxMs, uint8_t detPeak) {
     return st == RADIOLIB_ERR_NONE;
 }
 
+bool detectByRx() {
+#if defined(LORA_LR2021) && defined(LORA_LR2021_FLRC)
+    return cur().air == 2;
+#else
+    return false;
+#endif
+}
+
 void standby() { if (cur().radio && cur().up.ok) cur().radio->standby(); }
 
 uint16_t irq() {
@@ -827,7 +899,11 @@ bool readPacket(Lora::Packet& pk) {
     if (st != RADIOLIB_ERR_NONE && st != RADIOLIB_ERR_CRC_MISMATCH) { cur().up.err = st; return false; }
     pk.len   = (uint8_t)len;
     pk.rssi  = (int16_t)lroundf(cur().radio->getRSSI());
+#if defined(LORA_LR2021) && defined(LORA_LR2021_FLRC)
+    pk.snr4  = (cur().air == 2) ? 0 : (int8_t)lroundf(cur().radio->getSNR() * 4.0f);
+#else
     pk.snr4  = (int8_t)lroundf(cur().radio->getSNR() * 4.0f);
+#endif
 #if defined(LORA_LR2021)
     // RadioLib 7.7.1 does not read the LR2021 frequency-error register.
     pk.ferrHz = 0;
@@ -837,6 +913,23 @@ bool readPacket(Lora::Packet& pk) {
     pk.freqHz = cur().freqHz; pk.bwKhz10 = cur().bw10; pk.sf = cur().sf; pk.sync = cur().sync; pk.pflags = cur().pflags;
     pk.flags = 0;
     pk.cr = 0;
+#if defined(LORA_LR2021) && defined(LORA_LR2021_FLRC)
+    if (cur().air == 2) {
+        // No LoRa header on FLRC. The CRC flag is the one the IRQ just raised;
+        // readData has already kept the payload. Time on air is the plan
+        // apply() stored on this slot, which is the row it is tuned to.
+        if (cur().implicit) pk.flags |= Lora::PK_IMPLICIT;
+        if (cur().pflags & Lora::PF_CRC) pk.flags |= Lora::PK_CRC_PRESENT;
+        if (flags & IRQ_CRC_ERR) pk.flags |= Lora::PK_CRC_ERR;
+        else if (pk.flags & Lora::PK_CRC_PRESENT) pk.flags |= Lora::PK_CRC_OK;
+        pk.toaUs = 0;
+        if (cur().flrcOk) {
+            pk.toaUs = Lr2021Hf::flrcTimeOnAirUs(cur().flrc.bitrateKbps, cur().flrc.flrcCr, cur().flrc.preamble,
+                                                4, pk.len, cur().flrc.crcBytes, cur().flrc.variable);
+        }
+        return true;
+    }
+#endif
     if (cur().implicit) {
         pk.flags |= Lora::PK_IMPLICIT;
     } else {

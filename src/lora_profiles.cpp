@@ -2,6 +2,9 @@
 // docs/LORA.md section 4 for where each number comes from.
 #include "lora_profiles.h"
 #include "lora_crypto.h"
+#if defined(LORA_LR2021) && (defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC))
+#include "lora_lr2021_profiles.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -179,10 +182,22 @@ uint8_t     region()     { return s_region; }
 const char* regionName() { return s_region == REGION_US ? "US 915" : s_region == REGION_AU ? "AU 915" : "EU 868"; }
 
 const Profile* profiles()     { return s_tab; }
-uint8_t        profileCount() { return (uint8_t)(s_n + s_cuN); }
+uint8_t        profileCount() {
+    // 2.4 GHz and FLRC rows sit after CUSTOM, so every band-plan index and
+    // both custom indices stay put. They are absent unless this image is an
+    // LR2021 built with the flags. See docs/LR2021_24GHZ_FLRC.md.
+#if defined(LORA_LR2021) && (defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC))
+    return (uint8_t)(s_n + s_cuN + Lr2021Hf::count());
+#else
+    return (uint8_t)(s_n + s_cuN);
+#endif
+}
 const Profile& profile(uint8_t i) {
     if (i < s_n) return s_tab[i];
     if (i < s_n + s_cuN) return s_cu[i - s_n];
+#if defined(LORA_LR2021) && (defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC))
+    if (i < s_n + s_cuN + Lr2021Hf::count()) return Lr2021Hf::profile((uint8_t)(i - s_n - s_cuN));
+#endif
     return s_tab[0];
 }
 uint8_t        defaultProfile() { return 0; }
