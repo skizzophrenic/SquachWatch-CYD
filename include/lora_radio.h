@@ -1,15 +1,18 @@
-// SquachWatch-CYD — one LoRa modem behind RadioLib.
+// SquachWatch-CYD — one LoRa modem behind RadioLib, or two LR2021s.
 //
 // The chip is chosen at build time. The boards that ship LoRa carry an SX1262
 // and that is the default. -DLORA_LR2021 selects Semtech's LR2021 instead
-// (sub-GHz by default; the same sniffer and the same profiles). One radio in
-// this build: a later change can hold two of these without the sniffer
-// learning a second chip, because the IRQ word below is the contract either
-// modem is translated into. Dual-radio is not this file.
+// (sub-GHz by default; the same sniffer and the same profiles). The calls
+// below are that one radio. -DLORA_DUAL_LR2021 adds a second LR2021: those
+// same calls stay on radio A, and the overloads that take an Id reach radio
+// B. The IRQ word is the contract either modem is translated into, so the
+// sniffer matches one set of flags whichever chip raised them.
 //
 // A thin wrapper that keeps RadioLib's types out of every other file. One
 // caller at a time: the sniffer's own task (lora_sniffer.cpp) owns the SPI
-// bus and is the only thing that calls in here after begin().
+// bus and is the only thing that calls in here after begin(). With two
+// radios it still is: it finishes one radio's exchange before it starts
+// the other's, which is what makes a shared SPI bus safe.
 #pragma once
 #include <stdint.h>
 #include "lora_pkt.h"
@@ -96,6 +99,29 @@ bool transmit(const uint8_t* d, uint8_t n, int8_t dbm);
 // last set, blocking until it is sent. Exists so one watch can prove another
 // hears; the product is receive-only.
 bool benchTransmit(const uint8_t* d, uint8_t n, int8_t dbm);
+#endif
+
+#if defined(LORA_DUAL_LR2021)
+// Radio A is the modem the calls above already use. Radio B is the second
+// LR2021. begin() brings both up; it returns true when either answered, and
+// the BringUp it fills is A when A answered and B only when A did not.
+enum class Id : uint8_t { A = 0, B = 1 };
+bool ready(Id id);
+const BringUp& status(Id id);
+bool apply(Id id, const Lora::Profile& p);
+bool startReceive(Id id);
+bool startReceiveFor(Id id, uint32_t ms);
+bool startCad(Id id, uint8_t symbols, bool gotoRx, uint32_t rxMs, uint8_t detPeak = 0);
+void standby(Id id);
+uint16_t irq(Id id);
+void clearIrq(Id id, uint16_t bits);
+bool waitIrq(Id id, uint32_t ms);
+bool readPacket(Id id, Lora::Packet& pk);
+int16_t rssiNow(Id id);
+bool tuneHz(Id id, uint32_t hz);
+void busHold(Id id);
+void busRelease(Id id);
+bool transmit(Id id, const uint8_t* d, uint8_t n, int8_t dbm);
 #endif
 
 }

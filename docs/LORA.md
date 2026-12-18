@@ -160,17 +160,19 @@ scroll; tap a row to change it.
 The SX1262 path above is unchanged. A Semtech LR2021 — sub-GHz, 2.4 GHz and
 S-band, including FLRC, multi-SF receive and a build that runs with no TCXO —
 is a second modem behind the same `LoraRadio` calls, selected at build time.
-One radio in the build. Two LR2021s at once (one Meshtastic, one MeshCore) is
-a later change; the sniffer still talks to a single modem, and the IRQ word
-it matches is the same sixteen bits either chip is translated into.
+One radio is the default. Two LR2021s (`-DLORA_DUAL_LR2021`, below) keep
+radio A on Meshtastic and radio B on MeshCore, so the both-listen path does
+not hop. The IRQ word the sniffer matches is the same sixteen bits either
+chip is translated into.
 
 RadioLib **7.7.1**, the version already pinned for the SX1262, has the LR2021
 driver (it landed in 7.6.0). It was not moved to 8.0: that release drops the
 `begin(freq, bw, sf, ...)` the SX1262 path calls.
 
-**Build.** `env:lr2021` is the watch application with `-DLORA_LR2021=1`. It is
-a compile and bring-up target, not a board on the flasher: a T-Watch does not
-have an LR2021. Any other `-DSQUACH_LORA=1` environment can take the same flag.
+**Build.** `env:lr2021` is the watch application with `-DLORA_LR2021=1`.
+`env:lr2021-dual` adds `-DLORA_DUAL_LR2021=1` for a second LR2021. Both are
+compile and bring-up targets, not boards on the flasher: a T-Watch does not
+have an LR2021. Any other `-DSQUACH_LORA=1` environment can take the same flags.
 Pins and the radio-side interrupt are `-D` overrides; the defaults are the
 `env:lr2021` wiring.
 
@@ -198,6 +200,39 @@ CAD uses RadioLib's datasheet detection peaks rather than the SX1262's `sf+16`
 tweak, because the two thresholds are not the same register. Frequency error
 on a received frame stays 0: RadioLib 7.7.1 does not expose that reading for
 this chip.
+
+**Two LR2021s.** `env:lr2021-dual` is `env:lr2021` plus `-DLORA_DUAL_LR2021=1`.
+It is the same kind of compile and bring-up target: not a board on the
+flasher. Radio A uses the pins in the table above and stays locked to the
+band plan's Meshtastic preset. Radio B uses the pins below and stays locked
+to the MeshCore preset. Both sit in continuous reception. The both-listen
+setting (LORA row value 3) is the path that used to hop; on this build it
+does not. FOCUS, a single network, survey and the spectrum sweep still use
+radio A, and radio B is stood by while they do.
+
+The calls without a radio id are radio A, so a build that does not pass the
+flag is the single-radio driver. `begin()` brings both chips up and succeeds
+when either one answers.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `LORA_B_PIN_NSS` | 14 | Radio B chip select. Never radio A's NSS |
+| `LORA_B_PIN_IRQ` | 47 | The MCU GPIO radio B's interrupt is wired to |
+| `LORA_B_PIN_RST` | 48 | Radio B reset |
+| `LORA_B_PIN_BUSY` | 43 | Radio B BUSY |
+| `LORA_B_LR2021_IRQ_DIO` | 5 | Which of radio B's DIO pins that GPIO is. 5–11, same rule as radio A. DIO5 is pull-up only |
+| SPI | shared with radio A | SCK, MISO and MOSI are radio A's. Each transaction finishes before the other radio's starts |
+| `LORA_B_SEPARATE_SPI` | unset | `1` gives radio B its own SPI controller, on `LORA_B_PIN_SCK` / `MISO` / `MOSI` (defaults 36, 37, 35). Refused on the T-Watch and the T-Deck: the panel already owns the other controller. A shared bus that names different SPI pins is a compile error |
+
+Radio B's frequency, bandwidth, spreading factor, coding rate and sync word
+come from its own profile. They are not copied from radio A. EU LongFast
+(869.525 MHz, SF11, 250 kHz, CR 4/5, sync `0x2B`) and MeshCore EU Narrow
+(869.618 MHz, SF8, 62.5 kHz, CR 4/8, sync `0x12`) are the usual pair; the
+old MeshCore EU row is the same channel as LongFast except the sync word,
+which one modem still cannot hear both of at once. A frame off radio A is
+stamped with the Meshtastic row. A frame off radio B is stamped with the
+MeshCore row. A MeshCore send goes out radio B; anything else goes out
+radio A. The host test `lora_dual_test` pins that assignment.
 
 ## What is built
 
