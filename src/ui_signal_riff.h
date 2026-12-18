@@ -647,6 +647,27 @@ uint32_t reactAt(uint32_t tt) { for (uint8_t i = 0; i < s_sched.n; i++) if (tt +
 // the row's shadows, never the movie's faces or the narrator.
 void riffSay(TFT_eSPI& t, const char* line, const RowHead& h, const Guest* g, bool big) {
     char filled[96]; fillLine(line, g, filled, sizeof filled);
+    if (s_swOn) {   // [sw]'s late movie: the same lines, flat, lowercase, white on black
+        for (char* p = filled; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
+        const int per = (W * 46 / 100) / (6 * TS);
+        char ln[3][40]; int n = 0; const char* p = filled;
+        while (*p && n < 3) {
+            while (*p == ' ') p++;
+            int len = (int)strlen(p), cut = len;
+            if (len > per) { cut = per; while (cut > 0 && p[cut] != ' ') cut--; if (cut == 0) cut = per; }
+            snprintf(ln[n++], sizeof ln[0], "%.*s", cut, p); p += cut;
+        }
+        int bw = 0; for (int i = 0; i < n; i++) { const int w = tw(t, ln[i], TS); if (w > bw) bw = w; }
+        bw += SX(12); const int LH = 10 * TS, bh = n * LH + SY(8);
+        const bool right = h.x <= W / 2; const int off = big ? SX(28) : SX(18);
+        int x = right ? h.x + off : h.x - off - bw;
+        if (x < 2) x = 2; if (x + bw > W - 2) x = W - 2 - bw;
+        const int y = riffFloor() - SY(5) - bh;
+        t.fillRect(x, y, bw, bh, 0);
+        coverText(x, y, bw, bh);
+        for (int i = 0; i < n; i++) txtC(t, x + bw / 2, y + SY(4) + i * LH, ln[i], C_WHITE, TS);
+        return;
+    }
     char b2[96]; snprintf(b2, sizeof b2, "%s", filled);
     const uint8_t code = sfPx(F_ROUND, TS > 1 ? 14 : 10);   // one size down on the 2.8in
     // Narrow first; wider when three lines don't hold it all.
@@ -765,7 +786,8 @@ void segBackRow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     if (lab.s && !titleOn && !endOn && !inSnap && tt >= 1500) lblC(t, lab.x, lab.y < scrY() + SY(10) ? scrY() + SY(10) : lab.y, lab.s, C_WHITE, SX(140));
     popcorn(t, segT);
     char crawl[112]; snprintf(crawl, sizeof crawl, "# MOVIE NIGHT ON THE BACK ROW  # %s  # TAP ANYWHERE FOR THE REMOTE  ", MV_CRAWL[f.movie]);
-    strip(t, eng, now, "MOVIE", crawl, C_YEL);
+    if (s_swOn) { s_swDress = true; strip(t, eng, now, "[sw]", "the late movie. nobody here picked it.", C_WHITE); s_swDress = false; }
+    else strip(t, eng, now, "MOVIE", crawl, C_YEL);
     if (rl.s && rl.who >= 0 && heads[rl.who].ok) riffSay(t, rl.s, heads[rl.who], g, rl.who == WH_SQUACHY);
 }
 

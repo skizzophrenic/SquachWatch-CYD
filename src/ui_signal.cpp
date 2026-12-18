@@ -186,6 +186,7 @@ bool     s_movieMode = false;
 bool     s_swOn = false, s_swDress = false;
 uint32_t s_swUntil = 0, s_swNextAt = 0, s_swDay = 0, s_swSkipUntil = 0;
 uint8_t  s_swBump = 0, s_swBit = 0;
+uint32_t s_swMovieAt = 0;   // the show clock when [sw] last ran its late movie (0: not tonight yet)
 constexpr uint8_t SW_BITS_N = 5;
 constexpr uint16_t SW_CARD_MS = 4500, SW_BUMP_MS = 4500;
 constexpr uint16_t HEADROOM_MS = 3800;   // the Max Headroom interruption (ui_signal_headroom.h)
@@ -197,6 +198,7 @@ uint32_t s_hrNextAt = 0;   // the show clock it is next due at (0: not set yet)
 uint8_t  s_hrLast = 0xFF;  // who cut in last, so nobody does twice running
 bool     s_introOk = false, s_introWant = false;
 uint16_t swBitMs(uint8_t b);
+void swFireFree();   // the cooking hour's fires (ui_signal_sw.h)
 uint32_t s_remoteAt = 0;        // the last tap on it: left alone 15 s, it closes
 uint32_t s_sleepAt = 0;
 bool     s_sleepDue = false, s_sleepSignoff = false;
@@ -1879,6 +1881,12 @@ void buildSw() {
         add(Seg::SW_BIT, swBitMs(b), b);
     }
     add(Seg::SW_BUMP, SW_BUMP_MS, (uint8_t)(s_swBump++ % 5));
+    // The late movie: one an hour, in the real 3-6 AM block only (not the
+    // takeovers), between a bump that presents it and one that owns up to it.
+    if (s_slot == SL_OFFAIR && (!s_swMovieAt || s_showClock - s_swMovieAt >= 3600000u)) {
+        s_swMovieAt = s_showClock ? s_showClock : 1;
+        add(Seg::SW_BUMP, SW_BUMP_MS, 10); add(Seg::BACKROW, BACKROW_MS); add(Seg::SW_BUMP, SW_BUMP_MS, 11);
+    }
     if (s_slot == SL_OFFAIR && hash32(s_loop * 41u + 5) % 9 == 0) add(Seg::OFFAIR, 30000);
     s_deck = { 0, 0, 0, 0 };
     char b[96]; int o = snprintf(b, sizeof b, "[show] [sw] loop %u:", (unsigned)s_loop);
@@ -2080,6 +2088,7 @@ void advanceTo(uint8_t idx, uint32_t now) {
     if (s_movieResumeIdx >= 0 && idx == (uint8_t)s_movieResumeIdx) { s_segStart = s_showClock - s_movieResumeT; s_movieResumeIdx = -1; }
     else if (s_movieResumeIdx >= 0 && idx > (uint8_t)s_movieResumeIdx) s_movieResumeIdx = -1;
     const Seg k = s_run[s_idx].kind;
+    swFireFree();   // a segment change gives the kitchen's 3.5 KB back
     if (k != Seg::AD) Pet::cameoFree();
     if (k != Seg::AD && k != Seg::FIELD && k != Seg::PREV && k != Seg::SQUAD) Theme::releaseBackgroundBuffers();   // a backdrop may have taken RAM
     s_story = (k == Seg::GUEST || k == Seg::BREAKING || k == Seg::CATCHNUM) ? (int8_t)s_run[s_idx].arg : k == Seg::FIELD ? s_fieldG : -1;
