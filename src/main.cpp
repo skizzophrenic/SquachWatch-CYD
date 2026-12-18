@@ -6740,6 +6740,102 @@ static void twatchCrownTick(uint32_t now) {
 }
 #endif
 
+#if defined(WAVESHARE_C5) || defined(WS_C5_35)
+// ---- the clock chip: the Waveshare C5's PCF85063A on the main I2C bus (Wire,
+// 0/1 @400k on the 2.8"), kept by the rechargeable coin cell on the SH1.0
+// header (the board trickle-charges it; nothing to do here). Time is at
+// registers 0x04..0x0A, the oscillator-stop (OS) flag is bit 7 of the seconds,
+// and register 0x03 is a free RAM byte we stamp so a time we set reads back as
+// ours, not a blank or a factory chip. ws-prefixed helpers, self-contained.
+static uint8_t wsBcd2bin(uint8_t v) { return (uint8_t)((v >> 4) * 10 + (v & 0x0F)); }
+static uint8_t wsBin2bcd(uint8_t v) { return (uint8_t)(((v / 10) << 4) | (v % 10)); }
+static int32_t wsDaysFromCivil(int y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = (unsigned)(y - era * 400);
+    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + (int32_t)doe - 719468;
+}
+static void wsCivilFromDays(int32_t z, int& y, unsigned& m, unsigned& d) {
+    z += 719468;
+    const int era = (z >= 0 ? z : z - 146096) / 146097;
+    const unsigned doe = (unsigned)(z - era * 146097);
+    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    y = (int)yoe + era * 400;
+    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const unsigned mp = (5 * doy + 2) / 153;
+    d = doy - (153 * mp + 2) / 5 + 1;
+    m = mp < 10 ? mp + 3 : mp - 9;
+    y += (m <= 2);
+}
+static const uint8_t WSRTC_ADDR = 0x51;
+static const uint8_t WSRTC_MARK = 0x53;      // our stamp in the RAM byte at 0x03
+static bool s_wsRtcLoading = false;
+
+static void wsRtcWrite(uint32_t epoch) {
+    if (s_wsRtcLoading) return;
+    int y; unsigned mo, d;
+    wsCivilFromDays((int32_t)(epoch / 86400u), y, mo, d);
+    const uint32_t sod = epoch % 86400u;
+    Wire.beginTransmission(WSRTC_ADDR);
+    Wire.write(0x00);                                    // one block, from Control_1
+    Wire.write(0x00);                                    // 0x00 Control_1: run (STOP=0)
+    Wire.write(0x00);                                    // 0x01 Control_2
+    Wire.write(0x00);                                    // 0x02 Offset: none
+    Wire.write(WSRTC_MARK);                              // 0x03 RAM byte: our mark
+    Wire.write(wsBin2bcd((uint8_t)(sod % 60)));          // 0x04 seconds (OS cleared)
+    Wire.write(wsBin2bcd((uint8_t)(sod / 60 % 60)));     // 0x05 minutes
+    Wire.write(wsBin2bcd((uint8_t)(sod / 3600)));        // 0x06 hours (24h)
+    Wire.write(wsBin2bcd((uint8_t)d));                   // 0x07 days
+    Wire.write((uint8_t)((epoch / 86400u + 4) % 7));     // 0x08 weekday, 1970-01-01 = Thu
+    Wire.write(wsBin2bcd((uint8_t)mo));                  // 0x09 months
+    Wire.write(wsBin2bcd((uint8_t)(y % 100)));           // 0x0A years
+    const bool ok = Wire.endTransmission() == 0;
+    Serial.printf("[rtc] clock chip %s %04d-%02u-%02u %02lu:%02lu UTC\n", ok ? "set to" : "FAILED at",
+                  y, mo, d, (unsigned long)(sod / 3600), (unsigned long)(sod / 60 % 60));
+}
+
+// 0 when the chip is missing, lost the time (its OS flag), was not set by us
+// (the RAM mark), or holds something no build could believe.
+static uint32_t wsRtcRead(bool* lost = nullptr, bool* foreign = nullptr) {
+    if (lost) *lost = false;
+    if (foreign) *foreign = false;
+    Wire.beginTransmission(WSRTC_ADDR);
+    Wire.write(0x03);                                    // the RAM mark, then the time
+    if (Wire.endTransmission(false) != 0) return 0;
+    if (Wire.requestFrom(WSRTC_ADDR, (uint8_t)8) != 8) return 0;
+    uint8_t r[8];
+    for (uint8_t i = 0; i < 8; i++) r[i] = Wire.read();
+    if (r[0] != WSRTC_MARK) { if (foreign) *foreign = true; return 0; }   // RAM byte: ours?
+    if (r[1] & 0x80) { if (lost) *lost = true; return 0; }                // OS: the backup ran out
+    const int y = 2000 + wsBcd2bin(r[7]);
+    const unsigned mo = wsBcd2bin(r[6] & 0x1F), d = wsBcd2bin(r[4] & 0x3F);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
+    const uint32_t days = (uint32_t)wsDaysFromCivil(y, mo, d);
+    return days * 86400u + wsBcd2bin(r[3] & 0x3F) * 3600u + wsBcd2bin(r[2] & 0x7F) * 60u + wsBcd2bin(r[1] & 0x7F);
+}
+
+// At boot: the chip's time, when it has one worth believing, sets the clock as
+// a real answer -- trusted, not the note's guess. Then every accepted setEpoch
+// (a GPS fix) writes it back, so the coin cell keeps it across power-offs.
+static void wsRtcBegin() {
+    bool lost = false, foreign = false;
+    const uint32_t t = wsRtcRead(&lost, &foreign);
+    if (t) {
+        s_wsRtcLoading = true;
+        const bool ok = Clock::setEpoch(t) && Clock::isSet();
+        s_wsRtcLoading = false;
+        Serial.printf("[rtc] clock chip says %lu: %s\n", (unsigned long)t, ok ? "clock set from it" : "not believable");
+    } else {
+        Serial.printf("[rtc] clock chip has no time (%s)\n", lost ? "backup ran out" : foreign ? "not set by SquachWatch" : "not answering");
+    }
+    Clock::onSet(wsRtcWrite);
+    // A clock the ESP32 already kept across a soft reset goes to a chip that lost it.
+    if (!t && Clock::trusted()) wsRtcWrite(Clock::nowEpoch());
+}
+#endif  // WAVESHARE_C5 || WS_C5_35
+
 // Runtime UART speed -- set per-board in platformio.ini (-DSERIAL_BAUD=...)
 // for hardware confirmed to hold a faster rate cleanly; boards without
 // an explicit override fall back to this conservative default rather
@@ -7262,6 +7358,9 @@ void setup() {
     Clock::begin();   // after Settings: the zone is applied there, the history here
 #if defined(CYD_GPS)
     cydGpsStart();
+#endif
+#if defined(WAVESHARE_C5) || defined(WS_C5_35)
+    wsRtcBegin();          // after Clock::begin(): the PCF85063, kept by the coin cell
 #endif
 #if defined(TWATCH_S3)
     twatchRtcBegin();      // after Clock::begin(): a real time beats the note's guess
