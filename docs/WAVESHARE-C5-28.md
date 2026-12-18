@@ -71,6 +71,64 @@ runs on first boot like every other capacitive board.
 is not "no touch": the board is always treated as capacitive, and every poll
 asks the chip again.
 
+## Speaker
+
+The ES8311 codec and NS4150B amp drive the onboard speaker through the same
+Sound module as the other boards (`src/sound.cpp`, `SQW_SPEAKER`), with the
+differences this board needs:
+
+- **No MCLK net** — the codec clocks off BCLK, so `codecInitWs()` runs
+  esp_codec_dev's es8311 sequence (`set_fs` with `use_mclk` false). The I2S
+  clocks **never stop between sounds**: with BCK as its clock the codec does
+  not survive losing it (tested on the board). Every other board parks the
+  clocks between sounds.
+- **DOUT is GPIO26** (BCK 24, LRCK 25). The BSP's 27 is silent here; 26 plays,
+  found by ear.
+- **Amp enable is the helper's EXIO3** (`WsC5::setAmp`), driven on at the first
+  sound and left on.
+- The sound task is not pinned to core 1 — the C5 has one core.
+
+`WAVESHARE_C5` is on the `SQW_SPEAKER` list only, not `SQW_BOOT_POWEROFF`:
+GPIO0 is this board's I2C SDA, not a BOOT button, so POWER OFF stays off.
+
+Two alerts play only on this board (behind `WAVESHARE_C5`): **DRONE**, a noise
+swoosh whose cutoff follows the sweep, for a Remote ID drone; and **OINK**, a
+raspy grunt, for an Axon body camera. Every other speaker board keeps its
+usual new-device blip.
+
+**EXIO6 is not a spare pin**: driven high, it reset the board.
+
+## GPS (`waveshare-c5-28-gps`)
+
+```bash
+pio run -e waveshare-c5-28-gps -t upload
+```
+
+The CYD GPS builds' features on this board: a fresh fix puts a position on
+each SD row and alert card, sets the clock, and drives **WARDRIVE** (a WiGLE
+`.csv` on the SD card to upload to wigle.net). Power the module from **3V3** —
+the 12-pin's 5V is the USB's and is dead on battery. The firmware searches
+both UARTs at 115200 / 9600 / 38400 baud until a sentence parses:
+
+| GPS TX wired to | |
+|-----------------|---|
+| UART header beside USB-C (GND 3V3 TXD RXD) | **RXD** = GPIO12 (not TXD/GPIO11, which is UART0's log) |
+| 12-pin expansion cable | **IO3** |
+
+Set a **TIME ZONE** (`ZONE US PACIFIC` on the console): the GPS sets the clock
+in UTC. The **GPS** label in the top bar shows only while there is a fix, in
+red.
+
+## Battery
+
+The battery gauge (the lava lamp under the menu icon, `BATT` on the console,
+the cable sounds and LOW BATTERY) reads the helper chip's ADC: register 0x06,
+two bytes low first, 10 bits against its 3.3 V supply on BAT_ADC, which the
+schematic's R7 200K / R10 100K divider puts at a third of the cell's voltage
+(`mV = raw * 3300 * 3 / 1023`). A full cell reads about 4.2 V. Like the
+Freenove, the charger's only status is its LED, so "charging" is a guess from
+the voltage rising.
+
 ## Status
 
 **Tested on hardware 2026-10-13** (one board, USB-powered):
@@ -86,5 +144,5 @@ A poor USB cable browned the board out mid-boot once (screen dark, board gone
 from USB); a good cable fixed it.
 
 Not done here: the BOOT button (GPIO28; the firmware's button code assumes
-GPIO0, which is SDA on this board, so it is switched off), the battery level
-(the helper's ADC), the speaker, IMU and RTC.
+GPIO0, which is SDA on this board, so it is switched off), the microphone,
+IMU and RTC. The speaker, battery gauge and GPS build are documented above.

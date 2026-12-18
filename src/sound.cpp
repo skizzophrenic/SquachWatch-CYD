@@ -42,6 +42,9 @@
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
 #endif
+#if defined(WAVESHARE_C5)
+#include "waveshare_c5_board.h"
+#endif
 
 namespace Sound {
 
@@ -97,6 +100,14 @@ static const int PIN_AMP = -1;
 // ref: BCLK 23, LRCK 10, DOUT 25. (Mic/DIN 24 is unused: TX/DAC only.)
 static const int PIN_MCK = -1, PIN_BCK = 23, PIN_WS = 10, PIN_DOUT = 25;
 static const int PIN_AMP = -1;
+#elif defined(WAVESHARE_C5)
+// Waveshare C5 2.8": ESP32-C5 -> I2S -> ES8311 (0x18 on the board I2C) ->
+// NS4150B amp -> onboard speaker. No external MCLK net: the codec clocks off
+// BCLK (see codecInitWs). DOUT is GPIO26 -- the BSP's 27 is silent here, 26
+// plays, by ear. The amp enable is not a GPIO: it is the CH32 expander's
+// EXIO3, driven through WsC5::setAmp (see amp()).
+static const int PIN_MCK = -1, PIN_BCK = 24, PIN_WS = 25, PIN_DOUT = 26;
+static const int PIN_AMP = -1;
 #else
 static const int PIN_MCK = 4,  PIN_BCK = 5,  PIN_WS = 7,  PIN_DOUT = 8;
 static const int PIN_AMP = 1;
@@ -139,7 +150,7 @@ static TaskHandle_t  s_task    = nullptr;
 // for sample, and the picks below are the owner's. The ones kept from the
 // first Sound Lab (2026-10-11) are written with BEEP and sound as before.
 enum : uint8_t { TONE = 0, NOISE, VOICE, BELL, AIR };
-enum : uint8_t { SQ = 0, TRI, SIN, SAW };
+enum : uint8_t { SQ = 0, TRI, SIN, SAW, SWOOSH, GRUNT };
 enum : uint8_t { WITH = 1, COS = 2 };
 enum : uint8_t { V_END = 0, OO, OH, AH, UH, EH, EE, IH, MM };
 struct Part {
@@ -170,6 +181,11 @@ static const Part SHOW_JINGLE[] = { BEEP(784, 0, 90, TRI, 10), BEEP(988, 0, 90, 
 static const Part SHOW_SIREN[] = { BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0), BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0) };
 static const Part SHOW_OUTRO[] = { BEEP(392, 0, 170, TRI, 10), BEEP(494, 0, 170, TRI, 10), BEEP(587, 0, 170, TRI, 10),
                                    BEEP(494, 0, 170, TRI, 10), BEEP(392, 0, 360, TRI, 0) };
+// WAVESHARE C5: a noise swoosh whose cutoff follows the sweep (a Remote ID
+// drone), and a raspy grunt (an Axon body camera). Triggered only on the
+// Waveshare C5 -- other speaker boards keep their usual new-device sound.
+static const Part DRONE[]      = { BEEP(300, 2800, 220, SWOOSH, 0), BEEP(2800, 250, 320, SWOOSH, 0) };
+static const Part OINK[]       = { BEEP(330, 190, 130, GRUNT, 45), BEEP(380, 210, 170, GRUNT, 0) };
 #undef BEEP
 // The Bigfoot whoop, twice, echoing through the trees.
 static const Part WATCH_HIT[]  = {
@@ -212,6 +228,7 @@ static const Sound SOUNDS[(int)Id::COUNT] = {
     { SND(LAND_TOASTER) }, { SND(LAND_YETI) }, { SND(HEADS_UP), 190, 0.38f, 0.45f, 0.75f },
     { SND(WD_FIX) }, { SND(WD_LOST) }, { SND(WD_TICK), 0, 0, 0, 0.35f },
     { SND(SHOW_STING), 80, 0.25f, 0.3f }, { SND(SHOW_JINGLE) }, { SND(SHOW_SIREN), 0, 0, 0, 0.6f }, { SND(SHOW_OUTRO), 60, 0.2f, 0.25f },
+    { SND(DRONE) }, { SND(OINK) },
 };
 #undef SND
 
@@ -429,6 +446,58 @@ static bool codecInit() {
     v = rd(0x31); wr(0x31, (uint8_t)(v & 0x9F));           // DAC unmuted
     return ok;
 }
+#elif defined(WAVESHARE_C5)
+// Waveshare C5 2.8": esp_codec_dev's own es8311 sequence, verbatim and in its
+// order -- open(), set_fs() for 16 kHz 16-bit with use_mclk false, start() in
+// DAC mode, unmute -- the sequence Waveshare's BSP runs. No MCLK line, so the
+// codec clocks off SCLK (BCLK x8 = 256 x 16 kHz), which begin() has running
+// before this. This is the 2.8"'s own sequence, not the 3.5"'s.
+static bool codecInitWs() {
+    if (!wr(0x44, 0x08)) return false;      // open()
+    wr(0x01, 0x30);
+    wr(0x02, 0x00);
+    wr(0x03, 0x10);
+    wr(0x16, 0x24);
+    wr(0x04, 0x10);
+    wr(0x05, 0x00);
+    wr(0x0B, 0x00);
+    wr(0x0C, 0x00);
+    wr(0x10, 0x1F);
+    wr(0x11, 0x7F);
+    wr(0x00, 0x80);                         // slave
+    wr(0x01, 0xBF);                         // clocks on, MCLK from SCLK (no MCLK line)
+    wr(0x13, 0x10);
+    wr(0x1B, 0x0A);
+    wr(0x1C, 0x6A);
+    wr(0x44, 0x58);
+    // set_fs(): the 4.096 MHz / 16 kHz row, pre_multi forced to x8 for SCLK.
+    wr(0x02, (uint8_t)((rd(0x02) & 0x07) | 0x18));
+    wr(0x05, 0x00);
+    wr(0x03, 0x10);
+    wr(0x04, 0x20);
+    wr(0x07, (uint8_t)(rd(0x07) & 0xC0));
+    wr(0x08, 0xFF);
+    wr(0x06, (uint8_t)((rd(0x06) & 0xE0) | 0x03));
+    wr(0x09, (uint8_t)(((rd(0x09) & ~0x1C) | 0x0C) & 0xFC));   // 16-bit, I2S
+    wr(0x0A, (uint8_t)(((rd(0x0A) & ~0x1C) | 0x0C) & 0xFC));
+    // start(), DAC mode.
+    wr(0x00, 0x80);
+    wr(0x01, 0xBF);
+    wr(0x09, (uint8_t)(rd(0x09) & ~0x40));  // SDP in un-muted
+    wr(0x0A, (uint8_t)(rd(0x0A) | 0x40));   // SDP out muted: no ADC here
+    wr(0x17, 0xBF);
+    wr(0x0E, 0x02);
+    wr(0x12, 0x00);
+    wr(0x14, 0x1A);
+    wr(0x0D, 0x01);
+    wr(0x15, 0x40);
+    wr(0x37, 0x08);
+    wr(0x45, 0x00);
+    wr(0x31, (uint8_t)(rd(0x31) & 0x9F));   // unmute
+    wr(0x32, 0xD8);                         // volume: loudness is in the samples
+    return true;
+}
+static bool codecInit() { return codecInitWs(); }
 #else
 static bool codecInit() {
     if (!wr(0x00, 0x1F)) return false;      // reset everything
@@ -480,6 +549,11 @@ static void amp(bool on) {
 static void amp(bool on) { MeowKit::amp(on); }
 #elif defined(WIO_TRACKER_L2_PRO)
 static void amp(bool on) { WioL2::amp(on); }
+#elif defined(WAVESHARE_C5)
+// The amp enable is the CH32 expander's EXIO3, not a GPIO (WsC5::setAmp). Only
+// ever driven on; the NS4150B quiets on its own when the I2S clocks park
+// between sounds, as on the 3.5".
+static void amp(bool on) { if (on) WsC5::setAmp(true); }
 #else
 static void amp(bool on) { if (PIN_AMP >= 0) digitalWrite(PIN_AMP, (on == s_ampLow) ? LOW : HIGH); }
 #endif
@@ -561,6 +635,21 @@ static void renderTone(const Part& st, float* out, int N, uint32_t& lcg, float& 
             case SQ:  v = ph < 0.5f ? 0.35f : -0.35f; break;
             case TRI: v = (ph < 0.5f ? (ph * 4.0f - 1.0f) : (3.0f - ph * 4.0f)) * 0.7f; break;
             case SIN: v = sinf(ph * TAU_F) * 0.7f; break;
+            case SWOOSH: {
+                lcg = lcg * 1664525u + 1013904223u;
+                const float r = ((int32_t)(lcg >> 8) / 8388608.0f) - 1.0f;
+                float a = f / 4000.0f;                                   // the cutoff rides the glide
+                if (a < 0.03f) a = 0.03f; else if (a > 0.9f) a = 0.9f;
+                lp += a * (r - lp);
+                v = lp * 1.1f;
+                break;
+            }
+            case GRUNT: {
+                lcg = lcg * 1664525u + 1013904223u;
+                const float r = ((int32_t)(lcg >> 8) / 8388608.0f) - 1.0f;
+                v = (ph * 2.0f - 1.0f) * 0.45f + r * 0.12f;
+                break;
+            }
             default:  v = (ph * 2.0f - 1.0f) * 0.4f; break;
         }
         out[n] += v * envLin(st, n, N) * lv;
@@ -786,7 +875,11 @@ static void playNow(Id id) {
     amp(false);
     silence(buf, 24);         // let the DMA drain before the clocks stop
     i2s_zero_dma_buffer(PORT);
+#if !defined(WAVESHARE_C5)
+    // The Waveshare C5 2.8"'s ES8311 clocks off BCK and does not survive
+    // losing it (tested on the board), so its clocks never stop between sounds.
     i2s_stop(PORT);
+#endif
 }
 
 #endif
@@ -842,7 +935,9 @@ void begin() {
 #else
     const bool ok = codecInit();
     const uint8_t id1 = rd(0xFD), id2 = rd(0xFE);
-    i2s_stop(PORT);
+#if !defined(WAVESHARE_C5)
+    i2s_stop(PORT);          // other boards park the clocks until a sound
+#endif
     if (!ok) { Serial.println("[sound] ES8311 setup failed"); return; }
     s_q = xQueueCreate(4, sizeof(uint8_t));
     xTaskCreatePinnedToCore(soundTask, "sound", 4096, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
