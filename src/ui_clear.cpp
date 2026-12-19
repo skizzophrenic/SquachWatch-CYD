@@ -159,7 +159,8 @@ static uint8_t          s_dieSaid = 0;       // its cues, a bit each
 static Encounters::Kind s_dieFor  = Encounters::Kind::NONE;   // what starts once it has been read
 static int              s_bonkX = 0, s_bonkY = 0;             // a 1: the top of his head, where it lands
 // The free roll's die (Encounters::freeReady()). It sits on the floor by the
-// right-hand edge while the screen is his alone, and a tap throws it.
+// left-hand edge while the screen is his alone, and a tap throws it. (Not the
+// right: the SquachMesh badge sits there, and a tap on the die opened it.)
 static bool     s_freeShown  = false;
 static uint32_t s_freeAt     = 0;       // when it rolled in
 static uint32_t s_freeOutAt  = 0;       // when it was called away, to roll off; 0 for not
@@ -4191,7 +4192,8 @@ uint32_t playRollMs(int u) {
     return ms < 500 ? 500 : ms > 1600 ? 1600 : ms;
 }
 uint32_t playFlyMs(int w, int u) {
-    const int d = (w - s_freeR - 1) - s_playTx;
+    (void)w;
+    const int d = s_playTx - (s_freeR + 1);
     return (uint32_t)((float)(d > 0 ? d : 1) / (0.5f * u)) + 1;
 }
 // Where it is `pe` into a game, and how long ago it hit the edge (`burst`,
@@ -4215,15 +4217,15 @@ bool playPos(uint32_t pe, int w, int u, float& x, float& y, float& ang, int& bur
     }
     if (pe < PLAY_BUMP_MS + PLAY_WIND_MS) {           // two nudges at his foot, and it waits
         const float k = pe < PLAY_BUMP_MS ? (float)pe / (float)PLAY_BUMP_MS : 1.0f;
-        x = tx + fabsf(sinf(k * 6.2831853f)) * 3.0f * u; ang = at;
+        x = tx - fabsf(sinf(k * 6.2831853f)) * 3.0f * u; ang = at;
         return true;
     }
     pe -= PLAY_BUMP_MS + PLAY_WIND_MS;
     const uint32_t fly = playFlyMs(w, u);
-    const float edge = (float)(w - s_freeR - 1);
-    if (pe < fly) {                                   // booted: low and fast, to the edge
+    const float edge = (float)(s_freeR + 1);
+    if (pe < fly) {                                   // booted: low and fast, to the left edge
         const float k = (float)pe / (float)fly;
-        x = tx + (edge - tx) * k; y -= 4.0f * k * (1.0f - k) * 16.0f * u; ang = at + (float)pe * 1.3f;
+        x = tx + (edge - tx) * k; y -= 4.0f * k * (1.0f - k) * 16.0f * u; ang = at - (float)pe * 1.3f;
         return true;
     }
     pe -= fly;
@@ -4244,8 +4246,8 @@ void playTick(uint32_t now, int w, int u) {
     if (!s_playAt) {
         if (!there || (int32_t)(now - s_playNext) < 0 || now - s_freeAt < 4000 || now - s_sqStillAt < 1500) return;
         if (Squachy::thrown() || Squachy::isHeld() || Squachy::showOffActive() || Squachy::dancing()) return;
-        const int tx = cx + hw * 55 / 100 + s_freeR;
-        if (tx > s_freeX - 20 * u) return;            // he is standing over it already
+        const int tx = cx - hw * 55 / 100 - s_freeR;  // by his left foot
+        if (tx < s_freeX + 20 * u) return;            // he is standing over it already
         s_playAt = now ? now : 1; s_playSaid = 0; s_playTx = tx; s_playCx0 = cx; s_playKick = true;
         return;
     }
@@ -4258,7 +4260,7 @@ void playTick(uint32_t now, int w, int u) {
     if (s_playKick && !(s_playSaid & 2) && pe >= d1 + PLAY_BUMP_MS) {
         s_playSaid |= 2;
         static const char* const BOOT[] = { "Go long!", "Fetch.", "Not yet, little die.", "Shoo." };
-        Squachy::visitPose(now, 380, Squachy::VisitPose::KICK);
+        Squachy::visitPose(now, 380, Squachy::VisitPose::KICK_LEFT);
         if (!Squachy::reacting()) Squachy::announce(BOOT[(now / 7) % 4]);   // when he is not in the middle of saying something
     }
     float x, y, a; int b;
@@ -4277,7 +4279,7 @@ void freeDraw(TFT_eSPI& t, uint32_t now, int w, int h) {
     if (!s_freeShown) {
         if (!s_freeOutAt || now - s_freeOutAt >= 420) return;
         const float k = (float)(now - s_freeOutAt) / 420.0f;
-        const float far = (float)(w + s_freeR + 2 - s_outX);
+        const float far = (float)(-s_freeR - 2 - s_outX);   // off to the left
         drawD20(t, (float)s_outX + far * k * k, (float)s_freeY, s_freeR, 300.0f * k * k, 0, u);
         return;
     }
@@ -4288,7 +4290,7 @@ void freeDraw(TFT_eSPI& t, uint32_t now, int w, int h) {
         // in the middle of a game
     } else if (ms < 620) {
         const float q = 1.0f - (float)ms / 620.0f;
-        x += (float)(w + s_freeR + 2 - s_freeX) * q * q; ang = 360.0f * q * q;
+        x -= (float)(s_freeX + s_freeR + 2) * q * q; ang = -360.0f * q * q;   // in from the left
     } else {
         const uint32_t c = (ms - 620) % 8000;                       // a hop every eight seconds, and a glint between
         if (c >= 7600) {
@@ -4301,7 +4303,7 @@ void freeDraw(TFT_eSPI& t, uint32_t now, int w, int h) {
     s_freeCx = (int)x; s_freeCy = (int)y;
     drawD20(t, x, y, s_freeR, ang, 0, u);
     if (glint >= 0) star4(t, s_freeX + s_freeR * 6 / 10, s_freeY - s_freeR * 7 / 10, (2 + glint / 50) * u, Theme::WHITE);
-    if (burst >= 0) drawBurst(t, w - 3 * u, (int)y, (uint32_t)burst, u);
+    if (burst >= 0) drawBurst(t, 3 * u, (int)y, (uint32_t)burst, u);
 }
 bool dieCue(uint8_t bit, uint32_t ms, uint32_t at) {
     if (ms < at || (s_dieSaid & (1u << bit))) return false;
@@ -4440,7 +4442,7 @@ bool dieDraw(TFT_eSPI& t, uint32_t now, int w, int h, int floorY) {
         case Die::TOSS: {
             // Flicked up off the floor, turning, and out of the top of the screen.
             const float f = (float)ms / 33.0f;
-            const float x = (float)s_tossX - 1.0f * u * f, y = (float)s_tossY - 24.0f * u * f + 0.35f * u * f * f;
+            const float x = (float)s_tossX + 1.0f * u * f, y = (float)s_tossY - 24.0f * u * f + 0.35f * u * f * f;
             const int r = s_freeR + (int)(0.3f * u * f) > R ? R : s_freeR + (int)(0.3f * u * f);
             if (y > -2.0f * R) drawD20(t, x, y, r, 41.0f * f, 0, u);
             if (ms < 130) drawBurst(t, s_tossX, s_tossY + s_freeR - 2 * u, ms, u);
@@ -4687,12 +4689,12 @@ static void encounterBack(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     }
     // The free roll's die: on the floor while the screen is his alone.
     {
-        s_freeR = 11 * u; s_freeX = w - 26 * u; s_freeY = floorY - s_freeR;
+        s_freeR = 11 * u; s_freeX = 26 * u; s_freeY = floorY - s_freeR;
         const bool show = eligible && s_encK == Kind::NONE && s_vp == VisitPhase::GONE && s_die == Die::NONE &&
                           Encounters::active() == Kind::NONE && Encounters::freeReady();
         if (show && !s_freeShown) {
             s_freeAt = now; s_freeOutAt = 0; s_playAt = 0;
-            s_freeCx = w + s_freeR; s_freeCy = s_freeY;
+            s_freeCx = -s_freeR; s_freeCy = s_freeY;
             s_playNext = now + 9000 + ((now * 2654435761u) >> 17) % 6000;   // their first game, soon
         }
         if (!show && s_freeShown) {                                  // called away
@@ -4837,7 +4839,7 @@ static bool encounterPlay(TFT_eSPI& t, uint32_t now, int w, int h, int bandTop, 
             Squachy::lastFootprint(cx, hw, top, bot);
             if (ms < s_mimWake) {                                 // one rolls in to be it
                 const float q = 1.0f - (float)ms / (float)s_mimWake;
-                drawD20(t, (float)s_freeX + (float)(w + s_freeR + 2 - s_freeX) * q * q, (float)s_freeY, s_freeR, 360.0f * q * q, 0, u);
+                drawD20(t, (float)s_freeX - (float)(s_freeX + s_freeR + 2) * q * q, (float)s_freeY, s_freeR, -360.0f * q * q, 0, u);   // in from the left, where the free roll sits
                 s_mimLast = now;
                 return true;
             }

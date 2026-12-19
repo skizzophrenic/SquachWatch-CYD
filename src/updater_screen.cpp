@@ -165,7 +165,20 @@ char s_from[24] = "", s_to[24] = "";
 
 // The ESP32-P4 boards' TFT_eSPI has no DMA, and their panels never take the
 // direct path anyway (the Tab5 draws into the frame): plain pushes there.
-#if defined(CONFIG_IDF_TARGET_ESP32P4)
+// Plain pushes too on an ESP32-S3 whose panel has no MISO and sits on the
+// default SPI2 port: there TFT_eSPI's initDMA() hands the IDF driver the MOSI
+// pin as MISO as well, the pin is rewired, and every push after it goes
+// nowhere. The Cardputer ADV (no PSRAM, so the intro took this direct path)
+// showed a solid purple screen from 1.54.0, when the intro arrived (#224).
+// The boards that want DMA there move the panel to SPI3 with USE_HSPI_PORT.
+// (By here TFT_eSPI has already turned the -1 into the MOSI pin, so that is
+// what is tested.)
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(TFT_MISO) && defined(TFT_MOSI) && !defined(USE_HSPI_PORT)
+#if TFT_MISO < 0 || TFT_MISO == TFT_MOSI
+#define SQW_INTRO_NO_DMA 1
+#endif
+#endif
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(SQW_INTRO_NO_DMA)
 #define DMA_PUSH(x, y, w, h, p) s_tft->pushImage(x, y, w, h, p)
 #define DMA_WAIT()              do {} while (0)
 #define DMA_INIT(t)             do {} while (0)

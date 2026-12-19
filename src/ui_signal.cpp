@@ -4157,7 +4157,7 @@ const PalName PALS[] = { { "CAM", PAL_CAM }, { "HOT", PAL_HOT }, { "RED", PAL_RE
                          { "LATE", PAL_LATE }, { "SPOOK", PAL_SPOOK }, { "XMAS", PAL_XMAS }, { "GREY", PAL_GREY } };
 const char* POSES[] = { "NONE", "HIGH_FIVE", "LOW_FIVE", "FIST", "STARTLED", "DANCE", "PUMP", "SLEEPY", "STRETCH", "LAUGH", "SALUTE", "BOW",
                         "HUG", "SAD", "GRR", "CROUCH", "PULL", "WIGGLE", "CHEER", "SELFIE", "HOWL", "POINT", "STRAIN", "COVER",
-                        "LOOK_AROUND", "HANDS_UP", "SCRATCH", "KICK" };
+                        "LOOK_AROUND", "HANDS_UP", "SCRATCH", "KICK", "KICK_LEFT" };
 std::string s_json;
 void jstr(const char* k, const char* v, bool comma = true) {
     s_json += '"'; s_json += k; s_json += "\":\"";

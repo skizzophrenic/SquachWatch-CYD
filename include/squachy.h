@@ -752,7 +752,11 @@ namespace Squachy {
                                      SCRATCH,
                                      // A boot: his right foot out to the side
                                      // and back, once (the die at his feet).
-                                     KICK };
+                                     KICK,
+                                     // The same boot with his left foot, out to
+                                     // the left (the free roll's die sits by the
+                                     // left-hand edge).
+                                     KICK_LEFT };
 #if SQUACH_MESH
     // The host's half of an emote's beat: any VisitPose, held for `ms`. The
     // older ones go through the same moods visitReach() and friends use.
