@@ -4935,8 +4935,8 @@ static void enterDesk() {
     uiDeskInit(*canvas);
 }
 
-// SIGNAL MODE: the broadcast as a home screen (ui_signal.h). The fourth stop
-// on MODE, after TERMINAL MODE.
+// SIGNAL MODE: the broadcast as a home screen (ui_signal.h). The second stop
+// on MODE, after the main screen and before TERMINAL MODE.
 static void enterSignal() {
     s_backToSignal = false;
     s_logFromSignal = false;
@@ -11722,17 +11722,24 @@ void loop() {
 #if defined(STICKS3)
                     enterDesk();                       // FOB MODE: the StickS3 has no desk
 #else
-                    // MODE: normal -> desk -> TERMINAL MODE -> SIGNAL MODE -> normal.
-                    // The desk's own MODE button takes the second step; the
-                    // show's MODE chip takes the last.
+                    // MODE: normal -> NEWSROOM -> TERMINAL MODE -> desk -> normal.
+                    // The show's MODE chip takes the second step; the desk's
+                    // own MODE button takes the last.
                     if (Settings::boringMode()) {
                         Settings::toggleBoringMode();
-                        enterSignal();
-                        Theme::showToast("NEWSROOM", "MODE again for Squachy", Theme::PINK);
-                    } else {
                         enterDesk();
                         if (state == AppState::DESK)
-                            Theme::showToast("DESK MODE", "MODE again for terminal", Theme::AMBER);
+                            Theme::showToast("DESK MODE", "MODE again for Squachy", Theme::AMBER);
+                    } else {
+#if defined(SQW_STEPPING_STONE)
+                        // No show on the old two-slot build: straight on to TERMINAL MODE.
+                        Settings::toggleBoringMode();
+                        Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
+#else
+                        enterSignal();
+                        if (state == AppState::SIGNAL)
+                            Theme::showToast("NEWSROOM", "MODE again for terminal", Theme::PINK);
+#endif
                     }
 #endif
                 }
@@ -14067,12 +14074,13 @@ void loop() {
                 } else if (uiDeskHitMessage(tp.x, tp.y)) {
                     lastTouch = now;
                 } else if (uiDeskHitBack(tp.x, tp.y, tft.width(), tft.height())) {
-                    // MODE: the step after the desk is TERMINAL MODE, on the main
-                    // screen (not the settings it may have come through).
+                    // MODE: the step after the desk is the main screen, Squachy
+                    // and all (not the settings it may have come through).
                     lastTouch = now;
-                    if (!Settings::boringMode()) Settings::toggleBoringMode();
+                    if (Settings::boringMode()) Settings::toggleBoringMode();
+                    s_backToDesk = false;
                     enterClear();
-                    Theme::showToast("TERMINAL MODE", "MODE again for Squachy", Theme::GREEN);
+                    Theme::showToast("NORMAL MODE", "Squachy's back", Theme::CYAN);
                 } else if (uiDeskHitSettings(tp.x, tp.y, tft.width(), tft.height())) {
                     // The desk's own page in Settings, and back to the desk on
                     // the way out. (The title bar's icon opens the main list.)
@@ -14214,11 +14222,12 @@ void loop() {
                     s_logFromSignal = true;
                     enterLog();
                 } else if (uiSignalHitMode(tp.x, tp.y, tft.width(), tft.height())) {
-                    // MODE: the step after the show is the main screen.
+                    // MODE: the step after the show is TERMINAL MODE, on the main screen.
                     lastTouch = now;
                     Settings::signalActive(false);
+                    if (!Settings::boringMode()) Settings::toggleBoringMode();
                     enterClear();
-                    Theme::showToast("NORMAL MODE", "Squachy's back", Theme::CYAN);
+                    Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
                 } else if (uiSignalHitMonitor(tp.x, tp.y)) {
                     // The guest's real card. The show keeps a copy of the
                     // guest; the row is found again by its MAC.

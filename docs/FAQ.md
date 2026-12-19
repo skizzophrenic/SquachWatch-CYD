@@ -283,11 +283,11 @@ That's Squachy. The detection is the *why*, Squachy is the *fun*. He reacts to w
 
 Other things hiding in Settings: the SQUACHY-DEX (a card per detection type with your record), BINGO, Squachy's diary, and DESK SETTINGS, for the desk clock that MODE opens.
 
-**Don't want him?** Use **TERMINAL MODE**: the **MODE** button on the main screen, twice (the desk, then terminal). A third press is NEWSROOM, and the show's MODE chip comes back round to him. On the StickS3 it's **Settings > BEHAVIOR > TERMINAL MODE**. It used to be called BORING MODE. It swaps him for a dashboard built for the tool itself: a LOG you can sort by time, kind, device or signal, an AIR graph, COUNTS by kind and the LATEST catch, with WATCH, HUNT, INFO and IGNORE a tap away. Detection is exactly the same, and it stays that way through restarts. MODE again brings him back.
+**Don't want him?** Use **TERMINAL MODE**: the **MODE** button on the main screen, twice (NEWSROOM, then terminal). A third press is the desk, and the desk's MODE comes back round to him. On the StickS3 it's **Settings > BEHAVIOR > TERMINAL MODE**. It used to be called BORING MODE. It swaps him for a dashboard built for the tool itself: a LOG you can sort by time, kind, device or signal, an AIR graph, COUNTS by kind and the LATEST catch, with WATCH, HUNT, INFO and IGNORE a tap away. Detection is exactly the same, and it stays that way through restarts. MODE again brings him back.
 
 ## What's NEWSROOM?
 
-The fourth stop on **MODE** (after the desk and TERMINAL MODE): the detection log as a late-night newscast. Every device in the room is a guest on the monitor, a serious catch is BREAKING NEWS, there are field reports, the signal weather, commercials, viewer mail from your squad and a band, and every third episode the cast goes to the movies. Detection is exactly the same as on any other screen. The [README](../README.md#newsroom) has the full tour.
+The first stop on **MODE**, straight from the main screen: the detection log as a late-night newscast. Every device in the room is a guest on the monitor, a serious catch is BREAKING NEWS, there are field reports, the signal weather, commercials, viewer mail from your squad and a band, and every third episode the cast goes to the movies. Detection is exactly the same as on any other screen. The [README](../README.md#newsroom) has the full tour.
 
 **It keeps interrupting with BREAKING NEWS.** It shouldn't, much: BREAKING only runs the first time the show sees a device, and again if a tracker starts following you. When it does, tap **YAH, I KNOW** in the ticker to snooze that device for an hour. Three or more at once share one ROUNDUP card.
 
@@ -297,7 +297,7 @@ The fourth stop on **MODE** (after the desk and TERMINAL MODE): the detection lo
 
 **How do I skip something?** Tap any empty spot for the remote and press **NEXT**, or turn a segment off for good with the remote's segment keys. On the T-Deck, roll the trackball right.
 
-**How do I get back to the normal screen?** The **MODE** chip on the show, or hold anywhere for a second and a half.
+**How do I get back to the normal screen?** Hold anywhere for a second and a half. The **MODE** chip on the show steps on to TERMINAL MODE instead, then the desk, then Squachy.
 
 **Where do the real headlines come from?** Nowhere, until you turn on **NEWS FEED** in Settings > SYSTEM. Then, once per boot, the board asks news.squachwatch.com for about a dozen headlines (CISA, EFF, Hacker News, OWASP releases), cleaned up and with politics filtered out. See [Does it transmit anything?](#does-it-transmit-anything) for exactly what that request carries.
 

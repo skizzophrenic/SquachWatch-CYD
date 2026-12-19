@@ -17,7 +17,7 @@ the glitchy SquachWatch wordmark.
 <p align="center">
   <a href="https://squachwatch.com/emulator/" title="Drive it in your browser">
     <img src="docs/demo.gif" width="640"
-         alt="SquachWatch booting with the Cold Open: static, WE INTERRUPT, the painted Squachy and THIS IS SQUACHWATCH; then NEWSROOM, with the anchor desk and BREAKING NEWS for a drone; then Squachy on the synthwave sunset, a Flock camera detection card, his reaction, and a visiting SquachWatch saying hello; and last, the signal hijacked by Kittens up close, yelling about a file called PASSWORDS">
+         alt="SquachWatch booting with the Cold Open: static, WE INTERRUPT, the painted Squachy and THIS IS SQUACHWATCH; then NEWSROOM, with the anchor desk and BREAKING NEWS for a drone; then Squachy as the SHAMBLER zombie on the synthwave sunset, a Flock camera detection card, his reaction, and a visiting SquachWatch in VOID EYE saying hello; and last, the signal hijacked by Kittens up close, yelling about a file called PASSWORDS">
   </a>
 </p>
 
@@ -39,8 +39,9 @@ The **MODE** button, bottom right, steps through four ways of using the same
 detector. Detection never changes between them; only the screen does.
 
 - **Normal.** Squachy, the counters, the backgrounds and the pets. The fun one.
-- **Desk.** A big clock with Squachy under it, a focus timer, and a small card
-  when something turns up. Made to sit on a desk all day.
+- **NEWSROOM.** The detection log as a late-night newscast: every device in
+  the room is a guest, a serious catch is BREAKING NEWS, and every third
+  episode the cast goes to the movies. See [NEWSROOM](#newsroom) below.
 - **TERMINAL MODE.** No mascot, no animation: a desktop of windows built for
   people who want the tool. A **LOG** of every device you can sort by time,
   kind, device or signal (tap a heading, tap again to flip it), an **AIR**
@@ -51,12 +52,11 @@ detector. Detection never changes between them; only the screen does.
   seconds with the processor slowed down. Scanning carries on at full speed,
   and a touch, a key or a new catch wakes it at once. (Not on the Tab5 or
   the 7" CrowPanel.)
-- **NEWSROOM.** The detection log as a late-night newscast: every device in
-  the room is a guest, a serious catch is BREAKING NEWS, and every third
-  episode the cast goes to the movies. See [NEWSROOM](#newsroom) below.
+- **Desk.** A big clock with Squachy under it, a focus timer, and a small card
+  when something turns up. Made to sit on a desk all day.
 
-From the main screen MODE opens the desk; MODE on the desk goes to TERMINAL
-MODE; MODE there goes to NEWSROOM; the MODE chip on the show brings Squachy
+From the main screen MODE opens NEWSROOM; the MODE chip on the show goes to
+TERMINAL MODE; MODE there opens the desk; MODE on the desk brings Squachy
 back. (On the StickS3 that button is FOB, its
 keychain mode, so TERMINAL MODE is a row in its Settings instead, and NEWSROOM
 is not on it.)
@@ -402,7 +402,7 @@ set pieces two Squachys act out follow the same setting.
        alt="Desk mode: the date and time in big digits over the fire scene with Squachy talking below; a catch appears as a small card; a squad message drops out from behind the clock with the sender's polaroid; the focus timer starts; the LOG shows real times; the time zone card asks once.">
 </p>
 
-**MODE** on the main screen turns the board
+**MODE** from TERMINAL MODE turns the board
 into the thing beside the keyboard: your background, the date and the time in big seven-segment
 digits on a plate over it, Squachy underneath doing what he does, and a
 focus timer. **FOCUS 25** starts twenty-five minutes: the scene clears, he
@@ -443,10 +443,10 @@ opens it too):
        alt="NEWSROOM on a 2.8 inch CYD: the TONIGHT headlines and the HTP NEWS logo over a turning globe; Squachy at the anchor desk with a COMING UP list; BREAKING NEWS in big block letters on a red band, then a DRONE alert card with TAP FOR MORE INFO; the anchor reading an OWASP release off the wire; movie night from the back row, five heads in the dark heckling the screen; and a rainbow shooting star with The More You Know written along its trail.">
 </p>
 
-**MODE** from TERMINAL MODE turns the board into a late-night news channel
+**MODE** on the main screen turns the board into a late-night news channel
 about the room it's in. Detection is exactly the same as on every other
 screen; the show is the log told better. It stays on through restarts until
-MODE takes you back to Squachy.
+MODE moves you on to TERMINAL MODE.
 
 <p align="center">
   <img src="docs/sw.gif" width="640"
@@ -510,7 +510,7 @@ MODE takes you back to Squachy.
 | Tap **CALL** on the desk | The anchor takes your call with true facts about the room |
 | Tap **TAP FOR MORE INFO** | The catch's real alert card |
 | Hold anywhere for 1.5 s | Leaves the show for the main screen |
-| **MODE** chip | Back to Squachy |
+| **MODE** chip | On to TERMINAL MODE (then the desk, then Squachy) |
 | T-Deck trackball | Press for the remote, roll right to skip; with the remote up the ball moves between its keys. Holding it 2 s is still POCKET MODE |
 
 The serial console's `NEWSROOM` command opens it from any home screen. It

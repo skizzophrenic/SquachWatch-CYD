@@ -213,7 +213,7 @@ void knowBumper(TFT_eSPI& t, uint32_t now, uint32_t e) {
     const float slope = -(0.62f * BH + cosf(0.62f * 3.1416f) * 3.1416f * 0.08f * BH) / (0.86f * W);
     uint8_t code = sf(F_SCRIPT, 34);
     while (((code - 16) & 7) > 0 && sfW("You Know", code) > W - SX(40)) code--;
-    const int ty = (int)(BH * 0.36f), gap = sfCap(code) + SY(12);
+    const int ty = (int)(BH * 0.36f), gap = sfCap(code) + SY(1);   // YOU KNOW tucked up under THE MORE
     const uint16_t night = rgb(14, 6, 50);
     if (k1 > 0) ftSlope(t, W / 2 - SX(14), ty, "The More", slope, code, mix565(night, C_WHITE, k1), night, mix565(night, rgb(60, 140, 255), k1));
     if (k2 > 0) ftSlope(t, W / 2 + SX(14), ty + gap, "You Know", slope, code, mix565(night, C_WHITE, k2), night, mix565(night, rgb(170, 90, 255), k2));

@@ -344,7 +344,7 @@ static const char* const ONBOARD_LINES[] = {
     "Just want the data? Settings > TERMINAL MODE swaps me for a dashboard. No hard feelings.",
 #else
     "Down there: SCAN rescans, LOG shows history, MODE switches how this looks.",
-    "MODE once: a desk clock. Twice: TERMINAL MODE, all data, no me. Three times and I'm back.",
+    "MODE steps: NEWSROOM, then TERMINAL MODE, then a desk clock, then back to me.",
 #endif
 #if defined(STICKS3)
     "Front button steps, hold it to pick. Side button goes back, hold it to go home.",

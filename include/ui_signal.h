@@ -1,6 +1,6 @@
 // SquachWatch-CYD -- SIGNAL MODE: the pirate broadcast as a home screen.
 //
-// The fourth stop on MODE (normal -> desk -> TERMINAL -> SIGNAL). A late-night
+// The second stop on MODE (normal -> SIGNAL -> TERMINAL -> desk). A late-night
 // talk show that is really the detection log told better: Squachy hosts from a
 // desk, every detection is a guest on the monitor (picture in picture, tap it
 // for the real INFO card), a serious catch breaks in as BREAKING, the newsreel
