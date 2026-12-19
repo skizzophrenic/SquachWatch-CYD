@@ -1,11 +1,12 @@
 // SquachWatch-CYD: wardriving on the CYD GPS builds, with the same capture as the
 // watch, written straight to the SD card as a WiGLE file. See wardrive.h.
 //
-// The CYD has little heap to spare with a card mounted (26 KB free, a 10.7 KB
-// largest block, measured on the user's board), so everything here is made
-// only while WARDRIVE is on, in six pieces of 1.5 KB or less, and wardriving
-// steps aside when the heap gets tight. Every other board compiles this file
-// empty.
+// The CYD has little heap to spare with a card mounted (17 KB free and an
+// 8 KB largest block before the card on 1.55, measured 2026-12-18; a
+// reporter's board ran 16 KB free, a 3-3.7 KB largest block, #222), so
+// everything here is made only while WARDRIVE is on, in six pieces of 1.5 KB
+// or less, and wardriving steps aside when the heap gets too tight to write.
+// Every other board compiles this file empty.
 //
 // In the emulator the card is the host directory named by SQUACHSIM_SD.
 #if defined(CYD_GPS) && !defined(TDECK_PLUS) && !defined(WIO_TRACKER_L2_PRO)   // those two: wardrive.cpp
@@ -68,9 +69,15 @@ const char* const CARD_MODEL = "ESP32-2432S028R";
 const char* const CARD_MAKER = "Sunton";
 #endif
 
-// The scanner's SCAN_FLUSH_BLOCK_B in detection.cpp: wardriving gives way at
-// the point where detection starts fighting for heap.
-const uint32_t PAUSE_BLOCK_B = 8192;
+// Below this largest free block, rows are let go instead of written. It was
+// the scanner's 8 KB SCAN_FLUSH_BLOCK_B, but a plain CYD on 1.55 never has
+// 8 KB in one piece (8180 bytes at the first loop, before any card), so
+// WARDRIVE sat on LOW MEMORY for good (#222). Pausing frees nothing -- every
+// buffer here stays held -- and a write needs little: the card's file
+// buffers (two of 4 KB, SD_MAX_FILES in sd_log.cpp) are taken once, at mount,
+// so an append asks only for the open file's own few hundred bytes. 2 KB is
+// that with room to spare.
+const uint32_t PAUSE_BLOCK_B = 2048;
 // And out of the same pool it was measured in -- INTERNAL SRAM. Asking with
 // MALLOC_CAP_8BIT alone also matches PSRAM on every board that builds with
 // -DBOARD_HAS_PSRAM (sticks3, twatch-s3, tdeck-plus, crowpanel7, the Freenove
