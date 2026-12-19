@@ -37,6 +37,7 @@ import ast
 import fnmatch
 import glob
 import hashlib
+import html
 import json
 import os
 import re
@@ -445,6 +446,32 @@ def cmd_site(site):
     page -- manifest and <option> -- rather than sit in the picker and 404."""
     pages = [p for p in (os.path.join(site, "index.html"), os.path.join(site, "next.html")) if os.path.isfile(p)]
 
+    # What the ?lab=1 page needs from a board's <option> to say what the
+    # public list says: who tested it, how to get it into download mode, the
+    # board's own note on its overclock row (data-ocnote, where it has one),
+    # and the words the board finder matches. Only these four: the rest
+    # (data-fast, data-tile, ...) point at the public list's other options.
+    LAB_KEEP = ("owner", "port", "ocnote", "keys")
+    # Every <option ...> opening tag on the pages, read before any board's
+    # option comes off (a twin's may go first). A quoted value may hold a ">".
+    tags = [o.group(0) for p in pages
+            for o in re.finditer(r'<option\s(?:[^">]|"[^"]*")*>', open(p, encoding="utf-8").read())]
+
+    def option_data(env):
+        # The board's own option; failing that, the option that offers it as
+        # its faster build (data-fast); failing that, its -next twin's (the
+        # page offers cyd40-next, not cyd40).
+        url = '"./manifest-%s.json"' % env
+        for want in ('value=' + url, 'data-fast=' + url):
+            for tag in tags:
+                if re.search(r'\s' + re.escape(want), tag):
+                    d = {k: html.unescape(v) for k, v in re.findall(r'\sdata-([a-z]+)="([^"]*)"', tag)
+                         if k in LAB_KEEP and v}
+                    if d: return d
+        if not env.endswith("-next"):
+            return option_data(env + "-next")
+        return {}
+
     def drop_option(env):
         n = 0
         for p in pages:
@@ -467,9 +494,15 @@ def cmd_site(site):
                 # updates find their files), but it is offered only under
                 # ?lab=1 until its owner has flashed it from the page and said
                 # it works. Then "stage" comes out of boards.json.
+                data = option_data(env)
+                if b.get("owner"): data.setdefault("owner", b["owner"])
                 n = drop_option(env)
                 m = json.load(open(os.path.join(site, "manifest-%s.json" % env), encoding="utf-8"))
                 m["name"] = "LAB New board -- " + m["name"]
+                # The flasher's ?lab=1 loader puts these back on the option it
+                # makes (web-flasher/index.html). ESP Web Tools does not check a
+                # manifest against a schema and ignores keys it does not know.
+                if data: m["sqw_option"] = data
                 json.dump(m, open(os.path.join(site, "manifest-lab-%s.json" % env), "w"), indent=2)
                 print("%s: new board, under ?lab=1 only (%d option off the public list)" % (env, n))
             continue
