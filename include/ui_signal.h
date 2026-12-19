@@ -18,6 +18,9 @@
 #include "detection.h"
 
 void uiSignalInit(TFT_eSPI& t);
+// Gives back the show's working memory (about 9 KB) once it is off screen;
+// it is taken again at its next frame. Cheap to call every loop.
+void uiSignalRelease();
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance = true);
 // A fresh catch the main loop decided may interrupt: the show cuts to it.
 void uiSignalBreaking(const Detection& d, uint32_t now);

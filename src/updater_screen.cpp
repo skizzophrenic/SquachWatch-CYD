@@ -21,6 +21,7 @@
 #include <Preferences.h>
 #endif
 
+void sdBusRestore() __attribute__((weak));   // sd_log.cpp; absent from the updater app
 namespace UpdScreen {
 namespace {
 
@@ -198,7 +199,11 @@ size_t    s_scratchLen = 0;
 bool      s_live = false;
 char      s_liveLine[48] = "";
 int       s_liveBig = 0, s_liveB = 0, s_liveW = 0;
-uint8_t  s_row[320], s_mrow[320];     // one unpacked picture row, and its mouth row
+// One unpacked picture row and its mouth row, the panel's row and a baked
+// row's middle: about 2.4 KB, cut from the end of the lent buffer while the
+// intro runs (workFrom) rather than kept for good -- a plain CYD needs that
+// heap for its SD card (2026-12-18).
+uint8_t*  s_row = nullptr; uint8_t* s_mrow = nullptr;
 
 // ---- colours -------------------------------------------------------------------
 
@@ -359,7 +364,15 @@ uint8_t* s_bakeM = nullptr;                    // the mouth-open rows, s_bw x s_
 int s_bw = 0, s_bh = 0, s_bCap = 0, s_mY0 = 0, s_mRows = 0, s_mCap = 0;
 int s_kPid = -1, s_kGhost = 0; float s_kS = 0; bool s_kMirror = false;
 uint16_t s_pal[32];                            // his colours, copied into RAM
-uint16_t s_rib[UPD_MAXW + 128];                     // one row of the panel, long enough to slide
+constexpr int RIB_N = UPD_MAXW + 128;          // one row of the panel, long enough to slide
+constexpr int MAIN_N = UPD_MAXW + 2 * BPAD;
+constexpr size_t WORK_BYTES = (size_t)RIB_N * 2 + 640 + MAIN_N;
+uint16_t* s_rib = nullptr;
+uint8_t*  s_main = nullptr;
+void workFrom(uint8_t* p) {
+    if (!p) { s_rib = nullptr; s_row = s_mrow = s_main = nullptr; return; }
+    s_rib = (uint16_t*)p; s_row = p + RIB_N * 2; s_mrow = s_row + 320; s_main = s_mrow + 320;
+}
 
 // ---- unpacking a picture row ----------------------------------------------------------
 
@@ -372,7 +385,7 @@ void unpack(const Pic& p, int y, uint8_t* out) {
 
 // Scale one source row to screen columns, then lay the copies around it.
 void bakeRow(const Pic& p, const uint8_t* src, int span, float inv, bool mirror, int fr, int gdx, uint8_t* out) {
-    static uint8_t main_[UPD_MAXW + 2 * BPAD];
+    uint8_t* const main_ = s_main;
     memset(main_, 0, s_bw);
     const int32_t step = (int32_t)(inv * 65536);
     int32_t acc = 0;
@@ -582,7 +595,7 @@ void frame(uint32_t ms) {
 
     // the panel's row, once: every screen row is this, slid along
     const int rwi = max(4, (int)lround(rw));
-    for (int i = 0; i < W + rwi && i < (int)(sizeof s_rib / 2); i++) {
+    for (int i = 0; i < W + rwi && i < RIB_N; i++) {
         const int u = (i % rwi) * 100 / rwi;
         s_rib[i] = tones[u < 12 ? 0 : u < 45 ? 1 : u < 80 ? 2 : 3];
     }
@@ -761,6 +774,7 @@ void begin(TFT_eSPI& tft, const char* from, const char* to) {
     for (int i = 0; i < 32; i++) s_pal[i] = i < (int)(sizeof UpdArt::PAL / 2) ? UpdArt::PAL[i] : 0;
     // DMA-capable for TFT_eSPI's push; anywhere for a board's own pusher.
     for (auto& b : s_bufs) b = (uint16_t*)heap_caps_malloc(W * SH * 2, s_push ? MALLOC_CAP_8BIT : (MALLOC_CAP_DMA | MALLOC_CAP_8BIT));
+    if (!s_rib) workFrom((uint8_t*)malloc(WORK_BYTES));   // the updater has the heap; kept
     tft.setSwapBytes(true);
     if (!s_push) DMA_INIT(tft);
     clearBorders(s_bufs[0]);
@@ -790,7 +804,8 @@ bool beginInApp(TFT_eSPI& tft, uint8_t* lend, size_t len, const char* from, cons
     s_bufs[0] = (uint16_t*)lend;
     s_bufs[1] = (uint16_t*)(lend + strip);
     s_scratch = lend + 2 * strip;
-    s_scratchLen = len - 2 * strip;
+    s_scratchLen = len - 2 * strip - WORK_BYTES;   // the check above leaves 16 KB
+    workFrom(s_scratch + s_scratchLen);
     s_kPid = -1;
     snprintf(s_from, sizeof s_from, "%s", from ? from : "");
     snprintf(s_to, sizeof s_to, "%s", to ? to : "");
@@ -803,8 +818,10 @@ bool beginInApp(TFT_eSPI& tft, uint8_t* lend, size_t len, const char* from, cons
 void drawInApp(uint32_t ms) { if (s_bufs[0]) frame(ms); }
 void endInApp() {
     if (s_tft && !s_push) waitPush();
+    if (sdBusRestore) sdBusRestore();   // the DMA set-up took the card's MISO (sd_log.h)
     s_bufs[0] = s_bufs[1] = nullptr;
     s_scratch = nullptr; s_scratchLen = 0; s_bake = nullptr; s_kPid = -1;
+    workFrom(nullptr);
 }
 #endif
 void retryAt(uint32_t when) { s_retryAt = when; }
@@ -954,7 +971,7 @@ void snowRows(uint32_t q, int rows) {
 void ribsRows(int rows, const uint16_t* tones, uint32_t ms) {
     const double rw = 30 * K, slope = sin(ms / 1700.0) * 0.9, off = ms / 14.0;
     const int rwi = max(4, (int)lround(rw));
-    for (int i = 0; i < W + rwi && i < (int)(sizeof s_rib / 2); i++) { const int u = (i % rwi) * 100 / rwi; s_rib[i] = tones[u < 12 ? 0 : u < 45 ? 1 : u < 80 ? 2 : 3]; }
+    for (int i = 0; i < W + rwi && i < RIB_N; i++) { const int u = (i % rwi) * 100 / rwi; s_rib[i] = tones[u < 12 ? 0 : u < 45 ? 1 : u < 80 ? 2 : 3]; }
     for (int yy = 0; yy < rows; yy++) {
         int pos = (int)fmod((s_y0 + yy) * slope + off, (double)rwi);
         if (pos < 0) pos += rwi;
@@ -1233,7 +1250,8 @@ bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* 
     s_bufs[0] = (uint16_t*)lend;
     s_bufs[1] = (uint16_t*)(lend + strip);
     s_scratch = lend + 2 * strip;
-    s_scratchLen = len - 2 * strip;
+    s_scratchLen = len - 2 * strip - WORK_BYTES;   // the check above leaves 16 KB
+    workFrom(s_scratch + s_scratchLen);
     s_kPid = -1;
     for (int i = 0; i < 32; i++) s_pal[i] = i < (int)(sizeof UpdArt::PAL / 2) ? UpdArt::PAL[i] : 0;
     s_rec = full ? FULL : SHORT;
@@ -1269,9 +1287,11 @@ bool drawBoot(uint32_t ms) {
 }
 void endBoot() {
     if (s_tft) waitPush();
+    if (sdBusRestore) sdBusRestore();   // the DMA set-up took the card's MISO (sd_log.h)
     s_bootOn = false;
     s_bufs[0] = s_bufs[1] = nullptr;
     s_scratch = nullptr; s_scratchLen = 0; s_bake = nullptr; s_kPid = -1;
+    workFrom(nullptr);
 }
 #endif  // BOOT_SIGNAL
 

@@ -19,6 +19,7 @@
 #include "sound.h"
 #include "pet.h"
 #include "news_feed.h"   // THE WIRE and the ticker's HEADLINES
+#include <esp_heap_caps.h>
 #include "december.h"    // [sw]: the chef's hat goes on without the Santa one
 #include <Arduino.h>
 #include <stdio.h>
@@ -655,7 +656,11 @@ int      s_greyX0 = 0, s_greyX1 = 0, s_greyY0 = 0, s_greyY1 = 0;   // Y1 <= Y0: 
 uint32_t s_blocks = 0;
 // RGB332 (RRRGGGBB) tables: a scanline's dimmer copy, a tracking line's
 // lifted one, and the grey a dropped colour signal leaves.
-uint8_t  s_dim[256], s_lift[256], s_grey[256];
+// Not kept while the show is off: these, the text queue and the tape's row
+// are about 9 KB, and a plain CYD needs that heap for its SD card
+// (2026-12-18: the card would not mount until they moved). showMem()
+// takes them when the show starts and uiSignalRelease() gives them back.
+uint8_t  *s_dim = nullptr, *s_lift = nullptr, *s_grey = nullptr;
 bool     s_lut = false;
 void buildLut() {
     for (int i = 0; i < 256; i++) {
@@ -691,9 +696,10 @@ void sizeUp() {
 // face (Bangers) queues the same way.
 struct TxtQ { int16_t x, y, cl, cr; uint16_t c, off; uint8_t size, digits, font; };
 constexpr int TQ_N = 250;   // a bouncing number is 6 a letter; the 3.5" ran out at 160
-TxtQ     s_tq[TQ_N];
+TxtQ*    s_tq = nullptr;
 uint8_t  s_tqN = 0;
-char     s_tqBuf[3400];
+constexpr size_t TQ_BUF = 3400;
+char*    s_tqBuf = nullptr;
 uint16_t s_tqUsed = 0;
 bool     s_defer = false;
 uint8_t s_face = 0;   // the heading face of the segment on now (show_fonts.h)
@@ -843,7 +849,7 @@ int sfHuge(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, in
 }
 void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int cl, int cr, bool digits, uint8_t font = 0) {
     const size_t n = strlen(s) + 1;
-    if (!s_defer || s_tqN >= TQ_N || s_tqUsed + n > sizeof s_tqBuf) {
+    if (!s_defer || s_tqN >= TQ_N || s_tqUsed + n > TQ_BUF) {
 #if defined(SQW_AD_LAB)
         if (s_defer) { static uint32_t warned = 0; if (millis() - warned > 1000) { warned = millis(); fprintf(stderr, "[tq] full at \"%s\"\n", s); } }
 #endif
@@ -3609,7 +3615,8 @@ Glitch glitchAt(uint32_t now) {
     if (into < at || into >= at + len) return { Gl::NONE, 0, 0 };
     return { k, (float)(into - at) / len, h };
 }
-static uint8_t s_rowTmp[1024];
+constexpr int ROW_TMP = 1024;
+static uint8_t* s_rowTmp = nullptr;   // with the tables: see s_dim
 inline void shiftRow(uint8_t* row, int w, int sh) {
     if (sh <= 0 || sh >= w) return;
     memmove(row + sh, row, (size_t)(w - sh));
@@ -3620,7 +3627,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
     int dy = 0;
     if (s_look == 0) { if (now < s_tearUntil) tear(t); return 0; }
     const Glitch g = glitchAt(now);
-    if (s_fb && s_fbW <= (int)sizeof s_rowTmp) {
+    if (s_fb && s_rowTmp && s_fbW <= ROW_TMP) {
         if (!s_lut) buildLut();
         if (s_pull) s_pull();
         uint8_t* fb = s_fb; const int w = s_fbW, h = s_fbH;
@@ -3717,6 +3724,44 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
 
 } // namespace
 
+// The show's working memory, taken when it starts. Three blocks rather
+// than one, so a heap in pieces still finds room; a block that can't be had
+// leaves its part off (words drawn straight away, no tape) and is asked for
+// again next frame.
+// Each part only while it leaves the board its usual spare heap: a plain CYD
+// with its SD card mounted is about 13 KB free at rest, and the show taking
+// all 9 KB of this left it a 500-byte largest block (soak board, 2026-12-18).
+// The tape first (its look), then the word queue. Asked again every 2 s.
+constexpr uint32_t SHOW_FLOOR = 9 * 1024;
+bool showRoom(size_t n) {
+    return ESP.getFreeHeap() >= n + SHOW_FLOOR
+        && heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= n + 1024;
+}
+static void showMem() {
+    if (s_tq && s_tqBuf && s_rowTmp) return;
+    static uint32_t s_asked = 0;
+    const uint32_t ms = millis();
+    if (s_asked && ms - s_asked < 2000) return;
+    s_asked = ms ? ms : 1;
+    if (!s_rowTmp && showRoom(3 * 256 + ROW_TMP)) {
+        uint8_t* fx = (uint8_t*)malloc(3 * 256 + ROW_TMP);
+        if (fx) { s_dim = fx; s_lift = fx + 256; s_grey = fx + 512; s_rowTmp = fx + 768; s_lut = false; }
+    }
+    if (!s_tq && !s_tqBuf && showRoom(sizeof(TxtQ) * TQ_N + TQ_BUF)) {
+        s_tq = (TxtQ*)malloc(sizeof(TxtQ) * TQ_N);
+        s_tqBuf = (char*)malloc(TQ_BUF);
+        if (!s_tq || !s_tqBuf) { free(s_tq); free(s_tqBuf); s_tq = nullptr; s_tqBuf = nullptr; }
+    }
+}
+
+void uiSignalRelease() {
+    if (!s_tq && !s_tqBuf && !s_rowTmp) return;
+    s_defer = false; s_tqN = 0; s_tqUsed = 0;
+    free(s_tq); s_tq = nullptr;
+    free(s_tqBuf); s_tqBuf = nullptr;
+    free(s_dim); s_dim = s_lift = s_grey = s_rowTmp = nullptr; s_lut = false;
+}
+
 // ---- entry points -------------------------------------------------------------------------
 uint32_t s_lastTickAt = 0;   // millis() of the show's last frame
 bool     s_resumeSkip = false;   // back from a story's card: on to the next segment
@@ -3776,6 +3821,7 @@ bool headroomDue(uint32_t now) {
     return true;
 }
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
+    showMem();
     W = t.width(); H = t.height(); sizeUp();
     if (s_runN && !isMovieNight(s_run[s_idx].kind)) riffRelease();
     if (!s_showLast) s_showClock = now;
@@ -3885,7 +3931,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     const Item& it = s_run[s_idx];
     s_tqN = 0; s_tqUsed = 0; s_castN = 0;
     s_greyX0 = s_greyX1 = s_greyY0 = s_greyY1 = 0; s_blocks = 0; s_callW = 0;
-    s_defer = s_look >= 1 && s_fb != nullptr;
+    s_defer = s_look >= 1 && s_fb != nullptr && s_tq && s_tqBuf;
     switch (it.kind) {
         case Seg::WEATHER: case Seg::CAST: case Seg::CALL:                  s_face = F_ROUND; break;
         case Seg::MAIL: case Seg::SIGNOFF: case Seg::NYE: case Seg::BDAY:   s_face = F_SCRIPT; break;
