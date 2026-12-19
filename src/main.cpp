@@ -9737,7 +9737,9 @@ static void terminalRestWait(uint32_t ms) {
 
 
 void loop() {
+#if !defined(SQW_STEPPING_STONE)
     if (state != AppState::SIGNAL) uiSignalRelease();   // its ~9 KB back for the rest (the SD card)
+#endif
     // Cheap and unconditional: available() is a register read, and this
     // is the only way in for the one serial command the firmware takes.
     Clock::pollSerial();

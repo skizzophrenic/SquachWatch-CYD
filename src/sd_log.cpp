@@ -7,7 +7,11 @@
 
 // sdBusRestore() (sd_log.h): set when the card took the original board's own wire.
 static bool s_ownBus = false;
+#if defined(SQUACHSIM)
+void sdBusRestore() { (void)s_ownBus; }   // the emulator and the Cardputer Zero app: no SPI engine
+#else
 void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
+#endif
 #include "sd_row.h"
 #include "clock.h"
 #include "alley_bg.h"
