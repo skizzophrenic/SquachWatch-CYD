@@ -71,6 +71,8 @@ bool    uiSignalRemoteUp();
 bool    uiSignalHitRange(int x, int y);
 // YAH, I KNOW was tapped on BREAKING: the device to snooze (once).
 bool    uiSignalTakeSnooze(uint8_t* mac);
+// MENU was tapped on the remote: open the main Settings menu (once).
+bool    uiSignalTakeMenu();
 uint8_t uiSignalRemoteKeys(int16_t* x, int16_t* y, int16_t* w, int16_t* h, uint8_t cap);
 // The sleep timer ran out and the show has signed off: true once.
 bool uiSignalSleepDue();

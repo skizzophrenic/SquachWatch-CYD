@@ -897,6 +897,7 @@ int main(int argc, char** argv) {
                 }
                 lastT = t;
             }
+            if (uiSignalTakeMenu()) fprintf(stderr, "[sim] remote MENU: the board opens Settings here\n");
             uiSignalTick(frame, t, engine);
         }
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }

@@ -75,6 +75,8 @@ void boot();
 // Every loop: confirms a probationary image once it has run for CONFIRM_MS,
 // and performs a restart somebody asked for with restartSoon().
 void tick(uint32_t now);
+// True once, the moment a freshly installed image confirms itself (above).
+bool takeJustConfirmed();
 
 // The result of the last update or switch, for a toast -- returned once, then
 // cleared. nullptr when there is nothing to say.

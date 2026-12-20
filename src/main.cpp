@@ -501,6 +501,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #endif
 #include "ota_ble.h"
 #include "ota_wifi.h"
+#include "ota_move.h"   // SQW_MOVE: the stepping stone opens MOVE + UPDATE after it comes in
 #include "ui_update.h"
 #include "ui_wifipass.h"
 #include "ui_sysprops.h"
@@ -4456,6 +4457,7 @@ static bool beginWifiUpdate();
 // is dismissed, not to CLEAR. Set in enterAlert(), spent here.
 static bool s_backToDesk = false;
 static bool s_backToSignal = false;   // a card opened from SIGNAL MODE goes back to the show
+static bool s_settingsFromSignal = false;   // Settings opened from the show's remote (MENU): BACK is the show
 static bool s_logFromSignal = false;  // the LOG opened from the show's IN RANGE: its BACK is the show
 static void enterSignal();
 volatile bool g_consoleSignal = false;   // SIGNAL on the console: into the show, as MODE would
@@ -4496,6 +4498,7 @@ static bool onRawScanScreen() {
 static void enterClear() {
     s_logClearArmedAt = 0;          // a CLR armed on LOG does not outlive it
     if (s_logFromSignal) { s_logFromSignal = false; s_backToSignal = true; }   // out of the LOG the show opened: back to the show
+    if (s_settingsFromSignal) { s_settingsFromSignal = false; s_backToSignal = true; }   // out of Settings the remote opened: the same
     if (!s_backToSignal) Settings::signalActive(false);   // the main screen is the screen now, unless a card is on its way back to the show
     Theme::setLogClearArmed(false);
 #if SENSE_ARENA
@@ -4915,6 +4918,7 @@ static void enterSettings() {
 }
 
 static void enterDesk() {
+    s_settingsFromSignal = false;    // a trip out of the show's Settings that ended here
     Settings::signalActive(false);   // the desk is the screen now, not the show
 #if defined(STICKS3)
     // FOB MODE takes desk mode's place on the StickS3: the main screen with
@@ -4949,6 +4953,7 @@ static void enterSignal() {
 #endif
     Settings::deskActive(false);
     Settings::signalActive(true);
+    s_settingsFromSignal = false;
     Theme::releaseClockBackdrop();
     state = AppState::SIGNAL;
     transitionStart = millis();
@@ -5119,6 +5124,43 @@ static void startNudgedUpdate() {
     Serial.printf("[nudge] updating on %s's word, network %s\n", s_nudge.from,
                   OtaWifi::hasSaved() ? "saved" : "shared");
 }
+
+#if SQW_MOVE
+// The stepping stone (the old classic layout, ota_move.h): the first time it
+// confirms after an install, the update screen opens on its own at MOVE +
+// UPDATE, so a board moves to the roomier layout in the same sitting instead
+// of on the next visit. The owner still taps MOVE + UPDATE (the warning).
+// No saved WiFi, no updater on the site, or no WiFi at all: back to work.
+static struct { bool active = false, connected = false; uint32_t failAt = 0; } s_moveOffer;
+static void moveOfferStart() {
+    if (!OtaMove::can() || !OtaWifi::hasSaved() || Security::locked() || state == AppState::UPDATE) return;
+    enterUpdate();
+    if (!beginWifiUpdate()) { enterClear(); return; }
+    s_moveOffer = {};
+    s_moveOffer.active = true;
+    Serial.println("[move] the stepping stone is in: opening MOVE + UPDATE");
+}
+static void moveOfferTick(uint32_t now) {
+    if (!s_moveOffer.active) return;
+    const OtaWifi::State ws = OtaWifi::state();
+    if (ws == OtaWifi::State::PICK && !s_moveOffer.connected) {
+        s_moveOffer.connected = true;
+        OtaWifi::connectSaved();
+    } else if (ws == OtaWifi::State::READY) {
+        s_moveOffer.active = false;   // READY with the move: the screen stays up for the tap
+        if (!OtaWifi::moving()) { Serial.println("[move] the site has no updater: back to work"); if (!OtaWifi::end()) { engine.stopUpdateRadio(); enterClear(); } }
+    } else if (ws == OtaWifi::State::FAILED) {
+        if (!s_moveOffer.failAt) s_moveOffer.failAt = now;
+        else if (now - s_moveOffer.failAt > 60000) {
+            s_moveOffer.active = false;
+            if (!OtaWifi::end()) { engine.stopUpdateRadio(); enterClear(); }
+            else uiUpdateInit(*canvas);
+        }
+    } else if (ws == OtaWifi::State::OFF && !OtaCore::restartPending()) {
+        s_moveOffer.active = false;   // somebody tapped CANCEL
+    }
+}
+#endif
 
 // The taps the manual flow would make, made by the tick instead.
 static void autoUpdateTick(uint32_t now) {
@@ -10289,6 +10331,11 @@ void loop() {
     // Confirms a probationary image once it has run long enough, and drives a
     // Bluetooth update's flash work -- the BLE callbacks only hand it jobs.
     OtaCore::tick(now);
+#if SQW_MOVE
+    if (OtaCore::takeJustConfirmed()) moveOfferStart();
+#else
+    (void)OtaCore::takeJustConfirmed();
+#endif
     OtaBle::tick(now);
     OtaWifi::tick(now);
     if (state == AppState::CLEAR) {
@@ -13093,6 +13140,9 @@ void loop() {
 #if SQUACH_MESH
             autoUpdateTick(now);
 #endif
+#if SQW_MOVE
+            moveOfferTick(now);
+#endif
             // touchJustDown, not the debounce timer: lastTouch is pinned above.
             // Not over the broadcast: its screen has no buttons to hit.
             if (touchJustDown
@@ -14220,6 +14270,7 @@ void loop() {
                 if (uiSignalTap(tp.x, tp.y, now)) {
                     // The remote, the call-in line, or YAH, I KNOW.
                     lastTouch = now;
+                    if (uiSignalTakeMenu()) { s_settingsFromSignal = true; enterSettings(); break; }   // the remote's MENU
                     uint8_t km[6];
                     if (uiSignalTakeSnooze(km)) {
                         if (IgnoreList::snooze(km, IgnoreList::SnoozeDuration::HOUR_1)) Theme::showToast("SNOOZED", "This one, for an hour", Theme::AMBER);

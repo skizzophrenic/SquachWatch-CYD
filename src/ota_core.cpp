@@ -115,6 +115,7 @@ char s_otherVer[32] = "";
 bool s_otherOk      = false;
 
 bool        s_probation = false;
+bool        s_justConfirmed = false;   // takeJustConfirmed(): once, as a fresh install confirms
 const char* s_noteHead  = nullptr;
 const char* s_noteSub   = nullptr;
 bool        s_noteGood  = false;
@@ -356,6 +357,8 @@ void boot() {
     }
 }
 
+bool takeJustConfirmed() { const bool j = s_justConfirmed; s_justConfirmed = false; return j; }
+
 void tick(uint32_t now) {
     if (s_restart && now >= s_restartAt) {
         Serial.println("[ota] restarting");
@@ -365,6 +368,7 @@ void tick(uint32_t now) {
     if (!s_probation || now < CONFIRM_MS) return;
     s_probation = false;
     if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) return;
+    s_justConfirmed = true;
     Preferences p;
     p.begin(NVS_NS, false);
     p.remove("try");

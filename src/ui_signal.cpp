@@ -4307,6 +4307,9 @@ void uiSignalNewsroom(uint32_t now) {
     else s_fresh = true;
     s_chUntil = now + 1200;
 }
+// MENU on the remote: main.cpp opens Settings (once), and BACK comes to the show.
+static bool s_menuWant = false;
+bool uiSignalTakeMenu() { const bool w = s_menuWant; s_menuWant = false; return w; }
 bool uiSignalTakeSnooze(uint8_t* mac) {
     if (!s_knowPending) return false;
     s_knowPending = false; memcpy(mac, s_knowMac, 6); return true;
@@ -4346,6 +4349,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
             return true;
         }
         if (r) s_remote = false;
+        if (r == 8) s_menuWant = true;
         if (r == 2 && s_remoteMovie) uiSignalNewsroom(now);
         else if (r == 2) uiSignalSkip(now);
         if (r == 3) uiSignalMovie(now);

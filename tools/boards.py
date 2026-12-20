@@ -18,6 +18,13 @@
                                     code for its own flasher link (needs OpenCV)
     boards.py size ENV BUILDLOG     the size alarm: fails when the app fills more
                                     than SIZE_FAIL of its slot (CI runs it)
+    boards.py frozen FWDIR          the frozen boards' files (boards.json "frozen"),
+                                    downloaded from the release that built them
+                                    into FWDIR/fw-<env>/ as if this run had
+
+The frozen boards: SQW_FROZEN_READY (the frozen tags whose releases exist,
+comma-separated) and SQW_TAG (this run's tag) come from the workflow. A board
+is frozen once its tag is ready and this is not that release.
 
 A build artifact is FWDIR/fw-<env>/ holding bootloader.bin, partitions.bin,
 firmware.bin and boot_app0.bin, straight out of .pio/build/<env>/ and the
@@ -62,6 +69,13 @@ MERGE = {
 
 def released():
     return [b for b in BOARDS if b["status"] == "release"]
+
+
+def is_frozen(b):
+    """Built for the last time in b["frozen"]: reuse that release's files."""
+    tag = b.get("frozen")
+    ready = [t for t in os.environ.get("SQW_FROZEN_READY", "").split(",") if t]
+    return bool(tag) and tag in ready and tag != os.environ.get("SQW_TAG", "")
 
 
 def manifest_path(env):
@@ -138,8 +152,37 @@ def cmd_matrix(which, ref=None):
     images = pr_boards(ref) if which == "ci" else set()
     inc = [{"env": b["env"], "chip": b["chip"], "tool": b["tool"],
             "optional": optional(b), "image": b["env"] in images, "updater": bool(b.get("updater"))}
-           for b in BOARDS if b["status"] in keep]
+           for b in BOARDS if b["status"] in keep and not is_frozen(b)]
     print(json.dumps({"include": inc}, separators=(",", ":")))
+
+
+def cmd_frozen_tags():
+    """The frozen tags boards.json names, one a line, for the workflow to look up."""
+    for t in sorted({b["frozen"] for b in BOARDS if b.get("frozen")}): print(t)
+
+
+def cmd_frozen(fwdir):
+    """Each frozen board's files, from the release that built them, laid out
+    as a build job's artifact (FWDIR/fw-<env>/<role>.bin) plus a FROZEN mark.
+    Needs the gh CLI and GH_TOKEN."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    for b in released():
+        if not is_frozen(b) or present(fwdir, b["env"]): continue
+        env, tag = b["env"], b["frozen"]
+        d = os.path.join(fwdir, "fw-" + env)
+        tmp = os.path.join(fwdir, "_frozen-" + env)
+        os.makedirs(d, exist_ok=True); os.makedirs(tmp, exist_ok=True)
+        names = [name for _, name, _ in parts(env)]
+        cmd = ["gh", "release", "download", tag, "-D", tmp, "--clobber"] + (["-R", repo] if repo else [])
+        for n in names: cmd += ["-p", n]
+        subprocess.run(cmd, check=True)
+        for role, name, _ in parts(env):
+            src = os.path.join(tmp, name)
+            if not os.path.isfile(src):
+                sys.exit("::error::%s is frozen at %s, but that release has no %s" % (env, tag, name))
+            shutil.copyfile(src, os.path.join(d, role + ".bin"))
+        open(os.path.join(d, "FROZEN"), "w").write(tag + "\n")
+        print("%s: frozen at %s (%s)" % (env, tag, ", ".join(names)))
 
 
 def cmd_merge(env, builddir, boot_app0, out):
@@ -378,7 +421,11 @@ def cmd_check():
 def cmd_assemble(fwdir):
     owner = {}          # file name -> the board whose bytes it holds
     missing_required, built = [], []
-    for b in released():
+    # Frozen boards last: a file they share with a board built this run (the
+    # CYDs' esp32-bootloader.bin) is that board's. Only their own app and any
+    # file no fresh board names come from the old release.
+    def was_frozen(env): return os.path.isfile(os.path.join(fwdir, "fw-" + env, "FROZEN"))
+    for b in sorted(released(), key=lambda b: was_frozen(b["env"])):
         env = b["env"]
         d = os.path.join(fwdir, "fw-" + env)
         if not present(fwdir, env):
@@ -393,6 +440,8 @@ def cmd_assemble(fwdir):
             if not os.path.isfile(src):
                 sys.exit("::error::%s's build has no %s.bin" % (env, role))
             if name in owner:
+                if was_frozen(env) and role != "firmware":
+                    continue
                 if sha(src) != sha(name):
                     sys.exit("::error::%s's %s differs from %s's, and both ship as %s.\n"
                              "Give the board its own file name in its manifest, or work out "
@@ -693,6 +742,8 @@ def main(a):
     elif c == "size": cmd_size(rest[0], rest[1])
     elif c == "chips": cmd_chips()
     elif c == "qr": cmd_qr()
+    elif c == "frozen": cmd_frozen(rest[0])
+    elif c == "frozen-tags": cmd_frozen_tags()
     else: sys.exit(__doc__)
 
 

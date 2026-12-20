@@ -428,9 +428,11 @@ static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON
 // MOVIES and GAMES, the card's; SHOWS, the news's six toggles on a page of
 // their own) over a row of SOUND, SLEEP, SPEED, TEXT and DONE, with NEXT up
 // in the header's right end: NEWSROOM, the way back, over movie night, and
-// BACK on the SHOWS page. Every one is thumb-sized.
+// BACK on the SHOWS page, and MENU (the main Settings menu, the home
+// screen's three lines) at its left end. Every one is thumb-sized.
 constexpr int REMOTE_NEXT = ShowMem::S_N + 6, REMOTE_MOVIE = ShowMem::S_N + 3, REMOTE_TEXT = ShowMem::S_N + 4, REMOTE_FILMS = ShowMem::S_N + 7,
-              REMOTE_GAMES = ShowMem::S_N + 8, REMOTE_DONE = ShowMem::S_N + 5, REMOTE_SHOWS = ShowMem::S_N + 9, REMOTE_LAST = REMOTE_SHOWS;
+              REMOTE_GAMES = ShowMem::S_N + 8, REMOTE_DONE = ShowMem::S_N + 5, REMOTE_SHOWS = ShowMem::S_N + 9,
+              REMOTE_MENU = ShowMem::S_N + 10, REMOTE_LAST = REMOTE_MENU;
 // The home page's bottom row, left to right.
 int remoteRow(int* out) {
     int n = 0;
@@ -442,6 +444,7 @@ int remoteRow(int* out) {
 int remoteKeys(int* out) {
     int n = 0;
     out[n++] = REMOTE_NEXT;
+    out[n++] = REMOTE_MENU;
     if (s_showsPage) { for (int i = 0; i < ShowMem::S_N; i++) out[n++] = i; return n; }
     out[n++] = REMOTE_MOVIE; out[n++] = REMOTE_FILMS; out[n++] = REMOTE_GAMES; out[n++] = REMOTE_SHOWS;
     return n + remoteRow(out + n);
@@ -464,6 +467,7 @@ int bnLevel() { const int z = ShowMem::bnSize(); return z < 1 ? 1 : z > ccMax() 
 int bnPx() { const int z = bnLevel(); return W >= 400 ? (z == 1 ? 10 : z == 2 ? 14 : 18) : (z == 1 ? 10 : 12); }
 void remoteCell(int i, int& x, int& y, int& w, int& h) {
     if (i == REMOTE_NEXT) { w = s_remoteMovie && !s_showsPage ? SX(128) : SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
+    if (i == REMOTE_MENU) { w = SX(36); h = SY(28); x = SX(6); y = SY(2); return; }
     if (i < ShowMem::S_N) {   // the SHOWS page: three rows of two
         const int rh = SY(54); w = (W - SX(24)) / 2; h = rh - SY(8); x = SX(8) + (i & 1) * (w + SX(8)); y = SY(52) + (i >> 1) * rh; return;
     }
@@ -588,8 +592,14 @@ void drawRemote(TFT_eSPI& t) {
     t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_PINK); t.fillRect(0, hh + 2, W, 1, mix565(C_PINK, C_INK, 0.6f));
     const uint8_t tc = sf(F_SHOUT, 20);
     const char* title = s_showsPage ? "SHOWS" : "HTP REMOTE";
-    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, title, rgb(120, 0, 70), tc, 0, W);
-    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, title, C_WHITE, tc, 0, W);
+    // MENU at the left end: three lines, the home screen's way to Settings.
+    int mx, my, mw, mh; remoteCell(REMOTE_MENU, mx, my, mw, mh);
+    remoteKey(t, mx, my, mw, mh, rgb(38, 34, 92), false);
+    {   const int fh = mh - 3, cx = mx + mw / 2, bw = SX(16), bh = SY(3) > 2 ? SY(3) : 2, gap = SY(5);
+        for (int k = -1; k <= 1; k++) t.fillRect(cx - bw / 2, my + fh / 2 + k * gap - bh / 2, bw, bh, C_WHITE); }
+    const int tx = mx + mw + SX(8);
+    sfNow(t, tx + 2, (hh - sfCap(tc)) / 2 + 2, title, rgb(120, 0, 70), tc, 0, W);
+    sfNow(t, tx, (hh - sfCap(tc)) / 2, title, C_WHITE, tc, 0, W);
     // NEXT, at the header's right end: the channel button, the skip (NEWSROOM
     // over movie night, BACK on the SHOWS page).
     int nx, ny, nw, nh; remoteCell(REMOTE_NEXT, nx, ny, nw, nh);
@@ -613,7 +623,7 @@ void drawRemote(TFT_eSPI& t) {
     // The channel's little green LCD, between the name and NEXT, where it fits.
     const uint8_t lc = sf(F_ARCADE, 8); const int lw = sfW("CH 1337", lc) + SX(14), lh = sfCap(lc) + SY(10);
     const int lx = nx - SX(8) - lw, ly = (hh - lh) / 2;
-    if (lx > SX(12) + sfW(title, tc) + SX(8)) {
+    if (lx > tx + sfW(title, tc) + SX(8)) {
         t.fillRoundRect(lx, ly, lw, lh, 3, rgb(6, 30, 12)); t.drawRoundRect(lx, ly, lw, lh, 3, rgb(40, 120, 60));
         sfNow(t, lx + SX(7), ly + SY(5), "CH 1337", rgb(120, 255, 140), lc, 0, W);
     }
@@ -792,7 +802,8 @@ bool textPageTap(int px, int py) {
 // NEXT (close, and on to the next segment; NEWSROOM over movie night), 3 for
 // SWT3K (close, and on to the show's own movie night), 4 for the hidden
 // [sw], 5 for TEXT (its page), 6 for MOVIES and 7 for GAMES (NOW SHOWING, on
-// that tab), 0 otherwise (a toggle, or SHOWS and its BACK).
+// that tab), 8 for MENU (close, and the main Settings menu), 0 otherwise (a
+// toggle, or SHOWS and its BACK).
 int remoteTap(int px, int py, uint32_t now) {
     { int x, y, w, h; remoteSwCell(x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return 4; }   // the hidden [sw]
     int keys[ShowMem::S_N + 10]; const int nk = remoteKeys(keys);
@@ -804,6 +815,7 @@ int remoteTap(int px, int py, uint32_t now) {
         else if (i == REMOTE_NEXT && s_showsPage) s_showsPage = false;
         else if (i == REMOTE_NEXT) return 2;
         else if (i == REMOTE_SHOWS) s_showsPage = true;
+        else if (i == REMOTE_MENU) return 8;
         else if (i == ShowMem::S_N) ShowMem::setSound(!ShowMem::sound());
         else if (i == ShowMem::S_N + 1) {
             static const uint8_t M[4] = { 0, 30, 60, 90 }; uint8_t k = 0;
