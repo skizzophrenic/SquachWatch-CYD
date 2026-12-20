@@ -11,7 +11,8 @@
 // alone and no board needs a USB reinstall for it. A full erase from the
 // flasher does wipe it (ADD ART PACKS puts it back).
 //
-//   16 MB S3 table (partitions_twatch.csv): 0x900000-0xC00000, 3 x 1 MB
+//   16 MB S3 table (partitions_twatch.csv; the Freenove 2.8in and 3.5in,
+//   the T-Deck, Wio and MeowKit): 0x900000-0xC00000, 3 x 1 MB
 //   16 MB C5 table (partitions_ota_16mb.csv): 0xC40000-0xF40000, 3 x 1 MB
 //   8 MB table, Marauder V8: 0x730000-0x7F0000, 1 x 768 KB
 //
@@ -27,7 +28,8 @@
 #include "alley_bg.h"
 
 #if SQW_ART_PACK && defined(ARDUINO_ARCH_ESP32) && \
-    (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(FREENOVE_S3) || defined(NM_CYD_C5) || defined(MARAUDER_V8))
+    (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(FREENOVE_S3) || \
+     defined(FREENOVE_S3_35) || defined(NM_CYD_C5) || defined(MARAUDER_V8))
 #define SQW_PACK_SHELF 1
 #else
 #define SQW_PACK_SHELF 0
