@@ -97,6 +97,9 @@ static const uint8_t SD_MAX_FILES = 2;
 
 bool SdLog::begin() {
     if (_ready) return true;
+#if defined(WT32SC01)
+    return false;   // SC01: GPIO18/19 are the touch chip's I2C and 23 the backlight; no SD in this port
+#endif
 #if defined(TWATCH_S3) || (defined(SQW_SMALL) && !defined(CARDPUTER_ADV))   // the Cardputer's slot: see below
     return false;   // no card slot; GPIO19/20 are the S3's USB pins
 #endif

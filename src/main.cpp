@@ -616,7 +616,11 @@ static void drawCrashCard(TFT_eSPI& t) {
 // AWOK's BL sits on GPIO32; the other boards' pins (21, 27) are simply
 // unused GPIOs on AWOK, so driving all three is harmless.
 #define BL_PIN_ORIG 21
+#if defined(WT32SC01)
+#define BL_PIN_CAP  23   // the WT32-SC01's backlight
+#else
 #define BL_PIN_CAP  27
+#endif
 #define BL_PIN_AWOK 32
 #if defined(SQW_SMALL)
 #define BL_PIN_S3   38   // the StickS3's and the Cardputer ADV's
@@ -3159,6 +3163,13 @@ static bool readTouchRaw(int16_t& a, int16_t& b) {
 #if defined(SQW_SMALL)
     (void)a; (void)b;
     return false;   // no touch panel at all: the buttons drive it
+#elif defined(WT32SC01)
+    // WT32-SC01: FT6336 on I2C (SDA 18 / SCL 19, 0x38), panel pixels in the
+    // native portrait frame, like the GT911 path.
+    uint16_t x, y;
+    if (!CapTouch::read(x, y)) return false;
+    a = (int16_t)x; b = (int16_t)y;
+    return true;
 #elif defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
     // The GT911 already reports panel pixels; TouchFit divides by the scale,
     // so nothing else differs.
@@ -7302,6 +7313,9 @@ void setup() {
     // before init. WsExio::begin() is idempotent (the touch init calls it too).
     WsExio::begin();
 #else
+#if defined(WT32SC01)
+    pinMode(23, OUTPUT); digitalWrite(23, HIGH);   // the WT32-SC01's backlight
+#endif
     pinMode(27, OUTPUT); digitalWrite(27, HIGH);
 #if !defined(FREENOVE32) && !defined(CYD32C) && !defined(CYD35C)   // not a spare pin on the Freenove, and the 2432S032C's touch SCL; both light 27 alone
     pinMode(32, OUTPUT); digitalWrite(32, HIGH);  // AWOK's real BL pin; unused GPIO on the other two boards
@@ -7726,6 +7740,12 @@ void setup() {
     // Spelled out, because a brownout here looked like a lock-up on the
     // console until the reset reason was read (2026-10-19).
     Serial.printf("[power] boot: %s (esp_reset_reason %d)\n", resetReasonName(), (int)esp_reset_reason());
+#elif defined(WT32SC01)
+    // The WT32-SC01's FT6336 (I2C 0x38, SDA 18 / SCL 19). No reset pin driven.
+    CapTouch::begin(18, 19, -1, 0x38, 400000);
+    usingCapTouch = CapTouch::probe();
+    Serial.println(usingCapTouch ? "WT32-SC01 -- FT6336 capacitive touch answered."
+                                 : "WT32-SC01 -- FT6336 did not answer; no touch.");
 #elif defined(CYD32C) || defined(CYD35C)
     // The GT911, on the CYD's capacitive I2C pins. Raw panel pixels in the
     // panel's own portrait frame, so the five-target calibration maps them
@@ -14302,6 +14322,8 @@ void loop() {
             info.boardName = "Waveshare C5 3.5";
 #elif defined(ZLX_ESP32_2)
             info.boardName = "ZLX-ESP32-2";
+#elif defined(WT32SC01)
+            info.boardName = "wt32-sc01";
 #elif defined(CYD35C)
             info.boardName = "cyd35c";
 #elif defined(CYD40)

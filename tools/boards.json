@@ -95,6 +95,9 @@
     { "env": "cyd40-fast-next",  "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "optional": true, "stage": "lab", "updater": true,
       "files": ["include/cyd40_user_setup.h", "*/board_audio.*", "partitions_updater.csv", "src/updater_main.cpp", "src/updater_screen.cpp", "include/updater_screen.h", "include/updater_art.h", "*/ota_move.*"] },
 
+    { "env": "wt32-sc01",       "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "release", "merged": true, "owner": "thumpersecure", "stage": "lab",
+      "files": ["include/wt32sc01_user_setup.h"] },
+
     { "env": "twatch-s3",         "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true,
       "files": ["include/twatch_s3_user_setup.h", "*/ui_watchalert.*", "*/lora_*", "partitions_twatch.csv"] },
     { "env": "freenove-s3",       "chip": "esp32s3", "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true,
