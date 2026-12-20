@@ -38,7 +38,8 @@ class TFT_eSPI;
   #endif
 #elif (defined(CYD) && !defined(CYD35) && !defined(WS_C5_35) && !defined(WAVESHARE_C5) && \
        !defined(CROWPANEL7) && !defined(AWOK)) || \
-      defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(FREENOVE_S3)
+      defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(FREENOVE_S3) || \
+      defined(FREENOVE_S3_35)
   #define SQW_ART_PACK 1
 #endif
 #ifndef SQW_ART_PACK
@@ -53,6 +54,15 @@ namespace AlleyBg {
     void cardGone();
     // A good pack is on the card.
     bool ready();
+    // The screens her alley is laid out for: 320x240 as she drew it, and
+    // 480x320 (the Freenove 3.5in) at 1.5x. Upright is neither.
+    bool fits(int w, int h);
+    // Her code thinks in her 320-wide alley. On a 480x320 everything she
+    // places is 1.5x on the screen: toScreen() takes her numbers to screen
+    // pixels and toLogical() brings a screen pixel (a touch, Squachy's box)
+    // back. Both are 1:1 on a 320x240. Set by the last frame drawn.
+    int toScreen(int v);
+    int toLogical(int v);
     // Her alley alone into rows [yTop, yBottom) of t, stretched over rows
     // 0..yBottom (behind menus, and while the card is in but ALLEY CAT mode
     // is not drawing the main screen). False when it could not -- no pack, a

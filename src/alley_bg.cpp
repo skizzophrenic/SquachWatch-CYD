@@ -215,9 +215,15 @@ struct Dst {
     }
 };
 
-// Where to draw: the 320x240 screen this pack was made for.
+// Her space to the screen's: 1:1 on 320x240, 3:2 on 480x320 (see fits()).
+int s_num = 1, s_den = 1;
+
+// Where to draw: the 320x240 screen this pack was made for, or the 480x320
+// one at 1.5x.
 bool target(TFT_eSPI& t, Dst& d) {
-    if (!s_ready || t.width() != BG_W || t.height() != 240) return false;
+    if (!s_ready || !fits(t.width(), t.height())) return false;
+    s_num = t.width() == BG_W ? 1 : 3;
+    s_den = t.width() == BG_W ? 1 : 2;
     d.t = &t;
     d.w = t.width();
 #if defined(ARDUINO_ARCH_ESP32)
@@ -226,7 +232,7 @@ bool target(TFT_eSPI& t, Dst& d) {
     // is not drawn at all. Pixel by pixel to the panel would be far too slow.
     FastSprite* s = g_frameSprite;
     if (!s || (TFT_eSPI*)s != &t || !frameBufferOk || s->getColorDepth() != 8 || !s->buf() ||
-        s->bufW() != BG_W || s->bufH() != 240) return false;
+        s->bufW() != t.width() || s->bufH() != t.height()) return false;
     d.fb = s->buf();
     d.w  = s->bufW();
 #endif
@@ -279,6 +285,12 @@ bool frameBox(uint8_t f, uint8_t b[4]) {
 }  // namespace
 
 bool ready() { return s_ready; }
+
+bool fits(int w, int h) { return (w == BG_W && h == 240) || (w == 480 && h == 320); }
+
+// Rounded down for negatives too, so a spot just off the left edge stays off it.
+int toScreen(int v)  { const int n = v * s_num; return n >= 0 ? n / s_den : -((-n + s_den - 1) / s_den); }
+int toLogical(int v) { const int n = v * s_den; return n >= 0 ? n / s_num : -((-n + s_num - 1) / s_num); }
 
 void endFrame() { srcClose(); }
 
@@ -337,6 +349,9 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
     Dst d;
     if (f >= MIN_FRAMES || size <= 0 || !target(t, d)) return false;
     if (!srcOpen()) { failed(false); return false; }
+    // On the 480x320 her feet and size are in her 320-wide alley.
+    const bool scaled = s_num != s_den;
+    if (scaled) { feetX = toScreen(feetX); feetY = toScreen(feetY); size = toScreen(size); }
     uint8_t b[4];
     if (!frameBox(f, b)) { failed(false); return false; }
     if (b[2] <= b[0]) return true;                     // an empty frame: nothing to show
@@ -347,6 +362,10 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
     if (sx1 <= sx0 || sy1 <= sy0) return true;
     const int l = feetX - size / 2, tp = feetY - sy1;
     left = l + sx0; top = tp + sy0; right = l + sx1; bottom = feetY;
+    if (scaled) {   // the box goes back to her code, in her numbers
+        left = toLogical(left); top = toLogical(top);
+        right = toLogical(right + s_num - 1); bottom = toLogical(bottom + s_num - 1);
+    }
     const uint8_t* lut = dimLut();
 #if defined(ARDUINO_ARCH_ESP32)
     FramePush::busLock();
@@ -397,12 +416,36 @@ bool drawScene(TFT_eSPI& t, int yTop, int yBottom, int floor) {
         int r = y * BG_H / floor;
         return r >= BG_H ? BG_H - 1 : r;
     };
-    if (yBottom > 240) yBottom = 240;
+    if (yBottom > t.height()) yBottom = t.height();
     const uint8_t* lut = dimLut();
 #if defined(ARDUINO_ARCH_ESP32)
     FramePush::busLock();
 #endif
     bool ok = srcOpen();
+    if (ok && d.w != BG_W) {
+        // 480x320: every one of her pixels 1 or 2 columns wide (1.5x), each
+        // row read once even when it covers two screen rows. Her rows are
+        // still stretched over 0..floor as above, so this is 1.5x down too.
+        static uint16_t s_col[480];
+        static int s_colW = 0;
+        if (s_colW != d.w) {
+            for (int x = 0; x < d.w && x < 480; x++) s_col[x] = (uint16_t)(x * BG_W / d.w);
+            s_colW = d.w;
+        }
+        uint8_t line[BG_W];
+        int have = -1;
+        for (int y = yTop; y < yBottom && ok; y++) {
+            const int r = artRow(y);
+            if (r != have) { ok = srcRead(s_bgOff + (uint32_t)r * BG_W, line, BG_W); have = r; }
+            if (!ok) break;
+            if (d.fb) {
+                uint8_t* p = d.fb + (size_t)y * d.w;
+                for (int x = 0; x < d.w; x++) { const uint8_t v = line[s_col[x]]; p[x] = lut ? lut[v] : v; }
+            } else {
+                for (int x = 0; x < d.w; x++) { const uint8_t v = line[s_col[x]]; d.put(x, y, lut ? lut[v] : v); }
+            }
+        }
+    } else
 #if defined(ARDUINO_ARCH_ESP32)
     if (ok && yTop == 0) {
         // The whole picture in one read into the top of the buffer, then
