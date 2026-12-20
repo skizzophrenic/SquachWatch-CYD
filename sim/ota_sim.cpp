@@ -75,6 +75,8 @@ const char* otherVersion()                     { return "v1.7.0"; }
 Fail        switchToOther()                    { restartSoon(3000); return Fail::NONE; }
 // The emulator plays a two-slot board; the updater layout is the CYD's real flash.
 bool        updaterLayout()                    { return false; }
+// No fresh install to confirm here, so the one-time MOVE + UPDATE prompt never fires.
+bool        takeJustConfirmed()                { return false; }
 Fail        handToUpdater(const char*, const char*, const char*) { return Fail::WRITE_ERROR; }
 void        restartSoon(uint32_t ms)           { s_restart = true; s_restartAt = millis() + ms; }
 bool        restartPending()                   { return s_restart; }

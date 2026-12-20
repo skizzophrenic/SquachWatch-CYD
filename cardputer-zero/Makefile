@@ -197,6 +197,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_diagnostics.cpp \
             $(SRC)/ui_desk.cpp \
             $(SRC)/ui_signal.cpp \
+            $(SRC)/theater.cpp \
             $(SRC)/news_feed.cpp \
             $(SRC)/show_memory.cpp \
             $(SRC)/ui_zone.cpp \
