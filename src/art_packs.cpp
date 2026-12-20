@@ -4,7 +4,7 @@
 #include "pack_shelf.h"
 #include "theater.h"
 #include <esp_heap_caps.h>
-void uiSignalRelease();       // ui_signal.cpp: the show lets go of its buffers
+__attribute__((weak)) void uiSignalRelease();   // ui_signal.cpp: the show lets go of its buffers (none on stepping-stone builds)
 void consoleLendFrame();      // main.cpp: the screen's frame memory, lent
 bool consoleRestoreFrame();   // false: it could not come back (a restart brings it)
 
@@ -374,7 +374,7 @@ void wPut() {
     free(s_wb[0]); free(s_wb[1]); s_wb[0] = s_wb[1] = nullptr; s_wcap = s_wn = 0;
 }
 size_t bigConsole() {
-    uiSignalRelease();
+    if (uiSignalRelease) uiSignalRelease();
     consoleLendFrame();   // main.cpp: the screen's frame memory, as a WiFi update borrows it
     const size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
     size_t ring = big > 3072 ? big - 1536 : 0;   // the rest for the driver and anything else
