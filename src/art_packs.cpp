@@ -2,8 +2,22 @@
 #include "art_packs.h"
 #include "alley_bg.h"
 #include "pack_shelf.h"
+#include "theater.h"
+#include <esp_heap_caps.h>
+void uiSignalRelease();       // ui_signal.cpp: the show lets go of its buffers
+void consoleLendFrame();      // main.cpp: the screen's frame memory, lent
+bool consoleRestoreFrame();   // false: it could not come back (a restart brings it)
 
-#if SQW_ART_PACK && defined(ARDUINO_ARCH_ESP32)
+// Films onto the card over the cable (THEATER PUT) on every board with art
+// packs, and on the S3 boards that play films but take no art pack (the
+// 3.5in Freenove, the CrowPanel).
+#if defined(ARDUINO_ARCH_ESP32) && (SQW_ART_PACK || defined(SQW_S3))
+#define SQW_FILM_PUT 1
+#else
+#define SQW_FILM_PUT 0
+#endif
+
+#if SQW_FILM_PUT
 
 #include <Arduino.h>
 #include <ctype.h>
@@ -14,15 +28,22 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "frame_push.h"
+#include <esp_rom_crc.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
 
 namespace ArtPacks {
 namespace {
 
-const char*    DIR_PATH = "/sd/packs";
-const uint32_t MAX_SIZE = 4u * 1024u * 1024u;   // a pack is a few hundred KB; this is a sanity cap
 const size_t   BLOCK    = 256;                  // the console's receive buffer is 256 bytes
 
+// The chip's own CRC-32 (zlib's), in ROM: the bit-by-bit loop below cost a
+// film copy a few hundred ms a megabyte.
 uint32_t crc32(uint32_t c, const uint8_t* p, size_t n) {
+    return esp_rom_crc32_le(c, p, (uint32_t)n);
+}
+[[maybe_unused]] uint32_t crc32Slow(uint32_t c, const uint8_t* p, size_t n) {
     c = ~c;
     while (n--) {
         c ^= *p++;
@@ -31,6 +52,71 @@ uint32_t crc32(uint32_t c, const uint8_t* p, size_t n) {
     return ~c;
 }
 
+// The file off the cable, `size` bytes in 256-byte blocks, each handed to
+// `sink` and answered "[pk]". Lock-step: the PC sends a block only after the
+// last one was answered, so nothing waits in the 256-byte receive buffer
+// while it is written. The main loop is held here for the few seconds it
+// takes. nullptr when it all arrived, else why not.
+// With ackEvery > 1 (a FAST film copy, the PC well ahead) the answers go
+// out that many at a time, in one write: one "[pk]" a block cost the S3's
+// USB port a millisecond or two each, which held a copy to ~128 KB/s.
+const char* receive(uint32_t size, bool (*sink)(int, const uint8_t*, size_t), int fd,
+                    uint32_t& crc, char* whyBuf, size_t whyCap, uint8_t ackEvery = 1) {
+    static const char PK16[] = "[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n[pk]\n";
+    if (ackEvery < 1) ackEvery = 1; if (ackEvery > 16) ackEvery = 16;
+    uint8_t owed = 0;
+    // A FAST copy answers with the running total of blocks, "[pa N]": a
+    // line from another task that lands in the middle of a run of "[pk]"s
+    // used to cost the PC an answer for good, and with too few left it
+    // stopped sending while the board waited for the rest.
+    auto ackOut = [&](uint32_t gotNow, uint8_t n) {
+        if (ackEvery > 1) { char a[20]; const int k = snprintf(a, sizeof a, "[pa %u]\n", (unsigned)((gotNow + BLOCK - 1) / BLOCK)); Serial.write((const uint8_t*)a, (size_t)k); }
+        else Serial.write((const uint8_t*)PK16, (size_t)n * 5);
+    };
+    uint8_t buf[BLOCK];
+    uint32_t got = 0;
+    crc = 0;
+    while (got < size) {
+        const size_t want_n = (size - got) < BLOCK ? (size_t)(size - got) : BLOCK;
+        size_t have = 0;
+        const uint32_t t0 = millis(); uint32_t t1 = t0;
+        while (have < want_n && millis() - t0 < 4000) {
+            const int a = Serial.available();
+            if (a > 0) { have += Serial.read(buf + have, (size_t)a < want_n - have ? (size_t)a : want_n - have); t1 = millis(); }
+            else if (millis() - t1 < 3) delayMicroseconds(30);   // more is on its way: a 1 ms sleep each time held a copy to ~128 KB/s
+            else {
+                // Quiet for 20 ms with answers owed: send them now. The PC
+                // may be waiting on exactly those before it sends more.
+                if (owed && millis() - t1 > 20) { ackOut(got, owed); owed = 0; }
+                delay(1);
+            }
+        }
+        if (have != want_n) {
+            snprintf(whyBuf, whyCap, "the computer stopped sending (%u of %u bytes at %u)",
+                     (unsigned)have, (unsigned)want_n, (unsigned)got);
+            return whyBuf;
+        }
+        crc = crc32(crc, buf, want_n);
+        if (!sink(fd, buf, want_n)) return "the board would not take it (full?)";
+        got += want_n;
+        if (++owed >= ackEvery || got >= size) { ackOut(got, owed); owed = 0; }
+    }
+    return nullptr;
+}
+
+bool cardSink(int fd, const uint8_t* p, size_t n) {
+    FramePush::busLock();
+    const ssize_t w = ::write(fd, p, n);
+    FramePush::busUnlock();
+    return w == (ssize_t)n;
+}
+
+}  // namespace
+
+#if SQW_ART_PACK
+namespace {
+const char*    DIR_PATH = "/sd/packs";
+const uint32_t MAX_SIZE = 4u * 1024u * 1024u;   // a pack is a few hundred KB; this is a sanity cap
 bool goodName(const char* n) {
     const size_t len = strlen(n);
     if (len < 1 || len > 8) return false;
@@ -67,45 +153,6 @@ volatile int8_t s_swapState = 0;   // 0 none, 1 asked, 4 tick() at it, 2 done, 3
 bool swapClaim(int8_t to) {
     int8_t want = 1;
     return __atomic_compare_exchange_n(&s_swapState, &want, to, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-}
-
-// The file off the cable, `size` bytes in 256-byte blocks, each handed to
-// `sink` and answered "[pk]". Lock-step: the PC sends a block only after the
-// last one was answered, so nothing waits in the 256-byte receive buffer
-// while it is written. The main loop is held here for the few seconds it
-// takes. nullptr when it all arrived, else why not.
-const char* receive(uint32_t size, bool (*sink)(int, const uint8_t*, size_t), int fd,
-                    uint32_t& crc, char* whyBuf, size_t whyCap) {
-    uint8_t buf[BLOCK];
-    uint32_t got = 0;
-    crc = 0;
-    while (got < size) {
-        const size_t want_n = (size - got) < BLOCK ? (size_t)(size - got) : BLOCK;
-        size_t have = 0;
-        const uint32_t t0 = millis();
-        while (have < want_n && millis() - t0 < 4000) {
-            const int a = Serial.available();
-            if (a > 0) have += Serial.read(buf + have, (size_t)a < want_n - have ? (size_t)a : want_n - have);
-            else delay(1);
-        }
-        if (have != want_n) {
-            snprintf(whyBuf, whyCap, "the computer stopped sending (%u of %u bytes at %u)",
-                     (unsigned)have, (unsigned)want_n, (unsigned)got);
-            return whyBuf;
-        }
-        crc = crc32(crc, buf, want_n);
-        if (!sink(fd, buf, want_n)) return "the board would not take it (full?)";
-        got += want_n;
-        Serial.print("[pk]\n");
-    }
-    return nullptr;
-}
-
-bool cardSink(int fd, const uint8_t* p, size_t n) {
-    FramePush::busLock();
-    const ssize_t w = ::write(fd, p, n);
-    FramePush::busUnlock();
-    return w == (ssize_t)n;
 }
 
 #if SQW_PACK_SHELF
@@ -216,6 +263,221 @@ bool put(const char* name, uint32_t size, uint32_t want) {
     return true;
 }
 
+#endif  // SQW_ART_PACK
+
+// ---- SQUACHWATCH THEATER's files, into /theater/ -------------------------
+
+namespace {
+bool goodFilmName(const char* n) {
+    const size_t len = strlen(n);
+    if (len < 5 || len > 44) return false;
+    const char* ext = n + len - 4;
+    if (strcmp(ext, ".sqr") != 0 && strcmp(ext, ".txt") != 0 && strcmp(ext, ".cap") != 0 && strcmp(ext, ".sqg") != 0) return false;   // .sqg: a game
+    for (size_t i = 0; i < len - 4; i++)
+        if (!(islower((unsigned char)n[i]) || isdigit((unsigned char)n[i]) || n[i] == '_' || n[i] == '-')) return false;
+    return true;
+}
+}  // namespace
+
+// FAST: the console's 256-byte receive buffer is what holds a copy to about
+// 80 KB/s (the PC can only send two blocks ahead). For a film, the show lets
+// go of its buffers and the console comes back up with a big receive buffer
+// for the copy, so the PC can keep the cable full; it goes back to 256 after.
+// The size is told to the PC in "put ready <blocks ahead>".
+// The frame lent to a FAST copy often cannot come back (the radios take
+// some of its room while it is out), so the show draws unbuffered until
+// THEATER END restarts the board.
+bool s_frameGone = false;
+// A film goes onto the card in big writes, not the cable's 256-byte blocks
+// (each small write reads and rewrites a whole sector), and by a task of
+// its own on the other core: the next 32 KB comes in off the cable while
+// the last is written. Two buffers, PSRAM where there is some, else what
+// the lent frame left; with none it writes block by block as before.
+struct WBuf { uint8_t* p; size_t n; };
+uint8_t* s_wb[2] = { nullptr, nullptr }; size_t s_wcap = 0, s_wn = 0; int s_wcur = 0, s_wfd = -1;
+QueueHandle_t s_wFull = nullptr, s_wFree = nullptr; SemaphoreHandle_t s_wDone = nullptr;
+volatile bool s_wErr = false;
+// No PSRAM (the plain CYD): one buffer, written in line. The writer task's
+// card writes there stalled the console's port until bytes were lost.
+bool s_wSync = false;
+void writerTask(void*) {
+    for (WBuf b; xQueueReceive(s_wFull, &b, portMAX_DELAY) == pdTRUE && b.p; ) {
+        FramePush::busLock();
+        const ssize_t w = ::write(s_wfd, b.p, b.n);
+        FramePush::busUnlock();
+        if (w != (ssize_t)b.n) s_wErr = true;
+        xQueueSend(s_wFree, &b.p, portMAX_DELAY);
+    }
+    xSemaphoreGive(s_wDone);
+    vTaskDelete(nullptr);
+}
+// The full buffer off to the writer, and the next free one to fill.
+bool wHand() {
+    if (!s_wn) return !s_wErr;
+    if (s_wSync) {
+        FramePush::busLock();
+        const ssize_t w = ::write(s_wfd, s_wb[0], s_wn);
+        FramePush::busUnlock();
+        if (w != (ssize_t)s_wn) s_wErr = true;
+        s_wn = 0;
+        return !s_wErr;
+    }
+    WBuf b = { s_wb[s_wcur], s_wn };
+    xQueueSend(s_wFull, &b, portMAX_DELAY);
+    uint8_t* next = nullptr; xQueueReceive(s_wFree, &next, portMAX_DELAY);
+    s_wcur = next == s_wb[0] ? 0 : 1; s_wn = 0;
+    return !s_wErr;
+}
+bool filmSink(int fd, const uint8_t* p, size_t n) {
+    if (!s_wcap) return cardSink(fd, p, n);
+    if (s_wn + n > s_wcap && !wHand()) return false;
+    memcpy(s_wb[s_wcur] + s_wn, p, n); s_wn += n;
+    return true;
+}
+void wPut();
+bool wGet(int fd) {
+    s_wn = 0; s_wcur = 0; s_wErr = false; s_wfd = fd; s_wcap = 0;
+    s_wSync = !heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    if (s_wSync) {
+        for (size_t c : { (size_t)32768, (size_t)16384, (size_t)8192 })
+            if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) > c + 8192 && (s_wb[0] = (uint8_t*)heap_caps_malloc(c, MALLOC_CAP_8BIT)) != nullptr) { s_wcap = c; return true; }
+        return false;
+    }
+    for (size_t c : { (size_t)32768, (size_t)16384, (size_t)8192 }) {
+        for (int k = 0; k < 2; k++) {
+            s_wb[k] = (uint8_t*)heap_caps_malloc(c, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (!s_wb[k] && heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) > c + 8192) s_wb[k] = (uint8_t*)heap_caps_malloc(c, MALLOC_CAP_8BIT);
+        }
+        if (s_wb[0] && s_wb[1]) { s_wcap = c; break; }
+        free(s_wb[0]); free(s_wb[1]); s_wb[0] = s_wb[1] = nullptr;
+    }
+    if (!s_wcap) return false;
+    s_wFull = xQueueCreate(1, sizeof(WBuf)); s_wFree = xQueueCreate(2, sizeof(uint8_t*)); s_wDone = xSemaphoreCreateBinary();
+    if (!s_wFull || !s_wFree || !s_wDone ||
+        xTaskCreatePinnedToCore(writerTask, "filmwr", 4096, nullptr, 2, nullptr, 0) != pdPASS) { wPut(); return false; }
+    xQueueSend(s_wFree, &s_wb[1], 0);   // [0] is being filled; [1] waits its turn
+    return true;
+}
+// The last of it written, the writer told to stop and waited for.
+bool wFlush() {
+    if (!s_wcap) return true;
+    if (s_wSync) return wHand();
+    bool ok = wHand();
+    WBuf stop = { nullptr, 0 };
+    xQueueSend(s_wFull, &stop, portMAX_DELAY);
+    xSemaphoreTake(s_wDone, portMAX_DELAY);
+    return ok && !s_wErr;
+}
+void wPut() {
+    if (s_wFull) vQueueDelete(s_wFull); if (s_wFree) vQueueDelete(s_wFree); if (s_wDone) vSemaphoreDelete(s_wDone);
+    s_wFull = s_wFree = nullptr; s_wDone = nullptr;
+    free(s_wb[0]); free(s_wb[1]); s_wb[0] = s_wb[1] = nullptr; s_wcap = s_wn = 0;
+}
+size_t bigConsole() {
+    uiSignalRelease();
+    consoleLendFrame();   // main.cpp: the screen's frame memory, as a WiFi update borrows it
+    const size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+    size_t ring = big > 3072 ? big - 1536 : 0;   // the rest for the driver and anything else
+    if (ring > 32768) ring = 32768;
+    ring &= ~(size_t)255;
+    Serial.printf("[theater] fast: %u free in one piece, buffer %u\n", (unsigned)big, (unsigned)(ring >= 1024 ? ring : 0));
+    if (ring < 1024) { if (!consoleRestoreFrame()) s_frameGone = true; return 0; }
+    const uint32_t baud = Serial.baudRate();
+    Serial.flush(); Serial.end();
+    if (!Serial.setRxBufferSize(ring)) ring = 0;
+    Serial.begin(baud);
+    if (Serial.baudRate() == 0) {   // it would not come up with that much: back as it was
+        Serial.end(); Serial.setRxBufferSize(256); Serial.begin(baud); ring = 0;
+    }
+    return ring;
+}
+void smallConsole() {
+    const uint32_t baud = Serial.baudRate();
+    Serial.flush(); Serial.end(); Serial.setRxBufferSize(256); Serial.begin(baud);
+    if (!consoleRestoreFrame()) s_frameGone = true;
+}
+
+bool putTheater(const char* name, uint32_t size, uint32_t want, bool fast) {
+    // "bumpers/NAME": into the theater folder's bumpers/ (NEWSROOM's card bumpers)
+    const bool bump = !strncasecmp(name, "bumpers/", 8);
+    if (bump) name += 8;
+    if (!goodFilmName(name)) { Serial.println("[theater] put failed: bad name (a-z 0-9 _ -, then .sqr, .txt, .cap or .sqg)"); return false; }
+    if (size < 1 || size > 1024u * 1024u * 1024u) { Serial.println("[theater] put failed: bad size"); return false; }
+    char tmp[72], dst[72];
+    const char* dir = bump ? "/sd/theater/bumpers" : "/sd/theater";
+    snprintf(dst, sizeof dst, "%s/%s", dir, name);
+    snprintf(tmp, sizeof tmp, "%s/%s.new", dir, name);
+    Theater::close();   // the show lets go of a reel it may be playing
+    FramePush::busLock();
+    ::mkdir("/sd/theater", 0777);
+    if (bump) ::mkdir(dir, 0777);
+    ::unlink(tmp);
+    const int fd = ::open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    FramePush::busUnlock();
+    if (fd < 0) { Serial.println("[theater] put failed: cannot write to the card (is one in?)"); return false; }
+    const size_t ring = fast ? bigConsole() : 0;
+    wGet(fd);
+    // blocks the PC may send ahead: the receive buffer's worth less one, or two (256 + the UART's 128)
+    Serial.printf("[theater] put ready %u\n", ring ? (unsigned)(ring / 256 - 1) : 2u);
+    char whyBuf[64];
+    uint32_t crc = 0;
+    const uint32_t t0 = millis();
+#if !defined(ARDUINO_USB_CDC_ON_BOOT) || !ARDUINO_USB_CDC_ON_BOOT
+    if (ring) { Serial.setRxFIFOFull(64); }   // empty the chip's 128-byte FIFO at half full, not 112
+#endif
+    const char* why = receive(size, filmSink, fd, crc, whyBuf, sizeof whyBuf, ring >= 8192 ? 16 : 1);
+    if (!wFlush() && !why) why = "the board would not take it (full?)";
+    const unsigned wcap = (unsigned)s_wcap;
+    wPut();
+    if (ring) smallConsole();
+    FramePush::busLock();
+    ::close(fd);
+    if (!why && crc != want) why = "it arrived damaged (checksum)";
+    if (!why) { ::unlink(dst); if (::rename(tmp, dst) != 0) why = "could not rename it into place"; }
+    if (why) ::unlink(tmp);
+    FramePush::busUnlock();
+    if (why) { Serial.printf("[theater] put failed: %s\n", why); return false; }
+    const uint32_t s = (millis() - t0) / 1000;
+    Serial.printf("[theater] put done %s %u bytes in %u s (card writes of %u)\n", name, (unsigned)size, (unsigned)s, wcap ? wcap : 256u);
+    return true;
+}
+
+bool rmTheater(const char* name) {
+    const bool bump = !strncasecmp(name, "bumpers/", 8);
+    if (bump) name += 8;
+    if (!goodFilmName(name)) { Serial.println("[theater] rm failed: bad name"); return false; }
+    char p[72]; snprintf(p, sizeof p, "%s/%s", bump ? "/sd/theater/bumpers" : "/sd/theater", name);
+    Theater::close();
+    FramePush::busLock();
+    const bool ok = ::unlink(p) == 0;
+    FramePush::busUnlock();
+    Serial.printf(ok ? "[theater] rm done %s\n" : "[theater] rm failed: no %s\n", p);
+    return ok;
+}
+
+void endTheater() {
+    if (!s_frameGone) { Serial.println("[theater] end"); return; }
+    Serial.println("[theater] end: restarting to get the screen's memory back");
+    Serial.flush(); delay(100);
+    ESP.restart();
+}
+
+void listTheater() {
+    FramePush::busLock();
+    if (DIR* d = ::opendir("/sd/theater")) {
+        for (struct dirent* e; (e = ::readdir(d)) != nullptr; ) {
+            if (e->d_name[0] == '.') continue;
+            char p[300]; snprintf(p, sizeof p, "/sd/theater/%s", e->d_name);
+            struct stat st; const long sz = ::stat(p, &st) == 0 ? (long)st.st_size : -1;
+            Serial.printf("[theater] has %s %ld\n", e->d_name, sz);
+        }
+        ::closedir(d);
+    }
+    FramePush::busUnlock();
+    Serial.println("[theater] ls end");
+}
+
+#if SQW_ART_PACK
 // ---- the WiFi update's side ----------------------------------------------
 
 bool cardIn() {
@@ -335,9 +597,26 @@ void tick() {
     s_swapState = ok ? 2 : 3;
 }
 
+#else  // an S3 board that takes films but no art packs
+void list() {
+    Serial.println("[pack] this board has no art packs");
+    Serial.println("[pack] ls end");
+}
+bool put(const char*, uint32_t, uint32_t) {
+    Serial.println("[pack] put failed: this board has no art packs");
+    return false;
+}
+bool     cardIn()                                 { return false; }
+uint32_t onCard(const char*)                      { return 0; }
+int      newFile(const char*)                     { return -1; }
+bool     write(int, const uint8_t*, size_t)       { return false; }
+bool     finish(int, const char*, bool)           { return false; }
+void     tick()                                   {}
+#endif  // SQW_ART_PACK
+
 }  // namespace ArtPacks
 
-#else  // a board without art packs, and the emulator
+#else  // a board without art packs or films, and the emulator
 
 #include <Arduino.h>
 namespace ArtPacks {
@@ -349,6 +628,10 @@ bool put(const char*, uint32_t, uint32_t) {
     Serial.println("[pack] put failed: this board has no art packs");
     return false;
 }
+bool putTheater(const char*, uint32_t, uint32_t, bool) { Serial.println("[theater] put failed: not on this board"); return false; }
+bool rmTheater(const char*) { Serial.println("[theater] rm failed: not on this board"); return false; }
+void listTheater() { Serial.println("[theater] ls end"); }
+void endTheater() { Serial.println("[theater] end"); }
 bool     cardIn()                                 { return false; }
 uint32_t onCard(const char*)                      { return 0; }
 int      newFile(const char*)                     { return -1; }

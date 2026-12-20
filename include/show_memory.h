@@ -58,6 +58,25 @@ void     setSleepMin(uint8_t m);
 // show's 1X (half real time, so every screen has time to be read), 3 is 1.5X, 4 is 2X.
 uint8_t  speed();
 void     setSpeed(uint8_t q);
+// The movie's text, off the remote's TEXT page. Captions: 1 small, 2
+// medium, 3 big, 4 off; the banter bubbles: 1 small, 2 medium, 3 big.
+// Both 0 until first set (the board's own default).
+uint8_t  ccSize();
+void     setCcSize(uint8_t z);
+uint8_t  bnSize();
+void     setBnSize(uint8_t z);
+// Where the movie's text sits, off the remote's TEXT page: 1 captions on
+// the film's top and the gang's bubbles on the seats, 2 swapped (captions
+// just over the heads, bubbles up top), 3 both up top; 0 until first set.
+uint8_t  ccPlace();
+void     setCcPlace(uint8_t p);
+// A game reel's choice clocks, off the TEXT page: 1 normal, 2 hard (every
+// choice timed, and quicker), 3 off (only the mashing ones); 0 until set.
+uint8_t  gameTimers();
+void     setGameTimers(uint8_t m);
+// The endings found in a game reel, one bit each, kept by its name.
+uint32_t gameEnds(const char* film);
+void     addGameEnd(const char* film, int idx);
 // The remote lesson (REMOTE 101) airs at most REMOTE_LESSONS times ever;
 // the count only goes up when one actually starts.
 constexpr uint8_t REMOTE_LESSONS = 5;

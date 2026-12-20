@@ -26,6 +26,10 @@ constexpr uint8_t VER = 1;
 Blob        s_b;
 uint8_t     s_sleep = 0;
 uint8_t     s_speed = 2;     // kept under its own key, so older saves still load
+uint8_t     s_cc = 0;        // caption size, own key too
+uint8_t     s_ccPl = 0;      // where the movie's text sits, own key too
+uint8_t     s_bn = 0;        // banter bubble size, own key too
+uint8_t     s_gt = 0;        // game choice clocks, own key too
 uint8_t     s_lessons = 0;   // remote lessons shown, ever (own key too)
 bool        s_began = false;
 Preferences s_p;
@@ -64,6 +68,14 @@ void begin() {
     s_speed = s_p.getUChar("spd2", 2);
     if (s_speed < 1 || s_speed > 4) s_speed = 2;
     s_lessons = s_p.getUChar("rhow", 0);
+    s_cc = s_p.getUChar("cctx", 0);
+    if (s_cc > 4) s_cc = 0;
+    s_bn = s_p.getUChar("bntx", 0);
+    if (s_bn > 3) s_bn = 0;
+    s_ccPl = s_p.getUChar("pltx", 0);
+    if (s_ccPl > 3) s_ccPl = 0;
+    s_gt = s_p.getUChar("gttx", 0);
+    if (s_gt > 3) s_gt = 0;
     s_p.end();
     if (!s_b.episode) s_b.episode = 1;
 }
@@ -127,6 +139,58 @@ void setSpeed(uint8_t q) {
     s_p.end();
 }
 
+uint8_t ccSize() { return s_cc; }
+void setCcSize(uint8_t z) {
+    s_cc = z;
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUChar("cctx", z);
+    s_p.end();
+}
+
+uint8_t bnSize() { return s_bn; }
+void setBnSize(uint8_t z) {
+    s_bn = z;
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUChar("bntx", z);
+    s_p.end();
+}
+
+uint8_t ccPlace() { return s_ccPl; }
+void setCcPlace(uint8_t p) {
+    s_ccPl = p;
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUChar("pltx", p);
+    s_p.end();
+}
+
+uint8_t gameTimers() { return s_gt; }
+void setGameTimers(uint8_t m) {
+    s_gt = m;
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUChar("gttx", m);
+    s_p.end();
+}
+// "ge" and the name's hash: keys are 15 letters at most.
+static void endKey(const char* film, char* k) {
+    uint32_t h = 2166136261u; for (const char* p = film; p && *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+    snprintf(k, 12, "ge%08lx", (unsigned long)h);
+}
+uint32_t gameEnds(const char* film) {
+    char k[12]; endKey(film, k);
+    if (!s_p.begin("htpshow", true)) return 0;
+    const uint32_t v = s_p.getUInt(k, 0);
+    s_p.end();
+    return v;
+}
+void addGameEnd(const char* film, int idx) {
+    if (idx < 0 || idx > 31) return;
+    const uint32_t v = gameEnds(film) | (1u << idx);
+    char k[12]; endKey(film, k);
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUInt(k, v);
+    s_p.end();
+}
+
 uint8_t remoteLessons() { return s_lessons; }
 void markRemoteLesson() {
     if (s_lessons == 255) return;
@@ -139,7 +203,8 @@ void markRemoteLesson() {
 void reset() {
     fresh(); save(); setSpeed(2);
     s_lessons = 0;
-    if (s_p.begin("htpshow", false)) { s_p.remove("rhow"); s_p.end(); }
+    s_cc = 0; s_ccPl = 0; s_bn = 0; s_gt = 0;
+    if (s_p.begin("htpshow", false)) { s_p.remove("rhow"); s_p.remove("cctx"); s_p.remove("pltx"); s_p.remove("bntx"); s_p.remove("gttx"); s_p.end(); }
 }
 
 }  // namespace ShowMem

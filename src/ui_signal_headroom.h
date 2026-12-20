@@ -62,10 +62,9 @@ void segHeadroom(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const float sc = 2.6f + punch * 0.9f;
         squachy(t, wear(O_VOID), cx, H + SY(30) + (int)(punch * SY(60)), tt, sc, talking, VP::NONE);
     } else if (arg % HEADROOM_N == 3) {
-        // yelling at you: the wide mouth most of the time, a shake on each shout
-        const bool wide = !stuck && (e / 140) % 3 != 2;
-        const int sh = wide ? (int)((hash32(e / 70) % 5) - 2) : 0;
-        kittensFront(t, cx + sh, H + SY(4) + (int)(punch * SY(12)) + (wide ? 1 : 0), (2.0f + punch * 0.5f) * K, wide ? -1 : 0);
+        // yelling at you, her mouth on the words as they type out (32 ms a letter); a stuck frame holds it
+        const int32_t ms = (int32_t)(stuck ? e - (e % 470) : e) - 250;
+        kittensTalking(t, cx, H + SY(4) + (int)(punch * SY(12)), (2.0f + punch * 0.5f) * K, hc.line, ms, 32, now);
     } else {
         const int k = (int)((5 + punch * 2) * K + 0.5f);
         pet(t, arg % HEADROOM_N == 1 ? Squachy::PetId::MEATY : Squachy::PetId::TOASTER, cx, H - SY(62) + (int)(punch * SY(30)), tt, talking, k);
@@ -73,7 +72,8 @@ void segHeadroom(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     // scanlines, the odd tear, and the line, typed out a little at a time
     for (int y = 0; y < H; y += 3) t.drawFastHLine(0, y, W, rgb(0, 0, 0));
     if (stuck) tear(t);
-    char b[80]; const size_t n = strlen(hc.line), shown = e < 250 ? 0 : (size_t)((e - 250) / 32);
+    // typed out in step with the talking: a beat a letter, a breath at punctuation
+    char b[80]; const size_t n = strlen(hc.line), shown = kitShown(hc.line, (int32_t)e - 250, 32);
     snprintf(b, sizeof b, "%.*s", (int)(shown < n ? shown : n), hc.line);
     // VOID's eye and Kittens' mouth and hand sit low: their lines go up top
     const uint8_t who = arg % HEADROOM_N;

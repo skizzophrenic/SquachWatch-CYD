@@ -44,6 +44,9 @@ void consoleFrameShot();     // main.cpp: SENSE SHOT
 #include "lora_sniffer.h" // LORA ..., the radio (a no-op on a board without one)
 #include "tag_ring.h"     // RING NAME <text>, for the bench
 #include "art_packs.h"    // PACK LS / PACK PUT, from the flasher page
+// THEATER PLAY / PICK: the show's (ui_signal.cpp), where a build has it
+__attribute__((weak)) void uiSignalConsoleFilm(const char*);
+__attribute__((weak)) void uiSignalConsolePick(int);
 
 // RUNTIME: main.cpp lists how long the last few boots ran.
 volatile bool g_consoleRuntime = false;
@@ -700,6 +703,21 @@ void pollSerial() {
         // PUT takes over the port until the file is in, so it runs here and
         // not on a flag for later: the file's bytes are next in line.
         if (strcasecmp(line, "PACK LS") == 0) { ArtPacks::list(); continue; }
+        if (strcasecmp(line, "THEATER LS") == 0) { ArtPacks::listTheater(); continue; }
+        if (strcasecmp(line, "THEATER END") == 0) { ArtPacks::endTheater(); continue; }
+        if (strncasecmp(line, "THEATER RM ", 11) == 0) { ArtPacks::rmTheater(line + 11); continue; }   // a film off the card
+        if (strncasecmp(line, "THEATER PLAY ", 13) == 0) { if (uiSignalConsoleFilm) uiSignalConsoleFilm(line + 13); continue; }   // a film by name, as NOW SHOWING
+        if (strncasecmp(line, "THEATER PICK ", 13) == 0) { if (uiSignalConsolePick) uiSignalConsolePick(atoi(line + 13)); continue; }   // a game's choice (0..3; 9 PLAY AGAIN)
+        if (strncasecmp(line, "THEATER PUT ", 12) == 0) {   // a film onto the card (include/art_packs.h)
+            char name[48] = {0};
+            unsigned long size = 0, crc = 0;
+            const char* p = ScanNum::token(line + 12, name, sizeof name);
+            if (p) p = ScanNum::u(p, size);
+            if (p) p = ScanNum::u(p, crc, 16);
+            if (p) ArtPacks::putTheater(name, (uint32_t)size, (uint32_t)crc, strcasestr(p, "FAST") != nullptr);
+            else Serial.println("[theater] put failed: THEATER PUT <name> <size> <crc hex>");
+            continue;
+        }
         if (strncasecmp(line, "PACK PUT ", 9) == 0) {
             char name[12] = {0};
             unsigned long size = 0, crc = 0;

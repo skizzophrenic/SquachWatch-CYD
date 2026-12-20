@@ -326,13 +326,13 @@ void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_
 // Over the tape: the real remote, one key at a time lit up and explained.
 void remoteHowOverlay(TFT_eSPI& t, uint32_t now, uint32_t e) {
     drawRemote(t);
-    // Five keys, two seconds each: a show, NEXT, MOVIE, SPEED, SLEEP.
-    const int key = e < 2000 ? 0 : e < 4000 ? REMOTE_NEXT : e < 6000 ? REMOTE_MOVIE : e < 8000 ? ShowMem::S_N + 2 : ShowMem::S_N + 1;
+    // Five keys, two seconds each: MOVIES, SWT3K, NEXT, SHOWS, SLEEP.
+    const int key = e < 2000 ? REMOTE_FILMS : e < 4000 ? REMOTE_MOVIE : e < 6000 ? REMOTE_NEXT : e < 8000 ? REMOTE_SHOWS : ShowMem::S_N + 1;
     int x, y, w, h; remoteCell(key, x, y, w, h); ring(t, x, y, w, h, now);
-    const char* say = e < 2000 ? "TAP A SHOW: ON, FAV, OFF. FAV MEANS MORE OF IT."
-                    : e < 4000 ? "NEXT: ON TO THE NEXT BIT. LIKE FLIPPING CHANNELS."
-                    : e < 6000 ? "MOVIE: STRAIGHT TO MOVIE NIGHT. IT STAYS UNTIL YOU HIT NEXT."
-                    : e < 8000 ? "SPEED: 1/2X FOR NAPS. 2X FOR CAFFEINE."
+    const char* say = e < 2000 ? "MOVIES AND GAMES: PICK ONE OFF THE SD CARD."
+                    : e < 4000 ? "SWT3K: STRAIGHT TO MOVIE NIGHT. NEWSROOM BRINGS YOU BACK."
+                    : e < 6000 ? "NEXT: ON TO THE NEXT BIT. LIKE FLIPPING CHANNELS."
+                    : e < 8000 ? "SHOWS: TURN THE NEWS BITS ON, FAV OR OFF."
                                : "SLEEP: THE SHOW GOES OFF. YOU GO TO BED.";
     char b[64]; snprintf(b, sizeof b, "%s", say);
     const uint8_t c = sf(F_ROUND, 11); const char* ln[2]; const int n = wrapPx(b, c, W - SX(16), ln, 2), LH = sfLine(c), ch = n * LH + SY(10);

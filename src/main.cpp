@@ -5232,6 +5232,12 @@ static void restoreFrameBuffer() {
 #endif
 }
 
+// The console's FAST film copy (THEATER PUT, art_packs.cpp) borrows the
+// frame the same way: on a plain CYD it is the only room for a receive
+// buffer bigger than 256 bytes.
+void consoleLendFrame() { lendFrameToDownload(); }
+bool consoleRestoreFrame() { restoreFrameBuffer(); return frameBufferOk; }
+
 // Every WiFi update starts here. The buffer is lent from the start now, not
 // at INSTALL: on the soak board with ALLEY CAT out (2026-12-05) the join
 // itself ran the heap down to 15.7 KB free and a 2.3 KB largest block, the

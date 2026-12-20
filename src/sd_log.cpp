@@ -254,6 +254,7 @@ bool SdLog::begin() {
         // wrong pins, ran exactly like one that was logging, and the only
         // way to tell was to pull the card and look.
         Serial.println("[sd] no card, or it did not answer: nothing will be logged");
+        Serial.printf("[sd] after: heap %u, largest block %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         _ready = false;
 #if SQW_PACK_SHELF
         AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash

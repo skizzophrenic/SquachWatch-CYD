@@ -312,11 +312,29 @@ void callButton(TFT_eSPI& t, uint32_t now) {
 }
 void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
+    // What he tells the caller: true things about where they are right now.
+    uint8_t cams = 0; const Detection* near = nullptr;
+    for (uint8_t i = 0; i < eng.logCount(); i++) {
+        const Detection* d = eng.logAt(i); if (!d || now - d->lastSeen > 120000u) continue;
+        if (isCamera(d->type)) cams++;
+        if (!near || d->rssi > near->rssi) near = d;
+    }
+    char line[96]; line[0] = 0;
+    const uint32_t k = segT < 1500 ? 9 : (segT - 1500) / 2600;
+    if (segT < 1500) snprintf(line, sizeof line, "OH! A CALLER.");
+    else if (k == 0) { if (cams) snprintf(line, sizeof line, "YEAH, HI. YOU'RE NEAR %d CAMERA%s. WAVE, I GUESS.", cams, cams == 1 ? "" : "S"); else snprintf(line, sizeof line, "YEAH, HI. NO CAMERAS NEAR YOU. ENJOY IT."); }
+    else if (k == 1) {
+        if (near) { char nm[22]; const char* pn = Privacy::name(near->name, nm, sizeof nm); const char* tl = DetectionInfo::titleFor(near->type, near->vendor, pn);
+                    char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : detectionTypeName(near->type)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+                    snprintf(line, sizeof line, "CLOSEST THING TO YOU? %s, AT %d dBm.", up, near->rssi); }
+        else snprintf(line, sizeof line, "NOTHING NEAR YOU. JUST ME. YOU'RE WELCOME.");
+    }
+    else snprintf(line, sizeof line, "CHANNEL %d'S THE BUSIEST. STAY OFF IT. OKAY, BYE.", s_facts.c);
     // He hears it ring; Kittens picks up.
     if (segT < 1500) host(t, now, segT, 19, false, VP::LOOK_AROUND);
     else {   // on the right, clear of the board, standing on her caption
         const float sc = 1.15f * K;
-        kittensFront(t, W - (int)(KITTENS_FRONT_W * sc / 2) - SX(4), H - STRIP_H - SY(50), sc, ((segT - 1500) % 2600 < 1900 && (now / 150) & 1) ? -1 : 0);
+        kittensTalking(t, W - (int)(KITTENS_FRONT_W * sc / 2) - SX(4), H - STRIP_H - SY(50), sc, line, (int32_t)((segT - 1500) % 2600), kitPer(line, 2300), now);
     }
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     if (segT < 1500) {
@@ -338,24 +356,6 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
             txt(t, x + lean / 4 + 16 + TS * 2, ly, LN[i], C_TEXT, TS);
         }
     }
-    // What he tells the caller: true things about where they are right now.
-    uint8_t cams = 0; const Detection* near = nullptr;
-    for (uint8_t i = 0; i < eng.logCount(); i++) {
-        const Detection* d = eng.logAt(i); if (!d || now - d->lastSeen > 120000u) continue;
-        if (isCamera(d->type)) cams++;
-        if (!near || d->rssi > near->rssi) near = d;
-    }
-    char line[96]; line[0] = 0;
-    const uint32_t k = segT < 1500 ? 9 : (segT - 1500) / 2600;
-    if (segT < 1500) snprintf(line, sizeof line, "OH! A CALLER.");
-    else if (k == 0) { if (cams) snprintf(line, sizeof line, "YEAH, HI. YOU'RE NEAR %d CAMERA%s. WAVE, I GUESS.", cams, cams == 1 ? "" : "S"); else snprintf(line, sizeof line, "YEAH, HI. NO CAMERAS NEAR YOU. ENJOY IT."); }
-    else if (k == 1) {
-        if (near) { char nm[22]; const char* pn = Privacy::name(near->name, nm, sizeof nm); const char* tl = DetectionInfo::titleFor(near->type, near->vendor, pn);
-                    char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : detectionTypeName(near->type)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
-                    snprintf(line, sizeof line, "CLOSEST THING TO YOU? %s, AT %d dBm.", up, near->rssi); }
-        else snprintf(line, sizeof line, "NOTHING NEAR YOU. JUST ME. YOU'RE WELCOME.");
-    }
-    else snprintf(line, sizeof line, "CHANNEL %d'S THE BUSIEST. STAY OFF IT. OKAY, BYE.", s_facts.c);
     if (segT < 1500) captionWide(t, anchorName(), C_PINK, line);
     else captionWide(t, "KITTENS", C_CYAN, line);
     if (segT > 1500) { const int dw = tw(t, "DUMP", TS) + 14; bar(t, W - dw - 6, 4, dw, 8 * TS + 8, C_RED); txt(t, W - dw + 1, 8, "DUMP", C_WHITE, TS); txtR(t, W - 6, 8 * TS + 16, "7-SEC DELAY", C_MUTE, 1); }
@@ -424,15 +424,56 @@ void segBirthday(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 
 // ---- the remote -----------------------------------------------------------------------------------
 static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON SCENE", "NUMBERS", "COMMERCIALS", "THE BAND" };
-// The cells, in screen space: six segments in two columns, then SOUND,
-// SLEEP, SPEED, MOVIE and DONE across the bottom, and NEXT up in the header's
-// right end. Every one is thumb-sized.
-constexpr int REMOTE_NEXT = ShowMem::S_N + 5, REMOTE_MOVIE = ShowMem::S_N + 3;
+// The remote: a home page of four big buttons (SWT3K, our own movie night;
+// MOVIES and GAMES, the card's; SHOWS, the news's six toggles on a page of
+// their own) over a row of SOUND, SLEEP, SPEED, TEXT and DONE, with NEXT up
+// in the header's right end: NEWSROOM, the way back, over movie night, and
+// BACK on the SHOWS page. Every one is thumb-sized.
+constexpr int REMOTE_NEXT = ShowMem::S_N + 6, REMOTE_MOVIE = ShowMem::S_N + 3, REMOTE_TEXT = ShowMem::S_N + 4, REMOTE_FILMS = ShowMem::S_N + 7,
+              REMOTE_GAMES = ShowMem::S_N + 8, REMOTE_DONE = ShowMem::S_N + 5, REMOTE_SHOWS = ShowMem::S_N + 9, REMOTE_LAST = REMOTE_SHOWS;
+// The home page's bottom row, left to right.
+int remoteRow(int* out) {
+    int n = 0;
+    for (int k = 0; k <= 2; k++) out[n++] = ShowMem::S_N + k;
+    out[n++] = REMOTE_TEXT; out[n++] = REMOTE_DONE;
+    return n;
+}
+// Every key on the page that's up, NEXT (or BACK) first.
+int remoteKeys(int* out) {
+    int n = 0;
+    out[n++] = REMOTE_NEXT;
+    if (s_showsPage) { for (int i = 0; i < ShowMem::S_N; i++) out[n++] = i; return n; }
+    out[n++] = REMOTE_MOVIE; out[n++] = REMOTE_FILMS; out[n++] = REMOTE_GAMES; out[n++] = REMOTE_SHOWS;
+    return n + remoteRow(out + n);
+}
+bool remoteShown(int i) {
+    int k[ShowMem::S_N + 10]; const int n = remoteKeys(k);
+    for (int j = 0; j < n; j++) if (k[j] == i) return true;
+    return false;
+}
+// The movie's text, off the remote's TEXT page, or the board's own until it
+// is first set. Captions: 6x8 letters times ccZ(), 0 when they are off.
+// The banter: bnLevel() 1 to 3, bnPx() its round face's cap height. The
+// 2.8in tops both out at 2, or a line would hold too few words.
+int ccMax() { return W >= 400 ? 3 : 2; }
+int ccZ() { const int z = ShowMem::ccSize(); return z == 4 ? 0 : z < 1 ? (W >= 400 ? 2 : 1) : z > ccMax() ? ccMax() : z; }
+// Where they sit, 0 to 2 (see ShowMem::ccPlace): the big panels start
+// with both up top, the 2.8in with the banter on the seats.
+int textPlace() { const int p = ShowMem::ccPlace(); return p < 1 || p > 3 ? (W >= 400 ? 2 : 0) : p - 1; }
+int bnLevel() { const int z = ShowMem::bnSize(); return z < 1 ? 1 : z > ccMax() ? ccMax() : z; }
+int bnPx() { const int z = bnLevel(); return W >= 400 ? (z == 1 ? 10 : z == 2 ? 14 : 18) : (z == 1 ? 10 : 12); }
 void remoteCell(int i, int& x, int& y, int& w, int& h) {
-    const int top = SY(52), rh = SY(37);
-    if (i == REMOTE_NEXT) { w = SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
-    if (i < ShowMem::S_N) { w = (W - SX(24)) / 2; h = rh - SY(5); x = SX(8) + (i & 1) * (w + SX(8)); y = top + (i >> 1) * rh; }
-    else { w = (W - SX(16) - 4 * SX(6)) / 5; h = SY(48); x = SX(8) + (i - ShowMem::S_N) * (w + SX(6)); y = top + 3 * rh + SY(4); }
+    if (i == REMOTE_NEXT) { w = s_remoteMovie && !s_showsPage ? SX(128) : SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
+    if (i < ShowMem::S_N) {   // the SHOWS page: three rows of two
+        const int rh = SY(54); w = (W - SX(24)) / 2; h = rh - SY(8); x = SX(8) + (i & 1) * (w + SX(8)); y = SY(52) + (i >> 1) * rh; return;
+    }
+    const int th = SY(56), tg = SY(6), top = SY(44);
+    const int tile = i == REMOTE_MOVIE ? 0 : i == REMOTE_FILMS ? 1 : i == REMOTE_GAMES ? 2 : i == REMOTE_SHOWS ? 3 : -1;
+    if (tile >= 0) { w = (W - SX(24)) / 2; h = th; x = SX(8) + (tile & 1) * (w + SX(8)); y = top + (tile >> 1) * (th + tg); return; }
+    int row[8]; const int n = remoteRow(row);   // the bottom row
+    int slot = n - 1;
+    for (int j = 0; j < n; j++) if (row[j] == i) slot = j;
+    w = (W - SX(16) - (n - 1) * SX(6)) / n; h = SY(44); x = SX(8) + slot * (w + SX(6)); y = top + 2 * (th + tg) + SY(2);
 }
 // The hidden one: a faint [sw] in the bottom-left corner, under the keys.
 // Tapping it turns [sw] squachwatch on (or back off). Brighter while it is on.
@@ -464,48 +505,130 @@ void remoteIcon(TFT_eSPI& t, int k, int cx, int cy, int s, uint16_t c, uint16_t 
         t.fillRect(cx - s, cy - s * 2 / 3, 2 * s + 1, s * 4 / 3 + 1, c);
         for (int i = -1; i <= 1; i++) { t.fillRect(cx + i * s * 2 / 3 - 1, cy - s * 2 / 3 + 1, 3, 2, bg); t.fillRect(cx + i * s * 2 / 3 - 1, cy + s * 2 / 3 - 2, 3, 2, bg); }
         t.fillTriangle(cx - s / 3, cy - s / 4, cx - s / 3, cy + s / 4, cx + s / 3, cy, bg);
+    } else if (k == 4) {   // a caption box: two lines of text
+        t.drawRect(cx - s, cy - s * 2 / 3, 2 * s + 1, s * 4 / 3 + 1, c);
+        t.fillRect(cx - s + 3, cy - s / 4 - 1, s * 2 - 5, 2, c);
+        t.fillRect(cx - s + 3, cy + s / 4, s + 1, 2, c);
+    } else if (k == 5) {   // a little screen: where the captions (a bar) and the bubbles (a blob) sit
+        const int p = textPlace(), x0 = cx - s, y0 = cy - s * 2 / 3, bw = 2 * s + 1, bh = s * 4 / 3 + 1;
+        t.drawRect(x0, y0, bw, bh, c);
+        const int capY = p == 1 ? y0 + bh - 5 : y0 + 2, bubY = p == 0 ? y0 + bh - 6 : p == 1 ? y0 + 2 : y0 + 6;
+        t.fillRect(x0 + 3, capY, bw - 6, 2, c);
+        t.fillRoundRect(x0 + bw / 2 - 1, bubY, s - 1, 4, 1, C_YEL);
+    } else if (k == 6) {   // a game pad: a cross and two buttons
+        t.fillRoundRect(cx - s, cy - s / 2, 2 * s + 1, s + 1, s / 3, c);
+        t.fillRect(cx - s * 2 / 3, cy - 1, s / 2, 3, bg); t.fillRect(cx - s * 2 / 3 + s / 4 - 1, cy - s / 4 - 1, 3, s / 2 + 2, bg);
+        t.fillCircle(cx + s / 3, cy + 1, 1, bg); t.fillCircle(cx + s * 2 / 3, cy - 2, 1, bg);
+    } else if (k == 7) {   // an SD card: the films on it
+        const int x0 = cx - s * 2 / 3, y0 = cy - s, cw = s * 4 / 3 + 1, ch = 2 * s + 1, n = s / 2;
+        t.fillRect(x0, y0 + n, cw, ch - n, c); t.fillRect(x0 + n, y0, cw - n, n + 1, c);
+        t.fillTriangle(x0, y0 + n, x0 + n, y0, x0 + n, y0 + n, c);
+        for (int i = 0; i < 3; i++) t.fillRect(x0 + n + 1 + i * (s / 3 + 1), y0 + 1, s / 4 > 1 ? s / 4 : 1, n, bg);
+    } else if (k == 10) {  // a list: three rows, each with its light
+        for (int r = -1; r <= 1; r++) { const int yy = cy + r * s * 2 / 3; t.fillCircle(cx - s + 2, yy, 2, r == 0 ? C_PINK : C_GRN); t.fillRect(cx - s + 7, yy - 1, 2 * s - 7, 3, c); }
     } else {               // a tick
         for (int d = -1; d <= 1; d++) { t.drawLine(cx - s, cy + d, cx - s / 3, cy + s * 2 / 3 + d, c); t.drawLine(cx - s / 3, cy + s * 2 / 3 + d, cx + s, cy - s * 2 / 3 + d, c); }
     }
 }
+// The bottom row's keys: SOUND (still BETA), SLEEP, SPEED, TEXT, DONE.
+void remoteRowKey(TFT_eSPI& t, int i) {
+    int x, y, w, h; remoteCell(i, x, y, w, h);
+    const int k = i - ShowMem::S_N;
+    const bool done = k == 5, cc = k == 4;
+    const uint8_t q = ShowMem::speed(); const uint8_t m = ShowMem::sleepMin();
+    const bool on = k == 0 ? ShowMem::sound() : k == 1 ? m != 0 : k == 2 ? q != 2 : true;
+    const uint16_t body = done ? C_CYAN : rgb(38, 34, 92);
+    remoteKey(t, x, y, w, h, body, done);
+    const uint16_t ic = done ? C_INK : on && !cc ? C_YEL : C_WHITE;
+    const int fh = h - 3, icy = y + fh * 32 / 100;
+    remoteIcon(t, done ? 9 : k, x + w / 2, icy, SY(8), ic, body, on);
+    if (done) { const uint8_t dc = sf(F_SHOUT, 14); sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); return; }
+    static const char* NAME[5] = { "SOUND", "SLEEP", "SPEED", "", "TEXT" };
+    char v[8] = "";
+    if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
+    else if (k == 1) snprintf(v, sizeof v, m ? "%dM" : "OFF", m);
+    else if (k == 2) snprintf(v, sizeof v, "%s", q == 1 ? "1/2X" : q == 3 ? "1.5X" : q == 4 ? "2X" : "1X");
+    const uint8_t sc = sf(F_NEWS, 10);
+    const int ly = y + fh * 74 / 100 - sfCap(sc) / 2;
+    if (cc) sfNow(t, x + w / 2 - sfW(NAME[k], sc) / 2, ly, NAME[k], C_WHITE, sc, 0, W);
+    else if (sfW(NAME[k], sc) + sfW(" ", sc) + sfW(v, sc) <= w - SX(6)) { char line[16]; snprintf(line, sizeof line, "%s %s", NAME[k], v); sfNow(t, x + w / 2 - sfW(line, sc) / 2, ly, line, on ? C_YEL : C_WHITE, sc, 0, W); }
+    else sfNow(t, x + w / 2 - sfW(v, sc) / 2, ly, v, on ? C_YEL : C_WHITE, sc, 0, W);
+    if (k == 0) {   // the speaker's sounds are new: a little BETA tag in the key's corner
+        const uint8_t bc = sf(F_ARCADE, 8); const int bw = sfW("BETA", bc) + SX(6), bh = sfCap(bc) + SY(4);
+        const int bx = x + w - bw + SX(3), by = y - bh / 2;   // hung over the key's top corner, clear of the speaker
+        t.fillRoundRect(bx, by, bw, bh, 2, C_PINK); t.drawRoundRect(bx, by, bw, bh, 2, C_INK);
+        sfNow(t, bx + SX(3), by + SY(2), "BETA", C_INK, bc, 0, W);
+    }
+}
+// A big button on the home page: its picture, its name, what it does.
+void remoteTile(TFT_eSPI& t, int i) {
+    int x, y, w, h; remoteCell(i, x, y, w, h);
+    const bool films = i == REMOTE_FILMS, games = i == REMOTE_GAMES;
+    const bool empty = (films && !s_remoteFilmN) || (games && !s_remoteGameN);
+    const uint16_t body = empty ? rgb(30, 28, 56) : i == REMOTE_MOVIE ? rgb(150, 20, 40) : films ? rgb(150, 70, 0) : games ? rgb(20, 110, 70) : rgb(38, 34, 92);
+    remoteKey(t, x, y, w, h, body, !empty && i != REMOTE_SHOWS);
+    const int fh = h - 3, cy = y + fh / 2, s = SY(10), ix = x + SX(24);
+    const uint16_t ic = empty ? rgb(90, 86, 130) : C_WHITE;
+    remoteIcon(t, i == REMOTE_MOVIE ? 3 : films ? 7 : games ? 6 : 10, ix, cy, s, ic, body, true);
+    const char* nm = i == REMOTE_MOVIE ? "SWT3K" : films ? "MOVIES" : games ? "GAMES" : "SHOWS";
+    char sub[24];
+    if (films) { if (s_remoteFilmN) snprintf(sub, sizeof sub, "%d ON THE CARD", s_remoteFilmN); else snprintf(sub, sizeof sub, "NONE ON THE CARD"); }
+    else if (games) { if (s_remoteGameN) snprintf(sub, sizeof sub, "%d TO PLAY", s_remoteGameN); else snprintf(sub, sizeof sub, "NONE ON THE CARD"); }
+    else snprintf(sub, sizeof sub, "%s", i == REMOTE_MOVIE ? "OUR MOVIE NIGHT" : "ON / FAV / OFF");
+    const uint8_t nc = sf(F_SHOUT, 16), sc = sf(F_NEWS, 9);
+    const int tx = x + SX(44), tw = x + w - SX(4) - tx, gap = SY(4), tot = sfCap(nc) + gap + sfCap(sc), ty = cy - tot / 2;
+    sfNow(t, tx, ty, nm, empty ? rgb(110, 106, 150) : C_WHITE, nc, 0, tx + tw);
+    sfNow(t, tx, ty + sfCap(nc) + gap, sub, empty ? rgb(90, 86, 130) : C_YEL, sc, 0, tx + tw);
+}
 void drawRemote(TFT_eSPI& t) {
     // The set behind it: deep blue, faint scan ribs, the channel's glow.
     for (int y = 0; y < H; y += 2) { const float k = (float)y / H; t.drawFastHLine(0, y, W, mix565(rgb(16, 12, 44), rgb(6, 4, 16), k)); t.drawFastHLine(0, y + 1, W, mix565(rgb(12, 10, 36), rgb(4, 3, 12), k)); }
-    // The header: the show's name, the channel in a little green LCD.
+    // The header: the show's name (or SHOWS), the channel in a little green LCD.
     const int hh = SY(34);
     t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_PINK); t.fillRect(0, hh + 2, W, 1, mix565(C_PINK, C_INK, 0.6f));
     const uint8_t tc = sf(F_SHOUT, 20);
-    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, "HTP REMOTE", rgb(120, 0, 70), tc, 0, W);
-    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, "HTP REMOTE", C_WHITE, tc, 0, W);
-    // NEXT, at the header's right end: the channel button, the skip.
+    const char* title = s_showsPage ? "SHOWS" : "HTP REMOTE";
+    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, title, rgb(120, 0, 70), tc, 0, W);
+    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, title, C_WHITE, tc, 0, W);
+    // NEXT, at the header's right end: the channel button, the skip (NEWSROOM
+    // over movie night, BACK on the SHOWS page).
     int nx, ny, nw, nh; remoteCell(REMOTE_NEXT, nx, ny, nw, nh);
     remoteKey(t, nx, ny, nw, nh, C_PINK, true);
     {   const int fh = nh - 3, cy = ny + fh / 2, s = SY(7), ix = nx + SX(14);
-        t.fillTriangle(ix - s, cy - s, ix - s, cy + s, ix, cy, C_WHITE);
-        t.fillTriangle(ix, cy - s, ix, cy + s, ix + s, cy, C_WHITE);
-        t.fillRect(ix + s, cy - s, SX(3), 2 * s + 1, C_WHITE);
-        const uint8_t xc = sf(F_SHOUT, 14);
-        sfNow(t, ix + s + SX(9), cy - sfCap(xc) / 2, "NEXT", C_WHITE, xc, 0, W); }
+        const char* nl = s_showsPage ? "BACK" : s_remoteMovie ? "NEWSROOM" : "NEXT";
+        if (s_showsPage) {   // a back arrow
+            t.fillTriangle(ix - s, cy, ix, cy - s, ix, cy + s, C_WHITE); t.fillRect(ix, cy - s / 3, s, 2 * s / 3 + 1, C_WHITE);
+        } else if (s_remoteMovie) {   // NEWSROOM: a little TV, its rabbit ears up
+            t.drawRect(ix - s, cy - s / 2, 2 * s + 1, s * 3 / 2, C_WHITE); t.drawRect(ix - s + 1, cy - s / 2 + 1, 2 * s - 1, s * 3 / 2 - 2, C_WHITE);
+            t.fillRect(ix - s + 4, cy - s / 2 + 4, 2 * s - 7, s * 3 / 2 - 8, C_CYAN);
+            t.drawLine(ix, cy - s / 2, ix - s / 2, cy - s - 2, C_WHITE); t.drawLine(ix, cy - s / 2, ix + s / 2, cy - s - 2, C_WHITE);
+        } else {
+            t.fillTriangle(ix - s, cy - s, ix - s, cy + s, ix, cy, C_WHITE);
+            t.fillTriangle(ix, cy - s, ix, cy + s, ix + s, cy, C_WHITE);
+            t.fillRect(ix + s, cy - s, SX(3), 2 * s + 1, C_WHITE);
+        }
+        uint8_t xc = sf(F_SHOUT, 14);
+        if (sfW(nl, xc) > nx + nw - (ix + s + SX(9)) - SX(6)) xc = sf(F_SHOUT, 11);
+        sfNow(t, ix + s + SX(9), cy - sfCap(xc) / 2, nl, C_WHITE, xc, 0, W); }
     // The channel's little green LCD, between the name and NEXT, where it fits.
     const uint8_t lc = sf(F_ARCADE, 8); const int lw = sfW("CH 1337", lc) + SX(14), lh = sfCap(lc) + SY(10);
     const int lx = nx - SX(8) - lw, ly = (hh - lh) / 2;
-    if (lx > SX(12) + sfW("HTP REMOTE", tc) + SX(8)) {
+    if (lx > SX(12) + sfW(title, tc) + SX(8)) {
         t.fillRoundRect(lx, ly, lw, lh, 3, rgb(6, 30, 12)); t.drawRoundRect(lx, ly, lw, lh, 3, rgb(40, 120, 60));
         sfNow(t, lx + SX(7), ly + SY(5), "CH 1337", rgb(120, 255, 140), lc, 0, W);
     }
-    // The segments, and what tapping does.
-    const uint8_t hc = sf(F_NEWS, 11);
-    sfNow(t, SX(10), SY(40), "SEGMENTS   TAP: ON > FAV > OFF", C_MUTE, hc, 0, W);
-    const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8);
-    for (int i = 0; i < ShowMem::S_N + 5; i++) {
-        int x, y, w, h; remoteCell(i, x, y, w, h);
-        if (i < ShowMem::S_N) {
+    const uint8_t fc = sf(F_NEWS, 9);
+    if (s_showsPage) {   // the news's own bits, and what tapping does
+        const uint8_t hc = sf(F_NEWS, 11);
+        sfNow(t, SX(10), SY(40), "TAP: ON > FAV > OFF.   FAV MEANS MORE OF IT.", C_MUTE, hc, 0, W);
+        const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8);
+        for (int i = 0; i < ShowMem::S_N; i++) {
+            int x, y, w, h; remoteCell(i, x, y, w, h);
             const ShowMem::Pick p = ShowMem::pick((ShowMem::Seg)i);
             const uint16_t vc = p == ShowMem::P_FAV ? C_PINK : p == ShowMem::P_OFF ? rgb(90, 88, 120) : C_GRN;
             const char* val = p == ShowMem::P_FAV ? "FAV" : p == ShowMem::P_OFF ? "OFF" : "ON";
             remoteKey(t, x, y, w, h, p == ShowMem::P_OFF ? rgb(26, 24, 52) : rgb(38, 34, 92), p == ShowMem::P_FAV);
             const int fh = h - 3, cy = y + fh / 2;
-            // its light
             if (p != ShowMem::P_OFF) t.fillCircle(x + SX(12), cy, SY(6), mix565(vc, rgb(38, 34, 92), 0.6f));
             t.fillCircle(x + SX(12), cy, SY(3) + 1, vc); t.drawPixel(x + SX(12) - 1, cy - 1, C_WHITE);
             const int pw = sfW(val, pc) + SX(10), ph = sfCap(pc) + SY(8), px = x + w - SX(6) - pw;
@@ -513,54 +636,187 @@ void drawRemote(TFT_eSPI& t) {
             sfNow(t, x + SX(22), cy - sfCap(nc) / 2, nm, p == ShowMem::P_OFF ? C_MUTE : C_WHITE, nc, 0, px - SX(3));
             t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, vc);
             sfNow(t, px + SX(5), cy - sfCap(pc) / 2, val, C_INK, pc, 0, W);
-            continue;
         }
-        const int k = i - ShowMem::S_N;
-        const bool done = k == 4, movie = k == 3;
-        const uint8_t q = ShowMem::speed(); const uint8_t m = ShowMem::sleepMin();
-        const bool on = k == 0 ? ShowMem::sound() : k == 1 ? m != 0 : k == 2 ? q != 2 : !movie;
-        const uint16_t body = done ? C_CYAN : movie ? rgb(150, 20, 40) : rgb(38, 34, 92);
-        remoteKey(t, x, y, w, h, body, done);
-        const uint16_t ic = done ? C_INK : on ? C_YEL : C_WHITE;
-        const int fh = h - 3, icy = y + fh * 32 / 100;
-        remoteIcon(t, k, x + w / 2, icy, SY(8), ic, body, on);
-        static const char* NAME[5] = { "SOUND", "SLEEP", "SPEED", "MOVIE", "DONE" };
-        char v[8] = "";
-        if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
-        else if (k == 1) snprintf(v, sizeof v, m ? "%dM" : "OFF", m);
-        else if (k == 2) snprintf(v, sizeof v, "%s", q == 1 ? "1/2X" : q == 3 ? "1.5X" : q == 4 ? "2X" : "1X");
-        if (done) { const uint8_t dc = sf(F_SHOUT, 14); sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); continue; }
-        const uint8_t sc = sf(F_NEWS, 10);
-        if (movie) { sfNow(t, x + w / 2 - sfW("MOVIE", sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, "MOVIE", C_WHITE, sc, 0, W); continue; }
-        // the value under the name, where the key is too narrow for both on one line
-        if (sfW(NAME[k], sc) + sfW(" ", sc) + sfW(v, sc) <= w - SX(6)) { char line[16]; snprintf(line, sizeof line, "%s %s", NAME[k], v); sfNow(t, x + w / 2 - sfW(line, sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, line, on ? C_YEL : C_WHITE, sc, 0, W); }
-        else sfNow(t, x + w / 2 - sfW(v, sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, v, on ? C_YEL : C_WHITE, sc, 0, W);
+    } else {
+        remoteTile(t, REMOTE_MOVIE); remoteTile(t, REMOTE_FILMS); remoteTile(t, REMOTE_GAMES); remoteTile(t, REMOTE_SHOWS);
+        int row[8]; const int n = remoteRow(row);
+        for (int j = 0; j < n; j++) remoteRowKey(t, row[j]);
     }
-    const uint8_t fc = sf(F_NEWS, 9);
     const char* foot = "CLOSES BY ITSELF AFTER 15 SECONDS";
     sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(110, 104, 160), fc, 0, W);
     sfNow(t, SX(8), H - sfCap(fc) - SY(4), "[sw]", s_swOn ? rgb(150, 146, 190) : rgb(34, 30, 70), fc, 0, W);
 }
-// A tap on the remote: cycle what was tapped. 1 when the remote closes,
-// 2 for NEXT (close, and on to the next segment), 3 for MOVIE (close, and
-// on to movie night), 4 for the hidden [sw], 0 otherwise.
+// ---- NOW SHOWING: the films and games on the SD card, from the remote's FILMS ------------------------
+// Two tabs (FILMS and GAMES) when the card has both; one key per film or
+// game on the tab (its title and year), SURPRISE ME last (one of them at
+// random), and BACK where NEXT is.
+constexpr int PICK_BACK = -2, PICK_ANY = -3, PICK_TAB0 = -4, PICK_TAB1 = -5;
+bool pickShown(int i) { return (s_pickList[i].game ? 1 : 0) == s_pickTab; }
+bool pickTabs() { bool f = false, g = false; for (int i = 0; i < s_pickN; i++) (s_pickList[i].game ? g : f) = true; return f && g; }
+void pickerCell(int i, int& x, int& y, int& w, int& h) {
+    if (i == PICK_BACK) { w = SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
+    const bool tabs = pickTabs();
+    if (i == PICK_TAB0 || i == PICK_TAB1) { w = (W - SX(24)) / 2; h = SY(26); x = SX(8) + (i == PICK_TAB1) * (w + SX(8)); y = SY(42); return; }
+    int shown = 0, k = 0;
+    for (int j = 0; j < s_pickN; j++) if (pickShown(j)) { if (j == i) k = shown; shown++; }
+    if (i == PICK_ANY) k = shown;
+    const int top = tabs ? SY(74) : SY(44), rows = shown + 1, gap = SY(5);
+    int rh = (H - top - SY(16)) / rows; if (rh > SY(40)) rh = SY(40);
+    w = W - SX(16); h = rh - gap; x = SX(8); y = top + k * rh;
+}
+void drawPicker(TFT_eSPI& t, uint32_t now) {
+    for (int y = 0; y < H; y += 2) { const float k = (float)y / H; t.drawFastHLine(0, y, W, mix565(rgb(40, 6, 16), rgb(10, 2, 6), k)); t.drawFastHLine(0, y + 1, W, mix565(rgb(32, 4, 12), rgb(8, 2, 4), k)); }
+    const int hh = SY(34);
+    t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_YEL); t.fillRect(0, hh + 2, W, 1, mix565(C_YEL, C_INK, 0.6f));
+    // the marquee's bulbs along the header's foot, chasing
+    for (int x = SX(6), n = 0; x < W; x += SX(12), n++) t.fillCircle(x, hh + 1, 1, ((n + now / 250) % 3) ? rgb(120, 90, 20) : C_YEL);
+    const uint8_t tc = sf(F_SHOUT, 20);
+    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, "NOW SHOWING", rgb(110, 70, 0), tc, 0, W);
+    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, "NOW SHOWING", C_YEL, tc, 0, W);
+    {   int x, y, w, h; pickerCell(PICK_BACK, x, y, w, h);
+        remoteKey(t, x, y, w, h, C_PINK, true);
+        const uint8_t xc = sf(F_SHOUT, 14); const int fh = h - 3;
+        sfNow(t, x + w / 2 - sfW("BACK", xc) / 2, y + fh / 2 - sfCap(xc) / 2, "BACK", C_WHITE, xc, 0, W); }
+    if (pickTabs()) for (int tb = 0; tb < 2; tb++) {   // FILMS | GAMES
+        int x, y, w, h; pickerCell(tb ? PICK_TAB1 : PICK_TAB0, x, y, w, h);
+        const bool on = s_pickTab == tb;
+        remoteKey(t, x, y, w, h, on ? C_YEL : rgb(38, 34, 92), on);
+        const uint8_t xc = sf(F_SHOUT, 14); const int fh = h - 3; const char* nm = tb ? "GAMES" : "MOVIES";
+        sfNow(t, x + w / 2 - sfW(nm, xc) / 2, y + fh / 2 - sfCap(xc) / 2, nm, on ? C_INK : C_WHITE, xc, 0, W);
+    }
+    const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8), sc = sf(F_NEWS, 9);
+    for (int i = 0; i <= s_pickN; i++) {
+        const bool any = i == s_pickN;
+        if (!any && !pickShown(i)) continue;
+        int x, y, w, h; pickerCell(any ? PICK_ANY : i, x, y, w, h);
+        const uint16_t body = any ? rgb(38, 34, 92) : rgb(150, 20, 40);
+        remoteKey(t, x, y, w, h, body, false);
+        const int fh = h - 3, cy = y + fh / 2, s = fh * 28 / 100 > SY(8) ? SY(8) : fh * 28 / 100;
+        remoteIcon(t, any ? 2 : s_pickList[i].game ? 6 : 3, x + SX(18), cy, s, any ? C_CYAN : C_YEL, body, false);
+        const char* nm = any ? "SURPRISE ME" : s_pickList[i].title;
+        const char* yr = any ? "" : s_pickList[i].year;
+        int right = x + w - SX(8);
+        if (yr[0]) {   // the year in a little pill at the key's right end
+            const int pw = sfW(yr, pc) + SX(10), ph = sfCap(pc) + SY(8), px = right - pw;
+            t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, C_YEL);
+            sfNow(t, px + SX(5), cy - sfCap(pc) / 2, yr, C_INK, pc, 0, W);
+            right = px - SX(6);
+        } else if (any) {
+            const char* sub = s_pickTab ? "ANY GAME" : "ANY MOVIE";
+            sfNow(t, right - sfW(sub, sc), cy - sfCap(sc) / 2, sub, rgb(150, 146, 190), sc, 0, W);
+            right -= sfW(sub, sc) + SX(6);
+        }
+        sfNow(t, x + SX(34), cy - sfCap(nc) / 2, nm, C_WHITE, nc, 0, right);
+    }
+    const uint8_t fc = sf(F_NEWS, 9);
+    const char* foot = s_pickTab ? "GAMES: YOU PICK WHAT HAPPENS" : "MOVIES FROM THE SD CARD'S THEATER FOLDER";
+    sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(150, 110, 120), fc, 0, W);
+}
+// A tap on NOW SHOWING: a film's number, PICK_ANY, PICK_BACK, or -1.
+int pickerTap(int px, int py) {
+    int x, y, w, h;
+    pickerCell(PICK_BACK, x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return PICK_BACK;
+    if (pickTabs()) for (int c : { PICK_TAB0, PICK_TAB1 }) { pickerCell(c, x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return c; }
+    for (int i = 0; i <= s_pickN; i++) {
+        const int c = i == s_pickN ? PICK_ANY : i;
+        if (c >= 0 && !pickShown(c)) continue;
+        pickerCell(c, x, y, w, h);
+        if (px >= x && px < x + w && py >= y - SY(2) && py < y + h + SY(2)) return c;
+    }
+    return -1;
+}
+// ---- MOVIE TEXT: the remote's TEXT key -------------------------------------------------------
+// Three keys, each tap the next choice: the captions' size (or off), the
+// banter bubbles' size, and where the two sit. BACK where NEXT is.
+constexpr int TXT_BACK = -2, TXT_N = 4;
+void textCell(int i, int& x, int& y, int& w, int& h) {
+    if (i == TXT_BACK) { w = SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
+    const int top = SY(46), rh = (H - top - SY(18)) / TXT_N;
+    w = W - SX(16); h = rh - SY(6); x = SX(8); y = top + i * rh;
+}
+const char* textPlaceSay(int p) { return p == 1 ? "CAPTIONS LOW, BANTER UP TOP" : p == 2 ? "BOTH UP TOP" : "CAPTIONS UP TOP, BANTER ON THE SEATS"; }
+void drawTextPage(TFT_eSPI& t) {
+    for (int y = 0; y < H; y += 2) { const float k = (float)y / H; t.drawFastHLine(0, y, W, mix565(rgb(16, 12, 44), rgb(6, 4, 16), k)); t.drawFastHLine(0, y + 1, W, mix565(rgb(12, 10, 36), rgb(4, 3, 12), k)); }
+    const int hh = SY(34);
+    t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_CYAN); t.fillRect(0, hh + 2, W, 1, mix565(C_CYAN, C_INK, 0.6f));
+    const uint8_t tc = sf(F_SHOUT, 20);
+    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, "MOVIE TEXT", rgb(0, 70, 90), tc, 0, W);
+    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, "MOVIE TEXT", C_WHITE, tc, 0, W);
+    {   int x, y, w, h; textCell(TXT_BACK, x, y, w, h);
+        remoteKey(t, x, y, w, h, C_PINK, true);
+        const uint8_t xc = sf(F_SHOUT, 14); const int fh = h - 3;
+        sfNow(t, x + w / 2 - sfW("BACK", xc) / 2, y + fh / 2 - sfCap(xc) / 2, "BACK", C_WHITE, xc, 0, W); }
+    static const char* NAME[TXT_N] = { "CAPTIONS", "BANTER", "PLACE", "GAME TIMERS" };
+    const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8), sc = sf(F_NEWS, 9);
+    for (int i = 0; i < TXT_N; i++) {
+        int x, y, w, h; textCell(i, x, y, w, h);
+        const uint16_t body = rgb(38, 34, 92);
+        remoteKey(t, x, y, w, h, body, false);
+        const int fh = h - 3, cy = y + fh / 2, s = SY(8);
+        remoteIcon(t, i == 2 ? 5 : 4, x + SX(18), cy, s, C_YEL, body, true);
+        char v[8];
+        if (i == 0) { const int z = ccZ(); snprintf(v, sizeof v, "%s", z == 0 ? "OFF" : z == 1 ? "SM" : z == 2 ? "MED" : "BIG"); }
+        else if (i == 1) { const int z = bnLevel(); snprintf(v, sizeof v, "%s", z == 1 ? "SM" : z == 2 ? "MED" : "BIG"); }
+        else if (i == 2) snprintf(v, sizeof v, "%d OF 3", textPlace() + 1);
+        else { const int m = ShowMem::gameTimers(); snprintf(v, sizeof v, "%s", m == 2 ? "HARD" : m == 3 ? "OFF" : "NORMAL"); }
+        const int pw = sfW(v, pc) + SX(12), ph = sfCap(pc) + SY(8), px = x + w - SX(8) - pw;
+        t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, (i == 0 && ccZ() == 0) || (i == 3 && ShowMem::gameTimers() == 3) ? rgb(90, 88, 120) : C_CYAN);
+        sfNow(t, px + SX(6), cy - sfCap(pc) / 2, v, C_INK, pc, 0, W);
+        // the name, and under it what the choice is
+        const char* say = i == 2 ? textPlaceSay(textPlace()) : i == 0 ? "WHAT THE FILM SAYS" : i == 1 ? "WHAT THE GANG SAYS" : "THE CLOCK ON A GAME'S CHOICES";
+        const int ny = cy - (sfCap(nc) + SY(4) + sfCap(sc)) / 2;
+        sfNow(t, x + SX(34), ny, NAME[i], C_WHITE, nc, 0, px - SX(4));
+        sfNow(t, x + SX(34), ny + sfCap(nc) + SY(4), say, rgb(150, 146, 190), sc, 0, px - SX(4));
+    }
+    const uint8_t fc = sf(F_NEWS, 9);
+    const char* foot = "TAP A KEY FOR THE NEXT CHOICE";
+    sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(110, 104, 160), fc, 0, W);
+}
+// A tap on MOVIE TEXT: the choice moves on. true for BACK.
+bool textPageTap(int px, int py) {
+    int x, y, w, h;
+    textCell(TXT_BACK, x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return true;
+    for (int i = 0; i < TXT_N; i++) {
+        textCell(i, x, y, w, h);
+        if (px < x || px >= x + w || py < y - SY(3) || py >= y + h + SY(3)) continue;
+        if (i == 0) { const int z = ccZ(); ShowMem::setCcSize((uint8_t)(z == 0 ? 1 : z >= ccMax() ? 4 : z + 1)); }   // SM, MED(, BIG), OFF, round again
+        else if (i == 1) { const int z = bnLevel(); ShowMem::setBnSize((uint8_t)(z >= ccMax() ? 1 : z + 1)); }
+        else if (i == 2) ShowMem::setCcPlace((uint8_t)((textPlace() + 1) % 3 + 1));
+        else { const int m = ShowMem::gameTimers(); ShowMem::setGameTimers((uint8_t)(m == 2 ? 3 : m == 3 ? 1 : 2)); }   // NORMAL, HARD, OFF
+        return false;
+    }
+    return false;
+}
+
+// A tap on the remote: what was tapped. 1 when the remote closes, 2 for
+// NEXT (close, and on to the next segment; NEWSROOM over movie night), 3 for
+// SWT3K (close, and on to the show's own movie night), 4 for the hidden
+// [sw], 5 for TEXT (its page), 6 for MOVIES and 7 for GAMES (NOW SHOWING, on
+// that tab), 0 otherwise (a toggle, or SHOWS and its BACK).
 int remoteTap(int px, int py, uint32_t now) {
     { int x, y, w, h; remoteSwCell(x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return 4; }   // the hidden [sw]
-    for (int i = 0; i <= REMOTE_NEXT; i++) {
+    int keys[ShowMem::S_N + 10]; const int nk = remoteKeys(keys);
+    for (int j = 0; j < nk; j++) {
+        const int i = keys[j];
         int x, y, w, h; remoteCell(i, x, y, w, h);
         if (px < x || px >= x + w || py < y || py >= y + h) continue;
         if (i < ShowMem::S_N) { const ShowMem::Seg s = (ShowMem::Seg)i; ShowMem::setPick(s, (ShowMem::Pick)((ShowMem::pick(s) + 1) % 3)); }
+        else if (i == REMOTE_NEXT && s_showsPage) s_showsPage = false;
+        else if (i == REMOTE_NEXT) return 2;
+        else if (i == REMOTE_SHOWS) s_showsPage = true;
         else if (i == ShowMem::S_N) ShowMem::setSound(!ShowMem::sound());
         else if (i == ShowMem::S_N + 1) {
             static const uint8_t M[4] = { 0, 30, 60, 90 }; uint8_t k = 0;
-            for (uint8_t j = 0; j < 4; j++) if (M[j] == ShowMem::sleepMin()) k = j;
+            for (uint8_t q = 0; q < 4; q++) if (M[q] == ShowMem::sleepMin()) k = q;
             const uint8_t m = M[(k + 1) % 4]; ShowMem::setSleepMin(m);
             s_sleepAt = m ? now + (uint32_t)m * 60000u : 0; s_sleepDue = false; s_sleepSignoff = false;
         }
         else if (i == ShowMem::S_N + 2) { const uint8_t q = ShowMem::speed(); ShowMem::setSpeed(q >= 4 ? 1 : q + 1); }
-        else if (i == REMOTE_NEXT) return 2;
+        else if (i == REMOTE_TEXT) return 5;
         else if (i == REMOTE_MOVIE) return 3;
-        else return 1;
+        else if (i == REMOTE_FILMS) return s_remoteFilmN ? 6 : 0;   // none on the card: nothing to open
+        else if (i == REMOTE_GAMES) return s_remoteGameN ? 7 : 0;
+        else return 1;   // DONE
         return 0;
     }
     return 0;

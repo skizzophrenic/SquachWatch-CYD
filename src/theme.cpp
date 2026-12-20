@@ -913,8 +913,9 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     // Half of the original 40px (which was sized to comfortably clear
     // ~9mm finger-touch-target guidance) — explicitly requested smaller
     // to free up more room above for content. Still tappable, just a
-    // tighter target than the original guidance-driven size.
-    g.h = 20;
+    // tighter target than the original guidance-driven size. Back up a
+    // little (2026-12-20) as MODE gets pressed more: 26, 30 on taller panels.
+    g.h = screenH >= 300 ? 30 : 26;
     const int margin = 8, gap = 8;
     g.y = screenH - g.h - 6;
     int bw = (screenW - 2 * margin - 2 * gap) / 3;

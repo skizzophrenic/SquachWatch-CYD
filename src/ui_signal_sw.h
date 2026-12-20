@@ -188,7 +188,7 @@ void segSwGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     if (kit) {   // she called in on video, filling the screen
         words = SW_KIT[s_loop % 3];
         const float sc = (m.h - SY(4)) / (float)KITTENS_FRONT_H;
-        kittensFront(t, m.x + m.w / 2, m.y + m.h - SY(2), sc, (swInto(segT) < 1800 && (now / 150) & 1) ? -1 : 0);
+        kittensTalking(t, m.x + m.w / 2, m.y + m.h - SY(2), sc, words, (int32_t)swInto(segT), kitPer(words, 1800), now);
     } else {   // tonight's guest answers in bars and nothing else
         int n = 2; if (!strcmp(who, "GUEST")) n = atoi(words);
         const float bs = m.h / (float)SY(70);

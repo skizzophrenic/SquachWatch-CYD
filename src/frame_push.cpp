@@ -74,6 +74,46 @@ static uint32_t s_flipRows = 0, s_flipFrames = 0;
 #endif
 static bool     s_valid   = false;
 static int32_t  s_validW  = 0, s_validH = 0;
+
+#if SQW_FILM16
+// The film the theater handed over for the next push, and the one the push in
+// flight is sending, with its row and column maps (frame -> picture).
+static Film16  s_filmNext = {}, s_film = {};
+static bool    s_filmSet = false;
+static int16_t s_filmRow[MAX_ROWS];
+static int16_t s_filmCol[640];
+void setFilm(const Film16& f) { s_filmNext = f; s_filmSet = true; }
+static void filmTake() {
+    s_film = s_filmSet ? s_filmNext : Film16{};
+    s_filmSet = false;
+    if (!s_film.pix || s_film.sw <= 0 || s_film.sh <= 0 || s_film.dw <= 0 || s_film.dh <= 0 ||
+        s_film.dw > 640 || s_film.dh > MAX_ROWS) { s_film = Film16{}; return; }
+    for (int32_t i = 0; i < s_film.dh; i++) s_filmRow[i] = (int16_t)(i * s_film.sh / s_film.dh);
+    for (int32_t i = 0; i < s_film.dw; i++) s_filmCol[i] = (int16_t)(i * s_film.sw / s_film.dw);
+}
+static inline bool filmRow(int32_t ly) { return s_film.pix && ly >= s_film.y0 && ly < s_film.y0 + s_film.dh; }
+// Rows [ly, ly + n) of a w-wide frame, converted into b: the film's pixels
+// where the frame holds the key.
+static void filmPatchRows(uint16_t* b, const uint8_t* p, int32_t w, int32_t ly, int32_t n) {
+    const Film16& f = s_film;
+    if (!f.pix) return;
+    const int32_t xa = f.x0 < 0 ? 0 : f.x0, xb = f.x0 + f.dw > w ? w : f.x0 + f.dw;
+    if (xb <= xa) return;
+    for (int32_t i = 0; i < n; i++) {
+        const int32_t fy = ly + i - f.y0;
+        if (fy < 0 || fy >= f.dh) continue;
+        const uint16_t* srow = f.pix + (size_t)s_filmRow[fy] * f.sw;
+        const uint8_t* s = p + (size_t)i * w;
+        uint16_t* d = b + (size_t)i * w;
+        for (int32_t x = xa; x < xb; x++) if (s[x] == FILM_KEY) d[x] = srow[s_filmCol[x - f.x0]];
+    }
+}
+#else
+void setFilm(const Film16&) {}
+static inline void filmTake() {}
+static inline bool filmRow(int32_t) { return false; }
+static inline void filmPatchRows(uint16_t*, const uint8_t*, int32_t, int32_t, int32_t) {}
+#endif
 static uint32_t s_frameNo = 0;
 static int32_t  s_lastRows = 0;
 #if defined(CYD35)
@@ -310,6 +350,45 @@ static bool pushDma(TFT_eSPI&, int32_t) {
 // panel rows, each converted from the 8-bit frame as it goes. The mapping is
 // touch_fit.h's screenToNative, the same one QspiTFT::toPanel() uses for
 // rectangles, so a tap lands where the pixel went in all four rotations.
+// The film into a chunk pushSpanQspi has just converted: panel rows
+// [py, py + n), panel columns from px0, for logical rows [r0, r1).
+static void filmPatchQspi(uint16_t* b, const uint8_t* src, int32_t w, uint8_t rot, int32_t r0, int32_t r1,
+                          int32_t py, int32_t n, int32_t px0, int32_t wOut) {
+#if SQW_FILM16
+    const Film16& f = s_film;
+    if (!f.pix) return;
+    const int32_t PW = QspiPanel::PANEL_W, PH = QspiPanel::PANEL_H;
+    const uint8_t r = rot & 3;
+    for (int32_t i = 0; i < n; i++) {
+        const int32_t pr = py + i;
+        uint16_t* d = b + (size_t)i * wOut;
+        if (r == 0 || r == 2) {
+            const int32_t ly = r == 0 ? pr : PH - 1 - pr;
+            const int32_t fy = ly - f.y0;
+            if (fy < 0 || fy >= f.dh) continue;
+            const uint8_t* s = src + (size_t)ly * w;
+            const uint16_t* srow = f.pix + (size_t)s_filmRow[fy] * f.sw;
+            for (int32_t fx = 0; fx < f.dw; fx++) {
+                const int32_t lx = f.x0 + fx;
+                if (lx < 0 || lx >= w || s[lx] != FILM_KEY) continue;
+                d[r == 0 ? lx : w - 1 - lx] = srow[s_filmCol[fx]];
+            }
+        } else {
+            const int32_t lx = r == 1 ? pr : w - 1 - pr;
+            const int32_t fx = lx - f.x0;
+            if (fx < 0 || fx >= f.dw) continue;
+            const int16_t sc = s_filmCol[fx];
+            const int32_t a = r0 > f.y0 ? r0 : f.y0, e = r1 < f.y0 + f.dh ? r1 : f.y0 + f.dh;
+            for (int32_t ly = a; ly < e; ly++) {
+                if (src[(size_t)ly * w + lx] != FILM_KEY) continue;
+                d[(r == 1 ? PW - 1 - ly : ly) - px0] = f.pix[(size_t)s_filmRow[ly - f.y0] * f.sw + sc];
+            }
+        }
+    }
+#else
+    (void)b; (void)src; (void)w; (void)rot; (void)r0; (void)r1; (void)py; (void)n; (void)px0; (void)wOut;
+#endif
+}
 static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, int32_t r0, int32_t r1) {
     (void)h;
     const int32_t W = QspiPanel::PANEL_W, H = QspiPanel::PANEL_H;
@@ -362,6 +441,7 @@ static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, 
                 }
                 break;
         }
+        filmPatchQspi(b, src, w, rot, r0, r1, py, n, px0, wOut);
         QspiPanel::queuePixels(b, (size_t)n * (size_t)wOut, first);
         first = false;
     }
@@ -415,7 +495,7 @@ static bool pushDma(TFT_eSPI& tft, int32_t w) {
 // long to wait (the T-Deck heard MeshCore's preambles and missed every
 // header, 2026-10-12); a chunk is about a millisecond.
 static void busStepAside();   // below, with the bus mutex it hands over
-static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t rows) {
+static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t rows, int32_t ly) {
     (void)tft;
     int32_t pushed = 0;
     // Queued, interrupt-driven, and pipelined: this chunk converts into one
@@ -444,6 +524,7 @@ static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t r
                 b4 += 2;
             }
         }
+        filmPatchRows(b, p, w, ly, n);
         if (inFlight) {
             spi_transaction_t* done = nullptr;
             spi_device_get_trans_result(dmaHAL, &done, portMAX_DELAY);
@@ -463,6 +544,7 @@ static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t r
         p += px;
         rows -= n;
         pushed += n;
+        ly += n;
         k++;
         if (s_busWanted && rows > 0) break;   // the radio is waiting: let it in after this chunk
     }
@@ -562,7 +644,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     SQW_PUSH_CLOCK(tHash);
     for (int32_t r = 0; r < h; r++) {
         const uint32_t hv = rowHash(src + (size_t)r * (size_t)w, w);
-        changed[r] = full || hv != s_rowHash[y + r];
+        changed[r] = full || hv != s_rowHash[y + r] || filmRow(y + r);   // the film's rows go every frame: the key never changes
 #if defined(NM_CYD_C5) && SQW_C5_FLIP_DIAG
         if (s_valid && hv != s_rowHash[y + r] && hv == s_rowHash2[y + r]) s_flipRows++;
         s_rowHash2[y + r] = s_rowHash[y + r];
@@ -652,7 +734,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
             if (dma) {
                 int32_t at = r0;
                 while (at < r1) {
-                    const int32_t did = pushRowsDma(tft, src + (size_t)at * (size_t)w, w, r1 - at);
+                    const int32_t did = pushRowsDma(tft, src + (size_t)at * (size_t)w, w, r1 - at, y + at);
                     s_lastRows += did;
                     at += did;
                     if (did == 0 || at >= r1) break;
@@ -720,6 +802,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
 }
 
 bool push(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
+    filmTake();
     return pushNow(tft, src, w, h, x, y);
 }
 
@@ -779,6 +862,7 @@ bool asyncOn() { return s_task != nullptr; }
 bool asyncSubmit(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
     if (!s_task || !s_ready || !s_enabled) return false;
     xSemaphoreTake(s_done, portMAX_DELAY);   // the frame before is on the panel; its buffer is free
+    filmTake();                              // (and the film it sent is done with)
     s_jobSrc = src; s_jobW = w; s_jobH = h; s_jobX = x; s_jobY = y;
     xSemaphoreGive(s_go);
     return true;
@@ -837,6 +921,7 @@ int32_t lastRows() { return 0; }
 uint32_t hashUs() { return 0; }
 uint32_t wireUs() { return 0; }
 bool push(TFT_eSPI&, const uint8_t*, int32_t, int32_t, int32_t, int32_t) { return false; }
+void setFilm(const Film16&) {}
 bool asyncBegin(TFT_eSPI&) { return false; }
 bool asyncOn() { return false; }
 bool asyncSubmit(const uint8_t*, int32_t, int32_t, int32_t, int32_t) { return false; }
