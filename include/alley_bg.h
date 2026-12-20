@@ -45,6 +45,14 @@ class TFT_eSPI;
 #ifndef SQW_ART_PACK
   #define SQW_ART_PACK 0
 #endif
+// Her alley at 1.5x on a 480x320 (fits() below): only the Freenove 3.5in
+// and the emulator carry that code; every other board is 320x240 and keeps
+// the bytes.
+#if !defined(ARDUINO_ARCH_ESP32) || defined(FREENOVE_S3_35)
+  #define SQW_ALLEY_BIG 1
+#else
+  #define SQW_ALLEY_BIG 0
+#endif
 
 namespace AlleyBg {
     // The card was mounted: look for the pack and check it end to end.
@@ -56,13 +64,19 @@ namespace AlleyBg {
     bool ready();
     // The screens her alley is laid out for: 320x240 as she drew it, and
     // 480x320 (the Freenove 3.5in) at 1.5x. Upright is neither.
-    bool fits(int w, int h);
     // Her code thinks in her 320-wide alley. On a 480x320 everything she
     // places is 1.5x on the screen: toScreen() takes her numbers to screen
     // pixels and toLogical() brings a screen pixel (a touch, Squachy's box)
     // back. Both are 1:1 on a 320x240. Set by the last frame drawn.
+#if SQW_ALLEY_BIG
+    bool fits(int w, int h);
     int toScreen(int v);
     int toLogical(int v);
+#else
+    inline bool fits(int w, int h) { return w == 320 && h == 240; }
+    inline int toScreen(int v) { return v; }
+    inline int toLogical(int v) { return v; }
+#endif
     // Her alley alone into rows [yTop, yBottom) of t, stretched over rows
     // 0..yBottom (behind menus, and while the card is in but ALLEY CAT mode
     // is not drawing the main screen). False when it could not -- no pack, a

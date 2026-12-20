@@ -96,7 +96,7 @@ jobs:
           pio run -e ${{ matrix.env }} 2>&1 | tee build.log
 
       # The size alarm (tools/boards.py size): fails past 97% of the app slot,
-      # warns past 96%. The classic CYDs sit at ~95%.
+      # warns past 96%. The frozen old-layout boards only warn (boards.json).
       - name: Size
         run: python3 tools/boards.py size "${{ matrix.env }}" build.log
 

@@ -215,15 +215,19 @@ struct Dst {
     }
 };
 
+#if SQW_ALLEY_BIG
 // Her space to the screen's: 1:1 on 320x240, 3:2 on 480x320 (see fits()).
 int s_num = 1, s_den = 1;
+#endif
 
 // Where to draw: the 320x240 screen this pack was made for, or the 480x320
 // one at 1.5x.
 bool target(TFT_eSPI& t, Dst& d) {
     if (!s_ready || !fits(t.width(), t.height())) return false;
+#if SQW_ALLEY_BIG
     s_num = t.width() == BG_W ? 1 : 3;
     s_den = t.width() == BG_W ? 1 : 2;
+#endif
     d.t = &t;
     d.w = t.width();
 #if defined(ARDUINO_ARCH_ESP32)
@@ -286,11 +290,13 @@ bool frameBox(uint8_t f, uint8_t b[4]) {
 
 bool ready() { return s_ready; }
 
+#if SQW_ALLEY_BIG
 bool fits(int w, int h) { return (w == BG_W && h == 240) || (w == 480 && h == 320); }
 
 // Rounded down for negatives too, so a spot just off the left edge stays off it.
 int toScreen(int v)  { const int n = v * s_num; return n >= 0 ? n / s_den : -((-n + s_den - 1) / s_den); }
 int toLogical(int v) { const int n = v * s_den; return n >= 0 ? n / s_num : -((-n + s_num - 1) / s_num); }
+#endif
 
 void endFrame() { srcClose(); }
 
@@ -349,9 +355,11 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
     Dst d;
     if (f >= MIN_FRAMES || size <= 0 || !target(t, d)) return false;
     if (!srcOpen()) { failed(false); return false; }
+#if SQW_ALLEY_BIG
     // On the 480x320 her feet and size are in her 320-wide alley.
     const bool scaled = s_num != s_den;
     if (scaled) { feetX = toScreen(feetX); feetY = toScreen(feetY); size = toScreen(size); }
+#endif
     uint8_t b[4];
     if (!frameBox(f, b)) { failed(false); return false; }
     if (b[2] <= b[0]) return true;                     // an empty frame: nothing to show
@@ -362,10 +370,12 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
     if (sx1 <= sx0 || sy1 <= sy0) return true;
     const int l = feetX - size / 2, tp = feetY - sy1;
     left = l + sx0; top = tp + sy0; right = l + sx1; bottom = feetY;
+#if SQW_ALLEY_BIG
     if (scaled) {   // the box goes back to her code, in her numbers
         left = toLogical(left); top = toLogical(top);
         right = toLogical(right + s_num - 1); bottom = toLogical(bottom + s_num - 1);
     }
+#endif
     const uint8_t* lut = dimLut();
 #if defined(ARDUINO_ARCH_ESP32)
     FramePush::busLock();
@@ -422,6 +432,7 @@ bool drawScene(TFT_eSPI& t, int yTop, int yBottom, int floor) {
     FramePush::busLock();
 #endif
     bool ok = srcOpen();
+#if SQW_ALLEY_BIG
     if (ok && d.w != BG_W) {
         // 480x320: every one of her pixels 1 or 2 columns wide (1.5x), each
         // row read once even when it covers two screen rows. Her rows are
@@ -446,6 +457,7 @@ bool drawScene(TFT_eSPI& t, int yTop, int yBottom, int floor) {
             }
         }
     } else
+#endif
 #if defined(ARDUINO_ARCH_ESP32)
     if (ok && yTop == 0) {
         // The whole picture in one read into the top of the buffer, then

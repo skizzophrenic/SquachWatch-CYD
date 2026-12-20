@@ -17,7 +17,8 @@
     boards.py qr                    rewrites include/board_qr.h, each board's QR
                                     code for its own flasher link (needs OpenCV)
     boards.py size ENV BUILDLOG     the size alarm: fails when the app fills more
-                                    than SIZE_FAIL of its slot (CI runs it)
+                                    than SIZE_FAIL of its slot (CI runs it); the
+                                    frozen old-layout boards only warn
     boards.py frozen FWDIR          the frozen boards' files (boards.json "frozen"),
                                     downloaded from the release that built them
                                     into FWDIR/fw-<env>/ as if this run had
@@ -693,6 +694,9 @@ def cmd_touched(ref):
 # air -- the 128 KB after it is the black box. Every board builds with this
 # check, so a change that would leave a board nearly out of room fails in CI
 # instead of surfacing as a board that will not take the next update.
+# Except the old-layout boards (boards.json "frozen"): their last build is
+# the stepping stone onto the roomier layout, so they only warn now. The
+# linker still fails a build that truly does not fit.
 SIZE_WARN = 96.0   # a warning on the run's summary
 SIZE_FAIL = 97.0   # the build fails
 
@@ -707,7 +711,11 @@ def cmd_size(env, log):
     pct = 100.0 * used / slot
     msg = "%s: app %d of %d bytes (%.1f%%), %d KB left" % (env, used, slot, pct, (slot - used) // 1024)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if pct > SIZE_FAIL:
+    frozen = bool(BY_ENV.get(env, {}).get("frozen"))
+    if pct > SIZE_FAIL and frozen:
+        line = "%s -- over %.0f%%, allowed: an old-layout board on its way out (boards.json frozen)." % (msg, SIZE_FAIL)
+        print("::warning title=Nearly full::" + line)
+    elif pct > SIZE_FAIL:
         line = "%s -- over the %.0f%% size alarm. Make room before adding to this board." % (msg, SIZE_FAIL)
         print("::error title=Size alarm::" + line)
     elif pct > SIZE_WARN:
@@ -719,7 +727,7 @@ def cmd_size(env, log):
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write("**Size:** " + line + "\n")
-    if pct > SIZE_FAIL:
+    if pct > SIZE_FAIL and not frozen:
         sys.exit(1)
 
 
