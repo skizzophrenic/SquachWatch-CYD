@@ -384,6 +384,10 @@ directory), `SQUACHWATCH_SD` (card directory), `SQUACH_WIFI_IF`,
 `SQUACH_AUDIO_CTL`, and `SQUACH_I2S_TRACE=1` (log every sound sent to the
 speaker).
 
+`SQUACH_SCALE=N` (1 to 8) opens the desktop window N times larger and
+resizable, for running the app on a PC monitor. It names no device, so it
+works with capabilities too.
+
 **Not available on the Cardputer Zero (yet)** — the firmware's features
 that need hardware or ESP32 internals this board does not have: LoRa
 without the Cap LoRa-1262 (or in a build without `SQUACH_LORA=1`), RING (Bluetooth
