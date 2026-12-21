@@ -4452,8 +4452,11 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         }
         return true;
     }
-    if (gameTap(x, y, now)) return true;   // a game reel's choices
+    // TV on the strip opens the remote at any time, a game included: the way out
+    // of a game is the remote (NEXT, SWT3K, the menu, MODE), and the game's own
+    // taps are all above the strip.
     if (s_tvW && x >= s_tvX && x < s_tvX + s_tvW && y >= s_tvY && y < s_tvY + s_tvH) { uiSignalOpenRemote(now); return true; }
+    if (gameTap(x, y, now)) return true;   // a game reel's choices
     // The call-in line, from the desk.
     if (s_run[s_idx].kind == Seg::DESK && s_callW && x >= s_callX && x < s_callX + s_callW && y >= s_callY && y < s_callY + s_callH && s_runN < RUN_CAP) {
         for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1];
@@ -4546,7 +4549,7 @@ void uiSignalLabSet(int i, const char* field, const char* v) {
 void uiSignalLabBeat(int fmt, int i, int ms) { if (fmt >= 0 && fmt < 3 && i >= 0 && i < AD_BEATS[fmt].n) AD_BEATS[fmt].ms[i] = (uint16_t)(ms < 200 ? 200 : ms > 20000 ? 20000 : ms); }
 void uiSignalLabGap(int sec) { s_adGapMs = (uint32_t)(sec < 0 ? 0 : sec) * 1000u; }
 #endif
-#if defined(SQW_AD_LAB)
+#if !defined(ESP_PLATFORM)   // the emulator's hook (sim/main_sim.cpp), lab build or not
 void uiSignalSolo(int kind, int arg) { s_soloKind = (int8_t)kind; s_soloArg = (uint8_t)arg; s_fresh = true; if (getenv("SQUACHSIM_PETSALL")) s_petsAll = true; }
 #endif
 void uiSignalForce(int slot, int hol, int rare) { s_forceSlot = (int8_t)slot; s_forceHol = (int8_t)hol; s_forceRare = (int8_t)rare; s_fresh = true; }
