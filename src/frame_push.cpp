@@ -57,7 +57,15 @@ static const uint32_t PX_PER_BURST = 32;
 // every board a stale-row window three times longer: six seconds on a 2.8"
 // running at thirty frames a second, where today it is two. That is a bad
 // trade to make on five boards for one percent on the sixth.
+// The longest side of this board's panel: the most rows a frame can have in
+// either rotation (480 on the 3.5" and 4", 320 on every other board that pushes
+// this way, which saves 800 bytes there). A frame taller than this is declined
+// below and the ordinary push carries on, so a wrong guess can never draw wrong.
+#if defined(TFT_WIDTH) && defined(TFT_HEIGHT)
+static const int32_t MAX_ROWS = TFT_WIDTH > TFT_HEIGHT ? TFT_WIDTH : TFT_HEIGHT;
+#else
 static const int32_t MAX_ROWS = 480;   // the 3.5" in portrait, the tallest there is
+#endif
 static uint32_t s_rowHash[MAX_ROWS];
 // -DSQW_C5_FLIP_DIAG=1: the frame before last's hashes too, for the C5's
 // two-buffer push. A row whose hash goes A, B, A is a screen drawing on top

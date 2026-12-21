@@ -1840,7 +1840,7 @@ void DetectionEngine::loop() {
         // strings for every advert during NEARBY, and a flag frozen at
         // "fine" is the abort it exists to prevent (frozen at "low", every
         // advert is dropped and NEARBY lists nothing).
-        s_heapLow = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < 1536;
+        s_heapLow = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS) < 1536;   // internal RAM only: see the note at HEAP_PRESSURE_CAPS
         noteAgeingPaused();
         _sd.tick();
         return;

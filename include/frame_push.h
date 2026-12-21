@@ -118,7 +118,7 @@ inline uint16_t rgb332Wire(uint8_t c) {
 // misses a row by one is a stale line on the panel that nothing else would
 // ever catch. Returns the span count; past `maxOut` the last span simply
 // runs to the end, which sends more than needed rather than less.
-struct RowSpan { int32_t r0, r1; };
+struct RowSpan { int16_t r0, r1; };   // 16 bits: no panel here has more than 480 rows (halves the span table)
 inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* out, int maxOut) {
     int n = 0;
     for (int32_t r = 0; r < h;) {
@@ -130,12 +130,12 @@ inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* ou
         if (r1 % align) r1 += align - (r1 % align);
         if (r1 > h) r1 = h;
         if (n > 0 && out[n - 1].r1 >= r0) {
-            if (r1 > out[n - 1].r1) out[n - 1].r1 = r1;
+            if (r1 > out[n - 1].r1) out[n - 1].r1 = (int16_t)r1;
         } else if (n >= maxOut) {
-            out[n - 1].r1 = h;
+            out[n - 1].r1 = (int16_t)h;
             return n;
         } else {
-            out[n].r0 = r0; out[n].r1 = r1; n++;
+            out[n].r0 = (int16_t)r0; out[n].r1 = (int16_t)r1; n++;
         }
         r = r1;
     }

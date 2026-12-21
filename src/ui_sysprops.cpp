@@ -292,7 +292,7 @@ void drawBoardTab(TFT_eSPI& t, const Geom& g) {
     if (y + 16 > limit) return;
 
     snprintf(buf, sizeof buf, "%lu KB in one piece",
-             (unsigned long)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
+             (unsigned long)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024));   // internal RAM: on a PSRAM board the plain mask reports the external pool's megabytes
     row(t, g, y, "", buf);
 }
 
