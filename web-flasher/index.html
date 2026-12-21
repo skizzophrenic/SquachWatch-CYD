@@ -781,7 +781,9 @@
   .step .identify-result{grid-column:1 / -1;margin-top:0;min-height:0}
   .step .identify-result:empty{display:none}
   @media (max-width:480px){.step .identify-row{grid-template-columns:1fr}}
-  .wigle-panel{grid-column:1 / -1;display:grid;gap:8px;border:1px solid rgba(0,255,245,0.3);border-radius:8px;padding:10px 12px;margin-top:4px}
+  .wigle-panel{grid-column:1 / -1;display:grid;gap:8px;}
+  .wigle-panel[hidden]{display:none}
+  .wigle-panel{border:1px solid rgba(0,255,245,0.3);border-radius:8px;padding:10px 12px;margin-top:4px}
   .wigle-panel label{display:grid;gap:2px;font-family:'VT323', monospace;font-size:1rem;color:var(--vapor-blue);letter-spacing:.03em}
   .wigle-panel input[type=text],.wigle-panel input[type=password]{font-family:'VT323', monospace;font-size:1rem;background:rgba(0,0,0,0.35);color:var(--cyan);border:1px solid rgba(0,255,245,0.4);border-radius:5px;padding:4px 8px;min-width:0}
   .wigle-panel .wigle-check{display:flex;align-items:center;gap:8px}
@@ -950,21 +952,21 @@
     <esp-web-install-button id="installBtn" manifest="./manifest-cyd-std-next.json">
       <button slot="activate" class="install-btn">[ CONNECT &amp; INSTALL ]</button>
       <span slot="unsupported" class="unsupported">
-        Your browser can't do this. Flashing needs Web Serial &mdash; Firefox,
-        Chrome, Edge or another Chromium browser, on a computer. Phones and
-        tablets can't do it at all, whatever browser they're running.
+        Your browser can't do this. Flashing needs Web Serial &mdash; Chrome,
+        Edge, Brave or another Chromium browser, on a computer. Firefox and
+        Safari don't have it. Phones and tablets can't do it at all, whatever
+        browser they're running.
       </span>
       <span slot="not-allowed" class="not-allowed">
         This page needs to be loaded over HTTPS to flash a device.
       </span>
     </esp-web-install-button>
     <ol class="steps">
-      <li>Plug your SquachWatch-CYD into this computer over USB.</li>
-      <li>Click <strong>Connect &amp; Install</strong> above.</li>
-      <li>Pick the right serial port from the browser's popup.</li>
+      <li>Plug your <strong id="stepBoardName">board</strong> into this computer over USB.</li>
+      <li>Click <strong>Connect &amp; Install</strong> above and pick the port in the browser's popup.</li>
       <li>Click Install and leave it be — don't unplug until it says done.</li>
     </ol>
-    <p class="browser-note">Works in Firefox / Chrome / Edge / Brave on desktop. No app to install — just the browser.</p>
+    <p class="browser-note">Works in Chrome / Edge / Brave on a computer (not Firefox or Safari). No app to install — just the browser.</p>
       <details class="advanced">
         <summary>Advanced: overclock</summary>
     <label class="overclock-row" id="overclockRow">
@@ -972,8 +974,7 @@
       <span>
         <span class="oc-title">80 MHz screen (faster)</span>
         <span class="oc-desc" id="overclockDesc">
-          About 34 frames a second instead of 20. If the screen stays white or shows torn lines,
-          untick this and flash again.
+          About 34 frames a second instead of 20. Not every panel can: a white or torn screen means untick this.
         </span>
       </span>
     </label>
@@ -2020,7 +2021,7 @@
       installBtn.setAttribute('manifest', manifest);
       var isCyd28 = opt.dataset.cyd28 === '1';
       if (note) note.hidden = !isCyd28;
-      if (announce === 'board' && isCyd28) say(WHITE_SCREEN_LINE, 8000);
+      if (announce === 'board' && isCyd28 && !window.__saidWhite) { window.__saidWhite = true; say(WHITE_SCREEN_LINE, 8000); }
       if (announce === 'overclock' && useFast) say(OVERCLOCK_LINE, 8000);
       if (announce === 'version' && verDir) {
         say("Rolling back. If that one behaves, tell me which build broke it.", 8000);
@@ -3141,6 +3142,8 @@
       if (lm) nm = lm[2] + ' (' + lm[1] + ' test build)';
       // A board with two USB ports behind one plug says which to pick
       // (data-port), right above the button that asks.
+      var stepName = document.getElementById('stepBoardName');
+      if (stepName) stepName.textContent = nm || 'board';
       picked.textContent = o ? ((o.dataset.linux ? 'Downloading for: ' : 'Installing for: ') + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
                                 (o.dataset.port ? ' — ' + o.dataset.port : '')) : '';
     }
