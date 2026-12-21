@@ -775,6 +775,8 @@
   .advanced[open] summary{margin-bottom:10px}
   .step .identify-row{display:grid;grid-template-columns:minmax(170px,auto) 1fr;gap:4px 12px;align-items:center;text-align:left;margin-top:10px}
   .step .identify-row .identify-btn{width:100%}
+  .step .pack-btns{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .step .pack-btns a.identify-link{margin:0;box-sizing:border-box;text-align:center}
   .tool-desc{margin:0;font-size:13px;opacity:.8}
   .step .identify-result{grid-column:1 / -1;margin-top:0;min-height:0}
   .step .identify-result:empty{display:none}
@@ -992,9 +994,11 @@
       <div class="identify-result" id="packResult"></div>
     </div>
     <div class="identify-row" id="moviePackRow" hidden>
-      <a class="identify-btn identify-link" id="moviePackSmall" href="#" target="_blank" rel="noopener">[ MOVIE PACK: CYD &amp; CLASSIC ESP32 ]</a>
-      <a class="identify-btn identify-link" id="moviePackHd" href="#" target="_blank" rel="noopener">[ MOVIE PACK HD: S3 BOARDS ]</a>
-      <p class="tool-desc">SquachWatch Theater: five films, five games and the bumpers for NEWSROOM's movie night. Unzip it so the <strong>theater</strong> folder sits at the top of a FAT32 microSD card (a card reader, not the cable: it is 650 to 800 MB). Use the HD pack on the Freenove S3, T-Deck Plus, MeowKit, Wio Tracker L2 Pro and M5Stack Tab5; the regular pack on the Cheap Yellow Displays. Needs SquachWatch v1.56.0 or newer.</p>
+      <div class="pack-btns">
+        <a class="identify-btn identify-link" id="moviePackSmall" href="#" target="_blank" rel="noopener">[ MOVIE PACK ]</a>
+        <a class="identify-btn identify-link" id="moviePackHd" href="#" target="_blank" rel="noopener">[ MOVIE PACK HD ]</a>
+      </div>
+      <p class="tool-desc">Films and games for NEWSROOM's movie night. <strong>HD</strong> for S3 boards and the Tab5, the other for CYDs. Unzip onto a microSD card with a card reader. Needs v1.56.0+.</p>
     </div>
     <script>
     // The pack lives on a release, not on this site (too big for Pages, and release files cannot be fetched from a page).
