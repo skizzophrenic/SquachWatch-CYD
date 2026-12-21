@@ -35,6 +35,20 @@ CLIPS = {
     # v1.53.0 "Follow the Black Cat", 320x240 doubled:
     # ALLEY CAT first (six more boards now), then the T-Deck's LORA page in
     # its four LOOKs (SQUACHSIM_LORALOOK steps the setting as the LOOK row does).
+    # v1.56.0, 320x240 doubled: SquachWatch Theater. The remote with its
+    # MOVIES and GAMES keys, NOW SHOWING's two tabs, Tears of Steel from the
+    # card, THE THING IN THE PINES with SQUACHSIM_PICKS answering, then Alley
+    # Cat on the Freenove S3 3.5in's 480x320. The card is a folder of the
+    # movie pack's "theater" files linked at sim/out/th (a short path: the
+    # reel code's path buffers are 128 bytes).
+    "theater": [
+        ("signal", 120, 50, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "1"}, 1500, "THE REMOTE GREW MOVIES AND GAMES. FROM A CARD."),
+        ("signal", 120, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "2"}, 1300, "NOW SHOWING: FIVE REAL FILMS, CAPTIONED AND HECKLED..."),
+        ("signal", 120, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "3"}, 1300, "...AND FIVE GAMES WHERE YOU PICK WHAT HAPPENS."),
+        ("signal", 2400, 240, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_FILM": "tears_of_steel"}, 700, "TEARS OF STEEL. THE BACK ROW HAS NOTES."),
+        ("signal", 260, 330, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_FILM": "the_thing_in_the_pines", "SQUACHSIM_PICKS": "0"}, 1200, "THE THING IN THE PINES: A CAMPFIRE STORY. NINE ENDINGS."),
+        ("clear", 120, 90, ["--pet", "8"], {"_EVERY": 2, "_NVS": 1, "_SIZE": "480x320", "SQUACHSIM_FREEROLL": "0", "SQUACHSIM_HUSH": "1", "SQUACHSIM_BATT": "80"}, 1500, "AND ALLEY CAT MOVED INTO THE 3.5\" S3 AND THE TAB5."),
+    ],
     "follow-the-black-cat": [
         ("clear", 120, 150, ["--pet", "8"], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_FREEROLL": "0", "SQUACHSIM_HUSH": "1", "SQUACHSIM_BATT": "80"}, 1400, "FOLLOW THE BLACK CAT. SIX MORE BOARDS, NO CARD."),
         ("lora", 40, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_LORATX": "1", "SQUACHSIM_LORALOOK": "0"}, 1000, "THE T-DECK'S LORA PAGE. FANCY..."),

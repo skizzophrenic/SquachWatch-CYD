@@ -23,6 +23,7 @@ Just want to flash a board and go? **[Open the web flasher](https://squachwatch.
 - [GPS and LoRa](#gps-and-lora)
 - [What's with the Sasquach on the screen?](#whats-with-the-sasquach-on-the-screen)
 - [What's NEWSROOM?](#whats-newsroom)
+- [Movies and games from an SD card?](#movies-and-games-from-an-sd-card)
 - [Is this legal?](#is-this-legal)
 - [Bugs, contributing and the license](#bugs-contributing-and-the-license)
 
@@ -302,6 +303,18 @@ The first stop on **MODE**, straight from the main screen: the detection log as 
 **Where do the real headlines come from?** Nowhere, until you turn on **NEWS FEED** in Settings > SYSTEM. Then, once per boot, the board asks news.squachwatch.com for about a dozen headlines (CISA, EFF, Hacker News, OWASP releases), cleaned up and with politics filtered out. See [Does it transmit anything?](#does-it-transmit-anything) for exactly what that request carries.
 
 **Why isn't it on my board?** On the StickS3, MODE is the keychain mode, so there's no show. A classic CYD still on the old two-slot layout needs its [MOVE + UPDATE](#how-do-i-update-it) first.
+
+## Movies and games from an SD card?
+
+Yes, on any board with a microSD slot: that's **SquachWatch Theater**, part of NEWSROOM since v1.56.0. Download a movie pack (the flasher's ADD A MOVIE PACK button under your board, or the zips on the release page), unzip it so the `theater` folder sits at the top of a FAT32 card, put the card in and restart. Tap the show for the remote: **MOVIES** and **GAMES** list what's on the card, **SWT3K** is the show's own movie night and needs no card.
+
+**Which pack?** The regular pack is for the classic ESP32 boards (the CYDs and friends); the HD pack is for the S3 boards (Freenove S3, T-Deck Plus, MeowKit, Wio Tracker) and the Tab5. The flasher only shows the one your board plays. The S3 boards can play the regular pack too, it just looks softer.
+
+**What's in it?** Five short public-domain films with captions and the back row heckling all the way through, five games where you pick what happens next (THE THING IN THE PINES is the long one: a campfire horror with nine endings), and bumpers for between the shows. You don't need all of it; delete what you don't want, and keep each film's files together (`.sqr`, `.cap`, `.txt`, and `.sqg` for a game).
+
+**It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). Check the folder is `theater` at the top of the card, not inside another folder. On the classic 2.8" CYD the card only mounts on the new layout (MOVE + UPDATE from Settings, one time).
+
+**Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel and a story into a game. The emulator can't play them (they need a card), so test on the board.
 
 ## Is this legal?
 

@@ -158,7 +158,7 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | M5Stack StickS3 | Yes | 1.14" screen, landscape, two buttons. A keychain: shake and knock poke Squachy, FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | M5Stack Cardputer ADV | Yes | Driven from its keyboard, with hotkeys. Not the original Cardputer. SD card, the XL mod EXT screen, and a Grove GPS for **wardriving**. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | LilyGo T-Watch S3 / S3 Plus | Yes | On your wrist, with a battery and a buzz. Listens to **LoRa**; the S3 Plus adds **GPS**. See [On the watch](#on-the-watch) |
-| M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). No SD, sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
+| M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). Reads a microSD card (the HD movie pack), and Alley Cat is built in. No sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
@@ -473,9 +473,23 @@ MODE moves you on to TERMINAL MODE.
   one ROUNDUP.
 - **Movie night.** Every third episode: a feature picked from what the board
   heard tonight, a 1950s safety short, trailers and serials, heckled from
-  the back row. **MOVIE** on the remote stays at the movies. Only a tracker
+  the back row. **SWT3K** on the remote stays at the movies. Only a tracker
   that has followed you through two stops interrupts, and the movie picks up
   after.
+- **SquachWatch Theater.** Boards with a microSD slot play real films and
+  games from the card: unzip a movie pack onto it (the flasher's ADD A MOVIE
+  PACK button, or the zips on the release page) and the remote grows
+  **MOVIES** and **GAMES**. Five public-domain shorts with captions and the
+  back row talking through every one (A Trip to the Moon, A Is for Atom,
+  Design for Dreaming, Destination Earth, Tears of Steel), five
+  pick-what-happens games (HACK THE PLANET, SQUACHY ON THE MOON, MARS NEEDS
+  A SASQUATCH, BLURRY, and THE THING IN THE PINES, a campfire horror with
+  nine endings and things to find), and bumpers between the shows. NOW
+  SHOWING lists what the card holds; a game puts its choices in big buttons
+  under the picture, and a hold on the picture skips. The regular pack is
+  for the classic ESP32 boards, the HD pack for the S3 boards and the Tab5;
+  the flasher offers the one your board plays. Films keep playing with the
+  detector running, and a catch still gets its ticker line.
 - **It remembers.** Episodes count up, devices seen on three days join THE
   CAST OF HTP, mornings, Fridays and holidays look different, Sundays get THIS
   WEEK ON HTP, and from 3 to 6 AM the channel turns into **[sw] squachwatch**
@@ -503,7 +517,8 @@ MODE moves you on to TERMINAL MODE.
 
 | Do this | What happens |
 |---|---|
-| Tap an empty spot | The remote: **NEXT** skips, **MOVIE** goes to the movies, each segment can be on, a favourite or off, plus sound (speaker boards), a sleep timer and **SPEED** (1/2X to 2X). It closes itself after 15 seconds |
+| Tap an empty spot | The remote: **NEXT** skips, **SWT3K** goes to the show's own movie night, **MOVIES** and **GAMES** list the card (NOW SHOWING), **SHOWS** sets each segment on, favourite or off, plus sound (speaker boards), a sleep timer and **SPEED** (1/2X to 2X). It closes itself after 15 seconds |
+| **MODE** and the **☰** key on the remote | MODE steps to TERMINAL MODE (then the desk, then Squachy); ☰ opens the main menu, and BACK returns to the show |
 | Tap the faint **[sw]** in the remote's bottom-left corner | [sw] squachwatch now, or back to the news if it's on |
 | Tap during WE INTERRUPT | Back to the show straight away |
 | Tap **IN RANGE** on the strip | Opens the LOG; BACK comes back to the show |
@@ -1016,7 +1031,7 @@ None of this finds anything. All of it is why you leave him on.
 | **Regulars** | Automatic | A device seen on three different days gets a name, on its LOG row and when he greets it |
 | **TERMINAL MODE** | MODE on the main screen (Settings on the StickS3) | Swaps Squachy and the pets for a desktop of windows: a LOG you can sort by time, kind, device or signal (tap a heading, tap again to flip), the AIR graph, COUNTS by kind and the LATEST catch. Tap a picked line again, or LATEST, and its alert card opens; closing it goes back to the terminal. For when you just want a detector (it used to be BORING MODE) |
 | **DESK MODE** | MODE on the main screen; its settings in Settings → DESK SETTINGS | The clock, [above](#desk-mode) |
-| **NEWSROOM** | MODE from TERMINAL MODE | The log as a newscast, with movie night every third episode, [above](#newsroom) |
+| **NEWSROOM** | MODE from TERMINAL MODE | The log as a newscast, with movie night every third episode and films and games from a microSD card, [above](#newsroom) |
 
 And he can be thrown: press and hold him until he notices, drag, and let go
 while your finger is still moving. Some of the pets can be thrown too. They
