@@ -301,6 +301,18 @@ void SdLog::logEvent(const Detection& d) {
                 Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
                 nullptr, false, 0);
 #endif
+#if defined(SQUACHSIM)
+    // The Cardputer Zero app (the one SQUACHSIM build that compiles this
+    // file; the emulator swaps it for detection_sim.cpp) has no VFS mount at
+    // "/sd": its card is a folder behind radio_stub/SD.h. The ::open() below
+    // fails there, and every detection row was dropped without a word. Go
+    // through CARD, the shim's FILE_APPEND path sd_test already covers.
+    {
+        File f = CARD.open(_filename, FILE_APPEND);
+        if (f) { f.print(line); f.close(); }
+        return;
+    }
+#endif
     // Straight to the file through the VFS (every board mounts the card at
     // "/sd"), not through CARD.open(): the Arduino File puts a 4 KB stdio
     // buffer on the heap at the first write and frees it at close, so every
