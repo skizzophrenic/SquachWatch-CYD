@@ -66,7 +66,11 @@ static const int32_t MAX_ROWS = TFT_WIDTH > TFT_HEIGHT ? TFT_WIDTH : TFT_HEIGHT;
 #else
 static const int32_t MAX_ROWS = 480;   // the 3.5" in portrait, the tallest there is
 #endif
-static uint32_t s_rowHash[MAX_ROWS];
+// Words only ever read and written whole, so they live in the heap's 32-bit-only pool
+// (the classic ESP32 has ~8 KB of it that no byte buffer can use) instead of 1.3-1.9 KB
+// of fixed RAM (2026-12-21). Zeroed a word at a time in begin(): that pool faults on
+// byte stores, which is what a memset would do.
+static uint32_t* s_rowHash = nullptr;
 // -DSQW_C5_FLIP_DIAG=1: the frame before last's hashes too, for the C5's
 // two-buffer push. A row whose hash goes A, B, A is a screen drawing on top
 // of the frame before instead of its own, which the two buffers would turn
@@ -138,6 +142,13 @@ static bool s_enabled = true;
 
 bool begin() {
     if (s_ready) return true;
+    if (!s_rowHash) {
+        s_rowHash = (uint32_t*)heap_caps_malloc(sizeof(uint32_t) * MAX_ROWS, MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL);
+        if (!s_rowHash) s_rowHash = (uint32_t*)malloc(sizeof(uint32_t) * MAX_ROWS);
+        if (!s_rowHash) { Serial.println("[push] no room for the row hashes; ordinary push"); return false; }
+        volatile uint32_t* z = s_rowHash;
+        for (int32_t i = 0; i < MAX_ROWS; i++) z[i] = 0;
+    }
     for (int i = 0; i < 256; i++) s_lut[i] = rgb332Wire((uint8_t)i);
     s_ready = true;
     Serial.println("[push] overlapped frame push on, unchanged rows skipped");

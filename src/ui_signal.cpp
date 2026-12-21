@@ -20,6 +20,7 @@
 #include "pet.h"
 #include "news_feed.h"   // THE WIRE and the ticker's HEADLINES
 #include "theater.h"     // SQUACHWATCH THEATER: a real film off the SD card
+#include "alley/alley_mode.h"   // the cat lets go of her memory while the show is on
 #include "frame_push.h"  // ... and, on the S3 boards, its film in full colour (SQW_FILM16)
 #include <esp_heap_caps.h>
 #include "december.h"    // [sw]: the chef's hat goes on without the Santa one
@@ -196,6 +197,38 @@ bool     s_textPage = false;   // the remote's TEXT page is up
 Theater::Listing* s_pickList = nullptr;
 int      s_pickN = 0;
 constexpr int PICK_MAX = 32;   // films and games together (was 8: anything past that never showed)
+int s_pickCap = 0;             // how many s_pickList holds: 32 needs 2.8 KB in one piece, more than a busy CYD has
+// The NOW SHOWING list: as big as the heap allows (32, else 16, 8, 4), so a
+// classic ESP32 with only a small block free still lists the first few.
+static bool pickAlloc() {
+    if (s_pickList) return true;
+#if !defined(BOARD_HAS_PSRAM)
+    // A board without PSRAM lists into Theater's fixed kilobyte of scratch: taken off
+    // the heap at tap time the list left the card no room to open its folder (errno
+    // 12), and the scratch is idle until a game's clip reads into it, which is after
+    // the remote has closed and let the list go (drawFrame below).
+    { size_t n = 0; char* s = Theater::scratch(&n); s_pickList = (Theater::Listing*)s; s_pickCap = (int)(n / sizeof(Theater::Listing)); return s_pickCap > 0; }
+#endif
+    for (int n = PICK_MAX; n >= 4; n /= 2) {
+        s_pickList = (Theater::Listing*)malloc(sizeof(Theater::Listing) * n);
+        if (s_pickList) { s_pickCap = n; return true; }
+    }
+    s_pickCap = 0; return false;
+}
+static void pickFree() {
+#if !defined(BOARD_HAS_PSRAM)
+    if (s_pickList != (Theater::Listing*)Theater::scratch(nullptr)) free(s_pickList);
+#else
+    free(s_pickList);
+#endif
+    s_pickList = nullptr; s_pickCap = 0;
+}
+// The open tab's films or games only: each tab fits the room a CYD can spare.
+static int pickRelist() {
+    const int n = pickAlloc() ? Theater::list(s_pickList, s_pickCap, s_pickTab ? 1 : 0) : 0;
+    Serial.printf("[remote] %s: %d listed (room %d)\n", s_pickTab ? "games" : "films", n, s_pickCap);
+    return n;
+}
 // MOVIE on the remote: movie after movie (a pre-show, then a feature) until
 // NEXT, or a tag following you, which cuts in and then goes back to the movie.
 bool     s_movieMode = false;
@@ -683,19 +716,12 @@ uint32_t s_blocks = 0;
 // are about 9 KB, and a plain CYD needs that heap for its SD card
 // (2026-12-18: the card would not mount until they moved). showMem()
 // takes them when the show starts and uiSignalRelease() gives them back.
-uint8_t  *s_dim = nullptr, *s_lift = nullptr, *s_grey = nullptr;
-bool     s_lut = false;
-void buildLut() {
-    for (int i = 0; i < 256; i++) {
-        const int r = (i >> 5) & 7, g = (i >> 2) & 7, b = i & 3;
-        s_dim[i]  = (uint8_t)((((r * 13 + 8) / 16) << 5) | (((g * 13 + 8) / 16) << 2) | ((b * 13 + 8) / 16));   // gentle: white stays bright
-        const int lr = r + 2 > 7 ? 7 : r + 2, lg = g + 2 > 7 ? 7 : g + 2, lb = b + 1 > 3 ? 3 : b + 1;
-        s_lift[i] = (uint8_t)((lr << 5) | (lg << 2) | lb);
-        const int l = (r * 3 + g * 5 + b * 2 * 7 / 3) / 9;   // 0..7
-        s_grey[i] = (uint8_t)((l << 5) | (l << 2) | (l >> 1));
-    }
-    s_lut = true;
-}
+// The three tables are fixed, so they sit in flash (show_lut.h, made by the formulas
+// that used to build them here): 768 bytes the CYD's heap gets back (2026-12-21).
+#include "show_lut.h"
+static const uint8_t* const s_dim  = SHOW_LUT_DIM;
+static const uint8_t* const s_lift = SHOW_LUT_LIFT;
+static const uint8_t* const s_grey = SHOW_LUT_GREY;
 // The deck's moment this loop: a PAUSE or a REW at a cut.
 struct Deck { uint8_t kind, idx; uint16_t at, len; } s_deck = { 0, 0, 0, 0 };   // kind 1 pause, 2 rew
 // A glitch: which, and how far through it (0..1).
@@ -718,12 +744,21 @@ void sizeUp() {
 // queues; the queue is drawn once the tape has had the pixels. The title
 // face (Bangers) queues the same way.
 struct TxtQ { int16_t x, y, cl, cr; uint16_t c, off; uint8_t size, digits, font; };
-constexpr int TQ_N = 250;   // a bouncing number is 6 a letter; the 3.5" ran out at 160
+// Sized for the panel when the show starts (showMem): a bouncing number is 6 a letter
+// and the 3.5" ran out at 160, so the big panels keep 250 entries and 3400 bytes; a
+// 320x240 panel peaked at 60 entries / 664 bytes over every segment (emulator sweep,
+// 2026-12-21), so it gets 96 / 1200 and the CYD keeps 4.7 KB. Past the cap the text
+// draws at once instead of queueing, so a tight cap costs a scanline, not a word.
+constexpr int TQ_N_BIG = 250, TQ_N_SMALL = 96;
+int      s_tqCap = TQ_N_BIG;
 TxtQ*    s_tq = nullptr;
 uint8_t  s_tqN = 0;
-constexpr size_t TQ_BUF = 3400;
+constexpr size_t TQ_BUF_BIG = 3400, TQ_BUF_SMALL = 1200;
+size_t   s_tqBufCap = TQ_BUF_BIG;
 char*    s_tqBuf = nullptr;
 uint16_t s_tqUsed = 0;
+uint8_t  s_tqPeakN = 0;      // the queue's high-water marks since boot, printed as they rise:
+uint16_t s_tqPeakUsed = 0;   // what the caps need to be on this board
 bool     s_defer = false;
 uint8_t s_face = 0;   // the heading face of the segment on now (show_fonts.h)
 uint8_t sfPx(uint8_t face, int capPx);
@@ -872,7 +907,7 @@ int sfHuge(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, in
 }
 void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int cl, int cr, bool digits, uint8_t font = 0) {
     const size_t n = strlen(s) + 1;
-    if (!s_defer || s_tqN >= TQ_N || s_tqUsed + n > TQ_BUF) {
+    if (!s_defer || s_tqN >= s_tqCap || s_tqUsed + n > s_tqBufCap) {
 #if defined(SQW_AD_LAB)
         if (s_defer) { static uint32_t warned = 0; if (millis() - warned > 1000) { warned = millis(); fprintf(stderr, "[tq] full at \"%s\"\n", s); } }
 #endif
@@ -884,6 +919,11 @@ void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int 
     memcpy(s_tqBuf + s_tqUsed, s, n);
     s_tq[s_tqN++] = { (int16_t)x, (int16_t)y, (int16_t)cl, (int16_t)cr, c, s_tqUsed, size, (uint8_t)digits, font };
     s_tqUsed = (uint16_t)(s_tqUsed + n);
+    if (s_tqN > s_tqPeakN || s_tqUsed > s_tqPeakUsed) {
+        if (s_tqN > s_tqPeakN) s_tqPeakN = s_tqN;
+        if (s_tqUsed > s_tqPeakUsed) s_tqPeakUsed = s_tqUsed;
+        Serial.printf("[show] text queue peak: %u of %d entries, %u of %u bytes\n", (unsigned)s_tqPeakN, s_tqCap, (unsigned)s_tqPeakUsed, (unsigned)s_tqBufCap);
+    }
 }
 inline void txt(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size = 1) { tq(t, x, y, s, c, size, -32000, 32000, false); }
 inline void txtClip(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int cl, int cr, bool digits) { tq(t, x, y, s, c, size, cl, cr, digits); }
@@ -926,7 +966,7 @@ inline void ftShadow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint1
 // Room left in the text queue. A layered title that won't fit whole draws
 // just its face: a face that went out first (the queue full) and then got its
 // own outline queued over it is how a letter came out black.
-inline int tqRoom() { return s_defer ? TQ_N - s_tqN : 1000; }
+inline int tqRoom() { return s_defer ? s_tqCap - s_tqN : 1000; }
 void ftOutline(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t o, uint8_t code, int d = 1) {
     if (tqRoom() < (2 * d + 1) * (2 * d + 1)) { ft(t, x, y, s, c, code); return; }
     for (int dy = -d; dy <= d; dy++) for (int dx = -d; dx <= d; dx++) if (dx || dy) ft(t, x + dx, y + dy, s, o, code);
@@ -3680,7 +3720,6 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
     const bool movieOn = s_movieMode || (s_runN && isMovieNight(s_run[s_idx].kind));
     const Glitch g = movieOn ? Glitch{ Gl::NONE, 0, 0 } : glitchAt(now);
     if (s_fb && s_rowTmp && s_fbW <= ROW_TMP) {
-        if (!s_lut) buildLut();
         if (s_pull) s_pull();
         uint8_t* fb = s_fb; const int w = s_fbW, h = s_fbH;
         // BLOCKS: the feed breaking up, a 16-pixel block at a time, some slid
@@ -3750,7 +3789,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             if (y >= tearY && y < tearY + tearH) sh += tearS;
             if (breakTear && (y / 9) % 3 == 0) sh += 6 + (int)(hash32(now / 30 + y / 9) % 20);
             if (sh) shiftRow(row, w, sh);
-            if (s_greyX1 > s_greyX0 && (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1))) { if (!s_lut) buildLut(); for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
+            if (s_greyX1 > s_greyX0 && (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1))) { for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
             if (zoned && s_look < 2) memcpy(s_rowTmp, row, (size_t)w);
             if (s_look >= 2) {
                 // The colour slips off its edges: red trails right, blue leads left.
@@ -3785,36 +3824,39 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
 // with its SD card mounted is about 13 KB free at rest, and the show taking
 // all 9 KB of this left it a 500-byte largest block (soak board, 2026-12-18).
 // The tape first (its look), then the word queue. Asked again every 2 s.
-constexpr uint32_t SHOW_FLOOR = 9 * 1024;
+// (2026-12-21: the floor was 9 KB against heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), which counts the 32-bit-only
+// pool -- 8.5 KB on a CYD that no byte buffer can use. Against the honest figure the
+// same bar is 1 KB; the CYD with a card in was running the show down to ~2.4 KB.)
+constexpr uint32_t SHOW_FLOOR = 1 * 1024;
 bool showRoom(size_t n) {
-    return ESP.getFreeHeap() >= n + SHOW_FLOOR
+    return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= n + SHOW_FLOOR
         && heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= n + 1024;
 }
 static void showMem() {
+    AlleyMode::release();   // nothing if she is not out; on a CYD she holds the room the films and the card need
     if (s_tq && s_tqBuf && s_rowTmp) return;
     static uint32_t s_asked = 0;
     const uint32_t ms = millis();
     if (s_asked && ms - s_asked < 2000) return;
     s_asked = ms ? ms : 1;
-    if (!s_rowTmp && showRoom(3 * 256 + ROW_TMP)) {
-        uint8_t* fx = (uint8_t*)malloc(3 * 256 + ROW_TMP);
-        if (fx) { s_dim = fx; s_lift = fx + 256; s_grey = fx + 512; s_rowTmp = fx + 768; s_lut = false; }
-    }
-    if (!s_tq && !s_tqBuf && showRoom(sizeof(TxtQ) * TQ_N + TQ_BUF)) {
-        s_tq = (TxtQ*)malloc(sizeof(TxtQ) * TQ_N);
-        s_tqBuf = (char*)malloc(TQ_BUF);
+    if (!s_rowTmp && showRoom(ROW_TMP)) s_rowTmp = (uint8_t*)malloc(ROW_TMP);
+    const bool small = (uint32_t)W * (uint32_t)H <= 320u * 240u;
+    s_tqCap = small ? TQ_N_SMALL : TQ_N_BIG; s_tqBufCap = small ? TQ_BUF_SMALL : TQ_BUF_BIG;
+    if (!s_tq && !s_tqBuf && showRoom(sizeof(TxtQ) * s_tqCap + s_tqBufCap)) {
+        s_tq = (TxtQ*)malloc(sizeof(TxtQ) * s_tqCap);
+        s_tqBuf = (char*)malloc(s_tqBufCap);
         if (!s_tq || !s_tqBuf) { free(s_tq); free(s_tqBuf); s_tq = nullptr; s_tqBuf = nullptr; }
     }
 }
 
 void uiSignalRelease() {
     if (Theater::ready()) Theater::close();   // the reel's file slot back for the log
-    if (s_pickList) { free(s_pickList); s_pickList = nullptr; s_pickN = 0; s_picker = false; }
+    if (s_pickList) { pickFree(); s_pickN = 0; s_picker = false; }
     if (!s_tq && !s_tqBuf && !s_rowTmp) return;
     s_defer = false; s_tqN = 0; s_tqUsed = 0;
     free(s_tq); s_tq = nullptr;
     free(s_tqBuf); s_tqBuf = nullptr;
-    free(s_dim); s_dim = s_lift = s_grey = s_rowTmp = nullptr; s_lut = false;
+    free(s_rowTmp); s_rowTmp = nullptr;
 }
 
 // ---- entry points -------------------------------------------------------------------------
@@ -3946,8 +3988,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             if (rp[0] == '5') { s_swUntil = s_showClock + SW_TAKE_NOCLOCK; s_swSkipUntil = 0; s_movieMode = false; s_fresh = true; }   // 5: [sw] on, no remote
             else uiSignalOpenRemote(now);
             if (rp[0] == '2' || rp[0] == '3') {
-                if (!s_pickList) s_pickList = (Theater::Listing*)malloc(sizeof(Theater::Listing) * PICK_MAX);
-                s_pickN = s_pickList ? Theater::list(s_pickList, PICK_MAX) : 0; s_picker = s_pickN > 0; s_pickTab = rp[0] == '3'; s_pickPage = rp[1] >= '0' && rp[1] <= '9' ? rp[1] - '0' : 0;   // "22": films, page 3
+                s_pickTab = rp[0] == '3'; s_pickN = pickRelist(); s_picker = s_pickN > 0; s_pickPage = rp[1] >= '0' && rp[1] <= '9' ? rp[1] - '0' : 0;   // "22": films, page 3
             }
         }
         if (s_remote && getenv("SQUACHSIM_REMOTEPAGE")) s_remoteAt = now;
@@ -3984,8 +4025,9 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         else if (i < s_gBtnN) gameTap(s_gBtn[i][0] + 1, s_gBtn[i][1] + 1, now + 1000);
         Serial.printf("[theater] game: pick %d -> clip %d\n", i, Theater::gameAt());
     }
+    W = t.width(); H = t.height();   // before showMem: the text queue is sized for the panel
     showMem();
-    W = t.width(); H = t.height(); sizeUp();
+    sizeUp();
     if (s_runN && !isMovieNight(s_run[s_idx].kind)) {   // the row's silhouettes back; a bumper keeps its reel
         riffRelease(s_run[s_idx].kind == Seg::CARDBUMP);
     }
@@ -4229,7 +4271,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     if (now < s_chUntil) { char ch[8]; snprintf(ch, sizeof ch, "CH %02d", s_idx + 1); txtNow(t, 8 + 1, 6 + 1, ch, C_BLACK, TS * 3); txtNow(t, 8, 6, ch, C_GRN, TS * 3); }
     if (s_sleepAt && now + 60000u > s_sleepAt) { char sl[12]; snprintf(sl, sizeof sl, "SLEEP %lu", (unsigned long)((s_sleepAt > now ? s_sleepAt - now : 0) / 1000)); txtNow(t, 9, H - STRIP_H - 8 * (TS + 1) - 5, sl, C_BLACK, TS + 1); txtNow(t, 8, H - STRIP_H - 8 * (TS + 1) - 6, sl, C_GRN, TS + 1); }
     if (s_remote && now - s_remoteAt > 15000) s_remote = false;
-    if (!s_remote && s_pickList) { free(s_pickList); s_pickList = nullptr; s_pickN = 0; s_picker = false; }
+    if (!s_remote && s_pickList) { pickFree(); s_pickN = 0; s_picker = false; }
     if (!s_remote) { s_textPage = false; s_showsPage = false; }
     if (s_remote && s_textPage) drawTextPage(t);
     else if (s_remote && s_picker) drawPicker(t, now);
@@ -4379,7 +4421,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         if (s_picker) {   // NOW SHOWING: a film or game, SURPRISE ME, a tab, or BACK to the remote
             const int k = pickerTap(x, y);
             if (k == PICK_BACK) s_picker = false;
-            else if (k == PICK_TAB0 || k == PICK_TAB1) { s_pickTab = k == PICK_TAB1; s_pickPage = 0; }
+            else if (k == PICK_TAB0 || k == PICK_TAB1) { s_pickTab = k == PICK_TAB1; s_pickPage = 0; s_pickN = pickRelist(); if (!s_pickN) s_picker = false; }
             else if (k == PICK_PREV) { if (s_pickPage > 0) s_pickPage--; }
             else if (k == PICK_MORE) s_pickPage++;      // pickerCell holds it to the last page
             else if (k == PICK_ANY) {   // one of this tab's, at random
@@ -4392,11 +4434,9 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         const int r = remoteTap(x, y, now);
         if (r == 5) { s_textPage = true; return true; }
         if (r == 6 || r == 7) {   // MOVIES or GAMES: the card's, to pick from
-            if (!s_pickList) s_pickList = (Theater::Listing*)malloc(sizeof(Theater::Listing) * PICK_MAX);
-            s_pickN = s_pickList ? Theater::list(s_pickList, PICK_MAX) : 0;
-            bool films = false, games = false; for (int i = 0; i < s_pickN; i++) (s_pickList[i].game ? games : films) = true;
             s_pickTab = r == 7; s_pickPage = 0;
-            if (s_pickTab == 1 && !games) s_pickTab = 0; else if (s_pickTab == 0 && !films && games) s_pickTab = 1;
+            if (s_pickTab == 1 && !s_remoteGameN) s_pickTab = 0; else if (s_pickTab == 0 && !s_remoteFilmN && s_remoteGameN) s_pickTab = 1;
+            s_pickN = pickRelist();
             if (s_pickN > 0) s_picker = true; else s_remoteFilms = s_remoteGames = false;
             return true;
         }
@@ -4427,8 +4467,8 @@ void uiSignalOpenRemote(uint32_t now) {
     s_remote = true; s_remoteAt = now;
     // MOVIES and GAMES only for what the card has; the movie remote over movie night
     s_remoteFilms = s_remoteGames = false; s_remoteFilmN = s_remoteGameN = 0; s_showsPage = false; s_packHintAt = 0;
-    if (!s_pickList) s_pickList = (Theater::Listing*)malloc(sizeof(Theater::Listing) * PICK_MAX);
-    if (s_pickList) { const int n = Theater::list(s_pickList, PICK_MAX); for (int i = 0; i < n; i++) { if (s_pickList[i].game) s_remoteGameN++; else s_remoteFilmN++; } }
+    {   int f = 0, g = 0; Theater::count(&f, &g);   // no list needed just to count: the CYD has no 2.8 KB block to spare
+        s_remoteFilmN = (uint8_t)(f > 255 ? 255 : f); s_remoteGameN = (uint8_t)(g > 255 ? 255 : g); }
     s_remoteFilms = s_remoteFilmN > 0; s_remoteGames = s_remoteGameN > 0;
     s_remoteMovie = s_movieMode || s_filmWant || (s_runN && isMovieNight(s_run[s_idx].kind));
 }

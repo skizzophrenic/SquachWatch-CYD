@@ -363,7 +363,7 @@ static void crashCrumbTick(uint32_t now, uint32_t lifetime, uint8_t screen) {
     if (now - last < 1000) return;
     last = now;
     g_crumb.uptimeMs  = now;
-    g_crumb.heapFree  = ESP.getFreeHeap();
+    g_crumb.heapFree  = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     // INTERNAL SRAM, and it has to be asked for: MALLOC_CAP_8BIT alone also
     // matches PSRAM on the boards that build with -DBOARD_HAS_PSRAM, and the
     // call hands back the larger of the two pools' blocks -- which there is
@@ -374,10 +374,13 @@ static void crashCrumbTick(uint32_t now, uint32_t lifetime, uint8_t screen) {
     // internal SRAM was left, so it answered "not heap" to every crash,
     // including the heap ones.
     //
-    // It also has to match the line above it. ESP.getFreeHeap() on this core
+    // It also has to match the line above it. heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) on this core
     // is heap_caps_get_free_size(MALLOC_CAP_INTERNAL), so heapFree was already
     // internal -- the pair was an internal free size printed beside an
     // external largest block, two different pools read as one reading.
+    // (2026-12-21: INTERNAL alone also counts the 32-bit-only IRAM pool, 8.5 KB on
+    // a CYD that no byte buffer can use; a block-by-block dump showed 2.4 KB of
+    // real room where this said 11. So every reading asks for INTERNAL | 8BIT.)
     //
     // See the long note at the top of src/detection.cpp for why the mask is
     // MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT and not MALLOC_CAP_INTERNAL alone.
@@ -1263,7 +1266,7 @@ static bool extBegin() {
     frameExt.setColorDepth(8);
     s_extOk = frameExt.createSprite(320, 240) != nullptr;
     Serial.printf("[ext] ILI9341 on the EXT header: %s (heap %lu, largest %lu)\n", s_extOk ? "frame allocated" : "NO MEMORY for its frame",
-                  (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+                  (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     return s_extOk;
 }
 static void extPush() {
@@ -5703,7 +5706,7 @@ static void physicalNvsWipe() {
     // between the erase and the restart -- with the secrets already gone,
     // which is the one part that mattered, but as a crash, not a quiet reboot.
     kept.reserve(128);
-    Serial.printf("[wipe] keeping settings: heap %lu\n", (unsigned long)ESP.getFreeHeap());
+    Serial.printf("[wipe] keeping settings: heap %lu\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     nvs_iterator_t it = sqwNvsEntryFind(NVS_DEFAULT_PART_NAME, NULL, NVS_TYPE_ANY);
     while (it) {
         nvs_entry_info_t info;
@@ -5743,7 +5746,7 @@ static void physicalNvsWipe() {
         it = sqwNvsEntryNext(it);
     }
     nvs_release_iterator(it);
-    Serial.printf("[wipe] %u entries kept, heap %lu; erasing\n", (unsigned)kept.size(), (unsigned long)ESP.getFreeHeap());
+    Serial.printf("[wipe] %u entries kept, heap %lu; erasing\n", (unsigned)kept.size(), (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     serialFlush();
 
     nvs_flash_erase();       // de-initialises, then erases every page
@@ -8132,7 +8135,7 @@ void setup() {
         nvs_get_stats(NULL, &st);
         snprintf(g_bootRadioLine, sizeof g_bootRadioLine,
                  "radios started at %lu ms; chip %.1f C; heap %lu; nvs used %u free %u; calibration %s; self-heal restart %u",
-                 (unsigned long)millis(), temperatureRead(), (unsigned long)ESP.getFreeHeap(),
+                 (unsigned long)millis(), temperatureRead(), (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                  (unsigned)st.used_entries, (unsigned)st.free_entries,
                  s_calRanThisBoot ? "RAN this boot" : "skipped", (unsigned)s_healCount);
         Serial.printf("[boot] %s\n", g_bootRadioLine);
@@ -9153,7 +9156,7 @@ static void cydGpsLogLine(uint32_t now, const char* note) {
                           (unsigned long)(Wardrive::dropped() - s_gpsLogDropped));
         if (k < (int)sizeof line)
             snprintf(line + k, sizeof line - k, " | heap %lu free, %lu block",
-                     (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+                     (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     }
     s_gpsLogGood = Gnss::good(); s_gpsLogBad = Gnss::bad(); s_gpsLogBytes = Gnss::bytes();
     s_gpsLogDropped = Wardrive::dropped();
@@ -10322,7 +10325,7 @@ void loop() {
     // The heap at the first pass of loop(), for DIAGNOSTICS' BOOT line.
     static uint32_t s_loopHeapFree = 0, s_loopHeapLargest = 0;
     if (!s_loopHeapFree) {
-        s_loopHeapFree    = ESP.getFreeHeap();
+        s_loopHeapFree    = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         s_loopHeapLargest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
         Serial.printf("[boot] heap at the first loop: %lu free, %lu largest\n",
                       (unsigned long)s_loopHeapFree, (unsigned long)s_loopHeapLargest);
@@ -14379,7 +14382,7 @@ void loop() {
             info.bgUs    = Theme::backgroundUs();
             info.lastScreenName = s_lastScreenName;
             info.lastScreenUs   = s_lastScreenUs;
-            info.freeHeap = ESP.getFreeHeap();
+            info.freeHeap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
             info.largestBlock = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
 #if defined(CYD_GPS)
             {
@@ -14624,7 +14627,7 @@ void loop() {
                           (unsigned long)(s_frameUsAvg / 1000), (unsigned long)((s_frameUsAvg / 100) % 10),
                           (unsigned long)(1000000UL / s_frameUsAvg), (unsigned long)loopsPerS,
                           (unsigned long)(s_pushUsAvg / 1000), (unsigned long)((s_pushUsAvg / 100) % 10), (long)SQW_PUSH_ROWS(),
-                          (unsigned)state, (unsigned)Settings::background(), (unsigned long)ESP.getFreeHeap(),
+                          (unsigned)state, (unsigned)Settings::background(), (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
                           (unsigned long)wifiFramesSeen(), (unsigned long)advertRate(), (unsigned long)advertsSeen(),
                           (unsigned long)ak[0], (unsigned long)ak[1], (unsigned long)ak[2], (unsigned long)ak[3], (unsigned long)ak[4],

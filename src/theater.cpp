@@ -604,6 +604,7 @@ bool openBumperAs(uint32_t seed, int kind) {
 static bool openNamed(const char* dir, const char* name) {
     if (!name[0] || strlen(dir) + strlen(name) + 2 > sizeof s_base) return false;
     Bus bus;   // the card's lock, held right through (it nests)
+    if (s_fd >= 0) { ::close(s_fd); s_fd = -1; }   // a reel still open would hold the one slot
     snprintf(s_base, sizeof s_base, "%s/%.*s", dir, (int)strlen(name) - 4, name);
     char p[96]; path(p, sizeof p, ".sqr");
     const int fd = ::open(p, O_RDONLY);
@@ -640,18 +641,47 @@ static bool openNamed(const char* dir, const char* name) {
     return true;
 }
 
-int list(Listing* out, int max) {
+// ---- the reel's slot, lent out (theater.h) -----------------------------------------------
+#if defined(BOARD_HAS_PSRAM)
+bool reelPark() { return false; }   // two slots: nothing to lend (and the S3 decodes off s_fd on core 0)
+void reelUnpark() {}
+namespace { struct ReelPause { ReelPause() {} }; }
+#else
+static bool s_parked = false;
+bool reelPark() {
+    if (s_fd < 0) return false;
+    Bus bus; ::close(s_fd); s_fd = -1; s_parked = true;
+    return true;
+}
+void reelUnpark() {
+    if (!s_parked) return;
+    s_parked = false;
+    if (!s_base[0]) return;
+    char p[96]; path(p, sizeof p, ".sqr");
+    Bus bus;
+    s_fd = ::open(p, O_RDONLY);   // where it was: every read of it gives its own offset
+    if (s_fd < 0) Serial.printf("[theater] the reel did not reopen (errno %d)\n", errno);
+}
+// A scope that needs the slot: the reel steps aside and comes back as it ends.
+namespace { struct ReelPause { bool p; ReelPause() : p(reelPark()) {} ~ReelPause() { if (p) reelUnpark(); } }; }
+#endif
+
+int list(Listing* out, int max, int kind) {
+    ReelPause rp;   // a MOVIES tap mid-film: the titles and the .sqg checks need the slot
     const char* dir = dirPath();
     if (!dir || !out || max <= 0) return 0;
     int n = 0;
     {   Bus bus;
         DIR* d = opendir(dir);
-        if (!d) return 0;
+        if (!d) { Serial.printf("[theater] list: cannot open %s (errno %d)\n", dir, errno); return 0; }
         for (struct dirent* e; (e = readdir(d)) != nullptr; ) {
             const size_t L = strlen(e->d_name);
             if (!(L > 4 && L - 4 < sizeof out->base && !strcasecmp(e->d_name + L - 4, ".sqr") && e->d_name[0] != '.')) continue;
             Listing it = {};
             snprintf(it.base, sizeof it.base, "%.*s", (int)L - 4, e->d_name);
+            {   char g[128]; snprintf(g, sizeof g, "%s/%s.sqg", dir, it.base);   // a game: its .sqg beside it
+                const int gf = ::open(g, O_RDONLY); it.game = gf >= 0; if (gf >= 0) ::close(gf); }
+            if (kind >= 0 && (int)it.game != kind) continue;   // the other tab's
             // in name order, the first max of them
             int at = n;
             while (at > 0 && strcasecmp(out[at - 1].base, it.base) > 0) at--;
@@ -666,8 +696,6 @@ int list(Listing* out, int max) {
     for (int i = 0; i < n; i++) {
         Listing& it = out[i];
         snprintf(it.title, sizeof it.title, "%s", it.base);
-        {   char g[128]; snprintf(g, sizeof g, "%s/%s.sqg", dir, it.base);   // a game: its .sqg beside it
-            Bus bus; const int gf = ::open(g, O_RDONLY); it.game = gf >= 0; if (gf >= 0) ::close(gf); }
         for (char* q = it.title; *q; q++) { if (*q == '_' || *q == '-') *q = ' '; else if (*q >= 'a' && *q <= 'z') *q -= 32; }
         char p[128]; snprintf(p, sizeof p, "%s/%s.txt", dir, it.base);
         Bus bus;
@@ -688,6 +716,30 @@ int list(Listing* out, int max) {
         }
     }
     return n;
+}
+
+static char s_scratch[1024];
+char* scratch(size_t* n) { if (n) *n = sizeof s_scratch; return s_scratch; }
+void count(int* films, int* games) {
+    ReelPause rp;
+    int f = 0, g = 0;
+    const char* dir = dirPath();
+    if (dir) {
+        Bus bus;
+        DIR* d = opendir(dir);
+        if (d) {
+            for (struct dirent* e; (e = readdir(d)) != nullptr; ) {
+                const size_t L = strlen(e->d_name);
+                if (!(L > 4 && L < 64 && !strcasecmp(e->d_name + L - 4, ".sqr") && e->d_name[0] != '.')) continue;
+                char p[128]; snprintf(p, sizeof p, "%s/%.*s.sqg", dir, (int)L - 4, e->d_name);   // a game: its .sqg beside it
+                const int gf = ::open(p, O_RDONLY);
+                if (gf >= 0) { ::close(gf); g++; } else f++;
+            }
+            closedir(d);
+        }
+    }
+    if (films) *films = f;
+    if (games) *games = g;
 }
 
 void pick(const char* base) {
@@ -729,15 +781,16 @@ bool gameGo(int k, bool enter) {
     int checkAt = 0, checkTo = -1;
     for (int i = 0; i < 4; i++) d.to[i] = -1;
     // its lines, from just after its N to the next N
+    ReelPause rp;   // the reel steps aside for the game file, once a clip
     Bus bus;
     const int fd = ::open(s_gpath, O_RDONLY);
     if (fd < 0) return false;
     if (lseek(fd, (off_t)g.line, SEEK_SET) == (off_t)g.line) {
-        static char buf[1024]; const ssize_t got = read(fd, buf, sizeof buf - 1);
+        char* const buf = s_scratch; const ssize_t got = read(fd, buf, sizeof s_scratch - 1);
         buf[got > 0 ? got : 0] = 0;
         for (char* line = buf; line && *line; ) {
             char* nl = strchr(line, '\n');
-            if (!nl && got == (ssize_t)sizeof buf - 1) break;   // cut off: leave it
+            if (!nl && got == (ssize_t)sizeof s_scratch - 1) break;   // cut off: leave it
             if (nl) *nl = 0;
             for (char* q = line + strlen(line); q > line && (q[-1] == '\r' || q[-1] == ' '); ) *--q = 0;
             if (line[0] == 'N' && line[1] == ' ') break;
@@ -995,6 +1048,7 @@ const char* riffAt(uint32_t ms, int* who) {
     if (i != s_cur_riff) {   // its words, off the card, once
         s_cur_riff = i; s_line[0] = 0;
         char p[96]; path(p, sizeof p, ".txt");
+        ReelPause rp;   // the reel steps aside for the line, once a riff
         Bus bus;
         const int fd = ::open(p, O_RDONLY);
         if (fd >= 0) {

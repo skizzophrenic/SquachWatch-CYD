@@ -1103,8 +1103,11 @@ void pollSerial() {
             // is. The stacks are fixed sizes picked years ago and never
             // measured; a store that fills up stops saving settings quietly.
             Serial.printf("[mem] heap %lu free, %lu largest\n",
-                          (unsigned long)ESP.getFreeHeap(),
+                          (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+            // MEM DUMP: every block of the heap, taken and free, with its size.
+            // Where the room went, and in how many pieces what is left sits.
+            if (strncasecmp(line + 3, " DUMP", 5) == 0) heap_caps_dump(MALLOC_CAP_8BIT);
             // uxTaskGetSystemState needs a trace facility this build does
             // not carry, so the tasks are asked for by name -- the ones with
             // a stack size somebody picked, which is the question here.

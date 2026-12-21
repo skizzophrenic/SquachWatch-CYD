@@ -30,6 +30,13 @@ typedef void (*Sink)(void* ctx, int x, int y, int w, int h, const uint8_t* px332
 
 bool open();                 // the first reel on the card; false if none (or no card)
 void close();
+// The reel's file slot, lent out. A board without PSRAM mounts the card with ONE
+// slot (sd_log.cpp, 2026-12-21: the second was 4.2 KB of the CYD's last 7 KB), so
+// whoever needs the card while a film plays parks the reel, uses the slot, and
+// unparks it: park says whether a reel was open (it is closed now), unpark opens
+// it again where it was. Both do nothing on a board with two slots.
+bool reelPark();
+void reelUnpark();
 bool ready();
 // A bumper from the theater folder's bumpers/ folder, at random (seed): opened
 // in place of any reel. sw: only the ones named sw_..., [sw]'s own (any, if
@@ -59,7 +66,16 @@ bool clearAt(uint32_t ms);
 // The remote's NOW SHOWING: the reels on the card, in name order, with
 // each one's title and year from its riff file. Returns how many (up to max).
 struct Listing { char base[40]; char title[36]; char year[8]; bool game; };   // game: a <name>.sqg beside it
-int list(Listing* out, int max);
+// kind: -1 everything, 0 films only, 1 games only (a CYD has room for a few
+// Listings at a time, so the remote lists one tab at a time).
+int list(Listing* out, int max, int kind = -1);
+// How many films and games the card has, without a Listing buffer (the remote
+// asks this on a board with no big block of memory to spare).
+void count(int* films, int* games);
+// A kilobyte of scratch for whoever needs it briefly: the game's per-clip read here,
+// and the remote's film list on a board without PSRAM (never live at once: the list
+// goes when the remote closes, before any clip reads). n: its size, if asked.
+char* scratch(size_t* n);
 // Play this one (a Listing's base) at the next open(); closes any open reel.
 void pick(const char* base);
 // A game reel (a <name>.sqg beside it, from tools/theater/make_game.py):

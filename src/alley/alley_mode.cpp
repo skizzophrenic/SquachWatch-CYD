@@ -8,6 +8,7 @@
 #include "alley_scene.h"
 #include "companion_options.h"
 #include "settings.h"
+#include <esp_heap_caps.h>
 #include "squachy.h"
 #include "theme.h"
 #include <Arduino.h>
@@ -103,7 +104,7 @@ bool enter(uint32_t now) {
     CompanionOptions::alleyway = true;
     CompanionOptions::inStore = false;
     s_rt->cat.reset(now);
-    Serial.printf("[alley] on (heap %u)\n", (unsigned)ESP.getFreeHeap());
+    Serial.printf("[alley] on (heap %u)\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     return true;
 }
 
@@ -231,6 +232,8 @@ void notifyDetection(uint32_t now) {
     if (s_rt) s_rt->cat.notice(now);
 }
 
+void release() { leave(); }
+
 }  // namespace AlleyMode
 
 #else  // no card pack on this board
@@ -243,6 +246,7 @@ void overlay(TFT_eSPI&, uint32_t, int, int) {}
 bool captures(bool, int, int, uint32_t, bool) { return false; }
 void page(bool, uint32_t) {}
 void notifyDetection(uint32_t) {}
+void release() {}
 }
 
 #endif

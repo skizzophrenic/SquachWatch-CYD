@@ -724,7 +724,7 @@ void drawRemote(TFT_eSPI& t) {
 // MORE along the foot (the page resets on a new tab or a fresh open).
 constexpr int PICK_BACK = -2, PICK_ANY = -3, PICK_TAB0 = -4, PICK_TAB1 = -5, PICK_PREV = -6, PICK_MORE = -7;
 bool pickShown(int i) { return (s_pickList[i].game ? 1 : 0) == s_pickTab; }
-bool pickTabs() { bool f = false, g = false; for (int i = 0; i < s_pickN; i++) (s_pickList[i].game ? g : f) = true; return f && g; }
+bool pickTabs() { return s_remoteFilmN && s_remoteGameN; }   // the list holds one tab at a time: ask the card's counts
 // rows on this tab (its films or games, then SURPRISE ME), how many a page holds, and how many pages
 void pickPaging(int& rows, int& per, int& pages) {
     int shown = 0; for (int j = 0; j < s_pickN; j++) shown += pickShown(j);
