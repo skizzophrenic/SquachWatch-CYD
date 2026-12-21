@@ -1,5 +1,6 @@
 // SquachWatch-CYD: shake and tap, on the small boards' BMI270 (StickS3,
-// Cardputer ADV).
+// Cardputer ADV), and the NMTech 2.8's QMI8658, where it also says which
+// way up the board is held (gravity(), for turning the screen).
 //
 // No touch panel on these boards, so the case itself is the finger: a SHAKE
 // (several hard swings) wakes a dimmed screen, and a TAP on the case (one
@@ -17,6 +18,7 @@ namespace Shake {
     inline bool present() { return false; }
     inline Event poll(uint32_t) { return Event::NONE; }
     inline void setTrace(bool) {}
+    inline bool gravity(int16_t&, int16_t&, int16_t&) { return false; }
 }
 #else
 namespace Shake {
@@ -32,5 +34,8 @@ namespace Shake {
     Event poll(uint32_t now);
     // IMU on the console: every excursion from 1 g, for tuning.
     void setTrace(bool on);
+    // Gravity on the chip's own axes, in mg, smoothed over about a quarter
+    // of a second. False until the chip has given a sample.
+    bool gravity(int16_t& x, int16_t& y, int16_t& z);
 }
 #endif

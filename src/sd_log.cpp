@@ -20,8 +20,8 @@ void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
 #include "gnss.h"
 #endif
 #include <SD.h>
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
-// The Freenove S3's slot (and the MeowKit's and the Wio's) is wired for SDMMC, not SPI: every card call in this
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(NMTECH28)
+// The Freenove S3's slot (and the MeowKit's, the Wio's and the NMTech 2.8's) is wired for SDMMC, not SPI: every card call in this
 // file goes through CARD, which is SD_MMC there and SD everywhere else. Both
 // are an fs::FS, so open/remove/cardSize read the same either way.
 #include <SD_MMC.h>
@@ -136,6 +136,11 @@ bool SdLog::begin() {
     if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
 #elif defined(WIO_TRACKER_L2_PRO)
     if (!SD_MMC.setPins(2, 3, 1) || !SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
+#elif defined(NMTECH28)
+    // SDMMC, one bit wide: CLK 11, CMD 10, D0 9, as the stock firmware's SD
+    // test mounts it (SD_MMC.setPins(11, 10, 9), then begin in 1-bit mode).
+    SD_MMC.setPins(11, 10, 9);
+    if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
 #elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
     // SDMMC on the S3's GPIO matrix. Pins from Freenove's own SDMMC sketch and
     // the schematic: CLK 38, CMD 40, D0 39, D1 41, D2 48, D3 47 on the 2.8",
