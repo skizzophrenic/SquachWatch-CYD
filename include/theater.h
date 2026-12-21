@@ -79,6 +79,15 @@ struct GameNode {
     int8_t heat[4];            // what a choice does to the heat
     uint8_t mash;              // > 0: its one choice takes this many taps
     int8_t endIdx;             // an ending: which, 0 on (-1: not one)
+    // Hidden tap spots: tap this box (film pixels) between t0 and t1 (ms
+    // into the clip) and its flag is yours, maybe off to clip `to` too.
+    struct Spot { uint32_t t0, t1; int16_t x, y, w, h; uint8_t flag; int8_t to; char name[24]; };
+    Spot spot[3];
+    uint8_t spots;
+    // Hold to hide: a finger on the screen from hold0 to hold1 (ms into the
+    // clip), or off to holdFail. holdFail < 0: no hold in this clip.
+    uint32_t hold0, hold1;
+    int8_t holdFail;
 };
 bool game();
 int  gameAt();
@@ -88,6 +97,12 @@ bool gameGo(int clip, bool enter = true);
 bool gamePick(int i);
 // Back to the last choice, as it was: once a run. false when there's none.
 bool gameRewind();
+// The endings this board has found for this game (a mask, by ending): set
+// before gameGo(0), so a run's start can open paths for a second visit.
+void gameSeen(uint32_t mask);
+// A hidden spot found: its flag, as if a choice gave it. false: already had it.
+bool gameGive(int flag);
+bool gameHasSpots();            // any clip with hidden spots (taps on the film search)
 bool gameCanRewind();
 int  gameHeat();
 int  gameEndings();             // how many endings the game has

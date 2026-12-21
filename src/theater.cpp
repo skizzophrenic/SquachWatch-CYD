@@ -246,6 +246,10 @@ template <typename F> void eachLine(const char* path, F f) {
 //   X to                             no choice: straight on to clip `to`
 //   F flag                           seeing this clip sets the flag (1..7)
 //   E words                          an ending, by that name
+//   S t0 t1 x y w h flag to words    a hidden tap spot (ms into the clip, film pixels)
+//   D t0 t1 fail                     hold to hide from t0 to t1, or off to clip `fail`
+//   R ending flag                    (before the first N) a run starts with the flag set
+//                                    when this board has found that ending (-1: any)
 // Only each clip's place is kept (20 bytes a clip); its words are read when it plays.
 struct GIdx { uint32_t start, end, frame, off, line; int8_t endIdx; };
 GIdx*    s_gi = nullptr;
@@ -255,9 +259,13 @@ int8_t   s_gheat = 0;
 struct GHist { int8_t at; uint32_t flags; int8_t heat; };
 GHist    s_ghist = { -1, 0, 0 };
 bool     s_grewound = false;
+uint32_t s_gseen = 0;            // the endings found on this board, for R lines
+int8_t   s_grem[8][2];           // R lines: ending, flag
+uint8_t  s_gremN = 0;
+bool     s_gspots = false;
 GameNode s_gnode;
 char     s_gpath[96] = "";
-void gameFree() { free(s_gi); s_gi = nullptr; s_gn = 0; s_gat = -1; s_gEnds = 0; s_gflags = 0; s_gheat = 0; s_ghist.at = -1; s_gpath[0] = 0; s_hintOff = 0; }
+void gameFree() { free(s_gi); s_gi = nullptr; s_gn = 0; s_gat = -1; s_gEnds = 0; s_gflags = 0; s_gheat = 0; s_ghist.at = -1; s_gpath[0] = 0; s_hintOff = 0; s_gremN = 0; s_gspots = false; }
 void loadGame(const char* path) {
     gameFree();
     int n = 0;
@@ -267,6 +275,12 @@ void loadGame(const char* path) {
     if (!s_gi) return;
     eachLine(path, [&](char* line, int L, uint32_t start) {
         if (line[0] == 'E' && line[1] == ' ' && s_gn > 0 && s_gi[s_gn - 1].endIdx < 0) { s_gi[s_gn - 1].endIdx = (int8_t)s_gEnds++; return; }
+        if (line[0] == 'S' && line[1] == ' ') { s_gspots = true; return; }
+        if (line[0] == 'R' && line[1] == ' ' && s_gn == 0 && s_gremN < 8) {
+            int e = 0, f = 0;
+            if (sscanf(line + 2, "%d %d", &e, &f) == 2 && f > 0 && f < 32 && e >= -1 && e < 32) { s_grem[s_gremN][0] = (int8_t)e; s_grem[s_gremN][1] = (int8_t)f; s_gremN++; }
+            return;
+        }
         if (line[0] != 'N' || line[1] != ' ' || s_gn >= n) return;
         GIdx& g = s_gi[s_gn];
         unsigned long a = 0, b = 0, f = 0, o = 0;
@@ -684,14 +698,30 @@ bool gameFlag(int f) { return f <= 0 || (f < 32 && (s_gflags >> f & 1)); }
 int  gameHeat() { return s_gheat; }
 int  gameEndings() { return s_gEnds; }
 bool gameCanRewind() { return s_ghist.at >= 0 && !s_grewound; }
+void gameSeen(uint32_t mask) { s_gseen = mask; }
+bool gameHasSpots() { return s_gspots; }
+bool gameGive(int f) {
+    if (f <= 0 || f >= 32 || (s_gflags >> f & 1)) return false;
+    s_gflags |= 1u << f;
+    if (s_gat >= 0) {   // its choices again, with the new flag (where the film is reading stays put)
+        const uint32_t hi = s_hintI, ho = s_hintOff; const int at = s_gat;
+        gameGo(at, false);
+        s_hintI = hi; s_hintOff = ho;
+    }
+    return true;
+}
 bool gameGo(int k, bool enter) {
     static uint8_t depth = 0;
     if (k < 0 || k >= s_gn || !s_gpath[0] || depth > 4) return false;
-    if (k == 0 && enter) { s_gflags = 0; s_gheat = 0; s_ghist.at = -1; s_grewound = false; }   // the start: a new run
+    if (k == 0 && enter) {   // the start: a new run, with what this board remembers
+        s_gflags = 0; s_gheat = 0; s_ghist.at = -1; s_grewound = false;
+        for (int i = 0; i < s_gremN; i++)
+            if (s_grem[i][0] < 0 ? s_gseen != 0 : (s_gseen >> s_grem[i][0] & 1)) s_gflags |= 1u << s_grem[i][1];
+    }
     const GIdx& g = s_gi[k];
     GameNode& d = s_gnode;
     memset(&d, 0, sizeof d);
-    d.start = g.start; d.end = g.end; d.late = -1; d.next = -1; d.endIdx = g.endIdx;
+    d.start = g.start; d.end = g.end; d.late = -1; d.next = -1; d.endIdx = g.endIdx; d.holdFail = -1;
     int checkAt = 0, checkTo = -1;
     for (int i = 0; i < 4; i++) d.to[i] = -1;
     // its lines, from just after its N to the next N
@@ -699,7 +729,7 @@ bool gameGo(int k, bool enter) {
     const int fd = ::open(s_gpath, O_RDONLY);
     if (fd < 0) return false;
     if (lseek(fd, (off_t)g.line, SEEK_SET) == (off_t)g.line) {
-        char buf[600]; const ssize_t got = read(fd, buf, sizeof buf - 1);
+        static char buf[1024]; const ssize_t got = read(fd, buf, sizeof buf - 1);
         buf[got > 0 ? got : 0] = 0;
         for (char* line = buf; line && *line; ) {
             char* nl = strchr(line, '\n');
@@ -715,6 +745,19 @@ bool gameGo(int k, bool enter) {
             else if (line[0] == 'H') { if (enter) { const int h = s_gheat + atoi(v); s_gheat = (int8_t)(h < 0 ? 0 : h > 9 ? 9 : h); } }
             else if (line[0] == 'C') sscanf(v, "%d %d", &checkAt, &checkTo);
             else if (line[0] == 'M') d.mash = (uint8_t)atoi(v);
+            else if (line[0] == 'D') {
+                unsigned long a = 0, b = 0; int f = -1;
+                if (sscanf(v, "%lu %lu %d", &a, &b, &f) == 3 && b > a && f >= 0) { d.hold0 = (uint32_t)a; d.hold1 = (uint32_t)b; d.holdFail = (int8_t)f; }
+            }
+            else if (line[0] == 'S' && d.spots < 3) {
+                unsigned long a = 0, b = 0; int x = 0, y = 0, w = 0, h = 0, f = 0, to = -1, used = 0;
+                if (sscanf(v, "%lu %lu %d %d %d %d %d %d %n", &a, &b, &x, &y, &w, &h, &f, &to, &used) >= 8 && b > a && w > 0 && h > 0) {
+                    GameNode::Spot& s = d.spot[d.spots++];
+                    s.t0 = (uint32_t)a; s.t1 = (uint32_t)b; s.x = (int16_t)x; s.y = (int16_t)y; s.w = (int16_t)w; s.h = (int16_t)h;
+                    s.flag = (uint8_t)(f > 0 && f < 32 ? f : 0); s.to = (int8_t)to;
+                    snprintf(s.name, sizeof s.name, "%s", used > 0 ? v + used : ""); upper(s.name);
+                }
+            }
             else if (line[0] == 'T') { int sec = 0, to = -1; if (sscanf(v, "%d %d", &sec, &to) == 2) { d.timer = (uint8_t)sec; d.late = (int8_t)to; } }
             else if (line[0] == 'P' && d.picks < 4) {
                 // P to need give heat words: need, the flags it needs (a mask)

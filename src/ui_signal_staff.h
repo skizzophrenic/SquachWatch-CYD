@@ -575,7 +575,11 @@ void segHilites(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     const int top = segHead(t, "PLAY OF THE NIGHT", C_YEL);
     const Detection* best = nullptr;
     for (uint8_t i = 0; i < eng.logCount(); i++) { const Detection* d = eng.logAt(i); if (d && (!best || d->rssi > best->rssi)) best = d; }
-    if ((now / 500) & 1) { bar(t, SX(12), top, SX(84), SY(16), C_RED); lblC(t, SX(54), top + SY(8), "SLOW MOTION", C_WHITE, SX(80), 10); }
+    if ((now / 500) & 1) {   // the tag is as wide as its words need (never less than before)
+        const uint8_t sk = lblCode("SLOW MOTION", SX(80), 10); const int sw = narrowPanel() ? std::max((int)SX(84), sfW("SLOW MOTION", sk) + SX(8)) : (int)SX(84);
+        bar(t, SX(12), top, sw, SY(16), C_RED);
+        if (sw == (int)SX(84)) lblC(t, SX(54), top + SY(8), "SLOW MOTION", C_WHITE, SX(80), 10); else ft(t, SX(12) + (sw - sfW("SLOW MOTION", sk)) / 2, top + SY(8) - sfCap(sk) / 2, "SLOW MOTION", C_WHITE, sk);
+    }
     const int bot = H - STRIP_H - capRoom() - SY(10);
     const int s = talkSlot(segT); char line[110] = "";
     if (best) {
@@ -590,8 +594,12 @@ void segHilites(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
             t.drawLine(x + r + SX(14), y - r - SX(4), x + r + SX(40), y - r - SX(24), C_YEL);
         }
         char db[10]; snprintf(db, sizeof db, "%d", best->rssi);
-        txt(t, W - SX(96), bot - 8 * (TS + 2), db, C_WHITE, TS + 2);
-        txt(t, W - SX(96), bot - 8 * (TS + 2) - 8 * TS - SY(8), "DBM", C_YEL, TS);
+        // the readout: clear of the anchor's box and of the edge on a narrow panel
+        const bool nw = narrowPanel();
+        const int dbx = nw ? std::min((int)(W - SX(96)), W - tw(t, db, TS + 2) - 6) : (int)(W - SX(96)), boxB = nw ? 4 + boxH() + 6 : 0;
+        const int dly = std::max(bot - 8 * (TS + 2) - 8 * TS - SY(8), boxB), dny = std::max(bot - 8 * (TS + 2), dly + 8 * TS + SY(4));
+        txt(t, dbx, dny, db, C_WHITE, TS + 2);
+        txt(t, dbx, dly, "DBM", C_YEL, TS);
         static const char* const A[] = { "LOOK AT THIS! MINUS %d! FROM RIGHT THERE! UNBELIEVABLE!", "MINUS %d! IN THIS ROOM! THE CROWD GOES QUIET!" };
         static const char* const B[] = { "HERE IT COMES AGAIN, SLOW MOTION. LOOK AT THE FORM ON THAT %s.", "WATCH THE %s COME IN. NOBODY'S MARKING IT. NOBODY!" };
         static const char* const C[] = { "PLAY OF THE NIGHT. NOBODY ELSE CAME CLOSE. LITERALLY.", "THAT'S GOING IN THE HIGHLIGHT REEL. THE REEL IS THIS." };
@@ -633,7 +641,8 @@ void segPanel(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     for (int i = 0; i < 3; i++) {
         const int pw = W * 29 / 100;
         bar(t, xs[i] - pw / 2, deskY + SY(5), pw, SY(14), C_INK);
-        lblC(t, xs[i], deskY + SY(12), STAFF[who[i]].name, STAFF[who[i]].c, pw - 6, 9);
+        if (narrowPanel()) lblCutC(t, xs[i], deskY + SY(12), STAFF[who[i]].name, STAFF[who[i]].c, pw - 6, 9);
+        else lblC(t, xs[i], deskY + SY(12), STAFF[who[i]].name, STAFF[who[i]].c, pw - 6, 9);
     }
     if (s != 4) { const int zt = (int)((now / 300) % 6); txt(t, xs[1] + SX(20) + zt, deskY - SY(80) - zt * 2, "z", C_WHITE, TS + (zt > 2)); }
     char line[110] = ""; uint8_t sp = a;

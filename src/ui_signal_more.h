@@ -36,9 +36,13 @@ void segPrev(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     s_greyX0 = 0; s_greyX1 = W;            // the clip is in black and white
     const int hh = 8 * (TS + 1) + 8;
     bar(t, 0, 0, W, hh, C_INK);
-    txt(t, 8, 4, "PREVIOUSLY ON HTP", C_YEL, TS + 1);
     char ep[16]; snprintf(ep, sizeof ep, "EP %lu", (unsigned long)(ShowMem::episode() - 1));
-    txtR(t, W - 8, 4 + 4 * TS, ep, C_MUTE, TS);
+    // the title keeps its size where it and the EP tag both fit; else it steps down, and the tag goes if it still has no room
+    uint8_t psz = TS + 1; const int epw = tw(t, ep, TS) + 16;
+    if (tw(t, "PREVIOUSLY ON HTP", psz) + epw > W) psz = TS;
+    const bool showEp = tw(t, "PREVIOUSLY ON HTP", psz) + epw <= W;
+    txt(t, 8, 4 + (psz < TS + 1 ? 4 : 0), "PREVIOUSLY ON HTP", C_YEL, psz);
+    if (showEp) txtR(t, W - 8, 4 + 4 * TS, ep, C_MUTE, TS);
     char line[64]; snprintf(line, sizeof line, segT < 2200 ? "LAST TIME: %s." : "AND IT WAS NOT THE LAST TIME.", title && title[0] ? title : "A QUIET NIGHT");
     captionWide(t, "SQUACHY (LAST TIME)", C_PINK, line);
 }
@@ -69,18 +73,28 @@ void segGuide(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     static const char* const ROWS[5][2] = { { "6 AM", "GOOD MORNING HTP" }, { "10 AM", "HTP NEWS" }, { "7 PM", "FRIDAY NIGHT SPECIAL" }, { "11 PM", "HTP AFTER DARK" }, { "3 AM", "[sw] SQUACHWATCH" } };
     static const uint8_t SL[5] = { SL_MORNING, SL_NEWS, SL_FRIDAY, SL_LATE, SL_OFFAIR };
     const int top = SY(4) + bnH(TS > 1 ? BS::LG : BS::MD) + SY(8), rh = (H - top - SY(8)) / 5;
+    // one size for every time on the page: down a notch when any name would not fit beside its time at the big one
+    uint8_t tsz = TS + 1;
+    for (int i = 0; i < 5; i++) {
+        const char* tg = SL[i] == s_slot ? "ON NOW" : SL[i] == SL_FRIDAY ? "FRI" : nullptr;
+        const int tgW = tg ? sfW(tg, lblCode(tg, SX(60))) + SX(10) : 0, tx0 = SX(12) + SX(22) + tw(t, "10 AM", TS + 1) + SX(10);
+        const int rm = W - SX(12) - SX(18) - tgW - tx0;
+        if (sfW(ROWS[i][1], lblCode(ROWS[i][1], rm, 14)) > rm) { tsz = TS; break; }
+    }
     for (int i = 0; i < 5; i++) {
         const float k = out3(prog(segT, 150 + i * 150, 450 + i * 150)); if (k <= 0) continue;
         const bool on = SL[i] == s_slot, fri = SL[i] == SL_FRIDAY;
         const int y = top + i * rh, x = -W + (int)(W * k);
         cell(t, x + SX(12), y, W - SX(24), rh - 4, on ? C_PINK : C_CYAN, on);
-        txt(t, x + SX(22), y + (rh - 4 - 8 * (TS + 1)) / 2, ROWS[i][0], on ? C_INK : C_CYAN, TS + 1);
         // the name takes the row, less only the tag this row has
         const int my = y + (rh - 4) / 2;
         const char* tag = on ? "ON NOW" : fri ? "FRI" : nullptr;
-        const int tagW = tag ? sfW(tag, lblCode(tag, SX(60))) + SX(10) : 0;
-        const int tx = x + SX(22) + tw(t, "10 AM", TS + 1) + SX(10);
-        lbl(t, tx, my, ROWS[i][1], on ? C_INK : C_WHITE, x + W - SX(18) - tagW - tx, 14);
+        int tagW = tag ? sfW(tag, lblCode(tag, SX(60))) + SX(10) : 0;
+        const int tx = x + SX(22) + tw(t, "10 AM", tsz) + (tsz == TS + 1 ? SX(10) : SX(8));
+        // the tag goes when the name still would not fit beside it
+        if (sfW(ROWS[i][1], lblCode(ROWS[i][1], x + W - SX(18) - tagW - tx, 14)) > x + W - SX(18) - tagW - tx) { tag = nullptr; tagW = 0; }
+        txt(t, x + SX(22), y + (rh - 4 - 8 * tsz) / 2, ROWS[i][0], on ? C_INK : C_CYAN, tsz);
+        lblCut(t, tx, my, ROWS[i][1], on ? C_INK : C_WHITE, x + W - SX(18) - tagW - tx, 14);
         if (tag && (!on || ((now / 500) & 1))) lblR(t, x + W - SX(18), my, tag, on ? C_INK : C_MUTE, SX(60));
     }
 }
@@ -343,8 +357,10 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     } else {
         shearPanel(t, x, y, w, h, lean, PAL_DARK, C_CYAN, now);
         const int hh = 8 * TS + 8; shearBand(t, x, y, w, h, lean, 2, hh, C_CYAN);
-        txt(t, x + leanAt(lean, hh / 2, h) + 6, y + 4, "YOU'RE ON THE AIR", C_INK, TS);
-        txt(t, x + lean / 2 + 6, y + hh + 6, "CALLER: YOU", C_YEL, TS);
+        // on a narrow panel the board is narrower than its words: they drop a size, the layout stays
+        const uint8_t cts = (narrowPanel() && tw(t, "YOU'RE ON THE AIR", TS) > w - lean - 14) ? 1 : TS;
+        txt(t, x + leanAt(lean, hh / 2, h) + 6, y + 4, "YOU'RE ON THE AIR", C_INK, cts);
+        txt(t, x + lean / 2 + 6, y + hh + 6, "CALLER: YOU", C_YEL, cts);
         const int wy = y + hh + 8 * TS + SY(22);
         for (int i = 0; i < (w - 16) / (4 + TS); i++) { const int a = 2 + (int)(fabsf(sinf(now / 90.0f + i * 0.7f)) * SY(12)); bar(t, x + lean / 3 + 8 + i * (4 + TS), wy - a / 2, 2 + TS, a, C_CYAN); }
         // The board: four lines, a hold light, the delay button.
@@ -353,12 +369,15 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
             const int ly = wy + SY(16) + i * (8 * TS + 3);
             if (ly + 8 * TS > y + h - 4) break;
             bar(t, x + lean / 4 + 8, ly + 2, 4 + TS, 4 + TS, i == 0 ? C_GRN : ((now / 400 + i) & 1) ? C_RED : rgb(58, 13, 20));
-            txt(t, x + lean / 4 + 16 + TS * 2, ly, LN[i], C_TEXT, TS);
+            txt(t, x + lean / 4 + 16 + TS * 2, ly, LN[i], C_TEXT, cts);
         }
     }
     if (segT < 1500) captionWide(t, anchorName(), C_PINK, line);
     else captionWide(t, "KITTENS", C_CYAN, line);
-    if (segT > 1500) { const int dw = tw(t, "DUMP", TS) + 14; bar(t, W - dw - 6, 4, dw, 8 * TS + 8, C_RED); txt(t, W - dw + 1, 8, "DUMP", C_WHITE, TS); txtR(t, W - 6, 8 * TS + 16, "7-SEC DELAY", C_MUTE, 1); }
+    if (segT > 1500) {
+        const int dw = tw(t, "DUMP", TS) + 14; bar(t, W - dw - 6, 4, dw, 8 * TS + 8, C_RED); txt(t, W - dw + 1, 8, "DUMP", C_WHITE, TS);
+        if (x + w + lean + 8 < W - tw(t, "7-SEC DELAY", 1) - 6) txtR(t, W - 6, 8 * TS + 16, "7-SEC DELAY", C_MUTE, 1);   // only where it is clear of the board
+    }
     live(t, now, "LIVE", C_RED);
     strip(t, eng, now, "CALL-IN", "# LINES ARE OPEN  # TAP CALL ON THE DESK  ", C_YEL);
 }
@@ -370,9 +389,12 @@ void segOffAir(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     for (int i = 0; i < 7; i++) t.fillRect(i * W / 7, 0, W / 7 + 1, bh, BARS[i]);
     t.fillRect(0, bh, W, H - bh, rgb(16, 16, 24));
     squachy(t, castHost(), W / 2, H - 4, now, 1.0f, false, VP::SLEEPY);
-    bar(t, W / 2 - SX(120), SY(40), SX(240), 8 * (TS + 1) * 2 + 20, C_INK);
-    txtC(t, W / 2, SY(46), "WE'RE OFF THE AIR", C_WHITE, TS + 1);
-    txtC(t, W / 2, SY(46) + 8 * (TS + 1) + 6, "GO TO BED.", C_YEL, TS + 1);
+    // the bar is as wide as the words need (never less than before), and the words step down a size if the panel is too narrow for them
+    uint8_t osz = TS + 1; while (osz > 1 && tw(t, "WE'RE OFF THE AIR", osz) > W - SX(16)) osz--;
+    int obw = std::max((int)SX(240), tw(t, "WE'RE OFF THE AIR", osz) + 2 * (int)SX(12)); if (obw > W) obw = W;
+    bar(t, W / 2 - obw / 2, SY(40), obw, 8 * osz * 2 + 20, C_INK);
+    txtC(t, W / 2, SY(46), "WE'RE OFF THE AIR", C_WHITE, osz);
+    txtC(t, W / 2, SY(46) + 8 * osz + 6, "GO TO BED.", C_YEL, osz);
     txt(t, W / 2 + SX(30) + (int)(sinf(now / 300.0f) * 4), H - SY(40) - (int)((now / 40) % 30), "Z", C_WHITE, TS + 1);
     char tm[12] = "3:00"; if (Clock::trusted()) Clock::formatTime(tm, sizeof tm, !Settings::clock24Hour(), nullptr);
     txtR(t, W - 6, H - 8 * TS - 6, tm, C_MUTE, TS);
@@ -559,7 +581,7 @@ void remoteRowKey(TFT_eSPI& t, int i) {
     else sfNow(t, x + w / 2 - sfW(v, sc) / 2, ly, v, on ? C_YEL : C_WHITE, sc, 0, W);
     if (k == 0) {   // the speaker's sounds are new: a little BETA tag in the key's corner
         const uint8_t bc = sf(F_ARCADE, 8); const int bw = sfW("BETA", bc) + SX(6), bh = sfCap(bc) + SY(4);
-        const int bx = x + w - bw + SX(3), by = y - bh / 2;   // hung over the key's top corner, clear of the speaker
+        int bx = x + w - bw + SX(3); const int by = y - bh / 2; if (bx < SX(2)) bx = SX(2);   // hung over the key's top corner, clear of the speaker
         t.fillRoundRect(bx, by, bw, bh, 2, C_PINK); t.drawRoundRect(bx, by, bw, bh, 2, C_INK);
         sfNow(t, bx + SX(3), by + SY(2), "BETA", C_INK, bc, 0, W);
     }
@@ -579,8 +601,16 @@ void remoteTile(TFT_eSPI& t, int i) {
     if (films) { if (s_remoteFilmN) snprintf(sub, sizeof sub, "%d ON THE CARD", s_remoteFilmN); else snprintf(sub, sizeof sub, "NONE ON THE CARD"); }
     else if (games) { if (s_remoteGameN) snprintf(sub, sizeof sub, "%d TO PLAY", s_remoteGameN); else snprintf(sub, sizeof sub, "NONE ON THE CARD"); }
     else snprintf(sub, sizeof sub, "%s", i == REMOTE_MOVIE ? "OUR MOVIE NIGHT" : "ON / FAV / OFF");
-    const uint8_t nc = sf(F_SHOUT, 16), sc = sf(F_NEWS, 9);
-    const int tx = x + SX(44), tw = x + w - SX(4) - tx, gap = SY(4), tot = sfCap(nc) + gap + sfCap(sc), ty = cy - tot / 2;
+    const int tx = x + SX(44), tw = x + w - SX(4) - tx, gap = SY(4);
+    const uint8_t nc = sfFit(F_SHOUT, nm, tw, 16);
+    uint8_t sc = sfFit(F_NEWS, sub, tw, 9);
+    if (sfW(sub, sc) > tw) {   // a narrow panel: the short wording
+        if (films) { if (s_remoteFilmN) snprintf(sub, sizeof sub, "%d ON CARD", s_remoteFilmN); else snprintf(sub, sizeof sub, "NONE ON CARD"); }
+        else if (games) { if (s_remoteGameN) snprintf(sub, sizeof sub, "%d TO PLAY", s_remoteGameN); else snprintf(sub, sizeof sub, "NONE ON CARD"); }
+        else snprintf(sub, sizeof sub, "%s", i == REMOTE_MOVIE ? "MOVIE NIGHT" : "ON/FAV/OFF");
+        sc = sfFit(F_NEWS, sub, tw, 9);
+    }
+    const int tot = sfCap(nc) + gap + sfCap(sc), ty = cy - tot / 2;
     sfNow(t, tx, ty, nm, empty ? rgb(110, 106, 150) : C_WHITE, nc, 0, tx + tw);
     sfNow(t, tx, ty + sfCap(nc) + gap, sub, empty ? rgb(90, 86, 130) : C_YEL, sc, 0, tx + tw);
 }
@@ -590,14 +620,17 @@ void drawRemote(TFT_eSPI& t) {
     // The header: the show's name (or SHOWS), the channel in a little green LCD.
     const int hh = SY(34);
     t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_PINK); t.fillRect(0, hh + 2, W, 1, mix565(C_PINK, C_INK, 0.6f));
-    const uint8_t tc = sf(F_SHOUT, 20);
-    const char* title = s_showsPage ? "SHOWS" : "HTP REMOTE";
     // MENU at the left end: three lines, the home screen's way to Settings.
     int mx, my, mw, mh; remoteCell(REMOTE_MENU, mx, my, mw, mh);
     remoteKey(t, mx, my, mw, mh, rgb(38, 34, 92), false);
     {   const int fh = mh - 3, cx = mx + mw / 2, bw = SX(16), bh = SY(3) > 2 ? SY(3) : 2, gap = SY(5);
         for (int k = -1; k <= 1; k++) t.fillRect(cx - bw / 2, my + fh / 2 + k * gap - bh / 2, bw, bh, C_WHITE); }
     const int tx = mx + mw + SX(8);
+    // the name steps down to the room before NEXT, then drops HTP on a narrow panel
+    int qx, qy, qw, qh; remoteCell(REMOTE_NEXT, qx, qy, qw, qh);
+    const char* title = s_showsPage ? "SHOWS" : "HTP REMOTE";
+    uint8_t tc = sfFit(F_SHOUT, title, qx - SX(6) - tx, 20);
+    if (!s_showsPage && sfW(title, tc) > qx - SX(6) - tx) { title = "REMOTE"; tc = sfFit(F_SHOUT, title, qx - SX(6) - tx, 20); }
     sfNow(t, tx + 2, (hh - sfCap(tc)) / 2 + 2, title, rgb(120, 0, 70), tc, 0, W);
     sfNow(t, tx, (hh - sfCap(tc)) / 2, title, C_WHITE, tc, 0, W);
     // NEXT, at the header's right end: the channel button, the skip (NEWSROOM
@@ -629,8 +662,10 @@ void drawRemote(TFT_eSPI& t) {
     }
     const uint8_t fc = sf(F_NEWS, 9);
     if (s_showsPage) {   // the news's own bits, and what tapping does
-        const uint8_t hc = sf(F_NEWS, 11);
-        sfNow(t, SX(10), SY(40), "TAP: ON > FAV > OFF.   FAV MEANS MORE OF IT.", C_MUTE, hc, 0, W);
+        const char* hint = "TAP: ON > FAV > OFF.   FAV MEANS MORE OF IT.";
+        uint8_t hc = sfFit(F_NEWS, hint, W - SX(20), 11);
+        if (sfW(hint, hc) > W - SX(20)) { hint = "TAP: ON > FAV > OFF"; hc = sfFit(F_NEWS, hint, W - SX(20), 11); }
+        sfNow(t, SX(10), SY(40), hint, C_MUTE, hc, 0, W);
         const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8);
         for (int i = 0; i < ShowMem::S_N; i++) {
             int x, y, w, h; remoteCell(i, x, y, w, h);
@@ -642,8 +677,11 @@ void drawRemote(TFT_eSPI& t) {
             if (p != ShowMem::P_OFF) t.fillCircle(x + SX(12), cy, SY(6), mix565(vc, rgb(38, 34, 92), 0.6f));
             t.fillCircle(x + SX(12), cy, SY(3) + 1, vc); t.drawPixel(x + SX(12) - 1, cy - 1, C_WHITE);
             const int pw = sfW(val, pc) + SX(10), ph = sfCap(pc) + SY(8), px = x + w - SX(6) - pw;
-            const char* nm = sfW(REMOTE_SEG[i], nc) <= px - (x + SX(22)) - SX(4) ? REMOTE_SEG[i] : i == ShowMem::S_ADS ? "ADS" : REMOTE_SEG[i];
-            sfNow(t, x + SX(22), cy - sfCap(nc) / 2, nm, p == ShowMem::P_OFF ? C_MUTE : C_WHITE, nc, 0, px - SX(3));
+            const int nroom = px - (x + SX(22)) - SX(4);
+            const char* nm = sfW(REMOTE_SEG[i], nc) <= nroom ? REMOTE_SEG[i] : i == ShowMem::S_ADS ? "ADS" : REMOTE_SEG[i];
+            // a narrow panel: the name steps down a size, and is cut with dots only if it still does not fit
+            const uint8_t nk = sfFit(F_ROUND, nm, nroom, 12); char nb[24];
+            sfNow(t, x + SX(22), cy - sfCap(nk) / 2, lblClip(nb, sizeof nb, nm, nk, nroom), p == ShowMem::P_OFF ? C_MUTE : C_WHITE, nk, 0, px - SX(3));
             t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, vc);
             sfNow(t, px + SX(5), cy - sfCap(pc) / 2, val, C_INK, pc, 0, W);
         }
@@ -653,25 +691,57 @@ void drawRemote(TFT_eSPI& t) {
         for (int j = 0; j < n; j++) remoteRowKey(t, row[j]);
     }
     const char* foot = "CLOSES BY ITSELF AFTER 15 SECONDS";
-    sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(110, 104, 160), fc, 0, W);
+    {   // centred, but never over the hidden [sw] in the corner
+        const int minX = SX(8) + sfW("[sw]", fc) + SX(6);
+        uint8_t kc = fc; int fx = W / 2 - sfW(foot, kc) / 2;
+        if (fx < minX) {
+            kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9);
+            if (sfW(foot, kc) > W - minX - SX(4)) { foot = "CLOSES IN 15 SECONDS"; kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9); }
+            fx = W / 2 - sfW(foot, kc) / 2; if (fx < minX) fx = minX;
+        }
+        sfNow(t, fx, H - sfCap(kc) - SY(4), foot, rgb(110, 104, 160), kc, 0, W);
+    }
     sfNow(t, SX(8), H - sfCap(fc) - SY(4), "[sw]", s_swOn ? rgb(150, 146, 190) : rgb(34, 30, 70), fc, 0, W);
 }
 // ---- NOW SHOWING: the films and games on the SD card, from the remote's FILMS ------------------------
 // Two tabs (FILMS and GAMES) when the card has both; one key per film or
 // game on the tab (its title and year), SURPRISE ME last (one of them at
 // random), and BACK where NEXT is.
-constexpr int PICK_BACK = -2, PICK_ANY = -3, PICK_TAB0 = -4, PICK_TAB1 = -5;
+// More than fit: fixed-height rows a page at a time, with PREV / PAGE n OF m /
+// MORE along the foot (the page resets on a new tab or a fresh open).
+constexpr int PICK_BACK = -2, PICK_ANY = -3, PICK_TAB0 = -4, PICK_TAB1 = -5, PICK_PREV = -6, PICK_MORE = -7;
 bool pickShown(int i) { return (s_pickList[i].game ? 1 : 0) == s_pickTab; }
 bool pickTabs() { bool f = false, g = false; for (int i = 0; i < s_pickN; i++) (s_pickList[i].game ? g : f) = true; return f && g; }
+// rows on this tab (its films or games, then SURPRISE ME), how many a page holds, and how many pages
+void pickPaging(int& rows, int& per, int& pages) {
+    int shown = 0; for (int j = 0; j < s_pickN; j++) shown += pickShown(j);
+    rows = shown + 1;
+    const int top = pickTabs() ? SY(74) : SY(44);
+    if ((H - top - SY(16)) / rows >= SY(32)) { per = rows; pages = 1; return; }   // they all fit at a tappable size
+    per = (H - top - SY(40)) / SY(36); if (per < 1) per = 1;
+    pages = (rows + per - 1) / per;
+}
 void pickerCell(int i, int& x, int& y, int& w, int& h) {
     if (i == PICK_BACK) { w = SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
     const bool tabs = pickTabs();
     if (i == PICK_TAB0 || i == PICK_TAB1) { w = (W - SX(24)) / 2; h = SY(26); x = SX(8) + (i == PICK_TAB1) * (w + SX(8)); y = SY(42); return; }
+    int rows, per, pages; pickPaging(rows, per, pages);
+    if (i == PICK_PREV || i == PICK_MORE) {   // the page keys, either end of the foot
+        if (pages < 2) { x = y = w = h = 0; return; }
+        w = SX(84); h = SY(28); y = H - h - SY(4); x = i == PICK_PREV ? SX(8) : W - SX(8) - w; return;
+    }
     int shown = 0, k = 0;
     for (int j = 0; j < s_pickN; j++) if (pickShown(j)) { if (j == i) k = shown; shown++; }
     if (i == PICK_ANY) k = shown;
-    const int top = tabs ? SY(74) : SY(44), rows = shown + 1, gap = SY(5);
-    int rh = (H - top - SY(16)) / rows; if (rh > SY(40)) rh = SY(40);
+    const int top = tabs ? SY(74) : SY(44), gap = SY(5);
+    int rh;
+    if (pages < 2) { rh = (H - top - SY(16)) / rows; if (rh > SY(40)) rh = SY(40); }
+    else {
+        rh = SY(36);
+        if (s_pickPage >= pages) s_pickPage = pages - 1;
+        if (k / per != s_pickPage) { x = y = w = h = 0; return; }   // on another page
+        k %= per;
+    }
     w = W - SX(16); h = rh - gap; x = SX(8); y = top + k * rh;
 }
 void drawPicker(TFT_eSPI& t, uint32_t now) {
@@ -680,9 +750,12 @@ void drawPicker(TFT_eSPI& t, uint32_t now) {
     t.fillRect(0, 0, W, hh, C_INK); t.fillRect(0, hh, W, 2, C_YEL); t.fillRect(0, hh + 2, W, 1, mix565(C_YEL, C_INK, 0.6f));
     // the marquee's bulbs along the header's foot, chasing
     for (int x = SX(6), n = 0; x < W; x += SX(12), n++) t.fillCircle(x, hh + 1, 1, ((n + now / 250) % 3) ? rgb(120, 90, 20) : C_YEL);
-    const uint8_t tc = sf(F_SHOUT, 20);
-    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, "NOW SHOWING", rgb(110, 70, 0), tc, 0, W);
-    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, "NOW SHOWING", C_YEL, tc, 0, W);
+    int bkx, bky, bkw, bkh; pickerCell(PICK_BACK, bkx, bky, bkw, bkh);
+    const char* ttl = "NOW SHOWING";   // steps down to the room before BACK, then SHOWING alone
+    uint8_t tc = sfFit(F_SHOUT, ttl, bkx - SX(6) - SX(12), 20);
+    if (sfW(ttl, tc) > bkx - SX(6) - SX(12)) { ttl = "SHOWING"; tc = sfFit(F_SHOUT, ttl, bkx - SX(6) - SX(12), 20); }
+    sfNow(t, SX(12) + 2, (hh - sfCap(tc)) / 2 + 2, ttl, rgb(110, 70, 0), tc, 0, W);
+    sfNow(t, SX(12), (hh - sfCap(tc)) / 2, ttl, C_YEL, tc, 0, W);
     {   int x, y, w, h; pickerCell(PICK_BACK, x, y, w, h);
         remoteKey(t, x, y, w, h, C_PINK, true);
         const uint8_t xc = sf(F_SHOUT, 14); const int fh = h - 3;
@@ -699,6 +772,7 @@ void drawPicker(TFT_eSPI& t, uint32_t now) {
         const bool any = i == s_pickN;
         if (!any && !pickShown(i)) continue;
         int x, y, w, h; pickerCell(any ? PICK_ANY : i, x, y, w, h);
+        if (h <= 0) continue;                       // on another page
         const uint16_t body = any ? rgb(38, 34, 92) : rgb(150, 20, 40);
         remoteKey(t, x, y, w, h, body, false);
         const int fh = h - 3, cy = y + fh / 2, s = fh * 28 / 100 > SY(8) ? SY(8) : fh * 28 / 100;
@@ -716,9 +790,25 @@ void drawPicker(TFT_eSPI& t, uint32_t now) {
             sfNow(t, right - sfW(sub, sc), cy - sfCap(sc) / 2, sub, rgb(150, 146, 190), sc, 0, W);
             right -= sfW(sub, sc) + SX(6);
         }
-        sfNow(t, x + SX(34), cy - sfCap(nc) / 2, nm, C_WHITE, nc, 0, right);
+        const int nroom = right - (x + SX(34)); char nb[40];
+        const uint8_t nk = sfFit(F_ROUND, nm, nroom, 12);   // a long title steps down, then is cut with dots
+        sfNow(t, x + SX(34), cy - sfCap(nk) / 2, lblClip(nb, sizeof nb, nm, nk, nroom), C_WHITE, nk, 0, right);
     }
     const uint8_t fc = sf(F_NEWS, 9);
+    int rows, per, pages; pickPaging(rows, per, pages);
+    if (pages > 1) {   // PREV / PAGE n OF m / MORE
+        for (int c : { PICK_PREV, PICK_MORE }) {
+            int x, y, w, h; pickerCell(c, x, y, w, h);
+            const bool live = c == PICK_PREV ? s_pickPage > 0 : s_pickPage < pages - 1;
+            remoteKey(t, x, y, w, h, live ? rgb(38, 34, 92) : rgb(24, 20, 48), false);
+            const uint8_t xc = sf(F_SHOUT, 14); const int fh = h - 3; const char* nm = c == PICK_PREV ? "PREV" : "MORE";
+            sfNow(t, x + w / 2 - sfW(nm, xc) / 2, y + fh / 2 - sfCap(xc) / 2, nm, live ? C_WHITE : rgb(70, 66, 110), xc, 0, W);
+        }
+        char pg[24]; snprintf(pg, sizeof pg, "PAGE %d OF %d", s_pickPage + 1, pages);
+        int x, y, w, h; pickerCell(PICK_PREV, x, y, w, h);
+        sfNow(t, W / 2 - sfW(pg, fc) / 2, y + (h - 3) / 2 - sfCap(fc) / 2, pg, rgb(150, 146, 190), fc, 0, W);
+        return;
+    }
     const char* foot = s_pickTab ? "GAMES: YOU PICK WHAT HAPPENS" : "MOVIES FROM THE SD CARD'S THEATER FOLDER";
     sfNow(t, W / 2 - sfW(foot, fc) / 2, H - sfCap(fc) - SY(4), foot, rgb(150, 110, 120), fc, 0, W);
 }
@@ -727,10 +817,12 @@ int pickerTap(int px, int py) {
     int x, y, w, h;
     pickerCell(PICK_BACK, x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return PICK_BACK;
     if (pickTabs()) for (int c : { PICK_TAB0, PICK_TAB1 }) { pickerCell(c, x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return c; }
+    for (int c : { PICK_PREV, PICK_MORE }) { pickerCell(c, x, y, w, h); if (h > 0 && px >= x && px < x + w && py >= y - SY(2) && py < y + h + SY(2)) return c; }
     for (int i = 0; i <= s_pickN; i++) {
         const int c = i == s_pickN ? PICK_ANY : i;
         if (c >= 0 && !pickShown(c)) continue;
         pickerCell(c, x, y, w, h);
+        if (h <= 0) continue;
         if (px >= x && px < x + w && py >= y - SY(2) && py < y + h + SY(2)) return c;
     }
     return -1;

@@ -29,6 +29,17 @@ n taps). A "say" line's fourth part, "flag" or "!flag", shows it only with
 or without that flag; {SEEN1}, {SEEN2} and {TAG} in a line are filled in
 by the board from what it has seen.
 
+Hidden tap spots: "spots": [[t0, t1, x, y, w, h, flag, name, to], ...] on a
+clip: a tap inside the box (film pixels, 280x210) between t0 and t1 (seconds
+into the clip) gives the flag quietly, with a FOUND card naming it (name may
+be ""); `to` (optional) jumps to that clip as well. Keep boxes in the top 60%:
+the back row's heads cover the rest.
+Hold to hide: "hold": [t0, t1, fail]: the player keeps a finger on the screen
+from t0 to t1 or goes off to clip "fail".
+Remembered endings: a need or a "say" flag written "seen:CLIPID" is set at a
+run's start when this board has already reached that ending clip; "seen:any"
+when it has reached any ending. A second play can open new choices and lines.
+
 "clear": true keeps the back row's heads down for the whole clip, so they
 don't cover words in the picture. Title cards and clips filmed from the
 show (a "src" under a sim/ folder) get it by themselves; "clear": false
@@ -64,6 +75,17 @@ def addflag(f):
 for c in clips:
     addflag(c.get('flag'))
     for p in c.get('picks', []): addflag(popt(p)[1])
+    for sp in c.get('spots', []): addflag(sp[6])
+endorder = [c['id'] for c in clips if c.get('ending')]   # the board numbers endings in clip order
+seen = {}                                                # "seen:X" flag -> ending index (-1: any)
+for c in clips:
+    want = [f for p in c.get('picks', []) for f in popt(p)[0]] + [sy[3].lstrip('!') for sy in c.get('say', []) if len(sy) > 3]
+    for f in want:
+        if f.startswith('seen:'):
+            e = f[5:]
+            if e != 'any' and e not in endorder: sys.exit(f'{c["id"]}: {f}: no ending clip called {e}')
+            seen[f] = -1 if e == 'any' else endorder.index(e)
+            addflag(f)
 if len(flags) > 31: sys.exit('at most 31 flags')
 for c in clips:   # every name a clip points at has to exist
     for t in [c.get('next')] + [p[1] for p in c.get('picks', [])] + [(c.get('timer') or [0, None])[1]]:
@@ -75,6 +97,15 @@ for c in clips:   # every name a clip points at has to exist
     for sy in c.get('say', []):
         if len(sy) > 3 and sy[3].lstrip('!') not in flags: sys.exit(f'{c["id"]}: nothing gives the flag {sy[3]}')
     if c.get('mash') and len(c.get('picks', [])) != 1: sys.exit(f'{c["id"]}: a mash has one pick')
+    if len(c.get('spots', [])) > 3: sys.exit(f'{c["id"]}: at most 3 spots a clip')
+    for sp in c.get('spots', []):
+        if len(sp) > 8 and sp[8] not in ids: sys.exit(f'{c["id"]}: no clip called {sp[8]}')
+        if sp[3] + sp[5] > 210 * 0.62: print(f'warning: {c["id"]}: a spot reaches under the heads')
+        if not (0 <= sp[0] < sp[1] <= c['secs']): sys.exit(f'{c["id"]}: a spot is outside the clips time')
+    if c.get('hold'):
+        h = c['hold']
+        if h[2] not in ids: sys.exit(f'{c["id"]}: no clip called {h[2]}')
+        if not (0 <= h[0] < h[1] <= c['secs']): sys.exit(f'{c["id"]}: the hold is outside the clip')
     if not (c.get('next') or c.get('picks') or c.get('ending')): sys.exit(f'{c["id"]}: needs next, picks or ending')
 
 def card(path, lines, w, h):
@@ -135,7 +166,7 @@ for _ in range(nfr):
     offs.append(off); off += 4 + struct.unpack_from('<I', data, off)[0]
 if nfr != sum(counts): sys.exit(f'the reel has {nfr} frames, the clips {sum(counts)}: a clip came out short')
 
-g = [f'# GAME: {st["title"]}']
+g = [f'# GAME: {st["title"]}'] + [f'R {e} {flags[f]}' for f, e in seen.items()]
 riffs = [f'# TITLE: {st["title"]}', f'# YEAR: {st.get("year", "")}', f'# END: {st.get("end", "THANKS FOR PLAYING.")}']
 f0 = 0
 for i, c in enumerate(clips):
@@ -152,6 +183,9 @@ for i, c in enumerate(clips):
         mask = sum(1 << flags[f] for f in need)
         g.append(f'P {ids[p[1]]} {mask} {flags[give] if give else 0} {heat} {p[0]}')
     if c.get('timer'): g.append(f'T {c["timer"][0]} {ids[c["timer"][1]]}')
+    for sp in c.get('spots', []):
+        g.append(f'S {int(sp[0] * 1000)} {int(sp[1] * 1000)} {sp[2]} {sp[3]} {sp[4]} {sp[5]} {flags[sp[6]]} {ids[sp[8]] if len(sp) > 8 else -1} {sp[7]}'.rstrip())
+    if c.get('hold'): g.append(f'D {int(c["hold"][0] * 1000)} {int(c["hold"][1] * 1000)} {ids[c["hold"][2]]}')
     if c.get('next'): g.append(f'X {ids[c["next"]]}')
     if c.get('ending'): g.append(f'E {c["ending"]}')
     if c.get('clear', 'card' in c or '/sim/' in '/' + c.get('src', '').replace('\\', '/')):   # words in the picture: the heads duck

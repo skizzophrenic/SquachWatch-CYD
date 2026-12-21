@@ -308,9 +308,9 @@ void segCatchNum(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     const float na = 3.14159f * (1 + nearK * sw + wob);
     t.drawLine(gx, gy, gx + (int)(cosf(na) * (gr - 6)), gy + (int)(sinf(na) * (gr - 6)), C_WHITE); t.drawLine(gx + 1, gy, gx + 1 + (int)(cosf(na) * (gr - 6)), gy + (int)(sinf(na) * (gr - 6)), C_WHITE);
     t.fillCircle(gx, gy, 2 + TS, C_WHITE);
-    txt(t, gx - gr - 6, gy + 5, "FAR", C_MUTE, 1); txt(t, gx + gr + 6 - tw(t, "NEAR", 1), gy + 5, "NEAR", C_MUTE, 1);
+    txt(t, gx - gr - 6, gy + 5, "FAR", C_MUTE, 1); txt(t, std::min(gx + gr + 6, W - 2) - tw(t, "NEAR", 1), gy + 5, "NEAR", C_MUTE, 1);
     const uint8_t lc = sfPx(F_ROUND, TS > 1 ? 14 : 10);
-    ftC(t, gx, cy - 2, "HOW CLOSE", kd.c, lc);
+    ftC(t, std::min(gx, W - 2 - sfW("HOW CLOSE", lc) / 2), cy - 2, "HOW CLOSE", kd.c, lc);
     char dist[12]; distOf(g.rssi, dist, sizeof dist);
     const uint8_t dc = sfPx(F_NEWS, TS > 1 ? 22 : 16);
     ftC(t, gx, gy + (int)(6 * K), dist, C_WHITE, dc);
@@ -323,13 +323,15 @@ void segCatchNum(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     char mn[8]; snprintf(mn, sizeof mn, "%lu", (unsigned long)(mins * prog(segT, 700, 1800) + 0.5f));
     const uint8_t mc = sfPx(F_NEWS, TS > 1 ? 22 : 16);
     ftC(t, rx, ry - sfCap(mc) / 2 - SY(4), mn, C_WHITE, mc); txt(t, rx - tw(t, "MIN", 1) / 2, ry + SY(7), "MIN", C_MUTE, 1);
-    ft(t, rx + rr + SX(10), ry - SY(20), "IN RANGE", C_YEL, lc);
+    const int plx = W * 62 / 100;
+    uint8_t lcr = lc; while (((lcr - 16) & 7) > 0 && sfW("IN RANGE", lcr) > plx - SX(6) - (rx + rr + SX(10))) lcr--;   // a narrow panel: smaller, so PLACES keeps its own column
+    ft(t, rx + rr + SX(10), ry - SY(20), "IN RANGE", C_YEL, lcr);
     txt(t, rx + rr + SX(10), ry - SY(2), "OUT OF THE", C_MUTE, 1); txt(t, rx + rr + SX(10), ry + SY(8), "LAST HOUR", C_MUTE, 1);
     // where: one dot a place
-    const int plx = W * 62 / 100;
     ft(t, plx, ry - SY(20), "PLACES", C_PINK, lc);
     for (int i = 0; i < 4; i++) { const int dx = plx + SX(8) + i * SX(22); if (i < (g.stops ? g.stops : 1)) t.fillCircle(dx, ry + SY(4), SY(7), C_PINK); else t.drawCircle(dx, ry + SY(4), SY(7), C_LINE); }
-    const uint8_t fc = sfPx(F_ROUND, TS > 1 ? 12 : 9);
+    uint8_t fc = sfPx(F_ROUND, TS > 1 ? 12 : 9);
+    while (((fc - 16) & 7) > 0 && sfW("SIGNAL IS A HINT, NOT A TAPE MEASURE.", fc) > W - 4) fc--;   // a narrow panel: smaller, not cut off
     ftC(t, W / 2, H - STRIP_H - sfCap(fc) - SY(5), "SIGNAL IS A HINT, NOT A TAPE MEASURE.", C_MUTE, fc);
     char cr[64]; snprintf(cr, sizeof cr, "# THE NUMBERS ON %s  # TAP FOR MORE INFO  ", g.title);
     tapArea(0, hh, W, H - STRIP_H - hh);

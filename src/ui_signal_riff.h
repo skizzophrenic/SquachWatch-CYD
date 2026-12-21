@@ -773,6 +773,20 @@ uint8_t  s_gBtnN = 0;
 bool     s_gAgain = false, s_gRew = false;
 uint32_t s_gTapAt = 0;
 uint8_t  s_gMash = 0;    // taps so far on a mashing choice
+bool     s_gDown = false;   // a finger on the screen right now (uiSignalTouch), for hold to hide
+int16_t  s_gFilm[4] = { 0, 0, 0, 0 };   // where the film is on screen (x, y, w, h), for its hidden spots
+uint32_t s_gFxAt = 0;       // a search tap: the flashlight's circle, or a find
+int16_t  s_gFxX = 0, s_gFxY = 0;
+bool     s_gFxHit = false;
+char     s_gFound[24] = "";
+// A hold to hide is coming up or on: the tap that starts it isn't the remote's,
+// and the 1.5 s hold that leaves the show doesn't count.
+bool gameHoldNear() {
+    const Theater::GameNode* g = Theater::game() ? Theater::gameNode() : nullptr;
+    if (!g || g->holdFail < 0 || s_gState != G_PLAY || s_filmEnd) return false;
+    const uint32_t ms = s_filmMs > g->start ? s_filmMs - g->start : 0;
+    return ms + 3000 >= g->hold0 && ms < g->hold1 + 500;
+}
 // The choice clock, by the TEXT page's TIMERS: normal, hard (every choice
 // timed, quicker), off (only a mashing one keeps its clock).
 uint8_t gameTimer(const Theater::GameNode* g) {
@@ -784,13 +798,28 @@ uint8_t gameTimer(const Theater::GameNode* g) {
 void gameArrived(bool ok) {
     if (!ok) { s_filmEnd = true; s_filmEndAt = s_showClock; return; }
     const Theater::GameNode* g = Theater::gameNode();
-    s_filmMs = g->start; s_gState = G_PLAY; s_gBtnN = 0; s_gAgain = false; s_gRew = false; s_gMash = 0;
+    s_filmMs = g->start; s_gState = G_PLAY; s_gBtnN = 0; s_gAgain = false; s_gRew = false; s_gMash = 0; s_gFxAt = 0;
     if (g->endIdx >= 0) ShowMem::addGameEnd(Theater::title(), g->endIdx);
     Serial.printf("[theater] game: clip %d at %lu.%lu s, heat %d%s%s\n", Theater::gameAt(), (unsigned long)(s_filmMs / 1000), (unsigned long)(s_filmMs / 100 % 10),
                   Theater::gameHeat(), g->ending[0] ? ", ending " : "", g->ending);
 }
-void gameJump(int to) { gameArrived(Theater::gameGo(to)); }
+void gameJump(int to) {
+    if (to == 0) Theater::gameSeen(ShowMem::gameEnds(Theater::title()));   // a new run remembers the endings found
+    gameArrived(Theater::gameGo(to));
+}
 void gameTake(int i) { gameArrived(Theater::gamePick(i)); }
+uint32_t s_gBusyUntil = 0;   // a choice just taken, a mash, a hold just let go, a spot just tapped: taps stay the game's a moment
+// A moment of tapping or holding: choices up, a hold coming or on, a hidden
+// spot's window, or just after one. Taps then never open the remote (a
+// missed button, a mash off the key, a finger lifted from a hold).
+bool gameBusy(uint32_t now) {
+    const Theater::GameNode* g = Theater::game() ? Theater::gameNode() : nullptr;
+    if (!g || s_filmEnd) return false;
+    if (s_gState == G_CHOOSE || s_gDown || gameHoldNear() || (int32_t)(s_gBusyUntil - now) > 0) return true;
+    const uint32_t ms = s_filmMs > g->start ? s_filmMs - g->start : 0;
+    for (int i = 0; i < g->spots; i++) if (ms + 1000 >= g->spot[i].t0 && ms < g->spot[i].t1 + 1000) return true;
+    return false;
+}
 bool inBtn(int k, int x, int y) { return x >= s_gBtn[k][0] && x < s_gBtn[k][0] + s_gBtn[k][2] && y >= s_gBtn[k][1] && y < s_gBtn[k][1] + s_gBtn[k][3]; }
 // A tap on a choice (or PLAY AGAIN / REWIND): true when it took one.
 bool gameTap(int x, int y, uint32_t now) {
@@ -798,6 +827,8 @@ bool gameTap(int x, int y, uint32_t now) {
     const Theater::GameNode* g = Theater::gameNode();
     const bool mash = g && s_gState == G_CHOOSE && g->mash && !s_filmEnd;
     if (now - s_gTapAt < (mash ? 90u : 300u)) return true;   // a bounce
+    const bool busy = gameBusy(now);
+    if (busy && (mash || s_gDown || gameHoldNear())) s_gBusyUntil = now + 1500;
     if (s_gRew && inBtn(5, x, y)) {
         s_gTapAt = now;
         if (Theater::gameRewind()) {
@@ -811,14 +842,42 @@ bool gameTap(int x, int y, uint32_t now) {
         return true;
     }
     if (s_gAgain && inBtn(4, x, y)) { s_gTapAt = now; s_filmEnd = false; s_filmEndAt = 0; gameJump(0); return true; }
-    if (!g || s_gState != G_CHOOSE) return false;
+    if (g && s_gState == G_PLAY && !s_filmEnd) {
+        if (gameHoldNear()) return true;   // the finger going down for the hold
+        // A tap on the film's top part (above the heads) searches it: a
+        // flashlight circle, or a hidden spot found. Only in a game that has them.
+        if (Theater::gameHasSpots() && s_gFilm[2] > 0 && x >= s_gFilm[0] && x < s_gFilm[0] + s_gFilm[2]
+            && y >= s_gFilm[1] && y < s_gFilm[1] + s_gFilm[3] * 62 / 100) {
+            s_gTapAt = now;
+            const uint32_t ms = s_filmMs > g->start ? s_filmMs - g->start : 0;
+            const int px = (x - s_gFilm[0]) * 280 / s_gFilm[2], py = (y - s_gFilm[1]) * 210 / s_gFilm[3];   // spots are in 280x210
+            s_gFxAt = now ? now : 1; s_gFxX = (int16_t)x; s_gFxY = (int16_t)y; s_gFxHit = false;
+            for (int i = 0; i < g->spots; i++) {
+                const Theater::GameNode::Spot& sp = g->spot[i];
+                if (ms + 150 < sp.t0 || ms > sp.t1 + 300) continue;   // a little give: small screen, fingers
+                if (px < sp.x - 8 || px >= sp.x + sp.w + 8 || py < sp.y - 8 || py >= sp.y + sp.h + 8) continue;
+                const bool fresh = Theater::gameGive(sp.flag);
+                const int to = sp.to;
+                snprintf(s_gFound, sizeof s_gFound, "%s", sp.name);
+                Serial.printf("[theater] game: found %s (flag %u)%s\n", sp.name[0] ? sp.name : "a spot", (unsigned)sp.flag, fresh ? "" : ", had it");
+                if (to >= 0) gameJump(to);
+                s_gFxAt = now ? now : 1; s_gFxHit = true;
+                break;
+            }
+            s_gBusyUntil = now + 1500;
+            return true;
+        }
+    }
+    // the bottom bar still opens the remote, except mid-mash or mid-hold
+    const bool bar = y >= H - STRIP_H - SY(2) && !mash && !s_gDown && !gameHoldNear();
+    if (!g || s_gState != G_CHOOSE) return busy && !bar;
     for (int i = 0; i < s_gBtnN && i < g->picks; i++)
         if (inBtn(i, x, y)) {
-            s_gTapAt = now;
+            s_gTapAt = now; s_gBusyUntil = now + 1500;
             if (mash) { if (++s_gMash < g->mash) return true; }
             gameTake(i); return true;
         }
-    return false;
+    return !bar;   // a miss while choosing stays the game's
 }
 // The words in a box: as big as they fit, the board's letters, centred.
 void gameLabel(TFT_eSPI& t, int x, int y, int w, int h, const char* s, uint16_t c) {
@@ -882,6 +941,46 @@ void gameChoices(TFT_eSPI& t, uint32_t now, int fx, int fy, int fw, int fh) {
         for (int k = 0; k < 3; k++) { const int x = px + SX(30) + k * (sq + 2); if (k < h) t.fillRect(x, py, sq, sq, C_RED); else t.drawRect(x, py, sq, sq, C_RED); }
     }
     gameRewindKey(t, fx + fw - SX(68), fy + SY(4));
+}
+// Over a game's film: the HOLD bar (before and during a hold to hide), the
+// flashlight circle of a search tap, and the FOUND card of a hidden spot.
+void gameFx(TFT_eSPI& t, uint32_t now, int fx, int fy, int fw, int fh) {
+    const Theater::GameNode* g = Theater::gameNode();
+    if (!g || s_gState != G_PLAY) return;
+    const uint32_t ms = s_filmMs > g->start ? s_filmMs - g->start : 0;
+    if (g->holdFail >= 0 && ms + 2500 >= g->hold0 && ms < g->hold1) {
+        const int bh = SY(20), by = fy + SY(4), bx = fx + SX(8), bw = fw - SX(16);
+        const bool on = ms >= g->hold0;
+        t.fillRoundRect(bx, by, bw, bh, SY(4), C_INK);
+        if (on) {
+            const int k = (int)((uint64_t)(ms - g->hold0) * (bw - 4) / (g->hold1 - g->hold0));
+            t.fillRoundRect(bx + 2, by + 2, k, bh - 4, SY(3), rgb(0, 70, 80));
+        }
+        const bool blink = !s_gDown && ((now / 200) & 1);
+        t.drawRoundRect(bx, by, bw, bh, SY(4), blink ? C_RED : C_CYAN);
+        gameLabel(t, bx, by, bw, bh, on ? (s_gDown ? "HOLD... DON'T MOVE" : "HOLD THE SCREEN!") : (s_gDown ? "KEEP HOLDING" : "HOLD THE SCREEN TO HIDE"), on ? C_WHITE : C_YEL);
+    }
+    if (!s_gFxAt) return;
+    const uint32_t e = now - s_gFxAt;
+    if (!s_gFxHit) {   // the flashlight: a ring that opens and fades
+        if (e > 450) { s_gFxAt = 0; return; }
+        const int r = SY(8) + (int)(e * SY(14) / 450);
+        const uint16_t c = mix565(C_YEL, rgb(40, 30, 10), e / 450.0f);
+        t.drawCircle(s_gFxX, s_gFxY, r, c); t.drawCircle(s_gFxX, s_gFxY, r - 1, c);
+        return;
+    }
+    if (e > 1800) { s_gFxAt = 0; return; }
+    // a find: a burst where the finger was, and its name on a card
+    for (int k = 0; k < 8; k++) {
+        static const int8_t dx[8] = { 10, 7, 0, -7, -10, -7, 0, 7 }, dy[8] = { 0, 7, 10, 7, 0, -7, -10, -7 };
+        const int a = SY(4) + (int)(e < 400 ? e : 400) * SY(10) / 400, b = a + SY(5);
+        t.drawLine(s_gFxX + dx[k] * a / 10, s_gFxY + dy[k] * a / 10, s_gFxX + dx[k] * b / 10, s_gFxY + dy[k] * b / 10, (k & 1) ? C_YEL : C_CYAN);
+    }
+    const int ch = SY(20), cy = fy + fh * 62 / 100 - ch - SY(4), cw = fw * 3 / 4, cx = fx + (fw - cw) / 2;
+    t.fillRoundRect(cx, cy, cw, ch, SY(4), C_INK);
+    t.drawRoundRect(cx, cy, cw, ch, SY(4), C_YEL);
+    char s[40]; snprintf(s, sizeof s, "FOUND: %s", s_gFound[0] ? s_gFound : "SOMETHING");
+    gameLabel(t, cx, cy, cw, ch, s, C_YEL);
 }
 inline uint16_t film565(uint8_t c) {
     const int r = c >> 5, g = (c >> 2) & 7, b = c & 3;
@@ -1013,7 +1112,7 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         if (!Theater::open()) return false;
     }
     const bool isGame = Theater::game();
-    if (segT < T0) { s_filmMs = 0; s_filmEnd = false; s_filmEndAt = 0; s_filmLast = now; if (isGame) { s_gState = G_PLAY; s_gBtnN = 0; s_gAgain = false; s_gRew = false; Theater::gameGo(0); s_filmMs = Theater::gameNode() ? Theater::gameNode()->start : 0; } }
+    if (segT < T0) { s_filmMs = 0; s_filmEnd = false; s_filmEndAt = 0; s_filmLast = now; if (isGame) { s_gState = G_PLAY; s_gBtnN = 0; s_gAgain = false; s_gRew = false; Theater::gameSeen(ShowMem::gameEnds(Theater::title())); Theater::gameGo(0); s_filmMs = Theater::gameNode() ? Theater::gameNode()->start : 0; } }
     else if (!s_filmEnd && isGame) {
         // A game: each clip plays to its end, then runs on, stops on its
         // choices (the clock down if they're timed) or ends.
@@ -1022,7 +1121,12 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         if (!g) gameJump(0);
         else if (s_gState == G_PLAY) {
             s_filmMs += dt;
-            if (s_filmMs + 40 >= g->end) {
+            const uint32_t cms = s_filmMs > g->start ? s_filmMs - g->start : 0;
+            if (g->holdFail >= 0 && cms >= g->hold0 + 700 && cms < g->hold1 && !s_gDown) {   // let go: it heard you
+                Serial.printf("[theater] game: let go at %lu.%lu s of the hold\n", (unsigned long)((cms - g->hold0) / 1000), (unsigned long)((cms - g->hold0) / 100 % 10));
+                gameJump(g->holdFail);
+            }
+            else if (s_filmMs + 40 >= g->end) {
                 s_filmMs = g->end > 80 ? g->end - 80 : g->end;   // its last frame stays up
                 if (g->next >= 0) gameJump(g->next);
                 else if (g->picks) { s_gState = G_CHOOSE; s_gChoiceAt = now; Serial.printf("[theater] game: clip %d asks %s (%u choices%s)\n", Theater::gameAt(), g->ask, g->picks, g->timer ? ", timed" : ""); }
@@ -1085,6 +1189,8 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
 #endif
             s_filmDecSum += Theater::lastDecodeUs() / 100; s_filmRdSum += Theater::lastReadUs() / 100; s_filmDecN++;
             filmDust(t, now, d.x0, d.y0, dw, dh);
+            s_gFilm[0] = (int16_t)d.x0; s_gFilm[1] = (int16_t)d.y0; s_gFilm[2] = (int16_t)dw; s_gFilm[3] = (int16_t)dh;
+            if (isGame) gameFx(t, now, d.x0, d.y0, dw, dh);
             capX = d.x0 > sx0 ? d.x0 : sx0; capW = (d.x0 + dw < sx1 ? d.x0 + dw : sx1) - capX; capTop = d.y0 > 0 ? d.y0 : 0;
             if (textPlace() != 1) filmCaption(t, d.x0, capTop, dw);
             if (cl) t.resetViewport();
@@ -1135,7 +1241,8 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     }
     RowLine rl = { -1, nullptr, 0 };
     int who = -1;
-    if (!titleOn && !s_filmEnd) { const char* s = Theater::riffAt(s_filmMs, &who); if (s && who >= 0) rl = { who, s, 0 }; }
+    const bool choosing = isGame && s_gState == G_CHOOSE && !s_filmEnd && !titleOn && capW > 0;
+    if (!titleOn && !s_filmEnd && !choosing) { const char* s = Theater::riffAt(s_filmMs, &who); if (s && who >= 0) rl = { who, s, 0 }; }   // choosing: the gang keeps quiet
     else if (s_filmEnd) rl = { WH_SQUACHY, "BEST MOVIE WE'VE SEEN ALL CENTURY.", 0 };
     RowHead heads[5] = {};
     {   // Words on the screen (a title card, a filmed scene, THE END): the row
@@ -1149,7 +1256,7 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     castRow(t, now, rl.who, rl.react, segT, heads);
     s_rowSink = 0;
     popcorn(t, segT);
-    char crawl[112]; snprintf(crawl, sizeof crawl, isGame ? "# SQUACHWATCH THEATER  # %s  # YOU PICK WHAT HAPPENS  # TAP ANYWHERE ELSE FOR THE REMOTE  " : "# SQUACHWATCH THEATER  # %s  # TAP ANYWHERE FOR THE REMOTE  ", Theater::title());
+    char crawl[112]; snprintf(crawl, sizeof crawl, isGame ? "# SQUACHWATCH THEATER  # %s  # YOU PICK WHAT HAPPENS  # TAP THIS BAR FOR THE REMOTE  " : "# SQUACHWATCH THEATER  # %s  # TAP ANYWHERE FOR THE REMOTE  ", Theater::title());
     strip(t, eng, now, "THEATER", crawl, C_YEL);
     // The remote's PLACE: 1 has the captions just over the tallest head and
     // the bubbles up top; 2 has the bubbles up top under the captions' room.
@@ -1161,7 +1268,11 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     if (place != 0 && capW > 0) s_bubbleTopY = capTop + (place == 2 ? 2 * 10 * ccZ() + 6 : 0) + SY(4);
     if (rl.s && rl.who >= 0 && heads[rl.who].ok) riffSay(t, rl.s, heads[rl.who], nullptr, rl.who == WH_SQUACHY);
     s_bubbleTopY = -1;
-    if (isGame && s_gState == G_CHOOSE && !s_filmEnd && !titleOn && capW > 0) gameChoices(t, now, capX, capTop, capW, sb - capTop);
+    if (choosing) {   // the choices end just over the tallest head, so nothing sits on them
+        int bot = sb; for (const RowHead& hd : heads) if (hd.ok && hd.top - SY(3) < bot) bot = hd.top - SY(3);
+        if (bot - capTop < (sb - capTop) * 3 / 4) bot = capTop + (sb - capTop) * 3 / 4;   // never squeezed under three quarters of the film
+        gameChoices(t, now, capX, capTop, capW, bot - capTop);
+    }
     else s_gBtnN = 0;
     return true;
 }

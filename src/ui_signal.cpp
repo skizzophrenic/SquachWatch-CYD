@@ -190,10 +190,11 @@ bool     s_remoteMovie = false;   // the remote opened over movie night: NEXT re
 bool     s_showsPage = false;     // the remote's SHOWS page (the six toggles) is up
 uint8_t  s_remoteFilmN = 0, s_remoteGameN = 0;   // what the card had when the remote opened
 uint8_t  s_pickTab = 0;
+int      s_pickPage = 0;    // NOW SHOWING's page, when a tab has more than fit
 bool     s_textPage = false;   // the remote's TEXT page is up
 Theater::Listing* s_pickList = nullptr;
 int      s_pickN = 0;
-constexpr int PICK_MAX = 8;
+constexpr int PICK_MAX = 32;   // films and games together (was 8: anything past that never showed)
 // MOVIE on the remote: movie after movie (a pre-show, then a feature) until
 // NEXT, or a tag following you, which cuts in and then goes back to the movie.
 bool     s_movieMode = false;
@@ -886,7 +887,12 @@ void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int 
 inline void txt(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size = 1) { tq(t, x, y, s, c, size, -32000, 32000, false); }
 inline void txtClip(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int cl, int cr, bool digits) { tq(t, x, y, s, c, size, cl, cr, digits); }
 inline void bng(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, BS z, int cl = -32000, int cr = 32000) { tq(t, x, y, s, c, 1, cl, cr, false, bsFont(z)); }
-inline void bngC(TFT_eSPI& t, int cx, int y, const char* s, uint16_t c, BS z) { bng(t, cx - bnW(s, z) / 2, y, s, c, z); }
+inline void bngC(TFT_eSPI& t, int cx, int y, const char* s, uint16_t c, BS z) {
+    // A title steps down a size until it fits its own side of the panel; on a panel where it already fits, nothing changes.
+    uint8_t k = bsCode(z); int mw = 2 * std::min(cx, W - cx) - 6; if (mw < 40) mw = 32000;
+    while (((k - 16) & 7) > 0 && sfW(s, k) > mw) k--;
+    tq(t, cx - sfW(s, k) / 2, y, s, c, 1, -32000, 32000, false, k);
+}
 // A title with a hard drop shadow: the infomercial's, the WordArt's.
 inline void bngShadow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t sh, BS z, int d = 2) { bng(t, x + d, y + d, s, sh, z); bng(t, x, y, s, c, z); }
 // The show faces, queued like any other word.
@@ -896,7 +902,20 @@ inline void ftC(TFT_eSPI& t, int cx, int y, const char* s, uint16_t c, uint8_t c
 // A label that reads on the 2.8in: the round face at 12 (16 on the 3.5in),
 // shrinking only if it must to fit maxW; cy is the line's middle.
 inline uint8_t lblCode(const char* s, int maxW, int cap = 12) { return sfFit(F_ROUND, s, maxW, cap); }
+// (buf holds the cut copy when the label does not fit even at the smallest size)
+inline const char* lblClip(char* buf, size_t n, const char* s, uint8_t k, int maxW) {
+    if (maxW <= 0 || sfW(s, k) <= maxW) return s;
+    snprintf(buf, n, "%s", s); size_t l = strlen(buf);
+    while (l > 1 && sfW(buf, k) + sfW("..", k) > maxW) buf[--l] = 0;
+    snprintf(buf + l, n - l, ".."); return buf;
+}
 inline void lbl(TFT_eSPI& t, int x, int cy, const char* s, uint16_t c, int maxW, int cap = 12) { const uint8_t k = lblCode(s, maxW, cap); ft(t, x, cy - sfCap(k) / 2, s, c, k); }
+// lbl, but cut with dots when even the smallest size is wider than maxW (for rows that must not run into a neighbour)
+inline void lblCut(TFT_eSPI& t, int x, int cy, const char* s, uint16_t c, int maxW, int cap = 12) { const uint8_t k = lblCode(s, maxW, cap); char b[48]; ft(t, x, cy - sfCap(k) / 2, lblClip(b, sizeof b, s, k, maxW), c, k); }
+// The portrait and square panels (2.8in upright, 3.5in upright, 240x240): where the show's tags and labels have less room than they were drawn for.
+inline bool narrowPanel() { return W < 300 || H > W; }
+// lblC, but cut with dots when even the smallest size is wider than maxW (names on tags side by side)
+inline void lblCutC(TFT_eSPI& t, int cx, int cy, const char* s, uint16_t c, int maxW, int cap = 12) { const uint8_t k = lblCode(s, maxW, cap); char b[48]; const char* o = lblClip(b, sizeof b, s, k, maxW); ft(t, cx - sfW(o, k) / 2, cy - sfCap(k) / 2, o, c, k); }
 inline void lblC(TFT_eSPI& t, int cx, int cy, const char* s, uint16_t c, int maxW, int cap = 12) { const uint8_t k = lblCode(s, maxW, cap); ft(t, cx - sfW(s, k) / 2, cy - sfCap(k) / 2, s, c, k); }
 inline void lblR(TFT_eSPI& t, int rx, int cy, const char* s, uint16_t c, int maxW, int cap = 12) { const uint8_t k = lblCode(s, maxW, cap); ft(t, rx - sfW(s, k), cy - sfCap(k) / 2, s, c, k); }
 inline void ftR(TFT_eSPI& t, int rx, int y, const char* s, uint16_t c, uint8_t code) { ft(t, rx - sfW(s, code), y, s, c, code); }
@@ -3014,9 +3033,11 @@ int wrapPx(char* buf, uint8_t code, int maxW, const char** ln, int maxN) {
 // A block of wrapped words, centred under cx.
 int textBlock(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, int maxN) {
     char b[96]; snprintf(b, sizeof b, "%s", s); const char* ln[4];
-    const uint8_t code = sf(face, capPx);
+    uint8_t code = sf(face, capPx);
     const int mx = maxN > 4 ? 4 : maxN;
     int n = wrapPx(b, code, maxW, ln, mx);
+    // a narrow panel wraps to more lines than the caller counted on: step down until the block ends on the screen
+    while (((code - 16) & 7) > 0 && y + n * sfLine(code) > H - 2) { code--; snprintf(b, sizeof b, "%s", s); n = wrapPx(b, code, maxW, ln, mx); }
     if (n > 1) {
         // Even the lines out, so no word is left on its own at the bottom.
         int best = maxW;
@@ -3501,7 +3522,10 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     bar(t, x - 4, y - 4, w + 8, h + 8, C_LINE); bar(t, x, y, w, h, C_INK);
     const uint8_t hc = sf(F_ROUND, 12), fcode = sf(F_NEWS, 11);
     const int hb = sfCap(hc) + SY(8), fy = y + hb + SY(4);
-    bar(t, x, y, w, hb, C_CYAN); ft(t, x + 5, y + SY(4), "SIGNAL WEATHER", C_INK, hc);
+    bar(t, x, y, w, hb, C_CYAN);
+    { const char* wt = "SIGNAL WEATHER"; uint8_t wc = hc; while (((wc - 16) & 7) > 0 && sfW(wt, wc) > w - 10) wc--;
+      if (sfW(wt, wc) > w - 10) wt = "WEATHER";   // the short name on a narrow panel
+      ft(t, x + 5, y + SY(4), wt, C_INK, wc); }
     const char* fc = sky == Settings::Background::SNOWFALL ? "FORECAST: SNOW DAY" : sky == Settings::Background::FIRE ? "FORECAST: SCORCHER" : "FORECAST: CLEAR";
     const uint16_t fcc = sky == Settings::Background::FIRE ? rgb(255, 120, 60) : sky == Settings::Background::SNOWFALL ? C_WHITE : C_YEL;
     uint8_t chan[15] = { 0 }; uint8_t mx = 1;
@@ -3510,9 +3534,10 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     for (int c = 1; c <= 14; c++) {
         const int v = chan[c] * bh / mx;
         bar(t, x + 6 + (c - 1) * bw, base - v, bw - 2, v, c == s_facts.c ? C_PINK : (c == 1 || c == 6 || c == 11) ? C_CYAN : C_GRN);
-        if (c == 1 || c == 6 || c == 11 || c == 14) { char d[3]; snprintf(d, sizeof d, "%d", c); txt(t, x + 6 + (c - 1) * bw, base + 3, d, C_MUTE, TS); }
+        if ((c == 1 || c == 6 || c == 11 || c == 14) && !(c == 14 && 3 * bw < tw(t, "14", TS) + 4)) { char d[3]; snprintf(d, sizeof d, "%d", c); txt(t, x + 6 + (c - 1) * bw, base + 3, d, C_MUTE, TS); }
     }
     char bt[28]; snprintf(bt, sizeof bt, "BLUETOOTH: %s (%d)", s_facts.b > 24 ? "HEAVY" : s_facts.b > 8 ? "STEADY" : "LIGHT", s_facts.b);
+    if (tw(t, bt, TS) > w - 8) snprintf(bt, sizeof bt, "BT: %s", s_facts.b > 24 ? "HEAVY" : s_facts.b > 8 ? "STEADY" : "LIGHT");   // short form on a narrow panel
     txtR(t, x + w - 4, y + h - 3 - 8 * TS, bt, C_PINK, TS);
     ft(t, x + 5, fy, fc, fcc, fcode);          // after the bars, which would cover it
     s_bubbleMaxR = x - 8;
@@ -3921,12 +3946,29 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             else uiSignalOpenRemote(now);
             if (rp[0] == '2' || rp[0] == '3') {
                 if (!s_pickList) s_pickList = (Theater::Listing*)malloc(sizeof(Theater::Listing) * PICK_MAX);
-                s_pickN = s_pickList ? Theater::list(s_pickList, PICK_MAX) : 0; s_picker = s_pickN > 0; s_pickTab = rp[0] == '3';
+                s_pickN = s_pickList ? Theater::list(s_pickList, PICK_MAX) : 0; s_picker = s_pickN > 0; s_pickTab = rp[0] == '3'; s_pickPage = rp[1] >= '0' && rp[1] <= '9' ? rp[1] - '0' : 0;   // "22": films, page 3
             }
         }
         if (s_remote && getenv("SQUACHSIM_REMOTEPAGE")) s_remoteAt = now;
+        if (const char* hv = getenv("SQUACHSIM_HOLD")) s_gDown = atoi(hv) != 0;   // the emulator: a finger held for hold to hide (1) or not (0)
+        // SQUACHSIM_SPOTTAP="7.5:240:15,11.5:90:53": tap the film at x,y (280x210) when the clip is that far in (seconds)
+        if (const char* st = getenv("SQUACHSIM_SPOTTAP")) {
+            static int done = 0;
+            const Theater::GameNode* g = Theater::game() ? Theater::gameNode() : nullptr;
+            int k = 0;
+            for (const char* q = st; *q && g && s_gState == G_PLAY && s_gFilm[2] > 0; k++) {
+                float sec = 0; int fx = 0, fy = 0, clip = -1;   // "4@3.5:x:y": only in clip 4
+                const char* q2 = q; if (strchr(q, '@') && (!strchr(q, ',') || strchr(q, '@') < strchr(q, ','))) { clip = atoi(q); q2 = strchr(q, '@') + 1; }
+                if (sscanf(q2, "%f:%d:%d", &sec, &fx, &fy) != 3) break;
+                if (!(done >> k & 1) && (clip < 0 || clip == Theater::gameAt()) && s_filmMs >= g->start + (uint32_t)(sec * 1000)) {
+                    done |= 1 << k;
+                    gameTap(s_gFilm[0] + fx * s_gFilm[2] / 280, s_gFilm[1] + fy * s_gFilm[3] / 210, now);
+                }
+                const char* c = strchr(q, ','); if (!c) break; q = c + 1;
+            }
+        }
         const char* picks = getenv("SQUACHSIM_PICKS");
-        if (picks && s_gState == G_CHOOSE && pos < strlen(picks)) {
+        if (picks && (s_gState == G_CHOOSE || (s_filmEnd && s_gAgain)) && pos < strlen(picks)) {
             if (!chooseAt) chooseAt = now;
             else if (now - chooseAt > 1800) { s_benchPick = (int8_t)(picks[pos++] - '0'); chooseAt = 0; }
         } else chooseAt = 0;
@@ -4310,6 +4352,11 @@ void uiSignalNewsroom(uint32_t now) {
 // MENU on the remote: main.cpp opens Settings (once), and BACK comes to the show.
 static bool s_menuWant = false;
 bool uiSignalTakeMenu() { const bool w = s_menuWant; s_menuWant = false; return w; }
+void uiSignalTouch(bool down) {
+    if (s_gDown && !down && gameBusy(millis())) s_gBusyUntil = millis() + 1500;   // a finger lifted mid-game: its tap stays the game's
+    s_gDown = down;
+}
+bool uiSignalWantsHold() { return gameHoldNear(); }
 bool uiSignalTakeSnooze(uint8_t* mac) {
     if (!s_knowPending) return false;
     s_knowPending = false; memcpy(mac, s_knowMac, 6); return true;
@@ -4329,7 +4376,9 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         if (s_picker) {   // NOW SHOWING: a film or game, SURPRISE ME, a tab, or BACK to the remote
             const int k = pickerTap(x, y);
             if (k == PICK_BACK) s_picker = false;
-            else if (k == PICK_TAB0 || k == PICK_TAB1) s_pickTab = k == PICK_TAB1;
+            else if (k == PICK_TAB0 || k == PICK_TAB1) { s_pickTab = k == PICK_TAB1; s_pickPage = 0; }
+            else if (k == PICK_PREV) { if (s_pickPage > 0) s_pickPage--; }
+            else if (k == PICK_MORE) s_pickPage++;      // pickerCell holds it to the last page
             else if (k == PICK_ANY) {   // one of this tab's, at random
                 int n = 0; for (int i = 0; i < s_pickN; i++) n += pickShown(i);
                 if (n) { int r = (int)(hash32(now) % (uint32_t)n); for (int i = 0; i < s_pickN; i++) if (pickShown(i) && r-- == 0) { char b[40]; snprintf(b, sizeof b, "%s", s_pickList[i].base); s_remote = false; uiSignalPlayFilm(b, now); break; } }
@@ -4343,7 +4392,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
             if (!s_pickList) s_pickList = (Theater::Listing*)malloc(sizeof(Theater::Listing) * PICK_MAX);
             s_pickN = s_pickList ? Theater::list(s_pickList, PICK_MAX) : 0;
             bool films = false, games = false; for (int i = 0; i < s_pickN; i++) (s_pickList[i].game ? games : films) = true;
-            s_pickTab = r == 7;
+            s_pickTab = r == 7; s_pickPage = 0;
             if (s_pickTab == 1 && !games) s_pickTab = 0; else if (s_pickTab == 0 && !films && games) s_pickTab = 1;
             if (s_pickN > 0) s_picker = true; else s_remoteFilms = s_remoteGames = false;
             return true;

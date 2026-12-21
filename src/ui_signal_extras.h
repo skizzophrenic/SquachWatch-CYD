@@ -246,7 +246,7 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         // The device: its icon, big, its name under it; the facts beside it.
         const int iw = SX(116), icx = SX(8) + iw / 2, icy = bh + SY(56);
         bar(t, SX(8), bh + SY(10), iw, SY(132), rgb(6, 16, 36)); t.drawRect(SX(8), bh + SY(10), iw, SY(132), kindOf(d->type).c);
-        iconFor(t, d->type, d->title, icx, icy, SY(60));
+        iconFor(t, d->type, d->title, icx, icy, std::min((int)SY(60), iw * 3 / 5 - 4));   // not wider than its own box on a narrow panel
         // one line for the name when it can, so SEEN TONIGHT has its own row
         const uint8_t nc = sfFit(F_BLOCK, d->title, iw - SX(8), 13);
         if (sfW(d->title, nc) <= iw - SX(8)) ftC(t, icx, bh + SY(104), d->title, C_WHITE, nc);

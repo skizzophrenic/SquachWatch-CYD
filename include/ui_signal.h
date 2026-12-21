@@ -73,6 +73,10 @@ bool    uiSignalHitRange(int x, int y);
 bool    uiSignalTakeSnooze(uint8_t* mac);
 // MENU was tapped on the remote: open the main Settings menu (once).
 bool    uiSignalTakeMenu();
+// Every loop the show is up: is a finger on the screen? (a game's hold to hide)
+void uiSignalTouch(bool down);
+// A game's hold to hide is near or on: holding the screen must not leave the show.
+bool uiSignalWantsHold();
 uint8_t uiSignalRemoteKeys(int16_t* x, int16_t* y, int16_t* w, int16_t* h, uint8_t cap);
 // The sleep timer ran out and the show has signed off: true once.
 bool uiSignalSleepDue();

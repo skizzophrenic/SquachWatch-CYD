@@ -14256,7 +14256,8 @@ void loop() {
 #else
                 const bool ballHold = false;
 #endif
-                if (!tp.valid || ballHold) { holdAt = 0; held = false; }
+                uiSignalTouch(tp.valid && !ballHold);
+                if (!tp.valid || ballHold || uiSignalWantsHold()) { holdAt = 0; held = false; }   // a game's hold to hide isn't a way out
                 else if (touchJustDown) { holdAt = now ? now : 1; held = false; }
                 else if (holdAt && !held && now - holdAt >= 1500) {
                     held = true; lastTouch = now;
