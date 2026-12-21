@@ -36,6 +36,8 @@ class TFT_eSPI;
   #if !defined(TWATCH_S3) && !defined(CARDPUTER_ADV) && !defined(SQW_SMALL) && !defined(TAB5)
     #define SQW_ART_PACK 1
   #endif
+#elif defined(TAB5) && !defined(CROWPANEL_P4)   // the pack is built into the firmware (alley_bg.cpp)
+  #define SQW_ART_PACK 1
 #elif (defined(CYD) && !defined(CYD35) && !defined(WS_C5_35) && !defined(WAVESHARE_C5) && \
        !defined(CROWPANEL7) && !defined(AWOK)) || \
       defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(FREENOVE_S3) || \
@@ -48,7 +50,7 @@ class TFT_eSPI;
 // Her alley at 1.5x on a 480x320 (fits() below): only the Freenove 3.5in
 // and the emulator carry that code; every other board is 320x240 and keeps
 // the bytes.
-#if !defined(ARDUINO_ARCH_ESP32) || defined(FREENOVE_S3_35)
+#if !defined(ARDUINO_ARCH_ESP32) || defined(FREENOVE_S3_35) || (defined(TAB5) && !defined(CROWPANEL_P4))
   #define SQW_ALLEY_BIG 1
 #else
   #define SQW_ALLEY_BIG 0
@@ -68,14 +70,26 @@ namespace AlleyBg {
     // places is 1.5x on the screen: toScreen() takes her numbers to screen
     // pixels and toLogical() brings a screen pixel (a touch, Squachy's box)
     // back. Both are 1:1 on a 320x240. Set by the last frame drawn.
+    // The Tab5's 640x360 is stretched to fit: 2x across, 1.5x down, so
+    // across and down have their own (toScreen/toLogical are the down scale,
+    // which is also the one a size or a cat's proportions use). Every other
+    // screen has one scale for both.
 #if SQW_ALLEY_BIG
     bool fits(int w, int h);
     int toScreen(int v);
     int toLogical(int v);
+    int toScreenX(int v);
+    int toLogicalX(int v);
+    int toScreenY(int v);
+    int toLogicalY(int v);
 #else
     inline bool fits(int w, int h) { return w == 320 && h == 240; }
     inline int toScreen(int v) { return v; }
     inline int toLogical(int v) { return v; }
+    inline int toScreenX(int v) { return v; }
+    inline int toLogicalX(int v) { return v; }
+    inline int toScreenY(int v) { return v; }
+    inline int toLogicalY(int v) { return v; }
 #endif
     // Her alley alone into rows [yTop, yBottom) of t, stretched over rows
     // 0..yBottom (behind menus, and while the card is in but ALLEY CAT mode

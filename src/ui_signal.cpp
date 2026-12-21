@@ -188,6 +188,7 @@ bool     s_remoteFilms = false;   // the card had films when the remote opened: 
 bool     s_remoteGames = false;   // and games: GAMES on the news remote
 bool     s_remoteMovie = false;   // the remote opened over movie night: NEXT reads NEWSROOM
 bool     s_showsPage = false;     // the remote's SHOWS page (the six toggles) is up
+uint32_t s_packHintAt = 0;   // when MOVIES or GAMES was tapped with nothing on the card: the footer says where to get the pack
 uint8_t  s_remoteFilmN = 0, s_remoteGameN = 0;   // what the card had when the remote opened
 uint8_t  s_pickTab = 0;
 int      s_pickPage = 0;    // NOW SHOWING's page, when a tab has more than fit
@@ -4352,6 +4353,8 @@ void uiSignalNewsroom(uint32_t now) {
 // MENU on the remote: main.cpp opens Settings (once), and BACK comes to the show.
 static bool s_menuWant = false;
 bool uiSignalTakeMenu() { const bool w = s_menuWant; s_menuWant = false; return w; }
+static bool s_modeWant = false;
+bool uiSignalTakeMode() { const bool w = s_modeWant; s_modeWant = false; return w; }
 void uiSignalTouch(bool down) {
     if (s_gDown && !down && gameBusy(millis())) s_gBusyUntil = millis() + 1500;   // a finger lifted mid-game: its tap stays the game's
     s_gDown = down;
@@ -4399,6 +4402,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         }
         if (r) s_remote = false;
         if (r == 8) s_menuWant = true;
+        if (r == 9) s_modeWant = true;
         if (r == 2 && s_remoteMovie) uiSignalNewsroom(now);
         else if (r == 2) uiSignalSkip(now);
         if (r == 3) uiSignalMovie(now);
@@ -4422,7 +4426,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
 void uiSignalOpenRemote(uint32_t now) {
     s_remote = true; s_remoteAt = now;
     // MOVIES and GAMES only for what the card has; the movie remote over movie night
-    s_remoteFilms = s_remoteGames = false; s_remoteFilmN = s_remoteGameN = 0; s_showsPage = false;
+    s_remoteFilms = s_remoteGames = false; s_remoteFilmN = s_remoteGameN = 0; s_showsPage = false; s_packHintAt = 0;
     if (!s_pickList) s_pickList = (Theater::Listing*)malloc(sizeof(Theater::Listing) * PICK_MAX);
     if (s_pickList) { const int n = Theater::list(s_pickList, PICK_MAX); for (int i = 0; i < n; i++) { if (s_pickList[i].game) s_remoteGameN++; else s_remoteFilmN++; } }
     s_remoteFilms = s_remoteFilmN > 0; s_remoteGames = s_remoteGameN > 0;

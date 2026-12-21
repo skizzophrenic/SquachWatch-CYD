@@ -37,7 +37,7 @@ void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
 // hands SD the display's own SPI instance. The NM-CYD-C5 env gets here via its
 // -DRLPHANTOM_R, but the Waveshare C5 build does not set that flag, so key the
 // reference on NM_CYD_C5 directly rather than relying on RLPHANTOM_R.
-#if !defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R) || defined(NM_CYD_C5)
+#if (!defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R) || defined(NM_CYD_C5)) && !defined(TAB5)   // the Tab5 has its own slot and no TFT_eSPI to lend it
 #include <TFT_eSPI.h>
 #include <esp_heap_caps.h>
 // The single TFT_eSPI instance main.cpp already owns and has already
@@ -84,6 +84,8 @@ extern TFT_eSPI tft;
     extern SPIClass g_cardSpi;   // main.cpp, the EXT screen's
 #elif defined(TDECK_PLUS)
     #define SD_CS_PIN 39   // on the display's bus (40/38/41), per LilyGo's utilities.h
+#elif defined(TAB5)
+    #define SD_CS_PIN 42   // the Tab5's own SPI-mode slot: SCK 43, MOSI 44, MISO 39 (M5Stack's example; proven on the bench 2026-12-21)
 #else
     #define SD_CS_PIN 5
 #endif
@@ -224,6 +226,11 @@ bool SdLog::begin() {
     pinMode(5, OUTPUT); digitalWrite(5, HIGH);
     g_cardSpi.begin(40, 39, 14, -1);
     if (!SD.begin(SD_CS_PIN, g_cardSpi, 4000000, "/sd", SD_MAX_FILES)) {
+#elif defined(TAB5)
+    // The slot is on pads of its own, nothing else shares them, and SDMMC does not
+    // answer there: SPI mode at 25 MHz. Bench: 1.6 MB/s read, plenty for the films.
+    SPI.begin(43, 39, 44, SD_CS_PIN);   // SCK, MISO, MOSI, CS
+    if (!SD.begin(SD_CS_PIN, SPI, 25000000, "/sd", SD_MAX_FILES)) {
 #elif defined(AWOK)
     if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
 #else
@@ -256,8 +263,8 @@ bool SdLog::begin() {
         Serial.println("[sd] no card, or it did not answer: nothing will be logged");
         Serial.printf("[sd] after: heap %u, largest block %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         _ready = false;
-#if SQW_PACK_SHELF
-        AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash
+#if SQW_PACK_SHELF || (defined(TAB5) && !defined(CROWPANEL_P4))
+        AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash (or its firmware)
 #endif
         return false;
     }

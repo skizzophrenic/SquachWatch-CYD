@@ -585,6 +585,7 @@
     box-shadow:0 0 12px rgba(0,255,245,0.3);
   }
   .identify-btn:disabled{ opacity:0.45; cursor:default; }
+  a.identify-link{ display:inline-block; text-decoration:none; margin:3px 4px; }
   .identify-result{
     margin-top:8px;
     font-family:'VT323', monospace;
@@ -990,6 +991,23 @@
       <p class="tool-desc">Puts the art packs (ALLEY CAT and friends) on the board's SD card over this cable. No card reader needed. 2.8in CYDs with a card in.</p>
       <div class="identify-result" id="packResult"></div>
     </div>
+    <div class="identify-row" id="moviePackRow" hidden>
+      <a class="identify-btn identify-link" id="moviePackSmall" href="#" target="_blank" rel="noopener">[ MOVIE PACK: CYD &amp; CLASSIC ESP32 ]</a>
+      <a class="identify-btn identify-link" id="moviePackHd" href="#" target="_blank" rel="noopener">[ MOVIE PACK HD: S3 BOARDS ]</a>
+      <p class="tool-desc">SquachWatch Theater: five films, four games and the bumpers for NEWSROOM's movie night. Unzip it so the <strong>theater</strong> folder sits at the top of a FAT32 microSD card (a card reader, not the cable: it is 650 to 800 MB). Use the HD pack on the Freenove S3, T-Deck Plus, MeowKit and Wio Tracker L2 Pro; the regular pack on the Cheap Yellow Displays. Needs SquachWatch v1.56.0 or newer.</p>
+    </div>
+    <script>
+    // The pack lives on a release, not on this site (too big for Pages, and release files cannot be fetched from a page).
+    // Set THEATER_PACK_TAG to the release that carries the zips; blank keeps the row hidden.
+    (function () {
+      var THEATER_PACK_TAG = '';
+      if (!THEATER_PACK_TAG) return;
+      var base = 'https://github.com/skizzophrenic/SquachWatch-CYD/releases/download/' + THEATER_PACK_TAG + '/';
+      document.getElementById('moviePackSmall').href = base + 'squachwatch_theater_pack.zip';
+      document.getElementById('moviePackHd').href = base + 'squachwatch_theater_hd_pack.zip';
+      document.getElementById('moviePackRow').hidden = false;
+    })();
+    </script>
     <div class="identify-row">
       <button id="wigleBtn" class="identify-btn">[ DOWNLOAD WIGLE FILE ]</button>
       <p class="tool-desc">T-Watch S3 Plus, T-Deck Plus or Wio Tracker with WARDRIVE on: saves the log kept in the board for WiGLE.</p>

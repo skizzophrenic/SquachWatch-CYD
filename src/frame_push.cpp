@@ -921,7 +921,9 @@ int32_t lastRows() { return 0; }
 uint32_t hashUs() { return 0; }
 uint32_t wireUs() { return 0; }
 bool push(TFT_eSPI&, const uint8_t*, int32_t, int32_t, int32_t, int32_t) { return false; }
+#if !(defined(TAB5) && !defined(CROWPANEL_P4))   // the Tab5 has its own, in tab5_blit.cpp
 void setFilm(const Film16&) {}
+#endif
 bool asyncBegin(TFT_eSPI&) { return false; }
 bool asyncOn() { return false; }
 bool asyncSubmit(const uint8_t*, int32_t, int32_t, int32_t, int32_t) { return false; }

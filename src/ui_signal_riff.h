@@ -1092,7 +1092,7 @@ void film16(const FilmDst& d, int sx0, int sx1, int sb, int fw, int fh) {
             if (xb > xa && xb <= s_fbW)
                 for (int y = ya; y < yb && y < s_fbH; y++) memset(s_fb + (size_t)y * s_fbW + xa, FramePush::FILM_KEY, (size_t)(xb - xa));
             s_filmZ[0] = (int16_t)xa; s_filmZ[1] = (int16_t)ya; s_filmZ[2] = (int16_t)xb; s_filmZ[3] = (int16_t)yb; s_filmZOn = true;   // off the tape, or the key turns
-            FramePush::setFilm({ p16, (int16_t)d.x0, (int16_t)d.y0, (int16_t)dw, (int16_t)dh, (int16_t)fw, (int16_t)fh });
+            FramePush::setFilm({ p16, (int16_t)d.x0, (int16_t)d.y0, (int16_t)dw, (int16_t)dh, (int16_t)fw, (int16_t)fh });   // (the Tab5: tab5_blit.cpp)
             s_film16On = true;
         }
     }
@@ -1158,7 +1158,7 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     const int fw = Theater::width(), fh = Theater::height(), sb = scrB();
     int dw = fw, dh = fh;
     int capX = 0, capW = 0, capTop = 0;   // where the film is, for its captions and the PLACE key's bubbles
-#if defined(SQW_S3)
+#if defined(SQW_S3) || defined(TAB5)
     if (fw > 0 && fh > 0) {
         if ((long)fw * sb <= (long)fh * W) { dh = sb; dw = fw * sb / fh; } else { dw = W; dh = fh * W / fw; }
         if (dw <= fw) { dw = fw; dh = fh; }

@@ -34,12 +34,12 @@ Runtime* s_rt = nullptr;
 // Her numbers to the screen's (1.5x on the 3.5in): a line one of her pixels
 // tall, and a box.
 void hline(TFT_eSPI& t, int x, int y, int w, uint16_t c) {
-    const int sx = AlleyBg::toScreen(x), sy = AlleyBg::toScreen(y);
-    t.fillRect(sx, sy, std::max(1, AlleyBg::toScreen(x + w) - sx), std::max(1, AlleyBg::toScreen(y + 1) - sy), c);
+    const int sx = AlleyBg::toScreenX(x), sy = AlleyBg::toScreenY(y);
+    t.fillRect(sx, sy, std::max(1, AlleyBg::toScreenX(x + w) - sx), std::max(1, AlleyBg::toScreenY(y + 1) - sy), c);
 }
 void box(TFT_eSPI& t, int x, int y, int w, int h, uint16_t c) {
-    const int sx = AlleyBg::toScreen(x), sy = AlleyBg::toScreen(y);
-    t.fillRect(sx, sy, std::max(1, AlleyBg::toScreen(x + w) - sx), std::max(1, AlleyBg::toScreen(y + h) - sy), c);
+    const int sx = AlleyBg::toScreenX(x), sy = AlleyBg::toScreenY(y);
+    t.fillRect(sx, sy, std::max(1, AlleyBg::toScreenX(x + w) - sx), std::max(1, AlleyBg::toScreenY(y + h) - sy), c);
 }
 
 void drawEffects(TFT_eSPI& t, uint32_t now, int floor) {
@@ -179,8 +179,8 @@ bool captures(bool down, int x, int y, uint32_t now, bool blockNew) {
     }
     // The buttons are tested where the finger is; she is told in her numbers.
     const int sx = x, sy = y;
-    x = AlleyBg::toLogical(x);
-    y = AlleyBg::toLogical(y);
+    x = AlleyBg::toLogicalX(x);
+    y = AlleyBg::toLogicalY(y);
     const bool began = down && !r.wasDown;
     const bool released = !down && r.wasDown;
     r.wasDown = down;

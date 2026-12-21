@@ -17,7 +17,7 @@
 // reels (version 4) as well, decoded on their second core. Their builds list
 // bitbank2/JPEGDEC (platformio.ini); every other board plays version 3 only.
 #if !defined(SQW_THEATER_JPEG)
-#if defined(ESP_PLATFORM) && defined(SQW_S3) && defined(BOARD_HAS_PSRAM) && __has_include(<JPEGDEC.h>)
+#if defined(ESP_PLATFORM) && (defined(SQW_S3) || defined(TAB5)) && defined(BOARD_HAS_PSRAM) && __has_include(<JPEGDEC.h>)
 #define SQW_THEATER_JPEG 1
 #else
 #define SQW_THEATER_JPEG 0
@@ -47,7 +47,11 @@ struct Bus { };
 
 constexpr uint32_t MAGIC = 0x4C525153u;   // "SQRL"
 constexpr int RIFF_CAP = 400;
+#if defined(TAB5)
+constexpr int MAXW = 640;   // the Tab5 canvas is 640 wide: reels may fill it
+#else
 constexpr int MAXW = 400;
+#endif
 
 // What stays in memory while a reel is open is the riffs' times and where
 // their words are in the .txt (8 bytes each), one riff's words at a time and

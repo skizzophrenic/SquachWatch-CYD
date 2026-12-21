@@ -14272,6 +14272,13 @@ void loop() {
                     // The remote, the call-in line, or YAH, I KNOW.
                     lastTouch = now;
                     if (uiSignalTakeMenu()) { s_settingsFromSignal = true; enterSettings(); break; }   // the remote's MENU
+                    if (uiSignalTakeMode()) {   // the remote's MODE: the same step as the bottom bar's MODE chip
+                        Settings::signalActive(false);
+                        if (!Settings::boringMode()) Settings::toggleBoringMode();
+                        enterClear();
+                        Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
+                        break;
+                    }
                     uint8_t km[6];
                     if (uiSignalTakeSnooze(km)) {
                         if (IgnoreList::snooze(km, IgnoreList::SnoozeDuration::HOUR_1)) Theme::showToast("SNOOZED", "This one, for an hour", Theme::AMBER);

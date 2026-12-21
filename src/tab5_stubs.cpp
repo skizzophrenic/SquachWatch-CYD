@@ -20,15 +20,6 @@
 #include <Preferences.h>
 #include "tab5_board.h"
 
-// ---- SdLog: no card driven on this board yet ------------------------------
-bool SdLog::begin() { _ready = false; return false; }
-void SdLog::logEvent(const Detection&) {}
-void SdLog::tick() {}
-void SdLog::wipe() {}
-void SdLog::openDaily() {}
-void SdLog::release() {}
-bool SdLog::resume() { return _ready; }
-
 // ---- OtaBle: no Bluetooth on this board yet --------------------------------
 namespace OtaBle {
 bool        available()     { return false; }

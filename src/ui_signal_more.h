@@ -454,7 +454,7 @@ static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON
 // screen's three lines) at its left end. Every one is thumb-sized.
 constexpr int REMOTE_NEXT = ShowMem::S_N + 6, REMOTE_MOVIE = ShowMem::S_N + 3, REMOTE_TEXT = ShowMem::S_N + 4, REMOTE_FILMS = ShowMem::S_N + 7,
               REMOTE_GAMES = ShowMem::S_N + 8, REMOTE_DONE = ShowMem::S_N + 5, REMOTE_SHOWS = ShowMem::S_N + 9,
-              REMOTE_MENU = ShowMem::S_N + 10, REMOTE_LAST = REMOTE_MENU;
+              REMOTE_MENU = ShowMem::S_N + 10, REMOTE_MODE = ShowMem::S_N + 11, REMOTE_LAST = REMOTE_MODE;
 // The home page's bottom row, left to right.
 int remoteRow(int* out) {
     int n = 0;
@@ -467,12 +467,13 @@ int remoteKeys(int* out) {
     int n = 0;
     out[n++] = REMOTE_NEXT;
     out[n++] = REMOTE_MENU;
+    out[n++] = REMOTE_MODE;
     if (s_showsPage) { for (int i = 0; i < ShowMem::S_N; i++) out[n++] = i; return n; }
     out[n++] = REMOTE_MOVIE; out[n++] = REMOTE_FILMS; out[n++] = REMOTE_GAMES; out[n++] = REMOTE_SHOWS;
     return n + remoteRow(out + n);
 }
 bool remoteShown(int i) {
-    int k[ShowMem::S_N + 10]; const int n = remoteKeys(k);
+    int k[ShowMem::S_N + 12]; const int n = remoteKeys(k);
     for (int j = 0; j < n; j++) if (k[j] == i) return true;
     return false;
 }
@@ -484,12 +485,18 @@ int ccMax() { return W >= 400 ? 3 : 2; }
 int ccZ() { const int z = ShowMem::ccSize(); return z == 4 ? 0 : z < 1 ? (W >= 400 ? 2 : 1) : z > ccMax() ? ccMax() : z; }
 // Where they sit, 0 to 2 (see ShowMem::ccPlace): the big panels start
 // with both up top, the 2.8in with the banter on the seats.
+#if defined(TAB5)
+// The Tab5's film fills the screen down to the heads, so bubbles "up top" sat far from the seat that spoke (2026-12-21): on the seats.
+int textPlace() { const int p = ShowMem::ccPlace(); return p < 1 || p > 3 ? 0 : p - 1; }
+#else
 int textPlace() { const int p = ShowMem::ccPlace(); return p < 1 || p > 3 ? (W >= 400 ? 2 : 0) : p - 1; }
+#endif
 int bnLevel() { const int z = ShowMem::bnSize(); return z < 1 ? 1 : z > ccMax() ? ccMax() : z; }
 int bnPx() { const int z = bnLevel(); return W >= 400 ? (z == 1 ? 10 : z == 2 ? 14 : 18) : (z == 1 ? 10 : 12); }
 void remoteCell(int i, int& x, int& y, int& w, int& h) {
     if (i == REMOTE_NEXT) { w = s_remoteMovie && !s_showsPage ? SX(128) : SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
     if (i == REMOTE_MENU) { w = SX(36); h = SY(28); x = SX(6); y = SY(2); return; }
+    if (i == REMOTE_MODE) { w = SX(46); h = SY(28); x = SX(6) + SX(36) + SX(4); y = SY(2); return; }   // beside MENU: the main screen's MODE step
     if (i < ShowMem::S_N) {   // the SHOWS page: three rows of two
         const int rh = SY(54); w = (W - SX(24)) / 2; h = rh - SY(8); x = SX(8) + (i & 1) * (w + SX(8)); y = SY(52) + (i >> 1) * rh; return;
     }
@@ -625,7 +632,12 @@ void drawRemote(TFT_eSPI& t) {
     remoteKey(t, mx, my, mw, mh, rgb(38, 34, 92), false);
     {   const int fh = mh - 3, cx = mx + mw / 2, bw = SX(16), bh = SY(3) > 2 ? SY(3) : 2, gap = SY(5);
         for (int k = -1; k <= 1; k++) t.fillRect(cx - bw / 2, my + fh / 2 + k * gap - bh / 2, bw, bh, C_WHITE); }
-    const int tx = mx + mw + SX(8);
+    // MODE beside it: the step the bottom bar's MODE chip takes, from the remote.
+    int ox, oy, ow, oh; remoteCell(REMOTE_MODE, ox, oy, ow, oh);
+    remoteKey(t, ox, oy, ow, oh, rgb(38, 34, 92), false);
+    {   const char* ml = "MODE"; const uint8_t mc = sfFit(F_SHOUT, ml, ow - SX(6), 14);
+        sfNow(t, ox + (ow - sfW(ml, mc)) / 2, oy + (oh - 3 - sfCap(mc)) / 2, ml, C_WHITE, mc, 0, W); }
+    const int tx = ox + ow + SX(8);
     // the name steps down to the room before NEXT, then drops HTP on a narrow panel
     int qx, qy, qw, qh; remoteCell(REMOTE_NEXT, qx, qy, qw, qh);
     const char* title = s_showsPage ? "SHOWS" : "HTP REMOTE";
@@ -690,16 +702,17 @@ void drawRemote(TFT_eSPI& t) {
         int row[8]; const int n = remoteRow(row);
         for (int j = 0; j < n; j++) remoteRowKey(t, row[j]);
     }
-    const char* foot = "CLOSES BY ITSELF AFTER 15 SECONDS";
+    const bool packHint = s_packHintAt && (uint32_t)(millis() - s_packHintAt) < 6000u;
+    const char* foot = packHint ? "NO PACK ON THE CARD. GET IT AT SQUACHWATCH.COM" : "CLOSES BY ITSELF AFTER 15 SECONDS";
     {   // centred, but never over the hidden [sw] in the corner
         const int minX = SX(8) + sfW("[sw]", fc) + SX(6);
         uint8_t kc = fc; int fx = W / 2 - sfW(foot, kc) / 2;
         if (fx < minX) {
             kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9);
-            if (sfW(foot, kc) > W - minX - SX(4)) { foot = "CLOSES IN 15 SECONDS"; kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9); }
+            if (sfW(foot, kc) > W - minX - SX(4)) { foot = packHint ? "GET IT: SQUACHWATCH.COM" : "CLOSES IN 15 SECONDS"; kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9); }
             fx = W / 2 - sfW(foot, kc) / 2; if (fx < minX) fx = minX;
         }
-        sfNow(t, fx, H - sfCap(kc) - SY(4), foot, rgb(110, 104, 160), kc, 0, W);
+        sfNow(t, fx, H - sfCap(kc) - SY(4), foot, packHint ? C_YEL : rgb(110, 104, 160), kc, 0, W);
     }
     sfNow(t, SX(8), H - sfCap(fc) - SY(4), "[sw]", s_swOn ? rgb(150, 146, 190) : rgb(34, 30, 70), fc, 0, W);
 }
@@ -908,6 +921,7 @@ int remoteTap(int px, int py, uint32_t now) {
         else if (i == REMOTE_NEXT) return 2;
         else if (i == REMOTE_SHOWS) s_showsPage = true;
         else if (i == REMOTE_MENU) return 8;
+        else if (i == REMOTE_MODE) return 9;
         else if (i == ShowMem::S_N) ShowMem::setSound(!ShowMem::sound());
         else if (i == ShowMem::S_N + 1) {
             static const uint8_t M[4] = { 0, 30, 60, 90 }; uint8_t k = 0;
@@ -918,8 +932,8 @@ int remoteTap(int px, int py, uint32_t now) {
         else if (i == ShowMem::S_N + 2) { const uint8_t q = ShowMem::speed(); ShowMem::setSpeed(q >= 4 ? 1 : q + 1); }
         else if (i == REMOTE_TEXT) return 5;
         else if (i == REMOTE_MOVIE) return 3;
-        else if (i == REMOTE_FILMS) return s_remoteFilmN ? 6 : 0;   // none on the card: nothing to open
-        else if (i == REMOTE_GAMES) return s_remoteGameN ? 7 : 0;
+        else if (i == REMOTE_FILMS) { if (s_remoteFilmN) return 6; s_packHintAt = now ? now : 1; }   // none on the card: say where to get the pack
+        else if (i == REMOTE_GAMES) { if (s_remoteGameN) return 7; s_packHintAt = now ? now : 1; }
         else return 1;   // DONE
         return 0;
     }

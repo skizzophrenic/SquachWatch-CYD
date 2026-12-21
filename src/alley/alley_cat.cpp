@@ -16,14 +16,14 @@
 namespace {
 bool squachyFootprint(int& center, int& halfWidth, int& top, int& bottom) {
     if (!Squachy::lastFootprint(center, halfWidth, top, bottom)) return false;
-    center = AlleyBg::toLogical(center); halfWidth = AlleyBg::toLogical(halfWidth);
-    top = AlleyBg::toLogical(top); bottom = AlleyBg::toLogical(bottom);
+    center = AlleyBg::toLogicalX(center); halfWidth = AlleyBg::toLogicalX(halfWidth);
+    top = AlleyBg::toLogicalY(top); bottom = AlleyBg::toLogicalY(bottom);
     return true;
 }
 bool squachyAnchors(int& headX, int& headY, int& handX, int& handY) {
     if (!Squachy::companionAnchors(headX, headY, handX, handY)) return false;
-    headX = AlleyBg::toLogical(headX); headY = AlleyBg::toLogical(headY);
-    handX = AlleyBg::toLogical(handX); handY = AlleyBg::toLogical(handY);
+    headX = AlleyBg::toLogicalX(headX); headY = AlleyBg::toLogicalY(headY);
+    handX = AlleyBg::toLogicalX(handX); handY = AlleyBg::toLogicalY(handY);
     return true;
 }
 }  // namespace
@@ -1464,7 +1464,7 @@ void AlleyCat::drawSpeech(TFT_eSPI& t, uint32_t now) {
     t.setTextSize(1);
     const int w = t.textWidth(line_) + 10;
     const int h = Theme::bubbleTextH() + 6;
-    const int x = std::clamp(AlleyBg::toScreen(cat_.x) - w / 2, 2, t.width() - w - 2);
+    const int x = std::clamp(AlleyBg::toScreenX(cat_.x) - w / 2, 2, t.width() - w - 2);
     t.fillRoundRect(x, y, w, h, 3, Theme::BG);
     t.drawRoundRect(x, y, w, h, 3, Theme::VAPOR_PINK);
     t.setTextColor(Theme::WHITE, Theme::BG);
@@ -1482,7 +1482,7 @@ void AlleyCat::refreshAnchors(bool perchAllowed) {
 
 void AlleyCat::prepare(TFT_eSPI& t, uint32_t now, int ceiling, int floor, bool perchAllowed) {
     preparedBehind_ = false;
-    width_ = AlleyBg::toLogical(t.width());   // 320 on both screens she fits
+    width_ = AlleyBg::toLogicalX(t.width());   // 320 on both screens she fits
     ceiling_ = ceiling;
     const int floorDelta = floor - floor_;
     floor_ = floor;
@@ -1699,7 +1699,7 @@ void AlleyCat::draw(TFT_eSPI& t, uint32_t now, int ceiling, int floor, bool perc
 bool AlleyCat::touch(bool down, int x, int y, uint32_t now, Reaction& reaction) {
     if (down && !down_) {
         const bool squachyOccludes = !CompanionOptions::inStore && preparedBehind_ &&
-            CompanionOptions::squachyVisible() && Squachy::hitTest(AlleyBg::toScreen(x), AlleyBg::toScreen(y));
+            CompanionOptions::squachyVisible() && Squachy::hitTest(AlleyBg::toScreenX(x), AlleyBg::toScreenY(y));
         const bool hitCat = catHit_.contains(x, y) && !squachyOccludes;
         const bool hitBox = boxHit_.contains(x, y);
         contact_ = hitBox && (shelfBoxHit(x, y) || !hitCat || catBehindBox_ || y >= boxFoot() - boxSize_ * 3 / 4) ? Contact::Box
