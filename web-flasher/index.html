@@ -994,13 +994,13 @@
     <div class="identify-row" id="moviePackRow" hidden>
       <a class="identify-btn identify-link" id="moviePackSmall" href="#" target="_blank" rel="noopener">[ MOVIE PACK: CYD &amp; CLASSIC ESP32 ]</a>
       <a class="identify-btn identify-link" id="moviePackHd" href="#" target="_blank" rel="noopener">[ MOVIE PACK HD: S3 BOARDS ]</a>
-      <p class="tool-desc">SquachWatch Theater: five films, four games and the bumpers for NEWSROOM's movie night. Unzip it so the <strong>theater</strong> folder sits at the top of a FAT32 microSD card (a card reader, not the cable: it is 650 to 800 MB). Use the HD pack on the Freenove S3, T-Deck Plus, MeowKit and Wio Tracker L2 Pro; the regular pack on the Cheap Yellow Displays. Needs SquachWatch v1.56.0 or newer.</p>
+      <p class="tool-desc">SquachWatch Theater: five films, five games and the bumpers for NEWSROOM's movie night. Unzip it so the <strong>theater</strong> folder sits at the top of a FAT32 microSD card (a card reader, not the cable: it is 650 to 800 MB). Use the HD pack on the Freenove S3, T-Deck Plus, MeowKit, Wio Tracker L2 Pro and M5Stack Tab5; the regular pack on the Cheap Yellow Displays. Needs SquachWatch v1.56.0 or newer.</p>
     </div>
     <script>
     // The pack lives on a release, not on this site (too big for Pages, and release files cannot be fetched from a page).
     // Set THEATER_PACK_TAG to the release that carries the zips; blank keeps the row hidden.
     (function () {
-      var THEATER_PACK_TAG = '';
+      var THEATER_PACK_TAG = 'v1.55.2';   // the zips are on this release for now; move to v1.56.0 when it is out
       if (!THEATER_PACK_TAG) return;
       var base = 'https://github.com/skizzophrenic/SquachWatch-CYD/releases/download/' + THEATER_PACK_TAG + '/';
       document.getElementById('moviePackSmall').href = base + 'squachwatch_theater_pack.zip';
