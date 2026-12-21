@@ -87,6 +87,9 @@ Fail        finish()              { return Fail::CANCELLED; }
 void        abort()               {}
 
 bool updaterLayout() { return false; }   // no updater slot on Linux (v1.54.0)
+// No fresh install to confirm here, so the one-time MOVE + UPDATE prompt never
+// fires (as in sim/ota_sim.cpp). main.cpp calls it since 888a085.
+bool takeJustConfirmed() { return false; }
 
 }  // namespace OtaCore
 
