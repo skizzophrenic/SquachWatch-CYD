@@ -783,6 +783,10 @@
   @media (max-width:480px){.step .identify-row{grid-template-columns:1fr}}
   .wigle-panel{grid-column:1 / -1;display:grid;gap:8px;}
   .wigle-panel[hidden]{display:none}
+  .tools-for{margin:-4px 0 10px;font-family:'VT323', monospace;font-size:1rem;color:var(--vapor-blue);letter-spacing:.03em}
+  .identify-row[hidden],.pack-btns a[hidden]{display:none}
+  .help-box li{margin:0 0 8px;font-size:0.9rem;line-height:1.4}
+  .help-box li strong{color:var(--cyan)}
   .wigle-panel{border:1px solid rgba(0,255,245,0.3);border-radius:8px;padding:10px 12px;margin-top:4px}
   .wigle-panel label{display:grid;gap:2px;font-family:'VT323', monospace;font-size:1rem;color:var(--vapor-blue);letter-spacing:.03em}
   .wigle-panel input[type=text],.wigle-panel input[type=password]{font-family:'VT323', monospace;font-size:1rem;background:rgba(0,0,0,0.35);color:var(--cyan);border:1px solid rgba(0,255,245,0.4);border-radius:5px;padding:4px 8px;min-width:0}
@@ -967,6 +971,19 @@
       <li>Click Install and leave it be — don't unplug until it says done.</li>
     </ol>
     <p class="browser-note">Works in Chrome / Edge / Brave on a computer (not Firefox or Safari). No app to install — just the browser.</p>
+      <details class="advanced help-box" id="helpBox">
+        <summary>Didn't work?</summary>
+        <ul>
+          <li><strong>No port in the popup?</strong> Most boards use a CH340 USB chip: install its driver
+            (<a href="https://www.wch-ic.com/downloads/ch341ser_exe.html" target="_blank" rel="noopener">Windows</a> &middot;
+            <a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html" target="_blank" rel="noopener">macOS</a> &middot;
+            <a href="https://www.wch-ic.com/downloads/CH341SER_LINUX_ZIP.html" target="_blank" rel="noopener">Linux</a>;
+            most Macs and Linux machines have it already). Then try another cable: plenty only carry power.</li>
+          <li id="helpWhite"><strong>White or torn screen after?</strong> Open <em>Advanced: overclock</em> above, untick 80 MHz, flash again.</li>
+          <li><strong>Boot loop after an update?</strong> Flash the version before it: the <a href="#versionSelect">firmware version picker</a> is above the boards.</li>
+          <li><strong>Still stuck?</strong> Say what happened on <a href="https://github.com/skizzophrenic/SquachWatch-CYD/issues" target="_blank" rel="noopener">GitHub</a>, with the board name.</li>
+        </ul>
+      </details>
       <details class="advanced">
         <summary>Advanced: overclock</summary>
     <label class="overclock-row" id="overclockRow">
@@ -984,14 +1001,15 @@
 
     <section class="step" id="step3Sec" aria-labelledby="step3">
       <h3 class="step-title" id="step3"><span class="step-num">3</span> AFTER INSTALLING</h3>
-    <div class="identify-row">
+      <p class="tools-for" id="toolsFor"></p>
+    <div class="identify-row" id="clockRow">
       <button id="clockBtn" class="identify-btn">[ SET TIME &amp; ZONE ]</button>
       <p class="tool-desc">Sends this computer's clock and time zone to the board.</p>
       <div class="identify-result" id="clockResult"></div>
     </div>
-    <div class="identify-row">
+    <div class="identify-row" id="packRow">
       <button id="packBtn" class="identify-btn">[ ADD ART PACKS ]</button>
-      <p class="tool-desc">Puts the art packs (ALLEY CAT and friends) on the board's SD card over this cable. No card reader needed. 2.8in CYDs with a card in.</p>
+      <p class="tool-desc" id="packDesc">Puts the art packs (ALLEY CAT and friends) on the board over this cable. No card reader needed.</p>
       <div class="identify-result" id="packResult"></div>
     </div>
     <div class="identify-row" id="moviePackRow" hidden>
@@ -999,7 +1017,7 @@
         <a class="identify-btn identify-link" id="moviePackSmall" href="#" target="_blank" rel="noopener">[ MOVIE PACK ]</a>
         <a class="identify-btn identify-link" id="moviePackHd" href="#" target="_blank" rel="noopener">[ MOVIE PACK HD ]</a>
       </div>
-      <p class="tool-desc">Films and games for NEWSROOM's movie night. <strong>HD</strong> for S3 boards and the Tab5, the other for CYDs. Unzip onto a microSD card with a card reader. Needs v1.56.0+.</p>
+      <p class="tool-desc" id="moviePackDesc">Films and games for NEWSROOM's movie night, the size this board plays. Unzip onto a microSD card with a card reader. Needs v1.56.0+.</p>
     </div>
     <script>
     // The pack lives on a release, not on this site (too big for Pages, and release files cannot be fetched from a page).
@@ -1010,15 +1028,15 @@
       var base = 'https://github.com/skizzophrenic/SquachWatch-CYD/releases/download/' + THEATER_PACK_TAG + '/';
       document.getElementById('moviePackSmall').href = base + 'squachwatch_theater_pack.zip';
       document.getElementById('moviePackHd').href = base + 'squachwatch_theater_hd_pack.zip';
-      document.getElementById('moviePackRow').hidden = false;
+      document.getElementById('moviePackRow').dataset.ready = '1';
     })();
     </script>
-    <div class="identify-row">
+    <div class="identify-row" id="wigleRow">
       <button id="wigleBtn" class="identify-btn">[ DOWNLOAD WIGLE FILE ]</button>
-      <p class="tool-desc">T-Watch S3 Plus, T-Deck Plus or Wio Tracker with WARDRIVE on: saves the log kept in the board for WiGLE.</p>
+      <p class="tool-desc">With WARDRIVE on, this board keeps its log inside: this saves it as a file for WiGLE.</p>
       <div class="identify-result" id="wigleResult"></div>
     </div>
-    <div class="identify-row">
+    <div class="identify-row" id="wigleUpRow">
       <button id="wigleUpBtn" class="identify-btn">[ UPLOAD TO WIGLE ]</button>
       <p class="tool-desc">Sends wardrive files to your WiGLE account, or gives an S3 board your key so it uploads by itself.</p>
       <div class="wigle-panel" id="wiglePanel" hidden>
@@ -1110,11 +1128,7 @@
   <div class="about">
     <p>SquachWatch-CYD is an open-source surveillance detector for the ESP32 "Cheap Yellow Display" board.</p>
     <p><a href="./emulator/">Try it in your browser first</a> &middot; <a href="https://github.com/skizzophrenic/SquachWatch-CYD" target="_blank" rel="noopener">Source on GitHub</a> &middot; <a href="https://talkingsasquach.com" target="_blank" rel="noopener">talkingsasquach.com</a> &middot; <a href="https://ko-fi.com/squach" target="_blank" rel="noopener">Donate on Ko-fi</a></p>
-    <p class="driver-note">Board not showing up as a port? Most CYDs use a CH340 USB chip — grab the driver:
-      <a href="https://www.wch-ic.com/downloads/ch341ser_exe.html" target="_blank" rel="noopener">Windows</a> &middot;
-      <a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html" target="_blank" rel="noopener">macOS</a> &middot;
-      <a href="https://www.wch-ic.com/downloads/CH341SER_LINUX_ZIP.html" target="_blank" rel="noopener">Linux</a>
-      — most Mac/Linux/ChromeOS machines already have this built in, it's mainly a Windows thing.</p>
+    <p class="driver-note">Board not showing up as a port? Open <a href="#helpBox">Didn't work?</a> under the install button for the USB driver.</p>
   </div>
 </main>
 
@@ -2743,6 +2757,37 @@
   function groupOf(o) {
     return isLab(o) ? 'TEST BUILDS' : (o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : 'OTHER');
   }
+  // Pass 2 (2026-12-21): only the AFTER INSTALLING tools that fit the picked
+  // board. The lists mirror the firmware: which boards mount a card
+  // (sd_log.cpp), take a pack over the cable (alley_bg.h / pack_shelf.h),
+  // keep the wardrive log inside (wardrive.h WD_FLASH + the watch) and
+  // wardrive at all (CYD_GPS in platformio.ini). Keep them in step.
+  function fitTools(env, name, linux) {
+    var e = (env || '').replace(/-next$/, '');
+    var cydClassic = /^(cyd|cyd-std|cyd-ili9341|cyd-ili9341-fast|cyd-fast|cyd-e32r28t|cyd24-st7789|rlphantom|rlphantom-r|freenove32|cyd32c)$/.test(e);
+    var cydBig = /^(cyd35|cyd35-fast|cyd35c-fast|cyd40|cyd40-fast)$/.test(e);
+    var s3card = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|cardputer-adv)$/.test(e);
+    var c5 = /^(nm-cyd-c5|marauder-v8)$/.test(e);
+    var hd = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|tab5)$/.test(e);
+    var card = cydClassic || cydBig || s3card || c5 || e === 'tab5';
+    var pack = cydClassic || /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit)$/.test(e) || c5;
+    var shelf = !cydClassic && pack;
+    var wdInside = /^(twatch-s3|tdeck-plus|wio-tracker-l2-pro)$/.test(e);
+    var wardrive = wdInside || /^(cardputer-adv|freenove-s3-gps|freenove-s3-gps-40mhz|marauder-v8|zlx-esp32-2|ws-c5-35-gps)$/.test(e);
+    var any = !!e && !linux;
+    function show(id, on) { var el = document.getElementById(id); if (el) el.hidden = !on; }
+    show('clockRow', any);
+    show('packRow', any && pack);
+    var pd = document.getElementById('packDesc');
+    if (pd) pd.textContent = shelf ? 'Puts the art packs (ALLEY CAT and friends) into the board\'s spare flash over this cable. No card needed.'
+                                   : 'Puts the art packs (ALLEY CAT and friends) on the board\'s SD card over this cable. Card in, no card reader needed.';
+    var mp = document.getElementById('moviePackRow');
+    if (mp && mp.dataset.ready === '1') { mp.hidden = !(any && card); show('moviePackSmall', !hd); show('moviePackHd', hd); }
+    show('wigleRow', any && wdInside);
+    show('wigleUpRow', any && wardrive);
+    var tf = document.getElementById('toolsFor');
+    if (tf) tf.textContent = any ? ('The tools that fit the ' + name + '.') : '';
+  }
   function envOf(path) { var m = (path || '').match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/); return m ? m[1] : ''; }
   function norm(t) { return String(t || '').toLowerCase().replace(/[“”″"]/g, ''); }
   function compact(t) { return t.replace(/[\s\-_]/g, ''); }
@@ -3144,6 +3189,7 @@
       // (data-port), right above the button that asks.
       var stepName = document.getElementById('stepBoardName');
       if (stepName) stepName.textContent = nm || 'board';
+      fitTools(o ? envOf(o.value) : '', nm, !!(o && o.dataset.linux));
       picked.textContent = o ? ((o.dataset.linux ? 'Downloading for: ' : 'Installing for: ') + nm + (o.dataset.owner ? ' (community board, tested by ' + o.dataset.owner + ')' : '') +
                                 (o.dataset.port ? ' — ' + o.dataset.port : '')) : '';
     }
