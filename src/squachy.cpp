@@ -1613,6 +1613,7 @@ static void ensurePrefsLoaded() {
         if (!s_meatyUnlocked) { s_meatyUnlocked = true; s_petPrefs.putBool("meaty", true); }
         if (!s_mothmanUnlocked) { s_mothmanUnlocked = true; s_petPrefs.putBool("mothman", true); }
         if (!s_mothmanPowerOutfit) { s_mothmanPowerOutfit = true; s_petPrefs.putBool("mothWings", true); }
+        Settings::unlockAlley();   // ALLEY CAT too (a no-op once she is earned); she still needs her pack to come out
     }
     // Defaults ON once earned: somebody who just unlocked a pet wants to
     // see it, not to go and find a switch.
@@ -3294,6 +3295,7 @@ void unlockAllOutfits() {
     // found rather than offering a hunt for something already handed over.
     if (!s_mothmanUnlocked) { s_mothmanUnlocked = true; s_petPrefs.putBool("mothman", true); }
     if (!s_mothmanPowerOutfit) { s_mothmanPowerOutfit = true; s_petPrefs.putBool("mothWings", true); }
+    Settings::unlockAlley();   // "give me everything" includes ALLEY CAT; her own way of earning her still works
     // No popups for the cheat: it already has its own rainbow-and-confetti
     // tell below, and eleven modals in a row would bury it. Mark the lot as
     // seen so nothing queues now or on the next boot.
@@ -6441,7 +6443,11 @@ static void prisonStripes(TFT_eSPI& t, int cx2, int hy, float scale, uint16_t fu
     // against the fur colours' own 8-bit codes: through readPixel() this
     // loop was 7-9 ms a frame on the 3.2in (measured 2026-10-06).
 #if defined(ARDUINO_ARCH_ESP32)
+#if defined(TAB5)
+    const FastSprite* fs = nullptr;   // the Tab5 reads its fur through readPixel(), as it did before its frame was registered
+#else
     const FastSprite* fs = (g_frameSprite && (TFT_eSPI*)g_frameSprite == &t) ? g_frameSprite : nullptr;
+#endif
     const uint8_t cM8 = (uint8_t)t.color16to8(furMain), cL8 = (uint8_t)t.color16to8(furLight);
 #endif
     for (int y = yA; y < yB; y++) {

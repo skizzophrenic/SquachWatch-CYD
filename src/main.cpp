@@ -7186,8 +7186,8 @@ static void tab5RadioUpdatePrompt(bool forSensing = false) {
 #endif
 
 void setup() {
-#if defined(ARDUINO_ARCH_ESP32) && !defined(CROWPANEL7) && !defined(TAB5)
-    g_frameSprite = &frame;
+#if defined(ARDUINO_ARCH_ESP32) && !defined(CROWPANEL7) && (!defined(TAB5) || !defined(CROWPANEL_P4))
+    g_frameSprite = &frame;   // the Tab5 too, for ALLEY CAT's alley, which is drawn straight into this buffer
 #endif
 #if SQW_BOOT_POWEROFF
     // POWER OFF's wake: straight into a restart (see WAKERESTART_MAGIC).
