@@ -306,15 +306,15 @@ The first stop on **MODE**, straight from the main screen: the detection log as 
 
 ## Movies and games from an SD card?
 
-Yes, on any board with a microSD slot: that's **SquachWatch Theater**, part of NEWSROOM since v1.56.0. Download a movie pack (the flasher's ADD A MOVIE PACK button under your board, or the zips on the release page), unzip it so the `theater` folder sits at the top of a FAT32 card, put the card in and restart. Tap the show for the remote: **MOVIES** and **GAMES** list what's on the card, **SWT3K** is the show's own movie night and needs no card.
+Yes, on boards with NEWSROOM and a microSD slot: that's **SquachWatch Theater**, part of NEWSROOM since v1.56.0. Download a movie pack (the flasher's MOVIE PACK button under your board, or the zips on the [v1.55.2 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v1.55.2)), unzip it so the `theater` folder sits at the top of a FAT32 card, put the card in and restart. Tap the show for the remote: **MOVIES** and **GAMES** list what's on the card, **SWT3K** is the show's own movie night and needs no card.
 
 **Which pack?** The regular pack is for the classic ESP32 boards (the CYDs and friends); the HD pack is for the S3 boards (Freenove S3, T-Deck Plus, MeowKit, Wio Tracker) and the Tab5. The flasher only shows the one your board plays. The S3 boards can play the regular pack too, it just looks softer.
 
-**What's in it?** Five short public-domain films with captions and the back row heckling all the way through, five games where you pick what happens next (THE THING IN THE PINES is the long one: a campfire horror with nine endings), and bumpers for between the shows. You don't need all of it; delete what you don't want, and keep each film's files together (`.sqr`, `.cap`, `.txt`, and `.sqg` for a game).
+**What's in it?** Five short films with the back row heckling all the way through (Tears of Steel is (CC) Blender Foundation, mango.blender.org), five games where you pick what happens next (THE THING IN THE PINES is the long one: a campfire horror with nine endings), and bumpers for between the shows. You don't need all of it; delete what you don't want, and keep each film's files together (`.sqr`, `.cap`, `.txt`, and `.sqg` for a game).
 
-**It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). Check the folder is `theater` at the top of the card, not inside another folder. On the classic 2.8" CYD the card only mounts on the new layout (MOVE + UPDATE from Settings, one time).
+**It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). Check the folder is `theater` at the top of the card, not inside another folder. No NEWSROOM at all on a classic CYD? It's still on the old layout: run MOVE + UPDATE from Settings, one time.
 
-**Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel and a story into a game. The emulator can't play them (they need a card), so test on the board.
+**Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel and a story into a game. The web emulator has no card, so test on the board. **Stuck in a game?** Tap **TV** on the strip at the bottom for the remote, then NEWSROOM.
 
 ## Is this legal?
 

@@ -477,16 +477,19 @@ MODE moves you on to TERMINAL MODE.
   that has followed you through two stops interrupts, and the movie picks up
   after.
 - **SquachWatch Theater.** Boards with a microSD slot play real films and
-  games from the card: unzip a movie pack onto it (the flasher's ADD A MOVIE
-  PACK button, or the zips on the release page) and the remote grows
-  **MOVIES** and **GAMES**. Five public-domain shorts with captions and the
-  back row talking through every one (A Trip to the Moon, A Is for Atom,
-  Design for Dreaming, Destination Earth, Tears of Steel), five
+  games from the card: unzip a movie pack onto it (the flasher's MOVIE PACK
+  button, or the zips on the
+  [v1.55.2 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v1.55.2))
+  and the remote grows **MOVIES** and **GAMES**. Five films with the back row
+  talking through every one (A Trip to the Moon, A Is for Atom,
+  Design for Dreaming, Destination Earth, and Tears of Steel,
+  (CC) Blender Foundation, mango.blender.org), five
   pick-what-happens games (HACK THE PLANET, SQUACHY ON THE MOON, MARS NEEDS
   A SASQUATCH, BLURRY, and THE THING IN THE PINES, a campfire horror with
   nine endings and things to find), and bumpers between the shows. NOW
   SHOWING lists what the card holds; a game puts its choices in big buttons
-  under the picture, and a hold on the picture skips. The regular pack is
+  under the picture, and **TV** on the strip opens the remote if you want
+  out. The regular pack is
   for the classic ESP32 boards, the HD pack for the S3 boards and the Tab5;
   the flasher offers the one your board plays. Films keep playing with the
   detector running, and a catch still gets its ticker line.
@@ -518,7 +521,7 @@ MODE moves you on to TERMINAL MODE.
 | Do this | What happens |
 |---|---|
 | Tap an empty spot | The remote: **NEXT** skips, **SWT3K** goes to the show's own movie night, **MOVIES** and **GAMES** list the card (NOW SHOWING), **SHOWS** sets each segment on, favourite or off, plus sound (speaker boards), a sleep timer and **SPEED** (1/2X to 2X). It closes itself after 15 seconds |
-| **MODE** and the **☰** key on the remote | MODE steps to TERMINAL MODE (then the desk, then Squachy); ☰ opens the main menu, and BACK returns to the show |
+| **MODE** and the **☰** key on the remote | MODE steps to TERMINAL MODE (then the desk, then Squachy); ☰ opens Settings, and BACK returns to the show |
 | Tap the faint **[sw]** in the remote's bottom-left corner | [sw] squachwatch now, or back to the news if it's on |
 | Tap during WE INTERRUPT | Back to the show straight away |
 | Tap **IN RANGE** on the strip | Opens the LOG; BACK comes back to the show |

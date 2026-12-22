@@ -43,7 +43,7 @@ CLIPS = {
     # reel code's path buffers are 128 bytes).
     "theater": [
         ("signal", 120, 50, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "1"}, 1500, "THE REMOTE GREW MOVIES AND GAMES. FROM A CARD."),
-        ("signal", 120, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "2"}, 1300, "NOW SHOWING: FIVE REAL FILMS, CAPTIONED AND HECKLED..."),
+        ("signal", 120, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "2"}, 1300, "NOW SHOWING: FIVE REAL FILMS, FULLY HECKLED..."),
         ("signal", 120, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "3"}, 1300, "...AND FIVE GAMES WHERE YOU PICK WHAT HAPPENS."),
         ("signal", 2400, 240, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_FILM": "tears_of_steel"}, 700, "TEARS OF STEEL. THE BACK ROW HAS NOTES."),
         ("signal", 260, 330, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_FILM": "the_thing_in_the_pines", "SQUACHSIM_PICKS": "0"}, 1200, "THE THING IN THE PINES: A CAMPFIRE STORY. NINE ENDINGS."),
