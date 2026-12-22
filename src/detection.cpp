@@ -1,7 +1,9 @@
 // SquachWatch-CYD — DetectionEngine implementation
 #include "detection.h"
 #include "trail.h"
+#if defined(ESP_PLATFORM)
 #include "rom/ets_sys.h"
+#endif
 // How many received WiFi packets the driver may hold at once, each up to
 // 1.7 KB of heap. A build flag, to measure one limit against another.
 #ifndef SQW_WIFI_RX_DYN
@@ -15,11 +17,13 @@
 // Who asked for memory that was not there. From the ROM's printf: a caller
 // that cannot take no for an answer panics straight after this.
 static volatile uint32_t s_allocFails = 0;
+#if defined(ESP_PLATFORM)
 static void onAllocFail(size_t size, uint32_t caps, const char* fn) {
     if (++s_allocFails > 20) return;
     ets_printf("[heap] NO ROOM for %u bytes (caps %x) in %s, task %s, free %u\n", (unsigned)size, (unsigned)caps, fn ? fn : "?",
                pcTaskGetName(nullptr), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 }
+#endif
 
 #include "places.h"
 #include "gnss.h"
@@ -1126,7 +1130,9 @@ bool DetectionEngine::init() {
     static const bool SLIM_WIFI = true;    // A/B on the bench: 45 frames/40 s slim, 20/45 s stock
 #endif
     BOOT_STAGE(4);
+#if defined(ESP_PLATFORM)
     heap_caps_register_failed_alloc_callback(onAllocFail);
+#endif
     Serial.println("[boot] starting WiFi");
     serialFlush();
     Serial.printf("[boot] heap before WiFi: %lu free, %lu largest\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));

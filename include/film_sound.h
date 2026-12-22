@@ -12,9 +12,9 @@
 // ahead in PSRAM; sound.cpp's task takes the samples from there.
 #pragma once
 #include <stdint.h>
-#include "sound.h"
+#include <sound.h>   // not "sound.h": the Cardputer Zero has its own, first on its path
 
-#if SQW_SPEAKER && defined(BOARD_HAS_PSRAM) && !defined(ZLX_ESP32_2) && !defined(CARDPUTER_ADV)
+#if SQW_SPEAKER && defined(BOARD_HAS_PSRAM) && !defined(ZLX_ESP32_2)
 #define SQW_FILM_SOUND 1
 #else
 #define SQW_FILM_SOUND 0
