@@ -20,7 +20,7 @@
 #include <stdint.h>
 
 // SQUACHSIM: the browser emulator's builds have no speaker to drive.
-#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(ZLX_ESP32_2)) && !defined(SQUACHSIM)
+#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(WAVESHARE_C5) || defined(ZLX_ESP32_2)) && !defined(SQUACHSIM)
 #define SQW_SPEAKER 1
 #else
 #define SQW_SPEAKER 0
@@ -63,6 +63,8 @@ namespace Sound {
         SHOW_JINGLE,      // ALL: a commercial's jingle
         SHOW_SIREN,       // ALL: two-tone sirens under BREAKING NEWS
         SHOW_OUTRO,       // ALL: the band plays the show out
+        DRONE,            // WAVESHARE C5: a noise swoosh, a Remote ID drone
+        OINK,             // WAVESHARE C5: a raspy grunt, an Axon body camera
         COUNT
     };
 

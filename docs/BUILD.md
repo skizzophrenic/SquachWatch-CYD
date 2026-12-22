@@ -92,7 +92,8 @@ web flasher offers:
 The rest are not on the flasher: `freenove-s3-40` is the Freenove
 ESP32-S3 4.0" (FNK0104S), run on one board so far; `meowkit` is the retail
 MeowKit-S3 (see [MEOWKIT](MEOWKIT.md)); `waveshare-c5-28` is the
-Waveshare ESP32-C5-Touch-LCD-2.8 (see [WAVESHARE-C5-28](WAVESHARE-C5-28.md));
+Waveshare ESP32-C5-Touch-LCD-2.8, and `waveshare-c5-28-gps` adds a wired GPS
+module with WiGLE wardriving (see [WAVESHARE-C5-28](WAVESHARE-C5-28.md));
 `cyd-gps`, `cyd-ili9341-gps` and `freenove-s3-35-gps` are
 the GPS builds for a module you wire on (see [PINOUT](PINOUT.md));
 `rlphantom-r-alt` is for the RL Phantom batch that shows a noise band,

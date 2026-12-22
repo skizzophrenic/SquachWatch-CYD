@@ -141,6 +141,8 @@
       "files": ["include/rlphantom_user_setup.h"] },
     { "env": "waveshare-c5-28",   "chip": "esp32c5", "tool": "pioarduino",  "flash": "16MB", "status": "compile",
       "files": ["include/waveshare_c5_28_user_setup.h", "*/waveshare_c5_board.*", "boards/waveshare-c5-28.json"] },
+    { "env": "waveshare-c5-28-gps", "chip": "esp32c5", "tool": "pioarduino",  "flash": "16MB", "status": "compile", "optional": true, "stage": "lab",
+      "files": ["include/waveshare_c5_28_user_setup.h", "*/waveshare_c5_board.*", "boards/waveshare-c5-28.json"] },
     { "env": "ws-c5-35",          "chip": "esp32c5", "tool": "pioarduino",  "flash": "16MB", "status": "compile",
       "files": ["include/wsc5_user_setup.h", "*/ws_c5_*", "boards/ws-c5-35.json"] }
   ]
