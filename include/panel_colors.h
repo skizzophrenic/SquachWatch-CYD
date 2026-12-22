@@ -18,7 +18,7 @@
 // relative to it. File-scope (not local to setup()) so the Settings >
 // INVERT row handler in loop() can use the same XOR instead of
 // clobbering this baseline with an absolute call.
-#if defined(WAVESHARE_C5)
+#if defined(WAVESHARE_C5) || defined(M5TOUGH)
 // Waveshare's own ST7789 init sends INVON (0x21). UNCONFIRMED by eye until
 // the board is looked at; INVERT in Settings flips it if wrong.
 constexpr bool PANEL_NEEDS_INVERSION = true;
@@ -107,7 +107,11 @@ constexpr uint8_t MADCTL_BGR = 0x08;
 // ILI9341 and ST7796's tables happen to be identical; ST7789's is its
 // own.
 inline uint8_t madctlRotationBits(uint8_t rotation) {
-#if defined(ST7789_DRIVER)
+#if defined(M5STACK) || defined(M5TOUGH)
+    constexpr uint8_t BITS[4] = {
+        MADCTL_MY | MADCTL_MV, 0, MADCTL_MX | MADCTL_MV, MADCTL_MX | MADCTL_MY
+    };
+#elif defined(ST7789_DRIVER)
     constexpr uint8_t BITS[4] = {
         0, MADCTL_MX | MADCTL_MV, MADCTL_MX | MADCTL_MY, MADCTL_MV | MADCTL_MY
     };

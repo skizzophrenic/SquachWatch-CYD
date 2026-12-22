@@ -7316,16 +7316,18 @@ void setup() {
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
-#elif defined(M5TOUGH)
-    // Nothing: LDO3 on the power chip lights the panel (M5Tough::backlight).
+
 
 #if defined(WIO_TRACKER_L2_PRO)
     // Panel power and backlight are on I2C. WioL2::begin() sequences both.
-#elif defined(SQW_S3)
+    #elif defined(M5TOUGH)
+    // Nothing: LDO3 on the power chip lights the panel (M5Tough::backlight).
+    #elif defined(SQW_S3)
     // GPIO27 and GPIO32 are the S3's PSRAM lines: touching either hangs the
     // chip until the watchdog reboots it. Both S3 boards' backlight is GPIO45.
     pinMode(BL_PIN_S3, OUTPUT); digitalWrite(BL_PIN_S3, HIGH);
-#elif defined(CROWPANEL7)
+
+    #elif defined(CROWPANEL7)
     // Nothing at all. This board's backlight is not a GPIO -- it is an I2C
     // command to the helper MCU, sent once Wire is up. GPIO27/32 are the same
     // OPI PSRAM lines the watch avoids, and every other candidate here is an
@@ -7677,7 +7679,7 @@ void setup() {
         const uintptr_t a = (uintptr_t)frame.buf();
         Serial.printf("[tough] PSRAM %s (%u bytes); frame buffer %s; heap %u free, largest block %u\n",
                       psramFound() ? "found" : "NOT found", (unsigned)ESP.getPsramSize(),
-                      !frameOk ? "FAILED" : (a >= 0x3F800000u && a < 0x3FC00000u) ? "IN PSRAM" : "internal",
+                      !a ? "FAILED" : (a >= 0x3F800000u && a < 0x3FC00000u) ? "IN PSRAM" : "internal",
                       (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     }
 #endif

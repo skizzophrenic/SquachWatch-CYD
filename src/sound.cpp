@@ -43,7 +43,7 @@
 #include "meowkit_board.h"
 #endif
 #if defined(M5TOUGH)
-#include "m5tough_board.h" f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
+#include "m5tough_board.h" 
 #endif
 
 namespace Sound {
@@ -101,7 +101,7 @@ static const int PIN_AMP = -1;
 // ref: BCLK 23, LRCK 10, DOUT 25. (Mic/DIN 24 is unused: TX/DAC only.)
 static const int PIN_MCK = -1, PIN_BCK = 23, PIN_WS = 10, PIN_DOUT = 25;
 static const int PIN_AMP = -1;
-=======
+
 #elif defined(M5TOUGH)
 // The M5Stack Tough: an NS4168 class-D amp straight on I2S, no codec and no
 // master clock (M5GFX's board setup: BCLK 12, LRCK 0, DATA 2). Its enable is
@@ -111,7 +111,7 @@ static const int PIN_AMP = -1;
 static const int PIN_MCK = -1, PIN_BCK = 12, PIN_WS = 0, PIN_DOUT = 2;
 static const int PIN_AMP = -1;
 #define SOUND_NO_CODEC 1
->>>>>>> f9a8b9a (M5Stack Tough port, rebased on v1.50.0)
+
 #else
 static const int PIN_MCK = 4,  PIN_BCK = 5,  PIN_WS = 7,  PIN_DOUT = 8;
 static const int PIN_AMP = 1;
