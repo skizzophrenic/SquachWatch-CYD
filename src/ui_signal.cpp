@@ -38,6 +38,9 @@
 namespace {
 
 // ---- colours (the broadcast's own, not the palette's) ----------------------
+// One copy of a sum the show does thousands of times, called rather than pasted
+// in at every use: SX() and SY() alone are used about 5,000 times.
+#define SHARED __attribute__((noinline, pure))
 constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); }
 constexpr uint16_t C_INK    = rgb(6, 6, 26);
 constexpr uint16_t C_PANEL  = rgb(20, 18, 42);
@@ -71,9 +74,9 @@ constexpr Pal PAL_CLEAR = { rgb(10, 58, 30),  rgb(15, 79, 42) };   // and green 
 uint32_t s_rng = 0x9E3779B9u;
 inline uint32_t rnd() { s_rng ^= s_rng << 13; s_rng ^= s_rng >> 17; s_rng ^= s_rng << 5; return s_rng; }
 inline uint32_t hash32(uint32_t x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
-inline float unit(uint32_t x) { return (hash32(x) & 0xFFFF) / 65536.0f; }
+SHARED float unit(uint32_t x) { return (hash32(x) & 0xFFFF) / 65536.0f; }
 // Motion: how far through [a, b) t is, and two curves.
-inline float prog(uint32_t t, uint32_t a, uint32_t b) { return t <= a ? 0.0f : t >= b ? 1.0f : (float)(t - a) / (float)(b - a); }
+SHARED float prog(uint32_t t, uint32_t a, uint32_t b) { return t <= a ? 0.0f : t >= b ? 1.0f : (float)(t - a) / (float)(b - a); }
 inline float out3(float x) { const float y = 1.0f - x; return 1.0f - y * y * y; }
 inline float ease(float x) { return x < 0.5f ? 2 * x * x : 1 - (-2 * x + 2) * (-2 * x + 2) / 2; }
 uint16_t mix565(uint16_t a, uint16_t b, float k) {
@@ -696,8 +699,8 @@ int STRIP_H = 26;    // the newsreel strip's height
 int NAME_H = 20, ROLE_H = 13;   // the lower third's two tiers
 int LOW_Y   = 61;    // the lower third's top, measured from the bottom
 int ANCHOR_FEET = 65;
-inline int SX(int v) { return v * W / 320; }
-inline int SY(int v) { return v * H / 240; }
+SHARED int SX(int v) { return v * W / 320; }
+SHARED int SY(int v) { return v * H / 240; }
 // ---- the tape --------------------------------------------------------------
 // The look is a VHS recording of a broadcast: no snow, but scanlines, colour
 // that slips off its edges, the wobble and the ragged bottom rows a tape has,
@@ -824,7 +827,7 @@ template <class F> inline void sfRuns(const ShowFonts::Size& z, const ShowFonts:
         if (v < 15) on = !on;
     }
 }
-inline int sfCap(uint8_t code) { return sfSz(code).cap; }
+SHARED int sfCap(uint8_t code) { return sfSz(code).cap; }
 int sfCapOf(uint8_t code) { return sfCap(code); }
 inline int sfLine(uint8_t code) { return sfSz(code).lineH; }
 // The face at the cap height closest to `cap` (in 2.8in pixels, scaled for this panel), never bigger.

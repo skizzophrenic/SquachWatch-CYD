@@ -46,7 +46,7 @@ static_assert(sizeof(AD_STYLE) / sizeof(AD_STYLE[0]) == ADS_N, "one style a comm
 
 // ---- the light ----
 // k < 0 toward black, k > 0 toward white.
-inline uint16_t tone(uint16_t c, float k) { return k < 0 ? mix565(c, C_BLACK, -k) : mix565(c, C_WHITE, k); }
+SHARED uint16_t tone(uint16_t c, float k) { return k < 0 ? mix565(c, C_BLACK, -k) : mix565(c, C_WHITE, k); }
 // Across a round thing, n from -1 (left edge) to 1 (right edge): how lit, in hard steps.
 inline float litAcross(float n) {
     const float d = sqrtf(fmaxf(0.0f, 1.0f - n * n));
