@@ -11,7 +11,6 @@
 #include "regulars.h"
 #include "ignore_list.h"
 #include <Arduino.h>
-#include <ctype.h>
 #include <string.h>
 
 static int g_scroll = 0;
@@ -152,170 +151,6 @@ void uiLogScroll(int delta) {
     if (g_scroll < 0) g_scroll = 0;
 }
 
-// RING (tag_ring.h): on a tracker's panel, on the boards built with it, a
-// full-width row of its own between IGNORE/MORE INFO and CANCEL. The panel
-// grows by that row; nothing else moves.
-static bool s_ringRow = false;
-static bool s_ringing = false;
-static int  s_rgX, s_rgY, s_rgW, s_rgH;
-void uiLogSetConfirmRing(bool show) { s_ringRow = show; }
-void uiLogSetRinging(bool on)       { s_ringing = on; }
-
-// Confirm panel geometry/drawing/hit-test. A 2x2 grid (WATCH/HUNT on
-// top, INFO/CANCEL below) rather than the single row of three
-// ui_rawscan.cpp's identical-minus-INFO panel uses (see that module's
-// own comment for why it doesn't get a fourth button) -- a single row
-// of four got too cramped on the narrowest 240px rotation once CANCEL
-// had to share the row with three other labels.
-static void confirmRects(int screenW, int screenH,
-                          int& px, int& py, int& pw, int& ph,
-                          int& wX, int& wY, int& wW, int& wH,
-                          int& huX, int& huY, int& huW, int& huH,
-                          int& infX, int& infY, int& infW, int& infH,
-                          int& igX, int& igY, int& igW, int& igH,
-                          int& cnX, int& cnY, int& cnW, int& cnH) {
-    pw = screenW - 40;
-    if (pw > 240) pw = 240;
-    if (Theme::compact()) {
-        // 135 rows: no question line, the name in the built-in face, and
-        // shorter buttons closer together. Same five, same places.
-        pw = screenW - 16;
-        const int margin = 6, gap = 4, btnH = 20;
-        ph = 104 + (s_ringRow ? btnH + gap : 0);
-        px = (screenW - pw) / 2;
-        py = (screenH - ph) / 2;
-        const int btnW = (pw - 2 * margin - gap) / 2;
-        cnY = py + ph - btnH - margin; cnH = btnH; cnX = px + margin; cnW = pw - 2 * margin;
-        s_rgX = cnX; s_rgW = cnW; s_rgH = btnH; s_rgY = cnY - gap - btnH;
-        igY = infY = (s_ringRow ? s_rgY : cnY) - gap - btnH; igH = infH = btnH;
-        igX = px + margin; igW = btnW; infX = igX + btnW + gap; infW = btnW;
-        wY = huY = igY - gap - btnH; wH = huH = btnH;
-        wX = px + margin; wW = btnW; huX = wX + btnW + gap; huW = btnW;
-        return;
-    }
-    // Was 132 for a 2x2 grid. IGNORE makes it three rows: WATCH/HUNT,
-    // IGNORE/MORE INFO, then CANCEL alone across the bottom. CANCEL gets
-    // the full width because it is the one button you hit by reflex and
-    // the one that must never be mistaken for its neighbour.
-    const int margin = 10, gap = 8, btnH = 24;
-    ph = 164 + (s_ringRow ? btnH + gap : 0);
-    px = (screenW - pw) / 2;
-    py = (screenH - ph) / 2;
-    int btnW = (pw - 2 * margin - gap) / 2;
-
-    cnY = py + ph - btnH - margin;
-    cnH = btnH;
-    cnX = px + margin;
-    cnW = pw - 2 * margin;
-    s_rgX = cnX; s_rgW = cnW; s_rgH = btnH; s_rgY = cnY - gap - btnH;
-
-    igY = infY = (s_ringRow ? s_rgY : cnY) - gap - btnH;
-    igH = infH = btnH;
-    igX  = px + margin;       igW  = btnW;
-    infX = igX + btnW + gap;  infW = btnW;
-
-    wY = huY = igY - gap - btnH;
-    wH = huH = btnH;
-    wX  = px + margin;      wW  = btnW;
-    huX = wX + btnW + gap;  huW = btnW;
-}
-
-LogConfirmTap uiLogHitConfirm(int x, int y, int screenW, int screenH) {
-    int px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH, infX, infY, infW, infH,
-        igX, igY, igW, igH, cnX, cnY, cnW, cnH;
-    confirmRects(screenW, screenH, px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH,
-                 infX, infY, infW, infH, igX, igY, igW, igH, cnX, cnY, cnW, cnH);
-    if (x >= wX && x <= wX + wW && y >= wY && y <= wY + wH) return LogConfirmTap::WATCH;
-    if (x >= huX && x <= huX + huW && y >= huY && y <= huY + huH) return LogConfirmTap::HUNT;
-    if (x >= igX && x <= igX + igW && y >= igY && y <= igY + igH) return LogConfirmTap::IGNORE;
-    if (x >= infX && x <= infX + infW && y >= infY && y <= infY + infH) return LogConfirmTap::INFO;
-    if (x >= cnX && x <= cnX + cnW && y >= cnY && y <= cnY + cnH) return LogConfirmTap::CANCEL;
-    if (s_ringRow && x >= s_rgX && x <= s_rgX + s_rgW && y >= s_rgY && y <= s_rgY + s_rgH) return LogConfirmTap::RING;
-    return LogConfirmTap::NONE;
-}
-
-static bool    s_whereHas = false;
-static int32_t s_whereLat = 0, s_whereLon = 0;
-void uiLogSetConfirmWhere(bool has, int32_t lat7, int32_t lon7) {
-    s_whereHas = has; s_whereLat = lat7; s_whereLon = lon7;
-}
-
-// "SEEN AT 41.43910,-123.69580" (Bluff Creek, where the 1967 film was shot):
-// five decimals is about a metre, more than any fix this board is given can
-// claim.
-static void whereText(char* out, size_t n) {
-    const long la = (long)s_whereLat, lo = (long)s_whereLon;
-    snprintf(out, n, "SEEN AT %s%ld.%05ld,%s%ld.%05ld",
-             la < 0 ? "-" : "", labs(la) / 10000000L, (labs(la) % 10000000L) / 100L,
-             lo < 0 ? "-" : "", labs(lo) / 10000000L, (labs(lo) % 10000000L) / 100L);
-}
-
-static void drawConfirmPanel(TFT_eSPI& t, int w, int h, const char* label, bool watched, bool hunted, bool ignored) {
-    int px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH, infX, infY, infW, infH,
-        igX, igY, igW, igH, cnX, cnY, cnW, cnH;
-    confirmRects(w, h, px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH,
-                 infX, infY, infW, infH, igX, igY, igW, igH, cnX, cnY, cnW, cnH);
-    t.fillRoundRect(px, py, pw, ph, 6, Theme::BG);
-    t.drawRoundRect(px, py, pw, ph, 6, Theme::PURPLE);
-
-    if (Theme::compact()) {
-        t.setTextWrap(false);
-        t.setTextSize(2);
-        char nm[24];
-        snprintf(nm, sizeof nm, "%s", label);
-        while (nm[0] && t.textWidth(nm) > pw - 12) nm[strlen(nm) - 1] = '\0';
-        t.setTextColor(Theme::RED, Theme::BG);
-        t.setCursor(px + (pw - t.textWidth(nm)) / 2, py + 6);
-        t.print(nm);
-        Theme::drawButton(t, wX, wY, wW, wH, watched ? "UNWATCH" : "WATCH", watched, 1);
-        Theme::drawButton(t, huX, huY, huW, huH, hunted ? "STOP HUNT" : "HUNT", hunted, 1);
-        Theme::drawButton(t, igX, igY, igW, igH, ignored ? "UN-IGNORE" : "IGNORE", ignored, 1);
-        Theme::drawButton(t, infX, infY, infW, infH, "MORE INFO", false, 1);
-        if (s_ringRow) Theme::drawButton(t, s_rgX, s_rgY, s_rgW, s_rgH, s_ringing ? "RINGING..." : "RING IT", s_ringing, 1);
-        Theme::drawButton(t, cnX, cnY, cnW, cnH, "CANCEL", false, 1);
-        return;
-    }
-
-    t.setTextWrap(false);
-    t.setTextSize(1);
-    t.setTextColor(Theme::CYAN, Theme::BG);
-    char where[40];
-    if (s_whereHas) whereText(where, sizeof where);
-    const char* q = s_whereHas ? where : "TRACK THIS TARGET?";
-    int qw = t.textWidth(q);
-    t.setCursor(px + (pw - qw) / 2, py + 8);
-    t.print(q);
-
-    // The Bangers glyph table is uppercase-only (it was built for
-    // hardcoded shout-caps strings like "RING"/"FLOCK") -- lowercase
-    // letters have no glyph and silently vanish (bangersFind() returns
-    // null, drawBangersPass() skips it), which is why a real device
-    // label like "Apple" rendered as just "A". Upper-case a local copy
-    // before measuring/drawing rather than touching the caller's label.
-    char upperLabel[32];
-    uint8_t li = 0;
-    for (; label[li] && li < sizeof(upperLabel) - 1; li++) upperLabel[li] = toupper((unsigned char)label[li]);
-    upperLabel[li] = 0;
-
-    int lw = Theme::bangersTextWidth(upperLabel, Theme::BangersSize::MD);
-    int maxLw = pw - 16;
-    if (lw > maxLw) lw = maxLw; // clipped, not shrunk -- real labels fit comfortably as-is
-    Theme::drawBangersText(t, px + (pw - lw) / 2, py + 26, upperLabel, Theme::RED, Theme::BangersSize::MD);
-
-    // See ui_rawscan.cpp's copy of this panel: toggling, so the label names
-    // the next tap rather than the thing already done.
-    Theme::drawButton(t, wX, wY, wW, wH, watched ? "UNWATCH" : "WATCH", watched);
-    // Toggles like WATCH beside it -- see that button's comment.
-    Theme::drawButton(t, huX, huY, huW, huH, hunted ? "STOP HUNT" : "HUNT", hunted);
-    // Toggles too (issue #18): the only way to tell a device was ignored used
-    // to be tapping IGNORE again and reading which toast came back.
-    Theme::drawButton(t, igX, igY, igW, igH, ignored ? "UN-IGNORE" : "IGNORE", ignored);
-    Theme::drawButton(t, infX, infY, infW, infH, "MORE INFO", false);
-    // RING: asks the tracker to beep (tag_ring.h). Held down while it does.
-    if (s_ringRow) Theme::drawButton(t, s_rgX, s_rgY, s_rgW, s_rgH, s_ringing ? "RINGING..." : "RING IT", s_ringing);
-    Theme::drawButton(t, cnX, cnY, cnW, cnH, "CANCEL", false);
-}
-
 // Row geometry, shared by uiLogTick() (drawing) and uiLogRowAt() (hit
 // testing) so the two can never drift apart -- same reasoning as
 // ui_rawscan.cpp's rowLayout(): rowH depends on live font metrics, not
@@ -354,10 +189,7 @@ int uiLogRowAt(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
     return g_scroll + (y - bodyTop) / rowH;
 }
 
-void uiLogTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int scrollOffset,
-               bool confirmPending, const char* confirmLabel,
-               bool infoPending, const char* infoTypeName, const char* infoText,
-               bool confirmWatched, bool confirmHunted, bool confirmIgnored) {
+void uiLogTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     int w = t.width();
     int h = t.height();
 
@@ -427,8 +259,6 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         t.print(sub);
 
         Theme::drawButtonBar(t, ButtonId::LOG, Theme::ButtonBarMode::LOG);
-        if (infoPending)        Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
-        else if (confirmPending) drawConfirmPanel(t, w, h, confirmLabel, confirmWatched, confirmHunted, confirmIgnored);
         return;
     }
 
@@ -639,7 +469,4 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
 
     // Bottom soft buttons
     Theme::drawButtonBar(t, ButtonId::LOG, Theme::ButtonBarMode::LOG);
-
-    if (infoPending)        Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
-    else if (confirmPending) drawConfirmPanel(t, w, h, confirmLabel, confirmWatched, confirmHunted, confirmIgnored);
 }

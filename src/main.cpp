@@ -1183,7 +1183,6 @@ static bool sampleTouchRaw(int16_t& a, int16_t& b) {
 
 // Read by the small boards' cursor stops below; defined here, ahead of them. See their use in
 // the LOG and ALERT screens for what they mean.
-static bool s_confirmPending = false;   // the WATCH/HUNT panel is up
 static uint32_t s_logClearArmedAt = 0;  // LOG's CLR tapped once; a second tap clears
 // Settings opened one of its own screens and the user has not been home
 // since: coming back to Settings resumes the page and scroll they left.
@@ -1883,10 +1882,6 @@ static int stickListId(int x, int y) {
             return r == SecurityRow::NONE ? -1 : (int)r;
         }
         case AppState::LOG: {
-            if (s_confirmPending) {
-                const LogConfirmTap c = uiLogHitConfirm(x, y, w, h);
-                return c == LogConfirmTap::NONE ? -1 : 2000 + (int)c;
-            }
             const int r = uiLogRowAt(*canvas, x, y, w, h);
             return (r >= 0 && r < (int)uiLogRowCount(engine)) ? r : -1;
         }
@@ -2076,7 +2071,7 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
     s_stickHasRows = false;
     s_stickRectOn = false;
     auto add = [&](int x, int y, uint8_t kind = 0) { if (n < cap) out[n++] = { (int16_t)x, (int16_t)y, kind }; };
-    if (s_infoPending && (state == AppState::LOG || state == AppState::ALERT)) {
+    if (s_infoPending && state == AppState::ALERT) {
         // The info card's own buttons when it is the one up; the old
         // panel's single MORE / GOT IT otherwise (the primer).
         int bx, by;
@@ -2248,8 +2243,7 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
                 if (a == an) { if (an == 12) continue; acc[an++] = { id, 0, 0, 0 }; }
                 acc[a].sx += x; acc[a].sy += y; acc[a].c++;
             }
-        // LOG's and RAWSCAN's rows open their WATCH/HUNT panel on a long press.
-        const bool logRows = (state == AppState::LOG || state == AppState::RAWSCAN) && !s_confirmPending;
+        const bool logRows = state == AppState::LOG || state == AppState::RAWSCAN;
         StickCand cand[12];
         uint8_t cn = 0;
         for (uint8_t a = 0; a < an; a++) {
@@ -2275,8 +2269,7 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
             if (cand[i].group == 0) s_stickHasRows = true;
             add(cand[i].x, cand[i].y, logRows ? 3 : 0);
         }
-        const bool panel = (state == AppState::SETTINGS && uiSettingsConfirmRow() != SettingsRow::NONE) ||
-                           ((state == AppState::LOG || state == AppState::RAWSCAN) && s_confirmPending);
+        const bool panel = (state == AppState::SETTINGS && uiSettingsConfirmRow() != SettingsRow::NONE);
         // No scroll arrows: stepping past the last row scrolls the list
         // (see stickListStep), so the rows are all the cursor needs.
         if (!panel) s_stickRowsN = n;
@@ -2849,7 +2842,7 @@ static int stickRegionId(int x, int y) {
     // HUNT is not one: its BACK and STOP are a centred pair of their own.
     const bool barScreen = state == AppState::CLEAR || state == AppState::LOG ||
                            state == AppState::DIAGNOSTICS;
-    if (barScreen && !(state == AppState::LOG && s_confirmPending)) {
+    if (barScreen) {
         const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
         for (int b = 0; b < 3; b++)
             if (x >= bar.x[b] && x < bar.x[b] + bar.w[b] && y >= bar.y && y < bar.y + bar.h) return 9100 + b;
@@ -3678,13 +3671,7 @@ static void clearSharedFrameBuffer() {
 }
 #endif
 
-// Long-press-to-watch/hunt confirmation -- see the LOG and RAWSCAN
-// cases in loop(). Owned here rather than in ui_log.cpp/ui_rawscan.cpp
-// so main.cpp can decide what WATCH/HUNT actually do (call
-// DetectionEngine::watchBle/watchWifi/huntBle/huntWifi) without those
-// modules needing to know about DetectionEngine's tracking API at all,
-// just how to draw/hit-test the panel they're given. Shared by both
-// screens since only one can ever be showing at a time.
+// The device the MORE INFO page is about.
 static uint8_t s_confirmMac[6];
 // Which DEVICE the MORE INFO page is about, not just which type: the label
 // and name off the log entry, which is what device_info.cpp matches on. The
@@ -3693,24 +3680,8 @@ static char s_confirmVendor[16] = "";
 static char s_confirmName[sizeof(Detection::name)]     = "";
 static char s_alertVendor[16]   = "";
 static char s_alertName[sizeof(Detection::name)]       = "";
-static char    s_confirmLabel[24];
-// True when s_confirmLabel is a device/network self-name (mask in Privacy
-// Mode). False when it is a type/vendor fallback - privacy.h leaves makers
-// and types untouched (#92: RING was shown as RIN*** -> "RIN").
-static bool    s_confirmLabelIsName = false;
-// PRIVACY MODE's view of the two strings the confirm panel and MORE INFO
-// draw. The real ones stay in s_confirmLabel / s_confirmName: they are what
-// WATCH and HUNT hand the engine.
-static const char* privLabel(const char* in) { static char b[40]; return Privacy::name(in, b, sizeof b); }
+// PRIVACY MODE's view of a name. The real one stays in s_confirmName.
 static const char* privName(const char* in)  { static char b[40]; return Privacy::name(in, b, sizeof b); }
-static const char* confirmLabelOnScreen() {
-    return s_confirmLabelIsName ? privLabel(s_confirmLabel) : s_confirmLabel;
-}
-// LOG's long-press sets this per-row (BLE vs WiFi isn't implied by a
-// "current mode" the way it is for RAWSCAN, which already knows that
-// from s_rawScanIsBle) -- RAWSCAN's own WATCH/HUNT branches don't
-// touch this, only LOG's do.
-static bool    s_confirmIsBle = true;
 static bool s_alertLastFree = false;
 static bool s_alertSpam     = false;   // this alert is a spam flood's one announcement
 #if defined(CROWPANEL7)
@@ -3879,28 +3850,15 @@ static bool    s_alertIsBle = true;
 // and never touches this.
 static DetectionType s_confirmType = DetectionType::UNKNOWN;
 
-// The MORE INFO explanation panel -- opened by LOG's confirm panel or
-// ALERT's own MORE INFO button (mutually exclusive with LOG's confirm
-// panel and with everything else on whichever screen is showing it,
-// since only one state is ever active). s_infoShowingPrimer tracks
+// The MORE INFO explanation panel, opened by ALERT's button.
+// s_infoShowingPrimer tracks
 // which of the (at most) two pages is up: the one-time RSSI/confidence
 // primer first if it's never been shown (see Settings::infoPrimerShown()),
 // then s_confirmType's own explanation either way.
 static bool          s_infoShowingPrimer = false;
-// Same "ignore the touch that opened this" gate s_confirmArmed uses,
-// applied to the info panel's own GOT IT button.
+// The touch that opened the panel is ignored until it lets go: the panel
+// comes up under a finger still down, and would close itself at once.
 static bool          s_infoArmed         = false;
-// True once the touch that triggered the long-press has actually been
-// released. The confirm panel appears mid-hold (finger still down at
-// whatever row/result was long-pressed), and without this gate the
-// panel's own tap handling -- which only checks "is a touch down past
-// the debounce window", not "did a NEW touch just start" -- could fire
-// immediately using that still-held position, landing on whichever
-// button happens to sit under it. Reset to false every time a fresh
-// long-press opens the panel; only tap handling that runs after this
-// flips true is ever allowed to register a WATCH/HUNT/CANCEL tap.
-static bool    s_confirmArmed = false;
-
 // Every way into touch calibration goes through here: first boot, the
 // title-bar long-press, and Settings > CALIBRATE TOUCH. Callers decide where
 // to go afterwards, which is the only thing that ever differed between them.
@@ -4335,7 +4293,7 @@ static bool stickBackPoint(StickPt& at) {
     const int w = tft.width(), h = tft.height();
     auto put = [&](int x, int y) { at = { (int16_t)x, (int16_t)y, 0 }; return true; };
 #define sweep(fn) stickSweep(fn, at)
-    if (s_infoPending && (state == AppState::LOG || state == AppState::ALERT)) {
+    if (s_infoPending && state == AppState::ALERT) {
         int bx, by;
         if (InfoCard::fresh(millis()) && InfoCard::buttonCenter(0, bx, by)) return put(bx, by);   // the card's BACK
         return put(w / 2, h - 17);   // GOT IT
@@ -4347,10 +4305,6 @@ static bool stickBackPoint(StickPt& at) {
             // Home has nowhere to go back to: ESC opens the menu instead.
             if (!s_fob) return put(13, 11);
 #endif
-            return false;
-        case AppState::LOG:
-            if (s_confirmPending)
-                return sweep([&](int x, int y) { return uiLogHitConfirm(x, y, w, h) == LogConfirmTap::CANCEL; });
             return false;
         case AppState::SETTINGS:
             if (uiSettingsConfirmRow() != SettingsRow::NONE)
@@ -4835,7 +4789,7 @@ static void openCardFromLog(const Detection& d) {
 // The MORE INFO card (info_card.h) for the device INFO is about: its lines,
 // its colours, and what this board has seen of it. Fed every frame the page
 // is up; the panel draws it while it is fresh.
-static void feedInfoCard(const char* body, uint32_t now, bool fromAlert) {
+static void feedInfoCard(const char* body, uint32_t now) {
     InfoCard::Card c{};
     const char* nm = privName(s_confirmName);
     const DetectionInfo::CardLines L = DetectionInfo::cardLines(s_confirmType, s_confirmVendor, nm);
@@ -4846,7 +4800,7 @@ static void feedInfoCard(const char* body, uint32_t now, bool fromAlert) {
     c.type  = s_confirmType;
     // The alert's own confidence when INFO came from one (a SCAN device is
     // in no log row); the log row's below wins when there is one.
-    const Confidence cf = fromAlert ? lastAlertConf : Confidence::MED_CONF;
+    const Confidence cf = lastAlertConf;
     c.conf  = cf == Confidence::HIGH_CONF ? 2 : cf == Confidence::MED_CONF ? 1 : 0;
     for (uint8_t i = 0; i < engine.logCount(); i++) {
         const Detection* d = engine.logAt(i);
@@ -4891,7 +4845,6 @@ static void enterLog() {
     state = AppState::LOG;
     transitionStart = millis();
     s_logClearArmedAt = 0;          // a SURE? left armed elsewhere must not clear on one tap
-    s_confirmPending = false;
     s_infoPending    = false;
     uiLogInit(*canvas);
 }
@@ -4901,7 +4854,6 @@ static void enterLog() {
 static void backToRawScan() {
     state = AppState::RAWSCAN;
     transitionStart = millis();
-    s_confirmPending = false;
     uiRawScanResume(*canvas);
 }
 
@@ -4909,7 +4861,6 @@ static void enterRawScan(bool isBle) {
     state = AppState::RAWSCAN;
     transitionStart = millis();
     s_rawScanIsBle = isBle;
-    s_confirmPending = false;
     if (isBle) engine.startRawBleScan();
     else       engine.startRawWifiScan();
     uiRawScanInit(*canvas, isBle);
@@ -10782,7 +10733,6 @@ void loop() {
         const TagRing::Result r = TagRing::poll(engine);
         if (r != TagRing::Result::NONE) {
             uiAlertSetRinging(false);
-            uiLogSetRinging(false);
             Theme::showToast(TagRing::title(r), TagRing::detail(r),
                              r == TagRing::Result::RANG ? Theme::GREEN : Theme::AMBER);
         }
@@ -11836,7 +11786,7 @@ void loop() {
             // confidence in general, not any one detection type.
             const char* alertInfoTypeName = s_infoShowingPrimer ? nullptr
                                           : DetectionInfo::titleFor(s_confirmType, s_confirmVendor, privName(s_confirmName));
-            if (s_infoPending && !s_infoShowingPrimer) feedInfoCard(alertInfoText, now, true);
+            if (s_infoPending && !s_infoShowingPrimer) feedInfoCard(alertInfoText, now);
 #if defined(CYD35)
             if (frameBufferOk) {
                 // Same two-pass half-height `frame` trick CLEAR/BOOT
@@ -12155,133 +12105,12 @@ void loop() {
             break;
         }
         case AppState::LOG: {
-            const char* infoText = s_infoShowingPrimer
-                                  ? DetectionInfo::rssiConfidencePrimer()
-                                  : DetectionInfo::explainFor(s_confirmType, s_confirmVendor, privName(s_confirmName), engine, s_confirmMac);
-
-            // No heading during the primer page -- it's about RSSI/
-            // confidence in general, not any one detection type.
-            const char* infoTypeName = s_infoShowingPrimer ? nullptr
-                                     : DetectionInfo::titleFor(s_confirmType, s_confirmVendor, privName(s_confirmName));
-            if (s_infoPending && !s_infoShowingPrimer) feedInfoCard(infoText, now, false);
             // Nothing on LOG moves by the call -- the note about
             // drawActiveBackground in ui_log.cpp is a comment, not a call.
             drawTwoBand([&](TFT_eSPI& t, bool) {
-                uiLogTick(t, now, engine, 0, s_confirmPending, confirmLabelOnScreen(),
-                          s_infoPending, infoTypeName, infoText,
-                          engine.isWatched(s_confirmMac, s_confirmIsBle),
-                          engine.isHunted(s_confirmMac, s_confirmIsBle),
-                          IgnoreList::contains(s_confirmMac));
+                uiLogTick(t, now, engine);
                 Theme::drawToast(t, now);
             });
-
-            // Same "ignore the touch that opened this until it releases"
-            // gate s_confirmArmed uses on the confirm panel, applied to
-            // the info panel's own GOT IT button -- it appears mid-hold
-            // on the exact same MORE INFO tap that opened it, so without
-            // this the still-held finger could instantly dismiss it.
-            if (s_infoPending) {
-                if (!s_infoArmed) {
-                    if (!tp.valid) s_infoArmed = true;
-                } else if (tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
-                           Theme::infoPanelHitDismiss(tp.x, tp.y, tft.width(), tft.height())) {
-                    lastTouch = now;
-                    if (s_infoShowingPrimer) {
-                        // First page done -- move straight to this
-                        // target's own explanation rather than closing,
-                        // and only mark the primer seen once its page
-                        // has actually been read past.
-                        Settings::markInfoPrimerShown();
-                        s_infoShowingPrimer = false;
-                        s_infoArmed = false;
-                    } else {
-                        s_infoPending = false;
-                    }
-                }
-                break;
-            }
-
-            // The confirm panel is modal: while it's up, a tap only
-            // ever means WATCH, HUNT, INFO, or CANCEL on it, nothing
-            // else on this screen (the button bar, another long-press,
-            // scrolling) is reachable underneath it -- same pattern
-            // RAWSCAN's identical (minus INFO) panel uses.
-            if (s_confirmPending) {
-                if (!s_confirmArmed) {
-                    // Still the same touch that opened the panel --
-                    // ignore it until it's released (see s_confirmArmed's
-                    // comment) so it can't register as an instant tap.
-                    if (!tp.valid) s_confirmArmed = true;
-                } else if (tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                    LogConfirmTap ctap = uiLogHitConfirm(tp.x, tp.y, tft.width(), tft.height());
-                    if (ctap == LogConfirmTap::WATCH) {
-                        lastTouch = now;
-                        s_confirmPending = false;
-                        // Toggling like IGNORE beside it -- the only way to
-                        // end a watch that isn't a reboot or the wipe.
-                        if (engine.isWatched(s_confirmMac, s_confirmIsBle)) {
-                            engine.clearWatch();
-                            Theme::showToast("UNWATCHED", nullptr, Theme::CYAN);
-                        } else if (s_confirmIsBle) {
-                            engine.watchBle(s_confirmMac, s_confirmLabel);
-                        } else {
-                            engine.watchWifi(s_confirmMac, s_confirmLabel);
-                        }
-                    } else if (ctap == LogConfirmTap::IGNORE) {
-                        lastTouch = now;
-                        s_confirmPending = false;
-                        // Toggling, so the toast has to say which way it went --
-                        // "IGNORED" after un-ignoring would be worse than no
-                        // feedback at all.
-                        const bool wasOn = IgnoreList::contains(s_confirmMac);
-                        if (wasOn) IgnoreList::remove(s_confirmMac);
-                        else       IgnoreList::add(s_confirmMac, s_confirmType);
-                        Theme::showToast(wasOn ? "UN-IGNORED" : "IGNORED",
-                                         detectionTypeName(s_confirmType),
-                                         Theme::colorFor(s_confirmType));
-                    } else if (ctap == LogConfirmTap::HUNT) {
-                        lastTouch = now;
-                        s_confirmPending = false;
-                        // Toggles, same as WATCH above it. Stopping a hunt
-                        // stays here: HUNT MODE is somewhere to GO, and there
-                        // is nowhere to go once the target is gone.
-                        if (engine.isHunted(s_confirmMac, s_confirmIsBle)) {
-                            engine.clearHunt();
-                            Theme::showToast("HUNT STOPPED", nullptr, Theme::CYAN);
-                        } else {
-                            if (s_confirmIsBle) engine.huntBle(s_confirmMac, s_confirmLabel);
-                            else                engine.huntWifi(s_confirmMac, s_confirmLabel);
-                            enterHunt();
-                        }
-                    } else if (ctap == LogConfirmTap::INFO) {
-                        lastTouch = now;
-                        s_confirmPending = false;
-                        s_infoShowingPrimer = !Settings::infoPrimerShown();
-                        s_infoPending = true;
-                        s_infoArmed   = false;
-                    } else if (ctap == LogConfirmTap::CANCEL) {
-                        lastTouch = now;
-                        s_confirmPending = false;
-#if SQW_RING
-                    } else if (ctap == LogConfirmTap::RING) {
-                        // The panel closes; the answer comes as a toast over
-                        // the LOG when the tracker has been asked (loop()).
-                        lastTouch = now;
-                        s_confirmPending = false;
-                        if (TagRing::busy()) {
-                            Theme::showToast("RINGING...", "Still asking it", Theme::AMBER);
-                        } else if (TagRing::start(engine, s_confirmMac)) {
-                            uiLogSetRinging(true);
-                            Theme::showToast("RINGING...", "Asking it to beep", Theme::AMBER);
-                            Serial.println("[ring] from the LOG");
-                        } else {
-                            Theme::showToast("CAN'T RING", "Bluetooth is busy", Theme::RED);
-                        }
-#endif
-                    }
-                }
-                break;
-            }
 
             // Tap commits on release, not on press, and only if the
             // touch never moved past the scroll threshold -- firing on

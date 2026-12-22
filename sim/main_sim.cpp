@@ -828,12 +828,11 @@ int main(int argc, char** argv) {
         if      (screen == "clear")    { Theme::setRedGlyph(!Squachy::th3Unlocked()); uiClearEmoteTick(t); uiClearTick(frame, t, engine, true, false);
                                          if (headsUp || simToast || getenv("SQUACHSIM_POWEROFF")) Theme::drawToast(frame, t); }
         else if (screen == "log") {
-            const bool info = (infoType >= 0);
-            const DetectionType it = info ? (DetectionType)infoType : DetectionType::UNKNOWN;
-            uiLogTick(frame, t, engine, 0, false, "", info,
-                      info ? detectionTypeName(it) : nullptr,
-                      info ? DetectionInfo::explainLive(it, engine) : "",
-                      false, false, false);   // no confirm panel in the sim: nothing watched, nothing hunted
+            uiLogTick(frame, t, engine);
+            // --info on this screen: the MORE INFO panel by itself, for the clips.
+            if (infoType >= 0)
+                Theme::drawInfoPanel(frame, frame.width(), frame.height(), t, detectionTypeName((DetectionType)infoType),
+                                     DetectionInfo::explainLive((DetectionType)infoType, engine));
         }
         else if (screen == "alert")    {
             // SQUACHSIM_SNOOZE=1: SNOOZE tapped, its four time chips up.
