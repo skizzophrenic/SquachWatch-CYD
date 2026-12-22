@@ -71,7 +71,7 @@ AD_TABLE Ad ADS[] = {
     { O_TANOOKI, VP::HANDS_UP, "TANOOKI LEAF DELIVERY", "FLY. TURN TO STONE. REPEAT. IT'S A LIVING.", "STATUE MODE IS PERMANENT IN SOME AREAS.", Settings::Background::SNOWFALL, PAL_GOLD,
       F_LOCAL, "KENJI", "MY PACKAGE CAME. IT WAS A STATUE.", "*STATUE MODE PERMANENT.|*WE'RE SORRY.", "WE FLY!|WE TURN TO STONE!|0 LEAVES LEFT", "555-LEAF" },
     { O_PARKA, VP::NONE, "PARKA OUTLET", "40% OFF. ALSO THE TEMPERATURE.", "NO RETURNS. YOU'LL NEED IT.", Settings::Background::SNOWFALL, PAL_CAM,
-      F_LOCAL, "FRANK", "I BOUGHT ONE. I LIVE IN IT NOW.", "*IT'S WARM IN THERE.|*SEND SNACKS.", "40% OFF!|ALSO THE TEMPERATURE!|0 DEGREES LEFT", "555-BRRR" },
+      F_LOCAL, "FRANK", "I BOUGHT ONE. I LIVE IN IT NOW.", "*IT'S WARM IN THERE.|*SEND SNACKS.", "40% OFF!|SO IS THE HEAT!|0 DEGREES LEFT", "555-BRRR" },
     { O_SHADOW, VP::NONE, "FREELANCE POLICE SUPPLY", "CRIME SOLVED. MOSTLY. WE ATE THE EVIDENCE.", "A DOG AND A RABBIT THING ARE NOT LIABLE.", Settings::Background::SPECTRUM, PAL_CAM,
       F_LOCAL, "LOU", "THEY SOLVED MY CASE. THEN THEY ATE IT.", "*CASE NOT SOLVED.|*CASE EATEN.", "CRIME SOLVED!|MOSTLY!|0 CLUES LEFT", "555-COPS" },
     { O_VOID, VP::HANDS_UP, "TENTACLE HOME SECURITY", "TAKES ON THE WORLD. STARTS WITH YOUR PORCH.", "TENTACLE MAY TAKE OVER THE WORLD.", Settings::Background::AQUARIUM, PAL_PURP,
@@ -113,6 +113,37 @@ const AdPet AD_PET[] = {
     { P_TOASTER, "I'D PLUG IT IN*" },                       // rock bottom diamonds
 };
 static_assert(sizeof(AD_PET) / sizeof(AD_PET[0]) == sizeof(ADS) / sizeof(ADS[0]), "one spokespet per ad");
+// What each ad says that no other ad does. The infomercials: what the MORE is
+// after BUT WAIT, what the counter counts, the last shout, and who is standing
+// by. The spots: the burst on the family shot, and the line under it. The local
+// ads: the home-made lettering (two lines), the address, and how to find it.
+struct AdOwn { const char* more; const char* count; const char* last; const char* sub; };
+const AdOwn AD_OWN[] = {
+    { "IT'S ALSO A BOWL!", "IDEAS KEPT IN", "WRAP IT UP!", "WE ALREADY KNOW YOUR NUMBER" },   // TINFOIL HAT CO.
+    { "YOU'RE A FROG!", "CUSTOMERS, NOW FROGS", "RIBBIT NOW!", "OPERATORS ARE MOSTLY FROGS" },   // YZZERD'S SCHOOL OF MAGIC
+    { "MORE TEETH!", "TEETH FOUND", "SHAMBLE IN!", "OPERATORS ARE HUNGRY" },   // SHAMBLER DENTAL
+    { "NO AIR!", "BUYERS WHO FLOATED OFF", "LIFT OFF!", "OPERATORS ARE HOLDING THEIR BREATH" },   // MOONBASE TIMESHARES
+    { "A SMALLER LADDER!", "PEOPLE STILL UP THERE", "CLIMB NOW!", "THE OPERATOR CAN'T GET DOWN" },   // TALL BRO LADDER CO.
+    { "IT'S IN YOUR BED!", "YEARS TO VACUUM", "SPARKLE NOW!", "OPERATORS ARE STILL SHINY" },   // GLITTER DEFENSE SYSTEMS
+    { "AWOOOOO!", "NEIGHBORS WHO MOVED", "HOWL NOW!", "OPERATORS ARE HOWLING" },   // HOWLING ACADEMY
+    { "HE BROUGHT FRIENDS!", "MOTHS PER LAMP", "LOOK UP!", "HE ANSWERS THE PHONE HIMSELF" },   // MOTH HOOD PORCH LIGHTS
+    { "", "", "ZOOM!", "NOW IN THREE SPEEDS. ALL TOO FAST." },   // BLUE BLUR ENERGY
+    { "", "", "GUILTY!", "THREE SCENTS. FIVE TO TEN YEARS." },   // STRIPES: THE FRAGRANCE
+    { "", "", "BOO!", "THREE LENSES. NONE OF THEM HELP." },   // VOID OPTICAL
+    { "", "", "GULP!", "TAKE ONE. DON'T ASK WHICH." },   // NO SPOON PHARMACY
+    { "", "", "WINGS!", "THREE FLAVORS. THEY'RE ALL WINGS." },   // RED WINGS DELIVERY
+    { "", "", "VROOM!", "THREE PAINT JOBS. ZERO BRAKES." },   // CHROMEWING CHOPPERS
+    { "", "", "BOOM!", "THREE SIZES. ALL OF THEM OVER." },   // SCOUTER WORLD
+    { "NOW COVERING", "100 FATHOM WAY", "LEGS!", "PARK ABOVE. SWIM DOWN." },   // SHARK SUIT INSURANCE
+    { "ASK ABOUT OUR", "THE GREEN PIPE", "TURTLES!", "NOT THAT ONE. THE OTHER ONE." },   // BRO BROS PLUMBING
+    { "WE LEAVE AT", "DOCK 3, PROBABLY", "NOON-ISH!", "LOOK FOR THE SMOKE SIGNAL" },   // CAPTAIN'S CRUISES
+    { "YOUR PACKAGE IS", "THE BIG TREE", "A STATUE!", "DON'T KNOCK. HE'S STONE." },   // TANOOKI LEAF DELIVERY
+    { "BUY ONE, GET", "40 BELOW STREET", "FROSTBITE!", "FOLLOW THE PENGUIN" },   // PARKA OUTLET
+    { "EVIDENCE:", "THE CAR ON THE LAWN", "DELICIOUS!", "KNOCK FIRST. WE'RE JUMPY." },   // FREELANCE POLICE SUPPLY
+    { "NOW WITH", "UNDER YOUR PORCH", "NINE ARMS!", "WE'RE ALREADY HERE" },   // TENTACLE HOME SECURITY
+    { "IT DOES NOTHING!", "FORKLIFTS SOLD", "LIFT NOW!", "OPERATORS CAN'T LIFT IT" },   // ROCK BOTTOM DIAMONDS
+};
+static_assert(sizeof(AD_OWN) / sizeof(AD_OWN[0]) == sizeof(ADS) / sizeof(ADS[0]), "every ad needs its own words");
 // How long each scene of a commercial runs. `orig` is where each scene ended
 // when the ads were written (and what the drawing code still counts in);
 // `ms` is how long it is shown for now. The scenes were a second and a half

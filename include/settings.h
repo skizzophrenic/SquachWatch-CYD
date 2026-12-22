@@ -567,6 +567,9 @@ namespace Settings {
     const char* lightColorName();
     uint8_t     lightBrightness();       // 1..7, caps everything
     void        cycleLightBrightness();
+    // The console's LIGHT <color>: on, solid, that color, full brightness.
+    // False if there is no such color.
+    bool        lightShow(const char* name);
 
     // REMOTE UPDATE: whether a squad update nudge over SquachMesh may start
     // an update on this board. OFF by default -- a board in a pocket that

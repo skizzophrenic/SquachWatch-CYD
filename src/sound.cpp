@@ -39,6 +39,7 @@
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "clock.h"
+#include "film_sound.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
 #endif
@@ -715,8 +716,8 @@ static void playNow(Id id) {
     i2s_stop(PORT);
 }
 #else
-static void playNow(Id id) {
-    const Sound& snd = SOUNDS[(int)id];
+// The whole sound, at full level (free() it). nullptr: no memory for it.
+static float* renderSound(const Sound& snd, int& total) {
     // Lay the parts out in time, the way the Lab did.
     const uint8_t parts = snd.n < 8 ? snd.n : 8;
     int start[8], t = 0, last = 0;
@@ -726,9 +727,9 @@ static void playNow(Id id) {
         last = start[i];
         if (start[i] + st.ms + st.gap > t) t = start[i] + st.ms + st.gap;
     }
-    const int total = (t + snd.echoMs * 6 + 30) * (int)RATE / 1000;
+    total = (t + snd.echoMs * 6 + 30) * (int)RATE / 1000;
     float* mix = (float*)bigAlloc((size_t)total * sizeof(float));
-    if (!mix) { Serial.println("[sound] no memory for the sound"); return; }
+    if (!mix) { Serial.println("[sound] no memory for the sound"); return nullptr; }
     memset(mix, 0, (size_t)total * sizeof(float));
 
     uint32_t lcg = 0x5EED1234u;
@@ -759,6 +760,16 @@ static void playNow(Id id) {
         }
     }
 
+    return mix;
+}
+// A soft limiter: untouched under 0.7, then rounding off toward 1.
+static inline float soft(float v) { const float a = fabsf(v); return a < 0.7f ? v : copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), v); }
+static void playNow(Id id) {
+    const Sound& snd = SOUNDS[(int)id];
+    int total = 0;
+    float* mix = renderSound(snd, total);
+    if (!mix) return;
+
     // The percent squared: the ear hears loudness on a curve, and squaring
     // the slider gives the bottom half of it real steps instead of a jump.
     const float pct = (float)Settings::soundVolume() / 100.0f;
@@ -772,10 +783,7 @@ static void playNow(Id id) {
     for (int at = 0; at < total; ) {
         const int n = (total - at) < CHUNK ? (total - at) : CHUNK;
         for (int i = 0; i < n; i++, at++) {
-            // A soft limiter: untouched under 0.7, then rounding off toward 1.
-            const float v = mix[at] * g, a = fabsf(v);
-            const float o = a < 0.7f ? v : copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), v);
-            const int16_t s = (int16_t)(o * vol);
+            const int16_t s = (int16_t)(soft(mix[at] * g) * vol);
             buf[i * 2] = s; buf[i * 2 + 1] = s;
         }
         writeFrames(buf, n);
@@ -789,6 +797,47 @@ static void playNow(Id id) {
     i2s_stop(PORT);
 }
 
+#if SQW_FILM_SOUND
+// A film's soundtrack, for as long as the film asks for it. The board's own
+// sounds play over it, and it steps back for them.
+static void playFilm() {
+    int16_t buf[CHUNK * 2], film[CHUNK];
+    float* fx = nullptr; int fxN = 0, fxAt = 0; float fxG = 1.0f, level = 0.0f;
+    i2s_start(PORT);
+    silence(buf, 24);
+    amp(true);
+    silence(buf, 16);
+    FilmSound::started();
+    while (FilmSound::wanted()) {
+        const int got = FilmSound::pull(film, CHUNK);
+        if (got < CHUNK) memset(film + got, 0, (size_t)(CHUNK - got) * sizeof(int16_t));
+        uint8_t id;
+        if (!fx && xQueueReceive(s_q, &id, 0) == pdTRUE && id < (uint8_t)Id::COUNT) {
+            const Sound& snd = SOUNDS[id];
+            fx = renderSound(snd, fxN); fxAt = 0; fxG = snd.gain > 0 ? snd.gain : 1.0f;
+        }
+        const float pct = (float)Settings::soundVolume() / 100.0f, vol = pct * pct * 32000.0f;
+        const float to = fx ? 0.3f : 1.0f;
+        for (int i = 0; i < CHUNK; i++) {
+            level += (to - level) * 0.002f;                 // about 30 ms to step back, or up
+            float v = film[i] / 32768.0f * level;
+            if (fx) { v += fx[fxAt] * fxG; if (++fxAt >= fxN) { free(fx); fx = nullptr; } }
+            const int16_t s = (int16_t)(soft(v) * vol);
+            buf[i * 2] = s; buf[i * 2 + 1] = s;
+        }
+        writeFrames(buf, CHUNK);
+        FilmSound::wrote(got);
+    }
+    free(fx);
+    silence(buf, 16);
+    amp(false);
+    silence(buf, 24);
+    i2s_zero_dma_buffer(PORT);
+    i2s_stop(PORT);
+    FilmSound::stopped();
+}
+#endif
+
 #endif
 
 static void soundTask(void*) {
@@ -796,6 +845,9 @@ static void soundTask(void*) {
     for (;;) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
         if (id < (uint8_t)Id::COUNT) playNow((Id)id);
+#if SQW_FILM_SOUND
+        if (FilmSound::wanted()) playFilm();                // woken for it (0xFF), or a sound got in first
+#endif
     }
 }
 
@@ -882,6 +934,11 @@ void quiet() {
 bool present() { return s_ok; }
 
 void ampLow(bool activeLow) { s_ampLow = activeLow; amp(false); }
+
+#if SQW_FILM_SOUND
+bool showMay() { return s_ok && Settings::soundMode() == 2 && !s_hush && !Clock::night(); }
+void filmWake() { if (s_ok) { const uint8_t b = 0xFF; xQueueSend(s_q, &b, 0); } }
+#endif
 
 }  // namespace Sound
 #endif  // defined(ZLX_ESP32_2)

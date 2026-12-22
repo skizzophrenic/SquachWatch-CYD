@@ -297,7 +297,7 @@ static uint8_t s_banter = 2;   // NORMAL: what every board did before the row ex
 // second, next to THEME, which is where it belongs on the screen.
 static const char* const LIGHT_COLOR_NAMES[] = { "THEME", "RED", "ORANGE", "YELLOW", "GREEN",
                                                  "CYAN", "BLUE", "PURPLE", "PINK", "WHITE",
-                                                 "BACKGROUND" };
+                                                 "BACKGROUND", "BLACKLIGHT" };
 static const uint8_t LIGHT_COLOR_N = sizeof(LIGHT_COLOR_NAMES) / sizeof(LIGHT_COLOR_NAMES[0]);
 
 const char* backgroundName(Background b) {
@@ -1231,13 +1231,26 @@ void cycleLightColor() {
     s_lightColor = (uint8_t)((s_lightColor + 1) % 11);
 #else
     // Original RGB-board behaviour:
-    // THEME -> BACKGROUND -> RED ... WHITE -> THEME.
-    if      (s_lightColor == 0)  s_lightColor = 10;
+    // THEME -> BACKGROUND -> RED ... BLUE -> BLACKLIGHT -> PURPLE ... WHITE -> THEME.
+    if      (s_lightColor == 6)  s_lightColor = 11;
+    else if (s_lightColor == 11) s_lightColor = 7;
+    else if (s_lightColor == 0)  s_lightColor = 10;
     else if (s_lightColor == 10) s_lightColor = 1;
     else if (s_lightColor >= 9)  s_lightColor = 0;
     else                         s_lightColor++;
 #endif
     s_prefs.putUChar("ltColor", s_lightColor);
+}
+bool lightShow(const char* name) {
+#if !defined(ZLX_ESP32_2)
+    for (uint8_t i = 0; i < LIGHT_COLOR_N; i++) if (!strcasecmp(name, LIGHT_COLOR_NAMES[i])) {
+        s_lightOn = true; s_lightIdle = 2; s_lightColor = i; s_lightBright = 7;
+        s_prefs.putBool("ltOn", true); s_prefs.putUChar("ltIdle", 2); s_prefs.putUChar("ltColor", i); s_prefs.putUChar("ltBri7", 7);
+        return true;
+    }
+#endif
+    (void)name;
+    return false;
 }
 void cycleLightBrightness() { s_lightBright = (uint8_t)(s_lightBright % 7 + 1);          s_prefs.putUChar("ltBri7", s_lightBright); }
 bool remoteUpdate()         { return s_remoteUpdate; }

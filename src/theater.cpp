@@ -1,5 +1,6 @@
 // SquachWatch-CYD — SQUACHWATCH THEATER: a real film from the SD card.
 // See include/theater.h; reels are made by tools/theater/make_reel3.py.
+#include "film_sound.h"
 #include "theater.h"
 #include <Arduino.h>
 #include <stdio.h>
@@ -520,6 +521,7 @@ void close() {
 #endif
     free(s_cap); s_cap = nullptr; s_capHave = 0;
     if (s_fd >= 0) { Bus bus; ::close(s_fd); s_fd = -1; }
+    FilmSound::close();
     s_n = 0; s_base[0] = 0;
     free(s_riff); s_riff = nullptr; s_riffN = 0; s_cur_riff = -1;
     s_clrN = 0;
@@ -567,7 +569,7 @@ bool open() {
 char s_bumpLast[64] = "";
 // Which bumpers go where, by name: sw_* are the unhinged ones, [sw]'s own and
 // a rare treat in the news (one bumper in eight); news_* air only in the news;
-// the rest air in both.
+// the rest air in both. snd_ in a name (sw_snd_knock): only while it can be heard.
 bool openBumper(uint32_t seed, bool sw) { return openBumperAs(seed, sw ? 2 : ((seed >> 4) % 8 == 0 ? 1 : 0)); }
 // kind: 0 the news's everyday ones (no sw_), 1 only sw_, 2 [sw] (all but news_).
 bool openBumperAs(uint32_t seed, int kind) {
@@ -585,6 +587,7 @@ bool openBumperAs(uint32_t seed, int kind) {
             if (!(L > 4 && L < 40 && !strcasecmp(e->d_name + L - 4, ".sqr") && e->d_name[0] != '.')) continue;
             const bool isSw = !strncasecmp(e->d_name, "sw_", 3), isNews = !strncasecmp(e->d_name, "news_", 5);
             if (kind == 0 ? isSw : kind == 1 ? !isSw : isNews) continue;
+            if (strcasestr(e->d_name, "snd_") && !FilmSound::bumperMay()) continue;   // nothing without its sound
             snprintf(only, sizeof only, "%s", e->d_name);
             if (!strcasecmp(e->d_name, s_bumpLast)) continue;
             n++;   // one in n: an even pick over the ones seen, in one pass
@@ -636,6 +639,7 @@ static bool openNamed(const char* dir, const char* name) {
     {   Bus bus; const int cf = ::open(p, O_RDONLY);
         if (cf >= 0) { ::close(cf); s_cap = (Cap*)malloc(2 * sizeof(Cap)); }
         s_capHave = 0; s_capOff = 0; s_capLast = 0; s_capEof = false; }
+    FilmSound::open(s_base);
     Serial.printf("[theater] %s: %ux%u %s, %lu frames at %u fps (%lu s), %d riffs%s\n", name, s_w, s_h, s_jpeg ? "JPEG" : s_color ? "colour" : "grey", (unsigned long)s_n, s_fps,
                   (unsigned long)(lengthMs() / 1000), s_riffN, s_gn ? ", a game" : "");
     return true;

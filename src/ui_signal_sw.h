@@ -3,14 +3,15 @@
 //
 // What used to be OFF THE AIR. From 3 to 6 AM (and now and then, for a few
 // minutes, at any hour: see swDue()) the channel turns into something else:
-// white words on black between the bits, a plain black strip, and five bits
-// the user picked from the [sw] lab on 2026-12-18:
-//   0 THE GUEST WHO WON'T TALK, the call-in hour
-//   1 INFOMERCIAL FOR NOTHING, a second Squachy
-//   2 SQUACHY'S 4 AM COOKING HOUR, guest chef M3@TY
-//   3 THE LOOP, the back row notices
-//   4 INFOMERCIAL FOR NOTHING, an ad for this ad
-// The bumps between them count down to nothing, one card at a time.
+// white words on black between the bits, a plain black strip, and five bits.
+// Each one goes wrong a step at a time, and somebody pays for it:
+//   0 THE CALL-IN HOUR: the guest is a router, and his family calls
+//   1 INFOMERCIAL FOR NOTHING: a second Squachy, then far too many
+//   2 [sw] KITCHEN: spaghetti and what? guest chef M3@TY
+//   3 THE LOOP: the back row notices, and it takes them a seat at a time
+//   4 INFOMERCIAL FOR NOTHING: an ad for this ad
+// The bumps between them are stories told one card at a time: a countdown to
+// nothing, then the kitchen's insurance.
 // Everything here is the show's own art: Squachy, the pets, the back row.
 
 constexpr uint16_t SW_LINE = 2600, SW_LEAD = 300;
@@ -19,27 +20,52 @@ int swLine(uint32_t segT, int n) { if (segT < SW_LEAD) return 0; const int j = (
 uint32_t swInto(uint32_t segT) { return segT < SW_LEAD ? 0 : (segT - SW_LEAD) % SW_LINE; }
 
 const char* const SW_COUNT[] = { "in 3 minutes something will happen.", "2 minutes.", "1 minute. it is too late to leave.",
-                                 "it was a settings save.", "we are sorry. we got excited." };
-// either side of the late movie (SW_BUMP args 10 and 11)
+                                 "it was a settings save.", "we are sorry. we got excited.",
+                                 // and the kitchen, a card at a time
+                                 "the kitchen was insured.", "by the toaster.", "the toaster has a lawyer.",
+                                 "the lawyer is also a toaster.", "we settled. he got the kitchen." };
+static_assert(sizeof SW_COUNT / sizeof SW_COUNT[0] == SW_COUNT_N, "SW_COUNT_N is in ui_signal.cpp");
+// either side of the late movie: SW_BUMP args SW_BUMP_MOV and the one after
 const char* const SW_MOV[]   = { "[sw] presents the late movie. we did not pick this.", "that happened." };
-const char* const SW_CALL[]  = { "SQUACHY: CALLER, YOU'RE ON THE AIR.", "CALLER: 1", "GUEST: 3", "SQUACHY: GREAT QUESTION. NEXT CALLER.", "KITTENS: IT'S 3 AM. WHY ARE YOU STILL UP?" };
+const char* const SW_CALL[]  = { "SQUACHY: TONIGHT'S GUEST IS A ROUTER. WELCOME.", "ROUTER: (THREE BARS.)", "SQUACHY: WOW. THANK YOU FOR SHARING THAT.",
+                                 "CALLER: HI. IS THAT MY ROUTER?", "ROUTER: (ONE BAR.)", "SQUACHY: HE'S HERE ON BUSINESS.",
+                                 "CALLER: THE KIDS HAVEN'T STREAMED IN TWO DAYS.", "ROUTER: (NO BARS.)", "SQUACHY: HE WENT BEHIND THE COUCH. HE DOES THIS.",
+                                 "KITTENS: IT'S 3 AM. WHY ARE YOU STILL UP?" };
+constexpr int SW_CALL_N = 10;
+const uint8_t SW_CALL_BARS[SW_CALL_N] = { 4, 3, 3, 3, 1, 1, 1, 0, 0, 0 };   // how he is holding up, line by line
 // the last caller is Kittens, on the monitor, annoyed you're still up (one of these a night)
 const char* const SW_KIT[]   = { "IT'S 3 AM. WHY ARE YOU STILL UP?", "GO TO BED. THE DEVICES WILL STILL BE THERE.", "YOU'RE WATCHING THIS? AT THIS HOUR? WOW." };
-const char* const SW_TWO[]   = { "NOW YOU CAN WATCH HIM", "WATCH THEM.", "ORDER TWO, GET A THIRD", "TO WATCH THE OTHER TWO.", "SUPPLIES ARE ENDLESS." };
-const char* const SW_COOK[]  = { "SQUACHY: TODAY, A CLASSIC.", "M3@TY: WHAT IS THE CLASSIC.", "SQUACHY: ...", "M3@TY: I AM LEAVING.", "SQUACHY: VEGETARIAN OPTION IT IS.",
-                                  "T0@$TY: SQUACHY.", "SQUACHY: THIS IS FINE.", "T0@$TY: I AM ON FIRE.", "SQUACHY: THIS IS FINE.", "SQUACHY: ALMOST READY." };
-constexpr int SW_COOK_N = 10;
-constexpr uint16_t SW_TECH_MS = 4200;   // how long the bars hold at the end
-const char* const SW_LOOPL[] = { "GOOD EVENING. NOTHING IS WRONG.", "DOMEBOT: DID HE JUST", "GOOD EVENING. NOTHING IS WRONG.",
-                                 "KITTENS: YEAH. THIRD TIME.", "KITTENS: SOMEONE GET HIM A SNACK." };
+const char* const SW_TWO[]   = { "TIRED OF WATCHING ALONE?", "GET A SECOND SQUACHY. HE WATCHES THE FIRST.", "WHO WATCHES HIM? A THIRD.",
+                                 "WE SEE THE PROBLEM NOW. WE MADE 400.", "THEY STARTED A GROUP CHAT.", "YOU ARE NOT IN IT.", "THEY ARE IN YOUR GARAGE." };
+constexpr int SW_TWO_N = 7;
+const char* const SW_COOK[]  = { "SQUACHY: TONIGHT, SPAGHETTI.", "M3@TY: NICE. SPAGHETTI AND WHAT?", "SQUACHY: ...", "M3@TY: I HAVE A FAMILY.", "SQUACHY: VEGETARIAN IT IS.",
+                                 "T0@$TY: SQUACHY. I AM ON FIRE.", "SQUACHY: YOU'RE A TOASTER. THAT'S CALLED WORKING.", "T0@$TY: THE CEILING IS NOT A TOASTER.",
+                                 "SQUACHY: THIS IS FINE.", "T0@$TY: YOUR HAT IS ON FIRE.", "SQUACHY: THIS IS FINE.", "SQUACHY: AND HERE'S ONE I BURNED EARLIER." };
+constexpr int SW_COOK_N = 12;
+constexpr uint16_t SW_TECH_MS = 4600;   // how long the bars hold after it...
+constexpr uint16_t SW_TAG_MS = 3400;    // ...and the look back in at what is left
+const char* const SW_LOOPL[] = { "SQUACHY: GOOD EVENING. NOTHING IS WRONG.", "SQUACHY: GOOD EVENING. NOTHING IS WRONG.", "DOMEBOT: DID HE JUST", "KITTENS: HE DID.",
+                                 "SQUACHY: GOOD EVENING. ONE THING IS.", "M3@TY: IS IT ME?", "SQUACHY: GOOD EVENING. IT IS THE MEATBALL.",
+                                 "M3@TY: GOOD EVENING. I LIVE HERE NOW.", "VOID: IT TOOK THE MEATBALL.", "VOID: GOOD EVENING. THE CHAIR IS NICE.", "KITTENS: NOPE.",
+                                 "EVERYONE: GOOD EVENING. NOTHING IS WRONG.", "SQUACHY: DID THEY JUST" };
+constexpr int SW_LOOP_N = 13;
 // it plays itself again, and gets cut off the second time round
-const char* const SW_AGAIN[] = { "LIKE THIS COMMERCIAL?", "OWN IT.", "ORDER NOW AND GET", "THIS COMMERCIAL", "AGAIN.", "LIKE THIS COMMERCIAL?", "OWN IT." };
+const char* const SW_AGAIN[] = { "LIKE THIS COMMERCIAL?", "OWN IT.", "COMES WITH THIS GUY.", "AND A SMALLER COMMERCIAL.", "THAT ONE IS SOLD SEPARATELY.", "FOR A REFUND, WATCH THE REFUND COMMERCIAL.",
+                                 "LIKE THIS COMMERCIAL?", "OWN IT." };
+constexpr int SW_AGAIN_N = 8;
+// ...and what the smaller copies of it say, in there
+const char* const SW_AGAIN_IN[SW_AGAIN_N] = { "LIKE THIS COMMERCIAL?", "OWN IT.", "THIS GUY.", "SMALLER.", "SMALLER THAN THAT.", "NO REFUNDS.", "LIKE THIS COMMERCIAL?", "OWN IT." };
+// the phone line under each ad, line by line
+const char* const SW_TWO_P[SW_TWO_N] = { "CALL 1-800-NOT-REAL. OPERATORS ARE ASLEEP.", "CALL 1-800-NOT-REAL. OPERATORS ARE ASLEEP.", "CALL 1-800-NOT-REAL. ONE OPERATOR IS UP.",
+                                         "CALL 1-800-NOT-REAL. PLEASE.", "CALL 1-800-NOT-REAL. ASK FOR ANYONE.", "DO NOT CALL 1-800-NOT-REAL.", "1-800-NOT-REAL IS CALLING YOU." };
+const char* const SW_AGAIN_P[SW_AGAIN_N] = { "CALL 1-800-NOT-REAL. OPERATORS ARE ASLEEP.", "CALL 1-800-NOT-REAL. OPERATORS ARE ASLEEP.", "HE COMES WITH NO WARRANTY.", "SOME ASSEMBLY REQUIRED.",
+                                             "SO IS THE NEXT ONE.", "THE REFUND COMMERCIAL IS $40.", "CALL 1-800-NOT-REAL. THEY'RE UP NOW.", "THEY ARE NOT HAPPY." };
 struct SwBit { const char* const* L; uint8_t n; };
-const SwBit SW_BITS[SW_BITS_N] = { { SW_CALL, 5 }, { SW_TWO, 5 }, { SW_COOK, SW_COOK_N }, { SW_LOOPL, 5 }, { SW_AGAIN, 7 } };
+const SwBit SW_BITS[SW_BITS_N] = { { SW_CALL, SW_CALL_N }, { SW_TWO, SW_TWO_N }, { SW_COOK, SW_COOK_N }, { SW_LOOPL, SW_LOOP_N }, { SW_AGAIN, SW_AGAIN_N } };
 uint16_t swBitMs(uint8_t b) {
     b %= SW_BITS_N;
-    if (b == 4) return SW_LEAD + 5 * SW_LINE + 1500;   // ...and cut, halfway into saying it all again
-    if (b == 2) return SW_LEAD + SW_COOK_N * SW_LINE + SW_TECH_MS;   // the kitchen, then the bars
+    if (b == 4) return SW_LEAD + (SW_AGAIN_N - 1) * SW_LINE + 1500;   // ...and cut, halfway into saying it all again
+    if (b == 2) return SW_LEAD + SW_COOK_N * SW_LINE + SW_TECH_MS + SW_TAG_MS;   // the kitchen, the bars, then what is left of it
     return SW_LEAD + SW_BITS[b].n * SW_LINE + 700;
 }
 
@@ -110,7 +136,7 @@ void segSwCard(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
 }
 void segSwBump(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT, uint8_t arg) {
     t.fillRect(0, 0, W, H, 0);
-    if (segT > 320 && segT < SW_BUMP_MS - 380) swWords(t, arg >= 10 ? SW_MOV[(arg - 10) % 2] : SW_COUNT[arg % 5], (H - STRIP_H) / 2, C_WHITE, TS + 1);
+    if (segT > 320 && segT < SW_BUMP_MS - 380) swWords(t, arg >= SW_BUMP_MOV ? SW_MOV[(arg - SW_BUMP_MOV) % 2] : SW_COUNT[arg % SW_COUNT_N], (H - STRIP_H) / 2, C_WHITE, TS + 1);
     txtR(t, W - SX(8), H - STRIP_H - 8 * TS - SY(8), "[sw]", rgb(110, 110, 110), TS);
     swStrip(t, eng, now, "");
 }
@@ -177,38 +203,77 @@ void swCallDesk(TFT_eSPI& t, uint32_t now, int sb, bool ring, bool talking) {
     swPhone(t, SX(176), dy + SY(1), rgb(220, 30, 40), ring, now);
     swMic(t, SX(146), dy, SX(126), micY, rgb(190, 190, 200));
 }
+// Tonight's guest: a home router, in close-up. His lights are his eyes and
+// his antennas are his mood: up at four bars, on the floor at none.
+void swRouter(TFT_eSPI& t, int cx, int by, float u, int bars, bool answering, uint32_t now) {
+    const auto U = [&](float v) { return (int)(v * u + 0.5f); };
+    const int w = U(64), h = U(20), top = by - h;
+    const float up = bars / 4.0f;   // 1: straight up, 0: hanging off the sides
+    for (int s = -1; s <= 1; s += 2) {
+        const int x0 = cx + s * U(24);
+        const float a = (1.0f - up) * 2.0f + (bars == 0 ? 0 : 0.05f * sinf(now / 260.0f + s));
+        const int x1 = x0 + s * (int)(sinf(a) * U(26)), y1 = top - (int)(cosf(a) * U(26));
+        for (int k = -U(1); k <= U(1); k++) t.drawLine(x0 + k, top, x1 + k, y1, rgb(196, 200, 214));
+        t.fillCircle(x1, y1, U(2) + 1, rgb(230, 232, 240));
+    }
+    t.fillRoundRect(cx - w / 2, top, w, h, U(5), rgb(224, 228, 238));
+    t.fillRoundRect(cx - w / 2, top + h * 6 / 10, w, h - h * 6 / 10, U(4), rgb(172, 178, 196));
+    const bool blink = (now % 3100) < 130;
+    const uint16_t eye = bars == 0 ? rgb(255, 70, 60) : bars == 1 ? rgb(255, 190, 60) : rgb(60, 220, 120);
+    for (int s = -1; s <= 1; s += 2) t.fillRect(cx + s * U(11) - U(3), top + U(5) + (blink ? U(2) : 0), U(6), blink ? U(1) + 1 : U(5), eye);
+    if (bars <= 1) for (int s = -1; s <= 1; s += 2)   // his brow: worried
+        t.drawLine(cx + s * U(7), top + U(1), cx + s * U(15), top + U(4), rgb(90, 96, 116));
+    if (answering && ((now / 110) & 1)) for (int i = 0; i < 4; i++) t.fillRect(cx - U(9) + i * U(5), top + U(14), U(3), U(2) + 1, rgb(60, 220, 120));
+}
 void segSwGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     const int sb = H - STRIP_H;
-    const int j = swLine(segT, 5); const char* l = SW_CALL[j];
+    const int j = swLine(segT, SW_CALL_N); const char* l = SW_CALL[j]; const uint32_t in = swInto(segT);
     char who[16]; const char* words = swSplit(l, who, sizeof who);
     const SwMon m = { SX(SW_MON_320.x), SY(SW_MON_320.y), SX(SW_MON_320.w), SY(SW_MON_320.h) };
-    const bool kit = !strcmp(who, "KITTENS"), talking = !strcmp(who, "SQUACHY") && swInto(segT) < 1800;
-    const bool ring = (!strcmp(who, "CALLER") || kit) && swInto(segT) < 700;
+    const bool kit = !strcmp(who, "KITTENS"), caller = !strcmp(who, "CALLER"), guest = !strcmp(who, "ROUTER"), talking = !strcmp(who, "SQUACHY") && in < 1800;
+    const bool ring = (j == 3 || kit) && in < 700;
     swCallSet(t, now, sb, m);
     if (kit) {   // she called in on video, filling the screen
         words = SW_KIT[s_loop % 3];
         const float sc = (m.h - SY(4)) / (float)KITTENS_FRONT_H;
-        kittensTalking(t, m.x + m.w / 2, m.y + m.h - SY(2), sc, words, (int32_t)swInto(segT), kitPer(words, 1800), now);
-    } else {   // tonight's guest answers in bars and nothing else
-        int n = 2; if (!strcmp(who, "GUEST")) n = atoi(words);
-        const float bs = m.h / (float)SY(70);
-        swBars(t, m.x + m.w / 2 - (int)(SX(17) * bs), m.y + m.h - SY(8), n, bs);
+        kittensTalking(t, m.x + m.w / 2, m.y + m.h - SY(2), sc, words, (int32_t)in, kitPer(words, 1800), now);
+    } else {
+        // the green room: a couch, and not much else (clipped: he goes down behind it, not through it)
+        vpSet(t, m.x, m.y, m.w, m.h);
+        t.fillRect(m.x, m.y, m.w, m.h, rgb(46, 34, 62));
+        t.fillRect(m.x, m.y + m.h * 74 / 100, m.w, m.h - m.h * 74 / 100, rgb(30, 22, 40));
+        const int cx = m.x + m.w / 2 + SX(6), cb = m.y + m.h * 88 / 100;
+        // gone behind the couch: he sinks out of sight on the line that says so
+        const float gone = j < 7 ? 0.0f : j == 7 ? prog(in, 1100, 2300) : 1.0f;
+        const float us = m.w / 144.0f * 1.1f;
+        const int seat = cb - SY(18), drop = (int)(gone * SY(54));
+        // behind him first, so he can go down behind it
+        if (gone > 0) swRouter(t, cx + (int)(sinf(now / 60.0f) * (j == 7 ? 1 : 0)), seat + drop, us, 0, false, now);
+        if (gone > 0) t.fillRect(m.x, cb - SY(8), m.w, m.y + m.h - cb + SY(8), rgb(30, 22, 40));   // the floor in front, so he is behind it and not under it
+        t.fillRoundRect(cx - SX(52), cb - SY(34), SX(104), SY(28), SY(6), rgb(150, 52, 70));
+        t.fillRoundRect(cx - SX(48), cb - SY(20), SX(96), SY(16), SY(4), rgb(182, 70, 88));
+        t.drawFastVLine(cx, cb - SY(19), SY(14), rgb(120, 40, 56));
+        for (int s = -1; s <= 1; s += 2) t.fillRoundRect(cx + s * SX(55) - SX(7), cb - SY(26), SX(14), SY(24), SY(5), rgb(134, 44, 62));
+        if (gone <= 0) swRouter(t, cx, seat, us, SW_CALL_BARS[j], guest && in < 1500, now);
+        else if (j >= 8) { const int ax = cx + SX(30), ay = cb - SY(34); for (int k = -1; k <= 1; k++) t.drawLine(ax + k, ay, ax + SX(4) + k, ay - SY(11), rgb(196, 200, 214)); t.fillCircle(ax + SX(4), ay - SY(11), SY(2) + 1, rgb(230, 232, 240)); }   // one antenna, still showing
+        t.resetViewport();
+        swBars(t, m.x + SX(6), m.y + SY(25), SW_CALL_BARS[j], 0.75f);
+        if (SW_CALL_BARS[j] == 0 && ((now / 500) & 1)) lbl(t, m.x + SX(42), m.y + SY(16), "NO SIGNAL", rgb(255, 90, 80), SX(90), (int)(10 * K));
     }
-    squachy(t, wear(O_PLAIN), SX(98), SY(164), now, 1.3f, talking, VP::NONE);
+    squachy(t, wear(O_PLAIN), SX(98), SY(164), now, 1.3f, talking, j == 7 || j == 8 ? VP::SAD : VP::NONE);
     swCallDesk(t, now, sb, ring, talking);
     // the lines are open: whoever called last, by caller ID, off the log
-    if (j >= 1) {
-        char nm[22]; swCaller(eng, j >= 4 ? 1 : 0, nm, sizeof nm);
-        if (j >= 4) snprintf(nm, sizeof nm, "KITTENS");
-        char cid[32]; snprintf(cid, sizeof cid, "LINE %d  %s", j >= 4 ? 2 : 1, nm);
+    if (j >= 3) {
+        char nm[22]; swCaller(eng, 0, nm, sizeof nm);
+        if (kit) snprintf(nm, sizeof nm, "KITTENS");
+        char cid[32]; snprintf(cid, sizeof cid, "LINE %d  %s", kit ? 2 : 1, nm);
         const bool fl = ring && ((segT / 120) & 1);
         const int cy = m.y + m.h + SY(8);
         bar(t, m.x, cy, m.w, SY(18), fl ? C_WHITE : rgb(255, 208, 0));
         lbl(t, m.x + SX(5), cy + SY(9), cid, 0, m.w - SX(10), (int)(10 * K));
     }
-    if (!strcmp(who, "SQUACHY")) captionWide(t, who, C_CYAN, words);
-    else if (kit) captionWide(t, who, C_PINK, words);
-    swStrip(t, eng, now, "tonight's guest: the quietest thing in the room.");
+    captionWide(t, who, kit ? C_PINK : caller ? C_YEL : guest ? C_GRN : C_CYAN, words);
+    swStrip(t, eng, now, j >= 7 ? "if you are a router, call home." : "tonight's guest: the quietest thing in the room.");
 }
 
 // ---- 1 and 4: paid programming ---------------------------------------------------------------------
@@ -243,7 +308,7 @@ void swRaysIn(TFT_eSPI& t, int x, int y, int w, int h, uint32_t now) {
 void swAdAgain(TFT_eSPI& t, uint32_t now, uint32_t segT, int j) {
     constexpr float FX = 0.37f, FY = 0.24f, FW = 0.56f, FH = 0.53f;   // the frame's place in its picture
     constexpr uint32_t HOLD = 2000, GO = 450;
-    const char* title = SW_AGAIN[j];
+    const char* title = SW_AGAIN_IN[j];
     const uint32_t tt = segT % (HOLD + GO);
     float e = 0;
     if (tt >= HOLD) { const float u = (tt - HOLD) / (float)GO; e = u * u * (3 - 2 * u); }
@@ -265,25 +330,83 @@ void swAdAgain(TFT_eSPI& t, uint32_t now, uint32_t segT, int j) {
     }
 }
 
+// The other 390 or so: Squachys as cheap shapes, row behind row, filling in
+// from the front. staring: they stop, and look at you.
+void swMany(TFT_eSPI& t, int sb, float fill, bool staring, uint32_t now) {
+    const int rows = 6;
+    for (int r = rows - 1; r >= 0; r--) {   // the far rows first
+        const float in = fill * (rows + 1) - r; if (in <= 0) continue;
+        const float s = 1.0f - r * 0.11f;
+        const int w = (int)(SX(17) * s), h = (int)(SY(30) * s), step = (int)(SX(21) * s), base = SY(158) - r * SY(14);
+        const uint16_t fur = rgb((uint8_t)(150 - r * 16), (uint8_t)(88 - r * 9), (uint8_t)(40 - r * 4));
+        for (int i = 0, x = -((r & 1) ? step / 2 : 0); x < W + step; i++, x += step) {
+            const int up = in < 1 ? (int)((1 - in) * SY(30)) : 0;
+            const int bob = staring ? 0 : (int)(sinf(now / 170.0f + i * 1.7f + r) * SY(2));
+            const int y = base - h + up + bob;
+            t.fillRoundRect(x - w / 2 - 1, y - 1, w + 2, h + 2, w / 3, rgb(24, 14, 6)); t.fillRoundRect(x - w / 2, y, w, h, w / 3, fur);
+            const int look = staring ? 0 : (int)(sinf(now / 900.0f + i * 2.1f + r) * 2);
+            t.fillRect(x - w * 4 / 10 + look, y + h * 22 / 100, w * 8 / 10, h * 13 / 100 + 1, 0);
+            t.fillRect(x - w * 3 / 10 + look, y + h * 24 / 100, w / 5 + 1, 1, rgb(90, 230, 255));
+            t.fillRect(x + w / 12 + look, y + h * 24 / 100, w / 5 + 1, 1, rgb(90, 230, 255));
+        }
+    }
+    (void)sb;
+}
+// The price, in a burst that jumps when it changes. It is not going well.
+void swPrice(TFT_eSPI& t, int cx, int cy, const char* s, uint32_t since) {
+    const float k = since < 260 ? 1.35f - 0.35f * since / 260.0f : 1.0f;
+    const int R = (int)(SY(27) * k), r = R * 78 / 100;
+    for (int i = 0; i < 12; i++) {
+        const float a = i * 0.5236f, b = a + 0.2618f, c = a - 0.2618f;
+        t.fillTriangle(cx + (int)(sinf(a) * R * 1.25f), cy - (int)(cosf(a) * R), cx + (int)(sinf(b) * r * 1.25f), cy - (int)(cosf(b) * r), cx + (int)(sinf(c) * r * 1.25f), cy - (int)(cosf(c) * r), C_RED);
+    }
+    t.fillEllipse(cx, cy, r * 125 / 100, r, C_RED);
+    lblC(t, cx, cy, s, C_WHITE, r * 23 / 10, (int)(13 * K));
+}
+// THEY ARE IN YOUR GARAGE: the lights off. Only the glasses show, and there
+// are more of them every time you look.
+void swGarage(TFT_eSPI& t, int sb, uint32_t in) {
+    t.fillRect(0, 0, W, sb, rgb(5, 5, 9));
+    const int gx = SX(64), gy = SY(48), gw = SX(192);   // the door behind them, a line of light under it
+    for (int i = 0; i < 5; i++) t.drawFastHLine(gx, gy + i * SY(19), gw, rgb(20, 20, 30));
+    t.fillRect(gx, gy + SY(98), gw, 2, rgb(60, 58, 50));
+    const int n = 3 + (int)(in / 90);
+    for (int i = 0; i < n && i < 26; i++) {
+        const int x = SX(18) + (int)(unit(i * 37 + 5) * (W - SX(50))), y = SY(50) + (int)(unit(i * 53 + 11) * SY(98));
+        const float s = 0.7f + (y - SY(50)) / (float)SY(98) * 0.8f;
+        if (((in + i * 370) % 2300) < 110) continue;   // a blink, each on its own
+        const int g = (int)(SX(8) * s), hh = (int)(SY(4) * s);
+        t.fillRect(x, y, g, hh, rgb(40, 170, 200)); t.fillRect(x + g + SX(3), y, g, hh, rgb(40, 170, 200));
+        t.drawFastHLine(x, y, g, rgb(170, 246, 255)); t.drawFastHLine(x + g + SX(3), y, g, rgb(170, 246, 255));
+    }
+}
 void segSwInfo(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT, uint8_t b) {
     const int sb = H - STRIP_H;
-    swRays(t, now, sb);
     const SwBit& B = SW_BITS[b];
-    const int j = swLine(segT, B.n);
-    if (b == 1) {   // more of him every line, all watching each other
-        const int n = 1 + j * 2 < 7 ? 1 + j * 2 : 7;
-        for (int q = n - 1; q >= 0; q--) squachy(t, wear(O_PLAIN), SX(34 + q * 42), SY(170 + (q & 1) * 12), now + q * 250, q ? 0.9f : 1.25f, false, VP::NONE);
-    } else swAdAgain(t, now, segT, j);
+    const int j = swLine(segT, B.n); const uint32_t in = swInto(segT);
+    if (b == 1 && j == 6) swGarage(t, sb, in);
+    else if (b == 1) {
+        swRays(t, j == 5 ? 0 : now, sb);   // even the background stops
+        const bool stare = j == 5, worry = j == 3 || j == 4;
+        if (j >= 3) swMany(t, sb, j == 3 ? prog(in, 200, 1700) : 1.0f, stare, now);
+        // the three you can tell apart, down the front
+        const uint32_t still = stare ? 1000 : now;
+        if (j >= 2) squachy(t, wear(O_PLAIN), SX(238), SY(184), still + 500, 1.1f, false, worry ? VP::LOOK_AROUND : VP::NONE);
+        if (j >= 1) squachy(t, wear(O_PLAIN), SX(160), SY(184), still + 250, 1.1f, false, worry ? VP::LOOK_AROUND : VP::NONE);
+        squachy(t, wear(O_PLAIN), SX(j >= 1 ? 82 : 160), SY(184), still, j ? 1.1f : 1.4f, false, worry ? VP::LOOK_AROUND : j == 0 ? VP::SAD : VP::NONE);
+        static const char* const PRICE[6] = { nullptr, "$19.99", "$9.99", "FREE", "-$19.99", nullptr };
+        if (PRICE[j]) swPrice(t, SX(280), SY(88), PRICE[j], in);
+    } else { swRays(t, now, sb); swAdAgain(t, now, segT, j); }
     // the pitch, shouted, on a black bar across the top
     const uint8_t code = sfPx(F_SHOUT, (int)(17 * K));
-    char buf[48]; snprintf(buf, sizeof buf, "%s", B.L[j]);
+    char buf[64]; snprintf(buf, sizeof buf, "%s", B.L[j]);
     const char* ln[3]; const int n = wrapPx(buf, code, W - SX(24), ln, 3);
     const int LH = sfLine(code);
     bar(t, 0, 0, W, SY(12) + n * LH, 0);
     for (int i = 0; i < n; i++) ftC(t, W / 2, SY(7) + i * LH, ln[i], C_WHITE, code);
     bar(t, 0, sb - SY(18), W, SY(18), 0);
-    lblC(t, W / 2, sb - SY(9), "CALL 1-800-NOT-REAL. OPERATORS ARE ASLEEP.", C_WHITE, W - SX(12), (int)(10 * K));
-    swStrip(t, eng, now, "paid programming. nothing here is for sale.");
+    lblC(t, W / 2, sb - SY(9), b == 1 ? SW_TWO_P[j] : SW_AGAIN_P[j], C_WHITE, W - SX(12), (int)(10 * K));
+    swStrip(t, eng, now, b == 1 && j >= 5 ? "paid programming. we have stopped being paid." : "paid programming. nothing here is for sale.");
 }
 
 // ---- 2: the cooking hour -----------------------------------------------------------------------------
@@ -406,7 +529,7 @@ void swWall(TFT_eSPI& t, int top, int shake, uint32_t now, int j) {
         t.fillCircle(bx, sy - sh / 2 + SY(4), SY(2), lit ? rgb(255, 230, 140) : rgb(80, 60, 40));
         t.fillCircle(bx, sy + sh / 2 - SY(5), SY(2), lit ? rgb(255, 230, 140) : rgb(80, 60, 40));
     }
-    swTextMid(t, F_BLOCK, sx, sy, "[sw] KITCHEN", sw - SX(16), 14, C_WHITE);
+    swTextMid(t, F_BLOCK, sx, sy, j < 6 ? "[sw] KITCHEN" : "[sw] KIT HEN", sw - SX(16), 14, C_WHITE);   // the C goes first
 }
 void swCounter(TFT_eSPI& t, int top, int sb, int shake) {   // a black island top, a neon edge, walnut below
     t.fillRect(0, top, W, sb - top, rgb(90, 56, 38));
@@ -453,17 +576,60 @@ void swDifficulties(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint3
     const int bw = SX(250), bx = W / 2 - bw / 2, by = SY(34), bh = SY(64);
     bar(t, bx, by, bw, bh, C_INK); t.drawRect(bx, by, bw, bh, C_WHITE);
     plainC(t, F_BLOCK, W / 2, by + SY(8), "TECHNICAL DIFFICULTIES", bw - SX(14), 18, C_WHITE);
-    plainC(t, F_NEWS, W / 2, by + SY(40), "PLEASE STAND BY", bw - SX(14), 14, C_YEL);
+    // somebody in the control room thinks better of it
+    plainC(t, F_NEWS, W / 2, by + SY(40), d < 2500 ? "PLEASE STAND BY" : "PLEASE STAND BACK", bw - SX(14), 14, C_YEL);
     swStrip(t, eng, now, "[sw] will return. the kitchen will not.");
+}
+// One he burned earlier: a plate, and what is on it, still smoking.
+void swBurnt(TFT_eSPI& t, int cx, int by, uint32_t now) {
+    for (int i = 0; i < 4; i++) { const float ph = fmodf(now / 1100.0f + i * 0.25f, 1.0f); t.fillCircle(cx - SX(7) + i * SX(5) + (int)(sinf(now / 240.0f + i) * SX(3)), by - SY(16) - (int)(ph * SY(34)), SX(1) + (int)(ph * SX(4)), rgb((uint8_t)(120 - ph * 50), (uint8_t)(116 - ph * 50), (uint8_t)(116 - ph * 50))); }
+    t.fillEllipse(cx, by - SY(3), SX(24), SY(5), rgb(214, 218, 226)); t.fillEllipse(cx, by - SY(4), SX(18), SY(3), rgb(168, 174, 186));
+    t.fillRoundRect(cx - SX(13), by - SY(16), SX(26), SY(12), SY(5), rgb(24, 20, 20));
+    t.fillCircle(cx - SX(5), by - SY(16), SY(5), rgb(24, 20, 20)); t.fillCircle(cx + SX(6), by - SY(15), SY(4), rgb(24, 20, 20));
+    for (int i = 0; i < 5; i++) if (((now / 260 + i * 3) % 5) < 2) t.fillRect(cx - SX(10) + i * SX(5), by - SY(9) - (i & 1) * SY(4), SX(2), SY(1) + 1, rgb(255, 110, 30));   // still lit, in places
+}
+// After the bars, for a moment, the kitchen again: what is left of it. The
+// fire is out. So is everything else.
+void swAfter(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t d) {
+    const int sb = H - STRIP_H, top = SY(150);
+    if (d < 180) { snow(t); swStrip(t, eng, now, ""); return; }
+    t.fillRect(0, 0, W, sb, rgb(20, 18, 20));
+    // a few tiles made it; the night shows through where the wall did not
+    for (int r = 0, y = SY(80); y < top; r++, y += SY(7)) for (int x = (r & 1) ? -SX(7) : 0; x < W; x += SX(14)) {
+        const float u = unit(x * 5 + r * 31);
+        if (u > 0.35f) t.fillRect(x + 1, y + 1, SX(14) - 1, SY(7) - 1, u > 0.9f ? rgb(96, 98, 100) : rgb(40, 36, 36));
+    }
+    const int hx = SX(238), hy = SY(74);
+    t.fillCircle(hx, hy, SY(36), rgb(12, 14, 40)); t.fillCircle(hx - SX(26), hy + SY(12), SY(20), rgb(12, 14, 40)); t.fillCircle(hx + SX(24), hy - SY(12), SY(18), rgb(12, 14, 40));
+    for (int i = 0; i < 9; i++) t.fillRect(hx - SX(30) + (int)(unit(i * 17) * SX(60)), hy - SY(24) + (int)(unit(i * 29) * SY(46)), 2, 2, rgb(210, 214, 240));
+    // the sign, hanging by one end, two bulbs still trying
+    for (int i = 0; i < SX(110); i += 2) { const int y = SY(20) + i * 34 / 100; t.fillRect(SX(24) + i, y, 2, SY(22), rgb(40, 18, 52)); }
+    for (int i = 0; i < 12; i++) { const int x = SX(30) + i * SX(9), y = SY(24) + i * SX(9) * 34 / 100; t.fillCircle(x, y, SY(2), (i == 3 || i == 8) && ((now / 90 + i) % 7) > 2 ? rgb(255, 230, 140) : rgb(56, 46, 40)); }
+    t.drawLine(SX(26), 0, SX(26), SY(20), rgb(70, 70, 78));
+    const float sc = 1.25f; const int cx = SX(104), hb = SY(182);
+    const uint8_t xf = December::force(); December::setForce(2);
+    squachy(t, wear(O_PLAIN), cx, hb, now, sc, d > 700 && d < 2200, VP::NONE);
+    December::setForce(xf);
+    // the hat: the band made it
+    { const int ht = hb - (int)(60 * sc * K); const float u = sc * K; const auto U = [&](int v) { return (int)(v * u + 0.5f); };
+      t.fillRect(cx - U(11), ht - U(4), U(22), U(5), rgb(60, 54, 52)); for (int i = 0; i < 5; i++) t.fillTriangle(cx - U(11) + i * U(4), ht - U(4), cx - U(6) + i * U(4), ht - U(4), cx - U(9) + i * U(4), ht - U(6 + (i * 3) % 5), rgb(60, 54, 52));
+      for (int i = 0; i < 3; i++) { const float ph = fmodf(now / 1300.0f + i * 0.33f, 1.0f); t.fillCircle(cx + (int)(sinf(now / 300.0f + i) * SX(4)), ht - U(8) - (int)(ph * SY(24)), SX(1) + (int)(ph * SX(3)), rgb(70, 66, 66)); } }
+    t.fillRect(0, top, W, sb - top, rgb(32, 24, 22)); t.fillRect(0, top, W, SY(8), rgb(16, 15, 17));
+    for (int x = 0; x < W; x += SX(10)) if (unit(x * 3) > 0.3f) t.drawFastVLine(x, top + SY(10), sb - top - SY(10), rgb(18, 14, 13));
+    pet(t, Squachy::PetId::TOASTER, SX(48), top + 1, now, false, K >= 1.3f ? 2 : 1);
+    swBurnt(t, SX(196), top + SY(1), now);
+    if (d > 700) captionWide(t, "SQUACHY", C_CYAN, "SERVES FOUR.");
+    swStrip(t, eng, now, "[sw] kitchen. we are looking for a new kitchen.");
 }
 void segSwCook(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     const int sb = H - STRIP_H, top = SY(150);   // the counter, low: the room is the show
     const auto at = [&](int line) { return (uint32_t)(SW_LEAD + line * SW_LINE); };
+    if (segT >= at(SW_COOK_N) + SW_TECH_MS) { swAfter(t, eng, now, segT - at(SW_COOK_N) - SW_TECH_MS); return; }
     if (segT >= at(SW_COOK_N)) { swDifficulties(t, eng, now, segT - at(SW_COOK_N)); return; }
     const int j = swLine(segT, SW_COOK_N);
     const auto grow = [&](int a, int b) { return prog(segT, at(a), at(b)); };   // 0..1 from line a to line b
     // the kitchen, shaking a little once the place is properly going
-    const int shake = j >= 8 ? (int)(sinf(now / 37.0f) * SX(1) * (j - 7)) : 0;
+    const int shake = j >= 8 ? (int)(sinf(now / 37.0f) * SX(1) * (j < 11 ? j - 7 : 3)) : 0;
     swWall(t, top, shake, now, j);
     // smoke rolls down off the ceiling from line 5, a ragged dark band
     const float sm = grow(5, 10);
@@ -472,6 +638,7 @@ void segSwCook(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
         if (d > 0) t.fillRect(x, 0, SX(4), d, rgb(64, 58, 58));
         if (d > SY(10)) t.fillRect(x, 0, SX(4), d - SY(10), rgb(44, 40, 40));
     }
+    if (sm * SY(80) > SY(46)) coverText(SX(24), SY(14), SX(144), SY(36));   // the sign, once the smoke is down past it
     char who[16]; const char* words = swSplit(SW_COOK[j], who, sizeof who);
     // the chef, behind the counter, in the hat. He does not react. At all.
     const float sc = 1.25f; const int hx = SX(104) + shake, hb = SY(182);
@@ -497,15 +664,17 @@ void segSwCook(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     }
     const int pk = K >= 1.3f ? 2 : 1;   // the pets at about his size
     pet(t, Squachy::PetId::TOASTER, SX(48) + shake, top + 1, now, !strcmp(who, "T0@$TY") && swInto(segT) < 1800, pk);
-    // T0@$TY catches, from line 6; he mentions it
-    if (j >= 6) {
+    // T0@$TY catches first; he mentions it
+    if (j >= 5) {
         const int tt = top - (pk == 2 ? SY(33) : SY(23));
-        swFire(t, 6, SX(30) + shake, tt + SY(2), SX(34), SY(10) + (int)(grow(6, 8) * SY(10)), now, SX(3) > 2 ? SX(3) : 2);
+        swFire(t, 6, SX(30) + shake, tt + SY(2), SX(34), SY(8) + (int)(grow(5, 8) * SY(14)), now, SX(3) > 2 ? SX(3) : 2);
     }
     // M3@TY, the guest chef, works out what kind of show this is, and goes
     int mx = SX(150);
     if (j >= 3) mx += (int)((segT - at(3)) * SX(80) / 1000);
     if (mx < W + SX(40)) pet(t, Squachy::PetId::MEATY, mx, top + 1, now, !strcmp(who, "M3@TY") && swInto(segT) < 1800, pk);
+    // the last line: he brings it up from under the counter, proudly
+    if (j == 11) { const float u = out3(prog(swInto(segT), 500, 1000)); if (u > 0) swBurnt(t, SX(150) + shake, top + SY(1) + (int)((1 - u) * SY(8)), now); }
     // embers, once it's everywhere
     if (j >= 7) for (int i = 0; i < 10; i++) {
         const float p = fmodf(now / 1400.0f + unit(i * 13), 1.0f);
@@ -516,37 +685,97 @@ void segSwCook(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
 }
 
 // ---- 3: the loop ---------------------------------------------------------------------------------------
-void segSwLoop(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    const int sb = H - STRIP_H;
-    t.fillRect(0, 0, W, sb, rgb(22, 34, 74));
-    for (int x = -sb; x < W; x += SX(18)) {   // the desk's stripes
-        const int w = SX(9);
-        t.fillTriangle(x, 0, x + w, 0, x + w + sb, sb, rgb(28, 43, 92));
-        t.fillTriangle(x, 0, x + sb, sb, x + w + sb, sb, rgb(28, 43, 92));
+// The late news, and the tape keeps rewinding. Every time round the desk is
+// wrong in a new way, and then it starts taking the back row, a seat at a
+// time, until Squachy is the one in the seats.
+enum : uint8_t { LD_SQ = 1, LD_M3 = 2, LD_VOID = 4, LD_BOT = 8 };   // who is at the desk
+struct SwLoopBeat { uint8_t loop, desk, gone; bool rew, said; };    // gone: empty seats, a bit each by Who; rew: it starts with a rewind; said: the desk's line, not the row's
+constexpr uint8_t SW_SQ = 1u << WH_SQUACHY, SW_M3 = 1u << WH_MEATY, SW_VD = 1u << WH_VOID, SW_BT = 1u << WH_ROBOT, SW_KT = 1u << WH_KITTENS;
+const SwLoopBeat SW_LOOPB[SW_LOOP_N] = {
+    { 1, LD_SQ, SW_SQ, false, true }, { 2, LD_SQ, SW_SQ, true, true }, { 2, LD_SQ, SW_SQ, false, false }, { 2, LD_SQ, SW_SQ, false, false },
+    { 3, LD_SQ, SW_SQ, true, true }, { 3, LD_SQ, SW_SQ, false, false }, { 4, LD_SQ, SW_SQ, true, true },
+    { 5, LD_M3 | LD_SQ, SW_SQ | SW_M3, true, true }, { 5, LD_M3 | LD_SQ, SW_SQ | SW_M3, false, false },
+    { 6, LD_M3 | LD_VOID, SW_M3 | SW_VD, true, true }, { 6, LD_M3 | LD_VOID, SW_M3 | SW_VD, false, false },
+    { 7, LD_M3 | LD_VOID | LD_BOT, SW_M3 | SW_VD | SW_BT | SW_KT, true, true }, { 7, LD_M3 | LD_VOID | LD_BOT, SW_M3 | SW_VD | SW_BT | SW_KT, false, false } };
+constexpr uint16_t SW_REW_MS = 700;
+void swLoopSet(TFT_eSPI& t, int sb, uint8_t loop, uint32_t now, bool rew) {
+    for (int r = 0; r < sb; r += 4) t.fillRect(0, r, W, 4, mix565(rgb(26, 40, 96), rgb(38, 62, 136), r / (float)sb));
+    for (int i = 0; i < 9; i++) {   // panels of light behind the set
+        const int x = SX(10) + i * SX(36);
+        t.fillRect(x, SY(46), SX(3), SY(90), rgb(48, 80, 170)); t.fillRect(x + SX(3), SY(46), SX(1), SY(90), rgb(90, 130, 220));
     }
-    const int j = swLine(segT, 5);
+    // the globe, turning; from the third time round, the other way
+    const int gx = W / 2, gy = SY(94), R = SY(46);
+    t.fillCircle(gx, gy, R, rgb(16, 30, 84)); t.drawCircle(gx, gy, R, rgb(110, 150, 240)); t.drawCircle(gx, gy, R - 1, rgb(70, 104, 196));
+    const float spin = (rew ? -9.0f : loop >= 3 ? -1.0f : 1.0f) * (now % 62832u) / 2000.0f;
+    for (int i = 0; i < 4; i++) { const int rx = (int)(fabsf(cosf(spin + i * 0.7854f)) * R); if (rx > 1) t.drawEllipse(gx, gy, rx, R, rgb(70, 104, 196)); }
+    for (int k = -1; k <= 1; k++) { const int y = gy + k * R / 2, hw = k ? R * 86 / 100 : R; t.drawFastHLine(gx - hw, y, 2 * hw, rgb(70, 104, 196)); }
+    // the story over his shoulder
+    static const char* const STORY[7] = { "NOTHING", "NOTHING", "1 THING", "HIM", "NEW HOST", "SIT DOWN", "NOTHING" };
+    const int x = SX(12), y = SY(66), w = SX(84), h = SY(48);
+    t.fillRect(x - 2, y - 2, w + 4, h + 4, rgb(190, 204, 240)); t.fillRect(x, y, w, h, loop == 1 || loop == 2 || loop == 7 ? rgb(20, 70, 60) : loop == 3 ? rgb(120, 86, 10) : rgb(130, 20, 36));
+    if (loop == 4) pet(t, Squachy::PetId::MEATY, x + w / 2, y + h - SY(14), now, false, K >= 1.3f ? 2 : 1);
+    t.fillRect(x, y + h - SY(14), w, SY(14), rgb(8, 10, 20));
+    lblC(t, x + w / 2, y + h - SY(7), STORY[(loop - 1) % 7], C_WHITE, w - SX(6), (int)(9 * K));
+    if (loop != 4) for (int i = 0; i < 3; i++) t.fillRect(x + w / 2 - SX(22), y + SY(9) + i * SY(7), SX(44) - i * SX(8), SY(2) + 1, loop == 3 && i == 1 ? rgb(255, 90, 70) : rgb(200, 220, 216));
+}
+void swLoopDesk(TFT_eSPI& t, uint8_t mask, uint8_t loop, uint32_t now, bool talking) {
+    const int by = SY(150), top = SY(130), pk = K >= 1.3f ? 2 : 1;
+    if (mask == LD_SQ) squachy(t, wear(O_PLAIN), W / 2, by, now, 1.25f, talking, loop == 4 ? VP::LOOK_AROUND : VP::NONE);
+    else if (mask & LD_SQ) squachy(t, wear(O_PLAIN), SX(226), by + SY(4), now, 1.05f, false, VP::SAD);   // shoved along
+    if (mask & LD_VOID) squachy(t, wear(O_VOID), mask & LD_BOT ? SX(172) : SX(206), by, now, 1.25f, talking && !(mask & LD_BOT), VP::NONE);
+    if (mask & LD_BOT) {   // he took his place. He is facing the wrong way
+        const float sc = 1.35f * K; const int x = SX(240), hy = SY(78);
+        const int x0 = x - (int)(BK_ROBOT.w * sc / 2);
+        drawBack(t, BK_ROBOT, x, hy, sc, false); plasma(t, BK_ROBOT, x0, hy, sc, now); drawBack(t, BK_FEZ, x, hy, sc, false); tassel(t, x0, hy, sc, now, 0);
+    }
+    t.fillRect(SX(30), top, SX(260), SY(44), rgb(43, 63, 138)); coverText(SX(30), top, SX(260), SY(44));
+    t.fillRect(SX(30), top, SX(260), SY(5), rgb(130, 164, 255)); t.fillRect(SX(30), top + SY(5), SX(260), SY(2), rgb(20, 30, 80));
+    if (mask & LD_M3) pet(t, Squachy::PetId::MEATY, mask & LD_BOT ? SX(114) : SX(122), top + 1, now, talking, pk);   // he does not reach it. He sits on it
+    // the desk, which is wrong in a new way every time round
+    static const char* const DESK[7] = { "[sw]", "[ws]", "[wait]", "[m3@t]", "[mine]", "[sit]", "[sw]" };
+    txtC(t, loop >= 6 ? SX(100) : W / 2, top + SY(14), DESK[(loop - 1) % 7], C_WHITE, TS + 1);
+}
+// The line before, backwards, while the tape runs back over it.
+void swBackwards(const char* s, char* out, size_t n) {
+    size_t L = strlen(s); if (L > n - 1) L = n - 1;
+    for (size_t i = 0; i < L; i++) out[i] = s[L - 1 - i];
+    out[L] = 0;
+}
+void segSwLoop(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
+    const int sb = H - STRIP_H, j = swLine(segT, SW_LOOP_N);
+    const uint32_t in = swInto(segT);
+    const SwLoopBeat& B = SW_LOOPB[j];
+    const bool rew = B.rew && in < SW_REW_MS;
+    const SwLoopBeat& S = rew && in < SW_REW_MS / 2 ? SW_LOOPB[j - 1] : B;   // it goes back as one thing and comes up as another
     char who[16]; const char* words = swSplit(SW_LOOPL[j], who, sizeof who);
-    const bool his = !who[0];
-    squachy(t, wear(O_PLAIN), W / 2, SY(150), now, 1.25f, his && swInto(segT) < 1800, VP::NONE);
-    bar(t, SX(40), SY(130), SX(240), SY(40), rgb(43, 63, 138)); bar(t, SX(40), SY(130), SX(240), SY(4), rgb(79, 111, 214));
-    txtC(t, W / 2, SY(146), "[sw]", C_WHITE, TS + 1);
-    bar(t, W - SX(62), SY(6), SX(56), SY(20), 0);
-    txtC(t, W - SX(34), SY(9), "7:00", rgb(124, 252, 154), TS + 1);
-    static const uint8_t LOOPN[5] = { 1, 2, 3, 3, 3 };
-    char lp[12]; snprintf(lp, sizeof lp, "LOOP %u", (unsigned)LOOPN[j]);
-    txt(t, SX(8), SY(10), lp, rgb(153, 170, 187), TS);
-    // every time it goes round: a snatch of tape, then the same thing again
-    if ((j == 1 || j == 2) && swInto(segT) < 260)
-        for (int i = 0; i < 9; i++) t.fillRect((int)(hash32(segT / 40 + i) % (uint32_t)W) - SX(30), SY(14) + (int)(hash32(i * 7 + 1) % (uint32_t)(sb - SY(30))), SX(70), 2, rgb(200, 200, 210));
-    if (his) captionWide(t, "SQUACHY", C_CYAN, words, SY(40));
-    // the back row, in front of the desk, seeing it too
+    swLoopSet(t, sb, S.loop, now, rew);
+    swLoopDesk(t, S.desk, S.loop, now, rew ? ((now / 60) & 1) : B.said && in < 2000);
+    // the clock, which never gets past seven
+    const int cy = SY(52);
+    bar(t, W - SX(66), cy, SX(56), SY(20), 0);
+    char clk[8]; snprintf(clk, sizeof clk, rew ? "7:%02u" : "7:00", (unsigned)((SW_REW_MS - (in < SW_REW_MS ? in : SW_REW_MS)) * 59 / SW_REW_MS));
+    txtC(t, W - SX(38), cy + SY(3), clk, rew ? rgb(255, 190, 90) : rgb(124, 252, 154), TS + 1);
+    char lp[16]; snprintf(lp, sizeof lp, rew ? "<< REW" : "PLAY %u", (unsigned)S.loop);
+    txt(t, SX(12), cy, lp, rew ? C_WHITE : rgb(153, 170, 187), TS);
+    if (rew) {   // the tape, running back
+        for (int i = 0; i < 5; i++) {
+            const int y = SY(20) + (int)((unit(i * 19 + j) * sb + (SW_REW_MS - in) * 0.9f * (1 + i % 2)) ) % (sb - SY(24));
+            t.fillRect(0, y, W, 2 + i % 3, rgb(210, 214, 226)); t.fillRect((int)(unit(in / 40 + i) * W), y + 4, SX(60), 2, rgb(120, 130, 160));
+        }
+        int k = j - 1; while (k > 0 && !SW_LOOPB[k].said) k--;
+        char pw[16], bw[16], rv[64]; const char* pl = swSplit(SW_LOOPL[k], pw, sizeof pw);
+        swBackwards(pw, bw, sizeof bw); swBackwards(pl, rv, sizeof rv);
+        captionWide(t, bw, C_CYAN, rv, SY(22));
+    } else if (B.said) captionWide(t, who, !strcmp(who, "M3@TY") ? C_PINK : !strcmp(who, "VOID") ? C_PURPLE : !strcmp(who, "SQUACHY") ? C_CYAN : C_YEL, words, SY(22));
+    // the back row, in front of the desk, seeing it too. Fewer of them each time
     RowHead heads[5] = {};
-    const int sp = !strcmp(who, "DOMEBOT") ? (int)WH_ROBOT : !strcmp(who, "KITTENS") ? (int)WH_KITTENS : -1;
-    s_rowSkip = 1u << WH_SQUACHY;
+    const int sp = B.said || rew ? -1 : !strcmp(who, "DOMEBOT") ? (int)WH_ROBOT : !strcmp(who, "KITTENS") ? (int)WH_KITTENS : !strcmp(who, "M3@TY") ? (int)WH_MEATY : !strcmp(who, "VOID") ? (int)WH_VOID : (int)WH_SQUACHY;
+    s_rowSkip = S.gone;
     castRow(t, now, sp, 0, segT, heads);
     s_rowSkip = 0;
     if (sp >= 0 && heads[sp].ok) riffSay(t, words, heads[sp], nullptr, false);
-    swStrip(t, eng, now, "all quiet. all quiet. all quiet.");
+    swStrip(t, eng, now, B.loop >= 7 ? "good evening. good evening. good evening." : B.loop >= 5 ? "all quiet. please take a seat." : "all quiet. all quiet. all quiet.");
 }
 
 void segSwBit(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT, uint8_t arg) {

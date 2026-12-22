@@ -84,6 +84,10 @@ namespace Sound {
     bool present();
     // The bench: flip the amplifier enable's polarity if the schematic lied.
     void ampLow(bool activeLow);
+    // Whether the show may make a sound nobody asked for, a bumper's (SOUND on
+    // ALL, not dimmed, not night), and waking the task for a soundtrack.
+    bool showMay();
+    void filmWake();
 #else
     inline void begin() {}
     inline void play(Id, bool = false) {}

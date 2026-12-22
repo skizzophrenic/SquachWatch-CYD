@@ -272,7 +272,7 @@ bool goodFilmName(const char* n) {
     const size_t len = strlen(n);
     if (len < 5 || len > 44) return false;
     const char* ext = n + len - 4;
-    if (strcmp(ext, ".sqr") != 0 && strcmp(ext, ".txt") != 0 && strcmp(ext, ".cap") != 0 && strcmp(ext, ".sqg") != 0) return false;   // .sqg: a game
+    if (strcmp(ext, ".sqr") != 0 && strcmp(ext, ".txt") != 0 && strcmp(ext, ".cap") != 0 && strcmp(ext, ".sqg") != 0 && strcmp(ext, ".wav") != 0) return false;   // .sqg: a game, .wav: a soundtrack
     for (size_t i = 0; i < len - 4; i++)
         if (!(islower((unsigned char)n[i]) || isdigit((unsigned char)n[i]) || n[i] == '_' || n[i] == '-')) return false;
     return true;

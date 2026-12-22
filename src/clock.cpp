@@ -851,6 +851,10 @@ void pollSerial() {
         // order: new device, watch hit, low battery, message, visitor, throw,
         // land, C1iPPY, toast pop, plug in, unplug); SOUND AMP HIGH / LOW
         // flips the amplifier enable's polarity for the bench.
+        if (strncasecmp(line, "LIGHT ", 6) == 0) {   // the status light: LIGHT BLACKLIGHT, LIGHT RED ...
+            Serial.println(Settings::lightShow(line + 6) ? "[light] on, solid, full brightness" : "[light] no such color");
+            continue;
+        }
         if (strcasecmp(line, "SOUND AMP HIGH") == 0) { g_consoleSound = 20; continue; }
         if (strcasecmp(line, "SOUND AMP LOW") == 0)  { g_consoleSound = 21; continue; }
         if (strncasecmp(line, "SOUND ", 6) == 0) { g_consoleSound = (int8_t)atoi(line + 6); continue; }

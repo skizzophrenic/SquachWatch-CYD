@@ -33,7 +33,7 @@ const AdStyle AD_STYLE[] = {
     { PR_CAN,     F_BLOCK,  rgb(54, 86, 184),   rgb(228, 30, 44),   nullptr },    // RED WINGS DELIVERY
     { PR_HELMET,  F_ROUND,  rgb(190, 200, 216), rgb(255, 120, 20),  nullptr },    // CHROMEWING CHOPPERS
     { PR_SCOUTER, F_ARCADE, rgb(122, 122, 134), rgb(60, 255, 120),  nullptr },    // SCOUTER WORLD
-    { PR_SHIELD,  F_SHOUT,  rgb(30, 80, 172),   rgb(255, 204, 64),  "COVERED" },  // SHARK SUIT INSURANCE
+    { PR_SHIELD,  F_SHOUT,  rgb(30, 80, 172),   rgb(255, 204, 64),  "FINS" },  // SHARK SUIT INSURANCE
     { PR_PIPE,    F_BLOCK,  rgb(32, 176, 62),   rgb(255, 255, 255), "BRO BROS" }, // BRO BROS PLUMBING
     { PR_RING,    F_SCRIPT, rgb(226, 40, 40),   rgb(250, 250, 250), "AHOY" },     // CAPTAIN'S CRUISES
     { PR_PARCEL,  F_ROUND,  rgb(194, 142, 80),  rgb(80, 204, 60),   "FRAGILE" },  // TANOOKI LEAF DELIVERY

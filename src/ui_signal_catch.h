@@ -359,7 +359,7 @@ void segRoundup(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     const int hh = bnH(BS::MD) + (int)(8 * K);
     const int hx = (int)(-(1 - out3(prog(segT, 0, 450))) * W);
     bar(t, hx, 0, W, hh, C_RED); bar(t, hx, hh, W, 2, C_WHITE);
-    char head[32]; snprintf(head, sizeof head, "BREAKING * %u CATCHES", (unsigned)n);
+    char head[32]; snprintf(head, sizeof head, "BREAKING * %u CATCH%s", (unsigned)n, n == 1 ? "" : "ES");
     const BS hz = bnFit(head, W - 20, BS::MD);
     bng(t, hx + 10, (hh - bnH(hz)) / 2 + 1, head, C_WHITE, hz);
     if ((now / 500) & 1) t.fillCircle(hx + W - 10 - 2 * TS, hh / 2, 2 + TS, C_WHITE);   // on air

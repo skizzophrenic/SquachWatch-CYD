@@ -1,6 +1,7 @@
 // SquachWatch-CYD — SD log implementation
 #include <fcntl.h>
 #include <unistd.h>
+#include "film_sound.h"
 #include "sd_log.h"
 #include <SPI.h>
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
@@ -103,7 +104,7 @@ extern TFT_eSPI tft;
 // inside a frame. A copy onto the card (art_packs.cpp) holds the slot, so a
 // detection caught during one is not logged.
 #if defined(BOARD_HAS_PSRAM)
-static const uint8_t SD_MAX_FILES = 2;
+static const uint8_t SD_MAX_FILES = SQW_FILM_SOUND ? 3 : 2;   // a film's soundtrack holds one of its own
 #else
 static const uint8_t SD_MAX_FILES = 1;
 #endif
