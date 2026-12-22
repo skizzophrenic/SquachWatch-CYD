@@ -767,6 +767,7 @@ int main(int argc, char** argv) {
     }
 
     if (onboard) Squachy::trigger(Squachy::Event::BOOTED);
+    if (getenv("SQUACHSIM_NEWSTIP")) Squachy::armNewsTip();   // he brings up NEWSROOM, 20 s in
     // Runs every pose he has back to back, which is the only way to see
     // the whole set -- most are gated behind random idle rolls.
     if (showoff) Squachy::startShowOff();

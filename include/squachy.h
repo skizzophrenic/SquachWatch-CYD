@@ -157,6 +157,18 @@ namespace Squachy {
     // normal hit-testing (pet, buttons, etc.) still runs untouched.
     bool onboardingTapAdvance(int x, int y);
 
+    // The NEWSROOM tip: the same bubble, two steps, said once to a board that
+    // has never opened the show. main.cpp arms it on the main screen when it
+    // is still wanted, and calls newsTipDone() when the show opens. Unlike the
+    // walkthrough it never holds back an alert: newsTipLater() moves it.
+    bool newsTipWanted();
+    void armNewsTip();
+    void newsTipDone();
+    void newsTipLater();
+    bool newsTipActive();
+    // True while the step on screen is about the MODE button.
+    bool pointsAtMode();
+
     // ---- Companion stats -----------------------------------------
     // All persisted, all derived from data already tracked elsewhere
     // (or trivially added) — no wall-clock/RTC dependency, since this

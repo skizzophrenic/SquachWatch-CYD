@@ -5807,7 +5807,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // strip under them every frame, margins and gaps included. Each
     // button fills its own box, so the labels stay on a dark ground.
     if (DrawBand::has(bar.y, bar.y + bar.h) && !s_fob)
-        Theme::drawButtonBar(t, ButtonId::NONE,
+        Theme::drawButtonBar(t, Squachy::pointsAtMode() && !scanMenu && (millis() / 400) % 2 ? ButtonId::CLR : ButtonId::NONE,
                              scanMenu ? Theme::ButtonBarMode::SCAN_PICKER : Theme::ButtonBarMode::MAIN);
 #if SQUACH_MESH
     // Last, so it sits over the counters and the buttons -- which it has

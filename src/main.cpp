@@ -488,6 +488,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "security.h"
 #include "ui_security.h"
 #include "squachy.h"
+#include "show_memory.h"
 #include "cap_touch.h"
 #if defined(TWATCH_S3) || defined(WS_C5_35)
 #define XPOWERS_CHIP_AXP2101
@@ -4534,6 +4535,15 @@ static void enterClear() {
 #if defined(CYD35)
     clearSharedFrameBuffer();
 #endif
+#if !defined(STICKS3) && !defined(SQW_STEPPING_STONE)
+    // Never opened NEWSROOM: he mentions it, once. A board that watched it
+    // before this existed has an episode behind it, or a remote lesson.
+    if (Squachy::newsTipWanted()) {
+        ShowMem::begin();
+        if (ShowMem::episode() > 1 || ShowMem::remoteLessons()) Squachy::newsTipDone();
+        else Squachy::armNewsTip();
+    }
+#endif
 }
 
 static uint32_t outfitUnlockStart = 0;
@@ -4639,6 +4649,7 @@ static bool s_cardFromTerminal = false;
 static char s_alertSeenAt[40] = "";
 
 static void enterAlert(const Detection& d) {
+    Squachy::newsTipLater();
     AlleyMode::notifyDetection(millis());
     s_alertByHand = false;
     s_alertFromQueue = false;
@@ -4862,6 +4873,7 @@ static void feedInfoCard(const char* body, uint32_t now, bool fromAlert) {
 }
 
 static void enterWatchAlert() {
+    Squachy::newsTipLater();
     state = AppState::WATCH_ALERT;
 #if defined(TWATCH_S3)
     twatchBuzz(Buzz::WATCH);
@@ -4956,6 +4968,7 @@ static void enterSignal() {
 #endif
     Settings::deskActive(false);
     Settings::signalActive(true);
+    Squachy::newsTipDone();   // found it: no need to be told
     s_settingsFromSignal = false;
     Theme::releaseClockBackdrop();
     state = AppState::SIGNAL;
@@ -5911,7 +5924,7 @@ static void loraRadioTick(uint32_t now) {
 // them). Off, it is still caught, logged and counted, and nothing is heard.
 static bool loraPageAlertTick(uint32_t now) {
     if (!Settings::loraAlerts() || uiLoraSettingsEditing()) return false;
-    if (Squachy::onboardingActive()) return false;
+    if (Squachy::onboardingActive() && !Squachy::newsTipActive()) return false;
     const Detection* latest = freshCatch(now);
     if (latest &&
         latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
@@ -11278,6 +11291,7 @@ void loop() {
             // tap beside it is the main screen's, so he can still be poked.
             if (uiZoneCardWanted()) {
                 uiZoneCardDraw(*canvas, now);
+                Squachy::newsTipLater();   // one question at a time
                 if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                     const ZoneHit zh = uiZoneCardHit(tp.x, tp.y, tft.width(), tft.height());
                     if (zh != ZoneHit::NONE) {
@@ -11292,6 +11306,7 @@ void loop() {
                 // December's first day on: HOLIDAY MODE, KEEP IT or TURN OFF,
                 // once a year (december.h). Taps beside it are the screen's.
                 December::cardDraw(*canvas, now);
+                Squachy::newsTipLater();
                 if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                     const December::CardHit dh = December::cardHit(tp.x, tp.y, tft.width(), tft.height());
                     if (dh != December::CardHit::NONE) {
@@ -11337,7 +11352,10 @@ void loop() {
             // during the walkthrough, or alongside a watch hit, is not held
             // back to pop up a moment later.
             const Detection* latest = freshCatch(now);
-            if (Squachy::onboardingActive()
+#if SQUACH_MESH
+            if (MeshTutor::active()) Squachy::newsTipLater();   // one lesson at a time
+#endif
+            if ((Squachy::onboardingActive() && !Squachy::newsTipActive())
 #if SQUACH_MESH
                 || MeshTutor::active()     // same courtesy for the messages tutorial
 #endif
