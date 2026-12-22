@@ -1,4 +1,9 @@
 // SquachWatch-CYD — the pet. See pet.h.
+#if defined(ESP_PLATFORM)
+#include <new>
+#include "word_ram.h"
+#include <esp_heap_caps.h>
+#endif
 #include "pet.h"
 #include "theme.h"
 #include "squachy.h"
@@ -1653,10 +1658,91 @@ bool anyOut(uint32_t now) {
 // on the home screen, once, at its own size, into a small scratch layer;
 // what it drew is then found, and set down on the show's frame at a whole
 // multiple, feet on (cx, by). A pet not yet earned stands in as a shadow.
-static TFT_eSprite* s_cam = nullptr;
 static const int CAM_W = 64, CAM_H = 64;
 static const uint16_t CAM_KEY = 0xF81F;
-void cameoFree() { if (s_cam) { s_cam->deleteSprite(); delete s_cam; s_cam = nullptr; } }
+#if SQW_WORD_RAM
+// The layer is 4 KB, and a CYD with a card in has under 5 KB free while the
+// show runs: a pet on screen took it to 460 bytes, and whatever asked for
+// memory next took the board down (soak board, 2026-12-21). A classic ESP32
+// has some instruction RAM left over that only whole words can be read from
+// or written to, so nothing else can use it; the layer lives there, four
+// 8-bit pixels to the word. volatile: the compiler must not turn a word
+// read into a byte read, which faults there.
+class CamLayer : public TFT_eSprite {
+    volatile uint32_t* _words = nullptr;
+    static uint8_t to8(uint32_t c) { return (uint8_t)((c & 0xE000) >> 8 | (c & 0x0700) >> 6 | (c & 0x0018) >> 3); }
+    void put(int i, uint8_t v) { const int sh = (i & 3) * 8; volatile uint32_t& w = _words[i >> 2]; w = (w & ~(0xFFu << sh)) | ((uint32_t)v << sh); }
+public:
+    explicit CamLayer(TFT_eSPI* t) : TFT_eSprite(t) {}
+    ~CamLayer() { drop(); }
+    bool inWords() const { return _words != nullptr; }
+    bool make() {
+        if (void* p = wordRam(CAM_W * CAM_H)) {
+            _words = (volatile uint32_t*)p;
+            _iwidth = _dwidth = _bitwidth = CAM_W; _iheight = _dheight = CAM_H;
+            _bpp = 8; _created = true;
+            setViewport(0, 0, CAM_W, CAM_H);
+            return true;
+        }
+        // Ordinary memory only while it leaves the board room to work.
+        if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < CAM_W * CAM_H + 4096) return false;
+        setColorDepth(8);
+        return createSprite(CAM_W, CAM_H) != nullptr;
+    }
+    void drop() {
+        if (!_words) { deleteSprite(); return; }
+        _created = false; heap_caps_free((void*)_words); _words = nullptr;
+    }
+    void drawPixel(int32_t x, int32_t y, uint32_t color) override {
+        if (!_words) { TFT_eSprite::drawPixel(x, y, color); return; }
+        if (x < 0 || y < 0 || x >= CAM_W || y >= CAM_H) return;
+        put(y * CAM_W + x, to8(color));
+    }
+    void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) override {
+        if (!_words) { TFT_eSprite::fillRect(x, y, w, h, color); return; }
+        if (x < 0) { w += x; x = 0; }
+        if (y < 0) { h += y; y = 0; }
+        if (x + w > CAM_W) w = CAM_W - x;
+        if (y + h > CAM_H) h = CAM_H - y;
+        if (w < 1 || h < 1) return;
+        const uint8_t v = to8(color); const uint32_t v4 = v * 0x01010101u;
+        for (; h--; y++) {
+            int i = y * CAM_W + x; const int e = i + w;
+            while (i < e) { if (!(i & 3) && i + 4 <= e) { _words[i >> 2] = v4; i += 4; } else put(i++, v); }
+        }
+    }
+    void drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) override {
+        if (_words) fillRect(x, y, w, 1, color); else TFT_eSprite::drawFastHLine(x, y, w, color);
+    }
+    void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) override {
+        if (_words) fillRect(x, y, 1, h, color); else TFT_eSprite::drawFastVLine(x, y, h, color);
+    }
+    // The wide lines (the Yeti's arms) go through a window, a pixel at a time.
+    // Off the layer the window is parked one row below it: written nowhere.
+    void pushColor(uint16_t color) override {
+        if (!_words) { TFT_eSprite::pushColor(color); return; }
+        drawPixel(_xptr, _yptr, color);
+        if (++_xptr > _xe) { _xptr = _xs; if (++_yptr > _ye) _yptr = _ys; }
+    }
+    uint16_t readPixel(int32_t x, int32_t y) override {
+        if (!_words) return TFT_eSprite::readPixel(x, y);
+        if (x < 0 || y < 0 || x >= CAM_W || y >= CAM_H) return 0xFFFF;
+        const int i = y * CAM_W + x;
+        const uint16_t c = (uint16_t)((_words[i >> 2] >> ((i & 3) * 8)) & 0xFF);
+        static const uint8_t BLUE[4] = { 0, 11, 21, 31 };
+        return c ? (uint16_t)((c & 0xE0) << 8 | (c & 0xC0) << 5 | (c & 0x1C) << 6 | (c & 0x1C) << 3 | BLUE[c & 3]) : 0;
+    }
+};
+#else
+class CamLayer : public TFT_eSprite {
+public:
+    explicit CamLayer(TFT_eSPI* t) : TFT_eSprite(t) {}
+    bool make() { setColorDepth(8); return createSprite(CAM_W, CAM_H) != nullptr; }   // 4 KB, not 8
+    void drop() { deleteSprite(); }
+};
+#endif
+static CamLayer* s_cam = nullptr;
+void cameoFree() { if (s_cam) { s_cam->drop(); delete s_cam; s_cam = nullptr; } }
 static uint8_t s_shadeLook = 0; static uint16_t s_shadeRim = 0x7BBF;
 void setShadowLook(uint8_t look, uint16_t rim) { s_shadeLook = look; s_shadeRim = rim; }
 // A 565 colour turned down to f/256.
@@ -1671,16 +1757,7 @@ static inline uint16_t dim565(uint16_t p, uint16_t f) {
     const uint16_t r = (uint16_t)((((p >> 11) & 31) * f) >> 8), g = (uint16_t)((((p >> 5) & 63) * f) >> 8), b = (uint16_t)(((p & 31) * f) >> 8);
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
-bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now, bool talking, bool shadow, int* top, bool flip) {
-    if (!s_cam) {
-        s_cam = new TFT_eSprite(&dst);
-        if (!s_cam) return false;
-        s_cam->setColorDepth(8);   // 4 KB, not 8
-        if (!s_cam->createSprite(CAM_W, CAM_H)) { delete s_cam; s_cam = nullptr; return false; }
-    }
-    TFT_eSprite& c = *s_cam;
-    c.fillRect(0, 0, CAM_W, CAM_H, CAM_KEY);
-    const uint16_t key = c.readPixel(0, 0);   // the key as the 8-bit layer gives it back
+static bool drawPetInto(TFT_eSprite& c, uint8_t which, uint32_t now, bool talking) {
     const int mx = CAM_W / 2, fy = CAM_H - 3;
     switch ((Squachy::PetId)which) {
         case Squachy::PetId::SHAGGY:  Theme::drawLilGuy(c, mx - LILGUY_W * SCALE / 2, fy, now, SCALE, false); break;
@@ -1694,6 +1771,18 @@ bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now
         case Squachy::PetId::MOTHMAN: drawMothman(c, mx, fy - 22, 1, now, false); break;
         default: return false;
     }
+    return true;
+}
+bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now, bool talking, bool shadow, int* top, bool flip) {
+    if (!s_cam) {
+        s_cam = new (std::nothrow) CamLayer(&dst);
+        if (!s_cam) return false;
+        if (!s_cam->make()) { delete s_cam; s_cam = nullptr; return false; }
+    }
+    CamLayer& c = *s_cam;
+    c.fillRect(0, 0, CAM_W, CAM_H, CAM_KEY);
+    const uint16_t key = c.readPixel(0, 0);   // the key as the 8-bit layer gives it back
+    if (!drawPetInto(c, which, now, talking)) return false;
     // what it drew
     int x0 = CAM_W, x1 = -1, y0 = CAM_H, y1 = -1;
     for (int y = 0; y < CAM_H; y++) for (int x = 0; x < CAM_W; x++)

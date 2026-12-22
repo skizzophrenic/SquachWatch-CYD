@@ -3,6 +3,7 @@
 #if !defined(SQW_STEPPING_STONE)
 #include <string>
 #include "film_sound.h"
+#include "word_ram.h"
 #include "ui_signal.h"
 #include "kittens_back.h"   // movie night: Kittens from behind
 #include "backrow_art.h"    // movie night: the rest of the back row, from behind
@@ -755,7 +756,18 @@ struct TxtQ { int16_t x, y, cl, cr; uint16_t c, off; uint8_t size, digits, font;
 // draws at once instead of queueing, so a tight cap costs a scanline, not a word.
 constexpr int TQ_N_BIG = 250, TQ_N_SMALL = 96;
 int      s_tqCap = TQ_N_BIG;
-TxtQ*    s_tq = nullptr;
+TxtQ*    s_tq = nullptr;     // may sit in memory that takes only whole words (word_ram.h): tqGet and tqPut, never s_tq[i]
+static_assert(sizeof(TxtQ) == 16, "tqGet and tqPut copy four words");
+inline TxtQ tqGet(int i) {
+    const volatile uint32_t* p = (const volatile uint32_t*)(s_tq + i);
+    const uint32_t w[4] = { p[0], p[1], p[2], p[3] };
+    TxtQ e; memcpy(&e, w, sizeof e); return e;
+}
+inline void tqPut(int i, const TxtQ& e) {
+    uint32_t w[4]; memcpy(w, &e, sizeof w);
+    volatile uint32_t* p = (volatile uint32_t*)(s_tq + i);
+    for (int k = 0; k < 4; k++) p[k] = w[k];
+}
 uint8_t  s_tqN = 0;
 constexpr size_t TQ_BUF_BIG = 3400, TQ_BUF_SMALL = 1200;
 size_t   s_tqBufCap = TQ_BUF_BIG;
@@ -921,7 +933,7 @@ void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int 
         return;
     }
     memcpy(s_tqBuf + s_tqUsed, s, n);
-    s_tq[s_tqN++] = { (int16_t)x, (int16_t)y, (int16_t)cl, (int16_t)cr, c, s_tqUsed, size, (uint8_t)digits, font };
+    tqPut(s_tqN++, { (int16_t)x, (int16_t)y, (int16_t)cl, (int16_t)cr, c, s_tqUsed, size, (uint8_t)digits, font });
     s_tqUsed = (uint16_t)(s_tqUsed + n);
     if (s_tqN > s_tqPeakN || s_tqUsed > s_tqPeakUsed) {
         if (s_tqN > s_tqPeakN) s_tqPeakN = s_tqN;
@@ -993,7 +1005,7 @@ void ftPop(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t o, uin
 }
 void flushText(TFT_eSPI& t, int dy, int h) {
     for (uint8_t i = 0; i < s_tqN; i++) {
-        const TxtQ& e = s_tq[i];
+        const TxtQ e = tqGet(i);
         if (!e.size) continue;
         if (e.y >= h || e.y < -64) continue;   // off the screen: never rolled round to the top
         int y = e.y + dy; if (y >= h) y -= h;
@@ -1077,7 +1089,7 @@ void cleanZone(int x, int y, int w, int h) { if (s_cleanN < 6) { s_clean[s_clean
 void coverText(int x, int y, int w, int h) {
     if (!s_defer) return;
     for (uint8_t i = 0; i < s_tqN; i++) {
-        TxtQ& e = s_tq[i];
+        TxtQ e = tqGet(i);
         if (!e.size) continue;
         const char* str = s_tqBuf + e.off;
         int ex = e.x, ew, eh;
@@ -1085,7 +1097,7 @@ void coverText(int x, int y, int w, int h) {
         else if (e.font) { ew = bnW(str, fontBS(e.font)); eh = bnH(fontBS(e.font)); }
         else { ew = 6 * e.size * (int)strlen(str); eh = 8 * e.size; }
         if (e.cl > -30000) { if (ex < e.cl) { ew -= e.cl - ex; ex = e.cl; } if (ex + ew > e.cr) ew = e.cr - ex; }
-        if (ex < x + w && ex + ew > x && e.y < y + h && e.y + eh > y) e.size = 0;
+        if (ex < x + w && ex + ew > x && e.y < y + h && e.y + eh > y) { e.size = 0; tqPut(i, e); }
     }
 }
 void bar(TFT_eSPI& t, int x, int y, int w, int h, uint16_t c) { if (w <= 0 || h <= 0) return; coverText(x, y, w, h); t.fillRect(x, y, w, h, c); }
@@ -3804,7 +3816,8 @@ Glitch glitchAt(uint32_t now) {
     if (into < at || into >= at + len) return { Gl::NONE, 0, 0 };
     return { k, (float)(into - at) / len, h };
 }
-constexpr int ROW_TMP = 1024;
+constexpr int ROW_TMP_BIG = 1024, ROW_TMP_SMALL = 320;   // a row of the panel: 320 either way up on a 320x240 one
+static int s_rowCap = 0;
 static uint8_t* s_rowTmp = nullptr;   // with the tables: see s_dim
 inline void shiftRow(uint8_t* row, int w, int sh) {
     if (sh <= 0 || sh >= w) return;
@@ -3819,7 +3832,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
     // tears, no tracking band riding down over the film and its words.
     const bool movieOn = s_movieMode || (s_runN && isMovieNight(s_run[s_idx].kind));
     const Glitch g = movieOn ? Glitch{ Gl::NONE, 0, 0 } : glitchAt(now);
-    if (s_fb && s_rowTmp && s_fbW <= ROW_TMP) {
+    if (s_fb && s_rowTmp && s_fbW <= s_rowCap) {
         if (s_pull) s_pull();
         uint8_t* fb = s_fb; const int w = s_fbW, h = s_fbH;
         // BLOCKS: the feed breaking up, a 16-pixel block at a time, some slid
@@ -3862,7 +3875,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
         int16_t cz[40][4]; int nz = 0;
         if (TS == 1) {
             for (uint8_t i = 0; i < s_tqN && nz < 40; i++) {
-                const TxtQ& e = s_tq[i]; if (!e.size || isSf(e.font) || e.font) continue;   // only the tiny 6x8 letters; the show faces carry their own outline
+                const TxtQ e = tqGet(i); if (!e.size || isSf(e.font) || e.font) continue;   // only the tiny 6x8 letters; the show faces carry their own outline
                 const char* str = s_tqBuf + e.off; int ex = e.x, ew, eh;
                 if (isSf(e.font)) { ew = sfW(str, e.font); eh = sfLine(e.font); } else if (e.font) { ew = bnW(str, fontBS(e.font)); eh = bnH(fontBS(e.font)); } else { ew = 6 * e.size * (int)strlen(str); eh = 8 * e.size; }
                 if (e.cl > -30000) { if (ex < e.cl) { ew -= e.cl - ex; ex = e.cl; } if (ex + ew > e.cr) ew = e.cr - ex; }
@@ -3939,11 +3952,12 @@ static void showMem() {
     const uint32_t ms = millis();
     if (s_asked && ms - s_asked < 2000) return;
     s_asked = ms ? ms : 1;
-    if (!s_rowTmp && showRoom(ROW_TMP)) s_rowTmp = (uint8_t*)malloc(ROW_TMP);
     const bool small = (uint32_t)W * (uint32_t)H <= 320u * 240u;
+    if (!s_rowTmp) { s_rowCap = small ? ROW_TMP_SMALL : ROW_TMP_BIG; if (showRoom((size_t)s_rowCap)) s_rowTmp = (uint8_t*)malloc((size_t)s_rowCap); }
     s_tqCap = small ? TQ_N_SMALL : TQ_N_BIG; s_tqBufCap = small ? TQ_BUF_SMALL : TQ_BUF_BIG;
     if (!s_tq && !s_tqBuf && showRoom(sizeof(TxtQ) * s_tqCap + s_tqBufCap)) {
-        s_tq = (TxtQ*)malloc(sizeof(TxtQ) * s_tqCap);
+        s_tq = (TxtQ*)wordRam(sizeof(TxtQ) * s_tqCap);
+        if (!s_tq) s_tq = (TxtQ*)malloc(sizeof(TxtQ) * s_tqCap);
         s_tqBuf = (char*)malloc(s_tqBufCap);
         if (!s_tq || !s_tqBuf) { free(s_tq); free(s_tqBuf); s_tq = nullptr; s_tqBuf = nullptr; }
     }

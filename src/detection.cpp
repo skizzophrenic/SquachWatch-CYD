@@ -1,6 +1,25 @@
 // SquachWatch-CYD — DetectionEngine implementation
 #include "detection.h"
 #include "trail.h"
+#include "rom/ets_sys.h"
+// How many received WiFi packets the driver may hold at once, each up to
+// 1.7 KB of heap. A build flag, to measure one limit against another.
+#ifndef SQW_WIFI_RX_DYN
+// The old two-slot build keeps 16: it downloads updates through this driver.
+#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(BOARD_HAS_PSRAM) && !defined(SQW_STEPPING_STONE)
+#define SQW_WIFI_RX_DYN 2
+#else
+#define SQW_WIFI_RX_DYN 16
+#endif
+#endif
+// Who asked for memory that was not there. From the ROM's printf: a caller
+// that cannot take no for an answer panics straight after this.
+static volatile uint32_t s_allocFails = 0;
+static void onAllocFail(size_t size, uint32_t caps, const char* fn) {
+    if (++s_allocFails > 20) return;
+    ets_printf("[heap] NO ROOM for %u bytes (caps %x) in %s, task %s, free %u\n", (unsigned)size, (unsigned)caps, fn ? fn : "?",
+               pcTaskGetName(nullptr), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
 
 #include "places.h"
 #include "gnss.h"
@@ -1107,6 +1126,7 @@ bool DetectionEngine::init() {
     static const bool SLIM_WIFI = true;    // A/B on the bench: 45 frames/40 s slim, 20/45 s stock
 #endif
     BOOT_STAGE(4);
+    heap_caps_register_failed_alloc_callback(onAllocFail);
     Serial.println("[boot] starting WiFi");
     serialFlush();
     Serial.printf("[boot] heap before WiFi: %lu free, %lu largest\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
@@ -1142,7 +1162,7 @@ bool DetectionEngine::init() {
         delay(10);
         wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
         cfg.static_rx_buf_num  = 2;    // the DMA landing zone; 2 is the floor
-        cfg.dynamic_rx_buf_num = 16;
+        cfg.dynamic_rx_buf_num = SQW_WIFI_RX_DYN;
         cfg.static_tx_buf_num  = 0;
         cfg.dynamic_tx_buf_num = 8;
         cfg.tx_buf_type        = 1;
@@ -1747,11 +1767,12 @@ static void scanFlushTick() {
     // waiting on the UART.
     if (s_flush.count != s_flushLogged) {
         s_flushLogged = s_flush.count;
-        Serial.printf("[scan] restart %lu freed %lu B (%lu total), heap %lu, largest %lu, dropped %lu\n",
+        Serial.printf("[scan] restart %lu freed %lu B (%lu total), heap %lu, largest %lu, dropped %lu, lowest ever %lu, refused %lu\n",
                       (unsigned long)s_flush.count, (unsigned long)s_flush.lastFreed,
                       (unsigned long)s_flush.totalFreed, (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                       (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS),
-                      (unsigned long)s_advertsDropped);
+                      (unsigned long)s_advertsDropped,
+                      (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)s_allocFails);
     }
     const uint32_t now = millis();
     const uint32_t largest = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS);

@@ -863,6 +863,7 @@ namespace {
 bool capNext(Cap& c) {
     if (s_capEof) return false;
     char p[96]; path(p, sizeof p, ".cap");
+    ReelPause rp;   // the reel steps aside, once a caption: with one slot its open failed and no caption ever showed (2026-12-21)
     Bus bus;
     const int fd = ::open(p, O_RDONLY);
     if (fd < 0) { s_capEof = true; return false; }
