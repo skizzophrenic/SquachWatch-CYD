@@ -296,7 +296,7 @@ int segHead(TFT_eSPI& t, const char* name, uint16_t c) {
 // the last slot the handoff. -1 between lines.
 int talkSlot(uint32_t segT) { if (segT < 400) return -1; const uint32_t e = segT - 400; return e % LINE_MS > LINE_UP ? -1 : (int)(e / LINE_MS); }
 constexpr uint16_t STAFF_MS = 14000;
-inline int capRoom() { return SY(80); }   // a three-line caption and its tab, over the strip
+inline int capRoom() { return tiny() ? 8 : SY(80); }   // a three-line caption and its tab, over the strip; on the smallest panel it covers the board while it talks
 // Every segment turns on its third line: something happens in the picture, and
 // the anchor has to deal with it. TURN is when.
 constexpr uint32_t TURN = 400 + 2 * 3400;
@@ -455,6 +455,13 @@ uint8_t departed(const DetectionEngine& eng, uint32_t now, const Detection** out
     }
     return n;
 }
+// How long it was with us: one line, or two at the star.
+void memSpan(TFT_eSPI& t, int cx, int cy, const char* s, uint16_t c, int maxW) {
+    char b[48]; snprintf(b, sizeof b, "%s", s); char* m = strstr(b, " * ");
+    if (!m || sfW(s, lblCode(s, maxW, 11)) <= maxW) { lblC(t, cx, cy, s, c, maxW, 11); return; }
+    if (tiny()) { plainC(t, F_NEWS, cx, cy - 4, s, maxW, 9, c); return; }
+    *m = 0; lblC(t, cx, cy, b, c, maxW, 11); lblC(t, cx, cy + sfLine(lblCode(b, maxW, 11)) + 2, m + 3, c, maxW, 11);
+}
 void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     t.fillRect(0, 0, W, H - STRIP_H, rgb(6, 5, 10));
     plainC(t, F_SCRIPT, (SX(8) + boxL()) / 2, SY(8), "In Memoriam", boxL() - SX(16), TS > 1 ? 30 : 22, rgb(220, 210, 230));
@@ -482,7 +489,7 @@ void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         t.fillCircle(mcx, py + r + 2, r + 2, mix565(bg, rgb(40, 36, 56), in));
         bar(t, mcx - SX(6), py + r - SY(8), SX(12), SY(28), mix565(bg, rgb(230, 222, 200), in)); bar(t, mcx, py + r - SY(13), 1 + TS / 2, SY(5), mix565(bg, rgb(120, 110, 100), in));
         plainC(t, F_NEWS, px + pw / 2, py + 2 * r + SY(12), "THE CANDLE", pw, TS > 1 ? 18 : 14, mix565(bg, C_WHITE, in));
-        lblC(t, px + pw / 2, py + 2 * r + SY(40), "WITH US 7 SECONDS * LEFT JUST NOW", mix565(bg, C_MUTE, in), pw, 11);
+        memSpan(t, px + pw / 2, py + 2 * r + SY(40), "WITH US 7 SECONDS * LEFT JUST NOW", mix565(bg, C_MUTE, in), pw);
     } else if (d) {
         char title[24]; snprintf(title, sizeof title, "%s", detectionTypeName(d->type));
         const uint32_t mins = (d->lastSeen - d->firstSeen) / 60000u, ago = (now - d->lastSeen) / 60000u;
@@ -492,7 +499,7 @@ void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         iconIn(t, d->type, ccx, py + r + 2, r - 2);
         plainC(t, F_NEWS, px + pw / 2, py + 2 * r + SY(12), title, pw, TS > 1 ? 18 : 14, mix565(rgb(6, 5, 10), C_WHITE, in));
         char span[40]; snprintf(span, sizeof span, "WITH US %lu MIN * LEFT %lu MIN AGO", (unsigned long)(mins ? mins : 1), (unsigned long)ago);
-        lblC(t, px + pw / 2, py + 2 * r + SY(40), span, mix565(rgb(6, 5, 10), C_MUTE, in), pw, 11);
+        memSpan(t, px + pw / 2, py + 2 * r + SY(40), span, mix565(rgb(6, 5, 10), C_MUTE, in), pw);
         static const char* const RIP[] = { "THE %s. WITH US %lu MINUTES. IT WENT HOME. WE HOPE.", "A %s. GONE, BUT NOT FORGOTTEN. WELL. A LITTLE FORGOTTEN.",
                                            "THE %s LEFT WITHOUT SAYING GOODBYE. MOST DO.", "A %s. %lu MINUTES WITH US. IN MY DAY THAT WAS A LIFETIME." };
         if (s >= 0 && s <= 1) snprintf(line, sizeof line, RIP[deckPick(4, 166, (uint8_t)s)], title, (unsigned long)(mins ? mins : 1));
@@ -829,7 +836,7 @@ void segLetters(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     for (int y = yy + SY(22); y < yy + ph - 4; y += SY(14)) t.drawFastHLine(px + 6, y, pw - 12, rgb(200, 210, 236));
     ft(t, px + SX(10), yy + SY(8), ps ? "(over)" : "Dear Desk,", rgb(40, 40, 110), sfPx(F_SCRIPT, TS > 1 ? 24 : 17));
     // textBlock counts lines; the signature goes under the last one, or not at all
-    const int qcap = TS > 1 ? 20 : 17, qy = yy + SY(28);
+    const int qcap = TS > 1 ? 20 : 17, qy = yy + std::max((int)SY(28), 26);
     const int qn = textBlock(t, F_SCRIPT, px + pw / 2, qy, L.q, pw - SX(16), qcap, rgb(40, 40, 110), 3);
     const uint8_t qc = sf(F_SCRIPT, qcap);
     const int sy = qy + (qn - 1) * sfLine(qc) + sfCap(qc) + SY(9);

@@ -130,7 +130,7 @@ void segSwCard(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
         char tm[12] = "", line[40];
         if (Clock::trusted() && slotNow() == SL_OFFAIR) { Clock::formatTime(tm, sizeof tm, !Settings::clock24Hour(), nullptr); for (char* q = tm; *q; q++) if (*q >= 'A' && *q <= 'Z') *q += 32; snprintf(line, sizeof line, "it is %s.", tm); }
         else snprintf(line, sizeof line, "it is 3 am somewhere.");
-        txtC(t, W / 2, by + bh + SY(16) + 10 * (TS + 1) + SY(6), line, rgb(150, 150, 150), TS);
+        txtC(t, W / 2, by + bh + SY(16) + 10 * (TS + 1) + SY(6), line, rgb(150, 150, 150), tw(t, line, TS) > W - 8 ? 1 : TS);
     }
     swStrip(t, eng, now, "squachwatch. it is late.");
 }
@@ -356,6 +356,7 @@ void swMany(TFT_eSPI& t, int sb, float fill, bool staring, uint32_t now) {
 void swPrice(TFT_eSPI& t, int cx, int cy, const char* s, uint32_t since) {
     const float k = since < 260 ? 1.35f - 0.35f * since / 260.0f : 1.0f;
     const int R = (int)(SY(27) * k), r = R * 78 / 100;
+    cx = std::min(cx, W - (int)(SY(27) * 1.25f) - 2);   // all of it, on a tall panel
     for (int i = 0; i < 12; i++) {
         const float a = i * 0.5236f, b = a + 0.2618f, c = a - 0.2618f;
         t.fillTriangle(cx + (int)(sinf(a) * R * 1.25f), cy - (int)(cosf(a) * R), cx + (int)(sinf(b) * r * 1.25f), cy - (int)(cosf(b) * r), cx + (int)(sinf(c) * r * 1.25f), cy - (int)(cosf(c) * r), C_RED);
@@ -405,7 +406,12 @@ void segSwInfo(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     bar(t, 0, 0, W, SY(12) + n * LH, 0);
     for (int i = 0; i < n; i++) ftC(t, W / 2, SY(7) + i * LH, ln[i], C_WHITE, code);
     bar(t, 0, sb - SY(18), W, SY(18), 0);
-    lblC(t, W / 2, sb - SY(9), b == 1 ? SW_TWO_P[j] : SW_AGAIN_P[j], C_WHITE, W - SX(12), (int)(10 * K));
+    const char* ph = b == 1 ? SW_TWO_P[j] : SW_AGAIN_P[j]; const char* dot = strstr(ph, "REAL. ");
+    char pb[24]; const int pw = W - SX(12);
+    if (dot && sfW(ph, lblCode(ph, pw, (int)(10 * K))) > pw) {   // too long for a narrow panel: the number, then the rest
+        if ((now / 1300) & 1) ph = dot + 6; else { snprintf(pb, sizeof pb, "%.*s", (int)(dot + 5 - ph), ph); ph = pb; }
+    }
+    lblC(t, W / 2, sb - SY(9), ph, C_WHITE, pw, (int)(10 * K));
     swStrip(t, eng, now, b == 1 && j >= 5 ? "paid programming. we have stopped being paid." : "paid programming. nothing here is for sale.");
 }
 
@@ -755,7 +761,7 @@ void segSwLoop(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     const int cy = SY(52);
     bar(t, W - SX(66), cy, SX(56), SY(20), 0);
     char clk[8]; snprintf(clk, sizeof clk, rew ? "7:%02u" : "7:00", (unsigned)((SW_REW_MS - (in < SW_REW_MS ? in : SW_REW_MS)) * 59 / SW_REW_MS));
-    txtC(t, W - SX(38), cy + SY(3), clk, rew ? rgb(255, 190, 90) : rgb(124, 252, 154), TS + 1);
+    txtC(t, W - SX(38), cy + SY(3), clk, rew ? rgb(255, 190, 90) : rgb(124, 252, 154), tw(t, clk, TS + 1) > SX(56) ? TS : TS + 1);
     char lp[16]; snprintf(lp, sizeof lp, rew ? "<< REW" : "PLAY %u", (unsigned)S.loop);
     txt(t, SX(12), cy, lp, rew ? C_WHITE : rgb(153, 170, 187), TS);
     if (rew) {   // the tape, running back

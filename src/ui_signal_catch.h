@@ -94,8 +94,10 @@ void catchMonitor(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w
     shearBand(t, x, y, w, h, lean, h - nb, h - 1, rgb(7, 6, 15));
     shearBand(t, x, y, 4, h, lean, h - nb, h - 1, kc);
     const uint8_t kcode = sfPx(F_ROUND, TS > 1 ? 14 : 10);
-    const int kw = sfW(kd.word, kcode) + 8, kx = x + w - kw - 4, ky = y + h - nb + (nb - sfCap(kcode) - 6) / 2;
-    bar(t, kx, ky, kw, sfCap(kcode) + 6, kc); ft(t, kx + 4, ky + 3, kd.word, C_INK, kcode);
+    int kw = sfW(kd.word, kcode) + 8;
+    if (sfW(g.title, sfFit(F_NEWS, g.title, w - kw - 18, TS > 1 ? 18 : 13)) > w - kw - 18) kw = 0;   // a long name takes the whole band
+    const int kx = x + w - kw - 4, ky = y + h - nb + (nb - sfCap(kcode) - 6) / 2;
+    if (kw) { bar(t, kx, ky, kw, sfCap(kcode) + 6, kc); ft(t, kx + 4, ky + 3, kd.word, C_INK, kcode); }
     const uint8_t ncode = sfFit(F_NEWS, g.title, kx - x - 14, TS > 1 ? 18 : 13);
     ft(t, x + 9, y + h - nb + (nb - sfCap(ncode)) / 2, g.title, C_WHITE, ncode);
     // LIVE, REC or FILE, and the signal, along the top
@@ -144,6 +146,7 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     ft(t, x + 6, y + (hh - sfCap(hc)) / 2, cn, kc, hc);
     const bool fresh = now - g.lastSeen < 120000u;
     const char* rt = hot ? "BREAKING" : fresh ? "HTP NEWS FILE * LIVE" : "HTP NEWS FILE";
+    if (sfW(cn, hc) + sfW(rt, hc) + 20 > w) rt = hot ? "" : "HTP";
     ft(t, x + w - 6 - sfW(rt, hc), y + (hh - sfCap(hc)) / 2, rt, hot ? C_RED : C_MUTE, hc);
     // the name, its kind and signal
     const int rx = x + w * 46 / 100, rw = x + w - 8 - rx;
@@ -156,17 +159,22 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     const int kw = sfW(kd.word, kcode) + 10, kh = sfCap(kcode) + 6;
     bar(t, rx, ry, kw, kh, kc); ft(t, rx + 5, ry + 3, kd.word, C_INK, kcode);
     sigBars(t, rx + kw + 6, ry + kh - 9 * TS, g.rssi, TS);
-    char db[12]; snprintf(db, sizeof db, "%d dBm", g.rssi); txt(t, rx + kw + 6 + 18 * TS + 6, ry + (kh - 8 * TS) / 2, db, C_MUTE, TS);
+    char db[12]; snprintf(db, sizeof db, "%d dBm", g.rssi); const int dx = rx + kw + 12 + 18 * TS;
+    if (dx + tw(t, db, TS) > x + w - 4) snprintf(db, sizeof db, "%d", g.rssi);
+    if (dx + tw(t, db, TS) <= x + w - 4) txt(t, dx, ry + (kh - 8 * TS) / 2, db, C_MUTE, TS);
     ry += kh + (int)(6 * K);
     // the facts, in rows, typed in
     char v[4][16]; const uint32_t ago = (now - g.firstSeen) / 60000u, with = (g.lastSeen - g.firstSeen) / 60000u;
     snprintf(v[0], 16, "%lu MIN AGO", (unsigned long)ago); snprintf(v[1], 16, "%lu MIN", (unsigned long)(with ? with : 1));
     snprintf(v[2], 16, "%d", g.stops ? g.stops : 1); distOf(g.rssi, v[3], 16);
-    static const char* LB[4] = { "FIRST SEEN", "IN RANGE", "PLACES", "HOW FAR" };
+    // a narrow file: shorter words in the narrow face, so a row stays a row
+    const bool tight = tw(t, "FIRST SEEN", TS) + tw(t, v[0], TS) + 10 > x + w - 8 - rx; const uint8_t rcode = sfPx(F_NEWS, TS > 1 ? 14 : 10);
+    const char* LB[4] = { tight ? "SEEN" : "FIRST SEEN", "IN RANGE", "PLACES", "HOW FAR" };
     const int LH = 8 * TS + 6;
     for (int i = 0; i < 4; i++) {
         const uint32_t t0 = 900 + i * 220; if (e < t0) break;
         const int yy = ry + i * LH;
+        if (tight) { ft(t, rx, yy, LB[i], C_MUTE, rcode); ftR(t, x + w - 8, yy, v[i], C_WHITE, rcode); continue; }
         txt(t, rx, yy, LB[i], C_MUTE, TS);
         const int vw = tw(t, v[i], TS), lx0 = rx + tw(t, LB[i], TS) + 4, lx1 = x + w - 8 - vw - 4;
         for (int q = lx0; q < lx1; q += 4) t.drawPixel(q, yy + 8 * TS - 2, C_LINE);
@@ -191,10 +199,11 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     ft(t, x + 16, by + 3, "WHAT IT IS", kc, lc);
     for (int i = 0; i < n; i++) ft(t, x + 16, by + sfCap(lc) + 8 + i * WL, ln[i], C_WHITE, wc);
     // the stamp thumps down between the facts and the box
-    if (e > 500) {
+    if (e > 500 && !tiny()) {
         const char* word = g.stops >= 2 ? "FOLLOWING" : fresh ? "IN THE ROOM" : "ON FILE";
         const float k = out3(prog(e, 500, 760));
-        const uint8_t sc = sfPx(F_BLOCK, (int)((TS > 1 ? 18 : 13) * (2.0f - k)));
+        uint8_t sc = sfPx(F_BLOCK, (int)((TS > 1 ? 18 : 13) * (2.0f - k)));
+        while (((sc - 16) & 7) > 0 && sfW(word, sc) + 50 + sfW("WHAT IT IS", lc) > w) sc--;   // beside the box's title, never on it
         const int sw = sfW(word, sc) + 14, shh = sfCap(sc) + 10;
         const int shake = e > 760 && e < 900 ? (int)((hash32(e) % 5) - 2) : 0;
         const int sx = x + w - 10 - sw + shake;

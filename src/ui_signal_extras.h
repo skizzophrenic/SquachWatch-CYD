@@ -251,12 +251,19 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         const uint8_t nc = sfFit(F_BLOCK, d->title, iw - SX(8), 13);
         if (sfW(d->title, nc) <= iw - SX(8)) ftC(t, icx, bh + SY(104), d->title, C_WHITE, nc);
         else textBlock(t, F_BLOCK, icx, bh + SY(98), d->title, iw - SX(8), 11, C_WHITE, 2);
-        if (s_knowTonight) plainC(t, F_ARCADE, icx, bh + SY(129), "SEEN TONIGHT", iw - 6, TS > 1 ? 11 : 8, C_GRN);
+        if (s_knowTonight && !(tiny() && sfW(d->title, nc) > iw - SX(8))) plainC(t, F_ARCADE, icx, bh + SY(129), "SEEN TONIGHT", iw - 6, TS > 1 ? 11 : 8, C_GRN);
         const int tx = SX(132), twd = W - tx - SX(8);
         if (segT > 600) {   // the whole paragraph, not just the first lines
-            char b[300]; snprintf(b, sizeof b, "%s", d->text); const char* ln[12];
-            const uint8_t code = sf(F_NEWS, 13); const int LH = sfLine(code), room = (H - STRIP_H - bh - SY(16)) / LH;
-            const int n = wrapPx(b, code, twd, ln, room < 12 ? room : 12);
+            char b[300]; snprintf(b, sizeof b, "%s", d->text); const char* ln[14];
+            uint8_t code = sf(F_NEWS, 13); int LH, n;
+            for (;; code--) {   // the biggest type that shows all of it
+                LH = sfLine(code); const int room = std::min((H - STRIP_H - bh - SY(16)) / LH, 14);
+                char p[300]; snprintf(p, sizeof p, "%s", b); const char* q[20];
+                if (wrapPx(p, code, twd, q, 20) <= room || ((code - 16) & 7) == 0) {
+                    const char* a = p;
+                    if (tiny() && segT > 4800) { snprintf(p, sizeof p, "%s", b); if (wrapPx(p, code, twd, q, 20) > room) a = q[room]; memmove(b, b + (a - p), strlen(b + (a - p)) + 1); }   // the smallest panel turns the page
+                    n = wrapPx(b, code, twd, ln, room); break; }
+            }
             for (int i = 0; i < n; i++) ft(t, tx, bh + SY(12) + i * LH, ln[i], C_WHITE, code);
         }
     } else {
@@ -265,7 +272,8 @@ void segKnow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         const int hx = SX(96), base = H - STRIP_H + SY(12);
         squachy(t, castHost(), hx, base, now, hs, true, segT < 11800 ? VP::POINT : VP::NONE);
         iconFor(t, d->type, d->title, W - SX(60), bh + SY(54), SY(52));
-        plainC(t, F_BLOCK, W - SX(60), bh + SY(90), d->title, SX(110), 11, C_WHITE);
+        if (W < 300) textBlock(t, F_BLOCK, W - SX(60), bh + SY(90), d->title, SX(110), 11, C_WHITE, 2);
+        else plainC(t, F_BLOCK, W - SX(60), bh + SY(90), d->title, SX(110), 11, C_WHITE);
         char moral[80];
         if (segT < 11800) snprintf(moral, sizeof moral, s_knowTonight ? "YOU PASSED ONE|OF THESE TONIGHT.|HI, NEIGHBOR." : "SEE ONE OF THESE?|NOW YOU KNOW|WHAT IT IS.");
         else snprintf(moral, sizeof moral, "%s", KNOW_JOKE[s_loop % (sizeof(KNOW_JOKE) / sizeof(KNOW_JOKE[0]))]);
@@ -335,7 +343,7 @@ void remoteHowOverlay(TFT_eSPI& t, uint32_t now, uint32_t e) {
                     : e < 8000 ? "SHOWS: TURN THE NEWS BITS ON, FAV OR OFF."
                                : "SLEEP: THE SHOW GOES OFF. YOU GO TO BED.";
     char b[64]; snprintf(b, sizeof b, "%s", say);
-    const uint8_t c = sf(F_ROUND, 11); const char* ln[2]; const int n = wrapPx(b, c, W - SX(16), ln, 2), LH = sfLine(c), ch = n * LH + SY(10);
+    const uint8_t c = sf(F_ROUND, 11); const char* ln[4]; const int n = wrapPx(b, c, W - SX(16), ln, 4), LH = sfLine(c), ch = n * LH + SY(10);
     const int hh = SY(36) > ch ? SY(36) : ch;
     // Over the remote's header, clear of its keys; for NEXT, which lives in
     // the header, across the middle instead.

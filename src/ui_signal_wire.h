@@ -55,8 +55,8 @@ int wireText(TFT_eSPI* t, int cx, int y, const char* s, int maxW, int px, uint16
     snprintf(b, sizeof b, "%s", s);
     int n = wrapPx(b, code, maxW, ln, maxN), best = maxW;
     if (n > 1) for (int w = maxW - 6; w >= maxW * 55 / 100; w -= 6) {
-        char p2[96]; snprintf(p2, sizeof p2, "%s", s); const char* q[4];
-        if (wrapPx(p2, code, w, q, maxN) != n) break;
+        char p2[96]; snprintf(p2, sizeof p2, "%s", s); const char* q[5];
+        if (wrapPx(p2, code, w, q, maxN + 1) != n) break;   // see textBlock
         best = w;
     }
     snprintf(b, sizeof b, "%s", s);

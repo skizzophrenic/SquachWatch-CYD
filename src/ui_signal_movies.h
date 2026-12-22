@@ -1093,7 +1093,7 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
             for (int i = 0; i < 2; i++) { t.fillCircle(bx + SX(24) + i * SX(90), gy, SY(8), C_BLACK); t.fillCircle(bx + SX(24) + i * SX(90), gy, SY(3), rgb(170, 170, 170)); }
         }
         if (tt >= 8400) return { "EXACT CHANGE ONLY.", x0 + SX(110), scrY() + SY(14) };
-        if (tt >= 5000 && tt < 7000) return { "FINALLY.", x0 + SX(104), gy - SY(72) };
+        if (tt >= 5000 && tt < 7000) return { "FINALLY.", x0 + SX(slim() ? 80 : 104), gy - SY(72) };
     } else if (ch == 3) {   // a box. It beeps. So does the other one.
         const int ax = x0 + SX(92), bx = x0 + SX(196) - (int)(prog(tt, 7200, 9600) * SX(52)); const bool two = tt >= 5200;
         const int peek = tt > 2000 && tt < 5200 ? SY(4) : 0, hop = two && tt < 9600 && tt >= 7200 && (tt / 200) & 1 ? SY(3) : 0;
