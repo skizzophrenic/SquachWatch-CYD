@@ -379,7 +379,7 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         if (x + w + lean + 8 < W - tw(t, "7-SEC DELAY", 1) - 6) txtR(t, W - 6, 8 * TS + 16, "7-SEC DELAY", C_MUTE, 1);   // only where it is clear of the board
     }
     live(t, now, "LIVE", C_RED);
-    strip(t, eng, now, "CALL-IN", "# LINES ARE OPEN  # TAP CALL ON THE DESK  ", C_YEL);
+    strip(t, eng, now, "CALL-IN", "# LINES ARE OPEN  # " SHOW_K_CALLIN "  ", C_YEL);
 }
 
 // ---- off the air ---------------------------------------------------------------------------------
@@ -674,9 +674,9 @@ void drawRemote(TFT_eSPI& t) {
     }
     const uint8_t fc = sf(F_NEWS, 9);
     if (s_showsPage) {   // the news's own bits, and what tapping does
-        const char* hint = "TAP: ON > FAV > OFF.   FAV MEANS MORE OF IT.";
+        const char* hint = SHOW_K_TAP ": ON > FAV > OFF.   FAV MEANS MORE OF IT.";
         uint8_t hc = sfFit(F_NEWS, hint, W - SX(20), 11);
-        if (sfW(hint, hc) > W - SX(20)) { hint = "TAP: ON > FAV > OFF"; hc = sfFit(F_NEWS, hint, W - SX(20), 11); }
+        if (sfW(hint, hc) > W - SX(20)) { hint = SHOW_K_TAP ": ON > FAV > OFF"; hc = sfFit(F_NEWS, hint, W - SX(20), 11); }
         sfNow(t, SX(10), SY(40), hint, C_MUTE, hc, 0, W);
         const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8);
         for (int i = 0; i < ShowMem::S_N; i++) {

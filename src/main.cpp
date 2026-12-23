@@ -1452,6 +1452,7 @@ void simCardKey(int what, bool down) {
     else if (down && what == 1) s_simKeys.next = true;
     else if (down && what == 2) s_simKeys.prev = true;
     else if (down && what == 3) s_simKeys.back = true;
+    else if (down && what >= 'a' && what <= 'z') s_simKeys.hot = (char)what;   // a letter, for the hotkeys
 }
 #endif
 static SmallKeys smallKeysRead() {
@@ -1459,6 +1460,7 @@ static SmallKeys smallKeysRead() {
 #if defined(SQUACHSIM)
     k = s_simKeys;
     s_simKeys.next = s_simKeys.prev = s_simKeys.back = false;
+    s_simKeys.hot = 0;
     return k;
 #endif
     if (!s_cardKeysOk) return k;
@@ -2349,10 +2351,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
 #endif
 #if !defined(SQW_STEPPING_STONE)
     if (state == AppState::SIGNAL) {
-        // NEWSROOM: nothing to point at on the picture (the ball is the TV's
+        // NEWSROOM: nothing to point at on the picture (the keys are the TV's
         // own buttons there: stickPoll); the remote's keys, lit whole, while
-        // it is up.
-        if (!uiSignalRemoteUp()) return 0;
+        // it is up, and a game's choices while it asks.
         int16_t xs[STICK_STOPS_MAX], ys[STICK_STOPS_MAX], ws[STICK_STOPS_MAX], hs[STICK_STOPS_MAX];
         const uint8_t k = uiSignalRemoteKeys(xs, ys, ws, hs, cap < STICK_STOPS_MAX ? cap : STICK_STOPS_MAX);
         for (uint8_t i = 0; i < k; i++) { s_stickRect[n] = { xs[i], ys[i], ws[i], hs[i] }; add(xs[i] + ws[i] / 2, ys[i] + hs[i] / 2); }
@@ -2407,6 +2408,7 @@ static int stickDirStop(const StickPt* pts, uint8_t n, uint8_t from, uint8_t dir
 }
 
 static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag
+static bool screenIsDimmed();               // below, with the backlight
 #if defined(ESP32) && !defined(TWATCH_S3)
 static bool chargeModeOn();                 // below, with CHARGE MODE
 #else
@@ -2646,31 +2648,80 @@ static TouchPoint stickPoll() {
     }
     if (keys.hot) s_cardHot = keys.hot;
 #endif
-#if SQW_TRACKBALL && !defined(SQW_STEPPING_STONE)
-    // NEWSROOM: the ball is the TV's own buttons. With the remote down, a
+#if !defined(SQW_STEPPING_STONE)
+    // NEWSROOM: the keys are the TV's own buttons. With the remote down, a
     // press brings it up (and only that: the press that opened it is not also
-    // a press on its first key) and a roll right skips to the next segment;
-    // nothing is drawn over the picture. With it up, its keys are the stops.
+    // a press on its first key), a roll right or the right arrow skips to the
+    // next segment, and BACK or HOME leaves the show; nothing is drawn over
+    // the picture. With it up its keys are the stops, and BACK puts it down.
+    // A Cardputer had none of this until v1.56.0: once in the show, no key
+    // got it out, and a restart came back to it.
     if (state == AppState::SIGNAL) {
-        static bool swallow = false;
+        static bool swallow = false, wasUp = false;
         if (swallow) {
             if (keys.press || keys.select) { s_stickKey1Was = keys.press; return tp; }
             swallow = false;
         }
-        if (!uiSignalRemoteUp()) {
-            if (keys.select || (keys.press && !s_stickKey1Was)) {
-                uiSignalOpenRemote(now);
-                swallow = true;
-                s_stickStop = 0; s_stickPtsAt = 0; s_stickShownAt = now ? now : 1;
-                lastTouch = now;
-                Serial.println("[keys] newsroom: the remote");
-            } else if (keys.dir == 4) {
-                uiSignalSkip(now);
-                lastTouch = now;
-                Serial.println("[keys] newsroom: next");
-            }
+        if (screenIsDimmed() && (keys.press || keys.select || keys.next || keys.prev || keys.back)) {   // in the dark a key only wakes it
+            swallow = keys.press || keys.select;
             s_stickKey1Was = keys.press;
+            lastTouch = now;
             return tp;
+        }
+        const bool up = uiSignalRemoteUp();
+        if (up != wasUp) { wasUp = up; n = stickStops(pts, true); s_stickStop = 0; }   // not the other one's stops
+        if (keys.back && up) {
+            uiSignalRemoteBack();
+            s_stickPtsAt = 0; s_stickStop = 0;
+            lastTouch = now;
+            Serial.println("[keys] newsroom: remote back");
+            return tp;
+        }
+        if (keys.back || keys.home) {
+            s_stickHome = true;
+            lastTouch = now;
+            Serial.println("[keys] newsroom: leaving");
+            return tp;
+        }
+        if (!up && !s_stickHoldUntil) {
+#if defined(CARDPUTER_ADV)
+            StickPt at = { 0, 0, 0 };
+            int kx, ky;
+            if (s_cardHot && uiSignalKeyAt(s_cardHot, kx, ky)) {
+                Serial.printf("[keys] newsroom: %c at %d,%d\n", s_cardHot, kx, ky);
+                s_cardHot = 0;
+                at.x = (int16_t)kx; at.y = (int16_t)ky;
+                s_stickHoldPt = at;
+                s_stickHoldUntil = now + 120;
+                tp.valid = true; tp.x = at.x; tp.y = at.y;
+                return tp;
+            }
+#endif
+            if (keys.press && uiSignalWantsHold()) {   // a game's hold to hide: the key is the finger
+                s_stickKey1Was = true;
+                tp.valid = true; tp.x = w / 2; tp.y = h / 2;
+                return tp;
+            }
+            if (!n) {
+#if SQW_TRACKBALL
+                const bool skip = keys.dir == 4;
+#else
+                const bool skip = keys.next;
+#endif
+                if (keys.select || (keys.press && !s_stickKey1Was)) {
+                    uiSignalOpenRemote(now);
+                    swallow = true;
+                    s_stickStop = 0; s_stickPtsAt = 0; s_stickShownAt = now ? now : 1;
+                    lastTouch = now;
+                    Serial.println("[keys] newsroom: the remote");
+                } else if (skip) {
+                    uiSignalSkip(now);
+                    lastTouch = now;
+                    Serial.println("[keys] newsroom: next");
+                }
+                s_stickKey1Was = keys.press;
+                return tp;
+            }
         }
     }
 #endif
@@ -3370,6 +3421,7 @@ static void tdeckKey(char c, uint32_t now) {
 // coming back from a reboot into a dimmed screen with no memory of why would
 // look exactly like a broken backlight.
 static bool s_screenDimmed = false;
+static bool screenIsDimmed() { return s_screenDimmed; }
 // The BOOT button (GPIO0) on the plain-ESP32 CYDs: a short press turns the
 // screen off or on, a long one starts CHARGE MODE. The S3 boards and the
 // CrowPanel are left out until somebody has pressed theirs -- except the
@@ -4903,6 +4955,14 @@ static void enterDesk() {
     state = AppState::DESK;
     transitionStart = millis();
     uiDeskInit(*canvas);
+}
+
+// MODE from the show: the step after it is TERMINAL MODE, on the main screen.
+static void showToTerminal() {
+    Settings::signalActive(false);
+    if (!Settings::boringMode()) Settings::toggleBoringMode();
+    enterClear();
+    Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
 }
 
 // SIGNAL MODE: the broadcast as a home screen (ui_signal.h). The second stop
@@ -9961,6 +10021,8 @@ void loop() {
                 s_scanPickerOpen = false;
             }
             else if (c == 's') { Serial.println("[keys] hotkey SCAN"); if (state != AppState::CLEAR) enterClear(); s_scanPickerOpen = true; }
+            // The show's titles have no MODE chip to press yet (stickPoll does the rest).
+            else if (c == 'm' && state == AppState::SIGNAL) { Serial.println("[keys] hotkey MODE"); showToTerminal(); }
             else if (c == 'b') {
                 if (Settings::backgroundLocked()) Theme::showToast("BACKGROUND LOCKED", "LOCK BACKGROUND is ON", Theme::CYAN);
                 else {
@@ -9991,7 +10053,8 @@ void loop() {
         // HOME from the desk itself goes on to the main screen. Never out of
         // the lock screen: that would walk past the PIN.
         if (state == AppState::LOCKED || state == AppState::BOOT) {}
-        else if (state == AppState::DESK || (state == AppState::CLEAR && s_fob)) enterClear();
+        // The show the same: goHome() from it only started it over.
+        else if (state == AppState::DESK || state == AppState::SIGNAL || (state == AppState::CLEAR && s_fob)) enterClear();
         else if (state != AppState::CLEAR) goHome();
     }
 #endif
@@ -11765,7 +11828,11 @@ void loop() {
 #else
                         enterSignal();
                         if (state == AppState::SIGNAL)
+#if defined(CARDPUTER_ADV)
+                            Theme::showToast("NEWSROOM", "ENTER: remote   ESC: leave", Theme::PINK);
+#else
                             Theme::showToast("NEWSROOM", "MODE again for terminal", Theme::PINK);
+#endif
 #endif
                     }
 #endif
@@ -14123,10 +14190,7 @@ void loop() {
                     lastTouch = now;
                     if (uiSignalTakeMenu()) { s_settingsFromSignal = true; enterSettings(); break; }   // the remote's MENU
                     if (uiSignalTakeMode()) {   // the remote's MODE: the same step as the bottom bar's MODE chip
-                        Settings::signalActive(false);
-                        if (!Settings::boringMode()) Settings::toggleBoringMode();
-                        enterClear();
-                        Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
+                        showToTerminal();
                         break;
                     }
                     uint8_t km[6];
@@ -14142,10 +14206,7 @@ void loop() {
                 } else if (uiSignalHitMode(tp.x, tp.y, tft.width(), tft.height())) {
                     // MODE: the step after the show is TERMINAL MODE, on the main screen.
                     lastTouch = now;
-                    Settings::signalActive(false);
-                    if (!Settings::boringMode()) Settings::toggleBoringMode();
-                    enterClear();
-                    Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
+                    showToTerminal();
                 } else if (uiSignalHitMonitor(tp.x, tp.y)) {
                     // The guest's real card. The show keeps a copy of the
                     // guest; the row is found again by its MAC.

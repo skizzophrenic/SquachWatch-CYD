@@ -41,6 +41,8 @@ Hotkeys (not while typing):
 | S | home | SCAN picker. In it, B is BLE, W is WIFI, S closes it. On the WiFi scan, B is BLE |
 | L | home | LOG |
 | D | home | DESK |
+| M | home | MODE: NEWSROOM, then TERMINAL MODE, then the desk |
+| ENTER, right arrow, ESC | NEWSROOM | the TV remote, skip ahead, leave |
 | any letter | other screens | presses the button whose label starts with it. Two matches: the key steps between them and ENTER presses |
 
 Every screen's letters, and the quick ways around without the EXT screen:

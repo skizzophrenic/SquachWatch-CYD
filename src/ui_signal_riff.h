@@ -747,7 +747,7 @@ void gameChoices(TFT_eSPI& t, uint32_t now, int fx, int fy, int fw, int fh) {
     const int qh = SY(18);
     t.fillRect(fx, y - qh - SY(4), fw, qh, C_INK);
     char ask[64];
-    if (g->mash) snprintf(ask, sizeof ask, "%s %u/%u", g->ask[0] ? g->ask : "TAP FAST!", s_gMash, g->mash);
+    if (g->mash) snprintf(ask, sizeof ask, "%s %u/%u", g->ask[0] ? g->ask : SHOW_K_TAP " FAST!", s_gMash, g->mash);
     else snprintf(ask, sizeof ask, "%s", g->ask[0] ? g->ask : "WHAT NOW?");
     gameLabel(t, fx, y - qh - SY(4), fw, qh, ask, C_YEL);
     if (secs) {
@@ -793,7 +793,7 @@ void gameFx(TFT_eSPI& t, uint32_t now, int fx, int fy, int fw, int fh) {
         }
         const bool blink = !s_gDown && ((now / 200) & 1);
         t.drawRoundRect(bx, by, bw, bh, SY(4), blink ? C_RED : C_CYAN);
-        gameLabel(t, bx, by, bw, bh, on ? (s_gDown ? "HOLD... DON'T MOVE" : "HOLD THE SCREEN!") : (s_gDown ? "KEEP HOLDING" : "HOLD THE SCREEN TO HIDE"), on ? C_WHITE : C_YEL);
+        gameLabel(t, bx, by, bw, bh, on ? (s_gDown ? "HOLD... DON'T MOVE" : SHOW_K_HOLD "!") : (s_gDown ? "KEEP HOLDING" : SHOW_K_HOLD " TO HIDE"), on ? C_WHITE : C_YEL);
     }
     if (!s_gFxAt) return;
     const uint32_t e = now - s_gFxAt;
@@ -1090,7 +1090,7 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     }
     castRow(t, now, rl.who, rl.react, segT, heads);
     s_rowSink = 0;
-    char crawl[112]; snprintf(crawl, sizeof crawl, isGame ? "# SQUACHWATCH THEATER  # %s  # YOU PICK WHAT HAPPENS  # TAP THIS BAR FOR THE REMOTE  " : "# SQUACHWATCH THEATER  # %s  # TAP ANYWHERE FOR THE REMOTE  ", Theater::title());
+    char crawl[112]; snprintf(crawl, sizeof crawl, isGame ? "# SQUACHWATCH THEATER  # %s  # YOU PICK WHAT HAPPENS  # " SHOW_K_BAR " FOR THE REMOTE  " : "# SQUACHWATCH THEATER  # %s  # " SHOW_K_REMOTE " FOR THE REMOTE  ", Theater::title());
     strip(t, eng, now, "THEATER", crawl, C_YEL);
     // The remote's PLACE: 1 has the captions just over the tallest head and
     // the bubbles up top; 2 has the bubbles up top under the captions' room.
@@ -1161,7 +1161,7 @@ void segBackRow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     if (f.movie == MV_BRIDE && !titleOn && !endOn && !inSnap) brideLabel(t, tt);
     if (lab.s && !titleOn && !endOn && !inSnap && tt >= 1500) movieSays(t, lab);
     popcorn(t, segT, END - 300);
-    char crawl[112]; snprintf(crawl, sizeof crawl, "# MOVIE NIGHT ON THE BACK ROW  # %s  # TAP ANYWHERE FOR THE REMOTE  ", MV_CRAWL[f.movie]);
+    char crawl[112]; snprintf(crawl, sizeof crawl, "# MOVIE NIGHT ON THE BACK ROW  # %s  # " SHOW_K_REMOTE " FOR THE REMOTE  ", MV_CRAWL[f.movie]);
     if (s_swOn) { s_swDress = true; strip(t, eng, now, "[sw]", "the late movie. nobody here picked it.", C_WHITE); s_swDress = false; }
     else strip(t, eng, now, "MOVIE", crawl, C_YEL);
     if (rl.s && rl.who >= 0 && heads[rl.who].ok) riffSay(t, rl.s, heads[rl.who], g, rl.who == WH_SQUACHY);
@@ -1237,7 +1237,7 @@ void segCreature(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const uint8_t k = (uint8_t)(s_creatureN % 3);
         if (lt > 400) { s_bubbleMaxR = 0; const int hx = scrX() + scrW() * 22 / 100; s_bubblePx = W < 300 ? 10 : W < H ? 12 : 0; bubble(t, segT < HOST ? HOST_IN[k] : HOST_OUT[k], Spk{ hx, mGy() + SY(6), 1.35f }, hx + SX(24)); s_bubblePx = 0; }
     }
-    strip(t, eng, now, "CREATURE", "# THE CREATURE DOUBLE FEATURE  # TWO FEATURES, ONE CRYPT  # TAP ANYWHERE FOR THE REMOTE  ", rgb(154, 255, 106));
+    strip(t, eng, now, "CREATURE", "# THE CREATURE DOUBLE FEATURE  # TWO FEATURES, ONE CRYPT  # " SHOW_K_REMOTE " FOR THE REMOTE  ", rgb(154, 255, 106));
     if (rl.s && rl.who >= 0 && heads[rl.who].ok) riffSay(t, rl.s, heads[rl.who], nullptr, rl.who == WH_SQUACHY);
 }
 
@@ -1426,5 +1426,5 @@ void segCardBump(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         filmCaption(t, cx, -(cb - SY(4)), cw);
     }
     t.fillRect(0, sb, W, H - STRIP_H - sb, 0);   // under the clip, where the decoder worked
-    strip(t, eng, now, "TALKING SASQUACH", "SQUACHWATCH  *  TAP TO SKIP  *  ", C_PINK);
+    strip(t, eng, now, "TALKING SASQUACH", "SQUACHWATCH  *  " SHOW_K_SKIP "  *  ", C_PINK);
 }

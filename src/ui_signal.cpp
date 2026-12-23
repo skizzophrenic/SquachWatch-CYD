@@ -430,9 +430,9 @@ const Line L_GUEST[] = {   // anything without a bank of its own
     { 'B', "DO YOU GET|DENTAL?" },
     { 'G', "[ %T ]|[ -%D dBm ]" },
     { 'H', "%M WITH US.|THAT'S A REGULAR." },
-    { 'H', "TAP THE MONITOR.|SEE HOW DEEP|THIS GOES." },
+    { 'H', SHOW_K_GUEST "|SEE HOW DEEP|THIS GOES." },
     { 'B', "IT BEEPS.|I BEEP. WE'RE|BASICALLY FAMILY." },
-    { 'H', "IT HAS A NAME.|I'M NOT SAYING IT.|TAP FOR THAT." },
+    { 'H', "IT HAS A NAME.|I'M NOT SAYING IT.|" SHOW_K_INFO " FOR THAT." },
     { 'B', "SAY 'WHAT'|ONE MORE TIME.|I DARE YOU." },
     { 'H', "%N. NICE NAME.|SOUNDS LIKE A|DEF CON TALK." },
     { 'B', "LET'S POKE IT|WITH A STICK.|A SMALL STICK." },
@@ -458,7 +458,7 @@ const Line L_G_TAG[] = {
     { 'B', "CHECK YOUR BAG.|CHECK YOUR CAR.|CHECK YOUR HAT." },
     { 'G', "[ BEEP ]" },
     { 'H', "IT KNOWS WHERE|YOU ARE. SO DO I.|I'M NICER." },
-    { 'H', "TAP THE MONITOR.|FIND OUT WHOSE." },
+    { 'H', SHOW_K_GUEST "|FIND OUT WHOSE." },
     { 'B', "IT'S TINY.|THAT'S HOW|THEY GET YOU." },
     { 'H', "%M.|THAT'S NOT A TAG.|THAT'S A PET." },
     { 'B', "THAT'S NOT YOUR|BRIEFCASE. IT|GLOWS FOR A REASON." },
@@ -539,7 +539,7 @@ const Line L_BREAK[] = {
     { 'H', "BREAKING: %N.|%M.|IT'S NOT A FAN." },
     { 'B', "CUT THE MUSIC.|I'VE SEEN THIS|CAT BEFORE." },
     { 'H', "STILL HERE.|%P.|NOT A COINCIDENCE." },
-    { 'H', "TAP THE MONITOR.|KNOW YOUR TAIL." },
+    { 'H', SHOW_K_GUEST "|KNOW YOUR TAIL." },
     { 'B', "CUT THE MUSIC.|IT'S AT -%D.|THAT'S YOUR BAG." },
     { 'H', "STILL HERE.|YOU'RE NOT ELITE.|YOU'RE CLINGY." },
 };
@@ -547,7 +547,7 @@ const Line L_BREAK_NOW[] = {
     { 'H', "BREAKING: %N.|IN THIS ROOM.|RIGHT NOW." },
     { 'B', "CUT THE MUSIC.|THIS ONE'S|NOT A GUEST." },
     { 'H', "-%D dBm.|THAT'S CLOSE.|THAT'S TOO CLOSE." },
-    { 'H', "TAP THE MONITOR.|KNOW WHAT|IT IS." },
+    { 'H', SHOW_K_GUEST "|KNOW WHAT|IT IS." },
     { 'B', "I'M UNPLUGGING.|I'M NOT. I CAN'T.|I'M A BAND." },
     { 'H', "DON'T TYPE|ANYTHING. NOT|EVEN 'HI'." },
     { 'B', "NOBODY MOVE.|NOBODY PANIC.|NOBODY LICK IT." },
@@ -1373,8 +1373,8 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
             }
         }
         if (s_heldBreaks && o < sizeof reel - 48) o += snprintf(reel + o, sizeof reel - o, "# +%u MORE CATCHES. WE CAN'T COVER THEM ALL.  ", (unsigned)s_heldBreaks);
-        if ((s_loop & 3) == 1 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# HOLD THE SCREEN TO LEAVE THE SHOW  ");
-        else if ((s_loop & 3) == 3 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# TAP ANYWHERE FOR THE REMOTE  ");
+        if ((s_loop & 3) == 1 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# " SHOW_K_LEAVE "  ");
+        else if ((s_loop & 3) == 3 && o < sizeof reel - 40) snprintf(reel + o, sizeof reel - o, "# " SHOW_K_REMOTE " FOR THE REMOTE  ");
     }
     // The label chip, and its flip: a line rolling down through it.
     const char* lab = alertLabel ? alertLabel : SECTS[cur].label;
@@ -2669,7 +2669,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     const Guest& g = s_guest[s_run[s_idx].arg];
     const Kind kd = kindOf(g.type);
     constexpr uint32_t CARD = 2200, ANCHOR = 4800, TODO = 9000, END = 19000;
-    char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # TAP THE STORY FOR MORE INFO  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
+    char crawl[80]; snprintf(crawl, sizeof crawl, "# %s %s  # " SHOW_K_INFO " FOR MORE INFO  ", g.title, g.stops >= 2 ? "FOLLOWING" : "IN RANGE");
     if (segT < CARD) {
         ribs(t, 0, H - STRIP_H, deskPal(), now);
         host(t, now, 0, 7, false, VP::NONE);
@@ -2715,7 +2715,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         char fl[32]; snprintf(fl, sizeof fl, "%luM * %d PLACE%s", (unsigned long)((g.lastSeen - g.firstSeen) / 60000u), g.stops ? g.stops : 1, g.stops > 1 ? "S" : "");
         plainC(t, F_NEWS, fcx, fy, fl, fw, 16, C_YEL);
         bar(t, cx0, cy0 + ch - SY(34), cw, SY(34), C_YEL);
-        plainC(t, F_BLOCK, W / 2, cy0 + ch - SY(27), "TAP FOR MORE INFO", cw - SX(12), 18, C_INK);
+        plainC(t, F_BLOCK, W / 2, cy0 + ch - SY(27), SHOW_K_INFO " FOR MORE INFO", cw - SX(12), 18, C_INK);
         tapArea(cx0, cy0, cw, ch);
         strip(t, eng, now, "ALERT", crawl, C_RED);
         return;
@@ -2750,7 +2750,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
                 char lb[6]; if (last) snprintf(lb, sizeof lb, "NOW"); else snprintf(lb, sizeof lb, "%d", i + 1);
                 txt(t, px[i] + 5 + TS, py[i] - 4 * TS, lb, last ? C_RED : C_MUTE, TS);
             }
-            if ((now / 500) & 1) { bar(t, x, y + h + 3, w, 8 * TS + 6, C_YEL); txt(t, x + 4, y + h + 6, "TAP TO SEE WHERE", C_INK, TS); }
+            if ((now / 500) & 1) { bar(t, x, y + h + 3, w, 8 * TS + 6, C_YEL); txt(t, x + 4, y + h + 6, SHOW_K_INFO " TO SEE WHERE", C_INK, TS); }
             tapArea(x - 4, y - 4, w + lean + 8, h + 8 + 8 * TS + 8);
         } else catchMonitor(t, g, now, x, y, w, h, lean, true, prog(segT, ANCHOR, TODO));
         say(t, l, &g, { 0, 0, 1 });
@@ -3029,52 +3029,6 @@ void segBumper(TFT_eSPI& t, uint32_t now, uint32_t segT, bool back) {
 // ---- the commercials -----------------------------------------------------------------
 // The thing being sold: a can, a box, or (for the hat people) a hat.
 #include "ui_signal_props.h"
-// The local owner's green screen, once it is finally keyed: one cheesy
-// backdrop per ad, the kind a lot owner pays $40 for.
-void greenScreenDeal(TFT_eSPI& t, uint8_t ai, int x, int y, int w, int h, uint32_t now, uint32_t in) {
-    if (!clipOn(t, x, y, w, h)) { t.fillRect(x, y, w, h, rgb(20, 20, 60)); return; }
-    switch (ai % 4) {
-        case 0: {   // fireworks over the city
-            t.fillRect(x, y, w, h, rgb(10, 8, 40));
-            for (int i = 0; i < 9; i++) { const int bw = w / 9, bh = h / 5 + (int)(hash32(i * 13) % (uint32_t)(h / 4));
-                t.fillRect(x + i * bw, y + h - bh, bw - 1, bh, rgb(30, 26, 70));
-                for (int k = 0; k < 4; k++) if (hash32(i * 31 + k) & 1) t.fillRect(x + i * bw + 2 + (k % 2) * (bw / 2), y + h - bh + 4 + (k / 2) * 8, 2, 3, rgb(255, 220, 90)); }
-            for (int f = 0; f < 3; f++) {
-                const uint32_t ph = (in + f * 700) % 2100; const int cx = x + w * (2 + f * 3) / 10, cy = y + h * (2 + (f & 1)) / 7;
-                const float r = (float)ph / 2100.0f * (w / 2);
-                const uint16_t c = f == 0 ? rgb(255, 80, 200) : f == 1 ? rgb(80, 220, 255) : rgb(255, 220, 60);
-                for (int k = 0; k < 16; k++) { const float a = k * 0.3927f; for (int q = 0; q < 3; q++) { const float rr = r * (1.0f - q * 0.12f); t.fillRect(cx + (int)(cosf(a) * rr), cy + (int)(sinf(a) * rr) + (int)(rr * rr / (w * 1.5f)), 3 + TS - q, 3 + TS - q, c); } }
-            }
-            break; }
-        case 1: {   // sunset beach
-            for (int i = 0; i < h * 6 / 10; i++) t.drawFastHLine(x, y + i, w, rgb(255, 120 + i * 100 / h, 60 + i * 80 / h));
-            t.fillCircle(x + w / 2, y + h * 6 / 10, w / 5, rgb(255, 230, 120));
-            t.fillRect(x, y + h * 6 / 10, w, h / 4, rgb(30, 110, 200));
-            for (int i = 0; i < 6; i++) t.drawFastHLine(x + (int)((i * 37 + in / 20) % (uint32_t)w), y + h * 6 / 10 + 4 + i * 5, w / 6, rgb(170, 220, 255));
-            t.fillRect(x, y + h * 85 / 100, w, h, rgb(240, 210, 140));
-            { const int px = x + w / 8, py = y + h * 85 / 100; t.fillRect(px, py - h / 3, 3, h / 3, rgb(120, 80, 40));
-              for (int k = -2; k <= 2; k++) t.fillTriangle(px, py - h / 3, px + k * w / 14, py - h / 3 + h / 16, px + k * w / 12, py - h / 3 + h / 10, rgb(40, 160, 60)); }
-            break; }
-        case 2: {   // it is raining money
-            for (int i = 0; i < h; i++) t.drawFastHLine(x, y + i, w, rgb(250 - i * 60 / h, 210 - i * 40 / h, 60));
-            for (int i = 0; i < 16; i++) {
-                const int bx = x + (int)(hash32(i * 17) % (uint32_t)w), by = y + (int)((hash32(i * 29) % (uint32_t)h + in / (6 + i % 4)) % (uint32_t)(h + 20)) - 10;
-                const int bw = SX(24), bh = SY(12);
-                t.fillRect(bx, by, bw, bh, rgb(120, 210, 120)); t.drawRect(bx, by, bw, bh, rgb(30, 110, 50)); t.drawRect(bx + 2, by + 2, bw - 4, bh - 4, rgb(60, 150, 70));
-                t.fillCircle(bx + bw / 2, by + bh / 2, bh / 3, rgb(30, 110, 50));
-            }
-            break; }
-        default: {  // outer space, obviously
-            t.fillRect(x, y, w, h, rgb(4, 2, 20));
-            for (int i = 0; i < 40; i++) { const int sx = x + (int)(hash32(i * 7) % (uint32_t)w), sy = y + (int)(hash32(i * 11) % (uint32_t)h);
-                t.drawPixel(sx, sy, ((in / 200 + i) % 5) ? rgb(200, 200, 255) : rgb(255, 255, 255)); }
-            t.fillCircle(x + w * 3 / 4, y + h / 4, w / 7, rgb(220, 120, 60));
-            t.drawEllipse(x + w * 3 / 4, y + h / 4, w / 4, w / 18, rgb(255, 210, 150));
-            { const int ex = x + w / 5, ey = y + h * 3 / 4; t.fillCircle(ex, ey, w / 6, rgb(40, 110, 220)); t.fillCircle(ex - w / 20, ey - w / 30, w / 14, rgb(60, 180, 80)); }
-            break; }
-    }
-    clipOff(t);
-}
 // ---- the spokespets ----
 // Whether the viewer has earned this pet. The ones not yet earned still get
 // the part, as a shadow, and the line becomes an invitation.
@@ -3585,22 +3539,13 @@ void adLocal(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now
         return;
     }
     if (e < 6800) {
-        // The owner bursts in, shouting, his cheap green screen showing.
+        // The owner bursts in from the side, shouting, and cannot stand still.
         ribs(t, 0, H, { rgb(255, 210, 63), rgb(255, 176, 32) }, now * 3);
-        const int x = SX(84) + (int)(sinf(now / 90.0f) * 3), feet = H - cbH - 2;
-        const int jit = (int)(hash32(now / 80) % 3);
-        const int gx = x - SX(70) - jit, gw = SX(140) + 2 * jit, gh = (int)(186 * K), gy = feet - gh;
-        // It starts as a bare green screen. Then someone finds the button.
-        const uint32_t keyAt = 5000, glitchEnd = 5180;
-        if (e < keyAt) t.fillRoundRect(gx, gy, gw, gh, 10, rgb(45, 255, 106));
-        else if (e < glitchEnd) {
-            for (int yy = gy; yy < gy + gh; yy += SY(6)) {
-                const int sh = (int)(hash32(yy * 7 + now / 40) % (uint32_t)SX(30)) - SX(15);
-                t.fillRect(gx + sh, yy, gw, SY(6), (hash32(yy + now / 30) & 1) ? rgb(45, 255, 106) : rgb(255, 0, 200));
-            }
-        } else greenScreenDeal(t, ai, gx, gy, gw, gh, now, e - glitchEnd);
+        const float in = out3(prog(e, 4200, 4550));
+        const int x = SX(84) - (int)((1 - in) * SX(180)) + (int)(sinf(now / 90.0f) * 3), feet = H - cbH - 2;
+        if (e < 4800) speed(t, now, 10, SY(60), SY(190), C_WHITE);
+        floorShadow(t, x, feet - SY(4), SX(46));
         squachy(t, wear(owner), x, feet - SY(6), now, AD_SC, true, VP::HANDS_UP);
-        if (e >= glitchEnd) t.drawRoundRect(gx, gy, gw, gh, 10, rgb(45, 255, 106));   // the key never quite takes
         const bool fl = (now / 250) & 1;
         starburst(t, SX(236), SY(62), SY(54), 14, fl ? C_RED : C_WHITE, (float)now / 500.0f);
         blockMid(t, F_BLOCK, SX(236), SY(62), s1, SX(82), SY(58), 15, fl ? C_WHITE : C_RED);
@@ -4643,14 +4588,59 @@ bool uiSignalTakeIntro() { const bool w = s_introWant; s_introWant = false; retu
 bool uiSignalRemoteUp() { return s_remote; }
 uint8_t uiSignalRemoteKeys(int16_t* xs, int16_t* ys, int16_t* ws, int16_t* hs, uint8_t cap) {
     uint8_t n = 0;
+    auto add = [&](int x, int y, int w, int h) {
+        if (n >= cap || w <= 0 || h <= 0) return;
+        xs[n] = (int16_t)x; ys[n] = (int16_t)y; ws[n] = (int16_t)w; hs[n] = (int16_t)h; n++;
+    };
+    int x, y, w, h;
+    if (!s_remote) {   // no remote up: a game's choices, then TV for the way out
+        if (!Theater::game() || !s_runN || s_run[s_idx].kind != Seg::BACKROW) return 0;
+        if (s_gState == G_CHOOSE && !s_filmEnd) for (uint8_t i = 0; i < s_gBtnN; i++) add(s_gBtn[i][0], s_gBtn[i][1], s_gBtn[i][2], s_gBtn[i][3]);
+        if (s_gAgain) add(s_gBtn[4][0], s_gBtn[4][1], s_gBtn[4][2], s_gBtn[4][3]);
+        if (s_gRew)   add(s_gBtn[5][0], s_gBtn[5][1], s_gBtn[5][2], s_gBtn[5][3]);
+        if (n) add(s_tvX, s_tvY, s_tvW, s_tvH);
+        return n;
+    }
+    if (s_textPage) {
+        for (int i = 0; i < TXT_N; i++) { textCell(i, x, y, w, h); add(x, y, w, h); }
+        textCell(TXT_BACK, x, y, w, h); add(x, y, w, h);
+        return n;
+    }
+    if (s_picker) {   // NOW SHOWING: this page's, SURPRISE ME, the page keys, the tabs, BACK
+        for (int i = 0; i <= s_pickN; i++) {
+            const int c = i == s_pickN ? PICK_ANY : i;
+            if (c >= 0 && !pickShown(c)) continue;
+            pickerCell(c, x, y, w, h); add(x, y, w, h);
+        }
+        for (int c : { PICK_PREV, PICK_MORE }) { pickerCell(c, x, y, w, h); add(x, y, w, h); }
+        if (pickTabs()) for (int c : { PICK_TAB0, PICK_TAB1 }) { pickerCell(c, x, y, w, h); add(x, y, w, h); }
+        pickerCell(PICK_BACK, x, y, w, h); add(x, y, w, h);
+        return n;
+    }
     int keys[ShowMem::S_N + 10];
     const int nk = remoteKeys(keys);   // NEXT first: where the ball lands
-    for (int k = 0; k < nk && n < cap; k++) {
-        const int i = keys[k];
-        int x, y, w, h; remoteCell(i, x, y, w, h);
-        xs[n] = (int16_t)x; ys[n] = (int16_t)y; ws[n] = (int16_t)w; hs[n] = (int16_t)h; n++;
-    }
+    for (int k = 0; k < nk; k++) { remoteCell(keys[k], x, y, w, h); add(x, y, w, h); }
     return n;
+}
+void uiSignalRemoteBack() {
+    s_remoteAt = millis();
+    if (s_textPage) s_textPage = false;
+    else if (s_picker) s_picker = false;
+    else if (s_showsPage) s_showsPage = false;
+    else s_remote = false;
+}
+bool uiSignalKeyAt(char c, int& x, int& y) {
+    if (s_remote || !s_runN) return false;
+    auto at = [&](int bx, int by, int bw, int bh) { x = bx + bw / 2; y = by + bh / 2; return bw > 0 && bh > 0; };
+    bool ok = false;
+    if (c == 'm') ok = at(s_modeX, s_modeY, s_modeW, s_modeH);
+    else if (c == 't') ok = at(s_tvX, s_tvY, s_tvW, s_tvH);
+    else if (c == 'i') ok = s_story >= 0 && at(s_monX, s_monY, s_monW, s_monH);
+    else if (c == 'c') ok = s_run[s_idx].kind == Seg::DESK && at(s_callX, s_callY, s_callW, s_callH);
+    else if (c == 'y') ok = at(s_knowX, s_knowY, s_knowW, s_knowH);
+    else if (c == 'l') return at(s_rgX, s_rgY, s_rgW, s_rgH);   // the one test that reads the screen unflipped
+    if (ok) flipTap(x, y);
+    return ok;
 }
 bool uiSignalSleepDue() { const bool d = s_sleepDue; s_sleepDue = false; return d; }
 

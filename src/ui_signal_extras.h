@@ -320,7 +320,7 @@ void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_
         const int bob = segT < 900 ? 0 : (int)(sinf(now * 0.006f) * SY(2));
         handRemote(t, rx + SX(30) + (int)(SX(36) * ease), base - SY(74) + bob, 0.7f + 0.6f * ease, now);
         s_bubbleTop = titleB + SY(4) > 22 ? titleB + SY(4) : 22;   // under the title, never over it
-        bubble(t, segT < 2300 ? "TAP ANYWHERE.|I'LL HAND YOU|THE REMOTE." : "IT LIVES IN|THE COUCH. LIKE|MY KEYS.", { rx, base, 2.0f }, 0);
+        bubble(t, segT < 2300 ? SHOW_K_REMOTE ".|I'LL HAND YOU|THE REMOTE." : "IT LIVES IN|THE COUCH. LIKE|MY KEYS.", { rx, base, 2.0f }, 0);
         s_bubbleTop = 22;
         strip(t, eng, now);
         return;
@@ -328,7 +328,7 @@ void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_
     squachy(t, castHost(), hx, base, now, 2.0f, true, VP::POINT);
     callButton(t, now);
     ring(t, s_callX + 6, 4, s_callW - 12, 8 * TS + 10, now);
-    bubble(t, segT < 16300 ? "AND TAP CALL|UP TOP TO CALL|IN. I'LL PICK UP." : "PROBABLY.|I'M VERY BUSY.|I'M A SHOW.", { hx, base, 2.0f }, 0);
+    bubble(t, segT < 16300 ? SHOW_K_CALL : "PROBABLY.|I'M VERY BUSY.|I'M A SHOW.", { hx, base, 2.0f }, 0);
     strip(t, eng, now);
 }
 // Over the tape: the real remote, one key at a time lit up and explained.
