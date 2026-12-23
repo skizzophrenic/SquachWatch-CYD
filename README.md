@@ -467,7 +467,8 @@ MODE moves you on to TERMINAL MODE.
   have been said.
 - **BREAKING NEWS.** A serious catch cuts in, but only the first time the
   show sees that device, and again if a tracker starts following you.
-  Repeats stay in the log and the stories. Its WHAT TO DO card has a
+  Repeats stay in the log and the stories. Its WHAT TO DO card has steps for
+  that kind of device, and a
   **YAH, I KNOW** button in the ticker: a tap snoozes that device for an
   hour, the same as SNOOZE on the alert card. Three or more at once share
   one ROUNDUP.
@@ -492,7 +493,9 @@ MODE moves you on to TERMINAL MODE.
   out. The regular pack is
   for the classic ESP32 boards, the HD pack for the S3 boards and the Tab5;
   the flasher offers the one your board plays. Films keep playing with the
-  detector running, and a catch still gets its ticker line.
+  detector running, and a catch still gets its ticker line. On the S3 boards
+  with a speaker a film can carry a soundtrack (a `.wav` beside it; Tears of
+  Steel in the HD pack has one); **SOUND** on the remote turns it on and off.
 - **It remembers.** Episodes count up, devices seen on three days join THE
   CAST OF HTP, mornings, Fridays and holidays look different, Sundays get THIS
   WEEK ON HTP, and from 3 to 6 AM the channel turns into **[sw] squachwatch**
@@ -520,7 +523,7 @@ MODE moves you on to TERMINAL MODE.
 
 | Do this | What happens |
 |---|---|
-| Tap an empty spot | The remote: **NEXT** skips, **SWT3K** goes to the show's own movie night, **MOVIES** and **GAMES** list the card (NOW SHOWING), **SHOWS** sets each segment on, favourite or off, plus sound (speaker boards), a sleep timer and **SPEED** (1/2X to 2X). It closes itself after 15 seconds |
+| Tap an empty spot | The remote: **NEXT** skips, **SWT3K** goes to the show's own movie night, **MOVIES** and **GAMES** list the card (NOW SHOWING), **SHOWS** sets each segment on, favourite or off. Along the bottom: **SOUND** (speaker boards), a **SLEEP** timer, **SPEED** (1/2X to 2X) and **TEXT**. It closes itself after 15 seconds |
 | **MODE** and the **☰** key on the remote | MODE steps to TERMINAL MODE (then the desk, then Squachy); ☰ opens Settings, and BACK returns to the show |
 | Tap the faint **[sw]** in the remote's bottom-left corner | [sw] squachwatch now, or back to the news if it's on |
 | Tap during WE INTERRUPT | Back to the show straight away |

@@ -310,11 +310,13 @@ Yes, on boards with NEWSROOM and a microSD slot: that's **SquachWatch Theater**,
 
 **Which pack?** The regular pack is for the classic ESP32 boards (the CYDs and friends); the HD pack is for the S3 boards (Freenove S3, T-Deck Plus, MeowKit, Wio Tracker) and the Tab5. The flasher only shows the one your board plays. The S3 boards can play the regular pack too, it just looks softer.
 
-**What's in it?** Five short films with the back row heckling all the way through (Tears of Steel is (CC) Blender Foundation, mango.blender.org), five games where you pick what happens next (THE THING IN THE PINES is the long one: a campfire horror with nine endings), and bumpers for between the shows. You don't need all of it; delete what you don't want, and keep each film's files together (`.sqr`, `.cap`, `.txt`, and `.sqg` for a game).
+**What's in it?** Five short films with the back row heckling all the way through (Tears of Steel is (CC) Blender Foundation, mango.blender.org), five games where you pick what happens next (THE THING IN THE PINES is the long one: a campfire horror with nine endings), and bumpers for between the shows. You don't need all of it; delete what you don't want, and keep each film's files together (`.sqr`, `.wav`, `.cap`, `.txt`, and `.sqg` for a game).
+
+**Is there sound?** On the S3 boards with a speaker (Freenove S3, T-Deck Plus, MeowKit, Wio Tracker), if the film has a `.wav` beside it: Tears of Steel in the HD pack does, the others are silent. **SOUND** on the remote turns it on and off. The classic CYDs and the Tab5 play films without sound.
 
 **It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). Check the folder is `theater` at the top of the card, not inside another folder. No NEWSROOM at all on a classic CYD? It's still on the old layout: run MOVE + UPDATE from Settings, one time.
 
-**Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel and a story into a game. The web emulator has no card, so test on the board. **Stuck in a game?** Tap **TV** on the strip at the bottom for the remote, then NEWSROOM.
+**Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel, its audio into a soundtrack, and a story into a game. The web emulator has no card, so test on the board. **Stuck in a game?** Tap **TV** on the strip at the bottom for the remote, then NEWSROOM.
 
 ## Is this legal?
 
