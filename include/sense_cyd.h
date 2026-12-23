@@ -59,6 +59,10 @@ struct SenseReport {
   uint32_t drop;      // readings lost to a full queue since the start
   bool     presence;  // MOTION now, or within the hold time (15 s)
   uint8_t  band;      // 2 or 5 (GHz); 0 when the radio does not say
+#if defined(M5_STOPWATCH)
+  uint16_t variation, baseline; // normalized amplitude deviation, x1000
+  uint8_t amplitude, phase, shape; // component evidence, 0-100
+#endif
 };
 
 void        senseCydStart(const char* ssid, const char* pass);   // ssid "" = none saved

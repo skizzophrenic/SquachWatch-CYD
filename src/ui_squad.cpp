@@ -1,3 +1,4 @@
+#include "ui_layout.h"
 // SquachWatch-CYD — the SQUAD screen. See include/ui_squad.h.
 #include "ui_squad.h"
 
@@ -119,7 +120,8 @@ void uiSquadInit(TFT_eSPI& t, bool roster) {
 
 void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     const int w = t.width(), h = t.height();
-    const bool port = h > w;
+    const bool port =
+UiLayout::Squad::stacked(w,h);
 
     s_n = s_roster ? rosterList(now) : Mesh::squadList(now, s_members, SQUAD_MAX);
     if (s_n) {
@@ -144,7 +146,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(SQW_SMALL)
     t.setCursor(4, 4);
 #else
-    t.setCursor(8, 6);
+    t.setCursor(UiLayout::Squad::titleX, UiLayout::Squad::titleY);
 #endif
     t.print("SQUAD");
     char cnt[24];
@@ -160,7 +162,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(SQW_SMALL)
     t.setCursor(w - 4 - t.textWidth(cnt), 10);   // top right, clear of Squachy
 #else
-    t.setCursor(80, Theme::large() ? 6 : 12);   // level with SQUAD
+    t.setCursor(UiLayout::Squad::countX, UiLayout::Squad::countY(Theme::large()));   // level with SQUAD
 #endif
     t.print(cnt);
     Theme::bodyFontOff(t);
@@ -172,7 +174,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     const int baseY = 62;
 #else
     const int colW  = port ? w : 176;
-    const int baseY = 146;
+    const int baseY = UiLayout::Squad::baseY;
 #endif
     const int cx    = colW / 2;
     s_prev = s_next = s_invite = s_add = s_forget = s_hunt = { 0, 0, 0, 0 };
@@ -181,7 +183,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(SQW_SMALL)
         const int ny = 50;
 #else
-        const int ny = 84;
+        const int ny = UiLayout::Squad::nameY;
 #endif
         centred(t, s_roster ? "Nobody in your squad" : "Nobody in range", cx, ny);
         centred(t, s_roster ? "yet. ADD one nearby." : "right now.", cx, ny + 12);
@@ -221,12 +223,12 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(SQW_SMALL)
             const int ay = 26, ah = 34, am = ay + ah / 2;
 #else
-            const int ay = 60, ah = 70, am = 95;
+            const int ay = UiLayout::Squad::avatarY, ah = 70, am = UiLayout::Squad::avatarMargin;
 #endif
-            s_prev = { 0, (int16_t)ay, 34, (int16_t)ah };
-            s_next = { (int16_t)(colW - 34), (int16_t)ay, 34, (int16_t)ah };
-            t.fillTriangle(22, am - 11, 8, am, 22, am + 11, Theme::VAPOR_PINK);
-            t.fillTriangle(colW - 22, am - 11, colW - 8, am, colW - 22, am + 11, Theme::CYAN);
+            s_prev = { (int16_t)RoundLayout::inset(ay, ah, w), (int16_t)ay, 34, (int16_t)ah };
+            s_next = { (int16_t)(colW - 34 - RoundLayout::inset(ay, ah, w)), (int16_t)ay, 34, (int16_t)ah };
+            t.fillTriangle(s_prev.x + 22, am - 11, s_prev.x + 8, am, s_prev.x + 22, am + 11, Theme::VAPOR_PINK);
+            t.fillTriangle(s_next.x + 12, am - 11, s_next.x + 26, am, s_next.x + 12, am + 11, Theme::CYAN);
         }
         // Three buttons under the name, 56 wide each: INVITE brings this
         // Squachy onto the screen, HUNT aims the signal gauge at their board
@@ -270,6 +272,9 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     }
 
     // ---- the inbox ------------------------------------------------------
+#if defined(M5_STOPWATCH)
+    const int ix = 76, iy = 256, iw = w - 152, ih = 108;
+#else
     const int ix = port ? 4 : colW + 2;
 #if defined(SQW_SMALL)
     const int iy = 24;
@@ -281,6 +286,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     const int ih = (h - btnH() - 4) - iy;
 #else
     const int ih = (h - btnH() - 12) - iy;
+#endif
 #endif
     t.fillRect(ix, iy, iw, ih, Theme::BG);
     t.drawRect(ix, iy, iw, ih, Theme::PURPLE);
@@ -340,16 +346,17 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(SQW_SMALL)
     const int16_t barY = (int16_t)(h - btnH() - 2);
 #else
-    const int16_t barY = (int16_t)(h - btnH() - 6);
+    const int16_t barY = (int16_t)(h - btnH() -
+UiLayout::Squad::bottomGap);
 #endif
-    s_back = { 4, barY, btnW(), btnH() };
+    s_back = { (int16_t)(4 + RoundLayout::inset(barY, btnH(), w)), barY, btnW(), btnH() };
     Theme::drawButton(t, s_back.x, s_back.y, s_back.w, s_back.h, "[ BACK ]", false);
     // SEND, bottom right under the inbox: write to the squad from here,
     // rather than only by tapping a message to reply to it. The in-range
     // page only; the roster is for managing members, not talking to them.
     s_send = { 0, 0, 0, 0 };
     if (!s_roster) {
-        s_send = { (int16_t)(w - btnW() - 4), barY, btnW(), btnH() };
+        s_send = { (int16_t)(w - btnW() - 4 - RoundLayout::inset(barY, btnH(), w)), barY, btnW(), btnH() };
         Theme::drawButton(t, s_send.x, s_send.y, s_send.w, s_send.h, "[ SEND ]", false);
     }
 }

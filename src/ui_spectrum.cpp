@@ -241,15 +241,20 @@ static void barKeys(Key* k) {
     for (uint8_t w : wt) sum += w;
     for (int i = 0; i < 6; i++) { const int w = room * wt[i] * 626 / sum; k[i].x = (int16_t)((x + 313) / 626); k[i].e = (int16_t)((x + w + 313) / 626); x += w + (i == 4 ? 0 : gp * 626); }
 }
+SpectrumBar uiSpectrumBar() {
+    static const char* const tools[] = { "WATCH", "NAME", "LOG", "PEAK" };
+    const bool active = V.page == CITY ? V.watch : V.page == WAVE ? V.peak : V.sheet;
+    return {tools[V.page], active, (uint8_t)(80 / V.span + .5f)};
+}
 static void bar() {
     static const uint16_t GLY[][7] = {
         { 0x030, 0x060, 0x0C0, 0x1FF, 0x0C0, 0x060, 0x030 }, { 0 }, { 0x010, 0x038, 0x07C, 0x0FE, 0x0F6, 0x0EE, 0x07C },
         { 0x07C, 0x082, 0x139, 0x129, 0x139, 0x082, 0x07C }, { 0x1F0, 0x108, 0x144, 0x102, 0x084, 0x048, 0x030 }, { 0x038, 0x07C, 0x06C, 0x07C, 0x038, 0x010, 0x010 }, { 0x01E, 0x01C, 0x010, 0x038, 0x07C, 0x0FE, 0x1FF } };
-    static const char* const TOOL[] = { "WATCH", "NAME", "LOG", "PEAK" };
+    const auto status = uiSpectrumBar();
     const int W = S.W, z = zOf(W), bh = barH(), y1 = S.H - bh, pg = V.page, r = (pg == CITY ? 3 : pg == SCAN ? 6 : pg == SWEEP ? 4 : 10) * z;
     if (S.off(y1, bh)) return;
     const uint16_t base = pg == CITY ? rgb(20, 10, 42) : pg == SCAN ? U_BG : pg == SWEEP ? rgb(6, 12, 18) : rgb(8, 10, 48), face = pg == CITY ? rgb(44, 22, 82) : pg == SCAN ? U_S2 : pg == SWEEP ? rgb(28, 38, 48) : rgb(20, 44, 96);
-    const bool on = pg == CITY ? V.watch : pg == WAVE ? V.peak : V.sheet;
+    const bool on = status.active;
     S.r(0, y1, W, bh, base);
     if (pg == CITY) for (int q = 0; q < W; q += 2) S.a(q, y1, 2, bh, hashf(q >> 3, 7) < .5f ? PK : CY, 2 + (int)(3 * hashf(q >> 2, 3, s_n >> 4)));
     if (pg == WAVE) for (int q = 0; q < W; q++) { const int h = (int)((2.2f + 1.5f * sinf(q * 22.f / W + s_t * 2.4f) + .8f * sinf(q * 51.f / W - s_t * 3)) * z); S.a(q, y1, 1, h, rgb(0, 200, 220), 18); S.a(q, y1 + h, 1, z, WH, 22); }
@@ -274,7 +279,7 @@ static void bar() {
             S.r(X, yq, 4 * z, 3 * z, q >= PAGES ? base : q == pg ? s_acc : mixc(base, tx, 14));
             if (q < PAGES && q != pg) S.r(X + z, yq + z, 2 * z, z, base);
         } else S.bits(GLY[tool ? 3 + pg : i], 7, 9, gx, yt, z, tx);
-        S.tc(i == 0 ? "BACK" : i == 1 ? "MODE" : i == 2 ? "LOOK" : TOOL[pg], cx, yt + (z == 2 ? 8 : 9) * z, z, tx);
+        S.tc(i == 0 ? "BACK" : i == 1 ? "MODE" : i == 2 ? "LOOK" : status.tool, cx, yt + (z == 2 ? 8 : 9) * z, z, tx);
     }
     const int a = k[4].x, e = k[5].e, mid = (a + e) / 2, yy = key(a, e, false, face, false, false);
     if (V.press >= 4) { const bool L = V.press == 4; const int X = L ? a + z : mid, w = (L ? mid : e - z) - X, R = r > z ? r - z : 1; const uint16_t c = mixc(face, WH, 7); S.rr(X, yy + z, w, h - 3 * z, R, c); S.r(L ? mid - R : mid, yy + z, R, h - 3 * z, c); }
@@ -376,7 +381,7 @@ static void tool() {
     else V.peak = !V.peak;
 }
 static float about() { return V.page == SWEEP && W3->live ? W3->mhz : -1; }
-static bool act(int k) {
+bool uiSpectrumPress(int k) {
     switch (k) {
         case 0: return true;
         case 1: V.page = (uint8_t)((V.page + 1) % PAGES); V.sheet = false; keep("page", V.page); break;
@@ -420,7 +425,7 @@ bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
     if (!was) return false;
     was = false;
     const int k = V.press; V.press = -1;
-    if (k >= 0) return ly >= S.H - barH() - 20 && barKeyAt(lx) == k ? act(k) : false;
+    if (k >= 0) return ly >= S.H - barH() - 20 && barKeyAt(lx) == k ? uiSpectrumPress(k) : false;
     if (moved || used) return false;
     if (V.page == CITY) { if (cityScrub(y0)) cityScrubTo(x0); else markAt(x0); }
     else if (V.page == SCAN) scanTap(x0, y0);
@@ -430,11 +435,11 @@ bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
 }
 void uiSpectrumKey(char k) {
     switch (k) {
-        case 'm': act(1); break;
-        case 'l': act(2); break;
-        case 't': act(3); break;
-        case '-': act(4); break;
-        case '+': act(5); break;
+        case 'm': uiSpectrumPress(1); break;
+        case 'l': uiSpectrumPress(2); break;
+        case 't': uiSpectrumPress(3); break;
+        case '-': uiSpectrumPress(4); break;
+        case '+': uiSpectrumPress(5); break;
         case '[': pan(-V.span / 4); break;
         case ']': pan(V.span / 4); break;
         case '0': case '1': case '2': if (V.page == SWEEP) W3->tab = k - '0'; else V.tab = (uint8_t)(k - '0'); break;

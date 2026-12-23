@@ -281,7 +281,15 @@ static void drawTrail(TFT_eSPI& t, int w, int h, const Size& S) {
 static Size s_skinSize;
 static uint8_t bodyThunk(TFT_eSPI& t, int x, int y, int w, int h) { return drawBody(t, x, y, w, h, s_skinSize); }
 
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/info.inc"
+#endif
+
 void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
+#if defined(M5_STOPWATCH)
+    drawRoundInfo(t);
+    return;
+#endif
     claimRows();
     const Size S = sizeFor(w, h);
     const uint8_t skin = Settings::alertSkin();

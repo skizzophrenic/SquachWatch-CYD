@@ -1,3 +1,5 @@
+#include "boards/stopwatch/stopwatch_ui.h"
+
 // SquachWatch-CYD — manual raw BLE/WiFi scanner screen implementation
 #include "ui_rawscan.h"
 #include "ui_scroll.h"
@@ -12,7 +14,7 @@ static int g_scroll = 0;
 
 // Shared by rowLayout() and uiRawScanTick() so the two can never
 // drift apart -- see rowLayout()'s own comment.
-static const int RS_TITLE_BOTTOM = 16;
+static const int RS_TITLE_BOTTOM = Theme::LIST_TOP;
 #if defined(SQW_SMALL)
 // No mini Squachy on the small boards: a 70 px strip on a 135 px screen left
 // 19 px for a list whose rows are 27, so no result ever showed.
@@ -29,7 +31,7 @@ static void bottomButtonRects(int screenW, int screenH,
                                int& backX, int& backY, int& backW, int& backH,
                                int& altX, int& altY, int& altW, int& altH) {
     Theme::ButtonBarGeom g = Theme::computeButtonBar(screenW, screenH);
-    const int margin = 8, gap = 8;
+    const int margin = 8 + RoundLayout::inset(g.y, g.h, screenW), gap = 8;
     int bw = (screenW - 2 * margin - gap) / 2;
     backX = margin;              backY = g.y; backW = bw; backH = g.h;
     altX  = backX + bw + gap;    altY  = g.y; altW  = bw; altH  = g.h;

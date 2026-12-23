@@ -12,4 +12,8 @@ void uiSpectrumPushRow(uint32_t now);                 // this sweep into the his
 using SpectrumOut = void (*)(int y, int w, int n, uint16_t* px);
 void uiSpectrumDraw(SpectrumOut out, uint32_t now);
 bool uiSpectrumTouch(bool down, int x, int y, uint32_t now);   // every pass; true: BACK
+// Alternate displays can place the six toolbar keys around the picture.
+struct SpectrumBar { const char* tool; bool active; uint8_t zoom; };
+SpectrumBar uiSpectrumBar();
+bool uiSpectrumPress(int key); // same order as the horizontal toolbar
 void uiSpectrumKey(char k);   // the console's hands: m l t + - [ ] and 0-3 for a tab

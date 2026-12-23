@@ -33,6 +33,15 @@
 #include "crowpanel7_buzzer.h"
 // The [frame] line's "rows" is whoever actually wrote them.
 #define SQW_PUSH_ROWS() CrowBlit::lastRows()
+#elif defined(M5_STOPWATCH)
+#include "boards/stopwatch/stopwatch_board.h"
+#include "boards/stopwatch/media.h"
+#include "boards/stopwatch/stopwatch_input.h"
+#include "boards/stopwatch/stopwatch_ui.h"
+#include "boards/stopwatch/stopwatch_round.h"
+#include "boards/stopwatch/stopwatch_display.h"
+#include "boards/stopwatch/stopwatch_geometry.h"
+#define SQW_PUSH_ROWS() StopWatch::lastRows()
 #elif defined(TAB5)
 #include "tab5_board.h"
 #include "tab5_display.h"
@@ -726,6 +735,8 @@ CrowPanelTFT        tft;
 // Likewise not a TFT_eSPI: a MIPI-DSI panel driven by M5GFX, wearing the
 // library's interface for the same reason -- see tab5_display.h.
 Tab5TFT             tft;
+#elif defined(M5_STOPWATCH)
+StopWatchTFT tft;
 #elif defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
 // Likewise not a TFT_eSPI: an ST77922 on a four-lane QSPI bus, wearing the
 // library's interface for the same reason -- see qspi_display.h.
@@ -912,7 +923,7 @@ const uint32_t      OUTFIT_UNLOCK_AUTO_MS = 12000;
 // bar -- except AWOK, which has no rotate button (see loop()) and
 // stays fixed at its case's one physical orientation, confirmed on
 // real hardware to be portrait/rotation 0.
-#if defined(AWOK)
+#if defined(AWOK) || defined(M5_STOPWATCH)
 uint8_t             screenRotation = 0;
 #else
 uint8_t             screenRotation = 1;
@@ -1016,6 +1027,9 @@ static bool rawReadResistive(int16_t& a, int16_t& b);
 // calibration is needed or wanted.
 static uint16_t CAP_NX_MIN = CROW_CAP_NX_MIN, CAP_NX_MAX = CROW_CAP_NX_MAX;
 static uint16_t CAP_NY_MIN = CROW_CAP_NY_MIN, CAP_NY_MAX = CROW_CAP_NY_MAX;
+#elif defined(M5_STOPWATCH)
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = StopWatchGeometry::WIDTH;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = StopWatchGeometry::HEIGHT;
 #elif defined(TAB5)
 // M5GFX reports panel pixels of the rotated panel; a divide by TAB5_SCALE.
 static uint16_t CAP_NX_MIN = TAB5_CAP_NX_MIN, CAP_NX_MAX = TAB5_CAP_NX_MAX;
@@ -1333,7 +1347,7 @@ static void extPush() {
 // The key cursor below: the boards with no touch panel, and the ones with a
 // trackball (SQW_TRACKBALL, set in platformio.ini: the T-Deck Plus), whose
 // ball drives the same cursor beside the touch panel (see pollTouch).
-#if defined(SQW_SMALL) || SQW_TRACKBALL
+#if defined(SQW_SMALL) || SQW_TRACKBALL || defined(M5_STOPWATCH)
 #define SQW_KEYCURSOR 1
 #else
 #define SQW_KEYCURSOR 0
@@ -1859,6 +1873,8 @@ static SmallKeys smallKeysRead() {
     k.press = s_tbPress && !s_tbPressShowOnly;
     return k;
 }
+#elif defined(M5_STOPWATCH)
+#include "boards/stopwatch/keys.inc"
 #else
 // The StickS3, the same scheme as FUD: FRONT (KEY1) click steps to the next
 // stop, FRONT held selects. SIDE (KEY2) click is BACK, SIDE held is HOME.
@@ -1888,7 +1904,11 @@ static uint32_t       s_stickShownAt = 0;       // the cursor shows for a while 
 static bool           s_stickHome = false;      // KEY2 held: loop() goes home
 static int8_t         s_stickDrag = 0;          // a scripted drag under way: +1 down the list, -1 up
 static uint8_t        s_stickDragStep = 0;
-static const uint8_t  STICK_STOPS_MAX = 24;
+#if defined(M5_STOPWATCH)
+static const uint8_t STICK_STOPS_MAX = 64;
+#else
+static const uint8_t STICK_STOPS_MAX = 24;
+#endif
 
 // What is under a point on a list screen, as that screen's own hit test
 // sees it, or -1. The stops are found by sweeping this over the screen, so
@@ -1906,6 +1926,11 @@ static int stickListId(int x, int y) {
             }
             const SettingsRow r = uiSettingsHitTest(*canvas, x, y, w, h);
             if (r == SettingsRow::NONE) return -1;
+#if defined(M5_STOPWATCH)
+            if(uiSettingsRowIsOff(r)) return -1;
+            const int part=uiSettingsFontFocusPart(*canvas,x,y,w,h);
+            if(part) return part<0 ? -1 : 6000+(int)r*4+part;
+#endif
             // A stepper row (BRIGHT) answers only on its two buttons, each
             // its own stop, so the cursor lands on - or + and never on the
             // label, where a press does nothing.
@@ -1915,12 +1940,22 @@ static int stickListId(int x, int y) {
             }
             return (int)r;
         }
+#if defined(M5_STOPWATCH)
+        case AppState::STATUS_LIGHT: {
+            const LightRow r=uiLightHitTest(*canvas,x,y,w,h);
+            return r==LightRow::NONE ? -1 : (int)r;
+        }
+#endif
         case AppState::POWER_SAVER: {
             const PowerRow r = uiPowerHitTest(*canvas, x, y, w, h);
             return r == PowerRow::NONE ? -1 : (int)r;
         }
         case AppState::SECURITY: {
             const SecurityRow r = uiSecurityHitTest(*canvas, x, y, w, h);
+#if defined(M5_STOPWATCH)
+            if(r==SecurityRow::PIN_LENGTH && Security::enabled()) return -1;
+            if(r!=SecurityRow::PIN_LOCK && r!=SecurityRow::PIN_LENGTH && r!=SecurityRow::REMOTE_UPDATE && !Security::enabled()) return -1;
+#endif
             return r == SecurityRow::NONE ? -1 : (int)r;
         }
         case AppState::LOG: {
@@ -1951,6 +1986,9 @@ static int stickListId(int x, int y) {
 }
 static bool stickIsList() {
     return state == AppState::SETTINGS || state == AppState::POWER_SAVER ||
+#if defined(M5_STOPWATCH)
+           state == AppState::STATUS_LIGHT ||
+#endif
            state == AppState::SECURITY || state == AppState::DETECTION_FILTER ||
            state == AppState::MESH_MENU || state == AppState::LOG ||
            state == AppState::RAWSCAN || state == AppState::IGNORE_LIST;
@@ -2063,6 +2101,9 @@ static StickRect s_stickRect[STICK_STOPS_MAX];
 static bool      s_stickRectOn = false;
 static bool stickIsRectScreen() {
     return state == AppState::BINGO
+#if defined(M5_STOPWATCH)
+        || state == AppState::PHONE || state == AppState::PIN_ENTRY || state == AppState::LOCKED || state == AppState::WIFI_PASS
+#endif
 #if SQUACH_MESH
         || state == AppState::MESH_COMPOSE || state == AppState::SQUAD || state == AppState::MESH_PHRASE
 #endif
@@ -2070,6 +2111,11 @@ static bool stickIsRectScreen() {
 }
 static uint8_t stickScreenRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
     switch (state) {
+#if defined(M5_STOPWATCH)
+        case AppState::PHONE: case AppState::PIN_ENTRY: case AppState::LOCKED:
+            return uiPhoneStopRects(rx,ry,rw,rh,cap);
+        case AppState::WIFI_PASS: return uiWifiPassStopRects(rx,ry,rw,rh,cap);
+#endif
         case AppState::BINGO:        return uiBingoStopRects(*canvas, rx, ry, rw, rh, cap);
 #if SQUACH_MESH
         case AppState::MESH_COMPOSE: return uiMeshComposeStopRects(rx, ry, rw, rh, cap);
@@ -2106,6 +2152,10 @@ static uint8_t stickDropPartial(StickCand* c, uint8_t n) {
     return k;
 }
 
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/focus.inc"
+#endif
+
 static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
     const int16_t w = (int16_t)tft.width(), h = (int16_t)tft.height();
     uint8_t n = 0;
@@ -2121,7 +2171,12 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
             for (uint8_t i = 0; i < 3; i++) if (InfoCard::buttonCenter(i, bx, by)) add(bx, by);
             if (n) return n;
         }
+#if defined(M5_STOPWATCH)
+        StickPt at;
+        if(stickSweep([&](int x,int y){return Theme::infoPanelHitDismiss(x,y,w,h);},at)) add(at.x,at.y);
+#else
         add(w / 2, h - 17);             // MORE / GOT IT
+#endif
         return n;
     }
     if (state == AppState::CLEAR && s_fob) return 0;   // FOB MODE: nothing to point at
@@ -2148,7 +2203,11 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
         for (int b = 0; b < 3; b++) addR(bar.x[b], bar.y, bar.w[b], bar.h);   // SCAN, LOG, DESK
         if (n < cap) s_stickRect[n] = { 0, 0, 0, 0 };   // the menu: a frame round it, not lit
+#if defined(M5_STOPWATCH)
+        stopwatchMenuStop(add);
+#else
         add(13, 11);
+#endif
         int16_t rx[STICK_STOPS_MAX], ry[STICK_STOPS_MAX], rw[STICK_STOPS_MAX], rh[STICK_STOPS_MAX];
         const uint8_t k = uiTerminalStops(rx, ry, rw, rh, STICK_STOPS_MAX);
         for (uint8_t i = 0; i < k; i++) addR(rx[i], ry[i], rw[i], rh[i]);
@@ -2156,6 +2215,12 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         return n;
     }
     if (state == AppState::CLEAR) {
+#if defined(M5_STOPWATCH)
+        stopwatchBarStops(w, h, add);
+        if (s_scanPickerOpen) return n;
+        stopwatchMenuStop(add);
+#else
+
         // The bar first, left to right, then the menu, the tiles, and any
         // card that is up. Squachy and his pet are not stops on these boards:
         // a cursor parked on him is clutter, and he gets poked by a shake.
@@ -2163,9 +2228,15 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         add(w / 2, h - 16);             // LOG
         add(w * 5 / 6 - 4, h - 16);     // DESK
         add(13, 11);                    // the menu
+#endif
         {
+#if defined(M5_STOPWATCH)
+            int16_t xs[12],ys[12];
+            const uint8_t k=uiClearCounterStops(xs,ys,12);
+#else
             int16_t xs[8], ys[8];        // the counter tiles
             const uint8_t k = uiClearCounterStops(xs, ys, 8);
+#endif
             for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
         }
         StickPt c;
@@ -2325,6 +2396,13 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
             const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
             for (int b = 0; b < 3; b++) add(bar.x[b] + bar.w[b] / 2, bar.y + bar.h / 2);   // SCAN, LOG, CLR
         } else if (!panel) {
+#if defined(M5_STOPWATCH)
+            if(state==AppState::SETTINGS && uiSettingsCurrentPage()==SettingsPage::DESK) {
+                StickPt at;
+                if(stickSweep([&](int x,int y){return uiSettingsTapPinnedOk(x,y,w,h);},at))add(at.x,at.y);
+                if(stickSweep([&](int x,int y){return uiSettingsTapPinnedBack(*canvas,x,y,w,h) && !uiSettingsTapPinnedOk(x,y,w,h);},at))add(at.x,at.y);
+            } else
+#endif
             add(w / 2, h - Theme::pinnedBackH(w) / 2);                      // BACK
         }
         return n;
@@ -2347,6 +2425,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         add(w / 2, h / 2);              // anywhere goes back
         return n;
     }
+#if defined(M5_STOPWATCH)
+    if (stopwatchScreenStops(w, h, add)) return n;
+#endif
     if (state == AppState::OUTFIT) {
         add(w - 17, h - 22);            // the next outfit
         add(17, h - 22);                // the one before
@@ -2396,10 +2477,19 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         // it is up, and a game's choices while it asks.
         int16_t xs[STICK_STOPS_MAX], ys[STICK_STOPS_MAX], ws[STICK_STOPS_MAX], hs[STICK_STOPS_MAX];
         const uint8_t k = uiSignalRemoteKeys(xs, ys, ws, hs, cap < STICK_STOPS_MAX ? cap : STICK_STOPS_MAX);
+#if defined(M5_STOPWATCH)
+        for (uint8_t i=0;i<k;i++) { xs[i]+=WatchMedia::X; ys[i]+=WatchMedia::Y; }
+#endif
         for (uint8_t i = 0; i < k; i++) { s_stickRect[n] = { xs[i], ys[i], ws[i], hs[i] }; add(xs[i] + ws[i] / 2, ys[i] + hs[i] / 2); }
         s_stickRectOn = n > 0;
         return n;
     }
+#endif
+#if defined(M5_STOPWATCH)
+    StopWatchUI::Rect buttons[STICK_STOPS_MAX];
+    const uint8_t k=StopWatchUI::controls(buttons,cap);
+    for(uint8_t i=0;i<k;++i) add(buttons[i].x+buttons[i].w/2,buttons[i].y+buttons[i].h/2);
+    return n;
 #endif
     add(w / 2, h - 12);                 // BACK, pinned to the bottom edge
     for (int r = 0; r < 3; r++)
@@ -2413,9 +2503,13 @@ static uint8_t  s_stickPtsN = 0;
 static uint32_t s_stickPtsAt = 0;
 static AppState s_stickPtsState = AppState::BOOT;
 static uint8_t stickStops(StickPt* out, bool fresh = false) {
-    const uint32_t now = millis();
+    uint32_t now = millis();
     if (fresh || !s_stickPtsAt || state != s_stickPtsState || now - s_stickPtsAt > 200) {
         s_stickPtsN = stickStopsBuild(s_stickPts, STICK_STOPS_MAX);
+#if defined(M5_STOPWATCH)
+        stopwatchHeaderStops(s_stickPts, s_stickPtsN);
+        now = millis(); // Cache from completion of the round-screen hit tests.
+#endif
         s_stickPtsAt = now ? now : 1;
         s_stickPtsState = state;
     }
@@ -2476,6 +2570,9 @@ static bool stickListBusy() { return s_listPend != 0; }
 static bool stickListScroll(int delta) {
     switch (state) {
         case AppState::SETTINGS:         uiSettingsScroll(delta);  return true;
+#if defined(M5_STOPWATCH)
+        case AppState::STATUS_LIGHT:    uiLightScroll(delta); return true;
+#endif
         case AppState::POWER_SAVER:      uiPowerScroll(delta);     return true;
         case AppState::SECURITY:         uiSecurityScroll(delta);  return true;
         case AppState::DETECTION_FILTER: uiDetFilterScroll(delta); return true;
@@ -2561,6 +2658,9 @@ static bool stickListSettle(StickPt* pts, uint8_t& n) {
 // The highlight is always up on every screen but the main one, which is
 // Squachy's stage: there it shows after a key and fades after STICK_SHOW_MS.
 static bool stickCursorShown(uint32_t now) {
+#if defined(M5_STOPWATCH)
+    return StopWatchUI::focusReady(stopwatchContext(),s_watchContext);
+#endif
 #if SQW_TRACKBALL
     // A touch board: the highlight only while the trackball is in use.
     return s_stickShownAt && now - s_stickShownAt < TDECK_CURSOR_MS;
@@ -2590,7 +2690,11 @@ static TouchPoint stickPoll() {
     // key that opened it does not count, so a scan opening on nothing found
     // shows no highlight.
     if (state != s_stickStopState) {
+#if defined(M5_STOPWATCH)
+        s_stickStopState = state;
+#else
         s_stickStopState = state; s_stickStop = 0; s_listPend = 0;
+#endif
 #if SQW_TRACKBALL
         // The ball that opened this screen goes on through it: the
         // highlight stays up, on the first stop.
@@ -2808,7 +2912,11 @@ static TouchPoint stickPoll() {
                 if (to >= 0) s_stickStop = (uint8_t)to;
             }
         } else if (!stickListStep(keys.next, pts, n)) {
+#if defined(M5_STOPWATCH)
+            s_stickStop=StopWatchInput::nextFocus(s_stickStop,n);
+#else
             s_stickStop = (uint8_t)((s_stickStop + (keys.next ? 1 : n - 1)) % n);
+#endif
         }
         s_stickShownAt = now ? now : 1;
         lastTouch = now;
@@ -2828,6 +2936,9 @@ static TouchPoint stickPoll() {
             tp.valid = true; tp.x = at.x; tp.y = at.y;
             return tp;
         }
+#if defined(M5_STOPWATCH)
+        if (state != AppState::LOCKED && state != AppState::PIN_ENTRY && state != AppState::UPDATE && state != AppState::COLOR_CHECK)
+#endif
         s_stickHome = true;
         Serial.println("[keys] back: no way back here, going home");
     }
@@ -3032,6 +3143,19 @@ static void stickDrawCursor(TFT_eSPI& t, uint32_t now) {
     if (x1 > w - 1) x1 = w - 1;
     if (y1 > h - 1) y1 = h - 1;
 
+#if defined(M5_STOPWATCH)
+    if (!StopWatchUI::focus(t,p.x,p.y)) {
+        // List hit tests can span the full width; their drawing uses RoundRow.
+        // Match that inset instead of outlining a clipped full-screen rectangle.
+        const int inset=RoundLayout::inset(y0,y1-y0+1,w);
+        if(x0<inset) x0=inset;
+        if(x1>w-inset-1) x1=w-inset-1;
+        if(x1<=x0 || y1<=y0) return;
+        t.drawRoundRect(x0,y0,x1-x0+1,y1-y0+1,8,Theme::WHITE);
+        t.drawRoundRect(x0+1,y0+1,x1-x0-1,y1-y0-1,7,Theme::CYAN);
+    }
+    return;
+#endif
     // The gradient, built once: purple > cyan > pink > purple, 24 steps.
     static uint8_t grad[24];
     static bool gradOk = false;
@@ -3105,6 +3229,10 @@ static void stickDrawCursor(TFT_eSPI& t, uint32_t now) {
 }
 #endif
 
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/navigation.inc"
+#endif
+
 // Raw touch -> screen, the same way on every board: the Fit gives a point
 // in the panel's native (rotation 0) frame, and the rotation step turns it
 // into this rotation's coordinates. No board has its own maths any more.
@@ -3115,7 +3243,11 @@ static TouchPoint pollTouch() {
     TouchPoint tp = { false, 0, 0 };
     int16_t a, b;
     const bool gotTouch = sampleTouchRaw(a, b);
-#if SQW_TRACKBALL
+#if defined(M5_STOPWATCH)
+    if (!gotTouch) {int x=0,y=0;StopWatchUI::touchSample(false,x,y);return stopwatchPoll();}
+    s_watchActions=0; s_stickHoldUntil=0; s_stickDrag=0;
+    s_watchInput.consume();
+#elif SQW_TRACKBALL
     s_tpFromBall = !gotTouch;
     if (!gotTouch) return tdeckBallPoll();   // the trackball's cursor, off the glass
     tdeckBallTouched();
@@ -3158,6 +3290,17 @@ static TouchPoint pollTouch() {
         if (tp.y < 0) tp.y = 0; else if (tp.y >= h) tp.y = h - 1;
     }
     tp.valid = sane;
+#if defined(M5_STOPWATCH)
+    // Never pass unmapped glass coordinates to a screen still being drawn.
+    if(StopWatchUI::context()!=stopwatchContext()) tp.valid=false;
+    if(tp.valid) {
+        bool back=false;
+        tp.valid=StopWatchUI::touchSample(true,tp.x,tp.y,&back);
+        // Only a new contact can fire BACK. A preceding tap's cooldown
+        // must not suppress it on screens that act on touch-down.
+        if(back && !prevTouchValid) stopwatchAllowBack();
+    }
+#endif
 #if defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
     if (sane) { s_held = tp; s_heldMs = millis(); }
 #endif
@@ -3248,7 +3391,9 @@ static bool rawReadFiltered(int16_t& a, int16_t& b) {
 // The one reader pollTouch(), the calibration and the diagnostics screen all
 // use, so what the calibration measures is exactly what touch then reads.
 static bool readTouchRaw(int16_t& a, int16_t& b) {
-#if defined(SQW_SMALL)
+#if defined(M5_STOPWATCH)
+    return StopWatch::readTouch(a, b);
+#elif defined(SQW_SMALL)
     (void)a; (void)b;
     return false;   // no touch panel at all: the buttons drive it
 #elif defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
@@ -3616,6 +3761,8 @@ static void applyBrightness() {
     // takes a bare I2C command byte on an inverted scale. CrowBL::set()
     // keeps the firmware's own 0..255-with-255-brightest convention.
     CrowBL::set(duty);
+#elif defined(M5_STOPWATCH)
+    StopWatch::brightness(duty);
 #elif defined(TAB5)
     // M5GFX's brightness: the backlight is a PWM pin it owns.
     Tab5Panel::backlight(duty);
@@ -3996,6 +4143,9 @@ static const bool DEFAULT_TOUCH_USABLE = true;
 
 static bool s_calRanThisBoot = false;   // for the RADIO report on the watch
 static void runTouchCalibration() {
+#if defined(M5_STOPWATCH)
+    s_watchInput=StopWatchInput::Controller{};s_watchActions=0;s_stickHoldUntil=0;
+#endif
     // The calibration draws straight at the panel. On the boards whose frames
     // go out from a task of their own, the last one may still be on the wire:
     // drawing over it scrambled the panel's commands and left it white (the
@@ -4217,7 +4367,7 @@ static bool s_bootIntro = false;
 static bool s_introFull = false;   // what startBootIntro last chose, for the emulator's refit
 static bool s_introDirect = false;      // borrowing the frame and pushing straight out
 static uint32_t s_bootDrawn = 0;
-#if defined(TAB5) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
+#if defined(TAB5) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(M5_STOPWATCH)
 #define INTRO_FRAME_ONLY 1   // the panel is not on TFT_eSPI's bus: into the frame, or not at all
 #endif
 // PSRAM scratch for drawing into the frame: two strips and the bake. Not on
@@ -4407,15 +4557,29 @@ static DetectionType s_tileColumn = DetectionType::UNKNOWN;
 static bool stickBackPoint(StickPt& at) {
     const int w = tft.width(), h = tft.height();
     auto put = [&](int x, int y) { at = { (int16_t)x, (int16_t)y, 0 }; return true; };
+#if defined(M5_STOPWATCH)
+#define sweep(fn) stopwatchBackHit(fn, at)
+#else
 #define sweep(fn) stickSweep(fn, at)
+#endif
     if (s_infoPending && state == AppState::ALERT) {
         int bx, by;
         if (InfoCard::fresh(millis()) && InfoCard::buttonCenter(0, bx, by)) return put(bx, by);   // the card's BACK
+#if defined(M5_STOPWATCH)
+        return sweep([&](int x,int y){return Theme::infoPanelHitDismiss(x,y,w,h);});
+#else
         return put(w / 2, h - 17);   // GOT IT
+#endif
     }
     switch (state) {
         case AppState::CLEAR:
-            if (s_scanPickerOpen) return put(w * 5 / 6 - 4, h - 16);   // the picker's BACK, in DESK's place
+            if (s_scanPickerOpen) {
+#if defined(M5_STOPWATCH)
+                const auto bar=Theme::computeButtonBar(w,h);return put(bar.x[2]+bar.w[2]/2,bar.y+bar.h/2);
+#else
+                return put(w * 5 / 6 - 4, h - 16);
+#endif
+            }   // the picker's BACK, in DESK's place
 #if defined(CARDPUTER_ADV)
             // Home has nowhere to go back to: ESC opens the menu instead.
             if (!s_fob) return put(13, 11);
@@ -4424,13 +4588,27 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::SETTINGS:
             if (uiSettingsConfirmRow() != SettingsRow::NONE)
                 return sweep([&](int x, int y) { return uiSettingsConfirmButtonAt(x, y, w, h) == SettingsConfirmTap::CANCEL; });
-            return sweep([&](int x, int y) { return uiSettingsTapPinnedBack(*canvas, x, y, w, h); });
+            return sweep([&](int x, int y) { return uiSettingsTapPinnedBack(*canvas, x, y, w, h)
+#if defined(M5_STOPWATCH)
+                && !uiSettingsTapPinnedOk(x,y,w,h)
+#endif
+                ; });
+#if defined(M5_STOPWATCH)
+        case AppState::DEX:
+            if(uiDexCardOpen()) {const auto bar=Theme::computeButtonBar(w,h);return put(bar.x[1]+bar.w[1]/2,bar.y+bar.h/2);}
+            return sweep([&](int x,int y){return Theme::pinnedBackHit(x,y,w,h);});
+        case AppState::STATUS_LIGHT:
+#endif
         case AppState::POWER_SAVER:
         case AppState::SECURITY:
         case AppState::DETECTION_FILTER:
         case AppState::MESH_MENU:
         case AppState::IGNORE_LIST:
+#if defined(M5_STOPWATCH)
+            return sweep([&](int x,int y){return Theme::pinnedBackHit(x,y,w,h);});
+#else
             return put(w / 2, h - Theme::pinnedBackH(w) / 2);
+#endif
         case AppState::OUTFIT_UNLOCK:
             return put(w / 2, h / 2);                                  // the card closes on a tap anywhere
         case AppState::CRYPTID_GUIDE: {
@@ -4461,6 +4639,10 @@ static bool stickBackPoint(StickPt& at) {
             });
         case AppState::SQUAD_UPDATE:
             return sweep([&](int x, int y) { return uiSquadUpdateHit(*canvas, x, y) == SquadUpdateHit::BACK; });
+#if defined(M5_STOPWATCH) && SQUACH_MESH
+        case AppState::MESH_WARN:
+            return sweep([&](int x,int y){return uiMeshWarnHitTest(*canvas,x,y)==MeshWarnHit::NO;});
+#endif
         case AppState::INVITE:
             if (sweep([&](int x, int y) { return uiInviteHit(*canvas, x, y) == InviteHit::BACK; })) return true;
             return sweep([&](int x, int y) { return uiInviteHit(*canvas, x, y) == InviteHit::CANCEL; });
@@ -5087,7 +5269,11 @@ static void enterSignal() {
     state = AppState::SIGNAL;
     transitionStart = millis();
 #if !defined(SQW_STEPPING_STONE)
+#if defined(M5_STOPWATCH)
+    WatchMedia::signalInit(tft);
+#else
     uiSignalInit(*canvas);
+#endif
 #if defined(BOOT_SIGNAL)
     uiSignalSetIntroOk(showIntroOk());
 #endif
@@ -5522,6 +5708,10 @@ static void enterSysProps() {
 }
 
 static void enterWifiNets() {
+#if defined(M5_STOPWATCH)
+    if(state==AppState::SENSING) s_senseWifiPicker=true;
+    else if(state!=AppState::WIFI_ADD && state!=AppState::WIFI_PASS) s_senseWifiPicker=false;
+#endif
     state = AppState::WIFI_NETS;
     transitionStart = millis();
     uiWifiNetsInit(*canvas);
@@ -7316,7 +7506,9 @@ static void tab5RadioUpdatePrompt(bool forSensing = false) {
 
 #if SQW_SPECTRUM
 // SPECTRUM's picture, a strip of rows at a time, straight to the glass.
-#if defined(FREENOVE_S3_35)
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/spectrum.inc"
+#elif defined(FREENOVE_S3_35)
 static uint16_t* s_specDma = nullptr;
 static void spectrumStrip(int y, int w, int n, uint16_t* px) {
     const size_t all = (size_t)w * n;
@@ -7365,14 +7557,24 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
 
 // The whole of a SPECTRUM boot: listen, draw, until BACK.
 [[noreturn]] static void spectrumRun() {
+#if defined(M5_STOPWATCH)
+    const int w=WatchMedia::Width, h=WatchMedia::SpectrumHeight;
+    watchChartBegin();
+#else
     const int w = tft.width(), h = tft.height();
+#endif
     SpectrumModel::reset();
     SpectrumSigs::reset();
 #if defined(FREENOVE_S3_35)
     s_specDma = (uint16_t*)heap_caps_malloc(480 * 22 * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!s_specDma) Serial.println("[spectrum] no memory for the panel's buffer");
 #endif
-    if (!uiSpectrumInit(&tft, w, h)) Serial.println("[spectrum] no memory for the picture");
+    if (!uiSpectrumInit(&tft, w, h)) {
+        Serial.println("[spectrum] no memory for the picture");
+#if defined(M5_STOPWATCH)
+        spectrumRestart(false);
+#endif
+    }
     const bool up = SpectrumEngine::begin();
     Serial.printf("[spectrum] %s; heap %u/%u\n", up ? "listening" : SdrRadio::lastError(),
                   (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
@@ -7380,12 +7582,16 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
     // Read twice a pass, or a quick tap falls between two of them; and a
     // finger is only gone after two empty looks, which a resistive panel's
     // dropouts in the middle of a drag are not.
+#if defined(M5_STOPWATCH)
+    auto hands = watchChartHands;
+#else
     int tx = 0, ty = 0, gone = 2;
     auto hands = [&]() {
         const TouchPoint tp = pollTouch();
         if (tp.valid) { tx = tp.x; ty = tp.y; gone = 0; } else if (gone < 2) gone++;
         if (uiSpectrumTouch(gone < 2, tx, ty, millis())) spectrumRestart(false);
     };
+#endif
     uint32_t shown = 0, said = millis();
     for (;;) {
         SpectrumEngine::sweep();
@@ -7394,6 +7600,9 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
         hands();
         const uint32_t t0 = micros();
         uiSpectrumDraw(spectrumStrip, millis());
+#if defined(M5_STOPWATCH)
+        watchChartPresent();
+#endif
         const uint32_t t1 = micros();
         shown++;
         hands();
@@ -7544,8 +7753,8 @@ void setup() {
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
-#if defined(WIO_TRACKER_L2_PRO)
-    // Panel power and backlight are on I2C. WioL2::begin() sequences both.
+#if defined(M5_STOPWATCH) || defined(WIO_TRACKER_L2_PRO)
+    // These panels set brightness through their own driver.
 #elif defined(SQW_S3)
     // GPIO27 and GPIO32 are the S3's PSRAM lines: touching either hangs the
     // chip until the watchdog reboots it. Both S3 boards' backlight is GPIO45.
@@ -7646,7 +7855,7 @@ void setup() {
     // Which version lives in this slot, and whether this boot is a fresh
     // update on probation or the aftermath of one that was rolled back.
     OtaCore::boot();
-#if !defined(AWOK) && !defined(SQW_SMALL) && !defined(SQW_FIXED_LANDSCAPE)   // the StickS3 is landscape only, by its owner's choice
+#if !defined(AWOK) && !defined(SQW_SMALL) && !defined(M5_STOPWATCH) && !defined(SQW_FIXED_LANDSCAPE)   // the StickS3 is landscape only, by its owner's choice
     // AWOK has no rotate button and stays fixed at its one physical
     // orientation (see screenRotation's own comment above) -- only
     // boards that can actually rotate restore a saved orientation.
@@ -7667,6 +7876,9 @@ void setup() {
     // ST7796U and will lock up an ST7789 panel; do not re-add it unless
     // we confirm the panel is actually ST7796.
     tft.setRotation(screenRotation);
+#if defined(M5_STOPWATCH)
+    Theme::setRotateIconVisible(false);
+#endif
 #if defined(TAB5)
     // Half a turn round if the SCREEN CHECK said so, before the first frame.
     Tab5Panel::setFlip(Settings::tab5Flip());
@@ -7674,7 +7886,11 @@ void setup() {
     {
         // The short side decides it, so it holds in every rotation.
         const int sw = tft.width(), sh = tft.height();
+        #if defined(M5_STOPWATCH)
+        Theme::setLarge(false); // pixel density, not the square viewport size
+#else
         Theme::setLarge((sw < sh ? sw : sh) >= 320);
+#endif
     }
 #if defined(SQW_SMALL)
     Theme::setRotateIconVisible(false);
@@ -7714,6 +7930,8 @@ void setup() {
 #if defined(CROWPANEL7)
     // No LEDC at all: the backlight is an I2C command byte. Claiming channels
     // here would only take them away from something that has a pin.
+#elif defined(M5_STOPWATCH)
+    // M5GFX controls AMOLED brightness; do not attach LEDC to QSPI data.
 #elif defined(TAB5)
     // No LEDC here either: M5GFX set the backlight's PWM up with the panel.
 #elif defined(WIO_TRACKER_L2_PRO)
@@ -7805,6 +8023,8 @@ void setup() {
         // browned the Phantom out into a second boot.
 #if defined(CROWPANEL7)
         CrowBL::set(24);
+#elif defined(M5_STOPWATCH)
+        StopWatch::brightness(96); // sparse AMOLED boot text remains readable
 #elif defined(TAB5)
         Tab5Panel::backlight(24);
 #elif defined(WIO_TRACKER_L2_PRO)
@@ -7823,6 +8043,9 @@ void setup() {
         // The frame does not exist yet on the 3.5", so that board checks
         // without the message rather than with a garbled one.
         if (panelTextOk()) {
+#if defined(M5_STOPWATCH)
+            uiBootStatus(PANEL,"CHECKING UPDATES","Connecting to WiFi","Please wait...",Theme::CYAN);
+#else
             PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
             PANEL.setTextSize(1);
             PANEL.setTextWrap(false);
@@ -7830,6 +8053,7 @@ void setup() {
             const char* m = Settings::updateCheck() ? "CHECKING FOR UPDATES..." : "TUNING IN THE NEWS...";
             PANEL.setCursor((tft.width() - PANEL.textWidth(m)) / 2, tft.height() / 2 - 4);
             PANEL.print(m);
+#endif
             panelShow();
         }
         // A refresh of the updater (once, after a release whose close-ups
@@ -7885,7 +8109,7 @@ void setup() {
     // 16-bit — the full 16-bit buffer didn't fit in the available
     // contiguous heap on this board.
     frame.setColorDepth(8);
-#if (defined(SQW_S3) && !SQW_PUSH_QSPI && !defined(FREENOVE_S3_40)) || SQW_FRAME_FORCE_INTERNAL
+#if (defined(SQW_S3) && !SQW_PUSH_QSPI && !defined(M5_STOPWATCH) && !defined(FREENOVE_S3_40)) || SQW_FRAME_FORCE_INTERNAL
     // 57.6 KB fits in internal RAM with room to spare (75 KB at 320x240), and a sprite in
     // PSRAM pushes slower and cannot go by DMA. Keep it inside. (Not the
     // Freenove 3.5": its 154 KB frame goes to PSRAM on purpose, and the QSPI
@@ -8014,6 +8238,9 @@ void setup() {
     // buzzer a crash may have left sounding -- the helper keeps its state
     // across our reset. Not a boot beep.
     CrowBuzzer::begin();
+#elif defined(M5_STOPWATCH)
+    usingCapTouch = StopWatch::hasTouch();
+    uiClearSetBatterySource(StopWatch::batteryState);
 #elif defined(TAB5)
     // The ST7123's own touch, through M5GFX, which brought it up with the
     // panel in tft.init().
@@ -8194,18 +8421,29 @@ void setup() {
     // make touch too inaccurate to reliably re-tap a "recalibrate"
     // button, so this needs no precision at all — just a hold anywhere
     // during the window right after boot.
+#if defined(M5_STOPWATCH)
+    StopWatch::brightness(96);
+    uiBootStatus(PANEL,"TOUCH CALIBRATION","Hold anywhere now","to reset calibration",Theme::AMBER);
+#else
     PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
     PANEL.setTextColor(Theme::AMBER, Theme::BG);
     PANEL.setTextSize(1);
     PANEL.setCursor(4, 4);
     PANEL.print("Hold anywhere now to reset touch calibration...");
+#endif
     panelShow();
     {
         uint32_t holdStart = 0;
         uint32_t windowStart = millis();
-        while (millis() - windowStart < 1200) {
+        const uint32_t recoveryWindowMs =
+#if defined(M5_STOPWATCH)
+            2000;
+#else
+            1200;
+#endif
+        while (millis() - windowStart < recoveryWindowMs) {
             int16_t a, b;
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
+#if defined(M5_STOPWATCH) || defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
             // The GT911 (and the ST77922's touch, and the Waveshare C5's
             // FT6336) is neither of the two below; the two-way dispatch polled
             // a capacitive controller that is not on this bus, a hundred bus
@@ -8266,7 +8504,7 @@ void setup() {
     // injected against the compiled-in ranges -- a calibration screen would
     // just sit there waiting for a finger.
     initTouchFit();
-#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !SQW_PUSH_QSPI && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
+#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !defined(M5_STOPWATCH) && !SQW_PUSH_QSPI && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
 #if defined(ES3N28P)
     // No touch panel answered: five targets nobody can tap, timing out on
     // every boot. A touch panel that did answer still gets them.
@@ -8279,7 +8517,7 @@ void setup() {
         runTouchCalibration();
     }
 #endif
-#if defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(MEOWKIT)
+#if defined(M5_STOPWATCH) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(MEOWKIT)
     // Never on first boot here. The GT911 (and the ST77922's own touch, and
     // the MeowKit's FT6336)
     // reports panel pixels, so the compiled-in fit is already the identity
@@ -8330,6 +8568,8 @@ void setup() {
     // is the one large load that nobody misses for a second at boot.
 #if defined(CROWPANEL7)
     CrowBL::set(24);
+#elif defined(M5_STOPWATCH)
+    StopWatch::brightness(24);
 #elif defined(TAB5)
     Tab5Panel::backlight(24);
 #elif defined(WIO_TRACKER_L2_PRO)
@@ -8643,6 +8883,9 @@ static inline void pushFrame(int x, int y) {
     // Same shape: the framebuffer is memory and Tab5Blit writes the changed
     // columns into it, turned landscape and doubled on the way.
     Tab5Blit::push(frame.buf(), frame.bufW(), frame.bufH(), x, y);
+#elif defined(M5_STOPWATCH)
+    StopWatch::push(frame.buf(), frame.bufW(), frame.bufH(), x, y,
+        state == AppState::CLEAR && !Settings::boringMode() ? StopWatchRound::backdrop() : nullptr, Theme::BG);
 #else
 #if SQW_PUSH_ASYNC
     // The push task takes this frame and the loop draws the next into the
@@ -9648,6 +9891,8 @@ static void chargeBacklight(uint8_t duty) {
     WioL2::backlight(duty);
 #elif defined(CROWPANEL7)
     CrowBL::set(duty);
+#elif defined(M5_STOPWATCH)
+    StopWatch::brightness(duty);
 #elif defined(TAB5)
     Tab5Panel::backlight(duty);
 #elif defined(WAVESHARE_C5)
@@ -10049,6 +10294,10 @@ static void terminalRestWait(uint32_t ms) {
 }
 
 
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/actions.inc"
+#endif
+
 void loop() {
 #if !defined(SQW_STEPPING_STONE)
     if (state != AppState::SIGNAL) uiSignalRelease();   // its ~9 KB back for the rest (the SD card)
@@ -10059,6 +10308,9 @@ void loop() {
     runtimeTick(millis());
     Encounters::runTick(millis());      // running time towards the next free roll
     if (state != AppState::SIGNAL) Pet::cameoFree();   // the show's spokespet layer, 4 KB, only while the show is up
+#if defined(M5_STOPWATCH)
+    if (stopwatchUpdate()) return;
+#endif
 #if defined(ESP32) && !defined(TWATCH_S3)
 #if SQW_BOOT_BTN
     bootButtonTick(millis());
@@ -10302,7 +10554,11 @@ void loop() {
         // HOME is the main screen. With desk mode on, home is the desk, so
         // HOME from the desk itself goes on to the main screen. Never out of
         // the lock screen: that would walk past the PIN.
-        if (state == AppState::LOCKED || state == AppState::BOOT) {}
+        if (state == AppState::LOCKED || state == AppState::BOOT
+#if defined(M5_STOPWATCH)
+            || Security::locked() || OtaWifi::state()!=OtaWifi::State::OFF || OtaBle::state()!=OtaBle::State::OFF
+#endif
+        ) {}
         // The show the same: goHome() from it only started it over.
         else if (state == AppState::DESK || state == AppState::SIGNAL || (state == AppState::CLEAR && s_fob)) enterClear();
         else if (state != AppState::CLEAR) goHome();
@@ -10470,7 +10726,11 @@ void loop() {
             s_senseNoWifi = false;
             if (nSaved) {
                 const uint8_t use = OtaWifi::savedUse() < nSaved ? OtaWifi::savedUse() : 0;
+#if defined(M5_STOPWATCH)
+                int k = use; // honor the network explicitly selected with USE
+#else
                 int k = OtaWifi::savedResult(use) == OtaWifi::SavedResult::JOINED ? use : -1;
+#endif
                 for (uint8_t i = 0; i < nSaved && k < 0; i++)
                     if (OtaWifi::savedResult(i) == OtaWifi::SavedResult::JOINED) k = i;
                 if (k < 0) k = use;
@@ -11086,7 +11346,7 @@ void loop() {
                           (int)pick->rssi, pick->restored ? ", from before this boot" : "");
         }
     }
-#if defined(SQW_SMALL) || defined(SQW_FIXED_LANDSCAPE)
+#if defined(M5_STOPWATCH) || defined(SQW_SMALL) || defined(SQW_FIXED_LANDSCAPE)
     g_consoleRotate = false;
     if (false && (tp.valid && !Settings::rotationLocked() && !Squachy::isHeld() &&
 #else
@@ -11096,7 +11356,11 @@ void loop() {
                       state == AppState::SETTINGS || state == AppState::OUTFIT ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
                       state == AppState::IGNORE_LIST || state == AppState::DESK ||
-                      state == AppState::CRYPTID_GUIDE) &&
+                      state == AppState::CRYPTID_GUIDE
+#if defined(M5_STOPWATCH)
+                      || stopwatchExtraMenu()
+#endif
+                      ) &&
         Theme::rotateButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS)) {
         if (g_consoleRotate) { g_consoleRotate = false; Serial.printf("[console] rotation -> %u\n", (unsigned)((screenRotation + 1) % 4)); }
@@ -11162,13 +11426,20 @@ void loop() {
     // screen, since OUTFIT's own taps are all claimed by the arrows and
     // DETECTION_FILTER's are all claimed by row toggles.
     if (tp.valid && !Squachy::isHeld() &&
+#if defined(M5_STOPWATCH)
+        touchJustDown &&
+#endif
         (state == AppState::CLEAR || state == AppState::LOG ||
                       state == AppState::SETTINGS || state == AppState::OUTFIT ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
                       state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER ||
                       state == AppState::SECURITY || state == AppState::STATUS_LIGHT ||
                       state == AppState::DESK || state == AppState::SENSING ||
-                      state == AppState::CRYPTID_GUIDE) &&
+                      state == AppState::CRYPTID_GUIDE
+#if defined(M5_STOPWATCH)
+                      || stopwatchExtraMenu()
+#endif
+                      ) &&
         Theme::settingsButtonHit(tp.x, tp.y) && !cornerClaimed(tp.x, tp.y) &&
         // ...but not where the watch/hunt pill is sitting. The gear's tap box
         // is 55x50, much larger than its 28px glyph, so it reaches into the
@@ -11182,6 +11453,21 @@ void loop() {
           (tp.x >= Theme::TITLE_ICON_W + 4 || tp.y >= Theme::TITLE_ICON_BAND_H + 4)) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
         lastTouch = now;
+#if defined(M5_STOPWATCH)
+        // Home's round menu sits over the incoming Settings rows. Consume
+        // this press here so releasing it cannot also activate a row.
+        s_swallowTouch = true;
+        tp.valid = false;
+        touchJustDown = false;
+        touchJustUp = false;
+        if (state == AppState::WIFI_ADD) enterWifiNets();
+        else if(state==AppState::WIFI_NETS && s_senseWifiPicker) {s_senseWifiPicker=false;enterSensing();}
+        else if(state == AppState::WIFI_NETS || state == AppState::UPDATE) {
+            enterSettings();uiSettingsOpenPage(SettingsPage::SYSTEM);
+        }
+        else if(state == AppState::MY_ALERTS || state == AppState::BINGO || state == AppState::DEX) enterSettings();
+        else
+#endif
         if (state == AppState::STATUS_LIGHT) {
             // Back to the APPEARANCE page it was opened from, not the top.
             enterSettings();
@@ -11324,6 +11610,9 @@ void loop() {
 #endif
 #if defined(BOOT_SIGNAL)
     if (s_showIntro && state != AppState::SIGNAL) showIntroEnd(now, false);   // left the show some other way
+#endif
+#if defined(M5_STOPWATCH)
+    StopWatchUI::beginFrame(stopwatchContext());
 #endif
     switch (state) {
         case AppState::BOOT: {
@@ -11931,7 +12220,11 @@ void loop() {
                 lastTouch = now;
                 sqActive  = false;
             } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
+                       #if defined(M5_STOPWATCH)
+                       StopWatchRound::backgroundTap(tp.x, tp.y, now)) {
+#else
                        Theme::backgroundTap(tp.x, tp.y, now)) {
+#endif
                 // Something tappable in the background itself claimed
                 // this touch -- currently only the moon on the FIRE
                 // scene. Checked BEFORE the edge zone below on purpose:
@@ -13312,6 +13605,11 @@ void loop() {
                                          ((uint32_t)uiUpdatePanels() << 12);
                     if (key != lastKey) {
                         uiUpdateTick(*canvas, now, true);
+#if defined(M5_STOPWATCH)
+                        // OTA can release the sprite. Publish/draw its new controls
+                        // on each full direct-panel repaint, retaining them on live updates.
+                        StopWatchUI::endFrame(*canvas);
+#endif
                         lastKey  = key;
                         lastLive = now;
                     } else if (now - lastLive >= 250) {
@@ -13477,6 +13775,10 @@ void loop() {
                         const int s = uiWifiNetsSelected();
                         if (s >= 0 && s < OtaWifi::savedCount()) {
                             OtaWifi::useSaved((uint8_t)s);
+#if defined(M5_STOPWATCH)
+                            if(s_senseWifiPicker) {s_senseWifiPicker=false;enterSensing();}
+                            else
+#endif
                             Theme::showToast("TRIED FIRST", OtaWifi::savedSsidAt((uint8_t)s), Theme::CYAN);
                         }
                         break;
@@ -13502,7 +13804,12 @@ void loop() {
                         else
                             enterWifiAdd();
                         break;
-                    case WifiNetsHit::BACK: enterSettings(); break;
+                    case WifiNetsHit::BACK:
+#if defined(M5_STOPWATCH)
+                        if(s_senseWifiPicker) {s_senseWifiPicker=false;enterSensing();}
+                        else
+#endif
+                        enterSettings(); break;
                     default: break;
                 }
             }
@@ -14409,6 +14716,11 @@ void loop() {
                 showIntroEnd(now, true);
             }
 #endif
+#if defined(M5_STOPWATCH)
+            if (!frameBufferOk) { Settings::signalActive(false); enterClear(); break; }
+            WatchMedia::signalDraw(frame,now,engine);
+            Theme::drawToast(frame,now);
+#else
             // The tape look works on the pixels: hand it the frame's buffer
             // when the frame is one full-screen 8-bit buffer.
 #if defined(CYD35)
@@ -14431,6 +14743,7 @@ void loop() {
                 uiSignalTick(t, now, engine, advance);
                 Theme::drawToast(t, now);
             });
+#endif
 #if SQUACH_MESH
             // The mail card's TYPE, and an invite tapped on the news bar. Both
             // come back to the show (enterClear).
@@ -14446,6 +14759,9 @@ void loop() {
                 Theme::showToast("GOOD NIGHT", "1337 signing off", Theme::CYAN);
                 break;
             }
+#if defined(M5_STOPWATCH)
+            if (tp.valid) stopwatchSignalTouch(tp,touchJustDown,s_swallowTouch,now);
+#endif
             {   // Held anywhere for 1.5 s: out of the show, whatever is on it. The
                 // sure way back to the main screen, wherever MODE happens to be.
                 static uint32_t holdAt = 0; static bool held = false;
@@ -14533,6 +14849,8 @@ void loop() {
             info.boardName = "CrowPanel 7";
 #elif defined(TAB5)
             info.boardName = TAB5_NAME " LAB";
+#elif defined(M5_STOPWATCH)
+            info.boardName = "StopWatch LAB";
 #elif defined(TOUCH_ON_DISPLAY_BUS)
             info.boardName = "AWOK";
 #elif defined(STICKS3)
@@ -14770,11 +15088,25 @@ void loop() {
         if (now - transitionStart < TRANSITION_MS) {
             Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
         }
+#if defined(M5_STOPWATCH)
+#if defined(BOOT_SIGNAL)
+        if (s_bootIntro || s_updCast)
+            WatchMedia::intro(frame,now-(s_updCast?s_updCastStart:s_showIntro?s_showIntroAt:bootStart),s_updCast,s_showIntro);
+#endif
+        const bool watchFrameReady=StopWatchUI::endFrameIfCurrent(frame,stopwatchContext());
+#endif
 #if SQW_KEYCURSOR
         stickDrawCursor(frame, now);
 #endif
+#if defined(M5_STOPWATCH)
+        StopWatchUI::holdProgress(frame,s_watchInput.progress(false,now),s_watchInput.progress(true,now));
+#endif
         FrameProf::lap(FrameProf::POST);
+#if defined(M5_STOPWATCH)
+        if(watchFrameReady) pushFrame(0, 0);
+#else
         pushFrame(0, 0);
+#endif
         FrameProf::lap(FrameProf::PUSH);
     }
 #endif
@@ -14833,7 +15165,9 @@ void loop() {
     // slowing the animation down is barely noticeable, and blanking the screen
     // is not, so most people will want them on different clocks.
     {
-        const uint32_t idleMs = now - lastTouch;
+        // Key navigation can update lastTouch after the frame's timestamp.
+        // Read the clock here so a fresh press cannot look like 49 days idle.
+        const uint32_t idleMs = millis() - lastTouch;
 
         // An alert has to be visible. A detector that dims itself and then
         // hides the thing it just found is worse than one with no saver at all.

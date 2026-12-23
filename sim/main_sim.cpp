@@ -22,6 +22,7 @@
 #include <TFT_eSPI.h>
 #include "theme.h"
 #include "december.h"
+#include "boards/stopwatch/stopwatch_ui.h"
 #include "settings.h"
 #include "squachy.h"
 #include "pet.h"
@@ -67,6 +68,7 @@
 #include "gnss.h"
 #include "ui_desk.h"
 #include "ui_signal.h"
+#include "boards/stopwatch/media.h"
 #include "ui_outfit.h"
 #include "ui_zone.h"
 #include "clock.h"
@@ -478,6 +480,9 @@ int main(int argc, char** argv) {
         else { fprintf(stderr, "--size wants WxH, e.g. 480x320" "\n"); return 2; }
     }
 
+#if defined(M5_STOPWATCH)
+    Theme::setLarge(false);
+#endif
     TFT_eSPI tft(W, H);
     tft.init();
     tft.setRotation(portrait ? 0 : 1);
@@ -492,6 +497,9 @@ int main(int argc, char** argv) {
 
     Settings::load();
     Clock::begin();
+#if defined(M5_STOPWATCH)
+    uiClearSetBatterySource([](uint8_t& pct, bool& charging) { pct=78; charging=false; return true; });
+#endif
     Regulars::begin();
     // Settings' own cycle* mutators are the only public way in, so walk
     // them to the requested index rather than reaching past the API.
@@ -827,8 +835,12 @@ int main(int argc, char** argv) {
     // opens an edit line, so the capture shows the line typed.
     // LORA CHATS from frame 10, so the capture shows forty keys of it typed.
     const uint32_t loraTypeAt = now + (uint32_t)(screen == "lorasettings" ? 30 : screen == "lorachat" ? 10 : frames) * STEP_MS;
+    if(screen=="clear" && getenv("SQUACHSIM_SAY")) Squachy::announce(getenv("SQUACHSIM_SAY"));
     size_t loraTyped = 0;
     auto tick = [&](uint32_t t) {
+#if defined(M5_STOPWATCH)
+        StopWatchUI::beginFrame((uint16_t)(screen == "clear" ? AppState::CLEAR : AppState::SETTINGS)*64);
+#endif
         SimClock::nowMs = t;
         if      (screen == "clear")    { Theme::setRedGlyph(!Squachy::th3Unlocked()); uiClearEmoteTick(t); uiClearTick(frame, t, engine, true, false);
                                          if (headsUp || simToast || getenv("SQUACHSIM_POWEROFF")) Theme::drawToast(frame, t); }
@@ -928,7 +940,11 @@ int main(int argc, char** argv) {
             }
             if (uiSignalTakeMenu()) fprintf(stderr, "[sim] remote MENU: the board opens Settings here\n");
             if (uiSignalTakeMode()) fprintf(stderr, "[sim] remote MODE: the board steps to TERMINAL MODE here\n");
+#if defined(M5_STOPWATCH)
+            WatchMedia::signalDraw(frame,t,engine);
+#else
             uiSignalTick(frame, t, engine);
+#endif
         }
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }
         else if (screen == "holidaycard") { December::setForce(1); uiClearTick(frame, t, engine, true, false); December::cardDraw(frame, t); }
@@ -938,9 +954,19 @@ int main(int argc, char** argv) {
             static bool started = false;
             const char* sc = getenv("SQUACHSIM_SPECTRUM"); if (!sc) sc = "wifi";
             static TFT_eSprite* glass = &frame;
+#if defined(M5_STOPWATCH)
+            auto out = [](int y, int w, int n, uint16_t* px) { WatchMedia::spectrumStrip(*glass,y,w,n,px); };
+            const bool first = !started;
+            if (!started) {
+                SpectrumModel::reset(); SpectrumSigs::reset();
+                uiSpectrumInit(&frame,WatchMedia::Width,WatchMedia::SpectrumHeight);
+                started=true;
+            }
+#else
             auto out = [](int y, int w, int n, uint16_t* px) { for (int j = 0; j < n; j++) for (int x = 0; x < w; x++) glass->drawPixel(x, y + j, px[j * w + x]); };
             const bool first = !started;
             if (!started) { SpectrumModel::reset(); SpectrumSigs::reset(); uiSpectrumInit(&frame, frame.width(), frame.height()); frame.setColorDepth(16); started = true; }
+#endif
             static uint32_t rs = 7; auto rnd = [&](int n) { rs = rs * 1103515245u + 12345u; return (int)((rs >> 16) % (uint32_t)n); };
             static uint32_t n = 0; n++;
             static int bt[6];
@@ -977,6 +1003,9 @@ int main(int argc, char** argv) {
             if (n == 460) for (const char* k = getenv("SQUACHSIM_SPECKEYS"); k && *k; k++) uiSpectrumKey(*k);
             if (tapAt && sscanf(tapAt, "%d,%d", &tx, &ty) == 2 && (n == 490 || n == 491)) uiSpectrumTouch(n == 490, tx, ty, n * 60);
             uiSpectrumDraw(out, n * 60);
+#if defined(M5_STOPWATCH)
+            WatchMedia::spectrumKeys(frame,-1,-1);
+#endif
         }
         else if (screen == "hunt")     uiHuntTick(frame, t, engine);
         // SQUACHSIM_SCANNING=1: still listening (the SCAN.LOG feed); =wifi for a WiFi scan.
@@ -1049,6 +1078,7 @@ int main(int argc, char** argv) {
             info.resetReason = "POWERON_RESET";
             info.boardName = "cyd";
             info.usingCapTouch = false;
+#if defined(CYD_GPS)
             if (gps) {
                 const Gnss::Fix& f = Gnss::fix();
                 const Gnss::Sky k = Gnss::sky();
@@ -1063,9 +1093,20 @@ int main(int argc, char** argv) {
                 info.wdWritten = 42; info.wdSkipped = 310; info.wdDropped = 0;
                 info.wdFile = "/wigle-20261006-1200.csv";
             }
+#endif
             uiDiagnosticsTick(frame, t, engine, info);
         }
-        else if (screen == "boot")     uiBootTick(frame, t);
+        else if (screen == "boot") {
+#if defined(M5_STOPWATCH)
+            const char* stage=getenv("SQUACHSIM_BOOT_STAGE");
+            if(stage && strcmp(stage,"updates")==0)
+                uiBootStatus(frame,"CHECKING UPDATES","Connecting to WiFi","Please wait...",Theme::CYAN);
+            else if(stage && strcmp(stage,"touch")==0)
+                uiBootStatus(frame,"TOUCH CALIBRATION","Hold anywhere now","to reset calibration",Theme::AMBER);
+            else
+#endif
+                uiBootTick(frame,t);
+        }
         else if (screen == "update")   uiUpdateTick(frame, t);
         else if (screen == "nudge")    uiNudgeTick(frame, t, engine);
         else if (screen == "squadupdate") uiSquadUpdateTick(frame, t, engine);
@@ -1168,6 +1209,9 @@ int main(int argc, char** argv) {
                                 /*waving*/ pi == 1, 34, false, false, false, kP[pi]);
         }
         else return false;
+        #if defined(M5_STOPWATCH)
+        StopWatchUI::endFrame(frame);
+#endif
         return true;
     };
 
@@ -1234,7 +1278,11 @@ int main(int argc, char** argv) {
             [] { static const uint8_t blue[] = {0, 11, 21, 31};
                  for (size_t i = 0; i < npx; i++) { const uint8_t c = shadow[i];
                      px[i] = (uint16_t)(((c & 0xE0) << 8) | ((c & 0xC0) << 5) | ((c & 0x1C) << 6) | ((c & 0x1C) << 3) | blue[c & 3]); } });
+#if defined(M5_STOPWATCH)
+        WatchMedia::signalInit(tft);
+#else
         uiSignalInit(frame);
+#endif
     }
     else if (screen == "desk")       {
         uiDeskInit(frame);
@@ -1577,7 +1625,9 @@ int main(int argc, char** argv) {
         uiAlertInit(frame, *d);
         if (gps) {
             gpsFeed(now);
+#if defined(CYD_GPS)
             uiAlertSetPlace(true, Gnss::fix().lat7, Gnss::fix().lon7, false);
+#endif
         }
         // The banners, the way main.cpp sets them: after init, which clears them.
         if (alertFirst)    uiAlertSetFirst(true);

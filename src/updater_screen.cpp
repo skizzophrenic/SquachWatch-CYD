@@ -10,6 +10,7 @@
 #if defined(SQW_UPDATER) || defined(BOOT_SIGNAL)
 
 #include "updater_screen.h"
+#include "boards/stopwatch/media.h"
 #if defined(BOOT_SIGNAL)
 #include "boot_lines.h"
 #endif
@@ -129,6 +130,9 @@ void fit(int pw, int ph) {
     W = pw > UPD_MAXW ? UPD_MAXW : pw;
     H = ph;
     if (H > W) H = W * 3 / 4;                              // portrait: a landscape band
+#if defined(M5_STOPWATCH)
+    if (PW == 466 && PH == 466) { W = WatchMedia::Width; H = WatchMedia::IntroHeight; }
+#endif
     OX = (PW - W) / 2; OY = (PH - H) / 2;
     K = W / 320.0f < H / 213.0f ? W / 320.0f : H / 213.0f;
     s_big = K >= 3.2f ? 4 : K >= 2.2f ? 3 : K > 1.0f ? 2 : 1;
