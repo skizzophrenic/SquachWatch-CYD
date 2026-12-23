@@ -260,6 +260,12 @@ bool isCrash(uint8_t r) {
     return r == 4 || r == 5 || r == 6 || r == 7 || r == 9;
 }
 
+uint8_t tab5BootReason(uint8_t r, bool crumbHeld) {
+    // A Tab5 reports an ordinary power-up as WDT (7). The breadcrumb is in
+    // RTC RAM, which a reset leaves alone and a power cut does not.
+    return (r == 7 && !crumbHeld) ? 1 : r;
+}
+
 const char* reasonName(uint8_t r) {
     switch (r) {
         case 1:  return "POWER ON";
