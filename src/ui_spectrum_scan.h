@@ -77,7 +77,7 @@ static void scanPaint() {
     S.r(0, S.y0, W, S.y1 - S.y0, U_BG);
     if (N->at >= 0 && N->s.kind == SK::JAMMER) for (int y = 0; y < hd + 20 * z; y++) S.a(0, y, W, 1, KC[0], 10 - y * 10 / (hd + 20 * z));
     S.t("SCANNER", m, (hd - 8 * z) / 2 + z, z, U_TX);
-    chipR(V.hold ? "HOLDING" : "ALERTS PAUSED", W - 4 * z, (hd - 11 * z) / 2 + z, z, U_NO);
+    chipR(V.hold ? "HOLDING" : "DETECTION OFF", W - 4 * z, (hd - 11 * z) / 2 + z, z, U_NO);
     if (V.span < 80) { snprintf(b, sizeof b, "%d-%d", (int)V.lo, (int)(V.lo + V.span)); S.tc(b, W * 42 / 100, (hd - 8 * z) / 2 + z, z, U_MU); }
     // the graph
     const int gy = N->gy, gh = N->gh, gb = N->gb;

@@ -12727,6 +12727,18 @@ void loop() {
 #if defined(ESP32) && !defined(TWATCH_S3)
                         else if (pending == SettingsRow::CHARGE_MODE) s_chargeWanted = true;
 #endif
+#if SQW_SPECTRUM
+                        else if (pending == SettingsRow::SPECTRUM) {
+                            PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
+                            PANEL.setTextFont(1);
+                            PANEL.setTextSize(1);
+                            PANEL.setTextColor(Theme::CYAN, Theme::BG);
+                            PANEL.setCursor((tft.width() - PANEL.textWidth("TUNING IN...")) / 2, tft.height() / 2 - 4);
+                            PANEL.print("TUNING IN...");
+                            panelShow();
+                            spectrumRestart(true);
+                        }
+#endif
 #if SQW_WIGLE_UPLOAD
                         else if (pending == SettingsRow::WD_UPLOAD) {
                             if (WigleUp::start()) Theme::showToast("UPLOAD TO WIGLE", "Joining the saved WiFi", Theme::CYAN);
@@ -12920,16 +12932,7 @@ void loop() {
                             break;
 #endif
 #if SQW_SPECTRUM
-                        case SettingsRow::SPECTRUM:
-                            PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
-                            PANEL.setTextFont(1);
-                            PANEL.setTextSize(1);
-                            PANEL.setTextColor(Theme::CYAN, Theme::BG);
-                            PANEL.setCursor((tft.width() - PANEL.textWidth("TUNING IN...")) / 2, tft.height() / 2 - 4);
-                            PANEL.print("TUNING IN...");
-                            panelShow();
-                            spectrumRestart(true);
-                            break;
+                        case SettingsRow::SPECTRUM: uiSettingsSetConfirm(row); break;   // says detection stops, first
 #endif
                         case SettingsRow::EXT_SCREEN:
                             Settings::toggleExtScreen();

@@ -597,8 +597,9 @@ its own ESP32-C6 radio (it joins your network over the C6, so add one in
 **SETTINGS > SPECTRUM** shows the whole 2.4 GHz band live: not just the WiFi
 and Bluetooth the detector can read, but anything using it, a microwave oven
 and an analog video camera included. The board restarts into the screen and
-restarts again when you press **BACK**. **Alerts are paused while it is open**,
-and it says so at the top: there is one radio.
+restarts again when you press **BACK**. **Detection is off while it is open, so
+there are no alerts**: there is one radio. It asks before it opens, and says so
+at the top.
 
 **MODE** turns the page:
 

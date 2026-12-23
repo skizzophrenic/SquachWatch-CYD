@@ -1159,6 +1159,12 @@ static const ConfirmText CONFIRMS[] = {
     { SettingsRow::WD_UPLOAD, "UPLOAD TO WIGLE?",
       "Joins your saved WiFi and",
       "sends the wardrive log.", "UPLOAD" },
+#if SQW_SPECTRUM
+    // The board stops being a detector for as long as this is open.
+    { SettingsRow::SPECTRUM, "OPEN SPECTRUM?",
+      "Detection is OFF while open.",
+      "No alerts until you press BACK.", "OPEN" },
+#endif
 };
 static const uint8_t CONFIRMS_N = sizeof(CONFIRMS) / sizeof(CONFIRMS[0]);
 
@@ -1234,9 +1240,16 @@ static void drawSettingsConfirm(TFT_eSPI& t, int w, int h) {
     t.fillRoundRect(px, py, pw, ph, 6, Theme::BG);
     t.drawRoundRect(px, py, pw, ph, 6, Theme::RED);
 
-    int tw = Theme::bangersTextWidth(ct->title, Theme::BangersSize::MD);
-    if (tw > pw - 16) tw = pw - 16;
-    Theme::drawBangersText(t, px + (pw - tw) / 2, py + 8, ct->title, Theme::RED, Theme::BangersSize::MD);
+    if (Settings::serious()) {               // SERIOUS MODE: plain letters, as large as fit
+        t.setTextFont(1); t.setTextSize(2);
+        if (t.textWidth(ct->title) > pw - 16) t.setTextSize(1);
+        t.setTextColor(Theme::RED, Theme::BG);
+        t.setCursor(px + (pw - t.textWidth(ct->title)) / 2, py + 12); t.print(ct->title);
+    } else {
+        int tw = Theme::bangersTextWidth(ct->title, Theme::BangersSize::MD);
+        if (tw > pw - 16) tw = pw - 16;
+        Theme::drawBangersText(t, px + (pw - tw) / 2, py + 6, ct->title, Theme::RED, Theme::BangersSize::MD);
+    }
 
     t.setTextWrap(false);
     Theme::bodyFontOn(t);
@@ -1244,7 +1257,7 @@ static void drawSettingsConfirm(TFT_eSPI& t, int w, int h) {
     const char* lines[2] = { ct->line1, ct->line2 };
     for (uint8_t i = 0; i < 2; i++) {
         int lw = t.textWidth(lines[i]);
-        t.setCursor(px + (pw - lw) / 2, py + 34 + i * (t.fontHeight() + 3));
+        t.setCursor(px + (pw - lw) / 2, py + 37 + i * (t.fontHeight() + 3));
         t.print(lines[i]);
     }
     Theme::bodyFontOff(t);

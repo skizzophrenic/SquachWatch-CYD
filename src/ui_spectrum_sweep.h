@@ -151,7 +151,7 @@ static void sweepPaint() {
     if (!S.off(0, hd)) {
         const int cy = (hd - 11 * z) / 2 + z; S.t("BUG SWEEP", m, (hd - 8 * z) / 2 + z, z, Z_TX);
         if (W3->news) snprintf(b, sizeof b, taught() ? "%d NEW" : "%d ODD", W3->news); else strcpy(b, W3->wait ? "WAIT" : "CLEAR");
-        const int w = badge(b, W - m - Strip::tw(b, z) - 7 * z, cy, z, W3->news ? Z_HI : W3->wait ? Z_MU : Z_OK, W3->news > 0); const char* q = V.hold ? "HOLDING" : "ALERTS PAUSED";
+        const int w = badge(b, W - m - Strip::tw(b, z) - 7 * z, cy, z, W3->news ? Z_HI : W3->wait ? Z_MU : Z_OK, W3->news > 0); const char* q = V.hold ? "HOLDING" : "DETECTION OFF";
         badge(q, W - m - w - 4 * z - Strip::tw(q, z) - 7 * z, cy, z, Z_MD, false);
     }
     const char* tw = d > 3 ? "STRONGER" : d < -3 ? "WEAKER" : "STEADY"; const uint16_t tc = d > 3 ? Z_HI : d < -3 ? Z_LO : Z_MU; char dt[24]; snprintf(dt, sizeof dt, "%c%d dB IN 3s", d < -1 ? '-' : '+', abs(d) / 2);
