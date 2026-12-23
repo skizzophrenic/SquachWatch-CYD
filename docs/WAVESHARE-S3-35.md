@@ -37,8 +37,11 @@ calibration, and running on the battery from 100% down to 0%.
 
 Written from the schematic and Waveshare's examples, **not tested on hardware yet**: the SD card
 (logging and wardriving), the speaker, the RTC with a
-backup battery fitted, the GPS build, and the `waveshare-s3-35-40mhz` variant (the same code with
-the screen clock at 40 MHz instead of 80; nobody has run it yet).
+backup battery fitted, and the GPS build.
+
+On a 3.5 (Rev 2.0, not a -C), a second owner (issue #177) ran earlier builds of the standard
+build and of `waveshare-s3-35-40mhz` (the same code with the screen clock at 40 MHz instead
+of 80) and reported both working.
 
 On a real 3.5B (not the 3.5B-C): reported working by its owner after the whole-frame fix, since
 the AXS15231B display ignores windows and needs complete frames. The same owner's report is
