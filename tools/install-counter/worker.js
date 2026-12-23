@@ -33,7 +33,7 @@ const BOARDS = new Set([
   "nm-cyd-c5", "marauder-v8", "zlx-esp32-2",
   "sticks3", "cardputer-adv",
   "twatch-s3",
-  "tab5", "crowpanel-p4",
+  "tab5", "crowpanel-p4", "m5tough",
 ]);
 const ORIGINS = new Set(["https://squachwatch.com", "https://www.squachwatch.com"]);
 

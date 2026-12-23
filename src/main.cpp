@@ -128,6 +128,10 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #include "ws_c5_expander.h"
 #include "ws_c5_touch.h"
 #endif
+#if defined(M5TOUGH)
+#include "m5tough_board.h"   // the AXP192: screen power, reset, backlight, battery
+#endif
+
 // The 3.5" comes resistive (ESP32-3248S035R: touch on the display's own bus)
 // and capacitive (ESP32-3248S035C: a GT911, the 3.2" capacitive's chip on the
 // same pins). CYD35 is both, for the panel and its two-band drawing; CYD35R
@@ -3430,7 +3434,7 @@ static bool screenIsDimmed() { return s_screenDimmed; }
 // every byte of touch traffic would read as a press.
 // SQUACHSIM_BOOT is the browser emulator's drawn BOOT button (simBootPress
 // below); no board defines it.
-#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) || defined(SQUACHSIM_BOOT)
+#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) && !defined(M5TOUGH) || defined(SQUACHSIM_BOOT)
 #define SQW_BOOT_BTN 1
 #else
 #define SQW_BOOT_BTN 0
@@ -3596,7 +3600,10 @@ static void applyBrightness() {
 #elif defined(TDECK_PLUS)
     if (s_crownDark && s_screenDimmed) duty = 0;   // POCKET MODE is OFF, whatever DIM LEVEL says
     tdeckBacklight(duty);   // a stepped driver chip, not a PWM pin
-#else
+#elif defined(M5TOUGH)
+    M5Tough::backlight(duty);   // a voltage on the power chip, not a PWM pin
+
+    #else
 #if SQW_BOOT_BTN || defined(MEOWKIT)
     if (s_crownDark && s_screenDimmed) duty = 0;   // the button turns it OFF, whatever DIM LEVEL says
 #endif
@@ -6988,6 +6995,12 @@ static void printBootBanner() {
     Serial.println("║  /_/   \\_\\                                       ║");
     Serial.println("╚══════════════════════════════════════════════════╝");
 
+    #if defined(M5TOUGH)
+    Serial.println("║   )     (      2.4 GHz  .  ESP32  .  TOUGH       ║");
+#else
+    Serial.println("║   )     (      2.4 GHz  .  ESP32  .  CYD         ║");
+#endif
+
     // A panic, a watchdog or a brownout is worth shouting about rather than
     // leaving as one word inside a box. The crash itself is already sitting
     // in the coredump partition (0x3F0000, 64K -- see the partition table in
@@ -7317,6 +7330,12 @@ void setup() {
 #if defined(E32R28T)
     uiClearSetBatterySource(e32r28tBattery);
 #endif
+    #if defined(M5TOUGH)
+    M5Tough::powerUp();
+    uiClearSetBatterySource(M5Tough::batteryState);
+
+
+#endif
 #if defined(STICKS3)
     sticksPowerUp();
 #endif
@@ -7376,13 +7395,18 @@ void setup() {
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
+
+
 #if defined(WIO_TRACKER_L2_PRO)
     // Panel power and backlight are on I2C. WioL2::begin() sequences both.
-#elif defined(SQW_S3)
+    #elif defined(M5TOUGH)
+    // Nothing: LDO3 on the power chip lights the panel (M5Tough::backlight).
+    #elif defined(SQW_S3)
     // GPIO27 and GPIO32 are the S3's PSRAM lines: touching either hangs the
     // chip until the watchdog reboots it. Both S3 boards' backlight is GPIO45.
     pinMode(BL_PIN_S3, OUTPUT); digitalWrite(BL_PIN_S3, HIGH);
-#elif defined(CROWPANEL7)
+
+    #elif defined(CROWPANEL7)
     // Nothing at all. This board's backlight is not a GPIO -- it is an I2C
     // command to the helper MCU, sent once Wire is up. GPIO27/32 are the same
     // OPI PSRAM lines the watch avoids, and every other candidate here is an
@@ -7636,8 +7660,14 @@ void setup() {
         Tab5Panel::backlight(24);
 #elif defined(WIO_TRACKER_L2_PRO)
         WioL2::backlight(24);
+#elif defined(M5TOUGH)
+    // No LEDC: backlight is LDO3 on the AXP192.
+
 #elif defined(TDECK_PLUS)
         tdeckBacklight(24);
+#elif defined(M5TOUGH)
+        M5Tough::backlight(24);
+
 #elif defined(WAVESHARE_C5)
         WsC5::setBacklight(24);
 #elif defined(ZLX_ESP32_2)
@@ -7723,6 +7753,16 @@ void setup() {
     // writes into a PSRAM sprite starve it (see crowpanel7_board.h).
     frame.setAttribute(PSRAM_ENABLE, false);
 #endif
+#if defined(M5TOUGH)
+    {
+        const uintptr_t a = (uintptr_t)frame.buf();
+        Serial.printf("[tough] PSRAM %s (%u bytes); frame buffer %s; heap %u free, largest block %u\n",
+                      psramFound() ? "found" : "NOT found", (unsigned)ESP.getPsramSize(),
+                      !a ? "FAILED" : (a >= 0x3F800000u && a < 0x3FC00000u) ? "IN PSRAM" : "internal",
+                      (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    }
+#endif
+
 #if SQW_FRAME_FORCE_INTERNAL
     // PSRAM_ENABLE=false only makes TFT_eSPI call plain calloc() -- and on a
     // PSRAM-enabled Arduino core plain calloc() of anything over
@@ -7872,6 +7912,14 @@ void setup() {
 #if SQW_TRACKBALL
     tdeckBallBegin();                     // the joystick and A/B: a cursor beside the touch panel
 #endif
+#elif defined(M5TOUGH)
+    CapTouch::begin(21, 22, -1, 0x2E);
+    usingCapTouch = CapTouch::probe();
+    Serial.println(usingCapTouch ? "M5Stack Tough -- CHSC6540 capacitive touch answered."
+                                 : "M5Stack Tough -- CHSC6540 did not answer; no touch.");
+    { uint8_t pc = 0; bool ch = false; const bool ok = M5Tough::batteryState(pc, ch);
+      Serial.printf("[batt] %s %u%% %d mV%s\n", ok ? "cell" : "no cell", (unsigned)pc, M5Tough::batteryMv(), ch ? " (on the cable)" : ""); }
+
 #elif defined(WIO_TRACKER_L2_PRO)
     usingCapTouch = Gt911::begin();
     uiClearSetBatterySource(boardBatteryState);
@@ -8155,6 +8203,9 @@ void setup() {
     WioL2::backlight(24);
 #elif defined(TDECK_PLUS)
     tdeckBacklight(24);
+#elif defined(M5TOUGH)
+    M5Tough::backlight(24);
+
 #elif defined(WAVESHARE_C5)
     WsC5::setBacklight(24);
 #elif defined(ZLX_ESP32_2)
@@ -9465,6 +9516,9 @@ static uint32_t s_chargeAt = 0, s_chargeLitAt = 0, s_chargeLitUntil = 0, s_charg
 static void chargeBacklight(uint8_t duty) {
 #if defined(WIO_TRACKER_L2_PRO)
     WioL2::backlight(duty);
+#elif defined(M5TOUGH)
+    M5Tough::backlight(duty);
+
 #elif defined(CROWPANEL7)
     CrowBL::set(duty);
 #elif defined(TAB5)
@@ -10826,7 +10880,12 @@ void loop() {
     if (g_consolePins) {
         g_consolePins = false;
         static bool once = false;
+        #if !defined(M5TOUGH)   // GPIO22 is the Tough's I2C clock: a pull-up there is not a spare
         if (!once) { once = true; pinMode(22, INPUT_PULLUP); }
+#else
+        (void)once;
+#endif
+
         const uint8_t pins[] = { 0, 22, 5, 18, 19, 23, 26, 35, 36, 39 };
         char line[120]; int n = snprintf(line, sizeof line, "[pins]");
         for (uint8_t p : pins) n += snprintf(line + n, sizeof line - n, " %u=%d", p, digitalRead(p));

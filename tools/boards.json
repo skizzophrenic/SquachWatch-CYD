@@ -125,6 +125,8 @@
       "files": ["include/sticks3_user_setup.h", "partitions_ota_8mb.csv"] },
     { "env": "cardputer-adv",     "chip": "esp32s3", "tool": "espressif32", "flash": "8MB",  "status": "release", "merged": true,
       "files": ["include/cardputer_adv_user_setup.h", "partitions_ota_8mb.csv"] },
+    { "env": "m5tough",           "chip": "esp32",   "tool": "espressif32", "flash": "16MB", "status": "release", "merged": true, "owner": "electromechpro", "stage": "lab",
+      "files": ["include/m5tough_user_setup.h", "*/m5tough_*", "partitions_ota_16mb.csv"] },
 
     { "env": "nm-cyd-c5",         "chip": "esp32c5", "tool": "pioarduino",  "flash": "16MB", "status": "release", "optional": true,
       "files": ["include/nmcydc5_user_setup.h", "boards/nm-cyd-c5*"] },
