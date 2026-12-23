@@ -409,8 +409,6 @@ namespace Settings {
     // values are kept everywhere, like the buzzer's.
     uint8_t     loraMode();
     void        cycleLoraMode();
-    // Which band plan the sniffer listens to: 0 AUTO (the Americas' time
-    // zones get US 915, everywhere else EU 868), 1 EU, 2 US. Read at boot.
     // The watch's LORA row: 0 OFF, 1 MESHTASTIC, 2 MESHCORE, 3 BOTH (the
     // default: the radio takes turns between the two). Applied by
     // Lora::applyListen().
@@ -423,6 +421,8 @@ namespace Settings {
     uint8_t     loraTxDbm();
     void        cycleLoraTx();         // OFF -> 10 dBm -> 20 dBm -> 22 dBm -> OFF
     const char* loraTxName();
+    // Saved band plan at boot: 0 AUTO (time zone), 1 EU, 2 US, 3 AU, 4 TW.
+    constexpr uint8_t LORA_REGION_TW = 4;
     uint8_t     loraRegion();
     void        setLoraRegion(uint8_t r);
     uint8_t     loraFocus();

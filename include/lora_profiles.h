@@ -8,14 +8,14 @@
 
 namespace Lora {
 
-// Which table: EU 868 (with its 433 rows), US 915 or AU 915 (Australia and
-// New Zealand, 915-928 MHz). Chosen once, before the sniffer starts
+// Which table: EU 868 (with its 433 rows), US 915, AU 915 (Australia and
+// New Zealand) or TW 920 (Taiwan). Chosen once, before the sniffer starts
 // (Lora::begin), because profile indices are only stable within one table.
 // EU until told otherwise, which is what the host tests get.
-enum : uint8_t { REGION_EU = 0, REGION_US = 1, REGION_AU = 2 };
+enum : uint8_t { REGION_EU = 0, REGION_US = 1, REGION_AU = 2, REGION_TW = 3 };
 void        setRegion(uint8_t r);
 uint8_t     region();
-const char* regionName();   // "EU 868", "US 915", "AU 915"
+const char* regionName();   // "EU 868", "US 915", "AU 915", "TW 920"
 
 // The table and its length. Indices are stable within a build and are what
 // a Packet's `profile` field holds, so nothing persists them.
@@ -43,11 +43,11 @@ uint8_t meshPresetRows(Proto p, uint8_t* out, uint8_t cap);
 // rate). A zero in Custom means "the preset's own".
 struct Custom { uint32_t freqHz; uint16_t bwKhz10; uint8_t sf, cr; };
 // False, with a reason in capitals for the settings page, when the line is
-// not a frequency this band plan allows (EU 863-870, US 902-928, AU 915-928
-// MHz) or a bandwidth / SF / CR the radio takes. An empty line is CUSTOM off:
+// not a frequency this band plan allows (EU 863-870, US 902-928, AU 915-928,
+// TW 920-925 MHz) or a bandwidth / SF / CR the radio takes. An empty line is CUSTOM off:
 // true, with freqHz 0.
 bool parseCustom(const char* s, Custom& out, char* why, size_t cap);
-// Two rows after the band plan's, "MT CUSTOM" and "MC CUSTOM": Meshtastic's
+// Up to two rows after the band plan's, "MT CUSTOM" and "MC CUSTOM": Meshtastic's
 // preset (`mtPreset`, as meshPresetFind takes it) and MeshCore's regional one,
 // moved to the custom frequency. freqHz 0 takes them away. Not seen by
 // meshPresetFind / meshPresetRows, so the preset picker never offers them.

@@ -32,16 +32,18 @@ Since v1.26.0 both watches listen to LoRa as well as WiFi and Bluetooth.
   networks. Public traffic reads in full: Meshtastic's default LongFast
   channel, and MeshCore's Public and hashtag channels. Private channels and
   direct messages stay unread, because the watch does not have their keys.
-- **Which frequencies:** one Meshtastic preset (LongFast) and one MeshCore
-  preset per band. **EU 868** listens on 869.525 MHz (Meshtastic) and
+- **Which frequencies:** The default presets vary by band. **EU 868** listens on 869.525 MHz (Meshtastic) and
   869.618 MHz (MeshCore); **US 915** on 906.875 MHz (Meshtastic) and
   910.525 MHz (MeshCore); **AU 915** (Australia and New Zealand) on
   919.875 MHz (Meshtastic) and 915.075 MHz (MeshCore's Australia Mid). With
-  both networks on, it takes turns between the two.
+  both networks on, it takes turns between the two. **TW 920** has one
+  network, Meshtastic MediumFast on slot 1 (920.125 MHz, SF9, 250 kHz,
+  CR 4/5). LISTEN cycles between MESHTASTIC and OFF in this region.
 - **Which band:** picked from the time zone at boot: 915 for the US zones
   (Alaska and Hawaii included) and the rest of the Americas, AU 915 for the
-  Australian and New Zealand zones, 868 everywhere else. On the watch,
-  `LORA REGION AUTO|EU|US|AU` on the console overrides it (on the T-Deck,
+  Australian and New Zealand zones, TW 920 for TAIWAN (UTC+8) and EU 868
+  elsewhere. The web flasher maps `Asia/Taipei` to TAIWAN. On the watch,
+  `LORA REGION AUTO|EU|US|AU|TW` on the console overrides it (on the T-Deck,
   LORA SETTINGS > REGION does too); the change takes effect at the next
   restart.
 - **Where it shows:** a pink **LORA *n* NEW** pill at the top of the main
@@ -137,10 +139,10 @@ scroll; tap a row to change it.
 | **LOOK** | The LoRa page itself: FANCY (the radar and its effects, the default), CALM (the same page without the effects), PLAIN (a list of the nodes heard instead of the radar) or CHATS (the conversation fills the screen). The three quiet ones draw about three times faster |
 | **LISTEN** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > SYSTEM > LORA |
 | **MESHTASTIC PRESET** | Which Meshtastic preset the radio uses, from the ones the band allows (the Turbo presets, ShortTurbo, MediumTurbo and LongTurbo, where the band permits them). It shows the frequency, spreading factor and bandwidth |
-| **CUSTOM** | A frequency of your own, for a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928 MHz) |
+| **CUSTOM** | A frequency of your own, for a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928, TW 920–925 MHz) |
 | **TX POWER** | OFF, 10, 20 or 22 dBm, the same setting as LORA TX. OFF means the chats cannot send |
 | **HOPS** | How many times a Meshtastic message you send may be relayed, 1 to 7 (3 is stock) |
-| **REGION** | AUTO (from the time zone), EU, US or AU. Takes effect at the next restart |
+| **REGION** | AUTO (from the time zone), EU, US, AU or TW. Takes effect at the next restart |
 | **CHANNELS** | The channels the T-Deck can read and send on. **+ MESHTASTIC** adds one by name and base64 key (16 bytes for AES-128 or 32 for AES-256, the kind the Meshtastic apps make for a new private channel); **+ MESHCORE** adds a `#tag` (no key needed) or a hex key. REMOVE takes one of yours off; BUILT IN ones stay |
 | **NAME** | Your name on both networks. Empty means the default (squad nickname, or SQUACHY) |
 | **SHORT NAME** | Meshtastic's four letters |
