@@ -256,8 +256,13 @@ namespace Settings {
     // SERIOUS MODE (serious.h): the whole board as an instrument, nobody in
     // it. boringMode() is true while it is on, so all TERMINAL MODE quiets
     // stays quiet too.
+    // Left out of the RL Phantom's old flash layout, which has no room for it.
 #ifndef SQW_SERIOUS
+#if defined(RLPHANTOM) && !defined(BOOT_SIGNAL)
+#define SQW_SERIOUS 0
+#else
 #define SQW_SERIOUS 1
+#endif
 #endif
 #if SQW_SERIOUS
     bool       serious();

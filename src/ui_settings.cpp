@@ -1159,7 +1159,7 @@ static const ConfirmText CONFIRMS[] = {
     { SettingsRow::WD_UPLOAD, "UPLOAD TO WIGLE?",
       "Joins your saved WiFi and",
       "sends the wardrive log.", "UPLOAD" },
-#if defined(SENSE_CYD_APP)
+#if defined(SENSE_CYD_APP)   // not the Cardputer Zero, which senses on another board's radio
     // The same radio, the same warning. HUMAN SENSING borrows it until BACK.
     { SettingsRow::SENSING, "HUMAN SENSING?",
       "Detection is OFF while open.",
