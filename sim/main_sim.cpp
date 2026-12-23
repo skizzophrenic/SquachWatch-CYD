@@ -68,6 +68,7 @@
 #include "gnss.h"
 #include "ui_desk.h"
 #include "ui_signal.h"
+#include "boards/stopwatch/media.h"
 #include "ui_outfit.h"
 #include "ui_zone.h"
 #include "clock.h"
@@ -939,7 +940,11 @@ int main(int argc, char** argv) {
             }
             if (uiSignalTakeMenu()) fprintf(stderr, "[sim] remote MENU: the board opens Settings here\n");
             if (uiSignalTakeMode()) fprintf(stderr, "[sim] remote MODE: the board steps to TERMINAL MODE here\n");
+#if defined(M5_STOPWATCH)
+            WatchMedia::signalDraw(frame,t,engine);
+#else
             uiSignalTick(frame, t, engine);
+#endif
         }
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }
         else if (screen == "holidaycard") { December::setForce(1); uiClearTick(frame, t, engine, true, false); December::cardDraw(frame, t); }
@@ -949,9 +954,19 @@ int main(int argc, char** argv) {
             static bool started = false;
             const char* sc = getenv("SQUACHSIM_SPECTRUM"); if (!sc) sc = "wifi";
             static TFT_eSprite* glass = &frame;
+#if defined(M5_STOPWATCH)
+            auto out = [](int y, int w, int n, uint16_t* px) { WatchMedia::spectrumStrip(*glass,y,w,n,px); };
+            const bool first = !started;
+            if (!started) {
+                SpectrumModel::reset(); SpectrumSigs::reset();
+                uiSpectrumInit(&frame,WatchMedia::Width,WatchMedia::SpectrumHeight);
+                started=true;
+            }
+#else
             auto out = [](int y, int w, int n, uint16_t* px) { for (int j = 0; j < n; j++) for (int x = 0; x < w; x++) glass->drawPixel(x, y + j, px[j * w + x]); };
             const bool first = !started;
             if (!started) { SpectrumModel::reset(); SpectrumSigs::reset(); uiSpectrumInit(&frame, frame.width(), frame.height()); frame.setColorDepth(16); started = true; }
+#endif
             static uint32_t rs = 7; auto rnd = [&](int n) { rs = rs * 1103515245u + 12345u; return (int)((rs >> 16) % (uint32_t)n); };
             static uint32_t n = 0; n++;
             static int bt[6];
@@ -988,6 +1003,9 @@ int main(int argc, char** argv) {
             if (n == 460) for (const char* k = getenv("SQUACHSIM_SPECKEYS"); k && *k; k++) uiSpectrumKey(*k);
             if (tapAt && sscanf(tapAt, "%d,%d", &tx, &ty) == 2 && (n == 490 || n == 491)) uiSpectrumTouch(n == 490, tx, ty, n * 60);
             uiSpectrumDraw(out, n * 60);
+#if defined(M5_STOPWATCH)
+            WatchMedia::spectrumKeys(frame,-1,-1);
+#endif
         }
         else if (screen == "hunt")     uiHuntTick(frame, t, engine);
         // SQUACHSIM_SCANNING=1: still listening (the SCAN.LOG feed); =wifi for a WiFi scan.
@@ -1260,7 +1278,11 @@ int main(int argc, char** argv) {
             [] { static const uint8_t blue[] = {0, 11, 21, 31};
                  for (size_t i = 0; i < npx; i++) { const uint8_t c = shadow[i];
                      px[i] = (uint16_t)(((c & 0xE0) << 8) | ((c & 0xC0) << 5) | ((c & 0x1C) << 6) | ((c & 0x1C) << 3) | blue[c & 3]); } });
+#if defined(M5_STOPWATCH)
+        WatchMedia::signalInit(tft);
+#else
         uiSignalInit(frame);
+#endif
     }
     else if (screen == "desk")       {
         uiDeskInit(frame);

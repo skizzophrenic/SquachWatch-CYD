@@ -35,6 +35,7 @@
 #define SQW_PUSH_ROWS() CrowBlit::lastRows()
 #elif defined(M5_STOPWATCH)
 #include "boards/stopwatch/stopwatch_board.h"
+#include "boards/stopwatch/media.h"
 #include "boards/stopwatch/stopwatch_input.h"
 #include "boards/stopwatch/stopwatch_ui.h"
 #include "boards/stopwatch/stopwatch_round.h"
@@ -2476,6 +2477,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         // it is up, and a game's choices while it asks.
         int16_t xs[STICK_STOPS_MAX], ys[STICK_STOPS_MAX], ws[STICK_STOPS_MAX], hs[STICK_STOPS_MAX];
         const uint8_t k = uiSignalRemoteKeys(xs, ys, ws, hs, cap < STICK_STOPS_MAX ? cap : STICK_STOPS_MAX);
+#if defined(M5_STOPWATCH)
+        for (uint8_t i=0;i<k;i++) { xs[i]+=WatchMedia::X; ys[i]+=WatchMedia::Y; }
+#endif
         for (uint8_t i = 0; i < k; i++) { s_stickRect[n] = { xs[i], ys[i], ws[i], hs[i] }; add(xs[i] + ws[i] / 2, ys[i] + hs[i] / 2); }
         s_stickRectOn = n > 0;
         return n;
@@ -4363,7 +4367,7 @@ static bool s_bootIntro = false;
 static bool s_introFull = false;   // what startBootIntro last chose, for the emulator's refit
 static bool s_introDirect = false;      // borrowing the frame and pushing straight out
 static uint32_t s_bootDrawn = 0;
-#if defined(TAB5) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
+#if defined(TAB5) || defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(M5_STOPWATCH)
 #define INTRO_FRAME_ONLY 1   // the panel is not on TFT_eSPI's bus: into the frame, or not at all
 #endif
 // PSRAM scratch for drawing into the frame: two strips and the bake. Not on
@@ -5265,7 +5269,11 @@ static void enterSignal() {
     state = AppState::SIGNAL;
     transitionStart = millis();
 #if !defined(SQW_STEPPING_STONE)
+#if defined(M5_STOPWATCH)
+    WatchMedia::signalInit(tft);
+#else
     uiSignalInit(*canvas);
+#endif
 #if defined(BOOT_SIGNAL)
     uiSignalSetIntroOk(showIntroOk());
 #endif
@@ -7498,7 +7506,9 @@ static void tab5RadioUpdatePrompt(bool forSensing = false) {
 
 #if SQW_SPECTRUM
 // SPECTRUM's picture, a strip of rows at a time, straight to the glass.
-#if defined(FREENOVE_S3_35)
+#if defined(M5_STOPWATCH)
+#include "boards/stopwatch/spectrum.inc"
+#elif defined(FREENOVE_S3_35)
 static uint16_t* s_specDma = nullptr;
 static void spectrumStrip(int y, int w, int n, uint16_t* px) {
     const size_t all = (size_t)w * n;
@@ -7547,14 +7557,24 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
 
 // The whole of a SPECTRUM boot: listen, draw, until BACK.
 [[noreturn]] static void spectrumRun() {
+#if defined(M5_STOPWATCH)
+    const int w=WatchMedia::Width, h=WatchMedia::SpectrumHeight;
+    watchChartBegin();
+#else
     const int w = tft.width(), h = tft.height();
+#endif
     SpectrumModel::reset();
     SpectrumSigs::reset();
 #if defined(FREENOVE_S3_35)
     s_specDma = (uint16_t*)heap_caps_malloc(480 * 22 * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!s_specDma) Serial.println("[spectrum] no memory for the panel's buffer");
 #endif
-    if (!uiSpectrumInit(&tft, w, h)) Serial.println("[spectrum] no memory for the picture");
+    if (!uiSpectrumInit(&tft, w, h)) {
+        Serial.println("[spectrum] no memory for the picture");
+#if defined(M5_STOPWATCH)
+        spectrumRestart(false);
+#endif
+    }
     const bool up = SpectrumEngine::begin();
     Serial.printf("[spectrum] %s; heap %u/%u\n", up ? "listening" : SdrRadio::lastError(),
                   (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
@@ -7562,12 +7582,16 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
     // Read twice a pass, or a quick tap falls between two of them; and a
     // finger is only gone after two empty looks, which a resistive panel's
     // dropouts in the middle of a drag are not.
+#if defined(M5_STOPWATCH)
+    auto hands = watchChartHands;
+#else
     int tx = 0, ty = 0, gone = 2;
     auto hands = [&]() {
         const TouchPoint tp = pollTouch();
         if (tp.valid) { tx = tp.x; ty = tp.y; gone = 0; } else if (gone < 2) gone++;
         if (uiSpectrumTouch(gone < 2, tx, ty, millis())) spectrumRestart(false);
     };
+#endif
     uint32_t shown = 0, said = millis();
     for (;;) {
         SpectrumEngine::sweep();
@@ -7576,6 +7600,9 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
         hands();
         const uint32_t t0 = micros();
         uiSpectrumDraw(spectrumStrip, millis());
+#if defined(M5_STOPWATCH)
+        watchChartPresent();
+#endif
         const uint32_t t1 = micros();
         shown++;
         hands();
@@ -14689,6 +14716,11 @@ void loop() {
                 showIntroEnd(now, true);
             }
 #endif
+#if defined(M5_STOPWATCH)
+            if (!frameBufferOk) { Settings::signalActive(false); enterClear(); break; }
+            WatchMedia::signalDraw(frame,now,engine);
+            Theme::drawToast(frame,now);
+#else
             // The tape look works on the pixels: hand it the frame's buffer
             // when the frame is one full-screen 8-bit buffer.
 #if defined(CYD35)
@@ -14711,6 +14743,7 @@ void loop() {
                 uiSignalTick(t, now, engine, advance);
                 Theme::drawToast(t, now);
             });
+#endif
 #if SQUACH_MESH
             // The mail card's TYPE, and an invite tapped on the news bar. Both
             // come back to the show (enterClear).
@@ -14726,6 +14759,9 @@ void loop() {
                 Theme::showToast("GOOD NIGHT", "1337 signing off", Theme::CYAN);
                 break;
             }
+#if defined(M5_STOPWATCH)
+            if (tp.valid) stopwatchSignalTouch(tp,touchJustDown,s_swallowTouch,now);
+#endif
             {   // Held anywhere for 1.5 s: out of the show, whatever is on it. The
                 // sure way back to the main screen, wherever MODE happens to be.
                 static uint32_t holdAt = 0; static bool held = false;
@@ -15053,6 +15089,10 @@ void loop() {
             Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
         }
 #if defined(M5_STOPWATCH)
+#if defined(BOOT_SIGNAL)
+        if (s_bootIntro || s_updCast)
+            WatchMedia::intro(frame,now-(s_updCast?s_updCastStart:s_showIntro?s_showIntroAt:bootStart),s_updCast,s_showIntro);
+#endif
         const bool watchFrameReady=StopWatchUI::endFrameIfCurrent(frame,stopwatchContext());
 #endif
 #if SQW_KEYCURSOR

@@ -11,6 +11,7 @@ static bool stopwatchExtraMenu() {
 static uint16_t s_watchContext=0xffff;
 static uint16_t stopwatchContext() {
     uint16_t sub = state == AppState::SETTINGS ? (uint16_t)uiSettingsCurrentPage() : 0;
+    if(state==AppState::SIGNAL && uiSignalRemoteUp()) sub=1;
     if(state==AppState::DEX && uiDexCardOpen()) sub=1;
     if (s_infoPending) sub += 8;
     if (state == AppState::SETTINGS && uiSettingsConfirmRow()!=SettingsRow::NONE) sub += 16;

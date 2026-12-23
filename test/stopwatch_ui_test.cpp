@@ -10,6 +10,11 @@
 #include "ui_alert.h"
 #include "info_card.h"
 #include "ui_boot.h"
+#include "boards/stopwatch/media.h"
+#include "ui_signal.h"
+#include "ui_spectrum.h"
+#include "spectrum_model.h"
+#include "spectrum_sigs.h"
 #include "ui_desk.h"
 #include "squachy.h"
 #include "boards/stopwatch/stopwatch_geometry.h"
@@ -422,7 +427,10 @@ int main() {
                      stage ? "to reset calibration":"Please wait...",color);
         int titlePixels=0,detailPixels=0;bool safe=true;
         for(int y=0;y<466;++y)for(int x=0;x<466;++x) if(t.readPixel(x,y)!=Theme::BLACK) {
-            safe &= StopWatchGeometry::visible(x,y) && x>=60 && x<406 && y>=180 && y<274;
+            safe &= StopWatchGeometry::visible(x,y);
+            const int r2=(x-232)*(x-232)+(y-232)*(y-232);
+            if(r2>=198*198 && r2<216*216) continue; // the new dial marks
+            safe &= x>=60 && x<406 && y>=180 && y<274;
             if(y<210)++titlePixels;else ++detailPixels;
         }
         ck("early boot prompt is large and inside round glass",safe && titlePixels>1000 && detailPixels>500);
@@ -458,6 +466,79 @@ int main() {
         bool clear=Settings::clockSize()==size;
         for(int yy=86;yy<116;++yy)for(int xx=187;xx<279;++xx)clear &= uiDeskHitClockEdge(xx,yy)==0;
         ck("desktop clock never occupies battery band",clear);
+    }
+    {
+        using namespace WatchMedia;
+        auto centre=[](int i) {
+            const auto a=pad(i);
+            return StopWatchArc::point(a.radius,(a.start+a.end)*.5f);
+        };
+        auto inside=[&]() {
+            for(int y=0;y<466;++y) for(int x=0;x<466;++x)
+                if(!StopWatchGeometry::visible(x,y) && t.readPixel(x,y)!=Theme::BG) return false;
+            return true;
+        };
+        bool separate=true;
+        for(int i=0;i<6;i++) {
+            const auto p=centre(i);
+            separate &= keyAt(p.x,p.y,6)==i && !picture(p.x,p.y);
+            for(int y=0;y<466;y++) for(int x=0;x<466;x++)
+                if(StopWatchArc::contains(pad(i),x,y))
+                    separate &= !picture(x,y) && StopWatchGeometry::visible(x,y);
+        }
+        ck("six arc controls stay clear of picture and bezel",separate);
+        t.fillRect(0,0,466,466,Theme::BG);
+        t.fillRect(X,Y,Width,Height,Theme::WHITE);
+        intro(t,300,false);
+        ck("Cold Open picture, skip label and dial fit inside glass",inside());
+        signalInit(panel);
+        signalDraw(t,220000,eng);
+        ck("news picture and dial fit inside glass",inside());
+        int x=233,y=426;
+        ck("centre arc opens the remote",signalPoint(x,y,false)==SignalAction::Remote);
+        uiSignalOpenRemote(220010);
+        signalDraw(t,220100,eng);
+        ck("remote opens with the menu action",uiSignalRemoteUp() && signalPoint(x,y,true)==SignalAction::Menu);
+        int16_t xs[48],ys[48],ws[48],hs[48];
+        const int n=uiSignalRemoteKeys(xs,ys,ws,hs,48);
+        bool keysFit=n>5 && inside();
+        for(int i=0;i<n;++i) {
+            int px=X+xs[i]+ws[i]/2,py=Y+ys[i]+hs[i]/2;
+            keysFit &= picture(X+xs[i],Y+ys[i]) && picture(X+xs[i]+ws[i]-1,Y+ys[i]+hs[i]-1);
+            keysFit &= signalPoint(px,py,true)==SignalAction::Picture && px==xs[i]+ws[i]/2 && py==ys[i]+hs[i]/2;
+        }
+        ck("remote key rectangles fit and touch matches focus",keysFit);
+        uiSignalRemoteBack();
+        signalRelease();
+        SpectrumModel::reset(); SpectrumSigs::reset();
+        ck("chart allocates space for original toolbar",uiSpectrumInit(&panel,Width,SpectrumHeight));
+        SpectrumInput in;
+        uint32_t at=230000;
+        auto tap=[&](int i) {
+            const auto p=centre(i);
+            in.sample(true,p.x,p.y,at+=100);
+            return in.sample(false,0,0,at+=100);
+        };
+        static TFT_eSprite* display=&t;
+        t.fillRect(0,0,466,466,Theme::BG);
+        for(const char* tool : {"WATCH","NAME","LOG","PEAK"}) {
+            uiSpectrumDraw([](int y,int w,int n,uint16_t* p){spectrumStrip(*display,y,w,n,p);},at);
+            spectrumKeys(t,-1,-1);
+            ck("current spectrum tool and page fit",!strcmp(uiSpectrumBar().tool,tool) && inside());
+            tap(1);
+        }
+        const bool active=uiSpectrumBar().active;
+        tap(4);
+        ck("top centre toggles the tool",uiSpectrumBar().active!=active);
+        tap(5);
+        ck("right plus zooms in",uiSpectrumBar().zoom>1);
+        tap(3);
+        ck("left minus zooms out",uiSpectrumBar().zoom==1);
+        in.sample(true,233,233,at+=100);
+        in.sample(true,centre(0).x,centre(0).y,at+=100);
+        ck("chart drag cannot close spectrum",in.chart && !in.sample(false,0,0,at+=100));
+        ck("BACK closes spectrum",tap(0));
+        uiSpectrumEnd();
     }
     printf("%d UI checks, %d failures\n",checks,failures);return failures?1:0;
 }

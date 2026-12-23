@@ -69,6 +69,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/boards/stopwatch/ui_hooks.cpp \
             $(SRC)/boards/stopwatch/keyboard.cpp \
             $(SRC)/boards/stopwatch/boot.cpp \
+            $(SRC)/boards/stopwatch/media.cpp \
             $(SRC)/gnss.cpp \
             $(SRC)/squachy.cpp \
             $(SRC)/squachmesh.cpp \

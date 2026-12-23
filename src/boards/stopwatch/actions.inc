@@ -8,8 +8,33 @@ static bool stopwatchBackOverride() {
     return false;
 }
 
+// Translate picture taps once. A rim action must not also tap the next screen.
+static void stopwatchSignalTouch(TouchPoint& tp,bool& justDown,bool& swallow,uint32_t now) {
+    using WatchMedia::SignalAction;
+    const auto action=WatchMedia::signalPoint(tp.x,tp.y,uiSignalRemoteUp());
+    if(action==SignalAction::Picture) return;
+    tp.valid=false;
+    if(!justDown) return;
+    justDown=false;
+    if(action==SignalAction::Ignore) return;
+    lastTouch=now;
+    s_stickPtsAt=0;
+    swallow=true;
+    switch(action) {
+        case SignalAction::Back:
+            if(uiSignalRemoteUp()) uiSignalRemoteBack();
+            else { Settings::signalActive(false); enterClear(); }
+            break;
+        case SignalAction::Remote: uiSignalOpenRemote(now); break;
+        case SignalAction::Menu: s_settingsFromSignal=true; enterSettings(); break;
+        case SignalAction::Mode: showToTerminal(); break;
+        default: break;
+    }
+}
+
 // True stops the main loop after a power-off request.
 static bool stopwatchUpdate() {
+    if(state!=AppState::SIGNAL) WatchMedia::signalRelease();
     StopWatch::update();
     const auto wifiState=OtaWifi::state(); const auto bleState=OtaBle::state();
     const bool installing=wifiState==OtaWifi::State::DOWNLOADING || wifiState==OtaWifi::State::VERIFYING || wifiState==OtaWifi::State::DONE ||

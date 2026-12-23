@@ -518,3 +518,27 @@ The small device notification is centered above the curved footer, with size-2
 text and an inset rounded card. The complete card is registered for touch and
 physical-button focus; its target disappears when the notification expires.
 StopWatch UI checks cover placement, taps, focus, and expiry (82 checks).
+
+### Round startup, Signal and Spectrum
+
+Cold Open keeps its animation in a centered 360 × 264 picture. The title,
+skip prompt and progress lights follow the watch face. A tap after the first
+300 ms skips startup. The short cut inside Signal displays ON AIR instead.
+The earlier update and touch prompts use the same perimeter ticks.
+
+Signal keeps the news ticker and remote keys inside the same picture. BACK
+closes the remote or leaves the show, the middle arc opens the remote (MENU
+while it is open), and MODE returns to the terminal. Touch and button focus
+use the same picture offset. The extra 8-bit sprite costs about 93 KiB
+while Signal is open and is released on exit.
+
+Spectrum uses the watch display driver and six arc controls. Zoom out, the
+current page tool and zoom in sit above the chart. BACK, MODE and LOOK sit
+below it. Starting a drag on the chart cannot activate BACK. The two physical
+buttons use the watch's normal focus, selection and back gestures.
+
+The native watch suite passed 137 UI checks, including remote key bounds,
+all four chart pages, the zoom and tool controls, and gesture separation.
+A separate simulator run sampled 66 Cold Open frames at 100 ms intervals
+and found no pixels outside the round display. These checks cover rendering
+and input mapping. Panel appearance and touch feel require a physical watch.
