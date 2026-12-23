@@ -4973,5 +4973,7 @@ void uiSignalSetLook(uint8_t pass) { s_look = pass > 5 ? 5 : pass; }
 void uiSignalSetBufferHooks(void (*pull)(), void (*push)()) { s_pull = pull; s_push = push; }
 void uiSignalSetDemo(bool on) { s_demo = on; }
 void uiSignalSetAnchor(int st) { s_forceAnchor = (int8_t)st; s_fresh = true; }
+// SERIOUS MODE's alert borrows the advice: the three lines, nothing else.
+const char* const* uiSignalSteps(DetectionType t, const char* title) { return Todo::card(t, title).step; }
 const uint8_t* uiSignalStoryMac() { return s_story >= 0 ? s_guest[s_story].mac : nullptr; }
 #endif // !SQW_STEPPING_STONE

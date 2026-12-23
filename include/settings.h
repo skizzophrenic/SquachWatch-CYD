@@ -253,6 +253,24 @@ namespace Settings {
     bool       boringMode();
     void       toggleBoringMode();
 
+    // SERIOUS MODE (serious.h): the whole board as an instrument, nobody in
+    // it. boringMode() is true while it is on, so all TERMINAL MODE quiets
+    // stays quiet too.
+#ifndef SQW_SERIOUS
+#define SQW_SERIOUS 1
+#endif
+#if SQW_SERIOUS
+    bool       serious();
+    void       setSerious(bool on);
+    bool       seriousAsked();          // the first-boot question has been answered
+    uint8_t    seriousLook();           // 0 FIELD, 1 NIGHT RED, 2 DAYLIGHT
+    const char* seriousLookLabel();
+    void       stepSeriousLook();
+#else
+    constexpr bool serious() { return false; }
+    constexpr uint8_t seriousLook() { return 0; }
+#endif
+
     // 32..255 — floor keeps the backlight from going fully dark and
     // unreadable via the settings screen itself.
     uint8_t    brightness();

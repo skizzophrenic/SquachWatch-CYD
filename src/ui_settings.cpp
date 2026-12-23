@@ -12,6 +12,7 @@
 #include "ota_wifi.h"
 #include "theme.h"
 #include "privacy.h"
+#include "frame_push.h"
 #include "settings.h"
 #include "security.h"
 #include "ignore_list.h"
@@ -105,6 +106,9 @@ int  twatchChipC();                            // main.cpp: the chip's temperatu
 #endif
 
 static const SettingsRow ALL_ROWS[] = {
+#if SQW_SERIOUS
+    SettingsRow::SERIOUS, SettingsRow::SERIOUS_LOOK,
+#endif
 #if defined(TWATCH_S3)
     // The watch's own page, first: what only a watch has to think about grew
     // to ten rows, so the main list carries one row that opens it.
@@ -369,7 +373,21 @@ static_assert(WATCH_ROWS_N <= LIST_MAX_N, "the display list is sized off LIST_MA
 // This is deliberately NOT how unearned things behave: PET and AURA stay
 // hidden entirely (see buildDisplayList), because a greyed-out row saying
 // "not found yet" hands over the existence of a secret.
+#if SQW_SERIOUS
+// Rows SERIOUS MODE takes off the list: the fun, and the looks it replaces.
+static bool isFunRow(SettingsRow r) {
+    switch (r) {
+        case SettingsRow::REPLAY_INTRO: case SettingsRow::SHOW_OFF: case SettingsRow::SQUACHY_NAME: case SettingsRow::SHADES_COLOR:
+        case SettingsRow::SQUACHY_SIZE: case SettingsRow::OUTFIT: case SettingsRow::PET: case SettingsRow::AURA: case SettingsRow::BANTER:
+        case SettingsRow::VIEW_DIARY: case SettingsRow::BINGO: case SettingsRow::DEX: case SettingsRow::CRYPTID_GUIDE: case SettingsRow::JOURNAL:
+        case SettingsRow::ENCOUNTERS: case SettingsRow::THEME: case SettingsRow::BACKGROUND: case SettingsRow::BACKGROUND_LOCK: case SettingsRow::DET_STYLE:
+        case SettingsRow::LAVA_LAMP: case SettingsRow::SEASONAL: case SettingsRow::BORING_MODE: case SettingsRow::NEWS_FEED: return true;
+        default: return false;
+    }
+}
+#endif
 static bool isSquachyOnlyRow(SettingsRow r) {
+    if (Settings::serious()) return false;   // gone from the list instead
     return r == SettingsRow::REPLAY_INTRO || r == SettingsRow::SHOW_OFF ||
            r == SettingsRow::SQUACHY_NAME ||
            // NOT Appearance: it is the only way to theme, background,
@@ -483,6 +501,8 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::FONT_TERMINAL:
         case SettingsRow::FONT_PREVIEW:
             return RowGroupId::FONTS;
+        case SettingsRow::SERIOUS:
+        case SettingsRow::SERIOUS_LOOK:
         case SettingsRow::BORING_MODE:
         case SettingsRow::CONFIDENCE:
         case SettingsRow::AUTO_QUIET:
@@ -526,7 +546,7 @@ static const char* groupName(RowGroupId g) {
     switch (g) {
         case RowGroupId::APPEARANCE: return "APPEARANCE";
         case RowGroupId::BEHAVIOR:   return "BEHAVIOR";
-        case RowGroupId::SQUACHY:    return "SQUACHY";
+        case RowGroupId::SQUACHY:    return Settings::serious() ? "SQUAD AND DESK" : "SQUACHY";
         case RowGroupId::DESK:       return "DESK";
         case RowGroupId::SQUAD:      return "SQUAD";
         case RowGroupId::FONTS:      return "TEXT SIZE";
@@ -546,6 +566,7 @@ static const char* groupName(RowGroupId g) {
 // and it means a custom theme preset re-tints these along with
 // everything else instead of clashing with it.
 static uint16_t groupColor(RowGroupId g) {
+    if (Settings::serious()) return Theme::AMBER;
     switch (g) {
         case RowGroupId::APPEARANCE: return Theme::CYAN;
         case RowGroupId::BEHAVIOR:   return Theme::AMBER;
@@ -607,6 +628,12 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         // mode. Showing a permanently-off row for something you have never
         // seen would give the secret away -- and a switch for an aura he
         // does not have yet would be a switch that does nothing.
+#if SQW_SERIOUS
+        if (Settings::serious() ? isFunRow(r) : r == SettingsRow::SERIOUS_LOOK) continue;
+#if !SQW_FRAME_PUSH && defined(ESP_PLATFORM)
+        if (r == SettingsRow::SERIOUS_LOOK) continue;      // the looks live in frame_push's table, which this board does without
+#endif
+#endif
         if (r == SettingsRow::PET && !Squachy::anyPetUnlocked()) continue;
         if (r == SettingsRow::AURA && !Squachy::hasAura()) continue;
         // No battery to show, no lamp to switch.
@@ -1368,7 +1395,8 @@ static bool resetChip(TFT_eSPI& t, RowGroupId g, int& cx, int& cw) {
 static void drawHeader(TFT_eSPI& t, int w, int y, int hgt, RowGroupId g, const DetectionEngine& eng) {
     (void)w;
     const bool folded = (s_folded & foldBit(g)) && pageFolds();
-    const uint16_t ink = Theme::BG, paper = groupColor(g);
+    const bool ser = Settings::serious();      // SERIOUS MODE: a quiet strip, the values keep the colour
+    const uint16_t ink = ser ? Theme::CYAN : Theme::BG, paper = ser ? Theme::PURPLE : groupColor(g);
     const int sy = stripY(y), sh = hgt - cardGap();
     const int x0 = CARD_X0, x1 = s_cardX1;
     t.fillRect(x0, sy, x1 - x0, sh, paper);
@@ -1472,7 +1500,7 @@ static void rowPanel(TFT_eSPI& t, int w, int y, int hgt) {
     const int gutter = s_rowLast ? 0 : 2;
     t.fillRect(x0, y, x1 - x0, hgt - gutter, s_rowFill);
     if (gutter) t.fillRect(x0, y + hgt - gutter, x1 - x0, gutter, Theme::BG);
-    const uint16_t edge = dimOf(gc);
+    const uint16_t edge = Settings::serious() ? Theme::TASKBAR : dimOf(gc);
     t.drawFastVLine(x0, y, hgt - gutter, edge);
     t.drawFastVLine(x1 - 1, y, hgt - gutter, edge);
     if (s_rowLast) {
@@ -1793,6 +1821,14 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::ROTATION_LOCK:
             label = "ROTATION LOCK"; value = Settings::rotationLocked() ? "ON" : "OFF";
             break;
+#if SQW_SERIOUS
+        case SettingsRow::SERIOUS:
+            label = "SERIOUS MODE"; value = Settings::serious() ? "ON" : "OFF";
+            break;
+        case SettingsRow::SERIOUS_LOOK:
+            label = "COLORS"; value = Settings::seriousLookLabel();
+            break;
+#endif
         case SettingsRow::BORING_MODE:
             label = "TERMINAL MODE"; value = Settings::boringMode() ? "ON" : "OFF";
             break;

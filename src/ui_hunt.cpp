@@ -1,5 +1,6 @@
 // SquachWatch-CYD — HUNT MODE screen implementation
 #include "ui_hunt.h"
+#include "serious.h"
 #include "theme.h"
 #include "privacy.h"
 #include "squachy.h"
@@ -21,11 +22,12 @@ static void backButtonRect(int screenW, int screenH, int& x, int& y, int& w, int
     // The pair sits centred as a unit: BACK left of centre, STOP right.
     x = screenW / 2 - w - 5;
     y = g.y;
+    if (Settings::serious()) { x = 4; w = screenW / 2 - 6; }
 }
 
 static void stopButtonRect(int screenW, int screenH, int& x, int& y, int& w, int& h) {
     backButtonRect(screenW, screenH, x, y, w, h);
-    x = screenW / 2 + 5;
+    x = screenW / 2 + (Settings::serious() ? 2 : 5);
 }
 
 // Tracks quip-worthy transitions across ticks -- see the trend block
@@ -129,6 +131,18 @@ void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
 
     Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
     int bodyTop = 16, bodyBottom = bar.y - 4;
+#if SQW_SERIOUS
+    if (Settings::serious()) {
+        const uint8_t n = eng.huntRssiCount();
+        if (n >= 2 && eng.huntRssiAt(n - 1) >= CAUGHT_DBM && eng.huntRssiAt(n - 2) >= CAUGHT_DBM) s_caughtUntil = now + CAUGHT_HOLD;
+        char pn[40]; Serious::Hunt q{};
+        q.label = Privacy::name(eng.huntLabel(), pn, sizeof pn); q.swap = eng.huntSwapOffered(); q.swapRssi = eng.huntSwapRssi(); q.caught = uiHuntCaught();
+        backButtonRect(w, h, q.back.x, q.back.y, q.back.w, q.back.h); stopButtonRect(w, h, q.stop.x, q.stop.y, q.stop.w, q.stop.h);
+        Serious::hunt(t, now, eng, q, 22, bodyBottom);
+        Theme::drawTitleBar(t, "");
+        return;
+    }
+#endif
 
     // The top band from the background first, as every other screen with
     // this bar does: Squachy's bubble reaches up over it, and the body clear

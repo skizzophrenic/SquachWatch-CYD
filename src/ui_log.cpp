@@ -2,6 +2,7 @@
 #include "ui_log.h"
 #include "ui_scroll.h"
 #include "clock.h"
+#include "serious.h"
 #include "theme.h"
 #include "privacy.h"
 #include "settings.h"
@@ -241,6 +242,9 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     const uint16_t count = uiLogRowCount(eng);
 
     if (count == 0) {
+#if SQW_SERIOUS
+        if (Settings::serious()) { Serious::logEmpty(t, bodyTop, bodyBottom); Theme::drawButtonBar(t, ButtonId::LOG, Theme::ButtonBarMode::LOG); return; }
+#endif
         // Make the empty state impossible to mistake for a broken screen.
         float pulse = 0.55f + 0.45f * sinf((float)(now % 2000) / 2000.0f * 6.2831853f);
         uint16_t col = Theme::blend(Theme::GREEN, Theme::CYAN, (uint16_t)(pulse * 200.0f));
@@ -304,6 +308,9 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         // The card: Settings' row panel, so the two screens are one family.
         // It also puts a solid ground under the text, which the synthwave
         // sun used to shine through.
+#if SQW_SERIOUS
+        if (Settings::serious()) { Serious::logRow(t, *d, y, rowH, w); y += rowH; continue; }
+#endif
         Theme::drawListRowPanel(t, w, y, rowH);
         if (Theme::compact()) {
             const bool kept = d->restored;

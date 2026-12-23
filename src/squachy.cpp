@@ -2571,7 +2571,7 @@ void replayIntro() {
 }
 
 bool onboardingActive() {
-    return s_onboardActive;
+    return s_onboardActive && !Settings::serious();
 }
 
 bool newsTipActive() { return s_onboardActive && s_newsTip; }
@@ -2579,7 +2579,7 @@ bool newsTipWanted() {
     ensurePrefsLoaded();
     return s_petPrefs.getBool("onboarded", false) && s_petPrefs.getUChar("newstip", 0) != NEWSTIP_DONE;
 }
-void armNewsTip() { if (!s_newsTipAt && !s_newsTipPlayed) s_newsTipAt = millis() + NEWSTIP_AFTER_MS; }
+void armNewsTip() { if (!Settings::serious() && !s_newsTipAt && !s_newsTipPlayed) s_newsTipAt = millis() + NEWSTIP_AFTER_MS; }
 void newsTipDone() {
     ensurePrefsLoaded();
     if (newsTipActive()) { s_onboardActive = false; bubbleText = nullptr; }
@@ -2922,7 +2922,7 @@ void unlockBall() {
     if (s_ballUnlocked) return;
     s_ballUnlocked = true;
     s_petPrefs.putBool("ball", true);
-    Theme::showToast("BALL & CHAIN", "new pet. Settings > Pet", Theme::AMBER, 3500);
+    if (!Settings::serious()) Theme::showToast("BALL & CHAIN", "new pet. Settings > Pet", Theme::AMBER, 3500);
 }
 
 // Whether a pet somebody chose is actually out: petSel defaults to SHAGGY
@@ -2967,7 +2967,7 @@ void unlockMothman() {
     s_petPrefs.putBool("mothman", true);
     if (equip) equipMothman();
     refreshOutfitUnlocks();
-    Theme::showToast("MOTHMAN FOUND", "Field Guide + Moth Hood", Theme::RED, 3500);
+    if (!Settings::serious()) Theme::showToast("MOTHMAN FOUND", "Field Guide + Moth Hood", Theme::RED, 3500);
 }
 
 // The console's MOTHMAN LOCK: find him again. RED WINGS stays earned; it
@@ -3005,7 +3005,7 @@ void unlockClippy(const char* why) {
         s_petPrefs.putUChar("petSel", s_petSel);
         s_clippyIntro = why;
     } else {
-        Theme::showToast("C1iPPY", "new pet. Settings > Pet", Theme::CYAN, 3500);
+        if (!Settings::serious()) Theme::showToast("C1iPPY", "new pet. Settings > Pet", Theme::CYAN, 3500);
     }
 }
 
@@ -3023,7 +3023,7 @@ void unlockToaster(const char* why) {
         s_petPrefs.putUChar("petSel", s_petSel);
         s_toasterIntro = why;
     } else {
-        Theme::showToast("T0@$TY", "new pet. Settings > Pet", Theme::AMBER, 3500);
+        if (!Settings::serious()) Theme::showToast("T0@$TY", "new pet. Settings > Pet", Theme::AMBER, 3500);
     }
 }
 
@@ -3040,7 +3040,7 @@ void unlockMeaty(const char* why) {
         s_petPrefs.putUChar("petSel", s_petSel);
         s_meatyIntro = why;
     } else {
-        Theme::showToast("M3@ty", "new pet. Settings > Pet", Theme::AMBER, 3500);
+        if (!Settings::serious()) Theme::showToast("M3@ty", "new pet. Settings > Pet", Theme::AMBER, 3500);
     }
 }
 
@@ -3190,7 +3190,7 @@ static uint32_t s_ballToastAt = 0;        // the "new pet" toast, due after the 
 bool jailed() {
     if (s_ballToastAt && (int32_t)(millis() - s_ballToastAt) >= 0) {
         s_ballToastAt = 0;
-        Theme::showToast("BALL & CHAIN", "new pet. Settings > Pet", Theme::AMBER, 3500);
+        if (!Settings::serious()) Theme::showToast("BALL & CHAIN", "new pet. Settings > Pet", Theme::AMBER, 3500);
     }
     if (!s_jailLeft) return false;
     const uint32_t now = millis();
@@ -8138,6 +8138,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
 void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const char* line,
                 bool talking, int wanderRangePx, bool waving, int bubbleGap, bool laughing,
                 bool listening, bool bubbleTail, VisitPose pose) {
+    if (Settings::serious()) return;   // nobody in here
     // This cameo is placed by callers that have already reserved room, so
     // there is no region to clamp against.
     s_cameo = true;
@@ -8406,6 +8407,7 @@ static void drawPartyFx(TFT_eSPI& t, uint32_t now, int topY, int availHeight, bo
 void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
           bool advance, float minScale, bool scanningFx, int wanderRangePx,
           uint8_t sizePct) {
+    if (Settings::serious()) return;   // nobody in here
     s_topLimit = topY;
     if (s_petsDirtyAt && now - s_petsDirtyAt >= 1500) {
         s_petsDirtyAt = 0;

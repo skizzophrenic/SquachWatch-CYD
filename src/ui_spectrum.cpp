@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "ui_spectrum.h"
 #include <Preferences.h>
 #include <stdio.h>
@@ -148,7 +149,7 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     Preferences p;
     if (p.begin(NVS_NS, true)) {
         p.getBytes("names", K->name, sizeof K->name);
-        V.look = p.getUChar("look", 0) % 5; V.page = p.getUChar("page", 0) % PAGES;
+        V.look = p.getUChar("look", 0) % 5; V.page = p.getUChar("page", 0) % PAGES; if (Settings::serious()) V.page = SWEEP;
         p.end();
     }
     return true;

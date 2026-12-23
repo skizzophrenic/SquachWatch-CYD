@@ -553,6 +553,9 @@ void tmDetails(TFT_eSPI& t, uint32_t now, const Detection* d, TmRect r, const Tm
 
 // The whole terminal, into rows top..bottom of the panel. Paints the desktop
 // over the whole screen first: the title bar and the buttons go on top.
+#if !defined(ESP_PLATFORM)
+void uiTerminalAirSim(int i, uint8_t v) { s_tmAir[i % 60] = v; }   // the emulator's made-up hour
+#endif
 void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int top, int bottom) {
     const int w = t.width(), h = t.height();
     const TmTheme T = tmTheme();
@@ -572,6 +575,9 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
     }
     s_tmLastTotal = total;
 
+#if SQW_SERIOUS
+    if (Settings::serious()) { s_tmDrawn = false; Serious::home(t, now, eng, s_tmAir, s_tmAirHead, top, bottom); return; }
+#endif
     // The desktop: faint graph paper.
     t.fillRect(0, 0, w, h, T.ZEB);
     for (int x = 4; x < w; x += 8) t.drawFastVLine(x, 0, h, T.DOT);

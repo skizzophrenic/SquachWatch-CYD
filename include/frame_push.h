@@ -146,6 +146,11 @@ inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* ou
 // up. Returns false on a board this is not built for, and push() then
 // declines every frame and the ordinary push carries on.
 bool begin();
+#if SQW_FRAME_PUSH || !defined(ESP_PLATFORM)
+void relook();      // the colour table again, after SERIOUS MODE or its look changed
+#else
+inline void relook() {}    // no table here: these boards push the frame as it is
+#endif
 
 // True once begin() has succeeded: this build can do it at all.
 bool available();

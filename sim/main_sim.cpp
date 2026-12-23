@@ -22,6 +22,7 @@
 #include <TFT_eSPI.h>
 #include "theme.h"
 #include "december.h"
+#include "serious.h"
 #include "settings.h"
 #include "squachy.h"
 #include "pet.h"
@@ -171,6 +172,9 @@ static std::vector<uint8_t> toRgb888(const std::vector<uint16_t>& src) {
     std::vector<uint8_t> out;
     out.reserve(src.size() * 3);
     for (uint16_t v : src) {
+#if SQW_SERIOUS
+        v = Serious::look(v);   // what the frame push's colour table does on a board
+#endif
         uint8_t r = (v >> 11) & 0x1F, g = (v >> 5) & 0x3F, b = v & 0x1F;
         out.push_back((uint8_t)((r << 3) | (r >> 2)));
         out.push_back((uint8_t)((g << 2) | (g >> 4)));
@@ -659,6 +663,13 @@ int main(int argc, char** argv) {
     if (getenv("SQUACHSIM_PRIVACY") && !Settings::privacyMode()) Settings::togglePrivacyMode();
     // SQUACHSIM_TERMINAL=1: TERMINAL MODE on (the dashboard in Squachy's place).
     // Set either way, since the NVS shim may remember a previous run.
+#if SQW_SERIOUS
+    // SQUACHSIM_SERIOUS=0..2: SERIOUS MODE on, in that look.
+    { extern void uiTerminalAirSim(int, uint8_t); for (int i = 0; i < 60; i++) uiTerminalAirSim(i, (uint8_t)(14 + i * 13 % 11 + (i > 22 && i < 34 ? 30 + i * 7 % 13 : 0))); }
+    Settings::setSerious(false);
+    if (const char* sr = getenv("SQUACHSIM_SERIOUS")) { Settings::setSerious(true); while (Settings::seriousLook() != atoi(sr) % 3) Settings::stepSeriousLook(); }
+    else
+#endif
     if ((getenv("SQUACHSIM_TERMINAL") != nullptr) != Settings::boringMode()) Settings::toggleBoringMode();
     // SQUACHSIM_TMSORT=3 (or 3-): the terminal LOG sorted by that heading, 0 TIME .. 3 dBm; '-' flips it.
     if (const char* ts = getenv("SQUACHSIM_TMSORT")) uiTerminalSetSort((uint8_t)atoi(ts), strchr(ts, '-') ? -1 : 1);
@@ -993,6 +1004,9 @@ int main(int argc, char** argv) {
         else if (screen == "compose")  uiMeshComposeTick(frame, t, engine);
         else if (screen == "watchalert") uiWatchAlertTick(frame, t, engine, true);
         else if (screen == "colorcheck") uiColorCheckTick(frame, t);
+#if SQW_SERIOUS
+        else if (screen == "ask") Serious::ask(frame, t);
+#endif
         else if (screen == "icons") {
             // Every detection type's icon, large, on a black ground: an icon
             // sheet for mockups and docs. 6 across; --size sets the cell.
@@ -1173,6 +1187,16 @@ int main(int argc, char** argv) {
 
     // Per-screen init, where the screen has one.
     if      (screen == "clear" || screen == "zonecard" || screen == "holidaycard") {
+        // SQUACHSIM_FOLLOWED=1: the seeded AirTag has been with you across three places.
+        if (getenv("SQUACHSIM_FOLLOWED")) for (uint8_t i = 0; i < engine.logCount(); i++) {
+            Detection& r = *const_cast<Detection*>(engine.logAt(i));
+            if (r.type != DetectionType::AIRTAG || !r.active) continue;
+            const uint32_t t0 = 60000u, mn = 60000u;
+            Places::reset(); Places::forceNewAt(t0, 407128000, -740060000, true); Trail::noteSighting(r, -78, t0); Trail::noteSighting(r, -74, t0 + 4 * mn);
+            Places::forceNewAt(t0 + 17 * mn, 407210000, -739960000, false); Trail::noteSighting(r, -72, t0 + 17 * mn); Trail::noteSighting(r, -70, t0 + 22 * mn);
+            Places::forceNewAt(t0 + 34 * mn, 407260000, -739900000, false); for (int n = 0; n < 12; n++) Trail::noteSighting(r, -58, t0 + 41 * mn - (11 - n) * 4100u);
+            break;
+        }
         uiClearInit(frame);
         // SQUACHSIM_ZONE=<index into Clock's table> shows the zone card on
         // that zone, for rendering one of them.
@@ -1257,6 +1281,7 @@ int main(int argc, char** argv) {
     }
     else if (screen == "diagnostics") uiDiagnosticsInit(frame);
     else if (screen == "colorcheck") uiColorCheckInit(frame);
+    else if (screen == "ask")        {}
     else if (screen == "icons")      {}
     else if (screen == "boot")       uiBootInit(frame);
     else if (screen == "update")     { uiUpdateInit(frame); if (getenv("SQUACHSIM_UPDATEQR")) uiUpdateShowQr(true); }   // USB LINK open
@@ -1507,6 +1532,8 @@ int main(int argc, char** argv) {
             engine.checkHuntSwap(nm, -63, ADV, sizeof ADV, millis());
         } else
         engine.huntBle(hm, poseIdx == 1 ? "BIGFOOT" : "AirTag");
+        // --pose 3: a walk towards it, with the wobble a real signal has.
+        if (poseIdx == 3) for (int i = 0; i < 40; i++) { engine.checkHuntBle(hm, (int8_t)(-88 + i * 3 / 4 + (i * 7 % 5) - 2 - (i > 14 && i < 21 ? 7 : 0))); SimClock::nowMs += 2100; }
         if (poseIdx == 1) {
             engine.checkHuntBle(hm, -36); SimClock::nowMs += 2100;
             engine.checkHuntBle(hm, -34);

@@ -637,6 +637,9 @@ void setHuntProgress(Hunt h, uint8_t v) {
 }
 
 static uint16_t s_fold = 0;   // the Settings screen's folded groups, one bit per RowGroupId
+#if SQW_SERIOUS
+static void loadSerious();
+#endif
 void load() {
     s_prefs.begin("settings", false);
     s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
@@ -733,6 +736,9 @@ void load() {
     s_minConf    = (Confidence)s_prefs.getUChar("conf", (uint8_t)Confidence::LOW_CONF);
     if ((uint8_t)s_minConf > (uint8_t)Confidence::HIGH_CONF) s_minConf = Confidence::LOW_CONF;
     s_boringMode = s_prefs.getBool("boring", false);
+#if SQW_SERIOUS
+    loadSerious();
+#endif
     s_alleyUnlocked = s_prefs.getBool("alleyCat", false);
     // BLACK only exists while boring mode does. A board that saved it and
     // then had boring mode turned off -- or one restored from someone
@@ -1290,7 +1296,27 @@ void stepTimeZone(int dir) {
     Clock::applyZone(s_timeZone);
 }
 
+#if SQW_SERIOUS
+static bool    s_serious = false, s_seriousAsked = false;
+static uint8_t s_seriousLook = 0;
+bool serious()          { return s_serious; }
+bool seriousAsked()     { return s_seriousAsked; }
+uint8_t seriousLook()   { return s_serious ? s_seriousLook : 0; }
+const char* seriousLookLabel() { static const char* const N[] = { "FIELD", "NIGHT RED", "DAYLIGHT" }; return N[s_seriousLook]; }
+void setSerious(bool on) {
+    s_serious = on; s_seriousAsked = true;
+    s_prefs.putBool("serious", on);
+    Theme::applyPalette(s_palette);
+}
+void stepSeriousLook() { s_seriousLook = (uint8_t)((s_seriousLook + 1) % 3); s_prefs.putUChar("serlook", s_seriousLook); }
+static void loadSerious() {
+    s_seriousAsked = s_prefs.isKey("serious"); s_serious = s_prefs.getBool("serious", false);
+    s_seriousLook = s_prefs.getUChar("serlook", 0); if (s_seriousLook > 2) s_seriousLook = 0;
+}
+bool boringMode() { return s_boringMode || s_serious; }
+#else
 bool boringMode() { return s_boringMode; }
+#endif
 
 void toggleBoringMode() {
     s_boringMode = !s_boringMode;

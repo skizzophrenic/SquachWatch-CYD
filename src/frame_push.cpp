@@ -1,3 +1,4 @@
+#include "serious.h"
 #include "frame_push.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"   // panelResync(): its CS is an expander pin, held low
@@ -140,6 +141,17 @@ static uint32_t s_hashUs = 0, s_wireUs = 0;
 static bool s_ready   = false;
 static bool s_enabled = true;
 
+// The table again, as SERIOUS MODE's picked look shows each colour: night red
+// and daylight reach every screen here, and cost no frame time.
+void relook() {
+    for (int i = 0; i < 256; i++) {
+        uint16_t w = rgb332Wire((uint8_t)i);
+#if SQW_SERIOUS
+        const uint16_t c = Serious::look((uint16_t)(w >> 8 | w << 8)); w = (uint16_t)(c >> 8 | c << 8);
+#endif
+        s_lut[i] = w;
+    }
+}
 bool begin() {
     if (s_ready) return true;
     if (!s_rowHash) {
@@ -149,7 +161,7 @@ bool begin() {
         volatile uint32_t* z = s_rowHash;
         for (int32_t i = 0; i < MAX_ROWS; i++) z[i] = 0;
     }
-    for (int i = 0; i < 256; i++) s_lut[i] = rgb332Wire((uint8_t)i);
+    relook();
     s_ready = true;
     Serial.println("[push] overlapped frame push on, unchanged rows skipped");
 #if defined(SQW_PUSH_PROBE) && !SQW_PUSH_DMA_ONLY

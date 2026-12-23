@@ -9,6 +9,7 @@
 #include "detection_info.h"
 #include "bangers_font.h"
 #include "squachy.h"
+#include "serious.h"
 #include "settings.h"
 #include "security.h"
 #include "alley_bg.h"
@@ -86,6 +87,9 @@ const Palette kPalettes[PALETTE_COUNT] = {
 };
 
 void applyPalette(uint8_t idx) {
+#if SQW_SERIOUS
+    if (Settings::serious()) { Serious::palette(); return; }
+#endif
     if (idx >= PALETTE_COUNT) idx = 0;
     const Palette& p = kPalettes[idx];
     BG = p.bg; TASKBAR = p.taskbar; PURPLE = p.purple; CYAN = p.cyan;
@@ -775,6 +779,9 @@ void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
 #if defined(CARDPUTER_ADV)
     hotButton(x, y, w, h, label);
 #endif
+#if SQW_SERIOUS
+    if (Settings::serious()) { Serious::button(t, x, y, w, h, label, pressed); return; }
+#endif
     uint16_t fill = pressed ? PURPLE : BG;
     uint16_t fg   = pressed ? labelOn(PURPLE) : CYAN;
     t.fillRect(x, y, w, h, fill);
@@ -917,6 +924,13 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     // little (2026-12-20) as MODE gets pressed more: 26, 30 on taller panels.
     g.h = screenH >= 300 ? 30 : 26;
     const int margin = 8, gap = 8;
+#if SQW_SERIOUS
+    if (Settings::serious() && screenH >= 200) {          // gloves: taller, and no dead ground between them
+        g.h = screenH >= 300 ? 44 : 36; g.y = screenH - g.h - 4;
+        for (int i = 0; i < 3; i++) { g.x[i] = 4 + i * ((screenW - 5) / 3); g.w[i] = (screenW - 5) / 3 - 3; }
+        return g;
+    }
+#endif
     g.y = screenH - g.h - 6;
     int bw = (screenW - 2 * margin - 2 * gap) / 3;
     g.w[0] = g.w[1] = g.w[2] = bw;
@@ -5021,6 +5035,7 @@ static void drawStillBackdrop(TFT_eSPI& t) {
 }
 
 bool stillBackdrop(TFT_eSPI& t) {
+    if (Settings::serious()) { t.fillRect(0, 0, t.width(), t.height(), BG); return true; }
     if (!s_stillBackdrop || t.height() >= 200) return false;
     drawStillBackdrop(t);
     return true;
@@ -9758,6 +9773,7 @@ bool glitchActive() {
 }
 
 void triggerGlitchBurst(uint8_t intensity) {
+    if (Settings::serious()) return;
     if (intensity > 4) intensity = 4;
     uint32_t now = millis();
     s_glitchLevel  = intensity;

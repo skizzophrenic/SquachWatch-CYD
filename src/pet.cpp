@@ -947,7 +947,7 @@ static void clippyTick(TFT_eSPI& t, uint32_t now, int screenW, int floorY) {
     if (const char* intro = Squachy::takeClippyIntro()) {
         clipSay(intro, now, false);
         s_cAnswered = true;
-        Theme::showToast("C1iPPY", "your new pet. Settings > Pet", Theme::CYAN, 3500);
+        if (!Settings::serious()) Theme::showToast("C1iPPY", "your new pet. Settings > Pet", Theme::CYAN, 3500);
         s_cNextTip = now + 60000;
     }
     if (!s_cNextTip) s_cNextTip = now + 6000;

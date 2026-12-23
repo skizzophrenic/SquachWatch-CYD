@@ -18,6 +18,7 @@
 #include "clock.h"
 #include "squachy.h"
 #include "settings.h"
+#include "serious.h"
 #include "alert_skin.h"
 #include <Arduino.h>
 
@@ -840,6 +841,19 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     }
 
     const Verdict v = verdictOf(s_last);
+#if SQW_SERIOUS
+    if (Settings::serious()) {
+        AlertSkin::Card c; buildCard(c, v);
+        Serious::Box b[5], sn[4], qb;
+        for (int i = 0; i < 5; i++) btnRect(L, i, b[i].x, b[i].y, b[i].w, b[i].h);
+        for (int i = 0; i < 4; i++) chipRect(L, i, sn[i].x, sn[i].y, sn[i].w, sn[i].h);
+        queueRect(L, qb.x, qb.y, qb.w, qb.h);
+        s_skinned = false;
+        Serious::alert(t, c, s_last, b, sn, qb);
+        if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
+        return;
+    }
+#endif
     if (skinned) {
         AlertSkin::Card c;
         buildCard(c, v);

@@ -141,6 +141,8 @@ enum class SettingsRow : uint8_t {
     JOURNAL_9,
     NEWS_FEED,        // on the SYSTEM page: real headlines for NEWSROOM, fetched at boot
     RESTORE_DEFAULTS, // on the SYSTEM page: every setting back to new; data and unlocks stay (asks first)
+    SERIOUS,          // SERIOUS MODE, first on the main page
+    SERIOUS_LOOK,     // ...and its colours, while it is on
     BACK,
     COUNT,
     NONE = 255

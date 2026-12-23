@@ -14,6 +14,7 @@
 // above where the rest of this file pulls these in.
 #include "theme.h"
 #include "security.h"   // the lock icon the counter tiles keep clear of
+#include "serious.h"
 #include "settings.h"
 #include "meshtalk.h"
 #if SQUACH_MESH
