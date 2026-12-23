@@ -187,6 +187,9 @@ struct Detection {
     // is the minute of uptime the state was first seen.
     uint8_t        owner;
     uint16_t       ownerMin;
+    // A serious catch still owed its card (must_hear.h). Was padding.
+    uint8_t        owed;
+    uint8_t        alongTold;   // this tag's "it came along with you" card has been asked for
 };
 
 enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2 };

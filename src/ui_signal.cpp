@@ -139,6 +139,7 @@ constexpr uint16_t BREAK_MS = 21000;   // the cut-in: card, anchor, WHAT TO DO (
 bool     s_knowOn = false; int16_t s_knowX = 0, s_knowY = 0, s_knowW = 0, s_knowH = 0;
 uint8_t  s_knowMac[6]; bool s_knowPending = false;
 bool    s_breakPending = false;
+bool    s_breakMust = false;   // ...and it is police gear or the like: movie night stops for it
 uint32_t s_tearUntil = 0;
 // The field report: who it's about (-1: the quiet room), where, and
 // whether the feed drops this time.
@@ -4165,7 +4166,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
             const Seg cur = s_run[s_idx].kind, nxt = s_idx + 1 < s_runN ? s_run[s_idx + 1].kind : Seg::STATIC;
             if (cur == Seg::ROUNDUP || nxt == Seg::ROUNDUP || cur == Seg::BREAKING) {
                 // it is on the card already (the roundup lists every hot catch), or waits its turn
-            } else if (isMovieNight(cur) && s_break.stops >= 2 && isTracker(s_break.type) && s_runN + 2 <= RUN_CAP) {
+            } else if (isMovieNight(cur) && ((s_break.stops >= 2 && isTracker(s_break.type)) || (s_breakMust && !Theater::ready())) && s_runN + 2 <= RUN_CAP) {
                 // A tag that is following you is the one thing that stops the
                 // movie: BREAKING now, then back to the movie where it was
                 // (a second and a half before, so you catch up).
@@ -4405,17 +4406,25 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
 // starts following you. A device coming round again is not news: it's on the
 // log and in the stories, not cut in. Kept for the power-on (48 devices; the
 // oldest go first).
-struct BrokeSeen { uint32_t mac; bool follow; };
+struct BrokeSeen { uint32_t mac; bool follow; uint16_t min; };   // min: minutes of uptime, last on the air
 BrokeSeen s_broke[48]; uint8_t s_brokeN = 0, s_brokeAt = 0;
-static bool breakingIsNews(const Detection& d) {
+// Police gear is news again after half an hour. Asking marks nothing: a catch
+// held off the air used to be marked as shown, and then never was.
+constexpr uint16_t NEWS_AGAIN_MIN = 30;
+static bool breakingIsNews(const Detection& d, uint32_t now, bool aired) {
+    const bool must = MustHear::is(d);
+    const uint16_t nowMin = (uint16_t)(now / 60000u);
     uint32_t mh = 2166136261u; for (int i = 0; i < 6; i++) mh = (mh ^ d.mac[i]) * 16777619u;
     const bool follow = d.stops >= 2 && isTracker(d.type);
     for (uint8_t i = 0; i < s_brokeN; i++) {
         if (s_broke[i].mac != mh) continue;
-        if (!follow || s_broke[i].follow) return false;
-        s_broke[i].follow = true; return true;   // it was news; now it's following you
+        const bool again = must && (uint16_t)(nowMin - s_broke[i].min) >= NEWS_AGAIN_MIN;
+        if (!again && (!follow || s_broke[i].follow)) return false;
+        if (aired) { if (follow) s_broke[i].follow = true; s_broke[i].min = nowMin; }
+        return true;   // it was news; now it's following you
     }
-    s_broke[s_brokeAt] = { mh, follow };
+    if (!aired) return true;
+    s_broke[s_brokeAt] = { mh, follow, nowMin };
     s_brokeAt = (uint8_t)((s_brokeAt + 1) % 48); if (s_brokeN < 48) s_brokeN++;
     return true;
 }
@@ -4424,20 +4433,32 @@ void uiSignalBreaking(const Detection& d, uint32_t now) {
     // you, seen at two places or more: one just passing is a guest story,
     // not BREAKING (2026-12-19).
     if (isTracker(d.type) && d.stops < 2) return;
-    if (!breakingIsNews(d)) return;
+    if (!breakingIsNews(d, now, false)) return;
+    const bool must = MustHear::is(d);
     const bool follow = d.stops >= 2;
     const Seg nxt = s_runN && s_idx + 1 < s_runN ? s_run[s_idx + 1].kind : Seg::STATIC;
     const uint32_t gap = follow ? 90000u : isTracker(d.type) || d.type == DetectionType::RING ? 300000u : 180000u;
     const Seg cur = s_runN ? s_run[s_idx].kind : Seg::STATIC;
-    if (s_breakPending || cur == Seg::BREAKING || cur == Seg::ROUNDUP || (s_lastBreakAt && now - s_lastBreakAt < gap && nxt != Seg::BREAKING)) { if (s_heldBreaks < 999) s_heldBreaks++; return; }
+    if (s_breakPending || cur == Seg::BREAKING || cur == Seg::ROUNDUP || (!must && s_lastBreakAt && now - s_lastBreakAt < gap && nxt != Seg::BREAKING)) { if (s_heldBreaks < 999) s_heldBreaks++; return; }
     copyGuest(s_break, d, now);
     s_break.hot = true;
+    s_breakMust = must;
+    breakingIsNews(d, now, true);
     s_breakPending = true;
     s_lastBreakAt = now ? now : 1;
 }
 
 bool uiSignalMovieHolds(const Detection& d) {
-    return s_runN && isMovieNight(s_run[s_idx].kind) && !(d.stops >= 2 && isTracker(d.type));
+    if (!s_runN || !isMovieNight(s_run[s_idx].kind)) return false;
+    if (d.stops >= 2 && isTracker(d.type)) return false;
+    return !MustHear::is(d) || Theater::ready();   // a film off the card keeps its place; the loop says it over the picture
+}
+// Room for a serious catch right now? Not on top of another: it waits its few
+// seconds, still owed.
+bool uiSignalCanBreak() {
+    if (!s_runN) return false;
+    const Seg cur = s_run[s_idx].kind;
+    return !s_breakPending && cur != Seg::BREAKING && cur != Seg::ROUNDUP;
 }
 
 // Upside down on April Fools: a tap lands where the picture is.

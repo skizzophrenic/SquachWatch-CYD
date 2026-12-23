@@ -808,11 +808,25 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             label    = nullptr;          // the name itself identifies it
             matchedByName = (det.type != DetectionType::UNKNOWN);
         }
+        // Police gear by its maker's own address prefix: Axon's cameras and
+        // holsters advertise from 00:25:DF, and one that says nothing else
+        // went by unmatched. Only a public address carries a maker's prefix;
+        // the first bytes of a random one mean nothing.
+        Confidence ouiConf = Confidence::HIGH_CONF;
+        bool matchedByOui = false;
+        if (det.type == DetectionType::UNKNOWN && adv->getAddress().getType() == BLE_ADDR_PUBLIC) {
+            const DetectionType t = lookupOui(det.mac, &ouiConf);
+            if (t == DetectionType::AXON || t == DetectionType::RAVEN || t == DetectionType::ALPR) {
+                det.type = t;
+                label = ouiVendor(det.mac);
+                matchedByOui = true;
+            }
+        }
         if (det.type == DetectionType::UNKNOWN) return;
         // BLE matches on service UUIDs, company IDs and device names --
         // none of those tables has a per-row grade, so the type's own
         // grade stands. Only the OUI table needed splitting.
-        det.conf = confidenceFor(det.type);
+        det.conf = matchedByOui ? ouiConf : confidenceFor(det.type);
         // ...except HACKER, which is the one type deliberately holding
         // signatures of very different strength. Reaching here on anything
         // but the name means the exact one matched: a Flipper Zero service
@@ -868,7 +882,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             // Meta's own UUID, any Meta radio, Luxottica, Snap Spectacles.
             det.vendor = label ? label : "Meta";
         } else if (det.type == DetectionType::RAVEN) {
-            det.vendor = "Raven";
+            det.vendor = matchedByOui && label ? label : "Raven";
         } else if (det.type == DetectionType::FLOCK) {
             det.vendor = "Flock-BLE";
         } else if (det.type == DetectionType::SAMSUNG_TAG) {
@@ -910,7 +924,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             // no label and stays "BLE": its page is found by the name.
             det.vendor = label;
         } else {
-            det.vendor = "BLE";
+            det.vendor = matchedByOui && label ? label : "BLE";
         }
 #if SQW_RING
         // RING connects later and wants the address type this advert used.
@@ -2092,7 +2106,13 @@ void IRAM_ATTR DetectionEngine::postWiFi(const uint8_t* mac, int8_t rssi, uint8_
     // running maximum exactly once.
     if (mac[0] & 0x01) return;
     uint8_t next = (_wifiQHead + 1) % WIFI_Q_CAP;
-    if (next == _wifiQTail) return;            // queue full, drop
+    // Past five of its seven places, only a frame some signature knows (asked
+    // only then: a quiet queue costs nothing). See MustHear::queueTakes().
+    const uint8_t used = (uint8_t)((_wifiQHead + WIFI_Q_CAP - _wifiQTail) % WIFI_Q_CAP);
+    if (!MustHear::queueTakes(used, WIFI_Q_CAP, false) &&
+        !(MustHear::queueTakes(used, WIFI_Q_CAP, true) &&
+          (pwnagotchi || drone || lookupOui(mac) != DetectionType::UNKNOWN ||
+           (ssid && ssid[0] && lookupSsid(ssid) != DetectionType::UNKNOWN)))) return;
     WiFiQEntry& e = (WiFiQEntry&)_wifiQ[_wifiQHead];
     memcpy((void*)e.mac, mac, 6);
     e.rssi    = rssi;
@@ -2299,6 +2319,7 @@ void DetectionEngine::postBle(Detection d) {
             _log[slot].lastSeen = millis();
             Trail::noteSighting(_log[slot], d.rssi, millis());
             Trail::noteOwner(_log[slot], d.owner, millis());
+            MustHear::noteAlong(_log[slot]);
             Bingo::note(d.type);
             Dex::note(d.type, d.rssi);
             Regulars::note(d.mac, d.type);
@@ -2308,6 +2329,7 @@ void DetectionEngine::postBle(Detection d) {
                 _log[slot].restored = 0;
                 _log[slot].firstSeen = millis();   // fresh sighting for alert purposes
                 _typeCounts[(uint8_t)d.type]++;
+                MustHear::owe(_log[slot], false);
                 _latest = &_log[slot];
                 _latestNew = false;                // ...but a device we had already
                 _latestSeq = _latestSeq + 1;
@@ -2370,6 +2392,7 @@ void DetectionEngine::postBle(Detection d) {
             r.rssi     = d.rssi;
             r.lastSeen = now;
             Trail::noteSighting(r, d.rssi, now);
+            MustHear::noteAlong(r);
             if (!r.active) { r.active = true; _typeCounts[(uint8_t)r.type]++; }
             return;
         }
@@ -3070,6 +3093,7 @@ void DetectionEngine::processWiFiQ() {
                     _log[slot].restored = 0;
                     _log[slot].firstSeen = millis();
                     _typeCounts[(uint8_t)t]++;
+                    MustHear::owe(_log[slot], false);
                     _latest = &_log[slot];
                     _latestNew = false;            // came back; not new to the log
                     _latestSeq = _latestSeq + 1;
@@ -3127,6 +3151,7 @@ void DetectionEngine::processWiFiQ() {
 
 void DetectionEngine::pushLog(const Detection& d) {
     LogLock lock;
+    if (_logCount == LOG_CAP) MustHear::spare(_log, LOG_CAP, _logHead);   // not a serious one, while there is another
     // A full log overwrites its oldest row. If that device was still being
     // heard, it is still in the room: keep it counted for now (see _outCount).
     if (_logCount == LOG_CAP && _log[_logHead].active) {
@@ -3153,6 +3178,9 @@ void DetectionEngine::pushLog(const Detection& d) {
         }
     }
     _log[_logHead] = d;
+    _log[_logHead].owed = MustHear::PAID;
+    _log[_logHead].alongTold = 0;
+    MustHear::owe(_log[_logHead], true);
     _log[_logHead].prevRssi = d.rssi;                 // no trend on a first sight
     _log[_logHead].prevAt   = (uint8_t)(millis() >> 11);
     Trail::noteSighting(_log[_logHead], d.rssi, millis());
@@ -3209,6 +3237,13 @@ void DetectionEngine::queueBlackBox(const Detection& d, bool again) {
         q.again = again;
         q.ms    = millis();
         _bbQHead = next;
+    } else if (MustHear::is(d)) {   // full, and this one matters: the newest line that matters less gives way
+        for (uint8_t k = 1; k < BB_Q_CAP; k++) {
+            BlackBoxQ& q = _bbQ[(_bbQHead + BB_Q_CAP - k) % BB_Q_CAP];
+            if (MustHear::rank(q.type, Confidence::HIGH_CONF) >= MustHear::rank(d)) continue;
+            memcpy(q.mac, d.mac, 6); q.type = d.type; q.again = again; q.ms = millis();
+            break;
+        }
     }
     portEXIT_CRITICAL(&s_bbMux);
 }

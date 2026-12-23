@@ -3756,8 +3756,20 @@ static const uint16_t BUZZ_CHIRP_MS = 80;
 // older than ALERT_FRESH_MS, as it was before.
 static const uint32_t ALERT_FRESH_MS = 2000;
 static uint32_t s_alertSeqSeen = 0;
+// The serious ones (must_hear.h) are not on that clock: police gear, the
+// owner's own patterns. They are owed a card from the moment they are heard,
+// through boot, menus, the walkthrough and the crowd rules, and come out of
+// here first, until alertMayInterrupt() has had its say.
+static bool ownerSilenced(const Detection& d) {
+    return d.conf < Settings::minConfidence() || IgnoreList::silenced(d.mac);
+}
 static const Detection* freshCatch(uint32_t now) {
     const uint32_t seq = engine.latestSeq();
+    while (const Detection* o = engine.owedAlert()) {
+        if (o == engine.latest()) s_alertSeqSeen = seq;   // this is its announcement: not a second one below
+        if (!ownerSilenced(*o)) return o;
+        engine.owedSet(o->mac, o->type, MustHear::PAID);   // ALERT FILTER, IGNORE or a snooze: the owner's own call
+    }
     if (seq == s_alertSeqSeen) return nullptr;
     const Detection* d = engine.latest();
     if (!d) { s_alertSeqSeen = seq; return nullptr; }
@@ -3787,6 +3799,7 @@ static bool twatchStill();
 // quiet street never sees it.
 static const uint32_t ALERT_BREATHER_MS = 15000;
 static uint32_t s_breatherUntil = 0;   // 0 = none
+static uint32_t s_signalLightUntil = 0;   // NEWSROOM: the status light's flash for a serious catch
 static uint16_t s_alertHeld     = 0;   // caught, gated in, never shown as a card
 static bool alertBreathing(uint32_t now) {
     return s_breatherUntil && (int32_t)(s_breatherUntil - now) > 0;
@@ -3808,6 +3821,13 @@ static bool alertMayInterrupt(const Detection& d) {
     if (g_devQuiet) return false;   // QUIET on the console: no alert takes the screen
 #endif
     const bool exempt = engine.isWatched(d.mac, true) || engine.isWatched(d.mac, false);
+    // A serious catch skips the breather, and the most serious the flood rule;
+    // not AUTO SNOOZE:
+    // that one is the owner's. This is its card, so the debt is paid here.
+    const bool must  = MustHear::is(d);
+    const bool isNew = d.owed == MustHear::FRESH || (&d == engine.latest() && engine.latestIsNew());
+    if (d.owed) engine.owedSet(d.mac, d.type, MustHear::PAID);
+    (void)isNew;
 #if defined(TWATCH_S3)
     // TAGS + RINGS: logged, never announced. A day's wear was 50 screen
     // wakes an hour on the drive home, 52 of 83 sightings AirTags from 42
@@ -3824,12 +3844,12 @@ static bool alertMayInterrupt(const Detection& d) {
     // The breather: held before AUTO SNOOZE counts it, so a device that was
     // never shown does not spend one of its cards -- and before a flood's one
     // announcement, which is then still there to be made when it ends.
-    if (!exempt && alertBreathing(millis())) { holdCatch(d); return false; }
+    if (!exempt && !must && alertBreathing(millis())) { holdCatch(d); return false; }
     // A flood of fake tags of this type: one alert says so, and the rest are
     // logged without interrupting until it has been quiet five minutes. See
     // spam_watch.h. A device you asked to WATCH still always gets through.
     s_alertSpam = false;
-    if (!exempt && d.channel == 0 && engine.spam().active((uint8_t)d.type, millis())) {
+    if (!exempt && !MustHear::skipsFlood(d) && d.channel == 0 && engine.spam().active((uint8_t)d.type, millis())) {
         if (!engine.spam().takeAnnounce((uint8_t)d.type)) return false;
         s_alertSpam     = true;
         s_alertLastFree = false;
@@ -3867,20 +3887,20 @@ static bool alertMayInterrupt(const Detection& d) {
     // later in this same pass; and it is not the hour the card calls AT
     // NIGHT. Never at boot (no automatic alert runs before loop()) and never
     // through a wipe (performWipe() silences it first).
-    if (Settings::buzzerOn() && &d == engine.latest() && engine.latestIsNew() &&
+    if (Settings::buzzerOn() && isNew &&
         !s_screenDimmed && !Clock::night())
         CrowBuzzer::chirp(BUZZ_CHIRP_MS);
 #endif
 #if SQW_SPEAKER
     // The speaker's version of the same chirp, under the same four rules.
     // The SOUND row, night and the dimmed screen are checked in play().
-    if (&d == engine.latest() && engine.latestIsNew())
+    if (isNew)
         Sound::play(Sound::Id::NEW_DEVICE);
 #endif
 #if SQUACH_MESH
     // And the squad, for the serious kinds: the same gate, so what this board
     // would not announce to its own owner it does not announce to theirs.
-    if (&d == engine.latest() && engine.latestIsNew())
+    if (isNew)
         MeshTalk::noteCatch((uint8_t)d.type, d.rssi, d.mac, millis());
 #endif
     return true;
@@ -4627,7 +4647,7 @@ static uint32_t s_snoozeTapAt = 0;
 
 // Catches that arrive while a card is up wait their turn behind it (the +N
 // MORE chip): the address and type, since the log row can be overwritten.
-struct QueuedCatch { uint8_t mac[6]; DetectionType type; };
+struct QueuedCatch { uint8_t mac[6]; DetectionType type; uint8_t rank; };   // rank: must_hear.h, the serious ahead of the rest
 static QueuedCatch s_queue[4];
 // The card on screen came out of the pile (nextQueued), so it gets the
 // shorter ALERT_QUEUED_DISMISS_MS. Every enterAlert() clears it.
@@ -4654,6 +4674,7 @@ static bool s_cardFromTerminal = false;
 // it was never logged with a position.
 static char s_alertSeenAt[40] = "";
 
+static void dropQueue();   // below, with the line behind a card
 static void enterAlert(const Detection& d) {
     Squachy::newsTipLater();
     AlleyMode::notifyDetection(millis());
@@ -4662,7 +4683,7 @@ static void enterAlert(const Detection& d) {
     s_cardFromTerminal = false;
     s_cardFromRawScan = false;
     if (state != AppState::ALERT) {   // a fresh card starts with nothing behind it
-        s_queueN = 0;
+        dropQueue();
         s_runBusy = s_runEndAt && (millis() - s_runEndAt) < ALERT_RUN_GAP_MS;
     }
     s_snoozeStep = 0;
@@ -4749,13 +4770,34 @@ static void enterAlert(const Detection& d) {
 
 // A catch heard while a card was up: behind it, once, unless it is the card.
 // False when the line is full (the caller holds it for the toast).
+static int queuePlace(uint8_t rank) {
+    uint8_t ranks[sizeof s_queue / sizeof s_queue[0]];
+    for (uint8_t i = 0; i < s_queueN; i++) ranks[i] = s_queue[i].rank;
+    return MustHear::linePlace(ranks, s_queueN, sizeof s_queue / sizeof s_queue[0], rank);
+}
+// Letting the line go: a serious catch in it goes back to being owed.
+static void dropQueue() {
+    for (uint8_t i = 0; i < s_queueN; i++)
+        if (s_queue[i].rank) engine.owedSet(s_queue[i].mac, s_queue[i].type, MustHear::BACK);
+    s_queueN = 0;
+}
 static bool queueCatch(const Detection& d) {
     if (memcmp(d.mac, s_alertMac, 6) == 0 && d.type == lastAlertType) return true;
     for (uint8_t i = 0; i < s_queueN; i++)
         if (memcmp(s_queue[i].mac, d.mac, 6) == 0 && s_queue[i].type == d.type) return true;
-    if (s_queueN == sizeof s_queue / sizeof s_queue[0]) return false;
-    memcpy(s_queue[s_queueN].mac, d.mac, 6);
-    s_queue[s_queueN].type = d.type;
+    const uint8_t cap = sizeof s_queue / sizeof s_queue[0];
+    const uint8_t rank = MustHear::rank(d);
+    const int     at   = queuePlace(rank);
+    if (at < 0) return false;
+    if (s_queueN == cap) {   // the last one gives up its place: owed again if it matters, else for the toast
+        const QueuedCatch& last = s_queue[--s_queueN];
+        if (last.rank) engine.owedSet(last.mac, last.type, MustHear::BACK);
+        else s_alertHeld++;
+    }
+    for (uint8_t i = s_queueN; i > at; i--) s_queue[i] = s_queue[i - 1];
+    memcpy(s_queue[at].mac, d.mac, 6);
+    s_queue[at].type = d.type;
+    s_queue[at].rank = rank;
     s_queueN++;
     uiAlertSetQueue(s_queueN);
     return true;
@@ -4787,6 +4829,19 @@ static void alertHeldToast() {
     snprintf(sub, sizeof sub, "%u more in the LOG", (unsigned)s_alertHeld);
     Theme::showToast("BUSY HERE", sub, Theme::CYAN);
     s_alertHeld = 0;
+}
+static const uint32_t OWED_IDLE_MS = 10000;
+static bool readingScreen() {
+    switch (state) {
+        case AppState::LOG:         case AppState::SETTINGS:         case AppState::DIARY:
+        case AppState::DIAGNOSTICS: case AppState::DETECTION_FILTER: case AppState::IGNORE_LIST:
+        case AppState::POWER_SAVER: case AppState::MESH_MENU:        case AppState::SECURITY:
+        case AppState::SQUAD:       case AppState::STATUS_LIGHT:     case AppState::WIFI_NETS:
+        case AppState::BINGO:       case AppState::DEX:              case AppState::CRYPTID_GUIDE:
+            return true;
+        default:
+            return false;
+    }
 }
 // Leaving the card by any route that acknowledges it: Squachy hears about
 // it, and the next waiting catch takes the screen, or the main screen does.
@@ -9866,6 +9921,18 @@ void loop() {
     s_pushAccumUs = 0;
     FramePush::newFrame();
     uint32_t now = millis();
+    // A board left on the LOG or in a menu asked nobody about new catches. A
+    // serious one takes the screen there too, once the buttons have been left
+    // alone for ten seconds: never under a finger, and never over something
+    // being typed, hunted, scanned or installed (it waits for those).
+    if (readingScreen() && !Security::locked() && (int32_t)(now - lastTouch) > (int32_t)OWED_IDLE_MS && engine.owedAlert()) {
+        const Detection* d = freshCatch(now);
+        if (d && d->owed && alertMayInterrupt(*d)) {
+            uiAlertSetRedacted(false);
+            const Detection copy = *d;
+            enterAlert(copy);
+        }
+    }
     // The breather's end: the toast for whatever it held, on the main screen
     // only (a card or a menu opened meanwhile leaves it for later).
     if (s_breatherUntil && !alertBreathing(now) && state == AppState::CLEAR) {
@@ -11938,7 +12005,11 @@ void loop() {
             if (const Detection* f = freshCatch(now)) {
                 if (f->conf >= Settings::minConfidence() && !IgnoreList::silenced(f->mac)) {
                     const bool watched = engine.isWatched(f->mac, true) || engine.isWatched(f->mac, false);
-                    if (s_alertFromQueue && !watched) {
+                    const bool must = MustHear::is(*f);
+                    if (must && queuePlace(MustHear::rank(*f)) < 0) {
+                        // Four of its kind are waiting already: still owed, so
+                        // it is asked about again when one of them has had its card.
+                    } else if (s_alertFromQueue && !watched && !must) {
                         holdCatch(*f);
                         s_runBusy = true;
                     } else if (alertMayInterrupt(*f)) {
@@ -12053,7 +12124,7 @@ void loop() {
                     // counts them.
                     for (uint8_t i = 0; i < s_queueN; i++) Pet::noteCatch((uint8_t)s_queue[i].type);
                     if (s_queueN) Theme::showToast("SKIPPED", "The rest are in the LOG", Theme::CYAN);
-                    s_queueN = 0;
+                    dropQueue();
                     leaveAlert();
                 } else if (uiAlertHitHunt(tp.x, tp.y, tft.width(), tft.height())) {
                     // Same call pair LOG's confirm panel makes. Leaving via
@@ -12071,7 +12142,7 @@ void loop() {
                     else              engine.huntWifi(s_alertMac, s_alertLabel);
                     if (!s_alertByHand) squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
                     s_alertByHand = false;
-                    s_queueN = 0;
+                    dropQueue();
                     enterHunt();
                 } else {
                     leaveAlert();
@@ -14097,10 +14168,17 @@ void loop() {
             }
             {
                 const Detection* latest = freshCatch(now);
-                if (latest &&
+                const bool must = latest && MustHear::is(*latest);
+                if (latest && !(must && !uiSignalCanBreak()) &&   // one is on the air: still owed, next
                     latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
                     alertMayInterrupt(*latest)) {
                     lastAlertType = latest->type;
+                    if (must) {
+                        if (Settings::wakeOnAlert()) lastTouch = now;   // a dimmed show is nobody's news
+                        s_signalLightUntil = now + ALERT_AUTO_DISMISS_MS;
+                        if (uiSignalMovieHolds(*latest))   // a film off the card: over the picture, and the news after it
+                            Theme::showToast(detectionTypeName(latest->type), "Nearby now. It's in the LOG.", Theme::colorFor(latest->type));
+                    }
                     // FULL SCREEN alerts still wait for the credits on movie night,
                     // unless it's a tag following you (the show queues the rest).
 #if defined(BOOT_SIGNAL)
@@ -14649,6 +14727,8 @@ void loop() {
         // A fox caught on the HUNT gauge flashes the light green, the same
         // three flashes a detection gets in its own colour.
         if (state == AppState::HUNT && uiHuntCaught()) { lc.alert = true; lc.alertColor = Theme::GREEN; }
+        if (s_signalLightUntil && (int32_t)(s_signalLightUntil - now) <= 0) s_signalLightUntil = 0;
+        if (state == AppState::SIGNAL && s_signalLightUntil) lc.alert = true;   // a serious catch on the show
         if (state == AppState::DESK && uiDeskChime(now)) { lc.alert = true; lc.alertColor = Theme::GREEN; }
         if (state == AppState::DESK && uiDeskAlertUp(now)) { lc.alert = true; lc.alertColor = Theme::colorFor(uiDeskAlertDetection()->type); }
 #if SQUACH_MESH

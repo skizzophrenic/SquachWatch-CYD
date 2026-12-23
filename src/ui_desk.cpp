@@ -146,7 +146,10 @@ void uiDeskInit(TFT_eSPI& t) {
 
 bool uiDeskChime(uint32_t now) { return s_chimeAt && now - s_chimeAt < CHIME_MS; }
 
-void uiDeskAlert(const Detection& d, uint32_t now) { s_alert = d; s_alertAt = now; s_alertOn = true; }
+void uiDeskAlert(const Detection& d, uint32_t now) {
+    // A serious card keeps its time: an AirTag a second later does not take it.
+    if (uiDeskAlertUp(now) && MustHear::rank(s_alert) > MustHear::rank(d)) return;
+    s_alert = d; s_alertAt = now; s_alertOn = true; }
 bool uiDeskAlertUp(uint32_t now) { return s_alertOn && now - s_alertAt < CARD_MS; }
 const Detection* uiDeskAlertDetection() { return &s_alert; }
 bool uiDeskHitAlert(int x, int y, uint32_t now) {
