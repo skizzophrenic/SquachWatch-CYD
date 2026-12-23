@@ -1159,6 +1159,12 @@ static const ConfirmText CONFIRMS[] = {
     { SettingsRow::WD_UPLOAD, "UPLOAD TO WIGLE?",
       "Joins your saved WiFi and",
       "sends the wardrive log.", "UPLOAD" },
+#if defined(SENSE_CYD_APP)
+    // The same radio, the same warning. HUMAN SENSING borrows it until BACK.
+    { SettingsRow::SENSING, "HUMAN SENSING?",
+      "Detection is OFF while open.",
+      "No alerts until you press BACK.", "OPEN" },
+#endif
 #if SQW_SPECTRUM
     // The board stops being a detector for as long as this is open.
     { SettingsRow::SPECTRUM, "OPEN SPECTRUM?",
@@ -1189,6 +1195,9 @@ static void settingsConfirmRects(int screenW, int screenH,
     pw = screenW - 40;
     if (pw > (big ? 320 : 240)) pw = big ? 320 : 240;
     ph = big ? 168 : 128;
+    // A 135-wide panel: nearly the whole width, and room for each of the two
+    // sentences to take two lines.
+    if (screenW < 200) { pw = screenW - 10; ph = 150; }
     px = (screenW - pw) / 2;
     py = (screenH - ph) / 2;
     const int margin = 10, gap = 8, btnH = big ? 32 : 24;
@@ -1240,14 +1249,13 @@ static void drawSettingsConfirm(TFT_eSPI& t, int w, int h) {
     t.fillRoundRect(px, py, pw, ph, 6, Theme::BG);
     t.drawRoundRect(px, py, pw, ph, 6, Theme::RED);
 
-    if (Settings::serious()) {               // SERIOUS MODE: plain letters, as large as fit
+    int tw = Theme::bangersTextWidth(ct->title, Theme::BangersSize::MD);
+    if (Settings::serious() || tw > pw - 16) {   // SERIOUS MODE, or too narrow for the big ones: plain letters, as large as fit
         t.setTextFont(1); t.setTextSize(2);
         if (t.textWidth(ct->title) > pw - 16) t.setTextSize(1);
         t.setTextColor(Theme::RED, Theme::BG);
         t.setCursor(px + (pw - t.textWidth(ct->title)) / 2, py + 12); t.print(ct->title);
     } else {
-        int tw = Theme::bangersTextWidth(ct->title, Theme::BangersSize::MD);
-        if (tw > pw - 16) tw = pw - 16;
         Theme::drawBangersText(t, px + (pw - tw) / 2, py + 6, ct->title, Theme::RED, Theme::BangersSize::MD);
     }
 
@@ -1255,10 +1263,27 @@ static void drawSettingsConfirm(TFT_eSPI& t, int w, int h) {
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::WHITE, Theme::BG);
     const char* lines[2] = { ct->line1, ct->line2 };
+    int ly = py + 37;
     for (uint8_t i = 0; i < 2; i++) {
-        int lw = t.textWidth(lines[i]);
-        t.setCursor(px + (pw - lw) / 2, py + 37 + i * (t.fontHeight() + 3));
-        t.print(lines[i]);
+        // Whole where it fits; where it does not, broken at the last space
+        // that lets the first part fit.
+        char part[40];
+        strncpy(part, lines[i], sizeof(part) - 1); part[sizeof(part) - 1] = 0;
+        const char* rest = nullptr;
+        while (t.textWidth(part) > pw - 6) {
+            char* sp = strrchr(part, ' ');
+            if (!sp) break;
+            *sp = 0;
+            rest = lines[i] + (sp - part) + 1;
+        }
+        t.setCursor(px + (pw - t.textWidth(part)) / 2, ly);
+        t.print(part);
+        ly += t.fontHeight() + 3;
+        if (rest) {
+            t.setCursor(px + (pw - t.textWidth(rest)) / 2, ly);
+            t.print(rest);
+            ly += t.fontHeight() + 3;
+        }
     }
     Theme::bodyFontOff(t);
 

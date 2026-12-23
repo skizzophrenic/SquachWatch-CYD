@@ -12727,6 +12727,9 @@ void loop() {
 #if defined(ESP32) && !defined(TWATCH_S3)
                         else if (pending == SettingsRow::CHARGE_MODE) s_chargeWanted = true;
 #endif
+#if defined(SENSE_CYD_APP)
+                        else if (pending == SettingsRow::SENSING) enterSensing();
+#endif
 #if SQW_SPECTRUM
                         else if (pending == SettingsRow::SPECTRUM) {
                             PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
@@ -12925,11 +12928,7 @@ void loop() {
                         case SettingsRow::DETECTION_FILTER: enterDetFilter(); break;
                         case SettingsRow::POWER_SAVER: enterPower(); break;
 #if defined(SENSE_CYD_APP)
-                        case SettingsRow::SENSING:
-                            // Opens HUMAN SENSING; the detector pauses while it is up.
-                            Theme::showToast("HUMAN SENSING", "Detector paused while this is open", Theme::CYAN);
-                            enterSensing();
-                            break;
+                        case SettingsRow::SENSING: uiSettingsSetConfirm(row); break;    // says detection stops, first
 #endif
 #if SQW_SPECTRUM
                         case SettingsRow::SPECTRUM: uiSettingsSetConfirm(row); break;   // says detection stops, first

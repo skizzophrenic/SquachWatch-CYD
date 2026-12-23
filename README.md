@@ -552,6 +552,7 @@ NETWORKS** first), pings the router fifty times a second, and watches how
 the radio signal between them changes. A person moving through that path
 changes it a lot; an empty room barely at all. It takes about 15 seconds
 to learn the empty room, so keep still while it says PLEASE STAND BY.
+Detection is off while it is open, and it says so before it opens.
 
 The screen shows **SPECTRUM** (how fast the signal is changing, the newest
 on top and the last 11 seconds sliding down), the **NOW / FLOOR / PEAK /
