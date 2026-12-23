@@ -62,8 +62,10 @@ void tick(uint32_t now);
 void setMode(Mode m);
 Mode mode();
 // The watch's LORA row (Settings::loraListen()): 0 off, 1 Meshtastic's main
-// preset, 2 MeshCore's, 3 both in turn. Found by network in the band plan's
-// table, so it means the same thing in EU 868 and US 915. 4 is LoRaWAN: the
+// preset, 2 MeshCore's, 3 both. On one radio, both is in turn. With
+// -DLORA_DUAL_LR2021, both is continuous: radio A stays on Meshtastic and
+// radio B stays on MeshCore. Found by network in the band plan's table, so
+// it means the same thing in EU 868 and US 915. 4 is LoRaWAN: the
 // radio parked on the RX2 downlink profile, where every gateway in range
 // answers every one of its devices -- the most operators for one channel,
 // and what the LORAWAN detection (lora_opalert.h) is fed from. The meshes

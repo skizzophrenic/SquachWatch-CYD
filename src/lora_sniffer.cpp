@@ -1,7 +1,10 @@
 // SquachWatch-CYD — the LoRa sniffer. See include/lora_sniffer.h.
 //
 // One radio, so one profile at a time, and the whole design is about which
-// one to be on next. FOCUS parks on one profile and hears everything there.
+// one to be on next. -DLORA_DUAL_LR2021 is the exception for the both-listen
+// path: radio A stays on the Meshtastic profile and radio B stays on the
+// MeshCore profile, and nothing hops between them.
+// FOCUS parks on one profile and hears everything there.
 // SURVEY walks the enabled profiles with a channel-activity check on each:
 // a CAD is blind to the sync word and takes a few symbols, so a round over a
 // dozen profiles fits inside a LongFast preamble; on a hit the chip drops
@@ -14,7 +17,13 @@
 #include "lora_sniffer.h"
 #include "scan_num.h"
 #include "lora_radio.h"
+#if defined(LORA_DUAL_LR2021)
+#include "lora_dual.h"
+#endif
 #include "lora_profiles.h"
+#if defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC)
+#include "lora_lr2021_profiles.h"
+#endif
 #include "lora_classify.h"
 #include "lora_meshcore.h"
 #include "lora_nodes.h"
@@ -86,6 +95,25 @@ volatile bool     s_noLinger = false;
 // Meshtastic). 0xFF = not in use; the plain two-preset survey runs instead.
 volatile uint8_t  s_home = 0xFF;
 volatile uint8_t  s_peek = 0xFF;
+#if defined(LORA_DUAL_LR2021)
+// BOTH on two LR2021s: radio A locked to the Meshtastic row, radio B to the
+// MeshCore row. 0xFF leaves that radio idle. Written from loop(), read from
+// the radio task; the rx flags are the task's alone.
+volatile bool    s_dualLock = false;
+volatile uint8_t s_lockA = 0xFF;
+volatile uint8_t s_lockB = 0xFF;
+bool             s_rxA = false;
+bool             s_rxB = false;
+uint8_t          s_armedA = 0xFF;
+uint8_t          s_armedB = 0xFF;
+static_assert((int)LoraDual::Radio::A == (int)LoraRadio::Id::A, "radio A is slot 0");
+static_assert((int)LoraDual::Radio::B == (int)LoraRadio::Id::B, "radio B is slot 1");
+#endif
+static void leaveDualLock() {
+#if defined(LORA_DUAL_LR2021)
+    s_dualLock = false;
+#endif
+}
 // Set by the task once it has seen OFF and put the radio in standby, so the
 // bench transmitter knows nothing else will touch the chip mid-frame.
 volatile bool     s_parked = false;
@@ -227,6 +255,61 @@ bool handleIrq(uint8_t profileIdx) {
     if (clear) LoraRadio::clearIrq(clear);
     return false;
 }
+
+#if defined(LORA_DUAL_LR2021)
+void noiseSample();
+// The same bookkeeping as handleIrq, on whichever LR2021 raised the line.
+// The profile index is the row that radio is locked to, which is how a
+// frame is routed: radio A stamps the Meshtastic row, radio B the MeshCore
+// row, and classify() sees the network the modem was actually tuned to.
+bool handleIrqId(uint8_t profileIdx, LoraRadio::Id id) {
+    const uint16_t f = LoraRadio::irq(id);
+    if (!f) return false;
+    if (f & LoraRadio::IRQ_RX_DONE) {
+        Packet pk;
+        memset(&pk, 0, sizeof pk);
+        pk.profile = profileIdx;
+        if (LoraRadio::readPacket(id, pk)) push(pk);
+        return true;
+    }
+    uint16_t clear = 0;
+    if (f & LoraRadio::IRQ_PREAMBLE)  { s_stats.preambles++;    clear |= LoraRadio::IRQ_PREAMBLE; }
+    if (f & LoraRadio::IRQ_HDR_ERR)   { s_stats.headerErrors++; clear |= LoraRadio::IRQ_HDR_ERR; }
+    if (f & LoraRadio::IRQ_HDR_VALID) { clear |= LoraRadio::IRQ_HDR_VALID; }
+    if (f & LoraRadio::IRQ_TIMEOUT)   { clear |= LoraRadio::IRQ_TIMEOUT; }
+    if (clear) LoraRadio::clearIrq(id, clear);
+    return false;
+}
+
+static void armLocked(LoraRadio::Id id, uint8_t idx, bool& rx, uint8_t& armed) {
+    if (idx != armed) {
+        if (rx) LoraRadio::standby(id);
+        rx = false;
+        armed = idx;
+    }
+    if (idx == 0xFF || rx || !LoraRadio::ready(id)) return;
+    LoraRadio::waitIrq(id, 0);
+    rx = LoraRadio::apply(id, profile(idx)) && LoraRadio::startReceive(id);
+}
+
+// Continuous reception, one profile per radio. No CAD and no retune between
+// the two networks: that is the whole point of the second LR2021.
+void dualLocked(uint8_t& onIdx, bool& listening, uint32_t& lastNoise) {
+    const uint8_t a = s_lockA, b = s_lockB;
+    armLocked(LoraRadio::Id::A, a, s_rxA, s_armedA);
+    armLocked(LoraRadio::Id::B, b, s_rxB, s_armedB);
+    listening = s_rxA || s_rxB;
+    if (a != 0xFF) { onIdx = a; s_current = a; }
+    else if (b != 0xFF) { onIdx = b; s_current = b; }
+    if (!listening) { vTaskDelay(pdMS_TO_TICKS(100)); return; }
+    s_listenStart = millis();
+    if (s_rxA && a != 0xFF && LoraRadio::waitIrq(LoraRadio::Id::A, s_rxB ? 200 : 400))
+        handleIrqId(a, LoraRadio::Id::A);
+    if (s_rxB && b != 0xFF && LoraRadio::waitIrq(LoraRadio::Id::B, s_rxA ? 0 : 400))
+        handleIrqId(b, LoraRadio::Id::B);
+    if (s_rxA && millis() - lastNoise > 1000) { lastNoise = millis(); noiseSample(); }
+}
+#endif
 
 uint8_t nextSurveyProfile(uint8_t from) {
     const uint8_t n = profileCount();
@@ -376,11 +459,29 @@ void task(void*) {
         if (want != Mode::OFF) s_parked = false;
         if (want == Mode::OFF) {
             if (listening) { LoraRadio::standby(); listening = false; }
+#if defined(LORA_DUAL_LR2021)
+            if (s_rxB) LoraRadio::standby(LoraRadio::Id::B);
+            s_rxA = s_rxB = false;
+            s_armedA = s_armedB = 0xFF;
+#endif
             onMode = Mode::OFF;
             s_parked = true;
             vTaskDelay(pdMS_TO_TICKS(200));
             continue;
         }
+
+#if defined(LORA_DUAL_LR2021)
+        if (!s_dualLock && s_rxB) {
+            LoraRadio::standby(LoraRadio::Id::B);
+            s_rxB = false;
+            s_armedB = 0xFF;
+        }
+        if (s_dualLock && want == Mode::SURVEY) {
+            onMode = Mode::SURVEY;
+            dualLocked(onIdx, listening, lastNoise);
+            continue;
+        }
+#endif
 
         if (want == Mode::SWEEP) {
             // One pass over the band: tune, let the front end settle, read
@@ -437,6 +538,39 @@ void task(void*) {
         // The hop in one turn on the bus: see LoraRadio::busHold().
         LoraRadio::busHold();
         const bool tuned = LoraRadio::apply(p);
+        // FLRC has no CAD. One short receive is the activity check: a burst
+        // is a millisecond or two, so thirty milliseconds either catches it
+        // or it was not on this dwell. LoRa, including 2.4 GHz LoRa, stays
+        // on the CAD below.
+        if (tuned && LoraRadio::detectByRx()) {
+            const bool rx = LoraRadio::startReceiveFor(30);
+            LoraRadio::busRelease();
+            s_stats.cadRounds++;
+            if (!rx) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+            listening = true;
+            s_listenStart = millis();
+            if (!LoraRadio::waitIrq(40)) { LoraRadio::standby(); listening = false; continue; }
+            LoraRadio::busHold();
+            const uint16_t hf = LoraRadio::irq();
+            if (!(hf & LoraRadio::IRQ_RX_DONE)) {
+                LoraRadio::clearIrq(hf);
+                LoraRadio::busRelease();
+                listening = false;
+                continue;
+            }
+            s_stats.cadHits++;
+            LoraRadio::busRelease();
+            const bool got = handleIrq(idx);
+            if (!got || s_noLinger) { LoraRadio::standby(); listening = false; continue; }
+            LoraRadio::startReceiveFor(200);
+            const uint32_t l0 = millis();
+            while (millis() - l0 < 200 && s_mode == Mode::SURVEY) {
+                if (LoraRadio::waitIrq(50)) handleIrq(idx);
+            }
+            LoraRadio::standby();
+            listening = false;
+            continue;
+        }
         const bool cadOn = tuned && LoraRadio::startCad(cadSymbols(p), true, maxFrameMs(p), cadPeak(p));
         LoraRadio::busRelease();
         if (!tuned) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
@@ -1015,7 +1149,11 @@ bool begin() {
     }
     uint64_t mask = 0;
     for (uint8_t i = 0; i < profileCount() && i < 64; i++)
-        if (!(profile(i).flags & PF_433)) mask |= 1ull << i;
+        // 2.4 GHz and FLRC stay out of the default walk. A CAD round is sized
+        // to fit inside a LongFast preamble; those rows are a different band
+        // and, for FLRC, a timed listen instead of a CAD. LORA 24 adds them.
+        // LORA FOCUS parks on one without the walk.
+        if (!(profile(i).flags & PF_433) && !(profile(i).flags & PF_HF)) mask |= 1ull << i;
     s_survey = mask;
     s_focus = Settings::loraFocus() < profileCount() ? Settings::loraFocus() : defaultProfile();
     s_mode = (Mode)Settings::loraMode();
@@ -1067,6 +1205,14 @@ void statusLine(char* out, size_t cap) {
         snprintf(out, cap, "no module (%s)", s_up.chipFound ? "modem failed" : s_up.busyLow ? "busy fell, no chip" : "K1 not on WM?");
         return;
     }
+#if defined(LORA_DUAL_LR2021)
+    if (s_dualLock && (s_lockA != 0xFF || s_lockB != 0xFF)) {
+        const char* an = s_lockA != 0xFF ? profile(s_lockA).name : "-";
+        const char* bn = s_lockB != 0xFF ? profile(s_lockB).name : "-";
+        snprintf(out, cap, "%s  A %s  B %s  %lu pkts", s_up.version, an, bn, (unsigned long)s_total);
+        return;
+    }
+#endif
     char mhz[12];
     formatMHz(profile(s_current).freqHz, mhz, sizeof mhz);
     snprintf(out, cap, "%s tcxo %u.%u  %s %s %s  %lu pkts", s_up.version,
@@ -1254,9 +1400,26 @@ static bool transmitOn(const Profile& prof, const uint8_t* f, uint16_t n, int8_t
     s_parked = false;
     setMode(Mode::OFF);
     for (int k = 0; k < 400 && !s_parked; k++) vTaskDelay(pdMS_TO_TICKS(10));
+#if defined(LORA_DUAL_LR2021)
+    // MeshCore leaves on radio B, which is the modem locked to that profile.
+    // Anything else leaves on radio A. A send parks both receivers first
+    // (mode OFF, above); the lock is put back when the mode returns.
+    const bool onB = LoraDual::radioFor(prof.hint) == LoraDual::Radio::B && LoraRadio::ready(LoraRadio::Id::B);
+    bool ok;
+    if (onB) {
+        LoraRadio::apply(LoraRadio::Id::B, prof);
+        ok = LoraRadio::transmit(LoraRadio::Id::B, f, (uint8_t)n, dbm);
+        LoraRadio::standby(LoraRadio::Id::B);
+    } else {
+        LoraRadio::apply(prof);
+        ok = LoraRadio::transmit(f, (uint8_t)n, dbm);
+        LoraRadio::standby();
+    }
+#else
     LoraRadio::apply(prof);
     const bool ok = LoraRadio::transmit(f, (uint8_t)n, dbm);
     LoraRadio::standby();
+#endif
     setMode(was);
     return ok;
 }
@@ -1543,6 +1706,7 @@ void applyListen(uint8_t listen) {
     const bool haveMt = meshProfile(Proto::MESHTASTIC, mt);
     const bool haveMc = meshProfile(Proto::MESHCORE, mc);
     s_home = s_peek = 0xFF;
+    leaveDualLock();
     switch (listen) {
         case 0: s_noLinger = false; setMode(Mode::OFF); break;
         case 1: s_noLinger = false; if (haveMt) { s_focus = mt; setMode(Mode::FOCUS); } break;
@@ -1555,6 +1719,19 @@ void applyListen(uint8_t listen) {
             break;
         }
         default:
+#if defined(LORA_DUAL_LR2021)
+            // Two modems, so both-listen does not hop. Radio A keeps the
+            // Meshtastic row and radio B the MeshCore row, each in
+            // continuous reception. A missing row leaves that radio idle.
+            {
+                const LoraDual::Lock lock = LoraDual::plan(haveMt, mt, haveMc, mc);
+                s_lockA = lock.profileA;
+                s_lockB = lock.profileB;
+                s_survey = 0;
+                s_noLinger = true;
+                s_dualLock = lock.active;
+            }
+#else
             // Both: the survey over just these two. A CAD on each takes
             // tens of milliseconds, far inside either network's preamble.
             s_survey = (haveMt ? (1ull << mt) : 0) | (haveMc ? (1ull << mc) : 0);
@@ -1568,10 +1745,16 @@ void applyListen(uint8_t listen) {
                 s_home = mcShorter ? mc : mt;
             }
 #endif
+#endif
             setMode(Mode::SURVEY);
             break;
     }
-    Serial.printf("[lora] listening: %s\n", listen == 0 ? "off" : listen == 1 ? "Meshtastic" : listen == 2 ? "MeshCore" : listen == 4 ? "LoRaWAN downlinks" : "Meshtastic and MeshCore in turn");
+    Serial.printf("[lora] listening: %s\n", listen == 0 ? "off" : listen == 1 ? "Meshtastic" : listen == 2 ? "MeshCore" : listen == 4 ? "LoRaWAN downlinks" :
+#if defined(LORA_DUAL_LR2021)
+                  "Meshtastic on radio A, MeshCore on radio B");
+#else
+                  "Meshtastic and MeshCore in turn");
+#endif
     if (customOn() && listen != 0 && listen != 4) {
         const Profile& p = profile(haveMt ? mt : mc);
         char mhz[12], bw[8];
@@ -1606,7 +1789,7 @@ bool tap() { return s_tap; }
 Mode mode() { return s_mode; }
 void setFocus(uint8_t i) { if (i < profileCount()) s_focus = i; }
 uint8_t focus() { return s_focus; }
-void setSurveyMask(uint64_t m) { s_survey = m; s_home = s_peek = 0xFF; }
+void setSurveyMask(uint64_t m) { s_survey = m; s_home = s_peek = 0xFF; leaveDualLock(); }
 uint64_t surveyMask() { return s_survey; }
 uint8_t currentProfile() { return s_current; }
 
@@ -2714,11 +2897,55 @@ bool console(const char* line) {
                       (unsigned long)s_stats.airtimeMs, (int)s_stats.noiseDbm);
         return true;
     }
+#if defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC)
+    if (strcasecmp(a, "24") == 0 || strcasecmp(a, "HF") == 0) {
+        uint8_t n = 0;
+        for (uint8_t i = 0; i < profileCount() && i < 64; i++) {
+            if (profile(i).flags & PF_HF) { s_survey |= 1ull << i; n++; }
+        }
+        Serial.printf("[lora] survey includes %u 2.4 GHz / FLRC profiles (LORA FOCUS <n> parks on one)\n", (unsigned)n);
+        return true;
+    }
+#endif
+#if defined(LORA_LR2021_FLRC)
+    if (strncasecmp(a, "ELRS", 4) == 0 && (a[4] == '\0' || a[4] == ' ')) {
+        const char* v = a + 4;
+        while (*v == ' ') v++;
+        if (!*v) {
+            Serial.printf("[lora] ELRS sync %08lx%s\n", (unsigned long)Lr2021Hf::elrsSyncNow(),
+                          Lr2021Hf::elrsUidSet() ? " from UID" : " (RadioLib default, no UID)");
+            return true;
+        }
+        if (strcasecmp(v, "OFF") == 0) {
+            Lr2021Hf::clearElrsUid();
+            Serial.println("[lora] ELRS UID cleared; refocus the FLRC row to program the default sync");
+            return true;
+        }
+        if (!Lr2021Hf::setElrsUidHex(v)) {
+            Serial.println("[lora] LORA ELRS <12 hex digits> | OFF");
+            return true;
+        }
+        Serial.printf("[lora] ELRS sync %08lx; refocus the FLRC row so the radio takes it\n",
+                      (unsigned long)Lr2021Hf::elrsSyncNow());
+        return true;
+    }
+#endif
     if (strcasecmp(a, "LIST") == 0) {
         for (uint8_t i = 0; i < profileCount(); i++) {
             const Profile& p = profile(i);
             char mhz[12], bw[8];
             formatMHz(p.freqHz, mhz, sizeof mhz); formatBw(p.bwKhz10, bw, sizeof bw);
+#if defined(LORA_LR2021_FLRC) || defined(LORA_LR2021_24GHZ)
+            Lr2021Hf::Plan hp;
+            if ((p.flags & PF_HF) && p.sf == 0 && Lr2021Hf::planFor(p, hp)) {
+                Serial.printf("[lora] %2u %c %-14s %s FLRC %u kb/s cr %u pre %ub sync %08lx%s  %u\n",
+                              (unsigned)i, (s_survey & (1ull << i)) ? '*' : ' ', p.name, mhz,
+                              (unsigned)hp.bitrateKbps, (unsigned)hp.flrcCr, (unsigned)hp.preamble,
+                              (unsigned long)hp.flrcSync, hp.syncFromUid ? " uid" : "",
+                              (unsigned)s_stats.byProfile[i < 64 ? i : 0]);
+                continue;
+            }
+#endif
             Serial.printf("[lora] %2u %c %-14s %s SF%-2u %s sync %02x pre %u%s%s  %u\n", (unsigned)i,
                           (s_survey & (1ull << i)) ? '*' : ' ', p.name, mhz, (unsigned)p.sf, bw,
                           (unsigned)p.sync, (unsigned)p.preamble,
@@ -2743,11 +2970,12 @@ bool console(const char* line) {
     }
     if (strncasecmp(a, "FOCUS", 5) == 0) {
         const int n = atoi(a + 5);
-        if (n >= 0 && n < profileCount()) { setFocus((uint8_t)n); setMode(Mode::FOCUS); Serial.printf("[lora] focus on %u %s\n", n, profile((uint8_t)n).name); }
+        if (n >= 0 && n < profileCount()) { leaveDualLock(); setFocus((uint8_t)n); setMode(Mode::FOCUS); Serial.printf("[lora] focus on %u %s\n", n, profile((uint8_t)n).name); }
         else Serial.println("[lora] LORA FOCUS <n> -- see LORA LIST");
         return true;
     }
     if (strcasecmp(a, "SURVEY") == 0) {
+        leaveDualLock();
         setMode(Mode::SURVEY);
         Serial.println("[lora] survey: the radio walks the enabled profiles");
         // Two unrelated things share the word. Said here rather than left for
@@ -2758,17 +2986,17 @@ bool console(const char* line) {
     }
     if (strncasecmp(a, "SURVEY", 6) == 0 && (a[6] == ' ' || a[6] == '\t')) return surveyConsole(a + 6);
     if (strncasecmp(a, "MSGS", 4) == 0 && (a[4] == '\0' || a[4] == ' ')) return msgsConsole(a + 4);
-    if (strcasecmp(a, "SWEEPING") == 0 || strcasecmp(a, "SPECTRUM") == 0) { setMode(Mode::SWEEP); Serial.println("[lora] sweeping 863-870 MHz; the STATS view draws it"); return true; }
+    if (strcasecmp(a, "SWEEPING") == 0 || strcasecmp(a, "SPECTRUM") == 0) { leaveDualLock(); setMode(Mode::SWEEP); Serial.println("[lora] sweeping 863-870 MHz; the STATS view draws it"); return true; }
     if (strcasecmp(a, "TAP") == 0) { s_tap = !s_tap; Serial.printf("[lora] LoRaTap lines %s\n", s_tap ? "on: tools/loratap2pcap.py turns the log into a pcap" : "off"); return true; }
-    if (strcasecmp(a, "OFF") == 0)    { setMode(Mode::OFF); Serial.println("[lora] off"); return true; }
+    if (strcasecmp(a, "OFF") == 0)    { leaveDualLock(); setMode(Mode::OFF); Serial.println("[lora] off"); return true; }
     if (strcasecmp(a, "HEX") == 0)    { s_dumpHex = !s_dumpHex; Serial.printf("[lora] hex dumps %s\n", s_dumpHex ? "on" : "off"); return true; }
     if (strcasecmp(a, "ALL") == 0) {
         uint64_t m = 0;
         for (uint8_t i = 0; i < profileCount() && i < 64; i++) m |= 1ull << i;
-        s_survey = m; Serial.println("[lora] survey: every profile, 433 included"); return true;
+        s_survey = m; leaveDualLock(); Serial.println("[lora] survey: every profile, 433 included"); return true;
     }
     if (strncasecmp(a, "MASK", 4) == 0) {
-        s_survey = strtoull(a + 4, nullptr, 16); Serial.printf("[lora] survey mask %016llx\n", (unsigned long long)s_survey); return true;
+        s_survey = strtoull(a + 4, nullptr, 16); leaveDualLock(); Serial.printf("[lora] survey mask %016llx\n", (unsigned long long)s_survey); return true;
     }
 #if LORA_BENCH_TX
     if (strncasecmp(a, "TX MC", 5) == 0) {

@@ -14,6 +14,9 @@
 #include "lora_lorawan.h"
 #include "lora_aprs.h"
 #include "lora_fanet.h"
+#if defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC)
+#include "lora_lr2021_profiles.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -82,6 +85,21 @@ void classify(Packet& pk) {
     pk.flags &= (uint8_t)~(PK_DECODED | PK_PLAINTEXT);
     if (pk.flags & PK_CRC_ERR) return;    // a broken frame names nobody
 
+#if defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC)
+    // A 2.4 GHz or FLRC frame must not fall through into the sub-GHz guesses.
+    // An 8-byte ELRS burst is short enough to look like a MeshCore header, and
+    // it is not one. Meshtastic at 2.4 GHz is the same header as on 869 MHz,
+    // so that one decoder still runs. Everything else stays UNKNOWN and the
+    // summary names the burst.
+    if (pk.pflags & PF_HF) {
+        if (pk.sf >= 5 && pk.sync == 0x2B && looksMeshtastic(pk)) {
+            pk.proto = Proto::MESHTASTIC;
+            pk.flags |= PK_DECODED;
+        }
+        return;
+    }
+#endif
+
     switch (pk.sync) {
         case 0x34:
             if (looksLoRaWAN(pk)) pk.proto = Proto::LORAWAN;
@@ -117,6 +135,9 @@ void summary(const Packet& pk, char* out, size_t cap) {
             default: break;
         }
     }
+#if defined(LORA_LR2021_24GHZ) || defined(LORA_LR2021_FLRC)
+    if ((pk.pflags & PF_HF) && Lr2021Hf::burstSummary(pk, out, cap)) return;
+#endif
     char hex[3 * 12 + 1];
     size_t o = 0;
     const uint8_t n = pk.len < 12 ? pk.len : 12;

@@ -37,6 +37,7 @@ enum ProfileFlags : uint8_t {
     PF_FSK      = 0x10,   // not LoRa at all: GFSK (OGN, wM-Bus). Reserved for the FSK phase
     PF_HAM      = 0x20,   // an amateur allocation: plaintext by law, and only a licence transmits
     PF_433      = 0x40,   // below the module's band: hears strong signals only
+    PF_HF       = 0x80,   // 2.4 GHz LoRa or FLRC on an LR2021; not an SX1262/SX1276 row
 };
 
 struct Profile {
@@ -60,6 +61,7 @@ enum ProfileGroup : uint8_t {
     PG_HAM_433,       // APRS, MeshCom, the 433 mesh presets
     PG_OTHER,
     PG_MESH_US,       // Meshtastic and MeshCore, 902-928 MHz
+    PG_24GHZ,         // 2.4 GHz LoRa and FLRC (LR2021 only; absent unless the flags are on)
     PG_COUNT
 };
 const char* profileGroupName(uint8_t g);

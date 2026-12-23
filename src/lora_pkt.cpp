@@ -36,6 +36,7 @@ const char* profileGroupName(uint8_t g) {
         case PG_LORAWAN: return "LORAWAN";
         case PG_AIR:     return "AIR";
         case PG_HAM_433: return "433 / HAM";
+        case PG_24GHZ:   return "2.4 GHZ";
         default:         return "OTHER";
     }
 }
