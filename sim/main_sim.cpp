@@ -808,6 +808,8 @@ int main(int argc, char** argv) {
     // same clock, which is what they are on the device.
     SimClock::virtualTime = true;
     SimClock::nowMs       = now;
+    // SQUACHSIM_EPOCH on the home screen: what he says at a given hour.
+    if (screen == "clear") if (const char* ep = getenv("SQUACHSIM_EPOCH")) Clock::setEpoch((uint32_t)strtoul(ep, nullptr, 10));
 
     // The LORA page's compose line, typed: one key every two frames from the
     // capture (SQUACHSIM_LORATYPE), then Enter.
@@ -1112,7 +1114,7 @@ int main(int argc, char** argv) {
         // Three sightings in the black box, so the list shows the rows held
         // in RAM and then carries on into the ones kept in flash.
         BlackBox::begin();
-        for (uint8_t i = 0; i < 3; i++) {
+        for (uint8_t i = 0; i < 3 && !noSeed; i++) {   // --noseed: an empty log
             Detection old{};
             for (int b2 = 0; b2 < 6; b2++) old.mac[b2] = (uint8_t)(0xA0 + i * 8 + b2);
             old.type = (DetectionType)(1 + i * 5);

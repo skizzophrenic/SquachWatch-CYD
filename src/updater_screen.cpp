@@ -10,6 +10,9 @@
 #if defined(SQW_UPDATER) || defined(BOOT_SIGNAL)
 
 #include "updater_screen.h"
+#if defined(BOOT_SIGNAL)
+#include "boot_lines.h"
+#endif
 #include <Arduino.h>
 #include <math.h>
 #include <esp_heap_caps.h>
@@ -879,11 +882,6 @@ const Scene SHORT[] = {
 };
 
 // the boot lines (ui_boot.cpp's own), said with his stutter
-const char* const BOOT_LINES[] = {
-    "Surveillance state? Not on my watch.", "Smile! I'm watching the watchers.", "No cameras were harmed. Yet.",
-    "Privacy is dead. I'm the eulogy.", "Big Brother's ugly cousin, actually.", "I collect MAC addresses, not friends.",
-    "They see everything. I see them too.", "Somewhere, a camera just got nervous.", "Not paranoid. Just well-informed.",
-    "Trust no lens.", "Detecting nonsense since day one." };
 const char* const SIGNOFF[] = { "S-s-stay paranoid.", "W-w-we're watching back.", "Eyes open. M-m-mine are.", "Back to the show." };
 const char* const QUIPS[] = { "C-c-close enough for you?", "I see you s-s-seeing me.", "Personal space is a m-m-myth.",
                               "Boop. Y-y-you've been scanned.", "Adjust your t-t-tinfoil.", "Smile. You're on S-s-SquachWatch." };
@@ -1259,7 +1257,7 @@ bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* 
     s_recTotal = s_recHome = 0;
     for (int i = 0; i < s_recN; i++) { s_recTotal += s_rec[i].ms; if (s_rec[i].k == SK::HOME) s_recHome += s_rec[i].ms; }
     const uint32_t r = esp_random();
-    stutter(BOOT_LINES[r % (sizeof BOOT_LINES / sizeof BOOT_LINES[0])], s_bootLine, sizeof s_bootLine);
+    stutter(BOOT_LINES[pickBootLine(r & 0xFF)], s_bootLine, sizeof s_bootLine);
     s_signoff = SIGNOFF[(r >> 8) % (sizeof SIGNOFF / sizeof SIGNOFF[0])];
     s_quip = QUIPS[(r >> 16) % (sizeof QUIPS / sizeof QUIPS[0])];
     // "v1.54.0", without the build's git suffix

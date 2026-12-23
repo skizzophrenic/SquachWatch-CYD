@@ -1,5 +1,6 @@
 // SquachWatch-CYD — boot splash implementation
 #include "ui_boot.h"
+#include "boot_lines.h"
 #include "theme.h"
 #include "squachy.h"
 #include "settings.h"
@@ -12,23 +13,6 @@
 #define FIRMWARE_VERSION "unknown"
 #endif
 
-// A dozen one-liners for Squachy's boot-splash speech bubble — one is
-// picked at random each boot (see uiBootInit) so the splash doesn't
-// say the exact same thing every single time.
-static const char* BOOT_LINES[] = {
-    "Surveillance state? Not on my watch.",
-    "Smile! I'm watching the watchers.",
-    "No cameras were harmed. Yet.",
-    "Privacy is dead. I'm the eulogy.",
-    "Big Brother's ugly cousin, actually.",
-    "I collect MAC addresses, not friends.",
-    "They see everything. I see them too.",
-    "Somewhere, a camera just got nervous.",
-    "Not paranoid. Just well-informed.",
-    "Trust no lens.",
-    "Detecting nonsense since day one.",
-};
-static const uint8_t BOOT_LINE_COUNT = sizeof(BOOT_LINES) / sizeof(BOOT_LINES[0]);
 static uint8_t s_bootLineIdx = 0;
 
 // When this splash started, and how far through its scripted glitch
@@ -46,7 +30,7 @@ void uiBootInit(TFT_eSPI& t) {
     // remnants when t is a sprite. fillRect() with the (virtual,
     // correctly-overridden) width()/height() clears the whole thing.
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
-    s_bootLineIdx = (uint8_t)random(0, BOOT_LINE_COUNT);
+    s_bootLineIdx = pickBootLine((uint32_t)random(0, 0x7FFFFFFF));
     s_bootAt      = 0;
     s_glitchStage = 0;
 }

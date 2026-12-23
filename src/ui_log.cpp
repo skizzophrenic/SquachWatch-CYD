@@ -244,7 +244,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         // Make the empty state impossible to mistake for a broken screen.
         float pulse = 0.55f + 0.45f * sinf((float)(now % 2000) / 2000.0f * 6.2831853f);
         uint16_t col = Theme::blend(Theme::GREEN, Theme::CYAN, (uint16_t)(pulse * 200.0f));
-        t.setTextSize(3);
+        t.setTextSize(w >= 170 ? 3 : 2);
         t.setTextColor(col, Theme::BG);
         const char* msg = "LOG EMPTY";
         int mw = t.textWidth(msg);
@@ -253,10 +253,22 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
 
         t.setTextSize(1);
         t.setTextColor(Theme::CYAN, Theme::BG);
-        const char* sub = "no detections yet";
-        int sw = t.textWidth(sub);
-        t.setCursor((w - sw) / 2, bodyTop + bodyH / 3 + 35);
-        t.print(sub);
+        // The plain truth first, then the narrator gets bored of it.
+        static const char* const WHY[][2] = {
+            { "no detections yet", "" },
+            { "Nothing here.", "He checked twice." },
+            { "Zero crimes.", "That we know of." },
+            { "He blamed the log.", "The log was fine." },
+        };
+        static uint32_t since = 0, last = 0;
+        if (!last || now - last > 1000) since = now;   // just opened
+        last = now;
+        const uint8_t say = Settings::boringMode() ? 0 : (now - since) / 6000 % 4;
+        for (uint8_t i = 0; i < 2; i++) {
+            const char* sub = WHY[say][i];
+            t.setCursor((w - t.textWidth(sub)) / 2, bodyTop + bodyH / 3 + 35 + i * 12);
+            t.print(sub);
+        }
 
         Theme::drawButtonBar(t, ButtonId::LOG, Theme::ButtonBarMode::LOG);
         return;

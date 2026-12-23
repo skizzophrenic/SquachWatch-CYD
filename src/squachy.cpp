@@ -2788,6 +2788,12 @@ static const char* const LATE_LINES[] = {       // eleven to five
     "Just us and the routers now.",
     "If you're up at this hour, so am I. Fair.",
 };
+static const char* const THREE_AM_LINES[] = {   // three o'clock, once a night
+    "It's 3 AM. Why are we both awake?",
+    "3 AM. I don't sleep. What's your excuse?",
+    "3 AM. One of us has work. Not me.",
+    "It's 3 AM. We should talk about us.",
+};
 static const char* const MONDAY_LINES[] = {
     "Monday. The cameras don't care, but I feel it.",
     "Monday. Everybody's phone is back at work, and so is everybody's tracker.",
@@ -2801,6 +2807,14 @@ static const char* const WEEKEND_LINES[] = {
     "Saturday scanning. A cryptid's day off is a day scanning something else.",
     "Weekend. Nothing to catch but the lawnmower's Bluetooth.",
 };
+
+// Three in the morning, and he hasn't brought it up yet.
+static bool threeAmDue() {
+    static uint32_t said = 0;
+    if (!Clock::trusted() || Clock::hour() != 3 || said == Clock::localDay()) return false;
+    said = Clock::localDay();
+    return true;
+}
 
 static const char* pickTimeLine() {
     const uint8_t wd = Clock::weekday();
@@ -3433,6 +3447,9 @@ static const char* const HUNT_COLDER_LINES[] = {
     "Nope. Wrong direction, champ.",
     "You're walking away from it.",
     "Turn around, I believe in you.",
+    "NARRATOR: It was behind them.",
+    "NARRATOR: It was not that way.",
+    "NARRATOR: They kept walking.",
 };
 static const char* const HUNT_HOT_LINES[] = {
     "You're basically standing on it.",
@@ -4251,7 +4268,7 @@ void huntReaction(HuntMoment moment) {
             s_reactType = DetectionType::AIRTAG;
             mood = Mood::SHOCKED;
             moodUntil = now + tempo(900);
-            if (now >= s_huntHintUntil) say(pick(HUNT_COLDER_LINES, 4), 2200);
+            if (now >= s_huntHintUntil) say(pick(HUNT_COLDER_LINES, 7), 2200);
             break;
         case HuntMoment::HOT:
             // BOUNCE, not SHOCKED -- matches the same "found something
@@ -8706,7 +8723,9 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // generic filler regardless. Falls through to the original
             // bored/encourage/idle mix the rest of the time.
             bool haveHistory = s_cachedLifetimeTotal > 0;
-            if (s_activityHeat >= 50.0f && random(0, 2) == 0) {
+            if (threeAmDue()) {
+                say(pick(THREE_AM_LINES, 4), MIN_BUBBLE_MS);
+            } else if (s_activityHeat >= 50.0f && random(0, 2) == 0) {
                 say(pick(ALERT_MOOD_LINES, 4), MIN_BUBBLE_MS);
             } else if (s_activityHeat < 15.0f && longIdle && random(0, 2) == 0) {
                 say(pick(RELAXED_MOOD_LINES, 4), MIN_BUBBLE_MS);
