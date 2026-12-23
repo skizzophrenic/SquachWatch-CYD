@@ -129,6 +129,8 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_zone.cpp \
             $(SRC)/ui_diary.cpp \
             $(SRC)/ui_hunt.cpp \
+            $(SRC)/ui_spectrum.cpp \
+            $(SRC)/spectrum_model.cpp $(SRC)/spectrum_sigs.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \

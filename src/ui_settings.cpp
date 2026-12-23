@@ -141,6 +141,9 @@ static const SettingsRow ALL_ROWS[] = {
     // (the detector paused while HUMAN SENSING is up).
     SettingsRow::SENSING,
 #endif
+#if SQW_SPECTRUM
+    SettingsRow::SPECTRUM,
+#endif
 #if defined(CARDPUTER_ADV)
     SettingsRow::EXT_SCREEN,
 #endif
@@ -498,6 +501,9 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::IGNORED_DEVICES:
 #if defined(SENSE_CYD_APP)
         case SettingsRow::SENSING:
+#endif
+#if SQW_SPECTRUM
+        case SettingsRow::SPECTRUM:
 #endif
             return RowGroupId::BEHAVIOR;
         case SettingsRow::SQUACHY_NAME:
@@ -2055,6 +2061,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
 #if defined(SENSE_CYD_APP)
         case SettingsRow::SENSING:
             label = "HUMAN SENSING"; value = ">";   // opens the screen
+            break;
+#endif
+#if SQW_SPECTRUM
+        case SettingsRow::SPECTRUM:
+            label = "SPECTRUM"; value = ">";        // restarts into it
             break;
 #endif
         case SettingsRow::CHARGE_MODE:

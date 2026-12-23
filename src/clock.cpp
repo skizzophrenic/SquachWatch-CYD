@@ -1,4 +1,5 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
+#include "sdr_radio.h"
 #include "clock.h"
 #include "scan_num.h"
 #ifndef SQW_ENV
@@ -700,6 +701,9 @@ void pollSerial() {
         if (strcasecmp(line, "SENSE WAKE") == 0)  { g_senseConsole = 7; continue; }
         if (strcasecmp(line, "WIFI ADD") == 0)    { g_senseConsole = 8; continue; }   // the add-a-network screen (its scan), for the bench
         if (strncasecmp(line, "SENSE ", 6) == 0) { ::senseCydCommand(line + 6); continue; }
+#endif
+#if SQW_SPECTRUM
+        if (strcasecmp(line, "SPECTRUM") == 0) { ::consoleSpectrum(); continue; }   // restarts into it; B there comes back
 #endif
         // Art packs onto the card, from the flasher page (include/art_packs.h).
         // PUT takes over the port until the file is in, so it runs here and

@@ -193,6 +193,16 @@ static void cydGpsTick(uint32_t now);
 #include "ui_cryptid_guide.h"
 #include "regulars.h"
 #include "places.h"
+#include "sdr_radio.h"
+#if SQW_SPECTRUM
+#include "spectrum_engine.h"
+#if defined(CONFIG_IDF_TARGET_ESP32)
+#include <esp_bt.h>
+#endif
+#include "spectrum_model.h"
+#include "spectrum_sigs.h"
+#include "ui_spectrum.h"
+#endif
 #include "notices.h"
 #include "theme.h"            // the crash card on the splash
 #include "clock.h"
@@ -273,6 +283,36 @@ static void takeHealCount() {
     g_healWord = 0;
     s_healCount = ((esp_reset_reason() == ESP_RST_DEEPSLEEP || esp_reset_reason() == ESP_RST_SW) && (v & 0xFFFF0000u) == HEAL_MAGIC) ? (uint8_t)(v & 0xFF) : 0;
 }
+#endif
+#if SQW_SPECTRUM
+// SPECTRUM is a boot of its own: the capture needs 64 KB at one fixed address
+// and the radio to itself, which a running board has neither of. The row
+// restarts into it, BACK restarts out. Same RTC-memory shape as the flags
+// above, and used once, so a crash in there comes back as SquachWatch.
+static const uint32_t SPECBOOT_MAGIC = 0x5BEC7201u;
+RTC_NOINIT_ATTR static uint32_t g_specBoot;
+static bool s_specBoot = false;
+static void takeSpecBoot() {
+    const uint32_t v = g_specBoot;
+    g_specBoot = 0;
+    if (esp_reset_reason() != ESP_RST_SW || v != SPECBOOT_MAGIC) return;
+    s_specBoot = SdrRadio::claimBank();
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    // Bluetooth never runs in this boot: its reserved 60 KB joins the heap.
+    if (s_specBoot) esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
+#endif
+}
+[[noreturn]] static void spectrumRestart(bool into) {
+    g_specBoot = into ? SPECBOOT_MAGIC : 0;
+    Serial.printf("[spectrum] restarting %s\n", into ? "into it" : "back to SquachWatch");
+    Serial.flush();
+    delay(150);
+    esp_restart();
+    for (;;) {}
+}
+#endif
+#if SQW_SPECTRUM
+void consoleSpectrum() { spectrumRestart(true); }
 #endif
 static WipeBoot takeWipeBoot() {
     const uint32_t v = g_wipeBoot;
@@ -7274,6 +7314,124 @@ static void tab5RadioUpdatePrompt(bool forSensing = false) {
 }
 #endif
 
+#if SQW_SPECTRUM
+// SPECTRUM's picture, a strip of rows at a time, straight to the glass.
+#if defined(FREENOVE_S3_35)
+static uint16_t* s_specDma = nullptr;
+static void spectrumStrip(int y, int w, int n, uint16_t* px) {
+    const size_t all = (size_t)w * n;
+    if (!s_specDma || all > 480 * 22) return;
+    // The panel is always addressed upright: turned here, as FramePush does.
+    const uint8_t rot = tft.getRotation() & 3;
+    int32_t x0, y0, pw, ph;
+    QspiTFT::toPanel(rot, 0, y, w, n, x0, y0, pw, ph);
+    St77922::wait();
+    uint16_t* d = s_specDma;
+    if (rot == 0)      memcpy(d, px, all * 2);
+    else if (rot == 2) for (size_t i = 0; i < all; i++) d[i] = px[all - 1 - i];
+    else for (int r = 0; r < w; r++) {
+        const uint16_t* s = rot == 1 ? px + (size_t)(n - 1) * w + r : px + (w - 1 - r);
+        const int step = rot == 1 ? -w : w;
+        for (int c = 0; c < n; c++, s += step) *d++ = *s;
+    }
+    St77922::setWindow(x0, y0, x0 + pw - 1, y0 + ph - 1);
+    St77922::queuePixels(s_specDma, all, true);
+}
+#else
+static void spectrumStrip(int y, int w, int n, uint16_t* px) {
+    const bool sw = tft.getSwapBytes();
+    tft.setSwapBytes(false);                 // they come in wire order
+    tft.startWrite();
+    tft.setAddrWindow(0, y, w, n);
+    tft.pushPixels(px, (uint32_t)w * n);
+    tft.endWrite();
+    tft.setSwapBytes(sw);
+}
+#endif
+// The same strips down the console: SHOT, for a screen with no frame to read.
+static void spectrumShot(int y, int w, int n, uint16_t* px) {
+    static const char HX[] = "0123456789abcdef";
+    char b[65];
+    for (int j = 0; j < n; j++) {
+        Serial.printf("#R%d:", y + j);
+        for (int x = 0; x < w;) {
+            int k = 0;
+            for (; k < 64 && x < w; x++) { const uint16_t v = px[j * w + x]; b[k++] = HX[v >> 4 & 15]; b[k++] = HX[v & 15]; b[k++] = HX[v >> 12]; b[k++] = HX[v >> 8 & 15]; }
+            Serial.write((const uint8_t*)b, k);
+        }
+        Serial.println();
+    }
+}
+
+// The whole of a SPECTRUM boot: listen, draw, until BACK.
+[[noreturn]] static void spectrumRun() {
+    const int w = tft.width(), h = tft.height();
+    SpectrumModel::reset();
+    SpectrumSigs::reset();
+#if defined(FREENOVE_S3_35)
+    s_specDma = (uint16_t*)heap_caps_malloc(480 * 22 * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (!s_specDma) Serial.println("[spectrum] no memory for the panel's buffer");
+#endif
+    if (!uiSpectrumInit(&tft, w, h)) Serial.println("[spectrum] no memory for the picture");
+    const bool up = SpectrumEngine::begin();
+    Serial.printf("[spectrum] %s; heap %u/%u\n", up ? "listening" : SdrRadio::lastError(),
+                  (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+    if (!up) spectrumRestart(false);
+    // Read twice a pass, or a quick tap falls between two of them; and a
+    // finger is only gone after two empty looks, which a resistive panel's
+    // dropouts in the middle of a drag are not.
+    int tx = 0, ty = 0, gone = 2;
+    auto hands = [&]() {
+        const TouchPoint tp = pollTouch();
+        if (tp.valid) { tx = tp.x; ty = tp.y; gone = 0; } else if (gone < 2) gone++;
+        if (uiSpectrumTouch(gone < 2, tx, ty, millis())) spectrumRestart(false);
+    };
+    uint32_t shown = 0, said = millis();
+    for (;;) {
+        SpectrumEngine::sweep();
+        SpectrumSigs::endSweep(millis());
+        uiSpectrumPushRow(millis());
+        hands();
+        const uint32_t t0 = micros();
+        uiSpectrumDraw(spectrumStrip, millis());
+        const uint32_t t1 = micros();
+        shown++;
+        hands();
+        if (millis() - said >= 5000) {
+            char a[40], b[48];
+            SpectrumModel::headline(a, sizeof a, b, sizeof b);
+            Serial.printf("[spectrum] %.1f fps sweep %u us tune %u draw %u floor %.1f lost %u heap %u/%u | %s | %s |",
+                          shown * 1000.0f / (millis() - said), (unsigned)SpectrumEngine::sweepUs, (unsigned)SpectrumEngine::tuneUs,
+                          (unsigned)(t1 - t0), SpectrumEngine::floorDb, (unsigned)SpectrumEngine::lost,
+                          (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(), a, b);
+            for (int i = 0; i < SpectrumSigs::count(); i++) {
+                const auto& q = SpectrumSigs::at(i);
+                SpectrumSigs::name(q, b, sizeof b);
+                Serial.printf(" %s %u%%", b, q.sure);
+            }
+            Serial.println();
+            said = millis(); shown = 0;
+        }
+        while (Serial.available()) {
+            const int k = Serial.read();
+            if (k == 'B') spectrumRestart(false);      // BACK, from the console
+            if (k == 'S') {
+#if defined(SQW_S3)
+                Serial.setTxTimeoutMs(250);            // see consoleFrameShot()
+#endif
+                Serial.printf("#SHOT %d %d rgb565\n", w, h);
+                uiSpectrumDraw(spectrumShot, millis());
+                Serial.println("#SHOT END");
+#if defined(SQW_S3)
+                Serial.setTxTimeoutMs(0);
+#endif
+            } else uiSpectrumKey((char)k);
+        }
+        delay(1);
+    }
+}
+#endif
+
 void setup() {
 #if defined(ARDUINO_ARCH_ESP32) && !defined(CROWPANEL7) && (!defined(TAB5) || !defined(CROWPANEL_P4))
     g_frameSprite = &frame;   // the Tab5 too, for ALLEY CAT's alley, which is drawn straight into this buffer
@@ -7289,6 +7447,9 @@ void setup() {
     // Before anything else can allocate: the breadcrumb has to be read out
     // while it is still the previous life's, not this one's.
     crashReportInit();
+#if SQW_SPECTRUM
+    takeSpecBoot();   // the capture bank, before anything else can land on it
+#endif
     Serial.begin(SERIAL_BAUD);
 #if SQW_BOOT_POWEROFF
     // POWER OFF left BOOT's pad on the RTC side for its wake, and a pad on
@@ -7624,6 +7785,11 @@ void setup() {
     // Tells, never installs. Skipped with no saved network, with the board
     // locked, or with UPDATE CHECK off.
     bool bootCheckRan = false;
+#if SQW_SPECTRUM
+    if (s_specBoot) {
+        // No update check: this boot has no memory and no time for one.
+    } else
+#endif
     if (takeBootCheckSkip()) {
         Serial.println("[ota] boot check skipped: the frame buffer failed after the last one");
 #if defined(SQW_BENCH_BOOTCHECK)
@@ -7744,7 +7910,12 @@ void setup() {
     // stays external on the C5 until something else makes room.
     heap_caps_malloc_extmem_enable(1u << 20);
 #endif
-    const bool frameOk = frame.createSprite(tft.width(), tft.height());
+#if SQW_SPECTRUM
+    const bool frameWanted = !s_specBoot;   // drawn straight on the glass: see spectrumRun()
+#else
+    const bool frameWanted = true;
+#endif
+    const bool frameOk = !frameWanted || frame.createSprite(tft.width(), tft.height());
 #if SQW_FRAME_FORCE_INTERNAL
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 #endif
@@ -8014,6 +8185,9 @@ void setup() {
     gaugeBegin();
     { char b[20]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s\n", b); }
     uiClearSetBatterySource(boardBatteryState);
+#endif
+#if SQW_SPECTRUM
+    if (s_specBoot) { initTouchFit(); spectrumRun(); }
 #endif
     // Recovery escape hatch: hold touch ANYWHERE for ~1s right here to
     // wipe a saved calibration back to defaults. A bad calibration can
@@ -12739,6 +12913,18 @@ void loop() {
                             // Opens HUMAN SENSING; the detector pauses while it is up.
                             Theme::showToast("HUMAN SENSING", "Detector paused while this is open", Theme::CYAN);
                             enterSensing();
+                            break;
+#endif
+#if SQW_SPECTRUM
+                        case SettingsRow::SPECTRUM:
+                            PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
+                            PANEL.setTextFont(1);
+                            PANEL.setTextSize(1);
+                            PANEL.setTextColor(Theme::CYAN, Theme::BG);
+                            PANEL.setCursor((tft.width() - PANEL.textWidth("TUNING IN...")) / 2, tft.height() / 2 - 4);
+                            PANEL.print("TUNING IN...");
+                            panelShow();
+                            spectrumRestart(true);
                             break;
 #endif
                         case SettingsRow::EXT_SCREEN:

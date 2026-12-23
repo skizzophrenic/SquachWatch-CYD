@@ -1,6 +1,7 @@
 // SquachWatch-CYD — settings screen (theme, background, invert,
 // brightness, alert confidence filter, calibration entry, reset stats)
 #pragma once
+#include "sdr_radio.h"
 #include <TFT_eSPI.h>
 #include "detection.h"
 
@@ -113,6 +114,9 @@ enum class SettingsRow : uint8_t {
     ALERT_DESK,      // on the ALERT CARD page: SUNSET BEHIND, yes or no
 #if defined(SENSE_CYD_APP)
     SENSING,         // HUMAN SENSING: WiFi motion sensing on the CYD's own radio (opens the screen)
+#endif
+#if SQW_SPECTRUM
+    SPECTRUM,        // the 2.4 GHz band, live: restarts into a mode of its own (ui_spectrum.h)
 #endif
     MY_ALERTS,       // MY ALERTS: the owner's own WiFi names to alert on (opens the screen)
     CRYPTID_GUIDE,   // CRYPTID FIELD GUIDE: who has been found, and equipping Mothman (opens the screen)

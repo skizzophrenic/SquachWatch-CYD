@@ -592,6 +592,34 @@ ESP32 and ESP32-S3 board has it, and so does the Tab5, which senses with
 its own ESP32-C6 radio (it joins your network over the C6, so add one in
 **SETTINGS > WIFI NETWORKS** first). The ESP32-C5 boards do not yet.
 
+### Spectrum
+
+**SETTINGS > SPECTRUM** shows the whole 2.4 GHz band live: not just the WiFi
+and Bluetooth the detector can read, but anything using it, a microwave oven
+and an analog video camera included. The board restarts into the screen and
+restarts again when you press **BACK**. **Alerts are paused while it is open**,
+and it says so at the top: there is one radio.
+
+**MODE** turns the page:
+
+| Page | What it shows |
+|---|---|
+| **SIGNAL CITY** | A skyline, one building per slice of the band, taller where it is busier. The river underneath is the last while: tap it to go back in time |
+| **SCANNER** | Tap a signal and it says what it probably is and how sure it is. **NAME** gives it a name the board remembers |
+| **BUG SWEEP** | A plain signal meter for walking a room: how strong, which way it is going, and what is not usually here. **LEARN THIS PLACE** teaches it what is normal, **LOG** notes the level at a door, a clock, a vent |
+| **SURF REPORT** | The band as waves coming in, and Squachy surfing the biggest one |
+
+**LOOK** changes the colors, **-** and **+** zoom, and a tap puts a marker on
+one frequency.
+
+**What BUG SWEEP cannot do:** a WiFi camera looks like any other WiFi, and one
+that records to a card says nothing at all. CLEAR means no jammer and no
+non-stop video sender on 2.4 GHz. It does not mean the room is clean.
+
+It only listens, and only on WiFi channels 1 to 13. It is on the ESP32 and
+ESP32-S3 boards with a touch screen, except the 3.5" and 4" CYDs, the CrowPanel 7
+and the Wio Tracker L2 Pro; an ESP32 board needs the new flash layout. It is new: the names it gives signals are guesses.
+
 ## The alert card
 
 A catch takes the screen as a card with a verdict on it: **NEW**, **MET
@@ -1208,6 +1236,9 @@ SquachWatch-CYD/
   **justcallmekoko**. HUMAN SENSING's motion model is ported from
   [ESP32Marauder](https://github.com/justcallmekoko/ESP32Marauder)'s
   CsiMotionModel (MIT).
+- SPECTRUM's raw radio capture: from
+  [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) by **ESPARGOS**
+  (GPL-3.0-or-later).
 - Freenove ESP32-S3 Display 2.8" port: **greasy-electronics**.
 - Freenove 3.2" pin work: **DevOpsDAdams**.
 - 3.5" capacitive (ESP32-3248S035C) build: **VV-B0Y**.

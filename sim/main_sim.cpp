@@ -39,6 +39,9 @@
 #include "trail.h"
 #include "places.h"   // simMakeDetection(), for --alert on a kind the seeds lack
 #include "ui_diary.h"
+#include "ui_spectrum.h"
+#include "spectrum_model.h"
+#include "spectrum_sigs.h"
 #include "ui_hunt.h"
 #include "ui_rawscan.h"
 #include "squachmesh.h"
@@ -929,6 +932,52 @@ int main(int argc, char** argv) {
         }
         else if (screen == "zonecard") { uiClearTick(frame, t, engine, true, false); uiZoneCardDraw(frame, t); }
         else if (screen == "holidaycard") { December::setForce(1); uiClearTick(frame, t, engine, true, false); December::cardDraw(frame, t); }
+        else if (screen == "spectrum") {
+            // SQUACHSIM_SPECTRUM=quiet|wifi|camera|jammer: a made-up band.
+            // SQUACHSIM_SPECMARK=MHz puts the marker on.
+            static bool started = false;
+            const char* sc = getenv("SQUACHSIM_SPECTRUM"); if (!sc) sc = "wifi";
+            static TFT_eSprite* glass = &frame;
+            auto out = [](int y, int w, int n, uint16_t* px) { for (int j = 0; j < n; j++) for (int x = 0; x < w; x++) glass->drawPixel(x, y + j, px[j * w + x]); };
+            const bool first = !started;
+            if (!started) { SpectrumModel::reset(); SpectrumSigs::reset(); uiSpectrumInit(&frame, frame.width(), frame.height()); frame.setColorDepth(16); started = true; }
+            static uint32_t rs = 7; auto rnd = [&](int n) { rs = rs * 1103515245u + 12345u; return (int)((rs >> 16) % (uint32_t)n); };
+            static uint32_t n = 0; n++;
+            static int bt[6];
+            for (int& b : bt) b = rnd(SpectrumModel::BINS);
+            const bool ovOn = rnd(100) < 55; const int ovAt = 2450 + rnd(16);
+            const bool ap1 = rnd(100) < 22, ap6 = rnd(100) < 9, ap11 = rnd(100) < 55;
+            for (int h = 0; h < SpectrumModel::HOPS; h++) {
+                uint8_t lv[SpectrumModel::HOP_MAX], hit[SpectrumModel::HOP_MAX];
+                for (int i = 0; i < SpectrumModel::hopBins(h); i++) {
+                    const int b = SpectrumModel::HOP_AT[h] + i;
+                    int v = rnd(5), pct = 0;
+                    auto hump = [&](int mhz, int half, int top, int duty) {
+                        const int d = abs(b - SpectrumModel::mhzBin(mhz)), e = half * 64 / 10;
+                        if (d < e + 14) { const int x = d < e ? top : top - (d - e) * 6; if (x + rnd(7) > v) v = x + rnd(9) - 4; if (d < e && pct < duty) pct = duty; }
+                    };
+                    if (strcmp(sc, "quiet")) {
+                        if (ap1) hump(2412, 8, 34, 40); if (ap6) hump(2437, 8, 26, 30); if (ap11) hump(2462, 8, 70, 60);
+                        for (int k = 0; k < 6; k++) if (abs(b - bt[k]) < 4) { v = 40 + rnd(20); pct = 60; }
+                    }
+                    if (!strcmp(sc, "camera")) hump(2432, 4, 62, 100);
+                    if (!strcmp(sc, "oven") && ovOn) hump(ovAt, 6, 58, 80);
+                    if (!strcmp(sc, "jammer")) { v = 52 + rnd(26); pct = 100; }
+                    lv[i] = (uint8_t)(v < 0 ? 0 : v); hit[i] = (uint8_t)(pct * 16 / 100);
+                }
+                SpectrumModel::feed(h, lv, hit, 16);
+            }
+            SpectrumModel::endSweep(n * 60);
+            SpectrumSigs::endSweep(n * 60);
+            uiSpectrumPushRow(n * 60);
+            // SQUACHSIM_SPECKEYS: uiSpectrumKey()'s letters, pressed 40 frames before the end.
+            // SQUACHSIM_SPECTAP=x,y: a tap 10 frames before it.
+            const char* tapAt = getenv("SQUACHSIM_SPECTAP"); int tx = 0, ty = 0;
+            if (first && getenv("SQUACHSIM_SPECMARK")) { uiSpectrumDraw(out, n * 60); const int mx = (int)((atof(getenv("SQUACHSIM_SPECMARK")) - 2402) / 80 * frame.width()); uiSpectrumTouch(true, mx, frame.height() / 4, 0); uiSpectrumTouch(false, 0, 0, 60); }
+            if (n == 460) for (const char* k = getenv("SQUACHSIM_SPECKEYS"); k && *k; k++) uiSpectrumKey(*k);
+            if (tapAt && sscanf(tapAt, "%d,%d", &tx, &ty) == 2 && (n == 490 || n == 491)) uiSpectrumTouch(n == 490, tx, ty, n * 60);
+            uiSpectrumDraw(out, n * 60);
+        }
         else if (screen == "hunt")     uiHuntTick(frame, t, engine);
         // SQUACHSIM_SCANNING=1: still listening (the SCAN.LOG feed); =wifi for a WiFi scan.
         else if (screen == "rawscan")  uiRawScanTick(frame, t, engine, !(getenv("SQUACHSIM_SCANNING") && !strcmp(getenv("SQUACHSIM_SCANNING"), "wifi")),
