@@ -887,6 +887,30 @@ int main(int argc, char** argv) {
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     uiDeskTick(frame, t, engine);
         else if (screen == "signal")   {
+            // SQUACHSIM_MAILAT="ms:NAME:TEXT;ms:NAME:#6": squad messages arriving
+            // at those show times ("#6" is canned line 6). Needs --msgs.
+            if (const char* mails = getenv("SQUACHSIM_MAILAT")) {
+                static uint32_t m0 = t, lastM = t; static uint32_t ctr = 100;
+                if (!Settings::meshTransmit() && getenv("SQUACHSIM_TX")) { const uint8_t own[6] = { 0x24, 0x0A, 0xC4, 0x01, 0x02, 0x03 }; MeshTalk::setOwnMac(own); Settings::setMeshConsent(true); if (!Settings::meshTransmit()) Settings::cycleMeshTransmit(); }   // answers can go out
+                for (const char* p = mails; p && *p; ) {
+                    unsigned ms = 0; char who[13] = "", txt[60] = "";
+                    if (sscanf(p, "%u:%12[^:]:%59[^;]", &ms, who, txt) == 3 && t - m0 >= ms && (lastM - m0 < ms || (t == m0 && !ms))) {
+                        const uint8_t from[6] = { 0x24, 0x0A, 0xC4, 0xBF, (uint8_t)who[0], (uint8_t)who[1] };
+                        if (txt[0] == '#') {
+                            uint8_t f[MeshMsg::CANNED_FRAME_LEN];
+                            MeshTalk::onFrame(from, f, MeshMsg::sealCanned(MeshCrypto::impl(), from, ctr++, (uint8_t)atoi(txt + 1), f, sizeof f), who);
+                        } else {
+                            const uint8_t total = MeshMsg::textParts(txt);
+                            if (!total) fprintf(stderr, "MAILAT: not a message: %s\n", txt);
+                            for (uint8_t q = 0; q < total; q++) { uint8_t f[MeshMsg::TEXT_FRAME_LEN]; MeshTalk::onFrame(from, f, MeshMsg::sealTextPart(MeshCrypto::impl(), from, ctr + q, txt, q, total, f, sizeof f), who); }
+                            ctr += total;
+                        }
+                        MeshTalk::tick(millis());
+                    }
+                    p = strchr(p, ';'); if (p) p++;
+                }
+                lastM = t;
+            }
             // SQUACHSIM_SIGTAPS="ms:x:y;ms:x:y": taps at those show times, for
             // filming the remote and the call-in line.
             static uint32_t t0 = t;

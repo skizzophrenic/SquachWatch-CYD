@@ -75,6 +75,12 @@ bool    uiSignalTakeSnooze(uint8_t* mac);
 // MENU was tapped on the remote: open the main Settings menu (once).
 bool    uiSignalTakeMenu();
 bool    uiSignalTakeMode();   // the remote's MODE key: the main screen's next mode, as the bottom bar's MODE chip steps it
+// Squad messages over the show (ui_signal_mail.h; SQUACH_MESH boards). MailKey
+// is a tap on the news bar: the invite, or the mail card. The two takes are
+// true once, when TYPE was pressed on the card and when an invite was tapped.
+void    uiSignalMailKey(uint32_t now);
+bool    uiSignalTakeType();
+bool    uiSignalTakeInvite();
 // Every loop the show is up: is a finger on the screen? (a game's hold to hide)
 void uiSignalTouch(bool down);
 // The keys of a board with no touch panel (main.cpp's stickPoll). KeyAt: where
@@ -96,6 +102,8 @@ void    uiSignalRemoteBack();
 #define SHOW_K_BAR    "PRESS T"
 #define SHOW_K_TAP    "ENTER"
 #define SHOW_K_HOLD   "HOLD ENTER"
+#define SHOW_K_MAIL   "PRESS R TO ANSWER"
+#define SHOW_K_LETTER "PRESS R TO ANSWER"
 #else
 #define SHOW_K_REMOTE "TAP ANYWHERE"
 #define SHOW_K_LEAVE  "HOLD THE SCREEN TO LEAVE THE SHOW"
@@ -108,6 +116,13 @@ void    uiSignalRemoteBack();
 #define SHOW_K_BAR    "TAP THIS BAR"
 #define SHOW_K_TAP    "TAP"
 #define SHOW_K_HOLD   "HOLD THE SCREEN"
+#if defined(STICKS3)
+#define SHOW_K_MAIL   "ANSWER FROM THE REMOTE"
+#define SHOW_K_LETTER "ONE HOP. NO STAMP."
+#else
+#define SHOW_K_MAIL   "TAP HERE TO ANSWER"
+#define SHOW_K_LETTER "TAP IT TO ANSWER"
+#endif
 #endif
 // A game's hold to hide is near or on: holding the screen must not leave the show.
 bool uiSignalWantsHold();

@@ -2687,6 +2687,9 @@ static TouchPoint stickPoll() {
 #if defined(CARDPUTER_ADV)
             StickPt at = { 0, 0, 0 };
             int kx, ky;
+#if SQUACH_MESH
+            if (s_cardHot == 'r') { s_cardHot = 0; uiSignalMailKey(now); s_stickStop = 0; s_stickPtsAt = 0; lastTouch = now; Serial.println("[keys] newsroom: mail"); return tp; }   // answer the squad
+#endif
             if (s_cardHot && uiSignalKeyAt(s_cardHot, kx, ky)) {
                 Serial.printf("[keys] newsroom: %c at %d,%d\n", s_cardHot, kx, ky);
                 s_cardHot = 0;
@@ -4489,6 +4492,7 @@ static bool s_backToDesk = false;
 static bool s_backToSignal = false;   // a card opened from SIGNAL MODE goes back to the show
 static bool s_settingsFromSignal = false;   // Settings opened from the show's remote (MENU): BACK is the show
 static bool s_logFromSignal = false;  // the LOG opened from the show's IN RANGE: its BACK is the show
+static bool s_mailFromSignal = false; // typing a message, or answering an invite, from the show: the same
 static void enterSignal();
 volatile bool g_consoleSignal = false;   // SIGNAL on the console: into the show, as MODE would
 static void enterDesk();
@@ -4529,6 +4533,7 @@ static void enterClear() {
     s_logClearArmedAt = 0;          // a CLR armed on LOG does not outlive it
     if (s_logFromSignal) { s_logFromSignal = false; s_backToSignal = true; }   // out of the LOG the show opened: back to the show
     if (s_settingsFromSignal) { s_settingsFromSignal = false; s_backToSignal = true; }   // out of Settings the remote opened: the same
+    if (s_mailFromSignal) { s_mailFromSignal = false; s_backToSignal = true; }   // sent, or put away: the same
     if (!s_backToSignal) Settings::signalActive(false);   // the main screen is the screen now, unless a card is on its way back to the show
     Theme::setLogClearArmed(false);
 #if SENSE_ARENA
@@ -4992,6 +4997,7 @@ static void enterSettings() {
 
 static void enterDesk() {
     s_settingsFromSignal = false;    // a trip out of the show's Settings that ended here
+    s_mailFromSignal = false;
     Settings::signalActive(false);   // the desk is the screen now, not the show
 #if defined(STICKS3)
     // FOB MODE takes desk mode's place on the StickS3: the main screen with
@@ -5025,6 +5031,7 @@ static void showToTerminal() {
 static void enterSignal() {
     s_backToSignal = false;
     s_logFromSignal = false;
+    s_mailFromSignal = false;
 #if defined(SQW_STEPPING_STONE)
     // The old two-slot build has no show (extra_script.py): MODE goes
     // straight back to the main screen, and a remembered show is forgotten.
@@ -13015,7 +13022,7 @@ void loop() {
                 if (hit == ComposeHit::TYPE) { enterPhoneMessage(uiMeshComposeTyped()); break; }
                 // "?" replays the tutorial, which runs on the main screen.
 #if !defined(SQW_SMALL)   // no walkthrough on the StickS3
-                if (hit == ComposeHit::HELP) MeshTutor::start();
+                if (hit == ComposeHit::HELP) { s_mailFromSignal = false; MeshTutor::start(); }
 #endif
                 // BACK without sending returns to SQUAD when that opened it.
                 if (hit == ComposeHit::BACK && s_composeFromSquad) { enterSquad(); break; }
@@ -14238,6 +14245,14 @@ void loop() {
                 uiSignalTick(t, now, engine, advance);
                 Theme::drawToast(t, now);
             });
+#if SQUACH_MESH
+            // The mail card's TYPE, and an invite tapped on the news bar. Both
+            // come back to the show (enterClear).
+            if (uiSignalTakeType())   { lastTouch = now; s_composeFromSquad = false; s_mailFromSignal = true; enterPhoneMessage(""); break; }
+            if (uiSignalTakeInvite() && MeshTalk::inviteState() == MeshTalk::InviteState::ASKED && !Security::locked()) {
+                lastTouch = now; s_mailFromSignal = true; enterInvite(); break;
+            }
+#endif
             if (uiSignalSleepDue()) {
                 // The sleep timer ran out and the show signed off.
                 Settings::signalActive(false);

@@ -1331,10 +1331,79 @@ uint8_t sectOf(DetectionType ty) {
 }
 uint8_t  s_inRangeLast = 0;
 uint32_t s_inRangeFlash = 0;
+#if SQUACH_MESH
+// ---- SQUAD MAIL -------------------------------------------------------------
+// Messages are numbered as they arrive (MeshTalk::inboxTotal() is the newest).
+// Told: it has been along the news bar. Aired: read out in VIEWER MAIL, once.
+// Read: opened by the person, here or on the main screen. The card itself is
+// ui_signal_mail.h.
+constexpr uint16_t MAIL_MS = 8600;
+uint32_t s_mailTold = 0, s_mailAired = 0, s_mailRead = 0, s_mailNoted = 0;
+uint32_t s_mailOnAir = 0, s_mailSeg = 0;      // the one VIEWER MAIL is reading, and the segment it is reading it in
+uint32_t s_mailShown = 0, s_mailDrawn = 0;    // how long the bar has had this one up, while it was on screen
+int16_t  s_mbX = 0, s_mbY = 0, s_mbW = 0, s_mbH = 0;   // the bar, to tap
+int16_t  s_letX = 0, s_letY = 0, s_letW = 0, s_letH = 0;   // the letter in VIEWER MAIL
+bool     s_mailPage = false, s_mailDirect = false, s_mailSent = false;
+bool     s_typeWant = false, s_inviteWant = false, s_mailInsert = false;
+uint8_t  s_mailAt = 0;
+uint32_t s_mailSaidAt = 0;
+const char* s_mailSay = "";
+bool inviteAsked() {
+#if !defined(ESP32)
+    static const bool sim = getenv("SQUACHSIM_INVITE") != nullptr; if (sim) return true;
+#endif
+    return MeshTalk::inviteState() == MeshTalk::InviteState::ASKED;
+}
+void mailSync() {
+    const uint32_t tot = MeshTalk::inboxTotal(), gone = tot - MeshTalk::inboxCount();
+    if (!MeshTalk::inboxCount() || !MeshTalk::inbox().unread) s_mailRead = tot;
+    if (s_mailRead < gone) s_mailRead = gone;
+    if (s_mailTold < s_mailRead) { s_mailTold = s_mailRead; s_mailShown = 0; }
+    if (s_mailAired < s_mailRead) s_mailAired = s_mailRead;      // opened already: no need to read it out
+    if (tot > 3 && s_mailAired < tot - 3) s_mailAired = tot - 3;  // back from a long way off: the last three
+}
+uint32_t mailUnopened() { return MeshTalk::inboxTotal() - s_mailRead; }
+bool     mailToAir()    { return MeshTalk::inboxTotal() > s_mailAired; }
+// Is there something for the bar? Fills in its label, words and color.
+bool mailBar(uint32_t now, const char*& label, char* text, size_t cap, uint16_t& col) {
+    mailSync();
+    const bool inv = inviteAsked();
+    const uint32_t tot = MeshTalk::inboxTotal();
+    if (!inv && s_mailTold >= tot) { s_mailShown = 0; return false; }
+    // Its own clock: it only runs while the bar is on screen, so nothing
+    // goes by behind an ad.
+    const uint32_t dt = now - s_mailDrawn; s_mailDrawn = now;
+    if (dt < 400) s_mailShown += dt;
+    if (inv) {
+        const char* who = MeshTalk::invitePeerName();
+        snprintf(text, cap, "# %s WANTS YOU IN THE SQUAD  # " SHOW_K_MAIL "  ", who && who[0] ? who : "SOMEONE");
+        label = "INVITE"; col = C_YEL;
+    } else {
+        const MeshTalk::Message& m = MeshTalk::inboxAt((uint8_t)(tot - (s_mailTold + 1)));
+        snprintf(text, cap, "# %s: %s  # " SHOW_K_MAIL "  ", m.from, MeshTalk::lineText(m));
+        label = "SQUAD MAIL"; col = C_PINK;
+    }
+    for (char* q = text; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+    if (s_mailShown < 1400 && ((s_mailShown / 200) & 1)) col = C_WHITE;   // it flashes in
+    return true;
+}
+#endif
 void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* alertLabel = nullptr, const char* alertText = nullptr, uint16_t alertC = C_RED) {
     const int y = H - STRIP_H, h = STRIP_H;
     bar(t, 0, y, W, h, s_swDress ? 0 : C_INK);
     bar(t, 0, y, W, 2, s_swDress ? rgb(60, 60, 60) : C_YEL);
+    // A message from the squad, or an invite, has the bar until it has gone by;
+    // a serious catch (the red labels) goes first.
+    bool mail = false; uint32_t mailN = 0;
+#if SQUACH_MESH
+    char mailTx[MeshMsg::TEXT_MAX + 64];
+    s_mbW = 0;
+    if (!(alertLabel && alertC == C_RED)) {
+        const char* ml = nullptr; uint16_t mc = 0;
+        if (mailBar(now, ml, mailTx, sizeof mailTx, mc)) { alertLabel = ml; alertText = mailTx; alertC = mc; mail = true; }
+    }
+    mailSync(); mailN = mailUnopened();
+#endif
     // Which sections have anything to say. WEATHER always does; HEADLINES
     // when NEWS FEED brought some (news_feed.h).
     uint8_t have[8]; uint8_t nh = 0;
@@ -1350,7 +1419,11 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     static uint8_t secI = 0; static uint32_t secAt = 0;
     if (!secAt) secAt = now ? now : 1;
     const uint8_t cur = have[secI % nh];
+#if SQUACH_MESH
+    const uint32_t into = mail ? s_mailShown : alertLabel ? now : now - secAt;
+#else
     const uint32_t into = alertLabel ? now : now - secAt;
+#endif
     static char reel[220]; static uint8_t reelSect = 255; static uint32_t reelAt = 0;
     if (alertLabel) snprintf(reel, sizeof reel, "%s", alertText ? alertText : "");
     else if (cur != reelSect || now - reelAt > 2000) {
@@ -1400,23 +1473,37 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     // The label chip, and its flip: a line rolling down through it.
     const char* lab = alertLabel ? alertLabel : SECTS[cur].label;
     const uint16_t lc = alertLabel ? alertC : SECTS[cur].c;
-    const int modeW = 40 + 10 * TS, tvW = tw(t, "TV", TS) + 12, knowW = tw(t, "YAH, I KNOW", TS) + 16;
+    const int badge = mailN && W >= 200 ? 6 * TS + 7 : 0;   // the TV key's count of unopened mail
+    const int modeW = 40 + 10 * TS, tvW = tw(t, "TV", TS) + 12 + badge, knowW = tw(t, "YAH, I KNOW", TS) + 16;
     const int lw0 = tw(t, lab, TS) + 10, ty = y + (h - 8 * TS) / 2;
     // A narrow panel: the button takes the count's place, and the label's too if it must.
     const bool tight = s_knowOn && W - modeW - tvW - knowW < lw0 + 18 + tw(t, "IN RANGE 88", TS);
-    const int lw = tight && W - modeW - tvW - 8 - lw0 < knowW - 12 ? 0 : lw0;
+    // Mail on a narrow bar: the count goes first, then the label (a pink
+    // tab is left), so there is always room to read who and what.
+    char cnt[16]; snprintf(cnt, sizeof cnt, "IN RANGE %d", s_facts.inRange);
+    const int cw0 = tw(t, cnt, TS) + 10, need = 14 * 6 * TS;
+    const bool noCount = mail && W - modeW - tvW - lw0 - cw0 < need, tab = mail && W - modeW - tvW - lw0 < need;
+    const int lw = tight && W - modeW - tvW - 8 - lw0 < knowW - 12 ? 0 : tab ? 3 * TS + 1 : lw0;
     const bool flipping = !alertLabel && into < 240;
     bar(t, 0, y + 2, lw, h - 2, flipping ? C_INK : lc);
     if (flipping) bar(t, 0, y + 2 + (int)(into * (h - 4) / 240), lw, 2, lc);
-    else if (lw) txt(t, 5, ty, lab, C_INK, TS);
+    else if (lw && !tab) txt(t, 5, ty, lab, C_INK, TS);
     // The count, and MODE.
     if (s_facts.inRange > s_inRangeLast) s_inRangeFlash = now + 600;
     s_inRangeLast = s_facts.inRange;
-    char cnt[16]; snprintf(cnt, sizeof cnt, "IN RANGE %d", s_facts.inRange);
-    const int cw = tight ? 0 : tw(t, cnt, TS) + 10, cx = W - modeW - tvW - cw;
+    const int cw = tight || noCount ? 0 : cw0, cx = W - modeW - tvW - cw;
     s_tvX = (int16_t)(W - modeW - tvW); s_tvY = (int16_t)y; s_tvW = (int16_t)tvW; s_tvH = (int16_t)h;
     bar(t, s_tvX, y + 2, tvW, h - 2, C_PANEL); bar(t, s_tvX, y + 2, 2, h - 2, C_PINK);
-    txtC(t, s_tvX + tvW / 2 + 1, ty, "TV", C_PINK, TS);
+    if (mailN) {
+        char nb[4]; snprintf(nb, sizeof nb, "%u", (unsigned)(mailN > 9 ? 9 : mailN));
+        if (badge) {
+            txtC(t, s_tvX + (tvW - badge) / 2 + 2, ty, "TV", C_PINK, TS);
+            t.fillRoundRect(W - modeW - badge - 2, ty - 2, 6 * TS + 5, 8 * TS + 3, 3, C_PINK); txtC(t, W - modeW - badge - 2 + (6 * TS + 5) / 2 + 1, ty, nb, C_INK, TS);
+        } else {   // no room beside it: the key itself lights, and takes turns
+            bar(t, s_tvX, y + 2, tvW, h - 2, C_PINK);
+            txtC(t, s_tvX + tvW / 2 + 1, ty, (now / 900) & 1 ? nb : "TV", C_INK, TS);
+        }
+    } else txtC(t, s_tvX + tvW / 2 + 1, ty, "TV", C_PINK, TS);
     const bool fl = now < s_inRangeFlash && ((now / 120) & 1);
     s_rgX = (int16_t)cx; s_rgY = (int16_t)y; s_rgW = (int16_t)cw; s_rgH = (int16_t)h;
     if (cw) {
@@ -1444,6 +1531,14 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
         const uint32_t moved = (uint32_t)((uint64_t)into * pps / 1000u);
         int x = room - (int)(moved % (uint32_t)(len + span));
         if (!alertLabel && moved >= (uint32_t)(len + span)) { secI++; secAt = now ? now : 1; }
+#if SQUACH_MESH
+        if (mail) {
+            const int up = Theater::game() ? 0 : 8 * TS;   // a little above the bar counts too, where nothing else is tapped
+            s_mbX = 0; s_mbY = (int16_t)(y - up); s_mbW = (int16_t)cx; s_mbH = (int16_t)(h + up);
+            // Twice past, or once if that is a good while already.
+            if (!inviteAsked() && moved >= (uint32_t)(len + span) * (((len + span) * 1000u / pps) > 11000u ? 1u : 2u)) { s_mailTold++; s_mailShown = 0; }
+        }
+#endif
         static char words[220];
         int xs = x;
         for (const char* p = reel; *p; p++, xs += cwid) {
@@ -2151,7 +2246,8 @@ void build(const DetectionEngine& eng, uint32_t now) {
     const bool wxFirst = (s_loop & 1) == 0, nums = pick(ShowMem::S_NUMBERS) != P_OFF;
     if (wxFirst) add(Seg::WEATHER, 7200); else if (nums) add(Seg::NUMBERS, 12000);
 #if SQUACH_MESH
-    if (MeshTalk::inboxCount()) add(Seg::MAIL, 7200);
+    mailSync();
+    if (mailToAir()) add(Seg::MAIL, MAIL_MS);   // each message is read out once
 #endif
     if (wxFirst) { if (nums) add(Seg::NUMBERS, 12000); } else add(Seg::WEATHER, 7200);
     if (ads && adBreakDue(now)) {
@@ -3733,6 +3829,28 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
 void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
     uint8_t slot = 0; const Line* l = said(BANK(L_MAIL), 8, segT, 200, slot);
+#if SQUACH_MESH
+    // His line first, then the letter itself, out loud: the bubble is the one
+    // place it can be read whole on every panel.
+    static char readOut[MeshMsg::TEXT_MAX + 24]; static Line readLine = { 'H', readOut };
+    if (segT >= 2700 && s_mailSeg == s_segStart && MeshTalk::inboxCount()) {
+        const uint32_t back = MeshTalk::inboxTotal() - s_mailOnAir;
+        const MeshTalk::Message& m = MeshTalk::inboxAt(back < MeshTalk::inboxCount() ? (uint8_t)back : 0);
+        // A short panel's bubble holds three lines and a narrow one's are twelve
+        // letters: there the name leads the message instead of taking a line.
+        const bool tight = H < 160 || W < 200; const int wrap = W < 200 ? 12 : H < 160 ? 24 : 18;
+        int o = snprintf(readOut, sizeof readOut, tight ? "%s:" : "%s SAYS:|", m.from), col = tight ? o : 0;
+        for (const char* p = MeshTalk::lineText(m); p && *p && o < (int)sizeof readOut - 1; ) {
+            int n = 0; while (p[n] && p[n] != ' ') n++;
+            if (col && col + 1 + n > wrap) { readOut[o++] = '|'; col = 0; } else if (col) { readOut[o++] = ' '; col++; }
+            for (; n && o < (int)sizeof readOut - 1; n--, col++) readOut[o++] = *p++;
+            while (*p == ' ') p++;
+        }
+        readOut[o < (int)sizeof readOut ? o : (int)sizeof readOut - 1] = 0;
+        for (char* q = readOut; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+        l = &readLine;
+    }
+#endif
     host(t, now, segT, 13, l && l->who == 'H', VP::NONE);
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     shearPanel(t, x, y, w, h, lean, PAL_CAM, C_CYAN, now);
@@ -3746,10 +3864,15 @@ void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         const uint16_t paper = rgb(246, 236, 210), edge = rgb(170, 150, 110);
         bool any = false; const char* from = nullptr; const char* body = nullptr;
 #if SQUACH_MESH
+        // The oldest one not read out yet, held for the length of the segment.
+        const uint32_t tot = MeshTalk::inboxTotal();
+        if (s_mailSeg != s_segStart) { s_mailSeg = s_segStart; mailSync(); if (s_mailAired < tot) s_mailAired++; s_mailOnAir = s_mailAired;
+            if (s_mailTold < s_mailOnAir) { s_mailTold = s_mailOnAir; s_mailShown = 0; } }   // read out: the bar need not say it as well
         if (MeshTalk::inboxCount()) {
-            const MeshTalk::Message& m = MeshTalk::inboxAt(0);
-            any = true; from = m.from;
-            body = m.text ? m.body : (m.canned < MeshMsg::CANNED_N ? MeshMsg::CANNED[m.canned] : "...");
+            const uint32_t back = tot - s_mailOnAir;
+            const MeshTalk::Message& m = MeshTalk::inboxAt(back < MeshTalk::inboxCount() ? (uint8_t)back : 0);
+            any = true; from = m.from; body = MeshTalk::lineText(m);
+            s_letX = (int16_t)ex; s_letY = (int16_t)(ey - SY(8)); s_letW = (int16_t)ew; s_letH = (int16_t)(eh + SY(8));
         }
 #endif
         const float bob = sinf(now / 700.0f) * SY(2);
@@ -3773,13 +3896,13 @@ void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
             char fb[24]; snprintf(fb, sizeof fb, "FROM %s", from); for (char* q = fb; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
             ft(t, lx + 5, ly + 4, fb, C_PINK, sf(F_NEWS, 11));
             char bb[64]; snprintf(bb, sizeof bb, "%s", body);
-            textBlock(t, F_ROUND, lx + lw / 2, ly + SY(18), bb, lw - 10, 10, C_INK, 3);
+            textBlock(t, F_ROUND, lx + lw / 2, ly + SY(18), bb, lw - 10, 10, C_INK, 4);
         }
     }
     bandBox(t, now, false, l && l->who == 'B');
     s_talkLeft = true; say(t, l, nullptr, { 0, 0, 1 }); s_talkLeft = false;
     bug(t, now); live(t, now, "LIVE", C_RED);
-    lowerThird(t, segT, 300, "VIEWER MAIL", "FROM THE SQUAD", "ONE HOP. NO STAMP.", C_CYAN);
+    lowerThird(t, segT, 300, "VIEWER MAIL", "FROM THE SQUAD", SHOW_K_LETTER, C_CYAN);
     strip(t, eng, now);
 }
 void segMusic(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
@@ -3822,6 +3945,7 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     }
 }
 #include "ui_signal_more.h"
+#include "ui_signal_mail.h"     // SQUAD MAIL: the card over the show
 #include "ui_signal_extras.h"
 #include "ui_signal_riff.h"     // MOVIE NIGHT: the back row, and the safety short
 #include "ui_signal_sw.h"       // [sw] squachwatch: the 3 AM block
@@ -4203,6 +4327,29 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     if (s_fresh) { s_fresh = false; s_resumeSkip = false; build(eng, now); advanceTo(0, now); }
     if (s_resumeSkip) { s_resumeSkip = false; if (s_idx + 1 < s_runN) advanceTo(s_idx + 1, now); else s_fresh = true; }
     s_lastTickAt = millis();
+#if SQUACH_MESH
+    // A message that came in goes out at the next break: after this segment,
+    // behind any news that is waiting, and never in the middle of a movie or
+    // of [sw] squachwatch (it is read when the news is back on).
+    if (advance) {
+        mailSync();
+        const uint32_t tot = MeshTalk::inboxTotal();
+        if (tot != s_mailNoted) { s_mailNoted = tot; s_mailInsert = mailToAir(); }
+        if (s_run[s_idx].kind == Seg::MAIL && s_mailSeg == s_segStart && mailToAir()) s_mailInsert = true;   // another one waiting behind this
+        if (s_mailInsert && s_segStart && !s_swOn) {
+            s_mailInsert = false;
+            uint8_t w = s_idx + 1;
+            for (uint8_t i = s_idx + 1; i < s_runN; i++) if (s_run[i].kind != Seg::MAIL) s_run[w++] = s_run[i];   // one waiting already moves up
+            s_runN = w;
+            uint8_t at = s_idx + 1;
+            if (isMovieNight(s_run[s_idx].kind)) while (at < s_runN && isMovieNight(s_run[at].kind)) at++;
+            // An episode says hello before it reads the mail.
+            for (uint8_t i = at; i < s_runN && i < s_idx + 5; i++) if (s_run[i].kind == Seg::DESK) { at = i + 1; break; }
+            while (at < s_runN && (s_run[at].kind == Seg::BREAKING || s_run[at].kind == Seg::ROUNDUP)) at++;
+            if (mailToAir() && s_runN < RUN_CAP) { for (uint8_t i = s_runN; i > at; i--) s_run[i] = s_run[i - 1]; s_run[at] = { Seg::MAIL, MAIL_MS, 0 }; s_runN++; }
+        }
+    }
+#endif
     if (advance) {
         // A catch that cut in: it becomes BREAKING right now.
         if (s_breakPending) {
@@ -4305,6 +4452,9 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     const Item& it = s_run[s_idx];
     s_tqN = 0; s_tqUsed = 0; s_castN = 0;
     s_greyX0 = s_greyX1 = s_greyY0 = s_greyY1 = 0; s_blocks = 0; s_callW = 0;
+#if SQUACH_MESH
+    s_mbW = 0; s_letW = 0;
+#endif
     s_defer = s_look >= 1 && s_fb != nullptr && s_tq && s_tqBuf;
     switch (it.kind) {
         case Seg::WEATHER: case Seg::CAST: case Seg::CALL:                  s_face = F_ROUND; break;
@@ -4428,9 +4578,18 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     // The remote's on-screen numbers: the channel after a skip, the sleep timer.
     if (now < s_chUntil) { char ch[8]; snprintf(ch, sizeof ch, "CH %02d", s_idx + 1); txtNow(t, 8 + 1, 6 + 1, ch, C_BLACK, TS * 3); txtNow(t, 8, 6, ch, C_GRN, TS * 3); }
     if (s_sleepAt && now + 60000u > s_sleepAt) { char sl[12]; snprintf(sl, sizeof sl, "SLEEP %lu", (unsigned long)((s_sleepAt > now ? s_sleepAt - now : 0) / 1000)); txtNow(t, 9, H - STRIP_H - 8 * (TS + 1) - 5, sl, C_BLACK, TS + 1); txtNow(t, 8, H - STRIP_H - 8 * (TS + 1) - 6, sl, C_GRN, TS + 1); }
+#if SQUACH_MESH
+    mailPageTick(now);
+    if (s_remote && now - s_remoteAt > (s_mailPage ? 45000u : 15000u)) s_remote = false;   // a message takes longer to answer
+    if (!s_remote) s_mailPage = false;
+#else
     if (s_remote && now - s_remoteAt > 15000) s_remote = false;
+#endif
     if (!s_remote && s_pickList) { pickFree(); s_pickN = 0; s_picker = false; }
     if (!s_remote) { s_textPage = false; s_showsPage = false; }
+#if SQUACH_MESH
+    if (s_remote && s_mailPage) drawMailPage(t, now); else
+#endif
     if (s_remote && s_textPage) drawTextPage(t);
     else if (s_remote && s_picker) drawPicker(t, now);
     else if (s_remote) drawRemote(t);
@@ -4595,6 +4754,9 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     }
     if (s_remote) {
         s_remoteAt = now;
+#if SQUACH_MESH
+        if (s_mailPage) { mailTap(x, y, now); return true; }
+#endif
         if (s_textPage) { if (textPageTap(x, y)) s_textPage = false; return true; }   // MOVIE TEXT: the next choice, or BACK
         if (s_picker) {   // NOW SHOWING: a film or game, SURPRISE ME, a tab, or BACK to the remote
             const int k = pickerTap(x, y);
@@ -4611,6 +4773,9 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         }
         const int r = remoteTap(x, y, now);
         if (r == 5) { s_textPage = true; return true; }
+#if SQUACH_MESH
+        if (r == 10) { openMail(now, false); return true; }
+#endif
         if (r == 6 || r == 7) {   // MOVIES or GAMES: the card's, to pick from
             s_pickTab = r == 7; s_pickPage = 0;
             if (s_pickTab == 1 && !s_remoteGameN) s_pickTab = 0; else if (s_pickTab == 0 && !s_remoteFilmN && s_remoteGameN) s_pickTab = 1;
@@ -4634,6 +4799,14 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     // of a game is the remote (NEXT, SWT3K, the menu, MODE), and the game's own
     // taps are all above the strip.
     if (s_tvW && x >= s_tvX && x < s_tvX + s_tvW && y >= s_tvY && y < s_tvY + s_tvH) { uiSignalOpenRemote(now); return true; }
+#if SQUACH_MESH
+    // The news bar while it has a message or an invite, and the letter Squachy
+    // is reading out.
+    if (s_mbW && x >= s_mbX && x < s_mbX + s_mbW && y >= s_mbY && y < s_mbY + s_mbH) { uiSignalMailKey(now); return true; }
+    if (s_letW && s_run[s_idx].kind == Seg::MAIL && x >= s_letX && x < s_letX + s_letW && y >= s_letY && y < s_letY + s_letH) {
+        const uint32_t seq = s_mailOnAir; uiSignalOpenRemote(now); openMail(now, true, seq); return true;
+    }
+#endif
     if (gameTap(x, y, now)) return true;   // a game reel's choices
     // The call-in line, from the desk.
     if (s_run[s_idx].kind == Seg::DESK && s_callW && x >= s_callX && x < s_callX + s_callW && y >= s_callY && y < s_callY + s_callH && s_runN < RUN_CAP) {
@@ -4653,6 +4826,16 @@ void uiSignalOpenRemote(uint32_t now) {
     s_remoteFilms = s_remoteFilmN > 0; s_remoteGames = s_remoteGameN > 0;
     s_remoteMovie = s_movieMode || s_filmWant || (s_runN && isMovieNight(s_run[s_idx].kind));
 }
+#if SQUACH_MESH
+// Answer whatever the news bar is showing: an invite, else the mail.
+void uiSignalMailKey(uint32_t now) {
+    if (inviteAsked()) { s_inviteWant = true; return; }
+    const uint32_t seq = s_mailTold < MeshTalk::inboxTotal() ? s_mailTold + 1 : 0;
+    uiSignalOpenRemote(now); openMail(now, true, seq);
+}
+bool uiSignalTakeType()   { const bool w = s_typeWant;   s_typeWant = false;   return w; }
+bool uiSignalTakeInvite() { const bool w = s_inviteWant; s_inviteWant = false; return w; }
+#endif
 void uiSignalSetIntroOk(bool ok) { s_introOk = ok; }
 bool uiSignalTakeIntro() { const bool w = s_introWant; s_introWant = false; return w; }
 bool uiSignalRemoteUp() { return s_remote; }
@@ -4671,6 +4854,12 @@ uint8_t uiSignalRemoteKeys(int16_t* xs, int16_t* ys, int16_t* ws, int16_t* hs, u
         if (n) add(s_tvX, s_tvY, s_tvW, s_tvH);
         return n;
     }
+#if SQUACH_MESH
+    if (s_mailPage) {   // the three answers, TYPE, the older and newer keys, BACK
+        for (int i : { MC_R0, MC_R0 + 1, MC_R0 + 2, MC_TYPE, MC_OLDER, MC_NEWER, MC_BACK }) { mailCell(i, x, y, w, h); add(x, y, w, h); }
+        return n;
+    }
+#endif
     if (s_textPage) {
         for (int i = 0; i < TXT_N; i++) { textCell(i, x, y, w, h); add(x, y, w, h); }
         textCell(TXT_BACK, x, y, w, h); add(x, y, w, h);
@@ -4687,13 +4876,16 @@ uint8_t uiSignalRemoteKeys(int16_t* xs, int16_t* ys, int16_t* ws, int16_t* hs, u
         pickerCell(PICK_BACK, x, y, w, h); add(x, y, w, h);
         return n;
     }
-    int keys[ShowMem::S_N + 10];
+    int keys[ShowMem::S_N + 14];
     const int nk = remoteKeys(keys);   // NEXT first: where the ball lands
     for (int k = 0; k < nk; k++) { remoteCell(keys[k], x, y, w, h); add(x, y, w, h); }
     return n;
 }
 void uiSignalRemoteBack() {
     s_remoteAt = millis();
+#if SQUACH_MESH
+    if (s_mailPage) { s_mailPage = false; if (s_mailDirect) s_remote = false; return; }
+#endif
     if (s_textPage) s_textPage = false;
     else if (s_picker) s_picker = false;
     else if (s_showsPage) s_showsPage = false;

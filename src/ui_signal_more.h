@@ -454,12 +454,22 @@ static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON
 // screen's three lines) at its left end. Every one is thumb-sized.
 constexpr int REMOTE_NEXT = ShowMem::S_N + 6, REMOTE_MOVIE = ShowMem::S_N + 3, REMOTE_TEXT = ShowMem::S_N + 4, REMOTE_FILMS = ShowMem::S_N + 7,
               REMOTE_GAMES = ShowMem::S_N + 8, REMOTE_DONE = ShowMem::S_N + 5, REMOTE_SHOWS = ShowMem::S_N + 9,
-              REMOTE_MENU = ShowMem::S_N + 10, REMOTE_MODE = ShowMem::S_N + 11, REMOTE_LAST = REMOTE_MODE;
+              REMOTE_MENU = ShowMem::S_N + 10, REMOTE_MODE = ShowMem::S_N + 11, REMOTE_MAIL = ShowMem::S_N + 12, REMOTE_LAST = REMOTE_MAIL;
+// MAIL joins the bottom row on a board with MESSAGES switched on.
+bool remoteMail() {
+#if SQUACH_MESH
+    return Settings::messagesOn();
+#else
+    return false;
+#endif
+}
 // The home page's bottom row, left to right.
 int remoteRow(int* out) {
     int n = 0;
     for (int k = 0; k <= 2; k++) out[n++] = ShowMem::S_N + k;
-    out[n++] = REMOTE_TEXT; out[n++] = REMOTE_DONE;
+    out[n++] = REMOTE_TEXT;
+    if (remoteMail()) out[n++] = REMOTE_MAIL;
+    out[n++] = REMOTE_DONE;
     return n;
 }
 // Every key on the page that's up, NEXT (or BACK) first.
@@ -470,10 +480,15 @@ int remoteKeys(int* out) {
     out[n++] = REMOTE_MODE;
     if (s_showsPage) { for (int i = 0; i < ShowMem::S_N; i++) out[n++] = i; return n; }
     out[n++] = REMOTE_MOVIE; out[n++] = REMOTE_FILMS; out[n++] = REMOTE_GAMES; out[n++] = REMOTE_SHOWS;
-    return n + remoteRow(out + n);
+    n += remoteRow(out + n);
+#if SQUACH_MESH
+    // Mail waiting: its key comes first, where a board that steps with keys lands.
+    if (remoteMail() && mailUnopened()) for (int i = 0; i < n; i++) if (out[i] == REMOTE_MAIL) { for (; i > 0; i--) out[i] = out[i - 1]; out[0] = REMOTE_MAIL; break; }
+#endif
+    return n;
 }
 bool remoteShown(int i) {
-    int k[ShowMem::S_N + 12]; const int n = remoteKeys(k);
+    int k[ShowMem::S_N + 14]; const int n = remoteKeys(k);
     for (int j = 0; j < n; j++) if (k[j] == i) return true;
     return false;
 }
@@ -566,6 +581,21 @@ void remoteIcon(TFT_eSPI& t, int k, int cx, int cy, int s, uint16_t c, uint16_t 
 // The bottom row's keys: SOUND (still BETA), SLEEP, SPEED, TEXT, DONE.
 void remoteRowKey(TFT_eSPI& t, int i) {
     int x, y, w, h; remoteCell(i, x, y, w, h);
+#if SQUACH_MESH
+    if (i == REMOTE_MAIL) {   // an envelope, pink with its count while there is something unopened
+        mailSync();
+        const uint32_t un = mailUnopened(); const uint16_t body = un ? C_PINK : rgb(38, 34, 92), ic = C_WHITE;
+        remoteKey(t, x, y, w, h, body, un != 0);
+        const int fh = h - 3, cx = x + w / 2, cy = y + fh * 32 / 100, s = SY(8);
+        t.drawRect(cx - s, cy - s * 2 / 3, 2 * s + 1, s * 4 / 3 + 1, ic);
+        t.drawLine(cx - s, cy - s * 2 / 3, cx, cy + s / 5, ic); t.drawLine(cx + s, cy - s * 2 / 3, cx, cy + s / 5, ic);
+        char v[12]; if (un) snprintf(v, sizeof v, "MAIL %u", (unsigned)(un > 9 ? 9 : un)); else snprintf(v, sizeof v, "MAIL");
+        uint8_t sc = sfFit(F_NEWS, v, w - SX(4), 10);
+        if (sfW(v, sc) > w - 2) { snprintf(v, sizeof v, un ? "%u" : "", (unsigned)(un > 9 ? 9 : un)); sc = sf(F_NEWS, 10); }   // too narrow for the word: the count
+        sfNow(t, cx - sfW(v, sc) / 2, y + fh * 74 / 100 - sfCap(sc) / 2, v, ic, sc, 0, W);
+        return;
+    }
+#endif
     const int k = i - ShowMem::S_N;
     const bool done = k == 5, cc = k == 4;
     const uint8_t q = ShowMem::speed(); const uint8_t m = ShowMem::sleepMin();
@@ -575,7 +605,7 @@ void remoteRowKey(TFT_eSPI& t, int i) {
     const uint16_t ic = done ? C_INK : on && !cc ? C_YEL : C_WHITE;
     const int fh = h - 3, icy = y + fh * 32 / 100;
     remoteIcon(t, done ? 9 : k, x + w / 2, icy, SY(8), ic, body, on);
-    if (done) { const uint8_t dc = sf(F_SHOUT, 14); sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); return; }
+    if (done) { const uint8_t dc = w < 40 ? sfFit(F_NEWS, "DONE", w - 2, 10) : sfFit(F_SHOUT, "DONE", w - SX(4), 14); if (sfW("DONE", dc) <= w - 2) sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); return; }
     static const char* NAME[5] = { "SOUND", "SLEEP", "SPEED", "", "TEXT" };
     char v[8] = "";
     if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
@@ -583,7 +613,7 @@ void remoteRowKey(TFT_eSPI& t, int i) {
     else if (k == 2) snprintf(v, sizeof v, "%s", q == 1 ? "1/2X" : q == 3 ? "1.5X" : q == 4 ? "2X" : "1X");
     const uint8_t sc = sf(F_NEWS, 10);
     const int ly = y + fh * 74 / 100 - sfCap(sc) / 2;
-    if (cc) sfNow(t, x + w / 2 - sfW(NAME[k], sc) / 2, ly, NAME[k], C_WHITE, sc, 0, W);
+    if (cc) { const uint8_t tc = sfFit(F_NEWS, NAME[k], w - SX(4), 10); if (sfW(NAME[k], tc) <= w - 2) sfNow(t, x + w / 2 - sfW(NAME[k], tc) / 2, ly, NAME[k], C_WHITE, tc, 0, W); }
     else if (sfW(NAME[k], sc) + sfW(" ", sc) + sfW(v, sc) <= w - SX(6)) { char line[16]; snprintf(line, sizeof line, "%s %s", NAME[k], v); sfNow(t, x + w / 2 - sfW(line, sc) / 2, ly, line, on ? C_YEL : C_WHITE, sc, 0, W); }
     else sfNow(t, x + w / 2 - sfW(v, sc) / 2, ly, v, on ? C_YEL : C_WHITE, sc, 0, W);
     if (k == 0) {   // the speaker's sounds are new: a little BETA tag in the key's corner
@@ -907,11 +937,11 @@ bool textPageTap(int px, int py) {
 // NEXT (close, and on to the next segment; NEWSROOM over movie night), 3 for
 // SWT3K (close, and on to the show's own movie night), 4 for the hidden
 // [sw], 5 for TEXT (its page), 6 for MOVIES and 7 for GAMES (NOW SHOWING, on
-// that tab), 8 for MENU (close, and the main Settings menu), 0 otherwise (a
+// that tab), 8 for MENU (close, and the main Settings menu), 10 for MAIL, 0 otherwise (a
 // toggle, or SHOWS and its BACK).
 int remoteTap(int px, int py, uint32_t now) {
     { int x, y, w, h; remoteSwCell(x, y, w, h); if (px >= x && px < x + w && py >= y && py < y + h) return 4; }   // the hidden [sw]
-    int keys[ShowMem::S_N + 10]; const int nk = remoteKeys(keys);
+    int keys[ShowMem::S_N + 14]; const int nk = remoteKeys(keys);
     for (int j = 0; j < nk; j++) {
         const int i = keys[j];
         int x, y, w, h; remoteCell(i, x, y, w, h);
@@ -931,6 +961,7 @@ int remoteTap(int px, int py, uint32_t now) {
         }
         else if (i == ShowMem::S_N + 2) { const uint8_t q = ShowMem::speed(); ShowMem::setSpeed(q >= 4 ? 1 : q + 1); }
         else if (i == REMOTE_TEXT) return 5;
+        else if (i == REMOTE_MAIL) return 10;
         else if (i == REMOTE_MOVIE) return 3;
         else if (i == REMOTE_FILMS) { if (s_remoteFilmN) return 6; s_packHintAt = now ? now : 1; }   // none on the card: say where to get the pack
         else if (i == REMOTE_GAMES) { if (s_remoteGameN) return 7; s_packHintAt = now ? now : 1; }
