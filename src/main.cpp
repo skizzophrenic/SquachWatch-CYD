@@ -3,6 +3,7 @@
 // and the DetectionEngine.
 
 #include <Arduino.h>
+#include "serial_drain.h"
 #include "serial_flush.h"
 #include <SPI.h>
 #if defined(ESP32)
@@ -83,7 +84,7 @@ static bool senseNeedsNoBle() { return !psramFound(); }
 static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 [[noreturn]] static void senseRestart(const char* why) {
     Serial.printf("[sense] restarting %s\n", why);
-    Serial.flush();
+    serialDrain();
     delay(200);
     ESP.restart();
     for (;;) {}
@@ -305,7 +306,7 @@ static void takeSpecBoot() {
 [[noreturn]] static void spectrumRestart(bool into) {
     g_specBoot = into ? SPECBOOT_MAGIC : 0;
     Serial.printf("[spectrum] restarting %s\n", into ? "into it" : "back to SquachWatch");
-    Serial.flush();
+    serialDrain();
     delay(150);
     esp_restart();
     for (;;) {}
