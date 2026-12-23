@@ -47,7 +47,7 @@ static bool stopwatchUpdate() {
        state!=AppState::LOCKED && state!=AppState::PIN_ENTRY &&
        wifiState==OtaWifi::State::OFF && bleState==OtaBle::State::OFF) {
         s_watchActions=0;s_stickHoldUntil=0;s_stickDrag=0;
-        s_infoPending=false;s_confirmPending=false;s_scanPickerOpen=false;
+        s_infoPending=false;s_scanPickerOpen=false;
         if(onRawScanScreen()) engine.stopRawScan();
         if(state==AppState::DESK) s_backToDesk=true;
         enterSettings();

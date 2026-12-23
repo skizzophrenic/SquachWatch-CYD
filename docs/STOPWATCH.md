@@ -191,6 +191,14 @@ For the color check, install the board libraries first and run `make -C test sto
 
 ### Community-board rebase
 
+Rebased on upstream master at `c32eb0a`. A long press on a log entry opens the
+upstream alert card. The watch uses that card's existing round layout and
+focus targets. Settings confirmations still suppress the header controls.
+The rebase keeps the upstream Newsroom controls, other boards' build and
+flasher entries, and their tests. The board checker found all 47 boards
+wired up, including 44 release entries. The public flasher still requires a
+published release and a separate test of the lab entry on a real watch.
+
 The board registry check passed. On Windows, the 466×466 simulator passed
 121 UI checks, including focus and touch alignment for alerts and snooze,
 Settings group folding, brightness steps, battery placement and all four

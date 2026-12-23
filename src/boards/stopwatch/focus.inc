@@ -45,7 +45,7 @@ static bool stopwatchScreenStops(int w, int h, Add add) {
 
 // Header controls participate only on screens whose handlers enable them.
 static void stopwatchHeaderStops(StickPt* pts, uint8_t& count) {
-    const bool modal=s_infoPending || s_confirmPending || (state==AppState::SETTINGS && uiSettingsConfirmRow()!=SettingsRow::NONE);
+    const bool modal=s_infoPending || (state==AppState::SETTINGS && uiSettingsConfirmRow()!=SettingsRow::NONE);
     const bool menu=state==AppState::CLEAR || state==AppState::LOG || state==AppState::SETTINGS || state==AppState::OUTFIT ||
         state==AppState::RAWSCAN || state==AppState::DETECTION_FILTER || state==AppState::IGNORE_LIST || state==AppState::POWER_SAVER ||
         state==AppState::SECURITY || state==AppState::STATUS_LIGHT || state==AppState::DESK || state==AppState::SENSING || state==AppState::CRYPTID_GUIDE || stopwatchExtraMenu();

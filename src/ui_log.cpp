@@ -1,5 +1,4 @@
 #include "ui_board.h"
-#include "boards/stopwatch/stopwatch_ui.h"
 
 // SquachWatch-CYD — log screen implementation
 #include "ui_log.h"
