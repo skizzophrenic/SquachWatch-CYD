@@ -417,8 +417,8 @@ const Line L_DESK[] = {
 const Line L_QUIET[] = {
     { 'H', "QUIET NIGHT.|%K ON THE LOG.|I'LL ALLOW IT." },
     { 'B', "NOBODY'S HERE.|PLAY THE AD." },
-    { 'H', "A QUIET ROOM IS|STILL A ROOM.|BACK AFTER THIS." },
-    { 'H', "NOTHING ON THE|MONITOR. THAT'S|THE GOOD KIND." },
+    { 'H', "NOTHING HAPPENED.|THEN SOME OF IT|STOPPED." },
+    { 'H', "NO DEVICES.|I ALPHABETIZED|THEM ANYWAY." },
     { 'H', "SO QUIET I CAN|HEAR A PACKET|DROP." },
     { 'B', "NOBODY'S AROUND.|LIKE THE MOON.|BUT WITH WIFI." },
     { 'H', "EMPTY ROOM.|THE WALL OF SHEEP|IS JUST A WALL." },
@@ -434,14 +434,14 @@ const Line L_GUEST[] = {   // anything without a bank of its own
     { 'H', SHOW_K_GUEST "|SEE HOW DEEP|THIS GOES." },
     { 'B', "IT BEEPS.|I BEEP. WE'RE|BASICALLY FAMILY." },
     { 'H', "IT HAS A NAME.|I'M NOT SAYING IT.|" SHOW_K_INFO " FOR THAT." },
-    { 'B', "SAY 'WHAT'|ONE MORE TIME.|I DARE YOU." },
+    { 'B', "IT ASKED FOR A|GLASS OF WATER.|IT CAN'T DRINK." },
     { 'H', "%N. NICE NAME.|SOUNDS LIKE A|DEF CON TALK." },
     { 'B', "LET'S POKE IT|WITH A STICK.|A SMALL STICK." },
     { 'H', "WHAT'S IN THE|BRIEFCASE?|IT'S %T. IT GLOWS." },
 };
 const Line L_G_CAM[] = {
     { 'H', "OUR NEXT GUEST|IS A CAMERA.|SMILE." },
-    { 'H', "SO. WHO'S|WATCHING WHO?|DON'T ANSWER." },
+    { 'H', "IT WATCHES A|PARKING LOT.|IT HAS SEEN THINGS." },
     { 'B', "IT'S RECORDING.|I'M NOT SIGNING|A RELEASE." },
     { 'H', "ACT NATURAL.|BLINK. NOT|THAT MUCH." },
     { 'G', "[ NO COMMENT ]" },
@@ -474,12 +474,12 @@ const Line L_G_DRONE[] = {
     { 'H', "IT CAN SEE THE|ROOF. THE ROOF|IS FINE. I THINK." },
     { 'B', "CAN IT CARRY|A SANDWICH?|ASKING FOR ME." },
     { 'B', "IT'S A BIRD.|IT'S A PLANE.|IT'S A SUBSCRIPTION." },
-    { 'H', "IT'S UP THERE|PLOTTING. LIKE A|LITTLE MOON GUY." },
+    { 'H', "SOMEBODY PAID|$900 TO LOOK AT|MY GUTTERS." },
 };
 const Line L_G_HACK[] = {
     { 'H', "A HACKER.|MESS WITH THE BEST.|YOU KNOW THE REST." },
     { 'B', "IS IT ELITE?|IT'S NOT ELITE.|IT'S A DOLPHIN." },
-    { 'H', "SOMEBODY'S|PLAYING ON|OUR CHANNEL." },
+    { 'H', "FOR EDUCATIONAL|PURPOSES ONLY.|DON'T BE A SKID." },
     { 'G', "[ 31337 ]" },
     { 'H', "I TOLD YOU.|CHANGE YOUR|PASSWORD." },
     { 'H', "THAT WIFI IS NOT|YOUR WIFI. DON'T|ASK WHOSE." },
@@ -491,7 +491,7 @@ const Line L_G_HACK[] = {
 };
 const Line L_G_LISTEN[] = {
     { 'H', "IT'S LISTENING.|SAY SOMETHING|NICE." },
-    { 'B', "HI, LISTENER.|THIS ONE'S|FOR YOU." },
+    { 'B', "IT'S LISTENING.|I STARTED SINGING.|IT LEFT." },
     { 'H', "SMART GLASSES.|SMARTER THAN|THE GLASSES GUY." },
     { 'G', "[ RECORDING ]" },
     { 'H', "%N IS TAKING|NOTES. SO IS|THE BAND. BADLY." },
@@ -512,7 +512,7 @@ const Line L_LATE[] = {
     { 'H', "IT'S LATE.|GO TO BED.|I CAN'T. I'M A SHOW." },
     { 'B', "WHO'S UP?|NOBODY. GOOD.|PLAY THE AD." },
     { 'H', "LATE NIGHT.|THE DEVICES ARE|STILL UP. SO AM I." },
-    { 'H', "THE ROOM IS DARK.|THE ROOM IS|STILL A ROOM." },
+    { 'H', "A GUY IS SELLING|KNIVES ON CHANNEL 9.|HE LOOKS TIRED." },
     { 'H', "3 A.M. ONLY THE|HACKERS AND THE|BAND ARE UP." },
     { 'B', "LATE NIGHT.|PERFECT TIME FOR|A ROYALE. WITH WIFI." },
 };
@@ -530,6 +530,26 @@ const Gag GAGS[] = {
     { "SOMEBODY LEFT A|GARBAGE FILE ON|MY DESK. OPENING IT.", "THE GARBAGE FILE|WAS A RECIPE.|FOR GARBAGE." },
 };
 constexpr uint8_t GAGS_N = sizeof(GAGS) / sizeof(GAGS[0]);
+// The narrator, who was there: what the anchor says at the desk, what was
+// true, and where it had got to by the end of the show.
+struct Truth { const char* says; const char* truth; const char* later; };
+const Truth TRUTHS[] = {
+    { "TONIGHT'S SHOW|IS FULLY|SCRIPTED.",              "THE SCRIPT WAS A NAPKIN.",         "SOMEBODY USED THE NAPKIN." },
+    { "I'VE DONE THIS|A THOUSAND TIMES.|SUPER SIMPLE.",  "HE HAD DONE IT FOUR TIMES.",       "FIVE, NOW." },
+    { "WE FIXED THE|TELEPROMPTER. IT'S|SO FREAKING COOL.", "THEY HAD MADE IT WORSE.",       "IT NOW ONLY SAYS 'GARY'." },
+    { "I BUILT THIS|DESK MYSELF.|WITH SCIENCE.",         "IT WAS STICKS AND DUCT TAPE.",     "THE DESK HAS SINCE LEANED." },
+    { "%K DEVICES.|I NAMED EVERY|ONE OF THEM.",          "HE NAMED TWO. BOTH ARE GARY.",     "ONE GARY LEFT EARLY." },
+    { "I DIDN'T TOUCH|ANYTHING.",                        "HE HAD TOUCHED EVERYTHING.",       "SOME OF IT IS STILL BEEPING." },
+    { "THE BAND AND I|GET ALONG GREAT.",           "THEY WERE NOT SPEAKING.",          "THEY SHARED A RIDE HOME. QUIETLY." },
+    { "THAT NOISE WAS|PART OF THE SHOW.",                "THE NOISE WAS NOT PART OF IT.",    "THE NOISE HAS ITS OWN SHOW NOW." },
+    { "I'M NOT NERVOUS.|YOU'RE NERVOUS.",                "HE WAS ON HIS THIRD SANDWICH.",    "IT WAS NOT HIS SANDWICH." },
+    { "WE HAVE A|BUDGET NOW.",                           "IT WAS ELEVEN DOLLARS.",           "IT IS NOW FOUR DOLLARS." },
+    { "CHANNEL %C IS|TOTALLY FINE.",                     "CHANNEL %C WAS NOT FINE.",         "NOBODY HAS CHECKED ON CHANNEL %C." },
+    { "I CHANGED MY|PASSWORD. NOBODY|WILL EVER GUESS IT.", "IT WAS 'PASSWORD2'.",            "IT IS NOW 'PASSWORD3'." },
+};
+constexpr uint8_t TRUTHS_N = sizeof(TRUTHS) / sizeof(TRUTHS[0]);
+// This show's, or none: every other show, on an ordinary night with Squachy in the chair.
+const Truth* truthTonight();
 // What the band plays us out with.
 const char* SONGS[] = { "THERE IS NO SPOON", "CHANNEL 6", "GARBAGE FILE", "HALCYON (ONE NOTE)", "DEJA VU (AGAIN)", "ONE DESOTO",
                         "MESS WITH THE BEST", "ROOT ACCESS BLUES", "2.4 GHz FOREVER", "THE TAG IN YOUR BAG", "I'M LEGALLY A BAND" };
@@ -590,7 +610,7 @@ const Line L_SIGNOFF[] = {
     { 'H', "THAT'S OUR SHOW.|%K DEVICES.|ONE WAS A CAMERA." },
     { 'H', "THIS SHOW EXISTS|BECAUSE OF|COLONEL PANIC." },
     { 'B', "HYDRATE.|CHANGE PASSWORDS.|HACK THE PLANET." },
-    { 'H', "GOOD NIGHT.|STAY ELITE.|STAY CURIOUS." },
+    { 'H', "YOU GUYS ARE|ABSOLUTE LEGENDS.|CATCH YOU NEXT TIME." },
 };
 
 // Lines for the kind of night it is.
@@ -1766,17 +1786,19 @@ void bandBox(TFT_eSPI& t, uint32_t now, bool playing, bool speaking) {
 struct Head { Spk k; bool close; };
 Head host(TFT_eSPI& t, uint32_t now, uint32_t segT, uint8_t seed, bool talking, VP pose) {
     const uint32_t shot = segT / LINE_MS + seed;
-    const bool close = unit(shot * 3 + 1) < 0.34f;
+    const bool meatball = s_anchor == ST_MEATY && !s_hijackDesk && s_rare == RA_NONE;
+    const bool close = unit(shot * 3 + 1) < 0.34f && !(meatball && slim());   // he is all head: up close he fills an upright screen
     const int hx = rightC();
     const int headTop = (int)(30 * K);
     const float sc = close ? 2.7f : 2.0f;
     const int baseY = headTop + (int)(72 * sc * K);
     s_hostX = rightL(); s_hostY = 20; s_hostW = W - rightL(); s_hostH = H - LOW_Y - 20;
-    if (s_anchor == ST_MEATY && !s_hijackDesk && s_rare == RA_NONE) {
+    if (meatball) {
         // the intern: a meatball on a stack of phone books, behind the desk
         const int dt = baseY - (int)(28 * sc * K);
         bar(t, hx - (int)(26 * K), dt - (int)(14 * K), (int)(52 * K), (int)(14 * K), rgb(200, 180, 60));
-        Pet::drawCameo(t, 6, hx, dt - (int)(14 * K), (int)((close ? 4 : 3) * K + 0.5f), now, talking, false);
+        int mk = (int)((close ? 4 : 3) * K + 0.5f); while (mk > 1 && 17 * mk > W - hx) mk--;   // both his sides on the screen
+        Pet::drawCameo(t, 6, hx, dt - (int)(14 * K), mk, now, talking, false);
         if (!close) desk(t, dt);
         return { { hx, dt, sc }, close };
     }
@@ -1822,18 +1844,23 @@ int captionWideH() { return 2 * (8 * TS + 3) + 8 + 8 * TS + 5; }
 // The talk spot: the lower left of the desk, under the story box, where the
 // words never sit on the anchor's face. It grows upward if it has to.
 bool s_talkLeft = false;
+int  s_talkLift = 0;   // how far up the words move, to leave a pet its head
 void captionLeft(TFT_eSPI& t, const char* who, uint16_t wc, char* buf, bool kilowatt) {
     const int x = 8, faceL = rightC() - (int)(21 * 2.7f * K) - 10;     // the close-up's face, the widest he gets
     const int pw = kilowatt ? SX(46) : 0; int w = faceL - x;
-    if (slim()) { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, talkSm(), w - 14 - pw, q, 8) > (tiny() ? 3 : 4)) w = W - 2 * x; }
+    if (slim()) { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; const int qn = wrapPx(probe, talkSm(), w - 14 - pw, q, 8);
+        bool wide = qn > (tiny() ? 3 : 4); for (int i = 0; i < qn && i < 8; i++) if (sfW(q[i], talkSm()) > w - 14 - pw) wide = true;   // or one word is
+        if (wide) w = W - 2 * x; }
     const int tw0 = w - 14 - pw;
     uint8_t code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 17 : 14);
     { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 14 : 12); }
     { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
+    if (slim()) { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; const int qn = wrapPx(probe, code, tw0, q, 8);
+        for (int i = 0; i < qn && i < 8; i++) if (sfW(q[i], code) > tw0) { code = talkSm(); break; } }   // a long word goes down a size rather than out of the box
     const char* ln[6]; const int n = wrapPx(buf, code, tw0, ln, 6);
     const int LH = sfCap(code) + (tiny() ? 3 : 4) + (TS > 1 ? 2 : 0);
     int ch = n * LH + (tiny() ? 6 : 10) + (TS > 1 ? 4 : 0); if (kilowatt && ch < SY(40)) ch = SY(40);
-    const int cy = H - LOW_Y - 4 - ch;
+    const int cy = H - LOW_Y - 4 - ch - s_talkLift;
     // it slides in from the left with each new line
     static uint32_t hash = 0, at = 0; uint32_t hh = 5381; for (const char* p = buf; *p; p++) hh = hh * 33 + (uint8_t)*p;
     if (hh != hash) { hash = hh; at = s_lastNow; }
@@ -2482,7 +2509,14 @@ void segHijack(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
 void otsRect(int& x, int& y, int& w, int& h, int& lean) { x = 8; y = 30; w = monW(); h = monH(); lean = (int)(10 * K); }
 void scorePanel(TFT_eSPI& t, uint32_t now, uint32_t e, int x, int y, int w, int h, int lean);
 void callButton(TFT_eSPI& t, uint32_t now);
-void deskPet(TFT_eSPI& t, uint32_t now, uint32_t segT);   // ui_signal_extras.h
+// The pet's turn at the desk (ui_signal_extras.h): 0, or the pet that is there now.
+uint8_t deskPet(uint32_t segT);
+bool deskPetTalks(uint32_t segT);
+const char* deskPetName(uint8_t p);
+const char* deskPetLine(uint8_t p);
+const char* deskPetRole();
+int deskPetLift();
+void drawDeskPet(TFT_eSPI& t, uint8_t p, uint32_t now, uint32_t segT);
 void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
     uint8_t slot = 0;
@@ -2505,22 +2539,33 @@ void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     if (plain && l && slot == 1 && s_callback >= 0) { snprintf(cb, sizeof cb, "REMEMBER|%s|FROM LAST TIME?", s_guest[s_callback].title); l = &cbLine; }
     static char vo[110]; static Line voLine = { 'H', vo };
     if (plain && l && slot == 0 && (s_anchor != ST_SQUACHY || (s_loop & 1))) { snprintf(vo, sizeof vo, "%s", voiceOpen(s_anchor, 0)); l = &voLine; }
+    static Line trLine = { 'H', nullptr };
+    const Truth* tr = plain ? truthTonight() : nullptr;
+    if (tr && l && slot == 0) { trLine.s = tr->says; l = &trLine; }
     static char to[110]; static Line toLine = { 'H', to };
     if (l && slot == 3 && !s_hijackDesk && tossLine(s_anchor, to, sizeof to)) l = &toLine;
+    // The pet takes the whole of the second line: everyone else is quiet, and
+    // its words go where the show's words go, off every face.
+    const uint8_t pet = deskPet(segT);
+    if (pet) l = nullptr;
     host(t, now, segT, 3, l && l->who == 'H', VP::NONE);
     int x, y, w, h, lean; otsRect(x, y, w, h, lean);
     if (ShowMem::hasPrevious() && segT >= 5400 && !s_hijackDesk) scorePanel(t, now, segT - 5400, x, y, w, h, lean);
     else if (s_guestN) otsRundown(t, now, x, y, w, h, lean); else otsRadar(t, eng, now, x, y, w, h, lean);
     if (!s_hijackDesk) bandBox(t, now, false, l && l->who == 'B');
-    s_talkLeft = true; say(t, l, s_guestN ? &s_guest[0] : nullptr, { 0, 0, 1 }); s_talkLeft = false;
+    if (!pet) { s_talkLeft = true; say(t, l, s_guestN ? &s_guest[0] : nullptr, { 0, 0, 1 }); s_talkLeft = false; }
     if (s_anchor == ST_MEATY && l && slot == 1) narrator(t, NARRATION[deckPick(sizeof NARRATION / sizeof NARRATION[0], 180, 1)]);
     bug(t, now); live(t, now, s_hijackDesk ? "HIJACKED" : "LIVE", C_RED);
     if (!s_hijackDesk && s_rare != RA_1957) callButton(t, now);
+    if (tr && segT >= 1800 && segT < 200 + LINE_MS) narratorSays(t, tr->truth);   // after the claim has had its moment
     char ep[20]; snprintf(ep, sizeof ep, "EPISODE %lu", (unsigned long)ShowMem::episode());
-    lowerThird(t, segT, 300, anchorName(), anchorRole(), ep, s_hijackDesk ? C_RED : C_PINK);
+    if (pet) {   // its own chyron slides on with it, and its words go down last, over everything
+        lowerThird(t, segT, 200 + LINE_UP, deskPetName(pet), deskPetRole(), nullptr, C_YEL);
+        drawDeskPet(t, pet, now, segT);
+        if (deskPetTalks(segT)) { char b[48]; snprintf(b, sizeof b, "%s", deskPetLine(pet)); s_talkLift = deskPetLift(); captionLeft(t, deskPetName(pet), C_YEL, b, false); s_talkLift = 0; }
+    } else lowerThird(t, segT, 300, anchorName(), anchorRole(), ep, s_hijackDesk ? C_RED : C_PINK);
     if (s_hijackDesk) strip(t, eng, now, "KILOWATT", "# THE SHOW IS MINE NOW  # SQUACHY IS FINE  # PROBABLY  ", C_RED);
     else strip(t, eng, now);
-    if (!s_hijackDesk && s_rare == RA_NONE) deskPet(t, now, segT);
 }
 #include "ui_signal_catch.h"   // the monitor, the file, the strap, the numbers
 // A guest: the anchor reads it with the monitor over his shoulder and its
@@ -3326,15 +3371,17 @@ void adInfo(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
         drawBg(t, Settings::Background::SYNTHWAVE, eng, now, 0, H);
         const int8_t cast[3] = { (int8_t)((ai & 1) ? O_SHARK : O_CAPTAIN), (int8_t)((ai & 2) ? O_PLUMBER : O_WOLF), (int8_t)((ai & 4) ? O_YZZERD : O_PARKA) };
         for (int i = 0; i < 2; i++) squachy(t, wear(cast[i]), SX(56 + i * 104), H - SY(16), now + i * 200, 2.15f, true, VP::CHEER);
-        spokespet(t, ai, SX(264), H - SY(18), (int)(3 * K + 0.5f), now, e >= 10700);
+        spokespet(t, ai, SX(264), H - SY(18), (int)(3 * K + 0.5f), now, e >= (slim() ? 10960u : 10700u));
         bigC(t, F_SHOUT, W / 2, SY(4), "REAL CUSTOMERS*", W - 16, 20, C_YEL, C_INK, rgb(150, 0, 0), 2);
         for (int i = 0; i < 3; i++) {
-            if (e < 10100 + i * 300u) continue;
+            // Upright, three bubbles side by side sat on each other: there each
+            // has the air to itself, wide enough to read, and the next one takes it.
+            if (slim() ? (e < 10100 + i * 430u || (i < 2 && e >= 10100 + (i + 1) * 430u)) : e < 10100 + i * 300u) continue;
             char q[48]; if (i == 2) snprintf(q, sizeof q, "%s", petLine(ai)); else piece(ad.c, i, q, sizeof q);
-            const int cw = SX(96), x = SX(56 + i * 104) - cw / 2, y = SY(34);
+            const int cw = slim() ? W * 60 / 100 : SX(96), mx = SX(56 + i * 104), x = std::max(4, std::min(W - 4 - cw, mx - cw / 2)), y = SY(34);
             const uint8_t code = sf(F_ROUND, 11); char b[48]; snprintf(b, sizeof b, "%s", q); const char* ln[6];
             const int nl = wrapPx(b, code, cw - 8, ln, 6), bh = nl * sfLine(code) + SY(8);
-            t.fillRoundRect(x, y, cw, bh, 4, C_WHITE); t.fillTriangle(x + cw / 2 - 5, y + bh - 1, x + cw / 2 + 5, y + bh - 1, x + cw / 2, y + bh + 6, C_WHITE);
+            t.fillRoundRect(x, y, cw, bh, 4, C_WHITE); t.fillTriangle(mx - 5, y + bh - 1, mx + 5, y + bh - 1, mx, y + bh + 6, C_WHITE);
             coverText(x, y, cw, bh);
             for (int k = 0; k < nl; k++) ftC(t, x + cw / 2, y + SY(4) + k * sfLine(code), ln[k], C_INK, code);
         }
@@ -3617,11 +3664,11 @@ void adLocal(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now
     const char* num = ad.phone; const int rcx = SX(214), rw = W - SX(150);
     const uint8_t code = sfFit(F_SHOUT, num, rw, 30);
     int x = rcx - sfW(num, code) / 2;
-    for (int i = 0; num[i]; i++) { char ch[2] = { num[i], 0 }; const int b = (int)(fmaxf(0, sinf(now / 120.0f - i * 0.6f)) * 10); ftPop(t, x, SY(56) - b, ch, C_YEL, C_INK, rgb(150, 0, 0), code); x += sfW(ch, code); }
-    brandTitle(t, ai, rcx, SY(22), rw, 22, C_WHITE, C_BLACK, rgb(0, 49, 74));
+    for (int i = 0; num[i]; i++) { char ch[2] = { num[i], 0 }; const int b = (int)(fmaxf(0, sinf(now / 120.0f - i * 0.6f)) * 10); ftPop(t, x, SY(slim() ? 74 : 56) - b, ch, C_YEL, C_INK, rgb(150, 0, 0), code); x += sfW(ch, code); }
+    brandTitle(t, ai, rcx, SY(22), rw, tiny() ? 11 : 22, C_WHITE, C_BLACK, rgb(0, 49, 74));
     {   // the lot's spokespet, by the sign, with the last word
         const int ty = spokespet(t, ai, SX(284), SY(214), (int)(2 * K + 0.5f), now, true);
-        petSay(t, SX(276), ty, SX(110), petLine(ai));
+        petSay(t, SX(276), ty, SX(tiny() ? 150 : 110), petLine(ai));   // on the short screens wide and low, under the number
     }
 }
 void adStamp(TFT_eSPI& t, uint32_t now, uint32_t segT, uint32_t ms, uint8_t ad);
@@ -3765,11 +3812,13 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     uint8_t slot = 0; const Line* l = said(BANK(L_SIGNOFF), 10, segT, 200, slot);
     static Line gagLine = { 'H', nullptr };
     if (l && slot == 0) { gagLine.s = GAGS[gagToday()].payoff; l = &gagLine; }
+    const Truth* tr = truthTonight(); static Line laterLine = { 'N', nullptr };
+    if (tr && l && slot == 1) { laterLine.s = tr->later; l = &laterLine; }   // the narrator gets the last word
     if (l) {
         char b[96]; fillLine(l->s, nullptr, b, sizeof b); for (char* p = b; *p; p++) if (*p == '|') *p = ' ';
         const uint8_t code = sf(F_ROUND, 12); const char* ln[4]; const int n = wrapPx(b, code, W - 16, ln, 4), LH = sfLine(code), bh = n * LH + SY(10);
         bar(t, 0, H - bh - 2, W, bh, C_INK);
-        for (int i = 0; i < n; i++) ftC(t, W / 2, H - bh + SY(4) + i * LH, ln[i], l->who == 'B' ? C_CYAN : C_YEL, code);
+        for (int i = 0; i < n; i++) ftC(t, W / 2, H - bh + SY(4) + i * LH, ln[i], l->who == 'B' ? C_CYAN : l->who == 'N' ? C_WHITE : C_YEL, code);
     }
 }
 #include "ui_signal_more.h"

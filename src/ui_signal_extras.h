@@ -7,8 +7,10 @@
 // device_info.h is included at the top of ui_signal.cpp, outside the namespace.
 
 // ---- the pet who wanders onto the desk ---------------------------------------------------------
-// Now and then the pet you picked (or one you've earned) walks along the
-// crawl mid-story, stops, says its piece, and walks off.
+// Now and then the pet you picked (or one you've earned) walks on in front of
+// the desk, says its piece in place of the second line, and walks off. It has
+// the show to itself for that: a bubble over its head sat on the anchor's face
+// on every screen (2026-12-22).
 const char* const DESK_PET[8] = {
     nullptr,
     "AM I ON? HI MOM!",                       // shaggy
@@ -25,22 +27,45 @@ uint8_t deskPetToday() {
     for (uint8_t k = 0; k < 7; k++) { const uint8_t q = (uint8_t)(1 + (s_loop + k) % 7); if (petEarned(q)) return q; }
     return 0;
 }
-void deskPet(TFT_eSPI& t, uint32_t now, uint32_t segT) {
-    if (!s_demo && hash32(s_loop * 41u + 7) % 3) return;
-    if (segT < 2500 || segT > 9500) return;
-    const uint8_t p = deskPetToday(); if (!p) return;
-    const int stop = W * 76 / 100;   // in front of the desk, clear of the talk spot
-    int x;
-    if (segT < 4000) x = -SX(30) + (int)(prog(segT, 2500, 4000) * (stop + SX(30)));
-    else if (segT < 8000) x = stop;
-    else x = stop + (int)(prog(segT, 8000, 9500) * (W - stop + SX(40)));
-    const bool talking = segT >= 4200 && segT < 8000;
-    const int by = p == 6 ? H - STRIP_H / 3 : H - STRIP_H;   // the meatball rolls along the crawl itself
-    int top = by - SY(30);
+// Its turn: from the moment the first line is down to the third one's start.
+constexpr uint32_t PET_IN = 200 + LINE_UP, PET_AT = PET_IN + 800, PET_OFF = 200 + LINE_MS + LINE_UP - 300, PET_OUT = 200 + 2 * LINE_MS;
+uint8_t deskPet(uint32_t segT) {
+    if (segT < PET_IN || segT >= PET_OUT || s_hijackDesk || s_rare != RA_NONE) return 0;
+    if (!s_demo && hash32(s_loop * 41u + 7) % 3) return 0;
+    const uint8_t p = deskPetToday();
+    return s_anchor == ST_MEATY && p == CAM_MEATY ? 0 : p;   // he is already on
+}
+bool deskPetTalks(uint32_t segT) { return segT >= PET_AT - 200 && segT < PET_OFF + 300; }
+const char* deskPetName(uint8_t p) {
+    static const char* const N[8] = { "", "SHAGGY", "YETI", "C1IPPY", "T0@$TY", "BALL", "M3@TY", "MOTHMAN" };
+    return N[p & 7];
+}
+const char* deskPetLine(uint8_t p) { return DESK_PET[p & 7]; }
+// Its job title, a little better every time it wanders in.
+const char* deskPetRole() {
+    static const char* const R[] = { "NOT STAFF", "STILL NOT STAFF", "FOUND A LANYARD", "HAS A PARKING SPOT", "TECHNICALLY YOUR BOSS" };
+    static uint32_t show = UINT32_MAX; static uint8_t n = 255;
+    if (show != s_loop) { show = s_loop; n = n == 255 ? 0 : n < 4 ? n + 1 : 4; }
+    return R[n];
+}
+// The tall upright screens have room to move the words up over its head.
+int deskPetLift() { return W >= 240 && H * 10 > W * 12 ? SY(18) : 0; }
+void drawDeskPet(TFT_eSPI& t, uint8_t p, uint32_t now, uint32_t segT) {
+    const int stop = W * 80 / 100, off = W + SX(50);   // in front of the desk, clear of the talk spot
+    const bool in = segT < PET_AT, out = segT >= PET_OFF;
+    const int x = in ? off + (int)(prog(segT, PET_IN, PET_AT) * (stop - off)) : out ? stop + (int)(prog(segT, PET_OFF, PET_OUT) * (off - stop)) : stop;
     const bool tall = p == 1 || p == 2 || p == 7;   // shaggy, the yeti and the moth stand taller
-    Pet::drawCameo(t, p, x, by, (int)((tall ? 2 : 3) * K + 0.5f), now, talking, false, &top);
-    // Low enough to stay off the host's face: it may sit on the pet's own head.
-    if (talking) petSay(t, x, top - 2 > SY(150) ? top - 2 : SY(150), SX(120), DESK_PET[p]);
+    // Half its width and its height, in its own pixels: as big as fits under
+    // the anchor's chin, or on the upright screens under the words.
+    static const uint8_t HALF[8] = { 0, 8, 17, 14, 23, 11, 16, 16 }, HI[8] = { 0, 26, 52, 41, 25, 20, 31, 17 };
+    int by = H - STRIP_H; const int room = slim() ? LOW_Y - STRIP_H + 2 + deskPetLift() : H * 45 / 100;
+    int k = (int)((tall ? 2 : 3) * K + 0.5f);
+    while (k > 1 && HI[p & 7] * k > room) k--;
+    if (k < 1) k = 1;
+    if (HI[p & 7] * k > room) by += HI[p & 7] * k - room;   // still too tall: its feet go behind the crawl, not its head behind the words
+    int top = by;
+    Pet::drawCameo(t, p, x, by, k, now, !in && !out, false, &top, in);   // in from the right, so facing left
+    coverText(x - HALF[p & 7] * k, top, 2 * HALF[p & 7] * k, by - top);
 }
 
 // ---- the blooper reel ---------------------------------------------------------------------------

@@ -245,6 +245,11 @@ void narrator(TFT_eSPI& t, const char* s) {
     plainC(t, F_NEWS, W / 2, (bh - sfCap(sfPx(F_NEWS, TS > 1 ? 16 : 12))) / 2, s, W - SX(12), TS > 1 ? 16 : 12, C_WHITE);
     cleanZone(0, 0, W, bh);
 }
+void narratorSays(TFT_eSPI& t, const char* s) { char b[64]; fillLine(s, nullptr, b, sizeof b); narrator(t, b); }
+const Truth* truthTonight() {
+    if (s_anchor != ST_SQUACHY || s_hijackDesk || s_rare != RA_NONE || (s_loop & 1)) return nullptr;
+    return &TRUTHS[hash32(s_loop * 59u + 11) % TRUTHS_N];
+}
 const char* const NARRATION[] = { "HE HAD ONE LINE.", "HE WAS SUPPOSED TO SAY 'GOOD EVENING'.", "THE CARD WAS UPSIDE DOWN.", "NOBODY NODDED.", "THE REAL ANCHOR WAS IN TRAFFIC." };
 
 // ---- who's on tonight -----------------------------------------------------------------------
