@@ -27,7 +27,7 @@ public:
     NimBLEAdvertisedDevice() {}
     // The scanner's door: raw advertising data plus the address fields of
     // the HCI LE Advertising Report. Defined in radio_stub.cpp.
-    NimBLEAdvertisedDevice(const uint8_t* advData, size_t len, int rssi, const uint8_t* addr, uint8_t advType);
+    NimBLEAdvertisedDevice(const uint8_t* advData, size_t len, int rssi, const uint8_t* addr, uint8_t advType, uint8_t addrType = 0);   // addrType: 0 public, 1 random, as the report has it
 
     int16_t getRSSI() const { return _rssi; }
     bool haveName() const { return !_name.empty(); }

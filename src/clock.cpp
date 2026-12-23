@@ -54,8 +54,10 @@ volatile bool g_consoleRuntime = false;
 extern volatile bool g_consoleCharge;   // main.cpp: CHARGE, the CYDs' charge mode
 #endif
 
-// PRIM, on every build: main.cpp runs the primitive benchmark on its next pass.
+#if defined(PRIM_BENCH)
+// PRIM, developer builds only: main.cpp runs the primitive benchmark on its next pass.
 extern volatile bool g_benchPrimNow;
+#endif
 #if defined(ARDUINO_ARCH_ESP32)
 // MEM reads the board itself: FreeRTOS for the stacks, NVS for the store.
 #include <freertos/FreeRTOS.h>
@@ -1021,11 +1023,13 @@ void pollSerial() {
                               "the epoch, e.g. TIME %lu\n",
                               (unsigned long)e, (unsigned long)kPlausible + 1u);
             }
+#if defined(PRIM_BENCH)
         } else if (strncasecmp(line, "PRIM", 4) == 0) {
             // Times every drawing primitive on the real frame buffer; see
             // runPrimBench() in main.cpp. Runs on the next pass of loop().
             g_benchPrimNow = true;
             Serial.println("[prim] on the next frame");
+#endif
         } else if (strncasecmp(line, "XMAS", 4) == 0) {
             // XMAS 0: the December look by the date (Dec 1-26); 1: always
             // on; 2: always off. Until the next boot. See december.h.
