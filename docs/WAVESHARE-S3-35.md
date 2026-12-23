@@ -33,11 +33,15 @@ The screen runs at 80 MHz. If you see torn rows or speckle, build
 
 ## Status
 Checked on a real ESP32-S3-Touch-LCD-3.5-C: the display (at 80 MHz), touch and its
-calibration, and running on the battery from 100% down to 0%.
+calibration, running on the battery from 100% down to 0%, the SD card (SquachWatch Theater,
+with the HD movie pack) and the speaker.
 
-Written from the schematic and Waveshare's examples, **not tested on hardware yet**: the SD card
-(logging and wardriving), the speaker, the RTC with a
-backup battery fitted, and the GPS build.
+Written from the schematic and Waveshare's examples, **not tested on hardware yet**: the RTC
+with a backup battery fitted, and the GPS build.
+
+The `waveshare-s3-35` and `waveshare-s3-35b` envs list the JPEG decoder (JPEGDEC) that
+SquachWatch Theater HD needs, as the Freenove S3 envs do, so the HD pack plays; the 40 MHz and
+GPS variants inherit it. HD playback has been run on the 3.5-C only.
 
 On a 3.5 (Rev 2.0, not a -C), a second owner (issue #177) ran earlier builds of the standard
 build and of `waveshare-s3-35-40mhz` (the same code with the screen clock at 40 MHz instead
