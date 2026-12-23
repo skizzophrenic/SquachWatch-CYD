@@ -218,6 +218,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_sysprops.cpp \
             $(SRC)/ui_wifinets.cpp \
             $(SRC)/frame_push.cpp \
+            $(SRC)/ui_serious.cpp \
             $(SRC)/frame_prof.cpp \
             $(SRC)/fast_sprite.cpp \
             $(SRC)/wardrive_fmt.cpp \
