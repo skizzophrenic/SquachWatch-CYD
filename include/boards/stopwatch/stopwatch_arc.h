@@ -28,5 +28,15 @@ inline Arc footer(int index, int count) {
     const float inset = 11.2f;
     return {179, center - slot*.5f + inset, center + slot*.5f - inset, 29};
 }
+// A finger centre can be just inside the painted capsule or out toward
+// the bezel. Keep the gaps between keys inert, including on media screens.
+inline bool footerBand(const Arc& a,int x,int y,bool first,bool last) {
+    const float dx=x-232.5f, dy=y-232.5f;
+    const float r2=dx*dx+dy*dy;
+    if(y<338 || r2<130*130 || r2>232*232) return false;
+    const float angle=atan2f(dx,dy)*180/RADIANS_PI;
+    const float cap=asinf(a.half/a.radius)*180/RADIANS_PI;
+    return angle>=a.start-cap-(first?5:0) && angle<=a.end+cap+(last?5:0);
+}
 inline Arc menu() { return {181, 166, 194, 22}; }
 }

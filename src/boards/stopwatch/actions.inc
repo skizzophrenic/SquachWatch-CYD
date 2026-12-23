@@ -27,7 +27,10 @@ static void stopwatchSignalTouch(TouchPoint& tp,bool& justDown,bool& swallow,uin
             break;
         case SignalAction::Remote: uiSignalOpenRemote(now); break;
         case SignalAction::Menu: s_settingsFromSignal=true; enterSettings(); break;
-        case SignalAction::Mode: showToTerminal(); break;
+        case SignalAction::Mode:
+            if(Serial && Serial.availableForWrite()>48) Serial.println("[watch-touch] MODE on Signal");
+            showToTerminal();
+            break;
         default: break;
     }
 }

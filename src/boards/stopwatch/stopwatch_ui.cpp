@@ -27,20 +27,9 @@ int rimAt(int x,int y) {
     for (uint8_t i=0; i<visibleCount; ++i)
         if (!visible[i].rim && in(visible[i].box,x,y)) return -1;
 
-    const float dx=x-232.5f, dy=y-232.5f;
-    const float r2=dx*dx+dy*dy;
-    if (y>=344 && r2>=130*130 && r2<=228*228) {
-        const float angle=atan2f(dx,dy)*180/StopWatchArc::RADIANS_PI;
-        for (uint8_t i=0; i<visibleCount; ++i) {
-            if (!visible[i].rim) continue;
-            const auto& a=visible[i].arc;
-            // Project only onto the angular span of the drawn capsule.
-            // At the outer ends there is no neighbouring control to steal.
-            const float endPad=asinf(a.half/a.radius)*180/StopWatchArc::RADIANS_PI;
-            const float left = a.start == first ? endPad+5 : endPad;
-            const float right = a.end == last ? endPad+5 : endPad;
-            if (angle >= a.start-left && angle <= a.end+right) return i;
-        }
+    for (uint8_t i=0; i<visibleCount; ++i) if (visible[i].rim) {
+        const auto& a=visible[i].arc;
+        if(StopWatchArc::footerBand(a,x,y,a.start==first,a.end==last)) return i;
     }
     // A near miss at a rounded corner can still be unambiguous.
     int hit=-1;

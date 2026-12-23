@@ -526,10 +526,13 @@ skip prompt and progress lights follow the watch face. A tap after the first
 300 ms skips startup. The short cut inside Signal displays ON AIR instead.
 The earlier update and touch prompts use the same perimeter ticks.
 
-Signal keeps the news ticker and remote keys inside the same picture. BACK
+Signal and Spectrum use a 360 × 240 picture above the same three footer
+positions as Home. The right MODE key in Signal accepts the Home touch area,
+including the former lower position and inward and outward finger offsets.
+The gaps between keys and the remote's bottom row stay separate. BACK
 closes the remote or leaves the show, the middle arc opens the remote (MENU
 while it is open), and MODE returns to the terminal. Touch and button focus
-use the same picture offset. The extra 8-bit sprite costs about 93 KiB
+use the same picture offset. The extra 8-bit sprite costs about 84 KiB
 while Signal is open and is released on exit.
 
 Spectrum uses the watch display driver and six arc controls. Zoom out, the
@@ -537,8 +540,9 @@ current page tool and zoom in sit above the chart. BACK, MODE and LOOK sit
 below it. Starting a drag on the chart cannot activate BACK. The two physical
 buttons use the watch's normal focus, selection and back gestures.
 
-The native watch suite passed 137 UI checks, including remote key bounds,
+The native watch suite passed 142 UI checks, including remote key bounds,
 all four chart pages, the zoom and tool controls, and gesture separation.
 A separate simulator run sampled 66 Cold Open frames at 100 ms intervals
 and found no pixels outside the round display. These checks cover rendering
-and input mapping. Panel appearance and touch feel require a physical watch.
+and input mapping. Startup fit was confirmed on a C152. The adjusted footer
+still needs a tap check on the physical watch.

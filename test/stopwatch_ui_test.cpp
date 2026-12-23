@@ -488,9 +488,20 @@ int main() {
         }
         ck("six arc controls stay clear of picture and bezel",separate);
         t.fillRect(0,0,466,466,Theme::BG);
-        t.fillRect(X,Y,Width,Height,Theme::WHITE);
+        t.fillRect(X,(466-IntroHeight)/2,Width,IntroHeight,Theme::WHITE);
         intro(t,300,false);
         ck("Cold Open picture, skip label and dial fit inside glass",inside());
+        auto modeTap=[](float angle,float radius) {
+            auto p=StopWatchArc::point(radius,angle);
+            int x=lroundf(p.x),y=lroundf(p.y);
+            return keyAt(x,y,6)==2 && signalPoint(x,y,false)==SignalAction::Mode
+                && signalPoint(x,y,true)==SignalAction::Mode;
+        };
+        ck("Signal MODE uses Home centre and previous lower position",modeTap(33,179) && modeTap(27,194));
+        ck("Signal and Spectrum accept the same inward MODE tap as Home",modeTap(33,137));
+        ck("Signal and Spectrum accept the right edge of MODE",modeTap(33,224) && modeTap(51,184));
+        ck("media gap between centre and MODE stays inert",keyAt(284,404,6)==-1);
+        ck("bottom right of the remote remains a picture tap",keyAt(X+Width-1,Y+Height-1,6)==-1);
         signalInit(panel);
         signalDraw(t,220000,eng);
         ck("news picture and dial fit inside glass",inside());

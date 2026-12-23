@@ -155,7 +155,7 @@ void spectrumKeys(TFT_eSPI& frame,int focus,int pressed) {
     scale(frame,Theme::CYAN);
     for(int i=0;i<6;i++)
         keyFace(frame,i,labels[i],i==pressed || (i==4 && status.active),i==focus);
-    frame.fillRect(211,77,44,22,Theme::BG);
+    frame.fillRect(211,77,44,20,Theme::BG);
     char zoom[8]; snprintf(zoom,sizeof zoom,"%ux",unsigned(status.zoom));
     StopWatchUI::arcText(frame,{144,170,190,9},zoom,Theme::AMBER,true);
 }

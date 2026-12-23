@@ -131,7 +131,7 @@ void fit(int pw, int ph) {
     H = ph;
     if (H > W) H = W * 3 / 4;                              // portrait: a landscape band
 #if defined(M5_STOPWATCH)
-    if (PW == 466 && PH == 466) { W = WatchMedia::Width; H = WatchMedia::Height; }
+    if (PW == 466 && PH == 466) { W = WatchMedia::Width; H = WatchMedia::IntroHeight; }
 #endif
     OX = (PW - W) / 2; OY = (PH - H) / 2;
     K = W / 320.0f < H / 213.0f ? W / 320.0f : H / 213.0f;

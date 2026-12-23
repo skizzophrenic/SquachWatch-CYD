@@ -8,19 +8,31 @@ class TFT_eSprite;
 class DetectionEngine;
 
 namespace WatchMedia {
-// Keep the whole landscape picture, including the ticker and the four
-// corners of the remote. At 360 x 264 the corners are 223 px from centre.
-constexpr int Width=360, Height=264, X=(466-Width)/2, Y=(466-Height)/2;
+// Cold Open has no footer. Lift the interactive picture above the same
+// three control arcs used on Home, including their rounded outer caps.
+constexpr int Width=360, IntroHeight=264, Height=240, X=(466-Width)/2, Y=97;
 constexpr int SpectrumHeight=Height+30; // omit the original 30 px key strip
 inline bool picture(int x,int y) { return x>=X && x<X+Width && y>=Y && y<Y+Height; }
 inline StopWatchArc::Arc pad(int key) {
     // Order is left to right on both rims. Keys 0..2 are at the bottom.
-    const float mid=key<3 ? (key-1)*27.f : 180.f-(key-4)*27.f;
+    if(key<3) return StopWatchArc::footer(key,3);
+    const float mid=180.f-(key-4)*27.f;
     return {194,mid-6,mid+6,24};
 }
 inline int keyAt(int x,int y,int count) {
     for(int i=0;i<count;++i) if(StopWatchArc::contains(pad(i),x,y)) return i;
-    return -1;
+    if(picture(x,y)) return -1;
+    for(int i=0;i<count && i<3;i++)
+        if(StopWatchArc::footerBand(pad(i),x,y,i==0,i==2)) return i;
+    int hit=-1;
+    for(int i=0;i<count;i++) {
+        auto a=pad(i);
+        a.half+=8;
+        if(!StopWatchArc::contains(a,x,y)) continue;
+        if(hit>=0) return -1;
+        hit=i;
+    }
+    return hit;
 }
 void intro(TFT_eSPI& t,uint32_t elapsed,bool update,bool show=false);
 void signalInit(TFT_eSPI& panel);
