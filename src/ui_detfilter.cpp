@@ -131,7 +131,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     Theme::restorePalette(saved);
 
     Theme::drawTitleBar(t, ">> WHAT TO DETECT <<");
-    Theme::drawListHeading(t, "WHAT TO DETECT", Theme::AMBER);
+    Theme::titleStrip(t, "WHAT TO DETECT");
     if (w >= 300) {   // what OFF costs, where the page has room to say it
         const char* s = "OFF = NEVER SEEN OR SAVED";
         t.setTextFont(1); t.setTextSize(1);
@@ -153,7 +153,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     }
 
     Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
     if (uiDetFilterAsking()) {
         char title[36];
         snprintf(title, sizeof title, "TURN OFF %s?", Plain::shortName(s_ask));

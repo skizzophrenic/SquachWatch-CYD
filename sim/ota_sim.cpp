@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <cstdlib>
 // SquachWatch-Sim — pretend firmware updates, so the UPDATE FIRMWARE screen
 // can be walked through in the emulator. No radio, no flash: each transport
@@ -194,6 +195,7 @@ void        setBootWants(bool, bool) {}
 bool        savedPassAt(uint8_t i, char* out, size_t cap) { if (i >= savedCount() || !cap) return false; snprintf(out, cap, "hunter2"); return true; }
 void        forget()    { s_saved = false; s_n = 0; }
 uint8_t     savedCount() {
+    if (getenv("SQUACHSIM_NOWIFI")) return 0;
     // SQUACHSIM_WIFIFULL=1: all six places taken, for the long list.
     static bool full = false;
     if (!full && getenv("SQUACHSIM_WIFIFULL")) {

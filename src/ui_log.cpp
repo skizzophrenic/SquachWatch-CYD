@@ -237,8 +237,9 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     Theme::restorePalette(saved);
     // Title bar
     char title[32];
-    snprintf(title, sizeof(title), ">> LOG  (%u) <<", (unsigned)uiLogRowCount(eng));
+    snprintf(title, sizeof(title), "LOG  (%u)", (unsigned)uiLogRowCount(eng));
     Theme::drawTitleBar(t, title);
+    Theme::titleStrip(t, title);
 
     const uint16_t count = uiLogRowCount(eng);
 

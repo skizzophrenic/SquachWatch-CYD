@@ -85,8 +85,9 @@ bool uiInviteShowingPhrase() { return s_showPhrase; }
 void uiInviteTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     (void)eng;
     const int w = t.width(), h = t.height();
-    t.fillRect(0, 0, w, h, Theme::BG);
-    Theme::drawListHeading(t, "ADD TO SQUAD", Theme::VAPOR_PINK);
+    Theme::pageBackdrop(t, now);
+    { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, btns(t).y - 6 - top); }
+    Theme::titleStrip(t, "ADD TO SQUAD");
     Theme::bodyFontOn(t);
     int y = Theme::LIST_TOP + Theme::listHeadingH() + 10;
     char line[48];
@@ -213,9 +214,9 @@ void uiInviteTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 
     Theme::bodyFontOff(t);
     const Page pg = page();
-    if (pg.one)  Theme::drawWin95Button(t, b.oneX, b.y, b.w, btnH(), pg.one, false);
-    if (pg.left) Theme::drawWin95Button(t, b.leftX, b.y, b.w, btnH(), pg.left, false);
-    if (pg.right) Theme::drawWin95Button(t, b.rightX, b.y, b.w, btnH(), pg.right, false);
+    if (pg.one)  Theme::drawPageButton(t, b.oneX, b.y, b.w, btnH(), pg.one, false);
+    if (pg.left) Theme::drawPageButton(t, b.leftX, b.y, b.w, btnH(), pg.left, false);
+    if (pg.right) Theme::drawPageButton(t, b.rightX, b.y, b.w, btnH(), pg.right, false);
 }
 
 InviteHit uiInviteHit(TFT_eSPI& t, int x, int y) {

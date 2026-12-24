@@ -196,6 +196,7 @@ enum class SettingsPage : uint8_t { MAIN = 0, APPEARANCE = 1, SYSTEM = 2, DESK =
 // SOUND, the rest inside MAIN.
 SettingsPage uiSettingsParentPage();
 void         uiSettingsOpenPage(SettingsPage p);
+bool uiSettingsWentUp();     // the last page change was to the parent of the one before
 SettingsPage uiSettingsCurrentPage();
 
 // Kept so existing callers read the same. APPEARANCE only.

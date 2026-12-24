@@ -116,8 +116,9 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     if (s_shareIdx < 0)        s_share = false;   // nothing to share: the row cannot be on
     else if (!s_shareSet)      s_share = true;    // the scan found one: on, until said otherwise
     const int w = t.width(), h = t.height();
-    t.fillRect(0, 0, w, h, Theme::BG);
-    Theme::drawListHeading(t, "UPDATE SQUAD", Theme::VAPOR_PINK);
+    Theme::pageBackdrop(t, now);
+    { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, geom(t).sendY - 6 - top); }
+    Theme::titleStrip(t, "UPDATE SQUAD");
     const Geom g = geom(t);
     Theme::bodyFontOn(t);
     int y = Theme::LIST_TOP + Theme::listHeadingH() + 4;
@@ -163,7 +164,7 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         y += Theme::bodyY(12);
         line(t, y, Theme::W95_LIGHT, "Boards with their own WiFi use that.");
 
-        Theme::drawWin95Button(t, g.sendX, g.sendY, g.sendW, btnH(), "SEND", false);
+        Theme::drawPageButton(t, g.sendX, g.sendY, g.sendW, btnH(), "SEND", false);
     } else {
         const uint32_t left = (now - s_sentAt < 60000u) ? (60000u - (now - s_sentAt)) / 1000u : 0;
         if (left) snprintf(buf, sizeof buf, "Sent. On the air for %lu s more.", (unsigned long)left);
@@ -190,7 +191,7 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         }
     }
     Theme::bodyFontOff(t);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
 }
 
 SquadUpdateHit uiSquadUpdateHit(TFT_eSPI& t, int x, int y) {

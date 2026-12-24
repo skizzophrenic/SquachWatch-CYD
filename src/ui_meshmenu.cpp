@@ -90,7 +90,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     Theme::restorePalette(saved);
     Theme::dimRegion(t, 0, 0, w, h, 128);
 
-    Theme::drawListHeading(t, "SQUACHMESH", Theme::VAPOR_PINK);
+    Theme::titleStrip(t, "SQUACHMESH");
 
     int top, rowH;
     geom(t, top, rowH);
@@ -193,7 +193,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
         t.print(one);
     }
     Theme::bodyFontOff(t);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
 }
 
 MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {

@@ -166,8 +166,8 @@ void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     // NO is not the quiet one. A consent dialog whose decline is styled as
     // the lesser option is doing the opposite of what it is for, so both are
     // ordinary system buttons and neither is preselected.
-    Theme::drawWin95Button(t, yesX, by, btnW(), btnH(), "YES", false);
-    Theme::drawWin95Button(t, noX,  by, btnW(), btnH(), "NO",  false);
+    Theme::drawPageButton(t, yesX, by, btnW(), btnH(), "YES", false);
+    Theme::drawPageButton(t, noX,  by, btnW(), btnH(), "NO",  false);
 }
 
 MeshWarnHit uiMeshWarnHitTest(TFT_eSPI& t, int x, int y) {

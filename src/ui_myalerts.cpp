@@ -98,24 +98,17 @@ void uiMyAlertsSelect(int slot) { s_selected = slot; }
 int  uiMyAlertsSelected()       { return s_selected; }
 
 void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
-    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    Theme::pageBackdrop(t, now);
     Theme::drawTitleBar(t, ">> MY ALERTS <<");
-    Theme::drawBandHeading(t, "MY ALERTS");
+    Theme::titleStrip(t, "MY ALERTS");
     Theme::bodyFontOn(t);
     t.setTextWrap(false);
     const int w = t.width();
     const uint8_t n = MyAlerts::count();
     const Bar b = bar(t, 4);
-    if (!n) {
-#if defined(SQW_SMALL)
-        paragraph(t, rowY0() + 4, Theme::WHITE, "Alert on a WiFi name. ADD types one: veh* catches veh912.");
-#else
-        paragraph(t, rowY0() + 4, Theme::WHITE,
-                  "Get an alert when a WiFi network's name matches one of yours. ADD types one. "
-                  "Plain text catches names that start with it. * stands for anything, ? for one "
-                  "character: veh* catches veh912 and veh9?? catches veh901. Up to eight.");
-#endif
-    }
+    if (!n) Theme::emptyPage(t, now, rowY0(), b.y[0] - 6,
+                             "Tell me a WiFi name and I'll shout when I see it. * is anything, ? is one letter: veh* catches veh912. Up to eight.",
+                             "Give me a WiFi name to shout about. veh* catches veh912.");
     const int fit   = rowsThatFit(t, b.y[0]);
     const int first = firstRow(fit);
     const int rh    = rowH(t);
@@ -123,8 +116,8 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
         const int slot = MyAlerts::nth((uint8_t)r);
         const int y = rowY0() + (r - first) * (rh + ROW_GAP);
         const bool sel = slot == s_selected;
-        t.fillRect(8, y, w - 16, rh, Theme::TASKBAR);
-        t.drawRect(8, y, w - 16, rh, sel ? Theme::VAPOR_PINK : Theme::VAPOR_PURPLE);
+        t.fillRect(8, y, w - 16, rh, Theme::BG);
+        t.drawRect(8, y, w - 16, rh, sel ? Theme::VAPOR_PINK : Theme::PURPLE);
         const int cw = t.textWidth("M");
         // The label gets the right-hand side, the pattern what is left.
         char pv[40];
@@ -135,11 +128,11 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
         char pv2[40];
         snprintf(pat, sizeof pat, "%.*s", patChars > 32 ? 32 : (patChars < 1 ? 1 : patChars),
                  Privacy::name(MyAlerts::pattern((uint8_t)slot), pv2, sizeof pv2));
-        t.setTextColor(Theme::WHITE, Theme::TASKBAR);
+        t.setTextColor(Theme::WHITE, Theme::BG);
         t.setCursor(14, y + (rh - t.fontHeight()) / 2);
         t.print(pat);
         if (lab[0]) {
-            t.setTextColor(Theme::AMBER, Theme::TASKBAR);
+            t.setTextColor(Theme::AMBER, Theme::BG);
             t.setCursor(w - 14 - t.textWidth(lab), y + (rh - t.fontHeight()) / 2);
             t.print(lab);
         }
@@ -154,10 +147,10 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
     }
     const bool haveSel = MyAlerts::used((uint8_t)(s_selected < 0 ? 0xFF : s_selected));
     const bool full    = n >= MyAlerts::MAX;
-    Theme::drawWin95Button(t, b.x[0], b.y[0], b.w, btnH(), full ? "FULL" : "ADD", full);
-    Theme::drawWin95Button(t, b.x[1], b.y[1], b.w, btnH(), "LABEL",  !haveSel);
-    Theme::drawWin95Button(t, b.x[2], b.y[2], b.w, btnH(), "REMOVE", !haveSel);
-    Theme::drawWin95Button(t, b.x[3], b.y[3], b.w, btnH(), "BACK",   false);
+    Theme::drawPageButton(t, b.x[0], b.y[0], b.w, btnH(), full ? "FULL" : "ADD", full);
+    Theme::drawPageButton(t, b.x[1], b.y[1], b.w, btnH(), "LABEL",  !haveSel);
+    Theme::drawPageButton(t, b.x[2], b.y[2], b.w, btnH(), "REMOVE", !haveSel);
+    Theme::drawPageButton(t, b.x[3], b.y[3], b.w, btnH(), "BACK",   false);
     Theme::bodyFontOff(t);
     Theme::drawToast(t, now);
 }

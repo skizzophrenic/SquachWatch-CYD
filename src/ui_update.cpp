@@ -140,13 +140,13 @@ void pair(TFT_eSPI& t, int y, const char* k, const char* v) {
     t.setCursor(8, y);
     t.print(k);
     t.setTextColor(Theme::WHITE, Theme::BG);
-    t.setCursor(8 + t.textWidth("OTHER SLOT ") + 4, y);
+    t.setCursor(8 + t.textWidth("RUNNING   ") + 4, y);
     t.print(v);
 }
 
 void backButton(TFT_eSPI& t, const char* lab) {
     const Geom g = geom(t);
-    Theme::drawWin95Button(t, g.backX, g.backY, g.backW, btnH(), lab, false);
+    Theme::drawPageButton(t, g.backX, g.backY, g.backW, btnH(), lab, false);
 }
 
 void drawBar(TFT_eSPI& t, int y, uint8_t pct) {
@@ -161,31 +161,30 @@ void drawBar(TFT_eSPI& t, int y, uint8_t pct) {
 
 void drawMenu(TFT_eSPI& t) {
     const Geom g = geom(t);
-    int y = 22;
-    label(t, y, Theme::VAPOR_PINK, "UPDATE FIRMWARE");
-    y += lineH(t) + 4;
+    Theme::textPanel(t, Theme::titleBarH() + 4, 2 * lineH(t) + 8);
+    int y = Theme::titleBarH() + 9;
     pair(t, y, "RUNNING", OtaCore::runningVersion());
     y += lineH(t);
     const char* other = OtaCore::otherVersion();
-    pair(t, y, "OTHER SLOT", other ? other : "nothing to switch to");
+    pair(t, y, "KEPT TOO", other ? other : "nothing to go back to");
 
 #if !defined(STICKS3)   // the StickS3 has no way to type a WiFi password: Bluetooth only
-    Theme::drawWin95Button(t, g.x, g.wifiY, g.w, btnH(), "UPDATE OVER WIFI", false);
+    Theme::drawPageButton(t, g.x, g.wifiY, g.w, btnH(), "UPDATE OVER WIFI", false, 'w');
 #endif
     if (OtaBle::available())
-        Theme::drawWin95Button(t, g.x, g.btY,   g.w, btnH(), "UPDATE OVER BLUETOOTH (BETA)", false);
+        Theme::drawPageButton(t, g.x, g.btY,   g.w, btnH(), "UPDATE OVER BLUETOOTH", false, 'b');
 #if SQUACH_MESH
-    Theme::drawWin95Button(t, g.x, g.squadY, g.w, btnH(), "UPDATE SQUAD", false);
+    Theme::drawPageButton(t, g.x, g.squadY, g.w, btnH(), "UPDATE THE SQUAD", false, 's');
 #endif
     if (other) {
         char b[40];
-        snprintf(b, sizeof b, "SWITCH TO %.20s", other);
-        Theme::drawWin95Button(t, g.x, g.switchY, g.w, btnH(), b, false);
+        snprintf(b, sizeof b, "GO BACK TO %.20s", other);
+        Theme::drawPageButton(t, g.x, g.switchY, g.w, btnH(), b, false, '<');
     }
     if (boardQr().n) {
         const Row r = bottomRow(t, 2);
-        Theme::drawWin95Button(t, r.x[0], r.y, r.w, btnH(), "BACK", false);
-        Theme::drawWin95Button(t, r.x[1], r.y, r.w, btnH(), "USB LINK", false);
+        Theme::drawPageButton(t, r.x[0], r.y, r.w, btnH(), "BACK", false);
+        Theme::drawPageButton(t, r.x[1], r.y, r.w, btnH(), "USB LINK", false);
     } else {
         backButton(t, "BACK");
     }
@@ -242,8 +241,8 @@ void drawSwitchPanel(TFT_eSPI& t) {
     t.setCursor(p.x + (p.w - t.textWidth(l1)) / 2, y); t.print(l1);
     y += lineH(t);
     t.setCursor(p.x + (p.w - t.textWidth(l2)) / 2, y); t.print(l2);
-    Theme::drawWin95Button(t, p.yesX, p.btnY, p.btnW, btnH(), "SWITCH", false);
-    Theme::drawWin95Button(t, p.noX,  p.btnY, p.btnW, btnH(), "CANCEL", false);
+    Theme::drawPageButton(t, p.yesX, p.btnY, p.btnW, btnH(), "SWITCH", false);
+    Theme::drawPageButton(t, p.noX,  p.btnY, p.btnW, btnH(), "CANCEL", false);
 }
 
 // ---- shared progress screens --------------------------------------------------
@@ -331,8 +330,8 @@ void drawFailed(TFT_eSPI& t, const char* words, bool canRetry) {
     para(t, y, Theme::WHITE, words);
     if (canRetry) {
         const Row r = bottomRow(t, 2);
-        Theme::drawWin95Button(t, r.x[0], r.y, r.w, btnH(), "TRY AGAIN", false);
-        Theme::drawWin95Button(t, r.x[1], r.y, r.w, btnH(), "DONE", false);
+        Theme::drawPageButton(t, r.x[0], r.y, r.w, btnH(), "TRY AGAIN", false);
+        Theme::drawPageButton(t, r.x[1], r.y, r.w, btnH(), "DONE", false);
     } else {
         backButton(t, "OK");
     }
@@ -344,7 +343,7 @@ void drawBt(TFT_eSPI& t) {
         case OtaBle::State::CONNECTED: drawBtWaiting(t, true);  break;
         case OtaBle::State::RECEIVING:
             drawProgress(t, "INSTALLING UPDATE", OtaBle::bytesReceived(), OtaBle::bytesExpected(),
-                         OtaBle::percent(), "Keep the board powered and close by, and leave the browser tab open.");
+                         OtaBle::percent(), "Keep it plugged in and close by, and leave the browser tab open. Alerts pause until it restarts.");
             break;
         case OtaBle::State::VERIFYING: drawFinishing(t, "CHECKING SIGNATURE...", Theme::AMBER, false); break;
         case OtaBle::State::DONE:      drawFinishing(t, "UPDATE INSTALLED", Theme::CYAN, true); break;
@@ -380,8 +379,8 @@ void drawPick(TFT_eSPI& t) {
     for (int i = 0; i < n; i++) {
         const OtaWifi::Net* net = OtaWifi::net((uint8_t)i);
         const int y = rowY0() + i * (rowH() + ROW_GAP);
-        t.fillRect(8, y, w - 16, rowH(), Theme::TASKBAR);
-        t.drawRect(8, y, w - 16, rowH(), Theme::VAPOR_PURPLE);
+        t.fillRect(8, y, w - 16, rowH(), Theme::BG);
+        t.drawRect(8, y, w - 16, rowH(), Theme::PURPLE);
         const bool saved = OtaWifi::savedIndexOf(net->ssid) >= 0;
         const char* tag = saved ? "SAVED" : (net->open ? "OPEN" : "");
         const int tagW = tag[0] ? t.textWidth(tag) + 6 : 0;
@@ -389,19 +388,19 @@ void drawPick(TFT_eSPI& t) {
         char name[40];
         char pv[40];
         snprintf(name, sizeof name, "%.*s", maxChars > 32 ? 32 : maxChars, Privacy::name(net->ssid, pv, sizeof pv));
-        t.setTextColor(Theme::WHITE, Theme::TASKBAR);
+        t.setTextColor(Theme::WHITE, Theme::BG);
         t.setCursor(14, y + (rowH() - t.fontHeight()) / 2);
         t.print(name);
         if (tag[0]) {
-            t.setTextColor(saved ? Theme::CYAN : Theme::AMBER, Theme::TASKBAR);
+            t.setTextColor(saved ? Theme::CYAN : Theme::AMBER, Theme::BG);
             t.setCursor(w - 16 - 20 - tagW, y + (rowH() - t.fontHeight()) / 2);
             t.print(tag);
         }
         signalBars(t, w - 16 - 16, y + rowH() - 5, net->rssi);
     }
     const Row r = bottomRow(t, 2);
-    Theme::drawWin95Button(t, r.x[0], r.y, r.w, btnH(), "RESCAN", false);
-    Theme::drawWin95Button(t, r.x[r.n - 1], r.y, r.w, btnH(), "CANCEL", false);
+    Theme::drawPageButton(t, r.x[0], r.y, r.w, btnH(), "RESCAN", false);
+    Theme::drawPageButton(t, r.x[r.n - 1], r.y, r.w, btnH(), "CANCEL", false);
 }
 
 // The WiFi move's warnings (ota_move.h). Before: what is about to happen and
@@ -419,7 +418,7 @@ void drawMoveReady(TFT_eSPI& t) {
     y += 4;
     y = para(t, y, Theme::RED, "KEEP IT PLUGGED IN. For a tenth of a second it rewrites its storage map. "
                                "Losing power at that exact moment means a USB reinstall at squachwatch.com.");
-    Theme::drawWin95Button(t, g.x, g.switchY, g.w, btnH(), "MOVE + UPDATE", false);
+    Theme::drawPageButton(t, g.x, g.switchY, g.w, btnH(), "MOVE + UPDATE", false);
     backButton(t, "CANCEL");
 }
 
@@ -458,7 +457,7 @@ void drawReady(TFT_eSPI& t) {
     para(t, y, Theme::W95_SHADOW, "Bluetooth and detection stay off until the board restarts.");
     char b[40];
     snprintf(b, sizeof b, "%s %.20s", same ? "REINSTALL" : "INSTALL", OtaWifi::latestVersion());
-    Theme::drawWin95Button(t, g.x, g.switchY, g.w, btnH(), b, false);
+    Theme::drawPageButton(t, g.x, g.switchY, g.w, btnH(), b, false);
     backButton(t, "CANCEL");
 }
 
@@ -503,7 +502,7 @@ void drawWifi(TFT_eSPI& t) {
                          OtaWifi::bytesReceived(), OtaWifi::bytesExpected(), OtaWifi::percent(),
                          OtaWifi::refreshing() ? "The updater first, once. SquachWatch itself is not touched."
                          : OtaWifi::moving() ? "Keep it plugged in. Nothing on the board has changed yet."
-                                             : "Keep the board powered and in range of your WiFi.");
+                                             : "Keep it plugged in and near your WiFi. Alerts pause until it restarts.");
             break;
         case OtaWifi::State::VERIFYING:
             if (OtaMove::phase() == OtaMove::Phase::MAP) drawMoveMap(t);
@@ -530,18 +529,17 @@ void uiUpdateAskSwitch(bool ask) { s_askSwitch = ask; }
 void uiUpdateShowQr(bool show)   { s_showQr = show && boardQr().n; }
 uint8_t uiUpdatePanels()         { return (uint8_t)((s_askSwitch ? 1 : 0) | (s_showQr ? 2 : 0)); }
 
-static void tickBody(TFT_eSPI& t, bool full);
+static void tickBody(TFT_eSPI& t, uint32_t now, bool full);
 
 // The body font is on for the whole tick and off again on every way out, so
 // whatever draws next starts from the system font it expects.
 void uiUpdateTick(TFT_eSPI& t, uint32_t now, bool full) {
-    (void)now;
     Theme::bodyFontOn(t);
-    tickBody(t, full);
+    tickBody(t, now, full);
     Theme::bodyFontOff(t);
 }
 
-static void tickBody(TFT_eSPI& t, bool full) {
+static void tickBody(TFT_eSPI& t, uint32_t now, bool full) {
     if (!full) {
         t.setTextWrap(false);
         if (OtaWifi::state() == OtaWifi::State::DOWNLOADING ||
@@ -551,8 +549,13 @@ static void tickBody(TFT_eSPI& t, bool full) {
             progressLive(t, OtaBle::bytesReceived(), OtaBle::bytesExpected(), OtaBle::percent());
         return;
     }
-    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    // The scene is for the menu alone: once a radio is up for the download,
+    // every byte and every frame belongs to that.
+    if (OtaWifi::state() == OtaWifi::State::OFF && OtaBle::state() == OtaBle::State::OFF && !OtaCore::restartPending() && !s_showQr)
+        Theme::pageBackdrop(t, now);
+    else t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
     Theme::drawTitleBar(t, ">> UPDATE FIRMWARE <<");
+    Theme::titleStrip(t, "UPDATE FIRMWARE");
     Theme::bodyFontOn(t);   // the title bar leaves the system font behind
     t.setTextWrap(false);
 

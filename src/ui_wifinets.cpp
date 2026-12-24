@@ -148,48 +148,41 @@ void uiWifiAddMore()  { s_addTop += s_fitAdd; }
 int  uiWifiNetsSelected()      { return s_selected; }
 
 void uiWifiNetsTick(TFT_eSPI& t, uint32_t now) {
-    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    Theme::pageBackdrop(t, now);
     Theme::drawTitleBar(t, ">> WIFI NETWORKS <<");
-    Theme::drawBandHeading(t, "WIFI NETWORKS");
+    Theme::titleStrip(t, "WIFI NETWORKS");
     Theme::bodyFontOn(t);
     t.setTextWrap(false);
     const int w = t.width();
     const uint8_t n = OtaWifi::savedCount();
     const Bar b = bar(t, 4);
-    if (!n) {
-#if defined(SQW_SMALL)
-        // Two lines is all there is above the buttons at 135 rows.
-        paragraph(t, rowY0() + 4, Theme::WHITE, "No networks saved. ADD picks one from a scan.");
-#else
-        paragraph(t, rowY0() + 4, Theme::WHITE,
-                  "No networks saved. ADD picks one from a scan. The password is checked at the next boot, "
-                  "and this list says how that went.");
-#endif
-    }
+    if (!n) Theme::emptyPage(t, now, rowY0(), b.y[0] - 6,
+                             "No WiFi saved, so no updates and no news. ADD WIFI finds yours. It tries the password at the next start and tells you here.",
+                             "No WiFi saved. ADD WIFI finds yours, for updates and news.");
     int fit = rowsThatFit(t, b.y[0]);
     const int top = topOf(s_netsTop, n, fit);
     for (int i = top; i < n && i < top + fit; i++) {
         const int y = rowY0() + (i - top) * (rowH() + rowGap());
         const bool sel = i == s_selected;
         const bool use = i == OtaWifi::savedUse();
-        t.fillRect(8, y, w - 16, rowH(), Theme::TASKBAR);
-        t.drawRect(8, y, w - 16, rowH(), sel ? Theme::VAPOR_PINK : Theme::VAPOR_PURPLE);
+        t.fillRect(8, y, w - 16, rowH(), Theme::BG);
+        t.drawRect(8, y, w - 16, rowH(), sel ? Theme::VAPOR_PINK : Theme::PURPLE);
         const char* tag  = use ? "USE" : "";
         const int   tagW = tag[0] ? t.textWidth(tag) + 6 : 0;
         const int maxChars = (w - 16 - 12 - tagW) / t.textWidth("M");
         char name[40];
         char pv[40];
         snprintf(name, sizeof name, "%.*s", maxChars > 32 ? 32 : maxChars, Privacy::name(OtaWifi::savedSsidAt((uint8_t)i), pv, sizeof pv));
-        t.setTextColor(Theme::WHITE, Theme::TASKBAR);
+        t.setTextColor(Theme::WHITE, Theme::BG);
         t.setCursor(14, y + 4);
         t.print(name);
         if (tag[0]) {
-            t.setTextColor(Theme::CYAN, Theme::TASKBAR);
+            t.setTextColor(Theme::CYAN, Theme::BG);
             t.setCursor(w - 16 - tagW, y + 4);
             t.print(tag);
         }
         const OtaWifi::SavedResult r = OtaWifi::savedResult((uint8_t)i);
-        t.setTextColor(resultColour(r), Theme::TASKBAR);
+        t.setTextColor(resultColour(r), Theme::BG);
         t.setCursor(14, y + (Theme::large() ? 21 : 15));
         t.print(resultWords(r));
     }
@@ -197,15 +190,28 @@ void uiWifiNetsTick(TFT_eSPI& t, uint32_t now) {
     listBar(t, n, fit, top);
     const bool haveSel = s_selected >= 0 && s_selected < n;
     const bool full    = n >= OtaWifi::SAVED_MAX;
-    Theme::drawWin95Button(t, b.x[0], b.y[0], b.w, btnH(), "USE",    !haveSel || s_selected == OtaWifi::savedUse());
-    Theme::drawWin95Button(t, b.x[1], b.y[1], b.w, btnH(), "REMOVE", !haveSel);
-    Theme::drawWin95Button(t, b.x[2], b.y[2], b.w, btnH(), full ? "FULL" : "ADD", full);
-    Theme::drawWin95Button(t, b.x[3], b.y[3], b.w, btnH(), "BACK",   false);
+    if (!n) {   // nothing to use or remove: the two buttons that do something
+        const Bar two = bar(t, 2);
+        Theme::drawPageButton(t, two.x[0], two.y[0], two.w, btnH(), "BACK");
+        Theme::drawPageButton(t, two.x[1], two.y[1], two.w, btnH(), "ADD WIFI");
+        Theme::bodyFontOff(t);
+        Theme::drawToast(t, now);
+        return;
+    }
+    Theme::drawPageButton(t, b.x[0], b.y[0], b.w, btnH(), "USE",    !haveSel || s_selected == OtaWifi::savedUse());
+    Theme::drawPageButton(t, b.x[1], b.y[1], b.w, btnH(), "REMOVE", !haveSel);
+    Theme::drawPageButton(t, b.x[2], b.y[2], b.w, btnH(), full ? "FULL" : "ADD", full);
+    Theme::drawPageButton(t, b.x[3], b.y[3], b.w, btnH(), "BACK",   false);
     Theme::bodyFontOff(t);
     Theme::drawToast(t, now);
 }
 
 WifiNetsHit uiWifiNetsHit(TFT_eSPI& t, int x, int y, int* row) {
+    if (!OtaWifi::savedCount()) {
+        const Bar two = bar(t, 2);
+        return in(x, y, two.x[0], two.y[0], two.w, btnH()) ? WifiNetsHit::BACK
+             : in(x, y, two.x[1], two.y[1], two.w, btnH()) ? WifiNetsHit::ADD : WifiNetsHit::NONE;
+    }
     const Bar b = bar(t, 4);
     int fit = rowsThatFit(t, b.y[0]);
     const uint8_t n = OtaWifi::savedCount();
@@ -233,14 +239,15 @@ void uiWifiAddInit(TFT_eSPI& t) {
 }
 
 void uiWifiAddTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
-    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    Theme::pageBackdrop(t, now);
     Theme::drawTitleBar(t, ">> ADD A NETWORK <<");
-    Theme::drawBandHeading(t, "ADD A NETWORK");
+    Theme::titleStrip(t, "ADD A NETWORK");
     Theme::bodyFontOn(t);
     t.setTextWrap(false);
     const int w = t.width();
     const Bar b = bar(t, 2);
     int fit = rowsThatFit(t, b.y[0]);
+    if (!eng.rawWifiScanDone() || !eng.rawWifiCount()) Theme::textPanel(t, rowY0() - 2, 3 * t.fontHeight() + 14);
     if (!eng.rawWifiScanDone()) {
         const char* dots[] = { "SCANNING", "SCANNING.", "SCANNING..", "SCANNING..." };
         t.setTextColor(Theme::CYAN, Theme::BG);
@@ -256,19 +263,19 @@ void uiWifiAddTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         const char* ssid = eng.rawWifiSsid((uint8_t)i);
         const bool saved = OtaWifi::savedIndexOf(ssid) >= 0;
         const bool open  = eng.rawWifiOpen((uint8_t)i);
-        t.fillRect(8, y, w - 16, rowH(), Theme::TASKBAR);
-        t.drawRect(8, y, w - 16, rowH(), Theme::VAPOR_PURPLE);
+        t.fillRect(8, y, w - 16, rowH(), Theme::BG);
+        t.drawRect(8, y, w - 16, rowH(), Theme::PURPLE);
         const char* tag  = saved ? "SAVED" : (open ? "OPEN" : "");
         const int   tagW = tag[0] ? t.textWidth(tag) + 6 : 0;
         const int maxChars = (w - 16 - 12 - 20 - tagW) / t.textWidth("M");
         char name[40];
         char pv[40];
         snprintf(name, sizeof name, "%.*s", maxChars > 32 ? 32 : maxChars, ssid[0] ? Privacy::name(ssid, pv, sizeof pv) : "(hidden)");
-        t.setTextColor(Theme::WHITE, Theme::TASKBAR);
+        t.setTextColor(Theme::WHITE, Theme::BG);
         t.setCursor(14, y + (rowH() - t.fontHeight()) / 2);
         t.print(name);
         if (tag[0]) {
-            t.setTextColor(saved ? Theme::CYAN : Theme::AMBER, Theme::TASKBAR);
+            t.setTextColor(saved ? Theme::CYAN : Theme::AMBER, Theme::BG);
             t.setCursor(w - 16 - 20 - tagW, y + (rowH() - t.fontHeight()) / 2);
             t.print(tag);
         }
@@ -276,8 +283,8 @@ void uiWifiAddTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     }
     s_fitAdd = fit;
     listBar(t, n, fit, top);
-    Theme::drawWin95Button(t, b.x[0], b.y[0], b.w, btnH(), "RESCAN", false);
-    Theme::drawWin95Button(t, b.x[1], b.y[1], b.w, btnH(), "BACK",   false);
+    Theme::drawPageButton(t, b.x[0], b.y[0], b.w, btnH(), "RESCAN", false);
+    Theme::drawPageButton(t, b.x[1], b.y[1], b.w, btnH(), "BACK",   false);
     Theme::bodyFontOff(t);
     Theme::drawToast(t, now);
 }

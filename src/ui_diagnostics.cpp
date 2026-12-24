@@ -66,10 +66,10 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     int w = t.width(), h = t.height();
 
     Theme::drawTitleBar(t, ">> DIAGNOSTICS <<");
-    Theme::drawBandHeading(t, "DIAGNOSTICS");
+    Theme::titleStrip(t, "DIAGNOSTICS");
 
     Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
-    int bodyTop = 16, bodyBottom = bar.y - 4;
+    int bodyTop = Theme::titleBarH(), bodyBottom = bar.y - 4;
     t.fillRect(0, bodyTop, w, bodyBottom - bodyTop, Theme::BG);
 
     t.setTextSize(1);

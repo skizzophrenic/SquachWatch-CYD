@@ -126,7 +126,7 @@ void uiLightTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     Theme::restorePalette(saved);
 
     Theme::drawTitleBar(t, ">> STATUS LIGHT <<");
-    Theme::drawListHeading(t, "STATUS LIGHT", Theme::CYAN);
+    Theme::titleStrip(t, "STATUS LIGHT");
 
     const bool compact = (w < 300);
 
@@ -164,7 +164,7 @@ void uiLightTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     Theme::bodyFontOff(t);
 
     Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
 }
 
 LightRow uiLightHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {

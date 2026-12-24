@@ -138,7 +138,7 @@ void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     Theme::restorePalette(saved);
 
     Theme::drawTitleBar(t, ">> SECURITY <<");
-    Theme::drawListHeading(t, "SECURITY", Theme::VAPOR_PURPLE);
+    Theme::titleStrip(t, "SECURITY");
 
     const bool compact = (w < 300);
     uint8_t n = rowCount();
@@ -150,7 +150,7 @@ void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         y += rowH; idx++; visibleCount++;
     }
     Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
     if (s_ask == SecurityRow::WIPE_ON_FAIL)
         Ask::draw(t, { "WIPE AFTER 10", "+erase after 10 wrong PINs\n+erase WiFi and squad phrase\n+erase LOG and ignore list\n-ask again when it happens\nThere is no getting it back.", "TURN ON", "LEAVE OFF", true });
     else if (s_ask == SecurityRow::DURESS_PIN)

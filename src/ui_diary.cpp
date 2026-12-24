@@ -30,6 +30,8 @@ static void formatDuration(uint32_t ms, char* buf, size_t n) {
 }
 
 static void drawStat(TFT_eSPI& t, int w, int y, int h, const char* label, const char* value) {
+    if (Theme::compact()) t.fillRect(0, y, w, h, Theme::BG);
+    else Theme::drawListRowPanel(t, w + 4, y, h + 2);
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::CYAN, Theme::BG);
     t.setCursor(8, y + (h - t.fontHeight()) / 2);
@@ -39,7 +41,7 @@ static void drawStat(TFT_eSPI& t, int w, int y, int h, const char* label, const 
     t.setCursor(w - 8 - vw, y + (h - t.fontHeight()) / 2);
     t.print(value);
     Theme::bodyFontOff(t);
-    t.drawFastHLine(4, y + h - 1, w - 8, Theme::PURPLE);
+    if (Theme::compact()) t.drawFastHLine(4, y + h - 1, w - 8, Theme::PURPLE);
 }
 
 void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
@@ -47,10 +49,11 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 
     char title[32];
     snprintf(title, sizeof(title), "%s'S DIARY", Squachy::nickname());
+    Theme::pageBackdrop(t, now);
     Theme::drawTitleBar(t, title);
-    Theme::drawBandHeading(t, title);
+    Theme::titleStrip(t, title);
 
-    const int top  = 16;
+    const int top  = Theme::titleBarH();
     // 22 rather than 24: nine rows plus the hint is 226px, which fits a
     // 240px panel. At 24 the ninth row pushed the hint off the bottom.
     // Thirteen rows a stat on a compact screen (240x135): all nine fit, with

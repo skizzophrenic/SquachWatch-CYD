@@ -1318,8 +1318,10 @@ void uiSettingsScroll(int delta) {
     if (g_scroll < 0) g_scroll = 0;
 }
 
+static bool s_wentUp = false;
+bool uiSettingsWentUp() { return s_wentUp; }
 void uiSettingsOpenPage(SettingsPage p) {
-    if (p != s_page) helpClose();
+    if (p != s_page) { helpClose(); s_wentUp = p == uiSettingsParentPage(); }
     s_page = p;
 #if SQW_SOUND_ROWS
     if (p == SettingsPage::SOUND) ShowMem::begin();   // the show's switch is one of its rows
@@ -2409,39 +2411,16 @@ static const char* pageName(SettingsPage p) {
     }
 }
 static void drawPath(TFT_eSPI& t, int w) {
-    if (s_page == SettingsPage::MAIN) {
-#if !defined(SQW_SMALL)
-        t.setTextFont(1); t.setTextSize(Theme::uiTextSize(t, 1));
-        const int lo = Theme::TITLE_ICON_W + 6, hi = Theme::titleBarRightIconsX(w) - 6;
-        const char* s = "Hold a row to see what it does";
-        if (t.textWidth(s) > hi - lo) t.setTextSize(1);
-        if (t.textWidth(s) > hi - lo) s = "Hold a row for help";
-        t.setTextColor(dimOf(Theme::WHITE), Theme::BG);
-        t.setCursor(lo + (hi - lo - t.textWidth(s)) / 2, (Theme::TITLE_ICON_BAND_H - t.fontHeight()) / 2);
-        t.print(s);
+    char s[48];
+#if defined(SQW_SMALL)
+    if (s_page == SettingsPage::MAIN) snprintf(s, sizeof s, "SETTINGS");
+#else
+    if (s_page == SettingsPage::MAIN) snprintf(s, sizeof s, w < 300 ? "Hold a row for help" : "Hold a row to see what it does");
 #endif
-        return;
-    }
-    t.setTextFont(1);
-    t.setTextSize(Theme::uiTextSize(t, 1));
-    const char* parent = pageName(uiSettingsParentPage());
-    const char* here   = pageName(s_page);
-    const int lo = Theme::TITLE_ICON_W + 6, hi = Theme::titleBarRightIconsX(w) - 6;
-    const int sep = t.textWidth(" > ");
-    int tw = t.textWidth(parent) + sep + t.textWidth(here);
-    bool withParent = true;
-    if (tw > hi - lo) { withParent = false; tw = t.textWidth(here); }
-    if (tw > hi - lo) return;
-    int x = (w - tw) / 2;
-    if (x < lo) x = lo;
-    const int y = (Theme::TITLE_ICON_BAND_H - t.fontHeight()) / 2;
-    if (withParent) {
-        t.setTextColor(dimOf(Theme::CYAN), Theme::BG);
-        t.setCursor(x, y); t.print(parent); t.print(" > ");
-        x += t.textWidth(parent) + sep;
-    }
-    t.setTextColor(Theme::CYAN, Theme::BG);
-    t.setCursor(x, y); t.print(here);
+    else snprintf(s, sizeof s, "%s > %s", pageName(uiSettingsParentPage()), pageName(s_page));
+    // Where both do not fit, the page itself.
+    if ((int)strlen(s) * 6 > Theme::titleBarRightIconsX(w) - Theme::TITLE_ICON_W - 8) snprintf(s, sizeof s, "%s", pageName(s_page));
+    Theme::titleStrip(t, s);
 }
 
 // Is this row at the value a fresh board has? Only the rows whose default is

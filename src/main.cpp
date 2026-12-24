@@ -11644,6 +11644,7 @@ void loop() {
 #if defined(BOOT_SIGNAL)
     if (s_showIntro && state != AppState::SIGNAL) showIntroEnd(now, false);   // left the show some other way
 #endif
+    Theme::pageEngine(frameBufferOk ? &engine : nullptr);     // what the pages' backdrop is drawn from
     switch (state) {
         case AppState::BOOT: {
             bool introOver = false;
@@ -15398,8 +15399,30 @@ void loop() {
         && !(s_bootIntro && s_introDirect)
 #endif
         ) {
-        if (now - transitionStart < TRANSITION_MS) {
-            Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
+        // Between two menu pages the new one slides in, from the right going
+        // deeper and from the left coming back. Everywhere else, the glitch.
+        // Only pages that redraw whole every frame: the slide moves the frame.
+        {
+            auto page = [](AppState s) {
+                return s == AppState::SETTINGS || s == AppState::POWER_SAVER || s == AppState::SECURITY || s == AppState::DETECTION_FILTER ||
+                       s == AppState::MY_ALERTS || s == AppState::WIFI_NETS || s == AppState::WIFI_ADD || s == AppState::UPDATE || s == AppState::DIARY
+#if SQUACH_MESH
+                       || s == AppState::MESH_MENU
+#endif
+                       ;
+            };
+            static AppState was = AppState::CLEAR;
+            static SettingsPage wasPage = SettingsPage::MAIN;
+            static uint32_t slideAt = 0;
+            static bool back = false;
+            const SettingsPage pg = uiSettingsCurrentPage();
+            if (state != was || (state == AppState::SETTINGS && pg != wasPage)) {
+                slideAt = page(state) && page(was) ? now : 0;
+                back = state == AppState::SETTINGS && (was != AppState::SETTINGS || pg == SettingsPage::MAIN || uiSettingsWentUp());
+                was = state; wasPage = pg;
+            }
+            if (slideAt && now - slideAt < 170) Theme::drawTransitionSlide(frame, now - slideAt, 170, back);
+            else if (!slideAt && now - transitionStart < TRANSITION_MS) Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);
         }
 #if SQW_KEYCURSOR
         stickDrawCursor(frame, now);

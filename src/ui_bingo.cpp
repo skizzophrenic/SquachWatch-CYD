@@ -72,7 +72,7 @@ void drawCard(TFT_eSPI& t, int w, int h) {
     const uint8_t lines = Bingo::linesCalled();
     snprintf(head, sizeof head, "%u OF 16   %u LINE%s",
              (unsigned)Bingo::markedCount(), (unsigned)lines, lines == 1 ? "" : "S");
-    Theme::drawListHeading(t, head, Bingo::markedCount() == Bingo::CELLS ? Theme::AMBER : Theme::CYAN);
+    Theme::titleStrip(t, head);
 
     Theme::bodyFontOn(t);
     for (uint8_t i = 0; i < Bingo::CELLS; i++) {
@@ -124,7 +124,7 @@ void drawCard(TFT_eSPI& t, int w, int h) {
 }
 
 void drawStats(TFT_eSPI& t, int w, int h) {
-    Theme::drawListHeading(t, "BINGO STATS", Theme::VAPOR_PINK);
+    Theme::titleStrip(t, "BINGO STATS");
     const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
     Theme::bodyFontOn(t);
     int y = TOP + Theme::listHeadingH() + 4;

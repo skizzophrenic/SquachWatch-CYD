@@ -99,8 +99,8 @@ void uiIgnoreListTick(TFT_eSPI& t, uint32_t now) {
 
     t.fillRect(0, 0, w, h, Theme::BG);
     Theme::drawTitleBar(t, ">> IGNORED <<");
-    Theme::drawListHeading(t, "IGNORED", Theme::AMBER);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::titleStrip(t, "IGNORED");
+    Theme::drawPinnedBack(t);
 
     const uint8_t n = rowCount();
     if (n == 0) {

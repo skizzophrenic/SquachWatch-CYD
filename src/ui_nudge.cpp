@@ -54,8 +54,9 @@ int uiNudgeSecondsLeft(uint32_t now) {
 void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     (void)eng;
     const int w = t.width(), h = t.height();
-    t.fillRect(0, 0, w, h, Theme::BG);
-    Theme::drawListHeading(t, "SQUAD UPDATE", Theme::VAPOR_PINK);
+    Theme::pageBackdrop(t, now);
+    { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, btns(t).y - 6 - top); }
+    Theme::titleStrip(t, "SQUAD UPDATE");
 
     Theme::bodyFontOn(t);
     int y = Theme::LIST_TOP + Theme::listHeadingH() + 10;
@@ -79,8 +80,8 @@ void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     centred(t, cy, Theme::CYAN, line);
     t.setTextSize(1);
 
-    Theme::drawWin95Button(t, b.nowX,  b.y, b.w, btnH(), "NOW",  false);
-    Theme::drawWin95Button(t, b.skipX, b.y, b.w, btnH(), "SKIP", false);
+    Theme::drawPageButton(t, b.nowX,  b.y, b.w, btnH(), "NOW",  false);
+    Theme::drawPageButton(t, b.skipX, b.y, b.w, btnH(), "SKIP", false);
 }
 
 NudgeHit uiNudgeHit(TFT_eSPI& t, int x, int y) {

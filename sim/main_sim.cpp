@@ -788,6 +788,7 @@ int main(int argc, char** argv) {
         Settings::toggleType(DetectionType::IBEACON);
 
     DetectionEngine engine;
+    Theme::pageEngine(&engine);
     engine.init();
     if (!noSeed) seedDetections(engine);
     // SQUACHSIM_IGNOREALL=1: every seeded device goes on the IGNORE list, for
