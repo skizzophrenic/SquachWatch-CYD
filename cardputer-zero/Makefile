@@ -158,6 +158,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/qwerty.cpp \
             $(SRC)/ui_meshmenu.cpp \
             $(SRC)/ui_meshwarn.cpp \
+            $(SRC)/ui_ask.cpp \
             $(SRC)/ui_beaconwarn.cpp \
             $(SRC)/security.cpp \
             $(SRC)/ui_security.cpp \

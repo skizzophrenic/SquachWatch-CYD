@@ -9,6 +9,13 @@
 #include <stddef.h>
 #include "signatures.h"   // Confidence
 
+// Where the PET row is on this board, for every toast that announces one.
+#if defined(SQW_SMALL)
+#define PET_WHERE "Settings > PET"
+#else
+#define PET_WHERE "Settings > APPEARANCE"
+#endif
+
 namespace Settings {
     enum class Background : uint8_t {
         DIGITAL = 0, STARFIELD = 1, TOASTERS = 2,
@@ -268,6 +275,8 @@ namespace Settings {
     bool       serious();
     void       setSerious(bool on);
     bool       seriousAsked();          // the first-boot question has been answered
+    bool       seriousToured();         // its one page of directions has been read
+    void       markSeriousToured();
     uint8_t    seriousLook();           // 0 FIELD, 1 NIGHT RED, 2 DAYLIGHT
     const char* seriousLookLabel();
     void       stepSeriousLook();
@@ -807,6 +816,14 @@ namespace Settings {
     const char* squachySizeLabel();
     void        cycleSquachySize();
     void     toggleType(DetectionType t);
+    // Kinds the owner switched off: the two that arrive off do not count.
+    bool     typeOffByHand(DetectionType t);
+    uint8_t  offByHand();          // how many, voice recorders included
+    void     turnAllBackOn();
+    // Everything on the Settings pages back to how a new board has it. Not the
+    // squad, WiFi, PIN, ignore list, MY ALERTS, LoRa, time zone or the answers
+    // to the first-boot checks (colours, screen, touch).
+    void     restoreDefaults();
     uint8_t  enabledTypeCount();   // for a Settings-row "12/14" summary
 
     // How far along an unfinished easter-egg hunt is, kept across restarts.

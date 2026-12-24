@@ -26,3 +26,7 @@ void uiSecurityInit(TFT_eSPI& t);
 void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);
 void uiSecurityScroll(int delta);
 SecurityRow uiSecurityHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH);
+// The two switches that erase ask before they go ON: WIPE_ON_FAIL and
+// DURESS_PIN. NONE when nothing is being asked.
+void        uiSecurityAsk(SecurityRow r);
+SecurityRow uiSecurityAsking();

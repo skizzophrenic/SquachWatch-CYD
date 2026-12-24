@@ -156,6 +156,7 @@ enum class SettingsRow : uint8_t {
     SERIOUS_HOME,     // ...and its home screen: the summary, or the live log
     SHOW_ALL,         // last on the main page: the rows this mode has no use for
     BACK,
+    TURNED_OFF,      // first on the list, only while a kind of detection has been switched off by hand
     COUNT,
     NONE = 255
 };
@@ -236,9 +237,15 @@ void uiSettingsPress(int y);
 void uiSettingsRelease(uint32_t now);
 // The row a tap just acted on: its switch's knob slides, its value blinks.
 void uiSettingsNoteChanged(SettingsRow r, uint32_t now);
-// RESTORE DEFAULTS, after its panel: every known setting back to new through
-// its own setter. Brightness and the panel's inversion are the caller's
-// (they need the display).
+// A finger resting on a row: what the row does, in full, until it lifts or
+// moves. NONE closes it.
+void uiSettingsPeek(SettingsRow r, int y);
+bool uiSettingsPeeking();
+// The boards that aim a cursor: the row it is on and where, so the row's help
+// can be shown clear of it. Drawn at once, so call it after the tick.
+void uiSettingsCursorHelp(TFT_eSPI& t, SettingsRow r, int y, uint32_t now);
+// RESTORE DEFAULTS, after its panel: every setting back to new. The caller
+// re-applies what lives outside Settings (backlight, radio bands, the push).
 void uiSettingsRestoreDefaults();
 // The FONTS page's sliders: a tap on a FONT_ row's - or + steps it, a tap on
 // its track jumps to the nearest stop. Call for a tap uiSettingsHitTest put

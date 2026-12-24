@@ -35,5 +35,7 @@ void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting,
 void logEmpty(TFT_eSPI& t, int top, int bottom);
 void ask(TFT_eSPI& t, uint32_t now);         // first boot: Squachy, or just the tool
 int  askHit(int x, int y, int w, int h);     // 0 Squachy, 1 serious, -1 neither
+void tour(TFT_eSPI& t);                      // the page after SERIOUS is picked for the first time: where everything is
+bool tourHit(int x, int y);                  // on its START, while it is the page last drawn
 uint16_t look(uint16_t c);                   // a colour as the picked look shows it
 }

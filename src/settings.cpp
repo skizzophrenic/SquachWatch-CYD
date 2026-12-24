@@ -1380,6 +1380,8 @@ bool seriousLog()       { return s_serious && s_seriousLog; }
 void setSeriousLog(bool on) { if (s_seriousLog != on) s_prefs.putBool("serlog", on); s_seriousLog = on; }
 bool serious()          { return s_serious; }
 bool seriousAsked()     { return s_seriousAsked; }
+bool seriousToured()    { return s_prefs.getBool("sertour", false); }
+void markSeriousToured() { s_prefs.putBool("sertour", true); }
 uint8_t seriousLook()   { return s_serious ? s_seriousLook : 0; }
 const char* seriousLookLabel() { static const char* const N[] = { "FIELD", "NIGHT RED", "DAYLIGHT" }; return N[s_seriousLook]; }
 void setSerious(bool on) {
@@ -1622,6 +1624,38 @@ bool recordersEnabled() { return s_recorders; }
 void toggleRecorders() {
     s_recorders = !s_recorders;
     s_prefs.putBool("recorders", s_recorders);
+}
+
+bool typeOffByHand(DetectionType t) { return !typeEnabled(t) && !(DEFAULT_OFF & (1u << (uint8_t)t)); }
+uint8_t offByHand() {
+    uint8_t n = s_recorders ? 0 : 1;
+    for (uint8_t i = 0; i < CATALOGUE_N; i++) if (typeOffByHand(catalogueAt(i))) n++;
+    return n;
+}
+void turnAllBackOn() {
+    for (uint8_t i = 0; i < CATALOGUE_N; i++) if (typeOffByHand(catalogueAt(i))) toggleType(catalogueAt(i));
+    if (!s_recorders) toggleRecorders();
+}
+
+void restoreDefaults() {
+    // Forget the saved values and read them again: load() already knows what
+    // each one starts as on this board, so there is no second list to drift.
+    static const char* const KEYS[] = {
+        "pal", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
+        "deskBg", "clkfont", "clksize", "clkbg", "clk24", "dskabig", "dskafull", "crwdesk", "dskcrwd", "dskvisit",
+        "autoquiet", "conf", "boring", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "news",
+        "typemask", "typecount", "recorders",
+        "pwrOn", "pwrScrnT", "pwrDim", "pwrFps", "pwrIdleT", "pwrCpu", "pwrWake", "pwrRadio", "bleWin", "idleCpu",
+        "buzzMode", "buzz", "buzzer", "sndMode", "sndLvl", "sndShow", "sndBump", "sndOften", "sndPick", "huntTick",
+        "ltOn", "ltAlert", "ltMsg", "ltIdle", "ltColor", "ltBri7", "ltBright",
+    };
+    for (const char* k : KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+    for (const char* k : FONT_KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+    for (const char* k : FACE_KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+#if SQW_SERIOUS
+    if (s_serious) setSerious(false);     // not forgotten: the first-boot question stays answered
+#endif
+    load();
 }
 
 uint8_t enabledTypeCount() {

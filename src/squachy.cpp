@@ -390,10 +390,10 @@ static const char* const ONBOARD_LINES[] = {
     "No magic. Cameras, plate readers and trackers all use WiFi or Bluetooth. I listen.",
     "All zeroes down there means nothing's around. A match flips it to a big flashing ALERT.",
 #if defined(STICKS3)
-    "Down there: SCAN rescans, LOG shows history, FOB is keychain mode.",
+    "Down there: SCAN looks around, LOG shows history, FOB is keychain mode.",
     "Just want the data? Settings > TERMINAL MODE swaps me for a dashboard. No hard feelings.",
 #else
-    "Down there: SCAN rescans, LOG shows history, and MODE changes the channel.",
+    "Down there: SCAN looks around, LOG shows history, and MODE changes the channel.",
 #if !defined(SQW_STEPPING_STONE)
     "First channel: NEWSROOM. It's my TV show! The news about what's near you. Also movies.",
     "Keep pressing MODE for just the data, then a desk clock, then me again.",
@@ -3221,7 +3221,7 @@ void unlockBall() {
     if (s_ballUnlocked) return;
     s_ballUnlocked = true;
     s_petPrefs.putBool("ball", true);
-    if (!Settings::serious()) Theme::showToast("BALL & CHAIN", "new pet. Settings > Pet", Theme::AMBER, 3500);
+    if (!Settings::serious()) Theme::showToast("BALL & CHAIN", "new pet. " PET_WHERE, Theme::AMBER, 3500);
 }
 
 // Whether a pet somebody chose is actually out: petSel defaults to SHAGGY
@@ -3304,7 +3304,7 @@ void unlockClippy(const char* why) {
         s_petPrefs.putUChar("petSel", s_petSel);
         s_clippyIntro = why;
     } else {
-        if (!Settings::serious()) Theme::showToast("C1iPPY", "new pet. Settings > Pet", Theme::CYAN, 3500);
+        if (!Settings::serious()) Theme::showToast("C1iPPY", "new pet. " PET_WHERE, Theme::CYAN, 3500);
     }
 }
 
@@ -3322,7 +3322,7 @@ void unlockToaster(const char* why) {
         s_petPrefs.putUChar("petSel", s_petSel);
         s_toasterIntro = why;
     } else {
-        if (!Settings::serious()) Theme::showToast("T0@$TY", "new pet. Settings > Pet", Theme::AMBER, 3500);
+        if (!Settings::serious()) Theme::showToast("T0@$TY", "new pet. " PET_WHERE, Theme::AMBER, 3500);
     }
 }
 
@@ -3339,7 +3339,7 @@ void unlockMeaty(const char* why) {
         s_petPrefs.putUChar("petSel", s_petSel);
         s_meatyIntro = why;
     } else {
-        if (!Settings::serious()) Theme::showToast("M3@ty", "new pet. Settings > Pet", Theme::AMBER, 3500);
+        if (!Settings::serious()) Theme::showToast("M3@ty", "new pet. " PET_WHERE, Theme::AMBER, 3500);
     }
 }
 
@@ -3489,7 +3489,7 @@ static uint32_t s_ballToastAt = 0;        // the "new pet" toast, due after the 
 bool jailed() {
     if (s_ballToastAt && (int32_t)(millis() - s_ballToastAt) >= 0) {
         s_ballToastAt = 0;
-        if (!Settings::serious()) Theme::showToast("BALL & CHAIN", "new pet. Settings > Pet", Theme::AMBER, 3500);
+        if (!Settings::serious()) Theme::showToast("BALL & CHAIN", "new pet. " PET_WHERE, Theme::AMBER, 3500);
     }
     if (!s_jailLeft) return false;
     const uint32_t now = millis();

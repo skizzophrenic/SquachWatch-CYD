@@ -2,12 +2,15 @@
 #include "plain_words.h"
 #include "ui_detfilter.h"
 #include "ui_scroll.h"
+#include "ui_ask.h"
+#include "must_hear.h"
 #include "theme.h"
 #include "settings.h"
 #include <Arduino.h>
 
 static const int TOP_MARGIN = 16;
 static int g_scroll = 0;
+static DetectionType s_ask = DetectionType::COUNT;   // the kind being asked about, COUNT for none
 
 // Real types only (1..COUNT-1) -- UNKNOWN is the "matched something but
 // not a specific brand" fallback, not a type someone would toggle off.
@@ -34,10 +37,14 @@ static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int
     // row was a near miss for a thumb, 26 is not, and seven of them still
     // fit above the BACK strip in landscape.
     rowH = t.fontHeight() + Theme::listRowPad();
+    // Room for a picture of the thing. Not on the compact panels, which show
+    // four rows as it is.
+    if (!Theme::compact()) rowH += Theme::large() ? 6 : 5;
 }
 
 void uiDetFilterInit(TFT_eSPI& t, bool keepScroll) {
     if (!keepScroll) g_scroll = 0;
+    s_ask = DetectionType::COUNT;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
@@ -50,17 +57,37 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, DetectionType type) {
     const bool rec = (type == DETFILTER_RECORDERS);
     bool on = rec ? Settings::recordersEnabled() : Settings::typeEnabled(type);
     Theme::drawListRowPanel(t, w, y, hgt);
-    Theme::menuFontOn(t, false);   // FONTS > MENUS
-    t.setTextColor(Theme::AMBER, Theme::BG);
-    t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
-    t.print(rec ? "RECORDER" : Plain::shortName(type));
-
+    // A picture, the name in full where it fits, and which way it is set. An
+    // OFF row goes dim, so the list reads at a glance.
+    const int s = Theme::compact() ? 6 : Theme::large() ? 12 : 9, ix = 8 + s * 3 / 2, cy = y + (hgt - 1) / 2;
+    const DetectionType pic = rec ? DetectionType::LISTENER : type;
+    Theme::drawTypeIcon(t, pic, ix, cy, s);
     const char* value = on ? "ON" : "OFF";
-    t.setTextColor(on ? Theme::WHITE : Theme::RED, Theme::BG);
-    int vw = t.textWidth(value);
-    t.setCursor(w - 18 - vw, y + (hgt - t.fontHeight()) / 2);
+    const char* name = rec ? "VOICE RECORDER" : Plain::name(type);
+    const int x = ix + s * 3 / 2 + 5;
+    Theme::menuFontOn(t, false);   // FONTS > MENUS
+    int room = w - 18 - t.textWidth("OFF") - 6 - x;
+    if (t.textWidth(name) > room) name = rec ? "RECORDER" : Plain::shortName(type);
+    while (t.textWidth(name) > (room = w - 18 - t.textWidth("OFF") - 6 - x) && Theme::menuFontSmaller(t)) {}
+    t.setTextColor(on ? Theme::AMBER : Theme::blend(Theme::BG, Theme::AMBER, 130), Theme::BG);
+    t.setCursor(x, y + (hgt - t.fontHeight()) / 2);
+    t.print(name);
+    t.setTextColor(on ? Theme::GREEN : Theme::RED, Theme::BG);
+    t.setCursor(w - 18 - t.textWidth(value), y + (hgt - t.fontHeight()) / 2);
     t.print(value);
     t.setTextFont(1);
+}
+
+void uiDetFilterTap(DetectionType t) {
+    if (t == DetectionType::COUNT) return;
+    if (t == DETFILTER_RECORDERS) { Settings::toggleRecorders(); return; }
+    if (Settings::typeEnabled(t) && MustHear::rank(t, Confidence::HIGH_CONF)) s_ask = t;
+    else Settings::toggleType(t);
+}
+bool uiDetFilterAsking() { return s_ask != DetectionType::COUNT; }
+void uiDetFilterAnswer(bool turnOff) {
+    if (turnOff && uiDetFilterAsking() && Settings::typeEnabled(s_ask)) Settings::toggleType(s_ask);
+    s_ask = DetectionType::COUNT;
 }
 
 void uiDetFilterTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
@@ -103,8 +130,14 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     }
     Theme::restorePalette(saved);
 
-    Theme::drawTitleBar(t, ">> DETECTION FILTER <<");
-    Theme::drawListHeading(t, "TYPE FILTER", Theme::AMBER);
+    Theme::drawTitleBar(t, ">> WHAT TO DETECT <<");
+    Theme::drawListHeading(t, "WHAT TO DETECT", Theme::AMBER);
+    if (w >= 300) {   // what OFF costs, where the page has room to say it
+        const char* s = "OFF = NEVER SEEN OR SAVED";
+        t.setTextFont(1); t.setTextSize(1);
+        t.setTextColor(Theme::WHITE, Theme::BG);
+        t.setCursor(w - 12 - t.textWidth(s), top - 9); t.print(s);
+    }
 
     uint8_t n = rowCount();
     uiClampScroll(g_scroll, n, bodyBottom - top, rowH);
@@ -121,6 +154,11 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
 
     Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
     Theme::drawPinnedBack(t, "[ BACK ]");
+    if (uiDetFilterAsking()) {
+        char title[36];
+        snprintf(title, sizeof title, "TURN OFF %s?", Plain::shortName(s_ask));
+        Ask::draw(t, { title, "You will get no alert and no LOG entry for these, however close they come.", "TURN OFF", "KEEP IT ON", true });
+    }
 }
 
 DetectionType uiDetFilterHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {

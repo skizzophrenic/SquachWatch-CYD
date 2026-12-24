@@ -260,7 +260,7 @@ void cardAnswer(bool keep) {
     if (keep) return;
     Settings::setSeasonal(false);
     if (s_force == 1) s_force = 0;      // a forced December goes too
-    Theme::showToast("HOLIDAY MODE OFF", "SETTINGS > APPEARANCE", 0xD8A3, 2500);
+    Theme::showToast("HOLIDAY MODE OFF", "Back on: APPEARANCE > SEASONAL", 0xD8A3, 2500);
 }
 
 }  // namespace December

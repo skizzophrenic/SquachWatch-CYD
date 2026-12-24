@@ -922,6 +922,9 @@ int main(int argc, char** argv) {
         else if (screen == "detfilter") uiDetFilterTick(frame, t, engine);
         else if (screen == "power")    uiPowerTick(frame, t, engine);
         else if (screen == "security") uiSecurityTick(frame, t, engine);
+#if SQW_SERIOUS
+        else if (screen == "serioustour") Serious::tour(frame);
+#endif
         else if (screen == "ignorelist") uiIgnoreListTick(frame, t);
         else if (screen == "light")    uiLightTick(frame, t, engine);
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
@@ -1280,8 +1283,18 @@ int main(int argc, char** argv) {
         if (getenv("SQUACHSIM_ALL")) uiSettingsToggleShowAll();
         // SQUACHSIM_PAGE=N opens a sub-page: 1 appearance, 2 system, 3 desk.
         if (const char* pg = getenv("SQUACHSIM_PAGE")) uiSettingsOpenPage((SettingsPage)atoi(pg));
+        // SQUACHSIM_ROW=N: the row last tapped; _PEEK=N: the row held; _ASK=N: the row asking.
+        // SQUACHSIM_OFFTYPES=n,n: kinds switched off first.
+        if (const char* v = getenv("SQUACHSIM_ROW"))  uiSettingsNoteChanged((SettingsRow)atoi(v), 1);
+        if (const char* v = getenv("SQUACHSIM_PEEK")) uiSettingsPeek((SettingsRow)atoi(v), 200);
+        if (const char* v = getenv("SQUACHSIM_ASK"))  uiSettingsSetConfirm((SettingsRow)atoi(v));
+        if (const char* v = getenv("SQUACHSIM_OFFTYPES")) for (const char* p = v; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : nullptr) Settings::toggleType((DetectionType)atoi(p));
     }
-    else if (screen == "detfilter")  uiDetFilterInit(frame);
+    else if (screen == "security" && getenv("SQUACHSIM_ASK")) { uiSecurityInit(frame); uiSecurityAsk((SecurityRow)atoi(getenv("SQUACHSIM_ASK"))); }
+#if SQW_SERIOUS
+    else if (screen == "serioustour") { Settings::setSerious(true); }
+#endif
+    else if (screen == "detfilter")  { uiDetFilterInit(frame); if (getenv("SQUACHSIM_ASK")) uiDetFilterTap((DetectionType)atoi(getenv("SQUACHSIM_ASK"))); }
     else if (screen == "diary")      uiDiaryInit(frame);
     else if (screen == "signal")     {
         if (const char* lk = getenv("SQUACHSIM_SIGLOOK")) uiSignalSetLook((uint8_t)atoi(lk));

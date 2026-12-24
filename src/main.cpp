@@ -492,6 +492,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_rawscan.h"
 #include "ui_watchalert.h"
 #include "ui_settings.h"
+#include "ui_ask.h"
 #include "ui_diagnostics.h"
 #include "ui_hunt.h"
 #include "ui_colorcheck.h"
@@ -1907,6 +1908,7 @@ static int stickListId(int x, int y) {
             return r == PowerRow::NONE ? -1 : (int)r;
         }
         case AppState::SECURITY: {
+            if (uiSecurityAsking() != SecurityRow::NONE) { const Ask::Tap a = Ask::hit(x, y, true); return a == Ask::Tap::NONE ? -1 : 1000 + (int)a; }
             const SecurityRow r = uiSecurityHitTest(*canvas, x, y, w, h);
             return r == SecurityRow::NONE ? -1 : (int)r;
         }
@@ -1915,6 +1917,7 @@ static int stickListId(int x, int y) {
             return (r >= 0 && r < (int)uiLogRowCount(engine)) ? r : -1;
         }
         case AppState::DETECTION_FILTER: {
+            if (uiDetFilterAsking()) { const Ask::Tap a = Ask::hit(x, y, true); return a == Ask::Tap::NONE ? -1 : 1000 + (int)a; }
             const DetectionType r = uiDetFilterHitTest(*canvas, x, y, w, h);
             return r == DetectionType::COUNT ? -1 : (int)r;
         }
@@ -1954,6 +1957,9 @@ static bool stickIsSweep() {
 #if SQUACH_MESH
            || state == AppState::INVITE || state == AppState::NUDGE ||
            state == AppState::SQUAD_UPDATE
+#endif
+#if SQW_SERIOUS
+           || state == AppState::SERIOUS_ASK
 #endif
            || state == AppState::BEACON_WARN;
 }
@@ -2002,6 +2008,9 @@ static int stickSweepId(int x, int y) {
             const SquadUpdateHit r = uiSquadUpdateHit(*canvas, x, y);
             return r == SquadUpdateHit::NONE ? -1 : (int)r;
         }
+#endif
+#if SQW_SERIOUS
+        case AppState::SERIOUS_ASK: return Serious::tourHit(x, y) ? 9 : Serious::askHit(x, y, w, h);
 #endif
         case AppState::BEACON_WARN: {
             const BeaconWarnHit r = uiBeaconWarnHitTest(*canvas, x, y);
@@ -2304,7 +2313,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
             if (cand[i].group == 0) s_stickHasRows = true;
             add(cand[i].x, cand[i].y, logRows ? 3 : 0);
         }
-        const bool panel = (state == AppState::SETTINGS && uiSettingsConfirmRow() != SettingsRow::NONE);
+        const bool panel = (state == AppState::SETTINGS && uiSettingsConfirmRow() != SettingsRow::NONE) ||
+                           (state == AppState::SECURITY && uiSecurityAsking() != SecurityRow::NONE) ||
+                           (state == AppState::DETECTION_FILTER && uiDetFilterAsking());
         // No scroll arrows: stepping past the last row scrolls the list
         // (see stickListStep), so the rows are all the cursor needs.
         if (!panel) s_stickRowsN = n;
@@ -3000,6 +3011,9 @@ static void stickDrawCursor(TFT_eSPI& t, uint32_t now) {
     if (s_stickStop >= n) return;
     const StickPt p = pts[s_stickStop];
     const int w = tft.width(), h = tft.height();
+    // What the row under the cursor does, at the end of the screen it is not in.
+    if (state == AppState::SETTINGS && p.kind == 0 && uiSettingsConfirmRow() == SettingsRow::NONE)
+        uiSettingsCursorHelp(t, uiSettingsHitTest(*canvas, p.x, p.y, w, h), p.y, now);
 
     // The button's rectangle: grown from the cursor while the id holds.
     int x0, x1, y0, y1;
@@ -4430,9 +4444,12 @@ static bool stickBackPoint(StickPt& at) {
             if (uiSettingsConfirmRow() != SettingsRow::NONE)
                 return sweep([&](int x, int y) { return uiSettingsConfirmButtonAt(x, y, w, h) == SettingsConfirmTap::CANCEL; });
             return sweep([&](int x, int y) { return uiSettingsTapPinnedBack(*canvas, x, y, w, h); });
-        case AppState::POWER_SAVER:
         case AppState::SECURITY:
         case AppState::DETECTION_FILTER:
+            if (state == AppState::SECURITY ? uiSecurityAsking() != SecurityRow::NONE : uiDetFilterAsking())
+                return sweep([&](int x, int y) { return Ask::hit(x, y, true) == Ask::Tap::NO; });
+            // fall through
+        case AppState::POWER_SAVER:
         case AppState::MESH_MENU:
         case AppState::IGNORE_LIST:
             return put(w / 2, h - Theme::pinnedBackH(w) / 2);
@@ -5876,6 +5893,9 @@ static void enterDetFilter(bool keepScroll = false) {
     uiDetFilterInit(*canvas, keepScroll);
 }
 
+#if SQW_SERIOUS
+static bool s_seriousTour = false;   // SERIOUS_ASK is showing its second page: where everything is
+#endif
 static void enterBeaconWarn() {
     state = AppState::BEACON_WARN;
     transitionStart = millis();
@@ -13094,19 +13114,20 @@ void loop() {
                             engine.resetLifetime();
                             Dex::reset();
                             Regulars::reset();
+                            Theme::showToast("COUNTS AT ZERO", "Settings and the LOG are as they were", Theme::CYAN);
                         } else if (pending == SettingsRow::REPLAY_INTRO) {
                             Squachy::replayIntro();
                             enterClear();
                         } else if (pending == SettingsRow::RESTORE_DEFAULTS) {
                             uiSettingsRestoreDefaults();
-                            // The two that need the display: full brightness,
-                            // and the panel back to its own baseline.
-                            Settings::adjustBrightness(127); Settings::adjustBrightness(127); Settings::adjustBrightness(127);
+                            // What lives outside Settings: the backlight, the
+                            // radio's bands, and how the push colours a frame.
+                            // The panel's colours stay as CHECK COLORS left them.
                             applyBrightness();
-                            if (Settings::inverted()) {
-                                Settings::toggleInvert();
-                                tft.invertDisplay(PANEL_NEEDS_INVERSION != Settings::inverted());
-                            }
+#if SQW_WIFI_5G
+                            setWifi5Enabled(Settings::wifi5());
+#endif
+                            FramePush::relook(); FramePush::invalidate();
                             Theme::showToast("AS NEW", "Squad, WiFi, alerts and log kept", Theme::CYAN);
                         }
 #if defined(ESP32) && !defined(TWATCH_S3)
@@ -13187,9 +13208,16 @@ void loop() {
                     lastY = tp.y;
                 }
                 // The row under a resting finger tints; a drag is not a press.
-                if (gestureMoved) uiSettingsRelease(now); else uiSettingsPress(gestureStartY);
+                if (gestureMoved) { uiSettingsRelease(now); uiSettingsPeek(SettingsRow::NONE, 0); }
+                else {
+                    uiSettingsPress(gestureStartY);
+                    // Past a tap's length it is not going to do anything, so
+                    // it says what the row does until it lifts or scrolls.
+                    if (now - gestureDownMs > TAP_MAX_MS && !uiSettingsPeeking())
+                        uiSettingsPeek(uiSettingsHitTest(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height()), gestureStartY);
+                }
             }
-            if (!tp.valid) uiSettingsRelease(now);
+            if (!tp.valid) { uiSettingsRelease(now); uiSettingsPeek(SettingsRow::NONE, 0); }
             if (touchJustUp && barPart) {
                 barPart = 0;
                 uiSettingsBarHeld(0);
@@ -13256,6 +13284,10 @@ void loop() {
                     switch (row) {
                         case SettingsRow::SYSTEM:
                             uiSettingsOpenPage(SettingsPage::SYSTEM);
+                            break;
+                        case SettingsRow::TURNED_OFF:
+                            Settings::turnAllBackOn();
+                            Theme::showToast("ALL BACK ON", "It looks for everything again", Theme::GREEN);
                             break;
                         // Tapping a tracking row stops it. This and the pill on
                         // CLEAR are the only two ways to end a watch short of a
@@ -13521,6 +13553,7 @@ void loop() {
                         // on, and the intro takes the screen over.
                         case SettingsRow::CALIBRATE:
                         case SettingsRow::RESET_STATS:
+                        case SettingsRow::RESTORE_DEFAULTS:
                         case SettingsRow::REPLAY_INTRO:
                             uiSettingsSetConfirm(row);
                             break;
@@ -13529,6 +13562,9 @@ void loop() {
                         case SettingsRow::SERIOUS_LOOK:
                             if (row == SettingsRow::SERIOUS) Settings::setSerious(!Settings::serious()); else Settings::stepSeriousLook();
                             FramePush::relook(); FramePush::invalidate();
+                            if (row == SettingsRow::SERIOUS && Settings::serious() && !Settings::seriousToured()) {
+                                s_seriousTour = true; state = AppState::SERIOUS_ASK; transitionStart = millis(); lastTouch = now;
+                            }
                             break;
 #endif
 #if SQW_SERIOUS
@@ -13621,6 +13657,7 @@ void loop() {
                         case SettingsRow::FONT_BUBBLES:
                         case SettingsRow::FONT_XP:
                         case SettingsRow::FONT_PETS:
+                        case SettingsRow::FONT_TERMINAL:
                             uiSettingsFontTap(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
                             break;
                         // From a sub-page, up a level; from the main list, out.
@@ -14281,6 +14318,14 @@ void loop() {
             static int  gestureStartX = 0, gestureStartY = 0;
             static int  lastY = -1;
             static uint32_t gestureDownMs = 0;
+            if (uiDetFilterAsking()) {     // the question owns the screen
+                gestureActive = false;
+                if (touchJustDown) {
+                    const Ask::Tap a = Ask::hit(tp.x, tp.y);
+                    if (a != Ask::Tap::NONE) { lastTouch = now; uiDetFilterAnswer(a == Ask::Tap::YES); }
+                }
+                break;
+            }
             if (touchJustDown) {
                 gestureActive = true;
                 gestureMoved  = false;
@@ -14310,8 +14355,7 @@ void loop() {
                     // iBeacons ask first, on the way ON only: see
                     // ui_beaconwarn.h for why this one type does.
                     if (hit == DetectionType::IBEACON && !Settings::typeEnabled(hit)) enterBeaconWarn();
-                    else if (hit == DETFILTER_RECORDERS) Settings::toggleRecorders();
-                    else if (hit != DetectionType::COUNT) Settings::toggleType(hit);
+                    else uiDetFilterTap(hit);
                 }
                 gestureActive = false;
             }
@@ -14341,6 +14385,19 @@ void loop() {
             static bool gestureActive = false, gestureMoved = false;
             static int  gestureStartX = 0, gestureStartY = 0, lastY = -1;
             static uint32_t gestureDownMs = 0;
+            if (uiSecurityAsking() != SecurityRow::NONE) {
+                gestureActive = false;
+                const Ask::Tap a = touchJustDown ? Ask::hit(tp.x, tp.y) : Ask::Tap::NONE;
+                if (a == Ask::Tap::NONE) break;
+                lastTouch = now;
+                const SecurityRow r = uiSecurityAsking();
+                uiSecurityAsk(SecurityRow::NONE);
+                if (a == Ask::Tap::YES) {
+                    if (r == SecurityRow::WIPE_ON_FAIL) Security::setWipeOnFail(true);
+                    else                                startPinFlow(PinFlow::DURESS_CUR);
+                }
+                break;
+            }
             if (touchJustDown) {
                 gestureActive = true; gestureMoved = false;
                 gestureStartX = tp.x; gestureStartY = tp.y; lastY = tp.y; gestureDownMs = now;
@@ -14376,11 +14433,14 @@ void loop() {
                             break;
                         case SecurityRow::CHANGE_PIN:   if (on) startPinFlow(PinFlow::CHANGE_CUR); break;
                         case SecurityRow::DURESS_PIN:
-                            if (on) startPinFlow(Security::hasDuress() ? PinFlow::DURESS_OFF : PinFlow::DURESS_CUR);
+                            if (on && Security::hasDuress()) startPinFlow(PinFlow::DURESS_OFF);
+                            else if (on) uiSecurityAsk(SecurityRow::DURESS_PIN);
                             break;
                         case SecurityRow::AUTO_LOCK:    if (on) Security::cycleAutoLock(); break;
                         case SecurityRow::LOCK_AT_BOOT: if (on) Security::setLockAtBoot(!Security::lockAtBoot()); break;
-                        case SecurityRow::WIPE_ON_FAIL: if (on) Security::setWipeOnFail(!Security::wipeOnFail()); break;
+                        case SecurityRow::WIPE_ON_FAIL: if (on && Security::wipeOnFail()) Security::setWipeOnFail(false);
+                                                        else if (on) uiSecurityAsk(SecurityRow::WIPE_ON_FAIL);
+                                                        break;
                         case SecurityRow::LOCK_ALERTS:  if (on) Security::cycleLockAlerts(); break;
                         case SecurityRow::REMOTE_UPDATE: Settings::toggleRemoteUpdate(); break;
                         default: break;
@@ -15261,9 +15321,21 @@ void loop() {
         }
 #if SQW_SERIOUS
         case AppState::SERIOUS_ASK: {
+            // The question, then (SERIOUS picked, once ever) the one page that
+            // says where everything is. Squachy's own walkthrough does that job
+            // for everybody else.
+            if (s_seriousTour) {
+                drawTwoBand([&](TFT_eSPI& t, bool) { Serious::tour(t); });
+                if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && Serious::tourHit(tp.x, tp.y)) {
+                    lastTouch = now; s_seriousTour = false;
+                    Settings::markSeriousToured();
+                    FramePush::invalidate(); enterClear();
+                }
+                break;
+            }
             drawTwoBand([&](TFT_eSPI& t, bool) { Serious::ask(t, now); });
             const int pick = touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS ? Serious::askHit(tp.x, tp.y, tft.width(), tft.height()) : -1;
-            if (pick >= 0) { lastTouch = now; Settings::setSerious(pick == 1); FramePush::relook(); FramePush::invalidate(); enterClear(); }
+            if (pick >= 0) { lastTouch = now; Settings::setSerious(pick == 1); FramePush::relook(); FramePush::invalidate(); if (pick == 1 && !Settings::seriousToured()) s_seriousTour = true; else enterClear(); }
             break;
         }
 #endif

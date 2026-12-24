@@ -322,7 +322,38 @@ static Box half(int w, int h, int i) {
     const int z = (w < h ? w : h) >= 460 ? 3 : (w < h ? w : h) >= 300 ? 2 : 1, a = 26 * z, b = h - (w < 200 ? 6 : 30 * z);
     return w > h ? Box{ i ? w / 2 + 2 : 4, a, w / 2 - 6, b - a } : Box{ 4, a + i * ((b - a) / 2), w - 8, (b - a) / 2 - 4 };
 }
+static Box s_start = { 0, 0, 0, 0 };         // empty while the question is up
+bool tourHit(int x, int y) { return x >= s_start.x && x < s_start.x + s_start.w && y >= s_start.y && y < s_start.y + s_start.h; }
+void tour(TFT_eSPI& t) {
+    const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W < 200, low = H < 200;
+    pan(t, 0, 0, W, H, INK);
+    const int m = 5 * z; int y = m;
+    { const char* s = "SERIOUS MODE"; const int k = fitZ(s, W - 2 * m, 2 * z); bold(t, s, m, y, k, AMB); y += 9 * k; }
+    if (!low) { tx(t, slim ? "Four things to know" : "Four things and you know it all", m, y + 2 * z, z, MID); y += 12 * z; }
+    static const char* const K[][3] = {
+        { "SCAN", "Look at everything near you right now", "All that is near you" },
+        { "LOG",  "What it caught, newest first",          "What it caught" },
+#if defined(STICKS3)
+        { "HOLD THE SIDE BUTTON", "Back to this home screen, from anywhere", "Home, from anywhere" },
+#else
+        { "MODE", "Summary, live log or desk clock",       "Changes the screen" },
+#endif
+        { "THE THREE LINES", "Top left: settings and help", "Top left: settings" },
+    };
+    const int bh = low ? 18 : 24 * z, by = H - bh - 4, step = (by - y - 4) / 4;
+    for (int i = 0; i < 4; i++) {
+        const int yy = y + 3 + i * step, rh = 19 * z < step - 1 ? 19 * z : step - 1;
+        // The names a size up where there is height for it.
+        const int k = step >= 34 * z ? fitZ(K[i][0], W - 2 * m - 6 * z, 2 * z) : z, bar = k > z ? rh + 8 * k - 8 * z : rh;
+        t.fillRect(m, yy, 2 * z, bar, AMB);
+        tx(t, K[i][0], m + 6 * z, yy, k, AMB);
+        tx(t, K[i][slim ? 2 : 1], m + 6 * z, yy + 8 * k + 2 * z + (k > z ? z : 0), z, TXT);
+    }
+    button(t, m, by, W - 2 * m, bh, "START", false);
+    s_start = { m, by, W - 2 * m, bh };
+}
 void ask(TFT_eSPI& t, uint32_t now) {
+    s_start = { 0, 0, 0, 0 };
     const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W < 200; pan(t, 0, 0, W, H, INK);
     { const char* s = slim ? "PICK A LOOK" : "HOW SHOULD IT LOOK?"; const int k = fitZ(s, W - 8, 2 * z); bold(t, s, (W - tw(s, k)) / 2, (26 * z - 7 * k) / 2, k, q(7,7,3)); }
     const Box a = half(W, H, 0), s = half(W, H, 1); const int room = a.h - 40 * z;
