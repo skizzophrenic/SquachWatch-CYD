@@ -45,6 +45,7 @@ int     add(const uint8_t* mac, bool ble, const char* label, DetectionType type,
 void    removeAt(uint8_t i);
 bool    remove(const uint8_t* mac, bool ble);
 void    clear();
+bool    putBack();                            // the last one removeAt() or remove() took off
 int     find(const uint8_t* mac, bool ble);
 
 const uint8_t* mac(uint8_t i);
@@ -60,6 +61,7 @@ void heard(const uint8_t* mac, bool ble, int8_t rssi, uint32_t now);
 // The tag at `from` has moved to `to` (an AirTag changes its address every
 // quarter of an hour near its owner). True when it was on the list.
 bool follow(const uint8_t* from, const uint8_t* to);
+bool moved(uint8_t i);                        // followed at least once since the start
 
 // The oldest thing that happened, once. `i` is the device.
 Event take(uint8_t& i, uint32_t now);

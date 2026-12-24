@@ -724,7 +724,9 @@ static uint8_t buildDisplayList(DisplayItem* out) {
     // The tracking rows come first on the main page, and only when a target is
     // actually set -- the whole point is that a watch stops being invisible.
     if (s_page == SettingsPage::MAIN) {
-        if (s_hasWatch) rows[n++] = SettingsRow::WATCH_TARGET;
+        // WATCH LIST is always there: it is also where the regulars are, and
+        // an empty one says how to put something on it.
+        rows[n++] = SettingsRow::WATCH_TARGET;
         if (s_hasHunt)  rows[n++] = SettingsRow::HUNT_TARGET;
     }
     for (uint8_t i = 0; i < srcN; i++) {
@@ -1919,7 +1921,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         // The tracking rows. Their whole reason to exist is naming the thing,
         // so the value is the target's own label rather than a state word.
         case SettingsRow::WATCH_TARGET:
-            label = "WATCHING"; value = s_watchLabel;
+            label = "WATCH LIST"; value = s_watchLabel;
             break;
         case SettingsRow::HUNT_TARGET:
             label = "HUNTING"; value = s_huntLabel;
@@ -2673,7 +2675,9 @@ void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     s_hasHunt  = eng.huntKind()  != DetectionEngine::WatchKind::NONE;
     s_dexCaught = uiDexCaught(eng);
     char pv[40];
-    if (s_hasWatch) { strncpy(s_watchLabel, Privacy::name(eng.watchLabel(), pv, sizeof pv), sizeof(s_watchLabel) - 1); s_watchLabel[sizeof(s_watchLabel) - 1] = 0; }
+    if (WatchList::count() == 1)  snprintf(s_watchLabel, sizeof s_watchLabel, "%s", Privacy::name(WatchList::name(0), pv, sizeof pv));
+    else if (s_hasWatch)          snprintf(s_watchLabel, sizeof s_watchLabel, "%u OF %u", (unsigned)WatchList::count(), (unsigned)WatchList::MAX);
+    else                          snprintf(s_watchLabel, sizeof s_watchLabel, "EMPTY");
     if (s_hasHunt)  { strncpy(s_huntLabel,  Privacy::name(eng.huntLabel(),  pv, sizeof pv), sizeof(s_huntLabel)  - 1); s_huntLabel[sizeof(s_huntLabel)  - 1] = 0; }
 
     int top, bodyBottom, rowH, headerH, tallH;

@@ -503,6 +503,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "pet.h"
 #include "ui_outfit_unlock.h"
 #include "ui_ignorelist.h"
+#include "ui_watchlist.h"
 #include "frame_push.h"
 #include "draw_band.h"
 #include "frame_prof.h"
@@ -1964,7 +1965,8 @@ static bool stickIsList() {
 // that answer without acting.
 static bool stickIsSweep() {
     return state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
-           state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS
+           state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
+           state == AppState::WATCH_LIST
 #if SQUACH_MESH
            || state == AppState::INVITE || state == AppState::NUDGE ||
            state == AppState::SQUAD_UPDATE
@@ -1992,6 +1994,11 @@ static int stickSweepId(int x, int y) {
             int row = 0;
             const WifiAddHit r = uiWifiAddHit(*canvas, x, y, engine, &row);
             return r == WifiAddHit::NONE ? -1 : (int)r * 100 + (r == WifiAddHit::ROW ? row : 0);
+        }
+        case AppState::WATCH_LIST: {
+            int row = 0;
+            const WatchListHit r = uiWatchListHit(*canvas, x, y, &row);
+            return r == WatchListHit::NONE ? -1 : (int)r * 100 + (r == WatchListHit::ROW || r == WatchListHit::WHEN ? row : 0);
         }
         case AppState::MY_ALERTS: {
             int slot = 0;
@@ -4456,6 +4463,11 @@ static bool stickBackPoint(StickPt& at) {
             return sweep([&](int x, int y) { return uiWifiNetsHit(*canvas, x, y, nullptr) == WifiNetsHit::BACK; });
         case AppState::WIFI_ADD:
             return sweep([&](int x, int y) { return uiWifiAddHit(*canvas, x, y, engine, nullptr) == WifiAddHit::BACK; });
+        case AppState::WATCH_LIST:
+            return sweep([&](int x, int y) {
+                const WatchListHit r = uiWatchListHit(*canvas, x, y, nullptr);
+                return r == WatchListHit::BACK || r == WatchListHit::DONE;
+            });
         case AppState::MY_ALERTS:
             return sweep([&](int x, int y) { return uiMyAlertsHit(*canvas, x, y, nullptr) == MyAlertsHit::BACK; });
         case AppState::UPDATE:
@@ -4885,6 +4897,7 @@ static bool readingScreen() {
     switch (state) {
         case AppState::LOG:         case AppState::SETTINGS:         case AppState::DIARY:
         case AppState::DIAGNOSTICS: case AppState::DETECTION_FILTER: case AppState::IGNORE_LIST:
+        case AppState::WATCH_LIST:
         case AppState::POWER_SAVER: case AppState::MESH_MENU:        case AppState::SECURITY:
         case AppState::SQUAD:       case AppState::STATUS_LIGHT:     case AppState::WIFI_NETS:
         case AppState::BINGO:       case AppState::DEX:              case AppState::CRYPTID_GUIDE:
@@ -5480,7 +5493,7 @@ static bool armTwice(uint32_t key, uint32_t now, const char* head) {
 // A saved WiFi network, a MY ALERT or an ignored device goes at once, and the
 // UNDO strip (Theme::showUndo) holds what it was for six seconds. This is the
 // strip's button: it puts the thing back through the same call that added it.
-enum class UndoKind : uint8_t { NONE, WIFI, ALERT, IGNORE };
+enum class UndoKind : uint8_t { NONE, WIFI, ALERT, IGNORE, WATCH };
 static UndoKind      s_undoKind = UndoKind::NONE;
 static char          s_undoA[65] = {0}, s_undoB[65] = {0};   // ssid + password, or pattern + label
 static uint8_t       s_undoMac[6] = {0};
@@ -5499,6 +5512,10 @@ static void undoRemoval() {
             else Theme::showToast("COULD NOT PUT IT BACK", "The list is full", Theme::AMBER);
             break;
         }
+        case UndoKind::WATCH:
+            if (WatchList::putBack()) Theme::showToast("WATCHING AGAIN", nullptr, Theme::CYAN);
+            else Theme::showToast("COULD NOT PUT IT BACK", "The list is full", Theme::AMBER);
+            break;
         case UndoKind::IGNORE:
             if (IgnoreList::add(s_undoMac, s_undoType)) Theme::showToast("IGNORED AGAIN", nullptr, Theme::CYAN);
             else Theme::showToast("COULD NOT PUT IT BACK", "The list is full", Theme::AMBER);
@@ -5538,7 +5555,7 @@ static void enterWifiNets() {
 // MY ALERTS, and the two trips to the keyboard it makes: the pattern, then
 // its label (or a new label for one already saved). The keyboard is the
 // WiFi password one in its plain-text mode; this says what it is typing for.
-enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL };
+enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL, WATCH_NAME };
 static AlertTyping s_alertTyping = AlertTyping::NONE;
 static char        s_alertPattern[MyAlerts::PAT_MAX + 1] = "";
 static uint8_t     s_alertSlot = 0;
@@ -5546,6 +5563,17 @@ static void enterMyAlerts() {
     state = AppState::MY_ALERTS;
     transitionStart = millis();
     uiMyAlertsInit(*canvas);
+}
+// WATCH LIST: from Settings, or the WATCH pill on the home screen, and back
+// to whichever it was.
+static bool s_watchFromHome = false;
+static uint8_t s_watchNameMac[6];
+static bool    s_watchNameBle = true;
+static void enterWatchList() {
+    if (state != AppState::WIFI_PASS) s_watchFromHome = state == AppState::CLEAR;
+    state = AppState::WATCH_LIST;
+    transitionStart = millis();
+    uiWatchListInit(*canvas);
 }
 static void enterAlertKeyboard(AlertTyping what, const char* prompt, const char* subject, const char* initial,
                                uint8_t maxLen, bool allowEmpty) {
@@ -5561,6 +5589,16 @@ static void myAlertsTyped(WifiPassResult r) {
     char text[MyAlerts::PAT_MAX + 1];
     snprintf(text, sizeof text, "%s", uiWifiPassText());
     uiWifiPassClear();
+    if (what == AlertTyping::WATCH_NAME) {
+        // By address: a tag can move up the list, or off it, while its name is typed.
+        const int i = WatchList::find(s_watchNameMac, s_watchNameBle);
+        if (r == WifiPassResult::OK && i >= 0) {
+            WatchList::rename((uint8_t)i, text);
+            Theme::showToast("NAMED", text, Theme::CYAN);
+        }
+        enterWatchList();
+        return;
+    }
     if (r == WifiPassResult::BACK) {
         if (what == AlertTyping::LABEL_NEW) Theme::showToast("NOT ADDED", nullptr, Theme::AMBER);
         enterMyAlerts();
@@ -11953,7 +11991,7 @@ void loop() {
                 sqActive  = false;
                 if (!engine.watching() &&
                     engine.huntKind()  != DetectionEngine::WatchKind::NONE) enterHunt();
-                else                                                         enterWatchAlert();
+                else                                                         enterWatchList();
             } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
                        uiClearSquadHit(tp.x, tp.y)) {
                 // The squad badge, ahead of the scene gestures for the same
@@ -12951,8 +12989,7 @@ void loop() {
                         // CLEAR are the only two ways to end a watch short of a
                         // reboot; before either existed there were none.
                         case SettingsRow::WATCH_TARGET:
-                            engine.clearWatch();
-                            Theme::showToast("WATCH STOPPED", nullptr, Theme::CYAN);
+                            enterWatchList();
                             break;
                         case SettingsRow::HUNT_TARGET:
                             engine.clearHunt();
@@ -13639,6 +13676,54 @@ void loop() {
                     case WifiNetsHit::BACK: enterSettings(); break;
                     default: break;
                 }
+            }
+            break;
+        }
+        case AppState::WATCH_LIST: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiWatchListTick(t, now); Theme::drawUndo(t, now); });
+            if (touchJustDown && Theme::undoUp(now) &&
+                Theme::undoTap(tp.x, tp.y, tft.width(), tft.height(), now)) { lastTouch = now; break; }
+            if (!listTap(tp.valid, touchJustDown, touchJustUp, tp.x, tp.y, uiWatchListScroll)) break;
+            int row = 0;
+            const WatchListHit hit = uiWatchListHit(*canvas, s_listTapX, s_listTapY, &row);
+            const int pick = uiWatchListPicked();
+            if (hit != WatchListHit::NONE) lastTouch = now;
+            switch (hit) {
+                case WatchListHit::ROW:  uiWatchListTap(row); break;
+                case WatchListHit::PAGE: uiWatchListPage(); break;
+                case WatchListHit::DONE: uiWatchListCloseWhen(); break;
+                case WatchListHit::BACK: if (s_watchFromHome) enterClear(); else enterSettings(); break;
+                case WatchListHit::WHEN:
+                    if (pick >= 0) WatchList::setWhen((uint8_t)pick, WatchList::when((uint8_t)pick) ^ (uint8_t)row);
+                    break;
+                case WatchListHit::HUNT:
+                    if (pick >= 0) {
+                        // A phone changes its address: with its kind known, the hunt can follow it.
+                        const uint8_t* mac = WatchList::mac((uint8_t)pick);
+                        if (WatchList::ble((uint8_t)pick))
+                            engine.huntBle(mac, WatchList::name((uint8_t)pick), engine.rawBleKindFor(mac));
+                        else
+                            engine.huntWifi(mac, WatchList::name((uint8_t)pick));
+                        enterHunt();
+                    }
+                    break;
+                case WatchListHit::NAME:
+                    if (pick >= 0) {
+                        memcpy(s_watchNameMac, WatchList::mac((uint8_t)pick), 6);
+                        s_watchNameBle = WatchList::ble((uint8_t)pick);
+                        enterAlertKeyboard(AlertTyping::WATCH_NAME, "NAME FOR",
+                                           detectionTypeName(WatchList::type((uint8_t)pick)),
+                                           WatchList::name((uint8_t)pick), WatchList::LABEL_MAX, false);
+                    }
+                    break;
+                case WatchListHit::REMOVE:
+                    if (pick >= 0) {
+                        WatchList::removeAt((uint8_t)pick);
+                        s_undoKind = UndoKind::WATCH;
+                        Theme::showUndo("NOT WATCHING", undoRemoval);
+                    }
+                    break;
+                default: break;
             }
             break;
         }

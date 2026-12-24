@@ -26,9 +26,11 @@ struct Live {                          // since the board started
     int8_t   rssi;
     Event    event;
     bool     leftTold;
+    bool     moved;
 };
 
 Rec     s_rec[MAX];
+Rec     s_gone = {};                   // for UNDO
 Live    s_live[MAX];
 uint8_t s_n = 0;
 bool     s_dirty = false;
@@ -132,6 +134,7 @@ int add(const uint8_t* m, bool isBle, const char* label, DetectionType t, uint32
 
 void removeAt(uint8_t i) {
     if (i >= s_n) return;
+    s_gone = s_rec[i];
     const uint8_t last = (uint8_t)(s_n - 1);
     for (uint8_t k = i; k < last; k++) { s_rec[k] = s_rec[k + 1]; s_live[k] = s_live[k + 1]; }
     s_n = last;
@@ -147,6 +150,17 @@ void clear() {
     begin();
     s_n = 0;
     save();
+}
+
+bool putBack() {
+    const bool isBle = !(s_gone.flags & WIFI);
+    if (!s_gone.name[0] || find(s_gone.mac, isBle) >= 0) return false;
+    const int i = add(s_gone.mac, isBle, s_gone.name, (DetectionType)s_gone.type, millis());
+    if (i < 0) return false;
+    s_rec[i] = s_gone;
+    memset(&s_gone, 0, sizeof s_gone);
+    changed();
+    return true;
 }
 
 const uint8_t* mac(uint8_t i)  { return i < s_n ? s_rec[i].mac : nullptr; }
@@ -200,9 +214,11 @@ bool follow(const uint8_t* from, const uint8_t* to) {
     const int i = find(from, true);
     if (i < 0 || find(to, true) >= 0) return false;
     memcpy(s_rec[i].mac, to, 6);
+    s_live[i].moved = true;
     changed();
     return true;
 }
+bool moved(uint8_t i) { return i < s_n && s_live[i].moved; }
 
 Event take(uint8_t& i, uint32_t now) {
     int best = -1;

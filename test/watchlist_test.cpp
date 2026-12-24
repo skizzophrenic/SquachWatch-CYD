@@ -96,5 +96,22 @@ int main() {
     suite("A wipe");
     clear();
     ck("empty", count() == 0 && find(keys, true) < 0);
+    suite("Taken off, and put back");
+    {
+        WatchList::clear();
+        const uint8_t a[6] = { 2, 2, 2, 2, 2, 1 }, b[6] = { 2, 2, 2, 2, 2, 2 };
+        WatchList::add(a, true, "Tag", DetectionType::AIRTAG, 1000);
+        WatchList::rename(0, "MY KEYS");
+        WatchList::setWhen(0, WHEN_LEFT | WHEN_CLOSER);
+        WatchList::removeAt(0);
+        ck("gone", WatchList::count() == 0);
+        ck("put back", WatchList::putBack() && WatchList::count() == 1);
+        ck("with its name", !strcmp(WatchList::name(0), "MY KEYS") && WatchList::named(0));
+        ck("and its alerts", WatchList::when(0) == (WHEN_LEFT | WHEN_CLOSER));
+        ck("once", !WatchList::putBack());
+        ck("not moved yet", !WatchList::moved(0));
+        WatchList::follow(a, b);
+        ck("moved", WatchList::moved(0));
+    }
     return report();
 }

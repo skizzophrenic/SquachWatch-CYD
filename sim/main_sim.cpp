@@ -78,6 +78,7 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_power.h"
 #include "ui_security.h"
 #include "ui_ignorelist.h"
+#include "ui_watchlist.h"
 #include "ui_light.h"
 #include "ui_nudge.h"
 #include "ui_squadupdate.h"
@@ -1110,6 +1111,7 @@ int main(int argc, char** argv) {
         else if (screen == "sysprops") uiSysPropsTick(frame, t, engine);
         else if (screen == "wifinets") uiWifiNetsTick(frame, t);
         else if (screen == "myalerts") uiMyAlertsTick(frame, t);
+        else if (screen == "watchlist") uiWatchListTick(frame, t);
         else if (screen == "fieldguide") uiCryptidGuideDraw(frame, t);
         else if (screen == "alertkbd") uiWifiPassTick(frame, t);
         else if (screen == "wifiadd")  uiWifiAddTick(frame, t, engine);
@@ -1349,6 +1351,24 @@ int main(int argc, char** argv) {
             const int wy = (frame.height() - wh) / 2;
             uiSysPropsTouch(frame, wx + 4 + tabIdx * tw + tw / 2, wy + 3 + 18 + 3 + 10);
         }
+    }
+    else if (screen == "watchlist") {
+        // SQUACHSIM_WATCH: how many are on it (default 3). tab 1: the picked one's alerts.
+        const int want = getenv("SQUACHSIM_WATCH") ? atoi(getenv("SQUACHSIM_WATCH")) : 3;
+        static const struct { DetectionType ty; const char* nm; bool ble; } W[8] = {
+            { DetectionType::AIRTAG, "MY KEYS", true }, { DetectionType::SAMSUNG_TAG, "THE DOG", true },
+            { DetectionType::CAMERA, "NEIGHBOR'S CAM", false }, { DetectionType::TILE, "BACKPACK", true },
+            { DetectionType::RING, "FRONT DOOR", false }, { DetectionType::DRONE, "THAT DRONE", true },
+            { DetectionType::META, "GLASSES GUY", true }, { DetectionType::UNKNOWN, "ODD SPEAKER", true } };
+        WatchList::clear();
+        for (int i = 0; i < want && i < 8; i++) {
+            const uint8_t m[6] = { 0x02, 0xAA, 0, 0, 0, (uint8_t)(i + 1) };
+            WatchList::add(m, W[i].ble, W[i].nm, W[i].ty, now);
+            if (i < 3) WatchList::heard(m, W[i].ble, (int8_t)(-50 - i * 9), now);
+        }
+        WatchList::tick(now);
+        uiWatchListInit(frame);
+        if (tabIdx == 1) uiWatchListTap(0);
     }
     else if (screen == "wifinets")   uiWifiNetsInit(frame);
     else if (screen == "myalerts" || screen == "alertkbd") {
