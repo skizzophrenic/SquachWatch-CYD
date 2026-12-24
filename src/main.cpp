@@ -7299,17 +7299,18 @@ static bool startedBadly() {
     return g_resetReason == ESP_RST_PANIC || g_resetReason == ESP_RST_INT_WDT ||
            g_resetReason == ESP_RST_TASK_WDT || g_resetReason == ESP_RST_WDT;
 }
-static void serialLine(const char* s) { Serial.println(s); }
 static void printCrashFacts() {
     if (!g_lastCrash.haveDump) return;
-    Serial.printf("[crash] in task %s at 0x%08lx (cause %lu, address 0x%08lx)%s\n",
-                  g_lastCrash.task, (unsigned long)g_lastCrash.pc,
-                  (unsigned long)g_lastCrash.cause, (unsigned long)g_lastCrash.vaddr,
-                  g_lastCrash.dumpOlder ? " -- written by other firmware" : "");
-    Serial.print("[crash] backtrace:");
+    char b[160];
+    snprintf(b, sizeof b, "[crash] in task %s at 0x%08lx (cause %lu, address 0x%08lx)%s",
+             g_lastCrash.task, (unsigned long)g_lastCrash.pc,
+             (unsigned long)g_lastCrash.cause, (unsigned long)g_lastCrash.vaddr,
+             g_lastCrash.dumpOlder ? " -- written by other firmware" : "");
+    serialSay(b);
+    int n = snprintf(b, sizeof b, "[crash] backtrace:");
     for (uint8_t i = 0; i < g_lastCrash.btN; i++)
-        Serial.printf(" 0x%08lx", (unsigned long)g_lastCrash.bt[i]);
-    Serial.println();
+        n += snprintf(b + n, sizeof b - n, " 0x%08lx", (unsigned long)g_lastCrash.bt[i]);
+    serialSay(b);
 }
 static void printHello(bool color) {
     bool serious = false;
@@ -7318,7 +7319,7 @@ static void printHello(bool color) {
     { Preferences p; if (p.begin("settings", true)) { serious = p.getBool("serious", false); p.end(); } }
 #endif
     const SerialHello::Info in = { SQW_ENV, FIRMWARE_VERSION, startedHow(), startedBadly() && g_lastCrash.haveDump, serious };
-    SerialHello::print(serialLine, in, color);
+    SerialHello::print(serialSay, in, color);
 }
 static void printBootBanner() {
     printHello(false);
@@ -7328,17 +7329,20 @@ static void printBootBanner() {
 // CRASH: what to copy into a report, and where the whole of it is. The lines
 // are enough for most; the file holds pieces of memory, so it says so.
 static void printCrashHelp() {
-    if (!g_lastCrash.haveDump) { Serial.println("No crash to report. The last start was a clean one."); return; }
-    Serial.println("Copy these lines into a report at");
-    Serial.println("https://github.com/skizzophrenic/SquachWatch-CYD/issues");
-    Serial.printf("[crash] %s %s, started %s\n", SQW_ENV, FIRMWARE_VERSION, startedHow());
+    if (!g_lastCrash.haveDump) { serialSay("No crash to report. The last start was a clean one."); return; }
+    serialSay("Copy these lines into a report at");
+    serialSay("https://github.com/skizzophrenic/SquachWatch-CYD/issues");
+    char b[120];
+    snprintf(b, sizeof b, "[crash] %s %s, started %s", SQW_ENV, FIRMWARE_VERSION, startedHow());
+    serialSay(b);
     printCrashFacts();
 #if defined(ARDUINO_ARCH_ESP32)
     // Where it is differs from board to board, so it is looked up.
     if (const esp_partition_t* c = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr)) {
-        Serial.println("If you are asked for the whole crash, this saves it. It can hold private");
-        Serial.println("things from the board's memory, so don't post that file in public:");
-        Serial.printf("  esptool read_flash 0x%lx 0x%lx crash.bin\n", (unsigned long)c->address, (unsigned long)c->size);
+        serialSay("If you are asked for the whole crash, this saves it. It can hold private");
+        serialSay("things from the board's memory, so don't post that file in public:");
+        snprintf(b, sizeof b, "  esptool read_flash 0x%lx 0x%lx crash.bin", (unsigned long)c->address, (unsigned long)c->size);
+        serialSay(b);
     }
 #endif
 }

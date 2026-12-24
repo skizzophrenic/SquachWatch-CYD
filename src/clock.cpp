@@ -1,5 +1,6 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
 #include "serial_hello.h"
+#include "serial_drain.h"
 #include "sdr_radio.h"
 #include "clock.h"
 #include "scan_num.h"
@@ -613,7 +614,7 @@ void pollSerial() {
             Serial.printf("[who] board=%s version=%s\n", SQW_ENV, FIRMWARE_VERSION);
             continue;
         }
-        if (strcasecmp(line, "HELP") == 0)  { SerialHello::help([](const char* s) { Serial.println(s); }); continue; }
+        if (strcasecmp(line, "HELP") == 0)  { SerialHello::help(serialSay); continue; }
         if (strcasecmp(line, "HELLO") == 0) { g_consoleHello = 1; continue; }
         if (strcasecmp(line, "CRASH") == 0) { g_consoleHello = 2; continue; }
         // Locked means locked here too -- otherwise the lock screen is a door
