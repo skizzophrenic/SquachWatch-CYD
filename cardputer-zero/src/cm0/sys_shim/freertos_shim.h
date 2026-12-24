@@ -172,6 +172,13 @@ inline BaseType_t xQueueReceive(QueueHandle_t q, void* item, uint32_t ticks) {
     }
 }
 
+inline UBaseType_t uxQueueMessagesWaiting(QueueHandle_t q) {
+    pthread_mutex_lock(&q->m);
+    const size_t n = q->count;
+    pthread_mutex_unlock(&q->m);
+    return (UBaseType_t)n;
+}
+
 inline void xQueueReset(QueueHandle_t q) {
     pthread_mutex_lock(&q->m);
     q->head = q->tail = q->count = 0;
