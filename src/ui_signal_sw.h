@@ -106,7 +106,7 @@ void swCaller(const DetectionEngine& eng, uint8_t i, char* out, size_t n) {
     if (!d) return;
     char nm[22]; const char* pn = Privacy::name(d->name, nm, sizeof nm);
     const char* tl = DetectionInfo::titleFor(d->type, d->vendor, pn);
-    snprintf(out, n, "%.18s", tl && tl[0] ? tl : detectionTypeName(d->type));
+    snprintf(out, n, "%.18s", tl && tl[0] ? tl : Plain::shortName(*d));
     for (char* q = out; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
 }
 

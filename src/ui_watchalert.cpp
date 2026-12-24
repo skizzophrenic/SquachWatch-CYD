@@ -1,4 +1,5 @@
 // SquachWatch-CYD — watched-target alert screen implementation
+#include "plain_words.h"
 #include "ui_watchalert.h"
 #include "theme.h"
 #include "privacy.h"
@@ -124,7 +125,7 @@ void fitPrint(TFT_eSPI& t, int x, int y, const char* s, int w, uint8_t size, uin
 // Ten blocks, cold on the left and hot on the right: how close, at a glance.
 void trendLine(TFT_eSPI& t, int x, int y, const WatchView& v, uint16_t col, bool centreIn, int w) {
     char buf[32];
-    const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FARTHER" : "HOLDING";
+    const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FARTHER" : "STEADY";
     snprintf(buf, sizeof buf, "%d dBm  %s", (int)v.rssi, word);
     t.setTextSize(1);
     t.setTextColor(col);
@@ -203,7 +204,7 @@ void scope(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const WatchVie
         }
     // A tag on a leader line: what it is, pinned to where it is.
     if (tag && v.type != DetectionType::UNKNOWN) {
-        const char* nm = detectionTypeName(v.type);
+        const char* nm = Plain::shortName(v.type);
         t.setTextSize(1);
         const int lw = t.textWidth(nm) + 6;
         const int dir = (cosf(b) > 0) ? -1 : 1;              // point the tag back toward the middle
@@ -295,7 +296,7 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
     Theme::bodyFontOn(t);
     fitPrint(t, nx, bandBot + 4, nb, nw, 1, (uint16_t)0xB7F5, false);
     if (v.haveRssi) {
-        const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FARTHER" : "HOLDING";
+        const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FARTHER" : "STEADY";
         const uint16_t ac = v.trend > 0 ? (uint16_t)0xF920 : v.trend < 0 ? g3 : (uint16_t)0xB7F5;
         const int ay = bandBot + 8 + t.fontHeight();
         if (v.trend > 0)      t.fillTriangle(nx, ay + 7, nx + 6, ay + 7, nx + 3, ay, ac);

@@ -1,6 +1,7 @@
 // SquachWatch-CYD -- SIGNAL MODE. See ui_signal.h.
 // Not in the old two-slot stepping-stone build (extra_script.py).
 #if !defined(SQW_STEPPING_STONE)
+#include "plain_words.h"
 #include "due.h"
 #include <string>
 #include "film_sound.h"
@@ -697,7 +698,7 @@ void fillLine(const char* in, const Guest* g, char* out, size_t cap) {
         char tmp[24]; tmp[0] = 0;
         switch (*p) {
             case 'N': snprintf(tmp, sizeof tmp, "%s", g ? g->title : "NOBODY"); break;
-            case 'T': snprintf(tmp, sizeof tmp, "%s", g ? detectionTypeName(g->type) : "UNKNOWN"); break;
+            case 'T': snprintf(tmp, sizeof tmp, "%s", g ? Plain::shortName(g->type) : "UNKNOWN"); break;
             case 'D': snprintf(tmp, sizeof tmp, "%d", g ? -(int)g->rssi : 0); break;
             case 'M': { uint32_t m = g ? (g->lastSeen - g->firstSeen) / 60000u : 0; if (!m) m = 1; snprintf(tmp, sizeof tmp, "%lu MINUTE%s", (unsigned long)m, m == 1 ? "" : "S"); break; }
             case 'P': { const int pl = g ? (g->stops ? g->stops : 1) : 1; snprintf(tmp, sizeof tmp, "%d PLACE%s", pl, pl == 1 ? "" : "S"); break; }
@@ -1453,7 +1454,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
                 if (!d || sectOf(d->type) != cur) continue;
                 char nm[22]; const char* pn = Privacy::name(d->name, nm, sizeof nm);
                 const char* tl = DetectionInfo::titleFor(d->type, d->vendor, pn);
-                char label[16]; snprintf(label, sizeof label, "%s", tl && tl[0] ? tl : detectionTypeName(d->type));
+                char label[16]; snprintf(label, sizeof label, "%s", tl && tl[0] ? tl : Plain::shortName(*d));
                 for (char* q = label; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
                 const uint32_t ago = (now - d->lastSeen) / 60000u;
                 if (d->stops >= 2) { o += snprintf(reel + o, sizeof reel - o, "# %s FOLLOWING %lu MIN  ", label, (unsigned long)((d->lastSeen - d->firstSeen) / 60000u)); continue; }
@@ -1743,7 +1744,7 @@ int rightL() { return 8 + monW() + 8; }                 // where the right side 
 int rightC() { return (rightL() + W) / 2; }             // its middle: where the anchor sits
 // The guest's second line: its kind, or how it talks when the name already says that.
 const char* subOf(const Guest& g, char* buf, size_t n) {
-    const char* tn = detectionTypeName(g.type);
+    const char* tn = Plain::shortName(g.type);
     char up[24]; snprintf(up, sizeof up, "%s", tn); for (char* q = up; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
     if (strncmp(up, g.title, strlen(g.title)) && strncmp(g.title, up, strlen(up))) { snprintf(buf, n, "%s", up); return buf; }
     if (g.ch >= 1 && g.ch <= 14) snprintf(buf, n, "WIFI CH %d", g.ch); else snprintf(buf, n, "BLUETOOTH");
@@ -2036,7 +2037,7 @@ void copyGuest(Guest& g, const Detection& d, uint32_t now) {
     g.hot = (isTracker(d.type) && d.stops >= 2) || ((d.type == DetectionType::SKIMMER || d.type == DetectionType::LISTENER || d.type == DetectionType::HACKER || d.type == DetectionType::DEAUTH || d.type == DetectionType::EVILTWIN) && now - d.lastSeen < 300000u);
     char nm[22]; const char* pn = Privacy::name(d.name, nm, sizeof nm);
     const char* title = DetectionInfo::titleFor(d.type, d.vendor, pn);
-    snprintf(g.title, sizeof g.title, "%s", title && title[0] ? title : detectionTypeName(d.type));
+    snprintf(g.title, sizeof g.title, "%s", title && title[0] ? title : Plain::shortName(d));
     for (char* p = g.title; *p; p++) if (*p == '_') *p = ' ';   // SAMSUNG_TAG is a name for the code
     for (char* p = g.title; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
     if (strlen(g.title) > 15) g.title[15] = 0;

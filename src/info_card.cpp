@@ -97,12 +97,16 @@ static void claimRows() {
 // Word wrap for the description. With per > 0 the last line of every page
 // is kept to shortW, so the MORE n/m label sits beside it, not on top of it.
 static uint8_t wrapPaged(TFT_eSPI& t, const char* text, int w, int per, int shortW) {
-    char buf[640];
-    strncpy(buf, text, sizeof buf - 1);
-    buf[sizeof buf - 1] = 0;
     uint8_t n = 0;
     char line[80] = "";
-    for (char* word = strtok(buf, " "); word; word = strtok(nullptr, " ")) {
+    for (const char* p = text; *p; ) {
+        while (*p == ' ') p++;
+        size_t wl = strcspn(p, " ");
+        if (!wl) break;
+        char word[80];
+        const size_t take = wl < sizeof word - 1 ? wl : sizeof word - 1;
+        memcpy(word, p, take); word[take] = 0;
+        p += wl;
         char trial[80];
         snprintf(trial, sizeof trial, line[0] ? "%s %s" : "%s%s", line, word);
         const int maxW = (per > 0 && n % per == per - 1) ? shortW : w;

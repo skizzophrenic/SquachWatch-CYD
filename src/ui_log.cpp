@@ -11,6 +11,7 @@
 #include "log_index.h"
 #include "regulars.h"
 #include "ignore_list.h"
+#include "plain_words.h"
 #include <Arduino.h>
 #include <string.h>
 
@@ -319,7 +320,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
             const int ty = y + detailY;
             t.setTextColor(kept ? dim : Theme::colorFor(d->type), Theme::BG);
             t.setCursor(6, ty);
-            t.print(detectionTypeName(d->type));
+            t.print(Plain::shortName(*d));
             char ts[12];
             if (d->restored) Clock::formatEpochStamp(d->firstSeen, ts, sizeof(ts));
             else             Clock::formatStamp(d->firstSeen, ts, sizeof(ts));
@@ -327,11 +328,12 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
             t.setTextColor(kept ? dim : Theme::VAPOR_PINK, Theme::BG);
             t.setCursor(tsX, ty);
             t.print(ts);
-            char rs[8];
-            snprintf(rs, sizeof rs, "%d", d->rssi);
-            const int rsX = tsX - 6 - t.textWidth("-100");
+            // How near: CLOSE for VERY CLOSE, the column being this narrow.
+            const char* rs = Plain::rangeWord(d->rssi);
+            if (!strncmp(rs, "VERY ", 5)) rs += 5;
+            const int rsX = tsX - 6 - t.textWidth("CLOSE");
             t.setTextColor(kept ? dim : Theme::CYAN, Theme::BG);
-            t.setCursor(rsX + t.textWidth("-100") - t.textWidth(rs), ty);
+            t.setCursor(rsX, ty);
             t.print(rs);
             // The name, or the regulars' name for it, or the address's tail.
             char nm[40], pv[40];
@@ -341,14 +343,10 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
             else { char mac[24]; Privacy::mac(mac, sizeof mac, d->mac); const size_t ml = strlen(mac);
                    snprintf(nm, sizeof nm, "%s", ml > 8 ? mac + ml - 8 : mac); }
             if (IgnoreList::contains(d->mac)) { char tmp[40]; snprintf(tmp, sizeof tmp, "(IGN) %s", nm); snprintf(nm, sizeof nm, "%s", tmp); }
-#if defined(SQW_SMALL)
-            // After the type, whichever is wider: GOOGLE_TAG ran into the name.
-            int typeW = t.textWidth(detectionTypeName(d->type));
-            if (typeW < t.textWidth("EVIL TWIN")) typeW = t.textWidth("EVIL TWIN");
+            int typeW = t.textWidth(Plain::shortName(*d));
+            if (typeW < t.textWidth("AIRTAG")) typeW = t.textWidth("AIRTAG");
             const int nx = 6 + typeW + 6, nmax = rsX - 6 - nx;
-#else
-            const int nx = 6 + t.textWidth("EVIL TWIN") + 6, nmax = rsX - 6 - nx;
-#endif
+            if (nmax < 18) nm[0] = '\0';
             while (nm[0] && t.textWidth(nm) > nmax) nm[strlen(nm) - 1] = '\0';
             t.setTextColor(kept ? dim : (reg ? Theme::VAPOR_PINK : Theme::WHITE), Theme::BG);
             t.setCursor(nx, ty);
@@ -368,35 +366,28 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         t.setTextSize(2);
         t.setTextColor(kept ? dim : Theme::colorFor(d->type), Theme::BG);
         t.setCursor(8, y + topPad);
-        t.print(detectionTypeName(d->type));
-        const int labelEnd = 8 + t.textWidth(detectionTypeName(d->type));
+        // The full name where it fits beside the time, else the short one.
+        const char* what = Plain::name(*d);
+        if (8 + t.textWidth(what) > w - 14 - 5 * 6 * (w >= 480 ? 2 : 1) - 8) what = Plain::shortName(*d);
+        t.print(what);
+        const int labelEnd = 8 + t.textWidth(what);
 
-        // MAC + RSSI line, in the body font (the system font at size 1
-        // everywhere but the large panels).
+        // How near and how sure, in the card's own words, then how often. The
+        // address and the numbers are on the card's INFO page.
         Theme::bodyFontOn(t);
-        t.setTextColor(kept ? dim : Theme::WHITE, Theme::BG);
-        char mac[24];
-        Privacy::mac(mac, sizeof mac, d->mac);
-        t.setCursor(8, y + detailY);
-        t.print(mac);
-
-        // RSSI — MAC above runs "XX:XX:XX:XX:XX:XX" (17 chars, 102px
-        // in the system font) starting from x=8, so this column can't
-        // start before ~114 without drawing on top of it. Measured, so the
-        // body font's wider digits move the columns with them: 116 and 168
-        // in the system font, as they always were.
-        const int rssiX = 8 + t.textWidth("00:00:00:00:00:00") + 6;
-        const int hitsX = rssiX + t.textWidth("-100dBm") + 10;
+        char near[28];
+        snprintf(near, sizeof near, "%s, %s", Plain::rangeWord(d->rssi), Plain::sureWord(d->conf));
         t.setTextColor(kept ? dim : Theme::CYAN, Theme::BG);
-        t.setCursor(rssiX, y + detailY);
-        t.printf("%ddBm", d->rssi);
-        // Closer or further since a couple of seconds ago, for a row that is
-        // actually here: green up for nearer, red down for further, nothing
+        t.setCursor(8, y + detailY);
+        t.print(near);
+        // Closer or farther since a couple of seconds ago, for a row that is
+        // actually here: green up for nearer, red down for farther, nothing
         // for the few dB of wobble a still device makes. The same arrow, and
         // the same deadband, as the raw scan's NEARBY list.
+        const int hitsX = 8 + t.textWidth("VERY CLOSE, LIKELY") + 16;
         if (!kept && d->active) {
             const int delta = (int)d->rssi - (int)d->prevRssi;
-            const int ax = rssiX + t.textWidth("-100dBm") + 3, ay = y + detailY + (detailH - 7) / 2;
+            const int ax = 8 + t.textWidth(near) + 4, ay = y + detailY + (detailH - 7) / 2;
             if (delta >= 4)       t.fillTriangle(ax, ay + 6, ax + 6, ay + 6, ax + 3, ay, Theme::GREEN);
             else if (delta <= -4) t.fillTriangle(ax, ay, ax + 6, ay, ax + 3, ay + 6, Theme::RED);
         }
@@ -479,6 +470,15 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         y += rowH;
     }
     Theme::bodyFontOff(t);
+
+    // Room left under the last row: say what a tap does.
+    if (y + 14 <= bodyBottom && w >= 200) {
+        t.setTextSize(1);
+        t.setTextColor(Theme::CYAN, Theme::BG);
+        const char* tip = "Tap a row to open it";
+        t.setCursor((w - t.textWidth(tip)) / 2, y + 5);
+        t.print(tip);
+    }
 
     // Scroll position indicator -- reserved 10px on the right edge
     // (the timestamp column above already stops short of the true

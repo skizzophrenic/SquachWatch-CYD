@@ -339,7 +339,7 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     else if (k == 0) { if (cams) snprintf(line, sizeof line, "YEAH, HI. YOU'RE NEAR %d CAMERA%s. WAVE, I GUESS.", cams, cams == 1 ? "" : "S"); else snprintf(line, sizeof line, "YEAH, HI. NO CAMERAS NEAR YOU. ENJOY IT."); }
     else if (k == 1) {
         if (near) { char nm[22]; const char* pn = Privacy::name(near->name, nm, sizeof nm); const char* tl = DetectionInfo::titleFor(near->type, near->vendor, pn);
-                    char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : detectionTypeName(near->type)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+                    char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : Plain::shortName(*near)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
                     snprintf(line, sizeof line, "CLOSEST THING TO YOU? %s, AT %d dBm.", up, near->rssi); }
         else snprintf(line, sizeof line, "NOTHING NEAR YOU. JUST ME. YOU'RE WELCOME.");
     }

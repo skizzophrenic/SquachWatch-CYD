@@ -63,4 +63,10 @@ const char* sureWord(Confidence c) {
     return c == Confidence::HIGH_CONF ? "SURE" : c == Confidence::MED_CONF ? "LIKELY" : "MAYBE";
 }
 
+const char* trendWord(int way, bool brief) {
+    if (way > 0) return brief ? "CLOSER" : "GETTING CLOSER";
+    if (way < 0) return brief ? "FARTHER" : "GETTING FARTHER";
+    return brief ? "STEADY" : "HOLDING STEADY";
+}
+
 }  // namespace Plain

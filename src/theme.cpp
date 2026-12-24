@@ -1,4 +1,5 @@
 // SquachWatch-CYD — theme implementation
+#include "plain_words.h"
 #include "due.h"
 #include "theme.h"
 #include "draw_band.h"
@@ -9114,7 +9115,7 @@ void drawGibson(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
         if (i == 0 && locked) {
             t.setTextColor(lockCol);
             t.print("> ");
-            t.print(detectionTypeName(lockType));
+            t.print(Plain::shortName(lockType));
             t.print(" :: LOCKED");
         } else {
             t.setTextColor(blend(BG, GREEN, (uint16_t)(256 - i * 60)));

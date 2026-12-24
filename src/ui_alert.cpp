@@ -20,65 +20,12 @@
 #include "settings.h"
 #include "serious.h"
 #include "alert_skin.h"
+#include "plain_words.h"
+#include "detection_info.h"
 #include <Arduino.h>
-
-static const char* targetLabel(DetectionType t) {
-    switch (t) {
-        case DetectionType::FLOCK:   return "FLOCK CAM";
-        case DetectionType::AXON:    return "AXON BODY";
-        case DetectionType::META:    return "META GLASSES";
-        case DetectionType::SKIMMER: return "CARD SKIMMER";
-        case DetectionType::RAVEN:   return "RAVEN";
-        case DetectionType::AIRTAG:  return "AIRTAG";
-        case DetectionType::DRONE:   return "DRONE";
-        case DetectionType::ALPR:    return "ALPR";
-        case DetectionType::CAMERA:  return "CAMERA";
-        case DetectionType::SAMSUNG_TAG: return "SAMSUNG TAG";
-        case DetectionType::GOOGLE_TAG:  return "GOOGLE TAG";
-        case DetectionType::TILE:        return "TILE";
-        case DetectionType::RING:        return "RING CAM";
-        case DetectionType::DEAUTH:      return "DEAUTH FLOOD";
-        case DetectionType::EVILTWIN:    return "EVIL TWIN AP";
-        case DetectionType::IBEACON:     return "PROXIMITY BEACON";
-        case DetectionType::HACKER:      return "HACKER HARDWARE";
-        case DetectionType::LORAWAN:     return "LORAWAN NETWORK";
-        case DetectionType::MINE:        return "MY ALERT";
-        case DetectionType::LISTENER:    return "SMART SPEAKER";
-        // A device opened from SCAN's list, which the scan does not classify.
-        case DetectionType::UNKNOWN:     return "DEVICE";
-        default:                     return "UNKNOWN";
-    }
-}
-// A shorter name for the tab when the long one and the verdict will not both
-// fit the row.
-static const char* shortLabel(DetectionType t) {
-    switch (t) {
-        case DetectionType::FLOCK:   return "FLOCK";
-        case DetectionType::AXON:    return "AXON";
-        case DetectionType::META:    return "GLASSES";
-        case DetectionType::SKIMMER: return "SKIMMER";
-        case DetectionType::SAMSUNG_TAG: return "SMARTTAG";
-        case DetectionType::GOOGLE_TAG:  return "FIND HUB";
-        case DetectionType::RING:        return "RING";
-        case DetectionType::DEAUTH:      return "DEAUTH";
-        case DetectionType::EVILTWIN:    return "EVIL TWIN";
-        case DetectionType::IBEACON:     return "IBEACON";
-        case DetectionType::HACKER:      return "HACKER";
-        case DetectionType::LORAWAN:     return "LORAWAN";
-        case DetectionType::LISTENER:    return "SPEAKER";
-        default: return targetLabel(t);
-    }
-}
 
 // ---- state ------------------------------------------------------------
 static Detection s_last;
-// The card's type names, with a recorder told apart from a speaker.
-static const char* cardLabel(const Detection& d) {
-    return (d.type == DetectionType::LISTENER && isRecorderVendor(d.vendor)) ? "VOICE RECORDER" : targetLabel(d.type);
-}
-static const char* cardShort(const Detection& d) {
-    return (d.type == DetectionType::LISTENER && isRecorderVendor(d.vendor)) ? "RECORDER" : shortLabel(d.type);
-}
 static bool s_touched = false;
 static bool s_ringing = false;
 static bool s_watching = false;
@@ -86,6 +33,8 @@ static bool s_redacted = false;
 static bool s_first = false, s_night = false, s_lastFree = false;
 static bool s_spam = false;
 static uint16_t s_spamFakes = 0;
+static bool s_nowSure = false;      // it was a guess, and something has just proved it
+static bool s_ignored = false;      // IGNORE was tapped: the UNDO panel is up
 static uint8_t  s_queue = 0;
 static bool     s_picking = false;
 static char     s_chip[24] = "";
@@ -133,6 +82,8 @@ static uint8_t glitchStepLevel(uint8_t step) { return (uint8_t)(step + 1 > 4 ? 4
 void uiAlertInit(TFT_eSPI& t, const Detection& d) {
     s_last = d;
     s_first = s_night = s_lastFree = s_spam = false;
+    s_nowSure = (d.told & TOLD_SURER) && d.conf == Confidence::HIGH_CONF;
+    s_ignored = false;
     s_queue = 0;
     s_chip[0] = 0; s_chipW = 0;
     s_picking = false;
@@ -154,6 +105,7 @@ struct Lay {
     int  w, h;
     bool compact;   // 240x135: its own cut
     bool narrow;    // w < 300: trail at full width, chips on their own row
+    bool tall;      // w < 200, the 135x240 boards: words instead of a trail, buttons in two rows
     float kx, ky;   // design -> panel
     int  ts;        // the 5x7 text size for the small print: 1, or 2 on the large panels
     int  tabsH;     // the header's height (panel px)
@@ -163,6 +115,7 @@ static Lay layoutFor(int w, int h) {
     Lay L;
     L.w = w; L.h = h;
     L.compact = h < 200;
+    L.tall    = w < 200;
     L.narrow  = !L.compact && w < 300;
     L.kx = L.compact ? 1.0f : (float)w / 320.0f;
     L.ky = L.compact ? 1.0f : (float)h / 240.0f;
@@ -175,14 +128,23 @@ static Lay layoutFor(int w, int h) {
     L.btnGap = L.compact ? 2 : 3;
     L.btnY  = h - L.btnH - (L.compact ? 2 : 4);
     L.btnW  = (w - L.btnGap * 6) / 5;
+    if (L.tall) { L.btnH = 22; L.btnGap = 2; L.btnY = h - 2 * (L.btnH + L.btnGap); }
     return L;
 }
 static inline int X(const Lay& L, int x) { return (int)(x * L.kx + 0.5f); }
 static inline int Y(const Lay& L, int y) { return (int)(y * L.ky + 0.5f); }
 
 static void btnRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
+    by = L.btnY; bh = L.btnH;
+    if (L.tall) {   // three, then two
+        const int n = i < 3 ? 3 : 2, k = i < 3 ? i : i - 3;
+        bw = (L.w - L.btnGap * (n + 1)) / n;
+        bx = L.btnGap + k * (bw + L.btnGap);
+        if (i >= 3) by += L.btnH + L.btnGap;
+        return;
+    }
     bx = L.btnGap + i * (L.btnW + L.btnGap);
-    by = L.btnY; bw = L.btnW; bh = L.btnH;
+    bw = L.btnW;
 }
 static bool inRect(int x, int y, int bx, int by, int bw, int bh, int slop = 0) {
     return x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop;
@@ -215,6 +177,10 @@ bool uiAlertRingCentre(int w, int h, int& cx, int& cy) {
 
 // The SKIP +N chip (skips every waiting card): top right of the header (its own row when narrow).
 static void queueRect(const Lay& L, int& bx, int& by, int& bw, int& bh) {
+    if (L.tall) {   // beside the trend word; in Serious Mode, in the verdict's own bar
+        bw = 46; bh = 12; bx = L.w - bw - 2; by = Settings::serious() ? 5 : 57;
+        return;
+    }
     bw = L.compact ? 44 : X(L, 52); bh = L.compact ? 12 : Y(L, 14);
     bx = L.w - bw - 3;
     by = L.narrow ? L.tabsH + 3 : (L.compact ? 4 : Y(L, 3));
@@ -251,6 +217,12 @@ bool uiAlertHitQueue(int x, int y, int w, int h) {
 static const char* const SNZ[4] = { "10 MIN", "30 MIN", "1 HOUR", "4 HOURS" };
 static void chipRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
     const int gap = L.compact ? 2 : 4;
+    if (L.tall) {   // two by two
+        bw = (L.w - gap * 3) / 2; bh = 20;
+        bx = gap + (i & 1) * (bw + gap);
+        by = L.btnY - (2 - i / 2) * (bh + gap);
+        return;
+    }
     bw = (L.w - gap * 5) / 4;
     bh = L.compact ? 18 : Y(L, 30);
     bx = gap + i * (bw + gap);
@@ -270,6 +242,45 @@ int uiAlertHitSnoozeChip(int x, int y, int w, int h) {
     return -1;
 }
 
+// IGNORE's answer: a panel over the card saying what happened, with a way
+// back. It goes by itself; the timer is main.cpp's.
+static void undoBox(int w, int h, int& x, int& y, int& bw, int& bh, int& z) {
+    z = w >= 480 && h >= 300 ? 2 : 1;
+    bw = 210 * z; if (bw > w - 8) bw = w - 8;
+    bh = 74 * z; x = (w - bw) / 2; y = (h - bh) / 2;
+}
+static void undoRect(int w, int h, int i, int& bx, int& by, int& bw, int& bh) {
+    int x, y, W, H, z; undoBox(w, h, x, y, W, H, z);
+    bw = (W - 24 * z) / 2; bh = 24 * z;
+    bx = x + 8 * z + i * (bw + 8 * z); by = y + H - bh - 7 * z;
+}
+void uiAlertSetIgnored(bool on) { s_ignored = on; }
+bool uiAlertIgnoredUp()         { return s_ignored; }
+bool uiAlertHitUndo(int x, int y, int w, int h) {
+    int bx, by, bw, bh; undoRect(w, h, 0, bx, by, bw, bh);
+    return s_ignored && inRect(x, y, bx, by, bw, bh, 4);
+}
+static void drawIgnored(TFT_eSPI& t) {
+    if (!s_ignored) return;
+    const int w = t.width(), h = t.height();
+    int x, y, bw, bh, z; undoBox(w, h, x, y, bw, bh, z);
+    t.fillRect(x - 2, y - 2, bw + 4, bh + 4, Theme::BLACK);
+    t.fillRect(x, y, bw, bh, Theme::BG);
+    t.drawRect(x, y, bw, bh, Theme::CYAN);
+    t.setTextFont(1); t.setTextWrap(false);
+    t.setTextSize(2 * z); t.setTextColor(Theme::CYAN, Theme::BG);
+    t.setCursor(x + (bw - t.textWidth("IGNORED")) / 2, y + 7 * z); t.print("IGNORED");
+    const char* s = "This one stays quiet now.";
+    t.setTextSize(z);
+    if (t.textWidth(s) > bw - 6) s = "It stays quiet now.";
+    t.setTextColor(Theme::WHITE, Theme::BG);
+    t.setCursor(x + (bw - t.textWidth(s)) / 2, y + 28 * z); t.print(s);
+    for (int i = 0; i < 2; i++) {
+        int rx, ry, rw, rh; undoRect(w, h, i, rx, ry, rw, rh);
+        Theme::drawButton(t, rx, ry, rw, rh, i ? "OK" : "UNDO", i == 0, z);
+    }
+}
+
 uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
     if (s_preview && cap >= 3) {   // the browser: next, before, and back -- OUTFIT's three
         const int y = h - browseH(h) / 2;
@@ -277,6 +288,10 @@ uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
         xs[1] = 17;               ys[1] = (int16_t)y;
         xs[2] = (int16_t)(w / 2); ys[2] = (int16_t)(h / 2);
         return 3;
+    }
+    if (s_ignored && cap >= 2) {   // UNDO, then OK
+        for (int i = 0; i < 2; i++) { int bx, by, bw, bh; undoRect(w, h, i, bx, by, bw, bh); xs[i] = (int16_t)(bx + bw / 2); ys[i] = (int16_t)(by + bh / 2); }
+        return 2;
     }
     if (s_skinned) {
         uint8_t n = 0; int bx, by, bw, bh;
@@ -361,7 +376,6 @@ static void kmText(uint16_t m, char* out, size_t n) {
     if (m >= 1000) snprintf(out, n, "%u.%u KM", (unsigned)(m / 1000), (unsigned)((m % 1000) / 100));
     else           snprintf(out, n, "%u M", (unsigned)m);
 }
-static const char* trendWord(int8_t tr) { return tr > 0 ? "CLOSER" : tr < 0 ? "FURTHER" : "HOLDING"; }
 
 // The row this card is about, re-read from the engine so the ladder and the
 // trail keep moving while it is up.
@@ -381,7 +395,7 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
     // Bangers MD is a 27-row face: it fits a 30-row tab. The compact boards
     // get the system font at size 2.
     const bool bang = !L.compact;
-    const char* tl = cardLabel(s_last);
+    const char* tl = Plain::name(s_last);
     int vwid, twid;
     if (bang) {
         vwid = Theme::bangersTextWidth(vw, Theme::BangersSize::MD) + 14;
@@ -389,10 +403,16 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
         // Chips need about 110 px beside the tabs on a 320 panel; a long type
         // name takes its short form, then the verdict loses its tab to a word.
         const int room = L.narrow ? w : w - X(L, 112);
-        if (vwid + twid > room) { tl = cardShort(s_last); twid = Theme::bangersTextWidth(tl, Theme::BangersSize::MD) + 14 + 26; }
+        if (vwid + twid > room) { tl = Plain::shortName(s_last); twid = Theme::bangersTextWidth(tl, Theme::BangersSize::MD) + 14 + 26; }
+        // Upright and still too long for both: the name takes the whole bar,
+        // and the verdict leads the row of chips under it.
+        if (L.narrow && vwid + twid > w) {
+            vwid = 0; twid = w;
+            if (Theme::bangersTextWidth(Plain::name(s_last), Theme::BangersSize::MD) + 14 + 26 <= w) tl = Plain::name(s_last);
+        }
     } else {
         vwid = sysW(t, vw, 2) + 8;
-        tl = cardShort(s_last);
+        tl = Plain::shortName(s_last);
         twid = sysW(t, tl, 2) + 8;
         if (vwid + twid > w) { vwid = sysW(t, vw, 1) + 8; twid = sysW(t, tl, 1) + 8; }
     }
@@ -400,7 +420,7 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
     t.fillRect(0, 0, vwid, H, vcol);
     t.fillRect(vwid, 0, twid, H, typeCol);
     if (bang) {
-        Theme::drawBangersText(t, 7, (H - 27) / 2, vw, Theme::labelOn(vcol), Theme::BangersSize::MD);
+        if (vwid) Theme::drawBangersText(t, 7, (H - 27) / 2, vw, Theme::labelOn(vcol), Theme::BangersSize::MD);
         Theme::drawBangersText(t, vwid + 7, (H - 27) / 2, tl, Theme::labelOn(typeCol), Theme::BangersSize::MD);
         // The type's icon after its name, as tall as the name. Its bite is cut
         // in Theme::BG, lent the tab's colour for the one call.
@@ -428,20 +448,23 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
         snprintf(own, sizeof own, "WITH OWNER"); ownCol = (uint16_t)0x4208;
     }
     if (v == Verdict::SPAM) snprintf(met, sizeof met, "%u FAKES", (unsigned)s_spamFakes);
+    else if (s_nowSure) snprintf(met, sizeof met, "NOW SURE");
     else if (const char* nm = Regulars::nameFor(s_last.mac)) snprintf(met, sizeof met, "%s, %u DAYS", nm, (unsigned)Regulars::daysFor(s_last.mac));
     else if (s_night) snprintf(met, sizeof met, "AT NIGHT");
     else if (s_lastFree) snprintf(met, sizeof met, "LAST FREE ALERT");
-    else snprintf(met, sizeof met, "MET NEVER");
+    else snprintf(met, sizeof met, "NEVER MET");
     for (char* p = met; *p; p++) if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);
     if (L.compact) { if (s_last.owner == OWNER_AWAY) snprintf(own, sizeof own, "AWAY"); met[0] = 0; }
     const int ch = L.compact ? 10 : Y(L, 12);
     int cx = vwid + twid + 5, cy = L.compact ? 5 : Y(L, 3);
     int row2 = L.compact ? 11 : Y(L, 17);
     if (L.narrow) { cx = 4; cy = H + 3; row2 = cy; }
+    if (bang && !vwid) cx += chip(t, cx, cy, vw, vcol, Theme::labelOn(vcol), 1, ch) + 4;
     int qx, qy, qw, qh; queueRect(L, qx, qy, qw, qh);
     // A long title (FOLLOWING AIRTAG) pushes the owner chip under the SKIP
     // chip. Then it drops to the second row, where it matters more than MET:
     // MET follows it there if it still fits, and is left off if not.
+    if (L.compact && s_queue && cx + sysW(t, own, 1) + 8 > qx - 2) own[0] = 0;   // the ticks say AWAY too
     const bool ownDown = own[0] && s_queue && !L.narrow && cx + sysW(t, own, 1) + 8 > qx - 4;
     if (ownDown) {
         const int cw = chip(t, cx, row2, own, ownCol, Theme::labelOn(ownCol), 1, ch);
@@ -453,7 +476,7 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
     if (met[0]) {
         const uint16_t mc = (uint16_t)0x2945;
         const int mw = sysW(t, met, 1) + 8;
-        if (!L.narrow || cx + mw <= (s_queue ? qx - 4 : L.w)) chip(t, cx, row2, met, mc, Theme::WHITE, 1, ch);
+        if (cx + mw <= (L.narrow && s_queue ? qx - 4 : L.w)) chip(t, cx, row2, met, mc, Theme::WHITE, 1, ch);
     }
     if (s_queue) {
         char q[12]; snprintf(q, sizeof q, "SKIP +%u", (unsigned)s_queue);
@@ -559,7 +582,7 @@ static void drawWhy(TFT_eSPI& t, const Lay& L, int y) {
     x = tick(t, x, y, "AWAY", s_last.owner == OWNER_AWAY, 1);
     x = tick(t, x, y, "EVERY STOP", s_last.stops >= 2 && Trail::atEveryStop(s_last), 1);
     x = tick(t, x, y, mins, span >= Trail::FOLLOW_MIN, 1);
-    tick(t, x, y, trendWord(Trail::trend(s_last)), Trail::trend(s_last) > 0, 1);
+    tick(t, x, y, Plain::trendWord(Trail::trend(s_last)), Trail::trend(s_last) > 0, 1);
 }
 
 // ---- the ladder ----------------------------------------------------------------
@@ -578,63 +601,78 @@ static void drawLadder(TFT_eSPI& t, const Lay& L) {
         const uint16_t col = newest ? Theme::PINK : Theme::blend((uint16_t)0x1108, Theme::CYAN, (uint16_t)(60 + 190 * (i + 1) / n));
         t.fillRect(sx + 4, sy + 12 + i * rowH, len, rowH > 3 ? 2 : 1, col);
     }
-    char db[8]; snprintf(db, sizeof db, "%d", (int)s_last.rssi);
-    const int dy = sy + sh - 38;
-    Theme::drawBangersText(t, sx + 4, dy, db, Theme::WHITE, Theme::BangersSize::MD);
-    char tr[16]; snprintf(tr, sizeof tr, "dBm %s", trendWord(Trail::trend(s_last)));
+    // How near, in the big letters: CLOSE with a small VERY before it.
+    const char* rw = Plain::rangeWord(s_last.rssi);
+    const bool very = !strncmp(rw, "VERY ", 5);
+    if (very) sysText(t, sx + 4, sy + sh - 50, "VERY", Theme::WHITE, (uint16_t)0x1108, 1);
+    Theme::drawBangersText(t, sx + 4, sy + sh - 42, very ? rw + 5 : rw, Theme::WHITE, Theme::BangersSize::MD);
+    const char* tr = Plain::trendWord(Trail::trend(s_last));
     sysText(t, sx + 4, sy + sh - 10, tr, Trail::trend(s_last) > 0 ? Theme::GREEN : Theme::W95_FACE, (uint16_t)0x1108, 1);
 }
 
 // ---- the facts ---------------------------------------------------------------
-static void drawFacts(TFT_eSPI& t, const Lay& L, int y, int maxY) {
+static void buildCard(AlertSkin::Card& c, Verdict v);
+static void drawFacts(TFT_eSPI& t, const Lay& L, Verdict v, int y, int maxY) {
     const int ts = L.ts, rh = 10 * ts;
-    const int kx = X(L, 6), vx = kx + 5 * 6 * ts + 4;
+    const int kx = X(L, 6), vx = kx + 5 * 6 * ts + 6 * ts;
     t.drawFastHLine(kx, y - 4, L.w - 2 * kx, (uint16_t)0x2945);
-    char who[48], up[20];
-    const char* src = s_redacted ? "LOCKED" : vendorText(s_last);
-    size_t i = 0; for (; src[i] && i + 1 < sizeof up; i++) up[i] = (src[i] >= 'a' && src[i] <= 'z') ? (char)(src[i] - 32) : src[i]; up[i] = 0;
-    char pv[40];
-    const char* nm = (s_last.name[0] && !s_redacted) ? Privacy::name(s_last.name, pv, sizeof pv) : "";
-    snprintf(who, sizeof who, "%s %s", up, nm);
-    char mac[24];
-    if (s_redacted) snprintf(mac, sizeof mac, "-- LOCKED --"); else Privacy::mac(mac, sizeof mac, s_last.mac);
-    char seen[48], first[12], last[12];
-    const uint32_t now = millis();
-    if (s_last.restored) Clock::formatEpochStamp(s_last.firstSeen, first, sizeof first);
-    else                 Clock::formatStamp(s_last.firstSeen, first, sizeof first);
-    if (s_last.active && now - s_last.lastSeen < 5000) snprintf(last, sizeof last, "NOW");
-    else Clock::formatStamp(s_last.lastSeen, last, sizeof last);
-    if (s_last.type == DetectionType::LORAWAN || s_last.channel == 0)
-        snprintf(seen, sizeof seen, "FIRST %s  LAST %s  x%u", first, last, (unsigned)s_last.hits);
-    else
-        snprintf(seen, sizeof seen, "FIRST %s  LAST %s  x%u  CH %u", first, last, (unsigned)s_last.hits, (unsigned)s_last.channel);
-    const uint16_t confCol = s_last.conf == Confidence::HIGH_CONF ? Theme::GREEN : s_last.conf == Confidence::MED_CONF ? Theme::AMBER : Theme::RED;
-    char ownerRow[20]; ownerRowText(ownerRow, sizeof ownerRow);
-    const bool hasOwner = ownerRow[0] != 0;
-    struct Row { const char* k; const char* v; uint16_t c; } rows[5] = {
-        { "WHO",  who,  Theme::WHITE }, { "MAC", mac, Theme::WHITE },
-        { "SEEN", seen, Theme::WHITE },
-        { hasOwner ? "OWNER" : "CONF", hasOwner ? ownerRow : confidenceLabel(s_last.conf), hasOwner ? (s_last.owner == OWNER_AWAY ? Theme::AMBER : Theme::WHITE) : confCol },
-        { "CONF", confidenceLabel(s_last.conf), confCol },
-    };
-    // When they do not all fit, CONF goes first, then SEEN, then MAC: a
-    // tracker's OWNER row always shows (alert_skin.cpp's factRows() does the same).
-    const int want = hasOwner ? 5 : 4;
-    int fit = 0; for (int yy = y; fit < want && yy + rh <= maxY; yy += rh) fit++;
-    static const uint8_t byRank[5] = { 0, 3, 1, 2, 4 };   // WHO, OWNER, MAC, SEEN, CONF
-    bool on[5] = { false, false, false, false, false };
-    for (int r = 0; r < fit; r++) on[hasOwner ? byRank[r] : r] = true;
-    for (int r = 0; r < want; r++) {
-        if (!on[r]) continue;
-        sysText(t, kx, y, rows[r].k, (uint16_t)0x8410, Theme::BG, ts);
-        sysText(t, vx, y, rows[r].v, rows[r].c, Theme::BG, ts);
-        y += rh;
+    AlertSkin::Card c; buildCard(c, v);
+    AlertSkin::FactRow r[AlertSkin::FACTS_MAX];
+    const int n = AlertSkin::facts(c, (maxY - y) / rh, (L.w - vx - 2) / (6 * ts), r);
+    for (int i = 0; i < n; i++, y += rh) {
+        uint16_t col = Theme::WHITE;
+        if (r[i].kind == AlertSkin::Fact::MATCH) col = c.confLevel == 2 ? Theme::GREEN : c.confLevel ? Theme::AMBER : Theme::RED;
+        else if (r[i].kind == AlertSkin::Fact::TODO || (r[i].kind == AlertSkin::Fact::OWNER && c.ownerAway)) col = Theme::AMBER;
+        sysText(t, kx, y, r[i].key, (uint16_t)0x8410, Theme::BG, ts);
+        sysText(t, vx, y, r[i].val, col, Theme::BG, ts);
     }
+}
+
+// Words in a column, wrapped at spaces; returns the y under the last line.
+static int wrapText(TFT_eSPI& t, int x, int y, int w, int lines, const char* p, uint16_t col) {
+    const int cols = w / 6;
+    char b[48];
+    while (*p && lines-- > 0) {
+        int n = (int)strlen(p);
+        if (n > cols) { n = cols; while (n > 1 && p[n] != ' ') n--; if (n <= 1) n = cols; }
+        if (n > (int)sizeof b - 1) n = sizeof b - 1;
+        memcpy(b, p, n); b[n] = 0;
+        sysText(t, x, y, b, col, Theme::BG, 1);
+        p += n; while (*p == ' ') p++;
+        y += 10;
+    }
+    return y;
+}
+
+// 135x240: no room for a trail, so the same facts in words, top to bottom.
+static void drawTall(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
+    AlertSkin::Card c; buildCard(c, v);
+    const uint16_t vc = verdictColour(v);
+    t.fillRect(0, 0, L.w, 18, vc);
+    sysTextC(t, L.w / 2, 2, c.verdictWord, Theme::labelOn(vc), vc, 2);
+    t.fillRect(0, 18, L.w, 18, typeCol);
+    sysTextC(t, L.w / 2, 20, c.typeShort, Theme::labelOn(typeCol), typeCol, 2);
+    sysText(t, 3, 40, c.range, Theme::WHITE, Theme::BG, 2);
+    sysText(t, 3, 59, Plain::trendWord(Trail::trend(s_last), s_queue != 0), c.trendUp ? Theme::GREEN : Theme::W95_FACE, Theme::BG, 1);
+    if (s_queue) {
+        int qx, qy, qw, qh; queueRect(L, qx, qy, qw, qh);
+        char q[12]; snprintf(q, sizeof q, "SKIP+%u", (unsigned)s_queue);
+        t.drawRect(qx, qy, qw, qh, Theme::WHITE);
+        sysTextC(t, qx + qw / 2, qy + 2, q, Theme::WHITE, Theme::BG, 1);
+        Theme::hotButton(qx, qy, qw, qh, "SKIP");
+    }
+    int y = 72; char b[40];
+    if (s_last.stops > 1) snprintf(b, sizeof b, "%u MIN, %u PLACES", (unsigned)Trail::spanMin(s_last), (unsigned)s_last.stops);
+    else { char ts[12]; Clock::formatStamp(s_last.firstSeen, ts, sizeof ts); snprintf(b, sizeof b, "%s  x%u", s_last.restored ? "SEEN" : ts, (unsigned)s_last.hits); }
+    sysText(t, 3, y, b, Theme::CYAN, Theme::BG, 1); y += 11;
+    if (c.owner[0]) { snprintf(b, sizeof b, c.ownerAway ? "OWNER %s" : "%s", c.owner); sysText(t, 3, y, b, c.ownerAway ? Theme::AMBER : Theme::WHITE, Theme::BG, 1); y += 11; }
+    y = wrapText(t, 3, y, L.w - 6, 3, c.match, c.confLevel == 2 ? Theme::GREEN : c.confLevel ? Theme::AMBER : Theme::RED) + 3;
+    if (y + 20 < L.btnY) { sysText(t, 3, y, "WHAT TO DO", Theme::AMBER, Theme::BG, 1); y += 11; wrapText(t, 3, y, L.w - 6, (L.btnY - 2 - y) / 10, c.todo, Theme::WHITE); }
 }
 
 static void drawSnoozeChips(TFT_eSPI& t, const Lay& L) {
     int bx, by, bw, bh; chipRect(L, 0, bx, by, bw, bh);
-    t.fillRect(0, by - 14, L.w, bh + 18, Theme::BG);
+    t.fillRect(0, by - 14, L.w, L.btnY - by + 13, Theme::BG);
     sysText(t, bx, by - 11, "QUIET THIS ONE FOR:", Theme::AMBER, Theme::BG, 1);
     for (int i = 0; i < 4; i++) {
         chipRect(L, i, bx, by, bw, bh);
@@ -648,7 +686,7 @@ static void drawButtons(TFT_eSPI& t, const Lay& L, uint16_t typeCol) {
     for (int i = 0; i < 5; i++) {
         int bx, by, bw, bh; btnRect(L, i, bx, by, bw, bh);
         const bool sunk = (i == 0 && s_ringing) || (i == 1 && s_watching) || (i == 3 && already);
-        const char* lab = (i == 3 && already) ? "MUTED" : (i == 1 && s_watching) ? "WATCHING" : labels[i];
+        const char* lab = (i == 3 && already) ? "MUTED" : (i == 1 && s_watching && !L.tall) ? "WATCHING" : labels[i];
         Theme::drawWin95Button(t, bx, by, bw, bh, lab, sunk, i == 0);
         if (i == 0 && !sunk) {
             // The first slot in the type's own colour: it is the one that does
@@ -691,18 +729,19 @@ static void ownerAndMet(Verdict v, char* own, size_t on, bool& away, char* met, 
         else snprintf(own, on, "AWAY");
     } else if (s_last.owner == OWNER_WITH) snprintf(own, on, "WITH OWNER");
     if (v == Verdict::SPAM) snprintf(met, mn, "%u FAKES", (unsigned)s_spamFakes);
+    else if (s_nowSure) snprintf(met, mn, "NOW SURE");
     else if (const char* nm = Regulars::nameFor(s_last.mac)) snprintf(met, mn, "%s, %u DAYS", nm, (unsigned)Regulars::daysFor(s_last.mac));
     else if (s_night) snprintf(met, mn, "AT NIGHT");
     else if (s_lastFree) snprintf(met, mn, "LAST FREE ALERT");
-    else snprintf(met, mn, "MET NEVER");
+    else snprintf(met, mn, "NEVER MET");
     for (char* p = met; *p; p++) if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);
 }
 static void buildCard(AlertSkin::Card& c, Verdict v) {
     memset(&c, 0, sizeof c);
     c.verdict = (AlertSkin::Verdict)v;
     c.verdictWord = verdictWord(v);
-    c.typeLabel = cardLabel(s_last);
-    c.typeShort = cardShort(s_last);
+    c.typeLabel = Plain::name(s_last);
+    c.typeShort = Plain::shortName(s_last);
     c.type = s_last.type;
     c.gadget = Theme::gadgetOf(s_last);
     ownerAndMet(v, c.owner, sizeof c.owner, c.ownerAway, c.met, sizeof c.met);
@@ -738,13 +777,13 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     c.ticks[1].on = s_preview || (s_last.stops >= 2 && Trail::atEveryStop(s_last));
     snprintf(c.ticks[2].label, sizeof c.ticks[2].label, "%u MIN", (unsigned)span);
     c.ticks[2].on = s_preview || span >= Trail::FOLLOW_MIN;
-    snprintf(c.ticks[3].label, sizeof c.ticks[3].label, "%s", trendWord(tr));
+    snprintf(c.ticks[3].label, sizeof c.ticks[3].label, "%s", Plain::trendWord(tr));
     c.ticks[3].on = tr > 0;
     // the last minute of signal, oldest first
     c.sparkN = s_last.sparkCount;
     for (uint8_t i = 0; i < c.sparkN; i++) c.spark[i] = Trail::sparkAt(s_last, (uint8_t)(c.sparkN - 1 - i));
     c.rssi = s_last.rssi;
-    c.trend = trendWord(tr);
+    c.trend = Plain::trendWord(tr);
     c.trendUp = tr > 0;
     // the facts
     char up[20];
@@ -753,18 +792,21 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     char pv[40];
     const char* nm = (s_last.name[0] && !s_redacted) ? Privacy::name(s_last.name, pv, sizeof pv) : "";
     snprintf(c.who, sizeof c.who, "%s %s", up, nm);
-    if (s_redacted) snprintf(c.mac, sizeof c.mac, "-- LOCKED --"); else Privacy::mac(c.mac, sizeof c.mac, s_last.mac);
     char first[12], last[12];
     const uint32_t now = millis();
     if (s_last.restored) Clock::formatEpochStamp(s_last.firstSeen, first, sizeof first);
     else                 Clock::formatStamp(s_last.firstSeen, first, sizeof first);
     if ((s_last.active && now - s_last.lastSeen < 5000) || s_preview) snprintf(last, sizeof last, "NOW");
     else Clock::formatStamp(s_last.lastSeen, last, sizeof last);
-    if (s_last.type == DetectionType::LORAWAN || s_last.channel == 0)
-        snprintf(c.seen, sizeof c.seen, "FIRST %s  LAST %s  x%u", first, last, (unsigned)s_last.hits);
-    else
-        snprintf(c.seen, sizeof c.seen, "FIRST %s  LAST %s  x%u  CH %u", first, last, (unsigned)s_last.hits, (unsigned)s_last.channel);
-    c.conf = confidenceLabel(s_last.conf);
+    snprintf(c.seen, sizeof c.seen, "FIRST %s  LAST %s  x%u", first, last, (unsigned)s_last.hits);
+    // How sure, and why. The why is the short line the INFO card leads with.
+    c.conf = Plain::sureWord(s_last.conf);
+    const DetectionInfo::CardLines say = DetectionInfo::cardLines(s_last.type, s_last.vendor, nm);
+    if (s_nowSure) snprintf(c.match, sizeof c.match, "NOW SURE. IT WAS A GUESS BEFORE.");
+    else if (s_last.type == DetectionType::UNKNOWN) snprintf(c.match, sizeof c.match, "%s", say.why);
+    else snprintf(c.match, sizeof c.match, "%s: %s", c.conf, say.why);
+    c.todo = say.tip;
+    c.range = Plain::rangeWord(s_last.rssi);
     c.confLevel = s_last.conf == Confidence::HIGH_CONF ? 2 : s_last.conf == Confidence::MED_CONF ? 1 : 0;
     // the buttons, as the TRAIL card labels them
     const bool already = IgnoreList::contains(s_last.mac);
@@ -875,6 +917,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
         s_skinned = false;
         Serious::alert(t, c, s_last, b, sn, qb);
         drawChip(t);
+        drawIgnored(t);
         if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
         return;
     }
@@ -886,12 +929,17 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
         s_skinned = true;
         drawChip(t);
         if (s_preview) drawBrowseStrip(t, w, h);
+        drawIgnored(t);
         if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
         return;
     }
     s_skinned = false;
     t.fillRect(0, 0, w, h, Theme::BG);
     const uint16_t typeCol = Theme::colorFor(s_last.type);
+    if (L.tall) {
+        drawTall(t, L, v, typeCol);
+        if (s_picking) drawSnoozeChips(t, L);
+    } else {
     drawHeader(t, L, v, typeCol);
 
     const bool wide = !L.narrow && !L.compact;
@@ -900,25 +948,30 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
         // 240x135: the line, the ticks, one line of signal, one of facts.
         const int wy = 72;
         drawWhy(t, L, wy);
-        char sig[40]; snprintf(sig, sizeof sig, "%d dBm %s  x%u", (int)s_last.rssi, trendWord(Trail::trend(s_last)), (unsigned)s_last.hits);
-        sysText(t, 8, wy + 12, sig, Theme::WHITE, Theme::BG, 1);
-        char mac[24]; if (s_redacted) snprintf(mac, sizeof mac, "-- LOCKED --"); else Privacy::mac(mac, sizeof mac, s_last.mac);
-        sysTextR(t, w - 8, wy + 12, mac, (uint16_t)0x8410, Theme::BG, 1);
+        // How near and which way, then how sure and why.
+        AlertSkin::Card c; buildCard(c, v);
+        char sig[48]; snprintf(sig, sizeof sig, "%s, %s", c.range, Plain::trendWord(Trail::trend(s_last), false));
+        sysText(t, 8, wy + 11, sig, Theme::WHITE, Theme::BG, 1);
+        snprintf(sig, sizeof sig, "%.38s", c.match);
+        sysText(t, 8, wy + 22, sig, c.confLevel == 2 ? Theme::GREEN : c.confLevel ? Theme::AMBER : Theme::RED, Theme::BG, 1);
+        if (s_picking) drawSnoozeChips(t, L);
     } else {
-        const int wy = L.narrow ? Y(L, 66) + 30 + 50 : Y(L, 116);
+        const int wy = L.narrow ? L.tabsH + 101 : Y(L, 116);
         drawWhy(t, L, wy);
         if (wide) drawLadder(t, L);
         else {
             // No room beside the trail: the signal as a line of its own.
-            char sig[40]; snprintf(sig, sizeof sig, "SIGNAL %d dBm, %s", (int)s_last.rssi, trendWord(Trail::trend(s_last)));
+            char sig[40]; snprintf(sig, sizeof sig, "%s, %s", Plain::rangeWord(s_last.rssi), Plain::trendWord(Trail::trend(s_last), false));
             sysText(t, X(L, 8), wy + 12, sig, Trail::trend(s_last) > 0 ? Theme::GREEN : Theme::WHITE, Theme::BG, 1);
         }
-        drawFacts(t, L, L.narrow ? wy + 26 : Y(L, 132), L.btnY - 4);
+        drawFacts(t, L, v, L.narrow ? wy + 26 : Y(L, 132), L.btnY - 4);
         if (s_picking) drawSnoozeChips(t, L);
+    }
     }
     drawButtons(t, L, typeCol);
     drawChip(t);
     if (s_preview) drawBrowseStrip(t, w, h);
+    drawIgnored(t);
 
     Theme::drawGlitchStatic(t, 0, 0, w, h);
     if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);

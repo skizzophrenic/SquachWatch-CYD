@@ -98,9 +98,11 @@ struct Card {
     const char* trend;
     bool trendUp;
     char who[48];
-    char mac[24];
+    char match[56];     // how sure, and why: "SURE: A POLICE CAMERA RADIO"
     char seen[48];
-    const char* conf;
+    const char* conf;   // SURE, LIKELY or MAYBE on its own
+    const char* todo;   // what to do about it, one or two short lines
+    const char* range;  // VERY CLOSE, NEAR or FAR
     uint8_t confLevel;  // 0 low, 1 medium, 2 high
     uint8_t queue;      // catches waiting behind this one
     const char* btn[5];
@@ -108,6 +110,14 @@ struct Card {
     bool sunk[5];
     bool picking;       // the four snooze chips are up
 };
+
+// The fact rows, most useful kept when they do not all fit: how sure and why,
+// a tracker's owner, what to do, who, when. `cols` is the value column in
+// letters; WHAT TO DO wraps into it. The text lives until the next call.
+enum class Fact : uint8_t { PLAIN, MATCH, OWNER, TODO };
+struct FactRow { const char* key; const char* val; Fact kind; };
+static const uint8_t FACTS_MAX = 7;
+int facts(const Card& c, int rows, int cols, FactRow out[FACTS_MAX]);
 
 // The 8-bit frame the board draws into, when it draws the whole screen in one:
 // the glass, the scanlines and the dissolve read it back directly. nullptr when

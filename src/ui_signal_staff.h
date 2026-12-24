@@ -496,7 +496,7 @@ void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         plainC(t, F_NEWS, px + pw / 2, py + 2 * r + SY(12), "THE CANDLE", pw, TS > 1 ? 18 : 14, mix565(bg, C_WHITE, in));
         memSpan(t, px + pw / 2, py + 2 * r + SY(40), "WITH US 7 SECONDS * LEFT JUST NOW", mix565(bg, C_MUTE, in), pw);
     } else if (d) {
-        char title[24]; snprintf(title, sizeof title, "%s", detectionTypeName(d->type));
+        char title[24]; snprintf(title, sizeof title, "%s", Plain::shortName(*d));
         const uint32_t mins = (d->lastSeen - d->firstSeen) / 60000u, ago = (now - d->lastSeen) / 60000u;
         const float in = out3(prog((segT - 400) % LINE_MS, 0, 900));
         const int r = ph / 3, ccx = px + pw / 2 < boxL() - r - SX(8) ? px + pw / 2 : boxL() - r - SX(8);
@@ -696,7 +696,7 @@ void segHilites(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         static const char* const B[] = { "HERE IT COMES AGAIN, SLOW MOTION. LOOK AT THE FORM ON THAT %s.", "WATCH THE %s COME IN. NOBODY'S MARKING IT. NOBODY!" };
         static const char* const C[] = { "NOW WATCH WHAT HAPPENS WHEN I GIVE HIM A MUSTACHE! THAT'S COACHING!", "PUT A HAT ON HIM! LOOK AT THAT! NOW HE'S A CLOSER!" };
         if (s == 0) snprintf(line, sizeof line, A[deckPick(2, 174, 0)], -(int)best->rssi);
-        else if (s == 1) snprintf(line, sizeof line, B[deckPick(2, 175, 1)], detectionTypeName(best->type));
+        else if (s == 1) snprintf(line, sizeof line, B[deckPick(2, 175, 1)], Plain::shortName(*best));
         else if (s == 2) snprintf(line, sizeof line, "%s", C[deckPick(2, 176, 2)]);
     } else if (s >= 0 && s <= 2) snprintf(line, sizeof line, "NO PLAYS TONIGHT. I REPLAYED THE ROUTER. IT DIDN'T MOVE.");
     if (s == 3 && !tossLine(ST_JAWS, line, sizeof line)) line[0] = 0;

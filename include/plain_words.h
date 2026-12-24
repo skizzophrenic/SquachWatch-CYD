@@ -24,4 +24,8 @@ const char* rangeWord(int rssi);
 // SURE, LIKELY or MAYBE.
 const char* sureWord(Confidence c);
 
+// Which way it is going, from the sign of a trend: "GETTING CLOSER", or
+// "CLOSER" where there is no room. Every screen uses these six.
+const char* trendWord(int way, bool brief = true);
+
 }  // namespace Plain

@@ -367,19 +367,39 @@ static const char* infoLabel(int n, int i) {
     return n == 3 ? L3[i] : L2[i];
 }
 
-// The fact rows, in order WHO, MAC, SEEN, OWNER (a tracker), CONF. When only
-// `rows` fit, CONF goes first, then SEEN, then MAC: a tracker's OWNER row
-// always shows (NOT SET UP has no chip, so the row is the only place it says
-// it). Returns how many rows it filled in.
-static int factRows(const Card& c, int rows, const char* keys[5], const char* vals[5]) {
-    static const uint8_t byRank[5] = { 0, 3, 1, 2, 4 };   // WHO, OWNER, MAC, SEEN, CONF
-    static const char* const allK[5] = { "WHO", "MAC", "SEEN", "OWNER", "CONF" };
-    const char* allV[5] = { c.who, c.mac, c.seen, c.ownerRow, c.conf };
-    bool on[5] = { false, false, false, false, false };
-    for (int r = 0, n = 0; r < 5 && n < rows; r++) { const uint8_t i = byRank[r]; if (i == 3 && !c.ownerRow[0]) continue; on[i] = true; n++; }
+int facts(const Card& c, int rows, int cols, FactRow out[FACTS_MAX]) {
+    static char todo[3][56];
+    int nTodo = 0;
+    if (cols > (int)sizeof todo[0] - 1) cols = sizeof todo[0] - 1;
+    for (const char* p = c.todo ? c.todo : ""; *p && nTodo < 3 && cols > 8; nTodo++) {
+        int n = (int)strlen(p);
+        if (n > cols) { n = cols; while (n > 1 && p[n] != ' ') n--; if (n <= 1) n = cols; }
+        memcpy(todo[nTodo], p, n); todo[nTodo][n] = 0;
+        p += n; while (*p == ' ') p++;
+    }
+    int left = rows < FACTS_MAX ? rows : FACTS_MAX;
+    auto take = [&](int n) { if (n <= 0 || n > left) return false; left -= n; return true; };
+    const bool match = c.match[0] && take(1), owner = c.ownerRow[0] && take(1), what = take(nTodo), who = c.who[0] && take(1), seen = c.seen[0] && take(1);
     int n = 0;
-    for (int i = 0; i < 5; i++) if (on[i]) { keys[n] = allK[i]; vals[n] = allV[i]; n++; }
+    if (who)   out[n++] = { "WHO",   c.who,      Fact::PLAIN };
+    if (owner) out[n++] = { "OWNER", c.ownerRow, Fact::OWNER };
+    if (match) out[n++] = { "MATCH", c.match,    Fact::MATCH };
+    if (what) for (int i = 0; i < nTodo; i++) out[n++] = { i ? "" : "TO DO", todo[i], Fact::TODO };
+    if (seen)  out[n++] = { "SEEN",  c.seen,     Fact::PLAIN };
     return n;
+}
+// Letters that fit in a width of the skins' design space.
+static int colsIn(const SC& s, float w) { return (int)(w / (6.0f * s.ts / s.k)); }
+static uint16_t factCol(const Card& c, Fact f, uint16_t good, uint16_t warn, uint16_t away, uint16_t text) {
+    if (f == Fact::MATCH) return c.confLevel >= 2 ? good : c.confLevel == 1 ? warn : P.rose;
+    if (f == Fact::OWNER) return c.ownerAway ? away : text;
+    return f == Fact::TODO ? warn : text;
+}
+// How near, in the ladder's big letters: CLOSE has a small VERY over it.
+static void rangeBig(SC& s, const Card& c, float cx, float y, uint16_t col) {
+    const bool very = !strncmp(c.range, "VERY ", 5);
+    if (very) s.textC(cx, y - 1, "VERY", col);
+    s.bangC(cx, y + (very ? 6 : 2), very ? c.range + 5 : c.range, col);
 }
 
 static void content(SC& s, const Card& c, Box B, const K& k, const Clk& ck, CO o = CO()) {
@@ -414,32 +434,27 @@ static void content(SC& s, const Card& c, Box B, const K& k, const Clk& ck, CO o
     }
     const float avail = B.y + B.h - y;
     const bool ownerRow = c.ownerRow[0] != 0;
-    int rows = ownerRow ? 5 : 4; bool dwell = true; float need = 72 + 15 + rows * 10 + 2;
+    int rows = FACTS_MAX; bool dwell = true; float need = 72 + 15 + rows * 10 + 2;
     while (need > avail && rows > 2) { rows--; need -= 10; }
     if (need > avail) { dwell = false; need -= 10; }
     trail(s, c, B.x, R, y + 2, k, ck, dwell); y += dwell ? 74 : 64;
     ticks(s, c, B.x + 6, y, k, R - B.x < 236); y += 14;
     s.hline(B.x + 6, y - 2, R - B.x - 4, k.rule);
-    const char* keys[5]; const char* vals[5];
-    const int nRows = factRows(c, rows, keys, vals);
-    const uint16_t confCol = c.confLevel >= 2 ? k.good : c.confLevel == 1 ? k.warn : P.rose;
-    const float vx = B.x + (ownerRow ? 42 : 36), maxW = R - vx - (chipsDone ? 0 : 60);
+    const float vx = B.x + 42, maxW = R - vx - (chipsDone ? 0 : 60);
+    FactRow fr[FACTS_MAX];
+    const int nRows = facts(c, rows, colsIn(s, R - vx), fr);
     for (int i = 0; i < nRows; i++) {
-        const bool isConf = keys[i][0] == 'C', isOwner = keys[i][0] == 'O';
-        s.text(B.x + 6, y + 1 + i * 10, keys[i], k.key);
-        s.text(vx, y + 1 + i * 10, fitTo(s, vals[i], i < 2 ? maxW : R - vx, buf, sizeof buf), isConf ? confCol : isOwner ? (c.ownerAway ? k.chipA : k.text) : k.text);
+        s.text(B.x + 6, y + 1 + i * 10, fr[i].key, k.key);
+        s.text(vx, y + 1 + i * 10, fitTo(s, fr[i].val, i < 1 ? maxW : R - vx, buf, sizeof buf), factCol(c, fr[i].kind, k.good, k.warn, k.chipA, k.text));
     }
     // No room for the chips: MET goes at the right of the rows (the OWNER row
     // already says what the owner chip would).
-    if (!chipsDone) s.textR(R, ownerRow ? y + 1 : y + 11, fitTo(s, c.met, 58, buf, sizeof buf), k.chipB);
-    if (!chipsDone && !ownerRow && c.owner[0]) s.textR(R, y + 1, c.owner, c.ownerAway ? k.chipA : k.muted);
+    if (!chipsDone) s.textR(R, y + 1, fitTo(s, c.met, 58, buf, sizeof buf), k.chipB);
     // the ladder column
     const float ly0 = o.verdict ? B.y + 30 : B.y + 4; float lh = B.y + B.h - 4 - ly0; if (lh > 126) lh = 126;
     s.fillRect(px, ly0, o.ladW, lh, k.ladBg); s.drawRect(px, ly0, o.ladW, lh, k.ladEdge);
     const float ey = ladder(s, c, px + 5, ly0 + 5, o.ladW - 10, k);
-    char db[8]; snprintf(db, sizeof db, "%d", (int)c.rssi);
-    s.bangC(px + o.ladW / 2, ey + 2, db, k.ladText);
-    if (ey + 44 < ly0 + lh) s.textC(px + o.ladW / 2, ey + 31, "dBm", k.muted);
+    rangeBig(s, c, px + o.ladW / 2, ey + 4, k.ladText);
     s.textC(px + o.ladW / 2, fminf(ey + 42, ly0 + lh - 10), c.trend, c.trendUp ? k.good : k.muted);
 }
 
@@ -574,7 +589,7 @@ static void sDesktop(SC& s, const Card& c, const Clk& ck, bool sunset) {
         win(s, 244, 20, 72, 112, "SIGNAL", false);
         K k = KD();
         const float ey = ladder(s, c, 250, 36, 60, k);
-        char db[8]; snprintf(db, sizeof db, "%d", (int)c.rssi); s.bangC(280, ey + 4, db, P.pale); s.textC(280, ey + 33, c.trend, c.trendUp ? P.mint : P.dim);
+        rangeBig(s, c, 280, ey + 3, P.pale); s.textC(280, ey + 37, c.trend, c.trendUp ? P.mint : P.dim);
     }
     if (shown(2)) {
         char title[24]; if (c.queue) snprintf(title, sizeof title, "TRAIL   SKIP +%u", (unsigned)c.queue); else snprintf(title, sizeof title, "TRAIL");
@@ -591,9 +606,9 @@ static void sDesktop(SC& s, const Card& c, const Clk& ck, bool sunset) {
         K k = KD(); k.boxBg = P.night; k.boxEdge = P.aqua; k.check = P.mint;
         ticks(s, c, 16, 144, k, false);
         char buf[48];
-        const bool ownerRow = c.ownerRow[0] != 0;
-        const char* keys[5] = { "WHO", "MAC", "SEEN", ownerRow ? "OWNER" : "CONF", "CONF" }; const char* vals[5] = { c.who, c.mac, c.seen, ownerRow ? c.ownerRow : c.conf, c.conf };
-        for (int i = 0; i < (ownerRow ? 5 : 4); i++) { const bool isConf = keys[i][0] == 'C', isOwner = keys[i][0] == 'O'; s.text(16, 155 + i * 9, keys[i], P.dim); s.text(46, 155 + i * 9, fitTo(s, vals[i], i < 2 ? 190 : 258, buf, sizeof buf), isConf ? (c.confLevel >= 2 ? P.mint : c.confLevel ? P.gold : P.rose) : isOwner ? (c.ownerAway ? P.gold : P.pale) : P.pale); }
+        FactRow fr[FACTS_MAX];
+        const int nRows = facts(c, 5, colsIn(s, 254), fr);
+        for (int i = 0; i < nRows; i++) { s.text(16, 155 + i * 9, fr[i].key, P.dim); s.text(50, 155 + i * 9, fitTo(s, fr[i].val, i < 1 ? 190 : 254, buf, sizeof buf), factCol(c, fr[i].kind, P.mint, P.gold, P.gold, P.pale)); }
         s.textR(304, 155, fitTo(s, c.met, 60, buf, sizeof buf), P.lav);
     }
     snoozeChips(s, c, BK::TASKBAR, bo, ck, P.night, P.rose2, P.pale);
@@ -708,17 +723,15 @@ static void sTiling(SC& s, const Card& c, const Clk& ck, bool) {
     tile(s, 242, top, 76, H1, "signal", false);
     K kl = KD(); kl.ladOld = P.plum; kl.ladNew = P.rose2;
     const float ey = ladder(s, c, 248, top + 7, 64, kl);
-    char db[8]; snprintf(db, sizeof db, "%d", (int)c.rssi); s.bangC(280, ey + 3, db, P.pale); s.textC(280, ey + 32, c.trend, c.trendUp ? P.mint : P.dim);
+    rangeBig(s, c, 280, ey + 3, P.pale); s.textC(280, ey + 37, c.trend, c.trendUp ? P.mint : P.dim);
     const float yw = top + H1 + 6;
     if (k >= 0.6f) { tile(s, 2, yw, 316, 19, "why", false); ticks(s, c, 8, yw + 6, kk, false); }
     if (k >= 0.9f) {
         const float yf = yw + 24, hf = 205 - yf - 2; tile(s, 2, yf, 316, hf, "facts", false);
-        const int want = c.ownerRow[0] ? 5 : 4, fit = (int)((hf - 4) / 9);
-        const int rows = fit > want ? want : fit;
         char buf[48];
-        const char* keys[5]; const char* vals[5];
-        const int nRows = factRows(c, rows, keys, vals);
-        for (int i = 0; i < nRows; i++) { const bool isConf = keys[i][0] == 'C', isOwner = keys[i][0] == 'O'; s.text(8, yf + 4 + i * 9, keys[i], P.dim); s.text(c.ownerRow[0] ? 44 : 38, yf + 4 + i * 9, fitTo(s, vals[i], i < 1 ? 210 : 264, buf, sizeof buf), isConf ? (c.confLevel >= 2 ? P.mint : c.confLevel ? P.gold : P.rose) : isOwner ? (c.ownerAway ? P.gold : P.pale) : P.pale); }
+        FactRow fr[FACTS_MAX];
+        const int nRows = facts(c, (int)((hf - 4) / 9), colsIn(s, 264), fr);
+        for (int i = 0; i < nRows; i++) { s.text(8, yf + 4 + i * 9, fr[i].key, P.dim); s.text(44, yf + 4 + i * 9, fitTo(s, fr[i].val, i < 1 ? 204 : 264, buf, sizeof buf), factCol(c, fr[i].kind, P.mint, P.gold, P.gold, P.pale)); }
         s.textR(312, yf + 5, fitTo(s, c.met, 60, buf, sizeof buf), P.lav);
     }
     snoozeChips(s, c, BK::TAB, bo, ck, P.night, P.peach, P.pale);
@@ -964,16 +977,14 @@ static void sTerm(SC& s, const Card& c, const Clk& ck, bool) {
         const int8_t v = c.spark[c.sparkN - nb + i]; int n = (int)roundf((v + 100) / 60.0f * 10); if (n < 1) n = 1; if (n > 10) n = 10;
         for (int kk = 0; kk < 10; kk++) s.fillRect(cx6(40 + kk), ry8(r) + 1, 5, 6, kk < n ? (i == nb - 1 ? hi : acc) : P.slate);
     }
-    char db[16]; snprintf(db, sizeof db, "%d dBm", (int)c.rssi); put(40, 9, db, fg); put(40, 10, c.trend, c.trendUp ? P.mint : dim);
+    put(40, 9, c.range, fg); put(40, 10, c.trend, c.trendUp ? P.mint : dim);
     char tk[64]; snprintf(tk, sizeof tk, "[%c] %s  [%c] %s  [%c] %s  [%c] %s", c.ticks[0].on ? 'x' : ' ', c.ticks[0].label, c.ticks[1].on ? 'x' : ' ', c.ticks[1].label,
                           c.ticks[2].on ? 'x' : ' ', c.ticks[2].label, c.ticks[3].on ? 'x' : ' ', c.ticks[3].label);
     put(2, 12, tk, P.mint);
     char line[64], buf[48];
-    snprintf(line, sizeof line, "WHO   %s", fitTo(s, c.who, 260, buf, sizeof buf)); put(2, 14, line, fg);
-    snprintf(line, sizeof line, "MAC   %s", c.mac); put(2, 15, line, fg);
-    snprintf(line, sizeof line, "SEEN  %s", c.seen); put(2, 16, line, fg);
-    if (c.ownerRow[0]) { snprintf(line, sizeof line, "OWNER %s", c.ownerRow); put(2, 17, line, c.ownerAway ? P.gold : fg); }
-    snprintf(line, sizeof line, "CONF  %s", c.conf); put(2, c.ownerRow[0] ? 18 : 17, line, c.confLevel >= 2 ? P.mint : P.gold);
+    FactRow fr[FACTS_MAX];
+    const int nRows = facts(c, 5, 43, fr);
+    for (int i = 0; i < nRows; i++) { snprintf(line, sizeof line, "%-6s%s", fr[i].key, fitTo(s, fr[i].val, 260, buf, sizeof buf)); put(2, 14 + i, line, factCol(c, fr[i].kind, P.mint, P.gold, P.gold, fg)); }
     put(2, 20, c.verdict == Verdict::FOLLOWING ? "> heard at every stop on the trail" : "> watching", dim);
     const bool caught = c.queue && ck.qa < 100000;
     if (caught) { char nc[40]; snprintf(nc, sizeof nc, "> %u more waiting", (unsigned)c.queue); put(2, 21, nc, hi); }

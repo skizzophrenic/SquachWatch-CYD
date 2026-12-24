@@ -1,4 +1,5 @@
 // SquachWatch-CYD — Squachy's diary screen implementation
+#include "plain_words.h"
 #include "ui_diary.h"
 #include "theme.h"
 #include "squachy.h"
@@ -78,7 +79,7 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 
     DetectionType ft = Squachy::firstDetectionType();
     drawStat(t, w, top + 6 * rowH, rowH, "FIRST EVER CATCH",
-             ft == DetectionType::UNKNOWN ? "none yet" : detectionTypeName(ft));
+             ft == DetectionType::UNKNOWN ? "none yet" : Plain::shortName(ft));
 
     // Whichever type you have logged most, ever. The per-type lifetime
     // counters behind this persist independently of the live counts, which
@@ -94,7 +95,7 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         if (bestN == 0) {
             drawStat(t, w, top + 7 * rowH, rowH, "MOST CAUGHT", "none yet");
         } else {
-            snprintf(buf, sizeof(buf), "%s %lu", detectionTypeName(best),
+            snprintf(buf, sizeof(buf), "%s %lu", Plain::shortName(best),
                      (unsigned long)bestN);
             drawStat(t, w, top + 7 * rowH, rowH, "MOST CAUGHT", buf);
         }

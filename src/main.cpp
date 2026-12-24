@@ -4787,6 +4787,7 @@ static void enterAlert(const Detection& d) {
     // worked, which is presumably why nobody noticed the banner was missing.
     s_infoPending = false;
     uiAlertInit(*canvas, d);
+    engine.surerSaid(d.mac, d.type);   // this card says NOW SURE, once
 #if defined(CYD_GPS)
     // Only for a live catch with a fresh fix: a card opened later from
     // NEARBY shows no place, because the board may have moved since.
@@ -10498,7 +10499,7 @@ void loop() {
         char sub[40];
         switch (Bingo::takeEvent(bt)) {
             case Bingo::Event::MARKED:
-                snprintf(sub, sizeof sub, "%s  (%u of 16)", detectionTypeName(bt),
+                snprintf(sub, sizeof sub, "%s  (%u of 16)", Plain::shortName(bt),
                          (unsigned)Bingo::markedCount());
                 Theme::showToast("SQUARE MARKED", sub, Theme::GREEN, 2200);
                 break;
@@ -10948,7 +10949,7 @@ void loop() {
                 const Detection* d = engine.logAt(i);
                 mine = d && d->active && memcmp(d->mac + 3, hu.tail, 3) == 0;
             }
-            const char* what = detectionTypeName((DetectionType)hu.type);
+            const char* what = Plain::shortName((DetectionType)hu.type);
             if (mine) Serial.printf("[headsup] %s's %s is already on this board\n", hu.from, what);
             else {
                 static char sub[40];
@@ -11375,7 +11376,7 @@ void loop() {
             Serial.println("[watch] test: the log is empty; wait for a detection");
         } else {
             const bool ble = pick->channel == 0;
-            const char* label = pick->name[0] ? pick->name : detectionTypeName(pick->type);
+            const char* label = pick->name[0] ? pick->name : Plain::shortName(*pick);
             if (!(ble ? engine.watchBle(pick->mac, label, pick->type) : engine.watchWifi(pick->mac, label, pick->type)))
                 Serial.println("[watch] test: the watch list is full");
             engine.forceWatchHit(pick->mac, ble, pick->rssi);
@@ -12404,10 +12405,22 @@ void loop() {
             const char* alertInfoText = s_infoShowingPrimer ? DetectionInfo::rssiConfidencePrimer()
                                                               : DetectionInfo::explainFor(s_confirmType, s_confirmVendor, privName(s_confirmName), engine, s_confirmMac);
             // A card opened from LOG leads its INFO page with where it was seen.
-            static char s_infoWhere[720];
-            if (s_alertByHand && s_alertSeenAt[0] && !s_infoShowingPrimer) {
-                snprintf(s_infoWhere, sizeof s_infoWhere, "%s %s", s_alertSeenAt, alertInfoText);
-                alertInfoText = s_infoWhere;
+            // Every one ends with the numbers the card itself puts into words.
+            if (s_infoPending && !s_infoShowingPrimer) {
+                static char s_infoFull[880];
+                char mac[24]; Privacy::mac(mac, sizeof mac, s_alertMac);
+                int rssi = lastAlertRssi; unsigned ch = 0;
+                for (uint8_t i = 0; i < engine.logCount(); i++) {
+                    const Detection* d = engine.logAt(i);
+                    if (d && d->type == s_confirmType && !memcmp(d->mac, s_alertMac, 6)) { rssi = d->rssi; ch = d->channel; break; }
+                }
+                char tail[72];
+                int n = snprintf(tail, sizeof tail, " THE NUMBERS: %s, %d dBm", mac, rssi);
+                if (ch) snprintf(tail + n, sizeof tail - n, ", channel %u.", ch); else snprintf(tail + n, sizeof tail - n, ".");
+                const bool where = s_alertByHand && s_alertSeenAt[0];
+                snprintf(s_infoFull, sizeof s_infoFull, "%s%s%.*s%s", where ? s_alertSeenAt : "", where ? " " : "",
+                         (int)(sizeof s_infoFull - sizeof tail - 80), alertInfoText, tail);
+                alertInfoText = s_infoFull;
             }
             // No heading during the primer page -- it's about RSSI/
             // confidence in general, not any one detection type.
@@ -12547,15 +12560,33 @@ void loop() {
                     if (c >= 0) {
                         const SnoozeStep& st = SNOOZE_STEP[c];
                         char sub[28];
-                        if (IgnoreList::snooze(s_alertMac, st.dur, lastAlertType))
+                        if (IgnoreList::snooze(s_alertMac, st.dur, lastAlertType)) {
                             snprintf(sub, sizeof sub, "This one, %s", st.toast);
-                        else
-                            snprintf(sub, sizeof sub, "Snooze list full");
-                        Theme::showToast("SNOOZED", sub, Theme::AMBER);
-                        leaveAlert();
+                            Theme::showToast("SNOOZED", sub, Theme::AMBER);
+                            leaveAlert();
+                        } else {
+                            Theme::showToast("NOT SNOOZED", "The snooze list is full", Theme::RED);
+                            alertStart = now;   // still here to be ignored instead
+                        }
                     } else {
                         alertStart = now;   // the card stays; its timer starts again
                     }
+                }
+                break;
+            }
+            // IGNORED is up: UNDO puts it back and the card stays; anywhere
+            // else, or five seconds, closes both.
+            if (uiAlertIgnoredUp()) {
+                const bool tap = tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS;
+                if (tap) lastTouch = now;
+                if (tap && uiAlertHitUndo(tp.x, tp.y, tft.width(), tft.height())) {
+                    IgnoreList::remove(s_alertMac);
+                    uiAlertSetIgnored(false);
+                    Theme::showToast("NOT IGNORED", "You'll hear about it again", Theme::GREEN);
+                    alertStart = now;
+                } else if (tap || now - alertStart > 5000) {
+                    uiAlertSetIgnored(false);
+                    leaveAlert();
                 }
                 break;
             }
@@ -12589,9 +12620,16 @@ void loop() {
                     // Toggle, not just add: the button reads MUTED once the
                     // device is on the list, so tapping it again has to be
                     // the way back off.
-                    if (IgnoreList::contains(s_alertMac)) IgnoreList::remove(s_alertMac);
-                    else                                  IgnoreList::add(s_alertMac, lastAlertType);
-                    leaveAlert();
+                    alertStart = now;
+                    if (IgnoreList::contains(s_alertMac)) {
+                        IgnoreList::remove(s_alertMac);
+                        Theme::showToast("NOT IGNORED", "You'll hear about it again", Theme::GREEN);
+                    } else if (IgnoreList::add(s_alertMac, lastAlertType)) {
+                        uiAlertSetIgnored(true);
+                        s_alertArmed = false;
+                    } else {
+                        Theme::showToast("NOT IGNORED", "The list is full. Remove one", Theme::RED);
+                    }
                 } else if (uiAlertHitSnooze(tp.x, tp.y, tft.width(), tft.height())) {
                     // The chips come up; the pick is made on the next tap.
                     uiAlertSetSnoozePicking(true);
@@ -12823,6 +12861,12 @@ void loop() {
                         Theme::showToast("TAP SURE? TO CLEAR", "the whole log goes", Theme::AMBER, LOG_CLEAR_ARM_MS);
                     }
                     if (b == ButtonId::LOG)  { enterClear(); }   // toggle off
+                    // A tap on a row opens it. (Holding one still does.)
+                    if (state == AppState::LOG && b == ButtonId::NONE) {
+                        const int row = uiLogRowAt(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
+                        const Detection* d = row >= 0 ? uiLogRow(engine, row) : nullptr;
+                        if (d) openCardFromLog(*d);
+                    }
                 }
                 gestureActive = false;
             }
@@ -13935,7 +13979,7 @@ void loop() {
                         memcpy(s_watchNameMac, WatchList::mac((uint8_t)pick), 6);
                         s_watchNameBle = WatchList::ble((uint8_t)pick);
                         enterAlertKeyboard(AlertTyping::WATCH_NAME, "NAME FOR",
-                                           detectionTypeName(WatchList::type((uint8_t)pick)),
+                                           Plain::shortName(WatchList::type((uint8_t)pick)),
                                            WatchList::name((uint8_t)pick), WatchList::LABEL_MAX, false);
                     }
                     break;
@@ -14843,7 +14887,7 @@ void loop() {
                         if (Settings::wakeOnAlert()) lastTouch = now;   // a dimmed show is nobody's news
                         s_signalLightUntil = now + ALERT_AUTO_DISMISS_MS;
                         if (uiSignalMovieHolds(*latest))   // a film off the card: over the picture, and the news after it
-                            Theme::showToast(detectionTypeName(latest->type), "Nearby now. It's in the LOG.", Theme::colorFor(latest->type));
+                            Theme::showToast(Plain::shortName(*latest), "Nearby now. It's in the LOG.", Theme::colorFor(latest->type));
                     }
                     // FULL SCREEN alerts still wait for the credits on movie night,
                     // unless it's a tag following you (the show queues the rest).
@@ -14951,7 +14995,7 @@ void loop() {
                     uint8_t km[6];
                     if (uiSignalTakeSnooze(km)) {
                         if (IgnoreList::snooze(km, IgnoreList::SnoozeDuration::HOUR_1)) Theme::showToast("SNOOZED", "This one, for an hour", Theme::AMBER);
-                        else Theme::showToast("SNOOZED", "Snooze list full", Theme::AMBER);
+                        else Theme::showToast("NOT SNOOZED", "The snooze list is full", Theme::RED);
                     }
                 } else if (uiSignalHitRange(tp.x, tp.y)) {
                     // IN RANGE: the log of what's here. Its BACK is the show.

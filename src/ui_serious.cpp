@@ -1,4 +1,5 @@
 // SERIOUS MODE's screens. See serious.h.
+#include "plain_words.h"
 #include "serious.h"
 #if SQW_SERIOUS
 #include "clock.h"
@@ -167,10 +168,10 @@ void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* 
     if (fol) {                                    // which one, and for how long
         const unsigned mn = (unsigned)Trail::spanMin(*fol);
         if (low) { snprintf(b, sizeof b, "%u MIN", mn); txr(t, b, W - m - 8, y + 11, 1, INK); }
-        else { snprintf(b, sizeof b, few ? "%s, %u MIN" : "%s, WITH YOU %u MIN", detectionTypeName(fol->type), mn); bold(t, b, m + 4 + 4 * z, y + hA - 10 * z, z, INK); }
+        else { snprintf(b, sizeof b, few ? "%s, %u MIN" : "%s, WITH YOU %u MIN", Plain::shortName(*fol), mn); bold(t, b, m + 4 + 4 * z, y + hA - 10 * z, z, INK); }
     }
-    else if (low) { if (last) { ago(now - last->lastSeen, a, sizeof a); snprintf(b, sizeof b, "%s, %s", detectionTypeName(last->type), a); txr(t, b, W - m - 8, y + 11, 1, follow ? INK : MID); } }
-    else if (last) { ago(now - last->lastSeen, a, sizeof a); snprintf(b, sizeof b, few ? "%s, %s" : "LAST: %s, %s", detectionTypeName(last->type), a); tx(t, b, m + 4 + 4 * z, y + hA - 10 * z, z, follow ? INK : MID); }
+    else if (low) { if (last) { ago(now - last->lastSeen, a, sizeof a); snprintf(b, sizeof b, "%s, %s", Plain::shortName(*last), a); txr(t, b, W - m - 8, y + 11, 1, follow ? INK : MID); } }
+    else if (last) { ago(now - last->lastSeen, a, sizeof a); snprintf(b, sizeof b, few ? "%s, %s" : "LAST: %s, %s", Plain::shortName(*last), a); tx(t, b, m + 4 + 4 * z, y + hA - 10 * z, z, follow ? INK : MID); }
     else tx(t, "NONE SINCE START", m + 8, y + hA - 10 * z, z, MID);
     y += hA + 3;
     // What is here now, one big line a kind, worst first; the kinds that are
@@ -193,7 +194,7 @@ void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* 
             for (int g = 0; g < GN; g++) tx(t, SHORT[g], m + 8 + (g & 1) * ((W - 2 * m) / 2), y + (g / 2) * rr, lz, MID);
         }
         for (int i = 0; i < k; i++) { const Detection& d = *seenD[i]; char ts[12]; if (d.restored) Clock::formatEpochStamp(d.firstSeen, ts, sizeof ts); else Clock::formatStamp(d.lastSeen, ts, sizeof ts);
-            tx(t, detectionTypeName(d.type), m + 8, y + 2, zz, MID); tx(t, ts, W - m - 8 - tw(ts, zz), y + 2, zz, DIM); y += 9 * zz + 1; }
+            tx(t, Plain::shortName(d), m + 8, y + 2, zz, MID); tx(t, ts, W - m - 8 - tw(ts, zz), y + 2, zz, DIM); y += 9 * zz + 1; }
     }
     if (low) return;
     // One line of state: what this board itself is doing.
@@ -276,9 +277,9 @@ void logRow(TFT_eSPI& t, const Detection& d, int y, int h, int w) {
     pan(t, 3, y + 1, w - 10, h - 3); const bool old = d.restored; pan(t, 3, y + 1, 4, h - 3, old ? LIN : danger(d.type)); char ts[12], b[40], pv[40]; if (old) Clock::formatEpochStamp(d.firstSeen, ts, sizeof ts); else Clock::formatStamp(d.firstSeen, ts, sizeof ts);
     const char* reg = Regulars::nameFor(d.mac); if (reg) snprintf(b, sizeof b, "%s", reg); else if (d.name[0]) snprintf(b, sizeof b, "%s", Privacy::name(d.name, pv, sizeof pv)); else Privacy::mac(b, sizeof b, d.mac);
     const int cy = y + (h - 1) / 2; const uint16_t c1 = old ? DIM : TXT, c2 = old ? DIM : MID, c3 = old ? DIM : heat(d.rssi); char rs[6]; snprintf(rs, sizeof rs, "%d", d.rssi);
-    if (h < 20) { tx(t, detectionTypeName(d.type), 11, cy - 3, 1, c1); txw(t, b, 72, cy - 3, 1, c2, w - 150); txr(t, rs, w - 14, cy - 3, 1, c3); txr(t, ts, w - 40, cy - 3, 1, c2); return; }
+    if (h < 20) { tx(t, Plain::shortName(d), 11, cy - 3, 1, c1); txw(t, b, 72, cy - 3, 1, c2, w - 150); txr(t, rs, w - 14, cy - 3, 1, c3); txr(t, ts, w - 40, cy - 3, 1, c2); return; }
     const int k = h >= 36 ? 2 : 1, y2 = y + h - 4 - 7 * k;
-    tx(t, detectionTypeName(d.type), 12, y + 3, 2, c1); txw(t, b, 12, y2, k, c2, w - 60 * k); txr(t, rs, w - 14, y2, k, c3); txr(t, ts, w - 14, y + (k > 1 ? 3 : 5), k, c2);
+    tx(t, Plain::shortName(d), 12, y + 3, 2, c1); txw(t, b, 12, y2, k, c2, w - 60 * k); txr(t, rs, w - 14, y2, k, c3); txr(t, ts, w - 14, y + (k > 1 ? 3 : 5), k, c2);
 }
 void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting, int bottom) {
     const bool H24 = Settings::clock24Hour(); const int W = t.width(), z = zOf(t), m = 4; const bool run = leftMs >= 0, low = t.height() < 200; pan(t, 0, 0, W, t.height(), INK); char b[48];

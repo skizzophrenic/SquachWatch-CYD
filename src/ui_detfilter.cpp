@@ -1,4 +1,5 @@
 // SquachWatch-CYD — per-type detection filter screen implementation
+#include "plain_words.h"
 #include "ui_detfilter.h"
 #include "ui_scroll.h"
 #include "theme.h"
@@ -52,7 +53,7 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, DetectionType type) {
     Theme::menuFontOn(t, false);   // FONTS > MENUS
     t.setTextColor(Theme::AMBER, Theme::BG);
     t.setCursor(8, y + (hgt - t.fontHeight()) / 2);
-    t.print(rec ? "RECORDER" : detectionTypeName(type));
+    t.print(rec ? "RECORDER" : Plain::shortName(type));
 
     const char* value = on ? "ON" : "OFF";
     t.setTextColor(on ? Theme::WHITE : Theme::RED, Theme::BG);

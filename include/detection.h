@@ -285,6 +285,11 @@ public:
             if (d.type == t && memcmp(d.mac, mac, 6) == 0) { d.owed = v; return; }
         }
     }
+    // Its card has said NOW SURE; the next one need not.
+    void surerSaid(const uint8_t* mac, DetectionType t) {
+        for (uint8_t i = 0; i < _logCount; i++)
+            if (_log[i].type == t && memcmp(_log[i].mac, mac, 6) == 0) _log[i].told &= (uint8_t)~TOLD_SURER;
+    }
     uint16_t countByType(DetectionType t) const { return _typeCounts[(uint8_t)t]; }
     // True while devices that were still around are being pushed off the end
     // of the full log (a room busier than LOG_CAP). The counts above keep

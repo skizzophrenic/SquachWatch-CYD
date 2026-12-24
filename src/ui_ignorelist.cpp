@@ -1,4 +1,5 @@
 // SquachWatch-CYD — ignored-devices screen implementation
+#include "plain_words.h"
 #include "ui_ignorelist.h"
 #include "ui_scroll.h"
 #include "theme.h"
@@ -60,7 +61,7 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, uint8_t idx) {
     Theme::menuFontOn(t, false);   // FONTS > MENUS
     t.setTextColor(Theme::colorFor(ty), Theme::BG);
     t.setCursor(6, y + 3);
-    t.print(detectionTypeName(ty));
+    t.print(Plain::shortName(ty));
 
     char buf[20];
     Privacy::mac(buf, sizeof buf, mac);

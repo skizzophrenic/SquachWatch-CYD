@@ -395,7 +395,7 @@ static void drawAlertBig(TFT_eSPI& t, int barY, uint32_t now) {
     const int sz = inner >= 11 * 18 ? 3 : 2;                 // the type's size
     const int cpl = inner / 12;                              // size-2 characters per line
     char ty[16], who[24], pv[40], sig[16];
-    snprintf(ty, sizeof ty, "%.11s", detectionTypeName(d.type));
+    snprintf(ty, sizeof ty, "%.11s", Plain::shortName(d));
     snprintf(who, sizeof who, "%.*s", cpl > 23 ? 23 : cpl,
              d.name[0] ? Privacy::name(d.name, pv, sizeof pv) : vendorText(d));
     snprintf(sig, sizeof sig, "%d dBm", d.rssi);
@@ -454,7 +454,7 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
         t.print(s);
     };
     char ty[13];
-    snprintf(ty, sizeof ty, compact ? "%.7s" : "%.11s", detectionTypeName(d.type));
+    snprintf(ty, sizeof ty, compact ? "%.7s" : "%.11s", Plain::shortName(d));
     printRight(ty, y + 4, c);
     // The device's own name where it has one, else the vendor; what fits.
     char who[13];

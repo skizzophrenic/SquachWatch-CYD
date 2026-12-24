@@ -635,8 +635,8 @@ static void huntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool
     else if (st == MState::QUIET) { ago(line, sizeof line, "QUIET FOR ", m.quietMs(now), ""); word = line; wc = Theme::AMBER; }
     else if (st == MState::LOST)  { ago(line, sizeof line, "LOST ", m.quietMs(now), " AGO"); word = line; wc = Theme::RED; }
     else if (live) switch (m.trend()) {
-        case MTrend::WARMER: word = "GETTING WARMER"; wc = WARM; break;
-        case MTrend::COLDER: word = "GETTING COLDER"; wc = COLD; break;
+        case MTrend::WARMER: word = "GETTING CLOSER"; wc = WARM; break;
+        case MTrend::COLDER: word = "GETTING FARTHER"; wc = COLD; break;
         case MTrend::STEADY: word = "HOLDING STEADY"; break;
         default:             word = "GOT IT"; break;
     }

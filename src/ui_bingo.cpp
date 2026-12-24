@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the bingo card screen. See ui_bingo.h.
+#include "plain_words.h"
 #include "ui_bingo.h"
 #include "bingo.h"
 #include "theme.h"
@@ -245,7 +246,7 @@ void uiBingoTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     if (s_confirm) drawConfirm(t, w, h);
     else if (s_openCell >= 0) {
         const DetectionType type = Bingo::typeAt((uint8_t)s_openCell);
-        Theme::drawInfoPanel(t, w, h, now, detectionTypeName(type), DetectionInfo::explain(type));
+        Theme::drawInfoPanel(t, w, h, now, Plain::shortName(type), DetectionInfo::explain(type));
         // The panel covers the card, so the veil above it does not matter here.
     }
 }

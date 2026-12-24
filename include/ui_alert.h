@@ -33,6 +33,10 @@ void uiAlertSetQueue(uint8_t n);
 void uiAlertSetWatching(bool on);
 // SNOOZE was tapped: the four time chips are up over the facts until one is
 // picked or the card is tapped elsewhere.
+// IGNORE was tapped: a panel over the card says so and offers UNDO.
+void uiAlertSetIgnored(bool on);
+bool uiAlertIgnoredUp();
+bool uiAlertHitUndo(int x, int y, int w, int h);
 void uiAlertSetSnoozePicking(bool on);
 bool uiAlertSnoozePicking();
 // Kept for the callers that still set a label: no-ops on this card.

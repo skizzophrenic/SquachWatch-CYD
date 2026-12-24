@@ -50,7 +50,7 @@ const DeviceInfo::Device* deviceFor(const Guest& g) {
 void whatItIs(const Guest& g, char* b, size_t n) {
     const DeviceInfo::Device* dv = deviceFor(g);
     const char* s = dv ? dv->text : DetectionInfo::explain(g.type);
-    if (!s) s = detectionTypeName(g.type);
+    if (!s) s = Plain::shortName(g.type);
     size_t k = 0; for (; s[k] && k + 1 < n; k++) { b[k] = s[k] == '\n' ? ' ' : (s[k] >= 'a' && s[k] <= 'z' ? (char)(s[k] - 32) : s[k]); if (s[k] == '.' && k > 12) { k++; break; } }
     b[k < n ? k : n - 1] = 0;
     // "A PWNAGOTCHI: A TINY COMPUTER..." -- the header already says its name
