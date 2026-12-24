@@ -1,5 +1,7 @@
 // SquachWatch-CYD — persisted user settings implementation
 #include "settings.h"
+#include <sound.h>      // <>: the Cardputer Zero has its own, first on its path
+#include "sound_kit.h"
 #include "alert_skin.h"   // which alert card skins this board carries
 #include "lora_myname.h"
 #if defined(WIO_TRACKER_L2_PRO)
@@ -245,6 +247,14 @@ static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 25;
 #endif
 static uint8_t  s_soundVol     = DEFAULT_SOUND_VOLUME;
+// The rest of the SOUND page, on the boards that have it (and the emulator).
+#if SQW_SPEAKER || !defined(ESP32)
+#define SOUND_PAGE 1
+static uint8_t  s_sndPick[SoundKit::EV_COUNT];
+static uint8_t  s_sndOften     = SoundKit::CALM;
+static uint8_t  s_showVol      = DEFAULT_SOUND_VOLUME;
+static bool     s_bumpSnd      = false;
+#endif
 
 // ---- LoRa -----------------------------------------------------------------
 // SURVEY by default: the detector posture, everything in the band. FOCUS is
@@ -474,6 +484,37 @@ void adjustSoundVolume(int8_t delta) {
     s_soundVol = (uint8_t)v;
     s_prefs.putUChar("sndLvl", s_soundVol);
 }
+#if defined(SOUND_PAGE)
+static void saveSoundPicks() { s_prefs.putBytes("sndPick", s_sndPick, sizeof s_sndPick); }
+uint8_t soundPick(uint8_t ev) { return ev < SoundKit::EV_COUNT ? s_sndPick[ev] : SoundKit::PICK_OFF; }
+void cycleSoundPick(uint8_t ev) {
+    if (ev >= SoundKit::EV_COUNT) return;
+    uint8_t& p = s_sndPick[ev];
+    p = p == SoundKit::PICK_OFF ? 0 : p + 1 < SoundKit::SET_COUNT ? (uint8_t)(p + 1) : SoundKit::PICK_OFF;
+    saveSoundPicks();
+}
+uint8_t soundSet() {
+    for (uint8_t i = 1; i < SoundKit::EV_COUNT; i++) if (s_sndPick[i] != s_sndPick[0]) return SOUND_MIX;
+    return s_sndPick[0];
+}
+const char* soundSetName() { const uint8_t s = soundSet(); return s == SOUND_MIX ? "MY MIX" : SoundKit::setName(s); }
+void setSoundSet(uint8_t set) { memset(s_sndPick, set, sizeof s_sndPick); saveSoundPicks(); }
+void cycleSoundSet() { const uint8_t s = soundSet(); setSoundSet(s + 1 < SoundKit::SET_COUNT ? (uint8_t)(s + 1) : 0); }
+uint8_t soundOften() { return s_sndOften; }
+const char* soundOftenName() {
+    static const char* const N[] = { "CALM", "RARE", "EVERY ONE" };
+    return N[s_sndOften < SoundKit::OFTEN_COUNT ? s_sndOften : 0];
+}
+void cycleSoundOften() { s_sndOften = (uint8_t)((s_sndOften + 1) % SoundKit::OFTEN_COUNT); s_prefs.putUChar("sndOften", s_sndOften); }
+uint8_t showVolume() { return s_showVol; }
+void adjustShowVolume(int8_t delta) {
+    const int v = (int)s_showVol + delta;
+    s_showVol = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
+    s_prefs.putUChar("sndShow", s_showVol);
+}
+bool bumperSound() { return s_bumpSnd; }
+void toggleBumperSound() { s_bumpSnd = !s_bumpSnd; s_prefs.putBool("sndBump", s_bumpSnd); }
+#endif
 uint8_t loraMode()  { return s_loraMode; }
 void cycleLoraMode() { s_loraMode = (uint8_t)((s_loraMode + 1) % 3); s_prefs.putUChar("loraMode", s_loraMode); }
 uint8_t loraListen() { return s_loraListen; }
@@ -799,6 +840,19 @@ void load() {
     if (s_soundMode > 2) s_soundMode = 0;
     s_soundVol     = s_prefs.getUChar("sndLvl", DEFAULT_SOUND_VOLUME);
     if (s_soundVol > 100) s_soundVol = DEFAULT_SOUND_VOLUME;
+#if defined(SOUND_PAGE)
+    // One volume and one switch did everything before: start the show's from them.
+    s_showVol      = s_prefs.getUChar("sndShow", s_soundVol);
+    if (s_showVol > 100) s_showVol = s_soundVol;
+    s_bumpSnd      = s_prefs.getBool("sndBump", s_soundMode == 2);
+    s_sndOften     = s_prefs.getUChar("sndOften", SoundKit::CALM);
+    if (s_sndOften >= SoundKit::OFTEN_COUNT) s_sndOften = SoundKit::CALM;
+    // Read what is there: a release with more events finds a shorter list.
+    memset(s_sndPick, SoundKit::SET_DEFAULT, sizeof s_sndPick);
+    { const size_t n = s_prefs.getBytesLength("sndPick");
+      if (n && n <= sizeof s_sndPick) s_prefs.getBytes("sndPick", s_sndPick, sizeof s_sndPick); }
+    for (uint8_t& p : s_sndPick) if (p >= SoundKit::SET_COUNT && p != SoundKit::PICK_OFF) p = SoundKit::SET_DEFAULT;
+#endif
     s_loraMode     = s_prefs.getUChar("loraMode", 2);
     if (s_loraMode > 2) s_loraMode = 2;
     s_loraFocus    = s_prefs.getUChar("loraFocus", 0);

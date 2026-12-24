@@ -47,6 +47,8 @@ namespace Sound {
 
     void begin();
     void play(Id id, bool sample = false);
+    void newDevice(uint8_t type, bool mustHear);
+    void sampleEvent(uint8_t ev);
     void hush(bool on);
     void quiet();
     bool present();

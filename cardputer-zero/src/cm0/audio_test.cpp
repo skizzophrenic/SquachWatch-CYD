@@ -28,6 +28,7 @@
 #include "prefs_store.h"
 #include "settings.h"
 #include "sound.h"
+#include "sound_kit.h"
 
 static int s_checks = 0, s_fail = 0;
 #define CHECK(cond)                                                              \
@@ -52,17 +53,19 @@ static void playSampled(Sound::Id id, uint64_t& written, int wait) {
     written = frames() - before;
 }
 
-// The recipe lengths from sound.cpp, 16 kHz: the parts' own times plus
-// gaps, then six passes of the echo, then the 30 ms tail; NEW_DEVICE 200
-// (no echo), PLUG_IN 260 + 90 echo, UNPLUG 300 + 90 echo, WATCH_HIT
-// 520+120+560 + 190 echo x6; each gets (t + echo*6 + 30) frames plus
-// 1280 of pop-guard silence.
-static const struct { Sound::Id id; int total; int wait; } RECIPES[] = {
-    { Sound::Id::NEW_DEVICE, (200 + 30) * 16, 600 },
-    { Sound::Id::PLUG_IN,    (260 + 90 * 6 + 30) * 16, 900 },
-    { Sound::Id::UNPLUG,     (300 + 90 * 6 + 30) * 16, 1000 },
-    { Sound::Id::WATCH_HIT,  (1200 + 190 * 6 + 30) * 16, 2600 },
+// Each sound's length comes from the firmware's own kit: whatever the event is
+// set to play, rendered here, is what has to reach the transport.
+static const struct { Sound::Id id; SoundKit::Event ev; } RECIPES[] = {
+    { Sound::Id::NEW_DEVICE, SoundKit::EV_TRACKER },
+    { Sound::Id::PLUG_IN,    SoundKit::EV_PLUG },
+    { Sound::Id::UNPLUG,     SoundKit::EV_UNPLUG },
+    { Sound::Id::WATCH_HIT,  SoundKit::EV_WATCH },
 };
+static int recipeFrames(SoundKit::Event ev) {
+    int total = 0;
+    free(SoundKit::render(SoundKit::recipe(Settings::soundPick(ev), ev), 1.0f, total, malloc, free));
+    return total;
+}
 static const int PADDING = (24 + 16 + 16 + 24) * 16;   // silence() calls in playNow()
 
 static int runNull() {
@@ -81,23 +84,26 @@ static int runNull() {
     // The render reaches the transport, in full.
     for (const auto& r : RECIPES) {
         uint64_t w = 0;
-        playSampled(r.id, w, r.wait);
-        const uint64_t lo = (uint64_t)r.total, hi = (uint64_t)(r.total + PADDING + 256);
+        const int total = recipeFrames(r.ev);
+        CHECK(total > 0);
+        playSampled(r.id, w, total / 16 + 500);
+        const uint64_t lo = (uint64_t)total, hi = (uint64_t)(total + PADDING + 256);
         fprintf(stderr, "  id %-2d  wrote %llu frames (recipe %d)\n",
-                (int)r.id, (unsigned long long)w, r.total);
+                (int)r.id, (unsigned long long)w, total);
         CHECK(w >= lo && w <= hi);
     }
 
     // The dimmer's transport mute: the player keeps consuming (timing),
     // nothing audible goes out, and it resumes when the panel wakes.
     cm0::audioMute(true);
+    const int plug = recipeFrames(RECIPES[1].ev);
     uint64_t w = 0;
-    playSampled(RECIPES[1].id, w, RECIPES[1].wait);
+    playSampled(RECIPES[1].id, w, plug / 16 + 500);
     CHECK(w == 0);
     cm0::audioMute(false);
     w = 0;
-    playSampled(RECIPES[1].id, w, RECIPES[1].wait);
-    CHECK(w >= (uint64_t)RECIPES[1].total && w <= (uint64_t)(RECIPES[1].total + PADDING + 256));
+    playSampled(RECIPES[1].id, w, plug / 16 + 500);
+    CHECK(w >= (uint64_t)plug && w <= (uint64_t)(plug + PADDING + 256));
 
     // The firmware's own gates, on the real play() path (not sample).
     // WATCH_HIT for the hush half: the one id the night rule never stops.

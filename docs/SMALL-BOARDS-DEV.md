@@ -46,7 +46,7 @@ Every build, useful here:
 | `GPS FAKE lat lon` / `GPS OFF` | A bench fix (never written as a real row) / drop it |
 | `WARDRIVE ON` / `WARDRIVE OFF` | As the Settings row |
 | `EXT ON` / `EXT OFF` / `EXT ROT` | Cardputer EXT screen, and its rotation |
-| `SOUND n` | Plays sound id n |
+| `SOUND n` | Plays sound id n; 64 and up plays an alert as it is set now (64 tracker, 65 camera, 66 police) |
 
 ## tools/
 

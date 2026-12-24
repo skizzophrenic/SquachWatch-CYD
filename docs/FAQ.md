@@ -166,7 +166,15 @@ Be honest with yourself about what the PIN does: it stops a snoop who picks the 
 
 **The T-Deck Plus** does POCKET MODE on its trackball: hold it down for 2 seconds and the screen goes dark; press it to wake.
 
-**The speaker.** The Freenove ESP32-S3 2.8" and 3.5", the T-Deck Plus, the StickS3 and the Cardputer ADV have one (on the Cardputer it plays short tones). SOUND in Settings is OFF (the default), ALERTS (a device you've never seen, a watch-list hit, a low battery) or ALL (those plus a squad message, a visitor, throws and landings, C1iPPY, the toaster and the lamp noticing the cable). VOLUME is 0-100% on its - and + buttons; each press plays a sample. Nothing plays while the screen is dimmed or at night (11 pm to 5 am), except a watch-list hit.
+**The speaker.** The Freenove ESP32-S3 2.8" and 3.5", the T-Deck Plus, the StickS3 and the Cardputer ADV have one, and so do the MeowKit and the Wio Tracker. **SOUND** in Settings opens a page of its own:
+  - **SOUNDS**: OFF (the default), ALERTS (a device you've never seen, a watch-list hit, a squad alert, a low battery) or ALL (those plus messages, visitors, throws and landings, the pets, and the cable).
+  - **VOLUME**: 0-100% on its - and + buttons; each press plays a sample.
+  - **SOUND SET**: LATE NIGHT (the default), SQUACHY TALKS, DEEP WOODS, TOONS, CONTROL ROOM or CLASSIC, the original beeps.
+  - **PICK EACH SOUND**: trackers, cameras, police and the rest each get their own, from any set, or SILENT. A tap picks the next one and plays it.
+  - **HOW OFTEN**: CALM (each kind of device speaks once, then rests two minutes), RARE (only the serious ones) or EVERY ONE. Police, watch-list hits and the other must-hear alerts always play.
+  - **MOVIES AND BUMPERS**: their own switch and their own volume, so a film can have sound while the board itself stays quiet.
+
+  Nothing but a film you started plays while the screen is dimmed or at night (11 pm to 5 am), except a watch-list hit.
 
 **The battery lamp.** On the Freenove ESP32-S3 2.8" and 3.5" and the T-Watch, a little lava lamp under the menu button is the battery: the lava is the charge. On the cable, bubbles stream up and a rainbow runs through the cap and base; under 10% it flickers. The Freenove boards work out the cable from the battery voltage jumping when you plug in, so it can take a few seconds to notice. Boards with no battery don't show a lamp. Rather not have it? **Settings → APPEARANCE → LAVA LAMP: OFF**.
 

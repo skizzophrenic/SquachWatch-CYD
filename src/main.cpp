@@ -3937,10 +3937,10 @@ static bool alertMayInterrupt(const Detection& d) {
         CrowBuzzer::chirp(BUZZ_CHIRP_MS);
 #endif
 #if SQW_SPEAKER
-    // The speaker's version of the same chirp, under the same four rules.
-    // The SOUND row, night and the dimmed screen are checked in play().
+    // The speaker's version of the same chirp, under the same four rules, and
+    // HOW OFTEN's: a drive past a hundred trackers is not a hundred sounds.
     if (isNew)
-        Sound::play(Sound::Id::NEW_DEVICE);
+        Sound::newDevice((uint8_t)d.type, MustHear::is(d));
 #endif
 #if SQUACH_MESH
     // And the squad, for the serious kinds: the same gate, so what this board
@@ -9439,12 +9439,12 @@ static void cydGpsLogLine(uint32_t now, const char* note) {
 }
 // WARDRIVE SOUND: two rising beeps when a fix arrives, a falling slide when
 // it has been gone ten seconds, and a soft tick, at most every 1.5 s, while
-// new rows are being written. Its own switch, so not the SOUND row's.
+// new rows are being written. Its own switch, but SOUND on OFF means off.
 static void cydWardriveSoundTick(uint32_t now) {
     static bool     had = false;
     static uint32_t lostAt = 0, tickAt = 0, rowsWas = 0;
     const uint32_t rows = Wardrive::written();
-    if (!Wardrive::enabled() || !Wardrive::soundOn()) { had = false; lostAt = 0; rowsWas = rows; return; }
+    if (!Wardrive::enabled() || !Wardrive::soundOn() || !Settings::soundMode()) { had = false; lostAt = 0; rowsWas = rows; return; }
     const bool fix = Gnss::fresh(now) && !Gnss::faked();
     if (fix) {
         lostAt = 0;
@@ -9453,7 +9453,8 @@ static void cydWardriveSoundTick(uint32_t now) {
         if (!lostAt) lostAt = now ? now : 1;
         else if (now - lostAt >= 10000) { had = false; lostAt = 0; Sound::play(Sound::Id::WD_LOST, true); }
     }
-    if (rows != rowsWas && now - tickAt >= 1500) { tickAt = now; rowsWas = rows; Sound::play(Sound::Id::WD_TICK, true); }
+    // The tick is one of ALL's sounds: every second and a half is a lot to ask of ALERTS.
+    if (rows != rowsWas && now - tickAt >= 1500) { tickAt = now; rowsWas = rows; if (Settings::soundMode() == 2) Sound::play(Sound::Id::WD_TICK, true); }
 }
 static void cydGpsLogTick(uint32_t now) {
     cydGpsLogBackfill(now);
@@ -10153,7 +10154,7 @@ void loop() {
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2)
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2)
+#if SQW_SPEAKER
     // The speaker's housekeeping: hushed while the saver has the screen
     // dimmed; a chime for a squad message that just landed (once per
     // message, by its arrival time); and the console's SOUND commands.
@@ -10172,6 +10173,7 @@ void loop() {
         const int8_t c = g_consoleSound; g_consoleSound = -1;
         if (c == 20)      { Sound::ampLow(false); Serial.println("[sound] amp enable is now HIGH = on"); }
         else if (c == 21) { Sound::ampLow(true);  Serial.println("[sound] amp enable is now LOW = on"); }
+        else if (c >= 64) { Serial.printf("[sound] alert %d as it is set\n", c - 64); Sound::sampleEvent((uint8_t)(c - 64)); }
         else if (c < (int8_t)Sound::Id::COUNT) { Serial.printf("[sound] play %d\n", c); Sound::play((Sound::Id)c, true); }
     }
 #endif
@@ -12848,6 +12850,16 @@ void loop() {
                         gestureActive = false;
                         break;
                     }
+#if SQW_SOUND_ROWS
+                    // PICK EACH SOUND: a tap picks the next one and plays it.
+                    if (row >= SettingsRow::SOUND_EV0 && row <= SettingsRow::SOUND_EV_LAST) {
+                        const uint8_t ev = (uint8_t)((uint8_t)row - (uint8_t)SettingsRow::SOUND_EV0);
+                        Settings::cycleSoundPick(ev);
+                        Sound::sampleEvent(ev);
+                        gestureActive = false;
+                        break;
+                    }
+#endif
                     switch (row) {
                         case SettingsRow::SYSTEM:
                             uiSettingsOpenPage(SettingsPage::SYSTEM);
@@ -12902,21 +12914,41 @@ void loop() {
                             if (Settings::buzzerOn()) CrowBuzzer::chirp(BUZZ_CHIRP_MS);
                             break;
 #endif
-#if SQW_SPEAKER
-                        case SettingsRow::SOUND:
-                            // Each level plays something it unlocks: ALERTS
-                            // the new-device blips, ALL the squad chime. OFF
-                            // is silent, so the tap never sounds like a test
-                            // that passed while sound is actually off.
+#if SQW_SOUND_ROWS
+                        case SettingsRow::SOUND:      uiSettingsOpenPage(SettingsPage::SOUND); break;
+                        case SettingsRow::SOUND_EACH: uiSettingsOpenPage(SettingsPage::SOUND_EACH); break;
+                        case SettingsRow::SOUND_MODE:
+                            // Each level plays something it unlocks: ALERTS a
+                            // tracker, ALL the message chime. OFF is silent, so
+                            // the tap never sounds like a test that passed while
+                            // sound is actually off.
                             Settings::cycleSoundMode();
-                            if (Settings::soundMode() == 1) Sound::play(Sound::Id::NEW_DEVICE, true);
-                            else if (Settings::soundMode() == 2) Sound::play(Sound::Id::MESSAGE, true);
+                            if (Settings::soundMode() == 1) Sound::sampleEvent(SoundKit::EV_TRACKER);
+                            else if (Settings::soundMode() == 2) Sound::sampleEvent(SoundKit::EV_MSG);
                             break;
+                        case SettingsRow::SOUND_SET:
+                            Settings::cycleSoundSet();
+                            Sound::sampleEvent(SoundKit::EV_TRACKER);
+                            break;
+                        case SettingsRow::SOUND_OFTEN:
+                            Settings::cycleSoundOften();
+                            Theme::showToast(Settings::soundOftenName(),
+                                             Settings::soundOften() == SoundKit::CALM ? "Each kind once, then it rests"
+                                             : Settings::soundOften() == SoundKit::RARE ? "Only the serious ones" : "Every new device",
+                                             Theme::CYAN);
+                            break;
+                        case SettingsRow::SHOW_SOUND:   ShowMem::setSound(!ShowMem::sound()); break;
+                        case SettingsRow::SHOW_BUMPERS: Settings::toggleBumperSound(); break;
+                        case SettingsRow::SHOW_VOLUME: {
+                            const int d = uiSettingsStepHit(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
+                            if (d) Settings::adjustShowVolume((int8_t)(d * 5));
+                            break;
+                        }
                         case SettingsRow::SOUND_VOLUME: {
-                            // Five percent a press, and the blips at the new
+                            // Five percent a press, and a sample at the new
                             // level so the number means something.
                             const int d = uiSettingsStepHit(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
-                            if (d) { Settings::adjustSoundVolume((int8_t)(d * 5)); Sound::play(Sound::Id::NEW_DEVICE, true); }
+                            if (d) { Settings::adjustSoundVolume((int8_t)(d * 5)); Sound::sampleEvent(SoundKit::EV_TRACKER); }
                             break;
                         }
 #endif

@@ -772,9 +772,10 @@ to three characters. It changes the screen only; nothing stored changes.
   seconds; press it to turn the board back on. (CHARGE MODE is on the
   Settings list there.) The 2.8" doesn't use its BOOT button yet.
 - **The speaker** on the Freenove ESP32-S3 2.8" and 3.5", the T-Deck Plus, the StickS3 and
-  the Cardputer ADV: SOUND in Settings is OFF,
-  ALERTS or ALL, with VOLUME on - and + buttons. Quiet at night and while
-  the screen is dimmed, except for a watch-list hit.
+  the Cardputer ADV: SOUND in Settings opens a page with six sound sets, a
+  pick for each kind of alert, how often it may speak, and a separate switch
+  and volume for movies and bumpers. OFF until you turn it on. Quiet at night
+  and while the screen is dimmed, except for a watch-list hit.
 - **BATTERY** (Settings → SYSTEM) on the Freenove ESP32-S3 boards, the
   Marauder V8 and the T-Deck Plus: the charge as a percentage and a voltage,
   or NONE with no battery plugged in.

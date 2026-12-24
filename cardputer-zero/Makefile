@@ -165,6 +165,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_meshphrase.cpp \
             $(SRC)/ui_meshcompose.cpp \
             $(SRC)/settings.cpp \
+            $(SRC)/sound_kit.cpp \
             $(SRC)/lora_myname.cpp \
             $(SRC)/signatures.cpp \
             $(SRC)/remote_id.cpp \
@@ -293,7 +294,8 @@ COMING_SOON_LDFLAGS := -Wl,--wrap=_ZN8Settings9extScreenEv \
                        -Wl,--wrap=_ZN8Settings11updateCheckEv \
                        -Wl,--wrap=_ZN8Settings17toggleUpdateCheckEv \
                        -Wl,--wrap=_ZN5Theme9showToastEPKcS1_tj \
-                       -Wl,--wrap=_ZN5Sound4playENS_2IdEb
+                       -Wl,--wrap=_ZN5Sound4playENS_2IdEb \
+                       -Wl,--wrap=_ZN5Sound9newDeviceEhb
 
 BIN := squachd
 OBJ_DIR := build
@@ -793,7 +795,7 @@ $(OBJ_DIR)/test/audio_test.o: $(CM0)/audio_test.cpp Makefile
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 $(AUDIO_TEST_BIN): $(OBJ_DIR)/test/audio_test.o $(OBJ_DIR)/cm0/i2s_alsa.o \
                    $(OBJ_DIR)/ui/sound.o $(OBJ_DIR)/ui/settings.o \
-                   $(OBJ_DIR)/ui/clock.o \
+                   $(OBJ_DIR)/ui/clock.o $(OBJ_DIR)/ui/sound_kit.o \
                    $(OBJ_DIR)/cm0/audio_test_stubs.o \
                    $(OBJ_DIR)/ui/lora_myname.o \
                    $(OBJ_DIR)/cm0/prefs_store.o \
