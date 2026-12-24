@@ -84,6 +84,7 @@ uint8_t  hour();
 uint8_t  minute();
 uint8_t  weekday();
 uint32_t localDay();
+uint32_t localDayOf(uint32_t epoch);   // the same count for any moment
 bool     weekend();
 // Eleven at night to five in the morning. What "at night" means on the
 // alert card.

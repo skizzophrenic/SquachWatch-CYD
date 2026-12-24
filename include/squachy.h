@@ -44,11 +44,18 @@ namespace Squachy {
     // `nemesis` that the type is his most-caught; `newClosest` that it came
     // closer than any of its kind before.
     void catchContext(const char* regular, bool newRegular, bool nemesis, bool newClosest);
+    // His line for something being done to you: a WiFi attack, a fake network,
+    // hacking gear, one of your own alerts. Null for anything else.
+    const char* attackLine(DetectionType t);
     // Somewhere to get an idle line from that knows more than he does --
     // see notices.h. Called from the idle roll a third of the time; null
     // means "nothing this time" and the usual pools carry on.
     typedef const char* (*IdleProvider)();
     void setIdleProvider(IdleProvider fn);
+    // The nearest thing in range right now, by name, and how strong; null when
+    // there is nothing. What keeps him from saying "all quiet" beside a tag.
+    typedef const char* (*NearProvider)(int8_t& rssi);
+    void setNearProvider(NearProvider fn);
     void trigger(Event evt, DetectionType dt = DetectionType::UNKNOWN,
                  uint32_t lifetimeTotal = 0, uint32_t hitCount = 1,
                  int8_t rssi = 0,

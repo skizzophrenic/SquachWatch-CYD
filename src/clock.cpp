@@ -356,13 +356,12 @@ uint8_t  weekday() { struct tm t; return localNow(t) ? (uint8_t)t.tm_wday : 0; }
 bool     weekend() { const uint8_t d = weekday(); return trusted() && (d == 0 || d == 6); }
 bool     night()   { const uint8_t h = hour(); return trusted() && (h >= 23 || h < 5); }
 
-uint32_t localDay() {
-    struct tm t;
-    if (!localNow(t)) return 0;
+uint32_t localDayOf(uint32_t epoch) {
     // Days since the epoch in LOCAL time: the UTC day number shifted by the
     // zone, so midnight here is where the count ticks.
-    const time_t e = (time_t)nowEpoch();
-    struct tm u; gmtime_r(&e, &u);
+    const time_t e = (time_t)epoch;
+    struct tm t, u;
+    localtime_r(&e, &t); gmtime_r(&e, &u);
     int32_t day = (int32_t)(e / 86400);
     if (t.tm_yday != u.tm_yday || t.tm_year != u.tm_year) {
         // Local is on the other side of a UTC midnight, one way or the other.
@@ -370,6 +369,10 @@ uint32_t localDay() {
         day += ahead ? 1 : -1;
     }
     return (uint32_t)day;
+}
+uint32_t localDay() {
+    struct tm t;
+    return localNow(t) ? localDayOf(nowEpoch()) : 0;
 }
 
 static const char* const DAY_NAMES[]   = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };

@@ -183,21 +183,24 @@ void note(DetectionType t, int8_t rssi) {
     if (Clock::trusted()) {
         const uint32_t e = Clock::nowEpoch();
         if (!r.firstEpoch) r.firstEpoch = e;
+        // One a visit, not one a packet: a tag left by the bed counted
+        // thousands. Ten minutes without one of its kind is a new visit.
+        if (Clock::night() && r.night < 0xFFFF && (e < r.lastEpoch || e - r.lastEpoch > 600)) r.night++;
         r.lastEpoch = e;
-        if (Clock::night() && r.night < 0xFFFF) r.night++;
     }
     if (rssi > r.bestRssi) {
         if (r.bestRssi > -128) s_newBest[i] = true;   // an improvement, not a first
         r.bestRssi = rssi;
     }
+    if (!s_dirty) s_changed = millis();
     s_dirty = true;
-    s_changed = millis();
 }
 
-// Ten seconds after the last change, not on every sighting: a beacon that
-// bobs in and out of range would otherwise write flash all afternoon.
+// A minute after the first change since the last write. Measured from the
+// newest one instead, a tag in range held it off all day, and the night's
+// firsts and closests went with the power.
 void tick(uint32_t now) {
-    if (!s_began || !s_dirty || now - s_changed < 10000) return;
+    if (!s_began || !s_dirty || now - s_changed < 60000) return;
     s_dirty = false;
     s_prefs.putBytes(KEY, s_rec, sizeof s_rec);
 }

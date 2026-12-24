@@ -4697,7 +4697,7 @@ static bool s_alertArmed = true;
 
 // Squachy's line for a first-of-its-kind catch, said once he is back on the
 // main screen: his bubble lives there, not on the card.
-static char s_firstLine[64] = "";
+static char s_firstLine[88] = "";
 
 // Every catch Squachy hears about goes through here, so the things the
 // engine's numbers do not carry -- the device's neighbour-name, whether the
@@ -4811,20 +4811,23 @@ static void enterAlert(const Detection& d) {
         s_alertSpam = false;
         if (night && !first) {
             static const char* const NIGHT_LINES[] = {
-                "A %s at this hour. That's not nothing.", "%s. At night. I don't love it.",
-                "Who runs a %s past midnight? Noted.",   "A %s while the street's asleep. Hm.",
+                "%s, at this hour. That's not nothing.", "%s. At night. I don't love it.",
+                "%s, past midnight. Noted.",   "%s, while the street's asleep. Hm.",
             };
             snprintf(s_firstLine, sizeof s_firstLine, NIGHT_LINES[random(0, 4)],
-                     detectionTypeName(d.type));
+                     Plain::name(d.type, d.vendor));
         }
         if (first) {
             static const char* const FIRST_LINES[] = {
-                "A %s! Never had one of those.", "First %s ever. Mark the date.",
-                "New one for the book: %s.",     "A %s. So that's what they look like.",
+                "%s! Never had one of those.", "First %s ever. Mark the date.",
+                "New one for the book: %s.",     "%s. So that's what they look like.",
             };
             snprintf(s_firstLine, sizeof s_firstLine, FIRST_LINES[random(0, 4)],
-                     detectionTypeName(d.type));
+                     Plain::name(d.type, d.vendor));
         }
+        // An attack says what is going on, first or fiftieth: the card was over
+        // him when he said it.
+        if (const char* al = Squachy::attackLine(d.type)) snprintf(s_firstLine, sizeof s_firstLine, "%s", al);
     }
     s_alertArmed = false;
     alertStart = millis();
@@ -6017,6 +6020,7 @@ static void physicalNvsWipe() {
         nvs_entry_info(it, &info);
         nvs_handle_t h;
         if (!secretNamespace(info.namespace_name) &&
+            !(!strcmp(info.namespace_name, "squachy") && !strcmp(info.key, "treat")) &&   // the days the owner was here
             nvs_open(info.namespace_name, NVS_READONLY, &h) == ESP_OK) {
             KeptEntry e;
             e.ns = info.namespace_name; e.key = info.key; e.type = info.type; e.num = 0;
@@ -8639,6 +8643,16 @@ void setup() {
     Places::setHomeCheck([](const char* ssid) { return OtaWifi::savedIndexOf(ssid) >= 0; });
     MyAlerts::begin();
     Squachy::setIdleProvider([]() { return Notices::idleLine(engine); });
+    Squachy::setNearProvider([](int8_t& rssi) -> const char* {
+        const Detection* best = nullptr;
+        for (uint8_t i = 0; i < engine.logCount(); i++) {
+            const Detection* d = engine.logAt(i);
+            if (d && d->active && !d->restored && !IgnoreList::contains(d->mac) && (!best || d->rssi > best->rssi)) best = d;
+        }
+        if (!best) return nullptr;
+        rssi = best->rssi;
+        return Plain::name(best->type, best->vendor);
+    });
 #if SQUACH_MESH
     // After the radio is up and before anything can ask whether messages are
     // ready: this is where the crypto self-test runs, on the real cipher,
