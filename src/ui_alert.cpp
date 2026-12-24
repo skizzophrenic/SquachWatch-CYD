@@ -88,6 +88,8 @@ static bool s_spam = false;
 static uint16_t s_spamFakes = 0;
 static uint8_t  s_queue = 0;
 static bool     s_picking = false;
+static char     s_chip[24] = "";
+static int      s_chipX = 0, s_chipY = 0, s_chipW = 0;   // as last drawn; 0 wide = not up
 static uint32_t s_alertStart = 0;
 static uint8_t  s_glitchStep = 0;
 static uint32_t s_queueAt = 0;     // when the last catch joined the queue, for the skins' flourish
@@ -106,6 +108,7 @@ void uiAlertSetNight(bool night)      { s_night = night; }
 void uiAlertSetLastFree(bool lf)      { s_lastFree = lf; }
 void uiAlertSetSpam(bool spam, uint16_t fakes) { s_spam = spam; s_spamFakes = fakes; }
 void uiAlertSetQueue(uint8_t n)       { if (n > s_queue) s_queueAt = millis(); s_queue = n; }
+void uiAlertSetChip(const char* s)    { snprintf(s_chip, sizeof s_chip, "%s", s); }
 void uiAlertSetPreview(bool on)       { s_preview = on; }
 void uiAlertSetByHand(bool on)        { s_byHand = on; }
 bool uiAlertPreviewing()              { return s_preview; }
@@ -131,6 +134,7 @@ void uiAlertInit(TFT_eSPI& t, const Detection& d) {
     s_last = d;
     s_first = s_night = s_lastFree = s_spam = false;
     s_queue = 0;
+    s_chip[0] = 0; s_chipW = 0;
     s_picking = false;
     s_watching = false;
     s_touched = false;
@@ -215,7 +219,27 @@ static void queueRect(const Lay& L, int& bx, int& by, int& bw, int& bh) {
     bx = L.w - bw - 3;
     by = L.narrow ? L.tabsH + 3 : (L.compact ? 4 : Y(L, 3));
 }
+static const int CHIP_H = 16;
+// Right over the last button, on every style of card.
+static void drawChip(TFT_eSPI& t) {
+    s_chipW = 0;
+    if (s_queue || !s_chip[0] || s_picking || s_preview) return;
+    int bx, by, bw, bh;
+    if (s_skinned) { if (!AlertSkin::buttonRect(4, bx, by, bw, bh)) return; }
+    else btnRect(layoutFor(t.width(), t.height()), 4, bx, by, bw, bh);
+    t.setTextFont(1);
+    t.setTextSize(1);
+    s_chipW = t.textWidth(s_chip) + 12;
+    s_chipX = t.width() - s_chipW - 3;
+    s_chipY = by - CHIP_H - 2;
+    t.fillRect(s_chipX, s_chipY, s_chipW, CHIP_H, Theme::BLACK);
+    t.drawRect(s_chipX, s_chipY, s_chipW, CHIP_H, Theme::AMBER);
+    t.setTextColor(Theme::AMBER);
+    t.setCursor(s_chipX + 6, s_chipY + 4);
+    t.print(s_chip);
+}
 bool uiAlertHitQueue(int x, int y, int w, int h) {
+    if (s_chipW && inRect(x, y, s_chipX, s_chipY, s_chipW, CHIP_H, 2)) return true;
     if (!s_queue) return false;
     if (s_skinned) { int bx, by, bw, bh; return AlertSkin::queueRect(bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 6); }
     const Lay L = layoutFor(w, h);
@@ -850,6 +874,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
         queueRect(L, qb.x, qb.y, qb.w, qb.h);
         s_skinned = false;
         Serious::alert(t, c, s_last, b, sn, qb);
+        drawChip(t);
         if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
         return;
     }
@@ -859,6 +884,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
         buildCard(c, v);
         AlertSkin::draw(t, skin, c, now, s_alertStart, s_queueAt, Settings::alertAnimate() ? 0 : 2, Settings::alertSunset(), Settings::paletteIndex());
         s_skinned = true;
+        drawChip(t);
         if (s_preview) drawBrowseStrip(t, w, h);
         if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
         return;
@@ -891,6 +917,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
         if (s_picking) drawSnoozeChips(t, L);
     }
     drawButtons(t, L, typeCol);
+    drawChip(t);
     if (s_preview) drawBrowseStrip(t, w, h);
 
     Theme::drawGlitchStatic(t, 0, 0, w, h);

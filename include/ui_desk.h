@@ -40,6 +40,10 @@ void uiDeskTapTimer(uint32_t now);
 void             uiDeskAlert(const Detection& d, uint32_t now);
 bool             uiDeskAlertUp(uint32_t now);
 const Detection* uiDeskAlertDetection();
+bool             uiDeskAlertSerious(uint32_t now);              // a card must_hear.h ranks is up
+void             uiDeskSetWaiting(uint8_t n, DetectionType next); // serious ones behind it
+bool             uiDeskHitNext(int x, int y, uint32_t now);     // the line that says so
+void             uiDeskAlertDone();                             // the card's time is up now
 bool             uiDeskHitAlert(int x, int y, uint32_t now);
 
 // A squad message on the desk: a polaroid of the sender's Squachy, his

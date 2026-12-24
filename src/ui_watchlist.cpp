@@ -1,5 +1,6 @@
 // SquachWatch-CYD — WATCH LIST. See include/ui_watchlist.h.
 #include "ui_watchlist.h"
+#include "plain_words.h"
 #include "watch_list.h"
 #include "regulars.h"
 #include "theme.h"
@@ -136,7 +137,7 @@ void row(TFT_eSPI& t, const Geom& g, int r, int y, uint32_t now) {
     fit(t, x, ny, nm, rx - x, Theme::WHITE);
     const int ly = ny + t.fontHeight() + (small || big ? 2 : 4);
     t.setTextSize(1);
-    const char* tn = mine && WatchList::moved(i) ? "New address, same tag" : ty == DetectionType::UNKNOWN ? "Any device" : detectionTypeName(ty);
+    const char* tn = mine && WatchList::moved(i) ? "New address, same tag" : ty == DetectionType::UNKNOWN ? "Any device" : Plain::name(ty);
     Theme::bodyFontOn(t);
     const int sw = t.textWidth(stat);
     const int d = small ? 3 : big ? 6 : 4;

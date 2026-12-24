@@ -71,6 +71,7 @@ void  force(uint8_t i, int8_t rssi, uint32_t now);   // the console's WATCHTEST
 // heard since the board started; otherwise days, 0 for not known either.
 enum class Seen : uint8_t { HERE, GONE_SECS, GONE_DAYS, UNKNOWN };
 Seen    seen(uint8_t i, uint32_t now, uint32_t& n);
+uint32_t away(uint8_t i);                     // when it last came back: seconds it had been gone, 0 = not known
 int8_t  rssi(uint8_t i);                      // the last reading, 0 = none since the start
 uint16_t days(uint8_t i);                     // bit 0 today, bit 13 two weeks ago
 // Shifts a two-week row of days along to `today`. Shared with the regulars.

@@ -274,6 +274,11 @@ public:
         }
         return best;
     }
+    uint8_t owedCount() const {
+        uint8_t n = 0;
+        for (uint8_t i = 0; i < _logCount; i++) { const Detection& d = _log[(_logHead + LOG_CAP - 1 - i) % LOG_CAP]; if (d.owed && !d.restored) n++; }
+        return n;
+    }
     void owedSet(const uint8_t* mac, DetectionType t, uint8_t v) {
         for (uint8_t i = 0; i < _logCount; i++) {
             Detection& d = _log[(_logHead + LOG_CAP - 1 - i) % LOG_CAP];

@@ -1,5 +1,7 @@
 // SquachWatch-CYD — HUNT MODE screen implementation
 #include "ui_hunt.h"
+#include "ui_notice.h"
+#include "plain_words.h"
 #include "serious.h"
 #include "theme.h"
 #include "privacy.h"
@@ -54,6 +56,9 @@ enum class View : uint8_t { GAUGE, ASK, CARD };
 static View     s_view = View::GAUGE;
 static bool     s_turning = false, s_canRing = false;
 static uint32_t s_viewAt = 0;
+static bool      s_offer = false;                 // a serious catch waits for OPEN
+static Detection s_offered{};
+void uiHuntSetOffer(const Detection* d) { s_offer = d != nullptr; if (d) s_offered = *d; }
 static void show(View v, uint32_t now) { if (v != s_view) { s_view = v; s_viewAt = now; Squachy::standHere(); } }
 
 static_assert(HuntSweep::MAX_MS < HOLD_MS, "the screen must not sleep in the middle of a turn");
@@ -78,7 +83,8 @@ uint8_t uiHuntButtons(int w, int h, HuntBtn out[5]) {
     if (Settings::serious()) {
         const bool ask = s_view == View::ASK;
         a[n++] = ask ? HuntAct::NO : HuntAct::BACK;
-        if (tick && !ask) a[n++] = HuntAct::TICK;
+        if (s_offer && !ask) a[n++] = HuntAct::OPEN;
+        else if (tick && !ask) a[n++] = HuntAct::TICK;
         a[n++] = ask ? HuntAct::YES : HuntAct::STOP;
         const Theme::ButtonBarGeom g = huntBar(w, h);
         const int bw = (w - 4 * (n + 1)) / n;
@@ -90,7 +96,7 @@ uint8_t uiHuntButtons(int w, int h, HuntBtn out[5]) {
     else {
         a[n++] = HuntAct::BACK;
         if (tick && tiny) a[n++] = HuntAct::TICK;
-        a[n++] = HuntAct::TURN;
+        a[n++] = s_offer ? HuntAct::OPEN : HuntAct::TURN;
         a[n++] = HuntAct::STOP;
     }
     const Theme::ButtonBarGeom g = huntBar(w, h);
@@ -390,6 +396,7 @@ static void drawButtons(TFT_eSPI& t, int w, int h) {
             case HuntAct::BACK:  s = !s_turning ? "BACK" : w < 200 ? "END" : "END TURN"; break;
             case HuntAct::TURN:  s = "TURN"; on = s_turning; break;
             case HuntAct::STOP:  s = "STOP"; break;
+            case HuntAct::OPEN:  s = w < 200 ? "OPEN" : "OPEN CARD"; on = true; break;
             case HuntAct::RING:  s = w < 200 ? "RING" : "RING IT"; on = true; break;
             case HuntAct::AGAIN: s = "AGAIN"; break;
             case HuntAct::DONE:  s = "DONE"; break;
@@ -431,7 +438,17 @@ static bool ringable(const DetectionEngine& eng) {
     return false;
 }
 
-void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
+// BODY CAMERA NEARBY, over the foot of the screen.
+static void drawOffer(TFT_eSPI& t, int bottom) {
+    if (!s_offer || s_view != View::GAUGE) return;
+    char head[32];
+    snprintf(head, sizeof head, t.width() < 200 ? "%s" : "%s NEARBY", Plain::shortName(s_offered));
+    Notice::panel(t, bottom, s_offered.type, head,
+                  Theme::compact() ? "Your hunt keeps going." : "Your hunt keeps going. The card waits until you open it.",
+                  Theme::colorFor(s_offered.type), nullptr);
+}
+
+static void huntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     const int w = t.width(), h = t.height();
     const Theme::ButtonBarGeom bar = huntBar(w, h);
     const HuntMeter& m = eng.huntMeter();
@@ -452,7 +469,8 @@ void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         q.label = Privacy::name(eng.huntLabel(), pn, sizeof pn); q.swap = eng.huntSwapOffered(); q.swapRssi = eng.huntSwapRssi(); q.caught = s_caught;
         q.back = { b[0].x, b[0].y, b[0].w, b[0].h }; q.stop = { b[n - 1].x, b[n - 1].y, b[n - 1].w, b[n - 1].h };
         Serious::hunt(t, now, eng, q, 22, bar.y - 4);
-        if (n == 3) Serious::button(t, b[1].x, b[1].y, b[1].w, b[1].h, "CLICKS", Settings::huntTick());
+        if (n == 3 && b[1].act == HuntAct::OPEN) Serious::button(t, b[1].x, b[1].y, b[1].w, b[1].h, w < 200 ? "OPEN" : "OPEN CARD", true);
+        else if (n == 3) Serious::button(t, b[1].x, b[1].y, b[1].w, b[1].h, "CLICKS", Settings::huntTick());
         Theme::drawTitleBar(t, "");
         return;
     }
@@ -718,4 +736,9 @@ void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     Squachy::setBubbleSmall(false);
     Squachy::setBubbleSpan(0, 0, 0);
     if (quiet) Squachy::holdBubble(false);
+}
+
+void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
+    huntTick(t, now, eng, advance);
+    drawOffer(t, huntBar(t.width(), t.height()).y - 4);       // over him too, where there is no room beside him
 }

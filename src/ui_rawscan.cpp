@@ -22,6 +22,8 @@ static const int RS_SQ_H         = 0;
 static const int RS_SQ_H         = 70;
 #endif
 // SERIOUS MODE has nobody standing there, so the list gets the room.
+static int g_foot = 0;            // rows the caller keeps for a strip over the buttons
+void uiRawScanSetFoot(int px) { g_foot = px; }
 static int sqBand() { return Settings::serious() ? 0 : RS_SQ_H; }
 
 // Two buttons in place of the normal three-slot bar: BACK (left) and
@@ -92,9 +94,9 @@ static void rowLayout(TFT_eSPI& t, int w, int h, int& bodyTop, int& bodyBottom, 
     // 8 px font a row.
     bodyTop    = RS_TITLE_BOTTOM + sqBand() + 14;
 #if defined(SQW_SMALL)
-    bodyBottom = bar.y - 4 - 3;
+    bodyBottom = bar.y - 4 - 3 - g_foot;
 #else
-    bodyBottom = bar.y - 4 - 14;
+    bodyBottom = bar.y - 4 - 14 - g_foot;
 #endif
     rowH = 21;
 }
@@ -821,7 +823,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     // While it listens, and for a moment after: the SCAN.LOG window.
     const bool hold = feedHolding(now, isBle, done, eng);
     if (!done || hold) {
-        drawFeed(t, now, eng, isBle, done, bodyTop - 2, bodyBottom, w);
+        drawFeed(t, now, eng, isBle, done, bodyTop - 2, bodyBottom - g_foot, w);
         drawBottomBar(t, w, h, isBle);
         return;
     }

@@ -116,6 +116,10 @@ static const char* stateName(AppState s) {
         case AppState::WIFI_PASS: return "WIFI_PASS";
         case AppState::MESH_PHRASE: return "MESH_PHRASE";
         case AppState::MESH_COMPOSE: return "MESH_COMPOSE";
+        case AppState::DESK: return "DESK";
+        case AppState::SIGNAL: return "SIGNAL";
+        case AppState::WATCH_LIST: return "WATCH_LIST";
+        case AppState::BUSY_LIST: return "BUSY_LIST";
         default: return "?";
     }
 }

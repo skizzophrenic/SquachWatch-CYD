@@ -300,7 +300,7 @@ static void head(const char* name) {
     const int z = zOf(S.W), th = headH(), y = (th - 8 * z) / 2;
     if (S.off(0, th)) return;
     S.r(0, 0, S.W, th, TB); S.t(name, 4, y, z, CY);
-    const char* q = V.hold ? "HOLDING" : "DETECTION OFF";       // nothing is being detected while this is open
+    const char* q = V.hold ? "HOLDING" : "ALERTS PAUSED";       // nothing is being detected while this is open
     S.tr(q, S.W - 4, y, z, AM);
     if (V.span < 80) { char r[12]; snprintf(r, sizeof r, "%d-%d", (int)V.lo, (int)(V.lo + V.span)); const int l = 4 + Strip::tw(name, z), e = S.W - 4 - Strip::tw(q, z), w = Strip::tw(r, z); if (e - l > w + 8) S.t(r, (l + e - w) / 2, y, z, WH); }
 }

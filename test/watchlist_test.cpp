@@ -35,6 +35,7 @@ int main() {
     ck("59 seconds quiet is not gone", take(at, t) == Event::NONE);
     t += 61000; tick(t); heard(keys, true, -50, t);
     ck("61 seconds is: BACK, once", take(at, t) == Event::BACK && at == 0 && take(at, t) == Event::NONE);
+    ck("and says how long it was gone", away(0) >= 60 && away(0) <= 62);
     t += 200000; tick(t);
     ck("LEFT is off until asked for", take(at, t) == Event::NONE);
     setWhen(0, WHEN_BACK | WHEN_LEFT);

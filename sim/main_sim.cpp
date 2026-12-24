@@ -79,6 +79,8 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_security.h"
 #include "ui_ignorelist.h"
 #include "ui_watchlist.h"
+#include "ui_notice.h"
+#include "ui_busy.h"
 #include "ui_light.h"
 #include "ui_nudge.h"
 #include "ui_squadupdate.h"
@@ -863,7 +865,7 @@ int main(int argc, char** argv) {
     size_t loraTyped = 0;
     auto tick = [&](uint32_t t) {
         SimClock::nowMs = t;
-        if      (screen == "clear")    { Theme::setRedGlyph(!Squachy::th3Unlocked()); uiClearEmoteTick(t); uiClearTick(frame, t, engine, true, false);
+        if      (screen == "clear")    { Theme::setRedGlyph(!Squachy::th3Unlocked()); uiClearEmoteTick(t); uiClearTick(frame, t, engine, true, false); if (getenv("SQUACHSIM_LISTEN")) uiListenRow(frame, t, t - 2300, t - 200, Theme::computeButtonBar(frame.width(), frame.height()).y - 4);
                                          if (headsUp || simToast || getenv("SQUACHSIM_POWEROFF")) Theme::drawToast(frame, t); }
         else if (screen == "log") {
             uiLogTick(frame, t, engine);
@@ -883,6 +885,7 @@ int main(int argc, char** argv) {
                 const uint32_t from = now + (uint32_t)frames * STEP_MS;
                 if (!queued && t + 1000 >= from) { uiAlertSetQueue((uint8_t)atoi(q)); queued = true; }
             }
+            if (const char* q = getenv("SQUACHSIM_CHIP")) uiAlertSetChip(q);
             uiAlertTick(frame, t, engine, false, nullptr, "");
         }
         // The MORE INFO panel over the main screen: SQUACHSIM_INFO_TYPE=<DetectionType
@@ -921,7 +924,21 @@ int main(int argc, char** argv) {
         else if (screen == "ignorelist") uiIgnoreListTick(frame, t);
         else if (screen == "light")    uiLightTick(frame, t, engine);
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
-        else if (screen == "desk")     uiDeskTick(frame, t, engine);
+        else if (screen == "desk")     {
+            // SQUACHSIM_WAIT: a serious card up with this many behind it. SQUACHSIM_NOTE: the watch panel.
+            if (const char* e = getenv("SQUACHSIM_WAIT")) {
+                static Detection wd; static bool put = false;
+                if (!put) { put = true; simMakeDetection(wd, DetectionType::AXON, t); uiDeskAlert(wd, t); }
+                uiDeskSetWaiting((uint8_t)atoi(e), DetectionType::ALPR);
+            }
+            uiDeskTick(frame, t, engine);
+            if (getenv("SQUACHSIM_NOTE")) {
+                if (Notice::up(t) == Notice::Kind::NONE)
+                    Notice::show(Notice::Kind::WATCH, DetectionType::AIRTAG, "MY KEYS ARE BACK", "Last seen 3 hours ago.", "HUNT IT", Theme::GREEN, 0);
+                Notice::draw(frame, t, Theme::computeButtonBar(frame.width(), frame.height()).y - 4);
+            }
+        }
+        else if (screen == "busy")     uiBusyTick(frame, t);
         else if (screen == "signal")   {
             // SQUACHSIM_MAILAT="ms:NAME:TEXT;ms:NAME:#6": squad messages arriving
             // at those show times ("#6" is canned line 6). Needs --msgs.
@@ -1011,10 +1028,16 @@ int main(int argc, char** argv) {
             if (tapAt && sscanf(tapAt, "%d,%d", &tx, &ty) == 2 && (n == 490 || n == 491)) uiSpectrumTouch(n == 490, tx, ty, n * 60);
             uiSpectrumDraw(out, n * 60);
         }
-        else if (screen == "hunt")     { if (poseIdx == 12) huntFilm(engine, t); engine.loop(); uiHuntTick(frame, t, engine); }
+        else if (screen == "hunt")     { if (poseIdx == 12) huntFilm(engine, t); engine.loop(); if (getenv("SQUACHSIM_OFFER")) { static Detection od; simMakeDetection(od, (DetectionType)atoi(getenv("SQUACHSIM_OFFER")), t); uiHuntSetOffer(&od); } uiHuntTick(frame, t, engine); }
         // SQUACHSIM_SCANNING=1: still listening (the SCAN.LOG feed); =wifi for a WiFi scan.
-        else if (screen == "rawscan")  uiRawScanTick(frame, t, engine, !(getenv("SQUACHSIM_SCANNING") && !strcmp(getenv("SQUACHSIM_SCANNING"), "wifi")),
-                                                     !getenv("SQUACHSIM_SCANNING"));
+        else if (screen == "rawscan")  {
+            const bool scanning = getenv("SQUACHSIM_SCANNING") != nullptr;
+            uiRawScanSetFoot(Notice::stripH() + 2);
+            uiRawScanTick(frame, t, engine, !(scanning && !strcmp(getenv("SQUACHSIM_SCANNING"), "wifi")), !scanning);
+            const int nb = Theme::computeButtonBar(frame.width(), frame.height()).y - 4;
+            if (scanning) Notice::paused(frame, nb, 5400, 8000);
+            else          Notice::strip(frame, nb, "LISTENING AGAIN", "Sweep done. Alerts are back on.", Theme::GREEN);
+        }
         else if (screen == "phone")    uiPhoneTick(frame, t, engine);
         else if (screen == "bingo")    uiBingoTick(frame, t, engine);
         else if (screen == "dex")      uiDexTick(frame, t, engine);
@@ -1351,6 +1374,14 @@ int main(int argc, char** argv) {
             const int wy = (frame.height() - wh) / 2;
             uiSysPropsTouch(frame, wx + 4 + tabIdx * tw + tw / 2, wy + 3 + 18 + 3 + 10);
         }
+    }
+    else if (screen == "busy") {
+        // The seeded log, as if it all came during a hunt.
+        for (uint8_t i = 0; i < engine.logCount(); i++) {
+            Detection* d = const_cast<Detection*>(engine.logAt(i));
+            d->restored = false; d->firstSeen = now > 40000u * (i + 1) ? now - 40000u * (i + 1) : now;
+        }
+        uiBusyCollect(engine, 0, now);
     }
     else if (screen == "watchlist") {
         // SQUACHSIM_WATCH: how many are on it (default 3). tab 1: the picked one's alerts.

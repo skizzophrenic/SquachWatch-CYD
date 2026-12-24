@@ -1,5 +1,6 @@
 // SquachWatch-CYD — desk mode. See ui_desk.h.
 #include "ui_desk.h"
+#include "plain_words.h"
 #include "pet.h"
 #include "clock.h"
 #include "theme.h"
@@ -153,6 +154,33 @@ void uiDeskAlert(const Detection& d, uint32_t now) {
     s_alert = d; s_alertAt = now; s_alertOn = true; }
 bool uiDeskAlertUp(uint32_t now) { return s_alertOn && now - s_alertAt < CARD_MS; }
 const Detection* uiDeskAlertDetection() { return &s_alert; }
+bool uiDeskAlertSerious(uint32_t now) { return uiDeskAlertUp(now) && MustHear::is(s_alert); }
+void uiDeskAlertDone() { s_alertOn = false; }
+static uint8_t       s_waitN = 0;
+static DetectionType s_waitNext = DetectionType::UNKNOWN;
+static int           s_nextX = 0, s_nextY = 0, s_nextW = 0, s_nextH = 0;
+void uiDeskSetWaiting(uint8_t n, DetectionType next) { s_waitN = n; s_waitNext = next; }
+bool uiDeskHitNext(int x, int y, uint32_t now) {
+    return s_waitN && uiDeskAlertUp(now) && x >= s_nextX && x < s_nextX + s_nextW && y >= s_nextY - 3 && y < s_nextY + s_nextH;
+}
+// "NEXT: PLATE CAM", a line on top of the card: one tap and it is its turn.
+static void drawWaiting(TFT_eSPI& t) {
+    if (!s_waitN) { s_nextW = 0; return; }
+    char b[32];
+    if (s_waitN > 1) snprintf(b, sizeof b, "NEXT OF %u: %s", (unsigned)s_waitN, Plain::shortName(s_waitNext));
+    else             snprintf(b, sizeof b, "NEXT: %s", Plain::shortName(s_waitNext));
+    t.setTextSize(1);
+    s_nextH = 18;
+    s_nextW = t.textWidth(b) + 14;
+    s_nextX = s_cardX + s_nextW > t.width() - 4 ? t.width() - 4 - s_nextW : s_cardX;
+    s_nextY = s_cardY - s_nextH - 2;
+    if (s_nextY < 18) s_nextY = s_cardY + 4;                     // the big card reaches the title row: inside it
+    t.fillRoundRect(s_nextX, s_nextY, s_nextW, s_nextH, 4, Theme::BG);
+    t.drawRoundRect(s_nextX, s_nextY, s_nextW, s_nextH, 4, Theme::AMBER);
+    t.setTextColor(Theme::AMBER, Theme::BG);
+    t.setCursor(s_nextX + 7, s_nextY + 5);
+    t.print(b);
+}
 bool uiDeskHitAlert(int x, int y, uint32_t now) {
     return uiDeskAlertUp(now) && x >= s_cardX - 4 && x <= s_cardX + s_cardW + 4 &&
            y >= s_cardY - 4 && y <= s_cardY + s_cardH + 4;
@@ -401,7 +429,7 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
     // Bottom left, just above the buttons: out of the way of his bubble,
     // which lives at the top over the clock. He is the one thing on this
     // screen that can stand being partly covered for nine seconds.
-    if (Settings::deskAlertBig() && !compact) { drawAlertBig(t, barY, now); return; }
+    if (Settings::deskAlertBig() && !compact) { drawAlertBig(t, barY, now); drawWaiting(t); return; }
     s_cardW = compact ? 72 : CARD_W;
     s_cardH = CARD_H;
     s_cardX = compact ? t.width() - s_cardW - 4 : leftX;
@@ -435,6 +463,7 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
     char sig[16];
     snprintf(sig, sizeof sig, "%d dBm", d.rssi);
     printRight(sig, y + 26, Theme::CYAN);
+    drawWaiting(t);
 }
 
 void uiDeskTapTimer(uint32_t now) {
@@ -877,6 +906,7 @@ uint8_t uiDeskStops(int screenW, int screenH, uint32_t now, int16_t* xs, int16_t
     if (s_msgX1 > s_msgX0) add((s_msgX0 + s_msgX1) / 2, (s_msgY0 + s_msgY1) / 2);
 #endif
     if (uiDeskAlertUp(now)) add(s_cardX + s_cardW / 2, s_cardY + s_cardH / 2);
+    if (s_waitN && s_nextW && uiDeskAlertUp(now)) add(s_nextX + s_nextW / 2, s_nextY + s_nextH / 2);
     int tx, ty, tw, th, bx, bw;
     timerRects(screenW, screenH, tx, ty, tw, th, bx, bw);
     add(tx + tw / 2, ty + th / 2);                 // FOCUS

@@ -21,6 +21,7 @@ struct Live {                          // since the board started
     uint32_t heardAt;                  // 0 = not yet
     uint32_t closerAt;
     uint32_t eventAt;
+    uint32_t away;                     // seconds, at the last BACK
     int16_t  avg;                      // the signal, smoothed, times 8
     int16_t  bar;                      // CLOSER is measured from here
     int8_t   rssi;
@@ -193,6 +194,11 @@ void heard(const uint8_t* m, bool isBle, int8_t rssi, uint32_t now) {
     const bool fresh = l.heardAt ? now - l.heardAt >= GONE_MS && (int32_t)(now - l.heardAt) > 0
                                  : now - s_bootAt >= GONE_MS;
     l.rssi = rssi;
+    if (fresh) {
+        uint32_t n = 0;
+        const Seen s = seen((uint8_t)at, now, n);
+        l.away = s == Seen::GONE_SECS ? n : s == Seen::GONE_DAYS ? n * 86400u : 0;
+    }
     if (fresh || !l.avg) {
         l.avg = l.bar = (int16_t)(rssi * 8);
         l.closerAt = stamp(now);               // arriving is its own news
@@ -218,6 +224,7 @@ bool follow(const uint8_t* from, const uint8_t* to) {
     changed();
     return true;
 }
+uint32_t away(uint8_t i) { return i < s_n ? s_live[i].away : 0; }
 bool moved(uint8_t i) { return i < s_n && s_live[i].moved; }
 
 Event take(uint8_t& i, uint32_t now) {

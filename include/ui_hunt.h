@@ -25,11 +25,15 @@ enum class HuntAct : uint8_t {
     AGAIN,      // ...back to the gauge, the clock started over
     DONE,       // ...as STOP
     NO, YES,    // the question's answers
+    OPEN,       // the card of a serious catch made during the hunt
 };
 struct HuntBtn { HuntAct act; int16_t x, y, w, h; };
 uint8_t uiHuntButtons(int w, int h, HuntBtn out[5]);
 HuntAct uiHuntHit(int x, int y, int w, int h);
 bool    uiHuntHitBack(int x, int y, int w, int h);    // where a BACK key goes
+// The serious catch whose card is waiting, or null: a panel says so, and its
+// button takes TURN's place.
+void    uiHuntSetOffer(const Detection* d);
 void    uiHuntCardDone();                             // the ending is put away
 bool    uiHuntHasTick();
 // A tick has just sounded (or buzzed): the glow round the edge keeps time.

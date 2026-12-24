@@ -1,3 +1,4 @@
+#include <cstdlib>
 // SquachWatch-CYD PC emulator — stand-in DetectionEngine + SdLog.
 //
 // This replaces src/detection.cpp and src/sd_log.cpp in the sim build.
@@ -204,7 +205,15 @@ static RawBleResult simRaw(uint8_t tag, int8_t rssi, const char* name, const uin
     r.kind = rawBleKindOf(adv, n);
     return r;
 }
+// SQUACHSIM_SCANMS: how long a sweep takes, for the parts of the real loop that
+// wait for one. Without it a sweep is done the moment it starts.
+static uint32_t s_sweepAt = 0;
+static bool     s_sweeping = false;
+static uint32_t sweepMs() { static const char* e = getenv("SQUACHSIM_SCANMS"); return e ? (uint32_t)atoi(e) : 0; }
+static bool     sweepDone() { return !sweepMs() || !s_sweepAt || millis() - s_sweepAt >= sweepMs(); }
+static void     sweepStart() { s_sweepAt = millis() | 1u; s_sweeping = sweepMs() != 0; }
 void DetectionEngine::startRawBleScan() {
+    sweepStart();
     _rawBleCount = 0;
     static const uint8_t IPHONE[]  = { 0x02, 0x01, 0x1A, 0x0A, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x03, 0x1C, 0x12, 0x34, 0x56 };
     static const uint8_t AIRPODS[] = { 0x0B, 0xFF, 0x4C, 0x00, 0x07, 0x06, 0x01, 0x0E, 0x20, 0x55, 0xAA, 0x01 };
@@ -220,22 +229,22 @@ void DetectionEngine::startRawBleScan() {
     postRawBle(simRaw(6, -81, nullptr, FINDMY, sizeof FINDMY));
     postRawBle(simRaw(7, -88, nullptr, PLAIN, sizeof PLAIN));
 }
-bool DetectionEngine::rawBleScanDone() const { return true; }
+bool DetectionEngine::rawBleScanDone() const { return sweepDone(); }
 const RawBleResult* DetectionEngine::rawBleAt(uint8_t idx) const {
     return idx < _rawBleCount ? &_rawBle[idx] : nullptr;
 }
-void DetectionEngine::startRawWifiScan() {}
-bool DetectionEngine::rawWifiScanDone() const { return true; }
+void DetectionEngine::startRawWifiScan() { sweepStart(); }
+bool DetectionEngine::rawWifiScanDone() const { return sweepDone(); }
 uint8_t DetectionEngine::rawWifiCount() const { return 0; }
 const char* DetectionEngine::rawWifiSsid(uint8_t) const { return ""; }
 int8_t DetectionEngine::rawWifiRssi(uint8_t) const { return 0; }
 uint8_t DetectionEngine::rawWifiChannel(uint8_t) const { return 0; }
 bool DetectionEngine::rawWifiOpen(uint8_t) const { return false; }
 const uint8_t* DetectionEngine::rawWifiBssid(uint8_t) const { return nullptr; }
-void DetectionEngine::stopRawScan() {}
-void DetectionEngine::finishRawScan() {}
-uint32_t DetectionEngine::rawScanLeftMs() const { return 0; }
-bool DetectionEngine::detectionPaused() const { return false; }
+void DetectionEngine::stopRawScan() { s_sweeping = false; }
+void DetectionEngine::finishRawScan() { if (sweepDone()) s_sweeping = false; }
+uint32_t DetectionEngine::rawScanLeftMs() const { return s_sweeping && !sweepDone() ? sweepMs() - (millis() - s_sweepAt) : 0; }
+bool DetectionEngine::detectionPaused() const { return s_sweeping; }
 void DetectionEngine::startUpdateRadio() {}
 void DetectionEngine::stopUpdateRadio() {}
 

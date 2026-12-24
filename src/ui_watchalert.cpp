@@ -54,6 +54,11 @@ static uint32_t s_lineAt   = 0;
 static bool     s_lineFirst = true;
 static char     s_line[96];
 static const uint32_t LINE_MS = 7000;
+static WatchList::Event s_event = WatchList::Event::BACK;
+static uint32_t s_away = 0;
+static bool     s_locked = false;
+void uiWatchAlertSetEvent(WatchList::Event e, uint32_t away, bool locked) { s_event = e; s_away = away; s_locked = locked; }
+static const char* headWord() { return s_event == WatchList::Event::LEFT ? "IT LEFT" : s_event == WatchList::Event::CLOSER ? "CLOSER" : "LOCKED ON"; }
 
 namespace {
 
@@ -235,7 +240,7 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
         t.setTextSize(2);
         t.setTextColor(g3);
         t.setCursor(x0, 6);
-        t.print("LOCKED ON");
+        t.print(headWord());
         fitPrint(t, x0, 28, v.label, cw, 1, (uint16_t)0xB7F5, false);
         if (v.haveRssi) trendLine(t, x0, 40, v, g3, false, cw);
         (void)advance; (void)hintY;
@@ -279,10 +284,10 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
     Squachy::drawWaving(t, sx, feet, now, sc, s_line, now - s_lineAt < 2500, 0, false, lift);
     Squachy::setBubbleSmall(false);
     Squachy::setHeadset(false);
-    headline(t, rcx, bandBot + 2, "LOCKED ON", g3);
+    headline(t, rcx, bandBot + 2, headWord(), g3);
 
     // Beside the headline: what it is and how strong, then which way.
-    const int nx = rcx + Theme::bangersTextWidth("LOCKED ON", Theme::BangersSize::MD) / 2 + 10;
+    const int nx = rcx + Theme::bangersTextWidth(headWord(), Theme::BangersSize::MD) / 2 + 10;
     const int nw = w - nx - 6;
     char nb[40];
     if (v.haveRssi) snprintf(nb, sizeof nb, "%s  %d dBm", v.label, (int)v.rssi);
@@ -324,11 +329,20 @@ void uiWatchAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
         const WatchView v = gather(eng);
         switch (s_lineStep) {
             case 0:
-                snprintf(s_line, sizeof s_line, "Heads up! The %s you're watching is back in range.", v.label);
+                if (s_event == WatchList::Event::LEFT)
+                    snprintf(s_line, sizeof s_line, "%s is gone. Not a peep for two minutes.", v.label);
+                else if (s_event == WatchList::Event::CLOSER)
+                    snprintf(s_line, sizeof s_line, "%s just moved a lot closer. To us. On purpose?", v.label);
+                else if (s_away >= 7200)
+                    snprintf(s_line, sizeof s_line, "%s is back! Gone %lu %s. No postcard.", v.label,
+                             (unsigned long)(s_away >= 172800 ? s_away / 86400 : s_away / 3600), s_away >= 172800 ? "days" : "hours");
+                else
+                    snprintf(s_line, sizeof s_line, "Heads up! %s is back in range.", v.label);
                 break;
             case 1:
                 snprintf(s_line, sizeof s_line, "%s",
-                         v.trend > 0 ? "It's getting closer. The nearer the middle, the nearer to you."
+                         s_event == WatchList::Event::LEFT ? "That dot is the last place I heard it. After that, nothing."
+                       : v.trend > 0 ? "It's getting closer. The nearer the middle, the nearer to you."
                        : v.trend < 0 ? "It's moving away. The dot drifts out as it goes."
                                      : "It's holding still. The nearer the middle, the nearer to you.");
                 break;
@@ -336,7 +350,7 @@ void uiWatchAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
 #if defined(SQW_SMALL)
                 snprintf(s_line, sizeof s_line, "BACK closes this. The button stops watching it.");
 #else
-                snprintf(s_line, sizeof s_line, "Tap anywhere to close this. The button stops watching it.");
+                snprintf(s_line, sizeof s_line, s_locked ? "Tap anywhere to close this." : "Tap anywhere to close this. The button stops watching it.");
 #endif
                 break;
         }
@@ -348,7 +362,7 @@ void uiWatchAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
     if (Theme::compact()) {
         int bx, by, bw, bh;
         removeRect(t, bx, by, bw, bh);
-        Theme::drawButton(t, bx, by, bw, bh, removeLabel(t, bw), false, 1);
+        if (!s_locked) Theme::drawButton(t, bx, by, bw, bh, removeLabel(t, bw), false, 1);
         return;
     }
 #if defined(SQW_SMALL)
@@ -361,6 +375,7 @@ void uiWatchAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
     t.setCursor((w - t.textWidth(tapMsg)) / 2, hintY);
     t.print(tapMsg);
     Theme::bodyFontOff(t);
+    if (s_locked) return;
     int bx, by, bw, bh;
     removeRect(t, bx, by, bw, bh);
     Theme::drawButton(t, bx, by, bw, bh, removeLabel(t, bw), false);
