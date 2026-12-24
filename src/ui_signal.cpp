@@ -4301,6 +4301,7 @@ bool remoteLayer(TFT_eSPI& t, uint32_t now) {
     return s_remote;
 }
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
+    struct Studio { Studio() { Squachy::studioLight(true); } ~Studio() { Squachy::studioLight(false); } } studio;   // on every way out
 #if !defined(ESP_PLATFORM)
     // The emulator, filming a game: SQUACHSIM_FILM=<name> starts it, and
     // SQUACHSIM_PICKS="0012..." answers each choice in turn after 1.8 s

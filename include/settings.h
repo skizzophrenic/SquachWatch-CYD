@@ -196,6 +196,17 @@ namespace Settings {
     void       toggleRotationLock();
 
     // The Legend's aura: lit unless put out on the APPEARANCE page.
+    // The 3D Squachy (src/squachy_star.h): 74 KB of pictures, on the boards with
+    // the flash and the memory to spare. Everybody else draws him, always.
+#if !defined(SQW_STAR)
+#if defined(SQW_SMALL) || (defined(ESP_PLATFORM) && !defined(TAB5) && !(defined(BOARD_HAS_PSRAM) && defined(CONFIG_IDF_TARGET_ESP32S3)))
+#define SQW_STAR 0
+#else
+#define SQW_STAR 1
+#endif
+#endif
+    bool       starLook();      // SQUACHY: 3D rather than drawn
+    void       toggleStarLook();
     bool       auraShown();
     void       toggleAura();
     // DETECTIONS on the APPEARANCE page: XP (the counter buttons across the

@@ -39,8 +39,8 @@ namespace Theme {
     // above). Deliberately NOT part of the swappable palette — he
     // should look like Squachy no matter which UI theme is active.
     constexpr uint16_t FUR_DARK     = 0x38C0;  // #3d1800 shadow only
-    constexpr uint16_t FUR_MAIN     = 0x5941;  // #5a2808 body/head fill
-    constexpr uint16_t FUR_LIGHT    = 0x9326;  // #965a32 highlight/outline
+    constexpr uint16_t FUR_MAIN     = 0x4920;  // #492400 body/head fill
+    constexpr uint16_t FUR_LIGHT    = 0x9240;  // #924900 highlight/outline (both picked off the 8-bit frame: squachy_look.h has the shades)
     constexpr uint16_t SKIN_TAN     = 0xF60F;  // #f4c07a face patch
     constexpr uint16_t SKIN_DARK    = 0xCB88;  // #c87040 ear inner
 

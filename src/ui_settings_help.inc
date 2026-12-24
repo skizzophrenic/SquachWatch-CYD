@@ -73,6 +73,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::SHOW_ALL, "Also list what this mode does not use", nullptr },
     // APPEARANCE
     { SettingsRow::SQUACHY_SIZE, "How big he stands on the main screen", nullptr },
+    { SettingsRow::STAR_LOOK, "Drawn, or in 3D while he wears no outfit", nullptr },
     { SettingsRow::OUTFIT, "Earned by catching things", nullptr },
     { SettingsRow::PET, "Company for him. More turn up as you go", nullptr },
     { SettingsRow::SHADES_COLOR, "The color of his sunglasses", nullptr },

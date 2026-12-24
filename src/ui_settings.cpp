@@ -210,7 +210,7 @@ static const SettingsRow APPEARANCE_ROWS[] = {
     // How HE looks comes first -- these are the rows people open this page to
     // change, and they were a scroll away on the main list. AURA only
     // appears once it has been earned; see buildDisplayList().
-    SettingsRow::SQUACHY_SIZE, SettingsRow::OUTFIT,
+    SettingsRow::SQUACHY_SIZE, SettingsRow::STAR_LOOK, SettingsRow::OUTFIT,
 #if !defined(SQW_SMALL)   // on the main list there, where it can be found
     SettingsRow::PET,
 #endif
@@ -433,7 +433,7 @@ static bool isShowSoundRow(SettingsRow r) {
 // from the main screen draws them.
 static bool isHomeOnlyRow(SettingsRow r) {
     switch (r) {
-        case SettingsRow::REPLAY_INTRO: case SettingsRow::SHOW_OFF: case SettingsRow::SQUACHY_SIZE: case SettingsRow::BANTER:
+        case SettingsRow::REPLAY_INTRO: case SettingsRow::SHOW_OFF: case SettingsRow::SQUACHY_SIZE: case SettingsRow::STAR_LOOK: case SettingsRow::BANTER:
         case SettingsRow::VIEW_DIARY: case SettingsRow::BINGO: case SettingsRow::DEX: case SettingsRow::CRYPTID_GUIDE:
         case SettingsRow::JOURNAL: case SettingsRow::ENCOUNTERS: case SettingsRow::DET_STYLE: case SettingsRow::LAVA_LAMP:
         case SettingsRow::FONT_XP: return true;
@@ -487,7 +487,7 @@ static bool isSquachyOnlyRow(SettingsRow r) {
            // Nor SQUACHMESH: messages and Heads-Ups arrive in every mode.
            r == SettingsRow::SHADES_COLOR || r == SettingsRow::SQUACHY_SIZE ||
            r == SettingsRow::OUTFIT ||
-           r == SettingsRow::PET || r == SettingsRow::AURA;
+           r == SettingsRow::PET || r == SettingsRow::AURA || r == SettingsRow::STAR_LOOK;
 }
 
 enum class RowGroupId : uint8_t { APPEARANCE, BEHAVIOR, SQUACHY, SYSTEM, DESK, SQUAD, WATCH, FONTS, ALERTS, WARDRIVE, JOURNAL, SOUNDS, SHOW };
@@ -576,6 +576,7 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::STATUS_LIGHT:
         case SettingsRow::SHADES_COLOR:
         case SettingsRow::AURA:
+        case SettingsRow::STAR_LOOK:
         // SIZE, OUTFIT and PET moved onto the APPEARANCE page with the rest of
         // how he looks. They answer APPEARANCE rather than SQUACHY so the page
         // draws under one header instead of splitting in two.
@@ -750,6 +751,9 @@ static uint8_t buildDisplayList(DisplayItem* out) {
 #endif
         if (r == SettingsRow::PET && !Squachy::anyPetUnlocked()) continue;
         if (r == SettingsRow::AURA && !Squachy::hasAura()) continue;
+#if !SQW_STAR
+        if (r == SettingsRow::STAR_LOOK) continue;
+#endif
         // No battery to show, no lamp to switch.
         if (r == SettingsRow::LAVA_LAMP && !uiClearHasBattery()) continue;
         // Not a secret, just impossible: a board without a second app slot or
@@ -2352,6 +2356,9 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::AURA:
             label = "AURA"; value = Settings::auraShown() ? "LIT" : "OUT";
             break;
+        case SettingsRow::STAR_LOOK:   // the pictures come undressed: an outfit is always drawn
+            label = "SQUACHY"; value = !Settings::starLook() ? "DRAWN" : Squachy::outfitIndex() == 0 ? "3D" : "3D UNDRESSED";
+            break;
         case SettingsRow::FONTS:
             label = "FONTS"; value = ">";
             break;
@@ -2439,6 +2446,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::LAVA_LAMP:      return Settings::lavaLamp();
         case SettingsRow::DET_STYLE:      return Settings::detXp();
         case SettingsRow::AURA:           return Settings::auraShown();
+        case SettingsRow::STAR_LOOK:      return !Settings::starLook();
         case SettingsRow::ALERT_MOTION:   return Settings::alertAnimate();
         case SettingsRow::ALERT_DESK:     return Settings::alertSunset();
         case SettingsRow::ALERT_STYLE:    return Settings::alertSkin() == Settings::defaultAlertSkin();
@@ -2472,6 +2480,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::LAVA_LAMP:      if (!rowIsDefault(r)) Settings::toggleLavaLamp(); break;
         case SettingsRow::DET_STYLE:      if (!rowIsDefault(r)) Settings::toggleDetXp(); break;
         case SettingsRow::AURA:           if (!rowIsDefault(r)) Settings::toggleAura(); break;
+        case SettingsRow::STAR_LOOK:      if (!rowIsDefault(r)) Settings::toggleStarLook(); break;
         case SettingsRow::ALERT_MOTION:   if (!rowIsDefault(r)) Settings::toggleAlertAnimate(); break;
         case SettingsRow::ALERT_DESK:     if (!rowIsDefault(r)) Settings::toggleAlertSunset(); break;
         case SettingsRow::ALERT_STYLE:    while (!rowIsDefault(r) && guard++ < 24) Settings::cycleAlertSkin(false); break;

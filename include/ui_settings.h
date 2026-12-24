@@ -46,6 +46,7 @@ enum class SettingsRow : uint8_t {
     SQUACHMESH,     // announce ourselves to other SquachWatches
     APPEARANCE,     // opens the APPEARANCE page: the display rows, and the aura
     AURA,           // on the APPEARANCE page, once he is a Legend
+    STAR_LOOK,      // on the APPEARANCE page: drawn or 3D, on the boards that carry the pictures (SQW_STAR)
     SYSTEM,         // opens the SYSTEM page: calibrate, colours, diagnostics, reset
     WATCH_TARGET,   // "WATCHING: <name>", only while a watch is set. Taps clear it.
     HUNT_TARGET,    // "HUNTING: <name>", same deal

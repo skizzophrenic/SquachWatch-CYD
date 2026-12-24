@@ -5178,8 +5178,8 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     const int sqFeet        = tallPanel ? h * 4 / 5 : squachyBottom;
     const int sqCap         = sqFeet - w * 9 / 10;
     const int sqTop         = (tallPanel && sqCap > bandTop) ? sqCap : bandTop;
-    // Measured: feet ended 6 rows above the bar; CLASSIC never sank them.
-    const int SQ_FOOT_SINK  = xp ? 6 : 0;
+    // His feet stay where they are put now, so they are put right on the bar.
+    const int SQ_FOOT_SINK  = 0;
 
     // Background animation, the whole screen top to bottom -- style picked
     // from the settings menu. It used to stop just above the button bar and

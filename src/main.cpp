@@ -13722,6 +13722,7 @@ void loop() {
                             break;
                         case SettingsRow::APPEARANCE:  uiSettingsOpenAppearance(true); break;
                         case SettingsRow::AURA:        Settings::toggleAura(); break;
+                        case SettingsRow::STAR_LOOK:   Settings::toggleStarLook(); break;
                         case SettingsRow::DET_STYLE:   Settings::toggleDetXp(); break;
                         case SettingsRow::LAVA_LAMP:   Settings::toggleLavaLamp(); break;
                         case SettingsRow::SEASONAL:    Settings::toggleSeasonal(); break;

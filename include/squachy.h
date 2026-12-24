@@ -798,6 +798,10 @@ namespace Squachy {
     DetectionType lastCaught();
 #endif
 
+    // NEWSROOM is drawing: whoever is on camera is lit pink and blue, whatever
+    // the background is. Turned off again when the frame is done.
+    void studioLight(bool on);
+
     void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale = 1.0f,
                     const char* line = nullptr, bool talking = false, int wanderRangePx = 0,
                     bool waving = true, int bubbleGap = 34, bool laughing = false,

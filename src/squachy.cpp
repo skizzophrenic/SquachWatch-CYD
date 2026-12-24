@@ -4992,7 +4992,7 @@ static void yzFront(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
     auto fork = [&](int g, uint16_t c) {
         t.fillRoundRect(cx2 - S(14) - g, hh + S(16) - g, S(5) + 2 * g, S(10) + 2 * g, S(2), c);
         t.fillRoundRect(cx2 + S(9) - g,  hh + S(16) - g, S(5) + 2 * g, S(10) + 2 * g, S(2), c);
-        t.fillRect(cx2 - S(12) - g, hh + S(24), S(24) + 2 * g, S(3), c);
+        t.fillRect(cx2 - S(12) - g, hh + S(22), S(24) + 2 * g, S(5), c);
         t.fillTriangle(cx2 - S(12) - g, hh + S(26), cx2 + S(1) + g, hh + S(26), cx2 - S(6), hh + S(41) + 2 * g, c);
         t.fillTriangle(cx2 - S(1) - g, hh + S(26), cx2 + S(12) + g, hh + S(26), cx2 + S(6), hh + S(41) + 2 * g, c);
     };
@@ -6927,6 +6927,45 @@ static void ankleCuff(TFT_eSPI& t, float scale, bool own) {
     }
 }
 
+// Which way he last moved, 1 right, -1 left: a walk is seen from that side.
+static int8_t s_stepDir = 1;
+// A visitor's laugh: his bounce is the caller's, his face is ours.
+static bool   s_guestLaugh = false;
+
+#include "squachy_look.h"
+#if SQW_STAR
+#include "squachy_star.h"
+#endif
+void studioLight(bool on) { Look::s_news = on; }
+
+// SHADES COLOR, drawn or 3D.
+static const uint16_t SHADE_TINTS[4] = { Theme::CYAN, Theme::VAPOR_PINK, Theme::GREEN, Theme::VAPOR_PURPLE };
+
+// The name sticker, last of all so it sits on top of whatever the costume
+// put on his chest. It is pinned to the torso, so it bobs, crouches and
+// bows with him. The small font does not scale, which means the sticker
+// is usually wider than the torso it is stuck to -- which is also how a
+// real HELLO MY NAME IS badge sits on a small child.
+static void nameSticker(TFT_eSPI& t, int cx2, int hy, float scale, uint16_t keyCol) {
+    using namespace Theme;
+    auto S = [scale](int v) { return (int)(v * scale); };
+    if (s_nameTag) {
+        t.setTextSize(1);
+        t.setTextWrap(false);
+        const int tw = t.textWidth(s_nameTag);
+        const int bw = tw + 6, bh = 12;
+        const int bx = cx2 - bw / 2;
+        const int by = hy + S(32) - bh / 2;   // mid-chest, clear of the chin
+        const uint16_t paper = (uint16_t)0xF79D;
+        t.fillRoundRect(bx - 1, by - 1, bw + 2, bh + 2, 3, keyCol);
+        t.fillRoundRect(bx, by, bw, bh, 2, paper);
+        t.fillRect(bx, by, bw, 2, (uint16_t)0xD945);   // the red band along the top
+        t.setTextColor(BLACK, paper);
+        t.setCursor(bx + 3, by + 3);
+        t.print(s_nameTag);
+    }
+}
+
 static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mood m, float scale,
                      bool forceTalking = false, bool ownsBubble = true) {
     auto S = [scale](int v) { return (int)(v * scale); };
@@ -6946,6 +6985,16 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         case VisitPose::PULL:   cx2 -= s_reachDir * S(4); break;
         default: break;
     }
+    // Standing, his feet stay put and he breathes: the breath sinks him the
+    // same way a crouch does. Walking, he rises over each step.
+    const bool plain = currentOutfit() == OutfitId::NONE && s_outfitTop < 0;
+    const bool steps = m == Mood::WALK && s_walkBeat == 0 && !s_dangle;
+    const bool stands = !steps && !s_dangle && m != Mood::BOUNCE && m != Mood::DANCE && m != Mood::SHOCKED && m != Mood::TRIP && !s_guestLaugh;
+    Look::Pose ps;
+    memset(&ps, 0, sizeof ps);
+    if (steps)       ps = Look::walking(now, scale, s_stepDir, plain);
+    else if (stands) ps = Look::breathing(now, scale, plain && m == Mood::IDLE && !s_binoc && !pending(now, s_duckUntil));
+    crouch += (int)ps.dip;
     hy += crouch;
 
     using namespace Theme;
@@ -7249,7 +7298,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     const uint16_t keyCol = aura ? auraKey(now, m)
                           : (outfitNow == OutfitId::PARKA)
                             ? (uint16_t)0x8A21      // a seam, not an edge
-                            : blend(FUR_DARK, BLACK, 150);
+                            : Look::KEY;
     // Behind him like the wings, the hide, the tail and the rune circle. The
     // ground is where his soles are, which a crouch leaves put while hy sinks.
     SQ_LAP(X3);
@@ -7257,279 +7306,180 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     SQ_LAP(X4);
     const int kb = (S(1) < 1) ? 1 : S(1);          // rim thickness, min 1px
 
-    // ---- what a costume hides is not drawn ------------------------------
-    // He is drawn back to front and a costume goes on over him, so some of
-    // him was being painted only to be painted over: a torso under a robe, a
-    // foot under a boot. Each piece skipped below is skipped only where the
-    // thing that covers it is known to cover all of it, and the test of that
-    // was not the reasoning but the emulator: every outfit through every move
-    // he has, rendered both ways, without one pixel different.
+    // The robes hang past his legs, so neither his legs nor their outline is
+    // drawn behind them: what would be drawn there is painted straight over.
     const bool yz = (outfitNow == OutfitId::YZZERD), o9 = (outfitNow == OutfitId::OVER9000);
-    // YZZERD's robe: the first row below its outline, which ends a row under
-    // its hem (see yzRobe(), which works the hem out the same way). Carried
-    // by the scruff his legs kick sideways, so there nothing is assumed.
     int robeEnd = -30000;
     if (yz && !s_dangle) {
         int hem = hy + S(48);
         if (m != Mood::WALK && hem > hy + S(49) - crouch) hem = hy + S(49) - crouch;
         robeEnd = hem + 2;
     }
-    // His feet, under YZZERD's slippers (the same shape) and OVER 9000's boots.
-    const bool feetHidden = yz || o9;
-    // His torso, under the robe, the gi, or a garment drawn as the very same
-    // rounded box in another colour.
+    const bool feetHidden = yz || o9 || t3 || outfitNow == OutfitId::SPACE || outfitNow == OutfitId::PARKA;
     const bool torsoHidden = o9 || robeEnd >= hy + S(23) + S(18) ||
                              outfitNow == OutfitId::SPACE || outfitNow == OutfitId::PLUMBER ||
                              outfitNow == OutfitId::TALLBRO || outfitNow == OutfitId::CAPTAIN;
-    // A leg and its outline, from robeEnd down.
-    auto legKey = [&](int x, int y, int w, int h) {
-        if (!SQUACHY_KEYLINE) return;
-        int y0 = y - kb;
-        const int y1 = y + h + kb;
-        if (y0 < robeEnd) y0 = robeEnd;
-        if (y1 > y0) t.fillRect(x - kb, y0, w + 2 * kb, y1 - y0, keyCol);
-    };
-    auto keyRR = [&](int x, int y, int w, int h, int r) {
-        if (SQUACHY_KEYLINE) t.fillRoundRect(x - kb, y - kb, w + 2 * kb, h + 2 * kb, r, keyCol);
-    };
-    auto keyR = [&](int x, int y, int w, int h) {
-        if (SQUACHY_KEYLINE) t.fillRect(x - kb, y - kb, w + 2 * kb, h + 2 * kb, keyCol);
-    };
-    auto keyW = [&](int x0, int y0, int x1, int y1, int w) {
-        if (SQUACHY_KEYLINE) wideLine(t, x0, y0, x1, y1, w + 2 * kb, keyCol);
-    };
-    // Crown spikes. They poke above the head's own keyline, so without
-    // this they were the one part of the silhouette left unoutlined.
-    //
-    // Sideways and UPWARD only -- never down. A spike's base sits flush on
-    // the skull, so growing the triangle downward as well would lay a dark
-    // bar across the top of his head where there is no silhouette edge to
-    // trace. Vertices at or below the centroid keep their y exactly.
-    auto keyT = [&](int x1, int y1, int x2, int y2, int x3, int y3) {
-        if (!SQUACHY_KEYLINE) return;
-        const int gx = (x1 + x2 + x3) / 3, gy = (y1 + y2 + y3) / 3;
-        auto ox = [&](int v) { return v + (v > gx ? kb : (v < gx ? -kb : 0)); };
-        auto oy = [&](int v) { return v < gy ? v - kb : v; };
-        t.fillTriangle(ox(x1), oy(y1), ox(x2), oy(y2), ox(x3), oy(y3), keyCol);
-    };
-
-    // ---- silhouette keyline -------------------------------------------
-    // A dark outline one pixel proud of every major mass. Squachy's own
-    // darkest brown is close to several of the backgrounds -- he sinks
-    // into the fire and the tunnel -- and this is the cheapest thing that
-    // fixes him everywhere at once rather than per background.
-    //
-    // Drawn as expanded copies of the shapes underneath rather than as
-    // stroked outlines: the arms and legs move, and a real outline would
-    // have to be recomputed per pose, where an oversized copy just works.
-    // Flip SQUACHY_KEYLINE to false to take the whole thing back out.
-    if (SQUACHY_KEYLINE) {
-        // Head and torso ONLY. Both are anchored to hy, which already
-        // carries the bob, so a copy drawn here stays under them.
-        //
-        // Arms and legs are deliberately not outlined here. They move --
-        // legs lift on the walk cycle, arms sway on idle, and several
-        // moods throw the arms out as wide lines at entirely different
-        // angles. An outline drawn once at the neutral pose stays put
-        // while the limb slides out from under it, which is exactly the
-        // "outline isn't stuck to him" effect. Each limb draws its own,
-        // immediately before itself, further down.
-        // The head's own keyline is skipped for VOID EYE: there is no skull
-        // under that costume, and a dark outline sized to one would show as a
-        // halo around the sphere.
-        if (outfitNow != OutfitId::VOIDEYE)
-            // At the head's LIVE position: the squash-and-stretch drop and a
-            // bow's or howl's head offset both move the head, and an outline
-            // left at the base position showed as a black cap above a bowed
-            // head.
-            t.fillRoundRect(cx2 - S(16), hy + s_headDrop + actHead - S(1), S(32), S(26), S(8), keyCol);
-        if (robeEnd < hy + S(22) + S(20))
-            t.fillRoundRect(cx2 - S(torsoHalf() + 1), hy + S(22), S(2 * torsoHalf() + 2), S(20), S(6), keyCol);
-    }
-
-    // ---- shadow ------------------------------------------------------
-    // OFF, deliberately, and the whole block is kept rather than deleted.
-    //
-    // It sits at 82% of his height, which is exactly where a headline
-    // pinned above the counter block wants to be, so the two compete for
-    // the same rows at every size he can be drawn at -- a marker render put
-    // 21 of its pixels in the clear. Getting it out from under the text
-    // would need him about 11% SMALLER, and he is worth more big than he is
-    // with a shadow nobody can see.
-    //
-    // Turning it off is not just hiding it: BASE_HEIGHT reserves sixteen of
-    // his sixty-eight base units for it, and with it gone those units are
-    // his. See BASE_HEIGHT_NOSHADOW.
-    if (SQUACHY_SHADOW) {
-    // Deliberately outside the head-group offset below, and anchored to
-    // headTopY rather than hy: the shadow belongs to the ground, not to
-    // him. It stays put while he bobs, hops, is carried and falls.
-    //
-    // Three things move now, where only the width used to.
-    //
-    // SHAPE. s_shadowAdj is signed and the two signs mean different things.
-    // Positive is contact -- he is landing, so it spreads AND flattens, the
-    // product of the two axes held roughly constant, which is what a soft
-    // body hitting the floor looks like. Negative is distance -- he is off
-    // the ground, so it closes in on both axes together instead, because a
-    // shadow that got taller as it got narrower would read as a hole.
-    //
-    // COVERAGE. There is no alpha here. fillEllipse writes opaque pixels, so
-    // the old solid ellipse did not darken the background, it REPLACED it --
-    // a brown decal punched through the digital rain. Painting only the
-    // pixels that pass a 4x4 Bayer threshold gives us the opacity channel the
-    // panel does not have: density IS alpha. It also buys a soft edge for
-    // free, since coverage falls off toward the rim.
-    //
-    // The Bayer cell is indexed by ABSOLUTE screen x/y, never by a running
-    // counter. drawBody() runs more than once per logical frame on banded
-    // boards, and a counter-driven pattern would land differently in each
-    // band and crawl along the seam.
-    {
-        static const uint8_t BAYER4[16] = {  0,  8,  2, 10,
-                                            12,  4, 14,  6,
-                                             3, 11,  1,  9,
-                                            15,  7, 13,  5 };
-        const int rx0 = S(18), ry0 = S(4);
-        int rx = rx0 + s_shadowAdj;
-        int ry;
-        if (s_shadowAdj >= 0) {
-            ry = (rx > 0) ? (ry0 * rx0 + rx / 2) / rx : ry0;   // spread, flatten
-        } else {
-            ry = (rx0 > 0) ? (ry0 * rx + rx0 / 2) / rx0 : ry0; // close in, both axes
-        }
-        if (rx < 4) rx = 4;
-        if (ry < 2) ry = 2;
-        const int sy   = headTopY + S(62);
-        const int rx2  = rx * rx, ry2 = ry * ry;
-        const int cov0 = (int)s_shadowCov;
-        const uint16_t sc = blend(BG, FUR_DARK, 70);
-        for (int dy = -ry; dy <= ry; dy++) {
-            const int yy = sy + dy;
-            const int qy = (dy * dy * 256) / ry2;
-            if (qy > 256) continue;
-            // One sqrt a row, not one a pixel: the row's half-width.
-            const int dxm = (int)(rx * sqrtf(1.0f - (float)qy / 256.0f));
-            for (int dx = -dxm; dx <= dxm; dx++) {
-                const int q = qy + (dx * dx * 256) / rx2;
-                if (q > 256) continue;
-                // Full in the core, a quarter at the rim. 16 always paints;
-                // the cell it is tested against runs 0-15.
-                const int cov = (cov0 * (256 - (q * 3) / 4)) >> 8;
-                const int xx  = cx2 + dx;
-                if (cov > (int)BAYER4[((yy & 3) << 2) | (xx & 3)])
-                    t.drawPixel(xx, yy, sc);
-            }
-        }
-    }
-    }
-
-    // The bros' overalls come down the legs: denim from the hip to the ankle.
+    // Clothes that are a whole new front are cut to a plain round-cornered
+    // chest; everybody else gets his own.
+    const bool ownTorso = !torsoHidden && !yz && !t3 && outfitNow != OutfitId::PARKA && outfitNow != OutfitId::SHAMBLER;
     const bool bros = (outfitNow == OutfitId::PLUMBER || outfitNow == OutfitId::TALLBRO);
-    const uint16_t legCol = bros ? (uint16_t)0x2255
-                          : (outfitNow == OutfitId::SPACE) ? (uint16_t)0xDEDF : furMain;
-    auto legFill = [&](int x, int y, int w, int h) {
-        int y0 = y;
-        const int y1 = y + h;
-        if (y0 < robeEnd) y0 = robeEnd;
-        if (y1 > y0) t.fillRect(x, y0, w, y1 - y0, legCol);
-    };
 
-    // Legs + big bigfoot feet — a simple alternating step lift while
-    // walking (TFT_eSPI has no canvas-style transforms to pivot a real
-    // leg swing on, so this just varies each leg's vertical offset in
-    // opposition, which reads fine at this size). Static otherwise.
-    if (s_dangle) {
-        // Hanging: both legs straight down and kicking out of phase.
-        // Same shapes as the walk cycle, driven faster and without the
-        // ground contact that makes a walk a walk.
-        const float kp = (float)(now % 260) / 260.0f * 6.2831853f;
-        const int kL = (int)(sinf(kp) * S(4));
-        const int kR = (int)(sinf(kp + 3.14159265f) * S(4));
-        keyR(cx2 - S(10) + kL, hy + S(40), S(8), S(12));
-        keyR(cx2 + S(2) + kR,  hy + S(40), S(8), S(12));
-        keyRR(cx2 - S(13) + kL, hy + S(51), S(12), S(6), 2);
-        keyRR(cx2 + S(1) + kR,  hy + S(51), S(12), S(6), 2);
-        t.fillRect(cx2 - S(10) + kL, hy + S(40), S(8), S(12), legCol);
-        t.fillRect(cx2 + S(2) + kR,  hy + S(40), S(8), S(12), legCol);
-        s_footLx = cx2 - S(13) + kL; s_footLy = hy + S(51);
-        s_footRx = cx2 + S(1)  + kR; s_footRy = hy + S(51);
-        if (!feetHidden) {
-            t.fillRoundRect(s_footLx, s_footLy, S(12), S(6), 2, furLight);
-            t.fillRoundRect(s_footRx, s_footRy, S(12), S(6), 2, furLight);
+    // Colors: his own browns are picked straight off the 256 the frame can
+    // show. A recolored one gets its shades worked out from its color.
+    const Look::Light room = Look::light();
+    Look::Pen pen = { t, scale, kb, scale >= 2.4f ? 2 : 1, scale < 1.75f, false, false, keyCol, room.a, room.b, Look::FUR_L, Look::FUR_M, Look::SKIN };
+    if (room.kind == Look::R_FIRE ? sinf((float)now / 90.0f) + sinf((float)now / 57.0f) < -0.3f
+                                  : room.kind == Look::R_RAIN && (now / 900u) % 3u == 0) pen.rim = 1;   // it flickers
+    if (furMain != FUR_MAIN || furLight != FUR_LIGHT) {
+        const GrowthStage gs = plain && !(s_legendary && pending(now, s_legendaryUntil)) ? currentStage() : GrowthStage::FLEDGLING;
+        if (gs == GrowthStage::TRACKER)      { pen.L = Look::tint(Look::FUR_L, CYAN, 50); pen.M = Look::tint(Look::FUR_M, CYAN, 50); }
+        else if (gs == GrowthStage::VETERAN) { pen.L = Look::tint(Look::FUR_L, WHITE, 90); pen.M = Look::tint(Look::FUR_M, WHITE, 90); }
+        else if (gs == GrowthStage::LEGEND)  { pen.L = Look::tint(Look::FUR_L, VAPOR_YELLOW, 110); pen.M = Look::tint(Look::FUR_M, AMBER, 110); }
+        else {
+            if (furLight != FUR_LIGHT) pen.L = Look::rampOf(furLight);
+            if (furMain != FUR_MAIN)   pen.M = Look::rampOf(furMain);
         }
-    } else if (m == Mood::WALK) {
-        // Feet stop while he is striking a beat. A walk cycle still
-        // running under a character who has visibly paused is the single
-        // thing that would read as broken here.
-        float legPhase = s_walkBeat ? 0.0f : (float)(now % 400) / 400.0f * 6.2831853f;
-        int legL = (int)(sinf(legPhase) * S(3));
-        int legR = (int)(sinf(legPhase + 3.14159265f) * S(3));
-        // The HIP stays put and the leg changes length; it used to be the
-        // other way round -- the top moved down by legL while the torso did
-        // not follow, so on the half of the cycle where legL is positive the
-        // leg detached from the body and left a gap at the hip. The torso
-        // bottom sits at S(23)+S(18) and the leg top at S(40), which overlap
-        // by about two pixels at any scale, so a swing of up to S(3) opened a
-        // five-or-six pixel hole. Visible at every size, not just MEDIUM --
-        // that is just where it was spotted.
-        //
-        // Pinning the top is also what a leg does: the hip is a joint, the
-        // foot is what travels.
-        legKey(cx2 - S(10), hy + S(40), S(8), S(10) + legL);
-        legKey(cx2 + S(2),  hy + S(40), S(8), S(10) + legR);
-        keyRR(cx2 - S(13), hy + S(49) + legL, S(12), S(6), 2);
-        keyRR(cx2 + S(1),  hy + S(49) + legR, S(12), S(6), 2);
-        legFill(cx2 - S(10), hy + S(40), S(8), S(10) + legL);
-        legFill(cx2 + S(2),  hy + S(40), S(8), S(10) + legR);
-        s_footLx = cx2 - S(13); s_footLy = hy + S(49) + legL;
-        s_footRx = cx2 + S(1);  s_footRy = hy + S(49) + legR;
-        if (!feetHidden) {
-            t.fillRoundRect(s_footLx, s_footLy, S(12), S(6), 2, furLight);
-            t.fillRoundRect(s_footRx, s_footRy, S(12), S(6), 2, furLight);
+    }
+    // STRIPES finds his fur by its color, so below the neck it stays one flat color.
+    const bool stripes = outfitNow == OutfitId::STRIPES;
+    const Look::Pen headPen = pen;
+    if (stripes) { pen.L = Look::flat(furLight); pen.M = Look::flat(furMain); pen.rim = 0; }
+    if (outfitNow == OutfitId::PARKA) pen.rim = 0;
+    pen.sleeves = stripes || t3 || yz || outfitNow == OutfitId::SPACE || outfitNow == OutfitId::PARKA || outfitNow == OutfitId::WOLFPELT;
+    pen.gloves  = bros || o9 || outfitNow == OutfitId::BLUEBLUR;
+
+    // The look on his face, worked out here because some of them move his head.
+    uint8_t mouth = Look::M_SMILE;
+    float browTilt = 0.0f, browUp = 0.0f, lid = 0.0f, shadeMove = 0.0f, puff = 0.0f, headMove = 0.0f;
+    {
+        Look::Act ia = { Look::F_NONE, 0, 0 };
+        const bool quiet = !(ownsBubble && bubbleText && pending(now, bubbleUntil)) && !forceTalking;
+        if (m == Mood::BOUNCE || s_guestLaugh) { ia.face = Look::F_LAUGH; ia.k = 1.0f; }
+        else if (m == Mood::IDLE && ownsBubble && quiet && !s_binoc) ia = Look::idleAct(now);
+        headMove += ia.dip * 1.8f;
+        switch (ia.face) {
+            case Look::F_SMIRK:   mouth = Look::M_SMIRK; browTilt = 0.5f; break;
+            case Look::F_SUS:     mouth = Look::M_FLAT;  browTilt = 1.4f; browUp = 0.8f; lid = 0.5f; break;
+            case Look::F_PROUD:   mouth = Look::M_GRIN;  browTilt = 0.3f; headMove -= 1.2f * ia.k; puff = 1.6f * ia.k; break;
+            case Look::F_PEEK:    mouth = Look::M_FLAT;  browUp = -1.0f; headMove += 1.2f * ia.k; shadeMove = 4.0f * ia.k; break;
+            case Look::F_LAUGH:   mouth = Look::M_LAUGH; browUp = -1.0f; headMove -= m == Mood::IDLE ? 1.6f * ia.k : 0.0f; break;
+            case Look::F_WORRIED: mouth = Look::M_WAVY;  browTilt = -1.2f; browUp = -0.6f; headMove += 0.8f * ia.k; break;
+            default: break;
         }
-    } else {
-        const int legH = S(10) - crouch, footY = hy + S(49) - crouch;
-        // A boot (VisitPose::KICK): his right foot goes out to the side and
-        // comes back, once, the leg following it half-way -- the same sideways
-        // shift his legs make when he dangles, since nothing here can swing.
-        // KICK_LEFT is the same with his left foot, out to the left.
-        int kx = 0, kl = 0;
-        if (act == VisitPose::KICK || act == VisitPose::KICK_LEFT) {
+        if (m == Mood::SHOCKED)      { mouth = Look::M_OH; browUp = -2.5f; shadeMove = -5.0f; headMove -= 1.0f; ps.hairY -= 2.0f * scale; }
+        else if (m == Mood::SLEEPY)  { mouth = Look::M_YAWN; lid = 1.0f; }
+        else if (m == Mood::STRETCH) { mouth = Look::M_YAWN; lid = 1.0f; }
+        else if (m == Mood::WINK)    mouth = Look::M_SMIRK;
+        else if (act == VisitPose::SAD) { mouth = Look::M_FROWN; browTilt = -1.2f; browUp = -0.6f; shadeMove = 4.0f; }
+        else if (act == VisitPose::GRR || act == VisitPose::STRAIN) { browTilt = 1.4f; browUp = 0.8f; }
+    }
+    const int tx = cx2 + (int)ps.hip;                                  // his middle
+    const int hx = cx2 + (int)(ps.headX + ps.hip * 0.4f);              // his head
+    const int fx = hx + (int)ps.face;                                  // his face, further round
+    const int hh = hy + s_headDrop + actHead + (int)(ps.head + headMove * scale);
+    // Hats and hoods sit where his hair would be.
+    const bool hair = !(outfitNow == OutfitId::TANOOKI || outfitNow == OutfitId::TINFOIL || bros || outfitNow == OutfitId::SPACE ||
+                        outfitNow == OutfitId::BLUEBLUR || outfitNow == OutfitId::CAPTAIN || outfitNow == OutfitId::WOLFPELT ||
+                        outfitNow == OutfitId::VOIDEYE || outfitNow == OutfitId::PARKA || outfitNow == OutfitId::SHARK || yz || o9 || stripes);
+
+#if SQW_STAR
+    // The 3D one: a picture where all of this would be. Whoever wears
+    // something is drawn, and so is everybody on the news.
+    if (plain && !s_headset && !Look::s_news && Settings::starLook()) {
+        uint8_t f = Star::QUIET;
+        const bool talks = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
+        static const uint8_t LIPS[6] = { 1, 2, 3, 2, 0, 1 };
+        if (steps) f = (uint8_t)(Star::WALK + (now / 95u) % 8u);
+        else if (m == Mood::SHOCKED || m == Mood::STRETCH || m == Mood::JUGGLE || act == VisitPose::CHEER || act == VisitPose::HANDS_UP ||
+                 act == VisitPose::HIGH_FIVE || act == VisitPose::HOWL || act == VisitPose::DANCE) f = Star::ARMS_UP;
+        else if (talks) f = LIPS[(now / 110u) % 6u];
+        else if (mouth == Look::M_LAUGH || m == Mood::BOUNCE || m == Mood::DANCE || act == VisitPose::LAUGH) f = 3;
+        else if (mouth == Look::M_GRIN || mouth == Look::M_SMIRK) f = 1;
+        uint16_t lean = 0, amt = 0;
+        if (s_legendary && pending(now, s_legendaryUntil)) { lean = furMain; amt = 150; }
+        else switch (currentStage()) {
+            case GrowthStage::TRACKER: lean = CYAN;  amt = 50;  break;
+            case GrowthStage::VETERAN: lean = WHITE; amt = 90;  break;
+            case GrowthStage::LEGEND:  lean = AMBER; amt = 110; break;
+            default: break;
+        }
+        const float a3 = (float)(now % 3400u) / 3400.0f * 6.2831853f;
+        Star::draw(t, cx2, hy + S(55) - crouch, scale, f, steps && s_stepDir < 0, stands ? (1.0f - cosf(a3)) * 0.5f : 0.0f,
+                   SHADE_TINTS[activeShadeIdx() % 4], lean, amt, keyCol, room.a, room.b, !s_dangle);
+        s_armL0x = cx2 - S(14); s_armL0y = hy + S(24); s_armL1x = cx2 - S(14); s_armL1y = hy + S(42);
+        s_armR0x = cx2 + S(14); s_armR0y = hy + S(24); s_armR1x = cx2 + S(14); s_armR1y = hy + S(42);
+        if (aura) auraFront(t, cx2, hy, hy + S(55) - crouch, now, m, scale);
+        nameSticker(t, cx2, hy, scale, keyCol);
+        SQ_LAP(X5);
+        return;
+    }
+#endif
+
+    // Head and torso keyline, laid down before anything else is drawn: the
+    // arms and legs that go over the top of it later are outlined themselves,
+    // so nothing ends up with a line through the middle of it.
+    if (outfitNow != OutfitId::VOIDEYE) {
+        if (hair) Look::hairKey(headPen, hx, hh, (int)ps.hairX, (int)ps.hairY);
+        Look::headKey(headPen, hx, hh, (int)ps.ear);
+    }
+    if (!ownTorso && robeEnd < hy + S(22) + S(20))
+        t.fillRoundRect(cx2 - S(torsoHalf() + 1), hy + S(22), S(2 * torsoHalf() + 2), S(20), S(6), keyCol);
+
+    // The room's light on the floor under him.
+    if (!s_dangle && plain) {
+        const uint16_t glow = blend(BLACK, room.a, 72);
+        const int gy = headTopY + S(54.4f), n = S(2.4f), w = S(19) - (headTopY - (hy - crouch) > 0 ? headTopY - (hy - crouch) : 0);
+        for (int y = 0; y < n && w > 4; y++) { const int k = (int)(sqrtf(1.0f - Look::sqr((float)y / (float)n)) * (float)w); t.drawFastHLine(cx2 - k, gy + y, 2 * k, glow); }
+    }
+
+    // ---- legs and feet ----
+    // The bros' legs are the dungarees; everybody else's are fur.
+    const uint16_t legCol = bros ? (uint16_t)0x2255 : (outfitNow == OutfitId::SPACE) ? (uint16_t)0xDEDF : furMain;
+    {
+        Look::Pen legs = pen;
+        if (bros || outfitNow == OutfitId::SPACE) legs.M = Look::rampOf(legCol);
+        int baseL = hy + S(49) - crouch, baseR = baseL, dL = 0, dR = 0;
+        bool upL = false, upR = false;
+        if (s_dangle) {
+            // Kicking, alternating, and not reaching for a floor that is not there.
+            const float kp = (float)(now % 260) / 260.0f * 6.2831853f;
+            baseL = baseR = hy + S(51);
+            dL = (int)(sinf(kp) * S(4)); dR = -dL;
+        } else if (steps) {
+            baseL -= (int)ps.legL; baseR -= (int)ps.legR;
+            dL = (int)ps.stepL; dR = (int)ps.stepR;
+            upL = ps.legL > scale; upR = ps.legR > scale;
+        } else if (act == VisitPose::KICK || act == VisitPose::KICK_LEFT) {
+            // Swings at a ball the moment he gets there, once: out and back.
+            // `seen` is what makes it once -- the pose is held for as long as
+            // the ball is in the air, and it is this gap that starts it again.
             static uint32_t seen = 0, start = 0;
             if (now - seen > 250u) start = now;
             seen = now;
             const uint32_t el = now - start;
             const int k = el < 340u ? (int)(sinf((float)el / 340.0f * 3.14159265f) * S(10)) : 0;
-            if (act == VisitPose::KICK) kx = k; else kl = k;
+            if (act == VisitPose::KICK) { dR = k; baseR -= k / 3; } else { dL = -k; baseL -= k / 3; }
         }
-        legKey(cx2 - S(10) - kl / 2, hy + S(40), S(8), legH - kl / 4);
-        legKey(cx2 + S(2) + kx / 2,  hy + S(40), S(8), legH - kx / 4);
-        keyRR(cx2 - S(13) - kl, footY - kl / 3, S(12), S(6), 2);
-        keyRR(cx2 + S(1) + kx,  footY - kx / 3, S(12), S(6), 2);
-        legFill(cx2 - S(10) - kl / 2, hy + S(40), S(8), legH - kl / 4);
-        legFill(cx2 + S(2) + kx / 2,  hy + S(40), S(8), legH - kx / 4);
-        s_footLx = cx2 - S(13) - kl; s_footLy = footY - kl / 3;
-        s_footRx = cx2 + S(1) + kx;  s_footRy = footY - kx / 3;
-        if (!feetHidden) {
-            t.fillRoundRect(s_footLx, s_footLy, S(12), S(6), 2, furLight);
-            t.fillRoundRect(s_footRx, s_footRy, S(12), S(6), 2, furLight);
+        Look::legDraw(legs, tx, hy, baseL, -1, dL + cx2 - tx, robeEnd);
+        if (!feetHidden) Look::footDraw(pen, cx2, baseL, -1, dL, upL);
+        Look::legDraw(legs, tx, hy, baseR, 1, dR + cx2 - tx, robeEnd);
+        if (!feetHidden) Look::footDraw(pen, cx2, baseR, 1, dR, upR);
+        s_footLx = cx2 - S(14) + dL; s_footLy = baseL;
+        s_footRx = cx2 + S(1) + dR;  s_footRy = baseR;
+        if (steps && plain && !pen.tiny) {      // a puff of dust off the back foot
+            const float k = (float)(now % 380u) / 380.0f;
+            const int z = S(1.4f * (1.0f - k));
+            for (int i = 0; i < 3 && z > 0; i++) t.fillRect(cx2 - s_stepDir * (S(15) + (int)(k * S(8)) + i * S(2)), headTopY + S(54) - (int)(k * S(3) * (i + 1) / 2), z, z, (uint16_t)0x6B4A);
         }
     }
 
-    // Body — broad, stocky torso instead of a slim rounded rect.
-    if (!torsoHidden)
+    if (ownTorso) {
+        const float chest = ps.chest + puff;
+        Look::keyShape(t, Look::torso, &chest, (float)tx, scale, hy + S(22), hy + S(40.4f) - hy - S(22), kb, keyCol);
+        Look::torsoDraw(pen, tx, hy, hh, chest, outfitNow != OutfitId::SHADOW && !stripes);
+    } else if (!torsoHidden)
         t.fillRoundRect(cx2 - S(torsoHalf()), hy + S(23), S(2 * torsoHalf()), S(18), S(5), furMain);
-    // No highlight down the sides. There used to be a light strip down each
-    // edge, exactly under where the arms hang, so it was invisible at rest and
-    // appeared as a second, lighter pair of arms the moment a pose lifted one.
 
-    // Anything worn ON the torso has to go on here, between the torso and the
-    // arms. drawOutfit() runs last, so a garment drawn there is painted over
-    // his own sleeves -- fine for SHADOW's thin belt, wrong for a suit front.
-    // The torso is also the largest flat area he has, and until now only three
-    // outfits used it at all, which is most of why the hat-only ones read as
-    // nothing from across a room.
     if (outfitNow == OutfitId::SPACE) {
         t.fillRoundRect(cx2 - S(torsoHalf()), hy + S(23), S(2 * torsoHalf()), S(18), S(5), (uint16_t)0xE71D);
         t.fillRect(cx2 - S(torsoHalf()), hy + S(30), S(2 * torsoHalf()), S(2), (uint16_t)0x6BB0);
@@ -7621,36 +7571,27 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // Side is decided by the SHOULDER, not the hand: DANCE throws both
     // arms to the same side of centre, and keying off the hand would
     // file both of them as the same arm.
+    // One arm held out from the shoulder. Yzzerd's sleeves are one flat color,
+    // because their bells and cuffs are.
+    if (yz) pen.L = Look::flat(YZ_SLEEVE);
     auto limbTo = [&](int x0, int y0, int x1, int y1, int w = 0) {
-        if (x0 < cx2) { s_armL0x = x0; s_armL0y = y0; s_armL1x = x1; s_armL1y = y1; }
-        else          { s_armR0x = x0; s_armR0y = y0; s_armR1x = x1; s_armR1y = y1; }
-        const int ww = w ? w : S(7);
-        keyW(x0, y0, x1, y1, ww);
-        // YZZERD's fur goes back to his own at the neck, but a few poses draw
-        // an arm after the head, over his face. Those are still sleeves.
-        wideLine(t, x0, y0, x1, y1, ww, outfitNow == OutfitId::YZZERD ? YZ_SLEEVE : furLight);
+        const bool right = x0 >= cx2;
+        if (!right) { s_armL0x = x0; s_armL0y = y0; s_armL1x = x1; s_armL1y = y1; }
+        else        { s_armR0x = x0; s_armR0y = y0; s_armR1x = x1; s_armR1y = y1; }
+        Look::limbDraw(pen, x0, y0, x1, y1, w ? w : S(7.4f), right);
     };
-
-    // The resting pose's equivalent: the hanging roundrects are drawn
-    // longhand in several branches, so this records their centre line
-    // rather than trying to rewrite all of them.
-    auto restArms = [&](int dL, int dR) {
-        s_armL0x = cx2 - S(14); s_armL0y = hy + S(24) + dL;
-        s_armL1x = cx2 - S(14); s_armL1y = hy + S(42) + dL;
-        s_armR0x = cx2 + S(14); s_armR0y = hy + S(24) + dR;
-        s_armR1x = cx2 + S(14); s_armR1y = hy + S(42) + dR;
+    // ... and one hanging at his side. Where each arm ended up is published
+    // for the clothes that ride on them (drawOutfit(), s_armL0x).
+    auto restArm = [&](int sg, int down, float swing = 0.0f) {
+        const int x = tx + sg * S(14), top = hy + S(22) + down;
+        if (sg < 0) { s_armL0x = x; s_armL0y = top + S(2); s_armL1x = x + (int)(swing * scale); s_armL1y = top + S(20); }
+        else        { s_armR0x = x; s_armR0y = top + S(2); s_armR1x = x + (int)(swing * scale); s_armR1y = top + S(20); }
+        Look::armDraw(pen, tx, hy, top, sg, swing);
     };
-    // Seeded, so a branch that leaves one arm hanging (WAVE, and the
-    // pointing SHOCKED poses) still reports that arm correctly.
-    restArms(0, 0);
+    // Every pose that does not say otherwise leaves them hanging.
+    s_armL0x = cx2 - S(14); s_armL0y = hy + S(24); s_armL1x = cx2 - S(14); s_armL1y = hy + S(42);
+    s_armR0x = cx2 + S(14); s_armR0y = hy + S(24); s_armR1x = cx2 + S(14); s_armR1y = hy + S(42);
 
-    // Arms — long, ape-like, hanging past the waist. Depend on mood; a
-    // SHOCKED reaction further varies pose by what triggered it. Static
-    // hanging arms used to be the default for every mood except WAVE/
-    // SHOCKED (IDLE, BOUNCE, WALK, SLEEPY, and standing still generally
-    // all drew the exact same frozen pose) -- everything below except
-    // SLEEPY now has some motion of its own so standing still never
-    // reads as a paused animation.
     if (s_dangle) {
         // Both arms up and windmilling. He is being held by something
         // above him, so the arms go up whatever mood he was in.
@@ -7695,11 +7636,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     } else if (m == Mood::ACT) {
         // An emote's pose. sd points at the other Squachy, as HIGHFIVE's does.
         const int sd = s_reachDir;
-        auto hang = [&](int side) {             // one arm hanging, left (-1) or right
-            const int ax = (side < 0) ? cx2 - S(18) : cx2 + S(10);
-            keyRR(ax, hy + S(22), S(8), S(22), S(3));
-            t.fillRoundRect(ax, hy + S(22), S(8), S(22), S(3), furLight);
-        };
+        auto hang = [&](int side) { restArm(side, 0); };   // one arm hanging
         const float beat = sinf((float)(now % 500) / 500.0f * 6.2831853f);
         switch (act) {
         case VisitPose::SALUTE:                 // hand to the brow
@@ -7790,18 +7727,14 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // The hand ends S(30) out from centre, so two of them S(60) apart
         // meet in the middle -- which is where the visit puts the guest.
         const int sd = s_reachDir;
-        const int hx = (sd > 0) ? cx2 - S(18) : cx2 + S(10);
-        keyRR(hx, hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(hx, hy + S(22), S(8), S(22), S(3), furLight);
+        restArm(-sd, 0);
         static const int8_t REACH_HY[3] = { 4, 40, 22 };   // must match ui_clear's REACH_Y
         limbTo(cx2 + sd * S(11), hy + S(26), cx2 + sd * S(30), hy + S(REACH_HY[s_reachLevel % 3]));
     } else if (m == Mood::PUMP) {
         // One fist pumping in front of him, three times in the second and a
         // half before the reveal; the other arm hangs.
         const int sd = s_reachDir;
-        const int hx = (sd > 0) ? cx2 - S(18) : cx2 + S(10);
-        keyRR(hx, hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(hx, hy + S(22), S(8), S(22), S(3), furLight);
+        restArm(-sd, 0);
         const float pk = fabsf(sinf((float)(now % 500) / 500.0f * 3.14159265f));
         const int fx = cx2 + sd * S(22), fy = hy + S(6) + (int)(pk * S(12));
         limbTo(cx2 + sd * S(11), hy + S(26), fx, fy);
@@ -7811,8 +7744,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         float ex = cx2 + S(13) + cosf(wa) * (18.0f * scale);
         float ey = hy + S(28) + sinf(wa) * (18.0f * scale);
         limbTo(cx2 + S(11), hy + S(28), (int)ex, (int)ey);
-        keyRR(cx2 - S(18), hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(cx2 - S(18), hy + S(22), S(8), S(22), S(3), furLight);
+        restArm(-1, 0);
     } else if (m == Mood::SHOCKED) {
         // Fast small shake layered onto whichever pose reactPoseFor()
         // picks, so a flail reads as "can't hold still" instead of a
@@ -7834,8 +7766,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             case ReactPose::DISGUST:
                 // Resting arm now; the pointing/covering arm is drawn
                 // after the head for the same in-front-of-face reason.
-                keyRR(cx2 - S(18), hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(cx2 - S(18), hy + S(22), S(8), S(22), S(3), furLight);
+                restArm(-1, 0);
                 break;
             case ReactPose::LOOK_UP:
             case ReactPose::LOOK_AROUND:
@@ -7871,48 +7802,30 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // One hand up shading his eyes at something above him. The other
         // stays hanging, so restArms() records that side correctly before
         // limbTo() overwrites only this one.
-        restArms(0, 0);
-        keyRR(cx2 - S(18), hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(cx2 - S(18), hy + S(22), S(8), S(22), S(3), furLight);
+        restArm(-1, 0);
         limbTo(cx2 + S(11), hy + S(26), cx2 + S(5), hy + S(1));
     } else if (m == Mood::WALK && s_walkBeat == 3) {
         // A scratch behind the ear, hand buzzing.
         const int bz = (int)(sinf((float)now / 45.0f) * S(2));
-        restArms(0, 0);
-        keyRR(cx2 - S(18), hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(cx2 - S(18), hy + S(22), S(8), S(22), S(3), furLight);
+        restArm(-1, 0);
         limbTo(cx2 + S(11), hy + S(26), cx2 + S(16) + bz, hy + S(11));
     } else if (m == Mood::WALK) {
         // Opposite-arm-opposite-leg swing, same phase the legs above
         // already use (recomputed here rather than threaded through --
         // it's a pure function of `now`, so a duplicate one-liner costs
         // nothing and needs no shared state).
-        float legPhase = (float)(now % 400) / 400.0f * 6.2831853f;
-        int armL = (int)(sinf(legPhase + 3.14159265f) * S(4));
-        int armR = (int)(sinf(legPhase) * S(4));
-        restArms(armL, armR);
-        keyRR(cx2 - S(18), hy + S(22) + armL, S(8), S(22), S(3));
-        t.fillRoundRect(cx2 - S(18), hy + S(22) + armL, S(8), S(22), S(3), furLight);
-        keyRR(cx2 + S(10), hy + S(22) + armR, S(8), S(22), S(3));
-        t.fillRoundRect(cx2 + S(10), hy + S(22) + armR, S(8), S(22), S(3), furLight);
+        restArm(-1, 0, ps.swing);
+        restArm(1, 0, -ps.swing);
     } else if (m == Mood::SLEEPY) {
         // Static/droopy on purpose -- motion here would fight the
         // "tired" read the rest of this pose is going for.
-        keyRR(cx2 - S(18), hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(cx2 - S(18), hy + S(22), S(8), S(22), S(3), furLight);
-        keyRR(cx2 + S(10), hy + S(22), S(8), S(22), S(3));
-        t.fillRoundRect(cx2 + S(10), hy + S(22), S(8), S(22), S(3), furLight);
+        restArm(-1, (int)ps.arm);
+        restArm(1, (int)ps.arm);
     } else {
         // IDLE/BOUNCE -- gentle continuous opposing sway so just
         // standing there never reads as a frozen frame.
-        float armPhase = (float)(now % 1800) / 1800.0f * 6.2831853f;
-        int armSwingL = (int)(sinf(armPhase) * S(3));
-        int armSwingR = (int)(sinf(armPhase + 3.14159265f) * S(3));
-        restArms(armSwingL, armSwingR);
-        keyRR(cx2 - S(18), hy + S(22) + armSwingL, S(8), S(22), S(3));
-        t.fillRoundRect(cx2 - S(18), hy + S(22) + armSwingL, S(8), S(22), S(3), furLight);
-        keyRR(cx2 + S(10), hy + S(22) + armSwingR, S(8), S(22), S(3));
-        t.fillRoundRect(cx2 + S(10), hy + S(22) + armSwingR, S(8), S(22), S(3), furLight);
+        restArm(-1, (int)ps.arm);
+        restArm(1, (int)ps.arm);
     }
 
     // ---- PARKA's hood shell ----------------------------------------------
@@ -7925,7 +7838,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // Same anchor as the head itself (hh below): without actHead the shell
         // stayed put while a bow dropped the head, and its dark inner ring
         // showed as a second head above the real one.
-        const int hcy = hy + s_headDrop + actHead + S(8);
+        const int hcy = hh + S(8);
         t.fillCircle(cx2, hcy, S(23) + 2, (uint16_t)0x1040);
         t.fillCircle(cx2, hcy, S(23), (uint16_t)0xFC43);
         const int pow_ = (S(17) * 102) / 100, poh = (S(16) * 102) / 100;
@@ -7940,9 +7853,8 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // and legs above keep using hy, and that difference is the whole
     // effect. The outfit comes along because a hat that stayed put
     // while the head moved would read as detached.
-    const int hh = hy + s_headDrop + actHead;
     // Only our own Squachy says where his head is -- see s_cameo.
-    if (!s_cameo) { s_lastCrownY = hh; s_paintedHeadX = cx2; }
+    if (!s_cameo) { s_lastCrownY = hh; s_paintedHeadX = hx; }
 
     // PARKA recolours his fur orange so the coat's sleeves and legs need no
     // repainting -- but that recolour must stop at his neck. His HEAD is his
@@ -8011,179 +7923,35 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     }
 
     // Head — broader jaw than before, brow ridge over the eyes.
-    t.fillRoundRect(cx2 - S(15), hh, S(30), S(24), S(7), furLight);
-    t.fillRoundRect(cx2 - S(12), hh + S(2), S(24), S(19), S(5), furMain);
-    t.fillRoundRect(cx2 - S(9),  hh + S(7), S(18), S(11), S(4),
-                    outfitNow == OutfitId::SHAMBLER ? SH_SKIN : SKIN_TAN);
-
-    // A cowlick, plus a couple of smaller shaggy fringe tufts either side.
-    //
-    // This used to be ONE symmetrical triangle 14 units tall -- a sagittal
-    // crest, the pronounced skull peak real bigfoot sightings always mention.
-    // Anatomically the better reference, and the wrong shape: a single tall
-    // point centred over his face read as a spear tip or a party hat, and at
-    // his current size the tip was clipping off the top of the screen.
-    //
-    // Two spikes now, and the asymmetry is the whole point. A short one on
-    // the left and a taller one leaning right reads as hair that slept
-    // funny rather than as a bone ridge, which is both friendlier and more
-    // animal. Nothing here is centred, deliberately: the lean is what stops
-    // it looking like a shape and starts it looking like a cowlick.
-    //
-    // 9 units at the tallest against the old 14. It costs him no size --
-    // CREST_REACH guarantees the 4-unit side tufts, not this -- but it does
-    // mean his silhouette no longer runs off the top at rest.
-    //
-    // Skipped for BLUE BLUR, the same way the top hat just below is skipped
-    // for UNICORN and for the same reason: that outfit already puts its own
-    // quills across this exact spot. In brown fur this reads as hair, but
-    // BLUE BLUR recolours him blue, so it stops reading as fur and starts
-    // reading as a stray quill among the swept-back ones -- the one shape in
-    // that silhouette that doesn't belong. Every other outfit, and plain
-    // Squachy, still get it.
-    // PARKA joins BLUE BLUR in skipping it, for a plainer reason: it is under
-    // a hood. The side tufts go with it -- they reach as high as this does
-    // and would poke through the fur trim.
-    // TANOOKI too: its hood has the pointed ears instead.
-    // YZZERD: it is under a hat.
-    if (outfitNow != OutfitId::PARKA && outfitNow != OutfitId::TANOOKI && outfitNow != OutfitId::YZZERD &&
-        outfitNow != OutfitId::OVER9000) {
-    if (currentOutfit() != OutfitId::BLUEBLUR) {
-        // The short one, upright.
-        keyT(cx2 - S(7), hh + S(2), cx2 - S(4), hh - S(5), cx2 - S(1), hh + S(2));
-        t.fillTriangle(cx2 - S(7), hh + S(2), cx2 - S(4), hh - S(5), cx2 - S(1), hh + S(2), furLight);
-        // The tall one, apex pushed out over its own right base corner so
-        // the whole tuft leans instead of standing to attention.
-        //
-        // 80% of nine units, written as the scaled fraction rather than
-        // rounded to S(7): one base unit is under three pixels at CLEAR's
-        // scale, so rounding to whole units here is a 3% step and there is
-        // no reason to take it. Picked off eight rendered heights rather
-        // than by eye -- at nine it read as a horn, and this is the point
-        // where it goes back to reading as hair.
-        const int tallApex = hh - (S(9) * 80) / 100;
-        keyT(cx2 - S(2), hh + S(2), cx2 + S(6), tallApex, cx2 + S(6), hh + S(2));
-        t.fillTriangle(cx2 - S(2), hh + S(2), cx2 + S(6), tallApex, cx2 + S(6), hh + S(2), furLight);
+    // His head: fur, ears, bangs, face. Some clothes dye the body and give the
+    // head back its own fur (PARKA, YZZERD, OVER 9000, TH3 0N3).
+    pen.L = headPen.L; pen.M = headPen.M; pen.rim = headPen.rim;
+    if (outfitNow == OutfitId::PARKA || yz || o9 || t3) {
+        if (furMain == FUR_MAIN && furLight == FUR_LIGHT) { pen.L = Look::FUR_L; pen.M = Look::FUR_M; }
+        else                                              { pen.L = Look::rampOf(furLight); pen.M = Look::rampOf(furMain); }
     }
-        keyT(cx2 - S(13), hh + S(3), cx2 - S(9), hh - S(4), cx2 - S(5), hh + S(3));
-        t.fillTriangle(cx2 - S(13), hh + S(3), cx2 - S(9), hh - S(4), cx2 - S(5), hh + S(3), furLight);
-        keyT(cx2 + S(5),  hh + S(3), cx2 + S(9), hh - S(4), cx2 + S(13),hh + S(3));
-        t.fillTriangle(cx2 + S(5),  hh + S(3), cx2 + S(9), hh - S(4), cx2 + S(13),hh + S(3), furLight);
-    }
+    if (outfitNow == OutfitId::SHAMBLER) pen.T = Look::rampOf(SH_SKIN);
+    Look::headDraw(pen, hx, hh, (int)ps.ear, hair);
+    if (hair) Look::hairDraw(pen, hx, hh, (int)ps.hairX, (int)ps.hairY);
+    Look::faceDraw(pen, hx, fx, hh, hair, outfitNow != OutfitId::SHAMBLER, !stripes);
 
-    // Ears — small and tucked close, like a real Sasquach rather than
-    // a cartoon animal's.
-    t.fillCircle(cx2 - S(15), hh + S(13), S(3), furMain);
-    t.fillCircle(cx2 + S(15), hh + S(13), S(3), furMain);
-    t.fillCircle(cx2 - S(15), hh + S(13), S(1), SKIN_DARK);
-    t.fillCircle(cx2 + S(15), hh + S(13), S(1), SKIN_DARK);
-
-    // Blush. Not on SHAMBLER: nothing about him is rosy.
-    if (outfitNow != OutfitId::SHAMBLER) {
-        t.fillCircle(cx2 - S(8), hh + S(15), S(2), VAPOR_PINK);
-        t.fillCircle(cx2 + S(8), hh + S(15), S(2), VAPOR_PINK);
-    }
-
-    // Where the shades are, for the scouter's tap. Our own Squachy only.
+    // Where the shades are, for noteTapAt() to know a tap on them.
     if (s_outfitOverride < 0) {
-        s_shadeX = (int16_t)(cx2 - S(12)); s_shadeY = (int16_t)(hh + S(5));
-        s_shadeW = (int16_t)S(24);          s_shadeH = (int16_t)S(10);
+        s_shadeX = (int16_t)(fx - S(13)); s_shadeY = (int16_t)(hh + S(5));
+        s_shadeW = (int16_t)S(26);         s_shadeH = (int16_t)S(9);
     }
 
-    // Eyes / sunglasses + mouth
-    if (m == Mood::SHOCKED) {
-        ReactPose pose = curReactPose();
-        int pdx = 0, pdy = 0;
-        if (pose == ReactPose::LOOK_UP) {
-            pdy = -S(2);
-        } else if (pose == ReactPose::LOOK_AROUND) {
-            pdx = (int)(sinf((float)(now % 600) / 600.0f * 6.2831853f) * S(2));
+    const ReactPose pose = m == Mood::SHOCKED ? curReactPose() : ReactPose::STARTLED;
+    {
+        const int sd = (int)s_shadeDrop + (int)(shadeMove * scale);
+        // His eyes, over the top of them or under them.
+        if (sd > S(1)) Look::eyes(pen, fx, hh + S(8), 0, 0);
+        else if (sd < -S(1)) {
+            int px = 0, py = 0;
+            if (pose == ReactPose::LOOK_UP) py = -S(1.4f);
+            else if (pose == ReactPose::LOOK_AROUND) px = (int)(sinf((float)(now % 600) / 600.0f * 6.2831853f) * S(1.6f));
+            Look::eyes(pen, fx, hh + S(11), px, py);
         }
-        t.fillEllipse(cx2 - S(5), hh + S(9), S(3), S(4), WHITE);
-        t.fillEllipse(cx2 + S(5), hh + S(9), S(3), S(4), WHITE);
-        t.fillCircle(cx2 - S(5) + pdx, hh + S(9) + pdy, S(1), BLACK);
-        t.fillCircle(cx2 + S(5) + pdx, hh + S(9) + pdy, S(1), BLACK);
-        if (!noMouth) t.fillEllipse(cx2, hh + S(18), S(4), S(5), BLACK);
-
-        // The pointing/covering gesture for these reactions lands on
-        // the face, so it's drawn last, in front of the head just
-        // painted above, instead of underneath it with the other arm.
-        // Through limbTo(), so the hand positions are recorded: drawn
-        // longhand, these left s_armL1x and friends at the resting hand,
-        // and anything worn on the hands (Blue Blur's gloves) stayed down at
-        // his sides while the arms were up over his face.
-        if (pose == ReactPose::COVER_FACE) {
-            limbTo(cx2 - S(11), hh + S(26), cx2 + S(7), hh + S(6));
-            limbTo(cx2 + S(11), hh + S(26), cx2 - S(7), hh + S(6));
-        } else if (pose == ReactPose::POINT_SHADES) {
-            limbTo(cx2 + S(11), hh + S(26), cx2 + S(4), hh + S(8));
-        } else if (pose == ReactPose::DISGUST) {
-            limbTo(cx2 + S(11), hh + S(26), cx2, hh + S(17));
-        }
-    } else if (act == VisitPose::SAD) {
-        // No shades for this one: eyes you can see, brows up in the middle, a
-        // frown, and a tear on its way down.
-        wideLine(t, cx2 - S(10), hh + S(6), cx2 - S(3), hh + S(4), S(1) + 1, furLight);
-        wideLine(t, cx2 + S(10), hh + S(6), cx2 + S(3), hh + S(4), S(1) + 1, furLight);
-        t.fillCircle(cx2 - S(6), hh + S(9), S(1) + 1, BLACK);
-        t.fillCircle(cx2 + S(6), hh + S(9), S(1) + 1, BLACK);
-        if (!noMouth) {
-            wideLine(t, cx2 - S(5), hh + S(20), cx2, hh + S(17), S(1) + 1, BLACK);
-            wideLine(t, cx2, hh + S(17), cx2 + S(5), hh + S(20), S(1) + 1, BLACK);
-        }
-        const float tk = (float)(now % 1100) / 1100.0f;
-        t.fillCircle(cx2 - S(7), hh + S(11) + (int)(tk * S(9)), S(1) + 1, CYAN);
-    } else if (m == Mood::STRETCH) {
-        // Eyes still shut and one enormous yawn -- he is not awake yet,
-        // he is waking up, and those are different poses.
-        t.drawLine(cx2 - S(9), hh + S(9), cx2 - S(2), hh + S(11), furLight);
-        t.drawLine(cx2 + S(2), hh + S(11), cx2 + S(9), hh + S(9), furLight);
-        const uint32_t se2 = (now > s_stretchStart) ? (now - s_stretchStart) : 0;
-        // Peaks at 0.85, not 1.25: the face patch is only S(11) tall, and
-        // a yawn drawn any bigger than this covers the closed eyes that
-        // are half of what makes the pose read as waking rather than
-        // shouting.
-        const float yk = 0.30f + sinf(fminf((float)se2 / (float)STRETCH_MS, 1.0f) * 3.14159265f) * 0.55f;
-        if (!noMouth) {
-        t.fillEllipse(cx2, hh + S(18), (int)(S(4) * yk) + 1, (int)(S(5) * yk) + 1, BLACK);
-        t.fillEllipse(cx2, hh + S(19), (int)(S(2) * yk) + 1, (int)(S(2) * yk) + 1, PINK);
-        }
-    } else if (m == Mood::SLEEPY) {
-        // Closed, content eyes — soft downward arcs instead of shades —
-        // plus a little "o" mouth and a drifting Z to sell the nap.
-        t.drawLine(cx2 - S(9), hh + S(9), cx2 - S(2), hh + S(11), furLight);
-        t.drawLine(cx2 + S(2), hh + S(11), cx2 + S(9), hh + S(9), furLight);
-        if (!noMouth) t.fillCircle(cx2, hh + S(18), S(2), BLACK);
-
-        float zPhase = (float)(now % 1600) / 1600.0f;
-        int zx = cx2 + S(15) + (int)(zPhase * S(6));
-        int zy = hh + S(1) - (int)(zPhase * S(14));
-        uint16_t zCol = blend(BG, CYAN, (uint16_t)(220 * (1.0f - zPhase)));
-        t.setTextSize(scale > 1.4f ? 2 : 1);
-        t.setTextColor(zCol, BG);
-        t.setCursor(zx, zy);
-        t.print("Z");
-    } else {
-        // Lens tint is a player-chosen cosmetic (Settings > SHADES
-        // COLOR) rather than always cyan — see cycleShadesColor().
-        static const uint16_t SHADE_TINTS[4] = { CYAN, VAPOR_PINK, GREEN, VAPOR_PURPLE };
-        uint16_t shadeTint = SHADE_TINTS[activeShadeIdx() % 4];
-        // His blink used to be ((now / 2200) % 40) < 3 -- a perfect
-        // metronome, both eyes, identical duration, forever. Regularity
-        // at that scale is most of what makes a face read as a machine
-        // rather than as something alive.
-        //
-        // This picks a different moment, length and kind inside every
-        // slot: usually one ordinary blink, sometimes a double, rarely a
-        // long slow one. It is a pure function of `now` with no state,
-        // which matters more than it looks -- drawBody() runs more than
-        // once per logical frame on a banded board, and a blink driven
-        // by a stored "next blink at" would land in one band and not the
-        // other, tearing his face in half.
-        //
-        // 140 ms rather than the ~100 that looks right in a browser: at
-        // the 22 fps this board actually runs, 100 ms is barely two
-        // frames, and a blink that short is skipped more often than seen.
         bool blink = false;
         {
             const uint32_t SLOT = 2600;
@@ -8204,101 +7972,61 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // Mood::WINK forces the left lens shut on its own, independent
         // of the normal both-eyes blink cycle -- a wink is one eye,
         // not two.
-        bool winking = (m == Mood::WINK);
-        uint16_t openLens = blend(BG, shadeTint, 60);
-        uint16_t lensL = (blink || winking) ? BLACK : openLens;
-        uint16_t lensR = blink ? BLACK : openLens;
-        // sd slides the whole pair down the bridge of his nose during a
-        // double-take, so he ends up looking over the top of them.
-        const int sd = (int)s_shadeDrop;
-        if (t3) {
-            // TH3 0N3: his shades made round, the code inside them.
-            t3Shades(t, cx2, hh + sd, blink, scale);
-        } else {
-        t.fillRoundRect(cx2 - S(12), hh + S(6) + sd, S(10), S(7), 2, BLACK);
-        t.fillRoundRect(cx2 + S(2),  hh + S(6) + sd, S(10), S(7), 2, BLACK);
-        // The bridge runs from the left frame's edge to the right frame's,
-        // measured off the frames as drawn. It used to be placed from its own
-        // scaled offsets, and S(12) - S(10) is 3 at some sizes where S(2) is
-        // 2, which left one column of fur showing between it and the left
-        // lens -- visible on the main screen, never in the emulator's 1x.
-        {
-            const int bx0 = cx2 - S(12) + S(10) - 1;       // the left frame's last column
-            const int bx1 = cx2 + S(2);                    // the right frame's first
-            t.fillRect(bx0, hh + S(8) + sd, bx1 - bx0 + 1, S(2), BLACK);
+        const bool winking = (m == Mood::WINK);
+        if (t3) t3Shades(t, fx, hh + sd, blink, scale);
+        else {
+            Look::shades(pen, fx, hh + sd, SHADE_TINTS[activeShadeIdx() % 4], blink ? 3 : winking ? 1 : 0, lid, now, room.kind);
+            if (outfitNow == OutfitId::SHAMBLER && !blink) shCrack(t, fx, hh + sd, scale);
         }
-        t.fillRoundRect(cx2 - S(11), hh + S(7) + sd, S(8), S(5), 1, lensL);
-        t.fillRoundRect(cx2 + S(3),  hh + S(7) + sd, S(8), S(5), 1, lensR);
-        // SHAMBLER's right lens is cracked. Here rather than in shFront() so
-        // it only exists while the shades do: a startled or yawning face
-        // has no lens to crack, and drawn later it landed on his bare eye.
-        if (outfitNow == OutfitId::SHAMBLER && lensR != BLACK) shCrack(t, cx2, hh + sd, scale);
-        if (sd > 0) {
-            // Two eyes peering over the frames -- without these the
-            // dropped shades just read as badly-placed shades.
-            t.fillCircle(cx2 - S(7), hh + S(6), S(2), BLACK);
-            t.fillCircle(cx2 + S(7), hh + S(6), S(2), BLACK);
-        }
-
-        // A glint sweeps across each open lens (skipped while shut) so
-        // the shades read as reflective glass instead of a flat fill.
-        float sweep = (float)(now % 2400) / 2400.0f;
-        int gx = (int)(sweep * 6.0f);
-        if (lensL != BLACK) t.drawFastVLine(cx2 - S(11) + S(1 + gx), hh + S(7) + sd, S(4), WHITE);
-        if (lensR != BLACK) t.drawFastVLine(cx2 + S(3)  + S(1 + gx), hh + S(7) + sd, S(4), WHITE);
-        }   // end of his own shades (TH3 0N3 swaps them)
-
-        // Angry brows, down in the middle, over the top of the frames.
-        if (act == VisitPose::GRR || act == VisitPose::STRAIN) {
-            wideLine(t, cx2 - S(12), hh + S(3), cx2 - S(3), hh + S(6), S(2), BLACK);
-            wideLine(t, cx2 + S(12), hh + S(3), cx2 + S(3), hh + S(6), S(2), BLACK);
-        }
-
-        // A little cartoon "wink sparkle" beside the shut lens --
-        // purely additive on top of the pose above rather than
-        // touching its geometry, so it can never misalign with the
-        // frame.
+        if (!pen.tiny || browTilt != 0.0f || browUp != 0.0f) Look::brows(pen, fx, hh, browTilt, browUp + (sd < -S(1) ? -1.5f : 0.0f), mouth == Look::M_SMIRK);
         if (winking) {
-            int sx = cx2 - S(16), sy = hh + S(3);
+            const int sx = hx - S(18), sy = hh + S(1);
             t.drawLine(sx - S(2), sy, sx + S(2), sy, WHITE);
             t.drawLine(sx, sy - S(2), sx, sy + S(2), WHITE);
         }
-
-        // Mouth: resting smile most of the time, or an open/close
-        // "talking" flap while a speech bubble is actually up.
-        //
-        // ownsBubble is what keeps that second clause from applying to
-        // somebody else's line. bubbleText is a file static describing OUR
-        // Squachy, and drawBody draws every Squachy on screen -- so with two
-        // of them up, the host saying something flapped the GUEST's mouth
-        // too, and both of them chewed through every line either one said.
-        // Reported as "only the right one should be moving his mouth", and
-        // the fix is that a body which does not own the bubble does not get
-        // to read it.
-        bool talking = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
-        if (noMouth) {
-            // nothing: this costume has no mouth in any mood
-        } else if (act == VisitPose::HOWL) {
-            // Wide open and round -- the howl itself.
-            t.fillEllipse(cx2, hh + S(19), S(4), S(6), BLACK);
-            t.fillEllipse(cx2, hh + S(21), S(2), S(2), PINK);
-        } else if (act == VisitPose::GRR || act == VisitPose::STRAIN) {
-            // Gritted teeth.
-            t.fillRoundRect(cx2 - S(7), hh + S(16), S(14), S(6), S(2), BLACK);
-            t.fillRect(cx2 - S(6), hh + S(17), S(12), S(4), WHITE);
-            for (int k = -1; k <= 1; k++) t.drawFastVLine(cx2 + k * S(3), hh + S(17), S(4), BLACK);
-        } else if (m == Mood::GUM) {
-            // Pursed, because there is a bubble coming out of it.
-            t.fillCircle(cx2, hh + S(18), S(2), BLACK);
-        } else if (talking && ((now / 160) % 2) == 0) {
-            t.fillRoundRect(cx2 - S(8), hh + S(15), S(16), S(9), S(3), BLACK);
-            t.fillRect(cx2 - S(6), hh + S(16), S(12), S(2), WHITE);
-            t.fillEllipse(cx2, hh + S(21), S(5), S(3), PINK);
-        } else {
-            t.fillRoundRect(cx2 - S(8), hh + S(16), S(16), S(7), S(3), BLACK);
-            t.fillRect(cx2 - S(6), hh + S(17), S(12), S(2), WHITE);
-            t.fillRect(cx2 - S(6), hh + S(19), S(12), S(3), PINK);
+        if (!noMouth) {
+            Look::nose(pen, fx, hh);
+            const bool talking = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
+            if (act == VisitPose::HOWL) {
+                t.fillEllipse(fx, hh + S(19), S(4), S(6), BLACK);
+                t.fillEllipse(fx, hh + S(21), S(2), S(2), Look::TONGUE);
+            } else if (act == VisitPose::GRR || act == VisitPose::STRAIN) {
+            t.fillRoundRect(fx - S(7), hh + S(16), S(14), S(6), S(2), BLACK);
+            t.fillRect(fx - S(6), hh + S(17), S(12), S(4), WHITE);
+            t.drawFastHLine(fx - S(6), hh + S(19), S(12), BLACK);   // clenched: two clean rows, meeting
+            } else if (m == Mood::GUM) {
+                t.fillCircle(fx, hh + S(18), S(2), BLACK);
+            } else if (m == Mood::SLEEPY) {
+                t.fillEllipse(fx, hh + S(18.4f), S(2.2f), S(1.8f), BLACK);
+            } else if (m == Mood::STRETCH) {
+                const uint32_t se2 = (now > s_stretchStart) ? (now - s_stretchStart) : 0;
+                Look::mouth(pen, fx, hh, Look::M_YAWN, now, 0.35f + sinf(fminf((float)se2 / (float)STRETCH_MS, 1.0f) * 3.14159265f) * 0.7f);
+            } else {
+                Look::mouth(pen, fx, hh, talking && m != Mood::SHOCKED ? (uint8_t)Look::M_TALK : mouth, now);
+            }
         }
+        if (act == VisitPose::SAD) {   // one tear, down the near cheek
+            const float tk = (float)(now % 1100) / 1100.0f;
+            t.fillCircle(fx - S(7), hh + S(13) + (int)(tk * S(8)), S(1) + 1, CYAN);
+        }
+    }
+    if (m == Mood::SHOCKED) {
+        if (pose == ReactPose::COVER_FACE) {
+            limbTo(cx2 - S(11), hh + S(26), cx2 + S(7), hh + S(6));
+            limbTo(cx2 + S(11), hh + S(26), cx2 - S(7), hh + S(6));
+        } else if (pose == ReactPose::POINT_SHADES) {
+            limbTo(cx2 + S(11), hh + S(26), cx2 + S(4), hh + S(8));
+        } else if (pose == ReactPose::DISGUST) {
+            limbTo(cx2 + S(11), hh + S(26), cx2, hh + S(17));
+        }
+    } else if (m == Mood::SLEEPY) {
+        float zPhase = (float)(now % 1600) / 1600.0f;
+        int zx = cx2 + S(15) + (int)(zPhase * S(6));
+        int zy = hh + S(1) - (int)(zPhase * S(14));
+        t.setTextSize(scale > 1.4f ? 2 : 1);
+        t.setTextColor(zPhase < 0.6f ? CYAN : blend(BLACK, CYAN, 130));   // no box behind it: he sleeps in front of a picture
+        t.setCursor(zx, zy);
+        if (zPhase < 0.9f) t.print("Z");
     }
     }   // end if (!hideFace)
 
@@ -8311,9 +8039,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // are hats already turn their own hat into a Santa one instead: YZZERD's
     // poked out from under this one and TINFOIL's disappeared inside it.
     if (outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::TINFOIL && December::active(now))
-        December::hat(t, cx2, hh, now, scale);
+        December::hat(t, hx, hh, now, scale);
     if (t3) t3Front(t, cx2, hh, now, m, scale);
-    if (s_outfitOverride < 0 && !hideFace) drawScouter(t, cx2, hh, now, scale);
+    if (s_outfitOverride < 0 && !hideFace) drawScouter(t, fx, hh, now, scale);
 
     // The headset, in the head group so it rides every bob and squash with
     // him. The band arcs over his crown from cup to cup; the cups sit on his
@@ -8321,7 +8049,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     if (s_headset) {
         const uint16_t ink = BLACK, band = (uint16_t)0xB5B5, cup = (uint16_t)0x4A4A;
         const int bw = S(2) > 1 ? S(2) : 2;
-        const int bcx = cx2, bcy = hh + S(12), br = S(16);
+        const int bcx = hx, bcy = hh + S(12), br = S(16);
         for (uint8_t pass = 0; pass < 2; pass++) {
             float px = (float)(bcx - br), py = (float)bcy;
             for (uint8_t i = 1; i <= 12; i++) {
@@ -8331,12 +8059,12 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                 px = nx; py = ny;
             }
         }
-        wideLine(t, cx2 - S(16), hh + S(16), cx2 - S(10), hh + S(21), bw + 2, ink);
-        wideLine(t, cx2 - S(16), hh + S(16), cx2 - S(10), hh + S(21), bw, band);
-        t.fillCircle(cx2 - S(9), hh + S(21), S(1) + 2, ink);
-        t.fillCircle(cx2 - S(9), hh + S(21), S(1) + 1, cup);
+        wideLine(t, hx - S(16), hh + S(16), hx - S(10), hh + S(21), bw + 2, ink);
+        wideLine(t, hx - S(16), hh + S(16), hx - S(10), hh + S(21), bw, band);
+        t.fillCircle(hx - S(9), hh + S(21), S(1) + 2, ink);
+        t.fillCircle(hx - S(9), hh + S(21), S(1) + 1, cup);
         for (int8_t sg = -1; sg <= 1; sg += 2) {
-            const int x = cx2 + sg * S(16) - S(3);
+            const int x = hx + sg * S(16) - S(3);
             t.fillRoundRect(x - 1, hh + S(8) - 1, S(6) + 2, S(10) + 2, S(2), ink);
             t.fillRoundRect(x, hh + S(8), S(6), S(10), S(2), cup);
             t.drawFastVLine(x + (sg < 0 ? 1 : S(6) - 2), hh + S(10), S(6), band);
@@ -8430,26 +8158,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     if (aura) auraFront(t, cx2, hy, hy + S(55) - crouch, now, m, scale);
     SQ_LAP(X5);
 
-    // The name sticker, last of all so it sits on top of whatever the costume
-    // put on his chest. It is pinned to the torso, so it bobs, crouches and
-    // bows with him. The small font does not scale, which means the sticker
-    // is usually wider than the torso it is stuck to -- which is also how a
-    // real HELLO MY NAME IS badge sits on a small child.
-    if (s_nameTag) {
-        t.setTextSize(1);
-        t.setTextWrap(false);
-        const int tw = t.textWidth(s_nameTag);
-        const int bw = tw + 6, bh = 12;
-        const int bx = cx2 - bw / 2;
-        const int by = hy + S(32) - bh / 2;   // mid-chest, clear of the chin
-        const uint16_t paper = (uint16_t)0xF79D;
-        t.fillRoundRect(bx - 1, by - 1, bw + 2, bh + 2, 3, keyCol);
-        t.fillRoundRect(bx, by, bw, bh, 2, paper);
-        t.fillRect(bx, by, bw, 2, (uint16_t)0xD945);   // the red band along the top
-        t.setTextColor(BLACK, paper);
-        t.setCursor(bx + 3, by + 3);
-        t.print(s_nameTag);
-    }
+    nameSticker(t, cx2, hy, scale, keyCol);
 }
 
 void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const char* line,
@@ -8501,6 +8210,9 @@ void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const
         const float dip = sinf(nk * 3.14159265f);
         s_headDrop = (int)(dip * dip * 3.6f * scale);
     }
+    // Standing around, he breathes where he stands (Look::breathing()).
+    if (!laughing && pose != VisitPose::DANCE && pose != VisitPose::STARTLED) bob = 0.0f;
+    s_guestLaugh = laughing;
     int headTopY = baseY - (int)(58.0f * scale);
     // Deliberately the idle amplitude rather than this mood's own bobAmt.
     // Using the live value made the ear length constant within a mood but step
@@ -8521,6 +8233,7 @@ void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const
     if (wanderRangePx > 0) {
         float wt = (float)(now % WALK_CYCLE_MS) / (float)WALK_CYCLE_MS * 6.2831853f;
         bodyCx = cx + (int)(sinf(wt) * wanderRangePx);
+        s_stepDir = cosf(wt) >= 0.0f ? 1 : -1;
     }
 
     // WAVE is the boot splash's pose and it never stops, which is right for
@@ -8560,6 +8273,7 @@ void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const
     }
     drawBody(t, bodyCx, hy, headTopY, now, cm, scale,
              cameoTalking, /*ownsBubble=*/false);
+    s_guestLaugh = false;
     s_reachDir = 1;
     s_actReact = -1;
     // Fixed above his (pre-bob, pre-wander) head, same as tick()'s
@@ -9528,6 +9242,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     float bob = sinf((float)(now % (uint32_t)bobSpeed) / bobSpeed * 6.2831853f) * bobAmt;
     s_hyCeiling = headTopY - (int)bobAmt;
     if (mood == Mood::BOUNCE) bob = -fabsf(bob); // hop upward only
+    else if (mood != Mood::DANCE) bob = 0.0f;     // his feet stay down; drawBody() breathes for him
     int hy = headTopY + (int)bob;
 
     // ---- squash and stretch ----------------------------------------
@@ -9814,6 +9529,10 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     s_reachLevel = s_hostReachLevel;
     s_actPose    = s_hostAct;
     s_actReact   = (mood == Mood::SHOCKED && (int32_t)(s_hostActUntil - now) > 0) ? s_hostReact : -1;
+    {   // which way he is going, once a frame
+        static uint32_t at = 0; static int lastX = 0;
+        if (now != at) { if (bodyCx != lastX && now - at < 400u) s_stepDir = bodyCx > lastX ? 1 : -1; lastX = bodyCx; at = now; }
+    }
     SQ_LAP(X6);
     // Walking it off looks like walking, where he has nothing else on.
     drawBody(t, bodyCx, hy, headTopY, now, (gliding && mood == Mood::IDLE) ? Mood::WALK : mood, scale);

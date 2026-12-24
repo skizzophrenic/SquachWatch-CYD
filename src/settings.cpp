@@ -55,6 +55,7 @@ static const bool DEFAULT_ROTATION_LOCK = false;
 #endif
 static bool        s_rotationLocked = DEFAULT_ROTATION_LOCK;
 static bool        s_aura = true;
+static bool        s_star = false;
 static bool        s_detXp = true;
 static bool        s_lavaLamp = true;
 static bool        s_seasonal = true;     // SEASONAL: AUTO (the December look) or OFF
@@ -756,6 +757,9 @@ void load() {
     // A new key, not the top hat's: somebody who took the hat off never said
     // anything about the aura, and should see it once before deciding.
     s_aura           = s_prefs.getBool("aura", true);
+#if SQW_STAR
+    s_star           = s_prefs.getBool("star3d", false);
+#endif
     s_detXp          = s_prefs.getBool("detxp", true);
     s_lavaLamp       = s_prefs.getBool("lavalamp", true);
     s_seasonal       = s_prefs.getBool("seasonal", true);
@@ -1189,6 +1193,8 @@ void markPocketNoteShown() {
 }
 
 bool auraShown() { return s_aura; }
+bool starLook() { return s_star; }
+void toggleStarLook() { s_star = !s_star; s_prefs.putBool("star3d", s_star); }
 
 bool detXp() { return s_detXp; }
 

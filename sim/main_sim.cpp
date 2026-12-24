@@ -688,6 +688,8 @@ int main(int argc, char** argv) {
     // SQUACHSIM_TERMINAL=1: TERMINAL MODE on (the dashboard in Squachy's place).
     // Set either way, since the NVS shim may remember a previous run.
 #if SQW_SERIOUS
+    // SQUACHSIM_STAR=1: the 3D Squachy.
+    if (getenv("SQUACHSIM_STAR") && !Settings::starLook()) Settings::toggleStarLook();
     // SQUACHSIM_SERIOUS=0..2: SERIOUS MODE on, in that look.
     { extern void uiTerminalAirSim(int, uint8_t); for (int i = 0; i < 60; i++) uiTerminalAirSim(i, (uint8_t)(14 + i * 13 % 11 + (i > 22 && i < 34 ? 30 + i * 7 % 13 : 0))); }
     Settings::setSerious(false);
