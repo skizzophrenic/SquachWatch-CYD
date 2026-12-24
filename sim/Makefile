@@ -144,7 +144,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \

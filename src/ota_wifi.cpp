@@ -1,5 +1,6 @@
 // SquachWatch-CYD — firmware updates over WiFi. See include/ota_wifi.h.
 #include "ota_wifi.h"
+#include "cold_ram.h"
 #if defined(CROWPANEL7)
 #include "crowpanel7_backlight.h"
 #include "settings.h"
@@ -51,7 +52,8 @@ volatile bool  s_downloadStarted = false;
 volatile uint32_t s_rx   = 0;
 volatile uint32_t s_size = 0;
 
-Net     s_nets[NET_MAX];
+COLD_RAM Net     s_nets[NET_MAX];
+COLD_CLEAR(s_nets);
 uint8_t s_netN = 0;
 
 char    s_ssid[33]  = "";
@@ -60,7 +62,8 @@ bool    s_save      = false;
 bool    s_savedRead = false;
 bool    s_autoJoin  = false;    // begin() with networks saved: join the best one after the scan
 struct Saved { char ssid[33]; SavedResult result; };
-Saved   s_list[SAVED_MAX];
+COLD_RAM Saved   s_list[SAVED_MAX];
+COLD_CLEAR(s_list);
 uint8_t s_n = 0, s_use = 0;
 char    s_latest[24] = "";
 uint8_t s_sig[80];

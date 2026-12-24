@@ -80,11 +80,20 @@ void DetectionEngine::simHunt() {
     }
     _hunt.update(now);
 }
+// Police gear goes quiet a minute after it was last put in, as on the board:
+// the strip along the top of the screen ends with SIGNAL GONE.
+#define SIM_QUIET() for (uint8_t i = 0; i < _logCount; i++) { \
+        Detection& d = _log[(_logHead + LOG_CAP - 1 - i) % LOG_CAP]; \
+        if (!d.active || (d.type != DetectionType::AXON && d.type != DetectionType::FLOCK && d.type != DetectionType::ALPR && d.type != DetectionType::RAVEN)) continue; \
+        if ((int32_t)(millis() - d.lastSeen) <= (int32_t)STALE_MS) continue; \
+        d.active = false; \
+        if (_typeCounts[(uint8_t)d.type]) _typeCounts[(uint8_t)d.type]--; }
 #if defined(CYD_GPS)
 // The emulator has no radio, so these stand in for what the WiFi and
 // Bluetooth callbacks would report to wardriving: four networks and two
 // tags, once a second of millis().
 void DetectionEngine::loop() {
+    SIM_QUIET();
     simHunt();
     WatchList::tick(millis());
     static uint32_t last = 0;
@@ -107,7 +116,7 @@ void DetectionEngine::loop() {
     }
 }
 #else
-void DetectionEngine::loop() { simHunt(); WatchList::tick(millis()); Places::tick(millis()); }
+void DetectionEngine::loop() { SIM_QUIET(); simHunt(); WatchList::tick(millis()); Places::tick(millis()); }
 #endif
 // No radio, so nothing to restart and nothing freed.
 ScanFlushStats scanFlushStats() { return ScanFlushStats{ 0, 0, 0 }; }

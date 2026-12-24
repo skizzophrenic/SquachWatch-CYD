@@ -22,6 +22,7 @@
 #include "alert_skin.h"
 #include "plain_words.h"
 #include "detection_info.h"
+#include "police_card.h"
 #include <Arduino.h>
 
 // ---- state ------------------------------------------------------------
@@ -149,7 +150,14 @@ static void btnRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
 static bool inRect(int x, int y, int bx, int by, int bw, int bh, int slop = 0) {
     return x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop;
 }
+// Police gear has a card of its own (police_card.h). One opened from a LOG row
+// keeps the usual card, with IGNORE, WATCH and the facts; so does a spam flood.
+static bool police() { return !s_preview && !s_byHand && !s_spam && PoliceCard::is(s_last); }
 static bool hitSlot(int x, int y, int w, int h, int i) {
+    if (police()) {      // HUNT, SNOOZE, and INFO on the box that says what it does
+        int bx, by, bw, bh; const PoliceCard::Button b = i == 0 ? PoliceCard::HUNT : i == 2 ? PoliceCard::SNOOZE : PoliceCard::MEANS;
+        return i != 1 && i != 3 && PoliceCard::rect(b, w, h, bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 1);
+    }
     if (s_skinned) { int bx, by, bw, bh; if (AlertSkin::buttonRect((uint8_t)i, bx, by, bw, bh)) return inRect(x, y, bx, by, bw, bh, 2); }
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; btnRect(L, i, bx, by, bw, bh);
@@ -191,7 +199,8 @@ static void drawChip(TFT_eSPI& t) {
     s_chipW = 0;
     if (s_queue || !s_chip[0] || s_picking || s_preview) return;
     int bx, by, bw, bh;
-    if (s_skinned) { if (!AlertSkin::buttonRect(4, bx, by, bw, bh)) return; }
+    if (police()) PoliceCard::rect(PoliceCard::GOT_IT, t.width(), t.height(), bx, by, bw, bh);
+    else if (s_skinned) { if (!AlertSkin::buttonRect(4, bx, by, bw, bh)) return; }
     else btnRect(layoutFor(t.width(), t.height()), 4, bx, by, bw, bh);
     t.setTextFont(1);
     t.setTextSize(1);
@@ -207,6 +216,7 @@ static void drawChip(TFT_eSPI& t) {
 bool uiAlertHitQueue(int x, int y, int w, int h) {
     if (s_chipW && inRect(x, y, s_chipX, s_chipY, s_chipW, CHIP_H, 2)) return true;
     if (!s_queue) return false;
+    if (police()) { int bx, by, bw, bh; return PoliceCard::rect(PoliceCard::QUEUE, w, h, bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 3); }
     if (s_skinned) { int bx, by, bw, bh; return AlertSkin::queueRect(bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 6); }
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; queueRect(L, bx, by, bw, bh);
@@ -292,6 +302,12 @@ uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
     if (s_ignored && cap >= 2) {   // UNDO, then OK
         for (int i = 0; i < 2; i++) { int bx, by, bw, bh; undoRect(w, h, i, bx, by, bw, bh); xs[i] = (int16_t)(bx + bw / 2); ys[i] = (int16_t)(by + bh / 2); }
         return 2;
+    }
+    if (police()) {      // GOT IT first: it is what the key does nine times in ten
+        static const PoliceCard::Button B[] = { PoliceCard::GOT_IT, PoliceCard::HUNT, PoliceCard::SNOOZE, PoliceCard::MEANS, PoliceCard::QUEUE };
+        uint8_t n = 0; int bx, by, bw, bh;
+        for (PoliceCard::Button b : B) if (n < cap && (b != PoliceCard::QUEUE || s_queue) && PoliceCard::rect(b, w, h, bx, by, bw, bh)) { xs[n] = (int16_t)(bx + bw / 2); ys[n] = (int16_t)(by + bh / 2); n++; }
+        return n;
     }
     if (s_skinned) {
         uint8_t n = 0; int bx, by, bw, bh;
@@ -903,12 +919,21 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     const bool skinned = skin != AlertSkin::TRAIL && AlertSkin::available(skin) && AlertSkin::fits(w, h);
     // The glitch bursts are TRAIL's way of shouting. A skin opens with its own
     // flourish instead, and static flashing over a sunset just reads as flicker.
-    while (!skinned && s_glitchStep < 200 && elapsed >= glitchStepOffsetMs(s_glitchStep)) {
+    while (!skinned && !police() && s_glitchStep < 200 && elapsed >= glitchStepOffsetMs(s_glitchStep)) {
         Theme::triggerGlitchBurst(glitchStepLevel(s_glitchStep));
         s_glitchStep++;
     }
 
     const Verdict v = verdictOf(s_last);
+    if (police()) {
+        AlertSkin::Card c; buildCard(c, v);
+        s_skinned = false;
+        PoliceCard::draw(t, now, { &c, &s_last, s_alertStart });
+        if (s_picking) drawSnoozeChips(t, L);
+        drawChip(t);
+        if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
+        return;
+    }
 #if SQW_SERIOUS
     if (Settings::serious()) {
         AlertSkin::Card c; buildCard(c, v);

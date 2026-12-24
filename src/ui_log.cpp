@@ -1,5 +1,6 @@
 // SquachWatch-CYD — log screen implementation
 #include "ui_log.h"
+#include "cold_ram.h"
 #include "ui_scroll.h"
 #include "clock.h"
 #include "serious.h"
@@ -28,7 +29,8 @@ static int g_scroll = 0;
 // cache off for both cores twenty times a second. PAGE is a screenful of
 // rows plus room to scroll before it has to read again.
 static const uint8_t PAGE = 12;
-static BlackBox::DetRecord s_page[PAGE];
+static COLD_RAM BlackBox::DetRecord s_page[PAGE];
+COLD_CLEAR(s_page);
 static uint16_t s_pageFrom = 0;
 static uint8_t  s_pageGot  = 0;
 static bool     s_pageOk   = false;

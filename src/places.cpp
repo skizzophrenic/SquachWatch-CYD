@@ -1,5 +1,6 @@
 // SquachWatch-CYD — places. See places.h.
 #include "places.h"
+#include "cold_ram.h"
 #include <string.h>
 #include <math.h>
 
@@ -22,7 +23,8 @@ struct Place {
     bool     hasPos;
     int32_t  lat7, lon7;
 };
-Place    s_places[CAP];
+COLD_RAM Place    s_places[CAP];
+COLD_CLEAR(s_places);
 uint8_t  s_placesN = 0;     // filled slots, <= CAP
 uint8_t  s_newest  = 0;     // index of the current place
 uint8_t  s_nextId  = 1;

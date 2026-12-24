@@ -4337,9 +4337,9 @@ static const uint8_t TERM_COLS  = (SQW_BG_MAX_W >= 600) ? 3 : 2;
 struct TermCol { char lines[TERM_LINES][40]; bool special[TERM_LINES]; uint8_t count; uint32_t lastAdd; };
 
 static void termGenLine(char* out, size_t outSize) {
-    static const char* VERBS[] = { "INIT", "PROBE", "SCAN", "MOUNT", "AUTH", "PARSE", "TRACE", "PING", "SYNC", "LOAD" };
-    static const char* NOUNS[] = { "kernel", "rf-stack", "node", "socket", "buffer", "daemon", "cache", "uplink", "packet", "handshake" };
-    static const char* TAILS[] = { "OK", "DONE", "0x%02X", "READY", "--", "FAIL", "..." };
+    static const char* const VERBS[] = { "INIT", "PROBE", "SCAN", "MOUNT", "AUTH", "PARSE", "TRACE", "PING", "SYNC", "LOAD" };
+    static const char* const NOUNS[] = { "kernel", "rf-stack", "node", "socket", "buffer", "daemon", "cache", "uplink", "packet", "handshake" };
+    static const char* const TAILS[] = { "OK", "DONE", "0x%02X", "READY", "--", "FAIL", "..." };
     const char* v  = VERBS[random(0, 10)];
     const char* n  = NOUNS[random(0, 10)];
     const char* tl = TAILS[random(0, 7)];
@@ -4354,7 +4354,7 @@ static void termGenLine(char* out, size_t outSize) {
 // Rare easter-egg lines — a small chance each new line is one of these
 // instead of the usual generated boot chatter, rendered in a
 // different color so it actually stands out if you're watching.
-static const char* TERM_EGG_LINES[] = {
+static const char* const TERM_EGG_LINES[] = {
     "SQUACHY WAS HERE",
     "// hi mom",
     "sudo make me a squachwich",

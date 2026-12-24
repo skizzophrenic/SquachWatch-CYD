@@ -182,7 +182,7 @@ static ReactPose reactPoseFor(DetectionType t) {
 static ReactPose curReactPose();       // below, once s_reactType is declared
 
 // ---- Line banks (string literals live in flash, not RAM) ----
-static const char* IDLE_LINES[] = {
+static const char* const IDLE_LINES[] = {
     "Stay squachy out there.",
     "Been in these walls for years.",
     "Don't be a skid. Learn the craft.",
@@ -214,7 +214,7 @@ static const char* IDLE_LINES[] = {
     "For educational purposes, I would like a sandwich.",
 };
 
-static const char* ENCOURAGE_LINES[] = {
+static const char* const ENCOURAGE_LINES[] = {
     "Nothing detected? Boring. Go walk.",
     "Take me outside, I get restless.",
     "Every parking lot's got a story.",
@@ -231,7 +231,7 @@ static const char* ENCOURAGE_LINES[] = {
     "Let's go stand near something suspicious.",
 };
 
-static const char* BORED_LINES[] = {
+static const char* const BORED_LINES[] = {
     "...anybody there?",
     "I could use a walk. Just saying.",
     "Standing by. Very patiently.",
@@ -246,7 +246,7 @@ static const char* BORED_LINES[] = {
 // Biased in for a while after real detection activity, instead of the
 // usual idle pool — see s_activityHeat. Makes idle chatter read as
 // connected to what the device is actually doing.
-static const char* ALERT_MOOD_LINES[] = {
+static const char* const ALERT_MOOD_LINES[] = {
     "Staying sharp. Lot going on today.",
     "Busy shift. Not complaining though.",
     "Eyes open. Things keep showing up.",
@@ -257,7 +257,7 @@ static const char* ALERT_MOOD_LINES[] = {
 };
 
 // The opposite bias — a long stretch of nothing at all.
-static const char* RELAXED_MOOD_LINES[] = {
+static const char* const RELAXED_MOOD_LINES[] = {
     "Quiet enough to nap standing up.",
     "Nothing but vibes today.",
     "Slow day. I'll take it.",
@@ -270,7 +270,7 @@ static const char* RELAXED_MOOD_LINES[] = {
 };
 
 // A little wander — see the Mood::WALK handling in tick()/drawBody().
-static const char* WALK_LINES[] = {
+static const char* const WALK_LINES[] = {
     "Just stretching my legs.",
     "Patrol time.",
     "Gotta walk the perimeter.",
@@ -296,7 +296,7 @@ static const char* const DANCE_LINES[] = {
 // off a log entry's own hit count, not the lifetime total: a MAC
 // that's matched a handful of times is a real pattern, not a
 // coincidence, so it gets called out distinctly from a fresh sighting.
-static const char* SEEN_BEFORE_LINES[] = {
+static const char* const SEEN_BEFORE_LINES[] = {
     "Seen this one before.",
     "We meet again.",
     "This one's a regular.",
@@ -361,7 +361,7 @@ static const char* const IGNORED_LINES[] = {
     "Still here. Still unpoked. Just saying.",
 };
 
-static const char* PERSISTENT_LINES[] = {
+static const char* const PERSISTENT_LINES[] = {
     "This one keeps coming back. Worth noting.",
     "Not a one-time thing anymore. Keep an eye on it.",
     "Same one, again. That's a pattern, not a coincidence.",
@@ -370,7 +370,7 @@ static const char* PERSISTENT_LINES[] = {
     "That's not a visit. That's a lease.",
 };
 
-static const char* BOOT_LINES[] = {
+static const char* const BOOT_LINES[] = {
     "SquachWatch online. Let's find something.",
     "Booted. Don't just stare at your phone.",
     "And we're back. I had the weirdest dream. It was your settings.",
@@ -434,7 +434,7 @@ static const uint8_t  NEWSTIP_TRIES    = 3;      // boots it plays to an empty r
 static const uint8_t  NEWSTIP_DONE     = 255;
 static const uint32_t ONBOARD_STEP_MS  = 11000; // auto-advances if nobody taps
 
-static const char* LOG_OPEN_LINES[] = {
+static const char* const LOG_OPEN_LINES[] = {
     "Snooping the log? Bold. Respect.",
     "This is where the receipts live.",
     "Reading my diary? It's mostly doorbells.",
@@ -443,7 +443,7 @@ static const char* LOG_OPEN_LINES[] = {
     "I alphabetized it. By vibe.",
 };
 
-static const char* LOG_CLEAR_LINES[] = {
+static const char* const LOG_CLEAR_LINES[] = {
     "Log wiped. Fresh start, cryptid style.",
     "What log?",
     "Gone. I ate it. Same as last time.",
@@ -455,7 +455,7 @@ static const char* LOG_CLEAR_LINES[] = {
 // off the end -- which removing a line from this pool would have done.
 static const uint8_t LOG_CLEAR_N = sizeof(LOG_CLEAR_LINES) / sizeof(LOG_CLEAR_LINES[0]);
 
-static const char* ROTATE_LINES[] = {
+static const char* const ROTATE_LINES[] = {
     "Whoa, easy on the spins.",
     "Now THAT'S a plot twist.",
     "I get dizzy but I never complain.",
@@ -465,7 +465,7 @@ static const char* ROTATE_LINES[] = {
 
 // Tap-to-pet reactions — a minority get the milestone treatment below
 // instead (see PET_MILESTONES).
-static const char* PET_LINES[] = {
+static const char* const PET_LINES[] = {
     "Ooh, right there.",
     "Personal space? Never heard of it.",
     "Petting a cryptid. Bold move.",
@@ -490,7 +490,7 @@ static const char* PET_LINES[] = {
 
 // A stationary press-and-hold reads as more deliberate than a quick
 // tap -- a beat longer, a bit more sincere, still self-aware about it.
-static const char* HELD_LINES[] = {
+static const char* const HELD_LINES[] = {
     "Okay, that's actually nice.",
     "Don't stop. I mean it.",
     "This is a whole moment right now.",
@@ -502,7 +502,7 @@ static const char* HELD_LINES[] = {
 // An actual dragging/stroking touch is the most affectionate of the
 // three gestures -- leans further into "genuinely enjoying this" than
 // PET_LINES or HELD_LINES do.
-static const char* PETTING_LINES[] = {
+static const char* const PETTING_LINES[] = {
     "Okay yeah. This is the good stuff.",
     "I'm not saying I purr. I'm not saying I don't.",
     "This is exactly what I needed today.",
@@ -521,7 +521,7 @@ static const char* PETTING_LINES[] = {
 //
 // The beat was thirty seconds, and ten lines made up nearly half of all he
 // said: a couple of minutes leaves room for the rest of his material.
-static const char* WATCHING_LINES[] = {
+static const char* const WATCHING_LINES[] = {
     "Still watching. Nothing's snuck past.",
     "Eyes open. You're covered.",
     "Sweeping the airwaves. All quiet so far.",
@@ -541,7 +541,7 @@ static const char* WATCHING_LINES[] = {
 };
 static const uint8_t WATCHING_N = sizeof(WATCHING_LINES) / sizeof(WATCHING_LINES[0]);
 
-static const char* SLEEPY_LINES[] = {
+static const char* const SLEEPY_LINES[] = {
     "*yawn* ...still here.",
     "Cryptid power-nap. Don't tell anyone.",
     "Resting my eyes. Not my watch.",
@@ -553,7 +553,7 @@ static const char* SLEEPY_LINES[] = {
 
 // A few over-the-top lines for the rare full "party mode" flourish
 // (see s_legendary below) — bigger occasion than the plain shimmer.
-static const char* PARTY_LINES[] = {
+static const char* const PARTY_LINES[] = {
     "PARTY MODE. You're welcome.",
     "Whoa. Did you just see that?",
     "This is a disco now. No refunds.",
@@ -6831,7 +6831,11 @@ static void prisonStripes(TFT_eSPI& t, int cx2, int hy, float scale, uint16_t fu
     const uint16_t ARM_W  = Theme::WHITE,              ARM_D  = (uint16_t)0x31A7;
     const uint16_t LIT    = (uint16_t)0xCE58, SHADE = (uint16_t)0x0862;
     const int hr = S(4) + 1, hr2 = hr * hr;
-    static uint8_t cls[512];
+    // What each pixel of the row is (0 not fur, 1 body, 2 arm), two bits
+    // each: a whole byte cost 384 bytes a busy CYD does not have to spare.
+    static uint8_t cls[512 / 4];
+    auto kindAt = [&](int i) -> uint8_t { return (cls[i >> 2] >> ((i & 3) * 2)) & 3; };
+    auto setKind = [&](int i, uint8_t k) { uint8_t& b = cls[i >> 2]; const int sh = (i & 3) * 2; b = (uint8_t)((b & ~(3 << sh)) | (k << sh)); };
     const int yA = DrawBand::top(y0), yB = DrawBand::bot(y1);
     // The frame sprite is read straight from its buffer, a byte a pixel,
     // against the fur colours' own 8-bit codes: through readPixel() this
@@ -6855,7 +6859,7 @@ static void prisonStripes(TFT_eSPI& t, int cx2, int hy, float scale, uint16_t fu
             const uint8_t* p = row + x0;
             for (int i = 0; i < n; i++) {
                 const uint8_t v = p[i];
-                cls[i] = v == cM8 ? 1 : (v == cL8 ? (handAt(x0 + i) ? 0 : 2) : 0);
+                setKind(i, v == cM8 ? 1 : (v == cL8 ? (handAt(x0 + i) ? 0 : 2) : 0));
             }
         } else
 #endif
@@ -6865,17 +6869,17 @@ static void prisonStripes(TFT_eSPI& t, int cx2, int hy, float scale, uint16_t fu
             uint8_t k = 0;
             if (c == furMain || c == qM) k = 1;
             else if (c == furLight || c == qL) k = handAt(x) ? 0 : 2;
-            cls[i] = k;
+            setKind(i, k);
         }
         for (int i = 0; i < n; ) {
-            if (!cls[i]) { i++; continue; }
+            if (!kindAt(i)) { i++; continue; }
             int e = i;
-            while (e + 1 < n && cls[e + 1]) e++;
+            while (e + 1 < n && kindAt(e + 1)) e++;
             // inside the run, one span per kind; the two ends shaded
             for (int a = i; a <= e; ) {
                 int b = a;
-                while (b + 1 <= e && cls[b + 1] == cls[a]) b++;
-                const uint16_t col = cls[a] == 1 ? (dark ? BODY_D : BODY_W) : (dark ? ARM_D : ARM_W);
+                while (b + 1 <= e && kindAt(b + 1) == kindAt(a)) b++;
+                const uint16_t col = kindAt(a) == 1 ? (dark ? BODY_D : BODY_W) : (dark ? ARM_D : ARM_W);
                 t.drawFastHLine(x0 + a, y, b - a + 1, col);
                 a = b + 1;
             }

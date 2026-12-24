@@ -103,9 +103,12 @@ enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, B
                           CREATURE, TRAILER, CLIFFIE,     // (CLIFFIE: the serial; SERIAL is taken by Arduino)
                           TRAFFIC, MARKETS, MEMORIAM, CORRECT, COLDCASE, HILITES, PANEL, INVEST, LETTERS,   // the newsroom's own (ui_signal_staff.h)
                           WIRE,     // real headlines (ui_signal_wire.h)
-                          SW_CARD, SW_BUMP, SW_BIT, HEADROOM, CARDBUMP };   // [sw] squachwatch, the 3 AM block (ui_signal_sw.h)
+                          SW_CARD, SW_BUMP, SW_BIT, HEADROOM, CARDBUMP,   // [sw] squachwatch, the 3 AM block (ui_signal_sw.h)
+                          GREETZ, CHOPPER,                // drawn by code: the cracktro and the helicopter (ui_signal_fx.h)
+                          APART, FIGHT };                 // the teardown and the boxing game (ui_signal_apart.h, ui_signal_fight.h)
 // MOVIE NIGHT (ui_signal_riff.h): the feature, the short, the double bill, the trailer, the serial.
 constexpr uint16_t BACKROW_MS = 34000, SHORT_MS = 30000, CREATURE_MS = 54000, TRAILER_MS = 12000, CLIFFIE_MS = 24000;
+constexpr uint16_t GREETZ_MS = 18000, CHOPPER_MS = 18400, APART_MS = 27000, FIGHT_MS = 60000;
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
 constexpr uint8_t RUN_CAP = 32;
 Item     s_run[RUN_CAP];
@@ -553,7 +556,7 @@ constexpr uint8_t TRUTHS_N = sizeof(TRUTHS) / sizeof(TRUTHS[0]);
 // This show's, or none: every other show, on an ordinary night with Squachy in the chair.
 const Truth* truthTonight();
 // What the band plays us out with.
-const char* SONGS[] = { "THERE IS NO SPOON", "CHANNEL 6", "GARBAGE FILE", "HALCYON (ONE NOTE)", "DEJA VU (AGAIN)", "ONE DESOTO",
+const char* const SONGS[] = { "THERE IS NO SPOON", "CHANNEL 6", "GARBAGE FILE", "HALCYON (ONE NOTE)", "DEJA VU (AGAIN)", "ONE DESOTO",
                         "MESS WITH THE BEST", "ROOT ACCESS BLUES", "2.4 GHz FOREVER", "THE TAG IN YOUR BAG", "I'M LEGALLY A BAND" };
 constexpr uint8_t SONGS_N = sizeof(SONGS) / sizeof(SONGS[0]);
 // BREAKING comes in two kinds: a tag that has been with us across places
@@ -668,19 +671,39 @@ struct Facts { uint8_t k, c, b, inRange; } s_facts = { 0, 6, 0, 0 };
 // The same moment of the same segment always draws the same card (the memo),
 // so a line holds still while it's on screen.
 constexpr uint8_t DECK_N = 208;   // 196-201: THE WIRE
+// The classic ESP32 keeps the marks in the part of its heap that only takes
+// whole words, which nothing else wants. No room there: no marks, and a line
+// may come round again sooner.
+#if defined(CONFIG_IDF_TARGET_ESP32)
+volatile uint32_t* s_deckUsed = nullptr;
+#else
 uint16_t s_deckUsed[DECK_N];
+#endif
 struct PickMemo { uint32_t tag; uint8_t i; };
 PickMemo s_memo[16]; uint8_t s_memoAt = 0;
 uint8_t deckPick(uint8_t n, uint8_t bankId, uint8_t slot) {
     if (n <= 1) return 0;
     const uint32_t tag = hash32(s_loop * 2654435761u ^ (s_idx * 40503u + 1u) ^ (bankId * 977u) ^ (slot * 131u + 7u)) | 1u;
     for (const PickMemo& m : s_memo) if (m.tag == tag) return m.i < n ? m.i : 0;
-    uint16_t& used = s_deckUsed[bankId < DECK_N ? bankId : DECK_N - 1];
+    const uint8_t row = bankId < DECK_N ? bankId : DECK_N - 1;
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    if (!s_deckUsed) {
+        s_deckUsed = (volatile uint32_t*)heap_caps_malloc(DECK_N * sizeof(uint32_t), MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL);
+        if (s_deckUsed) for (int k = 0; k < DECK_N; k++) s_deckUsed[k] = 0;
+    }
+    uint16_t used = s_deckUsed ? (uint16_t)s_deckUsed[row] : 0;
+#else
+    uint16_t used = s_deckUsed[row];
+#endif
     const uint16_t full = (uint16_t)(n >= 16 ? 0xFFFFu : (1u << n) - 1u);
     if ((used & full) == full) used = 0;
     uint8_t i = (uint8_t)(hash32(tag) % n);
     for (uint8_t k = 0; k < n; k++) { const uint8_t j = (uint8_t)((i + k) % n); if (!(used & (1u << (j & 15)))) { i = j; break; } }
     used |= (uint16_t)(1u << (i & 15));
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    if (s_deckUsed)
+#endif
+    s_deckUsed[row] = used;
     s_memo[s_memoAt] = { tag, i }; s_memoAt = (uint8_t)((s_memoAt + 1) & 15);
     return i;
 }
@@ -1977,12 +2000,12 @@ void captionLeft(TFT_eSPI& t, const char* who, uint16_t wc, char* buf, bool kilo
     const int ty = cy + (ch - n * LH) / 2 + 1;
     for (int i = 0; i < n; i++) ft(t, x + ox + 9 + pw, ty + i * LH, ln[i], C_INK, code);
 }
-void captionWide(TFT_eSPI& t, const char* who, uint16_t wc, const char* text, int topY = -1) {
+void captionWide(TFT_eSPI& t, const char* who, uint16_t wc, const char* text, int topY = -1, int maxW = 0) {   // maxW: narrower than the panel
     char buf[110]; snprintf(buf, sizeof buf, "%s", text);
-    const int l = 6, cw = W - 12;
+    const int l = 6, cw = maxW ? maxW : W - 12;
     uint8_t code = sfPx(F_ROUND, TS > 1 ? 14 : 12);
     { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[6]; if (wrapPx(probe, code, cw - 14, q, 6) > 3) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
-    const char* ln[5]; const int n = wrapPx(buf, code, cw - 14, ln, 5);
+    const char* ln[7]; const int n = wrapPx(buf, code, cw - 14, ln, 7);   // seven: the narrowest panels
     const int LH = sfCap(code) + 4, ch = n * LH + 8;
     const int cy = topY >= 0 ? std::max(topY, who ? sfCap(sfPx(F_NEWS, TS > 1 ? 17 : 12)) + 7 : 0) : H - STRIP_H - 4 - ch;
     bar(t, l, cy, cw, ch, C_WHITE);
@@ -2252,6 +2275,11 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (mailToAir()) add(Seg::MAIL, MAIL_MS);   // each message is read out once
 #endif
     if (wxFirst) { if (nums) add(Seg::NUMBERS, 12000); } else add(Seg::WEATHER, 7200);
+    // The showpieces drawn by code, one a loop, in turn.
+    if (stories) {
+        static const Seg SHOW[4] = { Seg::CHOPPER, Seg::FIGHT, Seg::GREETZ, Seg::APART }; static const uint16_t LONG[4] = { CHOPPER_MS, FIGHT_MS, GREETZ_MS, APART_MS };
+        add(SHOW[s_loop & 3], LONG[s_loop & 3]);
+    }
     if (ads && adBreakDue(now)) {
         add(Seg::BUMPER, 4000);
         add(Seg::AD, adB == ShowMem::ADS_N ? 8000 : adMs(ADS[adB]), adB);
@@ -2291,6 +2319,8 @@ void build(const DetectionEngine& eng, uint32_t now) {
             case Seg::SW_BIT: ms = swBitMs(s_soloArg); break;
             case Seg::HEADROOM: ms = HEADROOM_MS; break;
             case Seg::CARDBUMP: ms = CARDBUMP_MS; break;
+            case Seg::GREETZ: ms = GREETZ_MS; break; case Seg::CHOPPER: ms = CHOPPER_MS; break;
+            case Seg::APART: ms = APART_MS; break; case Seg::FIGHT: ms = FIGHT_MS; break;
             default: if ((Seg)s_soloKind >= Seg::TRAFFIC && (Seg)s_soloKind <= Seg::LETTERS) ms = STAFF_MS; break;
         }
         if ((Seg)s_soloKind == Seg::BACKROW || (Seg)s_soloKind == Seg::CREATURE) {
@@ -3141,7 +3171,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         const int base = bot, maxH = bot - top - 8 * (TS + 1) - 8 * (TS + 1) - SY(22);
         const int px[3] = { W / 2, W / 2 - SX(68), W / 2 + SX(68) }, ph[3] = { maxH, maxH * 7 / 10, maxH / 2 };
         const uint16_t pc[3] = { rgb(255, 210, 63), rgb(192, 199, 214), rgb(205, 127, 50) };
-        const char* pl[3] = { "1ST", "2ND", "3RD" };
+        const char* const pl[3] = { "1ST", "2ND", "3RD" };
         for (int i = 0; i < 3; i++) {
             const float k = out3(prog(tt, 200 + i * 300, 700 + i * 300)); const int h = (int)(ph[i] * k);
             bar(t, px[i] - SX(30), base - h, SX(60), h, pc[i]);
@@ -3164,8 +3194,8 @@ void segBumper(TFT_eSPI& t, uint32_t now, uint32_t segT, bool back) {
     ribs(t, 0, H, PAL_PURP, now);
     bar(t, 0, H / 2 - SY(50), W, SY(100), C_INK); bar(t, 0, H / 2 - SY(50), W, 3, C_PINK); bar(t, 0, H / 2 + SY(47), W, 3, C_CYAN);
     bigC(t, F_SHOUT, W / 2, H / 2 - SY(40), "HACK THE PLANET!", W - SX(20), 38, C_PINK, C_INK, rgb(0, 40, 110), 2);
-    static const char* AWAY[] = { "WE'LL BE RIGHT BACK", "DON'T TOUCH THAT DIAL. IT'S A SCREEN.", "BACK IN 6 SECONDS. COUNT THEM.", "STAY TUNED. IT'S NOT LIKE YOU'RE BUSY." };
-    static const char* BACK[] = { "AND WE'RE BACK", "WE NEVER LEFT", "STILL ON. STILL WATCHING.", "AND... ACTION" };
+    static const char* const AWAY[] = { "WE'LL BE RIGHT BACK", "DON'T TOUCH THAT DIAL. IT'S A SCREEN.", "BACK IN 6 SECONDS. COUNT THEM.", "STAY TUNED. IT'S NOT LIKE YOU'RE BUSY." };
+    static const char* const BACK[] = { "AND WE'RE BACK", "WE NEVER LEFT", "STILL ON. STILL WATCHING.", "AND... ACTION" };
     lblC(t, W / 2, H / 2 + SY(28), back ? BACK[(s_loop + s_idx) % 4] : AWAY[(s_loop + s_idx) % 4], C_WHITE, W - 20, 14);
     if (back) squachy(t, CAST_BAND, W - SX(50), H - 2, now, 1.25f, false, VP::NONE, true);
 }
@@ -3718,7 +3748,7 @@ void adLocal(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now
         squachy(t, wear(owner), SX(62), H - cbH - SY(6), now, AD_SC * 0.92f, true, VP::POINT);
         const int bx = SX(126), by = SY(18), bw = W - bx - 8, bh = SY(160);
         bar(t, bx, by, bw, bh, rgb(17, 17, 17)); t.drawRect(bx, by, bw, bh, rgb(150, 150, 150));
-        const char* L[3] = { "$0 DOWN", "$0 A MONTH", s3 };
+        const char* const L[3] = { "$0 DOWN", "$0 A MONTH", s3 };
         int longest = 0; for (int r = 0; r < 3; r++) { const int n = (int)strlen(L[r]); if (n > longest) longest = n; }
         const int cells = longest < 10 ? 10 : longest > 14 ? 14 : longest, cellW = (bw - 12) / cells, cellH = SY(36);
         const uint8_t code = sfFit(F_NEWS, "W", cellW - 4, (int)(cellH * 6 / 10 / K));
@@ -3738,7 +3768,7 @@ void adLocal(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now
         // Home-made WordArt: a rainbow, a deep shadow, a wobble.
         ribs(t, 0, H, { rgb(45, 108, 223), rgb(255, 63, 176) }, now * 4);
         static const uint16_t rainbow[5] = { rgb(255, 59, 59), rgb(255, 210, 63), rgb(92, 255, 122), rgb(56, 232, 255), rgb(196, 92, 255) };
-        const char* words[2] = { AD_OWN[ai].more, AD_OWN[ai].last };
+        const char* const words[2] = { AD_OWN[ai].more, AD_OWN[ai].last };
         for (int wi = 0; wi < 2; wi++) {
             const char* s = words[wi]; const uint8_t code = sfFit(F_BLOCK, s, W - 20, wi ? 44 : 28); const int ww = sfW(s, code);
             int x = W / 2 - ww / 2; const int y0 = wi ? SY(80) : SY(24);
@@ -3956,6 +3986,9 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 #include "ui_signal_riff.h"     // MOVIE NIGHT: the back row, and the safety short
 #include "ui_signal_sw.h"       // [sw] squachwatch: the 3 AM block
 #include "ui_signal_headroom.h" // the Max Headroom interruption (draft)
+#include "ui_signal_fx.h"       // GREETZ and CHOPPER 1337
+#include "ui_signal_apart.h"    // TAKE IT APART
+#include "ui_signal_fight.h"    // THE MAIN EVENT
 
 // ---- the tape, worked on the pixels ----------------------------------------
 // A glitch now and then: about one every twelve seconds, never two at once.
@@ -4527,6 +4560,10 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::SW_BIT:   segSwBit(t, eng, vnow, segT, it.arg); break;
         case Seg::HEADROOM: segHeadroom(t, eng, vnow, segT, it.arg); break;
         case Seg::CARDBUMP: segCardBump(t, eng, vnow, segT); break;
+        case Seg::GREETZ:   segGreetz(t, vnow, segT); break;
+        case Seg::CHOPPER:  segChopper(t, eng, vnow, segT); break;
+        case Seg::APART:    segApart(t, eng, vnow, segT, it.arg); break;
+        case Seg::FIGHT:    segFight(t, eng, vnow, segT); break;
     }
     if (s_rare == RA_1957) { s_greyX0 = 0; s_greyX1 = W; }        // the lost episode is in black and white
     const int dy = tape(t, now, segT0, decking);
@@ -4544,7 +4581,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     { static const char* wt = getenv("SQUACHSIM_WIPETEST"); if (wt) wipe(t, atof(wt)); }   // the emulator's look at the wipe
     if (getenv("SQUACHSIM_GADGETSHOW")) {   // the hacker gadgets side by side, big and small, for the labs
         t.fillRect(0, 0, W, H, rgb(10, 12, 30));
-        static const char* TL[5] = { "FLIPPER ZERO", "PWNAGOTCHI", "PINEAPPLE", "DEAUTHER", "WARDRIVER" };
+        static const char* const TL[5] = { "FLIPPER ZERO", "PWNAGOTCHI", "PINEAPPLE", "DEAUTHER", "WARDRIVER" };
         for (int i = 0; i < 5; i++) { const int cx = W * (2 * i + 1) / 10;
             iconFor(t, DetectionType::HACKER, TL[i], cx, H / 3, W / 12);
             iconFor(t, DetectionType::HACKER, TL[i], cx, H * 3 / 4, W / 40); } }
@@ -4643,6 +4680,7 @@ static bool breakingIsNews(const Detection& d, uint32_t now, bool aired) {
     return true;
 }
 void uiSignalBreaking(const Detection& d, uint32_t now) {
+    if (fightOn() && !MustHear::is(d)) { if (s_heldBreaks < 999) s_heldBreaks++; return; }   // a game being played: only the serious ones cut in
     // A tracker (an AirTag and the like) only breaks in once it is following
     // you, seen at two places or more: one just passing is a guest story,
     // not BREAKING (2026-12-19).
@@ -4814,6 +4852,8 @@ bool uiSignalTap(int x, int y, uint32_t now) {
     }
 #endif
     if (gameTap(x, y, now)) return true;   // a game reel's choices
+    if (s_run[s_idx].kind == Seg::APART && apartTap(x, y, now)) return true;
+    if (s_run[s_idx].kind == Seg::FIGHT && fightTap(x, y, now)) return true;
     // The call-in line, from the desk.
     if (s_run[s_idx].kind == Seg::DESK && s_callW && x >= s_callX && x < s_callX + s_callW && y >= s_callY && y < s_callY + s_callH && s_runN < RUN_CAP) {
         for (uint8_t i = s_runN; i > s_idx + 1; i--) s_run[i] = s_run[i - 1];
@@ -4852,6 +4892,13 @@ uint8_t uiSignalRemoteKeys(int16_t* xs, int16_t* ys, int16_t* ws, int16_t* hs, u
         xs[n] = (int16_t)x; ys[n] = (int16_t)y; ws[n] = (int16_t)w; hs[n] = (int16_t)h; n++;
     };
     int x, y, w, h;
+    if (!s_remote && s_runN && s_run[s_idx].kind == Seg::FIGHT) {   // THE MAIN EVENT: TV first, then PLAY; in a game its own keys, then TV
+        if (!s_bt.play) add(s_tvX, s_tvY, s_tvW, s_tvH);
+        if (s_bt.play && s_bt.ph == P_PICK) for (int i = 0; i < BOXERS; i++) { boxCell(i, x, y, w, h); add(x, y, w, h); }
+        for (const auto& k : s_fb4) add(k[0], k[1], k[2], k[3]);
+        if (s_bt.play) add(s_tvX, s_tvY, s_tvW, s_tvH);
+        return n;
+    }
     if (!s_remote) {   // no remote up: a game's choices, then TV for the way out
         if (!Theater::game() || !s_runN || s_run[s_idx].kind != Seg::BACKROW) return 0;
         if (s_gState == G_CHOOSE && !s_filmEnd) for (uint8_t i = 0; i < s_gBtnN; i++) add(s_gBtn[i][0], s_gBtn[i][1], s_gBtn[i][2], s_gBtn[i][3]);
@@ -4919,7 +4966,7 @@ struct PalName { const char* n; Pal p; };
 const PalName PALS[] = { { "CAM", PAL_CAM }, { "HOT", PAL_HOT }, { "RED", PAL_RED }, { "GRN", PAL_GRN }, { "GOLD", PAL_GOLD },
                          { "PURP", PAL_PURP }, { "DARK", PAL_DARK }, { "LIT", PAL_LIT }, { "CLEAR", PAL_CLEAR }, { "MORN", PAL_MORN },
                          { "LATE", PAL_LATE }, { "SPOOK", PAL_SPOOK }, { "XMAS", PAL_XMAS }, { "GREY", PAL_GREY } };
-const char* POSES[] = { "NONE", "HIGH_FIVE", "LOW_FIVE", "FIST", "STARTLED", "DANCE", "PUMP", "SLEEPY", "STRETCH", "LAUGH", "SALUTE", "BOW",
+const char* const POSES[] = { "NONE", "HIGH_FIVE", "LOW_FIVE", "FIST", "STARTLED", "DANCE", "PUMP", "SLEEPY", "STRETCH", "LAUGH", "SALUTE", "BOW",
                         "HUG", "SAD", "GRR", "CROUCH", "PULL", "WIGGLE", "CHEER", "SELFIE", "HOWL", "POINT", "STRAIN", "COVER",
                         "LOOK_AROUND", "HANDS_UP", "SCRATCH", "KICK", "KICK_LEFT" };
 std::string s_json;

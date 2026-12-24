@@ -509,6 +509,8 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_busy.h"
 #include "ui_battery.h"
 #include "plain_words.h"
+#include "police_card.h"
+#include "theater.h"        // the kilobyte the INFO page shares with its film list
 #include "frame_push.h"
 #include "draw_band.h"
 #include "frame_prof.h"
@@ -4822,6 +4824,7 @@ static bool nextQueued();
 // no timeout, back to LOG when it closes, and Squachy does not hear about it
 // as a catch. Every enterAlert() clears it; openCardFromLog() sets it after.
 static bool s_alertByHand = false;
+static bool s_alertFromStrip = false;   // opened again from the police strip: not another catch
 // That card was opened from a TERMINAL MODE row: closed, it goes back to the
 // terminal, not to LOG. Every enterAlert() clears it too.
 static bool s_cardFromTerminal = false;
@@ -4836,6 +4839,8 @@ static void enterAlert(const Detection& d) {
     AlleyMode::notifyDetection(millis());
     s_alertByHand = false;
     s_alertFromQueue = false;
+    s_alertFromStrip = false;
+    PoliceCard::note(d, millis());   // the strip, once this card is closed
     s_cardFromTerminal = false;
     s_cardFromRawScan = false;
     if (state != AppState::ALERT) {   // a fresh card starts with nothing behind it
@@ -5040,7 +5045,7 @@ static void leaveAlert() {
         if (!nextQueued()) { if (toTerminal) enterClear(); else enterLog(); }
         return;
     }
-    squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
+    if (!s_alertFromStrip) squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
     if (nextQueued()) return;
     // The run is over. A busy one buys the home screen its breather, and the
     // toast says what did not get a card.
@@ -10740,6 +10745,27 @@ void loop() {
         touchJustDown = false;
         touchJustUp = false;
     }
+    // The police strip along the top of the home screens: a tap opens its card
+    // again. Before anything under it hears the touch.
+    if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && !s_scanPickerOpen && !Security::locked() &&
+        (state == AppState::CLEAR || state == AppState::DESK || state == AppState::SIGNAL)) {
+        DetectionType ty = DetectionType::UNKNOWN;
+        if (const uint8_t* mac = PoliceCard::stripHit(tp.x, tp.y, ty)) {
+            for (uint8_t i = 0; i < engine.logCount(); i++) {
+                const Detection* e = engine.logAt(i);
+                if (!e || e->type != ty || memcmp(e->mac, mac, 6)) continue;
+                const Detection copy = *e;
+                lastTouch = now;
+                uiAlertSetRedacted(false);
+                enterAlert(copy);
+                s_firstLine[0] = '\0';
+                s_alertFromStrip = true;
+                s_swallowTouch = true;
+                tp.valid = touchJustDown = touchJustUp = false;
+                break;
+            }
+        }
+    }
     // ALLEY CAT (her MeowKit code, src/alley/): she holds still under a menu,
     // and a touch on her, her box or a spot in her alley is hers for the whole
     // gesture -- picked up, thrown, booped, petted -- before anything else
@@ -10763,6 +10789,7 @@ void loop() {
     }
     engine.setHuntFocus(state == AppState::HUNT);
     engine.loop();
+    PoliceCard::track(engine, now);
     huntTickRun(now);
 #if SQW_WIGLE_UPLOAD
     {
@@ -11936,6 +11963,7 @@ void loop() {
             // here, went unseen.
             if (s_listenAt && now - s_listenAt < 5000)
                 uiListenRow(*canvas, now, wifiHeardAt(), bleHeardAt(), Theme::computeButtonBar(tft.width(), tft.height()).y - 4);
+            if (!s_scanPickerOpen) PoliceCard::strip(*canvas, now, false);
             Theme::drawToast(*canvas, now);
             // The clock is set and no zone was ever picked: the card, over
             // everything, until THIS IS RIGHT. A tap on it is the card's; a
@@ -12494,7 +12522,9 @@ void loop() {
             // A card opened from LOG leads its INFO page with where it was seen.
             // Every one ends with the numbers the card itself puts into words.
             if (s_infoPending && !s_infoShowingPrimer) {
-                static char s_infoFull[880];
+                // The remote's film list and this page are never up together:
+                // they share a kilobyte. The text is made again every frame.
+                size_t infoCap = 0; char* const infoFull = Theater::scratch(&infoCap);
                 char mac[24]; Privacy::mac(mac, sizeof mac, s_alertMac);
                 int rssi = lastAlertRssi; unsigned ch = 0;
                 for (uint8_t i = 0; i < engine.logCount(); i++) {
@@ -12505,9 +12535,9 @@ void loop() {
                 int n = snprintf(tail, sizeof tail, " THE NUMBERS: %s, %d dBm", mac, rssi);
                 if (ch) snprintf(tail + n, sizeof tail - n, ", channel %u.", ch); else snprintf(tail + n, sizeof tail - n, ".");
                 const bool where = s_alertByHand && s_alertSeenAt[0];
-                snprintf(s_infoFull, sizeof s_infoFull, "%s%s%.*s%s", where ? s_alertSeenAt : "", where ? " " : "",
-                         (int)(sizeof s_infoFull - sizeof tail - 80), alertInfoText, tail);
-                alertInfoText = s_infoFull;
+                snprintf(infoFull, infoCap, "%s%s%.*s%s", where ? s_alertSeenAt : "", where ? " " : "",
+                         (int)(infoCap - sizeof tail - 80), alertInfoText, tail);
+                alertInfoText = infoFull;
             }
             // No heading during the primer page -- it's about RSSI/
             // confidence in general, not any one detection type.
@@ -12759,7 +12789,7 @@ void loop() {
                     }
                     if (s_alertIsBle) engine.huntBle(s_alertMac, s_alertLabel, rawKind);
                     else              engine.huntWifi(s_alertMac, s_alertLabel);
-                    if (!s_alertByHand) squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
+                    if (!s_alertByHand && !s_alertFromStrip) squachyCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
                     s_alertByHand = false;
                     dropQueue();
                     enterHunt();
@@ -14918,6 +14948,7 @@ void loop() {
                     }
                     squachyCatch(latest->type, latest->mac, latest->hits, latest->rssi, latest->conf);
                     uiDeskAlert(*latest, now);
+                    PoliceCard::note(*latest, now);
                 }
             }
             // The toast goes inside: anything drawn after the bands are
@@ -14925,6 +14956,7 @@ void loop() {
             // what was just sent, and flicker on its own.
             drawTwoBand([&](TFT_eSPI& t, bool advance) {
                 uiDeskTick(t, now, engine, advance);
+                PoliceCard::strip(t, now, false);
                 Notice::draw(t, now, Theme::computeButtonBar(t.width(), t.height()).y - 4);
                 Theme::drawToast(t, now);
             });
@@ -15026,6 +15058,7 @@ void loop() {
                     }
                     squachyCatch(latest->type, latest->mac, latest->hits, latest->rssi, latest->conf);
                     uiSignalBreaking(*latest, now);
+                    PoliceCard::note(*latest, now);
                 }
             }
 #if defined(BOOT_SIGNAL)
@@ -15069,6 +15102,7 @@ void loop() {
 #endif
             drawTwoBand([&](TFT_eSPI& t, bool advance) {
                 uiSignalTick(t, now, engine, advance);
+                PoliceCard::strip(t, now, true);
                 Notice::draw(t, now, Theme::computeButtonBar(t.width(), t.height()).y - 4);
                 Theme::drawToast(t, now);
             });

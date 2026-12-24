@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the regulars. See regulars.h.
 #include "regulars.h"
+#include "cold_ram.h"
 #include "clock.h"
 #include "watch_list.h"   // daysAt()
 #include <Preferences.h>
@@ -40,7 +41,8 @@ struct __attribute__((packed)) OldEntry {   // up to v1.56: sixteen of these, un
     uint8_t  fresh;
 };
 
-Entry    s_t[CAP];
+COLD_RAM Entry    s_t[CAP];
+COLD_CLEAR(s_t);
 bool     s_dirty   = false;
 uint32_t s_changed = 0;
 bool     s_began   = false;

@@ -606,7 +606,7 @@ void remoteRowKey(TFT_eSPI& t, int i) {
     const int fh = h - 3, icy = y + fh * 32 / 100;
     remoteIcon(t, done ? 9 : k, x + w / 2, icy, SY(8), ic, body, on);
     if (done) { const uint8_t dc = w < 40 ? sfFit(F_NEWS, "DONE", w - 2, 10) : sfFit(F_SHOUT, "DONE", w - SX(4), 14); if (sfW("DONE", dc) <= w - 2) sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); return; }
-    static const char* NAME[5] = { "SOUND", "SLEEP", "SPEED", "", "TEXT" };
+    static const char* const NAME[5] = { "SOUND", "SLEEP", "SPEED", "", "TEXT" };
     char v[8] = "";
     if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
     else if (k == 1) snprintf(v, sizeof v, m ? "%dM" : "OFF", m);
@@ -891,7 +891,7 @@ void drawTextPage(TFT_eSPI& t) {
         remoteKey(t, x, y, w, h, C_PINK, true);
         const uint8_t xc = sf(F_SHOUT, 14); const int fh = h - 3;
         sfNow(t, x + w / 2 - sfW("BACK", xc) / 2, y + fh / 2 - sfCap(xc) / 2, "BACK", C_WHITE, xc, 0, W); }
-    static const char* NAME[TXT_N] = { "CAPTIONS", "BANTER", "PLACE", "GAME TIMERS" };
+    static const char* const NAME[TXT_N] = { "CAPTIONS", "BANTER", "PLACE", "GAME TIMERS" };
     const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8), sc = sf(F_NEWS, 9);
     for (int i = 0; i < TXT_N; i++) {
         int x, y, w, h; textCell(i, x, y, w, h);

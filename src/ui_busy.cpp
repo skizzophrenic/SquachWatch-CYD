@@ -1,5 +1,6 @@
 // SquachWatch-CYD — WHILE YOU WERE BUSY, and the proof that it is listening
 #include "ui_busy.h"
+#include "cold_ram.h"
 #include "ignore_list.h"
 #include "must_hear.h"
 #include "plain_words.h"
@@ -12,7 +13,8 @@
 
 namespace {
 constexpr uint8_t ROWS = 5;
-Detection s_row[ROWS];
+COLD_RAM Detection s_row[ROWS];
+COLD_CLEAR(s_row);
 uint8_t   s_n = 0, s_total = 0;
 
 struct Rect { int x, y, w, h; };

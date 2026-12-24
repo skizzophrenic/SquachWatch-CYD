@@ -218,6 +218,9 @@ const char* nextPhrase(Seg k) {
         case Seg::INVEST:   return "HTP INVESTIGATES";
         case Seg::LETTERS:  return "SUNNY WITH YOUR LETTERS";
         case Seg::WIRE:     return "THE WIRE";
+        case Seg::CHOPPER:  return "SQUACHY IN THE CHOPPER";
+        case Seg::APART:    return "TAKE IT APART";
+        case Seg::FIGHT:    return "THE MAIN EVENT";
         default:            return nullptr;
     }
 }

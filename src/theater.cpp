@@ -2,6 +2,7 @@
 // See include/theater.h; reels are made by tools/theater/make_reel3.py.
 #include "film_sound.h"
 #include "theater.h"
+#include "cold_ram.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -722,7 +723,8 @@ int list(Listing* out, int max, int kind) {
     return n;
 }
 
-static char s_scratch[1024];
+static COLD_RAM char s_scratch[1024];
+COLD_CLEAR(s_scratch);
 char* scratch(size_t* n) { if (n) *n = sizeof s_scratch; return s_scratch; }
 void count(int* films, int* games) {
     ReelPause rp;

@@ -46,7 +46,7 @@ static int ascentOf(Theme::BangersSize s) { return s == Theme::BangersSize::LG ?
 
 // The pill's three states, in colours that read on every banner.
 static const uint16_t PILL_C[3] = { 0xFCCD, 0xFE89, 0x37F3 };   // #ff9a6a, #ffd04a, #33ff99
-static const char*    PILL_W[3] = { "MAYBE", "LIKELY", "SURE" };
+static const char* const PILL_W[3] = { "MAYBE", "LIKELY", "SURE" };
 
 static void font(TFT_eSPI& t, uint8_t f) { t.setTextFont(f); t.setTextSize(1); }
 
@@ -224,8 +224,8 @@ static uint8_t drawBody(TFT_eSPI& t, int bx, int by, int bw, int bh, const Size&
         t.fillRect(cx + 2, tileY, cw - 4, S.tileH, Theme::blend(Theme::BG, A, 25));
         t.drawFastHLine(cx + 2, tileY, cw - 4, A);
         const int cellW = (cw - 4) / 4;
-        const char* vals[3] = { c.seen, c.places, c.first };
-        const char* labs[3] = { "SEEN", "PLACES", "FIRST" };
+        const char* const vals[3] = { c.seen, c.places, c.first };
+        const char* const labs[3] = { "SEEN", "PLACES", "FIRST" };
         for (int k = 0; k < 4; k++) {
             const int tx = cx + 2 + k * cellW;
             if (k) t.drawFastVLine(tx, tileY + 4, S.tileH - 8, Theme::blend(Theme::BG, A, 110));
@@ -261,7 +261,7 @@ static void drawTrail(TFT_eSPI& t, int w, int h, const Size& S) {
     t.drawRoundRect(cx + 1, cy + 1, cw - 2, ch - 2, 7, A);
     drawBody(t, cx + 2, cy + 2, cw - 4, ch - 4, S);
     // The buttons: BACK in the kind's colour, MORE only when the text pages, GOT IT.
-    const char* labels[3] = { "BACK", "MORE", "GOT IT" };
+    const char* const labels[3] = { "BACK", "MORE", "GOT IT" };
     const bool more = s_pages > 1;
     const int nb = more ? 3 : 2, gap = 4, bw = (w - 8 - (nb - 1) * gap) / nb;
     s_back = s_more = s_got = { 0, 0, 0, 0 };
