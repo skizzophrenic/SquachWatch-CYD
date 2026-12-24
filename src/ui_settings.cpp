@@ -18,6 +18,7 @@
 #include "privacy.h"
 #include "frame_push.h"
 #include "settings.h"
+#include "outfit_pack.h"
 #include "security.h"
 #include "ignore_list.h"
 #include "my_alerts.h"
@@ -2356,8 +2357,8 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::AURA:
             label = "AURA"; value = Settings::auraShown() ? "LIT" : "OUT";
             break;
-        case SettingsRow::STAR_LOOK:   // the pictures come undressed: an outfit is always drawn
-            label = "SQUACHY"; value = !Settings::starLook() ? "DRAWN" : Squachy::outfitIndex() == 0 ? "3D" : "3D UNDRESSED";
+        case SettingsRow::STAR_LOOK:   // his outfits in 3D are an art pack
+            label = "SQUACHY"; value = !Settings::starLook() ? "DRAWN" : Squachy::outfitIndex() == 0 || Wear::ready() ? "3D" : "3D UNDRESSED";
             break;
         case SettingsRow::FONTS:
             label = "FONTS"; value = ">";

@@ -3017,9 +3017,9 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         drawBg(t, pl.bg, eng, now, 0, H - STRIP_H);
         const bool buzz = segT >= BUZZ;
         const int feet = H - LOW_Y - 2;
-        squachy(t, wear(pl.outfit), W / 2, feet, now, 1.7f, !buzz && segT < FILE, buzz ? VP::LOOK_AROUND : VP::NONE);
+        squachy(t, wear(pl.outfit), W / 2, feet, now, 2.15f, !buzz && segT < FILE, buzz ? VP::LOOK_AROUND : VP::NONE);
         // The mic stand, with the flag on it.
-        const int mx = W / 2 - SX(10), my = feet - SY(62);
+        const int mx = W / 2 - SX(10), my = feet - SY(78);
         t.fillRect(mx, my, 2 + TS, feet - my, rgb(85, 85, 85));
         t.fillRect(mx - SX(10), my - SY(14), SX(24), SY(16), rgb(34, 34, 34)); t.fillRect(mx - SX(10), my - SY(14), SX(24), SY(3), C_PINK);
         // Where we are: a little map with the pin bouncing on him.
@@ -3832,7 +3832,7 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     } else drawBg(t, sky, eng, now, 0, H - STRIP_H);
     uint8_t slot = 0; const Line* l = said(BANK(L_WX), 6, segT, 200, slot);
     const int wx = W * 146 / 320 / 2;
-    squachy(t, CAST_WX, wx, H - ANCHOR_FEET, now, 1.5f, l != nullptr, l ? VP::POINT : VP::NONE);
+    squachy(t, CAST_WX, wx, H - ANCHOR_FEET, now, H > W ? 1.5f : 1.85f, l != nullptr, l ? VP::POINT : VP::NONE);
     const int x = W * 146 / 320, y = 30, w = W - x - 6, h = H * 118 / 240;
     bar(t, x - 4, y - 4, w + 8, h + 8, C_LINE); bar(t, x, y, w, h, C_INK);
     const uint8_t hc = sf(F_ROUND, 12), fcode = sf(F_NEWS, 11);

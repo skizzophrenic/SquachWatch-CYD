@@ -1,4 +1,5 @@
 // SquachWatch-CYD — Squachy implementation
+#include "outfit_pack.h"
 #include "pick_line.h"
 #include "plain_words.h"
 #include "due.h"
@@ -5441,8 +5442,10 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             const uint16_t seam  = (uint16_t)0x8A21;
             const uint16_t fur   = (uint16_t)0x6A05;
 
+            // The hood is drawn up over his mouth: the opening is a low
+            // window for his shades and nose, high in the shell.
             const int oy = hy + S(8);
-            const int ow = (S(17) * 102) / 100, oh = (S(16) * 102) / 100;
+            const int ow = (S(17) * 102) / 100, oh = (int)(11.8f * scale), up = (int)(4.4f * scale), trim = S(2) > 1 ? S(2) : 2;
             const int R  = S(23);
 
             // ---- the hood, repainted as a solid ring OVER his head --------
@@ -5472,12 +5475,13 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 // row. Both fall to zero once the row clears the opening,
                 // which is what fills the rows above and below it solid.
                 int xj = 0, xk = 0;
-                if (dy2 > -rh && dy2 < rh) {
-                    const float k = 1.0f - ((float)dy2 * (float)dy2) / ((float)rh * (float)rh);
+                const int dyo = dy2 + up;                 // from the window's middle
+                if (dyo > -rh && dyo < rh) {
+                    const float k = 1.0f - ((float)dyo * (float)dyo) / ((float)rh * (float)rh);
                     xj = (int)((float)rw * sqrtf(k));
                 }
-                if (dy2 > -oh && dy2 < oh) {
-                    const float k = 1.0f - ((float)dy2 * (float)dy2) / ((float)oh * (float)oh);
+                if (dyo > -oh && dyo < oh) {
+                    const float k = 1.0f - ((float)dyo * (float)dyo) / ((float)oh * (float)oh);
                     xk = (int)((float)ow * sqrtf(k));
                 }
                 // Black from the ring's inner edge all the way out, then the
@@ -5487,9 +5491,19 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                     t.drawFastHLine(cx2 - xo, yy, xo - xj + 1, ink);
                     t.drawFastHLine(cx2 + xj, yy, xo - xj + 1, ink);
                 }
+                // Round the window a band of fur, then the hood's orange.
+                int xt = xk;
+                if (dyo > -oh - trim && dyo < oh + trim) {
+                    const float k = 1.0f - ((float)dyo * (float)dyo) / ((float)(oh + trim) * (float)(oh + trim));
+                    xt = (int)((float)(ow + trim) * sqrtf(k));
+                }
                 if (xr > xk) {
                     t.drawFastHLine(cx2 - xr, yy, xr - xk + 1, org);
                     t.drawFastHLine(cx2 + xk, yy, xr - xk + 1, org);
+                }
+                if (xt > xk) {
+                    t.drawFastHLine(cx2 - xt, yy, xt - xk + 1, fur);
+                    t.drawFastHLine(cx2 + xk, yy, xt - xk + 1, fur);
                 }
             }
             t.drawCircle(cx2, oy, R + 1, ink);
@@ -5546,7 +5560,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
 
             // The drawstring is only the V, off the chin of the opening.
             const int d  = (int)(sinf((float)(now % 9000) / 9000.0f * 6.2831853f) * (float)S(1));
-            const int vy = oy + oh - S(1);
+            const int vy = oy - up + oh + trim;
             wideLine(t, cx2 + d, vy, cx2 - S(5) + d, vy + S(8), 2, seam);
             wideLine(t, cx2 + d, vy, cx2 + S(5) + d, vy + S(8), 2, seam);
             break;
@@ -7383,9 +7397,16 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                         outfitNow == OutfitId::VOIDEYE || outfitNow == OutfitId::PARKA || outfitNow == OutfitId::SHARK || yz || o9 || stripes);
 
 #if SQW_STAR
-    // The 3D one: a picture where all of this would be. Whoever wears
-    // something is drawn, and so is everybody on the news.
-    if (plain && !s_headset && !Look::s_news && Settings::starLook()) {
+    // The 3D one: a picture where all of this would be. Everybody on the
+    // news is drawn, and so is an outfit whose pictures are not here.
+    bool star = !s_headset && !Look::s_news && Settings::starLook();
+#if SQW_WEAR
+    Star::s_suit = star && !plain && s_outfitTop < 0 ? Wear::get((uint8_t)outfitNow) : nullptr;
+    star = star && (plain || Star::s_suit);
+#else
+    star = star && plain;
+#endif
+    if (star) {
         uint8_t f = Star::QUIET;
         const bool talks = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
         static const uint8_t LIPS[6] = { 1, 2, 3, 2, 0, 1 };
@@ -7406,6 +7427,12 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         const float a3 = (float)(now % 3400u) / 3400.0f * 6.2831853f;
         Star::draw(t, cx2, hy + S(55) - crouch, scale, f, steps && s_stepDir < 0, stands ? (1.0f - cosf(a3)) * 0.5f : 0.0f,
                    SHADE_TINTS[activeShadeIdx() % 4], lean, amt, keyCol, room.a, room.b, !s_dangle);
+#if SQW_WEAR
+        if (Star::s_suit) Star::trimmings(t, cx2, hy + S(55) - crouch, scale, f, now);
+#endif
+        // The Santa hat, where the drawn one wears it.
+        if (outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::TINFOIL && December::active(now))
+            December::hat(t, cx2 + (steps ? s_stepDir * S(3) : 0), hy + s_headDrop + S(1) - (outfitNow == OutfitId::PARKA ? S(5) : 0), now, scale);
         s_armL0x = cx2 - S(14); s_armL0y = hy + S(24); s_armL1x = cx2 - S(14); s_armL1y = hy + S(42);
         s_armR0x = cx2 + S(14); s_armR0y = hy + S(24); s_armR1x = cx2 + S(14); s_armR1y = hy + S(42);
         if (aura) auraFront(t, cx2, hy, hy + S(55) - crouch, now, m, scale);
@@ -8039,7 +8066,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // are hats already turn their own hat into a Santa one instead: YZZERD's
     // poked out from under this one and TINFOIL's disappeared inside it.
     if (outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::TINFOIL && December::active(now))
-        December::hat(t, hx, hh, now, scale);
+        December::hat(t, hx, hh - (outfitNow == OutfitId::PARKA ? S(11) : 0), now, scale);   // on the hood, not in it
     if (t3) t3Front(t, cx2, hh, now, m, scale);
     if (s_outfitOverride < 0 && !hideFace) drawScouter(t, fx, hh, now, scale);
 
@@ -8165,6 +8192,7 @@ void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const
                 bool talking, int wanderRangePx, bool waving, int bubbleGap, bool laughing,
                 bool listening, bool bubbleTail, VisitPose pose) {
     if (Settings::serious()) return;   // nobody in here
+    scale *= Look::GROW;
     // This cameo is placed by callers that have already reserved room, so
     // there is no region to clamp against.
     s_cameo = true;
@@ -9044,6 +9072,9 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             headTopY = topY + availHeight - (int)(s2 * (float)baseH);
         }
     }
+
+    headTopY -= (int)(scale * (Look::GROW - 1.0f) * 56.0f + 0.5f);   // up, not down: his feet are where they belong
+    scale *= Look::GROW;
 
     // A little wander away from center during Mood::WALK. bodyCx (not
     // cx) drives everything about where he's actually drawn; the

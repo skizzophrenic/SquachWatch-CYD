@@ -137,6 +137,7 @@ LDLIBS := -lSDL2 $(MBEDTLS_LIBS) -lpthread -lasound
 # and meshcrypto_sim.cpp (the real meshcrypto.cpp replaces it).
 UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/alley_bg.cpp \
+            $(SRC)/outfit_pack.cpp \
             $(SRC)/art_packs.cpp \
             $(SRC)/alley/alley_cat.cpp \
             $(SRC)/alley/alley_mode.cpp \

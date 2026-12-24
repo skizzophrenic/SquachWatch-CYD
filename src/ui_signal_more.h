@@ -225,7 +225,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         t.fillTriangle(cx - SX(44), SY(46), cx + SX(44), SY(46), cx, SY(118), C_YEL); t.fillRect(cx - SX(44), SY(46), SX(88), SY(30), C_YEL);
         iconIn(t, (DetectionType)tp.type, cx, SY(66), SY(18));
         bngC(t, W / 2, SY(4), "CATCH OF THE WEEK", C_YEL, big);
-        squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.65f, true, VP::CHEER);
+        squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, H > W ? 1.65f : 1.9f, true, VP::CHEER);
         bar(t, SX(10), SY(176), SX(180), 8 * (TS + 1) + 8, C_INK); txt(t, SX(16), SY(176) + 4, tp.title, C_PINK, TS + 1);
         strip(t, eng, now);
         return;
@@ -256,7 +256,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
 // ---- rare: the telethon ----------------------------------------------------------------------
 void segTelethon(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, PAL_PURP, now);
-    squachy(t, castHost(), W - SX(58), H - STRIP_H - 2, now, 1.75f, true, VP::HANDS_UP);
+    squachy(t, castHost(), W - SX(58), H - STRIP_H - 2, now, H > W ? 1.65f : 2.0f, true, VP::HANDS_UP);
     bar(t, 0, 4, W, SY(22), C_PINK); lbl(t, 8, 4 + SY(11), "THE HTP TELETHON", C_INK, W - 16, 14);
     const int bx = SX(10), by = SY(32), bw = SX(176), bh = SY(76);
     bar(t, bx, by, bw, bh, C_INK); bar(t, bx, by, bw, 3, C_YEL);
@@ -404,7 +404,7 @@ void segOffAir(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 // ---- New Year's Eve, New Year's Day, and the show's birthday ----------------------------------------
 void segNye(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, PAL_DARK, now);
-    squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.75f, true, s_hol == HO_NEWYEAR ? VP::CHEER : VP::LOOK_AROUND);
+    squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, H > W ? 1.75f : 2.15f, true, s_hol == HO_NEWYEAR ? VP::CHEER : VP::LOOK_AROUND);
     if (s_hol == HO_NEWYEAR) {
         bngC(t, W / 2, SY(60), "HAPPY NEW YEAR!", C_PINK, BS::LG);
         confetti(t, now, 50, H - STRIP_H);

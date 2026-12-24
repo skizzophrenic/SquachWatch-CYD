@@ -730,7 +730,7 @@ void segPanel(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     const int xs[3] = { W * 20 / 100, W / 2, W * 80 / 100 };
     for (int i = 0; i < 3; i++) {
         const bool talk = (i == 0 && (s == 0 || s == 2)) || (i == 2 && (s == 1 || s == 3)) || (i == 1 && s == 4);
-        squachy(t, staffLook(who[i]), xs[i], deskY + SY(22), now, 1.35f, talk && ((segT / 170) & 1), i == 1 && s != 4 ? VP::SLEEPY : VP::NONE);
+        squachy(t, staffLook(who[i]), xs[i], deskY + SY(22), now, H > W ? 1.35f : 1.6f, talk && ((segT / 170) & 1), i == 1 && s != 4 ? VP::SLEEPY : VP::NONE);
     }
     bar(t, 0, deskY, W, SY(30), rgb(40, 24, 70)); bar(t, 0, deskY, W, 2, C_PINK);
     for (int i = 0; i < 3; i++) {

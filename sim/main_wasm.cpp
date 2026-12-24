@@ -14,6 +14,7 @@
 // directory (Arduino.h, TFT_eSPI.h, Preferences.h, SPI.h, Wire.h), which
 // is what makes the port small: there are no threads, no sockets and no
 // filesystem to emulate, and the framebuffer was already a plain array.
+#include "outfit_pack.h"
 #include "ui_signal.h"
 #include "december.h"
 #include <emscripten/emscripten.h>
@@ -165,6 +166,13 @@ EMSCRIPTEN_KEEPALIVE uint8_t* sw_pack_buf(int n) {
 }
 EMSCRIPTEN_KEEPALIVE int sw_pack_load(int n) {
     if (n <= 0 || (size_t)n > g_pack.size()) return 0;
+#if SQW_WEAR
+    if (n > 128 && g_pack[23] == 2) {          // his 3D outfits: read from the pack as he changes, so it stays
+        static std::vector<uint8_t> wear;
+        wear.swap(g_pack); g_pack.clear();
+        return Wear::loadFromMemory(wear.data(), (size_t)n) ? 1 : 0;
+    }
+#endif
     const bool ok = AlleyBg::loadFromMemory(g_pack.data(), (size_t)n);
     g_pack.clear(); g_pack.shrink_to_fit();
     return ok ? 1 : 0;

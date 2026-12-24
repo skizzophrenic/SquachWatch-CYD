@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "alley_bg.h"     // SQW_ART_PACK
 #include "art_packs.h"
+#include "outfit_pack.h"  // SQW_WEAR
 #include "pack_shelf.h"   // SQW_PACK_SHELF: packs in the board's own flash
 #include "ota_move.h"     // SQW_MOVE: the WiFi move onto the updater layout
 #include "news_feed.h"    // NEWS FEED: headlines while the boot check is joined
@@ -958,6 +959,19 @@ void syncPacks() {
     PackInfo packs[PACK_MAX];
     uint8_t n = 0;
     if (r.got == Got::OK) { body[len] = '\0'; n = parsePacks(body, packs); }
+#if SQW_WEAR
+    if (r.got == Got::OK && n < PACK_MAX && !s_cancel) {       // his 3D outfits, listed apart (tools/pack_index.py)
+        size_t len2 = 0;
+        const Reply r2 = getSmall("packs/outfits.json", (uint8_t*)body, 2047, len2);
+        PackInfo more[PACK_MAX];
+        if (r2.got == Got::OK) {
+            body[len2] = '\0';
+            const uint8_t m = parsePacks(body, more);
+            for (uint8_t i = 0; i < m && n < PACK_MAX; i++) packs[n++] = more[i];
+        }
+        s_why[0] = '\0';
+    }
+#endif
     free(body);
     if (r.got != Got::OK) {
         Serial.printf("[pack] packs.json: %s\n", s_why);

@@ -133,6 +133,7 @@ extern volatile int8_t g_consoleExt;
 #endif
 extern volatile bool g_consoleOutfitSet;
 extern volatile bool g_consoleAura;
+extern volatile bool g_consoleStar;
 extern volatile int8_t g_consoleOutfit;
 extern volatile bool g_consolePins;
 extern volatile bool g_consoleI2c;
@@ -855,6 +856,9 @@ void pollSerial() {
         if (strcasecmp(line, "FREE") == 0)    { g_consoleFree = true; continue; }
         if (strncasecmp(line, "HEADSUP ", 8) == 0) { g_consoleHeadsUp = (uint8_t)atoi(line + 8); continue; }
         if (strcasecmp(line, "AURA") == 0)   { g_consoleAura = true; continue; }
+#if SQW_STAR
+        if (strcasecmp(line, "SQUACHY 3D") == 0) { g_consoleStar = true; continue; }   // drawn or 3D, like the row in Settings
+#endif
         if (strncasecmp(line, "OUTFIT ", 7) == 0) { g_consoleOutfit = (int8_t)atoi(line + 7); g_consoleOutfitSet = true; continue; }
         if (strcasecmp(line, "PINS") == 0)   { g_consolePins = true; continue; }
         if (strcasecmp(line, "I2C") == 0)    { g_consoleI2c = true; continue; }

@@ -663,6 +663,7 @@ jobs:
           # no ALLEY CAT background, so a missing file is not a failed deploy.
           mkdir -p _site/emulator/packs
           cp packs/alleycat/ALLEYCAT.PAK _site/emulator/packs/ 2>/dev/null || echo "::notice::no ALLEYCAT.PAK in this tree"
+          cp packs/outfits/OUTFITS.PAK _site/emulator/packs/ 2>/dev/null || echo "::notice::no OUTFITS.PAK in this tree"
           # Every art pack, with packs.json, for the flasher's ADD ART PACKS
           # button (same origin: release assets send no CORS headers).
           python3 tools/pack_index.py _site/packs

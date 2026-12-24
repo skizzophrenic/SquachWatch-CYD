@@ -66,6 +66,7 @@ CXXFLAGS := -std=c++17 -DSQW_BATTERY=1 -O1 -g -Wall -Wno-unused-parameter $(EXTR
 UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/theater.cpp \
             $(SRC)/alley_bg.cpp \
+            $(SRC)/outfit_pack.cpp \
             $(SRC)/art_packs.cpp \
             $(SRC)/alley/alley_cat.cpp \
             $(SRC)/alley/alley_mode.cpp \

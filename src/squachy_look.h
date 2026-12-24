@@ -387,10 +387,16 @@ void eyes(const Pen& p, int fx, int y, int px, int py) {
     }
 }
 
+// ---- size ------------------------------------------------------------------------------------------
+// His hair sits closer to his head than it used to, which left him that much
+// shorter than the room every screen had made for him. Everybody draws him
+// this much bigger than they ask for, from the soles up.
+constexpr float GROW = 1.07f;
+
 // ---- mouth ---------------------------------------------------------------------------------------
 enum Mouth : uint8_t { M_SMILE, M_TALK, M_SMIRK, M_LAUGH, M_WAVY, M_OH, M_FLAT, M_YAWN, M_GRIN, M_FROWN };
 // Flat on top, round below: one clean row of teeth, then his tongue.
-void bigMouth(const Pen& p, int fx, int hh, float w, float y0, float h, float lift, float ty, float tw, float th) {
+void bigMouth(const Pen& p, int fx, int hh, float w, float y0, float h, float ty, float tw, float th) {
     const int n = most(3, p.S(h)), top = hh + p.S(y0), tooth = most(2, p.S(1.5f)), c = hh + p.S(ty), rx = p.S(tw), ry = p.S(th);
     for (int y = 0; y < n; y++) {
         const int a = (int)((float)p.S(w) * root(1.0f - sqr((float)y / (float)(n - 1)) * 0.94f));
@@ -400,7 +406,6 @@ void bigMouth(const Pen& p, int fx, int hh, float w, float y0, float h, float li
         if (ry > 0 && d >= -ry && d <= ry) { const int k = least(a - 1, (int)(root(1.0f - sqr((float)d / (float)ry)) * (float)rx)); hrun(p.t, fx - k, fx + k, top + y, TONGUE); }
     }
     hrun(p.t, fx - p.S(w), fx + p.S(w) - 1, top - 1, TFT_BLACK);
-    for (int sg = -1; sg <= 1; sg += 2) wideLine(p.t, fx + sg * p.S(w - 0.6f), top + 1, fx + sg * p.S(w + 1), hh + p.S(y0 - lift), most(1, p.S(0.9f)), TFT_BLACK);
 }
 void mouth(const Pen& p, int fx, int hh, uint8_t k, uint32_t now, float open = 1.0f) {
     TFT_eSPI& t = p.t;
@@ -409,13 +414,13 @@ void mouth(const Pen& p, int fx, int hh, uint8_t k, uint32_t now, float open = 1
         static const uint8_t V[4] = { 0, 1, 2, 1 };
         const uint8_t v = V[(now / 120u) % 4u];
         if (v == 0) t.fillEllipse(fx, hh + p.S(18.2f), p.S(3.4f), most(1, p.S(2.2f)), TFT_BLACK);
-        else if (v == 1) bigMouth(p, fx, hh, 7.6f, 15.8f, 5.0f, 1.3f, 20.8f, 4.6f, 1.6f);
-        else bigMouth(p, fx, hh, 7.0f, 15.4f, 8.0f, 1.0f, 21.6f, 4.4f, 2.4f);
+        else if (v == 1) bigMouth(p, fx, hh, 7.6f, 15.8f, 5.0f, 20.8f, 4.6f, 1.6f);
+        else bigMouth(p, fx, hh, 7.0f, 15.4f, 8.0f, 21.6f, 4.4f, 2.4f);
     } else if (k == M_SMIRK) {
         wideLine(t, fx - p.S(4), hh + p.S(18.6f), fx + p.S(2), hh + p.S(18.8f), w3, TFT_BLACK);
         wideLine(t, fx + p.S(2), hh + p.S(18.8f), fx + p.S(6.4f), hh + p.S(16.4f), w3, TFT_BLACK);
-    } else if (k == M_LAUGH) bigMouth(p, fx, hh, 8.4f, 14.8f, 8.6f, 1.4f, 21.8f, 5.0f, 2.6f);
-    else if (k == M_GRIN) bigMouth(p, fx, hh, 7.6f, 16.0f, 5.0f, 1.6f, 0, 0, 0);
+    } else if (k == M_LAUGH) bigMouth(p, fx, hh, 8.4f, 14.8f, 8.6f, 21.8f, 5.0f, 2.6f);
+    else if (k == M_GRIN) bigMouth(p, fx, hh, 7.6f, 16.0f, 5.0f, 0, 0, 0);
     else if (k == M_WAVY) {
         for (int x = -p.S(5.4f); x <= p.S(5.4f); x++) t.drawFastVLine(fx + x, hh + p.S(18.6f) + (int)lroundf(sinf((float)x / p.sc * 1.5f) * 0.7f * p.sc), most(2, p.S(0.9f)), TFT_BLACK);
         t.fillEllipse(fx + p.S(12.4f), hh + p.S(2.4f) + (int)((now / 40u) % (uint32_t)most(1, p.S(4))), most(1, p.S(1)), most(1, p.S(1.5f)), c332(4, 6, 3));   // a bead of sweat
@@ -427,7 +432,7 @@ void mouth(const Pen& p, int fx, int hh, uint8_t k, uint32_t now, float open = 1
     else if (k == M_FROWN) {
         wideLine(t, fx - p.S(5), hh + p.S(20), fx, hh + p.S(17.6f), w3, TFT_BLACK);
         wideLine(t, fx, hh + p.S(17.6f), fx + p.S(5), hh + p.S(20), w3, TFT_BLACK);
-    } else bigMouth(p, fx, hh, 7.6f, 15.8f, 5.6f, 1.3f, 20.8f, 4.6f, 1.6f);
+    } else bigMouth(p, fx, hh, 7.6f, 15.8f, 5.6f, 20.8f, 4.6f, 1.6f);
 }
 
 // ---- how he holds himself --------------------------------------------------------------------------

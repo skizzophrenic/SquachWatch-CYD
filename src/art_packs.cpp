@@ -3,6 +3,7 @@
 #include "art_packs.h"
 #include "alley_bg.h"
 #include "pack_shelf.h"
+#include "outfit_pack.h"
 #include "theater.h"
 #include <esp_heap_caps.h>
 __attribute__((weak)) void uiSignalRelease();   // ui_signal.cpp: the show lets go of its buffers (none on stepping-stone builds)
@@ -127,10 +128,10 @@ bool goodName(const char* n) {
 }
 
 // Every pack the board knows about lets go of its file, and looks again
-// afterwards. ALLEY CAT is the only one so far. (A pack read from the
+// afterwards: ALLEY CAT, and his 3D outfits. (A pack read from the
 // board's own flash is held in PSRAM and keeps drawing while it is written.)
-void packsLetGo()   { AlleyBg::cardGone(); }
-void packsLookAgain() { AlleyBg::cardMounted(); }
+void packsLetGo()   { AlleyBg::cardGone(); Wear::cardGone(); }
+void packsLookAgain() { AlleyBg::cardMounted(); Wear::look(); }
 
 void pathOf(char* out, size_t cap, const char* name, const char* ext) {
     snprintf(out, cap, "%s/%s.%s", DIR_PATH, name, ext);
@@ -188,7 +189,7 @@ bool putShelf(const char* name, uint32_t size, uint32_t want) {
 
 void list() {
 #if SQW_PACK_SHELF
-    if (PackShelf::ok()) { PackShelf::list(); Serial.println("[pack] ls end"); return; }
+    if (PackShelf::ok()) { PackShelf::list(); if (SQW_WEAR) Serial.println("[pack] takes outfits"); Serial.println("[pack] ls end"); return; }
 #endif
     FramePush::busLock();
     DIR* d = ::opendir(DIR_PATH);
@@ -215,6 +216,7 @@ void list() {
         ::closedir(d);
     }
     FramePush::busUnlock();
+    if (SQW_WEAR) Serial.println("[pack] takes outfits");   // the flasher offers those only to a board that says so
     Serial.println("[pack] ls end");
 }
 

@@ -550,6 +550,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "touch_cal.h"
 #include "serious.h"
 #include "settings.h"
+#include "outfit_pack.h"
 #include "board_audio.h"
 #include "signatures.h"
 #include "ota_core.h"
@@ -5434,6 +5435,7 @@ volatile bool g_consoleLegend = false;  // LEGEND: wear the Legend look (and its
 volatile bool g_consoleOutfitSet = false;  // OUTFIT n: wear costume n until the next boot, for timing it; -1 takes it off
 volatile int8_t g_consoleOutfit = -1;
 volatile bool g_consoleAura = false;  // AURA: the APPEARANCE page's AURA row, LIT or OUT, from the console
+volatile bool g_consoleStar = false;  // SQUACHY 3D: that page's SQUACHY row, drawn or 3D
 volatile bool g_consolePins = false;    // PINS: digital levels, for finding a button
 volatile bool g_consoleI2c = false;     // I2C: a scan of the touch bus
 volatile bool g_consoleRotate = false;
@@ -11026,6 +11028,7 @@ void loop() {
 #endif
     OtaBle::tick(now);
     OtaWifi::tick(now);
+    Wear::tick();          // an outfit in 3D, unpacked before the next picture of him
     if (state == AppState::CLEAR) {
         const char* sub = nullptr;
         bool good = false;
@@ -11366,6 +11369,13 @@ void loop() {
         Squachy::previewLegend(!Squachy::legendPreview());
         Serial.printf("[legend] preview %s\n", Squachy::legendPreview() ? "ON" : "off");
     }
+#if SQW_STAR
+    if (g_consoleStar) {
+        g_consoleStar = false;
+        Settings::toggleStarLook();
+        Serial.printf("[squachy] %s\n", Settings::starLook() ? "3D" : "drawn");
+    }
+#endif
     if (g_consoleAura) {
         g_consoleAura = false;
         Settings::toggleAura();

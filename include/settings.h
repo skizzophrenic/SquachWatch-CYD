@@ -7,6 +7,9 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#if defined(ESP_PLATFORM)
+#include <sdkconfig.h>    // which chip: SQW_STAR below must read the same in every file
+#endif
 #include "signatures.h"   // Confidence
 
 // Where the PET row is on this board, for every toast that announces one.
