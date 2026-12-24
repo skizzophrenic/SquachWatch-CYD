@@ -10,6 +10,7 @@
 #if defined(WS_P4_4B)
 #include "tab5_blit.h"
 #include "tab5_panel.h"
+#include "serious.h"
 #include "tab5_board.h"
 #include "ws_p4_4b_board.h"
 #include "frame_push.h"
@@ -44,7 +45,11 @@ inline uint32_t rowHash(const uint8_t* p, int32_t w) {
 void begin() {
     for (int i = 0; i < 256; i++) {
         const uint16_t wire = FramePush::rgb332Wire((uint8_t)i);
-        s_lut[i] = (uint16_t)((wire >> 8) | (wire << 8));
+        uint16_t c = (uint16_t)((wire >> 8) | (wire << 8));
+#if SQW_SERIOUS
+        c = Serious::look(c);        // night red and daylight, in SERIOUS MODE
+#endif
+        s_lut[i] = c;
     }
     s_lutReady = true;
     invalidate();

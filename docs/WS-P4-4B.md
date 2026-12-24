@@ -67,7 +67,9 @@ HUMAN SENSING goes straight to the onboard C6.
 - Every screen at 360 wide. The Tab5's layouts are drawn for 640, and the
   radio and screen-check prompts were narrowed for this board; others may be
   tight.
-- SD, sound, battery and OTA (not in the Tab5 build either).
+- Sound, battery and OTA (not in the Tab5 build either).
+- The Tab5's SD card logging, SPECTRUM, full-colour Theater film and ALLEY
+  CAT: not wired up for the 4B yet.
 
 ## Sources
 
