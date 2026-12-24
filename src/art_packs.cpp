@@ -273,7 +273,7 @@ bool goodFilmName(const char* n) {
     const size_t len = strlen(n);
     if (len < 5 || len > 44) return false;
     const char* ext = n + len - 4;
-    if (strcmp(ext, ".sqr") != 0 && strcmp(ext, ".txt") != 0 && strcmp(ext, ".cap") != 0 && strcmp(ext, ".sqg") != 0 && strcmp(ext, ".wav") != 0) return false;   // .sqg: a game, .wav: a soundtrack
+    if (strcmp(ext, ".sqr") != 0 && strcmp(ext, ".txt") != 0 && strcmp(ext, ".cap") != 0 && strcmp(ext, ".sqg") != 0 && strcmp(ext, ".sqa") != 0 && strcmp(ext, ".wav") != 0) return false;   // .sqg, .sqa: games, .wav: a soundtrack
     for (size_t i = 0; i < len - 4; i++)
         if (!(islower((unsigned char)n[i]) || isdigit((unsigned char)n[i]) || n[i] == '_' || n[i] == '-')) return false;
     return true;
@@ -402,7 +402,7 @@ bool putTheater(const char* name, uint32_t size, uint32_t want, bool fast) {
     // "bumpers/NAME": into the theater folder's bumpers/ (NEWSROOM's card bumpers)
     const bool bump = !strncasecmp(name, "bumpers/", 8);
     if (bump) name += 8;
-    if (!goodFilmName(name)) { Serial.println("[theater] put failed: bad name (a-z 0-9 _ -, then .sqr, .txt, .cap or .sqg)"); return false; }
+    if (!goodFilmName(name)) { Serial.println("[theater] put failed: bad name (a-z 0-9 _ -, then .sqr, .txt, .cap, .sqg or .sqa)"); return false; }
     if (size < 1 || size > 1024u * 1024u * 1024u) { Serial.println("[theater] put failed: bad size"); return false; }
     char tmp[72], dst[72];
     const char* dir = bump ? "/sd/theater/bumpers" : "/sd/theater";

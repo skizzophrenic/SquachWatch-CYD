@@ -249,6 +249,7 @@ void track(const DetectionEngine& eng, uint32_t now) {
         drop(i);
     }
 }
+bool stripUp() { return s_n || s_goneAt; }
 void strip(TFT_eSPI& t, uint32_t now, bool whole) {
     if (!s_n && !s_goneAt) { s_sw = 0; return; }
     const Pal p = pal(); const int w = t.width(), z = Theme::large() ? 2 : 1, m = whole ? 0 : 30 * z;

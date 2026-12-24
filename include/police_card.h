@@ -40,6 +40,7 @@ void note(const Detection& d, uint32_t now);
 void track(const DetectionEngine& eng, uint32_t now);
 // The strip, over a home screen. `whole`: the show, whose top corners are free.
 void strip(TFT_eSPI& t, uint32_t now, bool whole);
+bool stripUp();   // is there one (or its SIGNAL GONE) to draw right now?
 // The one the strip is about, when a tap landed on it; null otherwise.
 const uint8_t* stripHit(int x, int y, DetectionType& type);
 }

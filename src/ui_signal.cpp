@@ -23,6 +23,8 @@
 #include "sound.h"
 #include "pet.h"
 #include "news_feed.h"   // THE WIRE and the ticker's HEADLINES
+#include "ui_notice.h"   // the games on the card say an alert over their picture
+#include "police_card.h"
 #include "theater.h"     // SQUACHWATCH THEATER: a real film off the SD card
 #include "alley/alley_mode.h"   // the cat lets go of her memory while the show is on
 #include "frame_push.h"  // ... and, on the S3 boards, its film in full colour (SQW_FILM16)
@@ -3984,6 +3986,7 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 #include "ui_signal_mail.h"     // SQUAD MAIL: the card over the show
 #include "ui_signal_extras.h"
 #include "ui_signal_riff.h"     // MOVIE NIGHT: the back row, and the safety short
+#include "ui_signal_adv.h"     // the point-and-click games off the card
 #include "ui_signal_sw.h"       // [sw] squachwatch: the 3 AM block
 #include "ui_signal_headroom.h" // the Max Headroom interruption (draft)
 #include "ui_signal_fx.h"       // GREETZ and CHOPPER 1337
@@ -4157,6 +4160,7 @@ static void showMem() {
 }
 
 void uiSignalRelease() {
+    if (advOn()) advClose(true);   // a game was on: back to its title when the show is
     if (Theater::ready()) Theater::close();   // the reel's file slot back for the log
     if (s_pickList) { pickFree(); s_pickN = 0; s_picker = false; }
     if (!s_tq && !s_tqBuf && !s_rowTmp) return;
@@ -4277,6 +4281,25 @@ void theaterFill(char* s, size_t cap) {
     out[o] = 0;
     snprintf(s, cap, "%s", out);
 }
+// The remote and its pages, over whatever is on. True while one is up.
+bool remoteLayer(TFT_eSPI& t, uint32_t now) {
+#if SQUACH_MESH
+    mailPageTick(now);
+    if (s_remote && now - s_remoteAt > (s_mailPage ? 45000u : 15000u)) s_remote = false;   // a message takes longer to answer
+    if (!s_remote) s_mailPage = false;
+#else
+    if (s_remote && now - s_remoteAt > 15000) s_remote = false;
+#endif
+    if (!s_remote && s_pickList) { pickFree(); s_pickN = 0; s_picker = false; }
+    if (!s_remote) { s_textPage = false; s_showsPage = false; }
+#if SQUACH_MESH
+    if (s_remote && s_mailPage) drawMailPage(t, now); else
+#endif
+    if (s_remote && s_textPage) drawTextPage(t);
+    else if (s_remote && s_picker) drawPicker(t, now);
+    else if (s_remote) drawRemote(t);
+    return s_remote;
+}
 void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
 #if !defined(ESP_PLATFORM)
     // The emulator, filming a game: SQUACHSIM_FILM=<name> starts it, and
@@ -4347,6 +4370,15 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         Serial.printf("[theater] game: pick %d -> clip %d\n", i, Theater::gameAt());
     }
     W = t.width(); H = t.height();   // before showMem: the text queue is sized for the panel
+    if (s_advBack[0]) { if (millis() - s_advBackAt < 600000u) advStart(s_advBack); s_advBack[0] = 0; }
+    if (advOn()) {   // a point-and-click has the whole screen; the show's clock stands still
+        sizeUp();
+        advTick(t, now, advance);
+        if (s_showLast) s_showLast = now ? now : 1;
+        s_lastTickAt = millis();
+        if (advOn()) { remoteLayer(t, now); return; }
+        s_fresh = true;
+    }
     showMem();
     sizeUp();
     if (s_runN && !isMovieNight(s_run[s_idx].kind)) {   // the row's silhouettes back; a bumper keeps its reel
@@ -4621,21 +4653,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     // The remote's on-screen numbers: the channel after a skip, the sleep timer.
     if (pending(now, s_chUntil)) { char ch[8]; snprintf(ch, sizeof ch, "CH %02d", s_idx + 1); txtNow(t, 8 + 1, 6 + 1, ch, C_BLACK, TS * 3); txtNow(t, 8, 6, ch, C_GRN, TS * 3); }
     if (s_sleepAt && now + 60000u > s_sleepAt) { char sl[12]; snprintf(sl, sizeof sl, "SLEEP %lu", (unsigned long)((s_sleepAt > now ? s_sleepAt - now : 0) / 1000)); txtNow(t, 9, H - STRIP_H - 8 * (TS + 1) - 5, sl, C_BLACK, TS + 1); txtNow(t, 8, H - STRIP_H - 8 * (TS + 1) - 6, sl, C_GRN, TS + 1); }
-#if SQUACH_MESH
-    mailPageTick(now);
-    if (s_remote && now - s_remoteAt > (s_mailPage ? 45000u : 15000u)) s_remote = false;   // a message takes longer to answer
-    if (!s_remote) s_mailPage = false;
-#else
-    if (s_remote && now - s_remoteAt > 15000) s_remote = false;
-#endif
-    if (!s_remote && s_pickList) { pickFree(); s_pickN = 0; s_picker = false; }
-    if (!s_remote) { s_textPage = false; s_showsPage = false; }
-#if SQUACH_MESH
-    if (s_remote && s_mailPage) drawMailPage(t, now); else
-#endif
-    if (s_remote && s_textPage) drawTextPage(t);
-    else if (s_remote && s_picker) drawPicker(t, now);
-    else if (s_remote) drawRemote(t);
+    if (remoteLayer(t, now)) {}
     else if (it.kind == Seg::REMOTEHOW && segT0 >= 4500 && segT0 < 14500) remoteHowOverlay(t, now, segT0 - 4500);
     // April Fools: the whole show upside down, and nobody mentions it.
     if (s_hol == HO_FOOLS && s_fb && !s_remote) {
@@ -4680,6 +4698,7 @@ static bool breakingIsNews(const Detection& d, uint32_t now, bool aired) {
     return true;
 }
 void uiSignalBreaking(const Detection& d, uint32_t now) {
+    if (advOn()) { if (s_heldBreaks < 999) s_heldBreaks++; return; }
     if (fightOn() && !MustHear::is(d)) { if (s_heldBreaks < 999) s_heldBreaks++; return; }   // a game being played: only the serious ones cut in
     // A tracker (an AirTag and the like) only breaks in once it is following
     // you, seen at two places or more: one just passing is a guest story,
@@ -4701,6 +4720,7 @@ void uiSignalBreaking(const Detection& d, uint32_t now) {
 }
 
 bool uiSignalMovieHolds(const Detection& d) {
+    if (advOn()) return true;   // a game keeps the screen: the loop says it over the picture
     if (!s_runN || !isMovieNight(s_run[s_idx].kind)) return false;
     if (d.stops >= 2 && isTracker(d.type)) return false;
     return !MustHear::is(d) || Theater::ready();   // a film off the card keeps its place; the loop says it over the picture
@@ -4708,6 +4728,7 @@ bool uiSignalMovieHolds(const Detection& d) {
 // Room for a serious catch right now? Not on top of another: it waits its few
 // seconds, still owed.
 bool uiSignalCanBreak() {
+    if (advOn()) return true;
     if (!s_runN) return false;
     const Seg cur = s_run[s_idx].kind;
     return !s_breakPending && cur != Seg::BREAKING && cur != Seg::ROUNDUP;
@@ -4731,6 +4752,7 @@ bool uiSignalHitMode(int x, int y, int, int) {
 }
 // The remote's MOVIE: tonight's feature (or the double bill), next and now.
 void uiSignalMovie(uint32_t now) {
+    advClose();
     if (!s_runN) return;
     s_movieMode = true;
     if (isMovieNight(s_run[s_idx].kind)) return;
@@ -4742,6 +4764,7 @@ void uiSignalMovie(uint32_t now) {
 // NOW SHOWING's pick: the film plays next, in movie mode (the reels then
 // take turns after it), whatever was on.
 void uiSignalPlayFilm(const char* base, uint32_t now) {
+    if (advStart(base)) return;   // a point-and-click: it has the screen, not a segment
     if (!s_runN) return;
     Theater::pick(base);
     s_filmTry = 0; s_filmWant = true;
@@ -4753,6 +4776,7 @@ void uiSignalPlayFilm(const char* base, uint32_t now) {
     advanceTo(s_idx + 1, now);
 }
 void uiSignalSkip(uint32_t now) {
+    advClose();
     s_filmWant = false;   // NEXT out of a card film: the show's own from here
     if (s_movieMode) { s_movieMode = false; while (s_idx + 1 < s_runN && isMovieNight(s_run[s_idx + 1].kind)) s_idx++; }   // NEXT ends movie mode: on to the news
     else if (s_swOn && s_runN && !isMovieNight(s_run[s_idx].kind)) {   // NEXT ends [sw]: back to the news (an hour of it, at 3 AM)
@@ -4767,6 +4791,7 @@ void uiSignalSkip(uint32_t now) {
 // The movie remote's NEWSROOM: out of movie night (ours or a card film),
 // straight on to the news.
 void uiSignalNewsroom(uint32_t now) {
+    advClose();
     s_filmWant = false; s_movieMode = false;
     while (s_idx + 1 < s_runN && isMovieNight(s_run[s_idx + 1].kind)) s_idx++;
     if (s_idx + 1 < s_runN) advanceTo(s_idx + 1, now);
@@ -4779,15 +4804,17 @@ bool uiSignalTakeMenu() { const bool w = s_menuWant; s_menuWant = false; return 
 static bool s_modeWant = false;
 bool uiSignalTakeMode() { const bool w = s_modeWant; s_modeWant = false; return w; }
 void uiSignalTouch(bool down) {
+    if (advOn()) { advTouch(down); return; }
     if (s_gDown && !down && gameBusy(millis())) s_gBusyUntil = millis() + 1500;   // a finger lifted mid-game: its tap stays the game's
     s_gDown = down;
 }
-bool uiSignalWantsHold() { return gameHoldNear(); }
+bool uiSignalWantsHold() { return advOn() ? advWantsHold() : gameHoldNear(); }
 bool uiSignalTakeSnooze(uint8_t* mac) {
     if (!s_knowPending) return false;
     s_knowPending = false; memcpy(mac, s_knowMac, 6); return true;
 }
 bool uiSignalTap(int x, int y, uint32_t now) {
+    if (advOn() && !s_remote) return advTap(x, y, now);
     flipTap(x, y);
     if (!s_remote && s_runN && (s_run[s_idx].kind == Seg::HEADROOM || s_run[s_idx].kind == Seg::CARDBUMP)) { uiSignalSkip(now); return true; }   // a tap: back to the show
     if (!s_remote && s_knowW && x >= s_knowX && x < s_knowX + s_knowW && y >= s_knowY && y < s_knowY + s_knowH) {
@@ -4835,7 +4862,7 @@ bool uiSignalTap(int x, int y, uint32_t now) {
         if (r == 3) uiSignalMovie(now);
         if (r == 4) {   // the hidden [sw]: on for twenty minutes, or off again (as NEXT)
             if (s_swOn) uiSignalSkip(now);
-            else { s_swUntil = s_showClock + SW_TAKE_NOCLOCK; s_swSkipUntil = 0; s_movieMode = false; s_fresh = true; s_chUntil = now + 1200; }
+            else { advClose(); s_swUntil = s_showClock + SW_TAKE_NOCLOCK; s_swSkipUntil = 0; s_movieMode = false; s_fresh = true; s_chUntil = now + 1200; }
         }
         return true;
     }
@@ -4892,6 +4919,7 @@ uint8_t uiSignalRemoteKeys(int16_t* xs, int16_t* ys, int16_t* ws, int16_t* hs, u
         xs[n] = (int16_t)x; ys[n] = (int16_t)y; ws[n] = (int16_t)w; hs[n] = (int16_t)h; n++;
     };
     int x, y, w, h;
+    if (advOn() && !s_remote) { advStops(add); return n; }
     if (!s_remote && s_runN && s_run[s_idx].kind == Seg::FIGHT) {   // THE MAIN EVENT: TV first, then PLAY; in a game its own keys, then TV
         if (!s_bt.play) add(s_tvX, s_tvY, s_tvW, s_tvH);
         if (s_bt.play && s_bt.ph == P_PICK) for (int i = 0; i < BOXERS; i++) { boxCell(i, x, y, w, h); add(x, y, w, h); }
