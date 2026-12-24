@@ -8043,6 +8043,7 @@ void setup() {
 #else
     Serial.println(usingCapTouch ? "Tab5 -- ST7123 touch through M5GFX."
                                  : "Tab5 -- no touch controller; no touch.");
+    Sound::begin();                       // the ES8388, on the bus the panel brought up
 #endif
     // Spelled out, because a brownout here looked like a lock-up on the
     // console until the reset reason was read (2026-10-19).

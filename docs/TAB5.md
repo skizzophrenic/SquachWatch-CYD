@@ -37,7 +37,8 @@ next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
 | Portrait | Not yet. The picture is locked landscape |
 | SD card | Works, from v1.56.0: SquachWatch Theater films and games from the HD movie pack. It runs in SPI mode (CS 42, SCK 43, MOSI 44, MISO 39); SDMMC does not answer on this board |
 | Alley Cat | Built in, no card needed: her alley stretched to fill the screen |
-| Speaker, battery, power button | Not driven yet |
+| Speaker | Works: the ES8388 (0x10) and its amp, for the device sounds in **SETTINGS > SOUND**. Movie and bumper sound is built in but has not been heard on this board yet |
+| Battery, power button | Not driven yet |
 | HUMAN SENSING | Works, on the C6: it joins your saved network, pings the router 50 times a second and reads the C6's channel data. All four pages (SENSING, plus SCOPE, SNEAK and VITALS tagged EXPERIMENTAL); VITALS' 20 s fit runs on the P4. With an M5MonsterC5 on the M5-Bus (UART1, TX 37 / RX 38), found at boot, the Monster runs it instead, VITALS included, and hears 5 GHz too; a MONSTER C5 or TAB5 C6 badge on each page says which |
 | Updates over WiFi or Bluetooth | Not yet. The radio joins a network only for HUMAN SENSING |
 | Web flasher | Yes, from v1.47.0 |
@@ -305,5 +306,5 @@ seconds; it was missed once and caught on a rerun.
 
 ## Not done yet
 
-Speaker, battery and power button, portrait, the PPA for faster animated
+Battery and power button, portrait, the PPA for faster animated
 backgrounds, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)

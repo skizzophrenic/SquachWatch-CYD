@@ -44,6 +44,10 @@
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
 #endif
+#if defined(TAB5)
+#include <M5GFX.h>
+#include "tab5_board.h"
+#endif
 
 namespace Sound {
 
@@ -98,6 +102,13 @@ static const int PIN_AMP = -1;
 // amp quiets when the I2S clocks stop between sounds. Pins from the hardware
 // ref: BCLK 23, LRCK 10, DOUT 25. (Mic/DIN 24 is unused: TX/DAC only.)
 static const int PIN_MCK = -1, PIN_BCK = 23, PIN_WS = 10, PIN_DOUT = 25;
+static const int PIN_AMP = -1;
+#elif defined(TAB5)
+// The M5Stack Tab5: an ES8388 at 0x10 with a master clock, into an NS4150B amp
+// whose enable is the first expander's P1 (high to play). Both are on the bus
+// M5GFX owns (its touch is there too), so they are written through M5GFX, which
+// locks the bus for the length of a transfer. Pins from M5Unified.
+static const int PIN_MCK = 30, PIN_BCK = 27, PIN_WS = 29, PIN_DOUT = 26;
 static const int PIN_AMP = -1;
 #else
 static const int PIN_MCK = 4,  PIN_BCK = 5,  PIN_WS = 7,  PIN_DOUT = 8;
@@ -295,6 +306,31 @@ void ampLow(bool activeLow) { s_ampLow = activeLow; amp(false); }
 }  // namespace Sound
 #else
 // ---- the codec -------------------------------------------------------------
+#if defined(TAB5)
+// The ES8388's register list from M5Unified (MIT, M5Stack), with the clock ratio
+// named: MCLK is 256 x 16 kHz here. The ADC stays asleep.
+static bool wr(uint8_t r, uint8_t v) {
+    return lgfx::i2c::writeRegister8(1, 0x10, r, v, 0, 400000).has_value();
+}
+static bool codecInit() {
+    static const uint8_t INIT[][2] = {
+        {  0, 0x80 }, {  0, 0x00 }, {  0, 0x00 }, {  0, 0x0E },   // reset, then the references on
+        {  1, 0x00 }, {  2, 0x0A },             // the DAC's side of the chip up
+        {  3, 0xFF },                           // the ADC down
+        {  4, 0x3C },                           // both DACs and all four outputs on
+        {  5, 0x00 }, {  6, 0x00 }, {  7, 0x7C },
+        {  8, 0x00 },                           // I2S slave
+        { 23, 0x18 }, { 24, 0x02 },             // 16-bit I2S, MCLK 256 x the rate
+        { 25, 0x20 },                           // unmuted, with a soft ramp
+        { 26, 0x00 }, { 27, 0x00 },             // DAC volume, 0 dB
+        { 28, 0x08 }, { 29, 0x00 },             // no click on power up and down
+        { 38, 0x00 }, { 39, 0xB8 }, { 42, 0xB8 }, { 43, 0x08 },   // each DAC to its own output
+        { 45, 0x00 }, { 46, 0x21 }, { 47, 0x21 }, { 48, 0x21 }, { 49, 0x21 },
+    };
+    for (const auto& p : INIT) if (!wr(p[0], p[1])) return false;
+    return true;
+}
+#else
 static bool wr(uint8_t r, uint8_t v) {
     Wire.beginTransmission(CODEC); Wire.write(r); Wire.write(v);
     return Wire.endTransmission() == 0;
@@ -400,6 +436,7 @@ static bool codecInit() {
     return true;
 }
 #endif
+#endif  // TAB5
 
 // ---- the amplifier ---------------------------------------------------------
 #if defined(STICKS3)
@@ -420,6 +457,11 @@ static void amp(bool on) {
 static void amp(bool on) { MeowKit::amp(on); }
 #elif defined(WIO_TRACKER_L2_PRO)
 static void amp(bool on) { WioL2::amp(on); }
+#elif defined(TAB5)
+static void amp(bool on) {
+    if (on) lgfx::i2c::bitOn(1, TAB5_PI4IOE1, 0x05, 1u << 1, 400000);
+    else    lgfx::i2c::bitOff(1, TAB5_PI4IOE1, 0x05, 1u << 1, 400000);
+}
 #else
 static void amp(bool on) { if (PIN_AMP >= 0) digitalWrite(PIN_AMP, (on == s_ampLow) ? LOW : HIGH); }
 #endif
@@ -632,7 +674,9 @@ static void soundTask(void*) {
 void begin() {
     if (PIN_AMP >= 0) pinMode(PIN_AMP, OUTPUT);
     amp(false);
-#if !SOUND_NO_CODEC
+#if defined(TAB5)
+    if (!lgfx::i2c::readRegister8(1, 0x10, 0, 400000).has_value()) { Serial.println("[sound] ES8388 did not answer; no speaker"); return; }
+#elif !SOUND_NO_CODEC
     Wire.beginTransmission(CODEC);
     if (Wire.endTransmission() != 0) { Serial.println("[sound] ES8311 did not answer; no speaker"); return; }
 #endif
@@ -670,13 +714,17 @@ void begin() {
     Serial.printf("[sound] I2S amp ready: BCK %d WS %d DOUT %d%s\n", PIN_BCK, PIN_WS, PIN_DOUT, s_ok ? "" : " -- task failed");
 #else
     const bool ok = codecInit();
+#if !defined(TAB5)                          // the ES8388 has no ID to read
     const uint8_t id1 = rd(0xFD), id2 = rd(0xFE);
+#endif
     i2s_stop(PORT);
-    if (!ok) { Serial.println("[sound] ES8311 setup failed"); return; }
+    if (!ok) { Serial.println("[sound] codec setup failed"); return; }
     s_q = xQueueCreate(4, sizeof(uint8_t));
     xTaskCreatePinnedToCore(soundTask, "sound", 5120, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
     s_ok = s_q && s_task;
-#if defined(WIO_TRACKER_L2_PRO)
+#if defined(TAB5)
+    Serial.printf("[sound] ES8388 ready, volume %u%%%s\n", (unsigned)Settings::soundVolume(), s_ok ? "" : " -- task failed");
+#elif defined(WIO_TRACKER_L2_PRO)
     Serial.printf("[sound] ES8311 id %02X%02X, volume %u%%, amp on TCA9535 P14%s\n",
                   id1, id2, (unsigned)Settings::soundVolume(), s_ok ? "" : " -- task failed");
 #else

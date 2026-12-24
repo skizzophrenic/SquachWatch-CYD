@@ -62,6 +62,9 @@ bool begin() {
     // then. A P4 reset alone does not reset the C6: after a brownout
     // (2026-10-19, on a hub port) it kept sniffing through every reboot and
     // each boot browned out sooner, during this very init.
+    // The speaker's amp too: that init leaves it on, hissing. sound.cpp turns
+    // it on for as long as a sound lasts.
+    lgfx::i2c::bitOff(1, TAB5_PI4IOE1, 0x05, 1u << 1, 100000);
     if (!lgfx::i2c::bitOff(1, 0x44, 0x05, 1u << 0, 100000).has_value())
         Serial.println("[tab5] the radio's power bit would not clear");
     Serial.printf("[tab5] panel up: %dx%d rot %d, framebuffer %p (%u B/line), touch %s\n",

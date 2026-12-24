@@ -773,7 +773,7 @@ to three characters. It changes the screen only; nothing stored changes.
 - **POWER OFF** on the Freenove ESP32-S3 3.5": hold **BOOT** for three
   seconds; press it to turn the board back on. (CHARGE MODE is on the
   Settings list there.) The 2.8" doesn't use its BOOT button yet.
-- **The speaker** on the Freenove ESP32-S3 2.8" and 3.5", the T-Deck Plus, the StickS3 and
+- **The speaker** on the Freenove ESP32-S3 2.8" and 3.5", the T-Deck Plus, the Tab5, the StickS3 and
   the Cardputer ADV: SOUND in Settings opens a page with six sound sets, a
   pick for each kind of alert, how often it may speak, and a separate switch
   and volume for movies and bumpers. OFF until you turn it on. Quiet at night

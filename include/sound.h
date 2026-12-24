@@ -3,6 +3,7 @@
 // The speaker/audio output, on boards that have one.
 //
 // Freenove S3 boards use an ES8311 codec and I2S.
+// The M5Stack Tab5 uses an ES8388 and I2S, both reached through M5GFX's I2C.
 // ZLX-ESP32-2 uses PWM audio on GPIO8 and active-HIGH AMP_EN on GPIO24.
 //
 // Boards without an audio output receive no-op implementations.
@@ -20,7 +21,7 @@
 #include <stdint.h>
 
 // SQUACHSIM: the browser emulator's builds have no speaker to drive.
-#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || defined(WS_C5_35) || defined(ZLX_ESP32_2)) && !defined(SQUACHSIM)
+#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WS_C5_35) || defined(ZLX_ESP32_2)) && !defined(SQUACHSIM)
 #define SQW_SPEAKER 1
 #else
 #define SQW_SPEAKER 0
