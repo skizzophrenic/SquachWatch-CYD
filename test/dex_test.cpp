@@ -12,6 +12,7 @@
 #include <cstring>
 
 namespace Clock {
+    uint32_t localDay() { return 0; }
 bool     g_trusted = true;
 uint32_t g_epoch   = 1789560000u;   // 2026-09-16 around noon UTC
 bool     g_night   = false;

@@ -85,6 +85,7 @@ void DetectionEngine::simHunt() {
 // tags, once a second of millis().
 void DetectionEngine::loop() {
     simHunt();
+    WatchList::tick(millis());
     static uint32_t last = 0;
     const uint32_t now = millis();
     if (last && now - last < 1000) return;
@@ -105,7 +106,7 @@ void DetectionEngine::loop() {
     }
 }
 #else
-void DetectionEngine::loop() { simHunt(); Places::tick(millis()); }
+void DetectionEngine::loop() { simHunt(); WatchList::tick(millis()); Places::tick(millis()); }
 #endif
 // No radio, so nothing to restart and nothing freed.
 ScanFlushStats scanFlushStats() { return ScanFlushStats{ 0, 0, 0 }; }
@@ -114,6 +115,8 @@ bool     scanPassiveNow()       { return false; }
 uint32_t advertsDropped()       { return 0; }
 uint32_t advertRate()           { return 0; }
 uint32_t wifiFramesSeen()       { return 0; }
+uint32_t wifiHeardAt()          { return millis() | 1u; }
+uint32_t bleHeardAt()           { return millis() | 1u; }
 bool     DetectionEngine::bleUp() { return true; }
 uint32_t advertsSeen()          { return 0; }
 static const volatile uint32_t s_kinds0[5] = { 0, 0, 0, 0, 0 };
@@ -148,7 +151,7 @@ void DetectionEngine::pushLog(const Detection& d) {
     if (_logCount == LOG_CAP) MustHear::spare(_log, LOG_CAP, _logHead);
     _log[_logHead] = d;
     _log[_logHead].owed = MustHear::PAID;
-    _log[_logHead].alongTold = 0;
+    _log[_logHead].told = 0;
     MustHear::owe(_log[_logHead], true);
     Trail::noteSighting(_log[_logHead], d.rssi, millis());
     _latest = &_log[_logHead];
@@ -230,41 +233,13 @@ uint8_t DetectionEngine::rawWifiChannel(uint8_t) const { return 0; }
 bool DetectionEngine::rawWifiOpen(uint8_t) const { return false; }
 const uint8_t* DetectionEngine::rawWifiBssid(uint8_t) const { return nullptr; }
 void DetectionEngine::stopRawScan() {}
+void DetectionEngine::finishRawScan() {}
+uint32_t DetectionEngine::rawScanLeftMs() const { return 0; }
+bool DetectionEngine::detectionPaused() const { return false; }
 void DetectionEngine::startUpdateRadio() {}
 void DetectionEngine::stopUpdateRadio() {}
 
-// ---- watch / hunt ----------------------------------------------------
-void DetectionEngine::watchBle(const uint8_t* mac, const char* name) {
-    _watchKind = WatchKind::BLE;
-    if (mac) memcpy(_watchMac, mac, 6);
-    snprintf(_watchLabel, sizeof(_watchLabel), "%s", name ? name : "");
-    _watchRssiCount = 0;
-}
-void DetectionEngine::watchWifi(const uint8_t* bssid, const char* ssid) {
-    _watchKind = WatchKind::WIFI;
-    if (bssid) memcpy(_watchMac, bssid, 6);
-    snprintf(_watchLabel, sizeof(_watchLabel), "%s", ssid ? ssid : "");
-    _watchRssiCount = 0;
-}
-void DetectionEngine::clearWatch() { _watchKind = WatchKind::NONE; _watchLabel[0] = 0; _watchRssiCount = 0; }
-int8_t DetectionEngine::watchRssiAt(uint8_t idx) const {
-    if (idx >= _watchRssiCount) return 0;
-    uint8_t slot = (uint8_t)((_watchRssiHead + WATCH_RSSI_CAP - _watchRssiCount + idx) % WATCH_RSSI_CAP);
-    return _watchRssiHist[slot];
-}
-bool DetectionEngine::watchHitPending() { bool f = _watchHitFlag; _watchHitFlag = false; return f; }
-// Records the signal when the address is the watched one, as the firmware
-// does, so the emulator's watch alert has a trend to draw.
-void DetectionEngine::checkWatchBle(const uint8_t* mac, int8_t rssi) {
-    if (mac && isWatched(mac, true)) recordWatchRssi(rssi);
-}
-void DetectionEngine::checkWatchWifi(const uint8_t*, int8_t) {}
-void DetectionEngine::recordWatchRssi(int8_t rssi) {
-    _watchRssiHist[_watchRssiHead] = rssi;
-    _watchRssiHead = (uint8_t)((_watchRssiHead + 1) % WATCH_RSSI_CAP);
-    if (_watchRssiCount < WATCH_RSSI_CAP) _watchRssiCount++;
-}
-
+// ---- hunt (the watch list is src/detection_watch.cpp, the firmware's own) ----
 void DetectionEngine::huntBle(const uint8_t* mac, const char* name, uint8_t rawKind) {
     huntSwapReset(rawKind);
     _huntKind = WatchKind::BLE;

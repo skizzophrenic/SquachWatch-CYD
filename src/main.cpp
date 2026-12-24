@@ -5831,7 +5831,9 @@ static bool secretNamespace(const char* ns) {
     // says what they are watching for.
     return !strcmp(ns, "meshtalk") || !strcmp(ns, "ignore") || !strcmp(ns, "otawifi") ||
            !strcmp(ns, "loradm") || !strcmp(ns, "loranames") || !strcmp(ns, "regulars") ||
-           !strcmp(ns, "myalerts");
+           !strcmp(ns, "myalerts") ||
+           // What they keep an eye on, and where NEWSROOM and SPECTRUM were left.
+           !strcmp(ns, "watch") || !strcmp(ns, "htpshow") || !strcmp(ns, "sqspec");
 }
 
 static void physicalNvsWipe() {
@@ -8457,6 +8459,7 @@ void setup() {
     Bingo::begin(engine);
     Dex::begin();
     Regulars::begin();
+    WatchList::begin();   // before the radios: they feed it
     // The trail: where the board has been, with the saved networks naming HOME.
     Places::begin();
     Places::setHomeCheck([](const char* ssid) { return OtaWifi::savedIndexOf(ssid) >= 0; });
@@ -11145,9 +11148,9 @@ void loop() {
         } else {
             const bool ble = pick->channel == 0;
             const char* label = pick->name[0] ? pick->name : detectionTypeName(pick->type);
-            if (ble) engine.watchBle(pick->mac, label);
-            else     engine.watchWifi(pick->mac, label);
-            engine.forceWatchHit(pick->rssi);
+            if (!(ble ? engine.watchBle(pick->mac, label, pick->type) : engine.watchWifi(pick->mac, label, pick->type)))
+                Serial.println("[watch] test: the watch list is full");
+            engine.forceWatchHit(pick->mac, ble, pick->rssi);
             Serial.printf("[watch] test: watching %s (%s over %s, %d dBm%s); the alert shows on the home screen\n",
                           engine.watchLabel(), detectionTypeName(pick->type), ble ? "Bluetooth" : "WiFi",
                           (int)pick->rssi, pick->restored ? ", from before this boot" : "");
@@ -11523,7 +11526,7 @@ void loop() {
                     s_backToDesk = Settings::deskWanted();   // dismissed, back where the window was over
                     break;
                 }
-                if (engine.watchHitPending()) { enterWatchAlert(); break; }
+                if (engine.watchEvent() != WatchList::Event::NONE) { enterWatchAlert(); break; }
             }
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiSysPropsTick(t, now, engine, advance); });
             if (touchJustDown) {
@@ -11674,7 +11677,7 @@ void loop() {
             // introducing everything. The detection itself still gets
             // logged/counted as normal either way (that already
             // happened before this check runs) -- this only decides
-            // whether it pops up over the tutorial. watchHitPending()
+            // whether it pops up over the tutorial. watchEvent()
             // is deliberately NOT called in that branch since it's
             // consumed on read; leaving it untouched means it stays
             // pending and still fires for real once onboarding ends.
@@ -11691,7 +11694,7 @@ void loop() {
 #endif
                ) {
                 // deliberately no-op
-            } else if (engine.watchHitPending()) {
+            } else if (engine.watchEvent() != WatchList::Event::NONE) {
                 enterWatchAlert();
             } else {
                 if (latest &&
@@ -11948,7 +11951,7 @@ void loop() {
                 // watch and left the hunt running (2026-10-05).
                 lastTouch = now;
                 sqActive  = false;
-                if (engine.watchKind() == DetectionEngine::WatchKind::NONE &&
+                if (!engine.watching() &&
                     engine.huntKind()  != DetectionEngine::WatchKind::NONE) enterHunt();
                 else                                                         enterWatchAlert();
             } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
@@ -12365,12 +12368,13 @@ void loop() {
                     // WATCH from the card, as LOG's panel does it, and a
                     // second tap takes it back. The card stays up.
                     if (engine.isWatched(s_alertMac, s_alertIsBle)) {
-                        engine.clearWatch();
+                        engine.unwatch(s_alertMac, s_alertIsBle);
                         Theme::showToast("UNWATCHED", "Not following it now", Theme::CYAN);
-                    } else {
-                        if (s_alertIsBle) engine.watchBle(s_alertMac, s_alertLabel);
-                        else              engine.watchWifi(s_alertMac, s_alertLabel);
+                    } else if (s_alertIsBle ? engine.watchBle(s_alertMac, s_alertLabel, lastAlertType)
+                                            : engine.watchWifi(s_alertMac, s_alertLabel, lastAlertType)) {
                         Theme::showToast("WATCHING", "You hear when it is back", Theme::CYAN);
+                    } else {
+                        Theme::showToast("WATCH LIST FULL", "Eight already. Remove one first", Theme::AMBER);
                     }
                     uiAlertSetWatching(engine.isWatched(s_alertMac, s_alertIsBle));
                     alertStart = now;
@@ -12484,8 +12488,9 @@ void loop() {
                 // The button ends the watch; anywhere else just dismisses the
                 // alert and leaves it running. Both land back on CLEAR.
                 const bool remove = uiWatchAlertHitRemove(*canvas, tp.x, tp.y);
-                if (remove) {
-                    engine.clearWatch();
+                const int focus = engine.watchFocus();
+                if (remove && focus >= 0) {
+                    WatchList::removeAt((uint8_t)focus);
                     Theme::showToast("UNWATCHED", nullptr, Theme::CYAN);
                 }
                 // Which of the two a tap was, and where it landed: a REMOVE
@@ -14107,7 +14112,7 @@ void loop() {
                     enterAlert(*latest);
                     break;
                 }
-                if (la == Security::LockAlerts::FULL && engine.watchHitPending()) { enterWatchAlert(); break; }
+                if (la == Security::LockAlerts::FULL && engine.watchEvent() != WatchList::Event::NONE) { enterWatchAlert(); break; }
             }
             const uint32_t wait = Security::lockoutRemainingMs(now);
             static char waitMsg[24];

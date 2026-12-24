@@ -2669,7 +2669,7 @@ void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     // buildDisplayList() has no engine of its own and is called by the hit test
     // too, so the answer is cached here once a frame. Same pattern ui_clear.cpp
     // uses for the crowd's tap targets.
-    s_hasWatch = eng.watchKind() != DetectionEngine::WatchKind::NONE;
+    s_hasWatch = eng.watching();
     s_hasHunt  = eng.huntKind()  != DetectionEngine::WatchKind::NONE;
     s_dexCaught = uiDexCaught(eng);
     char pv[40];

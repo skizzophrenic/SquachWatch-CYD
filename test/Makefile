@@ -23,7 +23,7 @@ CXX      ?= g++
 CXXFLAGS := -std=c++17 -O1 -g -Wall -Wextra -Wno-unused-parameter \
             -I$(SIM) -I$(INC)
 
-TESTS := hunt_meter_test sound_kit_test spectrum_test remote_id_test ibeacon_test signatures_test emitter_roundtrip_test ignore_list_test hacker_test pwnagotchi_test shim_fidelity_test squachmesh_test qwerty_test meshmsg_test device_info_test todo_test security_test emote_script_test blackbox_test bingo_test hunt_test bgretire_test autoquiet_test framepush_test touchfit_test logindex_test dex_test regulars_test show_memory_test spam_test gnss_test sd_row_test wigle_test wardrive_test wardrive_seen_test privacy_test lora_survey_test lora_msgs_test lora_json_test lora_feed_test lora_airtime_test lora_custom_test lora_ident_test lora_enrich_test lora_channels_test lora_nodes_test lora_crypto_test lora_meshtastic_test lora_dm_test lora_mcdm_test lora_meshcore_test lora_lorawan_test lora_opalert_test lora_ham_test lora_names_test lora_myname_test mesh_airtime_test mesh_tx_policy_test mesh_appearance_test mesh_primary_transport_test mesh_visit_appearance_test rawkind_test huntswap_test adfields_test myalerts_test places_test alert_skin_test goblin_test encounters_test wio_keyboard_test news_feed_test musthear_test
+TESTS := hunt_meter_test sound_kit_test spectrum_test remote_id_test ibeacon_test signatures_test emitter_roundtrip_test ignore_list_test hacker_test pwnagotchi_test shim_fidelity_test squachmesh_test qwerty_test meshmsg_test device_info_test todo_test security_test emote_script_test blackbox_test bingo_test hunt_test bgretire_test autoquiet_test framepush_test touchfit_test logindex_test dex_test regulars_test show_memory_test spam_test gnss_test sd_row_test wigle_test wardrive_test wardrive_seen_test privacy_test lora_survey_test lora_msgs_test lora_json_test lora_feed_test lora_airtime_test lora_custom_test lora_ident_test lora_enrich_test lora_channels_test lora_nodes_test lora_crypto_test lora_meshtastic_test lora_dm_test lora_mcdm_test lora_meshcore_test lora_lorawan_test lora_opalert_test lora_ham_test lora_names_test lora_myname_test mesh_airtime_test mesh_tx_policy_test mesh_appearance_test mesh_primary_transport_test mesh_visit_appearance_test rawkind_test huntswap_test adfields_test myalerts_test places_test alert_skin_test goblin_test encounters_test wio_keyboard_test news_feed_test musthear_test watchlist_test
 
 # Only the units under test get linked in. Pulling the whole firmware
 # would drag in TFT_eSPI, NimBLE and the UI, and a test that needs a
@@ -69,24 +69,25 @@ blackbox_test_FLAGS          := -DBLACKBOX_TEST
 # One LOG row per device, over the same RAM flash.
 logindex_test_SRCS           := $(SRC)/blackbox.cpp $(SRC)/gnss.cpp $(SRC)/log_index.cpp
 # The DEX's cards and the record, through the Preferences shim; the clock is stubbed.
-dex_test_SRCS                := $(SRC)/dex.cpp $(SIM)/detection_sim.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
+dex_test_SRCS                := $(SRC)/dex.cpp $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
 # The neighbours table; the clock is stubbed.
-regulars_test_SRCS           := $(SRC)/regulars.cpp
+regulars_test_SRCS           := $(SRC)/regulars.cpp $(SRC)/watch_list.cpp
+watchlist_test_SRCS          := $(SRC)/watch_list.cpp
 # What SIGNAL MODE remembers, through the Preferences shim.
 show_memory_test_SRCS        := $(SRC)/show_memory.cpp
 # Places, the trail over them, and the AirTag status byte it reads.
 places_test_SRCS             := $(SRC)/places.cpp $(SRC)/signatures.cpp
 # The card: winnable, and it keeps what it earned. The clock is stubbed in
 # the test; the engine comes along for its lifetime counts.
-bingo_test_SRCS              := $(SRC)/bingo.cpp $(SIM)/detection_sim.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
+bingo_test_SRCS              := $(SRC)/bingo.cpp $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
 bingo_test_FLAGS             := -DSQUACH_MESH=1
 # An unfinished egg hunt, through the settings store. Theme and Clock are
 # stubbed in the test; settings.cpp only calls a handful of each.
-autoquiet_test_SRCS       := $(SIM)/detection_sim.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
+autoquiet_test_SRCS       := $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
 bgretire_test_SRCS := $(SRC)/settings.cpp $(SRC)/sound_kit.cpp $(SRC)/lora_myname.cpp
 hunt_test_SRCS               := $(SRC)/settings.cpp $(SRC)/sound_kit.cpp $(SRC)/lora_myname.cpp
 privacy_test_SRCS            := $(SRC)/settings.cpp $(SRC)/sound_kit.cpp $(SRC)/lora_myname.cpp
-huntswap_test_SRCS           := $(SIM)/detection_sim.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
+huntswap_test_SRCS           := $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
 # Header-only, both: the colour arithmetic the overlapped frame push
 # builds its table from is inline in frame_push.h, and the shim under
 # test IS sim/TFT_eSPI.h.
@@ -95,7 +96,7 @@ shim_fidelity_test_SRCS      :=
 # The touch mapping is plain arithmetic in touch_fit.h.
 touchfit_test_SRCS           :=
 # The catches that must never be missed: must_hear.h, and the engine's debt.
-musthear_test_SRCS           := $(SIM)/detection_sim.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
+musthear_test_SRCS           := $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
 # The flood rules are plain arithmetic in spam_watch.h.
 sound_kit_test_SRCS          := $(SRC)/sound_kit.cpp
 spectrum_test_SRCS           := $(SRC)/spectrum_model.cpp $(SRC)/spectrum_sigs.cpp

@@ -263,6 +263,15 @@ bool unsnooze(const uint8_t* mac) {
     return true;
 }
 
+bool follow(const uint8_t* from, const uint8_t* to) {
+    begin();
+    const int i = indexOf(from);
+    if (i >= 0 && indexOf(to) < 0) { memcpy(&s_rec[(size_t)i * REC], to, 6); save(); }
+    const int k = snoozeIndex(from);
+    if (k >= 0 && snoozeIndex(to) < 0) { memcpy(s_snz[k].mac, to, 6); if (s_snz[k].always) saveSnoozes(); }
+    return i >= 0 || k >= 0;
+}
+
 bool silenced(const uint8_t* mac) { return contains(mac) || snoozed(mac); }
 
 }  // namespace IgnoreList

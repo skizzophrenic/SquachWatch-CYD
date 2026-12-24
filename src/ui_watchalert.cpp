@@ -72,12 +72,16 @@ WatchView gather(const DetectionEngine& eng) {
     v.type  = DetectionType::UNKNOWN;
     for (uint8_t i = 0; i < eng.logCount(); i++) {
         const Detection* d = eng.logAt(i);
-        if (d && (eng.isWatched(d->mac, true) || eng.isWatched(d->mac, false))) {
+        const int foc = eng.watchFocus();
+        if (d && foc >= 0 && WatchList::mac((uint8_t)foc) && memcmp(d->mac, WatchList::mac((uint8_t)foc), 6) == 0 &&
+            (d->channel == 0) == WatchList::ble((uint8_t)foc)) {
             v.type = d->type;
             if (!v.label || !v.label[0]) v.label = d->name;
             break;
         }
     }
+    // Kept from another day: the log has no row for it, the list knows.
+    if (v.type == DetectionType::UNKNOWN && eng.watchFocus() >= 0) v.type = WatchList::type((uint8_t)eng.watchFocus());
     if (!v.label || !v.label[0]) v.label = "UNKNOWN DEVICE";
     // Every line this screen draws or has Squachy say goes through v.label.
     static char pv[40];
@@ -115,7 +119,7 @@ void fitPrint(TFT_eSPI& t, int x, int y, const char* s, int w, uint8_t size, uin
 // Ten blocks, cold on the left and hot on the right: how close, at a glance.
 void trendLine(TFT_eSPI& t, int x, int y, const WatchView& v, uint16_t col, bool centreIn, int w) {
     char buf[32];
-    const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FURTHER" : "HOLDING";
+    const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FARTHER" : "HOLDING";
     snprintf(buf, sizeof buf, "%d dBm  %s", (int)v.rssi, word);
     t.setTextSize(1);
     t.setTextColor(col);
@@ -286,7 +290,7 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
     Theme::bodyFontOn(t);
     fitPrint(t, nx, bandBot + 4, nb, nw, 1, (uint16_t)0xB7F5, false);
     if (v.haveRssi) {
-        const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FURTHER" : "HOLDING";
+        const char* word = v.trend > 0 ? "CLOSER" : v.trend < 0 ? "FARTHER" : "HOLDING";
         const uint16_t ac = v.trend > 0 ? (uint16_t)0xF920 : v.trend < 0 ? g3 : (uint16_t)0xB7F5;
         const int ay = bandBot + 8 + t.fontHeight();
         if (v.trend > 0)      t.fillTriangle(nx, ay + 7, nx + 6, ay + 7, nx + 3, ay, ac);

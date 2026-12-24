@@ -61,9 +61,22 @@ inline void owe(Detection& row, bool fresh) {
 // Called after every sighting: a tag already on the log becomes serious the
 // moment it turns up at a second place, and is owed a card for it, once.
 inline void noteAlong(Detection& row) {
-    if (row.alongTold || !alongWithYou(row)) return;
-    row.alongTold = 1;
+    if ((row.told & TOLD_ALONG) || !alongWithYou(row)) return;
+    row.told |= TOLD_ALONG;
     owe(row, false);
+}
+
+// A device already on the log, matched again by something stronger: a camera
+// known only by its maker's prefix says its own name. The row takes the better
+// grade, and is owed the card it was too weak for. True when it did, so the
+// caller announces it. Never the other way: the next nameless frame from the
+// same box does not make it a guess again.
+inline bool surer(Detection& row, Confidence c) {
+    if ((uint8_t)c <= (uint8_t)row.conf) return false;
+    row.conf = c;
+    row.told |= TOLD_SURER;
+    owe(row, false);
+    return true;
 }
 
 // A full log writes over its oldest row. When that is a serious one still

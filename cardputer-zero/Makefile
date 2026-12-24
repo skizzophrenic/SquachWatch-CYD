@@ -176,6 +176,8 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_bingo.cpp \
             $(SRC)/dex.cpp \
             $(SRC)/regulars.cpp \
+            $(SRC)/watch_list.cpp \
+            $(SRC)/detection_watch.cpp \
             $(SRC)/places.cpp \
             $(SRC)/notices.cpp \
             $(SRC)/ui_dex.cpp \

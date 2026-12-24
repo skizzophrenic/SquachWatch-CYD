@@ -516,6 +516,7 @@ int main(int argc, char** argv) {
     Settings::load();
     Clock::begin();
     Regulars::begin();
+    WatchList::begin();
     // Settings' own cycle* mutators are the only public way in, so walk
     // them to the requested index rather than reaching past the API.
     if (themeIdx >= 0) while ((int)Settings::paletteIndex() != themeIdx % (int)Theme::PALETTE_COUNT) Settings::cyclePalette();
@@ -1298,7 +1299,8 @@ int main(int argc, char** argv) {
         // the last twenty seconds -- so the screen has a name, a type and a
         // trend to show.
         const uint8_t tile[6] = { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15 };
-        engine.watchBle(tile, "AirTag");
+        engine.watchBle(tile, "AirTag", DetectionType::AIRTAG);
+        engine.watchLookAt(0);
         static const int8_t R[] = { -89, -86, -87, -83, -80, -81, -76, -73, -70, -67, -64, -61 };
         for (int8_t r : R) engine.checkWatchBle(tile, r);
         uiWatchAlertInit(frame);

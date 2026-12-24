@@ -66,6 +66,9 @@ namespace IgnoreList {
     uint8_t snoozeCount();
     bool snoozeInfo(uint8_t idx, uint8_t mac[6], uint32_t& remainingMs, bool& always);
     bool snoozed(const uint8_t* mac);
+    // The device at `from` is at `to` now (an AirTag's new address): the
+    // IGNORE or the snooze goes with it. True when there was one.
+    bool follow(const uint8_t* from, const uint8_t* to);
     // What every alert gate asks: ignored for good, or snoozed for now.
     bool silenced(const uint8_t* mac);
 }

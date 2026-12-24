@@ -9,6 +9,7 @@
 #include "remote_id.h"
 #include "spam_watch.h"
 #include "must_hear.h"
+#include "watch_list.h"
 #include "hunt_meter.h"
 #include <Preferences.h>
 #include <cstring>   // memcmp, for the inline isWatched()/isHunted() below
@@ -198,6 +199,10 @@ BootHeap bootHeap();
 bool     scanPassiveNow();   // the scan is passive right now (the room, or heap pressure)
 uint32_t advertRate();       // adverts/s the radio handed over in the last second
 uint32_t wifiFramesSeen();   // frames the WiFi sniffer has been handed since boot
+// When each radio last heard anything at all, for the home screen's proof
+// that it is listening. 0 = not since the start.
+uint32_t wifiHeardAt();
+uint32_t bleHeardAt();
 #if defined(TWATCH_S3)
 // Bluetooth addresses heard that were not heard in the last five to ten
 // minutes: something just arrived. The watch opens its WiFi window early on
@@ -403,6 +408,13 @@ public:
     // whether this boot has the stack.
     static void skipBleThisBoot();
     static bool bleUp();
+    // A sweep that has finished: detection starts again and the results stay
+    // readable until stopRawScan() or the next sweep.
+    void     finishRawScan();
+    // How long the sweep running now has left, about; 0 when none is.
+    uint32_t rawScanLeftMs() const;
+    // Something else has the radio, so nothing is being detected.
+    bool     detectionPaused() const;
     void     startUpdateRadio();
     void     stopUpdateRadio();
     // The watch's duty cycle: WiFi off (and BLE scanning too, if asked)
@@ -411,30 +423,27 @@ public:
     void     wakeRadios();
     bool     radiosResting();
 
-    // ---- Watched target ("stalker tracker") --------------------------
-    // Session-only (not persisted to NVS -- resets on reboot). One
-    // target at a time; setting a new one replaces whatever was being
-    // watched before. Set from the raw-scan results screen (long-press
-    // a row). Checked against every BLE advertisement / WiFi frame
-    // already being parsed for the continuous scan, regardless of
-    // whether it matches a known vendor signature -- watching fires
-    // even for a completely generic/unknown device, since that's the
-    // whole point. Note: BLE addresses on many modern devices (AirTags,
-    // iPhones) rotate periodically specifically to defeat this kind of
-    // tracking-by-MAC, so this isn't foolproof for a determined target
-    // -- it still catches most consumer gear, which doesn't rotate.
+    // ---- The watch list ----------------------------------------------
+    // Up to eight devices, kept across restarts: watch_list.h has the list
+    // and the rules, and this is how the radios feed it. Checked against
+    // every advert and WiFi frame already being parsed for the continuous
+    // scan, known signature or not: watching works for a completely generic
+    // device, since that is the whole point. An AirTag's new address is
+    // followed when the log can tell it is the same tag (see postBle).
     enum class WatchKind : uint8_t { NONE, BLE, WIFI };
-    void watchBle(const uint8_t* mac, const char* name);
-    void watchWifi(const uint8_t* bssid, const char* ssid);
-    void clearWatch();
-    WatchKind watchKind() const { return _watchKind; }
-    const char* watchLabel() const { return _watchLabel; }
-    // True when this exact address is the one currently being watched -- what
-    // makes the confirm panel's WATCH button a toggle rather than a one-way
-    // door, the same way IGNORE already reads IgnoreList::contains(). The kind
-    // has to match too: a BLE address and a WiFi BSSID are separate
-    // namespaces, so a collision across them would be a wrong answer rather
-    // than a near miss.
+    // False when all eight places are taken.
+    bool watchBle(const uint8_t* mac, const char* name, DetectionType t = DetectionType::UNKNOWN);
+    bool watchWifi(const uint8_t* bssid, const char* ssid, DetectionType t = DetectionType::UNKNOWN);
+    void unwatch(const uint8_t* mac, bool ble);
+    void clearWatch();                               // all of them
+    bool watching() const { return WatchList::count() != 0; }
+    // Something happened to one of them: it came back, left or moved closer.
+    // Once each. That device is then the one watchFocus() and the signal
+    // history below are about.
+    WatchList::Event watchEvent();
+    int  watchFocus() const { return WatchList::find(_watchMac, _watchBle); }   // -1: no longer on the list
+    void watchLookAt(uint8_t i);
+    const char* watchLabel() const { const int i = watchFocus(); return i < 0 ? "" : WatchList::name((uint8_t)i); }
     // ---- AUTO SNOOZE -----------------------------------------------------
     // How much stronger a device has to come back before it may interrupt
     // again once it has used up its allowance. RSSI wobbles by about five
@@ -515,10 +524,9 @@ public:
     return AlertGate::ALLOW;             // not in the log: nothing to go on
     }
 
-    bool isWatched(const uint8_t* mac, bool ble) const {
-        if (_watchKind != (ble ? WatchKind::BLE : WatchKind::WIFI)) return false;
-        return memcmp(mac, _watchMac, 6) == 0;
-    }
+    // The kind has to match too: a BLE address and a WiFi BSSID are separate
+    // namespaces.
+    bool isWatched(const uint8_t* mac, bool ble) const { return WatchList::find(mac, ble) >= 0; }
 
     // Recent signal-strength history for the current watch target --
     // sampled independently of the alert cooldown above (every ~2s the
@@ -531,20 +539,9 @@ public:
     uint8_t watchRssiCount() const { return _watchRssiCount; }
     int8_t  watchRssiAt(uint8_t idx) const;
 
-    // True exactly once per hit (consumed on read) -- main.cpp polls
-    // this once per CLEAR-loop tick to trigger the dedicated
-    // watch-alert screen. Cooldown-gated (see WATCH_COOLDOWN_MS) so a
-    // target that just sits nearby doesn't re-fire every single
-    // advertisement/frame.
-    bool watchHitPending();
-    // A hit on the current watch as though it had just been heard at this
-    // signal, cooldown and all -- for the console's WATCHTEST, which picks
-    // a device out of the log rather than waiting for one to be heard.
-    void forceWatchHit(int8_t rssi) {
-        recordWatchRssi(rssi);
-        _watchLastHitMs = millis();
-        _watchHitFlag   = true;
-    }
+    // One of them back as though it had just been heard at this signal, for
+    // the console's WATCHTEST.
+    void forceWatchHit(const uint8_t* mac, bool ble, int8_t rssi);
 
     // ---- Hunt target (HUNT MODE's live gauge) -------------------------
     // A second, completely independent slot from the watch target above
@@ -791,14 +788,17 @@ private:
     uint32_t _deauthAllStart = 0;       // the any-sender broadcast window
     uint8_t  _deauthAllBcast = 0;
 
-    // Watched target -- see the public watchBle()/watchWifi() section
-    // above.
-    static const uint32_t WATCH_COOLDOWN_MS = 30000;
-    WatchKind _watchKind = WatchKind::NONE;
+    // The watched device the signal history is about.
     uint8_t   _watchMac[6] = {0};
-    char      _watchLabel[24] = "";
-    uint32_t  _watchLastHitMs = 0;
-    bool      _watchHitFlag   = false;
+    bool      _watchBle    = true;
+    // An AirTag that changed its address: what the owner said about it goes
+    // with it (WATCH, IGNORE, SNOOZE). Noted on the Bluetooth task, done from
+    // loop(), because it writes to flash.
+    struct Moved { uint8_t from[6], to[6]; };
+    Moved             _moved[4];
+    volatile uint8_t  _movedHead = 0, _movedTail = 0;
+    void noteMoved(const uint8_t* from, const uint8_t* to);
+    void announce(Detection& row);                          // an old row that is news again
     void checkWatchWifi(const uint8_t* mac, int8_t rssi);   // called from processWiFiQ()
 
     // Watch RSSI history ring buffer -- see watchRssiCount()/watchRssiAt()

@@ -5127,7 +5127,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(TWATCH_S3)
     const bool tilesLow = true;
 #else
-    const bool tilesLow = eng.watchKind() != DetectionEngine::WatchKind::NONE ||
+    const bool tilesLow = eng.watching() ||
                           eng.huntKind()  != DetectionEngine::WatchKind::NONE
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
                           || Settings::loraListen() != 0   // the LORA pill is up whenever the radio is on (2026-10-15)
@@ -5397,7 +5397,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // for why the first attempt at this was invisible. Drawn in every mode,
     // whenever either target is set.
     {
-        const bool watching = eng.watchKind() != DetectionEngine::WatchKind::NONE;
+        const bool watching = eng.watching();
         const bool hunting  = eng.huntKind()  != DetectionEngine::WatchKind::NONE;
         // The flag goes inside the guard with the drawing it describes. Left
         // outside it, the pass that cannot reach the title bar would clear a

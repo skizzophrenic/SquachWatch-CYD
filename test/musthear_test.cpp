@@ -8,6 +8,9 @@
 #include "detection.h"
 #include <Arduino.h>
 #include <cstring>
+// The watch list asks the day; these tests have no clock.
+namespace Clock { bool trusted() { return false; } uint32_t localDay() { return 0; } }
+
 
 static DetectionEngine eng;
 

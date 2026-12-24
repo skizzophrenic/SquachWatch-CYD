@@ -189,9 +189,13 @@ struct Detection {
     uint16_t       ownerMin;
     // A serious catch still owed its card (must_hear.h). Was padding.
     uint8_t        owed;
-    uint8_t        alongTold;   // this tag's "it came along with you" card has been asked for
+    uint8_t        told;        // TOLD_* bits
 };
 
+// Detection::told. ALONG: this tag's "it came along with you" card has been
+// asked for. SURER: a weak match has just become a strong one, and its next
+// card says so.
+enum : uint8_t { TOLD_ALONG = 1, TOLD_SURER = 2 };
 enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2 };
 
 // A detection's vendor, safe to print. A record is zeroed before it is
