@@ -144,6 +144,12 @@ The serial console on the CYD builds runs at **2,000,000 baud**
 At 115200 it reads as garbage. The AWOK uses 921600, and the ESP32-S3
 and C5 boards 115200.
 
+At every start it prints the name, the board, the version and why it
+started. Type `HELP` for the commands worth knowing, `HELLO` for the
+greeting again in color, and `CRASH` for what to copy into a report after
+a crash. The S3, C5 and Tab5 boards drop their port while they restart, so
+a window opened late misses the greeting: `HELLO` brings it back.
+
 ## First boot
 
 The CYD will reboot and:

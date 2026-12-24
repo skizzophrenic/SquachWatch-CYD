@@ -1116,6 +1116,7 @@ int main(int argc, char** argv) {
             info.resetReason = "POWERON_RESET";
             info.boardName = "cyd";
             info.usingCapTouch = false;
+#if defined(CYD_GPS)
             if (gps) {
                 const Gnss::Fix& f = Gnss::fix();
                 const Gnss::Sky k = Gnss::sky();
@@ -1130,6 +1131,7 @@ int main(int argc, char** argv) {
                 info.wdWritten = 42; info.wdSkipped = 310; info.wdDropped = 0;
                 info.wdFile = "/wigle-20261006-1200.csv";
             }
+#endif
             uiDiagnosticsTick(frame, t, engine, info);
         }
         else if (screen == "boot")     uiBootTick(frame, t);
@@ -1625,6 +1627,12 @@ int main(int argc, char** argv) {
                 tnow += 120;
             }
         }
+    
+#if SQW_LETTER_WHEEL
+        // SQUACHSIM_TYPE=BIG turns the wheel to each letter; _TURN=n steps it on.
+        if (const char* ty = getenv("SQUACHSIM_TYPE")) for (; *ty; ty++) { for (int k = 0; k < *ty - 'A'; k++) uiPhoneWheel(1); uiPhoneWheelTake(); }
+        if (const char* tn = getenv("SQUACHSIM_TURN")) for (int k = atoi(tn); k; k += k > 0 ? -1 : 1) uiPhoneWheel(k > 0 ? 1 : -1);
+#endif
     }
     else if (screen == "hunt")       {
         // A minute of walking about is played before the picture, so the chart
@@ -1745,10 +1753,12 @@ int main(int argc, char** argv) {
             }
         }
         uiAlertInit(frame, *d);
+#if defined(CYD_GPS)
         if (gps) {
             gpsFeed(now);
             uiAlertSetPlace(true, Gnss::fix().lat7, Gnss::fix().lon7, false);
         }
+#endif
         // The banners, the way main.cpp sets them: after init, which clears them.
         if (alertFirst)    uiAlertSetFirst(true);
         if (alertNight)    uiAlertSetNight(true);

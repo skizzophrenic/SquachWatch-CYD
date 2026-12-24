@@ -487,9 +487,13 @@ void drawListRowPanel(TFT_eSPI& t, int w, int y, int hgt) {
     t.drawRect(x0, y + 1, ww, hh, PURPLE);
 }
 
+#if defined(ESP_PLATFORM) && !defined(SQW_SMALL)
+void setCompact(bool) {}
+#else
 static bool s_compact = false;
 void setCompact(bool on) { s_compact = on; }
 bool compact()           { return s_compact; }
+#endif
 static bool s_large = false;
 void setLarge(bool on)   { s_large = on; }
 bool large()             { return s_large; }
@@ -555,7 +559,7 @@ uint8_t uiTextSize(TFT_eSPI& t, uint8_t base) {
 }
 
 uint8_t uiMenuTextSize(TFT_eSPI& t) {
-    if (t.height() < 200) s_compact = true;
+    if (t.height() < 200) setCompact(true);
     const int s = (t.width() >= 400 ? 3 : 2) + fontDelta(Settings::FontKind::MENUS);
     return (uint8_t)(s < 1 ? 1 : s > 4 ? 4 : s);
 }

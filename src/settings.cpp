@@ -1380,6 +1380,14 @@ bool seriousLog()       { return s_serious && s_seriousLog; }
 void setSeriousLog(bool on) { if (s_seriousLog != on) s_prefs.putBool("serlog", on); s_seriousLog = on; }
 bool serious()          { return s_serious; }
 bool seriousAsked()     { return s_seriousAsked; }
+#if defined(SQW_SMALL)
+bool buttonHint() {
+    const uint8_t n = s_prefs.getUChar("btnhint", 0);
+    if (n >= 8) return false;
+    s_prefs.putUChar("btnhint", (uint8_t)(n + 1));
+    return true;
+}
+#endif
 bool seriousToured()    { return s_prefs.getBool("sertour", false); }
 void markSeriousToured() { s_prefs.putBool("sertour", true); }
 uint8_t seriousLook()   { return s_serious ? s_seriousLook : 0; }

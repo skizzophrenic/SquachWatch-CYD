@@ -325,7 +325,7 @@ static Box half(int w, int h, int i) {
 static Box s_start = { 0, 0, 0, 0 };         // empty while the question is up
 bool tourHit(int x, int y) { return x >= s_start.x && x < s_start.x + s_start.w && y >= s_start.y && y < s_start.y + s_start.h; }
 void tour(TFT_eSPI& t) {
-    const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W < 200, low = H < 200;
+    const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W / z < 235, low = H < 200;
     pan(t, 0, 0, W, H, INK);
     const int m = 5 * z; int y = m;
     { const char* s = "SERIOUS MODE"; const int k = fitZ(s, W - 2 * m, 2 * z); bold(t, s, m, y, k, AMB); y += 9 * k; }

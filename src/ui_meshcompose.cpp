@@ -435,7 +435,8 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
     t.setTextSize(2);
     t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
 #if defined(SQW_SMALL)
-    t.setCursor(4, 4);
+    t.setTextSize(1);
+    t.setCursor(6, 5);
 #else
     t.setCursor(8, 6);
 #endif
@@ -450,7 +451,7 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
     // two 16-row lines; the list below moves down with it (y0).
 #if defined(SQW_SMALL)
     // One line, 11 rows: the four rows of lines below need the room.
-    const int bx = 4, by = 24, bw = w - 8, bh = 12;
+    const int bx = 4, by = 18, bw = w - 8, bh = 12;
 #else
     const int bx = 4, by = 26, bw = w - 8, bh = Theme::large() ? 38 : 22;
 #endif
@@ -631,7 +632,20 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
         for (int i = 0; i < MeshMsg::CANNED_PER_TAB; i++) {
             const uint8_t idx = MeshMsg::cannedAtTab(s_lineTab, (uint8_t)i);
             if (idx == 0xFF) continue;
+#if defined(SQW_SMALL)
+            // The pair on a row share it by what each has to say, so the
+            // long ones keep their letters whole.
+            const uint8_t mate = MeshMsg::cannedAtTab(s_lineTab, (uint8_t)(i ^ 1));
+            const int mine = t.textWidth(MeshMsg::CANNED[idx]) + 7, all = w - 6;
+            const int his = mate == 0xFF ? 0 : t.textWidth(MeshMsg::CANNED[mate]) + 7;
+            int lw = (i & 1) ? his : mine;                       // the left one's width
+            if (lw < all / 2 && ((i & 1) ? mine : his) <= all / 2) lw = all / 2;
+            else if (lw < all - ((i & 1) ? mine : his)) lw = all - ((i & 1) ? mine : his);
+            const int x = (i & 1) ? 2 + lw + 2 : 2, y = ly0 + (i / 2) * (ch + rgap);
+            const int cw = (i & 1) ? all - lw : lw;              // this one's, not the grid's
+#else
             const int x = 4 + (i % cols) * (cw + 6), y = ly0 + (i / cols) * (ch + rgap);
+#endif
             s_lineRect[s_lineN] = { (int16_t)x, (int16_t)y, (int16_t)cw, (int16_t)ch };
             s_lineIdx[s_lineN]  = (uint8_t)idx;
             s_lineN++;

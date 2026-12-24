@@ -624,7 +624,9 @@ static void drawFacts(TFT_eSPI& t, const Lay& L, Verdict v, int y, int maxY) {
         if (r[i].kind == AlertSkin::Fact::MATCH) col = c.confLevel == 2 ? Theme::GREEN : c.confLevel ? Theme::AMBER : Theme::RED;
         else if (r[i].kind == AlertSkin::Fact::TODO || (r[i].kind == AlertSkin::Fact::OWNER && c.ownerAway)) col = Theme::AMBER;
         sysText(t, kx, y, r[i].key, (uint16_t)0x8410, Theme::BG, ts);
-        sysText(t, vx, y, r[i].val, col, Theme::BG, ts);
+        // Too long for the big letters: the small ones, rather than off the glass.
+        const int vs = ts > 1 && (int)strlen(r[i].val) * 6 * ts > L.w - vx ? 1 : ts;
+        sysText(t, vx, y + (ts - vs) * 4, r[i].val, col, Theme::BG, vs);
     }
 }
 

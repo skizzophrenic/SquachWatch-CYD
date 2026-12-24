@@ -173,7 +173,14 @@ namespace Theme {
     // caller skips its own moving background then.
     bool stillBackdrop(TFT_eSPI& t);
     void setCompact(bool on);
+#if defined(ESP_PLATFORM) && !defined(SQW_SMALL)
+    // Never, on a board with a full screen: a constant, so the small
+    // layouts cost those boards nothing.
+    constexpr bool s_compact = false;
+    constexpr bool compact() { return false; }
+#else
     bool compact();
+#endif
     // A panel 320 or more on its SHORT side: the 3.5" boards, 480x320 either
     // way up. The chrome that was drawn for 320x240 -- the XP tiles, his
     // bubble, the pets -- is drawn larger there, because at the same pixel

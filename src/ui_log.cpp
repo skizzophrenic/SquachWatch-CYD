@@ -158,17 +158,8 @@ void uiLogScroll(int delta) {
 // ui_rawscan.cpp's rowLayout(): rowH depends on live font metrics, not
 // a compile-time constant.
 static void rowLayout(TFT_eSPI& t, int bodyTop, int& detailY, int& rowH) {
-    if (Theme::compact()) {
-        // One line a row on a 135-row screen: type, name or address,
-        // signal, time. The address and the count are a press away, on
-        // MORE INFO.
-        t.setTextSize(1);
-        detailY = 3;
-        rowH = t.fontHeight() + 7;
-        (void)bodyTop;
-        return;
-    }
-    t.setTextSize(2);
+    // 135 rows: the same two lines, with the name in the small letters.
+    t.setTextSize(Theme::compact() ? 1 : 2);
     int nameH = t.fontHeight();
     Theme::bodyFontOn(t);           // the detail line's face (16 rows on the large panels)
     int detailH = t.fontHeight();
@@ -176,9 +167,9 @@ static void rowLayout(TFT_eSPI& t, int bodyTop, int& detailY, int& rowH) {
     // Each row is a card now, the same panel Settings draws: two pixels of
     // air above the type label, three below the detail line, and the card's
     // own two-pixel gap under that.
-    const int topPad = 3;
+    const int topPad = Theme::compact() ? 2 : 3;
     detailY = topPad + nameH;
-    rowH = topPad + nameH + detailH + 3 + 2;
+    rowH = topPad + nameH + detailH + (Theme::compact() ? 3 : 3 + 2);
     (void)bodyTop;
 }
 
@@ -290,7 +281,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     // INDEX (2 means "built-in font #2", not "current font at size
     // 2"), which was silently querying an unrelated font's metrics
     // instead of the GLCD font actually being drawn here.
-    t.setTextSize(2);
+    t.setTextSize(Theme::compact() ? 1 : 2);
     int nameH = t.fontHeight();
     Theme::bodyFontOn(t);
     int detailH = t.fontHeight();
@@ -314,48 +305,6 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         if (Settings::serious()) { Serious::logRow(t, *d, y, rowH, w); y += rowH; continue; }
 #endif
         Theme::drawListRowPanel(t, w, y, rowH);
-        if (Theme::compact()) {
-            const bool kept = d->restored;
-            const uint16_t dim = Theme::W95_SHADOW;
-            t.setTextSize(1);
-            const int ty = y + detailY;
-            t.setTextColor(kept ? dim : Theme::colorFor(d->type), Theme::BG);
-            t.setCursor(6, ty);
-            t.print(Plain::shortName(*d));
-            char ts[12];
-            if (d->restored) Clock::formatEpochStamp(d->firstSeen, ts, sizeof(ts));
-            else             Clock::formatStamp(d->firstSeen, ts, sizeof(ts));
-            const int tsX = w - 10 - t.textWidth(ts);
-            t.setTextColor(kept ? dim : Theme::VAPOR_PINK, Theme::BG);
-            t.setCursor(tsX, ty);
-            t.print(ts);
-            // How near: CLOSE for VERY CLOSE, the column being this narrow.
-            const char* rs = Plain::rangeWord(d->rssi);
-            if (!strncmp(rs, "VERY ", 5)) rs += 5;
-            const int rsX = tsX - 6 - t.textWidth("CLOSE");
-            t.setTextColor(kept ? dim : Theme::CYAN, Theme::BG);
-            t.setCursor(rsX, ty);
-            t.print(rs);
-            // The name, or the regulars' name for it, or the address's tail.
-            char nm[40], pv[40];
-            const char* reg = Regulars::nameFor(d->mac);
-            if (reg)             snprintf(nm, sizeof nm, "%s", reg);
-            else if (d->name[0]) snprintf(nm, sizeof nm, "%s", Privacy::name(d->name, pv, sizeof pv));
-            else { char mac[24]; Privacy::mac(mac, sizeof mac, d->mac); const size_t ml = strlen(mac);
-                   snprintf(nm, sizeof nm, "%s", ml > 8 ? mac + ml - 8 : mac); }
-            if (IgnoreList::contains(d->mac)) { char tmp[40]; snprintf(tmp, sizeof tmp, "(IGN) %s", nm); snprintf(nm, sizeof nm, "%s", tmp); }
-            int typeW = t.textWidth(Plain::shortName(*d));
-            if (typeW < t.textWidth("AIRTAG")) typeW = t.textWidth("AIRTAG");
-            const int nx = 6 + typeW + 6, nmax = rsX - 6 - nx;
-            if (nmax < 18) nm[0] = '\0';
-            while (nm[0] && t.textWidth(nm) > nmax) nm[strlen(nm) - 1] = '\0';
-            t.setTextColor(kept ? dim : (reg ? Theme::VAPOR_PINK : Theme::WHITE), Theme::BG);
-            t.setCursor(nx, ty);
-            t.print(nm);
-            y += rowH;
-            continue;
-        }
-
         // A row the black box kept from an earlier boot is drawn faded: it
         // is history, and it sat beside live rows looking exactly like one.
         const bool kept = d->restored;
@@ -364,7 +313,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         // Type label (colored), in the system font whatever the row before
         // left behind.
         Theme::bodyFontOff(t);
-        t.setTextSize(2);
+        t.setTextSize(Theme::compact() ? 1 : 2);
         t.setTextColor(kept ? dim : Theme::colorFor(d->type), Theme::BG);
         t.setCursor(8, y + topPad);
         // The full name where it fits beside the time, else the short one.

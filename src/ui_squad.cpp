@@ -304,7 +304,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         if (t.textWidth("No messages yet.") <= iw - 8) {
             t.print("No messages yet.");
         } else {
-            t.print("No messages");
+            t.print("Nothing");
             t.setCursor(ix + 4, iy + 2 * fh + 12);
             t.print("yet.");
         }

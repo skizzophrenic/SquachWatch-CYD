@@ -275,6 +275,9 @@ namespace Settings {
     bool       serious();
     void       setSerious(bool on);
     bool       seriousAsked();          // the first-boot question has been answered
+#if defined(SQW_SMALL)
+    bool       buttonHint();            // true for the first eight pages opened: say what the buttons do
+#endif
     bool       seriousToured();         // its one page of directions has been read
     void       markSeriousToured();
     uint8_t    seriousLook();           // 0 FIELD, 1 NIGHT RED, 2 DAYLIGHT

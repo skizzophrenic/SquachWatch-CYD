@@ -33,6 +33,7 @@
 // previewing the device and previewing something prettier than the
 // device, and it cost real work to find that out the slow way.
 #pragma once
+#include <stdlib.h>
 #include <Arduino.h>      // must precede the font table: it defines PROGMEM
 #include <cstdint>
 #include <cstdio>
@@ -84,7 +85,12 @@ static const int GLCD_W = 5, GLCD_H = 8, GLCD_ADVANCE = 6;
 
 class TFT_eSPI {
 public:
-    explicit TFT_eSPI(int w = 320, int h = 240) : _w(w), _h(h) {
+    // The live emulator's glass; a button board's build passes its own.
+#ifndef SIM_TFT_W
+#define SIM_TFT_W 320
+#define SIM_TFT_H 240
+#endif
+    explicit TFT_eSPI(int w = SIM_TFT_W, int h = SIM_TFT_H) : _w(w), _h(h) {
         _buf.assign((size_t)w * h, 0x0000);
     }
     virtual ~TFT_eSPI() {}
@@ -483,7 +489,18 @@ public:
         cursor_x += drawChar(c, cursor_x, cursor_y);
         return 1;
     }
-    size_t print(const char* s) { size_t n = 0; for (; *s; s++) n += write((uint8_t)*s); return n; }
+    // SQUACHSIM_CUT=1: say so when a line of text runs off the glass, or off
+    // its bottom edge half drawn (sim/fit_check.sh reads these).
+    void cutCheck(const char* s) {
+        static const bool on = getenv("SQUACHSIM_CUT") != nullptr;
+        if (!on || !*s || strchr(s, '\n')) return;
+        const int x = cursor_x, y = cursor_y, w = textWidth(s), h = fontHeight();
+        if (y >= height() || y + h <= 0 || x >= width() || x + w <= 0) return;
+        const int slack = textsize;   // a glyph's own blank column
+        if (x < 0 || x + w - slack > width() || y + h - slack > height())
+            fprintf(stderr, "CUT %d,%d %dx%d \"%s\"\n", x, y, w, h, s);
+    }
+    size_t print(const char* s) { cutCheck(s); size_t n = 0; for (; *s; s++) n += write((uint8_t)*s); return n; }
     size_t println(const char* s) { size_t n = print(s); n += write('\n'); return n; }
     size_t printf(const char* fmt, ...) {
         char buf[256];

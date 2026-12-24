@@ -515,6 +515,10 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "fast_sprite.h"
 #if SQUACH_MESH
 #include "ui_phone.h"
+#include "serial_hello.h"
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_partition.h>
+#endif
 #include "ui_meshmenu.h"
 #include "ui_meshwarn.h"
 #include "meshtalk.h"
@@ -1955,7 +1959,7 @@ static bool stickIsSweep() {
            state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
            state == AppState::WATCH_LIST
 #if SQUACH_MESH
-           || state == AppState::INVITE || state == AppState::NUDGE ||
+           || state == AppState::INVITE || state == AppState::NUDGE || state == AppState::MESH_WARN ||
            state == AppState::SQUAD_UPDATE
 #endif
 #if SQW_SERIOUS
@@ -2003,6 +2007,10 @@ static int stickSweepId(int x, int y) {
         case AppState::NUDGE: {
             const NudgeHit r = uiNudgeHit(*canvas, x, y);
             return r == NudgeHit::NONE ? -1 : (int)r;
+        }
+        case AppState::MESH_WARN: {
+            const MeshWarnHit r = uiMeshWarnHitTest(*canvas, x, y);
+            return r == MeshWarnHit::NONE ? -1 : (int)r;
         }
         case AppState::SQUAD_UPDATE: {
             const SquadUpdateHit r = uiSquadUpdateHit(*canvas, x, y);
@@ -2191,6 +2199,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         return n;
     }
     if (state == AppState::OUTFIT_UNLOCK) return 0;   // a card: SELECT or BACK closes it
+#if defined(STICKS3) && SQUACH_MESH
+    if (state == AppState::PHONE) return 0;   // the letter wheel: the buttons are its own (stickPoll)
+#endif
 #if defined(CARDPUTER_ADV)
     if (cardTyping()) return 0;   // the keyboard types; ESC is BACK; nothing to point at
 #endif
@@ -2774,6 +2785,21 @@ static TouchPoint stickPoll() {
         }
     }
 #endif
+#if defined(STICKS3) && SQUACH_MESH
+    // Naming him: the front button steps a letter on, the side one a letter
+    // back, and the front one held uses it. Held, the side one still goes home.
+    if (state == AppState::PHONE && !keys.home) {
+        if (keys.next || keys.back || keys.select) {
+            const bool wake = screenIsDimmed();
+            lastTouch = now;
+            if (!wake) {
+                if (keys.select) uiPhoneWheelTake();
+                else             uiPhoneWheel(keys.next ? 1 : -1);
+            }
+        }
+        return tp;
+    }
+#endif
     const bool k1 = keys.press;
     if (keys.home) {
         s_stickHome = true;
@@ -2920,6 +2946,37 @@ static void tdeckBallTouched() {
     s_stickDrag = 0;
     s_listPend = 0;
     tdeckBallForget();
+}
+#endif
+
+#if defined(SQW_SMALL)
+// What the buttons do, along the bottom of the first few pages ever opened:
+// gone after three seconds, or at the first press.
+static void stickHint(TFT_eSPI& t, uint32_t now) {
+    static AppState was = AppState::BOOT;
+    static uint32_t at = 0, press = 0;   // when it came up, and the press that opened the page
+    if (state != was) {
+        const AppState from = was;
+        was = state; at = 0;
+        const bool page = stickIsList() || stickIsSweep() || stickIsRectScreen() || state == AppState::DEX || state == AppState::DIAGNOSTICS;
+        // Never over a question's own buttons.
+        const bool asks = state == AppState::MESH_WARN || state == AppState::NUDGE;
+        if (page && !asks && from != AppState::BOOT && Settings::buttonHint()) at = now ? now : 1;
+    }
+    if (at && now - at < 150) press = s_stickShownAt;
+    if (!at || now - at > 3000 || s_stickShownAt != press) { at = 0; return; }
+    const int w = t.width(), h = t.height();
+#if defined(STICKS3)
+    const char* say = "FRONT: next, hold: open   SIDE: back";
+#else
+    const char* say = "ARROWS: move  ENTER: open  ESC: back";
+#endif
+    t.fillRect(0, h - 13, w, 13, Theme::BG);
+    t.drawFastHLine(0, h - 13, w, Theme::AMBER);
+    t.setTextFont(1); t.setTextSize(1);
+    t.setTextColor(Theme::AMBER, Theme::BG);
+    t.setCursor((w - t.textWidth(say)) / 2, h - 10);
+    t.print(say);
 }
 #endif
 
@@ -5366,6 +5423,7 @@ volatile bool g_consoleAlley = false;   // ALLEY: earn ALLEY CAT and choose her,
 volatile bool g_consolePet     = false;   // PET: the next earned pet, as the Settings row would
 volatile bool g_consoleJail = false;      // JAIL: the arrest, for the bench
 volatile bool g_consoleFree = false;      // FREE: time served, now
+volatile uint8_t g_consoleHello = 0;      // 1 HELLO, 2 CRASH
 volatile uint8_t g_consoleHeadsUp = 0;   // HEADSUP n: tell the squad about a made-up catch of type n, for the bench
 volatile bool g_consoleLegend = false;  // LEGEND: wear the Legend look (and its aura) until the next boot, or take it off
 volatile bool g_consoleOutfitSet = false;  // OUTFIT n: wear costume n until the next boot, for timing it; -1 takes it off
@@ -7217,72 +7275,72 @@ static void twatchCrownTick(uint32_t now) {
 #define SERIAL_BAUD 921600
 #endif
 
-// The serial boot banner. Box-drawing and block characters, so it wants a
-// UTF-8 terminal -- every monitor used with this board is one, and the
-// console runs at 2,000,000 baud where a few hundred extra bytes cost
-// nothing. Written out as literal characters rather than \u escapes so the
-// art is legible here, which is the only place anyone will edit it.
-//
-// The version is NOT typed in. The line this replaced said "v1.0" from the
-// day it was written to the day it was deleted, which is what happens to a
-// hand-written version string. FIRMWARE_VERSION is stamped from the git tag
-// at build time by extra_script.py -- the same one the boot screen and the
-// diary already show.
+// The serial greeting: serial_hello.h draws it. FIRMWARE_VERSION is stamped
+// from the git tag at build time by extra_script.py, never typed in.
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "unknown"
 #endif
-static void printBootBanner() {
-    Serial.println("╔══════════════════════════════════════════════════╗");
-    Serial.println("║   .-\"\"\"-.                                        ║");
-    Serial.println("║  /  ^ ^  \\     ███ S Q U A C H W A T C H ███     ║");
-    Serial.println("║  | [o|o] |     surveillance detector             ║");
-    // %-13.13s holds the right border in place whatever the tag turns out
-    // to be: the fixed text ahead of it is 37 columns and the box is 50.
-    // The precision matters as much as the width -- a working tree builds as
-    // "v1.5.16-dirty" and a commit past a tag as "v1.5.16-3-g554330d", both
-    // of which walk the border off the end of the line. Truncated here only;
-    // the boot screen and the diary still show the version in full.
-    Serial.printf ("║  |   -   |     TALKING SASQUACH  .  %-13.13s║\n", FIRMWARE_VERSION);
-    // Same %-34s trick as the version line above: the reason is variable
-    // length ("interrupt watchdog" is the longest at eighteen characters)
-    // and the right border has to stay put.
-    char rst[40];
-    snprintf(rst, sizeof(rst), "last reset: %s", resetReasonName());
-    Serial.printf ("║  \\  \\_/  /     %-34s║\n", rst);
-    Serial.println("║   )     (      2.4 GHz  .  ESP32  .  CYD         ║");
-    Serial.println("║  /_/   \\_\\                                       ║");
-    Serial.println("╚══════════════════════════════════════════════════╝");
-
-    // A panic, a watchdog or a brownout is worth shouting about rather than
-    // leaving as one word inside a box. The crash itself is already sitting
-    // in the coredump partition (0x3F0000, 64K -- see the partition table in
-    // platformio.ini), and nobody goes looking for it unless they are told
-    // it is there. This is the difference between a bug report that says
-    // "it keeps restarting" and one that says which task died.
-    switch (esp_reset_reason()) {
-        case ESP_RST_PANIC:
+#ifndef SQW_ENV
+#define SQW_ENV "emulator"
+#endif
+static const char* startedHow() {
+    switch (g_resetReason) {
+        case ESP_RST_POWERON:   return "switched on";
+        case ESP_RST_PANIC:     return "after a crash";
         case ESP_RST_INT_WDT:
         case ESP_RST_TASK_WDT:
-        case ESP_RST_WDT:
-        case ESP_RST_BROWNOUT:
-            Serial.println("*** That was not a clean boot.");
-            Serial.println("*** The crash is saved in flash. To read it out:");
-            Serial.println("***   esptool read_flash 0x3F0000 0x10000 core.bin");
-            Serial.println("***   espcoredump.py info_corefile -c core.bin firmware.elf");
-            if (g_lastCrash.haveDump) {
-                Serial.printf("*** In task %s at 0x%08lx (cause %lu, address 0x%08lx)%s\n",
-                              g_lastCrash.task, (unsigned long)g_lastCrash.pc,
-                              (unsigned long)g_lastCrash.cause, (unsigned long)g_lastCrash.vaddr,
-                              g_lastCrash.dumpOlder ? " -- written by other firmware" : "");
-                Serial.print("*** Backtrace:");
-                for (uint8_t i = 0; i < g_lastCrash.btN; i++)
-                    Serial.printf(" 0x%08lx", (unsigned long)g_lastCrash.bt[i]);
-                Serial.println();
-            }
-            break;
-        default:
-            break;
+        case ESP_RST_WDT:       return "after a freeze";
+        case ESP_RST_DEEPSLEEP: return "woke from sleep";
+        case ESP_RST_BROWNOUT:  return "after a power dip";
+        default:                return "restarted";
     }
+}
+static bool startedBadly() {
+    return g_resetReason == ESP_RST_PANIC || g_resetReason == ESP_RST_INT_WDT ||
+           g_resetReason == ESP_RST_TASK_WDT || g_resetReason == ESP_RST_WDT;
+}
+static void serialLine(const char* s) { Serial.println(s); }
+static void printCrashFacts() {
+    if (!g_lastCrash.haveDump) return;
+    Serial.printf("[crash] in task %s at 0x%08lx (cause %lu, address 0x%08lx)%s\n",
+                  g_lastCrash.task, (unsigned long)g_lastCrash.pc,
+                  (unsigned long)g_lastCrash.cause, (unsigned long)g_lastCrash.vaddr,
+                  g_lastCrash.dumpOlder ? " -- written by other firmware" : "");
+    Serial.print("[crash] backtrace:");
+    for (uint8_t i = 0; i < g_lastCrash.btN; i++)
+        Serial.printf(" 0x%08lx", (unsigned long)g_lastCrash.bt[i]);
+    Serial.println();
+}
+static void printHello(bool color) {
+    bool serious = false;
+#if SQW_SERIOUS
+    // Read here, not from Settings: at a start they are not loaded yet.
+    { Preferences p; if (p.begin("settings", true)) { serious = p.getBool("serious", false); p.end(); } }
+#endif
+    const SerialHello::Info in = { SQW_ENV, FIRMWARE_VERSION, startedHow(), startedBadly() && g_lastCrash.haveDump, serious };
+    SerialHello::print(serialLine, in, color);
+}
+static void printBootBanner() {
+    printHello(false);
+    // In the log whoever is recording it, not only for somebody typing CRASH.
+    if (startedBadly()) printCrashFacts();
+}
+// CRASH: what to copy into a report, and where the whole of it is. The lines
+// are enough for most; the file holds pieces of memory, so it says so.
+static void printCrashHelp() {
+    if (!g_lastCrash.haveDump) { Serial.println("No crash to report. The last start was a clean one."); return; }
+    Serial.println("Copy these lines into a report at");
+    Serial.println("https://github.com/skizzophrenic/SquachWatch-CYD/issues");
+    Serial.printf("[crash] %s %s, started %s\n", SQW_ENV, FIRMWARE_VERSION, startedHow());
+    printCrashFacts();
+#if defined(ARDUINO_ARCH_ESP32)
+    // Where it is differs from board to board, so it is looked up.
+    if (const esp_partition_t* c = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr)) {
+        Serial.println("If you are asked for the whole crash, this saves it. It can hold private");
+        Serial.println("things from the board's memory, so don't post that file in public:");
+        Serial.printf("  esptool read_flash 0x%lx 0x%lx crash.bin\n", (unsigned long)c->address, (unsigned long)c->size);
+    }
+#endif
 }
 
 // ---- Arduino setup / loop ----
@@ -11224,6 +11282,10 @@ void loop() {
         Serial.printf("[ext] %s\n", s_extOn ? "on" : "off");
     }
 #endif
+    if (g_consoleHello) {
+        const uint8_t k = g_consoleHello; g_consoleHello = 0;
+        if (k == 1) printHello(true); else printCrashHelp();
+    }
 #if defined(ESP32)   // hardware only: the emulators build this too
 #if SQUACH_MESH
     if (g_consoleHeadsUp) {
@@ -13534,16 +13596,9 @@ void loop() {
                             // directly -- re-consenting on every visit trains
                             // people to dismiss the thing without reading it,
                             // which is worse than not asking.
-#if defined(SQW_SMALL)
-                            // No warning screen on the StickS3: three paragraphs do
-                            // not fit 135 rows, and its owner asked for it gone.
-                            // TRANSMIT still ships off and is still a row to turn on.
-                            if (!Settings::meshConsent()) Settings::setMeshConsent(true);
-                            enterMeshMenu();
-#else
+                            // (The button boards read it a page at a time.)
                             if (Settings::meshConsent()) enterMeshMenu();
                             else                        enterMeshWarn();
-#endif
                             break;
 #endif
                         // These ask first -- see the confirm panel over in
@@ -13704,6 +13759,11 @@ void loop() {
             if (touchJustDown) {
                 switch (uiMeshWarnHitTest(*canvas, tp.x, tp.y)) {
                     case MeshWarnHit::YES:
+#if SQW_KEYCURSOR
+                        // Back to NO each time a page turns, so the press that
+                        // turned the last one is never also the yes.
+                        if (uiMeshWarnNext(*canvas)) { s_stickStop = 0; s_stickPtsAt = 0; break; }
+#endif
                         Settings::setMeshConsent(true);
                         enterMeshMenu();
                         break;
@@ -15426,6 +15486,9 @@ void loop() {
         }
 #if SQW_KEYCURSOR
         stickDrawCursor(frame, now);
+#endif
+#if defined(SQW_SMALL)
+        stickHint(frame, now);
 #endif
         FrameProf::lap(FrameProf::POST);
         pushFrame(0, 0);
