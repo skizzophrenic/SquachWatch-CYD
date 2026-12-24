@@ -91,6 +91,21 @@ int main() {
         ck("10 min snooze taken", IgnoreList::snooze(C, IgnoreList::SnoozeDuration::MIN_10));
         ck("4 hour snooze taken", IgnoreList::snooze(D, IgnoreList::SnoozeDuration::HOUR_4));
         ck("both quiet now", IgnoreList::silenced(C) && IgnoreList::silenced(D));
+        {
+            // The IGNORED screen's list: what each one is, and what it has left.
+            const uint8_t E[6] = { 0x77, 0x55, 0x44, 0x33, 0x22, 0x10 };
+            const uint8_t before = IgnoreList::snoozeCount();
+            ck("a snooze keeps its type", IgnoreList::snooze(E, IgnoreList::SnoozeDuration::MIN_30, DetectionType::AIRTAG) &&
+                                          IgnoreList::snoozeType(before) == DetectionType::AIRTAG);
+            ck("snoozed again without one, the type stays", IgnoreList::snooze(E, IgnoreList::SnoozeDuration::MIN_10) &&
+                                          IgnoreList::snoozeType(before) == DetectionType::AIRTAG);
+            uint8_t m[6]; uint32_t left = 0; bool always = true;
+            ck("time left is told", IgnoreList::snoozeInfo(before, m, left, always) && !always &&
+                                    left == 10UL * 60 * 1000 && !memcmp(m, E, 6));
+            ck("no type off the end", IgnoreList::snoozeType((uint8_t)(before + 1)) == DetectionType::UNKNOWN);
+            IgnoreList::unsnooze(E);
+            ck("woken, it can alert again", !IgnoreList::silenced(E) && IgnoreList::snoozeCount() == before);
+        }
         SimClock::nowMs += 11UL * 60 * 1000;
         ck("10 min one is back after 11 min", !IgnoreList::snoozed(C));
         ck("4 hour one still quiet after 11 min", IgnoreList::snoozed(D));

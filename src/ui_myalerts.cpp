@@ -9,9 +9,11 @@
 
 namespace {
 
-const int ROW_Y0  = 36;
 const int ROW_GAP = 2;
-int btnH() { return Theme::dialogBtnH(28); }
+// 240x135: one low row of buttons, as on WIFI NETWORKS, or a single pattern
+// is all that fits.
+int rowY0() { return Theme::compact() ? 26 : 36; }
+int btnH()  { return Theme::compact() ? 20 : Theme::dialogBtnH(28); }
 // One line a row, pattern left and label right: eight of them have to fit
 // above the buttons on a 240-row panel.
 int rowH(TFT_eSPI& t) { return t.fontHeight() + 8; }
@@ -29,7 +31,7 @@ struct Bar { int rows, w, x[4], y[4]; };
 Bar bar(TFT_eSPI& t, int n) {
     Bar b;
     const int gap = 8;
-    const bool wide = t.width() >= 300;
+    const bool wide = t.width() >= 300 || Theme::compact();
     const int perRow = wide ? n : 2;
     b.rows = (n + perRow - 1) / perRow;
     b.w = (t.width() - 16 - (perRow - 1) * gap) / perRow;
@@ -44,7 +46,7 @@ Bar bar(TFT_eSPI& t, int n) {
 }
 
 int rowsThatFit(TFT_eSPI& t, int barTop) {
-    const int n = (barTop - 4 - ROW_Y0) / (rowH(t) + ROW_GAP);
+    const int n = (barTop - 4 - rowY0()) / (rowH(t) + ROW_GAP);
     return n < 1 ? 1 : n;
 }
 
@@ -98,6 +100,7 @@ int  uiMyAlertsSelected()       { return s_selected; }
 void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
     Theme::drawTitleBar(t, ">> MY ALERTS <<");
+    Theme::drawBandHeading(t, "MY ALERTS");
     Theme::bodyFontOn(t);
     t.setTextWrap(false);
     const int w = t.width();
@@ -105,9 +108,9 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
     const Bar b = bar(t, 4);
     if (!n) {
 #if defined(SQW_SMALL)
-        paragraph(t, ROW_Y0 + 4, Theme::WHITE, "Alert on a WiFi name. ADD types one: veh* catches veh912.");
+        paragraph(t, rowY0() + 4, Theme::WHITE, "Alert on a WiFi name. ADD types one: veh* catches veh912.");
 #else
-        paragraph(t, ROW_Y0 + 4, Theme::WHITE,
+        paragraph(t, rowY0() + 4, Theme::WHITE,
                   "Get an alert when a WiFi network's name matches one of yours. ADD types one. "
                   "Plain text catches names that start with it. * stands for anything, ? for one "
                   "character: veh* catches veh912 and veh9?? catches veh901. Up to eight.");
@@ -118,7 +121,7 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
     const int rh    = rowH(t);
     for (int r = first; r < n && r < first + fit; r++) {
         const int slot = MyAlerts::nth((uint8_t)r);
-        const int y = ROW_Y0 + (r - first) * (rh + ROW_GAP);
+        const int y = rowY0() + (r - first) * (rh + ROW_GAP);
         const bool sel = slot == s_selected;
         t.fillRect(8, y, w - 16, rh, Theme::TASKBAR);
         t.drawRect(8, y, w - 16, rh, sel ? Theme::VAPOR_PINK : Theme::VAPOR_PURPLE);
@@ -146,7 +149,7 @@ void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
         char more[24];
         snprintf(more, sizeof more, "%d of %u", first + fit < n ? first + fit : n, (unsigned)n);
         t.setTextColor(Theme::W95_SHADOW, Theme::BG);
-        t.setCursor(w - 8 - t.textWidth(more), ROW_Y0 - t.fontHeight() - 2);
+        t.setCursor(w - 8 - t.textWidth(more), rowY0() - t.fontHeight() - 2);
         t.print(more);
     }
     const bool haveSel = MyAlerts::used((uint8_t)(s_selected < 0 ? 0xFF : s_selected));
@@ -170,7 +173,7 @@ MyAlertsHit uiMyAlertsHit(TFT_eSPI& t, int x, int y, int* slot) {
     Theme::bodyFontOff(t);
     const uint8_t n = MyAlerts::count();
     for (int r = first; r < n && r < first + fit; r++) {
-        const int ry = ROW_Y0 + (r - first) * (rh + ROW_GAP);
+        const int ry = rowY0() + (r - first) * (rh + ROW_GAP);
         if (y >= ry && y < ry + rh + ROW_GAP && x >= 8 && x <= t.width() - 8) {
             if (slot) *slot = MyAlerts::nth((uint8_t)r);
             return MyAlertsHit::ROW;

@@ -77,6 +77,17 @@ namespace Squachy {
     // band under the counter tiles and sends the bubble back up to row 1,
     // above them, where it always sat.
     void setBubbleRiseTo(int y);
+    // How far his wander may take him either side of where he stands, for a
+    // screen with something beside him he should not walk across (HUNT's
+    // gauge). -1, the default: to the screen's edges.
+    void setWalkRoom(int px);
+    // The next tick() stands him where it is told to, with no walk over from
+    // wherever he was. For a screen that has just been laid out differently.
+    void standHere();
+    // Keep his bubble inside x..x+w with its top at y, on up to four lines,
+    // in smaller print past two of them, or past h rows of the panel if given.
+    // w = 0 for the usual rules. HUNT gives him a column of his own.
+    void setBubbleSpan(int x, int y, int w, int h = 0);
     // The other way: a row his bubble's BOTTOM sits on, or -1 for off. The
     // small boards' main screen puts it at his feet: at 135 rows he fills
     // his band, and a bubble at its top sat on his face. Beats the rise.
@@ -713,7 +724,7 @@ namespace Squachy {
     // "basically on top of it" territory. STALLED fires once if a hunt
     // runs long without ever reaching HOT -- pure flavor, no state of
     // its own to track beyond "has this fired yet."
-    enum class HuntMoment { STARTED, FIRST_SIGNAL, WARMER, COLDER, HOT, STALLED };
+    enum class HuntMoment { STARTED, FIRST_SIGNAL, WARMER, COLDER, HOT, STALLED, LOST };
     void huntReaction(HuntMoment moment);
 
     // Fires once when the watch-alert screen appears (see

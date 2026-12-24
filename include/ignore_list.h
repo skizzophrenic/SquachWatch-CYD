@@ -58,7 +58,9 @@ namespace IgnoreList {
     // step can be added anywhere in the list.
     enum class SnoozeDuration : uint8_t { MIN_10, MIN_30, HOUR_1, HOUR_4, ALWAYS };
     static const uint8_t SNOOZE_MAX = 32;
-    bool snooze(const uint8_t* mac, SnoozeDuration duration);
+    // `type` is for the list on the IGNORED screen; it is not stored.
+    bool snooze(const uint8_t* mac, SnoozeDuration duration, DetectionType type = DetectionType::UNKNOWN);
+    DetectionType snoozeType(uint8_t idx);
     void snooze(const uint8_t* mac);
     bool unsnooze(const uint8_t* mac);
     uint8_t snoozeCount();

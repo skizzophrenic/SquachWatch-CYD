@@ -268,7 +268,12 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
     const int feet = rcy + (int)(26.5f * sc);
     (void)advance;
     Squachy::setHeadset(true);
-    Squachy::drawWaving(t, sx, feet, now, sc, s_line, now - s_lineAt < 2500, 0, false);
+    Squachy::setBubbleSmall(true);    // the big panels' own size covered his face
+    // Up off his face by as much of its two lines as there is room for.
+    int lift = feet - (int)(58.0f * sc) - 2;
+    lift = lift < 0 ? 0 : lift > 60 ? 60 : lift;
+    Squachy::drawWaving(t, sx, feet, now, sc, s_line, now - s_lineAt < 2500, 0, false, lift);
+    Squachy::setBubbleSmall(false);
     Squachy::setHeadset(false);
     headline(t, rcx, bandBot + 2, "LOCKED ON", g3);
 

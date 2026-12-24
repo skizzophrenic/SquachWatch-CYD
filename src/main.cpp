@@ -2362,9 +2362,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         return n;
     }
     if (state == AppState::HUNT) {
-        const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
-        add(w / 2 - 60, bar.y + bar.h / 2);   // BACK
-        add(w / 2 + 60, bar.y + bar.h / 2);   // STOP
+        HuntBtn b[5];
+        const uint8_t nb = uiHuntButtons(w, h, b);
+        for (uint8_t i = 0; i < nb; i++) add(b[i].x + b[i].w / 2, b[i].y + b[i].h / 2);
         return n;
     }
     if (state == AppState::WATCH_ALERT) {
@@ -2982,9 +2982,10 @@ static int stickRegionId(int x, int y) {
             return -1;
         }
         case AppState::HUNT:
-            if (uiHuntHitBack(x, y, w, h)) return 9700;
-            if (uiHuntHitStop(x, y, w, h)) return 9701;
-            return -1;
+        {
+            const HuntAct a = uiHuntHit(x, y, w, h);
+            return a == HuntAct::NONE ? -1 : 9700 + (int)a;
+        }
         case AppState::DESK:
             if (uiDeskHitBack(x, y, w, h))     return 9300;
             if (uiDeskHitTimer(x, y, w, h))    return 9301;
@@ -3469,13 +3470,14 @@ static bool s_screenDimmed = false;
 static bool screenIsDimmed() { return s_screenDimmed; }
 // The BOOT button (GPIO0) on the plain-ESP32 CYDs: a short press turns the
 // screen off or on, a long one starts CHARGE MODE. The S3 boards and the
-// CrowPanel are left out until somebody has pressed theirs -- except the
-// Freenove 3.5", whose one button is GPIO0 like a CYD's.
+// CrowPanel are left out until somebody has pressed theirs -- except the two
+// Freenoves, whose one button is GPIO0 like a CYD's (held, it is POWER OFF:
+// SQW_BOOT_POWEROFF). Not the ES3N28P, which steers its cursor with it.
 // Not the Waveshare C5: its BOOT is GPIO28, and GPIO0 is the I2C bus's SDA --
 // every byte of touch traffic would read as a press.
 // SQUACHSIM_BOOT is the browser emulator's drawn BOOT button (simBootPress
 // below); no board defines it.
-#if (defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) || defined(SQUACHSIM_BOOT)
+#if (defined(ESP32) && (!defined(SQW_S3) || (defined(FREENOVE_S3) && !defined(ES3N28P)) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) || defined(SQUACHSIM_BOOT)
 #define SQW_BOOT_BTN 1
 #else
 #define SQW_BOOT_BTN 0
@@ -4676,7 +4678,7 @@ static void squachyCatch(DetectionType type, const uint8_t* mac, uint32_t hits, 
 }
 
 #if defined(TWATCH_S3)
-enum class Buzz : uint8_t { ALERT, WATCH, SAMPLE, MESSAGE };
+enum class Buzz : uint8_t { ALERT, WATCH, SAMPLE, MESSAGE, TICK };
 static void twatchBuzz(Buzz kind);
 #endif
 // SNOOZE on the alert card: each tap steps through these, and the pick
@@ -6446,6 +6448,13 @@ static void twatchHapticBegin() {
 
 static void twatchBuzz(Buzz kind) {
     if (!s_drvOk) return;
+    if (kind == Buzz::TICK) {                // HUNT closing in: one click, several times a second at the end
+        drvWrite(0x01, 0x00);
+        s_drvAwakeAt = millis();
+        drvWrite(0x04, 1); drvWrite(0x05, 0);
+        drvWrite(0x0C, 0x01);
+        return;
+    }
     if (kind != Buzz::SAMPLE && !Settings::buzz()) { Serial.println("[buzz] alert, but BUZZ is off"); return; }
     // A room of Ring cameras alerts every few seconds. One buzz in ten
     // seconds for those; a device you asked to WATCH always gets through.
@@ -6859,7 +6868,8 @@ static void twatchRadioTick(uint32_t now) {
     // Only a device you asked to WATCH holds the radios awake. Every alert
     // did, and a room with a Ring camera and a Flipper in it alerts every
     // few seconds, so WiFi never got a rest at home.
-    const bool alerting = (state == AppState::WATCH_ALERT);
+    // And a HUNT somebody is walking with.
+    const bool alerting = (state == AppState::WATCH_ALERT) || (state == AppState::HUNT && uiHuntHolds(now, engine));
     const bool wantOn = duty == 0 || (!g_consoleRadioTest && (usb || !s_panelAsleep)) || alerting ||
                         state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF;
     uint32_t onMs = 5000, offMs = 25000;
@@ -10070,6 +10080,36 @@ static void terminalRestWait(uint32_t ms) {
 }
 
 
+// A list that is dragged to scroll and acts on a tap: true once, when a touch
+// that never moved lets go, with where it was in s_listTapX/Y. One screen is
+// up at a time, so one set of state does for them all.
+static int s_listTapX = 0, s_listTapY = 0;
+static bool listTap(bool valid, bool down, bool up, int x, int y, void (*scroll)(int)) {
+    static bool active = false, moved = false;
+    static int  lastY = 0;
+    if (down) { active = true; moved = false; s_listTapX = x; s_listTapY = lastY = y; }
+    if (valid && active && abs(y - lastY) > 10) { moved = true; scroll(y > lastY ? -1 : 1); lastY = y; }
+    if (!up || !active) return false;
+    active = false;
+    return !moved;
+}
+
+// HUNT's tick: a click from the speaker, or on the watch from the motor, that
+// quickens as the signal climbs. Off on every other screen.
+static void huntTickRun(uint32_t now) {
+    uint16_t every = 0, hz = 0;
+    const bool on = state == AppState::HUNT && Settings::huntTick() && uiHuntTickRate(now, engine, every, hz);
+#if defined(TWATCH_S3)
+    static uint32_t last = 0;
+    if (every < 250) every = 250;               // the motor needs the time to stop between two
+    if (on && now - last >= every) { last = now; twatchBuzz(Buzz::TICK); uiHuntBeat(now); }
+#else
+    Sound::ticking(on ? every : 0, hz);
+    static uint8_t heard = 0;
+    if (Sound::tickCount() != heard) { heard = Sound::tickCount(); if (on) uiHuntBeat(now); }
+#endif
+}
+
 void loop() {
 #if !defined(SQW_STEPPING_STONE)
     if (state != AppState::SIGNAL) uiSignalRelease();   // its ~9 KB back for the rest (the SD card)
@@ -10404,7 +10444,9 @@ void loop() {
             touchJustUp = prevTouchValid;
         }
     }
+    engine.setHuntFocus(state == AppState::HUNT);
     engine.loop();
+    huntTickRun(now);
 #if SQW_WIGLE_UPLOAD
     {
         // AUTO UPLOAD goes by itself only on the main screen, a minute after
@@ -12260,7 +12302,7 @@ void loop() {
                     if (c >= 0) {
                         const SnoozeStep& st = SNOOZE_STEP[c];
                         char sub[28];
-                        if (IgnoreList::snooze(s_alertMac, st.dur))
+                        if (IgnoreList::snooze(s_alertMac, st.dur, lastAlertType))
                             snprintf(sub, sizeof sub, "This one, %s", st.toast);
                         else
                             snprintf(sub, sizeof sub, "Snooze list full");
@@ -13542,9 +13584,9 @@ void loop() {
             // The UNDO strip, while it is up, has the bottom of the screen.
             if (touchJustDown && Theme::undoUp(now) &&
                 Theme::undoTap(tp.x, tp.y, tft.width(), tft.height(), now)) { lastTouch = now; break; }
-            if (touchJustDown) {
+            if (listTap(tp.valid, touchJustDown, touchJustUp, tp.x, tp.y, uiWifiNetsScroll)) {
                 int row = -1;
-                switch (uiWifiNetsHit(*canvas, tp.x, tp.y, &row)) {
+                switch (uiWifiNetsHit(*canvas, s_listTapX, s_listTapY, &row)) {
                     case WifiNetsHit::ROW: uiWifiNetsSelect(row); break;
                     case WifiNetsHit::USE: {
                         const int s = uiWifiNetsSelected();
@@ -13575,6 +13617,7 @@ void loop() {
                         else
                             enterWifiAdd();
                         break;
+                    case WifiNetsHit::MORE: uiWifiNetsMore(); break;
                     case WifiNetsHit::BACK: enterSettings(); break;
                     default: break;
                 }
@@ -13623,9 +13666,9 @@ void loop() {
         }
         case AppState::WIFI_ADD: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiWifiAddTick(t, now, engine); });
-            if (touchJustDown) {
+            if (listTap(tp.valid, touchJustDown, touchJustUp, tp.x, tp.y, uiWifiAddScroll)) {
                 int row = -1;
-                switch (uiWifiAddHit(*canvas, tp.x, tp.y, engine, &row)) {
+                switch (uiWifiAddHit(*canvas, s_listTapX, s_listTapY, engine, &row)) {
                     case WifiAddHit::ROW: {
                         char ssid[33];
                         snprintf(ssid, sizeof ssid, "%s", engine.rawWifiSsid((uint8_t)row));
@@ -13645,6 +13688,7 @@ void loop() {
                         }
                         break;
                     }
+                    case WifiAddHit::MORE:   uiWifiAddMore(); break;
                     case WifiAddHit::RESCAN: engine.stopRawScan(); engine.startRawWifiScan(); break;
                     case WifiAddHit::BACK:   engine.stopRawScan(); enterWifiNets(); break;
                     default: break;
@@ -13832,6 +13876,12 @@ void loop() {
                     if (hit != 0xFF) {
                         lastTouch = now;
                         const uint8_t* mac = IgnoreList::macAt(hit);
+                        uint8_t sm[6]; uint32_t left; bool always;
+                        if (!mac && IgnoreList::snoozeInfo((uint8_t)(hit - IgnoreList::count()), sm, left, always)) {
+                            IgnoreList::unsnooze(sm);
+                            uiIgnoreListScroll(0);
+                            Theme::showToast("AWAKE AGAIN", "It can alert you now", Theme::CYAN);
+                        }
                         if (mac) {
                             // Copy first: remove() backfills the hole with
                             // the last entry, so the pointer it was read
@@ -14686,7 +14736,7 @@ void loop() {
                 uiDiagnosticsHitBack(tp.x, tp.y, tft.width(), tft.height())) {
                 lastTouch = now;
                 enterSettings();
-            } else if (touchJustDown && Theme::compact()) {
+            } else if (touchJustDown) {
                 lastTouch = now;
                 uiDiagnosticsNextPage();
             }
@@ -14694,29 +14744,46 @@ void loop() {
         }
         case AppState::HUNT: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiHuntTick(t, now, engine, advance); });
-            // On the touch going down only: the ID question swaps STOP and
-            // BACK for YES and NO, and a finger already resting there must
-            // not answer a question that appeared under it.
-            if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && engine.huntSwapOffered()) {
-                // "It changed its ID?": the bar's buttons are the answer while
-                // it asks. NO sits where BACK is, so BACK keys say no.
-                if (uiHuntHitStop(tp.x, tp.y, tft.width(), tft.height())) {
-                    lastTouch = now;
-                    engine.huntSwapAccept(now);
-                    Theme::showToast("FOLLOWING ITS NEW ID", nullptr, Theme::GREEN);
-                } else if (uiHuntHitBack(tp.x, tp.y, tft.width(), tft.height())) {
-                    lastTouch = now;
-                    engine.huntSwapDecline();
-                }
-            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
-                if (uiHuntHitStop(tp.x, tp.y, tft.width(), tft.height())) {
-                    lastTouch = now;
-                    engine.clearHunt();
-                    Theme::showToast("HUNT STOPPED", nullptr, Theme::CYAN);
-                    if (s_huntFromSquad) enterSquad(); else enterClear();
-                } else if (uiHuntHitBack(tp.x, tp.y, tft.width(), tft.height())) {
-                    lastTouch = now;
-                    if (s_huntFromSquad) enterSquad(); else enterClear();
+            // A card would take the gauge away mid-step. A catch worth one
+            // says so in a line instead; the LOG has the rest.
+            if (const Detection* f = freshCatch(now)) {
+                if (!engine.isHunted(f->mac, f->channel == 0) && f->conf >= Settings::minConfidence() &&
+                    !IgnoreList::silenced(f->mac) && alertMayInterrupt(*f))
+                    Theme::showToast(detectionTypeName(f->type), "New. It is in the LOG", Theme::colorFor(f->type), 2500);
+            }
+            // On the touch going down only: the ID question and the ending put
+            // other words on these buttons, and a finger already resting there
+            // must not press one that appeared under it.
+            if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
+                const HuntAct act = uiHuntHit(tp.x, tp.y, tft.width(), tft.height());
+                if (act != HuntAct::NONE) lastTouch = now;
+                switch (act) {
+                    case HuntAct::YES:
+                        engine.huntSwapAccept(now);
+                        Theme::showToast("FOLLOWING ITS NEW ID", nullptr, Theme::GREEN);
+                        break;
+                    case HuntAct::NO:    engine.huntSwapDecline(); break;
+                    case HuntAct::TICK:  Settings::toggleHuntTick(); break;
+                    case HuntAct::TURN:  engine.huntTurn(now); break;
+                    case HuntAct::AGAIN: engine.huntAgain(now); uiHuntCardDone(); break;
+                    case HuntAct::RING:
+#if SQW_RING
+                        if (TagRing::busy())                               Theme::showToast("RINGING...", "Still asking it", Theme::AMBER);
+                        else if (TagRing::start(engine, engine.huntMac())) Theme::showToast("RINGING...", "Asking it to beep", Theme::AMBER);
+                        else                                               Theme::showToast("CAN'T RING", "Bluetooth is busy", Theme::RED);
+#endif
+                        break;
+                    case HuntAct::BACK:
+                        if (engine.huntMeter().turning()) { engine.huntTurn(now); break; }
+                        if (s_huntFromSquad) enterSquad(); else enterClear();
+                        break;
+                    case HuntAct::STOP:
+                    case HuntAct::DONE:
+                        engine.clearHunt();
+                        Theme::showToast(act == HuntAct::DONE ? "HUNT DONE" : "HUNT STOPPED", nullptr, Theme::CYAN);
+                        if (s_huntFromSquad) enterSquad(); else enterClear();
+                        break;
+                    default: break;
                 }
             }
             break;
@@ -14925,7 +14992,8 @@ void loop() {
         const uint16_t timeoutSec = Settings::screenTimeoutSec();
         // Desk mode is a clock; a clock that goes dark is not there.
         bool wantDim = timeoutSec && idleMs > (uint32_t)timeoutSec * 1000UL &&
-                       !(Settings::wakeOnAlert() && alerting) && state != AppState::DESK;
+                       !(Settings::wakeOnAlert() && alerting) && state != AppState::DESK &&
+                       !(state == AppState::HUNT && uiHuntHolds(now, engine));   // nobody touches it while walking with it
 #if defined(TWATCH_S3)
         // On the cable the watch stays lit; on battery the timeout always runs
         // (see Settings::screenTimeoutSec), unless it is set to NEVER.

@@ -16,6 +16,7 @@
 // The trade this makes: the emulator will faithfully show you a LOG
 // screen full of detections, but it is NOT exercising the real matching
 // logic that decides what counts as a detection in the first place.
+#include <math.h>
 #include "detection.h"
 #include "trail.h"
 #include <cstring>
@@ -54,11 +55,36 @@ namespace MeshProbe {
 bool DetectionEngine::init() { return true; }
 // The LOG DUMP console command: no SD log here, so nothing to print.
 void logDump() {}
+// A hunt with nothing to hear would only ever say it is listening. Somebody
+// walks up to the target, past it and away again, and now and then round a
+// corner where it cannot be heard at all.
+// The still renderer switches the walk off and gives a level and how fast it
+// is changing (dB a second) instead; no level, nothing heard.
+bool  g_simHuntFeed = true;
+float g_simHuntAt = 0, g_simHuntRate = 0;
+void DetectionEngine::simHunt() {
+    if (_huntKind == WatchKind::NONE) return;
+    const uint32_t now = millis();
+    static uint32_t last = 0;
+    if (g_simHuntFeed && now - last >= 300) {
+        last = now;
+        const float t = (now % 70000) / 1000.0f;
+        const float d = t < 34 ? 34 - t : t - 34;                  // seconds from the target
+        if (t < 58) _hunt.push((int8_t)(-41.0f - d * 1.7f + 3.0f * sinf(now / 210.0f) * sinf(now / 77.0f)), now);
+    }
+    if (!g_simHuntFeed && g_simHuntAt < 0 && now - last >= 300) {
+        last = now;
+        _hunt.push((int8_t)(g_simHuntAt + 3.0f * sinf(now / 210.0f) * sinf(now / 77.0f)), now);
+        g_simHuntAt += g_simHuntRate * 0.3f;
+    }
+    _hunt.update(now);
+}
 #if defined(CYD_GPS)
 // The emulator has no radio, so these stand in for what the WiFi and
 // Bluetooth callbacks would report to wardriving: four networks and two
 // tags, once a second of millis().
 void DetectionEngine::loop() {
+    simHunt();
     static uint32_t last = 0;
     const uint32_t now = millis();
     if (last && now - last < 1000) return;
@@ -79,7 +105,7 @@ void DetectionEngine::loop() {
     }
 }
 #else
-void DetectionEngine::loop() { Places::tick(millis()); }
+void DetectionEngine::loop() { simHunt(); Places::tick(millis()); }
 #endif
 // No radio, so nothing to restart and nothing freed.
 ScanFlushStats scanFlushStats() { return ScanFlushStats{ 0, 0, 0 }; }
@@ -244,35 +270,25 @@ void DetectionEngine::huntBle(const uint8_t* mac, const char* name, uint8_t rawK
     _huntKind = WatchKind::BLE;
     if (mac) memcpy(_huntMac, mac, 6);
     snprintf(_huntLabel, sizeof(_huntLabel), "%s", name ? name : "");
-    _huntRssiCount = 0;
+    _hunt.reset(false, millis());
 }
 void DetectionEngine::huntWifi(const uint8_t* bssid, const char* ssid) {
     huntSwapReset(0);
     _huntKind = WatchKind::WIFI;
     if (bssid) memcpy(_huntMac, bssid, 6);
     snprintf(_huntLabel, sizeof(_huntLabel), "%s", ssid ? ssid : "");
-    _huntRssiCount = 0;
+    _hunt.reset(true, millis());
 }
-void DetectionEngine::clearHunt() { huntSwapReset(0); _huntKind = WatchKind::NONE; _huntLabel[0] = 0; _huntRssiCount = 0; }
-int8_t DetectionEngine::huntRssiAt(uint8_t idx) const {
-    if (idx >= _huntRssiCount) return 0;
-    uint8_t slot = (uint8_t)((_huntRssiHead + WATCH_RSSI_CAP - _huntRssiCount + idx) % WATCH_RSSI_CAP);
-    return _huntRssiHist[slot];
-}
+void DetectionEngine::clearHunt() { huntSwapReset(0); _huntKind = WatchKind::NONE; _huntLabel[0] = 0; _hunt.reset(false, millis()); }
 // The emulator has no radio, but a test can hand this samples by hand -- the
 // hunt screen's CAUGHT state is checked that way (main_sim.cpp, "hunt" --pose 1).
 void DetectionEngine::checkHuntBle(const uint8_t* mac, int8_t rssi) {
     if (_huntKind != WatchKind::BLE || memcmp(mac, _huntMac, 6) != 0) return;
     _huntSeenMs = millis(); _huntSeenRssi = rssi;
-    recordHuntRssi(rssi);
+    _hunt.push(rssi, millis());
+    _hunt.update(millis());
 }
-void DetectionEngine::checkHuntWifi(const uint8_t*, int8_t) {}
-void DetectionEngine::recordHuntRssi(int8_t rssi) {
-    _huntRssiHist[_huntRssiHead] = rssi;
-    _huntRssiHead = (uint8_t)((_huntRssiHead + 1) % WATCH_RSSI_CAP);
-    if (_huntRssiCount < WATCH_RSSI_CAP) _huntRssiCount++;
-}
-
+void DetectionEngine::checkHuntWifi(const uint8_t*, int8_t, uint8_t) {}
 // ---- housekeeping the real engine runs from loop() -------------------
 void DetectionEngine::processWiFiQ() {}
 void DetectionEngine::processDeauthQ() {}

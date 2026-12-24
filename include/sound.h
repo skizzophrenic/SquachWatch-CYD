@@ -84,6 +84,11 @@ namespace Sound {
     // The screen is dimmed by the saver: whoever let it dim wanted the board
     // quiet. Nothing plays while this is set.
     void hush(bool on);
+    // HUNT's tick: a click every `everyMs`, at `hz`, until told 0. Call it as
+    // often as you like with the newest numbers. Its own switch decides it
+    // (Settings::huntTick), not SOUND: somebody on that screen asked for it.
+    void ticking(uint16_t everyMs, uint16_t hz);
+    uint8_t tickCount();                 // goes up by one as each click sounds
     // The security wipe: the amplifier off and the queue dropped, now.
     void quiet();
     // Whether the codec answered at begin(); the SYSTEM page reads it.
@@ -101,6 +106,8 @@ namespace Sound {
     inline void sampleEvent(uint8_t) {}
     inline void hush(bool) {}
     inline void quiet() {}
+    inline void ticking(uint16_t, uint16_t) {}
+    inline uint8_t tickCount() { return 0; }
     inline bool present() { return false; }
     inline void ampLow(bool) {}
 #endif

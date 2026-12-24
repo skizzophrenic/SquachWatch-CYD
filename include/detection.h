@@ -9,6 +9,7 @@
 #include "remote_id.h"
 #include "spam_watch.h"
 #include "must_hear.h"
+#include "hunt_meter.h"
 #include <Preferences.h>
 #include <cstring>   // memcmp, for the inline isWatched()/isHunted() below
 
@@ -551,7 +552,8 @@ public:
     // passively WATCHed (or vice versa), so you can leave a watch
     // running in the background and go fox-hunt something else entirely
     // without losing it. Same session-only lifetime, same one-target-
-    // at-a-time replacement rule, just its own mac/label/RSSI history.
+    // at-a-time replacement rule, just its own mac/label and its own meter
+    // (hunt_meter.h), which takes every reading rather than one in two seconds.
     // No alert flag/cooldown of its own -- HUNT MODE is a screen you're
     // actively looking at already, so there's nothing to pop up over.
     // rawKind (RawBleKind): what the raw scan took the device for. A phone's
@@ -568,8 +570,14 @@ public:
     }
     WatchKind huntKind() const { return _huntKind; }
     const char* huntLabel() const { return _huntLabel; }
-    uint8_t huntRssiCount() const { return _huntRssiCount; }
-    int8_t  huntRssiAt(uint8_t idx) const;
+    const HuntMeter& huntMeter() const { return _hunt; }
+    const uint8_t* huntMac() const { return _huntMac; }
+    // HUNT's TURN button: starts the turn, or calls off the one under way.
+    void huntTurn(uint32_t now) { if (_hunt.turning()) _hunt.stopTurn(); else _hunt.startTurn(now); }
+    void huntAgain(uint32_t now) { _hunt.again(now); }
+    // The HUNT screen is up: a WiFi hunt holds its channel (HuntTuner) instead
+    // of sweeping the band. Everything else is heard less often meanwhile.
+    void setHuntFocus(bool on) { _huntFocus = on; }
 
     // Called from the BLE scan callback (every advertisement, any
     // mode) -- public for the same reason postBle()/postRawBle() are:
@@ -813,12 +821,14 @@ private:
     WatchKind _huntKind = WatchKind::NONE;
     uint8_t   _huntMac[6] = {0};
     char      _huntLabel[24] = "";
-    int8_t    _huntRssiHist[WATCH_RSSI_CAP] = {0};
-    uint8_t   _huntRssiHead  = 0;
-    uint8_t   _huntRssiCount = 0;
-    uint32_t  _huntRssiLastMs = 0;
+#if !defined(ESP32)
+    void simHunt();          // sim/detection_sim.cpp: a target to walk towards
+#endif
+    HuntMeter _hunt;
+    HuntTuner _huntTune;
+    bool      _huntFocus = false;
     // The ID-change watch (checkHuntSwap). _huntSeenMs/_huntSeenRssi are the
-    // target's last advert, every one, not the gauge's 2 s samples.
+    // target's last advert.
     uint8_t   _huntBleKind = 0;
     volatile uint32_t _huntSeenMs = 0;
     int8_t    _huntSeenRssi = 0;
@@ -832,8 +842,7 @@ private:
         _huntBleKind = kind; _huntSeenMs = 0; _huntSeenRssi = 0;
         _huntOthersN = 0; _swapReady = false;
     }
-    void checkHuntWifi(const uint8_t* mac, int8_t rssi);
-    void recordHuntRssi(int8_t rssi);
+    void checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel);
 
     // The most recently decoded Remote ID broadcast, and whose it is.
     RemoteId::Info _rid;

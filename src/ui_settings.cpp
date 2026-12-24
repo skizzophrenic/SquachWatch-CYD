@@ -1999,7 +1999,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             // -- the full name collides with its own value on the 240px
             // portrait rotation at this row's size-2 text.
             label = "IGNORED";
-            snprintf(valBuf, valBufN, "%u", (unsigned)IgnoreList::count());
+            snprintf(valBuf, valBufN, "%u", (unsigned)(IgnoreList::count() + IgnoreList::snoozeCount()));
             value = valBuf;
             break;
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2)

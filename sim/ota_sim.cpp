@@ -193,7 +193,16 @@ bool        bootCheck(uint32_t) { return false; }
 void        setBootWants(bool, bool) {}
 bool        savedPassAt(uint8_t i, char* out, size_t cap) { if (i >= savedCount() || !cap) return false; snprintf(out, cap, "hunter2"); return true; }
 void        forget()    { s_saved = false; s_n = 0; }
-uint8_t     savedCount()           { return s_saved ? s_n : 0; }
+uint8_t     savedCount() {
+    // SQUACHSIM_WIFIFULL=1: all six places taken, for the long list.
+    static bool full = false;
+    if (!full && getenv("SQUACHSIM_WIFIFULL")) {
+        full = true;
+        static const char* const MORE[] = { "Library", "Guest 5G", "Shed" };
+        for (const char* m : MORE) if (s_n < SAVED_MAX) { snprintf(s_list[s_n].ssid, sizeof s_list[0].ssid, "%s", m); s_list[s_n++].result = SavedResult::UNTRIED; }
+    }
+    return s_saved ? s_n : 0;
+}
 const char* savedSsidAt(uint8_t i) { return i < savedCount() ? s_list[i].ssid : ""; }
 uint8_t     savedUse()             { return s_use; }
 int8_t      savedIndexOf(const char* ssid) {

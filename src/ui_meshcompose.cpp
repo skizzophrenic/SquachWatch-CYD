@@ -72,7 +72,7 @@ uint8_t     s_tab = 0;
 // FILL grew, so TYPE sat half as wide as the buttons beside it with its label
 // still at size 1 -- the one that gets noticed, because it is between them.
 static inline int AWof(TFT_eSPI& t) { return t.width() >= 400 ?  72 : 44; }
-static inline int TWof(TFT_eSPI& t) { return t.width() >= 400 ? 112 : 56; }
+static inline int TWof(TFT_eSPI& t) { return t.width() >= 400 ? 112 : Theme::large() ? 72 : 56; }
 // BACK, SEND, FILL and the rest. 68x26 was measured against size-1 labels on
 // a 320-wide panel; a 480-wide one draws them at size 2, and "[ CANCEL ]" is
 // 120 px at that size, so the box has to lead the label or drawButton just
@@ -87,8 +87,8 @@ static inline int LBof(TFT_eSPI& t) { return BYof(t) - 10; }   // list bottom
 #else
 static inline int BHof(TFT_eSPI& t) { return t.width() >= 400 ?  36 : 26; }
 static inline int BYof(TFT_eSPI& t) { return t.height() - BHof(t) - 6; }
-static inline int STof(TFT_eSPI& t) { return BYof(t) - 12; }
-static inline int LBof(TFT_eSPI& t) { return BYof(t) - 16; }
+static inline int STof(TFT_eSPI& t) { return BYof(t) - (Theme::large() ? 20 : 12); }
+static inline int LBof(TFT_eSPI& t) { return BYof(t) - (Theme::large() ? 24 : 16); }
 #endif
 // Too wide for its box: the 6 px font at a 5 px pitch, letters touching.
 static void printFit(TFT_eSPI& t, const char* s, int maxW) {
@@ -729,10 +729,8 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
         int right = w - 4;
         // TYPE between BACK and the arrows, where the page count used to sit;
         // the count moved up beside "?".
-#if defined(SQW_SMALL)
-        // 240 wide: between BACK and FILL, or it sits on FILL.
+        // Between BACK and FILL, or it sits on FILL.
         if (s_fill.w) right = s_fill.x;
-#endif
         const int mid = (s_back.x + s_back.w + right) / 2;
         s_type = { (int16_t)(mid - TWof(t) / 2), (int16_t)BYof(t), (int16_t)TWof(t), (int16_t)BHof(t) };
 #if defined(STICKS3)

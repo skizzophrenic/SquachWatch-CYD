@@ -241,6 +241,7 @@ static uint8_t  s_radioDutyIx  = RADIO_DUTY_DEFAULT;
 static bool     s_buzzer       = false;
 // The speaker (sound.h): off until somebody finds the row, MED when they do.
 static uint8_t  s_soundMode    = 0;    // 0 OFF, 1 ALERTS, 2 ALL
+static uint8_t  s_huntTick     = 2;    // HUNT's tick: 0 off, 1 on, 2 never touched
 #if defined(WIO_TRACKER_L2_PRO)
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
 #else
@@ -471,6 +472,25 @@ void toggleWakeOnAlert() {
 bool buzzerOn()     { return s_buzzer; }
 void toggleBuzzer() { s_buzzer = !s_buzzer; s_prefs.putBool("buzzer", s_buzzer); }
 uint8_t soundMode() { return s_soundMode; }
+// Until it has been switched once it goes along with the board: on where the
+// board is allowed to make a noise at all.
+bool huntTick() {
+    if (s_huntTick < 2) return s_huntTick != 0;
+#if defined(TWATCH_S3)
+    return s_buzzMode != 0;
+#else
+    return s_soundMode != 0;
+#endif
+}
+static uint16_t s_huntBest = 0;
+uint16_t huntBest() { return s_huntBest; }
+bool huntBest(uint16_t secs) {
+    if (!secs || (s_huntBest && secs >= s_huntBest)) return false;
+    s_huntBest = secs;
+    s_prefs.putUShort("huntBest", secs);
+    return true;
+}
+void toggleHuntTick() { s_huntTick = huntTick() ? 0 : 1; s_prefs.putUChar("huntTick", s_huntTick); }
 const char* soundModeName() {
     static const char* const N[] = { "OFF", "ALERTS", "ALL" };
     return N[s_soundMode < 3 ? s_soundMode : 0];
@@ -837,6 +857,8 @@ void load() {
     // the opposite default, so the CrowPanel's buzzer keeps its own key.
     s_buzzer       = s_prefs.getBool("buzzer", false);
     s_soundMode    = s_prefs.getUChar("sndMode", 0);
+    s_huntTick     = s_prefs.getUChar("huntTick", 2);
+    s_huntBest     = s_prefs.getUShort("huntBest", 0);
     if (s_soundMode > 2) s_soundMode = 0;
     s_soundVol     = s_prefs.getUChar("sndLvl", DEFAULT_SOUND_VOLUME);
     if (s_soundVol > 100) s_soundVol = DEFAULT_SOUND_VOLUME;

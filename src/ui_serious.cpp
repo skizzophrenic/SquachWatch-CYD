@@ -250,22 +250,24 @@ void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box*
 }
 
 void hunt(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const Hunt& h, int top, int bottom) {
-    (void)now; const int W = t.width(), z = zOf(t), m = 4; pan(t, 0, 0, W, t.height(), INK); char b[80];
+    const int W = t.width(), z = zOf(t), m = 4; pan(t, 0, 0, W, t.height(), INK); char b[80];
     { const int k = z > 2 ? 2 : fitZ(h.label, W - 80, z); bold(t, h.label, (W - tw(h.label, k)) / 2, (top - 7 * k) / 2 - 1, k, MID); }
-    const int n = eng.huntRssiCount(), v = n ? eng.huntRssiAt(n - 1) : -100; const bool small = t.height() < 200;
+    const HuntMeter& hm = eng.huntMeter(); const HuntMeter::State st = hm.state(now); const int n = st == HuntMeter::State::WAITING ? 0 : hm.histCount(), v = st == HuntMeter::State::WAITING ? -100 : hm.level(); const bool small = t.height() < 200, live = st == HuntMeter::State::LIVE;
+    int back = 0; for (int i = n > 6 ? n - 6 : 0; i < n && !back; i++) back = hm.histAt(i);   // about five seconds ago; 0 is a second nobody heard it
     if (h.swap) { pan(t, m, top, W - 2 * m, bottom - top, KEY); snprintf(b, sizeof b, "IT WENT QUIET. ONE LIKE IT JUST SHOWED UP AT %d dBm. FOLLOW THAT ONE?", h.swapRssi); { const int k = small || W < 200 ? 1 : 2 * z; wrap(t, b, m + 10, top + 12, k, TXT, W - 28, 10 * k, 9); } }
     else {
-        const bool up = t.height() > W; const int dl = n > 1 ? v - eng.huntRssiAt(n > 6 ? n - 6 : 0) : 0;
-        const char* tr = n < 2 ? "WAITING" : h.caught ? "IN REACH" : dl > 3 ? "CLOSER" : dl < -3 ? "FARTHER" : "STEADY"; const uint16_t tc = h.caught ? RED : dl > 3 ? AMB : TXT;
+        const bool up = t.height() > W; const int dl = live && back ? v - back : 0; const HuntMeter::Trend way = live ? hm.trend() : HuntMeter::Trend::NONE;
+        const char* tr = st == HuntMeter::State::WAITING ? "WAITING" : !live ? "NO SIGNAL" : h.caught ? "IN REACH" : way == HuntMeter::Trend::WARMER ? "CLOSER" : way == HuntMeter::Trend::COLDER ? "FARTHER" : "STEADY"; const uint16_t tc = !live ? DIM : h.caught ? RED : way == HuntMeter::Trend::WARMER ? AMB : TXT;
         // Upright: the number, then the word under it. Sideways: side by side.
-        const int sh = small ? 28 : up ? (W - 24) * 46 / 100 : (bottom - top) * 48 / 100 - 16 - 11 * z, tz = up ? fitZ("FARTHER", W - 24, 4 * z) : fitZ("FARTHER", W - 34 - segW(sh), 4 * z);
+        const int sh = small ? 28 : up ? (W - 24) * 46 / 100 : (bottom - top) * 48 / 100 - 16 - 11 * z, tz = up ? fitZ("NO SIGNAL", W - 24, 4 * z) : fitZ("NO SIGNAL", W - 34 - segW(sh), 4 * z);
         const int hA = up ? sh + 7 * tz + 11 * z + 28 : sh + 16 + 11 * z - (small ? 3 : 0); pan(t, m, top, W - 2 * m, hA);
-        segs(t, n ? v : -100, m + 8, top + 8, sh, n ? heat(v) : DIM);
+        segs(t, v, m + 8, top + 8, sh, live ? heat(v) : DIM);
         if (up) bold(t, tr, m + 8, top + 16 + sh, tz, tc);
         else { const int tx0 = m + 22 + segW(sh); bold(t, tr, tx0, small ? top + 11 : top + 8, tz, tc); if (!small) { snprintf(b, sizeof b, "%+d dB", dl); tx(t, b, tx0, top + 8 + sh - 7 * z, z, MID); } }
         meter(t, m + 8, top + hA - 11 * z, W - 2 * m - 16, 7 * z, v, 8 * z);
         const int y = top + hA + 3, hB = bottom - y; pan(t, m, y, W - 2 * m, hB); if (hB > 30) tx(t, "SIGNAL OVER TIME", m + 8, y + 5, z, DIM);
-        for (int i = 0; i < n; i++) { const int r = eng.huntRssiAt(i), bh = (r + 100) * (hB - (hB > 40 ? 20 : 6)) / 70, x0 = m + 8 + i * (W - 2 * m - 16) / n, x1 = m + 8 + (i + 1) * (W - 2 * m - 16) / n; if (bh > 0) t.fillRect(x0, y + hB - 4 - bh, x1 - x0 - 1, bh, heat(r)); }
+        const int N = HuntMeter::HIST, bw = W - 2 * m - 16;   // the last minute, a bar a second, now at the right
+        for (int i = 0; i < n; i++) { const int r = hm.histAt(i), bh = r ? (r + 100) * (hB - (hB > 40 ? 20 : 6)) / 70 : 0, s = N - n + i, x0 = m + 8 + s * bw / N, x1 = m + 8 + (s + 1) * bw / N; if (bh > 0) t.fillRect(x0, y + hB - 4 - bh, x1 - x0 > 2 ? x1 - x0 - 1 : 1, bh, heat(r)); }
     }
     button(t, h.back.x, h.back.y, h.back.w, h.back.h, h.swap ? "NO" : "BACK", false); button(t, h.stop.x, h.stop.y, h.stop.w, h.stop.h, h.swap ? "YES" : "STOP", false);
 }

@@ -1869,6 +1869,7 @@ void DetectionEngine::resumeAgeing() {
 }
 
 void DetectionEngine::loop() {
+    if (_huntKind != WatchKind::NONE) _hunt.update(millis());
     // Resting radios still take the BLE side of the loop when BLE is up;
     // only the WiFi steps below are skipped, since WiFi is stopped.
     if (g_rawMode != RawScanMode::NONE && g_rawMode != RawScanMode::REST) {
@@ -1964,6 +1965,22 @@ void DetectionEngine::hopChannel() {
     // beacon interval (about 100 ms).
     const uint32_t now = millis();
     if (now - _lastHopMs < _dwellMs) return;
+    if (_huntFocus && _huntKind == WatchKind::WIFI) {
+        uint8_t ch; uint16_t ms;
+        if (_huntTune.next(now, ch, ms)) {
+#if SQW_WIFI_5G
+            s5Len = 0; s5Pos = 0;              // a 5 GHz slice cut short is not gone back to
+#endif
+            if (ch <= 13) { _wifiChannel = ch; s_chanFrames[ch] = 0; }
+            _lastHopMs = now;
+            _dwellMs   = ms;
+#if SQW_WIFI_5G
+            if (ch > 13) { esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); return; }
+#endif
+            setSniffChannel(ch);
+            return;
+        }
+    }
 #if SQW_WIFI_5G
     if (hop5(now)) return;
 #endif
@@ -2846,62 +2863,58 @@ void DetectionEngine::huntBle(const uint8_t* mac, const char* name, uint8_t rawK
     _huntKind = WatchKind::NONE;
     std::atomic_signal_fence(std::memory_order_seq_cst);
     huntSwapReset(rawKind);
+    _hunt.reset(false, millis());
     memcpy(_huntMac, mac, 6);
     std::atomic_signal_fence(std::memory_order_seq_cst);
     _swapReady = false;    // an offer about the old target, raised mid-switch
     _huntKind = WatchKind::BLE;
     strncpy(_huntLabel, (name && name[0]) ? name : "Unnamed device", sizeof(_huntLabel) - 1);
     _huntLabel[sizeof(_huntLabel) - 1] = 0;
-    _huntRssiHead = _huntRssiCount = 0;
-    _huntRssiLastMs = 0;
 }
 
 void DetectionEngine::huntWifi(const uint8_t* bssid, const char* ssid) {
     _huntKind = WatchKind::NONE;
     std::atomic_signal_fence(std::memory_order_seq_cst);
     huntSwapReset(0);
+    _hunt.reset(true, millis());
+    // The log usually knows its channel already: start there.
+    uint8_t ch = 0;
+    {
+        LogLock lock;
+        for (uint8_t i = 0; i < _logCount && !ch; i++) {
+            const Detection* d = logAt(i);
+            if (d && memcmp(d->mac, bssid, 6) == 0) ch = d->channel;
+        }
+    }
+    _huntTune.reset(ch, millis());
     memcpy(_huntMac, bssid, 6);
     std::atomic_signal_fence(std::memory_order_seq_cst);
     _huntKind = WatchKind::WIFI;
     strncpy(_huntLabel, (ssid && ssid[0]) ? ssid : "(hidden)", sizeof(_huntLabel) - 1);
     _huntLabel[sizeof(_huntLabel) - 1] = 0;
-    _huntRssiHead = _huntRssiCount = 0;
-    _huntRssiLastMs = 0;
 }
 
 void DetectionEngine::clearHunt() {
     huntSwapReset(0);
     _huntKind = WatchKind::NONE;
-    _huntRssiHead = _huntRssiCount = 0;
+    _hunt.reset(false, millis());
 }
 
 void DetectionEngine::checkHuntBle(const uint8_t* mac, int8_t rssi) {
     if (_huntKind != WatchKind::BLE) return;
     if (memcmp(mac, _huntMac, 6) != 0) return;
-    _huntSeenMs = millis(); _huntSeenRssi = rssi;   // every advert, for the ID-change watch
-    recordHuntRssi(rssi);
+    const uint32_t now = millis();
+    _huntSeenMs = now; _huntSeenRssi = rssi;   // for the ID-change watch
+    _hunt.push(rssi, now);
 }
 
-void DetectionEngine::checkHuntWifi(const uint8_t* mac, int8_t rssi) {
+void DetectionEngine::checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel) {
     if (_huntKind != WatchKind::WIFI) return;
     if (memcmp(mac, _huntMac, 6) != 0) return;
-    recordHuntRssi(rssi);
-}
-
-void DetectionEngine::recordHuntRssi(int8_t rssi) {
-    uint32_t now = millis();
-    if (now - _huntRssiLastMs < WATCH_RSSI_SAMPLE_MS && _huntRssiCount > 0) return;
-    _huntRssiLastMs = now;
-    _huntRssiHist[_huntRssiHead] = rssi;
-    _huntRssiHead = (_huntRssiHead + 1) % WATCH_RSSI_CAP;
-    if (_huntRssiCount < WATCH_RSSI_CAP) _huntRssiCount++;
-}
-
-int8_t DetectionEngine::huntRssiAt(uint8_t idx) const {
-    if (idx >= _huntRssiCount) return 0;
-    uint8_t start = (_huntRssiCount < WATCH_RSSI_CAP) ? 0 : _huntRssiHead;
-    uint8_t slot = (start + idx) % WATCH_RSSI_CAP;
-    return _huntRssiHist[slot];
+    const uint32_t now = millis();
+    // A strong access point is heard on the channels next door too, weaker
+    // than it is. Those readings would drag the gauge down.
+    if (_huntTune.heard(channel, rssi, now)) _hunt.push(rssi, now);
 }
 
 // Same vendor, ignoring the locally-administered bit. Multi-SSID and
@@ -2981,7 +2994,7 @@ void DetectionEngine::processWiFiQ() {
         // MAC shows up here as addr2 (probe/data) or addr3/BSSID
         // (beacon), same offsets postWiFi() was already called with.
         checkWatchWifi(e.mac, e.rssi);
-        checkHuntWifi(e.mac, e.rssi);
+        checkHuntWifi(e.mac, e.rssi, e.channel);
         // Every beacon tells the places tracker what networks are about (its
         // SSID names the network; a pwnagotchi's or a drone's is not one).
         if (e.ssid[0] && !e.pwnagotchi && !e.drone) Places::noteBssid(e.mac, e.rssi, e.ssid, millis());

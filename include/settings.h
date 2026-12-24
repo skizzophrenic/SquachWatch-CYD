@@ -418,6 +418,10 @@ namespace Settings {
     // heads-up, a low battery) or 2 ALL (those plus messages, visitors, throws,
     // the pets and the cable). Only the boards with a speaker show the rows.
     uint8_t     soundMode();
+    bool        huntTick();         // HUNT ticks (or buzzes) faster as you close in
+    void        toggleHuntTick();
+    uint16_t    huntBest();                       // the quickest catch, in seconds; 0 = none yet
+    bool        huntBest(uint16_t secs);          // a new one; true (and kept) if it beats that
     const char* soundModeName();
     void        cycleSoundMode();
     uint8_t     soundVolume();                    // 0..100

@@ -45,8 +45,9 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     int w = t.width();
 
     char title[32];
-    snprintf(title, sizeof(title), ">> %s'S DIARY <<", Squachy::nickname());
+    snprintf(title, sizeof(title), "%s'S DIARY", Squachy::nickname());
     Theme::drawTitleBar(t, title);
+    Theme::drawBandHeading(t, title);
 
     const int top  = 16;
     // 22 rather than 24: nine rows plus the hint is 226px, which fits a

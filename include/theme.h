@@ -182,6 +182,9 @@ namespace Theme {
     bool large();
     int  listRowPad();          // added to the font height for a list row
     void drawListHeading(TFT_eSPI& t, const char* text, uint16_t color);
+    // A screen's name in the row between the corner icons, for the screens
+    // whose rows start right under them.
+    void drawBandHeading(TFT_eSPI& t, const char* text);
 
     // The face for running text: paragraphs, captions, status lines. On the
     // large panels the 6x8 system font at size 1 reads at half its size on

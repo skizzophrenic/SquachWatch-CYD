@@ -410,6 +410,14 @@ void drawListHeading(TFT_eSPI& t, const char* text, uint16_t color) {
     t.setTextSize(1);
 }
 
+void drawBandHeading(TFT_eSPI& t, const char* text) {
+    t.setTextFont(1);
+    t.setTextSize(1);
+    t.setTextColor(VAPOR_PINK);
+    t.setCursor((t.width() - t.textWidth(text)) / 2, 4);
+    t.print(text);
+}
+
 void bodyFontOn(TFT_eSPI& t) {
     t.setTextFont(large() && fontDelta(Settings::FontKind::TEXT) >= 0 ? 2 : 1);
     t.setTextSize(1);

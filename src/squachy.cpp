@@ -2193,7 +2193,7 @@ bool reacting() {
 // (or past) both screen edges, which is what happened before this.
 // Three lines room, two used on the small panels as ever: at double size on
 // the 3.5" in portrait a line of his takes three, and the third was cut.
-static const uint8_t BUBBLE_MAX_LINES = 3;
+static const uint8_t BUBBLE_MAX_LINES = 3, SPAN_MAX_LINES = 4;
 
 // A bubble used to exist on one frame and not on the frame before it,
 // which is the most conspicuously un-animated thing on the CLEAR
@@ -2335,6 +2335,10 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
 // the bubble spans the screen and would sit across the message. He keeps
 // moving; only the words wait.
 static bool s_bubbleHeld = false;
+static int s_walkRoom = -1;          // see setWalkRoom()
+void setWalkRoom(int px) { s_walkRoom = px; }
+static int s_spanX = 0, s_spanY = 0, s_spanW = 0, s_spanH = 0;     // see setBubbleSpan()
+void setBubbleSpan(int x, int y, int w, int h) { s_spanX = x; s_spanY = y; s_spanW = w; s_spanH = h; }
 // The 2.8"'s bubble size on a big panel too, for a screen that would rather
 // give the room to him (the boot splash). See setBubbleSmall().
 static bool s_bubbleSmall = false;
@@ -2374,6 +2378,11 @@ static void drawBubble(TFT_eSPI& t, int cx, int topY, const char* text,
                        uint32_t now, bool mayRise = false, int tailX = NO_TAIL) {
     if (s_bubbleHeld) return;
     speechFace(t, text);
+    if (s_spanW) {      // more than two rows would sit on his head: smaller print for those
+        char lines[SPAN_MAX_LINES][48];
+        const uint8_t n = Theme::wrapText(t, text, s_spanW - 12, lines, SPAN_MAX_LINES);
+        if (s_spanH ? 6 + n * (Theme::speechTextH() * Theme::speechScale() + 1) > s_spanH : n > 2) Theme::speechFontSmaller(t);
+    }
     drawBubbleIn(t, cx, topY, text, now, mayRise, tailX);
     Theme::bubbleFontOff(t);
     t.setTextSize(1);
@@ -2396,6 +2405,7 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     // full width, it stayed under them, and at double size that put it
     // across the top of his head.
     if (k > 1 && maxW > screenW - 2 * CORNER_W - 2) maxW = screenW - 2 * CORNER_W - 2;
+    if (s_spanW) maxW = s_spanW - 2;
     int tw = t.textWidth(text);
 
     if (tw <= maxW - 10) {
@@ -2405,7 +2415,8 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
         int bx = cx - bw / 2;
         if (bx + bw > screenW - 2) bx = screenW - 2 - bw;
         if (bx < 2) bx = 2;
-        const int by = mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY;
+        if (s_spanW) { if (bx + bw > s_spanX + s_spanW) bx = s_spanX + s_spanW - bw; if (bx < s_spanX) bx = s_spanX; }
+        const int by = s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY;
         if (bubblePop(t, bx, by, bw, bh, now)) return;
         t.fillRoundRect(bx, by, bw, bh, 3, Theme::BG);
         t.drawRoundRect(bx, by, bw, bh, 3, Theme::VAPOR_PINK);
@@ -2430,13 +2441,14 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     int bx = cx - bw / 2;
     if (bx < 2) bx = 2;
     if (bx + bw > screenW - 2) bx = screenW - 2 - bw;
-    if (k > 1) {   // between the corner icons wherever he stands, so it still rises
+    if (s_spanW) bx = s_spanX + (s_spanW - bw) / 2;
+    else if (k > 1) {   // between the corner icons wherever he stands, so it still rises
         if (bx < CORNER_W + 1) bx = CORNER_W + 1;
         if (bx + bw > screenW - CORNER_W - 1) bx = screenW - CORNER_W - 1 - bw;
     }
 
-    char lines[BUBBLE_MAX_LINES][48];
-    uint8_t n = Theme::wrapText(t, text, bw - 10, lines, k > 1 ? BUBBLE_MAX_LINES : 2);
+    char lines[SPAN_MAX_LINES][48];
+    uint8_t n = Theme::wrapText(t, text, bw - 10, lines, s_spanW ? SPAN_MAX_LINES : k > 1 ? BUBBLE_MAX_LINES : 2);
 
     const int lineH = Theme::speechTextH() * k + 1;
     int bh = 3 + (int)n * lineH + 3;
@@ -2445,7 +2457,7 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     // always too wide to clear the corners, so this always returns topY.
     // Written as the same call rather than a hardcoded topY so that if the
     // wrap width ever narrows, this starts rising on its own.
-    const int by = mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY;
+    const int by = s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY;
     if (bubblePop(t, bx, by, bw, bh, now)) return;
     t.fillRoundRect(bx, by, bw, bh, 3, Theme::BG);
     t.drawRoundRect(bx, by, bw, bh, 3, Theme::VAPOR_PINK);
@@ -3430,7 +3442,7 @@ static const char* const SCAN_FOUND_LINES[] = {
 // one place someone learns there's no compass, just a strength meter
 // you sweep by hand.
 static const char* const HUNT_STARTED_LINE =
-    "No compass. Turn your body -- weaker means it's behind you.";
+    "No compass! Weaker = behind you.";    // one row on the 2.8": two sat on the gauge
 static const char* const HUNT_FIRST_SIGNAL_LINES[] = {
     "Oh, there it is!",
     "Got a read. Start walking.",
@@ -3455,6 +3467,11 @@ static const char* const HUNT_HOT_LINES[] = {
     "You're basically standing on it.",
     "This close and still hunting? Bold.",
     "Look down. It might BE down.",
+};
+static const char* const HUNT_LOST_LINES[] = {
+    "It ghosted us. Rude.",
+    "Gone. Back to the loud spot.",
+    "I looked away for one second.",
 };
 static const char* const HUNT_STALLED_LINES[] = {
     "Still at it? Respect. Or stubbornness.",
@@ -4287,6 +4304,12 @@ void huntReaction(HuntMoment moment) {
                 s_cfvy[i]  = 1.0f + (float)random(0, 20) / 10.0f;
                 s_cfcol[i] = (uint8_t)random(0, 6);
             }
+            break;
+        case HuntMoment::LOST:
+            s_reactType = DetectionType::AIRTAG;      // looking about, as COLDER does
+            mood = Mood::SHOCKED;
+            moodUntil = now + tempo(900);
+            say(pick(HUNT_LOST_LINES, 3), 3500);
             break;
         case HuntMoment::STALLED:
             mood = Mood::SLEEPY;
@@ -8383,7 +8406,8 @@ static void drawPartyFx(TFT_eSPI& t, uint32_t now, int topY, int availHeight, bo
     using namespace Theme;
     int w = t.width();
     static const uint16_t stops[6] = { RED, AMBER, GREEN, CYAN, VAPOR_PURPLE, PINK };
-    for (int yy = topY; yy < topY + availHeight; yy += 4) {
+    // Not on a screen that gives him a corner: the stripes run right across.
+    if (s_walkRoom < 0) for (int yy = topY; yy < topY + availHeight; yy += 4) {
         float huePos = fmodf((float)now / 260.0f + (float)(yy - topY) * 0.05f, 6.0f);
         int i0 = (int)huePos % 6, i1 = (i0 + 1) % 6;
         uint16_t col = blend(stops[i0], stops[i1], (uint16_t)((huePos - (int)huePos) * 255));
@@ -8403,6 +8427,8 @@ static void drawPartyFx(TFT_eSPI& t, uint32_t now, int topY, int availHeight, bo
         t.fillRect((int)s_cfx[i], (int)s_cfy[i], 3, 3, stops[s_cfcol[i]]);
     }
 }
+
+void standHere() { s_glideLast = -9999; s_glide = 0.0f; }
 
 void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
           bool advance, float minScale, bool scanningFx, int wanderRangePx,
@@ -9023,6 +9049,10 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         float roomR = (float)(t.width() - cx - halfW / 3);
         if (roomL < 0) roomL = 0;
         if (roomR < 0) roomR = 0;
+        if (s_walkRoom >= 0) {
+            if (roomL > s_walkRoom) roomL = (float)s_walkRoom;
+            if (roomR > s_walkRoom) roomR = (float)s_walkRoom;
+        }
         // Chained to the ball, as the jailer or the pet: the chain is as
         // long as it is, and a wander stops where it runs out.
         if (chained()) {

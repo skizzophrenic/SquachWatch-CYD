@@ -259,11 +259,28 @@ static void playPwm(uint8_t id) {
     }
     amp(false);
 }
+static volatile uint16_t s_tickEvery = 0, s_tickHz = 0;
+static volatile uint8_t  s_tickN = 0;
+uint8_t tickCount() { return s_tickN; }
+static void playTicks() {
+    amp(true);
+    while (uint16_t every = s_tickEvery) {
+        if (uxQueueMessagesWaiting(s_q)) break;             // a real sound first, then back to it
+        s_tickN = (uint8_t)(s_tickN + 1);
+        if (ledcChangeFrequency(PIN_PWM, s_tickHz, PWM_BITS)) ledcWrite(PIN_PWM, pwmDutyForVolume(Settings::soundVolume()));
+        delay(10);
+        ledcWrite(PIN_PWM, 0);
+        for (uint16_t e = 10; e < every && s_tickEvery && !uxQueueMessagesWaiting(s_q); e += 15) { delay(15); every = s_tickEvery; }
+    }
+    ledcWrite(PIN_PWM, 0);
+    amp(false);
+}
 static void soundTask(void*) {
     uint8_t id;
     for (;;) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
-        playPwm(id);
+        if (id != WAKE) playPwm(id);
+        if (s_tickEvery) playTicks();
     }
 }
 void begin() {
@@ -294,9 +311,17 @@ void begin() {
         PIN_PWM, PIN_AMP
     );
 }
+void ticking(uint16_t everyMs, uint16_t hz) {
+    if (!s_ok) return;
+    const bool start = everyMs && !s_tickEvery;
+    s_tickHz    = hz;
+    s_tickEvery = everyMs;
+    if (start) { const uint8_t b = WAKE; xQueueSend(s_q, &b, 0); }
+}
 void hush(bool on) { s_hush = on; }
 void quiet() {
     if (!s_ok) return;
+    s_tickEvery = 0;
     xQueueReset(s_q);
     ledcWrite(PIN_PWM, 0);
     amp(false);
@@ -659,11 +684,49 @@ static void playFilm() {
 
 #endif
 
+// HUNT's tick, for as long as it is wanted. The amplifier stays on between
+// ticks: starting it for each would cost more time than there is at the fast
+// end. Made as it plays, so nothing is allocated.
+static volatile uint16_t s_tickEvery = 0, s_tickHz = 0;
+static volatile uint8_t  s_tickN = 0;
+uint8_t tickCount() { return s_tickN; }
+static void playTicks() {
+    static const float TAU_F = 6.2831853f;
+    int16_t buf[CHUNK * 2];
+    static const int TICK_N = 480;                          // 30 ms, and mostly gone in ten
+    int n = TICK_N, left = 0;
+    float ph = 0, e = 0, f = 0;
+    i2s_start(PORT);
+    silence(buf, 24);
+    amp(true);
+    silence(buf, 16);
+    while (const uint16_t every = s_tickEvery) {
+        if (uxQueueMessagesWaiting(s_q)) break;             // a real sound first, then back to it
+        const int gap = every * (int)RATE / 1000;
+        if (left > gap) left = gap;                         // it just got closer: do not finish the old wait
+        const float pct = (float)Settings::soundVolume() / 100.0f, vol = pct * pct * 32000.0f;
+        for (int i = 0; i < CHUNK; i++) {
+            if (left-- <= 0) { s_tickN = (uint8_t)(s_tickN + 1); left = gap; n = 0; ph = 0; e = 0.8f; f = (float)s_tickHz / RATE; }
+            float v = 0;
+            if (n < TICK_N) { v = sinf(ph * TAU_F) * e; e *= 0.988f; ph += f; if (ph >= 1.0f) ph -= 1.0f; n++; }
+            const int16_t s = (int16_t)(v * vol);
+            buf[i * 2] = s; buf[i * 2 + 1] = s;
+        }
+        writeFrames(buf, CHUNK);
+    }
+    silence(buf, 16);
+    amp(false);
+    silence(buf, 24);
+    i2s_zero_dma_buffer(PORT);
+    i2s_stop(PORT);
+}
+
 static void soundTask(void*) {
     uint8_t id;
     for (;;) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
         if (id != WAKE) playNow(id);
+        if (s_tickEvery) playTicks();
 #if SQW_FILM_SOUND
         if (FilmSound::wanted()) playFilm();                // woken for it (0xFF), or a sound got in first
 #endif
@@ -735,10 +798,18 @@ void begin() {
 }
 
 
+void ticking(uint16_t everyMs, uint16_t hz) {
+    if (!s_ok) return;
+    const bool start = everyMs && !s_tickEvery;
+    s_tickHz    = hz;
+    s_tickEvery = everyMs;
+    if (start) { const uint8_t b = WAKE; xQueueSend(s_q, &b, 0); }
+}
 void hush(bool on) { s_hush = on; }
 
 void quiet() {
     if (!s_ok) return;
+    s_tickEvery = 0;
     xQueueReset(s_q);
     amp(false);
 }

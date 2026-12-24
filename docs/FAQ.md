@@ -207,9 +207,9 @@ A full-screen alert means one detection matched one signature. The top of the ca
 
 The buttons:
 
-- **RING** (trackers, on the S3 and C5 boards) or **HUNT**: make the tag beep, or a hot/cold fox hunt for the device, GETTING WARMER or GETTING COLDER as you move.
+- **RING** (trackers, on the S3 and C5 boards) or **HUNT**: make the tag beep, or a hot/cold fox hunt for the device, GETTING WARMER or GETTING COLDER as you move, with TURN to find which way to go.
 - **WATCH**: keep an eye on this device. You get LOCKED ON when it turns up again; tap WATCHING to stop.
-- **SNOOZE**: quiet about this device for a while. Four chips come up: 10 MIN, 30 MIN, 1 HOUR, 4 HOURS. For good, use IGNORE.
+- **SNOOZE**: quiet about this device for a while. Four chips come up: 10 MIN, 30 MIN, 1 HOUR, 4 HOURS. For good, use IGNORE. Changed your mind? Settings → IGNORED lists what is snoozed too, with a WAKE button.
 - **IGNORE**: never alert on this exact device again. It's still logged and counted, with an IGNORED tag on its LOG row. Tap it again (it reads MUTED) or use Settings > IGNORED to undo it.
 - **INFO**: what this thing is and why it matched.
 

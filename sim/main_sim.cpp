@@ -44,6 +44,8 @@
 #include "spectrum_model.h"
 #include "spectrum_sigs.h"
 #include "ui_hunt.h"
+extern bool g_simHuntFeed;   // detection_sim.cpp
+extern float g_simHuntAt, g_simHuntRate;
 #include "ui_rawscan.h"
 #include "squachmesh.h"
 #include "ui_phone.h"
@@ -298,6 +300,23 @@ static void simLoraPick(uint8_t net) {
     Settings::setLoraTxChan(false, "");
     Settings::setLoraTxChan(true, "");
     if (const char* ch = getenv("SQUACHSIM_LORACH")) Settings::setLoraTxChan(net != 0, ch);
+}
+
+// --pose 12, filmed with --sequence: one whole hunt, from the first faint
+// reading to FOUND IT!, with a turn in the middle. The tag is on the right.
+static void huntFilm(DetectionEngine& engine, uint32_t t) {
+    static uint32_t t0 = 0, at = 0, turnAt = 0, len = 0;
+    if (!t0) { t0 = t; g_simHuntFeed = false; }
+    const float s = (t - t0) / 1000.0f;
+    if (s < 1.5f || t - at < 300) return;
+    at = t;
+    const uint8_t hm[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
+    if (!turnAt && s >= 17) { engine.huntTurn(t); turnAt = t; len = engine.huntMeter().sweep().leftMs(t); }
+    static const float K[][2] = { {0,-91}, {4,-88}, {11,-70}, {16,-79}, {26,-79}, {33,-62}, {41,-36}, {99,-34} };
+    float v = -91;
+    for (int i = 0; i < 7; i++) if (s >= K[i][0] && s < K[i + 1][0]) v = K[i][1] + (K[i + 1][1] - K[i][1]) * (s - K[i][0]) / (K[i + 1][0] - K[i][0]);
+    if (turnAt && t - turnAt < len) v = -70.0f - 7.0f * (1 - cosf((t - turnAt) * 6.2831853f / len - 1.5708f));
+    engine.checkHuntBle(hm, (int8_t)(v + 2.0f * sinf(t / 210.0f) * sinf(t / 77.0f)));
 }
 
 static void usage() {
@@ -775,7 +794,8 @@ int main(int argc, char** argv) {
         const bool snooze = getenv("SQUACHSIM_SNOOZEALL") != nullptr;
         for (uint8_t i = 0; i < engine.logCount(); i++)
             if (const Detection* d = engine.logAt(i)) {
-                if (snooze) IgnoreList::snooze(d->mac);
+                if (getenv("SQUACHSIM_SNOOZEALL") && getenv("SQUACHSIM_IGNOREALL") && i < 2) { IgnoreList::add(d->mac, d->type); continue; }   // both: some of each
+                if (snooze) IgnoreList::snooze(d->mac, i % 3 ? IgnoreList::SnoozeDuration::HOUR_4 : IgnoreList::SnoozeDuration::MIN_30, d->type);
                 else        IgnoreList::add(d->mac, d->type);
             }
     }
@@ -989,7 +1009,7 @@ int main(int argc, char** argv) {
             if (tapAt && sscanf(tapAt, "%d,%d", &tx, &ty) == 2 && (n == 490 || n == 491)) uiSpectrumTouch(n == 490, tx, ty, n * 60);
             uiSpectrumDraw(out, n * 60);
         }
-        else if (screen == "hunt")     uiHuntTick(frame, t, engine);
+        else if (screen == "hunt")     { if (poseIdx == 12) huntFilm(engine, t); engine.loop(); uiHuntTick(frame, t, engine); }
         // SQUACHSIM_SCANNING=1: still listening (the SCAN.LOG feed); =wifi for a WiFi scan.
         else if (screen == "rawscan")  uiRawScanTick(frame, t, engine, !(getenv("SQUACHSIM_SCANNING") && !strcmp(getenv("SQUACHSIM_SCANNING"), "wifi")),
                                                      !getenv("SQUACHSIM_SCANNING"));
@@ -1520,8 +1540,16 @@ int main(int argc, char** argv) {
         }
     }
     else if (screen == "hunt")       {
-        // --pose 1: the target is in your hand, two strong samples in, CAUGHT!
-        const uint8_t hm[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
+        // A minute of walking about is played before the picture, so the chart
+        // has something in it. --pose 1: in your hand, CAUGHT! 3: closing in.
+        // 4: walking away. 5: gone quiet. 6: lost. 7: a WiFi target, steady.
+        // 8: half way round a turn. 9: the turn's arrow. 10: a turn with no
+        // answer. 11: caught, and with --frames 90 the ending.
+        g_simHuntFeed = false;
+        uint8_t hm[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
+        if (poseIdx == 11)                              // one of the log's own, so RING IT can be there
+            for (uint16_t i = 0; i < engine.logCount(); i++)
+                if (engine.logAt(i) && engine.logAt(i)->type == DetectionType::AIRTAG) memcpy(hm, engine.logAt(i)->mac, 6);
         if (poseIdx == 2) {
             // --pose 2: a hunted iPhone took a new ID, and the screen asks.
             static const uint8_t ADV[] = { 0x02, 0x01, 0x1A, 0x0A, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x03, 0x1C, 0x12, 0x34, 0x56 };
@@ -1531,12 +1559,40 @@ int main(int argc, char** argv) {
             engine.checkHuntBle(hm, -62); SimClock::nowMs += 12000;
             engine.checkHuntSwap(nm, -63, ADV, sizeof ADV, millis());
         } else
-        engine.huntBle(hm, poseIdx == 1 ? "BIGFOOT" : "AirTag");
-        // --pose 3: a walk towards it, with the wobble a real signal has.
-        if (poseIdx == 3) for (int i = 0; i < 40; i++) { engine.checkHuntBle(hm, (int8_t)(-88 + i * 3 / 4 + (i * 7 % 5) - 2 - (i > 14 && i < 21 ? 7 : 0))); SimClock::nowMs += 2100; }
-        if (poseIdx == 1) {
-            engine.checkHuntBle(hm, -36); SimClock::nowMs += 2100;
-            engine.checkHuntBle(hm, -34);
+        engine.huntBle(hm, poseIdx == 1 ? "BIGFOOT" : poseIdx == 7 ? "Living Room Camera 2.4" : "AirTag");
+        if (poseIdx == 12) { uiHuntInit(frame); g_simHuntAt = 0; }   // huntFilm() plays the walk
+        else if (poseIdx == 1 || poseIdx >= 3) {
+            const float end = poseIdx == 1 || poseIdx == 11 ? -35.0f : poseIdx == 3 ? -52.0f : poseIdx == 4 ? -74.0f : -61.0f;
+            uiHuntInit(frame);                          // the minute happens on this screen
+            for (int i = 0; i < 180; i++) {
+                const float u = i / 179.0f, wob = 3.0f * sinf(i * 1.7f) * sinf(i * 0.31f);
+                float v = u < 0.7f ? -92.0f + 40.0f * sinf(u * 4.0f) : 0;
+                if (u >= 0.7f) { const float a = -92.0f + 40.0f * sinf(2.8f), k = (u - 0.7f) / 0.3f; v = a + (end - a) * k; }
+                if (i > 60 && i < 85) { SimClock::nowMs += 300; engine.loop(); continue; }   // round a corner
+                engine.checkHuntBle(hm, (int8_t)(v + wob));
+                SimClock::nowMs += 300;
+                engine.loop();
+            }
+            if (poseIdx == 5 || poseIdx == 6)
+                for (int i = 0; i < (poseIdx == 5 ? 30 : 140); i++) { SimClock::nowMs += 300; engine.loop(); }
+            else {
+                g_simHuntAt = end;
+                g_simHuntRate = poseIdx == 3 ? 1.5f : poseIdx == 4 ? -1.5f : 0.0f;
+            }
+            if (poseIdx >= 8 && poseIdx <= 10) {
+                engine.huntTurn(millis());
+                const uint32_t t0 = SimClock::nowMs, len = engine.huntMeter().sweep().leftMs(t0);
+                const uint32_t until = t0 + (poseIdx == 8 ? len * 6 / 10 : len + 200);
+                for (int i = 0; SimClock::nowMs < until; i++) {
+                    const float th = (SimClock::nowMs - t0) * 6.2831853f / len - 4.1f;        // it is at 235 degrees
+                    const float v = poseIdx == 10 ? -61.0f + 5.0f * sinf(i * 1.9f) : -58.0f - 6.0f * (1 - cosf(th)) + 1.5f * sinf(i * 1.7f);
+                    engine.checkHuntBle(hm, (int8_t)v);
+                    SimClock::nowMs += 300;
+                    engine.loop();
+                }
+                g_simHuntRate = 0;
+            }
+            now = SimClock::nowMs;                      // and the pictures carry on from there
         }
     }
     else if (screen == "alert")      {
