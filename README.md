@@ -1069,6 +1069,8 @@ None of this finds anything. All of it is why you leave him on.
 | **RESET STATS** | Settings → SYSTEM | Clears every detection total, after asking. Outfits earned by count lock again; ones you found stay yours |
 | **Regulars** | Automatic | A device seen on three different days gets a name, on its LOG row and when he greets it |
 | **TERMINAL MODE** | MODE on the main screen (Settings on the StickS3) | Swaps Squachy and the pets for a desktop of windows: a LOG you can sort by time, kind, device or signal (tap a heading, tap again to flip), the AIR graph, COUNTS by kind and the LATEST catch. Tap a picked line again, or LATEST, and its alert card opens; closing it goes back to the terminal. For when you just want a detector (it used to be BORING MODE) |
+| **SERIOUS MODE** | First row in Settings, or picked at first boot | The same detector with nobody in it: no Squachy, no jokes, big plain readouts in field, night red or daylight colors. MODE steps through the summary, the live log (TERMINAL MODE's, sorting and all) and the desk. **HOME SCREEN** in Settings picks which of the first two it starts on |
+| **SHOW ALL** | Last row in Settings, away from the main screen | Settings opened from NEWSROOM, the desk or TERMINAL MODE lists only what that mode uses. This brings the rest back until you leave |
 | **DESK MODE** | MODE on the main screen; its settings in Settings → DESK SETTINGS | The clock, [above](#desk-mode) |
 | **NEWSROOM** | MODE from TERMINAL MODE | The log as a newscast, with movie night every third episode and films and games from a microSD card, [above](#newsroom) |
 

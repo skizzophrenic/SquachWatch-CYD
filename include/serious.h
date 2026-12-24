@@ -25,6 +25,8 @@ void palette();                              // Theme's colours, the instrument'
 void button(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool pressed);
 void boot(TFT_eSPI& t, uint32_t now, uint32_t startedAt);
 void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* air, uint8_t head, int top, int bottom);
+void logTop(TFT_eSPI& t, const DetectionEngine& eng, int top);   // the live log's title: how many are here, or following
+void logColors(uint16_t out[9]);             // TERMINAL MODE's nine (TmTheme's order), in these
 void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box* btn, const Box* chips, Box queue);
 void hunt(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const Hunt& h, int top, int bottom);
 void logRow(TFT_eSPI& t, const Detection& d, int y, int h, int w);

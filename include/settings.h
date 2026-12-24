@@ -271,9 +271,14 @@ namespace Settings {
     uint8_t    seriousLook();           // 0 FIELD, 1 NIGHT RED, 2 DAYLIGHT
     const char* seriousLookLabel();
     void       stepSeriousLook();
+    // SERIOUS MODE's home screen: the summary, or TERMINAL MODE's live log in
+    // the same plain colours. MODE steps between them; remembered.
+    bool       seriousLog();
+    void       setSeriousLog(bool on);
 #else
     constexpr bool serious() { return false; }
     constexpr uint8_t seriousLook() { return 0; }
+    constexpr bool seriousLog() { return false; }
 #endif
 
     // 32..255 — floor keeps the backlight from going fully dark and

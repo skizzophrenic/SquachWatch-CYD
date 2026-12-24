@@ -52,6 +52,9 @@ uint16_t tmShade(uint16_t c, uint8_t pct) {
 
 struct TmTheme { uint16_t HI, ACT, MID, LO, DOT, ZEB, FG, FGM, FGD; };
 TmTheme tmTheme() {
+#if SQW_SERIOUS
+    if (Settings::serious()) { uint16_t c[9]; Serious::logColors(c); return { c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8] }; }
+#endif
     const uint16_t F = Theme::PURPLE, T = Theme::CYAN;
     return { tmShade(F, 100), tmShade(F, 75), tmShade(F, 50), tmShade(F, 30), tmShade(F, 22), tmShade(F, 14),
              tmShade(T, 100), tmShade(T, 62), tmShade(T, 38) };
@@ -151,7 +154,7 @@ TmRect tmWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* title, bool
     const uint16_t tc = act ? Theme::BLACK : T.FGM;
     tmText(t, title, tx + 3, ty + 1, tc);
     int cx = x + w - 11;
-    if (closeBox) {
+    if (closeBox && !Settings::serious()) {
         t.drawLine(cx + 1, ty + 2, cx + 6, ty + 7, tc);
         t.drawLine(cx + 6, ty + 2, cx + 1, ty + 7, tc);
     }
@@ -357,6 +360,8 @@ void tmLog(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, TmRect r, cons
         if (d->hits > 1) snprintf(cnt, sizeof cnt, "x%u", (unsigned)(d->hits > 999 ? 999 : d->hits));
         t.setTextFont(f);
         int room = colR - 4 - nameX - (cnt[0] ? t.textWidth(cnt) + 6 : 0);
+        if (room < 12) { room += cnt[0] ? t.textWidth(cnt) + 6 : 0; cnt[0] = 0; }   // the name before the count
+        if (room < 12) buf[0] = 0;                                                   // a 135-wide panel: the kind says it
         for (int L = (int)strlen(buf); L > 1 && t.textWidth(buf) > room; ) buf[--L] = 0;
         tmText(t, buf, nameX, y, fg, false, f);
         if (cnt[0]) { t.setTextFont(f); tmText(t, cnt, nameX + t.textWidth(buf) + 6, y, sel ? Theme::BLACK : T.FGD, false, f); }
@@ -576,19 +581,26 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
     s_tmLastTotal = total;
 
 #if SQW_SERIOUS
-    if (Settings::serious()) { s_tmDrawn = false; Serious::home(t, now, eng, s_tmAir, s_tmAirHead, top, bottom); return; }
+    if (Settings::serious() && !Settings::seriousLog()) { s_tmDrawn = false; Serious::home(t, now, eng, s_tmAir, s_tmAirHead, top, bottom); return; }
 #endif
     // The desktop: faint graph paper.
     t.fillRect(0, 0, w, h, T.ZEB);
     for (int x = 4; x < w; x += 8) t.drawFastVLine(x, 0, h, T.DOT);
     for (int y = 4; y < h; y += 8) t.drawFastHLine(0, y, w, T.DOT);
 
+#if SQW_SERIOUS
+    // SERIOUS MODE: a plain ground, and how many are here where the title goes.
+    if (Settings::serious()) { t.fillRect(0, 0, w, h, Theme::BG); Serious::logTop(t, eng, top); }
+#endif
+
     for (auto& r : s_tmWin) r = { 0, 0, 0, 0 };
     const int H = bottom - top;
     const bool big   = (w > h ? w : h) >= 480;
     // The LOG's text size: as built for the panel, moved one step by
     // APPEARANCE > FONTS > TERMINAL.
-    const bool bigText = (big ? 1 : 0) + Theme::fontDelta(Settings::FontKind::TERMINAL) >= 1;
+    // SERIOUS MODE takes the big step wherever a name still fits: it is read
+    // at arm's length.
+    const bool bigText = (big || (Settings::serious() && w >= 300 && H >= 150) ? 1 : 0) + Theme::fontDelta(Settings::FontKind::TERMINAL) >= 1;
     s_tmM = bigText ? TmM{ 2, 18, 21, 20 } : TmM{ 1, 10, 13, 14 };
     // Big text on a small panel held sideways: the LOG takes the whole width
     // and the side windows step aside, or the device names come down to three

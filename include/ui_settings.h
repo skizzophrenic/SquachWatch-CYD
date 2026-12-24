@@ -153,10 +153,19 @@ enum class SettingsRow : uint8_t {
     RESTORE_DEFAULTS, // on the SYSTEM page: every setting back to new; data and unlocks stay (asks first)
     SERIOUS,          // SERIOUS MODE, first on the main page
     SERIOUS_LOOK,     // ...and its colours, while it is on
+    SERIOUS_HOME,     // ...and its home screen: the summary, or the live log
+    SHOW_ALL,         // last on the main page: the rows this mode has no use for
     BACK,
     COUNT,
     NONE = 255
 };
+
+// The mode Settings was opened from. A mode's list leaves out the rows that do
+// nothing in it; the main screen has them all. TERMINAL and SERIOUS MODE are
+// read live, since both can be switched from the list itself.
+enum class SettingsFrom : uint8_t { HOME, DESK, NEWSROOM };
+void uiSettingsFrom(SettingsFrom f);
+void uiSettingsToggleShowAll();    // the SHOW ALL row; off again at the next visit
 
 void uiSettingsInit(TFT_eSPI& t);
 // Back from one of Settings' own screens: same page, same scroll (main.cpp

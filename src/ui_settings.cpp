@@ -110,7 +110,7 @@ int  twatchChipC();                            // main.cpp: the chip's temperatu
 
 static const SettingsRow ALL_ROWS[] = {
 #if SQW_SERIOUS
-    SettingsRow::SERIOUS, SettingsRow::SERIOUS_LOOK,
+    SettingsRow::SERIOUS, SettingsRow::SERIOUS_LOOK, SettingsRow::SERIOUS_HOME,
 #endif
 #if defined(TWATCH_S3)
     // The watch's own page, first: what only a watch has to think about grew
@@ -195,6 +195,7 @@ static const SettingsRow ALL_ROWS[] = {
     // SYSTEM row -- see SYSTEM_ROWS. They are the four you touch once a year,
     // and they were sitting below everything you actually adjust.
     SettingsRow::SYSTEM,
+    SettingsRow::SHOW_ALL,   // only in a mode that leaves rows out
     // No BACK here: it is pinned to the bottom edge instead, so it is reachable
     // from anywhere in the list rather than only from the end of it.
 };
@@ -402,27 +403,76 @@ static_assert(SoundKit::EV_COUNT <= LIST_MAX_N, "the display list is sized off L
 // Kept as a thin shim over s_page so nothing that reads it has to change.
 #define s_appearance (s_page == SettingsPage::APPEARANCE)
 
-// Rows that boring mode switches off. They are now DRAWN, greyed, with the
-// reason in place of the value -- a hidden row and a row that was never there
-// look identical, so somebody looking for OUTFIT after turning boring mode on
-// had no way to learn where it went.
+// ---- what each mode leaves off the list ----
 //
-// This is deliberately NOT how unearned things behave: PET and AURA stay
-// hidden entirely (see buildDisplayList), because a greyed-out row saying
-// "not found yet" hands over the existence of a secret.
-#if SQW_SERIOUS
-// Rows SERIOUS MODE takes off the list: the fun, and the looks it replaces.
-static bool isFunRow(SettingsRow r) {
+// A row that does nothing in the mode Settings was opened from only makes the
+// list longer. The main screen lists everything; the desk, NEWSROOM and
+// TERMINAL MODE end with SHOW ALL, so nobody looking for OUTFIT is left
+// wondering where it went. SERIOUS MODE has no such row: it is meant to look
+// like the fun was never there, and its own switch is first on the list.
+//
+// PET and AURA before they are earned are different: they stay hidden whatever
+// this says (see buildDisplayList), because naming them gives the secret away.
+static SettingsFrom s_from = SettingsFrom::HOME;
+static bool s_showAll = false;
+void uiSettingsFrom(SettingsFrom f) { s_from = f; }
+void uiSettingsToggleShowAll()      { s_showAll = !s_showAll; }
+
+// The show's sound rows: only NEWSROOM and the main screen's list have a use
+// for them.
+static bool isShowSoundRow(SettingsRow r) {
+#if SQW_SOUND_ROWS
+    return r == SettingsRow::SHOW_SOUND || r == SettingsRow::SHOW_VOLUME || r == SettingsRow::SHOW_BUMPERS;
+#else
+    (void)r; return false;
+#endif
+}
+// The main screen's own furniture and the Squachy collections: nothing away
+// from the main screen draws them.
+static bool isHomeOnlyRow(SettingsRow r) {
     switch (r) {
-        case SettingsRow::REPLAY_INTRO: case SettingsRow::SHOW_OFF: case SettingsRow::SQUACHY_NAME: case SettingsRow::SHADES_COLOR:
-        case SettingsRow::SQUACHY_SIZE: case SettingsRow::OUTFIT: case SettingsRow::PET: case SettingsRow::AURA: case SettingsRow::BANTER:
-        case SettingsRow::VIEW_DIARY: case SettingsRow::BINGO: case SettingsRow::DEX: case SettingsRow::CRYPTID_GUIDE: case SettingsRow::JOURNAL:
-        case SettingsRow::ENCOUNTERS: case SettingsRow::THEME: case SettingsRow::BACKGROUND: case SettingsRow::BACKGROUND_LOCK: case SettingsRow::DET_STYLE:
-        case SettingsRow::LAVA_LAMP: case SettingsRow::SEASONAL: case SettingsRow::BORING_MODE: case SettingsRow::NEWS_FEED: return true;
+        case SettingsRow::REPLAY_INTRO: case SettingsRow::SHOW_OFF: case SettingsRow::SQUACHY_SIZE: case SettingsRow::BANTER:
+        case SettingsRow::VIEW_DIARY: case SettingsRow::BINGO: case SettingsRow::DEX: case SettingsRow::CRYPTID_GUIDE:
+        case SettingsRow::JOURNAL: case SettingsRow::ENCOUNTERS: case SettingsRow::DET_STYLE: case SettingsRow::LAVA_LAMP:
+        case SettingsRow::FONT_XP: return true;
         default: return false;
     }
 }
+// Anything with Squachy in it, for the two modes without him.
+static bool isFunRow(SettingsRow r) {
+    if (isHomeOnlyRow(r) || isShowSoundRow(r)) return true;
+    switch (r) {
+        case SettingsRow::SQUACHY_NAME: case SettingsRow::SHADES_COLOR: case SettingsRow::OUTFIT: case SettingsRow::PET: case SettingsRow::AURA:
+        case SettingsRow::SEASONAL: case SettingsRow::NEWS_FEED: case SettingsRow::FONT_BUBBLES: case SettingsRow::FONT_PETS: return true;
+        default: return false;
+    }
+}
+static bool modeLeavesOut(SettingsRow r) {
+#if SQW_SERIOUS
+    if (Settings::serious()) {
+        if (isFunRow(r)) return true;
+        switch (r) {   // the looks it replaces with its own, on the desk too
+            case SettingsRow::THEME: case SettingsRow::BACKGROUND: case SettingsRow::BACKGROUND_LOCK: case SettingsRow::BORING_MODE: case SettingsRow::ALERT_CARD:
+            case SettingsRow::DESK_BACKGROUND: case SettingsRow::CLOCK_FONT: case SettingsRow::CLOCK_SIZE: case SettingsRow::CLOCK_BACKDROP:
+            case SettingsRow::DESK_SQUAD: case SettingsRow::DESK_CROWD: case SettingsRow::DESK_VISIT: return true;
+            default: return false;
+        }
+    }
 #endif
+    if (Settings::boringMode()) return isFunRow(r);
+    switch (s_from) {
+        case SettingsFrom::NEWSROOM: return isHomeOnlyRow(r) || r == SettingsRow::OUTFIT || r == SettingsRow::DESK_MODE || r == SettingsRow::FONT_TERMINAL;
+        case SettingsFrom::DESK:     return isHomeOnlyRow(r) || isShowSoundRow(r) || r == SettingsRow::PET || r == SettingsRow::NEWS_FEED ||
+                                            r == SettingsRow::FONT_PETS || r == SettingsRow::FONT_TERMINAL;
+        default:                     return false;
+    }
+}
+// Is there anything for SHOW ALL to show? True of the three modes that leave
+// rows out and can bring them back.
+static bool modeTrims() { return !Settings::serious() && (Settings::boringMode() || s_from != SettingsFrom::HOME); }
+
+// Rows TERMINAL MODE has switched off: with SHOW ALL on they are drawn grey,
+// with the reason in place of the value.
 static bool isSquachyOnlyRow(SettingsRow r) {
     if (Settings::serious()) return false;   // gone from the list instead
     return r == SettingsRow::REPLAY_INTRO || r == SettingsRow::SHOW_OFF ||
@@ -432,7 +482,7 @@ static bool isSquachyOnlyRow(SettingsRow r) {
            // are about Squachy. Listed here for one hour and boring mode lost
            // its brightness control -- see groupFor(), which moves the row to
            // SYSTEM in that mode instead of hiding it.
-           r == SettingsRow::SQUACHMESH ||
+           // Nor SQUACHMESH: messages and Heads-Ups arrive in every mode.
            r == SettingsRow::SHADES_COLOR || r == SettingsRow::SQUACHY_SIZE ||
            r == SettingsRow::OUTFIT ||
            r == SettingsRow::PET || r == SettingsRow::AURA;
@@ -551,6 +601,7 @@ static RowGroupId groupFor(SettingsRow r) {
             return RowGroupId::FONTS;
         case SettingsRow::SERIOUS:
         case SettingsRow::SERIOUS_LOOK:
+        case SettingsRow::SERIOUS_HOME:
         case SettingsRow::BORING_MODE:
         case SettingsRow::CONFIDENCE:
         case SettingsRow::AUTO_QUIET:
@@ -593,7 +644,7 @@ static const char* groupName(RowGroupId g) {
     switch (g) {
         case RowGroupId::APPEARANCE: return "APPEARANCE";
         case RowGroupId::BEHAVIOR:   return "BEHAVIOR";
-        case RowGroupId::SQUACHY:    return Settings::serious() ? "SQUAD AND DESK" : "SQUACHY";
+        case RowGroupId::SQUACHY:    return Settings::boringMode() ? "SQUAD AND DESK" : "SQUACHY";
         case RowGroupId::DESK:       return "DESK";
         case RowGroupId::SQUAD:      return "SQUAD";
         case RowGroupId::FONTS:      return "TEXT SIZE";
@@ -678,14 +729,15 @@ static uint8_t buildDisplayList(DisplayItem* out) {
     }
     for (uint8_t i = 0; i < srcN; i++) {
         const SettingsRow r = src[i];
-        // Boring mode greys these instead of hiding them -- see
-        // isSquachyOnlyRow(). They stay in the list; drawing handles the rest.
+        // What this mode has no use for goes, unless SHOW ALL is on.
+        if (modeLeavesOut(r) && !(s_showAll && modeTrims())) continue;
+        if (r == SettingsRow::SHOW_ALL && !modeTrims()) continue;
         // PET and AURA are hidden by not being EARNED rather than by a
         // mode. Showing a permanently-off row for something you have never
         // seen would give the secret away -- and a switch for an aura he
         // does not have yet would be a switch that does nothing.
 #if SQW_SERIOUS
-        if (Settings::serious() ? isFunRow(r) : r == SettingsRow::SERIOUS_LOOK) continue;
+        if (!Settings::serious() && (r == SettingsRow::SERIOUS_LOOK || r == SettingsRow::SERIOUS_HOME)) continue;
 #if !SQW_LOOK_TABLE && defined(ESP_PLATFORM)
         if (r == SettingsRow::SERIOUS_LOOK) continue;      // the looks live in the push's colour table, which this board does without
 #endif
@@ -1153,6 +1205,7 @@ void uiSettingsInit(TFT_eSPI& t) {
     // visit -- carrying it across a fresh entry would drop you mid-list with
     // no idea why.
     s_page = SettingsPage::MAIN;
+    s_showAll = false;
     for (uint8_t i = 0; i < sizeof g_scrollFor / sizeof g_scrollFor[0]; i++) g_scrollFor[i] = 0;
     // Any pending question dies with the screen. Coming back to Settings and
     // finding a confirm panel still up from last time would be answering
@@ -1935,7 +1988,13 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::SERIOUS_LOOK:
             label = "COLORS"; value = Settings::seriousLookLabel();
             break;
+        case SettingsRow::SERIOUS_HOME:
+            label = "HOME SCREEN"; value = Settings::seriousLog() ? "LIVE LOG" : "SUMMARY";
+            break;
 #endif
+        case SettingsRow::SHOW_ALL:
+            label = "SHOW ALL"; value = s_showAll ? "ON" : "OFF";
+            break;
         case SettingsRow::BORING_MODE:
             label = "TERMINAL MODE"; value = Settings::boringMode() ? "ON" : "OFF";
             break;

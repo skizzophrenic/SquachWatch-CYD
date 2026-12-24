@@ -137,7 +137,7 @@
     { "env": "crowpanel-p4",      "chip": "esp32p4", "tool": "pioarduino",  "flash": "16MB", "status": "release", "owner": "ak-rex", "stage": "lab",
       "files": ["*/crowpanel_p4_*", "boards/crowpanel-p4.json", "variants/crowpanel-p4/*", "docs/CROWPANEL-P4.md"] },
 
-    { "env": "rlphantom",         "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "compile",
+    { "env": "rlphantom-next",    "chip": "esp32",   "tool": "espressif32", "flash": "4MB",  "status": "compile",
       "files": ["include/rlphantom_user_setup.h"] },
     { "env": "waveshare-c5-28",   "chip": "esp32c5", "tool": "pioarduino",  "flash": "16MB", "status": "compile",
       "files": ["include/waveshare_c5_28_user_setup.h", "*/waveshare_c5_board.*", "boards/waveshare-c5-28.json"] },

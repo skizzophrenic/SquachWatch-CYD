@@ -686,7 +686,7 @@ int main(int argc, char** argv) {
     // SQUACHSIM_SERIOUS=0..2: SERIOUS MODE on, in that look.
     { extern void uiTerminalAirSim(int, uint8_t); for (int i = 0; i < 60; i++) uiTerminalAirSim(i, (uint8_t)(14 + i * 13 % 11 + (i > 22 && i < 34 ? 30 + i * 7 % 13 : 0))); }
     Settings::setSerious(false);
-    if (const char* sr = getenv("SQUACHSIM_SERIOUS")) { Settings::setSerious(true); while (Settings::seriousLook() != atoi(sr) % 3) Settings::stepSeriousLook(); }
+    if (const char* sr = getenv("SQUACHSIM_SERIOUS")) { Settings::setSerious(true); while (Settings::seriousLook() != atoi(sr) % 3) Settings::stepSeriousLook(); Settings::setSeriousLog(getenv("SQUACHSIM_SERLOG") != nullptr); }
     else
 #endif
     if ((getenv("SQUACHSIM_TERMINAL") != nullptr) != Settings::boringMode()) Settings::toggleBoringMode();
@@ -1243,7 +1243,11 @@ int main(int argc, char** argv) {
         uiLogInit(frame);
     }
     else if (screen == "settings")   {
+        // SQUACHSIM_FROM=1 desk, 2 NEWSROOM: the mode it was opened from.
+        // SQUACHSIM_ALL=1: with SHOW ALL on.
+        if (const char* fr = getenv("SQUACHSIM_FROM")) uiSettingsFrom((SettingsFrom)atoi(fr));
         uiSettingsInit(frame);
+        if (getenv("SQUACHSIM_ALL")) uiSettingsToggleShowAll();
         // SQUACHSIM_PAGE=N opens a sub-page: 1 appearance, 2 system, 3 desk.
         if (const char* pg = getenv("SQUACHSIM_PAGE")) uiSettingsOpenPage((SettingsPage)atoi(pg));
     }

@@ -110,7 +110,7 @@ uint16_t look(uint16_t c) {
     const uint8_t k = Settings::seriousLook(); if (!k) return c;
     const int r = (c >> 11) * 255 / 31, g = (c >> 5 & 63) * 255 / 63, b = (c & 31) * 255 / 31, l = (r * 77 + g * 150 + b * 29) >> 8;
     const bool hi0 = r > 200 && g < 60;      // the red of a warning, which has little light of its own
-    if (k == 1) { const int v = l < 80 ? l * 7 / 10 : 100 + (l - 80) * 155 / 160 + (hi0 ? 30 : 0); return (uint16_t)((v > 255 ? 31 : v < 0 ? 0 : v >> 3) << 11); }      // night red: brightness only
+    if (k == 1) { const int v = l < 80 ? l * 7 / 10 : 100 + (l - 80) * 155 / 160 + (hi0 ? 120 : 0); return (uint16_t)((v > 255 ? 31 : v < 0 ? 0 : v >> 3) << 11); }      // night red: brightness only
     const int hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
     if (hi - lo > 150) return (uint16_t)((r * 5 / 8) >> 3 << 11 | (g * 5 / 8) >> 2 << 5 | (b * 5 / 8) >> 3);      // a warning stays a strong colour on white
     auto f = [&](int v) { const int o = 255 - l + (v - l) / 2; return o < 0 ? 0 : o > 255 ? 255 : o; };               // daylight: light turned over, colour kept
@@ -199,7 +199,7 @@ void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* 
     // One line of state: what this board itself is doing.
     y = bottom - hC - 3 - hS; char v[16]; Clock::formatUptime(v, sizeof v); uint8_t pct = 0; bool chg = false; const bool bat = uiClearBatteryNow(pct, chg);
     snprintf(b, sizeof b, few ? "SQUAD %s" : "SQUAD RADIO %s", Settings::meshTransmit() ? "ON" : "OFF"); tx(t, b, m + 8, y + 3 * z, z, Settings::meshTransmit() ? AMB : MID);
-    if (bat) snprintf(b, sizeof b, few ? "BAT %u%%" : "BATTERY %u%%", pct); else snprintf(b, sizeof b, "UP %s", v); txr(t, b, W - m - 8, y + 3 * z, z, bat && pct <= 25 ? AMB : MID);
+    if (bat) snprintf(b, sizeof b, few ? "BAT %u%%" : "BATTERY %u%%", pct); else if (slim) b[0] = 0; else snprintf(b, sizeof b, "UP %s", v); txr(t, b, W - m - 8, y + 3 * z, z, bat && pct <= 25 ? AMB : MID);
     y += hS; pan(t, m, y, W - 2 * m, hC); int mx = 8; for (int i = 0; i < 60; i++) if (air[i] > mx) mx = air[i];
     for (int i = 0; i < 60; i++) { const int v = air[(head + 1 + i) % 60], h = v * (hC - 12 * z) / mx, x0 = m + 6 + i * (W - 2 * m - 12) / 60, x1 = m + 6 + (i + 1) * (W - 2 * m - 12) / 60; t.fillRect(x0, y + hC - 3 - h, x1 - x0 - 1, h + 1, COOL); }
     tx(t, few ? "TRAFFIC, 1 HOUR" : "BLUETOOTH TRAFFIC, LAST HOUR", m + 8, y + 2 * z, z, DIM);
@@ -291,6 +291,15 @@ void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting,
     if (follow) snprintf(b, sizeof b, "%d FOLLOWING YOU", follow); else if (near) snprintf(b, sizeof b, "%d DETECTED", near); else strcpy(b, "NOTHING DETECTED");
     const int Y = bottom - hP, k = fitZ(b, W - 24, low ? 1 : 2 * z); pan(t, m, Y, W - 2 * m, hP, follow ? RED : near ? KEY : PAN); bold(t, b, (W - tw(b, k)) / 2, Y + (hP - 7 * k) / 2, k, follow ? INK : TXT);
 }
+void logTop(TFT_eSPI& t, const DetectionEngine& eng, int top) {
+    int near = 0, follow = 0; for (uint8_t i = 0; i < eng.logCount(); i++) { const Detection* d = eng.logAt(i); if (d && !d->restored && d->active) { near++; if (Trail::following(*d)) follow++; } }
+    char b[24]; const int W = t.width(), room = W - 76;      // between the menu lines and the moon
+    if (follow) { snprintf(b, sizeof b, "%d FOLLOWING YOU", follow); if (tw(b, 1) > room) snprintf(b, sizeof b, follow > 9 ? "FOLLOWED" : "%d TAILING", follow); }
+    else if (near) snprintf(b, sizeof b, "%d DETECTED", near); else strcpy(b, room < 120 ? "NOTHING" : "NOTHING DETECTED");
+    const int k = fitZ(b, room, 2); if (follow) pan(t, 36, 0, W - 72, top - 2, RED);
+    bold(t, b, (W - tw(b, k)) / 2, (top - 2 - 7 * k) / 2, k, follow ? INK : near ? TXT : MID);
+}
+void logColors(uint16_t o[9]) { const uint16_t c[9] = { LIN, LIN, DIM, KEY, PAN, PAN, TXT, MID, DIM }; memcpy(o, c, sizeof c); }
 void logEmpty(TFT_eSPI& t, int top, int bottom) { txc(t, "NO DETECTIONS YET", t.width() / 2, (top + bottom) / 2 - 8, fitZ("NO DETECTIONS YET", t.width() - 20, 2), MID); }
 
 uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]) {

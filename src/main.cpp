@@ -5035,6 +5035,9 @@ static void enterSettings() {
     Theme::releaseClockBackdrop();
     state = AppState::SETTINGS;
     transitionStart = millis();
+    // Which mode it was opened from: the list leaves out what that mode has no
+    // use for (SHOW ALL, at the end of it, brings the rest back).
+    uiSettingsFrom(s_settingsFromSignal ? SettingsFrom::NEWSROOM : s_backToDesk ? SettingsFrom::DESK : SettingsFrom::HOME);
     if (s_settingsTrip) uiSettingsResume(*canvas);
     else                uiSettingsInit(*canvas);
     s_settingsTrip = false;
@@ -12129,7 +12132,13 @@ void loop() {
                     // MODE: normal -> NEWSROOM -> TERMINAL MODE -> desk -> normal.
                     // The show's MODE chip takes the second step; the desk's
                     // own MODE button takes the last.
-                    if (Settings::serious()) enterDesk();   // SERIOUS MODE: home and the desk, nothing between
+                    if (Settings::serious()) {              // SERIOUS MODE: summary -> live log -> desk -> summary
+#if SQW_SERIOUS
+                        const bool toDesk = Settings::seriousLog();
+                        Settings::setSeriousLog(!toDesk);
+                        if (toDesk) enterDesk();
+#endif
+                    }
                     else if (Settings::boringMode()) {
                         Settings::toggleBoringMode();
                         enterDesk();
@@ -13205,6 +13214,10 @@ void loop() {
                             FramePush::relook(); FramePush::invalidate();
                             break;
 #endif
+#if SQW_SERIOUS
+                        case SettingsRow::SERIOUS_HOME: Settings::setSeriousLog(!Settings::seriousLog()); break;
+#endif
+                        case SettingsRow::SHOW_ALL: uiSettingsToggleShowAll(); break;
                         case SettingsRow::BORING_MODE:
                             // No panel either way. It had one on the way in
                             // when this was BORING MODE, a blank screen worth
