@@ -7286,7 +7286,7 @@ static void tab5RadioProgress(uint32_t done, uint32_t total) {
                     nullptr, nullptr, (int)(done * 100 / total));
 }
 
-static void tab5RadioUpdatePrompt(bool forSensing = false) {
+static void tab5RadioUpdatePrompt(const char* wants = nullptr) {   // the screen that needs it, or nullptr at boot
     if (!Tab5Radio::needsUpdate()) return;
     if (Tab5Radio::updateTries() >= 2) {
         Serial.println("[c6] radio update tried twice without a hello; not offering again (" TAB5_DOCS ")");
@@ -7295,14 +7295,16 @@ static void tab5RadioUpdatePrompt(bool forSensing = false) {
         tab5RadioWaitTap();
         return;
     }
-    if (forSensing)
-        tab5RadioScreen("RADIO UPDATE", "HUMAN SENSING needs newer firmware on", "this " TAB5_NAME "'s radio. One update, about a",
+    char needs[48];
+    if (wants) snprintf(needs, sizeof needs, "%s needs newer firmware on", wants);
+    if (wants)
+        tab5RadioScreen("RADIO UPDATE", needs, "this " TAB5_NAME "'s radio. One update, about a",
                         "minute, then the " TAB5_NAME " restarts.", "LATER", "UPDATE", -1);
     else
         tab5RadioScreen("RADIO UPDATE", "This " TAB5_NAME "'s radio still runs its", "factory firmware. One update, about a",
                         "minute, and it hears WiFi and Bluetooth.", "LATER", "UPDATE", -1);
     if (tab5RadioWaitTap() != 1) {
-        Serial.println(forSensing ? "[c6] sensing radio update: LATER" : "[c6] radio update: LATER; booting with the radio off");
+        Serial.println(wants ? "[c6] radio update for a screen: LATER" : "[c6] radio update: LATER; booting with the radio off");
         return;
     }
     char why[64] = "";
@@ -7341,6 +7343,8 @@ static void spectrumStrip(int y, int w, int n, uint16_t* px) {
     St77922::setWindow(x0, y0, x0 + pw - 1, y0 + ph - 1);
     St77922::queuePixels(s_specDma, all, true);
 }
+#elif defined(TAB5)
+static void spectrumStrip(int y, int w, int n, uint16_t* px) { Tab5Blit::strip565(y, w, n, px); }
 #else
 static void spectrumStrip(int y, int w, int n, uint16_t* px) {
     const bool sw = tft.getSwapBytes();
@@ -7375,6 +7379,10 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
 #if defined(FREENOVE_S3_35)
     s_specDma = (uint16_t*)heap_caps_malloc(480 * 22 * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!s_specDma) Serial.println("[spectrum] no memory for the panel's buffer");
+#endif
+#if defined(TAB5)
+    // The C6 takes a few seconds to come up, and the link with it.
+    tab5RadioScreen("SPECTRUM", "Tuning in...", "", "", nullptr, nullptr, -1);
 #endif
     if (!uiSpectrumInit(&tft, w, h)) Serial.println("[spectrum] no memory for the picture");
     const bool up = SpectrumEngine::begin();
@@ -7420,13 +7428,13 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
             const int k = Serial.read();
             if (k == 'B') spectrumRestart(false);      // BACK, from the console
             if (k == 'S') {
-#if defined(SQW_S3)
+#if defined(SQW_S3) || defined(TAB5)
                 Serial.setTxTimeoutMs(250);            // see consoleFrameShot()
 #endif
                 Serial.printf("#SHOT %d %d rgb565\n", w, h);
                 uiSpectrumDraw(spectrumShot, millis());
                 Serial.println("#SHOT END");
-#if defined(SQW_S3)
+#if defined(SQW_S3) || defined(TAB5)
                 Serial.setTxTimeoutMs(0);
 #endif
             } else uiSpectrumKey((char)k);
@@ -7915,7 +7923,11 @@ void setup() {
     heap_caps_malloc_extmem_enable(1u << 20);
 #endif
 #if SQW_SPECTRUM
+#if defined(TAB5)
+    const bool frameWanted = true;          // room for it, and "Tuning in..." is drawn in it
+#else
     const bool frameWanted = !s_specBoot;   // drawn straight on the glass: see spectrumRun()
+#endif
 #else
     const bool frameWanted = true;
 #endif
@@ -7971,6 +7983,9 @@ void setup() {
     // Builds a 512-byte lookup table and nothing else; it touches no bus
     // and can go anywhere after the display is up.
     FramePush::begin();
+#if SQW_LOOK_TABLE && !SQW_FRAME_PUSH
+    FramePush::relook();      // the panel came up before the settings did
+#endif
 
 #if defined(CYD35R)
     // The standalone XPT2046_Touchscreen library (own SPIClass, own
@@ -10489,7 +10504,7 @@ void loop() {
             // Not with a Monster C5 on the back, which senses instead.
             if (!Tab5Radio::senseCapable() && Tab5Radio::up() && !senseTab5MonsterSeen()) {
                 Tab5Radio::offerSenseUpdate();
-                tab5RadioUpdatePrompt(true);
+                tab5RadioUpdatePrompt("HUMAN SENSING");
                 FramePush::invalidate();
             }
 #endif
@@ -12735,6 +12750,17 @@ void loop() {
 #endif
 #if SQW_SPECTRUM
                         else if (pending == SettingsRow::SPECTRUM) {
+#if defined(TAB5)
+                            // An older radio image cannot capture: offer the new one here, where it is wanted.
+                            if (!Tab5Radio::specCapable()) {
+                                Tab5Radio::offerSpecUpdate();
+                                if (Tab5Radio::needsUpdate()) tab5RadioUpdatePrompt("SPECTRUM");
+                                else Theme::showToast("SPECTRUM", "The radio is not running", Theme::AMBER);
+                                FramePush::invalidate();
+                                gestureActive = false;
+                                break;
+                            }
+#endif
                             PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
                             PANEL.setTextFont(1);
                             PANEL.setTextSize(1);

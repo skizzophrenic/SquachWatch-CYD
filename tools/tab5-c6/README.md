@@ -59,6 +59,8 @@ the bench scripts. The P4 side (the app) is `[env:tab5]` in platformio.ini and
 | File | What it is |
 |---|---|
 | `squach_sniff.c` | Our addition to the stock slave. Idle until the host asks. Commands 0x5100 SNIFF, 0x5101 CHANNEL, 0x5102 HOP, 0x5103 HELLO; events 0x5180 ACK, 0x5181 HELLO, 0x5200 FRAME, 0x5201 STATS. |
+| `squach_spec.c` | SPECTRUM: short raw captures on WiFi channels 1 to 13, receive only, idle until asked. Command 0x5120, event 0x5220. The capture mechanism is from [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) (GPL-3.0-or-later). |
+| `build_image.sh` | Builds `c6_radio.bin` with all three extensions, from the checkout it is in. |
 | `test/` | Desk test of `squach_sniff.c` with stand-ins: `gcc -Istubs -o /tmp/sniff_test sniff_test.c && /tmp/sniff_test` in WSL. |
 | `slave_sdkconfig.defaults.esp32c6` | The slave's settings (adds peer data transfer, 8 handlers). |
 | `ota_patch.py`, `ota_hello_patch.py` | Patches for shadowlab's `tab5-p4-c6-sdio-ota` (Apache-2.0): retry the link, never write blind, ask for the hello, and never write more than twice without one. |
@@ -68,6 +70,8 @@ the bench scripts. The P4 side (the app) is `[env:tab5]` in platformio.ini and
 
 ## Rebuilding (WSL, which now lives on X:)
 
+- `bash tools/tab5-c6/build_image.sh` does the slave's part below, for the
+  sniff, HUMAN SENSING and SPECTRUM together (hello tag `squach-sniff 3`).
 - ESP-IDF 5.4.2 is in `~/esp-idf` (C6 and P4 tools), 5.5.1 in `~/esp-idf-5.5`.
 - Slave: `~/tab5-c6/slave-2.12` is the stock 2.12.13 slave with
   `squach_sniff.c` in `main/` and hooked in `esp_hosted_coprocessor.c` after

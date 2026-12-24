@@ -620,7 +620,9 @@ non-stop video sender on 2.4 GHz. It does not mean the room is clean.
 
 It only listens, and only on WiFi channels 1 to 13. It is on the ESP32 and
 ESP32-S3 boards with a touch screen, except the 3.5" and 4" CYDs, the CrowPanel 7
-and the Wio Tracker L2 Pro; an ESP32 board needs the new flash layout. It is new: the names it gives signals are guesses.
+and the Wio Tracker L2 Pro; an ESP32 board needs the new flash layout. The Tab5
+has it too: the first time you open it there, it offers a one-minute update for
+the Tab5's radio. It is new: the names it gives signals are guesses.
 
 ## The alert card
 

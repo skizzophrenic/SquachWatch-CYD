@@ -686,8 +686,8 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         // does not have yet would be a switch that does nothing.
 #if SQW_SERIOUS
         if (Settings::serious() ? isFunRow(r) : r == SettingsRow::SERIOUS_LOOK) continue;
-#if !SQW_FRAME_PUSH && defined(ESP_PLATFORM)
-        if (r == SettingsRow::SERIOUS_LOOK) continue;      // the looks live in frame_push's table, which this board does without
+#if !SQW_LOOK_TABLE && defined(ESP_PLATFORM)
+        if (r == SettingsRow::SERIOUS_LOOK) continue;      // the looks live in the push's colour table, which this board does without
 #endif
 #endif
         if (r == SettingsRow::PET && !Squachy::anyPetUnlocked()) continue;

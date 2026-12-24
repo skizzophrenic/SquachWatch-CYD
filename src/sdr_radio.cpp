@@ -1,5 +1,5 @@
 #include "sdr_radio.h"
-#if SQW_SDR
+#if SQW_SDR && !defined(TAB5)
 #include <Arduino.h>
 #include <esp_wifi.h>
 #include <esp_event.h>

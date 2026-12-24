@@ -75,11 +75,16 @@ constexpr int NAMED = 24;
 struct Named { uint16_t key; uint8_t name; uint8_t pad; };
 // Everything SPECTRUM keeps is on the heap: these screens are a boot of their
 // own, and a running board has nothing to spare for them.
+#if defined(TAB5) || !defined(ESP32)
+constexpr int COLS = 800;                      // the widest this is drawn: the Tab5 is 640 across, the emulator goes to 800
+#else
+constexpr int COLS = 480;
+#endif
 struct Work {
     uint16_t sm[BINS];                         // the level, smoothed, 8.8
     uint8_t  smv[BINS], top[BINS], usual[RC];
-    uint8_t  a[480], b[480], c[480];
-    int16_t  y[480], y2[480];             // (all the above: worked out once a frame)
+    uint8_t  a[COLS], b[COLS], c[COLS];
+    int16_t  y[COLS], y2[COLS];           // (all the above: worked out once a frame)
     uint16_t known[Sig::MAX * 2];         // WATCH: who was here when it began
     struct { float x, y, v, best; int air; uint32_t score; } surf;
     Named    name[NAMED];
@@ -137,7 +142,8 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     s_histN = roomy ? 192 : 96; s_ridgeN = roomy ? 26 : 20;
     s_histHead = s_histHave = s_ridgeHead = s_ridgeHave = 0; s_n = s_watchAt = 0; s_knownN = 0;
     // The strip first: it is the one big piece.
-    if (!S.begin(panel, w, h, roomy && w < 480 ? 32 : 20)) return false;
+    // Tall strips where there is room: the picture is painted once for each.
+    if (!(w >= 640 && S.begin(panel, w, h, 40)) && !S.begin(panel, w, h, roomy && w < 480 ? 32 : 20)) return false;
     K = (Work*)malloc(sizeof(Work));
     s_hist = (uint8_t*)grab((size_t)HC / 2 * s_histN);
     s_ridge = (uint8_t*)grab((size_t)RC * s_ridgeN);
@@ -330,7 +336,7 @@ static void pagesBegin() {
     if (W3) W3->tab = -1;
 }
 static bool pagesReady() { return N && T && O && W3 && O->h && O->c; }
-static void pagesEnd() { if (O) { free(O->h); free(O->c); } free(N); free(T); free(O); free(W3); N = nullptr; T = nullptr; O = nullptr; W3 = nullptr; }
+static void pagesEnd() { if (O) { free(O->h); free(O->c); } if (T) free(T->col1); free(N); free(T); free(O); free(W3); N = nullptr; T = nullptr; O = nullptr; W3 = nullptr; }
 
 // ---- LOOK: every colour through one ramp, by how bright it is ----
 static void dress() {

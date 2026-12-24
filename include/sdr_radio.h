@@ -12,7 +12,8 @@
 #if defined(ESP32)
 #include <sdkconfig.h>
 #endif
-#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
+// The Tab5 captures on its ESP32-C6 (sdr_radio_tab5.cpp).
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3) || (defined(TAB5) && !defined(CROWPANEL_P4))
 #define SQW_SDR 1
 #else
 #define SQW_SDR 0
@@ -22,7 +23,7 @@
 // whose screen is drawn half at a time, nor the CrowPanel 7 and the Wio, whose
 // panels are not TFT_eSPI's (spectrumStrip()). On the classic ESP32 only the
 // new flash layout (BOOT_SIGNAL) has the room.
-#if SQW_SDR && !defined(SQW_SMALL) && !defined(CYD35) && !defined(TAB5) && !defined(CROWPANEL7) && !defined(WIO_TRACKER_L2_PRO) && \
+#if SQW_SDR && !defined(SQW_SMALL) && !defined(CYD35) && !defined(CROWPANEL7) && !defined(WIO_TRACKER_L2_PRO) && \
     (!defined(CONFIG_IDF_TARGET_ESP32) || defined(BOOT_SIGNAL))
 #define SQW_SPECTRUM 1
 #else

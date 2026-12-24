@@ -2,6 +2,7 @@
 #include "crowpanel7_blit.h"
 #include "crowpanel7_rgb.h"
 #include "crowpanel7_board.h"
+#include "serious.h"
 #include "frame_push.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -65,7 +66,11 @@ inline void expandRow(const uint8_t* srow, int32_t w, int32_t x, int sr) {
 void begin() {
     for (int i = 0; i < 256; i++) {
         uint16_t wire = FramePush::rgb332Wire((uint8_t)i);
-        s_lut[i] = (uint16_t)((wire >> 8) | (wire << 8));
+        uint16_t c = (uint16_t)((wire >> 8) | (wire << 8));
+#if SQW_SERIOUS
+        c = Serious::look(c);        // night red and daylight, in SERIOUS MODE
+#endif
+        s_lut[i] = c;
     }
     if (!s_stage) s_stage = (uint16_t*)heap_caps_malloc(
         (size_t)STAGE_ROWS * PANEL_W * sizeof(uint16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -115,4 +120,6 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
 }
 
 }  // namespace CrowBlit
+// SERIOUS MODE or its colours changed: the table again, and the whole picture.
+namespace FramePush { void relook() { CrowBlit::begin(); } }
 #endif

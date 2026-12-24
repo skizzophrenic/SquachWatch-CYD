@@ -16,6 +16,9 @@ struct CityState {
     int blx, bly, blw; char led[96];
     uint16_t sky[64];
     int newMhz; uint32_t newAge; bool visitor; bool all4;
+    struct RiverCol { uint16_t mir, water; uint8_t cell, zone, late, phase; int8_t mist; };
+    RiverCol* col1; int colW;            // one per column across, and how many there are
+    uint8_t glow[HC], drop[4][HC]; int glowAge, dropAge[4];
 };
 static CityState* T = nullptr;
 static bool cityScrub(int y) { return y >= T->st + 11 * T->z && y < S.H - barH(); }
@@ -23,10 +26,11 @@ static void cityScrubTo(int x) {
     const int x0 = 6 * T->z, w = S.W - 52 * T->z, most = s_histHave - 12;
     V.back = clampv((int)((1 - (float)(x - x0) / w) * (s_histN - 12)), 0, most > 0 ? most : 0); if (V.back < 3) V.back = 0;
 }
+static bool riverPrep();
 static void cityPrep() {
     const int W = S.W, H = S.H, z = T->z = zOf(W), y0 = headH(), y1 = H - barH(); T->tall = H > W; T->wd = z == 2 && !T->tall;
     sayIt(); s_acc = PK; V.back = clampv(V.back, 0, s_histHave > 12 ? s_histHave - 12 : 0);
-    T->ft = 24 * z; T->all = y1 - T->ft - y0; T->st = y0 + T->all * 64 / 100; T->top = (T->wd ? 25 : 29) * z; T->maxh = T->st - y0 - T->top;
+    T->ft = 24 * z; T->all = y1 - T->ft - y0; T->st = y0 + T->all * 56 / 100; T->top = (T->wd ? 25 : 29) * z; T->maxh = T->st - y0 - T->top;
     const Verdict& v = verdict(); T->red = v.kind == Kind::FLOODED; T->back = V.back;
     if (T->back) { memset(K->b, 0, HC); for (int r = 0; r < 9; r++) { const uint8_t* o = histRow(T->back + r); for (int i = 0; i < HC; i++) { const int q = cell(o, i) * 7; if (q > K->b[i]) K->b[i] = (uint8_t)q; } } columns(K->b, HC, K->a, W); }
     else columns(K->smv, BINS, K->a, W);
@@ -56,7 +60,107 @@ static void cityPrep() {
     T->blx = clampv((int)at, T->blw / 2 + 2, W - T->blw / 2 - 2); T->bly = y0 + (T->wd ? 12 : 13) * z;
     if (V.mark >= 0) snprintf(T->led, sizeof T->led, "%d MHz IS %d%% BUSY   ", (int)(V.mark + .5f), busyAt(V.mark, 2));
     else { snprintf(T->led, sizeof T->led, "%s   %s   ", K->say.a, K->say.b); for (char* q = T->led; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32; }
+    riverPrep();
 }
+// ---- the river ----
+// The past, twice over: near the shore it is still water with the town upside
+// down in it and every signal glowing under its own neighborhood, and then it
+// goes over an edge. In the falls each signal is a bright drop with a neon
+// tail above it, so how long it lasted and when still read.
+static const uint8_t* pastRow(int age) { return age >= 0 && age + T->back < s_histHave ? histRow(age + T->back) : nullptr; }
+static uint16_t neonOn(uint16_t under, uint16_t c, int s) {      // s: 0..120
+    if (s < 8) return under;
+    const int k = s * 3 / 5; c = mixc(under, c, k > 32 ? 32 : k);
+    return s > 62 ? mixc(c, WH, (s - 62) * 3 / 4 > 26 ? 26 : (s - 62) * 3 / 4) : c;
+}
+static bool riverPrep() {
+    const int W = S.W, z = T->z; const bool red = T->red;
+    if (T->colW != W) { free(T->col1); T->col1 = (CityState::RiverCol*)grab(sizeof(CityState::RiverCol) * W); T->colW = T->col1 ? W : 0; }
+    T->glowAge = -1; for (int i = 0; i < 4; i++) T->dropAge[i] = -1;
+    if (!T->col1) return false;
+    const int e1 = (int)bx(2424.5f, W), e2 = (int)bx(2449.5f, W); const uint16_t deep = red ? rgb(40, 4, 8) : rgb(6, 6, 38), lit = red ? rgb(90, 14, 24) : rgb(26, 44, 118);
+    for (int x = 0; x < W; x++) {
+        auto& c = T->col1[x];
+        c.cell = (uint8_t)clampv((int)((V.lo - 2402 + x * V.span / W) * HC / 80), 0, HC - 1); c.zone = x < e1 ? 0 : x < e2 ? 1 : 2;
+        c.late = (uint8_t)(3 * hashf(x / (2 * z), 5)); c.water = mixc(deep, lit, (int)(5 + 11 * hashf(x / z, 7)));
+        c.phase = (uint8_t)(int)((sinf(x * .06f / z + s_t) + 1) * 20); c.mist = (int8_t)(8 * sinf(x * .11f / z + s_t * 2));
+    }
+    return true;
+}
+// How the water glows this long ago: every signal fades as it runs on.
+static const uint8_t* glowRow(int age) {
+    if (T->glowAge < 0 || age < T->glowAge) { memset(T->glow, 0, HC); T->glowAge = age > 15 ? age - 15 : -1; }
+    while (T->glowAge < age) { const uint8_t* o = pastRow(++T->glowAge); for (int c = 0; c < HC; c++) { const int v = o ? cell(o, c) * 8 : 0, w = T->glow[c] - 8; T->glow[c] = (uint8_t)(v > w ? v : w > 0 ? w : 0); } }
+    return T->glow;
+}
+static const uint8_t* dropRow(int age) {         // a drop, and the tail above it
+    uint8_t* d = T->drop[age & 3]; if (T->dropAge[age & 3] == age) return d;
+    T->dropAge[age & 3] = age; memset(d, 0, HC);
+    for (int k = 0; k < 5; k++) { const uint8_t* o = pastRow(age + k); if (!o) break; for (int c = 0; c < HC; c++) { const int v = cell(o, c) * 8 - k * 18; if (v > d[c]) d[c] = (uint8_t)v; } }
+    return d;
+}
+// One line of the town upside down: my rows out from the shore, slid by sh.
+static void mirrorRow(int my, int sh) {
+    const int W = S.W, z = T->z, N = T->n; const bool red = T->red; auto* o = T->col1;
+    for (int x = 0; x < W; x++) o[x].mir = 0;
+    for (int i = 0; i < N; i++) {
+        const int h = T->h[i]; if (my >= h) continue;
+        const int up = h - 1 - my, sb = h > 34 * z && hashf(i, 31) > .45f ? h * 26 / 100 : 0; const bool top = sb && up < sb, roof = up < z || (sb && up == sb);
+        const int x = i * W / N + sh, w = (i + 1) * W / N - i * W / N - z; const uint16_t ac = red ? RD : ACC3[T->col[i]], c = red ? rgb(50, 4, 16) : rgb(20, 12, 48);
+        const int a = x + (top ? 2 * z : 0), b = x + w - (top ? 2 * z : 0);
+        for (int p = a < 0 ? 0 : a; p < b && p < W; p++) o[p].mir = roof ? ac : p == a ? mixc(c, ac, 18) : c;
+        if (roof || up < 4 * z || (up - 4 * z) % (4 * z) >= 2 * z || my < 2 * z) continue;
+        const int r = (up - 4 * z) / (4 * z), cols = (w - 3 * z) / (3 * z) > 1 ? (w - 3 * z) / (3 * z) : 1, off = (w - cols * 3 * z + z) / 2, in = top ? 1 : 0; const float f = T->busy[i] / 100.f;
+        for (int q = in; q < cols - in; q++) {
+            if (!(hashf(i, r, q) + .12f * hashf(i * 7 + r, q, s_n >> 4) < f * 1.15f + .03f)) continue;
+            const uint16_t l = f > .9f ? WH : mixc(ac, WH, (int)(19 * hashf(r, q, i)));
+            for (int p = x + off + q * 3 * z, e = p + 2 * z; p < e; p++) if (p >= 0 && p < W) o[p].mir = l;
+        }
+    }
+}
+static void riverPaint(int ry, int rh) {
+    const int W = S.W, z = T->z, lip = rh * 40 / 100, fh = rh - lip; const bool red = T->red; const auto* C = T->col1;
+    const uint16_t deep = red ? rgb(40, 4, 8) : rgb(6, 6, 38), fog = red ? rgb(255, 180, 180) : rgb(190, 200, 255);
+    uint16_t acc[3], edge[3], haze[3], hot[3][16];
+    for (int c = 0; c < 3; c++) {
+        acc[c] = red ? RD : ACC3[c]; edge[c] = mixc(acc[c], WH, 22); haze[c] = mixc(fog, acc[c], 12);
+        for (int v = 0; v < 16; v++) hot[c][v] = mixc(acc[c], WH, red ? (8 + v) / 2 : 8 + v);
+    }
+    const float mx = W - fmodf(s_t * 3, W * .8f) - 20 * z;             // the moon, on the water
+    for (int y = S.y0 > ry ? S.y0 : ry; y < ry + rh && y < S.y1; y++) {
+        const int q = y - ry; const float u = q / (float)rh; uint16_t* w = S.p + (y - S.y0) * W;
+        if (q < lip) {
+            const float pu = q / (float)lip, wave = q * 1.1f / z - s_t * 4; const int sway = (int)lroundf(sinf(q * .3f / z + s_t * 1.8f) * (.4f + pu * 1.6f) * z);
+            const uint8_t* g = glowRow(q / 2); const int k = (int)((.5f + .4f * pu) * 256), m = 24 - (int)(8 * pu);
+            uint8_t br[41]; for (int i = 0; i <= 40; i++) br[i] = (uint8_t)(205 + 50 * sinf(wave + i * .1f - 2));
+            mirrorRow(q * 5 / 3, sway);
+            for (int x = 0; x < W; x++) {
+                const int a = clampv(x + sway, 0, W - 1), b = clampv(a + 2 * z, 0, W - 1), s = ((g[C[a].cell] + g[C[b].cell]) / 2 * k >> 8) * br[C[x].phase] >> 8;
+                const uint16_t c = neonOn(deep, acc[C[x].zone], s); w[x] = wireOrder(C[x].mir ? mixc(c, C[x].mir, m) : c);
+            }
+        } else {
+            // Falling: the further down, the faster the past goes by.
+            const int fq = q - lip, age = lip / 2 + (int)(34 * sqrtf(fq / (float)fh)), upTo = lip / 2 + (int)(34 * sqrtf((fq + 1) / (float)fh)) + 1;
+            const uint8_t* d[3] = { dropRow(age), dropRow(age + 1), dropRow(age + 2) };
+            const float g = fq / (float)fh; const int mist = (int)((g - .78f) * 84), foam = (int)floorf(fq * .16f / z - s_n * .8f);
+            for (int x = 0; x < W; x++) {
+                const auto& o = C[x]; int v = 0;
+                for (int a = age; a < upTo; a++) { const uint8_t* r = pastRow(a + o.late); if (!r) break; const int t = cell(r, o.cell); if (t > v) v = t; }
+                uint16_t c = neonOn(o.water, acc[o.zone], d[o.late][o.cell] / 2);
+                if (v >= 3) c = mixc(hot[o.zone][v], c, 5);
+                if (hashi(x / z, foam) >> 24 > 225) c = mixc(c, WH, 7);
+                if (x % (7 * z) == 0) c = mixc(c, deep, 9);
+                if (fq < 2 * z) c = mixc(c, edge[o.zone], 24 - fq * 6 / z);
+                const int f = mist + (int)(o.mist * g); if (f > 0) c = mixc(c, haze[o.zone], f > 20 ? 20 : f);
+                w[x] = wireOrder(c);
+            }
+        }
+        const float g = sinf(q * 1.9f / z + s_t * 5) * .5f + .5f; const int half = (int)((2 + u * 9) * z * (.35f + .65f * g)), k = (int)(11 * g * (1 - u * .5f));
+        for (int x = (int)mx - half < 0 ? 0 : (int)mx - half; x < mx + half && x < W; x++) w[x] = wireOrder(mixc(wireOrder(w[x]), VY, k));
+        if (q < z) for (int x = 0; x < W; x++) w[x] = wireOrder(mixc(wireOrder(w[x]), WH, 6));
+    }
+}
+
 static void saucer(int x, int y, int z) {
     S.disc(x, y - 3 * z, 6 * z, rgb(120, 230, 255));
     for (int j = -3; j <= 3; j++) { const int q = (17 - j * j) * z; S.r(x - q, y + j * z, q * 2, z, j < 0 ? rgb(170, 170, 200) : rgb(96, 90, 130)); }
@@ -118,19 +222,9 @@ static void cityPaint() {
     S.r(0, st, W, 11 * z, rgb(16, 10, 30));
     for (int i = 0; i < 7; i++) { const bool d = i & 1; float x = fmodf(hashf(i, 61) + s_t * (d ? .09f : -.07f), 1); if (x < 0) x += 1; S.r((int)(x * W), st + (d ? 0 : 10) * z, 5 * z, z, d ? WH : RD); }
     axis(st + 2 * z, z); markLine(y0, st - y0);
-    // the river: the last few seconds, flowing away from the shore
+    // the river: the last few seconds, out over the falls
     const int ry = st + 11 * z, rh = y1 - T->ft - ry;
-    if (!S.off(ry, rh)) {
-        const uint16_t deep = red ? rgb(40, 4, 8) : rgb(8, 8, 46); uint16_t lut[3][16];
-        for (int y = S.y0 > ry ? S.y0 : ry; y < ry + rh && y < S.y1; y++) {
-            const int q = y - ry; if (q + T->back >= s_histHave) { S.r(0, y, W, 1, deep); continue; }
-            const uint8_t* o = histRow(q + T->back); const int dk = 29 - q * 10 / rh, sh = (int)lroundf(sinf(q * .45f + s_t * 3) * (1 + q * .06f) * z);
-            for (int c = 0; c < 3; c++) for (int i = 0; i < 16; i++) lut[c][i] = wireOrder(mixc(deep, mixc(heat(i * 7 + 8), red ? RD : ACC3[c], 11), i < 2 ? 2 : dk));
-            uint16_t* w = S.p + (y - S.y0) * W; const int32_t dp = (int32_t)(V.span / W * HC / 80 * 65536); int32_t p = (int32_t)((V.lo - 2402) * HC / 80 * 65536) + sh * dp;
-            const int e1 = (int)bx(2424.5f, W) - sh, e2 = (int)bx(2449.5f, W) - sh;
-            for (int x = 0; x < W; x++, p += dp) { const int c = clampv((int)(p >> 16), 0, HC - 1); w[x] = lut[x < e1 ? 0 : x < e2 ? 1 : 2][cell(o, c)]; }
-        }
-    }
+    if (!S.off(ry, rh)) { if (T->col1) riverPaint(ry, rh); else S.r(0, ry, W, rh, red ? rgb(40, 4, 8) : rgb(6, 6, 38)); }
     // the blimp
     {
         const int x = T->blx, y = T->bly, rx = T->blw / 2, ry2 = (T->wd ? 10 : 11) * z;
@@ -151,7 +245,7 @@ static void cityPaint() {
         S.t(!V.watch ? "NOT WATCHING" : set ? "WATCHING" : "LEARNING WHO'S HERE", 16 * z, y + z, z, V.watch ? WH : SH);
         if (V.watch && set) {
             if (!T->visitor) snprintf(b, sizeof b, "NO VISITORS"); else if (T->newMhz && !T->all4) snprintf(b, sizeof b, "NEW: %d MHz, %lus AGO", T->newMhz, (unsigned long)T->newAge); else snprintf(b, sizeof b, "NEW: %s, %lus AGO", T->all4 ? "EVERYTHING" : "BLUETOOTH", (unsigned long)T->newAge);
-            if (Strip::tw(b, z) > W - 72 * z) *strrchr(b, ',') = 0;
+            if (Strip::tw(b, z) > W - 72 * z) if (char* q = strrchr(b, ',')) *q = 0;
             S.tr(b, W - 5 * z, y + z, z, T->visitor ? AM : GR);
         }
         const int sy = y1 - 11 * z, x0 = 6 * z, w = W - 52 * z, kx = x0 + (int)(w * (1 - (float)T->back / (s_histN - 12)));
@@ -162,7 +256,7 @@ static void cityPaint() {
 }
 
 // ===== SURF REPORT =====
-struct WaveState { int z, yb, yt, amp, ft, sl; float yaw, fr; bool tall, wd, red; float x0[27], hw[27]; int16_t by[27]; int front[480 / 2 + 1]; uint8_t* h; uint16_t* c; /* every wave's height and colour, a column in two */ int cutMhz, cutX, cutY; };
+struct WaveState { int z, yb, yt, amp, ft, sl; float yaw, fr; bool tall, wd, red; float x0[27], hw[27]; int16_t by[27]; int front[COLS / 2 + 1]; uint8_t* h; uint16_t* c; /* every wave's height and colour, a column in two */ int cutMhz, cutX, cutY; };
 static WaveState* O = nullptr;
 static float seaY(float u) { return O->yb - (O->yb - O->yt) * (1 - powf(1 - u, 1.8f)); }
 static int waveV(const uint8_t* q, float f) { const float p = ((V.lo - 2402) + f * V.span) * RC / 80; const int i = clampv((int)p, 0, RC - 1), j = i + 1 < RC ? i + 1 : i; return (int)(q[i] + (q[j] - q[i]) * clampv(p - i, 0.f, 1.f)); }

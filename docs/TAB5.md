@@ -144,6 +144,8 @@ Commands and events travel on ESP-Hosted's custom-message channel:
 | `0x5181` HELLO | C6 → P4 | `squach-sniff 1` and whether it is sniffing |
 | `0x5200` FRAME | C6 → P4 | RSSI, channel, type, then the frame |
 | `0x5201` STATS | C6 → P4 | seen / forwarded / dropped, once a second |
+| `0x5120` SPEC | P4 → C6 | SPECTRUM: on, off, or one hop (WiFi channel, captures, gain) |
+| `0x5220` SPEC | C6 → P4 | up to two packed raw captures of 1,024 samples |
 
 What gets forwarded:
 
@@ -157,6 +159,24 @@ What gets forwarded:
 On the P4, `src/tab5_radio.cpp` owns the link and queues frames, and
 `detection.cpp` feeds them to the same parser every other board runs on its
 own radio.
+
+### SPECTRUM: raw captures from the C6
+
+`tools/tab5-c6/squach_spec.c` lets SPECTRUM run here. The P4 asks for a WiFi
+channel, the C6 tunes to it, takes four captures of about 26 microseconds each
+and sends them over; the P4 does all the maths, with the code every other board
+runs. It only listens, and only on WiFi channels 1 to 13: there is no message
+that asks for a frequency.
+
+The C6's capture hardware always writes to 0x40840000 and locks the CPU out of
+that whole 128 KB of memory while it does. So 4 KB there is kept out of the
+heap, the capture runs from a task whose memory is elsewhere with interrupts
+off, and `build_image.sh` refuses to make an image whose fixed memory reaches
+that far. Like the rest of the extension it is idle until asked.
+
+A C6 that still runs an older image of ours (`squach-sniff 1` or `2`) keeps
+working for everything else, and is offered the RADIO UPDATE when SPECTRUM is
+opened.
 
 ### Bluetooth: the C6's controller, NimBLE on the P4
 

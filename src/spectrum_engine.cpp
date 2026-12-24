@@ -13,16 +13,20 @@ static const int N = 256, LOOKS = 4, CAPS = 4;
 uint32_t sweepUs, tuneUs, lost;
 #if defined(CONFIG_IDF_TARGET_ESP32)
 static const float FLOOR0 = 46.0f;
+#elif defined(TAB5)
+static const float FLOOR0 = 37.5f;           // the ESP32-C6
 #else
 static const float FLOOR0 = 42.0f;
 #endif
 float floorDb = FLOOR0;
 // The receive filter's own shape, dB under its middle, every 1.25 MHz from
-// -12.5 to +12.5 (measured 2026-12-23, both boards, with nothing in the way).
+// -12.5 to +12.5 (measured 2026-12-23, all three chips, with nothing in the way).
 // Past +-10 it is falling, but the receiver's noise falls with it, so what is
 // there still stands as far above the floor.
 #if defined(CONFIG_IDF_TARGET_ESP32)
 static const float SHAPE[21] = { 18.5f, 12.5f, 5.5f, 2.5f, 2, 1, .5f, 0, 0, 0, 0, 0, 0, .5f, 1, 1, 2, 2.5f, 5, 11.5f, 18 };
+#elif defined(TAB5)
+static const float SHAPE[21] = { 9, 3.7f, .5f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .3f, .4f, .4f, .5f, .9f, 1.6f, 4.6f, 9.5f };
 #else
 static const float SHAPE[21] = { 13, 7, 1.5f, .5f, .5f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .5f, 1, 7, 13 };
 #endif
