@@ -506,6 +506,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_watchlist.h"
 #include "ui_notice.h"
 #include "ui_busy.h"
+#include "ui_battery.h"
 #include "plain_words.h"
 #include "frame_push.h"
 #include "draw_band.h"
@@ -1194,26 +1195,6 @@ static bool readTouchRaw(int16_t& a, int16_t& b);
 // finishing and the next starting, when the bus is free, and this only
 // consumes it. Everywhere else it is the plain read.
 static bool sampleTouchRaw(int16_t& a, int16_t& b);
-
-// The power saver's pause between frames, in slices: a finger landing ends it
-// early. As one delay() it held a tap off for up to a whole idle frame (200
-// ms at IDLE FPS 5) -- and on the capacitive panels a quick tap that began
-// and ended inside it was never seen at all. The small boards' buttons keep
-// the plain delay (their poll reads button edges, not a level).
-static void idleWait(uint32_t ms) {
-#if defined(SQW_SMALL)
-    delay(ms);
-#else
-    const uint32_t until = millis() + ms;
-    for (;;) {
-        const int32_t left = (int32_t)(until - millis());
-        if (left <= 0) return;
-        delay(left > 10 ? 10 : (uint32_t)left);
-        int16_t a, b;
-        if (sampleTouchRaw(a, b)) return;
-    }
-#endif
-}
 
 static bool sampleTouchRaw(int16_t& a, int16_t& b) {
 #if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
@@ -3479,6 +3460,7 @@ static void tdeckKey(char c, uint32_t now) {
 // coming back from a reboot into a dimmed screen with no memory of why would
 // look exactly like a broken backlight.
 static bool s_screenDimmed = false;
+static bool screenDark();   // nothing to see at all; see restWait()
 static bool screenIsDimmed() { return s_screenDimmed; }
 // The BOOT button (GPIO0) on the plain-ESP32 CYDs: a short press turns the
 // screen off or on, a long one starts CHARGE MODE. The S3 boards and the
@@ -4468,6 +4450,9 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::ALERT:       return put(w / 3, h / 2);   // the plate: a tap anywhere dismisses
         case AppState::WATCH_ALERT: return put(w / 2, h / 3);
         case AppState::BUSY_LIST:   return sweep([&](int x, int y) { return uiBusyHit(x, y, w, h) == 1; });
+#if SQW_BATTERY
+        case AppState::BATTERY_PAGE: return sweep([&](int x, int y) { return uiBatteryHit(x, y, w, h) == 1; });
+#endif
         case AppState::DIARY:
         case AppState::OUTFIT:      return put(w / 2, h / 2);   // a tap away from the arrows goes back
         // Screens whose BACK is only found by a test that answers without
@@ -4935,7 +4920,7 @@ static bool readingScreen() {
     switch (state) {
         case AppState::LOG:         case AppState::SETTINGS:         case AppState::DIARY:
         case AppState::DIAGNOSTICS: case AppState::DETECTION_FILTER: case AppState::IGNORE_LIST:
-        case AppState::WATCH_LIST:
+        case AppState::WATCH_LIST:  case AppState::BATTERY_PAGE:
         case AppState::POWER_SAVER: case AppState::MESH_MENU:        case AppState::SECURITY:
         case AppState::SQUAD:       case AppState::STATUS_LIGHT:     case AppState::WIFI_NETS:
         case AppState::BINGO:       case AppState::DEX:              case AppState::CRYPTID_GUIDE:
@@ -6144,6 +6129,13 @@ static void performWipe(WipeBoot after) {
 #endif
 }
 
+#if SQW_BATTERY
+static void enterBattery() {
+    state = AppState::BATTERY_PAGE;
+    transitionStart = millis();
+    uiBatterySetUse(BattLog::use(Settings::brightness(), Theme::large(), Settings::cpuMhz(), false, Sound::present()));
+}
+#endif
 static void enterPower() {
     state = AppState::POWER_SAVER;
     transitionStart = millis();
@@ -8816,11 +8808,7 @@ static inline void pushFrame(int x, int y) {
     // the light comes back is a full one (the row record is stale by then).
     {
         static bool skipped = false;
-        bool dark = s_screenDimmed && Settings::dimLevel() == 0;
-#if SQW_POCKET
-        if (s_crownDark && s_screenDimmed) dark = true;
-#endif
-        if (dark) { skipped = true; return; }
+        if (screenDark()) { skipped = true; return; }
         if (skipped) { skipped = false; FramePush::invalidate(); }
     }
 #endif
@@ -10208,6 +10196,17 @@ static const uint32_t TERM_REST_AFTER_MS = 3000;
 static const uint32_t TERM_SLOWER_AFTER_MS = 30000;
 static uint32_t       s_termWokeAt = 0;   // an input ended the last rest
 
+// Nothing to see: the light behind the screen is at nothing.
+static bool screenDark() {
+#if SENSE_RICH || defined(SENSE_CYD_APP) || defined(SQW_SENSE)
+    if (state == AppState::SENSING && s_senseDark) return true;
+#endif
+#if SQW_POCKET
+    if (s_crownDark && s_screenDimmed) return true;
+#endif
+    return s_screenDimmed && Settings::dimLevel() == 0;
+}
+
 static void terminalRestSet(bool on) {
     if (on == s_termRest) return;
     s_termRest = on;
@@ -10215,13 +10214,25 @@ static void terminalRestSet(bool on) {
     Serial.printf("[term] %s (CPU %u MHz)\n", on ? "resting" : "awake", (unsigned)s_cpuMhzApplied);
 }
 
-// The frame budget at rest, in microseconds; 0 while TERMINAL MODE is not
-// resting (or not up).
+// The frame budget at rest, in microseconds; 0 while nothing rests.
+//
+// A dark screen (POCKET MODE, DIM LEVEL 0, SENSING's SLEEP): ten passes a
+// second, enough to raise a card and work the clocks, and the slow CPU clock
+// unless the radio's own work needs the fast one. Lit, a page that only lists
+// things redraws twenty times a second from two seconds after the last touch.
+static const uint32_t STILL_REST_AFTER_MS = 2000;
 static uint32_t terminalRestBudgetUs(uint32_t now, uint32_t idleMs) {
 #if defined(SQUACHSIM)
     (void)now; (void)idleMs;
     return 0;   // the emulator draws in the browser's own frames
 #else
+    if (screenDark()) {
+        const bool busy = state == AppState::SENSING || state == AppState::UPDATE ||
+                          state == AppState::SIGNAL || state == AppState::BOOT;
+        terminalRestSet(!busy);
+        return 100000UL;
+    }
+    if (readingScreen() && idleMs > STILL_REST_AFTER_MS) { terminalRestSet(false); return 50000UL; }
     const bool rest = state == AppState::CLEAR && Settings::boringMode() &&
                       idleMs > TERM_REST_AFTER_MS &&
                       now - transitionStart > TERM_REST_AFTER_MS &&
@@ -10233,7 +10244,12 @@ static uint32_t terminalRestBudgetUs(uint32_t now, uint32_t idleMs) {
 #endif
 }
 
-static void terminalRestWait(uint32_t ms) {
+// The wait of everything that rests: the power saver between pictures, a dark
+// screen, a still one, TERMINAL MODE. The radio work runs every 20 ms through
+// it, and a catch, a finger, a key or the BOOT button ends it. As a plain
+// delay() it left the WiFi queue's seven places to overflow, and lost a tap
+// or a press that began and ended inside it.
+static void restWait(uint32_t ms) {
     const uint32_t until = millis() + ms;
     const uint32_t seq = engine.latestSeq();
     for (;;) {
@@ -10257,6 +10273,9 @@ static void terminalRestWait(uint32_t ms) {
 #endif
 #if defined(CARDPUTER_ADV)
         if (s_cardKeysOk) { const int cnt = cardRead(0x03); if (cnt > 0 && (cnt & 0x0F)) input = true; }
+#endif
+#if defined(ESP32) && SQW_BOOT_BTN
+        if (digitalRead(BOOT_BUTTON_PIN) == LOW) input = true;
 #endif
         if (input) break;
     }
@@ -10306,6 +10325,13 @@ void loop() {
     // is the only way in for the one serial command the firmware takes.
     Clock::pollSerial();
     runtimeTick(millis());
+    if (state != AppState::DESK && state != AppState::BOOT) {
+        const uint8_t t = uiDeskTimerTick(millis(), false);
+        if (t) Theme::showToast(t == 1 ? "FOCUS DONE" : "BREAK OVER", t == 1 ? "Five minutes off" : "Back to it", Theme::GREEN, 5000);
+    }
+#if SQW_BATTERY
+    uiBatteryNote(millis());
+#endif
     Encounters::runTick(millis());      // running time towards the next free roll
     if (state != AppState::SIGNAL) Pet::cameoFree();   // the show's spokespet layer, 4 KB, only while the show is up
 #if defined(ESP32) && !defined(TWATCH_S3)
@@ -12654,6 +12680,17 @@ void loop() {
             }
             break;
         }
+#if SQW_BATTERY
+        case AppState::BATTERY_PAGE: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiBatteryTick(t, now); });
+            if (!touchJustDown) break;
+            const int hit = uiBatteryHit(tp.x, tp.y, tft.width(), tft.height());
+            if (hit) lastTouch = now;
+            if (hit == 1) enterSettings();
+            else if (hit == 2) enterPower();
+            break;
+        }
+#endif
         case AppState::BUSY_LIST: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiBusyTick(t, now); });
             if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && now - transitionStart > 400) {
@@ -13276,12 +13313,15 @@ void loop() {
 #if defined(ESP32) && !defined(TWATCH_S3)
                         case SettingsRow::CHARGE_MODE: uiSettingsSetConfirm(row); break;   // asks first
                         case SettingsRow::LAST_RUN: break;   // a reading, not a switch
+#if SQW_BATTERY
+                        case SettingsRow::BOARD_BATTERY: enterBattery(); break;
+#endif
 #endif
 #if defined(TWATCH_S3)
                         case SettingsRow::WATCH_RADIO: Settings::cycleRadioDuty(); break;
                         case SettingsRow::WATCH_LISTEN: Settings::cycleBleListen(); break;
                         case SettingsRow::WATCH_IDLE_CPU: Settings::cycleIdleCpu(); applyCpuClock(); break;
-                        case SettingsRow::WATCH_BATTERY: break;   // a reading, not a switch
+                        case SettingsRow::WATCH_BATTERY: enterBattery(); break;
                         case SettingsRow::WATCH_TEMP: break;   // a reading, not a switch
                         case SettingsRow::WATCH_SETTINGS: uiSettingsOpenPage(SettingsPage::WATCH); break;
                         case SettingsRow::WATCH_QUIET_TAGS:
@@ -14312,7 +14352,7 @@ void loop() {
                 case PinFlow::CHANGE_AGAIN: {
                     const bool first = (s_pinFlow == PinFlow::SET_AGAIN);
                     if (!same) { startPinFlow(first ? PinFlow::SET_NEW : PinFlow::CHANGE_NEW, "DIDN'T MATCH - AGAIN"); break; }
-                    Security::setPin(s_pinFirst);
+                    if (!Security::setPin(s_pinFirst)) { Theme::showToast("PIN NOT SAVED", "No room. Nothing changed.", Theme::RED, 5000); done = true; break; }
                     // Said once, where it is set: what the lock is for, and
                     // what it is not.
                     if (first) Theme::showToast("PIN LOCK ON", "Snoops, not USB cables", Theme::AMBER);
@@ -14338,8 +14378,8 @@ void loop() {
                     break;
                 case PinFlow::DURESS_AGAIN:
                     if (!same) { startPinFlow(PinFlow::DURESS_NEW, "DIDN'T MATCH - AGAIN"); break; }
-                    Security::setDuress(s_pinFirst);
-                    Theme::showToast("DURESS PIN SET", "Wipes, then unlocks", Theme::RED);
+                    if (Security::setDuress(s_pinFirst)) Theme::showToast("DURESS PIN SET", "Wipes, then unlocks", Theme::RED);
+                    else                                 Theme::showToast("NOT SAVED", "No room. No duress PIN set.", Theme::RED, 5000);
                     done = true;
                     break;
                 case PinFlow::DURESS_OFF:
@@ -14398,6 +14438,10 @@ void loop() {
                             enterSettings();
                         } else if (s_lockedFrom == AppState::LOG) {
                             enterLog();
+                        } else if (s_lockedFrom == AppState::DESK) {
+                            enterDesk();
+                        } else if (s_lockedFrom == AppState::SIGNAL) {
+                            enterSignal();
                         } else {
                             enterClear();
                         }
@@ -15361,7 +15405,7 @@ void loop() {
         // ten passes a second is plenty, and the rest of the time is idle.
         if (s_panelAsleep) {
             const uint32_t spentUs = micros() - frameStartUs;
-            if (spentUs < 100000UL) idleWait((100000UL - spentUs) / 1000UL);
+            if (spentUs < 100000UL) restWait((100000UL - spentUs) / 1000UL);
         }
 #endif
         const uint8_t fps = Settings::idleFps();
@@ -15373,8 +15417,7 @@ void loop() {
         if (budgetUs) {
             const uint32_t spentUs = micros() - frameStartUs;
             if (spentUs < budgetUs) {
-                if (restUs) terminalRestWait((budgetUs - spentUs) / 1000UL);
-                else        idleWait((budgetUs - spentUs) / 1000UL);
+                restWait((budgetUs - spentUs) / 1000UL);
             }
         }
     }
@@ -15390,7 +15433,7 @@ void loop() {
         if (state == AppState::HUNT && uiHuntCaught()) { lc.alert = true; lc.alertColor = Theme::GREEN; }
         if (s_signalLightUntil && (int32_t)(s_signalLightUntil - now) <= 0) s_signalLightUntil = 0;
         if (state == AppState::SIGNAL && s_signalLightUntil) lc.alert = true;   // a serious catch on the show
-        if (state == AppState::DESK && uiDeskChime(now)) { lc.alert = true; lc.alertColor = Theme::GREEN; }
+        if (uiDeskChime(now)) { lc.alert = true; lc.alertColor = Theme::GREEN; }
         if (state == AppState::DESK && uiDeskAlertUp(now)) { lc.alert = true; lc.alertColor = Theme::colorFor(uiDeskAlertDetection()->type); }
 #if SQUACH_MESH
         lc.unread     = MeshTalk::inbox().unread;

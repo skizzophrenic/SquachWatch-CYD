@@ -1,4 +1,5 @@
 // SquachWatch-CYD — clear (idle) screen implementation
+#include "due.h"
 #include "ui_clear.h"
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 #include "ui_lorachat.h"   // the LORA n NEW pill: the tiles drop under it while it is up
@@ -1360,7 +1361,7 @@ static void fxStar(TFT_eSPI& t, int x, int y, int r, uint16_t c) {
 // The guest's head bobs -- drawWaving() does it off the clock -- and a hat that
 // did not bob with it would float. Same curve, same numbers.
 static int guestBob(uint32_t now, float gs) {
-    const bool laugh = now < s_guestLaughUntil;
+    const bool laugh = pending(now, s_guestLaughUntil);
     const uint32_t per = laugh ? 240u : 900u;
     return (int)(sinf((float)(now % per) / (float)per * 6.2831853f) * (laugh ? 7.0f : 6.0f) * gs);
 }
@@ -2572,7 +2573,7 @@ void uiClearDrawCrowd(TFT_eSPI& t, uint32_t now, const Mesh::SquadMember* crowd,
         const bool waving = isGuest ? guestGreeting()
                                     : ((now + (uint32_t)i * 8111u) % 25000u) < 3000u;
         Squachy::drawWaving(t, cx, baseY, now + (uint32_t)i * 137u, s, line,
-                            line != nullptr, 0, waving, gap, isGuest && now < s_guestLaughUntil,
+                            line != nullptr, 0, waving, gap, isGuest && pending(now, s_guestLaughUntil),
                             isGuest && !s_guestTurn, line != nullptr,
                             isGuest ? guestPose(now) : Squachy::VisitPose::NONE);
         Squachy::setNameTag(nullptr);
@@ -3690,7 +3691,7 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
         const int hy = squachyBottom - (int)(58.0f * gs) + (int)(REACH_Y[lvl] * gs);
         drawGoblin(t, gx, squachyBottom - encLift, gs, now, s_goblinHost,
                    visitWalking() || fiveWalking(now), s_vp == VisitPhase::HIGH_FIVE, hx, hy,
-                   stillGreeting && s_vp != VisitPhase::HIGH_FIVE, now < s_guestLaughUntil,
+                   stillGreeting && s_vp != VisitPhase::HIGH_FIVE, pending(now, s_guestLaughUntil),
                    msgFresh ? nullptr : s_visitGuestLine);
         s_msgGbOn = false;
     } else {
@@ -3715,7 +3716,7 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
                             // Cracking up at whatever the host just said.
                             // The host gets the same thing through his
                             // mood machine; this cameo has none.
-                            now < s_guestLaughUntil,
+                            pending(now, s_guestLaughUntil),
                             // Nodding along while the host has the floor.
                             !s_guestTurn && (s_vp == VisitPhase::MEETING ||
                                              s_vp == VisitPhase::HANGING),

@@ -55,7 +55,7 @@ CXX      ?= g++
 EXTRA_CXXFLAGS ?=
 # CYD_GPS: both binaries are a cyd-gps build. squachsim-live reads its GPS
 # from the NMEA file named by SQUACHSIM_NMEA (sim/gps_sample.nmea is one).
-CXXFLAGS := -std=c++17 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
+CXXFLAGS := -std=c++17 -DSQW_BATTERY=1 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
             -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 -DCYD_GPS=1
 
 UI_SRCS  := $(SRC)/theme.cpp \
@@ -138,7 +138,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/plain_words.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \

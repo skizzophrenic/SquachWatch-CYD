@@ -5,6 +5,7 @@
 #include <esp_heap_caps.h>
 #endif
 #include "pet.h"
+#include "due.h"
 #include "theme.h"
 #include "squachy.h"
 #include "lil_guy.h"
@@ -1226,7 +1227,7 @@ static void yetiTick(TFT_eSPI& t, uint32_t now, int screenW, int cx, int halfW, 
     switch (s_yPhase) {
     case YPhase::AWAY: {
         if (!s_yNextAt) s_yNextAt = now + 9000u;
-        if (now < s_yNextAt) return;
+        if (pending(now, s_yNextAt)) return;
         // What kind of visit this is gets decided before he sets off, so the
         // walk-on already knows where it is going.
         const uint8_t pick = (uint8_t)random(0, 100);
@@ -1488,7 +1489,7 @@ void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
     switch (s_phase) {
     case Phase::AWAY: {
         if (!s_nextAt) s_nextAt = now + 8000u;      // first appearance, after a beat
-        if (now < s_nextAt) return;
+        if (pending(now, s_nextAt)) return;
         // Random side every time, so he is not a metronome.
         s_fromLeft = (random(0, 2) == 0);
         s_quip     = (uint8_t)random(0, QUIPS_N);

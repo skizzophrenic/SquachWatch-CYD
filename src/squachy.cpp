@@ -1,4 +1,5 @@
 // SquachWatch-CYD — Squachy implementation
+#include "due.h"
 #include "squachy.h"
 #include "sound.h"
 #include "theme.h"
@@ -4225,17 +4226,17 @@ void scanReaction(ScanMoment moment, uint8_t count) {
             // Mood still reacts (visual feedback that something was
             // found); only the bubble text is held back so it can't
             // cut the hint off early.
-            if (now >= s_scanHintUntil) say(pick(SCAN_HIT_LINES, 3), 2200);
+            if (due(now, s_scanHintUntil)) say(pick(SCAN_HIT_LINES, 3), 2200);
             break;
         case ScanMoment::DONE_EMPTY:
             mood = Mood::SLEEPY;
             moodUntil = now + tempo(2000);
-            if (now >= s_scanHintUntil) say(pick(SCAN_EMPTY_LINES, 3), 4000);
+            if (due(now, s_scanHintUntil)) say(pick(SCAN_EMPTY_LINES, 3), 4000);
             break;
         case ScanMoment::DONE_FOUND:
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(2000);
-            if (now >= s_scanHintUntil) say(pick(SCAN_FOUND_LINES, 3), 4500);
+            if (due(now, s_scanHintUntil)) say(pick(SCAN_FOUND_LINES, 3), 4500);
             // "A lot" flourish -- same rare party-confetti mechanism
             // milestone detections and the outfit-unlock easter egg
             // use (see unlockAllOutfits() above), not a separate
@@ -4270,12 +4271,12 @@ void huntReaction(HuntMoment moment) {
             s_reactType = DetectionType::UNKNOWN;
             mood = Mood::SHOCKED;
             moodUntil = now + tempo(700);
-            if (now >= s_huntHintUntil) say(pick(HUNT_FIRST_SIGNAL_LINES, 3), 2200);
+            if (due(now, s_huntHintUntil)) say(pick(HUNT_FIRST_SIGNAL_LINES, 3), 2200);
             break;
         case HuntMoment::WARMER:
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(800);
-            if (now >= s_huntHintUntil) say(pick(HUNT_WARMER_LINES, 4), 2200);
+            if (due(now, s_huntHintUntil)) say(pick(HUNT_WARMER_LINES, 4), 2200);
             break;
         case HuntMoment::COLDER:
             // Borrows LOOK_AROUND (normally a tracker's "something's
@@ -4285,7 +4286,7 @@ void huntReaction(HuntMoment moment) {
             s_reactType = DetectionType::AIRTAG;
             mood = Mood::SHOCKED;
             moodUntil = now + tempo(900);
-            if (now >= s_huntHintUntil) say(pick(HUNT_COLDER_LINES, 7), 2200);
+            if (due(now, s_huntHintUntil)) say(pick(HUNT_COLDER_LINES, 7), 2200);
             break;
         case HuntMoment::HOT:
             // BOUNCE, not SHOCKED -- matches the same "found something
@@ -4293,7 +4294,7 @@ void huntReaction(HuntMoment moment) {
             // uses, rather than an alarmed startle.
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(1500);
-            if (now >= s_huntHintUntil) say(pick(HUNT_HOT_LINES, 3), 3500);
+            if (due(now, s_huntHintUntil)) say(pick(HUNT_HOT_LINES, 3), 3500);
             // Same rare party-confetti flourish milestone detections
             // and a big scan haul use -- a successful hunt earns it.
             s_legendary      = true;
@@ -4314,7 +4315,7 @@ void huntReaction(HuntMoment moment) {
         case HuntMoment::STALLED:
             mood = Mood::SLEEPY;
             moodUntil = now + tempo(2000);
-            if (now >= s_huntHintUntil) say(pick(HUNT_STALLED_LINES, 3), 4000);
+            if (due(now, s_huntHintUntil)) say(pick(HUNT_STALLED_LINES, 3), 4000);
             break;
     }
 }
@@ -6747,7 +6748,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // legs and leaves them a different colour from the coat above them.
     // YZZERD too: the sleeves' bells and cuffs are fixed colours the same way.
     SQ_LAP(X2);
-    if (s_legendary && now < s_legendaryUntil && outfitNow != OutfitId::PARKA && outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::OVER9000) {
+    if (s_legendary && pending(now, s_legendaryUntil) && outfitNow != OutfitId::PARKA && outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::OVER9000) {
         float ph = (float)(now % 900) / 900.0f;
         furMain  = blend(CYAN, VAPOR_PINK, (uint16_t)(ph * 256.0f));
         furLight = blend(VAPOR_PINK, VAPOR_PURPLE, (uint16_t)(ph * 256.0f));
@@ -7363,7 +7364,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         const int fw = (int)(sinf((float)(now % 220) / 220.0f * 6.2831853f) * S(6));
         limbTo(cx2 - S(11), hy + S(26), cx2 - S(20), hy - S(2) + fw);
         limbTo(cx2 + S(11), hy + S(26), cx2 + S(20), hy - S(2) - fw);
-    } else if (now < s_duckUntil) {
+    } else if (pending(now, s_duckUntil)) {
         // Ducking, then swatting after whatever just buzzed him. The
         // second half is the better half: a duck alone reads as fear,
         // and a duck followed by a swipe reads as annoyance, which is
@@ -7981,7 +7982,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // Reported as "only the right one should be moving his mouth", and
         // the fix is that a body which does not own the bubble does not get
         // to read it.
-        bool talking = forceTalking || (ownsBubble && bubbleText && now < bubbleUntil);
+        bool talking = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
         if (noMouth) {
             // nothing: this costume has no mouth in any mood
         } else if (act == VisitPose::HOWL) {
@@ -8536,14 +8537,14 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     // which it also suppresses entirely while active — his voice is
     // reserved for the script, not random chatter, until it's done.
     { static bool loaded = false; if (!loaded) { setTempo(Settings::mascotTempoPct()); loaded = true; } }
-    if (s_onboardActive && now >= bubbleUntil) {
+    if (s_onboardActive && due(now, bubbleUntil)) {
         advanceOnboarding(false);
     }
-    if (s_newsTipAt && now >= s_newsTipAt && !s_onboardActive && !s_showOff && mood == Mood::IDLE && !s_hush &&
+    if (s_newsTipAt && due(now, s_newsTipAt) && !s_onboardActive && !s_showOff && mood == Mood::IDLE && !s_hush &&
 #if SQUACH_MESH
         !s_visiting &&
 #endif
-        now >= bubbleUntil) {
+        due(now, bubbleUntil)) {
         s_onboardActive = s_newsTip = true;
         s_onboardStep   = 0;
         bubbleText      = NEWSTIP_LINES[0];
@@ -8560,8 +8561,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     }
 
     // Expire a triggered mood back to idle
-    if (mood != Mood::IDLE && now > moodUntil) mood = Mood::IDLE;
-    if (s_legendary && now >= s_legendaryUntil) s_legendary = false;
+    if (mood != Mood::IDLE && due(now, moodUntil)) mood = Mood::IDLE;
+    if (s_legendary && due(now, s_legendaryUntil)) s_legendary = false;
 
     // Random idle fun: bounce/wave + a quip, only when nothing else
     // triggered a reaction recently, and never while the walkthrough
@@ -8576,7 +8577,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
 #if SQUACH_MESH
         !s_visiting &&                      // he is in the middle of a chat
 #endif
-        now >= s_nextWatchAt && now >= bubbleUntil) {
+        due(now, s_nextWatchAt) && due(now, bubbleUntil)) {
         say(pick(WATCHING_LINES, WATCHING_N), 4000);
         s_nextWatchAt = now + WATCH_EVERY_MS;
         // Hold the random idle roll off so the two do not stack into one
@@ -8602,7 +8603,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         // idleFor only ever grows while nothing happens, so without the
         // cooldown+cap this would stay true (and keep re-triggering the
         // nap below) forever once tripped -- see NAP_DURATION_MS.
-        bool verySleepy = idleFor > SLEEPY_AFTER_MS && now >= s_napCooldownUntil
+        bool verySleepy = idleFor > SLEEPY_AFTER_MS && due(now, s_napCooldownUntil)
                           && (s_napStart == 0 || now - s_napStart < NAP_DURATION_MS);
         if (verySleepy) {
             // A nap, not just another quip — persists for a while and
@@ -9437,7 +9438,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
 
     // A duck is a whole-body crouch, not just an arm pose -- see the
     // arm chain in drawBody() for the other half of it.
-    if (!s_dangle && now < s_duckUntil && s_duckUntil - now > 380u) {
+    if (!s_dangle && pending(now, s_duckUntil) && s_duckUntil - now > 380u) {
         s_headDrop += (int)(7.0f * scale);
         hy         += (int)(6.0f * scale);
     }
@@ -9514,7 +9515,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     s_socketHandX = s_armR1x;
     s_socketHandY = s_armR1y;
     s_actReact   = -1;
-    if (now < s_petFxUntil) drawHeartFx(t, bodyCx, headTopY, now);
+    if (pending(now, s_petFxUntil)) drawHeartFx(t, bodyCx, headTopY, now);
     if (scanningFx) drawScanFx(t, bodyCx, headTopY, now, scale);
 
     // Remember where/how big he actually was this frame — hitTest()
@@ -9537,7 +9538,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     // after the visitor -- so this erase used to land on the visitor's
     // bubble from this very frame and black it out.
     static int16_t ownX = 0, ownY = 0, ownW = 0, ownH = 0;
-    bool showBubble = bubbleText && now < bubbleUntil;
+    bool showBubble = bubbleText && pending(now, bubbleUntil);
     // Only when the bubble is going away. While one is up the new one paints
     // its own box, and the background has repainted the rest -- erasing
     // first blacked out the four rows under the box that only the narrow

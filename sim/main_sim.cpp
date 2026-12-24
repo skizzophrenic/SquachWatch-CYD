@@ -81,6 +81,7 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_watchlist.h"
 #include "ui_notice.h"
 #include "ui_busy.h"
+#include "ui_battery.h"
 #include "ui_light.h"
 #include "ui_nudge.h"
 #include "ui_squadupdate.h"
@@ -939,6 +940,9 @@ int main(int argc, char** argv) {
             }
         }
         else if (screen == "busy")     uiBusyTick(frame, t);
+#if SQW_BATTERY
+        else if (screen == "battery")  uiBatteryTick(frame, t + 42 * 600000u);
+#endif
         else if (screen == "signal")   {
             // SQUACHSIM_MAILAT="ms:NAME:TEXT;ms:NAME:#6": squad messages arriving
             // at those show times ("#6" is canned line 6). Needs --msgs.
@@ -1375,6 +1379,18 @@ int main(int argc, char** argv) {
             uiSysPropsTouch(frame, wx + 4 + tabIdx * tw + tw / 2, wy + 3 + 18 + 3 + 10);
         }
     }
+#if SQW_BATTERY
+    else if (screen == "battery") {
+        // SQUACHSIM_BATT: the percent now, after seven hours off the cable. 0 = on it.
+        static int pct; static bool chg;
+        const int want = getenv("SQUACHSIM_BATT") ? atoi(getenv("SQUACHSIM_BATT")) : 72;
+        chg = want == 0;
+        uiClearSetBatterySource([](uint8_t& p, bool& c) { p = (uint8_t)pct; c = chg; return true; });
+        for (int i = 42; i >= 0; i--) { pct = chg ? 64 : want + i * (100 - want) / 42; uiBatteryNote(now + (42 - i) * 600000u); }
+        Settings::noteRunMinutes(1, 350); Settings::noteRunMinutes(2, 430);
+        uiBatterySetUse(BattLog::use(200, Theme::large(), 240, false, true));
+    }
+#endif
     else if (screen == "busy") {
         // The seeded log, as if it all came during a hunt.
         for (uint8_t i = 0; i < engine.logCount(); i++) {

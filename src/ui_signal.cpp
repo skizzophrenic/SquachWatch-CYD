@@ -1,6 +1,7 @@
 // SquachWatch-CYD -- SIGNAL MODE. See ui_signal.h.
 // Not in the old two-slot stepping-stone build (extra_script.py).
 #if !defined(SQW_STEPPING_STONE)
+#include "due.h"
 #include <string>
 #include "film_sound.h"
 #include "word_ram.h"
@@ -3985,7 +3986,7 @@ inline void shiftRow(uint8_t* row, int w, int sh) {
 int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
     (void)segT;
     int dy = 0;
-    if (s_look == 0) { if (now < s_tearUntil) tear(t); return 0; }
+    if (s_look == 0) { if (pending(now, s_tearUntil)) tear(t); return 0; }
     // Movie mode, and any movie night: the picture holds still. No roll, no
     // tears, no tracking band riding down over the film and its words.
     const bool movieOn = s_movieMode || (s_runN && isMovieNight(s_run[s_idx].kind));
@@ -4024,7 +4025,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
         const int deckY = decking ? h * 7 / 10 : -100;
         const int tearY = g.kind == Gl::TEAR ? (int)(unit(g.seed + 1) * (h - 50)) : -100;
         const int tearH = 12 + (int)(unit(g.seed + 2) * 30), tearS = 16 + (int)(unit(g.seed + 3) * 50);
-        const bool breakTear = now < s_tearUntil;   // the cut into BREAKING
+        const bool breakTear = pending(now, s_tearUntil);   // the cut into BREAKING
         const int cr = TS, cb = 1;                   // how far red and blue slip
         // On the 2.8in the words sit on clean ground: the scanlines and the
         // colour slip are kept off a small margin round every queued word and
@@ -4580,7 +4581,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     if (s_look >= 4 && s_idx == 1 && segT0 < 1800 && ((segT0 / 400) & 1) == 0) osdLine(t, 'P', "PLAY");
     if (s_look >= 1 && it.kind == Seg::IDENT && segT0 + 700 >= it.ms) vcrBlue(t, now, 'S', "STOP");
     // The remote's on-screen numbers: the channel after a skip, the sleep timer.
-    if (now < s_chUntil) { char ch[8]; snprintf(ch, sizeof ch, "CH %02d", s_idx + 1); txtNow(t, 8 + 1, 6 + 1, ch, C_BLACK, TS * 3); txtNow(t, 8, 6, ch, C_GRN, TS * 3); }
+    if (pending(now, s_chUntil)) { char ch[8]; snprintf(ch, sizeof ch, "CH %02d", s_idx + 1); txtNow(t, 8 + 1, 6 + 1, ch, C_BLACK, TS * 3); txtNow(t, 8, 6, ch, C_GRN, TS * 3); }
     if (s_sleepAt && now + 60000u > s_sleepAt) { char sl[12]; snprintf(sl, sizeof sl, "SLEEP %lu", (unsigned long)((s_sleepAt > now ? s_sleepAt - now : 0) / 1000)); txtNow(t, 9, H - STRIP_H - 8 * (TS + 1) - 5, sl, C_BLACK, TS + 1); txtNow(t, 8, H - STRIP_H - 8 * (TS + 1) - 6, sl, C_GRN, TS + 1); }
 #if SQUACH_MESH
     mailPageTick(now);

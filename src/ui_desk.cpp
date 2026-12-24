@@ -1,4 +1,5 @@
 // SquachWatch-CYD — desk mode. See ui_desk.h.
+#include "due.h"
 #include "ui_desk.h"
 #include "plain_words.h"
 #include "pet.h"
@@ -134,7 +135,7 @@ void drawGear(TFT_eSPI& t, int cx, int cy, int r, uint16_t col, uint16_t bg) {
 
 void timerLabel(char* out, size_t n, uint32_t now) {
     if (s_timer == Timer::IDLE) { snprintf(out, n, "FOCUS 25"); return; }
-    const uint32_t left = s_timerEnd > now ? s_timerEnd - now : 0;
+    const uint32_t left = pending(now, s_timerEnd) ? s_timerEnd - now : 0;
     const uint32_t sec  = (left + 999) / 1000;
     snprintf(out, n, "%s %lu:%02lu", s_timer == Timer::FOCUS ? "FOCUS" : "BREAK",
              (unsigned long)(sec / 60), (unsigned long)(sec % 60));
@@ -466,6 +467,22 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
     drawWaiting(t);
 }
 
+// The block runs out wherever you are: in the LOG or on a hunt it used to
+// wait for the desk to come back, and its five minutes started then.
+uint8_t uiDeskTimerTick(uint32_t now, bool onDesk) {
+    if (s_timer == Timer::IDLE || !due(now, s_timerEnd)) return 0;
+    s_chimeAt = now;
+    if (s_timer == Timer::FOCUS) {
+        s_timer = Timer::BREAK;
+        s_timerEnd = now + BREAK_MS;
+        if (onDesk) sayFocus("Time. Stand up, look at something far away. Five minutes.", now);
+        return 1;
+    }
+    s_timer = Timer::IDLE;
+    if (onDesk) Squachy::announce("Break's over. Back to it, or don't, I'm a screen.");
+    return 2;
+}
+
 void uiDeskTapTimer(uint32_t now) {
     if (s_timer == Timer::IDLE) {
         s_timer = Timer::FOCUS;
@@ -498,17 +515,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     }
     // The block runs out on its own; the announcement is what the user is
     // waiting for, so it is the first thing that happens.
-    if (s_timer != Timer::IDLE && now >= s_timerEnd) {
-        s_chimeAt = now;
-        if (s_timer == Timer::FOCUS) {
-            s_timer = Timer::BREAK;
-            s_timerEnd = now + BREAK_MS;
-            sayFocus("Time. Stand up, look at something far away. Five minutes.", now);
-        } else {
-            s_timer = Timer::IDLE;
-            Squachy::announce("Break's over. Back to it, or don't, I'm a screen.");
-        }
-    }
+    uiDeskTimerTick(now, true);
 
 #if SQW_SERIOUS
     if (Settings::serious()) {                  // a clock, the date and one line of state
@@ -752,7 +759,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     // The timer's progress, a thin bar under the digits while a block runs.
     if (s_timer != Timer::IDLE) {
         const uint32_t total = s_timer == Timer::FOCUS ? FOCUS_MS : BREAK_MS;
-        const uint32_t left  = s_timerEnd > now ? s_timerEnd - now : 0;
+        const uint32_t left  = pending(now, s_timerEnd) ? s_timerEnd - now : 0;
         const int bw = w - 40;
         const int fill = (int)((uint64_t)bw * (total - left) / total);
         const uint16_t c = s_timer == Timer::FOCUS ? Theme::AMBER : Theme::GREEN;
@@ -833,7 +840,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         float sc = (float)(band - 12) / 58.0f;
         if (sc > 1.6f) sc = 1.6f;
         if (sc < 0.6f) sc = 0.6f;
-        const char* line = (s_line && now < s_lineUntil) ? s_line : nullptr;
+        const char* line = (s_line && pending(now, s_lineUntil)) ? s_line : nullptr;
         Squachy::drawWaving(t, cx, feet, now, sc, line, line != nullptr, 0, false, 18);
     }
     Squachy::holdBubble(false);

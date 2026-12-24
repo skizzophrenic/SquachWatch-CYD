@@ -186,11 +186,20 @@ void setPinLength(PinLen n) {
 
 bool setPin(const char* digits) {
     if (!digits || strlen(digits) != s_len) return false;
-    freshSalt(s_salt);
-    hashPin(s_salt, digits, s_hash);
-    s_prefs.putBytes("salt", s_salt, 8);
-    s_prefs.putBytes("hash", s_hash, 32);
-    s_prefs.putBool("on", true);
+    // Kept only if flash took all of it. A store too full for the hash used to
+    // answer "saved", and the next power-up came back without a PIN -- or, on
+    // a changed one, with the new salt beside the old hash: no PIN fits that.
+    uint8_t salt[8], hash[32], back[32];
+    freshSalt(salt);
+    hashPin(salt, digits, hash);
+    const bool kept = s_prefs.putBytes("salt", salt, 8) == 8 && s_prefs.putBytes("hash", hash, 32) == 32 &&
+                      s_prefs.putBool("on", true) && s_prefs.getBytes("hash", back, 32) == 32 && !memcmp(back, hash, 32);
+    if (!kept) {
+        if (s_enabled) { s_prefs.putBytes("salt", s_salt, 8); s_prefs.putBytes("hash", s_hash, 32); }
+        else           { s_prefs.remove("on"); s_prefs.remove("salt"); s_prefs.remove("hash"); }
+        return false;
+    }
+    memcpy(s_salt, salt, 8); memcpy(s_hash, hash, 32);
     // A first PIN locks at boot too: otherwise RST, or pulling the cable,
     // brings the board back unlocked, which is the snoop at the table the
     // lock is for. Changing an existing PIN leaves the choice as it was.
@@ -217,9 +226,8 @@ bool setDuress(const char* digits) {
     if (memcmp(h, s_hash, 32) == 0) return false;
     freshSalt(s_dsalt);
     hashPin(s_dsalt, digits, s_dhash);
-    s_prefs.putBytes("dsalt", s_dsalt, 8);
-    s_prefs.putBytes("dhash", s_dhash, 32);
-    s_prefs.putBool("don", true);
+    if (s_prefs.putBytes("dsalt", s_dsalt, 8) != 8 || s_prefs.putBytes("dhash", s_dhash, 32) != 32 ||
+        !s_prefs.putBool("don", true)) { clearDuress(); return false; }
     s_hasDuress = true;
     return true;
 }

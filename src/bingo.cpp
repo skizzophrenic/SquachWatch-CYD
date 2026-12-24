@@ -1,4 +1,5 @@
 // SquachWatch-CYD — detection bingo. See bingo.h.
+#include "due.h"
 #include "bingo.h"
 #include "detection.h"
 #include "clock.h"
@@ -177,7 +178,7 @@ void tick(uint32_t now) {
     // row of cameras marks several squares in a few seconds, and that is one
     // write, not four.
     if (s_dirty && !s_saveAt) s_saveAt = now + 1000;
-    if (s_saveAt && now >= s_saveAt) {
+    if (s_saveAt && due(now, s_saveAt)) {
         s_saveAt = 0;
         s_dirty  = false;
         save();

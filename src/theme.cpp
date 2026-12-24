@@ -1,4 +1,5 @@
 // SquachWatch-CYD — theme implementation
+#include "due.h"
 #include "theme.h"
 #include "draw_band.h"
 #include "info_card.h"
@@ -2168,7 +2169,7 @@ void drawStarfield(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
         jNextAt  = now + (uint32_t)random(1500, 4000);
         junkInit = true;
     }
-    if (now >= jNextAt) {
+    if (due(now, jNextAt)) {
         for (uint8_t i = 0; i < NJ; i++) {
             if (jlive[i]) continue;
             // Just off the vanishing point, so it grows out of the tube
@@ -4058,7 +4059,7 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     // for watching the tank, now that it actually reaches the far edge
     // instead of getting stuck oscillating around center (see sharkDir's
     // comment above).
-    if (!sharkActive && now >= sharkNextAt) {
+    if (!sharkActive && due(now, sharkNextAt)) {
         sharkActive = true;
         sharkFast   = false;
         s_sharkHunting = false;             // a fresh crossing, a fresh chance
@@ -4184,7 +4185,7 @@ void summonXyzzy() { if (!s_xyzzyStart) s_xyzzyNextAt = 1; }
 static void drawXyzzy(TFT_eSPI& t, uint32_t now, int yStart, int bandH) {
     if (!s_xyzzyNextAt) s_xyzzyNextAt = now + (uint32_t)random(12000, 24000);
     if (!s_xyzzyStart) {
-        if (now < s_xyzzyNextAt) return;
+        if (pending(now, s_xyzzyNextAt)) return;
         s_xyzzyStart = now ? now : 1;
         s_xyzzyHitAt = 0;
     }
@@ -4338,7 +4339,7 @@ void drawTerminalLog(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
         "ROOT SHELL OPEN", "TRACE COMPLETE",
     };
     if (!flashInited) { flashNextAt = now + (uint32_t)random(6000, 14000); flashInited = true; }
-    if (!flashOn && now >= flashNextAt) {
+    if (!flashOn && due(now, flashNextAt)) {
         flashOn = true;
         flashStart = now;
         flashLine = (uint8_t)random(0, 5);
@@ -7396,7 +7397,7 @@ void drawSnowfall(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
 
     // ---- weather -----------------------------------------------------
     if (step) {
-        if (now >= s_wxNextAt) {
+        if (due(now, s_wxNextAt)) {
             const long r = random(0, 100);
             s_wxTarget = (r < 50) ? 0.12f + (float)random(0, 18) / 100.0f
                        : (r < 82) ? 0.36f + (float)random(0, 24) / 100.0f
@@ -7874,7 +7875,7 @@ void drawSnowfall(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
                 Rider& tg = s_rid[s_chaseTgt];
                 // They trade lines the whole way down, alternating, so it
                 // reads as an argument rather than as two monologues.
-                if (now >= s_sayNextAt) {
+                if (due(now, s_sayNextAt)) {
                     if ((s_sayNextAt & 1u) != 0u) {
                         s_saySkiTxt = SKI_TAUNT[random(0, 6)];  s_saySkiTil = now + 1500u;
                     } else {
@@ -9764,7 +9765,7 @@ static uint32_t glitchHash(uint32_t x) {
 // see it's already armed instead of re-rolling.
 static bool updateGlitchState(uint32_t now) {
     if (s_glitchNextAt == 0) s_glitchNextAt = now + (uint32_t)random(5000, 10001);
-    if (now >= s_glitchNextAt && now >= s_glitchUntil) {
+    if (due(now, s_glitchNextAt) && due(now, s_glitchUntil)) {
         // Ambient, nobody-asked-for-it bursts always stay mild (level
         // 1) so idle screens read as consistent flavor, not a ramping
         // spectacle -- only an explicit triggerGlitchBurst() call asks
@@ -9773,7 +9774,7 @@ static bool updateGlitchState(uint32_t now) {
         s_glitchUntil  = now + BURST_MS_BY_LEVEL[s_glitchLevel];
         s_glitchNextAt = s_glitchUntil + (uint32_t)random(5000, 10001);
     }
-    return now < s_glitchUntil;
+    return pending(now, s_glitchUntil);
 }
 
 bool glitchActive() {

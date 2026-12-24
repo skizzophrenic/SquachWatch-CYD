@@ -1,4 +1,5 @@
 // SquachWatch-CYD — OUTFIT UNLOCKED celebration popup implementation
+#include "due.h"
 #include "ui_outfit_unlock.h"
 #include "theme.h"
 #include "squachy.h"
@@ -125,7 +126,7 @@ void uiOutfitUnlockTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     // Keep the celebration glitching the whole time it is up, rather
     // than only on the burst that opened it.
     static uint32_t s_nextBurst = 0;
-    if (now >= s_nextBurst) {
+    if (due(now, s_nextBurst)) {
         Theme::triggerGlitchBurst(2);
         s_nextBurst = now + 2600;
     }
