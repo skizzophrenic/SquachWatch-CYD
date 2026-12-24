@@ -3402,7 +3402,7 @@ void adInfo(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
         t.fillRect(0, 0, W, H, rgb(58, 58, 68));
         for (int y = 0; y < H; y += 3) t.drawFastHLine(0, y, W, rgb(50, 50, 60));
         if (e < 1300) {
-            squachy(t, wear(O_PLAIN), W / 2, H - SY(34), now, AD_SC, false, VP::SAD);
+            squachy(t, wear(O_PLAIN), W / 2, H - SY(36), now, AD_SC, false, VP::SAD);
             s_greyX0 = 0; s_greyX1 = W;
             bar(t, 0, H - SY(30), W, SY(30), C_INK);
             textBlock(t, F_SHOUT, W / 2, H - SY(27), ad.b, W - 16, 14, C_WHITE, 2);
@@ -3412,12 +3412,13 @@ void adInfo(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
         const float k = out3(prog(e, 1300, 1700));
         const int split = W / 2 + (int)((1 - k) * W / 2);
         ribsIn(t, split, W, 0, H, ad.pal, now);
-        squachy(t, wear(O_PLAIN), W / 4, H - SY(36), now, AD_SC, false, VP::SAD);
+        // The panel pushes him over, and the answer rides in on it: neither one
+        // is ever in a new place without having crossed to it.
+        squachy(t, wear(O_PLAIN), split / 2, H - SY(36), now, AD_SC, false, VP::SAD);
         s_greyX0 = 0; s_greyX1 = split;
-        if (k > 0.6f) {
-            squachy(t, wear(ad.outfit), W * 3 / 4 - SX(12), H - SY(36), now, AD_SC, true, VP::CHEER);
-            adProp(t, ai, W - std::max((int)SX(26), (int)SY(25)), H - SY(34), SY(46), now);
-        }
+        const int ride = split - W / 2;
+        squachy(t, wear(ad.outfit), W * 3 / 4 - SX(12) + ride, H - SY(36), now, AD_SC, true, VP::CHEER);
+        if (k > 0.6f) adProp(t, ai, W - std::max((int)SX(26), (int)SY(25)) + ride, H - SY(34), SY(46), now);
         bar(t, split - 2, 0, 4, H, C_WHITE);
         bigC(t, F_SHOUT, W / 4, SY(8), "BEFORE", W / 2 - 10, 18, C_MUTE, C_INK, C_BLACK, 1);
         if (k > 0.6f) bigC(t, F_SHOUT, W * 3 / 4, SY(8), "AFTER", W / 2 - 10, 18, C_YEL, C_INK, rgb(150, 0, 0), 2);
@@ -3427,6 +3428,7 @@ void adInfo(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
     }
     if (e < 10000) {
         const uint32_t tt = e - 3200;
+        if (tt < 160) { snow(t); return; }   // a cut: he is about to be on the other side of the screen
         drawBg(t, ad.bg, eng, now, 0, H);
         // The product, lit, on its drum.
         const int pcx = SX(232), ptop = SY(122), ph = SY(66) + (int)(sinf(now / 400.0f) * 2);
@@ -3545,18 +3547,20 @@ void adSpot(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint32_t now,
     }
     if (e < 5400) {
         // Quick cuts: him, a word, him, a word.
-        const uint32_t c = (e - 2600) / 700;
+        // Each shot counts from its own start. (Counted from the ad's, the run
+        // began again partway through the shot and he jumped back.)
+        const uint32_t c = (e - 2600) / 700, ct = (e - 2600) % 700;
         if ((c & 1) == 0) {
             drawBg(t, ad.bg, eng, now * 3, 0, H);
             speed(t, now, 12, 0, H, C_WHITE);
-            const int sx = (c == 0 ? SX(110) : SX(210)) + (int)((e % 700) / 6);
+            const int sx = (c == 0 ? SX(110) : SX(210)) + (int)(SX(50) * ct / 700);
             squachy(t, wear(ad.outfit), sx, H - SY(18), now, AD_SC, true, VP::DANCE);
             adProp(t, ai, sx + (c == 0 ? SX(96) : -SX(96)), H - SY(14), SY(64), now);
         } else {
             rays(t, W / 2, H / 2, st.accent, tone(st.accent, -0.25f), (float)now / 1800.0f);
             char wd[20]; piece(ad.a, c == 1 ? 0 : 1, wd, sizeof wd);
             const uint8_t code = sfFit(st.face, wd, W - 24, 52);
-            const int z = (int)((e % 700) / 60);
+            const int z = (int)(ct / 60);
             ftLoud(t, W / 2 - sfW(wd, code) / 2 - z / 2, H / 2 - sfCap(code) / 2, wd, C_WHITE, C_BLACK, tone(st.body, -0.3f), code, 4);
         }
         return;
