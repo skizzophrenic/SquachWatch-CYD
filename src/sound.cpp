@@ -39,6 +39,8 @@
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "clock.h"
+#include "film_sound.h"
+#include "sound_kit.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
 #endif
@@ -105,7 +107,6 @@ static const int PIN_AMP = 1;
 #define SOUND_NO_CODEC 0
 #endif
 static const uint8_t    CODEC   = 0x18;
-static const uint32_t   RATE    = 16000;      // plenty for tones under 4 kHz
 static const i2s_port_t PORT    = I2S_NUM_0;
 static const int        CHUNK   = 256;        // frames per write, 16 ms
 
@@ -117,93 +118,63 @@ static TaskHandle_t  s_task    = nullptr;
 #endif  // !defined(ZLX_ESP32_2)
 
 // ---- the sounds ------------------------------------------------------------
-// A sound is a short list of parts, played one after another unless a part is
-// marked WITH, which starts it together with the part before (a clank under a
-// spring); `off` nudges a part's start by that many ms, `gap` is silence after
-// it. Every part has an attack (a, ms), a level held until h percent of the
-// way (or a ringing fade, for a bell), a level lv in percent, and COS for a
-// rounded fade instead of a straight one. The kinds:
-//
-//   TONE   a wave gliding through the pitches p[] (Hz, 0 = unused), with an
-//          optional wobble: k0 depth, k1 rate (Hz), k2 the ms it fades over
-//   NOISE  the first Sound Lab's low-passed noise burst
-//   VOICE  a throat buzzing through the pitches p[], shaped by the mouth
-//          vowels v[]: k0 mouth size (under 1 = a bigger creature, 0 = 1),
-//          k1 breath, k2 an "h" at the start (ms), k3 vibrato depth
-//   BELL   two-operator FM, carrier p[0]: k0 the modulator's ratio, k1 its
-//          brightness, k2 the ring (ms), k3 how fast the brightness goes, as a
-//          share of the ring (0 = half)
-//   AIR    noise through a band-pass gliding through the centres p[], k0 = Q
-//
-// Sound Lab 2 (2026-10-14) rendered these same recipes in the browser, sample
-// for sample, and the picks below are the owner's. The ones kept from the
-// first Sound Lab (2026-10-11) are written with BEEP and sound as before.
-enum : uint8_t { TONE = 0, NOISE, VOICE, BELL, AIR };
-enum : uint8_t { SQ = 0, TRI, SIN, SAW };
-enum : uint8_t { WITH = 1, COS = 2 };
-enum : uint8_t { V_END = 0, OO, OH, AH, UH, EH, EE, IH, MM };
-struct Part {
-    uint8_t  kind, wave, flags;
-    int16_t  off;
-    uint16_t ms, gap;
-    uint8_t  a, h, lv;
-    uint16_t p[4];
-    uint8_t  v[4];
-    float    k[4];
-};
-struct Sound { const Part* p; uint8_t n; uint16_t echoMs; float fb, mix, gain; };
+// The recipes and the maths are in sound_kit.cpp. A request is one byte on the
+// queue: an Id, or EVENT + an event of the kit's, which is looked up in the
+// owner's picks when its turn comes.
+using SoundKit::Part;
+using SoundKit::Recipe;
+using SoundKit::RATE;
+static const uint8_t EVENT = 0x40, WAKE = 0xFF;
 
-#define BEEP(f, to, ms, w, gap) { TONE, w, 0, 0, ms, gap, 4, 60, 100, { f, to } }
-static const Part NEW_DEVICE[] = { BEEP(660, 0, 45, TRI, 25), BEEP(880, 0, 45, TRI, 25), BEEP(1100, 0, 60, TRI, 0) };
-static const Part THROW[]      = { BEEP(300, 1500, 260, SIN, 0) };
-static const Part LAND[]       = { { NOISE, 0, 0, 0, 30, 0, 4, 60, 100 }, BEEP(180, 70, 60, SQ, 0) };
-static const Part TOAST_POP[]  = { BEEP(200, 1800, 80, SQ, 0) };
-static const Part WD_FIX[]     = { BEEP(880, 0, 70, TRI, 30), BEEP(1320, 0, 110, TRI, 0) };
-static const Part WD_LOST[]    = { BEEP(660, 220, 320, TRI, 0) };
-static const Part WD_TICK[]    = { BEEP(1800, 0, 14, SIN, 0) };
-#undef BEEP
-// The Bigfoot whoop, twice, echoing through the trees.
-static const Part WATCH_HIT[]  = {
-    { VOICE, 0, COS, 0, 520, 120, 25, 70, 100, { 240, 300, 500 }, { OO, OO, OO, OH }, { 0, 0.12f } },
-    { VOICE, 0, COS, 0, 560, 0,   25, 70, 100, { 240, 300, 520 }, { OO, OO, OO, OH }, { 0, 0.12f } } };
-static const Part HEADS_UP[]   = {
-    { VOICE, 0, COS, 0, 560, 0,   25, 70, 100, { 240, 300, 500 }, { OO, OO, OO, OH }, { 0, 0.12f } } };
-// A toy winding down: a wobble that slows and sags.
-static const Part LOW_BATT[]   = { { TONE, TRI, COS, 0, 650, 0, 5, 60, 100, { 520, 110 }, {}, { 0.12f, 9, 500 } } };
-// Two glass chimes, overlapping.
-static const Part MESSAGE[]    = {
-    { BELL, 0, 0,    0,   450, 0, 2, 0, 100, { 1568 }, {}, { 3.5f, 1, 260 } },
-    { BELL, 0, WITH, 110, 520, 0, 2, 0, 100, { 2093 }, {}, { 3.5f, 1, 320 } } };
-// Two wooden knocks on the cave door.
-static const Part VISITOR[]    = {
-    { AIR,  0,   0,    0, 35, 0,   1, 10, 120, { 950 }, {}, { 2.5f } },
-    { TONE, SIN, WITH, 0, 50, 110, 1, 10, 70,  { 230, 150 } },
-    { AIR,  0,   0,    0, 35, 0,   1, 10, 120, { 900 }, {}, { 2.5f } },
-    { TONE, SIN, 0,    0, 55, 0,   1, 10, 70,  { 220, 140 } } };
-// A doorstop spring: one flick, and it wobbles down.
-static const Part CLIPPY[]     = { { TONE, SIN, 0, 0, 380, 0, 2, 15, 100, { 420 }, {}, { 0.35f, 17, 150 } } };
-// A round slide with a short echo, up for the cable and down without it.
-static const Part PLUG_IN[]    = { { TONE, TRI, COS, 0, 260, 0, 10, 50, 100, { 220, 880 } } };
-static const Part UNPLUG[]     = { { TONE, TRI, COS, 0, 300, 0, 10, 50, 100, { 880, 220 } } };
-// T0@$TY lands: a tin box on the counter, and the lever rattles.
-static const Part LAND_TOASTER[] = {
-    { AIR,  0,   0,    0,  25,  0, 1, 10, 80,  { 2400 }, {}, { 3 } },
-    { BELL, 0,   WITH, 0,  360, 0, 2, 0,  100, { 620 },  {}, { 2.76f, 2.5f, 180 } },
-    { TONE, SIN, 0,    40, 220, 0, 2, 20, 35,  { 300 },  {}, { 0.25f, 22, 120 } } };
-// The yeti lands: big and grumpy, "OOF." out loud.
-static const Part LAND_YETI[]  = {
-    { TONE,  SIN, 0,          0, 100, 0, 1, 15, 90,  { 100, 36 } },
-    { VOICE, 0,   WITH | COS, 0, 300, 0, 8, 50, 100, { 110, 98, 80 }, { OH, OO }, { 0.85f, 0.25f } } };
-
-#define SND(a) a, (uint8_t)(sizeof(a) / sizeof(a[0]))
-static const Sound SOUNDS[(int)Id::COUNT] = {
-    { SND(NEW_DEVICE) }, { SND(WATCH_HIT), 190, 0.38f, 0.45f, 0.75f }, { SND(LOW_BATT) }, { SND(MESSAGE) },
-    { SND(VISITOR), 70, 0.2f, 0.25f }, { SND(THROW) }, { SND(LAND) }, { SND(CLIPPY) }, { SND(TOAST_POP) },
-    { SND(PLUG_IN), 90, 0.3f, 0.35f }, { SND(UNPLUG), 90, 0.3f, 0.35f },
-    { SND(LAND_TOASTER) }, { SND(LAND_YETI) }, { SND(HEADS_UP), 190, 0.38f, 0.45f, 0.75f },
-    { SND(WD_FIX) }, { SND(WD_LOST) }, { SND(WD_TICK), 0, 0, 0, 0.35f },
-};
-#undef SND
+// What an Id plays: an event the owner can set, or one of the fixed extras.
+static bool eventOf(uint8_t id, uint8_t& ev) {
+    if (id >= EVENT && id < EVENT + SoundKit::EV_COUNT) { ev = (uint8_t)(id - EVENT); return true; }
+    switch ((Id)id) {
+        case Id::NEW_DEVICE:  ev = SoundKit::EV_TRACKER; return true;
+        case Id::WATCH_HIT:   ev = SoundKit::EV_WATCH;   return true;
+        case Id::LOW_BATTERY: ev = SoundKit::EV_LOW;     return true;
+        case Id::HEADS_UP:    ev = SoundKit::EV_SQUAD;   return true;
+        case Id::MESSAGE:     ev = SoundKit::EV_MSG;     return true;
+        case Id::VISITOR:     ev = SoundKit::EV_VISIT;   return true;
+        case Id::THROW:       ev = SoundKit::EV_THROW;   return true;
+        // A pet that lands with its own noise still goes quiet with the row.
+        case Id::LAND: case Id::LAND_TOASTER: case Id::LAND_YETI: ev = SoundKit::EV_LAND; return true;
+        case Id::PLUG_IN:     ev = SoundKit::EV_PLUG;    return true;
+        case Id::UNPLUG:      ev = SoundKit::EV_UNPLUG;  return true;
+        case Id::WD_FIX:      ev = SoundKit::EV_FIX;     return true;
+        case Id::WD_LOST:     ev = SoundKit::EV_LOST;    return true;
+        default: return false;
+    }
+}
+// nullptr: the owner wants this one silent. `mul` is the pitch to play it at:
+// a set's sound has three and never plays the same one twice running.
+static const Recipe* resolve(uint8_t id, float& mul) {
+    mul = 1.0f;
+    uint8_t ev = 0;
+    if (eventOf(id, ev)) {
+        const uint8_t set = Settings::soundPick(ev);
+        if (set == SoundKit::PICK_OFF) return nullptr;
+        if (id == (uint8_t)Id::LAND_TOASTER) return &SoundKit::extra(SoundKit::X_LAND_TOASTER);
+        if (id == (uint8_t)Id::LAND_YETI)    return &SoundKit::extra(SoundKit::X_LAND_YETI);
+        if (set != SoundKit::SET_CLASSIC) {
+            static uint8_t last[SoundKit::EV_COUNT] = {};
+            static const float M[3] = { 1.0f, 1.122f, 0.891f };
+            last[ev] = (uint8_t)((last[ev] + 1 + (micros() & 1)) % 3);
+            mul = M[last[ev]];
+        }
+        return &SoundKit::recipe(set, ev);
+    }
+    switch ((Id)id) {
+        case Id::CLIPPY:      return &SoundKit::extra(SoundKit::X_CLIPPY);
+        case Id::TOAST_POP:   return &SoundKit::extra(SoundKit::X_TOAST_POP);
+        case Id::WD_TICK:     return &SoundKit::extra(SoundKit::X_WD_TICK);
+        case Id::SHOW_STING:  return &SoundKit::extra(SoundKit::X_SHOW_STING);
+        case Id::SHOW_JINGLE: return &SoundKit::extra(SoundKit::X_SHOW_JINGLE);
+        case Id::SHOW_SIREN:  return &SoundKit::extra(SoundKit::X_SHOW_SIREN);
+        case Id::SHOW_OUTRO:  return &SoundKit::extra(SoundKit::X_SHOW_OUTRO);
+        default: return nullptr;
+    }
+}
 
 #if defined(ZLX_ESP32_2)
 // ZLX-ESP32-2: PWM audio on GPIO8 (AUDIOPWM) and active-HIGH amplifier enable on GPIO24 (AMP_EN).
@@ -243,53 +214,45 @@ static uint16_t pwmDutyForVolume(uint8_t percent) {
     if (duty > maxDuty) duty = maxDuty;
     return (uint16_t)duty;
 }
-static void playPwm(Id id) {
-    const Sound& snd = SOUNDS[(int)id];
+// One voice only: the parts are played along the sound's own timeline, each one
+// cut short when the next begins, so an arpeggio of overlapping notes is still
+// heard as its notes. Parts that start together give way to the first.
+static void playPwm(uint8_t id) {
+    float mul;
+    const Recipe* snd = resolve(id, mul);
     const uint8_t vol = Settings::soundVolume();
-    if (vol == 0) return;
+    if (!snd || vol == 0) return;
     const uint16_t duty = pwmDutyForVolume(vol);
+    int start[SoundKit::PARTS_MAX];
+    SoundKit::layOut(*snd, start);
+    const uint8_t parts = snd->n < SoundKit::PARTS_MAX ? snd->n : SoundKit::PARTS_MAX;
     amp(true);
     delay(8);
-    const uint8_t parts = snd.n < 8 ? snd.n : 8;
+    int t = 0;
     for (uint8_t i = 0; i < parts; i++) {
-        const Part& st = snd.p[i];
-        if (st.flags & WITH) continue;   // single-channel PWM plays sequential parts
-        if (st.off > 0) delay(st.off);
-        uint16_t f0 = st.p[0];
-        uint16_t f1 = f0;
-        for (int k = 3; k >= 1; k--) {
-            if (st.p[k] > 0) { f1 = st.p[k]; break; }
+        const Part& st = snd->p[i];
+        if (start[i] < t || !st.lv) continue;
+        int end = start[i] + st.ms;
+        for (uint8_t j = (uint8_t)(i + 1); j < parts; j++)
+            if (start[j] > start[i]) { if (start[j] < end) end = start[j]; break; }
+        if (start[i] > t) delay(start[i] - t);
+        const int ms = end - start[i], steps = ms / 8 > 1 ? ms / 8 : 1;
+        for (int k = 0; k < steps; k++) {
+            float f = st.p[0] ? SoundKit::along(st.p, (float)(k * 8) / st.ms) : 1200.0f - 800.0f * k / steps;
+            if (st.kind != SoundKit::AIR && st.kind != SoundKit::NOISE) f *= mul;
+            ledcWrite(PIN_PWM, ledcChangeFrequency(PIN_PWM, (uint32_t)f, PWM_BITS) ? duty : 0);
+            delay(ms / steps > 0 ? ms / steps : 1);
         }
-        if (f0 == 0 && (st.kind == NOISE || st.kind == AIR)) { f0 = 1200; f1 = 400; }
-        if (f0 > 0 && st.ms > 0) {
-            const int steps = st.ms / 8 > 1 ? st.ms / 8 : 1;
-            const int stepMs = st.ms / steps;
-            for (int s = 0; s < steps; s++) {
-                const float u = steps > 1 ? (float)s / (float)(steps - 1) : 0.0f;
-                const uint32_t freq = (uint32_t)(f0 + (f1 - f0) * u);
-                const uint32_t actualFreq =
-                    ledcChangeFrequency(PIN_PWM, freq, PWM_BITS);
-				if (actualFreq != 0) {
-				    ledcWrite(PIN_PWM, duty);
-				} else {
-					ledcWrite(PIN_PWM, 0);
-				}
-				delay(stepMs > 0 ? stepMs : 1);
-            }
-            ledcWrite(PIN_PWM, 0);
-        } else if (st.ms > 0) {
-            delay(st.ms);
-        }
-        if (st.gap > 0) delay(st.gap);
+        ledcWrite(PIN_PWM, 0);
+        t = end;
     }
-    ledcWrite(PIN_PWM, 0);
     amp(false);
 }
 static void soundTask(void*) {
     uint8_t id;
     for (;;) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
-        if (id < (uint8_t)Id::COUNT) playPwm((Id)id);
+        playPwm(id);
     }
 }
 void begin() {
@@ -306,7 +269,7 @@ void begin() {
         return;
     }
     if (xTaskCreatePinnedToCore(
-            soundTask, "sound", 4096, nullptr, 2, &s_task, 0
+            soundTask, "sound", 5120, nullptr, 2, &s_task, 0
         ) != pdPASS) {
         vQueueDelete(s_q);
         s_q = nullptr;
@@ -319,19 +282,6 @@ void begin() {
         "[sound] PWM audio ready: PWM GPIO%d, AMP_EN GPIO%d\n",
         PIN_PWM, PIN_AMP
     );
-}
-void play(Id id, bool sample) {
-    if (!s_ok || id >= Id::COUNT) return;
-    if (!sample) {
-        const uint8_t mode = Settings::soundMode();
-        const bool alert = id == Id::NEW_DEVICE || id == Id::WATCH_HIT || id == Id::LOW_BATTERY
-                        || id == Id::HEADS_UP;
-        if (mode == 0 || (!alert && mode < 2)) return;
-        if (s_hush) return;
-        if (Clock::night() && id != Id::WATCH_HIT) return;
-    }
-    const uint8_t b = (uint8_t)id;
-    xQueueSend(s_q, &b, 0);
 }
 void hush(bool on) { s_hush = on; }
 void quiet() {
@@ -480,139 +430,6 @@ static void amp(bool on) { if (PIN_AMP >= 0) digitalWrite(PIN_AMP, (on == s_ampL
 // 150 KB), parts added on top of each other, then the echo and a soft limiter,
 // then it streams out 256 frames at a time, the same sample in both slots
 // (the codec takes the left). Rendering the longest one takes a few ms.
-static const float TAU_F = 6.2831853f;
-
-// Mouth shapes: the three loudest resonances of a throat, in Hz, and their widths.
-static const uint16_t VOWEL[][3] = {
-    { 0, 0, 0 }, { 300, 870, 2240 }, { 570, 840, 2410 }, { 730, 1090, 2440 }, { 640, 1190, 2390 },
-    { 530, 1840, 2480 }, { 270, 2290, 3010 }, { 390, 1990, 2550 }, { 260, 1050, 2200 } };
-static const float BANDW[3] = { 80, 110, 160 };
-static const float FORM[3]  = { 1.0f, 0.55f, 0.28f };
-
-// A seeded noise source, so a sound comes out the same every time: -1..1.
-struct Rng { uint32_t s; float next() { s = s * 1664525u + 1013904223u; return (float)(s >> 8) / 8388608.0f - 1.0f; } };
-
-// A band-pass with a peak of exactly 1 (the Audio EQ Cookbook's), for the
-// mouth and for filtered air. c = b0, b2, a1, a2; z = x1, x2, y1, y2.
-static void bpSet(float* c, float f, float bw) {
-    if (f > RATE * 0.45f) f = RATE * 0.45f;
-    const float w = TAU_F * f / (float)RATE, q = fmaxf(0.5f, f / bw), al = sinf(w) / (2 * q), a0 = 1 + al;
-    c[0] = al / a0; c[1] = -al / a0; c[2] = -2 * cosf(w) / a0; c[3] = (1 - al) / a0;
-}
-static float bpRun(const float* c, float* z, float x) {
-    const float y = c[0] * x + c[1] * z[1] - c[2] * z[2] - c[3] * z[3];
-    z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = y;
-    return y;
-}
-
-// How many points a list holds: pitches end at the first 0, vowels at V_END.
-static int pts(const uint16_t* p) { int n = 0; while (n < 4 && p[n]) n++; return n ? n : 1; }
-static int pts(const uint8_t* v)  { int n = 0; while (n < 4 && v[n]) n++; return n ? n : 1; }
-// Glide along the points, u = 0..1 through the part, in equal musical steps.
-static float along(const uint16_t* p, float u) {
-    const int n = pts(p);
-    if (n == 1) return (float)p[0];
-    const float x = u * (n - 1);
-    const int i = x >= n - 1 ? n - 2 : (int)x;
-    return (float)p[i] * powf((float)p[i + 1] / (float)p[i], x - i);
-}
-
-static int attackFrames(const Part& st) { const int a = st.a * (int)RATE / 1000; return a > 0 ? a : 1; }
-// Attack, then level until h percent of the way, then down to nothing.
-static float envLin(const Part& st, int n, int N) {
-    const int a = attackFrames(st), h = N * st.h / 100;
-    if (n < a) return (float)n / a;
-    if (n < h) return 1.0f;
-    const float r = (float)(N - n) / (float)(N - h);
-    return (st.flags & COS) ? 0.5f - 0.5f * cosf(3.1415927f * r) : r;
-}
-// Attack, then a ring that dies away, with a short fade at the very end.
-static float envRing(const Part& st, int n, int N, float ringS) {
-    const int a = attackFrames(st), tail = RATE * 12 / 1000;
-    if (n < a) return (float)n / a;
-    float e = expf(-(float)(n - a) / (float)RATE / ringS);
-    if (n > N - tail) e *= (float)(N - n) / tail;
-    return e;
-}
-
-static void renderTone(const Part& st, float* out, int N, uint32_t& lcg, float& lp) {
-    const float lv = st.lv / 100.0f;
-    float ph = 0;
-    for (int n = 0; n < N; n++) {
-        const float t = (float)n / RATE;
-        float f = along(st.p, (float)n / N);
-        if (st.k[0] > 0) f *= 1 + st.k[0] * sinf(TAU_F * st.k[1] * t) * (st.k[2] > 0 ? expf(-t * 1000 / st.k[2]) : 1);
-        float v;
-        if (st.kind == NOISE) {
-            lcg = lcg * 1664525u + 1013904223u;
-            lp += 0.25f * (((int32_t)(lcg >> 8) / 8388608.0f) - 1.0f - lp);   // one-pole low-pass
-            v = lp * 0.9f;
-        } else switch (st.wave) {
-            case SQ:  v = ph < 0.5f ? 0.35f : -0.35f; break;
-            case TRI: v = (ph < 0.5f ? (ph * 4.0f - 1.0f) : (3.0f - ph * 4.0f)) * 0.7f; break;
-            case SIN: v = sinf(ph * TAU_F) * 0.7f; break;
-            default:  v = (ph * 2.0f - 1.0f) * 0.4f; break;
-        }
-        out[n] += v * envLin(st, n, N) * lv;
-        ph += f / RATE;
-        if (ph >= 1.0f) ph -= 1.0f;
-    }
-}
-
-// A throat: a Rosenberg glottal pulse at the pitch, its slope (what the mouth
-// hears) through three resonances that glide between the vowels, plus breath.
-static void renderVoice(const Part& st, float* out, int N) {
-    Rng r = { 777 };
-    const float sz = st.k[0] > 0 ? st.k[0] : 1.0f, br = st.k[1], vd = st.k[3], lv = st.lv / 100.0f;
-    const int h0 = (int)(st.k[2] * RATE / 1000);
-    const int nv = pts(st.v);
-    float ph = 0, prev = 0, jit = 0, c[3][4] = {}, z[3][4] = {};
-    for (int n = 0; n < N; n++) {
-        const float u = (float)n / N, t = (float)n / RATE;
-        jit += (r.next() * 0.5f - jit) * 0.02f;
-        const float f0 = along(st.p, u) * (1 + 0.012f * sinf(TAU_F * 5.2f * t) + 0.01f * jit + vd * sinf(TAU_F * 6 * t));
-        ph += f0 / RATE;
-        if (ph >= 1.0f) ph -= 1.0f;
-        const float pu = ph < 0.4f ? 0.5f - 0.5f * cosf(3.1415927f * ph / 0.4f)
-                       : ph < 0.56f ? cosf(1.5707963f * (ph - 0.4f) / 0.16f) : 0.0f;
-        float e = (pu - prev) * RATE / (f0 * 7.85f);
-        prev = pu;
-        const float hs = n < h0 ? 1.0f - (float)n / h0 : 0.0f;    // the h of "hey"
-        e = e * (1 - hs * 0.85f) + r.next() * (br * 0.35f + hs * 0.9f);
-        if ((n & 15) == 0) {
-            const float x = u * (nv - 1);
-            const int i = nv < 2 ? 0 : (x >= nv - 1 ? nv - 2 : (int)x);
-            const float fr = x - i;
-            const uint16_t* A = VOWEL[st.v[i]];
-            const uint16_t* B = VOWEL[st.v[nv < 2 ? i : i + 1]];
-            for (int k = 0; k < 3; k++) bpSet(c[k], (A[k] + (B[k] - A[k]) * fr) * sz, BANDW[k]);
-        }
-        float y = 0;
-        for (int k = 0; k < 3; k++) y += bpRun(c[k], z[k], e) * FORM[k];
-        out[n] += y * 1.7f * envLin(st, n, N) * lv;
-    }
-}
-
-static void renderBell(const Part& st, float* out, int N) {
-    const float fc = st.p[0], fm = fc * st.k[0], I = st.k[1], ring = st.k[2] / 1000.0f;
-    const float ie = ring * (st.k[3] > 0 ? st.k[3] : 0.5f), lv = st.lv / 100.0f;
-    for (int n = 0; n < N; n++) {
-        const float t = (float)n / RATE;
-        const float v = sinf(TAU_F * fc * t + I * expf(-t / ie) * sinf(TAU_F * fm * t));
-        out[n] += v * 0.55f * envRing(st, n, N, ring) * lv;
-    }
-}
-
-static void renderAir(const Part& st, float* out, int N) {
-    Rng r = { 4242 };
-    const float q = st.k[0] > 0 ? st.k[0] : 1.0f, lv = st.lv / 100.0f;
-    float c[4] = {}, z[4] = {};
-    for (int n = 0; n < N; n++) {
-        if ((n & 15) == 0) { const float fc = along(st.p, (float)n / N); bpSet(c, fc, fc / q); }
-        out[n] += bpRun(c, z, r.next()) * 1.4f * envLin(st, n, N) * lv;
-    }
-}
-
 static void writeFrames(int16_t* buf, int frames) {
     size_t done = 0;
     i2s_write(PORT, buf, (size_t)frames * 4, &done, portMAX_DELAY);
@@ -630,22 +447,25 @@ static void* bigAlloc(size_t bytes) {
 }
 
 #if defined(CARDPUTER_ADV)
-// Tones only, made as they play: no whole-sound buffer (no PSRAM here). Each
-// part is a pitch glide on its own: a TONE as written, a VOICE as a triangle
-// through the same pitches, a BELL as a ringing sine at its pitch. Noise and
-// air are left out, and so is the echo. Parts that overlap are added.
-static void playNow(Id id) {
-    const Sound& snd = SOUNDS[(int)id];
-    const uint8_t parts = snd.n < 8 ? snd.n : 8;
-    int at[8], len[8], t = 0, last = 0;
-    float ph[8] = {};
+// Made as they play: no whole-sound buffer (no PSRAM here). Each part is on
+// its own: a TONE as written, a VOICE as a triangle through the same pitches,
+// a BELL or a plucked string as a ringing sine, AIR as noise through a simple
+// resonance. The echo is left out. Parts that overlap are added.
+static void playNow(uint8_t id) {
+    using namespace SoundKit;
+    static const float TAU_F = 6.2831853f;
+    float mul;
+    const Recipe* sp = resolve(id, mul);
+    if (!sp) return;
+    const Recipe& snd = *sp;
+    const uint8_t parts = snd.n < PARTS_MAX ? snd.n : PARTS_MAX;
+    int at[PARTS_MAX], len[PARTS_MAX];
+    float ph[PARTS_MAX] = {}, lo[PARTS_MAX] = {}, bp[PARTS_MAX] = {};
+    uint32_t seed = 4242;
+    const int t = layOut(snd, at);
     for (uint8_t i = 0; i < parts; i++) {
-        const Part& st = snd.p[i];
-        const int ms = ((st.flags & WITH) ? last : t) + st.off;
-        last = ms;
-        if (ms + st.ms + st.gap > t) t = ms + st.ms + st.gap;
-        at[i] = ms * (int)RATE / 1000;
-        len[i] = (st.kind == NOISE || st.kind == AIR) ? 0 : st.ms * (int)RATE / 1000;
+        at[i]  = at[i] * (int)RATE / 1000;
+        len[i] = snd.p[i].ms * (int)RATE / 1000;
     }
     const int total = (t + 30) * (int)RATE / 1000;
     const float pct = (float)Settings::soundVolume() / 100.0f;
@@ -665,10 +485,19 @@ static void playNow(Id id) {
                 if (j < 0 || j >= N) continue;
                 const Part& st = snd.p[i];
                 const float tt = (float)j / RATE, lv = st.lv / 100.0f;
-                float f, e, x;
-                if (st.kind == BELL) {
+                float f, x;
+                const float e = envelope(st, j, N);
+                if (st.kind == AIR || st.kind == NOISE) {
+                    seed = seed * 1664525u + 1013904223u;
+                    const float r = (float)(seed >> 8) / 8388608.0f - 1.0f;
+                    f = st.p[0] ? along(st.p, (float)j / N) : 900.0f;
+                    const float w = f > 2600 ? 0.95f : TAU_F * f / RATE, q = st.k[0] > 0 ? 1.0f / st.k[0] : 1.0f;
+                    lo[i] += w * bp[i];                       // a state-variable band-pass
+                    bp[i] += w * (r - lo[i] - q * bp[i]);
+                    x = bp[i] * q * 1.4f;
+                    if (st.kind == AIR && st.k[1] > 0) x *= 0.5f + 0.5f * sinf(TAU_F * st.k[1] * tt);
+                } else if (st.kind == BELL || st.kind == PLUCK || st.kind == KALIMBA) {
                     f = st.p[0];
-                    e = envRing(st, j, N, st.k[2] / 1000.0f);
                     x = sinf(ph[i] * TAU_F) * 0.55f;
                 } else {
                     f = along(st.p, (float)j / N);
@@ -684,16 +513,14 @@ static void playNow(Id id) {
                             default:  x = (ph[i] * 2.0f - 1.0f) * 0.4f; break;
                         }
                     }
-                    e = envLin(st, j, N);
+                    if (st.kind == TONE && st.k[3] > 0) x *= 0.5f + 0.5f * sinf(TAU_F * st.k[3] * tt);
                 }
                 v += x * e * lv;
-                ph[i] += f / RATE;
+                ph[i] += f * mul / RATE;
                 if (ph[i] >= 1.0f) ph[i] -= 1.0f;
             }
             v *= g;
-            const float a = fabsf(v);
-            const float o = a < 0.7f ? v : copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), v);
-            const int16_t q = (int16_t)(o * vol);
+            const int16_t q = (int16_t)(soft(v) * vol);
             buf[k * 2] = q; buf[k * 2 + 1] = q;
         }
         writeFrames(buf, n);
@@ -705,54 +532,26 @@ static void playNow(Id id) {
     i2s_stop(PORT);
 }
 #else
-static void playNow(Id id) {
-    const Sound& snd = SOUNDS[(int)id];
-    // Lay the parts out in time, the way the Lab did.
-    const uint8_t parts = snd.n < 8 ? snd.n : 8;
-    int start[8], t = 0, last = 0;
-    for (uint8_t i = 0; i < parts; i++) {
-        const Part& st = snd.p[i];
-        start[i] = ((st.flags & WITH) ? last : t) + st.off;
-        last = start[i];
-        if (start[i] + st.ms + st.gap > t) t = start[i] + st.ms + st.gap;
-    }
-    const int total = (t + snd.echoMs * 6 + 30) * (int)RATE / 1000;
-    float* mix = (float*)bigAlloc((size_t)total * sizeof(float));
-    if (!mix) { Serial.println("[sound] no memory for the sound"); return; }
-    memset(mix, 0, (size_t)total * sizeof(float));
-
-    uint32_t lcg = 0x5EED1234u;
-    float lp = 0;
-    for (uint8_t i = 0; i < parts; i++) {
-        const Part& st = snd.p[i];
-        const int at = start[i] * (int)RATE / 1000, N = st.ms * (int)RATE / 1000;
-        if (at < 0 || at + N > total) continue;
-        switch (st.kind) {
-            case VOICE: renderVoice(st, mix + at, N); break;
-            case BELL:  renderBell(st, mix + at, N);  break;
-            case AIR:   renderAir(st, mix + at, N);   break;
-            default:    renderTone(st, mix + at, N, lcg, lp); break;
-        }
-    }
-    if (snd.echoMs) {
-        const int D = snd.echoMs * (int)RATE / 1000;
-        float* line = (float*)bigAlloc((size_t)D * sizeof(float));
-        if (line) {
-            memset(line, 0, (size_t)D * sizeof(float));
-            for (int n = 0, i = 0; n < total; n++) {
-                const float z = line[i];
-                line[i] = mix[n] + z * snd.fb;
-                mix[n] += z * snd.mix;
-                if (++i == D) i = 0;
-            }
-            free(line);
-        }
-    }
+// The whole sound, at full level (free() it). nullptr: silent, or no memory.
+static float* renderSound(uint8_t id, int& total, float& gain) {
+    float mul;
+    const Recipe* snd = resolve(id, mul);
+    if (!snd) return nullptr;
+    gain = snd->gain > 0 ? snd->gain : 1.0f;
+    float* mix = SoundKit::render(*snd, mul, total, bigAlloc, free);
+    if (!mix) Serial.println("[sound] no memory for the sound");
+    return mix;
+}
+static void playNow(uint8_t id) {
+    int total = 0;
+    float g = 1.0f;
+    float* mix = renderSound(id, total, g);
+    if (!mix) return;
 
     // The percent squared: the ear hears loudness on a curve, and squaring
     // the slider gives the bottom half of it real steps instead of a jump.
     const float pct = (float)Settings::soundVolume() / 100.0f;
-    const float vol = pct * pct * 32000.0f, g = snd.gain > 0 ? snd.gain : 1.0f;
+    const float vol = pct * pct * 32000.0f;
     int16_t buf[CHUNK * 2];
 
     i2s_start(PORT);
@@ -762,10 +561,7 @@ static void playNow(Id id) {
     for (int at = 0; at < total; ) {
         const int n = (total - at) < CHUNK ? (total - at) : CHUNK;
         for (int i = 0; i < n; i++, at++) {
-            // A soft limiter: untouched under 0.7, then rounding off toward 1.
-            const float v = mix[at] * g, a = fabsf(v);
-            const float o = a < 0.7f ? v : copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), v);
-            const int16_t s = (int16_t)(o * vol);
+            const int16_t s = (int16_t)(SoundKit::soft(mix[at] * g) * vol);
             buf[i * 2] = s; buf[i * 2 + 1] = s;
         }
         writeFrames(buf, n);
@@ -779,13 +575,56 @@ static void playNow(Id id) {
     i2s_stop(PORT);
 }
 
+#if SQW_FILM_SOUND
+// A film's soundtrack, for as long as the film asks for it. The board's own
+// sounds play over it, and it steps back for them.
+static void playFilm() {
+    int16_t buf[CHUNK * 2], film[CHUNK];
+    float* fx = nullptr; int fxN = 0, fxAt = 0; float fxG = 1.0f, level = 0.0f;
+    i2s_start(PORT);
+    silence(buf, 24);
+    amp(true);
+    silence(buf, 16);
+    FilmSound::started();
+    while (FilmSound::wanted()) {
+        const int got = FilmSound::pull(film, CHUNK);
+        if (got < CHUNK) memset(film + got, 0, (size_t)(CHUNK - got) * sizeof(int16_t));
+        uint8_t id;
+        if (!fx && xQueueReceive(s_q, &id, 0) == pdTRUE && id != WAKE) { fx = renderSound(id, fxN, fxG); fxAt = 0; }
+        // Two volumes: the film's own, and the board's for its sounds over it.
+        const float pct = (float)Settings::showVolume() / 100.0f, vol = pct * pct;
+        const float own = (float)Settings::soundVolume() / 100.0f;
+        const float to = fx ? 0.3f : 1.0f;
+        for (int i = 0; i < CHUNK; i++) {
+            level += (to - level) * 0.002f;                 // about 30 ms to step back, or up
+            float v = film[i] / 32768.0f * level * vol;
+            if (fx) { v += SoundKit::soft(fx[fxAt] * fxG) * own * own; if (++fxAt >= fxN) { free(fx); fx = nullptr; } }
+            const int16_t s = (int16_t)(SoundKit::soft(v) * 32000.0f);
+            buf[i * 2] = s; buf[i * 2 + 1] = s;
+        }
+        writeFrames(buf, CHUNK);
+        FilmSound::wrote(got);
+    }
+    free(fx);
+    silence(buf, 16);
+    amp(false);
+    silence(buf, 24);
+    i2s_zero_dma_buffer(PORT);
+    i2s_stop(PORT);
+    FilmSound::stopped();
+}
+#endif
+
 #endif
 
 static void soundTask(void*) {
     uint8_t id;
     for (;;) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
-        if (id < (uint8_t)Id::COUNT) playNow((Id)id);
+        if (id != WAKE) playNow(id);
+#if SQW_FILM_SOUND
+        if (FilmSound::wanted()) playFilm();                // woken for it (0xFF), or a sound got in first
+#endif
     }
 }
 
@@ -826,7 +665,7 @@ void begin() {
 #if SOUND_NO_CODEC
     i2s_stop(PORT);
     s_q = xQueueCreate(4, sizeof(uint8_t));
-    xTaskCreatePinnedToCore(soundTask, "sound", 4096, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
+    xTaskCreatePinnedToCore(soundTask, "sound", 5120, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
     s_ok = s_q && s_task;
     Serial.printf("[sound] I2S amp ready: BCK %d WS %d DOUT %d%s\n", PIN_BCK, PIN_WS, PIN_DOUT, s_ok ? "" : " -- task failed");
 #else
@@ -835,7 +674,7 @@ void begin() {
     i2s_stop(PORT);
     if (!ok) { Serial.println("[sound] ES8311 setup failed"); return; }
     s_q = xQueueCreate(4, sizeof(uint8_t));
-    xTaskCreatePinnedToCore(soundTask, "sound", 4096, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
+    xTaskCreatePinnedToCore(soundTask, "sound", 5120, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
     s_ok = s_q && s_task;
 #if defined(WIO_TRACKER_L2_PRO)
     Serial.printf("[sound] ES8311 id %02X%02X, volume %u%%, amp on TCA9535 P14%s\n",
@@ -847,19 +686,6 @@ void begin() {
 #endif
 }
 
-void play(Id id, bool sample) {
-    if (!s_ok || id >= Id::COUNT) return;
-    if (!sample) {
-        const uint8_t mode = Settings::soundMode();          // 0 OFF, 1 ALERTS, 2 ALL
-        const bool alert = id == Id::NEW_DEVICE || id == Id::WATCH_HIT || id == Id::LOW_BATTERY
-                        || id == Id::HEADS_UP;
-        if (mode == 0 || (!alert && mode < 2)) return;
-        if (s_hush) return;
-        if (Clock::night() && id != Id::WATCH_HIT) return;
-    }
-    const uint8_t b = (uint8_t)id;
-    xQueueSend(s_q, &b, 0);        // a full queue drops the sound, not the frame
-}
 
 void hush(bool on) { s_hush = on; }
 
@@ -873,6 +699,35 @@ bool present() { return s_ok; }
 
 void ampLow(bool activeLow) { s_ampLow = activeLow; amp(false); }
 
+
 }  // namespace Sound
 #endif  // defined(ZLX_ESP32_2)
+
+namespace Sound {
+// The rules, for both kinds of board. `alert` is a sound ALERTS plays too.
+static bool mayNow(bool alert, bool evenAtNight) {
+    const uint8_t mode = Settings::soundMode();              // 0 OFF, 1 ALERTS, 2 ALL
+    if (!s_ok || mode == 0 || (!alert && mode < 2) || s_hush) return false;
+    return evenAtNight || !Clock::night();
+}
+static void ask(uint8_t b) { if (s_ok) xQueueSend(s_q, &b, 0); }   // a full queue drops the sound, not the frame
+void play(Id id, bool sample) {
+    if (id >= Id::COUNT) return;
+    const bool alert = id == Id::NEW_DEVICE || id == Id::WATCH_HIT || id == Id::LOW_BATTERY || id == Id::HEADS_UP;
+    if (sample || mayNow(alert, id == Id::WATCH_HIT)) ask((uint8_t)id);
+}
+void newDevice(uint8_t type, bool mustHear) {
+    static SoundKit::Gate gate;
+    const SoundKit::Event ev = SoundKit::eventFor((DetectionType)type);
+    // A kind that is set to SILENT does not use up the quiet between two sounds.
+    if (Settings::soundPick(ev) == SoundKit::PICK_OFF || !mayNow(true, false)) return;
+    if (SoundKit::mayPlay(gate, Settings::soundOften(), ev, mustHear, millis())) ask((uint8_t)(EVENT + ev));
+}
+void sampleEvent(uint8_t ev) { if (ev < SoundKit::EV_COUNT) ask((uint8_t)(EVENT + ev)); }
+#if SQW_FILM_SOUND
+// Its own switch: the show can have sound with the board's own sounds OFF.
+bool showMay() { return s_ok && Settings::bumperSound() && !s_hush && !Clock::night(); }
+void filmWake() { ask(WAKE); }
+#endif
+}  // namespace Sound
 #endif  // SQW_SPEAKER

@@ -10,6 +10,15 @@
 #include "art_packs.h"
 #include "pack_shelf.h"   // SQW_PACK_SHELF: packs in the board's own flash
 #include "ota_move.h"     // SQW_MOVE: the WiFi move onto the updater layout
+#include "news_feed.h"    // NEWS FEED: headlines while the boot check is joined
+#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+#include "updater_screen.h"   // the updater refresh: are its close-ups this build's?
+#include <esp_partition.h>
+#include <esp_ota_ops.h>
+#include <esp_image_format.h>
+#include "mbedtls/sha256.h"
+#include "mbedtls_compat.h"
+#endif
 #include <ctype.h>
 #include <Arduino.h>
 #include <WiFi.h>
@@ -606,6 +615,179 @@ bool join() {
     return true;
 }
 
+#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+// ---- The updater refresh ----------------------------------------------------
+//
+// SquachWatch on the updater layout borrows the Max Headroom close-ups from
+// the updater's flash (updater_screen.cpp, findShared), and the updater only
+// ever came by USB or the one-time WiFi move. So SquachWatch now keeps it in
+// step itself, writing the site's <env>-updater.bin (signed for
+// "<env>:updater", like the move's) into the updater's slot:
+//   - before every WiFi update, when the updater here is not the release
+//     being installed (download(): the new updater then installs it), and
+//   - at the boot check and on the UPDATE screen, when this release is the
+//     site's latest and the updater here lacks its close-ups (a board that
+//     took this release from an older updater).
+//
+// Safe to cut at any point: SquachWatch runs from app0, never from the slot
+// it writes, so it always starts again. A slot left half-written, or one
+// that fails a check, has its first sector erased so it can never start, and
+// SquachWatch will not hand over to it (handToUpdater: set_boot_partition
+// checks the whole image first); the next try writes it again. Never while
+// this SquachWatch is on trial: a rollback then would land on the updater.
+bool s_refreshing = false;
+bool s_freshUpdater = false;   // written this session: the site's latest, already in place
+void (*s_noteHook)(const char*) = nullptr;
+void note(const char* m) { if (s_noteHook) s_noteHook(m); }
+
+const esp_partition_t* updaterSlot() {
+    return esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "updater");
+}
+bool updaterVerifies(const esp_partition_t* p) {
+    esp_partition_pos_t pos = { p->address, p->size };
+    esp_image_metadata_t md = {};
+    return esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &md) == ESP_OK;
+}
+void spoil(const esp_partition_t* p) { esp_partition_erase_range(p, 0, 4096); }
+const char* bare(const char* v) { return (v && (*v == 'v' || *v == 'V')) ? v + 1 : (v ? v : ""); }
+bool onTrial() {
+    esp_ota_img_states_t st;
+    return esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+}
+// The release the updater here was built for.
+bool updaterIs(const esp_partition_t* up, const char* version) {
+    esp_app_desc_t d;
+    return esp_ota_get_partition_description(up, &d) == ESP_OK && strcmp(bare(d.version), bare(version)) == 0;
+}
+
+// The site's updater into the slot. NONE only once it is written, signed
+// and whole.
+Fail writeUpdater(const esp_partition_t* up) {
+    s_refreshing = true;
+    s_rx = s_size = 0;
+    note("UPDATING THE UPDATER (ONCE)");
+    char file[48];
+    uint8_t sig[80];
+    size_t sigLen = 0;
+    snprintf(file, sizeof file, "%s-updater.sig", OtaCore::buildName());
+    Reply r = getSmall(file, sig, sizeof sig, sigLen);
+    if (r.got != Got::OK) { s_refreshing = false; Serial.printf("[ota] updater refresh: no signature (%s)\n", s_why); return failFor(r.got); }
+    if (sigLen < 8 || sigLen >= sizeof sig) { s_refreshing = false; return Fail::NOT_SIGNED; }
+    WiFiClient& c = *client();
+    snprintf(file, sizeof file, "%s-updater.bin", OtaCore::buildName());
+    r = getTries(c, file, STALL_TIMEOUT_MS, 3);
+    if (r.got != Got::OK || r.length < 1024 || (uint32_t)r.length > up->size) {
+        c.stop();
+        s_refreshing = false;
+        Serial.printf("[ota] updater refresh: no updater file (%s, %ld bytes)\n", s_why, (long)r.length);
+        return r.got != Got::OK ? failFor(r.got) : Fail::TOO_BIG;
+    }
+    const uint32_t size = (uint32_t)r.length, t0 = millis();
+    uint8_t* buf = (uint8_t*)malloc(4096);
+    if (!buf) { c.stop(); s_refreshing = false; return Fail::LOW_MEMORY; }
+    s_size = size;
+    Serial.printf("[ota] updater refresh: %lu bytes into the updater's slot\n", (unsigned long)size);
+    // From here the slot is incomplete until every check below has passed.
+    const uint32_t BLK = 64 * 1024, room = (size + BLK - 1) / BLK * BLK;
+    Fail f = Fail::NONE;
+    for (uint32_t a = 0; a < room && f == Fail::NONE; a += BLK) {
+        if (esp_partition_erase_range(up, a, BLK) != ESP_OK) f = Fail::WRITE_ERROR;
+        vTaskDelay(1);
+    }
+    mbedtls_sha256_context sha;
+    mbedtls_sha256_init(&sha);
+    sqw_sha256_starts(&sha, 0);
+    static const char PREFIX[] = "SQWOTA1\n";
+    sqw_sha256_update(&sha, (const uint8_t*)PREFIX, sizeof PREFIX - 1);
+    sqw_sha256_update(&sha, (const uint8_t*)OtaCore::buildName(), strlen(OtaCore::buildName()));
+    sqw_sha256_update(&sha, (const uint8_t*)":updater\n", 9);
+    uint32_t got = 0, last = millis();
+    uint8_t shown = 0;
+    while (f == Fail::NONE && got < size) {
+        if (s_cancel) { f = Fail::CANCELLED; break; }
+        const int a = c.available();
+        if (a <= 0) {
+            if (!c.connected()) { f = Fail::LOST_CONNECTION; break; }
+            if (millis() - last > STALL_TIMEOUT_MS) { f = Fail::TIMEOUT; break; }
+            delay(2);
+            continue;
+        }
+        size_t want = (size_t)a < 4096 ? (size_t)a : 4096;
+        if (want > size - got) want = size - got;
+        const int n = c.read(buf, want);
+        if (n <= 0) continue;
+        if (got == 0 && buf[0] != 0xE9) { f = Fail::NOT_FIRMWARE; break; }   // not an ESP32 program
+        if (esp_partition_write(up, got, buf, (size_t)n) != ESP_OK) { f = Fail::WRITE_ERROR; break; }
+        sqw_sha256_update(&sha, buf, (size_t)n);
+        got += (uint32_t)n;
+        s_rx = got;
+        last = millis();
+        const uint8_t q = (uint8_t)(got * 4 / size);
+        if (q != shown) {
+            shown = q;
+            char m[40];
+            snprintf(m, sizeof m, "UPDATING THE UPDATER %u%%", (unsigned)(got * 100 / size));
+            note(m);
+        }
+    }
+    c.stop();
+    free(buf);
+    uint8_t hash[32];
+    sqw_sha256_finish(&sha, hash);
+    mbedtls_sha256_free(&sha);
+    if (f == Fail::NONE && got != size) f = Fail::LOST_CONNECTION;
+#if defined(SQW_BENCH_UNSIGNED)
+    if (f == Fail::NONE) Serial.println("[ota] BENCH BUILD: updater refresh signature not checked");
+#else
+    if (f == Fail::NONE) {
+        const int rc = OtaCore::checkSig(hash, sig, sigLen);
+        if (rc != 0) { Serial.printf("[ota] updater refresh: the signature failed (-0x%04x)\n", (unsigned)-rc); f = Fail::BAD_SIGNATURE; }
+    }
+#endif
+    if (f == Fail::NONE && !updaterVerifies(up)) f = Fail::DAMAGED;
+    if (f != Fail::NONE) {
+        spoil(up);
+        Serial.printf("[ota] updater refresh: stopped at %lu of %lu bytes (fail %u); the slot is marked unusable, the next try writes it again\n",
+                      (unsigned long)got, (unsigned long)size, (unsigned)f);
+    } else {
+        UpdScreen::forgetArt();
+        s_freshUpdater = true;
+        Serial.printf("[ota] updater refresh: done, %lu bytes in %lu ms; close-ups %s\n", (unsigned long)size,
+                      (unsigned long)(millis() - t0), UpdScreen::artReady() ? "found" : "not this build's");
+    }
+    s_refreshing = false;
+    return f;
+}
+
+// The boot check and the UPDATE screen: this release is the site's latest,
+// so its updater is there, and the one here lacks its close-ups (or does not
+// verify at all). A working updater gets three tries a release; a broken one
+// is mended every time, since updates wait on it.
+void refreshUpdater(const char* siteLatest) {
+    const esp_partition_t* up = updaterSlot();
+    if (!up) return;
+    const bool works = updaterVerifies(up);
+    if (works && UpdScreen::artReady()) return;
+    if (strcmp(bare(siteLatest), bare(FIRMWARE_VERSION)) != 0) {
+        Serial.printf("[ota] updater refresh: the site has %s, this is %s; not now\n", *bare(siteLatest) ? bare(siteLatest) : "nothing", bare(FIRMWARE_VERSION));
+        return;
+    }
+    if (onTrial()) { Serial.println("[ota] updater refresh: SquachWatch is still on trial; next start"); return; }
+    Preferences pr;
+    if (works && pr.begin("sqwart", false)) {
+        const uint8_t n = pr.getString("tryv", "") == bare(FIRMWARE_VERSION) ? pr.getUChar("tryn", 0) : 0;
+        if (n >= 3) { pr.end(); Serial.println("[ota] updater refresh: three tries for this release, no more"); return; }
+        pr.putString("tryv", bare(FIRMWARE_VERSION));
+        pr.putUChar("tryn", (uint8_t)(n + 1));
+        pr.end();
+    }
+    Serial.printf("[ota] updater refresh: %s\n", works ? "the updater here is older" : "the updater here does not verify");
+    if (writeUpdater(up) == Fail::NONE && UpdScreen::artReady() && pr.begin("sqwart", false)) {
+        pr.remove("tryv"); pr.remove("tryn"); pr.end();
+    }
+}
+#endif  // SQW_SHARE_HEADS
+
 bool check() {
     s_state = State::CHECKING;
     Serial.printf("[ota] checking %s, largest block %lu\n", OTA_WIFI_BASE,
@@ -859,6 +1041,18 @@ void download() {
     if (s_move) { moveDownload(); return; }
 #endif
     if (OtaCore::updaterLayout()) {
+#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+        // The updater that installs this release is this release's own: it
+        // carries the close-ups the new SquachWatch will look for.
+        if (const esp_partition_t* up = updaterSlot()) {
+            if (!s_freshUpdater && !updaterIs(up, s_latest) && !onTrial()) {
+                s_state = State::DOWNLOADING;
+                s_downloadStarted = true;
+                const Fail rf = writeUpdater(up);
+                if (rf != Fail::NONE) { memset(s_pass, 0, sizeof s_pass); fail(rf); return; }
+            }
+        }
+#endif
         // One SquachWatch slot: the updater does the download (ota_core.h).
         s_state = State::VERIFYING;
         const Fail f = OtaCore::handToUpdater(s_ssid, s_pass, s_latest);
@@ -975,6 +1169,9 @@ void run(void*) {
         if (check()) {
 #if SQW_ART_PACK
             syncPacks();
+#endif
+#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+            refreshUpdater(s_latest);
 #endif
             s_state = State::READY;
             while (!s_install && !s_cancel) delay(50);
@@ -1198,6 +1395,83 @@ void connect(const char* ssid, const char* pass, bool save) {
     }
 }
 
+#ifndef NEWS_HOST
+#define NEWS_HOST "news.squachwatch.com"
+#endif
+#ifndef NEWS_PORT
+#define NEWS_PORT 80
+#endif
+bool s_bootUpdates = true;
+bool s_bootNews    = false;
+
+// NEWSROOM's headlines (news_feed.h): GET /feed from the news worker, plain
+// HTTP like the manifest -- headlines are public, and a TLS handshake wants
+// 40 KB in one piece (above). About 1 KB comes back. Chunked or not, as the
+// worker's edge sends it. Never longer than `budgetMs`; a miss costs nothing
+// but the headlines, and the show has its own news.
+void fetchNews(uint32_t budgetMs) {
+    const uint32_t t0 = millis();
+    auto left = [&]() -> uint32_t { const uint32_t u = millis() - t0; return u < budgetMs ? budgetMs - u : 0; };
+    IPAddress ip;
+    if (!WiFi.hostByName(NEWS_HOST, ip)) { Serial.printf("[news] name lookup for %s failed\n", NEWS_HOST); return; }
+    WiFiClient c;
+    if (left() < 300 || !c.connect(ip, NEWS_PORT, (int32_t)left())) { Serial.println("[news] no connection"); return; }
+    c.printf("GET /feed HTTP/1.1\r\nHost: %s\r\nUser-Agent: SquachWatch/%s\r\nConnection: close\r\n\r\n", NEWS_HOST, FIRMWARE_VERSION);
+    char line[96];
+    int code = 0;
+    if (readLine(c, line, sizeof line, left()) && strncmp(line, "HTTP/", 5) == 0) {
+        const char* sp = strchr(line, ' ');
+        if (sp) code = atoi(sp + 1);
+    }
+    int32_t length = -1;
+    bool chunked = false, text = false;
+    while (code && readLine(c, line, sizeof line, left()) && line[0]) {
+        if (strncasecmp(line, "Content-Length:", 15) == 0)          length = atol(line + 15);
+        else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0)  chunked = strstr(line + 18, "chunked") != nullptr;
+        else if (strncasecmp(line, "Content-Type:", 13) == 0)       text = strstr(line + 13, "text/plain") != nullptr;
+    }
+    if (code != 200 || !text) {
+        Serial.printf("[news] HTTP %d%s\n", code, code == 200 ? ", not the feed" : "");
+        c.stop();
+        return;
+    }
+    const size_t CAP = 2048;
+    char* body = (char*)malloc(CAP);
+    if (!body) { c.stop(); return; }
+    size_t len = 0;
+    // One byte at a time is fine for a kilobyte, and keeps chunked simple.
+    auto byte = [&]() -> int {
+        while (c.available() <= 0) {
+            if (!c.connected() || !left()) return -1;
+            delay(5);
+        }
+        return c.read();
+    };
+    if (chunked) {
+        bool cut = false;
+        while (!cut && readLine(c, line, sizeof line, left())) {
+            const long n = strtol(line, nullptr, 16);
+            if (n <= 0) break;
+            for (long i = 0; i < n; i++) {
+                const int ch = byte();
+                if (ch < 0) { cut = true; break; }
+                if (len < CAP - 1) body[len++] = (char)ch;
+            }
+            if (!cut) readLine(c, line, sizeof line, left());   // the CR LF after the chunk
+        }
+    } else {
+        while (len < CAP - 1 && (length < 0 || (int32_t)len < length)) { const int ch = byte(); if (ch < 0) break; body[len++] = (char)ch; }
+    }
+    c.stop();
+    body[len] = '\0';
+    const bool ok = NewsFeed::parse(body, len, Clock::trusted() ? Clock::nowEpoch() : 0);
+    free(body);
+    Serial.printf("[news] %u bytes in %lu ms: %s, %u headlines\n", (unsigned)len, (unsigned long)(millis() - t0),
+                  ok ? "read" : "not a feed", (unsigned)NewsFeed::count());
+}
+
+void setBootWants(bool updates, bool news) { s_bootUpdates = updates; s_bootNews = news; }
+
 bool bootCheck(uint32_t budgetMs) {
     readSaved();
     if (!s_n) return false;
@@ -1288,6 +1562,7 @@ bool bootCheck(uint32_t budgetMs) {
     else if (st == WL_NO_SSID_AVAIL)  setResult((int8_t)pick, SavedResult::NOT_FOUND);
     else if (st == WL_CONNECT_FAILED) setResult((int8_t)pick, SavedResult::BAD_PASSWORD);
     bool found = false;
+    char siteLatest[16] = "";
     if (st == WL_CONNECTED) {
         Serial.printf("[ota] boot check: joined in %lu ms, signal %d dBm\n", (unsigned long)(millis() - t0), (int)WiFi.RSSI());
         uint8_t body[1024];
@@ -1303,6 +1578,7 @@ bool bootCheck(uint32_t budgetMs) {
         // its block -- measured, twice. Nothing rides on this answer but a
         // notice; an install checks the signature. One try only: the boot
         // is waiting, and the update screen knocks again with words.
+        if (s_bootUpdates) {
         WiFiClient plain;
         char file[48];
         snprintf(file, sizeof file, "manifest-%s.json", OtaCore::buildName());
@@ -1321,6 +1597,7 @@ bool bootCheck(uint32_t budgetMs) {
                 body[len] = '\0';
                 char latest[16];
                 if (parseVersion((const char*)body, latest, sizeof latest)) {
+                    snprintf(siteLatest, sizeof siteLatest, "%s", latest);
                     Serial.printf("[ota] boot check: site has %s, running %s\n", latest, FIRMWARE_VERSION);
                     OtaCore::noteAvailable(latest, "");
                     // Only once it is known to be newer: noteAvailable drops
@@ -1333,6 +1610,7 @@ bool bootCheck(uint32_t budgetMs) {
                 Serial.printf("[ota] boot check: manifest: %s\n", s_why);
             }
             plain.stop();
+        }
         }
         // The clock, asked AFTER the manifest rather than alongside it. The
         // two used to overlap to save a moment, and on two boots in three
@@ -1358,6 +1636,11 @@ bool bootCheck(uint32_t budgetMs) {
                       (unsigned long)(millis() - t2), clk);
     }
     Clock::syncStop();
+    // The headlines last: after the clock, so their age can be told.
+    if (st == WL_CONNECTED && s_bootNews) fetchNews(3000);
+#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+    if (st == WL_CONNECTED && s_bootUpdates) refreshUpdater(siteLatest);
+#endif
     // Everything back the way it was: the driver torn down, so Bluetooth
     // starts into the heap it always had.
     WiFi.disconnect(true, true);
@@ -1367,6 +1650,14 @@ bool bootCheck(uint32_t budgetMs) {
                   (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     return found;
 }
+
+#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+void setNoteHook(void (*fn)(const char*)) { s_noteHook = fn; }
+bool refreshing() { return s_refreshing; }
+#else
+void setNoteHook(void (*)(const char*)) {}
+bool refreshing() { return false; }
+#endif
 
 void connectSavedAt(uint8_t i) {
     readSaved();
@@ -1388,9 +1679,9 @@ const char* network()       { return s_ssid; }
 const char* latestVersion() { return s_latest; }
 bool        upToDate()      { return s_latest[0] && strcmp(s_latest, FIRMWARE_VERSION) == 0; }
 #if SQW_MOVE
-bool        moving()        { return s_move; }
+bool        moving()        { return s_move || refreshing(); }
 #else
-bool        moving()        { return false; }
+bool        moving()        { return refreshing(); }
 #endif
 void        install()       { if (s_state == State::READY) s_install = true; }
 

@@ -55,6 +55,7 @@ bool     s_outEmote = false;   // what is on the air is an emote, not a message
 Message  s_inbox = {};
 Message  s_hist[INBOX_N];      // a ring, newest at s_histHead - 1
 uint8_t  s_histN = 0, s_histHead = 0;
+uint32_t s_histTotal = 0;
 EmoteIn  s_emote = {};
 bool     s_emoteHave = false;
 NudgeIn   s_nudge = {};
@@ -258,6 +259,7 @@ void arrived(const Slot& s, uint32_t now) {
     s_hist[s_histHead] = s_inbox;
     s_histHead = (uint8_t)((s_histHead + 1) % INBOX_N);
     if (s_histN < INBOX_N) s_histN++;
+    s_histTotal++;
 }
 
 void inviteKeyRestore();
@@ -1223,6 +1225,7 @@ void tick(uint32_t now) {
 
 const Message& inbox() { return s_inbox; }
 uint8_t        inboxCount() { return s_histN; }
+uint32_t       inboxTotal() { return s_histTotal; }
 const Message& inboxAt(uint8_t i) {
     if (i >= s_histN) return s_inbox;
     return s_hist[(s_histHead + INBOX_N - 1 - i) % INBOX_N];

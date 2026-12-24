@@ -8,6 +8,7 @@
 #include "sd_log.h"
 #include "remote_id.h"
 #include "spam_watch.h"
+#include "must_hear.h"
 #include <Preferences.h>
 #include <cstring>   // memcmp, for the inline isWatched()/isHunted() below
 
@@ -256,6 +257,23 @@ public:
     // the last number they announced, so a catch is announced once, whenever
     // the loop gets to it -- not only if it got there within 200 ms.
     uint32_t latestSeq() const { return _latestSeq; }
+    // The most serious catch still owed a card, the oldest of its equals, or
+    // null (must_hear.h). It stays owed, whatever screen was up when it was
+    // heard, until owedSet() pays it.
+    const Detection* owedAlert() const {
+        const Detection* best = nullptr;
+        for (uint8_t i = _logCount; i > 0; i--) {
+            const Detection& d = _log[(_logHead + LOG_CAP - i) % LOG_CAP];
+            if (d.owed && !d.restored && (!best || MustHear::rank(d) > MustHear::rank(*best))) best = &d;
+        }
+        return best;
+    }
+    void owedSet(const uint8_t* mac, DetectionType t, uint8_t v) {
+        for (uint8_t i = 0; i < _logCount; i++) {
+            Detection& d = _log[(_logHead + LOG_CAP - 1 - i) % LOG_CAP];
+            if (d.type == t && memcmp(d.mac, mac, 6) == 0) { d.owed = v; return; }
+        }
+    }
     uint16_t countByType(DetectionType t) const { return _typeCounts[(uint8_t)t]; }
     // True while devices that were still around are being pushed off the end
     // of the full log (a room busier than LOG_CAP). The counts above keep

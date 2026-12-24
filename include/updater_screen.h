@@ -44,9 +44,14 @@ void retryAt(uint32_t when);
 // The boot intro, "Cold Open": the owner's recipe from the Boot Intro Lab.
 // Drawn from the loop into memory it is lent (the main screen's frame buffer,
 // at least ~36 KB). `full` plays the whole 6.9 s; otherwise the 3 s cut.
+// The close-ups: true once they are found (the updater layout reads the
+// updater's copy) and checked. forgetArt() makes the next call look again.
+bool artReady();
+void forgetArt();
 bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* version);
 bool drawBoot(uint32_t ms);   // false once it has finished
 void endBoot();
+void setShowCut(bool on);   // the boot intro's short cut inside the show: no STARTING bar
 #endif
 
 }  // namespace UpdScreen

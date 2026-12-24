@@ -262,6 +262,9 @@ static Want idleColour(uint16_t level) {
         const uint8_t bg = (uint8_t)Settings::background();
         if (bg < 12) { Want w = { BG_COLOR[bg][0], BG_COLOR[bg][1], BG_COLOR[bg][2], level }; return w; }
     }
+    // BLACKLIGHT: the blue chip alone, the shortest light this LED has, for
+    // fluorescent plastic. BLUE's touch of green looks nicer and glows less.
+    if (ix == 11) { Want w = { 0, 0, 255, level }; return w; }
     if (ix == 0 || ix >= 10) return fromRgb565(Theme::PURPLE, level);
     Want w = { FIXED[ix][0], FIXED[ix][1], FIXED[ix][2], level };
     return w;

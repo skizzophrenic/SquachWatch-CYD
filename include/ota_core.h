@@ -75,6 +75,8 @@ void boot();
 // Every loop: confirms a probationary image once it has run for CONFIRM_MS,
 // and performs a restart somebody asked for with restartSoon().
 void tick(uint32_t now);
+// True once, the moment a freshly installed image confirms itself (above).
+bool takeJustConfirmed();
 
 // The result of the last update or switch, for a toast -- returned once, then
 // cleared. nullptr when there is nothing to say.
@@ -149,6 +151,16 @@ uint32_t written();
 // success the caller restarts the board (restartSoon) when it has said so.
 Fail     finish();
 void     abort();
+// Looking before erasing: feed an image's first bytes through the version
+// scanner without writing anything. peekFeed() is true once the marker is
+// read; peekVerdict() is then TOO_OLD for an image older than the running
+// version (or one with no marker at all) and NONE otherwise. The updater
+// does this before begin(), so a step backwards leaves app0 as it was.
+// Not a security check: finish() reads the signed bytes again.
+void     peekReset();
+bool     peekFeed(const uint8_t* data, size_t len);
+Fail     peekVerdict();
+const char* peekVersion();
 // Bench builds only: run the version marker scanner over a made-up image and
 // say what the installer would do with it. VERTEST <version> on the console.
 const char* testVersionDecision(const char* version);

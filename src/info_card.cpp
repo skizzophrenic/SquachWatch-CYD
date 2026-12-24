@@ -3,6 +3,7 @@
 #include "theme.h"
 #include "alert_skin.h"
 #include "settings.h"
+#include "serious.h"
 #include <Arduino.h>
 #include <string.h>
 
@@ -282,6 +283,14 @@ static Size s_skinSize;
 static uint8_t bodyThunk(TFT_eSPI& t, int x, int y, int w, int h) { return drawBody(t, x, y, w, h, s_skinSize); }
 
 void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
+#if SQW_SERIOUS
+    if (Settings::serious()) {
+        Serious::Box b[3] = {}; s_pages = Serious::info(t, s_card, s_page, b);
+        Rect* const r[3] = { &s_back, &s_more, &s_got };
+        for (int i = 0; i < 3; i++) *r[i] = { (int16_t)b[i].x, (int16_t)b[i].y, (int16_t)b[i].w, (int16_t)b[i].h };
+        return;
+    }
+#endif
     claimRows();
     const Size S = sizeFor(w, h);
     const uint8_t skin = Settings::alertSkin();

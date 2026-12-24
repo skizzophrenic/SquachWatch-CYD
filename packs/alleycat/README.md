@@ -18,7 +18,7 @@ The board checks the whole file when it starts. If it is not right, the console 
 
 ## Which boards
 
-The classic CYDs: 2.8" (both screen types), 3.2", the 2.4" RL Phantom, the E32R28T and the Freenove 2.8". In landscape only. Not the 3.5", the C5 boards, the AWOK or the S3 boards yet: their cards share the screen's wires or their screens are a different size.
+The classic CYDs: 2.8" (both screen types), 3.2", the 2.4" RL Phantom, the E32R28T and the Freenove 2.8". The T-Deck Plus, the Wio Tracker L2 Pro, the MeowKit, the Freenove S3 2.8", the NM-CYD-C5 and the Marauder V8. The Freenove S3 3.5" shows her alley and her cat at 1.5x, to fill its 480x320 screen. In landscape only. The S3 boards, the NM-CYD-C5 and the Marauder V8 keep the pack in their own flash (no card needed); the classic CYDs read it off the SD card. Not the 3.5" CYDs or the AWOK: no PSRAM, and their screens or cards are not set up for her.
 
 ## What is in the file
 

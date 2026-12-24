@@ -1,5 +1,7 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
+#include "sdr_radio.h"
 #include "clock.h"
+#include "scan_num.h"
 #ifndef SQW_ENV
 #define SQW_ENV "unknown"   // the emulator; extra_script.py sets it for a board
 #endif
@@ -43,6 +45,9 @@ void consoleFrameShot();     // main.cpp: SENSE SHOT
 #include "lora_sniffer.h" // LORA ..., the radio (a no-op on a board without one)
 #include "tag_ring.h"     // RING NAME <text>, for the bench
 #include "art_packs.h"    // PACK LS / PACK PUT, from the flasher page
+// THEATER PLAY / PICK: the show's (ui_signal.cpp), where a build has it
+__attribute__((weak)) void uiSignalConsoleFilm(const char*);
+__attribute__((weak)) void uiSignalConsolePick(int);
 
 // RUNTIME: main.cpp lists how long the last few boots ran.
 volatile bool g_consoleRuntime = false;
@@ -50,8 +55,10 @@ volatile bool g_consoleRuntime = false;
 extern volatile bool g_consoleCharge;   // main.cpp: CHARGE, the CYDs' charge mode
 #endif
 
-// PRIM, on every build: main.cpp runs the primitive benchmark on its next pass.
+#if defined(PRIM_BENCH)
+// PRIM, developer builds only: main.cpp runs the primitive benchmark on its next pass.
 extern volatile bool g_benchPrimNow;
+#endif
 #if defined(ARDUINO_ARCH_ESP32)
 // MEM reads the board itself: FreeRTOS for the stacks, NVS for the store.
 #include <freertos/FreeRTOS.h>
@@ -86,6 +93,7 @@ extern volatile bool g_consoleXyzzy;
 #if defined(BOOT_SIGNAL)
 extern volatile uint8_t g_consoleIntro;
 #endif
+extern volatile bool g_consoleSignal;   // SIGNAL: the show, on every board
 extern volatile bool g_consoleLegend;
 extern volatile uint8_t g_consoleHeadsUp;
 extern volatile bool g_consoleClippy;
@@ -649,7 +657,7 @@ void pollSerial() {
         }
         if (strncasecmp(line, "INTERVAL ", 9) == 0) {
             unsigned ms = 0, win = 0;
-            if (sscanf(line + 9, "%u %u", &ms, &win) == 2) {
+            unsigned mw[2]; if (ScanNum::uints(line + 9, mw, 2)) { ms = mw[0]; win = mw[1];
                 setScanInterval((uint16_t)ms, (uint8_t)win);
                 Serial.printf("[scan] interval %u ms, window %u ms from the next restart\n", ms, win);
             }
@@ -664,7 +672,7 @@ void pollSerial() {
             // look, set from the bench, so its frame time can be measured for
             // each without a finger on the glass.
             int f = -1, z = -1, b = -1;
-            if (sscanf(line + 6, "%d %d %d", &f, &z, &b) == 3 && f >= 0 && f < 2 && z >= 0 && z < 4 && b >= 0 && b < 7) {
+            int fzb[3]; if (ScanNum::ints(line + 6, fzb, 3) && ((f = fzb[0]), (z = fzb[1]), (b = fzb[2]), true) && f >= 0 && f < 2 && z >= 0 && z < 4 && b >= 0 && b < 7) {
                 for (int g = 0; g < 2 && Settings::clockFont() != f; g++)     Settings::cycleClockFont();
                 for (int g = 0; g < 4 && Settings::clockSize() != z; g++)     Settings::cycleClockSize();
                 for (int g = 0; g < 7 && Settings::clockBackdrop() != b; g++) Settings::cycleClockBackdrop();
@@ -694,14 +702,35 @@ void pollSerial() {
         if (strcasecmp(line, "WIFI ADD") == 0)    { g_senseConsole = 8; continue; }   // the add-a-network screen (its scan), for the bench
         if (strncasecmp(line, "SENSE ", 6) == 0) { ::senseCydCommand(line + 6); continue; }
 #endif
+#if SQW_SPECTRUM
+        if (strcasecmp(line, "SPECTRUM") == 0) { ::consoleSpectrum(); continue; }   // restarts into it; B there comes back
+#endif
         // Art packs onto the card, from the flasher page (include/art_packs.h).
         // PUT takes over the port until the file is in, so it runs here and
         // not on a flag for later: the file's bytes are next in line.
         if (strcasecmp(line, "PACK LS") == 0) { ArtPacks::list(); continue; }
+        if (strcasecmp(line, "THEATER LS") == 0) { ArtPacks::listTheater(); continue; }
+        if (strcasecmp(line, "THEATER END") == 0) { ArtPacks::endTheater(); continue; }
+        if (strncasecmp(line, "THEATER RM ", 11) == 0) { ArtPacks::rmTheater(line + 11); continue; }   // a film off the card
+        if (strncasecmp(line, "THEATER PLAY ", 13) == 0) { if (uiSignalConsoleFilm) uiSignalConsoleFilm(line + 13); continue; }   // a film by name, as NOW SHOWING
+        if (strncasecmp(line, "THEATER PICK ", 13) == 0) { if (uiSignalConsolePick) uiSignalConsolePick(atoi(line + 13)); continue; }   // a game's choice (0..3; 9 PLAY AGAIN)
+        if (strncasecmp(line, "THEATER PUT ", 12) == 0) {   // a film onto the card (include/art_packs.h)
+            char name[48] = {0};
+            unsigned long size = 0, crc = 0;
+            const char* p = ScanNum::token(line + 12, name, sizeof name);
+            if (p) p = ScanNum::u(p, size);
+            if (p) p = ScanNum::u(p, crc, 16);
+            if (p) ArtPacks::putTheater(name, (uint32_t)size, (uint32_t)crc, strcasestr(p, "FAST") != nullptr);
+            else Serial.println("[theater] put failed: THEATER PUT <name> <size> <crc hex>");
+            continue;
+        }
         if (strncasecmp(line, "PACK PUT ", 9) == 0) {
             char name[12] = {0};
             unsigned long size = 0, crc = 0;
-            if (sscanf(line + 9, "%11s %lu %lx", name, &size, &crc) == 3) ArtPacks::put(name, (uint32_t)size, (uint32_t)crc);
+            const char* p = ScanNum::token(line + 9, name, sizeof name);
+            if (p) p = ScanNum::u(p, size);
+            if (p) p = ScanNum::u(p, crc, 16);
+            if (p) ArtPacks::put(name, (uint32_t)size, (uint32_t)crc);
             else Serial.println("[pack] put failed: PACK PUT <NAME> <size> <crc hex>");
             continue;
         }
@@ -712,6 +741,7 @@ void pollSerial() {
         if (strcasecmp(line, "INTRO") == 0)       { g_consoleIntro = 1; continue; }   // replay the boot intro, full
         if (strcasecmp(line, "INTRO SHORT") == 0) { g_consoleIntro = 2; continue; }   // ... or the 3 s cut
 #endif
+        if (strcasecmp(line, "SIGNAL") == 0 || strcasecmp(line, "NEWSROOM") == 0) { g_consoleSignal = true; continue; }   // the NEWSROOM, as MODE would
 #if SQW_DEVTOOLS
         if (strcasecmp(line, "SHOT") == 0)      { g_devShot = true; continue; }
         if (strcasecmp(line, "SHOT EXT") == 0)  { g_devShotExt = true; continue; }
@@ -827,6 +857,10 @@ void pollSerial() {
         // order: new device, watch hit, low battery, message, visitor, throw,
         // land, C1iPPY, toast pop, plug in, unplug); SOUND AMP HIGH / LOW
         // flips the amplifier enable's polarity for the bench.
+        if (strncasecmp(line, "LIGHT ", 6) == 0) {   // the status light: LIGHT BLACKLIGHT, LIGHT RED ...
+            Serial.println(Settings::lightShow(line + 6) ? "[light] on, solid, full brightness" : "[light] no such color");
+            continue;
+        }
         if (strcasecmp(line, "SOUND AMP HIGH") == 0) { g_consoleSound = 20; continue; }
         if (strcasecmp(line, "SOUND AMP LOW") == 0)  { g_consoleSound = 21; continue; }
         if (strncasecmp(line, "SOUND ", 6) == 0) { g_consoleSound = (int8_t)atoi(line + 6); continue; }
@@ -993,11 +1027,13 @@ void pollSerial() {
                               "the epoch, e.g. TIME %lu\n",
                               (unsigned long)e, (unsigned long)kPlausible + 1u);
             }
+#if defined(PRIM_BENCH)
         } else if (strncasecmp(line, "PRIM", 4) == 0) {
             // Times every drawing primitive on the real frame buffer; see
             // runPrimBench() in main.cpp. Runs on the next pass of loop().
             g_benchPrimNow = true;
             Serial.println("[prim] on the next frame");
+#endif
         } else if (strncasecmp(line, "XMAS", 4) == 0) {
             // XMAS 0: the December look by the date (Dec 1-26); 1: always
             // on; 2: always off. Until the next boot. See december.h.
@@ -1079,8 +1115,11 @@ void pollSerial() {
             // is. The stacks are fixed sizes picked years ago and never
             // measured; a store that fills up stops saving settings quietly.
             Serial.printf("[mem] heap %lu free, %lu largest\n",
-                          (unsigned long)ESP.getFreeHeap(),
+                          (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+            // MEM DUMP: every block of the heap, taken and free, with its size.
+            // Where the room went, and in how many pieces what is left sits.
+            if (strncasecmp(line + 3, " DUMP", 5) == 0) heap_caps_dump(MALLOC_CAP_8BIT);
             // uxTaskGetSystemState needs a trace facility this build does
             // not carry, so the tasks are asked for by name -- the ones with
             // a stack size somebody picked, which is the question here.

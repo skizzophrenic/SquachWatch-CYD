@@ -1,8 +1,18 @@
 // SquachWatch-CYD — SD log implementation
 #include <fcntl.h>
 #include <unistd.h>
+#include "film_sound.h"
 #include "sd_log.h"
+#include <SPI.h>
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
+
+// sdBusRestore() (sd_log.h): set when the card took the original board's own wire.
+static bool s_ownBus = false;
+#if defined(SQUACHSIM)
+void sdBusRestore() { (void)s_ownBus; }   // the emulator and the Cardputer Zero app: no SPI engine
+#else
+void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
+#endif
 #include "sd_row.h"
 #include "clock.h"
 #include "alley_bg.h"
@@ -28,7 +38,7 @@
 // hands SD the display's own SPI instance. The NM-CYD-C5 env gets here via its
 // -DRLPHANTOM_R, but the Waveshare C5 build does not set that flag, so key the
 // reference on NM_CYD_C5 directly rather than relying on RLPHANTOM_R.
-#if !defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R) || defined(NM_CYD_C5)
+#if (!defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R) || defined(NM_CYD_C5)) && !defined(TAB5)   // the Tab5 has its own slot and no TFT_eSPI to lend it
 #include <TFT_eSPI.h>
 #include <esp_heap_caps.h>
 // The single TFT_eSPI instance main.cpp already owns and has already
@@ -40,9 +50,9 @@ extern TFT_eSPI tft;
 // CYD SD card CS — see docs/PINOUT.md. AWOK: CS=14 on the on-board
 // slot, sharing the DISPLAY'S VSPI bus (18/23/19). GPIO5 on this board
 // is TFT_RST — reusing the CYD's CS=5 would fight the display. cyd35
-// shares its display's VSPI bus too (14/13/12, not 18/19/23) but its
-// real SD-slot CS is unconfirmed -- 5 is a placeholder guess (SD has
-// failed to mount on every real unit tested so far regardless).
+// does NOT share its display's bus: the slot is wired to 18/19/23 with CS 5,
+// like the original CYD's (Sunton's schematic, and LCDwiki's E32R35T table).
+// See the CYD35 branch in begin().
 //
 // ZLX-ESP32-2:
 // SD CS = GPIO27; LCD CS = GPIO10.
@@ -75,6 +85,8 @@ extern TFT_eSPI tft;
     extern SPIClass g_cardSpi;   // main.cpp, the EXT screen's
 #elif defined(TDECK_PLUS)
     #define SD_CS_PIN 39   // on the display's bus (40/38/41), per LilyGo's utilities.h
+#elif defined(TAB5)
+    #define SD_CS_PIN 42   // the Tab5's own SPI-mode slot: SCK 43, MOSI 44, MISO 39 (M5Stack's example; proven on the bench 2026-12-21)
 #else
     #define SD_CS_PIN 5
 #endif
@@ -83,8 +95,21 @@ extern TFT_eSPI tft;
 // reserves a 4 KB sector buffer per file slot up front, so five slots want a
 // 25 KB block -- more than is left once both radios are up (largest block
 // measured at 18 KB on the RL Phantom). This log has one file open at a time,
-// plus a directory handle while it prunes old days.
-static const uint8_t SD_MAX_FILES = 2;
+// plus a directory handle while it prunes old days (directories are not slots).
+// ONE slot on a board without PSRAM (2026-12-21): the whole mount is one block
+// of volume 4.2 KB + 4.2 KB a slot + 2 KB of paths, and the second slot was
+// 4.2 KB of the CYD's last 7 KB. The card's users take turns for it: this log
+// parks the Theater's reel while it appends (Theater::reelPark), the Theater
+// closes the reel around its own side reads, and Alley Cat's pack is open only
+// inside a frame. A copy onto the card (art_packs.cpp) holds the slot, so a
+// detection caught during one is not logged.
+#if defined(BOARD_HAS_PSRAM)
+static const uint8_t SD_MAX_FILES = SQW_FILM_SOUND ? 3 : 2;   // a film's soundtrack holds one of its own
+#else
+static const uint8_t SD_MAX_FILES = 1;
+#endif
+// Weak: a build without theater.cpp still links, and then nothing is parked.
+namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __attribute__((weak)); }
 
 bool SdLog::begin() {
     if (_ready) return true;
@@ -103,7 +128,7 @@ bool SdLog::begin() {
     // boards that build with -DBOARD_HAS_PSRAM, so on those this line used to
     // print a megabyte-scale number and say nothing at all about the pool the
     // mount was actually short of. See the note at the top of detection.cpp.
-    Serial.printf("[sd] mounting: heap %lu, largest block %lu\n", (unsigned long)ESP.getFreeHeap(),
+    Serial.printf("[sd] mounting: heap %lu, largest block %lu\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                   (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 #if defined(MEOWKIT)
     // The MeowKit's slot is SDMMC with one data line wired: CLK 47, CMD 48,
@@ -175,7 +200,18 @@ bool SdLog::begin() {
     // no-op, and AWOK's touch chip is apparently more sensitive to
     // that than cyd35's) -- so it keeps the plain no-args SD.begin()
     // below, same as before this fix existed.
-    if (!SD.begin(SD_CS_PIN, tft.getSPIinstance(), 4000000, "/sd", SD_MAX_FILES)) {
+    //
+    // ...and on the 3.5" that was the bug, the same one the RL Phantom had:
+    // the slot is not on the display's pins at all. It is wired to 18/19/23
+    // with CS 5, and the display's SPI engine (VSPI, routed to 14/13/12)
+    // never clocked those, so the card never answered ("Select Failed").
+    // So the card gets the other engine, HSPI, routed to its own pins. Nothing
+    // is added to VSPI, so the display and the touch on it are untouched.
+    // Its own instance, never the global `SPI`: that one is VSPI too.
+    // CYD35C lands here too: the same board with I2C touch, the same slot.
+    static SPIClass sdSpi(HSPI);
+    sdSpi.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
+    if (!SD.begin(SD_CS_PIN, sdSpi, 4000000, "/sd", SD_MAX_FILES)) {
 #elif defined(NM_CYD_C5)
     // Same shape as cyd35 above, and for the same reason: the card is on the
     // DISPLAY's SPI bus here (SCK 6, MISO 2, MOSI 7), so it gets TFT_eSPI's
@@ -204,6 +240,11 @@ bool SdLog::begin() {
     pinMode(5, OUTPUT); digitalWrite(5, HIGH);
     g_cardSpi.begin(40, 39, 14, -1);
     if (!SD.begin(SD_CS_PIN, g_cardSpi, 4000000, "/sd", SD_MAX_FILES)) {
+#elif defined(TAB5)
+    // The slot is on pads of its own, nothing else shares them, and SDMMC does not
+    // answer there: SPI mode at 25 MHz. Bench: 1.6 MB/s read, plenty for the films.
+    SPI.begin(43, 39, 44, SD_CS_PIN);   // SCK, MISO, MOSI, CS
+    if (!SD.begin(SD_CS_PIN, SPI, 25000000, "/sd", SD_MAX_FILES)) {
 #elif defined(AWOK)
     if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
 #else
@@ -212,6 +253,7 @@ bool SdLog::begin() {
     // -- SD.begin()'s internal default-pin fallback happens to match
     // this board's real wiring too, but stay explicit for clarity.
     SPI.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
+    s_ownBus = true;
 #if SQW_ART_PACK
     // 20 MHz where the card has this bus to itself, for ALLEY CAT: its
     // picture is read off the card every frame, 61,440 bytes, which took
@@ -233,16 +275,19 @@ bool SdLog::begin() {
         // wrong pins, ran exactly like one that was logging, and the only
         // way to tell was to pull the card and look.
         Serial.println("[sd] no card, or it did not answer: nothing will be logged");
+        Serial.printf("[sd] after: heap %u, largest block %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         _ready = false;
-#if SQW_PACK_SHELF
-        AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash
+#if SQW_PACK_SHELF || (defined(TAB5) && !defined(CROWPANEL_P4))
+        AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash (or its firmware)
 #endif
         return false;
     }
-    Serial.printf("[sd] card mounted: %llu MB\n", (unsigned long long)(CARD.cardSize() >> 20));
+    Serial.printf("[sd] card mounted: %llu MB (heap %u, largest %u)\n", (unsigned long long)(CARD.cardSize() >> 20),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     _ready = true;
     openDaily();
     AlleyBg::cardMounted();   // an art pack on the card (ALLEY CAT)
+    Serial.printf("[sd] after the pack: heap %u, largest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     return true;
 }
 
@@ -290,10 +335,12 @@ void SdLog::logEvent(const Detection& d) {
     // The card shares the panel's SPI bus on the boards that have it there;
     // on the C5 the push runs in a task, so the write waits for a frame in
     // flight (a no-op everywhere else).
+    const bool parked = Theater::reelPark ? Theater::reelPark() : false;   // the one slot, on a board with one
     FramePush::busLock();
     const int fd = ::open(path, O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd < 0) {
         FramePush::busUnlock();
+        if (parked) Theater::reelUnpark();
 #if defined(NM_CYD_C5)
         // Once, not once per detection: a card that mounts but cannot be
         // opened for append reads exactly like a card that was logging, and
@@ -318,6 +365,7 @@ void SdLog::logEvent(const Detection& d) {
     const ssize_t w = ::write(fd, line, n);
     ::close(fd);
     FramePush::busUnlock();
+    if (parked) Theater::reelUnpark();
     (void)w;
 }
 

@@ -9,6 +9,24 @@
 #include <Arduino.h>
 #include <TFT_eSPI.h>
 #include <algorithm>
+
+// Squachy is placed in screen pixels and she in her 320-wide alley; on the
+// 3.5in (480x320) the two differ by 1.5x (AlleyBg::toScreen). These bring
+// his numbers into hers.
+namespace {
+bool squachyFootprint(int& center, int& halfWidth, int& top, int& bottom) {
+    if (!Squachy::lastFootprint(center, halfWidth, top, bottom)) return false;
+    center = AlleyBg::toLogicalX(center); halfWidth = AlleyBg::toLogicalX(halfWidth);
+    top = AlleyBg::toLogicalY(top); bottom = AlleyBg::toLogicalY(bottom);
+    return true;
+}
+bool squachyAnchors(int& headX, int& headY, int& handX, int& handY) {
+    if (!Squachy::companionAnchors(headX, headY, handX, handY)) return false;
+    headX = AlleyBg::toLogicalX(headX); headY = AlleyBg::toLogicalY(headY);
+    handX = AlleyBg::toLogicalX(handX); handY = AlleyBg::toLogicalY(handY);
+    return true;
+}
+}  // namespace
 #include <cstdlib>
 #include <cstring>
 #include <cstdio>
@@ -300,7 +318,7 @@ bool AlleyCat::movesBehindSquachy(int targetX) const {
     if (!CompanionOptions::alleyway || CompanionOptions::inStore ||
         !CompanionOptions::squachyVisible()) return false;
     int center = 0, halfWidth = 0, top = 0, bottom = 0;
-    if (!Squachy::lastFootprint(center, halfWidth, top, bottom)) return false;
+    if (!squachyFootprint(center, halfWidth, top, bottom)) return false;
     const int clear = halfWidth + visualSize_ / 2;
     // Left-to-right routes cross behind Squachy and right-to-left routes
     // cross in the foreground without changing the requested destination.
@@ -451,7 +469,7 @@ void AlleyCat::routeAwayFromSquachy(uint32_t now) {
         !CompanionOptions::squachyVisible() || airborne() || sceneSpot_ >= 0 ||
         onBoxTop_ || pose_ == Pose::Attached || pose_ == Pose::Carry || pose_ == Pose::Concealed) return;
     int center = 0, halfWidth = 0, top = 0, bottom = 0;
-    if (!Squachy::lastFootprint(center, halfWidth, top, bottom)) return;
+    if (!squachyFootprint(center, halfWidth, top, bottom)) return;
     const int clearance = halfWidth + visualSize_ / 2 + 6;
     if (abs(cat_.x - center) >= clearance || cat_.y <= top || cat_.y - visualSize_ >= bottom) return;
     const int side = cat_.x < center ? -1 : 1;
@@ -481,7 +499,7 @@ void AlleyCat::returnFromShop(uint32_t now) {
     // into the alley without teleporting across Squachy's footprint.
     int center = 0, halfWidth = 0, top = 0, bottom = 0;
     if (CompanionOptions::squachyVisible() &&
-        Squachy::lastFootprint(center, halfWidth, top, bottom)) {
+        squachyFootprint(center, halfWidth, top, bottom)) {
         const bool verticalOverlap = landingY > top && landingY - visualSize_ < bottom;
         const int margin = halfWidth + visualSize_ / 2 + 8;
         if (verticalOverlap && abs(landingX - center) < margin) {
@@ -681,7 +699,7 @@ void AlleyCat::leaveBox(uint32_t now) {
     int side = box_.x < width_ / 2 ? -1 : 1;
     int center = 0, halfWidth = 0, top = 0, bottom = 0;
     const bool hasSquachy = CompanionOptions::squachyVisible() &&
-        Squachy::lastFootprint(center, halfWidth, top, bottom);
+        squachyFootprint(center, halfWidth, top, bottom);
     if (hasSquachy && box_.x > center - halfWidth && box_.x < center + halfWidth)
         side = box_.x < center ? -1 : 1;
     int exitX = box_.x + side * ((boxSize_ + catSize_) / 2 + 7);
@@ -1435,8 +1453,9 @@ void AlleyCat::drawSpeech(TFT_eSPI& t, uint32_t now) {
         return;
     }
     const bool inBox = pose_ == Pose::Concealed;
-    const int y = cat_.y - (inBox ? boxSize_ : visualSize_) - Theme::bubbleTextH() - 9;
-    if (y < ceiling_ || y >= floor_) return;
+    // Her words are screen text: placed above her head in screen pixels.
+    const int y = AlleyBg::toScreen(cat_.y - (inBox ? boxSize_ : visualSize_)) - Theme::bubbleTextH() - 9;
+    if (y < AlleyBg::toScreen(ceiling_) || y >= AlleyBg::toScreen(floor_)) return;
     if (!lineStarted_) {
         lineStarted_ = true;
         lineAt_ = lastLine_ = now;
@@ -1445,7 +1464,7 @@ void AlleyCat::drawSpeech(TFT_eSPI& t, uint32_t now) {
     t.setTextSize(1);
     const int w = t.textWidth(line_) + 10;
     const int h = Theme::bubbleTextH() + 6;
-    const int x = std::clamp(cat_.x - w / 2, 2, width_ - w - 2);
+    const int x = std::clamp(AlleyBg::toScreenX(cat_.x) - w / 2, 2, t.width() - w - 2);
     t.fillRoundRect(x, y, w, h, 3, Theme::BG);
     t.drawRoundRect(x, y, w, h, 3, Theme::VAPOR_PINK);
     t.setTextColor(Theme::WHITE, Theme::BG);
@@ -1455,7 +1474,7 @@ void AlleyCat::drawSpeech(TFT_eSPI& t, uint32_t now) {
 }
 
 void AlleyCat::refreshAnchors(bool perchAllowed) {
-    anchorReady_ = perchAllowed && CompanionOptions::squachyVisible() && Squachy::companionAnchors(crown_.x, crown_.y, hand_.x, hand_.y);
+    anchorReady_ = perchAllowed && CompanionOptions::squachyVisible() && squachyAnchors(crown_.x, crown_.y, hand_.x, hand_.y);
     crown_.y += 8;
     hand_.y += catSize_ / 3;
     allowCrown_ = perchAllowed;
@@ -1463,7 +1482,7 @@ void AlleyCat::refreshAnchors(bool perchAllowed) {
 
 void AlleyCat::prepare(TFT_eSPI& t, uint32_t now, int ceiling, int floor, bool perchAllowed) {
     preparedBehind_ = false;
-    width_ = t.width();
+    width_ = AlleyBg::toLogicalX(t.width());   // 320 on both screens she fits
     ceiling_ = ceiling;
     const int floorDelta = floor - floor_;
     floor_ = floor;
@@ -1680,7 +1699,7 @@ void AlleyCat::draw(TFT_eSPI& t, uint32_t now, int ceiling, int floor, bool perc
 bool AlleyCat::touch(bool down, int x, int y, uint32_t now, Reaction& reaction) {
     if (down && !down_) {
         const bool squachyOccludes = !CompanionOptions::inStore && preparedBehind_ &&
-            CompanionOptions::squachyVisible() && Squachy::hitTest(x, y);
+            CompanionOptions::squachyVisible() && Squachy::hitTest(AlleyBg::toScreenX(x), AlleyBg::toScreenY(y));
         const bool hitCat = catHit_.contains(x, y) && !squachyOccludes;
         const bool hitBox = boxHit_.contains(x, y);
         contact_ = hitBox && (shelfBoxHit(x, y) || !hitCat || catBehindBox_ || y >= boxFoot() - boxSize_ * 3 / 4) ? Contact::Box

@@ -63,6 +63,23 @@ if os.environ.get("SQW_UPDATER", "").strip() != "1" and not _old_classic() \
         and not any("BOOT_SIGNAL" in str(f) for f in env.get("BUILD_FLAGS", [])):
     env.Append(BUILD_FLAGS=["-DBOOT_SIGNAL=1"])
 
+# The old classic two-slot build is only a stepping stone now (2026-12-15):
+# the flasher installs the updater layout, and a board still on the old one
+# takes this build over WiFi just to make the move (SQW_MOVE_TO above). New
+# features are built for the updater layout and left out of this one with
+# #if !defined(SQW_STEPPING_STONE), so it never runs out of room.
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and _old_classic():
+    env.Append(BUILD_FLAGS=["-DSQW_STEPPING_STONE=1"])
+
+# On the updater layout SquachWatch borrows the updater's copy of the Max
+# Headroom close-ups instead of carrying its own (updater_screen.cpp,
+# findShared): about 80 KB back on every classic board.
+def _updater_layout():
+    part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
+    return os.path.basename(str(part)) == "partitions_updater.csv"
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and _updater_layout():
+    env.Append(BUILD_FLAGS=["-DSQW_SHARE_HEADS=1"])
+
 # C++ exceptions off, for everything this build compiles: our code, the
 # Arduino core and the libraries built from source. The framework turns them
 # on, and that keeps an unwind table for every function so a throw can find

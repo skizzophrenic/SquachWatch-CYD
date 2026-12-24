@@ -33,7 +33,7 @@ way around.
 
 | Screen | Keys |
 |--------|------|
-| Home | **S** scan, **L** log, **D** desk. ESC opens the menu. **P** throws the free roll's die when one is waiting on the floor (once everything is unlocked it plays the next dice scene instead) |
+| Home | **S** scan, **L** log, **D** desk, **M** mode (NEWSROOM, then TERMINAL MODE, then the desk). ESC opens the menu. **P** throws the free roll's die when one is waiting on the floor (once everything is unlocked it plays the next dice scene instead) |
 | Scan picker | **B** BLE, **W** WiFi, **S** closes it |
 | WiFi scan | **B** switches to BLE. ESC back |
 | BLE scan | **W** switches to WiFi. ESC back |
@@ -42,6 +42,8 @@ way around.
 | Hunt | **S** stop. ESC back |
 | Log | **S** or **L** back home. Arrows pick a row, ENTER opens it |
 | Desk | **F** focus timer. ESC back |
+| NEWSROOM | **ENTER** or **T** the TV remote, **right arrow** skips to the next bit, **ESC** leaves. **I** the card of the device on screen, **L** what's in range, **C** calls in when the desk shows CALL, **Y** snoozes when it says YAH, I KNOW, **M** on to TERMINAL MODE |
+| NEWSROOM's remote | Arrows pick a key, ENTER presses it. ESC puts it away |
 | Settings | No letters. Arrows and ENTER, ESC back |
 
 **CLR on the log has no letter on purpose.** It wipes the log with no

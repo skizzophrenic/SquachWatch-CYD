@@ -26,7 +26,7 @@ static const char* idName(Sound::Id id) {
     static const char* const N[] = {
         "NEW_DEVICE", "WATCH_HIT", "LOW_BATTERY", "MESSAGE", "VISITOR", "THROW", "LAND",
         "CLIPPY", "TOAST_POP", "PLUG_IN", "UNPLUG", "LAND_TOASTER", "LAND_YETI", "HEADS_UP",
-        "WD_FIX", "WD_LOST", "WD_TICK",
+        "WD_FIX", "WD_LOST", "WD_TICK", "SHOW_STING", "SHOW_JINGLE", "SHOW_SIREN", "SHOW_OUTRO",
     };
     static_assert(sizeof N / sizeof N[0] == (size_t)Sound::Id::COUNT, "a name per Sound::Id");
     const unsigned i = (unsigned)id;
@@ -48,4 +48,15 @@ void cm0SoundPlay(Sound::Id id, bool sample) {
         std::fprintf(stderr, "[sound] %s%s: %s\n", idName(id), sample ? " (sample)" : "",
                      why ? why : "plays (unless the POWER SAVER hush is on)");
     realSoundPlay(id, sample);
+}
+
+// A new device goes through HOW OFTEN as well, which this cannot see into: say
+// that it asked, and whether SOUND itself would have stopped it.
+void cm0SoundNewDevice(uint8_t type, bool mustHear) asm("__wrap__ZN5Sound9newDeviceEhb");
+void realSoundNewDevice(uint8_t type, bool mustHear) asm("__real__ZN5Sound9newDeviceEhb");
+void cm0SoundNewDevice(uint8_t type, bool mustHear) {
+    std::fprintf(stderr, "[sound] new device, type %u%s: %s\n", (unsigned)type, mustHear ? " (must hear)" : "",
+                 !Sound::present() ? "no speaker" : !Settings::soundMode() ? "SOUND is OFF"
+                 : Clock::night() ? "night (23:00-05:00)" : "asked; HOW OFTEN decides");
+    realSoundNewDevice(type, mustHear);
 }

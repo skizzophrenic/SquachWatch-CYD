@@ -497,7 +497,7 @@ static void startPing() {
   s_pingGw = (uint32_t)gw;
   if (s_icmp < 0) {
     s_icmp = lwip_socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
-    if (s_icmp < 0) { note("ping socket failed (heap %lu)", (unsigned long)ESP.getFreeHeap()); return; }
+    if (s_icmp < 0) { note("ping socket failed (heap %lu)", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)); return; }
     const int nb = 1;
     lwip_ioctl(s_icmp, FIONBIO, (void*)&nb);
   }
@@ -692,9 +692,9 @@ static void onJoined() {
   promiscOn();
 #endif
   if (priv()) note("joined: channel %u rssi %d csi %s heap %lu largest %lu", s_chan, WiFi.RSSI(), csi ? "on" : "FAILED",
-                   (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+                   (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
   else note("joined: BSSID %02X:%02X:%02X:%02X:%02X:%02X channel %u rssi %d csi %s heap %lu",
-            b[0], b[1], b[2], b[3], b[4], b[5], s_chan, WiFi.RSSI(), csi ? "on" : "FAILED", (unsigned long)ESP.getFreeHeap());
+            b[0], b[1], b[2], b[3], b[4], b[5], s_chan, WiFi.RSSI(), csi ? "on" : "FAILED", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 }
 
 // ---- One transmitter, the router: the motion model's score into a state ------
@@ -749,7 +749,7 @@ static void sendStat(uint32_t now) {
        (unsigned long)((seen - lastSeen) * 1000UL / dt), (unsigned long)((acc - lastAcc) * 1000UL / dt),
        kindStr, (unsigned long)((other - lastOther) * 1000UL / dt),
        (unsigned long)((ok - lastOk) * 1000UL / dt), (unsigned long)s_pingTimeout, (unsigned long)s_dropped,
-       (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(),
+       (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)ESP.getMinFreeHeap(),
        (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
   lastSeen = seen; lastAcc = acc; lastOk = ok; lastOther = other; lastAt = now;
 }
@@ -977,7 +977,7 @@ void senseCydStart(const char* ssid, const char* pass) {
   s_lastLineMs = s_lastFusionMs = millis();
   s_mode = SENSE_MODE_OFF;
   resetModels();
-  note("HUMAN SENSING on: heap %lu, largest block %lu", (unsigned long)ESP.getFreeHeap(),
+  note("HUMAN SENSING on: heap %lu, largest block %lu", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
        (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
   if (s_ssid[0]) startJoin();
   else note("no saved WiFi network: add one in SETTINGS > WIFI NETWORKS");
@@ -1011,7 +1011,7 @@ void senseCydStop() {
   for (uint8_t k = 0; k < kExtra; k++) { delete s_x[k].m; s_x[k].m = nullptr; }
   free(s_src); s_src = nullptr;
 #endif
-  note("HUMAN SENSING off: heap %lu, %lu readings dropped", (unsigned long)ESP.getFreeHeap(), (unsigned long)s_dropped);
+  note("HUMAN SENSING off: heap %lu, %lu readings dropped", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)s_dropped);
 }
 
 volatile uint8_t g_senseConsole = 0;

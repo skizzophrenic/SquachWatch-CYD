@@ -8,6 +8,11 @@
 #include <cstdint>
 #include <cstddef>
 
+#ifndef BLE_ADDR_PUBLIC
+#define BLE_ADDR_PUBLIC 0x00
+#define BLE_ADDR_RANDOM 0x01
+#endif
+
 struct ble_addr_t {
     uint8_t type;
     uint8_t val[6];
@@ -16,8 +21,9 @@ struct ble_addr_t {
 class NimBLEAddress {
 public:
     NimBLEAddress() {}
-    explicit NimBLEAddress(const uint8_t* bytes) { if (bytes) for (int i = 0; i < 6; i++) _base.val[i] = bytes[i]; }
+    explicit NimBLEAddress(const uint8_t* bytes, uint8_t type = BLE_ADDR_PUBLIC) { _base.type = type; if (bytes) for (int i = 0; i < 6; i++) _base.val[i] = bytes[i]; }
 
+    uint8_t getType() const { return _base.type; }
     ble_addr_t* getBase() { return &_base; }
     const ble_addr_t* getBase() const { return &_base; }
 

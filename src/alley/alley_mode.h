@@ -33,4 +33,8 @@ namespace AlleyMode {
     void page(bool clear, uint32_t now);
     // A catch: her ears go up.
     void notifyDetection(uint32_t now);
+    // Let the cat go while something else owns the screen (NEWSROOM): on a
+    // CYD she holds the memory its films and card need. The main screen
+    // makes her again the next time it draws her.
+    void release();
 }

@@ -43,7 +43,7 @@ static const char *TAG = "squach";
 /* Slave -> host */
 #define EVT_ACK         0x5180   /* u16 cmd, i32 status */
 #define EVT_HELLO       0x5181   /* the tag below, plus u8 sniffing */
-#define SQUACH_TAG      "squach-sniff 2"   /* 2: this image also carries the CSI sensing extension (sense_c6.cpp) */
+#define SQUACH_TAG      "squach-sniff 3"   /* 2: also the CSI sensing extension (sense_c6.cpp); 3: also SPECTRUM (squach_spec.c) */
 #define EVT_FRAME       0x5200   /* sniff_evt_t + frame bytes */
 #define EVT_STATS       0x5201   /* every second while sniffing */
 

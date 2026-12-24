@@ -20,7 +20,8 @@
 #include <Preferences.h>
 #include "tab5_board.h"
 
-// ---- SdLog: no card driven on this board yet ------------------------------
+// ---- SdLog: the Tab5 has a real one (sd_log.cpp); the CrowPanel P4 and the 4B still have none ----
+#if defined(CROWPANEL_P4) || defined(WS_P4_4B)
 bool SdLog::begin() { _ready = false; return false; }
 void SdLog::logEvent(const Detection&) {}
 void SdLog::tick() {}
@@ -28,6 +29,7 @@ void SdLog::wipe() {}
 void SdLog::openDaily() {}
 void SdLog::release() {}
 bool SdLog::resume() { return _ready; }
+#endif
 
 // ---- OtaBle: no Bluetooth on this board yet --------------------------------
 namespace OtaBle {
@@ -48,6 +50,7 @@ uint32_t    pairingCode()   { return 0; }
 // ---- OtaWifi: no WiFi connection on this board yet -------------------------
 namespace OtaWifi {
 static State s_state = State::OFF;
+void setBootWants(bool, bool) {}   // no boot check here, so no headlines either
 // The saved networks are real: the same NVS list (namespace "otawifi": n,
 // use, s<i>, p<i>, r<i>) ota_wifi.cpp keeps on every other board, read and
 // written here so HUMAN SENSING can join one (src/sense_cyd/sense_tab5.cpp).
@@ -152,6 +155,8 @@ const char* network()             { return ""; }
 const char* latestVersion()       { return ""; }
 bool        upToDate()            { return true; }
 bool        moving()              { return false; }
+bool        refreshing()          { return false; }   // no updater to refresh here
+void        setNoteHook(void (*)(const char*)) {}
 void        install()             {}
 bool        canTryAgain()         { return false; }
 void        tryAgain()            {}

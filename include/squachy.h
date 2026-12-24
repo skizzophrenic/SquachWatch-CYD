@@ -157,6 +157,18 @@ namespace Squachy {
     // normal hit-testing (pet, buttons, etc.) still runs untouched.
     bool onboardingTapAdvance(int x, int y);
 
+    // The NEWSROOM tip: the same bubble, two steps, said once to a board that
+    // has never opened the show. main.cpp arms it on the main screen when it
+    // is still wanted, and calls newsTipDone() when the show opens. Unlike the
+    // walkthrough it never holds back an alert: newsTipLater() moves it.
+    bool newsTipWanted();
+    void armNewsTip();
+    void newsTipDone();
+    void newsTipLater();
+    bool newsTipActive();
+    // True while the step on screen is about the MODE button.
+    bool pointsAtMode();
+
     // ---- Companion stats -----------------------------------------
     // All persisted, all derived from data already tracked elsewhere
     // (or trivially added) — no wall-clock/RTC dependency, since this
@@ -395,6 +407,13 @@ namespace Squachy {
     // the override. Set it, draw, clear it -- leaving it set would
     // silently take over every other screen.
     void setOutfitPreview(int8_t idx);
+    // A second outfit over the first (its hat, hair, glasses or wings), for
+    // mixes: TH3 0N3's glasses on OVER 9000's hair. -1 clears it. Set it,
+    // draw, clear it, like the preview.
+    void setOutfitTop(int8_t idx);
+    // How much of drawWaving()'s idle bob to keep: 1 (the default) is the
+    // boot splash's bounce; less is a slow breath. Set it, draw, put it back.
+    void setBobDamp(float f);
 
     // The same override for the shades tint, and it exists for the same
     // reason setOutfitPreview does: a visiting Squachy has to arrive in his
@@ -745,7 +764,11 @@ namespace Squachy {
                                      SCRATCH,
                                      // A boot: his right foot out to the side
                                      // and back, once (the die at his feet).
-                                     KICK };
+                                     KICK,
+                                     // The same boot with his left foot, out to
+                                     // the left (the free roll's die sits by the
+                                     // left-hand edge).
+                                     KICK_LEFT };
 #if SQUACH_MESH
     // The host's half of an emote's beat: any VisitPose, held for `ms`. The
     // older ones go through the same moods visitReach() and friends use.

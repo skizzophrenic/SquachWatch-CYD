@@ -27,6 +27,11 @@ extern bool frameBufferOk;
 #include <vector>
 #endif
 
+#if defined(TAB5) && !defined(CROWPANEL_P4)
+extern const uint8_t s_builtIn_start[] asm("_binary_packs_alleycat_ALLEYCAT_PAK_start");
+extern const uint8_t s_builtIn_end[]   asm("_binary_packs_alleycat_ALLEYCAT_PAK_end");
+#endif
+
 namespace AlleyBg {
 namespace {
 
@@ -81,8 +86,18 @@ uint32_t srcSize() {
     const off_t end = s_fd >= 0 ? ::lseek(s_fd, 0, SEEK_END) : -1;
     return end > 0 ? (uint32_t)end : 0;
 }
+#if defined(TAB5) && !defined(CROWPANEL_P4)
+// The Tab5 carries the pack in its firmware (platformio.ini embed_files): 209 KB
+// of its flash, read in place, so ALLEY CAT needs no card and no shelf.
+bool s_builtIn = false;
+#endif
 void ramFree() {
+#if defined(TAB5) && !defined(CROWPANEL_P4)
+    if (s_ram && !s_builtIn) heap_caps_free(s_ram);
+    s_builtIn = false;
+#else
     if (s_ram) heap_caps_free(s_ram);
+#endif
     s_ram = nullptr;
     s_ramLen = 0;
 }
@@ -215,9 +230,22 @@ struct Dst {
     }
 };
 
-// Where to draw: the 320x240 screen this pack was made for.
+#if SQW_ALLEY_BIG
+// Her space to the screen's: 1:1 on 320x240, 3:2 on 480x320 (see fits()).
+int s_num = 1, s_den = 1;      // down (and sizes)
+int s_numX = 1, s_denX = 1;    // across: the same, but 2:1 on the Tab5's 640x360
+#endif
+
+// Where to draw: the 320x240 screen this pack was made for, or the 480x320
+// one at 1.5x.
 bool target(TFT_eSPI& t, Dst& d) {
-    if (!s_ready || t.width() != BG_W || t.height() != 240) return false;
+    if (!s_ready || !fits(t.width(), t.height())) return false;
+#if SQW_ALLEY_BIG
+    s_num = t.width() == BG_W ? 1 : 3;
+    s_den = t.width() == BG_W ? 1 : 2;
+    s_numX = t.width() == BG_W ? 1 : t.width() == 640 ? 2 : 3;
+    s_denX = t.width() == 640 || t.width() == BG_W ? 1 : 2;
+#endif
     d.t = &t;
     d.w = t.width();
 #if defined(ARDUINO_ARCH_ESP32)
@@ -226,7 +254,7 @@ bool target(TFT_eSPI& t, Dst& d) {
     // is not drawn at all. Pixel by pixel to the panel would be far too slow.
     FastSprite* s = g_frameSprite;
     if (!s || (TFT_eSPI*)s != &t || !frameBufferOk || s->getColorDepth() != 8 || !s->buf() ||
-        s->bufW() != BG_W || s->bufH() != 240) return false;
+        s->bufW() != t.width() || s->bufH() != t.height()) return false;
     d.fb = s->buf();
     d.w  = s->bufW();
 #endif
@@ -279,6 +307,18 @@ bool frameBox(uint8_t f, uint8_t b[4]) {
 }  // namespace
 
 bool ready() { return s_ready; }
+
+#if SQW_ALLEY_BIG
+bool fits(int w, int h) { return (w == BG_W && h == 240) || (w == 480 && h == 320) || (w == 640 && h == 360); }
+
+// Rounded down for negatives too, so a spot just off the left edge stays off it.
+int toScreen(int v)  { const int n = v * s_num; return n >= 0 ? n / s_den : -((-n + s_den - 1) / s_den); }
+int toLogical(int v) { const int n = v * s_den; return n >= 0 ? n / s_num : -((-n + s_num - 1) / s_num); }
+int toScreenY(int v)  { return toScreen(v); }
+int toLogicalY(int v) { return toLogical(v); }
+int toScreenX(int v)  { const int n = v * s_numX; return n >= 0 ? n / s_denX : -((-n + s_denX - 1) / s_denX); }
+int toLogicalX(int v) { const int n = v * s_denX; return n >= 0 ? n / s_numX : -((-n + s_numX - 1) / s_numX); }
+#endif
 
 void endFrame() { srcClose(); }
 
@@ -337,6 +377,11 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
     Dst d;
     if (f >= MIN_FRAMES || size <= 0 || !target(t, d)) return false;
     if (!srcOpen()) { failed(false); return false; }
+#if SQW_ALLEY_BIG
+    // On the 480x320 her feet and size are in her 320-wide alley.
+    const bool scaled = s_num != s_den || s_numX != s_denX;
+    if (scaled) { feetX = toScreenX(feetX); feetY = toScreenY(feetY); size = toScreenY(size); }   // the cat keeps her proportions: her size is the down scale
+#endif
     uint8_t b[4];
     if (!frameBox(f, b)) { failed(false); return false; }
     if (b[2] <= b[0]) return true;                     // an empty frame: nothing to show
@@ -347,6 +392,12 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
     if (sx1 <= sx0 || sy1 <= sy0) return true;
     const int l = feetX - size / 2, tp = feetY - sy1;
     left = l + sx0; top = tp + sy0; right = l + sx1; bottom = feetY;
+#if SQW_ALLEY_BIG
+    if (scaled) {   // the box goes back to her code, in her numbers
+        left = toLogicalX(left); top = toLogicalY(top);
+        right = toLogicalX(right + s_numX - 1); bottom = toLogicalY(bottom + s_num - 1);
+    }
+#endif
     const uint8_t* lut = dimLut();
 #if defined(ARDUINO_ARCH_ESP32)
     FramePush::busLock();
@@ -397,12 +448,38 @@ bool drawScene(TFT_eSPI& t, int yTop, int yBottom, int floor) {
         int r = y * BG_H / floor;
         return r >= BG_H ? BG_H - 1 : r;
     };
-    if (yBottom > 240) yBottom = 240;
+    if (yBottom > t.height()) yBottom = t.height();
     const uint8_t* lut = dimLut();
 #if defined(ARDUINO_ARCH_ESP32)
     FramePush::busLock();
 #endif
     bool ok = srcOpen();
+#if SQW_ALLEY_BIG
+    if (ok && d.w != BG_W) {
+        // 480x320: every one of her pixels 1 or 2 columns wide (1.5x), each
+        // row read once even when it covers two screen rows. Her rows are
+        // still stretched over 0..floor as above, so this is 1.5x down too.
+        static uint16_t s_col[640];
+        static int s_colW = 0;
+        if (s_colW != d.w) {
+            for (int x = 0; x < d.w && x < 640; x++) s_col[x] = (uint16_t)(x * BG_W / d.w);
+            s_colW = d.w;
+        }
+        uint8_t line[BG_W];
+        int have = -1;
+        for (int y = yTop; y < yBottom && ok; y++) {
+            const int r = artRow(y);
+            if (r != have) { ok = srcRead(s_bgOff + (uint32_t)r * BG_W, line, BG_W); have = r; }
+            if (!ok) break;
+            if (d.fb) {
+                uint8_t* p = d.fb + (size_t)y * d.w;
+                for (int x = 0; x < d.w; x++) { const uint8_t v = line[s_col[x]]; p[x] = lut ? lut[v] : v; }
+            } else {
+                for (int x = 0; x < d.w; x++) { const uint8_t v = line[s_col[x]]; d.put(x, y, lut ? lut[v] : v); }
+            }
+        }
+    } else
+#endif
 #if defined(ARDUINO_ARCH_ESP32)
     if (ok && yTop == 0) {
         // The whole picture in one read into the top of the buffer, then
@@ -460,6 +537,22 @@ void cardMounted() {
     s_ready = false;
     s_boxKnown = 0;
     ramFree();
+#if defined(TAB5) && !defined(CROWPANEL_P4)
+    {   // The pack built into the firmware: no card needed, and a card pulled changes nothing.
+        s_ram = const_cast<uint8_t*>(s_builtIn_start);
+        s_ramLen = (uint32_t)(s_builtIn_end - s_builtIn_start);
+        s_builtIn = true;
+        const char* why = validate();
+        if (!why) {
+            s_ready = true;
+            Settings::setArtPackReady(true);
+            Serial.println("[pack] ALLEY CAT found (built into the firmware). Pixel art by Alley Cat.");
+            return;
+        }
+        ramFree();
+        Serial.printf("[pack] the ALLEYCAT.PAK built into the firmware cannot be used: %s\n", why);
+    }
+#endif
 #if SQW_PACK_SHELF
     // The board's own flash first; the card only when that has none.
     s_fromShelf = false;
@@ -497,6 +590,9 @@ void cardMounted() {
 void cardGone() {
 #if SQW_PACK_SHELF
     if (s_fromShelf) return;   // the card went; the pack was never on it
+#endif
+#if defined(TAB5) && !defined(CROWPANEL_P4)
+    if (s_builtIn) return;     // the pack is the firmware's own
 #endif
 #if defined(ARDUINO_ARCH_ESP32)
     srcClose();

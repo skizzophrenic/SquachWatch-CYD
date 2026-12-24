@@ -318,6 +318,20 @@ jobs:
           pattern: fw-*
           path: fw
 
+      - name: Fetch the frozen boards
+        # The old two-slot classic builds (tools/boards.json "frozen") stopped
+        # being built after the release that made them for the last time: their
+        # files come from that release, and are signed and stamped below like
+        # every other board's. Until it exists this finds nothing to fetch.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          READY=""
+          for t in $(python tools/boards.py frozen-tags); do
+            if gh release view "$t" -R "${{ github.repository }}" >/dev/null 2>&1; then READY="$READY,$t"; fi
+          done
+          SQW_FROZEN_READY="$READY" SQW_TAG="$TAG" python tools/boards.py frozen fw
+
       - name: Fetch the Cardputer Zero app
         if: env.IS_LAB != 'true'
         continue-on-error: true

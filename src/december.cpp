@@ -13,6 +13,7 @@
 #include "clock.h"
 #include "detection.h"
 #include "settings.h"
+#include "squachy.h"
 #include "theme.h"
 
 namespace December {
@@ -191,7 +192,7 @@ uint16_t cardYear() {
 }  // namespace
 
 bool cardWanted(uint32_t now) {
-    return !Settings::boringMode() && Settings::seasonal() && active(now) &&
+    return !Settings::boringMode() && Settings::seasonal() && !Squachy::onboardingActive() && active(now) &&
            Settings::seasonAskedYear() != cardYear();
 }
 

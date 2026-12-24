@@ -108,4 +108,6 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
 }
 
 }  // namespace Tab5Blit
+// SERIOUS MODE or its colours changed: the table again, and the whole picture.
+namespace FramePush { void relook() { Tab5Blit::begin(); } }
 #endif  // WS_P4_4B

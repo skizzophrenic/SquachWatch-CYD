@@ -108,6 +108,13 @@ void connectSaved();
 // whole mode, so detection is paused properly rather than stalled.
 // False when there is no saved network, or nothing came back in time.
 bool bootCheck(uint32_t budgetMs);
+// What the boot check is for: the update check (UPDATE CHECK), NEWSROOM's
+// headlines (NEWS FEED, news_feed.h), or both. Both by default.
+void setBootWants(bool updates, bool news);
+// A line for the screen while the boot check refreshes the updater (the
+// updater layout only; see refreshUpdater in ota_wifi.cpp).
+void setNoteHook(void (*fn)(const char*));
+bool refreshing();              // the updater itself is coming down (see moving())
 
 const char* network();          // the one being joined or used
 const char* latestVersion();    // meaningful from READY on

@@ -1,6 +1,29 @@
 // SquachWatch-CYD — DetectionEngine implementation
 #include "detection.h"
 #include "trail.h"
+#if defined(ESP_PLATFORM)
+#include "rom/ets_sys.h"
+#endif
+// How many received WiFi packets the driver may hold at once, each up to
+// 1.7 KB of heap. A build flag, to measure one limit against another.
+#ifndef SQW_WIFI_RX_DYN
+// The old two-slot build keeps 16: it downloads updates through this driver.
+#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(BOARD_HAS_PSRAM) && !defined(SQW_STEPPING_STONE)
+#define SQW_WIFI_RX_DYN 2
+#else
+#define SQW_WIFI_RX_DYN 16
+#endif
+#endif
+// Who asked for memory that was not there. From the ROM's printf: a caller
+// that cannot take no for an answer panics straight after this.
+static volatile uint32_t s_allocFails = 0;
+#if defined(ESP_PLATFORM)
+static void onAllocFail(size_t size, uint32_t caps, const char* fn) {
+    if (++s_allocFails > 20) return;
+    ets_printf("[heap] NO ROOM for %u bytes (caps %x) in %s, task %s, free %u\n", (unsigned)size, (unsigned)caps, fn ? fn : "?",
+               pcTaskGetName(nullptr), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
+#endif
 
 #include "places.h"
 #include "gnss.h"
@@ -785,11 +808,25 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             label    = nullptr;          // the name itself identifies it
             matchedByName = (det.type != DetectionType::UNKNOWN);
         }
+        // Police gear by its maker's own address prefix: Axon's cameras and
+        // holsters advertise from 00:25:DF, and one that says nothing else
+        // went by unmatched. Only a public address carries a maker's prefix;
+        // the first bytes of a random one mean nothing.
+        Confidence ouiConf = Confidence::HIGH_CONF;
+        bool matchedByOui = false;
+        if (det.type == DetectionType::UNKNOWN && adv->getAddress().getType() == BLE_ADDR_PUBLIC) {
+            const DetectionType t = lookupOui(det.mac, &ouiConf);
+            if (t == DetectionType::AXON || t == DetectionType::RAVEN || t == DetectionType::ALPR) {
+                det.type = t;
+                label = ouiVendor(det.mac);
+                matchedByOui = true;
+            }
+        }
         if (det.type == DetectionType::UNKNOWN) return;
         // BLE matches on service UUIDs, company IDs and device names --
         // none of those tables has a per-row grade, so the type's own
         // grade stands. Only the OUI table needed splitting.
-        det.conf = confidenceFor(det.type);
+        det.conf = matchedByOui ? ouiConf : confidenceFor(det.type);
         // ...except HACKER, which is the one type deliberately holding
         // signatures of very different strength. Reaching here on anything
         // but the name means the exact one matched: a Flipper Zero service
@@ -845,7 +882,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             // Meta's own UUID, any Meta radio, Luxottica, Snap Spectacles.
             det.vendor = label ? label : "Meta";
         } else if (det.type == DetectionType::RAVEN) {
-            det.vendor = "Raven";
+            det.vendor = matchedByOui && label ? label : "Raven";
         } else if (det.type == DetectionType::FLOCK) {
             det.vendor = "Flock-BLE";
         } else if (det.type == DetectionType::SAMSUNG_TAG) {
@@ -887,7 +924,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             // no label and stays "BLE": its page is found by the name.
             det.vendor = label;
         } else {
-            det.vendor = "BLE";
+            det.vendor = matchedByOui && label ? label : "BLE";
         }
 #if SQW_RING
         // RING connects later and wants the address type this advert used.
@@ -1086,11 +1123,11 @@ bool DetectionEngine::init() {
     BOOT_STAGE(4);
     Serial.println("[boot] starting WiFi: the C6 over ESP-Hosted");
     serialFlush();
-    Serial.printf("[boot] heap before the link: %lu free, %lu largest\n", (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
+    Serial.printf("[boot] heap before the link: %lu free, %lu largest\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
     if (Tab5Radio::begin()) {
         setSniffChannel(_wifiChannel);
         sniffOn();
-        Serial.printf("[boot] heap with the link up: %lu free, %lu largest\n", (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
+        Serial.printf("[boot] heap with the link up: %lu free, %lu largest\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
     } else {
         Serial.println("[boot] no radio this boot: WiFi detections are off");
     }
@@ -1107,9 +1144,12 @@ bool DetectionEngine::init() {
     static const bool SLIM_WIFI = true;    // A/B on the bench: 45 frames/40 s slim, 20/45 s stock
 #endif
     BOOT_STAGE(4);
+#if defined(ESP_PLATFORM)
+    heap_caps_register_failed_alloc_callback(onAllocFail);
+#endif
     Serial.println("[boot] starting WiFi");
     serialFlush();
-    Serial.printf("[boot] heap before WiFi: %lu free, %lu largest\n", (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
+    Serial.printf("[boot] heap before WiFi: %lu free, %lu largest\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
     WiFi.mode(WIFI_STA);
     BOOT_STAGE(11);
     WiFi.disconnect();
@@ -1142,7 +1182,7 @@ bool DetectionEngine::init() {
         delay(10);
         wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
         cfg.static_rx_buf_num  = 2;    // the DMA landing zone; 2 is the floor
-        cfg.dynamic_rx_buf_num = 16;
+        cfg.dynamic_rx_buf_num = SQW_WIFI_RX_DYN;
         cfg.static_tx_buf_num  = 0;
         cfg.dynamic_tx_buf_num = 8;
         cfg.tx_buf_type        = 1;
@@ -1173,7 +1213,7 @@ bool DetectionEngine::init() {
             WiFi.mode(WIFI_STA);
         }
     }
-    Serial.printf("[boot] heap with WiFi started: %lu free, %lu largest\n", (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
+    Serial.printf("[boot] heap with WiFi started: %lu free, %lu largest\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
     esp_wifi_set_promiscuous(true);
     BOOT_STAGE(14);
 #if SQW_WIFI_5G
@@ -1211,7 +1251,7 @@ bool DetectionEngine::init() {
     // A breath between the two radios' start-up bursts, so the supply is not
     // asked for both at once -- see the backlight note in main.cpp's setup().
     delay(150);
-    s_bootHeap.wifiFree    = ESP.getFreeHeap();
+    s_bootHeap.wifiFree    = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     s_bootHeap.wifiLargest = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS);
     Serial.printf("[boot] heap with WiFi up: %lu free, %lu largest\n",
                   (unsigned long)s_bootHeap.wifiFree, (unsigned long)s_bootHeap.wifiLargest);
@@ -1225,7 +1265,7 @@ bool DetectionEngine::init() {
     if (!Tab5Radio::bleBegin()) {
         Serial.println("[boot] no Bluetooth this boot: BLE detections are off");
         BOOT_STAGE(7);
-        s_bootHeap.bleFree    = ESP.getFreeHeap();
+        s_bootHeap.bleFree    = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         s_bootHeap.bleLargest = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS);
         _sd.begin();
         BOOT_STAGE(8);
@@ -1237,7 +1277,7 @@ bool DetectionEngine::init() {
         // would take. Leaving the screen restarts with Bluetooth back on.
         Serial.println("[boot] Bluetooth off this boot: HUMAN SENSING has the heap");
         BOOT_STAGE(7);
-        s_bootHeap.bleFree    = ESP.getFreeHeap();
+        s_bootHeap.bleFree    = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         s_bootHeap.bleLargest = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS);
         _sd.begin();
         BOOT_STAGE(8);
@@ -1292,7 +1332,7 @@ bool DetectionEngine::init() {
     scan->setMaxResults(0);
     scan->start(0, false, false);   // forever; not a restart
     BOOT_STAGE(7);
-    s_bootHeap.bleFree    = ESP.getFreeHeap();
+    s_bootHeap.bleFree    = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     s_bootHeap.bleLargest = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS);
     Serial.printf("[boot] heap with Bluetooth up: %lu free, %lu largest\n",
                   (unsigned long)s_bootHeap.bleFree, (unsigned long)s_bootHeap.bleLargest);
@@ -1366,7 +1406,7 @@ Stats stats() {
     st.cycles = 0;
     st.advOn  = Mesh::advertising();
     st.advMs  = 1500;
-    st.heapFreeKb  = ESP.getFreeHeap() / 1024;
+    st.heapFreeKb  = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024;
     st.heapBlockKb = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS) / 1024;
     return st;
 }
@@ -1419,7 +1459,7 @@ static void txFailure(uint8_t code, const char* stage) {
     if (s_txFailures <= 8 || (s_txFailures % 50) == 0)
         Serial.printf("[mesh-tx] FAILED %s (%u), count=%lu, heap=%lu, largest=%lu\n",
                       stage, (unsigned)code, (unsigned long)s_txFailures,
-                      (unsigned long)ESP.getFreeHeap(),
+                      (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                       (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
 }
 
@@ -1526,7 +1566,7 @@ static void setAdvertising(bool on, uint32_t now) {
     s_txStarts++;
     if (out && !s_txWasSending) {
         Serial.printf("[mesh-tx] controller advertising PRIMARY MESSAGE/INVITE (%u-byte frame), heap=%lu, largest=%lu\n",
-                      (unsigned)outLen, (unsigned long)ESP.getFreeHeap(),
+                      (unsigned)outLen, (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                       (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS));
     }
     s_txWasSending = MeshTalk::sending(now);
@@ -1670,9 +1710,9 @@ static void scanFlushOnHost(struct ble_npl_event*) {
         !scan || !scan->isScanning()) return;
     // Measured across the stop alone -- start() may allocate, and that is not
     // what this number is for.
-    const uint32_t before = ESP.getFreeHeap();
+    const uint32_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     scan->stop();
-    const uint32_t after = ESP.getFreeHeap();
+    const uint32_t after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     // Active or passive, as the loop task decided; the mode only takes at
     // a start, which is why the decision is carried in here.
     const uint32_t nowMs = millis();
@@ -1747,11 +1787,12 @@ static void scanFlushTick() {
     // waiting on the UART.
     if (s_flush.count != s_flushLogged) {
         s_flushLogged = s_flush.count;
-        Serial.printf("[scan] restart %lu freed %lu B (%lu total), heap %lu, largest %lu, dropped %lu\n",
+        Serial.printf("[scan] restart %lu freed %lu B (%lu total), heap %lu, largest %lu, dropped %lu, lowest ever %lu, refused %lu\n",
                       (unsigned long)s_flush.count, (unsigned long)s_flush.lastFreed,
-                      (unsigned long)s_flush.totalFreed, (unsigned long)ESP.getFreeHeap(),
+                      (unsigned long)s_flush.totalFreed, (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                       (unsigned long)heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS),
-                      (unsigned long)s_advertsDropped);
+                      (unsigned long)s_advertsDropped,
+                      (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned long)s_allocFails);
     }
     const uint32_t now = millis();
     const uint32_t largest = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS);
@@ -1840,7 +1881,7 @@ void DetectionEngine::loop() {
         // strings for every advert during NEARBY, and a flag frozen at
         // "fine" is the abort it exists to prevent (frozen at "low", every
         // advert is dropped and NEARBY lists nothing).
-        s_heapLow = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < 1536;
+        s_heapLow = heap_caps_get_largest_free_block(HEAP_PRESSURE_CAPS) < 1536;   // internal RAM only: see the note at HEAP_PRESSURE_CAPS
         noteAgeingPaused();
         _sd.tick();
         return;
@@ -2065,7 +2106,13 @@ void IRAM_ATTR DetectionEngine::postWiFi(const uint8_t* mac, int8_t rssi, uint8_
     // running maximum exactly once.
     if (mac[0] & 0x01) return;
     uint8_t next = (_wifiQHead + 1) % WIFI_Q_CAP;
-    if (next == _wifiQTail) return;            // queue full, drop
+    // Past five of its seven places, only a frame some signature knows (asked
+    // only then: a quiet queue costs nothing). See MustHear::queueTakes().
+    const uint8_t used = (uint8_t)((_wifiQHead + WIFI_Q_CAP - _wifiQTail) % WIFI_Q_CAP);
+    if (!MustHear::queueTakes(used, WIFI_Q_CAP, false) &&
+        !(MustHear::queueTakes(used, WIFI_Q_CAP, true) &&
+          (pwnagotchi || drone || lookupOui(mac) != DetectionType::UNKNOWN ||
+           (ssid && ssid[0] && lookupSsid(ssid) != DetectionType::UNKNOWN)))) return;
     WiFiQEntry& e = (WiFiQEntry&)_wifiQ[_wifiQHead];
     memcpy((void*)e.mac, mac, 6);
     e.rssi    = rssi;
@@ -2272,6 +2319,7 @@ void DetectionEngine::postBle(Detection d) {
             _log[slot].lastSeen = millis();
             Trail::noteSighting(_log[slot], d.rssi, millis());
             Trail::noteOwner(_log[slot], d.owner, millis());
+            MustHear::noteAlong(_log[slot]);
             Bingo::note(d.type);
             Dex::note(d.type, d.rssi);
             Regulars::note(d.mac, d.type);
@@ -2281,6 +2329,7 @@ void DetectionEngine::postBle(Detection d) {
                 _log[slot].restored = 0;
                 _log[slot].firstSeen = millis();   // fresh sighting for alert purposes
                 _typeCounts[(uint8_t)d.type]++;
+                MustHear::owe(_log[slot], false);
                 _latest = &_log[slot];
                 _latestNew = false;                // ...but a device we had already
                 _latestSeq = _latestSeq + 1;
@@ -2343,6 +2392,7 @@ void DetectionEngine::postBle(Detection d) {
             r.rssi     = d.rssi;
             r.lastSeen = now;
             Trail::noteSighting(r, d.rssi, now);
+            MustHear::noteAlong(r);
             if (!r.active) { r.active = true; _typeCounts[(uint8_t)r.type]++; }
             return;
         }
@@ -3043,6 +3093,7 @@ void DetectionEngine::processWiFiQ() {
                     _log[slot].restored = 0;
                     _log[slot].firstSeen = millis();
                     _typeCounts[(uint8_t)t]++;
+                    MustHear::owe(_log[slot], false);
                     _latest = &_log[slot];
                     _latestNew = false;            // came back; not new to the log
                     _latestSeq = _latestSeq + 1;
@@ -3100,6 +3151,7 @@ void DetectionEngine::processWiFiQ() {
 
 void DetectionEngine::pushLog(const Detection& d) {
     LogLock lock;
+    if (_logCount == LOG_CAP) MustHear::spare(_log, LOG_CAP, _logHead);   // not a serious one, while there is another
     // A full log overwrites its oldest row. If that device was still being
     // heard, it is still in the room: keep it counted for now (see _outCount).
     if (_logCount == LOG_CAP && _log[_logHead].active) {
@@ -3126,6 +3178,9 @@ void DetectionEngine::pushLog(const Detection& d) {
         }
     }
     _log[_logHead] = d;
+    _log[_logHead].owed = MustHear::PAID;
+    _log[_logHead].alongTold = 0;
+    MustHear::owe(_log[_logHead], true);
     _log[_logHead].prevRssi = d.rssi;                 // no trend on a first sight
     _log[_logHead].prevAt   = (uint8_t)(millis() >> 11);
     Trail::noteSighting(_log[_logHead], d.rssi, millis());
@@ -3182,6 +3237,13 @@ void DetectionEngine::queueBlackBox(const Detection& d, bool again) {
         q.again = again;
         q.ms    = millis();
         _bbQHead = next;
+    } else if (MustHear::is(d)) {   // full, and this one matters: the newest line that matters less gives way
+        for (uint8_t k = 1; k < BB_Q_CAP; k++) {
+            BlackBoxQ& q = _bbQ[(_bbQHead + BB_Q_CAP - k) % BB_Q_CAP];
+            if (MustHear::rank(q.type, Confidence::HIGH_CONF) >= MustHear::rank(d)) continue;
+            memcpy(q.mac, d.mac, 6); q.type = d.type; q.again = again; q.ms = millis();
+            break;
+        }
     }
     portEXIT_CRITICAL(&s_bbMux);
 }

@@ -7,15 +7,15 @@
 //
 // Boards without an audio output receive no-op implementations.
 //
-// Every sound is made on the fly from a short recipe (tones, a little voice,
-// FM bells, filtered air, an echo), picked in the two Sound Labs of
-// 2026-10-11 and 2026-10-14: no recordings in flash. The
-// SOUND row in Settings is OFF (the default), ALERTS or ALL; VOLUME is LOW,
-// MED or HIGH. The rules for when a sound may play are the CrowPanel
-// buzzer's, applied to all of them: never with the screen dimmed, never at
-// night (except a watch-list hit, which is what a watch list is for), never
-// at boot, never through the security wipe. The alert sounds also follow the
-// alert gate in main.cpp (alertMayInterrupt): a device the log never held.
+// Every sound is made on the fly from a short recipe (sound_kit.h): no
+// recordings in flash. Settings > SOUND has the lot: DEVICE SOUNDS is OFF (the
+// default), ALERTS or ALL, with its volume, the set they come from, a pick for
+// each one and how often new devices may speak; the movies and bumpers have a
+// switch and a volume of their own. The rules for when a sound may play are
+// the CrowPanel buzzer's: never with the screen dimmed, never at night (except
+// a watch-list hit, which is what a watch list is for), never at boot, never
+// through the security wipe. The alert sounds also follow the alert gate in
+// main.cpp (alertMayInterrupt): a device the log never held.
 #pragma once
 #include <stdint.h>
 
@@ -59,6 +59,10 @@ namespace Sound {
         WD_FIX,           // WARDRIVE SOUND: two rising beeps, the GPS has a fix
         WD_LOST,          // WARDRIVE SOUND: a falling slide, the fix is gone
         WD_TICK,          // WARDRIVE SOUND: a soft tick, new rows written
+        SHOW_STING,       // ALL: SIGNAL MODE's news sting, as the logo lands
+        SHOW_JINGLE,      // ALL: a commercial's jingle
+        SHOW_SIREN,       // ALL: two-tone sirens under BREAKING NEWS
+        SHOW_OUTRO,       // ALL: the band plays the show out
         COUNT
     };
 
@@ -71,6 +75,11 @@ namespace Sound {
     // Honours the SOUND setting, night and the hush below unless `sample` is
     // set, which is how the Settings rows let the owner hear each level.
     void play(Id id, bool sample = false);
+    // A device the log never held (DetectionType). HOW OFTEN decides whether
+    // it speaks, unless it is a must-hear catch (must_hear.h).
+    void newDevice(uint8_t type, bool mustHear);
+    // The Settings rows: what an event (SoundKit::Event) sounds like now.
+    void sampleEvent(uint8_t ev);
     // The screen is dimmed by the saver: whoever let it dim wanted the board
     // quiet. Nothing plays while this is set.
     void hush(bool on);
@@ -80,9 +89,15 @@ namespace Sound {
     bool present();
     // The bench: flip the amplifier enable's polarity if the schematic lied.
     void ampLow(bool activeLow);
+    // Whether the show may make a sound nobody asked for, a bumper's (BUMPERS
+    // on, not dimmed, not night), and waking the task for a soundtrack.
+    bool showMay();
+    void filmWake();
 #else
     inline void begin() {}
     inline void play(Id, bool = false) {}
+    inline void newDevice(uint8_t, bool) {}
+    inline void sampleEvent(uint8_t) {}
     inline void hush(bool) {}
     inline void quiet() {}
     inline bool present() { return false; }

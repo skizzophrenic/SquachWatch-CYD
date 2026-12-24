@@ -75,8 +75,8 @@ web flasher offers:
 | `awok` | AWOK 2.4", ESP32 Marauder v6.1 |
 | `rlphantom-r` | RL Phantom 2.4", ESP32-2432S024R |
 | `cyd24-st7789` | 2.4" CYD, ST7789 resistive touch (ESP32-2432S024R wiring) |
-| `freenove-s3` | Freenove ESP32-S3 2.8", FNK0104 |
-| `freenove-s3-40mhz` | The same Freenove 2.8" with the screen at 40 MHz, for a torn picture: untick 80 MHz under Advanced on the flasher |
+| `freenove-s3` | Freenove ESP32-S3 2.8", FNK0104, display at 80 MHz: a tick away under Advanced on the flasher. Some of these panels flicker or tear at 80 |
+| `freenove-s3-40mhz` | The same Freenove 2.8" with the screen at 40 MHz: the flasher's default for this board and the one to use |
 | `freenove-s3-gps` | The same Freenove 2.8" with a GPS module on its UART port (TX into GPIO44); see [PINOUT](PINOUT.md). Display at 80 MHz |
 | `freenove-s3-gps-40mhz` | The GPS build with the screen at 40 MHz: the flasher's default for the GPS row, as for the plain 2.8" |
 | `freenove-s3-35` | Freenove ESP32-S3 3.5", FNK0104N (BETA) |

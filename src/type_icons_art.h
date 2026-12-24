@@ -987,21 +987,31 @@ static const int D_FZ_FLAT[16] ={410,610, 1650,610, 1855,800, 1855,1300, 1815,13
 // Everything on the face. glow: brighter screen with light coming off it.
 static void d_fzface(TFT_eSPI& t,const d_FZ& f,bool glow,bool bold){
     int s=f.s;
-    d_fzpoly(t,f,s>=14?D_FZ_LCD:D_FZ_LCDS,8,glow?D_FZGLOW:D_FZLCD);
+    // The LCD runs SquachWare: a vaporwave sunset over a neon grid.
+    const uint16_t SW_BG=ICO_RGB(30,0,52), SW_PINK=ICO_RGB(255,45,120), SW_GOLD=ICO_RGB(255,200,90),
+                   SW_CYAN=ICO_RGB(0,255,245), SW_PURP=ICO_RGB(180,0,255);
+    d_fzpoly(t,f,s>=14?D_FZ_LCD:D_FZ_LCDS,8,glow?ICO_RGB(70,10,100):SW_BG);
     if(s>=14) d_fzedge(t,f,D_FZ_LCD,8,D_FZT);                                // thin bezel
-    // the LCD's dark-orange line art: status bar, then the dolphin
-    if(s>=14){
-        d_fzline(t,f,590,712,1150,712,D_FZMARK);
-        d_fzdisc(t,f,660,880,s>=20?2:1,D_FZMARK);                           // eye
-        if(s>=20){
-            d_fzline(t,f,1070,690,1150,690,D_FZMARK); d_fzline(t,f,1070,735,1150,735,D_FZMARK);
-            d_fzline(t,f,590,960,600,860,D_FZMARK); d_fzline(t,f,600,860,700,790,D_FZMARK);
-            d_fzline(t,f,700,790,820,790,D_FZMARK); d_fzline(t,f,820,790,880,850,D_FZMARK);
-            d_fzline(t,f,740,960,880,850,D_FZMARK); d_fzline(t,f,760,960,890,870,D_FZMARK);
-            d_fzline(t,f,940,860,1060,860,D_FZMARK);                          // the caption
+    int lx0,ly0,lx1,ly1; d_fzpt(f,575,668,lx0,ly0); d_fzpt(f,s>=14?1165:1055,990,lx1,ly1);
+    const int lw=lx1-lx0, lh=ly1-ly0;
+    if(lw>=6 && lh>=4){
+        const int hz=ly0+lh*58/100, cxs=lx0+lw/2;
+        // the sun: striped bands, gold at the top to pink at the horizon
+        const int r=lh*42/100>1?lh*42/100:1;
+        for(int y=hz-r;y<hz;y++){
+            const int dy=hz-y; int hw=0; while((hw+1)*(hw+1)+dy*dy<=r*r) hw++;
+            const bool gap=lh>=20 && y>hz-r*55/100 && ((hz-y)%(lh>=40?4:3)==0);
+            if(!gap && hw>0) t.drawFastHLine(cxs-hw,y,2*hw+1,(hz-y)>r/2?SW_GOLD:SW_PINK);
         }
-    } else {
-        d_fzline(t,f,600,760,1000,760,D_FZMARK);
+        // the grid: lines that crowd toward the horizon, and spokes from the middle
+        t.drawFastHLine(lx0,hz,lw,SW_CYAN);
+        if(lh>=12){
+            for(int k=1;k<5;k++){ const int y=hz+(ly1-hz)*k*k/16; if(y<ly1) t.drawFastHLine(lx0,y,lw,SW_PURP); }
+            for(int k=-4;k<=4;k++){ const int xb=cxs+k*lw/5; t.drawLine(cxs+k*lw/14,hz,xb,ly1-1,SW_PURP); }
+            t.drawFastHLine(lx0,hz,lw,SW_CYAN);
+        }
+        // the status bar, in SquachWare pink
+        if(lh>=16) t.drawFastHLine(lx0+1,ly0+1,lw/3,SW_PINK);
     }
     if(s>=14) d_fzdisc(t,f,1248,983,1,D_FZLED);
     else if(s>=10){ int x,y; d_fzpt(f,1248,990,x,y); t.drawPixel(x,y,D_FZLED); }
@@ -1185,5 +1195,115 @@ void drawTypeIcon(TFT_eSPI& t, DetectionType type, int cx, int cy, int s) {
         t.setTextSize(3); t.setTextColor(ICO_METAL2,BG);
         t.setCursor(cx-8,cy-12); t.print("?");
         break;
+    }
+}
+
+// ---- the hacker gadgets that are not a Flipper -------------------------------------
+// HACKER covers several gadgets, and a Pwnagotchi drawn as a Flipper is
+// confusing. These are the others, for screens that know which one it is.
+// Same convention: s is a half-size; each reaches about 1.3s across and
+// 1.1s up and down.
+static int g_m1(int v) { return v < 1 ? 1 : v; }
+static void g_arc(TFT_eSPI& t, int cx, int cy, int r, float a0, float a1, uint16_t c, int th) {
+    const int steps = g_m1((int)((a1 - a0) * r));
+    for (int i = 0; i <= steps; i++) {
+        const float a = a0 + (a1 - a0) * i / steps;
+        const int x = cx + (int)(cosf(a) * r), y = cy + (int)(sinf(a) * r);
+        if (th <= 1) t.drawPixel(x, y, c); else t.fillRect(x - th / 2, y - th / 2, th, th, c);
+    }
+}
+// PWNAGOTCHI: a little green board with an e-ink face.
+static void icoPwnagotchi(TFT_eSPI& t, int cx, int cy, int s) {
+    const int w = s * 26 / 10, h = s * 17 / 10, x = cx - w / 2, y = cy - h / 2, r = g_m1(s / 6);
+    t.fillRoundRect(x, y + g_m1(s / 12), w, h, r, ICO_RGB(12, 60, 30));                    // its shadow
+    t.fillRoundRect(x, y, w, h, r, ICO_RGB(34, 130, 64));
+    t.drawRoundRect(x, y, w, h, r, ICO_RGB(18, 80, 40));
+    const int sx = x + s * 2 / 10, sy = y + s * 2 / 10, sw = w - s * 4 / 10, sh = h - s * 6 / 10;
+    t.fillRect(sx, sy, sw, sh, ICO_RGB(226, 228, 214));                                      // the e-ink screen
+    t.drawRect(sx, sy, sw, sh, ICO_RGB(70, 72, 66));
+    const uint16_t ink = ICO_RGB(30, 32, 36);
+    const int ey = sy + sh * 38 / 100, ew = g_m1(s * 2 / 10), eh = g_m1(s * 22 / 100);
+    t.fillRect(sx + sw * 28 / 100 - ew / 2, ey - eh / 2, ew, eh, ink);                       // eyes
+    t.fillRect(sx + sw * 72 / 100 - ew / 2, ey - eh / 2, ew, eh, ink);
+    g_arc(t, sx + sw / 2, sy + sh * 42 / 100, g_m1(sw * 22 / 100), 0.5f, 2.64f, ink, g_m1(s / 12));   // the smile
+    for (int px = x + s * 3 / 10; px < x + w - s * 2 / 10; px += g_m1(s / 4))                // the header pins
+        t.fillRect(px, y + h - s * 3 / 10, g_m1(s / 9), g_m1(s / 9), ICO_RGB(220, 180, 60));
+}
+// PINEAPPLE: the Hak5 WiFi Pineapple's fruit, with its antennas.
+static void icoPineapple(TFT_eSPI& t, int cx, int cy, int s) {
+    const uint16_t ant = ICO_RGB(40, 42, 50), tip = ICO_RGB(120, 124, 140);
+    const int th = g_m1(s / 9);
+    for (int sd = -1; sd <= 1; sd += 2) {                                                     // the antennas
+        const int x0 = cx + sd * s * 7 / 10, y0 = cy + s * 6 / 10, x1 = cx + sd * s * 12 / 10, y1 = cy - s * 9 / 10;
+        for (int k = 0; k < th; k++) t.drawLine(x0 + k, y0, x1 + k, y1, ant);
+        t.fillCircle(x1, y1, g_m1(s / 8), tip);
+    }
+    const int fy = cy + s * 25 / 100, rx = s * 6 / 10, ry = s * 78 / 100;
+    t.fillTriangle(cx, fy - ry - s * 4 / 10, cx - s * 4 / 10, fy - ry + s / 10, cx + s * 4 / 10, fy - ry + s / 10, ICO_RGB(52, 170, 70));  // the crown
+    t.fillTriangle(cx - s * 45 / 100, fy - ry - s * 2 / 10, cx - s / 10, fy - ry + s / 6, cx - s * 4 / 10, fy - ry + s / 5, ICO_RGB(40, 140, 56));
+    t.fillTriangle(cx + s * 45 / 100, fy - ry - s * 2 / 10, cx + s / 10, fy - ry + s / 6, cx + s * 4 / 10, fy - ry + s / 5, ICO_RGB(40, 140, 56));
+    t.fillEllipse(cx, fy, rx, ry, ICO_RGB(236, 176, 40));                                     // the fruit
+    t.drawEllipse(cx, fy, rx, ry, ICO_RGB(170, 110, 20));
+    const int st = g_m1(s / 4);
+    for (int yy = fy - ry + st; yy < fy + ry; yy += st)                                       // its diamonds
+        for (int xx = cx - rx + ((yy / st) & 1 ? st / 2 : 0); xx < cx + rx; xx += st) {
+            const float u = (xx - cx) / (float)rx, v = (yy - fy) / (float)ry;
+            if (u * u + v * v < 0.8f) t.fillRect(xx, yy, g_m1(s / 12), g_m1(s / 12), ICO_RGB(170, 110, 20));
+        }
+}
+// DEAUTHER: a small blue board, its screen showing WiFi crossed out.
+static void icoDeauther(TFT_eSPI& t, int cx, int cy, int s) {
+    const int w = s * 24 / 10, h = s * 15 / 10, x = cx - w / 2, y = cy - h / 2 + s / 6, r = g_m1(s / 8);
+    for (int i = 0; i < 4; i++) {                                                             // the antenna trace
+        const int ax = x + w - s * 3 / 10 - i * g_m1(s / 6), ay = y - s * 3 / 10 + (i & 1) * g_m1(s / 5);
+        t.fillRect(ax, ay, g_m1(s / 6), g_m1(s / 10), ICO_RGB(220, 180, 60));
+    }
+    t.fillRoundRect(x, y, w, h, r, ICO_RGB(24, 44, 120));
+    t.drawRoundRect(x, y, w, h, r, ICO_RGB(12, 24, 70));
+    const int ox = x + s * 25 / 100, oy = y + s * 2 / 10, ow = w - s * 75 / 100, oh = h - s * 4 / 10;
+    t.fillRect(ox, oy, ow, oh, ICO_RGB(6, 8, 14));                                            // the little screen
+    const int wx = ox + ow / 2, wy = oy + oh * 85 / 100, th = g_m1(s / 10);
+    for (int k = 1; k <= 3; k++) g_arc(t, wx, wy, oh * k * 26 / 100, -2.45f, -0.69f, ICO_RGB(56, 232, 255), th);
+    t.fillRect(wx - th, wy - th, 2 * th, 2 * th, ICO_RGB(56, 232, 255));
+    const uint16_t red = ICO_RGB(255, 60, 60); const int xs = oh * 45 / 100, xc = oy + oh / 2;
+    for (int k = -th / 2; k <= th / 2; k++) { t.drawLine(wx - xs + k, xc - xs, wx + xs + k, xc + xs, red); t.drawLine(wx + xs + k, xc - xs, wx - xs + k, xc + xs, red); }
+    t.fillRect(x + w - s * 4 / 10, y + h - s * 3 / 10, g_m1(s / 7), g_m1(s / 7), ICO_RGB(255, 80, 80));   // its LED
+}
+// WARDRIVER: a car with WiFi rising off its roof.
+static void icoWardriver(TFT_eSPI& t, int cx, int cy, int s) {
+    const uint16_t body = ICO_RGB(220, 64, 110), dark = ICO_RGB(140, 30, 70), glass = ICO_RGB(150, 220, 255);
+    const int by = cy + s * 2 / 10, bw = s * 25 / 10, bh = s * 55 / 100;
+    t.fillRoundRect(cx - bw / 2, by, bw, bh, g_m1(s / 5), body);                               // the body
+    t.fillRect(cx - bw / 2, by + bh - g_m1(s / 8), bw, g_m1(s / 8), dark);
+    const int ry = by - s * 4 / 10, rw = s * 12 / 10;                                         // the cabin
+    t.fillTriangle(cx - rw / 2 - s * 3 / 10, by, cx - rw / 2, ry, cx - rw / 2, by, body);
+    t.fillTriangle(cx + rw / 2 + s * 3 / 10, by, cx + rw / 2, ry, cx + rw / 2, by, body);
+    t.fillRect(cx - rw / 2, ry, rw, by - ry, body);
+    t.fillRect(cx - rw / 2 + g_m1(s / 10), ry + g_m1(s / 10), rw / 2 - g_m1(s / 7), by - ry - g_m1(s / 6), glass);
+    t.fillRect(cx + g_m1(s / 14), ry + g_m1(s / 10), rw / 2 - g_m1(s / 7), by - ry - g_m1(s / 6), glass);
+    for (int sd = -1; sd <= 1; sd += 2) {                                                     // the wheels
+        const int wx = cx + sd * s * 75 / 100, wy = by + bh;
+        t.fillCircle(wx, wy, s * 27 / 100, ICO_RGB(24, 24, 30)); t.fillCircle(wx, wy, g_m1(s / 9), ICO_RGB(170, 170, 180));
+    }
+    const int th = g_m1(s / 10), ax = cx, ay = ry - g_m1(s / 10);                              // WiFi off the roof
+    for (int k = 1; k <= 3; k++) g_arc(t, ax, ay, s * k * 22 / 100, -2.4f, -0.74f, ICO_RGB(56, 232, 255), th);
+    t.fillRect(ax - th, ay - th, 2 * th, 2 * th, ICO_RGB(56, 232, 255));
+}
+// Which of these a catch is, from its title; 0 when it is none of them.
+uint8_t gadgetOf(const char* title) {
+    if (!title) return 0;
+    if (!strncmp(title, "PWNAGOTCHI", 10)) return 1;
+    if (!strncmp(title, "PINEAPPLE", 9) || !strncmp(title, "HAK5", 4)) return 2;
+    if (!strncmp(title, "DEAUTHER", 8)) return 3;
+    if (!strncmp(title, "WARDRIVER", 9) || !strncmp(title, "BISCUIT", 7)) return 4;
+    return 0;
+}
+void drawGadgetIcon(TFT_eSPI& t, uint8_t gadget, int cx, int cy, int s) {
+    switch (gadget) {
+    case 1: icoPwnagotchi(t, cx, cy, s); break;
+    case 2: icoPineapple(t, cx, cy, s); break;
+    case 3: icoDeauther(t, cx, cy, s); break;
+    case 4: icoWardriver(t, cx, cy, s); break;
+    default: break;
     }
 }

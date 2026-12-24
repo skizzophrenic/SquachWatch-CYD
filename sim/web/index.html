@@ -2104,6 +2104,18 @@ async function engine(kind) {
       M.ccall('sw_pack_load', 'number', ['number'], [b.byteLength]);
     }).catch(() => {});
   }
+  // NEWS FEED: a real board fetches NEWSROOM's headlines at boot; here the
+  // page does, from the same worker, and only once the switch is turned on
+  // (it is off from new, on the emulator as on a board).
+  if (M._sw_news && M._sw_news_wanted) {
+    let asked = false;
+    const t = setInterval(() => {
+      if (asked || !M._sw_news_wanted()) return;
+      asked = true; clearInterval(t);
+      fetch('https://news.squachwatch.com/feed').then(r => r.ok ? r.text() : null)
+        .then(s => { if (s) M.ccall('sw_news', 'number', ['string'], [s]); }).catch(() => {});
+    }, 3000);
+  }
   return E;
 }
 let E = null;

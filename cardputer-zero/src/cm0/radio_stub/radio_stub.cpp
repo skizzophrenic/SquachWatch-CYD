@@ -321,14 +321,14 @@ size_t blePump(size_t maxReports) {
                 uint8_t merged[62];
                 memcpy(merged, a.data, a.len);
                 memcpy(merged + a.len, r.data, r.len);
-                NimBLEAdvertisedDevice dev(merged, (size_t)a.len + r.len, r.rssi, a.addr, a.evtType);
+                NimBLEAdvertisedDevice dev(merged, (size_t)a.len + r.len, r.rssi, a.addr, a.evtType, a.addrType);
                 cbs->onResult(&dev);
                 s_pending.erase(s_pending.begin() + (long)i);
                 break;
             }
             continue;
         }
-        NimBLEAdvertisedDevice dev(r.data, r.len, r.rssi, r.addr, r.evtType);
+        NimBLEAdvertisedDevice dev(r.data, r.len, r.rssi, r.addr, r.evtType, r.addrType);
         cbs->onDiscovered(&dev);
         const bool scannable = r.evtType == 0 || r.evtType == 2;
         if (!active || !scannable) { cbs->onResult(&dev); continue; }
@@ -359,10 +359,10 @@ size_t blePump(size_t maxReports) {
 //   len type data...  (type 0x09 name, 0xFF manufacturer, 0x03/0x06/0x10
 //   service UUIDs; complete- and short-form both).
 NimBLEAdvertisedDevice::NimBLEAdvertisedDevice(const uint8_t* advData, size_t len, int rssi,
-                                               const uint8_t* addr, uint8_t advType)
+                                               const uint8_t* addr, uint8_t advType, uint8_t addrType)
     : _rssi((int16_t)rssi), _advType(advType) {
     _payload.assign(advData, advData + len);
-    if (addr) _addr = NimBLEAddress(addr);
+    if (addr) _addr = NimBLEAddress(addr, addrType);
 
     // Core Supplement Part A §1: each structure is {Length, Type, Data}
     // where Length counts the Type byte, so the data is Length - 1 bytes

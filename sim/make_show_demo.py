@@ -35,6 +35,27 @@ CLIPS = {
     # v1.53.0 "Follow the Black Cat", 320x240 doubled:
     # ALLEY CAT first (six more boards now), then the T-Deck's LORA page in
     # its four LOOKs (SQUACHSIM_LORALOOK steps the setting as the LOOK row does).
+    # v1.56.0, 320x240 doubled: SquachWatch Theater. The remote with its
+    # MOVIES and GAMES keys, NOW SHOWING, Tears of Steel from the card, THE
+    # THING IN THE PINES with SQUACHSIM_PICKS answering; the reworked show (a
+    # WHAT TO DO card, a back-row movie, the [sw] kitchen); then Alley Cat on
+    # the Freenove S3 3.5in's 480x320. The card is a folder of the movie
+    # pack's "theater" files linked at sim/out/th (a short path: the reel
+    # code's path buffers are 128 bytes). The show scenes play one segment
+    # (SQUACHSIM_SIGSOLO), which takes a build with SQW_AD_LAB, kept at
+    # sim/out/lab: make squachsim EXTRA_CXXFLAGS=-DSQW_AD_LAB=1.
+    "theater": [
+        ("signal", 120, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "1"}, 1200, "THE REMOTE GREW MOVIES AND GAMES. FROM A CARD."),
+        ("signal", 120, 30, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_REMOTEPAGE": "2"}, 1200, "FIVE REAL FILMS. FIVE GAMES. ALL HECKLED."),
+        ("signal", 2400, 170, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_FILM": "tears_of_steel"}, 700, "TEARS OF STEEL. THE BACK ROW HAS NOTES."),
+        ("signal", 260, 270, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_THEATER": "out/th", "SQUACHSIM_FILM": "the_thing_in_the_pines", "SQUACHSIM_PICKS": "0"}, 1100, "THE THING IN THE PINES: A CAMPFIRE STORY. NINE ENDINGS."),
+        ("signal", 640, 80, [], {"_EVERY": 2, "_NVS": 1, "_SIM": "out/lab", "SQUACHSIM_SIGSOLO": "5,0", "SQUACHSIM_GUEST": "17,FLIPPER ZERO"}, 1900, "WHAT TO DO NOW KNOWS WHAT IT'S TALKING ABOUT."),
+        ("signal", 1010, 100, [], {"_EVERY": 2, "_NVS": 1, "_SIM": "out/lab", "SQUACHSIM_SIGSOLO": "32,12"}, 300, "NEW MOVIES. NEW ENDINGS. NO REFUNDS."),
+        ("signal", 1570, 120, [], {"_EVERY": 2, "_NVS": 1, "_SIM": "out/lab", "SQUACHSIM_SIGSOLO": "32,12"}, 500, "NEW MOVIES. NEW ENDINGS. NO REFUNDS."),
+        ("signal", 1290, 110, [], {"_EVERY": 2, "_NVS": 1, "_SIM": "out/lab", "SQUACHSIM_SIGSOLO": "49,2"}, 500, "3 AM. [SW] KITCHEN. THIS IS FINE."),
+        ("signal", 2290, 40, [], {"_EVERY": 2, "_NVS": 1, "_SIM": "out/lab", "SQUACHSIM_SIGSOLO": "49,2"}, 1100, "3 AM. [SW] KITCHEN. THIS IS FINE."),
+        ("clear", 120, 80, ["--pet", "8"], {"_EVERY": 2, "_NVS": 1, "_SIZE": "480x320", "SQUACHSIM_FREEROLL": "0", "SQUACHSIM_HUSH": "1", "SQUACHSIM_BATT": "80"}, 1500, "AND ALLEY CAT MOVED INTO THE 3.5\" S3 AND THE TAB5."),
+    ],
     "follow-the-black-cat": [
         ("clear", 120, 150, ["--pet", "8"], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_FREEROLL": "0", "SQUACHSIM_HUSH": "1", "SQUACHSIM_BATT": "80"}, 1400, "FOLLOW THE BLACK CAT. SIX MORE BOARDS, NO CARD."),
         ("lora", 40, 40, [], {"_EVERY": 2, "_NVS": 1, "SQUACHSIM_LORATX": "1", "SQUACHSIM_LORALOOK": "0"}, 1000, "THE T-DECK'S LORA PAGE. FANCY..."),
@@ -715,8 +736,9 @@ def encode(clip):
         sw, sh = f.get("w", cw), f.get("h", ch)
         off = f["index"] * sw * sh * 3
         im = Image.frombytes("RGB", (sw, sh), b[off:off + sw * sh * 3])
-        if zoom > 1:
-            im = im.resize((sw * zoom, sh * zoom), Image.NEAREST)
+        z = max(1, min(zoom, cw * zoom // sw, ch * zoom // sh))   # a panel bigger than the clip's is not cropped
+        if z > 1:
+            im = im.resize((sw * z, sh * z), Image.NEAREST)
         if (sw, sh) != (cw, ch):
             # A smaller panel, centred on black with a one-pixel cyan edge
             # so it reads as a different screen rather than a cropped one.

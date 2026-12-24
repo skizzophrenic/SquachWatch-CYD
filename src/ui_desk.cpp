@@ -11,6 +11,7 @@
 #if SQUACH_MESH
 #include "meshtalk.h"
 #include "squachmesh.h"
+#include "serious.h"
 #include "settings.h"
 #include "ui_clear.h"   // the crowd is drawn by the main screen's renderer
 #endif
@@ -146,7 +147,10 @@ void uiDeskInit(TFT_eSPI& t) {
 
 bool uiDeskChime(uint32_t now) { return s_chimeAt && now - s_chimeAt < CHIME_MS; }
 
-void uiDeskAlert(const Detection& d, uint32_t now) { s_alert = d; s_alertAt = now; s_alertOn = true; }
+void uiDeskAlert(const Detection& d, uint32_t now) {
+    // A serious card keeps its time: an AirTag a second later does not take it.
+    if (uiDeskAlertUp(now) && MustHear::rank(s_alert) > MustHear::rank(d)) return;
+    s_alert = d; s_alertAt = now; s_alertOn = true; }
 bool uiDeskAlertUp(uint32_t now) { return s_alertOn && now - s_alertAt < CARD_MS; }
 const Detection* uiDeskAlertDetection() { return &s_alert; }
 bool uiDeskHitAlert(int x, int y, uint32_t now) {
@@ -369,7 +373,7 @@ static void drawAlertBig(TFT_eSPI& t, int barY, uint32_t now) {
     const int blockH = 2 * s + 12 + sz * 8 + 8 + 16 + 6 + 16;
     int yy = y + (ch - 12 - blockH) / 2;
     const int cx = x + cw / 2;
-    Theme::drawTypeIcon(t, d.type, cx, yy + s, s);
+    Theme::drawDetectionIcon(t, d, cx, yy + s, s);
     yy += 2 * s + 12;
     t.setTextSize(sz);
     t.setTextColor(c, Theme::BG);
@@ -408,7 +412,7 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
     const bool lit = (now - s_alertAt > 2000) || ((now / 250) & 1);
     t.fillRoundRect(x, y, cw, CARD_H, 4, Theme::BG);
     t.drawRoundRect(x, y, cw, CARD_H, 4, lit ? c : Theme::W95_SHADOW);
-    Theme::drawTypeIcon(t, d.type, x + (compact ? 10 : 12), y + CARD_H / 2, compact ? 7 : 8);
+    Theme::drawDetectionIcon(t, d, x + (compact ? 10 : 12), y + CARD_H / 2, compact ? 7 : 8);
     t.setTextSize(1);
     // The three lines sit against the card's right edge, so whatever their
     // length the icon on the left keeps its own room; the caps below keep
@@ -477,6 +481,18 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         }
     }
 
+#if SQW_SERIOUS
+    if (Settings::serious()) {                  // a clock, the date and one line of state
+        s_plateW = s_plateH = 0;
+        Serious::desk(t, eng, s_timer == Timer::IDLE ? -1 : (int32_t)(s_timerEnd - now), s_timer == Timer::BREAK, bar.y - 4);
+        int sx, sy, sw, sh, mx, mw, qx, qy, qs; char sl[16];
+        timerRects(w, h, sx, sy, sw, sh, mx, mw); timerLabel(sl, sizeof sl, now); gearRect(w, h, qx, qy, qs);
+        Theme::drawButton(t, sx, sy, sw, sh, sl, s_timer != Timer::IDLE); Theme::drawButton(t, mx, sy, mw, sh, "MODE", false); Theme::drawButton(t, qx, qy, qs, qs, "", false);
+        drawGear(t, qx + qs / 2, qy + qs / 2, qs / 2 - 5, Theme::CYAN, Theme::BG);
+        drawAlertCard(t, bar.y, now, false, 4);
+        return;
+    }
+#endif
     // The time is laid out for either 12- or 24-hour format, sized to the
     // screen's width so the portrait rotation keeps the same look.
     bool pm = false;

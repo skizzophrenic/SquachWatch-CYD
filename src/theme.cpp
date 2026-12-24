@@ -6,8 +6,10 @@
 #include "caustic_tile.h"
 #include "lil_guy.h"
 #include "detection.h"
+#include "detection_info.h"
 #include "bangers_font.h"
 #include "squachy.h"
+#include "serious.h"
 #include "settings.h"
 #include "security.h"
 #include "alley_bg.h"
@@ -85,6 +87,9 @@ const Palette kPalettes[PALETTE_COUNT] = {
 };
 
 void applyPalette(uint8_t idx) {
+#if SQW_SERIOUS
+    if (Settings::serious()) { Serious::palette(); return; }
+#endif
     if (idx >= PALETTE_COUNT) idx = 0;
     const Palette& p = kPalettes[idx];
     BG = p.bg; TASKBAR = p.taskbar; PURPLE = p.purple; CYAN = p.cyan;
@@ -774,6 +779,9 @@ void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
 #if defined(CARDPUTER_ADV)
     hotButton(x, y, w, h, label);
 #endif
+#if SQW_SERIOUS
+    if (Settings::serious()) { Serious::button(t, x, y, w, h, label, pressed); return; }
+#endif
     uint16_t fill = pressed ? PURPLE : BG;
     uint16_t fg   = pressed ? labelOn(PURPLE) : CYAN;
     t.fillRect(x, y, w, h, fill);
@@ -912,9 +920,17 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     // Half of the original 40px (which was sized to comfortably clear
     // ~9mm finger-touch-target guidance) — explicitly requested smaller
     // to free up more room above for content. Still tappable, just a
-    // tighter target than the original guidance-driven size.
-    g.h = 20;
+    // tighter target than the original guidance-driven size. Back up a
+    // little (2026-12-20) as MODE gets pressed more: 26, 30 on taller panels.
+    g.h = screenH >= 300 ? 30 : 26;
     const int margin = 8, gap = 8;
+#if SQW_SERIOUS
+    if (Settings::serious() && screenH >= 200) {          // gloves: taller, and no dead ground between them
+        g.h = screenH >= 300 ? 44 : 36; g.y = screenH - g.h - 4;
+        for (int i = 0; i < 3; i++) { g.x[i] = 4 + i * ((screenW - 5) / 3); g.w[i] = (screenW - 5) / 3 - 3; }
+        return g;
+    }
+#endif
     g.y = screenH - g.h - 6;
     int bw = (screenW - 2 * margin - 2 * gap) / 3;
     g.w[0] = g.w[1] = g.w[2] = bw;
@@ -1002,6 +1018,13 @@ void drawScrollbar(TFT_eSPI& t, int x, int y, int h,
 // own file because it is long and generated from the lab's designs; see the
 // notes at the top of it.
 #include "type_icons_art.h"
+uint8_t gadgetOf(const Detection& d) {
+    return d.type == DetectionType::HACKER ? gadgetOf(DetectionInfo::titleFor(d.type, d.vendor, d.name)) : 0;
+}
+void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s) {
+    const uint8_t g = gadgetOf(d);
+    if (g) drawGadgetIcon(t, g, cx, cy, s); else drawTypeIcon(t, d.type, cx, cy, s);
+}
 
 void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
                        uint8_t thick) {
@@ -1019,9 +1042,8 @@ void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
     }
 }
 
-// The rain's glyph buffer and the terminal's two columns, on the heap for
-// the same reason the fire's heat grid is (see releaseFire): they are the
-// two backgrounds that need a real buffer, and as statics they held it on
+// The rain's glyph buffer and the terminal's two columns, on the heap: they
+// are the two backgrounds that need a real buffer, and as statics they held it on
 // every board whichever background was chosen. Freed as soon as something
 // else is on screen, which is most of the time for any one of them.
 //
@@ -4989,17 +5011,7 @@ uint32_t backgroundUs() { return s_bgUsAvg; }
 // Single place that maps the Settings background choice onto a
 // renderer. Lifted out of uiClearTick(), which owned it while CLEAR was
 // the only screen with a live backdrop.
-// The fire background's heat grid: 6.4 KB on a 2.8" board, and for years a
-// fixed cost whether or not anyone had ever picked FIRE. It is taken from
-// the heap the first time fire draws and given back the moment another
-// background is chosen, so a board that never shows fire never pays for it.
-static uint8_t* s_fireHeat   = nullptr;
-static bool     s_fireInited = false;
-static void releaseFire() {
-    if (s_fireHeat) { free(s_fireHeat); s_fireHeat = nullptr; s_fireInited = false; }
-}
-
-void releaseBackgroundBuffers() { releaseFire(); releaseRain(); releaseTerm(); }
+void releaseBackgroundBuffers() { releaseRain(); releaseTerm(); }
 
 static bool s_stillBackdrop = false;
 void setStillBackdrop(bool on) { s_stillBackdrop = on; }
@@ -5023,6 +5035,7 @@ static void drawStillBackdrop(TFT_eSPI& t) {
 }
 
 bool stillBackdrop(TFT_eSPI& t) {
+    if (Settings::serious()) { t.fillRect(0, 0, t.width(), t.height(), BG); return true; }
     if (!s_stillBackdrop || t.height() >= 200) return false;
     drawStillBackdrop(t);
     return true;
@@ -5051,10 +5064,9 @@ void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
             s_animK = 0.0f;
         }
     }
-    // Each of the three buffered backgrounds gives its block back the moment
+    // Each of the two buffered backgrounds gives its block back the moment
     // it is not the one being drawn.
     const Settings::Background bgNow = Settings::background();
-    if (bgNow != Settings::Background::FIRE)     releaseFire();
     if (bgNow != Settings::Background::DIGITAL)  releaseRain();
     if (bgNow != Settings::Background::TERMINAL) releaseTerm();
     switch (Settings::background()) {
@@ -5497,34 +5509,11 @@ bool backgroundTap(int x, int y, uint32_t now) {
     return true;
 }
 
-// The heat grid's dice: two or three a cell, about ten thousand a frame. The
-// core's random() goes to the hardware generator, which is made to wait
-// between reads; for flames a small xorshift is the same dice at a fraction
-// of the cost. random() still seeds it, and everything outside the per-cell
-// loop keeps random().
-static uint32_t s_fireRng = 0;
-static inline int fireRand(int lo, int hi) {   // [lo, hi), like random()
-    uint32_t x = s_fireRng;
-    if (!x) x = (uint32_t)random(1, 0x7FFFFFFF);
-    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-    s_fireRng = x;
-    return lo + (int)(((uint64_t)x * (uint32_t)(hi - lo)) >> 32);
-}
-
 namespace bgst_fire {
-static const int CW = 4;
-static const int MAXFW = SQW_BG_MAX_W / CW;          // see drawFire()
-static const uint8_t NSRC = 7 * SQW_BG_DENSITY;
-static const uint8_t HEAT_MAX = 48;
+static const int     CW     = 4;                     // a flame column's width
 static const uint8_t NSTARS = 12;
-static const uint8_t NE = 8 * SQW_BG_DENSITY;
-// The heat grid itself is not in here: it is a heap block, s_fireHeat.
+static const uint8_t NE     = 8 * SQW_BG_DENSITY;
 struct State {
-    float    acc[MAXFW] = {};
-    float    srcX[NSRC] = {}, srcPhase[NSRC] = {}, srcFreq[NSRC] = {}, srcJitterPh[NSRC] = {};
-    bool     srcInited = false;
-    uint16_t fireLUT[HEAT_MAX + 1] = {};
-    uint16_t lutBG = 0xFFFF;
     float    litSmooth = 0.0f;
     uint8_t  skyX[NSTARS] = {}, skyY[NSTARS] = {}, skyPh[NSTARS] = {};
     bool     skyInited = false;
@@ -5533,144 +5522,38 @@ struct State {
 };
 }  // namespace bgst_fire
 
+// How high the fire burns in the column at x, as a share of its full reach:
+// three sines at different widths and speeds, and a flicker that is new
+// eleven times a second. Worked out from the clock alone, so the fire keeps
+// nothing between frames. It used to be a 6.4 KB grid of heat, which a CYD
+// in NEWSROOM could not spare.
+static float fireLick(int x, uint32_t now) {
+    // Wrapped at 200*pi seconds, a whole number of turns for all three
+    // speeds, so the sines stay smooth on a board that has been up for weeks.
+    const float s = (float)(now % 628319u) / 1000.0f;
+    float f = 0.50f + 0.22f * sinf(x * 0.045f + s * 1.9f)
+                    + 0.16f * sinf(x * 0.11f  - s * 3.3f)
+                    + 0.12f * sinf(x * 0.27f  + s * 6.1f);
+    const uint32_t n = ((uint32_t)(x / bgst_fire::CW) * 2654435761u) ^ ((now / 90u) * 40503u);
+    return f + (float)((n >> 13) & 15) / 150.0f;
+}
+
 void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     bgst_fire::State& bgS = bgState<bgst_fire::State>(BGS_FIRE);
     using bgst_fire::CW;
-    // Grid is sized to the widest panel the build can actually run on.
-    // fw below is w/CW, so the cap only ever binds at the panel's own
-    // width: 480px on cyd35 needs 120 cells, but every shipping board
-    // is a 240x320 panel whose longest side is 320 -- 80 cells. Sizing
-    // all builds for cyd35 left columns 80..119 of the heat grid (3200
-    // bytes) allocated and never once written or read, since fw simply
-    // never reaches them there. MAXFH stays 80 for both: the tallest
-    // band any board renders is 320px, which is the same 80 cells.
-    // SQW_BG_MAX_W gives 80 cells on those boards and 120 on cyd35, as
-    // before, and 160 on the Tab5, whose 640px band was half empty at 80.
-    // Its height is the same 160 so the grid also covers the band when the
-    // Tab5 turns portrait (640 tall).
-    using bgst_fire::MAXFW;
-    static const int MAXFH = (SQW_BG_MAX_W > 480) ? SQW_BG_MAX_W / CW : 80;
-    if (!s_fireHeat) {
-        s_fireHeat = (uint8_t*)malloc(MAXFW * MAXFH);
-        if (!s_fireHeat) { t.fillRect(0, yStart, t.width(), yEnd - yStart, BG); return; }
-        s_fireInited = false;
-    }
-    uint8_t* const   heat = s_fireHeat;
-    auto&            acc = bgS.acc;
-    bool&            inited = s_fireInited;
-    // Independent flame sources, each with its own flicker rate and
-    // phase — a shared single traveling wave here is exactly what made
-    // the old version look like one repeating pattern sliding sideways
-    // instead of separate flames. Each source also jitters its own
-    // base position a little so the flames don't sit glued in place.
-    using bgst_fire::NSRC;                            // the same flame width on a wider band
-    auto& srcX = bgS.srcX; auto& srcPhase = bgS.srcPhase;
-    auto& srcFreq = bgS.srcFreq; auto& srcJitterPh = bgS.srcJitterPh;
-    auto& srcInited = bgS.srcInited;
-
     int w = t.width();
     int bandH = yEnd - yStart;
     if (bandH < 20) return;
-    int fw = w / CW;     if (fw > MAXFW) fw = MAXFW;
-    int fh = bandH / CW; if (fh > MAXFH) fh = MAXFH;
-    if (fw < 2 || fh < 2) return;
 
-    if (!inited) { memset(heat, 0, MAXFW * MAXFH); inited = true; }
-    if (!srcInited) {
-        for (uint8_t i = 0; i < NSRC; i++) {
-            srcX[i]       = (i + 0.5f) * fw / (float)NSRC + (float)random(-2, 3);
-            srcPhase[i]   = (float)random(0, 6283) / 1000.0f;
-            srcFreq[i]    = 180.0f + (float)random(0, 220);
-            srcJitterPh[i]= (float)random(0, 6283) / 1000.0f;
-        }
-        srcInited = true;
-    }
-
-    // Colour ramp as a table instead of a branch chain plus color565
-    // arithmetic per cell. Heat only spans 0..HEAT_MAX, so the whole
-    // ramp is 49 RGB triples -- 147 bytes -- and the draw loop below
-    // becomes a single indexed load with no arithmetic at all. Stored
-    // packed rather than as components because the dither below works
-    // in heat space, not colour space, so nothing downstream needs the
-    // channels. Rebuilt when the palette changes, since the smoke tier
-    // fades to BG and BG is a runtime theme variable, not a constant.
-    // Same 4x4 ordered pattern ditherRGB uses; >>2 in the draw loop
-    // scales it to roughly -2..+1 heat units, which is a fraction of a
-    // colour step on the ramp.
-    static const int8_t FIRE_BAYER[16] = { -8,  0, -6,  2,
-                                            4, -4,  6, -2,
-                                           -5,  3, -7,  1,
-                                            7, -1,  5, -3 };
-    using bgst_fire::HEAT_MAX;
-    auto& fireLUT = bgS.fireLUT;
-    auto& lutBG = bgS.lutBG;
-    if (lutBG != BG) {
-        const float bgR = (float)((BG >> 8) & 0xF8);
-        const float bgG = (float)((BG >> 3) & 0xFC);
-        const float bgB = (float)((BG << 3) & 0xF8);
-        for (int v = 0; v <= HEAT_MAX; v++) {
-            float r, g, b;
-            if (v < 9) {
-                // Faint drifting smoke fringe instead of a hard cutoff
-                // straight to background — this is what actually reads
-                // as smoke rather than the flame just vanishing.
-                const float k = (float)(v * 28) / 255.0f;
-                r = bgR + (60.0f - bgR) * k;
-                g = bgG + (60.0f - bgG) * k;
-                b = bgB + (75.0f - bgB) * k;
-            } else if (v < 22) {
-                r = 60.0f + (v - 9) * 15.0f; g = 0.0f; b = 0.0f;
-            } else if (v < 36) {
-                r = 255.0f; g = (v - 22) * 18.0f; b = 0.0f;
-            } else {
-                r = 255.0f; g = 200.0f + (v - 36) * 4.0f; b = (v - 36) * 18.0f;
-            }
-            fireLUT[v] = t.color565((uint8_t)(r < 0.0f ? 0.0f : (r > 255.0f ? 255.0f : r)),
-                                    (uint8_t)(g < 0.0f ? 0.0f : (g > 255.0f ? 255.0f : g)),
-                                    (uint8_t)(b < 0.0f ? 0.0f : (b > 255.0f ? 255.0f : b)));
-        }
-        lutBG = BG;
-    }
-
-    // Wind. The propagation step below used to drift each cell by a
-    // symmetric random(-1,2), so the fire had no net lean at any
-    // moment -- which is most of why it read as an effect rather than
-    // a fire. Three sines at different periods give a slow prevailing
-    // direction with gusts riding on it, and no repeat on a period
-    // anyone is going to notice.
+    // Wind, for the embers. Three sines at different periods give a slow
+    // prevailing direction with gusts riding on it, and no repeat on a
+    // period anyone is going to notice.
     float windF = sinf((float)now / 4300.0f) * 0.55f
                 + sinf((float)now / 1600.0f + 1.7f) * 0.30f
                 + sinf((float)now /  610.0f + 3.1f) * 0.15f;
     if (windF >  1.0f) windF =  1.0f;
     if (windF < -1.0f) windF = -1.0f;
-    // 72 here originally, which was a smear rather than a lean: at that
-    // rate most cells in a row stepped the same way every row, and heat
-    // travelled sideways faster than it rose, breaking the flames into
-    // horizontal streaks. A fifth of cells is enough to read as wind.
-    const int windChance = (int)(fabsf(windF) * 22.0f);
-    const int windDir    = (windF > 0.0f) ? 1 : -1;
-
-    // Seed the bottom row from the sum of all independent sources
-    // (Gaussian-ish falloff around each), instead of one shared wave —
-    // this is what makes each flame flicker on its own schedule.
-    memset(acc, 0, sizeof(float) * fw);
-    float sigma = (fw / (float)NSRC) * 0.6f;
-    if (sigma < 1.0f) sigma = 1.0f;
-    for (uint8_t i = 0; i < NSRC; i++) {
-        float jitter = sinf((float)now / 900.0f + srcJitterPh[i] * 3.1f) * 1.4f;
-        float sx = srcX[i] + jitter;
-        float flick = 0.5f + 0.5f * sinf((float)now / srcFreq[i] + srcPhase[i]);
-        for (int x = 0; x < fw; x++) {
-            float dx = x - sx;
-            float g = 1.0f - fabsf(dx) / sigma;
-            if (g > 0.0f) acc[x] += g * flick;
-        }
-    }
-    // The howl drives the fire. Computed up here rather than down in the
-    // werewolf block because the seed row is written before that runs,
-    // and a surge has to go into the FUEL -- painting brighter flame on
-    // top would just be a tint, where feeding the seed lets the heat
-    // propagate up through the sim on its own and settle afterwards.
+    // The howl drives the fire: the flames climb while he is at it.
     float wolfSurge = 0.0f;
     if (s_wolfAt) {
         const uint32_t we = now - s_wolfAt;
@@ -5685,89 +5568,27 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
         }
     }
 
-    float litSum = 0.0f;
-    // A bed of coals under the text. The band runs to the bottom of the
-    // screen now, behind the counters and the buttons; seeding only the last
-    // row put the flames' base down there and cut their reach by the same
-    // amount. So every row from the counters down is fuel, and the flames
-    // rise from the top of it, where the numbers begin. On screens with no
-    // text line (the menus) it is the one row it always was.
-    int bedRows = 1;
-    if (s_bgTextTop > yStart && s_bgTextTop < yEnd) bedRows = (yEnd - s_bgTextTop) / CW;
-    if (bedRows > fh / 3) bedRows = fh / 3;
-    if (bedRows < 1) bedRows = 1;
-    for (int x = 0; x < fw; x++) {
-        float v = acc[x];
-        if (v > 1.25f) v = 1.25f;
-        // 0.25, not 0.6. At 0.6 the surge roughly doubled the flame
-        // height and washed straight up over the counter rows -- the
-        // howl has to lift the fire, not set the whole screen on fire.
-        float bf = 48.0f * (v / 1.25f) * (1.0f + wolfSurge * 0.25f);
-        if (bf > (float)HEAT_MAX) bf = (float)HEAT_MAX;
-        uint8_t base = (uint8_t)bf;
-        heat[(fh - 1) * MAXFW + x] = (fireRand(0, 6) == 0) ? 0 : base;
-        // The bed above the seed row: glowing rather than blazing, and a
-        // little uneven, so it reads as coals and not as a solid bar.
-        for (int r = 1; r < bedRows; r++) {
-            const int coal = (int)base - fireRand(4, 14);
-            heat[(fh - 1 - r) * MAXFW + x] = (uint8_t)(coal < 0 ? 0 : coal);
-        }
-        litSum += (float)base;
-    }
+    // The flames stand on the text, where a screen has a text line, with a
+    // bed of coals behind it: bright yellow under the counters could not be
+    // read through. On screens with no text line they stand on the bottom.
+    int base = yEnd;
+    if (s_bgTextTop > yStart && s_bgTextTop < yEnd) base = s_bgTextTop;
+    if (base < yEnd - bandH / 3) base = yEnd - bandH / 3;
+    // A quarter at the most. Any higher and the howl washes over the screen.
+    const float reach = (float)(base - yStart) * 0.55f * (1.0f + wolfSurge * 0.25f);
 
-    // How hard the fire is burning this frame, 0..1, smoothed so the
-    // scene lighting below flickers rather than strobes. Taken from
-    // the seed row because that is the fuel, and it leads the visible
-    // flame by the few frames heat takes to propagate up.
+    // How hard the fire is burning this frame, 0..1, smoothed so the logs
+    // glow with it rather than strobe.
     auto& litSmooth = bgS.litSmooth;
-    float lit = litSum / ((float)fw * 34.0f);
+    float lit = 0.0f;
+    for (int i = 0; i < 8; i++) lit += fireLick(w * i / 8, now);
+    lit = lit / 8.0f + wolfSurge * 0.25f;
     if (lit > 1.0f) lit = 1.0f;
     litSmooth += (lit - litSmooth) * 0.25f;
 
-    // Propagate upward with random decay and a little horizontal drift
-    // — the classic Doom-fire trick. Decay range is the actual height
-    // control: lower average decay means more rows of upward travel
-    // before a column's heat hits zero, so flames reach further up the
-    // band. Leave the seed intensity (48, just above) alone -- the
-    // colour ramp is calibrated against that exact max and raising it
-    // would run off the end of the table.
-    //
-    // Decay is heat-dependent, and deliberately only at the bottom of
-    // the range: anything with life left in it keeps the original
-    // random(0,3) and only the already-dying fringe below 10 cools
-    // faster. Two earlier attempts got this wrong in both directions --
-    // slowing the hot core raised flame height everywhere and the fire
-    // climbed the whole band, then speeding up every cool cell thinned
-    // the flames out because most cells are cool most of the time.
-    // Touching only the fringe tightens the haze between tongues and
-    // leaves the flame body exactly as it was.
-    for (int y = 0; y < fh - bedRows; y++) {
-        for (int x = 0; x < fw; x++) {
-            int drift = fireRand(-1, 2);
-            if (windChance > 0 && fireRand(0, 100) < windChance) drift += windDir;
-            // Reflect at the edges rather than clamp. Clamping means a
-            // cell at the downwind edge samples nx == itself every row,
-            // so that column stops mixing sideways and becomes a solid
-            // vertical bar that flashes on and off as the wind reverses.
-            // Symmetric drift hid this; a prevailing wind exposes it.
-            // Reflection keeps sampling inward, so the edge mixes like
-            // everywhere else.
-            int nx = x + drift;
-            if (nx < 0)   nx = -nx;
-            if (nx >= fw) nx = 2 * fw - 2 - nx;
-            if (nx < 0)   nx = 0;
-            if (nx >= fw) nx = fw - 1;
-            int src = heat[(y + 1) * MAXFW + nx];
-            int decay = (src < 10) ? fireRand(0, 4) : fireRand(0, 3);
-            int val = src - decay;
-            if (val < 0) val = 0;
-            heat[y * MAXFW + x] = (uint8_t)val;
-        }
-    }
-
     // One clear for the whole band, so everything below can be drawn in
     // depth order -- sky, then the tree, then the flames over both --
-    // and the fire loop can skip cold cells instead of painting them.
+    // and each flame only paints its own height.
     t.fillRect(0, yStart, w, bandH, BG);
 
     // Night sky. Drawn before the flames, so a star is hidden by fire
@@ -5788,19 +5609,11 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
         uint32_t tw = (now / 10 + (uint32_t)skyPh[i] * 22) % 300;
         if (tw > 220) continue;
         uint8_t bri = (tw < 100) ? 200 : (uint8_t)(200 - (tw - 100) * 2);
-        int gx = skyX[i] / CW, gy = (skyY[i] - yStart) / CW;
-        // Heat haze: a star with fire anywhere in the column below it
-        // wobbles by a pixel or so. Hot air genuinely does this to
-        // anything seen through it, and it costs one column scan.
+        // Heat haze: a star just above a flame wobbles by a pixel or so. Hot
+        // air genuinely does this to anything seen through it.
         int drawX = skyX[i];
-        if (gx >= 0 && gx < fw && gy >= 0 && gy < fh) {
-            for (int hy = gy + 1; hy < fh; hy++) {
-                if (heat[hy * MAXFW + gx] > 24) {
-                    drawX += (int)(sinf((float)now / 90.0f + (float)i) * 1.6f);
-                    break;
-                }
-            }
-        }
+        if (skyY[i] > base - (int)(reach * 1.4f))
+            drawX += (int)(sinf((float)now / 90.0f + (float)i) * 1.6f);
         if (drawX < 0) drawX = 0;
         if (drawX >= w) drawX = w - 1;
         t.drawPixel(drawX, skyY[i], t.color565((uint8_t)(bri * 0.85f), (uint8_t)(bri * 0.9f), bri));
@@ -6210,53 +6023,23 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
         }
     }
 
-    // Draw the flames over the sky and tree above, coalescing runs of
-    // identical colour into one fillRect. Cold cells are SKIPPED
-    // rather than painted with BG, which is what lets anything sit
-    // behind the fire at all: the band is cleared once further up and
-    // the flames paint over whatever was drawn into it. The old loop
-    // painted every cell, so nothing could ever be behind it -- the
-    // tree had to be drawn last and fake occlusion with a per-frame
-    // heat test, which strobed. Draw order does that job correctly
-    // and for free.
-    for (int y = 0; y < fh; y++) {
-        const uint8_t* row = &heat[y * MAXFW];
-        int      runStart = -1;              // -1 == no run open
-        uint16_t runCol   = 0;
-        for (int x = 0; x < fw; x++) {
-            uint8_t v = row[x];
-            if (v > HEAT_MAX) v = HEAT_MAX;
-            if (v == 0) {                    // cold: leave whatever is behind
-                if (runStart >= 0) {
-                    t.fillRect(runStart * CW, yStart + y * CW,
-                               (x - runStart) * CW, CW, runCol);
-                    runStart = -1;
-                }
-                continue;
+    // The flames, over the sky and the tree: five bands of colour a column,
+    // from the tip down. Nothing is painted above the tip, which is what
+    // lets anything stand behind the fire at all.
+    {
+        static const uint8_t RGB[5][3] = { { 70, 0, 0 }, { 170, 10, 0 }, { 255, 70, 0 }, { 255, 150, 0 }, { 255, 225, 90 } };
+        static const uint8_t PART[6] = { 100, 82, 62, 40, 18, 0 };   // the share of the height each band reaches
+        uint16_t c[5];
+        for (int i = 0; i < 5; i++) c[i] = t.color565(RGB[i][0], RGB[i][1], RGB[i][2]);
+        for (int x = 0; x < w; x += CW) {
+            const float f = fireLick(x, now);
+            int h = (int)(reach * f);
+            if (h < 6) h = 6;
+            for (int i = 0; i < 5; i++) {
+                const int top = h * PART[i] / 100, next = h * PART[i + 1] / 100;
+                if (top > next) t.fillRect(x, base - top, CW, top - next, c[i]);
             }
-            // Dither along the heat ramp rather than in RGB. The flame
-            // body below heat 36 is pure red, so an RGB dither can only
-            // ever ADD green and blue that do not belong: in RGB332
-            // those are 3- and 2-bit channels, so the offsets crossed
-            // whole levels and turned dark red into olive-brown. Nudging
-            // the heat index keeps every cell on the calibrated ramp,
-            // breaks banding the same, and costs an add rather than
-            // three float clamps and a colour conversion.
-            int vd = (int)v + (FIRE_BAYER[(x & 3) | ((y & 3) << 2)] >> 2);
-            if (vd < 1)        vd = 1;       // never dither a lit cell dark
-            if (vd > HEAT_MAX) vd = HEAT_MAX;
-            uint16_t col = fireLUT[vd];
-            if (runStart < 0) { runStart = x; runCol = col; continue; }
-            if (col != runCol) {
-                t.fillRect(runStart * CW, yStart + y * CW,
-                           (x - runStart) * CW, CW, runCol);
-                runStart = x;
-                runCol   = col;
-            }
-        }
-        if (runStart >= 0) {
-            t.fillRect(runStart * CW, yStart + y * CW,
-                       (fw - runStart) * CW, CW, runCol);
+            if (base < yEnd) t.fillRect(x, base, CW, yEnd - base, f > 0.55f ? c[1] : c[0]);
         }
     }
 
@@ -6396,7 +6179,7 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     // The fuel. Flames used to rise out of the bottom edge from
     // nothing, which is the sort of thing nobody consciously notices
     // but which stops the scene reading as a campfire. Drawn after the
-    // heat grid so flames come off the logs rather than through them,
+    // fire so flames come off the logs rather than through them,
     // and lit by litSmooth along with the rest of the scene.
     {
         uint16_t logCol = t.color565((uint8_t)(30.0f + litSmooth * 62.0f),
@@ -6419,10 +6202,8 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
 
     // Embers: a handful of sparks pop free of the flame and drift
     // upward, cooling from bright yellow through orange to nothing —
-    // sells the "fire" far more than the heat grid alone. They spawn
-    // at a randomly chosen flame source rather than anywhere across
-    // the width, which is what the old version did: an ember could pop
-    // out of bare ground where there was no flame at all.
+    // sells the "fire" far more than the flames alone. They spawn
+    // where a flame is tall, never out of bare ground.
     using bgst_fire::NE;
     auto& ex = bgS.ex; auto& ey = bgS.ey; auto& evy = bgS.evy;
     auto& emberInited = bgS.emberInited;
@@ -6433,8 +6214,9 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     for (uint8_t i = 0; i < NE; i++) {
         if (ey[i] < (float)yStart) {
             if (random(0, 30) == 0) {
-                uint8_t si = (uint8_t)random(0, NSRC);
-                ex[i]  = srcX[si] * (float)CW + (float)random(-6, 7);
+                const int sx = random(0, w);
+                if (fireLick(sx, now) < 0.5f) continue;
+                ex[i]  = (float)sx;
                 if (ex[i] < 0.0f) ex[i] = 0.0f;
                 if (ex[i] > (float)(w - 1)) ex[i] = (float)(w - 1);
                 ey[i]  = (float)(yEnd - 6);
@@ -9991,6 +9773,7 @@ bool glitchActive() {
 }
 
 void triggerGlitchBurst(uint8_t intensity) {
+    if (Settings::serious()) return;
     if (intensity > 4) intensity = 4;
     uint32_t now = millis();
     s_glitchLevel  = intensity;

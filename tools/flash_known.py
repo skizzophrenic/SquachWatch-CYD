@@ -3,6 +3,12 @@
 
     python tools/flash_known.py COM33            # reads the MAC, picks the env, flashes
     python tools/flash_known.py COM33 --check    # just says which board and env
+    python tools/flash_known.py COM33 --old      # a classic CYD on the old two-slot layout
+
+A classic CYD gets its updater-layout twin (tools/boards.json "next"): the
+layout the flasher installs and every user is on from v1.54. The old
+two-slot build is only the WiFi stepping stone now (extra_script.py), so
+the bench tests what users run unless --old asks for it.
 
 Boards move between ports, and a build for the wrong panel leaves a white
 or torn screen, or a board that never comes up. Every flash goes through
@@ -54,7 +60,7 @@ BOARDS = {
     # Freenove ESP32-S3 Display 2.8in (Amazon B0FSQF6FKN): ESP32-S3R8, 16 MB
     # flash, ILI9341, FT6336 capacitive touch, native USB with its MAC as the
     # serial number. greasy-electronics' BETA build, first run here 2026-10-09.
-    "28:84:85:42:ef:28": ("freenove-s3", "Freenove ESP32-S3 Display 2.8in (FNK0104B), native USB"),
+    "28:84:85:42:ef:28": ("freenove-s3-40mhz", "Freenove ESP32-S3 Display 2.8in (FNK0104B), native USB; 40 MHz like the flasher (it flickered at 80, 2026-12-18)"),
     "cc:68:c7:8e:7a:d0": ("freenove-s3", "Freenove ESP32-S3 Display 2.8in (FNK0104B), the second one, for the GPS build (2026-11-29)"),
     # Freenove ESP32-S3 Display 3.5in (FNK0104N, Amazon's 3.5in of the same
     # line): ST77922 over QSPI, touch in the panel chip. Bring-up began
@@ -137,6 +143,51 @@ def read_mac_with(py, port, tool=("-m", "esptool")):
     return mac
 
 
+def next_twins():
+    """env -> its updater-layout twin, from tools/boards.json."""
+    import json
+    try:
+        d = json.load(open(os.path.join(ROOT, "tools", "boards.json"), encoding="utf-8"))
+    except Exception:
+        return {}
+    out = {}
+    def walk(x):
+        if isinstance(x, dict):
+            if "env" in x and "next" in x: out[x["env"]] = x["next"]
+            for v in x.values(): walk(v)
+        elif isinstance(x, list):
+            for v in x: walk(v)
+    walk(d)
+    return out
+
+
+def flash_next(port, twin):
+    """Build the twin and its updater, and write the whole updater layout."""
+    r = subprocess.run([PIO, "run", "-e", twin], cwd=ROOT)
+    if r.returncode != 0:
+        sys.exit("build failed")
+    e = dict(os.environ, SQW_UPDATER="1", PLATFORMIO_BUILD_DIR=os.path.join(ROOT, ".pio", "updater"))
+    r = subprocess.run([PIO, "run", "-e", twin], cwd=ROOT, env=e)
+    if r.returncode != 0:
+        sys.exit("updater build failed")
+    build = os.path.join(ROOT, ".pio", "build", twin)
+    upd = os.path.join(ROOT, ".pio", "updater", twin, "firmware.bin")
+    boot_app0 = os.path.join(os.path.expanduser("~"), ".platformio", "packages",
+                             "framework-arduinoespressif32", "tools", "partitions", "boot_app0.bin")
+    tool = ["-m", "esptool"]
+    if subprocess.run([PY, "-m", "esptool", "version"], capture_output=True).returncode != 0 and os.path.exists(ESPTOOL_PKG):
+        tool = [ESPTOOL_PKG]
+    # This esptool takes the underscore spellings (default_reset, write_flash).
+    return subprocess.run([PY] + tool + ["--chip", "esp32", "--port", port, "--baud", "921600",
+                          "--before", "default_reset", "--after", "hard_reset", "write_flash", "-z",
+                          "--flash_mode", "keep", "--flash_freq", "keep", "--flash_size", "keep",
+                          "0x1000", os.path.join(build, "bootloader.bin"),
+                          "0x8000", os.path.join(build, "partitions.bin"),
+                          "0xe000", boot_app0,
+                          "0x10000", upd,
+                          "0x110000", os.path.join(build, "firmware.bin")], cwd=ROOT).returncode
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -159,9 +210,16 @@ def main():
         if not want.startswith(env + "-"):
             sys.exit("refusing --env %s: %s runs %s, and a variant must extend it" % (want, mac, env))
         build_env = want
+    twin = None
+    if build_env == env and "--old" not in sys.argv:
+        twin = next_twins().get(env)
+        if twin:
+            build_env = twin
     print("%s: %s -> %s (%s)" % (port, mac, build_env, what))
     if "--check" in sys.argv:
         return
+    if twin:
+        sys.exit(flash_next(port, twin))
     if env == "twatch-s3":
         # Native USB: PlatformIO's bundled esptool 4.5 loses the link when its
         # stub changes speed, and fails "Unable to verify flash chip" even

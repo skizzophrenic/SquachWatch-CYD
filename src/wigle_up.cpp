@@ -1,5 +1,6 @@
 // SquachWatch-CYD -- the wardrive log straight to WiGLE. See wigle_up.h.
 #include "wigle_up.h"
+#include "scan_num.h"
 #if SQW_WIGLE_UPLOAD
 #include "wardrive.h"
 // The SD builds upload the card's files; the watch, the T-Deck and the Wio
@@ -282,7 +283,7 @@ bool pingJob() {
     const size_t inBig  = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     c.stop();
     int code = 0;
-    sscanf(status.c_str(), "HTTP/%*s %d", &code);
+    { long cv = 0; const char* sp = strchr(status.c_str(), ' '); if (sp && ScanNum::i(sp, cv)) code = (int)cv; }
     Serial.printf("[wigle] PING: TLS ok, HTTP %d; internal heap while connected %u, largest %u\n", code,
                   (unsigned)inFree, (unsigned)inBig);
     if (!code) { fail("WIGLE SAID NOTHING"); return false; }
@@ -321,7 +322,7 @@ bool sendJob() {
     int code = 0;
     const uint32_t t0 = millis();
     String status = c.readStringUntil('\n');
-    sscanf(status.c_str(), "HTTP/%*s %d", &code);
+    { long cv = 0; const char* sp = strchr(status.c_str(), ' '); if (sp && ScanNum::i(sp, cv)) code = (int)cv; }
     while (c.connected() || c.available()) {
         String h = c.readStringUntil('\n');
         if (h.length() <= 1) break;

@@ -18,6 +18,7 @@
 #include "clock.h"
 #include "squachy.h"
 #include "settings.h"
+#include "serious.h"
 #include "alert_skin.h"
 #include <Arduino.h>
 
@@ -381,7 +382,7 @@ static void drawHeader(TFT_eSPI& t, const Lay& L, Verdict v, uint16_t typeCol) {
         // in Theme::BG, lent the tab's colour for the one call.
         const int sz = 9, ix = vwid + 7 + Theme::bangersTextWidth(tl, Theme::BangersSize::MD) + 4 + sz * 135 / 100;
         const uint16_t keep = Theme::BG; Theme::BG = typeCol;
-        Theme::drawTypeIcon(t, s_last.type, ix, (H - 27) / 2 + 24 - sz * 117 / 100, sz);
+        Theme::drawDetectionIcon(t, s_last, ix, (H - 27) / 2 + 24 - sz * 117 / 100, sz);
         Theme::BG = keep;
     } else {
         const int sz = (vwid + twid > w) ? 1 : (sysW(t, vw, 2) + 8 == vwid ? 2 : 1);
@@ -679,6 +680,7 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     c.typeLabel = cardLabel(s_last);
     c.typeShort = cardShort(s_last);
     c.type = s_last.type;
+    c.gadget = Theme::gadgetOf(s_last);
     ownerAndMet(v, c.owner, sizeof c.owner, c.ownerAway, c.met, sizeof c.met);
     ownerRowText(c.ownerRow, sizeof c.ownerRow);
     // the stops: to scale when every leg has a distance, evenly otherwise
@@ -839,6 +841,19 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     }
 
     const Verdict v = verdictOf(s_last);
+#if SQW_SERIOUS
+    if (Settings::serious()) {
+        AlertSkin::Card c; buildCard(c, v);
+        Serious::Box b[5], sn[4], qb;
+        for (int i = 0; i < 5; i++) btnRect(L, i, b[i].x, b[i].y, b[i].w, b[i].h);
+        for (int i = 0; i < 4; i++) chipRect(L, i, sn[i].x, sn[i].y, sn[i].w, sn[i].h);
+        queueRect(L, qb.x, qb.y, qb.w, qb.h);
+        s_skinned = false;
+        Serious::alert(t, c, s_last, b, sn, qb);
+        if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
+        return;
+    }
+#endif
     if (skinned) {
         AlertSkin::Card c;
         buildCard(c, v);

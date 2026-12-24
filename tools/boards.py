@@ -17,7 +17,15 @@
     boards.py qr                    rewrites include/board_qr.h, each board's QR
                                     code for its own flasher link (needs OpenCV)
     boards.py size ENV BUILDLOG     the size alarm: fails when the app fills more
-                                    than SIZE_FAIL of its slot (CI runs it)
+                                    than SIZE_FAIL of its slot (CI runs it); the
+                                    frozen old-layout boards only warn
+    boards.py frozen FWDIR          the frozen boards' files (boards.json "frozen"),
+                                    downloaded from the release that built them
+                                    into FWDIR/fw-<env>/ as if this run had
+
+The frozen boards: SQW_FROZEN_READY (the frozen tags whose releases exist,
+comma-separated) and SQW_TAG (this run's tag) come from the workflow. A board
+is frozen once its tag is ready and this is not that release.
 
 A build artifact is FWDIR/fw-<env>/ holding bootloader.bin, partitions.bin,
 firmware.bin and boot_app0.bin, straight out of .pio/build/<env>/ and the
@@ -37,6 +45,7 @@ import ast
 import fnmatch
 import glob
 import hashlib
+import html
 import json
 import os
 import re
@@ -61,6 +70,13 @@ MERGE = {
 
 def released():
     return [b for b in BOARDS if b["status"] == "release"]
+
+
+def is_frozen(b):
+    """Built for the last time in b["frozen"]: reuse that release's files."""
+    tag = b.get("frozen")
+    ready = [t for t in os.environ.get("SQW_FROZEN_READY", "").split(",") if t]
+    return bool(tag) and tag in ready and tag != os.environ.get("SQW_TAG", "")
 
 
 def manifest_path(env):
@@ -137,8 +153,37 @@ def cmd_matrix(which, ref=None):
     images = pr_boards(ref) if which == "ci" else set()
     inc = [{"env": b["env"], "chip": b["chip"], "tool": b["tool"],
             "optional": optional(b), "image": b["env"] in images, "updater": bool(b.get("updater"))}
-           for b in BOARDS if b["status"] in keep]
+           for b in BOARDS if b["status"] in keep and not is_frozen(b)]
     print(json.dumps({"include": inc}, separators=(",", ":")))
+
+
+def cmd_frozen_tags():
+    """The frozen tags boards.json names, one a line, for the workflow to look up."""
+    for t in sorted({b["frozen"] for b in BOARDS if b.get("frozen")}): print(t)
+
+
+def cmd_frozen(fwdir):
+    """Each frozen board's files, from the release that built them, laid out
+    as a build job's artifact (FWDIR/fw-<env>/<role>.bin) plus a FROZEN mark.
+    Needs the gh CLI and GH_TOKEN."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    for b in released():
+        if not is_frozen(b) or present(fwdir, b["env"]): continue
+        env, tag = b["env"], b["frozen"]
+        d = os.path.join(fwdir, "fw-" + env)
+        tmp = os.path.join(fwdir, "_frozen-" + env)
+        os.makedirs(d, exist_ok=True); os.makedirs(tmp, exist_ok=True)
+        names = [name for _, name, _ in parts(env)]
+        cmd = ["gh", "release", "download", tag, "-D", tmp, "--clobber"] + (["-R", repo] if repo else [])
+        for n in names: cmd += ["-p", n]
+        subprocess.run(cmd, check=True)
+        for role, name, _ in parts(env):
+            src = os.path.join(tmp, name)
+            if not os.path.isfile(src):
+                sys.exit("::error::%s is frozen at %s, but that release has no %s" % (env, tag, name))
+            shutil.copyfile(src, os.path.join(d, role + ".bin"))
+        open(os.path.join(d, "FROZEN"), "w").write(tag + "\n")
+        print("%s: frozen at %s (%s)" % (env, tag, ", ".join(names)))
 
 
 def cmd_merge(env, builddir, boot_app0, out):
@@ -377,7 +422,11 @@ def cmd_check():
 def cmd_assemble(fwdir):
     owner = {}          # file name -> the board whose bytes it holds
     missing_required, built = [], []
-    for b in released():
+    # Frozen boards last: a file they share with a board built this run (the
+    # CYDs' esp32-bootloader.bin) is that board's. Only their own app and any
+    # file no fresh board names come from the old release.
+    def was_frozen(env): return os.path.isfile(os.path.join(fwdir, "fw-" + env, "FROZEN"))
+    for b in sorted(released(), key=lambda b: was_frozen(b["env"])):
         env = b["env"]
         d = os.path.join(fwdir, "fw-" + env)
         if not present(fwdir, env):
@@ -392,6 +441,8 @@ def cmd_assemble(fwdir):
             if not os.path.isfile(src):
                 sys.exit("::error::%s's build has no %s.bin" % (env, role))
             if name in owner:
+                if was_frozen(env) and role != "firmware":
+                    continue
                 if sha(src) != sha(name):
                     sys.exit("::error::%s's %s differs from %s's, and both ship as %s.\n"
                              "Give the board its own file name in its manifest, or work out "
@@ -445,6 +496,32 @@ def cmd_site(site):
     page -- manifest and <option> -- rather than sit in the picker and 404."""
     pages = [p for p in (os.path.join(site, "index.html"), os.path.join(site, "next.html")) if os.path.isfile(p)]
 
+    # What the ?lab=1 page needs from a board's <option> to say what the
+    # public list says: who tested it, how to get it into download mode, the
+    # board's own note on its overclock row (data-ocnote, where it has one),
+    # and the words the board finder matches. Only these four: the rest
+    # (data-fast, data-tile, ...) point at the public list's other options.
+    LAB_KEEP = ("owner", "port", "ocnote", "keys")
+    # Every <option ...> opening tag on the pages, read before any board's
+    # option comes off (a twin's may go first). A quoted value may hold a ">".
+    tags = [o.group(0) for p in pages
+            for o in re.finditer(r'<option\s(?:[^">]|"[^"]*")*>', open(p, encoding="utf-8").read())]
+
+    def option_data(env):
+        # The board's own option; failing that, the option that offers it as
+        # its faster build (data-fast); failing that, its -next twin's (the
+        # page offers cyd40-next, not cyd40).
+        url = '"./manifest-%s.json"' % env
+        for want in ('value=' + url, 'data-fast=' + url):
+            for tag in tags:
+                if re.search(r'\s' + re.escape(want), tag):
+                    d = {k: html.unescape(v) for k, v in re.findall(r'\sdata-([a-z]+)="([^"]*)"', tag)
+                         if k in LAB_KEEP and v}
+                    if d: return d
+        if not env.endswith("-next"):
+            return option_data(env + "-next")
+        return {}
+
     def drop_option(env):
         n = 0
         for p in pages:
@@ -467,9 +544,15 @@ def cmd_site(site):
                 # updates find their files), but it is offered only under
                 # ?lab=1 until its owner has flashed it from the page and said
                 # it works. Then "stage" comes out of boards.json.
+                data = option_data(env)
+                if b.get("owner"): data.setdefault("owner", b["owner"])
                 n = drop_option(env)
                 m = json.load(open(os.path.join(site, "manifest-%s.json" % env), encoding="utf-8"))
                 m["name"] = "LAB New board -- " + m["name"]
+                # The flasher's ?lab=1 loader puts these back on the option it
+                # makes (web-flasher/index.html). ESP Web Tools does not check a
+                # manifest against a schema and ignores keys it does not know.
+                if data: m["sqw_option"] = data
                 json.dump(m, open(os.path.join(site, "manifest-lab-%s.json" % env), "w"), indent=2)
                 print("%s: new board, under ?lab=1 only (%d option off the public list)" % (env, n))
             continue
@@ -611,6 +694,9 @@ def cmd_touched(ref):
 # air -- the 128 KB after it is the black box. Every board builds with this
 # check, so a change that would leave a board nearly out of room fails in CI
 # instead of surfacing as a board that will not take the next update.
+# Except the old-layout boards (boards.json "frozen"): their last build is
+# the stepping stone onto the roomier layout, so they only warn now. The
+# linker still fails a build that truly does not fit.
 SIZE_WARN = 96.0   # a warning on the run's summary
 SIZE_FAIL = 97.0   # the build fails
 
@@ -625,7 +711,11 @@ def cmd_size(env, log):
     pct = 100.0 * used / slot
     msg = "%s: app %d of %d bytes (%.1f%%), %d KB left" % (env, used, slot, pct, (slot - used) // 1024)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if pct > SIZE_FAIL:
+    frozen = bool(BY_ENV.get(env, {}).get("frozen"))
+    if pct > SIZE_FAIL and frozen:
+        line = "%s -- over %.0f%%, allowed: an old-layout board on its way out (boards.json frozen)." % (msg, SIZE_FAIL)
+        print("::warning title=Nearly full::" + line)
+    elif pct > SIZE_FAIL:
         line = "%s -- over the %.0f%% size alarm. Make room before adding to this board." % (msg, SIZE_FAIL)
         print("::error title=Size alarm::" + line)
     elif pct > SIZE_WARN:
@@ -637,7 +727,7 @@ def cmd_size(env, log):
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write("**Size:** " + line + "\n")
-    if pct > SIZE_FAIL:
+    if pct > SIZE_FAIL and not frozen:
         sys.exit(1)
 
 
@@ -660,6 +750,8 @@ def main(a):
     elif c == "size": cmd_size(rest[0], rest[1])
     elif c == "chips": cmd_chips()
     elif c == "qr": cmd_qr()
+    elif c == "frozen": cmd_frozen(rest[0])
+    elif c == "frozen-tags": cmd_frozen_tags()
     else: sys.exit(__doc__)
 
 

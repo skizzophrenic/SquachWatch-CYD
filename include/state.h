@@ -187,6 +187,9 @@ struct Detection {
     // is the minute of uptime the state was first seen.
     uint8_t        owner;
     uint16_t       ownerMin;
+    // A serious catch still owed its card (must_hear.h). Was padding.
+    uint8_t        owed;
+    uint8_t        alongTold;   // this tag's "it came along with you" card has been asked for
 };
 
 enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2 };
@@ -265,6 +268,8 @@ enum class AppState : uint8_t {
 #if defined(WIO_TRACKER_L2_PRO)
     LORA_TEXT        = 44, // touch editor for the handheld radio pages
 #endif
+    SERIOUS_ASK      = 46, // first boot: Squachy, or SERIOUS MODE. See serious.h
+    SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };
 

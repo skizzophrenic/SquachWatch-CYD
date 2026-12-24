@@ -275,6 +275,40 @@ Fail attempt(const Req& r, bool& wrote) {
     if (got != n) { WiFi.disconnect(true); return Fail::NO_SITE; }
 
     snprintf(file, sizeof file, "%s-firmware.bin", SQW_ENV);
+    static uint8_t buf[4096];
+
+    // Look before erasing. begin() wipes app0, so an image that finish()
+    // would refuse as a step backwards used to leave the board with nothing
+    // to go back to: stuck here until a USB reinstall. Read the download
+    // only as far as its version marker (about 15% in), hang up, and refuse
+    // an older one while the SquachWatch in app0 is still whole.
+    {
+        const int32_t psize = get(c, file);
+        if (psize <= 0) { c.stop(); WiFi.disconnect(true); return Fail::NO_SITE; }
+        OtaCore::peekReset();
+        uint32_t prx = 0, plast = millis();
+        bool found = false;
+        while (prx < (uint32_t)psize && !found) {
+            const int a = c.available();
+            if (a <= 0) {
+                if (!c.connected() || millis() - plast > 15000) break;
+                delay(5);
+                continue;
+            }
+            const int k = c.read(buf, a > (int)sizeof buf ? sizeof buf : (size_t)a);
+            if (k <= 0) continue;
+            found = OtaCore::peekFeed(buf, (size_t)k);
+            prx += (uint32_t)k;
+            plast = millis();
+        }
+        c.stop();
+        if (!found && prx < (uint32_t)psize) { WiFi.disconnect(true); return Fail::TIMEOUT; }
+        const Fail v = OtaCore::peekVerdict();
+        Serial.printf("[upd] looked first: \"%s\" after %lu KB, running %s\n",
+                      OtaCore::peekVersion(), (unsigned long)(prx / 1024), r.from);
+        if (v != Fail::NONE) { WiFi.disconnect(true); return v; }
+    }
+
     const int32_t size = get(c, file);
     if (size <= 0) { c.stop(); WiFi.disconnect(true); return Fail::NO_SITE; }
     Fail f = OtaCore::begin((uint32_t)size, sig, (uint8_t)n);
@@ -282,7 +316,6 @@ Fail attempt(const Req& r, bool& wrote) {
     wrote = true;
     Serial.printf("[upd] %ld bytes into app0\n", (long)size);
 
-    static uint8_t buf[4096];
     uint32_t rx = 0, last = millis(), drawn = 0;
     const uint32_t t0dl = millis();
     bar(0, (uint32_t)size);
@@ -429,8 +462,9 @@ void setup() {
         Serial.printf("[upd] attempt %u: %s\n", (unsigned)(round + 1), OtaCore::failWords(f));
 
         // Nothing written and nothing installed before: the old version is
-        // still there. Give it back after two tries, with the reason.
-        if (!wrote && !done && round >= 1) {
+        // still there. Give it back after two tries, with the reason -- at
+        // once for an older image, which another try won't change.
+        if (!wrote && !done && (round >= 1 || f == Fail::TOO_OLD)) {
             Preferences p;
             if (p.begin(NS, false)) { p.putString("res", shortWhy(f)); p.end(); }
             if (startApp(shortWhy(f))) return;
