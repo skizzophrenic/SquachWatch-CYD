@@ -205,6 +205,28 @@ struct RR { int x, y, w, h, r; bool in(int px, int py) const {
     const int cy = py < y + r ? y + r : py > y + h - 1 - r ? y + h - 1 - r : py;
     return (px - cx) * (px - cx) + (py - cy) * (py - cy) <= r * r; } };
 static RR rrOf(SC& s, float x, float y, float w, float h, float r) { return { s.X(x), s.Y(y), s.X(x + w) - s.X(x), s.Y(y + h) - s.Y(y), (int)lroundf(r * s.k) }; }
+// The same as remap() for a rounded box, less a rounded hole in it. A row of
+// either is one run, so its ends are found once and nothing between is tested.
+static void remapBox(SC& s, const RR& o, const RR* hole, const uint8_t* lut) {
+    auto ends = [](const RR& r, int y, int& a, int& b) {
+        a = r.x; b = r.x + r.w;
+        while (a < b && !r.in(a, y)) a++;
+        while (b > a && !r.in(b - 1, y)) b--;
+    };
+    const bool fb = s_fb && s_fbW == s.pw;
+    auto run = [&](int y, int a, int b) {
+        if (a < 0) a = 0;
+        if (b > s.pw) b = s.pw;
+        if (fb) { uint8_t* p = s_fb + y * s_fbW; for (int x = a; x < b; x++) p[x] = lut[p[x]]; }
+        else for (int x = a; x < b; x++) s.t.drawPixel(x, y, from332(lut[to332(s.t.readPixel(x, y))]));
+    };
+    for (int y = o.y < 0 ? 0 : o.y; y < o.y + o.h && y < s.ph; y++) {
+        int a, b, ha, hb;
+        ends(o, y, a, b);
+        if (hole) ends(*hole, y, ha, hb); else ha = hb = b;
+        if (ha >= hb) run(y, a, b); else { run(y, a, ha); run(y, hb, b); }
+    }
+}
 
 // ---- time --------------------------------------------------------------------------------
 struct Clk { uint32_t age, amb, qa; uint8_t queue; };
@@ -541,12 +563,15 @@ static void sGlass(SC& s, const Card& c, const Clk& ck, bool sunset) {
     }
     buildLuts();
     const RR frame = rrOf(s, fx, fy, fw, fh, 9), client = rrOf(s, cx, cy, cw, ch, 5);
-    remap(s, frame.x, frame.y, frame.w, frame.h, L_frost, [&](int a, int b) { return frame.in(a, b) && !client.in(a, b); });
-    remap(s, client.x, client.y, client.w, client.h, L_smoke, [&](int a, int b) { return client.in(a, b); });
+    if (!covered()) { remapBox(s, frame, &client, L_frost); remapBox(s, client, nullptr, L_smoke); }
     const uint32_t sw = ck.age - 420;
     if (sw < 760) {
         const float sp = (-60 + (sw / 760.0f) * 460) * s.k;
-        remap(s, frame.x, frame.y, frame.w, frame.h, L_sheen, [&](int a, int b) { const float d = (a - s.ox) + (b - s.oy) * 0.6f - sp; return d > 0 && d < 16 * s.k && frame.in(a, b) && !client.in(a, b); });
+        const auto lit = [&](int a, int b) { const float d = (a - s.ox) + (b - s.oy) * 0.6f - sp; return d > 0 && d < 16 * s.k && frame.in(a, b) && !client.in(a, b); };
+        for (int y = frame.y; y < frame.y + frame.h; y++) {   // only the slanted strip it can reach
+            const int xa = (int)floorf(s.ox + sp - (y - s.oy) * 0.6f) - 1;
+            remap(s, xa, y, (int)(16 * s.k) + 4, 1, L_sheen, lit);
+        }
     }
     s.drawRR(fx, fy, fw, fh, 9, P.pale); s.drawRR(cx, cy, cw, ch, 5, P.slate2);
     s.bang(13, 5, c.verdictWord, P.mauve);
