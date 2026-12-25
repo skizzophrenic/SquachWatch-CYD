@@ -11,6 +11,7 @@ carries it inside SquachWatch, read the same way.
 In:   tools/shelf_src/show_fonts.h     (tools/gen_show_fonts.py)
       tools/shelf_src/boot_poses.h     (tools/gen_updater_art.py)
       tools/shelf_src/kittens_front.h
+      tools/shelf_src/row_back.h       (movie night's back row; its tables are src/row_art.h)
 Out:  include/art_shelf_index.h   where each thing is in the block
       include/show_fonts.h        the faces' tables, by place in the block
       src/art_shelf_data.h        the block itself (only art_shelf.cpp has it)
@@ -61,6 +62,10 @@ def main():
     px = nums(k[:k.index("}")])
     assert len(px) == 6480
     add("KITTENS_FRONT", bytes(px))
+    for name, count, body in re.findall(r"^static const uint8_t (RA_\w+)_PX\[(\d+)\] PROGMEM = \{(.*?)\};", text("row_back.h"), re.M | re.S):
+        n = nums(body)
+        assert len(n) == int(count), name
+        add(name, bytes(n))
 
     while len(blob) % 4:
         blob.append(0)

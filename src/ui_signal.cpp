@@ -8,8 +8,6 @@
 #include "word_ram.h"
 #include "row_pen.h"
 #include "ui_signal.h"
-#include "kittens_back.h"   // movie night: Kittens from behind
-#include "backrow_art.h"    // movie night: the rest of the back row, from behind
 #include "void_eye.h"       // the Void Squachy's stars, as his outfit runs them
 #include "show_fonts.h"
 #include "art_shelf.h"

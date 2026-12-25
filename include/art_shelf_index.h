@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 namespace Shelf {
-constexpr uint32_t HASH = 0xE40CB423, SIZE = 138288;
+constexpr uint32_t HASH = 0x9FE7BC8B, SIZE = 148884;
 constexpr uint32_t NEWS_10_bits = 16;
 constexpr uint32_t NEWS_10_g = 756;
 constexpr uint32_t NEWS_12_bits = 1204;
@@ -111,4 +111,15 @@ constexpr uint32_t dance0_offs = 127584;
 constexpr uint32_t dance1_rle = 127784;
 constexpr uint32_t dance1_offs = 131608;
 constexpr uint32_t KITTENS_FRONT = 131808;
+constexpr uint32_t RA_ROBOT0 = 138288;
+constexpr uint32_t RA_ROBOT1 = 139100;
+constexpr uint32_t RA_FEZ0 = 139924;
+constexpr uint32_t RA_VOID0 = 140176;
+constexpr uint32_t RA_VOID1 = 141064;
+constexpr uint32_t RA_SQUACHY0 = 141820;
+constexpr uint32_t RA_SQUACHY1 = 142916;
+constexpr uint32_t RA_MEATY0 = 143732;
+constexpr uint32_t RA_MEATY1 = 144504;
+constexpr uint32_t RA_KITTY0 = 145240;
+constexpr uint32_t RA_KITTY1 = 146960;
 }  // namespace Shelf

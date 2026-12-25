@@ -1750,20 +1750,6 @@ public:
 #endif
 static CamLayer* s_cam = nullptr;
 void cameoFree() { if (s_cam) { s_cam->drop(); delete s_cam; s_cam = nullptr; } }
-static uint8_t s_shadeLook = 0; static uint16_t s_shadeRim = 0x7BBF;
-void setShadowLook(uint8_t look, uint16_t rim) { s_shadeLook = look; s_shadeRim = rim; }
-// A 565 colour turned down to f/256.
-// Two 565 colours: how far apart, in 8-bit steps summed.
-static inline int far565(uint16_t a, uint16_t b) {
-    return abs((int)((a >> 11) & 31) - (int)((b >> 11) & 31)) * 8 + abs((int)((a >> 5) & 63) - (int)((b >> 5) & 63)) * 4 + abs((int)(a & 31) - (int)(b & 31)) * 8;
-}
-static inline uint16_t dim565(uint16_t p, uint16_t f);
-// The colour most of a figure is: the back of it.
-uint16_t backColour(const uint16_t* cols, const uint16_t* counts, int n) { int b = 0; for (int i = 1; i < n; i++) if (counts[i] > counts[b]) b = i; return n ? cols[b] : 0; }
-static inline uint16_t dim565(uint16_t p, uint16_t f) {
-    const uint16_t r = (uint16_t)((((p >> 11) & 31) * f) >> 8), g = (uint16_t)((((p >> 5) & 63) * f) >> 8), b = (uint16_t)(((p & 31) * f) >> 8);
-    return (uint16_t)((r << 11) | (g << 5) | b);
-}
 static bool drawPetInto(TFT_eSprite& c, uint8_t which, uint32_t now, bool talking) {
     const int mx = CAM_W / 2, fy = CAM_H - 3;
     switch ((Squachy::PetId)which) {
@@ -1797,36 +1783,10 @@ bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now
     if (x1 < 0) return false;
     const int ox = cx - ((x0 + x1 + 1) * k) / 2, oy = by - (y1 + 1) * k;
     if (top) *top = oy + y0 * k;
-    const int litTo = y0 + (y1 - y0) * 7 / 10;   // the screen's light falls on heads and shoulders
-    // From behind (look 5): what most of them is coloured, so a face turns
-    // into the back of a head; colours close to it (its shading) stay.
-    uint16_t body = 0;
-    if (shadow && s_shadeLook == 5) {
-        uint16_t cols[12], cnt[12]; int n = 0;
-        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-            const uint16_t p = c.readPixel(x, y); if (p == key) continue;
-            int i = 0; while (i < n && cols[i] != p) i++;
-            if (i == n) { if (n == 12) continue; cols[n] = p; cnt[n] = 0; n++; }
-            cnt[i]++;
-        }
-        body = backColour(cols, cnt, n);
-    }
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         const uint16_t p = c.readPixel(x, y);
         if (p == key) continue;
-        uint16_t col = p;
-        if (shadow) {
-            const bool edge = y <= litTo && (x == 0 || c.readPixel(x - 1, y) == key || x + 1 >= CAM_W || c.readPixel(x + 1, y) == key || y == 0 || c.readPixel(x, y - 1) == key);
-            switch (s_shadeLook) {
-                case 1: { const uint16_t l = (uint16_t)(((p >> 11) & 31) * 2 + ((p >> 5) & 63) + (p & 31) * 2);   // 0..250
-                          col = l > 150 ? (uint16_t)0x6B75 : l > 70 ? (uint16_t)0x4A4A : (uint16_t)0x212A; /* slate, in steps the 8-bit screen has */ if (edge) col = s_shadeRim; break; }
-                case 2:  col = dim565(p, 92); break;
-                case 3:  col = edge ? s_shadeRim : (uint16_t)0x1084; break;
-                case 4:  col = edge ? s_shadeRim : dim565(p, 92); break;
-                case 5:  col = dim565(far565(p, body) < 120 ? p : body, 128); break;
-                default: col = 0x18C6; break;
-            }
-        }
+        const uint16_t col = shadow ? (uint16_t)0x18C6 : p;
         const int px = flip ? (x0 + x1 - x) : x;
         dst.fillRect(ox + px * k, oy + y * k, k, k, col);
     }
