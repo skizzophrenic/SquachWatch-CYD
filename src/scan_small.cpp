@@ -17,9 +17,10 @@ int scanSmall(const char* s, const char* f, va_list ap) {
             continue;
         }
         f++;
-        int width = 0; bool half = false;
+        int width = 0; bool half = false, wide = false;
         while (digit(*f)) width = width * 10 + (*f++ - '0');
         if (*f == 'h') { half = true; f++; }
+        else if (*f == 'l') { wide = true; f++; }
         if (*f == 'n') { *va_arg(ap, int*) = (int)(s - s0); continue; }
         if (*f == 'd' || *f == 'u') {
             while (space(*s)) s++;
@@ -31,6 +32,7 @@ int scanSmall(const char* s, const char* f, va_list ap) {
             while (digit(*p)) v = v * 10 + (unsigned long)(*p++ - '0');
             if (neg) v = 0 - v;
             if (half) *va_arg(ap, unsigned short*) = (unsigned short)v;
+            else if (wide) *va_arg(ap, unsigned long*) = v;
             else      *va_arg(ap, int*) = (int)v;
             s = p; got++;
             continue;

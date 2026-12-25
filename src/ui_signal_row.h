@@ -2,8 +2,10 @@
 // 3D models as DO NOT DISTURB's, lit by the film in front of them. Included by
 // ui_signal_riff.h, which says who sits where and whose line it is.
 #include "row_art.h"             // their colours, and where each sits in the shelf (art_shelf.h)
-#if !defined(CONFIG_IDF_TARGET_ESP32)
-#include "row_art_big.h"         // half as big again, for the 3.5in and up
+// Half as big again, for the 3.5in and up and a 2.8in stood on its end. The
+// classic boards and the Marauder V8 have no room for it and stretch the usual.
+#if !defined(CONFIG_IDF_TARGET_ESP32) && !defined(MARAUDER_V8)
+#include "row_art_big.h"
 #define ROW_BIG 1
 #endif
 enum class Sway : uint8_t { NONE, HAIR, KITTENS, JELLY };
