@@ -271,15 +271,12 @@ void segTelethon(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 
 // ---- the commercial collection, and the secret ad ---------------------------------------------
 void adStamp(TFT_eSPI& t, uint32_t now, uint32_t segT, uint32_t ms, uint8_t ad) {
-    if (s_adNew && segT < 2600) {
-        starburst(t, W - SX(34), SY(34), SY(24), 12, C_YEL, (float)now / 900.0f);
-        txtC(t, W - SX(34), SY(34) - 4 * TS, "NEW!", C_INK, TS);
-    }
     if (segT + 2200 >= ms && ad < ShowMem::ADS_N) {
-        char s[16]; snprintf(s, sizeof s, "AD %d OF %d", ShowMem::adsSeen(), ShowMem::ADS_N);
+        char s[24]; snprintf(s, sizeof s, "%sAD %d OF %d", s_adNew ? "NEW! " : "", ShowMem::adsSeen(), ShowMem::ADS_N);
         const float k = out3(prog(segT + 2200 - ms, 0, 300));
         const int w = tw(t, s, TS) + 14, x = W - (int)(w * k);
-        bar(t, x, 4, w, 8 * TS + 8, C_INK); bar(t, x, 4, 3, 8 * TS + 8, C_YEL); txt(t, x + 8, 8, s, C_YEL, TS);
+        const int y = H - std::max((int)SY(17), 13) - 8 * TS - 10 - (ADS[ad].fmt == F_INFO ? SY(16) : 0);
+        coverText(x, y, w, 8 * TS + 8); bar(t, x, y, w, 8 * TS + 8, C_INK); bar(t, x, y, 3, 8 * TS + 8, C_YEL); txt(t, x + 8, y + 4, s, C_YEL, TS);
     }
 }
 void segCollect(TFT_eSPI& t, uint32_t now, uint32_t segT) {
@@ -306,19 +303,6 @@ void segCollect(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     char s[40]; snprintf(s, sizeof s, all ? "A SECRET AD WILL NOW AIR." : "%d OF %d. KEEP WATCHING.", ShowMem::adsSeen(), ShowMem::ADS_N);
     bar(t, 0, H - SY(22), W, SY(22), C_INK); lblC(t, W / 2, H - SY(11), s, all ? C_PINK : C_MUTE, W - 16, 14);
     if (all) confetti(t, now, 30, H);
-}
-void adSecret(TFT_eSPI& t, uint32_t now, uint32_t e) {
-    ribs(t, 0, H, { rgb(5, 6, 26), rgb(10, 12, 58) }, now);
-    squachy(t, castHost(), SX(84), H - SY(14), now, 1.4f, true, VP::CHEER);
-    // The board itself, on a pedestal, Squachy on its little screen.
-    const int bx = SX(176), by = SY(66), bw = SX(110), bh = SY(84);
-    t.fillRect(bx, by, bw, bh, rgb(34, 34, 34)); t.fillRect(bx + SX(6), by + SY(6), bw - SX(12), bh - SY(20), rgb(14, 26, 94));
-    t.fillRect(bx + bw / 2 - SX(14), by + bh, SX(28), SY(8), rgb(68, 68, 68));
-    squachy(t, castHost(), bx + bw / 2, by + bh - SY(18), now, 0.4f, false, VP::NONE);
-    bngC(t, W / 2, SY(6), "SQUACHWATCH", C_PINK, BS::LG);
-    txtC(t, bx + bw / 2, by + bh + SY(12), "THE DEVICE YOU'RE HOLDING.", C_CYAN, TS);
-    if (e > 2600) { bar(t, SX(10), SY(192), W - SX(20), 8 * (TS + 1) + 10, C_YEL); txtC(t, W / 2, SY(192) + 5, "YOU ALREADY BOUGHT IT.", C_INK, TS + 1); }
-    bar(t, 0, H - 12, W, 12, C_INK); txtC(t, W / 2, H - 10, "AD 24 OF 23. THAT'S NOT HOW NUMBERS WORK.", C_MUTE, 1);
 }
 
 // ---- the call-in line ---------------------------------------------------------------------------

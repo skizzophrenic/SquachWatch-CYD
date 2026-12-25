@@ -117,61 +117,33 @@ static_assert(sizeof(AD_PET) / sizeof(AD_PET[0]) == sizeof(ADS) / sizeof(ADS[0])
 // after BUT WAIT, what the counter counts, the last shout, and who is standing
 // by. The spots: the burst on the family shot, and the line under it. The local
 // ads: the home-made lettering (two lines), the address, and how to find it.
-struct AdOwn { const char* more; const char* count; const char* last; const char* sub; };
+struct AdOwn { const char* more; const char* sub; };
 const AdOwn AD_OWN[] = {
-    { "IT'S ALSO A BOWL!", "IDEAS KEPT IN", "WRAP IT UP!", "WE ALREADY KNOW YOUR NUMBER" },   // TINFOIL HAT CO.
-    { "YOU'RE A FROG!", "CUSTOMERS, NOW FROGS", "RIBBIT NOW!", "OPERATORS ARE MOSTLY FROGS" },   // YZZERD'S SCHOOL OF MAGIC
-    { "MORE TEETH!", "TEETH FOUND", "SHAMBLE IN!", "OPERATORS ARE HUNGRY" },   // SHAMBLER DENTAL
-    { "NO AIR!", "BUYERS WHO FLOATED OFF", "LIFT OFF!", "OPERATORS ARE HOLDING THEIR BREATH" },   // MOONBASE TIMESHARES
-    { "A SMALLER LADDER!", "PEOPLE STILL UP THERE", "CLIMB NOW!", "THE OPERATOR CAN'T GET DOWN" },   // TALL BRO LADDER CO.
-    { "IT'S IN YOUR BED!", "YEARS TO VACUUM", "SPARKLE NOW!", "OPERATORS ARE STILL SHINY" },   // GLITTER DEFENSE SYSTEMS
-    { "AWOOOOO!", "NEIGHBORS WHO MOVED", "HOWL NOW!", "OPERATORS ARE HOWLING" },   // HOWLING ACADEMY
-    { "HE BROUGHT FRIENDS!", "MOTHS PER LAMP", "LOOK UP!", "HE ANSWERS THE PHONE HIMSELF" },   // MOTH HOOD PORCH LIGHTS
-    { "", "", "ZOOM!", "NOW IN THREE SPEEDS. ALL TOO FAST." },   // BLUE BLUR ENERGY
-    { "", "", "GUILTY!", "THREE SCENTS. FIVE TO TEN YEARS." },   // STRIPES: THE FRAGRANCE
-    { "", "", "BOO!", "THREE LENSES. NONE OF THEM HELP." },   // VOID OPTICAL
-    { "", "", "GULP!", "TAKE ONE. DON'T ASK WHICH." },   // NO SPOON PHARMACY
-    { "", "", "WINGS!", "THREE FLAVORS. THEY'RE ALL WINGS." },   // RED WINGS DELIVERY
-    { "", "", "VROOM!", "THREE PAINT JOBS. ZERO BRAKES." },   // CHROMEWING CHOPPERS
-    { "", "", "BOOM!", "THREE SIZES. ALL OF THEM OVER." },   // SCOUTER WORLD
-    { "NOW COVERING", "100 FATHOM WAY", "LEGS!", "PARK ABOVE. SWIM DOWN." },   // SHARK SUIT INSURANCE
-    { "ASK ABOUT OUR", "THE GREEN PIPE", "TURTLES!", "NOT THAT ONE. THE OTHER ONE." },   // BRO BROS PLUMBING
-    { "WE LEAVE AT", "DOCK 3, PROBABLY", "NOON-ISH!", "LOOK FOR THE SMOKE SIGNAL" },   // CAPTAIN'S CRUISES
-    { "YOUR PACKAGE IS", "THE BIG TREE", "A STATUE!", "DON'T KNOCK. HE'S STONE." },   // TANOOKI LEAF DELIVERY
-    { "BUY ONE, GET", "40 BELOW STREET", "FROSTBITE!", "FOLLOW THE PENGUIN" },   // PARKA OUTLET
-    { "EVIDENCE:", "THE CAR ON THE LAWN", "DELICIOUS!", "KNOCK FIRST. WE'RE JUMPY." },   // FREELANCE POLICE SUPPLY
-    { "NOW WITH", "UNDER YOUR PORCH", "NINE ARMS!", "WE'RE ALREADY HERE" },   // TENTACLE HOME SECURITY
-    { "IT DOES NOTHING!", "FORKLIFTS SOLD", "LIFT NOW!", "OPERATORS CAN'T LIFT IT" },   // ROCK BOTTOM DIAMONDS
+    { "IT'S ALSO A BOWL!", "WE ALREADY KNOW YOUR NUMBER" },   // TINFOIL HAT CO.
+    { "YOU'RE A FROG!", "OPERATORS ARE MOSTLY FROGS" },   // YZZERD'S SCHOOL OF MAGIC
+    { "MORE TEETH!", "OPERATORS ARE HUNGRY" },   // SHAMBLER DENTAL
+    { "NO AIR!", "OPERATORS ARE HOLDING THEIR BREATH" },   // MOONBASE TIMESHARES
+    { "A SMALLER LADDER!", "THE OPERATOR CAN'T GET DOWN" },   // TALL BRO LADDER CO.
+    { "IT'S IN YOUR BED!", "OPERATORS ARE STILL SHINY" },   // GLITTER DEFENSE SYSTEMS
+    { "AWOOOOO!", "OPERATORS ARE HOWLING" },   // HOWLING ACADEMY
+    { "HE BROUGHT FRIENDS!", "HE ANSWERS THE PHONE HIMSELF" },   // MOTH HOOD PORCH LIGHTS
+    { "", "NOW IN THREE SPEEDS. ALL TOO FAST." },   // BLUE BLUR ENERGY
+    { "", "THREE SCENTS. FIVE TO TEN YEARS." },   // STRIPES: THE FRAGRANCE
+    { "", "THREE LENSES. NONE OF THEM HELP." },   // VOID OPTICAL
+    { "", "TAKE ONE. DON'T ASK WHICH." },   // NO SPOON PHARMACY
+    { "", "THREE FLAVORS. THEY'RE ALL WINGS." },   // RED WINGS DELIVERY
+    { "", "THREE PAINT JOBS. ZERO BRAKES." },   // CHROMEWING CHOPPERS
+    { "", "THREE SIZES. ALL OF THEM OVER." },   // SCOUTER WORLD
+    { "NOW COVERING", "PARK ABOVE. SWIM DOWN." },   // SHARK SUIT INSURANCE
+    { "ASK ABOUT OUR", "NOT THAT ONE. THE OTHER ONE." },   // BRO BROS PLUMBING
+    { "WE LEAVE AT", "LOOK FOR THE SMOKE SIGNAL" },   // CAPTAIN'S CRUISES
+    { "YOUR PACKAGE IS", "DON'T KNOCK. HE'S STONE." },   // TANOOKI LEAF DELIVERY
+    { "BUY ONE, GET", "FOLLOW THE PENGUIN" },   // PARKA OUTLET
+    { "EVIDENCE:", "KNOCK FIRST. WE'RE JUMPY." },   // FREELANCE POLICE SUPPLY
+    { "NOW WITH", "WE'RE ALREADY HERE" },   // TENTACLE HOME SECURITY
+    { "IT DOES NOTHING!", "OPERATORS CAN'T LIFT IT" },   // ROCK BOTTOM DIAMONDS
 };
 static_assert(sizeof(AD_OWN) / sizeof(AD_OWN[0]) == sizeof(ADS) / sizeof(ADS[0]), "every ad needs its own words");
-// How long each scene of a commercial runs. `orig` is where each scene ended
-// when the ads were written (and what the drawing code still counts in);
-// `ms` is how long it is shown for now. The scenes were a second and a half
-// each and the ads went by too fast to follow, so the show stretches each
-// scene to its `ms`, animation and all (adWarp).
-struct Beats { uint8_t n; uint16_t orig[6]; uint16_t ms[6]; };
-AD_TABLE Beats AD_BEATS[3] = {
-    // Show time, at the show's 1X (half real time): no scene under 4000 here,
-    // so none is on screen for less than eight seconds.
-    //      sound familiar  before/after  pitch  customers  theirs  operators
-    { 6, { 1300, 3200, 10000, 11500, 13000, 14500 }, { 4000, 4000, 10000, 4500, 4000, 4500 } },  // F_INFO
-    //        reveal   cuts   pack shot slow-mo  grab  family
-    { 6, { 2600, 5400, 9000, 10500, 11800, 13000 }, { 4000, 4000, 5500, 4000, 4000, 4500 } },   // F_SPOT
-    //       customer  owner  end card  board  wordart tube man
-    { 6, { 4200, 6800, 9000, 10500, 11800, 13000 }, { 6000, 4500, 4000, 4000, 4000, 4000 } },   // F_LOCAL
-};
-inline uint32_t adLen(uint8_t f) { uint32_t m = 0; for (uint8_t i = 0; i < AD_BEATS[f].n; i++) m += AD_BEATS[f].ms[i]; return m; }
-inline uint16_t adMs(const Ad& a) { const uint32_t m = adLen(a.fmt); return (uint16_t)(m > 60000 ? 60000 : m); }
-// Show time into the ad -> the time the drawing code counts in.
-inline uint32_t adWarp(uint8_t f, uint32_t t) {
-    const Beats& b = AD_BEATS[f]; uint32_t s0 = 0, o0 = 0;
-    for (uint8_t i = 0; i < b.n; i++) {
-        const uint32_t len = b.ms[i] ? b.ms[i] : 1, olen = b.orig[i] - o0;
-        if (t < s0 + len) return o0 + (uint32_t)((uint64_t)(t - s0) * olen / len);
-        s0 += len; o0 = b.orig[i];
-    }
-    return o0 + (t - s0);
-}
 
 // The n-th '|' piece of s into out.
 const char* piece(const char* s, int n, char* out, size_t cap) {

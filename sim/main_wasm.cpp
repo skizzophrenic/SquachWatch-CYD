@@ -388,7 +388,6 @@ EMSCRIPTEN_KEEPALIVE void sw_say(const char* text) {
 EMSCRIPTEN_KEEPALIVE void        sw_sig_solo(int kind, int arg) { uiSignalSolo(kind, arg); simEnterSignal(); }
 EMSCRIPTEN_KEEPALIVE const char* sw_sig_lab()                   { return uiSignalLabJson(); }
 EMSCRIPTEN_KEEPALIVE void        sw_sig_set(int ad, const char* field, const char* value) { uiSignalLabSet(ad, field, value); }
-EMSCRIPTEN_KEEPALIVE void        sw_sig_beat(int fmt, int scene, int ms) { uiSignalLabBeat(fmt, scene, ms); }
 EMSCRIPTEN_KEEPALIVE void        sw_sig_gap(int seconds)        { uiSignalLabGap(seconds); }
 #endif
 EMSCRIPTEN_KEEPALIVE void        sw_xmas(int mode)              { December::setForce((uint8_t)mode); }   // 1 on, 2 off, 0 by the date

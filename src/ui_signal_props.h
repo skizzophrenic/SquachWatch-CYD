@@ -12,7 +12,7 @@ enum PropId : uint8_t {
     PR_HAT, PR_BOOK, PR_FLOSS, PR_MOON, PR_LADDER, PR_JAR, PR_VHS, PR_LAMP,          // the infomercials
     PR_CAN, PR_PERFUME, PR_SHADES, PR_PILLS, PR_HELMET, PR_SCOUTER,                   // the spots
     PR_SHIELD, PR_PIPE, PR_RING, PR_PARCEL, PR_PARKA, PR_BADGE, PR_CAMERA,            // the local lot
-    PR_DIAMOND,                                                                       // the shopping channel
+    PR_DIAMOND, PR_BUCKET,                                                                       // the shopping channel
 };
 // Each commercial's look: what it sells, its brand face, its colours, and
 // (for the local ads, whose customers sell nothing) what the sign says.
@@ -576,7 +576,11 @@ void pCamera(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const c
 }
 
 // Any prop, by its id.
+inline uint8_t adPropId(uint8_t ad) { return ad == 12 ? (uint8_t)PR_BUCKET : AD_STYLE[ad].prop; }
+const char* adWord(uint8_t ad);
+bool propNew(TFT_eSPI& t, uint8_t id, int cx, int by, int h, uint16_t c, uint16_t a, const char* w0, uint8_t face, uint32_t now);
 void prop(TFT_eSPI& t, uint8_t id, int cx, int by, int h, uint16_t c, uint16_t a, const char* word, uint8_t face, uint32_t now) {
+    if (propNew(t, id, cx, by, h, c, a, word, face, now)) return;
     switch (id) {
         case PR_HAT: pHat(t, cx, by, h, c, a, word, face, now); break;
         case PR_BOOK: pBook(t, cx, by, h, c, a, word, face, now); break;
@@ -607,6 +611,7 @@ int propW(uint8_t id, int h) {
     switch (id) {
         case PR_SHADES: case PR_SCOUTER: case PR_CAMERA: return h * 115 / 100;
         case PR_RING: return h * 92 / 100;
+        case PR_BUCKET: return h;
         case PR_PARCEL: case PR_HAT: case PR_MOON: case PR_BADGE: case PR_PARKA: case PR_DIAMOND: return h * 90 / 100;
         case PR_PILLS: case PR_LAMP: return h * 80 / 100;
         default: return h * 70 / 100;
@@ -615,11 +620,11 @@ int propW(uint8_t id, int h) {
 // A commercial's own prop, with its own word, on its own shadow.
 void adProp(TFT_eSPI& t, uint8_t ad, int cx, int by, int h, uint32_t now, const char* word = nullptr, uint16_t body = 0, uint16_t acc = 0) {
     const AdStyle& s = AD_STYLE[ad];
-    floorShadow(t, cx, by, propW(s.prop, h) * 6 / 10);
-    prop(t, s.prop, cx, by, h, body ? body : s.body, acc ? acc : s.accent, word ? word : (s.label ? s.label : ADS[ad].word), s.face, now);
+    floorShadow(t, cx, by, propW(adPropId(ad), h) * 6 / 10);
+    prop(t, adPropId(ad), cx, by, h, body ? body : s.body, acc ? acc : s.accent, word ? word : adWord(ad) ? adWord(ad) : (s.label ? s.label : ADS[ad].word), s.face, now);
 }
 // A commercial's name in its own brand face, as big as fits, loud.
-void brandTitle(TFT_eSPI& t, uint8_t ad, int cx, int y, int maxW, int capPx, uint16_t c, uint16_t o, uint16_t drop) {
+void brandTitle(TFT_eSPI& t, uint8_t ad, int cx, int y, int maxW, int capPx, uint16_t c, uint16_t o, uint16_t drop, int maxH = 0) {
     const char* s = ADS[ad].name; const uint8_t face = AD_STYLE[ad].face;
     uint8_t code = sf(face, (int)(capPx / K));
     while (((code - 16) & 7) > 0 && sfW(s, code) > maxW) code--;
@@ -631,6 +636,10 @@ void brandTitle(TFT_eSPI& t, uint8_t ad, int cx, int y, int maxW, int capPx, uin
     b[cut] = 0; const char* l2 = b + cut + 1;
     code = sf(face, (int)(capPx * 7 / 10 / K));
     while (((code - 16) & 7) > 0 && (sfW(b, code) > maxW || sfW(l2, code) > maxW)) code--;
+    if (maxH) {   // the smallest screens: two lines have to end above what is under them
+        while (((code - 16) & 7) > 0 && sfLine(code) + sfCap(code) + 2 > maxH) code--;
+        if (sfLine(code) + sfCap(code) + 2 > maxH) { code = sfFit(F_NEWS, s, maxW, maxH - 2); ftLoud(t, cx - sfW(s, code) / 2, y + (maxH - sfCap(code)) / 2, s, c, o, drop, code, 2); return; }
+    }
     ftLoud(t, cx - sfW(b, code) / 2, y, b, c, o, drop, code, 2);
     ftLoud(t, cx - sfW(l2, code) / 2, y + sfLine(code), l2, c, o, drop, code, 2);
 }
