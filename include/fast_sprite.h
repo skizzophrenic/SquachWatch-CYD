@@ -32,6 +32,7 @@
 // there this is a plain pass-through and nothing changes.
 #pragma once
 #include <TFT_eSPI.h>
+#include "outline_trace.h"
 
 class FastSprite;
 // The frame every screen draws into, so code that is handed a TFT_eSPI& can
@@ -146,6 +147,16 @@ public:
         if (y < 0 || y >= _iheight) return nullptr;
         return _img8 + y * _iwidth;
     }
+    // The same row to write in, with the columns x0..x1-1 the viewport lets
+    // through: for a picture that changes colour at every pixel, where a call a
+    // run costs ten times the pixels. usable says whether to ask at all.
+    bool rowsUsable() const { return _created && _bpp == 8 && _xDatum == 0; }
+    uint8_t* rowForWrite(int32_t y, int32_t& x0, int32_t& x1) {
+        y += _yDatum;
+        if (_vpOoB || y < _vpY || y >= _vpH || y < 0 || y >= _iheight) return nullptr;
+        x0 = _vpX > 0 ? _vpX : 0; x1 = _vpW < _iwidth ? _vpW : _iwidth;
+        return _img8 + y * _iwidth;
+    }
 #else
     // The emulator's sprite is a different class and keeps none of those, but
     // it has no fast push to feed either -- these exist so the one call site
@@ -160,6 +171,10 @@ public:
     // so the two can be compared on one boot.
     static void setFast(bool on) { s_fast = on; }
     static bool fast() { return s_fast; }
+
+    // The library's own, with one look at whether his outline is being kept.
+    void drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) override { OutlineTrace::mark(x, y, w, 1); TFT_eSprite::drawFastHLine(x, y, w, color); }
+    void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) override { OutlineTrace::mark(x, y, w, h); TFT_eSprite::fillRect(x, y, w, h, color); }
 
     void drawPixel(int32_t x, int32_t y, uint32_t color) override;
     void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) override;

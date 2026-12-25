@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make include/show_fonts.h: SIGNAL MODE's display faces as 1-bit pixel fonts.
+"""Make tools/shelf_src/show_fonts.h (gen_art_shelf.py packs it): SIGNAL MODE's display faces as 1-bit pixel fonts.
 
     python tools/gen_show_fonts.py
 
@@ -101,8 +101,8 @@ def main():
     out.append("static const Face FACES[] = { " + ", ".join(faces) + " };")
     out.append(f"// about {total // 1024} KB")
     out.append("}  // namespace ShowFonts")
-    open(os.path.join(HERE, "..", "include", "show_fonts.h"), "w", newline="\n").write("\n".join(out) + "\n")
-    print("show_fonts.h:", total // 1024, "KB")
+    open(os.path.join(HERE, "shelf_src", "show_fonts.h"), "w", newline="\n").write("\n".join(out) + "\n")
+    print("shelf_src/show_fonts.h:", total // 1024, "KB. Now run tools/gen_art_shelf.py")
 
 if __name__ == "__main__":
     main()

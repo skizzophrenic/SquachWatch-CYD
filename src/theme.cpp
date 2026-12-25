@@ -8,6 +8,7 @@
 #include "info_card.h"
 #include "frame_prof.h"
 #include "caustic_tile.h"
+#include "row_pen.h"
 #include "lil_guy.h"
 #include "detection.h"
 #include "detection_info.h"
@@ -3755,7 +3756,12 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     static const int KK256[4] = { 0, 48, 192, 432 };
     // The vignette's five darkenings, (1 - v) x 256 for v = 0.05 + 0.065 k.
     static const int VIG256[5] = { 243, 227, 210, 193, 177 };
-    for (int y = DrawBand::top(yStart); y < DrawBand::bot(yEnd); y++) {
+    RowPen pen(t);
+    // The sand below covers the whole width from floorTop down, so the water
+    // stops there instead of being drawn to be painted over.
+    const int floorTop = yEnd - bandH / 4;
+    for (int y = DrawBand::top(yStart); y < DrawBand::bot(floorTop); y++) {
+        if (!pen.row(y)) continue;
         const int dd   = y - yStart;
         const int d256 = (dd * 256) / bandH;                 // 0 surface, 256 floor
         const int lit  = 256 - d256;
@@ -3776,7 +3782,7 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
         // One phase per row: the gradient is vertical, so this is where
         // the dither has to act.
         const uint8_t cell = (uint8_t)(y & 15);
-        t.drawFastHLine(0, y, w, ditherRGBi(t, baseR >> 8, baseG >> 8, baseB >> 8, cell));
+        pen.run(0, w, ditherRGBi(t, baseR >> 8, baseG >> 8, baseB >> 8, cell));
 
         // Shafts, as a few nested spans per ray rather than one flat
         // band -- a single span gave each shaft a hard edge that the
@@ -3794,10 +3800,10 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
                     if (xs < 0) xs = 0;
                     if (xe > w) xe = w;
                     if (xe <= xs) continue;
-                    t.drawFastHLine(xs, y, xe - xs,
-                                    ditherRGBi(t, (baseR + (((180 * 256 - baseR) * kk256) >> 8)) >> 8,
-                                                  (baseG + (((240 * 256 - baseG) * kk256) >> 8)) >> 8,
-                                                  (baseB + (((255 * 256 - baseB) * kk256) >> 8)) >> 8, cell));
+                    pen.run(xs, xe - xs,
+                            ditherRGBi(t, (baseR + (((180 * 256 - baseR) * kk256) >> 8)) >> 8,
+                                          (baseG + (((240 * 256 - baseG) * kk256) >> 8)) >> 8,
+                                          (baseB + (((255 * 256 - baseB) * kk256) >> 8)) >> 8, cell));
                 }
             }
         }
@@ -3810,8 +3816,8 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
             const uint16_t vc = ditherRGBi(t, (baseR * VIG256[k]) >> 16,
                                               (baseG * VIG256[k]) >> 16,
                                               (baseB * VIG256[k]) >> 16, cell);
-            t.drawFastHLine(0, y, ww, vc);
-            t.drawFastHLine(w - ww, y, ww, vc);
+            pen.run(0, ww, vc);
+            pen.run(w - ww, ww, vc);
         }
     }
 
@@ -3896,7 +3902,6 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     // squeeze toward the back wall. The two scroll offsets drift at
     // different rates so the net crawls and shifts instead of sliding
     // rigidly.
-    const int floorTop = yEnd - bandH / 4;
     if (floorTop > yStart + 4) {
         const float su = (float)now / 320.0f;
         const float sv = (float)now / 260.0f;
@@ -3917,7 +3922,8 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
             // bottom of the screen.
             const uint16_t sand = blend(waterC, (uint16_t)0x6BAD,
                                         (uint8_t)(22 + near * 88));
-            t.drawFastHLine(0, y, w, sand);
+            if (!pen.row(y)) continue;
+            pen.run(0, w, sand);
 
             const int v = (int)(z * 14.0f + sv) & (CAUSTIC_N - 1);
             // The per-pixel work in whole numbers: the row's perspective
@@ -3925,14 +3931,20 @@ void drawAquarium(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
             // for the light. A float row, an integer pixel.
             const int zq  = (int)(z * 0.42f * 256.0f);
             const int lit = (int)(breathe * (0.45f + near * 0.55f) * 0.26f * 256.0f);
-            for (int x = 0; x < w; x += 2) {
-                const int u = ((((x - w / 2) * zq) >> 8) + suI) & (CAUSTIC_N - 1);
-                const uint8_t c = CAUSTIC_TILE[v * CAUSTIC_N + u];
+            // Light reaching the floor falls off toward the back. lit is 66 at
+            // most, so there are under 68 strengths: each is mixed once a row,
+            // the first time it is wanted (no mix here comes out as 0).
+            uint16_t mix[68] = {};
+            const uint8_t* const tile = CAUSTIC_TILE + v * CAUSTIC_N;
+            int at = -(w / 2) * zq;
+            for (int x = 0; x < w; x += 2, at += 2 * zq) {
+                const uint8_t c = tile[((at >> 8) + suI) & (CAUSTIC_N - 1)];
                 if (c < 30) continue;
-                // Light reaching the floor falls off toward the back.
                 const int a = (c * lit) >> 8;
                 if (a < 8) continue;
-                t.drawFastHLine(x, y, 2, blend(sand, causticCol, (uint8_t)a));
+                uint16_t& m = mix[a < 68 ? a : 67];
+                if (!m) m = blend(sand, causticCol, (uint8_t)a);
+                pen.run(x, 2, m);
             }
         }
         // Where the floor meets the water, a soft lip rather than a cut.
@@ -7578,7 +7590,8 @@ void drawSnowfall(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     // it only crosses a boundary where one is genuinely close, which is
     // what dithering is supposed to do.
     static const int8_t SKY_DITH[4] = { -9, 4, 9, -4 };
-    for (int y = DrawBand::top(yStart); y < DrawBand::bot(yBot); y++) {
+    // Down to the ridge only: the far hill covers the whole width below it.
+    for (int y = DrawBand::top(yStart); y < DrawBand::bot(ridgeY); y++) {
         int k = ((y - yStart) * 255) / (bandH > 1 ? bandH - 1 : 1);
         k += SKY_DITH[(y - yStart) & 3];
         if (k < 0) k = 0;
@@ -7726,7 +7739,15 @@ void drawSnowfall(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     // most of the way to white before it is mixed in.
     const uint16_t farSnow = blend((uint16_t)0xC6BD,
                                    blend(haze, WHITE, 160), 70);
-    t.fillRect(0, ridgeY, w, yBot - ridgeY, farSnow);
+    // Down to the lowest the near slope starts, which covers the rest.
+    const int colW = (w + SNOW_COLS - 1) / SNOW_COLS;
+    int farTo = ridgeY;
+    for (uint8_t i = 0; i < SNOW_COLS; i++) {
+        const int gy = groundAt(i * w / SNOW_COLS + colW / 2);
+        if (gy > farTo) farTo = gy;
+    }
+    if (farTo > yBot) farTo = yBot;
+    t.fillRect(0, ridgeY, w, farTo - ridgeY, farSnow);
     // The lodge sits ON the ridge line and travels with the far plane, so
     // it obeys the same parallax rule as everything else: small, high,
     // and slow. It is off screen for most of a couple of minutes, which
@@ -7750,7 +7771,6 @@ void drawSnowfall(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
     const uint16_t snowLit = blend(WHITE, VAPOR_BLUE, (uint16_t)(16 + inten * 26.0f));
     const uint16_t snowDim = blend(snowLit, VAPOR_BLUE, 74);
     const uint16_t trackC  = blend(snowDim, (uint16_t)0x7D19, 150);
-    const int colW = (w + SNOW_COLS - 1) / SNOW_COLS;
     for (uint8_t i = 0; i < SNOW_COLS; i++) {
         const int x0 = i * w / SNOW_COLS, gy = groundAt(x0 + colW / 2);
         if (gy >= yBot) continue;

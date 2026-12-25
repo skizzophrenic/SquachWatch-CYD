@@ -64,6 +64,7 @@ CXXFLAGS := -std=c++17 -DSQW_BATTERY=1 -O1 -g -Wall -Wno-unused-parameter $(EXTR
             -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 $(GPS_FLAG)
 
 UI_SRCS  := $(SRC)/theme.cpp \
+            $(SRC)/art_shelf.cpp \
             $(SRC)/theater.cpp \
             $(SRC)/alley_bg.cpp \
             $(SRC)/outfit_pack.cpp \

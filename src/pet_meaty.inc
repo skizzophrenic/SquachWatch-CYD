@@ -253,14 +253,13 @@ static inline void mDim(TFT_eSPI& t, int x, int y, int w, int h, uint8_t a) {
 // Rasterised into a bitmap each frame: which pixels he covers. The bitmap is
 // big enough for him squashed flat and swollen at once.
 static const int MW_MAP_W = 64, MW_MAP_H = 40;
-static uint8_t s_mwBits[(MW_MAP_W * MW_MAP_H + 7) / 8];
+static uint32_t s_mwRow[MW_MAP_H][2];       // a row's pixels, the leftmost in bit 0 of [0]
 static int16_t s_mwX0 = 0, s_mwY0 = 0;
 static uint8_t s_mwW = 0, s_mwH = 0;
 static inline bool mwIn(int x, int y) {
     x -= s_mwX0; y -= s_mwY0;
     if (x < 0 || y < 0 || x >= s_mwW || y >= s_mwH) return false;
-    const int i = y * s_mwW + x;
-    return (s_mwBits[i >> 3] >> (i & 7)) & 1;
+    return (s_mwRow[y][x >> 5] >> (x & 31)) & 1;
 }
 // The angle to a point, 0..255 a whole turn, x > 0 (the right half). Within
 // an eighth of a turn it is how many MW_ATAN slopes the point is past: the
@@ -289,7 +288,13 @@ static void mwRaster(int cx, int fy, int W, int H, int sw, int sh, int rot8, int
     s_mwW  = (uint8_t)(wantW < MW_MAP_W ? wantW : MW_MAP_W);
     s_mwY0 = (int16_t)(fy - 2 * hhPx - 2);
     s_mwH  = (uint8_t)(wantH < MW_MAP_H ? wantH : MW_MAP_H);
-    memset(s_mwBits, 0, sizeof s_mwBits);
+    // The same shape wherever he stands: only his size, his turn and his lean
+    // change it, so standing still it is kept from the frame before.
+    static int16_t was[6] = {};
+    const int16_t is[6] = { (int16_t)W, (int16_t)H, (int16_t)sw, (int16_t)sh, (int16_t)(rot8 & 255), (int16_t)lean };
+    if (!memcmp(was, is, sizeof was)) return;
+    memcpy(was, is, sizeof was);
+    memset(s_mwRow, 0, sizeof s_mwRow);
     if (hw256 <= 0 || hh256 <= 0) return;
     const int32_t kU = (int32_t)(20L * 65536L * 256L / hw256);   // pixels x256 to table columns, x65536
     for (int y = 0; y < s_mwH; y++) {
@@ -316,29 +321,35 @@ static void mwRaster(int cx, int fy, int W, int H, int sw, int sh, int rot8, int
                 if (left) a = (128 - a) & 255;
                 in = r < T[MW_BUMP[(a - rot8) & 255] - MW_BUMP_MIN];
             }
-            if (in) {
-                const int i = y * s_mwW + x;
-                s_mwBits[i >> 3] |= (uint8_t)(1 << (i & 7));
-            }
+            if (in) s_mwRow[y][x >> 5] |= 1u << (x & 31);
         }
     }
 }
 // Lays the bitmap down: the meat a run at a time, then a line round it.
+// Both a run at a time: a row is two words, and the line is every pixel beside
+// one of his that is not his own.
 static void mwPaint(TFT_eSPI& t, uint16_t fill) {
-    for (int y = 0; y < s_mwH; y++) {
-        int run = -1;
-        for (int x = 0; x <= s_mwW; x++) {
-            const bool on = x < s_mwW && mwIn(s_mwX0 + x, s_mwY0 + y);
-            if (on && run < 0) run = x;
-            if (!on && run >= 0) { mH(t, s_mwX0 + run, s_mwY0 + y, x - run, fill); run = -1; }
+    // The runs of set bits in a row, its first pixel at x0.
+    auto runs = [&t](uint64_t m, int x0, int y, uint16_t c) {
+        while (m) {
+            const int a = __builtin_ctzll(m);
+            const uint64_t rest = ~(m >> a);
+            const int n = rest ? __builtin_ctzll(rest) : 64;
+            mH(t, x0 + a, y, n, c);
+            if (a + n >= 64) break;
+            m &= ~(uint64_t)0 << (a + n);
         }
+    };
+    auto rowAt = [](int y) -> uint64_t {
+        return y < 0 || y >= s_mwH ? 0 : (uint64_t)s_mwRow[y][1] << 32 | s_mwRow[y][0];
+    };
+    for (int y = 0; y < s_mwH; y++) runs(rowAt(y), s_mwX0, s_mwY0 + y, fill);
+    for (int y = -1; y <= s_mwH; y++) {
+        const uint64_t me = rowAt(y);
+        runs((me << 1 | me >> 1 | rowAt(y - 1) | rowAt(y + 1)) & ~me, s_mwX0, s_mwY0 + y, MW_LINE);
+        if (me & 1) mP(t, s_mwX0 - 1, s_mwY0 + y, MW_LINE);                       // off the map's two ends
+        if (me >> 63) mP(t, s_mwX0 + 64, s_mwY0 + y, MW_LINE);
     }
-    for (int y = -1; y <= s_mwH; y++)
-        for (int x = -1; x <= s_mwW; x++) {
-            const int X = s_mwX0 + x, Y = s_mwY0 + y;
-            if (mwIn(X, Y)) continue;
-            if (mwIn(X - 1, Y) || mwIn(X + 1, Y) || mwIn(X, Y - 1) || mwIn(X, Y + 1)) mP(t, X, Y, MW_LINE);
-        }
 }
 
 // ---- his face ------------------------------------------------------------------

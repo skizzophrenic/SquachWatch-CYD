@@ -136,6 +136,7 @@ LDLIBS := -lSDL2 $(MBEDTLS_LIBS) -lpthread -lasound
 # stand-ins -- detection_sim.cpp (the real detection.cpp below replaces it)
 # and meshcrypto_sim.cpp (the real meshcrypto.cpp replaces it).
 UI_SRCS := $(SRC)/theme.cpp \
+            $(SRC)/art_shelf.cpp \
             $(SRC)/alley_bg.cpp \
             $(SRC)/outfit_pack.cpp \
             $(SRC)/art_packs.cpp \

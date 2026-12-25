@@ -746,8 +746,14 @@ static void clipDraw(TFT_eSPI& t, int x, int y, uint32_t now, ClipFace face) {
     if (face == ClipFace::SMUG) wig = (int)lroundf(sinf((float)now / 220.0f) * 2.0f);
     const bool surprised = face == ClipFace::SURPRISED;
 
-    memset(s_cGrid, 0, sizeof s_cGrid);
-    for (uint8_t pass = 0; pass < 3; pass++) clipPath(wig, surprised, pass);
+    // The wire is the same until it bends, so the grid is kept and laid out
+    // again only then: it is most of what he costs, and he mostly stands still.
+    static float s_was = 0.0f; static int8_t s_wasWig = 0; static bool s_wasUp = false;   // 0: nothing laid yet
+    if (s_was != s_cSq || s_wasWig != wig || s_wasUp != surprised) {
+        s_was = s_cSq; s_wasWig = (int8_t)wig; s_wasUp = surprised;
+        memset(s_cGrid, 0, sizeof s_cGrid);
+        for (uint8_t pass = 0; pass < 3; pass++) clipPath(wig, surprised, pass);
+    }
 
     // A shadow to stand on, then the wire a run at a time.
     Theme::dimRegion(t, x + 1, y + 42, 22, 2, 128);

@@ -18,11 +18,7 @@
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 #include "updater_art.h"
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-#include <esp_partition.h>
-#include <esp_idf_version.h>
-#include <Preferences.h>
-#endif
+#include "art_shelf.h"
 
 void sdBusRestore() __attribute__((weak));   // sd_log.cpp; absent from the updater app
 namespace UpdScreen {
@@ -34,63 +30,10 @@ bool s_headsBound = false;
 
 #if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
 // SquachWatch on the updater layout carries no close-ups of its own: the
-// updater has the same block in its flash (about 80 KB), so this finds it
-// there, checks it is byte for byte the block this build was made with, and
-// reads it in place. Its place is remembered, so the search is a one-off
-// after each new updater. Not found, or a different updater: no intro and no
-// broadcast, and the board starts the plain way.
-uint32_t rd32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
-bool headerOk(const uint8_t* h) {
-    return !memcmp(h, "SQWHEADS", 8) && rd32(h + 8) == UpdArt::HEADS_HASH && rd32(h + 12) == UpdArt::HEADS_SIZE;
-}
-const uint8_t* findShared() {
-    const esp_partition_t* part = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "updater");
-    if (!part) { Serial.println("[upd] art: no updater partition"); return nullptr; }
-    uint32_t at = UINT32_MAX;
-    Preferences pr;
-    pr.begin("sqwart", true); const uint32_t cached = pr.getUInt("at", UINT32_MAX); pr.end();
-    uint8_t h[16];
-    if (cached != UINT32_MAX && cached + UpdArt::HEADS_SIZE <= part->size &&
-        esp_partition_read(part, cached, h, sizeof h) == ESP_OK && headerOk(h)) at = cached;
-    if (at == UINT32_MAX) {
-        const uint32_t t0 = millis();
-        uint8_t* buf = (uint8_t*)malloc(4096);
-        if (!buf) return nullptr;
-        for (uint32_t off = 0; off + 4096 <= part->size && at == UINT32_MAX; off += 4096) {
-            if (esp_partition_read(part, off, buf, 4096) != ESP_OK) break;
-            for (uint32_t k = 0; k < 4096; k += 16)
-                if (buf[k] == 'S' && headerOk(buf + k)) { at = off + k; break; }
-        }
-        free(buf);
-        Serial.printf("[upd] art: %s the updater's copy (%u ms)\n", at == UINT32_MAX ? "did not find" : "found", (unsigned)(millis() - t0));
-        if (at == UINT32_MAX) return nullptr;
-        pr.begin("sqwart", false); pr.putUInt("at", at); pr.end();
-    }
-    const uint32_t base = at & ~0xFFFFu;
-    const void* ptr = nullptr;
-#if ESP_IDF_VERSION_MAJOR >= 5
-    esp_partition_mmap_handle_t mh;
-#define MAP_DATA ESP_PARTITION_MMAP_DATA
-#define UNMAP esp_partition_munmap
-#else
-    spi_flash_mmap_handle_t mh;
-#define MAP_DATA SPI_FLASH_MMAP_DATA
-#define UNMAP spi_flash_munmap
-#endif
-    if (esp_partition_mmap(part, base, at - base + UpdArt::HEADS_SIZE, MAP_DATA, &ptr, &mh) != ESP_OK) {
-        Serial.println("[upd] art: could not map the updater's copy"); return nullptr;
-    }
-    const uint8_t* b = (const uint8_t*)ptr + (at - base);
-    uint32_t x = 0x811C9DC5;
-    for (uint32_t i = 16; i < UpdArt::HEADS_SIZE; i++) x = (x ^ b[i]) * 0x01000193u;
-    if (x != UpdArt::HEADS_HASH) {
-        UNMAP(mh);
-        pr.begin("sqwart", false); pr.remove("at"); pr.end();
-        Serial.println("[upd] art: the updater's copy does not match");
-        return nullptr;
-    }
-    return b;   // mapped for good: two flash pages, no RAM
-}
+// updater has the same block in its flash (about 80 KB), and it is read in
+// place there (Shelf::findInUpdater). Not found, or a different updater: no
+// intro and no broadcast, and the board starts the plain way.
+const uint8_t* findShared() { return Shelf::findInUpdater("SQWHEADS", UpdArt::HEADS_HASH, UpdArt::HEADS_SIZE, "at"); }
 #endif
 
 bool bindHeads() {
@@ -762,8 +705,9 @@ void task(void*) {
 
 }  // namespace
 
-bool artReady() { return bindHeads(); }
-void forgetArt() { s_headsBound = false; }
+const uint8_t* plainFace() { return UpdArt::GLCD; }
+bool artReady() { const bool heads = bindHeads(); return Shelf::ready() && heads; }
+void forgetArt() { s_headsBound = false; Shelf::forget(); }
 
 void begin(TFT_eSPI& tft, const char* from, const char* to) {
     s_tft = &tft;
@@ -1068,7 +1012,8 @@ void bootFrame(uint32_t ms) {
         const int f = (ms / 120) % 2;
         const bool alt = (ms / 90) % 2;
         const int bid = right ? (alt ? UpdArt::PULL0 : UpdArt::STRAIN0) + f : (alt ? UpdArt::DANCE0 : UpdArt::PULL0) + f;
-        const Pic& P = UpdArt::BODY_PICS[bid];
+        const UpdArt::PicSpec& B = UpdArt::BODY_SPECS[bid];
+        const Pic P = { Shelf::g_base + B.rle, (const uint16_t*)(Shelf::g_base + B.offs), B.w, B.h, B.fx, B.fy, B.mx, B.my, B.mw, B.mh };
         const float hop = fabsf(sinf(ms / 55.0f)) * 9 * k;
         const int foot = ly + 6;
         hx = (int)lroundf(right ? x - P.fx : x - (P.w - P.fx));
@@ -1240,7 +1185,7 @@ void stutter(const char* s, char* out, size_t cap) {
 
 void setShowCut(bool on) { s_showCut = on; }
 bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* version) {
-    if (!bindHeads()) return false;
+    if (!bindHeads() || !Shelf::ready()) return false;
     s_tft = &tft;
     fit(tft.width(), tft.height());
     const size_t strip = (size_t)W * SH * 2;

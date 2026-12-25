@@ -14,7 +14,8 @@
 #include "ota_move.h"     // SQW_MOVE: the WiFi move onto the updater layout
 #include "news_feed.h"    // NEWS FEED: headlines while the boot check is joined
 #if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-#include "updater_screen.h"   // the updater refresh: are its close-ups this build's?
+#include "updater_screen.h"
+#include "art_shelf.h"   // the updater refresh: are its close-ups this build's?
 #include <esp_partition.h>
 #include <esp_ota_ops.h>
 #include <esp_image_format.h>
@@ -692,6 +693,7 @@ Fail writeUpdater(const esp_partition_t* up) {
     s_size = size;
     Serial.printf("[ota] updater refresh: %lu bytes into the updater's slot\n", (unsigned long)size);
     // From here the slot is incomplete until every check below has passed.
+    Shelf::forget(true);   // the show reads its letters out of this slot
     const uint32_t BLK = 64 * 1024, room = (size + BLK - 1) / BLK * BLK;
     Fail f = Fail::NONE;
     for (uint32_t a = 0; a < room && f == Fail::NONE; a += BLK) {
@@ -751,6 +753,7 @@ Fail writeUpdater(const esp_partition_t* up) {
     if (f == Fail::NONE && !updaterVerifies(up)) f = Fail::DAMAGED;
     if (f != Fail::NONE) {
         spoil(up);
+        Shelf::forget();
         Serial.printf("[ota] updater refresh: stopped at %lu of %lu bytes (fail %u); the slot is marked unusable, the next try writes it again\n",
                       (unsigned long)got, (unsigned long)size, (unsigned)f);
     } else {

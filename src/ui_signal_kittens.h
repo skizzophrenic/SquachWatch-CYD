@@ -11,12 +11,14 @@
 // jaw 0 is the art, wide open; 1, 2 and 3 slide her jaw up to shut.
 void kittensFront(TFT_eSPI& t, int cx, int by, float sc, int jaw = 0) {
     const int x0 = cx - (int)(KITTENS_FRONT_W * sc / 2), y0 = by - (int)(KITTENS_FRONT_H * sc);
+    const uint8_t* art = Shelf::g_base; if (!art) return;
+    art += Shelf::KITTENS_FRONT;
     const uint8_t* patch = jaw >= 1 && jaw <= 3 ? KITTENS_JAW[jaw - 1] : nullptr;
     for (int y = 0; y < KITTENS_FRONT_H; y++) {
         const int sy = y0 + (int)(y * sc), sh = y0 + (int)((y + 1) * sc) - sy;
         if (sy >= H) break;
         for (int x = 0; x < KITTENS_FRONT_W; x++) {
-            uint8_t b = KITTENS_FRONT[(y * KITTENS_FRONT_W + x) >> 1];
+            uint8_t b = art[(y * KITTENS_FRONT_W + x) >> 1];
             const int px = x - KITTENS_JAW_X, py = y - KITTENS_JAW_Y;
             if (patch && px >= 0 && py >= 0 && px < KITTENS_JAW_W && py < KITTENS_JAW_H) b = patch[(py * KITTENS_JAW_W + px) >> 1];
             const uint8_t i = (x & 1) ? (uint8_t)(b >> 4) : (uint8_t)(b & 15);

@@ -1,4 +1,5 @@
 #include "fast_sprite.h"
+#include "row_pen.h"
 
 #if defined(ARDUINO_ARCH_ESP32)
 
@@ -188,7 +189,7 @@ int FastSprite::selfCheck(Print& out) {
         else resetViewport();
 
         struct Case { const char* what; uint32_t a, b; };
-        Case cases[6];
+        Case cases[7];
         uint8_t n = 0;
 
         // pixel: all over, including well outside
@@ -206,6 +207,17 @@ int FastSprite::selfCheck(Print& out) {
         fillRect(-1000, -1000, 3000, 3000, 0x0000);
         pattern([&](uint32_t i){ drawFastVLine((int32_t)(mix(i) % (W + 40)) - 20, (int32_t)(mix(i + 1) % (H + 80)) - 40, (int32_t)(mix(i + 2) % 300) + 1, mix(i + 3)); });
         cases[n].b = checksum(); n++;
+
+        // a row pen's runs (row_pen.h): the library's horizontal line, any x and length
+        if (rowsUsable()) {
+            fillRect(-1000, -1000, 3000, 3000, 0x0000);
+            pattern([&](uint32_t i){ TFT_eSprite::drawFastHLine((int32_t)(mix(i) % (W + 40)) - 20, (int32_t)(mix(i + 1) % (H + 40)) - 20, (int32_t)(mix(i + 2) % (i & 1 ? 14 : 400)), mix(i + 3) & 0xFFFF); });
+            cases[n].what = "RowPen"; cases[n].a = checksum();
+            fillRect(-1000, -1000, 3000, 3000, 0x0000);
+            RowPen pen(*this);
+            pattern([&](uint32_t i){ if (pen.row((int32_t)(mix(i + 1) % (H + 40)) - 20)) pen.run((int32_t)(mix(i) % (W + 40)) - 20, (int32_t)(mix(i + 2) % (i & 1 ? 14 : 400)), (uint16_t)mix(i + 3)); });
+            cases[n].b = checksum(); n++;
+        }
 
         // line: every slope, both directions, ends in and out of bounds
         fillRect(-1000, -1000, 3000, 3000, 0x0000);
@@ -239,9 +251,9 @@ int FastSprite::selfCheck(Print& out) {
                     }
                 }
                 n++;
-                if (n >= 6) break;
+                if (n >= 7) break;
             }
-            if (n >= 6) break;
+            if (n >= 7) break;
         }
 
         for (uint8_t k = 0; k < n; k++) {

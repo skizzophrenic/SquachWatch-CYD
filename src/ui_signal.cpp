@@ -6,11 +6,14 @@
 #include <string>
 #include "film_sound.h"
 #include "word_ram.h"
+#include "row_pen.h"
 #include "ui_signal.h"
 #include "kittens_back.h"   // movie night: Kittens from behind
 #include "backrow_art.h"    // movie night: the rest of the back row, from behind
 #include "void_eye.h"       // the Void Squachy's stars, as his outfit runs them
 #include "show_fonts.h"
+#include "art_shelf.h"
+#include "updater_screen.h"   // its plain letters, for when the shelf is not there
 #include "theme.h"
 #include "squachy.h"
 #include "settings.h"
@@ -870,20 +873,53 @@ enum FaceId : uint8_t { F_NEWS = ShowFonts::NEWS, F_SHOUT = ShowFonts::SHOUT, F_
                         F_ARCADE = ShowFonts::ARCADE, F_CREEP = ShowFonts::CREEP, F_ROUND = ShowFonts::ROUND };
 inline bool isSf(uint8_t code) { return code >= 16; }
 inline const ShowFonts::Size& sfSz(uint8_t code) { const ShowFonts::Face& f = ShowFonts::FACES[(code - 16) >> 3]; uint8_t i = (code - 16) & 7; if (i >= f.n) i = f.n - 1; return f.sizes[i]; }
+// Without the shelf (art_shelf.h: a board whose updater is not this release's
+// yet) the show's words are the plain 5x7, blown up to the size asked for.
+#if defined(SHELF_CAN_MISS)
+#if defined(ARDUINO_ARCH_ESP32)
+inline const uint8_t* plainFace() { return UpdScreen::plainFace(); }
+#else
+inline const uint8_t* plainFace() { return font; }
+#endif
+inline int plainK(const ShowFonts::Size& z) { return z.cap < 14 ? 1 : z.cap / 7; }
+SHARED const ShowFonts::G& plainG(const ShowFonts::Size& z, char c) {
+    static ShowFonts::G g; const int k = plainK(z);
+    g = { (uint8_t)(c == ' ' ? 0 : 5 * k), (uint8_t)(c == ' ' ? 0 : 7 * k), 0, (int8_t)((z.cap - 7 * k) / 2), (uint8_t)(6 * k), (uint16_t)(uint8_t)c };
+    return g;
+}
+#endif
 // A glyph, or the empty one past the end of a face's table (faces without lowercase stop at '_').
-inline const ShowFonts::G& sfG(const ShowFonts::Size& z, char c) { static const ShowFonts::G none = { 0, 0, 0, 0, 0, 0 }; const int i = c - 32; return (i >= 0 && i < z.n) ? z.g[i] : none; }
+inline const ShowFonts::G& sfG(const ShowFonts::Size& z, char c) {
+    static const ShowFonts::G none = { 0, 0, 0, 0, 0, 0 }; const int i = c - 32;
+    if (i < 0 || i >= z.n) return none;
+#if defined(SHELF_CAN_MISS)
+    if (!Shelf::g_base) return plainG(z, c);
+#endif
+    return ((const ShowFonts::G*)(Shelf::g_base + z.g))[i];
+}
 // The glyph's pixels as runs (show_fonts.h): fn(row, x, len) for each lit run, split at the row ends.
 template <class F> inline void sfRuns(const ShowFonts::Size& z, const ShowFonts::G& g, F fn) {
-    const uint8_t* b = z.bits + g.off; const int total = g.w * g.h;
-    int pos = 0, i = 0; bool on = false;
+#if defined(SHELF_CAN_MISS)
+    const uint8_t* shelf = Shelf::g_base;   // once: a refresh of the updater can take it away
+    if (!shelf) {
+        const uint8_t* f = plainFace() + (g.off & 127) * 5; const int k = plainK(z);
+        for (int r = 0; r < g.h; r++) for (int x = 0; x < 5; x++) if (pgm_read_byte(f + x) >> (r / k) & 1) fn(r, x * k, k);
+        return;
+    }
+#else
+    const uint8_t* shelf = Shelf::g_base;
+#endif
+    const uint8_t* b = shelf + z.bits + g.off; const int total = g.w * g.h;
+    int pos = 0, i = 0, r = 0, x = 0; bool on = false;
     while (pos < total) {
         const uint8_t v = (i & 1) ? (b[i >> 1] & 15) : (b[i >> 1] >> 4); i++;
-        int run = v;
-        if (on) {
-            int p = pos, left = run;
-            while (left > 0) { const int r = p / g.w, x = p - r * g.w, n = (g.w - x) < left ? (g.w - x) : left; fn(r, x, n); p += n; left -= n; }
+        pos += v;
+        for (int left = v; left > 0; ) {
+            const int n = (g.w - x) < left ? (g.w - x) : left;
+            if (on) fn(r, x, n);
+            x += n; left -= n;
+            if (x >= g.w) { x = 0; r++; }
         }
-        pos += run;
         if (v < 15) on = !on;
     }
 }
@@ -928,14 +964,24 @@ uint8_t sfFit(uint8_t face, const char* s, int maxW, int cap) {
     while (((code - 16) & 7) > 0 && sfW(s, code) > maxW) code--;
     return code;
 }
-void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int cl, int cr) {
+// fat: every run grown by that much on all four sides, which is what a copy at
+// each step around it adds up to -- an outline, in one go.
+void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int cl, int cr, int fat = 0) {
     const ShowFonts::Size& z = sfSz(code);
+    RowPen pen(t);
     for (const char* p = s; *p; p++) {
         const char c = sfCh(code, s, p); if (c < 32 || c >= 127) continue;
         const ShowFonts::G& g = sfG(z, c);
         if (g.w && x + g.xo >= cl && x + g.xo + g.w <= cr) {
             const int gx = x + g.xo, gy = y + g.yo;
-            sfRuns(z, g, [&](int r, int rx, int n) { t.drawFastHLine(gx + rx, gy + r, n, col); });
+            int at = -1; bool in = false;
+            if (fat) sfRuns(z, g, [&](int r, int rx, int n) {
+                for (int d = -fat; d <= fat; d++) if (pen.row(gy + r + d)) pen.run(gx + rx - fat, n + 2 * fat, col);
+            });
+            else sfRuns(z, g, [&](int r, int rx, int n) {
+                if (r != at) { at = r; in = pen.row(gy + r); }
+                if (in) pen.run(gx + rx, n, col);
+            });
         }
         x += g.adv;
     }
@@ -979,7 +1025,7 @@ void tq(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t size, int 
 #if defined(SQW_AD_LAB)
         if (s_defer) { static uint32_t warned = 0; if (millis() - warned > 1000) { warned = millis(); fprintf(stderr, "[tq] full at \"%s\"\n", s); } }
 #endif
-        if (isSf(font)) sfNow(t, x, y, s, c, font, cl, cr);
+        if (isSf(font)) sfNow(t, x, y, s, c, font, cl, cr, size - 1);
         else if (font) bnNow(t, x, y, s, c, fontBS(font), cl, cr);
         else if (cl > -30000) txtClipNow(t, x, y, s, c, size, cl, cr, digits); else txtNow(t, x, y, s, c, size);
         return;
@@ -1036,13 +1082,13 @@ inline void ftShadow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint1
 // own outline queued over it is how a letter came out black.
 inline int tqRoom() { return s_defer ? s_tqCap - s_tqN : 1000; }
 void ftOutline(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t o, uint8_t code, int d = 1) {
-    if (tqRoom() < (2 * d + 1) * (2 * d + 1)) { ft(t, x, y, s, c, code); return; }
-    for (int dy = -d; dy <= d; dy++) for (int dx = -d; dx <= d; dx++) if (dx || dy) ft(t, x + dx, y + dy, s, o, code);
+    if (tqRoom() < 2) { ft(t, x, y, s, c, code); return; }
+    tq(t, x, y, s, o, (uint8_t)(1 + d), -32000, 32000, false, code);   // a show face's size byte: 1 and how fat
     ft(t, x, y, s, c, code);
 }
 // Outline, then a deep drop, then the face: the loudest a title gets.
 void ftLoud(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint16_t o, uint16_t drop, uint8_t code, int depth = 3) {
-    if (tqRoom() < depth + 9) { ft(t, x, y, s, c, code); return; }
+    if (tqRoom() < depth + 2) { ft(t, x, y, s, c, code); return; }
     for (int k = depth; k >= 1; k--) ft(t, x + k, y + k, s, drop, code);
     ftOutline(t, x, y, s, c, o, code);
 }
@@ -1062,7 +1108,7 @@ void flushText(TFT_eSPI& t, int dy, int h) {
         if (e.y >= h || e.y < -64) continue;   // off the screen: never rolled round to the top
         int y = e.y + dy; if (y >= h) y -= h;
         const char* str = s_tqBuf + e.off;
-        if (isSf(e.font)) sfNow(t, e.x, y, str, e.c, e.font, e.cl, e.cr);
+        if (isSf(e.font)) sfNow(t, e.x, y, str, e.c, e.font, e.cl, e.cr, e.size - 1);
         else if (e.font) bnNow(t, e.x, y, str, e.c, fontBS(e.font), e.cl, e.cr);
         else if (e.cl > -30000) txtClipNow(t, e.x, y, str, e.c, e.size, e.cl, e.cr, e.digits);
         else txtNow(t, e.x, y, str, e.c, e.size);
@@ -1093,11 +1139,13 @@ int wrapLines(char* buf, int maxC, const char** ln, int maxN) {
 void ribsIn(TFT_eSPI& t, int x0, int x1, int y0, int y1, const Pal& p, uint32_t now) {
     const int period = 28, half = 14;
     const int shift = (int)((now / 24) % period);
+    RowPen pen(t);
     for (int y = y0; y < y1; y++) {
-        t.drawFastHLine(x0, y, x1 - x0, p.a);
+        if (!pen.row(y)) continue;
+        pen.run(x0, x1 - x0, p.a);
         for (int x = -((y * 3 / 4 + shift) % period); x < x1; x += period) {
             const int a = x < x0 ? x0 : x, b = x + half > x1 ? x1 : x + half;
-            if (b > a) t.drawFastHLine(a, y, b - a, p.b);
+            if (b > a) pen.run(a, b - a, p.b);
         }
     }
 }
@@ -1909,10 +1957,12 @@ struct Head { Spk k; bool close; };
 Head host(TFT_eSPI& t, uint32_t now, uint32_t segT, uint8_t seed, bool talking, VP pose) {
     const uint32_t shot = segT / LINE_MS + seed;
     const bool meatball = s_anchor == ST_MEATY && !s_hijackDesk && s_rare == RA_NONE;
-    const bool close = unit(shot * 3 + 1) < 0.34f && !(meatball && slim());   // he is all head: up close he fills an upright screen
+    const bool close = unit(shot * 3 + 1) < 0.34f && !slim();   // up close on an upright screen, his words land on his mouth
     const int hx = rightC();
     const int headTop = (int)(30 * K);
-    const float sc = close ? 2.7f : 2.0f;
+    // Cutting to a close-up snaps in, unless it was one already.
+    const bool snap = close && !(shot > seed && unit((shot - 1) * 3 + 1) < 0.34f);
+    const float sc = close ? 2.7f - (snap ? 0.6f * (1.0f - out3(prog(segT % LINE_MS, 0, 260))) : 0.0f) : 2.0f;
     const int baseY = headTop + (int)(72 * sc * K);
     s_hostX = rightL(); s_hostY = 20; s_hostW = W - rightL(); s_hostH = H - LOW_Y - 20;
     if (meatball) {
@@ -4020,6 +4070,25 @@ inline void shiftRow(uint8_t* row, int w, int sh) {
     memmove(row + sh, row, (size_t)(w - sh));
     memset(row, 0, (size_t)sh);   // what a slipped line leaves is the blanking: black
 }
+// The colour slipping off its edges, along one row: red trails RED pixels to
+// the right, blue leads one to the left, and at either end the last pixel is
+// used again. dim: a scanline, each channel at 13/16 (what SHOW_LUT_DIM holds:
+// one step down from 3 up). Four pixels to a word, so a row has to be a whole
+// number of words: the caller looks first.
+template <int RED> void slipRow(uint8_t* row, int w, bool dim) {
+    typedef uint32_t __attribute__((__may_alias__)) Four;
+    Four* const p = (Four*)row;
+    constexpr int a = 8 * RED, b = 32 - a;
+    const int n = w >> 2;
+    const uint32_t end = row[w - 1] * 0x01010101u;
+    uint32_t was = row[0] * 0x01010101u, me = p[0];
+    for (int i = 0; i < n; i++) {
+        const uint32_t next = i + 1 < n ? p[i + 1] : end;
+        uint32_t v = ((me << a | was >> b) & 0xE0E0E0E0u) | (me & 0x1C1C1C1Cu) | ((me >> 8 | next << 24) & 0x03030303u);
+        if (dim) { const uint32_t two = v >> 1 & v; v -= ((v >> 2 | two) & 0x24242424u) | (two & 0x01010101u); }
+        p[i] = v; was = me; me = next;
+    }
+}
 int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
     (void)segT;
     int dy = 0;
@@ -4082,13 +4151,17 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             for (uint8_t i = 0; i < s_cleanN && nz < 40; i++) { int y0 = s_clean[i][1] + dy; if (y0 >= h) y0 -= h; cz[nz][0] = s_clean[i][0]; cz[nz][1] = (int16_t)y0; cz[nz][2] = s_clean[i][2]; cz[nz][3] = (int16_t)(y0 + s_clean[i][3] - s_clean[i][1]); nz++; }
         }
         if (s_filmZOn && nz < 40) { int y0 = s_filmZ[1] + dy; if (y0 >= h) y0 -= h; cz[nz][0] = s_filmZ[0]; cz[nz][1] = (int16_t)y0; cz[nz][2] = s_filmZ[2]; cz[nz][3] = (int16_t)(y0 + s_filmZ[3] - s_filmZ[1]); nz++; }
+        // sinf(y * 0.09f + now * 0.0021f), turned on by one row's step at a time.
+        float wS = sinf(now * 0.0021f), wC = cosf(now * 0.0021f);
+        const float stS = sinf(0.09f), stC = cosf(0.09f);
         for (int y = 0; y < h; y++) {
             uint8_t* row = fb + (size_t)y * w;
             int sh = 0; bool lift = false;
+            const float wave = wS; wS = wave * stC + wC * stS; wC = wC * stC - wave * stS;
             bool zoned = false; for (int z = 0; z < nz && !zoned; z++) zoned = y >= cz[z][1] && y < cz[z][3];
             if (s_look >= 3) {
                 // The picture flags a pixel now and then, in slow bands.
-                if (sinf(y * 0.09f + now * 0.0021f) > 0.95f) sh += 1;
+                if (wave > 0.95f) sh += 1;
                 // The head switch: the last few lines ride right and shake.
                 if (y >= h - 5) sh += 3 + (int)(hash32(now / 60 + y) % 4);
                 if (y >= bandY && y < bandY + 5) { sh += 2 + (int)(hash32(now / 40 + y) % 3); lift = (y == bandY + 2); }
@@ -4099,8 +4172,14 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             if (breakTear && (y / 9) % 3 == 0) sh += 6 + (int)(hash32(now / 30 + y / 9) % 20);
             if (sh) shiftRow(row, w, sh);
             if (s_greyX1 > s_greyX0 && (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1))) { for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
-            if (zoned && s_look < 2) memcpy(s_rowTmp, row, (size_t)w);
-            if (s_look >= 2) {
+            const bool four = s_look >= 2 && cr >= 1 && cr <= 3 && !(w & 3) && !((uintptr_t)row & 3);
+            const uint8_t* dim = !lift && (y & 1) ? s_dim : nullptr;   // the scanlines
+            if (zoned && (s_look < 2 || four)) memcpy(s_rowTmp, row, (size_t)w);
+            if (four) {
+                const bool both = g.kind != Gl::DROP;
+                if (cr == 1) slipRow<1>(row, w, both && dim); else if (cr == 2) slipRow<2>(row, w, both && dim); else slipRow<3>(row, w, both && dim);
+                if (both) dim = nullptr;
+            } else if (s_look >= 2) {
                 // The colour slips off its edges: red trails right, blue leads left.
                 memcpy(s_rowTmp, row, (size_t)w);
                 for (int x = 0; x < w; x++) {
@@ -4110,7 +4189,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             }
             if (g.kind == Gl::DROP) for (int x = 0; x < w; x++) row[x] = s_grey[row[x]];
             if (lift) for (int x = 0; x < w; x++) row[x] = s_lift[row[x]];
-            else if (y & 1) for (int x = 0; x < w; x++) row[x] = s_dim[row[x]];   // the scanlines
+            else if (dim) for (int x = 0; x < w; x++) row[x] = dim[row[x]];
             if (zoned) for (int z = 0; z < nz; z++) if (y >= cz[z][1] && y < cz[z][3]) {
                 int x0 = cz[z][0] < 0 ? 0 : cz[z][0], x1 = cz[z][2] > w ? w : cz[z][2];
                 if (x1 > x0) memcpy(row + x0, s_rowTmp + x0, (size_t)(x1 - x0));
@@ -4174,6 +4253,7 @@ void uiSignalRelease() {
 uint32_t s_lastTickAt = 0;   // millis() of the show's last frame
 bool     s_resumeSkip = false;   // back from a story's card: on to the next segment
 void uiSignalInit(TFT_eSPI& t) {
+    Shelf::ready();
     riffRelease();
     W = t.width(); H = t.height(); sizeUp();
     s_demoT0 = 0;   // set by the first frame

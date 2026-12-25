@@ -125,14 +125,11 @@ static void capGlyph(TFT_eSPI& t, int x, int y, int p, uint16_t col) {
             if (S_[r] & (4 >> c)) t.fillRect(x + c * p, y + r * p, p, p, col);
 }
 
-enum class Mood : uint8_t { IDLE, WAVE, SHOCKED, BOUNCE, SLEEPY, WALK, DANCE, WINK,
+enum class Mood : uint8_t { IDLE, WAVE, SHOCKED, BOUNCE, SLEEPY, WALK, DANCE,
                             STRETCH,   // waking out of a nap -- see the nap-exit branch
-                            GUM,       // blowing a bubble, rare idle flourish
-                            JUGGLE,    // showing off recent catches, needs activity heat
                             HIGHFIVE,  // one arm across -- see s_reachDir and s_reachLevel
                             PUMP,      // a fist pumping, for rock-paper-scissors
                             ACT,       // an emote's pose -- see s_actPose
-                            LEAN,      // leaning toward an edge, listening -- see s_leanStart
                             TRIP };    // a stumble over nothing, then a look around
 
 // Which way a HIGHFIVE reaches: +1 right, -1 left. Set by whoever draws the
@@ -923,15 +920,6 @@ static uint8_t s_shadeDrop = 0;
 // When the current double-take started, or 0. See the DT_ constants
 // and the offset computed in tick().
 static uint32_t s_dtStart = 0;
-// Gum bubble: when the current one started inflating. GROW then POP;
-// the mood outlasts both slightly so he gets a beat afterward.
-static const uint32_t GUM_GROW_MS_BASE = 1200;
-static uint32_t       GUM_GROW_MS = 1200;
-static const uint32_t GUM_HOLD_MS_BASE = 600;
-static uint32_t       GUM_HOLD_MS = 600;    // full size, wobbling, before it goes
-static const uint32_t GUM_POP_MS_BASE = 400;
-static uint32_t       GUM_POP_MS = 400;
-static uint32_t s_gumStart = 0;
 // Waking stretch: anchored to its own start rather than to now %
 // STRETCH_MS, so the yawn peaks in the middle of the pose instead of
 // wherever the clock happened to be when he woke up.
@@ -964,7 +952,7 @@ static uint8_t s_walkBeat = 0;
 // which sweep he is on and cannot be asked for directly.
 static const uint32_t SHOW_STEP_MS_BASE = 2200;
 static uint32_t       SHOW_STEP_MS = 2200;
-static const uint8_t  SHOW_N       = 22;
+static const uint8_t  SHOW_N       = 30;
 static bool     s_showOff   = false;
 static uint32_t s_showStart = 0;
 static uint8_t  s_showIdx   = 0xFF;
@@ -1014,6 +1002,7 @@ enum class Throw : uint8_t { NONE, AIR, SIT, WALK };
 static Throw    s_thPhase = Throw::NONE;
 static float    s_thX = 0, s_thY = 0, s_thVX = 0, s_thVY = 0;  // body cx, head top
 static uint32_t s_thLast = 0, s_thAt = 0, s_thPhaseAt = 0;
+static float    s_thTop = 0.0f;           // how far up the throw he is, 0..1
 static uint32_t s_thSqAt = 0;            // the last floor bounce, for the squash
 static float    s_thSqK = 0, s_thHard = 0;
 static uint8_t  s_thBounces = 0;
@@ -1033,10 +1022,8 @@ static uint32_t s_duckUntil    = 0;
 static uint32_t s_duckCooldown = 0;
 
 // ---- the idle-life pack ---------------------------------------------
-// Lean and peek: slides toward one edge to listen, holds, snaps back.
+// Leaning into a pat on the head.
 static uint32_t s_leanStart = 0;
-static int8_t   s_leanDir   = 1;
-static const uint32_t LEAN_MS = 2600;
 // Shake it off: a quick shudder after a deauth, an evil twin or a hacker
 // tool, once the double-take has finished with him.
 static uint32_t s_shakeStart = 0;
@@ -1143,8 +1130,20 @@ static uint8_t s_nextTone = 0, s_bubbleTone = 0;
 static Squachy::IdleProvider s_idleProvider = nullptr;
 static const char* s_noticeLine = nullptr;
 
+static bool s_gagLine = false;     // the line being said belongs to the gag that is running
+static bool gagging();
+static void stopGag();
+// Nearer or further for a moment, outside the gags: see zoomK().
+enum class Zoom : uint8_t { NONE, CATCH, PAT, BIG, HELLO };
+static Zoom     s_zoom = Zoom::NONE;
+static uint32_t s_zoomAt = 0;
+static void zoomTo(Zoom z, uint32_t now);
+static void zoomCatch(bool big, uint32_t now);
+static bool s_lineLow = false;     // up close: the words go under his chin, not on his hair
 static void say(const char* line, uint32_t ms) {
     if (!line || !*line || (s_idleRoll && Settings::banter() == 0)) return;
+    if (!s_gagLine) stopGag();     // anything else he has to say comes first
+    s_lineLow   = s_zoom != Zoom::NONE && s_zoom != Zoom::HELLO;     // coming up close: under his chin
     bubbleText  = line;
     bubbleStart = millis();
     ms = tempo(ms);
@@ -1207,25 +1206,6 @@ static const char* const STRETCH_LINES[] = {
     "Something popped. It'll be fine. It was load-bearing.",
     "I'm three hundred pounds of rest and regret.",
     "Who changed the date while I was out?",
-};
-static const char* const GUM_LINES[] = {
-    "Watch this.",
-    "Bubblegum. Standard issue.",
-    "Been saving this one.",
-    "Perfectly good stakeout snack.",
-    "Found this gum. Don't ask where.",
-    "Doctor said no gum. Doctor's not here. Doctor's a podcast.",
-    "It's structural gum now.",
-};
-static const char* const LEAN_LINES[] = {
-    "Did you hear that?",
-    "Hold on. Something's out there.",
-    "Shh. Listening.",
-    "That was a noise. That was definitely a noise.",
-    "Is that a drone or a really committed bee?",
-    "Do NOT look now. Okay, look. No. Too obvious.",
-    "I heard a relay click. Or my knee.",
-    "Somewhere, a garage door knows something.",
 };
 static const char* const TRIP_LINES[] = {
     "Who put that there?",
@@ -1316,16 +1296,6 @@ static const char* const DUCK_LINES[] = {
     "Who keeps launching those things?",
     "Missed me, chrome-wing.",
 };
-static const char* const JUGGLE_LINES[] = {
-    "Look what I caught.",
-    "Three at once. Casual.",
-    "Busy out there, huh?",
-    "Juggling the evidence.",
-    "I went to clown college. For the parking.",
-    "Don't clap. If you clap I look.",
-    "Exhibits A, B and oh no.",
-};
-
 static const char* const NICKNAMES[] = {
     "SQUACHY", "BIGSY", "FOOTS", "STOMPER", "SHADOW",
     "TRACKER", "CHONK", "WOODS", "YETI", "SASSY",
@@ -2079,6 +2049,8 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                     say(s_detBuf, 5500);
                 }
             }
+            // A milestone brings him right up to the glass.
+            zoomCatch(hit > 0, now);
             break;
         }
         case Event::LOG_OPENED: {
@@ -2130,6 +2102,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             }
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(1200);
+            zoomTo(Zoom::PAT, now);
             s_petFxStart = now;
             s_petFxUntil = now + 1900;
             ensurePrefsLoaded();
@@ -2149,7 +2122,6 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                 // A head pat: he leans into it rather than hopping.
                 mood = Mood::IDLE;
                 s_leanStart = now;
-                s_leanDir   = 0;
                 say(pick(TICKLE_HEAD_LINES), MIN_BUBBLE_MS);
             } else if (s_tapZone == 2 && random(0, 2) == 0) {
                 // The belly: a giggle, which is a faster, smaller bounce.
@@ -2179,6 +2151,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             s_lastTouchAt = now; s_ignoredSaid = false;
             mood = Mood::BOUNCE;
             moodUntil = now + tempo(900);
+            zoomTo(Zoom::PAT, now);
             s_petFxStart = now;
             s_petFxUntil = now + 1400;
             static uint32_t lastLineAt = 0;
@@ -2328,9 +2301,6 @@ void setTempo(uint8_t pct) {
     WALK_CYCLE_MS    = tempo(WALK_CYCLE_MS_BASE);
     WALK_DURATION_MS = WALK_CYCLE_MS * WALK_CYCLES;
     WATCH_EVERY_MS   = tempo(WATCH_EVERY_MS_BASE);
-    GUM_GROW_MS      = tempo(GUM_GROW_MS_BASE);
-    GUM_HOLD_MS      = tempo(GUM_HOLD_MS_BASE);
-    GUM_POP_MS       = tempo(GUM_POP_MS_BASE);
     STRETCH_MS       = tempo(STRETCH_MS_BASE);
     SHOW_STEP_MS     = tempo(SHOW_STEP_MS_BASE);
     DROP_MS          = tempo(DROP_MS_BASE);
@@ -2338,6 +2308,7 @@ void setTempo(uint8_t pct) {
 }
 
 void startShowOff() {
+    stopGag();
     s_showOff   = true;
     s_showStart = millis();
     s_showIdx   = 0xFF;          // no step armed yet, so the first one arms
@@ -2355,6 +2326,7 @@ void wanderNow(int8_t dir) {
 
 void stopShowOff() {
     if (!s_showOff) return;
+    stopGag();
     s_showOff   = false;
     s_showWB    = -1;
     s_grabbed   = false;
@@ -2517,10 +2489,12 @@ static const int CORNER_W    = 30;   // icon box plus a pixel of air
 static const int CORNER_H    = 20;   // ICON_BOX_H over in theme.cpp
 
 static int s_riseTo = -1;
+static int s_lowTop = -1, s_botLimit = 10000;     // where a low bubble starts, and the last row it may use
 static int s_sinkTo = -1;
 void setBubbleRiseTo(int y) { s_riseTo = y; }
 void setBubbleSinkTo(int y) { s_sinkTo = y; }
 static int risenBubbleTop(int topY, int bx, int bw, int screenW, int bh) {
+    if (s_lowTop >= 0) return s_lowTop < s_botLimit - bh ? s_lowTop : s_botLimit - bh;
     if (s_sinkTo >= 0) {
         const int y = s_sinkTo - bh;
         return y < 1 ? 1 : y;
@@ -3767,18 +3741,6 @@ static const char* const HUNT_STALLED_LINES[] = {
     "Maybe try a lap around the block?",
 };
 
-// Flavor pool for the rare idle Mood::WINK flourish -- a brief
-// fourth-wall break, see its branch in the idle-mood roll below.
-static const char* const WINK_LINES[] = {
-    "Oh -- didn't see you there.",
-    "Yeah, I know you're watching.",
-    "*wink* Just between us.",
-    "Still here. Still watching.",
-    "You and me. And whoever's in the van.",
-    "That wasn't a wink. I've got a dead pixel in there.",
-    "We never spoke. You're holding me, but we never spoke.",
-};
-
 #if SQUACH_MESH
 // ---- SquachMesh: the conversation two Squachys have -------------------
 //
@@ -3801,7 +3763,7 @@ void setSizeBoost(float k) { s_sizeBoost = k > 0.0f ? k : 1.0f; }
 static float s_companyShare = 0.5f;
 void setCompanyShare(float share) { s_companyShare = share > 0.0f ? share : 0.5f; }
 bool visiting() { return s_visiting; }
-bool dancing() { return mood == Mood::DANCE; }
+bool dancing() { return mood == Mood::DANCE || gagging(); }
 void setListening(bool v) { s_listening = v; }
 
 static const char* const MEET_HOST_LINES[] = {
@@ -4781,6 +4743,7 @@ static void yzMagic(Mood m, uint16_t& c, uint16_t& hi) {
 // Called twice: yzBack() draws whatever is on the far half of its orbit and
 // yzFront() whatever is on the near half, which is what puts him in the middle.
 static void yzOrbit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float scale, bool front) {
+    const OutlineTrace::Hold hold;
     auto S = [scale](int v) { return (int)(v * scale); };
     uint16_t mc, mh;
     yzMagic(m, mc, mh);
@@ -6570,233 +6533,7 @@ static const int OVERFLOW_PCT = 10;
 // Nothing is stored: every length is a function of the clock, so a banded
 // board draws both halves of him alike.
 
-static const uint16_t AURA_COL[5] = {
-    yz565(0, 73, 255), yz565(36, 146, 255), yz565(182, 255, 255), yz565(255, 255, 170), yz565(255, 219, 0)
-};
-// Asleep: the same fire with the gold gone out of it.
-static const uint16_t AURA_LOW[5] = {
-    yz565(0, 36, 170), yz565(0, 73, 255), yz565(0, 73, 255), yz565(36, 146, 255), yz565(36, 146, 255)
-};
-
-// 0..1: how far into a surge the aura is. One every 6.4 s, 0.7 s long, up
-// fast and down slow.
-static float auraSurge(uint32_t now) {
-    const uint32_t ph = now % 6400u;
-    if (ph >= 700u) return 0.0f;
-    return ph < 150u ? (float)ph / 150.0f : 1.0f - (float)(ph - 150u) / 550.0f;
-}
-
-// The inner edge, left foot to the peak; the right side is its mirror. x and
-// y in units from his centre and head top, sat a unit inside his outline so
-// no background shows between him and the fire. Then which way the fire
-// stands off that point, in tenths, and how far, in units: out sideways and
-// short at his feet, more and more upward and longer toward the top.
-//
-// `in` is how far inside his outline the point sits. Down his sides the
-// path runs along his TORSO, behind his arms, not round them: his arms swing,
-// and a path drawn round where they hang let the background show under his
-// hands every time they swung up. The fire's bands are measured from his
-// outline, not from the path, so the blue is as wide beside an arm as it is
-// beside his head.
-struct AuraPt { int8_t x, y, dx, dy, len, in; };
-static const AuraPt AURA_PATH[12] = {
-    {-11, 55, -10, -2, 8,  0},
-    {-11, 50, -10, -3, 10, 0},
-    {-10, 44, -10, -3, 10, 4},
-    {-10, 37, -10, -5, 8,  8},
-    {-10, 30, -9, -7, 8,   8},
-    {-11, 24, -9, -7, 8,   7},
-    {-16, 16, -8, -8, 9,   0},
-    {-15, 8,  -7, -9, 10,  0},
-    {-13, 2,  -6, -10, 11, 0},
-    {-8,  0,  -4, -11, 13, 0},
-    {-3,  0,  -2, -11, 15, 0},
-    {0,   0,   0, -11, 18, 0},          // the peak
-};
-static const uint8_t AURA_N = 23;      // 11 + the peak + 11
-
-// The colour of his outline while the aura is on: the blue of the fire's
-// inner edge, flashing to ice on a surge.
-static uint16_t auraKey(uint32_t now, Mood m) {
-    if (m == Mood::SLEEPY)  return AURA_LOW[1];
-    if (m == Mood::SHOCKED) return ((now / 110u) & 1u) ? AURA_COL[2] : AURA_COL[1];
-    return auraSurge(now) > 0.5f ? AURA_COL[2] : AURA_COL[1];
-}
-
-static void auraBack(TFT_eSPI& t, int cx2, int hy, int ground, uint32_t now, Mood m, float scale) {
-    auto S = [scale](int v) { return (int)(v * scale); };
-    const bool asleep = (m == Mood::SLEEPY), alarm = (m == Mood::SHOCKED);
-    // Startled is one long surge; asleep there are none.
-    const float surge = alarm ? 1.0f : (asleep ? 0.0f : auraSurge(now));
-    const float tall  = asleep ? 0.45f : 1.0f;
-    const uint32_t per = alarm ? 450u : (asleep ? 1800u : 900u);
-    const uint32_t slot = now / (alarm ? 60u : 90u);
-    const uint16_t* col = asleep ? AURA_LOW : AURA_COL;
-    const float wt = (float)(now % per) / (float)per * 6.2831853f;
-
-    // Two costumes give him a head far wider than his own -- the parka's hood
-    // and the void eye's sphere -- and round his own head the fire was simply
-    // hidden behind them. For those the top six points of the path go round a
-    // circle the size of the costume instead.
-    int hoodR = 0, hoodY = 0;
-    {
-        const OutfitId fit = currentOutfit();
-        if (fit == OutfitId::PARKA)        { hoodR = 22; hoodY = 8; }
-        else if (fit == OutfitId::VOIDEYE) { hoodR = 20; hoodY = 14; }
-    }
-    // cos and sin of the six angles round that circle, in hundredths, from
-    // level with its middle up to straight over it.
-    static const int8_t HC[6] = { 99, 97, 81, 53, 24, 0 };
-    static const int8_t HS[6] = { -14, 24, 59, 85, 97, 100 };
-    auto pathPt = [&](uint8_t j) {
-        AuraPt p = AURA_PATH[j];
-        if (hoodR > 0 && j >= 6) {
-            p.x  = (int8_t)(-(hoodR * HC[j - 6]) / 100);
-            p.y  = (int8_t)(hoodY - (hoodR * HS[j - 6]) / 100);
-            p.dx = (int8_t)(-HC[j - 6] / 10);
-            p.dy = (int8_t)(-HS[j - 6] / 10 - 2);
-            p.in = 0;
-        }
-        return p;
-    };
-
-    // The body of the aura: four bands, blue against him out to pale yellow.
-    // It breathes rather than flickers -- one slow swell running up from his
-    // feet -- because the flicker is the gold's job, below. A whole sheet
-    // that jumps about reads as a cut-out being shaken, not as fire.
-    static const uint8_t CUT[5] = { 0, 34, 60, 82, 100 };
-    int   ex[AURA_N], ey[AURA_N];          // the outer edge of the body, for the licks
-    float wv[AURA_N];                     // how far up its lick each point is, 0..1
-    int px[5], py[5], qx[5], qy[5];
-    for (uint8_t i = 0; i < AURA_N; i++) {
-        const uint8_t j = i <= 11 ? i : (uint8_t)(22 - i);      // which table row
-        const int sg = i <= 11 ? 1 : -1;                         // mirrored on the right
-        const AuraPt p = pathPt(j);
-        const float sw = sinf((float)j * 0.9f - wt + (sg < 0 ? 1.6f : 0.0f));
-        // The lick wave: a sawtooth that climbs him. Each lick creeps out as
-        // it rises and then snaps back, which is what a flame's edge does and
-        // a ripple's does not. The two sides are half a wave apart.
-        float ph = (float)j * 0.36f - (float)(now % per) / (float)per + (sg < 0 ? 0.5f : 0.0f);
-        ph -= floorf(ph);
-        wv[i] = ph * ph;
-        // The body swells under each lick, so the gold is the tip of a
-        // bulge in the fire and not a spike stuck on a smooth shell.
-        float len = (float)p.len * tall * (0.52f + 0.08f * sw + 0.22f * wv[i] + 0.30f * surge);
-        // By his legs it never thins enough to let the background in.
-        if (j <= 2 && len < (float)p.len * tall * 0.86f) len = (float)p.len * tall * 0.86f;
-        const int bx = cx2 + sg * S(p.x);
-        int by = hy + S(p.y);
-        if (by > ground - 1) by = ground - 1;                    // a crouch: stay on the floor
-        const float ux = (float)(sg * p.dx) / 10.0f * scale, uy = (float)p.dy / 10.0f * scale;
-        qx[0] = bx; qy[0] = by;
-        for (uint8_t k = 1; k < 5; k++) {
-            const float d = (float)p.in + len * (float)CUT[k] / 100.0f;
-            qx[k] = bx + (int)(ux * d);
-            qy[k] = by + (int)(uy * d);
-        }
-        if (i > 0) {
-            for (uint8_t k = 0; k < 4; k++) {
-                t.fillTriangle(px[k], py[k], px[k + 1], py[k + 1], qx[k + 1], qy[k + 1], col[k]);
-                t.fillTriangle(px[k], py[k], qx[k + 1], qy[k + 1], qx[k], qy[k], col[k]);
-            }
-        }
-        for (uint8_t k = 0; k < 5; k++) { px[k] = qx[k]; py[k] = qy[k]; }
-        ex[i] = qx[4]; ey[i] = qy[4];
-    }
-    // The licks: one gold tooth on every stretch of the edge, its point thrown
-    // up and out from the higher end of the stretch, so they all lean the way
-    // fire leans. Together they are one unbroken gold edge.
-    for (uint8_t i = 0; i + 1 < AURA_N; i++) {
-        const uint8_t u  = i <= 10 ? (uint8_t)(i + 1) : i;              // the higher end
-        const uint8_t ju = u <= 11 ? u : (uint8_t)(22 - u);
-        const int sg = i <= 10 ? 1 : -1;
-        const AuraPt p = pathPt(ju);
-        const uint32_t h = yzHash(slot * 17u + i * 29u);
-        // At his feet they are short: thrown sideways along the floor they
-        // were needles.
-        const float L = (float)p.len * (ju <= 1 ? 0.40f : 0.80f) * tall
-                      * (0.22f + 0.78f * wv[u] + (float)(h & 63u) / 320.0f + 0.50f * surge) * scale;
-        // Out as much as up. Thrown nearly straight up they were needles
-        // down his sides, where the edge itself runs straight up.
-        const int ax = ex[u] + (int)((float)(sg * p.dx) / 10.0f * L * 0.95f);
-        const int ay = ey[u] + (int)((float)p.dy / 10.0f * L * 0.95f) - (int)(L * 0.50f);
-        t.fillTriangle(ex[i], ey[i], ex[i + 1], ey[i + 1], ax, ay, col[4]);
-        // A pale heart to each lick, so the gold is its rim.
-        const int mx = (ex[i] + ex[i + 1]) / 2, my = (ey[i] + ey[i + 1]) / 2;
-        t.fillTriangle((ex[i] + mx) / 2, (ey[i] + my) / 2, (ex[i + 1] + mx) / 2, (ey[i + 1] + my) / 2,
-                       mx + (ax - mx) * 48 / 100, my + (ay - my) * 48 / 100, col[3]);
-    }
-    // Wisps: bright threads climbing through the blue, three a side, so the
-    // inside of the aura is moving too and not only its edge.
-    if (!asleep) {
-        for (uint8_t k = 0; k < 6; k++) {
-            const int sg = (k & 1) ? -1 : 1;
-            const uint32_t wp = (now + (uint32_t)k * 517u) % 1500u;
-            const float f = 1.0f + (float)wp / 1500.0f * 4.9f;          // which stretch of the path: his legs and sides
-            const uint8_t j0 = (uint8_t)f;
-            const float fr = f - (float)j0;
-            const AuraPt& a = AURA_PATH[j0];
-            const AuraPt& b = AURA_PATH[j0 + 1];
-            // A third of the way out across the body of the aura.
-            const float x0 = (float)a.x + (float)a.dx / 10.0f * ((float)a.in + (float)a.len * 0.26f);
-            const float y0 = (float)a.y + (float)a.dy / 10.0f * ((float)a.in + (float)a.len * 0.26f);
-            const float x1 = (float)b.x + (float)b.dx / 10.0f * ((float)b.in + (float)b.len * 0.26f);
-            const float y1 = (float)b.y + (float)b.dy / 10.0f * ((float)b.in + (float)b.len * 0.26f);
-            const float wx = x0 + (x1 - x0) * fr, wy = y0 + (y1 - y0) * fr;
-            const int sx = cx2 + sg * (int)(wx * scale), sy = hy + (int)(wy * scale);
-            const int tx = cx2 + sg * (int)((wx + (x1 - x0) * 0.7f) * scale), ty = hy + (int)((wy + (y1 - y0) * 0.7f) * scale);
-            // Two plain lines side by side. wideLine's round ends made each
-            // wisp a little cross.
-            t.drawLine(sx, sy, tx, ty, col[2]);
-            t.drawLine(sx + sg, sy, tx + sg, ty, col[2]);
-        }
-    }
-    if (alarm) {
-        // Startled: two rings of light chasing each other outward along the
-        // floor, the way YZZERD's circle bursts.
-        for (uint8_t k = 0; k < 2; k++) {
-            const uint32_t ph = (now + (uint32_t)k * 260u) % 520u;
-            const int rx = S(18) + (int)(ph * (uint32_t)S(20) / 520u);
-            t.drawEllipse(cx2, ground - S(1), rx, (rx * 5) / 27, ph < 300u ? AURA_COL[3] : AURA_COL[4]);
-        }
-    }
-    if (asleep) return;
-    // Embers: gold sparks let go by the edge, drifting up and out and dying.
-    for (uint8_t i = 0; i < 9; i++) {
-        const uint32_t tt = (alarm ? now * 2u : now) + (uint32_t)i * 148u;
-        const uint32_t ph = tt % 1330u;
-        const uint32_t h = yzHash(tt / 1330u * 19u + i);
-        const int side = (h & 1u) ? 1 : -1;
-        const int x0 = cx2 + side * S(8 + (int)((h >> 1) % 18u));
-        const int y0 = hy + S((int)((h >> 8) % 40u)) - S(12);
-        const int ex = x0 + side * (int)(ph * (uint32_t)S(5) / 1330u);
-        const int ey = y0 - (int)(ph * (uint32_t)S(16) / 1330u);
-        if (ph < 600u)       t.fillRect(ex - 1, ey - 1, 3, 3, AURA_COL[4]);
-        else if (ph < 1050u) t.fillRect(ex, ey, 2, 2, AURA_COL[4]);
-        else                 t.drawPixel(ex, ey, AURA_COL[3]);
-    }
-}
-
-// In front of him: a thread of lightning, now and then. Three short lines
-// from a place hashed off the clock, for a tenth of a second; twice as often
-// while he is startled, never while he sleeps.
-static void auraFront(TFT_eSPI& t, int cx2, int hy, int ground, uint32_t now, Mood m, float scale) {
-    auto S = [scale](int v) { return (int)(v * scale); };
-    (void)ground;
-    if (m == Mood::SLEEPY) return;
-    const uint32_t per = (m == Mood::SHOCKED) ? 450u : 1900u;
-    if ((now % per) >= 110u) return;
-    const uint32_t h = yzHash(now / per * 23u + 5u);
-    const int side = (h & 1u) ? 1 : -1;
-    int x = cx2 + side * S(6 + (int)((h >> 1) % 12u)), y = hy + S(6 + (int)((h >> 6) % 34u));
-    for (uint8_t i = 0; i < 3; i++) {
-        const uint32_t g = yzHash(h + i * 7u);
-        const int nx = x + side * (i == 1 ? -S(2) : S(3 + (int)(g % 3u))), ny = y + S(3 + (int)((g >> 4) % 4u));
-        t.drawLine(x, y, nx, ny, TFT_WHITE);
-        t.drawLine(x + 1, y, nx + 1, ny, AURA_COL[2]);
-        x = nx; y = ny;
-    }
-}
+#include "squachy_aura.h"
 
 // Draws Squachy at an already-animated anchor (hy = head-top Y for this
 // exact frame). Bob is computed once in tick() so it can also drive the
@@ -6980,8 +6717,128 @@ static void nameSticker(TFT_eSPI& t, int cx2, int hy, float scale, uint16_t keyC
     }
 }
 
+#include "squachy_gags.h"
+// From his face's top line to the tip of his hair, and from there to his chin.
+static const float HAIR_UP = 9.0f, HAIR_TO_CHIN = 36.0f;
+static bool gagging() { return Gag::s_gag != Gag::COUNT; }
+static void stopGag() { Gag::s_gag = Gag::COUNT; }
+// The 3D one is a set of pictures, and none of these are in it.
+static bool canGag() {
+#if SQW_STAR
+    return !Settings::starLook();
+#else
+    return true;
+#endif
+}
+static bool startGag(uint8_t g, uint32_t now) {
+    // No going for a wander on a chain, or into whoever is standing next to him.
+    const bool roams = g == Gag::LEAN || g == Gag::PEEK || g == Gag::MOONWALK || g == Gag::SECRET || g == Gag::FAR;
+    if (!canGag() || (roams && (chained() || s_company))) return false;
+    Gag::s_gag = g; Gag::s_from = now; Gag::s_last = 0;
+    Gag::s_which = (uint8_t)random(0, sizeof(Gag::SECRETS) / sizeof(Gag::SECRETS[0]));
+    mood = Mood::IDLE;
+    nextIdleAt = now + Gag::LEN[g] + tempo(9000) + random(0, 13000);
+    return true;
+}
+static void runGag(uint32_t now) {
+    if (!gagging()) return;
+    const uint32_t e = now - Gag::s_from;
+    if (mood != Mood::IDLE || e >= Gag::LEN[Gag::s_gag] || s_grabbed || s_dangle || thrown() || s_onboardActive || s_hush || s_visiting) { stopGag(); return; }
+    Gag::s_now = now;
+    if (Settings::banter()) for (const Gag::Say& l : Gag::SAYS)
+        if (l.gag == Gag::s_gag && e >= l.at && Gag::s_last < l.at) {
+            s_gagLine = true;
+            say(l.line ? l.line : Gag::SECRETS[Gag::s_which], l.gag == Gag::BUFFER && l.at < 200 ? 5900 : 2000);   // that one stays up while he loads
+            s_gagLine = false;
+            s_lineLow = l.low;
+        }
+    Gag::s_last = e;
+    Gag::pose(Gag::s_gag, (float)e, Gag::s_rig);
+    // Not over whoever is standing next to him.
+    if ((s_company || chained()) && Gag::s_rig.size > 1.0f) { Gag::s_rig.size = 1.0f; Gag::s_rig.dy = 0; }
+}
+// How far his head moves for a gag. Up close (and floating) his hair keeps
+// clear of the counters along the top, and his chin leaves room for his words:
+// where a screen has not got the height for both, he comes in a bit less.
+struct Move { float size, dy; };
+static int moveShift(int hy, float was, float& scale, const Move& r) {
+    const int top = (s_riseTo >= 0 ? s_riseTo : s_topLimit) + 1;
+    if (r.size > 1.0f) {
+        const float room = (float)(s_botLimit - top - (Theme::speechTextH() * Theme::speechScale() + 8)) / HAIR_TO_CHIN;
+        const float most = room > was ? room : was;
+        if (scale > most) scale = most;
+    }
+    // On a tiny screen he hardly comes in at all, so he does not come down either.
+    const float got = r.size > 1.0f ? (scale / was - 1.0f) / (r.size - 1.0f) : 1.0f;
+    int shift = (int)(58.0f * (was - scale) + r.dy * scale * got);
+    if (r.size > 1.0f || r.dy < 0) {
+        const int want = top + (int)(HAIR_UP * scale), at = hy + shift;
+        // Never lower than he already was, for a float; and eased in with his size, so nothing jumps.
+        if (at < want && r.size > 1.0f) { const float k = (r.size - 1.0f) * 5.0f; shift += (int)((want - at) * (k > 1.0f ? 1.0f : k)); }
+        else if (at < want && r.size == 1.0f) shift = want < hy ? want - hy : 0;
+    }
+    return shift;
+}
+static int gagShift(int hy, float was, float& scale) { return moveShift(hy, was, scale, Move{ Gag::s_rig.size, Gag::s_rig.dy }); }
+
+static void zoomTo(Zoom z, uint32_t now) {
+    // Not into whoever is next to him, and not under C1iPPY's balloon: he has
+    // something to say about every catch.
+    if (!canGag() || s_company || chained() || (petOutNow() && s_petSel == (uint8_t)PetId::CLIPPY)) return;
+    // A pat on top of a pat holds him there; it does not start him over.
+    s_zoomAt = (z == Zoom::PAT && s_zoom == z && now - s_zoomAt >= 250u) ? now - 250u : now;
+    s_zoom = z;
+}
+static void zoomCatch(bool big, uint32_t now) {
+    s_zoom = Zoom::NONE;
+    zoomTo(big ? Zoom::BIG : Zoom::CATCH, now);
+    if (s_zoom != Zoom::NONE) s_lineLow = true;                  // and what he says about it goes under his chin
+}
+// How much nearer (or, below nought, further off) he is at this moment.
+static float zoomK(uint32_t now) {
+    if (s_zoom == Zoom::NONE) return 0.0f;
+    const float t = (float)(now - s_zoomAt), d = (float)DT_TOTAL_MS;
+    float k = 0.0f, end = 0.0f;
+    switch (s_zoom) {
+        // Once the double-take is over he comes in for a proper look.
+        case Zoom::CATCH: k = 0.30f * Gag::ease(t, d, d + 260) * (1 - Gag::ease(t, d + 1500, d + 2100)); end = d + 2100; break;
+        case Zoom::PAT:   k = 0.16f * Gag::ease(t, 0, 250) * (1 - Gag::ease(t, 1300, 1800)); end = 1800; break;
+        case Zoom::BIG:   k = 0.55f * Gag::ease(t, d, d + 420) * (1 - Gag::ease(t, d + 3400, d + 4200)); end = d + 4200; break;
+        case Zoom::HELLO: k = -0.52f * (1 - Gag::ease(t, 0, 1100)); end = 1100; break;
+        default: break;
+    }
+    if (t >= end || s_company || chained() || s_grabbed || s_dangle || thrown() || s_onboardActive || s_hush || s_visiting || !canGag()) { s_zoom = Zoom::NONE; return 0.0f; }
+    return k;
+}
+static Move zoomMove(float k) { return Move{ 1.0f + k, (k > 0.0f ? 42.0f : 58.0f) * k }; }
 static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mood m, float scale,
                      bool forceTalking = false, bool ownsBubble = true) {
+    const bool rg = ownsBubble && gagging();
+    const Gag::Rig& rig = Gag::s_rig;
+    if (rg) {
+        const float was = scale;
+        scale *= rig.size;
+        const int shift = gagShift(hy, was, scale);
+        cx += (int)(rig.dx * scale + rig.off * t.width());
+        hy += shift;
+        if (rig.hold) now = rig.hold;
+        m = rig.walk ? Mood::WALK : Mood::IDLE;
+        if (rig.walk) { s_walkBeat = 0; s_stepDir = rig.walk; }
+    } else if (ownsBubble) {
+        const float k = zoomK(now);
+        if (k != 0.0f) {
+            const float was = scale;
+            const Move mv = zoomMove(k);
+            scale *= mv.size;
+            hy += moveShift(hy, was, scale, mv);
+            if (s_zoom == Zoom::HELLO && m == Mood::IDLE) m = Mood::WALK;     // walking up
+        } else if (s_thPhase == Throw::AIR && s_thTop > 0.0f) {
+            // Thrown up is thrown at the glass: biggest at the top of the arc.
+            const float was = scale;
+            scale *= 1.0f + 0.45f * s_thTop;
+            hy += (int)(29.0f * (was - scale));
+        }
+    }
     auto S = [scale](int v) { return (int)(v * scale); };
     int cx2 = cx;
 
@@ -7008,6 +6865,10 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     memset(&ps, 0, sizeof ps);
     if (steps)       ps = Look::walking(now, scale, s_stepDir, plain);
     else if (stands) ps = Look::breathing(now, scale, plain && m == Mood::IDLE && !s_binoc && !pending(now, s_duckUntil));
+    if (rg) {
+        ps.dip += rig.dip * scale; ps.headX += rig.headX * scale; ps.hip += rig.hip * scale; ps.face += rig.face * scale;
+        ps.hairX += rig.hairX * scale; ps.hairY += rig.hairY * scale;
+    }
     crouch += (int)ps.dip;
     hy += crouch;
 
@@ -7316,7 +7177,8 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // Behind him like the wings, the hide, the tail and the rune circle. The
     // ground is where his soles are, which a crouch leaves put while hy sinks.
     SQ_LAP(X3);
-    if (aura) auraBack(t, cx2, hy, hy + S(55) - crouch, now, m, scale);
+    struct Traced { ~Traced() { OutlineTrace::stop(); } } traced;
+    if (aura) auraBack(t, cx2, hy + S(55) - crouch, now, m, scale);     // and his outline is kept from here ...
     SQ_LAP(X4);
     const int kb = (S(1) < 1) ? 1 : S(1);          // rim thickness, min 1px
 
@@ -7369,7 +7231,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         Look::Act ia = { Look::F_NONE, 0, 0 };
         const bool quiet = !(ownsBubble && bubbleText && pending(now, bubbleUntil)) && !forceTalking;
         if (m == Mood::BOUNCE || s_guestLaugh) { ia.face = Look::F_LAUGH; ia.k = 1.0f; }
-        else if (m == Mood::IDLE && ownsBubble && quiet && !s_binoc) ia = Look::idleAct(now);
+        else if (m == Mood::IDLE && ownsBubble && quiet && !s_binoc && !rg) ia = Look::idleAct(now);
         headMove += ia.dip * 1.8f;
         switch (ia.face) {
             case Look::F_SMIRK:   mouth = Look::M_SMIRK; browTilt = 0.5f; break;
@@ -7383,9 +7245,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         if (m == Mood::SHOCKED)      { mouth = Look::M_OH; browUp = -2.5f; shadeMove = -5.0f; headMove -= 1.0f; ps.hairY -= 2.0f * scale; }
         else if (m == Mood::SLEEPY)  { mouth = Look::M_YAWN; lid = 1.0f; }
         else if (m == Mood::STRETCH) { mouth = Look::M_YAWN; lid = 1.0f; }
-        else if (m == Mood::WINK)    mouth = Look::M_SMIRK;
         else if (act == VisitPose::SAD) { mouth = Look::M_FROWN; browTilt = -1.2f; browUp = -0.6f; shadeMove = 4.0f; }
         else if (act == VisitPose::GRR || act == VisitPose::STRAIN) { browTilt = 1.4f; browUp = 0.8f; }
+        if (rg) { if (rig.mouth >= 0) mouth = (uint8_t)rig.mouth; browTilt = rig.tilt; browUp = rig.up; lid = rig.lid; shadeMove = rig.shade; headMove = rig.head; }
     }
     const int tx = cx2 + (int)ps.hip;                                  // his middle
     const int hx = cx2 + (int)(ps.headX + ps.hip * 0.4f);              // his head
@@ -7411,7 +7273,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         const bool talks = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
         static const uint8_t LIPS[6] = { 1, 2, 3, 2, 0, 1 };
         if (steps) f = (uint8_t)(Star::WALK + (now / 95u) % 8u);
-        else if (m == Mood::SHOCKED || m == Mood::STRETCH || m == Mood::JUGGLE || act == VisitPose::CHEER || act == VisitPose::HANDS_UP ||
+        else if (m == Mood::SHOCKED || m == Mood::STRETCH || act == VisitPose::CHEER || act == VisitPose::HANDS_UP ||
                  act == VisitPose::HIGH_FIVE || act == VisitPose::HOWL || act == VisitPose::DANCE) f = Star::ARMS_UP;
         else if (talks) f = LIPS[(now / 110u) % 6u];
         else if (mouth == Look::M_LAUGH || m == Mood::BOUNCE || m == Mood::DANCE || act == VisitPose::LAUGH) f = 3;
@@ -7433,8 +7295,15 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // The Santa hat, where the drawn one wears it.
         if (outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::TINFOIL && December::active(now))
             December::hat(t, cx2 + (steps ? s_stepDir * S(3) : 0), hy + s_headDrop + S(1) - (outfitNow == OutfitId::PARKA ? S(5) : 0), now, scale);
+        OutlineTrace::stop();
         s_armL0x = cx2 - S(14); s_armL0y = hy + S(24); s_armL1x = cx2 - S(14); s_armL1y = hy + S(42);
         s_armR0x = cx2 + S(14); s_armR0y = hy + S(24); s_armR1x = cx2 + S(14); s_armR1y = hy + S(42);
+        // Where his head is, for whoever stands on it (the drawn one says so
+        // below, and this one never got there: Alley Cat sat on an old spot).
+        if (!s_cameo) { s_lastCrownY = hy + s_headDrop; s_paintedHeadX = cx2 + (steps ? s_stepDir * S(3) : 0); }
+        // And his ankle, for the ball and the jailer's chain.
+        s_footRx = cx2 + (steps ? -S(5) : S(2)); s_footRy = hy + S(50) - crouch;
+        if (!s_cameo && s_outfitOverride < 0 && chained()) ankleCuff(t, scale, true);
         if (aura) auraFront(t, cx2, hy, hy + S(55) - crouch, now, m, scale);
         nameSticker(t, cx2, hy, scale, keyCol);
         SQ_LAP(X5);
@@ -7454,6 +7323,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
 
     // The room's light on the floor under him.
     if (!s_dangle && plain) {
+        const OutlineTrace::Hold hold;
         const uint16_t glow = blend(BLACK, room.a, 72);
         const int gy = headTopY + S(54.4f), n = S(2.4f), w = S(19) - (headTopY - (hy - crouch) > 0 ? headTopY - (hy - crouch) : 0);
         for (int y = 0; y < n && w > 4; y++) { const int k = (int)(sqrtf(1.0f - Look::sqr((float)y / (float)n)) * (float)w); t.drawFastHLine(cx2 - k, gy + y, 2 * k, glow); }
@@ -7476,6 +7346,8 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             baseL -= (int)ps.legL; baseR -= (int)ps.legR;
             dL = (int)ps.stepL; dR = (int)ps.stepR;
             upL = ps.legL > scale; upR = ps.legR > scale;
+        } else if (rg) {
+            baseL -= (int)(rig.legL * scale); baseR -= (int)(rig.legR * scale); upL = rig.legL > 1; upR = rig.legR > 1;
         } else if (act == VisitPose::KICK || act == VisitPose::KICK_LEFT) {
             // Swings at a ball the moment he gets there, once: out and back.
             // `seen` is what makes it once -- the pose is held for as long as
@@ -7494,6 +7366,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         s_footLx = cx2 - S(14) + dL; s_footLy = baseL;
         s_footRx = cx2 + S(1) + dR;  s_footRy = baseR;
         if (steps && plain && !pen.tiny) {      // a puff of dust off the back foot
+            const OutlineTrace::Hold hold;
             const float k = (float)(now % 380u) / 380.0f;
             const int z = S(1.4f * (1.0f - k));
             for (int i = 0; i < 3 && z > 0; i++) t.fillRect(cx2 - s_stepDir * (S(15) + (int)(k * S(8)) + i * S(2)), headTopY + S(54) - (int)(k * S(3) * (i + 1) / 2), z, z, (uint16_t)0x6B4A);
@@ -7619,7 +7492,13 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     s_armL0x = cx2 - S(14); s_armL0y = hy + S(24); s_armL1x = cx2 - S(14); s_armL1y = hy + S(42);
     s_armR0x = cx2 + S(14); s_armR0y = hy + S(24); s_armR1x = cx2 + S(14); s_armR1y = hy + S(42);
 
-    if (s_dangle) {
+    if (rg && !rig.front && (rig.armL || rig.armR)) {
+        if (rig.armL) limbTo(cx2 - S(11), hy + S(26), cx2 + (int)(rig.lx * scale) - (int)(rig.wide * (t.width() / 2 - S(24))), hy + (int)(rig.ly * scale)); else restArm(-1, (int)ps.arm);
+        if (rig.armR) limbTo(cx2 + S(11), hy + S(26), cx2 + (int)(rig.rx * scale) + (int)(rig.wide * (t.width() / 2 - S(24))), hy + (int)(rig.ry * scale)); else restArm(1, (int)ps.arm);
+    } else if (rg && rig.front) {
+        if (!rig.armL) restArm(-1, (int)ps.arm);
+        if (!rig.armR) restArm(1, (int)ps.arm);
+    } else if (s_dangle) {
         // Both arms up and windmilling. He is being held by something
         // above him, so the arms go up whatever mood he was in.
         const int fw = (int)(sinf((float)(now % 220) / 220.0f * 6.2831853f) * S(6));
@@ -7654,12 +7533,6 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         const float sk = sinf(fminf((float)se / (float)STRETCH_MS, 1.0f) * 3.14159265f);
         limbTo(cx2 - S(11), hy + S(26), cx2 - S(13) - (int)(S(6) * sk), hy + S(26) - (int)(S(33) * sk));
         limbTo(cx2 + S(11), hy + S(26), cx2 + S(13) + (int)(S(6) * sk), hy + S(26) - (int)(S(33) * sk));
-    } else if (m == Mood::JUGGLE) {
-        // Hands alternate on the same 1200 ms cycle the packets use, so
-        // a hand is always at the top of its travel as a packet leaves.
-        const int jw = (int)(sinf((float)(now % 1200) / 1200.0f * 6.2831853f) * S(5));
-        limbTo(cx2 - S(11), hy + S(26), cx2 - S(19), hy + S(20) + jw);
-        limbTo(cx2 + S(11), hy + S(26), cx2 + S(19), hy + S(20) - jw);
     } else if (m == Mood::ACT) {
         // An emote's pose. sd points at the other Squachy, as HIGHFIVE's does.
         const int sd = s_reachDir;
@@ -7996,21 +7869,12 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                 blink = (now >= t0 && now < t0 + 140);
             }
         }
-        // Mood::WINK forces the left lens shut on its own, independent
-        // of the normal both-eyes blink cycle -- a wink is one eye,
-        // not two.
-        const bool winking = (m == Mood::WINK);
         if (t3) t3Shades(t, fx, hh + sd, blink, scale);
         else {
-            Look::shades(pen, fx, hh + sd, SHADE_TINTS[activeShadeIdx() % 4], blink ? 3 : winking ? 1 : 0, lid, now, room.kind);
+            Look::shades(pen, fx, hh + sd, SHADE_TINTS[activeShadeIdx() % 4], rg && rig.shut ? (uint8_t)(rig.shut & 3) : blink ? 3 : 0, lid, now, room.kind);
             if (outfitNow == OutfitId::SHAMBLER && !blink) shCrack(t, fx, hh + sd, scale);
         }
         if (!pen.tiny || browTilt != 0.0f || browUp != 0.0f) Look::brows(pen, fx, hh, browTilt, browUp + (sd < -S(1) ? -1.5f : 0.0f), mouth == Look::M_SMIRK);
-        if (winking) {
-            const int sx = hx - S(18), sy = hh + S(1);
-            t.drawLine(sx - S(2), sy, sx + S(2), sy, WHITE);
-            t.drawLine(sx, sy - S(2), sx, sy + S(2), WHITE);
-        }
         if (!noMouth) {
             Look::nose(pen, fx, hh);
             const bool talking = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
@@ -8021,21 +7885,23 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             t.fillRoundRect(fx - S(7), hh + S(16), S(14), S(6), S(2), BLACK);
             t.fillRect(fx - S(6), hh + S(17), S(12), S(4), WHITE);
             t.drawFastHLine(fx - S(6), hh + S(19), S(12), BLACK);   // clenched: two clean rows, meeting
-            } else if (m == Mood::GUM) {
-                t.fillCircle(fx, hh + S(18), S(2), BLACK);
             } else if (m == Mood::SLEEPY) {
                 t.fillEllipse(fx, hh + S(18.4f), S(2.2f), S(1.8f), BLACK);
             } else if (m == Mood::STRETCH) {
                 const uint32_t se2 = (now > s_stretchStart) ? (now - s_stretchStart) : 0;
                 Look::mouth(pen, fx, hh, Look::M_YAWN, now, 0.35f + sinf(fminf((float)se2 / (float)STRETCH_MS, 1.0f) * 3.14159265f) * 0.7f);
             } else {
-                Look::mouth(pen, fx, hh, talking && m != Mood::SHOCKED ? (uint8_t)Look::M_TALK : mouth, now);
+                Look::mouth(pen, fx, hh, talking && m != Mood::SHOCKED && !(rg && rig.mouth >= 0) ? (uint8_t)Look::M_TALK : mouth, now);
             }
         }
         if (act == VisitPose::SAD) {   // one tear, down the near cheek
             const float tk = (float)(now % 1100) / 1100.0f;
             t.fillCircle(fx - S(7), hh + S(13) + (int)(tk * S(8)), S(1) + 1, CYAN);
         }
+    }
+    if (rg && rig.front) {
+        if (rig.armL) limbTo(cx2 - S(11), hy + S(26), cx2 + (int)(rig.lx * scale), hy + (int)(rig.ly * scale));
+        if (rig.armR) limbTo(cx2 + S(11), hy + S(26), cx2 + (int)(rig.rx * scale), hy + (int)(rig.ry * scale));
     }
     if (m == Mood::SHOCKED) {
         if (pose == ReactPose::COVER_FACE) {
@@ -8067,6 +7933,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // poked out from under this one and TINFOIL's disappeared inside it.
     if (outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::TINFOIL && December::active(now))
         December::hat(t, hx, hh - (outfitNow == OutfitId::PARKA ? S(11) : 0), now, scale);   // on the hood, not in it
+    OutlineTrace::stop();                                                   // ... to here: what he holds or says is not him
     if (t3) t3Front(t, cx2, hh, now, m, scale);
     if (s_outfitOverride < 0 && !hideFace) drawScouter(t, fx, hh, now, scale);
 
@@ -8114,58 +7981,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         }
     }
 
-    if (m == Mood::GUM && s_gumStart != 0) {
-        const uint32_t ge = now - s_gumStart;
-        if (ge < GUM_GROW_MS + GUM_HOLD_MS) {
-            // Square root, NOT squared. A squared curve is the physically
-            // truthful one -- a bubble really does start slow -- but it
-            // spent the whole first second under six pixels across and
-            // only looked like a bubble for the last few frames before it
-            // burst, so what anyone actually saw was a pop with nothing in
-            // front of it. This is readable within about 300 ms and then
-            // holds at full size for GUM_HOLD_MS so there is something to
-            // look at before it goes.
-            //
-            // Scaled as one float expression, not through S(): that lambda
-            // takes an int, so S(1.5f) and S(6.5f) silently truncated.
-            const float gk = (ge < GUM_GROW_MS) ? (float)ge / (float)GUM_GROW_MS : 1.0f;
-            const int r = (int)(scale * (2.0f + 8.0f * sqrtf(gk)
-                                         + sinf((float)now / 120.0f) * gk * 0.8f));
-            const int by = hh + S(21) + (int)(r * 0.75f);
-            t.fillCircle(cx2, by, r + kb, keyCol);
-            // Toward WHITE rather than toward BG: blending a pink down
-            // into this background walks it to purple, and a purple
-            // sphere on his chest reads as anything but bubblegum.
-            t.fillCircle(cx2, by, r, blend(VAPOR_PINK, WHITE, 55));
-            t.fillCircle(cx2 - r / 3, by - r / 3, r / 5 + 1, WHITE);
-        } else if (ge < GUM_GROW_MS + GUM_HOLD_MS + GUM_POP_MS) {
-            const float pk = (float)(ge - GUM_GROW_MS - GUM_HOLD_MS) / (float)GUM_POP_MS;
-            const int d = (int)(pk * S(16));
-            for (uint8_t i = 0; i < 6; i++) {
-                const float ang = (float)i / 6.0f * 6.2831853f;
-                t.fillCircle(cx2 + (int)(cosf(ang) * d), hh + S(25) + (int)(sinf(ang) * d),
-                             (int)(S(2) * (1.0f - pk)) + 1, blend(VAPOR_PINK, WHITE, 55));
-            }
-        }
-    }
-
-    if (m == Mood::JUGGLE) {
-        // Three packets on half-sine arcs 400 ms apart, alternating
-        // which hand they land in. Coloured by the types actually in
-        // the log, so what he is juggling is what he just caught.
-        for (uint8_t i = 0; i < 3; i++) {
-            const uint32_t ph = now + (uint32_t)i * 400u;
-            const float u = (float)(ph % 1200u) / 1200.0f;
-            const int8_t side = ((ph / 1200u) & 1u) ? 1 : -1;
-            const int px = cx2 - side * (int)(S(19) * cosf(u * 3.14159265f));
-            // Peaks at hy - S(14), level with the tip of his crest, so
-            // the packets pass over his head rather than across his eyes.
-            const int py = hy + S(26) - (int)(sinf(u * 3.14159265f) * S(40));
-            t.fillRect(px - S(3) - kb, py - S(3) - kb, S(6) + 2 * kb, S(6) + 2 * kb, keyCol);
-            t.fillRect(px - S(3), py - S(3), S(6), S(6), Theme::colorFor(s_recentTypes[i]));
-        }
-    }
-
+    if (rg) Gag::front(t, cx2, hy, hh, scale, keyCol, kb);
     if (act == VisitPose::SCRATCH) {
         // The head scratch's question mark, over his other shoulder: keyed, so
         // it reads on any sky, and bobbing.
@@ -8471,6 +8287,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
           uint8_t sizePct) {
     if (Settings::serious()) return;   // nobody in here
     s_topLimit = topY;
+    s_botLimit = topY + availHeight;
     if (s_petsDirtyAt && now - s_petsDirtyAt >= 1500) {
         s_petsDirtyAt = 0;
         s_petPrefs.putUInt("pets", s_petCount);
@@ -8491,33 +8308,38 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     // the next one out of it.
     if (s_showOff) {
         const uint32_t se  = now - s_showStart;
-        const uint8_t  idx = (uint8_t)(se / SHOW_STEP_MS);
+        // A gag is as long as it is; everything else gets a step each.
+        static const uint8_t GAG_AT[SHOW_N] = { 99, 99, 99, Gag::WINK, Gag::STRETCH, Gag::GUM_FACE, Gag::JUGGLE, Gag::DANCE,
+            99, 99, 99, 99, 99, 99, 99, Gag::LEAN, 99, 99, 99, 99, 99, Gag::NAP, Gag::GUM_LIFT, Gag::GUM_LEAVES,
+            Gag::BUFFER, Gag::STARE, Gag::PEEK, Gag::MOONWALK, Gag::SECRET, Gag::FAR };
+        uint8_t  idx = 0;
+        uint32_t from = 0, len = 0;
+        for (; idx < SHOW_N; idx++, from += len) {
+            len = GAG_AT[idx] == 99 || !canGag() ? SHOW_STEP_MS : Gag::LEN[GAG_AT[idx]] + 400u;
+            if (se - from < len) break;
+        }
         if (idx >= SHOW_N) {
             if (advance) stopShowOff();
         } else {
-            const uint32_t within = se - (uint32_t)idx * SHOW_STEP_MS;
+            const uint32_t within = se - from;
             if (advance && idx != s_showIdx) {
                 s_showIdx = idx;
                 // +300 so the mood cannot expire in the gap between the
                 // end of a step and the arming of the next one.
-                moodUntil  = now + SHOW_STEP_MS + 300u;
-                nextIdleAt = now + SHOW_STEP_MS + 300u;
-                switch (idx) {
+                moodUntil  = now + len + 300u;
+                if (idx == 6) {              // colours he would be juggling if these had just been caught
+                    s_recentTypes[0] = DetectionType::AIRTAG;
+                    s_recentTypes[1] = DetectionType::FLOCK;
+                    s_recentTypes[2] = DetectionType::CAMERA;
+                }
+                const bool gag = GAG_AT[idx] != 99 && startGag(GAG_AT[idx], now);
+                nextIdleAt = now + len + 300u;
+                if (!gag) switch (idx) {
                     case 0:  mood = Mood::IDLE;    say("IDLE + SQUASH", SHOW_STEP_MS); break;
                     case 1:  mood = Mood::WAVE;    say("WAVE", SHOW_STEP_MS); break;
                     case 2:  mood = Mood::BOUNCE;  say("BOUNCE", SHOW_STEP_MS); break;
-                    case 3:  mood = Mood::WINK;    say("WINK", SHOW_STEP_MS); break;
                     case 4:  mood = Mood::STRETCH; s_stretchStart = now;
                              say("STRETCH + YAWN", SHOW_STEP_MS); break;
-                    case 5:  mood = Mood::GUM;     s_gumStart = now;
-                             say("GUM BUBBLE", SHOW_STEP_MS); break;
-                    case 6:  mood = Mood::JUGGLE;
-                             // Real types, so the packets are the colours
-                             // they would be if these had just been caught.
-                             s_recentTypes[0] = DetectionType::AIRTAG;
-                             s_recentTypes[1] = DetectionType::FLOCK;
-                             s_recentTypes[2] = DetectionType::CAMERA;
-                             say("PACKET JUGGLE", SHOW_STEP_MS); break;
                     case 7:  mood = Mood::DANCE;   say("DANCE", SHOW_STEP_MS); break;
                     case 8:  mood = Mood::WALK; s_walkStart = now; s_walkDir = 1; s_walkYanked = false;
                              s_showWB = 1; say("WALK: SNIFF", SHOW_STEP_MS); break;
@@ -8532,8 +8354,6 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                              s_duckUntil = now + 900u;
                              say("TOASTER DUCK", SHOW_STEP_MS); break;
                     case 14: mood = Mood::IDLE; say("PICK UP + DROP", SHOW_STEP_MS); break;
-                    case 15: mood = Mood::LEAN; s_leanStart = now; s_leanDir = 1;
-                             say("LEAN + LISTEN", SHOW_STEP_MS); break;
                     case 16: mood = Mood::TRIP; s_dtStart = now; s_recoilK = 0.8f;
                              say("TRIP", SHOW_STEP_MS); break;
                     case 17: mood = Mood::IDLE; s_shakeStart = now + 200u;
@@ -8545,7 +8365,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                              say("SIT DOWN", SHOW_STEP_MS); break;
                     case 20: mood = Mood::IDLE; s_flickStart = now; s_flickDir = 1;
                              say("FLICK", SHOW_STEP_MS); break;
-                    default: mood = Mood::SLEEPY; say("NAP", SHOW_STEP_MS); break;
+                    case 21: mood = Mood::SLEEPY; say("NAP", SHOW_STEP_MS); break;
+                    default: mood = Mood::IDLE; break;
                 }
             }
             if (s_showIdx == 12) s_binoc = true;
@@ -8576,7 +8397,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     if (s_onboardActive && due(now, bubbleUntil)) {
         advanceOnboarding(false);
     }
-    if (s_newsTipAt && due(now, s_newsTipAt) && !s_onboardActive && !s_showOff && mood == Mood::IDLE && !s_hush &&
+    if (s_newsTipAt && due(now, s_newsTipAt) && !s_onboardActive && !s_showOff && mood == Mood::IDLE && !gagging() && !s_hush &&
 #if SQUACH_MESH
         !s_visiting &&
 #endif
@@ -8609,7 +8430,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     // Skipped while he is mid-anything (onboarding, showing off, asleep,
     // already talking) rather than interrupting: a scripted line landing on
     // top of a nap reads as a bug, and the next beat is only 30s away.
-    if (!s_onboardActive && !s_showOff && mood == Mood::IDLE && !s_hush &&
+    if (!s_onboardActive && !s_showOff && mood == Mood::IDLE && !gagging() && !s_hush &&
 #if SQUACH_MESH
         !s_visiting &&                      // he is in the middle of a chat
 #endif
@@ -8634,7 +8455,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     static uint32_t s_idleRolledAt = 0;
     const uint32_t  idleGap  = nextIdleAt > s_idleRolledAt ? nextIdleAt - s_idleRolledAt : 0;
     const uint32_t  idleDue  = s_idleRolledAt + (uint32_t)(idleGap * Settings::banterScale());
-    if (!s_onboardActive && !s_showOff && mood == Mood::IDLE && !s_hush &&
+    if (!s_onboardActive && !s_showOff && mood == Mood::IDLE && !gagging() && !s_hush &&
 #if SQUACH_MESH
         !s_visiting &&
 #endif
@@ -8664,14 +8485,14 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // though idleFor is still well past SLEEPY_AFTER_MS.
             s_napStart = 0;
             s_napCooldownUntil = now + SLEEPY_AFTER_MS;
-            // Waking up used to snap straight to a wave -- the one
-            // transition in his whole state machine with no transition
-            // at all. STRETCH gives it an exit.
-            say(pick(STRETCH_LINES), MIN_BUBBLE_MS);
-            mood = Mood::STRETCH;
-            s_stretchStart = now;
-            moodUntil = now + STRETCH_MS;
-            nextIdleAt = now + tempo(8000);
+            // He wakes up when one of his own Zs lands on him.
+            if (!startGag(Gag::NAP, now)) {
+                say(pick(STRETCH_LINES), MIN_BUBBLE_MS);
+                mood = Mood::STRETCH;
+                s_stretchStart = now;
+                moodUntil = now + STRETCH_MS;
+                nextIdleAt = now + tempo(8000);
+            }
         } else if (random(0, 250) == 0) {
             // Rare shimmering flourish — see drawBody's fur-color swap
             // — escalated into a full rainbow-wash-and-confetti moment.
@@ -8690,7 +8511,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             nextIdleAt = now + tempo(9000) + random(0, 13000);
         } else if (s_haveLastDetection && (now - s_lastDetectionAt) < 120000u
                    && s_recentTypes[0] != DetectionType::UNKNOWN
-                   && random(0, 3) == 0) {
+                   && random(0, 3) == 0 && startGag(Gag::JUGGLE, now)) {
             // Gated on "caught something in the last two minutes" rather
             // than on activity heat. Heat could not actually reach this:
             // a detection adds 30 against a 50 floor and it bleeds off at
@@ -8702,29 +8523,22 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // activity so it can only appear when there is genuinely
             // something to show -- the one flourish here that carries
             // information rather than just character.
-            say(pick(JUGGLE_LINES), 3600);
-            mood = Mood::JUGGLE;
-            moodUntil = now + tempo(3600);
-            nextIdleAt = now + tempo(14000) + random(0, 18000);
-        } else if (random(0, 7) == 0) {
-            // Gum. Means nothing, which is the argument for it: every
-            // other thing he does is a reaction to the radio.
-            say(pick(GUM_LINES), 3000);
-            mood = Mood::GUM;
-            s_gumStart = now;
-            moodUntil = now + GUM_GROW_MS + GUM_HOLD_MS + GUM_POP_MS + 400;
-            nextIdleAt = now + tempo(14000) + random(0, 18000);
+        } else if (random(0, 7) == 0 && startGag((uint8_t)(Gag::GUM_FACE + random(0, 3)), now)) {
+            // Gum, one of three endings. Means nothing, which is the argument
+            // for it: every other thing he does is a reaction to the radio.
         } else if (random(0, 9) == 0) {
             // A stretch on its own, not only on the way out of a nap.
             // Nap exit was the only route in, and a nap needs
             // SLEEPY_AFTER_MS -- ten full minutes of being ignored --
             // before it will even start, so the pose was effectively
             // unreachable on a device anyone was actually looking at.
-            say(pick(STRETCH_LINES), 3000);
-            mood = Mood::STRETCH;
-            s_stretchStart = now;
-            moodUntil = now + STRETCH_MS;
-            nextIdleAt = now + tempo(12000) + random(0, 16000);
+            if (!startGag(Gag::STRETCH, now)) {
+                say(pick(STRETCH_LINES), 3000);
+                mood = Mood::STRETCH;
+                s_stretchStart = now;
+                moodUntil = now + STRETCH_MS;
+                nextIdleAt = now + tempo(12000) + random(0, 16000);
+            }
         } else if (s_lastTouchAt && !s_ignoredSaid && now - s_lastTouchAt > 86400000u) {
             s_ignoredSaid = true;
             say(pick(IGNORED_LINES), 6000);
@@ -8753,15 +8567,10 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             moodUntil = now + tempo(9000);
             s_hostActUntil = moodUntil;
             nextIdleAt = now + tempo(9000) + 8000 + random(0, 12000);
-        } else if (random(0, 9) == 0) {
-            // He heard something. Leans toward one side to listen, then
-            // comes back -- see the LEAN block in the body maths.
-            say(pick(LEAN_LINES), MIN_BUBBLE_MS);
-            mood = Mood::LEAN;
-            s_leanStart = now;
-            s_leanDir   = random(0, 2) ? 1 : -1;
-            moodUntil = now + tempo(LEAN_MS);
-            nextIdleAt = now + tempo(9000) + random(0, 13000);
+        } else if (longIdle && !nearNow && random(0, 12) == 0 && startGag(Gag::NAP, now)) {
+            // Nods off, for a moment.
+        } else if (random(0, 9) == 0 && startGag(Gag::LEAN, now)) {
+            // Comes right up to the glass.
         } else if (random(0, 30) == 0) {
             // Trips over nothing. The double-take's stumble, with no cause and
             // no shades slip, and a look around afterwards.
@@ -8773,10 +8582,15 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             nextIdleAt = now + tempo(9000) + random(0, 13000);
         } else if (random(0, 8) == 0) {
             // A little dance break -- see drawBody()'s DANCE arm case.
-            say(pick(DANCE_LINES), 3200);
-            mood = Mood::DANCE;
-            moodUntil = now + tempo(2400);
-            nextIdleAt = now + tempo(9000) + random(0, 13000);
+            if (!startGag(Gag::DANCE, now)) {
+                say(pick(DANCE_LINES), 3200);
+                mood = Mood::DANCE;
+                moodUntil = now + tempo(2400);
+                nextIdleAt = now + tempo(9000) + random(0, 13000);
+            }
+        } else if (random(0, 4) == 0 && startGag((uint8_t)(Gag::BUFFER + random(0, 6)), now)) {
+            // Loading, a staring contest, a look round the edge, a moonwalk,
+            // a secret, or a walk off into the distance.
         } else if (random(0, 6) == 0) {
             // A little wander away from center and back — see the
             // bodyCx computation below and the leg-cycle in drawBody().
@@ -8787,13 +8601,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             s_walkDir = random(0, 2) ? 1 : -1;
             s_walkYanked = false;
             nextIdleAt = now + WALK_DURATION_MS + 12000 + random(0, 18000);
-        } else if (random(0, 12) == 0) {
-            // A brief fourth-wall wink -- see drawBody()'s Mood::WINK
-            // branch for the actual pose (one shut lens + a sparkle).
-            say(pick(WINK_LINES), MIN_BUBBLE_MS);
-            mood = Mood::WINK;
-            moodUntil = now + tempo(1800);
-            nextIdleAt = now + tempo(9000) + random(0, 13000);
+        } else if (random(0, 12) == 0 && startGag(Gag::WINK, now)) {
+            // It sticks.
         } else {
             // Recent real activity (or a long stretch of none) biases
             // which pool this pulls from, so idle chatter reads as
@@ -9202,25 +9011,17 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         bodyCx = cx + (int)(sinf(jT) * wanderRangePx);
     }
 
-    // ---- the idle-life pack: lean, shake, back away, flick, trip ----
-    // Lean: out to one side over 300 ms, held listening, back in over the
-    // last 400. s_leanDir 0 is the head-pat version: no slide, just the
-    // lean-in (head drop) below.
-    if (mood == Mood::LEAN || (s_leanDir == 0 && s_leanStart && now - s_leanStart < 900u)) {
-        const uint32_t le = now - s_leanStart;
-        const uint32_t total = mood == Mood::LEAN ? tempo(LEAN_MS) : 900u;
+    // ---- the idle-life pack: a pat, shake, back away, flick, trip ----
+    // A head pat: he leans into the hand.
+    if (s_leanStart && now - s_leanStart < 900u) {
+        const uint32_t le = now - s_leanStart, total = 900u;
         float k;
         if (le < 300u)               k = (float)le / 300.0f;
         else if (le + 400u < total)  k = 1.0f;
         else if (le < total)         k = (float)(total - le) / 400.0f;
         else                         k = 0.0f;
         k = k * k * (3.0f - 2.0f * k);   // ease
-        if (s_leanDir != 0) {
-            bodyCx += (int)(k * 14.0f * scale * (float)s_leanDir);
-            s_headDrop -= (int)(k * 2.0f * scale);           // up on his toes
-        } else {
-            s_headDrop += (int)(k * 3.0f * scale);           // leaning into the hand
-        }
+        s_headDrop += (int)(k * 3.0f * scale);
     }
     // Trip: a small dip as he catches himself, on top of the stumble curve.
     if (mood == Mood::TRIP && s_dtStart != 0) {
@@ -9415,6 +9216,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             bodyCx = (int)lroundf(s_thX);
             hy     = (int)lroundf(s_thY);
             s_dangle = true;
+            s_thTop = s_company ? 0.0f : (floorY - s_thY) / (90.0f * scale);
+            s_thTop = s_thTop < 0.0f ? 0.0f : s_thTop > 1.0f ? 1.0f : s_thTop;
         } else {
             float x = s_thX;
             if (s_thPhase == Throw::SIT && hard) {
@@ -9528,6 +9331,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         const bool handled = s_grabbed || s_thPhase != Throw::NONE || s_dropStart != 0 ||
                              s_flickStart != 0 || s_onboardActive;
         const uint32_t dtMs = now - s_glideAt;
+        // Away from this screen a while: he walks up from the back.
+        if (dtMs > 20000u && mood == Mood::IDLE && !handled) zoomTo(Zoom::HELLO, now);
         // The spring at the end of a double-take is quicker still, and meant to be.
         const bool whip = (mood == Mood::SHOCKED || mood == Mood::TRIP) && s_dtStart != 0 && now - s_dtStart < DT_TOTAL_MS;
         if (now != s_glideAt || s_glideLast < -5000) {      // once a frame; a band's second call reuses it
@@ -9565,6 +9370,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         if (now != at) { if (bodyCx != lastX && now - at < 400u) s_stepDir = bodyCx > lastX ? 1 : -1; lastX = bodyCx; at = now; }
     }
     SQ_LAP(X6);
+    if (advance) runGag(now);
     // Walking it off looks like walking, where he has nothing else on.
     drawBody(t, bodyCx, hy, headTopY, now, (gliding && mood == Mood::IDLE) ? Mood::WALK : mood, scale);
     s_socketHeadX = s_paintedHeadX;
@@ -9603,6 +9409,15 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     // a pointer (a visit's).
     if (hadBubble && !showBubble) {
         t.fillRect(ownX, ownY, ownW, ownH, Theme::BG);
+    }
+    // Low: just under his chin, wherever that is just now.
+    s_lowTop = -1;
+    if (showBubble && s_lineLow && !s_onboardActive) {
+        float sc = scale;
+        int chin = headTopY;
+        if (gagging()) { sc *= Gag::s_rig.size; chin += gagShift(headTopY, scale, sc); }
+        else { const Move mv = zoomMove(zoomK(now)); if (mv.size != 1.0f) { sc *= mv.size; chin += moveShift(headTopY, scale, sc, mv); } }
+        s_lowTop = chin + (int)(27.0f * sc) + 2;
     }
     if (showBubble) {
         lastBubbleW = 0; lastBubbleH = 0;

@@ -288,17 +288,24 @@ void segCollect(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     bngC(t, W / 2, SY(4), all ? "ALL 23!" : "COMMERCIALS SEEN", C_YEL, TS > 1 ? BS::LG : BS::MD);
     const int top = SY(4) + bnH(TS > 1 ? BS::LG : BS::MD) + SY(6);
     const int cw = (W - SX(16)) / 8, chh = (H - top - 8 * TS - SY(16)) / 3;
+    // Four at a time take the floor, a second each: all twenty-three at once
+    // is nine frames a second on a CYD. The rest are ticked off.
+    const int on = (int)(segT / 1000) % 6;
     for (int i = 0; i < ShowMem::ADS_N + 1; i++) {
         const int x = SX(8) + (i % 8) * cw, y = top + (i / 8) * chh;
         const bool secret = i == ShowMem::ADS_N, seen = secret ? all : ShowMem::adSeen((uint8_t)i);
-        bar(t, x + 1, y + 1, cw - 2, chh - 2, secret && seen ? C_PINK : seen ? rgb(42, 38, 88) : C_PANEL);
-        if (seen && !secret) squachy(t, wear(ADS[i].outfit), x + cw / 2, y + chh - 3, now, 0.36f, false, VP::NONE);
+        const bool lit = i / 4 == on;
+        bar(t, x + 1, y + 1, cw - 2, chh - 2, secret && seen ? C_PINK : seen ? (lit ? rgb(80, 60, 160) : rgb(42, 38, 88)) : C_PANEL);
+        if (seen && !secret && !lit) {
+            const int q = cw / 13, mx = x + cw / 2 - q, my = y + chh / 2 + 2 * q;
+            for (int k = 0; k <= q; k++) { t.drawLine(mx - 2 * q, my - 2 * q + k, mx, my + k, C_GRN); t.drawLine(mx, my + k, mx + 4 * q, my - 4 * q + k, C_GRN); }
+        }
+        else if (seen && !secret) squachy(t, wear(ADS[i].outfit), x + cw / 2, y + chh - 3, now, slim() ? 0.36f : 0.55f, false, VP::NONE);
         else txtC(t, x + cw / 2, y + chh / 2 - 4 * (TS + 1), secret && seen ? "*" : "?", secret && seen ? C_INK : C_LINE, TS + 1);
     }
     char s[40]; snprintf(s, sizeof s, all ? "A SECRET AD WILL NOW AIR." : "%d OF %d. KEEP WATCHING.", ShowMem::adsSeen(), ShowMem::ADS_N);
     bar(t, 0, H - SY(22), W, SY(22), C_INK); lblC(t, W / 2, H - SY(11), s, all ? C_PINK : C_MUTE, W - 16, 14);
     if (all) confetti(t, now, 30, H);
-    (void)segT;
 }
 void adSecret(TFT_eSPI& t, uint32_t now, uint32_t e) {
     ribs(t, 0, H, { rgb(5, 6, 26), rgb(10, 12, 58) }, now);

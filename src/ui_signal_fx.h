@@ -92,12 +92,18 @@ void segGreetz(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     // Copper bars, sliding over and under each other: the far ones first.
     static const uint16_t BAR[5] = { rgb(255, 40, 60), rgb(255, 170, 20), rgb(40, 220, 90), rgb(40, 140, 255), rgb(200, 60, 255) };
     const int half = std::max(4, (int)(8 * k));
+    // The logo's place, worked out first: the bars go dim behind it, or their
+    // stripes and its own could not be told apart.
+    const int bob = (int)(5 * k * sinf(T * 2.2f));
+    const uint8_t lc = sfFit(F_SHOUT, slim() ? "HACK THE" : "HACK THE PLANET", W - (slim() ? SX(40) : SX(30)), 34); const int lh = sfCap(lc);
+    const int ly = (slim() ? (int)(16 * k) : SY(24)) + bob, lb = slim() ? (int)(22 * k) + bob + 2 * lh : ly + lh, soft = std::max(4, (int)(9 * k));
+    auto lit = [&](int y) { const int away = y < ly ? ly - y : y > lb ? y - lb : 0; return away >= soft ? 1.0f : 0.16f + 0.84f * away / soft; };
     for (int pass = 0; pass < 2; pass++) for (int i = 0; i < 5; i++) {
         const float a = T * 1.5f + i * 0.7f; if ((cosf(a) > 0) != (pass == 1)) continue;
         const int y = SY(70) + (int)(SY(44) * sinf(a));
         for (int j = -half; j <= half; j++) {
             const float q = 1.0f - fabsf((float)j) / (half + 1);
-            t.drawFastHLine(0, y + j, W, q > 0.8f ? mix565(BAR[i], C_WHITE, (q - 0.8f) * 3.5f) : mix565(G_BG, BAR[i], q));
+            t.drawFastHLine(0, y + j, W, mix565(G_BG, q > 0.8f ? mix565(BAR[i], C_WHITE, (q - 0.8f) * 3.5f) : mix565(G_BG, BAR[i], q), lit(y + j)));
         }
     }
     const int gy = SY(112), R = (int)(38 * k);
@@ -126,11 +132,14 @@ void segGreetz(TFT_eSPI& t, uint32_t now, uint32_t segT) {
             t.drawLine(P[i][0], P[i][1], P[j][0], P[j][1], C_CYAN); t.drawLine(P[i][0] + 1, P[i][1], P[j][0] + 1, P[j][1], C_CYAN); }
     }
     {   // the logo: one line, or two where the panel is narrow
-        const int bob = (int)(5 * k * sinf(T * 2.2f));
-        if (slim()) {
-            const uint8_t c = sfFit(F_SHOUT, "HACK THE", W - SX(40), 34); const int h = sfCap(c);
-            chromeText(t, c, W / 2, (int)(16 * k) + bob, "HACK THE", segT); chromeText(t, c, W / 2, (int)(22 * k) + bob + h, "PLANET", segT);
-        } else chromeText(t, sfFit(F_SHOUT, "HACK THE PLANET", W - SX(30), 34), W / 2, SY(24) + bob, "HACK THE PLANET", segT);
+        const int e = std::max(2, (int)(2 * k));                        // a black edge all round it
+        auto logo = [&](int y, const char* s) {
+            const int x = W / 2 - sfW(s, lc) / 2;
+            for (int i = 0; i < 8; i++) { static const int8_t OX[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, OY[8] = { -1, -1, -1, 0, 0, 1, 1, 1 }; sfNow(t, x + OX[i] * e, y + OY[i] * e, s, C_BLACK, lc, -30000, 30000); }
+            chromeText(t, lc, W / 2, y, s, segT);
+        };
+        if (slim()) { logo(ly, "HACK THE"); logo((int)(22 * k) + bob + lh, "PLANET"); }
+        else logo(ly, "HACK THE PLANET");
     }
     {   // the packets, live
         packetTick(now);

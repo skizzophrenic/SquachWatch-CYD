@@ -10,14 +10,17 @@ enum Frame : uint8_t { QUIET = 0, WALK = 4, ARMS_UP = 12 };
 static const Wear::Suit* s_suit = nullptr;    // what he has on in this picture
 #endif
 // One row of a picture, stretched to n pixels: colors into out, 0 where he is not.
-static void rowOf(uint8_t f, int v, bool flip, float k, uint8_t* out, int n) {
+static uint8_t s_from[512];                    // which pixel of the picture each pixel of the screen shows: worked out once a drawing
+static void rowOf(uint8_t f, int v, bool flip, uint8_t* out, int n) {
     memset(out, 0, n);
 #if SQW_WEAR
     if (s_suit) {
         const int w = s_suit->w;
         if (v < 0 || v >= s_suit->h) return;
         const uint8_t* src = s_suit->pix + ((uint32_t)f * s_suit->h + v) * w;
-        for (int x = 0; x < n; x++) { const int u = (int)((float)x / k); if (u < w) out[x] = src[flip ? w - 1 - u : u]; }
+        while (n > 0 && s_from[n - 1] >= w) n--;
+        if (flip) for (int x = 0; x < n; x++) out[x] = src[w - 1 - s_from[x]];
+        else      for (int x = 0; x < n; x++) out[x] = src[s_from[x]];
         return;
     }
 #endif
@@ -27,13 +30,15 @@ static void rowOf(uint8_t f, int v, bool flip, float k, uint8_t* out, int n) {
     const uint8_t* p = RUNS + BASE[f] + ROW[f * CH + v];
     const uint8_t* e = f * CH + v + 1 < FRAMES * CH && v + 1 < CH ? RUNS + BASE[f] + ROW[f * CH + v + 1] : f + 1 < FRAMES ? RUNS + BASE[f + 1] : RUNS + sizeof RUNS;
     for (int x = 0; p < e && x < CW; p++) { const int c = *p >> 3, l = (*p & 7) + 1; for (int i = 0; i < l && x < CW; i++) src[x++] = (uint8_t)c; }
-    for (int x = 0; x < n; x++) { const int u = (int)((float)x / k); if (u < CW) out[x] = src[flip ? CW - 1 - u : u]; }
+    while (n > 0 && s_from[n - 1] >= CW) n--;
+    if (flip) for (int x = 0; x < n; x++) out[x] = src[CW - 1 - s_from[x]];
+    else      for (int x = 0; x < n; x++) out[x] = src[s_from[x]];
 }
 
 // floor: where his soles stand. breath: 0 to 1. fur: 0 for his own browns, or a
 // color to lean them toward, by amt of 256. lens: his shades.
 void draw(TFT_eSPI& t, int cx, int floorY, float scale, uint8_t f, bool flip, float breath, uint16_t lens, uint16_t fur, uint16_t amt, uint16_t key, uint16_t ra, uint16_t rb, bool glow) {
-    static uint8_t rows[3][512];
+    static uint8_t rows[3][512], s_line[512];
     const float k = scale / 2.62f;
     const int edge = k > 1.7f ? 2 : 1, rim = scale > 2.4f ? 2 : 1;
     int cw = CW, ch = CH, foot = FOOT[f];
@@ -63,6 +68,18 @@ void draw(TFT_eSPI& t, int cx, int floorY, float scale, uint8_t f, bool flip, fl
         return (int)(v - up * 2.4f * breath);
     };
     const int n = W + 2 * edge;
+    for (int x = 0; x < W; x++) { const int u = (int)((float)x / k); s_from[x] = (uint8_t)(u > 255 ? 255 : u); }
+    // What a pixel can be: nothing, one of his 31 colors, the line round him, or either rim light.
+    enum : uint8_t { NONE = 0, KEY = 32, RIM_A = 33, RIM_B = 34, INKS = 35 };
+    uint16_t ink[INKS]; uint8_t ink8[INKS];
+    memcpy(ink, pal, sizeof pal); ink[KEY] = key; ink[RIM_A] = ra; ink[RIM_B] = rb;
+    for (uint8_t i = 0; i < INKS; i++) ink8[i] = (uint8_t)((ink[i] & 0xE000) >> 8 | (ink[i] & 0x0700) >> 6 | (ink[i] & 0x0018) >> 3);
+#if defined(ARDUINO_ARCH_ESP32)
+    // His fur changes color nearly every pixel: a call for each run of one or
+    // two was 26 of his 32 ms on the S3. Whole rows go straight into the frame.
+    FastSprite* const fs = g_frameSprite && &t == static_cast<TFT_eSPI*>(g_frameSprite) && g_frameSprite->rowsUsable() ? g_frameSprite : nullptr;
+#endif
+    uint8_t* line = s_line;
     int at = -1000;
     for (int y = -edge; y < H + edge; y++) {
         if (!DrawBand::has(y0 + y, y0 + y + 1)) continue;
@@ -70,22 +87,53 @@ void draw(TFT_eSPI& t, int cx, int floorY, float scale, uint8_t f, bool flip, fl
             if (at == y - 1 && i < 2) { memcpy(rows[i], rows[i + 1], n); continue; }
             const int yy = y + (i - 1) * edge;
             memset(rows[i], 0, n);
-            if (yy >= 0) rowOf(f, srcRow(yy), flip, k, rows[i] + edge, W);
+            if (yy >= 0) rowOf(f, srcRow(yy), flip, rows[i] + edge, W);
         }
         at = edge == 1 ? y : -1000;
         const uint8_t *up = rows[0], *me = rows[1], *dn = rows[2];
         const bool lit = y < ft - (int)(6.0f * k);
-        auto has = [&](int x) { return x >= 0 && x < n && me[x]; };
-        int from = 0; uint32_t last = 0x10000;
-        for (int x = 0; x <= n; x++) {
-            uint32_t c = 0x10000;                                           // nothing of his here
-            if (x < n) {
-                if (me[x]) {
-                    c = pal[me[x]];
-                    if (lit) { if (!has(x + 1) || (rim > 1 && !has(x + 2))) c = ra; else if (!has(x - 1) || (rim > 1 && !has(x - 2))) c = rb; }
-                } else if (has(x + 1) || has(x - 1) || (edge > 1 && (has(x + 2) || has(x - 2))) || up[x] || dn[x]) c = key;
-            } else c = 0x20000;
-            if (c != last) { if (last < 0x10000) t.drawFastHLine(x0 - edge + from, y0 + y, x - from, (uint16_t)last); from = x; last = c; }
+        // His row, copied whole; only its ends are looked at. Inside a run of
+        // his, the last pixels take one rim light and the first the other. In
+        // a gap, the pixels beside a run, or over or under one, are his outline.
+        for (int x = 0; x < n;) {
+            const int a = x;
+            if (me[x]) {
+                while (x < n && me[x]) x++;
+                memcpy(line + a, me + a, (size_t)(x - a));
+                if (lit) {
+                    const int r = rim < x - a ? rim : x - a;
+                    for (int i = 0; i < r; i++) line[a + i] = RIM_B;
+                    for (int i = 1; i <= r; i++) line[x - i] = RIM_A;
+                }
+            } else {
+                for (; x < n && !me[x]; x++) line[x] = (up[x] | dn[x]) ? KEY : NONE;
+                const int r = edge < x - a ? edge : x - a;
+                if (a > 0) for (int i = 0; i < r; i++) line[a + i] = KEY;
+                if (x < n) for (int i = 1; i <= r; i++) line[x - i] = KEY;
+            }
+        }
+        const int left = x0 - edge;
+        if (OutlineTrace::P::on) {                                          // his outline, for the fire
+            int a = 0, b = n;
+            while (a < b && !me[a]) a++;
+            while (b > a && !me[b - 1]) b--;
+            OutlineTrace::mark(left + a, y0 + y, b - a, 1);
+        }
+#if defined(ARDUINO_ARCH_ESP32)
+        if (fs) {
+            int32_t cx0 = 0, cx1 = 0;
+            uint8_t* row = fs->rowForWrite(y0 + y, cx0, cx1);
+            if (!row) continue;
+            const int a = left < cx0 ? (int)cx0 - left : 0, b = left + n > cx1 ? (int)cx1 - left : n;
+            row += left;
+            for (int x = a; x < b; x++) { const uint8_t c = line[x]; if (c) row[x] = ink8[c]; }
+            continue;
+        }
+#endif
+        for (int x = 0; x < n;) {
+            const uint8_t c = line[x]; const int from = x;
+            while (x < n && line[x] == c) x++;
+            if (c) t.drawFastHLine(left + from, y0 + y, x - from, ink[c]);
         }
     }
 }
