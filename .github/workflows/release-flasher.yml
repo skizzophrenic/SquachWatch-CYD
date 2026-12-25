@@ -587,15 +587,31 @@ jobs:
             # manifest each that points at them. web-flasher/index.html's
             # ?lab=1 list is what offers them.
             python - <<'PY'
-          import json, shutil, os
+          import json, shutil, os, subprocess, sys
           label = "${{ env.LABEL }}"
           ver   = "${{ env.VERSION }}"
           boards = [b["env"] for b in json.load(open("tools/boards.json"))["boards"] if b["status"] == "release" and b.get("lab", True)]
+          sha = os.environ["GITHUB_SHA"][:7].encode()
+          # Built from a release's own commit, a version is just "v1.56.0".
+          tag = subprocess.run(["gh", "api", "repos/%s/commits/%s" % (os.environ["GITHUB_REPOSITORY"], os.environ["LATEST"]), "-q", ".sha"],
+                               capture_output=True, text=True, check=True).stdout.strip()
+          check = tag != os.environ["GITHUB_SHA"]
           for board in boards:
               # An optional board (the C5s, the Tab5) may not have built at all.
               if not os.path.exists(board + "-firmware.bin"):
                   print("::warning::no %s build this run; not in the lab list" % board)
                   continue
+              # A frozen board's files are an old release's, not this run's.
+              # Listed here they wore the test build's name, and a tester who
+              # picked the first "2.8 CYD" got v1.56.0 (2026-12-25). Its -next
+              # twin is the one built from this commit.
+              if os.path.exists("fw/fw-" + board + "/FROZEN"):
+                  print("%s: frozen, so not a test build" % board)
+                  continue
+              # And the rule itself: a test build carries this commit's id in
+              # its version, unless the commit is a release's own.
+              if check and sha not in open(board + "-firmware.bin", "rb").read():
+                  sys.exit("::error::%s-firmware.bin was not built from %s; it cannot go on the test list" % (board, sha.decode()))
               shutil.copy(board + "-firmware.bin", "_site/lab-" + board + "-firmware.bin")
               if os.path.exists(board + "-firmware.sig"):
                   shutil.copy(board + "-firmware.sig", "_site/lab-" + board + "-firmware.sig")

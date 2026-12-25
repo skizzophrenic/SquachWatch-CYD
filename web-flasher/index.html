@@ -1934,7 +1934,10 @@
           var want = (window.location.search.match(/[?&]board=([a-z0-9-]+)/) || [])[1];
           if (want) {
             for (var i = 0; i < select.options.length; i++) {
-              if (select.options[i].value === './manifest-lab-' + want + '.json') {
+              // An old-layout name (cyd) means its current build (cyd-next):
+              // the old one is frozen and has no test build of its own.
+              if (select.options[i].value === './manifest-lab-' + want + '.json' ||
+                  select.options[i].value === './manifest-lab-' + want + '-next.json') {
                 select.selectedIndex = i;
                 applySelection('board');
                 break;
