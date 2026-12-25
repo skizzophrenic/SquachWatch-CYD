@@ -884,6 +884,7 @@ int main(int argc, char** argv) {
             // of them arriving a second into the capture.
             if (getenv("SQUACHSIM_SNOOZE")) uiAlertSetSnoozePicking(true);
             if (getenv("SQUACHSIM_BROWSE")) uiAlertSetPreview(true);
+            if (getenv("SQUACHSIM_ARRIVE")) uiAlertSetArrive(true);   // Squachy brings it
             if (const char* q = getenv("SQUACHSIM_QUEUE")) {
                 static bool queued = false;
                 const uint32_t from = now + (uint32_t)frames * STEP_MS;
@@ -1752,6 +1753,16 @@ int main(int argc, char** argv) {
                 now = SimClock::nowMs;
                 // An afternoon, so the stops read as times of day.
                 if (!getenv("SQUACHSIM_EPOCH")) Clock::setEpoch(1795185780u);
+            }
+        }
+        // SQUACHSIM_SPARK=-84:-80:...: its last minute of signal, oldest first.
+        if (const char* sp = getenv("SQUACHSIM_SPARK")) {
+            Detection& row = *const_cast<Detection*>(d);
+            row.sparkCount = row.sparkHead = 0;
+            for (const char* q = sp; q && *q; q = strchr(q, ':') ? strchr(q, ':') + 1 : nullptr) {
+                row.rssi = (int8_t)atoi(q); row.spark[row.sparkHead] = row.rssi;
+                row.sparkHead = (uint8_t)((row.sparkHead + 1) % Detection::SPARK_N);
+                if (row.sparkCount < Detection::SPARK_N) row.sparkCount++;
             }
         }
         uiAlertInit(frame, *d);

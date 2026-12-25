@@ -194,8 +194,9 @@ struct Detection {
 
 // Detection::told. ALONG: this tag's "it came along with you" card has been
 // asked for. SURER: a weak match has just become a strong one, and its next
-// card says so.
-enum : uint8_t { TOLD_ALONG = 1, TOLD_SURER = 2 };
+// card says so. CARD: it has had a card. CARD_ALONG: one that said it came
+// along with you.
+enum : uint8_t { TOLD_ALONG = 1, TOLD_SURER = 2, TOLD_CARD = 4, TOLD_CARD_ALONG = 8 };
 enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2 };
 
 // A detection's vendor, safe to print. A record is zeroed before it is

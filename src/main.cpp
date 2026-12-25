@@ -4844,7 +4844,8 @@ static void enterAlert(const Detection& d) {
     PoliceCard::note(d, millis());   // the strip, once this card is closed
     s_cardFromTerminal = false;
     s_cardFromRawScan = false;
-    if (state != AppState::ALERT) {   // a fresh card starts with nothing behind it
+    const bool fresh = state != AppState::ALERT;
+    if (fresh) {   // a fresh card starts with nothing behind it
         dropQueue();
         s_cardReturn = AppState::CLEAR;
         s_runBusy = s_runEndAt && (millis() - s_runEndAt) < ALERT_RUN_GAP_MS;
@@ -4868,6 +4869,10 @@ static void enterAlert(const Detection& d) {
     s_infoPending = false;
     uiAlertInit(*canvas, d);
     engine.surerSaid(d.mac, d.type);   // this card says NOW SURE, once
+    {   // Squachy brings it the first time; the next in a line just follows on
+        const bool first = engine.firstCard(d.mac, d.type, Trail::following(d));
+        uiAlertSetArrive(first && fresh && !Regulars::nameFor(d.mac));
+    }
 #if defined(CYD_GPS)
     // Only for a live catch with a fresh fix: a card opened later from
     // NEARBY shows no place, because the board may have moved since.

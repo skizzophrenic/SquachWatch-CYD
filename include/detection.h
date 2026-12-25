@@ -290,6 +290,19 @@ public:
         for (uint8_t i = 0; i < _logCount; i++)
             if (_log[i].type == t && memcmp(_log[i].mac, mac, 6) == 0) _log[i].told &= (uint8_t)~TOLD_SURER;
     }
+    // Its card is going up: true for its first one since the board started, and
+    // for the first that says it came along with you.
+    bool firstCard(const uint8_t* mac, DetectionType t, bool along) {
+        const uint8_t bits = (uint8_t)(along ? TOLD_CARD | TOLD_CARD_ALONG : TOLD_CARD);
+        for (uint8_t i = 0; i < _logCount; i++) {
+            Detection& d = _log[i];
+            if (d.type != t || memcmp(d.mac, mac, 6) != 0) continue;
+            const bool first = (d.told & bits) != bits;
+            d.told |= bits;
+            return first;
+        }
+        return false;
+    }
     uint16_t countByType(DetectionType t) const { return _typeCounts[(uint8_t)t]; }
     // True while devices that were still around are being pushed off the end
     // of the full log (a room busier than LOG_CAP). The counts above keep

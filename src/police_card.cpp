@@ -1,5 +1,6 @@
 // SquachWatch-CYD -- the police card (see police_card.h).
 #include "police_card.h"
+#include "card_text.h"
 #include "detection.h"
 #include "ignore_list.h"
 #include "must_hear.h"
@@ -30,25 +31,10 @@ const Gear& gear(DetectionType t) {
     return G[t == DetectionType::AXON ? 0 : t == DetectionType::FLOCK ? 1 : t == DetectionType::ALPR ? 2 : 3];
 }
 
-// ---- lettering --------------------------------------------------------------
-void tx(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, int z, int maxW = 10000) {
-    char b[64]; int n = (maxW + z) / (6 * z); if (n < 1) return; if (n > 63) n = 63;
-    if ((int)strlen(s) > n) for (int i = n; i > n / 2; i--) if (s[i] == ' ') { n = i; break; }   // too long: whole words only
-    snprintf(b, (size_t)n + 1, "%s", s);
-    t.setTextFont(1); t.setTextSize(z); t.setTextWrap(false); t.setTextColor(c); t.setCursor(x, y); t.print(b);
-}
-int tw(const char* s, int z) { return (int)strlen(s) * 6 * z - z; }
-// The big face at any height: `cap` is how tall a capital comes out, less
-// where the words would not fit `maxW`. `at` 0 left, 1 centred, 2 right.
-// Returns the height it used.
-int big(TFT_eSPI& t, int x, int y, const char* s, int cap, int maxW, uint16_t c, int at = 0, int outline = 0) {
-    int x0, y0, x1, y1; Theme::bangersInkBox("H", Theme::BangersSize::LG, x0, y0, x1, y1);
-    const int full = Theme::bangersTextWidth(s, Theme::BangersSize::LG);
-    float k = (float)cap / (y1 - y0); if (full * k > maxW) k = (float)maxW / full;
-    float px = at == 1 ? x - full * k / 2 : at == 2 ? x - full * k : (float)x;
-    for (const char* p = s; *p; p++) { Theme::drawBangersGlyphScaled(t, (int)(px + 0.5f), y - (int)(y0 * k), *p, c, k, outline, INK); px += Theme::bangersGlyphAdvance(*p) * k; }
-    return (int)((y1 - y0) * k + 0.5f);
-}
+// ---- lettering (card_text.h) ----------------------------------------------------
+inline void tx(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, int z, int maxW = 10000) { CardText::small(t, x, y, s, c, z, maxW); }
+inline int  tw(const char* s, int z) { return CardText::smallW(s, z); }
+inline int  big(TFT_eSPI& t, int x, int y, const char* s, int cap, int maxW, uint16_t c, int at = 0, int outline = 0) { return CardText::big(t, x, y, s, cap, maxW, c, at, outline, INK); }
 
 // ---- pieces -------------------------------------------------------------------
 // The light bar: red and blue trade places once a second for ten seconds,
@@ -121,9 +107,7 @@ void button(TFT_eSPI& t, PoliceCard::Button id, const char* s, const Pal& p) {
     int x, y, w, h; if (!PoliceCard::rect(id, t.width(), t.height(), x, y, w, h)) return;
     const bool main = id == PoliceCard::GOT_IT; const int cap = std::min(h * (h < 26 ? 62 : 46) / 100, 34);
     t.fillRect(x, y, w, h, main ? p.a : p.bg); t.drawRect(x, y, w, h, p.a);
-    int x0, y0, x1, y1; Theme::bangersInkBox("H", Theme::BangersSize::LG, x0, y0, x1, y1);
-    const float k = std::min((float)cap / (y1 - y0), (float)(w - 8) / Theme::bangersTextWidth(s, Theme::BangersSize::LG));
-    big(t, x + w / 2, y + (h - (int)((y1 - y0) * k)) / 2, s, cap, w - 8, main ? INK : p.a, 1);
+    big(t, x + w / 2, y + (h - CardText::bigH(s, cap, w - 8)) / 2, s, cap, w - 8, main ? INK : p.a, 1);
     Theme::hotButton(x, y, w, h, s);
 }
 

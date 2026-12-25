@@ -1,12 +1,13 @@
 // SquachWatch-CYD — the alert card's skins: one card, eleven operating systems.
 //
-// The card's content (verdict, the trail of stops, the reasons, the facts, the
-// signal ladder, the five buttons) is the same in every skin and is drawn by
-// one routine inside whatever window the skin puts round it. A skin only
-// decides the chrome: the desk, the frame, the title bar, the buttons' faces
-// and how the window opens. TRAIL (id 0) is not a skin here: it is the card
-// ui_alert.cpp has always drawn, and it is what every panel too small for a
-// window gets whatever the pick (see fits()).
+// The card's content (what it is, how near, the last minute of signal, what to
+// do, or the way it took with you) is the same in every skin and is drawn by
+// one routine (alert_card_body.h) inside whatever window the skin puts round
+// it. A skin only decides the chrome: the desk, the frame, the title bar, the
+// buttons' faces and how the window opens. TRAIL (id 0) has no window: it is
+// the same card with a plain bar over it (alert_card_plain.h), and it is what
+// every panel too small or too narrow for a window gets whatever the pick
+// (see fits()).
 //
 // Colours come from the theme. Each skin draws with 21 colour roles (night,
 // plum, rose, peach, sun, aqua and the rest); DU5K, the dusk theme, fills them
@@ -14,8 +15,7 @@
 // one recipe from its own 12 colours, keeping its own background. Every role
 // is snapped to a colour an 8-bit frame holds exactly, so nothing bands.
 //
-// Laid out in a 320x240 design space, scaled evenly onto the panel and
-// centred; the desk fills the whole panel.
+// The windows are laid out in a 320x240 design space, stretched to the panel.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>
@@ -128,8 +128,9 @@ void setFrame(uint8_t* buf, int w, int h);
 bool fits(int w, int h);
 
 // motion: 0 FULL, 1 OPENING ONLY, 2 OFF. sunset: the desk behind the window.
+// arrive: Squachy comes up close with it for its first second (motion FULL only).
 void draw(TFT_eSPI& t, uint8_t id, const Card& c, uint32_t now, uint32_t openedAt,
-          uint32_t queueAt, uint8_t motion, bool sunset, uint8_t palette);
+          uint32_t queueAt, uint8_t motion, bool sunset, uint8_t palette, bool arrive = false);
 
 // Where the last draw() put things, in panel pixels. False before the first draw.
 bool buttonRect(uint8_t i, int& x, int& y, int& w, int& h);

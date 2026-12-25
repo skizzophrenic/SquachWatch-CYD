@@ -149,6 +149,21 @@ int main() {
         ck("four of its own kind: it waits, still owed", MustHear::linePlace(full, 4, 4, 2) == -1);
     }
 
+    suite("Squachy brings a device's first card, and not the ones after");
+    eng.clearLog();
+    {
+        const Detection tag = make(DetectionType::AIRTAG, 1), other = make(DetectionType::AIRTAG, 2);
+        eng.postBle(tag); eng.postBle(other);
+        ck("the first card", eng.firstCard(tag.mac, tag.type, false));
+        ck("not the second", !eng.firstCard(tag.mac, tag.type, false));
+        ck("another tag has its own", eng.firstCard(other.mac, other.type, false));
+        ck("again when it turns out to have come along", eng.firstCard(tag.mac, tag.type, true));
+        ck("once", !eng.firstCard(tag.mac, tag.type, true) && !eng.firstCard(tag.mac, tag.type, false));
+        ck("nothing for a device not on the log", !eng.firstCard(make(DetectionType::AIRTAG, 3).mac, tag.type, false));
+        eng.surerSaid(tag.mac, tag.type);
+        ck("NOW SURE being said does not make it new", !eng.firstCard(tag.mac, tag.type, false));
+    }
+
     suite("The Wi-Fi queue keeps places for what a signature knows");
     ck("empty: anything", MustHear::queueTakes(0, 8, false));
     ck("five in: no more ordinary traffic", !MustHear::queueTakes(5, 8, false));
