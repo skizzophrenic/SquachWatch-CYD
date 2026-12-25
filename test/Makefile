@@ -192,6 +192,10 @@ TESTS += csi_motion_test
 csi_motion_test_SRCS  := $(SRC)/sense_cyd/csi_motion_model.cpp
 csi_motion_test_FLAGS := -DSENSE_CYD_APP=1
 
+TESTS += chat_text_test
+chat_text_test_SRCS := $(SRC)/chat_text.cpp $(SRC)/tw_chat_font.S $(SRC)/emoji_chat_font.S
+chat_text_test_FLAGS := -DSQW_CHAT_TEXT_TEST=1 -DSQW_CHAT_FONT_PATH=\"../assets/chat-font/tw-chat-glyphs.bin\" -DSQW_CHAT_EMOJI_FONT_PATH=\"../assets/chat-emoji/emoji-chat-glyphs.bin\"
+
 .PHONY: all clean
 all: $(addprefix run-,$(TESTS))
 
@@ -208,6 +212,8 @@ run-$(1): $(OUT)/$(1)
 endef
 
 $(foreach t,$(TESTS),$(eval $(call TEST_rule,$(t))))
+
+$(OUT)/chat_text_test: $(INC)/chat_text.h ../assets/chat-font/tw-chat-glyphs.bin ../assets/chat-emoji/emoji-chat-glyphs.bin
 
 clean:
 	@rm -rf $(OUT)
