@@ -160,7 +160,7 @@ void castRow(TFT_eSPI& t, uint32_t now, int speaker, uint32_t reactUntil, uint32
 #else
 #define RK(N) { &RA_##N##0, &RA_##N##1 }, { nullptr, nullptr }, RA_##N##_PAL, RA_##N##_DIM
 #endif
-    static const Kind KIND[5] = { { RK(SQUACHY), 42, 19 }, { RK(ROBOT), 46, 0 }, { RK(VOID), 45, 0 }, { RK(MEATY), 0, 0 }, { RK(KITTY), 58, 13 } };   // by Who
+    static const Kind KIND[5] = { { RK(SQUACHY), 42, 8 }, { RK(ROBOT), 46, 0 }, { RK(VOID), 45, 0 }, { RK(MEATY), 0, 0 }, { RK(KITTY), 58, 13 } };   // by Who
 #ifdef ROW_BIG
     const bool big = K > 1.25f;
 #else
@@ -298,7 +298,7 @@ void castRow(TFT_eSPI& t, uint32_t now, int speaker, uint32_t reactUntil, uint32
         float grow = 1, fezUp = 0;
         if (joke) {
             const float q = (float)(tt - laughAt), sh = sinf(q * 0.021f);
-            if (who == WH_SQUACHY)      { const float d = rowHold(q, 60, 260, 800, 1050); head = (int)(11 * K * d) - (int)(5 * K * rowHold(q, 950, 1150, 1500, 1900)); sq[s] += 0.05f * sh - 0.13f * d; }      // doubled up, then right back
+            if (who == WH_SQUACHY)      { const float d = rowHold(q, 60, 260, 800, 1050); head = (int)(6 * K * d) - (int)(5 * K * rowHold(q, 950, 1150, 1500, 1900)); sq[s] += 0.05f * sh - 0.13f * d; }      // doubled up, then right back
             else if (who == WH_ROBOT)   { fezUp = 30 * K * fabsf(sinf(std::min(q, 1900.0f) * 0.00331f)) * (q < 950 ? 1.0f : 0.35f); body = (int)(1.5f * K * sinf(q * 0.06f)); dx = (int)(1.2f * K * sinf(q * 0.083f)); }  // it shakes him; the fez leaves
             else if (who == WH_VOID)    { grow = 1 + 0.13f * fabsf(sinf(q * 0.0045f)); body = head = dx = 0; }                                                                                                            // it makes him bigger
             else if (who == WH_MEATY)   { sq[s] += 0.24f * sinf(q * 0.0105f) * (1 - std::min(1.0f, q / 2600)); body = head = 0; }

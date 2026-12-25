@@ -7,8 +7,98 @@
 bool FastSprite::s_fast = true;
 FastSprite* g_frameSprite = nullptr;
 
-static inline uint8_t to8(uint32_t color) {
+static inline __attribute__((always_inline)) uint8_t to8(uint32_t color) {
     return (uint8_t)((color & 0xE000) >> 8 | (color & 0x0700) >> 6 | (color & 0x0018) >> 3);
+}
+
+// A run of one byte. Under a dozen, setting up a memset costs more than it saves.
+static inline __attribute__((always_inline)) void run8(uint8_t* p, int32_t n, uint8_t c) {
+    if (n > 12) { memset(p, c, (size_t)n); return; }
+    while (n-- > 0) *p++ = c;
+}
+
+void IRAM_ATTR FastSprite::drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) {
+    OutlineTrace::mark(x, y, w, 1);
+    if (!s_fast || _bpp != 8) { TFT_eSprite::drawFastHLine(x, y, w, color); return; }
+    if (!_created || _vpOoB) return;
+    x += _xDatum;
+    y += _yDatum;
+    if (y < _vpY || y >= _vpH || x >= _vpW) return;
+    if (x < _vpX) { w += x - _vpX; x = _vpX; }
+    if (x + w > _vpW) w = _vpW - x;
+    if (w < 1) return;
+    run8(_img8 + _iwidth * y + x, w, to8(color));
+}
+
+void IRAM_ATTR FastSprite::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+    OutlineTrace::mark(x, y, w, h);
+    if (!s_fast || _bpp != 8) { TFT_eSprite::fillRect(x, y, w, h, color); return; }
+    if (!_created || _vpOoB) return;
+    x += _xDatum;
+    y += _yDatum;
+    if (x >= _vpW || y >= _vpH) return;
+    if (x < _vpX) { w += x - _vpX; x = _vpX; }
+    if (y < _vpY) { h += y - _vpY; y = _vpY; }
+    if (x + w > _vpW) w = _vpW - x;
+    if (y + h > _vpH) h = _vpH - y;
+    if (w < 1 || h < 1) return;
+    const uint8_t c = to8(color);
+    const int32_t stride = _iwidth;
+    for (uint8_t* p = _img8 + stride * y + x; h--; p += stride) run8(p, w, c);
+}
+
+// The library's triangle to the pixel: the same order of corners, the same
+// divisions, the same rows shared between its two halves.
+void IRAM_ATTR FastSprite::tri(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
+    if (!s_fast || _bpp != 8) { TFT_eSPI::fillTriangle(x0, y0, x1, y1, x2, y2, color); return; }
+    if (!_created || _vpOoB) return;
+    int32_t k;
+    if (y0 > y1) { k = y0; y0 = y1; y1 = k; k = x0; x0 = x1; x1 = k; }
+    if (y1 > y2) { k = y2; y2 = y1; y1 = k; k = x2; x2 = x1; x1 = k; }
+    if (y0 > y1) { k = y0; y0 = y1; y1 = k; k = x0; x0 = x1; x1 = k; }
+    const uint8_t c = to8(color);
+    const int32_t top = _vpY, end = _vpH, left = _vpX, right = _vpW, ox = _xDatum, stride = _iwidth;
+    const bool traced = OutlineTrace::P::on;
+    uint8_t* row = _img8 + stride * (y0 + _yDatum);
+    int32_t Y = y0 + _yDatum;
+    // One row, from a to b with both ends in, clipped as drawFastHLine clips.
+    #define TRI_ROW(yy) do { \
+        if (a > b) { k = a; a = b; b = k; } \
+        if (traced) OutlineTrace::add(a, (yy), b - a + 1, 1); \
+        if (Y >= top) { \
+            a += ox; b += ox; \
+            if (a < left) a = left; \
+            if (b >= right) b = right - 1; \
+            if (b >= a) run8(row + a, b - a + 1, c); \
+        } } while (0)
+    int32_t a, b, y;
+    if (y0 == y2) {                                   // all on one row
+        a = b = x0;
+        if (x1 < a) a = x1; else if (x1 > b) b = x1;
+        if (x2 < a) a = x2; else if (x2 > b) b = x2;
+        if (Y < end) TRI_ROW(y0);
+        return;
+    }
+    const int32_t dx01 = x1 - x0, dy01 = y1 - y0, dx02 = x2 - x0, dy02 = y2 - y0, dx12 = x2 - x1, dy12 = y2 - y1;
+    int32_t sa = 0, sb = 0;
+    const int32_t last = y1 == y2 ? y1 : y1 - 1;
+    for (y = y0; y <= last; y++, Y++, row += stride) {
+        if (Y >= end) return;
+        a = x0 + sa / dy01;
+        b = x0 + sb / dy02;
+        sa += dx01; sb += dx02;
+        TRI_ROW(y);
+    }
+    sa = dx12 * (y - y1);
+    sb = dx02 * (y - y0);
+    for (; y <= y2; y++, Y++, row += stride) {
+        if (Y >= end) return;
+        a = x1 + sa / dy12;
+        b = x0 + sb / dy02;
+        sa += dx12; sb += dx02;
+        TRI_ROW(y);
+    }
+    #undef TRI_ROW
 }
 
 void FastSprite::drawPixel(int32_t x, int32_t y, uint32_t color) {
@@ -189,7 +279,7 @@ int FastSprite::selfCheck(Print& out) {
         else resetViewport();
 
         struct Case { const char* what; uint32_t a, b; };
-        Case cases[7];
+        Case cases[11];
         uint8_t n = 0;
 
         // pixel: all over, including well outside
@@ -218,6 +308,24 @@ int FastSprite::selfCheck(Print& out) {
             pattern([&](uint32_t i){ if (pen.row((int32_t)(mix(i + 1) % (H + 40)) - 20)) pen.run((int32_t)(mix(i) % (W + 40)) - 20, (int32_t)(mix(i + 2) % (i & 1 ? 14 : 400)), (uint16_t)mix(i + 3)); });
             cases[n].b = checksum(); n++;
         }
+
+        // the three that run from RAM: a horizontal line, a rectangle, a triangle
+        #define CHECK_PAIR(name, LIB, FAST) \
+            fillRect(-1000, -1000, 3000, 3000, 0x0000); pattern([&](uint32_t i){ LIB; }); cases[n].what = name; cases[n].a = checksum(); \
+            fillRect(-1000, -1000, 3000, 3000, 0x0000); pattern([&](uint32_t i){ FAST; }); cases[n].b = checksum(); n++
+        #define CX(k) ((int32_t)(mix(i + (k)) % (W + 80)) - 40)
+        #define CY(k) ((int32_t)(mix(i + (k)) % (H + 80)) - 40)
+        CHECK_PAIR("drawFastHLine", TFT_eSprite::drawFastHLine(CX(0), CY(1), (int32_t)(mix(i + 2) % 120), mix(i + 3)), drawFastHLine(CX(0), CY(1), (int32_t)(mix(i + 2) % 120), mix(i + 3)));
+        CHECK_PAIR("fillRect", TFT_eSprite::fillRect(CX(0), CY(1), (int32_t)(mix(i + 2) % 60), (int32_t)(mix(i + 4) % 50), mix(i + 3)), fillRect(CX(0), CY(1), (int32_t)(mix(i + 2) % 60), (int32_t)(mix(i + 4) % 50), mix(i + 3)));
+        // every third one small, as his fur is; the rest any shape at all
+        #define TX(k) (i % 3 ? CX(k) : CX(0) + (int32_t)(mix(i + (k)) % 9))
+        #define TY(k) (i % 3 ? CY(k) : CY(1) + (int32_t)(mix(i + (k)) % 7))
+        CHECK_PAIR("triangle", TFT_eSPI::fillTriangle(CX(0), CY(1), TX(2), TY(3), TX(4), TY(5), mix(i + 6)), tri(CX(0), CY(1), TX(2), TY(3), TX(4), TY(5), mix(i + 6)));
+        #undef CHECK_PAIR
+        #undef CX
+        #undef CY
+        #undef TX
+        #undef TY
 
         // line: every slope, both directions, ends in and out of bounds
         fillRect(-1000, -1000, 3000, 3000, 0x0000);
@@ -251,9 +359,9 @@ int FastSprite::selfCheck(Print& out) {
                     }
                 }
                 n++;
-                if (n >= 7) break;
+                if (n >= 11) break;
             }
-            if (n >= 7) break;
+            if (n >= 11) break;
         }
 
         for (uint8_t k = 0; k < n; k++) {

@@ -24,10 +24,11 @@ static inline uint32_t tempo(uint32_t ms) { return ms * s_tempoPct / 100; }
 #include "clock.h"
 #include "dex.h"
 #include "void_eye.h"
+#include "fast_sprite.h"
+#include "row_pen.h"
 #if SQUACH_MESH
 #include "emote_script.h"   // spokenName, for the banter
 #include "draw_band.h"
-#include "fast_sprite.h"
 #include "squachmesh.h"     // OUTFIT_N, checked against OutfitId::COUNT below
 #endif
 #include <Arduino.h>
@@ -95,9 +96,9 @@ static void wideLine(TFT_eSPI& t, float ax, float ay, float bx, float by, float 
     const int   r   = (int)(wd / 2);
     if (len < 0.01f) { t.fillCircle((int)ax, (int)ay, r, color); return; }
     const float nx = -dy / len * (wd / 2), ny = dx / len * (wd / 2);
-    t.fillTriangle((int)(ax + nx), (int)(ay + ny), (int)(ax - nx), (int)(ay - ny),
+    fillTri(t, (int)(ax + nx), (int)(ay + ny), (int)(ax - nx), (int)(ay - ny),
                    (int)(bx + nx), (int)(by + ny), color);
-    t.fillTriangle((int)(bx + nx), (int)(by + ny), (int)(bx - nx), (int)(by - ny),
+    fillTri(t, (int)(bx + nx), (int)(by + ny), (int)(bx - nx), (int)(by - ny),
                    (int)(ax - nx), (int)(ay - ny), color);
     t.fillCircle((int)ax, (int)ay, r, color);
     t.fillCircle((int)bx, (int)by, r, color);
@@ -4696,10 +4697,10 @@ static uint32_t yzHash(uint32_t v) {
 // A four-pointed star.
 static void yzStar(TFT_eSPI& t, int x, int y, int r, uint16_t c) {
     const int n = r / 3 > 0 ? r / 3 : 1;
-    t.fillTriangle(x - r, y, x + r, y, x, y - n, c);
-    t.fillTriangle(x - r, y, x + r, y, x, y + n, c);
-    t.fillTriangle(x, y - r, x, y + r, x - n, y, c);
-    t.fillTriangle(x, y - r, x, y + r, x + n, y, c);
+    fillTri(t, x - r, y, x + r, y, x, y - n, c);
+    fillTri(t, x - r, y, x + r, y, x, y + n, c);
+    fillTri(t, x, y - r, x, y + r, x - n, y, c);
+    fillTri(t, x, y - r, x, y + r, x + n, y, c);
 }
 
 static void yzOrb(TFT_eSPI& t, int x, int y, int r, uint16_t c, uint16_t hi) {
@@ -4720,8 +4721,8 @@ static void yzAcross(TFT_eSPI& t, int x0, int y0, int x1, int y1, int u0, int u1
     const float bx = x0 + dx * u1 / 100.0f, by = y0 + dy * u1 / 100.0f;
     const int a0x = (int)(ax + nx * h0), a0y = (int)(ay + ny * h0), a1x = (int)(ax - nx * h0), a1y = (int)(ay - ny * h0);
     const int b0x = (int)(bx + nx * h1), b0y = (int)(by + ny * h1), b1x = (int)(bx - nx * h1), b1y = (int)(by - ny * h1);
-    t.fillTriangle(a0x, a0y, a1x, a1y, b0x, b0y, c);
-    t.fillTriangle(a1x, a1y, b0x, b0y, b1x, b1y, c);
+    fillTri(t, a0x, a0y, a1x, a1y, b0x, b0y, c);
+    fillTri(t, a1x, a1y, b0x, b0y, b1x, b1y, c);
 }
 
 // One bell sleeve and its gold cuff, along an arm.
@@ -4853,8 +4854,8 @@ static void yzRobe(TFT_eSPI& t, int cx2, int hy, float scale) {
     // draws a piece five times, and this is the biggest piece he wears.
     auto body = [&](int g, uint16_t c) {
         const int tw = S(th + 1) + g, bw = hw + g;
-        t.fillTriangle(cx2 - tw, top - g, cx2 + tw, top - g, cx2 + bw, hem + g, c);
-        t.fillTriangle(cx2 - tw, top - g, cx2 + bw, hem + g, cx2 - bw, hem + g, c);
+        fillTri(t, cx2 - tw, top - g, cx2 + tw, top - g, cx2 + bw, hem + g, c);
+        fillTri(t, cx2 - tw, top - g, cx2 + bw, hem + g, cx2 - bw, hem + g, c);
     };
     body(1, TFT_BLACK);
     body(0, YZ_ROBE);
@@ -4862,8 +4863,8 @@ static void yzRobe(TFT_eSPI& t, int cx2, int hy, float scale) {
     if (hem > top) {
         const int y0 = hem - S(3);
         const int w0 = S(th + 1) + ((hw - S(th + 1)) * (y0 - top)) / (hem - top);
-        t.fillTriangle(cx2 - w0, y0, cx2 + w0, y0, cx2 + hw, hem, YZ_GOLD);
-        t.fillTriangle(cx2 - w0, y0, cx2 + hw, hem, cx2 - hw, hem, YZ_GOLD);
+        fillTri(t, cx2 - w0, y0, cx2 + w0, y0, cx2 + hw, hem, YZ_GOLD);
+        fillTri(t, cx2 - w0, y0, cx2 + hw, hem, cx2 - hw, hem, YZ_GOLD);
         t.fillRect(cx2 - S(2), top + 1, S(4), hem - top - S(3), YZ_GOLD);
         for (int k = 0; k < 3; k++)
             t.fillRect(cx2 - S(1), hy + S(34) + k * S(4), S(2), S(2), YZ_DARK);
@@ -4880,10 +4881,10 @@ static void yzRobe(TFT_eSPI& t, int cx2, int hy, float scale) {
         const int out = (k == 0) ? fx[k] + S(1) : fx[k] + S(12) - S(1);
         // One copy a pixel bigger for the outline, like the robe.
         t.fillRoundRect(fx[k] - 1, fy[k] - 1, S(12) + 2, S(6) + 2, 3, TFT_BLACK);
-        t.fillTriangle(out, fy[k] + S(1) - 1, out, fy[k] + S(6), out + sg * (S(5) + 1), fy[k] + S(4), TFT_BLACK);
+        fillTri(t, out, fy[k] + S(1) - 1, out, fy[k] + S(6), out + sg * (S(5) + 1), fy[k] + S(4), TFT_BLACK);
         t.fillRect(out + sg * S(5), fy[k] + S(4) - 1, 1, 3, TFT_BLACK);
         t.fillRoundRect(fx[k], fy[k], S(12), S(6), 2, YZ_DARK);
-        t.fillTriangle(out, fy[k] + S(1), out, fy[k] + S(6) - 1, out + sg * S(5), fy[k] + S(4), YZ_DARK);
+        fillTri(t, out, fy[k] + S(1), out, fy[k] + S(6) - 1, out + sg * S(5), fy[k] + S(4), YZ_DARK);
     }
 }
 
@@ -4898,11 +4899,11 @@ static void yzBehindHead(TFT_eSPI& t, int cx2, int hh, float scale) {
         yzSleeve(t, s_yzArm[k][0], s_yzArm[k][1], s_yzArm[k][2], s_yzArm[k][3], scale);
     // A tall collar standing up either side of his head, lined in red.
     for (int8_t sg = -1; sg <= 1; sg += 2) {
-        t.fillTriangle(cx2 + sg * (S(6) - 2), hh + S(26) + 1, cx2 + sg * (S(19) + 2), hh + S(27) + 1,
+        fillTri(t, cx2 + sg * (S(6) - 2), hh + S(26) + 1, cx2 + sg * (S(19) + 2), hh + S(27) + 1,
                        cx2 + sg * (S(25) + 1), hh + S(3) - 3, TFT_BLACK);
-        t.fillTriangle(cx2 + sg * S(6), hh + S(26), cx2 + sg * S(19), hh + S(27),
+        fillTri(t, cx2 + sg * S(6), hh + S(26), cx2 + sg * S(19), hh + S(27),
                        cx2 + sg * S(25), hh + S(3), YZ_DARK);
-        t.fillTriangle(cx2 + sg * S(9), hh + S(26), cx2 + sg * S(17), hh + S(26),
+        fillTri(t, cx2 + sg * S(9), hh + S(26), cx2 + sg * S(17), hh + S(26),
                        cx2 + sg * S(23), hh + S(8), YZ_LINING);
         wideLine(t, cx2 + sg * S(19), hh + S(27), cx2 + sg * S(25), hh + S(3), S(1) + 1, YZ_GOLD);
     }
@@ -4926,8 +4927,8 @@ static void yzCone(TFT_eSPI& t, int cx, int hh, float scale, int ox, int oy, uin
         const int ay = hh + (int)(SP[i][0] * scale) + oy, by = hh + (int)(SP[i + 1][0] * scale) + oy;
         const int aw = (int)(SP[i][1] * scale) + g, bw = (int)(SP[i + 1][1] * scale) + g;
         const int al = cx + ox - aw + (2 * aw * cut) / 100, bl = cx + ox - bw + (2 * bw * cut) / 100;
-        t.fillTriangle(al, ay, cx + ox + aw, ay, cx + ox + bw, by, c);
-        t.fillTriangle(al, ay, cx + ox + bw, by, bl, by, c);
+        fillTri(t, al, ay, cx + ox + aw, ay, cx + ox + bw, by, c);
+        fillTri(t, al, ay, cx + ox + bw, by, bl, by, c);
     }
 }
 
@@ -4957,8 +4958,8 @@ static void yzFront(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
         t.fillRoundRect(cx2 - S(14) - g, hh + S(16) - g, S(5) + 2 * g, S(10) + 2 * g, S(2), c);
         t.fillRoundRect(cx2 + S(9) - g,  hh + S(16) - g, S(5) + 2 * g, S(10) + 2 * g, S(2), c);
         t.fillRect(cx2 - S(12) - g, hh + S(22), S(24) + 2 * g, S(5), c);
-        t.fillTriangle(cx2 - S(12) - g, hh + S(26), cx2 + S(1) + g, hh + S(26), cx2 - S(6), hh + S(41) + 2 * g, c);
-        t.fillTriangle(cx2 - S(1) - g, hh + S(26), cx2 + S(12) + g, hh + S(26), cx2 + S(6), hh + S(41) + 2 * g, c);
+        fillTri(t, cx2 - S(12) - g, hh + S(26), cx2 + S(1) + g, hh + S(26), cx2 - S(6), hh + S(41) + 2 * g, c);
+        fillTri(t, cx2 - S(1) - g, hh + S(26), cx2 + S(12) + g, hh + S(26), cx2 + S(6), hh + S(41) + 2 * g, c);
     };
     fork(1, ink);
     fork(0, YZ_BEARD);
@@ -4992,8 +4993,8 @@ static void yzFront(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
     auto band = [&](float y0, float y1) {
         const int wa = coneW(y0), wb = coneW(y1);
         const int ya = hh - (int)(y0 * scale), yb = hh - (int)(y1 * scale);
-        t.fillTriangle(cx2 - wa, ya, cx2 + wa, ya, cx2 + wb, yb, trim);
-        t.fillTriangle(cx2 - wa, ya, cx2 + wb, yb, cx2 - wb, yb, trim);
+        fillTri(t, cx2 - wa, ya, cx2 + wa, ya, cx2 + wb, yb, trim);
+        fillTri(t, cx2 - wa, ya, cx2 + wb, yb, cx2 - wb, yb, trim);
     };
     band(0.5f, 3.5f);
     band(15.0f, 16.5f);
@@ -5109,7 +5110,7 @@ static void o9Gi(TFT_eSPI& t, int cx2, int hy, int ground, uint32_t now, float s
     t.fillRoundRect(cx2 - S(th + 2) - 1, top - S(1) - 1, S(2 * th + 4) + 2, by - top + S(3) + 2, S(4), TFT_BLACK);
     t.fillRoundRect(cx2 - S(th + 2), top - S(1), S(2 * th + 4), by - top + S(3), S(4), O9_GI);
     // The undershirt in its V, the lapels, the belt and its knot.
-    t.fillTriangle(cx2 - S(7), top, cx2 + S(7), top, cx2, top + S(11), O9_BLUE);
+    fillTri(t, cx2 - S(7), top, cx2 + S(7), top, cx2, top + S(11), O9_BLUE);
     wideLine(t, cx2 - S(7), top, cx2 + S(1), top + S(12), S(1) + 1, O9_GIDK);
     wideLine(t, cx2 + S(7), top, cx2 - S(1), top + S(12), S(1) + 1, O9_GIDK);
     t.fillRect(cx2 - S(th + 1), by, S(2 * th + 2), S(4), O9_BLUE);
@@ -5117,8 +5118,8 @@ static void o9Gi(TFT_eSPI& t, int cx2, int hy, int ground, uint32_t now, float s
     t.drawFastHLine(cx2 - S(th + 1), by + S(4), S(2 * th + 2), TFT_BLACK);
     inked(TFT_BLACK, O9_BLUE, [&](int ox, int oy, uint16_t c) {
         t.fillRect(cx2 - S(4) + ox, by - S(1) + oy, S(5), S(6), c);
-        t.fillTriangle(cx2 - S(4) + ox, by + S(4) + oy, cx2 - S(1) + ox, by + S(4) + oy, cx2 - S(6) + ox, by + S(12) + oy, c);
-        t.fillTriangle(cx2 - S(2) + ox, by + S(4) + oy, cx2 + S(1) + ox, by + S(4) + oy, cx2 + S(1) + ox, by + S(11) + oy, c);
+        fillTri(t, cx2 - S(4) + ox, by + S(4) + oy, cx2 - S(1) + ox, by + S(4) + oy, cx2 - S(6) + ox, by + S(12) + oy, c);
+        fillTri(t, cx2 - S(2) + ox, by + S(4) + oy, cx2 + S(1) + ox, by + S(4) + oy, cx2 + S(1) + ox, by + S(11) + oy, c);
     });
     // A white disc on his chest, with a mark of his own on it.
     const int ex = cx2 + S(6), ey = top + S(5);
@@ -5158,7 +5159,7 @@ static void o9BehindHead(TFT_eSPI& t, int cx2, int hh, float scale) {
             vx[k] += (vx[k] > mx) - (vx[k] < mx);
             vy[k] += (vy[k] > my) - (vy[k] < my);
         }
-        t.fillTriangle(vx[0], vy[0], vx[1], vy[1], vx[2], vy[2] - 1, TFT_BLACK);
+        fillTri(t, vx[0], vy[0], vx[1], vy[1], vx[2], vy[2] - 1, TFT_BLACK);
     }
     // Each spike is gold down its left and a darker gold down its right, so
     // it reads as a sheaf. The two halves are filled once each -- the left,
@@ -5170,14 +5171,14 @@ static void o9BehindHead(TFT_eSPI& t, int cx2, int hh, float scale) {
         const int ax = cx2 + S(O9_HAIR[i][0]), ay = hh + S(O9_HAIR[i][1]);
         const int bx = cx2 + S(O9_HAIR[i][2]), by = hh + S(O9_HAIR[i][3]);
         const int mx = cx2 + S((O9_HAIR[i][0] + O9_HAIR[i][2]) / 2), my = hh + S((O9_HAIR[i][1] + O9_HAIR[i][3]) / 2);
-        t.fillTriangle(ax, ay, mx, my, tx[i], ty[i], O9_GOLD);
-        t.fillTriangle(ax, ay, bx, by, mx, my, O9_GOLD);
+        fillTri(t, ax, ay, mx, my, tx[i], ty[i], O9_GOLD);
+        fillTri(t, ax, ay, bx, by, mx, my, O9_GOLD);
     }
     // The right halves, a light line up the middle, and a glint running up
     // one spike at a time.
     for (uint8_t i = 0; i < 8; i++) {
         const int mx = cx2 + S((O9_HAIR[i][0] + O9_HAIR[i][2]) / 2), my = hh + S((O9_HAIR[i][1] + O9_HAIR[i][3]) / 2);
-        t.fillTriangle(mx, my, cx2 + S(O9_HAIR[i][2]), hh + S(O9_HAIR[i][3]), tx[i], ty[i], O9_GOLDDK);
+        fillTri(t, mx, my, cx2 + S(O9_HAIR[i][2]), hh + S(O9_HAIR[i][3]), tx[i], ty[i], O9_GOLDDK);
         t.drawLine(mx, my, tx[i], ty[i], O9_GOLDHI);
     }
     const uint8_t g = (uint8_t)((s_o9Now / 600u) % 8u);
@@ -5214,16 +5215,16 @@ static void o9Front(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
     for (const auto& b : B) {
         const int ax = cx2 + S(b[0]), ay = hh + S(b[1]), bx = cx2 + S(b[2]), by = hh + S(b[3]);
         const int cx = cx2 + S(b[4]), cy = hh + S(b[5]);
-        t.fillTriangle(ax - 1, ay, bx - 1, by, cx - 1, cy, TFT_BLACK);
-        t.fillTriangle(ax + 1, ay, bx + 1, by, cx + 1, cy, TFT_BLACK);
-        t.fillTriangle(ax, ay, bx, by, cx, cy + 1, TFT_BLACK);
+        fillTri(t, ax - 1, ay, bx - 1, by, cx - 1, cy, TFT_BLACK);
+        fillTri(t, ax + 1, ay, bx + 1, by, cx + 1, cy, TFT_BLACK);
+        fillTri(t, ax, ay, bx, by, cx, cy + 1, TFT_BLACK);
     }
     for (const auto& b : B) {
-        t.fillTriangle(cx2 + S(b[0]), hh + S(b[1]), cx2 + S(b[2]), hh + S(b[3]), cx2 + S(b[4]), hh + S(b[5]), O9_GOLD);
+        fillTri(t, cx2 + S(b[0]), hh + S(b[1]), cx2 + S(b[2]), hh + S(b[3]), cx2 + S(b[4]), hh + S(b[5]), O9_GOLD);
         t.drawLine(cx2 + S((b[0] + b[2]) / 2), hh + S(b[1]) + 1, cx2 + S(b[4]), hh + S(b[5]) - 1, O9_GOLDHI);
     }
     inked(TFT_BLACK, O9_GOLD, [&](int ox, int oy, uint16_t c) {
-        t.fillTriangle(cx2 - S(3) + ox, hh + S(1) + oy, cx2 + S(1) + ox, hh + S(1) + oy, cx2 - S(4) + ox, hh + S(12) + oy, c);
+        fillTri(t, cx2 - S(3) + ox, hh + S(1) + oy, cx2 + S(1) + ox, hh + S(1) + oy, cx2 - S(4) + ox, hh + S(12) + oy, c);
     });
 
     if (m == Mood::SLEEPY) return;
@@ -5358,7 +5359,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             const int hoodTop = hy - S(9);
             const int top = hoodTop < s_topLimit ? s_topLimit : hoodTop;
             const int antennaTop = top - S(4) < s_topLimit ? s_topLimit : top - S(4);
-            t.fillTriangle(cx2 - S(12), hy, cx2, top, cx2 + S(12), hy, hood);
+            fillTri(t, cx2 - S(12), hy, cx2, top, cx2 + S(12), hy, hood);
             for (int side : {-1, 1}) {
                 const int x = cx2 + side * S(5);
                 t.drawLine(x, hy - S(2), x + side * S(5), antennaTop, hood);
@@ -5728,17 +5729,17 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 for (uint8_t q = 0; q < 4; q++) {
                     const int ox = O[q][0], oy = O[q][1];
                     t.fillRoundRect(cx2 - S(14) + ox, hy - S(8) + oy, S(28), S(7), S(3), BLACK);
-                    t.fillTriangle(cx2 - Sf(13.5f) + ox, mhy - Sf(6.5f) + oy, cx2 + Sf(13.5f) + ox, mhy - Sf(8.0f) + oy,
+                    fillTri(t, cx2 - Sf(13.5f) + ox, mhy - Sf(6.5f) + oy, cx2 + Sf(13.5f) + ox, mhy - Sf(8.0f) + oy,
                                    cx2 + Sf(13.5f) + ox, mhy - Sf(2.0f) + oy, BLACK);
-                    t.fillTriangle(cx2 - Sf(13.5f) + ox, mhy - Sf(6.5f) + oy, cx2 + Sf(13.5f) + ox, mhy - Sf(2.0f) + oy,
+                    fillTri(t, cx2 - Sf(13.5f) + ox, mhy - Sf(6.5f) + oy, cx2 + Sf(13.5f) + ox, mhy - Sf(2.0f) + oy,
                                    cx2 - Sf(13.5f) + ox, mhy - Sf(0.5f) + oy, BLACK);
-                    t.fillTriangle(cx2 - Sf(13.0f) + ox, mhy - Sf(5.5f) + oy, cx2 - Sf(4.0f) + ox, mhy - Sf(8.5f) + oy,
+                    fillTri(t, cx2 - Sf(13.0f) + ox, mhy - Sf(5.5f) + oy, cx2 - Sf(4.0f) + ox, mhy - Sf(8.5f) + oy,
                                    cx2 - Sf(11.0f) + ox, earTip + oy, BLACK);
-                    t.fillTriangle(cx2 + Sf(13.0f) + ox, mhy - Sf(5.5f) + oy, cx2 + Sf(4.0f) + ox, mhy - Sf(8.5f) + oy,
+                    fillTri(t, cx2 + Sf(13.0f) + ox, mhy - Sf(5.5f) + oy, cx2 + Sf(4.0f) + ox, mhy - Sf(8.5f) + oy,
                                    cx2 + Sf(11.0f) + ox, earTip + oy, BLACK);
-                    t.fillTriangle(cx2 - Sf(14.0f) + ox, mhy - Sf(1.0f) + oy, cx2 + Sf(14.0f) + ox, mhy - Sf(2.5f) + oy,
+                    fillTri(t, cx2 - Sf(14.0f) + ox, mhy - Sf(1.0f) + oy, cx2 + Sf(14.0f) + ox, mhy - Sf(2.5f) + oy,
                                    cx2 + Sf(14.0f) + ox, mhy + Sf(1.0f) + oy, BLACK);
-                    t.fillTriangle(cx2 - Sf(14.0f) + ox, mhy - Sf(1.0f) + oy, cx2 - Sf(14.0f) + ox, mhy + Sf(2.5f) + oy,
+                    fillTri(t, cx2 - Sf(14.0f) + ox, mhy - Sf(1.0f) + oy, cx2 - Sf(14.0f) + ox, mhy + Sf(2.5f) + oy,
                                    cx2 + Sf(14.0f) + ox, mhy + Sf(1.0f) + oy, BLACK);
                 }
             }
@@ -5764,15 +5765,15 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             // that says wolf.
             const int ctl = mhy - Sf(6.5f), ctr = mhy - Sf(8.0f);   // top corners
             const int cbl = mhy - Sf(0.5f), cbr = mhy - Sf(2.0f);   // bottom corners
-            t.fillTriangle(cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), ctr,
+            fillTri(t, cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), ctr,
                            cx2 + Sf(13.5f), cbr, peltMid);
-            t.fillTriangle(cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), cbr,
+            fillTri(t, cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), cbr,
                            cx2 - Sf(13.5f), cbl, peltMid);
             // Brow, a shade lighter along the top edge, following the same
             // slant so the tilt reads even where the skull meets the ears.
-            t.fillTriangle(cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), ctr,
+            fillTri(t, cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), ctr,
                            cx2 + Sf(13.5f), ctr + Sf(2.2f), peltLit);
-            t.fillTriangle(cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), ctr + Sf(2.2f),
+            fillTri(t, cx2 - Sf(13.5f), ctl, cx2 + Sf(13.5f), ctr + Sf(2.2f),
                            cx2 - Sf(13.5f), ctl + Sf(2.2f), peltLit);
 
             // Ears go on AFTER the skull, not under it. This was the whole
@@ -5785,16 +5786,16 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             // ears growing out of the top of a skull, not out of its
             // temples. The tips are set by earTip, so this raises where
             // each ear starts without shortening it.
-            t.fillTriangle(cx2 - Sf(13.0f), mhy - Sf(5.5f), cx2 - Sf(4.0f), mhy - Sf(8.5f),
+            fillTri(t, cx2 - Sf(13.0f), mhy - Sf(5.5f), cx2 - Sf(4.0f), mhy - Sf(8.5f),
                            cx2 - Sf(11.0f), earTip, peltDark);
-            t.fillTriangle(cx2 + Sf(13.0f), mhy - Sf(5.5f), cx2 + Sf(4.0f), mhy - Sf(8.5f),
+            fillTri(t, cx2 + Sf(13.0f), mhy - Sf(5.5f), cx2 + Sf(4.0f), mhy - Sf(8.5f),
                            cx2 + Sf(11.0f), earTip, peltDark);
             // Inner ear, shorter, and pink: grey inside grey was one more
             // shade of the same mask.
             const uint16_t earPink = (uint16_t)0xDB72;
-            t.fillTriangle(cx2 - Sf(11.0f), mhy - Sf(6.5f), cx2 - Sf(6.0f), mhy - Sf(8.5f),
+            fillTri(t, cx2 - Sf(11.0f), mhy - Sf(6.5f), cx2 - Sf(6.0f), mhy - Sf(8.5f),
                            cx2 - Sf(10.0f), earTip + Sf(4.0f), earPink);
-            t.fillTriangle(cx2 + Sf(11.0f), mhy - Sf(6.5f), cx2 + Sf(6.0f), mhy - Sf(8.5f),
+            fillTri(t, cx2 + Sf(11.0f), mhy - Sf(6.5f), cx2 + Sf(6.0f), mhy - Sf(8.5f),
                            cx2 + Sf(10.0f), earTip + Sf(4.0f), earPink);
 
             // Sockets, lit. These used to be deliberately dead on the
@@ -5822,9 +5823,9 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             // Jaw line, running at an angle across him rather than square.
             // Two triangles making one slanted band: thicker on the left,
             // riding up toward the right.
-            t.fillTriangle(cx2 - Sf(14.0f), mhy - Sf(1.0f), cx2 + Sf(14.0f), mhy - Sf(2.5f),
+            fillTri(t, cx2 - Sf(14.0f), mhy - Sf(1.0f), cx2 + Sf(14.0f), mhy - Sf(2.5f),
                            cx2 + Sf(14.0f), mhy + Sf(1.0f), peltLit);
-            t.fillTriangle(cx2 - Sf(14.0f), mhy - Sf(1.0f), cx2 - Sf(14.0f), mhy + Sf(2.5f),
+            fillTri(t, cx2 - Sf(14.0f), mhy - Sf(1.0f), cx2 - Sf(14.0f), mhy + Sf(2.5f),
                            cx2 + Sf(14.0f), mhy + Sf(1.0f), peltLit);
 
             // Four teeth, shortening as they climb the slanted jaw. The
@@ -5841,7 +5842,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 // touching the top edge of the lens, never over it.
                 const int ty = mhy + (int)(scale * (1.3f - 0.5f * (float)i));
                 const int tl = (int)(scale * (2.2f - 0.3f * (float)i));
-                t.fillTriangle(fx, ty, fx + Sf(3.4f), ty, fx + Sf(1.7f), ty + tl, WHITE);
+                fillTri(t, fx, ty, fx + Sf(3.4f), ty, fx + Sf(1.7f), ty + tl, WHITE);
             }
 
             // Pelt over both shoulders, hung on the arms THEMSELVES.
@@ -5874,7 +5875,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 t.fillCircle(px, py, Sf(3.5f), peltMid);
                 for (int c = -1; c <= 1; c++) {
                     const int cxw = px + c * Sf(2.0f);
-                    t.fillTriangle(cxw - Sf(0.8f), py + Sf(2.0f), cxw + Sf(0.8f), py + Sf(2.0f),
+                    fillTri(t, cxw - Sf(0.8f), py + Sf(2.0f), cxw + Sf(0.8f), py + Sf(2.0f),
                                    cxw, py + Sf(4.5f), WHITE);
                 }
             };
@@ -5912,17 +5913,17 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             // rather than sitting on it as a separate triangle.
             const int o = S(1) > 1 ? S(1) : 1;
             const int jawW = S(5), jawBot = hy + S(13);     // past the shades, above the ears
-            t.fillTriangle(cx2 - S(8) - o, hy - S(6), cx2 + S(8) + o, hy - S(6),
+            fillTri(t, cx2 - S(8) - o, hy - S(6), cx2 + S(8) + o, hy - S(6),
                            cx2 + S(4), hy - S(18) - o, eyeBk);
-            t.fillTriangle(cx2 - S(10) - o, hy - S(9), cx2 - S(6), hy - S(9), cx2 - S(6), hy - S(12) - o, eyeBk);
-            t.fillTriangle(cx2 + S(11) + o, hy - S(9), cx2 + S(6), hy - S(9), cx2 + S(6), hy - S(13) - o, eyeBk);
+            fillTri(t, cx2 - S(10) - o, hy - S(9), cx2 - S(6), hy - S(9), cx2 - S(6), hy - S(12) - o, eyeBk);
+            fillTri(t, cx2 + S(11) + o, hy - S(9), cx2 + S(6), hy - S(9), cx2 + S(6), hy - S(13) - o, eyeBk);
             t.fillRoundRect(cx2 - halfW - o, hy - S(10) - o, halfW * 2 + 2 * o, S(11) + 2 * o, S(5), eyeBk);
             t.fillRoundRect(cx2 - halfW - o, hy - S(2), jawW + 2 * o, jawBot - (hy - S(2)) + o, S(2), eyeBk);
             t.fillRoundRect(cx2 + halfW - jawW - o, hy - S(2), jawW + 2 * o, jawBot - (hy - S(2)) + o, S(2), eyeBk);
-            t.fillTriangle(cx2 - S(7), hy - S(7), cx2 + S(7), hy - S(7),
+            fillTri(t, cx2 - S(7), hy - S(7), cx2 + S(7), hy - S(7),
                            cx2 + S(4), hy - S(18), silvDk);
-            t.fillTriangle(cx2 - S(10), hy - S(9), cx2 - S(6), hy - S(9), cx2 - S(6), hy - S(12), silvDk);
-            t.fillTriangle(cx2 + S(11), hy - S(9), cx2 + S(6), hy - S(9), cx2 + S(6), hy - S(13), silvDk);
+            fillTri(t, cx2 - S(10), hy - S(9), cx2 - S(6), hy - S(9), cx2 - S(6), hy - S(12), silvDk);
+            fillTri(t, cx2 + S(11), hy - S(9), cx2 + S(6), hy - S(9), cx2 + S(6), hy - S(13), silvDk);
             t.fillRoundRect(cx2 - halfW, hy - S(10), halfW * 2, S(11), S(5), silvDk);
             // The jaw corners: the hood's sides carried down past the eyes.
             t.fillRoundRect(cx2 - halfW, hy - S(2), jawW, jawBot - (hy - S(2)), S(2), silvDk);
@@ -5942,7 +5943,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 const int tw = (x1 - x0) / 7;
                 for (int i = 0; i < 7 && tw > 0; i++) {
                     const int a = x0 + i * tw;
-                    t.fillTriangle(a, hy + S(4), a + tw, hy + S(4),
+                    fillTri(t, a, hy + S(4), a + tw, hy + S(4),
                                    a + tw / 2, hy + S(8), WHITE);
                 }
             }
@@ -5980,7 +5981,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                     const int tx = bx[k] + (int)(ux * (float)S(1) * over +
                                                  out * (float)S(1) * over * 0.9f);
                     const int ty = by[k] + (int)(uy * (float)S(1) * over * 0.55f);
-                    t.fillTriangle(ax[k] + (int)(px * hw), ay[k] + (int)(py * hw),
+                    fillTri(t, ax[k] + (int)(px * hw), ay[k] + (int)(py * hw),
                                    ax[k] - (int)(px * hw), ay[k] - (int)(py * hw),
                                    tx, ty, silv);
                     // A keyline down BOTH edges. With the tip thrown outward
@@ -6015,10 +6016,10 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 // Gill slashes up on the chest, above where the fins reach.
                 for (int i = 0; i < 3; i++) {
                     const int gx = cx2 + hw - S(4) - i * S(3);
-                    t.fillTriangle(gx, hy + S(24), gx + S(1), hy + S(24),
+                    fillTri(t, gx, hy + S(24), gx + S(1), hy + S(24),
                                    gx - S(1), hy + S(28), silvHi);
                     const int gl = cx2 - hw + S(4) + i * S(3);
-                    t.fillTriangle(gl, hy + S(24), gl - S(1), hy + S(24),
+                    fillTri(t, gl, hy + S(24), gl - S(1), hy + S(24),
                                    gl + S(1), hy + S(28), silvHi);
                 }
             }
@@ -6034,7 +6035,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             int baseY = hy;
             int tipY  = baseY - S(24);
             int baseW = S(9);
-            t.fillTriangle(cx2 - baseW / 2, baseY, cx2 + baseW / 2, baseY, cx2, tipY, WHITE);
+            fillTri(t, cx2 - baseW / 2, baseY, cx2 + baseW / 2, baseY, cx2, tipY, WHITE);
             // Candy-cane twist: diagonal rainbow stripes crossing the
             // cone (rather than flat horizontal bands) so it reads as
             // a spiral, narrowing to match the cone's taper as they
@@ -6069,7 +6070,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             const int bx[5] = { cx2 - S(14), cx2 - S(6), cx2 + S(1), cx2 + S(8), cx2 + S(14) };
             const int tx = ax + S(1), ty = ay - S(4);          // propeller hub
             inked(ink, fMd, [&](int ox, int oy, uint16_t c) {
-                t.fillTriangle(bx[0] + ox, by + oy, bx[4] + ox, by + oy, ax + ox, ay + oy, c);
+                fillTri(t, bx[0] + ox, by + oy, bx[4] + ox, by + oy, ax + ox, ay + oy, c);
                 t.fillRoundRect(cx2 - S(16) + ox, hy - S(1) + oy, S(32), S(5), S(2), c);
                 t.drawLine(ax + ox, ay + oy, tx + ox, ty + oy, c);
             });
@@ -6077,7 +6078,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             // catching the light the wrong way, which is what reads as foil.
             const uint16_t fc[4] = { fLt, fMd, fLt, fDk };
             for (uint8_t i = 0; i < 4; i++)
-                t.fillTriangle(bx[i], by, bx[i + 1], by, ax, ay, fc[i]);
+                fillTri(t, bx[i], by, bx[i + 1], by, ax, ay, fc[i]);
             t.drawLine(cx2 - S(9), hy - S(2), cx2 - S(4), hy - S(5), fDk);
             t.drawLine(cx2 + S(4), hy - S(1), cx2 + S(6), hy - S(6), fMd);
             t.drawLine(bx[0] + S(3), by - S(2), ax - S(1), ay + S(2), WHITE);
@@ -6160,15 +6161,15 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             const int th = torsoHalf();
             inked(ink, red, [&](int ox, int oy, uint16_t c) {
                 t.fillRect(cx2 - S(th) + ox, hy + S(32) + oy, S(2 * th), S(4), c);
-                t.fillTriangle(cx2 + S(5) + ox, hy + S(35) + oy, cx2 + S(9) + ox, hy + S(35) + oy,
+                fillTri(t, cx2 + S(5) + ox, hy + S(35) + oy, cx2 + S(9) + ox, hy + S(35) + oy,
                                cx2 + S(8) + ox, hy + S(41) + oy, c);
             });
             t.drawFastHLine(cx2 - S(th) + 1, hy + S(32), S(2 * th) - 2, redHi);
             // The throwing star, tucked in on the other side.
             const uint16_t steel = (uint16_t)0xB5B5;
             const int sx = cx2 - S(6), sy = hy + S(34), sr = S(2) + 1;
-            t.fillTriangle(sx - sr, sy, sx + sr, sy, sx, sy - sr - 1, steel);
-            t.fillTriangle(sx - sr, sy, sx + sr, sy, sx, sy + sr + 1, steel);
+            fillTri(t, sx - sr, sy, sx + sr, sy, sx, sy - sr - 1, steel);
+            fillTri(t, sx - sr, sy, sx + sr, sy, sx, sy + sr + 1, steel);
             t.fillCircle(sx, sy, 1, ink);
             break;
         }
@@ -6366,7 +6367,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 const int fx = cx2 + ox, fy = hy + S(1) + oy;
                 for (uint8_t i = 0; i < 9; i++) {
                     const uint8_t j = (uint8_t)((i + 1) % 9);
-                    t.fillTriangle(fx, fy, cx2 + S(B[i][0]) + ox, hy + S(B[i][1]) + oy,
+                    fillTri(t, fx, fy, cx2 + S(B[i][0]) + ox, hy + S(B[i][1]) + oy,
                                    cx2 + S(B[j][0]) + ox, hy + S(B[j][1]) + oy, c);
                 }
             };
@@ -7055,7 +7056,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         auto cape = [&](int ox, int oy, uint16_t c) {
             for (uint8_t i = 0; i < 9; i++) {
                 const uint8_t j = (uint8_t)((i + 1) % 9);
-                t.fillTriangle(fx + ox, fy + oy, cx2 + S(C[i][0]) + ox, hy + S(C[i][1]) + oy,
+                fillTri(t, fx + ox, fy + oy, cx2 + S(C[i][0]) + ox, hy + S(C[i][1]) + oy,
                                cx2 + S(C[j][0]) + ox, hy + S(C[j][1]) + oy, c);
             }
         };
@@ -7375,7 +7376,6 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
 
     if (ownTorso) {
         const float chest = ps.chest + puff;
-        Look::keyShape(t, Look::torso, &chest, (float)tx, scale, hy + S(22), hy + S(40.4f) - hy - S(22), kb, keyCol);
         Look::torsoDraw(pen, tx, hy, hh, chest, outfitNow != OutfitId::SHADOW && !stripes);
     } else if (!torsoHidden)
         t.fillRoundRect(cx2 - S(torsoHalf()), hy + S(23), S(2 * torsoHalf()), S(18), S(5), furMain);
@@ -7419,9 +7419,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         const uint16_t gold   = (uint16_t)0xFEC0;
         const int th = torsoHalf();
         t.fillRoundRect(cx2 - S(th), hy + S(23), S(2 * th), S(18), S(5), coat);
-        t.fillTriangle(cx2 - S(5), hy + S(23), cx2 + S(5), hy + S(23), cx2, hy + S(32), WHITE);
-        t.fillTriangle(cx2 - S(5), hy + S(23), cx2 - S(9), hy + S(23), cx2 - S(1), hy + S(33), coatDk);
-        t.fillTriangle(cx2 + S(5), hy + S(23), cx2 + S(9), hy + S(23), cx2 + S(1), hy + S(33), coatDk);
+        fillTri(t, cx2 - S(5), hy + S(23), cx2 + S(5), hy + S(23), cx2, hy + S(32), WHITE);
+        fillTri(t, cx2 - S(5), hy + S(23), cx2 - S(9), hy + S(23), cx2 - S(1), hy + S(33), coatDk);
+        fillTri(t, cx2 + S(5), hy + S(23), cx2 + S(9), hy + S(23), cx2 + S(1), hy + S(33), coatDk);
         t.fillRect(cx2 - S(th), hy + S(35), S(2 * th), S(3), BLACK);
         t.fillRect(cx2 - S(2), hy + S(35), S(4), S(3), gold);
         t.fillRect(cx2 - S(1), hy + S(36), S(2) > 1 ? S(2) - 1 : 1, 1, BLACK);
@@ -7798,7 +7798,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             static const int8_t O[5][2] = { {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {0, 0} };
             const uint16_t c = pass < 4 ? BLACK : furMain;
             for (uint8_t i = 0; i < 5; i++)
-                t.fillTriangle(cx2 + S(Q[i][0]) + O[pass][0], hh + S(Q[i][1]) + O[pass][1],
+                fillTri(t, cx2 + S(Q[i][0]) + O[pass][0], hh + S(Q[i][1]) + O[pass][1],
                                cx2 + S(Q[i][2]) + O[pass][0], hh + S(Q[i][3]) + O[pass][1],
                                cx2 + S(Q[i][4]) + O[pass][0], hh + S(Q[i][5]) + O[pass][1], c);
         }
@@ -7815,9 +7815,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             const int bo = cx2 + sg * S(14), bi = cx2 + sg * S(4);
             const int tx = cx2 + sg * S(11), ty = hh - S(9);
             inked(BLACK, earC, [&](int ox, int oy, uint16_t c) {
-                t.fillTriangle(bo + ox, hh + S(4) + oy, bi + ox, hh + S(2) + oy, tx + ox, ty + oy, c);
+                fillTri(t, bo + ox, hh + S(4) + oy, bi + ox, hh + S(2) + oy, tx + ox, ty + oy, c);
             });
-            t.fillTriangle(cx2 + sg * S(12), hh + S(2), cx2 + sg * S(7), hh + S(1),
+            fillTri(t, cx2 + sg * S(12), hh + S(2), cx2 + sg * S(7), hh + S(1),
                            cx2 + sg * S(11), ty + S(4), earIn);
         }
     }
@@ -8213,7 +8213,7 @@ void drawDeferredBubble(TFT_eSPI& t, uint32_t now) {
 static void drawHeart(TFT_eSPI& t, int x, int y, int r, uint16_t col) {
     t.fillCircle(x - r / 2, y, r / 2, col);
     t.fillCircle(x + r / 2, y, r / 2, col);
-    t.fillTriangle(x - r, y, x + r, y, x, y + r, col);
+    fillTri(t, x - r, y, x + r, y, x, y + r, col);
 }
 
 // A few hearts drift up from his head and fade, staggered so they

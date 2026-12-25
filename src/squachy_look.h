@@ -46,55 +46,99 @@ Light light() {
 }
 
 // ---- rows --------------------------------------------------------------------------------------
-inline void hrun(TFT_eSPI& t, int x0, int x1, int y, uint16_t c) { if (x1 >= x0) t.drawFastHLine(x0, y, x1 - x0 + 1, c); }
+// What each row of him runs through is kept in RAM (LOOK_HOT). A Squachy is a
+// few thousand short runs, and with two friends about, the chip spent more of
+// his time fetching this code from flash over and over than drawing with it.
+#if defined(CONFIG_IDF_TARGET_ESP32)
+#define LOOK_HOT IRAM_ATTR
+#else
+#define LOOK_HOT
+#endif
+static LOOK_HOT __attribute__((noinline)) void hrun(TFT_eSPI& t, int x0, int x1, int y, uint16_t c) { if (x1 >= x0) fastRun(t, x0, y, x1 - x0 + 1, c); }
+// The runs inside an outline: straight into the row (row_pen.h). Only the
+// outline reports itself to his fire (outline_trace.h); this is all inside it.
+struct Fill {
+    RowPen pen;
+    explicit Fill(TFT_eSPI& t) : pen(t) {}
+    inline bool row(int y) { return pen.row(y); }
+    inline void operator()(int a, int b, uint16_t c) { if (b >= a) pen.run(a, b - a + 1, c); }
+};
+// floorf() to an int, without the call.
+inline int down(float v) { const int i = (int)v; return (float)i > v ? i - 1 : i; }
 
 // A shape: how far left and right of its middle it reaches at u (0 top, 1
 // bottom), in his own units. p is whatever the shape needs.
 typedef void (*Shape)(const float* p, float u, float& l, float& r);
 struct Span { int a, b; };
-inline Span at(Shape f, const float* p, float cx, float sc, int y, int n) {
+static LOOK_HOT Span at(Shape f, const float* p, float cx, float sc, int y, int n) {
     if (y < 0) y = 0;
     if (y >= n) y = n - 1;
     float l, r; f(p, (float)y / (float)(n > 1 ? n - 1 : 1), l, r);
-    return { (int)floorf(cx + l * sc + 0.5f), (int)floorf(cx + r * sc + 0.5f) - 1 };
+    return { down(cx + l * sc + 0.5f), down(cx + r * sc + 0.5f) - 1 };
+}
+// Every row of a shape, worked out once: its outline wants each of them and so
+// does its fill. One shape at a time. Taller than the table (he is right up
+// against the glass), a row is worked out as it is asked for.
+#if defined(CONFIG_IDF_TARGET_ESP32)
+enum : int { CUT_N = 96 };
+#else
+enum : int { CUT_N = 240 };
+#endif
+struct Cut { int16_t a, b; };
+Cut s_cut[CUT_N];
+struct Rows {
+    Shape f; const float* p; float cx, sc; int n; bool kept;
+    inline Span operator[](int y) const {
+        if (!kept) return at(f, p, cx, sc, y, n);
+        const Cut& c = s_cut[y < 0 ? 0 : y >= n ? n - 1 : y];
+        return { c.a, c.b };
+    }
+};
+static LOOK_HOT Rows rowsOf(Shape f, const float* p, float cx, float sc, int n) {
+    const Rows r = { f, p, cx, sc, n, n > 0 && n <= CUT_N };
+    if (r.kept) for (int y = 0; y < n; y++) { const Span s = at(f, p, cx, sc, y, n); s_cut[y] = { (int16_t)s.a, (int16_t)s.b }; }
+    return r;
 }
 // The outline: k bigger all round, wide enough at each row to cover the rows beside it.
-void keyShape(TFT_eSPI& t, Shape f, const float* p, float cx, float sc, int y0, int n, int k, uint16_t c) {
-    if (!DrawBand::has(y0 - k, y0 + n + k)) return;
-    Span q = at(f, p, cx, sc, -k - 1, n), m = q;
+static LOOK_HOT void keyRows(TFT_eSPI& t, const Rows& r, int y0, int k, uint16_t c) {
+    const int n = r.n;
+    Span q = r[-k - 1], m = q;
     for (int y = -k; y < n + k; y++) {
-        const Span w = at(f, p, cx, sc, y + 1, n);
+        const Span w = r[y + 1];
         const int a = least(q.a, least(m.a, w.a)), b = most(q.b, most(m.b, w.b)), in = (y < 1 - k || y > n + k - 2) ? 1 : 0;
         hrun(t, a - k + in, b + k - in, y0 + y, c);
         q = m; m = w;
     }
 }
+void keyShape(TFT_eSPI& t, Shape f, const float* p, float cx, float sc, int y0, int n, int k, uint16_t c) {
+    if (DrawBand::has(y0 - k, y0 + n + k)) keyRows(t, rowsOf(f, p, cx, sc, n), y0, k, c);
+}
 inline float sqr(float v) { return v * v; }
 inline float root(float v) { return v > 0.0f ? sqrtf(v) : 0.0f; }
 
 // p: chest (how full of breath)
-void torso(const float* p, float u, float& l, float& r) {
+LOOK_HOT void torso(const float* p, float u, float& l, float& r) {
     float w = u < 0.3f ? 8.6f + u * 9.0f : u < 0.8f ? 11.3f + sinf((u - 0.3f) * 6.2831853f) * 1.7f : 11.3f - (u - 0.8f) * 2.0f;
     if (u < 0.75f) w += p[0] * sinf(u * 4.1887902f);
     w *= u < 0.12f ? 1.0f - sqr(1.0f - u / 0.12f) * 0.18f : u > 0.86f ? 1.0f - sqr((u - 0.86f) / 0.14f) * 0.22f : 1.0f;
     l = -w; r = w;
 }
-void head(const float*, float u, float& l, float& r) {
+LOOK_HOT void head(const float*, float u, float& l, float& r) {
     const float k = u < 0.3f ? root(1.0f - sqr(1.0f - u / 0.3f) * 0.62f) : u > 0.72f ? root(1.0f - sqr((u - 0.72f) / 0.28f) * 0.62f) : 1.0f;
     r = (14.2f + u * 1.7f) * k; l = -r;
 }
 // p: side (-1 left, 1 right), how far the hand swings, 1 in a sleeve
-void arm(const float* p, float u, float& l, float& r) {
+LOOK_HOT void arm(const float* p, float u, float& l, float& r) {
     const float k = u < 0.16f ? root(1.0f - sqr(1.0f - u / 0.16f)) : u > 0.82f ? root(1.0f - sqr((u - 0.82f) / 0.18f)) : 1.0f;
     const float w = p[2] > 0.0f ? 3.9f * k : (3.4f + u * 1.5f) * k, o = (p[2] > 0.0f ? 0.0f : p[0] * u * 0.9f) + p[1] * u;
     l = o - w; r = o + w;
 }
 // p: how far the foot is ahead of the hip
-void leg(const float* p, float u, float& l, float& r) { l = p[0] * u - 4.7f; r = p[0] * u + 4.7f; }
+LOOK_HOT void leg(const float* p, float u, float& l, float& r) { l = p[0] * u - 4.7f; r = p[0] * u + 4.7f; }
 // p: toes lifted
-void foot(const float*, float u, float& l, float& r) { r = 6.5f * (0.62f + 0.38f * root(least(1.0f, u * 1.5f))); l = -r; }
+LOOK_HOT void foot(const float*, float u, float& l, float& r) { r = 6.5f * (0.62f + 0.38f * root(least(1.0f, u * 1.5f))); l = -r; }
 // p: side, inset. His shades: a flat top, the outside corner high.
-void lens(const float* p, float u, float& l, float& r) {
+LOOK_HOT void lens(const float* p, float u, float& l, float& r) {
     const float i = p[1], v = 5.4f + u * 8.2f;
     float in = v < 6.0f ? 13.0f - (v - 5.4f) * 19.3f : v < 12.2f ? 1.4f + (v - 6.0f) * 0.226f : 2.8f + (v - 12.2f) * 1.571f;
     float out = v < 11.6f ? 13.0f - (v - 5.4f) * 0.161f : 12.0f - (v - 11.6f) * 1.1f;
@@ -114,27 +158,31 @@ struct Pen {
     Ramp L, M, T;             // light fur, dark fur, skin
     int S(float v) const { return (int)(v * sc); }
     void tri(float x, float y, float a, float b, float c, float d, float e, float f, uint16_t col, int ox = 0, int oy = 0) const {
-        t.fillTriangle((int)x + S(a) + ox, (int)y + S(b) + oy, (int)x + S(c) + ox, (int)y + S(d) + oy, (int)x + S(e) + ox, (int)y + S(f) + oy, col);
+        fillTri(t, (int)x + S(a) + ox, (int)y + S(b) + oy, (int)x + S(c) + ox, (int)y + S(d) + oy, (int)x + S(e) + ox, (int)y + S(f) + oy, col);
     }
 };
 
 void torsoDraw(const Pen& p, int cx, int hy, int hh, float chest, bool fur) {
     const int y0 = hy + p.S(22), n = hy + p.S(40.4f) - y0;
     if (!DrawBand::has(y0 - p.kb, y0 + n + p.kb)) return;
+    keyShape(p.t, torso, &chest, (float)cx, p.sc, y0, hy + p.S(40) - y0, p.kb, p.key);     // a whole 40: the line under him is one row, not two
+    const Rows R0 = rowsOf(torso, &chest, (float)cx, p.sc, n);
+    Fill px(p.t);
     for (int y = 0; y < n; y++) {
-        const Span s = at(torso, &chest, (float)cx, p.sc, y, n);
         const int Y = y0 + y;
+        if (!px.row(Y)) continue;
+        const Span s = R0[y];
         const float u = (float)y / (float)(n - 1);
         // his chin's shadow curves with his chest, and his sides turn away from the lamp
         const float under = ((float)hh + 26.6f * p.sc - (float)Y) / (1.6f * p.sc);
-        if (under >= 1.0f) { hrun(p.t, s.a, s.b, Y, p.M.c[1]); }
+        if (under >= 1.0f) { px(s.a, s.b, p.M.c[1]); }
         else {
             const int e = (int)((9.2f + sinf(u * 3.1415927f) * 0.9f) * p.sc);
-            hrun(p.t, s.a, s.b, Y, p.M.c[1]);
-            hrun(p.t, most(s.a, cx - e), least(s.b, cx + e), Y, p.M.c[2]);
-            if (under > 0.0f) { const int k = (int)(root(under) * 11.0f * p.sc); hrun(p.t, most(s.a, cx - k), least(s.b, cx + k), Y, p.M.c[1]); }
+            px(s.a, s.b, p.M.c[1]);
+            px(most(s.a, cx - e), least(s.b, cx + e), p.M.c[2]);
+            if (under > 0.0f) { const int k = (int)(root(under) * 11.0f * p.sc); px(most(s.a, cx - k), least(s.b, cx + k), p.M.c[1]); }
         }
-        if (p.rim && u < 0.84f) { hrun(p.t, s.a, s.a + p.rim - 1, Y, p.rb); hrun(p.t, s.b - p.rim + 1, s.b, Y, p.ra); }
+        if (p.rim && u < 0.84f) { px(s.a, s.a + p.rim - 1, p.rb); px(s.b - p.rim + 1, s.b, p.ra); }
     }
     if (!fur) return;
     // three rows of chest fur
@@ -148,24 +196,19 @@ void torsoDraw(const Pen& p, int cx, int hy, int hh, float chest, bool fur) {
 }
 
 // An arm hanging at his side, sg -1 left, 1 right; swing: how far the hand is out.
-void armKey(const Pen& p, int cx, int top, int sg, float swing) {
-    const float q[3] = { (float)sg, swing, p.sleeves ? 1.0f : 0.0f };
-    const float x = (float)(cx + sg * p.S(14));
-    keyShape(p.t, arm, q, x, p.sc, top, p.S(22.5f), p.kb, p.key);
-}
 void armTufts(const Pen& p, float x, int top, int sg, float swing, uint16_t c, int grow, int in) {
     if (p.sleeves) return;
     static const float Y[3] = { 3.5f, 10.0f, 14.5f };
     for (uint8_t i = 0; i < 3; i++) {
         if (p.tiny && i == 2) continue;
         const float y = p.tiny && i ? 12.0f : Y[i], e = 3.2f + y / 22.0f * 2.3f, ed = (float)sg * e + swing * y / 22.0f, g = (float)sg;
-        p.t.fillTriangle((int)(x + (ed - g * 1.4f) * p.sc), top + p.S(y - 2.1f) - grow, (int)(x + (ed + g * 1.9f) * p.sc) + sg * (grow - in), top + p.S(y + 2.1f) + grow, (int)(x + (ed - g) * p.sc), top + p.S(y + 2.1f) + grow, c);
+        fillTri(p.t, (int)(x + (ed - g * 1.4f) * p.sc), top + p.S(y - 2.1f) - grow, (int)(x + (ed + g * 1.9f) * p.sc) + sg * (grow - in), top + p.S(y + 2.1f) + grow, (int)(x + (ed - g) * p.sc), top + p.S(y + 2.1f) + grow, c);
     }
     if (p.gloves) return;
     static const float K[3] = { -2.4f, 0.2f, 2.6f };
     for (uint8_t i = 0; i < 3; i++) {
         const float X = x + (swing + (float)sg * 0.9f + K[i]) * p.sc;
-        p.t.fillTriangle((int)(X - 1.4f * p.sc) - grow, top + p.S(20.6f), (int)(X + 0.2f * p.sc), top + p.S(24.4f - fabsf(K[i]) * 0.3f) + grow, (int)(X + 1.5f * p.sc) + grow, top + p.S(20.6f), c);
+        fillTri(p.t, (int)(X - 1.4f * p.sc) - grow, top + p.S(20.6f), (int)(X + 0.2f * p.sc), top + p.S(24.4f - fabsf(K[i]) * 0.3f) + grow, (int)(X + 1.5f * p.sc) + grow, top + p.S(20.6f), c);
     }
 }
 void armDraw(const Pen& p, int cx, int hy, int top, int sg, float swing) {
@@ -174,15 +217,18 @@ void armDraw(const Pen& p, int cx, int hy, int top, int sg, float swing) {
     const float q[3] = { (float)sg, swing, p.sleeves ? 1.0f : 0.0f };
     const float x = (float)(cx + sg * p.S(14));
     armTufts(p, x, top, sg, swing, p.key, p.kb, 0);
-    armKey(p, cx, top, sg, swing);
+    const Rows R = rowsOf(arm, q, x, p.sc, n);
+    keyRows(p.t, R, top, p.kb, p.key);
     const int hi = (int)x - p.S(1.6f), lo = (int)x + p.S(1.8f), lit = hy + p.S(38);
+    Fill px(p.t);
     for (int y = 0; y < n; y++) {
-        const Span s = at(arm, q, x, p.sc, y, n);
         const int Y = top + y;
-        hrun(p.t, s.a, s.b, Y, p.L.c[2]);
-        if (Y < lit) hrun(p.t, s.a, least(s.b, hi - 1), Y, p.L.c[3]);
-        hrun(p.t, most(s.a, lo + 1), s.b, Y, p.L.c[1]);
-        if (p.rim) { if (sg < 0) hrun(p.t, s.a, least(s.b, s.a + p.rim - 1), Y, p.rb); else hrun(p.t, most(s.a, s.b - p.rim + 1), s.b, Y, p.ra); }
+        if (!px.row(Y)) continue;
+        const Span s = R[y];
+        px(s.a, s.b, p.L.c[2]);
+        if (Y < lit) px(s.a, least(s.b, hi - 1), p.L.c[3]);
+        px(most(s.a, lo + 1), s.b, p.L.c[1]);
+        if (p.rim) { if (sg < 0) px(s.a, least(s.b, s.a + p.rim - 1), p.rb); else px(most(s.a, s.b - p.rim + 1), s.b, p.ra); }
     }
     armTufts(p, x, top, sg, swing, sg < 0 ? p.rb : p.ra, 0, 0);
     armTufts(p, x, top, sg, swing, p.L.c[sg < 0 ? 3 : 1], 0, p.rim + 1);
@@ -198,12 +244,12 @@ void limbTufts(const Pen& p, float x0, float y0, float x1, float y1, float w, ui
     const float h = w * 0.5f, a = 1.5f * p.sc + (float)grow, o = 1.9f * p.sc + (float)grow;
     for (uint8_t i = p.tiny ? 1 : 0; i < 3; i++) {
         const float d = len * (0.42f + 0.22f * (float)i), X = x0 + ux * d + nx * (h - 1.0f), Y = y0 + uy * d + ny * (h - 1.0f);
-        p.t.fillTriangle((int)(X - ux * a), (int)(Y - uy * a), (int)(X + ux * a), (int)(Y + uy * a), (int)(X + ux * a + nx * o), (int)(Y + uy * a + ny * o), c);
+        fillTri(p.t, (int)(X - ux * a), (int)(Y - uy * a), (int)(X + ux * a), (int)(Y + uy * a), (int)(X + ux * a + nx * o), (int)(Y + uy * a + ny * o), c);
     }
     if (p.gloves) return;
     for (int i = -1; i <= 1; i++) {
         const float X = x1 + ux * h * 0.55f + nx * h * 0.62f * (float)i, Y = y1 + uy * h * 0.55f + ny * h * 0.62f * (float)i, r = h + (i ? 0.2f : 1.0f) * p.sc + (float)grow - h * 0.5f;
-        p.t.fillTriangle((int)(X - nx * a), (int)(Y - ny * a), (int)(X + nx * a), (int)(Y + ny * a), (int)(X + ux * r), (int)(Y + uy * r), c);
+        fillTri(p.t, (int)(X - nx * a), (int)(Y - ny * a), (int)(X + nx * a), (int)(Y + ny * a), (int)(X + ux * r), (int)(Y + uy * r), c);
     }
 }
 // An arm held out: one straight limb, lit from the top left like the rest of him.
@@ -225,20 +271,25 @@ void legDraw(const Pen& p, int hipX, int hy, int base, int sg, int dx, int clipT
     if (y1 <= y0 || !DrawBand::has(y0 - p.kb, y1 + p.kb)) return;
     const float q[1] = { (float)dx / p.sc };
     const int n = y1 - y0;
-    for (int y = 0; y < n; y++) { const Span s = at(leg, q, x, p.sc, y, n); hrun(p.t, s.a - p.kb, s.b + p.kb, y0 + y, p.key); }
+    const Rows R = rowsOf(leg, q, x, p.sc, n);
+    for (int y = 0; y < n; y++) { const Span s = R[y]; hrun(p.t, s.a - p.kb, s.b + p.kb, y0 + y, p.key); }
     const int dark = hy + p.S(41.8f);
-    for (int y = 0; y < n; y++) { const Span s = at(leg, q, x, p.sc, y, n); hrun(p.t, s.a, s.b, y0 + y, p.M.c[y0 + y < dark ? 1 : 2]); }
+    Fill px(p.t);
+    for (int y = 0; y < n; y++) if (px.row(y0 + y)) { const Span s = R[y]; px(s.a, s.b, p.M.c[y0 + y < dark ? 1 : 2]); }
 }
 void footDraw(const Pen& p, int cx, int base, int sg, int dx, bool toesUp) {
     const int y0 = base - p.S(1), h = most(3, p.S(6));
     const float x = (float)cx + (sg < 0 ? -7.9f : 7.1f) * p.sc + (float)dx;
     if (!DrawBand::has(y0 - p.kb - p.S(2), y0 + h + p.kb)) return;
     const int lift = toesUp ? p.S(1.4f) : 0;
-    keyShape(p.t, foot, nullptr, x, p.sc, y0 - lift / 2, h, p.kb, p.key);
+    const Rows R = rowsOf(foot, nullptr, x, p.sc, h);
+    keyRows(p.t, R, y0 - lift / 2, p.kb, p.key);
     const int hi = p.S(2.6f), lo = p.S(4.4f), sole = most(1, p.S(0.7f));
+    Fill px(p.t);
     for (int y = 0; y < h; y++) {
-        const Span s = at(foot, nullptr, x, p.sc, y, h);
-        hrun(p.t, s.a, s.b, y0 + y - lift / 2, y < hi ? p.L.c[3] : y >= h - sole && p.rim ? p.ra : y > lo ? p.L.c[1] : p.L.c[2]);
+        if (!px.row(y0 + y - lift / 2)) continue;
+        const Span s = R[y];
+        px(s.a, s.b, y < hi ? p.L.c[3] : y >= h - sole && p.rim ? p.ra : y > lo ? p.L.c[1] : p.L.c[2]);
     }
     if (!p.tiny) for (int k = 1; k <= 2; k++) p.t.fillRect((int)(x + (-6.5f + 13.0f * k / 3.0f) * p.sc), y0 + h - p.S(3.2f) - lift / 2, most(1, p.S(0.8f)), p.S(3.2f), p.key);
 }
@@ -252,9 +303,9 @@ void hairKey(const Pen& p, int hx, int hh, int sx, int sy) {
     for (uint8_t i = 0; i < 7; i++) {
         const int8_t* k = LOCKS[i];
         const int ax = hx + p.S(k[0] * 0.2f), ay = hh + p.S(k[1] * 0.2f), bx = hx + p.S(k[2] * 0.2f) + sx, by = hh + p.S(k[3] * 0.2f) + sy, cx = hx + p.S(k[4] * 0.2f), cy = hh + p.S(k[5] * 0.2f);
-        p.t.fillTriangle(ax - p.kb, ay, bx, by - p.kb - (p.kb >> 1), cx + p.kb, cy, p.key);
-        p.t.fillTriangle(ax - p.kb, ay + p.kb, bx - p.kb, by, bx + p.kb, by, p.key);
-        p.t.fillTriangle(cx + p.kb, cy + p.kb, bx - p.kb, by, bx + p.kb, by, p.key);
+        fillTri(p.t, ax - p.kb, ay, bx, by - p.kb - (p.kb >> 1), cx + p.kb, cy, p.key);
+        fillTri(p.t, ax - p.kb, ay + p.kb, bx - p.kb, by, bx + p.kb, by, p.key);
+        fillTri(p.t, cx + p.kb, cy + p.kb, bx - p.kb, by, bx + p.kb, by, p.key);
     }
 }
 void hairDraw(const Pen& p, int hx, int hh, int sx, int sy) {
@@ -262,8 +313,8 @@ void hairDraw(const Pen& p, int hx, int hh, int sx, int sy) {
         const int8_t* k = LOCKS[i];
         const int o = p.rim * (i < 3 ? 1 : -1), up = p.rim;
         const int ax = hx + p.S(k[0] * 0.2f), ay = hh + p.S(k[1] * 0.2f), bx = hx + p.S(k[2] * 0.2f) + sx, by = hh + p.S(k[3] * 0.2f) + sy, cx = hx + p.S(k[4] * 0.2f), cy = hh + p.S(k[5] * 0.2f);
-        if (p.rim) p.t.fillTriangle(ax, ay, bx, by, cx, cy, i < 3 ? p.rb : p.ra);
-        p.t.fillTriangle(ax + (i < 3 ? o : 0), ay + up, bx + o, by + up + (up >> 1), cx + (i < 3 ? 0 : o), cy + up, p.L.c[2]);
+        if (p.rim) fillTri(p.t, ax, ay, bx, by, cx, cy, i < 3 ? p.rb : p.ra);
+        fillTri(p.t, ax + (i < 3 ? o : 0), ay + up, bx + o, by + up + (up >> 1), cx + (i < 3 ? 0 : o), cy + up, p.L.c[2]);
     }
 }
 
@@ -271,7 +322,7 @@ void hairDraw(const Pen& p, int hx, int hh, int sx, int sy) {
 void cheeks(const Pen& p, int hx, int hh, uint16_t c, int grow) {
     static const float K[2][3] = { { 17.5f, 18.2f, 0 }, { 20.5f, 16.2f, 0 } };
     for (int sg = -1; sg <= 1; sg += 2) for (uint8_t i = 0; i < 2; i++)
-        p.t.fillTriangle(hx + sg * p.S(13.0f), hh + p.S(K[i][0] - 2.2f) - grow, hx + sg * (p.S(K[i][1]) + grow), hh + p.S(K[i][0] + 2.0f) + grow, hx + sg * p.S(12.0f), hh + p.S(K[i][0] + 1.8f) + grow, c);
+        fillTri(p.t, hx + sg * p.S(13.0f), hh + p.S(K[i][0] - 2.2f) - grow, hx + sg * (p.S(K[i][1]) + grow), hh + p.S(K[i][0] + 2.0f) + grow, hx + sg * p.S(12.0f), hh + p.S(K[i][0] + 1.8f) + grow, c);
 }
 void headKey(const Pen& p, int hx, int hh, int earUp) {
     cheeks(p, hx, hh, p.key, p.kb);
@@ -282,13 +333,14 @@ void headDraw(const Pen& p, int hx, int hh, int earUp, bool strands) {
     const int n = p.S(24);
     cheeks(p, hx, hh, p.L.c[2], 0);
     const float lx = (float)hx - 5.0f * p.sc, ly = 5.0f * p.sc, rx = 13.4f * p.sc, ry = 7.0f * p.sc;
+    Fill px(p.t);
     for (int y = 0; y < n; y++) {
+        if (!px.row(hh + y)) continue;
         const Span s = at(head, nullptr, (float)hx, p.sc, y, n);
-        const int Y = hh + y;
-        hrun(p.t, s.a, s.b, Y, p.L.c[y > p.S(20.6f) ? 1 : 2]);
+        px(s.a, s.b, p.L.c[y > p.S(20.6f) ? 1 : 2]);
         const float v = 1.0f - sqr(((float)y - ly) / ry);
-        if (v > 0.0f) { const int k = (int)(root(v) * rx); hrun(p.t, most(s.a, (int)lx - k), least(s.b, (int)lx + k), Y, p.L.c[3]); }
-        if (p.rim) { hrun(p.t, s.a, s.a + p.rim - 1, Y, p.rb); hrun(p.t, s.b - p.rim + 1, s.b, Y, p.ra); }
+        if (v > 0.0f) { const int k = (int)(root(v) * rx); px(most(s.a, (int)lx - k), least(s.b, (int)lx + k), p.L.c[3]); }
+        if (p.rim) { px(s.a, s.a + p.rim - 1, p.rb); px(s.b - p.rim + 1, s.b, p.ra); }
     }
     for (int sg = -1; sg <= 1; sg += 2) {
         const int x = hx + sg * p.S(15.6f), y = hh + p.S(14) - (sg > 0 ? earUp : 0), a = p.S(3.1f), b = p.S(3.8f);
@@ -299,7 +351,7 @@ void headDraw(const Pen& p, int hx, int hh, int earUp, bool strands) {
     if (strands && !p.tiny) {
         static const float K[3][2] = { { -13.6f, 9 }, { -13.0f, 13 }, { -12.6f, 5.4f } };
         for (uint8_t i = 0; i < 3; i++) for (int sg = -1; sg <= 1; sg += 2)
-            p.t.fillTriangle(hx + sg * p.S(K[i][0]), hh + p.S(K[i][1]), hx + sg * p.S(K[i][0] + 0.8f), hh + p.S(K[i][1] + 2.8f), hx + sg * p.S(K[i][0] + 1.7f), hh + p.S(K[i][1]), p.L.c[1]);
+            fillTri(p.t, hx + sg * p.S(K[i][0]), hh + p.S(K[i][1]), hx + sg * p.S(K[i][0] + 0.8f), hh + p.S(K[i][1] + 2.8f), hx + sg * p.S(K[i][0] + 1.7f), hh + p.S(K[i][1]), p.L.c[1]);
     }
 }
 // The bangs, and the face under them: hx is his head, fx his face, a touch
@@ -348,33 +400,35 @@ void shades(const Pen& p, int fx, int sy, uint16_t col, uint8_t shut, float lid,
         const float f0[2] = { (float)sg, 0.0f }, f1[2] = { (float)sg, 1.1f };
         const bool dark = shut & (sg < 0 ? 1 : 2);
         const int gx = fx + (sg < 0 ? -p.S(10.6f) : p.S(3.6f)) + slide + p.S(3);
+        Fill px(t);
         for (int y = 0; y < n; y++) {
+            if (!px.row(y0 + y)) continue;
             const Span o = at(lens, f0, (float)fx, p.sc, y, n);
-            hrun(t, o.a, o.b, y0 + y, TFT_BLACK);
+            px(o.a, o.b, TFT_BLACK);
             if (dark) continue;
             const Span s = at(lens, f1, (float)fx, p.sc, y, n);
             if (s.b - s.a < 1) continue;
-            const int v = y0 + y - sy, Y = y0 + y;
-            if (lid > 0.0f && v < p.S(5.0f + lid * 5.6f)) { hrun(t, s.a, s.b, Y, v + 1 >= p.S(5.0f + lid * 5.6f) ? TFT_BLACK : p.L.c[1]); continue; }
+            const int v = y0 + y - sy;
+            if (lid > 0.0f && v < p.S(5.0f + lid * 5.6f)) { px(s.a, s.b, v + 1 >= p.S(5.0f + lid * 5.6f) ? TFT_BLACK : p.L.c[1]); continue; }
             const uint8_t base = v >= p.S(10.2f) ? 3 : v < p.S(7.6f) ? 1 : 2;
-            hrun(t, s.a, s.b, Y, G[base]);
+            px(s.a, s.b, G[base]);
             // slanted streaks, sliding with nothing: a reflection holds still
             int off = (s.a - fx + 64 * per + v * 9 / 20) % per;
-            for (int x = s.a - off; x <= s.b; x += per) hrun(t, most(s.a, x), least(s.b, x + band - 1), Y, G[base + 1]);
+            for (int x = s.a - off; x <= s.b; x += per) px(most(s.a, x), least(s.b, x + band - 1), G[base + 1]);
             // the room in the glass
             const int u0 = s.a - fx, u1 = s.b - fx;
             if (room == R_RAIN) {
-                for (int u = u0; u <= u1; u++) { const int k = ((u % 11) + 11) % 11; if ((k == 0 || k == 8) && (v + 99 - (int)((now / 60u) % 9u) + (u + 60) * 3) % 9 < 4) t.drawPixel(fx + u, Y, lit); }
+                for (int u = u0; u <= u1; u++) { const int k = ((u % 11) + 11) % 11; if ((k == 0 || k == 8) && (v + 99 - (int)((now / 60u) % 9u) + (u + 60) * 3) % 9 < 4) px(fx + u, fx + u, lit); }
             } else if (room == R_FIRE) {
-                if (v > p.S(8.6f)) for (int u = u0; u <= u1; u++) { int w = (int)((u * 23 + (int)(now >> 2)) & 63); if (w > 31) w = 63 - w; if (v > p.S(9.0f) + w * p.S(2) / 31) t.drawPixel(fx + u, Y, lit); }
+                if (v > p.S(8.6f)) for (int u = u0; u <= u1; u++) { int w = (int)((u * 23 + (int)(now >> 2)) & 63); if (w > 31) w = 63 - w; if (v > p.S(9.0f) + w * p.S(2) / 31) px(fx + u, fx + u, lit); }
             } else if (room == R_REEF) {
-                for (int u = u0; u <= u1; u++) { int w = (int)((u * 5 + (int)(now >> 4)) & 63); if (w > 31) w = 63 - w; if ((v * 2 + w / 5) % 9 == 0) t.drawPixel(fx + u, Y, lit); }
+                for (int u = u0; u <= u1; u++) { int w = (int)((u * 5 + (int)(now >> 4)) & 63); if (w > 31) w = 63 - w; if ((v * 2 + w / 5) % 9 == 0) px(fx + u, fx + u, lit); }
             }
             const int g = y0 + y - (sy + p.S(5.6f));
             if (g >= 0 && g < p.S(8)) {
                 const int x = gx - (g * 3) / 5;
-                hrun(t, most(s.a, x), least(s.b, x + most(1, p.S(1.3f)) - 1), Y, TFT_WHITE);
-                hrun(t, most(s.a, x + p.S(2.4f)), least(s.b, x + p.S(2.4f) + most(1, p.S(0.6f)) - 1), Y, TFT_WHITE);
+                px(most(s.a, x), least(s.b, x + most(1, p.S(1.3f)) - 1), TFT_WHITE);
+                px(most(s.a, x + p.S(2.4f)), least(s.b, x + p.S(2.4f) + most(1, p.S(0.6f)) - 1), TFT_WHITE);
             }
         }
         if (!dark && lid == 0.0f && room >= R_MOON) t.fillCircle(fx + sg * p.S(6.6f) + p.S(1.6f), sy + p.S(10.4f), most(1, p.S(0.9f)), room == R_MOON ? (uint16_t)TFT_WHITE : lit);
@@ -398,12 +452,14 @@ enum Mouth : uint8_t { M_SMILE, M_TALK, M_SMIRK, M_LAUGH, M_WAVY, M_OH, M_FLAT, 
 // Flat on top, round below: one clean row of teeth, then his tongue.
 void bigMouth(const Pen& p, int fx, int hh, float w, float y0, float h, float ty, float tw, float th) {
     const int n = most(3, p.S(h)), top = hh + p.S(y0), tooth = most(2, p.S(1.5f)), c = hh + p.S(ty), rx = p.S(tw), ry = p.S(th);
+    Fill px(p.t);
     for (int y = 0; y < n; y++) {
+        if (!px.row(top + y)) continue;
         const int a = (int)((float)p.S(w) * root(1.0f - sqr((float)y / (float)(n - 1)) * 0.94f));
-        if (y < tooth) { hrun(p.t, fx - a, fx + a - 1, top + y, TFT_WHITE); continue; }
-        hrun(p.t, fx - a, fx + a - 1, top + y, TFT_BLACK);
+        if (y < tooth) { px(fx - a, fx + a - 1, TFT_WHITE); continue; }
+        px(fx - a, fx + a - 1, TFT_BLACK);
         const int d = top + y - c;
-        if (ry > 0 && d >= -ry && d <= ry) { const int k = least(a - 1, (int)(root(1.0f - sqr((float)d / (float)ry)) * (float)rx)); hrun(p.t, fx - k, fx + k, top + y, TONGUE); }
+        if (ry > 0 && d >= -ry && d <= ry) { const int k = least(a - 1, (int)(root(1.0f - sqr((float)d / (float)ry)) * (float)rx)); px(fx - k, fx + k, TONGUE); }
     }
     hrun(p.t, fx - p.S(w), fx + p.S(w) - 1, top - 1, TFT_BLACK);
 }

@@ -5,6 +5,7 @@
 // Everything is worked out from the clock each frame, so it holds no memory
 // while it shows and none at all the rest of the year.
 #include "december.h"
+#include "fast_sprite.h"
 
 #include <TFT_eSPI.h>
 #include <math.h>
@@ -149,21 +150,19 @@ void hat(TFT_eSPI& t, int cx, int hy, uint32_t now, float scale) {
     const float sw = sinf((float)now / 380.0f);
     const int dx = (int)(sw * (float)S(2)), dy = (int)(fabsf(sw) * (float)S(1));
     const int tx = cx + S(19) + dx, ty = hy - S(5) + dy;
-    static const int8_t O[5][2] = { {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {0, 0} };
-    for (int i = 0; i < 5; i++) {
-        const int ox = O[i][0], oy = O[i][1];
-        const uint16_t c = i < 4 ? ink : red;
-        t.fillTriangle(cx - S(14) + ox, hy + oy, cx + S(13) + ox, hy + oy, cx + S(3) + ox, hy - S(15) + oy, c);
-        t.fillTriangle(cx - S(1) + ox, hy - S(12) + oy, cx + S(7) + ox, hy - S(14) + oy, tx + ox, ty + oy, c);
-    }
-    t.fillTriangle(cx - S(14), hy, cx - S(6), hy, cx + S(3), hy - S(15), redD);
+    // Each part once in ink, a pixel bigger all round, then in its own color.
+    // It was four ink copies a pixel out each way, which cost more than the
+    // head it sits on.
+    fillTri(t, cx - S(14) - 2, hy + 1, cx + S(13) + 2, hy + 1, cx + S(3), hy - S(15) - 1, ink);
+    fillTri(t, cx - S(1) - 1, hy - S(12), cx + S(7), hy - S(14) - 1, tx + 1, ty + 1, ink);
+    fillTri(t, cx - S(14), hy, cx + S(13), hy, cx + S(3), hy - S(15), red);
+    fillTri(t, cx - S(1), hy - S(12), cx + S(7), hy - S(14), tx, ty, red);
+    fillTri(t, cx - S(14), hy, cx - S(6), hy, cx + S(3), hy - S(15), redD);
     const int br = S(3) < 1 ? 1 : S(3);
-    for (int i = 0; i < 5; i++) {
-        const int ox = O[i][0], oy = O[i][1];
-        const uint16_t c = i < 4 ? ink : wh;
-        t.fillRoundRect(cx - S(17) + ox, hy - S(2) + oy, S(34), S(7), br, c);
-        t.fillCircle(tx + ox, ty + oy, br, c);
-    }
+    t.fillRoundRect(cx - S(17) - 1, hy - S(2) - 1, S(34) + 2, S(7) + 2, br + 1, ink);
+    t.fillCircle(tx, ty, br + 1, ink);
+    t.fillRoundRect(cx - S(17), hy - S(2), S(34), S(7), br, wh);
+    t.fillCircle(tx, ty, br, wh);
     t.fillRect(cx - S(16), hy + S(3), S(32), S(1) > 0 ? S(1) : 1, grey);
 }
 
