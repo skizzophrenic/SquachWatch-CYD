@@ -160,6 +160,7 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | LilyGo T-Watch S3 / S3 Plus | Yes | On your wrist, with a battery and a buzz. Listens to **LoRa**; the S3 Plus adds **GPS**. See [On the watch](#on-the-watch) |
 | M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). Reads a microSD card (the HD movie pack), and Alley Cat is built in. No sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
+| Waveshare ESP32-P4-WIFI6-Touch-LCD-4B | Community, test list (?lab=1) | 4" 720×720 square touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build with its own panel, touch and pins, drawn at 360×360 to fill the square. WiFi and Bluetooth detection both work after the first-boot RADIO UPDATE. Tested by anphonic. `pio run -e ws-p4-4b`. [docs/WS-P4-4B.md](docs/WS-P4-4B.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
 | M5Stack Cardputer Zero | BETA, Linux app ([download](#cardputer-zero)) | Not firmware: SquachWatch as a Linux program on the Cardputer Zero (Raspberry Pi CM0). **Needs a USB WiFi adapter that supports monitor mode**: the built-in WiFi can't sniff, so without one it only sees Bluetooth. Grove GPS and the Cap LoRa-1262 optional. By Bratag-labs. See [Cardputer Zero](#cardputer-zero) |
@@ -1148,6 +1149,7 @@ SquachWatch-CYD/
 │   ├── NM-CYD-C5.md              (the ESP32-C5 board: esptool route, every pin)
 │   ├── TAB5.md                   (the M5Stack Tab5: P4 + C6, the radio link, status)
 │   ├── CROWPANEL-P4.md           (the 10.1" CrowPanel P4: the Tab5 build on a GT911 panel, radio pins)
+│   ├── WS-P4-4B.md               (the Waveshare P4 4B: square panel, flashing, status)
 │   ├── WAVESHARE-C5-28.md        (the Waveshare C5 2.8": helper chip, touch, pins)
 │   ├── LORA.md                   (LoRa research and the decoders behind it)
 │   ├── IDEAS.md                  (things worth building, with their cost)

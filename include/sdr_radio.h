@@ -12,8 +12,9 @@
 #if defined(ESP32)
 #include <sdkconfig.h>
 #endif
-// The Tab5 captures on its ESP32-C6 (sdr_radio_tab5.cpp).
-#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3) || (defined(TAB5) && !defined(CROWPANEL_P4))
+// The Tab5 captures on its ESP32-C6 (sdr_radio_tab5.cpp). Not yet the Waveshare
+// 4B: its console is a UART and its panel has no strip path (Tab5Blit::strip565).
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3) || (defined(TAB5) && !defined(CROWPANEL_P4) && !defined(WS_P4_4B))
 #define SQW_SDR 1
 #else
 #define SQW_SDR 0

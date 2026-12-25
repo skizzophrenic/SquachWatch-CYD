@@ -166,7 +166,7 @@ if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s3") and env["PIOEN
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 # The Tab5 (ESP32-P4) senses through its C6 radio (src/sense_cyd/sense_tab5.cpp);
 # its bench envs (tab5-paneltest, tab5-radiotest) stay without it.
-elif env["PIOENV"] in ("tab5", "crowpanel-p4"):
+elif env["PIOENV"] in ("tab5", "ws-p4-4b", "crowpanel-p4"):   # ws-p4-4b and crowpanel-p4 build as the Tab5
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 
 
@@ -316,6 +316,6 @@ def patch_tft_espi_for_p4(env):
         print("TFT_eSPI: added ESP32-P4 (Generic processor) branch to %s" % fname)
 
 
-if env["PIOENV"] == "tab5" or env["PIOENV"].startswith("tab5-") or env["PIOENV"] == "crowpanel-p4":
+if env["PIOENV"] in ("tab5", "ws-p4-4b", "crowpanel-p4") or env["PIOENV"].startswith("tab5-"):
     if env["PIOENV"] not in ("tab5-paneltest", "tab5-radiotest"):   # the bench builds have no TFT_eSPI at all
         patch_tft_espi_for_p4(env)
