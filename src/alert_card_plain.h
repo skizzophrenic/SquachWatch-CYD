@@ -5,8 +5,8 @@
 static const char* clockStr() { static char b[12]; Clock::formatTime(b, sizeof b, false); return b; }
 // Squachy brings it: up close for most of a second, the name over him; then a wipe in its color opens on the card.
 // Drawn after the card and before the buttons, which are live the whole time.
-static const uint32_t ENTER_MS = 950, WIPE_MS = 130, LEAVE_MS = 240;
-static uint32_t s_enterAge = 100000u, s_enterNow = 0;
+static const uint32_t WIPE_MS = 130, LEAVE_MS = 240;
+static uint32_t s_enterNow = 0;
 static void entrance(SC& s, const Card& c, int H) {
     const uint32_t age = s_enterAge, now = s_enterNow; if (age >= ENTER_MS + LEAVE_MS) return;
     TFT_eSPI& t = s.t; const int w = t.width(), h = t.height(); K k = KD(); k.bg = P.night; const Q q = qOf(c, k);
@@ -46,7 +46,8 @@ static void plainCard(SC& s, const Card& c, const Clk& ck) {
     // Across, five in a row; upright, HUNT on a row of its own; on the sticks, two and then three.
     const bool slim = w < 200, two = slim || (tall && h >= 260);
     const int r2 = (int)fmaxf(20, 34 * u), r1 = (int)fmaxf(20, (two ? 38 : h < 200 ? 28 : 31) * u), by = h - m - r1 - (two ? r2 + gap : 0);
-    cardBody(s, c, 0, hb + (int)(2 * u), w, by - hb - (int)(2 * u), q, ck, true); entrance(s, c, by - 2);
+    if (!covered()) cardBody(s, c, 0, hb + (int)(2 * u), w, by - hb - (int)(2 * u), q, ck, true);
+    entrance(s, c, by - 2);
     auto row = [&](int first, int n, int y, int bh, float wt) {   // wt: how much wider the first one is
         const float unit = (w - 2 * m - (n - 1) * gap) / (n - 1 + wt); float x = m;
         for (int i = 0; i < n; i++) { const float bw = i ? unit : unit * wt; plainBtn(s, first + i, (int)x, y, (int)(x + bw) - (int)x, bh, c, q, first + i == 0, z); x += bw + gap; }

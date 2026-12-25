@@ -10033,16 +10033,24 @@ void bangersDigitInk(int& top, int& height) {
 void drawBangersGlyphScaled(TFT_eSPI& t, int x, int yTop, char c, uint16_t color, float scale,
                             int outline, uint16_t outlineColor) {
     const BangersFont::Glyph* g = bangersFind(c, BangersSize::LG);
-    if (!g || !g->bitmap || scale <= 0.0f) return;
+    if (!g || !g->bitmap || !g->w || g->w > 30 || scale <= 0.0f) return;
     const int rowBytes = (g->w + 7) / 8;
-    auto inkAt = [&](int col, int row) -> int {
-        if (col < 0 || row < 0 || col >= g->w || row >= g->h) return 0;
-        return (g->bitmap[row * rowBytes + col / 8] >> (7 - (col % 8))) & 1;
+    // A source row as bits: column c at bit 30 - c, so column -1 and those past
+    // the right edge read as blank. The face's widest letter is 26.
+    auto rowAt = [&](int row) -> uint32_t {
+        if (row < 0 || row >= g->h) return 0;
+        uint32_t v = 0;
+        for (int i = 0; i < rowBytes; i++) v |= (uint32_t)g->bitmap[row * rowBytes + i] << (24 - 8 * i);
+        return (v >> (32 - g->w)) << (31 - g->w);
     };
     const int dw = (int)((float)g->w * scale + 0.5f), dh = (int)((float)g->h * scale + 0.5f);
     const int ox = x + (int)lroundf((float)g->xoff * scale);
     const int oy = yTop + (int)lroundf((float)g->yoff * scale);
     const float inv = 1.0f / scale;
+    // Which source column each pixel starts from: the same on every row.
+    const int COLS = 160;
+    int8_t colAt[COLS];
+    for (int dx = 0; dx < dw && dx < COLS; dx++) colAt[dx] = (int8_t)floorf(((float)dx + 0.5f) * inv - 0.5f);
     // The ink as runs, a few per row, kept only when an outline wants them:
     // a clock digit is two or three runs a row, and 120 rows of four is under
     // a kilobyte of stack for as long as this call lasts.
@@ -10061,19 +10069,25 @@ void drawBangersGlyphScaled(TFT_eSPI& t, int x, int yTop, char c, uint16_t color
         const float sy = ((float)dy + 0.5f) * inv - 0.5f;
         const int   y0 = (int)floorf(sy);
         const float fy = sy - (float)y0;
+        const uint32_t top = rowAt(y0), bot = rowAt(y0 + 1);
+        if (!(top | bot)) continue;
         int runStart = -1;
         for (int dx = 0; dx <= dw; dx++) {
             bool on = false;
             if (dx < dw) {
-                const float sx = ((float)dx + 0.5f) * inv - 0.5f;
-                const int   x0 = (int)floorf(sx);
-                const float fx = sx - (float)x0;
+                const int x0 = dx < COLS ? colAt[dx] : (int)floorf(((float)dx + 0.5f) * inv - 0.5f);
+                const int a = (int)(top >> (29 - x0)) & 3, b = (int)(bot >> (29 - x0)) & 3;
                 // Bilinear over the four source pixels, kept where it is at
                 // least half ink: the edge lands between the source pixels
                 // instead of on their grid, which is what keeps it smooth.
-                const float v = (1.0f - fy) * ((1.0f - fx) * inkAt(x0, y0) + fx * inkAt(x0 + 1, y0)) +
-                                fy          * ((1.0f - fx) * inkAt(x0, y0 + 1) + fx * inkAt(x0 + 1, y0 + 1));
-                on = v >= 0.5f;
+                // All four alike, which is most of them, needs no sum.
+                if ((a & b) == 3) on = true;
+                else if (a | b) {
+                    const float sx = ((float)dx + 0.5f) * inv - 0.5f, fx = sx - (float)x0;
+                    const float v = (1.0f - fy) * ((1.0f - fx) * (a >> 1) + fx * (a & 1)) +
+                                    fy          * ((1.0f - fx) * (b >> 1) + fx * (b & 1));
+                    on = v >= 0.5f;
+                }
             }
             if (on && runStart < 0) runStart = dx;
             if (!on && runStart >= 0) {

@@ -224,6 +224,12 @@ static void zoomRects(SC& s, const float from[4], const float to[4], float k, co
     }
 }
 
+// Squachy's entrance (alert_card_plain.h) fills the whole screen for its first
+// ENTER_MS, so nothing behind it is drawn until then: that was a third of each frame.
+static const uint32_t ENTER_MS = 950;
+static uint32_t s_enterAge = 100000u;
+static bool covered() { return s_enterAge < ENTER_MS; }
+
 // ---- the opener's sunset, moving -----------------------------------------------------------
 struct Wall { float horizon, sunX, sunR; bool hill; };
 static uint16_t skyAt(float f) {   // the band colour a fraction of the way down the sky
@@ -233,6 +239,7 @@ static uint16_t skyAt(float f) {   // the band colour a fraction of the way down
 // SPI panel shows that as tearing: a horizontal seam where the old frame meets
 // the new one. Only small things move on the skins now.
 static void wallpaper(SC& s, float x, float y, float w, float h, const Wall& o, uint32_t) {
+    if (covered()) return;
     const uint32_t amb = 0;
     const float hz = y + h * o.horizon, sh = hz - y;
     const float stops[6] = { 0, 0.30f, 0.52f, 0.80f, 0.95f, 1.0f };
@@ -342,6 +349,7 @@ static uint16_t factCol(const Card& c, Fact f, uint16_t good, uint16_t warn, uin
 #include "alert_card_body.h"
 static void content(SC& s, const Card& c, Box B, const K& k, const Clk& ck, CO o = CO()) {
     if (s_infoBody) { infoBody(s, B, k.bg); return; }   // the info card's middle instead
+    if (covered()) return;
     if (o.fill) s.fillRect(B.x, B.y, B.w, B.h, k.bg);
     const int x0 = s.X(B.x), y0 = s.Y(B.y);
     cardBody(s, c, x0, y0, s.X(B.x + B.w) - x0, s.Y(B.y + B.h) - y0, qOf(c, k), ck, !o.verdict);
