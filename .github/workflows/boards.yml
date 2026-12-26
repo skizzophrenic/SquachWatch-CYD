@@ -100,6 +100,14 @@ jobs:
       - name: Size
         run: python3 tools/boards.py size "${{ matrix.env }}" build.log
 
+      # Both release artifacts and PR test images need the updater at 0x10000.
+      # Stage it alongside the app where boards.py merge expects it.
+      - name: Build updater
+        if: matrix.updater && (inputs.upload || matrix.image)
+        run: |
+          SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e "${{ matrix.env }}"
+          cp ".pio/updater/${{ matrix.env }}/firmware.bin" ".pio/build/${{ matrix.env }}/updater.bin"
+
       - name: Collect
         if: inputs.upload
         run: |
@@ -107,11 +115,8 @@ jobs:
           for f in bootloader partitions firmware; do
             cp ".pio/build/${{ matrix.env }}/$f.bin" "fw-${{ matrix.env }}/"
           done
-          # The updater layout (tools/boards.json "updater"): the same env built
-          # again as the small install-only program, flashed at 0x10000.
           if [ "${{ matrix.updater }}" = "true" ]; then
-            SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e "${{ matrix.env }}"
-            cp ".pio/updater/${{ matrix.env }}/firmware.bin" "fw-${{ matrix.env }}/updater.bin"
+            cp ".pio/build/${{ matrix.env }}/updater.bin" "fw-${{ matrix.env }}/updater.bin"
           fi
           # otadata comes from the framework that built the board: the Xtensa
           # boards' and the C5/P4 platform's are different packages.
@@ -126,7 +131,7 @@ jobs:
           path: fw-${{ matrix.env }}/
           retention-days: 7
 
-      # A TEST IMAGE: the board's four files in one image to write at 0x0,
+      # A TEST IMAGE: the board's files in one image to write at 0x0,
       # for a pull request's own board (and any board marked ci_image, like
       # the Freenove 2.8" at 40 MHz, #65/#14). Whoever sent the pull request
       # flashes exactly what CI built on the board they have and we do not.
