@@ -1,4 +1,8 @@
+#include "serious.h"
 #include "frame_push.h"
+#if defined(MEOWKIT)
+#include "meowkit_board.h"   // panelResync(): its CS is an expander pin, held low
+#endif
 #include <TFT_eSPI.h>
 #if defined(NM_CYD_C5)
 #include <soc/pcr_reg.h>
@@ -9,7 +13,7 @@
 #include <string.h>
 #endif
 #if SQW_PUSH_QSPI
-#include "st77922_qspi.h"
+#include "qspi_display.h"
 #elif defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
 // The driver's device handle: a global in the processor port the library
 // compiles in, outside any namespace.
@@ -22,7 +26,14 @@ namespace FramePush {
 
 // 8-bit colour in, the 16 bits that go on the wire out. 512 bytes, built once
 // from rgb332Wire() so the table and the tested arithmetic are the same thing.
+// On the classic ESP32 it stands in the part of the heap that only takes
+// whole words, which nothing else wants: 512 bytes of the ordinary kind back.
+// Read as whole words always (volatile), or the chip faults.
+#if defined(CONFIG_IDF_TARGET_ESP32)
+static volatile uint32_t* s_lut = nullptr;
+#else
 static uint16_t s_lut[256];
+#endif
 
 // The SPI hardware takes 64 bytes at a time: 32 pixels, 16 words. This is
 // the library's own burst size, fixed by the FIFO, not a tuning knob.
@@ -54,8 +65,20 @@ static const uint32_t PX_PER_BURST = 32;
 // every board a stale-row window three times longer: six seconds on a 2.8"
 // running at thirty frames a second, where today it is two. That is a bad
 // trade to make on five boards for one percent on the sixth.
+// The longest side of this board's panel: the most rows a frame can have in
+// either rotation (480 on the 3.5" and 4", 320 on every other board that pushes
+// this way, which saves 800 bytes there). A frame taller than this is declined
+// below and the ordinary push carries on, so a wrong guess can never draw wrong.
+#if defined(TFT_WIDTH) && defined(TFT_HEIGHT)
+static const int32_t MAX_ROWS = TFT_WIDTH > TFT_HEIGHT ? TFT_WIDTH : TFT_HEIGHT;
+#else
 static const int32_t MAX_ROWS = 480;   // the 3.5" in portrait, the tallest there is
-static uint32_t s_rowHash[MAX_ROWS];
+#endif
+// Words only ever read and written whole, so they live in the heap's 32-bit-only pool
+// (the classic ESP32 has ~8 KB of it that no byte buffer can use) instead of 1.3-1.9 KB
+// of fixed RAM (2026-12-21). Zeroed a word at a time in begin(): that pool faults on
+// byte stores, which is what a memset would do.
+static uint32_t* s_rowHash = nullptr;
 // -DSQW_C5_FLIP_DIAG=1: the frame before last's hashes too, for the C5's
 // two-buffer push. A row whose hash goes A, B, A is a screen drawing on top
 // of the frame before instead of its own, which the two buffers would turn
@@ -71,6 +94,46 @@ static uint32_t s_flipRows = 0, s_flipFrames = 0;
 #endif
 static bool     s_valid   = false;
 static int32_t  s_validW  = 0, s_validH = 0;
+
+#if SQW_FILM16
+// The film the theater handed over for the next push, and the one the push in
+// flight is sending, with its row and column maps (frame -> picture).
+static Film16  s_filmNext = {}, s_film = {};
+static bool    s_filmSet = false;
+static int16_t s_filmRow[MAX_ROWS];
+static int16_t s_filmCol[640];
+void setFilm(const Film16& f) { s_filmNext = f; s_filmSet = true; }
+static void filmTake() {
+    s_film = s_filmSet ? s_filmNext : Film16{};
+    s_filmSet = false;
+    if (!s_film.pix || s_film.sw <= 0 || s_film.sh <= 0 || s_film.dw <= 0 || s_film.dh <= 0 ||
+        s_film.dw > 640 || s_film.dh > MAX_ROWS) { s_film = Film16{}; return; }
+    for (int32_t i = 0; i < s_film.dh; i++) s_filmRow[i] = (int16_t)(i * s_film.sh / s_film.dh);
+    for (int32_t i = 0; i < s_film.dw; i++) s_filmCol[i] = (int16_t)(i * s_film.sw / s_film.dw);
+}
+static inline bool filmRow(int32_t ly) { return s_film.pix && ly >= s_film.y0 && ly < s_film.y0 + s_film.dh; }
+// Rows [ly, ly + n) of a w-wide frame, converted into b: the film's pixels
+// where the frame holds the key.
+static void filmPatchRows(uint16_t* b, const uint8_t* p, int32_t w, int32_t ly, int32_t n) {
+    const Film16& f = s_film;
+    if (!f.pix) return;
+    const int32_t xa = f.x0 < 0 ? 0 : f.x0, xb = f.x0 + f.dw > w ? w : f.x0 + f.dw;
+    if (xb <= xa) return;
+    for (int32_t i = 0; i < n; i++) {
+        const int32_t fy = ly + i - f.y0;
+        if (fy < 0 || fy >= f.dh) continue;
+        const uint16_t* srow = f.pix + (size_t)s_filmRow[fy] * f.sw;
+        const uint8_t* s = p + (size_t)i * w;
+        uint16_t* d = b + (size_t)i * w;
+        for (int32_t x = xa; x < xb; x++) if (s[x] == FILM_KEY) d[x] = srow[s_filmCol[x - f.x0]];
+    }
+}
+#else
+void setFilm(const Film16&) {}
+static inline void filmTake() {}
+static inline bool filmRow(int32_t) { return false; }
+static inline void filmPatchRows(uint16_t*, const uint8_t*, int32_t, int32_t, int32_t) {}
+#endif
 static uint32_t s_frameNo = 0;
 static int32_t  s_lastRows = 0;
 #if defined(CYD35)
@@ -85,9 +148,36 @@ static uint32_t s_hashUs = 0, s_wireUs = 0;
 static bool s_ready   = false;
 static bool s_enabled = true;
 
+// The table again, as SERIOUS MODE's picked look shows each colour: night red
+// and daylight reach every screen here, and cost no frame time.
+void relook() {
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    if (!s_lut) return;   // before begin(): it is built there
+#endif
+    for (int i = 0; i < 256; i++) {
+        uint16_t w = rgb332Wire((uint8_t)i);
+#if SQW_SERIOUS
+        const uint16_t c = Serious::look((uint16_t)(w >> 8 | w << 8)); w = (uint16_t)(c >> 8 | c << 8);
+#endif
+        s_lut[i] = w;
+    }
+}
 bool begin() {
     if (s_ready) return true;
-    for (int i = 0; i < 256; i++) s_lut[i] = rgb332Wire((uint8_t)i);
+    if (!s_rowHash) {
+        s_rowHash = (uint32_t*)heap_caps_malloc(sizeof(uint32_t) * MAX_ROWS, MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL);
+        if (!s_rowHash) s_rowHash = (uint32_t*)malloc(sizeof(uint32_t) * MAX_ROWS);
+        if (!s_rowHash) { Serial.println("[push] no room for the row hashes; ordinary push"); return false; }
+        volatile uint32_t* z = s_rowHash;
+        for (int32_t i = 0; i < MAX_ROWS; i++) z[i] = 0;
+    }
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    if (!s_lut) {
+        s_lut = (volatile uint32_t*)heap_caps_malloc(256 * sizeof(uint32_t), MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL);
+        if (!s_lut) { Serial.println("[push] no room for the colour table; ordinary push"); return false; }
+    }
+#endif
+    relook();
     s_ready = true;
     Serial.println("[push] overlapped frame push on, unchanged rows skipped");
 #if defined(SQW_PUSH_PROBE) && !SQW_PUSH_DMA_ONLY
@@ -158,8 +248,9 @@ static inline uint32_t rowHash(const uint8_t* row, int32_t w) {
 // 32 pixels into 16 words, in the order the FIFO sends them: two pixels per
 // word, the first pixel in the low half.
 static inline void convertBurst(const uint8_t* p, uint32_t* words) {
+    const auto* const lut = s_lut;
     for (uint32_t i = 0; i < PX_PER_BURST / 2; i++) {
-        words[i] = (uint32_t)s_lut[p[0]] | ((uint32_t)s_lut[p[1]] << 16);
+        words[i] = (uint32_t)lut[p[0]] | ((uint32_t)lut[p[1]] << 16);
         p += 2;
     }
 }
@@ -289,14 +380,14 @@ static const int32_t QSPI_CHUNK_ROWS = 32;
 static bool pushDma(TFT_eSPI&, int32_t) {
     if (s_dmaState) return s_dmaState > 0;
     s_dmaState = -1;
-    if (!St77922::ready()) { Serial.println("[push] QSPI: the panel never came up"); return false; }
+    if (!QspiPanel::ready()) { Serial.println("[push] QSPI: the panel never came up"); return false; }
     for (int k = 0; k < 2; k++)
-        s_bounce[k] = (uint16_t*)heap_caps_malloc((size_t)St77922::PANEL_W * QSPI_CHUNK_ROWS * sizeof(uint16_t),
+        s_bounce[k] = (uint16_t*)heap_caps_malloc((size_t)QspiPanel::PANEL_W * QSPI_CHUNK_ROWS * sizeof(uint16_t),
                                                   MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!s_bounce[0] || !s_bounce[1]) { Serial.println("[push] QSPI: no room for the bounce buffers"); return false; }
     s_dmaState = 1;
     Serial.printf("[push] QSPI on: %d-row chunks of %u bytes, heap %lu\n",
-                  (int)QSPI_CHUNK_ROWS, (unsigned)(St77922::PANEL_W * QSPI_CHUNK_ROWS * 2), (unsigned long)ESP.getFreeHeap());
+                  (int)QSPI_CHUNK_ROWS, (unsigned)(QspiPanel::PANEL_W * QSPI_CHUNK_ROWS * 2), (unsigned long)ESP.getFreeHeap());
     return true;
 }
 
@@ -305,11 +396,50 @@ static bool pushDma(TFT_eSPI&, int32_t) {
 // rows is a band of panel rows in portrait and a band of panel COLUMNS in
 // landscape; the window is set once and the band streams out in chunks of
 // panel rows, each converted from the 8-bit frame as it goes. The mapping is
-// touch_fit.h's screenToNative, the same one St77922TFT::toPanel() uses for
+// touch_fit.h's screenToNative, the same one QspiTFT::toPanel() uses for
 // rectangles, so a tap lands where the pixel went in all four rotations.
+// The film into a chunk pushSpanQspi has just converted: panel rows
+// [py, py + n), panel columns from px0, for logical rows [r0, r1).
+static void filmPatchQspi(uint16_t* b, const uint8_t* src, int32_t w, uint8_t rot, int32_t r0, int32_t r1,
+                          int32_t py, int32_t n, int32_t px0, int32_t wOut) {
+#if SQW_FILM16
+    const Film16& f = s_film;
+    if (!f.pix) return;
+    const int32_t PW = QspiPanel::PANEL_W, PH = QspiPanel::PANEL_H;
+    const uint8_t r = rot & 3;
+    for (int32_t i = 0; i < n; i++) {
+        const int32_t pr = py + i;
+        uint16_t* d = b + (size_t)i * wOut;
+        if (r == 0 || r == 2) {
+            const int32_t ly = r == 0 ? pr : PH - 1 - pr;
+            const int32_t fy = ly - f.y0;
+            if (fy < 0 || fy >= f.dh) continue;
+            const uint8_t* s = src + (size_t)ly * w;
+            const uint16_t* srow = f.pix + (size_t)s_filmRow[fy] * f.sw;
+            for (int32_t fx = 0; fx < f.dw; fx++) {
+                const int32_t lx = f.x0 + fx;
+                if (lx < 0 || lx >= w || s[lx] != FILM_KEY) continue;
+                d[r == 0 ? lx : w - 1 - lx] = srow[s_filmCol[fx]];
+            }
+        } else {
+            const int32_t lx = r == 1 ? pr : w - 1 - pr;
+            const int32_t fx = lx - f.x0;
+            if (fx < 0 || fx >= f.dw) continue;
+            const int16_t sc = s_filmCol[fx];
+            const int32_t a = r0 > f.y0 ? r0 : f.y0, e = r1 < f.y0 + f.dh ? r1 : f.y0 + f.dh;
+            for (int32_t ly = a; ly < e; ly++) {
+                if (src[(size_t)ly * w + lx] != FILM_KEY) continue;
+                d[(r == 1 ? PW - 1 - ly : ly) - px0] = f.pix[(size_t)s_filmRow[ly - f.y0] * f.sw + sc];
+            }
+        }
+    }
+#else
+    (void)b; (void)src; (void)w; (void)rot; (void)r0; (void)r1; (void)py; (void)n; (void)px0; (void)wOut;
+#endif
+}
 static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, int32_t r0, int32_t r1) {
     (void)h;
-    const int32_t W = St77922::PANEL_W, H = St77922::PANEL_H;
+    const int32_t W = QspiPanel::PANEL_W, H = QspiPanel::PANEL_H;
     int32_t px0, py0, px1, py1;
     switch (rot & 3) {
         case 0:  px0 = 0;      px1 = w - 1;      py0 = r0;     py1 = r1 - 1;     break;
@@ -317,7 +447,7 @@ static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, 
         case 2:  px0 = 0;      px1 = w - 1;      py0 = H - r1; py1 = H - 1 - r0; break;
         default: px0 = r0;     px1 = r1 - 1;     py0 = 0;      py1 = w - 1;      break;
     }
-    St77922::setWindow((int16_t)px0, (int16_t)py0, (int16_t)px1, (int16_t)py1);
+    QspiPanel::setWindow((int16_t)px0, (int16_t)py0, (int16_t)px1, (int16_t)py1);
     const int32_t wOut = px1 - px0 + 1;
     bool first = true;
     int  k = 0;
@@ -359,10 +489,11 @@ static void pushSpanQspi(const uint8_t* src, int32_t w, int32_t h, uint8_t rot, 
                 }
                 break;
         }
-        St77922::queuePixels(b, (size_t)n * (size_t)wOut, first);
+        filmPatchQspi(b, src, w, rot, r0, r1, py, n, px0, wOut);
+        QspiPanel::queuePixels(b, (size_t)n * (size_t)wOut, first);
         first = false;
     }
-    St77922::wait();
+    QspiPanel::wait();
 }
 #else
 
@@ -383,6 +514,14 @@ static bool pushDma(TFT_eSPI& tft, int32_t w) {
         return false;
     }
     tft.setSwapBytes(false);                 // the table is already in wire order
+#if defined(MEOWKIT)
+    // initDMA() set the bus up again, and the MeowKit's panel is selected for
+    // good, so any edge that cost it went straight in as a stray bit: every
+    // frame after it arrived out of step, a black screen behind a working
+    // backlight (seen 2026-11-29). A CS high-low resets the panel's serial
+    // input, as every transfer does on the boards whose CS is a GPIO.
+    MeowKit::panelResync();
+#endif
     s_bounceW  = w;
     s_dmaState = 1;
     Serial.printf("[push] DMA on: %d-row chunks of %u bytes, heap %lu\n",
@@ -404,7 +543,7 @@ static bool pushDma(TFT_eSPI& tft, int32_t w) {
 // long to wait (the T-Deck heard MeshCore's preambles and missed every
 // header, 2026-10-12); a chunk is about a millisecond.
 static void busStepAside();   // below, with the bus mutex it hands over
-static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t rows) {
+static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t rows, int32_t ly) {
     (void)tft;
     int32_t pushed = 0;
     // Queued, interrupt-driven, and pipelined: this chunk converts into one
@@ -433,6 +572,7 @@ static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t r
                 b4 += 2;
             }
         }
+        filmPatchRows(b, p, w, ly, n);
         if (inFlight) {
             spi_transaction_t* done = nullptr;
             spi_device_get_trans_result(dmaHAL, &done, portMAX_DELAY);
@@ -452,6 +592,7 @@ static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t r
         p += px;
         rows -= n;
         pushed += n;
+        ly += n;
         k++;
         if (s_busWanted && rows > 0) break;   // the radio is waiting: let it in after this chunk
     }
@@ -551,7 +692,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     SQW_PUSH_CLOCK(tHash);
     for (int32_t r = 0; r < h; r++) {
         const uint32_t hv = rowHash(src + (size_t)r * (size_t)w, w);
-        changed[r] = full || hv != s_rowHash[y + r];
+        changed[r] = full || hv != s_rowHash[y + r] || filmRow(y + r);   // the film's rows go every frame: the key never changes
 #if defined(NM_CYD_C5) && SQW_C5_FLIP_DIAG
         if (s_valid && hv != s_rowHash[y + r] && hv == s_rowHash2[y + r]) s_flipRows++;
         s_rowHash2[y + r] = s_rowHash[y + r];
@@ -641,7 +782,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
             if (dma) {
                 int32_t at = r0;
                 while (at < r1) {
-                    const int32_t did = pushRowsDma(tft, src + (size_t)at * (size_t)w, w, r1 - at);
+                    const int32_t did = pushRowsDma(tft, src + (size_t)at * (size_t)w, w, r1 - at, y + at);
                     s_lastRows += did;
                     at += did;
                     if (did == 0 || at >= r1) break;
@@ -690,7 +831,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
 #endif  // !SQW_PUSH_DMA_ONLY
         }
 #if SQW_PUSH_DMA && !SQW_PUSH_QSPI
-#if !defined(TDECK_PLUS) && !defined(FREENOVE_S3)
+#if !defined(TDECK_PLUS) && !defined(FREENOVE_S3) && !defined(MEOWKIT)   // the MeowKit: two cores, as the Freenove
         if (dma) { s_pushHolds = false; spi_device_release_bus(dmaHAL); }
 #endif
 #endif
@@ -709,6 +850,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
 }
 
 bool push(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
+    filmTake();
     return pushNow(tft, src, w, h, x, y);
 }
 
@@ -732,7 +874,9 @@ static void pusherTask(void*) {
         xSemaphoreTake(s_go, portMAX_DELAY);
         xSemaphoreTakeRecursive(s_bus, portMAX_DELAY);
         if (!pushNow(*s_tft, s_jobSrc, s_jobW, s_jobH, s_jobX, s_jobY)) {
-#if !SQW_PUSH_QSPI
+#if defined(WIO_TRACKER_L2_PRO)
+            WioL2::pushFallback(s_jobSrc, s_jobW, s_jobH);
+#elif !SQW_PUSH_QSPI
             // A shape it does not know, or the switch is off: the library's
             // own 8-bit image push, from here, so the frame still arrives.
             s_tft->pushImage(s_jobX, s_jobY, s_jobW, s_jobH, (uint8_t*)s_jobSrc, true, nullptr);
@@ -766,6 +910,7 @@ bool asyncOn() { return s_task != nullptr; }
 bool asyncSubmit(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
     if (!s_task || !s_ready || !s_enabled) return false;
     xSemaphoreTake(s_done, portMAX_DELAY);   // the frame before is on the panel; its buffer is free
+    filmTake();                              // (and the film it sent is done with)
     s_jobSrc = src; s_jobW = w; s_jobH = h; s_jobX = x; s_jobY = y;
     xSemaphoreGive(s_go);
     return true;
@@ -824,6 +969,9 @@ int32_t lastRows() { return 0; }
 uint32_t hashUs() { return 0; }
 uint32_t wireUs() { return 0; }
 bool push(TFT_eSPI&, const uint8_t*, int32_t, int32_t, int32_t, int32_t) { return false; }
+#if !(defined(TAB5) && !defined(CROWPANEL_P4))   // the Tab5 has its own, in tab5_blit.cpp
+void setFilm(const Film16&) {}
+#endif
 bool asyncBegin(TFT_eSPI&) { return false; }
 bool asyncOn() { return false; }
 bool asyncSubmit(const uint8_t*, int32_t, int32_t, int32_t, int32_t) { return false; }

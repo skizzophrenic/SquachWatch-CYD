@@ -1,0 +1,32 @@
+# SquachWatch-CYD -- the updater layout for the classic 4 MB ESP32 boards.
+#
+# One small program that only installs updates, and one big slot for
+# SquachWatch itself, instead of two equal slots that each had to hold a whole
+# SquachWatch. The app gets 2,816 KB instead of 1,920 KB.
+#
+#   updater   factory  1 MB    WiFi, the download, the signature check and a
+#                              progress screen; nothing else (src/updater_main.cpp)
+#   app0      ota_0    2.75 MB SquachWatch
+#
+# An update: SquachWatch saves "update to this" in the sqwupd namespace,
+# points the bootloader at the updater and restarts. The updater joins the
+# same WiFi, downloads and checks the signed image straight into app0 and
+# restarts into it. A new image that does not confirm itself is rolled back --
+# here that means back to the updater, which tries again. A download that
+# never started puts the old SquachWatch back, with a note saying why.
+#
+# WHAT IS DELIBERATELY UNCHANGED from partitions_ota.csv: nvs at 0x9000,
+# otadata at 0xE000, the black box in the unlisted 128 KB at 0x3D0000 and the
+# coredump at 0x3F0000. A USB install onto this layout keeps the settings, the
+# PIN, the log and the crash history. The label app0 is kept too, so the
+# version records in the "ota" namespace still name the right slot.
+#
+# A partition table cannot change over the air, so this layout only ever
+# arrives by a USB install from the web flasher.
+#
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+updater,  app,  factory, 0x10000,  0x100000,
+app0,     app,  ota_0,   0x110000, 0x2C0000,
+coredump, data, coredump,0x3F0000, 0x10000,

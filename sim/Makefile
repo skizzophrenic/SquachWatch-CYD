@@ -53,16 +53,31 @@ CXX      ?= g++
 # makes <TFT_eSPI.h>, <Arduino.h> and <Preferences.h> resolve to the
 # shims here rather than to an ESP32 core that isn't installed.
 EXTRA_CXXFLAGS ?=
+# The button boards (StickS3, Cardputer ADV), natively, beside the usual pair:
+#   make OBJ_DIR=~/sm/o BIN=~/sm/squachsim LIVE_BIN=~/sm/squachsim-live GPS_FLAG= \
+#        EXTRA_CXXFLAGS="-DSQW_SMALL=1 -DCARDPUTER_ADV=1 -DSQW_RING=1 -DSQUACHSIM=1"
+# squachsim-live then takes B lines for the keys (sim/main_live.cpp).
+GPS_FLAG ?= -DCYD_GPS=1
 # CYD_GPS: both binaries are a cyd-gps build. squachsim-live reads its GPS
 # from the NMEA file named by SQUACHSIM_NMEA (sim/gps_sample.nmea is one).
-CXXFLAGS := -std=c++17 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
-            -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 -DCYD_GPS=1
+CXXFLAGS := -std=c++17 -DSQW_BATTERY=1 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
+            -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 $(GPS_FLAG)
 
 UI_SRCS  := $(SRC)/theme.cpp \
+            $(SRC)/art_shelf.cpp \
+            $(SRC)/theater.cpp \
+            $(SRC)/alley_bg.cpp \
+            $(SRC)/outfit_pack.cpp \
+            $(SRC)/art_packs.cpp \
+            $(SRC)/alley/alley_cat.cpp \
+            $(SRC)/alley/alley_mode.cpp \
             $(SRC)/gnss.cpp \
             $(SRC)/squachy.cpp \
             $(SRC)/squachmesh.cpp \
             $(SRC)/mesh.cpp \
+            $(SRC)/goblin.cpp \
+            $(SRC)/december.cpp \
+            $(SRC)/encounters.cpp \
             $(SRC)/meshmsg.cpp \
             $(SRC)/emote_script.cpp \
             $(SRC)/crowd_bench.cpp \
@@ -75,6 +90,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/qwerty.cpp \
             $(SRC)/ui_meshmenu.cpp \
             $(SRC)/ui_meshwarn.cpp \
+            $(SRC)/ui_ask.cpp \
             $(SRC)/ui_beaconwarn.cpp \
             $(SRC)/security.cpp \
             $(SRC)/ui_security.cpp \
@@ -82,6 +98,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_meshphrase.cpp \
             $(SRC)/ui_meshcompose.cpp \
             $(SRC)/settings.cpp \
+            $(SRC)/sound_kit.cpp \
             $(SRC)/lora_myname.cpp \
             $(SRC)/signatures.cpp \
             $(SRC)/remote_id.cpp \
@@ -92,9 +109,15 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_bingo.cpp \
             $(SRC)/dex.cpp \
             $(SRC)/regulars.cpp \
+            $(SRC)/watch_list.cpp \
+            $(SRC)/detection_watch.cpp \
+            $(SRC)/show_memory.cpp \
+            $(SRC)/places.cpp \
             $(SRC)/notices.cpp \
             $(SRC)/ui_dex.cpp \
+            $(SRC)/ui_cryptid_guide.cpp \
             $(SRC)/detection_info.cpp \
+            $(SRC)/info_card.cpp \
             $(SRC)/device_info.cpp \
             $(SRC)/idle_events.cpp \
             $(SRC)/ui_clear.cpp \
@@ -104,18 +127,26 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/pet.cpp \
             $(SRC)/ui_log.cpp \
             $(SRC)/ui_alert.cpp \
+            $(SRC)/alert_skin.cpp \
+            $(SRC)/alert_skin_roles.cpp \
+            $(SRC)/tag_ring.cpp \
             $(SRC)/ui_settings.cpp \
             $(SRC)/ui_boot.cpp \
             $(SRC)/ui_colorcheck.cpp \
             $(SRC)/ui_diagnostics.cpp \
             $(SRC)/ui_desk.cpp \
+            $(SRC)/ui_signal.cpp \
+            $(SRC)/news_feed.cpp \
             $(SRC)/ui_zone.cpp \
             $(SRC)/ui_diary.cpp \
             $(SRC)/ui_hunt.cpp \
+            $(SRC)/ui_serious.cpp \
+            $(SRC)/ui_spectrum.cpp \
+            $(SRC)/spectrum_model.cpp $(SRC)/spectrum_sigs.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \
@@ -126,6 +157,8 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_wifipass.cpp \
             $(SRC)/ui_sysprops.cpp \
             $(SRC)/ui_wifinets.cpp \
+            $(SRC)/ui_myalerts.cpp \
+            $(SRC)/my_alerts.cpp \
             $(SRC)/frame_push.cpp \
             $(SRC)/frame_prof.cpp \
             $(SRC)/fast_sprite.cpp \
@@ -134,6 +167,8 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/wardrive_seen.cpp \
             $(SRC)/wardrive_sd.cpp \
             $(SRC)/sd_row.cpp \
+            $(SRC)/save_file.cpp \
+            $(SRC)/sd_save.cpp \
             $(SIM_DIR)/ota_sim.cpp
 
 # touch_cal.cpp for the touchcal screen, which runs the real calibration flow
@@ -159,7 +194,10 @@ SIM_FLAGS := -DSQUACH_LORA_FAKE=1
 # with SENSE_CYD_APP on these objects alone (build/sense/): the flag also adds a
 # Settings row, and the rest of the emulator must keep drawing the shipping
 # builds' Settings.
-SENSE_SRCS := $(SRC)/sense_cyd/ui_sensing_cyd.cpp $(SRC)/sense_cyd/sense_store.cpp $(SIM_DIR)/sense_cyd_sim.cpp
+# SENSE_RICH_SIM: the render tool also draws SCOPE, SNEAK and VITALS (the
+# SENSE_RICH boards' screens) at any size; SQUACHSIM_PAGE=1..3 picks one. The
+# web build is left without it: it plays the boards that do not have them.
+SENSE_SRCS := $(SRC)/sense_cyd/ui_sensing_cyd.cpp $(SRC)/sense_cyd/ui_sensing_tab5.cpp $(SRC)/sense_cyd/sense_store.cpp $(SRC)/sense_cyd/sense_vitals.cpp $(SIM_DIR)/sense_cyd_sim.cpp
 
 # The interactive target additionally compiles the firmware's real
 # main.cpp -- its actual setup()/loop(), state machine, gesture handling
@@ -175,12 +213,13 @@ LIVE_SRCS := $(SRC)/main.cpp \
              $(SRC)/touch_cal.cpp \
              $(SIM_DIR)/main_live.cpp \
              $(SIM_DIR)/detection_sim.cpp \
+             $(SIM_DIR)/updater_screen_sim.cpp \
              $(SRC)/clock.cpp
 # -include Arduino.h mirrors what the Arduino build system does for
 # every translation unit: cap_touch.cpp and friends call pinMode/delay
 # without including it themselves and rely on that being implicit.
 LIVE_FLAGS := -include $(SIM_DIR)/Arduino.h -include $(INC)/cyd_user_setup.h \
-              -DSQUACHSIM_SERIAL_IN=1
+              -DSQUACHSIM_SERIAL_IN=1 -DBOOT_SIGNAL=1
 # clock.cpp is compiled again for the live build, the one place Serial reads
 # console lines (SQUACHSIM_SERIAL_IN, sim/Arduino.h). Its console commands
 # name globals that only main.cpp defines, so the one-shot renderer keeps the
@@ -200,7 +239,9 @@ WASM_SRCS := $(UI_SRCS) \
              $(SRC)/cap_touch.cpp \
              $(SRC)/touch_cal.cpp \
              $(SIM_DIR)/main_wasm.cpp \
-             $(SIM_DIR)/detection_sim.cpp
+             $(SIM_DIR)/detection_sim.cpp \
+             $(SIM_DIR)/updater_screen_sim.cpp \
+             $(SENSE_SRCS)
 WASM_DIR  := web
 WASM_OUT  := $(WASM_DIR)/squachsim.js
 # -Os over -O2: this ships over the wire, and the emulator spends its
@@ -219,9 +260,13 @@ WASM_OUT  := $(WASM_DIR)/squachsim.js
 # that every shipping board has had since v1.5.23.
 # -DSQUACHSIM_BOOT=1 compiles POCKET MODE in and gives the page sw_boot, so
 # the BOOT button drawn on the board does what the real one does.
+# -DSENSE_CYD_APP=1: HUMAN SENSING, in every board's build since v1.42.0, so
+# here too, on the fake engine in sim/sense_cyd_sim.cpp (DEMO). It was left out
+# while sensing was lab-only and v1.42.0's emulator shipped without it: the
+# web build has to carry every feature the release does.
 # -Os keeps the website's download small; the phone app builds with -O3 for speed.
 WASM_OPT ?= -Os
-WASM_FLAGS := -std=c++17 $(WASM_OPT) -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 -DSQUACHSIM_BOOT=1 \
+WASM_FLAGS := -std=c++17 $(WASM_OPT) -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 -DSQUACHSIM_BOOT=1 -DSENSE_CYD_APP=1 -DBOOT_SIGNAL=1 \
               -Wno-unused-parameter \
               -include $(SIM_DIR)/Arduino.h \
               -include $(INC)/cyd_user_setup.h \
@@ -258,7 +303,7 @@ DEPS      := $(UI_OBJS:.o=.d) $(SIM_OBJS:.o=.d) $(LIVE_OBJS:.o=.d) $(SENSE_OBJS:
 # cwd always wins over vpath), then the firmware tree -- so a file here
 # that shared a name with one in src/ would silently shadow it. None do
 # today; the guard keeps it that way.
-vpath %.cpp $(SRC) $(SIM_DIR) $(SRC)/sense_cyd
+vpath %.cpp $(SRC) $(SIM_DIR) $(SRC)/sense_cyd $(SRC)/alley
 CLASH := $(filter $(notdir $(wildcard $(SIM_DIR)/*.cpp)),$(notdir $(wildcard $(SRC)/*.cpp)))
 ifneq ($(CLASH),)
 $(error same basename in $(SRC) and $(SIM_DIR), vpath would pick the wrong one: $(CLASH))
@@ -274,14 +319,17 @@ wasm: $(WASM_OUT)
 # around Bluff Creek) and sim/gt911_sim.cpp the touch chip. SQUACHSIM leaves
 # out what a browser cannot do: the speaker and POWER OFF (include/sound.h).
 # No BOOT button: the T-Deck's POCKET MODE is not wired on the board either.
+# Its wardrive log is the flash store (wardrive.cpp, WD_FLASH), 16 sectors of
+# RAM here, as on the watch.
 WASM_TDECK_OUT  := $(WASM_DIR)/squachsim-tdeck.js
 WASM_TDECK_SRCS := $(UI_SRCS) $(SRC)/main.cpp $(SRC)/cap_touch.cpp $(SRC)/touch_cal.cpp \
              $(SRC)/ui_lorahome.cpp $(SRC)/ui_lorasettings.cpp $(SRC)/ui_lorachat.cpp \
              $(SRC)/lora_profiles.cpp $(SRC)/lora_crypto.cpp $(SRC)/lora_meshtastic.cpp \
-             $(SRC)/lora_meshcore.cpp $(SRC)/lora_channels.cpp \
-             $(SIM_DIR)/lora_sim.cpp $(SIM_DIR)/gt911_sim.cpp $(SIM_DIR)/main_wasm.cpp $(SIM_DIR)/detection_sim.cpp
+             $(SRC)/lora_meshcore.cpp $(SRC)/lora_channels.cpp $(SRC)/wardrive.cpp \
+             $(SIM_DIR)/lora_sim.cpp $(SIM_DIR)/gt911_sim.cpp $(SIM_DIR)/main_wasm.cpp $(SIM_DIR)/detection_sim.cpp $(SIM_DIR)/updater_screen_sim.cpp \
+             $(SENSE_SRCS)
 WASM_TDECK_FLAGS := $(filter-out -DSQUACHSIM_BOOT=1,$(WASM_FLAGS)) \
-             -DTDECK_PLUS=1 -DSQUACH_LORA=1 -DCYD_GPS=1 -DSQUACHSIM=1
+             -DTDECK_PLUS=1 -DSQUACH_LORA=1 -DCYD_GPS=1 -DSQW_RING=1 -DSQUACHSIM=1
 
 wasm-tdeck: $(WASM_TDECK_OUT)
 
@@ -301,9 +349,10 @@ WASM_TWATCH_SRCS := $(UI_SRCS) $(SRC)/main.cpp $(SRC)/cap_touch.cpp $(SRC)/touch
              $(SRC)/ui_lorahome.cpp $(SRC)/ui_lorasettings.cpp $(SRC)/ui_lorachat.cpp \
              $(SRC)/lora_profiles.cpp $(SRC)/lora_crypto.cpp $(SRC)/lora_meshtastic.cpp \
              $(SRC)/lora_meshcore.cpp $(SRC)/lora_channels.cpp \
-             $(SRC)/wardrive.cpp $(SIM_DIR)/lora_sim.cpp $(SIM_DIR)/main_wasm.cpp $(SIM_DIR)/detection_sim.cpp
+             $(SRC)/wardrive.cpp $(SIM_DIR)/lora_sim.cpp $(SIM_DIR)/main_wasm.cpp $(SIM_DIR)/detection_sim.cpp $(SIM_DIR)/updater_screen_sim.cpp \
+             $(SENSE_SRCS)
 WASM_TWATCH_FLAGS := $(filter-out -DSQUACHSIM_BOOT=1,$(WASM_FLAGS)) \
-             -DTWATCH_S3=1 -DSQUACH_LORA=1 -DSQUACHSIM=1
+             -DTWATCH_S3=1 -DSQUACH_LORA=1 -DSQW_RING=1 -DSQUACHSIM=1
 
 wasm-twatch: $(WASM_TWATCH_OUT)
 
@@ -315,7 +364,7 @@ $(WASM_TWATCH_OUT): $(WASM_TWATCH_SRCS) $(wildcard $(SIM_DIR)/*.h) $(wildcard $(
 WASM_CARD_OUT  := $(WASM_DIR)/squachsim-cardputer.js
 WASM_CARD_SRCS := $(WASM_SRCS)
 WASM_CARD_FLAGS := $(filter-out -DSQUACHSIM_BOOT=1,$(WASM_FLAGS)) \
-             -DCARDPUTER_ADV=1 -DSQW_SMALL=1 -DSQUACHSIM=1
+             -DCARDPUTER_ADV=1 -DSQW_SMALL=1 -DSQW_RING=1 -DSQUACHSIM=1
 
 wasm-cardputer: $(WASM_CARD_OUT)
 
@@ -346,7 +395,7 @@ $(OBJ_DIR)/live/%.o: %.cpp Makefile
 
 $(OBJ_DIR)/sense/%.o: %.cpp Makefile
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(SIM_FLAGS) -DSENSE_CYD_APP=1 -MMD -MP -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(SIM_FLAGS) -DSENSE_CYD_APP=1 -DSENSE_RICH_SIM=1 -MMD -MP -c -o $@ $<
 
 $(BIN): $(UI_OBJS) $(SIM_OBJS) $(SENSE_OBJS)
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lm

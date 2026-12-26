@@ -91,6 +91,8 @@ public:
         return _b.count(k) || _u.count(k) || _ui.count(k) || _s.count(k) || _sh.count(k);
     }
     int16_t putShort(const char* k, int16_t v)  { _sh[k] = v; save(); return v; }
+    uint16_t putUShort(const char* k, uint16_t v) { putShort(k, (int16_t)v); return v; }
+    uint16_t getUShort(const char* k, uint16_t d = 0) const { return (uint16_t)getShort(k, (int16_t)d); }
     int16_t getShort(const char* k, int16_t d = 0) const {
         auto it = _sh.find(k); return it == _sh.end() ? d : it->second;
     }

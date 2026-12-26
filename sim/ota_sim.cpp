@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <cstdlib>
 // SquachWatch-Sim — pretend firmware updates, so the UPDATE FIRMWARE screen
 // can be walked through in the emulator. No radio, no flash: each transport
@@ -73,6 +74,13 @@ uint32_t    maxImageSize()                     { return 1966080; }
 void        refreshOther()                     {}
 const char* otherVersion()                     { return "v1.7.0"; }
 Fail        switchToOther()                    { restartSoon(3000); return Fail::NONE; }
+// The emulator plays a two-slot board; the updater layout is the CYD's real flash.
+bool underLauncher() { return false; }
+bool online() { return true; }
+bool        updaterLayout()                    { return false; }
+// No fresh install to confirm here, so the one-time MOVE + UPDATE prompt never fires.
+bool        takeJustConfirmed()                { return false; }
+Fail        handToUpdater(const char*, const char*, const char*) { return Fail::WRITE_ERROR; }
 void        restartSoon(uint32_t ms)           { s_restart = true; s_restartAt = millis() + ms; }
 bool        restartPending()                   { return s_restart; }
 Fail        begin(uint32_t, const uint8_t*, uint8_t) { return Fail::NONE; }
@@ -129,6 +137,8 @@ namespace OtaWifi {
 
 static State    s_state = State::OFF;
 static uint32_t s_t0    = 0;
+static char     s_packsNote[40] = "";
+static const uint32_t PACK_SIZE = 210516, PACK_MS = 2500;
 static char     s_net[33] = "";
 static bool     s_badPass = false;
 static bool     s_saved   = true;
@@ -153,7 +163,17 @@ void tick(uint32_t now) {
         case State::CONNECTING:  if (e > 2000) { if (s_badPass) s_state = State::FAILED; else { s_state = State::CHECKING; s_t0 = now; } } break;
         // SQUACHSIM_OTAFAIL=N: the check fails with Fail N (see ota_core.h),
         // for filming the new failure screens.
-        case State::CHECKING:    if (e > 2000) s_state = getenv("SQUACHSIM_OTAFAIL") ? State::FAILED : State::READY; break;
+        case State::CHECKING:    if (e > 2000) { s_state = getenv("SQUACHSIM_OTAFAIL") ? State::FAILED : State::PACKS; s_t0 = now; } break;
+        // Art packs: the list, then ALLEY CAT coming down. SQUACHSIM_PACKS=0
+        // plays a board whose card already has it.
+        case State::PACKS:
+            if (getenv("SQUACHSIM_PACKS") && !strcmp(getenv("SQUACHSIM_PACKS"), "0")) {
+                if (e > 700) { snprintf(s_packsNote, sizeof s_packsNote, "UP TO DATE"); s_state = State::READY; }
+            } else if (e > 700 + PACK_MS) {
+                snprintf(s_packsNote, sizeof s_packsNote, "ALLEY CAT ADDED");
+                s_state = State::READY;
+            }
+            break;
         case State::DOWNLOADING: if (e > 8000) { s_state = State::VERIFYING; s_t0 = now; } break;
         case State::VERIFYING:   if (e > 1500) { s_state = State::DONE; s_t0 = now; } break;
         case State::DONE:        if (e > 3000) s_state = State::OFF; break;
@@ -173,9 +193,20 @@ static SimSaved s_list[SAVED_MAX] = {
 static uint8_t s_n = 3, s_use = 0;
 bool        hasSaved()  { return s_saved && s_n > 0; }
 bool        bootCheck(uint32_t) { return false; }
+void        setBootWants(bool, bool) {}
 bool        savedPassAt(uint8_t i, char* out, size_t cap) { if (i >= savedCount() || !cap) return false; snprintf(out, cap, "hunter2"); return true; }
 void        forget()    { s_saved = false; s_n = 0; }
-uint8_t     savedCount()           { return s_saved ? s_n : 0; }
+uint8_t     savedCount() {
+    if (getenv("SQUACHSIM_NOWIFI")) return 0;
+    // SQUACHSIM_WIFIFULL=1: all six places taken, for the long list.
+    static bool full = false;
+    if (!full && getenv("SQUACHSIM_WIFIFULL")) {
+        full = true;
+        static const char* const MORE[] = { "Library", "Guest 5G", "Shed" };
+        for (const char* m : MORE) if (s_n < SAVED_MAX) { snprintf(s_list[s_n].ssid, sizeof s_list[0].ssid, "%s", m); s_list[s_n++].result = SavedResult::UNTRIED; }
+    }
+    return s_saved ? s_n : 0;
+}
 const char* savedSsidAt(uint8_t i) { return i < savedCount() ? s_list[i].ssid : ""; }
 uint8_t     savedUse()             { return s_use; }
 int8_t      savedIndexOf(const char* ssid) {
@@ -206,6 +237,7 @@ void        connectSavedAt(uint8_t i) { connect(i < s_n ? s_list[i].ssid : "Squa
 void connect(const char* ssid, const char*, bool) {
     strncpy(s_net, ssid, sizeof s_net - 1);
     s_badPass = !strcmp(ssid, "WrongPassword");
+    s_packsNote[0] = 0;
     s_state = State::CONNECTING;
     s_t0 = millis();
 }
@@ -213,12 +245,20 @@ void connectSaved() { connect("SquachNet", "", false); }
 const char* network()       { return s_net; }
 const char* latestVersion() { return "v1.7.2"; }
 bool        upToDate()      { return false; }
+bool        moving()        { return false; }   // the emulator is never on the old two-slot layout
+bool        refreshing()    { return false; }   // and has no updater to refresh
+void        setNoteHook(void (*)(const char*)) {}
 void        install()       { if (s_state == State::READY) { s_state = State::DOWNLOADING; s_t0 = millis(); } }
 bool        canTryAgain()   { return s_state == State::FAILED; }
 void        tryAgain()      { rescan(); }
 
-uint32_t bytesExpected() { return s_state >= State::DOWNLOADING ? SIM_SIZE : 0; }
+static uint32_t packsElapsed() { return s_state == State::PACKS && millis() - s_t0 > 700 ? millis() - s_t0 - 700 : 0; }
+uint32_t bytesExpected() {
+    if (s_state == State::PACKS) return packsElapsed() ? PACK_SIZE : 0;
+    return s_state >= State::DOWNLOADING ? SIM_SIZE : 0;
+}
 uint32_t bytesReceived() {
+    if (s_state == State::PACKS) { const uint32_t e = packsElapsed(); return (uint32_t)((uint64_t)PACK_SIZE * (e > PACK_MS ? PACK_MS : e) / PACK_MS); }
     if (s_state != State::DOWNLOADING) return s_state > State::DOWNLOADING ? SIM_SIZE : 0;
     return (uint32_t)((uint64_t)SIM_SIZE * (millis() - s_t0) / 8000);
 }
@@ -226,6 +266,8 @@ uint8_t percent() {
     const uint32_t x = bytesExpected();
     return x ? (uint8_t)((uint64_t)bytesReceived() * 100 / x) : 0;
 }
+const char* packsNote() { return s_packsNote; }
+const char* packsName() { return "ALLEY CAT"; }
 const char* failureText() {
     static char buf[160];
     if (const char* f = getenv("SQUACHSIM_OTAFAIL")) {

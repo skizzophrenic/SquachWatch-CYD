@@ -36,6 +36,7 @@ enum class State : uint8_t {
     PICK,           // a list to choose from
     CONNECTING,     // joining the chosen network
     CHECKING,       // fetching the latest version number and its signature
+    PACKS,          // art packs onto the SD card (art-pack boards; see art_packs.h)
     READY,          // latestVersion() is known; waiting for INSTALL
     DOWNLOADING,
     VERIFYING,
@@ -107,10 +108,20 @@ void connectSaved();
 // whole mode, so detection is paused properly rather than stalled.
 // False when there is no saved network, or nothing came back in time.
 bool bootCheck(uint32_t budgetMs);
+// What the boot check is for: the update check (UPDATE CHECK), NEWSROOM's
+// headlines (NEWS FEED, news_feed.h), or both. Both by default.
+void setBootWants(bool updates, bool news);
+// A line for the screen while the boot check refreshes the updater (the
+// updater layout only; see refreshUpdater in ota_wifi.cpp).
+void setNoteHook(void (*fn)(const char*));
+bool refreshing();              // the updater itself is coming down (see moving())
 
 const char* network();          // the one being joined or used
 const char* latestVersion();    // meaningful from READY on
 bool        upToDate();
+// This update also moves the board onto the updater layout (ota_move.h):
+// the READY screen warns first. Meaningful from READY on.
+bool        moving();
 void        install();          // READY -> DOWNLOADING
 
 // From FAILED, before anything was downloaded: back to the network list.
@@ -121,5 +132,10 @@ uint8_t     percent();
 uint32_t    bytesReceived();
 uint32_t    bytesExpected();
 const char* failureText();
+// How the art packs went this time, for the READY screen: "ALLEY CAT ADDED",
+// "UP TO DATE", "NO SD CARD"... Empty on a board without art packs.
+const char* packsNote();
+// The pack being fetched while state() is PACKS ("" while reading the list).
+const char* packsName();
 
 }  // namespace OtaWifi

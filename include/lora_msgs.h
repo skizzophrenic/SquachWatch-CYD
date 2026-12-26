@@ -105,7 +105,15 @@ struct Msg {
     bool     mine;
     uint32_t pktId;
     uint8_t  dmState;
+    // Came back from flash after a restart (the T-Deck keeps its chats; see
+    // lora_chat_store.h). `ms` belongs to the boot that heard it, so it means
+    // nothing until the clock is trusted and dateRestored() works it out
+    // from `epoch`: SAVED_UNDATED until then (a view says "old"), SAVED_DATED
+    // after. Never counted as unread: it was there before this boot.
+    uint8_t  saved;
 };
+static const uint8_t SAVED_UNDATED = 1;
+static const uint8_t SAVED_DATED   = 2;
 // The chan of a direct message: no channel, the two nodes' own keys.
 static const uint8_t DM_CHAN = 0xFF;
 
@@ -173,6 +181,28 @@ bool     atFor(Proto p, uint8_t chan, uint16_t idxFromNewest, Msg& out);
 uint16_t pageFor(Proto p, uint8_t chan, Msg* out, uint16_t cap, uint16_t from = 0);
 
 void clear();
+
+// ---- kept across a restart --------------------------------------------------
+// Bumped by everything that changes what a saved copy would hold: a new
+// message, a DM's mark moving, a sender renamed, a clear. A saver compares
+// it with the value it last wrote.
+uint32_t rev();
+// The ring as bytes, oldest first: what a saved copy holds. save() returns
+// the length written, 0 when `cap` is short (saveBytesMax() is always
+// enough). load() replaces the ring with a copy and refuses one written by a
+// build whose Msg is a different size. Every loaded row is SAVED_UNDATED, a
+// DM of ours still in flight is FAILED (its retries died with the old boot),
+// and the dedupe memory and the dropped count start empty.
+size_t   saveBytesMax();
+size_t   save(uint8_t* out, size_t cap);
+bool     load(const uint8_t* in, size_t len);
+// How many rows the last load() brought back; 0 after a clear(). A view's
+// unread count is what arrived since boot, so it takes these off.
+uint16_t restored();
+// Gives every SAVED_UNDATED row with a wall-clock stamp an `ms` that is the
+// right age before `nowMs` (at most 40 days, where millis() arithmetic
+// would wrap), and marks it SAVED_DATED. Returns how many changed.
+uint16_t dateRestored(uint32_t nowEpoch, uint32_t nowMs);
 
 }
 }

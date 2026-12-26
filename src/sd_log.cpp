@@ -1,14 +1,30 @@
 // SquachWatch-CYD — SD log implementation
+#include <fcntl.h>
+#include <unistd.h>
+#include "film_sound.h"
 #include "sd_log.h"
+#include "sd_save.h"
+#include <SPI.h>
+#include "outfit_pack.h"
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
+
+// sdBusRestore() (sd_log.h): set when the card took the original board's own wire.
+static bool s_ownBus = false;
+#if defined(SQUACHSIM)
+void sdBusRestore() { (void)s_ownBus; }   // the emulator and the Cardputer Zero app: no SPI engine
+#else
+void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
+#endif
 #include "sd_row.h"
 #include "clock.h"
+#include "alley_bg.h"
+#include "pack_shelf.h"
 #if defined(CYD_GPS)
 #include "gnss.h"
 #endif
 #include <SD.h>
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
-// The Freenove S3's slot is wired for SDMMC, not SPI: every card call in this
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)
+// The Freenove S3's slot (and the MeowKit's and the Wio's) is wired for SDMMC, not SPI: every card call in this
 // file goes through CARD, which is SD_MMC there and SD everywhere else. Both
 // are an fs::FS, so open/remove/cardSize read the same either way.
 #include <SD_MMC.h>
@@ -20,7 +36,11 @@
 // The Phantoms define CYD (they ARE a CYD) but still need this reference,
 // because their touch shares the display's bus and SdLog::begin() has to hand
 // SD the display's own SPI instance -- see the comment on that branch below.
-#if !defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R)
+// NM_CYD_C5 (and so WS_C5_35) also needs the `tft` reference: its branch below
+// hands SD the display's own SPI instance. The NM-CYD-C5 env gets here via its
+// -DRLPHANTOM_R, but the Waveshare C5 build does not set that flag, so key the
+// reference on NM_CYD_C5 directly rather than relying on RLPHANTOM_R.
+#if (!defined(CYD) || defined(RLPHANTOM) || defined(RLPHANTOM_R) || defined(NM_CYD_C5)) && !defined(TAB5)   // the Tab5 has its own slot and no TFT_eSPI to lend it
 #include <TFT_eSPI.h>
 #include <esp_heap_caps.h>
 // The single TFT_eSPI instance main.cpp already owns and has already
@@ -32,9 +52,16 @@ extern TFT_eSPI tft;
 // CYD SD card CS — see docs/PINOUT.md. AWOK: CS=14 on the on-board
 // slot, sharing the DISPLAY'S VSPI bus (18/23/19). GPIO5 on this board
 // is TFT_RST — reusing the CYD's CS=5 would fight the display. cyd35
-// shares its display's VSPI bus too (14/13/12, not 18/19/23) but its
-// real SD-slot CS is unconfirmed -- 5 is a placeholder guess (SD has
-// failed to mount on every real unit tested so far regardless).
+// does NOT share its display's bus: the slot is wired to 18/19/23 with CS 5,
+// like the original CYD's (Sunton's schematic, and LCDwiki's E32R35T table).
+// See the CYD35 branch in begin().
+//
+// ZLX-ESP32-2:
+// SD CS = GPIO27; LCD CS = GPIO10.
+// LCD and SD share SCK6, MOSI7 and MISO2.
+// Touch uses its independent software-SPI bus.
+// This condition must precede NM_CYD_C5 because the ZLX build
+// also defines NM_CYD_C5 to reuse common ESP32-C5 code.
 //
 // NM-CYD-C5: CS=10, on the DISPLAY's bus (SCK 6, MISO 2, MOSI 7), from
 // RockBase's connections.md. Not 5 -- GPIO5 on this board is the GPS header's
@@ -46,10 +73,22 @@ extern TFT_eSPI tft;
     #define SD_CS_PIN 14
 #elif defined(WAVESHARE_C5)
     #define SD_CS_PIN 23
+#elif defined(WS_C5_35)
+    // Waveshare C5 3.5": SD CS 9 on the display's shared bus (SCK 6/MISO 2/MOSI 7).
+    #define SD_CS_PIN 9
+#elif defined(ZLX_ESP32_2)
+    // This condition must precede NM_CYD_C5 because the ZLX build
+    // also defines NM_CYD_C5 to reuse common ESP32-C5 code.
+    #define SD_CS_PIN 27
 #elif defined(NM_CYD_C5)
     #define SD_CS_PIN 10
+#elif defined(CARDPUTER_ADV)
+    #define SD_CS_PIN 12   // SCK 40, MISO 39, MOSI 14: the EXT screen's bus
+    extern SPIClass g_cardSpi;   // main.cpp, the EXT screen's
 #elif defined(TDECK_PLUS)
     #define SD_CS_PIN 39   // on the display's bus (40/38/41), per LilyGo's utilities.h
+#elif defined(TAB5)
+    #define SD_CS_PIN 42   // the Tab5's own SPI-mode slot: SCK 43, MOSI 44, MISO 39 (M5Stack's example; proven on the bench 2026-12-21)
 #else
     #define SD_CS_PIN 5
 #endif
@@ -58,12 +97,25 @@ extern TFT_eSPI tft;
 // reserves a 4 KB sector buffer per file slot up front, so five slots want a
 // 25 KB block -- more than is left once both radios are up (largest block
 // measured at 18 KB on the RL Phantom). This log has one file open at a time,
-// plus a directory handle while it prunes old days.
-static const uint8_t SD_MAX_FILES = 2;
+// plus a directory handle while it prunes old days (directories are not slots).
+// ONE slot on a board without PSRAM (2026-12-21): the whole mount is one block
+// of volume 4.2 KB + 4.2 KB a slot + 2 KB of paths, and the second slot was
+// 4.2 KB of the CYD's last 7 KB. The card's users take turns for it: this log
+// parks the Theater's reel while it appends (Theater::reelPark), the Theater
+// closes the reel around its own side reads, and Alley Cat's pack is open only
+// inside a frame. A copy onto the card (art_packs.cpp) holds the slot, so a
+// detection caught during one is not logged.
+#if defined(BOARD_HAS_PSRAM)
+static const uint8_t SD_MAX_FILES = SQW_FILM_SOUND ? 3 : 2;   // a film's soundtrack holds one of its own
+#else
+static const uint8_t SD_MAX_FILES = 1;
+#endif
+// Weak: a build without theater.cpp still links, and then nothing is parked.
+namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __attribute__((weak)); }
 
-bool SdLog::begin() {
+bool SdLog::begin(bool early) {
     if (_ready) return true;
-#if defined(TWATCH_S3) || defined(SQW_SMALL)   // the Cardputer has a slot, on pins of its own: not brought up yet
+#if defined(TWATCH_S3) || (defined(SQW_SMALL) && !defined(CARDPUTER_ADV))   // the Cardputer's slot: see below
     return false;   // no card slot; GPIO19/20 are the S3's USB pins
 #endif
 #if defined(CROWPANEL7)
@@ -72,8 +124,22 @@ bool SdLog::begin() {
     // sits on the amplifier. So no log and no wipe of it here.
     return false;
 #endif
-    Serial.printf("[sd] mounting: heap %lu, largest block %lu\n", (unsigned long)ESP.getFreeHeap(), (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+    // INTERNAL SRAM, not whatever pool happens to have the biggest block in
+    // it: what a failed mount runs out of is the driver's own buffers, and
+    // those are internal. MALLOC_CAP_8BIT alone also matches PSRAM on the
+    // boards that build with -DBOARD_HAS_PSRAM, so on those this line used to
+    // print a megabyte-scale number and say nothing at all about the pool the
+    // mount was actually short of. See the note at the top of detection.cpp.
+    Serial.printf("[sd] mounting: heap %lu, largest block %lu\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+#if defined(MEOWKIT)
+    // The MeowKit's slot is SDMMC with one data line wired: CLK 47, CMD 48,
+    // D0 21 (the maker's pin map). 1-bit only, so no 4-bit try first.
+    SD_MMC.setPins(47, 48, 21);
+    if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
+#elif defined(WIO_TRACKER_L2_PRO)
+    if (!SD_MMC.setPins(2, 3, 1) || !SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
+#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
     // SDMMC on the S3's GPIO matrix. Pins from Freenove's own SDMMC sketch and
     // the schematic: CLK 38, CMD 40, D0 39, D1 41, D2 48, D3 47 on the 2.8",
     // CLK 5, CMD 4, D0 6, D1 7, D2 2, D3 3 on the 3.5", each with a 10K
@@ -136,7 +202,18 @@ bool SdLog::begin() {
     // no-op, and AWOK's touch chip is apparently more sensitive to
     // that than cyd35's) -- so it keeps the plain no-args SD.begin()
     // below, same as before this fix existed.
-    if (!SD.begin(SD_CS_PIN, tft.getSPIinstance(), 4000000, "/sd", SD_MAX_FILES)) {
+    //
+    // ...and on the 3.5" that was the bug, the same one the RL Phantom had:
+    // the slot is not on the display's pins at all. It is wired to 18/19/23
+    // with CS 5, and the display's SPI engine (VSPI, routed to 14/13/12)
+    // never clocked those, so the card never answered ("Select Failed").
+    // So the card gets the other engine, HSPI, routed to its own pins. Nothing
+    // is added to VSPI, so the display and the touch on it are untouched.
+    // Its own instance, never the global `SPI`: that one is VSPI too.
+    // CYD35C lands here too: the same board with I2C touch, the same slot.
+    static SPIClass sdSpi(HSPI);
+    sdSpi.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
+    if (!SD.begin(SD_CS_PIN, sdSpi, 4000000, "/sd", SD_MAX_FILES)) {
 #elif defined(NM_CYD_C5)
     // Same shape as cyd35 above, and for the same reason: the card is on the
     // DISPLAY's SPI bus here (SCK 6, MISO 2, MOSI 7), so it gets TFT_eSPI's
@@ -157,6 +234,19 @@ bool SdLog::begin() {
     // CS 39), with the SX1262 beside it on CS 9: the same shared-bus treatment
     // as the C5 above, TFT_eSPI's own instance and nothing extra attached.
     if (!SD.begin(SD_CS_PIN, tft.getSPIinstance(), 4000000, "/sd", SD_MAX_FILES)) {
+#elif defined(CARDPUTER_ADV)
+    // The slot shares SCK 40 and MOSI 14 with the EXT screen (main.cpp), so
+    // both use one SPIClass on one host: two hosts on the same pins fight in
+    // the GPIO matrix. The EXT panel's CS is parked high first, so a panel
+    // that was never switched on does not listen in.
+    pinMode(5, OUTPUT); digitalWrite(5, HIGH);
+    g_cardSpi.begin(40, 39, 14, -1);
+    if (!SD.begin(SD_CS_PIN, g_cardSpi, 4000000, "/sd", SD_MAX_FILES)) {
+#elif defined(TAB5)
+    // The slot is on pads of its own, nothing else shares them, and SDMMC does not
+    // answer there: SPI mode at 25 MHz. Bench: 1.6 MB/s read, plenty for the films.
+    SPI.begin(43, 39, 44, SD_CS_PIN);   // SCK, MISO, MOSI, CS
+    if (!SD.begin(SD_CS_PIN, SPI, 25000000, "/sd", SD_MAX_FILES)) {
 #elif defined(AWOK)
     if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
 #else
@@ -165,18 +255,43 @@ bool SdLog::begin() {
     // -- SD.begin()'s internal default-pin fallback happens to match
     // this board's real wiring too, but stay explicit for clarity.
     SPI.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
+    s_ownBus = true;
+#if SQW_ART_PACK
+    // 20 MHz where the card has this bus to itself, for ALLEY CAT: its
+    // picture is read off the card every frame, 61,440 bytes, which took
+    // 139 ms at 4 MHz and 38 ms at 20 (soak board, 2026-12-05; asking for
+    // more than 20 changed nothing). A card that will not start that fast
+    // gets the old 4 MHz, and the log says which it got.
+    bool mounted = SD.begin(SD_CS_PIN, SPI, 20000000, "/sd", SD_MAX_FILES);
+    if (!mounted) {
+        SD.end();
+        mounted = SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES);
+        if (mounted) Serial.println("[sd] the card would not run at 20 MHz; mounted at 4");
+    }
+    if (!mounted) {
+#else
     if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
+#endif
 #endif
         // Said out loud either way: a board with no card, or a card on the
         // wrong pins, ran exactly like one that was logging, and the only
         // way to tell was to pull the card and look.
         Serial.println("[sd] no card, or it did not answer: nothing will be logged");
+        Serial.printf("[sd] after: heap %u, largest block %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         _ready = false;
+        if (early) return false;
+#if SQW_PACK_SHELF || (defined(TAB5) && !defined(CROWPANEL_P4))
+        AlleyBg::cardMounted(); Wear::look();   // no card, but the pack may be in the board's own flash (or its firmware)
+#endif
         return false;
     }
-    Serial.printf("[sd] card mounted: %llu MB\n", (unsigned long long)(CARD.cardSize() >> 20));
+    Serial.printf("[sd] card mounted: %llu MB (heap %u, largest %u)\n", (unsigned long long)(CARD.cardSize() >> 20),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     _ready = true;
+    if (early) return true;
     openDaily();
+    AlleyBg::cardMounted(); Wear::look();   // the art packs (ALLEY CAT, his 3D outfits)
+    Serial.printf("[sd] after the pack: heap %u, largest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     return true;
 }
 
@@ -186,7 +301,7 @@ void SdLog::openDaily() {
     // gets the nodate file, because its date can be days behind.
     _day = Clock::trusted() ? Clock::localDay() : 0;
     SdRow::fileName(_filename, sizeof(_filename), _day);
-#if defined(NM_CYD_C5)
+#if defined(NM_CYD_C5) || defined(WIO_TRACKER_L2_PRO)
     // Say what is already on the card for today. Mounting proves the card
     // answers; it does not prove a single row ever reached it, and until this
     // line existed the only way to tell the two apart was to pull the card.
@@ -201,13 +316,35 @@ void SdLog::openDaily() {
 
 void SdLog::logEvent(const Detection& d) {
     if (!_ready) return;
+    char line[SdRow::ROW_MAX];
+#if defined(CYD_GPS)
+    // Where the board is now. The queue drains on the loop task within a
+    // frame or two of the detection, so this is where it was seen.
+    SdRow::line(line, sizeof(line), d,
+                Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
+                &Gnss::fix(), Gnss::faked(), millis());
+#else
+    SdRow::line(line, sizeof(line), d,
+                Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
+                nullptr, false, 0);
+#endif
+    // Straight to the file through the VFS (every board mounts the card at
+    // "/sd"), not through CARD.open(): the Arduino File puts a 4 KB stdio
+    // buffer on the heap at the first write and frees it at close, so every
+    // logged detection needed 4 KB in one piece on a board with ~25 KB of
+    // largest block, while WiFi's receive buffers came and went around it.
+    // The FAT file slot this uses was set aside at mount (SD_MAX_FILES).
+    char path[48];
+    snprintf(path, sizeof path, "/sd%s", _filename);
     // The card shares the panel's SPI bus on the boards that have it there;
     // on the C5 the push runs in a task, so the write waits for a frame in
     // flight (a no-op everywhere else).
+    const bool parked = Theater::reelPark ? Theater::reelPark() : false;   // the one slot, on a board with one
     FramePush::busLock();
-    File f = CARD.open(_filename, FILE_APPEND);
-    if (!f) {
+    const int fd = ::open(path, O_WRONLY | O_APPEND | O_CREAT, 0644);
+    if (fd < 0) {
         FramePush::busUnlock();
+        if (parked) Theater::reelUnpark();
 #if defined(NM_CYD_C5)
         // Once, not once per detection: a card that mounts but cannot be
         // opened for append reads exactly like a card that was logging, and
@@ -228,49 +365,117 @@ void SdLog::logEvent(const Detection& d) {
 #endif
         return;
     }
-    char line[SdRow::ROW_MAX];
-#if defined(CYD_GPS)
-    // Where the board is now. The queue drains on the loop task within a
-    // frame or two of the detection, so this is where it was seen.
-    SdRow::line(line, sizeof(line), d,
-                Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
-                &Gnss::fix(), Gnss::faked(), millis());
-#else
-    SdRow::line(line, sizeof(line), d,
-                Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
-                nullptr, false, 0);
-#endif
-    f.print(line);
-    f.close();
+    const size_t n = strlen(line);
+    const ssize_t w = ::write(fd, line, n);
+    ::close(fd);
     FramePush::busUnlock();
+    if (parked) Theater::reelUnpark();
+    (void)w;
+}
+
+void SdLog::end() {
+    if (!_ready) return;
+    FramePush::busLock();
+    CARD.end();
+    FramePush::busUnlock();
+    _ready = false;
+}
+
+void SdLog::release() {
+    if (!_ready) return;
+    AlleyBg::cardGone(); Wear::cardGone();
+    FramePush::busLock();
+    CARD.end();
+    FramePush::busUnlock();
+    _ready = false;
+    _released = true;
+    _filename[0] = '\0';
+    Serial.printf("[sd] card let go for HUMAN SENSING: largest block now %lu\n",
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
+
+bool SdLog::resume() {
+    if (!_released) return _ready;
+    _released = false;
+    FramePush::busLock();
+    const bool ok = begin();
+    FramePush::busUnlock();
+    return ok;
 }
 
 void SdLog::wipe() {
+    // A wipe while the card is let go (the duress PIN during HUMAN SENSING)
+    // mounts it first: the history it must erase is still on the card.
+    if (!_ready && _released && !resume())
+        Serial.println("[sd] WIPE: the card would not mount again; its log files are NOT erased");
     if (!_ready) return;
     FramePush::busLock();
     // Walk the root and remove every file this firmware writes. Names are
-    // /squachwatch-YYYYMMDD.log and /squachwatch-nodate.log; matching on the
-    // prefix takes every day's file, which is the whole point of a wipe.
-    File dir = CARD.open("/");
-    if (!dir) { FramePush::busUnlock(); return; }
-    // Collect first, then remove: deleting while iterating openNextFile() is
-    // not something the FAT driver promises to survive.
-    char victims[16][32];
-    int  n = 0;
-    for (File f = dir.openNextFile(); f && n < 16; f = dir.openNextFile()) {
-        const char* nm = f.name();
-        // name() is with or without a leading slash depending on core version;
-        // match the basename either way.
-        const char* base = nm;
-        for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
-        if (strncmp(base, "squachwatch-", 12) == 0) {
-            snprintf(victims[n], sizeof victims[n], "/%s", base);
-            n++;
+    // /squachwatch-YYYYMMDD.log, /squachwatch-nodate.log and the saves
+    // (sd_save.h); matching on the prefix takes them all, which is the whole
+    // point of a wipe. Sixteen at a time, until a walk finds none: it used to
+    // stop after the first sixteen, and a card with a month on it kept the rest.
+    for (int pass = 0; pass < 64; pass++) {
+        File dir = CARD.open("/");
+        if (!dir) break;
+        // Collect first, then remove: deleting while iterating openNextFile() is
+        // not something the FAT driver promises to survive.
+        char victims[16][36];
+        int  n = 0;
+        for (File f = dir.openNextFile(); f && n < 16; f = dir.openNextFile()) {
+            const char* nm = f.name();
+            // name() is with or without a leading slash depending on core version;
+            // match the basename either way.
+            const char* base = nm;
+            for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
+            if (!f.isDirectory() && strncmp(base, "squachwatch-", 12) == 0 && strlen(base) < sizeof victims[0] - 1) {
+                snprintf(victims[n], sizeof victims[n], "/%s", base);
+                n++;
+            }
+            f.close();
         }
-        f.close();
+        dir.close();
+        int gone = 0;
+        for (int i = 0; i < n; i++) {
+#if SQW_SD_SAVE
+            char full[44];
+            snprintf(full, sizeof full, "/sd%s", victims[i]);
+            if (!strncmp(victims[i], "/squachwatch-save-", 18)) SdSave::scrub(full);
+#endif
+            if (CARD.remove(victims[i])) gone++;
+        }
+        if (!gone) break;      // none left, or a card that will not let go of them
     }
-    dir.close();
-    for (int i = 0; i < n; i++) CARD.remove(victims[i]);
+#if defined(CYD_GPS) && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
+    // The T-Deck and the Wio wardrove to the card before their log moved to
+    // flash (wardrive.cpp, WD_FLASH): those /wigle-*.csv files, and the
+    // uploaded ones in /wigle-sent, are a record of where the board has been.
+    // The flash log is cleared by the duress wipe's own Wardrive::clear().
+    for (const char* dirName : { "/", "/wigle-sent" }) {
+        const bool sent = dirName[1] != 0;
+        for (int pass = 0; pass < 64; pass++) {
+            File d = CARD.open(dirName);
+            if (!d) break;
+            char gone[16][48];
+            int  k = 0;
+            for (File f = d.openNextFile(); f && k < 16; f = d.openNextFile()) {
+                const char* nm = f.name();
+                const char* base = nm;
+                for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
+                const size_t len = strlen(base);
+                const bool csv = len > 4 && strcmp(base + len - 4, ".csv") == 0;
+                if (!f.isDirectory() && (sent || (strncmp(base, "wigle-", 6) == 0 && csv)) && len < 36) {
+                    snprintf(gone[k], sizeof gone[k], "%s/%s", sent ? dirName : "", base);
+                    k++;
+                }
+                f.close();
+            }
+            d.close();
+            for (int i = 0; i < k; i++) CARD.remove(gone[i]);
+            if (k < 16) { if (sent) CARD.rmdir(dirName); break; }
+        }
+    }
+#endif
     FramePush::busUnlock();
     _filename[0] = '\0';       // force a fresh openDaily() on the next event
 }

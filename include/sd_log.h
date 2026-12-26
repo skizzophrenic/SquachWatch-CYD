@@ -11,9 +11,19 @@
 #include <Arduino.h>
 #include "state.h"
 
+// The plain CYD's card has a wire of its own (18/19/23) on the same SPI
+// engine as the screen (14/13/12). TFT_eSPI's initDMA() (the boot intro's
+// fast push) routes that engine's MISO back to the screen's pin 12, and the
+// card goes deaf: "Select Failed" from then on, every read and write
+// (2026-12-18). This puts MISO back on the card's pin; a no-op elsewhere.
+void sdBusRestore();
+
 class SdLog {
 public:
-    bool begin();              // returns true if card mounted
+    // returns true if card mounted. early: only that, before anything else is
+    // up (sd_save.cpp); end() lets it go again and begin() starts over.
+    bool begin(bool early = false);
+    void end();
     bool ready() const { return _ready; }
     void logEvent(const Detection& d);
     void tick();               // flush / housekeeping (called from loop)
@@ -21,8 +31,16 @@ public:
     // the phrase and the ignore list live in NVS, but the detection history a
     // wipe must also erase is here. A no-op when no card is mounted.
     void wipe();
+    // HUMAN SENSING on a board with no PSRAM: the mount holds ~14 KB of the
+    // heap's one big block (the FAT driver's sector buffers), which sensing
+    // needs. release() unmounts for the visit; resume() mounts again after,
+    // only if release() was what unmounted it. Rows seen meanwhile are not
+    // logged. See main.cpp's sensing block.
+    void release();
+    bool resume();
 private:
     bool     _ready = false;
+    bool     _released = false;  // unmounted by release(), not by a missing card
     uint32_t _lastFlush = 0;
     uint32_t _day = 0;           // the local day _filename is for; 0 is nodate
     char     _filename[32] = {0};

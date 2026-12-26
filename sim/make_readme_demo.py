@@ -1,5 +1,5 @@
 """Renders the README's demo clip: boot, the main screen on synthwave with
-Squachy as himself, a quip, a FLOCK detection and his reaction to it, and a
+Squachy as the SHAMBLER zombie, a quip, a FLOCK detection and his reaction to it, and a
 visiting SquachWatch in VOID EYE walking on to say hello.
 
     python3 make_readme_demo.py --render-only   # under WSL, after `make`
@@ -20,6 +20,7 @@ ZOOM = 2
 MS   = 60
 BG   = 10            # SYNTHWAVE
 OUTFIT_VOIDEYE = 12  # OutfitId::VOIDEYE
+OUTFIT_SHAMBLER = 17 # OutfitId::SHAMBLER, the zombie
 RING_FRAMES = 6
 
 
@@ -69,8 +70,13 @@ class Live:
 def seed(nvs):
     os.makedirs(nvs, exist_ok=True)
     open(os.path.join(nvs, "settings.nvs"), "w").write(
-        "b colorchk 1\nb meshok 1\nb meshrx 1\nb meshtx 1\nb infoprimer 1\nu bg %d\n" % BG)
-    open(os.path.join(nvs, "squachy.nvs"), "w").write("b onboarded 1\n")
+        "b colorchk 1\nb meshok 1\nb meshrx 1\nb meshtx 1\nb infoprimer 1\nu bg %d\n"
+        # time zone already picked (no WHICH TIME ZONE? card), and no December
+        # look whatever the date the clip is made on
+        "b tzSet 1\nb seasonal 0\n" % BG)
+    # Ours wears the SHAMBLER zombie (earned, so it stays on; not every outfit, or the Legend aura comes on too).
+    open(os.path.join(nvs, "squachy.nvs"), "w").write(
+        "b onboarded 1\nb shambler 1\nu outfitIdx %d\n" % OUTFIT_SHAMBLER)
 
 
 

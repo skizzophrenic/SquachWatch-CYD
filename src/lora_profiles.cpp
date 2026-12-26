@@ -3,6 +3,7 @@
 #include "lora_profiles.h"
 #include "lora_crypto.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 namespace Lora {
 
@@ -19,6 +20,10 @@ static const Profile PROFILES_EU[] = {
     // The old MeshCore EU preset: the same PHY as LongFast, only the sync word differs.
     { "MC EU old",      869525000, 2500, 11, 5, 0x12, 16, PF_CRC,          0, Proto::MESHCORE,   PG_MESH_EU },
     { "MT NarrowSlow",  869442000,  625,  8, 6, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_EU },
+    // NarrowFast (2.8, EU_N_868): NarrowSlow's slot at SF7. Slot 1 is
+    // 869.4 + 0.03125 + 0.0104 padding = 869.44165 MHz, well inside the
+    // radio's tolerance of 869.442. What Norway's mesh moved to in Oct 2026.
+    { "MT NarrowFast",  869442000,  625,  7, 6, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_EU },
     { "MT LongSlow",    869462500, 1250, 12, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_EU },
     { "MT LongMod",     869587500, 1250, 11, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_EU },
     { "MT MediumSlow",  869525000, 2500, 10, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_EU },
@@ -82,10 +87,13 @@ static const Profile PROFILES_US[] = {
     { "MC US",          910525000,  625,  7, 5, 0x12, 32, PF_CRC,          0, Proto::MESHCORE,   PG_MESH_US },
     { "MT MediumFast",  913125000, 2500,  9, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
     { "MT MediumSlow",  914875000, 2500, 10, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT MediumTurbo", 925250000, 5000,  9, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
     { "MT ShortFast",   918875000, 2500,  7, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
     { "MT ShortSlow",   920625000, 2500,  8, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT ShortTurbo",  926750000, 5000,  7, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
     { "MT LongSlow",    905312500, 1250, 12, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
     { "MT LongMod",     912812500, 1250, 11, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT LongTurbo",   908750000, 5000, 11, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
 
     // ---- LoRaWAN US915, sub-band 2 ---------------------------------------------
     { "WAN 903.9 SF7",  903900000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
@@ -107,22 +115,160 @@ static const Profile PROFILES_US[] = {
     { "MT 70cm Narrow", 433650000,  625,  8, 6, 0x2B, 16, PF_CRC|PF_HAM|PF_433, 0, Proto::MESHTASTIC, PG_HAM_433 },
 };
 
+// Australia and New Zealand: 915-928 MHz (#129). Meshtastic's ANZ region is
+// 915-928, so its slot rule lands each preset somewhere else than in the US
+// (LongFast slot 20 = 919.875; the two plans agree only where the slot
+// numbers happen to). MeshCore's Australian presets as its app lists them,
+// Mid first. LoRaWAN AU915 sub-band 2, the one TTN uses: the US plan's
+// channel grid moved up to 915.2, with the same downlinks.
+static const Profile PROFILES_AU[] = {
+    { "MT LongFast",    919875000, 2500, 11, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MC AU Mid",      915075000, 1250,  9, 5, 0x12, 32, PF_CRC,          0, Proto::MESHCORE,   PG_MESH_US },
+    { "MT MediumFast",  926125000, 2500,  9, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT MediumSlow",  927875000, 2500, 10, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT ShortFast",   918875000, 2500,  7, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT ShortSlow",   920625000, 2500,  8, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT LongSlow",    918312500, 1250, 12, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT LongMod",     925812500, 1250, 11, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MC AU Narrow",   916575000,  625,  7, 8, 0x12, 32, PF_CRC,          0, Proto::MESHCORE,   PG_MESH_US },
+    { "MC AU Wide",     915800000, 2500, 11, 5, 0x12, 32, PF_CRC,          0, Proto::MESHCORE,   PG_MESH_US },
+    { "MC AU SA/WA/Q",  923125000,  625,  8, 8, 0x12, 32, PF_CRC,          0, Proto::MESHCORE,   PG_MESH_US },
+    { "MC AU Legacy",   915800000, 2500, 10, 5, 0x12, 32, PF_CRC,          0, Proto::MESHCORE,   PG_MESH_US },
+
+    // ---- LoRaWAN AU915, sub-band 2 ---------------------------------------------
+    { "WAN 916.8 SF7",  916800000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 916.8 SF10", 916800000, 1250, 10, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 917.0 SF7",  917000000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 917.2 SF7",  917200000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 917.4 SF7",  917400000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 917.6 SF7",  917600000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 917.8 SF7",  917800000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 918.0 SF7",  918000000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 918.2 SF7",  918200000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN 917.5 SF8W", 917500000, 5000,  8, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN }, // 500 kHz
+    // Downlinks: 500 kHz, inverted IQ, no CRC. RX2 is 923.3 at SF12.
+    { "WAN RX2 SF12",   923300000, 5000, 12, 5, 0x34,  8, PF_INVERT,       0, Proto::LORAWAN,    PG_LORAWAN },
+    { "WAN DN 923.9",   923900000, 5000,  9, 5, 0x34,  8, PF_INVERT,       0, Proto::LORAWAN,    PG_LORAWAN },
+
+    // ---- 433 MHz: the amateur allocations, as in the other tables ---------------
+    { "APRS 433.775",   433775000, 1250, 12, 5, 0x12,  8, PF_CRC|PF_HAM|PF_433, 0, Proto::APRS,    PG_HAM_433 },
+    { "MT 70cm Narrow", 433650000,  625,  8, 6, 0x2B, 16, PF_CRC|PF_HAM|PF_433, 0, Proto::MESHTASTIC, PG_HAM_433 },
+};
+
 static const Profile* s_tab = PROFILES_EU;
 static uint8_t        s_n   = (uint8_t)(sizeof(PROFILES_EU) / sizeof(PROFILES_EU[0]));
 static uint8_t        s_region = REGION_EU;
 
+// CUSTOM's rows, after the table's: [0] Meshtastic, [1] MeshCore. s_cuN is
+// how many there are (0 with CUSTOM off); s_cuIdx where each sits in the
+// whole list (-1 for a network with no row); s_cuBase the band-plan row each
+// was made from.
+static Profile s_cu[2];
+static uint8_t s_cuN = 0;
+static int16_t s_cuIdx[2]  = { -1, -1 };
+static uint8_t s_cuBase[2] = { 0, 0 };
+
 void setRegion(uint8_t r) {
-    s_region = (r == REGION_US) ? REGION_US : REGION_EU;
-    if (s_region == REGION_US) { s_tab = PROFILES_US; s_n = (uint8_t)(sizeof(PROFILES_US) / sizeof(PROFILES_US[0])); }
-    else                       { s_tab = PROFILES_EU; s_n = (uint8_t)(sizeof(PROFILES_EU) / sizeof(PROFILES_EU[0])); }
+    s_region = (r == REGION_US || r == REGION_AU) ? r : (uint8_t)REGION_EU;
+    if (s_region == REGION_US)      { s_tab = PROFILES_US; s_n = (uint8_t)(sizeof(PROFILES_US) / sizeof(PROFILES_US[0])); }
+    else if (s_region == REGION_AU) { s_tab = PROFILES_AU; s_n = (uint8_t)(sizeof(PROFILES_AU) / sizeof(PROFILES_AU[0])); }
+    else                            { s_tab = PROFILES_EU; s_n = (uint8_t)(sizeof(PROFILES_EU) / sizeof(PROFILES_EU[0])); }
+    s_cuN = 0; s_cuIdx[0] = s_cuIdx[1] = -1;   // made from the old table: set again after this
 }
 uint8_t     region()     { return s_region; }
-const char* regionName() { return s_region == REGION_US ? "US 915" : "EU 868"; }
+const char* regionName() { return s_region == REGION_US ? "US 915" : s_region == REGION_AU ? "AU 915" : "EU 868"; }
 
 const Profile* profiles()     { return s_tab; }
-uint8_t        profileCount() { return s_n; }
-const Profile& profile(uint8_t i) { return s_tab[i < s_n ? i : 0]; }
+uint8_t        profileCount() { return (uint8_t)(s_n + s_cuN); }
+const Profile& profile(uint8_t i) {
+    if (i < s_n) return s_tab[i];
+    if (i < s_n + s_cuN) return s_cu[i - s_n];
+    return s_tab[0];
+}
 uint8_t        defaultProfile() { return 0; }
+
+bool parseCustom(const char* s, Custom& out, char* why, size_t cap) {
+    out = Custom{ 0, 0, 0, 0 };
+    if (why && cap) why[0] = '\0';
+    auto fail = [&](const char* m) { if (why && cap) snprintf(why, cap, "%s", m); return false; };
+    while (s && (*s == ' ' || *s == '\t')) s++;
+    if (!s || !*s) return true;                     // empty: CUSTOM off
+    // MHz, in whole kHz: "915", "915.0", "906.875". No float, so 906.875
+    // is exactly 906875000 Hz and never 906874999.
+    uint32_t mhz = 0, frac = 0, scale = 1000;
+    const char* p = s;
+    if (*p < '0' || *p > '9') return fail("TYPE A FREQUENCY IN MHz, e.g. 915.0");
+    while (*p >= '0' && *p <= '9') { mhz = mhz * 10 + (uint32_t)(*p - '0'); if (mhz > 10000) return fail("NOT A FREQUENCY"); p++; }
+    if (*p == '.') {
+        p++;
+        while (*p >= '0' && *p <= '9') {
+            if (scale > 1) { scale /= 10; frac += (uint32_t)(*p - '0') * scale; }
+            p++;
+        }
+    }
+    if (*p && *p != ' ' && *p != '\t') return fail("TYPE A FREQUENCY IN MHz, e.g. 915.0");
+    const uint32_t hz = mhz * 1000000u + frac * 1000u;
+    struct Band { uint32_t lo, hi; const char* say; };
+    const Band b = s_region == REGION_US ? Band{ 902000000u, 928000000u, "US 915 IS 902-928 MHz" }
+                 : s_region == REGION_AU ? Band{ 915000000u, 928000000u, "AU 915 IS 915-928 MHz" }
+                 :                         Band{ 863000000u, 870000000u, "EU 868 IS 863-870 MHz" };
+    if (hz < b.lo || hz > b.hi) return fail(b.say);
+    out.freqHz = hz;
+    // Then, optionally: bandwidth in kHz, SF, CR. The bandwidths a mesh uses.
+    char* end = nullptr;
+    const double bw = strtod(p, &end);
+    if (end == p) return true;
+    p = end;
+    static const uint16_t BW[] = { 625, 1250, 2500, 5000 };
+    uint16_t bw10 = 0;
+    for (uint16_t v : BW) if (bw * 10.0 > v - 1 && bw * 10.0 < v + 1) bw10 = v;
+    if (!bw10) return fail("BANDWIDTH: 62.5, 125, 250 OR 500");
+    out.bwKhz10 = bw10;
+    const long sf = strtol(p, &end, 10);
+    if (end == p) return fail("THEN THE SF (5-12)");
+    if (sf < 5 || sf > 12) return fail("SF IS 5 TO 12");
+    out.sf = (uint8_t)sf;
+    p = end;
+    const long cr = strtol(p, &end, 10);
+    if (end == p) return fail("THEN THE CODING RATE (5-8)");
+    if (cr < 5 || cr > 8) return fail("CODING RATE IS 5 TO 8");
+    out.cr = (uint8_t)cr;
+    p = end;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p) return fail("MHz, THEN BW SF CR: 915.0 250 11 5");
+    return true;
+}
+
+void setCustom(const Custom& c, const char* mtPreset) {
+    s_cuN = 0; s_cuIdx[0] = s_cuIdx[1] = -1;
+    if (!c.freqHz) return;
+    static const char* const NAME[2] = { "MT CUSTOM", "MC CUSTOM" };
+    for (int k = 0; k < 2; k++) {
+        const int16_t base = meshPresetFind(k ? Proto::MESHCORE : Proto::MESHTASTIC, k ? nullptr : mtPreset);
+        if (base < 0) continue;
+        Profile r = s_tab[base];
+        r.name = NAME[k];
+        r.freqHz = c.freqHz;
+        if (c.bwKhz10) r.bwKhz10 = c.bwKhz10;
+        if (c.sf)      r.sf = c.sf;
+        if (c.cr)      r.cr = c.cr;
+        s_cu[s_cuN] = r;
+        s_cuBase[k] = (uint8_t)base;
+        s_cuIdx[k] = (int16_t)(s_n + s_cuN);
+        s_cuN++;
+    }
+}
+bool    customOn() { return s_cuN > 0; }
+int16_t customRow(Proto p) {
+    if (p == Proto::MESHTASTIC) return s_cuIdx[0];
+    if (p == Proto::MESHCORE)   return s_cuIdx[1];
+    return -1;
+}
+const Profile& customBase(const Profile& p) {
+    for (int k = 0; k < 2; k++)
+        if (s_cuIdx[k] >= 0 && &p == &s_cu[s_cuIdx[k] - s_n]) return s_tab[s_cuBase[k]];
+    return p;
+}
 
 int16_t meshPresetFind(Proto p, const char* preset) {
     int16_t first = -1;

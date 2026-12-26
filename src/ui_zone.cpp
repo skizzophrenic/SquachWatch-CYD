@@ -2,6 +2,7 @@
 #include "ui_zone.h"
 #include "clock.h"
 #include "settings.h"
+#include "squachy.h"
 #include "theme.h"
 #include <Arduino.h>
 #include <stdio.h>
@@ -28,7 +29,9 @@ void buttonRects(int cx0, int cy0, int& px, int& okx, int& okw, int& nx, int& by
 }
 }  // namespace
 
-bool uiZoneCardWanted() { return Clock::trusted() && !Settings::timeZoneChosen(); }
+// Not over the first-boot walkthrough: a board that hears the time that early
+// asks once he has finished.
+bool uiZoneCardWanted() { return Clock::trusted() && !Settings::timeZoneChosen() && !Squachy::onboardingActive(); }
 
 void uiZoneCardDraw(TFT_eSPI& t, uint32_t now) {
     (void)now;
@@ -81,4 +84,15 @@ ZoneHit uiZoneCardHit(int tx, int ty, int screenW, int screenH) {
     if (tx < okx - 3)       return ZoneHit::PREV;
     if (tx >= nx - 3)       return ZoneHit::NEXT;
     return ZoneHit::OK;
+}
+
+void uiZoneCardStops(int screenW, int screenH, int16_t xs[3], int16_t ys[3]) {
+    int x, y;
+    cardRect(screenW, screenH, x, y);
+    int px, okx, okw, nx, by;
+    buttonRects(x, y, px, okx, okw, nx, by);
+    const int cy = by + btnH() / 2;
+    xs[0] = (int16_t)(px + 17);         ys[0] = (int16_t)cy;
+    xs[1] = (int16_t)(okx + okw / 2);   ys[1] = (int16_t)cy;
+    xs[2] = (int16_t)(nx + 17);         ys[2] = (int16_t)cy;
 }

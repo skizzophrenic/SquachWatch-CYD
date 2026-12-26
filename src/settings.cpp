@@ -1,6 +1,13 @@
 // SquachWatch-CYD — persisted user settings implementation
 #include "settings.h"
+#include "dry_prefs.h"
+#include <sound.h>      // <>: the Cardputer Zero has its own, first on its path
+#include "sound_kit.h"
+#include "alert_skin.h"   // which alert card skins this board carries
 #include "lora_myname.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "lora_profiles.h"
+#endif
 #include <stdio.h>
 #include <strings.h>
 #include <string.h>
@@ -10,14 +17,19 @@
 
 namespace Settings {
 
-static Preferences s_prefs;
+static DryPrefs s_prefs;
 static uint8_t     s_palette    = 0;
+static bool        s_bigBtn     = false;
+static uint8_t     s_btnLook = 0;
 static Background  s_background = Background::DIGITAL;
 static uint16_t    s_mascotPace   = 120;   // PACE: ms between the mascot's steps
 static uint8_t     s_mascotTempo  = 70;    // TEMPO: percent on his durations
 static bool        s_inverted   = false;
 static bool        s_rgbSwapped = false;
 static bool        s_colorChecked = false;
+#if defined(TAB5)
+static bool        s_tab5Flip = false, s_tab5Checked = false;
+#endif
 #if SQUACH_MESH
 // Declared with the other flags: load() reads them long before the accessors
 // below are defined.
@@ -39,14 +51,28 @@ static bool        s_pocketNoteShown = false;
 // And on the T-Deck: a keyboard under the screen has exactly one way up.
 // And on the Tab5 for now: the blit turns the frame landscape and has no
 // portrait mapping yet (tab5_board.h).
-#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(TAB5)
+#if defined(TWATCH_S3) || defined(CROWPANEL7) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(TAB5)
 static const bool DEFAULT_ROTATION_LOCK = true;
 #else
 static const bool DEFAULT_ROTATION_LOCK = false;
 #endif
 static bool        s_rotationLocked = DEFAULT_ROTATION_LOCK;
 static bool        s_aura = true;
+static bool        s_star = false;
 static bool        s_detXp = true;
+static bool        s_lavaLamp = true;
+static bool        s_seasonal = true;     // SEASONAL: AUTO (the December look) or OFF
+static uint16_t    s_seasonAsk = 0;       // the year the HOLIDAY MODE card last asked
+// The alert card's window. A skin the S3 boards can afford in glass; the
+// ESP32 boards get System 7, which costs nothing to read back.
+#if defined(SQW_S3)
+static const uint8_t DEFAULT_ALERT_SKIN = 4;   // GLASS
+#else
+static const uint8_t DEFAULT_ALERT_SKIN = 3;   // SYSTEM 7
+#endif
+static uint8_t     s_alertSkin = DEFAULT_ALERT_SKIN;
+static bool       s_alertAnimate = true;
+static bool        s_alertSunset = true;
 // Eight is the ceiling because the radio's own squad ring holds eight (see
 // SQUAD_N in mesh.cpp). A menu that offered thirty would be offering something
 // the hardware cannot hear: the ninth board in the room evicts the first, and
@@ -60,6 +86,10 @@ static bool        s_deskFullVisit = false;   // one visitor: the whole visit, n
 // one step round from that with its crown on the right (LilyGo's default).
 #if defined(TWATCH_S3)
 static const uint8_t DEFAULT_ROTATION = 2;
+#elif defined(MEOWKIT)
+// Landscape with the joystick on the left is rotation 3 on this panel (the
+// maker's own firmware runs it there).
+static const uint8_t DEFAULT_ROTATION = 3;
 #elif defined(CROWPANEL7) || defined(TAB5)
 static const uint8_t DEFAULT_ROTATION = 0;   // the panel is landscape as wired (the Tab5: as blitted)
 #else
@@ -73,7 +103,9 @@ static bool        s_backgroundLocked = false;
 static uint8_t     s_deskBg     = 255;     // 255: not picked yet, follow s_background
 static bool        s_deskActive = false;
 static uint8_t     s_clockFont     = 0;   // 0 segments, 1 Bangers
-static uint8_t     s_clockSize     = 1;   // 0 small, 1 medium, 2 large
+static uint8_t     s_clockSize     = 1;   // 0 small, 1 medium, 2 large, 3 XL
+static bool        s_deskAlertFull = false;   // a desk detection opens the full ALERT by itself
+static bool        s_deskAlertBig  = false;   // the desk alert: a near full-screen box, not the small card
 static uint8_t     s_clockBackdrop = 0;   // 0 plain, 1 rain, 2 snow, 3 toasters, 4 fire, 5 stars, 6 fireflies
 static bool        s_clock24Hour   = false;
 // FONTS: per kind of text, 0..4 for -2..+2 around the built size (2 is as
@@ -83,14 +115,14 @@ static bool        s_clock24Hour   = false;
 // its size lab (2026-10-20): button labels a step bigger and the counter
 // tiles a step smaller on its 5" glass, everything else as built.
 #if defined(TAB5)
-static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 3, 2, 1, 2 };
+static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 3, 2, 1, 2, 2 };
 #else
-static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 2, 2, 2, 2 };
+static const uint8_t FONT_DEFAULT[(int)FontKind::COUNT] = { 2, 2, 2, 2, 2, 2, 2 };
 #endif
-static uint8_t     s_fontStep[(int)FontKind::COUNT] = { FONT_DEFAULT[0], FONT_DEFAULT[1], FONT_DEFAULT[2], FONT_DEFAULT[3], FONT_DEFAULT[4], FONT_DEFAULT[5] };
-static uint8_t     s_fontFace[(int)FontKind::COUNT] = { 0, 0, 0, 0, 0, 0 };
-static const char* const FONT_KEYS[(int)FontKind::COUNT] = { "fntMenu", "fntText", "fntBtn", "fntBub", "fntXp", "fntPet" };
-static const char* const FACE_KEYS[(int)FontKind::COUNT] = { "fcMenu", "fcText", "fcBtn", "fcBub", "fcXp", "fcPet" };
+static uint8_t     s_fontStep[(int)FontKind::COUNT] = { FONT_DEFAULT[0], FONT_DEFAULT[1], FONT_DEFAULT[2], FONT_DEFAULT[3], FONT_DEFAULT[4], FONT_DEFAULT[5], FONT_DEFAULT[6] };
+static uint8_t     s_fontFace[(int)FontKind::COUNT] = { 0, 0, 0, 0, 0, 0, 0 };
+static const char* const FONT_KEYS[(int)FontKind::COUNT] = { "fntMenu", "fntText", "fntBtn", "fntBub", "fntXp", "fntPet", "fntTerm" };
+static const char* const FACE_KEYS[(int)FontKind::COUNT] = { "fcMenu", "fcText", "fcBtn", "fcBub", "fcXp", "fcPet", "fcTerm" };
 static const uint8_t CLOCK_BG_N  = 7;
 // Bit N = DetectionType N enabled. UNKNOWN (0) is never included -- see
 // Types that arrive switched OFF, on a fresh install and on upgrade alike.
@@ -102,17 +134,23 @@ static const uint8_t CLOCK_BG_N  = 7;
 // rather than on type, so with an exact-match signature every one of them
 // would take over the display. Off by default, one tap away in DETECTION
 // FILTER, and everything about the detection itself is honest either way.
-static const uint32_t DEFAULT_OFF = (1u << (uint8_t)DetectionType::IBEACON);
+//
+// LISTENER joined it: a smart speaker on a kitchen counter is not something
+// to be alerted about at home, only when it is somewhere it should not be,
+// and the owner who wants the room check turns it on.
+static const uint32_t DEFAULT_OFF = (1u << (uint8_t)DetectionType::IBEACON) |
+                                    (1u << (uint8_t)DetectionType::LISTENER);
 
 // typeEnabled()'s comment. Default has bits 1..(COUNT-1) set (every real
 // type on), computed once at namespace-init time rather than a hand-
 // maintained literal so it can never drift out of sync with COUNT.
 // 32-bit, not 16. DetectionType::COUNT reached 17 when IBEACON was added
-// (and 18 with HACKER),
+// (18 with HACKER, 19 with LORAWAN),
 // and bit 16 does not exist in a uint16_t -- the shift is undefined and the
 // last type silently loses its switch. NVS has always stored this through
 // putUInt/getUInt, so the saved format is unchanged and nothing migrates.
 static uint32_t    s_typeMask = 0;
+static bool        s_recorders = true;   // RECORDER row in the TYPE FILTER
 // MEDIUM (85%). Only ever consulted on a board that has never been told
 // otherwise -- anyone who has touched the SIZE row has a stored value and
 // keeps it, which is why changing this default is safe.
@@ -120,6 +158,7 @@ static uint8_t     s_sqSizeIx = 1;
 static uint8_t     s_brightness = 255;
 static Confidence  s_minConf    = Confidence::LOW_CONF;
 static bool        s_boringMode = false;
+static bool        s_alleyUnlocked = false;   // ALLEY CAT earned (the deja vu cat)
 
 // ---- power saver ---------------------------------------------------------
 // Indices into the tables below rather than raw values, so the menu can
@@ -139,15 +178,27 @@ static const uint8_t  CPU_MHZ_N         = sizeof(CPU_MHZ) / sizeof(CPU_MHZ[0]);
 // someone changes them.
 #if defined(TWATCH_S3)
 static const bool DEFAULT_POWER_SAVER = true;
+#elif defined(STICKS3)
+// The StickS3 is a keychain on a small cell: a screen and a scan left on
+// all day is not a fob. On by default, with a minute before the screen goes
+// dark, and a shake brings it back (see shake.cpp).
+static const bool DEFAULT_POWER_SAVER = true;
 #else
 static const bool DEFAULT_POWER_SAVER = false;
+#endif
+#if defined(STICKS3)
+static const uint8_t DEFAULT_SCR_TIMEOUT_IX = 3;   // 60 s
+static const uint8_t DEFAULT_DIM_LEVEL      = 0;   // dark: the backlight is the fob's biggest draw
+#else
+static const uint8_t DEFAULT_SCR_TIMEOUT_IX = 2;   // 30 s
+static const uint8_t DEFAULT_DIM_LEVEL      = 16;  // ~6%, dim but not off
 #endif
 static bool     s_powerSaver   = DEFAULT_POWER_SAVER;
 #if SQW_WIFI_5G
 static bool     s_wifi5        = true;
 #endif
-static uint8_t  s_scrTimeoutIx = 2;    // 30 s
-static uint8_t  s_dimLevel     = 16;   // ~6%, dim but not off
+static uint8_t  s_scrTimeoutIx = DEFAULT_SCR_TIMEOUT_IX;
+static uint8_t  s_dimLevel     = DEFAULT_DIM_LEVEL;
 static uint8_t  s_idleFpsIx    = 2;    // 12 fps
 static uint8_t  s_idleAfterIx  = 1;    // 10 s
 static uint8_t  s_cpuIx        = 0;    // 240 MHz, the stock clock
@@ -166,6 +217,7 @@ static bool     s_wakeOnAlert  = true;
 static bool     s_quietTrack   = true;
 static bool     s_privacy      = false;
 static bool     s_sensing      = false;
+static uint8_t  s_sensePage    = 0;
 static bool     s_extScreen    = false;
 struct __attribute__((packed)) RunEntry { uint16_t boot, minutes; };
 static const uint8_t RUNS_N = 8;
@@ -193,7 +245,21 @@ static uint8_t  s_radioDutyIx  = RADIO_DUTY_DEFAULT;
 static bool     s_buzzer       = false;
 // The speaker (sound.h): off until somebody finds the row, MED when they do.
 static uint8_t  s_soundMode    = 0;    // 0 OFF, 1 ALERTS, 2 ALL
-static uint8_t  s_soundVol     = 25;   // percent: the speaker is loud, so it starts low
+static uint8_t  s_huntTick     = 2;    // HUNT's tick: 0 off, 1 on, 2 never touched
+#if defined(WIO_TRACKER_L2_PRO)
+static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
+#else
+static constexpr uint8_t DEFAULT_SOUND_VOLUME = 25;
+#endif
+static uint8_t  s_soundVol     = DEFAULT_SOUND_VOLUME;
+// The rest of the SOUND page, on the boards that have it (and the emulator).
+#if SQW_SPEAKER || !defined(ESP32)
+#define SOUND_PAGE 1
+static uint8_t  s_sndPick[SoundKit::EV_COUNT];
+static uint8_t  s_sndOften     = SoundKit::CALM;
+static uint8_t  s_showVol      = DEFAULT_SOUND_VOLUME;
+static bool     s_bumpSnd      = false;
+#endif
 
 // ---- LoRa -----------------------------------------------------------------
 // SURVEY by default: the detector posture, everything in the band. FOCUS is
@@ -218,7 +284,10 @@ static uint8_t  s_loraDetect   = 0;   // ON
 static bool     s_loraAlerts   = true;
 static uint8_t  s_loraHops     = 3;
 static bool     s_loraMsgSnd   = true;
+static bool     s_loraSaveCh   = true;
+static uint8_t  s_loraLook     = 0;   // FANCY
 static char     s_loraMtPre[16] = { 0 };   // "" = LongFast
+static char     s_loraCustom[32] = { 0 };  // "" = CUSTOM off
 static char     s_loraTxCh[2][24] = { { 0 }, { 0 } };   // [0] Meshtastic, [1] MeshCore; "" = default
 
 // ---- status light --------------------------------------------------------
@@ -226,11 +295,13 @@ static bool    s_lightOn     = true;
 static bool    s_lightAlerts = true;
 static bool    s_lightMsgs   = true;
 static uint8_t s_lightIdle   = 1;    // BREATHE
-static uint8_t s_lightColor  = 0;    // THEME
+static uint8_t s_lightColor  = 0;    // THEME on RGB boards; 100% on ZLX
 static uint8_t s_lightBright = 4;    // of 7
 static bool    s_remoteUpdate = false;
 static bool    s_phraseShown  = true;
 static bool    s_updateCheck  = true;
+static bool    s_sdSave       = true;
+static bool    s_newsFeed     = false;   // NEWS FEED: real headlines at boot, off from new
 static uint8_t s_timeZone     = 10;   // UTC in Clock's table
 static bool    s_tzChosen     = false;
 static const char* const LIGHT_IDLE_NAMES[]  = { "OFF", "BREATHE", "SOLID" };
@@ -242,7 +313,7 @@ static uint8_t s_banter = 2;   // NORMAL: what every board did before the row ex
 // second, next to THEME, which is where it belongs on the screen.
 static const char* const LIGHT_COLOR_NAMES[] = { "THEME", "RED", "ORANGE", "YELLOW", "GREEN",
                                                  "CYAN", "BLUE", "PURPLE", "PINK", "WHITE",
-                                                 "BACKGROUND" };
+                                                 "BACKGROUND", "BLACKLIGHT" };
 static const uint8_t LIGHT_COLOR_N = sizeof(LIGHT_COLOR_NAMES) / sizeof(LIGHT_COLOR_NAMES[0]);
 
 const char* backgroundName(Background b) {
@@ -259,6 +330,7 @@ const char* backgroundName(Background b) {
         case Background::TUNNEL:    return "WIREFRAME TUNNEL";
         case Background::SYNTHWAVE: return "SYNTHWAVE";
         case Background::BLACK:     return "BLACK";
+        case Background::ALLEY:     return "ALLEY CAT";
         default:                    return "?";
     }
 }
@@ -283,6 +355,7 @@ bool     wakeOnAlert()      { return s_wakeOnAlert; }
 bool     quietTrackers()    { return s_quietTrack; }
 bool     privacyMode()      { return s_privacy; }
 bool     sensing()          { return s_sensing; }
+uint8_t  sensePage()        { return s_sensePage; }
 bool     extScreen()        { return s_extScreen; }
 bool     watchPlus()        { return s_watchPlus; }
 bool     buzz()             { return s_buzzMode != 0; }
@@ -383,6 +456,11 @@ void setSensing(bool on) {
     s_sensing = on;
     s_prefs.putBool("sensing", s_sensing);
 }
+void setSensePage(uint8_t p) {
+    if (p == s_sensePage) return;
+    s_sensePage = p;
+    s_prefs.putUChar("sensePg", p);
+}
 void toggleQuietTrackers() {
     s_quietTrack = !s_quietTrack;
     s_prefs.putBool("qTrack", s_quietTrack);
@@ -399,6 +477,25 @@ void toggleWakeOnAlert() {
 bool buzzerOn()     { return s_buzzer; }
 void toggleBuzzer() { s_buzzer = !s_buzzer; s_prefs.putBool("buzzer", s_buzzer); }
 uint8_t soundMode() { return s_soundMode; }
+// Until it has been switched once it goes along with the board: on where the
+// board is allowed to make a noise at all.
+bool huntTick() {
+    if (s_huntTick < 2) return s_huntTick != 0;
+#if defined(TWATCH_S3)
+    return s_buzzMode != 0;
+#else
+    return s_soundMode != 0;
+#endif
+}
+static uint16_t s_huntBest = 0;
+uint16_t huntBest() { return s_huntBest; }
+bool huntBest(uint16_t secs) {
+    if (!secs || (s_huntBest && secs >= s_huntBest)) return false;
+    s_huntBest = secs;
+    s_prefs.putUShort("huntBest", secs);
+    return true;
+}
+void toggleHuntTick() { s_huntTick = huntTick() ? 0 : 1; s_prefs.putUChar("huntTick", s_huntTick); }
 const char* soundModeName() {
     static const char* const N[] = { "OFF", "ALERTS", "ALL" };
     return N[s_soundMode < 3 ? s_soundMode : 0];
@@ -412,28 +509,79 @@ void adjustSoundVolume(int8_t delta) {
     s_soundVol = (uint8_t)v;
     s_prefs.putUChar("sndLvl", s_soundVol);
 }
+#if defined(SOUND_PAGE)
+static void saveSoundPicks() { s_prefs.putBytes("sndPick", s_sndPick, sizeof s_sndPick); }
+uint8_t soundPick(uint8_t ev) { return ev < SoundKit::EV_COUNT ? s_sndPick[ev] : SoundKit::PICK_OFF; }
+void cycleSoundPick(uint8_t ev) {
+    if (ev >= SoundKit::EV_COUNT) return;
+    uint8_t& p = s_sndPick[ev];
+    p = p == SoundKit::PICK_OFF ? 0 : p + 1 < SoundKit::SET_COUNT ? (uint8_t)(p + 1) : SoundKit::PICK_OFF;
+    saveSoundPicks();
+}
+uint8_t soundSet() {
+    for (uint8_t i = 1; i < SoundKit::EV_COUNT; i++) if (s_sndPick[i] != s_sndPick[0]) return SOUND_MIX;
+    return s_sndPick[0];
+}
+const char* soundSetName() { const uint8_t s = soundSet(); return s == SOUND_MIX ? "MY MIX" : SoundKit::setName(s); }
+void setSoundSet(uint8_t set) { memset(s_sndPick, set, sizeof s_sndPick); saveSoundPicks(); }
+void cycleSoundSet() { const uint8_t s = soundSet(); setSoundSet(s + 1 < SoundKit::SET_COUNT ? (uint8_t)(s + 1) : 0); }
+uint8_t soundOften() { return s_sndOften; }
+const char* soundOftenName() {
+    static const char* const N[] = { "CALM", "RARE", "EVERY ONE" };
+    return N[s_sndOften < SoundKit::OFTEN_COUNT ? s_sndOften : 0];
+}
+void cycleSoundOften() { s_sndOften = (uint8_t)((s_sndOften + 1) % SoundKit::OFTEN_COUNT); s_prefs.putUChar("sndOften", s_sndOften); }
+uint8_t showVolume() { return s_showVol; }
+void adjustShowVolume(int8_t delta) {
+    const int v = (int)s_showVol + delta;
+    s_showVol = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
+    s_prefs.putUChar("sndShow", s_showVol);
+}
+bool bumperSound() { return s_bumpSnd; }
+void toggleBumperSound() { s_bumpSnd = !s_bumpSnd; s_prefs.putBool("sndBump", s_bumpSnd); }
+#endif
 uint8_t loraMode()  { return s_loraMode; }
 void cycleLoraMode() { s_loraMode = (uint8_t)((s_loraMode + 1) % 3); s_prefs.putUChar("loraMode", s_loraMode); }
 uint8_t loraListen() { return s_loraListen; }
-// BOTH, MESHTASTIC, MESHCORE, OFF, and round.
+// BOTH, MESHTASTIC, MESHCORE, LORAWAN, OFF, and round. 0-3 are a bit each
+// for the two meshes, which the LORA page reads as such; 4 is neither of
+// them: the radio parked on LoRaWAN's downlink channel, where the meshes are
+// not heard and the LORAWAN detection is.
 void cycleLoraListen() {
-    static const uint8_t NEXT[4] = { 3, 2, 0, 1 };
-    s_loraListen = NEXT[s_loraListen & 3];
+    static const uint8_t NEXT[5] = { 3, 2, 4, 1, 0 };
+    s_loraListen = NEXT[s_loraListen <= 4 ? s_loraListen : 0];
     s_prefs.putUChar("loraLstn", s_loraListen);
 }
-void setLoraListen(uint8_t v) { s_loraListen = v & 3; s_prefs.putUChar("loraLstn", s_loraListen); }
+void setLoraListen(uint8_t v) { s_loraListen = v > 4 ? 3 : v; s_prefs.putUChar("loraLstn", s_loraListen); }
 const char* loraListenName() {
-    static const char* const N[4] = { "OFF", "MESHTASTIC", "MESHCORE", "BOTH" };
-    return N[s_loraListen & 3];
+    static const char* const N[5] = { "OFF", "MESHTASTIC", "MESHCORE", "BOTH", "LORAWAN" };
+    return N[s_loraListen <= 4 ? s_loraListen : 3];
 }
-uint8_t loraTxDbm() { return s_loraTx; }
+uint8_t loraTxDbm() {
+#if defined(WIO_TRACKER_L2_PRO)
+    if (Lora::region() == Lora::REGION_EU && s_loraTx > 14) return 14;
+#endif
+    return s_loraTx;
+}
 void cycleLoraTx() {
-    s_loraTx = s_loraTx == 0 ? 10 : s_loraTx == 10 ? 20 : 0;
+    const uint8_t current = loraTxDbm();
+    s_loraTx = current == 0 ? 10 : current == 10 ? 20 : current == 20 ? 22 : 0;
     s_prefs.putUChar("loraTx", s_loraTx);
 }
-const char* loraTxName() { return s_loraTx == 0 ? "OFF" : s_loraTx == 10 ? "10 dBm" : "20 dBm"; }
+const char* loraTxName() {
+    const uint8_t dbm = loraTxDbm();
+    switch (dbm) {
+        case 0: return "OFF";
+        case 10: return "10 dBm";
+#if defined(WIO_TRACKER_L2_PRO)
+        case 14: return "14 dBm";
+#endif
+        case 20: return "20 dBm";
+        default: return "22 dBm";
+    }
+}
 uint8_t loraRegion() { return s_loraRegion; }
-void setLoraRegion(uint8_t r) { s_loraRegion = r > 2 ? 0 : r; s_prefs.putUChar("loraRgn", s_loraRegion); }
+void setLoraRegion(uint8_t r) { s_loraRegion = r > 3 ? 0 : r; s_prefs.putUChar("loraRgn", s_loraRegion); }   // 0 AUTO, 1 EU, 2 US, 3 AU
 uint8_t loraFocus() { return s_loraFocus; }
 void setLoraFocus(uint8_t ix) { s_loraFocus = ix; s_prefs.putUChar("loraFocus", ix); }
 // Keys: 8, 9, 9 and 9 characters, inside NVS's limit of 15, and none of them is
@@ -479,6 +627,20 @@ uint8_t loraHops() { return s_loraHops; }
 void cycleLoraHops() { s_loraHops = (uint8_t)(s_loraHops >= 7 ? 1 : s_loraHops + 1); s_prefs.putUChar("loraHops", s_loraHops); }
 bool loraMsgSound()       { return s_loraMsgSnd; }
 void toggleLoraMsgSound() { s_loraMsgSnd = !s_loraMsgSnd; s_prefs.putBool("loraMsgSnd", s_loraMsgSnd); }
+uint8_t loraLook() { return s_loraLook; }
+void cycleLoraLook() { s_loraLook = (uint8_t)((s_loraLook + 1) % 4); s_prefs.putUChar("loraLook", s_loraLook); }
+const char* loraLookName() {
+    static const char* const N[4] = { "FANCY", "CALM", "PLAIN", "CHATS" };
+    return N[s_loraLook < 4 ? s_loraLook : 0];
+}
+bool loraSaveChats()       { return s_loraSaveCh; }
+void toggleLoraSaveChats() { s_loraSaveCh = !s_loraSaveCh; s_prefs.putBool("loraSaveCh", s_loraSaveCh); }
+const char* loraCustom() { return s_loraCustom; }
+void setLoraCustom(const char* line) {
+    snprintf(s_loraCustom, sizeof s_loraCustom, "%s", line ? line : "");
+    if (s_loraCustom[0]) s_prefs.putString("loraCustom", s_loraCustom);
+    else                 s_prefs.remove("loraCustom");
+}
 const char* loraMtPreset() { return s_loraMtPre; }
 void setLoraMtPreset(const char* name) {
     snprintf(s_loraMtPre, sizeof s_loraMtPre, "%s", name ? name : "");
@@ -540,9 +702,17 @@ void setHuntProgress(Hunt h, uint8_t v) {
     s_prefs.putUInt("hunt", s_hunt);
 }
 
+static uint16_t s_fold = 0;   // the Settings screen's folded groups, one bit per RowGroupId
+#if SQW_SERIOUS
+static void loadSerious();
+#endif
 void load() {
     s_prefs.begin("settings", false);
+    s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
     s_hunt       = s_prefs.getUInt("hunt", 0);
+    s_bigBtn     = s_prefs.getBool("bigbtn", false);
+    s_btnLook    = s_prefs.getUChar("btnlook", 0);
+    if (s_btnLook >= Theme::LOOK_COUNT) s_btnLook = 0;
     s_palette    = (uint8_t)s_prefs.getUChar("pal", 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
     // SYNTHWAVE is the default a fresh device comes up on -- it is the
@@ -555,6 +725,10 @@ void load() {
     s_inverted   = s_prefs.getBool("inv", false);
     s_rgbSwapped = s_prefs.getBool("rgbswap", false);
     s_colorChecked = s_prefs.getBool("colorchk", false);
+#if defined(TAB5)
+    s_tab5Flip    = s_prefs.getBool("t5flip", false);
+    s_tab5Checked = s_prefs.getBool("t5chk", false);
+#endif
     // 120 and 70: chosen by eye on two boards the day the frame rate doubled
     // (2026-09-20), against 62 and 100, and kept.
     s_mascotPace   = (uint16_t)s_prefs.getUInt("pace", 120);
@@ -590,16 +764,31 @@ void load() {
     // A new key, not the top hat's: somebody who took the hat off never said
     // anything about the aura, and should see it once before deciding.
     s_aura           = s_prefs.getBool("aura", true);
+#if SQW_STAR
+    s_star           = s_prefs.getBool("star3d", false);
+#endif
     s_detXp          = s_prefs.getBool("detxp", true);
+    s_lavaLamp       = s_prefs.getBool("lavalamp", true);
+    s_seasonal       = s_prefs.getBool("seasonal", true);
+    s_seasonAsk      = (uint16_t)s_prefs.getUInt("seasonAsk", 0);
+    s_alertSkin      = s_prefs.getUChar("askin", DEFAULT_ALERT_SKIN);
+    // A pick this board does not carry (a settings file from a bigger board,
+    // or a list that has since shrunk) comes up as the default instead.
+    if (!AlertSkin::available(s_alertSkin)) s_alertSkin = DEFAULT_ALERT_SKIN;
+    // Stored as it was when it had three steps: 2 was OFF.
+    s_alertAnimate   = s_prefs.getUChar("amotion", 0) != 2;
+    s_alertSunset    = s_prefs.getBool("asunset", true);
     s_rotation = s_prefs.getUChar("rot", DEFAULT_ROTATION);
     if (s_rotation > 3) s_rotation = DEFAULT_ROTATION;
-#if defined(TDECK_PLUS)
-    s_rotation = DEFAULT_ROTATION;   // landscape, keyboard down: the one way the T-Deck is held
+#if defined(TDECK_PLUS) || defined(MEOWKIT)
+    s_rotation = DEFAULT_ROTATION;   // landscape: the one way the T-Deck (keyboard down) and the MeowKit (controls either side) are held
 #endif
     s_backgroundLocked = s_prefs.getBool("bglock", false);
     s_deskBg = s_prefs.getUChar("deskBg", 255);
     s_clockFont     = s_prefs.getUChar("clkfont", 0);
     s_clockSize     = s_prefs.getUChar("clksize", 1);
+    s_deskAlertBig  = s_prefs.getBool("dskabig", false);
+    s_deskAlertFull = s_prefs.getBool("dskafull", false);
     for (int i = 0; i < (int)FontKind::COUNT; i++) {
         s_fontStep[i] = s_prefs.getUChar(FONT_KEYS[i], FONT_DEFAULT[i]);
         if (s_fontStep[i] > 4) s_fontStep[i] = FONT_DEFAULT[i];
@@ -609,7 +798,7 @@ void load() {
     s_clockBackdrop = s_prefs.getUChar("clkbg", 0);
     s_clock24Hour   = s_prefs.getBool("clk24", false);
     if (s_clockFont > 1)     s_clockFont = 0;
-    if (s_clockSize > 2)     s_clockSize = 1;
+    if (s_clockSize > 3)     s_clockSize = 1;
     if (s_clockBackdrop >= CLOCK_BG_N) s_clockBackdrop = 0;
     if (s_deskBg != 255 && s_deskBg >= BACKGROUND_COUNT) s_deskBg = 255;
     s_brightness = s_prefs.getUChar("bri", 255);
@@ -619,6 +808,10 @@ void load() {
     s_minConf    = (Confidence)s_prefs.getUChar("conf", (uint8_t)Confidence::LOW_CONF);
     if ((uint8_t)s_minConf > (uint8_t)Confidence::HIGH_CONF) s_minConf = Confidence::LOW_CONF;
     s_boringMode = s_prefs.getBool("boring", false);
+#if SQW_SERIOUS
+    loadSerious();
+#endif
+    s_alleyUnlocked = s_prefs.getBool("alleyCat", false);
     // BLACK only exists while boring mode does. A board that saved it and
     // then had boring mode turned off -- or one restored from someone
     // else's settings -- would otherwise boot to a flat screen with the
@@ -631,6 +824,9 @@ void load() {
     // cycle out. Moved to the default rather than to DIGITAL -- it is what a
     // fresh device shows, and the two look nothing alike.
     if (s_background == Background::TUNNEL) s_background = Background::SYNTHWAVE;
+    // ALLEY was briefly a background of its own (never released); it is the
+    // ALLEY CAT pet's now.
+    if (s_background == Background::ALLEY) s_background = Background::DIGITAL;
     s_powerSaver   = s_prefs.getBool("pwrOn", DEFAULT_POWER_SAVER);
 #if SQW_WIFI_5G
     s_wifi5        = s_prefs.getBool("wifi5", true);
@@ -646,8 +842,8 @@ void load() {
         s_prefs.putBool("pwrWatch1", true);
     }
 #endif
-    s_scrTimeoutIx = s_prefs.getUChar("pwrScrnT", 2);
-    s_dimLevel     = s_prefs.getUChar("pwrDim", 16);
+    s_scrTimeoutIx = s_prefs.getUChar("pwrScrnT", DEFAULT_SCR_TIMEOUT_IX);
+    s_dimLevel     = s_prefs.getUChar("pwrDim", DEFAULT_DIM_LEVEL);
     s_idleFpsIx    = s_prefs.getUChar("pwrFps", 2);
     s_idleAfterIx  = s_prefs.getUChar("pwrIdleT", 1);
     s_cpuIx        = s_prefs.getUChar("pwrCpu", 0);
@@ -659,6 +855,7 @@ void load() {
     s_quietTrack   = s_prefs.getBool("qTrack", true);
     s_privacy      = s_prefs.getBool("privacy", false);
     s_sensing      = s_prefs.getBool("sensing", false);
+    s_sensePage    = s_prefs.getUChar("sensePg", 0);
     s_extScreen    = s_prefs.getBool("extscr", false);
     if (s_prefs.getBytesLength("runs") == sizeof s_runs) s_prefs.getBytes("runs", s_runs, sizeof s_runs);
     s_watchPlus    = s_prefs.getBool("wPlus", false);
@@ -671,18 +868,33 @@ void load() {
     // the opposite default, so the CrowPanel's buzzer keeps its own key.
     s_buzzer       = s_prefs.getBool("buzzer", false);
     s_soundMode    = s_prefs.getUChar("sndMode", 0);
+    s_huntTick     = s_prefs.getUChar("huntTick", 2);
+    s_huntBest     = s_prefs.getUShort("huntBest", 0);
     if (s_soundMode > 2) s_soundMode = 0;
-    s_soundVol     = s_prefs.getUChar("sndLvl", 25);
-    if (s_soundVol > 100) s_soundVol = 25;
+    s_soundVol     = s_prefs.getUChar("sndLvl", DEFAULT_SOUND_VOLUME);
+    if (s_soundVol > 100) s_soundVol = DEFAULT_SOUND_VOLUME;
+#if defined(SOUND_PAGE)
+    // One volume and one switch did everything before: start the show's from them.
+    s_showVol      = s_prefs.getUChar("sndShow", s_soundVol);
+    if (s_showVol > 100) s_showVol = s_soundVol;
+    s_bumpSnd      = s_prefs.getBool("sndBump", s_soundMode == 2);
+    s_sndOften     = s_prefs.getUChar("sndOften", SoundKit::CALM);
+    if (s_sndOften >= SoundKit::OFTEN_COUNT) s_sndOften = SoundKit::CALM;
+    // Read what is there: a release with more events finds a shorter list.
+    memset(s_sndPick, SoundKit::SET_DEFAULT, sizeof s_sndPick);
+    { const size_t n = s_prefs.getBytesLength("sndPick");
+      if (n && n <= sizeof s_sndPick) s_prefs.getBytes("sndPick", s_sndPick, sizeof s_sndPick); }
+    for (uint8_t& p : s_sndPick) if (p >= SoundKit::SET_COUNT && p != SoundKit::PICK_OFF) p = SoundKit::SET_DEFAULT;
+#endif
     s_loraMode     = s_prefs.getUChar("loraMode", 2);
     if (s_loraMode > 2) s_loraMode = 2;
     s_loraFocus    = s_prefs.getUChar("loraFocus", 0);
     s_loraRegion   = s_prefs.getUChar("loraRgn", 0);
     s_loraListen   = s_prefs.getUChar("loraLstn", 3);
-    if (s_loraListen > 3) s_loraListen = 3;
+    if (s_loraListen > 4) s_loraListen = 3;
     s_loraTx = s_prefs.getUChar("loraTx", 0);
-    if (s_loraTx != 10 && s_loraTx != 20) s_loraTx = 0;
-    if (s_loraRegion > 2) s_loraRegion = 0;
+    if (s_loraTx != 10 && s_loraTx != 20 && s_loraTx != 22) s_loraTx = 0;   // 22 came with #138 and was lost at every restart
+    if (s_loraRegion > 3) s_loraRegion = 0;
     // False, every time, unless somebody has said otherwise on this board.
     s_loraLookups  = s_prefs.getBool("loraLkup", false);
     s_loraLkCall   = s_prefs.getBool("loraLkCal", false);
@@ -700,8 +912,13 @@ void load() {
     s_loraHops     = s_prefs.getUChar("loraHops", 3);
     if (s_loraHops < 1 || s_loraHops > 7) s_loraHops = 3;
     s_loraMsgSnd   = s_prefs.getBool("loraMsgSnd", true);
+    s_loraSaveCh   = s_prefs.getBool("loraSaveCh", true);
+    s_loraLook     = s_prefs.getUChar("loraLook", 0);
+    if (s_loraLook > 3) s_loraLook = 0;
     s_loraMtPre[0] = '\0';
     if (s_prefs.isKey("loraMtPre")) s_prefs.getString("loraMtPre", s_loraMtPre, sizeof s_loraMtPre);
+    s_loraCustom[0] = '\0';
+    if (s_prefs.isKey("loraCustom")) s_prefs.getString("loraCustom", s_loraCustom, sizeof s_loraCustom);
     s_loraTxCh[0][0] = s_loraTxCh[1][0] = '\0';
     if (s_prefs.isKey("loraTxChMt")) s_prefs.getString("loraTxChMt", s_loraTxCh[0], sizeof s_loraTxCh[0]);
     if (s_prefs.isKey("loraTxChMc")) s_prefs.getString("loraTxChMc", s_loraTxCh[1], sizeof s_loraTxCh[1]);
@@ -724,6 +941,8 @@ void load() {
     s_remoteUpdate = s_prefs.getBool("rmtUpd", true);
     s_phraseShown  = s_prefs.getBool("phrShow", true);
     s_updateCheck  = s_prefs.getBool("updChk", true);
+    s_sdSave       = s_prefs.getBool("sdsave", true);
+    s_newsFeed     = s_prefs.getBool("news", false);
     s_timeZone     = s_prefs.getUChar("tz", 10);
     s_tzChosen     = s_prefs.getBool("tzSet", false);
     if (s_timeZone >= Clock::zoneCount()) s_timeZone = 10;
@@ -733,7 +952,7 @@ void load() {
     if (s_lightBright < 1 || s_lightBright > 7) s_lightBright = 4;
     // A saved index from a build with more steps than this one must not walk
     // off the end of the table.
-    if (s_scrTimeoutIx >= SCREEN_TIMEOUTS_N) s_scrTimeoutIx = 2;
+    if (s_scrTimeoutIx >= SCREEN_TIMEOUTS_N) s_scrTimeoutIx = DEFAULT_SCR_TIMEOUT_IX;
     if (s_idleFpsIx    >= IDLE_FPS_N)        s_idleFpsIx    = 2;
     if (s_idleAfterIx  >= IDLE_AFTER_N)      s_idleAfterIx  = 1;
     if (s_cpuIx        >= CPU_MHZ_N)         s_cpuIx        = 0;
@@ -744,6 +963,7 @@ void load() {
     for (uint8_t t = 1; t < (uint8_t)DetectionType::COUNT; t++) allTypesOn |= (1u << t);
     allTypesOn &= ~DEFAULT_OFF;
     s_typeMask = s_prefs.getUInt("typemask", allTypesOn);
+    s_recorders = s_prefs.getBool("recorders", true);
     // A mask saved by an older build only has bits for the types that
     // existed then, so every type added since would come back OFF for
     // anyone who had ever touched the TYPE FILTER screen -- a new
@@ -770,14 +990,38 @@ void load() {
 
 uint8_t paletteIndex() { return s_palette; }
 
+// Which Settings groups are folded to their strip (ui_settings.cpp), one bit
+// per RowGroupId; and the defaults the dots there compare against, which
+// live in this file's board-specific constants.
+uint16_t foldMask() { return s_fold; }
+void setFoldMask(uint16_t m) {
+    if (m == s_fold) return;
+    s_fold = m;
+    s_prefs.putShort("fold", (int16_t)m);
+}
+bool    defaultRotationLock() { return DEFAULT_ROTATION_LOCK; }
+uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
+
+bool bigButtons()       { return s_bigBtn; }
+void toggleBigButtons() { s_bigBtn = !s_bigBtn; s_prefs.putBool("bigbtn", s_bigBtn); }
+uint8_t buttonLook()    { return s_btnLook; }
+void cycleButtonLook()  { s_btnLook = (s_btnLook + 1) % Theme::LOOK_COUNT; s_prefs.putUChar("btnlook", s_btnLook); }
+void rehearse(bool on)  { DryPrefs::dry() = on; }
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);
     s_prefs.putUChar("pal", s_palette);
     Theme::applyPalette(s_palette);
 }
 
+// ALLEY CAT mode (src/alley/alley_mode.cpp): while she is the pet, her alley
+// is the background, on every screen, and the edge taps leave it alone.
+static bool (*s_alleyMode)() = nullptr;
+void setAlleyModeProvider(bool (*fn)()) { s_alleyMode = fn; }
+bool alleyMode() { return s_alleyMode && s_alleyMode(); }
+
 Background background() {
     if (s_deskActive && s_deskBg != 255 && backgroundSelectable((Background)s_deskBg)) return (Background)s_deskBg;
+    if (alleyMode()) return Background::ALLEY;
     return s_background;
 }
 void deskActive(bool on) {
@@ -786,6 +1030,10 @@ void deskActive(bool on) {
     if (s_prefs.getBool("deskOn", false) != on) s_prefs.putBool("deskOn", on);
 }
 bool deskWanted() { return s_prefs.getBool("deskOn", false); }
+void signalActive(bool on) {
+    if (s_prefs.getBool("signalOn", false) != on) s_prefs.putBool("signalOn", on);
+}
+bool signalWanted() { return s_prefs.getBool("signalOn", false); }
 static void stepDeskBackground(int dir) {
     uint8_t b = (s_deskBg == 255) ? (uint8_t)s_background : s_deskBg;
     for (uint8_t i = 0; i < BACKGROUND_COUNT; i++) {
@@ -799,8 +1047,19 @@ uint8_t     clockFont()         { return s_clockFont; }
 const char* clockFontName()     { return s_clockFont ? "BANGERS" : "DIGITAL"; }
 void        cycleClockFont()    { s_clockFont = (uint8_t)((s_clockFont + 1) % 2); s_prefs.putUChar("clkfont", s_clockFont); }
 uint8_t     clockSize()         { return s_clockSize; }
-const char* clockSizeName()     { static const char* const N[3] = { "SMALL", "MEDIUM", "LARGE" }; return N[s_clockSize]; }
-void        cycleClockSize()    { s_clockSize = (uint8_t)((s_clockSize + 1) % 3); s_prefs.putUChar("clksize", s_clockSize); }
+const char* clockSizeName()     { static const char* const N[4] = { "SMALL", "MEDIUM", "LARGE", "X-LARGE" }; return N[s_clockSize]; }
+void        cycleClockSize()    { s_clockSize = (uint8_t)((s_clockSize + 1) % 4); s_prefs.putUChar("clksize", s_clockSize); }
+bool        deskAlertBig()      { return s_deskAlertBig; }
+bool        deskAlertFull()     { return s_deskAlertFull; }
+// CARD -> BIG CARD -> FULL SCREEN -> CARD, kept as the two switches.
+void        cycleDeskAlert() {
+    if (s_deskAlertFull)     { s_deskAlertFull = false; s_deskAlertBig = false; }
+    else if (s_deskAlertBig) { s_deskAlertFull = true; }
+    else                     { s_deskAlertBig = true; }
+    s_prefs.putBool("dskafull", s_deskAlertFull);
+    s_prefs.putBool("dskabig", s_deskAlertBig);
+}
+const char* deskAlertName() { return s_deskAlertFull ? "FULL SCREEN" : s_deskAlertBig ? "BIG CARD" : "CARD"; }
 uint8_t     clockBackdrop()     { return s_clockBackdrop; }
 const char* clockBackdropName() {
     static const char* const N[CLOCK_BG_N] = { "PLAIN", "RAIN", "SNOW", "TOASTERS", "FIRE", "STARFIELD", "FIREFLIES" };
@@ -818,12 +1077,20 @@ Background deskBackground() {
 void cycleDeskBackground()     { stepDeskBackground(1); }
 void cyclePrevDeskBackground() { stepDeskBackground(-1); }
 
+// Constant-initialised, so the emulator can set it before main() runs.
+static bool s_artPackReady = false;
+void setArtPackReady(bool ready) { s_artPackReady = ready; }
+bool alleyUnlocked() { return s_alleyUnlocked; }
+
 bool backgroundSelectable(Background b) {
     // TUNNEL is retired and never selectable again -- see the note on the
     // enum. Everything else about it is deleted; only the number survives,
     // so that saved bytes keep meaning what they meant.
     if (b == Background::TUNNEL) return false;
-    // BLACK is the only conditional one, and it is gated on boring mode
+    // ALLEY is never in the ring: it comes with the ALLEY CAT pet (her cat
+    // belongs in her alley), and alleyMode() puts it up while she is out.
+    if (b == Background::ALLEY) return false;
+    // BLACK is the other conditional one, and it is gated on boring mode
     // rather than hidden behind a second setting: somebody who has already
     // turned the mascot off is exactly the person who wants the option, and
     // nobody else would go looking for it.
@@ -841,20 +1108,43 @@ bool previewBackground(Background b) {
     return true;
 }
 
+// A tap on the screen edge steps the background, and a flash write in the
+// same frame stalls the very frame that should show the new one (and a
+// row of taps is a row of writes). The choice is saved once the taps stop.
+static const uint32_t BG_SAVE_AFTER_MS = 1500;
+static uint32_t s_bgDirtyAt = 0;   // 0 = saved
+
 void cycleBackground() {
+    if (alleyMode()) return;
     for (uint8_t i = 0; i < BACKGROUND_COUNT; i++) {
         s_background = (Background)(((uint8_t)s_background + 1) % BACKGROUND_COUNT);
         if (backgroundSelectable(s_background)) break;
     }
-    s_prefs.putUChar("bg", (uint8_t)s_background);
+    s_bgDirtyAt = millis() | 1u;
 }
 
 void cyclePrevBackground() {
+    if (alleyMode()) return;
     for (uint8_t i = 0; i < BACKGROUND_COUNT; i++) {
         s_background = (Background)(((uint8_t)s_background + BACKGROUND_COUNT - 1) % BACKGROUND_COUNT);
         if (backgroundSelectable(s_background)) break;
     }
-    s_prefs.putUChar("bg", (uint8_t)s_background);
+    s_bgDirtyAt = millis() | 1u;
+}
+
+// The ALLEY CAT pet, earned (Neo's deja vu cat, both walks). True the first time.
+bool unlockAlley() {
+    if (s_alleyUnlocked) return false;
+    s_alleyUnlocked = true;
+    s_prefs.putBool("alleyCat", true);
+    return true;
+}
+
+void tick(uint32_t now) {
+    if (s_bgDirtyAt && now - s_bgDirtyAt >= BG_SAVE_AFTER_MS) {
+        s_bgDirtyAt = 0;
+        s_prefs.putUChar("bg", (uint8_t)s_background);
+    }
 }
 
 bool inverted() { return s_inverted; }
@@ -877,6 +1167,17 @@ void markColorChecked() {
     s_colorChecked = true;
     s_prefs.putBool("colorchk", true);
 }
+
+#if defined(TAB5)
+bool tab5Flip() { return s_tab5Flip; }
+void setTab5Flip(bool on) { s_tab5Flip = on; s_prefs.putBool("t5flip", on); }
+bool tab5Checked() { return s_tab5Checked; }
+void markTab5Checked() { s_tab5Checked = true; s_prefs.putBool("t5chk", true); }
+void resetTab5Check() {
+    s_tab5Checked = false; s_prefs.putBool("t5chk", false);
+    s_tab5Flip = false;    s_prefs.putBool("t5flip", false);
+}
+#endif
 
 bool infoPrimerShown() { return s_infoPrimerShown; }
 
@@ -905,6 +1206,8 @@ void markPocketNoteShown() {
 }
 
 bool auraShown() { return s_aura; }
+bool starLook() { return s_star; }
+void toggleStarLook() { s_star = !s_star; s_prefs.putBool("star3d", s_star); }
 
 bool detXp() { return s_detXp; }
 
@@ -924,6 +1227,50 @@ void setFontStep(FontKind k, uint8_t step) {
 void toggleDetXp() {
     s_detXp = !s_detXp;
     s_prefs.putBool("detxp", s_detXp);
+}
+
+uint8_t alertSkin() { return s_alertSkin; }
+void setAlertSkin(uint8_t id) {
+    if (!AlertSkin::available(id)) id = DEFAULT_ALERT_SKIN;
+    s_alertSkin = id;
+    s_prefs.putUChar("askin", s_alertSkin);
+}
+// The next (or the one before) of the skins this board carries.
+void cycleAlertSkin(bool back) {
+    uint8_t id = s_alertSkin;
+    for (uint8_t k = 0; k < AlertSkin::COUNT; k++) {
+        id = (uint8_t)((id + (back ? AlertSkin::COUNT - 1 : 1)) % AlertSkin::COUNT);
+        if (AlertSkin::available(id)) break;
+    }
+    setAlertSkin(id);
+}
+bool alertAnimate() { return s_alertAnimate; }
+void toggleAlertAnimate() {
+    s_alertAnimate = !s_alertAnimate;
+    s_prefs.putUChar("amotion", s_alertAnimate ? 0 : 2);
+}
+bool alertSunset() { return s_alertSunset; }
+void toggleAlertSunset() {
+    s_alertSunset = !s_alertSunset;
+    s_prefs.putBool("asunset", s_alertSunset);
+}
+
+bool seasonal() { return s_seasonal; }
+void setSeasonal(bool on) {
+    s_seasonal = on;
+    s_prefs.putBool("seasonal", s_seasonal);
+}
+void toggleSeasonal() { setSeasonal(!s_seasonal); }
+uint16_t seasonAskedYear() { return s_seasonAsk; }
+void setSeasonAskedYear(uint16_t y) {
+    s_seasonAsk = y;
+    s_prefs.putUInt("seasonAsk", s_seasonAsk);
+}
+
+bool lavaLamp() { return s_lavaLamp; }
+void toggleLavaLamp() {
+    s_lavaLamp = !s_lavaLamp;
+    s_prefs.putBool("lavalamp", s_lavaLamp);
 }
 
 void toggleAura() {
@@ -959,7 +1306,17 @@ uint8_t     lightIdle()       { return s_lightIdle; }
 uint8_t     lightColor()      { return s_lightColor; }
 uint8_t     lightBrightness() { return s_lightBright; }
 const char* lightIdleName()   { return LIGHT_IDLE_NAMES[s_lightIdle > 2 ? 1 : s_lightIdle]; }
-const char* lightColorName()  { return LIGHT_COLOR_NAMES[s_lightColor < LIGHT_COLOR_N ? s_lightColor : 0]; }
+const char* lightColorName() {
+#if defined(ZLX_ESP32_2)
+    static const char* const LEVEL_NAMES[11] = {
+        "100%", "90%", "80%", "70%", "60%", "50%",
+        "40%", "30%", "20%", "10%", "0%"
+    };
+    return LEVEL_NAMES[s_lightColor < 11 ? s_lightColor : 0];
+#else
+    return LIGHT_COLOR_NAMES[s_lightColor < LIGHT_COLOR_N ? s_lightColor : 0];
+#endif
+}
 void toggleLight()         { s_lightOn = !s_lightOn;         s_prefs.putBool("ltOn", s_lightOn); }
 void toggleLightAlerts()   { s_lightAlerts = !s_lightAlerts; s_prefs.putBool("ltAlert", s_lightAlerts); }
 void toggleLightMessages() { s_lightMsgs = !s_lightMsgs;     s_prefs.putBool("ltMsg", s_lightMsgs); }
@@ -970,12 +1327,31 @@ float       banterScale()  { return BANTER_SCALE[s_banter > 3 ? 2 : s_banter]; }
 // Quiet to loud: IMPORTANT, LESS, NORMAL, MORE, round again.
 void cycleBanter()         { s_banter = (uint8_t)((s_banter + 1) % 4);                 s_prefs.putUChar("banter", s_banter); }
 void cycleLightColor() {
-    // THEME -> BACKGROUND -> RED ... WHITE -> THEME.
-    if      (s_lightColor == 0)  s_lightColor = 10;
+#if defined(ZLX_ESP32_2)
+    // ZLX: 100%, 90%, ... 10%, 0%, then back to 100%.
+    s_lightColor = (uint8_t)((s_lightColor + 1) % 11);
+#else
+    // Original RGB-board behaviour:
+    // THEME -> BACKGROUND -> RED ... BLUE -> BLACKLIGHT -> PURPLE ... WHITE -> THEME.
+    if      (s_lightColor == 6)  s_lightColor = 11;
+    else if (s_lightColor == 11) s_lightColor = 7;
+    else if (s_lightColor == 0)  s_lightColor = 10;
     else if (s_lightColor == 10) s_lightColor = 1;
     else if (s_lightColor >= 9)  s_lightColor = 0;
     else                         s_lightColor++;
+#endif
     s_prefs.putUChar("ltColor", s_lightColor);
+}
+bool lightShow(const char* name) {
+#if !defined(ZLX_ESP32_2)
+    for (uint8_t i = 0; i < LIGHT_COLOR_N; i++) if (!strcasecmp(name, LIGHT_COLOR_NAMES[i])) {
+        s_lightOn = true; s_lightIdle = 2; s_lightColor = i; s_lightBright = 7;
+        s_prefs.putBool("ltOn", true); s_prefs.putUChar("ltIdle", 2); s_prefs.putUChar("ltColor", i); s_prefs.putUChar("ltBri7", 7);
+        return true;
+    }
+#endif
+    (void)name;
+    return false;
 }
 void cycleLightBrightness() { s_lightBright = (uint8_t)(s_lightBright % 7 + 1);          s_prefs.putUChar("ltBri7", s_lightBright); }
 bool remoteUpdate()         { return s_remoteUpdate; }
@@ -984,12 +1360,23 @@ bool phraseShown()          { return s_phraseShown; }
 void togglePhraseShown()    { s_phraseShown = !s_phraseShown; s_prefs.putBool("phrShow", s_phraseShown); }
 bool updateCheck()          { return s_updateCheck; }
 void toggleUpdateCheck()    { s_updateCheck = !s_updateCheck; s_prefs.putBool("updChk", s_updateCheck); }
+bool sdSave()               { return s_sdSave; }
+void toggleSdSave()         { s_sdSave = !s_sdSave; s_prefs.putBool("sdsave", s_sdSave); }
+#if defined(SQW_BENCH_NEWS)
+bool newsFeed()             { return true; }   // bench: the feed test, whatever the setting says
+#else
+bool newsFeed()             { return s_newsFeed; }
+#endif
+void toggleNewsFeed()       { s_newsFeed = !s_newsFeed; s_prefs.putBool("news", s_newsFeed); }
 uint8_t     timeZone()      { return s_timeZone; }
 const char* timeZoneName()  { return Clock::zoneName(s_timeZone); }
 bool        timeZoneChosen(){ return s_tzChosen; }
 void markTimeZoneChosen() {
     if (!s_tzChosen) { s_tzChosen = true; s_prefs.putBool("tzSet", true); }
 }
+#if defined(SQW_DEVTOOLS)
+void unmarkTimeZoneChosen() { s_tzChosen = false; s_prefs.putBool("tzSet", false); }
+#endif
 void setTimeZone(uint8_t i) {
     if (i >= Clock::zoneCount()) return;
     s_timeZone = i;
@@ -1006,7 +1393,41 @@ void stepTimeZone(int dir) {
     Clock::applyZone(s_timeZone);
 }
 
+#if SQW_SERIOUS
+static bool    s_serious = false, s_seriousAsked = false;
+static uint8_t s_seriousLook = 0;
+static bool    s_seriousLog = false;
+bool seriousLog()       { return s_serious && s_seriousLog; }
+void setSeriousLog(bool on) { if (s_seriousLog != on) s_prefs.putBool("serlog", on); s_seriousLog = on; }
+bool serious()          { return s_serious; }
+bool seriousAsked()     { return s_seriousAsked; }
+#if defined(SQW_SMALL)
+bool buttonHint() {
+    const uint8_t n = s_prefs.getUChar("btnhint", 0);
+    if (n >= 8) return false;
+    s_prefs.putUChar("btnhint", (uint8_t)(n + 1));
+    return true;
+}
+#endif
+bool seriousToured()    { return s_prefs.getBool("sertour", false); }
+void markSeriousToured() { s_prefs.putBool("sertour", true); }
+uint8_t seriousLook()   { return s_serious ? s_seriousLook : 0; }
+const char* seriousLookLabel() { static const char* const N[] = { "FIELD", "NIGHT RED", "DAYLIGHT" }; return N[s_seriousLook]; }
+void setSerious(bool on) {
+    s_serious = on; s_seriousAsked = true;
+    s_prefs.putBool("serious", on);
+    Theme::applyPalette(s_palette);
+}
+void stepSeriousLook() { s_seriousLook = (uint8_t)((s_seriousLook + 1) % 3); s_prefs.putUChar("serlook", s_seriousLook); }
+static void loadSerious() {
+    s_seriousAsked = s_prefs.isKey("serious"); s_serious = s_prefs.getBool("serious", false);
+    s_seriousLook = s_prefs.getUChar("serlook", 0); if (s_seriousLook > 2) s_seriousLook = 0;
+    s_seriousLog = s_prefs.getBool("serlog", false);
+}
+bool boringMode() { return s_boringMode || s_serious; }
+#else
 bool boringMode() { return s_boringMode; }
+#endif
 
 void toggleBoringMode() {
     s_boringMode = !s_boringMode;
@@ -1211,12 +1632,15 @@ void cycleSquachySize() {
 bool typeEnabled(DetectionType t) {
     uint8_t idx = (uint8_t)t;
     if (idx == 0 || idx >= (uint8_t)DetectionType::COUNT) return true;  // UNKNOWN, or out of range -- never gated
+    // MY ALERTS has no row in TYPE FILTER: the list is its switch, and an
+    // empty list matches nothing.
+    if (t == DetectionType::MINE) return true;
     return (s_typeMask & (1u << idx)) != 0;
 }
 
 void toggleType(DetectionType t) {
     uint8_t idx = (uint8_t)t;
-    if (idx == 0 || idx >= (uint8_t)DetectionType::COUNT) return;
+    if (idx == 0 || idx >= (uint8_t)DetectionType::COUNT || t == DetectionType::MINE) return;
     s_typeMask ^= (1u << idx);
     s_prefs.putUInt("typemask", s_typeMask);
     // Stamped alongside the mask so a later firmware can tell which
@@ -1224,10 +1648,49 @@ void toggleType(DetectionType t) {
     s_prefs.putUInt("typecount", (uint32_t)DetectionType::COUNT);
 }
 
+bool recordersEnabled() { return s_recorders; }
+
+void toggleRecorders() {
+    s_recorders = !s_recorders;
+    s_prefs.putBool("recorders", s_recorders);
+}
+
+bool typeOffByHand(DetectionType t) { return !typeEnabled(t) && !(DEFAULT_OFF & (1u << (uint8_t)t)); }
+uint8_t offByHand() {
+    uint8_t n = s_recorders ? 0 : 1;
+    for (uint8_t i = 0; i < CATALOGUE_N; i++) if (typeOffByHand(catalogueAt(i))) n++;
+    return n;
+}
+void turnAllBackOn() {
+    for (uint8_t i = 0; i < CATALOGUE_N; i++) if (typeOffByHand(catalogueAt(i))) toggleType(catalogueAt(i));
+    if (!s_recorders) toggleRecorders();
+}
+
+void restoreDefaults() {
+    // Forget the saved values and read them again: load() already knows what
+    // each one starts as on this board, so there is no second list to drift.
+    static const char* const KEYS[] = {
+        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
+        "deskBg", "clkfont", "clksize", "clkbg", "clk24", "dskabig", "dskafull", "crwdesk", "dskcrwd", "dskvisit",
+        "autoquiet", "conf", "boring", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "news", "sdsave",
+        "typemask", "typecount", "recorders",
+        "pwrOn", "pwrScrnT", "pwrDim", "pwrFps", "pwrIdleT", "pwrCpu", "pwrWake", "pwrRadio", "bleWin", "idleCpu",
+        "buzzMode", "buzz", "buzzer", "sndMode", "sndLvl", "sndShow", "sndBump", "sndOften", "sndPick", "huntTick",
+        "ltOn", "ltAlert", "ltMsg", "ltIdle", "ltColor", "ltBri7", "ltBright",
+    };
+    for (const char* k : KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+    for (const char* k : FONT_KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+    for (const char* k : FACE_KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+#if SQW_SERIOUS
+    if (s_serious) setSerious(false);     // not forgotten: the first-boot question stays answered
+#endif
+    load();
+}
+
 uint8_t enabledTypeCount() {
     uint8_t n = 0;
-    for (uint8_t t = 1; t < (uint8_t)DetectionType::COUNT; t++) {
-        if (s_typeMask & (1u << t)) n++;
+    for (uint8_t i = 0; i < CATALOGUE_N; i++) {
+        if (s_typeMask & (1u << (uint8_t)catalogueAt(i))) n++;
     }
     return n;
 }

@@ -54,11 +54,12 @@ int uiNudgeSecondsLeft(uint32_t now) {
 void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     (void)eng;
     const int w = t.width(), h = t.height();
-    t.fillRect(0, 0, w, h, Theme::BG);
-    Theme::drawListHeading(t, "SQUAD UPDATE", Theme::VAPOR_PINK);
+    Theme::pageBackdrop(t, now);
+    { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, btns(t).y - 6 - top); }
+    Theme::titleStrip(t, "SQUAD UPDATE");
 
     Theme::bodyFontOn(t);
-    int y = Theme::LIST_TOP + Theme::listHeadingH() + 10;
+    int y = Theme::compact() ? 25 : Theme::LIST_TOP + Theme::listHeadingH() + 10;
     char line[48];
     snprintf(line, sizeof line, "%s asked the squad to update", s_from);
     centred(t, y, Theme::WHITE, line);
@@ -66,9 +67,12 @@ void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     snprintf(line, sizeof line, "to %s. This board runs %s.", s_ver, OtaCore::runningVersion());
     centred(t, y, Theme::WHITE, line);
     y += Theme::bodyY(12);
-    centred(t, y, Theme::W95_LIGHT, "It joins WiFi, installs, and restarts.");
-    y += Theme::bodyY(12);
-    centred(t, y, Theme::W95_LIGHT, "Nothing changes if that fails.");
+    if (Theme::compact()) centred(t, y, Theme::W95_LIGHT, "It joins WiFi, then restarts.");
+    else {
+        centred(t, y, Theme::W95_LIGHT, "It joins WiFi, installs, and restarts.");
+        y += Theme::bodyY(12);
+        centred(t, y, Theme::W95_LIGHT, "Nothing changes if that fails.");
+    }
 
     // The count, big, in the middle of what is left.
     const Btns b = btns(t);
@@ -79,8 +83,8 @@ void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     centred(t, cy, Theme::CYAN, line);
     t.setTextSize(1);
 
-    Theme::drawWin95Button(t, b.nowX,  b.y, b.w, btnH(), "NOW",  false);
-    Theme::drawWin95Button(t, b.skipX, b.y, b.w, btnH(), "SKIP", false);
+    Theme::drawPageButton(t, b.nowX,  b.y, b.w, btnH(), "NOW",  false);
+    Theme::drawPageButton(t, b.skipX, b.y, b.w, btnH(), "SKIP", false);
 }
 
 NudgeHit uiNudgeHit(TFT_eSPI& t, int x, int y) {

@@ -39,9 +39,8 @@
 #define LOAD_GLCD
 #define LOAD_FONT2
 #define LOAD_FONT4
-#define LOAD_FONT6
-#define LOAD_FONT7
-#define LOAD_FONT8
+// Fonts 6, 7 and 8 (the big digits) are left out: no screen asks for them,
+// and this 8 MB board is short on room.
 #define LOAD_GFXFF
 #define SMOOTH_FONT
 

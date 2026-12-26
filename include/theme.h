@@ -39,8 +39,8 @@ namespace Theme {
     // above). Deliberately NOT part of the swappable palette — he
     // should look like Squachy no matter which UI theme is active.
     constexpr uint16_t FUR_DARK     = 0x38C0;  // #3d1800 shadow only
-    constexpr uint16_t FUR_MAIN     = 0x5941;  // #5a2808 body/head fill
-    constexpr uint16_t FUR_LIGHT    = 0x9326;  // #965a32 highlight/outline
+    constexpr uint16_t FUR_MAIN     = 0x4920;  // #492400 body/head fill
+    constexpr uint16_t FUR_LIGHT    = 0x9240;  // #924900 highlight/outline (both picked off the 8-bit frame: squachy_look.h has the shades)
     constexpr uint16_t SKIN_TAN     = 0xF60F;  // #f4c07a face patch
     constexpr uint16_t SKIN_DARK    = 0xCB88;  // #c87040 ear inner
 
@@ -80,7 +80,11 @@ namespace Theme {
                  vaporPink, vaporPurple, vaporBlue, vaporYellow,
                  green, amber, red;
     };
-    static const uint8_t PALETTE_COUNT = 6;
+    static const uint8_t PALETTE_COUNT = 7;
+    // DU5K: the dusk palette off the Ring Ding Dong opener (indigo night, a
+    // peach and rose sun, teal grid). The alert card's skins take their
+    // colours straight from it rather than working them out (alert_skin.h).
+    static const uint8_t PALETTE_DUSK = 6;
     extern const Palette kPalettes[PALETTE_COUNT];
 
     // Overwrites BG/PURPLE/etc. from kPalettes[idx] (clamped). Call
@@ -101,6 +105,9 @@ namespace Theme {
     // BG/name aren't touched -- blending BG toward BG is a no-op.
     Palette dimPaletteForOverlay(uint16_t t);
     void restorePalette(const Palette& saved);
+    // The `t` of the dimPaletteForOverlay() in force, 0 when none is. For a
+    // background with no palette to fade (ALLEY CAT's picture).
+    uint16_t overlayDim();
 
     // Threat-tinted color for a detection type
     uint16_t colorFor(DetectionType t);
@@ -166,7 +173,14 @@ namespace Theme {
     // caller skips its own moving background then.
     bool stillBackdrop(TFT_eSPI& t);
     void setCompact(bool on);
+#if defined(ESP_PLATFORM) && !defined(SQW_SMALL)
+    // Never, on a board with a full screen: a constant, so the small
+    // layouts cost those boards nothing.
+    constexpr bool s_compact = false;
+    constexpr bool compact() { return false; }
+#else
     bool compact();
+#endif
     // A panel 320 or more on its SHORT side: the 3.5" boards, 480x320 either
     // way up. The chrome that was drawn for 320x240 -- the XP tiles, his
     // bubble, the pets -- is drawn larger there, because at the same pixel
@@ -174,7 +188,30 @@ namespace Theme {
     void setLarge(bool on);
     bool large();
     int  listRowPad();          // added to the font height for a list row
-    void drawListHeading(TFT_eSPI& t, const char* text, uint16_t color);
+
+    // ---- one look for every page ----
+    // The home screen's own background, knocked back, over the whole page. A
+    // flat fill until pageEngine() has been told what to draw from: main.cpp
+    // withholds it while there is no frame buffer to draw behind.
+    void pageEngine(const DetectionEngine* e);
+    void pageBackdrop(TFT_eSPI& t, uint32_t now);
+    // A page with nothing on it yet: Squachy says what goes there. `shorter` is
+    // for panels without room for him. Serious Mode gets the words alone.
+    void emptyPage(TFT_eSPI& t, uint32_t now, int y0, int y1, const char* says, const char* shorter);
+    // Something solid for words to sit on, so they never run over the scene.
+    void textPanel(TFT_eSPI& t, int y, int h);
+    // The strip along the top: the page's name at the left, the version at
+    // the right, between the corner icons if drawTitleBar() put them there.
+    int  titleBarH();
+    void titleStrip(TFT_eSPI& t, const char* name);
+    // The button every page uses. `off` is one that would do nothing now.
+    // icon: 'w' WiFi, 'b' Bluetooth, 's' squad, '<' go back; 0 for none.
+    void drawPageButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool off = false, char icon = 0);
+    // A page arriving from the right (or back from the left), over the last
+    // drawn frame. For frames redrawn whole every time.
+    void drawTransitionSlide(TFT_eSprite& f, uint32_t elapsedMs, uint32_t totalMs, bool fromLeft);
+    // A screen's name in the row between the corner icons, for the screens
+    // whose rows start right under them.
 
     // The face for running text: paragraphs, captions, status lines. On the
     // large panels the 6x8 system font at size 1 reads at half its size on
@@ -205,7 +242,7 @@ namespace Theme {
     int  bubbleTextH();      // ascent + descent, the rows a line occupies
     int  bubbleAscent();
     void drawListRowPanel(TFT_eSPI& t, int w, int y, int hgt);
-    void drawPinnedBack(TFT_eSPI& t, const char* label);
+    void drawPinnedBack(TFT_eSPI& t);
     bool pinnedBackHit(int x, int y, int screenW, int screenH);
 
     // Hides (or restores) the rotate icon drawTitleBar() would
@@ -246,6 +283,18 @@ namespace Theme {
     // like tapping CANCEL, so without this there is no evidence the tap did
     // anything at all. `sub` may be nullptr.
     void showToast(const char* head, const char* sub, uint16_t accent, uint32_t ms = 1500);
+    // A toast is on screen right now (TERMINAL MODE keeps full speed for it).
+    bool toastUp(uint32_t now);
+    // The UNDO strip (2026-12-12): a removal happens at once and this gives it
+    // six seconds to be taken back. A pink card along the bottom of the screen
+    // with the deed in words and an UNDO button; a tap on the button calls
+    // `fn`, a tap anywhere else on the strip dismisses it. Drawn by the three
+    // screens that remove things (WIFI NETWORKS, MY ALERTS, IGNORED), after
+    // their own tick, and their taps go to undoTap() first while it is up.
+    void    showUndo(const char* head, void (*fn)(), uint32_t ms = 6000);
+    bool    undoUp(uint32_t now);
+    void    drawUndo(TFT_eSPI& t, uint32_t now);
+    uint8_t undoTap(int x, int y, int screenW, int screenH, uint32_t now);   // 0 not on it, 1 undone, 2 dismissed
 
     // No-op unless a toast is live. Call last, after the screen has drawn.
     void drawToast(TFT_eSPI& t, uint32_t now);
@@ -335,8 +384,28 @@ namespace Theme {
     void petFontOn(TFT_eSPI& t);
     bool petFontSmaller(TFT_eSPI& t);
 
+    // Drawn in the look picked under Settings > SCREEN > BUTTON STYLE
+    // (src/theme_buttons.inc). Lit while the finger is on it, or `pressed`.
     void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
                     const char* label, bool pressed, uint8_t textSize = 1);
+    enum ButtonLook : uint8_t { LOOK_CARDS, LOOK_GLOSS, LOOK_DOCK, LOOK_KEYS, LOOK_NEON, LOOK_CLASSIC, LOOK_COUNT };
+    const char* buttonLookName(uint8_t look);
+    bool buttonLooksOn();             // false: the plain ones, Serious Mode's, or a board with no touch screen
+    // One in a color of the caller's own, or (look >= 0) a sample of that look.
+    void drawLookButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, uint16_t col, bool on, bool down, int look = -1);
+    void setFinger(int x, int y);     // where the screen is being touched, -1 for nowhere: that button lights up
+
+#if defined(CARDPUTER_ADV)
+    // Context hotkeys: every drawButton()/drawWin95Button() records its box
+    // and the first letter of its label. The newest drawing of a box
+    // replaces the old one, and a box not drawn for 400 ms is gone (every
+    // screen redraws each frame). The caller checks the box is a live stop.
+    struct HotButton { int16_t x, y, w, h; char c; uint32_t seq, at; };
+    uint8_t hotButtons(const HotButton** out);
+#endif
+    // A button not drawn by drawButton() names itself for the hotkeys (a
+    // no-op off the Cardputer). Also overrides a label that is not its name.
+    void hotButton(int x, int y, int w, int h, const char* label);
 
     // A real Windows 95/98 push button: silver face, two-pixel bevel, black
     // system-font label. `sunken` inverts the bevel and nudges the label a
@@ -397,6 +466,11 @@ namespace Theme {
     // is actually on screen.
     enum class ButtonBarMode { MAIN, SCAN_PICKER, LOG };
     void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode = ButtonBarMode::MAIN);
+    // LOG's CLR asks first: armed, it reads SURE? until a second tap clears or
+    // the moment passes (main.cpp).
+    void setLogClearArmed(bool armed);
+    // The nearest of the three, all the way to the foot of the screen: no
+    // dead ground between them or under them.
     ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH);
 
     // 1-pixel horizontal scanline (used on the boot screen).
@@ -425,6 +499,14 @@ namespace Theme {
     // (cx, cy). It is drawn opaquely over whatever is already there and
     // erases nothing, so the caller owns the background.
     void drawTypeIcon(TFT_eSPI& t, DetectionType type, int cx, int cy, int s);
+
+    // A hacker gadget that is not a Flipper (all of HACKER draws as one in
+    // drawTypeIcon): gadgetOf() reads its title, 0 for none of these.
+    uint8_t gadgetOf(const char* title);
+    void drawGadgetIcon(TFT_eSPI& t, uint8_t gadget, int cx, int cy, int s);
+    // A catch's own picture: its gadget when it is one, else its type's icon.
+    uint8_t gadgetOf(const Detection& d);
+    void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s);
 
     // Animated pulsing border (call once per frame from a ui tick).
     void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
@@ -463,6 +545,9 @@ namespace Theme {
     // matching comment on Squachy::tick(). Boards that render in a
     // single pass never need to touch this (defaults to true).
     void drawDigitalRain(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
+    // ALLEY CAT from the SD card (include/alley_bg.h), or DIGITAL RAIN in its
+    // place on a frame it cannot draw (no card, no pack, a failed read).
+    void drawAlley(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance = true);
 
     // Classic "flying through space" starfield: points radiate outward
     // from the band's center, accelerating and brightening as they
@@ -626,6 +711,11 @@ namespace Theme {
     // True once, after three knocks on the igloo that goes by in the SNOWFALL
     // snow. Same contract; main.cpp turns it into Squachy::unlockMeaty().
     bool consumeIglooKnock();
+    // True when a tap lands on the red eyes in the FIREFLIES treeline while
+    // they are showing, and puts them away. main.cpp turns it into
+    // Squachy::unlockMothman(). Once he is found the eyes come back green
+    // and take no taps.
+    bool mothmanEyesTap(int x, int y, uint32_t now);
     // True once, after the owl on the FIRE background was tapped while asking
     // WHAT REEKS?! (every third time he speaks). main.cpp turns it into
     // Squachy::unlockShambler().
@@ -684,7 +774,7 @@ namespace Theme {
     // Covers A-Z, 0-9, space, '!'; anything else is silently skipped.
     // LG is sized for the boot splash title, MD for the ALERT screen's
     // "!! DETECTION !!" — pick whichever fits the string in question.
-    enum class BangersSize { LG, MD };
+    enum class BangersSize { LG, MD, SM };   // SM: the info card (bangers_font.h)
 
     // x,y is the top-left of the font's ascender box, same convention
     // as TFT_eSPI's setCursor for the built-in font.
@@ -699,6 +789,9 @@ namespace Theme {
     // Total advance width of s at the given size, for centering —
     // same role as TFT_eSPI's textWidth().
     int bangersTextWidth(const char* s, BangersSize size);
+    // The inked box of s (x0,y0 inclusive, x1,y1 exclusive), relative to the
+    // x,y drawBangersText takes.
+    void bangersInkBox(const char* s, BangersSize size, int& x0, int& y0, int& x1, int& y1);
 
     // One LG glyph drawn at any scale, for the desk clock. Sampled rather
     // than pixel-doubled, so a digit at x1.6 keeps its curves instead of
@@ -728,6 +821,14 @@ namespace Theme {
     // clock draws anything else, or when this is called on leaving the desk.
     void drawClockBackdrop(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, uint8_t kind);
     void releaseClockBackdrop();
+
+    // FIRE's heat (6.4 KB on a 2.8"), DIGITAL's trails and TERMINAL's columns
+    // are only let go when another background is picked, so a screen with no
+    // background (UPDATE, HUMAN SENSING) would otherwise run with them pinned
+    // in the middle of the heap. Called on the way into those; the next
+    // screen that draws the background takes them back on its first frame.
+    // Not LOG or SETTINGS: those draw the background behind their lists.
+    void releaseBackgroundBuffers();
 
     // True during the shared random glitch burst drawBangersText()
     // already rolls every ~5-10s (see its own comment) -- exposed so
@@ -776,6 +877,17 @@ namespace Theme {
     // The same, 80 letters to a row: running text on the large panels.
     uint8_t wrapText(TFT_eSPI& t, const char* text, int maxW,
                      char lines[][80], uint8_t maxLines);
+
+    // Draw-time scratch, 2.5 KB, shared by things that are never drawn in
+    // the same call: the INFO panel's rows, the detection card's rows, the
+    // transition glitch's row and the alert card's colour tables. Each had
+    // its own block before, 5.4 KB on a board with 37 KB free at boot.
+    // scratchClaim() hands it over and remembers who has it. A holder that
+    // keeps something in it between frames (the alert tables) asks
+    // scratchHolder() first and rebuilds when it is not them any more.
+    constexpr size_t SCRATCH_BYTES = 2560;
+    uint8_t*    scratchClaim(const void* who);
+    const void* scratchHolder();
 
     // Modal "MORE INFO" explanation panel -- shared by LOG's confirm
     // panel and ALERT's own MORE INFO button (the two screens are never

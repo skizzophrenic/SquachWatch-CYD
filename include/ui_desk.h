@@ -31,6 +31,8 @@ int  uiDeskHitClockEdge(int x, int y);
 // The gear at the bottom left: the DESK MODE page in Settings.
 bool uiDeskHitSettings(int x, int y, int screenW, int screenH);
 void uiDeskTapTimer(uint32_t now);
+// Every pass, on every screen: 1 as a focus block ends, 2 as a break does.
+uint8_t uiDeskTimerTick(uint32_t now, bool onDesk);
 
 // A detection while the desk is up: a small card beside the clock for a
 // few seconds instead of the full-screen ALERT, so the clock stays a clock.
@@ -40,6 +42,10 @@ void uiDeskTapTimer(uint32_t now);
 void             uiDeskAlert(const Detection& d, uint32_t now);
 bool             uiDeskAlertUp(uint32_t now);
 const Detection* uiDeskAlertDetection();
+bool             uiDeskAlertSerious(uint32_t now);              // a card must_hear.h ranks is up
+void             uiDeskSetWaiting(uint8_t n, DetectionType next); // serious ones behind it
+bool             uiDeskHitNext(int x, int y, uint32_t now);     // the line that says so
+void             uiDeskAlertDone();                             // the card's time is up now
 bool             uiDeskHitAlert(int x, int y, uint32_t now);
 
 // A squad message on the desk: a polaroid of the sender's Squachy, his

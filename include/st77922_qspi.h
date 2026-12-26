@@ -3,7 +3,7 @@
 //
 // Not a TFT_eSPI driver. The library drives nothing on this board (see
 // freenove_s3_35_user_setup.h); this module owns the bus and the panel, and
-// two callers use it: St77922TFT (st77922_display.h) for the few things that
+// two callers use it: QspiTFT (qspi_display.h) for the few things that
 // draw straight at the panel, and FramePush's QSPI route (frame_push.cpp),
 // which ships the frame a chunk at a time by DMA from the push task.
 //
@@ -14,7 +14,7 @@
 // (continue) in that address, then the data on all four lanes, 16 bits a
 // pixel, high byte first. The panel's MADCTL cannot swap its axes, so it is
 // always addressed in portrait (320 wide, 480 tall) and the rotation the app
-// asked for is done by whoever feeds it -- see St77922TFT::toPanel().
+// asked for is done by whoever feeds it -- see QspiTFT::toPanel().
 //
 // Only ever called from one task at a time: the push task owns the bus while
 // a frame goes out, and the direct draws take FramePush::busLock() first.
@@ -47,7 +47,7 @@ bool ready();
 // display one chip, so the touch's reset line may well reset the display
 // too; main.cpp runs this after pulsing it, as a precaution. (It was NOT
 // the green cast seen in bring-up -- that was the library's own text
-// routines writing to this bus; see St77922TFT::drawChar.)
+// routines writing to this bus; see QspiTFT::drawChar.)
 void reinit();
 
 // A register write: `reg`, then `len` bytes (0 for none).

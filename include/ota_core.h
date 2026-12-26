@@ -65,6 +65,12 @@ const char* failWords(Fail f);
 static const uint32_t CONFIRM_MS = 30000;
 
 // True on builds with a second app slot to install into.
+// Installed by bmorcelli's Launcher: it owns the table and the other app slots,
+// and the "next" one may hold somebody's other firmware. Nothing here may be
+// installed over it, so available() is false and Launcher does the updating.
+// What only reads (the update check, the headlines) goes by online().
+bool underLauncher();
+bool online();
 bool available();
 
 // Once in setup(), after NVS is usable. Records which version lives in this
@@ -75,6 +81,8 @@ void boot();
 // Every loop: confirms a probationary image once it has run for CONFIRM_MS,
 // and performs a restart somebody asked for with restartSoon().
 void tick(uint32_t now);
+// True once, the moment a freshly installed image confirms itself (above).
+bool takeJustConfirmed();
 
 // The result of the last update or switch, for a toast -- returned once, then
 // cleared. nullptr when there is nothing to say.
@@ -114,6 +122,26 @@ const char* otherVersion();
 // probation as an update. Fail::DAMAGED if the bootloader would not take it.
 Fail switchToOther();
 
+// The updater layout (partitions_updater.csv): this board has ONE SquachWatch
+// slot and a separate small updater program, instead of two equal slots. An
+// update is not written by SquachWatch at all: handToUpdater() saves what to
+// install and with which network, points the bootloader at the updater and
+// restarts, and the updater does the download. False on every other layout.
+bool updaterLayout();
+Fail handToUpdater(const char* ssid, const char* pass, const char* target);
+// The updater's mailbox on its own (handToUpdater() writes it, then points the
+// bootloader at the updater). The WiFi move (ota_move.h) writes it before it
+// rewrites the storage map, so the updater finds its orders on first boot.
+bool writeUpdaterRequest(const char* ssid, const char* pass, const char* target);
+// Is this signature over this hash ours? (0 = yes.) For the WiFi move, which
+// checks the updater it downloads the same way an update is checked.
+int  checkSig(const uint8_t hash[32], const uint8_t* sig, size_t sigLen);
+#if defined(SQW_UPDATER)
+// The updater itself refuses images older than the SquachWatch that asked
+// for the update, not older than its own (unrelated) version number.
+void setRunningVersion(const char* v);
+#endif
+
 void restartSoon(uint32_t ms);
 bool restartPending();
 
@@ -129,6 +157,16 @@ uint32_t written();
 // success the caller restarts the board (restartSoon) when it has said so.
 Fail     finish();
 void     abort();
+// Looking before erasing: feed an image's first bytes through the version
+// scanner without writing anything. peekFeed() is true once the marker is
+// read; peekVerdict() is then TOO_OLD for an image older than the running
+// version (or one with no marker at all) and NONE otherwise. The updater
+// does this before begin(), so a step backwards leaves app0 as it was.
+// Not a security check: finish() reads the signed bytes again.
+void     peekReset();
+bool     peekFeed(const uint8_t* data, size_t len);
+Fail     peekVerdict();
+const char* peekVersion();
 // Bench builds only: run the version marker scanner over a made-up image and
 // say what the installer would do with it. VERTEST <version> on the console.
 const char* testVersionDecision(const char* version);

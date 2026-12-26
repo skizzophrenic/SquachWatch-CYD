@@ -55,7 +55,9 @@ void row(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     Theme::menuFontOn(t, false);
     while (t.textWidth(label) + (value ? t.textWidth(value) + 8 : 0) > w - 16 && Theme::menuFontSmaller(t)) {}
     t.setTextWrap(false);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
+    // No backing behind the letters where the row is barely taller than
+    // they are: it rubbed out the panel's bottom edge.
+    if (Theme::compact()) t.setTextColor(Theme::VAPOR_PINK); else t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
     // On the large panels the taller heading leaves 31-row rows in landscape,
     // and centring on the row put the letters' backing over the panel's
     // bottom edge; centred on the panel (drawListRowPanel's inset) they clear.
@@ -64,7 +66,7 @@ void row(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     t.setCursor(8, ty);
     t.print(label);
     if (value) {
-        t.setTextColor(valueCol, Theme::BG);
+        if (Theme::compact()) t.setTextColor(valueCol); else t.setTextColor(valueCol, Theme::BG);
         const int vw = t.textWidth(value);
         t.setCursor(w - 8 - vw, ty);
         t.print(value);
@@ -90,7 +92,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     Theme::restorePalette(saved);
     Theme::dimRegion(t, 0, 0, w, h, 128);
 
-    Theme::drawListHeading(t, "SQUACHMESH", Theme::VAPOR_PINK);
+    Theme::titleStrip(t, "SQUACHMESH");
 
     int top, rowH;
     geom(t, top, rowH);
@@ -173,12 +175,25 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     if (!below) {
         const bool warn = mnote && strcmp(mnote, "Messages: reading and replying.") != 0;
         const char* one = warn ? mnote : note;
+#if defined(SQW_SMALL)
+        // 240 wide: the long notes ran over the heading. Same news, shorter.
+        if (t.textWidth(one) > w - 16 - 6 * 11) {
+            one = !warn ? (d && x ? "See them. Seen by them."
+                         : d      ? "You see them. Hidden."
+                         : x      ? "They see you. You don't."
+                                  : "Off. Nothing in or out.")
+                : !MeshTalk::selfTestOk()   ? "Msgs: crypto test failed."
+                : !MeshTalk::havePhrase()   ? "Msgs need a phrase."
+                : !Settings::meshDetect()   ? "Msgs need DETECT on."
+                                            : "Msgs: read only.";
+        }
+#endif
         t.setTextColor(warn ? Theme::AMBER : Theme::W95_LIGHT, Theme::BG);
         t.setCursor(w - 8 - t.textWidth(one), Theme::listHeadingY(t));
         t.print(one);
     }
     Theme::bodyFontOff(t);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
 }
 
 MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {

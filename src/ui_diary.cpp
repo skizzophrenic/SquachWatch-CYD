@@ -1,4 +1,5 @@
 // SquachWatch-CYD — Squachy's diary screen implementation
+#include "plain_words.h"
 #include "ui_diary.h"
 #include "theme.h"
 #include "squachy.h"
@@ -29,6 +30,8 @@ static void formatDuration(uint32_t ms, char* buf, size_t n) {
 }
 
 static void drawStat(TFT_eSPI& t, int w, int y, int h, const char* label, const char* value) {
+    if (Theme::compact()) t.fillRect(0, y, w, h, Theme::BG);
+    else Theme::drawListRowPanel(t, w + 4, y, h + 2);
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::CYAN, Theme::BG);
     t.setCursor(8, y + (h - t.fontHeight()) / 2);
@@ -38,17 +41,19 @@ static void drawStat(TFT_eSPI& t, int w, int y, int h, const char* label, const 
     t.setCursor(w - 8 - vw, y + (h - t.fontHeight()) / 2);
     t.print(value);
     Theme::bodyFontOff(t);
-    t.drawFastHLine(4, y + h - 1, w - 8, Theme::PURPLE);
+    if (Theme::compact()) t.drawFastHLine(4, y + h - 1, w - 8, Theme::PURPLE);
 }
 
 void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     int w = t.width();
 
     char title[32];
-    snprintf(title, sizeof(title), ">> %s'S DIARY <<", Squachy::nickname());
+    snprintf(title, sizeof(title), "%s'S DIARY", Squachy::nickname());
+    Theme::pageBackdrop(t, now);
     Theme::drawTitleBar(t, title);
+    Theme::titleStrip(t, title);
 
-    const int top  = 16;
+    const int top  = Theme::titleBarH();
     // 22 rather than 24: nine rows plus the hint is 226px, which fits a
     // 240px panel. At 24 the ninth row pushed the hint off the bottom.
     // Thirteen rows a stat on a compact screen (240x135): all nine fit, with
@@ -77,7 +82,7 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 
     DetectionType ft = Squachy::firstDetectionType();
     drawStat(t, w, top + 6 * rowH, rowH, "FIRST EVER CATCH",
-             ft == DetectionType::UNKNOWN ? "none yet" : detectionTypeName(ft));
+             ft == DetectionType::UNKNOWN ? "none yet" : Plain::shortName(ft));
 
     // Whichever type you have logged most, ever. The per-type lifetime
     // counters behind this persist independently of the live counts, which
@@ -93,7 +98,7 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         if (bestN == 0) {
             drawStat(t, w, top + 7 * rowH, rowH, "MOST CAUGHT", "none yet");
         } else {
-            snprintf(buf, sizeof(buf), "%s %lu", detectionTypeName(best),
+            snprintf(buf, sizeof(buf), "%s %lu", Plain::shortName(best),
                      (unsigned long)bestN);
             drawStat(t, w, top + 7 * rowH, rowH, "MOST CAUGHT", buf);
         }
@@ -109,7 +114,11 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     uint16_t col = Theme::blend(Theme::BG, Theme::CYAN, (uint16_t)(pulse * 255.0f));
     Theme::bodyFontOn(t);
     t.setTextColor(col, Theme::BG);
+#if defined(SQW_SMALL)
+    const char* hint = "press any button to go back";
+#else
     const char* hint = "tap anywhere to go back";
+#endif
     int hw = t.textWidth(hint);
     t.setCursor((w - hw) / 2, top + 9 * rowH + (Theme::large() ? 4 : 8));
     t.print(hint);

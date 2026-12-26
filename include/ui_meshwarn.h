@@ -26,6 +26,9 @@ class DetectionEngine;
 enum class MeshWarnHit : uint8_t { YES, NO, NONE };
 
 void uiMeshWarnInit(TFT_eSPI& t);
+// The small screens' warning is in pages: the right button turned one, and
+// this was not a yes. Always false on a screen that shows it whole.
+bool uiMeshWarnNext(TFT_eSPI& t);
 // Takes the engine for the backdrop, same as the menu behind it -- see
 // ui_meshmenu.h for why a screen without one silently gets digital rain.
 // `advance` is false on the second of the 3.5"'s two band passes -- the

@@ -21,6 +21,11 @@ void put(Key* out, uint8_t& n, int x, int y, int w, int h, char ch) {
 }
 } // namespace
 
+Key* keyStore() {
+    static Key keys[KEY_N];
+    return keys;
+}
+
 uint8_t layout(int w, int bandTop, int bandBottom, Key out[KEY_N], bool message) {
     const int avail = w - 2 * MARGIN;
 

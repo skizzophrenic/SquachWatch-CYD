@@ -17,6 +17,15 @@ void uiPhoneInitMessage(TFT_eSPI& t, const char* text);
 // `advance` is false on the second of the 3.5"'s two band passes -- the
 // same frame drawn again -- so anything that steps by the call rather
 // than by the clock must sit still for it. Other boards draw once.
+// The StickS3's keyboard: a wheel of letters its two buttons turn. The
+// emulator has it too with SQUACHSIM_WHEEL built in, to look at.
+#if defined(STICKS3) || defined(SQUACHSIM_WHEEL)
+#define SQW_LETTER_WHEEL 1
+void uiPhoneWheel(int d);     // a letter on, or back
+void uiPhoneWheelTake();      // use it: a letter, SPACE, DELETE or DONE
+#else
+#define SQW_LETTER_WHEEL 0
+#endif
 void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance = true);
 
 // All three edges of a touch, because the QWERTY board types on the release:
@@ -28,6 +37,8 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase);
 // A character from a physical keyboard: '\b' deletes, '\n' is OK, letters
 // are taken in either case.
 void uiPhoneKey(char c);
+// The rectangle of BACK, when shown. Never the lock screen FORGOT / WIPE.
+bool uiPhoneBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h);
 
 bool uiPhoneDone();
 bool uiPhoneMessageMode();

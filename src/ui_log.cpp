@@ -1,7 +1,9 @@
 // SquachWatch-CYD — log screen implementation
 #include "ui_log.h"
+#include "cold_ram.h"
 #include "ui_scroll.h"
 #include "clock.h"
+#include "serious.h"
 #include "theme.h"
 #include "privacy.h"
 #include "settings.h"
@@ -10,8 +12,8 @@
 #include "log_index.h"
 #include "regulars.h"
 #include "ignore_list.h"
+#include "plain_words.h"
 #include <Arduino.h>
-#include <ctype.h>
 #include <string.h>
 
 static int g_scroll = 0;
@@ -27,7 +29,8 @@ static int g_scroll = 0;
 // cache off for both cores twenty times a second. PAGE is a screenful of
 // rows plus room to scroll before it has to read again.
 static const uint8_t PAGE = 12;
-static BlackBox::DetRecord s_page[PAGE];
+static COLD_RAM BlackBox::DetRecord s_page[PAGE];
+COLD_CLEAR(s_page);
 static uint16_t s_pageFrom = 0;
 static uint8_t  s_pageGot  = 0;
 static bool     s_pageOk   = false;
@@ -43,6 +46,9 @@ static void invalidatePage() { s_pageOk = false; }
 // device from yesterday seen again today moves to the live rows, and its grey
 // copy has to go -- but at most once a second, since a rebuild reads the
 // whole flash history and a busy room adds rows several times a second.
+// Three seconds, not one: each rebuild is a run of allocations up to 16 KB
+// with the radios running, and a grey copy lingering two more seconds costs
+// nothing. The index is let go when the LOG closes (uiLogLeave).
 static bool     s_indexWanted = true;
 static uint8_t  s_sigCount    = 0xFF;
 static uint32_t s_sigNewest   = 0;
@@ -57,7 +63,7 @@ static void ensureIndex(const DetectionEngine& eng) {
     const bool cleared = kept < s_sigKept;   // a CLR: positions mean nothing now
     const bool changed = n != s_sigCount || newestKey != s_sigNewest;
     if (!s_indexWanted && !cleared && !changed) return;
-    if (!s_indexWanted && !cleared && millis() - s_indexAt < 1000) return;
+    if (!s_indexWanted && !cleared && millis() - s_indexAt < 3000) return;
 
     uint32_t keys[64];   // the ring's LOG_CAP; logCount() never exceeds it
     for (uint8_t i = 0; i < n; i++) {
@@ -126,6 +132,13 @@ const Detection* uiLogRow(const DetectionEngine& eng, int idx) {
     return &row;
 }
 
+void uiLogLeave() {
+    // The index's position list (up to 4 KB) is only for this screen; it
+    // used to stay allocated from the first LOG visit until a restart.
+    if (LogIndex::filtering()) LogIndex::release();
+    s_indexWanted = true;
+}
+
 void uiLogInit(TFT_eSPI& t) {
     g_scroll = 0;
     invalidatePage();
@@ -142,171 +155,13 @@ void uiLogScroll(int delta) {
     if (g_scroll < 0) g_scroll = 0;
 }
 
-// Confirm panel geometry/drawing/hit-test. A 2x2 grid (WATCH/HUNT on
-// top, INFO/CANCEL below) rather than the single row of three
-// ui_rawscan.cpp's identical-minus-INFO panel uses (see that module's
-// own comment for why it doesn't get a fourth button) -- a single row
-// of four got too cramped on the narrowest 240px rotation once CANCEL
-// had to share the row with three other labels.
-static void confirmRects(int screenW, int screenH,
-                          int& px, int& py, int& pw, int& ph,
-                          int& wX, int& wY, int& wW, int& wH,
-                          int& huX, int& huY, int& huW, int& huH,
-                          int& infX, int& infY, int& infW, int& infH,
-                          int& igX, int& igY, int& igW, int& igH,
-                          int& cnX, int& cnY, int& cnW, int& cnH) {
-    pw = screenW - 40;
-    if (pw > 240) pw = 240;
-    if (Theme::compact()) {
-        // 135 rows: no question line, the name in the built-in face, and
-        // shorter buttons closer together. Same five, same places.
-        pw = screenW - 16;
-        ph = 104;
-        px = (screenW - pw) / 2;
-        py = (screenH - ph) / 2;
-        const int margin = 6, gap = 4, btnH = 20;
-        const int btnW = (pw - 2 * margin - gap) / 2;
-        cnY = py + ph - btnH - margin; cnH = btnH; cnX = px + margin; cnW = pw - 2 * margin;
-        igY = infY = cnY - gap - btnH; igH = infH = btnH;
-        igX = px + margin; igW = btnW; infX = igX + btnW + gap; infW = btnW;
-        wY = huY = igY - gap - btnH; wH = huH = btnH;
-        wX = px + margin; wW = btnW; huX = wX + btnW + gap; huW = btnW;
-        return;
-    }
-    // Was 132 for a 2x2 grid. IGNORE makes it three rows: WATCH/HUNT,
-    // IGNORE/MORE INFO, then CANCEL alone across the bottom. CANCEL gets
-    // the full width because it is the one button you hit by reflex and
-    // the one that must never be mistaken for its neighbour.
-    ph = 164;
-    px = (screenW - pw) / 2;
-    py = (screenH - ph) / 2;
-    const int margin = 10, gap = 8, btnH = 24;
-    int btnW = (pw - 2 * margin - gap) / 2;
-
-    cnY = py + ph - btnH - margin;
-    cnH = btnH;
-    cnX = px + margin;
-    cnW = pw - 2 * margin;
-
-    igY = infY = cnY - gap - btnH;
-    igH = infH = btnH;
-    igX  = px + margin;       igW  = btnW;
-    infX = igX + btnW + gap;  infW = btnW;
-
-    wY = huY = igY - gap - btnH;
-    wH = huH = btnH;
-    wX  = px + margin;      wW  = btnW;
-    huX = wX + btnW + gap;  huW = btnW;
-}
-
-LogConfirmTap uiLogHitConfirm(int x, int y, int screenW, int screenH) {
-    int px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH, infX, infY, infW, infH,
-        igX, igY, igW, igH, cnX, cnY, cnW, cnH;
-    confirmRects(screenW, screenH, px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH,
-                 infX, infY, infW, infH, igX, igY, igW, igH, cnX, cnY, cnW, cnH);
-    if (x >= wX && x <= wX + wW && y >= wY && y <= wY + wH) return LogConfirmTap::WATCH;
-    if (x >= huX && x <= huX + huW && y >= huY && y <= huY + huH) return LogConfirmTap::HUNT;
-    if (x >= igX && x <= igX + igW && y >= igY && y <= igY + igH) return LogConfirmTap::IGNORE;
-    if (x >= infX && x <= infX + infW && y >= infY && y <= infY + infH) return LogConfirmTap::INFO;
-    if (x >= cnX && x <= cnX + cnW && y >= cnY && y <= cnY + cnH) return LogConfirmTap::CANCEL;
-    return LogConfirmTap::NONE;
-}
-
-static bool    s_whereHas = false;
-static int32_t s_whereLat = 0, s_whereLon = 0;
-void uiLogSetConfirmWhere(bool has, int32_t lat7, int32_t lon7) {
-    s_whereHas = has; s_whereLat = lat7; s_whereLon = lon7;
-}
-
-// "SEEN AT 41.43910,-123.69580" (Bluff Creek, where the 1967 film was shot):
-// five decimals is about a metre, more than any fix this board is given can
-// claim.
-static void whereText(char* out, size_t n) {
-    const long la = (long)s_whereLat, lo = (long)s_whereLon;
-    snprintf(out, n, "SEEN AT %s%ld.%05ld,%s%ld.%05ld",
-             la < 0 ? "-" : "", labs(la) / 10000000L, (labs(la) % 10000000L) / 100L,
-             lo < 0 ? "-" : "", labs(lo) / 10000000L, (labs(lo) % 10000000L) / 100L);
-}
-
-static void drawConfirmPanel(TFT_eSPI& t, int w, int h, const char* label, bool watched, bool hunted, bool ignored) {
-    int px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH, infX, infY, infW, infH,
-        igX, igY, igW, igH, cnX, cnY, cnW, cnH;
-    confirmRects(w, h, px, py, pw, ph, wX, wY, wW, wH, huX, huY, huW, huH,
-                 infX, infY, infW, infH, igX, igY, igW, igH, cnX, cnY, cnW, cnH);
-    t.fillRoundRect(px, py, pw, ph, 6, Theme::BG);
-    t.drawRoundRect(px, py, pw, ph, 6, Theme::PURPLE);
-
-    if (Theme::compact()) {
-        t.setTextWrap(false);
-        t.setTextSize(2);
-        char nm[24];
-        snprintf(nm, sizeof nm, "%s", label);
-        while (nm[0] && t.textWidth(nm) > pw - 12) nm[strlen(nm) - 1] = '\0';
-        t.setTextColor(Theme::RED, Theme::BG);
-        t.setCursor(px + (pw - t.textWidth(nm)) / 2, py + 6);
-        t.print(nm);
-        Theme::drawButton(t, wX, wY, wW, wH, watched ? "UNWATCH" : "WATCH", watched, 1);
-        Theme::drawButton(t, huX, huY, huW, huH, hunted ? "STOP HUNT" : "HUNT", hunted, 1);
-        Theme::drawButton(t, igX, igY, igW, igH, ignored ? "UN-IGNORE" : "IGNORE", ignored, 1);
-        Theme::drawButton(t, infX, infY, infW, infH, "MORE INFO", false, 1);
-        Theme::drawButton(t, cnX, cnY, cnW, cnH, "CANCEL", false, 1);
-        return;
-    }
-
-    t.setTextWrap(false);
-    t.setTextSize(1);
-    t.setTextColor(Theme::CYAN, Theme::BG);
-    char where[40];
-    if (s_whereHas) whereText(where, sizeof where);
-    const char* q = s_whereHas ? where : "TRACK THIS TARGET?";
-    int qw = t.textWidth(q);
-    t.setCursor(px + (pw - qw) / 2, py + 8);
-    t.print(q);
-
-    // The Bangers glyph table is uppercase-only (it was built for
-    // hardcoded shout-caps strings like "RING"/"FLOCK") -- lowercase
-    // letters have no glyph and silently vanish (bangersFind() returns
-    // null, drawBangersPass() skips it), which is why a real device
-    // label like "Apple" rendered as just "A". Upper-case a local copy
-    // before measuring/drawing rather than touching the caller's label.
-    char upperLabel[32];
-    uint8_t li = 0;
-    for (; label[li] && li < sizeof(upperLabel) - 1; li++) upperLabel[li] = toupper((unsigned char)label[li]);
-    upperLabel[li] = 0;
-
-    int lw = Theme::bangersTextWidth(upperLabel, Theme::BangersSize::MD);
-    int maxLw = pw - 16;
-    if (lw > maxLw) lw = maxLw; // clipped, not shrunk -- real labels fit comfortably as-is
-    Theme::drawBangersText(t, px + (pw - lw) / 2, py + 26, upperLabel, Theme::RED, Theme::BangersSize::MD);
-
-    // See ui_rawscan.cpp's copy of this panel: toggling, so the label names
-    // the next tap rather than the thing already done.
-    Theme::drawButton(t, wX, wY, wW, wH, watched ? "UNWATCH" : "WATCH", watched);
-    // Toggles like WATCH beside it -- see that button's comment.
-    Theme::drawButton(t, huX, huY, huW, huH, hunted ? "STOP HUNT" : "HUNT", hunted);
-    // Toggles too (issue #18): the only way to tell a device was ignored used
-    // to be tapping IGNORE again and reading which toast came back.
-    Theme::drawButton(t, igX, igY, igW, igH, ignored ? "UN-IGNORE" : "IGNORE", ignored);
-    Theme::drawButton(t, infX, infY, infW, infH, "MORE INFO", false);
-    Theme::drawButton(t, cnX, cnY, cnW, cnH, "CANCEL", false);
-}
-
 // Row geometry, shared by uiLogTick() (drawing) and uiLogRowAt() (hit
 // testing) so the two can never drift apart -- same reasoning as
 // ui_rawscan.cpp's rowLayout(): rowH depends on live font metrics, not
 // a compile-time constant.
 static void rowLayout(TFT_eSPI& t, int bodyTop, int& detailY, int& rowH) {
-    if (Theme::compact()) {
-        // One line a row on a 135-row screen: type, name or address,
-        // signal, time. The address and the count are a press away, on
-        // MORE INFO.
-        t.setTextSize(1);
-        detailY = 3;
-        rowH = t.fontHeight() + 7;
-        (void)bodyTop;
-        return;
-    }
-    t.setTextSize(2);
+    // 135 rows: the same two lines, with the name in the small letters.
+    t.setTextSize(Theme::compact() ? 1 : 2);
     int nameH = t.fontHeight();
     Theme::bodyFontOn(t);           // the detail line's face (16 rows on the large panels)
     int detailH = t.fontHeight();
@@ -314,9 +169,9 @@ static void rowLayout(TFT_eSPI& t, int bodyTop, int& detailY, int& rowH) {
     // Each row is a card now, the same panel Settings draws: two pixels of
     // air above the type label, three below the detail line, and the card's
     // own two-pixel gap under that.
-    const int topPad = 3;
+    const int topPad = Theme::compact() ? 2 : 3;
     detailY = topPad + nameH;
-    rowH = topPad + nameH + detailH + 3 + 2;
+    rowH = topPad + nameH + detailH + (Theme::compact() ? 3 : 3 + 2);
     (void)bodyTop;
 }
 
@@ -329,10 +184,7 @@ int uiLogRowAt(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
     return g_scroll + (y - bodyTop) / rowH;
 }
 
-void uiLogTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int scrollOffset,
-               bool confirmPending, const char* confirmLabel,
-               bool infoPending, const char* infoTypeName, const char* infoText,
-               bool confirmWatched, bool confirmHunted, bool confirmIgnored) {
+void uiLogTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     int w = t.width();
     int h = t.height();
 
@@ -370,6 +222,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         case Settings::Background::SNOWFALL:   Theme::drawSnowfall(t, now, bgTop, bodyBottom); break;
         case Settings::Background::SPECTRUM:   Theme::drawGibson(t, now, bgTop, bodyBottom, eng); break;
         case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, bgTop, bodyBottom); break;
+        case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
         // Fills rather than skips -- see the note in drawActiveBackground.
         case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
         default:                               Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
@@ -377,16 +230,20 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     Theme::restorePalette(saved);
     // Title bar
     char title[32];
-    snprintf(title, sizeof(title), ">> LOG  (%u) <<", (unsigned)uiLogRowCount(eng));
+    snprintf(title, sizeof(title), "LOG  (%u)", (unsigned)uiLogRowCount(eng));
     Theme::drawTitleBar(t, title);
+    Theme::titleStrip(t, title);
 
     const uint16_t count = uiLogRowCount(eng);
 
     if (count == 0) {
+#if SQW_SERIOUS
+        if (Settings::serious()) { Serious::logEmpty(t, bodyTop, bodyBottom); Theme::drawButtonBar(t, ButtonId::LOG, Theme::ButtonBarMode::LOG); return; }
+#endif
         // Make the empty state impossible to mistake for a broken screen.
         float pulse = 0.55f + 0.45f * sinf((float)(now % 2000) / 2000.0f * 6.2831853f);
         uint16_t col = Theme::blend(Theme::GREEN, Theme::CYAN, (uint16_t)(pulse * 200.0f));
-        t.setTextSize(3);
+        t.setTextSize(w >= 170 ? 3 : 2);
         t.setTextColor(col, Theme::BG);
         const char* msg = "LOG EMPTY";
         int mw = t.textWidth(msg);
@@ -395,14 +252,24 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
 
         t.setTextSize(1);
         t.setTextColor(Theme::CYAN, Theme::BG);
-        const char* sub = "no detections yet";
-        int sw = t.textWidth(sub);
-        t.setCursor((w - sw) / 2, bodyTop + bodyH / 3 + 35);
-        t.print(sub);
+        // The plain truth first, then the narrator gets bored of it.
+        static const char* const WHY[][2] = {
+            { "no detections yet", "" },
+            { "Nothing here.", "He checked twice." },
+            { "Zero crimes.", "That we know of." },
+            { "He blamed the log.", "The log was fine." },
+        };
+        static uint32_t since = 0, last = 0;
+        if (!last || now - last > 1000) since = now;   // just opened
+        last = now;
+        const uint8_t say = Settings::boringMode() ? 0 : (now - since) / 6000 % 4;
+        for (uint8_t i = 0; i < 2; i++) {
+            const char* sub = WHY[say][i];
+            t.setCursor((w - t.textWidth(sub)) / 2, bodyTop + bodyH / 3 + 35 + i * 12);
+            t.print(sub);
+        }
 
         Theme::drawButtonBar(t, ButtonId::LOG, Theme::ButtonBarMode::LOG);
-        if (infoPending)        Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
-        else if (confirmPending) drawConfirmPanel(t, w, h, confirmLabel, confirmWatched, confirmHunted, confirmIgnored);
         return;
     }
 
@@ -416,7 +283,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     // INDEX (2 means "built-in font #2", not "current font at size
     // 2"), which was silently querying an unrelated font's metrics
     // instead of the GLCD font actually being drawn here.
-    t.setTextSize(2);
+    t.setTextSize(Theme::compact() ? 1 : 2);
     int nameH = t.fontHeight();
     Theme::bodyFontOn(t);
     int detailH = t.fontHeight();
@@ -436,45 +303,10 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         // The card: Settings' row panel, so the two screens are one family.
         // It also puts a solid ground under the text, which the synthwave
         // sun used to shine through.
+#if SQW_SERIOUS
+        if (Settings::serious()) { Serious::logRow(t, *d, y, rowH, w); y += rowH; continue; }
+#endif
         Theme::drawListRowPanel(t, w, y, rowH);
-        if (Theme::compact()) {
-            const bool kept = d->restored;
-            const uint16_t dim = Theme::W95_SHADOW;
-            t.setTextSize(1);
-            const int ty = y + detailY;
-            t.setTextColor(kept ? dim : Theme::colorFor(d->type), Theme::BG);
-            t.setCursor(6, ty);
-            t.print(detectionTypeName(d->type));
-            char ts[12];
-            if (d->restored) Clock::formatEpochStamp(d->firstSeen, ts, sizeof(ts));
-            else             Clock::formatStamp(d->firstSeen, ts, sizeof(ts));
-            const int tsX = w - 10 - t.textWidth(ts);
-            t.setTextColor(kept ? dim : Theme::VAPOR_PINK, Theme::BG);
-            t.setCursor(tsX, ty);
-            t.print(ts);
-            char rs[8];
-            snprintf(rs, sizeof rs, "%d", d->rssi);
-            const int rsX = tsX - 6 - t.textWidth("-100");
-            t.setTextColor(kept ? dim : Theme::CYAN, Theme::BG);
-            t.setCursor(rsX + t.textWidth("-100") - t.textWidth(rs), ty);
-            t.print(rs);
-            // The name, or the regulars' name for it, or the address's tail.
-            char nm[40], pv[40];
-            const char* reg = Regulars::nameFor(d->mac);
-            if (reg)             snprintf(nm, sizeof nm, "%s", reg);
-            else if (d->name[0]) snprintf(nm, sizeof nm, "%s", Privacy::name(d->name, pv, sizeof pv));
-            else { char mac[24]; Privacy::mac(mac, sizeof mac, d->mac); const size_t ml = strlen(mac);
-                   snprintf(nm, sizeof nm, "%s", ml > 8 ? mac + ml - 8 : mac); }
-            if (IgnoreList::contains(d->mac)) { char tmp[40]; snprintf(tmp, sizeof tmp, "(IGN) %s", nm); snprintf(nm, sizeof nm, "%s", tmp); }
-            const int nx = 6 + t.textWidth("EVIL TWIN") + 6, nmax = rsX - 6 - nx;
-            while (nm[0] && t.textWidth(nm) > nmax) nm[strlen(nm) - 1] = '\0';
-            t.setTextColor(kept ? dim : (reg ? Theme::VAPOR_PINK : Theme::WHITE), Theme::BG);
-            t.setCursor(nx, ty);
-            t.print(nm);
-            y += rowH;
-            continue;
-        }
-
         // A row the black box kept from an earlier boot is drawn faded: it
         // is history, and it sat beside live rows looking exactly like one.
         const bool kept = d->restored;
@@ -483,38 +315,31 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         // Type label (colored), in the system font whatever the row before
         // left behind.
         Theme::bodyFontOff(t);
-        t.setTextSize(2);
+        t.setTextSize(Theme::compact() ? 1 : 2);
         t.setTextColor(kept ? dim : Theme::colorFor(d->type), Theme::BG);
         t.setCursor(8, y + topPad);
-        t.print(detectionTypeName(d->type));
-        const int labelEnd = 8 + t.textWidth(detectionTypeName(d->type));
+        // The full name where it fits beside the time, else the short one.
+        const char* what = Plain::name(*d);
+        if (8 + t.textWidth(what) > w - 14 - 5 * 6 * (w >= 480 ? 2 : 1) - 8) what = Plain::shortName(*d);
+        t.print(what);
+        const int labelEnd = 8 + t.textWidth(what);
 
-        // MAC + RSSI line, in the body font (the system font at size 1
-        // everywhere but the large panels).
+        // How near and how sure, in the card's own words, then how often. The
+        // address and the numbers are on the card's INFO page.
         Theme::bodyFontOn(t);
-        t.setTextColor(kept ? dim : Theme::WHITE, Theme::BG);
-        char mac[24];
-        Privacy::mac(mac, sizeof mac, d->mac);
-        t.setCursor(8, y + detailY);
-        t.print(mac);
-
-        // RSSI — MAC above runs "XX:XX:XX:XX:XX:XX" (17 chars, 102px
-        // in the system font) starting from x=8, so this column can't
-        // start before ~114 without drawing on top of it. Measured, so the
-        // body font's wider digits move the columns with them: 116 and 168
-        // in the system font, as they always were.
-        const int rssiX = 8 + t.textWidth("00:00:00:00:00:00") + 6;
-        const int hitsX = rssiX + t.textWidth("-100dBm") + 10;
+        char near[28];
+        snprintf(near, sizeof near, "%s, %s", Plain::rangeWord(d->rssi), Plain::sureWord(d->conf));
         t.setTextColor(kept ? dim : Theme::CYAN, Theme::BG);
-        t.setCursor(rssiX, y + detailY);
-        t.printf("%ddBm", d->rssi);
-        // Closer or further since a couple of seconds ago, for a row that is
-        // actually here: green up for nearer, red down for further, nothing
+        t.setCursor(8, y + detailY);
+        t.print(near);
+        // Closer or farther since a couple of seconds ago, for a row that is
+        // actually here: green up for nearer, red down for farther, nothing
         // for the few dB of wobble a still device makes. The same arrow, and
         // the same deadband, as the raw scan's NEARBY list.
+        const int hitsX = 8 + t.textWidth("VERY CLOSE, LIKELY") + 16;
         if (!kept && d->active) {
             const int delta = (int)d->rssi - (int)d->prevRssi;
-            const int ax = rssiX + t.textWidth("-100dBm") + 3, ay = y + detailY + (detailH - 7) / 2;
+            const int ax = 8 + t.textWidth(near) + 4, ay = y + detailY + (detailH - 7) / 2;
             if (delta >= 4)       t.fillTriangle(ax, ay + 6, ax + 6, ay + 6, ax + 3, ay, Theme::GREEN);
             else if (delta <= -4) t.fillTriangle(ax, ay, ax + 6, ay, ax + 3, ay + 6, Theme::RED);
         }
@@ -598,6 +423,15 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     }
     Theme::bodyFontOff(t);
 
+    // Room left under the last row: say what a tap does.
+    if (y + 14 <= bodyBottom && w >= 200) {
+        t.setTextSize(1);
+        t.setTextColor(Theme::CYAN, Theme::BG);
+        const char* tip = "Tap a row to open it";
+        t.setCursor((w - t.textWidth(tip)) / 2, y + 5);
+        t.print(tip);
+    }
+
     // Scroll position indicator -- reserved 10px on the right edge
     // (the timestamp column above already stops short of the true
     // edge to make room for it) so there's finally a visual hint this
@@ -606,7 +440,4 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
 
     // Bottom soft buttons
     Theme::drawButtonBar(t, ButtonId::LOG, Theme::ButtonBarMode::LOG);
-
-    if (infoPending)        Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
-    else if (confirmPending) drawConfirmPanel(t, w, h, confirmLabel, confirmWatched, confirmHunted, confirmIgnored);
 }

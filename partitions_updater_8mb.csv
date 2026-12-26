@@ -1,0 +1,28 @@
+# SquachWatch-CYD -- the updater layout for the 8 MB ESP32-C5 boards: the
+# Marauder V8 and the ZLX-ESP32-2 (2026-12-25).
+#
+# The same idea as partitions_updater.csv (read that first): one small program
+# that only installs updates, and one big slot for SquachWatch, instead of two
+# 3.5 MB slots that each had to hold a whole SquachWatch and were 97% full.
+#
+#   updater   factory  1.5 MB  WiFi, the download, the signature check, the
+#                              progress screen, and the show's lettering that
+#                              SquachWatch reads out of it (art_shelf.h). The
+#                              CYDs' is 1 MB; the same program is 1.33 MB here
+#   app0      ota_0    5.5 MB  SquachWatch
+#
+# UNCHANGED from partitions_ota_8mb.csv, so a USB install keeps them: nvs and
+# otadata, the black box at 0x710000 (128 KB, unlisted), the pack shelf at
+# 0x730000 (768 KB, unlisted) and the coredump at 0x7F0000.
+#
+# USB only. The CYDs can move themselves here over WiFi (ota_move.h); this
+# chip's framework stops any program that writes to its own storage map. A
+# board still on the two-slot table keeps taking WiFi updates for as long as
+# SquachWatch fits 3.5 MB, without the show's lettering.
+#
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+updater,  app,  factory, 0x10000,  0x180000,
+app0,     app,  ota_0,   0x190000, 0x580000,
+coredump, data, coredump,0x7F0000, 0x10000,

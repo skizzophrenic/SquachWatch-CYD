@@ -37,12 +37,32 @@ int main() {
     for (uint32_t d = 100; d < 103; d++) Regulars::noteOnDay(tag, DetectionType::AIRTAG, d);
     ck("both named, differently", Regulars::nameFor(tag) && strcmp(Regulars::nameFor(tag), n) != 0);
 
-    suite("A full table drops the one not seen for longest");
+    suite("A full table drops a stranger before a regular");
     uint8_t m[6];
-    for (uint16_t k = 10; k < 10 + Regulars::CAP; k++) { mac(m, k); Regulars::noteOnDay(m, DetectionType::TILE, 200); }
-    ck("the ring, last seen day 103, was dropped", !Regulars::nameFor(ring) && Regulars::daysFor(ring) == 0);
+    // Two regulars are in it, so this is two strangers more than fit.
+    for (uint16_t k = 10; k < 10 + Regulars::CAP; k++) { mac(m, k); Regulars::noteOnDay(m, DetectionType::TILE, 200u + k); }
+    ck("the ring, last seen day 103, kept its name", Regulars::nameFor(ring) == n);
+    ck("the newest stranger is in", Regulars::daysFor(m) == 1);
     mac(m, 10);
-    ck("a newcomer is in", Regulars::daysFor(m) == 1);
+    ck("the stranger not seen for longest is out", Regulars::daysFor(m) == 0);
+
+    suite("All of them named: the one not seen for longest");
+    Regulars::reset();
+    for (uint16_t k = 0; k < Regulars::CAP; k++)
+        for (uint32_t d = 0; d < 3; d++) { mac(m, (uint16_t)(300 + k)); Regulars::noteOnDay(m, DetectionType::TILE, 400u + k + d); }
+    ck("a full house", Regulars::count() == Regulars::CAP);
+    Regulars::noteOnDay(ring, DetectionType::RING, 500);
+    mac(m, 300);
+    ck("the oldest made room", Regulars::daysFor(m) == 0 && Regulars::daysFor(ring) == 1);
+
+    suite("Two weeks of days, and who is missing");
+    Regulars::reset();
+    uint8_t gone = 0;
+    for (uint32_t d = 19990; d < 20000; d++) Regulars::noteOnDay(ring, DetectionType::RING, d);
+    ck("ten days running, not today", Regulars::bitsAt(0) == 0x7FE);
+    ck("somebody is missing", Regulars::missing(gone) && gone == 10);
+    Regulars::noteOnDay(ring, DetectionType::RING, 20000);
+    ck("there he is", !Regulars::missing(gone) && Regulars::bitsAt(0) == 0x7FF);
 
     suite("A regular kept backwards (before v1.25.0) keeps its name");
     {

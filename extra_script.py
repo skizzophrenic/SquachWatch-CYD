@@ -32,6 +32,55 @@ env.Append(BUILD_FLAGS=['-DFIRMWARE_VERSION=\\"%s\\"' % get_version()])
 # rather than installed as a white screen. See include/ota_ble.h.
 env.Append(BUILD_FLAGS=['-DSQW_ENV=\\"%s\\"' % env["PIOENV"]])
 
+# The WiFi move (include/ota_move.h). A classic board's two-slot build moves
+# itself onto the updater layout during a WiFi update when that board has a
+# new-layout twin: [env:<name>-next] in platformio.ini (the 2.8in ST7789's
+# is cyd-next, from before the others, so the plain 40 MHz cyd's is
+# cyd-std-next). The twin is the build it installs.
+# Not in the twin itself, nor in the updater.
+_MOVE_TWIN = {"cyd-fast": "cyd-next", "cyd": "cyd-std-next"}
+def _move_target():
+    me = env["PIOENV"]
+    if os.environ.get("SQW_UPDATER", "").strip() == "1": return None
+    cfg = env.GetProjectConfig()
+    part = cfg.get("env:" + me, "board_build.partitions", "")
+    if os.path.basename(str(part)) != "partitions_ota.csv": return None
+    twin = _MOVE_TWIN.get(me, me + "-next")
+    return twin if cfg.has_section("env:" + twin) else None
+_mt = _move_target()
+if _mt:
+    env.Append(BUILD_FLAGS=['-DSQW_MOVE_TO=\\"%s\\"' % _mt])
+    print("WiFi move: this build moves the board to %s" % _mt)
+
+# The Cold Open boot intro and the broadcast update screen (BOOT_SIGNAL,
+# updater_screen.cpp) are in every SquachWatch build except the old classic
+# two-slot table, which has no room for the art (its twin has them), and the
+# updater itself (which draws the broadcast its own way).
+def _old_classic():
+    part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
+    return os.path.basename(str(part)) == "partitions_ota.csv"
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and not _old_classic() \
+        and not any("BOOT_SIGNAL" in str(f) for f in env.get("BUILD_FLAGS", [])):
+    env.Append(BUILD_FLAGS=["-DBOOT_SIGNAL=1"])
+
+# The old classic two-slot build is only a stepping stone now (2026-12-15):
+# the flasher installs the updater layout, and a board still on the old one
+# takes this build over WiFi just to make the move (SQW_MOVE_TO above). New
+# features are built for the updater layout and left out of this one with
+# #if !defined(SQW_STEPPING_STONE), so it never runs out of room.
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and _old_classic():
+    env.Append(BUILD_FLAGS=["-DSQW_STEPPING_STONE=1"])
+
+# On the updater layout SquachWatch borrows the updater's copy of the Max
+# Headroom close-ups instead of carrying its own (updater_screen.cpp,
+# findShared) and of the shelf, the show's faces and more (art_shelf.h):
+# about 80 KB and 133 KB back on every classic board.
+def _updater_layout():
+    part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
+    return os.path.basename(str(part)) in ("partitions_updater.csv", "partitions_updater_8mb.csv")
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and _updater_layout():
+    env.Append(BUILD_FLAGS=["-DSQW_SHARE_HEADS=1"])
+
 # C++ exceptions off, for everything this build compiles: our code, the
 # Arduino core and the libraries built from source. The framework turns them
 # on, and that keeps an unwind table for every function so a throw can find
@@ -43,9 +92,90 @@ env.Append(BUILD_FLAGS=['-DSQW_ENV=\\"%s\\"' % env["PIOENV"]])
 # a pre: script land before the framework's and lose). C accepts it too.
 env.Append(BUILD_FLAGS=["-fno-exceptions"])
 
+# The updater (src/updater_main.cpp, partitions_updater*.csv): the same
+# environment built as the small install-only program instead of SquachWatch.
+#   SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e cyd-fast
+# Same screen setup and signs-for name as the board's SquachWatch; only the
+# updater's own file and the install core are compiled.
+if os.environ.get("SQW_UPDATER", "").strip() == "1":
+    env.Append(BUILD_FLAGS=["-DSQW_UPDATER=1"])
+    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>", "+<art_shelf.cpp>"])
+    # Sized against its own slot (1 MB; 1.5 on the C5s), not SquachWatch's (app_partition_name).
+    env.BoardConfig().update("build.app_partition_name", "updater")
+# No lock around a function-local static's first use: ~4.7 KB of guard code
+# (measured 2026-12-02). The screens run on the loop task; the statics in the
+# radio callbacks are plain data, not constructed objects.
+env.Append(CXXFLAGS=["-fno-threadsafe-statics"])
+# Link-time optimisation for everything compiled from source: our files, the
+# Arduino core and the libraries (TFT_eSPI, NimBLE...). The linker inlines
+# and drops across all of them. -41 KB on the 2.8in for our sources alone,
+# -12 KB more with the core and libraries in (measured 2026-12-02). The
+# ESP-IDF .a files are prebuilt and untouched. Fat objects keep plain code
+# beside the optimiser's, for anything that reads them. Assembly stays as it
+# is. The framework appends -fno-lto to the LINK after this script's flags,
+# so lto_post.py (post:) puts -flto back; see platformio.ini's extra_scripts.
+def _lto(env, node):
+    if not str(node).endswith((".c", ".cpp", ".cc")):
+        return node
+    cxx = env["CXXFLAGS"] + ["-flto", "-ffat-lto-objects"]
+    # Alley Cat's cat (src/alley/) is her MeowKit code, written for C++17
+    # (std::clamp, inline variables). Only those files get it; the rest of
+    # the firmware keeps the framework's standard.
+    if "/alley/" in str(node).replace("\\", "/"):
+        cxx = [f for f in cxx if not f.startswith("-std=")] + ["-std=gnu++17"]
+    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects"],
+                      CXXFLAGS=cxx)
+env.AddBuildMiddleware(_lto, "*")
+env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"])
+
+# The exception runtime itself, 13 KB of it (measured 2026-12-02): a throw is
+# abort() here (above), so say so at the link. Every entry point of the C++
+# exception runtime, the stack unwinder and the standard library's throw
+# helpers becomes abort, and none of that code is linked. Not the frame-table
+# registry (unwind-dw2-fde): the framework's startup calls into it at boot.
+# (Tried the same day, no gain: pointing newlib's int-only printf engines at
+# the full ones -- the full engines call helpers that live in the int-only
+# objects, so those are always linked.)
+env.Append(LINKFLAGS=["-Wl,--defsym,%s=abort" % s for s in (
+    "__cxa_throw", "__cxa_allocate_exception", "__cxa_free_exception",
+    "__cxa_begin_catch", "__cxa_end_catch", "__cxa_rethrow", "__cxa_call_unexpected",
+    "__gxx_personality_v0", "_Unwind_Resume", "_Unwind_RaiseException", "_Unwind_Resume_or_Rethrow",
+    "_ZSt19__throw_logic_errorPKc", "_ZSt20__throw_length_errorPKc", "_ZSt25__throw_bad_function_callv", "_ZSt17__throw_bad_allocv", "_ZSt24__throw_invalid_argumentPKc", "_ZSt20__throw_out_of_rangePKc", "_ZSt24__throw_out_of_range_fmtPKcz", "_ZSt16__throw_bad_castv",
+)])
+
+# The Arduino core's own error lines (log_e: "nvs_open failed", "xSemaphore-
+# CreateMutex failed"...) off. They were on at the framework's default level,
+# 158 format strings and their call sites, 9 KB and more of flash on the
+# 2.8in build (measured 2026-11-14), and the firmware never reads them: its
+# own reports go out through Serial.printf, which this does not touch. A
+# board env that sets a level itself (the Tab5 bench builds) keeps it.
+if not any("CORE_DEBUG_LEVEL" in str(f) for f in env.get("BUILD_FLAGS", [])):
+    env.Append(BUILD_FLAGS=["-DCORE_DEBUG_LEVEL=0"])
+
+# HUMAN SENSING (SETTINGS > HUMAN SENSING, src/sense_cyd/) in every build for
+# an ESP32 or an ESP32-S3: the shipping boards, their variants and the bench
+# builds that run the app. Not the ESP32-C5 boards (their radio's channel-state
+# calls differ: a port of its own) and not the Tab5 (no radio of its own), nor
+# the CrowPanel and Tab5 bench builds that have no app. It costs ~33 KB of
+# flash and ~0.3 KB of fixed RAM; its ~8.5 KB of buffers come from the heap
+# only while the screen is open (v1.42.0 had them fixed, and CYDs short of
+# heap went deaf).
+_SENSE_SKIP = ("crowpanel7-paneltest", "crowpanel7-probe", "crowpanel7-touchtrace", "crowpanel7-native")
+if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s3") and env["PIOENV"] not in _SENSE_SKIP \
+        and not env["PIOENV"].startswith("tab5") and not env["PIOENV"].startswith("crowpanel-p4"):
+    env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
+# The Tab5 (ESP32-P4) senses through its C6 radio (src/sense_cyd/sense_tab5.cpp);
+# its bench envs (tab5-paneltest, tab5-radiotest) stay without it.
+elif env["PIOENV"] in ("tab5", "crowpanel-p4"):
+    env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
+
 
 # ---------------------------------------------------------------------------
-# TFT_eSPI, ESP32-C5. Only for the nm-cyd-c5 environment.
+# TFT_eSPI, ESP32-C5.
+#
+# The C5 processor port originated with the NM-CYD-C5 work and is
+# shared by the following environments:
+# NM-CYD-C5, Marauder V8, Waveshare C5 and ZLX-ESP32-2.
 #
 # TFT_eSPI 2.5.43 is upstream's newest release (March 2024) and has no C5
 # branch, so it falls through to the plain-Xtensa processor and dies on
@@ -111,7 +241,7 @@ def patch_tft_espi_for_c5(env):
         print("TFT_eSPI: added ESP32-C5 branch to %s" % fname)
 
 
-if env["PIOENV"] in ("nm-cyd-c5", "marauder-v8", "waveshare-c5-28"):
+if env["PIOENV"] in ("nm-cyd-c5", "marauder-v8", "waveshare-c5-28", "ws-c5-35", "ws-c5-35-gps", "zlx-esp32-2"):
     patch_tft_espi_for_c5(env)
 
 
@@ -186,6 +316,6 @@ def patch_tft_espi_for_p4(env):
         print("TFT_eSPI: added ESP32-P4 (Generic processor) branch to %s" % fname)
 
 
-if env["PIOENV"] == "tab5" or env["PIOENV"].startswith("tab5-"):
+if env["PIOENV"] == "tab5" or env["PIOENV"].startswith("tab5-") or env["PIOENV"] == "crowpanel-p4":
     if env["PIOENV"] not in ("tab5-paneltest", "tab5-radiotest"):   # the bench builds have no TFT_eSPI at all
         patch_tft_espi_for_p4(env)

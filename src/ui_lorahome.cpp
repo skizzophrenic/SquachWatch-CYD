@@ -6,8 +6,11 @@
 // 226.
 // SQUACH_LORA_FAKE: the PC emulator's one-shot renderer, which drives this
 // page off sim/lora_sim.cpp. No board defines it.
-#if (SQUACH_LORA && defined(TDECK_PLUS)) || SQUACH_LORA_FAKE
+#if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE
 #include "ui_lorahome.h"
+#if defined(WIO_TRACKER_L2_PRO)
+#include "ui_wifipass.h"
+#endif
 #include "ui_lorachat.h"
 #include "ui_lorasettings.h"
 #include "lora_sniffer.h"
@@ -23,6 +26,7 @@
 #include "squachy.h"
 #include <Arduino.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <esp_heap_caps.h>
 
@@ -37,8 +41,8 @@ const int STRIP_Y = 59, STRIP_H = 46;
 // need the room). One line under the dish, then one chat window, full
 // width, tabbed by network, down to the compose line.
 const int INFO_Y = 109;
-const int CHAT_Y = 120, CHAT_TAB_H = 14, CHAT_BOTTOM = 212, CHAT_ROW_H = 12;
-const int CHAT_ROWS_Y = CHAT_Y + CHAT_TAB_H + 2;
+int CHAT_Y = 120; const int CHAT_TAB_H = 14, CHAT_BOTTOM = 212, CHAT_ROW_H = 12;
+int CHAT_ROWS_Y = CHAT_Y + CHAT_TAB_H + 2;
 const int TAB_W = 104;                         // three tabs across the 312-wide window
 const int COMPOSE_Y = 213, COMPOSE_H = 12;
 const int BAR_Y = 226;
@@ -60,8 +64,17 @@ const size_t CHIP_CHARS = 10;
 
 uint16_t dim(uint16_t col, uint16_t t) { return Theme::blend(Theme::BG, col, t); }
 uint16_t netCol(Lora::Proto p) { return p == Lora::Proto::MESHCORE ? Theme::PINK : Theme::CYAN; }
+// The page's LOOK (Settings::loraLook), read once a frame: 0 FANCY, every
+// effect; 1 CALM, the same layout with no sparkle; 2 PLAIN, a NODES HEARD
+// list where the dish was; 3 CHATS, one numbers line and a tall chat window.
+uint8_t s_look = 0;
+// Where the chat window starts for a look: CHATS lifts it to just under the
+// numbers line.
+void placeChats() { CHAT_Y = s_look == 3 ? 40 : 120; CHAT_ROWS_Y = CHAT_Y + CHAT_TAB_H + 2; }
 
-void age(uint32_t now, uint32_t ms, char* out, size_t cap) {
+void age(uint32_t now, uint32_t ms, char* out, size_t cap, uint8_t saved = 0) {
+    // From before a restart, and the clock has not said when yet.
+    if (saved == Lora::Msgs::SAVED_UNDATED) { snprintf(out, cap, "old"); return; }
     const uint32_t s = (now - ms) / 1000;
     if (s < 60)         snprintf(out, cap, "%lus", (unsigned long)s);
     else if (s < 3600)  snprintf(out, cap, "%lum", (unsigned long)(s / 60));
@@ -110,10 +123,18 @@ void drawHeader(TFT_eSPI& t, uint32_t now) {
     char line[40];
     const uint8_t nodes = Lora::nodeCount();
     snprintf(line, sizeof line, "LORA  %s  %u NODES",
-             Settings::loraListen() == 3 ? "BOTH" : Settings::loraListen() == 2 ? "MESHCORE" : "MESHTASTIC", (unsigned)nodes);
+             Settings::loraListen() == 4 ? "LORAWAN" : Settings::loraListen() == 3 ? "BOTH" : Settings::loraListen() == 2 ? "MESHCORE" : "MESHTASTIC", (unsigned)nodes);
     t.setTextFont(1); t.setTextSize(1);
-    small(t, (t.width() - t.textWidth(line)) / 2, 3, line, Theme::WHITE);
-    if (Lora::mode() != Lora::Mode::OFF && (now / 600) % 2) small(t, 60, 3, "LIVE", Theme::GREEN);
+    const int titleX = (t.width() - t.textWidth(line)) / 2;
+    small(t, titleX, 3, line, Theme::WHITE);
+    // LIVE sits at x 60, but the title is centred and grows with the listen name
+    // and the node count ("MESHTASTIC" and 39 nodes begins at x 82, and a third
+    // digit comes in further): it steps left to stay clear, no further than the
+    // settings icon.
+    int liveX = titleX - 6 - t.textWidth("LIVE");
+    if (liveX > 60) liveX = 60;
+    if (liveX < 24) liveX = 24;
+    if (Lora::mode() != Lora::Mode::OFF && (s_look || (now / 600) % 2)) small(t, liveX, 3, "LIVE", Theme::GREEN);
     // BACK in the top-right corner, away from the compose line's switch: at
     // the bottom it was a thumb's slip from MESHCORE (asked for 2026-10-15).
     small(t, t.width() - 6 - 54, 3, "[ BACK ]", Theme::PURPLE);
@@ -163,7 +184,7 @@ const uint8_t SNAP_NODES = 32;                    // plenty for a dish this size
 struct PageSnap {
     Lora::Nodes::Node nodes[SNAP_NODES], nodesTmp[SNAP_NODES];
     // [0] Meshtastic, [1] MeshCore, [2] the DM conversations, one row each.
-    Lora::Msgs::Msg   keep[3][6], keepTmp[3][6];
+    Lora::Msgs::Msg   keep[3][14], keepTmp[3][14];
     Lora::Packet      pkt;
 };
 PageSnap*  s_ps = nullptr;
@@ -211,7 +232,7 @@ void refreshSnapshot(uint32_t now, bool force) {
                 count[2]++;
                 bool have = false;
                 for (uint8_t k = 0; k < kept[2] && !have; k++) have = keep[2][k].peer == m.peer && keep[2][k].proto == m.proto;
-                if (!have && kept[2] < lines && kept[2] < 6) {
+                if (!have && kept[2] < lines && kept[2] < 14) {
                     if (m.mine) Lora::nodeName(m.proto, m.peer, m.sender, sizeof m.sender);
                     keep[2][kept[2]++] = m;
                 }
@@ -220,7 +241,7 @@ void refreshSnapshot(uint32_t now, bool force) {
             const int c = m.proto == Lora::Proto::MESHTASTIC ? 0 : m.proto == Lora::Proto::MESHCORE ? 1 : -1;
             if (c < 0) continue;
             count[c]++;
-            if (kept[c] < lines && kept[c] < 6) keep[c][kept[c]++] = m;
+            if (kept[c] < lines && kept[c] < 14) keep[c][kept[c]++] = m;
         }
         if (ok) {
             memcpy(s_ps->keep, keep, sizeof keep);
@@ -251,7 +272,7 @@ Numbers numbers(uint32_t nowMs) {
 }
 
 void drawTiles(TFT_eSPI& t, const Numbers& n) {
-    const char* keys[4] = { "NOW", "FLOOR", "PEAK", "MARGIN" };
+    const char* const keys[4] = { "NOW", "FLOOR", "PEAK", "MARGIN" };
     const int16_t vals[4] = { n.now, n.floor, n.peak, n.margin };
     const uint16_t cols[4] = { Theme::WHITE, dim(Theme::WHITE, 120), Theme::AMBER,
                                n.margin <= -128 ? dim(Theme::WHITE, 120) : n.margin >= 15 ? Theme::GREEN : n.margin >= 6 ? Theme::AMBER : Theme::RED };
@@ -467,7 +488,15 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
     // SPECTRUM, behind everything. A new column every 1.54 s; new packets
     // heat the newest one; everything cools.
     if (!s_spec) heatPrefill(now);
-    if (s_spec) {
+    if (s_spec && !s_look) {
+        // Back from a quiet look after a long while: more columns owed than
+        // the screen has means the whole picture has scrolled off. Start it
+        // clean instead of shifting it thousands of times in one frame.
+        if (now - s_colAt >= SP_COL_MS * SP_COLS) {
+            memset(s_spec->heat, 0, sizeof s_spec->heat);
+            memset(s_spec->kind, 0, sizeof s_spec->kind);
+            s_colAt = now;
+        }
         while (now - s_colAt >= SP_COL_MS) {
             s_colAt += SP_COL_MS;
             memmove(&s_spec->heat[0][0], &s_spec->heat[1][0], sizeof(float) * SP_ROWS * (SP_COLS - 1));
@@ -518,7 +547,14 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
     if (!s_glow) s_glow = (uint8_t*)heap_caps_calloc(GLOW_W * GLOW_H, 1, MALLOC_CAP_SPIRAM);
     int8_t trail[Lora::TRAIL_CAP];
     const uint16_t tn = Lora::rssiTrail(trail, Lora::TRAIL_CAP);
-    if (s_glow) {
+    if (s_look && tn > 1) {
+        const float fl = n.floor > -128 ? (float)n.floor : -110.0f;
+        auto gy = [&](int8_t v) { float f = ((float)v - (fl - 10)) / 20.0f; if (f < 0) f = 0; if (f > 1) f = 1; return (int)((1 - f) * (GLOW_H - 3)) + 1; };
+        auto gx = [&](uint16_t k) { return (int)((uint32_t)k * (GLOW_W - 1) / (tn - 1)); };
+        const uint16_t lineCol = s_look >= 2 ? dim(Theme::WHITE, 150) : scale565(Theme::CYAN, 0.7f);
+        for (uint16_t k = 0; k + 1 < tn; k++)
+            t.drawLine(x0 + gx(k), STRIP_Y + 1 + gy(trail[k]), x0 + gx(k + 1), STRIP_Y + 1 + gy(trail[k + 1]), lineCol);
+    } else if (s_glow) {
         const float keep = expf(-(float)dt / 350.0f);
         const uint16_t k8 = (uint16_t)(keep * 256);
         for (int i = 0; i < GLOW_W * GLOW_H; i++) if (s_glow[i]) s_glow[i] = (uint8_t)((s_glow[i] * k8) >> 8);
@@ -611,7 +647,7 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
 
     // GHOST: the newest packet's spike, echoing leftward every 3.5 s and
     // dimmer each time, for two minutes.
-    if (s_pHavePkt) {
+    if (s_pHavePkt && !s_look) {
         const Lora::Packet& pk = s_ps->pkt;
         const uint32_t ago = now - pk.ms;
         if (ago > 1500 && ago < GHOST_MS) {
@@ -648,7 +684,7 @@ int16_t  s_ringX = 0, s_ringY = 0;
 uint32_t s_ringAt = 0;
 
 const char* compass(float deg) {
-    static const char* N[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+    static const char* const N[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
     int i = (int)((deg + 22.5f) / 45.0f) % 8; if (i < 0) i += 8;
     return N[i];
 }
@@ -708,10 +744,10 @@ void drawDish(TFT_eSPI& t, uint32_t now) {
     }
     t.drawFastHLine(cx - R, cy, 2 * R, 0x0A45);
     t.drawFastVLine(cx, cy - R, 2 * R, 0x0A45);
-    drawPings(t, now, cx, cy, R);
+    if (!s_look) drawPings(t, now, cx, cy, R);
     // The sweep: a line going round every four seconds, with a fading trail.
     const float sweep = ((now % 4000) / 4000.0f) * 6.2831853f - 1.5707963f;
-    for (int k = 3; k >= 0; k--) {
+    for (int k = s_look ? -1 : 3; k >= 0; k--) {
         const float a = sweep - k * 0.12f;
         t.drawLine(cx, cy, cx + (int)lroundf(R * cosf(a)), cy + (int)lroundf(R * sinf(a)), dim(Theme::CYAN, (uint16_t)(k ? 60 - k * 14 : 180)));
     }
@@ -824,6 +860,51 @@ void drawDish(TFT_eSPI& t, uint32_t now) {
     t.drawCircle(279, INFO_Y + 3, 2, Theme::WHITE);  small(t, 284, INFO_Y, "RELAY", dim(Theme::WHITE, 150));
 }
 
+// LAB: PLAIN's left column -- the nodes heard in the last hour as a list,
+// loudest first: name, then DIRECT dBm or RELAY.
+void drawNodeList(TFT_eSPI& t, uint32_t now) {
+    const Lora::Nodes::Node* nodes = s_ps ? s_ps->nodes : nullptr;
+    const uint8_t nn = s_ps ? s_pNodeN : 0;
+    uint8_t idx[SNAP_NODES]; uint8_t m = 0;
+    for (uint8_t i = 0; i < nn; i++) {
+        const Lora::Nodes::Node& n = nodes[i];
+        if (n.proto != Lora::Proto::MESHTASTIC && n.proto != Lora::Proto::MESHCORE) continue;
+        if (now - n.lastMs > 3600000u) continue;
+        idx[m++] = i;
+    }
+    for (uint8_t i = 1; i < m; i++) for (uint8_t j = i; j > 0 && nodes[idx[j]].rssi > nodes[idx[j - 1]].rssi; j--) { uint8_t q = idx[j]; idx[j] = idx[j - 1]; idx[j - 1] = q; }
+    t.drawRect(4, 26, 100, 80, 0x2946);
+    small(t, 8, 29, "NODES HEARD", dim(Theme::WHITE, 150));
+    t.drawFastHLine(5, 38, 98, 0x2946);
+    for (uint8_t r = 0; r < m && r < 5; r++) {
+        const Lora::Nodes::Node& n = nodes[idx[r]];
+        char pv[24];
+        const char* nm = Privacy::name(n.name[0] ? n.name : n.tag, pv, sizeof pv);
+        const int y = 42 + r * 10;
+        smallClip(t, 8, y, nm, netCol(n.proto), 56);
+        char v[12];
+        if (n.directPackets && n.rssi > -200) snprintf(v, sizeof v, "%d", (int)n.rssi); else snprintf(v, sizeof v, "RELAY");
+        t.setTextFont(1); t.setTextSize(1);
+        small(t, 100 - t.textWidth(v), y, v, dim(Theme::WHITE, 150));
+    }
+    if (!m) small(t, 8, 42, "nobody yet", dim(Theme::WHITE, 120));
+    if (m > 5) { char more[16]; snprintf(more, sizeof more, "+%u more", (unsigned)(m - 5)); small(t, 8, 94, more, dim(Theme::WHITE, 110)); }
+    char g[24];
+    const Gnss::Fix& fix = Gnss::fix();
+    if (fix.valid && Gnss::fresh(now)) snprintf(g, sizeof g, "GPS %u SATS", (unsigned)fix.used); else snprintf(g, sizeof g, "GPS --");
+    smallClip(t, 4, INFO_Y, g, dim(Theme::WHITE, 150), 84);
+}
+
+// LAB: CHATS' one-line readout in place of the tiles, strip and dish.
+void drawNumbersLine(TFT_eSPI& t, const Numbers& n) {
+    char line[64];
+    auto f = [](int16_t v, char* o, size_t c) { if (v <= -128) snprintf(o, c, "--"); else snprintf(o, c, "%d", (int)v); };
+    char a[8], b[8], c[8];
+    f(n.now, a, sizeof a); f(n.floor, b, sizeof b); f(n.peak, c, sizeof c);
+    snprintf(line, sizeof line, "NOW %s   FLOOR %s   PEAK %s dBm", a, b, c);
+    small(t, 6, 28, line, dim(Theme::WHITE, 170));
+}
+
 // ---- the chats -------------------------------------------------------------------
 // CHAT RAIN: inside the window, under its lines, in the open tab's colour.
 void drawChatRain(TFT_eSPI& t) {
@@ -840,7 +921,7 @@ void drawChatRain(TFT_eSPI& t) {
 void drawChats(TFT_eSPI& t, uint32_t now) {
     if (!s_ps) return;
     const uint16_t cols[3] = { Theme::CYAN, Theme::PINK, Theme::VAPOR_YELLOW };
-    const char* names[3] = { "MESHTASTIC", "MESHCORE", "DMs" };
+    const char* const names[3] = { "MESHTASTIC", "MESHCORE", "DMs" };
     const uint8_t c = s_dmTab ? 2 : s_net;
     const uint16_t dmUnread = uiLoraChatDmUnread();
     t.drawRect(4, CHAT_Y, 312, CHAT_BOTTOM - CHAT_Y, dim(cols[c], 110));
@@ -878,12 +959,12 @@ void drawChats(TFT_eSPI& t, uint32_t now) {
         if (i == 0) t.fillRect(5, y - 1, 310, CHAT_ROW_H, dim(cols[c], 22));
         char pv[24], ago[8];
         const char* who = Privacy::name(r.sender[0] ? r.sender : "?", pv, sizeof pv);
-        age(now, r.ms, ago, sizeof ago);
+        age(now, r.ms, ago, sizeof ago, r.saved);
         const uint16_t bg = i == 0 ? dim(cols[c], 22) : Theme::BG;
         // In DMs, each name in its own network's colour.
         t.setTextColor(c == 2 ? netCol(r.proto) : cols[c], bg); t.setCursor(8, y + 1); t.print(who);
         // A conversation with something we have not read: NEW after the name.
-        if (c == 2 && !r.mine && r.ms > uiLoraChatDmSeenMs(r.peer)) { t.setTextColor(Theme::WHITE, bg); t.print(" NEW"); }
+        if (c == 2 && !r.mine && !r.saved && r.ms > uiLoraChatDmSeenMs(r.peer)) { t.setTextColor(Theme::WHITE, bg); t.print(" NEW"); }
         const int tx = t.getCursorX() + 6;
         const int agoW = t.textWidth(ago);
         char text[64]; snprintf(text, sizeof text, "%s%s", c == 2 && r.mine ? "you: " : "", r.text);
@@ -928,7 +1009,11 @@ void drawCompose(TFT_eSPI& t, uint32_t now) {
     } else if (!Settings::loraTxDbm() && !s_composeN) {
         smallClipBg(t, 8, COMPOSE_Y + 2, "LORA TX IS OFF: SETTINGS", dim(Theme::WHITE, 120), bg, w - 8);
     } else if (!s_composeN) {
+#if defined(WIO_TRACKER_L2_PRO)
+        smallClipBg(t, 8, COMPOSE_Y + 2, "TAP TO WRITE", dim(accent, 170), bg, w - 8);
+#else
         smallClipBg(t, 8, COMPOSE_Y + 2, "TYPE TO SEND, ENTER SENDS", dim(accent, 170), bg, w - 8);
+#endif
     } else {
         char line[168]; snprintf(line, sizeof line, "%s_", s_compose);
         const char* p = line;
@@ -973,6 +1058,13 @@ void uiLoraHomeInit(TFT_eSPI& t) {
     if (Settings::loraListen() == 1) s_net = 0;
     else if (Settings::loraListen() == 2) s_net = 1;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+#if SQUACH_LORA_FAKE
+    // The emulator's one-shot renders pick a look with LORALOOK=0..3.
+    if (const char* lk = getenv("LORALOOK"))
+        for (uint8_t i = 0; i < 4 && Settings::loraLook() != (uint8_t)atoi(lk); i++) Settings::cycleLoraLook();
+#endif
+    s_look = Settings::loraLook();
+    placeChats();
     s_openedAt = millis();
     s_lastFrame = 0;
     refreshSnapshot(s_openedAt, true);
@@ -1010,17 +1102,28 @@ void uiLoraHomeTick(TFT_eSPI& t, uint32_t now) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
     const uint32_t dt = s_lastFrame ? (now - s_lastFrame > 200 ? 200 : now - s_lastFrame) : 16;
     s_lastFrame = now;
-    // The CHAT RAIN, drawn inside the chat window, clipped.
-    if (!s_chatRain.ready) rainInit(s_chatRain, 7, 313, 6, CHAT_ROWS_Y, CHAT_BOTTOM - CHAT_ROWS_Y, 0.5f, 0xCA75);
-    rainStep(s_chatRain, dt, 0.4f);
+    s_look = Settings::loraLook();
+    placeChats();
+    // The CHAT RAIN, drawn inside the chat window, clipped (FANCY only, so
+    // its window is always the FANCY one).
+    if (!s_look) {
+        const int rainY = 120 + CHAT_TAB_H + 2;
+        if (!s_chatRain.ready) rainInit(s_chatRain, 7, 313, 6, rainY, CHAT_BOTTOM - rainY, 0.5f, 0xCA75);
+        rainStep(s_chatRain, dt, 0.4f);
+    }
     const Numbers n = numbers(now);
     drawHeader(t, now);
-    drawTiles(t, n);
-    drawStrip(t, now, n, dt);
-    drawDish(t, now);
-    scanlines(t, COL_X, STRIP_Y, COL_W, STRIP_H);
-    scanlines(t, DISH_CX - DISH_R, DISH_CY - DISH_R, 2 * DISH_R + 1, 2 * DISH_R + 1);
-    drawChatRain(t);
+    if (s_look == 3) drawNumbersLine(t, n);
+    else {
+        drawTiles(t, n);
+        drawStrip(t, now, n, dt);
+        if (s_look == 2) drawNodeList(t, now); else drawDish(t, now);
+    }
+    if (!s_look) {
+        scanlines(t, COL_X, STRIP_Y, COL_W, STRIP_H);
+        scanlines(t, DISH_CX - DISH_R, DISH_CY - DISH_R, 2 * DISH_R + 1, 2 * DISH_R + 1);
+        drawChatRain(t);
+    }
     drawChats(t, now);
     drawCompose(t, now);
     drawBar(t);
@@ -1034,8 +1137,9 @@ LoraHomeHit uiLoraHomeHit(TFT_eSPI& t, int x, int y) {
     // LORA SETTINGS, the icon top-left: a finger's box over it, clear of the
     // LIVE tag and above the dish.
     if (y < 22 && x < 50) return LoraHomeHit::SETTINGS;
-    // A dot on the dish: the nearest within reach.
-    {
+    // A dot on the dish: the nearest within reach. PLAIN and CHATS have no
+    // dish, and the dots left from FANCY must not catch a tap on the list.
+    if (s_look < 2) {
         const int dx0 = x - DISH_CX, dy0 = y - DISH_CY;
         if (dx0 * dx0 + dy0 * dy0 <= (DISH_R + DOT_REACH) * (DISH_R + DOT_REACH)) {
             int best = -1, bestD = DOT_REACH * DOT_REACH + 1;
@@ -1069,6 +1173,9 @@ LoraHomeHit uiLoraHomeHit(TFT_eSPI& t, int x, int y) {
     // the switch's slack begins.
     if (y >= COMPOSE_Y - 3 && y < COMPOSE_Y + COMPOSE_H + 2 && x >= s_chipX - 3) return LoraHomeHit::CHANNEL;
     if (y >= BAR_Y - 4) return x < 80 ? LoraHomeHit::CHATS : LoraHomeHit::NONE;
+#if defined(WIO_TRACKER_L2_PRO)
+    if (y >= COMPOSE_Y - 2 && !s_dmTab) return LoraHomeHit::COMPOSE;
+#endif
     if (y >= COMPOSE_Y - 2) return LoraHomeHit::NONE;
     if (y >= CHAT_Y - 2 && y < CHAT_Y + CHAT_TAB_H + 2)
         return x < 4 + TAB_W ? LoraHomeHit::TAB_MESHTASTIC : x < 4 + 2 * TAB_W ? LoraHomeHit::TAB_MESHCORE : LoraHomeHit::TAB_DMS;
@@ -1096,5 +1203,17 @@ void uiLoraHomeKey(char c, uint32_t now) {
     const uint8_t cap = s_net ? 120 : 160;
     if (s_composeN < cap) { s_compose[s_composeN++] = c; s_compose[s_composeN] = '\0'; }
 }
+
+#if defined(WIO_TRACKER_L2_PRO)
+void uiLoraHomeEditText(TFT_eSPI& t) {
+    uiWifiPassInitText(t, "SEND", s_net ? "MESHCORE" : "MESHTASTIC", s_compose, s_net ? 120 : 160, false);
+}
+void uiLoraHomeFinishText(bool save, uint32_t now) {
+    if (!save) return;
+    snprintf(s_compose, sizeof s_compose, "%s", uiWifiPassText());
+    s_composeN = strlen(s_compose);
+    uiLoraHomeKey('\n', now);
+}
+#endif
 
 #endif  // (SQUACH_LORA && TDECK_PLUS) || SQUACH_LORA_FAKE

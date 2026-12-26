@@ -164,11 +164,19 @@ void begin() {
     s_waitStart = 0;   // set on the next real millis() in lockoutRemainingMs()
 }
 
-bool    enabled()   { return s_enabled; }
 uint8_t pinLength() { return s_len; }
 PinLen  pinLen()    { return (PinLen)s_len; }
+#if defined(STICKS3)
+// The StickS3 cannot type a PIN, so it never locks. A PIN saved by an
+// older build stays stored, untouched: no padlock, never asked for.
+bool    enabled()   { return false; }
+bool    locked()    { return false; }
+void    lock()      {}
+#else
+bool    enabled()   { return s_enabled; }
 bool    locked()    { return s_enabled && s_locked; }
 void    lock()      { if (s_enabled) s_locked = true; }
+#endif
 
 void setPinLength(PinLen n) {
     if (s_enabled) return;                 // length is fixed once a PIN exists
@@ -178,11 +186,24 @@ void setPinLength(PinLen n) {
 
 bool setPin(const char* digits) {
     if (!digits || strlen(digits) != s_len) return false;
-    freshSalt(s_salt);
-    hashPin(s_salt, digits, s_hash);
-    s_prefs.putBytes("salt", s_salt, 8);
-    s_prefs.putBytes("hash", s_hash, 32);
-    s_prefs.putBool("on", true);
+    // Kept only if flash took all of it. A store too full for the hash used to
+    // answer "saved", and the next power-up came back without a PIN -- or, on
+    // a changed one, with the new salt beside the old hash: no PIN fits that.
+    uint8_t salt[8], hash[32], back[32];
+    freshSalt(salt);
+    hashPin(salt, digits, hash);
+    const bool kept = s_prefs.putBytes("salt", salt, 8) == 8 && s_prefs.putBytes("hash", hash, 32) == 32 &&
+                      s_prefs.putBool("on", true) && s_prefs.getBytes("hash", back, 32) == 32 && !memcmp(back, hash, 32);
+    if (!kept) {
+        if (s_enabled) { s_prefs.putBytes("salt", s_salt, 8); s_prefs.putBytes("hash", s_hash, 32); }
+        else           { s_prefs.remove("on"); s_prefs.remove("salt"); s_prefs.remove("hash"); }
+        return false;
+    }
+    memcpy(s_salt, salt, 8); memcpy(s_hash, hash, 32);
+    // A first PIN locks at boot too: otherwise RST, or pulling the cable,
+    // brings the board back unlocked, which is the snoop at the table the
+    // lock is for. Changing an existing PIN leaves the choice as it was.
+    if (!s_enabled) setLockAtBoot(true);
     s_enabled = true;
     s_fails = 0; s_prefs.putUChar("fails", 0);
     return true;
@@ -205,9 +226,8 @@ bool setDuress(const char* digits) {
     if (memcmp(h, s_hash, 32) == 0) return false;
     freshSalt(s_dsalt);
     hashPin(s_dsalt, digits, s_dhash);
-    s_prefs.putBytes("dsalt", s_dsalt, 8);
-    s_prefs.putBytes("dhash", s_dhash, 32);
-    s_prefs.putBool("don", true);
+    if (s_prefs.putBytes("dsalt", s_dsalt, 8) != 8 || s_prefs.putBytes("dhash", s_dhash, 32) != 32 ||
+        !s_prefs.putBool("don", true)) { clearDuress(); return false; }
     s_hasDuress = true;
     return true;
 }
@@ -267,6 +287,7 @@ const char* lockAlertsLabel() {
 void wipeSecrets() {
     clearNamespace("meshtalk");
     clearNamespace("otawifi");       // the saved WiFi password for updates
+    clearNamespace("sqwupd");        // an update handed to the updater carries one too
     IgnoreList::clear();            // empties RAM and its NVS blob
 }
 

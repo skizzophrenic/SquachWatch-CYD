@@ -27,6 +27,7 @@
 #include <cstdint>
 #include "state.h"
 #include "signatures.h"
+#include "my_alerts.h"
 
 struct SimDetectionProfile {
     DetectionType type;
@@ -64,12 +65,18 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::AXON,        {0x00, 0x09, 0xBC}, "BodyWorn",    "BodyWorn Remote",-71, false, "BodyWorn remote" },
     { DetectionType::AXON,        {0x00, 0x1D, 0x96}, "WatchGuard",  "",               -73, true,  "WatchGuard Video" },
     { DetectionType::AXON,        {0x00, 0x23, 0xBD}, "DigitalAlly", "",               -74, true,  "Digital Ally" },
+    { DetectionType::AXON,        {0x00, 0x16, 0xED}, "BodyWorn",    "",               -72, true,  "BodyWorn camera" },
+    { DetectionType::AXON,        {0xFC, 0x01, 0x9E}, "VIEVU",       "",               -73, true,  "VIEVU body cam" },
+    { DetectionType::AXON,        {0x9C, 0x83, 0xBF}, "PRO-VISION",  "",               -72, true,  "PRO-VISION body cam" },
+    { DetectionType::AXON,        {0x48, 0x46, 0x8D}, "Zepcam",      "",               -71, true,  "Zepcam body cam" },
+    { DetectionType::AXON,        {0x00, 0x24, 0x39}, "DigitalBarr", "",               -74, true,  "Digital Barriers" },
     // META
     { DetectionType::META,        {0x02, 0xFD, 0x5F}, "RayBanMeta",  "",               -66, false, "Ray-Ban Meta glasses" },
     { DetectionType::META,        {0x02, 0x01, 0xAB}, "Meta",        "",               -64, false, "Meta radio (glasses or Quest)" },
     { DetectionType::META,        {0x02, 0x0D, 0x53}, "Luxottica",   "",               -67, false, "Luxottica frames" },
     { DetectionType::META,        {0x02, 0x03, 0xC2}, "Snap",        "",               -65, false, "Snap Spectacles" },
     { DetectionType::META,        {0x02, 0x06, 0x0C}, "Vuzix",       "",               -66, false, "Vuzix glasses" },
+    { DetectionType::META,        {0x28, 0xE8, 0x88}, "Rokid",       "",               -66, true,  "Rokid glasses" },
     // SKIMMER -- over Bluetooth a name match is labelled just "BLE"
     { DetectionType::SKIMMER,     {0x98, 0xD3, 0x31}, "BLE",         "HC-05",          -49, false, "HC-05 module" },
     { DetectionType::SKIMMER,     {0x02, 0x42, 0x04}, "BLE",         "RN42",           -52, false, "RN42 module" },
@@ -80,12 +87,16 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::RAVEN,       {0x02, 0x31, 0x00}, "Raven",       "Gunshot Sensor", -79, false, "Raven gunshot sensor" },
     { DetectionType::AIRTAG,      {0x02, 0x00, 0x4C}, "Apple",       "AirTag",         -42, false, "Apple AirTag" },
     { DetectionType::DRONE,       {0x02, 0xFF, 0xFA}, "DroneID",     "OpenDroneID",    -71, false, "Drone Remote ID" },
+    { DetectionType::DRONE,       {0xB0, 0x30, 0xC8}, "Teal",        "",               -70, true,  "Teal police drone" },
     // ALPR -- Motorola Solutions, which absorbed Vigilant, and Genetec AutoVu
     { DetectionType::ALPR,        {0x00, 0x04, 0x7D}, "ALPR-Mtrla",  "",               -76, true,  "Motorola plate reader" },
     { DetectionType::ALPR,        {0x00, 0xBF, 0x15}, "ALPR-Gentec", "",               -75, true,  "Genetec AutoVu" },
+    { DetectionType::ALPR,        {0x00, 0x1D, 0x4D}, "ALPR-Carmen", "",               -74, true,  "Carmen ANPR" },
+    { DetectionType::ALPR,        {0x00, 0x30, 0x7E}, "Redflex",     "",               -76, true,  "Redflex traffic camera" },
     // CAMERA -- each maker's own prefix from the OUI table
     { DetectionType::CAMERA,      {0x2C, 0xAA, 0x8E}, "Wyze",        "",               -63, true,  "Wyze camera" },
     { DetectionType::CAMERA,      {0xB8, 0xD7, 0xAF}, "Wyze-Mod",    "",               -66, true,  "Wyze module" },
+    { DetectionType::CAMERA,      {0xF8, 0x51, 0x28}, "SimpliSafe",  "",               -64, true,  "SimpliSafe" },
     { DetectionType::CAMERA,      {0xF0, 0x27, 0x2D}, "Amazon",      "",               -62, true,  "Amazon device" },
     { DetectionType::CAMERA,      {0xC0, 0x56, 0xE3}, "Hikvision",   "",               -64, true,  "Hikvision camera" },
     { DetectionType::CAMERA,      {0x00, 0xE0, 0x4C}, "Realtek",     "",               -67, true,  "Realtek chip" },
@@ -95,7 +106,33 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::CAMERA,      {0xE0, 0xA7, 0x00}, "Verkada",     "",               -70, true,  "Verkada camera" },
     { DetectionType::CAMERA,      {0x70, 0x1A, 0xD5}, "Avigilon",    "",               -71, true,  "Avigilon camera" },
     { DetectionType::CAMERA,      {0x00, 0x40, 0x8C}, "Axis",        "",               -69, true,  "Axis camera" },
+    // MaxIntel Scout's camera makers (2026-11-29).
+    { DetectionType::CAMERA,      {0x08, 0xED, 0xED}, "Dahua",       "",               -60, true,  "Dahua camera" },
+    { DetectionType::CAMERA,      {0x14, 0xBA, 0x88}, "Uniview",     "",               -61, true,  "Uniview camera" },
+    { DetectionType::CAMERA,      {0x3C, 0xDA, 0x6D}, "Tiandy",      "",               -62, true,  "Tiandy camera" },
+    { DetectionType::CAMERA,      {0x00, 0x09, 0x18}, "Hanwha",      "",               -63, true,  "Hanwha camera" },
+    { DetectionType::CAMERA,      {0x00, 0x01, 0x31}, "Bosch",       "",               -64, true,  "Bosch camera" },
+    { DetectionType::CAMERA,      {0x00, 0x02, 0xD1}, "Vivotek",     "",               -65, true,  "Vivotek camera" },
+    { DetectionType::CAMERA,      {0x00, 0x03, 0xC5}, "Mobotix",     "",               -66, true,  "Mobotix camera" },
+    { DetectionType::CAMERA,      {0x00, 0x13, 0xE2}, "GeoVision",   "",               -67, true,  "GeoVision camera" },
+    { DetectionType::CAMERA,      {0x70, 0xB9, 0xBB}, "Hankvision",  "",               -68, true,  "Hankvision camera" },
+    { DetectionType::CAMERA,      {0x00, 0x65, 0x1E}, "Amcrest",     "",               -69, true,  "Amcrest camera" },
+    { DetectionType::CAMERA,      {0x00, 0x1F, 0x54}, "Lorex",       "",               -70, true,  "Lorex camera" },
+    { DetectionType::CAMERA,      {0xBC, 0x51, 0xFE}, "Swann",       "",               -71, true,  "Swann camera" },
+    { DetectionType::CAMERA,      {0xEC, 0x71, 0xDB}, "Reolink",     "",               -72, true,  "Reolink camera" },
+    { DetectionType::CAMERA,      {0x0C, 0xA6, 0x4C}, "EZVIZ",       "",               -73, true,  "EZVIZ camera" },
+    { DetectionType::CAMERA,      {0x02, 0x10, 0xD7}, "Insta360",    "",               -66, false, "Insta360 camera" },
+    { DetectionType::CAMERA,      {0x58, 0x70, 0xC6}, "Yi",          "",               -74, true,  "Yi camera" },
+    { DetectionType::CAMERA,      {0x60, 0x7E, 0xA4}, "Imilab",      "",               -75, true,  "Imilab device" },
+    { DetectionType::CAMERA,      {0x18, 0xB4, 0x30}, "Nest",        "",               -76, true,  "Nest device" },
+    { DetectionType::CAMERA,      {0x04, 0x41, 0x69}, "GoPro",       "",               -60, true,  "GoPro action cam" },
+    { DetectionType::CAMERA,      {0x00, 0x1B, 0xD8}, "FLIR",        "",               -61, true,  "FLIR camera" },
     { DetectionType::CAMERA,      {0xD4, 0x2D, 0xC5}, "i-PRO",       "",               -70, true,  "i-PRO camera" },
+    // The dashcam and hidden-camera hotspots: the name is the SSID, as the
+    // WiFi path writes it, and the hidden camera's is its UID.
+    { DetectionType::CAMERA,      {0x00, 0x25, 0x42}, "BlackVue",    "BlackVue770X-A1B2C3", -63, true, "Dashcam" },
+    { DetectionType::CAMERA,      {0x2C, 0x42, 0x05}, "Lytx",        "",               -72, true,  "Fleet camera" },
+    { DetectionType::CAMERA,      {0x06, 0xCA, 0x3E}, "LookCam",     "ACCQ-046396-NNMPZ", -51, true, "Hidden camera" },
     // The tag networks, Ring, and the rogue-radio behaviours
     { DetectionType::SAMSUNG_TAG, {0x02, 0xFD, 0x5A}, "Samsung",     "Galaxy SmartTag",-58, false, "Samsung SmartTag" },
     { DetectionType::GOOGLE_TAG,  {0x02, 0xFE, 0xAA}, "Google",      "Find My Device", -61, false, "Google Find My tracker" },
@@ -112,6 +149,18 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::HACKER,      {0x06, 0x50, 0x49}, "Pineapple",   "",               -60, true,  "WiFi Pineapple" },
     { DetectionType::HACKER,      {0x06, 0xDE, 0xA7}, "Deauther",    "",               -57, true,  "ESP deauther" },
     { DetectionType::HACKER,      {0x02, 0xC0, 0xCA}, "Hak5-LA",     "",               -63, true,  "Hak5 address" },
+    { DetectionType::HACKER,      {0x06, 0x47, 0x68}, "WardriveESP", "WardriveESP-3F2A", -58, false, "WardriveESP board" },
+    { DetectionType::HACKER,      {0x06, 0xB1, 0x5C}, "Biscuit",     "Biscuit",        -61, false, "Biscuit wardriver" },
+    // LORAWAN -- the made-up address Lora::OpAlert::macFor gives an operator,
+    // and the operator's name where a device's would be.
+    { DetectionType::LORAWAN,     {0x02, 0x4C, 0x57}, "LoRaWAN",     "Oresundskraft",  -97, false, "LoRaWAN operator" },
+    // MY ALERTS -- an in-car router of the kind it was asked for. The label
+    // is the first pattern on the list when there is one (see below).
+    { DetectionType::MINE,        {0x02, 0x76, 0x45}, "CITY PD",     "veh912",         -64, true,  "My alert (car WiFi)" },
+    // LISTENER -- a Sonos on the room's WiFi, and a HomePod that heard "Hey Siri".
+    { DetectionType::LISTENER,    {0x34, 0x7E, 0x5C}, "Sonos",       "",               -58, true,  "Sonos speaker" },
+    { DetectionType::LISTENER,    {0x02, 0x00, 0x4C}, "HomePod",     "",               -63, false, "HomePod" },
+    { DetectionType::LISTENER,    {0x02, 0x0F, 0xB2}, "PLAUD",       "",               -64, false, "PLAUD recorder" },
 };
 inline const size_t kSimProfileCount = sizeof(kSimProfiles) / sizeof(kSimProfiles[0]);
 
@@ -147,6 +196,12 @@ inline void simMakeDetection(Detection& d, const SimDetectionProfile& p, uint32_
     d.conf      = confidenceFor(p.type);
     d.vendor = p.vendor;   // a pointer into the seed table, as on the board
     snprintf(d.name,   sizeof(d.name),   "%s", p.name);
+    // MY ALERTS reads as the owner's own list when they have one: their first
+    // entry's label on the plate, as the board would write it.
+    if (p.type == DetectionType::MINE) {
+        const int8_t slot = MyAlerts::nth(0);
+        if (slot >= 0) d.vendor = MyAlerts::tag((uint8_t)slot);
+    }
     d.firstSeen = now;
     d.lastSeen  = now;
     d.hits      = 1;

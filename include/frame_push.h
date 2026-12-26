@@ -43,16 +43,19 @@ class TFT_eSPI;
 // Cardputer stay on pushSprite() until each has been measured on that
 // route. And not the CrowPanel 7, which has no SPI display at all: CrowBlit
 // writes rows into its RGB framebuffer (crowpanel7_blit.h).
-#if defined(ARDUINO_ARCH_ESP32) && defined(FREENOVE_S3_35)
+#if defined(ARDUINO_ARCH_ESP32) && (defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO))
   // The Freenove 3.5": no SPI panel at all. The same hashing, spans and
   // push task, but every span goes to the ST77922 over its four-lane QSPI
   // bus, with the rotation done as each chunk converts (st77922_qspi.h).
   #define SQW_FRAME_PUSH    1
   #define SQW_PUSH_DMA_ONLY 1
   #define SQW_PUSH_QSPI     1
-#elif defined(ARDUINO_ARCH_ESP32) && (defined(FREENOVE_S3) || defined(TDECK_PLUS))
+#elif defined(ARDUINO_ARCH_ESP32) && (defined(FREENOVE_S3) || defined(TDECK_PLUS) || defined(MEOWKIT))
   // The T-Deck Plus takes the Freenove S3's route: the same chip, an SPI
   // panel, and pushSprite() cost it 40 of every 48 ms (measured 2026-10-12).
+  // The MeowKit too (2026-11-29: push 24 ms -> 2 ms, 30 -> 40 fps). Its
+  // first tries here went black because on SPI2 the library's initDMA()
+  // rewired the panel's MOSI pin; it is on SPI3 now (meowkit_user_setup.h).
   #define SQW_FRAME_PUSH    1
   #define SQW_PUSH_DMA_ONLY 1
   #define SQW_PUSH_QSPI     0
@@ -67,6 +70,18 @@ class TFT_eSPI;
 #endif
 // The push in a task of its own, reading one frame while the loop draws
 // into another: main.cpp's second buffer and asyncSubmit() below.
+// SquachWatch Theater HD in full colour, on the S3 boards whose push this
+// file does: the theater fills the film's place in the 8-bit frame with
+// FILM_KEY and hands its 16-bit picture over (setFilm, every frame it shows
+// one), and the push sends the picture's pixel wherever the frame still holds
+// the key. Anything drawn over the film afterwards -- the heads, a riff, the
+// remote, breaking news -- is not the key, so it shows as drawn. 0xE3 is full
+// magenta, which nothing in the show draws over the film.
+#if (SQW_PUSH_DMA_ONLY && defined(SQW_S3)) || (defined(TAB5) && !defined(CROWPANEL_P4))   // the Tab5: Tab5Blit puts the picture on the glass
+  #define SQW_FILM16 1
+#else
+  #define SQW_FILM16 0
+#endif
 #if defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
   #define SQW_PUSH_ASYNC 1
 #else
@@ -103,7 +118,7 @@ inline uint16_t rgb332Wire(uint8_t c) {
 // misses a row by one is a stale line on the panel that nothing else would
 // ever catch. Returns the span count; past `maxOut` the last span simply
 // runs to the end, which sends more than needed rather than less.
-struct RowSpan { int32_t r0, r1; };
+struct RowSpan { int16_t r0, r1; };   // 16 bits: no panel here has more than 480 rows (halves the span table)
 inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* out, int maxOut) {
     int n = 0;
     for (int32_t r = 0; r < h;) {
@@ -115,12 +130,12 @@ inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* ou
         if (r1 % align) r1 += align - (r1 % align);
         if (r1 > h) r1 = h;
         if (n > 0 && out[n - 1].r1 >= r0) {
-            if (r1 > out[n - 1].r1) out[n - 1].r1 = r1;
+            if (r1 > out[n - 1].r1) out[n - 1].r1 = (int16_t)r1;
         } else if (n >= maxOut) {
-            out[n - 1].r1 = h;
+            out[n - 1].r1 = (int16_t)h;
             return n;
         } else {
-            out[n].r0 = r0; out[n].r1 = r1; n++;
+            out[n].r0 = (int16_t)r0; out[n].r1 = (int16_t)r1; n++;
         }
         r = r1;
     }
@@ -131,6 +146,15 @@ inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* ou
 // up. Returns false on a board this is not built for, and push() then
 // declines every frame and the ordinary push carries on.
 bool begin();
+// The boards with a framebuffer of their own (CrowPanel 7, CrowPanel P4, Tab5)
+// have the same table in their blit, and rebuild it there.
+#if SQW_FRAME_PUSH || (defined(ARDUINO_ARCH_ESP32) && (defined(CROWPANEL7) || defined(TAB5)))
+#define SQW_LOOK_TABLE 1
+void relook();      // the colour table again, after SERIOUS MODE or its look changed
+#else
+#define SQW_LOOK_TABLE 0
+inline void relook() {}    // no table here: these boards push the frame as it is
+#endif
 
 // True once begin() has succeeded: this build can do it at all.
 bool available();
@@ -168,6 +192,11 @@ uint32_t wireUs();
 // 64-byte bursts -- and the caller must then push it the ordinary way. Never
 // partially draws: it either does the whole thing or touches nothing.
 bool push(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y);
+// The film for the NEXT push only (see SQW_FILM16): pix is sw x sh pixels in
+// wire order, shown blown up to dw x dh at (x0, y0) of the frame.
+struct Film16 { const uint16_t* pix; int16_t x0, y0, dw, dh, sw, sh; };
+constexpr uint8_t FILM_KEY = 0xE3;
+void setFilm(const Film16& f);
 
 // ---- the push in a task of its own (the ESP32-C5) --------------------------
 // On the C5 the wire is 20 ms of every frame and the one core spent it

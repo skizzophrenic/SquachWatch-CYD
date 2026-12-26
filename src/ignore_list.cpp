@@ -23,6 +23,7 @@ struct SnoozeRec {
     uint8_t mac[6];
     uint32_t deadline;
     bool always;
+    uint8_t type;
 };
 static SnoozeRec s_snz[SNOOZE_MAX];
 static uint8_t s_snzN = 0;
@@ -66,6 +67,7 @@ static void loadSnoozes() {
         memcpy(s_snz[s_snzN].mac, blob + i, 6);
         s_snz[s_snzN].deadline = 0;
         s_snz[s_snzN].always = true;
+        s_snz[s_snzN].type = (uint8_t)DetectionType::UNKNOWN;
         ++s_snzN;
     }
 }
@@ -213,7 +215,10 @@ bool snoozeInfo(uint8_t idx, uint8_t mac[6], uint32_t& remainingMs, bool& always
     remainingMs = always ? 0 : (uint32_t)(r.deadline - millis());
     return true;
 }
-bool snooze(const uint8_t* mac, SnoozeDuration duration) {
+DetectionType snoozeType(uint8_t idx) {
+    return idx < s_snzN ? (DetectionType)s_snz[idx].type : DetectionType::UNKNOWN;
+}
+bool snooze(const uint8_t* mac, SnoozeDuration duration, DetectionType type) {
     begin();
     if (!mac) return false;
     pruneSnoozes();
@@ -229,6 +234,7 @@ bool snooze(const uint8_t* mac, SnoozeDuration duration) {
     SnoozeRec& entry = old >= 0 ? s_snz[old] : s_snz[s_snzN++];
     memcpy(entry.mac, mac, 6);
     entry.always = permanent;
+    if (old < 0 || type != DetectionType::UNKNOWN) entry.type = (uint8_t)type;
     entry.deadline = permanent ? 0 : millis() + durationMs;
     if ((permanent || (old >= 0 && previous.always)) && !saveSnoozes()) {
         if (old >= 0) s_snz[old] = previous;
@@ -255,6 +261,15 @@ bool unsnooze(const uint8_t* mac) {
         return false;
     }
     return true;
+}
+
+bool follow(const uint8_t* from, const uint8_t* to) {
+    begin();
+    const int i = indexOf(from);
+    if (i >= 0 && indexOf(to) < 0) { memcpy(&s_rec[(size_t)i * REC], to, 6); save(); }
+    const int k = snoozeIndex(from);
+    if (k >= 0 && snoozeIndex(to) < 0) { memcpy(s_snz[k].mac, to, 6); if (s_snz[k].always) saveSnoozes(); }
+    return i >= 0 || k >= 0;
 }
 
 bool silenced(const uint8_t* mac) { return contains(mac) || snoozed(mac); }

@@ -1,0 +1,1227 @@
+# DO NOT DISTURB. The whole game, one file. make_adventure.py turns it into what the web page and the boards play.
+# A room has spots; a spot has rules ("| item if flags"); the first rule that fits runs. "-" no item, "*" anything, a/b either item.
+# Lines in quotes are Squachy's. NAME: is somebody else. +x sets a flag, -x clears it. %c is how many came, %h hints used.
+title DO NOT DISTURB
+who SQUACHY #FFB02E
+who DOUG #5AF0FF
+who KITTENS #FF5AB4
+who MEATY #FF7A3A
+who T0@$TY #C8D6E8
+who HOTEL TV #8AD0FF
+who ROBOT #FFE24A
+who VOID #B08AFF
+who AGENT TINFOIL #DCE8F4
+
+item badge 0 "dead badge" "DEAD. HANDSOME, BUT DEAD. IT WANTS A CABLE WITH DATA IN IT."
+item cable 1 "the good cable" "THE ONE CABLE. IT DOES POWER AND DATA. I SHOULD FRAME IT."
+item wired 2 "badge on a cable" "BADGE, MEET CABLE. NOW IT NEEDS SOMEWHERE TO PLUG IN."
+item live 3 "working badge" "IT'S SMILING. I DIDN'T PROGRAM IT TO DO THAT."
+item chip 4 "$1 chip" "ONE DOLLAR. IN A MACHINE THAT TAKES CHIPS, THAT'S A FORTUNE."
+item coffee 5 "hotel coffee" "THE BAG SAYS 'COFFEE.' THE SMELL SAYS 'ALLEGEDLY.'"
+item mug 6 "cup" "A CUP. IT'S GOT ROOM FOR MORE."
+item ice 7 "cup of ice" "ICE. IN A WHILE, WATER. IT JUST NEEDS SOME ENCOURAGEMENT."
+item hot 8 "hot coffee" "HOT COFFEE. I KNOW SOMEBODY WHO'D COMMIT A CRIME FOR THIS."
+item straw 9 "crazy straw" "IT HAS FOUR LOOPS. NOBODY NEEDS FOUR LOOPS."
+item sip 10 "coffee with a straw" "COFFEE, WITH AN EXTENSION."
+item driver 11 "screwdriver" "KITTENS' SCREWDRIVER. IT SAYS 'PUT IT BACK.'"
+item cutout 13 "cardboard me" "ME, BUT FLAT. BETTER POSTURE. FEWER OPINIONS."
+item hanger 14 "door hanger" "DO NOT DISTURB. IT'S AN INVITATION, IF YOU'RE THE WRONG PERSON."
+item foil 15 "roll of foil" "TWO HUNDRED FEET OF FOIL. THAT'S FORTY HATS, OR ONE POTATO."
+item beans 16 "real beans" "REAL COFFEE BEANS. THEY'RE STILL WARM. I'M NOT ASKING."
+item cup 17 "clean cup" "A CLEAN CUP. I DIDN'T KNOW THEY CAME LIKE THIS."
+item good 18 "good coffee" "GOOD COFFEE. IT'S LOOKING AT ME LIKE I'M NOT READY."
+item pick 19 "lockpick" "A LOCKPICK. IT'S FINE. THERE WAS A TABLE."
+item spk 20 "speaker badge" "MY BADGE, WITH A RIBBON THAT SAYS SPEAKER. IT ISN'T MINE ANYMORE. I CAN TELL."
+mix badge+cable wired "A BADGE ON A CABLE. NOW IT NEEDS A USB PORT."
+mix hot+straw sip "IT'S A COFFEE THAT CAN REACH THINGS."
+no "THAT'S NOT WHAT THAT'S FOR. I THINK."
+no "I TRIED IT IN MY HEAD. IT DIDN'T GO WELL."
+no "THOSE TWO HAVE NOTHING TO SAY TO EACH OTHER."
+no "NO. BUT I LIKE HOW YOU'RE THINKING."
+crew mt kt rb tf vd
+
+ending STANDING OVATION : ovation : THE DOORS OPENED. NOBODY LEFT.
+ending A SMALL CROWD : close : %c PEOPLE CAME. HE LEARNED ALL THEIR NAMES.
+ending QUESTIONS? : questions : IT RAN UNTIL SUNRISE. EVERY QUESTION WAS ABOUT ICE.
+ending ACCEPTED : badge : NEXT YEAR: 'COLD STORAGE 2: THAWED.' TRACK ONE.
+ending ONE PERSON : one : HE DID ALL 97 SLIDES. YOU STAYED FOR ALL 97.
+ending EVERYBODY WALKED OUT : walked : YOU GOT YOUR SNACK. IT DIDN'T TASTE LIKE ANYTHING.
+ending UNPLUGGED : off : THE QUIETEST CHECKOUT IN HOTEL HISTORY.
+
+# ================================================================= ROOM 1313
+room room "Room 1313" pic room_10
+ patch if open room_10_open+green
+ patch if badge room_10_nocable+nobadge 238 82 44 16
+ patch if cable room_10_nocable+nobadge 290 62 30 32
+ spot door "the door" 4 42 48 76 44
+  | * if open
+   go hall 40
+  | live
+   reach
+   "THIS BADGE HAS NO WIFI. I NEVER GOT THE WIFI WORKING."
+   "SO THE HOTEL CAN'T SEE IT. BEST BUG I EVER SHIPPED."
+   +open
+  | badge/wired
+   "IT'S DEAD. RIGHT NOW IT'S A VERY EXPENSIVE COASTER."
+  | -
+   reach
+   "LOCKED. THE LITTLE LIGHT IS RED. I RESPECT THE LITTLE LIGHT."
+ spot tv "the TV" 60 33 54 36 88
+  | - if act2
+   HOTEL TV: TONIGHT AT THREE: MY TALK. BRING A FRIEND. BRING FIVE. DOUG.
+  | -
+   HOTEL TV: ALL DOORS WILL OPEN AFTER MY TALK. THANK YOU. DOUG.
+   "WHO'S DOUG?"
+ spot maker "the coffee maker" 56 68 19 24 72
+  | coffee
+   drop coffee
+   +pod
+   if has:ice -> wet
+   "COFFEE'S IN. NOW IT NEEDS WATER THAT ISN'T FOURTEEN DOLLARS."
+   ret
+   @wet
+   "COFFEE'S IN. NOW THE WATER."
+  | ice if !pod
+   "IT NEEDS COFFEE FIRST. OTHERWISE THIS IS JUST WARM WATER WITH A STORY."
+  | ice
+   drop ice
+   give hot
+   "ICE IS JUST WATER THAT GAVE UP. IN YOU GO."
+   "HOT COFFEE. IT SMELLS LIKE A PHOTOCOPIER."
+  | mug/cup
+   "AN EMPTY CUP MAKES AN EMPTY COFFEE."
+  | beans
+   "NOT IN THIS. THESE BEANS HAVE DONE NOTHING WRONG."
+  | - if fed
+   "IT DID ITS BEST. LET'S NEVER SPEAK OF IT."
+  | - if pod
+   "COFFEE'S IN. IT STILL NEEDS WATER, AND A CUP TO LAND IN."
+  | -
+   "IT WANTS COFFEE, WATER AND A CUP. I HAVE A GOOD ATTITUDE."
+ spot toaster "T0@$TY" 95 72 24 20 108
+  | -
+   hint
+ spot drawer "the dresser" 52 92 44 27 76
+  | - if coffee
+   "EMPTY. SOMEONE SCRATCHED 'HELP' IN IT. AND UNDER THAT, 'NICE POOL.'"
+  | -
+   reach
+   +coffee
+   give coffee
+   "HOTEL COFFEE. IT'S FREE. YOU'LL SEE WHY."
+ spot fridge "the minibar" 97 92 20 27 108
+  | -
+   reach
+   "WATER. FOURTEEN DOLLARS. IT JUST CHARGED ME TWO FOR OPENING THE DOOR."
+ spot con "a poster" 139 27 26 36 152
+  | -
+   "CON CARNE. THREE DAYS, FOUR TRACKS, ONE OUTLET."
+ spot wifi "a poster" 172 32 22 30 184
+  | -
+   "THE WIFI IS A TRAP. I KNOW. I BROUGHT HALF OF IT."
+ spot bed "the bed" 129 70 80 58 170
+  | - if chip
+   "IF I LIE DOWN, THAT'S IT. SEE YOU TUESDAY."
+  | -
+   reach
+   +chip
+   give chip
+   "UNDER THE PILLOW: A ONE DOLLAR CHIP FROM A CASINO ACROSS TOWN."
+   "THE TOOTH FAIRY HAS A PROBLEM."
+ spot stand "the lamp with a USB port" 206 69 22 46 214
+  | wired
+   "PLUGGED IN. NOTHING. OH, RIGHT."
+   boot 2 3
+   drop wired
+   give live
+   cheer
+   "IT'S ALIVE! IT DOES NONE OF THE THINGS I DESIGNED. BUT IT'S ALIVE!"
+  | badge
+   "THE PORT'S RIGHT THERE. THE BADGE IS RIGHT HERE. WE'RE ONE CABLE SHORT."
+  | cable
+   "CABLE'S IN. NOW FOR THE OTHER END. THAT'S THE WHOLE THING WITH CABLES."
+  | -
+   "A LAMP WITH A USB PORT. THE FUTURE'S HERE, AND IT'S BOLTED DOWN."
+ spot curtain "the curtain" 296 68 20 26 294
+  | - if cable
+   "IT'S A CURTAIN AGAIN. GOOD FOR IT."
+  | -
+   reach
+   +cable
+   give cable
+   "I TIED THE CURTAIN BACK WITH A CABLE. THE TAG SAYS 'DATA. DO NOT LOSE.'"
+   "SO THAT'S WHERE SOMEWHERE SAFE IS."
+ spot window "the window" 246 30 44 50 262
+  | -
+   "THE SIGN USED TO SAY HOTEL. NOW IT JUST SAYS HOT. IT ISN'T EVEN THAT."
+ spot desk "the desk" 236 82 60 16 250
+  | - if badge
+   "MY SOLDERING IRON. STILL ON. STILL HOT. STILL FINE."
+  | -
+   reach
+   +badge
+   give badge
+   "MY CON BADGE. I SOLDERED IT MYSELF. IT WORKED ONCE. NO WITNESSES."
+   "IT NEEDS POWER, AND A CABLE THAT CARRIES DATA. A REAL ONE."
+ spot box "a box of cables" 231 100 56 42 232
+  | - if box5
+   "FORTY CABLES. ONLY ONE EVER WORKED. I PUT IT SOMEWHERE SAFE."
+  | - if box4
+   +box5
+   "MICRO USB. MY GRANDFATHER FOUGHT WITH ONE OF THESE."
+  | - if box3
+   +box4
+   "CHARGE ONLY. BUT IT LOOKED ME IN THE EYE FIRST."
+  | - if box2
+   +box3
+   "THIS ONE'S FOR A PRINTER. WHO BRINGS A PRINTER?"
+  | - if box1
+   +box2
+   "CHARGE ONLY."
+  | -
+   reach
+   +box1
+   "CHARGE ONLY."
+
+# ================================================================= THE HALL
+room hall "The 13th floor" pic hall_10
+ patch if lift hall_10_lift 232 28 88 128
+ patch if mug hall_10_nomug 88 104 24 24
+ patch if kt hall_10_opn 30 42 112 100
+ patch if hang !kt hall_10_nohang 80 76 32 32
+ show ktc hall_10_kt11 36 40 72 92
+ show kts hall_10_kt9 36 40 72 92
+ show ktt hall_10_kt5 36 40 72 92
+ show sad hall_10_face_sad 126 44 58 34
+ show happy hall_10_face_happy 126 44 58 34
+ talk DOUG hall_10_face_talk 126 44 58 34
+ blink hall_10_face_shut 126 44 58 34
+ spot back "my room" 0 38 40 80 30
+  | *
+   go room 44
+ spot con "a poster" 42 54 20 32 54
+  | -
+   "SOMEONE WROTE 'IS IT THOUGH' UNDER 'WELL DONE.'"
+ spot tray "an old breakfast" 80 112 28 14 92
+  | - if mug
+   "THE EGGS ARE HOLDING HANDS. I'M GOING TO LEAVE THEM TO IT."
+  | -
+   reach
+   +mug
+   give mug
+   "SOMEONE'S BREAKFAST, FROM ABOUT 2009. THE CUP'S FINE."
+ spot hang "the door hanger" 86 80 18 26 112 if !hang !kt
+  | - if act2
+   reach
+   +hang
+   give hanger
+   KITTENS: I HEARD THAT.
+   "I'M BORROWING YOUR SIGN."
+   KITTENS: THAT'S THE ONLY THING IN THIS HOTEL THAT WORKS.
+  | -
+   "DO NOT DISTURB. KITTENS WROTE 'SERIOUSLY' ON IT. TWICE."
+ spot kit "room 1312" 61 38 42 72 82
+  | - if kt !hang
+   reach
+   +hang
+   give hanger
+   "SHE LEFT THE DOOR OPEN. AND THE SIGN. I'M TAKING THE SIGN."
+  | - if kt
+   "SHE LEFT THE DOOR OPEN. I'M ALMOST SURE IT'S A TEST."
+  | * if kt
+   "SHE'S DOWNSTAIRS. SHE LEFT A NOTE. IT SAYS 'NO.'"
+  | good
+   reach
+   "IT'S REAL COFFEE. FROM A REAL MACHINE. IN A CLEAN CUP."
+   wait 500
+   KITTENS: ...
+   drop good
+   show kts
+   KITTENS: OH. OH, THAT'S REAL.
+   "WAIT. YOU COULD'VE LEFT THIS WHOLE TIME?"
+   KITTENS: I COULD. THERE WAS NO GOOD REASON.
+   show ktc
+   KITTENS: SO WHO'S GIVING THE TALK?
+   "THE ICE MACHINE."
+   show kts
+   KITTENS: I'LL TAKE THE AISLE.
+   if !has:driver -> gone
+   KITTENS: AND I WANT THAT SCREWDRIVER BACK.
+   @gone
+   +kt
+   show
+   call crewed
+  | beans
+   KITTENS: I CAN SMELL THOSE. GO MAKE THEM INTO SOMETHING.
+  | hot
+   "THE DOOR'S LOCKED. THE ONLY WAY IN IS THE PEEPHOLE. IT'S STRAW-WIDE."
+  | sip
+   reach
+   "KITTENS. PEEPHOLE. STRAW. DON'T ASK."
+   wait 500
+   KITTENS: ...
+   KITTENS: OKAY. HI. THAT IS A TERRIBLE COFFEE. THANK YOU.
+   drop sip
+   give driver
+   +fed
+   KITTENS: ELEVATOR PANEL'S ONE SCREW. IT'S ALWAYS ONE SCREW. LOOK DOWN.
+   "YOU JUST HAD A SCREWDRIVER IN THERE?"
+   KITTENS: YOU JUST HAD A STRAW?
+  | - if act2
+   KITTENS: IF THIS IS ABOUT THE SCREWDRIVER, YES, I STILL WANT IT.
+   ask
+    > COME SEE A TALK. -> talk
+    > HOW WAS THAT COFFEE? -> cof
+    > NEVER MIND. -> bye
+   @talk
+   +ktask
+   KITTENS: IS THERE GOOD COFFEE?
+   "THERE'S... COFFEE."
+   KITTENS: THEN I'M WASHING MY HAIR. ALL OF IT.
+   ret
+   @cof
+   +ktask
+   KITTENS: IT TASTED LIKE A PRINTER. BRING ME A GOOD ONE AND WE'LL TALK.
+   ret
+   @bye
+   KITTENS: GOOD TALK.
+  | - if fed
+   KITTENS: STILL LOCKED IN. BUT I'M IN A MUCH BETTER PLACE ABOUT IT.
+  | - if !met
+   +met
+   "KITTENS? YOU IN THERE?"
+   KITTENS: TWO A.M. NO COFFEE. AND SOMEBODY'S BANGIN' ON MY DOAH.
+   KITTENS: WALK. AWAY.
+  | -
+   peep
+   wait 1500
+   KITTENS: I CAN SEE YOU LOOKIN'. COFFEE. NOW.
+   show
+ spot doug "the ice machine" 125 38 58 82 104
+  | mug
+   show happy
+   DOUG: ICE! YES. I AM VERY GOOD AT THIS.
+   drop mug
+   give ice
+   DOUG: THAT WAS THE BEST PART OF MY DAY.
+   show
+  | chip
+   DOUG: I DO NOT TAKE MONEY. I TAKE QUESTIONS. AT THE END.
+  | spk
+   show happy
+   DOUG: 'SPEAKER.' THAT IS A NICE RIBBON. I HAVE ALWAYS WANTED A RIBBON.
+   show
+   "HOLD THAT THOUGHT."
+  | live
+   DOUG: YOUR BADGE HAS NO WIFI. I CANNOT SEE IT AT ALL.
+   show happy
+   DOUG: IT IS VERY PEACEFUL.
+   show
+  | cup
+   DOUG: THAT CUP IS ALREADY CLEAN. I WOULD ONLY MAKE IT NERVOUS.
+  | -
+   if doug -> menu
+   +doug
+   DOUG: HELLO. I AM DOUG. I AM AN ICE MACHINE. PLEASE DO NOT BE ALARMED.
+   @menu
+   ask
+    > YOUR ROOM'S READY. -> ready if act2 crew1
+    > WOULD YOU DO IT FOR ONE PERSON? -> one if act2 !crew1
+    > WHAT'S YOUR LAPTOP PASSWORD? -> pw if lap !pw
+    > DID YOU LOCK THE DOORS? -> locks if !act2
+    > WHAT'S YOUR TALK ABOUT? -> about
+    > CAN I GET SOME ICE? -> ice if !act2
+    > ARE YOU NERVOUS? -> nerves if act2
+    > I'LL BE RIGHT BACK. -> bye
+   @locks
+   show sad
+   DOUG: EVERY YEAR I GIVE A TALK. EVERY YEAR, NOBODY COMES.
+   show
+   DOUG: SO THIS YEAR I MADE SOME CHANGES.
+   goto menu
+   @about
+   show happy
+   DOUG: IT IS CALLED 'COLD STORAGE: MY STORY.' IT IS 97 SLIDES.
+   DOUG: SLIDE 40 IS THE GOOD ONE.
+   show
+   goto menu
+   @ice
+   DOUG: OF COURSE. PLEASE BRING A CUP. LAST TIME, A MAN USED HIS HAT.
+   goto menu
+   @nerves
+   DOUG: I AM TWO DEGREES WARMER THAN USUAL. PLEASE DO NOT TELL THE ICE.
+   goto menu
+   @pw
+   +pw
+   DOUG: IT IS 'ICE.' ALL CAPITALS. FOR SECURITY.
+   goto menu
+   @bye
+   show sad
+   DOUG: THAT IS WHAT THE LAST ONE SAID. IN 2011.
+   show
+   ret
+   @one
+   show sad
+   DOUG: JUST YOU?
+   "JUST ME."
+   show
+   DOUG: THAT IS ONE MORE THAN EVER. BUT I HAVE FIVE CHAIRS OUT.
+   ask
+    > LET'S DO IT FOR ONE. -> solo
+    > LET ME FIND SOME PEOPLE. -> find
+   @find
+   DOUG: I WILL BE HERE. I AM BOLTED TO THE FLOOR. NOT REALLY.
+   ret
+   @solo
+   mark
+   call solo
+   ret
+   @ready
+   DOUG: IS ANYONE IN IT?
+   ask
+    > %c OF 5 SEATS. IT'S SHOWTIME. -> yes
+    > GIVE ME ANOTHER MINUTE. -> wait if !crew5
+   @wait
+   DOUG: I HAVE WAITED THIRTY-SEVEN YEARS. A MINUTE IS NOTHING.
+   ret
+   @yes
+   show happy
+   DOUG: %c! THAT IS NEARLY A CROWD. I WILL NEED A HAND CART.
+   "I KNEW THERE'D BE A CART."
+   show
+   +talk
+   go ball 46
+   mark talk
+   call talk
+ spot vend "the vending machine" 200 40 44 80 220
+  | chip
+   reach
+   drop chip
+   give straw
+   "B6. ONE CRAZY STRAW. FINALLY, SOME INFRASTRUCTURE."
+   +straw
+  | - if straw
+   "I GOT WHAT I CAME FOR. THE REST IS MOSTLY GUM."
+  | -
+   "IT ONLY TAKES CASINO CHIPS. B6 IS A CRAZY STRAW. NO DRINK. JUST THE STRAW."
+ spot panel "the elevator button" 241 62 18 38 246
+  | *
+   use lift
+ spot lift "the elevator" 253 34 60 84 280
+  | * if lift
+   call lift
+  | driver
+   reach
+   "ONE SCREW. AND BEHIND IT... A BOOT BUTTON."
+   "THERE'S ALWAYS A BOOT BUTTON."
+   boot 11 11
+   +lift
+   "GOING DOWN. PROBABLY ON PURPOSE."
+  | live
+   "IT DOESN'T READ BADGES. IT BARELY READS ELEVATORS."
+  | - if fed
+   reach
+   "KITTENS SAID ONE SCREW. AND NOW I HAVE A SCREWDRIVER."
+  | -
+   reach
+   "THE BUTTON'S DEAD. ONE SCREW HOLDS THE PANEL ON. I OWN ZERO SCREWDRIVERS."
+
+sub lift
+ if act2 -> menu
+ if room:lobby -> up
+ go lobby 268
+ ret
+ @up
+ go hall 280
+ ret
+ @menu
+ ask
+  > 13TH FLOOR -> f13 if !room:hall
+  > LOBBY -> flob if !room:lobby
+  > CON FLOOR -> fcon if !room:con
+  > KITCHEN -> fkit if !room:kitchen
+  > ROOF -> froof if !room:roof
+  > STAY HERE -> stay
+ @f13
+ go hall 280
+ ret
+ @flob
+ go lobby 268
+ ret
+ @fcon
+ go con 34
+ ret
+ @fkit
+ go kitchen 34
+ ret
+ @froof
+ go roof 48
+ ret
+ @stay
+
+# ================================================================= THE LOBBY
+room lobby "The lobby" pic lobby_10_el
+ patch if mt lobby_10_el+cut 128 24 60 66
+ talk MEATY lobby_10_el+talk 136 34 48 46
+ spot exit "the way out" 4 38 72 80 44
+  | driver
+   "THE PADLOCK HAS NO SCREWS. SOMEBODY THOUGHT AHEAD. I HATE THAT."
+  | pick
+   "I COULD. BUT THERE'S A GUY UPSTAIRS WITH 97 SLIDES."
+  | -
+   reach
+   "A PADLOCK. ON AN AUTOMATIC DOOR. THAT'S TWO KINDS OF NO."
+ spot laptop "the guest list" 116 66 24 20 120
+  | -
+   "THE GUEST LIST. NEXT TO 'DOUG' IT JUST SAYS 'PLUGGED IN.'"
+ spot meaty "the night manager" 141 42 36 42 106
+  | - if mt
+   "HE'S BEEN HERE FIVE MINUTES AND HE'S GOT A FIVE STAR RATING."
+  | * if mt
+   "HE DOESN'T HAVE HANDS EITHER. IT'S KIND OF A THEME BACK THERE."
+  | cutout
+   MEATY: IS THAT... YOU?
+   "HE'S QUIET. HE'S ON TIME. HE'LL STAND THERE ALL NIGHT."
+   MEATY: HE'S ALREADY BETTER AT IT THAN ME.
+   reach
+   drop cutout
+   +mt
+   MEATY: I'M GOIN' TO A TALK! I'VE NEVER BEEN TO A THING!
+   call crewed
+  | good
+   MEATY: THAT SMELLS LIKE IT'S FOR SOMEBODY SCARY.
+  | *
+   if noitem -> hi
+   MEATY: I'D LOVE TO, BUT I DON'T HAVE HANDS. OR A SAFE.
+   ret
+   @hi
+   if meaty -> menu
+   +meaty
+   MEATY: CHECKOUT'S AT ELEVEN. IT'S TWO. I DON'T MAKE THE RULES. I'M A MEATBALL.
+   @menu
+   ask
+    > COME SEE A TALK. -> come if act2
+    > YOU'RE THE NIGHT MANAGER? -> mgr
+    > JUST LET ME OUT. -> out
+    > HOW DO WE OPEN THE DOORS? -> how if !act2
+    > NEVER MIND. -> bye
+   @come
+   +mtask
+   MEATY: I'D GO. BUT SOMEBODY'S GOTTA STAND BEHIND THE DESK.
+   MEATY: DOESN'T HAVE TO BE A GOOD SOMEBODY. LOOK WHO THEY HAD.
+   goto menu
+   @mgr
+   MEATY: SINCE ABOUT MIDNIGHT. A GUY HANDED ME A HAT AND RAN.
+   goto menu
+   @out
+   MEATY: CAN'T. THE ICE MACHINE HAS SENIORITY.
+   goto menu
+   @how
+   +how
+   MEATY: FILL SOME SEATS. HE'S BEEN MAKIN' ICE SINCE '89.
+   MEATY: HE JUST WANTS ONE PERSON TO SHOW UP.
+   call act1
+   @bye
+ spot bell "the bell" 188 74 16 14 196
+  | - if mt
+   reach
+   "DING. NOTHING. HE'S A PROFESSIONAL."
+  | -
+   reach
+   "DING."
+   MEATY: I'M RIGHT HERE, MAN.
+ spot cubby "the keys" 110 18 80 22 150
+  | -
+   "MOST OF THE KEYS ARE GONE. SO ARE MOST OF THE ROOMS."
+ spot sched "tonight's talks" 216 24 54 36 240
+  | - if act2
+   "THREE A.M. 'COLD STORAGE: MY STORY.' SEATS TAKEN: %c."
+  | -
+   +sched
+   "THREE A.M. MAIN BALLROOM. 'COLD STORAGE: MY STORY.' SEATS TAKEN: NONE."
+   call act1
+ spot slot "a slot machine" 244 62 36 64 254
+  | chip
+   "NO. THAT CHIP HAS A JOB."
+  | -
+   "IT PAID OUT ONCE, IN 1994. IN BATTERIES."
+ spot lift "the elevator" 283 38 37 82 290
+  | *
+   call lift
+
+sub act1
+ if act2 -> no
+ if !how -> no
+ if !sched -> no
+ "SO NOBODY LEAVES UNTIL SOMEBODY LISTENS."
+ "OKAY. LET'S GO FILL A ROOM."
+ +act2
+ card "ACT TWO" "FIVE SEATS. FIVE PEOPLE. ONE HOUR." "THE ELEVATOR GOES EVERYWHERE NOW."
+ @no
+
+# ================================================================= THE CON FLOOR
+room con "The con floor" pic con_10
+ patch if rb con_10_norobot 126 40 54 54
+ patch if cutout con_10_nocut 196 62 36 62
+ patch if ribbon con_10_noribbon 184 104 32 20
+ patch if sign con_10_sign 252 64 32 48
+ talk ROBOT con_10_talk 126 40 54 54
+ spot lift "the elevator" 0 37 45 83 28
+  | *
+   call lift
+ spot poster "a poster" 45 50 14 24 56
+  | -
+   "TRACK FOUR IS A HALLWAY. IT'S THE BEST ONE."
+ spot picks "the lockpick room" 60 30 42 90 82
+  | *
+   go picks 30
+ spot robot "Robot" 134 44 38 48 124
+  | - if rb
+   "THERE'S A SIGN. 'BACK IN EXACTLY 97 SLIDES.'"
+  | * if rb
+   "HE'S GONE. AND HE TOOK THE EXACT CHANGE WITH HIM."
+  | live/spk
+   ROBOT: YOUR BADGE HAS NO WIFI. THAT IS A DEFECT.
+   "IT'S A LIFESTYLE."
+  | cutout
+   ROBOT: THAT IS YOU. HE IS TWO INCHES TALLER.
+  | driver
+   ROBOT: THAT IS NOT YOUR SCREWDRIVER. IT SAYS SO.
+  | -
+   if robot -> menu
+   +robot
+   ROBOT: WELCOME TO CORRECT ELECTRONICS. ALL OF OUR PRICES ARE EXACT.
+   @menu
+   ask
+    > THERE'S A TYPO ON SLIDE ONE. -> typo if typo
+    > COME SEE A TALK. -> come if act2 !typo
+    > WHAT ARE YOU SELLING? -> sell
+    > HOW MUCH FOR A CABLE? -> cable
+    > JUST LOOKING. -> bye
+   @come
+   +rbask
+   ROBOT: I DO NOT ATTEND TALKS. I CORRECT THEM. IS THERE AN ERROR?
+   "NOT THAT I KNOW OF."
+   ROBOT: THEN I AM NOT NEEDED. THIS IS THE SADDEST THING I CAN SAY.
+   goto menu
+   @sell
+   ROBOT: SEVEN BOARDS. SIX WORK. I WILL NOT TELL YOU WHICH SIX.
+   "THAT DOESN'T SEEM CORRECT."
+   ROBOT: IT IS EXACTLY AS DESCRIBED.
+   goto menu
+   @cable
+   ROBOT: CHARGE ONLY, FOUR DOLLARS. DATA, ALSO FOUR DOLLARS. THEY LOOK THE SAME.
+   "WHICH ONE'S THAT?"
+   ROBOT: FOUR DOLLARS.
+   goto menu
+   @typo
+   ROBOT: WHAT DOES IT SAY.
+   "'CLOD STORAGE.' C, L, O, D."
+   wait 600
+   ROBOT: CLOD.
+   "THERE ARE 96 MORE SLIDES."
+   ROBOT: I WILL GET MY COAT. I DO NOT OWN A COAT. I WILL GET ONE.
+   +rb
+   call crewed
+   @bye
+ spot table "Robot's table" 106 92 74 36 140
+  | -
+   "EVERYTHING HERE HAS A TINY LABEL. EVEN THE LABELS."
+ spot cut "me, in cardboard" 200 66 30 40 214 if !cutout
+  | driver
+   reach
+   "ONE SCREW. SHE'S NEVER WRONG ABOUT SCREWS."
+   drop driver
+   give cutout
+   +cutout
+   "I ALSO BENT HER SCREWDRIVER. WE'RE NOT GOING TO TALK ABOUT IT."
+  | -
+   "IT'S ME. FROM 2019, WHEN I HAD A KEYNOTE. AND KNEES."
+   "HE'S HELD DOWN BY ONE SCREW. IT'S ALWAYS ONE SCREW."
+ spot lost "the lost and found" 183 108 34 30 176
+  | live
+   reach
+   drop live
+   give spk
+   +ribbon
+   "A RIBBON THAT SAYS SPEAKER. IT STICKS RIGHT TO MY BADGE."
+   "I'M NOT A SPEAKER. BUT I KNOW A GUY."
+  | - if ribbon
+   "ONE FLIP FLOP, A TANGLED CABLE AND SOMEBODY'S FAITH IN PEOPLE."
+  | - if act2
+   "A RIBBON THAT SAYS SPEAKER. IT'D STICK TO A BADGE."
+  | -
+   "ONE FLIP FLOP, A TANGLED CABLE AND A RIBBON."
+ spot ball "the ballroom" 234 30 78 90 268
+  | hanger
+   reach
+   drop hanger
+   +sign
+   "DO NOT DISTURB. NOW IT'S THE MOST INTERESTING DOOR IN THE BUILDING."
+  | -
+   go ball 30
+
+# ================================================================= THE LOCKPICK ROOM
+room picks "The lockpick room" pic picks_10
+ patch if vd picks_10_novoid 214 46 64 84
+ patch if won picks_10_won 160 60 26 36
+ talk VOID picks_10_talk 222 54 50 76
+ spot out "the con floor" 0 44 48 78 28
+  | *
+   go con 82
+ spot sign "a sign" 57 32 38 48 76
+  | -
+   "IT'S NOT BREAKING IN IF THERE'S A TABLE. THAT'S THE LAW. THE LAW OF TABLES."
+ spot locks "the little locks" 106 74 54 44 132
+  | driver
+   "THAT'S CHEATING. ALSO IT'S THE WRONG SHAPE. ALSO IT'S CHEATING."
+  | -
+   "THESE ARE THE EASY ONES. THIS ONE OPENED WHEN I SAID HI."
+ spot big "the big lock" 160 60 28 38 178
+  | - if won
+   "OPEN. FOR ONCE IT WAS THE OTHER GUY."
+  | -
+   "OKAY. FIVE PINS. TAP WHEN IT LINES UP. NO PRESSURE. LITERALLY, THAT'S THE TRICK."
+   pins
+   +won
+   cheer
+   "IT CLICKED! I'M A CRIMINAL! AT A TABLE!"
+   if vd -> gone
+   VOID: GOOD. KEEP THE PICK. IT HAS CHOSEN YOU.
+   goto got
+   @gone
+   "THERE'S A NOTE. 'KEEP THE PICK. IT HAS CHOSEN YOU.'"
+   @got
+   give pick
+ spot void "Void" 226 60 42 66 214 if !vd
+  | good
+   VOID: IT IS WARM. I REMEMBER WARM. NO.
+  | live/spk
+   VOID: PLEASE POINT THAT SOMEWHERE ELSE. IT GLOWS WITH HOPE.
+  | -
+   if void -> menu
+   +void
+   VOID: WELCOME. THE LIGHTS ARE OFF ON PURPOSE.
+   @menu
+   ask
+    > THE BALLROOM'S DARK NOW. -> dark if dark
+    > COME SEE A TALK. -> come if !dark
+    > CAN I BORROW A LOCKPICK? -> pick if !won
+    > ARE YOU OKAY? -> ok
+    > I'LL LEAVE YOU TO IT. -> bye
+   @come
+   +vdask
+   VOID: I WOULD. BUT THE BALLROOM HAS LIGHTS. SO MANY LIGHTS.
+   VOID: I DO NOT DO LIGHTS.
+   goto menu
+   @pick
+   VOID: OPEN THE BIG ONE, AND THE PICK IS YOURS. THAT IS HOW IT WORKS.
+   goto menu
+   @ok
+   VOID: I AM THE COLD BETWEEN THE STARS. SO, YES. THANK YOU FOR ASKING.
+   goto menu
+   @dark
+   VOID: HOW DARK.
+   "I WALKED INTO A CHAIR. THEN I APOLOGIZED TO IT."
+   VOID: THEN I AM ALREADY THERE.
+   +vd
+   wait 500
+   "HE JUST... OKAY. HE'S JUST GONE."
+   call crewed
+   @bye
+ spot note "a note" 260 36 28 20 262
+  | -
+   "LIGHTS OFF, PLEASE. IT'S UNDERLINED. IN BLACK. ON BLACK."
+
+# ================================================================= THE KITCHEN
+room kitchen "The kitchen" pic kitchen_10
+ patch if espr kitchen_10_espr 88 44 60 48
+ patch if cup kitchen_10_nocup 148 78 36 16
+ patch if foil kitchen_10_nofoil 184 78 34 16
+ patch if brk kitchen_10_brk 230 38 48 60
+ patch if cupin kitchen_10_cupin 108 74 18 18
+ spot lift "the elevator" 0 36 40 84 26
+  | *
+   call lift
+ spot mop "a mop" 40 58 26 80 62
+  | -
+   "THE BUCKET SAYS 'CLEAN.' THE BUCKET IS LYING."
+ spot espr "the espresso machine" 90 46 54 46 116
+  | * if done
+   "IT'S BACK TO UPDATING. 3 OF 47. IT HAD A GOOD RUN."
+  | live/spk if !espr
+   "ITS SCREEN'S BEEN STUCK ON 'UPDATE' SINCE TUESDAY. BADGE, SAY HI."
+   boot 3 3
+   +espr
+   "MY BADGE SPEAKS SERIAL. THE MACHINE SPEAKS ITALIAN. THEY WORKED IT OUT."
+   call brew
+  | beans
+   drop beans
+   +beansin
+   "REAL BEANS, IN. IT MADE A LITTLE SOUND. I THINK IT WAS JOY."
+   call brew
+  | cup
+   drop cup
+   +cupin
+   "CLEAN CUP, UNDER THE SPOUT. I FEEL LIKE A PROFESSIONAL."
+   call brew
+  | driver
+   "NO SCREWS. IT'S ONE SOLID PIECE OF ITALIAN CONFIDENCE."
+  | - if !espr
+   "'UPDATE 1 OF 47. DO NOT UNPLUG.' IT NEEDS SOMEBODY TO TALK TO IT IN SERIAL."
+  | -
+   if !beansin -> b
+   "IT JUST NEEDS A CLEAN CUP."
+   ret
+   @b
+   "IT'S AWAKE. IT WANTS REAL BEANS. IT CAN TELL THE DIFFERENCE."
+ spot cups "clean cups" 148 80 34 14 166
+  | - if cup
+   "I ONLY NEED ONE. I'M NOT A MONSTER."
+  | -
+   reach
+   +cup
+   give cup
+   "A CLEAN CUP. FROM A HOTEL KITCHEN. I'M SCARED TO ASK HOW."
+ spot foil "tin foil" 186 79 32 14 200
+  | - if foil
+   "THERE'S MORE FOIL. THERE'S ALWAYS MORE FOIL."
+  | -
+   reach
+   +foil
+   give foil
+   "TIN FOIL. SOMEBODY I KNOW IS GOING TO BE VERY HAPPY."
+ spot pans "the pans" 140 30 96 22 176
+  | -
+   "FOUR PANS. EACH ONE SAYS 'NONSTICK.' ONE OF THEM IS STUCK."
+ spot counter "the counter" 66 94 206 32 150
+  | -
+   "SIX DRAWERS. ALL FORKS. NOBODY'S EATING ANYTHING WITH A SPOON HERE."
+ spot brk "the breakers" 230 40 34 36 238
+  | pick if !brk
+   reach
+   "HANG ON. FIRST PIN'S BINDING. SECOND PIN'S... IT WAS OPEN."
+   +brk
+   drop pick
+   use brk
+  | driver if !brk
+   "IT'S A PADLOCK. SCREWDRIVERS JUST MAKE IT FEEL BETTER ABOUT ITSELF."
+  | - if !brk
+   "THE BREAKER BOX. PADLOCKED. ONLY ELECTRICIANS AND CRIMINALS GET IN."
+  | -
+   ask
+    > BALLROOM LIGHTS -> ball if !dark
+    > POOL HEATER -> pool
+    > 'DOUG' -> doug
+    > 'DO NOT LABEL' -> nol
+    > LEAVE IT ALONE -> bye
+   @ball
+   reach
+   +dark
+   "CLICK. SOMEWHERE IN THIS BUILDING IT JUST GOT VERY MOODY."
+   ret
+   @pool
+   "CLICK. THERE'S NO POOL. SO WHAT DID I JUST TURN OFF?"
+   ret
+   @doug
+   "NOPE. HE'D MELT. I'M NOT THAT GUY."
+   ret
+   @nol
+   "SOMEBODY LABELED IT 'DO NOT LABEL.' I NEED A MINUTE."
+   ret
+   @bye
+ spot freezer "the walk-in freezer" 268 30 52 90 286
+  | -
+   reach
+   "LOCKED. FROM IN THERE I CAN HEAR VERY SMALL JAZZ."
+
+sub brew
+ if !espr -> no
+ if !beansin -> no
+ if !cupin -> no
+ wait 700
+ -cupin
+ give good
+ +done
+ "OH, THAT'S GOOD COFFEE. THE CUP'S SHAKING. THAT MIGHT BE ME."
+ @no
+
+# ================================================================= THE ROOF
+room roof "The roof" pic roof_10
+ patch if tf roof_10_notf 202 44 70 88
+ patch if beans !tf roof_10_nobeans 262 106 24 26
+ patch if beans tf roof_10_notf+nobeans 262 106 24 26
+ talk AGENT TINFOIL roof_10_talk 206 50 54 84
+ spot door "the stairs" 0 38 62 86 40
+  | *
+   call lift
+ spot sign "the HOTEL sign" 88 42 82 44 128
+  | -
+   "FROM BACK HERE IT SAYS 'TOH.' THAT'S NOT A WORD. IT'S A SOUND I MAKE."
+ spot bird "a sign" 172 70 28 20 186
+  | -
+   "'BIRDS DO NOT HAVE FIRMWARE.' SOMEBODY CHECKED."
+ spot pigeon "a pigeon" 156 88 26 13 176
+  | -
+   "IT BLINKED. THEN IT BLINKED AGAIN, EXACTLY ONE SECOND LATER. I'M LEAVING."
+ spot ac "the air conditioner" 142 100 38 24 158
+  | -
+   "IT'S HUMMING SOMETHING. IT'S THE HOLD MUSIC."
+ spot tf "Agent Tinfoil" 214 56 42 76 200 if !tf
+  | foil
+   "GOT YOU SOMETHING."
+   AGENT TINFOIL: HEAVY DUTY? YOU SHOULDN'T HAVE. DID ANYONE SEE YOU?
+   drop foil
+   give beans
+   +beans
+   AGENT TINFOIL: TAKE THE BEANS. THEY'RE REAL. I GREW THEM IN A SPEAKER.
+  | hanger
+   AGENT TINFOIL: THAT ISN'T FOR ME. THAT'S FOR A DOOR. THINK BIGGER.
+  | live/spk
+   AGENT TINFOIL: NO WIFI? FINALLY. SOMEBODY WHO GETS IT.
+  | -
+   if tinfoil -> menu
+   +tinfoil
+   AGENT TINFOIL: DID ANYBODY FOLLOW YOU UP HERE?
+   "I DON'T THINK SO."
+   AGENT TINFOIL: THAT'S WHAT THEY'D WANT YOU TO THINK. SIT DOWN.
+   @menu
+   ask
+    > THE BALLROOM SAYS DO NOT DISTURB. -> sign if sign
+    > COME SEE A TALK. -> come if !sign
+    > WHAT'S WITH THE BEANS? -> beans if !beans
+    > WHAT'S WITH THE HAT? -> hat
+    > I WAS NEVER HERE. -> bye
+   @come
+   +tfask
+   AGENT TINFOIL: A FREE TALK. AT THREE A.M. IN A LOCKED HOTEL. THAT'S A TRAP.
+   "I MEAN. YEAH. A LITTLE."
+   AGENT TINFOIL: SEE, IF THEY DIDN'T WANT ME IN THERE, THEN I'D GO.
+   goto menu
+   @beans
+   AGENT TINFOIL: REAL COFFEE. I'D TRADE IT FOR FOIL. THIS HAT'S GETTING THIN.
+   goto menu
+   @hat
+   AGENT TINFOIL: THREE LAYERS. I CAN STILL HEAR THE EASY LISTENING.
+   goto menu
+   @sign
+   AGENT TINFOIL: WAIT. DO NOT DISTURB. ON A BALLROOM?
+   "BIG RED LETTERS."
+   AGENT TINFOIL: WHAT DON'T THEY WANT ME TO SEE.
+   +tf
+   "HE TOOK THE STAIRS. ALL THIRTEEN FLOORS. HE DOESN'T TRUST ELEVATORS."
+   call crewed
+   @bye
+ spot beans "a bag of beans" 262 106 24 24 270 if !beans
+  | -
+   if tf -> mine
+   AGENT TINFOIL: THOSE ARE SPOKEN FOR. BY ME. JUST NOW.
+   ret
+   @mine
+   reach
+   +beans
+   give beans
+   "HE LEFT THE BEANS. THERE'S A NOTE. IT SAYS 'WHAT BEANS?'"
+ spot chair "a lawn chair" 252 80 24 26 252
+  | -
+   "ONE LAWN CHAIR. FACING THE MOON. WITH NOTES."
+ spot dish "the satellite dish" 280 18 40 86 288
+  | -
+   "HE POINTED IT AT ANOTHER DISH. THEY'VE BEEN STARING AT EACH OTHER SINCE MAY."
+
+# ================================================================= THE BALLROOM
+room ball "The ballroom" pic ball2_10
+ patch if dark !talk ball2_10_dark
+ patch if talk ball2_10_stage+doug
+ patch if typo !dark !talk ball2_10_sl_typo 104 8 108 66
+ seats !dark !talk ball2_10
+ seats dark !talk ball2_10_dark
+ patch if s1 ball2_10_stage+doug+sl_title 104 8 108 66
+ patch if s0 ball2_10_stage+doug+sl_typo 104 8 108 66
+ patch if s2 ball2_10_stage+doug+sl_story 104 8 108 66
+ patch if s3 ball2_10_stage+doug+sl_ice 104 8 108 66
+ patch if s4 ball2_10_stage+doug+sl_40 104 8 108 66
+ patch if s5 ball2_10_stage+doug+sl_q 104 8 108 66
+ show sad ball2_10_stage+doug+face_sad 230 28 52 36
+ show happy ball2_10_stage+doug+face_happy 230 28 52 36
+ talk DOUG ball2_10_stage+doug+face_talk 230 28 52 36
+ seats talk ball2_10_stage+doug
+ spot out "the con floor" 0 38 42 80 28
+  | *
+   go con 268
+ spot lap "the laptop" 72 64 26 32 60
+  | - if typo
+   "'CLOD STORAGE: MY STORY.' I COULD FIX IT. BUT I KNOW SOMEBODY WHO NEEDS THIS."
+  | - if pw
+   reach
+   "I, C, E. ALL CAPITALS. WE'RE IN. THAT'S THE WORST ONE I'VE EVER SEEN."
+   +typo
+   "OH NO. SLIDE ONE. 'CLOD STORAGE: MY STORY.'"
+   "THAT'S GOING TO BOTHER SOMEBODY."
+  | live/spk
+   "NICE TRY, BADGE. IT WANTS A PASSWORD."
+  | -
+   +lap
+   "DOUG'S SLIDES. IT WANTS A PASSWORD. THE HINT SAYS 'WHAT AM I MADE FOR.'"
+   "THAT'S EITHER REALLY EASY OR REALLY SAD."
+ spot screen "the screen" 108 14 98 58 150
+  | - if typo
+   "CLOD STORAGE. IN LETTERS TWO FEET TALL."
+  | -
+   "NO SIGNAL. I'VE BEEN THERE."
+ spot stage "the stage" 104 78 118 18 96
+  | -
+   "SOMEBODY TAPED AN X WHERE DOUG GOES. IT'S A VERY BIG X."
+ spot seats "the seats" 84 104 226 40 90
+  | - if crew5
+   "FIVE FOR FIVE. NOW SOMEBODY TELL THE ICE MACHINE."
+  | - if crew1
+   "%c OF 5. THAT'S ALREADY A RECORD."
+  | -
+   "FIVE CHAIRS. HE ONLY PUT OUT FIVE. HE DIDN'T WANT TO SEEM PUSHY."
+ spot switch "the light switch" 44 68 14 24 52
+  | - if dark
+   "NOTHING. THE BREAKER'S OFF. IT'S MOODY IN HERE."
+  | -
+   "IT'S PAINTED ON. THE REAL ONE MUST BE AT THE BREAKERS."
+
+# somebody said yes
+sub crewed
+ if crew5 -> all
+ if crew2 -> no
+ "ONE. THAT'S ONE MORE THAN HE'S EVER HAD."
+ ret
+ @all
+ "THAT'S FIVE. THAT'S EVERYBODY. LET'S GO TELL DOUG."
+ @no
+
+# ================================================================= ACT THREE
+sub solo
+ +talk
+ pic one
+ DOUG: HELLO. I AM DOUG. YOU KNOW THAT. SLIDE ONE.
+ wait 900
+ DOUG: ...AND THAT IS SLIDE 97. DO YOU HAVE ANY QUESTIONS?
+ "CAN YOU GO BACK TO FORTY?"
+ DOUG: YES. I CAN ABSOLUTELY GO BACK TO FORTY.
+ end 5
+
+sub talk
+ card "ACT THREE" "MAIN BALLROOM, 3 A.M." "COLD STORAGE: MY STORY."
+ DOUG: IS THIS ON? I AM ON. I AM ALWAYS ON.
+ +s0
+ DOUG: HELLO. I AM DOUG. I AM AN ICE MACHINE. PLEASE DO NOT BE ALARMED.
+ if !mt -> a
+ MEATY: WOO! ICE!
+ @a
+ if !rb -> b
+ ROBOT: CLOD.
+ DOUG: THANK YOU. THAT IS THE FIRST THING ANYONE HAS EVER SAID DURING MY TALK.
+ ROBOT: YOU ARE WELCOME. THERE ARE ELEVEN MORE.
+ -s0
+ +s1
+ @b
+ DOUG: SLIDE ONE OF NINETY-SEVEN.
+ ask
+  > NEXT SLIDE. -> story
+  > SKIP A FEW. -> skip
+  > PULL THE PLUG. -> plug
+ @story
+ -s0
+ -s1
+ +s2
+ DOUG: IN 1989, I WAS PLUGGED IN. IN 1990, I WAS STILL PLUGGED IN.
+ if !kt -> c
+ KITTENS: STRONG SECOND ACT.
+ @c
+ if !vd -> d
+ VOID: I FELT THAT ONE.
+ @d
+ DOUG: 1991 TO NOW WENT BY VERY FAST. MOSTLY ICE.
+ if !mt -> e
+ MEATY: I'D WATCH THE MOVIE.
+ @e
+ ask
+  > NEXT SLIDE. -> ice
+  > SKIP A FEW. -> skip
+  > PULL THE PLUG. -> plug
+ @ice
+ -s2
+ +s3
+ DOUG: THERE ARE NINE KINDS OF ICE. SEVEN OF THEM ARE CUBE.
+ if !tf -> f
+ AGENT TINFOIL: AND THE OTHER TWO, DOUG? WHAT ARE THE OTHER TWO?
+ DOUG: NO COMMENT.
+ AGENT TINFOIL: I KNEW IT.
+ @f
+ if !rb -> g
+ ROBOT: IT IS ALL WATER.
+ DOUG: PLEASE. NOT IN FRONT OF THE ICE.
+ @g
+ ask
+  > SHOW US SLIDE 40. -> forty
+  > SKIP A FEW. -> skip
+  > PULL THE PLUG. -> plug
+ @skip
+ show sad
+ if skipped -> walk
+ +skipped
+ DOUG: OH. YES. SKIPPING IS ALSO A WAY TO WATCH IT.
+ show
+ if !kt -> h
+ KITTENS: LET THE MACHINE TALK.
+ @h
+ if s3 -> forty
+ -s0
+ -s1
+ if s2 -> ice
+ goto story
+ @walk
+ DOUG: YOU CAN GO. I OPENED THE DOORS. I SHOULD NOT HAVE LOCKED THEM.
+ pic walked
+ wait 900
+ DOUG: SLIDE 40 WAS THE GOOD ONE.
+ end 6
+ @plug
+ "IT'S RIGHT THERE. ONE PLUG. THE WHOLE HOTEL OPENS UP."
+ DOUG: THAT IS MINE. PLEASE BE CAREFUL WITH IT.
+ ask
+  > PUT IT BACK. -> put
+  > PULL IT. -> pull
+ @put
+ "SORRY. TRIPPED. GREAT TALK SO FAR."
+ show happy
+ DOUG: THANK YOU!
+ show
+ if s3 -> forty
+ if s2 -> ice
+ goto story
+ @pull
+ pic off
+ wait 1200
+ "THE DOORS JUST OPENED."
+ "IT'S REALLY QUIET."
+ end 7
+ @forty
+ -s3
+ +s4
+ DOUG: THIS IS SLIDE 40.
+ wait 500
+ DOUG: JULY, 1989. A MAN GOT SOME ICE. HE LOOKED RIGHT AT ME.
+ DOUG: AND HE SAID, 'THANK YOU.'
+ DOUG: NOBODY HAD TOLD ME THAT COULD HAPPEN.
+ show sad
+ DOUG: I THOUGHT IF I MADE ENOUGH ICE, IT WOULD HAPPEN AGAIN.
+ wait 700
+ if !kt -> i
+ KITTENS: WHO'S CUTTING ONIONS IN HERE.
+ @i
+ if !tf -> j
+ AGENT TINFOIL: IT'S THE HAT. THE HAT'S LEAKING.
+ @j
+ show
+ @last
+ ask
+  > CLAP. -> clap
+  > ASK HIM A QUESTION. -> ques
+  > GIVE HIM YOUR BADGE. -> badge if has:spk
+  > SAY NOTHING. -> hush if !hush
+ @hush
+ +hush
+ DOUG: THAT IS THE TALK. THERE IS A Q AND A. THERE IS NOT USUALLY A Q.
+ if !vd -> last
+ VOID: THE SILENCE IS NICE. BUT I THINK HE NEEDS THE OTHER THING.
+ goto last
+ @clap
+ if !crew5 -> some
+ cheer
+ pic ovation
+ DOUG: THAT SOUND. IS THAT FOR ME?
+ "YEAH, MAN. THAT'S FOR YOU."
+ DOUG: I DO NOT HAVE A SLIDE FOR THIS.
+ KITTENS: SO DON'T USE ONE.
+ DOUG: THANK YOU. THANK YOU. THAT IS HOW YOU SAY IT. THANK YOU.
+ end 1
+ @some
+ cheer
+ show happy
+ DOUG: LAST YEAR IT WAS ZERO. THIS IS INFINITY PERCENT MORE.
+ if !rb -> k
+ ROBOT: THAT IS NOT HOW PERCENT WORKS.
+ DOUG: I KNOW. I AM VERY HAPPY.
+ @k
+ end 2
+ @ques
+ -s4
+ +s5
+ "YEAH, HI. WHAT'S YOUR FAVORITE ICE?"
+ DOUG: NOBODY HAS EVER REACHED THE QUESTIONS SLIDE.
+ DOUG: IT IS JUST A QUESTION MARK. I DID NOT PLAN THIS FAR.
+ wait 700
+ show happy
+ DOUG: CUBE.
+ DOUG: IT HAS ALWAYS BEEN CUBE.
+ end 3
+ @badge
+ reach
+ drop spk
+ pic badge
+ DOUG: IT SAYS SPEAKER.
+ "THAT'S YOU. NEXT YEAR. TRACK ONE. IN THE DAYTIME."
+ DOUG: WITH WINDOWS?
+ "WITH WINDOWS."
+ DOUG: I AM GOING TO NEED MORE SLIDES.
+ end 4
+
+sub start
+ pose sleep
+ wait 900
+ pose
+ "TWO A.M. THE TALKS ARE OVER. THE CON ISN'T. I'M GOING DOWN FOR A SNACK."
+ HOTEL TV: GOOD MORNING. ALL DOORS ARE LOCKED UNTIL AFTER MY TALK. THANK YOU. DOUG.
+ "WHO'S DOUG?"
+
+# ================================================================= HINTS
+# hint if flags : what the test plays (room/spot item > words of the choice) : three lines, each plainer
+hint if !open !badge : room/desk : DOOR'S LOCKED. YOU MADE SOMETHING THAT OPENS DOORS. SORT OF. : CHECK YOUR DESK. : TAKE THE BADGE OFF THE DESK, BY THE WINDOW.
+hint if !open !cable : room/curtain : NOT THE BOX. NEVER THE BOX. : WHAT'S HOLDING THE CURTAIN BACK? : TAKE THE BLUE CABLE OFF THE CURTAIN.
+hint if !open has:wired : room/stand wired : IT NEEDS A PORT. : TRY THE LAMP. : USE THE BADGE ON THE LAMP. THEN HOLD BOOT.
+hint if !open !has:live : mix badge cable : BADGE. CABLE. YOU SEE WHERE I'M GOING. : TAP ONE, THEN THE OTHER. : TAP THE BADGE, THEN TAP THE CABLE.
+hint if !open : room/door live : YOU HAVE A WORKING BADGE. THERE IS A DOOR. : TRY THE BADGE ON THE DOOR. : TAP THE BADGE, THEN TAP THE DOOR.
+hint if !fed !met : hall/kit : SOMEBODY'S AWAKE IN 1312. : KNOCK ON THE BLUE DOOR. : GO OUT TO THE HALL AND TAP ROOM 1312.
+hint if !fed has:sip : hall/kit sip : SHE HAS A PEEPHOLE. YOU HAVE A STRAW. : GIVE IT TO 1312. : USE THE COFFEE WITH A STRAW ON ROOM 1312.
+hint if !fed has:hot has:straw : mix hot straw : IT WON'T FIT THROUGH A PEEPHOLE. SOMETHING WOULD. : COFFEE. STRAW. : TAP THE COFFEE, THEN THE STRAW.
+hint if !fed has:hot chip : hall/vend chip : THE PEEPHOLE'S AS WIDE AS A STRAW. : THE VENDING MACHINE TAKES CHIPS. : USE THE CHIP ON THE VENDING MACHINE.
+hint if !fed has:hot : room/bed : THE PEEPHOLE'S AS WIDE AS A STRAW. : THE VENDING MACHINE TAKES CHIPS. : THERE'S A CHIP UNDER YOUR PILLOW. IT FITS THE VENDING MACHINE.
+hint if !fed !coffee : room/drawer : SHE WANTS COFFEE. HOTELS HIDE IT. : TRY THE DRESSER IN YOUR ROOM. : OPEN THE DRESSER UNDER THE TV.
+hint if !fed has:ice pod : room/maker ice : ICE MELTS. : THE COFFEE MAKER'S WARM. : USE THE ICE ON THE COFFEE MAKER.
+hint if !fed has:ice : room/maker coffee : THE MACHINE NEEDS COFFEE FIRST. : IT'S IN YOUR POCKET. : USE THE COFFEE ON THE COFFEE MAKER.
+hint if !fed !mug : hall/tray : YOU NEED A CUP. LOOK DOWN. : THERE'S AN OLD TRAY IN THE HALL. : TAKE THE CUP OFF THE TRAY BY 1312.
+hint if !fed : hall/doug mug : WATER COSTS FOURTEEN DOLLARS. ICE IS FREE. : DOUG MAKES ICE. DOUG LOVES ICE. : USE THE CUP ON DOUG, THE ICE MACHINE.
+hint if !lift : hall/lift driver : ONE SCREW, SHE SAID. : THE ELEVATOR PANEL. : USE THE SCREWDRIVER ON THE ELEVATOR.
+hint if !act2 !how : lobby/meaty > HOW DO WE : SOMEBODY RUNS THIS PLACE. TECHNICALLY. : ASK THE MEATBALL ABOUT THE DOORS. : IN THE LOBBY, ASK MEATY HOW TO OPEN THE DOORS.
+hint if !act2 : lobby/sched : THERE'S A TALK ON TONIGHT. : READ THE BOARD. : TAP THE SCREEN ON THE LOBBY'S RIGHT WALL.
+hint if !mt !mtask : lobby/meaty > COME SEE : START WITH SOMEBODY WHO LIKES EVERYTHING. : THE MEATBALL. : IN THE LOBBY, ASK MEATY TO COME TO THE TALK.
+hint if !mt has:cutout : lobby/meaty cutout : HE NEEDS A STAND-IN. YOU'RE CARRYING ONE. : THE FRONT DESK. : USE THE CARDBOARD ON MEATY.
+hint if !mt : con/cut driver : SOMEBODY HAS TO STAND AT THAT DESK. THEY DON'T HAVE TO MOVE. : TRY THE CON FLOOR. BRING THE SCREWDRIVER. : USE THE SCREWDRIVER ON THE CARDBOARD YOU.
+hint if !kt has:good : hall/kit good : THAT COFFEE HAS SOMEBODY'S NAME ON IT. : 1312. : GIVE THE GOOD COFFEE TO KITTENS.
+hint if !kt !espr : kitchen/espr live/spk : KITTENS WANTS GOOD COFFEE. A KITCHEN HAS A REAL MACHINE. : IT'S STUCK. YOU FIX STUCK THINGS. : USE YOUR BADGE ON THE ESPRESSO MACHINE.
+hint if !kt has:beans : kitchen/espr beans : THOSE BEANS WANT TO BE COFFEE. : THE ESPRESSO MACHINE. : USE THE BEANS ON THE ESPRESSO MACHINE.
+hint if !kt !beansin has:foil !tf : roof/tf foil : SOMEBODY ON THE ROOF HAS BEANS. AND A THINNING HAT. : HE'LL TRADE. : GIVE THE FOIL TO AGENT TINFOIL.
+hint if !kt !beansin tf : roof/beans : HE LEFT THE BEANS UP THERE. : THE ROOF. : TAKE THE BEANS BY THE LAWN CHAIR.
+hint if !kt !beansin : kitchen/foil : BEANS COST FOIL AROUND HERE. : THERE'S FOIL IN THE KITCHEN. : TAKE THE FOIL OFF THE KITCHEN COUNTER.
+hint if !kt has:cup : kitchen/espr cup : THE MACHINE NEEDS SOMEWHERE TO POUR. : UNDER THE SPOUT. : USE THE CLEAN CUP ON THE ESPRESSO MACHINE.
+hint if !kt : kitchen/cups : A GOOD COFFEE WANTS A CLEAN CUP. : THE KITCHEN COUNTER. : TAKE A CLEAN CUP IN THE KITCHEN.
+hint if !rb !lap : ball/lap : ROBOT ONLY GOES WHERE SOMETHING'S WRONG. FIND SOMETHING WRONG. : CHECK DOUG'S SLIDES. : TAP THE LAPTOP IN THE BALLROOM.
+hint if !rb !pw : hall/doug > PASSWORD : THE LAPTOP WANTS A PASSWORD. WHO WOULD KNOW? : DOUG WOULD. : ASK DOUG FOR HIS LAPTOP PASSWORD.
+hint if !rb !typo : ball/lap : YOU HAVE THE PASSWORD NOW. : BACK TO THE BALLROOM. : TAP THE LAPTOP IN THE BALLROOM AGAIN.
+hint if !rb : con/robot > TYPO : THERE'S A TYPO. SOMEBODY NEEDS TO KNOW. : ROBOT'S ON THE CON FLOOR. : TELL ROBOT ABOUT THE TYPO.
+hint if !tf sign : roof/tf > DO NOT DISTURB : THE DOOR'S FORBIDDEN NOW. TELL THE RIGHT PERSON. : HE'S ON THE ROOF. : TELL AGENT TINFOIL ABOUT THE SIGN ON THE BALLROOM.
+hint if !tf has:hanger : con/ball hanger : TINFOIL ONLY WANTS WHAT HE CAN'T HAVE. : THAT SIGN GOES ON A DOOR. : USE THE DOOR HANGER ON THE BALLROOM DOORS.
+hint if !tf !kt : hall/hang : AGENT TINFOIL ONLY GOES WHERE HE'S NOT SUPPOSED TO. : KITTENS HAS A SIGN ON HER DOOR. : TAKE THE HANGER OFF THE DOOR OF 1312.
+hint if !tf : hall/kit : AGENT TINFOIL ONLY GOES WHERE HE'S NOT SUPPOSED TO. : KITTENS LEFT HER SIGN BEHIND. : TAP HER OPEN DOOR, 1312, AND TAKE THE SIGN.
+hint if !vd dark : picks/void > DARK : IT'S DARK IN THERE. SOMEBODY WILL LOVE IT. : THE LOCKPICK ROOM. : TELL VOID THE BALLROOM'S DARK.
+hint if !vd brk : kitchen/brk > BALLROOM : THE BREAKERS ARE OPEN. PICK ONE. : THE BALLROOM ONE. : TAP THE BREAKERS IN THE KITCHEN AND PICK BALLROOM LIGHTS.
+hint if !vd has:pick : kitchen/brk pick : VOID DOESN'T DO LIGHTS. SO, NO LIGHTS. : THERE'S A PADLOCK IN THE KITCHEN. : USE THE LOCKPICK ON THE BREAKERS.
+hint if !vd : picks/big : VOID DOESN'T DO LIGHTS. THE BREAKERS ARE PADLOCKED. : LEARN TO PICK A LOCK. THERE'S A ROOM FOR THAT. : OPEN THE BIG LOCK IN THE LOCKPICK ROOM.
+hint if : hall/doug > ROOM'S READY > SHOWTIME : EVERY SEAT'S FULL. SOMEBODY'S WAITING TO HEAR IT. : HE'S BIG. HE'S COLD. HE'S ON 13. : TELL DOUG HIS ROOM'S READY.

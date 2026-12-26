@@ -7,7 +7,17 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#if defined(ESP_PLATFORM)
+#include <sdkconfig.h>    // which chip: SQW_STAR below must read the same in every file
+#endif
 #include "signatures.h"   // Confidence
+
+// Where the PET row is on this board, for every toast that announces one.
+#if defined(SQW_SMALL)
+#define PET_WHERE "Settings > PET"
+#else
+#define PET_WHERE "Settings > APPEARANCE"
+#endif
 
 namespace Settings {
     enum class Background : uint8_t {
@@ -30,13 +40,29 @@ namespace Settings {
         // already strips Squachy, the pet and the idle flourishes. It did
         // not strip the backdrop, so "boring" still meant a screen full of
         // falling glyphs; this is the rest of that thought.
-        BLACK = 11
+        BLACK = 11,
+        // Alley Cat's rainy alley and her cat, read from ALLEYCAT.PAK on the
+        // SD card every frame (include/alley_bg.h). In the ring only while a
+        // good pack is on the card; saved like any other, so a card that is
+        // out for a while comes back to it.
+        ALLEY = 12
     };
-    static const uint8_t BACKGROUND_COUNT = 12;
+    static const uint8_t BACKGROUND_COUNT = 13;
 
     // Whether a background can be reached from the BACKGROUND row right
-    // now. Everything except BLACK always can.
+    // now. Everything except BLACK and ALLEY always can.
     bool backgroundSelectable(Background b);
+    // AlleyBg says whether its pack is on the card (on mount, on release).
+    void setArtPackReady(bool ready);
+    // The ALLEY CAT pet is earned: Neo's deja vu cat (TH3 0N3), tapped on
+    // both of her walks. unlockAlley() saves it; true the first time.
+    bool alleyUnlocked();
+    bool unlockAlley();
+    // ALLEY CAT mode: while she is the pet (and her card is in), background()
+    // is ALLEY on every screen and the edge taps do not change it. The
+    // question is asked of src/alley/alley_mode.cpp, which registers itself.
+    void setAlleyModeProvider(bool (*fn)());
+    bool alleyMode();
     const char* backgroundName(Background b);
 
     // Reads all fields from NVS (namespace "settings"), falling back to
@@ -46,10 +72,21 @@ namespace Settings {
     void load();
 
     uint8_t    paletteIndex();
+    bool       bigButtons();          // BIGGER BUTTONS on the pages of buttons (ui_settings_grid.inc)
+    void       toggleBigButtons();
+    uint8_t    buttonLook();          // BUTTON STYLE: a Theme::ButtonLook
+    void       cycleButtonLook();
+    void       rehearse(bool on);     // while on, a setting can be stepped without being saved
     void       cyclePalette();       // advances+wraps, persists, applies to Theme
+    // The Settings screen's folded groups (one bit per group), and the board
+    // defaults its changed-dots compare against.
+    uint16_t   foldMask();
+    void       setFoldMask(uint16_t m);
+    bool       defaultRotationLock();
+    uint8_t    defaultAlertSkin();
 
     Background background();
-    void       cycleBackground();    // advances+wraps, persists
+    void       cycleBackground();    // advances+wraps, persists (saved by tick() once the taps stop)
     // For the bench: this session only, NOT saved, so the owner's own pick
     // is back at the next boot. Refuses a background the menu cannot reach.
     bool       previewBackground(Background b);
@@ -61,6 +98,10 @@ namespace Settings {
     // every drawing routine works unchanged.
     void       deskActive(bool on);   // also remembered, so a board switched off on the desk comes back to it
     bool       deskWanted();
+    // SIGNAL MODE (the show), remembered the same way: a board switched off
+    // on the show comes back to it.
+    void       signalActive(bool on);
+    bool       signalWanted();
     void       cycleDeskBackground();
     void       cyclePrevDeskBackground();
     // The desk's own pick, for the DESK MODE page's row -- background() only
@@ -68,7 +109,8 @@ namespace Settings {
     Background deskBackground();
 
     // The desk clock. FONT: 0 the segment digits, 1 Bangers. SIZE: 0 small,
-    // 1 medium (the size it has always been), 2 large. BACKDROP: what plays
+    // 1 medium (the size it has always been), 2 large, 3 X-LARGE (half as big
+    // again as medium, held back where it would not fit). BACKDROP: what plays
     // inside its plate -- 0 plain, 1 digital rain, 2 snow, 3 flying toasters,
     // 4 fire, 5 starfield, 6 fireflies. The time format is 12 or 24 hour.
     uint8_t     clockFont();
@@ -77,6 +119,15 @@ namespace Settings {
     uint8_t     clockSize();
     const char* clockSizeName();
     void        cycleClockSize();
+    // DESK ALERT, what a catch does on the desk (PR #112 by GreyFox01):
+    // CARD, the small card at the bottom left (the default, as it always was);
+    // BIG CARD, a box filling most of the screen for its few seconds; FULL
+    // SCREEN, straight to the ALERT screen as CLEAR does. A tap on either card
+    // opens the full alert.
+    bool        deskAlertFull();
+    bool        deskAlertBig();
+    void        cycleDeskAlert();
+    const char* deskAlertName();
     uint8_t     clockBackdrop();
     const char* clockBackdropName();
     void        cycleClockBackdrop();
@@ -84,6 +135,7 @@ namespace Settings {
     bool        clock24Hour();
     void        toggleClock24Hour();
     void       cyclePrevBackground(); // same, but backward
+    void       tick(uint32_t now);    // from loop(): writes a background choice once the taps stop
 
     // Disables the two CLEAR-screen gestures that cycle background
     // (the left/right edge-zone tap, and boring mode's "tap anywhere"
@@ -117,6 +169,17 @@ namespace Settings {
     bool       colorChecked();
     void       markColorChecked();
 
+#if defined(TAB5)
+    // The Tab5's SCREEN CHECK (main.cpp, runTab5ScreenCheck): whether the
+    // picture is turned half a turn (some units show ours upside down), and
+    // whether the check has been finished. Both survive a reboot.
+    bool       tab5Flip();
+    void       setTab5Flip(bool on);
+    bool       tab5Checked();
+    void       markTab5Checked();
+    void       resetTab5Check();    // forget the answer and the flip: the check runs again
+#endif
+
     // Whether the RSSI/confidence primer (see DetectionInfo::
     // rssiConfidencePrimer()) has ever been shown -- gates it to
     // appear exactly once, the first time anyone taps MORE INFO on a
@@ -141,6 +204,17 @@ namespace Settings {
     void       toggleRotationLock();
 
     // The Legend's aura: lit unless put out on the APPEARANCE page.
+    // The 3D Squachy (src/squachy_star.h): 74 KB of pictures, on the boards with
+    // the flash and the memory to spare. Everybody else draws him, always.
+#if !defined(SQW_STAR)
+#if defined(SQW_SMALL) || (defined(ESP_PLATFORM) && !defined(TAB5) && !(defined(BOARD_HAS_PSRAM) && defined(CONFIG_IDF_TARGET_ESP32S3)))
+#define SQW_STAR 0
+#else
+#define SQW_STAR 1
+#endif
+#endif
+    bool       starLook();      // SQUACHY: 3D rather than drawn
+    void       toggleStarLook();
     bool       auraShown();
     void       toggleAura();
     // DETECTIONS on the APPEARANCE page: XP (the counter buttons across the
@@ -148,12 +222,41 @@ namespace Settings {
     // the full counter rows at the bottom, as before v1.31.0).
     bool       detXp();
     void       toggleDetXp();
+    // LAVA LAMP on the APPEARANCE page, on boards with a battery: the home
+    // screen's battery lamp, on (the default) or off (issue #132).
+    bool       lavaLamp();
+    void       toggleLavaLamp();
+    // SEASONAL on the APPEARANCE page: AUTO shows the December look from
+    // December 1 to 26 (december.h); OFF never does. The HOLIDAY MODE card
+    // asks once a year, and the year it last asked is kept so it does not
+    // ask again.
+    bool       seasonal();
+    void       setSeasonal(bool on);
+    void       toggleSeasonal();
+    uint16_t   seasonAskedYear();
+    void       setSeasonAskedYear(uint16_t year);
+
+    // ALERT CARD on the APPEARANCE page (see alert_skin.h): which window the
+    // alert card is drawn in (0 is the TRAIL card itself, then the eleven
+    // operating-system skins), whether the window opens with its animation,
+    // and whether the skins that sit on a desk show the sunset behind the
+    // window or a plain colour. Panels too small for a window keep TRAIL
+    // whatever the pick.
+    uint8_t    alertSkin();
+    void       setAlertSkin(uint8_t id);
+    void       cycleAlertSkin(bool back);
+    bool       alertAnimate();
+    void       toggleAlertAnimate();
+    bool       alertSunset();
+    void       toggleAlertSunset();
 
     // FONTS on the APPEARANCE page: a slider per kind of text, around the
     // size each board was built with. 0..4 for -2..+2; 2 is as built. Theme
     // decides what a step means on this board and how far it can go
     // (Theme::fontDelta(), Theme::fontRange()).
-    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, BUBBLES, XP_TILES, PETS, COUNT };
+    // TERMINAL is TERMINAL MODE's LOG: its 6x8 font in 10 px rows, or font 2
+    // in 18 px rows (what the large panels are built with).
+    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, BUBBLES, XP_TILES, PETS, TERMINAL, COUNT };
     uint8_t    fontStep(FontKind k);
     void       setFontStep(FontKind k, uint8_t step);
     // And a face: 0 as built, 1 PIXEL, 2 SMOOTH (Theme::fontSmooth()).
@@ -175,6 +278,39 @@ namespace Settings {
     // cameo) for anyone who just wants a plain detector.
     bool       boringMode();
     void       toggleBoringMode();
+
+    // SERIOUS MODE (serious.h): the whole board as an instrument, nobody in
+    // it. boringMode() is true while it is on, so all TERMINAL MODE quiets
+    // stays quiet too.
+    // Left out of the RL Phantom's old flash layout, which has no room for it.
+#ifndef SQW_SERIOUS
+#if defined(RLPHANTOM) && !defined(BOOT_SIGNAL)
+#define SQW_SERIOUS 0
+#else
+#define SQW_SERIOUS 1
+#endif
+#endif
+#if SQW_SERIOUS
+    bool       serious();
+    void       setSerious(bool on);
+    bool       seriousAsked();          // the first-boot question has been answered
+#if defined(SQW_SMALL)
+    bool       buttonHint();            // true for the first eight pages opened: say what the buttons do
+#endif
+    bool       seriousToured();         // its one page of directions has been read
+    void       markSeriousToured();
+    uint8_t    seriousLook();           // 0 FIELD, 1 NIGHT RED, 2 DAYLIGHT
+    const char* seriousLookLabel();
+    void       stepSeriousLook();
+    // SERIOUS MODE's home screen: the summary, or TERMINAL MODE's live log in
+    // the same plain colours. MODE steps between them; remembered.
+    bool       seriousLog();
+    void       setSeriousLog(bool on);
+#else
+    constexpr bool serious() { return false; }
+    constexpr uint8_t seriousLook() { return 0; }
+    constexpr bool seriousLog() { return false; }
+#endif
 
     // 32..255 — floor keeps the backlight from going fully dark and
     // unreadable via the settings screen itself.
@@ -266,6 +402,10 @@ namespace Settings {
     // switched off there boots back into it.
     bool       sensing();
     void       setSensing(bool on);
+    // Which HUMAN SENSING page was showing (0 SENSING .. 3 VITALS), so a
+    // restart comes back to it. Saved when the page is turned.
+    uint8_t    sensePage();
+    void       setSensePage(uint8_t p);
     // EXT SCREEN (the Cardputer ADV): a second panel on the EXT header shows
     // the main scene, and the built-in screen is left for the menus.
     bool       extScreen();
@@ -309,17 +449,37 @@ namespace Settings {
     void        toggleBuzzer();
 
     // ---- SOUND -----------------------------------------------------------
-    // The Freenove S3 boards' speaker (sound.h). SOUND is 0 OFF (the
-    // default: opt in, like the buzzer), 1 ALERTS (a new device, a watch-list
-    // hit, a low battery) or 2 ALL (those plus the squad, the throws, the
-    // pets and the lamp's cable). VOLUME is a percent, 0..100 in steps of
-    // ten from the row's - and + buttons (like BRIGHT). Only the boards with
-    // a speaker show the rows; the values are kept everywhere.
+    // The speaker (sound.h). DEVICE SOUNDS are 0 OFF (the default: opt in,
+    // like the buzzer), 1 ALERTS (a new device, a watch-list hit, the squad's
+    // heads-up, a low battery) or 2 ALL (those plus messages, visitors, throws,
+    // the pets and the cable). Only the boards with a speaker show the rows.
     uint8_t     soundMode();
+    bool        huntTick();         // HUNT ticks (or buzzes) faster as you close in
+    void        toggleHuntTick();
+    uint16_t    huntBest();                       // the quickest catch, in seconds; 0 = none yet
+    bool        huntBest(uint16_t secs);          // a new one; true (and kept) if it beats that
     const char* soundModeName();
     void        cycleSoundMode();
     uint8_t     soundVolume();                    // 0..100
     void        adjustSoundVolume(int8_t delta);  // clamps, persists
+    // Which set each event (SoundKit::Event) plays from, or PICK_OFF.
+    constexpr uint8_t SOUND_MIX = 254;            // soundSet(): not all from one
+    uint8_t     soundPick(uint8_t ev);
+    void        cycleSoundPick(uint8_t ev);       // through the sets, then silent
+    uint8_t     soundSet();                       // the set they all share, PICK_OFF, or SOUND_MIX
+    const char* soundSetName();
+    void        setSoundSet(uint8_t set);
+    void        cycleSoundSet();
+    uint8_t     soundOften();                     // SoundKit::Often
+    const char* soundOftenName();
+    void        cycleSoundOften();
+    // The show's: a volume for films and bumpers, and whether bumpers (which
+    // nobody asked for) may use it. The switch for both is the TV remote's
+    // SOUND key (ShowMem::sound).
+    uint8_t     showVolume();
+    void        adjustShowVolume(int8_t delta);
+    bool        bumperSound();
+    void        toggleBumperSound();
 
     // ---- LORA ------------------------------------------------------------
     // The wireless slot: OFF, FOCUS on one profile, or SURVEY over the band
@@ -334,13 +494,13 @@ namespace Settings {
     // default: the radio takes turns between the two). Applied by
     // Lora::applyListen().
     uint8_t     loraListen();
-    void        setLoraListen(uint8_t v);   // 0 off, 1 Meshtastic, 2 MeshCore, 3 both
+    void        setLoraListen(uint8_t v);   // 0 off, 1 Meshtastic, 2 MeshCore, 3 both, 4 LoRaWAN
     void        cycleLoraListen();
     const char* loraListenName();
     // LORA TX (the T-Deck): what the chats' compose line sends at. 0 = off,
     // else dBm. Off by default: a sniffer that talks is opt-in.
     uint8_t     loraTxDbm();
-    void        cycleLoraTx();         // OFF -> 10 dBm -> 20 dBm -> OFF
+    void        cycleLoraTx();         // OFF -> 10 dBm -> 20 dBm -> 22 dBm -> OFF
     const char* loraTxName();
     uint8_t     loraRegion();
     void        setLoraRegion(uint8_t r);
@@ -404,12 +564,31 @@ namespace Settings {
     // message. ON by default. Key "loraMsgSnd".
     bool        loraMsgSound();
     void        toggleLoraMsgSound();
+    // LOOK: how busy the LORA page is. 0 FANCY (every effect, the default),
+    // 1 CALM (same layout, no sparkle), 2 PLAIN (a NODES HEARD list in place
+    // of the radar), 3 CHATS (one numbers line and a tall chat window).
+    // Key "loraLook".
+    uint8_t     loraLook();
+    void        cycleLoraLook();                 // FANCY -> CALM -> PLAIN -> CHATS -> FANCY
+    const char* loraLookName();
+    // SAVE CHATS: the LoRa chats kept in flash through a restart (the T-Deck,
+    // include/lora_chat_store.h). ON by default. Key "loraSaveCh". Flipping
+    // it is not enough on its own: the caller tells Lora::saveChatsChanged().
+    bool        loraSaveChats();
+    void        toggleLoraSaveChats();
     // MESHTASTIC PRESET: the preset Meshtastic is listened to and sent on, by
     // name ("MediumFast"), so it means the same in EU 868 and US 915. "" is
     // the default, LongFast. Found in the band plan by Lora::meshPresetFind.
     // Key "loraMtPre".
     const char* loraMtPreset();
     void        setLoraMtPreset(const char* name);
+    // CUSTOM: a frequency of the user's own for both meshes, as typed on
+    // LORA SETTINGS ("915.0", or "915.0 250 11 5": MHz, BW kHz, SF, CR;
+    // Lora::parseCustom reads it). "" is off, the band plan's own spots.
+    // Kept as typed, so a line saved under another REGION is simply not
+    // used there. Key "loraCustom".
+    const char* loraCustom();
+    void        setLoraCustom(const char* line);
     // The CHANNEL CHIP on the T-Deck's compose lines: which channel each
     // network's texts go out on, by NAME ("#hiking", "RidgeCrew"), never by
     // index -- an index shifts when a channel above it is removed on the
@@ -467,6 +646,9 @@ namespace Settings {
     const char* lightColorName();
     uint8_t     lightBrightness();       // 1..7, caps everything
     void        cycleLightBrightness();
+    // The console's LIGHT <color>: on, solid, that color, full brightness.
+    // False if there is no such color.
+    bool        lightShow(const char* name);
 
     // REMOTE UPDATE: whether a squad update nudge over SquachMesh may start
     // an update on this board. OFF by default -- a board in a pocket that
@@ -480,6 +662,18 @@ namespace Settings {
     bool        updateCheck();
     void        toggleUpdateCheck();
 
+    // CARD BACKUP: a copy of the settings and unlocks on the SD card, kept up
+    // to date (sd_save.h). On from the start: it is no use to anybody who
+    // only finds it after losing them.
+    bool        sdSave();
+    void        toggleSdSave();
+
+    // NEWS FEED: while the boot check is on the saved WiFi, also fetch real
+    // headlines for NEWSROOM from news.squachwatch.com (news_feed.h). Off
+    // from new: it is the board asking a server for something, if only that.
+    bool        newsFeed();
+    void        toggleNewsFeed();
+
     // TIME ZONE: an index into Clock's zone table, applied at load and on
     // every change. UTC until somebody picks one; timeZoneChosen() says
     // whether anybody has, so Squachy can ask once.
@@ -489,6 +683,9 @@ namespace Settings {
     void        stepTimeZone(int dir);      // the card's arrows: steps without choosing
     void        setTimeZone(uint8_t i);     // from the ZONE serial command
     void        markTimeZoneChosen();       // THIS IS RIGHT on the card
+#if defined(SQW_DEVTOOLS)
+    void        unmarkTimeZoneChosen();     // dev: the card asks again
+#endif
     bool        timeZoneChosen();
 
     // SHOW PHRASE: whether this board ever prints its five words. OFF makes
@@ -532,6 +729,11 @@ namespace Settings {
     // included -- it's the "matched a signature but not a specific
     // brand" fallback, not a type someone would want to blanket-mute.
     bool     typeEnabled(DetectionType t);
+    // Voice recorders: LISTENER devices with a switch of their own that
+    // arrives ON. Somebody recording a room is worth knowing about even for
+    // an owner who keeps speakers muted (see isRecorderVendor()).
+    bool     recordersEnabled();
+    void     toggleRecorders();
 
     // How big Squachy is drawn, as a percentage of the size the layout
     // would otherwise give him. SMALL 70, MEDIUM 85, LARGE 100.
@@ -642,6 +844,14 @@ namespace Settings {
     const char* squachySizeLabel();
     void        cycleSquachySize();
     void     toggleType(DetectionType t);
+    // Kinds the owner switched off: the two that arrive off do not count.
+    bool     typeOffByHand(DetectionType t);
+    uint8_t  offByHand();          // how many, voice recorders included
+    void     turnAllBackOn();
+    // Everything on the Settings pages back to how a new board has it. Not the
+    // squad, WiFi, PIN, ignore list, MY ALERTS, LoRa, time zone or the answers
+    // to the first-boot checks (colours, screen, touch).
+    void     restoreDefaults();
     uint8_t  enabledTypeCount();   // for a Settings-row "12/14" summary
 
     // How far along an unfinished easter-egg hunt is, kept across restarts.

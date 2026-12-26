@@ -1,5 +1,11 @@
 // SquachWatch-CYD — the pet. See pet.h.
+#if defined(ESP_PLATFORM)
+#include <new>
+#include "word_ram.h"
+#include <esp_heap_caps.h>
+#endif
 #include "pet.h"
+#include "due.h"
 #include "theme.h"
 #include "squachy.h"
 #include "lil_guy.h"
@@ -14,6 +20,18 @@
 
 
 namespace Pet {
+
+// ---- ZOOMIES --------------------------------------------------------------------
+// The pet's clock: the caller's, plus however far zoomies have pushed it on.
+static uint32_t s_warp = 0, s_warpLast = 0, s_zoomUntil = 0;
+static uint32_t pnow(uint32_t now) {
+    if (s_warpLast && (int32_t)(now - s_warpLast) > 0 && s_zoomUntil && (int32_t)(now - s_zoomUntil) < 0)
+        s_warp += 2u * (now - s_warpLast);
+    if (!s_warpLast || (int32_t)(now - s_warpLast) > 0) s_warpLast = now;
+    return now + s_warp;
+}
+void zoomies(uint32_t now, uint32_t ms) { pnow(now); s_zoomUntil = now + ms; }
+bool zooming(uint32_t now) { return s_zoomUntil && (int32_t)(now - s_zoomUntil) < 0; }
 
 // ---- the zoom -------------------------------------------------------------
 // On the large panels the pets live in a world half the screen's size: they
@@ -183,6 +201,8 @@ static const char* placeLine(uint8_t pick) {
         { static const char* const L[3] = { "SKY MOVING.", "STARS COLD.", "YETI DIZZY." };    return L[pick % 3]; }
     case Settings::Background::TERMINAL:
         { static const char* const L[3] = { "WORDS FALL.", "YETI NO READ.", "GREEN. HUH." };  return L[pick % 3]; }
+    case Settings::Background::ALLEY:
+        { static const char* const L[3] = { "KITTY!", "CAT. SMALL.", "BOX MINE?" };          return L[pick % 3]; }
     default: return nullptr;
     }
 }
@@ -328,6 +348,9 @@ static const char* clipCatchLine(uint8_t type) {
         case DetectionType::EVILTWIN:    return "That WiFi has an evil twin. Tip: don't join the evil one.";
         case DetectionType::HACKER:      return "It looks like a hacker tool. Hello, colleague.";
         case DetectionType::IBEACON:     return "A shop beacon wants to sell you things. Tip: walk faster.";
+        case DetectionType::LORAWAN:     return "It looks like a LoRaWAN network. The meters are talking.";
+        case DetectionType::MINE:        return "It looks like the WiFi you asked about. Would you like a reminder?";
+        case DetectionType::LISTENER:    return "It looks like a smart speaker. Tip: it heard that.";
         default:                         return nullptr;
     }
 }
@@ -539,7 +562,7 @@ extern int16_t s_jX, s_jY, s_jR;
 
 void noteCatch(uint8_t type) {
     if (toasterOn()) { toasterNoteCatch(type); return; }
-    if (meatyOn()) { if (!ballOut(millis())) meatyNoteCatch(type); return; }   // not banked through a sentence
+    if (meatyOn()) { if (!ballOut(pnow(millis()))) meatyNoteCatch(type); return; }   // not banked through a sentence
     if (Squachy::petChoice() != Squachy::PetId::CLIPPY) return;
     s_cPending = (uint8_t)(type + 1);
 }
@@ -550,6 +573,17 @@ void noteCatch(uint8_t type) {
 static uint32_t s_cShownMs = 0, s_cLastNow = 0;
 static bool     s_cFlung = false;           // this flight began with a throw, not a drop
 static bool clipTalking() { return s_cLine && s_cShownMs < CLIP_TALK_MS; }
+// Squachy talks first. On the small boards the two balloons land on top of
+// each other, so C1iPPY's waits while Squachy's is up. His time only runs
+// while it shows, so the line still gets all of it, just later.
+static bool clipMayShow() {
+#if defined(SQW_SMALL)
+    // Not just his bubble: a pat or a toss still playing out counts too.
+    return !Squachy::reacting();
+#else
+    return true;
+#endif
+}
 
 static void clipSay(const char* line, uint32_t now, bool caught) {
     s_cShownMs = 0;
@@ -562,7 +596,7 @@ static void clipSay(const char* line, uint32_t now, bool caught) {
 
 bool clippyHit(int x, int y) {
     x /= s_k; y /= s_k;
-    if (ballOut(millis())) return ballHit(x, y);
+    if (ballOut(pnow(millis()))) return ballHit(x, y);
     if (toasterOn()) return toasterHit(x, y);
     if (meatyOn()) return meatyHit(x, y);
     if (yetiChosen()) return yetiHit(x, y);
@@ -571,6 +605,7 @@ bool clippyHit(int x, int y) {
 }
 
 void clippyPoke(uint32_t now) {
+    now = pnow(now);
     if (toasterOn()) { toasterPoke(now); return; }
     if (meatyOn()) { meatyPoke(now); return; }
     if (yetiChosen()) { yetiPoke(now); return; }
@@ -583,7 +618,7 @@ void clippyPoke(uint32_t now) {
 }
 
 static bool clippyCenterZ(int& x, int& y) {
-    if (ballOut(millis())) { if (s_jX < -50) return false; x = s_jX; y = s_jY - s_jR; return true; }
+    if (ballOut(pnow(millis()))) { if (s_jX < -50) return false; x = s_jX; y = s_jY - s_jR; return true; }
     if (toasterOn()) return toasterCenter(x, y);
     if (meatyOn()) return meatyCenter(x, y);
     if (yetiChosen()) return yetiCenter(x, y);
@@ -598,6 +633,7 @@ bool clippyCenter(int& x, int& y) {
 }
 
 void clippyGrab(int x, int y, uint32_t now) {
+    now = pnow(now);
     x /= s_k; y /= s_k;
     if (ballOut(now)) { s_jGrab = true; return; }
     if (toasterOn()) { toasterGrab(x, y, now); return; }
@@ -611,6 +647,7 @@ void clippyGrab(int x, int y, uint32_t now) {
 }
 
 void clippyDrag(int x, int y, uint32_t now) {
+    now = pnow(now);
     x /= s_k; y /= s_k;
     if (s_jGrab) return;
     if (toasterOn()) { toasterDrag(x, y, now); return; }
@@ -629,6 +666,7 @@ static void clipLaunch(float vx, float vy, uint32_t now) {
 }
 
 void clippyRelease(uint32_t now) {
+    now = pnow(now);
     if (s_jGrab) { s_jGrab = false; ballPoke(now); return; }
     if (toasterOn()) { toasterRelease(now); return; }
     if (meatyOn()) { meatyRelease(now); return; }
@@ -644,7 +682,15 @@ void clippyRelease(uint32_t now) {
 }
 
 // ---- the wire ----------------------------------------------------------------
-static uint8_t s_cGrid[CLIP_H][CLIP_W];     // 0 nothing, 1 outline, 2 wire, 3 highlight
+// 0 nothing, 1 outline, 2 wire, 3 highlight: two bits a cell, four cells a
+// byte, so the grid is 368 bytes of fixed RAM rather than 1,472.
+static uint8_t s_cGrid[CLIP_H][(CLIP_W + 3) / 4];
+static inline uint8_t clipCell(int gy, int gx) { return (uint8_t)((s_cGrid[gy][gx >> 2] >> ((gx & 3) * 2)) & 3); }
+static inline void clipSet(int gy, int gx, uint8_t c) {
+    uint8_t& b = s_cGrid[gy][gx >> 2];
+    const int sh = (gx & 3) * 2;
+    b = (uint8_t)((b & ~(3 << sh)) | ((c & 3) << sh));
+}
 static float   s_cSq = 1.0f;                // squash: 1 none, under 1 flattened
 
 static inline void clipMap(float& x, float& y) {
@@ -660,7 +706,7 @@ static void clipStamp(float x, float y, int r, uint8_t code) {
             if (dx * dx + dy * dy > r * r + r) continue;
             const int gx = cx + dx, gy = cy + dy;
             if (gx < 0 || gy < 0 || gx >= CLIP_W || gy >= CLIP_H) continue;
-            if (s_cGrid[gy][gx] < code || code == 3) s_cGrid[gy][gx] = code;
+            if (clipCell(gy, gx) < code || code == 3) clipSet(gy, gx, code);
         }
 }
 // The wire as one path: inner leg, small turn, up, top turn, the long leg,
@@ -700,17 +746,23 @@ static void clipDraw(TFT_eSPI& t, int x, int y, uint32_t now, ClipFace face) {
     if (face == ClipFace::SMUG) wig = (int)lroundf(sinf((float)now / 220.0f) * 2.0f);
     const bool surprised = face == ClipFace::SURPRISED;
 
-    memset(s_cGrid, 0, sizeof s_cGrid);
-    for (uint8_t pass = 0; pass < 3; pass++) clipPath(wig, surprised, pass);
+    // The wire is the same until it bends, so the grid is kept and laid out
+    // again only then: it is most of what he costs, and he mostly stands still.
+    static float s_was = 0.0f; static int8_t s_wasWig = 0; static bool s_wasUp = false;   // 0: nothing laid yet
+    if (s_was != s_cSq || s_wasWig != wig || s_wasUp != surprised) {
+        s_was = s_cSq; s_wasWig = (int8_t)wig; s_wasUp = surprised;
+        memset(s_cGrid, 0, sizeof s_cGrid);
+        for (uint8_t pass = 0; pass < 3; pass++) clipPath(wig, surprised, pass);
+    }
 
     // A shadow to stand on, then the wire a run at a time.
     Theme::dimRegion(t, x + 1, y + 42, 22, 2, 128);
     for (int gy = 0; gy < CLIP_H; gy++) {
         int gx = 0;
         while (gx < CLIP_W) {
-            const uint8_t c = s_cGrid[gy][gx];
+            const uint8_t c = clipCell(gy, gx);
             int e = gx + 1;
-            while (e < CLIP_W && s_cGrid[gy][e] == c) e++;
+            while (e < CLIP_W && clipCell(gy, e) == c) e++;
             if (c) t.drawFastHLine(x + gx, y + gy, e - gx, col[c == 1 ? OUT : c == 2 ? WIRE : HI]);
             gx = e;
         }
@@ -902,7 +954,7 @@ static void clippyTick(TFT_eSPI& t, uint32_t now, int screenW, int floorY) {
     if (const char* intro = Squachy::takeClippyIntro()) {
         clipSay(intro, now, false);
         s_cAnswered = true;
-        Theme::showToast("C1iPPY", "your new pet. Settings > Pet", Theme::CYAN, 3500);
+        if (!Settings::serious()) Theme::showToast("C1iPPY", "your new pet. " PET_WHERE, Theme::CYAN, 3500);
         s_cNextTip = now + 60000;
     }
     if (!s_cNextTip) s_cNextTip = now + 6000;
@@ -990,7 +1042,7 @@ static void clippyTick(TFT_eSPI& t, uint32_t now, int screenW, int floorY) {
             s_cX = (int16_t)lroundf(s_cF.x);
             s_cY = (int16_t)lroundf(s_cF.y);
             clipDraw(t, s_cX, s_cY, now, tf);
-            if (clipTalking() && s_cTh == ClipThrow::SIT) {
+            if (clipTalking() && s_cTh == ClipThrow::SIT && clipMayShow()) {
                 clipBalloon(t, s_cLine, s_cX, s_cY, screenW, t.height());
                 s_cShownMs += seenMs;
             }
@@ -1018,7 +1070,7 @@ static void clippyTick(TFT_eSPI& t, uint32_t now, int screenW, int floorY) {
     s_cX = (int16_t)lroundf(x);
     s_cY = (int16_t)(bot - 44 + (int)lroundf(hop));
     clipDraw(t, s_cX, s_cY, now, face);
-    if (talking && !inHop) {
+    if (talking && !inHop && clipMayShow()) {
         clipBalloon(t, s_cLine, s_cX, s_cY, screenW, t.height());
         s_cShownMs += seenMs;
     }
@@ -1061,7 +1113,68 @@ bool drawnAt(int& x, int& y) {
     return false;
 }
 
+// ---- Mothman --------------------------------------------------------------
+// He hovers in the right-hand part of the band rather than walking the floor
+// like the others. Where he was last drawn, in screen pixels, is kept for the
+// tap test, and only trusted for a quarter second: a tap on the spot he left
+// when the screen changed under him is not a tap on him.
+static int s_mothX = 0, s_mothY = 0;
+static uint32_t s_mothDrawnAt = 0, s_mothPowerAt = 0;
+static constexpr uint32_t MOTH_POWER_MS = 3500;   // how long a tap's glowing swoop lasts
+
+static bool mothmanOut() {
+    return Squachy::petChoice() == Squachy::PetId::MOTHMAN &&
+           Squachy::mothmanUnlocked() && !Squachy::jailed();
+}
+
+// Wings first, then the body over their roots, then the red eyes. Powered,
+// the wings go red, beat faster and a ring pulses round him.
+void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, bool powered) {
+    const uint16_t wing = powered ? 0xA165 : 0x51ED;
+    const uint16_t shade = powered ? 0x5825 : 0x2947;
+    const int flap = (int)(3.0f * sinf(now / (powered ? 40.0f : 95.0f)));
+    for (int side : {-1, 1}) {
+        const int tip = x + side * 15 * scale;
+        const int high = y - (7 + flap) * scale;
+        t.fillTriangle(x, y, tip, high, x + side * 11 * scale, y + 7 * scale, wing);
+        t.fillTriangle(x, y + 2 * scale, tip, high, x + side * 8 * scale, y + 4 * scale, shade);
+        t.drawLine(x, y, tip, high, wing);
+        t.drawLine(x + side * 2 * scale, y - 3 * scale,
+                   x + side * 5 * scale, y - 8 * scale, wing);
+    }
+    t.fillCircle(x, y + 2 * scale, 5 * scale, 0x39CA);
+    t.fillCircle(x, y - 3 * scale, 5 * scale, 0x39CA);
+    t.fillCircle(x - 2 * scale, y - 3 * scale, scale, 0xFA08);
+    t.fillCircle(x + 2 * scale, y - 3 * scale, scale, 0xFA08);
+    if (powered) t.drawCircle(x, y, (16 + (now / 90) % 4) * scale, 0xF986);
+}
+
+// On the DESK clock he hangs from the plate's edge by two legs.
+void drawMothmanPerch(TFT_eSPI& t, int x, int y, uint32_t now) {
+    if (!mothmanOut()) return;
+    const int k = 1;
+    t.drawLine(x - 3, y, x - 3, y + 7, 0x51ED);
+    t.drawLine(x + 3, y, x + 3, y + 7, 0x51ED);
+    drawMothman(t, x, y + 11, k, now);
+}
+
+// The tap is his whenever it lands on him, so a second tap mid-swoop does
+// not fall through to Squachy; only a fresh swoop chirps.
+bool mothmanTap(int x, int y, uint32_t now) {
+    now = pnow(now);
+    if (!mothmanOut() || !s_mothDrawnAt || now - s_mothDrawnAt > 250 ||
+        abs(x - s_mothX) > 18 * s_k || abs(y - s_mothY) > 12 * s_k) return false;
+    if (!s_mothPowerAt || now - s_mothPowerAt >= MOTH_POWER_MS) {
+        s_mothPowerAt = now;
+        Squachy::unlockMothmanPowerOutfit();
+        Sound::play(Sound::Id::WD_FIX);     // the GPS-fix pair: two rising notes
+    }
+    return true;
+}
+
 void reset() {
+    s_mothDrawnAt = 0;
+    s_mothPowerAt = 0;
     toasterReset();
     meatyReset();
     jailReset();
@@ -1120,7 +1233,7 @@ static void yetiTick(TFT_eSPI& t, uint32_t now, int screenW, int cx, int halfW, 
     switch (s_yPhase) {
     case YPhase::AWAY: {
         if (!s_yNextAt) s_yNextAt = now + 9000u;
-        if (now < s_yNextAt) return;
+        if (pending(now, s_yNextAt)) return;
         // What kind of visit this is gets decided before he sets off, so the
         // walk-on already knows where it is going.
         const uint8_t pick = (uint8_t)random(0, 100);
@@ -1243,6 +1356,9 @@ static void yetiTick(TFT_eSPI& t, uint32_t now, int screenW, int cx, int halfW, 
 
 
 void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
+    now = pnow(now);
+    // ALLEY CAT is drawn by her own code (src/alley/), not here.
+    if (Squachy::petChoice() == Squachy::PetId::ALLEY_CAT) return;
     s_balloonCeil = bandTop * s_k;
     if (Squachy::petChoice() != Squachy::PetId::MEATY || ballOut(now)) meatyAway();
     // Serving time: the pet is in custody, and the ball is out instead. Or
@@ -1272,6 +1388,23 @@ void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
         return;
     }
     s_mX = -100;
+    if (which == Squachy::PetId::MOTHMAN) {
+        s_phase = Phase::AWAY;
+        s_yPhase = YPhase::AWAY;
+        // A slow drift on two sines, a third of the way down the band; a
+        // tap's swoop widens the side-to-side to a third of the screen.
+        if (mothmanOut() && screenW >= 40 && bandBottom - bandTop >= 26) {
+            const bool powered = s_mothPowerAt && now - s_mothPowerAt < MOTH_POWER_MS;
+            const int x = screenW * 3 / 4 + (int)((powered ? screenW / 6 : 6) * sinf(now / 230.0f));
+            const int y = bandTop + 14 + (bandBottom - bandTop - 26) / 3
+                          + (int)(5.0f * sinf(now / 180.0f));
+            s_mothX = x * s_k;
+            s_mothY = y * s_k;
+            s_mothDrawnAt = now;
+            drawMothman(t, x, y, 1, now, powered);
+        }
+        return;
+    }
     if (!Squachy::petUnlocked() || which == Squachy::PetId::OFF) {
         s_phase  = Phase::AWAY;
         s_yPhase = YPhase::AWAY;
@@ -1362,7 +1495,7 @@ void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
     switch (s_phase) {
     case Phase::AWAY: {
         if (!s_nextAt) s_nextAt = now + 8000u;      // first appearance, after a beat
-        if (now < s_nextAt) return;
+        if (pending(now, s_nextAt)) return;
         // Random side every time, so he is not a metronome.
         s_fromLeft = (random(0, 2) == 0);
         s_quip     = (uint8_t)random(0, QUIPS_N);
@@ -1516,12 +1649,148 @@ void tick(TFT_eSPI& t, uint32_t now, int screenW, int bandTop, int bandBottom) {
 // than clear and scan 38 KB to find it empty (about five frames a second on
 // the 3.5", measured 2026-10-09).
 bool anyOut(uint32_t now) {
+    now = pnow(now);
+    if (Squachy::petChoice() == Squachy::PetId::ALLEY_CAT) return false;
     if (ballOut(now)) return true;
     const Squachy::PetId which = Squachy::petChoice();
     if (which == Squachy::PetId::CLIPPY)  return Squachy::clippyUnlocked();
     if (which == Squachy::PetId::TOASTER) return Squachy::toasterUnlocked();
     if (which == Squachy::PetId::MEATY) return Squachy::meatyUnlocked();
+    if (which == Squachy::PetId::MOTHMAN) return mothmanOut();
     return Squachy::petUnlocked() && which != Squachy::PetId::OFF;
+}
+
+// ---- the show's spokespets ------------------------------------------------
+// SIGNAL MODE's commercials borrow the pets. Each is drawn exactly as it is
+// on the home screen, once, at its own size, into a small scratch layer;
+// what it drew is then found, and set down on the show's frame at a whole
+// multiple, feet on (cx, by). A pet not yet earned stands in as a shadow.
+static const int CAM_W = 64, CAM_H = 64;
+static const uint16_t CAM_KEY = 0xF81F;
+#if SQW_WORD_RAM
+// The layer is 4 KB, and a CYD with a card in has under 5 KB free while the
+// show runs: a pet on screen took it to 460 bytes, and whatever asked for
+// memory next took the board down (soak board, 2026-12-21). A classic ESP32
+// has some instruction RAM left over that only whole words can be read from
+// or written to, so nothing else can use it; the layer lives there, four
+// 8-bit pixels to the word. volatile: the compiler must not turn a word
+// read into a byte read, which faults there.
+class CamLayer : public TFT_eSprite {
+    volatile uint32_t* _words = nullptr;
+    static uint8_t to8(uint32_t c) { return (uint8_t)((c & 0xE000) >> 8 | (c & 0x0700) >> 6 | (c & 0x0018) >> 3); }
+    void put(int i, uint8_t v) { const int sh = (i & 3) * 8; volatile uint32_t& w = _words[i >> 2]; w = (w & ~(0xFFu << sh)) | ((uint32_t)v << sh); }
+public:
+    explicit CamLayer(TFT_eSPI* t) : TFT_eSprite(t) {}
+    ~CamLayer() { drop(); }
+    bool inWords() const { return _words != nullptr; }
+    bool make() {
+        if (void* p = wordRam(CAM_W * CAM_H)) {
+            _words = (volatile uint32_t*)p;
+            _iwidth = _dwidth = _bitwidth = CAM_W; _iheight = _dheight = CAM_H;
+            _bpp = 8; _created = true;
+            setViewport(0, 0, CAM_W, CAM_H);
+            return true;
+        }
+        // Ordinary memory only while it leaves the board room to work.
+        if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < CAM_W * CAM_H + 4096) return false;
+        setColorDepth(8);
+        return createSprite(CAM_W, CAM_H) != nullptr;
+    }
+    void drop() {
+        if (!_words) { deleteSprite(); return; }
+        _created = false; heap_caps_free((void*)_words); _words = nullptr;
+    }
+    void drawPixel(int32_t x, int32_t y, uint32_t color) override {
+        if (!_words) { TFT_eSprite::drawPixel(x, y, color); return; }
+        if (x < 0 || y < 0 || x >= CAM_W || y >= CAM_H) return;
+        put(y * CAM_W + x, to8(color));
+    }
+    void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) override {
+        if (!_words) { TFT_eSprite::fillRect(x, y, w, h, color); return; }
+        if (x < 0) { w += x; x = 0; }
+        if (y < 0) { h += y; y = 0; }
+        if (x + w > CAM_W) w = CAM_W - x;
+        if (y + h > CAM_H) h = CAM_H - y;
+        if (w < 1 || h < 1) return;
+        const uint8_t v = to8(color); const uint32_t v4 = v * 0x01010101u;
+        for (; h--; y++) {
+            int i = y * CAM_W + x; const int e = i + w;
+            while (i < e) { if (!(i & 3) && i + 4 <= e) { _words[i >> 2] = v4; i += 4; } else put(i++, v); }
+        }
+    }
+    void drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) override {
+        if (_words) fillRect(x, y, w, 1, color); else TFT_eSprite::drawFastHLine(x, y, w, color);
+    }
+    void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) override {
+        if (_words) fillRect(x, y, 1, h, color); else TFT_eSprite::drawFastVLine(x, y, h, color);
+    }
+    // The wide lines (the Yeti's arms) go through a window, a pixel at a time.
+    // Off the layer the window is parked one row below it: written nowhere.
+    void pushColor(uint16_t color) override {
+        if (!_words) { TFT_eSprite::pushColor(color); return; }
+        drawPixel(_xptr, _yptr, color);
+        if (++_xptr > _xe) { _xptr = _xs; if (++_yptr > _ye) _yptr = _ys; }
+    }
+    uint16_t readPixel(int32_t x, int32_t y) override {
+        if (!_words) return TFT_eSprite::readPixel(x, y);
+        if (x < 0 || y < 0 || x >= CAM_W || y >= CAM_H) return 0xFFFF;
+        const int i = y * CAM_W + x;
+        const uint16_t c = (uint16_t)((_words[i >> 2] >> ((i & 3) * 8)) & 0xFF);
+        static const uint8_t BLUE[4] = { 0, 11, 21, 31 };
+        return c ? (uint16_t)((c & 0xE0) << 8 | (c & 0xC0) << 5 | (c & 0x1C) << 6 | (c & 0x1C) << 3 | BLUE[c & 3]) : 0;
+    }
+};
+#else
+class CamLayer : public TFT_eSprite {
+public:
+    explicit CamLayer(TFT_eSPI* t) : TFT_eSprite(t) {}
+    bool make() { setColorDepth(8); return createSprite(CAM_W, CAM_H) != nullptr; }   // 4 KB, not 8
+    void drop() { deleteSprite(); }
+};
+#endif
+static CamLayer* s_cam = nullptr;
+void cameoFree() { if (s_cam) { s_cam->drop(); delete s_cam; s_cam = nullptr; } }
+static bool drawPetInto(TFT_eSprite& c, uint8_t which, uint32_t now, bool talking) {
+    const int mx = CAM_W / 2, fy = CAM_H - 3;
+    switch ((Squachy::PetId)which) {
+        case Squachy::PetId::SHAGGY:  Theme::drawLilGuy(c, mx - LILGUY_W * SCALE / 2, fy, now, SCALE, false); break;
+        case Squachy::PetId::YETI:    Theme::drawYeti(c, mx, fy, now, Theme::YetiPose::STAND); break;
+        case Squachy::PetId::CLIPPY:  clipDraw(c, mx - CLIP_W / 2, fy - CLIP_H, now, talking ? ClipFace::TALK : ClipFace::SMUG); break;
+        case Squachy::PetId::TOASTER: toastDraw(c, mx - TOAST_W / 2, fy - TOAST_H, now, talking ? TFace::TALK : TFace::BRAVE, 1.0f, 0.0f, false, false); break;
+        case Squachy::PetId::BALL:    ballDraw(c, mx, fy, 10, now, talking ? 0 : 3); break;
+        case Squachy::PetId::MEATY: { const int k0 = MW_K, ox = s_mOx, oy = s_mOy; MW_K = 256; mwAnchor(mx, fy);   // his own size, round his own feet
+                                      mwBall(c, mx, fy, MW_W, MW_H, 256, 256, 0, 0, talking ? MFace::TALK : MFace::HAPPY, now, talking, false);
+                                      MW_K = k0; mwAnchor(ox, oy); break; }
+        case Squachy::PetId::MOTHMAN: drawMothman(c, mx, fy - 22, 1, now, false); break;
+        default: return false;
+    }
+    return true;
+}
+bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now, bool talking, bool shadow, int* top, bool flip) {
+    if (!s_cam) {
+        s_cam = new (std::nothrow) CamLayer(&dst);
+        if (!s_cam) return false;
+        if (!s_cam->make()) { delete s_cam; s_cam = nullptr; return false; }
+    }
+    CamLayer& c = *s_cam;
+    c.fillRect(0, 0, CAM_W, CAM_H, CAM_KEY);
+    const uint16_t key = c.readPixel(0, 0);   // the key as the 8-bit layer gives it back
+    if (!drawPetInto(c, which, now, talking)) return false;
+    // what it drew
+    int x0 = CAM_W, x1 = -1, y0 = CAM_H, y1 = -1;
+    for (int y = 0; y < CAM_H; y++) for (int x = 0; x < CAM_W; x++)
+        if (c.readPixel(x, y) != key) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return false;
+    const int ox = cx - ((x0 + x1 + 1) * k) / 2, oy = by - (y1 + 1) * k;
+    if (top) *top = oy + y0 * k;
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+        const uint16_t p = c.readPixel(x, y);
+        if (p == key) continue;
+        const uint16_t col = shadow ? (uint16_t)0x18C6 : p;
+        const int px = flip ? (x0 + x1 - x) : x;
+        dst.fillRect(ox + px * k, oy + y * k, k, k, col);
+    }
+    return true;
 }
 
 }  // namespace Pet

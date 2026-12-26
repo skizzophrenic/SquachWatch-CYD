@@ -12,6 +12,7 @@
 #include <cstring>
 
 namespace Clock {
+    uint32_t localDay() { return 0; }
 bool     g_trusted = true;
 uint32_t g_epoch   = 1789560000u;   // 2026-09-16 around noon UTC
 bool     g_night   = false;
@@ -22,7 +23,10 @@ bool     night()    { return g_night; }
 
 int main() {
     suite("Every type has a card, in order");
-    ck("seventeen entries", Dex::ENTRIES == (uint8_t)DetectionType::COUNT - 1);
+    ck("nineteen entries", Dex::ENTRIES == 19 && Dex::ENTRIES == CATALOGUE_N);
+    ck("LISTENER is the last", Dex::typeAt(Dex::ENTRIES - 1) == DetectionType::LISTENER);
+    // MY ALERTS is the owner's own list, not a kind of kit to collect.
+    ck("and none for MY ALERTS", Dex::indexOf(DetectionType::MINE) == Dex::ENTRIES);
     bool order = true, filled = true, fits = true;
     for (uint8_t i = 0; i < Dex::ENTRIES; i++) {
         const DetectionType t = Dex::typeAt(i);
@@ -54,9 +58,12 @@ int main() {
     Dex::note(T, -41);
     ck("a stronger one does", Dex::record(T).bestRssi == -41);
     Clock::g_night = true;
+    Clock::g_epoch += 3600;
+    for (int i = 0; i < 500; i++) { Dex::note(T, -90); Clock::g_epoch += 60; }
+    ck("a tag by the bed all night is one catch", Dex::record(T).night == 1);
+    Clock::g_epoch += 1200;
     Dex::note(T, -90);
-    Dex::note(T, -90);
-    ck("two at night", Dex::record(T).night == 2);
+    ck("gone twenty minutes and back is another", Dex::record(T).night == 2);
     ck("another type untouched", Dex::record(DetectionType::TILE).firstEpoch == 0);
 
     suite("No clock: signal only");

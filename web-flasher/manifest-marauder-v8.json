@@ -20,8 +20,12 @@
           "offset": 57344
         },
         {
-          "path": "marauder-v8-firmware.bin",
+          "path": "marauder-v8-updater.bin",
           "offset": 65536
+        },
+        {
+          "path": "marauder-v8-firmware.bin",
+          "offset": 1638400
         }
       ]
     }

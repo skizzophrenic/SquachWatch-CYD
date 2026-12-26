@@ -22,10 +22,13 @@
 #include "tab5_radio.h"
 #include "tab5_panel.h"
 #include <Arduino.h>
+#if !defined(CROWPANEL_P4)
 #include <M5GFX.h>
+#endif
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include <esp_netif.h>
 #include <esp_event.h>
@@ -33,6 +36,12 @@
 extern "C" {
 #include "esp_hosted.h"
 #include "esp_hosted_transport_config.h"
+#include "esp_hosted_ota.h"
+#include <Preferences.h>
+
+// Our C6 image, linked in whole (board_build.embed_files in [env:tab5]).
+extern const uint8_t c6_image_start[] asm("_binary_tools_tab5_c6_c6_radio_bin_start");
+extern const uint8_t c6_image_end[]   asm("_binary_tools_tab5_c6_c6_radio_bin_end");
 }
 
 namespace {
@@ -53,7 +62,14 @@ struct __attribute__((packed)) WireHello { char tag[16]; uint8_t sniffing; };
 struct __attribute__((packed)) WireStats { uint32_t seen, forwarded, dropped; uint8_t channel; };
 
 // ---- The Tab5's wiring -------------------------------------------------------
+#if defined(CROWPANEL_P4)
+#ifndef CROWPANEL_P4_C6_RESET
+#define CROWPANEL_P4_C6_RESET 32
+#endif
+const int SDIO_CLK = 18, SDIO_CMD = 19, SDIO_D0 = 17, SDIO_D1 = 16, SDIO_D2 = 15, SDIO_D3 = 14, C6_RESET = CROWPANEL_P4_C6_RESET;
+#else
 const int SDIO_CLK = 12, SDIO_CMD = 13, SDIO_D0 = 11, SDIO_D1 = 10, SDIO_D2 = 9, SDIO_D3 = 8, C6_RESET = 15;
+#endif
 const int      PI4IO2_PORT = 1;          // M5GFX's in_i2c_port for this board (I2C_NUM_1)
 const uint8_t  PI4IO2_ADDR = 0x44;
 const uint8_t  PI4IO2_OUT  = 0x05;
@@ -62,6 +78,7 @@ const uint32_t PI4IO2_FREQ = 100000;
 
 // ---- State -------------------------------------------------------------------
 bool              s_up = false;
+bool              s_needsUpdate = false;   // linked, but no hello: M5Stack's stock C6 image
 QueueHandle_t     s_q  = nullptr;
 const UBaseType_t Q_DEPTH = 32;         // 32 x 608 B: a burst of beacons on a busy channel
 char              s_tag[17] = "";
@@ -124,6 +141,7 @@ void onStats(uint32_t, const uint8_t* d, size_t n, void*) {
 // the first product run on the bench (2026-10-19) went silent at 71 s with
 // nothing printed, and this is how the next one says where.
 volatile uint32_t    s_loopBeat = 0;
+volatile bool        s_sensingLink = false;   // HUMAN SENSING has the link: the detector (and its beat) is paused
 volatile const char* s_where    = "idle";
 volatile uint32_t    s_sends = 0, s_sendUsLast = 0, s_sendUsMax = 0, s_sendFails = 0;
 
@@ -132,7 +150,7 @@ void diagTask(void*) {
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(5000));
         const uint32_t beat = s_loopBeat;
-        if (beat == lastBeat && s_up) {
+        if (beat == lastBeat && s_up && !s_sensingLink) {
             stalledFor += 5;
             Serial.printf("[c6] LOOP STALLED %lu s: last at %s; sends %lu (fails %lu, last %lu us, max %lu us); rx %lu, qfull %lu, pending %u; heap %lu\n",
                           (unsigned long)stalledFor, (const char*)s_where, (unsigned long)s_sends, (unsigned long)s_sendFails,
@@ -170,6 +188,9 @@ bool send(uint32_t id, const void* p, size_t n) {
 }
 
 bool powerOn() {
+#if defined(CROWPANEL_P4)
+    return true;
+#else
     // The expander's output register, bit 0. M5GFX's own init already wrote
     // the register with this bit set; this makes the fact explicit and
     // catches an expander that is not answering.
@@ -179,11 +200,16 @@ bool powerOn() {
         return false;
     }
     return true;
+#endif
 }
 
 }  // namespace
 
 namespace Tab5Radio {
+
+static bool s_forSpec = false;
+static const uint32_t CMD_SPEC = 0x5120;   // SPECTRUM: u8 op (0 off, 1 on, 2 hop, 3 hold the bank), u8 channel, u8 captures, u8 gain
+void specBoot() { s_forSpec = true; }
 
 bool begin() {
     if (s_up) return true;
@@ -244,15 +270,43 @@ bool begin() {
     // refused by the host library before it ever leaves.
     s_helloAt = 0;
     const uint8_t q = '?';
-    if (!send(CMD_HELLO, &q, 1)) { s_up = false; return false; }
+    if (!send(CMD_HELLO, &q, 1)) {
+        // Refused before it left (ESP_ERR_NOT_FOUND): a slave built without
+        // custom messages at all, which is what Espressif's stock image and
+        // M5Stack's are. The link itself is up, so the radio update can run.
+        Serial.println("[c6] the C6 has no custom messages: a stock ESP-Hosted image, not the sniff one");
+        s_needsUpdate = true;
+        s_up = false;
+        return false;
+    }
     const uint32_t t0 = millis();
     while (!s_helloAt && millis() - t0 < 2000) delay(10);
     if (!s_helloAt) {
         Serial.println("[c6] no answer to hello: the C6 runs a stock ESP-Hosted image, not the sniff one");
+        // The link is up, which is all a radio update needs. Kept up for it.
+        s_needsUpdate = true;
         s_up = false;
         return false;
     }
+#if defined(TAB5_FORCE_RADIO_UPDATE)
+    // Bench only: offer the update even to a C6 that answered, so the write
+    // path can be walked on a unit whose radio is already ours (and, built
+    // with Espressif's stock image in c6_radio.bin, put the stock one back).
+    s_needsUpdate = true;
+    Serial.println("[c6] TAB5_FORCE_RADIO_UPDATE: offering the radio update anyway");
+#endif
+    {
+        // A good hello: whatever writes came before worked.
+        Preferences p;
+        if (p.begin("tab5c6", false)) {
+            if (p.getUChar("tries", 0) != 0) p.putUChar("tries", 0);
+            p.end();
+        }
+    }
     Serial.printf("[c6] hello: \"%s\", sniffing %u, %lu ms\n", s_tag, (unsigned)s_helloSniffing, (unsigned long)(s_helloAt - t0));
+    // For SPECTRUM: the memory its captures land in, taken before the WiFi
+    // driver can put a buffer there (squach_spec.c).
+    if (s_forSpec && specCapable()) { const uint8_t hold = 3; send(CMD_SPEC, &hold, 1); }
     // The C6's WiFi driver, which the sniff extension rides on, starts only
     // when the host asks (CMD_SNIFF answered ESP_ERR_WIFI_NOT_INIT before
     // this, 2026-10-19). On the P4 esp_wifi_* is esp_wifi_remote: each call
@@ -264,8 +318,16 @@ bool begin() {
         if (r != ESP_OK && r != ESP_ERR_INVALID_STATE) Serial.printf("[c6] esp_netif_init: %s\n", esp_err_to_name(r));
         r = esp_event_loop_create_default();
         if (r != ESP_OK && r != ESP_ERR_INVALID_STATE) Serial.printf("[c6] event loop: %s\n", esp_err_to_name(r));
+        // The station's network interface: HUMAN SENSING joins a saved
+        // network on it and pings the router (sense_tab5.cpp).
+        static esp_netif_t* sta = nullptr;
+        if (!sta) sta = esp_netif_create_default_wifi_sta();
         wifi_init_config_t wcfg = WIFI_INIT_CONFIG_DEFAULT();
         wcfg.nvs_enable = 0;   // as the core does over ESP-Hosted
+        // The C6 applies this config field by field, and the core's default
+        // has CSI off: every CSI setting was refused until this (sensing
+        // app bench, 2026-11-17).
+        wcfg.csi_enable = 1;
         const esp_err_t ei = esp_wifi_init(&wcfg);
         const esp_err_t es = (ei == ESP_OK) ? esp_wifi_set_storage(WIFI_STORAGE_RAM) : ei;
         const esp_err_t em = (ei == ESP_OK) ? esp_wifi_set_mode(WIFI_MODE_STA) : ei;
@@ -287,6 +349,62 @@ bool begin() {
 
 bool up() { return s_up; }
 const char* tag() { return s_tag; }
+
+bool needsUpdate() { return s_needsUpdate; }
+
+uint8_t updateTries() {
+    Preferences p;
+    if (!p.begin("tab5c6", true)) return 0;
+    const uint8_t n = p.getUChar("tries", 0);
+    p.end();
+    return n;
+}
+
+uint32_t imageSize() { return (uint32_t)(c6_image_end - c6_image_start); }
+
+bool update(void (*progress)(uint32_t, uint32_t), char* why, size_t whyLen) {
+    auto fail = [&](const char* w, esp_err_t e) {
+        snprintf(why, whyLen, "%s%s%s", w, e != ESP_OK ? ": " : "", e != ESP_OK ? esp_err_to_name(e) : "");
+        Serial.printf("[c6] radio update stopped: %s\n", why);
+        return false;
+    };
+    if (!s_needsUpdate) return fail("the radio link is not up", ESP_OK);
+    const uint32_t total = imageSize();
+    // An ESP image starts with 0xE9. Anything else, or something far too
+    // small, is not ours to write: the C6 has no way back from a bad image
+    // short of soldered wires.
+    if (total < 200000 || c6_image_start[0] != 0xE9) return fail("the built-in radio image looks wrong", ESP_OK);
+    {
+        // Counted before the first byte goes, so a board that dies mid-write
+        // still remembers the try.
+        Preferences p;
+        if (p.begin("tab5c6", false)) { p.putUChar("tries", (uint8_t)(updateTries() + 1)); p.end(); }
+    }
+    Serial.printf("[c6] radio update: %lu bytes\n", (unsigned long)total);
+    if (s_up) { sniff(false); delay(200); }   // the bench's forced case: quiet the link first
+    esp_err_t e = esp_hosted_slave_ota_begin();
+    if (e != ESP_OK) return fail("the radio would not start the update", e);
+    // From a RAM buffer, not straight out of flash: the transport may want
+    // to DMA what it is handed.
+    static uint8_t buf[1400];
+    uint32_t done = 0;
+    while (done < total) {
+        const uint32_t n = total - done < sizeof buf ? total - done : (uint32_t)sizeof buf;
+        memcpy(buf, c6_image_start + done, n);
+        e = esp_hosted_slave_ota_write(buf, n);
+        if (e != ESP_OK) return fail("writing to the radio failed", e);
+        done += n;
+        if (progress) progress(done, total);
+    }
+    e = esp_hosted_slave_ota_end();
+    if (e != ESP_OK) return fail("the radio did not accept the image", e);
+    // Older slaves (M5Stack's 1.4.1 among them) switch over by themselves at
+    // the end and do not know this call, which is not an error there; on
+    // anything newer it is the switch.
+    e = esp_hosted_slave_ota_activate();
+    Serial.printf("[c6] radio update written; activate: %s\n", esp_err_to_name(e));
+    return true;
+}
 
 bool bleBegin() {
     // The C6's Bluetooth controller, over the link begin() brought up. Its
@@ -315,6 +433,120 @@ bool bleBegin() {
 bool sniff(bool on) {
     const uint8_t v = on ? 1 : 0;
     return send(CMD_SNIFF, &v, 1);
+}
+
+// ---- HUMAN SENSING ----------------------------------------------------------
+namespace {
+const uint32_t SENSE_CMD_TEXT = 0x5110;   // sense_proto.h: one command line, no newline
+const uint32_t SENSE_EVT_LINE = 0x5210;   // one line out, no newline
+void (*s_senseLine)(const char*, size_t) = nullptr;
+void onSenseLine(uint32_t, const uint8_t* d, size_t n, void*) {
+    if (s_senseLine && d && n) s_senseLine((const char*)d, n);
+}
+}  // namespace
+
+bool senseCapable() { return s_up && strcmp(s_tag, "squach-sniff 2") >= 0 && !strncmp(s_tag, "squach-sniff ", 13); }
+
+void offerSpecUpdate() { if (s_up && !specCapable()) s_needsUpdate = true; }
+void offerSenseUpdate() { if (s_up && !senseCapable()) s_needsUpdate = true; }
+volatile bool g_c6UpdateConsole = false;
+void allowUpdate() { if (s_up) s_needsUpdate = true; }
+
+bool senseLink(bool on, void (*onLine)(const char*, size_t)) {
+    if (!s_up) return false;
+    if (on) {
+        s_senseLine = onLine;
+        s_sensingLink = true;
+        esp_hosted_register_custom_callback(EVT_FRAME, nullptr, nullptr);
+        const esp_err_t e = esp_hosted_register_custom_callback(SENSE_EVT_LINE, onSenseLine, nullptr);
+        if (e != ESP_OK) {
+            Serial.printf("[c6] sensing's line handler refused: %s\n", esp_err_to_name(e));
+            esp_hosted_register_custom_callback(EVT_FRAME, onFrame, nullptr);
+            s_senseLine = nullptr;
+            s_sensingLink = false;
+            return false;
+        }
+        return true;
+    }
+    esp_hosted_register_custom_callback(SENSE_EVT_LINE, nullptr, nullptr);
+    s_senseLine = nullptr;
+    s_sensingLink = false;
+    const esp_err_t e = esp_hosted_register_custom_callback(EVT_FRAME, onFrame, nullptr);
+    if (e != ESP_OK) Serial.printf("[c6] frame handler back: %s\n", esp_err_to_name(e));
+    return e == ESP_OK;
+}
+
+bool senseSend(const char* cmd) {
+    if (!cmd || !*cmd) return false;
+    return send(SENSE_CMD_TEXT, cmd, strlen(cmd));
+}
+
+// ---- SPECTRUM ---------------------------------------------------------------
+namespace {
+const uint32_t EVT_SPEC = 0x5220;   // the header below, then count packed captures
+struct __attribute__((packed)) WireSpec { uint8_t channel, first, count, total, status, gainMax; uint16_t us, tuneUs, hopUs; };
+SemaphoreHandle_t s_specDone = nullptr;
+uint8_t*          s_specBuf = nullptr;
+volatile uint8_t  s_specGot = 0, s_specStatus = 0;
+volatile uint16_t s_specHeld = 0, s_specLeft = 0;
+volatile uint32_t s_specUs = 0;
+// On the RPC task, like onFrame. Nothing reads the buffer until the give.
+void onSpec(uint32_t, const uint8_t* d, size_t n, void*) {
+    if (n < sizeof(WireSpec) || !s_specBuf) return;
+    WireSpec h;
+    memcpy(&h, d, sizeof h);
+    s_specStatus = h.status;
+    s_specUs = h.us;
+    if (!h.channel) { s_specHeld = h.tuneUs; s_specLeft = h.hopUs; }
+    const size_t bytes = (size_t)h.count * Tab5Radio::SPEC_PACKED;
+    if (h.count && h.first + h.count <= Tab5Radio::SPEC_CAPS && n >= sizeof h + bytes) {
+        memcpy(s_specBuf + (size_t)h.first * Tab5Radio::SPEC_PACKED, d + sizeof h, bytes);
+        s_specGot = (uint8_t)(h.first + h.count);
+    }
+    if (h.status || h.first + h.count >= h.total) xSemaphoreGive(s_specDone);
+}
+}  // namespace
+
+bool specCapable() { return s_up && !strncmp(s_tag, "squach-sniff ", 13) && strcmp(s_tag, "squach-sniff 3") >= 0; }
+
+bool specLink(bool on) {
+    if (!s_up) return false;
+    if (!on) {
+        const uint8_t off = 0;
+        send(CMD_SPEC, &off, 1);
+        esp_hosted_register_custom_callback(EVT_SPEC, nullptr, nullptr);
+        s_sensingLink = false;
+        return esp_hosted_register_custom_callback(EVT_FRAME, onFrame, nullptr) == ESP_OK;
+    }
+    if (!s_specDone) s_specDone = xSemaphoreCreateBinary();
+    if (!s_specBuf)  s_specBuf = (uint8_t*)malloc((size_t)SPEC_CAPS * SPEC_PACKED);
+    if (!s_specDone || !s_specBuf) return false;
+    s_sensingLink = true;                    // the detector is not running: no stall to report
+    esp_hosted_register_custom_callback(EVT_FRAME, nullptr, nullptr);
+    const esp_err_t e = esp_hosted_register_custom_callback(EVT_SPEC, onSpec, nullptr);
+    if (e != ESP_OK) { Serial.printf("[c6] spectrum's handler refused: %s\n", esp_err_to_name(e)); return false; }
+    const uint8_t go = 1;
+    xSemaphoreTake(s_specDone, 0);
+    if (!send(CMD_SPEC, &go, 1)) return false;
+    if (xSemaphoreTake(s_specDone, pdMS_TO_TICKS(1500)) != pdTRUE) { Serial.println("[c6] spectrum: no answer"); return false; }
+    Serial.printf("[c6] spectrum: %u KB held, %u KB left on the C6\n", (unsigned)s_specHeld, (unsigned)s_specLeft);
+    if (s_specStatus) Serial.printf("[c6] spectrum refused: %u\n", (unsigned)s_specStatus);
+    return s_specStatus == 0;
+}
+
+bool specAsk(uint8_t channel, uint8_t captures, uint8_t gain) {
+    const uint8_t m[4] = { 2, channel, captures, gain };
+    xSemaphoreTake(s_specDone, 0);
+    s_specGot = 0;
+    return send(CMD_SPEC, m, sizeof m);
+}
+
+int specTake(uint8_t* raw, uint32_t* us, uint32_t waitMs) {
+    if (xSemaphoreTake(s_specDone, pdMS_TO_TICKS(waitMs)) != pdTRUE) return -1;
+    const int got = s_specGot;
+    if (raw && got) memcpy(raw, s_specBuf, (size_t)got * SPEC_PACKED);
+    if (us) *us = s_specUs;
+    return got;
 }
 
 bool setChannel(uint8_t ch) {

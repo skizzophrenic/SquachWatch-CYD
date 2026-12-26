@@ -111,6 +111,16 @@ const Entry ENTRY[ENTRIES] = {
       "Conferences. The back of a hoodie. Two tables over.",
       "A radio-attack tool is in the room. Act natural. I am a lamp.",
       "A pocket toy for attacking radios. It announces itself." },
+    { DetectionType::LORAWAN, Rarity::UNCOMMON, "LWAN", "NETWORK", "LORA",
+      "A long-range radio network for things that report home twice an hour on one battery: meters, bins, parking bays. The card is whoever runs it, read off the front of every address.",
+      "Meter cupboards. Under streets. A mast you never noticed.",
+      "A network for water meters. They never write to me. I checked.",
+      "Quiet, slow and everywhere. Named for whoever runs it." },
+    { DetectionType::LISTENER, Rarity::UNCOMMON, "MIC", "LISTENER", "WIFI",
+      "A smart speaker: microphones that wait all day for their name. Sonos and HomePod can be told apart. An Echo or a Nest only while it is being set up.",
+      "Hotel rooms. Rentals. Every other kitchen counter.",
+      "It hears everything. I only hear radios. We are not the same.",
+      "A speaker on a shelf. It waits for its own name." },
 };
 
 Record   s_rec[ENTRIES];
@@ -132,11 +142,8 @@ const Entry& entry(DetectionType t) {
 
 }  // namespace
 
-DetectionType typeAt(uint8_t i) { return (DetectionType)(i + 1); }
-uint8_t indexOf(DetectionType t) {
-    const uint8_t v = (uint8_t)t;
-    return (v >= 1 && v < (uint8_t)DetectionType::COUNT) ? (uint8_t)(v - 1) : ENTRIES;
-}
+DetectionType typeAt(uint8_t i) { return catalogueAt(i); }
+uint8_t indexOf(DetectionType t) { return catalogueIndex(t); }
 
 Rarity rarity(DetectionType t)       { return entry(t).rarity; }
 const char* rarityName(Rarity r) {
@@ -176,21 +183,24 @@ void note(DetectionType t, int8_t rssi) {
     if (Clock::trusted()) {
         const uint32_t e = Clock::nowEpoch();
         if (!r.firstEpoch) r.firstEpoch = e;
+        // One a visit, not one a packet: a tag left by the bed counted
+        // thousands. Ten minutes without one of its kind is a new visit.
+        if (Clock::night() && r.night < 0xFFFF && (e < r.lastEpoch || e - r.lastEpoch > 600)) r.night++;
         r.lastEpoch = e;
-        if (Clock::night() && r.night < 0xFFFF) r.night++;
     }
     if (rssi > r.bestRssi) {
         if (r.bestRssi > -128) s_newBest[i] = true;   // an improvement, not a first
         r.bestRssi = rssi;
     }
+    if (!s_dirty) s_changed = millis();
     s_dirty = true;
-    s_changed = millis();
 }
 
-// Ten seconds after the last change, not on every sighting: a beacon that
-// bobs in and out of range would otherwise write flash all afternoon.
+// A minute after the first change since the last write. Measured from the
+// newest one instead, a tag in range held it off all day, and the night's
+// firsts and closests went with the power.
 void tick(uint32_t now) {
-    if (!s_began || !s_dirty || now - s_changed < 10000) return;
+    if (!s_began || !s_dirty || now - s_changed < 60000) return;
     s_dirty = false;
     s_prefs.putBytes(KEY, s_rec, sizeof s_rec);
 }

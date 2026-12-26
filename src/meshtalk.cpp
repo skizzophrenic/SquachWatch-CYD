@@ -1,5 +1,6 @@
 // SquachWatch-CYD — SquachMesh messages at runtime. See include/meshtalk.h.
 #include "meshtalk.h"
+#include "cold_ram.h"
 #include "gnss.h"
 
 #if SQUACH_MESH
@@ -53,8 +54,10 @@ uint32_t s_outGen   = 0;
 bool     s_outEmote = false;   // what is on the air is an emote, not a message
 
 Message  s_inbox = {};
-Message  s_hist[INBOX_N];      // a ring, newest at s_histHead - 1
+COLD_RAM Message  s_hist[INBOX_N];
+COLD_CLEAR(s_hist);      // a ring, newest at s_histHead - 1
 uint8_t  s_histN = 0, s_histHead = 0;
+uint32_t s_histTotal = 0;
 EmoteIn  s_emote = {};
 bool     s_emoteHave = false;
 NudgeIn   s_nudge = {};
@@ -98,7 +101,8 @@ bool        s_huHave = false;
 
 // The roster (see meshtalk.h), and its shape on disk: 25 bytes a member,
 // packed by hand so a different compiler's padding cannot scramble it.
-Member  s_roster[ROSTER_N] = {};
+COLD_RAM Member  s_roster[ROSTER_N];
+COLD_CLEAR(s_roster);
 uint8_t s_rosterN = 0;
 constexpr size_t MEMBER_BYTES = 6 + 4 + 13 + 2;
 
@@ -258,6 +262,7 @@ void arrived(const Slot& s, uint32_t now) {
     s_hist[s_histHead] = s_inbox;
     s_histHead = (uint8_t)((s_histHead + 1) % INBOX_N);
     if (s_histN < INBOX_N) s_histN++;
+    s_histTotal++;
 }
 
 void inviteKeyRestore();
@@ -303,8 +308,13 @@ void deliverInvite(const Slot& s, uint32_t now, uint32_t ctr, uint8_t kind) {
         }
         ++s_rxInviteComplete;
         Serial.printf("[invite-rx] complete four-part %s for this board\n", role ? "ANSWER" : "OFFER");
-        s_replay.record(s.nmac, ctr);
-        saveReplay();
+        // Not recorded in the replay table. An invite frame carries only a
+        // plain hash, not a tag anybody without the phrase is unable to make,
+        // so recording it broke the table's own rule (record only what
+        // authenticated, include/meshmsg.h): a forged offer "from" a squad
+        // mate's address with counter 0xFFFFFF made every real message from
+        // that mate stale here, across restarts, with nothing on screen.
+        // Repeats of a finished invite are turned away by the invite state.
         if (role == 0) {
             // An offer. Only while nothing else is going on: a second offer
             // mid-invite is ignored, not swapped in.
@@ -593,7 +603,17 @@ uint32_t hwRandom() { return esp_random(); }
 // a counter NVS does not know was handed out is one a reboot can hand out again.
 bool takeCounters(uint8_t n, uint32_t& base) {
     if (s_ctr.needsReserve() || s_ctr.limit - s_ctr.next < n) {
-        const uint32_t hw = s_ctr.reserve(s_prefs.getUInt("ctr", 0));
+        // Nothing stored means a wipe (the PIN's, or a full erase and
+        // reflash) or a first ever message. Starting again at 0 reused the
+        // nonces this board had sent under the same phrase before -- and its
+        // squad mates, whose replay tables still held its old higher count,
+        // dropped everything it sent, silently. So a fresh board starts at a
+        // random point in [4M, 8M): above anything a board has really sent,
+        // which leaves 8M+ of the 24-bit counter, and not something an
+        // onlooker can predict from the wipe.
+        uint32_t stored = s_prefs.getUInt("ctr", 0);
+        if (!s_prefs.isKey("ctr")) stored = 0x400000u + (hwRandom() & 0x3FFFFFu);
+        const uint32_t hw = s_ctr.reserve(stored);
         if (s_prefs.putUInt("ctr", hw) == 0) { s_ctr = MeshMsg::Counter(); return false; }
     }
     base = s_ctr.next;
@@ -1208,6 +1228,7 @@ void tick(uint32_t now) {
 
 const Message& inbox() { return s_inbox; }
 uint8_t        inboxCount() { return s_histN; }
+uint32_t       inboxTotal() { return s_histTotal; }
 const Message& inboxAt(uint8_t i) {
     if (i >= s_histN) return s_inbox;
     return s_hist[(s_histHead + INBOX_N - 1 - i) % INBOX_N];

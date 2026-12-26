@@ -44,11 +44,18 @@ namespace Squachy {
     // `nemesis` that the type is his most-caught; `newClosest` that it came
     // closer than any of its kind before.
     void catchContext(const char* regular, bool newRegular, bool nemesis, bool newClosest);
+    // His line for something being done to you: a WiFi attack, a fake network,
+    // hacking gear, one of your own alerts. Null for anything else.
+    const char* attackLine(DetectionType t);
     // Somewhere to get an idle line from that knows more than he does --
     // see notices.h. Called from the idle roll a third of the time; null
     // means "nothing this time" and the usual pools carry on.
     typedef const char* (*IdleProvider)();
     void setIdleProvider(IdleProvider fn);
+    // The nearest thing in range right now, by name, and how strong; null when
+    // there is nothing. What keeps him from saying "all quiet" beside a tag.
+    typedef const char* (*NearProvider)(int8_t& rssi);
+    void setNearProvider(NearProvider fn);
     void trigger(Event evt, DetectionType dt = DetectionType::UNKNOWN,
                  uint32_t lifetimeTotal = 0, uint32_t hitCount = 1,
                  int8_t rssi = 0,
@@ -77,6 +84,24 @@ namespace Squachy {
     // band under the counter tiles and sends the bubble back up to row 1,
     // above them, where it always sat.
     void setBubbleRiseTo(int y);
+    // How far his wander may take him either side of where he stands, for a
+    // screen with something beside him he should not walk across (HUNT's
+    // gauge). -1, the default: to the screen's edges.
+    void setWalkRoom(int px);
+    // The next tick() stands him where it is told to, with no walk over from
+    // wherever he was. For a screen that has just been laid out differently.
+    void standHere();
+    // Keep his bubble inside x..x+w with its top at y, on up to four lines,
+    // in smaller print past two of them, or past h rows of the panel if given.
+    // w = 0 for the usual rules. HUNT gives him a column of his own.
+    void setBubbleSpan(int x, int y, int w, int h = 0);
+    // The other way: a row his bubble's BOTTOM sits on, or -1 for off. The
+    // small boards' main screen puts it at his feet: at 135 rows he fills
+    // his band, and a bubble at its top sat on his face. Beats the rise.
+    void setBubbleSinkTo(int y);
+    // Anything going on with him that someone else should not talk over:
+    // his bubble, a pet or held reaction still playing, in the air.
+    bool reacting();
     // His own bubble as drawn last frame, if he had one up.
     bool ownBubble(int& x, int& y, int& w, int& h);
 
@@ -150,6 +175,18 @@ namespace Squachy {
     // normal hit-testing (pet, buttons, etc.) still runs untouched.
     bool onboardingTapAdvance(int x, int y);
 
+    // The NEWSROOM tip: the same bubble, two steps, said once to a board that
+    // has never opened the show. main.cpp arms it on the main screen when it
+    // is still wanted, and calls newsTipDone() when the show opens. Unlike the
+    // walkthrough it never holds back an alert: newsTipLater() moves it.
+    bool newsTipWanted();
+    void armNewsTip();
+    void newsTipDone();
+    void newsTipLater();
+    bool newsTipActive();
+    // True while the step on screen is about the MODE button.
+    bool pointsAtMode();
+
     // ---- Companion stats -----------------------------------------
     // All persisted, all derived from data already tracked elsewhere
     // (or trivially added) — no wall-clock/RTC dependency, since this
@@ -192,6 +229,9 @@ namespace Squachy {
     // sequence (9x CLR, 1x SCAN, 1x CLR) and calls this when it
     // completes. Persists immediately, same as any other cosmetic.
     void unlockAllOutfits();
+    // Has it been done on this board? It opens the P key's dice scenes on
+    // the boards with a keyboard (main.cpp).
+    bool superUnlocked();
 
     // ---- the pet -------------------------------------------------------
     // VAPOR SHAGGY, who turns up on CLEAR and climbs him. The unlock lives
@@ -224,7 +264,9 @@ namespace Squachy {
 
     // Which one. There are two now, so the Settings row cycles rather than
     // toggles: OFF, then each companion in turn.
-    enum class PetId : uint8_t { OFF = 0, SHAGGY, YETI, CLIPPY, TOASTER, BALL, MEATY, COUNT };
+    // ALLEY_CAT is Alley Cat's own cat (src/alley/), with her alley as the
+    // background: only on boards that read her pack off the card.
+    enum class PetId : uint8_t { OFF = 0, SHAGGY, YETI, CLIPPY, TOASTER, BALL, MEATY, MOTHMAN, ALLEY_CAT, COUNT };
     PetId       petChoice();
     const char* petName();     // for the row's value column
     void        cyclePet();
@@ -253,6 +295,15 @@ namespace Squachy {
     // he is earned, like the other two.
     bool meatyUnlocked();
     void unlockMeaty(const char* why);
+    void chooseAlleyCat();   // console ALLEY: earn ALLEY CAT and choose her
+    // Mothman: found by tapping the red eyes in the FIREFLIES treeline, which
+    // brings MOTH HOOD with him; tapping him while he is out earns RED WINGS.
+    // relockMothman() is the console's MOTHMAN LOCK, false if NVS refused it.
+    bool mothmanUnlocked();
+    void unlockMothman();
+    bool relockMothman();
+    void equipMothman();
+    void unlockMothmanPowerOutfit();
     void relockMeaty();      // the bench's MEATY LOCK: earn him again
     const char* takeMeatyIntro();
     // The ball and chain, as a pet: earned by serving a whole sentence. Out
@@ -336,6 +387,17 @@ namespace Squachy {
     // TH3 0N3: main.cpp calls this when the one red glyph in the DIGITAL rain
     // is tapped -- see Theme::consumeRedGlyph().
     void unlockTh3();
+    // Neo's deja vu cat, the one that walks past him twice in TH3 0N3. With
+    // ALLEY CAT's pack on the card, a tap on her on both walks earns her
+    // alley (Settings::unlockAlley()). True if the tap landed on her. Asked
+    // by his own tap and by Theme::backgroundTap(): she walks out past him.
+    bool t3CatTap(int x, int y, uint32_t now);
+    // For Alley Cat's cat (her MeowKit code, src/alley/): where she can sit
+    // on his head and in his hand this frame, whether he is mid-sentence,
+    // and a line of hers for him to say if he is free (false if not).
+    bool companionAnchors(int& headX, int& headY, int& handX, int& handY);
+    bool speechActive(uint32_t now);
+    bool tryCompanionLine(const char* line, uint32_t now);
     // Whether TH3 0N3 is wearable. The rain stops sending its red glyph once
     // it is -- see Theme::setRedGlyph().
     bool th3Unlocked();
@@ -363,6 +425,13 @@ namespace Squachy {
     // the override. Set it, draw, clear it -- leaving it set would
     // silently take over every other screen.
     void setOutfitPreview(int8_t idx);
+    // A second outfit over the first (its hat, hair, glasses or wings), for
+    // mixes: TH3 0N3's glasses on OVER 9000's hair. -1 clears it. Set it,
+    // draw, clear it, like the preview.
+    void setOutfitTop(int8_t idx);
+    // How much of drawWaving()'s idle bob to keep: 1 (the default) is the
+    // boot splash's bounce; less is a slow breath. Set it, draw, put it back.
+    void setBobDamp(float f);
 
     // The same override for the shades tint, and it exists for the same
     // reason setOutfitPreview does: a visiting Squachy has to arrive in his
@@ -413,6 +482,9 @@ namespace Squachy {
     // His bubble saying `text`, centred on cx with its top at topY, no tail:
     // the FONTS page's preview.
     void drawSampleBubble(TFT_eSPI& t, int cx, int topY, const char* text);
+    // A visitor's bubble in his style, its bottom edge at bottomY and its tail
+    // pointing down at tailX: for a guest that is not a Squachy (a goblin).
+    void drawGuestBubble(TFT_eSPI& t, int cx, int bottomY, const char* text, uint32_t now, int tailX);
     // While on, his bubble keeps the 2.8"'s text size on the big panels too.
     // Set around one draw and cleared after, like the previews.
     void setBubbleSmall(bool on);
@@ -452,6 +524,11 @@ namespace Squachy {
     // looks like. It is also just wrong: he should not be muttering about
     // the airwaves while there is somebody standing next to him.
     void setVisiting(bool v);
+    // Hushed: no idle moods, no wander, no idle or watching lines -- what a
+    // visit does to him, for whatever else needs him standing still and
+    // listening (an encounter on the main screen, the emulator's lab clips).
+    // Anything said to him on purpose (announce, a catch) still goes.
+    void setHush(bool on);
     bool visiting();
     // Whether he is dancing right now (a squad DANCE emote, party mode, a
     // milestone): the yeti pet joins in when he is.
@@ -516,6 +593,15 @@ namespace Squachy {
 
     // Say an arbitrary visit line in the host's bubble. Returns its ms.
     uint32_t visitSay(const char* line);
+
+    // A goblin from Network Goblin Scout visiting (goblin.h). His own lines,
+    // and the host's for a goblin: the Squachy pools talk about outfits and
+    // squads a goblin has none of. setGoblinGuest() before the first line.
+    void        setGoblinGuest(const char* name, uint16_t level, uint8_t hoard);
+    const char* goblinGuestLine(VisitMoment m, uint32_t seed);   // his, to draw
+    uint32_t    goblinReaction(VisitMoment m, uint32_t seed);    // the host says it
+    uint32_t    goblinHangHost(uint32_t seed);
+    const char* goblinHangGuest(uint32_t seed);
 
     // The host cracks up: a short, fast bounce, the same one the idle
     // flourish uses. Called when the OTHER one's line lands, which is what
@@ -645,7 +731,7 @@ namespace Squachy {
     // "basically on top of it" territory. STALLED fires once if a hunt
     // runs long without ever reaching HOT -- pure flavor, no state of
     // its own to track beyond "has this fired yet."
-    enum class HuntMoment { STARTED, FIRST_SIGNAL, WARMER, COLDER, HOT, STALLED };
+    enum class HuntMoment { STARTED, FIRST_SIGNAL, WARMER, COLDER, HOT, STALLED, LOST };
     void huntReaction(HuntMoment moment);
 
     // Fires once when the watch-alert screen appears (see
@@ -690,7 +776,17 @@ namespace Squachy {
                                      // three borrow his detection reactions.
                                      LAUGH, SALUTE, BOW, HUG, SAD, GRR, CROUCH, PULL,
                                      WIGGLE, CHEER, SELFIE, HOWL, POINT, STRAIN,
-                                     COVER, LOOK_AROUND, HANDS_UP };
+                                     COVER, LOOK_AROUND, HANDS_UP,
+                                     // Puzzled: a hand scratching the top of
+                                     // his head (the die that rolled nothing).
+                                     SCRATCH,
+                                     // A boot: his right foot out to the side
+                                     // and back, once (the die at his feet).
+                                     KICK,
+                                     // The same boot with his left foot, out to
+                                     // the left (the free roll's die sits by the
+                                     // left-hand edge).
+                                     KICK_LEFT };
 #if SQUACH_MESH
     // The host's half of an emote's beat: any VisitPose, held for `ms`. The
     // older ones go through the same moods visitReach() and friends use.
@@ -701,6 +797,10 @@ namespace Squachy {
     // What he caught last, or UNKNOWN: the "did you see that?" emote's subject.
     DetectionType lastCaught();
 #endif
+
+    // NEWSROOM is drawing: whoever is on camera is lit pink and blue, whatever
+    // the background is. Turned off again when the frame is done.
+    void studioLight(bool on);
 
     void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale = 1.0f,
                     const char* line = nullptr, bool talking = false, int wanderRangePx = 0,

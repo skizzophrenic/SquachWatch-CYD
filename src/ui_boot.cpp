@@ -1,5 +1,7 @@
 // SquachWatch-CYD — boot splash implementation
 #include "ui_boot.h"
+#include "boot_lines.h"
+#include "serious.h"
 #include "theme.h"
 #include "squachy.h"
 #include "settings.h"
@@ -12,23 +14,6 @@
 #define FIRMWARE_VERSION "unknown"
 #endif
 
-// A dozen one-liners for Squachy's boot-splash speech bubble — one is
-// picked at random each boot (see uiBootInit) so the splash doesn't
-// say the exact same thing every single time.
-static const char* BOOT_LINES[] = {
-    "Surveillance state? Not on my watch.",
-    "Smile! I'm watching the watchers.",
-    "No cameras were harmed. Yet.",
-    "Privacy is dead. I'm the eulogy.",
-    "Big Brother's ugly cousin, actually.",
-    "I collect MAC addresses, not friends.",
-    "They see everything. I see them too.",
-    "Somewhere, a camera just got nervous.",
-    "Not paranoid. Just well-informed.",
-    "Trust no lens.",
-    "Detecting nonsense since day one.",
-};
-static const uint8_t BOOT_LINE_COUNT = sizeof(BOOT_LINES) / sizeof(BOOT_LINES[0]);
 static uint8_t s_bootLineIdx = 0;
 
 // When this splash started, and how far through its scripted glitch
@@ -46,7 +31,7 @@ void uiBootInit(TFT_eSPI& t) {
     // remnants when t is a sprite. fillRect() with the (virtual,
     // correctly-overridden) width()/height() clears the whole thing.
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
-    s_bootLineIdx = (uint8_t)random(0, BOOT_LINE_COUNT);
+    s_bootLineIdx = pickBootLine((uint32_t)random(0, 0x7FFFFFFF));
     s_bootAt      = 0;
     s_glitchStage = 0;
 }
@@ -76,6 +61,10 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     // for a screen that is only up for 3s). Text below is drawn with a
     // transparent background so the scene shows through around every
     // glyph instead of sitting in solid boxes.
+#if SQW_SERIOUS
+    static uint32_t s_seriousAt = 0;
+    if (Settings::serious()) { if (!s_seriousAt) s_seriousAt = now | 1; Serious::boot(t, now, s_seriousAt); return; }
+#endif
     Theme::drawSynthwave(t, now, 0, h, 5.0f / 8.0f);   // same waterline this screen always had
     Theme::drawSeagulls(t, now, 0, yHoriz);
 
@@ -175,10 +164,10 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     // everything spins up. Sized as big as the gap between the
     // subtitle and INITIALIZING... below allows — dropping the v1.0
     // line and tightening the title stack above is what buys him the
-    // extra room to be this big. Skipped in "boring mode" — the rest
-    // of the boot splash (wordmark, subtitle, INITIALIZING...) is
-    // unaffected, this only cuts the mascot cameo.
-    if (!Settings::boringMode()) {
+    // extra room to be this big. Shown in TERMINAL MODE too (asked for
+    // 2026-11-14): the terminal takes his place on the main screen, but
+    // he still clocks in on the boot screen. Old Boring Mode cut him here.
+    {
         // 2.0, up from 1.6, standing on h-19 rather than yHoriz+50.
         //
         // Measured off a render: the subtitle's ink ends at row 67 and
@@ -258,12 +247,11 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     t.setTextColor(Theme::CYAN);
     char init[56];   // room for a full "git describe --dirty" string, not just a bare tag
 #if defined(CYD35)
-    // The 3.5" ships as a beta and says so on every boot. That board is newer
-    // than the rest of the port by years, it is the only one that draws in two
-    // bands, and it is the one most likely to still surprise somebody -- so
-    // the word goes where nobody can miss it rather than in a release note
-    // they may never have read.
-    snprintf(init, sizeof(init), "3.5in BETA   %s", FIRMWARE_VERSION);
+    // The 3.5" said BETA here from v1.16 until it passed the release check
+    // (two releases on the flasher, a day on the current one, no open bug of
+    // its own) in v1.53. It keeps its own line: it is still the one board
+    // that draws in two bands.
+    snprintf(init, sizeof(init), "3.5in   %s", FIRMWARE_VERSION);
 #else
     snprintf(init, sizeof(init), "INITIALIZING...  %s", FIRMWARE_VERSION);
 #endif

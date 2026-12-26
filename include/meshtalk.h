@@ -99,6 +99,7 @@ const Message& inbox();
 // a reboot, or a wipe, and they are gone, as every message always has been.
 constexpr uint8_t INBOX_N = 8;
 uint8_t        inboxCount();
+uint32_t       inboxTotal();              // every message since the power came on: the newest one's number
 const Message& inboxAt(uint8_t i);        // 0 is the newest
 void           markRead();
 // A read receipt came back for the last message this board sent: who

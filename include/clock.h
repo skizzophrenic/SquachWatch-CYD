@@ -41,6 +41,11 @@ bool isSet();
 // for a real answer. Any real set replaces the guess.
 bool trusted();
 bool guessed();
+// Cold boots that started from the note since a real source last set the
+// clock: each one hides an unknown stretch with the power off. 0 once a real
+// time arrives. (The December look stops believing a guess after a week of
+// them; see december.cpp.)
+uint8_t guessBoots();
 // From loop(): writes the note when it is due.
 void tick(uint32_t now);
 
@@ -78,7 +83,9 @@ void formatEpochStamp(uint32_t epoch, char* out, size_t n);
 uint8_t  hour();
 uint8_t  minute();
 uint8_t  weekday();
+void     shortDate(char* out, size_t n);      // "DEC 26", or nothing
 uint32_t localDay();
+uint32_t localDayOf(uint32_t epoch);   // the same count for any moment
 bool     weekend();
 // Eleven at night to five in the morning. What "at night" means on the
 // alert card.

@@ -1,0 +1,25 @@
+{
+  "name": "M5Stack AtomS3 Lite",
+  "url": "https://docs.m5stack.com/en/core/AtomS3-Lite",
+  "vendor": "M5Stack",
+  "build": {
+    "arduino": {
+      "lib_platform": "espressif32",
+      "memory_type": "qio"
+    },
+    "core": "esp32",
+    "f_cpu": "240000000L",
+    "f_flash": "80000000L",
+    "flash_mode": "qio",
+    "flash_size": "8MB",
+    "mcu": "esp32s3",
+    "partitions": "partitions_singleapp.csv"
+  },
+  "frameworks": ["espidf"],
+  "upload": {
+    "protocol": "esptool",
+    "flash_size": "8MB",
+    "maximum_size": 8388608,
+    "maximum_ram_size": 524288
+  }
+}

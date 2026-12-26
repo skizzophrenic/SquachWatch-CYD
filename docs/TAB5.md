@@ -1,4 +1,4 @@
-# M5Stack Tab5 (ESP32-P4 + ESP32-C6): experimental
+# M5Stack Tab5 (ESP32-P4 + ESP32-C6)
 
 A 5" tablet: an **ESP32-P4** application processor with a 1280×720 MIPI-DSI
 panel and capacitive touch, and an **ESP32-C6** beside it for the radios. It is
@@ -17,12 +17,13 @@ C6.
 | Flash / PSRAM | 4 MB / none | **16 MB / 32 MB** |
 | USB | CH340 | the P4's own USB-serial-JTAG (USB-C) |
 
-**Status: experimental, on the web flasher's test builds only** (squachwatch.com/?lab=1). It runs the whole UI with
-WiFi and Bluetooth detection on one unit. The C6 needs its own firmware written
-first (see [The C6 needs our firmware](#the-c6-needs-our-firmware)), which is
-the main reason it is not on the public list yet. Flashing the Tab5 from the
-browser never touches the C6: on a Tab5 whose C6 still has M5Stack's firmware,
-the app runs with WiFi and Bluetooth off.
+**Status: on the web flasher** from v1.47.0 (BETA until v1.53.0). It runs the whole UI with
+WiFi and Bluetooth detection. The C6 radio needs our firmware, and the app
+carries it: on the first boot of a Tab5 whose C6 still runs M5Stack's (or any
+other) firmware, a **RADIO UPDATE** screen offers to write it. Tap UPDATE and
+keep the Tab5 plugged in; it takes about 15 seconds, then the Tab5 restarts
+with its radio working. LATER boots without WiFi and Bluetooth and asks again
+next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
 
 ## What works and what does not
 
@@ -34,10 +35,14 @@ the app runs with WiFi and Bluetooth off.
 | Bluetooth detection | Works, through the C6 |
 | SquachMesh | Built in. The Tab5 hears peers and advertises; a visit on its screen has not been checked yet |
 | Portrait | Not yet. The picture is locked landscape |
-| SD card | Not driven yet |
-| Speaker, battery, power button | Not driven yet |
-| Updates over WiFi or Bluetooth | Not yet. The radio sniffs; it does not connect |
-| Web flasher | Test builds only (`?lab=1`), from the first lab run after 2026-10-19 |
+| SD card | Works, from v1.56.0: SquachWatch Theater films and games from the HD movie pack. It runs in SPI mode (CS 42, SCK 43, MOSI 44, MISO 39); SDMMC does not answer on this board |
+| Alley Cat | Built in, no card needed: her alley stretched to fill the screen |
+| Speaker | Works: the ES8388 (0x10) and its amp, for the device sounds in **SETTINGS > SOUND**. Movie and bumper sound is built in but has not been heard on this board yet |
+| Battery, power button | Not driven yet |
+| HUMAN SENSING | Works, on the C6: it joins your saved network, pings the router 50 times a second and reads the C6's channel data. All four pages (SENSING, plus SCOPE, SNEAK and VITALS tagged EXPERIMENTAL); VITALS' 20 s fit runs on the P4. With an M5MonsterC5 on the M5-Bus (UART1, TX 37 / RX 38), found at boot, the Monster runs it instead, VITALS included, and hears 5 GHz too; a MONSTER C5 or TAB5 C6 badge on each page says which |
+| Updates over WiFi or Bluetooth | Not yet. The radio joins a network only for HUMAN SENSING |
+| Web flasher | Yes, from v1.47.0 |
+| Radio update | The app updates the C6 itself on first boot (proven on the bench from Espressif's stock 2.12.13; not yet from M5Stack's factory 1.4.1) |
 
 ## Build and flash
 
@@ -140,6 +145,8 @@ Commands and events travel on ESP-Hosted's custom-message channel:
 | `0x5181` HELLO | C6 → P4 | `squach-sniff 1` and whether it is sniffing |
 | `0x5200` FRAME | C6 → P4 | RSSI, channel, type, then the frame |
 | `0x5201` STATS | C6 → P4 | seen / forwarded / dropped, once a second |
+| `0x5120` SPEC | P4 → C6 | SPECTRUM: on, off, or one hop (WiFi channel, captures, gain) |
+| `0x5220` SPEC | C6 → P4 | up to two packed raw captures of 1,024 samples |
 
 What gets forwarded:
 
@@ -153,6 +160,24 @@ What gets forwarded:
 On the P4, `src/tab5_radio.cpp` owns the link and queues frames, and
 `detection.cpp` feeds them to the same parser every other board runs on its
 own radio.
+
+### SPECTRUM: raw captures from the C6
+
+`tools/tab5-c6/squach_spec.c` lets SPECTRUM run here. The P4 asks for a WiFi
+channel, the C6 tunes to it, takes four captures of about 26 microseconds each
+and sends them over; the P4 does all the maths, with the code every other board
+runs. It only listens, and only on WiFi channels 1 to 13: there is no message
+that asks for a frequency.
+
+The C6's capture hardware always writes to 0x40840000 and locks the CPU out of
+that whole 128 KB of memory while it does. So 4 KB there is kept out of the
+heap, the capture runs from a task whose memory is elsewhere with interrupts
+off, and `build_image.sh` refuses to make an image whose fixed memory reaches
+that far. Like the rest of the extension it is idle until asked.
+
+A C6 that still runs an older image of ours (`squach-sniff 1` or `2`) keeps
+working for everything else, and is offered the RADIO UPDATE when SPECTRUM is
+opened.
 
 ### Bluetooth: the C6's controller, NimBLE on the P4
 
@@ -181,9 +206,16 @@ build needs **ESP-Hosted 2.12.13 plus our extension** on the C6. Without the
 extension the P4's hello goes unanswered, and the board runs with WiFi and
 Bluetooth both off and says so on the console.
 
-The C6 is written **from the P4, over the SDIO link**, by a small tool
-flashed to the P4 for the purpose. No wires are needed. How to rebuild it, the
-images, and the patches are in [tools/tab5-c6/README.md](../tools/tab5-c6/README.md).
+The C6 is written **from the P4, over the SDIO link**, by the app itself. The
+firmware carries our C6 image (`tools/tab5-c6/c6_radio.bin`) and, when the
+link comes up but our hello goes unanswered, offers the RADIO UPDATE screen.
+UPDATE streams the image with ESP-Hosted's own slave OTA (the route the
+Arduino core uses to update a co-processor), then restarts; the panel init
+power-cycles the C6, which comes up on the new image. The image is checked
+before a byte is sent, each try is counted first, and after two writes that
+never brought a hello the app stops offering. No wires are needed. How to
+rebuild the image, and the older stand-alone write tool, are in
+[tools/tab5-c6/README.md](../tools/tab5-c6/README.md).
 
 > **There is no rollback on the C6.** An image that boots and then crashes
 > leaves the radio dead until it is rewritten over wires: six pads beside the
@@ -274,7 +306,5 @@ seconds; it was missed once and caught on a rerun.
 
 ## Not done yet
 
-SD card, speaker, battery and power button, portrait, the PPA for faster
-animated backgrounds, updates over WiFi or Bluetooth, and a place on the web
-flasher (which also needs the C6 firmware solved for someone who has never
-opened a terminal).
+Battery and power button, portrait, the PPA for faster animated
+backgrounds, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)
