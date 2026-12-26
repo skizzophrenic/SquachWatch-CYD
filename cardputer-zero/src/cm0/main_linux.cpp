@@ -1358,15 +1358,24 @@ static int runSdl() {
     if (!startLive(false)) { SDL_Quit(); return 1; }
 
     const int w = tft.width(), h = tft.height();
+    // SQUACH_SCALE=N (1..8) opens the window N times larger, with a title bar
+    // so it can be moved and resized; the picture keeps its aspect and its
+    // pixels (nearest-neighbour). Unset or 1: the borderless 320x170 window.
+    // Read even with capabilities: it names no device or path.
+    const char* sc = getenv("SQUACH_SCALE");
+    const int scale = (sc && atoi(sc) >= 1 && atoi(sc) <= 8) ? atoi(sc) : 1;
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     SDL_Window* win = SDL_CreateWindow(
         "SquachWatch", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        w, h, SDL_WINDOW_BORDERLESS | SDL_WINDOW_SHOWN);
+        w * scale, h * scale,
+        (scale > 1 ? SDL_WINDOW_RESIZABLE : SDL_WINDOW_BORDERLESS) | SDL_WINDOW_SHOWN);
     SDL_Renderer* ren = nullptr;
     SDL_Texture* tex = nullptr;
     if (win) {
         ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
         if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     }
+    if (ren) SDL_RenderSetLogicalSize(ren, w, h);   // letterbox, not stretch, on resize
     if (ren) tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, w, h);
     if (!win || !ren || !tex) {
         fprintf(stderr, "SDL window: %s\n", SDL_GetError());
