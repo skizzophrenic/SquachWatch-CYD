@@ -115,6 +115,10 @@
   "chip": "esp32s3",
   "flash": "16MB"
  },
+ "wt32-sc01": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
  "zlx-esp32-2": {
   "chip": "esp32c5",
   "flash": "8MB"
