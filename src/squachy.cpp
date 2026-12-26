@@ -7626,6 +7626,10 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             limbTo(cx2 - S(11), hy + S(26), cx2 + S(2), hy + S(36));
             limbTo(cx2 + S(11), hy + S(26), cx2 - S(2), hy + S(34));
             break;
+        case VisitPose::STRUM:                  // the guitar goes over these (ui_signal_band.h)
+            limbTo(cx2 - S(11), hy + S(26), cx2 - S(8), hy + S(37));
+            limbTo(cx2 + S(11), hy + S(26), cx2 + S(18), hy + S(31));
+            break;
         case VisitPose::HUG:                    // both arms round the other one
             limbTo(cx2 + sd * S(11), hy + S(26), cx2 + sd * S(27), hy + S(24));
             limbTo(cx2 - sd * S(11), hy + S(26), cx2 + sd * S(21), hy + S(31));

@@ -487,9 +487,14 @@ MODE moves you on to TERMINAL MODE.
 - **Between stories.** Field reports, case files, BY THE NUMBERS, the signal
   weather (WiFi by channel), the staff's own segments (Signal Traffic, The
   Markets, In Memoriam, Corrections, Cold Case and more), commercials for
-  the outfits and pets, viewer mail from your squad, bloopers, and the band
-  playing out. The lines come off a deck, so nobody repeats until the rest
-  have been said.
+  the outfits and pets, viewer mail from your squad, and bloopers. The lines
+  come off a deck, so nobody repeats until the rest have been said.
+- **The band.** Every other show closes with Kilowatt, a one-man band with a
+  guitar made from a CYD. The WiFi router is on drums: it hits one each time
+  your board hears a packet. There are 11 songs with words to follow, one
+  solo with one note in it, and four ways for it to go wrong. Set **THE BAND**
+  to **FAV** under **SHOWS** on the remote for a song every show, or **OFF** for
+  none.
 - **BREAKING NEWS.** A serious catch cuts in, but only the first time the
   show sees that device, and again if a tracker starts following you.
   Repeats stay in the log and the stories. Its WHAT TO DO card has steps for

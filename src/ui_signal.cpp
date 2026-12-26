@@ -600,13 +600,6 @@ const Line L_MAIL[] = {
     { 'H', "YES. WE ALL|SAW IT." },
     { 'H', "A LETTER FROM|A VIEWER. IT'S|TYPED IN ALL CAPS." },
 };
-const Line L_MUSIC[] = {
-    { 'H', "PLAY US OUT.|SOMETHING|HALCYON." },
-    { 'B', "THIS ONE'S CALLED|'I WROTE THIS|DURING THE SHOW'." },
-    { 'H', "IT'S MOSTLY|ONE NOTE.|A GOOD ONE." },
-    { 'B', "THIS ONE'S CALLED|'CHANNEL %C'.|IT'S CROWDED." },
-    { 'B', "THIS ONE GOES|OUT TO COLONEL|PANIC. LEGEND." },
-};
 const Line L_HIJACK[] = {
     { 'B', "YOUR SHOW HAD|A WEAK PASSWORD.|IT WAS 'HUNTER2'." },
     { 'B', "FOR SOMETHING|WITH A BAND." },
@@ -2123,6 +2116,7 @@ void refreshFacts(const DetectionEngine& eng, uint32_t now) {
 int16_t s_knowDev = -1;
 bool    s_knowTonight = false;
 void pickKnow();
+constexpr uint16_t BAND_MS = 23600;   // ui_signal_band.h, all five shots
 void add(Seg k, uint16_t ms, uint8_t arg = 0) { if (s_runN < RUN_CAP) s_run[s_runN++] = { k, ms, arg }; }
 // The commercials come about every four minutes, as on real TV (two and a
 // half when they are a favourite on the remote), not at every gap in the
@@ -2338,7 +2332,8 @@ void build(const DetectionEngine& eng, uint32_t now) {
         add(pre == 0 ? Seg::TRAILER : pre == 1 ? Seg::SHORT : Seg::CLIFFIE, pre == 0 ? TRAILER_MS : pre == 1 ? SHORT_MS : CLIFFIE_MS);
         if (creatureNight()) add(Seg::CREATURE, CREATURE_MS); else add(Seg::BACKROW, BACKROW_MS);
     }
-    if (pick(ShowMem::S_BAND) != P_OFF) add(Seg::MUSIC, pick(ShowMem::S_BAND) == P_FAV ? 11000 : 7200);
+    // THE BAND: every other show, or every one for a favourite.
+    if (pick(ShowMem::S_BAND) != P_OFF && ((s_loop & 1) || s_demo || pick(ShowMem::S_BAND) == P_FAV)) add(Seg::MUSIC, BAND_MS);
     // The blooper reel, rarely, before we say good night.
     if (s_demo || hash32(s_loop * 53u + 11) % 7 == 0) add(Seg::BLOOPER, 14000);
     add(Seg::SIGNOFF, 6000); add(Seg::IDENT, 4000);
@@ -2361,7 +2356,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
             case Seg::SW_BIT: ms = swBitMs(s_soloArg); break;
             case Seg::HEADROOM: ms = HEADROOM_MS; break;
             case Seg::CARDBUMP: ms = CARDBUMP_MS; break;
-            case Seg::GREETZ: ms = GREETZ_MS; break; case Seg::CHOPPER: ms = CHOPPER_MS; break;
+            case Seg::GREETZ: ms = GREETZ_MS; break; case Seg::MUSIC: ms = BAND_MS; break; case Seg::CHOPPER: ms = CHOPPER_MS; break;
             case Seg::APART: ms = APART_MS; break; case Seg::FIGHT: ms = FIGHT_MS; break;
             default: if ((Seg)s_soloKind >= Seg::TRAFFIC && (Seg)s_soloKind <= Seg::LETTERS) ms = STAFF_MS; break;
         }
@@ -3558,20 +3553,6 @@ void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     lowerThird(t, segT, 300, "VIEWER MAIL", "FROM THE SQUAD", SHOW_K_LETTER, C_CYAN);
     strip(t, eng, now);
 }
-void segMusic(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    ribs(t, 0, H - STRIP_H, PAL_HOT, now);
-    uint8_t slot = 0; const Line* l = said(BANK(L_MUSIC), 9, segT, 200, slot);
-    const int bx = W * 96 / 320;
-    squachy(t, CAST_BAND, bx, H - ANCHOR_FEET, now, 2.1f, l && l->who == 'B', VP::DANCE);
-    squachy(t, castHost(), W - (int)(52 * K), H - ANCHOR_FEET, now, 1.8f, l && l->who == 'H', VP::NONE);
-    for (int i = 0; i < 9; i++) { const int v = 6 + (int)(unit(now / 80 + i * 7) * 36); bar(t, W * 200 / 320 + i * 7, H - ANCHOR_FEET - 6 - v, 5, v, i % 3 == 0 ? C_PINK : i % 3 == 1 ? C_CYAN : C_GRN); }
-    if (l) { char b[96]; fillLine(l->s, nullptr, b, sizeof b); bubble(t, b, l->who == 'B' ? Spk{ bx, H - ANCHOR_FEET, 2.1f } : Spk{ W - (int)(52 * K), H - ANCHOR_FEET, 1.8f }, 0); }
-    bug(t, now); live(t, now, "LIVE", C_RED);
-    char song[40]; snprintf(song, sizeof song, "\"%s\"", SONGS[(s_loop * 7 + 3) % SONGS_N]);
-    static const char* const KW[] = { "ONE GUY. LEGALLY A BAND.", "THE ENTIRE BAND", "ON 2.4 GHz. ALWAYS.", "BAND * ALSO THE BAND", "BANDLEADER * BAND * LEADER" };
-    lowerThird(t, segT, 300, "KILOWATT", song, KW[(s_loop * 3 + 2) % (sizeof(KW) / sizeof(KW[0]))], C_PINK);
-    strip(t, eng, now);
-}
 void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     ribs(t, 0, H, PAL_HOT, now);
     squachy(t, castHost(), W * 78 / 320, H + SY(8), now, 2.5f, true, VP::CHEER);
@@ -3605,6 +3586,7 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 #include "ui_signal_sw.h"       // [sw] squachwatch: the 3 AM block
 #include "ui_signal_headroom.h" // the Max Headroom interruption (draft)
 #include "ui_signal_fx.h"       // GREETZ and CHOPPER 1337
+#include "ui_signal_band.h"     // THE BAND
 #include "ui_signal_apart.h"    // TAKE IT APART
 #include "ui_signal_fight.h"    // THE MAIN EVENT
 
@@ -4224,7 +4206,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         case Seg::NUMBERS:  segNumbers(t, eng, vnow, segT); break;
         case Seg::CATCHNUM: segCatchNum(t, eng, vnow, segT); break;
         case Seg::ROUNDUP:  segRoundup(t, eng, vnow, segT); break;
-        case Seg::MUSIC:    segMusic(t, eng, vnow, segT); break;
+        case Seg::MUSIC:    segBand(t, eng, vnow, segT); break;
         case Seg::SIGNOFF:  segSignoff(t, vnow, segT); break;
         case Seg::IDENT:    segIdent(t, vnow, segT); break;
         case Seg::BLOOPER:  segBlooper(t, eng, vnow, segT); break;
