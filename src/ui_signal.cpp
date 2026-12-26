@@ -202,7 +202,7 @@ bool     s_picker = false;
 bool     s_remoteFilms = false;   // the card had films when the remote opened: MOVIES is on it
 bool     s_remoteGames = false;   // and games: GAMES on the news remote
 bool     s_remoteMovie = false;   // the remote opened over movie night: NEXT reads NEWSROOM
-bool     s_showsPage = false;     // the remote's SHOWS page (the six toggles) is up
+bool     s_showsPage = false;     // the remote's SHOWS page (the six toggles and VHS LOOK) is up
 uint32_t s_packHintAt = 0;   // when MOVIES or GAMES was tapped with nothing on the card: the footer says where to get the pack
 uint8_t  s_remoteFilmN = 0, s_remoteGameN = 0;   // what the card had when the remote opened
 uint8_t  s_pickTab = 0;
@@ -3611,7 +3611,7 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 // ---- the tape, worked on the pixels ----------------------------------------
 // A glitch now and then: about one every twelve seconds, never two at once.
 Glitch glitchAt(uint32_t now) {
-    if (s_look < 5) return { Gl::NONE, 0, 0 };
+    if (s_look < 5 || !ShowMem::tape()) return { Gl::NONE, 0, 0 };
     if (s_demo) {   // one of each, a few seconds apart
         static const uint32_t at[4] = { 6500, 11000, 15500, 20000 }; static const Gl k[4] = { Gl::TEAR, Gl::DROP, Gl::ROLL, Gl::BURST };
         static const uint32_t len[4] = { 170, 320, 420, 650 };
@@ -3662,6 +3662,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
     // tears, no tracking band riding down over the film and its words.
     const bool movieOn = s_movieMode || (s_runN && isMovieNight(s_run[s_idx].kind));
     const Glitch g = movieOn ? Glitch{ Gl::NONE, 0, 0 } : glitchAt(now);
+    if (!ShowMem::tape() && s_greyX1 <= s_greyX0 && !s_blocks) { s_cleanN = 0; s_filmZOn = false; return 0; }   // nothing to do to it
     if (s_fb && s_rowTmp && s_fbW <= s_rowCap) {
         if (s_pull) s_pull();
         uint8_t* fb = s_fb; const int w = s_fbW, h = s_fbH;
@@ -3675,6 +3676,17 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
                 const int dx = (int)((unit(bx + by + s_blocks * 3u) - 0.5f) * 48);
                 for (int x = bx; x < bx + 16 && x < w; x++) { int sx = x + dx; if (sx < 0) sx = 0; if (sx >= w) sx = w - 1; row[x] = r > 0.93f ? 0x1C : s_rowTmp[sx]; }
             }
+        }
+        // VHS LOOK off, on the remote: a clean picture. What a segment asked for
+        // itself (the grey half, the blocks above) is part of it and stays.
+        if (!ShowMem::tape()) {
+            if (s_greyX1 > s_greyX0) for (int y = 0; y < h; y++) if (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1)) {
+                uint8_t* row = fb + (size_t)y * w;
+                for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]];
+            }
+            s_cleanN = 0; s_filmZOn = false;
+            if (s_push) s_push();
+            return 0;
         }
         // ROLL: the vertical hold slips and comes back, the blanking bar with it.
         if (g.kind == Gl::ROLL) {
@@ -3956,6 +3968,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
         static uint32_t firstAt = now;
         if (!started && s_runN && now - firstAt > 1500) { started = true; if (const char* f = getenv("SQUACHSIM_FILM")) uiSignalConsoleFilm(f); }
         // SQUACHSIM_REMOTEPAGE: 1 the remote, 2 NOW SHOWING's films, 3 its games, 4 the movie remote, 5 [sw], 6 the SHOWS page (a look for the labs)
+        if (const char* tl = getenv("SQUACHSIM_TAPE")) if ((atoi(tl) != 0) != ShowMem::tape()) ShowMem::setTape(!ShowMem::tape());   // VHS LOOK, 0 or 1
         static bool paged = false;
         if (!paged && s_runN && now - firstAt > 1500) if (const char* rp = getenv("SQUACHSIM_REMOTEPAGE")) {
             paged = true;
@@ -4160,7 +4173,7 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     // drawing sees it: the rundown keeps real time.
     uint32_t vnow = now, segT = segT0;
     bool decking = false;
-    if (s_look >= 4 && s_deck.kind && s_idx == s_deck.idx && segT0 >= s_deck.at && segT0 < (uint32_t)s_deck.at + s_deck.len) {
+    if (s_look >= 4 && ShowMem::tape() && s_deck.kind && s_idx == s_deck.idx && segT0 >= s_deck.at && segT0 < (uint32_t)s_deck.at + s_deck.len) {
         decking = true;
         const uint32_t into = segT0 - s_deck.at;
         if (s_deck.kind == 1) { segT = s_deck.at; vnow = now - into; }
@@ -4294,8 +4307,8 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     }
     // The deck's words go on last: a VCR printed them over everything.
     if (s_look >= 4 && decking) { if (s_deck.kind == 1) osdLine(t, 'I', "PAUSE"); else osdLine(t, 'R', "REW"); }
-    if (s_look >= 4 && s_idx == 1 && segT0 < 1800 && ((segT0 / 400) & 1) == 0) osdLine(t, 'P', "PLAY");
-    if (s_look >= 1 && it.kind == Seg::IDENT && segT0 + 700 >= it.ms) vcrBlue(t, now, 'S', "STOP");
+    if (s_look >= 4 && ShowMem::tape() && s_idx == 1 && segT0 < 1800 && ((segT0 / 400) & 1) == 0) osdLine(t, 'P', "PLAY");
+    if (s_look >= 1 && ShowMem::tape() && it.kind == Seg::IDENT && segT0 + 700 >= it.ms) vcrBlue(t, now, 'S', "STOP");
     // The remote's on-screen numbers: the channel after a skip, the sleep timer.
     if (pending(now, s_chUntil)) { char ch[8]; snprintf(ch, sizeof ch, "CH %02d", s_idx + 1); txtNow(t, 8 + 1, 6 + 1, ch, C_BLACK, TS * 3); txtNow(t, 8, 6, ch, C_GRN, TS * 3); }
     if (s_sleepAt && now + 60000u > s_sleepAt) { char sl[12]; snprintf(sl, sizeof sl, "SLEEP %lu", (unsigned long)((s_sleepAt > now ? s_sleepAt - now : 0) / 1000)); txtNow(t, 9, H - STRIP_H - 8 * (TS + 1) - 5, sl, C_BLACK, TS + 1); txtNow(t, 8, H - STRIP_H - 8 * (TS + 1) - 6, sl, C_GRN, TS + 1); }

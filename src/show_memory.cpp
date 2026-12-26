@@ -30,6 +30,7 @@ uint8_t     s_cc = 0;        // caption size, own key too
 uint8_t     s_ccPl = 0;      // where the movie's text sits, own key too
 uint8_t     s_bn = 0;        // banter bubble size, own key too
 uint8_t     s_gt = 0;        // game choice clocks, own key too
+bool        s_tape = true;   // the VHS look, own key too
 uint8_t     s_lessons = 0;   // remote lessons shown, ever (own key too)
 bool        s_began = false;
 Preferences s_p;
@@ -76,6 +77,7 @@ void begin() {
     if (s_ccPl > 3) s_ccPl = 0;
     s_gt = s_p.getUChar("gttx", 0);
     if (s_gt > 3) s_gt = 0;
+    s_tape = s_p.getUChar("tape", 1) != 0;
     s_p.end();
     if (!s_b.episode) s_b.episode = 1;
 }
@@ -170,6 +172,13 @@ void setGameTimers(uint8_t m) {
     s_p.putUChar("gttx", m);
     s_p.end();
 }
+bool tape() { return s_tape; }
+void setTape(bool on) {
+    s_tape = on;
+    if (!s_p.begin("htpshow", false)) return;
+    s_p.putUChar("tape", on);
+    s_p.end();
+}
 // "ge" and the name's hash: keys are 15 letters at most.
 static void endKey(const char* film, char* k) {
     uint32_t h = 2166136261u; for (const char* p = film; p && *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
@@ -203,8 +212,8 @@ void markRemoteLesson() {
 void reset() {
     fresh(); save(); setSpeed(2);
     s_lessons = 0;
-    s_cc = 0; s_ccPl = 0; s_bn = 0; s_gt = 0;
-    if (s_p.begin("htpshow", false)) { s_p.remove("rhow"); s_p.remove("cctx"); s_p.remove("pltx"); s_p.remove("bntx"); s_p.remove("gttx"); s_p.end(); }
+    s_cc = 0; s_ccPl = 0; s_bn = 0; s_gt = 0; s_tape = true;
+    if (s_p.begin("htpshow", false)) { s_p.remove("tape"); s_p.remove("rhow"); s_p.remove("cctx"); s_p.remove("pltx"); s_p.remove("bntx"); s_p.remove("gttx"); s_p.end(); }
 }
 
 }  // namespace ShowMem

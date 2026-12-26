@@ -445,7 +445,7 @@ static const char* const REMOTE_SEG[ShowMem::S_N] = { "THE OPEN", "STORIES", "ON
 // screen's three lines) at its left end. Every one is thumb-sized.
 constexpr int REMOTE_NEXT = ShowMem::S_N + 6, REMOTE_MOVIE = ShowMem::S_N + 3, REMOTE_TEXT = ShowMem::S_N + 4, REMOTE_FILMS = ShowMem::S_N + 7,
               REMOTE_GAMES = ShowMem::S_N + 8, REMOTE_DONE = ShowMem::S_N + 5, REMOTE_SHOWS = ShowMem::S_N + 9,
-              REMOTE_MENU = ShowMem::S_N + 10, REMOTE_MODE = ShowMem::S_N + 11, REMOTE_MAIL = ShowMem::S_N + 12, REMOTE_LAST = REMOTE_MAIL;
+              REMOTE_MENU = ShowMem::S_N + 10, REMOTE_MODE = ShowMem::S_N + 11, REMOTE_MAIL = ShowMem::S_N + 12, REMOTE_TAPE = ShowMem::S_N + 13;
 // MAIL joins the bottom row on a board with MESSAGES switched on.
 bool remoteMail() {
 #if SQUACH_MESH
@@ -469,7 +469,7 @@ int remoteKeys(int* out) {
     out[n++] = REMOTE_NEXT;
     out[n++] = REMOTE_MENU;
     out[n++] = REMOTE_MODE;
-    if (s_showsPage) { for (int i = 0; i < ShowMem::S_N; i++) out[n++] = i; return n; }
+    if (s_showsPage) { for (int i = 0; i < ShowMem::S_N; i++) out[n++] = i; out[n++] = REMOTE_TAPE; return n; }
     out[n++] = REMOTE_MOVIE; out[n++] = REMOTE_FILMS; out[n++] = REMOTE_GAMES; out[n++] = REMOTE_SHOWS;
     n += remoteRow(out + n);
 #if SQUACH_MESH
@@ -503,8 +503,9 @@ void remoteCell(int i, int& x, int& y, int& w, int& h) {
     if (i == REMOTE_NEXT) { w = s_remoteMovie && !s_showsPage ? SX(128) : SX(96); h = SY(28); x = W - SX(8) - w; y = SY(2); return; }
     if (i == REMOTE_MENU) { w = SX(36); h = SY(28); x = SX(6); y = SY(2); return; }
     if (i == REMOTE_MODE) { w = SX(46); h = SY(28); x = SX(6) + SX(36) + SX(4); y = SY(2); return; }   // beside MENU: the main screen's MODE step
-    if (i < ShowMem::S_N) {   // the SHOWS page: three rows of two
-        const int rh = SY(54); w = (W - SX(24)) / 2; h = rh - SY(8); x = SX(8) + (i & 1) * (w + SX(8)); y = SY(52) + (i >> 1) * rh; return;
+    if (i < ShowMem::S_N || i == REMOTE_TAPE) {   // the SHOWS page: three rows of two, and VHS LOOK across the foot
+        const int rh = SY(44), slot = i == REMOTE_TAPE ? 6 : i;
+        w = i == REMOTE_TAPE ? W - SX(16) : (W - SX(24)) / 2; h = rh - SY(5); x = SX(8) + (slot & 1) * (w + SX(8)); y = SY(41) + (slot >> 1) * rh; return;
     }
     const int th = SY(56), tg = SY(6), top = SY(44);
     const int tile = i == REMOTE_MOVIE ? 0 : i == REMOTE_FILMS ? 1 : i == REMOTE_GAMES ? 2 : i == REMOTE_SHOWS ? 3 : -1;
@@ -694,11 +695,7 @@ void drawRemote(TFT_eSPI& t) {
         sfNow(t, lx + SX(7), ly + SY(5), "CH 1337", rgb(120, 255, 140), lc, 0, W);
     }
     const uint8_t fc = sf(F_NEWS, 9);
-    if (s_showsPage) {   // the news's own bits, and what tapping does
-        const char* hint = SHOW_K_TAP ": ON > FAV > OFF.   FAV MEANS MORE OF IT.";
-        uint8_t hc = sfFit(F_NEWS, hint, W - SX(20), 11);
-        if (sfW(hint, hc) > W - SX(20)) { hint = SHOW_K_TAP ": ON > FAV > OFF"; hc = sfFit(F_NEWS, hint, W - SX(20), 11); }
-        sfNow(t, SX(10), SY(40), hint, C_MUTE, hc, 0, W);
+    if (s_showsPage) {   // the news's own bits, then the picture's
         const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8);
         for (int i = 0; i < ShowMem::S_N; i++) {
             int x, y, w, h; remoteCell(i, x, y, w, h);
@@ -718,19 +715,37 @@ void drawRemote(TFT_eSPI& t) {
             t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, vc);
             sfNow(t, px + SX(5), cy - sfCap(pc) / 2, val, C_INK, pc, 0, W);
         }
+        {   // VHS LOOK: the tape over the whole show, on or off
+            int x, y, w, h; remoteCell(REMOTE_TAPE, x, y, w, h);
+            const bool on = ShowMem::tape(); const char* val = on ? "ON" : "OFF";
+            const uint16_t body = on ? rgb(24, 74, 92) : rgb(38, 34, 92), vc = on ? C_CYAN : rgb(90, 88, 120);
+            remoteKey(t, x, y, w, h, body, false);
+            const int fh = h - 3, cy = y + fh / 2, s = SY(8), ix = x + (SX(16) > s + 4 ? SX(16) : s + 4), tx0 = ix + s + SX(8);
+            // a cassette: its label and its two reels
+            t.fillRoundRect(ix - s, cy - s * 2 / 3, 2 * s + 1, s * 4 / 3 + 1, 2, on ? C_WHITE : C_MUTE);
+            t.fillRect(ix - s + 2, cy - s / 3, 2 * s - 3, s * 2 / 3 + 1, body);
+            for (int k = -1; k <= 1; k += 2) t.fillCircle(ix + k * s / 2, cy, s / 4, on ? C_WHITE : C_MUTE);
+            const int pw = sfW(val, pc) + SX(10), ph = sfCap(pc) + SY(8), px = x + w - SX(6) - pw;
+            const uint8_t vk = sfFit(F_ROUND, "VHS LOOK", px - SX(3) - tx0, 12);
+            sfNow(t, tx0, cy - sfCap(vk) / 2, "VHS LOOK", on ? C_WHITE : C_MUTE, vk, 0, px - SX(3));
+            const char* say = "LINES, WOBBLE, GLITCHES"; const uint8_t kc = sf(F_NEWS, 9); const int sx = tx0 + sfW("VHS LOOK", vk) + SX(10);
+            if (sx + sfW(say, kc) <= px - SX(6)) sfNow(t, sx, cy - sfCap(kc) / 2, say, rgb(150, 160, 200), kc, 0, px);
+            t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, vc);
+            sfNow(t, px + SX(5), cy - sfCap(pc) / 2, val, C_INK, pc, 0, W);
+        }
     } else {
         remoteTile(t, REMOTE_MOVIE); remoteTile(t, REMOTE_FILMS); remoteTile(t, REMOTE_GAMES); remoteTile(t, REMOTE_SHOWS);
         int row[8]; const int n = remoteRow(row);
         for (int j = 0; j < n; j++) remoteRowKey(t, row[j]);
     }
     const bool packHint = s_packHintAt && (uint32_t)(millis() - s_packHintAt) < 6000u;
-    const char* foot = packHint ? "NO PACK ON THE CARD. GET IT AT SQUACHWATCH.COM" : "CLOSES BY ITSELF AFTER 15 SECONDS";
+    const char* foot = packHint ? "NO PACK ON THE CARD. GET IT AT SQUACHWATCH.COM" : s_showsPage ? SHOW_K_TAP ": ON > FAV > OFF.   FAV MEANS MORE OF IT." : "CLOSES BY ITSELF AFTER 15 SECONDS";
     {   // centred, but never over the hidden [sw] in the corner
         const int minX = SX(8) + sfW("[sw]", fc) + SX(6);
         uint8_t kc = fc; int fx = W / 2 - sfW(foot, kc) / 2;
         if (fx < minX) {
             kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9);
-            if (sfW(foot, kc) > W - minX - SX(4)) { foot = packHint ? "GET IT: SQUACHWATCH.COM" : "CLOSES IN 15 SECONDS"; kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9); }
+            if (sfW(foot, kc) > W - minX - SX(4)) { foot = packHint ? "GET IT: SQUACHWATCH.COM" : s_showsPage ? SHOW_K_TAP ": ON > FAV > OFF" : "CLOSES IN 15 SECONDS"; kc = sfFit(F_NEWS, foot, W - minX - SX(4), 9); }
             fx = W / 2 - sfW(foot, kc) / 2; if (fx < minX) fx = minX;
         }
         sfNow(t, fx, H - sfCap(kc) - SY(4), foot, packHint ? C_YEL : rgb(110, 104, 160), kc, 0, W);
@@ -938,6 +953,7 @@ int remoteTap(int px, int py, uint32_t now) {
         int x, y, w, h; remoteCell(i, x, y, w, h);
         if (px < x || px >= x + w || py < y || py >= y + h) continue;
         if (i < ShowMem::S_N) { const ShowMem::Seg s = (ShowMem::Seg)i; ShowMem::setPick(s, (ShowMem::Pick)((ShowMem::pick(s) + 1) % 3)); }
+        else if (i == REMOTE_TAPE) ShowMem::setTape(!ShowMem::tape());
         else if (i == REMOTE_NEXT && s_showsPage) s_showsPage = false;
         else if (i == REMOTE_NEXT) return 2;
         else if (i == REMOTE_SHOWS) s_showsPage = true;

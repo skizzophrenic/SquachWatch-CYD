@@ -74,6 +74,10 @@ void     setCcPlace(uint8_t p);
 // choice timed, and quicker), 3 off (only the mashing ones); 0 until set.
 uint8_t  gameTimers();
 void     setGameTimers(uint8_t m);
+// The remote's VHS LOOK: scanlines, colour slip, wobble and glitches over
+// the show. On until it is switched off.
+bool     tape();
+void     setTape(bool on);
 // The endings found in a game reel, one bit each, kept by its name.
 uint32_t gameEnds(const char* film);
 void     addGameEnd(const char* film, int idx);
