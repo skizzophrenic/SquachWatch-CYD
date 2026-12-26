@@ -20,8 +20,8 @@
 #include <Preferences.h>
 #include "tab5_board.h"
 
-// ---- SdLog: the Tab5 has a real one (sd_log.cpp); the CrowPanel P4 still has none ----
-#if defined(CROWPANEL_P4)
+// ---- SdLog: the Tab5 has a real one (sd_log.cpp); the CrowPanel P4 and the 4B still have none ----
+#if defined(CROWPANEL_P4) || defined(WS_P4_4B)
 bool SdLog::begin() { _ready = false; return false; }
 void SdLog::logEvent(const Detection&) {}
 void SdLog::tick() {}

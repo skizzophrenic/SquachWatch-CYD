@@ -115,6 +115,10 @@
   "chip": "esp32s3",
   "flash": "16MB"
  },
+ "ws-p4-4b": {
+  "chip": "esp32p4",
+  "flash": "16MB"
+ },
  "zlx-esp32-2": {
   "chip": "esp32c5",
   "flash": "8MB"

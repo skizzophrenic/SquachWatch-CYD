@@ -1,0 +1,29 @@
+{
+  "name": "SquachWatch-CYD (Waveshare ESP32-P4-WIFI6-Touch-LCD-4B)",
+  "version": "0.0.0",
+  "funding_url": "https://talkingsasquach.com",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-P4",
+      "parts": [
+        {
+          "path": "ws-p4-4b-bootloader.bin",
+          "offset": 8192
+        },
+        {
+          "path": "ws-p4-4b-partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "ws-p4-4b-boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "ws-p4-4b-firmware.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

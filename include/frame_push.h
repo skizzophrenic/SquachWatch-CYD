@@ -77,7 +77,7 @@ class TFT_eSPI;
 // the key. Anything drawn over the film afterwards -- the heads, a riff, the
 // remote, breaking news -- is not the key, so it shows as drawn. 0xE3 is full
 // magenta, which nothing in the show draws over the film.
-#if (SQW_PUSH_DMA_ONLY && defined(SQW_S3)) || (defined(TAB5) && !defined(CROWPANEL_P4))   // the Tab5: Tab5Blit puts the picture on the glass
+#if (SQW_PUSH_DMA_ONLY && defined(SQW_S3)) || (defined(TAB5) && !defined(CROWPANEL_P4) && !defined(WS_P4_4B))   // the Tab5: Tab5Blit puts the picture on the glass (not yet the 4B's)
   #define SQW_FILM16 1
 #else
   #define SQW_FILM16 0

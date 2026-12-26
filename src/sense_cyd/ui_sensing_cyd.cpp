@@ -16,8 +16,11 @@
 //
 // One radio path, the router answering the CYD's pings, so there is no list of
 // paths: the room goes to the two windows.
-// The Tab5 has its own screens (ui_sensing_tab5.cpp), the sensing app's.
-#if defined(SENSE_CYD_APP) && !defined(TAB5) && !defined(SENSE_TAB5_SIM)   // SENSE_TAB5_SIM: the emulator draws the Tab5 screens
+// The Tab5 has its own screens (ui_sensing_tab5.cpp), the sensing app's. The
+// Waveshare 4B builds as the Tab5 but on a 360x360 screen, too narrow for
+// those, so it draws these (its own 360x360 row below); -DWS4B_WIDE keeps the
+// Tab5's 640x360 and its screens.
+#if defined(SENSE_CYD_APP) && (!defined(TAB5) || (defined(WS_P4_4B) && !defined(WS4B_WIDE))) && !defined(SENSE_TAB5_SIM)   // SENSE_TAB5_SIM: the emulator draws the Tab5 screens
 #include "ui_sensing_cyd.h"
 #include "sense_store.h"
 #include "sense_cyd.h"
@@ -231,6 +234,13 @@ const Lay LAYS[] = {
        71, 45, 167,  64, true,   2, 111, 236, 22, HEAD_SM, false, false, 0.30f,  false, 16, 1 },
     { 640, 360,   2, 22, 196, 264, 34, 2,  202, 22, 436, 50, 4, 1, 4, 2, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
       202, 76, 436, 210, true,   2, 290, 636, 40, HEAD_LG, true,  true,  0.60f,  true,  22, 2 },
+#if defined(WS_P4_4B)
+    // The Waveshare 4B's square 360x360 (720x720 glass, doubled): the 320x240
+    // row's columns, widened, with the extra height given to the spectrum and
+    // MOTION.EXE and a taller banner. Only its build carries the row.
+    { 360, 360,   2, 22, 112, 232, 30, 2,  117, 22, 241, 46, 4, 1, 3, 1, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      117, 72, 241, 182, true,   2, 258, 356, 62, HEAD_LG, true,  true,  0.55f,  true,  24, 1 },
+#endif
     // Upright 2.4/2.8in (#133). The AWOK has no rotate button and its touch is
     // calibrated upright only, so "turn the board sideways" left it stuck. The
     // 240x240 row with the extra 80 px given to the spectrum, all four tiles

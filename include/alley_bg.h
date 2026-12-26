@@ -36,7 +36,7 @@ class TFT_eSPI;
   #if !defined(TWATCH_S3) && !defined(CARDPUTER_ADV) && !defined(SQW_SMALL) && !defined(TAB5)
     #define SQW_ART_PACK 1
   #endif
-#elif defined(TAB5) && !defined(CROWPANEL_P4)   // the pack is built into the firmware (alley_bg.cpp)
+#elif defined(TAB5) && !defined(CROWPANEL_P4) && !defined(WS_P4_4B)   // the pack is built into the firmware (alley_bg.cpp)
   #define SQW_ART_PACK 1
 #elif (defined(CYD) && !defined(CYD35) && !defined(WS_C5_35) && !defined(WAVESHARE_C5) && \
        !defined(CROWPANEL7) && !defined(AWOK)) || \
@@ -50,7 +50,7 @@ class TFT_eSPI;
 // Her alley at 1.5x on a 480x320 (fits() below): only the Freenove 3.5in
 // and the emulator carry that code; every other board is 320x240 and keeps
 // the bytes.
-#if !defined(ARDUINO_ARCH_ESP32) || defined(FREENOVE_S3_35) || (defined(TAB5) && !defined(CROWPANEL_P4))
+#if !defined(ARDUINO_ARCH_ESP32) || defined(FREENOVE_S3_35) || (defined(TAB5) && !defined(CROWPANEL_P4) && !defined(WS_P4_4B))
   #define SQW_ALLEY_BIG 1
 #else
   #define SQW_ALLEY_BIG 0

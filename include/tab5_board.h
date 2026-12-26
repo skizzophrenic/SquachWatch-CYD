@@ -13,14 +13,23 @@
 // reference BSP's, the memory numbers were read off the board (2026-10-19).
 #pragma once
 
-#if defined(CROWPANEL_P4)
-#define TAB5_NAME   "CrowPanel"
-#define TAB5_DOCS   "docs/CROWPANEL-P4.md"
-#define TAB5_C6_TAG "P4 C6"
+// What the screens call the board. The Waveshare 4B and the CrowPanel build
+// as the Tab5. TAB5_BOARD_NAME is DIAGNOSTICS' board line.
+#if defined(WS_P4_4B)
+#define TAB5_NAME       "board"              // "Keep the board plugged in."
+#define TAB5_BOARD_NAME "Waveshare P4 4B"
+#define TAB5_DOCS       "docs/WS-P4-4B.md"
+#define TAB5_C6_TAG     "ONBOARD C6"
+#elif defined(CROWPANEL_P4)
+#define TAB5_NAME       "CrowPanel"
+#define TAB5_BOARD_NAME TAB5_NAME " LAB"
+#define TAB5_DOCS       "docs/CROWPANEL-P4.md"
+#define TAB5_C6_TAG     "P4 C6"
 #else
-#define TAB5_NAME   "Tab5"
-#define TAB5_DOCS   "docs/TAB5.md"
-#define TAB5_C6_TAG "TAB5 C6"
+#define TAB5_NAME       "Tab5"
+#define TAB5_BOARD_NAME TAB5_NAME " LAB"
+#define TAB5_DOCS       "docs/TAB5.md"
+#define TAB5_C6_TAG     "TAB5 C6"
 #endif
 
 // ---- Geometry -------------------------------------------------------------
@@ -41,9 +50,20 @@
 #define TAB5_NATIVE_W 720
 #define TAB5_NATIVE_H 1280
 #define TAB5_ROTATION 1
+#if defined(WS_P4_4B) && !defined(WS4B_WIDE)
+// The Waveshare 4B builds as the Tab5 on a square 720x720 glass: the app sees
+// a 360x360 screen, doubled exactly (ws_p4_4b_board.h). -DWS4B_WIDE keeps the
+// Tab5's 640x360, letterboxed 9/8.
+#define TAB5_PANEL_W  720
+#define TAB5_PANEL_H  720
+#elif defined(WS_P4_4B)
+#define TAB5_PANEL_W  1280
+#define TAB5_PANEL_H  720
+#else
 #define TAB5_PANEL_W  TAB5_NATIVE_H   // 1280, landscape
 #define TAB5_PANEL_H  TAB5_NATIVE_W   // 720
 #endif
+#endif  // CROWPANEL_P4
 
 // ---- What the UI thinks the screen is -------------------------------------
 // The app renders at PANEL / TAB5_SCALE and the blit doubles it up, the
