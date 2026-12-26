@@ -10497,7 +10497,7 @@ static uint32_t terminalRestBudgetUs(uint32_t now, uint32_t idleMs) {
     if (readingScreen() && idleMs > STILL_REST_AFTER_MS) { terminalRestSet(false); return 50000UL; }
     const bool rest = state == AppState::CLEAR && Settings::boringMode() &&
                       idleMs > TERM_REST_AFTER_MS &&
-                      now - transitionStart > TERM_REST_AFTER_MS &&
+                      (int32_t)(now - transitionStart) > (int32_t)TERM_REST_AFTER_MS &&   // a screen opened this pass is newer than now
                       now - s_termWokeAt > 1000 &&
                       !Theme::toastUp(now);
     terminalRestSet(rest);
@@ -11916,6 +11916,8 @@ void loop() {
     if (s_showIntro && state != AppState::SIGNAL) showIntroEnd(now, false);   // left the show some other way
 #endif
     Theme::pageEngine(frameBufferOk ? &engine : nullptr);     // what the pages' backdrop is drawn from
+    const AppState drawnState = state;
+    const uint32_t drawnAt    = transitionStart;
     switch (state) {
         case AppState::BOOT: {
             bool introOver = false;
@@ -15764,6 +15766,13 @@ void loop() {
         }
     }
 
+    // Handed over to a screen that has not had its turn to draw. Only the ones
+    // that draw whole, at once, on their first pass: the rest may say something
+    // and then block, and that something has to go out.
+    const bool undrawn = (state != drawnState || transitionStart != drawnAt) &&
+                         (state == AppState::CLEAR || state == AppState::ALERT || state == AppState::LOG || state == AppState::HUNT ||
+                          state == AppState::RAWSCAN || state == AppState::DESK || state == AppState::SETTINGS);
+
 #if !defined(CYD35)
     // Skipped on cyd35: this effect reads back already-drawn pixels to
     // shift them sideways, which is instant/reliable against the sprite
@@ -15771,6 +15780,12 @@ void loop() {
     // with no sprite buffer -- pixel readback (MISO) is a known-flaky
     // path on cheap SPI panels, not worth the risk for a 220ms cosmetic
     // transition effect.
+    //
+    // A screen that hands over at the end of its turn (a card closing back
+    // into TERMINAL MODE's log) has already wiped the frame for the next one,
+    // which has not drawn yet. That black picture used to go out, and the log's
+    // rest then held it for a quarter of a second. The old picture stays up
+    // instead, until the new screen has drawn: next pass, at once.
     //
     // frameBufferOk guards both: if a rotate ever failed to reallocate
     // `frame` (see the rotate handler above), canvas already points
@@ -15780,9 +15795,9 @@ void loop() {
 #if SENSE_ARENA
     // Sensing pushes its own two bands (drawTwoBand); half the buffer is not
     // a picture.
-    if (frameBufferOk && !s_senseArenaOn
+    if (frameBufferOk && !undrawn && !s_senseArenaOn
 #else
-    if (frameBufferOk
+    if (frameBufferOk && !undrawn
 #endif
 #if defined(BOOT_SIGNAL)
         // the boot intro has the frame buffer on loan and draws itself
@@ -15967,6 +15982,7 @@ void loop() {
         // TERMINAL MODE at rest: whichever is slower, its pace or the saver's.
         const uint32_t restUs = terminalRestBudgetUs(now, idleMs);
         if (restUs > budgetUs) budgetUs = restUs;
+        if (undrawn) budgetUs = 0;   // the next screen has not been seen yet
         if (budgetUs) {
             const uint32_t spentUs = micros() - frameStartUs;
             if (spentUs < budgetUs) {
