@@ -5061,7 +5061,7 @@ static void yzFront(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
 // ---- OVER 9000: the fighter ---------------------------------------------------
 // Gold hair standing up in tall spikes, one lock fallen over his shades, an
 // orange gi with the left sleeve torn off, a blue belt, wristbands and boots,
-// and static crawling all over him. An homage, so a name of its own.
+// and lightning that will not leave him alone. An homage, so a name of its own.
 //
 // Unlocked by a scouter: tap his shades while the Legend's aura is lit and
 // one reads his power level. See scouterTap() and drawScouter().
@@ -5070,7 +5070,7 @@ static void yzFront(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
 //   furMain        body and legs in the gi's orange; arms stay fur
 //   o9Gi()         over the torso and legs, under the arms
 //   o9BehindHead() after the arms, before the head: the sleeve, the hair
-//   o9Front()      last: wristbands, hands, the fringe, the static
+//   o9Front()      last: wristbands, hands, the fringe, the lightning
 //
 // Outlines are one copy a pixel bigger, never inked()'s five: hair, gi and
 // boots are the biggest pieces he wears, and five copies of them was a third
@@ -5083,12 +5083,14 @@ static const uint16_t O9_GOLD    = yz565(255, 219,   0);
 static const uint16_t O9_GOLDDK  = yz565(219, 146,   0);
 static const uint16_t O9_GOLDHI  = yz565(255, 255, 170);
 static const uint16_t O9_BOLT    = yz565(  0, 219, 255);
+static const uint16_t O9_BOLTDK  = yz565(  0,  73, 255);
 static const uint16_t O9_SCOUTER = yz565(  0, 255,   0);
 static const uint16_t O9_SCOUTDK = yz565(  0, 146,   0);
 
 static int      s_o9Hy = 0, s_o9Ground = 0;
 static uint16_t s_o9Fur = 0;
 static uint32_t s_o9Now = 0;
+static bool     s_o9Flash = false;              // the instant it strikes, his hair goes white-gold
 static int      s_o9Arm[4] = { 0, 0, 0, 0 };    // the right arm, as dressed behind his head
 
 // The hair: spikes drawn behind his head, so his head covers their roots.
@@ -5185,14 +5187,14 @@ static void o9BehindHead(TFT_eSPI& t, int cx2, int hh, float scale) {
         const int ax = cx2 + S(O9_HAIR[i][0]), ay = hh + S(O9_HAIR[i][1]);
         const int bx = cx2 + S(O9_HAIR[i][2]), by = hh + S(O9_HAIR[i][3]);
         const int mx = cx2 + S((O9_HAIR[i][0] + O9_HAIR[i][2]) / 2), my = hh + S((O9_HAIR[i][1] + O9_HAIR[i][3]) / 2);
-        fillTri(t, ax, ay, mx, my, tx[i], ty[i], O9_GOLD);
-        fillTri(t, ax, ay, bx, by, mx, my, O9_GOLD);
+        fillTri(t, ax, ay, mx, my, tx[i], ty[i], s_o9Flash ? O9_GOLDHI : O9_GOLD);
+        fillTri(t, ax, ay, bx, by, mx, my, s_o9Flash ? O9_GOLDHI : O9_GOLD);
     }
     // The right halves, a light line up the middle, and a glint running up
     // one spike at a time.
     for (uint8_t i = 0; i < 8; i++) {
         const int mx = cx2 + S((O9_HAIR[i][0] + O9_HAIR[i][2]) / 2), my = hh + S((O9_HAIR[i][1] + O9_HAIR[i][3]) / 2);
-        fillTri(t, mx, my, cx2 + S(O9_HAIR[i][2]), hh + S(O9_HAIR[i][3]), tx[i], ty[i], O9_GOLDDK);
+        fillTri(t, mx, my, cx2 + S(O9_HAIR[i][2]), hh + S(O9_HAIR[i][3]), tx[i], ty[i], s_o9Flash ? O9_GOLD : O9_GOLDDK);
         t.drawLine(mx, my, tx[i], ty[i], O9_GOLDHI);
     }
     const uint8_t g = (uint8_t)((s_o9Now / 600u) % 8u);
@@ -5201,7 +5203,98 @@ static void o9BehindHead(TFT_eSPI& t, int cx2, int hh, float scale) {
     t.fillRect(mx + (tx[g] - mx) * gp / 600 - 1, my + (ty[g] - my) * gp / 600 - 1, 3, 3, TFT_WHITE);
 }
 
-// Last of all, from drawOutfit(): wristbands, hands, the fringe, the static.
+// One arc of it: a jagged line from a to b that bows out to one side by `bow` and
+// kinks by `jag`. Only its links from `from` to `to`, of eight, are there, which is
+// how it reaches out and how it lets go. fat 2 is a bolt, 1 an arc with forks off
+// it, 0 what is left of one.
+static void o9Zap(TFT_eSPI& t, int ax, int ay, int bx, int by, int bow, int jag, uint32_t seed, int from, int to, int fat, bool big) {
+    static const int N = 8;
+    int x[N + 1], y[N + 1];
+    const int dx = bx - ax, dy = by - ay;
+    int len = (int)sqrtf((float)(dx * dx + dy * dy));
+    if (len < 1) len = 1;
+    if (jag < 2) jag = 2;
+    for (int i = 0; i <= N; i++) {
+        const uint32_t h = yzHash(seed * 31u + (uint32_t)i);
+        const int kink = i == 0 || i == N ? 0 : (((i & 1) != 0) != ((h & 7u) == 0) ? 1 : -1) * (jag / 2 + (int)(h >> 4) % (jag / 2 + 1));
+        const int out = bow * i * (N - i) * 4 / (N * N) + kink;
+        x[i] = ax + dx * i / N - dy * out / len; y[i] = ay + dy * i / N + dx * out / len;
+    }
+    for (int layer = fat == 2 ? 0 : 1; layer < 3; layer++)       // the deep blue round it, the blue, the white
+        for (int i = from; i < to; i++) {
+            if (fat == 2 && layer < 2) { wideLine(t, x[i], y[i], x[i + 1], y[i + 1], layer ? (big ? 5 : 3) : (big ? 8 : 5), layer ? O9_BOLT : O9_BOLTDK); continue; }
+            if (fat && layer == 2 && big) t.drawLine(x[i] + 1, y[i], x[i + 1] + 1, y[i + 1], TFT_WHITE);
+            if (fat && layer == 1 && big) { wideLine(t, x[i], y[i], x[i + 1], y[i + 1], 4, O9_BOLT); continue; }
+            if (layer == 1) {
+                t.drawLine(x[i] + 1, y[i], x[i + 1] + 1, y[i + 1], O9_BOLT);
+                if (fat) t.drawLine(x[i], y[i] + 1, x[i + 1], y[i + 1] + 1, O9_BOLTDK);
+            } else t.drawLine(x[i], y[i], x[i + 1], y[i + 1], TFT_WHITE);
+        }
+    if (fat) for (int i = 2; i < N; i += 3) {
+        if (i < from || i >= to) continue;
+        const uint32_t h = yzHash(seed * 17u + (uint32_t)i);
+        const int s = (bow < 0) != ((h & 3u) == 0) ? -1 : 1, l = jag + (int)(h >> 3) % (jag + 1);
+        const int fx = x[i] - dy * s * l / len + dx * l / len / 2, fy = y[i] + dx * s * l / len + dy * l / len / 2;
+        t.drawLine(x[i], y[i], fx, fy, TFT_WHITE);
+        if (big) t.drawLine(x[i] + 1, y[i], fx + 1, fy, O9_BOLT);
+        t.drawLine(fx, fy, fx + dx * l / len, fy + dy * l / len, O9_BOLT);
+    }
+}
+
+// His lightning. Three arcs, each with a life of its own: it reaches out, holds,
+// blinks, holds again somewhere a little else, and lets go. One leaps between the
+// spikes of his hair, one goes across him, one down his side. Every few seconds it
+// builds: they stop resting, the stones lift off the floor, and then it comes down
+// both sides of him at once and rings out along the ground. Startled, sooner.
+// hh is the top of his head; u is pixels to a unit. The 3D one uses it too.
+static void o9Storm(TFT_eSPI& t, int cx, int hh, int ground, uint32_t now, Mood m, float u) {
+    if (m == Mood::SLEEPY) { s_o9Flash = false; return; }
+    auto U = [u](int v) { return (int)(v * u); };
+    const bool big = u > 1.6f;
+    const uint32_t per = m == Mood::SHOCKED ? 2200u : 6400u, build = m == Mood::SHOCKED ? 900u : 1700u;
+    const uint32_t c = now % per, cyc = (now + build) / per;
+    const int w = c >= per - build ? (int)((c - (per - build)) * 256u / build) : 0;
+    s_o9Flash = c < 130u;
+    if (w || c < 340u) for (uint32_t i = 0; i < 7; i++) {         // the stones
+        const uint32_t h = yzHash(cyc * 13u + i);
+        int up = w ? w - (int)i * 18 : 256 - (int)(c * c / 452u);  // up slowly, down like stones
+        if (up <= 0) continue;
+        if (w) up += (int)(yzHash(now / 60u + i) % 9u);
+        const int x = cx + ((i & 1u) ? 1 : -1) * U(13 + (int)(h % 24u)), y = ground - up * U(5 + (int)(h >> 6) % 20) / 256, z = 2 + (int)(h >> 12 & 1u) + (big ? 2 : 0);
+        t.fillRect(x - 1, y - z - 1, z + 3, z + 2, TFT_BLACK);
+        t.fillRect(x, y - z, z + 1, z, (uint16_t)0x7BCF);
+        t.fillRect(x, y - z, z + 1, 1, (uint16_t)0xD6BA);
+    }
+    if (c < 340u) {                                               // down it comes
+        const int rx = U(12) + (int)c * U(34) / 340, ry = rx / 6 + 1;
+        t.drawEllipse(cx, ground, rx, ry, O9_BOLT);
+        if (c < 230u) { t.drawEllipse(cx, ground, rx - 1, ry, TFT_WHITE); t.drawEllipse(cx, ground, rx * 2 / 3, ry * 2 / 3, O9_BOLT); }
+        if (c < 250u && (c < 90u || c >= 120u))
+            for (int sg = -1; sg <= 1; sg += 2) {
+                const uint32_t h = yzHash(cyc * 7u + (uint32_t)(sg + 1) + (c < 90u ? 0u : 40u));
+                o9Zap(t, cx + sg * U(18), hh + U(20), cx + sg * (U(21) + (int)(h % (uint32_t)(U(9) + 1))), ground, -sg * U(6), U(4), h, 0, 8, c < 190u ? 2 : 1, big);
+            }
+        return;
+    }
+    for (uint32_t i = 0; i < 3; i++) {
+        const uint32_t every = (w ? 420u : 760u) + i * 110u, at = now + i * 313u, p = at % every, r = yzHash(at / every * 5u + i);
+        if (p >= 400u || (!w && (r & 7u) == 0)) continue;
+        if (p >= 230u && p < 265u) continue;                       // the blink
+        const int from = p > 320u ? (int)(p - 320u) / 11 : 0, to = p < 70u ? 2 + (int)p / 12 : 8, fat = p < 320u ? 1 : 0;
+        const uint32_t seed = r + (p > 230u ? 9u : 0u) + (p > 130u ? 5u : 0u);
+        const int sg = (r >> 3 & 1u) ? 1 : -1, j = (int)(r >> 5);
+        if (i == 0) {
+            const int a = (int)((r >> 9) % 6u), b = a + 1 + (int)(r >> 14 & 1u);
+            o9Zap(t, cx + U(O9_HAIR[a][4]), hh + U(O9_HAIR[a][5]), cx + U(O9_HAIR[b][4]), hh + U(O9_HAIR[b][5]), -U(5), U(3), seed, from, to, fat, big);
+        } else if (i == 1) {
+            o9Zap(t, cx - sg * U(17), hh + U(27 + j % 8), cx + sg * U(18), hh + U(33 + j % 13), (j & 16) ? U(6) : -U(4), U(4), seed, from, to, fat, big);
+        } else {
+            o9Zap(t, cx + sg * U(17), hh + U(20 + j % 9), cx + sg * U(15), ground - U(2 + j % 7), -sg * U(8), U(4), seed, from, to, fat, big);
+        }
+    }
+}
+
+// Last of all, from drawOutfit(): wristbands, hands, the fringe, the lightning.
 static void o9Front(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float scale) {
     auto S = [scale](int v) { return (int)(v * scale); };
     for (int8_t sg = -1; sg <= 1; sg += 2) {
@@ -5241,37 +5334,7 @@ static void o9Front(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
         fillTri(t, cx2 - S(3) + ox, hh + S(1) + oy, cx2 + S(1) + ox, hh + S(1) + oy, cx2 - S(4) + ox, hh + S(12) + oy, c);
     });
 
-    if (m == Mood::SLEEPY) return;
-    // Static crawling over him: up to seven zigzags, somewhere new each time.
-    const uint32_t slot = now / 90u;
-    for (uint8_t i = 0; i < 7; i++) {
-        const uint32_t h = yzHash(slot * 5u + i);
-        if ((h & 3u) == 0) continue;
-        const float a = (float)(h % 628u) / 100.0f;
-        int x = cx2 + (int)(cosf(a) * S(24)), y = s_o9Hy + S(20) + (int)(sinf(a) * S(30));
-        for (uint8_t k = 0; k < 4; k++) {
-            const int nx = x + (int)((h >> (8 + k * 3)) % 9u) - 4 + (int)(cosf(a) * S(4));
-            const int ny = y + (int)((h >> (16 + k * 3)) % 9u) - 4 + (int)(sinf(a) * S(4));
-            t.drawLine(x, y, nx, ny, TFT_WHITE);
-            t.drawLine(x + 1, y, nx + 1, ny, O9_BOLT);
-            x = nx; y = ny;
-        }
-    }
-    // Now and then a bolt goes down his side to the floor. Startled, often.
-    const uint32_t per = (m == Mood::SHOCKED) ? 900u : 2800u;
-    if ((now % per) < 180u) {
-        const uint32_t h = yzHash(now / per);
-        const int sg = (h & 1u) ? 1 : -1;
-        int x = cx2 + sg * S(18), y = s_o9Hy + S(24);
-        for (int k = 1; k <= 5; k++) {
-            const int nx = cx2 + sg * (S(18) + (int)((h >> (k * 3)) % (uint32_t)(S(6) + 1)));
-            const int ny = s_o9Hy + S(24) + (s_o9Ground - s_o9Hy - S(24)) * k / 5;
-            wideLine(t, x, y, nx, ny, 3, O9_BOLT);
-            t.drawLine(x, y, nx, ny, TFT_WHITE);
-            x = nx; y = ny;
-        }
-        t.drawEllipse(x, s_o9Ground, S(6), S(1) + 1, TFT_WHITE);
-    }
+    o9Storm(t, cx2, hh, s_o9Ground, now, m, scale);
 }
 
 // ---- The scouter -----------------------------------------------------------

@@ -185,6 +185,8 @@ public:
     // that puts two of those in each other's way costs 8 ms a frame. False when
     // it is not that font at that size, or the cell is not wholly in view.
     bool letter(int32_t x, int32_t y, uint8_t c, uint16_t color, uint16_t bg);
+    // The same, both colours as the frame's own bytes.
+    bool letter8(int32_t x, int32_t y, uint8_t c, uint8_t fg8, uint8_t bg8);
 
     void drawPixel(int32_t x, int32_t y, uint32_t color) override;
     void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) override;

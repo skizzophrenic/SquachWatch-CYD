@@ -178,7 +178,42 @@ void FastSprite::drawLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32
     }
 }
 
+typedef uint32_t __attribute__((may_alias)) FrameWord;
+// The cell straight into the frame, both colours as its bytes. The glyph is stored
+// a column to a byte: it is turned on its side once, all eight rows together, and
+// a row then goes in as a word and a half.
+bool IRAM_ATTR FastSprite::letter8(int32_t x, int32_t y, uint8_t c, uint8_t fg8, uint8_t bg8) {
+#ifdef LOAD_GFXFF
+    if (gfxFont) return false;
+#endif
+    if (!s_fast || _bpp != 8 || !_created || _vpOoB || textfont != 1 || textsize != 1 || c < 32 || c > 175) return false;
+    x += _xDatum; y += _yDatum;
+    if (x < _vpX || y < _vpY || x + 6 > _vpW || y + 8 > _vpH) return false;
+    const uint8_t* g = font + c * 5;
+    uint32_t a = (uint32_t)g[0] | (uint32_t)g[1] << 8 | (uint32_t)g[2] << 16 | (uint32_t)g[3] << 24, b = g[4], k;
+    k = (a ^ (a >> 7)) & 0x00AA00AAu;  a ^= k ^ (k << 7);
+    k = (a ^ (a >> 14)) & 0x0000CCCCu; a ^= k ^ (k << 14);
+    k = (b ^ (b >> 7)) & 0x00AA00AAu;  b ^= k ^ (k << 7);
+    k = (b ^ (b >> 14)) & 0x0000CCCCu; b ^= k ^ (k << 14);
+    k = (a & 0x0F0F0F0Fu) | (b & 0x0F0F0F0Fu) << 4;
+    b = (a >> 4 & 0x0F0F0F0Fu) | (b & 0xF0F0F0F0u);
+    const uint8_t two[2] = { bg8, fg8 };
+    const int32_t stride = _iwidth;
+    uint8_t* p = _img8 + x + y * stride;
+    for (int half = 0; half < 2; half++, k = b)
+        for (int j = 0; j < 4; j++, k >>= 8, p += stride) {
+#if defined(__XTENSA__) || defined(KIT_UNALIGNED)
+            const uint32_t v = (uint32_t)two[k & 1] | (uint32_t)two[k >> 1 & 1] << 8 | (uint32_t)two[k >> 2 & 1] << 16 | (uint32_t)two[k >> 3 & 1] << 24;
+            *(FrameWord*)p = v;                 // this core stores a word anywhere
+#else
+            p[0] = two[k & 1]; p[1] = two[k >> 1 & 1]; p[2] = two[k >> 2 & 1]; p[3] = two[k >> 3 & 1];
+#endif
+            p[4] = two[k >> 4 & 1]; p[5] = bg8;
+        }
+    return true;
+}
 bool IRAM_ATTR FastSprite::letter(int32_t x, int32_t y, uint8_t c, uint16_t color, uint16_t bg) {
+    if (bg != color) return letter8(x, y, c, to8(color), to8(bg));
 #ifdef LOAD_GFXFF
     if (gfxFont) return false;
 #endif

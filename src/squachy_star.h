@@ -154,18 +154,7 @@ static void trimmings(TFT_eSPI& t, int cx, int floorY, float scale, uint8_t f, u
         t.fillRect(Look::least(x1, mid), y - h / 2, abs(mid - x1) + 1, h, 0xF945);
         t.fillRect(mid - dot, y - dot, dot * 2, dot * 2, 0xFEA3);
     } else if (s.id == 16) {                                // OVER9000: it crackles
-        const uint32_t beat = now / 90u;
-        for (uint32_t i = 0; i < 3; i++) {
-            uint32_t r = (beat + i * 7u) * 2654435761u; r ^= r >> 15;
-            if ((r & 3u) == 0) continue;
-            const float side = (r >> 2 & 1u) ? 1.0f : -1.0f;
-            float x = side * (float)(46u + (r >> 3) % 20u), y = (float)(s.top[0] + 40u + (r >> 9) % 110u);
-            for (uint32_t j = 0; j < 4; j++) {
-                const float nx = x + (float)((int)(r >> (12 + j * 3) & 7u) - 3) * 2.4f, ny = y + 8.0f;
-                for (int d = 0; d < dot; d++) t.drawLine(X(x) + d, Y(y), X(nx) + d, Y(ny), j & 1u ? TFT_WHITE : 0x7FFF);
-                x = nx; y = ny;
-            }
-        }
+        o9Storm(t, cx, floorY - (int)(55.0f * scale), floorY, now, Mood::IDLE, scale);
     } else if (s.id == 15) {                                // YZZERD: sparks off the orb
         for (uint32_t i = 0; i < 4; i++) {
             const uint32_t p = (now + i * 430u) % 1720u;
