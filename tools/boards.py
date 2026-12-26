@@ -86,17 +86,24 @@ def manifest_path(env):
 def parts(env):
     """(role, file name, offset) for each part the board's manifest flashes."""
     m = json.load(open(manifest_path(env), encoding="utf-8"))
-    upd = bool(BY_ENV.get(env, {}).get("updater"))   # the updater layout: updater at 0x10000, SquachWatch at 0x110000
+    b = BY_ENV.get(env, {})
+    upd = bool(b.get("updater"))   # the updater layout: updater at 0x10000, SquachWatch after it
+    app_at = UPDATER_APP_AT[b["flash"]] if upd else 0x10000
     out = []
     for p in m["builds"][0]["parts"]:
         off = p["offset"]
-        role = ("updater" if upd and off == 0x10000 else "firmware" if off == (0x110000 if upd else 0x10000)
+        role = ("updater" if upd and off == 0x10000 else "firmware" if off == app_at
                 else "partitions" if off == 0x8000
                 else "boot_app0" if off == 0xE000 else "bootloader" if off < 0x8000 else None)
         if role is None:
             sys.exit("::error::%s: a part at 0x%x is not one this script knows" % (env, off))
         out.append((role, p["path"], off))
     return out
+
+
+# Where SquachWatch sits on the updater layout, by flash size: after a 1 MB
+# updater (partitions_updater.csv) or a 1.5 MB one (partitions_updater_8mb.csv).
+UPDATER_APP_AT = {"4MB": 0x110000, "8MB": 0x190000}
 
 
 def present(fwdir, env):

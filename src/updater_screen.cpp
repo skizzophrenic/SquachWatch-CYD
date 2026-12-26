@@ -19,6 +19,9 @@
 #include <esp_system.h>
 #include "updater_art.h"
 #include "art_shelf.h"
+#ifndef portNUM_PROCESSORS      // the emulator
+#define portNUM_PROCESSORS 2
+#endif
 
 void sdBusRestore() __attribute__((weak));   // sd_log.cpp; absent from the updater app
 namespace UpdScreen {
@@ -125,7 +128,10 @@ char s_from[24] = "", s_to[24] = "";
 #define SQW_INTRO_NO_DMA 1
 #endif
 #endif
-#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(SQW_INTRO_NO_DMA)
+// The C5's updater stood in its first dmaWait() for good (measured on a Marauder
+// V8): the update went in behind a dark screen. SquachWatch itself draws
+// through its frame there, so this is the updater's path alone.
+#if defined(CONFIG_IDF_TARGET_ESP32P4) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(SQW_INTRO_NO_DMA)
 #define DMA_PUSH(x, y, w, h, p) s_tft->pushImage(x, y, w, h, p)
 #define DMA_WAIT()              do {} while (0)
 #define DMA_INIT(t)             do {} while (0)
@@ -699,7 +705,9 @@ void task(void*) {
                           (unsigned long)(s_tBg / 20000), (unsigned long)(s_tSq / 20000), (unsigned long)(s_tTxt / 20000), (unsigned long)(s_tTape / 20000), (unsigned long)(s_tWait / 20000));
             slow = 0; s_tBg = s_tSq = s_tTxt = s_tTape = s_tWait = 0;
         }
-        vTaskDelay(pdMS_TO_TICKS(dt < 50 ? 50 - dt : 1));   // up to ~20 frames a second, and a breath for the download
+        // Up to ~20 frames a second, and a breath for the download: a longer
+        // one where the two share the only core.
+        vTaskDelay(pdMS_TO_TICKS(dt < 50 ? 50 - dt : portNUM_PROCESSORS > 1 ? 1 : 20));
     }
 }
 
@@ -725,8 +733,9 @@ void begin(TFT_eSPI& tft, const char* from, const char* to) {
     tft.setSwapBytes(true);
     if (!s_push) DMA_INIT(tft);
     clearBorders(s_bufs[0]);
-    // Core 1: core 0 carries the WiFi, and the download must not wait on pictures.
-    xTaskCreatePinnedToCore(task, "updscreen", 6144, nullptr, 1, nullptr, 1);
+    // Core 1: core 0 carries the WiFi, and the download must not wait on
+    // pictures. The C5 has one core, and asking for the other stops the program.
+    xTaskCreatePinnedToCore(task, "updscreen", 6144, nullptr, 1, nullptr, portNUM_PROCESSORS > 1 ? 1 : 0);
 }
 void set(Moment m, const char* why) {
     if (why) snprintf(s_why, sizeof s_why, "%s", why);

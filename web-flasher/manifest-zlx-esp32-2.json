@@ -20,8 +20,12 @@
           "offset": 57344
         },
         {
-          "path": "zlx-esp32-2-firmware.bin",
+          "path": "zlx-esp32-2-updater.bin",
           "offset": 65536
+        },
+        {
+          "path": "zlx-esp32-2-firmware.bin",
+          "offset": 1638400
         }
       ]
     }

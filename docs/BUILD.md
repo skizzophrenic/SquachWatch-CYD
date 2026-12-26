@@ -247,6 +247,10 @@ with the crash on it. Those are the things to put in a bug report.
   platform (pioarduino, Arduino 3.3) whose installer can break `pio`
   for every other board. Build it with its own `PLATFORMIO_CORE_DIR`.
   The same goes for `marauder-v8` and `tab5`.
+- **`marauder-v8` and `zlx-esp32-2` are two programs**, like the classic
+  boards: SquachWatch at `0x190000` and the updater at `0x10000`
+  (`partitions_updater_8mb.csv`). `python tools/flash_known.py COMx` builds
+  and writes both.
 - **One `pio run` at a time.** Two builds running at once can wipe
   each other's `.pio/build` folders.
 - **CI builds every board.** Each board in `tools/boards.json` builds on

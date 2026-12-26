@@ -256,6 +256,12 @@ where the boot intro came from. Your settings, log and history come along.
   two. If an update fails, the updater keeps trying, and the flasher always
   works.
 
+The **Marauder V8** and the **ZLX-ESP32-2** get the same treatment in the
+release after v1.56.0: a 1.5 MB updater and one **5.5 MB** SquachWatch, where
+two 3.5 MB copies were nearly full. These two can't rewrite their own storage
+map, so it takes **one USB install** from the flasher. Settings and history
+stay, as long as you don't tick erase. WiFi updates work as usual after that.
+
 When a WiFi update can't get through, the screen says which thing is in the
 way: a hotel or school network that wants a sign-in page first, a network
 that blocks the site, a router that can't look the name up (the board then
