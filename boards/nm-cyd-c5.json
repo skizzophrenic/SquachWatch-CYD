@@ -44,6 +44,6 @@
     "require_upload_port": true,
     "speed": 460800
   },
-  "url": "https://github.com/RockBase-iot/NM-CYD-C5",
+  "url": "https://github.com/RockBase-lab/NM-CYD-C5",
   "vendor": "RockBase IoT"
 }

@@ -33,7 +33,9 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <math.h>
-#if !defined(ZLX_ESP32_2)
+#if defined(SQW_PDM_SPEAKER)
+#include <driver/i2s_pdm.h>
+#elif !defined(ZLX_ESP32_2)
 #include <driver/i2s.h>
 #endif
 #include <esp_heap_caps.h>
@@ -59,7 +61,13 @@ namespace Sound {
 // Cardputer-Adv puts an ES8311 on G41/G42/G43 with no MCLK (the codec derives
 // its clock from BCLK) and routes the amp enable through an AW9523B I2C
 // expander at 0x58 (port 0 bit 2, active high — see es8311Init).
-#if defined(FREENOVE_S3_35)
+#if defined(SQW_PDM_SPEAKER)
+// The NM-CYD-C5: an SC8002B amp straight on one pin (GPIO26), always awake,
+// into the board's SPEAK socket. No codec and no clocks: the chip turns the
+// samples into a fast stream of ones and zeros and the amp hears the average.
+static const int PIN_AMP = -1;
+#define SOUND_NO_CODEC 1
+#elif defined(FREENOVE_S3_35)
 static const int PIN_MCK = 17, PIN_BCK = 18, PIN_WS = 21, PIN_DOUT = 15;
 static const int PIN_AMP = 1;
 #elif defined(STICKS3)
@@ -497,6 +505,51 @@ static void amp(bool on) { if (PIN_AMP >= 0) digitalWrite(PIN_AMP, (on == s_ampL
 // 150 KB), parts added on top of each other, then the echo and a soft limiter,
 // then it streams out 256 frames at a time, the same sample in both slots
 // (the codec takes the left). Rendering the longest one takes a few ms.
+#if defined(SQW_PDM_SPEAKER)
+// The driver's four calls, for one bare pin. The stream rests at 0 V and plays
+// around half the supply, and the amp never sleeps, so going from one to the
+// other at once is a loud pop: it climbs there and back over 64 ms instead.
+static i2s_chan_handle_t s_tx = nullptr;
+static int16_t climb(int i) { const int k = 1024 - i; return (int16_t)-((32767LL * k * k * (3072 - 2 * k)) >> 30); }   // 0..1024: low to the middle
+static void i2s_start(i2s_port_t) {
+    int16_t b[CHUNK];
+    size_t done;
+    for (int at = 0; at < 1024; at += CHUNK) {
+        for (int i = 0; i < CHUNK; i++) b[i] = climb(at + i);
+        i2s_channel_preload_data(s_tx, b, sizeof(b), &done);
+    }
+    i2s_channel_enable(s_tx);
+}
+static void i2s_stop(i2s_port_t) {
+    int16_t b[CHUNK];
+    size_t done;
+    for (int at = 0; at < 1024 * 2 + CHUNK; at += CHUNK) {   // down, then low until all four buffers are
+        for (int i = 0; i < CHUNK; i++) b[i] = at < 1024 ? climb(1024 - at - i) : -32767;
+        i2s_channel_write(s_tx, b, sizeof(b), &done, portMAX_DELAY);
+    }
+    i2s_channel_disable(s_tx);
+}
+static void i2s_zero_dma_buffer(i2s_port_t) {}
+static void i2s_write(i2s_port_t, int16_t* buf, size_t bytes, size_t* done, uint32_t wait) {
+    const int n = (int)(bytes / 4);
+    for (int i = 0; i < n; i++) buf[i] = buf[i * 2];         // one voice: the left of each pair
+    i2s_channel_write(s_tx, buf, (size_t)n * 2, done, wait);
+}
+static bool pdmBegin() {
+    i2s_chan_config_t cc = I2S_CHANNEL_DEFAULT_CONFIG(PORT, I2S_ROLE_MASTER);
+    cc.dma_desc_num  = 4;
+    cc.dma_frame_num = CHUNK;
+    cc.auto_clear    = true;
+    if (i2s_new_channel(&cc, &s_tx, nullptr) != ESP_OK) return false;
+    i2s_pdm_tx_config_t pc = {
+        .clk_cfg  = I2S_PDM_TX_CLK_DAC_DEFAULT_CONFIG((uint32_t)RATE),
+        .slot_cfg = I2S_PDM_TX_SLOT_PCM_FMT_DAC_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO),
+        .gpio_cfg = { .clk = GPIO_NUM_NC, .dout = (gpio_num_t)SQW_PDM_SPEAKER, .dout2 = GPIO_NUM_NC, .invert_flags = { .clk_inv = false } },
+    };
+    pc.slot_cfg.hp_en = false;                               // it would flatten the climb
+    return i2s_channel_init_pdm_tx_mode(s_tx, &pc) == ESP_OK;
+}
+#endif
 static void writeFrames(int16_t* buf, int frames) {
     size_t done = 0;
     i2s_write(PORT, buf, (size_t)frames * 4, &done, portMAX_DELAY);
@@ -612,7 +665,14 @@ static float* renderSound(uint8_t id, int& total, float& gain) {
 static void playNow(uint8_t id) {
     int total = 0;
     float g = 1.0f;
+    // One core (the C5): make it level with the screen, not ahead of it.
+#if CONFIG_FREERTOS_UNICORE
+    vTaskPrioritySet(nullptr, 1);
+#endif
     float* mix = renderSound(id, total, g);
+#if CONFIG_FREERTOS_UNICORE
+    vTaskPrioritySet(nullptr, 2);
+#endif
     if (!mix) return;
 
     // The percent squared: the ear hears loudness on a curve, and squaring
@@ -744,6 +804,14 @@ void begin() {
     if (Wire.endTransmission() != 0) { Serial.println("[sound] ES8311 did not answer; no speaker"); return; }
 #endif
 
+#if defined(SQW_PDM_SPEAKER)
+    if (!pdmBegin()) { Serial.println("[sound] I2S driver refused"); return; }
+    s_q = xQueueCreate(4, sizeof(uint8_t));
+    xTaskCreatePinnedToCore(soundTask, "sound", 5120, nullptr, 2, &s_task, 0);
+    s_ok = s_q && s_task;
+    Serial.printf("[sound] speaker ready on GPIO%d%s\n", SQW_PDM_SPEAKER, s_ok ? "" : " -- task failed");
+}
+#else
     i2s_config_t cfg = {};
     cfg.mode                 = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
     cfg.sample_rate          = RATE;
@@ -796,6 +864,7 @@ void begin() {
 #endif
 #endif
 }
+#endif  // defined(SQW_PDM_SPEAKER)
 
 
 void ticking(uint16_t everyMs, uint16_t hz) {

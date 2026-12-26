@@ -8,7 +8,7 @@ The two `.c/.h` files here are RockBase IoT's C5 processor port, taken from
 their board-support repository at the same TFT_eSPI version they were written
 against:
 
-  https://github.com/RockBase-iot/NM-CYD-C5
+  https://github.com/RockBase-lab/NM-CYD-C5
   Demos/Arduino/libraries/TFT_eSPI/Processors/
 
 `extra_script.py` installs them into the TFT_eSPI that PlatformIO downloads,

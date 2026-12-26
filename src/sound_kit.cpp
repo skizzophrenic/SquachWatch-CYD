@@ -201,6 +201,17 @@ static float envRing(const Part& st, int n, int N, float ringS) {
     return e;
 }
 
+// SQW_SOUND_INT: a chip that would have to work out every decimal by hand.
+#ifndef SQW_SOUND_INT
+#if defined(__riscv) && !defined(__riscv_flen)
+#define SQW_SOUND_INT 1
+#else
+#define SQW_SOUND_INT 0
+#endif
+#endif
+#if SQW_SOUND_INT
+#include "sound_fast.inc"
+#else
 static void renderTone(const Part& st, float* out, int N, uint32_t& lcg, float& lp) {
     const float lv = st.lv / 100.0f;
     float ph = 0;
@@ -299,6 +310,8 @@ static void renderPluck(const Part& st, float* out, int N) {
         out[n] += v * 1.1f * envLin(st, n, N) * lv;
     }
 }
+
+#endif  // SQW_SOUND_INT
 
 float envelope(const Part& st, int n, int N) {
     if (st.kind == BELL) return envRing(st, n, N, st.k[2] / 1000.0f);

@@ -8461,6 +8461,9 @@ void setup() {
     // rotation maths on them, so touch follows the screen round.
     usingCapTouch = false;
     Serial.println("RL Phantom (resistive) -- XPT2046 on shared bus, raw reads + rotation maths.");
+#if defined(SQW_PDM_SPEAKER)
+    Sound::begin();                       // the NM-CYD-C5: one bare pin into the amp
+#endif
 #elif defined(CROWPANEL7)
     // The GT911, on the same I2C bus as the backlight helper -- which is why
     // there is no Wire.end() anywhere on this path. It will not answer until
