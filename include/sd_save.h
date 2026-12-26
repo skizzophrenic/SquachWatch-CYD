@@ -18,7 +18,7 @@
 
 // A board with a card slot. The old two-slot CYD build is only a stepping
 // stone and gets nothing new.
-#if !defined(SQW_STEPPING_STONE) && !defined(SQW_UPDATER) && !defined(TWATCH_S3) && !defined(CROWPANEL7) && \
+#if !defined(SQW_STEPPING_STONE) && !defined(SQW_UPDATER) && !defined(TWATCH_S3) && !defined(CROWPANEL7) && !defined(CROWPANEL_P4) && \
     (!defined(SQW_SMALL) || defined(CARDPUTER_ADV))
 #define SQW_SD_SAVE 1
 #else
