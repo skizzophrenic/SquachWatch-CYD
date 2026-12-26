@@ -128,9 +128,9 @@ static const SettingsRow ALL_ROWS[] = {
     SettingsRow::WATCH_SETTINGS,
 #endif
 #if defined(STICKS3)
-    // TERMINAL MODE has its own button everywhere else (MODE, bottom right);
-    // the StickS3's is FOB, so its way in stays here.
-    SettingsRow::BORING_MODE,
+    // NEWSROOM and TERMINAL MODE have a button everywhere else (MODE, bottom
+    // right); the StickS3's is FOB, so their ways in are here.
+    SettingsRow::NEWSROOM, SettingsRow::BORING_MODE,
 #endif
     SettingsRow::CONFIDENCE, SettingsRow::AUTO_QUIET,
 #if defined(CROWPANEL7)
@@ -618,6 +618,7 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::SERIOUS_LOOK:
         case SettingsRow::SERIOUS_HOME:
         case SettingsRow::BORING_MODE:
+        case SettingsRow::NEWSROOM:
         case SettingsRow::CONFIDENCE:
         case SettingsRow::AUTO_QUIET:
 #if defined(CROWPANEL7)
@@ -1975,6 +1976,9 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             break;
         case SettingsRow::BORING_MODE:
             label = "TERMINAL MODE"; value = Settings::boringMode() ? "ON" : "OFF";
+            break;
+        case SettingsRow::NEWSROOM:
+            label = "NEWSROOM"; value = ">";
             break;
         case SettingsRow::CONFIDENCE:
             label = "ALERT FILTER"; value = Settings::minConfidenceLabel();

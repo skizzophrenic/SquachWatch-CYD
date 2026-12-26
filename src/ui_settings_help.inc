@@ -12,6 +12,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::SERIOUS_LOOK, "Pick what reads best where you are", nullptr },
     { SettingsRow::SERIOUS_HOME, "A summary, or every catch as it happens", nullptr },
 #endif
+    { SettingsRow::NEWSROOM, "His TV show, about what's near you", nullptr },
     { SettingsRow::BORING_MODE, "A plain live log instead of Squachy", nullptr },
     { SettingsRow::CONFIDENCE, "How sure it must be to alert. All get logged",
       "ALL alerts on every catch. MED+ skips the ones that are only a maybe. HIGH ONLY waits until it is sure. Whatever you pick, everything still goes in the LOG." },

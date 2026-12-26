@@ -104,6 +104,22 @@ void    uiSignalRemoteBack();
 #define SHOW_K_HOLD   "HOLD ENTER"
 #define SHOW_K_MAIL   "PRESS R TO ANSWER"
 #define SHOW_K_LETTER "PRESS R TO ANSWER"
+#elif defined(STICKS3)
+// Two buttons: the front one clicked is the remote, held is whatever is on
+// offer (the guest's card, CALL, or else the next segment); the side one leaves.
+#define SHOW_K_REMOTE "FRONT BUTTON"
+#define SHOW_K_LEAVE  "SIDE BUTTON LEAVES THE SHOW"
+#define SHOW_K_INFO   "HOLD FRONT"
+#define SHOW_K_GUEST  "HOLD FRONT."
+#define SHOW_K_LIT    "HOLD FRONT FOR THE LIT ONE"
+#define SHOW_K_CALL   "AND HOLD FRONT AT|THE DESK TO CALL|IN. I'LL PICK UP."
+#define SHOW_K_CALLIN "HOLD FRONT AT THE DESK"
+#define SHOW_K_SKIP   "HOLD FRONT SKIPS"
+#define SHOW_K_BAR    "FRONT BUTTON"
+#define SHOW_K_TAP    "HOLD"
+#define SHOW_K_HOLD   "HOLD FRONT"
+#define SHOW_K_MAIL   "ANSWER FROM THE REMOTE"
+#define SHOW_K_LETTER "ONE HOP. NO STAMP."
 #else
 #define SHOW_K_REMOTE "TAP ANYWHERE"
 #define SHOW_K_LEAVE  "HOLD THE SCREEN TO LEAVE THE SHOW"
@@ -116,13 +132,8 @@ void    uiSignalRemoteBack();
 #define SHOW_K_BAR    "TAP THIS BAR"
 #define SHOW_K_TAP    "TAP"
 #define SHOW_K_HOLD   "HOLD THE SCREEN"
-#if defined(STICKS3)
-#define SHOW_K_MAIL   "ANSWER FROM THE REMOTE"
-#define SHOW_K_LETTER "ONE HOP. NO STAMP."
-#else
 #define SHOW_K_MAIL   "TAP HERE TO ANSWER"
 #define SHOW_K_LETTER "TAP IT TO ANSWER"
-#endif
 #endif
 // A game's hold to hide is near or on: holding the screen must not leave the show.
 bool uiSignalWantsHold();

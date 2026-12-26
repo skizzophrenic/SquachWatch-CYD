@@ -338,7 +338,7 @@ The first stop on **MODE**, straight from the main screen: the detection log as 
 
 **Where do the real headlines come from?** Nowhere, until you turn on **NEWS FEED** in Settings > WIFI. Then, once per boot, the board asks news.squachwatch.com for about a dozen headlines (CISA, EFF, Hacker News, OWASP releases), cleaned up and with politics filtered out. See [Does it transmit anything?](#does-it-transmit-anything) for exactly what that request carries.
 
-**Why isn't it on my board?** On the StickS3, MODE is the keychain mode, so there's no show. A classic CYD still on the old two-slot layout needs its [MOVE + UPDATE](#how-do-i-update-it) first.
+**Why isn't it on my board?** On the StickS3 it's Settings > BEHAVIOR > NEWSROOM, since its MODE button is the keychain mode. A classic CYD still on the old two-slot layout needs its [MOVE + UPDATE](#how-do-i-update-it) first.
 
 ## Movies and games from an SD card?
 

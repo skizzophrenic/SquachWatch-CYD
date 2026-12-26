@@ -2795,13 +2795,34 @@ static TouchPoint stickPoll() {
                 tp.valid = true; tp.x = w / 2; tp.y = h / 2;
                 return tp;
             }
+#if defined(STICKS3)
+            // Its two buttons: a click of the front one is the remote. Held,
+            // it takes what the picture is offering -- the snooze, the
+            // guest's card, CALL -- and with nothing on offer it skips on.
+            if (!n && keys.select) {
+                int kx, ky;
+                for (const char* c = "yic"; *c; c++) {
+                    if (!uiSignalKeyAt(*c, kx, ky)) continue;
+                    Serial.printf("[keys] newsroom: %c at %d,%d\n", *c, kx, ky);
+                    s_stickHoldPt = { (int16_t)kx, (int16_t)ky, 0 };
+                    s_stickHoldUntil = now + 120;
+                    tp.valid = true; tp.x = kx; tp.y = ky;
+                    return tp;
+                }
+            }
+#endif
             if (!n) {
-#if SQW_TRACKBALL
+#if defined(STICKS3)
+                const bool skip = keys.select, open = keys.next;
+#elif SQW_TRACKBALL
                 const bool skip = keys.dir == 4;
 #else
                 const bool skip = keys.next;
 #endif
-                if (keys.select || (keys.press && !s_stickKey1Was)) {
+#if !defined(STICKS3)
+                const bool open = keys.select || (keys.press && !s_stickKey1Was);
+#endif
+                if (open) {
                     uiSignalOpenRemote(now);
                     swallow = true;
                     s_stickStop = 0; s_stickPtsAt = 0; s_stickShownAt = now ? now : 1;
@@ -4753,7 +4774,7 @@ static void enterClear() {
 #if defined(CYD35)
     clearSharedFrameBuffer();
 #endif
-#if !defined(STICKS3) && !defined(SQW_STEPPING_STONE)
+#if !defined(SQW_STEPPING_STONE)
     // Never opened NEWSROOM: he mentions it, once. A board that watched it
     // before this existed has an episode behind it, or a remote lesson.
     if (Squachy::newsTipWanted()) {
@@ -13914,6 +13935,13 @@ void loop() {
                             // the same tap puts Squachy back.
                             Settings::toggleBoringMode();
                             break;
+#if defined(STICKS3)
+                        case SettingsRow::NEWSROOM:
+                            enterSignal();
+                            if (state == AppState::SIGNAL)
+                                Theme::showToast("NEWSROOM", "FRONT: remote   SIDE: leave", Theme::PINK);
+                            break;
+#endif
                         case SettingsRow::CHECK_COLORS: enterColorCheck(true); break;
                         case SettingsRow::DIAGNOSTICS:  enterDiagnostics(); break;
                         case SettingsRow::WIFI_NETWORKS: enterWifiNets(); break;

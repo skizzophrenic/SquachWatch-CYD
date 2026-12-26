@@ -58,8 +58,8 @@ detector. Detection never changes between them; only the screen does.
 From the main screen MODE opens NEWSROOM; the MODE chip on the show goes to
 TERMINAL MODE; MODE there opens the desk; MODE on the desk brings Squachy
 back. (On the StickS3 that button is FOB, its
-keychain mode, so TERMINAL MODE is a row in its Settings instead, and NEWSROOM
-is not on it.)
+keychain mode, so NEWSROOM and TERMINAL MODE are rows in its Settings
+instead.)
 
 ## What it detects
 

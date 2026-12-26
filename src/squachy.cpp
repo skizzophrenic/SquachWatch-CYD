@@ -391,7 +391,7 @@ static const char* const ONBOARD_LINES[] = {
     "All zeroes down there means nothing's around. A match flips it to a big flashing ALERT.",
 #if defined(STICKS3)
     "Down there: SCAN looks around, LOG shows history, FOB is keychain mode.",
-    "Just want the data? Settings > TERMINAL MODE swaps me for a dashboard. No hard feelings.",
+    "Settings > NEWSROOM is my TV show! The news about what's near you. TERMINAL MODE is just the data.",
 #else
     "Down there: SCAN looks around, LOG shows history, and MODE changes the channel.",
 #if SQW_GRID
@@ -433,7 +433,9 @@ static const uint8_t  ONBOARD_N        = sizeof(ONBOARD_LINES) / sizeof(ONBOARD_
 // walkthrough's bubble. See armNewsTip().
 static const char* const NEWSTIP_LINES[] = {
     "Hey! Did anybody tell you I have a TV show? It's the news, about whatever is near you.",
-#if SQW_GRID
+#if defined(STICKS3)
+    "There's ads. There's movies. Settings > NEWSROOM to watch. Side button gets you back to me.",
+#elif SQW_GRID
     "There's ads. There's movies. It's under MODE. So am I, when you want me back.",
 #else
     "There's ads. There's movies. Press MODE to watch, and keep pressing it to get back to me.",

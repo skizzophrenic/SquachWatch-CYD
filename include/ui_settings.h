@@ -26,6 +26,7 @@ enum class SettingsRow : uint8_t {
     RGB_SWAP,
     ROTATION_LOCK,
     BORING_MODE,
+    NEWSROOM,       // the StickS3's way into the show; every other board has MODE
     CONFIDENCE,
     AUTO_QUIET,     // "AUTO SNOOZE": how often one device may interrupt
     DETECTION_FILTER,
