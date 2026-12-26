@@ -12,6 +12,7 @@ Just want to flash a board and go? **[Open the web flasher](https://squachwatch.
 - [Which board should I buy?](#which-board-should-i-buy)
 - [How do I install it?](#how-do-i-install-it)
 - [How do I update it?](#how-do-i-update-it)
+- [I swap firmware with Launcher. Will I lose my settings?](#i-swap-firmware-with-launcher-will-i-lose-my-settings)
 - [Does it transmit anything?](#does-it-transmit-anything)
 - [What does it store, and who can read it?](#what-does-it-store-and-who-can-read-it)
 - [Battery and power](#battery-and-power)
@@ -111,6 +112,24 @@ Or just run the web flasher again. That always works, and it's the answer to any
 - Since v1.33.0, a failed WiFi update says why: the network wants you to sign in first, the network blocks squachwatch.com, the site didn't answer in time, the site is having trouble, the site wants a secure link the board can't make, the release can't be installed over the air yet, or the board ran out of memory. Each one says what to try, and some add a short code in brackets, like "(name lookup failed)", which is worth pasting into a bug report. When the router can't look up squachwatch.com, the board tries the site's fixed addresses on its own. Every failure message also tells you whether your current version is untouched (it almost always is).
 - **Stuck on v1.13 through v1.19?** WiFi updates on those versions stall partway through. Use the USB flasher once and WiFi updates work again after that.
 
+## I swap firmware with Launcher. Will I lose my settings?
+
+Not with a microSD card in the board (the release after v1.56.0 and later). SquachWatch keeps a copy of your settings and unlocks on the card and updates it by itself. If the board has been erased, or other firmware has cleaned out its memory, SquachWatch finds the copy the next time it starts and asks: **BRING IT BACK** or **START FRESH**. Your touch setup comes back before it asks, so the buttons work.
+
+- **What comes back:** settings, outfits, pets, trophies, catch counts, the ignore list, MY ALERTS and the watch list.
+- **What is never on the card:** WiFi passwords, your squad's phrase and key, your PIN, the WiGLE key and LoRa keys. You set those up again.
+- **Settings > SYSTEM > CARD BACKUP** turns it off, and shows when it last saved. **LOAD A SAVE** puts an older one back, or one from another board. Each board has its own file, so one card can go round several.
+- START FRESH doesn't throw the old save away. LOAD A SAVE can still get it.
+
+**Putting SquachWatch on with [Launcher](https://github.com/bmorcelli/Launcher)** (bmorcelli's firmware switcher):
+
+1. Put Launcher on the board from [its own web page](https://bmorcelli.github.io/Launcher/), over USB. It replaces what's on the board.
+2. Download your board's `-firmware.bin` from the [latest release](https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest). For a 2.8" CYD on the new layout that's `cyd-next-firmware.bin`, or `cyd-ili9341-next-firmware.bin` for the ILI9341 screen. Take the file that ends in `-firmware.bin` and nothing else: the others are for a USB install.
+3. Give it to Launcher: copy it to the SD card, or open Launcher's WebUI on your phone or PC and upload it there. No card shuffling with the second one.
+4. To get back to Launcher, restart the board and tap the middle of the screen while Launcher's logo is up.
+
+**What's different under Launcher:** updates are Launcher's job, so UPDATE FIRMWARE points you to it (SquachWatch won't write over your other firmware). On the classic CYDs the start-up video and some of NEWSROOM's fancy lettering and art are missing, because they live in the small updater program that Launcher replaces. Detection is exactly the same.
+
 ## Does it transmit anything?
 
 Yes, a little, and I'd rather you hear it from me. Older versions of this FAQ said "100% receive-only". That stopped being true a while ago. Here's everything that goes out and how to stop it:
@@ -140,7 +159,7 @@ LoRa on the watches only listens; only the T-Deck Plus can send, as above. Nothi
 **On the board:**
 
 - **The LOG, across restarts.** Since v1.12.0 the board keeps a "black box" in its flash: about 1,800 sightings and the last hundred or so boots, including what happened if one of them was a crash. After a restart the LOG comes back with the newest sighting of up to 200 devices, in grey so it sits quietly under what's live. **CLR** on the LOG screen clears it.
-- **A microSD card, if you put one in.** Every detection is also appended to a daily CSV file on the card. No card, no file; the black box still works.
+- **A microSD card, if you put one in.** Every detection is also appended to a daily CSV file on the card. No card, no file; the black box still works. The card also holds a copy of your settings and unlocks, your ignore list, MY ALERTS and watch list included (Settings > SYSTEM > CARD BACKUP turns that off). No passwords, keys or PIN are in it.
 - **Your settings**, the ignore list, saved WiFi passwords (up to six networks) and, if you use SquachMesh, your squad phrase and key.
 - **With WARDRIVE on** (boards with GPS), a log of every network and device it heard with where it heard them: in the board's own flash on the T-Watch S3 Plus, T-Deck Plus and Wio Tracker, or as a WiGLE file on the SD card on the other boards. See [GPS and LoRa](#gps-and-lora).
 - **With a WiGLE key sent to it** (T-Deck Plus, T-Watch S3 Plus, Freenove S3 GPS builds), your WiGLE API name and token, so UPLOAD NOW can send the log. It only ever goes to api.wigle.net, over HTTPS, over your saved WiFi. A duress wipe forgets it.
@@ -150,7 +169,7 @@ None of this leaves the board unless you plug it in and ask for it.
 **Who can read it:** anyone holding the board, unless you lock it. **Settings > SECURITY** has:
 
 - **PIN LOCK** with a 4, 6 or 8 digit PIN, **AUTO-LOCK** (on sleep, or after 1 to 30 idle minutes) and **LOCK AT BOOT** (on by default once you set a PIN, so a reset does not unlock it). Detection keeps running while locked; **ALERTS LOCKED** decides how much an alert shows to a stranger (FULL, TYPE ONLY or NONE).
-- **DURESS PIN.** A second PIN that looks like it unlocks the board, but first wipes it: the squad phrase and key, saved WiFi passwords, the ignore list, MY ALERTS, the devices seen on several days, the LoRa DM keys and names, the black box log and crash history, the SD card's log and wardrive files (uploaded ones too), the wardrive log kept in flash, the WiGLE key and the FIELD JOURNAL. Then it restarts quietly and comes up looking like an ordinary, empty SquachWatch. Your other settings survive the wipe.
+- **DURESS PIN.** A second PIN that looks like it unlocks the board, but first wipes it: the squad phrase and key, saved WiFi passwords, the ignore list, MY ALERTS, the devices seen on several days, the LoRa DM keys and names, the black box log and crash history, the SD card's log, settings copies and wardrive files (uploaded ones too), the wardrive log kept in flash, the WiGLE key and the FIELD JOURNAL. Then it restarts quietly and comes up looking like an ordinary, empty SquachWatch. Your other settings survive the wipe.
 - **WIPE AFTER 10.** The same wipe after ten wrong guesses.
 
 Be honest with yourself about what the PIN does: it stops a snoop who picks the board up. It does not stop someone with a USB cable and some time, because the flash can be read directly. The board tells you this when you set the PIN, too.
@@ -312,6 +331,8 @@ The first stop on **MODE**, straight from the main screen: the detection log as 
 **Someone keeps hijacking the show.** That's the WE INTERRUPT THIS PROGRAM bit, about once an hour: one of the cast up close for a few seconds, then the show carries on. Tap to send it away early. It never cuts into movie night, BREAKING NEWS or [sw].
 
 **How do I skip something?** Tap any empty spot for the remote and press **NEXT**, or turn a segment off for good with the remote's segment keys. On the T-Deck, roll the trackball right.
+
+**Can I turn off the VHS look?** Yes: the remote's **SHOWS** page, **VHS LOOK**. Off is a clean picture with no scanlines, color slip, wobble or glitches, and it stays off until you turn it back on. (After v1.56.0.)
 
 **How do I get back to the normal screen?** Hold anywhere for a second and a half. The **MODE** chip on the show steps on to TERMINAL MODE instead, then the desk, then Squachy.
 

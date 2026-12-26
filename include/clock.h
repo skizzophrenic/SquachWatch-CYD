@@ -83,6 +83,7 @@ void formatEpochStamp(uint32_t epoch, char* out, size_t n);
 uint8_t  hour();
 uint8_t  minute();
 uint8_t  weekday();
+void     shortDate(char* out, size_t n);      // "DEC 26", or nothing
 uint32_t localDay();
 uint32_t localDayOf(uint32_t epoch);   // the same count for any moment
 bool     weekend();

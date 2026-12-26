@@ -65,6 +65,12 @@ const char* failWords(Fail f);
 static const uint32_t CONFIRM_MS = 30000;
 
 // True on builds with a second app slot to install into.
+// Installed by bmorcelli's Launcher: it owns the table and the other app slots,
+// and the "next" one may hold somebody's other firmware. Nothing here may be
+// installed over it, so available() is false and Launcher does the updating.
+// What only reads (the update check, the headlines) goes by online().
+bool underLauncher();
+bool online();
 bool available();
 
 // Once in setup(), after NVS is usable. Records which version lives in this

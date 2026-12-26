@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include "film_sound.h"
 #include "sd_log.h"
+#include "sd_save.h"
 #include <SPI.h>
 #include "outfit_pack.h"
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
@@ -112,7 +113,7 @@ static const uint8_t SD_MAX_FILES = 1;
 // Weak: a build without theater.cpp still links, and then nothing is parked.
 namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __attribute__((weak)); }
 
-bool SdLog::begin() {
+bool SdLog::begin(bool early) {
     if (_ready) return true;
 #if defined(TWATCH_S3) || (defined(SQW_SMALL) && !defined(CARDPUTER_ADV))   // the Cardputer's slot: see below
     return false;   // no card slot; GPIO19/20 are the S3's USB pins
@@ -278,6 +279,7 @@ bool SdLog::begin() {
         Serial.println("[sd] no card, or it did not answer: nothing will be logged");
         Serial.printf("[sd] after: heap %u, largest block %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         _ready = false;
+        if (early) return false;
 #if SQW_PACK_SHELF || (defined(TAB5) && !defined(CROWPANEL_P4))
         AlleyBg::cardMounted(); Wear::look();   // no card, but the pack may be in the board's own flash (or its firmware)
 #endif
@@ -286,6 +288,7 @@ bool SdLog::begin() {
     Serial.printf("[sd] card mounted: %llu MB (heap %u, largest %u)\n", (unsigned long long)(CARD.cardSize() >> 20),
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     _ready = true;
+    if (early) return true;
     openDaily();
     AlleyBg::cardMounted(); Wear::look();   // the art packs (ALLEY CAT, his 3D outfits)
     Serial.printf("[sd] after the pack: heap %u, largest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
@@ -370,6 +373,14 @@ void SdLog::logEvent(const Detection& d) {
     (void)w;
 }
 
+void SdLog::end() {
+    if (!_ready) return;
+    FramePush::busLock();
+    CARD.end();
+    FramePush::busUnlock();
+    _ready = false;
+}
+
 void SdLog::release() {
     if (!_ready) return;
     AlleyBg::cardGone(); Wear::cardGone();
@@ -400,28 +411,41 @@ void SdLog::wipe() {
     if (!_ready) return;
     FramePush::busLock();
     // Walk the root and remove every file this firmware writes. Names are
-    // /squachwatch-YYYYMMDD.log and /squachwatch-nodate.log; matching on the
-    // prefix takes every day's file, which is the whole point of a wipe.
-    File dir = CARD.open("/");
-    if (!dir) { FramePush::busUnlock(); return; }
-    // Collect first, then remove: deleting while iterating openNextFile() is
-    // not something the FAT driver promises to survive.
-    char victims[16][32];
-    int  n = 0;
-    for (File f = dir.openNextFile(); f && n < 16; f = dir.openNextFile()) {
-        const char* nm = f.name();
-        // name() is with or without a leading slash depending on core version;
-        // match the basename either way.
-        const char* base = nm;
-        for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
-        if (strncmp(base, "squachwatch-", 12) == 0) {
-            snprintf(victims[n], sizeof victims[n], "/%s", base);
-            n++;
+    // /squachwatch-YYYYMMDD.log, /squachwatch-nodate.log and the saves
+    // (sd_save.h); matching on the prefix takes them all, which is the whole
+    // point of a wipe. Sixteen at a time, until a walk finds none: it used to
+    // stop after the first sixteen, and a card with a month on it kept the rest.
+    for (int pass = 0; pass < 64; pass++) {
+        File dir = CARD.open("/");
+        if (!dir) break;
+        // Collect first, then remove: deleting while iterating openNextFile() is
+        // not something the FAT driver promises to survive.
+        char victims[16][36];
+        int  n = 0;
+        for (File f = dir.openNextFile(); f && n < 16; f = dir.openNextFile()) {
+            const char* nm = f.name();
+            // name() is with or without a leading slash depending on core version;
+            // match the basename either way.
+            const char* base = nm;
+            for (const char* p = nm; *p; p++) if (*p == '/') base = p + 1;
+            if (!f.isDirectory() && strncmp(base, "squachwatch-", 12) == 0 && strlen(base) < sizeof victims[0] - 1) {
+                snprintf(victims[n], sizeof victims[n], "/%s", base);
+                n++;
+            }
+            f.close();
         }
-        f.close();
+        dir.close();
+        int gone = 0;
+        for (int i = 0; i < n; i++) {
+#if SQW_SD_SAVE
+            char full[44];
+            snprintf(full, sizeof full, "/sd%s", victims[i]);
+            if (!strncmp(victims[i], "/squachwatch-save-", 18)) SdSave::scrub(full);
+#endif
+            if (CARD.remove(victims[i])) gone++;
+        }
+        if (!gone) break;      // none left, or a card that will not let go of them
     }
-    dir.close();
-    for (int i = 0; i < n; i++) CARD.remove(victims[i]);
 #if defined(CYD_GPS) && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
     // The T-Deck and the Wio wardrove to the card before their log moved to
     // flash (wardrive.cpp, WD_FLASH): those /wigle-*.csv files, and the

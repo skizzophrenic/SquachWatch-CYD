@@ -91,6 +91,9 @@ static const SettingsRow ROWS[] = {
 #if !defined(TWATCH_S3)
     SettingsRow::LAST_RUN,
 #endif
+#if SQW_SD_SAVE
+    SettingsRow::SD_SAVE, SettingsRow::SD_LOAD,
+#endif
     SettingsRow::RESET_STATS, SettingsRow::RESTORE_DEFAULTS, SettingsRow::BACK,
 };
 static uint16_t color(uint8_t c) {

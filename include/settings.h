@@ -662,6 +662,12 @@ namespace Settings {
     bool        updateCheck();
     void        toggleUpdateCheck();
 
+    // CARD BACKUP: a copy of the settings and unlocks on the SD card, kept up
+    // to date (sd_save.h). On from the start: it is no use to anybody who
+    // only finds it after losing them.
+    bool        sdSave();
+    void        toggleSdSave();
+
     // NEWS FEED: while the boot check is on the saved WiFi, also fetch real
     // headlines for NEWSROOM from news.squachwatch.com (news_feed.h). Off
     // from new: it is the board asking a server for something, if only that.

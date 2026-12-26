@@ -212,7 +212,23 @@ bool updaterLayout() {
     return s_is == 1;
 }
 
-bool available() { return updaterLayout() || esp_ota_get_next_update_partition(nullptr) != nullptr; }
+// Launcher lives in a "test" app partition, or on the P4 in the factory one.
+// None of our own tables has a test app, and the only factory app in them is
+// the updater.
+bool underLauncher() {
+    static int8_t s_is = -1;
+    if (s_is < 0) {
+        const esp_partition_t* run = esp_ota_get_running_partition();
+        const esp_partition_t* t = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_TEST, nullptr);
+        const esp_partition_t* f = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, nullptr);
+        s_is = (t && t != run) || (f && f != run && strcmp(f->label, "updater") != 0);
+        if (s_is) Serial.println("[ota] installed by Launcher: updates are its job");
+    }
+    return s_is == 1;
+}
+
+bool available() { return !underLauncher() && (updaterLayout() || esp_ota_get_next_update_partition(nullptr) != nullptr); }
+bool online()    { return underLauncher() || available(); }
 
 const char* runningSlot() {
     const esp_partition_t* p = esp_ota_get_running_partition();
@@ -413,6 +429,7 @@ const char* takeBootNote(const char** sub, bool* good) {
 void refreshOther() {
     s_otherOk     = false;
     s_otherVer[0] = '\0';
+    if (underLauncher()) return;             // its slots come and go: what we remember of one says nothing
     const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
     // With one SquachWatch slot the "next" one wraps round to this one.
     if (!other || other == esp_ota_get_running_partition()) return;
@@ -506,6 +523,9 @@ Fail handToUpdater(const char* ssid, const char* pass, const char* target) {
 
 Fail begin(uint32_t size, const uint8_t* sig, uint8_t sigLen) {
     abort();
+#if !defined(SQW_UPDATER)
+    if (underLauncher()) return Fail::WRITE_ERROR;   // the slot after ours is somebody else's
+#endif
     const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
     if (!target || target == esp_ota_get_running_partition()) return Fail::WRITE_ERROR;
     if (size < 1024 || size > target->size) return Fail::TOO_BIG;

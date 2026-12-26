@@ -232,6 +232,8 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/wardrive_seen.cpp \
             $(SRC)/wardrive_sd.cpp \
             $(SRC)/sd_row.cpp \
+            $(SRC)/save_file.cpp \
+            $(SRC)/sd_save.cpp \
             $(SRC)/sound.cpp \
             $(SRC)/my_alerts.cpp \
             $(SRC)/ui_myalerts.cpp \

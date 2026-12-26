@@ -23,6 +23,7 @@
 #include "theme.h"
 #include "december.h"
 #include "serious.h"
+#include "sd_save.h"
 #include "settings.h"
 #include "squachy.h"
 #include "pet.h"
@@ -934,6 +935,9 @@ int main(int argc, char** argv) {
 #endif
         else if (screen == "ignorelist") uiIgnoreListTick(frame, t);
         else if (screen == "light")    uiLightTick(frame, t, engine);
+#if SQW_SD_SAVE
+        else if (screen == "saveask")  { frame.fillRect(0, 0, frame.width(), frame.height(), Theme::BG); Ask::draw(frame, SdSave::question(false)); }
+#endif
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     {
             // SQUACHSIM_WAIT: a serious card up with this many behind it. SQUACHSIM_NOTE: the watch panel.
@@ -1323,6 +1327,10 @@ int main(int argc, char** argv) {
                 case SettingsRow::BIG_BUTTONS:     Settings::toggleBigButtons(); break;
                 case SettingsRow::BUTTON_LOOK:     Settings::cycleButtonLook(); break;
                 case SettingsRow::RESET_STATS: case SettingsRow::RESTORE_DEFAULTS: uiSettingsSetConfirm(r); break;
+#if SQW_SD_SAVE
+                case SettingsRow::SD_SAVE:         Settings::toggleSdSave(); break;
+                case SettingsRow::SD_LOAD:         SdSave::look(); uiSettingsSetConfirm(r); break;
+#endif
                 default: break;
             }
             if (out) fprintf(stderr, "settings: BACK, out\n");
@@ -1343,6 +1351,9 @@ int main(int argc, char** argv) {
     else if (screen == "serioustour") { Settings::setSerious(true); }
 #endif
     else if (screen == "detfilter")  { uiDetFilterInit(frame); if (getenv("SQUACHSIM_ASK")) uiDetFilterTap((DetectionType)atoi(getenv("SQUACHSIM_ASK"))); }
+#if SQW_SD_SAVE
+    else if (screen == "saveask")    { SdSave::look(); }
+#endif
     else if (screen == "diary")      uiDiaryInit(frame);
     else if (screen == "signal")     {
         if (const char* lk = getenv("SQUACHSIM_SIGLOOK")) uiSignalSetLook((uint8_t)atoi(lk));

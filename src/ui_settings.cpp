@@ -1,5 +1,6 @@
 // SquachWatch-CYD — settings screen implementation
 #include "ui_settings.h"
+#include "sd_save.h"
 #include "ui_ask.h"
 #include "plain_words.h"
 #include "film_sound.h"
@@ -376,6 +377,9 @@ static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::WIFI_NETWORKS,
     SettingsRow::NEWS_FEED,
 #endif
+#if SQW_SD_SAVE
+    SettingsRow::SD_SAVE, SettingsRow::SD_LOAD,
+#endif
     SettingsRow::RESET_STATS,
     SettingsRow::RESTORE_DEFAULTS,
 };
@@ -732,7 +736,12 @@ static bool rowHere(SettingsRow r) {
     if (r == SettingsRow::LAVA_LAMP && !uiClearHasBattery()) return false;
     // Not a secret, just impossible: a board without a second app slot or
     // a Bluetooth server has nothing to update into.
-    if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK || r == SettingsRow::NEWS_FEED) && !OtaCore::available()) return false;
+    // (Under Launcher the check and the headlines still work, and the update
+    // row says whose job it is.)
+    if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK || r == SettingsRow::NEWS_FEED) && !OtaCore::online()) return false;
+#if SQW_SD_SAVE
+    if (r == SettingsRow::SD_LOAD && !SdSave::canLoad()) return false;
+#endif
     // TEXT has one size off the large panels (it never grows): no
     // slider, rather than one with a single stop.
     if (r == SettingsRow::FONT_TEXT && !Theme::large()) return false;
@@ -1328,6 +1337,13 @@ static const ConfirmText CONFIRMS[] = {
 };
 
 static const ConfirmText* confirmTextFor(SettingsRow r) {
+#if SQW_SD_SAVE
+    if (r == SettingsRow::SD_LOAD) {      // it says which save, so it is written as it is asked
+        static ConfirmText load;
+        load.row = r; load.q = SdSave::question(true);
+        return &load;
+    }
+#endif
     for (const ConfirmText& c : CONFIRMS) if (c.row == r) return &c;
     return nullptr;
 }
@@ -2279,7 +2295,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             // check and a member's hello have somewhere to point.
             label = "UPDATE FIRMWARE";
             if (OtaCore::availableVersion()[0]) { snprintf(valBuf, valBufN, "v%s >", OtaCore::availableVersion()); value = valBuf; }
-            else value = ">";
+            else value = OtaCore::underLauncher() ? "BY LAUNCHER" : ">";
             break;
         case SettingsRow::UPDATE_CHECK:
             label = "UPDATE CHECK"; value = Settings::updateCheck() ? "AT BOOT" : "OFF";
@@ -2389,6 +2405,14 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::RESTORE_DEFAULTS:
             label = "RESTORE DEFAULTS"; value = nullptr;
             break;
+#if SQW_SD_SAVE
+        case SettingsRow::SD_SAVE:
+            label = "CARD BACKUP"; value = SdSave::status(valBuf, valBufN);
+            break;
+        case SettingsRow::SD_LOAD:
+            label = "LOAD A SAVE"; value = ">";
+            break;
+#endif
         case SettingsRow::RESET_STATS:
             label = "RESET STATS";
             snprintf(valBuf, valBufN, "%lu total", (unsigned long)eng.lifetimeTotal());
@@ -2500,6 +2524,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::BANTER:         return Settings::banter() == 2;
         case SettingsRow::CLOCK_FORMAT:   return !Settings::clock24Hour();
         case SettingsRow::UPDATE_CHECK:   return Settings::updateCheck();
+        case SettingsRow::SD_SAVE:        return Settings::sdSave();
         case SettingsRow::NEWS_FEED:      return !Settings::newsFeed();
         case SettingsRow::WATCH_QUIET_TAGS: return Settings::quietTrackers();
 #if SQW_SOUND_ROWS
@@ -2534,6 +2559,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::BANTER:         while (!rowIsDefault(r) && guard++ < 8) Settings::cycleBanter(); break;
         case SettingsRow::CLOCK_FORMAT:   if (!rowIsDefault(r)) Settings::toggleClock24Hour(); break;
         case SettingsRow::UPDATE_CHECK:   if (!rowIsDefault(r)) Settings::toggleUpdateCheck(); break;
+        case SettingsRow::SD_SAVE:        if (!rowIsDefault(r)) Settings::toggleSdSave(); break;
         case SettingsRow::NEWS_FEED:      if (!rowIsDefault(r)) Settings::toggleNewsFeed(); break;
         case SettingsRow::WATCH_QUIET_TAGS: if (!rowIsDefault(r)) Settings::toggleQuietTrackers(); break;
 #if SQW_SOUND_ROWS

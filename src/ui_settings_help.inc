@@ -132,6 +132,11 @@ static const RowHelp HELP[] = {
     { SettingsRow::UPDATE_CHECK, "Joins your WiFi for a moment at start", nullptr },
     { SettingsRow::NEWS_FEED, "Real headlines for the news show, at start", nullptr },
     { SettingsRow::WIFI_NETWORKS, "Your own WiFi, for updates and news", nullptr },
+#if SQW_SD_SAVE
+    { SettingsRow::SD_SAVE, "Settings and unlocks, copied to the SD card",
+      "Kept up to date by itself. If the board is ever erased, or other firmware has been on it, it finds the copy and asks. WiFi, squad and PIN are never on the card." },
+    { SettingsRow::SD_LOAD, "Put a save on the card back. Asks first", nullptr },
+#endif
     { SettingsRow::RESET_STATS, "Every count back to zero. Asks first", nullptr },
     { SettingsRow::RESTORE_DEFAULTS, "Settings as they came. Asks first", nullptr },
 #if defined(TWATCH_S3)

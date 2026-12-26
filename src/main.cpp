@@ -165,6 +165,7 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #if __has_include(<nvs_flash.h>)
 #include <nvs_flash.h>
 #include <nvs.h>
+#include "nvs_walk.h"
 #include <string>
 #include <vector>
 #define HAVE_NVS_ERASE 1
@@ -539,6 +540,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_beaconwarn.h"
 #include "ui_power.h"
 #include "security.h"
+#include "sd_save.h"
 #include "ui_security.h"
 #include "squachy.h"
 #include "show_memory.h"
@@ -1976,6 +1978,9 @@ static bool stickIsSweep() {
 #if SQW_SERIOUS
            || state == AppState::SERIOUS_ASK
 #endif
+#if SQW_SD_SAVE
+           || state == AppState::SAVE_ASK
+#endif
            || state == AppState::BEACON_WARN;
 }
 static int stickSweepId(int x, int y) {
@@ -2044,6 +2049,9 @@ static int stickSweepId(int x, int y) {
 #endif
 #if SQW_SERIOUS
         case AppState::SERIOUS_ASK: return Serious::tourHit(x, y) ? 9 : Serious::askHit(x, y, w, h);
+#endif
+#if SQW_SD_SAVE
+        case AppState::SAVE_ASK: { const Ask::Tap a = Ask::hit(x, y, true); return a == Ask::Tap::NONE ? -1 : (int)a; }
 #endif
         case AppState::BEACON_WARN: {
             const BeaconWarnHit r = uiBeaconWarnHitTest(*canvas, x, y);
@@ -5462,7 +5470,18 @@ static void enterDiagnostics() {
     uiDiagnosticsInit(*canvas);
 }
 
+static void goHome();
+static uint32_t s_settingsSay = 0;         // a message SETTINGS draws itself, until then
+static void settingsSay(const char* head, const char* sub, uint32_t ms) {
+    Theme::showToast(head, sub, Theme::CYAN, ms);
+    s_settingsSay = millis() + ms;
+}
 static void enterUpdate() {
+    if (OtaCore::underLauncher()) {        // the other slots are not ours to write (ota_core.h)
+        settingsSay("USE LAUNCHER", "Restart and tap mid-screen", 6000);
+        if (state != AppState::SETTINGS) goHome();
+        return;
+    }
     Theme::releaseClockBackdrop();   // the download wants every byte
     Theme::releaseBackgroundBuffers();
     state = AppState::UPDATE;
@@ -6162,44 +6181,7 @@ struct KeptEntry {
     std::vector<uint8_t> bytes;
 };
 
-// NVS iteration, either side of the IDF 4 -> IDF 5 signature change.
-//
-// IDF 5 turned both calls inside out: nvs_entry_find now returns esp_err_t and
-// hands the iterator back through an out-parameter, and nvs_entry_next takes
-// the iterator BY POINTER, advances it in place, and -- this is the part worth
-// knowing -- releases it and sets it to NULL itself once the walk is done.
-// These two wrappers put the IDF 4 shape back so the loop in physicalNvsWipe()
-// below reads the same on every board. That loop decides which entries survive
-// a duress wipe, so it is deliberately not the thing being rewritten here.
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
-static nvs_iterator_t sqwNvsEntryFind(const char* part, const char* ns, nvs_type_t type) {
-    nvs_iterator_t it = nullptr;
-    // Anything other than ESP_OK (including ESP_ERR_NVS_NOT_FOUND for an empty
-    // store) leaves no iterator to release.
-    if (nvs_entry_find(part, ns, type, &it) != ESP_OK) return nullptr;
-    return it;
-}
-static nvs_iterator_t sqwNvsEntryNext(nvs_iterator_t it) {
-    if (!it) return nullptr;
-    esp_err_t e = nvs_entry_next(&it);
-    if (e == ESP_OK) return it;
-    // On ESP_ERR_NVS_NOT_FOUND the iterator is already freed and NULLed. On any
-    // other error that is not promised, so release whatever is still held
-    // rather than leak it -- this runs on the wipe path, which must not be the
-    // thing that exhausts the heap.
-    if (it) nvs_release_iterator(it);
-    return nullptr;
-}
-#else
-// Macros, not inline functions, deliberately. An inline wrapper is free in
-// principle and was not quite free in practice: it moved [env:cyd]'s
-// .flash.text by a few bytes, and a board port has no business changing the
-// code generated for boards it cannot test. These expand to the original call
-// exactly, so the IDF 4 builds compile the same instructions they always did.
-#define sqwNvsEntryFind(part, ns, type) nvs_entry_find((part), (ns), (type))
-#define sqwNvsEntryNext(it)             nvs_entry_next((it))
-#endif
-
+// The walk itself, either side of the IDF 4 -> IDF 5 change: nvs_walk.h.
 static bool secretNamespace(const char* ns) {
     // "otawifi" is the saved WiFi password for firmware updates. "loradm" is
     // the LoRa DM private keys and the keys and names of the nodes talked
@@ -6341,6 +6323,10 @@ static void performWipe(WipeBoot after) {
     enterClear();
 #endif
 }
+
+#if SQW_SD_SAVE
+static void loadSaveAndRestart();     // next to PANEL, below
+#endif
 
 #if SQW_BATTERY
 static void enterBattery() {
@@ -7623,6 +7609,31 @@ static bool panelTextOk() { return true; }
 static void panelShow()   {}
 #endif
 
+#if SQW_SD_SAVE
+// The save back into the store, and a restart to read it. Said on the panel
+// itself: it takes a second or two, and the buffer is not drawn meanwhile.
+static void loadSaveAndRestart() {
+    if (panelTextOk()) {
+        PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
+        PANEL.setTextFont(1);
+        PANEL.setTextSize(1);
+        PANEL.setTextColor(Theme::CYAN, Theme::BG);
+        const char* m = "PUTTING IT ALL BACK...";
+        PANEL.setCursor((tft.width() - PANEL.textWidth(m)) / 2, tft.height() / 2 - 4);
+        PANEL.print(m);
+        panelShow();
+    }
+#if defined(ARDUINO_ARCH_ESP32)
+    const bool ok = SdSave::load();
+    Serial.printf("[save] %s, restarting\n", ok ? "loaded" : "NOT loaded");
+    delay(ok ? 600 : 1500);
+    esp_restart();
+#else
+    SdSave::load();
+#endif
+}
+#endif
+
 #if defined(TAB5)
 // ---- Tab5: the one-time radio update ---------------------------------------
 // A Tab5 from the box runs M5Stack's firmware on its C6 radio chip, which
@@ -8048,6 +8059,9 @@ void setup() {
     // instead of flashing the defaults for a moment first. Moved ahead
     // of tft.setRotation() below so that call can already use the
     // saved rotation instead of always starting from the board default.
+#if SQW_SD_SAVE
+    SdSave::early(engine.sd());   // an empty board with a save on its card: the touch setup back first
+#endif
     Settings::load();
     Clock::begin();   // after Settings: the zone is applied there, the history here
 #if defined(CYD_GPS)
@@ -8214,7 +8228,7 @@ void setup() {
     // Bench: the boot check runs whatever UPDATE CHECK says (the refresh test).
     } else if (!Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
 #else
-    } else if ((Settings::updateCheck() || Settings::newsFeed()) && !Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
+    } else if ((Settings::updateCheck() || Settings::newsFeed()) && !Security::locked() && OtaCore::online() && OtaWifi::hasSaved()) {
 #endif
         bootCheckRan = true;
         // The backlight down first, for the same reason it goes down at the
@@ -10559,6 +10573,11 @@ void loop() {
 #if SQW_BATTERY
     uiBatteryNote(millis());
 #endif
+#if SQW_SD_SAVE
+    if (state != AppState::SAVE_ASK && uiSettingsConfirmRow() != SettingsRow::SD_LOAD) SdSave::done();   // the question went away unanswered
+    { static AppState was = AppState::BOOT; if (was == AppState::SETTINGS && state != was) SdSave::soon(); was = state; }
+    SdSave::tick(millis(), state != AppState::BOOT && state != AppState::UPDATE && state != AppState::WIFI_ADD && state != AppState::SAVE_ASK);
+#endif
     Encounters::runTick(millis());      // running time towards the next free roll
     if (state != AppState::SIGNAL) Pet::cameoFree();   // the show's spokespet layer, 4 KB, only while the show is up
 #if defined(ESP32) && !defined(TWATCH_S3)
@@ -11210,7 +11229,7 @@ void loop() {
             if (!Settings::remoteUpdate())            Serial.println("[nudge] ignored: REMOTE UPDATE is off");
             else if (Security::locked())              Serial.println("[nudge] ignored: locked");
             else if (!MeshMsg::versionNewer(n.ver, mine)) Serial.println("[nudge] ignored: not newer than this build");
-            else { s_nudge = n; s_nudgePending = true; }
+            else if (!OtaCore::underLauncher()) { s_nudge = n; s_nudgePending = true; }
         }
         if (s_nudgePending && (int32_t)(now - s_nudge.at) > (int32_t)NUDGE_HOLD_MS) s_nudgePending = false;
         if (s_nudgePending && state == AppState::CLEAR && !Security::locked()) {
@@ -11934,6 +11953,10 @@ void loop() {
                 // onboarding overlay once this screen's own DONE button
                 // reaches enterClear(), same as it always did before
                 // this existed.
+#if SQW_SD_SAVE
+                if (!Security::locked() && SdSave::wantAsk()) { state = AppState::SAVE_ASK; transitionStart = millis(); lastTouch = now; }
+                else
+#endif
                 if (!Settings::colorChecked())    enterColorCheck(false);
                 // Something newer is out: the window says so before the
                 // board gets on with its day. Not over the first-boot
@@ -11949,6 +11972,25 @@ void loop() {
             }
             break;
         }
+#if SQW_SD_SAVE
+        case AppState::SAVE_ASK: {
+            // An empty board, and a save on its card. Nothing is written over
+            // until this is answered (sd_save.h).
+            const Ask::Q& q = SdSave::question(false);
+            drawTwoBand([&](TFT_eSPI& t, bool) { t.fillRect(0, 0, t.width(), t.height(), Theme::BG); Ask::draw(t, q); });
+            const Ask::Tap a = touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS ? Ask::hit(tp.x, tp.y, true) : Ask::Tap::NONE;
+            // Nobody there: a board that starts by itself in a car has to get on
+            // with its job. Nothing is saved over, and the next start asks again.
+            const bool alone = a == Ask::Tap::NONE && now - transitionStart > 90000;
+            if (a == Ask::Tap::NONE && !alone) break;
+            lastTouch = now;
+            if (a == Ask::Tap::NO) loadSaveAndRestart();   // the lit one, BRING IT BACK
+            if (alone) SdSave::done(); else SdSave::decline();
+            if (!Settings::colorChecked()) enterColorCheck(false);
+            else                           enterClear();
+            break;
+        }
+#endif
         case AppState::BINGO: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiBingoTick(t, now, engine, advance); });
             if (touchJustDown) {
@@ -13314,7 +13356,12 @@ void loop() {
             // Nothing on this screen moves by the call -- no background, no
             // mascot -- so both passes are the same picture and the row
             // hashes find nothing to send once it has settled.
-            drawTwoBand([&](TFT_eSPI& t, bool) { uiSettingsTick(t, now, engine); });
+            // Its own messages over it; one raised somewhere else (a catch, an
+            // unlock) is for the screen it was raised on.
+            drawTwoBand([&](TFT_eSPI& t, bool) {
+                uiSettingsTick(t, now, engine);
+                if ((int32_t)(s_settingsSay - now) > 0) Theme::drawToast(t, now);
+            });
             // Row taps commit on release, not on press, and only if
             // the touch never moved past the scroll threshold -- same
             // fix as LOG/raw-scan: firing on press meant a swipe that
@@ -13367,6 +13414,10 @@ void loop() {
                             Dex::reset();
                             Regulars::reset();
                             Theme::showToast("COUNTS AT ZERO", "Settings and the LOG are as they were", Theme::CYAN);
+#if SQW_SD_SAVE
+                        } else if (pending == SettingsRow::SD_LOAD) {
+                            loadSaveAndRestart();
+#endif
                         } else if (pending == SettingsRow::REPLAY_INTRO) {
                             Squachy::replayIntro();
                             enterClear();
@@ -13419,6 +13470,10 @@ void loop() {
 #endif
                     } else if (ct == SettingsConfirmTap::CANCEL) {
                         uiSettingsSetConfirm(SettingsRow::NONE);
+#if SQW_SD_SAVE
+                        // OLDER ONE: the same question about the next save.
+                        if (pending == SettingsRow::SD_LOAD) { if (SdSave::next()) uiSettingsSetConfirm(pending); else SdSave::done(); }
+#endif
                     }
                 }
                 gestureActive = false;
@@ -13584,6 +13639,13 @@ void loop() {
                         case SettingsRow::BACKGROUND_LOCK: Settings::toggleBackgroundLocked(); break;
                         case SettingsRow::UPDATE_CHECK:    Settings::toggleUpdateCheck();     break;
                         case SettingsRow::NEWS_FEED:       Settings::toggleNewsFeed();        break;
+#if SQW_SD_SAVE
+                        case SettingsRow::SD_SAVE:         Settings::toggleSdSave();          break;
+                        case SettingsRow::SD_LOAD:
+                            if (SdSave::look()) uiSettingsSetConfirm(row);
+                            else settingsSay("NO OTHER SAVE", "The card has what the board has", 3000);
+                            break;
+#endif
                         case SettingsRow::TIME_ZONE:
                             // Left half back, right half forward -- see the row's label.
                             Settings::stepTimeZone(gestureStartX < tft.width() / 2 ? -1 : 1);

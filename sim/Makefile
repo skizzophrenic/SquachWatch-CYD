@@ -167,6 +167,8 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/wardrive_seen.cpp \
             $(SRC)/wardrive_sd.cpp \
             $(SRC)/sd_row.cpp \
+            $(SRC)/save_file.cpp \
+            $(SRC)/sd_save.cpp \
             $(SIM_DIR)/ota_sim.cpp
 
 # touch_cal.cpp for the touchcal screen, which runs the real calibration flow

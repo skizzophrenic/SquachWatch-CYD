@@ -3,6 +3,7 @@
 #include "serial_drain.h"
 #include "sdr_radio.h"
 #include "clock.h"
+#include "sd_save.h"
 #include "scan_num.h"
 #ifndef SQW_ENV
 #define SQW_ENV "unknown"   // the emulator; extra_script.py sets it for a board
@@ -387,6 +388,12 @@ void formatDate(char* out, size_t n) {
     struct tm t;
     if (!localNow(t)) { snprintf(out, n, "NO DATE YET"); return; }
     snprintf(out, n, "%s %s %d", DAY_NAMES[t.tm_wday], MONTH_NAMES[t.tm_mon], t.tm_mday);
+}
+
+void shortDate(char* out, size_t n) {
+    struct tm t;
+    if (!localNow(t)) { out[0] = 0; return; }
+    snprintf(out, n, "%s %d", MONTH_NAMES[t.tm_mon], t.tm_mday);
 }
 
 void formatTime(char* out, size_t n, bool twelveHour, bool* pm) {
@@ -1122,6 +1129,10 @@ void pollSerial() {
         } else if (strncasecmp(line, "LOG", 3) == 0) {
             logDump();
 #if defined(ARDUINO_ARCH_ESP32)
+#if SQW_SD_SAVE
+        } else if (strncasecmp(line, "SAVE", 4) == 0) {
+            SdSave::console(line[4] == ' ' ? line + 5 : "");
+#endif
         } else if (strncasecmp(line, "MEM", 3) == 0) {
             // Where the RAM actually is: the heap, the spare room at the
             // bottom of every task's stack, and how full the settings store

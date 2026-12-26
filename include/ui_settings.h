@@ -162,6 +162,8 @@ enum class SettingsRow : uint8_t {
     RADIO_TOOLS,     // under TOOLS on the button pages: HUMAN SENSING and SPECTRUM, which take the radio
     BIG_BUTTONS,     // BIGGER BUTTONS on those pages
     BUTTON_LOOK,     // BUTTON STYLE: how every button is drawn
+    SD_SAVE,         // on the SYSTEM page: CARD BACKUP, a copy of settings and unlocks on the SD card
+    SD_LOAD,         // ...and LOAD A SAVE, only with a card in (asks first)
     COUNT,
     NONE = 255
 };

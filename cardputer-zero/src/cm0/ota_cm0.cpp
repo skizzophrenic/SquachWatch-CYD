@@ -86,6 +86,8 @@ uint32_t    written()             { return 0; }
 Fail        finish()              { return Fail::CANCELLED; }
 void        abort()               {}
 
+bool underLauncher() { return false; }
+bool online() { return true; }
 bool updaterLayout() { return false; }   // no updater slot on Linux (v1.54.0)
 // No fresh install to confirm here, so the one-time MOVE + UPDATE prompt never
 // fires (as in sim/ota_sim.cpp). main.cpp calls it since 888a085.

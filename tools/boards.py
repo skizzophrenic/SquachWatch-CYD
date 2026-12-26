@@ -706,6 +706,11 @@ def cmd_touched(ref):
 # linker still fails a build that truly does not fit.
 SIZE_WARN = 96.0   # a warning on the run's summary
 SIZE_FAIL = 97.0   # the build fails
+# bmorcelli's Launcher leaves an app this much on the 2.8, 2.4 and 3.5in CYDs
+# (its custom_4Mb.csv, 2026-12-08). Past it, SquachWatch stops fitting beside
+# Launcher there: a warning, for a person to decide about.
+LAUNCHER_ROOM, UPDATER_SLOT = 0x2A0000, 0x2C0000
+IMAGE_EXTRA = 8192    # the .bin is a little more than the linker's number
 
 
 def cmd_size(env, log):
@@ -731,6 +736,8 @@ def cmd_size(env, log):
     else:
         line = msg
         print(line)
+    if slot == UPDATER_SLOT and used + IMAGE_EXTRA > LAUNCHER_ROOM:
+        print("::warning title=Launcher::%s no longer fits beside bmorcelli's Launcher on a 2.8, 2.4 or 3.5in CYD (%d bytes of room)." % (env, LAUNCHER_ROOM))
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write("**Size:** " + line + "\n")
