@@ -1,14 +1,14 @@
 // SquachWatch-CYD - NEWSROOM: TAKE IT APART.
 //
-// One gadget a show, drawn as real shapes from a few bytes each: the screws
-// come out, it opens up, how the board heard it, what each part does, and
-// back together with one screw too many. The gadget is one of tonight's when
+// One gadget a show, drawn as real shapes from a few bytes each: it is opened
+// the way the real one is (an AirTag has no screws at all), how the board
+// heard it, what each part does, and back together with a screw left over. The gadget is one of tonight's when
 // there is a drawing of it. A tap on the words picks the next part.
 #pragma once
 
 struct Slab { int8_t rx, ry, h; uint8_t e, c; int8_t x, y, z; };   // a rounded block: half sizes, height, corner (0 round .. 4 square), colour (332), where
 struct Part { const char* name; const char* does; uint8_t at, n; };   // its first slab, and how many
-struct Kit  { const char* name; const char* size; bool round; Part part[5]; const char* path[3]; const char* listens; const char* sends; };
+struct Kit  { const char* name; const char* size; bool round; Part part[5]; const char* path[3]; const char* listens; const char* sends; uint8_t screws; int8_t at[2]; const char* how; const char* after; };   // screws: how many, and the corner one of them is in; none: it twists open
 constexpr uint8_t k332(int r, int g, int b) { return (uint8_t)((r & 0xE0) | ((g >> 3) & 0x1C) | (b >> 6)); }
 constexpr uint8_t KB = k332(20, 120, 70), KC = k332(32, 36, 64), KG = k332(224, 170, 64), KS = k332(160, 160, 192), KW = k332(240, 240, 255), KD = k332(40, 44, 64);
 const Slab SLABS[] = {
@@ -44,30 +44,35 @@ const Kit KITS[4] = {
         { "CIRCUIT BOARD", "Bluetooth to be found. Ultra wideband to point the way.", 4, 5 },
         { "COIN BATTERY", "About a year. You can swap it with your thumbs.", 9, 2 },
         { "STEEL BACK", "Push down, twist left, and it is open.", 11, 2 } },
-      { "The chip wakes up", "The antenna yells", "We hear it" }, "ITS OWNER'S PHONE", "A NEW ID, OFTEN" },
+      { "The chip wakes up", "The antenna yells", "We hear it" }, "ITS OWNER'S PHONE", "A NEW ID, OFTEN",
+      0, { 0, 0 }, "NO SCREWS. PUSH AND TWIST", "Back together. No screws left over. It never had any." },
     { "DOORBELL CAM", "ABOUT 5 IN TALL", false, {
         { "FRONT COVER", "Shiny on purpose. It is meant to be looked at.", 13, 3 },
         { "CAMERA", "Wide enough to get the porch, the walk and some street.", 16, 3 },
         { "WIFI BOARD", "The part your board hears. It talks to the house all day.", 19, 4 },
         { "BATTERY PACK", "Or two old doorbell wires, if you have them.", 23, 2 },
-        { "BACK PLATE", "Two screws hold all of this to a house.", 25, 3 } },
-      { "Something moves", "The WiFi wakes up", "We hear it" }, "MOTION, AND YOU", "VIDEO, OVER WIFI" },
+        { "BACK PLATE", "Four long screws hold all of this to a house.", 25, 3 } },
+      { "Something moves", "The WiFi wakes up", "We hear it" }, "MOTION, AND YOU", "VIDEO, OVER WIFI",
+      2, { 50, 9 }, "2 STAR SCREWS UNDERNEATH", "One screw left over. The house won't notice." },
     { "FLIPPER ZERO", "4 IN LONG", false, {
         { "FRONT SHELL", "A round pad, a back button and a small orange screen.", 28, 4 },
         { "MAIN BOARD", "Bluetooth, and a radio for garage doors and gates.", 32, 4 },
         { "BATTERY", "Weeks of it, if you leave the games alone.", 36, 1 },
         { "CARD ANTENNAS", "Flat loops, for reading badges and tags.", 37, 3 },
         { "BACK SHELL", "An infrared window, and a dolphin who worries about you.", 40, 2 } },
-      { "Bluetooth is on", "It says its name", "We hear it" }, "BADGES AND REMOTES", "ITS NAME, OUT LOUD" },
+      { "Bluetooth is on", "It says its name", "We hear it" }, "BADGES AND REMOTES", "ITS NAME, OUT LOUD",
+      4, { 44, 16 }, "4 LONG SCREWS IN THE BACK", "One screw left over. The dolphin saw it." },
     { "BODY CAMERA", "3.5 IN TALL", false, {
         { "FRONT AND LENS", "The big round button in the middle starts recording.", 42, 4 },
         { "MICROPHONES", "More than one, so it can hear past the wind.", 46, 2 },
         { "MAIN BOARD", "WiFi, Bluetooth and storage for the whole shift.", 48, 4 },
         { "BATTERY", "Built to last about a full shift.", 52, 2 },
         { "BACK AND CLIP", "Snaps to a vest so it always faces forward.", 54, 2 } },
-      { "It's switched on", "It says its maker", "We hear it" }, "THE CAR AND HOLSTER", "A MAKER'S ID" } };
+      { "It's switched on", "It says its maker", "We hear it" }, "THE CAR AND HOLSTER", "A MAKER'S ID",
+      6, { 31, 23 }, "6 TINY SCREWS IN THE BACK", "One screw left over. And it's all on video." } };
 
-uint32_t s_apTapAt = 0; uint8_t s_apPart = 0; uint32_t s_apSeen = 0xFFFFFFFF; uint8_t s_apKit = 0, s_apScrews = 40; bool s_apParts = false;
+uint32_t s_apTapAt = 0; uint8_t s_apPart = 0; uint32_t s_apSeen = 0xFFFFFFFF; uint8_t s_apKit = 0; bool s_apParts = false;
+constexpr int AP_OPEN = 4300, AP_FLOW = 5700, AP_BACK = APART_MS - 3400;     // it opens up, how we heard it (then the parts), and shut again
 inline float ez(float v) { v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); }
 inline uint16_t of332(uint8_t c) { return rgb((uint8_t)((c >> 5) * 255 / 7), (uint8_t)(((c >> 2) & 7) * 255 / 7), (uint8_t)((c & 3) * 85)); }
 // Words wrapped from the left; returns the row under them.
@@ -86,9 +91,9 @@ uint8_t kitPick() {
     return n ? have[(s_loop / 4) % n] : (uint8_t)((s_loop / 4) % 4);
 }
 void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT, uint8_t arg) {
-    if (s_apSeen != s_segStart) { s_apSeen = s_segStart; s_apKit = arg ? (uint8_t)((arg - 1) & 3) : kitPick(); s_apTapAt = 0; if (s_apScrews < 99) s_apScrews++; }
+    if (s_apSeen != s_segStart) { s_apSeen = s_segStart; s_apKit = arg ? (uint8_t)((arg - 1) & 3) : kitPick(); s_apTapAt = 0; }
     const Kit& R = KITS[s_apKit];
-    const int B = H - STRIP_H, c = (int)segT, T0 = 3400, FLOW = 5700, BACK = APART_MS - 3400; const bool up = W <= H, small = tiny() || W < 200;
+    const int B = H - STRIP_H, c = (int)segT, T0 = AP_OPEN, FLOW = AP_FLOW, BACK = AP_BACK; const bool up = W <= H, small = tiny() || W < 200;
     const float out = ez((c - T0) / 1500.0f), back = ez((c - BACK) / 1500.0f), e = out * (1 - back);
     // where the gadget goes, and where the words go
     const float sc = up ? std::min(W / 190.0f, B / (small ? 330.0f : 300.0f)) : std::min(W / 330.0f, B / 218.0f);
@@ -107,23 +112,28 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         if (s_apTapAt && now - s_apTapAt < 5000) { hot = s_apPart; flow = -1; }
     }
     // the gadget: five parts on one axis, spinning, turned about its own middle
-    const float A = c / 2300.0f, X = 1.02f + sinf(c / 3100.0f) * 0.08f, ca = cosf(A), sa = sinf(A), sx = sinf(X), cs = cosf(X), K1 = sc * (1.06f - 0.14f * e);
+    // (the doorbell opens at its bottom edge; the others from the back, so over they go first)
+    const bool edge = s_apKit == 1, twist = !R.screws; const float over = edge ? 0 : ez((c - 1450) / 450.0f) - ez((c - T0 + 350) / 450.0f); const bool flip = over > 0.5f;
+    const float X0 = 1.02f + sinf(c / 3100.0f) * 0.08f, X = X0 + (1.5708f - X0) * (1 - fabsf(2 * over - 1)), A = c / 2300.0f, ca = cosf(A), sa = sinf(A), sx = sinf(X), cs = cosf(X), K1 = sc * (1.06f - 0.14f * e);
     int tot = 0; for (const Part& q : R.part) tot += SLABS[q.at].h;
     float z[5], zz = tot / 2.0f;
     for (int i = 0; i < 5; i++) { zz -= SLABS[R.part[i].at].h; z[i] = zz + (2 - i) * 27 * e + (hot == i ? sinf(c / 300.0f) * 2 : 0); }
+    const float push = twist ? ez((c - 1950) / 300.0f) - ez((c - 2950) / 200.0f) : 0, turn = twist ? ez((c - 2250) / 700.0f) : 0, lift = twist ? ez((c - 3000) / 500.0f) * 16 * (1 - out) : 0;
+    z[4] += push * 2 - lift; z[3] -= lift / 2;
     auto pt = [&](float x, float y, float h, int& ox, int& oy) { const float a = x * ca - y * sa, b = x * sa + y * ca; ox = mx + (int)lroundf(a * K1); oy = my + (int)lroundf((b * cs - h * sx) * K1); };
     for (int j = -(int)(10 * sc); j <= (int)(10 * sc); j += 2) { const int q = (int)(sqrtf(std::max(0.0f, 1 - j * j / (110 * sc * sc))) * 46 * K1); t.drawFastHLine(mx - q, std::min(B - 1, my + (int)(((up ? 78 : 84)) * sc) + j), 2 * q, rgb(2, 10, 50)); }
-    const bool xray = c > 400 && c < 2300; const float scan = ez((c - 400) / 900.0f);
+    const bool xray = c > 300 && c < 1450; const float scan = ez((c - 300) / 900.0f);
     static const uint8_t POW[3] = { 40, 24, 12 };              // corner 2, 3, 4 as a power, in hundredths
-    for (int i = 4; i >= 0; i--) for (int k = 0; k < R.part[i].n; k++) {
-        const Slab& o = SLABS[R.part[i].at + k]; const int N = o.rx < 9 || small ? 12 : 24;
+    for (int d = 0; d < 5; d++) for (int m = 0; m < R.part[flip ? d : 4 - d].n; m++) {      // the far side first: from below, that is the front
+        const int i = flip ? d : 4 - d, n = R.part[i].n, k = flip != (SLABS[R.part[i].at + n - 1].z < 0) ? n - 1 - m : m;
+        const Slab& o = SLABS[R.part[i].at + k]; const float oy = flip ? -o.y : o.y, oz = flip ? -(z[i] + o.z + o.h) : z[i] + o.z; const int N = o.rx < 9 || small ? 12 : 24;
         const uint16_t base0 = of332(o.c), base = hot < 0 || hot == i ? base0 : mix565(base0, paper, 0.55f);
         int px[24], py[24], qx[24], qy[24]; float ux[24], uy[24];
         for (int a = 0; a < N; a++) {
             float cc = cosf(a * 6.28319f / N), ss = sinf(a * 6.28319f / N);
             if (o.e >= 2) { const float p = POW[o.e - 2] / 100.0f; cc = copysignf(powf(fabsf(cc), p), cc); ss = copysignf(powf(fabsf(ss), p), ss); }
             ux[a] = o.rx * cc; uy[a] = o.ry * ss;
-            pt(ux[a] + o.x, uy[a] + o.y, z[i] + o.z + o.h, px[a], py[a]); pt(ux[a] + o.x, uy[a] + o.y, z[i] + o.z, qx[a], qy[a]);
+            pt(ux[a] + o.x, uy[a] + oy, oz + o.h, px[a], py[a]); pt(ux[a] + o.x, uy[a] + oy, oz, qx[a], qy[a]);
         }
         if (xray && i == 0) {                                  // the scan: only the cover's outline, so the insides show
             const uint16_t w = mix565(base, paper, 0.3f);
@@ -142,14 +152,38 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         if (o.rx > 12) { const int g = (c / 60) % (N * 3); for (int a = 0; a < N; a++) t.drawLine(px[a], py[a], px[(a + 1) % N], py[(a + 1) % N], a == g || a == g - 1 ? C_WHITE : rim); }
     }
     if (xray && scan < 1) { const int y = my - (int)(60 * sc) + (int)(scan * 120 * sc); t.fillRect(mx - (int)(62 * sc), y, (int)(124 * sc), std::max(2, (int)(2 * sc)), C_CYAN); }
-    // four screws, one after another, each to the jar
+    // opening it: the back pushed and turned, or the screws one after another, each to the jar
     const int jw = (int)(70 * K), jh = 8 * TS + 20, jx = up ? W - jw - 6 : W - jw - 8, jy = B - jh - 4; const bool jar = !small && hot < 0 && flow < 0;
-    if (c < T0 + 300) for (int k = 0; k < 4; k++) {
-        const float u = (c - 900 - k * 560) / 560.0f; if (c < 400 || u >= 2) continue;
-        int x, y; const float r = R.round ? 0.75f : 1; pt((k & 1 ? 34 : -34) * r, (k & 2 ? 14 : -14) * r, tot / 2.0f + 8 + (u < 0 ? 0 : u > 1 ? 1 : u) * 30, x, y);
-        if (u > 1) { const float f = u - 1; x += (int)((jx + jw / 2 - x) * f); y += (int)((jy - y) * f - sinf(f * 3.14f) * 30 * sc); }
-        t.fillCircle(x, y, std::max(2, (int)(3 * sc)), of332(KS)); t.drawFastHLine(x - 2, y, 5, C_INK);
-        if (u > 0 && u < 1) { const int d = (c / 50) % 3 - 1, w = std::max(3, (int)(5 * sc)); t.fillRect(x - w / 2 + d, y - (int)(34 * sc), w, (int)(31 * sc), C_TEXT); t.fillRect(x - (int)(6 * sc), y - (int)(62 * sc), (int)(13 * sc), (int)(29 * sc), C_ORANGE); t.fillRect(x + d * (int)(4 * sc), y - (int)(62 * sc), 2, (int)(29 * sc), C_YEL); }
+    int inJar = c >= T0 + 300 ? R.screws : 0;
+    if (twist && flip) {
+        const float h = -z[4] + 1; int x, y, x2, y2;
+        for (int k = 0; k < 12; k++) { const float a = k * 0.5236f - turn * 0.9f; pt(cosf(a) * 29, sinf(a) * 29, h, x, y); pt(cosf(a) * (k % 4 ? 33 : 36), sinf(a) * (k % 4 ? 33 : 36), h, x2, y2); t.drawLine(x, y, x2, y2, k % 4 ? C_TEXT : C_INK); }      // marks, so the turn shows
+        if (c > 1950 && c < 3100) for (int s = 0; s < 2; s++) {                              // which way: to the left
+            const float a0 = s * 3.1416f - (c % 700) / 700.0f * 0.5f; const float cy = my - h * sx * K1; int ex = 0, ey = 0;
+            for (int q = 0; q <= 8; q++) { const float a = a0 - q * 0.13f; x = mx + (int)(cosf(a) * 56 * K1); y = (int)(cy + sinf(a) * 56 * cs * K1); if (q) { t.drawLine(ex, ey, x, y, C_YEL); t.drawLine(ex, ey + 1, x, y + 1, C_YEL); } x2 = ex; y2 = ey; ex = x; ey = y; }
+            const float l = sqrtf((float)((ex - x2) * (ex - x2) + (ey - y2) * (ey - y2))) + 0.01f, vx = (ex - x2) / l * 7 * sc, vy = (ey - y2) / l * 7 * sc;
+            t.fillTriangle(ex + (int)vx, ey + (int)vy, ex - (int)(vy * 0.7f), ey + (int)(vx * 0.7f), ex + (int)(vy * 0.7f), ey - (int)(vx * 0.7f), C_YEL);
+        }
+    }
+    const int step = R.screws ? 1900 / R.screws : 1, fly = 420;
+    if (c > 1500 && c < T0 + 300) for (int k = 0; k < R.screws; k++) {
+        const int since = c - 1950 - k * step; const float u = since < 0 ? 0 : since > step ? 1 : since / (float)step, f = (since - step) / (float)fly;
+        if (f >= 1) { inJar++; continue; }
+        if (!edge && !flip) continue;
+        const float X1 = k / 2 == 2 ? 0 : k / 2 ? -R.at[0] : R.at[0], Y1 = k & 1 ? -R.at[1] : R.at[1], d = 2 + u * 24;
+        auto along = [&](float q, int& ox, int& oy) { if (edge) pt(X1 + q, Y1, 0, ox, oy); else pt(X1, Y1, tot / 2.0f + q, ox, oy); };       // out of the thing, `q` from it
+        int x, y, x2, y2; along(d, x, y);
+        if (f > 0) { x += (int)((jx + jw / 2 - x) * f); y += (int)((jy - y) * f - sinf(f * 3.14f) * 30 * sc); }
+        else { along(-1, x2, y2); t.drawLine(x, y, x2, y2, C_TEXT); t.drawLine(x + 1, y, x2 + 1, y2, C_MUTE); }
+        t.fillCircle(x, y, std::max(2, (int)(3 * sc)), of332(KS)); t.drawFastHLine(x - 1, y, 3, C_INK);
+        if (since > 0 && since < step) {                       // the driver, on the end of it
+            auto rod = [&](float q0, float q1, int w, uint16_t col) {
+                int ax, ay, bx, by; along(d + q0, ax, ay); along(d + q1, bx, by);
+                const float l = sqrtf((float)((bx - ax) * (bx - ax) + (by - ay) * (by - ay))) + 0.01f; const int nx = (int)lroundf((by - ay) / l * w), ny = (int)lroundf((ax - bx) / l * w);
+                t.fillTriangle(ax + nx, ay + ny, ax - nx, ay - ny, bx + nx, by + ny, col); t.fillTriangle(ax - nx, ay - ny, bx - nx, by - ny, bx + nx, by + ny, col);
+            };
+            rod(3, 34, 1 + TS / 2, C_WHITE); rod(32, 60, std::max(3, (int)(6 * sc)), C_ORANGE); rod(34, 58, 1, (c / 60) & 1 ? C_WHITE : C_ORANGE);
+        }
     }
     // the words
     const uint8_t body = sfPx(F_ROUND, small ? 9 : TS > 1 ? 15 : 11), head = sfFit(F_SHOUT, "TAKE IT APART", small || up ? W / 2 - 10 : W * 46 / 100, small ? 14 : (int)(20 * K));
@@ -157,6 +191,7 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     { const uint8_t n = sfFit(F_SHOUT, R.name, W >= 200 ? W / 2 - 14 : W - 16, W >= 200 ? sfCap(head) : 16); ft(t, W - 8 - sfW(R.name, n), 5, R.name, C_CYAN, n); }
     const int lh = 8 * TS + 4; char b[64];
     if (c < T0) {
+        if (c > 1500) { const char* s = twist && c > 3150 ? "THEN 3 CLIPS AND SOME GLUE" : R.how; const uint8_t z = tw(t, s, TS) > W - 8 ? 1 : TS; const int w = tw(t, s, z); txt(t, up || small ? (up ? (W - w) / 2 : tx) : std::max(4, std::min(mx - w / 2, tx - w - 4)), up || small ? ty + lh + (up ? 0 : 4) : B - lh, s, C_YEL, z); }
         if (up || small) txt(t, up ? (W - tw(t, R.size, TS)) / 2 : tx, up ? ty : ty + 4, R.size, C_WHITE, TS);
         if (!small && !up) {                                   // a quarter, for scale
             const int r = (int)(19 * sc), qx = tx + r + 4, qy = ty + lh + r + (int)(14 * sc); txt(t, tx, ty + (int)(6 * sc), R.size, C_WHITE, TS);
@@ -197,20 +232,21 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     }
     if (jar) {
         t.fillRect(jx, jy, jw, jh, rgb(40, 64, 140)); t.fillRect(jx + 2, jy - 3, jw - 4, 3, C_CYAN);
-        for (int i = 0; i < 40; i++) t.fillRect(jx + 2 + (int)(unit(i) * (jw - 8)), jy + jh - 3 - (i / 14) * 3 * TS, 3, 2, of332(KS));
-        const int late = c - (APART_MS - 900);
-        if (late > 0 && late < 700) { const float f = late / 700.0f; t.fillCircle(mx + (int)((jx + jw / 2 - mx) * f), my + (int)((jy - my) * f - sinf(f * 3.14f) * 60 * sc), std::max(2, (int)(3 * sc)), C_WHITE); }
-        snprintf(b, sizeof b, "SCREWS %u", (unsigned)(s_apScrews - (late < 700))); bar(t, jx + (jw - tw(t, b, TS)) / 2 - 3, jy + 3, tw(t, b, TS) + 6, 8 * TS + 3, C_INK); txt(t, jx + (jw - tw(t, b, TS)) / 2, jy + 5, b, C_YEL, TS);
+        const int late = c - (APART_MS - 900);                  // back in they go, all but one
+        if (c > BACK) inJar = R.screws ? std::max(1, R.screws - (c - BACK) * R.screws / 1500) : 0;
+        for (int i = 0; i < inJar; i++) { const int x = jx + 4 * TS + i * (jw - 6 * TS) / 6, y = jy + jh - 5 * TS - (i & 1) * 2 * TS; t.fillRect(x, y - 2 * TS, 2 * TS, 5 * TS, C_WHITE); t.fillRect(x + 2 * TS, y - TS / 2, 6 * TS, TS + 1, of332(KS)); }
+        if (R.screws && late > -900 && (c / 200) & 1) t.drawRect(jx, jy, jw, jh, C_YEL);
+        snprintf(b, sizeof b, "SCREWS %d", inJar); bar(t, jx + (jw - tw(t, b, TS)) / 2 - 3, jy + 3, tw(t, b, TS) + 6, 8 * TS + 3, C_INK); txt(t, jx + (jw - tw(t, b, TS)) / 2, jy + 5, b, C_YEL, TS);
     }
     if (c > BACK + 300) {
         if (!up && !small) para(t, tx, ty + (int)(8 * K), "Reassembly is the reverse of whatever just happened.", tw_, body, C_WHITE);
-        if (c > BACK + 900) { snprintf(b, sizeof b, "Back together. That's screw number %u we didn't need.", (unsigned)s_apScrews); captionWide(t, "SQUACHY", C_PINK, b, up && !small ? ty : -1, up || small ? 0 : W - jw - 22); }
+        if (c > BACK + 900) { captionWide(t, "SQUACHY", C_PINK, R.after, up && !small ? ty : -1, up || small ? 0 : W - jw - 22); }
     }
     strip(t, eng, now, "BENCH", "VOIDING WARRANTIES SINCE 1987", C_ORANGE);
 }
 bool apartTap(int x, int y, uint32_t now) {      // on the words: the next part, or that one again from the top
     if (!s_apParts || y > H - STRIP_H || (W <= H ? y < H / 2 : x < W / 2)) return false;
-    const int c = (int)(s_showClock - s_segStart) - 3400 - 1500 - 5700, each = (APART_MS - 3400 - 3400 - 1500 - 5700) / 5;
+    const int c = (int)(s_showClock - s_segStart) - AP_OPEN - 1500 - AP_FLOW, each = (AP_BACK - AP_OPEN - 1500 - AP_FLOW) / 5;
     const int cur = s_apTapAt && now - s_apTapAt < 5000 ? s_apPart : c < 0 ? 4 : std::min(4, c / each);
     s_apPart = (uint8_t)((cur + 1) % 5); s_apTapAt = now ? now : 1;
     return true;

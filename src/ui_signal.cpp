@@ -111,7 +111,7 @@ enum class Seg : uint8_t { STATIC, HIJACK, OPEN, DESK, GUEST, BREAKING, FIELD, B
                           APART, FIGHT };                 // the teardown and the boxing game (ui_signal_apart.h, ui_signal_fight.h)
 // MOVIE NIGHT (ui_signal_riff.h): the feature, the short, the double bill, the trailer, the serial.
 constexpr uint16_t BACKROW_MS = 34000, SHORT_MS = 30000, CREATURE_MS = 54000, TRAILER_MS = 12000, CLIFFIE_MS = 24000;
-constexpr uint16_t GREETZ_MS = 18000, CHOPPER_MS = 18400, APART_MS = 27000, FIGHT_MS = 60000;
+constexpr uint16_t GREETZ_MS = 18000, CHOPPER_MS = 18400, APART_MS = 28000, FIGHT_MS = 60000;
 struct Item { Seg kind; uint16_t ms; uint8_t arg; };   // arg: the guest slot or the ad
 constexpr uint8_t RUN_CAP = 32;
 Item     s_run[RUN_CAP];
