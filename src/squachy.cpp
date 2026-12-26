@@ -3451,7 +3451,7 @@ void togglePet() {
     s_petPrefs.putUChar("petSel", s_petSel);
 }
 
-bool isHeld() { return s_grabbed || s_dangle; }
+bool isHeld() { return (s_grabbed || s_dangle) && !Settings::boringMode(); }   // caught mid-air by a switch to a mode without him, he never lands, and the menu icon waited for him
 
 // The owl on the FIRE background asked WHAT REEKS?! and got tapped for it.
 // Like the shark, not silent the second time: the owl is always right.
