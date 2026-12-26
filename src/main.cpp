@@ -336,6 +336,11 @@ static void crashReportInit() {
     takeWakeRestart();
     if (s_wokeFromOff) g_resetReason = ESP_RST_DEEPSLEEP;   // what it really was
 #endif
+#if defined(TAB5) && !defined(CROWPANEL_P4)
+    // Asked before the sanity check below: a breadcrumb that is there but
+    // garbled still means the RAM kept its power.
+    g_resetReason = (esp_reset_reason_t)BlackBox::tab5BootReason((uint8_t)g_resetReason, g_crumb.magic == CRUMB_MAGIC);
+#endif
     const bool panicked = (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT ||
                            r == ESP_RST_TASK_WDT || r == ESP_RST_WDT);
     // A magic that survived with garbage behind it -- 31 days up and 20 MB
