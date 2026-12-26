@@ -6,14 +6,18 @@
 #include "theme.h"
 #include "ui_cards.h"
 #include "settings.h"
+#include "ui_settings.h"
 #include "status_light.h"
 #include <Arduino.h>
 
 static const int TOP_MARGIN = 16;
 static int g_scroll = 0;
 
-static uint8_t rowCount() { return (uint8_t)LightRow::COUNT; }
-static LightRow rowAt(uint8_t i) { return (LightRow)i; }
+// The light rests dark in TERMINAL and SERIOUS MODE (status_light.cpp), so what
+// it does at idle is left out there.
+static bool idleHidden() { return uiSettingsFunHidden(); }
+static uint8_t rowCount() { return (uint8_t)LightRow::COUNT - (idleHidden() ? 2 : 0); }
+static LightRow rowAt(uint8_t i) { return (LightRow)(idleHidden() && i >= (uint8_t)LightRow::IDLE ? i + 2 : i); }
 
 #if !SQW_GRID
 static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int& rowH) {

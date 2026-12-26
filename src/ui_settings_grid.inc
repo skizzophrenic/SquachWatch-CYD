@@ -124,7 +124,11 @@ static uint8_t tiles(uint8_t* out) {
     uint8_t n = 0;
     if (s_sheet == S_NONE) {         // a button with nothing behind it (SERIOUS MODE has no trophies) is left off
         SettingsRow rows[ROWS_MAX];
-        for (uint8_t c = 0; c < CATS; c++) if (c == SQUAD ? SQUACH_MESH != 0 : catCards(c, rows) > 0) out[n++] = c;
+        for (uint8_t c = 0; c < CATS; c++) {
+            if (c == SQUAD) { if (SQUACH_MESH) out[n++] = c; continue; }
+            const uint8_t k = catCards(c, rows);
+            if (k > 1 || (k && rows[0] != SettingsRow::SHOW_ALL)) out[n++] = c;   // nor one with only SHOW ALL left (TERMINAL MODE's SQUACHY)
+        }
         return n;
     }
     if (s_sheet == S_RADIO) {

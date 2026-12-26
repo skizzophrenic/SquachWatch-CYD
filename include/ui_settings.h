@@ -175,6 +175,8 @@ enum class SettingsRow : uint8_t {
 enum class SettingsFrom : uint8_t { HOME, DESK, NEWSROOM };
 void uiSettingsFrom(SettingsFrom f);
 void uiSettingsToggleShowAll();    // the SHOW ALL row; off again at the next visit
+// A mode without Squachy, and SHOW ALL is not on: what only he uses is left out.
+bool uiSettingsFunHidden();
 
 void uiSettingsInit(TFT_eSPI& t);
 // Back from one of Settings' own screens: same page, same scroll (main.cpp

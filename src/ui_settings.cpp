@@ -296,7 +296,7 @@ static const SettingsRow SOUND_ROWS[] = {
 static const uint8_t SOUND_ROWS_N = sizeof(SOUND_ROWS) / sizeof(SOUND_ROWS[0]);
 static bool isSoundEv(SettingsRow r) { return r >= SettingsRow::SOUND_EV0 && r <= SettingsRow::SOUND_EV_LAST; }
 static uint8_t soundEv(SettingsRow r) { return (uint8_t)((uint8_t)r - (uint8_t)SettingsRow::SOUND_EV0); }
-// PICK EACH SOUND: the events this board has.
+// PICK EACH SOUND: the events this board has, less the ones nothing makes in a mode without Squachy.
 static uint8_t soundEvRows(SettingsRow* out) {
     uint8_t n = 0;
     for (uint8_t e = 0; e < SoundKit::EV_COUNT; e++) {
@@ -306,7 +306,7 @@ static uint8_t soundEvRows(SettingsRow* out) {
 #if !SQUACH_MESH
         if (e == SoundKit::EV_SQUAD || e == SoundKit::EV_VISIT) continue;
 #endif
-        if (Settings::serious() && (e == SoundKit::EV_VISIT || e == SoundKit::EV_THROW || e == SoundKit::EV_LAND)) continue;
+        if (uiSettingsFunHidden() && (e == SoundKit::EV_VISIT || e == SoundKit::EV_THROW || e == SoundKit::EV_LAND)) continue;
         out[n++] = (SettingsRow)((uint8_t)SettingsRow::SOUND_EV0 + e);
     }
     return n;
@@ -483,6 +483,7 @@ static bool modeLeavesOut(SettingsRow r) {
 // Is there anything for SHOW ALL to show? True of the three modes that leave
 // rows out and can bring them back.
 static bool modeTrims() { return !Settings::serious() && (Settings::boringMode() || s_from != SettingsFrom::HOME); }
+bool uiSettingsFunHidden() { return Settings::boringMode() && !(s_showAll && modeTrims()); }
 
 // Rows TERMINAL MODE has switched off: with SHOW ALL on they are drawn grey,
 // with the reason in place of the value.
