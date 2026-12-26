@@ -101,7 +101,11 @@ static const RowHelp HELP[] = {
     { SettingsRow::CLOCK_BACKDROP, "What plays inside the clock", nullptr },
     { SettingsRow::DESK_ALERT, "How much of the desk a catch takes over",
       "CARD is a small one in the corner. BIG CARD covers most of the screen for a few seconds. FULL SCREEN goes straight to the alert. A tap on either card opens the whole alert." },
+#if SQW_GRID
+    { SettingsRow::TIME_ZONE, "Where you are, for the clock", nullptr },
+#else
     { SettingsRow::TIME_ZONE, "Tap left or right to step through them", nullptr },
+#endif
     // SYSTEM
     { SettingsRow::PRIVACY, "Hides names and addresses, for filming", nullptr },
 #if defined(SENSE_CYD_APP)
@@ -112,6 +116,14 @@ static const RowHelp HELP[] = {
 #endif
 #if defined(ESP32) && !defined(TWATCH_S3)
     { SettingsRow::LAST_RUN, "How long it ran before this start", nullptr },
+#endif
+#if SQW_GRID
+    { SettingsRow::RADIO_TOOLS, "Feel people move, or see the radio waves",
+      "HUMAN SENSING and SPECTRUM. Each needs the whole radio, so nothing is detected while one is open. Each says so and asks first." },
+    { SettingsRow::BIG_BUTTONS, "Fewer to a page, twice the size",
+      "For a screen that is hard to hit, or for gloves." },
+    { SettingsRow::BUTTON_LOOK, "How every button is drawn", "SCAN, LOG and MODE, and the buttons on every other page. They all follow your theme's colors." },
+    { SettingsRow::TURNED_OFF, "Kinds you switched off. Tap: all back on", nullptr },
 #endif
     { SettingsRow::CALIBRATE, "If taps land in the wrong place", nullptr },
     { SettingsRow::CHECK_COLORS, "If the colors look wrong", nullptr },

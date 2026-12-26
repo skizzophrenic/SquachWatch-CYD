@@ -5,6 +5,7 @@
 #include "ui_ask.h"
 #include "must_hear.h"
 #include "theme.h"
+#include "ui_cards.h"
 #include "settings.h"
 #include <Arduino.h>
 
@@ -26,6 +27,7 @@ static DetectionType rowType(uint8_t i) {
     return DETFILTER_RECORDERS;   // LISTENER missing from the catalogue: last
 }
 
+#if !SQW_GRID
 // Same fixed-height-at-size-2 approach Settings uses -- needs a live
 // TFT_eSPI& since it depends on actual font metrics, shared by drawing
 // and hit-testing so they can't drift apart.
@@ -41,6 +43,7 @@ static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int
     // four rows as it is.
     if (!Theme::compact()) rowH += Theme::large() ? 6 : 5;
 }
+#endif
 
 void uiDetFilterInit(TFT_eSPI& t, bool keepScroll) {
     if (!keepScroll) g_scroll = 0;
@@ -53,6 +56,15 @@ void uiDetFilterScroll(int delta) {
     if (g_scroll < 0) g_scroll = 0;
 }
 
+#if SQW_GRID
+static void cardGet(uint8_t i, UiCard& c) {
+    const DetectionType y = rowType(i);
+    const bool rec = y == DETFILTER_RECORDERS;
+    c.label = rec ? "RECORDER" : Plain::shortName(y);
+    c.value = (rec ? Settings::recordersEnabled() : Settings::typeEnabled(y)) ? "ON" : "OFF";
+    c.pic = rec ? DetectionType::LISTENER : y;
+}
+#else
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, DetectionType type) {
     const bool rec = (type == DETFILTER_RECORDERS);
     bool on = rec ? Settings::recordersEnabled() : Settings::typeEnabled(type);
@@ -77,6 +89,7 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, DetectionType type) {
     t.print(value);
     t.setTextFont(1);
 }
+#endif
 
 void uiDetFilterTap(DetectionType t) {
     if (t == DetectionType::COUNT) return;
@@ -91,6 +104,10 @@ void uiDetFilterAnswer(bool turnOff) {
 }
 
 void uiDetFilterTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
+#if SQW_GRID
+    (void)eng;
+    uiCardsPage(t, now, "WHAT TO DETECT", Theme::AMBER, rowCount(), cardGet, g_scroll);
+#else
     int w = t.width(), h = t.height();
 
     int top, bodyBottom, rowH;
@@ -154,6 +171,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
 
     Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
     Theme::drawPinnedBack(t);
+#endif
     if (uiDetFilterAsking()) {
         char title[36];
         snprintf(title, sizeof title, "TURN OFF %s?", Plain::shortName(s_ask));
@@ -162,6 +180,11 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
 }
 
 DetectionType uiDetFilterHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+#if SQW_GRID
+    (void)t; (void)screenW; (void)screenH;
+    const int i = uiCardsHit(x, y);
+    return i < 0 ? DetectionType::COUNT : rowType((uint8_t)i);
+#else
     (void)x;
     int top, bodyBottom, rowH;
     computeGeom(t, screenH, top, bodyBottom, rowH);
@@ -178,4 +201,5 @@ DetectionType uiDetFilterHitTest(TFT_eSPI& t, int x, int y, int screenW, int scr
         idx++;
     }
     return DetectionType::COUNT;
+#endif
 }

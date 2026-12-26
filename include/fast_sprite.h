@@ -180,6 +180,11 @@ public:
     void drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) override;
     void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) override;
     void tri(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color);
+    // One small letter of the built-in font, the same way: print() goes through
+    // six functions in flash for each, and with a screenful of them a build
+    // that puts two of those in each other's way costs 8 ms a frame. False when
+    // it is not that font at that size, or the cell is not wholly in view.
+    bool letter(int32_t x, int32_t y, uint8_t c, uint16_t color, uint16_t bg);
 
     void drawPixel(int32_t x, int32_t y, uint32_t color) override;
     void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) override;
@@ -216,6 +221,16 @@ inline void fillTri(TFT_eSPI& t, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
     if (g_frameSprite && &t == static_cast<TFT_eSPI*>(g_frameSprite)) { g_frameSprite->tri(x0, y0, x1, y1, x2, y2, color); return; }
 #endif
     t.fillTriangle(x0, y0, x1, y1, x2, y2, color);
+}
+// A small letter, straight there when it can be and printed when it can't.
+inline void fastLetter(TFT_eSPI& t, int32_t x, int32_t y, char c, uint16_t color, uint16_t bg) {
+#if defined(ARDUINO_ARCH_ESP32)
+    if (g_frameSprite && &t == static_cast<TFT_eSPI*>(g_frameSprite) && g_frameSprite->letter(x, y, (uint8_t)c, color, bg)) return;
+#endif
+    const char s[2] = { c, 0 };
+    t.setTextColor(color, bg);
+    t.setCursor(x, y);
+    t.print(s);
 }
 // A horizontal run, straight there rather than through the class's table of
 // functions (which is in flash).

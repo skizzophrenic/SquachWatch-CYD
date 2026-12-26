@@ -1946,9 +1946,17 @@ static int stickListId(int x, int y) {
         default: return -1;
     }
 }
+static bool stickIsCards() {     // the pages of buttons (ui_cards.h): swept, every button a stop
+#if SQW_GRID
+    return state == AppState::SETTINGS || state == AppState::POWER_SAVER || state == AppState::SECURITY ||
+           state == AppState::DETECTION_FILTER || state == AppState::STATUS_LIGHT;
+#else
+    return false;
+#endif
+}
 static bool stickIsList() {
-    return state == AppState::SETTINGS || state == AppState::POWER_SAVER ||
-           state == AppState::SECURITY || state == AppState::DETECTION_FILTER ||
+    return (!SQW_GRID && (state == AppState::SETTINGS || state == AppState::POWER_SAVER ||
+                          state == AppState::SECURITY || state == AppState::DETECTION_FILTER)) ||
            state == AppState::MESH_MENU || state == AppState::LOG ||
            state == AppState::RAWSCAN || state == AppState::IGNORE_LIST;
 }
@@ -1958,7 +1966,7 @@ static bool stickIsList() {
 // in reading order and the highlight grows from the same ids. Only hit tests
 // that answer without acting.
 static bool stickIsSweep() {
-    return state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
+    return stickIsCards() || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
            state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
            state == AppState::WATCH_LIST
 #if SQUACH_MESH
@@ -1972,6 +1980,20 @@ static bool stickIsSweep() {
 }
 static int stickSweepId(int x, int y) {
     const int w = tft.width(), h = tft.height();
+#if SQW_GRID
+    if (stickIsCards()) {
+        // A question over the page owns the cursor.
+        if (state == AppState::SETTINGS && uiSettingsConfirmRow() != SettingsRow::NONE) {
+            const SettingsConfirmTap c = uiSettingsConfirmButtonAt(x, y, w, h);
+            return c == SettingsConfirmTap::NONE ? -1 : 1000 + (int)c;
+        }
+        if ((state == AppState::SECURITY && uiSecurityAsking() != SecurityRow::NONE) || (state == AppState::DETECTION_FILTER && uiDetFilterAsking())) {
+            const Ask::Tap a = Ask::hit(x, y, true);
+            return a == Ask::Tap::NONE ? -1 : 1000 + (int)a;
+        }
+        return uiCardsId(x, y);
+    }
+#endif
     switch (state) {
         case AppState::COLOR_CHECK: {
             const ColorCheckTap c = uiColorCheckHitTest(x, y, w, h);
@@ -4510,6 +4532,10 @@ static bool stickBackPoint(StickPt& at) {
                 return sweep([&](int x, int y) { return Ask::hit(x, y, true) == Ask::Tap::NO; });
             // fall through
         case AppState::POWER_SAVER:
+#if SQW_GRID
+        case AppState::STATUS_LIGHT:
+            return sweep([&](int x, int y) { return uiCardsHit(x, y) == UI_CARDS_BACK; });
+#endif
         case AppState::MESH_MENU:
         case AppState::IGNORE_LIST:
             return put(w / 2, h - Theme::pinnedBackH(w) / 2);
@@ -5297,12 +5323,93 @@ static void enterDesk() {
     uiDeskInit(*canvas);
 }
 
-// MODE from the show: the step after it is TERMINAL MODE, on the main screen.
+#if SQW_GRID
+// MODE: every mode on one page, with a picture each (ui_settings_grid.inc).
+// BACK is the screen it was opened from, as it is for Settings.
+static void enterModes(GridMode from) {
+    s_settingsTrip = false;
+    enterSettings();
+    uiSettingsGridModes(from);
+}
+static void enterSignal();
+static bool s_seriousTour = false;   // SERIOUS_ASK is showing its second page: where everything is
+static void goMode(GridMode m, uint32_t now) {
+    s_settingsFromSignal = false; s_backToDesk = false; s_backToSignal = false;
+#if SQW_SERIOUS
+    const bool want = m == GridMode::SERIOUS || (Settings::serious() && m != GridMode::HOME);
+    if (Settings::serious() != want) { Settings::setSerious(want); FramePush::relook(); FramePush::invalidate(); }
+    if (want) {
+        Settings::signalActive(false);
+        if (m == GridMode::DESK) { enterDesk(); return; }
+        Settings::setSeriousLog(m == GridMode::TERM);
+        enterClear();
+        if (!Settings::seriousToured() && state == AppState::CLEAR) { s_seriousTour = true; state = AppState::SERIOUS_ASK; transitionStart = millis(); lastTouch = now; }
+        return;
+    }
+#endif
+    if (Settings::boringMode() != (m == GridMode::TERM)) Settings::toggleBoringMode();
+    if (m == GridMode::DESK) { enterDesk(); return; }
+    if (m == GridMode::NEWS) { enterSignal(); return; }
+    Settings::signalActive(false);
+    enterClear();
+}
+
+// A page of buttons: a press is settled once the finger has left, by where it
+// was while it was down (uiCardsPress). Hands the code after it the finished
+// tap; false while there is none.
+static bool cardPress(const TouchPoint& tp, bool& down, bool& up, uint32_t now, bool& active, bool& moved, int& x, int& y, uint32_t& at) {
+    if (tp.valid) lastTouch = now;
+    if (!uiCardsPress(tp.valid, down, tp.x, tp.y, now, x, y)) return false;
+    lastTouch = at = now;
+    active = up = true;
+    down = moved = false;
+    return true;
+}
+// ...on one of the pages behind Settings, which turn themselves.
+static bool cardPageTap(const TouchPoint& tp, bool& down, bool& up, uint32_t now, bool& active, bool& moved, int& x, int& y, uint32_t& at) {
+    if (!cardPress(tp, down, up, now, active, moved, x, y, at)) return false;
+    if (!uiCardsTurn(x, y)) return true;
+    active = false;
+    return false;
+}
+#endif
+// BACK along the bottom of a page behind Settings.
+static bool pageBackHit(int x, int y) {
+#if SQW_GRID
+    return uiCardsHit(x, y) == UI_CARDS_BACK;
+#else
+    return Theme::pinnedBackHit(x, y, tft.width(), tft.height());
+#endif
+}
+// Which way a - / + row was tapped.
+static int stepSide(int x) {
+#if SQW_GRID
+    return uiCardsSide(x);
+#else
+    return x < tft.width() / 2 ? -1 : 1;
+#endif
+}
+// Which page of Settings is up, for the slide and for whose finger it is.
+static uint8_t settingsPlace() {
+#if SQW_GRID
+    return uiSettingsGridPlace();
+#else
+    return (uint8_t)uiSettingsCurrentPage();
+#endif
+}
+
+// MODE from the show: the menu of modes; on the boards without it, the step
+// after the show is TERMINAL MODE, on the main screen.
 static void showToTerminal() {
+#if SQW_GRID
+    s_settingsFromSignal = true;
+    enterModes(GridMode::NEWS);
+#else
     Settings::signalActive(false);
     if (!Settings::boringMode()) Settings::toggleBoringMode();
     enterClear();
     Theme::showToast("TERMINAL MODE", "MODE again for desk", Theme::GREEN);
+#endif
 }
 
 // SIGNAL MODE: the broadcast as a home screen (ui_signal.h). The second stop
@@ -5746,10 +5853,19 @@ static void undoRemoval() {
     s_undoKind = UndoKind::NONE;
 }
 
+static bool cardsUp() {      // a page of buttons (ui_cards.h)
+#if SQW_GRID
+    return state == AppState::SETTINGS || state == AppState::POWER_SAVER || state == AppState::SECURITY ||
+           state == AppState::DETECTION_FILTER || state == AppState::STATUS_LIGHT;
+#else
+    return false;
+#endif
+}
 static bool cornerClaimed(int x, int y) {
     const int w = tft.width();
     const int glyphH = Theme::TITLE_ICON_BAND_H + 4;
     if (y < glyphH && (x < Theme::TITLE_ICON_W + 4 || x >= Theme::titleBarRightIconsX(w) - 4)) return false;
+    if (cardsUp() && y >= Theme::TITLE_ICON_BAND_H + 2) return true;      // the first row of buttons starts there
     if (state == AppState::SETTINGS && uiSettingsBarPart(tft, x, y, w, tft.height())) return true;
     if (state == AppState::CLEAR) {
         DetectionType col;
@@ -5964,7 +6080,9 @@ static void enterDetFilter(bool keepScroll = false) {
 }
 
 #if SQW_SERIOUS
+#if !SQW_GRID
 static bool s_seriousTour = false;   // SERIOUS_ASK is showing its second page: where everything is
+#endif
 #endif
 static void enterBeaconWarn() {
     state = AppState::BEACON_WARN;
@@ -10729,7 +10847,7 @@ void loop() {
     // the rotation -- the finger that did it is spent until it lifts.
     {
         const uint32_t sig = ((uint32_t)state << 16)
-                           | ((uint32_t)(state == AppState::SETTINGS ? (uint8_t)uiSettingsCurrentPage() : 0xFF) << 8)
+                           | ((uint32_t)(state == AppState::SETTINGS ? settingsPlace() : 0xFF) << 8)
                            | ((uint32_t)s_scanPickerOpen << 4)
                            | (uint32_t)(tft.getRotation() & 0x0F);
         static uint32_t s_screenSig = sig;
@@ -10752,6 +10870,7 @@ void loop() {
         touchJustDown = false;
         touchJustUp = false;
     }
+    Theme::setFinger(tp.valid ? tp.x : -1, tp.valid ? tp.y : -1);   // the button under it lights up
     // The police strip along the top of the home screens: a tap opens its card
     // again. Before anything under it hears the touch.
     if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS && !s_scanPickerOpen && !Security::locked() &&
@@ -11621,8 +11740,12 @@ void loop() {
         else if (state == AppState::SETTINGS) {
             // The gear on a sub-page goes back up a level, the way it does
             // from every other screen Settings opens.
+#if SQW_GRID
+            if (uiSettingsGridBack()) enterClear();
+#else
             if (uiSettingsCurrentPage() != SettingsPage::MAIN) uiSettingsOpenPage(uiSettingsParentPage());
             else                                               enterClear();
+#endif
         }
         else {
             // Leaving RAWSCAN via the settings icon, same as BACK does
@@ -12150,6 +12273,9 @@ void loop() {
             // the log exactly like a normal tap always has (see
             // touchJustUp below).
             static bool     clrHoldActive = false;
+            static bool     barAim = false;               // a finger on SCAN or LOG (or the scan picker's three)
+            static ButtonId barAimAt = ButtonId::NONE;
+            static uint32_t barAimFrom = 0;
             static bool     clrHoldFired  = false;
             static uint32_t clrHoldStart  = 0;
             constexpr uint32_t CLR_UNLOCK_HOLD_MS = 4000;
@@ -12246,6 +12372,8 @@ void loop() {
                 sqStartX = tp.x;
                 sqStartY = tp.y;
                 sqLastDx = 0;
+                barAim        = false;
+                barAimFrom    = now;
                 clrHoldActive = !s_scanPickerOpen && barBtn == ButtonId::CLR;
                 clrHoldFired  = false;
                 clrHoldStart  = now;
@@ -12445,11 +12573,8 @@ void loop() {
                     // right now (see the scanMenu arg on uiClearTick()
                     // above) -- same ButtonId::SCAN/LOG/CLR positions,
                     // different meaning while this is open.
-                    if (barBtn == ButtonId::SCAN)      { s_scanPickerOpen = false; enterRawScan(true); }
-                    else if (barBtn == ButtonId::LOG)  { s_scanPickerOpen = false; enterRawScan(false); }
-                    else if (barBtn == ButtonId::CLR)  { s_scanPickerOpen = false; }
-                } else if (barBtn == ButtonId::LOG)  { Squachy::trigger(Squachy::Event::LOG_OPENED); enterLog(); }
-                else if (barBtn == ButtonId::SCAN) { s_scanPickerOpen = true; }
+                    barAim = barBtn != ButtonId::NONE;
+                } else if (barBtn != ButtonId::NONE) barAim = true;
                 else if (boring && tp.y >= 20 && !Settings::backgroundLocked()) {
                     // No Squachy to tap for this in boring mode — any tap
                     // on the main content area (below the title bar, not
@@ -12487,6 +12612,18 @@ void loop() {
             // Released before the hold threshold -- a normal tap on DESK.
             // Clearing the log moved to the LOG screen's own CLR, where the
             // thing being cleared is in front of you.
+            // SCAN and LOG go when the finger lifts, as MODE always has: the one
+            // under it is lit until then, and sliding off it changes your mind.
+            if (barAim && tp.valid) { barAimAt = barBtn; lastTouch = now; }
+            else if (barAim) {
+                barAim = false;
+                if (!touchJustUp || barAimFrom < transitionStart) barAimAt = ButtonId::NONE;
+                if (s_scanPickerOpen) {
+                    if (barAimAt != ButtonId::NONE) s_scanPickerOpen = false;
+                    if (barAimAt == ButtonId::SCAN || barAimAt == ButtonId::LOG) enterRawScan(barAimAt == ButtonId::SCAN);
+                } else if (barAimAt == ButtonId::LOG) { Squachy::trigger(Squachy::Event::LOG_OPENED); enterLog(); }
+                else if (barAimAt == ButtonId::SCAN)  s_scanPickerOpen = true;
+            }
             if (touchJustUp && clrHoldActive) {
                 clrHoldActive = false;
                 // Only a press that started on THIS screen. One that began
@@ -12495,6 +12632,9 @@ void loop() {
                 if (!clrHoldFired && clrHoldStart >= transitionStart) {
 #if defined(STICKS3)
                     enterDesk();                       // FOB MODE: the StickS3 has no desk
+#elif SQW_GRID
+                    enterModes(Settings::serious() ? (Settings::seriousLog() ? GridMode::TERM : GridMode::SERIOUS)
+                                                   : Settings::boringMode() ? GridMode::TERM : GridMode::HOME);
 #else
                     // MODE: normal -> NEWSROOM -> TERMINAL MODE -> desk -> normal.
                     // The show's MODE chip takes the second step; the desk's
@@ -13284,6 +13424,27 @@ void loop() {
                 gestureActive = false;
                 break;
             }
+#if SQW_GRID
+            // Buttons, a page at a time: what the tap was is the page's to say.
+            SettingsRow gridRow = SettingsRow::NONE;
+            {
+                if (!cardPress(tp, touchJustDown, touchJustUp, now, gestureActive, gestureMoved, gestureStartX, gestureStartY, gestureDownMs)) break;
+                bool out = false;
+                gridRow = uiSettingsGridTap(*canvas, gestureStartX, gestureStartY, out);
+                if (out) { enterClear(); gestureActive = false; break; }
+                const GridMode m = uiSettingsGridModeTaken();
+                if (m != GridMode::NONE) { goMode(m, now); gestureActive = false; break; }
+                const SettingsRow chose = uiSettingsGridChose();
+#if SQW_SOUND_ROWS
+                // A sound setting is heard as it is picked.
+                if (chose == SettingsRow::SOUND_SET || (chose == SettingsRow::SOUND_MODE && Settings::soundMode() == 1)) Sound::sampleEvent(SoundKit::EV_TRACKER);
+                else if (chose == SettingsRow::SOUND_MODE && Settings::soundMode() == 2) Sound::sampleEvent(SoundKit::EV_MSG);
+#else
+                (void)chose;
+#endif
+                if (gridRow == SettingsRow::NONE) { gestureActive = false; break; }
+            }
+#else
             if (touchJustDown) {
                 gestureActive = true;
                 gestureMoved  = false;
@@ -13336,6 +13497,7 @@ void loop() {
                 gestureActive = false;
                 break;
             }
+#endif
             if (touchJustUp && gestureActive) {
                 if (!gestureMoved && now - gestureDownMs > TAP_MAX_MS) {
                     gestureActive = false;
@@ -13343,6 +13505,9 @@ void loop() {
                 }
                 if (!gestureMoved) {
                     lastTouch = now;
+#if SQW_GRID
+                    const SettingsRow row = gridRow;
+#else
                     // The pinned strip along the bottom: up a level from a
                     // sub-page, out of Settings from the main list. Reachable
                     // from anywhere in the list, which is the point of it.
@@ -13375,6 +13540,7 @@ void loop() {
                         gestureActive = false;
                         break;
                     }
+#endif
                     uiSettingsNoteChanged(row, now);
                     // Switched off by a mode: say so, rather than doing nothing
                     // and reading as a broken row.
@@ -13411,6 +13577,8 @@ void loop() {
                             engine.clearHunt();
                             Theme::showToast("HUNT STOPPED", nullptr, Theme::CYAN);
                             break;
+                        case SettingsRow::BIG_BUTTONS: Settings::toggleBigButtons(); break;
+                        case SettingsRow::BUTTON_LOOK: Settings::cycleButtonLook(); break;
                         case SettingsRow::THEME:      Settings::cyclePalette(); break;
                         case SettingsRow::BACKGROUND: Settings::cycleBackground(); break;
                         case SettingsRow::BACKGROUND_LOCK: Settings::toggleBackgroundLocked(); break;
@@ -14437,6 +14605,9 @@ void loop() {
                 }
                 break;
             }
+#if SQW_GRID
+            if (!cardPageTap(tp, touchJustDown, touchJustUp, now, gestureActive, gestureMoved, gestureStartX, gestureStartY, gestureDownMs)) break;
+#endif
             if (touchJustDown) {
                 gestureActive = true;
                 gestureMoved  = false;
@@ -14454,7 +14625,7 @@ void loop() {
                 }
             }
             if (touchJustUp && gestureActive) {
-                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && Theme::pinnedBackHit(gestureStartX, gestureStartY, tft.width(), tft.height())) {
+                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && pageBackHit(gestureStartX, gestureStartY)) {
                     gestureActive = false;
                     lastTouch = now;
                     enterSettings();
@@ -14509,6 +14680,9 @@ void loop() {
                 }
                 break;
             }
+#if SQW_GRID
+            if (!cardPageTap(tp, touchJustDown, touchJustUp, now, gestureActive, gestureMoved, gestureStartX, gestureStartY, gestureDownMs)) break;
+#endif
             if (touchJustDown) {
                 gestureActive = true; gestureMoved = false;
                 gestureStartX = tp.x; gestureStartY = tp.y; lastY = tp.y; gestureDownMs = now;
@@ -14519,7 +14693,7 @@ void loop() {
             }
             if (touchJustUp && gestureActive) {
                 gestureActive = false;
-                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && Theme::pinnedBackHit(gestureStartX, gestureStartY, tft.width(), tft.height())) {
+                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && pageBackHit(gestureStartX, gestureStartY)) {
                     lastTouch = now;
                     enterSettings();
                     break;
@@ -14693,6 +14867,9 @@ void loop() {
             static int  gestureStartX = 0, gestureStartY = 0;
             static int  lastY = -1;
             static uint32_t gestureDownMs = 0;
+#if SQW_GRID
+            if (!cardPageTap(tp, touchJustDown, touchJustUp, now, gestureActive, gestureMoved, gestureStartX, gestureStartY, gestureDownMs)) break;
+#endif
             if (touchJustDown) {
                 gestureActive = true; gestureMoved = false;
                 gestureStartX = tp.x; gestureStartY = tp.y; lastY = tp.y; gestureDownMs = now;
@@ -14706,7 +14883,7 @@ void loop() {
                 }
             }
             if (touchJustUp && gestureActive) {
-                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && Theme::pinnedBackHit(gestureStartX, gestureStartY, tft.width(), tft.height())) {
+                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && pageBackHit(gestureStartX, gestureStartY)) {
                     gestureActive = false;
                     lastTouch = now;
                     enterSettings();
@@ -14730,7 +14907,7 @@ void loop() {
                         case PowerRow::DIM_LEVEL:
                             // Left half darker, right half brighter, the same
                             // split the BRIGHTNESS row uses.
-                            Settings::adjustDimLevel(gestureStartX < tft.width() / 2 ? -8 : 8);
+                            Settings::adjustDimLevel(stepSide(gestureStartX) * 8);
                             if (s_screenDimmed) applyBrightness();   // show it live
                             break;
                         case PowerRow::IDLE_FPS:      Settings::cycleIdleFps(); break;
@@ -14889,6 +15066,9 @@ void loop() {
             static int  gestureStartX = 0, gestureStartY = 0;
             static int  lastY = -1;
             static uint32_t gestureDownMs = 0;
+#if SQW_GRID
+            if (!cardPageTap(tp, touchJustDown, touchJustUp, now, gestureActive, gestureMoved, gestureStartX, gestureStartY, gestureDownMs)) break;
+#endif
             if (touchJustDown) {
                 gestureActive = true; gestureMoved = false;
                 gestureStartX = tp.x; gestureStartY = tp.y; lastY = tp.y; gestureDownMs = now;
@@ -14902,7 +15082,7 @@ void loop() {
                 }
             }
             if (touchJustUp && gestureActive) {
-                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && Theme::pinnedBackHit(gestureStartX, gestureStartY, tft.width(), tft.height())) {
+                if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS && pageBackHit(gestureStartX, gestureStartY)) {
                     gestureActive = false;
                     lastTouch = now;
                     enterSettings();
@@ -15000,13 +15180,19 @@ void loop() {
                 } else if (uiDeskHitMessage(tp.x, tp.y)) {
                     lastTouch = now;
                 } else if (uiDeskHitBack(tp.x, tp.y, tft.width(), tft.height())) {
-                    // MODE: the step after the desk is the main screen, Squachy
-                    // and all (not the settings it may have come through).
+                    // MODE: the menu of modes; without one, the step after the
+                    // desk is the main screen, Squachy and all (not the
+                    // settings it may have come through).
                     lastTouch = now;
+#if SQW_GRID
+                    s_backToDesk = true;
+                    enterModes(GridMode::DESK);
+#else
                     if (!Settings::serious() && Settings::boringMode()) Settings::toggleBoringMode();
                     s_backToDesk = false;
                     enterClear();
                     if (!Settings::serious()) Theme::showToast("NORMAL MODE", "Squachy's back", Theme::CYAN);
+#endif
                 } else if (uiDeskHitSettings(tp.x, tp.y, tft.width(), tft.height())) {
                     // The desk's own page in Settings, and back to the desk on
                     // the way out. (The title bar's icon opens the main list.)
@@ -15526,14 +15712,21 @@ void loop() {
                        ;
             };
             static AppState was = AppState::CLEAR;
-            static SettingsPage wasPage = SettingsPage::MAIN;
+            static uint8_t wasPage = 0, wasDepth = 0;
             static uint32_t slideAt = 0;
             static bool back = false;
-            const SettingsPage pg = uiSettingsCurrentPage();
+            const uint8_t pg = settingsPlace();
+#if SQW_GRID
+            const uint8_t depth = uiSettingsGridDepth();
+            const bool up = depth < wasDepth;
+#else
+            const uint8_t depth = 0;
+            const bool up = uiSettingsCurrentPage() == SettingsPage::MAIN || uiSettingsWentUp();
+#endif
             if (state != was || (state == AppState::SETTINGS && pg != wasPage)) {
                 slideAt = page(state) && page(was) ? now : 0;
-                back = state == AppState::SETTINGS && (was != AppState::SETTINGS || pg == SettingsPage::MAIN || uiSettingsWentUp());
-                was = state; wasPage = pg;
+                back = state == AppState::SETTINGS && (was != AppState::SETTINGS || up);
+                was = state; wasPage = pg; wasDepth = depth;
             }
             if (slideAt && now - slideAt < 170) Theme::drawTransitionSlide(frame, now - slideAt, 170, back);
             else if (!slideAt && now - transitionStart < TRANSITION_MS) Theme::drawTransitionGlitch(frame, now - transitionStart, TRANSITION_MS);

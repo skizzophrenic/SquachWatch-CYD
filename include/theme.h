@@ -384,8 +384,16 @@ namespace Theme {
     void petFontOn(TFT_eSPI& t);
     bool petFontSmaller(TFT_eSPI& t);
 
+    // Drawn in the look picked under Settings > SCREEN > BUTTON STYLE
+    // (src/theme_buttons.inc). Lit while the finger is on it, or `pressed`.
     void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
                     const char* label, bool pressed, uint8_t textSize = 1);
+    enum ButtonLook : uint8_t { LOOK_CARDS, LOOK_GLOSS, LOOK_DOCK, LOOK_KEYS, LOOK_NEON, LOOK_CLASSIC, LOOK_COUNT };
+    const char* buttonLookName(uint8_t look);
+    bool buttonLooksOn();             // false: the plain ones, Serious Mode's, or a board with no touch screen
+    // One in a color of the caller's own, or (look >= 0) a sample of that look.
+    void drawLookButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, uint16_t col, bool on, bool down, int look = -1);
+    void setFinger(int x, int y);     // where the screen is being touched, -1 for nowhere: that button lights up
 
 #if defined(CARDPUTER_ADV)
     // Context hotkeys: every drawButton()/drawWin95Button() records its box
@@ -461,6 +469,8 @@ namespace Theme {
     // LOG's CLR asks first: armed, it reads SURE? until a second tap clears or
     // the moment passes (main.cpp).
     void setLogClearArmed(bool armed);
+    // The nearest of the three, all the way to the foot of the screen: no
+    // dead ground between them or under them.
     ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH);
 
     // 1-pixel horizontal scanline (used on the boot screen).

@@ -178,6 +178,27 @@ void FastSprite::drawLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32
     }
 }
 
+bool IRAM_ATTR FastSprite::letter(int32_t x, int32_t y, uint8_t c, uint16_t color, uint16_t bg) {
+#ifdef LOAD_GFXFF
+    if (gfxFont) return false;
+#endif
+    if (!s_fast || _bpp != 8 || !_created || _vpOoB || textfont != 1 || textsize != 1 || c < 32 || c > 175) return false;
+    x += _xDatum; y += _yDatum;
+    if (x < _vpX || y < _vpY || x + 6 > _vpW || y + 8 > _vpH) return false;
+    const bool fill = bg != color;
+    const uint8_t fg8 = to8(color), bg8 = to8(bg);
+    const int32_t stride = _iwidth;
+    const uint8_t* g = font + c * 5;
+    uint8_t* cell = _img8 + x + y * stride;
+    for (int i = 0; i < 6; i++, cell++) {
+        uint32_t line = i < 5 ? pgm_read_byte(g + i) : 0;
+        uint8_t* p = cell;
+        for (int j = 0; j < 8; j++, line >>= 1, p += stride) {
+            if (line & 1) *p = fg8; else if (fill) *p = bg8;
+        }
+    }
+    return true;
+}
 void FastSprite::drawChar(int32_t x, int32_t y, uint16_t c, uint32_t color, uint32_t bg, uint8_t size) {
 #ifdef LOAD_GFXFF
     if (gfxFont) { TFT_eSprite::drawChar(x, y, c, color, bg, size); return; }
@@ -279,7 +300,7 @@ int FastSprite::selfCheck(Print& out) {
         else resetViewport();
 
         struct Case { const char* what; uint32_t a, b; };
-        Case cases[11];
+        Case cases[12];
         uint8_t n = 0;
 
         // pixel: all over, including well outside
@@ -327,6 +348,19 @@ int FastSprite::selfCheck(Print& out) {
         #undef TX
         #undef TY
 
+        // a small letter: in and out of bounds, with and without its own ground
+        const uint8_t tf = textfont, ts = textsize; textfont = 1; textsize = 1;
+        for (uint8_t k = 0; k < 2; k++) {
+            fillRect(-1000, -1000, 3000, 3000, 0x0000);
+            pattern([&](uint32_t i){
+                const int32_t x = (int32_t)(mix(i) % (W + 40)) - 20, y = (int32_t)(mix(i + 1) % (H + 40)) - 20;
+                const uint8_t c = (uint8_t)(32 + mix(i + 2) % 144); const uint16_t fg = (uint16_t)mix(i + 3), bg = i % 5 ? (uint16_t)mix(i + 4) : fg;
+                if (!k || !letter(x, y, c, fg, bg)) baseChar(x, y, c, fg, bg, 1);
+            });
+            if (!k) { cases[n].what = "letter"; cases[n].a = checksum(); } else { cases[n].b = checksum(); n++; }
+        }
+        textfont = tf; textsize = ts;
+
         // line: every slope, both directions, ends in and out of bounds
         fillRect(-1000, -1000, 3000, 3000, 0x0000);
         pattern([&](uint32_t i){ baseLine((int32_t)(mix(i) % (W + 60)) - 30, (int32_t)(mix(i + 1) % (H + 60)) - 30, (int32_t)(mix(i + 2) % (W + 60)) - 30, (int32_t)(mix(i + 4) % (H + 60)) - 30, mix(i + 5)); });
@@ -359,9 +393,9 @@ int FastSprite::selfCheck(Print& out) {
                     }
                 }
                 n++;
-                if (n >= 11) break;
+                if (n >= 12) break;
             }
-            if (n >= 11) break;
+            if (n >= 12) break;
         }
 
         for (uint8_t k = 0; k < n; k++) {

@@ -3,6 +3,7 @@
 #include "ui_scroll.h"
 #include "ui_ask.h"
 #include "theme.h"
+#include "ui_cards.h"
 #include "settings.h"
 #include "security.h"
 #include <Arduino.h>
@@ -16,6 +17,7 @@ SecurityRow uiSecurityAsking()    { return s_ask; }
 static uint8_t rowCount() { return (uint8_t)SecurityRow::COUNT; }
 static SecurityRow rowAt(uint8_t i) { return (SecurityRow)i; }
 
+#if !SQW_GRID
 static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int& rowH) {
     top = TOP_MARGIN + Theme::listHeadingH();
     bodyBottom = screenH - Theme::pinnedBackH(t.width()) - 2;
@@ -25,6 +27,7 @@ static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int
     // fit above the BACK strip in landscape.
     rowH = t.fontHeight() + Theme::listRowPad();
 }
+#endif
 
 void uiSecurityInit(TFT_eSPI& t) {
     g_scroll = 0;
@@ -82,6 +85,11 @@ static void rowContent(SecurityRow r, char* buf, size_t bufN,
     }
 }
 
+#if SQW_GRID
+static void cardGet(uint8_t i, UiCard& c) {
+    rowContent(rowAt(i), c.buf, sizeof c.buf, c.label, c.value, c.dim);
+}
+#else
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, SecurityRow r, bool compact) {
     char buf[12];
     const char* label = "";
@@ -113,8 +121,13 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, SecurityRow r, bool comp
     t.drawFastHLine(4, y + hgt - 1, w - 8, Theme::PURPLE);
     t.setTextFont(1);
 }
+#endif
 
 void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
+#if SQW_GRID
+    (void)eng;
+    uiCardsPage(t, now, "SECURITY", Theme::VAPOR_PURPLE, rowCount(), cardGet, g_scroll);
+#else
     int w = t.width(), h = t.height();
     int top, bodyBottom, rowH;
     computeGeom(t, h, top, bodyBottom, rowH);
@@ -151,6 +164,7 @@ void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     }
     Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
     Theme::drawPinnedBack(t);
+#endif
     if (s_ask == SecurityRow::WIPE_ON_FAIL)
         Ask::draw(t, { "WIPE AFTER 10", "+erase after 10 wrong PINs\n+erase WiFi and squad phrase\n+erase LOG and ignore list\n-ask again when it happens\nThere is no getting it back.", "TURN ON", "LEAVE OFF", true });
     else if (s_ask == SecurityRow::DURESS_PIN)
@@ -158,6 +172,11 @@ void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 }
 
 SecurityRow uiSecurityHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+#if SQW_GRID
+    (void)t; (void)screenW; (void)screenH;
+    const int i = uiCardsHit(x, y);
+    return i < 0 ? SecurityRow::NONE : rowAt((uint8_t)i);
+#else
     (void)x; (void)screenW;
     int top, bodyBottom, rowH;
     computeGeom(t, screenH, top, bodyBottom, rowH);
@@ -170,4 +189,5 @@ SecurityRow uiSecurityHitTest(TFT_eSPI& t, int x, int y, int screenW, int screen
         cy += rowH; idx++;
     }
     return SecurityRow::NONE;
+#endif
 }

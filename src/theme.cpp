@@ -501,23 +501,6 @@ bool large()             { return s_large; }
 int  listRowPad()        { return s_compact ? 5 : 10; }
 int pinnedBackH(int panelW) { return s_compact ? 18 : (panelW >= 400 ? 36 : PINNED_BACK_H); }
 
-// The way out, the same on every page: Settings draws its own to match,
-// because one of its pages splits it in two.
-void drawPinnedBack(TFT_eSPI& t) {
-    const int w = t.width(), h = pinnedBackH(w), y = t.height() - h;
-    const uint16_t fill = blend(BG, CYAN, 16);
-    t.fillRect(0, y, w, h, BG);
-    t.fillRect(3, y + 2, w - 6, h - 4, fill);
-    t.drawRect(3, y + 2, w - 6, h - 4, CYAN);
-    // The font, not just the size: textfont is sticky on the sprite, and
-    // whatever drew last may have left another one on.
-    t.setTextFont(1);
-    t.setTextSize(s_compact ? 1 : uiMenuTextSize(t));
-    t.setTextColor(CYAN, fill);
-    t.setCursor((w - t.textWidth("< BACK")) / 2, y + (h - t.fontHeight()) / 2);
-    t.print("< BACK");
-}
-
 bool pinnedBackHit(int x, int y, int screenW, int screenH) {
     return x >= 0 && x < screenW && y >= screenH - pinnedBackH(screenW) && y < screenH;
 }
@@ -839,13 +822,19 @@ uint8_t hotButtons(const HotButton** out) {
 void hotButton(int, int, int, int, const char*) {}
 #endif
 
+#include "theme_buttons.inc"
+
 void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
                 const char* label, bool pressed, uint8_t textSize) {
 #if defined(CARDPUTER_ADV)
     hotButton(x, y, w, h, label);
 #endif
+    pressed = pressed || fingerOn(x, y, w, h);
 #if SQW_SERIOUS
     if (Settings::serious()) { Serious::button(t, x, y, w, h, label, pressed); return; }
+#endif
+#if !defined(SQW_SMALL)
+    if (buttonLooksOn()) { lookButton(t, x, y, w, h, label, pressed, false, BI_NONE, textSize); return; }
 #endif
     uint16_t fill = pressed ? PURPLE : BG;
     uint16_t fg   = pressed ? labelOn(PURPLE) : CYAN;
@@ -885,6 +874,27 @@ void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
     if (font != 1) t.setTextFont(1);
 }
 
+// The way out, the same on every page: Settings draws its own to match,
+// because one of its pages splits it in two.
+void drawPinnedBack(TFT_eSPI& t) {
+    const int w = t.width(), h = pinnedBackH(w), y = t.height() - h;
+    const bool down = s_fingerY >= y;
+    const uint16_t fill = blend(BG, CYAN, down ? 90 : 16);
+    t.fillRect(0, y, w, h, BG);
+#if !defined(SQW_SMALL)
+    if (buttonLooksOn()) { lookButton(t, 3, y + 1, w - 6, h - 2, "BACK", down, false, BI_NONE, 1); return; }
+#endif
+    t.fillRect(3, y + 2, w - 6, h - 4, fill);
+    t.drawRect(3, y + 2, w - 6, h - 4, CYAN);
+    // The font, not just the size: textfont is sticky on the sprite, and
+    // whatever drew last may have left another one on.
+    t.setTextFont(1);
+    t.setTextSize(s_compact ? 1 : uiMenuTextSize(t));
+    t.setTextColor(CYAN, fill);
+    t.setCursor((w - t.textWidth("< BACK")) / 2, y + (h - t.fontHeight()) / 2);
+    t.print("< BACK");
+}
+
 static void pageGlyph(TFT_eSPI& t, char k, int cx, int cy, uint16_t c) {
     switch (k) {
         case 'w':                                   // three arcs and a dot
@@ -910,7 +920,14 @@ void drawPageButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, 
 #if defined(CARDPUTER_ADV)
     hotButton(x, y, w, h, label);
 #endif
-    const uint16_t fill = off ? BG : blend(BG, PURPLE, 56), edge = off ? blend(BG, PURPLE, 120) : PURPLE;
+    const bool down = !off && fingerOn(x, y, w, h);
+#if !defined(SQW_SMALL)
+    if (buttonLooksOn()) {
+        lookButton(t, x, y, w, h, label, down, off, icon == 'w' ? BI_WIFI : icon == 'b' ? BI_BLE : icon == 's' ? BI_SQUAD : icon == '<' ? BI_BACK : BI_NONE, 1);
+        return;
+    }
+#endif
+    const uint16_t fill = off ? BG : blend(BG, PURPLE, down ? 130 : 56), edge = off ? blend(BG, PURPLE, 120) : PURPLE;
     t.fillRect(x, y, w, h, fill);
     t.drawRect(x, y, w, h, edge);
     const int in = icon ? 26 : 0;
@@ -1046,6 +1063,14 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     }
 #endif
     g.y = screenH - g.h - 6;
+#if !defined(SQW_SMALL)
+    if (buttonLooksOn()) {                                // the same top edge, down over the strip that used to be empty
+        const int step = (screenW - 4) / 3;
+        g.h += 4;
+        for (int i = 0; i < 3; i++) { g.x[i] = 4 + i * step; g.w[i] = step - 4; }
+        return g;
+    }
+#endif
     int bw = (screenW - 2 * margin - 2 * gap) / 3;
     g.w[0] = g.w[1] = g.w[2] = bw;
     g.x[0] = margin;
@@ -1059,6 +1084,16 @@ void setLogClearArmed(bool armed) { s_logClearArmed = armed; }
 
 void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
     ButtonBarGeom g = computeButtonBar(t.width(), t.height());
+#if !defined(SQW_SMALL)
+    if (buttonLooksOn() && Settings::buttonLook() == LOOK_DOCK) {
+        static const char* const HOME[3] = { "SCAN", "LOG", "MODE" }; static const char* const PICK[3] = { "BLE", "WIFI", "BACK" };
+        const char* const LOGS[3] = { "BACK", "LOG", s_logClearArmed ? "SURE?" : "CLR" };
+        lookDockBar(t, g, mode == ButtonBarMode::SCAN_PICKER ? PICK : mode == ButtonBarMode::LOG ? LOGS : HOME,
+                    highlighted == ButtonId::SCAN ? 0 : highlighted == ButtonId::LOG ? 1 : highlighted == ButtonId::CLR ? 2 : -1,
+                    s_fingerY >= g.y && s_fingerX >= 0 ? s_fingerX * 3 / t.width() : -1);
+        return;
+    }
+#endif
     if (mode == ButtonBarMode::SCAN_PICKER) {
         drawButton(t, g.x[0], g.y, g.w[0], g.h, "[ BLE ]",  highlighted == ButtonId::SCAN);
         drawButton(t, g.x[1], g.y, g.w[1], g.h, "[ WIFI ]", highlighted == ButtonId::LOG);
@@ -1082,11 +1117,8 @@ void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
 
 ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH) {
     ButtonBarGeom g = computeButtonBar(screenW, screenH);
-    if (y < g.y || y > g.y + g.h) return ButtonId::NONE;
-    if (x >= g.x[0] && x <= g.x[0] + g.w[0]) return ButtonId::SCAN;
-    if (x >= g.x[1] && x <= g.x[1] + g.w[1]) return ButtonId::LOG;
-    if (x >= g.x[2] && x <= g.x[2] + g.w[2]) return ButtonId::CLR;
-    return ButtonId::NONE;
+    if (y < g.y || y >= screenH || x < 0 || x >= screenW) return ButtonId::NONE;
+    return x * 3 < screenW ? ButtonId::SCAN : x * 3 < screenW * 2 ? ButtonId::LOG : ButtonId::CLR;
 }
 
 void drawScanline(TFT_eSPI& t, int y, uint16_t color) {
@@ -1564,7 +1596,6 @@ void drawDigitalRain(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advan
             if (sqDim && ry >= sqTop && ry <= sqBot)
                 edge = (uint16_t)((edge * (uint16_t)(255 - (sqDim * 3) / 4)) / 255u);
 
-            const char buf[2] = { GLYPHS[charBuf[i][j]], 0 };
             uint16_t fg, bg;
             // A white-hot core that decays INTO the hue, rather than the head
             // simply being the hue. The leading character is the brightest
@@ -1609,9 +1640,7 @@ void drawDigitalRain(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advan
                           : blend(BG, hue, (uint16_t)a);
                 bg = (j <= hot + 1) ? blend(BG, hue, (uint16_t)(a / 6u)) : BG;
             }
-            t.setTextColor(fg, bg);
-            t.setCursor(x, ry);
-            t.print(buf);
+            fastLetter(t, x, ry, GLYPHS[charBuf[i][j]], fg, bg);
             if (i == redCol && j == 2) { redX = x; redY = ry; }
         }
     }
@@ -1669,14 +1698,9 @@ void drawDigitalRain(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advan
     }
 }
 
-// Defined below, next to the aquarium that first needed it. Declared
-// here because drawStarfield sits earlier in the file and its nebula
-// gradient is exactly the kind of smooth dark ramp RGB332 bands worst.
-static uint16_t ditherRGB(TFT_eSPI& t, float r, float g, float b, uint8_t cell);
-
 // The catchable eye in the Starfield junk field. Defined next to
 // backgroundTap(), which is what consumes them, and declared here for the
-// same reason ditherRGB is: drawStarfield sits earlier in the file.
+// simple reason that drawStarfield sits earlier in the file.
 //
 // An eye only becomes a target once it has grown past this radius. Below it
 // the thing is a speck at the vanishing point that nobody could deliberately
@@ -3232,22 +3256,6 @@ void drawFlyingToasters(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
 // them back into the gradient. The per-channel step sizes below are the
 // quantisation intervals RGB332 actually has (32/32/64), which is why
 // blue gets twice the nudge: it is twice as coarse.
-static uint16_t ditherRGB(TFT_eSPI& t, float r, float g, float b, uint8_t cell) {
-    static const int8_t BAYER[16] = { -8,  0, -6,  2,
-                                       4, -4,  6, -2,
-                                      -5,  3, -7,  1,
-                                       7, -1,  5, -3 };
-    const int d = BAYER[cell & 15];
-    int rr = (int)r + (d * 32) / 16;
-    int gg = (int)g + (d * 32) / 16;
-    int bb = (int)b + (d * 64) / 16;
-    if (rr < 0) rr = 0; else if (rr > 255) rr = 255;
-    if (gg < 0) gg = 0; else if (gg > 255) gg = 255;
-    if (bb < 0) bb = 0; else if (bb > 255) bb = 255;
-    return t.color565((uint8_t)rr, (uint8_t)gg, (uint8_t)bb);
-}
-
-// The same dither for colours already worked out in whole numbers.
 static uint16_t ditherRGBi(TFT_eSPI& t, int r, int g, int b, uint8_t cell) {
     static const int8_t BAYER[16] = { -8,  0, -6,  2,
                                        4, -4,  6, -2,
@@ -6367,62 +6375,31 @@ void drawFire(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
 // A night ski hill with a moon over it, riders on skis and boards coming
 // down it, and a yeti who is usually not quite fast enough.
 //
-// PARALLAX. Three planes, and the rule that makes them work is that
-// speed, SIZE and HEIGHT all move together. The version before this gave
-// every tree the same height and the same ground line but a random
-// speed, which is exactly what reads as out of sync -- identical objects
-// at identical distance cannot be travelling at different rates. Here a
-// slower tree is also smaller and also sits higher up the screen, which
-// is what depth actually looks like.
-//
-// Trees are 2.1x the skier on his own plane. They were the same height
-// as him before, which made him a giant.
-//
 // Everything that stands on the ground stands on s_bgFloor, not yEnd --
-// the trap the Gibson calls the Mowin' Man bug.
-static const uint8_t SNOW_COLS = 40;
-static const uint8_t SNOW_N    = 56;
-static const uint8_t TREE_FAR  = 6;
-static const uint8_t TREE_ACT  = 5;
-static const uint8_t PROP_N    = 4;      // rocks, stumps and jump ramps
-static const uint8_t SNOW_MAXD = 24;
-static const int     SNOW_RISE = 26;
-
-// One world speed; every plane is a multiple of it. Changing the feel of
-// the whole hill is this number and nothing else.
-static const float   WORLD_SPD = 0.34f;
-static const float   PL_FAR    = 0.22f;
-static const float   PL_ACT    = 1.00f;
-static const float   PL_NEAR   = 2.40f;
-
-struct SnowFlake { float x, y; uint8_t layer, ph; };
-struct SnowObj   { float x; uint8_t a, b; };      // a: height/kind, b: spare
-
-// The flakes take turns in the background arena (see bgState), and the init
-// flag with them: when it starts over, drawSnowfall() lays the whole hill out
-// again, trees, riders and all. The rest stays plain statics -- small, and
-// read by the helpers and the knock tests.
+// the trap the Gibson calls the Mowin' Man bug. The scenery is in snow_hill.h.
+// The hill takes its turn in the background arena (see bgState) and starts
+// over with it. Everything on it is worked out from how far the hill has gone
+// by, so this is all there is; the riders and the chase are plain statics below.
 namespace bgst_snow {
 struct State {
-    SnowFlake s_flk[SNOW_N] = {};
-    bool      s_snowInit = false;
-    float     acc = 0.0f;                         // the bank's settle timer
+    uint32_t s = 0;                 // how far the hill has gone by, in pixels
+    int32_t  sAcc = 0;
+    uint32_t beat = 0;              // when it last moved: everything slow keeps this time
+    uint32_t igloo = 0, lodge = 0;  // where they stand, each on its own plane
+    int32_t  wx = 0, wxTo = 0;      // the weather, 0 clear .. 256 white, x 256
+    uint32_t bankAt = 0, trackAt = 0;
+    uint32_t dumpAt = 0, dump = 0;  // the tree that let go of its snow, and when
+    uint32_t fall[3] = {};          // how far each depth of snow has fallen
+    int32_t  fAcc[3] = {}, drift[3] = {}, blow = 0;
+    uint8_t  bank = 0;              // snow lying, 0..255
+    bool     init = false;
+    uint8_t  dens[3][64] = {};      // how hard it was snowing when each row of flakes set out
+    uint8_t  track[128] = {};       // ski tracks, eight pixels each, filling in again
+    uint32_t lineS = 0;             // the lines of the hill, and what they were worked out for
+    int16_t  lineW = 0, lineH = 0, lineB = 0;
+    uint8_t  line[3][200] = {};
 };
 }  // namespace bgst_snow
-static SnowObj   s_far[TREE_FAR];
-static SnowObj   s_act[TREE_ACT];
-static SnowObj   s_prop[PROP_N];                  // kind in .b: 0 rock 1 stump 2 jump
-// The active trees carry a snow load in .b: 0..255, built up during a
-// squall and shed in one dump when it gets too heavy. Loading them one
-// at a time rather than all together is the whole point -- a hillside
-// where every tree whitens on the same frame reads as a palette swap.
-static float     s_lodgeX = 0.0f;                 // the lodge, on the far plane
-static float     s_nearX = 0.0f;                  // one foreground tree
-static float     s_iglooX = 0.0f;                 // the igloo, now and then on the slope
-static uint8_t   s_bankD[SNOW_COLS];
-static uint8_t   s_trackD[SNOW_COLS];             // carved tracks, fill back in
-
-static float    s_wxInten = 0.18f, s_wxTarget = 0.35f, s_wxWind = 0.0f;
 static uint32_t s_wxNextAt = 0, s_snLastMs = 0;
 
 // Dawn runs on its own long clock -- minutes, not seconds. It warms the
@@ -6569,628 +6546,20 @@ static const uint32_t EAT_GULP  = 2440;   // gone; the gut swells
 static const uint32_t EAT_PAT   = 2980;   // satisfied
 static const uint32_t EAT_TOTAL = EAT_PAT;
 
-// The victim, drawn in front of the yeti. There is no rotation on this
-// display, so "turning him over" is three discrete orientations --
-// upright, tilted, horizontal -- which is the same lookup-table answer
-// every rotating thing in this project has had to use.
-static void snowVictim(TFT_eSPI& t, int x, int y, uint32_t age, uint32_t now,
-                       uint8_t kind, uint8_t var) {
-    if (age >= EAT_CHOMP) return;          // nothing left to show
-    const uint16_t skin = (uint16_t)0xF611, boot = (uint16_t)0x2146;
-    uint16_t coat = (uint16_t)0x2A7A, coatL = (uint16_t)0x7D1F;
-    uint16_t pant = (uint16_t)0x2D83, hat = (uint16_t)0xE101;
-    uint16_t gear = (uint16_t)0xFE83;
-    if (kind) {                            // a boarder: different kit
-        coat = (uint16_t)0x91FA; coatL = (uint16_t)0xC47F;
-        pant = (uint16_t)0x2146;   hat  = (uint16_t)0xFE83;
-        gear = (uint16_t)0xFB02;
-    }
-    if (var == 1) { coat = (uint16_t)0xE163; coatL = (uint16_t)0xFC6D;
-                    pant = (uint16_t)0x1905; hat = (uint16_t)0xFE83; }
-    else if (var == 2) { coat = (uint16_t)0xEF7E; coatL = WHITE;
-                         pant = (uint16_t)0x91FA; hat = (uint16_t)0x2D83; }
-
-    const int B = y - (int)(sinf((float)now / 90.0f) * 1.5f);
-    // How hard he is struggling. Frantic on the way up, then almost
-    // nothing while he is being looked at -- he has worked out how this
-    // ends, and stillness there is what sells the beat.
-    float fight = 1.0f;
-    if (age >= EAT_RAISE && age < EAT_TURN) fight = 0.18f;
-    else if (age >= EAT_TURN) fight = 0.55f;
-    const int kick = (int)(sinf((float)now / 55.0f) * 3.0f * fight);
-    const int wav  = (int)(sinf((float)now / 70.0f) * 3.0f * fight);
-
-    if (age < EAT_TURN) {
-        // ---- upright: caught, lifted, then held out to be looked at --
-        int vx, vy;
-        if (age < EAT_GRAB) { vx = x + 15; vy = B - 26; }
-        else if (age < EAT_RAISE) {
-            const float k = (float)(age - EAT_GRAB) / (float)(EAT_RAISE - EAT_GRAB);
-            vx = x + 15 + (int)(k * 6.0f);
-            vy = B - 26 - (int)(k * 22.0f);
-        } else { vx = x + 21; vy = B - 48; }
-        t.fillRect(vx - 5, vy + 12, 4, 8 + kick, pant);     // legs, dangling
-        t.fillRect(vx + 1, vy + 12, 4, 8 - kick, pant);
-        t.fillRect(vx - 6, vy + 19 + kick, 5, 3, boot);
-        t.fillRect(vx + 1, vy + 19 - kick, 5, 3, boot);
-        t.fillRect(vx - 6, vy, 12, 13, coat);
-        t.fillRect(vx - 6, vy, 12, 3, coatL);
-        t.fillRect(vx - 10, vy + 2 - wav, 5, 6, coat);      // arms
-        t.fillRect(vx + 6,  vy + 2 + wav, 5, 6, coat);
-        t.fillRect(vx - 3, vy - 7, 8, 7, skin);
-        // Eyes: wide on the way up, then flat resignation while he is
-        // being inspected. Two pixels of difference and it does the work.
-        if (age < EAT_RAISE) {
-            t.fillRect(vx - 2, vy - 5, 2, 3, (uint16_t)0x3943);
-            t.fillRect(vx + 2, vy - 5, 2, 3, (uint16_t)0x3943);
-        } else {
-            t.fillRect(vx - 2, vy - 4, 2, 1, (uint16_t)0x3943);
-            t.fillRect(vx + 2, vy - 4, 2, 1, (uint16_t)0x3943);
-        }
-        t.fillRect(vx - 4, vy - 11, 10, 4, hat);
-        return;
-    }
-
-    // ---- turning over, then head first ------------------------------
-    // Two frames of tilt between upright and horizontal. Three
-    // orientations is the fewest that reads as a rotation rather than
-    // as a cut, which is exactly what two of them looked like.
-    const float k = (float)(age - EAT_TURN) / (float)(EAT_CHOMP - EAT_TURN);
-    if (k < 0.34f) {
-        const int vx = x + 19, vy = B - 46;
-        t.fillRect(vx - 8, vy + 4, 13, 9, coat);            // body on the diagonal
-        t.fillRect(vx - 8, vy + 4, 13, 3, coatL);
-        t.fillRect(vx + 4, vy + 9, 9, 7, pant);
-        t.fillRect(vx - 14, vy - 1, 8, 7, skin);            // head dropping
-        t.fillRect(vx - 17, vy - 3, 5, 6, hat);
-        t.fillRect(vx + 11, vy + 14 + kick, 5, 3, boot);
-        t.fillRect(vx - 5, vy + 12 + wav, 5, 5, coat);
-        if (kind) t.fillRect(vx + 13, vy + 12, 14, 3, gear);
-        else { t.fillRect(vx + 13, vy + 11, 11, 2, gear);
-               t.fillRect(vx + 13, vy + 16, 11, 2, gear); }
-        return;
-    }
-    // Horizontal, head first at the teeth, sliding in as the jaw works.
-    const int adv = (int)((k - 0.34f) / 0.66f * 11.0f);
-    const int hx = x + 4 - adv, hy = B - 42;
-    t.fillRect(hx + 2, hy, 6, 5, hat);                      // cap, at the teeth
-    t.fillRect(hx + 7, hy + 2, 5, 5, skin);
-    t.fillRect(hx + 10, hy + 5, 11, 8, coat);
-    t.fillRect(hx + 10, hy + 5, 11, 2, coatL);
-    t.fillRect(hx + 12, hy + 3, 5, 4, coat);
-    t.fillRect(hx + 19, hy + 10, 9, 7, pant);
-    t.fillRect(hx + 25, hy + 15 + kick, 5, 4, boot);
-    t.fillRect(hx + 25, hy + 20 - kick, 5, 4, boot);
-    if (kind) t.fillRect(hx + 27, hy + 16, 15, 3, gear);    // one plank
-    else { t.fillRect(hx + 27, hy + 13 + kick, 11, 2, gear);
-           t.fillRect(hx + 27, hy + 21 - kick, 11, 2, gear); }
-}
-
 // ---- sprites ---------------------------------------------------------
 
-// An aurora, drawn as undulating horizontal ribbons rather than as
-// vertical curtains. Two reasons, and the second is the real one.
-//
-// Cheapness: a ribbon is one drawFastHLine per row, where a curtain is
-// several fillRects per COLUMN -- about 70 calls against 200 for the
-// same band of sky.
-//
-// And the palette. This is the one large soft thing this display can
-// actually render, because green has EIGHT levels where blue has four.
-// Every other atmospheric effect on this hill has had to be fought
-// through a four-step blue ramp; an aurora is mostly green with a warm
-// base, so the falloff gets eight steps in the channel doing the work
-// and the ordered dither only has to cover the gaps between them.
-static void snowAurora(TFT_eSPI& t, int w, int yStart, int bandH,
-                       uint32_t now, float strength, uint16_t skyTop, uint16_t skyLow) {
-    if (strength <= 0.02f) return;
-    const int top = yStart + 3;
-    const int hgt = (bandH * 32) / 100;
-    if (hgt < 10) return;
-    static const int8_t ADITH[4] = { -7, 3, 7, -3 };
-    for (uint8_t rb = 0; rb < 2; rb++) {
-        const float ph = (float)now / (2600.0f + rb * 900.0f) + rb * 2.3f;
-        const int   th = hgt - rb * (hgt / 4);
-        // Top of this ribbon, not its centre. Centring it put half of the
-        // first ribbon above yStart, where every row was thrown away by
-        // the clamp below -- so the brightest part of the aurora, which
-        // is its middle, was the part being clipped off.
-        const int   cy = top + rb * (hgt / 5);
-        for (int r = 0; r < th; r++) {
-            const int y = cy + r;
-            if (y < yStart + 1 || y >= yStart + bandH) continue;
-            // The ribbon snakes sideways as it descends, which is what
-            // makes it read as a sheet rather than as a stack of bars.
-            const float sway = sinf((float)r * 0.16f + ph) * 44.0f
-                             + sinf((float)r * 0.07f - ph * 0.7f) * 30.0f;
-            const int cx = w / 2 + (int)sway;
-            const int half = 52 + (int)(sinf((float)r * 0.11f + ph * 1.4f) * 26.0f);
-            int x0 = cx - half, x1 = cx + half;
-            if (x0 < 0) x0 = 0;
-            if (x1 > w) x1 = w;
-            if (x1 - x0 < 2) continue;
-            // Brightest through the middle of the ribbon, dying at both
-            // edges, plus the row dither so the boundary is not a line.
-            float f = 1.0f - fabsf((float)r - th * 0.5f) / (th * 0.5f);
-            f = f * f;
-            int a = (int)(f * strength * 190.0f) + ADITH[y & 3];
-            if (a <= 3) continue;
-            if (a > 255) a = 255;
-            // Green through the body, warming to red at the bottom edge
-            // where a real one goes pink. Blue is left near the sky's own
-            // value throughout: four levels cannot ramp, and trying makes
-            // a band.
-            const float low = (float)r / (float)th;
-            const uint16_t hue = t.color565((uint8_t)(40 + low * 190.0f),
-                                            (uint8_t)(255 - low * 60.0f),
-                                            (uint8_t)(120 - low * 60.0f));
-            const uint16_t sky = blend(skyTop, skyLow,
-                                       (uint16_t)((y - yStart) * 255 / (bandH > 0 ? bandH : 1)));
-            t.drawFastHLine(x0, y, x1 - x0, blend(sky, hue, (uint16_t)a));
-        }
+// A round-ended limb: two triangles and a cap at each end. The library's wide
+// line blends every edge pixel, which nobody can see on a waving arm.
+static void snowLimb(TFT_eSPI& t, int ax, int ay, int bx, int by, int wd, uint16_t c) {
+    const int dx = bx - ax, dy = by - ay, r = wd / 2;
+    const float len = sqrtf((float)(dx * dx + dy * dy));
+    if (len >= 1.0f) {
+        const int nx = (int)((float)(-dy * wd) / (2.0f * len)), ny = (int)((float)(dx * wd) / (2.0f * len));
+        fillTri(t, ax + nx, ay + ny, ax - nx, ay - ny, bx + nx, by + ny, c);
+        fillTri(t, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny, c);
+        t.fillCircle(ax, ay, r, c);
     }
-}
-
-// The igloo on the slope, 24 wide and 13 tall, its base on the snow at
-// (x, gy). Snow blocks, a dark door, and -- until MEATY is earned -- two
-// eyes in the door that blink and open wider with each knock.
-static void snowIgloo(TFT_eSPI& t, int x, int gy, uint32_t now, uint16_t lit, uint16_t dim) {
-    const int R = 12, Hh = 13;
-    const uint16_t edge = blend(dim, (uint16_t)0x4A69, 110);
-    for (int i = 0; i < Hh; i++) {
-        const int d = Hh - i;
-        int hw = 0;
-        while ((hw + 1) * (hw + 1) * Hh * Hh <= R * R * (Hh * Hh - d * d + d)) hw++;
-        t.drawFastHLine(x - hw - 1, gy - Hh + i, 2 * hw + 2, edge);
-        if (hw > 0) t.drawFastHLine(x - hw, gy - Hh + i, 2 * hw, lit);
-    }
-    t.drawFastHLine(x - 3, gy - Hh - 1, 6, edge);
-    // block lines
-    for (int y = gy - 4, row = 0; y > gy - Hh + 2; y -= 4, row++) {
-        const int d = gy - y;
-        int hw = 0;
-        while ((hw + 1) * (hw + 1) * Hh * Hh <= R * R * (Hh * Hh - d * d)) hw++;
-        if (hw > 2) t.drawFastHLine(x - hw + 1, y, 2 * hw - 2, dim);
-        for (int bx = x - hw + 3 + (row & 1) * 3; bx < x + hw - 1; bx += 6) t.drawFastVLine(bx, y - 3, 3, dim);
-    }
-    // the door, a little left of centre
-    const int dx = x - 3;
-    t.fillRect(dx - 4, gy - 6, 9, 6, (uint16_t)0x18A2);
-    t.drawFastHLine(dx - 3, gy - 7, 7, (uint16_t)0x18A2); t.drawFastHLine(dx - 2, gy - 8, 5, (uint16_t)0x18A2);
-    if (Squachy::meatyUnlocked()) return;              // he lives with you now
-    // two eyes in the dark, blinking; wider with every knock
-    const bool blink = (now % 3700u) < 160;
-    const int open = s_iglooKnocks;                      // 0, 1 or 2
-    for (int e = 0; e < 2; e++) {
-        const int ex = dx - 3 + e * 4, ey = gy - 5 - (open ? 1 : 0);
-        if (blink && !open) { t.drawFastHLine(ex, ey + 1, 3, (uint16_t)0xFFFF); continue; }
-        // half shut until knocked; wide open, pupils up, after one
-        t.fillRect(ex, ey, 3, open ? 3 : 2, (uint16_t)0xFFFF);
-        t.drawPixel(ex + 1, ey + (open ? 0 : 1), (uint16_t)0x0000);
-    }
-}
-
-// The lodge on the far ridge. Every window runs its own slow brightness
-// cycle off a hash of its index, so they drift out of step: one dims
-// while another comes up, one flickers like there is a fire in it, and
-// now and then one goes out completely for a while and comes back. A row
-// of windows all at one brightness reads as a decal; the same row
-// varying independently reads as a building with people in it.
-static void snowLodge(TFT_eSPI& t, int x, int ridgeY, uint32_t now,
-                      float dawn, uint16_t haze) {
-    const uint16_t beam  = blend((uint16_t)0x51C5, haze, 60);
-    const uint16_t beamD = blend((uint16_t)0x3123, haze, 60);
-    const uint16_t roof  = blend((uint16_t)0xEF9F, haze, 40);
-    const uint16_t roofE = blend((uint16_t)0xB5F9, haze, 40);
-    const uint16_t frame = blend((uint16_t)0x28E3, haze, 50);
-    // Night is when the windows matter; they wash out as the sun comes up.
-    const float lit = 1.0f - dawn * 0.85f;
-
-    // Body: two storeys, with the upper one set back a little so the
-    // roofline has a step in it instead of being one long wedge.
-    t.fillRect(x - 17, ridgeY - 13, 34, 13, beam);
-    t.fillRect(x - 17, ridgeY - 13, 34, 1,  beamD);
-    t.fillRect(x - 12, ridgeY - 22, 24, 9,  beam);
-    // Horizontal log courses -- three lines is enough to say timber.
-    for (uint8_t i = 0; i < 3; i++) t.fillRect(x - 17, ridgeY - 10 + i * 4, 34, 1, beamD);
-    // Roofs, snow-loaded, with an overhang and a shaded eave under it.
-    t.fillRect(x - 20, ridgeY - 17, 40, 4, roof);
-    t.fillRect(x - 20, ridgeY - 18, 40, 2, blend(roof, WHITE, 120));
-    t.fillRect(x - 20, ridgeY - 13, 40, 1, roofE);
-    t.fillRect(x - 15, ridgeY - 26, 30, 4, roof);
-    t.fillRect(x - 15, ridgeY - 27, 30, 2, blend(roof, WHITE, 120));
-    t.fillRect(x - 15, ridgeY - 22, 30, 1, roofE);
-
-    // ---- the windows -------------------------------------------------
-    // Five of them: three along the ground floor, two upstairs.
-    static const int8_t WX[5] = { -13, -3, 7, -8, 3 };
-    static const int8_t WY[5] = {  -9, -9, -9, -20, -20 };
-    for (uint8_t i = 0; i < 5; i++) {
-        uint32_t h = (uint32_t)(i + 3) * 2654435761u;
-        h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
-        // Each window on its own period, none of them harmonics of the
-        // others, so the row never resynchronises into a pulse. The
-        // periods are long on purpose: at two to seven seconds this read
-        // as a string of fairy lights blinking, which is a decoration.
-        // At six to seventeen it reads as rooms whose light is changing
-        // because somebody in them moved.
-        const float per = 6200.0f + (float)(h % 11000u);
-        float k = 0.55f + 0.45f * sinf((float)now / per + (float)(h % 628u) * 0.01f);
-        // One of them has a fire in it and flickers fast and shallow.
-        if ((h & 3u) == 0u) k = 0.74f + 0.26f * sinf((float)now / 340.0f);
-        // And occasionally a window is simply dark -- somebody went to
-        // bed. A slow square wave with a long duty cycle, per window.
-        const uint32_t slot = (uint32_t)(now / 21000u) + i * 7u;
-        uint32_t hs = slot * 2246822519u; hs ^= hs >> 13;
-        // Knocking overrides all of that. There are five windows and the door
-        // takes five knocks, so each one lights a room and stays lit: by the
-        // fifth the whole lodge is awake. That is the feedback the Starfield
-        // eye taught us a multi-step trigger cannot do without -- without it
-        // the player has no idea the first four did anything.
-        const bool knocked = (i < lodgeKnocks());
-        const bool out = !knocked && ((hs % 100u) < 22u);
-        const float b = knocked ? 1.0f : (out ? 0.06f : k);
-        const uint16_t glow = t.color565((uint8_t)(255 * lit),
-                                         (uint8_t)((150 + 90 * b) * lit * b + 30),
-                                         (uint8_t)(60 * b * lit));
-        const int wx = x + WX[i], wy = ridgeY + WY[i];
-        t.fillRect(wx - 1, wy - 1, 7, 7, frame);
-        t.fillRect(wx, wy, 5, 5, blend(beam, glow, (uint16_t)(60 + b * 195.0f)));
-        // Warm spill on the wall beneath a bright one. Two rectangles,
-        // and it is what makes the light look like it is coming OUT.
-        if (b > 0.55f && !out)
-            t.fillRect(wx - 1, wy + 5, 7, 2, blend(beam, glow, (uint16_t)(b * 90.0f)));
-    }
-    // Door, with light spilling onto the snow in front of it.
-    t.fillRect(x + 12, ridgeY - 8, 5, 8, frame);
-    t.fillRect(x + 13, ridgeY - 7, 3, 7, blend(beam, (uint16_t)0xFDEB,
-                                               (uint16_t)(170 * lit)));
-    t.fillRect(x + 11, ridgeY, 8, 2, blend(roof, (uint16_t)0xFE4D,
-                                           (uint16_t)(110 * lit)));
-    // Chimney and its smoke, leaning with the same wind as everything else.
-    t.fillRect(x - 9, ridgeY - 32, 4, 7, beamD);
-    t.fillRect(x - 10, ridgeY - 33, 6, 2, blend(roof, WHITE, 90));
-    for (uint8_t i = 0; i < 4; i++) {
-        const float ag = fmodf((float)now / 700.0f + (float)i * 0.9f, 4.0f);
-        const int sx = x - 7 + (int)(sinf(ag * 1.3f) * 5.0f + ag * 2.4f);
-        const int sy = ridgeY - 35 - (int)(ag * 5.0f);
-        if (sy < 2) continue;
-        t.fillRect(sx, sy, 2 + (int)ag, 2, blend(haze, WHITE, (uint16_t)(90 - ag * 18.0f)));
-    }
-}
-
-// A rider who has just lost it. Three beats: the tumble, where his gear
-// is still leaving; the sit, where he is face down and not moving; and
-// the pickup. The middle beat is the joke -- a crash that resolves in
-// four frames reads as a glitch, and one that holds still for a second
-// reads as a person having a bad time.
-static void snowWreck(TFT_eSPI& t, int x, int y, uint32_t age, uint8_t kind, uint8_t var) {
-    const uint16_t skin = (uint16_t)0xF611;
-    uint16_t coat = (uint16_t)0x2A7A, pant = (uint16_t)0x2D83;
-    uint16_t hat  = (uint16_t)0xE101,  gear = (uint16_t)0xFE83;
-    if (var == 1) { coat = (uint16_t)0xE163; pant = (uint16_t)0x1905;
-                    hat = (uint16_t)0xFE83; }
-    else if (var == 2) { coat = (uint16_t)0xEF7E; pant = (uint16_t)0x91FA;
-                         hat = (uint16_t)0x2D83; }
-    if (kind) gear = (uint16_t)0xFB02;        // a board, not skis
-    const uint16_t coatL = blend(coat, WHITE, 90), pantD = blend(pant, BLACK, 80);
-
-    // How far the debris has travelled. It stops where it lands: gear
-    // that keeps sliding while he sits there is a cartoon, and the
-    // stillness is what sells this.
-    const float fly = (age < 420u) ? (float)age / 420.0f : 1.0f;
-    const int   d   = (int)(fly * 13.0f);
-    const int   up  = (age < 420u) ? (int)((1.0f - fly) * 14.0f) : 0;
-
-    // The gear, thrown clear.
-    if (kind) {
-        t.fillRect(x + 6 + d, y - 3 - up, 18, 3, gear);
-        t.fillRect(x + 6 + d, y - up, 18, 1, blend(gear, BLACK, 80));
-    } else {
-        t.fillRect(x - 14 - d, y - 2, 14, 2, gear);
-        t.fillRect(x + 7 + d, y - 9 - up, 3, 13, gear);
-    }
-    t.fillRect(x - 17 - d, y - 5, 8, 1, (uint16_t)0x3A09);    // a pole
-    t.fillRect(x + 12 + d, y - 7 - up / 2, 1, 8, (uint16_t)0x3A09);
-
-    // Him. Face down at first, then up on one elbow, then sitting.
-    if (age < 420u) {
-        t.fillRect(x - 9, y - 7, 18, 6, coat);
-        t.fillRect(x - 9, y - 7, 18, 2, coatL);
-        t.fillRect(x - 13, y - 4, 5, 3, pant);
-        t.fillRect(x + 8,  y - 9, 6, 4, pantD);
-        t.fillRect(x - 4, y - 11, 7, 5, skin);
-        t.fillRect(x - 6 + (int)(fly * 8.0f), y - 20 - up, 8, 4, hat);   // hat in the air
-    } else {
-        t.fillRect(x - 8, y - 9, 15, 8, coat);
-        t.fillRect(x - 8, y - 9, 15, 2, coatL);
-        t.fillRect(x - 12, y - 4, 6, 3, pant);
-        t.fillRect(x + 6,  y - 5, 6, 4, pant);
-        t.fillRect(x - 3, y - 16, 8, 7, skin);
-        // Eyes shut. Two dashes, and they do more than a whole face would.
-        t.fillRect(x - 2, y - 13, 2, 1, (uint16_t)0x3943);
-        t.fillRect(x + 2, y - 13, 2, 1, (uint16_t)0x3943);
-        t.fillRect(x - 4, y - 20, 9, 4, hat);
-        // An arm going up to check the head is still there.
-        if (age > 900u) t.fillRect(x + 4, y - 22, 3, 7, coat);
-    }
-    // Snow still settling out of the air where he went in.
-    for (uint8_t i = 0; i < 5; i++) {
-        const int px = x - 12 + i * 6 + (int)(fly * ((i & 1) ? 4 : -4));
-        const int py = y - 14 - (int)((1.0f - fly) * 10.0f) + (i % 3) * 4;
-        t.fillRect(px, py, 2, 2, blend(WHITE, (uint16_t)0xC6BD, (uint16_t)(fly * 160.0f)));
-    }
-}
-
-static void snowPine(TFT_eSPI& t, int x, int y, int h, bool snowy, uint16_t haze, uint16_t mix,
-                     float bend = 0.0f, uint8_t load = 0) {
-    if (h < 8) return;
-    // Blue kept under 30 on every green: this panel quantises blue to
-    // 0/85/170/255, so anything near 42 rounds UP and the tree lands on
-    // a teal slate instead of a colour a tree could be.
-    const uint16_t deep = blend((uint16_t)0x09E1, haze, mix);
-    const uint16_t dk   = blend((uint16_t)0x0AE1, haze, mix);
-    const uint16_t md   = blend((uint16_t)0x1BE2, haze, mix);
-    const uint16_t lt   = blend((uint16_t)0x3503, haze, mix);
-    const uint16_t tip  = blend((uint16_t)0x6645, haze, mix);
-    const uint16_t bark = blend((uint16_t)0x61E3, haze, mix);
-    const uint16_t snow = blend((uint16_t)0xEFBF, haze, mix);
-    const int w = (h * 58) / 100;
-
-    // Trunk, with its own shaded side.
-    const int tw = (h > 40) ? 6 : 4;
-    t.fillRect(x - tw / 2, y - (h * 22) / 100, tw, (h * 22) / 100, bark);
-    t.fillRect(x - tw / 2, y - (h * 22) / 100, tw / 2, (h * 22) / 100,
-               blend(bark, BLACK, 70));
-
-    // Small trees on the far ridge get the cheap version -- at 24 px the
-    // detail below is invisible and it is six of them every frame.
-    if (h < 34) {
-        const int base[3] = { 22, 48, 72 }, wid[3] = { 100, 74, 46 };
-        for (int ti = 0; ti < 3; ti++) {
-            const int bw = (w * wid[ti]) / 100, by = y - (h * base[ti]) / 100;
-            const int th = (h * 36) / 100;
-            for (int r = 0; r < 4; r++) {
-                const int rw = bw - (bw * r * 88) / 400, ry = by - (th * r) / 4;
-                if (rw < 2) continue;
-                t.fillRect(x - rw / 2, ry - th / 4 - 1, rw, th / 4 + 2, (r < 2) ? dk : md);
-            }
-        }
-        return;
-    }
-
-    // ---- the full version -------------------------------------------
-    // Two changes do all the work. First, the rows do NOT taper cleanly:
-    // the little jumps back out are branch tips catching light, and a
-    // monotonic taper is exactly what made these read as a striped
-    // triangle rather than as a tree.
-    //
-    // Second, the shading runs ACROSS the tree, not down it. Banding by
-    // row is the thing the eye reads as stripes; banding by side is what
-    // it reads as a lit object. The moon sits low on the left in this
-    // scene, so the left face is lit and the right is in shadow.
-    static const uint8_t ROW_W[6] = { 100, 86, 94, 72, 78, 52 };
-    const int base[3] = { 20, 46, 70 }, wid[3] = { 100, 78, 52 };
-    for (int ti = 0; ti < 3; ti++) {
-        const int bw = (w * wid[ti]) / 100;
-        const int by = y - (h * base[ti]) / 100;
-        const int th = (h * 38) / 100;
-        // WIND. The offset grows with height, which is the whole trick:
-        // a uniform shift reads as three tiers sliding sideways, and a
-        // height-weighted one reads as a trunk bending. Costs nothing --
-        // it moves rectangles that were being drawn anyway.
-        const int bx = x + (int)(bend * (float)(ti + 1) * 0.8f);
-        // Lower tiers sit in their own shade; the crown gets the light.
-        const uint16_t core  = (ti == 0) ? deep : ((ti == 1) ? dk : md);
-        const uint16_t face  = (ti == 0) ? dk   : ((ti == 1) ? md : lt);
-        const uint16_t edge  = (ti == 2) ? tip  : lt;
-        for (int r = 0; r < 6; r++) {
-            int rw = (bw * ROW_W[r]) / 100 - (bw * r * 62) / 600;
-            if (rw < 3) continue;
-            const int ry = by - (th * r) / 6;
-            const int rh = th / 6 + 2;
-            const int rx = bx - rw / 2;
-            // shadow half, lit half, then a bright tip on the lit edge
-            t.fillRect(rx, ry - rh, rw, rh, core);
-            t.fillRect(rx, ry - rh, (rw * 46) / 100, rh, face);
-            if (rw > 7) t.fillRect(rx, ry - rh, 2, rh, edge);
-        }
-        // A dark notch under each tier so the tiers separate instead of
-        // merging into one cone.
-        if (bw > 9) t.fillRect(bx - bw / 2 + 2, by - 1, bw - 4, 1, deep);
-        if (snowy && bw > 9) {
-            // Snow sits on the branch tops, not in an even bar across --
-            // three short runs read as settled snow, one long one reads
-            // as a stripe, which is the same mistake in a lighter colour.
-            // SNOW LOAD. The runs grow with what the tree has caught, so
-            // a hillside during a squall whitens tree by tree instead of
-            // all at once. load is 0..255 and lives in SnowObj::b.
-            const int L = 60 + (int)load * 195 / 255;
-            t.fillRect(bx - bw / 2 + 1, by - 3, (bw * 30 * L) / 25500, 2, snow);
-            t.fillRect(bx - (bw * 8) / 100, by - 4, (bw * 26 * L) / 25500, 2, snow);
-            t.fillRect(bx + (bw * 22) / 100, by - 3, (bw * 22 * L) / 25500, 2, snow);
-            if (load > 150) {
-                // Heavily loaded: it starts to sit on top of the tier
-                // rather than just along its front edge.
-                t.fillRect(bx - bw / 2 + 3, by - 5, (bw * 34) / 100, 1, snow);
-                t.fillRect(bx + (bw * 4) / 100, by - 6, (bw * 24) / 100, 1, snow);
-            }
-        }
-    }
-    // Leader at the very top -- it gets the full bend, being furthest up.
-    const int lx = x + (int)(bend * 3.2f);
-    t.fillRect(lx - 1, y - h - 2, 3, 5, lt);
-    t.fillRect(lx - 1, y - h - 2, 1, 5, tip);
-    if (load > 110) t.fillRect(lx - 1, y - h - 3, 3, 1, snow);
-}
-
-static void snowSkier(TFT_eSPI& t, int x, int y, int8_t carve, uint8_t trick,
-                      uint8_t var = 0) {
-    const int l = carve * 2;
-    const uint16_t ski = (uint16_t)0xFE83, boot = (uint16_t)0x2146;
-    const uint16_t skin = (uint16_t)0xF611;
-    // Three of them share the hill now, so they cannot share a jacket.
-    // Only the coat, trousers and hat change -- the silhouette is the
-    // same person, which is the point; the colour is what says it is a
-    // different one.
-    uint16_t pant = (uint16_t)0x2D83, coat = (uint16_t)0x2A7A;
-    uint16_t coatL = (uint16_t)0x7D1F, arm = (uint16_t)0xE2B3;
-    uint16_t hat = (uint16_t)0xE101;
-    if (var == 1) {
-        coat = (uint16_t)0xE163;  coatL = (uint16_t)0xFC6D;
-        pant = (uint16_t)0x1905;   hat   = (uint16_t)0xFE83;
-        arm  = (uint16_t)0xFE2C;
-    } else if (var == 2) {
-        coat = (uint16_t)0xEF7E; coatL = (uint16_t)0xFFFF;
-        pant = (uint16_t)0x91FA;  hat   = (uint16_t)0x2D83;
-        arm  = (uint16_t)0x3A09;
-    }
-    const uint16_t pole = (uint16_t)0x3A09;
-    if (trick >= 3) {
-        // Backflip. No rotation on this display, so it is four discrete
-        // tucked orientations -- the same trick the Squachy flip uses,
-        // and the same reason: a lookup table is the only rotation there
-        // is. trick carries the frame as 3 + (0..3).
-        const uint8_t f = (uint8_t)(trick - 3);
-        const int cy = y - 16;
-        t.fillRect(x - 7, cy - 7, 15, 14, pant);            // tucked ball
-        t.fillRect(x - 5, cy - 5, 11, 8,  coat);
-        static const int8_t SK[4][4] = { {-11,-2, 11,2}, {-2,-11, 2,11},
-                                         { 11, 2,-11,-2}, { 2, 11,-2,-11} };
-        t.fillRect(x + SK[f][0] - 1, cy + SK[f][1] - 1, (f & 1) ? 3 : 11, (f & 1) ? 11 : 3, ski);
-        t.fillRect(x + SK[f][2] - 1, cy + SK[f][3] - 1, (f & 1) ? 3 : 11, (f & 1) ? 11 : 3, ski);
-        t.fillRect(x - 3, cy - 9, 7, 4, hat);
-        return;
-    }
-    if (trick == 1) {                 // tuck: knees up, skis crossed
-        t.fillRect(x - 10, y - 6, 13, 2, ski);
-        t.fillRect(x - 3,  y - 9, 13, 2, ski);
-        t.fillRect(x - 5, y - 14, 11, 7, pant);
-    } else if (trick == 2) {          // spread eagle
-        t.fillRect(x - 13, y - 4, 12, 2, ski);
-        t.fillRect(x + 2,  y - 4, 12, 2, ski);
-        t.fillRect(x - 6, y - 14, 12, 7, pant);
-    } else {
-        t.fillRect(x - 9 + l * 2, y - 2, 12, 2, ski);
-        t.fillRect(x - 2 + l * 2, y,     12, 2, ski);
-        t.fillRect(x - 4 + l, y - 8, 4, 6, boot);
-        t.fillRect(x + 1 + l, y - 8, 4, 6, boot);
-        t.fillRect(x - 5 + l, y - 15, 10, 8, pant);
-    }
-    t.fillRect(x - 5, y - 24, 11, 10, coat);
-    t.fillRect(x - 5, y - 24, 11, 3,  coatL);
-    if (trick == 2) { t.fillRect(x - 12, y - 25, 7, 4, arm); t.fillRect(x + 6, y - 25, 7, 4, arm); }
-    else            { t.fillRect(x - 9,  y - 23, 4, 7, arm); t.fillRect(x + 6, y - 23, 4, 7, arm); }
-    t.fillRect(x - 3, y - 30, 7, 6, skin);
-    t.fillRect(x - 2, y - 28, 2, 2, (uint16_t)0x3943);
-    t.fillRect(x + 1, y - 28, 2, 2, (uint16_t)0x3943);
-    t.fillRect(x - 4, y - 34, 9, 4, hat);
-    t.fillRect(x - 4, y - 31, 9, 2, (uint16_t)0xF7BF);
-    t.fillRect(x - 1, y - 37, 3, 3, WHITE);
-    if (!trick) {
-        t.drawLine(x - 8, y - 21, x - 13, y - 1, pole);
-        t.drawLine(x + 9, y - 21, x + 13, y - 1, pole);
-    }
-}
-
-// bulge > 0 fattens the gut -- he is full. Used by the eat sequence and
-// nothing else, which is why it is a plain int rather than a pose.
-// A snowboarder, at the same scale as the skier and deliberately a
-// different silhouette: one plank instead of two, a wide stance with the
-// shoulders square across the hill rather than pointed down it, no poles,
-// and a beanie instead of a bobble hat. At 35 px tall the board and the
-// stance are the entire difference, so both are drawn a shade larger than
-// strict scale would ask for -- readable beats accurate at this size.
-static void snowBoarder(TFT_eSPI& t, int x, int y, int8_t carve, uint8_t trick,
-                        uint8_t var = 0) {
-    const int l = carve * 2;
-    const uint16_t skin = (uint16_t)0xF611, boot = (uint16_t)0x18C4;
-    const uint16_t eye  = (uint16_t)0x3943;
-    uint16_t deck = (uint16_t)0xFB02, deckD = (uint16_t)0xB1C1;
-    uint16_t coat = (uint16_t)0x91FA, coatL = (uint16_t)0xC47F;
-    uint16_t pant = (uint16_t)0x2146,  beanie = (uint16_t)0xFE83;
-    if (var == 1) {
-        deck = (uint16_t)0x2657; deckD = (uint16_t)0x140F;
-        coat = (uint16_t)0x1905;   coatL = (uint16_t)0x634F;
-        pant = (uint16_t)0xCE5A; beanie = (uint16_t)0xFB02;
-    } else if (var == 2) {
-        deck = (uint16_t)0xFF45; deckD = (uint16_t)0xB4A1;
-        coat = (uint16_t)0xE163;  coatL = (uint16_t)0xFC6D;
-        pant = (uint16_t)0x2146;   beanie = (uint16_t)0xF79E;
-    }
-
-    if (trick >= 3) {
-        // A spin, as four discrete orientations of the board around a
-        // tucked rider. Same lookup table the skier's backflip uses, and
-        // the same reason for it: nothing on this display rotates.
-        const uint8_t f = (uint8_t)(trick - 3);
-        const int cy = y - 17;
-        t.fillRect(x - 7, cy - 7, 14, 14, coat);
-        t.fillRect(x - 7, cy - 7, 14, 3, coatL);
-        t.fillRect(x - 5, cy + 1, 10, 6, pant);
-        static const int8_t BD[4][4] = { { -14,  4, 28,  4 }, { -10, -12, 20, 22 },
-                                         { -14, -8, 28,  4 }, {  -9, -12, 18, 22 } };
-        t.fillRect(x + BD[f][0], cy + BD[f][1], BD[f][2], BD[f][3],
-                   ((f & 1) != 0) ? deckD : deck);
-        t.fillRect(x - 3, cy - 11, 7, 4, beanie);
-        return;
-    }
-
-    // The plank, with a lit top sheet and a dark edge under it.
-    t.fillRect(x - 13 + l, y - 2, 27, 3, deck);
-    t.fillRect(x - 13 + l, y + 1, 27, 1, deckD);
-    t.fillRect(x - 15 + l, y - 4, 3, 4, deck);          // nose kick
-    t.fillRect(x + 13 + l, y - 4, 3, 4, deck);          // tail kick
-    // Bindings set wide apart. A stance this wide is most of what says
-    // snowboard rather than ski from thirty pixels away.
-    t.fillRect(x -  9 + l, y - 7, 6, 5, boot);
-    t.fillRect(x +  4 + l, y - 7, 6, 5, boot);
-
-    if (trick == 1) {
-        // Indy grab: knees folded up, trailing hand down on the deck.
-        t.fillRect(x - 6, y - 15, 13, 8, pant);
-        t.fillRect(x - 6, y - 25, 13, 10, coat);
-        t.fillRect(x - 6, y - 25, 13, 3, coatL);
-        t.fillRect(x - 12, y - 16, 6, 4, coat);         // reaching arm
-        t.fillRect(x + 7, y - 27, 5, 8, coat);          // other arm up
-    } else if (trick == 2) {
-        // Method: back arched, board pulled up behind him.
-        t.fillRect(x - 6, y - 16, 13, 9, pant);
-        t.fillRect(x - 7, y - 26, 14, 11, coat);
-        t.fillRect(x - 7, y - 26, 14, 3, coatL);
-        t.fillRect(x - 13, y - 28, 7, 4, coat);         // lead arm thrown out
-        t.fillRect(x + 6, y - 20, 6, 4, coat);
-    } else {
-        t.fillRect(x - 6 + l / 2, y - 16, 13, 10, pant);
-        t.fillRect(x - 7, y - 26, 14, 11, coat);
-        t.fillRect(x - 7, y - 26, 14, 3, coatL);
-        // Arms out across the hill for balance -- the boarder's tell.
-        t.fillRect(x - 13, y - 25, 6, 4, coat);
-        t.fillRect(x +  7, y - 23, 6, 4, coat);
-    }
-    t.fillRect(x - 4, y - 32, 9, 6, skin);
-    t.fillRect(x - 2, y - 30, 2, 2, eye);
-    t.fillRect(x + 2, y - 30, 2, 2, eye);
-    t.fillRect(x - 5, y - 36, 11, 5, beanie);
-    t.fillRect(x - 5, y - 37, 11, 2, blend(beanie, WHITE, 90));
-}
-
-// A rooster tail off the uphill edge. It scales with how hard he is
-// actually turning -- strongest through the middle of a carve, nothing
-// at all through the transition -- so it appears and disappears with the
-// turn instead of trailing him like a permanent exhaust, which is what
-// made the first version look like a smoke machine.
-static void snowSpray(TFT_eSPI& t, int x, int gy, int8_t carve, float power, uint32_t now) {
-    if (power < 0.45f) return;                 // nothing through the flat part
-    const uint16_t pw = blend(WHITE, (uint16_t)0xCF1E, 70);
-    const int n = 2 + (int)(power * 2.6f);     // three or four, not eight
-    for (int i = 0; i < n; i++) {
-        const float ph = fmodf((float)now / 78.0f + (float)i * 2.1f, 5.0f);
-        const int dx = -carve * (3 + (int)(ph * 2.4f));
-        const int dy = -1 - (int)(ph * 1.05f) - ((i & 1) ? 1 : 0);
-        const int sz = (ph < 2.2f) ? 2 : 1;
-        t.fillRect(x + dx, gy + dy, sz, sz, ((i % 3) != 0) ? pw : WHITE);
-    }
+    t.fillCircle(bx, by, r, c);
 }
 
 // holding: put the arms in the reaching pose regardless of what the
@@ -7321,11 +6690,11 @@ static void snowYeti(TFT_eSPI& t, int x, int y, uint32_t now, YPose pose, int bu
         const int ahx = x + hx + lean,     ahy = B + hy;
         // Upper arm: fur, with a shaded core down the middle so it has
         // the same two-tone the rest of him does.
-        t.drawWideLine(sx, sy, aex, aey, 7, fur);
-        t.drawWideLine(sx, sy, aex, aey, 4, furS);
+        snowLimb(t, sx, sy, aex, aey, 7, fur);
+        snowLimb(t, sx, sy, aex, aey, 4, furS);
         // Forearm, dark, and a patch over the elbow so the corner between
         // the two segments does not notch.
-        t.drawWideLine(aex, aey, ahx, ahy, 5, limb);
+        snowLimb(t, aex, aey, ahx, ahy, 5, limb);
         t.fillRect(aex - 3, aey - 3, 6, 6, fur);
         t.fillRect(ahx - 3, ahy - 2, 7, 5, limb);
         for (int c = 0; c < 3; c++) {
@@ -7443,830 +6812,7 @@ void drawBackgroundOverlay(TFT_eSPI& t, uint32_t now) {
     }
 }
 
-void drawSnowfall(TFT_eSPI& t, uint32_t now, int yStart, int yEnd) {
-    bgst_snow::State& bgS = bgState<bgst_snow::State>(BGS_SNOW);
-    auto& s_flk = bgS.s_flk;
-    auto& s_snowInit = bgS.s_snowInit;
-    const int w = t.width();
-    // One pixel of air above the counters. The bank already runs down
-    // OVER the headline row -- that text sits at
-    // countersTop - 34 and survives on any background because it is
-    // drawn with a 24-pass black outline first. What it must not do is
-    // butt straight into the counter numbers below, which are a plain
-    // t.print with no outline at all: cyan on white snow is the one
-    // combination here that genuinely cannot be read.
-    //
-    // s_bgTextTop, not s_bgFloor. This line was only ever about the text,
-    // and the two stopped being the same row when the counters moved down
-    // into the footer -- which left the whole hill ending nine pixels above
-    // them with a black shelf in between. Nothing stands on this: the slope
-    // riders stand on groundAt(), which is measured up from here.
-    const int yBot  = ((s_bgTextTop > yStart + 40 && s_bgTextTop <= yEnd) ? s_bgTextTop : yEnd) - 1;
-    const int bandH = yBot - yStart;
-    if (bandH < 50) return;
-    const int ridgeY = yStart + (bandH * 52) / 100;      // where the far plane stands
-
-    if (!s_snowInit) {
-        for (uint8_t i = 0; i < SNOW_N; i++) {
-            s_flk[i].x = (float)random(0, w); s_flk[i].y = (float)random(yStart, yBot);
-            s_flk[i].layer = (uint8_t)(i % 3); s_flk[i].ph = (uint8_t)random(0, 255);
-        }
-        for (uint8_t i = 0; i < SNOW_COLS; i++) { s_bankD[i] = (uint8_t)random(4, 9); s_trackD[i] = 0; }
-        for (uint8_t i = 0; i < TREE_FAR; i++) { s_far[i].x = (float)(i * (w + 60) / TREE_FAR); s_far[i].a = (uint8_t)random(18, 28); }
-        for (uint8_t i = 0; i < TREE_ACT; i++) {
-            s_act[i].x = (float)(i * (w + 90) / TREE_ACT);
-            s_act[i].a = (uint8_t)random(52, 70);
-            s_act[i].b = (uint8_t)random(0, 90);          // starting snow load
-        }
-        s_lodgeX = (float)(w + 140);
-        for (uint8_t i = 0; i < PROP_N; i++)   { s_prop[i].x = (float)(i * (w + 70) / PROP_N); s_prop[i].b = (uint8_t)(i % 3); }
-        s_nearX = (float)(w + 120);
-        s_iglooX = (float)(w + 40);         // the first one soon
-        s_snLastMs = now; s_dawnAt = now;
-        for (uint8_t i = 0; i < RIDER_N; i++) {
-            s_rid[i].x = -40.0f; s_rid[i].air = 0.0f; s_rid[i].vy = 0.0f;
-            s_rid[i].trick = 0;  s_rid[i].live = false;
-            s_rid[i].crashAt = 0; s_rid[i].say = nullptr; s_rid[i].sayTil = 0;
-            s_rid[i].kind = (uint8_t)((i == 1) ? 1 : 0);   // one boarder to open with
-            s_rid[i].var  = i;
-            // Staggered, so they come down the hill in a loose procession
-            // rather than three abreast on the first pass.
-            s_rid[i].next = now + 2200u + (uint32_t)i * 5200u;
-        }
-        s_cNext = now + 12000;
-        s_snowInit = true;
-    }
-
-    uint32_t dt = now - s_snLastMs;
-    if (dt > 200u) dt = 200u;
-    const bool step = (now != s_snLastMs);
-    if (step) s_snLastMs = now;
-    const float ds = (float)dt / 16.0f;
-    // ---- dawn --------------------------------------------------------
-    const float dphase = (float)((now - s_dawnAt) % DAWN_CYCLE) / (float)DAWN_CYCLE;
-    // 0 for most of the cycle, rising to 1 over the last third and back.
-    float dawn = 0.0f;
-    if (dphase > 0.62f) {
-        dawn = (dphase < 0.80f) ? (dphase - 0.62f) / 0.18f : 1.0f - (dphase - 0.80f) / 0.20f;
-        if (dawn < 0.0f) dawn = 0.0f;
-    }
-
-    // ---- weather -----------------------------------------------------
-    if (step) {
-        if (due(now, s_wxNextAt)) {
-            const long r = random(0, 100);
-            s_wxTarget = (r < 50) ? 0.12f + (float)random(0, 18) / 100.0f
-                       : (r < 82) ? 0.36f + (float)random(0, 24) / 100.0f
-                                  : 0.72f + (float)random(0, 26) / 100.0f;
-            s_wxNextAt = now + (uint32_t)random(8000, 22000);
-        }
-        s_wxInten += (s_wxTarget - s_wxInten) * 0.0015f * ds;
-        s_wxInten = (s_wxInten < 0.05f) ? 0.05f : (s_wxInten > 1.0f ? 1.0f : s_wxInten);
-        s_wxWind = sinf((float)now / 5200.0f) * 0.5f + sinf((float)now / 1700.0f) * 0.22f * s_wxInten;
-    }
-    const float inten = s_wxInten * (1.0f - dawn * 0.55f);   // it clears at dawn
-    const float wind  = s_wxWind;
-
-    // ---- bank, and the tracks filling back in ------------------------
-    if (step) {
-        float& acc = bgS.acc;
-        acc += ds;
-        if (acc > 6.0f) {
-            acc = 0.0f;
-            for (uint8_t i = 0; i < SNOW_COLS; i++) {
-                const float lean = 1.0f + wind * 0.8f * ((float)i / SNOW_COLS - 0.5f) * 2.0f;
-                // Dawn melts it: the sun is the other half of the weather.
-                const float melt = ((inten < 0.25f) ? 0.16f : 0.0f) + dawn * 0.45f;
-                float d = (float)s_bankD[i] + inten * inten * 0.5f * (lean > 0.2f ? lean : 0.2f) - melt;
-                d = (d < 2.0f) ? 2.0f : (d > (float)SNOW_MAXD ? (float)SNOW_MAXD : d);
-                s_bankD[i] = (uint8_t)d;
-                if (s_trackD[i]) s_trackD[i]--;          // snow fills the cut
-            }
-            for (uint8_t i = 1; i + 1 < SNOW_COLS; i++)
-                s_bankD[i] = (uint8_t)(((int)s_bankD[i-1] + (int)s_bankD[i]*2 + (int)s_bankD[i+1]) / 4);
-        }
-    }
-    auto groundAt = [&](int x) -> int {
-        int c = x * SNOW_COLS / (w > 0 ? w : 1);
-        c = (c < 0) ? 0 : (c >= SNOW_COLS ? SNOW_COLS - 1 : c);
-        return yBot - (int)s_bankD[c] - ((w - x) * SNOW_RISE) / (w > 0 ? w : 1);
-    };
-
-    // ---- sky ---------------------------------------------------------
-    // Colours picked by where they LAND. Blue quantises to 0/85/170/255
-    // here, so a night sky needs blue well over 42 or it collapses to a
-    // pure-green band -- which is exactly what the first pass did.
-    const uint8_t wl = (uint8_t)(inten * 70.0f);
-    // Endpoints spread wider than before, deliberately. A ramp is only
-    // as smooth as the number of quantisation levels it actually crosses:
-    // green 26 -> 146 passed four, where 10 -> 190 passes six, and red
-    // now moves too. More boundaries crossed means more places the dither
-    // has something to mix, which is what actually buys smoothness here.
-    uint8_t tr = (uint8_t)(8 + wl),  tg = (uint8_t)(10 + wl),  tb = (uint8_t)(96 + inten * 44.0f);
-    uint8_t br = (uint8_t)(54 + wl), bg = (uint8_t)(190 - wl / 3), bb = (uint8_t)(190 + inten * 40.0f);
-    if (dawn > 0.01f) {
-        // Sunrise is allowed low blue -- that is what makes it warm.
-        tr = (uint8_t)(tr + dawn * 120.0f); tg = (uint8_t)(tg + dawn * 40.0f);
-        tb = (uint8_t)(tb + dawn * 60.0f);
-        br = (uint8_t)(br + dawn * 210.0f); bg = (uint8_t)(bg * (1.0f - dawn * 0.30f) + dawn * 40.0f);
-        bb = (uint8_t)(bb * (1.0f - dawn * 0.70f));
-    }
-    const uint16_t skyTop = t.color565(tr, tg, tb);
-    const uint16_t skyLow = t.color565(br, bg, bb);
-    // Ordered dither, one row at a time. Blue has FOUR levels on this
-    // panel, so a straight eighteen-band ramp could only ever show four
-    // flat steps no matter how many bands it was cut into -- which is
-    // why the sky read as stripes. Nudging each row's interpolation by a
-    // repeating 4-row threshold pushes alternate rows either side of the
-    // quantisation boundary, so the eye mixes them: about thirteen
-    // apparent shades out of four real ones.
-    //
-    // The pixel count is identical to the band version. It costs ~150
-    // more drawFastHLine calls and buys the single biggest visual
-    // improvement available in this whole background.
-    // Gentle on purpose. At +/-11 the nudge was large enough to flip the
-    // GREEN channel too, which has eight levels and did not need help --
-    // that showed as teal streaks rather than as a smooth ramp. At +/-6
-    // it only crosses a boundary where one is genuinely close, which is
-    // what dithering is supposed to do.
-    static const int8_t SKY_DITH[4] = { -9, 4, 9, -4 };
-    // Down to the ridge only: the far hill covers the whole width below it.
-    for (int y = DrawBand::top(yStart); y < DrawBand::bot(ridgeY); y++) {
-        int k = ((y - yStart) * 255) / (bandH > 1 ? bandH - 1 : 1);
-        k += SKY_DITH[(y - yStart) & 3];
-        if (k < 0) k = 0;
-        if (k > 255) k = 255;
-        t.drawFastHLine(0, y, w, blend(skyTop, skyLow, (uint16_t)k));
-    }
-    // A helper for anything that has to sit ON the gradient: the sky is
-    // dithered per row now, so a single sampled colour is wrong almost
-    // everywhere. This gives the undithered value at a given height.
-    auto skyAt = [&](int y) -> uint16_t {
-        int k = ((y - yStart) * 255) / (bandH > 1 ? bandH - 1 : 1);
-        if (k < 0) k = 0;
-        if (k > 255) k = 255;
-        return blend(skyTop, skyLow, (uint16_t)k);
-    };
-
-    // Aurora, over the stars and under everything solid. It wants a dark
-    // clear sky: it fades out as dawn comes up and as the weather closes
-    // in, because an aurora through a blizzard is neither.
-    {
-        const float au = (1.0f - dawn) * (1.0f - inten * 0.85f)
-                       * (0.45f + 0.55f * sinf((float)now / 41000.0f));
-        if (au > 0.05f) snowAurora(t, w, yStart, bandH, now, au, skyTop, skyLow);
-    }
-
-    // Stars: 34, at three brightnesses, and they twinkle. There were 14
-    // and they never moved. Cost is 34 drawPixel, which is nothing.
-    {
-        const float vis = (1.0f - inten) * (1.0f - dawn);
-        for (uint8_t i = 0; i < 34; i++) {
-            uint32_t h = (uint32_t)(i + 1) * 2654435761u;
-            h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
-            const int sx = (int)(h % (uint32_t)w);
-            const int sy = yStart + 3 + (int)((h >> 11) % 52u);
-            if (sy >= ridgeY - 4) continue;
-            // Each star twinkles on its own period, or it reads as one
-            // flashing sheet rather than as a sky.
-            const float tw = 0.45f + 0.55f * sinf((float)now / (620.0f + (float)(h % 900u))
-                                                  + (float)(h % 628u) * 0.01f);
-            const uint16_t c = blend(skyAt(sy), WHITE, (uint16_t)(230.0f * vis * tw));
-            t.drawPixel(sx, sy, c);
-            if ((h & 7u) == 0) { t.drawPixel(sx + 1, sy, c); t.drawPixel(sx, sy + 1, c); }
-        }
-    }
-
-    // Three cloud banks drifting at different speeds, lit along their
-    // undersides. Red and green carry the underlight, and those are the
-    // two channels with eight levels -- this is the sort of thing the
-    // palette is actually good at, unlike a blue ramp.
-    // Two, not three, and built as a stepped silhouette rather than a
-    // bar. At nine pixels tall they were the same shape as the dither's
-    // own row texture and simply added to the streaking instead of
-    // reading as cloud -- a cloud needs a lumpy edge more than it needs
-    // shading.
-    for (uint8_t c = 0; c < 2; c++) {
-        const float sp = 0.0035f + (float)c * 0.0030f;
-        const int   cy = yStart + 11 + c * 21;
-        const int   cw2 = 78 + (int)c * 22;
-        const int   cx = (int)(fmodf((float)now * sp + (float)c * 240.0f,
-                                     (float)(w + 220))) - 110;
-        if (cx < -cw2 || cx > w + cw2) continue;
-        const uint16_t sk   = skyAt(cy);
-        const uint16_t body = blend(sk, BLACK, 78);
-        const uint16_t topL = blend(sk, WHITE, 34);
-        // Five stacked runs of different widths and offsets: the ragged
-        // profile is what says cloud at this size.
-        static const int8_t LW[5] = { 46, 74, 100, 84, 58 };
-        static const int8_t LO[5] = { -6,  4,   0, -8,  6 };
-        for (uint8_t r = 0; r < 5; r++) {
-            const int rw = (cw2 * LW[r]) / 100;
-            t.fillRect(cx - rw / 2 + LO[r], cy + r * 3, rw, 4,
-                       (r == 0) ? topL : body);
-        }
-        // Lit underside, warming as dawn comes up.
-        t.fillRect(cx - (cw2 * 58) / 200 + 6, cy + 15, (cw2 * 58) / 100, 2,
-                   blend(sk, t.color565(255, (uint8_t)(206 - dawn * 60.0f), 150), 105));
-    }
-
-    // One satellite, crossing steadily and blinking. A surveillance
-    // detector quietly tracking something overhead is about nine pixels
-    // of work and the most on-the-nose thing in the whole project.
-    {
-        const float sp = fmodf((float)now / 26000.0f, 1.0f);
-        if (sp < 0.80f && dawn < 0.5f) {
-            const int sx = (int)(sp * (float)w * 1.25f) - 20;
-            const int sy = yStart + 8 + (int)(sp * 30.0f);
-            if (sx >= 0 && sx < w) {
-                const bool on = ((now / 430u) & 1u) == 0;
-                t.drawPixel(sx, sy, blend(skyAt(sy), WHITE, on ? 255 : 130));
-                if (on) t.drawPixel(sx, sy - 1, blend(skyAt(sy), WHITE, 90));
-            }
-        }
-    }
-
-    // ---- moon, with a real glow --------------------------------------
-    // No alpha on this panel, so the halo is three rings blended toward
-    // the sky rather than one soft gradient. Sets as dawn comes up.
-    if (dawn < 0.92f) {
-        const int mx = (int)(w * 0.16f), my = yStart + 30 + (int)(dawn * 46.0f);
-        const uint16_t moon = blend((uint16_t)0xEF9F, skyTop, (uint16_t)(dawn * 200.0f));
-        // Halo blended against the sky AT THE MOON'S HEIGHT, not against
-        // skyTop. Using skyTop drew a disc darker than its surroundings
-        // -- a hole in the sky rather than a glow, because the gradient
-        // has already lightened by the time it gets down here.
-        const uint16_t skyHere = blend(skyTop, skyLow,
-                                       (uint16_t)((my - yStart) * 255 / (bandH > 0 ? bandH : 1)));
-        // No halo. Three attempts at one, all wrong for the same
-        // underlying reason: a glow spans fifty-odd rows of a vertical
-        // gradient, so ANY approximation built from a single sky sample
-        // is too dark at one end and too light at the other, and reads
-        // as a disc cut out of the sky. Per-ring sampling does not help
-        // -- a circle itself spans many rows. It needs real alpha, which
-        // this panel does not have, so the moon gets a crisp rim instead
-        // and the sky behind it is left alone.
-        t.fillCircle(mx, my, 15, moon);
-        // Maria first -- big soft dark seas, overlapping so the edges are
-        // irregular rather than three obvious circles.
-        const uint16_t mare = blend(moon, skyHere, 74);
-        t.fillCircle(mx - 5, my - 4, 5, mare);
-        t.fillCircle(mx - 1, my - 7, 3, mare);
-        t.fillCircle(mx + 4, my + 3, 4, mare);
-        t.fillCircle(mx + 1, my + 6, 3, mare);
-        t.fillCircle(mx - 7, my + 3, 2, mare);
-        // Craters: a darker floor with a lit rim on the sunward side,
-        // which is what actually makes a disc read as cratered rather
-        // than as a blotchy circle.
-        const uint16_t pit = blend(moon, skyHere, 120);
-        const uint16_t rim = blend(moon, WHITE, 90);
-        static const int8_t CR[5][3] = { {6,-6,3}, {-8,-1,2}, {2,-2,2}, {8,6,2}, {-3,8,2} };
-        for (uint8_t i = 0; i < 5; i++) {
-            t.fillCircle(mx + CR[i][0], my + CR[i][1], CR[i][2], pit);
-            t.fillCircle(mx + CR[i][0] - 1, my + CR[i][1] - 1, CR[i][2] - 1, rim);
-        }
-        // Limb shading down the trailing edge so it reads as a sphere.
-        t.drawCircle(mx, my, 15, blend(moon, skyHere, 60));
-        t.drawCircle(mx, my, 14, blend(moon, skyHere, 30));
-    }
-
-    // ---- far plane: ridge, then small trees on it --------------------
-    const uint16_t haze = skyLow;
-    // Distant snow stays SNOW. This blended 120/256 toward the sky, which
-    // is unobjectionable at night and turns the whole far slope PINK the
-    // moment dawn warms the horizon. Snow takes a little of the light but
-    // it does not become the light, so the haze is weaker and is pulled
-    // most of the way to white before it is mixed in.
-    const uint16_t farSnow = blend((uint16_t)0xC6BD,
-                                   blend(haze, WHITE, 160), 70);
-    // Down to the lowest the near slope starts, which covers the rest.
-    const int colW = (w + SNOW_COLS - 1) / SNOW_COLS;
-    int farTo = ridgeY;
-    for (uint8_t i = 0; i < SNOW_COLS; i++) {
-        const int gy = groundAt(i * w / SNOW_COLS + colW / 2);
-        if (gy > farTo) farTo = gy;
-    }
-    if (farTo > yBot) farTo = yBot;
-    t.fillRect(0, ridgeY, w, farTo - ridgeY, farSnow);
-    // The lodge sits ON the ridge line and travels with the far plane, so
-    // it obeys the same parallax rule as everything else: small, high,
-    // and slow. It is off screen for most of a couple of minutes, which
-    // is what makes it read as a landmark rather than as scenery.
-    {
-        const int lx = (int)s_lodgeX;
-        if (lx > -40 && lx < w + 40) {
-            snowLodge(t, lx, ridgeY + 2, now, dawn, haze);
-            publishLodge(lx, ridgeY + 2, now);
-        }
-    }
-    if (step) for (uint8_t i = 0; i < TREE_FAR; i++) {
-        s_far[i].x -= WORLD_SPD * PL_FAR * ds;
-        if (s_far[i].x < -20.0f) { s_far[i].x = (float)(w + 18); s_far[i].a = (uint8_t)random(18, 28); }
-    }
-    for (uint8_t i = 0; i < TREE_FAR; i++)
-        snowPine(t, (int)s_far[i].x, ridgeY + 2, (int)s_far[i].a, inten > 0.4f, haze, 150,
-                 wind * 1.1f, 0);
-
-    // ---- the slope ---------------------------------------------------
-    const uint16_t snowLit = blend(WHITE, VAPOR_BLUE, (uint16_t)(16 + inten * 26.0f));
-    const uint16_t snowDim = blend(snowLit, VAPOR_BLUE, 74);
-    const uint16_t trackC  = blend(snowDim, (uint16_t)0x7D19, 150);
-    for (uint8_t i = 0; i < SNOW_COLS; i++) {
-        const int x0 = i * w / SNOW_COLS, gy = groundAt(x0 + colW / 2);
-        if (gy >= yBot) continue;
-        t.fillRect(x0, gy, colW, 3, snowLit);
-        if (yBot - gy > 3) t.fillRect(x0, gy + 3, colW, yBot - gy - 3, snowDim);
-        if (s_trackD[i]) t.fillRect(x0, gy + 4, colW, 2, trackC);
-    }
-    // The hill's layout stops at the counters, but the snow runs on under
-    // them to the bottom of the band: the numbers have dark plates of their
-    // own now, so they read on snow.
-    if (yEnd > yBot) t.fillRect(0, yBot, w, yEnd - yBot, snowDim);
-
-    // ---- action plane: props, then trees -----------------------------
-    if (step) {
-        for (uint8_t i = 0; i < PROP_N; i++) {
-            s_prop[i].x -= WORLD_SPD * PL_ACT * ds;
-            if (s_prop[i].x < -30.0f) { s_prop[i].x = (float)(w + 28); s_prop[i].b = (uint8_t)random(0, 3); }
-        }
-        for (uint8_t i = 0; i < TREE_ACT; i++) {
-            s_act[i].x -= WORLD_SPD * PL_ACT * ds;
-            if (s_act[i].x < -34.0f) {
-                s_act[i].x = (float)(w + 32);
-                s_act[i].a = (uint8_t)random(52, 70);
-                s_act[i].b = (uint8_t)random(0, 60);
-            }
-            // Snow load. Each tree catches at its own rate, so they never
-            // whiten together, and a loaded one sheds the lot at once --
-            // which is what actually happens, and reads far better than
-            // fading back down would.
-            int ld = (int)s_act[i].b + (int)(inten * 1.7f * ds);
-            if (ld > 232 && random(0, 100) < 3) ld = (int)random(0, 40);   // dumps
-            if (inten < 0.2f) ld -= (int)(0.6f * ds);                      // slow melt
-            s_act[i].b = (uint8_t)(ld < 0 ? 0 : (ld > 255 ? 255 : ld));
-        }
-        s_lodgeX -= WORLD_SPD * PL_FAR * ds;
-        if (s_lodgeX < -60.0f) {
-            s_lodgeX = (float)(w + 90 + random(0, 900));
-            s_lodgeKnocks = 0;          // a fresh lodge, and a fresh count
-        }
-        s_nearX -= WORLD_SPD * PL_NEAR * ds;
-        if (s_nearX < -60.0f) s_nearX = (float)(w + 60 + random(0, 700));
-        // The igloo goes by on the slope about every half minute, so nobody
-        // waits long for a knock -- and less often once he's yours.
-        s_iglooX -= WORLD_SPD * PL_ACT * ds;
-        if (s_iglooX < -40.0f) {
-            s_iglooX = Squachy::meatyUnlocked() ? (float)(w + 200 + random(0, 1400)) : (float)(w + 60 + random(0, 240));
-            s_iglooKnocks = 0;          // a fresh igloo, and a fresh count
-        }
-    }
-    for (uint8_t i = 0; i < PROP_N; i++) {
-        const int px = (int)s_prop[i].x;
-        if (px < -30 || px > w + 30) continue;
-        const int gy = groundAt(px) + 2;
-        if (s_prop[i].b == 0) {
-            t.fillRect(px - 7, gy - 8, 15, 8, (uint16_t)0x5B4E);
-            t.fillRect(px - 5, gy - 10, 9, 3, (uint16_t)0x7C52);
-        } else if (s_prop[i].b == 1) {
-            t.fillRect(px - 4, gy - 8, 9, 8, (uint16_t)0x61E3);
-            t.fillRect(px - 4, gy - 9, 9, 2, (uint16_t)0x82C5);
-        } else {
-            // A jump. Wedge rising to the right, because that is the way
-            // he is going -- a ramp facing the wrong way is a wall.
-            for (int k = 0; k < 14; k++)
-                t.fillRect(px - 7 + k, gy - 1 - k, 1, k + 2, snowLit);
-            t.fillRect(px + 5, gy - 15, 3, 3, snowDim);
-        }
-    }
-    {
-        const int ix = (int)s_iglooX;
-        if (ix > -30 && ix < w + 30) {
-            const int gy = groundAt(ix) + 2;
-            snowIgloo(t, ix, gy, now, snowLit, snowDim);
-            s_iglooHitX = ix; s_iglooHitY = gy; s_iglooAt = now;
-        }
-    }
-    for (uint8_t i = 0; i < TREE_ACT; i++) {
-        const int px = (int)s_act[i].x;
-        if (px < -34 || px > w + 34) continue;
-        snowPine(t, px, groundAt(px) + 2, (int)s_act[i].a, inten > 0.4f, haze, 30,
-                 wind * 3.4f, s_act[i].b);
-    }
-
-    // The gondola line is gone. It went from five small cabins to two
-    // large ones with passengers inside, and at every size in between it
-    // read as a separate scene happening above the hill rather than as
-    // part of it -- a horizontal thing crossing a screen whose whole
-    // subject is a slope running the other way. The sky carries weather,
-    // stars and a moon, and that is enough for it to do.
-
-    // ---- the riders --------------------------------------------------
-    if (step) {
-        for (uint8_t k = 0; k < RIDER_N; k++) {
-            Rider& r = s_rid[k];
-            if (!r.live) {
-                if (now >= r.next) {
-                    r.live = true; r.x = -26.0f; r.air = 0.0f; r.vy = 0.0f; r.trick = 0;
-                    r.crashAt = 0; r.say = nullptr; r.sayTil = 0;
-                    // Re-rolled on every run, so the mix keeps changing
-                    // instead of the same one always being the boarder.
-                    r.kind = (uint8_t)((random(0, 100) < 40) ? 1 : 0);
-                    r.var  = (uint8_t)random(0, 3);
-                }
-                continue;
-            }
-            // A board runs a shade slower than skis, and each rider has
-            // his own pace on top of that. It is a small thing and it is
-            // the whole difference between three riders and one rider
-            // drawn three times.
-            // Down in the snow: he does not move at all, which is the
-            // point of it. The bubble comes up once the tumble is over.
-            if (r.crashAt) {
-                const uint32_t ca = now - r.crashAt;
-                if (ca > CRASH_TUMBLE && !r.say) {
-                    r.say    = CRASH_SAY[random(0, 8)];
-                    r.sayTil = now + CRASH_HOLD - CRASH_TUMBLE + 200u;
-                }
-                if (ca > CRASH_TUMBLE + CRASH_HOLD) { r.crashAt = 0; r.say = nullptr; }
-                continue;                       // no movement, no jumps, no carving
-            }
-            const float wasX = r.x;             // for the crossing test below
-            r.x += ((r.kind ? 0.70f : 0.82f) + (float)k * 0.06f) * ds;
-            if (r.air > 0.0f || r.vy != 0.0f) {
-                r.vy  += 0.105f * ds;
-                r.air -= r.vy * ds;
-                // A spin or a flip advances through its four frames while
-                // he is off the ground.
-                if (r.trick >= 3) r.trick = (uint8_t)(3 + (((int)(r.air) / 7) & 3));
-                if (r.air <= 0.0f) {
-                    // Touchdown. One landing in four goes wrong, and the
-                    // harder the trick the likelier that is -- a spin has
-                    // him facing the wrong way when the snow arrives.
-                    const long odds = (r.trick >= 3) ? 34 : 20;
-                    r.air = 0.0f; r.vy = 0.0f;
-                    if (random(0, 100) < odds) {
-                        r.crashAt = now;
-                        r.say = nullptr;
-                        s_birdAt = now;                 // the birds go again
-                        s_birdX  = r.x;
-                        s_birdY  = (float)(groundAt((int)r.x) - 26);
-                    }
-                    r.trick = 0;
-                }
-            } else {
-                for (uint8_t i = 0; i < PROP_N; i++) {
-                    if (s_prop[i].b != 2) continue;
-                    // A CROSSING test, not a proximity one. The ramp moves
-                    // left while he moves right, so they close at about
-                    // 3px a frame at 22fps -- and on a long frame, where
-                    // ds is clamped at 12.5, at fourteen. A +/-3px window
-                    // gets stepped clean over and the jump silently never
-                    // happens, which is exactly what it was doing.
-                    const float px = s_prop[i].x;
-                    if (wasX <= px && r.x >= px - 1.0f) {
-                        // Big launch, light gravity: eight frames of air
-                        // is not long enough to read a trick at all.
-                        r.vy = -3.4f; r.air = 0.1f;
-                        r.trick = (uint8_t)random(1, 4);   // grab, method or spin
-                        s_birdAt = now;                    // startles the birds
-                        s_birdX  = r.x;
-                        s_birdY  = (float)(groundAt((int)r.x) - 30);
-                        break;
-                    }
-                }
-            }
-            // Carving cuts a track into the bank wherever he actually is.
-            const int c = (int)r.x * SNOW_COLS / (w > 0 ? w : 1);
-            if (c >= 0 && c < SNOW_COLS && r.air < 2.0f) s_trackD[c] = 26;
-            if (r.x > (float)w + 28.0f) {
-                r.live = false;
-                r.next = now + (uint32_t)random(5000, 15000);
-                if (s_chaseTgt == (int8_t)k) s_chaseTgt = -1;   // he got away
-            }
-        }
-    }
-    for (uint8_t k = 0; k < RIDER_N; k++) {
-        const Rider& r = s_rid[k];
-        if (!r.live) continue;
-        const int sx = (int)r.x;
-        if (sx < -28 || sx > w + 28) continue;
-        const int gy = groundAt(sx) - (int)r.air;
-        if (r.crashAt) { snowWreck(t, sx, groundAt(sx), now - r.crashAt, r.kind, r.var); continue; }
-        const float cs = sinf(r.x * 0.06f + (float)k * 1.7f);
-        const int8_t carve = (cs > 0.0f) ? 1 : -1;
-        // Powder first, so it comes off from BEHIND him rather than
-        // spraying over his own boots.
-        if (r.air < 1.0f) snowSpray(t, sx, groundAt(sx), carve, fabsf(cs), now);
-        if (r.kind) snowBoarder(t, sx, gy, carve, r.trick, r.var);
-        else        snowSkier  (t, sx, gy, carve, r.trick, r.var);
-    }
-
-    // ---- the chase ---------------------------------------------------
-    if (step) {
-        const uint32_t age = now - s_cAt;
-        switch (s_cSt) {
-            case ChaseSt::NONE: {
-                // Dawn keeps him off the hill entirely.
-                // Pick a rider: the one furthest along who still has most
-                // of the hill left, so the chase has somewhere to happen.
-                int8_t pick = -1;
-                if (now >= s_cNext && dawn < 0.15f) {
-                    for (uint8_t k = 0; k < RIDER_N; k++)
-                        if (s_rid[k].live && s_rid[k].x < (float)w * 0.45f
-                            && (pick < 0 || s_rid[k].x > s_rid[pick].x)) pick = (int8_t)k;
-                }
-                if (pick >= 0) {
-                    s_chaseTgt = pick;
-                    const long r = random(0, 100);
-                    // Most of the time the skier gets away. The eat is the
-                    // rare one, which is the only thing that makes it land.
-                    s_cEnd = (r < 30) ? ChaseEnd::GIVEUP
-                           : (r < 48) ? ChaseEnd::WINDED
-                           : (r < 66) ? ChaseEnd::TRIP
-                           : (r < 84) ? ChaseEnd::BEATEN
-                                      : ChaseEnd::EAT;
-                    s_cSt = ChaseSt::RUN; s_cAt = now; s_yX = s_rid[pick].x - 74.0f;
-                    // He announces himself; the skier answers a beat
-                    // later, from the RUN case below.
-                    s_sayYetTxt = YETI_TAUNT[random(0, 6)];
-                    s_sayYetTil = now + 1500u;
-                    s_sayNextAt = now + 1100u;
-                }
-                break;
-            }
-            case ChaseSt::RUN: {
-                if (s_chaseTgt < 0) { s_cSt = ChaseSt::LEAVE; s_cAt = now; break; }
-                Rider& tg = s_rid[s_chaseTgt];
-                // They trade lines the whole way down, alternating, so it
-                // reads as an argument rather than as two monologues.
-                if (due(now, s_sayNextAt)) {
-                    if ((s_sayNextAt & 1u) != 0u) {
-                        s_saySkiTxt = SKI_TAUNT[random(0, 6)];  s_saySkiTil = now + 1500u;
-                    } else {
-                        s_sayYetTxt = YETI_TAUNT[random(0, 6)]; s_sayYetTil = now + 1500u;
-                    }
-                    s_sayNextAt = now + (uint32_t)random(1300, 2100);
-                }
-                // A yeti who is going to lose runs slower the whole way,
-                // rather than teleporting to a decision at the last frame.
-                const bool fast = (s_cEnd == ChaseEnd::EAT || s_cEnd == ChaseEnd::TRIP
-                                   || s_cEnd == ChaseEnd::BEATEN);
-                s_yX += (fast ? 1.05f : 0.66f) * ds;
-                if (s_cEnd == ChaseEnd::WINDED && age > 2600u) { s_cSt = ChaseSt::RESOLVE; s_cAt = now; }
-                else if (!tg.live || s_yX > (float)w + 34.0f) { s_cSt = ChaseSt::LEAVE; s_cAt = now; }
-                else if (fast && s_yX > tg.x - 13.0f) {
-                    // ...but not while he is behind Squachy.
-                    //
-                    // The catch is the payoff of the whole chase, and it is
-                    // one beat long. Squachy is the widest opaque thing on
-                    // this screen and he is drawn after the background, so a
-                    // catch that lands in his x range happens entirely out of
-                    // sight -- the yeti goes in one side and comes out the
-                    // other holding somebody, with nothing in between.
-                    //
-                    // Deferring rather than cancelling: the condition above
-                    // stays true, so the moment he clears Squachy it fires on
-                    // the very next frame. He keeps closing in the meantime,
-                    // which reads as him hanging on rather than as a pause.
-                    // If the rider makes it off screen first the chase ends
-                    // the way it always did, one branch up.
-                    int sqCx = 0, sqHalf = 0, sqTop = 0, sqBot = 0;
-                    const bool behindHim =
-                        Squachy::lastFootprint(sqCx, sqHalf, sqTop, sqBot) &&
-                        s_yX > (float)(sqCx - sqHalf - 34) &&
-                        s_yX < (float)(sqCx + sqHalf);
-                    if (!behindHim) {
-                        if (s_cEnd == ChaseEnd::EAT) {
-                            tg.live = false;
-                            tg.next = now + (uint32_t)random(9000, 20000);
-                            s_eatAt = now;
-                        }
-                        s_cSt = ChaseSt::RESOLVE; s_cAt = now;
-                    }
-                }
-                break;
-            }
-            case ChaseSt::RESOLVE:
-                if (age < 60u) {
-                    // The punchline, and who gets it, depends on how it
-                    // went. The loser generally says less.
-                    switch (s_cEnd) {
-                        case ChaseEnd::WINDED:
-                            s_sayYetTxt = SAY_WINDED[random(0, 2)]; s_sayYetTil = now + 1800u;
-                            s_saySkiTxt = nullptr; break;
-                        case ChaseEnd::TRIP:
-                            s_sayYetTxt = "OOF"; s_sayYetTil = now + 1500u;
-                            s_saySkiTxt = "HA";  s_saySkiTil = now + 1500u; break;
-                        case ChaseEnd::BEATEN:
-                            s_saySkiTxt = SAY_BEATEN[random(0, 2)]; s_saySkiTil = now + 1600u;
-                            s_sayYetTxt = "ow";  s_sayYetTil = now + 1600u; break;
-                        case ChaseEnd::EAT:
-                            // Just the grab here. The rest of it is timed
-                            // against the sequence, below.
-                            s_saySkiTxt = "urk"; s_saySkiTil = now + 600u;
-                            s_sayYetTxt = nullptr; break;
-                        default:
-                            s_sayYetTxt = SAY_GIVEUP[random(0, 2)]; s_sayYetTil = now + 1600u;
-                            s_saySkiTxt = nullptr; break;
-                    }
-                }
-                // The inspection has its own two beats to speak on, so it
-                // does not get everything said at the top like the others.
-                if (s_cEnd == ChaseEnd::EAT) {
-                    if (age >= EAT_RAISE && age < EAT_RAISE + 70u) {
-                        s_sayYetTxt = EAT_LOOK_Y[random(0, 4)]; s_sayYetTil = now + 1000u;
-                        s_saySkiTxt = EAT_LOOK_S[random(0, 4)]; s_saySkiTil = now + 1000u;
-                    } else if (age >= EAT_TURN && age < EAT_TURN + 70u) {
-                        s_sayYetTxt = EAT_BITE_Y[random(0, 4)]; s_sayYetTil = now + 1300u;
-                        s_saySkiTxt = EAT_BITE_S[random(0, 4)]; s_saySkiTil = now + 800u;
-                    }
-                }
-                if (s_cEnd == ChaseEnd::BEATEN && age < 900u) s_yX -= 0.9f * ds;   // knocked back
-                if (age > (s_cEnd == ChaseEnd::EAT ? EAT_TOTAL : 1900u)) { s_cSt = ChaseSt::LEAVE; s_cAt = now; }
-                break;
-            case ChaseSt::LEAVE:
-                s_yX -= 1.5f * ds;
-                if (s_yX < -50.0f) {
-                    s_cSt = ChaseSt::NONE; s_chaseTgt = -1;
-                    s_cNext = now + (uint32_t)random(16000, 34000);
-                }
-                break;
-        }
-    }
-    if (s_cSt != ChaseSt::NONE) {
-        const int yx = (int)s_yX;
-        if (yx > -34 && yx < w + 34) {
-            YPose p = YPose::RUN;
-            if (s_cSt == ChaseSt::RESOLVE || (s_cSt == ChaseSt::LEAVE && now - s_cAt < 400u)) {
-                p = (s_cEnd == ChaseEnd::EAT)    ? YPose::EAT
-                  : (s_cEnd == ChaseEnd::TRIP)   ? YPose::DOWN
-                  : (s_cEnd == ChaseEnd::BEATEN) ? YPose::RECOIL
-                  : (s_cEnd == ChaseEnd::WINDED) ? YPose::WINDED : YPose::RUN;
-            }
-            if (p == YPose::EAT) {
-                // s_eatAt, not s_cAt: this pose survives the RESOLVE ->
-                // LEAVE hand-over, and s_cAt restarts there.
-                const uint32_t age = now - s_eatAt;
-                const int bulge = (age < EAT_GULP) ? 0
-                                : (age < EAT_PAT)  ? (int)(3 + (age - EAT_GULP) / 140u) : 5;
-                // Where his hands are through the sequence: down at the
-                // snow for the grab, up at eye level and out in front for
-                // the look, then back in toward the mouth to feed him in.
-                int hdx = 4, hdy = 24;
-                if (age < EAT_GRAB) { hdx = 2; hdy = 24; }
-                else if (age < EAT_RAISE) {
-                    const uint32_t d = age - EAT_GRAB, span = EAT_RAISE - EAT_GRAB;
-                    hdy = 24 - (int)(d * 16u / span);
-                    hdx = 2  + (int)(d *  8u / span);
-                } else if (age < EAT_TURN) { hdx = 10; hdy = 8; }
-                else if (age < EAT_CHOMP) {
-                    const uint32_t d = age - EAT_TURN, span = EAT_CHOMP - EAT_TURN;
-                    hdx = 10 - (int)(d * 9u / span);
-                    hdy = 8  - (int)(d * 6u / span);
-                } else { hdx = 1; hdy = 2; }
-                // The mouth stays SHUT until he has made his mind up. Using
-                // the EAT pose the whole way through had him examining the
-                // rider with his jaw already hanging open, which gives the
-                // ending away and wastes the pause.
-                const YPose face = (age < EAT_TURN) ? YPose::RUN
-                                 : ((age < EAT_GULP) ? YPose::EAT : YPose::RUN);
-                const bool hold = (age < EAT_CHOMP);
-                // A slight lean in while he is looking. Curiosity, and it
-                // stops the held beat being completely static.
-                snowYeti(t, yx, groundAt(yx), now, face, bulge, hold, hdx, hdy);
-                const uint8_t vk = (s_chaseTgt >= 0) ? s_rid[s_chaseTgt].kind : 0;
-                const uint8_t vv = (s_chaseTgt >= 0) ? s_rid[s_chaseTgt].var  : 0;
-                snowVictim(t, yx, groundAt(yx), age, now, vk, vv);
-                if (age >= EAT_GULP) {
-                    // A hand on the belly. One rectangle, and it lands.
-                    const int py = groundAt(yx) - 26 + (int)(sinf((float)now / 110.0f) * 2.0f);
-                    t.fillRect(yx - 3, py, 8, 4, (uint16_t)0xEF7E);
-                }
-            } else {
-                snowYeti(t, yx, groundAt(yx), now, p);
-            }
-            // The skier turns and swings for himself.
-            if (p == YPose::RECOIL && s_chaseTgt >= 0 && s_rid[s_chaseTgt].live) {
-                const int sx = (int)s_rid[s_chaseTgt].x;
-                t.drawLine(sx + 4, groundAt(sx) - 22, yx - 8, groundAt(yx) - 30,
-                           (uint16_t)0x3A09);
-            }
-        }
-    }
-
-    // ---- what they are shouting at each other ------------------------
-    // After both of them, so a bubble is never behind a body -- and
-    // before the foreground tree, so it can still be occluded by it.
-    // Crash bubbles first: they belong to a specific rider rather than to
-    // the chase, and one of them can be up while a chase is running
-    // somewhere else on the hill.
-    for (uint8_t k = 0; k < RIDER_N; k++) {
-        const Rider& r = s_rid[k];
-        if (!r.live || !r.say || now >= r.sayTil) continue;
-        const int sx = (int)r.x;
-        if (sx > 8 && sx < w - 8) snowSay(t, sx, groundAt(sx) - 22, r.say);
-    }
-    // During the eat the rider is in the yeti's HANDS, so his bubble
-    // cannot come from where he was standing -- and he is not live any
-    // more either, which is what used to silence him entirely for the
-    // one sequence where he has the best lines.
-    const bool eating = (s_cSt == ChaseSt::RESOLVE && s_cEnd == ChaseEnd::EAT);
-    if (s_saySkiTxt && now < s_saySkiTil) {
-        int sx = -100, sy = 0;
-        if (eating) { sx = (int)s_yX + 20; sy = groundAt((int)s_yX) - 62; }
-        else if (s_chaseTgt >= 0 && s_rid[s_chaseTgt].live) {
-            sx = (int)s_rid[s_chaseTgt].x; sy = groundAt(sx) - 34;
-        }
-        if (sx > 10 && sx < w - 10) snowSay(t, sx, sy, s_saySkiTxt);
-    }
-    if (s_sayYetTxt && now < s_sayYetTil && s_cSt != ChaseSt::NONE) {
-        const int yx = (int)s_yX;
-        // Pushed left and up during the eat so the two bubbles do not
-        // land on top of each other while they are both at the yeti.
-        const int bx = eating ? yx - 18 : yx;
-        const int by = groundAt(yx) - (eating ? 78 : 56);
-        if (bx > 10 && bx < w - 10) snowSay(t, bx, by, s_sayYetTxt);
-    }
-
-    // ---- near plane: one big tree, fast, low -------------------------
-    {
-        const int px = (int)s_nearX;
-        if (px > -60 && px < w + 60)
-            snowPine(t, px, yBot + 6, 96, inten > 0.4f, haze, 0, wind * 5.0f, 190);
-    }
-
-    // ---- wildlife ----------------------------------------------------
-    if (step) {
-        // The dog runs with the skier if he is close, otherwise trots.
-        bool alongside = false;
-        for (uint8_t k = 0; k < RIDER_N; k++)
-            if (s_rid[k].live && fabsf(s_rid[k].x - s_dogX) < 46.0f) alongside = true;
-        s_dogX += (alongside ? 0.80f : 0.30f) * ds;
-        if (s_dogX > (float)w + 34.0f) s_dogX = -34.0f - (float)random(0, 1500);
-        // The hare wants nothing to do with any of this.
-        s_hareX -= ((s_cSt != ChaseSt::NONE) ? 1.7f : 0.55f) * ds;
-        if (s_hareX < -30.0f) s_hareX = (float)w + 30.0f + (float)random(0, 2200);
-    }
-    if (s_dogX > -24.0f && s_dogX < (float)w + 24.0f) {
-        const int dx = (int)s_dogX, dy = groundAt(dx);
-        const uint16_t dog = (uint16_t)0xB385, dogD = (uint16_t)0x8263;
-        const int gait = (int)(sinf((float)now / 95.0f) * 2.0f);
-        t.fillRect(dx - 8, dy - 10, 15, 7, dog);
-        t.fillRect(dx + 5, dy - 15, 8, 7, dog);              // head
-        t.fillRect(dx + 11, dy - 16, 3, 4, dogD);            // ear
-        t.fillRect(dx + 12, dy - 11, 3, 2, (uint16_t)0x28E3);
-        t.fillRect(dx - 11, dy - 13, 4, 5, dogD);            // tail, up
-        t.fillRect(dx - 6, dy - 4 + gait, 3, 4, dogD);
-        t.fillRect(dx + 2, dy - 4 - gait, 3, 4, dogD);
-    }
-    if (s_hareX > -22.0f && s_hareX < (float)w + 22.0f) {
-        const int hx = (int)s_hareX;
-        const int hop = (int)(fabsf(sinf((float)now / 120.0f))
-                              * ((s_cSt != ChaseSt::NONE) ? 9.0f : 4.0f));
-        const int hy2 = groundAt(hx) - hop;
-        t.fillRect(hx - 5, hy2 - 6, 10, 5, WHITE);
-        t.fillRect(hx + 4, hy2 - 9, 5, 5, WHITE);            // head
-        t.fillRect(hx + 6, hy2 - 14, 2, 6, WHITE);           // ears, laid back
-        t.fillRect(hx + 3, hy2 - 14, 2, 6, WHITE);
-        t.fillRect(hx - 6, hy2 - 3, 3, 3, WHITE);            // scut
-        t.fillRect(hx + 7, hy2 - 8, 2, 2, (uint16_t)0xB1E7);
-    }
-    if (s_birdAt && now - s_birdAt < 2600u) {
-        // Startled off a pine by the jump. They climb and scatter.
-        const float ba = (float)(now - s_birdAt) / 2600.0f;
-        for (uint8_t i = 0; i < 5; i++) {
-            const int bx = (int)(s_birdX + ba * (28.0f + (float)i * 13.0f));
-            const int by = (int)(s_birdY - ba * (30.0f + (float)i * 6.0f)
-                                 + sinf((float)now / 90.0f + (float)i) * 3.0f);
-            if (bx < -6 || bx > w + 6 || by < yStart) continue;
-            const uint16_t bc = blend(skyLow, BLACK, (uint16_t)(190 * (1.0f - ba)));
-            const int flap = (((now / 110) + i) & 1) ? 1 : -1;
-            t.fillRect(bx - 3, by, 3, 1, bc);
-            t.fillRect(bx + 1, by, 3, 1, bc);
-            t.fillRect(bx - 3, by - flap, 2, 1, bc);
-            t.fillRect(bx + 2, by - flap, 2, 1, bc);
-        }
-    } else if (s_birdAt && now - s_birdAt >= 2600u) {
-        if (step) s_birdAt = 0;
-    }
-
-    // ---- snow --------------------------------------------------------
-    const uint8_t live = (uint8_t)(SNOW_N * (0.18f + 0.82f * inten));
-    for (uint8_t i = 0; i < live; i++) {
-        SnowFlake& f = s_flk[i];
-        const uint8_t L = f.layer;
-        if (step) {
-            const float sp = (L == 0) ? 1.7f : (L == 1) ? 1.05f : 0.6f;
-            f.y += sp * (0.55f + inten * 1.5f) * ds;
-            f.x += wind * (1.5f + (float)(2 - L) * 0.5f) * (0.4f + inten) * ds;
-            if (f.y > (float)yBot) { f.y = (float)yStart; f.x = (float)random(0, w); }
-            if (f.x < -3.0f) f.x = (float)(w + 2); else if (f.x > (float)(w + 3)) f.x = -2.0f;
-        }
-        const uint16_t c = blend(skyLow, WHITE, (uint16_t)(L == 0 ? 235 : L == 1 ? 165 : 105));
-        if (L == 0) t.fillRect((int)f.x, (int)f.y, 2, 2 + (int)(fabsf(wind) * 3.0f), c);
-        else        t.drawPixel((int)f.x, (int)f.y, c);
-    }
-}
+#include "snow_hill.h"
 
 // The RF spectrum screen, rebuilt as a run down a corridor of mainframe towers
 // -- the Gibson from Hackers, which is also what talkingsasquach.com throws up
@@ -9431,8 +7977,8 @@ void drawRetroFloor(TFT_eSPI& t, uint32_t now, int yHoriz, int yBottom) {
 // matching drawSunsetSun's five concentric bands. Split out so the
 // water reflection below can shade itself the same way without
 // re-drawing circles it would then have to distort.
-// sunBandColor() with rr = ad / r taken as whole numbers: the water's
-// reflection asks once a row, and the C5 has no floating point.
+// In whole numbers, ad out of r: the water's reflection asks once a row, and
+// the C5 has no floating point.
 static uint16_t sunBandColorAt(int ad, int r) {
     if (ad * 100 > 88 * r) return (uint16_t)0xF98A;
     if (ad * 100 > 72 * r) return (uint16_t)0xFB25;
@@ -9451,14 +7997,6 @@ static int isqrtInt(int v) {
         bit >>= 2;
     }
     return (int)r;
-}
-static uint16_t sunBandColor(TFT_eSPI& t, float rr) {
-    if (rr > 1.0f) rr = 1.0f;
-    if (rr > 0.88f) return (uint16_t)0xF98A;
-    if (rr > 0.72f) return (uint16_t)0xFB25;
-    if (rr > 0.54f) return (uint16_t)0xFD22;
-    if (rr > 0.36f) return (uint16_t)0xFEA8;
-    return                 (uint16_t)0xFF92;
 }
 
 // ---- SYNTHWAVE ------------------------------------------------------
@@ -9563,20 +8101,28 @@ void drawSynthwave(TFT_eSPI& t, uint32_t now, int yTop, int yBottom,
     }
     const int farMax  = skyH / 4;
     const int nearMax = skyH / 6;
+    RowPen pen(t);
     for (uint8_t layer = 0; layer < 2; layer++) {
         const uint8_t* pk = layer ? nearPk : farPk;
         int      maxH = layer ? nearMax : farMax;
         uint16_t c    = layer ? (uint16_t)0x1824 : (uint16_t)0x3868;
         int step = w / (NPEAK - 1);
         if (step < 1) step = 1;
-        for (uint8_t i = 0; i + 1 < NPEAK; i++) {
-            int x0 = i * step, x1 = (i + 1) * step;
-            int h0 = (pk[i]     * maxH) / 100;
-            int h1 = (pk[i + 1] * maxH) / 100;
-            for (int x = x0; x <= x1 && x < w; x++) {
-                // The straight line between the two peaks, in whole numbers.
-                const int hh = h0 + (x1 > x0 ? ((h1 - h0) * (x - x0)) / (x1 - x0) : 0);
-                if (hh > 0) t.drawFastVLine(x, yHoriz - hh, hh, c);
+        // A row at a time: where each slope crosses it, and a run from there.
+        // A call for each of the 640 columns took anything from 2 to 10 ms on
+        // the CYD, by where the build happened to put the code (2026-12-25).
+        for (int r = 1; r <= maxH; r++) {                      // r rows up from the horizon
+            const int y = yHoriz - r;
+            if (y < DrawBand::top(yTop) || y >= DrawBand::bot(yHoriz) || !pen.row(y)) continue;
+            for (uint8_t i = 0; i + 1 < NPEAK; i++) {
+                const int h0 = (pk[i] * maxH) / 100, h1 = (pk[i + 1] * maxH) / 100;
+                if (h0 < r && h1 < r) continue;
+                int a = 0, b = step;                           // the columns of this slope at least r tall
+                if (h0 < r)      a = ((r - h0) * step + (h1 - h0) - 1) / (h1 - h0);
+                else if (h1 < r) b = ((h0 - r + 1) * step + (h0 - h1) - 1) / (h0 - h1) - 1;
+                int x = i * step + a, e = i * step + b + 1;
+                if (e > w) e = w;
+                if (e > x) pen.run(x, e - x, c);
             }
         }
     }
@@ -9675,7 +8221,8 @@ void drawSynthwave(TFT_eSPI& t, uint32_t now, int yTop, int yBottom,
         if (dim > 255) dim = 255;
         const uint16_t waterC =
             blend(waterBase, sunsetSkyColorAt(t, srcY, yTop, yHoriz), (uint8_t)dim);
-        t.drawFastHLine(0, y, w, waterC);
+        if (!pen.row(y)) continue;
+        pen.run(0, w, waterC);
 
         // Sun reflection: same circle equation as the real sun, taken on
         // the mirrored row.
@@ -9707,7 +8254,7 @@ void drawSynthwave(TFT_eSPI& t, uint32_t now, int yTop, int yBottom,
         int x0 = sunCx - half + wob;
         int xs = x0 < 0 ? 0 : x0;
         int xe = x0 + half * 2; if (xe > w) xe = w;
-        if (xe > xs) t.drawFastHLine(xs, y, xe - xs, c);
+        if (xe > xs) pen.run(xs, xe - xs, c);
     }
 
     SP_MARK(4);

@@ -72,6 +72,11 @@ namespace Settings {
     void load();
 
     uint8_t    paletteIndex();
+    bool       bigButtons();          // BIGGER BUTTONS on the pages of buttons (ui_settings_grid.inc)
+    void       toggleBigButtons();
+    uint8_t    buttonLook();          // BUTTON STYLE: a Theme::ButtonLook
+    void       cycleButtonLook();
+    void       rehearse(bool on);     // while on, a setting can be stepped without being saved
     void       cyclePalette();       // advances+wraps, persists, applies to Theme
     // The Settings screen's folded groups (one bit per group), and the board
     // defaults its changed-dots compare against.

@@ -1,4 +1,5 @@
 // SquachWatch-CYD — OUTFIT UNLOCKED celebration popup implementation
+#include "ui_cards.h"
 #include "due.h"
 #include "ui_outfit_unlock.h"
 #include "theme.h"
@@ -253,7 +254,7 @@ void uiOutfitUnlockTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     // WHERE TO FIND THEM, because the row it points at did not exist until
     // this moment -- SettingsRow::PET is skipped entirely while the pet is
     // locked, so earning it makes a new row appear with nothing to say so.
-    const char* name = s_petCard ? "SETTINGS > PET"
+    const char* name = s_petCard ? (SQW_GRID ? "SETTINGS > SQUACHY" : "SETTINGS > PET")
                                  : Squachy::outfitNameAt(s_outfitIdx);
     t.setTextSize(2);
     t.setTextColor(Theme::VAPOR_YELLOW);

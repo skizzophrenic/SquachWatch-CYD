@@ -4,7 +4,7 @@
 #include "state.h"
 #include "clock.h"
 #include <Arduino.h>
-#include <Preferences.h>
+#include "dry_prefs.h"
 #include <string.h>
 
 namespace Encounters {
@@ -116,7 +116,7 @@ const uint32_t ROLL_EVERY_MS = 10UL * 60UL * 1000UL;
 struct Entry { uint16_t met; uint16_t shiny; uint32_t first; };
 static_assert(sizeof(Entry) == 8, "a journal entry is eight bytes in NVS");
 
-Preferences s_prefs;
+DryPrefs s_prefs;
 bool     s_began = false;
 uint8_t  s_level = 2;
 Entry    s_book[(uint8_t)Kind::COUNT];

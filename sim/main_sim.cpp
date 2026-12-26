@@ -693,6 +693,9 @@ int main(int argc, char** argv) {
     // SQUACHSIM_SERIOUS=0..2: SERIOUS MODE on, in that look.
     { extern void uiTerminalAirSim(int, uint8_t); for (int i = 0; i < 60; i++) uiTerminalAirSim(i, (uint8_t)(14 + i * 13 % 11 + (i > 22 && i < 34 ? 30 + i * 7 % 13 : 0))); }
     Settings::setSerious(false);
+    // SQUACHSIM_BTNLOOK=N: BUTTON STYLE. SQUACHSIM_FINGER="x,y": a finger resting there.
+    if (const char* bl = getenv("SQUACHSIM_BTNLOOK")) for (int n = atoi(bl); Settings::buttonLook() != n && n < Theme::LOOK_COUNT; ) Settings::cycleButtonLook();
+    if (const char* fg = getenv("SQUACHSIM_FINGER")) { int fx = -1, fy = -1; if (sscanf(fg, "%d,%d", &fx, &fy) == 2) Theme::setFinger(fx, fy); }
     if (const char* sr = getenv("SQUACHSIM_SERIOUS")) { Settings::setSerious(true); while (Settings::seriousLook() != atoi(sr) % 3) Settings::stepSeriousLook(); Settings::setSeriousLog(getenv("SQUACHSIM_SERLOG") != nullptr); }
     else
 #endif
@@ -1291,6 +1294,45 @@ int main(int argc, char** argv) {
         if (const char* pg = getenv("SQUACHSIM_PAGE")) uiSettingsOpenPage((SettingsPage)atoi(pg));
         // SQUACHSIM_ROW=N: the row last tapped; _PEEK=N: the row held; _ASK=N: the row asking.
         // SQUACHSIM_OFFTYPES=n,n: kinds switched off first.
+#if SQW_GRID
+        // The pages of buttons. SQUACHSIM_BIGBTN=1: BIGGER BUTTONS on. SQUACHSIM_MODES=1:
+        // MODE's menu. SQUACHSIM_TAPS="x,y;x,y": pressed there first, one after
+        // the other. SQUACHSIM_HOLD="x,y": a finger resting there.
+        if (getenv("SQUACHSIM_BIGBTN") && !Settings::bigButtons()) Settings::toggleBigButtons();
+        if (getenv("SQUACHSIM_MODES")) uiSettingsGridModes(Settings::serious() ? GridMode::SERIOUS : Settings::boringMode() ? GridMode::TERM : GridMode::HOME);
+        for (const char* p = getenv("SQUACHSIM_TAPS"); p && *p; p = strchr(p, ';') ? strchr(p, ';') + 1 : nullptr) {
+            int tx = 0, ty = 0; bool out = false;
+            if (sscanf(p, "%d,%d", &tx, &ty) != 2) break;
+            uiSettingsTick(frame, 1000, engine);
+            const SettingsRow r = uiSettingsGridTap(frame, tx, ty, out);
+            switch (r) {
+                case SettingsRow::DESK_MODE:       uiSettingsOpenPage(SettingsPage::DESK); break;
+                case SettingsRow::JOURNAL:         uiSettingsOpenPage(SettingsPage::JOURNAL); break;
+                case SettingsRow::ALERT_CARD:      uiSettingsOpenPage(SettingsPage::ALERT_CARD); break;
+                case SettingsRow::WARDRIVE_PAGE:   uiSettingsOpenPage(SettingsPage::WARDRIVE); break;
+                case SettingsRow::WATCH_SETTINGS:  uiSettingsOpenPage(SettingsPage::WATCH); break;
+                case SettingsRow::FONTS:           uiSettingsOpenPage(SettingsPage::FONTS); break;
+#if SQW_SOUND_ROWS
+                case SettingsRow::SOUND:           uiSettingsOpenPage(SettingsPage::SOUND); break;
+                case SettingsRow::SOUND_EACH:      uiSettingsOpenPage(SettingsPage::SOUND_EACH); break;
+#endif
+                case SettingsRow::SHOW_ALL:        uiSettingsToggleShowAll(); break;
+                case SettingsRow::SEASONAL:        Settings::toggleSeasonal(); break;
+                case SettingsRow::PRIVACY:         Settings::togglePrivacyMode(); break;
+                case SettingsRow::BACKGROUND_LOCK: Settings::toggleBackgroundLocked(); break;
+                case SettingsRow::BIG_BUTTONS:     Settings::toggleBigButtons(); break;
+                case SettingsRow::BUTTON_LOOK:     Settings::cycleButtonLook(); break;
+                case SettingsRow::RESET_STATS: case SettingsRow::RESTORE_DEFAULTS: uiSettingsSetConfirm(r); break;
+                default: break;
+            }
+            if (out) fprintf(stderr, "settings: BACK, out\n");
+            else if (r != SettingsRow::NONE) fprintf(stderr, "settings: row %d\n", (int)r);
+        }
+        if (const char* v = getenv("SQUACHSIM_HOLD")) {
+            int tx = 0, ty = 0, ax, ay;
+            if (sscanf(v, "%d,%d", &tx, &ty) == 2) { uiCardsPress(false, false, 0, 0, 1000, ax, ay); uiCardsPress(true, true, tx, ty, 1001, ax, ay); }
+        }
+#endif
         if (const char* v = getenv("SQUACHSIM_ROW"))  uiSettingsNoteChanged((SettingsRow)atoi(v), 1);
         if (const char* v = getenv("SQUACHSIM_PEEK")) uiSettingsPeek((SettingsRow)atoi(v), 200);
         if (const char* v = getenv("SQUACHSIM_ASK"))  uiSettingsSetConfirm((SettingsRow)atoi(v));

@@ -111,6 +111,12 @@ uint8_t twatchGpsState();                      // main.cpp: 0 off, 1 starting, 2
 int  twatchChipC();                            // main.cpp: the chip's temperature, cached
 #endif
 
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(WS_C5_35) || defined(ZLX_ESP32_2)
+#define BATTERY_ROW 1       // BOARD BATTERY is a page of its own on these
+#else
+#define BATTERY_ROW 0
+#endif
+
 static const SettingsRow ALL_ROWS[] = {
 #if SQW_SERIOUS
     SettingsRow::SERIOUS, SettingsRow::SERIOUS_LOOK, SettingsRow::SERIOUS_HOME,
@@ -350,7 +356,7 @@ static const uint8_t WATCH_ROWS_N = sizeof(WATCH_ROWS) / sizeof(WATCH_ROWS[0]);
 // The SYSTEM page: the rarely-needed machinery, off the main list.
 static const SettingsRow SYSTEM_ROWS[] = {
     SettingsRow::PRIVACY,
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(WS_C5_35) || defined(ZLX_ESP32_2)
+#if BATTERY_ROW
     SettingsRow::BOARD_BATTERY,
 #endif
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
@@ -455,7 +461,7 @@ static bool modeLeavesOut(SettingsRow r) {
     if (Settings::serious()) {
         if (isFunRow(r)) return true;
         switch (r) {   // the looks it replaces with its own, on the desk too
-            case SettingsRow::THEME: case SettingsRow::BACKGROUND: case SettingsRow::BACKGROUND_LOCK: case SettingsRow::BORING_MODE: case SettingsRow::ALERT_CARD:
+            case SettingsRow::THEME: case SettingsRow::BACKGROUND: case SettingsRow::BACKGROUND_LOCK: case SettingsRow::BORING_MODE: case SettingsRow::ALERT_CARD: case SettingsRow::BUTTON_LOOK:
             case SettingsRow::DESK_BACKGROUND: case SettingsRow::CLOCK_FONT: case SettingsRow::CLOCK_SIZE: case SettingsRow::CLOCK_BACKDROP:
             case SettingsRow::DESK_SQUAD: case SettingsRow::DESK_CROWD: case SettingsRow::DESK_VISIT: return true;
             default: return false;
@@ -700,6 +706,46 @@ struct DisplayItem {
     SettingsRow row;   // only meaningful when !isHeader
 };
 
+// Is this row for this board, and for what its owner has earned? The modes
+// are another matter: modeLeavesOut().
+static bool rowHere(SettingsRow r) {
+#if SQW_GRID
+    if (r == SettingsRow::TURNED_OFF)  return Settings::offByHand() != 0;
+    if (r == SettingsRow::HUNT_TARGET) return s_hasHunt;
+#endif
+    // PET and AURA are hidden by not being EARNED rather than by a
+    // mode. Showing a permanently-off row for something you have never
+    // seen would give the secret away -- and a switch for an aura he
+    // does not have yet would be a switch that does nothing.
+#if SQW_SERIOUS
+    if (!Settings::serious() && (r == SettingsRow::SERIOUS_LOOK || r == SettingsRow::SERIOUS_HOME)) return false;
+#if !SQW_LOOK_TABLE && defined(ESP_PLATFORM)
+    if (r == SettingsRow::SERIOUS_LOOK) return false;      // the looks live in the push's colour table, which this board does without
+#endif
+#endif
+    if (r == SettingsRow::PET && !Squachy::anyPetUnlocked()) return false;
+    if (r == SettingsRow::AURA && !Squachy::hasAura()) return false;
+#if !SQW_STAR
+    if (r == SettingsRow::STAR_LOOK) return false;
+#endif
+    // No battery to show, no lamp to switch.
+    if (r == SettingsRow::LAVA_LAMP && !uiClearHasBattery()) return false;
+    // Not a secret, just impossible: a board without a second app slot or
+    // a Bluetooth server has nothing to update into.
+    if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK || r == SettingsRow::NEWS_FEED) && !OtaCore::available()) return false;
+    // TEXT has one size off the large panels (it never grows): no
+    // slider, rather than one with a single stop.
+    if (r == SettingsRow::FONT_TEXT && !Theme::large()) return false;
+    // A compact screen draws its own mini tiles, at one size.
+    if (r == SettingsRow::FONT_XP && Theme::compact()) return false;
+#if SQW_SOUND_ROWS && !defined(ESP32)
+    // The emulator has no speaker: the page is there for the release clip
+    // to show, and only when it asks.
+    if (r == SettingsRow::SOUND && !getenv("SQUACHSIM_SPEAKER")) return false;
+#endif
+    return true;
+}
+
 static DisplayItem s_fullItems[LIST_MAX_N + 8];
 static uint8_t     s_fullN = 0;
 static uint8_t buildDisplayList(DisplayItem* out) {
@@ -740,36 +786,7 @@ static uint8_t buildDisplayList(DisplayItem* out) {
         // What this mode has no use for goes, unless SHOW ALL is on.
         if (modeLeavesOut(r) && !(s_showAll && modeTrims())) continue;
         if (r == SettingsRow::SHOW_ALL && !modeTrims()) continue;
-        // PET and AURA are hidden by not being EARNED rather than by a
-        // mode. Showing a permanently-off row for something you have never
-        // seen would give the secret away -- and a switch for an aura he
-        // does not have yet would be a switch that does nothing.
-#if SQW_SERIOUS
-        if (!Settings::serious() && (r == SettingsRow::SERIOUS_LOOK || r == SettingsRow::SERIOUS_HOME)) continue;
-#if !SQW_LOOK_TABLE && defined(ESP_PLATFORM)
-        if (r == SettingsRow::SERIOUS_LOOK) continue;      // the looks live in the push's colour table, which this board does without
-#endif
-#endif
-        if (r == SettingsRow::PET && !Squachy::anyPetUnlocked()) continue;
-        if (r == SettingsRow::AURA && !Squachy::hasAura()) continue;
-#if !SQW_STAR
-        if (r == SettingsRow::STAR_LOOK) continue;
-#endif
-        // No battery to show, no lamp to switch.
-        if (r == SettingsRow::LAVA_LAMP && !uiClearHasBattery()) continue;
-        // Not a secret, just impossible: a board without a second app slot or
-        // a Bluetooth server has nothing to update into.
-        if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK || r == SettingsRow::NEWS_FEED) && !OtaCore::available()) continue;
-        // TEXT has one size off the large panels (it never grows): no
-        // slider, rather than one with a single stop.
-        if (r == SettingsRow::FONT_TEXT && !Theme::large()) continue;
-        // A compact screen draws its own mini tiles, at one size.
-        if (r == SettingsRow::FONT_XP && Theme::compact()) continue;
-#if SQW_SOUND_ROWS && !defined(ESP32)
-        // The emulator has no speaker: the page is there for the release clip
-        // to show, and only when it asks.
-        if (r == SettingsRow::SOUND && !getenv("SQUACHSIM_SPEAKER")) continue;
-#endif
+        if (!rowHere(r)) continue;
         rows[n++] = r;
     }
 
@@ -1232,11 +1249,22 @@ static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom,
 // drawing and hit testing -- if those two ever disagree, a tap lands on the
 // row above the one you pressed.
 
+#if SQW_GRID
+static void gridReset();
+static void gridResume();
+static void gridOpened();
+static bool gridBegin(TFT_eSPI& t, const DetectionEngine& eng);
+static void gridDraw(TFT_eSPI& t, uint32_t now);
+#endif
+
 void uiSettingsInit(TFT_eSPI& t) {
     // Arriving at Settings is arriving at its main page, at the top. Scroll memory is for moving BETWEEN pages inside one
     // visit -- carrying it across a fresh entry would drop you mid-list with
     // no idea why.
     s_page = SettingsPage::MAIN;
+#if SQW_GRID
+    gridReset();
+#endif
     helpClose();
     s_showAll = false;
     for (uint8_t i = 0; i < sizeof g_scrollFor / sizeof g_scrollFor[0]; i++) g_scrollFor[i] = 0;
@@ -1251,6 +1279,9 @@ void uiSettingsInit(TFT_eSPI& t) {
 // NETWORKS, DIAGNOSTICS...) is not arriving: it puts you on the page and at
 // the place you left. Only the pending question is dropped.
 void uiSettingsResume(TFT_eSPI& t) {
+#if SQW_GRID
+    gridResume();
+#endif
     uiSettingsSetConfirm(SettingsRow::NONE);
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
@@ -1328,6 +1359,9 @@ bool uiSettingsWentUp() { return s_wentUp; }
 void uiSettingsOpenPage(SettingsPage p) {
     if (p != s_page) { helpClose(); s_wentUp = p == uiSettingsParentPage(); }
     s_page = p;
+#if SQW_GRID
+    if (!s_wentUp) gridOpened();
+#endif
 #if SQW_SOUND_ROWS
     if (p == SettingsPage::SOUND) ShowMem::begin();   // the show's switch is one of its rows
 #endif
@@ -1339,7 +1373,7 @@ void uiSettingsOpenPage(SettingsPage p) {
 
 SettingsPage uiSettingsCurrentPage() { return s_page; }
 SettingsPage uiSettingsParentPage() {
-    if (s_page == SettingsPage::FONTS || s_page == SettingsPage::ALERT_CARD) return SettingsPage::APPEARANCE;
+    if (!SQW_GRID && (s_page == SettingsPage::FONTS || s_page == SettingsPage::ALERT_CARD)) return SettingsPage::APPEARANCE;
     if (s_page == SettingsPage::SOUND_EACH) return SettingsPage::SOUND;
 #if defined(TWATCH_S3)
     if (s_page == SettingsPage::WARDRIVE) return SettingsPage::WATCH;   // its row is on WATCH SETTINGS
@@ -1348,6 +1382,7 @@ SettingsPage uiSettingsParentPage() {
 }
 
 void uiSettingsOpenAppearance(bool open) {
+    if (SQW_GRID) return;     // no such page there: BACK is to the button it was opened from
     uiSettingsOpenPage(open ? SettingsPage::APPEARANCE : SettingsPage::MAIN);
 }
 
@@ -1405,6 +1440,9 @@ bool uiSettingsTapPinnedOk(int x, int y, int screenW, int screenH) {
 
 bool uiSettingsTapPinnedBack(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
     (void)t;
+#if SQW_GRID
+    return uiCardsHit(x, y) == UI_CARDS_BACK;
+#endif
     int bx, by, bw, bh;
     pinnedBackRect(screenW, screenH, bx, by, bw, bh);
     return x >= bx && x < bx + bw && y >= by && y < by + bh;
@@ -1828,6 +1866,12 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
     danger = false;
     value  = nullptr;
     switch (r) {
+        case SettingsRow::BIG_BUTTONS:
+            label = "BIGGER BUTTONS"; value = Settings::bigButtons() ? "ON" : "OFF";
+            break;
+        case SettingsRow::BUTTON_LOOK:
+            label = "BUTTON STYLE"; value = Theme::buttonLookName(Settings::buttonLook());
+            break;
         case SettingsRow::THEME:
             label = "THEME"; value = Theme::kPalettes[Settings::paletteIndex()].name;
             break;
@@ -2436,6 +2480,8 @@ static void drawPath(TFT_eSPI& t, int w) {
 // readings, pages, or things with no sensible "default" (a time zone).
 static bool rowIsDefault(SettingsRow r) {
     switch (r) {
+        case SettingsRow::BIG_BUTTONS:    return !Settings::bigButtons();
+        case SettingsRow::BUTTON_LOOK:    return Settings::buttonLook() == 0;
         case SettingsRow::THEME:          return Settings::paletteIndex() == 0;
         case SettingsRow::BACKGROUND:     return Settings::background() == Settings::Background::SYNTHWAVE;
         case SettingsRow::ROTATION_LOCK:  return Settings::rotationLocked() == Settings::defaultRotationLock();
@@ -2538,6 +2584,7 @@ static const char* groupSummary(RowGroupId g, const DetectionEngine& eng, bool f
 // Returns 0 for a tap on nothing of the kind, 1 for a fold or unfold, 2 for a
 // reset.
 uint8_t uiSettingsHeaderTap(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+    if (SQW_GRID) return 0;
     int top, bodyBottom, rowH, headerH, tallH;
     computeGeom(t, screenH, top, bodyBottom, rowH, headerH, tallH);
     DisplayItem items[LIST_MAX_N + 8];
@@ -2613,7 +2660,7 @@ static void drawPeek(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
     t.setTextColor(Theme::WHITE, Theme::BG);
     Ask::words(t, text, x + m, y + m + th + 6, pw - 2 * m, lh, 16, true);
     t.setTextColor(Theme::blend(Theme::WHITE, Theme::BG, 110), Theme::BG);
-    t.setCursor(x + m, y + m + th + 6 + n * lh + 1); t.print("Let go to close");
+    t.setCursor(x + m, y + m + th + 6 + n * lh + 1); t.print(SQW_GRID ? "Tap to close" : "Let go to close");
     Theme::bodyFontOff(t);
 }
 
@@ -2686,9 +2733,15 @@ void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     else                          snprintf(s_watchLabel, sizeof s_watchLabel, "EMPTY");
     if (s_hasHunt)  { strncpy(s_huntLabel,  Privacy::name(eng.huntLabel(),  pv, sizeof pv), sizeof(s_huntLabel)  - 1); s_huntLabel[sizeof(s_huntLabel)  - 1] = 0; }
 
+    s_nowMs = now;
+#if SQW_GRID
+    const int bodyBottom = h;
+    const bool wallpaper = gridBegin(t, eng);     // most pages cover it
+#else
+    const bool wallpaper = true;
     int top, bodyBottom, rowH, headerH, tallH;
     computeGeom(t, h, top, bodyBottom, rowH, headerH, tallH);
-    s_nowMs = now;
+#endif
     if (!s_foldLoaded) { s_folded = Settings::foldMask(); s_foldLoaded = true; }
 
     // Whatever background style CLEAR is showing, drawn at reduced
@@ -2708,7 +2761,7 @@ void uiSettingsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     // Only the BACKGROUND moves. Everything else on this screen still
     // begins where it did, so no content shifts.
     const int bgTop = 0;
-if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
+    if (wallpaper && !Theme::stillBackdrop(t)) switch (Settings::background()) {
         case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
         case Settings::Background::TOASTERS:   Theme::drawFlyingToasters(t, now, bgTop, bodyBottom); break;
         case Settings::Background::AQUARIUM:   Theme::drawAquarium(t, now, bgTop, bodyBottom); break;
@@ -2737,6 +2790,10 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     else if (s_page == SettingsPage::SOUND) pageTitle = ">> SOUND <<";
     else if (s_page == SettingsPage::SOUND_EACH) pageTitle = ">> EACH SOUND <<";
     Theme::drawTitleBar(t, pageTitle);
+#if SQW_GRID
+    gridDraw(t, now);
+    if (const ConfirmText* ct = confirmTextFor(s_confirmRow)) Ask::draw(t, ct->q);
+#else
     drawPath(t, w);
 
     // +6, not +4: four group headers plus the two tracking rows.
@@ -2844,9 +2901,11 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     // it is obvious which screen you are being asked about.
     if (const ConfirmText* ct = confirmTextFor(s_confirmRow)) Ask::draw(t, ct->q);
     else drawPeek(t, w, h, eng);
+#endif
 }
 
 SettingsRow uiSettingsHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+    if (SQW_GRID) return SettingsRow::NONE;
     (void)x; (void)screenW;
     int top, bodyBottom, rowH, headerH, tallH;
     computeGeom(t, screenH, top, bodyBottom, rowH, headerH, tallH);
@@ -2877,6 +2936,7 @@ void uiSettingsSetFontPreview(uint8_t kind) {
 }
 
 void uiSettingsFontTap(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+    if (SQW_GRID) return;
     int top, bodyBottom, rowH, headerH, tallH;
     computeGeom(t, screenH, top, bodyBottom, rowH, headerH, tallH);
     DisplayItem items[LIST_MAX_N + 8];
@@ -2920,6 +2980,9 @@ void uiSettingsFontTap(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
 }
 
 int uiSettingsStepHit(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+#if SQW_GRID
+    return uiCardsSide(x);
+#endif
     int top, bodyBottom, rowH, headerH, tallH;
     computeGeom(t, screenH, top, bodyBottom, rowH, headerH, tallH);
     DisplayItem items[LIST_MAX_N + 8];
@@ -2966,6 +3029,7 @@ static BarGeom barNow(TFT_eSPI& t, int screenW, int screenH) {
 }
 
 uint8_t uiSettingsBarPart(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+    if (SQW_GRID) return 0;
     const BarGeom g = barNow(t, screenW, screenH);
     // A few pixels of slack to the left: the bar is at the screen's edge,
     // and a thumb aiming at it lands a little inside.
@@ -2976,6 +3040,7 @@ uint8_t uiSettingsBarPart(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
 }
 
 void uiSettingsBarDrag(TFT_eSPI& t, int y, int grabOffset, int screenW, int screenH) {
+    if (SQW_GRID) return;
     s_pad = 0;
     const BarGeom g = barNow(t, screenW, screenH);
     if (!g.on || g_barMax <= 0) return;
@@ -2987,6 +3052,7 @@ void uiSettingsBarDrag(TFT_eSPI& t, int y, int grabOffset, int screenW, int scre
 }
 
 int uiSettingsBarGrab(TFT_eSPI& t, int y, int screenW, int screenH) {
+    if (SQW_GRID) return 0;
     const BarGeom g = barNow(t, screenW, screenH);
     if (!g.on) return 0;
     // On the thumb: hold it where it was taken. Elsewhere on the track: the
@@ -2996,3 +3062,7 @@ int uiSettingsBarGrab(TFT_eSPI& t, int y, int screenW, int screenH) {
 }
 
 void uiSettingsBarHeld(uint8_t part) { s_barHeld = (int8_t)part; }
+
+#if SQW_GRID
+#include "ui_settings_grid.inc"
+#endif

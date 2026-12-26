@@ -596,7 +596,7 @@ plenty of things that are not a Pineapple produce one.
 
 Only on a board with a LoRa radio (`SQUACH_LORA`), and only while that radio
 is listening on a LoRaWAN profile: set **LORA** to LORAWAN (WATCH SETTINGS on
-the T-Watch; Settings > SYSTEM, or LORA SETTINGS > LISTEN, on the T-Deck
+the T-Watch; Settings > TOOLS, or LORA SETTINGS > LISTEN, on the T-Deck
 Plus). The mesh chats go quiet while it listens there. Everything else on
 this page is WiFi or Bluetooth; this one comes from the sniffer in
 `docs/LORA.md`. Its counter tile reads LWAN.

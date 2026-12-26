@@ -77,7 +77,7 @@ Two board-specific behaviours, both measured rather than assumed:
 
 The board has a passive buzzer behind the same STC8 helper that runs the
 backlight (byte 246 on, 247 off). It is **off by default**. SETTINGS >
-BEHAVIOR > BUZZER turns it to NEW ONLY, and that is all it ever does: one
+ALERTS > BUZZER turns it to NEW ONLY, and that is all it ever does: one
 chirp of about a tenth of a second when the alert card goes up for a device
 this board has not logged before. It does not chirp for a device coming
 back into range, not while the power saver has dimmed the screen, not

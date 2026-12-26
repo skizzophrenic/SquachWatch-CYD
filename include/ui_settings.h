@@ -1,6 +1,7 @@
 // SquachWatch-CYD — settings screen (theme, background, invert,
 // brightness, alert confidence filter, calibration entry, reset stats)
 #pragma once
+#include "ui_cards.h"
 #include "sdr_radio.h"
 #include <TFT_eSPI.h>
 #include "detection.h"
@@ -158,6 +159,9 @@ enum class SettingsRow : uint8_t {
     SHOW_ALL,         // last on the main page: the rows this mode has no use for
     BACK,
     TURNED_OFF,      // first on the list, only while a kind of detection has been switched off by hand
+    RADIO_TOOLS,     // under TOOLS on the button pages: HUMAN SENSING and SPECTRUM, which take the radio
+    BIG_BUTTONS,     // BIGGER BUTTONS on those pages
+    BUTTON_LOOK,     // BUTTON STYLE: how every button is drawn
     COUNT,
     NONE = 255
 };
@@ -193,8 +197,8 @@ void    uiSettingsBarHeld(uint8_t part);
 // puts you where you were instead of at the top -- the list is long enough
 // that losing your place was the most-felt annoyance on this screen.
 enum class SettingsPage : uint8_t { MAIN = 0, APPEARANCE = 1, SYSTEM = 2, DESK = 3, WATCH = 4, FONTS = 5, ALERT_CARD = 6, WARDRIVE = 7, JOURNAL = 8, SOUND = 9, SOUND_EACH = 10, COUNT };
-// Where UP goes from a page: FONTS sits inside APPEARANCE, SOUND_EACH inside
-// SOUND, the rest inside MAIN.
+// Where UP goes from a page: SOUND_EACH sits inside SOUND and, on the list,
+// FONTS inside APPEARANCE; the rest inside MAIN.
 SettingsPage uiSettingsParentPage();
 void         uiSettingsOpenPage(SettingsPage p);
 bool uiSettingsWentUp();     // the last page change was to the parent of the one before
@@ -274,3 +278,18 @@ SettingsRow        uiSettingsConfirmRow();
 SettingsConfirmTap uiSettingsHitConfirm(int x, int y, int screenW, int screenH);
 // The same, but only on the two drawn buttons (NONE everywhere else).
 SettingsConfirmTap uiSettingsConfirmButtonAt(int x, int y, int screenW, int screenH);
+
+#if SQW_GRID
+// Settings as buttons (ui_settings_grid.inc), instead of the list above. A
+// tap is settled by uiCardsPress(); this is what it does: the row to act on,
+// or NONE when it was the page's own business. `out`: BACK, out of Settings.
+SettingsRow uiSettingsGridTap(TFT_eSPI& t, int x, int y, bool& out);
+SettingsRow uiSettingsGridChose();   // a choice just picked from a page of them, once
+bool        uiSettingsGridBack();    // one level up; true when that is out of Settings
+uint8_t     uiSettingsGridPlace();   // which page is up, and how deep it is
+uint8_t     uiSettingsGridDepth();
+// MODE's menu: every mode as a button, on the same pages.
+enum class GridMode : uint8_t { HOME, NEWS, TERM, DESK, SERIOUS, NONE };
+void        uiSettingsGridModes(GridMode now);
+GridMode    uiSettingsGridModeTaken();
+#endif

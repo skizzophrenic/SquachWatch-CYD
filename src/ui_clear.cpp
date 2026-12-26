@@ -5770,6 +5770,14 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     Pet::setGround(sqFeet);
     if (alleyPainted) AlleyMode::overlay(t, now, bandTop, squachyBottom);
     else if (!Settings::boringMode() && !s_infoOnly) drawPets(t, now, w, h, bandTop, petFloor);
+    // ...but under his words. The alley cat perches at the height of his bubble
+    // and sat on the line, and a pet in the air can cross it.
+    if (!Settings::boringMode() && !s_infoOnly) {
+        int bx, by, bw, bh, px = 0, py = 0;
+        if (Squachy::ownBubble(bx, by, bw, bh) &&
+            (alleyPainted || (Pet::anyOut(now) && Pet::drawnAt(px, py) && py > by - 60 && py < by + bh + 60)))
+            Squachy::redrawOwnBubble(t, now);
+    }
     if (s_infoOnly) {
         const int top = (s_tileRowsLast ? tilesTop + s_tileRowsLast * tileLineH : 18) + 6;
         int y = top;

@@ -32,7 +32,8 @@ static inline uint32_t tempo(uint32_t ms) { return ms * s_tempoPct / 100; }
 #include "squachmesh.h"     // OUTFIT_N, checked against OutfitId::COUNT below
 #endif
 #include <Arduino.h>
-#include <Preferences.h>
+#include "dry_prefs.h"
+#include "ui_cards.h"
 #include "december.h"
 #include "alley_bg.h"        // the deja vu cat needs her pack on the card
 // -DSQW_SQUACHY_LAPS splits his draw time onto the [frame] line's x slots:
@@ -393,7 +394,14 @@ static const char* const ONBOARD_LINES[] = {
     "Just want the data? Settings > TERMINAL MODE swaps me for a dashboard. No hard feelings.",
 #else
     "Down there: SCAN looks around, LOG shows history, and MODE changes the channel.",
-#if !defined(SQW_STEPPING_STONE)
+#if SQW_GRID
+    "One of them is NEWSROOM. It's my TV show! The news about what's near you. Also movies.",
+#if defined(SENSE_CYD_APP)
+    "Also in there: just the data, a desk clock, and RADIO TOOLS that feel people move.",
+#else
+    "Also in there: just the data, and a desk clock. Pick SQUACHY to get me back.",
+#endif
+#elif !defined(SQW_STEPPING_STONE)
     "First channel: NEWSROOM. It's my TV show! The news about what's near you. Also movies.",
     "Keep pressing MODE for just the data, then a desk clock, then me again.",
 #else
@@ -425,7 +433,11 @@ static const uint8_t  ONBOARD_N        = sizeof(ONBOARD_LINES) / sizeof(ONBOARD_
 // walkthrough's bubble. See armNewsTip().
 static const char* const NEWSTIP_LINES[] = {
     "Hey! Did anybody tell you I have a TV show? It's the news, about whatever is near you.",
+#if SQW_GRID
+    "There's ads. There's movies. It's under MODE. So am I, when you want me back.",
+#else
     "There's ads. There's movies. Press MODE to watch, and keep pressing it to get back to me.",
+#endif
 };
 static const uint8_t  NEWSTIP_N        = sizeof(NEWSTIP_LINES) / sizeof(NEWSTIP_LINES[0]);
 static const uint32_t NEWSTIP_AFTER_MS = 20000;  // let the board settle first
@@ -757,7 +769,7 @@ static uint32_t s_legendaryUntil = 0;
 // dedicated init() — there wasn't one before and every event already
 // funnels through trigger()), plus a little floating-heart flourish
 // while the "petted" reaction is showing.
-static Preferences s_petPrefs;
+static DryPrefs s_petPrefs;
 static bool        s_petPrefsLoaded = false;
 static uint32_t    s_petCount       = 0;
 // How he has been treated: the days, so it outlasts a restart. Fourteen
@@ -2570,6 +2582,8 @@ static bool        s_cameoBub = false;                     // drawWaving()'s las
 static int         s_cameoBX = 0, s_cameoBY = 0, s_cameoBW = 0, s_cameoBH = 0;
 static const char* s_ownLine = nullptr;                    // tick()'s bubble this frame, for redrawOwnBubble()
 static int         s_ownCx = 0, s_ownTopY = 0, s_ownTail = 0;
+static int         s_bubbleAt = -1;                         // redrawOwnBubble(): the row it was drawn on, not worked out again
+static int         s_bubbleRow = -1, s_ownRow = -1;         // ...the last bubble's, and his own this frame
 static const char* s_deferLine   = nullptr;
 static int         s_deferCx = 0, s_deferY = 0, s_deferTail = 0;
 
@@ -2635,7 +2649,7 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
         if (bx + bw > screenW - 2) bx = screenW - 2 - bw;
         if (bx < 2) bx = 2;
         if (s_spanW) { if (bx + bw > s_spanX + s_spanW) bx = s_spanX + s_spanW - bw; if (bx < s_spanX) bx = s_spanX; }
-        const int by = s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY;
+        const int by = s_bubbleAt >= 0 ? s_bubbleAt : s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY; s_bubbleRow = by;
         if (bubblePop(t, bx, by, bw, bh, now)) return;
         t.fillRoundRect(bx, by, bw, bh, 3, Theme::BG);
         t.drawRoundRect(bx, by, bw, bh, 3, Theme::VAPOR_PINK);
@@ -2676,7 +2690,7 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     // always too wide to clear the corners, so this always returns topY.
     // Written as the same call rather than a hardcoded topY so that if the
     // wrap width ever narrows, this starts rising on its own.
-    const int by = s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY;
+    const int by = s_bubbleAt >= 0 ? s_bubbleAt : s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY; s_bubbleRow = by;
     if (bubblePop(t, bx, by, bw, bh, now)) return;
     t.fillRoundRect(bx, by, bw, bh, 3, Theme::BG);
     t.drawRoundRect(bx, by, bw, bh, 3, Theme::VAPOR_PINK);
@@ -8201,7 +8215,11 @@ int bubbleHeight(TFT_eSPI& t, const char* text) {
 // somebody over it since.
 void redrawOwnBubble(TFT_eSPI& t, uint32_t now) {
     if (!s_ownLine) return;
+    // The counters are laid out again after tick(), and the row he rises to goes
+    // by them: worked out a second time it came out higher, and he had two.
+    s_bubbleAt = s_ownRow;
     drawBubble(t, s_ownCx, s_ownTopY, s_ownLine, now, true, s_ownTail);
+    s_bubbleAt = -1;
 }
 void drawDeferredBubble(TFT_eSPI& t, uint32_t now) {
     if (!s_deferLine) return;
@@ -9442,6 +9460,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                     ownW = (int16_t)lastBubbleW; ownH = (int16_t)lastBubbleH; }
         else      { ownW = 0; ownH = 0; }
         s_ownBX = ownX; s_ownBY = ownY; s_ownBW = ownW; s_ownBH = ownH;
+        s_ownRow = drew ? s_bubbleRow : -1;
     }
     // Gated: hadBubble tracks "did we draw a bubble last FRAME" for the
     // erase above. drawBubble()/drawOnboardBubble() compute identical

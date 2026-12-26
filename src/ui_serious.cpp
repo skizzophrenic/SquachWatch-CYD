@@ -1,4 +1,5 @@
 // SERIOUS MODE's screens. See serious.h.
+#include "ui_cards.h"
 #include "plain_words.h"
 #include "serious.h"
 #if SQW_SERIOUS
@@ -335,6 +336,8 @@ void tour(TFT_eSPI& t) {
         { "LOG",  "What it caught, newest first",          "What it caught" },
 #if defined(STICKS3)
         { "HOLD THE SIDE BUTTON", "Back to this home screen, from anywhere", "Home, from anywhere" },
+#elif SQW_GRID
+        { "MODE", "Live log, desk clock, radio tools",     "Every other screen" },
 #else
         { "MODE", "Summary, live log or desk clock",       "Changes the screen" },
 #endif

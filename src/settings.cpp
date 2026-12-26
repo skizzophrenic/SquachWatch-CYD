@@ -1,5 +1,6 @@
 // SquachWatch-CYD — persisted user settings implementation
 #include "settings.h"
+#include "dry_prefs.h"
 #include <sound.h>      // <>: the Cardputer Zero has its own, first on its path
 #include "sound_kit.h"
 #include "alert_skin.h"   // which alert card skins this board carries
@@ -16,8 +17,10 @@
 
 namespace Settings {
 
-static Preferences s_prefs;
+static DryPrefs s_prefs;
 static uint8_t     s_palette    = 0;
+static bool        s_bigBtn     = false;
+static uint8_t     s_btnLook = 0;
 static Background  s_background = Background::DIGITAL;
 static uint16_t    s_mascotPace   = 120;   // PACE: ms between the mascot's steps
 static uint8_t     s_mascotTempo  = 70;    // TEMPO: percent on his durations
@@ -706,6 +709,9 @@ void load() {
     s_prefs.begin("settings", false);
     s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
     s_hunt       = s_prefs.getUInt("hunt", 0);
+    s_bigBtn     = s_prefs.getBool("bigbtn", false);
+    s_btnLook    = s_prefs.getUChar("btnlook", 0);
+    if (s_btnLook >= Theme::LOOK_COUNT) s_btnLook = 0;
     s_palette    = (uint8_t)s_prefs.getUChar("pal", 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
     // SYNTHWAVE is the default a fresh device comes up on -- it is the
@@ -994,6 +1000,11 @@ void setFoldMask(uint16_t m) {
 bool    defaultRotationLock() { return DEFAULT_ROTATION_LOCK; }
 uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
 
+bool bigButtons()       { return s_bigBtn; }
+void toggleBigButtons() { s_bigBtn = !s_bigBtn; s_prefs.putBool("bigbtn", s_bigBtn); }
+uint8_t buttonLook()    { return s_btnLook; }
+void cycleButtonLook()  { s_btnLook = (s_btnLook + 1) % Theme::LOOK_COUNT; s_prefs.putUChar("btnlook", s_btnLook); }
+void rehearse(bool on)  { DryPrefs::dry() = on; }
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);
     s_prefs.putUChar("pal", s_palette);
@@ -1655,7 +1666,7 @@ void restoreDefaults() {
     // Forget the saved values and read them again: load() already knows what
     // each one starts as on this board, so there is no second list to drift.
     static const char* const KEYS[] = {
-        "pal", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
+        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
         "deskBg", "clkfont", "clksize", "clkbg", "clk24", "dskabig", "dskafull", "crwdesk", "dskcrwd", "dskvisit",
         "autoquiet", "conf", "boring", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "news",
         "typemask", "typecount", "recorders",
