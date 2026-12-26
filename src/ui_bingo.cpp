@@ -1,4 +1,5 @@
 // SquachWatch-CYD — the bingo card screen. See ui_bingo.h.
+#include "plain_words.h"
 #include "ui_bingo.h"
 #include "bingo.h"
 #include "theme.h"
@@ -57,7 +58,7 @@ const char* shortName(DetectionType t) {
 }
 
 const char* dayName(uint8_t d) {
-    static const char* NAMES[8] = { "", "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+    static const char* const NAMES[8] = { "", "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
     return d < 8 ? NAMES[d] : "";
 }
 
@@ -71,7 +72,7 @@ void drawCard(TFT_eSPI& t, int w, int h) {
     const uint8_t lines = Bingo::linesCalled();
     snprintf(head, sizeof head, "%u OF 16   %u LINE%s",
              (unsigned)Bingo::markedCount(), (unsigned)lines, lines == 1 ? "" : "S");
-    Theme::drawListHeading(t, head, Bingo::markedCount() == Bingo::CELLS ? Theme::AMBER : Theme::CYAN);
+    Theme::titleStrip(t, head);
 
     Theme::bodyFontOn(t);
     for (uint8_t i = 0; i < Bingo::CELLS; i++) {
@@ -123,7 +124,7 @@ void drawCard(TFT_eSPI& t, int w, int h) {
 }
 
 void drawStats(TFT_eSPI& t, int w, int h) {
-    Theme::drawListHeading(t, "BINGO STATS", Theme::VAPOR_PINK);
+    Theme::titleStrip(t, "BINGO STATS");
     const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
     Theme::bodyFontOn(t);
     int y = TOP + Theme::listHeadingH() + 4;
@@ -245,7 +246,7 @@ void uiBingoTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     if (s_confirm) drawConfirm(t, w, h);
     else if (s_openCell >= 0) {
         const DetectionType type = Bingo::typeAt((uint8_t)s_openCell);
-        Theme::drawInfoPanel(t, w, h, now, detectionTypeName(type), DetectionInfo::explain(type));
+        Theme::drawInfoPanel(t, w, h, now, Plain::shortName(type), DetectionInfo::explain(type));
         // The panel covers the card, so the veil above it does not matter here.
     }
 }

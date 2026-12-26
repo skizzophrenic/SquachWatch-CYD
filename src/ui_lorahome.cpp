@@ -272,7 +272,7 @@ Numbers numbers(uint32_t nowMs) {
 }
 
 void drawTiles(TFT_eSPI& t, const Numbers& n) {
-    const char* keys[4] = { "NOW", "FLOOR", "PEAK", "MARGIN" };
+    const char* const keys[4] = { "NOW", "FLOOR", "PEAK", "MARGIN" };
     const int16_t vals[4] = { n.now, n.floor, n.peak, n.margin };
     const uint16_t cols[4] = { Theme::WHITE, dim(Theme::WHITE, 120), Theme::AMBER,
                                n.margin <= -128 ? dim(Theme::WHITE, 120) : n.margin >= 15 ? Theme::GREEN : n.margin >= 6 ? Theme::AMBER : Theme::RED };
@@ -684,7 +684,7 @@ int16_t  s_ringX = 0, s_ringY = 0;
 uint32_t s_ringAt = 0;
 
 const char* compass(float deg) {
-    static const char* N[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+    static const char* const N[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
     int i = (int)((deg + 22.5f) / 45.0f) % 8; if (i < 0) i += 8;
     return N[i];
 }
@@ -921,7 +921,7 @@ void drawChatRain(TFT_eSPI& t) {
 void drawChats(TFT_eSPI& t, uint32_t now) {
     if (!s_ps) return;
     const uint16_t cols[3] = { Theme::CYAN, Theme::PINK, Theme::VAPOR_YELLOW };
-    const char* names[3] = { "MESHTASTIC", "MESHCORE", "DMs" };
+    const char* const names[3] = { "MESHTASTIC", "MESHCORE", "DMs" };
     const uint8_t c = s_dmTab ? 2 : s_net;
     const uint16_t dmUnread = uiLoraChatDmUnread();
     t.drawRect(4, CHAT_Y, 312, CHAT_BOTTOM - CHAT_Y, dim(cols[c], 110));

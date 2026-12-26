@@ -555,10 +555,117 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
     }
 }
 
+#if SQW_LETTER_WHEEL
+// Two buttons and no keyboard: one letter at a time, under the caret. DONE is
+// one step back from A, where the wheel returns after every letter.
+static const char* const WHEEL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ _<*";   // _ space, < delete, * done
+static const uint8_t WHEEL_N = 30;
+static uint8_t s_wheel = 0;
+void uiPhoneWheel(int d) {
+    s_wheel = (uint8_t)((s_wheel + WHEEL_N + d) % WHEEL_N);
+    if (WHEEL[s_wheel] == ' ') s_wheel = (uint8_t)((s_wheel + WHEEL_N + d) % WHEEL_N);
+}
+void uiPhoneWheelTake() {
+    const char c = WHEEL[s_wheel];
+    if      (c == '*') { saveAndClose(); s_wheel = 0; }
+    else if (c == '<') deleteLast();
+    else {
+        appendChar(c == '_' ? ' ' : c);
+        s_wheel = s_len >= s_max ? WHEEL_N - 1 : 0;   // full: straight to DONE
+    }
+}
+static const char* wheelWord(uint8_t i) {
+    static char one[2] = { 0, 0 };
+    const char c = WHEEL[i];
+    if (c == '*') return "DONE";
+    if (c == '<') return "DELETE";
+    if (c == '_') return "SPACE";
+    one[0] = c;
+    return one;
+}
+#endif
+
+// The button boards: no pad to draw, since nothing on the glass types.
+static void drawSmall(TFT_eSPI& t, uint32_t now) {
+    const int w = t.width(), h = t.height();
+    Theme::pageBackdrop(t, now);
+    Theme::titleStrip(t, msg() ? "YOUR MESSAGE" : "NAME YOUR SQUACHY");
+    t.setTextFont(1);
+    t.setTextWrap(false);
+    s_backY = h + 40;   // off the glass, so nothing lights it; ESC finds it all the same
+    if (msg()) {
+        Theme::textPanel(t, 20, 74);
+        t.setTextSize(2);
+        char rows[4][48];
+        const uint8_t n = Theme::wrapText(t, s_buf, w - 28, rows, 4);
+        t.setTextColor(Theme::WHITE, Theme::BG);
+        int y = 24, x = 8;
+        for (uint8_t i = 0; i < n; i++, y += 17) { t.setCursor(8, y); t.print(rows[i]); x = 8 + t.textWidth(rows[i]); }
+        if (((now / 400) % 2) == 0) t.fillRect(x + 1, (n ? y - 17 : y) + 14, 10, 2, Theme::GREEN);
+    } else {
+        Theme::textPanel(t, 30, 52);
+        const bool empty = s_len == 0;
+        const char* shown = s_buf;
+#if SQW_LETTER_WHEEL
+        const int cell = 17;
+        const int n = s_len + (s_len < s_max ? 1 : 0);
+        int x = (w - n * cell) / 2;
+        t.setTextSize(2);
+        for (uint8_t i = 0; i < s_len; i++) {
+            const char one[2] = { shown[i], 0 };
+            t.setTextColor(Theme::CYAN, Theme::BG);
+            t.setCursor(x + 3, 48); t.print(one); x += cell;
+        }
+        const char* word = wheelWord(s_wheel);
+        const bool letter = word[1] == 0;
+        if (s_len < s_max && letter) {
+            t.fillRect(x, 33, cell, 46, Theme::PURPLE);
+            t.setTextColor(Theme::WHITE, Theme::PURPLE);
+            t.setCursor(x + 3, 48); t.print(word);
+            t.setTextSize(1);
+            t.setTextColor(Theme::blend(Theme::PURPLE, Theme::WHITE, 150), Theme::PURPLE);
+            const char* a = wheelWord((uint8_t)((s_wheel + WHEEL_N - 1) % WHEEL_N));
+            if (!a[1]) { t.setCursor(x + 6, 36); t.print(a); }
+            const char* b = wheelWord((uint8_t)((s_wheel + 1) % WHEEL_N));
+            if (!b[1]) { t.setCursor(x + 6, 68); t.print(b); }
+        } else {
+            const int bw = t.textWidth(word) + 12, bx = (w - bw) / 2;
+            t.fillRect(bx, 86, bw, 20, Theme::PURPLE);
+            t.setTextColor(Theme::WHITE, Theme::PURPLE);
+            t.setCursor(bx + 6, 88); t.print(word);
+        }
+        if (empty && !letter) {
+            t.setTextSize(1); t.setTextColor(STEEL_LT, Theme::BG);
+            t.setCursor((w - t.textWidth(Squachy::nickname())) / 2, 52); t.print(Squachy::nickname());
+        }
+#else
+        if (empty) shown = Squachy::nickname();   // what an empty board keeps
+        t.setTextSize(3);
+        t.setTextColor(empty ? STEEL_LT : Theme::CYAN, Theme::BG);
+        const int x = (w - t.textWidth(shown)) / 2;
+        t.setCursor(x, 44); t.print(shown);
+        if (((now / 400) % 2) == 0) t.fillRect(empty ? x : x + t.textWidth(shown), 70, 14, 3, Theme::GREEN);
+#endif
+    }
+#if SQW_LETTER_WHEEL
+    const char* one = "FRONT: next letter   SIDE: back";
+    const char* two = "Hold FRONT to use it";
+#else
+    const char* one = "Type it on the keyboard.";
+    const char* two = "ENTER keeps it.  ESC goes back.";
+#endif
+    t.setTextSize(1);
+    t.fillRect(0, h - 25, w, 25, Theme::BG);
+    t.setTextColor(Theme::AMBER, Theme::BG);
+    t.setCursor((w - t.textWidth(one)) / 2, h - 22); t.print(one);
+    t.setCursor((w - t.textWidth(two)) / 2, h - 11); t.print(two);
+}
+
 void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     s_panelW = t.width(); s_panelH = t.height();
     (void)eng;
     if (pin()) { drawPinPad(t, now, eng, advance); return; }
+    if (Theme::compact()) { drawSmall(t, now); return; }
     const int w = t.width(), h = t.height();
 
     // The window closing is what commits a letter, so it is checked every

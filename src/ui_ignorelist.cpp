@@ -1,4 +1,5 @@
 // SquachWatch-CYD — ignored-devices screen implementation
+#include "plain_words.h"
 #include "ui_ignorelist.h"
 #include "ui_scroll.h"
 #include "theme.h"
@@ -36,19 +37,31 @@ void uiIgnoreListScroll(int delta) {
     // entry alone at the top of an otherwise empty screen.
 }
 
+// The ignored ones first, then whatever is snoozed: both are why a device
+// says nothing, and this is the one place that answers it.
+static uint8_t rowCount() { return (uint8_t)(IgnoreList::count() + IgnoreList::snoozeCount()); }
+
 static void drawRow(TFT_eSPI& t, int w, int y, int hgt, uint8_t idx) {
     const uint8_t* mac = IgnoreList::macAt(idx);
-    if (!mac) return;
+    uint8_t sm[6];
+    uint32_t left = 0;
+    bool always = false;
+    const uint8_t si = (uint8_t)(idx - IgnoreList::count());
+    const bool snoozed = !mac;
+    if (snoozed) {
+        if (!IgnoreList::snoozeInfo(si, sm, left, always)) return;
+        mac = sm;
+    }
 
     // The same two-line shape a LOG row uses: the type in its own colour on
     // top, the MAC underneath. A column of bare MACs told you that you had
     // muted something without telling you what, and the log entry that would
     // have answered that has usually scrolled out of the ring by then.
-    const DetectionType ty = IgnoreList::typeAt(idx);
+    const DetectionType ty = snoozed ? IgnoreList::snoozeType(si) : IgnoreList::typeAt(idx);
     Theme::menuFontOn(t, false);   // FONTS > MENUS
     t.setTextColor(Theme::colorFor(ty), Theme::BG);
     t.setCursor(6, y + 3);
-    t.print(detectionTypeName(ty));
+    t.print(Plain::shortName(ty));
 
     char buf[20];
     Privacy::mac(buf, sizeof buf, mac);
@@ -56,13 +69,23 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, uint8_t idx) {
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::WHITE, Theme::BG);
     t.setCursor(6, macY);
-    t.print(buf);
+    if (snoozed) {
+        // How long it has left, in the address's place: that is the question
+        // here, and the row is too narrow for both.
+        const uint32_t m = (left + 59999UL) / 60000UL;
+        char z[24];
+        if (always)      snprintf(z, sizeof z, "SNOOZED");
+        else if (m < 60) snprintf(z, sizeof z, "SNOOZED %um MORE", (unsigned)m);
+        else             snprintf(z, sizeof z, "SNOOZED %uh %02um MORE", (unsigned)(m / 60), (unsigned)(m % 60));
+        t.setTextColor(Theme::AMBER, Theme::BG);
+        t.print(z);
+    } else t.print(buf);
     Theme::bodyFontOff(t);
 
     // REMOVE, drawn as a real button so it reads as the one thing on the
     // row you can press. Its rect matches uiIgnoreListHitRemove() exactly.
     const int bw = REMOVE_W - 12, bh = 20;
-    Theme::drawButton(t, w - REMOVE_W + 4, y + (hgt - bh) / 2, bw, bh, "REMOVE", false);
+    Theme::drawButton(t, w - REMOVE_W + 4, y + (hgt - bh) / 2, bw, bh, snoozed ? "WAKE" : "REMOVE", false);
 
     t.drawFastHLine(4, y + hgt - 1, w - 8, Theme::PURPLE);
 }
@@ -76,10 +99,10 @@ void uiIgnoreListTick(TFT_eSPI& t, uint32_t now) {
 
     t.fillRect(0, 0, w, h, Theme::BG);
     Theme::drawTitleBar(t, ">> IGNORED <<");
-    Theme::drawListHeading(t, "IGNORED", Theme::AMBER);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::titleStrip(t, "IGNORED");
+    Theme::drawPinnedBack(t);
 
-    const uint8_t n = IgnoreList::count();
+    const uint8_t n = rowCount();
     if (n == 0) {
         // An empty list is the normal state for most people, so it gets a
         // real explanation rather than a blank screen that reads as broken.
@@ -114,7 +137,9 @@ void uiIgnoreListTick(TFT_eSPI& t, uint32_t now) {
     // Count, bottom right, so you can tell at a glance whether the list is
     // longer than the screen without having to scroll to find out.
     char cnt[24];
-    snprintf(cnt, sizeof(cnt), "%u / %u", (unsigned)n, (unsigned)IgnoreList::MAX);
+    const unsigned zz = IgnoreList::snoozeCount();
+    if (zz) snprintf(cnt, sizeof(cnt), "%u + %u SNOOZED", (unsigned)IgnoreList::count(), zz);
+    else    snprintf(cnt, sizeof(cnt), "%u / %u", (unsigned)n, (unsigned)IgnoreList::MAX);
     Theme::bodyFontOn(t);
     t.setTextColor(Theme::VAPOR_PURPLE, Theme::BG);
     t.setCursor(w - t.textWidth(cnt) - 8, Theme::listHeadingY(t));
@@ -132,7 +157,7 @@ uint8_t uiIgnoreListHitRemove(TFT_eSPI& t, int x, int y, int screenW, int screen
     computeGeom(t, screenH, top, bodyBottom, rowH);
     if (x < screenW - REMOVE_W) return 0xFF;      // not in the REMOVE column
 
-    const uint8_t n = IgnoreList::count();
+    const uint8_t n = rowCount();
     uiClampScroll(g_scroll, (int)n, bodyBottom - top, rowH);
     int ry = top;
     for (uint8_t i = (uint8_t)g_scroll; i < n && ry + rowH <= bodyBottom; i++) {

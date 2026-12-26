@@ -2,16 +2,17 @@
 //
 // A device seen on three different days gets a name from a short list --
 // the Ring you pass every morning is Gary from then on -- and Squachy
-// greets it like a neighbour. Sixteen of them, kept in one small NVS blob;
-// when the table is full the one not seen for longest makes room. Days
-// come from the clock, so nothing becomes a regular until it is set.
+// greets it like a neighbour. Thirty-two of them, kept in one small NVS blob;
+// when the table is full the stranger not seen for longest makes room, and a
+// named one only when there are no strangers left. Days come from the clock,
+// so nothing becomes a regular until it is set.
 #pragma once
 #include <stdint.h>
 #include "state.h"
 
 namespace Regulars {
 
-static const uint8_t CAP        = 16;
+static const uint8_t CAP        = 32;
 static const uint8_t DAYS_TO_BE = 3;   // seen on this many days: a regular
 
 void begin();
@@ -31,6 +32,12 @@ bool takeNewRegular(const uint8_t* mac);
 uint8_t count();   // regulars (named) in the table
 // The named ones, in table order, for the show's cast card: false past the end.
 bool at(uint8_t i, const char*& name, uint8_t& days, DetectionType& type);
+
+// The same one's last two weeks: bit 0 today, bit 13 the first of them.
+uint16_t bitsAt(uint8_t i);
+// One that was here every day of the last week and has not been seen today:
+// its name and how many days it has been about. Null when nobody is missing.
+const char* missing(uint8_t& days);
 
 void reset();
 

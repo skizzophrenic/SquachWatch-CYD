@@ -106,7 +106,7 @@ void swCaller(const DetectionEngine& eng, uint8_t i, char* out, size_t n) {
     if (!d) return;
     char nm[22]; const char* pn = Privacy::name(d->name, nm, sizeof nm);
     const char* tl = DetectionInfo::titleFor(d->type, d->vendor, pn);
-    snprintf(out, n, "%.18s", tl && tl[0] ? tl : detectionTypeName(d->type));
+    snprintf(out, n, "%.18s", tl && tl[0] ? tl : Plain::shortName(*d));
     for (char* q = out; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
 }
 
@@ -731,9 +731,11 @@ void swLoopDesk(TFT_eSPI& t, uint8_t mask, uint8_t loop, uint32_t now, bool talk
     else if (mask & LD_SQ) squachy(t, wear(O_PLAIN), SX(226), by + SY(4), now, 1.05f, false, VP::SAD);   // shoved along
     if (mask & LD_VOID) squachy(t, wear(O_VOID), mask & LD_BOT ? SX(172) : SX(206), by, now, 1.25f, talking && !(mask & LD_BOT), VP::NONE);
     if (mask & LD_BOT) {   // he took his place. He is facing the wrong way
-        const float sc = 1.35f * K; const int x = SX(240), hy = SY(78);
-        const int x0 = x - (int)(BK_ROBOT.w * sc / 2);
-        drawBack(t, BK_ROBOT, x, hy, sc, false); plasma(t, BK_ROBOT, x0, hy, sc, now); drawBack(t, BK_FEZ, x, hy, sc, false); tassel(t, x0, hy, sc, now, 0);
+        const float sc = 1.05f * K; const int x = SX(240), hy = top - (int)(58 * sc);
+        const uint16_t rim[3] = { rgb(73, 73, 85), rgb(146, 146, 170), rgb(219, 219, 255) };
+        rowArt(t, RA_ROBOT0, RA_ROBOT_PAL, rim, { x, hy, sc, false, 0, 0, Sway::NONE, 0, 0, 0 }, top + 2);
+        domePlasma(t, x, hy + (int)(24 * sc), 21 * sc, now, talking, top);
+        rowArt(t, RA_FEZ0, RA_FEZ_PAL, rim, { x + (int)(6 * sc), hy - (int)(15 * sc), sc, false, 0, 0, Sway::NONE, 0, 0, 0 }, hy + (int)(9 * sc));
     }
     t.fillRect(SX(30), top, SX(260), SY(44), rgb(43, 63, 138)); coverText(SX(30), top, SX(260), SY(44));
     t.fillRect(SX(30), top, SX(260), SY(5), rgb(130, 164, 255)); t.fillRect(SX(30), top + SY(5), SX(260), SY(2), rgb(20, 30, 80));

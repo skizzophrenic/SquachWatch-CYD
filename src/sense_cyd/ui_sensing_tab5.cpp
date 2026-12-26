@@ -216,8 +216,16 @@ void modeDots(TFT_eSPI& t) {
         else t.fillCircle(x, 8, 3, mixc(Theme::BG, Theme::PURPLE, 110));
     }
 }
+// SERIOUS MODE's buttons are taller, and covered the last path, SCOPE's panel
+// and VITALS' log. These pages fill the screen down to the usual bar, so they
+// keep its height (a Tab5 owner's report, 2026-12-24).
+Theme::ButtonBarGeom bar(int w, int h) {
+    Theme::ButtonBarGeom g = Theme::computeButtonBar(w, h);
+    if (g.y < h - 36) { g.y = h - 36; g.h = 30; }
+    return g;
+}
 void buttons(TFT_eSPI& t) {
-    const Theme::ButtonBarGeom g = Theme::computeButtonBar(t.width(), t.height());
+    const Theme::ButtonBarGeom g = bar(t.width(), t.height());
     static const char* const SENSE[3] = { "[ BACK ]", "[ RECAL ]", "[ SLEEP ]" };
     static const char* const SNEAKB[3] = { "[ BACK ]", "[ START RUN ]", "[ LEVEL ]" };
     static const char* const VITB[3] = { "[ BACK ]", "[ NEW SESSION ]", "[ SLEEP ]" };
@@ -650,7 +658,7 @@ void tabsAndList(TFT_eSPI& t, uint32_t now) {
     const int y0 = ly + 21;
     if (s_tab == 0) {
         for (uint8_t k = 0; k < Tab5Sense::PATHS; k++) {
-            const int y = y0 + k * 18;
+            const int y = y0 + k * 17;
             const Tab5Sense::Path& p = Tab5Sense::path(k);
             const char* nm = pathName(k);
             const uint16_t pc = P(6) ? *pathColour(k) : Theme::CYAN;
@@ -686,11 +694,11 @@ void tabsAndList(TFT_eSPI& t, uint32_t now) {
             char b[64];
             const uint32_t ago = (now - ev[k].at) / 1000;
             if (ago < 120) snprintf(b, sizeof b, "%lu s ago", (unsigned long)ago); else snprintf(b, sizeof b, "%lu min ago", (unsigned long)(ago / 60));
-            text(t, 12, y0 + k * 18, b, k == 0 ? Theme::WHITE : Theme::CYAN, Theme::BG, 2);
+            text(t, 12, y0 + k * 17, b, k == 0 ? Theme::WHITE : Theme::CYAN, Theme::BG, 2);
             if (ev[k].open) snprintf(b, sizeof b, "moving now, %lu s so far", (unsigned long)(ev[k].ms / 1000));
             else if (ev[k].ms < 10000) snprintf(b, sizeof b, "movement for %.1f s", ev[k].ms / 1000.0f);
             else snprintf(b, sizeof b, "movement for %lu s", (unsigned long)((ev[k].ms + 500) / 1000));
-            text(t, 200, y0 + k * 18, b, ev[k].open ? Theme::VAPOR_PINK : mixc(Theme::BG, Theme::WHITE, 200), Theme::BG, 2);
+            text(t, 200, y0 + k * 17, b, ev[k].open ? Theme::VAPOR_PINK : mixc(Theme::BG, Theme::WHITE, 200), Theme::BG, 2);
         }
     } else {
         const SenseReport& s = Tab5Sense::last();
@@ -702,9 +710,9 @@ void tabsAndList(TFT_eSPI& t, uint32_t now) {
         text(t, 12, y0, b, Tab5Sense::monster() ? Theme::VAPOR_PINK : Theme::CYAN, Theme::BG, 2);
         snprintf(b, sizeof b, "%s GHz channel %u, %s", Tab5Sense::ghz(s), (unsigned)s.chan,
                  s.mode == SENSE_MODE_STA ? "joined, pinging the router" : (s.mode == SENSE_MODE_PARK ? "listening on one channel" : "starting"));
-        text(t, 12, y0 + 18, b, Theme::CYAN, Theme::BG, 2);
-        snprintf(b, sizeof b, "%u samples a second, %lu lost", (unsigned)s.rate, (unsigned long)s.drop); text(t, 12, y0 + 36, b, Theme::CYAN, Theme::BG, 2);
-        snprintf(b, sizeof b, "%lu lines heard, %lu garbled", (unsigned long)Tab5Sense::lines(), (unsigned long)Tab5Sense::badLines()); text(t, 12, y0 + 54, b, Theme::CYAN, Theme::BG, 2);
+        text(t, 12, y0 + 17, b, Theme::CYAN, Theme::BG, 2);
+        snprintf(b, sizeof b, "%u samples a second, %lu lost", (unsigned)s.rate, (unsigned long)s.drop); text(t, 12, y0 + 34, b, Theme::CYAN, Theme::BG, 2);
+        snprintf(b, sizeof b, "%lu lines heard, %lu garbled", (unsigned long)Tab5Sense::lines(), (unsigned long)Tab5Sense::badLines()); text(t, 12, y0 + 51, b, Theme::CYAN, Theme::BG, 2);
     }
 }
 
@@ -1136,26 +1144,26 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
     }
     // Feet clear of the PATH ACTIVITY panel below him (drawn after him, it
     // cut his feet off at 252).
-    squachy(t, -1, pose, 552, 238, 1.55f, now, say[0] ? say : nullptr);
+    squachy(t, -1, pose, 552, 236, 1.55f, now, say[0] ? say : nullptr);
     const uint16_t panel = mixc(Theme::BG, Theme::PURPLE, 34);
-    t.fillRect(470, 244, 162, 86, panel); t.drawRect(470, 244, 162, 86, Theme::PURPLE);
+    t.fillRect(470, 242, 162, 80, panel); t.drawRect(470, 242, 162, 80, Theme::PURPLE);
     if (FX(FX_CONSOLE)) {
         // The room's state and score on top; under it every path's activity
         // as a tall bar with its name, so you can see which ones you're crossing.
         t.setTextFont(2); t.setTextSize(1); t.setTextColor(w.c, panel);
-        t.setCursor(478, 248); t.print(w.w);
+        t.setCursor(478, 244); t.print(w.w);
         char sb[8]; if (fresh && s.state >= SENSE_STATE_STILL) snprintf(sb, sizeof sb, "%u", (unsigned)s.score); else snprintf(sb, sizeof sb, "--");
-        text(t, 626, 248, sb, Theme::WHITE, panel, 2, 2);
-        text(t, 478, 268, "PATH ACTIVITY", mixc(panel, Theme::WHITE, 150), panel, 1);
+        text(t, 626, 244, sb, Theme::WHITE, panel, 2, 2);
+        text(t, 478, 262, "PATH ACTIVITY", mixc(panel, Theme::WHITE, 150), panel, 1);
         for (uint8_t k = 0; k < Tab5Sense::PATHS; k++) {
             const Tab5Sense::Path& p = Tab5Sense::path(k);
             const bool hot = pathHot(p);
             const int x0 = 476 + k * 38, h = p.live ? 1 + (p.score > 100 ? 100 : p.score) * 34 / 100 : 1;
-            t.fillRect(x0 + 4, 280, 26, 36, mixc(panel, Theme::BG, 120));
-            t.fillRect(x0 + 4, 316 - h, 26, h, hot ? Theme::PINK : *pathColour(k));
-            t.drawFastHLine(x0 + 4, 316 - MOTION_LINE * 34 / 100, 26, Theme::AMBER);
+            t.fillRect(x0 + 4, 273, 26, 36, mixc(panel, Theme::BG, 120));
+            t.fillRect(x0 + 4, 309 - h, 26, h, hot ? Theme::PINK : *pathColour(k));
+            t.drawFastHLine(x0 + 4, 309 - MOTION_LINE * 34 / 100, 26, Theme::AMBER);
             char l[4] = { 0 }; strncpy(l, pathName(k), 3);
-            text(t, x0 + 17, 319, l, p.live ? (hot ? Theme::PINK : *pathColour(k)) : mixc(panel, Theme::WHITE, 90), panel, 1, 1);
+            text(t, x0 + 17, 311, l, p.live ? (hot ? Theme::PINK : *pathColour(k)) : mixc(panel, Theme::WHITE, 90), panel, 1, 1);
         }
     } else {
     for (int q = 0; q < 8; q++) t.fillRect(478 + q * 9, 250, 6, 4, (hash32(q + now / 300) & 1) ? Theme::GREEN : mixc(Theme::BG, Theme::GREEN, 60));
@@ -1615,7 +1623,7 @@ void drawVitals(TFT_eSPI& t, uint32_t now) {
         t.drawFastVLine(x, VWY + VWH, pm % 30 ? 3 : 6, mixc(Theme::BG, Theme::WHITE, pm % 30 ? 90 : 160));
         if (pm % 30 == 0) { snprintf(b, sizeof b, "%d", pm); textT(t, x, VWY + VWH + 8, b, mixc(Theme::BG, Theme::WHITE, 160), 1, 1); }
     }
-    textT(t, VX + VW, VWY + VWH + 18, "/MIN", mixc(Theme::BG, Theme::WHITE, 130), 1, 2);
+    textT(t, VX + VW - 14, VWY + VWH + 6, "/MIN", mixc(Theme::BG, Theme::WHITE, 130), 1, 2);
     textT(t, VX - 4, VWY + 2, "NOW", mixc(Theme::BG, Theme::WHITE, 150), 1, 2);
     textT(t, VX - 4, VWY + VWH - 9, "-30s", mixc(Theme::BG, Theme::WHITE, 150), 1, 2);
     if (enough && !m.motion) { const int x = vfx(m.peakHz); t.fillTriangle(x, VWY + 9, x - 5, VWY + 1, x + 5, VWY + 1, Theme::CYAN); }
@@ -1740,14 +1748,14 @@ void drawVitals(TFT_eSPI& t, uint32_t now) {
     else if (!enough) snprintf(b, sizeof b, "Sit still for me...");
     else snprintf(b, sizeof b, "Hmm, noisy...");
     t.setTextFont(2); const int bw = t.textWidth(b) + 14;
-    t.fillRect(580 - bw, 305, bw, 24, Theme::BG); t.drawRect(580 - bw, 305, bw, 24, Theme::CYAN);
-    f2(t, 587 - bw, 309, b, Theme::CYAN);
+    t.fillRect(580 - bw, 298, bw, 23, Theme::BG); t.drawRect(580 - bw, 298, bw, 23, Theme::CYAN);
+    f2(t, 587 - bw, 301, b, Theme::CYAN);
     // Squachy himself in the corner (the app drew a goggled "Dr. Squach" head
     // here; the real one reads better, asked for 2026-11-17).
     {
         using VP = Squachy::VisitPose;
         const VP pose = m.motion ? VP::STARTLED : (lock || clean) ? VP::CHEER : !enough ? VP::NONE : VP::CROUCH;
-        squachy(t, -1, pose, 612, 331, 0.55f, now);
+        squachy(t, -1, pose, 612, 323, 0.45f, now);
     }
 }
 
@@ -1789,7 +1797,7 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
 }
 
 SensingTap uiSensingTap(int x, int y, int screenW, int screenH, uint32_t now) {
-    const Theme::ButtonBarGeom g = Theme::computeButtonBar(screenW, screenH);
+    const Theme::ButtonBarGeom g = bar(screenW, screenH);
     if (y >= g.y && y <= g.y + g.h) {
         int k = -1;
         for (int i = 0; i < 3; i++) if (x >= g.x[i] && x <= g.x[i] + g.w[i]) k = i;

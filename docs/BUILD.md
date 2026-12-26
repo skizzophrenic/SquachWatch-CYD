@@ -144,6 +144,12 @@ The serial console on the CYD builds runs at **2,000,000 baud**
 At 115200 it reads as garbage. The AWOK uses 921600, and the ESP32-S3
 and C5 boards 115200.
 
+At every start it prints the name, the board, the version and why it
+started. Type `HELP` for the commands worth knowing, `HELLO` for the
+greeting again in color, and `CRASH` for what to copy into a report after
+a crash. The S3, C5 and Tab5 boards drop their port while they restart, so
+a window opened late misses the greeting: `HELLO` brings it back.
+
 ## First boot
 
 The CYD will reboot and:
@@ -241,6 +247,10 @@ with the crash on it. Those are the things to put in a bug report.
   platform (pioarduino, Arduino 3.3) whose installer can break `pio`
   for every other board. Build it with its own `PLATFORMIO_CORE_DIR`.
   The same goes for `marauder-v8` and `tab5`.
+- **`marauder-v8` and `zlx-esp32-2` are two programs**, like the classic
+  boards: SquachWatch at `0x190000` and the updater at `0x10000`
+  (`partitions_updater_8mb.csv`). `python tools/flash_known.py COMx` builds
+  and writes both.
 - **One `pio run` at a time.** Two builds running at once can wipe
   each other's `.pio/build` folders.
 - **CI builds every board.** Each board in `tools/boards.json` builds on

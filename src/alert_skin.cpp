@@ -4,6 +4,10 @@
 // the lab's, in the 320x240 design space, and SC maps it onto the panel.
 #include "alert_skin.h"
 #include "theme.h"
+#include "card_text.h"
+#include "clock.h"
+#include "detection.h"
+#include "squachy.h"
 #include <Arduino.h>
 #include <math.h>
 #include <string.h>
@@ -82,24 +86,24 @@ static void buildLuts() {
 static uint8_t s_gadget = 0;   // the card being drawn is this hacker gadget (0: its type's icon)
 struct SC {
     TFT_eSPI& t;
-    float k; int ox, oy, pw, ph, ts;
+    float k, kx, ky; int ox, oy, pw, ph, ts;   // kx, ky stretch the layout to the panel; k, the smaller, sizes round things
     Theme::BangersSize bs;
     SC(TFT_eSPI& tt) : t(tt) {
         pw = t.width(); ph = t.height();
-        const float kx = pw / 320.0f, ky = ph / 240.0f;
+        kx = pw / 320.0f; ky = ph / 240.0f;
         k = kx < ky ? kx : ky;
-        ox = (int)((pw - 320 * k) / 2); oy = (int)((ph - 240 * k) / 2);
+        ox = oy = 0;
         ts = k >= 2.0f ? (int)k : 1;
         bs = k >= 2.0f ? Theme::BangersSize::LG : Theme::BangersSize::MD;
     }
-    int X(float x) const { return ox + (int)lroundf(x * k); }
-    int Y(float y) const { return oy + (int)lroundf(y * k); }
+    int X(float x) const { return ox + (int)lroundf(x * kx); }
+    int Y(float y) const { return oy + (int)lroundf(y * ky); }
     int L(float v) const { const int r = (int)lroundf(v * k); return r < 1 ? 1 : r; }
     // design-space extents of the whole panel, for the desk
-    float dx0() const { return -ox / k; }
-    float dy0() const { return -oy / k; }
-    float dw() const { return pw / k; }
-    float dh() const { return ph / k; }
+    float dx0() const { return -ox / kx; }
+    float dy0() const { return -oy / ky; }
+    float dw() const { return pw / kx; }
+    float dh() const { return ph / ky; }
 
     void fillRect(float x, float y, float w, float h, uint16_t c) { const int x0 = X(x), y0 = Y(y), x1 = X(x + w), y1 = Y(y + h); if (x1 > x0 && y1 > y0) t.fillRect(x0, y0, x1 - x0, y1 - y0, c); }
     void drawRect(float x, float y, float w, float h, uint16_t c) { const int x0 = X(x), y0 = Y(y); int ww = X(x + w) - x0, hh = Y(y + h) - y0; if (ww < 1) ww = 1; if (hh < 1) hh = 1; t.drawRect(x0, y0, ww, hh, c); }
@@ -118,16 +122,16 @@ struct SC {
         if (rr * 2 > ww) rr = ww / 2; if (rr * 2 > hh) rr = hh / 2; if (ww > 0 && hh > 0) t.drawRoundRect(x0, y0, ww, hh, rr, c);
     }
     // the 5x7 font: design widths, drawn at ts
-    float textW(const char* s) const { return strlen(s) * 6.0f * ts / k; }
+    float textW(const char* s) const { return strlen(s) * 6.0f * ts / kx; }
     float text(float x, float y, const char* s, uint16_t c) {
         t.setTextFont(1); t.setTextSize(ts); t.setTextWrap(false); t.setTextColor(c);
-        t.setCursor(X(x), Y(y) + (int)((8 * k - 8 * ts) / 2)); t.print(s);
+        t.setCursor(X(x), Y(y) + (int)((8 * ky - 8 * ts) / 2)); t.print(s);
         return x + textW(s);
     }
     void textC(float cx, float y, const char* s, uint16_t c) { text(cx - textW(s) / 2, y, s, c); }
     void textR(float rx, float y, const char* s, uint16_t c) { text(rx - textW(s), y, s, c); }
     // Bangers: MD, or LG on the big panels
-    float bangW(const char* s) const { return Theme::bangersTextWidth(s, bs) / k; }
+    float bangW(const char* s) const { return Theme::bangersTextWidth(s, bs) / kx; }
     float bang(float x, float y, const char* s, uint16_t c) { Theme::drawBangersText(t, X(x), Y(y), s, c, bs); return x + bangW(s); }
     void bangC(float cx, float y, const char* s, uint16_t c) { bang(cx - bangW(s) / 2, y, s, c); }
     // Bangers inside a box (a button), with the same gap all round: centred by
@@ -201,6 +205,28 @@ struct RR { int x, y, w, h, r; bool in(int px, int py) const {
     const int cy = py < y + r ? y + r : py > y + h - 1 - r ? y + h - 1 - r : py;
     return (px - cx) * (px - cx) + (py - cy) * (py - cy) <= r * r; } };
 static RR rrOf(SC& s, float x, float y, float w, float h, float r) { return { s.X(x), s.Y(y), s.X(x + w) - s.X(x), s.Y(y + h) - s.Y(y), (int)lroundf(r * s.k) }; }
+// The same as remap() for a rounded box, less a rounded hole in it. A row of
+// either is one run, so its ends are found once and nothing between is tested.
+static void remapBox(SC& s, const RR& o, const RR* hole, const uint8_t* lut) {
+    auto ends = [](const RR& r, int y, int& a, int& b) {
+        a = r.x; b = r.x + r.w;
+        while (a < b && !r.in(a, y)) a++;
+        while (b > a && !r.in(b - 1, y)) b--;
+    };
+    const bool fb = s_fb && s_fbW == s.pw;
+    auto run = [&](int y, int a, int b) {
+        if (a < 0) a = 0;
+        if (b > s.pw) b = s.pw;
+        if (fb) { uint8_t* p = s_fb + y * s_fbW; for (int x = a; x < b; x++) p[x] = lut[p[x]]; }
+        else for (int x = a; x < b; x++) s.t.drawPixel(x, y, from332(lut[to332(s.t.readPixel(x, y))]));
+    };
+    for (int y = o.y < 0 ? 0 : o.y; y < o.y + o.h && y < s.ph; y++) {
+        int a, b, ha, hb;
+        ends(o, y, a, b);
+        if (hole) ends(*hole, y, ha, hb); else ha = hb = b;
+        if (ha >= hb) run(y, a, b); else { run(y, a, ha); run(y, hb, b); }
+    }
+}
 
 // ---- time --------------------------------------------------------------------------------
 struct Clk { uint32_t age, amb, qa; uint8_t queue; };
@@ -220,6 +246,12 @@ static void zoomRects(SC& s, const float from[4], const float to[4], float k, co
     }
 }
 
+// Squachy's entrance (alert_card_plain.h) fills the whole screen for its first
+// ENTER_MS, so nothing behind it is drawn until then: that was a third of each frame.
+static const uint32_t ENTER_MS = 950;
+static uint32_t s_enterAge = 100000u;
+static bool covered() { return s_enterAge < ENTER_MS; }
+
 // ---- the opener's sunset, moving -----------------------------------------------------------
 struct Wall { float horizon, sunX, sunR; bool hill; };
 static uint16_t skyAt(float f) {   // the band colour a fraction of the way down the sky
@@ -229,6 +261,7 @@ static uint16_t skyAt(float f) {   // the band colour a fraction of the way down
 // SPI panel shows that as tearing: a horizontal seam where the old frame meets
 // the new one. Only small things move on the skins now.
 static void wallpaper(SC& s, float x, float y, float w, float h, const Wall& o, uint32_t) {
+    if (covered()) return;
     const uint32_t amb = 0;
     const float hz = y + h * o.horizon, sh = hz - y;
     const float stops[6] = { 0, 0.30f, 0.52f, 0.80f, 0.95f, 1.0f };
@@ -281,77 +314,18 @@ static void desk(SC& s, bool sunset, const Wall& o, uint32_t amb, uint16_t plain
 }
 
 // ---- the shared content ------------------------------------------------------------------
-struct K {   // the content's colours, per skin
-    uint16_t bg, text, muted, accent, type, line, lineHi, stop, here, pin, warn, good,
-             boxBg, boxEdge, check, ladBg, ladEdge, ladOld, ladNew, ladHot, ladText, chipA, chipB, key, rule;
-};
-static K KD() { return { P.indigo, P.pale, P.dim, P.peach, P.lav, P.mauve, P.rose2, P.pale, P.peach, P.peach, P.gold, P.mint,
-                         P.pale, P.night, P.night, P.night, P.slate2, P.slate, P.aqua, P.peach, P.pale, P.gold, P.lav, P.dim, P.slate2 }; }
-static K KL() { return { P.pale, P.night, P.plum2, P.mauve, P.plum2, P.rose2, P.mauve, P.plum2, P.rose, P.rose, P.mauve, P.mint,
-                         P.pale, P.plum2, P.mauve, P.indigo, P.plum2, P.slate, P.aqua, P.peach, P.pale, P.mauve, P.plum2, P.plum2, P.lav }; }
+struct K { uint16_t bg, text, muted, accent, warn, good; };   // the content's colours, per skin
+static K KD() { return { P.indigo, P.pale, P.dim, P.peach, P.gold, P.mint }; }
+static K KL() { return { P.pale, P.night, P.plum2, P.mauve, P.mauve, P.mint }; }
 struct Box { float x, y, w, h; };
-struct CO { bool verdict = true, type = true, chips = true, chipRound = false, fill = true; float ladW = 60; };
+struct CO { bool verdict = true, fill = true; };   // verdict: say NEW or MET in the card, its title bar does not
 
-static uint16_t verdictCol(const Card& c, const K& k) {
-    switch (c.verdict) { case Verdict::FOLLOWING: return k.accent; case Verdict::SPAM: return k.warn; case Verdict::MET: return k.type; default: return k.text; }
-}
 // fit a string into a design width, cutting it short
 static const char* fitTo(SC& s, const char* src, float maxW, char* buf, size_t n) {
     const int cap = (int)(maxW / (6.0f * s.ts / s.k));
     size_t len = strlen(src); if ((int)len <= cap || cap <= 0) return src;
     if ((size_t)cap >= n) return src;
     memcpy(buf, src, cap); buf[cap] = 0; return buf;
-}
-static void trail(SC& s, const Card& c, float L, float R, float ay, const K& k, const Clk& ck, bool dwell) {
-    const float ly = ay + 30, xs0 = L + 34, xs2 = R - 20, span = xs2 - xs0;
-    s.fillRect(xs0 - 14, ly - 2, xs2 + 10 - (xs0 - 14), 4, k.line); s.hline(xs0 - 14, ly - 2, xs2 + 10 - (xs0 - 14), k.lineHi);
-    if (!c.nStops) { s.text(xs0 - 14, ly + 12, "JUST HEARD. NO TRAIL YET.", k.muted); return; }
-    float xs[Detection::STOPS_N];
-    for (uint8_t i = 0; i < c.nStops; i++) xs[i] = xs0 + span * c.stops[i].pos / 1000.0f;
-    const uint8_t last = c.nStops - 1;
-    for (uint8_t i = 1; i < c.nStops; i++) if (c.stops[i].leg[0]) s.textC((xs[i - 1] + xs[i]) / 2, ly - 12, c.stops[i].leg, k.muted);
-    const float hx = xs[last];
-    if (c.hereLast) {
-        const float pulse = (ck.amb % 1600) / 1600.0f;
-        if (pulse < 0.85f) s.drawCircle(hx, ly, 9 + roundf(pulse * 9), mix565(k.pin, k.bg, ease(pulse / 0.85f)));
-    }
-    for (uint8_t i = 0; i < c.nStops; i++) {
-        const float nx = xs[i]; const bool isLast = i == last, here = isLast && c.hereLast;
-        const float r = isLast ? 8 : 7;
-        s.fillCircle(nx, ly, r, k.bg); s.drawCircle(nx, ly, r, k.stop); s.drawCircle(nx, ly, r - 1, k.stop);
-        s.fillCircle(nx, ly, isLast ? 4 : 3, here ? k.here : k.stop);
-        if (!here) { s.t.setTextSize(s.ts * 2); const float tw = strlen(c.stops[i].time) * 12.0f * s.ts / s.k;
-                     s.t.setTextFont(1); s.t.setTextColor(k.text); s.t.setCursor(s.X(nx - tw / 2), s.Y(ay)); s.t.print(c.stops[i].time); s.t.setTextSize(s.ts); }
-        s.textC(nx, ly + 12, c.stops[i].place, here ? k.here : k.text);
-        float yy = ly + 22;
-        if (here) { s.textC(nx, yy, c.stops[i].time, k.here); yy += 10; }
-        if (dwell) s.textC(nx, yy, c.stops[i].dwell, k.muted);
-    }
-    if (c.hereLast) {
-        const float bob = roundf(sinf(ck.amb / 260.0f) * 1.2f);
-        s.fillCircle(hx, ly - 17 + bob, 7, k.pin); s.fillTri(hx - 6, ly - 14 + bob, hx + 6, ly - 14 + bob, hx, ly - 4, k.pin); s.fillCircle(hx, ly - 17 + bob, 3, k.bg);
-    }
-}
-static float boxCheck(SC& s, float x, float y, const Tick& tk, const K& k) {
-    s.fillRect(x, y, 9, 9, k.boxBg); s.drawRect(x, y, 9, 9, k.boxEdge);
-    if (tk.on) { s.line(x + 2, y + 4, x + 3, y + 6, k.check); s.line(x + 3, y + 6, x + 6, y + 2, k.check); s.line(x + 2, y + 5, x + 3, y + 7, k.check); s.line(x + 3, y + 7, x + 6, y + 3, k.check); }
-    s.text(x + 12, y + 1, tk.label, tk.on ? k.text : k.muted);
-    return x + 12 + s.textW(tk.label) + 8;
-}
-static void ticks(SC& s, const Card& c, float x, float y, const K& k, bool narrow) {
-    for (int i = 0; i < 4; i++) {
-        Tick tk = c.ticks[i];
-        if (narrow && i == 1) snprintf(tk.label, sizeof tk.label, "ALL STOPS");
-        x = boxCheck(s, x, y, tk, k);
-    }
-}
-static float ladder(SC& s, const Card& c, float x, float y, float w, const K& k) {
-    for (uint8_t i = 0; i < c.sparkN; i++) {
-        float len = (c.spark[i] + 100) / 60.0f * (w - 2); if (len < 2) len = 2; if (len > w) len = w;
-        const bool newest = i == c.sparkN - 1;
-        s.fillRect(x, y + i * 3, len, 2, newest ? k.ladHot : mix565(k.ladOld, k.ladNew, c.sparkN > 1 ? (float)i / (c.sparkN - 1) : 1));
-    }
-    return y + c.sparkN * 3;
 }
 // ---- the info card in a skin's window (drawInfo below) ----
 static InfoBody s_infoBody = nullptr;
@@ -367,87 +341,50 @@ static const char* infoLabel(int n, int i) {
     return n == 3 ? L3[i] : L2[i];
 }
 
-// The fact rows, in order WHO, MAC, SEEN, OWNER (a tracker), CONF. When only
-// `rows` fit, CONF goes first, then SEEN, then MAC: a tracker's OWNER row
-// always shows (NOT SET UP has no chip, so the row is the only place it says
-// it). Returns how many rows it filled in.
-static int factRows(const Card& c, int rows, const char* keys[5], const char* vals[5]) {
-    static const uint8_t byRank[5] = { 0, 3, 1, 2, 4 };   // WHO, OWNER, MAC, SEEN, CONF
-    static const char* const allK[5] = { "WHO", "MAC", "SEEN", "OWNER", "CONF" };
-    const char* allV[5] = { c.who, c.mac, c.seen, c.ownerRow, c.conf };
-    bool on[5] = { false, false, false, false, false };
-    for (int r = 0, n = 0; r < 5 && n < rows; r++) { const uint8_t i = byRank[r]; if (i == 3 && !c.ownerRow[0]) continue; on[i] = true; n++; }
+int facts(const Card& c, int rows, int cols, FactRow out[FACTS_MAX]) {
+    static char todo[3][56];
+    int nTodo = 0;
+    if (cols > (int)sizeof todo[0] - 1) cols = sizeof todo[0] - 1;
+    for (const char* p = c.todo ? c.todo : ""; *p && nTodo < 3 && cols > 8; nTodo++) {
+        int n = (int)strlen(p);
+        if (n > cols) { n = cols; while (n > 1 && p[n] != ' ') n--; if (n <= 1) n = cols; }
+        memcpy(todo[nTodo], p, n); todo[nTodo][n] = 0;
+        p += n; while (*p == ' ') p++;
+    }
+    int left = rows < FACTS_MAX ? rows : FACTS_MAX;
+    auto take = [&](int n) { if (n <= 0 || n > left) return false; left -= n; return true; };
+    const bool match = c.match[0] && take(1), owner = c.ownerRow[0] && take(1), what = take(nTodo), who = c.who[0] && take(1), seen = c.seen[0] && take(1);
     int n = 0;
-    for (int i = 0; i < 5; i++) if (on[i]) { keys[n] = allK[i]; vals[n] = allV[i]; n++; }
+    if (who)   out[n++] = { "WHO",   c.who,      Fact::PLAIN };
+    if (owner) out[n++] = { "OWNER", c.ownerRow, Fact::OWNER };
+    if (match) out[n++] = { "MATCH", c.match,    Fact::MATCH };
+    if (what) for (int i = 0; i < nTodo; i++) out[n++] = { i ? "" : "TO DO", todo[i], Fact::TODO };
+    if (seen)  out[n++] = { "SEEN",  c.seen,     Fact::PLAIN };
     return n;
 }
-
+// Letters that fit in a width of the skins' design space.
+static uint16_t factCol(const Card& c, Fact f, uint16_t good, uint16_t warn, uint16_t away, uint16_t text) {
+    if (f == Fact::MATCH) return c.confLevel >= 2 ? good : c.confLevel == 1 ? warn : P.rose;
+    if (f == Fact::OWNER) return c.ownerAway ? away : text;
+    return f == Fact::TODO ? warn : text;
+}
+#include "alert_card_body.h"
 static void content(SC& s, const Card& c, Box B, const K& k, const Clk& ck, CO o = CO()) {
     if (s_infoBody) { infoBody(s, B, k.bg); return; }   // the info card's middle instead
+    if (covered()) return;
     if (o.fill) s.fillRect(B.x, B.y, B.w, B.h, k.bg);
-    const float px = B.x + B.w - o.ladW - 4, R = px - 6;
-    float y = B.y + 4;
-    bool chipsDone = !o.chips;
-    char buf[48];
-    if (o.verdict) {
-        float x = s.bang(B.x + 6, y - 3, c.verdictWord, verdictCol(c, k));
-        if (o.type) {
-            const char* tl = c.typeLabel;
-            if (x + 6 + s.bangW(tl) > B.x + B.w - 4) tl = c.typeShort;
-            if (x + 6 + s.bangW(tl) <= B.x + B.w - 4) { x = s.bang(x + 6, y - 3, tl, k.type); x = iconAfter(s, c.type, x, y - 1, 22, k.bg); }
-        }
-        if (!chipsDone) {
-            const float wa = c.owner[0] ? s.textW(c.owner) + 10 : 0, wm = s.textW(c.met) + 10, need = wa + wm + 18;
-            if (x + need < B.x + B.w - 4) {
-                x += 8;
-                const char* labs[2] = { c.owner, c.met }; const uint16_t cols[2] = { c.ownerAway ? k.chipA : k.muted, k.chipB };
-                for (int i = 0; i < 2; i++) {
-                    if (!labs[i][0]) continue;
-                    const float w = s.textW(labs[i]) + 10;
-                    if (o.chipRound) s.drawRR(x, y + 5, w, 13, 4, cols[i]); else s.drawRect(x, y + 5, w, 13, cols[i]);
-                    s.text(x + 5, y + 8, labs[i], cols[i]); x += w + 5;
-                }
-                chipsDone = true;
-            }
-        }
-        y += 27;
-    }
-    const float avail = B.y + B.h - y;
-    const bool ownerRow = c.ownerRow[0] != 0;
-    int rows = ownerRow ? 5 : 4; bool dwell = true; float need = 72 + 15 + rows * 10 + 2;
-    while (need > avail && rows > 2) { rows--; need -= 10; }
-    if (need > avail) { dwell = false; need -= 10; }
-    trail(s, c, B.x, R, y + 2, k, ck, dwell); y += dwell ? 74 : 64;
-    ticks(s, c, B.x + 6, y, k, R - B.x < 236); y += 14;
-    s.hline(B.x + 6, y - 2, R - B.x - 4, k.rule);
-    const char* keys[5]; const char* vals[5];
-    const int nRows = factRows(c, rows, keys, vals);
-    const uint16_t confCol = c.confLevel >= 2 ? k.good : c.confLevel == 1 ? k.warn : P.rose;
-    const float vx = B.x + (ownerRow ? 42 : 36), maxW = R - vx - (chipsDone ? 0 : 60);
-    for (int i = 0; i < nRows; i++) {
-        const bool isConf = keys[i][0] == 'C', isOwner = keys[i][0] == 'O';
-        s.text(B.x + 6, y + 1 + i * 10, keys[i], k.key);
-        s.text(vx, y + 1 + i * 10, fitTo(s, vals[i], i < 2 ? maxW : R - vx, buf, sizeof buf), isConf ? confCol : isOwner ? (c.ownerAway ? k.chipA : k.text) : k.text);
-    }
-    // No room for the chips: MET goes at the right of the rows (the OWNER row
-    // already says what the owner chip would).
-    if (!chipsDone) s.textR(R, ownerRow ? y + 1 : y + 11, fitTo(s, c.met, 58, buf, sizeof buf), k.chipB);
-    if (!chipsDone && !ownerRow && c.owner[0]) s.textR(R, y + 1, c.owner, c.ownerAway ? k.chipA : k.muted);
-    // the ladder column
-    const float ly0 = o.verdict ? B.y + 30 : B.y + 4; float lh = B.y + B.h - 4 - ly0; if (lh > 126) lh = 126;
-    s.fillRect(px, ly0, o.ladW, lh, k.ladBg); s.drawRect(px, ly0, o.ladW, lh, k.ladEdge);
-    const float ey = ladder(s, c, px + 5, ly0 + 5, o.ladW - 10, k);
-    char db[8]; snprintf(db, sizeof db, "%d", (int)c.rssi);
-    s.bangC(px + o.ladW / 2, ey + 2, db, k.ladText);
-    if (ey + 44 < ly0 + lh) s.textC(px + o.ladW / 2, ey + 31, "dBm", k.muted);
-    s.textC(px + o.ladW / 2, fminf(ey + 42, ly0 + lh - 10), c.trend, c.trendUp ? k.good : k.muted);
+    const int x0 = s.X(B.x), y0 = s.Y(B.y);
+    cardBody(s, c, x0, y0, s.X(B.x + B.w) - x0, s.Y(B.y + B.h) - y0, qOf(c, k), ck, !o.verdict);
 }
 
 // ---- buttons: one routine, many faces ------------------------------------------------------
+static const float MAIN_W = 1.75f;   // the first button, HUNT or RING, against the other four
+static const char* const SNZ[4] = { "10 MIN", "30 MIN", "1 HOUR", "4 HOURS" };   // SNOOZE's four
+#include "alert_card_plain.h"
 enum class BK : uint8_t { BEVEL, ROUND, PILL, TAB, TASKBAR, BEOS, AMIGA, NEXT, XPB, AQUAB };
 struct BO { float x0 = 4, x1 = 316, gap = 4, y = 205, h = 31; bool keys = false, defRing = false, gloss = false; uint16_t face = 0; };
 static void keyLine(SC& s, float cx, float y, const char* label, uint16_t ink) { s.hline(cx - s.textW(label) / 2, y + 9, 5, ink); }
-static void face(SC& s, BK kind, float x, float y, float w, float h, const char* b, bool def, bool sunk, const BO& o, const Clk& ck) {
+static void faceOf(SC& s, BK kind, float x, float y, float w, float h, const char* b, bool def, bool sunk, const BO& o, const Clk& ck) {
     const float cx = x + w / 2, ty = y + (h - 8) / 2;
     if (sunk) {   // held down: WATCHING, MUTED, RINGING
         s.fillRect(x, y, w, h, P.pale); s.drawRect(x, y, w, h, P.night); s.textC(cx, ty, b, P.night); return;
@@ -480,12 +417,22 @@ static void face(SC& s, BK kind, float x, float y, float w, float h, const char*
             s.textC(cx, ty, b, P.night); break; }
     }
 }
+// The card's first button says it in the big letters.
+static void face(SC& s, BK kind, float x, float y, float w, float h, const char* b, bool def, bool sunk, const BO& o, const Clk& ck) {
+    if (!def || sunk || s_infoBody) { faceOf(s, kind, x, y, w, h, b, def, sunk, o, ck); return; }
+    BO o2 = o; o2.keys = false; faceOf(s, kind, x, y, w, h, "", def, sunk, o2, ck);
+    const uint16_t ink = kind == BK::BEOS || kind == BK::NEXT || kind == BK::XPB || kind == BK::AQUAB ? P.night : kind == BK::AMIGA ? P.gold : inkOn(P.rose);
+    const int x0 = s.X(x), y0 = s.Y(y), bw = s.X(x + w) - x0, bh = s.Y(y + h) - y0, cap = (int)(h * 0.46f * s.k);
+    bigT(s.t, x0 + bw / 2, y0 + (bh - CardText::bigH(b, cap, bw - 8)) / 2, b, cap, bw - 8, ink, 1);
+}
 static void buttons(SC& s, const Card& c, BK kind, const BO& o, const Clk& ck) {
     // The info card has two or three (BACK, MORE, GOT IT) in the same faces.
     const int n = s_infoBody ? (s_infoN == 3 ? 3 : 2) : 5;
-    const float w = ((o.x1 - o.x0) - o.gap * (n - 1)) / n;
+    if (!s_infoBody) entrance(s, c, s.Y(o.y) - s.L(3));   // over the card, under the buttons
+    const float first = s_infoBody ? 1 : MAIN_W, unit = ((o.x1 - o.x0) - o.gap * (n - 1)) / (n - 1 + first);
     float x = o.x0;
     for (int i = 0; i < n; i++) {
+        const float w = i ? unit : unit * first;
         const char* b = s_infoBody ? infoLabel(n, i) : c.btn[i];
         face(s, kind, x, o.y, w, o.h, b, i == 0, s_infoBody ? false : c.sunk[i], o, ck);
         s.mark(s_btn[i], x, o.y, w, o.h);
@@ -495,7 +442,6 @@ static void buttons(SC& s, const Card& c, BK kind, const BO& o, const Clk& ck) {
 }
 // SNOOZE was tapped: the four chips, in the skin's own button faces, over the facts
 static void snoozeChips(SC& s, const Card& c, BK kind, const BO& o, const Clk& ck, uint16_t bg, uint16_t edge, uint16_t ink) {
-    static const char* const SNZ[4] = { "10 MIN", "30 MIN", "1 HOUR", "4 HOURS" };
     if (!c.picking) return;
     s.fillRect(o.x0, 152, o.x1 - o.x0, 50, bg); s.drawRect(o.x0, 152, o.x1 - o.x0, 50, edge);
     s.text(o.x0 + 6, 156, "QUIET THIS ONE FOR:", ink);
@@ -523,9 +469,7 @@ static void sSunset(SC& s, const Card& c, const Clk& ck, bool sunset) {
         const float x0 = X0 + 3 + roundf(i * (WW - 6) / 5), x1 = X0 + 3 + roundf((i + 1) * (WW - 6) / 5);
         s.fillRect(x0, Y0 + 3, x1 - x0, 29, tb[i]); if (i) dither(s, x0 - 2, Y0 + 3, 4, 29, tb[i - 1], tb[i], 2);
     }
-    float x = s.bang(X0 + 8, Y0 + 4, c.verdictWord, P.peach);
-    const char* tl = x + 8 + s.bangW(c.typeLabel) < X0 + WW - 40 ? c.typeLabel : c.typeShort;
-    if (x + 8 + s.bangW(tl) < X0 + WW - 40) { x = s.bang(x + 8, Y0 + 4, tl, P.pale); if (x + 24 < X0 + WW - 40) iconAfter(s, c.type, x, Y0 + 6, 22, tb[(int)((x + 12 - X0) * 5 / WW) > 4 ? 4 : (int)((x + 12 - X0) * 5 / WW)]); }
+    s.bang(X0 + 8, Y0 + 4, c.verdictWord, P.peach);
     const float bxs[2] = { X0 + WW - 34, X0 + WW - 18 }; const char* gl[2] = { "_", "X" };
     for (int i = 0; i < 2; i++) { s.fillRect(bxs[i], Y0 + 10, 14, 13, P.plum); bevel(s, bxs[i], Y0 + 10, 14, 13, P.lav, P.slate2, P.night, P.indigo); s.textC(bxs[i] + 7, Y0 + 13, gl[i], P.pale); }
     // the menu bar holds the chips and the queue
@@ -542,14 +486,14 @@ static void sSunset(SC& s, const Card& c, const Clk& ck, bool sunset) {
     }
     s.fillRect(X0 + 4, Y0 + 47, WW - 8, HH - 51, P.night); bevel(s, X0 + 4, Y0 + 47, WW - 8, HH - 51, P.night, P.indigo, P.lav, P.slate2);
     K k = KD(); k.bg = P.night;
-    CO o; o.verdict = false; o.chips = false;
+    CO o; o.verdict = false;
     content(s, c, { X0 + 6, Y0 + 49, WW - 12, HH - 55 }, k, ck, o);
     snoozeChips(s, c, BK::BEVEL, bo, ck, P.plum, P.lav, P.pale);
     buttons(s, c, BK::BEVEL, bo, ck);
 }
 
 #if ALERT_SKINS_ALL
-// 2 -- NEON DESKTOP: the card split into windows, the buttons a taskbar
+// 2 -- NEON DESKTOP: a neon window, the buttons a taskbar
 static void win(SC& s, float x, float y, float w, float h, const char* title, bool focus, bool close = true) {
     s.fillRect(x + 2, y + 2, w, h, P.deep);
     s.fillRect(x, y, w, h, P.night); s.drawRect(x, y, w, h, focus ? P.rose2 : P.slate2);
@@ -568,34 +512,10 @@ static void sDesktop(SC& s, const Card& c, const Clk& ck, bool sunset) {
         buttons(s, c, BK::TASKBAR, bo, ck);
         return;
     }
-    auto shown = [&](int k) { return ck.age >= (uint32_t)k * 130; };
-    if (c.queue && shown(3)) { win(s, 14, 2, 236, 40, "", false, false); if (c.queue > 1) win(s, 9, 7, 236, 40, "", false, false); }
-    if (shown(0)) {
-        win(s, 244, 20, 72, 112, "SIGNAL", false);
-        K k = KD();
-        const float ey = ladder(s, c, 250, 36, 60, k);
-        char db[8]; snprintf(db, sizeof db, "%d", (int)c.rssi); s.bangC(280, ey + 4, db, P.pale); s.textC(280, ey + 33, c.trend, c.trendUp ? P.mint : P.dim);
-    }
-    if (shown(2)) {
-        char title[24]; if (c.queue) snprintf(title, sizeof title, "TRAIL   SKIP +%u", (unsigned)c.queue); else snprintf(title, sizeof title, "TRAIL");
-        win(s, 4, 12, 236, 124, title, true);
-        if (c.queue) markQueue(s, 4, 12, 236, 12);
-        float x = s.bang(9, 25, c.verdictWord, verdictCol(c, KD()));
-        const char* tl = x + 7 + s.bangW(c.typeLabel) < 236 ? c.typeLabel : c.typeShort;
-        if (x + 7 + s.bangW(tl) < 236) { x = s.bang(x + 7, 25, tl, P.lav); if (x + 24 < 236) iconAfter(s, c.type, x, 27, 22, P.night); }
-        K k = KD(); k.bg = P.night; k.stop = P.aqua; k.lineHi = P.rose2; k.line = P.plum2;
-        trail(s, c, 6, 238, 56, k, ck, true);
-    }
-    if (shown(1)) {
-        win(s, 10, 128, 300, 72, "DETAILS", false);
-        K k = KD(); k.boxBg = P.night; k.boxEdge = P.aqua; k.check = P.mint;
-        ticks(s, c, 16, 144, k, false);
-        char buf[48];
-        const bool ownerRow = c.ownerRow[0] != 0;
-        const char* keys[5] = { "WHO", "MAC", "SEEN", ownerRow ? "OWNER" : "CONF", "CONF" }; const char* vals[5] = { c.who, c.mac, c.seen, ownerRow ? c.ownerRow : c.conf, c.conf };
-        for (int i = 0; i < (ownerRow ? 5 : 4); i++) { const bool isConf = keys[i][0] == 'C', isOwner = keys[i][0] == 'O'; s.text(16, 155 + i * 9, keys[i], P.dim); s.text(46, 155 + i * 9, fitTo(s, vals[i], i < 2 ? 190 : 258, buf, sizeof buf), isConf ? (c.confLevel >= 2 ? P.mint : c.confLevel ? P.gold : P.rose) : isOwner ? (c.ownerAway ? P.gold : P.pale) : P.pale); }
-        s.textR(304, 155, fitTo(s, c.met, 60, buf, sizeof buf), P.lav);
-    }
+    win(s, 4, 4, 312, 196, c.verdictWord, true);
+    if (c.queue) { char more[16]; snprintf(more, sizeof more, "SKIP +%u", (unsigned)c.queue); const float mw = s.textW(more); s.text(296 - mw, 7, more, P.peach); markQueue(s, 294 - mw, 4, mw + 6, 12); }
+    K k = KD(); k.bg = P.night; CO o; o.verdict = false;
+    content(s, c, { 5, 16, 310, 183 }, k, ck, o);
     snoozeChips(s, c, BK::TASKBAR, bo, ck, P.night, P.rose2, P.pale);
     buttons(s, c, BK::TASKBAR, bo, ck);
 }
@@ -610,8 +530,7 @@ static void sMac(SC& s, const Card& c, const Clk& ck, bool sunset) {
     s.fillRect(s.dx0(), 0, s.dw(), 14, P.pale); s.hline(s.dx0(), 14, s.dw(), P.night); sunIcon(s, 10, 7, 5, P.pale);
     float x = 22; const char* menus[3] = { "ALERT", "TRAIL", "VIEW" };
     for (int i = 0; i < 3; i++) { s.text(x, 4, menus[i], P.night); x += s.textW(menus[i]) + 12; }
-    s.textR(314, 4, (ck.amb / 500) % 2 ? "14 43" : "14:43", P.night);
-    // the clock is the panel's real one in ui_alert's hands; here the card's last stop
+    s.textR(314, 4, clockStr(), P.night);
     if (c.queue) {
         char more[16]; snprintf(more, sizeof more, "SKIP +%u", (unsigned)c.queue);
         const float mw = s.textW(more) + 8, mx = 314 - s.textW("14:43") - 14 - mw; const bool bl = blinkOn(ck, 540, 90);
@@ -627,8 +546,7 @@ static void sMac(SC& s, const Card& c, const Clk& ck, bool sunset) {
     s.hline(wx + 1, wy + 14, ww - 2, P.pale);
     const char* title = c.typeLabel; const float tw = s.textW(title) + 14;
     s.fillRect(160 - tw / 2 - 6, wy + 2, tw + 12, 11, P.plum); const float te = s.text(160 - tw / 2, wy + 4, title, P.pale); iconAfter(s, c.type, te - 2, wy + 2, 11, P.plum);
-    CO o; o.type = false; o.chipRound = true;
-    content(s, c, { wx + 2, wy + 16, ww - 4, wh - 18 }, KD(), ck, o);
+    content(s, c, { wx + 2, wy + 16, ww - 4, wh - 18 }, KD(), ck);
     snoozeChips(s, c, BK::ROUND, bo, ck, P.indigo, P.pale, P.pale);
     buttons(s, c, BK::ROUND, bo, ck);
 }
@@ -645,20 +563,21 @@ static void sGlass(SC& s, const Card& c, const Clk& ck, bool sunset) {
     }
     buildLuts();
     const RR frame = rrOf(s, fx, fy, fw, fh, 9), client = rrOf(s, cx, cy, cw, ch, 5);
-    remap(s, frame.x, frame.y, frame.w, frame.h, L_frost, [&](int a, int b) { return frame.in(a, b) && !client.in(a, b); });
-    remap(s, client.x, client.y, client.w, client.h, L_smoke, [&](int a, int b) { return client.in(a, b); });
+    if (!covered()) { remapBox(s, frame, &client, L_frost); remapBox(s, client, nullptr, L_smoke); }
     const uint32_t sw = ck.age - 420;
     if (sw < 760) {
         const float sp = (-60 + (sw / 760.0f) * 460) * s.k;
-        remap(s, frame.x, frame.y, frame.w, frame.h, L_sheen, [&](int a, int b) { const float d = (a - s.ox) + (b - s.oy) * 0.6f - sp; return d > 0 && d < 16 * s.k && frame.in(a, b) && !client.in(a, b); });
+        const auto lit = [&](int a, int b) { const float d = (a - s.ox) + (b - s.oy) * 0.6f - sp; return d > 0 && d < 16 * s.k && frame.in(a, b) && !client.in(a, b); };
+        for (int y = frame.y; y < frame.y + frame.h; y++) {   // only the slanted strip it can reach
+            const int xa = (int)floorf(s.ox + sp - (y - s.oy) * 0.6f) - 1;
+            remap(s, xa, y, (int)(16 * s.k) + 4, 1, L_sheen, lit);
+        }
     }
     s.drawRR(fx, fy, fw, fh, 9, P.pale); s.drawRR(cx, cy, cw, ch, 5, P.slate2);
     s.bang(13, 5, c.verdictWord, P.mauve);
-    float x = s.bang(12, 4, c.verdictWord, P.pale);
-    const char* tl = x + 8 + s.bangW(c.typeLabel) < 274 ? c.typeLabel : c.typeShort;
-    if (x + 8 + s.bangW(tl) < 274) { s.bang(x + 9, 5, tl, P.plum2); x = s.bang(x + 8, 4, tl, P.peach); if (x + 24 < 278) iconAfter(s, c.type, x, 6, 22, P.slate2); }
+    s.bang(12, 4, c.verdictWord, P.pale);
     s.fillRR(280, 8, 30, 15, 6, P.rose); s.fillRect(283, 9, 24, 5, P.rose2); s.textC(295, 12, "X", P.pale);
-    K k = KD(); k.bg = P.night; k.stop = P.aqua; k.lineHi = P.aqua; k.line = P.plum2; k.check = P.mint; k.boxBg = P.night; k.boxEdge = P.aqua;
+    K k = KD(); k.bg = P.night;
     CO o; o.verdict = false; o.fill = false;
     content(s, c, { cx + 2, cy + 2, cw - 4, ch - 4 }, k, ck, o);
     if (c.queue) {
@@ -688,8 +607,8 @@ static void sTiling(SC& s, const Card& c, const Clk& ck, bool) {
     }
     if (c.queue) markQueue(s, 16, 0, (n - 1) * 14, 14);
     s.text(4 + n * 14, 3, c.typeShort, P.peach);
-    s.textR(316, 3, "| 14:43", P.lav);
-    if (c.owner[0]) s.textR(316 - s.textW("| 14:43") - 6, 3, c.owner, c.ownerAway ? P.gold : P.dim);
+    s.textR(316, 3, clockStr(), P.lav);
+    if (c.owner[0]) s.textR(316 - s.textW("14:43") - 10, 3, c.owner, c.ownerAway ? P.gold : P.dim);
     BO bo; bo.keys = true; bo.y = 207; bo.h = 30; bo.x0 = 4; bo.x1 = 316; bo.gap = 3;
     if (s_infoBody) {
         tile(s, 2, top, 316, 198 - top, "info", true);
@@ -697,30 +616,9 @@ static void sTiling(SC& s, const Card& c, const Clk& ck, bool) {
         buttons(s, c, BK::TAB, bo, ck);
         return;
     }
-    const float k = ck.age >= 520 ? 1 : ck.age / 520.0f, H1 = 112;
-    if (k < 0.3f) { tile(s, 2, top, 316, 198 - top, "trail", true); buttons(s, c, BK::TAB, bo, ck); return; }
-    K kk = KD(); kk.bg = P.night; kk.stop = P.rose2; kk.line = P.plum; kk.lineHi = P.mauve; kk.boxBg = P.night; kk.boxEdge = P.rose2; kk.check = P.peach;
-    tile(s, 2, top, 236, H1, "trail", true);
-    float x = s.bang(8, top + 4, c.verdictWord, verdictCol(c, kk));
-    const char* tl = x + 7 + s.bangW(c.typeLabel) < 236 ? c.typeLabel : c.typeShort;
-    if (x + 7 + s.bangW(tl) < 236) { x = s.bang(x + 7, top + 4, tl, P.rose2); if (x + 24 < 236) iconAfter(s, c.type, x, top + 6, 22, P.night); }
-    trail(s, c, 4, 238, top + 37, kk, ck, true);
-    tile(s, 242, top, 76, H1, "signal", false);
-    K kl = KD(); kl.ladOld = P.plum; kl.ladNew = P.rose2;
-    const float ey = ladder(s, c, 248, top + 7, 64, kl);
-    char db[8]; snprintf(db, sizeof db, "%d", (int)c.rssi); s.bangC(280, ey + 3, db, P.pale); s.textC(280, ey + 32, c.trend, c.trendUp ? P.mint : P.dim);
-    const float yw = top + H1 + 6;
-    if (k >= 0.6f) { tile(s, 2, yw, 316, 19, "why", false); ticks(s, c, 8, yw + 6, kk, false); }
-    if (k >= 0.9f) {
-        const float yf = yw + 24, hf = 205 - yf - 2; tile(s, 2, yf, 316, hf, "facts", false);
-        const int want = c.ownerRow[0] ? 5 : 4, fit = (int)((hf - 4) / 9);
-        const int rows = fit > want ? want : fit;
-        char buf[48];
-        const char* keys[5]; const char* vals[5];
-        const int nRows = factRows(c, rows, keys, vals);
-        for (int i = 0; i < nRows; i++) { const bool isConf = keys[i][0] == 'C', isOwner = keys[i][0] == 'O'; s.text(8, yf + 4 + i * 9, keys[i], P.dim); s.text(c.ownerRow[0] ? 44 : 38, yf + 4 + i * 9, fitTo(s, vals[i], i < 1 ? 210 : 264, buf, sizeof buf), isConf ? (c.confLevel >= 2 ? P.mint : c.confLevel ? P.gold : P.rose) : isOwner ? (c.ownerAway ? P.gold : P.pale) : P.pale); }
-        s.textR(312, yf + 5, fitTo(s, c.met, 60, buf, sizeof buf), P.lav);
-    }
+    tile(s, 2, top, 316, 198 - top, c.verdictWord, true);
+    K k = KD(); k.bg = P.night; CO o; o.verdict = false;
+    content(s, c, { 4, top + 5, 312, 198 - top - 7 }, k, ck, o);
     snoozeChips(s, c, BK::TAB, bo, ck, P.night, P.peach, P.pale);
     buttons(s, c, BK::TAB, bo, ck);
 }
@@ -733,7 +631,7 @@ static void sBeos(SC& s, const Card& c, const Clk& ck, bool) {
     const float dx = 170; s.fillRect(dx, 2, 148, 15, P.lav); bevel(s, dx, 2, 148, 15, P.pale, 0, P.night, 0, false); sunIcon(s, dx + 9, 9, 5, P.lav);
     s.fillRect(dx + 16, 4, s.textW(c.typeShort) + 4, 11, P.gold); s.text(dx + 18, 6, c.typeShort, P.night);
     if (c.queue) { char more[12]; snprintf(more, sizeof more, "SKIP +%u", (unsigned)c.queue); const float qx = dx + 24 + s.textW(c.typeShort); s.text(qx, 6, more, P.night); markQueue(s, qx - 2, 2, s.textW(more) + 4, 15); }
-    s.textR(316, 6, "14:43", P.night);
+    s.textR(316, 6, clockStr(), P.night);
     const float slide = easeT(ck.age, 260), unroll = ck.age < 260 ? 0 : easeT(ck.age - 260, 260);
     const float tx = -tabW + (wx + tabW) * slide;
     s.fillRect(tx, 4, tabW, 17, P.sun1); bevel(s, tx, 4, tabW, 17, P.pale, 0, P.sun3, 0, false);
@@ -745,7 +643,7 @@ static void sBeos(SC& s, const Card& c, const Clk& ck, bool) {
     const float wh = (198 - wy) * unroll; if (wh < 6) return;
     s.fillRect(wx, wy, ww, wh, P.lav); bevel(s, wx, wy, ww, wh, P.pale, 0, P.night, 0, false);
     const Box B = { wx + 3, wy + 3, ww - 6, wh - 6 };
-    if (unroll >= 1) { CO o; o.type = false; content(s, c, B, KD(), ck, o); }
+    if (unroll >= 1) content(s, c, B, KD(), ck);
     else s.fillRect(B.x, B.y, B.w, B.h, P.indigo);
     if (unroll >= 1) { snoozeChips(s, c, BK::BEOS, bo, ck, P.lav, P.night, P.night); buttons(s, c, BK::BEOS, bo, ck); }
 }
@@ -777,10 +675,8 @@ static void sAmiga(SC& s, const Card& c, const Clk& ck, bool) {
     const float tw = s.textW(c.typeShort) + s.textW(c.owner) + 30;
     s.fillRect(wx + 20, wy + 3, tw, 10, P.pale);
     float te = s.text(wx + 24, wy + 4, c.typeShort, P.night); te = iconAfter(s, c.type, te - 2, wy + 3, 10, P.pale); s.text(te + 4, wy + 4, c.owner, P.night);
-    K k = KD(); k.bg = P.light ? blue : P.night; k.text = P.pale; k.muted = P.lav; k.accent = P.gold; k.line = P.light ? P.night : blue; k.lineHi = P.gold;
-    k.stop = P.pale; k.here = P.gold; k.pin = P.gold; k.warn = P.gold; k.ladBg = P.night; k.ladEdge = P.pale; k.key = P.lav; k.chipA = P.gold; k.chipB = P.pale; k.rule = P.pale;
-    CO o; o.type = false; o.chips = false;
-    content(s, c, { wx + 3, wy + 15, ww - 6, wh - 17 }, k, ck, o);
+    const K k = { P.light ? blue : P.night, P.pale, P.lav, P.gold, P.gold, P.mint };
+    content(s, c, { wx + 3, wy + 15, ww - 6, wh - 17 }, k, ck);
     const float rx = wx + ww - 12, ry = wy + wh - 11; s.fillRect(rx, ry, 10, 9, P.pale); s.line(rx + 2, ry + 7, rx + 8, ry + 1, P.night); s.line(rx + 5, ry + 7, rx + 8, ry + 4, P.night);
     snoozeChips(s, c, BK::AMIGA, bo, ck, blue, P.pale, P.pale);
     buttons(s, c, BK::AMIGA, bo, ck);
@@ -808,8 +704,7 @@ static void sNext(SC& s, const Card& c, const Clk& ck, bool) {
     nextBtn(s, wx + 3, wy + 3, false); nextBtn(s, wx + ww - 15, wy + 3, true);
     const Box B = { wx + 4, wy + 20, ww - 8, wh - 31 };
     bevel(s, B.x - 1, B.y - 1, B.w + 2, B.h + 2, P.night, 0, P.pale, 0, false);
-    CO o; o.type = false; o.ladW = 56;
-    content(s, c, B, KD(), ck, o);
+    content(s, c, B, KD(), ck);
     const float ry = wy + wh - 6; s.fillRect(wx, ry, ww, 6, P.dim); bevel(s, wx, ry, ww, 6, P.pale, 0, P.night, 0, false); s.vline(wx + 24, ry, 6, P.night); s.vline(wx + ww - 25, ry, 6, P.night);
     snoozeChips(s, c, BK::NEXT, bo, ck, P.dim, P.night, P.night);
     buttons(s, c, BK::NEXT, bo, ck);
@@ -827,16 +722,10 @@ static void sXP(SC& s, const Card& c, const Clk& ck, bool sunset) {
     for (int i = 0; i < 4; i++) s.fillRect(X0 + 3, Y0 + 2 + i * 7, WW - 6, 8, bands[i]);
     s.hline(X0 + 7, Y0 + 1, WW - 14, P.aqua);
     s.bang(X0 + 9, Y0 + 3, c.verdictWord, P.night);
-    float x = s.bang(X0 + 8, Y0 + 2, c.verdictWord, P.pale);
-    // The title stops short of the window buttons, and of SKIP +N when it shows
-    // there (after the NEW CATCH balloon), so the two never print over each other.
-    char skipTxt[16] = ""; if (c.queue) snprintf(skipTxt, sizeof skipTxt, "SKIP +%u", (unsigned)c.queue);
-    const float lim = X0 + WW - 70 - (c.queue && ck.qa >= 1800 ? s.textW(skipTxt) + 8 : 0);
-    const char* tl = x + 6 + s.bangW(c.typeShort) < lim ? c.typeShort : "";
-    if (tl[0]) { x = s.bang(x + 6, Y0 + 2, tl, P.peach); if (x + 24 < lim + 4) iconAfter(s, c.type, x, Y0 + 4, 22, P.plum2); }
+    s.bang(X0 + 8, Y0 + 2, c.verdictWord, P.pale);
     const float bx[3] = { WW - 64, WW - 44, WW - 24 }; const char* g[3] = { "_", "o", "X" }; const uint16_t bc[3] = { P.plum2, P.plum2, P.rose };
     for (int i = 0; i < 3; i++) { s.fillRR(X0 + bx[i], Y0 + 6, 18, 18, 3, bc[i]); s.drawRR(X0 + bx[i], Y0 + 6, 18, 18, 3, P.pale); s.textC(X0 + bx[i] + 9, Y0 + 11, g[i], P.pale); }
-    CO o; o.verdict = false; o.type = false;
+    CO o; o.verdict = false;
     content(s, c, { X0 + 3, Y0 + th + 1, WW - 6, HH - th - 4 }, P.light ? KL() : KD(), ck, o);
     if (c.queue && ck.qa < 1800) {   // the tray balloon for a new catch
         const float bx2 = 170, by = 150;
@@ -855,7 +744,7 @@ static void sXP(SC& s, const Card& c, const Clk& ck, bool sunset) {
         static const uint8_t M[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
         const int lvl = (int)(easeT(ck.age, 360) * 16);
         const int x0 = s.X(X0), y0 = s.Y(Y0), x1 = s.X(X0 + WW), y1 = s.Y(Y0 + HH);
-        for (int yy = y0; yy < y1; yy++) { const uint16_t sky = sunset ? skyAt((yy - s.oy) / (s.k * 240 * 0.6f)) : P.deep; for (int xx = x0; xx < x1; xx++) if (M[yy & 3][xx & 3] >= lvl) s.px(xx, yy, sky); }
+        for (int yy = y0; yy < y1; yy++) { const uint16_t sky = sunset ? skyAt((yy - s.oy) / (s.ky * 240 * 0.6f)) : P.deep; for (int xx = x0; xx < x1; xx++) if (M[yy & 3][xx & 3] >= lvl) s.px(xx, yy, sky); }
     }
 }
 
@@ -865,7 +754,7 @@ static void sAqua(SC& s, const Card& c, const Clk& ck, bool sunset) {
     s.fillRect(s.dx0(), 0, s.dw(), 13, P.pale); s.hline(s.dx0(), 13, s.dw(), P.lav); sunIcon(s, 10, 6, 5, P.pale);
     float x = 22; const char* menus[3] = { "SquachWatch", "Alert", "Trail" };
     for (int i = 0; i < 3; i++) { s.text(x, 3, menus[i], P.night); if (!i) s.text(x + 1, 3, menus[i], P.night); x += s.textW(menus[i]) + 12; }
-    s.textR(314, 3, "14:43", P.night);
+    s.textR(314, 3, clockStr(), P.night);
     if (c.queue) { char more[8]; snprintf(more, sizeof more, "SKIP +%u", (unsigned)c.queue); const float qx = 314 - s.textW("14:43") - 10 - s.textW(more); s.text(qx, 3, more, blinkOn(ck, 600, 100) ? P.rose : P.night); markQueue(s, qx - 3, 0, s.textW(more) + 6, 13); }
     const float drop = (1 - easeT(ck.age, 360)) * -190;
     const float X0 = 6, Y0 = 18 + drop, WW = 308, HH = 182, th = 20;
@@ -878,7 +767,7 @@ static void sAqua(SC& s, const Card& c, const Clk& ck, bool sunset) {
     { const float tw = s.textW(c.typeLabel) + 14; const float te = s.text(X0 + WW / 2 - tw / 2, Y0 + 6, c.typeLabel, P.night); iconAfter(s, c.type, te - 2, Y0 + 4, 12, P.lav); }
     s.hline(X0 + 1, Y0 + th, WW - 2, P.dim);
     K k = P.light ? KL() : KD(); if (P.light) k.bg = P.pale;
-    CO o; o.type = false; o.chipRound = true; o.fill = !P.light;
+    CO o; o.fill = !P.light;
     content(s, c, { X0 + 3, Y0 + th + 2, WW - 6, HH - th - 5 }, k, ck, o);
     s.drawRR(X0, Y0, WW, HH, 6, P.dim);
     BO bo; bo.y = 205; bo.h = 31; bo.x0 = 6; bo.x1 = 314; bo.gap = 5;
@@ -964,16 +853,14 @@ static void sTerm(SC& s, const Card& c, const Clk& ck, bool) {
         const int8_t v = c.spark[c.sparkN - nb + i]; int n = (int)roundf((v + 100) / 60.0f * 10); if (n < 1) n = 1; if (n > 10) n = 10;
         for (int kk = 0; kk < 10; kk++) s.fillRect(cx6(40 + kk), ry8(r) + 1, 5, 6, kk < n ? (i == nb - 1 ? hi : acc) : P.slate);
     }
-    char db[16]; snprintf(db, sizeof db, "%d dBm", (int)c.rssi); put(40, 9, db, fg); put(40, 10, c.trend, c.trendUp ? P.mint : dim);
+    put(40, 9, c.range, fg); put(40, 10, c.trend, c.trendUp ? P.mint : dim);
     char tk[64]; snprintf(tk, sizeof tk, "[%c] %s  [%c] %s  [%c] %s  [%c] %s", c.ticks[0].on ? 'x' : ' ', c.ticks[0].label, c.ticks[1].on ? 'x' : ' ', c.ticks[1].label,
                           c.ticks[2].on ? 'x' : ' ', c.ticks[2].label, c.ticks[3].on ? 'x' : ' ', c.ticks[3].label);
     put(2, 12, tk, P.mint);
     char line[64], buf[48];
-    snprintf(line, sizeof line, "WHO   %s", fitTo(s, c.who, 260, buf, sizeof buf)); put(2, 14, line, fg);
-    snprintf(line, sizeof line, "MAC   %s", c.mac); put(2, 15, line, fg);
-    snprintf(line, sizeof line, "SEEN  %s", c.seen); put(2, 16, line, fg);
-    if (c.ownerRow[0]) { snprintf(line, sizeof line, "OWNER %s", c.ownerRow); put(2, 17, line, c.ownerAway ? P.gold : fg); }
-    snprintf(line, sizeof line, "CONF  %s", c.conf); put(2, c.ownerRow[0] ? 18 : 17, line, c.confLevel >= 2 ? P.mint : P.gold);
+    FactRow fr[FACTS_MAX];
+    const int nRows = facts(c, 5, 43, fr);
+    for (int i = 0; i < nRows; i++) { snprintf(line, sizeof line, "%-6s%s", fr[i].key, fitTo(s, fr[i].val, 260, buf, sizeof buf)); put(2, 14 + i, line, factCol(c, fr[i].kind, P.mint, P.gold, P.gold, fg)); }
     put(2, 20, c.verdict == Verdict::FOLLOWING ? "> heard at every stop on the trail" : "> watching", dim);
     const bool caught = c.queue && ck.qa < 100000;
     if (caught) { char nc[40]; snprintf(nc, sizeof nc, "> %u more waiting", (unsigned)c.queue); put(2, 21, nc, hi); }
@@ -992,7 +879,6 @@ static void sTerm(SC& s, const Card& c, const Clk& ck, bool) {
         col += 10.5f;
     }
     if (c.picking) {
-        static const char* const SNZ[4] = { "10 MIN", "30 MIN", "1 HOUR", "4 HOURS" };
         s.fillRect(cx6(2), ry8(18) - 2, 290, 30, bg); s.drawRect(cx6(2), ry8(18) - 2, 290, 30, hi);
         s.text(cx6(3), ry8(18), "QUIET THIS ONE FOR:", hi);
         for (int i = 0; i < 4; i++) { const float x = cx6(3 + i * 12); s.drawRect(x, ry8(19) + 2, 66, 14, acc); s.textC(x + 33, ry8(19) + 5, SNZ[i], fg); s.mark(s_chip[i], x, ry8(19) + 2, 66, 14); }
@@ -1003,17 +889,21 @@ static void sTerm(SC& s, const Card& c, const Clk& ck, bool) {
 }
 
 // ---- the entry point -------------------------------------------------------------------
-void draw(TFT_eSPI& t, uint8_t id, const Card& c, uint32_t now, uint32_t openedAt, uint32_t queueAt, uint8_t motion, bool sunset, uint8_t palette) {
+void draw(TFT_eSPI& t, uint8_t id, const Card& c, uint32_t now, uint32_t openedAt, uint32_t queueAt, uint8_t motion, bool sunset, uint8_t palette, bool arrive) {
     useTheme(palette);
     s_gadget = c.gadget;
     SC s(t);
     Clk ck;
     const uint32_t age = now - openedAt;
-    ck.age = motion == 2 ? 100000u : age;
+    // Squachy brings it, or its window opens the way that window does: one or the other.
+    arrive = arrive && motion == 0 && !c.picking;
+    ck.age = motion == 2 || arrive ? 100000u : age;
+    s_enterAge = arrive ? age : 100000u; s_enterNow = now; s_cardAge = age;
     ck.amb = motion == 0 ? now : openedAt + 3000u;
     ck.qa  = (motion == 2 || !queueAt || now < queueAt) ? 100000u : now - queueAt;
     ck.queue = c.queue;
     forget();
+    if (id == TRAIL || !fits(s.pw, s.ph)) { plainCard(s, c, ck); return; }
     switch (id) {
         case SUNSET95: sSunset(s, c, ck, sunset); break;
 #if ALERT_SKINS_ALL

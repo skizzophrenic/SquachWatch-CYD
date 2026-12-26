@@ -189,9 +189,14 @@ struct Detection {
     uint16_t       ownerMin;
     // A serious catch still owed its card (must_hear.h). Was padding.
     uint8_t        owed;
-    uint8_t        alongTold;   // this tag's "it came along with you" card has been asked for
+    uint8_t        told;        // TOLD_* bits
 };
 
+// Detection::told. ALONG: this tag's "it came along with you" card has been
+// asked for. SURER: a weak match has just become a strong one, and its next
+// card says so. CARD: it has had a card. CARD_ALONG: one that said it came
+// along with you.
+enum : uint8_t { TOLD_ALONG = 1, TOLD_SURER = 2, TOLD_CARD = 4, TOLD_CARD_ALONG = 8 };
 enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2 };
 
 // A detection's vendor, safe to print. A record is zeroed before it is
@@ -268,6 +273,10 @@ enum class AppState : uint8_t {
 #if defined(WIO_TRACKER_L2_PRO)
     LORA_TEXT        = 44, // touch editor for the handheld radio pages
 #endif
+    WATCH_LIST       = 47, // WATCH LIST, from Settings or the WATCH pill. See ui_watchlist.h.
+    BUSY_LIST        = 48, // WHILE YOU WERE BUSY: what turned up during a hunt or in a menu
+    BATTERY_PAGE = 49,  // how much, how long and what uses it (SQW_BATTERY boards)
+    SERIOUS_ASK      = 46, // first boot: Squachy, or SERIOUS MODE. See serious.h
     SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };

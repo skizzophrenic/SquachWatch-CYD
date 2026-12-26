@@ -17,6 +17,7 @@ void uiRawScanResume(TFT_eSPI& t);
 // whichever mode isBle selects -- draws a "SCANNING..." state until
 // then, the results list after.
 // Holding a result opens its alert card (main.cpp); there is no panel here.
+void uiRawScanSetFoot(int px);
 void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
                     bool isBle, bool done,
                     // false on the second of the 3.5"'s band passes: the same

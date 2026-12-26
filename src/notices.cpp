@@ -4,6 +4,8 @@
 #include "detection.h"
 #include "blackbox.h"
 #include "clock.h"
+#include "plain_words.h"
+#include "regulars.h"
 #include <Arduino.h>
 #include <string.h>
 #include <stdio.h>
@@ -33,14 +35,22 @@ void firstSentence(const char* text, char* out, size_t cap) {
 }
 
 // One of the types he has caught, or one he has not, at random.
+// Not one of the last five he brought up, while there are others.
 DetectionType pickType(const DetectionEngine& eng, bool caught) {
-    DetectionType pool[Dex::ENTRIES];
-    uint8_t n = 0;
+    static uint32_t recent[5]; static uint8_t at = 0;
+    DetectionType pool[Dex::ENTRIES], all[Dex::ENTRIES];
+    uint8_t n = 0, na = 0;
     for (uint8_t i = 0; i < Dex::ENTRIES; i++) {
         const DetectionType t = Dex::typeAt(i);
-        if ((eng.lifetimeTypeCount(t) > 0) == caught) pool[n++] = t;
+        if ((eng.lifetimeTypeCount(t) > 0) != caught) continue;
+        all[na++] = t;
+        bool old = false;
+        for (uint32_t r : recent) if (r == (uint32_t)t + 1) old = true;
+        if (!old) pool[n++] = t;
     }
-    return n ? pool[random(0, n)] : DetectionType::UNKNOWN;
+    const DetectionType t = n ? pool[random(0, n)] : na ? all[random(0, na)] : DetectionType::UNKNOWN;
+    recent[at] = (uint32_t)t + 1; at = (uint8_t)((at + 1) % 5);
+    return t;
 }
 
 const char* loreLine(const DetectionEngine& eng) {
@@ -67,22 +77,15 @@ const char* nudgeLine(const DetectionEngine& eng) {
 // a minute: it is a walk of the whole flash ring.
 uint32_t s_countedAt = 0;
 uint16_t s_today = 0, s_yesterday = 0;
-uint32_t dayOf(uint32_t epoch) {
-    struct tm tmv;
-    const time_t t = (time_t)epoch;
-    localtime_r(&t, &tmv);
-    // Days since a fixed point, local: enough to compare two days.
-    return (uint32_t)(tmv.tm_year * 400 + tmv.tm_yday);
-}
 void countDays() {
     const uint32_t now = millis();
     if (s_countedAt && now - s_countedAt < 60000u) return;
     s_countedAt = now ? now : 1;
-    struct W { uint32_t today; uint16_t t, y; } w = { dayOf(Clock::nowEpoch()), 0, 0 };
+    struct W { uint32_t today; uint16_t t, y; } w = { Clock::localDay(), 0, 0 };
     BlackBox::forEachDetection([](const BlackBox::DetRecord& r, void* c) {
         W& w = *(W*)c;
         if (!r.epoch) return true;
-        const uint32_t d = dayOf(r.epoch);
+        const uint32_t d = Clock::localDayOf(r.epoch);
         if (d == w.today) w.t++;
         else if (d + 1 == w.today) w.y++;
         else return false;   // newest first: past yesterday, done
@@ -118,6 +121,47 @@ bool once(uint8_t key) {
     s_calSaid |= (1u << key);
     return true;
 }
+// The day of a first catch, come round again: a year, or a hundred days.
+const char* anniversaryLine() {
+    if (!Clock::trusted()) return nullptr;
+    const uint32_t today = Clock::localDay();
+    struct tm a, b;
+    time_t e = (time_t)Clock::nowEpoch();
+    localtime_r(&e, &a);
+    for (uint8_t i = 0; i < Dex::ENTRIES; i++) {
+        const uint32_t first = Dex::record(Dex::typeAt(i)).firstEpoch;
+        if (!first) continue;
+        const char* what = Plain::name(Dex::typeAt(i));
+        e = (time_t)first;
+        localtime_r(&e, &b);
+        const int years = a.tm_year - b.tm_year;
+        if (years >= 1 && a.tm_mon == b.tm_mon && a.tm_mday == b.tm_mday) {
+            if (!once(11)) return nullptr;
+            if (years == 1) snprintf(s_buf, sizeof s_buf, "One year since our first %s. I got you nothing.", what);
+            else            snprintf(s_buf, sizeof s_buf, "%d years since our first %s. They never call.", years, what);
+            return s_buf;
+        }
+        const uint32_t days = today - Clock::localDayOf(first);
+        if (days == 100 || days == 30) {
+            if (!once(11)) return nullptr;
+            snprintf(s_buf, sizeof s_buf, days == 100 ? "A hundred days since our first %s. I made a card. I am the card."
+                                                      : "A month since our first %s. They grow up so fast.", what);
+            return s_buf;
+        }
+    }
+    return nullptr;
+}
+// A neighbour here every day for a week, and not today. Asked in the evening:
+// before that it is only late.
+const char* missingLine() {
+    if (!Clock::trusted() || Clock::hour() < 17) return nullptr;
+    uint8_t days = 0;
+    const char* nm = Regulars::missing(days);
+    if (!nm || !once(12)) return nullptr;
+    snprintf(s_buf, sizeof s_buf, random(0, 2) ? "No %s today. %u days I've known %s. Should we call someone?"
+                                               : "No %s today. %u days, never a no-show all week. I'm not worried. Is %s worried?", nm, (unsigned)days, nm);
+    return s_buf;
+}
 const char* calendarLine() {
     if (!Clock::trusted()) return nullptr;
     struct tm tmv;
@@ -144,6 +188,8 @@ const char* idleLine(const DetectionEngine& eng) {
     // The calendar first, since it only ever speaks on its day; then the
     // rest by dice.
     if (const char* c = calendarLine()) return c;
+    if (const char* c = anniversaryLine()) return c;
+    if (const char* c = missingLine()) return c;
     switch (random(0, 6)) {
         case 0: case 1: return loreLine(eng);
         case 2:         return nudgeLine(eng);

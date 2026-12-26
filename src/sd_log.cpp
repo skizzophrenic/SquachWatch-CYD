@@ -4,6 +4,7 @@
 #include "film_sound.h"
 #include "sd_log.h"
 #include <SPI.h>
+#include "outfit_pack.h"
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
 
 // sdBusRestore() (sd_log.h): set when the card took the original board's own wire.
@@ -278,7 +279,7 @@ bool SdLog::begin() {
         Serial.printf("[sd] after: heap %u, largest block %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         _ready = false;
 #if SQW_PACK_SHELF || (defined(TAB5) && !defined(CROWPANEL_P4))
-        AlleyBg::cardMounted();   // no card, but the pack may be in the board's own flash (or its firmware)
+        AlleyBg::cardMounted(); Wear::look();   // no card, but the pack may be in the board's own flash (or its firmware)
 #endif
         return false;
     }
@@ -286,7 +287,7 @@ bool SdLog::begin() {
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     _ready = true;
     openDaily();
-    AlleyBg::cardMounted();   // an art pack on the card (ALLEY CAT)
+    AlleyBg::cardMounted(); Wear::look();   // the art packs (ALLEY CAT, his 3D outfits)
     Serial.printf("[sd] after the pack: heap %u, largest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     return true;
 }
@@ -371,7 +372,7 @@ void SdLog::logEvent(const Detection& d) {
 
 void SdLog::release() {
     if (!_ready) return;
-    AlleyBg::cardGone();
+    AlleyBg::cardGone(); Wear::cardGone();
     FramePush::busLock();
     CARD.end();
     FramePush::busUnlock();

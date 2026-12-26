@@ -284,6 +284,12 @@ static void icoAlpr(TFT_eSPI& t, int cx, int cy, int s) {
 }
 
 // CAMERA: Icon Lab pass 1
+// The lower half of a ball, nothing painted above it: the icon also stands on
+// pictures, where a cut in the background colour shows as a black box.
+static void a_halfBall(TFT_eSPI& t, int cx, int cy, int r, uint16_t c) {
+    int x=r;
+    for(int y=0;y<=r;y++){ while(x*x+y*y>r*r+r) x--; t.drawFastHLine(cx-x,cy+y,2*x+1,c); }
+}
 static void icoCamera(TFT_eSPI& t, int cx, int cy, int s) {
     // ceiling line
     int cl=cy-s*4/5;
@@ -296,9 +302,8 @@ static void icoCamera(TFT_eSPI& t, int cx, int cy, int s) {
     t.fillRect(cx-s*11/10,by+bh-a_q(s/10),s*11/5,a_q(s/10),ICO_METAL);
     // smoked bubble
     int dy=by+bh, R=s;
-    t.fillCircle(cx,dy,R,A_BLK_LO);
-    t.fillCircle(cx-a_q(s/16),dy,R-a_q(s/10),A_BLK);
-    t.fillRect(cx-R-1,dy-R-1,2*R+3,R+1,BG);
+    a_halfBall(t,cx,dy,R,A_BLK_LO);
+    a_halfBall(t,cx-a_q(s/16),dy,R-a_q(s/10),A_BLK);
     t.fillRoundRect(cx-s*11/10,by,s*11/5,bh,a_q(s/8),ICO_PLASTIC);   // re-cover the cut
     t.drawFastHLine(cx-s*11/10+1,by,s*11/5-2,A_WHITE);
     t.fillRect(cx-s*11/10,by+bh-a_q(s/10),s*11/5,a_q(s/10),ICO_METAL);

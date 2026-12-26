@@ -106,3 +106,5 @@ jobs:
           cd sim
           ./squachsim clear /tmp/smoke.png --bg 7 --outfit 13 --frames 60
           test -s /tmp/smoke.png
+      - name: No page runs off any screen
+        run: bash sim/fit_check.sh

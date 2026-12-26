@@ -1,6 +1,8 @@
 // SquachWatch-CYD — the regulars. See regulars.h.
 #include "regulars.h"
+#include "cold_ram.h"
 #include "clock.h"
+#include "watch_list.h"   // daysAt()
 #include <Preferences.h>
 #include <Arduino.h>
 #include <string.h>
@@ -25,18 +27,29 @@ struct __attribute__((packed)) Entry {
     uint8_t  mac[6];
     uint8_t  type;
     uint8_t  days;
-    uint32_t lastDay;   // the local day it was last counted on; 0 = empty
+    uint16_t lastDay;   // the local day it was last counted on; 0 = empty
+    uint16_t bits;      // that day in bit 0, and the thirteen before it
     uint8_t  nameIdx;
     uint8_t  fresh;     // just crossed the line; cleared by takeNewRegular()
 };
+struct __attribute__((packed)) OldEntry {   // up to v1.56: sixteen of these, under KEY_OLD
+    uint8_t  mac[6];
+    uint8_t  type;
+    uint8_t  days;
+    uint32_t lastDay;
+    uint8_t  nameIdx;
+    uint8_t  fresh;
+};
 
-Entry    s_t[CAP];
+COLD_RAM Entry    s_t[CAP];
+COLD_CLEAR(s_t);
 bool     s_dirty   = false;
 uint32_t s_changed = 0;
 bool     s_began   = false;
 Preferences s_prefs;
 const char* NS  = "regulars";
-const char* KEY = "tab";
+const char* KEY = "tab2";
+const char* KEY_OLD = "tab";
 
 int find(const uint8_t* mac) {
     for (uint8_t i = 0; i < CAP; i++)
@@ -74,6 +87,20 @@ void begin() {
     size_t have = s_prefs.getBytesLength(KEY);
     if (have > sizeof s_t) have = sizeof s_t;
     if (have >= sizeof(Entry)) s_prefs.getBytes(KEY, s_t, have - have % sizeof(Entry));
+    else {
+        OldEntry old[16];
+        have = s_prefs.getBytesLength(KEY_OLD);
+        if (have > sizeof old) have = sizeof old;
+        const size_t n = s_prefs.getBytes(KEY_OLD, old, have - have % sizeof(OldEntry)) / sizeof(OldEntry);
+        for (size_t i = 0; i < n; i++) {
+            Entry& e = s_t[i];
+            memcpy(e.mac, old[i].mac, 6);
+            e.type = old[i].type; e.days = old[i].days; e.nameIdx = old[i].nameIdx; e.fresh = old[i].fresh;
+            e.lastDay = (uint16_t)old[i].lastDay; e.bits = e.lastDay ? 1 : 0;
+        }
+        // The old table goes only once the new one is safely down.
+        if (n && s_prefs.putBytes(KEY, s_t, sizeof s_t) == sizeof s_t) s_prefs.remove(KEY_OLD);
+    }
     s_began = true;
 }
 
@@ -81,11 +108,15 @@ void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day) {
     if (!day) return;
     int i = find(mac);
     if (i < 0) {
-        // The empty slot, else the one not seen for longest.
-        int oldest = 0;
+        // The empty slot, else the one not seen for longest -- of the
+        // strangers. One with a name goes only when all of them have one: a
+        // busy day out used to push Gary off the end.
+        int oldest = -1;
         for (uint8_t k = 0; k < CAP; k++) {
             if (!s_t[k].lastDay) { oldest = k; break; }
-            if (s_t[k].lastDay < s_t[oldest].lastDay) oldest = k;
+            if (oldest < 0) { oldest = k; continue; }
+            const bool kn = s_t[k].days >= DAYS_TO_BE, on = s_t[oldest].days >= DAYS_TO_BE;
+            if (kn != on ? on : s_t[k].lastDay < s_t[oldest].lastDay) oldest = k;
         }
         i = oldest;
         memset(&s_t[i], 0, sizeof(Entry));
@@ -99,7 +130,8 @@ void noteOnDay(const uint8_t* mac, DetectionType type, uint32_t day) {
         s_changed = millis();
     }
     if (s_t[i].lastDay == day) return;
-    s_t[i].lastDay = day;
+    s_t[i].bits = (uint16_t)(WatchList::daysAt(s_t[i].bits, s_t[i].lastDay, (uint16_t)day) | 1u);
+    s_t[i].lastDay = (uint16_t)day;
     if (s_t[i].days < 255) s_t[i].days++;
     if (s_t[i].days == DAYS_TO_BE) s_t[i].fresh = 1;
     s_dirty = true;
@@ -132,6 +164,29 @@ bool at(uint8_t i, const char*& name, uint8_t& days, DetectionType& type) {
         return true;
     }
     return false;
+}
+
+uint16_t bitsAt(uint8_t i) {
+    uint8_t n = 0;
+    for (uint8_t k = 0; k < CAP; k++) {
+        if (!s_t[k].lastDay || s_t[k].days < DAYS_TO_BE || n++ != i) continue;
+        return Clock::trusted() ? WatchList::daysAt(s_t[k].bits, s_t[k].lastDay, (uint16_t)Clock::localDay()) : s_t[k].bits;
+    }
+    return 0;
+}
+
+const char* missing(uint8_t& days) {
+    if (!Clock::trusted()) return nullptr;
+    const uint16_t today = (uint16_t)Clock::localDay();
+    for (uint8_t k = 0; k < CAP; k++) {
+        const Entry& e = s_t[k];
+        if (!e.lastDay || e.days < DAYS_TO_BE || e.lastDay == today) continue;
+        // Every day of the week before this one, and not today.
+        if ((WatchList::daysAt(e.bits, e.lastDay, today) & 0xFE) != 0xFE) continue;
+        days = e.days;
+        return NAMES[e.nameIdx % NAMES_N];
+    }
+    return nullptr;
 }
 
 uint8_t daysFor(const uint8_t* mac) {

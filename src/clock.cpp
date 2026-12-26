@@ -1,4 +1,7 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
+#include "serial_hello.h"
+#include "serial_drain.h"
+#include "sdr_radio.h"
 #include "clock.h"
 #include "scan_num.h"
 #ifndef SQW_ENV
@@ -104,6 +107,7 @@ extern volatile bool g_consoleAlley;
 extern volatile bool g_consolePet;
 extern volatile bool g_consoleJail;
 extern volatile bool g_consoleFree;
+extern volatile uint8_t g_consoleHello;
 #if SQW_TRACKBALL
 // TBALL: the T-Deck trackball's edges on the console, on or off; TBALL n:
 // how many edges make one step (main.cpp, smallKeysRead).
@@ -129,6 +133,7 @@ extern volatile int8_t g_consoleExt;
 #endif
 extern volatile bool g_consoleOutfitSet;
 extern volatile bool g_consoleAura;
+extern volatile bool g_consoleStar;
 extern volatile int8_t g_consoleOutfit;
 extern volatile bool g_consolePins;
 extern volatile bool g_consoleI2c;
@@ -355,13 +360,12 @@ uint8_t  weekday() { struct tm t; return localNow(t) ? (uint8_t)t.tm_wday : 0; }
 bool     weekend() { const uint8_t d = weekday(); return trusted() && (d == 0 || d == 6); }
 bool     night()   { const uint8_t h = hour(); return trusted() && (h >= 23 || h < 5); }
 
-uint32_t localDay() {
-    struct tm t;
-    if (!localNow(t)) return 0;
+uint32_t localDayOf(uint32_t epoch) {
     // Days since the epoch in LOCAL time: the UTC day number shifted by the
     // zone, so midnight here is where the count ticks.
-    const time_t e = (time_t)nowEpoch();
-    struct tm u; gmtime_r(&e, &u);
+    const time_t e = (time_t)epoch;
+    struct tm t, u;
+    localtime_r(&e, &t); gmtime_r(&e, &u);
     int32_t day = (int32_t)(e / 86400);
     if (t.tm_yday != u.tm_yday || t.tm_year != u.tm_year) {
         // Local is on the other side of a UTC midnight, one way or the other.
@@ -369,6 +373,10 @@ uint32_t localDay() {
         day += ahead ? 1 : -1;
     }
     return (uint32_t)day;
+}
+uint32_t localDay() {
+    struct tm t;
+    return localNow(t) ? localDayOf(nowEpoch()) : 0;
 }
 
 static const char* const DAY_NAMES[]   = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
@@ -607,6 +615,9 @@ void pollSerial() {
             Serial.printf("[who] board=%s version=%s\n", SQW_ENV, FIRMWARE_VERSION);
             continue;
         }
+        if (strcasecmp(line, "HELP") == 0)  { SerialHello::help(serialSay); continue; }
+        if (strcasecmp(line, "HELLO") == 0) { g_consoleHello = 1; continue; }
+        if (strcasecmp(line, "CRASH") == 0) { g_consoleHello = 2; continue; }
         // Locked means locked here too -- otherwise the lock screen is a door
         // with a USB cable propped against it.
         if (Security::locked()) {
@@ -700,6 +711,9 @@ void pollSerial() {
         if (strcasecmp(line, "SENSE WAKE") == 0)  { g_senseConsole = 7; continue; }
         if (strcasecmp(line, "WIFI ADD") == 0)    { g_senseConsole = 8; continue; }   // the add-a-network screen (its scan), for the bench
         if (strncasecmp(line, "SENSE ", 6) == 0) { ::senseCydCommand(line + 6); continue; }
+#endif
+#if SQW_SPECTRUM
+        if (strcasecmp(line, "SPECTRUM") == 0) { ::consoleSpectrum(); continue; }   // restarts into it; B there comes back
 #endif
         // Art packs onto the card, from the flasher page (include/art_packs.h).
         // PUT takes over the port until the file is in, so it runs here and
@@ -842,6 +856,9 @@ void pollSerial() {
         if (strcasecmp(line, "FREE") == 0)    { g_consoleFree = true; continue; }
         if (strncasecmp(line, "HEADSUP ", 8) == 0) { g_consoleHeadsUp = (uint8_t)atoi(line + 8); continue; }
         if (strcasecmp(line, "AURA") == 0)   { g_consoleAura = true; continue; }
+#if SQW_STAR
+        if (strcasecmp(line, "SQUACHY 3D") == 0) { g_consoleStar = true; continue; }   // drawn or 3D, like the row in Settings
+#endif
         if (strncasecmp(line, "OUTFIT ", 7) == 0) { g_consoleOutfit = (int8_t)atoi(line + 7); g_consoleOutfitSet = true; continue; }
         if (strcasecmp(line, "PINS") == 0)   { g_consolePins = true; continue; }
         if (strcasecmp(line, "I2C") == 0)    { g_consoleI2c = true; continue; }

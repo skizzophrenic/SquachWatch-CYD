@@ -4,6 +4,7 @@
 #include "theme.h"
 #include "privacy.h"
 #include "squachy.h"
+#include "serious.h"
 #include "settings.h"
 #include "ignore_list.h"
 #include <Arduino.h>
@@ -20,6 +21,10 @@ static const int RS_SQ_H         = 0;
 #else
 static const int RS_SQ_H         = 70;
 #endif
+// SERIOUS MODE has nobody standing there, so the list gets the room.
+static int g_foot = 0;            // rows the caller keeps for a strip over the buttons
+void uiRawScanSetFoot(int px) { g_foot = px; }
+static int sqBand() { return Settings::serious() ? 0 : RS_SQ_H; }
 
 // Two buttons in place of the normal three-slot bar: BACK (left) and
 // the opposite scan mode (right) -- reuses computeButtonBar()'s y/h so
@@ -87,11 +92,11 @@ static void rowLayout(TFT_eSPI& t, int w, int h, int& bodyTop, int& bodyBottom, 
     // Inside the RESULTS.LOG window: under its title bar, over its footer
     // (none on the small boards, where every row counts). Two lines of the
     // 8 px font a row.
-    bodyTop    = RS_TITLE_BOTTOM + RS_SQ_H + 14;
+    bodyTop    = RS_TITLE_BOTTOM + sqBand() + 14;
 #if defined(SQW_SMALL)
-    bodyBottom = bar.y - 4 - 3;
+    bodyBottom = bar.y - 4 - 3 - g_foot;
 #else
-    bodyBottom = bar.y - 4 - 14;
+    bodyBottom = bar.y - 4 - 14 - g_foot;
 #endif
     rowH = 21;
 }
@@ -111,15 +116,26 @@ static void rowLayout(TFT_eSPI& t, int w, int h, int& bodyTop, int& bodyBottom, 
 // are typed in one after another once it is done.
 namespace feed {
 // The phosphor, as RGB565 that lands on a green level on the 8-bit frames.
-const uint16_t STRIPE = 0x0943;   // #0b2a1b, every other row of the window
-const uint16_t STRIP  = 0x09C4;   // #0f3a25, the status strip and rules
-const uint16_t TEXT   = 0xCFFB;   // #c8ffd9
-const uint16_t ON     = 0x37F3;   // #33ff99
-const uint16_t LABEL  = 0x1CEB;   // #1f9e5f
-const uint16_t DIM    = 0x1348;   // #146b40
-const uint16_t HOT    = 0xFD80;   // #ffb000, loud, and trackers
-const uint16_t BLUE   = 0x7EBF;   // #7fd4ff, phones, WATCH
-const uint16_t ROSE   = 0xFC5B;   // #ff8adf, audio
+static uint16_t STRIPE = 0x0943;   // #0b2a1b, every other row of the window
+static uint16_t STRIP  = 0x09C4;   // #0f3a25, the status strip and rules
+static uint16_t TEXT   = 0xCFFB;   // #c8ffd9
+static uint16_t ON     = 0x37F3;   // #33ff99
+static uint16_t LABEL  = 0x1CEB;   // #1f9e5f
+static uint16_t DIM    = 0x1348;   // #146b40
+static uint16_t HOT    = 0xFD80;   // #ffb000, loud, and trackers
+static uint16_t BLUE   = 0x7EBF;   // #7fd4ff, phones, WATCH
+static uint16_t ROSE   = 0xFC5B;   // #ff8adf, audio
+
+#if SQW_SERIOUS
+// SERIOUS MODE wears the theme's plain colours; green otherwise.
+static void ink() {
+    static const uint16_t G[9] = { 0x0943, 0x09C4, 0xCFFB, 0x37F3, 0x1CEB, 0x1348, 0xFD80, 0x7EBF, 0xFC5B };
+    const bool s = Settings::serious();
+    STRIPE = s ? Theme::BG : G[0];          STRIP = s ? Theme::TASKBAR : G[1];     TEXT = s ? Theme::CYAN : G[2];
+    ON     = s ? Theme::AMBER : G[3];       LABEL = s ? Theme::VAPOR_PINK : G[4];  DIM  = s ? Theme::PURPLE : G[5];
+    HOT    = s ? Theme::RED : G[6];         BLUE  = s ? Theme::AMBER : G[7];       ROSE = s ? Theme::CYAN : G[8];
+}
+#endif
 
 const uint32_t BLE_MS = 8000;     // RAW_BLE_SCAN_MS in detection.cpp
 const uint32_t CH_MS  = 150;      // startRawWifiScan's dwell per channel
@@ -210,6 +226,9 @@ void bar(TFT_eSPI& t, int x, int y, int w, int h, uint32_t num, uint32_t den) {
 static void drawFeed(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool isBle, bool done,
                      int top, int bottom, int w) {
     using namespace feed;
+#if SQW_SERIOUS
+    ink();
+#endif
     const uint8_t nBle = isBle ? eng.rawBleCount() : 0;
     for (uint8_t i = known; i < nBle && i < CAP; i++) arrive[i] = now;
     if (nBle > known) known = nBle;
@@ -717,11 +736,11 @@ void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool i
     // (charAvail = sqH - his 16px bubble row =~ BASE_HEIGHT * 0.8);
     // minScale is there as a floor, not the thing forcing this size.
     const int sqTop = RS_TITLE_BOTTOM;
-    const int sqH    = RS_SQ_H;
+    const int sqH    = sqBand();
     int listTop, listBottom, rowH;
     rowLayout(t, w, h, listTop, listBottom, rowH);
     // The whole area under Squachy, which the background and the windows fill.
-    const int bodyTop    = RS_TITLE_BOTTOM + RS_SQ_H;
+    const int bodyTop    = RS_TITLE_BOTTOM + sqH;
     const int bodyBottom = Theme::computeButtonBar(w, h).y - 4;
 
 
@@ -804,7 +823,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     // While it listens, and for a moment after: the SCAN.LOG window.
     const bool hold = feedHolding(now, isBle, done, eng);
     if (!done || hold) {
-        drawFeed(t, now, eng, isBle, done, bodyTop - 2, bodyBottom, w);
+        drawFeed(t, now, eng, isBle, done, bodyTop - 2, bodyBottom - g_foot, w);
         drawBottomBar(t, w, h, isBle);
         return;
     }

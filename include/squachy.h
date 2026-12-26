@@ -44,11 +44,18 @@ namespace Squachy {
     // `nemesis` that the type is his most-caught; `newClosest` that it came
     // closer than any of its kind before.
     void catchContext(const char* regular, bool newRegular, bool nemesis, bool newClosest);
+    // His line for something being done to you: a WiFi attack, a fake network,
+    // hacking gear, one of your own alerts. Null for anything else.
+    const char* attackLine(DetectionType t);
     // Somewhere to get an idle line from that knows more than he does --
     // see notices.h. Called from the idle roll a third of the time; null
     // means "nothing this time" and the usual pools carry on.
     typedef const char* (*IdleProvider)();
     void setIdleProvider(IdleProvider fn);
+    // The nearest thing in range right now, by name, and how strong; null when
+    // there is nothing. What keeps him from saying "all quiet" beside a tag.
+    typedef const char* (*NearProvider)(int8_t& rssi);
+    void setNearProvider(NearProvider fn);
     void trigger(Event evt, DetectionType dt = DetectionType::UNKNOWN,
                  uint32_t lifetimeTotal = 0, uint32_t hitCount = 1,
                  int8_t rssi = 0,
@@ -77,6 +84,17 @@ namespace Squachy {
     // band under the counter tiles and sends the bubble back up to row 1,
     // above them, where it always sat.
     void setBubbleRiseTo(int y);
+    // How far his wander may take him either side of where he stands, for a
+    // screen with something beside him he should not walk across (HUNT's
+    // gauge). -1, the default: to the screen's edges.
+    void setWalkRoom(int px);
+    // The next tick() stands him where it is told to, with no walk over from
+    // wherever he was. For a screen that has just been laid out differently.
+    void standHere();
+    // Keep his bubble inside x..x+w with its top at y, on up to four lines,
+    // in smaller print past two of them, or past h rows of the panel if given.
+    // w = 0 for the usual rules. HUNT gives him a column of his own.
+    void setBubbleSpan(int x, int y, int w, int h = 0);
     // The other way: a row his bubble's BOTTOM sits on, or -1 for off. The
     // small boards' main screen puts it at his feet: at 135 rows he fills
     // his band, and a bubble at its top sat on his face. Beats the rise.
@@ -713,7 +731,7 @@ namespace Squachy {
     // "basically on top of it" territory. STALLED fires once if a hunt
     // runs long without ever reaching HOT -- pure flavor, no state of
     // its own to track beyond "has this fired yet."
-    enum class HuntMoment { STARTED, FIRST_SIGNAL, WARMER, COLDER, HOT, STALLED };
+    enum class HuntMoment { STARTED, FIRST_SIGNAL, WARMER, COLDER, HOT, STALLED, LOST };
     void huntReaction(HuntMoment moment);
 
     // Fires once when the watch-alert screen appears (see
@@ -779,6 +797,10 @@ namespace Squachy {
     // What he caught last, or UNKNOWN: the "did you see that?" emote's subject.
     DetectionType lastCaught();
 #endif
+
+    // NEWSROOM is drawing: whoever is on camera is lit pink and blue, whatever
+    // the background is. Turned off again when the frame is done.
+    void studioLight(bool on);
 
     void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale = 1.0f,
                     const char* line = nullptr, bool talking = false, int wanderRangePx = 0,

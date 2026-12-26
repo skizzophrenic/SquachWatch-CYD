@@ -2,6 +2,7 @@
 // See include/theater.h; reels are made by tools/theater/make_reel3.py.
 #include "film_sound.h"
 #include "theater.h"
+#include "cold_ram.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +32,7 @@
 #else
 #define SQW_FILM16 0
 #endif
+#include "film_jpeg.h"    // the same reels, by a decoder small enough for a board without PSRAM; every board's point-and-click pictures
 
 // Fills {SEEN1}, {SEEN2} and {TAG} in a riff with what the board saw (ui_signal.cpp).
 __attribute__((weak)) void theaterFill(char* s, size_t cap);
@@ -97,6 +99,8 @@ Cap*     s_cap = nullptr;          // [0] showing (if s_capHave & 1), [1] next (
 uint8_t  s_capHave = 0;
 uint32_t s_capOff = 0, s_capLast = 0;
 bool     s_capEof = false;
+int      s_afd = -1;               // a point-and-click game's file (advOpen), in the same slot
+char     s_apath[96] = "";
 int      s_fd = -1;                // the reel, held open while it plays: one of the card's two slots
 uint8_t  s_lut[256];               // grey: 4-bit shade x 4x4 dither cell -> RGB332, warm projector light
 
@@ -613,11 +617,7 @@ static bool openNamed(const char* dir, const char* name) {
     const int fd = ::open(p, O_RDONLY);
     if (fd < 0) { Serial.printf("[theater] cannot open %s (errno %d)\n", p, errno); s_base[0] = 0; return false; }
     uint8_t hd[32];
-#if SQW_THEATER_JPEG
     const bool ok = read(fd, hd, 32) == 32 && rd32(hd) == MAGIC && (hd[4] == 3 || hd[4] == 4) && hd[5];
-#else
-    const bool ok = read(fd, hd, 32) == 32 && rd32(hd) == MAGIC && hd[4] == 3 && hd[5];
-#endif
     ::close(fd);
     if (!ok) { Serial.printf("[theater] %s is not a reel this board plays: make it again with make_reel.py\n", name); s_base[0] = 0; return false; }
     s_jpeg = hd[4] == 4;
@@ -653,6 +653,7 @@ namespace { struct ReelPause { ReelPause() {} }; }
 #else
 static bool s_parked = false;
 bool reelPark() {
+    if (s_afd >= 0) { Bus bus; ::close(s_afd); s_afd = -1; return true; }   // a point-and-click: its next read opens it again
     if (s_fd < 0) return false;
     Bus bus; ::close(s_fd); s_fd = -1; s_parked = true;
     return true;
@@ -670,6 +671,14 @@ void reelUnpark() {
 namespace { struct ReelPause { bool p; ReelPause() : p(reelPark()) {} ~ReelPause() { if (p) reelUnpark(); } }; }
 #endif
 
+// A point-and-click game: one .sqa file. Not on the 1.14in panels, which have no room to point.
+static bool isAdv(const char* n, size_t L) {
+#if defined(STICKS3) || defined(CARDPUTER_ADV)
+    (void)n; (void)L; return false;
+#else
+    return L > 4 && n[0] != '.' && !strcasecmp(n + L - 4, ".sqa");
+#endif
+}
 int list(Listing* out, int max, int kind) {
     ReelPause rp;   // a MOVIES tap mid-film: the titles and the .sqg checks need the slot
     const char* dir = dirPath();
@@ -680,10 +689,12 @@ int list(Listing* out, int max, int kind) {
         if (!d) { Serial.printf("[theater] list: cannot open %s (errno %d)\n", dir, errno); return 0; }
         for (struct dirent* e; (e = readdir(d)) != nullptr; ) {
             const size_t L = strlen(e->d_name);
-            if (!(L > 4 && L - 4 < sizeof out->base && !strcasecmp(e->d_name + L - 4, ".sqr") && e->d_name[0] != '.')) continue;
+            const bool adv = isAdv(e->d_name, L);
+            if (!(L > 4 && L - 4 < sizeof out->base && (adv || !strcasecmp(e->d_name + L - 4, ".sqr")) && e->d_name[0] != '.')) continue;
             Listing it = {};
+            it.adv = it.game = adv;
             snprintf(it.base, sizeof it.base, "%.*s", (int)L - 4, e->d_name);
-            {   char g[128]; snprintf(g, sizeof g, "%s/%s.sqg", dir, it.base);   // a game: its .sqg beside it
+            if (!adv) {   char g[128]; snprintf(g, sizeof g, "%s/%s.sqg", dir, it.base);   // a game: its .sqg beside it
                 const int gf = ::open(g, O_RDONLY); it.game = gf >= 0; if (gf >= 0) ::close(gf); }
             if (kind >= 0 && (int)it.game != kind) continue;   // the other tab's
             // in name order, the first max of them
@@ -701,10 +712,17 @@ int list(Listing* out, int max, int kind) {
         Listing& it = out[i];
         snprintf(it.title, sizeof it.title, "%s", it.base);
         for (char* q = it.title; *q; q++) { if (*q == '_' || *q == '-') *q = ' '; else if (*q >= 'a' && *q <= 'z') *q -= 32; }
-        char p[128]; snprintf(p, sizeof p, "%s/%s.txt", dir, it.base);
+        char p[128]; snprintf(p, sizeof p, "%s/%s%s", dir, it.base, it.adv ? ".sqa" : ".txt");
         Bus bus;
         const int fd = ::open(p, O_RDONLY);
         if (fd < 0) continue;
+        if (it.adv) {   // its title is in the file: the header's last word says where
+            uint8_t h[28]; char b[36] = "";
+            if (read(fd, h, 28) == 28 && lseek(fd, rd16(h + 26), SEEK_SET) >= 0) { const ssize_t k = read(fd, b, sizeof b - 1); if (k > 0) { b[k] = 0; if (b[0]) snprintf(it.title, sizeof it.title, "%s", b); } }
+            ::close(fd);
+            for (char* q = it.title; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+            continue;
+        }
         char buf[400];
         const ssize_t got = read(fd, buf, sizeof buf - 1);
         ::close(fd);
@@ -722,7 +740,8 @@ int list(Listing* out, int max, int kind) {
     return n;
 }
 
-static char s_scratch[1024];
+static COLD_RAM char s_scratch[1024];
+COLD_CLEAR(s_scratch);
 char* scratch(size_t* n) { if (n) *n = sizeof s_scratch; return s_scratch; }
 void count(int* films, int* games) {
     ReelPause rp;
@@ -734,6 +753,7 @@ void count(int* films, int* games) {
         if (d) {
             for (struct dirent* e; (e = readdir(d)) != nullptr; ) {
                 const size_t L = strlen(e->d_name);
+                if (L < 44 && isAdv(e->d_name, L)) { g++; continue; }
                 if (!(L > 4 && L < 64 && !strcasecmp(e->d_name + L - 4, ".sqr") && e->d_name[0] != '.')) continue;
                 char p[128]; snprintf(p, sizeof p, "%s/%.*s.sqg", dir, (int)L - 4, e->d_name);   // a game: its .sqg beside it
                 const int gf = ::open(p, O_RDONLY);
@@ -913,6 +933,186 @@ const char* captionAt(uint32_t ms) {
 }
 
 
+namespace {
+// The file, for the JPEG decoder: this frame's bytes and no further.
+struct JIn { uint32_t left; int fd; };
+int jpegFill(void* c, uint8_t* buf, int cap) {
+    JIn& j = *(JIn*)c;
+    const uint32_t n = j.left < (uint32_t)cap ? j.left : (uint32_t)cap;
+    if (!n) return 0;
+    const uint32_t t0 = micros();
+    const ssize_t got = read(j.fd, buf, n);
+    s_usRead += micros() - t0;
+    if (got <= 0) { j.left = 0; return 0; }
+    j.left -= (uint32_t)got;
+    return (int)got;
+}
+// What dith() works out for a channel, by table: its bits of the RGB332 byte for
+// each brightness plus colour plus the Bayer cell's push (-180..+560 of them).
+struct ToneTab {
+    static constexpr int LO = 232, N = 832;
+    uint8_t r[N], g[N], b[N];
+};
+// Copied, with PUSH, into the lent rows for each frame, so a frame's look-ups do
+// not lean on the flash cache. (It gained about 1 ms of 40 on the soak CYD.)
+struct ToneRam { uint32_t push[4][4]; ToneTab t; };
+constexpr uint8_t toneAt(int v, int top) { return (uint8_t)(v <= 0 ? 0 : v * top / 255 > top ? top : v * top / 255); }
+// Built by the compiler, in flash (the classic boards' compiler is C++11: no loops in a constexpr).
+template <int... I> struct Ix {};
+template <class A, class B> struct Cat;
+template <int... A, int... B> struct Cat<Ix<A...>, Ix<B...>> { typedef Ix<A..., ((int)sizeof...(A) + B)...> T; };
+template <int N> struct Mk { typedef typename Cat<typename Mk<N / 2>::T, typename Mk<N - N / 2>::T>::T T; };
+template <> struct Mk<1> { typedef Ix<0> T; };
+template <int... I> constexpr ToneTab makeTone(Ix<I...>) {
+    return ToneTab{ { (uint8_t)(toneAt(I - ToneTab::LO, 7) << 5)... }, { (uint8_t)(toneAt(I - ToneTab::LO, 7) << 2)... }, { toneAt(I - ToneTab::LO, 3)... } };
+}
+constexpr ToneTab TONE = makeTone(Mk<ToneTab::N>::T());
+// Red, green and blue ride in one word, ten bits each, so a pixel is one sum and
+// three look-ups. This step is still about 18 ms of a 40 ms frame at 280x210
+// (the soak CYD, 2026-12-24); four ways of writing it all came out within 2 ms.
+// These are the pushes for the four pixels of a 2x2
+// square, by whether its row and its column are odd: cell * 255 / 112 for red
+// and green, cell * 255 / 48 for blue.
+constexpr uint32_t PUSH[4][4] = {
+    { 0x00000000u, 0x0120482Au, 0x01B06C3Fu, 0x00902415u },
+    { 0x0040100Au, 0x01605835u, 0x01F07C4Au, 0x00D0341Fu },
+    { 0x0060180Fu, 0x0190643Au, 0x0220884Fu, 0x00F03C25u },
+    { 0x00200805u, 0x0140502Fu, 0x01D07445u, 0x00B02C1Au } };
+#pragma GCC push_options
+#pragma GCC optimize("O2")
+FJ_HOT void toneBlock(const ToneRam* tr, uint8_t* y, const uint8_t* cb, const uint8_t* cr) {
+    if (!cb) {   // grey: the projector's warm light, as makeLut() has it
+        for (int j = 0; j < 64; j++) { const int v = y[j]; y[j] = dith(v, v * 15 / 16, v * 13 / 16, BAYER4[(j >> 3 & 3) << 2 | (j & 3)]); }
+        return;
+    }
+    constexpr uint32_t ONE = 1u << 20 | 1u << 10 | 1u, MID = (uint32_t)ToneTab::LO * ONE;
+    const uint8_t* const tabR = tr->t.r; const uint8_t* const tabG = tr->t.g; const uint8_t* const tabB = tr->t.b;
+    uint32_t tint[5];   // the square's colour, whole and as near black fades it (FADE)
+    tint[0] = MID;
+    for (int j = 0; j < 8; j++) {
+        uint8_t* p = y + j * 32;
+        for (int i = 0; i < 8; i++, p += 2) {
+            const int u = *cb++ - 128, v = *cr++ - 128;
+            const int ro = (359 * v) >> 8, go = -((88 * u + 183 * v) >> 8), bo = (454 * u) >> 8;
+            tint[4] = MID + ((uint32_t)ro << 20) + ((uint32_t)go << 10) + (uint32_t)bo;
+            const bool dark = p[0] < 64 || p[1] < 64 || p[16] < 64 || p[17] < 64;
+            if (dark)
+                for (int s = 1; s < 4; s++) tint[s] = MID + ((uint32_t)(ro * s >> 2) << 20) + ((uint32_t)(go * s >> 2) << 10) + (uint32_t)(bo * s >> 2);
+            const uint32_t* const d = tr->push[(j & 1) << 1 | (i & 1)];
+            #define FT_OUT(at, w) p[at] = (uint8_t)(tabR[(w) >> 20] | tabG[(w) >> 10 & 1023] | tabB[(w) & 1023]);
+            const uint32_t Y0 = p[0], Y1 = p[1], Y2 = p[16], Y3 = p[17];
+            if (!dark) {
+                const uint32_t c = tint[4];
+                const uint32_t w0 = c + d[0] + Y0 * ONE; FT_OUT(0, w0)
+                const uint32_t w1 = c + d[1] + Y1 * ONE; FT_OUT(1, w1)
+                const uint32_t w2 = c + d[2] + Y2 * ONE; FT_OUT(16, w2)
+                const uint32_t w3 = c + d[3] + Y3 * ONE; FT_OUT(17, w3)
+            } else {
+                const uint32_t w0 = tint[Y0 < 64 ? Y0 >> 4 : 4] + d[0] + Y0 * ONE; FT_OUT(0, w0)
+                const uint32_t w1 = tint[Y1 < 64 ? Y1 >> 4 : 4] + d[1] + Y1 * ONE; FT_OUT(1, w1)
+                const uint32_t w2 = tint[Y2 < 64 ? Y2 >> 4 : 4] + d[2] + Y2 * ONE; FT_OUT(16, w2)
+                const uint32_t w3 = tint[Y3 < 64 ? Y3 >> 4 : 4] + d[3] + Y3 * ONE; FT_OUT(17, w3)
+            }
+            #undef FT_OUT
+        }
+    }
+}
+#pragma GCC pop_options
+#if !SQW_THEATER_JPEG
+bool jpegSmall(uint32_t i, Sink sink, void* ctx, uint8_t* work, size_t workLen) {
+    uint8_t* own = nullptr;
+    if (!work || workLen < sizeof(ToneRam) + sizeof(FilmJpeg::FJ) + 512) {
+        workLen = sizeof(ToneRam) + sizeof(FilmJpeg::FJ) + 512;
+        own = (uint8_t*)malloc(workLen);
+        if (!own) return false;
+        work = own;
+    }
+    struct Free { uint8_t* p; ~Free() { free(p); } } freeIt{ own };
+    Bus bus;
+    if (s_fd < 0) {
+        char p[96]; path(p, sizeof p, ".sqr");
+        s_fd = ::open(p, O_RDONLY);
+        if (s_fd < 0) return false;
+        s_cur = 0; s_curOff = s_data; s_lastI = -1;
+    }
+    const uint32_t t0 = micros();
+    s_usRead = 0;
+    uint8_t sz[4];
+    uint32_t at;
+    if ((int32_t)i == s_lastI) at = s_lastOff;
+    else {
+        hintSeek(i);
+        if (i < s_cur) { s_cur = 0; s_curOff = s_data; }
+        while (s_cur < i) {
+            if (!readAt(s_fd, s_curOff, sz, 4)) { ::close(s_fd); s_fd = -1; return false; }
+            s_curOff += 4 + rd32(sz); s_cur++;
+        }
+        at = s_curOff;
+    }
+    if (!readAt(s_fd, at, sz, 4)) { ::close(s_fd); s_fd = -1; return false; }
+    const uint32_t size = rd32(sz);
+    if (size < 100 || size > 256 * 1024) { ::close(s_fd); s_fd = -1; return false; }
+    s_usRead += micros() - t0;
+    JIn in{ size, s_fd };
+    ToneRam* const tr = (ToneRam*)work;
+    memcpy(tr->push, PUSH, sizeof PUSH); memcpy(&tr->t, &TONE, sizeof TONE);
+    const bool ok = FilmJpeg::decode(work + sizeof(ToneRam), workLen - sizeof(ToneRam), s_w, s_h, jpegFill, &in, sink, ctx,
+                                     [tr](uint8_t* y, const uint8_t* cb, const uint8_t* cr) { toneBlock(tr, y, cb, cr); });
+    s_lastI = (int32_t)i; s_lastOff = at; s_cur = i + 1; s_curOff = at + 4 + size;
+    s_us = micros() - t0;
+    return ok;
+}
+#endif
+}  // namespace
+
+// ---- a point-and-click game's file (ui_signal_adv.h) ---------------------------------------
+// One .sqa: story, pictures and people. It takes the reel's place in the card's
+// slot; whoever borrows the slot closes it, and the next read opens it again.
+static bool advFd() { if (s_afd < 0 && s_apath[0]) s_afd = ::open(s_apath, O_RDONLY); return s_afd >= 0; }
+bool advOpen(const char* base) {
+    const char* dir = dirPath();
+    advClose();
+    if (!dir || !base || !base[0] || strlen(dir) + strlen(base) + 6 > sizeof s_apath) return false;
+    ReelPause rp;
+    Bus bus;
+    snprintf(s_apath, sizeof s_apath, "%s/%s.sqa", dir, base);
+    if (!advFd()) { s_apath[0] = 0; return false; }
+    return true;
+}
+void advClose() { if (s_afd >= 0) { Bus bus; ::close(s_afd); s_afd = -1; } s_apath[0] = 0; }
+uint32_t advSize() { Bus bus; if (!advFd()) return 0; const off_t n = lseek(s_afd, 0, SEEK_END); return n > 0 ? (uint32_t)n : 0; }
+bool advRead(uint32_t off, void* buf, uint32_t n) {
+    Bus bus;
+    for (int go = 0; go < 2; go++) {   // a card that hiccuped: once more, from the top
+        if (advFd() && lseek(s_afd, (off_t)off, SEEK_SET) == (off_t)off) {
+            uint32_t got = 0;
+            while (got < n) { const ssize_t k = read(s_afd, (uint8_t*)buf + got, n - got); if (k <= 0) break; got += (uint32_t)k; }
+            if (got == n) return true;
+        }
+        if (s_afd >= 0) { ::close(s_afd); s_afd = -1; }
+    }
+    return false;
+}
+size_t advWork() { return sizeof(ToneRam) + sizeof(FilmJpeg::FJ) + 512; }
+namespace { struct MIn { const uint8_t* p; uint32_t left; }; }
+bool advPicture(const uint8_t* mem, uint32_t off, uint32_t len, int w, int h, Sink sink, void* ctx, uint8_t* work, size_t workLen,
+                bool (*want)(void*, int, int, int, int), int stopY) {
+    if (workLen < advWork()) return false;
+    ToneRam* const tr = (ToneRam*)work;
+    memcpy(tr->push, PUSH, sizeof PUSH); memcpy(&tr->t, &TONE, sizeof TONE);
+    auto tone = [tr](uint8_t* y, const uint8_t* cb, const uint8_t* cr) { toneBlock(tr, y, cb, cr); };
+    if (mem) {
+        MIn in{ mem + off, len };
+        return FilmJpeg::decode(work + sizeof(ToneRam), workLen - sizeof(ToneRam), w, h,
+            [](void* c, uint8_t* buf, int cap) -> int { MIn& m = *(MIn*)c; const uint32_t n = m.left < (uint32_t)cap ? m.left : (uint32_t)cap; memcpy(buf, m.p, n); m.p += n; m.left -= n; return (int)n; },
+            &in, sink, ctx, tone, want, stopY);
+    }
+    Bus bus;
+    if (!advFd() || lseek(s_afd, (off_t)off, SEEK_SET) != (off_t)off) { if (s_afd >= 0) { ::close(s_afd); s_afd = -1; } return false; }
+    JIn in{ len, s_afd };
+    return FilmJpeg::decode(work + sizeof(ToneRam), workLen - sizeof(ToneRam), w, h, jpegFill, &in, sink, ctx, tone, want, stopY);
+}
+
 bool frame(uint32_t ms, Sink sink, void* ctx, uint8_t* work, size_t workLen) {
     if (!s_n) return false;
     uint32_t i = (uint32_t)((uint64_t)ms * s_fps / 1000);
@@ -942,6 +1142,9 @@ bool frame(uint32_t ms, Sink sink, void* ctx, uint8_t* work, size_t workLen) {
         }
         return true;
     }
+#endif
+#if !SQW_THEATER_JPEG
+    if (s_jpeg) return jpegSmall(i, sink, ctx, work, workLen);
 #endif
     // Rows to decode into, then the read buffer: from the lent rows, or the heap.
     const int w = s_w, cw = w / 2;

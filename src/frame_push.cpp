@@ -1,3 +1,4 @@
+#include "serious.h"
 #include "frame_push.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"   // panelResync(): its CS is an expander pin, held low
@@ -25,7 +26,14 @@ namespace FramePush {
 
 // 8-bit colour in, the 16 bits that go on the wire out. 512 bytes, built once
 // from rgb332Wire() so the table and the tested arithmetic are the same thing.
+// On the classic ESP32 it stands in the part of the heap that only takes
+// whole words, which nothing else wants: 512 bytes of the ordinary kind back.
+// Read as whole words always (volatile), or the chip faults.
+#if defined(CONFIG_IDF_TARGET_ESP32)
+static volatile uint32_t* s_lut = nullptr;
+#else
 static uint16_t s_lut[256];
+#endif
 
 // The SPI hardware takes 64 bytes at a time: 32 pixels, 16 words. This is
 // the library's own burst size, fixed by the FIFO, not a tuning knob.
@@ -140,6 +148,20 @@ static uint32_t s_hashUs = 0, s_wireUs = 0;
 static bool s_ready   = false;
 static bool s_enabled = true;
 
+// The table again, as SERIOUS MODE's picked look shows each colour: night red
+// and daylight reach every screen here, and cost no frame time.
+void relook() {
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    if (!s_lut) return;   // before begin(): it is built there
+#endif
+    for (int i = 0; i < 256; i++) {
+        uint16_t w = rgb332Wire((uint8_t)i);
+#if SQW_SERIOUS
+        const uint16_t c = Serious::look((uint16_t)(w >> 8 | w << 8)); w = (uint16_t)(c >> 8 | c << 8);
+#endif
+        s_lut[i] = w;
+    }
+}
 bool begin() {
     if (s_ready) return true;
     if (!s_rowHash) {
@@ -149,7 +171,13 @@ bool begin() {
         volatile uint32_t* z = s_rowHash;
         for (int32_t i = 0; i < MAX_ROWS; i++) z[i] = 0;
     }
-    for (int i = 0; i < 256; i++) s_lut[i] = rgb332Wire((uint8_t)i);
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    if (!s_lut) {
+        s_lut = (volatile uint32_t*)heap_caps_malloc(256 * sizeof(uint32_t), MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL);
+        if (!s_lut) { Serial.println("[push] no room for the colour table; ordinary push"); return false; }
+    }
+#endif
+    relook();
     s_ready = true;
     Serial.println("[push] overlapped frame push on, unchanged rows skipped");
 #if defined(SQW_PUSH_PROBE) && !SQW_PUSH_DMA_ONLY
@@ -220,8 +248,9 @@ static inline uint32_t rowHash(const uint8_t* row, int32_t w) {
 // 32 pixels into 16 words, in the order the FIFO sends them: two pixels per
 // word, the first pixel in the low half.
 static inline void convertBurst(const uint8_t* p, uint32_t* words) {
+    const auto* const lut = s_lut;
     for (uint32_t i = 0; i < PX_PER_BURST / 2; i++) {
-        words[i] = (uint32_t)s_lut[p[0]] | ((uint32_t)s_lut[p[1]] << 16);
+        words[i] = (uint32_t)lut[p[0]] | ((uint32_t)lut[p[1]] << 16);
         p += 2;
     }
 }

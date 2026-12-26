@@ -24,6 +24,10 @@ namespace Tab5Blit {
     // not up.
     bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y);
 
+    // SPECTRUM's strips: n rows of w RGB565 pixels in wire order, straight into
+    // the framebuffer. The last strip of the picture shows the lot.
+    void strip565(int32_t y, int32_t w, int32_t n, const uint16_t* px);
+
     // Native rows actually written by the last push, for the frame profiler.
     int32_t lastRows();
 }

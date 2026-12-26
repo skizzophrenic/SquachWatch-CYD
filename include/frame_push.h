@@ -146,6 +146,15 @@ inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* ou
 // up. Returns false on a board this is not built for, and push() then
 // declines every frame and the ordinary push carries on.
 bool begin();
+// The boards with a framebuffer of their own (CrowPanel 7, CrowPanel P4, Tab5)
+// have the same table in their blit, and rebuild it there.
+#if SQW_FRAME_PUSH || (defined(ARDUINO_ARCH_ESP32) && (defined(CROWPANEL7) || defined(TAB5)))
+#define SQW_LOOK_TABLE 1
+void relook();      // the colour table again, after SERIOUS MODE or its look changed
+#else
+#define SQW_LOOK_TABLE 0
+inline void relook() {}    // no table here: these boards push the frame as it is
+#endif
 
 // True once begin() has succeeded: this build can do it at all.
 bool available();

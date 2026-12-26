@@ -49,3 +49,14 @@ void cm0SoundPlay(Sound::Id id, bool sample) {
                      why ? why : "plays (unless the POWER SAVER hush is on)");
     realSoundPlay(id, sample);
 }
+
+// A new device goes through HOW OFTEN as well, which this cannot see into: say
+// that it asked, and whether SOUND itself would have stopped it.
+void cm0SoundNewDevice(uint8_t type, bool mustHear) asm("__wrap__ZN5Sound9newDeviceEhb");
+void realSoundNewDevice(uint8_t type, bool mustHear) asm("__real__ZN5Sound9newDeviceEhb");
+void cm0SoundNewDevice(uint8_t type, bool mustHear) {
+    std::fprintf(stderr, "[sound] new device, type %u%s: %s\n", (unsigned)type, mustHear ? " (must hear)" : "",
+                 !Sound::present() ? "no speaker" : !Settings::soundMode() ? "SOUND is OFF"
+                 : Clock::night() ? "night (23:00-05:00)" : "asked; HOW OFTEN decides");
+    realSoundNewDevice(type, mustHear);
+}

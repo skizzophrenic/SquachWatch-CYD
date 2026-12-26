@@ -1,12 +1,14 @@
 // SquachWatch-CYD — real headlines for NEWSROOM. See include/news_feed.h.
 #include "news_feed.h"
+#include "cold_ram.h"
 #include <string.h>
 #include <stdlib.h>
 
 namespace NewsFeed {
 namespace {
 
-Item     s_items[MAX];
+COLD_RAM Item     s_items[MAX];
+COLD_CLEAR(s_items);
 uint8_t  s_n = 0;
 uint32_t s_built = 0;
 uint32_t s_now = 0;

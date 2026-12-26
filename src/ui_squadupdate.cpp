@@ -30,7 +30,7 @@ uint32_t s_sentAt  = 0;
 char     s_tally[TALLY_N][13];
 uint8_t  s_tallyN  = 0;
 
-struct Geom { int shareY, shareH, sendX, sendY, sendW; };
+struct Geom { int shareY, shareH, sendX, sendY, sendW, sendH; };
 
 Geom geom(TFT_eSPI& t) {
     Geom g;
@@ -41,6 +41,8 @@ Geom geom(TFT_eSPI& t) {
     g.sendW  = 150;
     g.sendX  = (t.width() - g.sendW) / 2;
     g.sendY  = t.height() - Theme::pinnedBackH(t.width()) - btnH() - 8;
+    g.sendH  = btnH();
+    if (Theme::compact()) { g.shareH = 16; g.shareY = 55; g.sendH = 20; g.sendY = 95; }
     return g;
 }
 
@@ -116,24 +118,26 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     if (s_shareIdx < 0)        s_share = false;   // nothing to share: the row cannot be on
     else if (!s_shareSet)      s_share = true;    // the scan found one: on, until said otherwise
     const int w = t.width(), h = t.height();
-    t.fillRect(0, 0, w, h, Theme::BG);
-    Theme::drawListHeading(t, "UPDATE SQUAD", Theme::VAPOR_PINK);
+    Theme::pageBackdrop(t, now);
+    { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, geom(t).sendY - (Theme::compact() ? 3 : 6) - top); }
+    Theme::titleStrip(t, "UPDATE SQUAD");
     const Geom g = geom(t);
     Theme::bodyFontOn(t);
-    int y = Theme::LIST_TOP + Theme::listHeadingH() + 4;
+    int y = Theme::compact() ? 23 : Theme::LIST_TOP + Theme::listHeadingH() + 4;
+    const int step = Theme::compact() ? 10 : Theme::bodyY(12);
     char buf[48];
 
     if (!s_sent) {
         line(t, y, Theme::WHITE, "Tells every SquachWatch in range with");
-        y += Theme::bodyY(12);
+        y += step;
         snprintf(buf, sizeof buf, "your phrase to update to %s,", OtaCore::runningVersion());
         line(t, y, Theme::WHITE, buf);
-        y += Theme::bodyY(12);
+        y += step;
         line(t, y, Theme::WHITE, "the version this one runs.");
 
         // The SHARE WIFI row, a settings row in shape.
         Theme::drawListRowPanel(t, w, g.shareY, g.shareH);
-        t.setTextFont(1); t.setTextSize(Theme::upSize(2));
+        t.setTextFont(1); t.setTextSize(Theme::compact() ? 1 : Theme::upSize(2));
         const bool can = s_shareIdx >= 0;
         t.setTextColor(can ? Theme::VAPOR_PINK : Theme::blend(Theme::BG, Theme::VAPOR_PINK, 110), Theme::BG);
         t.setCursor(8, g.shareY + (g.shareH - t.fontHeight()) / 2);
@@ -160,10 +164,9 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
             // see, and the boards it told could never act on it.
             snprintf(buf, sizeof buf, "None of your networks are in range.");
         line(t, y, Theme::W95_LIGHT, buf);
-        y += Theme::bodyY(12);
-        line(t, y, Theme::W95_LIGHT, "Boards with their own WiFi use that.");
+        if (!Theme::compact()) line(t, y + Theme::bodyY(12), Theme::W95_LIGHT, "Boards with their own WiFi use that.");
 
-        Theme::drawWin95Button(t, g.sendX, g.sendY, g.sendW, btnH(), "SEND", false);
+        Theme::drawPageButton(t, g.sendX, g.sendY, g.sendW, g.sendH, "SEND", false);
     } else {
         const uint32_t left = (now - s_sentAt < 60000u) ? (60000u - (now - s_sentAt)) / 1000u : 0;
         if (left) snprintf(buf, sizeof buf, "Sent. On the air for %lu s more.", (unsigned long)left);
@@ -190,7 +193,7 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         }
     }
     Theme::bodyFontOff(t);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
 }
 
 SquadUpdateHit uiSquadUpdateHit(TFT_eSPI& t, int x, int y) {
@@ -198,7 +201,7 @@ SquadUpdateHit uiSquadUpdateHit(TFT_eSPI& t, int x, int y) {
     if (s_sent) return SquadUpdateHit::NONE;
     const Geom g = geom(t);
     if (in(x, y, 3, g.shareY, t.width() - 10, g.shareH)) return SquadUpdateHit::SHARE;
-    if (in(x, y, g.sendX, g.sendY, g.sendW, btnH()))     return SquadUpdateHit::SEND;
+    if (in(x, y, g.sendX, g.sendY, g.sendW, g.sendH))     return SquadUpdateHit::SEND;
     return SquadUpdateHit::NONE;
 }
 #endif // SQUACH_MESH

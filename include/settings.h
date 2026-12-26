@@ -7,7 +7,17 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#if defined(ESP_PLATFORM)
+#include <sdkconfig.h>    // which chip: SQW_STAR below must read the same in every file
+#endif
 #include "signatures.h"   // Confidence
+
+// Where the PET row is on this board, for every toast that announces one.
+#if defined(SQW_SMALL)
+#define PET_WHERE "Settings > PET"
+#else
+#define PET_WHERE "Settings > APPEARANCE"
+#endif
 
 namespace Settings {
     enum class Background : uint8_t {
@@ -62,6 +72,11 @@ namespace Settings {
     void load();
 
     uint8_t    paletteIndex();
+    bool       bigButtons();          // BIGGER BUTTONS on the pages of buttons (ui_settings_grid.inc)
+    void       toggleBigButtons();
+    uint8_t    buttonLook();          // BUTTON STYLE: a Theme::ButtonLook
+    void       cycleButtonLook();
+    void       rehearse(bool on);     // while on, a setting can be stepped without being saved
     void       cyclePalette();       // advances+wraps, persists, applies to Theme
     // The Settings screen's folded groups (one bit per group), and the board
     // defaults its changed-dots compare against.
@@ -189,6 +204,17 @@ namespace Settings {
     void       toggleRotationLock();
 
     // The Legend's aura: lit unless put out on the APPEARANCE page.
+    // The 3D Squachy (src/squachy_star.h): 74 KB of pictures, on the boards with
+    // the flash and the memory to spare. Everybody else draws him, always.
+#if !defined(SQW_STAR)
+#if defined(SQW_SMALL) || (defined(ESP_PLATFORM) && !defined(TAB5) && !(defined(BOARD_HAS_PSRAM) && defined(CONFIG_IDF_TARGET_ESP32S3)))
+#define SQW_STAR 0
+#else
+#define SQW_STAR 1
+#endif
+#endif
+    bool       starLook();      // SQUACHY: 3D rather than drawn
+    void       toggleStarLook();
     bool       auraShown();
     void       toggleAura();
     // DETECTIONS on the APPEARANCE page: XP (the counter buttons across the
@@ -252,6 +278,39 @@ namespace Settings {
     // cameo) for anyone who just wants a plain detector.
     bool       boringMode();
     void       toggleBoringMode();
+
+    // SERIOUS MODE (serious.h): the whole board as an instrument, nobody in
+    // it. boringMode() is true while it is on, so all TERMINAL MODE quiets
+    // stays quiet too.
+    // Left out of the RL Phantom's old flash layout, which has no room for it.
+#ifndef SQW_SERIOUS
+#if defined(RLPHANTOM) && !defined(BOOT_SIGNAL)
+#define SQW_SERIOUS 0
+#else
+#define SQW_SERIOUS 1
+#endif
+#endif
+#if SQW_SERIOUS
+    bool       serious();
+    void       setSerious(bool on);
+    bool       seriousAsked();          // the first-boot question has been answered
+#if defined(SQW_SMALL)
+    bool       buttonHint();            // true for the first eight pages opened: say what the buttons do
+#endif
+    bool       seriousToured();         // its one page of directions has been read
+    void       markSeriousToured();
+    uint8_t    seriousLook();           // 0 FIELD, 1 NIGHT RED, 2 DAYLIGHT
+    const char* seriousLookLabel();
+    void       stepSeriousLook();
+    // SERIOUS MODE's home screen: the summary, or TERMINAL MODE's live log in
+    // the same plain colours. MODE steps between them; remembered.
+    bool       seriousLog();
+    void       setSeriousLog(bool on);
+#else
+    constexpr bool serious() { return false; }
+    constexpr uint8_t seriousLook() { return 0; }
+    constexpr bool seriousLog() { return false; }
+#endif
 
     // 32..255 — floor keeps the backlight from going fully dark and
     // unreadable via the settings screen itself.
@@ -390,17 +449,37 @@ namespace Settings {
     void        toggleBuzzer();
 
     // ---- SOUND -----------------------------------------------------------
-    // The Freenove S3 boards' speaker (sound.h). SOUND is 0 OFF (the
-    // default: opt in, like the buzzer), 1 ALERTS (a new device, a watch-list
-    // hit, a low battery) or 2 ALL (those plus the squad, the throws, the
-    // pets and the lamp's cable). VOLUME is a percent, 0..100 in steps of
-    // ten from the row's - and + buttons (like BRIGHT). Only the boards with
-    // a speaker show the rows; the values are kept everywhere.
+    // The speaker (sound.h). DEVICE SOUNDS are 0 OFF (the default: opt in,
+    // like the buzzer), 1 ALERTS (a new device, a watch-list hit, the squad's
+    // heads-up, a low battery) or 2 ALL (those plus messages, visitors, throws,
+    // the pets and the cable). Only the boards with a speaker show the rows.
     uint8_t     soundMode();
+    bool        huntTick();         // HUNT ticks (or buzzes) faster as you close in
+    void        toggleHuntTick();
+    uint16_t    huntBest();                       // the quickest catch, in seconds; 0 = none yet
+    bool        huntBest(uint16_t secs);          // a new one; true (and kept) if it beats that
     const char* soundModeName();
     void        cycleSoundMode();
     uint8_t     soundVolume();                    // 0..100
     void        adjustSoundVolume(int8_t delta);  // clamps, persists
+    // Which set each event (SoundKit::Event) plays from, or PICK_OFF.
+    constexpr uint8_t SOUND_MIX = 254;            // soundSet(): not all from one
+    uint8_t     soundPick(uint8_t ev);
+    void        cycleSoundPick(uint8_t ev);       // through the sets, then silent
+    uint8_t     soundSet();                       // the set they all share, PICK_OFF, or SOUND_MIX
+    const char* soundSetName();
+    void        setSoundSet(uint8_t set);
+    void        cycleSoundSet();
+    uint8_t     soundOften();                     // SoundKit::Often
+    const char* soundOftenName();
+    void        cycleSoundOften();
+    // The show's: a volume for films and bumpers, and whether bumpers (which
+    // nobody asked for) may use it. The switch for both is the TV remote's
+    // SOUND key (ShowMem::sound).
+    uint8_t     showVolume();
+    void        adjustShowVolume(int8_t delta);
+    bool        bumperSound();
+    void        toggleBumperSound();
 
     // ---- LORA ------------------------------------------------------------
     // The wireless slot: OFF, FOCUS on one profile, or SURVEY over the band
@@ -759,6 +838,14 @@ namespace Settings {
     const char* squachySizeLabel();
     void        cycleSquachySize();
     void     toggleType(DetectionType t);
+    // Kinds the owner switched off: the two that arrive off do not count.
+    bool     typeOffByHand(DetectionType t);
+    uint8_t  offByHand();          // how many, voice recorders included
+    void     turnAllBackOn();
+    // Everything on the Settings pages back to how a new board has it. Not the
+    // squad, WiFi, PIN, ignore list, MY ALERTS, LoRa, time zone or the answers
+    // to the first-boot checks (colours, screen, touch).
+    void     restoreDefaults();
     uint8_t  enabledTypeCount();   // for a Settings-row "12/14" summary
 
     // How far along an unfinished easter-egg hunt is, kept across restarts.

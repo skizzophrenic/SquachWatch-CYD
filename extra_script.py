@@ -73,10 +73,11 @@ if os.environ.get("SQW_UPDATER", "").strip() != "1" and _old_classic():
 
 # On the updater layout SquachWatch borrows the updater's copy of the Max
 # Headroom close-ups instead of carrying its own (updater_screen.cpp,
-# findShared): about 80 KB back on every classic board.
+# findShared) and of the shelf, the show's faces and more (art_shelf.h):
+# about 80 KB and 133 KB back on every classic board.
 def _updater_layout():
     part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
-    return os.path.basename(str(part)) == "partitions_updater.csv"
+    return os.path.basename(str(part)) in ("partitions_updater.csv", "partitions_updater_8mb.csv")
 if os.environ.get("SQW_UPDATER", "").strip() != "1" and _updater_layout():
     env.Append(BUILD_FLAGS=["-DSQW_SHARE_HEADS=1"])
 
@@ -91,15 +92,15 @@ if os.environ.get("SQW_UPDATER", "").strip() != "1" and _updater_layout():
 # a pre: script land before the framework's and lose). C accepts it too.
 env.Append(BUILD_FLAGS=["-fno-exceptions"])
 
-# The updater (src/updater_main.cpp, partitions_updater.csv): the same
+# The updater (src/updater_main.cpp, partitions_updater*.csv): the same
 # environment built as the small install-only program instead of SquachWatch.
 #   SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e cyd-fast
 # Same screen setup and signs-for name as the board's SquachWatch; only the
 # updater's own file and the install core are compiled.
 if os.environ.get("SQW_UPDATER", "").strip() == "1":
     env.Append(BUILD_FLAGS=["-DSQW_UPDATER=1"])
-    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>"])
-    # Sized against its own 1 MB slot, not SquachWatch's (app_partition_name).
+    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>", "+<art_shelf.cpp>"])
+    # Sized against its own slot (1 MB; 1.5 on the C5s), not SquachWatch's (app_partition_name).
     env.BoardConfig().update("build.app_partition_name", "updater")
 # No lock around a function-local static's first use: ~4.7 KB of guard code
 # (measured 2026-12-02). The screens run on the loop task; the statics in the

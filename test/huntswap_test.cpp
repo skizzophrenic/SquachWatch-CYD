@@ -5,6 +5,9 @@
 #include "detection.h"
 #include <cstring>
 #include <Arduino.h>
+// The watch list asks the day; these tests have no clock.
+namespace Clock { bool trusted() { return false; } uint32_t localDay() { return 0; } }
+
 
 static const uint8_t IPHONE[]  = { 0x02, 0x01, 0x1A, 0x0A, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x03, 0x1C, 0x12, 0x34, 0x56 };
 static const uint8_t ANDROID[] = { 0x05, 0x16, 0xF3, 0xFE, 0x01, 0x02 };

@@ -47,7 +47,11 @@ namespace Sound {
 
     void begin();
     void play(Id id, bool sample = false);
+    void newDevice(uint8_t type, bool mustHear);
+    void sampleEvent(uint8_t ev);
     void hush(bool on);
+    void ticking(uint16_t everyMs, uint16_t hz);   // HUNT's tick
+    uint8_t tickCount();
     void quiet();
     bool present();
     void ampLow(bool activeLow);

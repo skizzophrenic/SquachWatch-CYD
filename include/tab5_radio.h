@@ -109,4 +109,14 @@ void allowUpdate();
 bool senseLink(bool on, void (*onLine)(const char* line, size_t n));
 bool senseSend(const char* cmd);                        // one command line, as the C6 reads them
 
+    // ---- SPECTRUM: raw captures from the C6 (squach_spec.c), a hop at a time ----
+    static const int SPEC_CAPS = 4, SPEC_SAMPLES = 1024, SPEC_PACKED = SPEC_SAMPLES * 20 / 8;
+    void specBoot();               // before begin(): this boot is SPECTRUM's
+    bool specCapable();            // the C6 runs an image that can ("squach-sniff 3")
+    void offerSpecUpdate();        // needsUpdate() from here on, if it cannot
+    bool specLink(bool on);        // takes the frames' handler slot, as HUMAN SENSING does
+    // One hop on order at a time: ask, then take. take() gives the number of
+    // captures that came (each SPEC_PACKED bytes), 0 for none, -1 for a timeout.
+    bool specAsk(uint8_t channel, uint8_t captures, uint8_t gain);
+    int  specTake(uint8_t* raw, uint32_t* us, uint32_t waitMs);
 }  // namespace Tab5Radio

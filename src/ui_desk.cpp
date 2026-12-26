@@ -1,5 +1,7 @@
 // SquachWatch-CYD — desk mode. See ui_desk.h.
+#include "due.h"
 #include "ui_desk.h"
+#include "plain_words.h"
 #include "pet.h"
 #include "clock.h"
 #include "theme.h"
@@ -11,6 +13,7 @@
 #if SQUACH_MESH
 #include "meshtalk.h"
 #include "squachmesh.h"
+#include "serious.h"
 #include "settings.h"
 #include "ui_clear.h"   // the crowd is drawn by the main screen's renderer
 #endif
@@ -132,7 +135,7 @@ void drawGear(TFT_eSPI& t, int cx, int cy, int r, uint16_t col, uint16_t bg) {
 
 void timerLabel(char* out, size_t n, uint32_t now) {
     if (s_timer == Timer::IDLE) { snprintf(out, n, "FOCUS 25"); return; }
-    const uint32_t left = s_timerEnd > now ? s_timerEnd - now : 0;
+    const uint32_t left = pending(now, s_timerEnd) ? s_timerEnd - now : 0;
     const uint32_t sec  = (left + 999) / 1000;
     snprintf(out, n, "%s %lu:%02lu", s_timer == Timer::FOCUS ? "FOCUS" : "BREAK",
              (unsigned long)(sec / 60), (unsigned long)(sec % 60));
@@ -152,6 +155,33 @@ void uiDeskAlert(const Detection& d, uint32_t now) {
     s_alert = d; s_alertAt = now; s_alertOn = true; }
 bool uiDeskAlertUp(uint32_t now) { return s_alertOn && now - s_alertAt < CARD_MS; }
 const Detection* uiDeskAlertDetection() { return &s_alert; }
+bool uiDeskAlertSerious(uint32_t now) { return uiDeskAlertUp(now) && MustHear::is(s_alert); }
+void uiDeskAlertDone() { s_alertOn = false; }
+static uint8_t       s_waitN = 0;
+static DetectionType s_waitNext = DetectionType::UNKNOWN;
+static int           s_nextX = 0, s_nextY = 0, s_nextW = 0, s_nextH = 0;
+void uiDeskSetWaiting(uint8_t n, DetectionType next) { s_waitN = n; s_waitNext = next; }
+bool uiDeskHitNext(int x, int y, uint32_t now) {
+    return s_waitN && uiDeskAlertUp(now) && x >= s_nextX && x < s_nextX + s_nextW && y >= s_nextY - 3 && y < s_nextY + s_nextH;
+}
+// "NEXT: PLATE CAM", a line on top of the card: one tap and it is its turn.
+static void drawWaiting(TFT_eSPI& t) {
+    if (!s_waitN) { s_nextW = 0; return; }
+    char b[32];
+    if (s_waitN > 1) snprintf(b, sizeof b, "NEXT OF %u: %s", (unsigned)s_waitN, Plain::shortName(s_waitNext));
+    else             snprintf(b, sizeof b, "NEXT: %s", Plain::shortName(s_waitNext));
+    t.setTextSize(1);
+    s_nextH = 18;
+    s_nextW = t.textWidth(b) + 14;
+    s_nextX = s_cardX + s_nextW > t.width() - 4 ? t.width() - 4 - s_nextW : s_cardX;
+    s_nextY = s_cardY - s_nextH - 2;
+    if (s_nextY < 18) s_nextY = s_cardY + 4;                     // the big card reaches the title row: inside it
+    t.fillRoundRect(s_nextX, s_nextY, s_nextW, s_nextH, 4, Theme::BG);
+    t.drawRoundRect(s_nextX, s_nextY, s_nextW, s_nextH, 4, Theme::AMBER);
+    t.setTextColor(Theme::AMBER, Theme::BG);
+    t.setCursor(s_nextX + 7, s_nextY + 5);
+    t.print(b);
+}
 bool uiDeskHitAlert(int x, int y, uint32_t now) {
     return uiDeskAlertUp(now) && x >= s_cardX - 4 && x <= s_cardX + s_cardW + 4 &&
            y >= s_cardY - 4 && y <= s_cardY + s_cardH + 4;
@@ -365,7 +395,7 @@ static void drawAlertBig(TFT_eSPI& t, int barY, uint32_t now) {
     const int sz = inner >= 11 * 18 ? 3 : 2;                 // the type's size
     const int cpl = inner / 12;                              // size-2 characters per line
     char ty[16], who[24], pv[40], sig[16];
-    snprintf(ty, sizeof ty, "%.11s", detectionTypeName(d.type));
+    snprintf(ty, sizeof ty, "%.11s", Plain::shortName(d));
     snprintf(who, sizeof who, "%.*s", cpl > 23 ? 23 : cpl,
              d.name[0] ? Privacy::name(d.name, pv, sizeof pv) : vendorText(d));
     snprintf(sig, sizeof sig, "%d dBm", d.rssi);
@@ -400,7 +430,7 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
     // Bottom left, just above the buttons: out of the way of his bubble,
     // which lives at the top over the clock. He is the one thing on this
     // screen that can stand being partly covered for nine seconds.
-    if (Settings::deskAlertBig() && !compact) { drawAlertBig(t, barY, now); return; }
+    if (Settings::deskAlertBig() && !compact) { drawAlertBig(t, barY, now); drawWaiting(t); return; }
     s_cardW = compact ? 72 : CARD_W;
     s_cardH = CARD_H;
     s_cardX = compact ? t.width() - s_cardW - 4 : leftX;
@@ -424,7 +454,7 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
         t.print(s);
     };
     char ty[13];
-    snprintf(ty, sizeof ty, compact ? "%.7s" : "%.11s", detectionTypeName(d.type));
+    snprintf(ty, sizeof ty, compact ? "%.7s" : "%.11s", Plain::shortName(d));
     printRight(ty, y + 4, c);
     // The device's own name where it has one, else the vendor; what fits.
     char who[13];
@@ -434,6 +464,23 @@ static void drawAlertCard(TFT_eSPI& t, int barY, uint32_t now, bool compact, int
     char sig[16];
     snprintf(sig, sizeof sig, "%d dBm", d.rssi);
     printRight(sig, y + 26, Theme::CYAN);
+    drawWaiting(t);
+}
+
+// The block runs out wherever you are: in the LOG or on a hunt it used to
+// wait for the desk to come back, and its five minutes started then.
+uint8_t uiDeskTimerTick(uint32_t now, bool onDesk) {
+    if (s_timer == Timer::IDLE || !due(now, s_timerEnd)) return 0;
+    s_chimeAt = now;
+    if (s_timer == Timer::FOCUS) {
+        s_timer = Timer::BREAK;
+        s_timerEnd = now + BREAK_MS;
+        if (onDesk) sayFocus("Time. Stand up, look at something far away. Five minutes.", now);
+        return 1;
+    }
+    s_timer = Timer::IDLE;
+    if (onDesk) Squachy::announce("Break's over. Back to it, or don't, I'm a screen.");
+    return 2;
 }
 
 void uiDeskTapTimer(uint32_t now) {
@@ -468,18 +515,20 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     }
     // The block runs out on its own; the announcement is what the user is
     // waiting for, so it is the first thing that happens.
-    if (s_timer != Timer::IDLE && now >= s_timerEnd) {
-        s_chimeAt = now;
-        if (s_timer == Timer::FOCUS) {
-            s_timer = Timer::BREAK;
-            s_timerEnd = now + BREAK_MS;
-            sayFocus("Time. Stand up, look at something far away. Five minutes.", now);
-        } else {
-            s_timer = Timer::IDLE;
-            Squachy::announce("Break's over. Back to it, or don't, I'm a screen.");
-        }
-    }
+    uiDeskTimerTick(now, true);
 
+#if SQW_SERIOUS
+    if (Settings::serious()) {                  // a clock, the date and one line of state
+        s_plateW = s_plateH = 0;
+        Serious::desk(t, eng, s_timer == Timer::IDLE ? -1 : (int32_t)(s_timerEnd - now), s_timer == Timer::BREAK, bar.y - 4);
+        int sx, sy, sw, sh, mx, mw, qx, qy, qs; char sl[16];
+        timerRects(w, h, sx, sy, sw, sh, mx, mw); timerLabel(sl, sizeof sl, now); gearRect(w, h, qx, qy, qs);
+        Theme::drawButton(t, sx, sy, sw, sh, sl, s_timer != Timer::IDLE); Theme::drawButton(t, mx, sy, mw, sh, "MODE", false); Theme::drawButton(t, qx, qy, qs, qs, "", false);
+        drawGear(t, qx + qs / 2, qy + qs / 2, qs / 2 - 5, Theme::CYAN, Theme::BG);
+        drawAlertCard(t, bar.y, now, false, 4);
+        return;
+    }
+#endif
     // The time is laid out for either 12- or 24-hour format, sized to the
     // screen's width so the portrait rotation keeps the same look.
     bool pm = false;
@@ -710,7 +759,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     // The timer's progress, a thin bar under the digits while a block runs.
     if (s_timer != Timer::IDLE) {
         const uint32_t total = s_timer == Timer::FOCUS ? FOCUS_MS : BREAK_MS;
-        const uint32_t left  = s_timerEnd > now ? s_timerEnd - now : 0;
+        const uint32_t left  = pending(now, s_timerEnd) ? s_timerEnd - now : 0;
         const int bw = w - 40;
         const int fill = (int)((uint64_t)bw * (total - left) / total);
         const uint16_t c = s_timer == Timer::FOCUS ? Theme::AMBER : Theme::GREEN;
@@ -791,7 +840,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         float sc = (float)(band - 12) / 58.0f;
         if (sc > 1.6f) sc = 1.6f;
         if (sc < 0.6f) sc = 0.6f;
-        const char* line = (s_line && now < s_lineUntil) ? s_line : nullptr;
+        const char* line = (s_line && pending(now, s_lineUntil)) ? s_line : nullptr;
         Squachy::drawWaving(t, cx, feet, now, sc, line, line != nullptr, 0, false, 18);
     }
     Squachy::holdBubble(false);
@@ -864,6 +913,7 @@ uint8_t uiDeskStops(int screenW, int screenH, uint32_t now, int16_t* xs, int16_t
     if (s_msgX1 > s_msgX0) add((s_msgX0 + s_msgX1) / 2, (s_msgY0 + s_msgY1) / 2);
 #endif
     if (uiDeskAlertUp(now)) add(s_cardX + s_cardW / 2, s_cardY + s_cardH / 2);
+    if (s_waitN && s_nextW && uiDeskAlertUp(now)) add(s_nextX + s_nextW / 2, s_nextY + s_nextH / 2);
     int tx, ty, tw, th, bx, bw;
     timerRects(screenW, screenH, tx, ty, tw, th, bx, bw);
     add(tx + tw / 2, ty + th / 2);                 // FOCUS

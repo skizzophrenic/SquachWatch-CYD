@@ -34,7 +34,7 @@ bool uiDiagnosticsHitBack(int x, int y, int screenW, int screenH) {
     return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
 }
 
-// A compact screen (240x135) shows the report a page at a time: lines are
+// A report longer than the screen is shown a page at a time: lines are
 // laid out as usual, shifted up by the page, and the ones outside the body
 // are not drawn. A tap on the body turns the page.
 static int s_page = 0, s_pages = 1, s_clipTop = 0, s_clipBottom = 32767, s_off = 0;
@@ -66,19 +66,19 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     int w = t.width(), h = t.height();
 
     Theme::drawTitleBar(t, ">> DIAGNOSTICS <<");
+    Theme::titleStrip(t, "DIAGNOSTICS");
 
     Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
-    int bodyTop = 16, bodyBottom = bar.y - 4;
+    int bodyTop = Theme::titleBarH(), bodyBottom = bar.y - 4;
     t.fillRect(0, bodyTop, w, bodyBottom - bodyTop, Theme::BG);
 
     t.setTextSize(1);
     t.setTextWrap(false);
     int y = bodyTop + 2;
-    const bool paged = Theme::compact();
     const int pageH = (bodyBottom - bodyTop - 2) / (t.fontHeight() + 2) * (t.fontHeight() + 2);
-    s_clipTop = paged ? bodyTop : 0;
-    s_clipBottom = paged ? bodyBottom : 32767;
-    s_off = paged ? s_page * pageH : 0;
+    s_clipTop = bodyTop;
+    s_clipBottom = bodyBottom;
+    s_off = s_page * pageH;
 
     y = drawLine(t, y, Theme::CYAN, "BOARD:", "%s (%s)", info.boardName,
                  info.usingCapTouch ? "capacitive" : "resistive");
@@ -280,7 +280,7 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
         const MeshProbe::Stats ms = MeshProbe::stats();
         y = drawLine(t, y, ms.advOn ? Theme::GREEN : Theme::CYAN, "BLE SEEN:", "%u.%u /s, %s%s",
                      (unsigned)(ms.offRate / 10), (unsigned)(ms.offRate % 10),
-                     ms.advOn ? "advertising" : "not advertising",
+                     ms.advOn ? "adv on" : "adv off",
                      scanPassiveNow() ? ", passive" : ", active");
         // The seatbelt's count: adverts refused because the largest free
         // block was under 1.5 KB when they came in. A big number here with
@@ -302,12 +302,12 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     }
 #endif
 
-    if (paged) {
+    {
         s_pages = (y - bodyTop - 2 + pageH - 1) / pageH;
         if (s_pages < 1) s_pages = 1;
         if (s_page >= s_pages) s_page = 0;
-        char pg[12];
-        snprintf(pg, sizeof pg, "%d/%d", s_page + 1, s_pages);
+        char pg[20] = "";
+        if (s_pages > 1) snprintf(pg, sizeof pg, w < 300 ? "%d/%d" : "%d/%d  TAP: MORE", s_page + 1, s_pages);
         t.setTextColor(Theme::W95_SHADOW, Theme::BG);
         t.setCursor(6, bar.y + (bar.h - t.fontHeight()) / 2);
         t.print(pg);

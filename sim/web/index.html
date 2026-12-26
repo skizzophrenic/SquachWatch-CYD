@@ -2096,13 +2096,14 @@ async function engine(kind) {
   // here the page is the card. Only the builds that have it export the call,
   // and a page without the file simply goes on without the background.
   if (M._sw_pack_buf) {
-    fetch('packs/ALLEYCAT.PAK').then(r => r.ok ? r.arrayBuffer() : null).then(b => {
+    const pack = name => fetch('packs/' + name).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
       if (!b) return;
       const p = M.ccall('sw_pack_buf', 'number', ['number'], [b.byteLength]);
       if (!p) return;
       M.HEAPU8.set(new Uint8Array(b), p);
       M.ccall('sw_pack_load', 'number', ['number'], [b.byteLength]);
     }).catch(() => {});
+    pack('ALLEYCAT.PAK').then(() => pack('OUTFITS.PAK'));   // and his outfits in 3D
   }
   // NEWS FEED: a real board fetches NEWSROOM's headlines at boot; here the
   // page does, from the same worker, and only once the switch is turned on

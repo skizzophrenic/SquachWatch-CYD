@@ -39,7 +39,7 @@ way around.
 | BLE scan | **W** switches to WiFi. ESC back |
 | Track this target (ENTER on a scan or log row) | **W** watch, **H** hunt, **I** ignore, **C** cancel. From the log also **M** more info. ESC cancels |
 | Alert | **R** ring or **H** hunt, **W** watch, **S** snooze then a time chip, **N** the next waiting catch. **I** steps between INFO and IGNORE, ENTER presses |
-| Hunt | **S** stop. ESC back |
+| Hunt | **T** turn, **C** clicks, **S** stop. ESC back |
 | Log | **S** or **L** back home. Arrows pick a row, ENTER opens it |
 | Desk | **F** focus timer. ESC back |
 | NEWSROOM | **ENTER** or **T** the TV remote, **right arrow** skips to the next bit, **ESC** leaves. **I** the card of the device on screen, **L** what's in range, **C** calls in when the desk shows CALL, **Y** snoozes when it says YAH, I KNOW, **M** on to TERMINAL MODE |

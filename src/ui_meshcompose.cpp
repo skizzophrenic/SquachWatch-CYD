@@ -72,7 +72,7 @@ uint8_t     s_tab = 0;
 // FILL grew, so TYPE sat half as wide as the buttons beside it with its label
 // still at size 1 -- the one that gets noticed, because it is between them.
 static inline int AWof(TFT_eSPI& t) { return t.width() >= 400 ?  72 : 44; }
-static inline int TWof(TFT_eSPI& t) { return t.width() >= 400 ? 112 : 56; }
+static inline int TWof(TFT_eSPI& t) { return t.width() >= 400 ? 112 : Theme::large() ? 72 : 56; }
 // BACK, SEND, FILL and the rest. 68x26 was measured against size-1 labels on
 // a 320-wide panel; a 480-wide one draws them at size 2, and "[ CANCEL ]" is
 // 120 px at that size, so the box has to lead the label or drawButton just
@@ -87,8 +87,8 @@ static inline int LBof(TFT_eSPI& t) { return BYof(t) - 10; }   // list bottom
 #else
 static inline int BHof(TFT_eSPI& t) { return t.width() >= 400 ?  36 : 26; }
 static inline int BYof(TFT_eSPI& t) { return t.height() - BHof(t) - 6; }
-static inline int STof(TFT_eSPI& t) { return BYof(t) - 12; }
-static inline int LBof(TFT_eSPI& t) { return BYof(t) - 16; }
+static inline int STof(TFT_eSPI& t) { return BYof(t) - (Theme::large() ? 20 : 12); }
+static inline int LBof(TFT_eSPI& t) { return BYof(t) - (Theme::large() ? 24 : 16); }
 #endif
 // Too wide for its box: the 6 px font at a 5 px pitch, letters touching.
 static void printFit(TFT_eSPI& t, const char* s, int maxW) {
@@ -435,7 +435,8 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
     t.setTextSize(2);
     t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
 #if defined(SQW_SMALL)
-    t.setCursor(4, 4);
+    t.setTextSize(1);
+    t.setCursor(6, 5);
 #else
     t.setCursor(8, 6);
 #endif
@@ -450,7 +451,7 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
     // two 16-row lines; the list below moves down with it (y0).
 #if defined(SQW_SMALL)
     // One line, 11 rows: the four rows of lines below need the room.
-    const int bx = 4, by = 24, bw = w - 8, bh = 12;
+    const int bx = 4, by = 18, bw = w - 8, bh = 12;
 #else
     const int bx = 4, by = 26, bw = w - 8, bh = Theme::large() ? 38 : 22;
 #endif
@@ -631,7 +632,20 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
         for (int i = 0; i < MeshMsg::CANNED_PER_TAB; i++) {
             const uint8_t idx = MeshMsg::cannedAtTab(s_lineTab, (uint8_t)i);
             if (idx == 0xFF) continue;
+#if defined(SQW_SMALL)
+            // The pair on a row share it by what each has to say, so the
+            // long ones keep their letters whole.
+            const uint8_t mate = MeshMsg::cannedAtTab(s_lineTab, (uint8_t)(i ^ 1));
+            const int mine = t.textWidth(MeshMsg::CANNED[idx]) + 7, all = w - 6;
+            const int his = mate == 0xFF ? 0 : t.textWidth(MeshMsg::CANNED[mate]) + 7;
+            int lw = (i & 1) ? his : mine;                       // the left one's width
+            if (lw < all / 2 && ((i & 1) ? mine : his) <= all / 2) lw = all / 2;
+            else if (lw < all - ((i & 1) ? mine : his)) lw = all - ((i & 1) ? mine : his);
+            const int x = (i & 1) ? 2 + lw + 2 : 2, y = ly0 + (i / 2) * (ch + rgap);
+            const int cw = (i & 1) ? all - lw : lw;              // this one's, not the grid's
+#else
             const int x = 4 + (i % cols) * (cw + 6), y = ly0 + (i / cols) * (ch + rgap);
+#endif
             s_lineRect[s_lineN] = { (int16_t)x, (int16_t)y, (int16_t)cw, (int16_t)ch };
             s_lineIdx[s_lineN]  = (uint8_t)idx;
             s_lineN++;
@@ -729,10 +743,8 @@ void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
         int right = w - 4;
         // TYPE between BACK and the arrows, where the page count used to sit;
         // the count moved up beside "?".
-#if defined(SQW_SMALL)
-        // 240 wide: between BACK and FILL, or it sits on FILL.
+        // Between BACK and FILL, or it sits on FILL.
         if (s_fill.w) right = s_fill.x;
-#endif
         const int mid = (s_back.x + s_back.w + right) / 2;
         s_type = { (int16_t)(mid - TWof(t) / 2), (int16_t)BYof(t), (int16_t)TWof(t), (int16_t)BHof(t) };
 #if defined(STICKS3)

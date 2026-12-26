@@ -1,0 +1,143 @@
+// Captures into levels: a 256-point FFT over each stretch of samples, the
+// middle 25 MHz of it kept, and the receiver's own quiet curve taken off.
+#include "spectrum_engine.h"
+#if SQW_SDR
+#include <Arduino.h>
+#include <math.h>
+#include "spectrum_model.h"
+namespace SpectrumEngine {
+using namespace SpectrumModel;
+// Four short captures a hop, not one long one: a WiFi packet is longer than a
+// capture, so looks that touch only count once.
+static const int N = 256, LOOKS = 4, CAPS = 4;
+uint32_t sweepUs, tuneUs, lost;
+#if defined(CONFIG_IDF_TARGET_ESP32)
+static const float FLOOR0 = 46.0f;
+#elif defined(TAB5)
+static const float FLOOR0 = 37.5f;           // the ESP32-C6
+#else
+static const float FLOOR0 = 42.0f;
+#endif
+float floorDb = FLOOR0;
+// The receive filter's own shape, dB under its middle, every 1.25 MHz from
+// -12.5 to +12.5 (measured 2026-12-23, all three chips, with nothing in the way).
+// Past +-10 it is falling, but the receiver's noise falls with it, so what is
+// there still stands as far above the floor.
+#if defined(CONFIG_IDF_TARGET_ESP32)
+static const float SHAPE[21] = { 18.5f, 12.5f, 5.5f, 2.5f, 2, 1, .5f, 0, 0, 0, 0, 0, 0, .5f, 1, 1, 2, 2.5f, 5, 11.5f, 18 };
+#elif defined(TAB5)
+static const float SHAPE[21] = { 9, 3.7f, .5f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .3f, .4f, .4f, .5f, .9f, 1.6f, 4.6f, 9.5f };
+#else
+static const float SHAPE[21] = { 13, 7, 1.5f, .5f, .5f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .5f, 1, 7, 13 };
+#endif
+struct Work { float re[N], im[N], win[N], c[N / 2], s[N / 2], mean[HOP_MAX], most[HOP_MAX], lim[HOP_MAX]; uint8_t rev[N], hits[HOP_MAX], lv[HOP_MAX]; };
+static Work* w;
+
+bool begin() {
+    w = (Work*)heap_caps_malloc(sizeof(Work), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!w) return false;
+    for (int i = 0; i < N; i++) {
+        w->win[i] = 0.5f - 0.5f * cosf(2 * PI * i / (N - 1));
+        int r = 0; for (int b = 0; b < 8; b++) if (i & (1 << b)) r |= 128 >> b;
+        w->rev[i] = (uint8_t)r;
+    }
+    for (int i = 0; i < N / 2; i++) { w->c[i] = cosf(2 * PI * i / N); w->s[i] = -sinf(2 * PI * i / N); }
+    if (!SdrRadio::begin()) return false;
+    // Three quarters of the gain range: the quiet floor is the receiver's own
+    // noise there, and a strong signal still has 45 dB of room above it.
+    SdrRadio::setGain((int)SdrRadio::gainMax() * 3 / 4);
+    return true;
+}
+
+static void IRAM_ATTR fft() {
+    float *re = w->re, *im = w->im;
+    for (int half = 1, step = N / 2; half < N; half <<= 1, step >>= 1)
+        for (int k = 0; k < half; k++) {
+            const float c = w->c[k * step], s = w->s[k * step];
+            for (int i = k; i < N; i += half * 2) {
+                const int h = i + half;
+                const float x = re[h] * c - im[h] * s, y = re[h] * s + im[h] * c;
+                re[h] = re[i] - x; im[h] = im[i] - y; re[i] += x; im[i] += y;
+            }
+        }
+}
+
+static float shapeAt(int off) {           // off: bins from the middle, -80..80
+    const float p = (off + 80) / 8.0f;
+    const int k = p >= 20 ? 19 : p < 0 ? 0 : (int)p;
+    return SHAPE[k] + (SHAPE[k + 1] - SHAPE[k]) * (p - k);
+}
+
+static bool hop(int h) {
+    const int bins = hopBins(h), off0 = HOP_AT[h] - (5 + 5 * HOP_CHANNEL[h]) * 64 / 10;   // the first bin, from the middle
+    uint32_t t0 = micros();
+    if (!SdrRadio::tune(HOP_CHANNEL[h])) return false;
+    delayMicroseconds(300);
+    tuneUs = micros() - t0;
+    // A hit is 9 dB over the quiet curve.
+    for (int i = 0; i < bins; i++) {
+        w->mean[i] = w->most[i] = 0; w->hits[i] = 0;
+        w->lim[i] = powf(10.0f, (floorDb - shapeAt(off0 + i) + 9.0f) / 10.0f);
+    }
+    int looks = 0;
+    for (int c = 0; c < CAPS; c++) {
+        const uint32_t* d = SdrRadio::capture(N * LOOKS);
+        if (!d) { lost++; continue; }
+        for (int l = 0; l < LOOKS; l++, looks++) {
+            const uint32_t* p = d + l * N;
+            for (int i = 0; i < N; i++) {
+                const uint32_t v = p[i]; const int r = w->rev[i];
+                w->re[r] = (float)((int32_t)(v << 22) >> 22) * w->win[i];
+                w->im[r] = (float)((int32_t)(v << 12) >> 22) * w->win[i];
+            }
+            fft();
+            for (int i = 0; i < bins; i++) {
+                // The samples come out as LO minus signal, so the spectrum is
+                // mirrored: low frequencies are the positive bins.
+                const int k = -(off0 + i) & (N - 1);
+                const float pw = w->re[k] * w->re[k] + w->im[k] * w->im[k];
+                w->mean[i] += pw;
+                if (pw > w->most[i]) w->most[i] = pw;
+                if (pw > w->lim[i]) w->hits[i]++;
+            }
+        }
+    }
+    if (!looks) return false;
+    // The middle bins are the receiver's own offset, not a signal.
+    const int M = -off0;
+    if (M > 2 && M < bins - 3) for (int i = M - 2; i <= M + 2; i++) {
+        const int from = i <= M ? M - 3 : M + 3;
+        w->mean[i] = w->mean[from]; w->most[i] = w->most[from]; w->hits[i] = w->hits[from];
+    }
+    // The quiet floor: the lower quarter of what this hop heard, followed down
+    // at once and up very slowly, and never far from the bench's figure -- a
+    // jammer must not become the new normal.
+    uint8_t hist[64] = { 0 };
+    for (int i = 0; i < bins; i++) {
+        const float db = 10.0f * log10f(w->mean[i] / looks + 1.0f) + shapeAt(off0 + i);
+        const int q = (int)((db - (FLOOR0 - 8)) * 2);
+        hist[q < 0 ? 0 : q > 63 ? 63 : q]++;
+        const float m = 10.0f * log10f(w->most[i] + 1.0f) + shapeAt(off0 + i) - floorDb;
+        // The best of 16 looks at plain noise stands about 6 dB over its mean.
+        const int lv = (int)((m - 7.0f) * 2);
+        w->lv[i] = (uint8_t)(lv < 0 ? 0 : lv > 110 ? 110 : lv);
+    }
+    int n = 0, q = 0; while (q < 63 && (n += hist[q]) < bins / 4) q++;
+    const float heard = FLOOR0 - 8 + q * 0.5f;
+    if (heard < floorDb) floorDb += (heard - floorDb) * 0.2f; else floorDb += 0.002f;
+    if (floorDb < FLOOR0 - 6) floorDb = FLOOR0 - 6;
+    if (floorDb > FLOOR0 + 6) floorDb = FLOOR0 + 6;
+    feed(h, w->lv, w->hits, (uint8_t)looks);
+    return true;
+}
+
+bool sweep() {
+    const uint32_t t0 = micros();
+    bool any = false;
+    for (int h = 0; h < HOPS; h++) any |= hop(h);
+    if (any) endSweep(millis());
+    sweepUs = micros() - t0;
+    return any;
+}
+}
+#endif

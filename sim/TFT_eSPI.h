@@ -33,6 +33,7 @@
 // previewing the device and previewing something prettier than the
 // device, and it cost real work to find that out the slow way.
 #pragma once
+#include <stdlib.h>
 #include <Arduino.h>      // must precede the font table: it defines PROGMEM
 #include <cstdint>
 #include <cstdio>
@@ -45,6 +46,7 @@
 #include "font16_data.h"
 #include "font32_data.h"
 #include "gfxff/gfxfont.h"
+#include "../include/outline_trace.h"
 
 // The GLCD font's cell, matching the real library exactly. Five glyph
 // columns plus one blank spacer column (6 across), and EIGHT rows, not
@@ -84,7 +86,12 @@ static const int GLCD_W = 5, GLCD_H = 8, GLCD_ADVANCE = 6;
 
 class TFT_eSPI {
 public:
-    explicit TFT_eSPI(int w = 320, int h = 240) : _w(w), _h(h) {
+    // The live emulator's glass; a button board's build passes its own.
+#ifndef SIM_TFT_W
+#define SIM_TFT_W 320
+#define SIM_TFT_H 240
+#endif
+    explicit TFT_eSPI(int w = SIM_TFT_W, int h = SIM_TFT_H) : _w(w), _h(h) {
         _buf.assign((size_t)w * h, 0x0000);
     }
     virtual ~TFT_eSPI() {}
@@ -289,6 +296,7 @@ public:
     // ---- shape primitives, built on the virtuals above (same split
     // real TFT_eSPI uses) ------------------------------------------
     void drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) {
+        OutlineTrace::mark(x, y, w, 1);
         fillSpan(x, y, w, color);
     }
     void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) {
@@ -386,14 +394,16 @@ public:
         int32_t minX = std::min({x0, x1, x2}), maxX = std::max({x0, x1, x2});
         int32_t minY = std::min({y0, y1, y2}), maxY = std::max({y0, y1, y2});
         for (int32_t y = minY; y <= maxY; y++) {
+            int32_t first = maxX + 1, last = minX - 1;
             for (int32_t x = minX; x <= maxX; x++) {
                 int32_t w0 = edge(x1, y1, x2, y2, x, y);
                 int32_t w1 = edge(x2, y2, x0, y0, x, y);
                 int32_t w2 = edge(x0, y0, x1, y1, x, y);
                 bool neg = (w0 < 0) || (w1 < 0) || (w2 < 0);
                 bool pos = (w0 > 0) || (w1 > 0) || (w2 > 0);
-                if (!(neg && pos)) drawPixel(x, y, color);
+                if (!(neg && pos)) { drawPixel(x, y, color); if (x < first) first = x; last = x; }
             }
+            OutlineTrace::mark(first, y, last - first + 1, 1);
         }
     }
     void drawTriangle(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
@@ -483,7 +493,18 @@ public:
         cursor_x += drawChar(c, cursor_x, cursor_y);
         return 1;
     }
-    size_t print(const char* s) { size_t n = 0; for (; *s; s++) n += write((uint8_t)*s); return n; }
+    // SQUACHSIM_CUT=1: say so when a line of text runs off the glass, or off
+    // its bottom edge half drawn (sim/fit_check.sh reads these).
+    void cutCheck(const char* s) {
+        static const bool on = getenv("SQUACHSIM_CUT") != nullptr;
+        if (!on || !*s || strchr(s, '\n')) return;
+        const int x = cursor_x, y = cursor_y, w = textWidth(s), h = fontHeight();
+        if (y >= height() || y + h <= 0 || x >= width() || x + w <= 0) return;
+        const int slack = textsize;   // a glyph's own blank column
+        if (x < 0 || x + w - slack > width() || y + h - slack > height())
+            fprintf(stderr, "CUT %d,%d %dx%d \"%s\"\n", x, y, w, h, s);
+    }
+    size_t print(const char* s) { cutCheck(s); size_t n = 0; for (; *s; s++) n += write((uint8_t)*s); return n; }
     size_t println(const char* s) { size_t n = print(s); n += write('\n'); return n; }
     size_t printf(const char* fmt, ...) {
         char buf[256];

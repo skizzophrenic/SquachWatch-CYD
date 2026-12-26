@@ -89,8 +89,8 @@ void uiBeaconWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
     t.setCursor((w - t.textWidth(q)) / 2, by - 14);
     t.print(q);
 
-    Theme::drawWin95Button(t, enX,  by, BTN_W, BTN_H, "ENABLE",        false);
-    Theme::drawWin95Button(t, offX, by, BTN_W, BTN_H, "KEEP DISABLED", false);
+    Theme::drawPageButton(t, enX,  by, BTN_W, BTN_H, "ENABLE",        false);
+    Theme::drawPageButton(t, offX, by, BTN_W, BTN_H, "KEEP DISABLED", false);
 }
 
 BeaconWarnHit uiBeaconWarnHitTest(TFT_eSPI& t, int x, int y) {

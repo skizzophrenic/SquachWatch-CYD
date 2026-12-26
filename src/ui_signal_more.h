@@ -225,7 +225,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         t.fillTriangle(cx - SX(44), SY(46), cx + SX(44), SY(46), cx, SY(118), C_YEL); t.fillRect(cx - SX(44), SY(46), SX(88), SY(30), C_YEL);
         iconIn(t, (DetectionType)tp.type, cx, SY(66), SY(18));
         bngC(t, W / 2, SY(4), "CATCH OF THE WEEK", C_YEL, big);
-        squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.65f, true, VP::CHEER);
+        squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, H > W ? 1.65f : 1.9f, true, VP::CHEER);
         bar(t, SX(10), SY(176), SX(180), 8 * (TS + 1) + 8, C_INK); txt(t, SX(16), SY(176) + 4, tp.title, C_PINK, TS + 1);
         strip(t, eng, now);
         return;
@@ -256,7 +256,7 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
 // ---- rare: the telethon ----------------------------------------------------------------------
 void segTelethon(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, PAL_PURP, now);
-    squachy(t, castHost(), W - SX(58), H - STRIP_H - 2, now, 1.75f, true, VP::HANDS_UP);
+    squachy(t, castHost(), W - SX(58), H - STRIP_H - 2, now, H > W ? 1.65f : 2.0f, true, VP::HANDS_UP);
     bar(t, 0, 4, W, SY(22), C_PINK); lbl(t, 8, 4 + SY(11), "THE HTP TELETHON", C_INK, W - 16, 14);
     const int bx = SX(10), by = SY(32), bw = SX(176), bh = SY(76);
     bar(t, bx, by, bw, bh, C_INK); bar(t, bx, by, bw, 3, C_YEL);
@@ -271,15 +271,12 @@ void segTelethon(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 
 // ---- the commercial collection, and the secret ad ---------------------------------------------
 void adStamp(TFT_eSPI& t, uint32_t now, uint32_t segT, uint32_t ms, uint8_t ad) {
-    if (s_adNew && segT < 2600) {
-        starburst(t, W - SX(34), SY(34), SY(24), 12, C_YEL, (float)now / 900.0f);
-        txtC(t, W - SX(34), SY(34) - 4 * TS, "NEW!", C_INK, TS);
-    }
     if (segT + 2200 >= ms && ad < ShowMem::ADS_N) {
-        char s[16]; snprintf(s, sizeof s, "AD %d OF %d", ShowMem::adsSeen(), ShowMem::ADS_N);
+        char s[24]; snprintf(s, sizeof s, "%sAD %d OF %d", s_adNew ? "NEW! " : "", ShowMem::adsSeen(), ShowMem::ADS_N);
         const float k = out3(prog(segT + 2200 - ms, 0, 300));
         const int w = tw(t, s, TS) + 14, x = W - (int)(w * k);
-        bar(t, x, 4, w, 8 * TS + 8, C_INK); bar(t, x, 4, 3, 8 * TS + 8, C_YEL); txt(t, x + 8, 8, s, C_YEL, TS);
+        const int y = H - std::max((int)SY(17), 13) - 8 * TS - 10 - (ADS[ad].fmt == F_INFO ? SY(16) : 0);
+        coverText(x, y, w, 8 * TS + 8); bar(t, x, y, w, 8 * TS + 8, C_INK); bar(t, x, y, 3, 8 * TS + 8, C_YEL); txt(t, x + 8, y + 4, s, C_YEL, TS);
     }
 }
 void segCollect(TFT_eSPI& t, uint32_t now, uint32_t segT) {
@@ -288,30 +285,24 @@ void segCollect(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     bngC(t, W / 2, SY(4), all ? "ALL 23!" : "COMMERCIALS SEEN", C_YEL, TS > 1 ? BS::LG : BS::MD);
     const int top = SY(4) + bnH(TS > 1 ? BS::LG : BS::MD) + SY(6);
     const int cw = (W - SX(16)) / 8, chh = (H - top - 8 * TS - SY(16)) / 3;
+    // Four at a time take the floor, a second each: all twenty-three at once
+    // is nine frames a second on a CYD. The rest are ticked off.
+    const int on = (int)(segT / 1000) % 6;
     for (int i = 0; i < ShowMem::ADS_N + 1; i++) {
         const int x = SX(8) + (i % 8) * cw, y = top + (i / 8) * chh;
         const bool secret = i == ShowMem::ADS_N, seen = secret ? all : ShowMem::adSeen((uint8_t)i);
-        bar(t, x + 1, y + 1, cw - 2, chh - 2, secret && seen ? C_PINK : seen ? rgb(42, 38, 88) : C_PANEL);
-        if (seen && !secret) squachy(t, wear(ADS[i].outfit), x + cw / 2, y + chh - 3, now, 0.36f, false, VP::NONE);
+        const bool lit = i / 4 == on;
+        bar(t, x + 1, y + 1, cw - 2, chh - 2, secret && seen ? C_PINK : seen ? (lit ? rgb(80, 60, 160) : rgb(42, 38, 88)) : C_PANEL);
+        if (seen && !secret && !lit) {
+            const int q = cw / 13, mx = x + cw / 2 - q, my = y + chh / 2 + 2 * q;
+            for (int k = 0; k <= q; k++) { t.drawLine(mx - 2 * q, my - 2 * q + k, mx, my + k, C_GRN); t.drawLine(mx, my + k, mx + 4 * q, my - 4 * q + k, C_GRN); }
+        }
+        else if (seen && !secret) squachy(t, wear(ADS[i].outfit), x + cw / 2, y + chh - 3, now, slim() ? 0.36f : 0.55f, false, VP::NONE);
         else txtC(t, x + cw / 2, y + chh / 2 - 4 * (TS + 1), secret && seen ? "*" : "?", secret && seen ? C_INK : C_LINE, TS + 1);
     }
     char s[40]; snprintf(s, sizeof s, all ? "A SECRET AD WILL NOW AIR." : "%d OF %d. KEEP WATCHING.", ShowMem::adsSeen(), ShowMem::ADS_N);
     bar(t, 0, H - SY(22), W, SY(22), C_INK); lblC(t, W / 2, H - SY(11), s, all ? C_PINK : C_MUTE, W - 16, 14);
     if (all) confetti(t, now, 30, H);
-    (void)segT;
-}
-void adSecret(TFT_eSPI& t, uint32_t now, uint32_t e) {
-    ribs(t, 0, H, { rgb(5, 6, 26), rgb(10, 12, 58) }, now);
-    squachy(t, castHost(), SX(84), H - SY(14), now, 1.4f, true, VP::CHEER);
-    // The board itself, on a pedestal, Squachy on its little screen.
-    const int bx = SX(176), by = SY(66), bw = SX(110), bh = SY(84);
-    t.fillRect(bx, by, bw, bh, rgb(34, 34, 34)); t.fillRect(bx + SX(6), by + SY(6), bw - SX(12), bh - SY(20), rgb(14, 26, 94));
-    t.fillRect(bx + bw / 2 - SX(14), by + bh, SX(28), SY(8), rgb(68, 68, 68));
-    squachy(t, castHost(), bx + bw / 2, by + bh - SY(18), now, 0.4f, false, VP::NONE);
-    bngC(t, W / 2, SY(6), "SQUACHWATCH", C_PINK, BS::LG);
-    txtC(t, bx + bw / 2, by + bh + SY(12), "THE DEVICE YOU'RE HOLDING.", C_CYAN, TS);
-    if (e > 2600) { bar(t, SX(10), SY(192), W - SX(20), 8 * (TS + 1) + 10, C_YEL); txtC(t, W / 2, SY(192) + 5, "YOU ALREADY BOUGHT IT.", C_INK, TS + 1); }
-    bar(t, 0, H - 12, W, 12, C_INK); txtC(t, W / 2, H - 10, "AD 24 OF 23. THAT'S NOT HOW NUMBERS WORK.", C_MUTE, 1);
 }
 
 // ---- the call-in line ---------------------------------------------------------------------------
@@ -339,7 +330,7 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     else if (k == 0) { if (cams) snprintf(line, sizeof line, "YEAH, HI. YOU'RE NEAR %d CAMERA%s. WAVE, I GUESS.", cams, cams == 1 ? "" : "S"); else snprintf(line, sizeof line, "YEAH, HI. NO CAMERAS NEAR YOU. ENJOY IT."); }
     else if (k == 1) {
         if (near) { char nm[22]; const char* pn = Privacy::name(near->name, nm, sizeof nm); const char* tl = DetectionInfo::titleFor(near->type, near->vendor, pn);
-                    char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : detectionTypeName(near->type)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+                    char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : Plain::shortName(*near)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
                     snprintf(line, sizeof line, "CLOSEST THING TO YOU? %s, AT %d dBm.", up, near->rssi); }
         else snprintf(line, sizeof line, "NOTHING NEAR YOU. JUST ME. YOU'RE WELCOME.");
     }
@@ -404,7 +395,7 @@ void segOffAir(TFT_eSPI& t, uint32_t now, uint32_t segT) {
 // ---- New Year's Eve, New Year's Day, and the show's birthday ----------------------------------------
 void segNye(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, PAL_DARK, now);
-    squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, 1.75f, true, s_hol == HO_NEWYEAR ? VP::CHEER : VP::LOOK_AROUND);
+    squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, H > W ? 1.75f : 2.15f, true, s_hol == HO_NEWYEAR ? VP::CHEER : VP::LOOK_AROUND);
     if (s_hol == HO_NEWYEAR) {
         bngC(t, W / 2, SY(60), "HAPPY NEW YEAR!", C_PINK, BS::LG);
         confetti(t, now, 50, H - STRIP_H);
@@ -606,7 +597,7 @@ void remoteRowKey(TFT_eSPI& t, int i) {
     const int fh = h - 3, icy = y + fh * 32 / 100;
     remoteIcon(t, done ? 9 : k, x + w / 2, icy, SY(8), ic, body, on);
     if (done) { const uint8_t dc = w < 40 ? sfFit(F_NEWS, "DONE", w - 2, 10) : sfFit(F_SHOUT, "DONE", w - SX(4), 14); if (sfW("DONE", dc) <= w - 2) sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); return; }
-    static const char* NAME[5] = { "SOUND", "SLEEP", "SPEED", "", "TEXT" };
+    static const char* const NAME[5] = { "SOUND", "SLEEP", "SPEED", "", "TEXT" };
     char v[8] = "";
     if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
     else if (k == 1) snprintf(v, sizeof v, m ? "%dM" : "OFF", m);
@@ -891,7 +882,7 @@ void drawTextPage(TFT_eSPI& t) {
         remoteKey(t, x, y, w, h, C_PINK, true);
         const uint8_t xc = sf(F_SHOUT, 14); const int fh = h - 3;
         sfNow(t, x + w / 2 - sfW("BACK", xc) / 2, y + fh / 2 - sfCap(xc) / 2, "BACK", C_WHITE, xc, 0, W); }
-    static const char* NAME[TXT_N] = { "CAPTIONS", "BANTER", "PLACE", "GAME TIMERS" };
+    static const char* const NAME[TXT_N] = { "CAPTIONS", "BANTER", "PLACE", "GAME TIMERS" };
     const uint8_t nc = sf(F_ROUND, 12), pc = sf(F_ARCADE, 8), sc = sf(F_NEWS, 9);
     for (int i = 0; i < TXT_N; i++) {
         int x, y, w, h; textCell(i, x, y, w, h);

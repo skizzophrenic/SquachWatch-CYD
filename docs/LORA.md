@@ -66,7 +66,7 @@ Since v1.37.0 the T-Deck listens the way the watches do, and because it has
 a keyboard, it can also **send**.
 
 - **Listening:** the same networks, presets, band choice, pill and **LORA
-  CHATS** as the watches. Settings > SYSTEM > **LORA** (or LORA SETTINGS >
+  CHATS** as the watches. Settings > TOOLS > **LORA** (or LORA SETTINGS >
   LISTEN) cycles BOTH, MESHTASTIC, MESHCORE, LORAWAN and OFF.
 - **The LORA page** (since v1.39.0): press **Enter** on the main screen, or
   tap the LORA pill, which stays up whenever the radio is on. A radar of the
@@ -90,7 +90,7 @@ a keyboard, it can also **send**.
   160 ms announcement. On the bench it caught 24 of 25 MeshCore and 25 of
   25 Meshtastic messages with both on. (v1.37.0 took turns and caught only
   about one MeshCore message in four.)
-- **Sending:** Settings > SYSTEM > **LORA TX** is OFF until you change it,
+- **Sending:** Settings > TOOLS > **LORA TX** is OFF until you change it,
   then 10, 20 or 22 dBm (22 dBm is also the EU band's ceiling; above 14 dBm
   there, keep under the band's 10% duty cycle). In LORA CHATS or on the LORA
   page, type on the keyboard and press Enter: the text goes out on the open
@@ -135,7 +135,7 @@ scroll; tap a row to change it.
 | Row | What it does |
 |---|---|
 | **LOOK** | The LoRa page itself: FANCY (the radar and its effects, the default), CALM (the same page without the effects), PLAIN (a list of the nodes heard instead of the radar) or CHATS (the conversation fills the screen). The three quiet ones draw about three times faster |
-| **LISTEN** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > SYSTEM > LORA |
+| **LISTEN** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > TOOLS > LORA |
 | **MESHTASTIC PRESET** | Which Meshtastic preset the radio uses, from the ones the band allows (the Turbo presets, ShortTurbo, MediumTurbo and LongTurbo, where the band permits them). It shows the frequency, spreading factor and bandwidth |
 | **CUSTOM** | A frequency of your own, for a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928 MHz) |
 | **TX POWER** | OFF, 10, 20 or 22 dBm, the same setting as LORA TX. OFF means the chats cannot send |

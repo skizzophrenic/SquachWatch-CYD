@@ -48,6 +48,7 @@ void retryAt(uint32_t when);
 // updater's copy) and checked. forgetArt() makes the next call look again.
 bool artReady();
 void forgetArt();
+const uint8_t* plainFace();   // the 5x7 letters, five columns each
 bool beginBoot(TFT_eSPI& tft, uint8_t* lend, size_t len, bool full, const char* version);
 bool drawBoot(uint32_t ms);   // false once it has finished
 void endBoot();

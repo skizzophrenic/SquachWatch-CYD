@@ -28,6 +28,7 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include <esp_netif.h>
 #include <esp_event.h>
@@ -206,6 +207,10 @@ bool powerOn() {
 
 namespace Tab5Radio {
 
+static bool s_forSpec = false;
+static const uint32_t CMD_SPEC = 0x5120;   // SPECTRUM: u8 op (0 off, 1 on, 2 hop, 3 hold the bank), u8 channel, u8 captures, u8 gain
+void specBoot() { s_forSpec = true; }
+
 bool begin() {
     if (s_up) return true;
     if (!Tab5Panel::up()) {
@@ -299,6 +304,9 @@ bool begin() {
         }
     }
     Serial.printf("[c6] hello: \"%s\", sniffing %u, %lu ms\n", s_tag, (unsigned)s_helloSniffing, (unsigned long)(s_helloAt - t0));
+    // For SPECTRUM: the memory its captures land in, taken before the WiFi
+    // driver can put a buffer there (squach_spec.c).
+    if (s_forSpec && specCapable()) { const uint8_t hold = 3; send(CMD_SPEC, &hold, 1); }
     // The C6's WiFi driver, which the sniff extension rides on, starts only
     // when the host asks (CMD_SNIFF answered ESP_ERR_WIFI_NOT_INIT before
     // this, 2026-10-19). On the P4 esp_wifi_* is esp_wifi_remote: each call
@@ -439,6 +447,7 @@ void onSenseLine(uint32_t, const uint8_t* d, size_t n, void*) {
 
 bool senseCapable() { return s_up && strcmp(s_tag, "squach-sniff 2") >= 0 && !strncmp(s_tag, "squach-sniff ", 13); }
 
+void offerSpecUpdate() { if (s_up && !specCapable()) s_needsUpdate = true; }
 void offerSenseUpdate() { if (s_up && !senseCapable()) s_needsUpdate = true; }
 volatile bool g_c6UpdateConsole = false;
 void allowUpdate() { if (s_up) s_needsUpdate = true; }
@@ -470,6 +479,74 @@ bool senseLink(bool on, void (*onLine)(const char*, size_t)) {
 bool senseSend(const char* cmd) {
     if (!cmd || !*cmd) return false;
     return send(SENSE_CMD_TEXT, cmd, strlen(cmd));
+}
+
+// ---- SPECTRUM ---------------------------------------------------------------
+namespace {
+const uint32_t EVT_SPEC = 0x5220;   // the header below, then count packed captures
+struct __attribute__((packed)) WireSpec { uint8_t channel, first, count, total, status, gainMax; uint16_t us, tuneUs, hopUs; };
+SemaphoreHandle_t s_specDone = nullptr;
+uint8_t*          s_specBuf = nullptr;
+volatile uint8_t  s_specGot = 0, s_specStatus = 0;
+volatile uint16_t s_specHeld = 0, s_specLeft = 0;
+volatile uint32_t s_specUs = 0;
+// On the RPC task, like onFrame. Nothing reads the buffer until the give.
+void onSpec(uint32_t, const uint8_t* d, size_t n, void*) {
+    if (n < sizeof(WireSpec) || !s_specBuf) return;
+    WireSpec h;
+    memcpy(&h, d, sizeof h);
+    s_specStatus = h.status;
+    s_specUs = h.us;
+    if (!h.channel) { s_specHeld = h.tuneUs; s_specLeft = h.hopUs; }
+    const size_t bytes = (size_t)h.count * Tab5Radio::SPEC_PACKED;
+    if (h.count && h.first + h.count <= Tab5Radio::SPEC_CAPS && n >= sizeof h + bytes) {
+        memcpy(s_specBuf + (size_t)h.first * Tab5Radio::SPEC_PACKED, d + sizeof h, bytes);
+        s_specGot = (uint8_t)(h.first + h.count);
+    }
+    if (h.status || h.first + h.count >= h.total) xSemaphoreGive(s_specDone);
+}
+}  // namespace
+
+bool specCapable() { return s_up && !strncmp(s_tag, "squach-sniff ", 13) && strcmp(s_tag, "squach-sniff 3") >= 0; }
+
+bool specLink(bool on) {
+    if (!s_up) return false;
+    if (!on) {
+        const uint8_t off = 0;
+        send(CMD_SPEC, &off, 1);
+        esp_hosted_register_custom_callback(EVT_SPEC, nullptr, nullptr);
+        s_sensingLink = false;
+        return esp_hosted_register_custom_callback(EVT_FRAME, onFrame, nullptr) == ESP_OK;
+    }
+    if (!s_specDone) s_specDone = xSemaphoreCreateBinary();
+    if (!s_specBuf)  s_specBuf = (uint8_t*)malloc((size_t)SPEC_CAPS * SPEC_PACKED);
+    if (!s_specDone || !s_specBuf) return false;
+    s_sensingLink = true;                    // the detector is not running: no stall to report
+    esp_hosted_register_custom_callback(EVT_FRAME, nullptr, nullptr);
+    const esp_err_t e = esp_hosted_register_custom_callback(EVT_SPEC, onSpec, nullptr);
+    if (e != ESP_OK) { Serial.printf("[c6] spectrum's handler refused: %s\n", esp_err_to_name(e)); return false; }
+    const uint8_t go = 1;
+    xSemaphoreTake(s_specDone, 0);
+    if (!send(CMD_SPEC, &go, 1)) return false;
+    if (xSemaphoreTake(s_specDone, pdMS_TO_TICKS(1500)) != pdTRUE) { Serial.println("[c6] spectrum: no answer"); return false; }
+    Serial.printf("[c6] spectrum: %u KB held, %u KB left on the C6\n", (unsigned)s_specHeld, (unsigned)s_specLeft);
+    if (s_specStatus) Serial.printf("[c6] spectrum refused: %u\n", (unsigned)s_specStatus);
+    return s_specStatus == 0;
+}
+
+bool specAsk(uint8_t channel, uint8_t captures, uint8_t gain) {
+    const uint8_t m[4] = { 2, channel, captures, gain };
+    xSemaphoreTake(s_specDone, 0);
+    s_specGot = 0;
+    return send(CMD_SPEC, m, sizeof m);
+}
+
+int specTake(uint8_t* raw, uint32_t* us, uint32_t waitMs) {
+    if (xSemaphoreTake(s_specDone, pdMS_TO_TICKS(waitMs)) != pdTRUE) return -1;
+    const int got = s_specGot;
+    if (raw && got) memcpy(raw, s_specBuf, (size_t)got * SPEC_PACKED);
+    if (us) *us = s_specUs;
+    return got;
 }
 
 bool setChannel(uint8_t ch) {

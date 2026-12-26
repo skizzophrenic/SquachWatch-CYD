@@ -1,4 +1,5 @@
 // SquachWatch-CYD — clear (idle) screen implementation
+#include "due.h"
 #include "ui_clear.h"
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 #include "ui_lorachat.h"   // the LORA n NEW pill: the tiles drop under it while it is up
@@ -14,6 +15,7 @@
 // above where the rest of this file pulls these in.
 #include "theme.h"
 #include "security.h"   // the lock icon the counter tiles keep clear of
+#include "serious.h"
 #include "settings.h"
 #include "meshtalk.h"
 #if SQUACH_MESH
@@ -1359,7 +1361,7 @@ static void fxStar(TFT_eSPI& t, int x, int y, int r, uint16_t c) {
 // The guest's head bobs -- drawWaving() does it off the clock -- and a hat that
 // did not bob with it would float. Same curve, same numbers.
 static int guestBob(uint32_t now, float gs) {
-    const bool laugh = now < s_guestLaughUntil;
+    const bool laugh = pending(now, s_guestLaughUntil);
     const uint32_t per = laugh ? 240u : 900u;
     return (int)(sinf((float)(now % per) / (float)per * 6.2831853f) * (laugh ? 7.0f : 6.0f) * gs);
 }
@@ -2571,7 +2573,7 @@ void uiClearDrawCrowd(TFT_eSPI& t, uint32_t now, const Mesh::SquadMember* crowd,
         const bool waving = isGuest ? guestGreeting()
                                     : ((now + (uint32_t)i * 8111u) % 25000u) < 3000u;
         Squachy::drawWaving(t, cx, baseY, now + (uint32_t)i * 137u, s, line,
-                            line != nullptr, 0, waving, gap, isGuest && now < s_guestLaughUntil,
+                            line != nullptr, 0, waving, gap, isGuest && pending(now, s_guestLaughUntil),
                             isGuest && !s_guestTurn, line != nullptr,
                             isGuest ? guestPose(now) : Squachy::VisitPose::NONE);
         Squachy::setNameTag(nullptr);
@@ -3689,7 +3691,7 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
         const int hy = squachyBottom - (int)(58.0f * gs) + (int)(REACH_Y[lvl] * gs);
         drawGoblin(t, gx, squachyBottom - encLift, gs, now, s_goblinHost,
                    visitWalking() || fiveWalking(now), s_vp == VisitPhase::HIGH_FIVE, hx, hy,
-                   stillGreeting && s_vp != VisitPhase::HIGH_FIVE, now < s_guestLaughUntil,
+                   stillGreeting && s_vp != VisitPhase::HIGH_FIVE, pending(now, s_guestLaughUntil),
                    msgFresh ? nullptr : s_visitGuestLine);
         s_msgGbOn = false;
     } else {
@@ -3714,7 +3716,7 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
                             // Cracking up at whatever the host just said.
                             // The host gets the same thing through his
                             // mood machine; this cameo has none.
-                            now < s_guestLaughUntil,
+                            pending(now, s_guestLaughUntil),
                             // Nodding along while the host has the floor.
                             !s_guestTurn && (s_vp == VisitPhase::MEETING ||
                                              s_vp == VisitPhase::HANGING),
@@ -5126,7 +5128,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 #if defined(TWATCH_S3)
     const bool tilesLow = true;
 #else
-    const bool tilesLow = eng.watchKind() != DetectionEngine::WatchKind::NONE ||
+    const bool tilesLow = eng.watching() ||
                           eng.huntKind()  != DetectionEngine::WatchKind::NONE
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
                           || Settings::loraListen() != 0   // the LORA pill is up whenever the radio is on (2026-10-15)
@@ -5176,8 +5178,8 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     const int sqFeet        = tallPanel ? h * 4 / 5 : squachyBottom;
     const int sqCap         = sqFeet - w * 9 / 10;
     const int sqTop         = (tallPanel && sqCap > bandTop) ? sqCap : bandTop;
-    // Measured: feet ended 6 rows above the bar; CLASSIC never sank them.
-    const int SQ_FOOT_SINK  = xp ? 6 : 0;
+    // His feet stay where they are put now, so they are put right on the bar.
+    const int SQ_FOOT_SINK  = 0;
 
     // Background animation, the whole screen top to bottom -- style picked
     // from the settings menu. It used to stop just above the button bar and
@@ -5396,7 +5398,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // for why the first attempt at this was invisible. Drawn in every mode,
     // whenever either target is set.
     {
-        const bool watching = eng.watchKind() != DetectionEngine::WatchKind::NONE;
+        const bool watching = eng.watching();
         const bool hunting  = eng.huntKind()  != DetectionEngine::WatchKind::NONE;
         // The flag goes inside the guard with the drawing it describes. Left
         // outside it, the pass that cannot reach the title bar would clear a
@@ -5768,6 +5770,14 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     Pet::setGround(sqFeet);
     if (alleyPainted) AlleyMode::overlay(t, now, bandTop, squachyBottom);
     else if (!Settings::boringMode() && !s_infoOnly) drawPets(t, now, w, h, bandTop, petFloor);
+    // ...but under his words. The alley cat perches at the height of his bubble
+    // and sat on the line, and a pet in the air can cross it.
+    if (!Settings::boringMode() && !s_infoOnly) {
+        int bx, by, bw, bh, px = 0, py = 0;
+        if (Squachy::ownBubble(bx, by, bw, bh) &&
+            (alleyPainted || (Pet::anyOut(now) && Pet::drawnAt(px, py) && py > by - 60 && py < by + bh + 60)))
+            Squachy::redrawOwnBubble(t, now);
+    }
     if (s_infoOnly) {
         const int top = (s_tileRowsLast ? tilesTop + s_tileRowsLast * tileLineH : 18) + 6;
         int y = top;

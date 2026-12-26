@@ -1,12 +1,13 @@
 // SquachWatch-CYD — the alert card's skins: one card, eleven operating systems.
 //
-// The card's content (verdict, the trail of stops, the reasons, the facts, the
-// signal ladder, the five buttons) is the same in every skin and is drawn by
-// one routine inside whatever window the skin puts round it. A skin only
-// decides the chrome: the desk, the frame, the title bar, the buttons' faces
-// and how the window opens. TRAIL (id 0) is not a skin here: it is the card
-// ui_alert.cpp has always drawn, and it is what every panel too small for a
-// window gets whatever the pick (see fits()).
+// The card's content (what it is, how near, the last minute of signal, what to
+// do, or the way it took with you) is the same in every skin and is drawn by
+// one routine (alert_card_body.h) inside whatever window the skin puts round
+// it. A skin only decides the chrome: the desk, the frame, the title bar, the
+// buttons' faces and how the window opens. TRAIL (id 0) has no window: it is
+// the same card with a plain bar over it (alert_card_plain.h), and it is what
+// every panel too small or too narrow for a window gets whatever the pick
+// (see fits()).
 //
 // Colours come from the theme. Each skin draws with 21 colour roles (night,
 // plum, rose, peach, sun, aqua and the rest); DU5K, the dusk theme, fills them
@@ -14,8 +15,7 @@
 // one recipe from its own 12 colours, keeping its own background. Every role
 // is snapped to a colour an 8-bit frame holds exactly, so nothing bands.
 //
-// Laid out in a 320x240 design space, scaled evenly onto the panel and
-// centred; the desk fills the whole panel.
+// The windows are laid out in a 320x240 design space, stretched to the panel.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>
@@ -98,9 +98,11 @@ struct Card {
     const char* trend;
     bool trendUp;
     char who[48];
-    char mac[24];
+    char match[56];     // how sure, and why: "SURE: A POLICE CAMERA RADIO"
     char seen[48];
-    const char* conf;
+    const char* conf;   // SURE, LIKELY or MAYBE on its own
+    const char* todo;   // what to do about it, one or two short lines
+    const char* range;  // VERY CLOSE, NEAR or FAR
     uint8_t confLevel;  // 0 low, 1 medium, 2 high
     uint8_t queue;      // catches waiting behind this one
     const char* btn[5];
@@ -108,6 +110,14 @@ struct Card {
     bool sunk[5];
     bool picking;       // the four snooze chips are up
 };
+
+// The fact rows, most useful kept when they do not all fit: how sure and why,
+// a tracker's owner, what to do, who, when. `cols` is the value column in
+// letters; WHAT TO DO wraps into it. The text lives until the next call.
+enum class Fact : uint8_t { PLAIN, MATCH, OWNER, TODO };
+struct FactRow { const char* key; const char* val; Fact kind; };
+static const uint8_t FACTS_MAX = 7;
+int facts(const Card& c, int rows, int cols, FactRow out[FACTS_MAX]);
 
 // The 8-bit frame the board draws into, when it draws the whole screen in one:
 // the glass, the scanlines and the dissolve read it back directly. nullptr when
@@ -118,8 +128,9 @@ void setFrame(uint8_t* buf, int w, int h);
 bool fits(int w, int h);
 
 // motion: 0 FULL, 1 OPENING ONLY, 2 OFF. sunset: the desk behind the window.
+// arrive: Squachy comes up close with it for its first second (motion FULL only).
 void draw(TFT_eSPI& t, uint8_t id, const Card& c, uint32_t now, uint32_t openedAt,
-          uint32_t queueAt, uint8_t motion, bool sunset, uint8_t palette);
+          uint32_t queueAt, uint8_t motion, bool sunset, uint8_t palette, bool arrive = false);
 
 // Where the last draw() put things, in panel pixels. False before the first draw.
 bool buttonRect(uint8_t i, int& x, int& y, int& w, int& h);

@@ -3,6 +3,7 @@
 // from the normal ALERT screen: LOCKED ON, a radar scope with the target
 // closing in, and Squachy beside it on the headphones.
 #pragma once
+#include "watch_list.h"
 #include <TFT_eSPI.h>
 #include <stdint.h>
 #include "detection.h"
@@ -12,6 +13,9 @@ void uiWatchAlertInit(TFT_eSPI& t);
 // mutation for boards that render in multiple physical bands per
 // logical frame. Defaults to true (unchanged behavior for single-pass
 // boards).
+// What happened, how many seconds it had been gone (0 = not known), and
+// whether the board is locked: then there is no REMOVE button.
+void uiWatchAlertSetEvent(WatchList::Event e, uint32_t away, bool locked);
 void uiWatchAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance = true);
 
 // True when (x,y) falls on the REMOVE FROM WATCH LIST button along the bottom

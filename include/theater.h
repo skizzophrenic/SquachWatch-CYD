@@ -28,6 +28,19 @@ namespace Theater {
 // RGB332 pixels, dithered, row by row (w * h bytes), for the film's (x, y)..(x+w, y+h).
 typedef void (*Sink)(void* ctx, int x, int y, int w, int h, const uint8_t* px332);
 
+// A point-and-click game's file: <name>.sqa in the theater folder (DO NOT DISTURB),
+// read by ui_signal_adv.h. advPicture() decodes one of its JPEGs, dithered to
+// RGB332: `mem` is the whole file where a board has the memory for it (else null,
+// and it reads the card), `want` says which blocks to bother with, and nothing
+// from row stopY down is looked at. `work` is advWork() bytes or more, aligned.
+bool advOpen(const char* base);
+void advClose();
+uint32_t advSize();
+bool advRead(uint32_t off, void* buf, uint32_t n);
+size_t advWork();
+bool advPicture(const uint8_t* mem, uint32_t off, uint32_t len, int w, int h, Sink sink, void* ctx, uint8_t* work, size_t workLen,
+                bool (*want)(void* ctx, int x, int y, int w, int h) = nullptr, int stopY = 32767);
+
 bool open();                 // the first reel on the card; false if none (or no card)
 void close();
 // The reel's file slot, lent out. A board without PSRAM mounts the card with ONE
@@ -65,7 +78,7 @@ const char* captionAt(uint32_t ms);
 bool clearAt(uint32_t ms);
 // The remote's NOW SHOWING: the reels on the card, in name order, with
 // each one's title and year from its riff file. Returns how many (up to max).
-struct Listing { char base[40]; char title[36]; char year[8]; bool game; };   // game: a <name>.sqg beside it
+struct Listing { char base[40]; char title[36]; char year[8]; bool game; bool adv; };   // game: a <name>.sqg beside it
 // kind: -1 everything, 0 films only, 1 games only (a CYD has room for a few
 // Listings at a time, so the remote lists one tab at a time).
 int list(Listing* out, int max, int kind = -1);

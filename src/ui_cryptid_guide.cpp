@@ -12,7 +12,7 @@ void uiCryptidGuideDraw(TFT_eSPI& t, uint32_t now) {
     t.fillRect(0, 0, w, h, Theme::BG);
     Theme::drawTitleBar(t, ">> FIELD GUIDE <<");
 
-    Theme::drawListHeading(t, "CRYPTID FIELD GUIDE", Theme::CYAN);
+    Theme::titleStrip(t, "CRYPTID FIELD GUIDE");
     const int top = Theme::LIST_TOP + Theme::listHeadingH() + 2;
     const int bottom = bar.y - 5;
     if (bottom > top) t.drawRect(5, top, w - 10, bottom - top, Theme::VAPOR_PURPLE);

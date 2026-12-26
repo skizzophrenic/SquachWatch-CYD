@@ -53,14 +53,21 @@ CXX      ?= g++
 # makes <TFT_eSPI.h>, <Arduino.h> and <Preferences.h> resolve to the
 # shims here rather than to an ESP32 core that isn't installed.
 EXTRA_CXXFLAGS ?=
+# The button boards (StickS3, Cardputer ADV), natively, beside the usual pair:
+#   make OBJ_DIR=~/sm/o BIN=~/sm/squachsim LIVE_BIN=~/sm/squachsim-live GPS_FLAG= \
+#        EXTRA_CXXFLAGS="-DSQW_SMALL=1 -DCARDPUTER_ADV=1 -DSQW_RING=1 -DSQUACHSIM=1"
+# squachsim-live then takes B lines for the keys (sim/main_live.cpp).
+GPS_FLAG ?= -DCYD_GPS=1
 # CYD_GPS: both binaries are a cyd-gps build. squachsim-live reads its GPS
 # from the NMEA file named by SQUACHSIM_NMEA (sim/gps_sample.nmea is one).
-CXXFLAGS := -std=c++17 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
-            -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 -DCYD_GPS=1
+CXXFLAGS := -std=c++17 -DSQW_BATTERY=1 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
+            -I$(SIM_DIR) -I$(INC) -DSQUACH_MESH=1 $(GPS_FLAG)
 
 UI_SRCS  := $(SRC)/theme.cpp \
+            $(SRC)/art_shelf.cpp \
             $(SRC)/theater.cpp \
             $(SRC)/alley_bg.cpp \
+            $(SRC)/outfit_pack.cpp \
             $(SRC)/art_packs.cpp \
             $(SRC)/alley/alley_cat.cpp \
             $(SRC)/alley/alley_mode.cpp \
@@ -83,6 +90,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/qwerty.cpp \
             $(SRC)/ui_meshmenu.cpp \
             $(SRC)/ui_meshwarn.cpp \
+            $(SRC)/ui_ask.cpp \
             $(SRC)/ui_beaconwarn.cpp \
             $(SRC)/security.cpp \
             $(SRC)/ui_security.cpp \
@@ -90,6 +98,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_meshphrase.cpp \
             $(SRC)/ui_meshcompose.cpp \
             $(SRC)/settings.cpp \
+            $(SRC)/sound_kit.cpp \
             $(SRC)/lora_myname.cpp \
             $(SRC)/signatures.cpp \
             $(SRC)/remote_id.cpp \
@@ -100,6 +109,8 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_bingo.cpp \
             $(SRC)/dex.cpp \
             $(SRC)/regulars.cpp \
+            $(SRC)/watch_list.cpp \
+            $(SRC)/detection_watch.cpp \
             $(SRC)/show_memory.cpp \
             $(SRC)/places.cpp \
             $(SRC)/notices.cpp \
@@ -129,10 +140,13 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_zone.cpp \
             $(SRC)/ui_diary.cpp \
             $(SRC)/ui_hunt.cpp \
+            $(SRC)/ui_serious.cpp \
+            $(SRC)/ui_spectrum.cpp \
+            $(SRC)/spectrum_model.cpp $(SRC)/spectrum_sigs.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \

@@ -1,5 +1,8 @@
 // SquachWatch-CYD — persisted user settings implementation
 #include "settings.h"
+#include "dry_prefs.h"
+#include <sound.h>      // <>: the Cardputer Zero has its own, first on its path
+#include "sound_kit.h"
 #include "alert_skin.h"   // which alert card skins this board carries
 #include "lora_myname.h"
 #if defined(WIO_TRACKER_L2_PRO)
@@ -14,8 +17,10 @@
 
 namespace Settings {
 
-static Preferences s_prefs;
+static DryPrefs s_prefs;
 static uint8_t     s_palette    = 0;
+static bool        s_bigBtn     = false;
+static uint8_t     s_btnLook = 0;
 static Background  s_background = Background::DIGITAL;
 static uint16_t    s_mascotPace   = 120;   // PACE: ms between the mascot's steps
 static uint8_t     s_mascotTempo  = 70;    // TEMPO: percent on his durations
@@ -53,6 +58,7 @@ static const bool DEFAULT_ROTATION_LOCK = false;
 #endif
 static bool        s_rotationLocked = DEFAULT_ROTATION_LOCK;
 static bool        s_aura = true;
+static bool        s_star = false;
 static bool        s_detXp = true;
 static bool        s_lavaLamp = true;
 static bool        s_seasonal = true;     // SEASONAL: AUTO (the December look) or OFF
@@ -239,12 +245,21 @@ static uint8_t  s_radioDutyIx  = RADIO_DUTY_DEFAULT;
 static bool     s_buzzer       = false;
 // The speaker (sound.h): off until somebody finds the row, MED when they do.
 static uint8_t  s_soundMode    = 0;    // 0 OFF, 1 ALERTS, 2 ALL
+static uint8_t  s_huntTick     = 2;    // HUNT's tick: 0 off, 1 on, 2 never touched
 #if defined(WIO_TRACKER_L2_PRO)
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
 #else
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 25;
 #endif
 static uint8_t  s_soundVol     = DEFAULT_SOUND_VOLUME;
+// The rest of the SOUND page, on the boards that have it (and the emulator).
+#if SQW_SPEAKER || !defined(ESP32)
+#define SOUND_PAGE 1
+static uint8_t  s_sndPick[SoundKit::EV_COUNT];
+static uint8_t  s_sndOften     = SoundKit::CALM;
+static uint8_t  s_showVol      = DEFAULT_SOUND_VOLUME;
+static bool     s_bumpSnd      = false;
+#endif
 
 // ---- LoRa -----------------------------------------------------------------
 // SURVEY by default: the detector posture, everything in the band. FOCUS is
@@ -461,6 +476,25 @@ void toggleWakeOnAlert() {
 bool buzzerOn()     { return s_buzzer; }
 void toggleBuzzer() { s_buzzer = !s_buzzer; s_prefs.putBool("buzzer", s_buzzer); }
 uint8_t soundMode() { return s_soundMode; }
+// Until it has been switched once it goes along with the board: on where the
+// board is allowed to make a noise at all.
+bool huntTick() {
+    if (s_huntTick < 2) return s_huntTick != 0;
+#if defined(TWATCH_S3)
+    return s_buzzMode != 0;
+#else
+    return s_soundMode != 0;
+#endif
+}
+static uint16_t s_huntBest = 0;
+uint16_t huntBest() { return s_huntBest; }
+bool huntBest(uint16_t secs) {
+    if (!secs || (s_huntBest && secs >= s_huntBest)) return false;
+    s_huntBest = secs;
+    s_prefs.putUShort("huntBest", secs);
+    return true;
+}
+void toggleHuntTick() { s_huntTick = huntTick() ? 0 : 1; s_prefs.putUChar("huntTick", s_huntTick); }
 const char* soundModeName() {
     static const char* const N[] = { "OFF", "ALERTS", "ALL" };
     return N[s_soundMode < 3 ? s_soundMode : 0];
@@ -474,6 +508,37 @@ void adjustSoundVolume(int8_t delta) {
     s_soundVol = (uint8_t)v;
     s_prefs.putUChar("sndLvl", s_soundVol);
 }
+#if defined(SOUND_PAGE)
+static void saveSoundPicks() { s_prefs.putBytes("sndPick", s_sndPick, sizeof s_sndPick); }
+uint8_t soundPick(uint8_t ev) { return ev < SoundKit::EV_COUNT ? s_sndPick[ev] : SoundKit::PICK_OFF; }
+void cycleSoundPick(uint8_t ev) {
+    if (ev >= SoundKit::EV_COUNT) return;
+    uint8_t& p = s_sndPick[ev];
+    p = p == SoundKit::PICK_OFF ? 0 : p + 1 < SoundKit::SET_COUNT ? (uint8_t)(p + 1) : SoundKit::PICK_OFF;
+    saveSoundPicks();
+}
+uint8_t soundSet() {
+    for (uint8_t i = 1; i < SoundKit::EV_COUNT; i++) if (s_sndPick[i] != s_sndPick[0]) return SOUND_MIX;
+    return s_sndPick[0];
+}
+const char* soundSetName() { const uint8_t s = soundSet(); return s == SOUND_MIX ? "MY MIX" : SoundKit::setName(s); }
+void setSoundSet(uint8_t set) { memset(s_sndPick, set, sizeof s_sndPick); saveSoundPicks(); }
+void cycleSoundSet() { const uint8_t s = soundSet(); setSoundSet(s + 1 < SoundKit::SET_COUNT ? (uint8_t)(s + 1) : 0); }
+uint8_t soundOften() { return s_sndOften; }
+const char* soundOftenName() {
+    static const char* const N[] = { "CALM", "RARE", "EVERY ONE" };
+    return N[s_sndOften < SoundKit::OFTEN_COUNT ? s_sndOften : 0];
+}
+void cycleSoundOften() { s_sndOften = (uint8_t)((s_sndOften + 1) % SoundKit::OFTEN_COUNT); s_prefs.putUChar("sndOften", s_sndOften); }
+uint8_t showVolume() { return s_showVol; }
+void adjustShowVolume(int8_t delta) {
+    const int v = (int)s_showVol + delta;
+    s_showVol = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
+    s_prefs.putUChar("sndShow", s_showVol);
+}
+bool bumperSound() { return s_bumpSnd; }
+void toggleBumperSound() { s_bumpSnd = !s_bumpSnd; s_prefs.putBool("sndBump", s_bumpSnd); }
+#endif
 uint8_t loraMode()  { return s_loraMode; }
 void cycleLoraMode() { s_loraMode = (uint8_t)((s_loraMode + 1) % 3); s_prefs.putUChar("loraMode", s_loraMode); }
 uint8_t loraListen() { return s_loraListen; }
@@ -637,10 +702,16 @@ void setHuntProgress(Hunt h, uint8_t v) {
 }
 
 static uint16_t s_fold = 0;   // the Settings screen's folded groups, one bit per RowGroupId
+#if SQW_SERIOUS
+static void loadSerious();
+#endif
 void load() {
     s_prefs.begin("settings", false);
     s_fold       = (uint16_t)s_prefs.getShort("fold", 0);
     s_hunt       = s_prefs.getUInt("hunt", 0);
+    s_bigBtn     = s_prefs.getBool("bigbtn", false);
+    s_btnLook    = s_prefs.getUChar("btnlook", 0);
+    if (s_btnLook >= Theme::LOOK_COUNT) s_btnLook = 0;
     s_palette    = (uint8_t)s_prefs.getUChar("pal", 0);
     if (s_palette >= Theme::PALETTE_COUNT) s_palette = 0;
     // SYNTHWAVE is the default a fresh device comes up on -- it is the
@@ -692,6 +763,9 @@ void load() {
     // A new key, not the top hat's: somebody who took the hat off never said
     // anything about the aura, and should see it once before deciding.
     s_aura           = s_prefs.getBool("aura", true);
+#if SQW_STAR
+    s_star           = s_prefs.getBool("star3d", false);
+#endif
     s_detXp          = s_prefs.getBool("detxp", true);
     s_lavaLamp       = s_prefs.getBool("lavalamp", true);
     s_seasonal       = s_prefs.getBool("seasonal", true);
@@ -733,6 +807,9 @@ void load() {
     s_minConf    = (Confidence)s_prefs.getUChar("conf", (uint8_t)Confidence::LOW_CONF);
     if ((uint8_t)s_minConf > (uint8_t)Confidence::HIGH_CONF) s_minConf = Confidence::LOW_CONF;
     s_boringMode = s_prefs.getBool("boring", false);
+#if SQW_SERIOUS
+    loadSerious();
+#endif
     s_alleyUnlocked = s_prefs.getBool("alleyCat", false);
     // BLACK only exists while boring mode does. A board that saved it and
     // then had boring mode turned off -- or one restored from someone
@@ -790,9 +867,24 @@ void load() {
     // the opposite default, so the CrowPanel's buzzer keeps its own key.
     s_buzzer       = s_prefs.getBool("buzzer", false);
     s_soundMode    = s_prefs.getUChar("sndMode", 0);
+    s_huntTick     = s_prefs.getUChar("huntTick", 2);
+    s_huntBest     = s_prefs.getUShort("huntBest", 0);
     if (s_soundMode > 2) s_soundMode = 0;
     s_soundVol     = s_prefs.getUChar("sndLvl", DEFAULT_SOUND_VOLUME);
     if (s_soundVol > 100) s_soundVol = DEFAULT_SOUND_VOLUME;
+#if defined(SOUND_PAGE)
+    // One volume and one switch did everything before: start the show's from them.
+    s_showVol      = s_prefs.getUChar("sndShow", s_soundVol);
+    if (s_showVol > 100) s_showVol = s_soundVol;
+    s_bumpSnd      = s_prefs.getBool("sndBump", s_soundMode == 2);
+    s_sndOften     = s_prefs.getUChar("sndOften", SoundKit::CALM);
+    if (s_sndOften >= SoundKit::OFTEN_COUNT) s_sndOften = SoundKit::CALM;
+    // Read what is there: a release with more events finds a shorter list.
+    memset(s_sndPick, SoundKit::SET_DEFAULT, sizeof s_sndPick);
+    { const size_t n = s_prefs.getBytesLength("sndPick");
+      if (n && n <= sizeof s_sndPick) s_prefs.getBytes("sndPick", s_sndPick, sizeof s_sndPick); }
+    for (uint8_t& p : s_sndPick) if (p >= SoundKit::SET_COUNT && p != SoundKit::PICK_OFF) p = SoundKit::SET_DEFAULT;
+#endif
     s_loraMode     = s_prefs.getUChar("loraMode", 2);
     if (s_loraMode > 2) s_loraMode = 2;
     s_loraFocus    = s_prefs.getUChar("loraFocus", 0);
@@ -908,6 +1000,11 @@ void setFoldMask(uint16_t m) {
 bool    defaultRotationLock() { return DEFAULT_ROTATION_LOCK; }
 uint8_t defaultAlertSkin()    { return DEFAULT_ALERT_SKIN; }
 
+bool bigButtons()       { return s_bigBtn; }
+void toggleBigButtons() { s_bigBtn = !s_bigBtn; s_prefs.putBool("bigbtn", s_bigBtn); }
+uint8_t buttonLook()    { return s_btnLook; }
+void cycleButtonLook()  { s_btnLook = (s_btnLook + 1) % Theme::LOOK_COUNT; s_prefs.putUChar("btnlook", s_btnLook); }
+void rehearse(bool on)  { DryPrefs::dry() = on; }
 void cyclePalette() {
     s_palette = (uint8_t)((s_palette + 1) % Theme::PALETTE_COUNT);
     s_prefs.putUChar("pal", s_palette);
@@ -1107,6 +1204,8 @@ void markPocketNoteShown() {
 }
 
 bool auraShown() { return s_aura; }
+bool starLook() { return s_star; }
+void toggleStarLook() { s_star = !s_star; s_prefs.putBool("star3d", s_star); }
 
 bool detXp() { return s_detXp; }
 
@@ -1290,7 +1389,41 @@ void stepTimeZone(int dir) {
     Clock::applyZone(s_timeZone);
 }
 
+#if SQW_SERIOUS
+static bool    s_serious = false, s_seriousAsked = false;
+static uint8_t s_seriousLook = 0;
+static bool    s_seriousLog = false;
+bool seriousLog()       { return s_serious && s_seriousLog; }
+void setSeriousLog(bool on) { if (s_seriousLog != on) s_prefs.putBool("serlog", on); s_seriousLog = on; }
+bool serious()          { return s_serious; }
+bool seriousAsked()     { return s_seriousAsked; }
+#if defined(SQW_SMALL)
+bool buttonHint() {
+    const uint8_t n = s_prefs.getUChar("btnhint", 0);
+    if (n >= 8) return false;
+    s_prefs.putUChar("btnhint", (uint8_t)(n + 1));
+    return true;
+}
+#endif
+bool seriousToured()    { return s_prefs.getBool("sertour", false); }
+void markSeriousToured() { s_prefs.putBool("sertour", true); }
+uint8_t seriousLook()   { return s_serious ? s_seriousLook : 0; }
+const char* seriousLookLabel() { static const char* const N[] = { "FIELD", "NIGHT RED", "DAYLIGHT" }; return N[s_seriousLook]; }
+void setSerious(bool on) {
+    s_serious = on; s_seriousAsked = true;
+    s_prefs.putBool("serious", on);
+    Theme::applyPalette(s_palette);
+}
+void stepSeriousLook() { s_seriousLook = (uint8_t)((s_seriousLook + 1) % 3); s_prefs.putUChar("serlook", s_seriousLook); }
+static void loadSerious() {
+    s_seriousAsked = s_prefs.isKey("serious"); s_serious = s_prefs.getBool("serious", false);
+    s_seriousLook = s_prefs.getUChar("serlook", 0); if (s_seriousLook > 2) s_seriousLook = 0;
+    s_seriousLog = s_prefs.getBool("serlog", false);
+}
+bool boringMode() { return s_boringMode || s_serious; }
+#else
 bool boringMode() { return s_boringMode; }
+#endif
 
 void toggleBoringMode() {
     s_boringMode = !s_boringMode;
@@ -1516,6 +1649,38 @@ bool recordersEnabled() { return s_recorders; }
 void toggleRecorders() {
     s_recorders = !s_recorders;
     s_prefs.putBool("recorders", s_recorders);
+}
+
+bool typeOffByHand(DetectionType t) { return !typeEnabled(t) && !(DEFAULT_OFF & (1u << (uint8_t)t)); }
+uint8_t offByHand() {
+    uint8_t n = s_recorders ? 0 : 1;
+    for (uint8_t i = 0; i < CATALOGUE_N; i++) if (typeOffByHand(catalogueAt(i))) n++;
+    return n;
+}
+void turnAllBackOn() {
+    for (uint8_t i = 0; i < CATALOGUE_N; i++) if (typeOffByHand(catalogueAt(i))) toggleType(catalogueAt(i));
+    if (!s_recorders) toggleRecorders();
+}
+
+void restoreDefaults() {
+    // Forget the saved values and read them again: load() already knows what
+    // each one starts as on this board, so there is no second list to drift.
+    static const char* const KEYS[] = {
+        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
+        "deskBg", "clkfont", "clksize", "clkbg", "clk24", "dskabig", "dskafull", "crwdesk", "dskcrwd", "dskvisit",
+        "autoquiet", "conf", "boring", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "news",
+        "typemask", "typecount", "recorders",
+        "pwrOn", "pwrScrnT", "pwrDim", "pwrFps", "pwrIdleT", "pwrCpu", "pwrWake", "pwrRadio", "bleWin", "idleCpu",
+        "buzzMode", "buzz", "buzzer", "sndMode", "sndLvl", "sndShow", "sndBump", "sndOften", "sndPick", "huntTick",
+        "ltOn", "ltAlert", "ltMsg", "ltIdle", "ltColor", "ltBri7", "ltBright",
+    };
+    for (const char* k : KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+    for (const char* k : FONT_KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+    for (const char* k : FACE_KEYS) if (s_prefs.isKey(k)) s_prefs.remove(k);
+#if SQW_SERIOUS
+    if (s_serious) setSerious(false);     // not forgotten: the first-boot question stays answered
+#endif
+    load();
 }
 
 uint8_t enabledTypeCount() {

@@ -1,6 +1,7 @@
 // SquachWatch-CYD -- the MeowKit-S3's power chip, I/O expander and backlight.
 // See meowkit_board.h for the board and why the order of begin() matters.
 #if defined(MEOWKIT)
+#include "serial_drain.h"
 #include "meowkit_board.h"
 #include <Arduino.h>
 #include <Wire.h>
@@ -297,7 +298,7 @@ void powerOff() {
     uint8_t v = 0;
     if (!rd(AXP, 0x32, v)) return;
     Serial.println("[meowkit] power off");
-    Serial.flush();
+    serialDrain();
     wr(AXP, 0x32, (uint8_t)(v | 0x80));
 }
 

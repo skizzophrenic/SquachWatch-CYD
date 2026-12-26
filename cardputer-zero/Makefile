@@ -136,7 +136,9 @@ LDLIBS := -lSDL2 $(MBEDTLS_LIBS) -lpthread -lasound
 # stand-ins -- detection_sim.cpp (the real detection.cpp below replaces it)
 # and meshcrypto_sim.cpp (the real meshcrypto.cpp replaces it).
 UI_SRCS := $(SRC)/theme.cpp \
+            $(SRC)/art_shelf.cpp \
             $(SRC)/alley_bg.cpp \
+            $(SRC)/outfit_pack.cpp \
             $(SRC)/art_packs.cpp \
             $(SRC)/alley/alley_cat.cpp \
             $(SRC)/alley/alley_mode.cpp \
@@ -158,6 +160,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/qwerty.cpp \
             $(SRC)/ui_meshmenu.cpp \
             $(SRC)/ui_meshwarn.cpp \
+            $(SRC)/ui_ask.cpp \
             $(SRC)/ui_beaconwarn.cpp \
             $(SRC)/security.cpp \
             $(SRC)/ui_security.cpp \
@@ -165,6 +168,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_meshphrase.cpp \
             $(SRC)/ui_meshcompose.cpp \
             $(SRC)/settings.cpp \
+            $(SRC)/sound_kit.cpp \
             $(SRC)/lora_myname.cpp \
             $(SRC)/signatures.cpp \
             $(SRC)/remote_id.cpp \
@@ -175,6 +179,8 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_bingo.cpp \
             $(SRC)/dex.cpp \
             $(SRC)/regulars.cpp \
+            $(SRC)/watch_list.cpp \
+            $(SRC)/detection_watch.cpp \
             $(SRC)/places.cpp \
             $(SRC)/notices.cpp \
             $(SRC)/ui_dex.cpp \
@@ -206,7 +212,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \
@@ -218,6 +224,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_sysprops.cpp \
             $(SRC)/ui_wifinets.cpp \
             $(SRC)/frame_push.cpp \
+            $(SRC)/ui_serious.cpp \
             $(SRC)/frame_prof.cpp \
             $(SRC)/fast_sprite.cpp \
             $(SRC)/wardrive_fmt.cpp \
@@ -292,7 +299,8 @@ COMING_SOON_LDFLAGS := -Wl,--wrap=_ZN8Settings9extScreenEv \
                        -Wl,--wrap=_ZN8Settings11updateCheckEv \
                        -Wl,--wrap=_ZN8Settings17toggleUpdateCheckEv \
                        -Wl,--wrap=_ZN5Theme9showToastEPKcS1_tj \
-                       -Wl,--wrap=_ZN5Sound4playENS_2IdEb
+                       -Wl,--wrap=_ZN5Sound4playENS_2IdEb \
+                       -Wl,--wrap=_ZN5Sound9newDeviceEhb
 
 BIN := squachd
 OBJ_DIR := build
@@ -792,7 +800,7 @@ $(OBJ_DIR)/test/audio_test.o: $(CM0)/audio_test.cpp Makefile
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 $(AUDIO_TEST_BIN): $(OBJ_DIR)/test/audio_test.o $(OBJ_DIR)/cm0/i2s_alsa.o \
                    $(OBJ_DIR)/ui/sound.o $(OBJ_DIR)/ui/settings.o \
-                   $(OBJ_DIR)/ui/clock.o \
+                   $(OBJ_DIR)/ui/clock.o $(OBJ_DIR)/ui/sound_kit.o \
                    $(OBJ_DIR)/cm0/audio_test_stubs.o \
                    $(OBJ_DIR)/ui/lora_myname.o \
                    $(OBJ_DIR)/cm0/prefs_store.o \

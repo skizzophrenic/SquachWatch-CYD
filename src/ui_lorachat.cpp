@@ -448,7 +448,7 @@ void uiLoraChatTick(TFT_eSPI& t, uint32_t now) {
                                 : "No Meshtastic messages yet. The public LongFast channel shows up here.";
         wrap(t, msg, 8, y + 6, w - 16, Theme::bubbleTextH() + 2, bodyBottom, true);
         Theme::bubbleFontOff(t);
-        Theme::drawPinnedBack(t, "[ BACK ]");
+        Theme::drawPinnedBack(t);
         return;
     }
 
@@ -500,7 +500,7 @@ void uiLoraChatTick(TFT_eSPI& t, uint32_t now) {
         if (s_rowsDrawn < KEEP) { s_rowTop[s_rowsDrawn] = top - 2; s_rowBot[s_rowsDrawn] = y - 3; s_rowsDrawn++; }
         if (y < bodyBottom) t.drawFastHLine(6, y - 3, w - 12, Theme::blend(Theme::BG, accent, 60));
     }
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
 }
 
 bool uiLoraChatTap(int x, int y, uint32_t now) {

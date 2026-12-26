@@ -37,7 +37,8 @@ next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
 | Portrait | Not yet. The picture is locked landscape |
 | SD card | Works, from v1.56.0: SquachWatch Theater films and games from the HD movie pack. It runs in SPI mode (CS 42, SCK 43, MOSI 44, MISO 39); SDMMC does not answer on this board |
 | Alley Cat | Built in, no card needed: her alley stretched to fill the screen |
-| Speaker, battery, power button | Not driven yet |
+| Speaker | Works: the ES8388 (0x10) and its amp, for the device sounds in **SETTINGS > SOUND**. Movie and bumper sound is built in but has not been heard on this board yet |
+| Battery, power button | Not driven yet |
 | HUMAN SENSING | Works, on the C6: it joins your saved network, pings the router 50 times a second and reads the C6's channel data. All four pages (SENSING, plus SCOPE, SNEAK and VITALS tagged EXPERIMENTAL); VITALS' 20 s fit runs on the P4. With an M5MonsterC5 on the M5-Bus (UART1, TX 37 / RX 38), found at boot, the Monster runs it instead, VITALS included, and hears 5 GHz too; a MONSTER C5 or TAB5 C6 badge on each page says which |
 | Updates over WiFi or Bluetooth | Not yet. The radio joins a network only for HUMAN SENSING |
 | Web flasher | Yes, from v1.47.0 |
@@ -144,6 +145,8 @@ Commands and events travel on ESP-Hosted's custom-message channel:
 | `0x5181` HELLO | C6 → P4 | `squach-sniff 1` and whether it is sniffing |
 | `0x5200` FRAME | C6 → P4 | RSSI, channel, type, then the frame |
 | `0x5201` STATS | C6 → P4 | seen / forwarded / dropped, once a second |
+| `0x5120` SPEC | P4 → C6 | SPECTRUM: on, off, or one hop (WiFi channel, captures, gain) |
+| `0x5220` SPEC | C6 → P4 | up to two packed raw captures of 1,024 samples |
 
 What gets forwarded:
 
@@ -157,6 +160,24 @@ What gets forwarded:
 On the P4, `src/tab5_radio.cpp` owns the link and queues frames, and
 `detection.cpp` feeds them to the same parser every other board runs on its
 own radio.
+
+### SPECTRUM: raw captures from the C6
+
+`tools/tab5-c6/squach_spec.c` lets SPECTRUM run here. The P4 asks for a WiFi
+channel, the C6 tunes to it, takes four captures of about 26 microseconds each
+and sends them over; the P4 does all the maths, with the code every other board
+runs. It only listens, and only on WiFi channels 1 to 13: there is no message
+that asks for a frequency.
+
+The C6's capture hardware always writes to 0x40840000 and locks the CPU out of
+that whole 128 KB of memory while it does. So 4 KB there is kept out of the
+heap, the capture runs from a task whose memory is elsewhere with interrupts
+off, and `build_image.sh` refuses to make an image whose fixed memory reaches
+that far. Like the rest of the extension it is idle until asked.
+
+A C6 that still runs an older image of ours (`squach-sniff 1` or `2`) keeps
+working for everything else, and is offered the RADIO UPDATE when SPECTRUM is
+opened.
 
 ### Bluetooth: the C6's controller, NimBLE on the P4
 
@@ -285,5 +306,5 @@ seconds; it was missed once and caught on a rerun.
 
 ## Not done yet
 
-Speaker, battery and power button, portrait, the PPA for faster animated
+Battery and power button, portrait, the PPA for faster animated
 backgrounds, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)

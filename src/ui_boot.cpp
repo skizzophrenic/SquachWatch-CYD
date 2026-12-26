@@ -1,6 +1,7 @@
 // SquachWatch-CYD — boot splash implementation
 #include "ui_boot.h"
 #include "boot_lines.h"
+#include "serious.h"
 #include "theme.h"
 #include "squachy.h"
 #include "settings.h"
@@ -60,6 +61,10 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
     // for a screen that is only up for 3s). Text below is drawn with a
     // transparent background so the scene shows through around every
     // glyph instead of sitting in solid boxes.
+#if SQW_SERIOUS
+    static uint32_t s_seriousAt = 0;
+    if (Settings::serious()) { if (!s_seriousAt) s_seriousAt = now | 1; Serious::boot(t, now, s_seriousAt); return; }
+#endif
     Theme::drawSynthwave(t, now, 0, h, 5.0f / 8.0f);   // same waterline this screen always had
     Theme::drawSeagulls(t, now, 0, yHoriz);
 

@@ -1,0 +1,153 @@
+#pragma once
+// A screen drawn a strip of rows at a time, in full colour, for a board with
+// no memory for a frame: the picture is painted once per strip, each call
+// keeping only the rows in hand, and the strip goes out before the next one
+// starts. Nothing is ever half drawn on the glass, so nothing flickers.
+#include <TFT_eSPI.h>
+#include <math.h>
+#include <string.h>
+
+constexpr uint16_t rgb(int r, int g, int b) { return (uint16_t)((r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3); }
+// k: 0 is all a, 32 is all b.
+static inline uint16_t mixc(uint16_t a, uint16_t b, int k) {
+    if (k <= 0) return a;
+    if (k >= 32) return b;
+    const uint32_t A = (a | (uint32_t)a << 16) & 0x07E0F81Fu, B = (b | (uint32_t)b << 16) & 0x07E0F81Fu;
+    const uint32_t m = ((((B - A) * (uint32_t)k) >> 5) + A) & 0x07E0F81Fu;
+    return (uint16_t)(m | m >> 16);
+}
+// The library keeps a 16-bit sprite in the order the wire wants it.
+#if defined(ESP32)
+static inline uint16_t wireOrder(uint16_t c) { return (uint16_t)(c << 8 | c >> 8); }
+#else
+static inline uint16_t wireOrder(uint16_t c) { return c; }
+#endif
+
+struct Strip {
+    TFT_eSprite* spr = nullptr;
+    uint16_t* p = nullptr;
+    int W = 0, H = 0, rows = 0, y0 = 0, y1 = 0;
+    uint8_t (*font)[5] = nullptr;         // the built-in font's columns, 96 letters from the space
+
+    bool begin(TFT_eSPI* panel, int w, int h, int n) {
+        end();
+        W = w; H = h; rows = n;
+        spr = new TFT_eSprite(panel);
+        spr->setColorDepth(16);
+#if defined(ESP32)
+        spr->setAttribute(PSRAM_ENABLE, false);      // every pixel is touched several times: keep it in fast memory
+#endif
+        p = (uint16_t*)spr->createSprite(w, n);
+        font = (uint8_t(*)[5])malloc(96 * 5);
+        if (!p || !font) { end(); return false; }
+        spr->setTextWrap(false);
+        for (int c = 0; c < 96; c++) {
+            spr->fillRect(0, 0, 6, 8, 0);
+            spr->drawChar(0, 0, (uint16_t)(32 + c), 0xFFFF, 0, 1);
+            for (int i = 0; i < 5; i++) { font[c][i] = 0; for (int j = 0; j < 8; j++) if (p[j * W + i]) font[c][i] |= (uint8_t)(1 << j); }
+        }
+        return true;
+    }
+    void end() {
+        if (spr) { spr->deleteSprite(); delete spr; spr = nullptr; }
+        free(font); font = nullptr; p = nullptr;
+    }
+    void at(int y) { y0 = y; y1 = y + rows < H ? y + rows : H; }
+    bool off(int y, int h) const { return y >= y1 || y + h <= y0; }
+
+    // ---- one pixel, a block, a block you can see through ----
+    inline void dot(int x, int y, uint16_t c, int k = 32) {
+        if (y < y0 || y >= y1 || x < 0 || x >= W || k <= 0) return;
+        uint16_t& q = p[(y - y0) * W + x];
+        q = k >= 32 ? wireOrder(c) : wireOrder(mixc(wireOrder(q), c, k));
+    }
+    void r(int x, int y, int w, int h, uint16_t c) {
+        int X = x + w, Y = y + h;
+        if (x < 0) x = 0;
+        if (X > W) X = W;
+        if (y < y0) y = y0;
+        if (Y > y1) Y = y1;
+        if (x >= X) return;
+        c = wireOrder(c);
+        for (; y < Y; y++) { uint16_t* q = p + (y - y0) * W; for (int i = x; i < X; i++) q[i] = c; }
+    }
+    void a(int x, int y, int w, int h, uint16_t c, int k) {
+        if (k >= 32) { r(x, y, w, h, c); return; }
+        int X = x + w, Y = y + h;
+        if (x < 0) x = 0;
+        if (X > W) X = W;
+        if (y < y0) y = y0;
+        if (Y > y1) Y = y1;
+        if (x >= X || k <= 0) return;
+        for (; y < Y; y++) { uint16_t* q = p + (y - y0) * W; for (int i = x; i < X; i++) q[i] = wireOrder(mixc(wireOrder(q[i]), c, k)); }
+    }
+    void o(int x, int y, int w, int h, uint16_t c) { r(x, y, w, 1, c); r(x, y + h - 1, w, 1, c); r(x, y, 1, h, c); r(x + w - 1, y, 1, h, c); }
+    void disc(int x, int y, int rad, uint16_t c) {
+        if (off(y - rad, 2 * rad + 1)) return;
+        for (int j = -rad; j <= rad; j++) if (y + j >= y0 && y + j < y1) { const int q = (int)(sqrtf((float)(rad * rad - j * j)) + .5f); r(x - q, y + j, 2 * q + 1, 1, c); }
+    }
+    // Rounded corners with soft edges. How far in the edge is on row j of h:
+    static float inset(int j, int h, int rad) {
+        const float d = j < rad ? rad - j - .5f : j >= h - rad ? j + .5f - (h - rad) : 0;
+        return d > 0 ? rad - sqrtf(fmaxf(0, rad * rad - d * d)) : 0;
+    }
+    void rr(int x, int y, int w, int h, int rad, uint16_t c, int k = 32) {
+        if (w < 1 || h < 1 || off(y, h)) return;
+        if (rad > h / 2) rad = h / 2;
+        if (rad > w / 2) rad = w / 2;
+        for (int j = y0 > y ? y0 - y : 0; j < h && y + j < y1; j++) {
+            const float in = inset(j, h, rad); const int e = (int)ceilf(in), f = (int)((e - in) * k);
+            a(x + e, y + j, w - 2 * e, 1, c, k);
+            if (f > 1) { dot(x + e - 1, y + j, c, f); dot(x + w - e, y + j, c, f); }
+        }
+    }
+    void tri(int xa, int ya, int xb, int yb, int xc, int yc, uint16_t c) {
+        auto sw = [](int& m, int& n) { const int t = m; m = n; n = t; };
+        if (ya > yb) { sw(xa, xb); sw(ya, yb); }
+        if (yb > yc) { sw(xb, xc); sw(yb, yc); }
+        if (ya > yb) { sw(xa, xb); sw(ya, yb); }
+        for (int y = ya > y0 ? ya : y0; y <= yc && y < y1; y++) {
+            auto edge = [y](int x1, int y1_, int x2, int y2) { return y1_ == y2 ? x1 : x1 + (x2 - x1) * (y - y1_) / (y2 - y1_); };
+            int l = edge(xa, ya, xc, yc), m = y < yb || (yb == yc && ya != yb) ? edge(xa, ya, xb, yb) : edge(xb, yb, xc, yc);
+            if (l > m) sw(l, m);
+            r(l, y, m - l + 1, 1, c);
+        }
+    }
+    // A ring from r0 to r1, `f` of the way round from the top in c, the rest in bg.
+    void ring(int cx, int cy, int r0, int r1, float f, uint16_t c, uint16_t bg) {
+        if (off(cy - r1 - 1, 2 * r1 + 3)) return;
+        const float ang = f * 6.2832f, ex = sinf(ang), ey = -cosf(ang);
+        for (int j = -r1 - 1; j <= r1 + 1; j++) {
+            if (cy + j < y0 || cy + j >= y1) continue;
+            for (int i = -r1 - 1; i <= r1 + 1; i++) {
+                const int d2 = i * i + j * j;
+                if (d2 > (r1 + 1) * (r1 + 1) || (r0 > 1 && d2 < (r0 - 1) * (r0 - 1))) continue;
+                const float d = sqrtf((float)d2), e = fminf(d - r0, r1 - d) + .5f;
+                const int k = e >= 1 ? 32 : (int)(e * 32);
+                if (k <= 0) continue;
+                const bool right = i > 0 || (i == 0 && j < 0), cw = i * ey - j * ex >= 0;
+                dot(cx + i, cy + j, f >= 1 || (f <= .5f ? right && cw : right || cw) ? c : bg, k);
+            }
+        }
+    }
+    // Rows of a small picture, the leftmost of `n` pixels in the top bit.
+    void bits(const uint16_t* g, int nrows, int n, int x, int y, int z, uint16_t c) {
+        if (off(y, nrows * z)) return;
+        for (int j = 0; j < nrows; j++) for (int i = 0; i < n; i++) if (g[j] >> (n - 1 - i) & 1) r(x + i * z, y + j * z, z, z, c);
+    }
+    // ---- words, in the font the rest of the firmware uses ----
+    void t(const char* s, int x, int y, int z, uint16_t c) {
+        if (off(y, 8 * z)) return;
+        for (; *s && x < W; s++, x += 6 * z) {
+            const unsigned k = (uint8_t)*s - 32u;
+            if (k > 95 || x + 5 * z <= 0) continue;
+            for (int i = 0; i < 5; i++) for (int j = 0, b = font[k][i]; b; j++, b >>= 1) if (b & 1) {
+                if (z == 1) dot(x + i, y + j, c); else r(x + i * z, y + j * z, z, z, c);
+            }
+        }
+    }
+    static int tw(const char* s, int z) { return (int)strlen(s) * 6 * z; }
+    void tc(const char* s, int cx, int y, int z, uint16_t c) { t(s, cx - tw(s, z) / 2 + z / 2, y, z, c); }
+    void tr(const char* s, int x, int y, int z, uint16_t c)  { t(s, x - tw(s, z), y, z, c); }
+    static int fits(const char* s, int max, int z, int least) { while (z > least && tw(s, z) > max) z--; return z; }
+};

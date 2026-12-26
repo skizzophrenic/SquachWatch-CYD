@@ -134,8 +134,7 @@ bool uiSignalSleepDue();
 void uiSignalForce(int slot, int hol, int rare);
 #if defined(SQW_AD_LAB)
 void uiSignalSolo(int kind, int arg);   // the emulator: one segment (Seg number) over and over
-const char* uiSignalLabJson();          // the Ad Lab: every ad, the scene lengths and the lists, as JSON
+const char* uiSignalLabJson();          // the Ad Lab: every ad and the lists, as JSON
 void uiSignalLabSet(int ad, const char* field, const char* value);
-void uiSignalLabBeat(int fmt, int scene, int ms);
 void uiSignalLabGap(int seconds);
 #endif

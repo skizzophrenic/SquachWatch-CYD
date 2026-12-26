@@ -166,6 +166,13 @@ const char* failWords(Fail f) {
         case Fail::LOST_CONNECTION: return "The browser disconnected. Your current version is untouched. Try again closer to the board.";
         case Fail::BAD_CODE:        return "The wrong code was entered three times. Start again for a new code.";
         case Fail::TOO_BIG:
+#if defined(MARAUDER_V8) || defined(ZLX_ESP32_2)
+            // On partitions_updater_8mb.csv since 2026-12-25. One still on the
+            // two 3.5 MB slots needs a USB install for it: this chip will not
+            // rewrite its own table (the CYDs' WiFi move, ota_move.h).
+            if (maxImageSize() && maxImageSize() < 0x400000)
+                return "Bigger updates need one USB install from squachwatch.com. Nothing was changed.";
+#endif
 #if defined(SQW_FLASH_8MB)
             // The StickS3 and Cardputer ADV moved to 3.5 MB slots
             // (partitions_ota_8mb.csv) on 2026-12-02. One still on the CYDs'

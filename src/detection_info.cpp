@@ -2,6 +2,7 @@
 #include "detection_info.h"
 #include "detection.h"
 #include "device_info.h"
+#include "plain_words.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -124,14 +125,12 @@ CardLines cardLines(DetectionType t, const char* vendor, const char* name) {
 
 const char* titleFor(DetectionType t, const char* vendor, const char* name) {
     const DeviceInfo::Device* d = DeviceInfo::find(t, vendor, name);
-    return d ? d->title : detectionTypeName(t);
+    return d ? d->title : Plain::shortName(t, vendor);
 }
 
 const char* rssiConfidencePrimer() {
-    // Trimmed to fit the bigger text size this now renders at --
-    // shorter sentences, same two facts.
-    return "RSSI is signal strength in dBm -- closer to zero means closer, more negative means farther. "
-           "Confidence is how sure the match is: HIGH is a strong match, MED/LOW are looser guesses.";
+    return "VERY CLOSE, NEAR and FAR are guesses from how strong the signal is. Walls and pockets make things look farther. "
+           "SURE, LIKELY and MAYBE say how good the match is. The exact numbers are on the INFO page.";
 }
 
 }

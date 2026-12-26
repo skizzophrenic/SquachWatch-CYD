@@ -50,7 +50,7 @@ const DeviceInfo::Device* deviceFor(const Guest& g) {
 void whatItIs(const Guest& g, char* b, size_t n) {
     const DeviceInfo::Device* dv = deviceFor(g);
     const char* s = dv ? dv->text : DetectionInfo::explain(g.type);
-    if (!s) s = detectionTypeName(g.type);
+    if (!s) s = Plain::shortName(g.type);
     size_t k = 0; for (; s[k] && k + 1 < n; k++) { b[k] = s[k] == '\n' ? ' ' : (s[k] >= 'a' && s[k] <= 'z' ? (char)(s[k] - 32) : s[k]); if (s[k] == '.' && k > 12) { k++; break; } }
     b[k < n ? k : n - 1] = 0;
     // "A PWNAGOTCHI: A TINY COMPUTER..." -- the header already says its name
@@ -169,7 +169,7 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     snprintf(v[2], 16, "%d", g.stops ? g.stops : 1); distOf(g.rssi, v[3], 16);
     // a narrow file: shorter words in the narrow face, so a row stays a row
     const bool tight = tw(t, "FIRST SEEN", TS) + tw(t, v[0], TS) + 10 > x + w - 8 - rx; const uint8_t rcode = sfPx(F_NEWS, TS > 1 ? 14 : 10);
-    const char* LB[4] = { tight ? "SEEN" : "FIRST SEEN", "IN RANGE", "PLACES", "HOW FAR" };
+    const char* const LB[4] = { tight ? "SEEN" : "FIRST SEEN", "IN RANGE", "PLACES", "HOW FAR" };
     const int LH = 8 * TS + 6;
     for (int i = 0; i < 4; i++) {
         const uint32_t t0 = 900 + i * 220; if (e < t0) break;
@@ -295,7 +295,7 @@ void segCatchNum(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     if (s_demo || n < 2) { n = 30; for (int i = 0; i < 30; i++) { const float s = g.rssi - 10 + 14 * sinf(i * 0.5f + g.mac[5]) * cosf(i * 0.17f) + ((int)(hash32(i * 7u + g.mac[4]) % 7) - 3); v[i] = (int8_t)(s < -90 ? -90 : s > -40 ? -40 : s); } v[29] = g.rssi; }
     const int cx = SX(30), cy = hh + SY(10), cw = W * 52 / 100, ch = SY(76);
     bar(t, cx, cy, cw, ch, C_INK);
-    static const char* YL[3] = { "-40", "-65", "-90" };
+    static const char* const YL[3] = { "-40", "-65", "-90" };
     for (int k = 0; k <= 2; k++) { const int yy = cy + k * ch / 2; bar(t, cx, yy, cw, 1, C_LINE); txt(t, cx - 4 - tw(t, YL[k], 1), yy - 4, YL[k], C_MUTE, 1); }
     txt(t, cx, cy + ch + 3, "30M AGO", C_MUTE, 1); txt(t, cx + cw - tw(t, "NOW", 1), cy + ch + 3, "NOW", C_MUTE, 1);
     const float draw = prog(segT, 200, 1600);

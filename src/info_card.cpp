@@ -3,6 +3,7 @@
 #include "theme.h"
 #include "alert_skin.h"
 #include "settings.h"
+#include "serious.h"
 #include <Arduino.h>
 #include <string.h>
 
@@ -45,7 +46,7 @@ static int ascentOf(Theme::BangersSize s) { return s == Theme::BangersSize::LG ?
 
 // The pill's three states, in colours that read on every banner.
 static const uint16_t PILL_C[3] = { 0xFCCD, 0xFE89, 0x37F3 };   // #ff9a6a, #ffd04a, #33ff99
-static const char*    PILL_W[3] = { "MAYBE", "LIKELY", "SURE" };
+static const char* const PILL_W[3] = { "MAYBE", "LIKELY", "SURE" };
 
 static void font(TFT_eSPI& t, uint8_t f) { t.setTextFont(f); t.setTextSize(1); }
 
@@ -96,12 +97,16 @@ static void claimRows() {
 // Word wrap for the description. With per > 0 the last line of every page
 // is kept to shortW, so the MORE n/m label sits beside it, not on top of it.
 static uint8_t wrapPaged(TFT_eSPI& t, const char* text, int w, int per, int shortW) {
-    char buf[640];
-    strncpy(buf, text, sizeof buf - 1);
-    buf[sizeof buf - 1] = 0;
     uint8_t n = 0;
     char line[80] = "";
-    for (char* word = strtok(buf, " "); word; word = strtok(nullptr, " ")) {
+    for (const char* p = text; *p; ) {
+        while (*p == ' ') p++;
+        size_t wl = strcspn(p, " ");
+        if (!wl) break;
+        char word[80];
+        const size_t take = wl < sizeof word - 1 ? wl : sizeof word - 1;
+        memcpy(word, p, take); word[take] = 0;
+        p += wl;
         char trial[80];
         snprintf(trial, sizeof trial, line[0] ? "%s %s" : "%s%s", line, word);
         const int maxW = (per > 0 && n % per == per - 1) ? shortW : w;
@@ -219,8 +224,8 @@ static uint8_t drawBody(TFT_eSPI& t, int bx, int by, int bw, int bh, const Size&
         t.fillRect(cx + 2, tileY, cw - 4, S.tileH, Theme::blend(Theme::BG, A, 25));
         t.drawFastHLine(cx + 2, tileY, cw - 4, A);
         const int cellW = (cw - 4) / 4;
-        const char* vals[3] = { c.seen, c.places, c.first };
-        const char* labs[3] = { "SEEN", "PLACES", "FIRST" };
+        const char* const vals[3] = { c.seen, c.places, c.first };
+        const char* const labs[3] = { "SEEN", "PLACES", "FIRST" };
         for (int k = 0; k < 4; k++) {
             const int tx = cx + 2 + k * cellW;
             if (k) t.drawFastVLine(tx, tileY + 4, S.tileH - 8, Theme::blend(Theme::BG, A, 110));
@@ -256,7 +261,7 @@ static void drawTrail(TFT_eSPI& t, int w, int h, const Size& S) {
     t.drawRoundRect(cx + 1, cy + 1, cw - 2, ch - 2, 7, A);
     drawBody(t, cx + 2, cy + 2, cw - 4, ch - 4, S);
     // The buttons: BACK in the kind's colour, MORE only when the text pages, GOT IT.
-    const char* labels[3] = { "BACK", "MORE", "GOT IT" };
+    const char* const labels[3] = { "BACK", "MORE", "GOT IT" };
     const bool more = s_pages > 1;
     const int nb = more ? 3 : 2, gap = 4, bw = (w - 8 - (nb - 1) * gap) / nb;
     s_back = s_more = s_got = { 0, 0, 0, 0 };
@@ -282,6 +287,14 @@ static Size s_skinSize;
 static uint8_t bodyThunk(TFT_eSPI& t, int x, int y, int w, int h) { return drawBody(t, x, y, w, h, s_skinSize); }
 
 void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
+#if SQW_SERIOUS
+    if (Settings::serious()) {
+        Serious::Box b[3] = {}; s_pages = Serious::info(t, s_card, s_page, b);
+        Rect* const r[3] = { &s_back, &s_more, &s_got };
+        for (int i = 0; i < 3; i++) *r[i] = { (int16_t)b[i].x, (int16_t)b[i].y, (int16_t)b[i].w, (int16_t)b[i].h };
+        return;
+    }
+#endif
     claimRows();
     const Size S = sizeFor(w, h);
     const uint8_t skin = Settings::alertSkin();

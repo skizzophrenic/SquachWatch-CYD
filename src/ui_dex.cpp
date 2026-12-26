@@ -51,7 +51,7 @@ void drawIndex(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
     char head[32];
     const uint8_t got = uiDexCaught(eng);
     snprintf(head, sizeof head, "%u OF %u CAUGHT", (unsigned)got, (unsigned)Dex::ENTRIES);
-    Theme::drawListHeading(t, head, got == Dex::ENTRIES ? Theme::AMBER : Theme::CYAN);
+    Theme::titleStrip(t, head);
 
     Theme::bodyFontOn(t);
     for (uint8_t i = 0; i < Dex::ENTRIES; i++) {
@@ -128,7 +128,7 @@ void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
     starsText(Dex::rarity(type), st);
     snprintf(head, sizeof head, "%02u  %s  %s %s", (unsigned)(s_card + 1),
              have ? Dex::shortName(type) : "?????", st, Dex::rarityName(Dex::rarity(type)));
-    Theme::drawListHeading(t, head, have ? col : Theme::W95_LIGHT);
+    Theme::titleStrip(t, head);
 
     Theme::bodyFontOn(t);
     const int lh = t.fontHeight() + 2;
@@ -271,7 +271,7 @@ void uiDexTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advan
     Theme::drawTitleBar(t, ">> SQUACHY-DEX <<");
     if (s_card < 0) {
         drawIndex(t, w, h, eng);
-        Theme::drawPinnedBack(t, "[ BACK ]");
+        Theme::drawPinnedBack(t);
     } else {
         drawCard(t, w, h, eng);
     }

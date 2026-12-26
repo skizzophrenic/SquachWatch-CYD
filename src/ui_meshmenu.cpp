@@ -55,7 +55,9 @@ void row(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     Theme::menuFontOn(t, false);
     while (t.textWidth(label) + (value ? t.textWidth(value) + 8 : 0) > w - 16 && Theme::menuFontSmaller(t)) {}
     t.setTextWrap(false);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
+    // No backing behind the letters where the row is barely taller than
+    // they are: it rubbed out the panel's bottom edge.
+    if (Theme::compact()) t.setTextColor(Theme::VAPOR_PINK); else t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
     // On the large panels the taller heading leaves 31-row rows in landscape,
     // and centring on the row put the letters' backing over the panel's
     // bottom edge; centred on the panel (drawListRowPanel's inset) they clear.
@@ -64,7 +66,7 @@ void row(TFT_eSPI& t, int w, int y, int hgt, const char* label,
     t.setCursor(8, ty);
     t.print(label);
     if (value) {
-        t.setTextColor(valueCol, Theme::BG);
+        if (Theme::compact()) t.setTextColor(valueCol); else t.setTextColor(valueCol, Theme::BG);
         const int vw = t.textWidth(value);
         t.setCursor(w - 8 - vw, ty);
         t.print(value);
@@ -90,7 +92,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     Theme::restorePalette(saved);
     Theme::dimRegion(t, 0, 0, w, h, 128);
 
-    Theme::drawListHeading(t, "SQUACHMESH", Theme::VAPOR_PINK);
+    Theme::titleStrip(t, "SQUACHMESH");
 
     int top, rowH;
     geom(t, top, rowH);
@@ -136,9 +138,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     row(t, w, rowY(6), rowH, "PHRASE",
         MeshTalk::havePhrase() ? "SET >" : "NONE >",
         MeshTalk::havePhrase() ? Theme::VAPOR_YELLOW : Theme::W95_SHADOW);
-#if !defined(STICKS3)   // naming him means a keyboard: not on two buttons
     row(t, w, rowY(7), rowH, "NAME",     nm, Theme::VAPOR_YELLOW);
-#endif
 
     // One line saying what the two switches actually mean together, because
     // "DETECT off, TRANSMIT on" is not self-evidently "they can see you but
@@ -193,7 +193,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
         t.print(one);
     }
     Theme::bodyFontOff(t);
-    Theme::drawPinnedBack(t, "[ BACK ]");
+    Theme::drawPinnedBack(t);
 }
 
 MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
@@ -205,9 +205,6 @@ MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screen
     if ((y - top) / rowH >= vis) return MeshMenuRow::NONE;
     const int idx = (y - top) / rowH + g_scroll;
     if (idx < 0 || idx >= (int)ROW_N) return MeshMenuRow::NONE;
-#if defined(STICKS3)
-    if ((MeshMenuRow)idx == MeshMenuRow::NAME) return MeshMenuRow::NONE;
-#endif
     return (MeshMenuRow)idx;
 }
 

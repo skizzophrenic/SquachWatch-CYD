@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the SQUAD screen. See include/ui_squad.h.
 #include "ui_squad.h"
+#include "cold_ram.h"
 
 #if SQUACH_MESH
 #include "theme.h"
@@ -19,7 +20,8 @@ inline bool in(const Rect& r, int x, int y) {
 }
 
 const uint8_t SQUAD_MAX = MeshTalk::ROSTER_N, ROWS_MAX = 4;
-Mesh::SquadMember s_members[SQUAD_MAX];
+COLD_RAM Mesh::SquadMember s_members[SQUAD_MAX];
+COLD_CLEAR(s_members);
 bool     s_here[SQUAD_MAX];       // roster mode: in range right now
 uint16_t s_met[SQUAD_MAX];        // roster mode: how many times
 uint8_t  s_n = 0, s_sel = 0;
@@ -304,7 +306,7 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         if (t.textWidth("No messages yet.") <= iw - 8) {
             t.print("No messages yet.");
         } else {
-            t.print("No messages");
+            t.print("Nothing");
             t.setCursor(ix + 4, iy + 2 * fh + 12);
             t.print("yet.");
         }
