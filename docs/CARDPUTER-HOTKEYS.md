@@ -34,11 +34,10 @@ way around.
 | Screen | Keys |
 |--------|------|
 | Home | **S** scan, **L** log, **D** desk, **M** mode (NEWSROOM, then TERMINAL MODE, then the desk). ESC opens the menu. **P** throws the free roll's die when one is waiting on the floor (once everything is unlocked it plays the next dice scene instead) |
-| Scan picker | **B** BLE, **W** WiFi, **S** closes it |
-| WiFi scan | **B** switches to BLE. ESC back |
-| BLE scan | **W** switches to WiFi. ESC back |
+| Scan | Runs Bluetooth, then WiFi, then shows a list. Arrows move, ENTER opens a result, ESC back |
+| Scan in SERIOUS MODE | **S** opens the picker: **B** BLE, **W** WiFi, **S** closes it. On a scan, **B** or **W** switches to the other one. ESC back |
 | Track this target (ENTER on a scan or log row) | **W** watch, **H** hunt, **I** ignore, **C** cancel. From the log also **M** more info. ESC cancels |
-| Alert | **R** ring or **H** hunt, **W** watch, **S** snooze then a time chip, **N** the next waiting catch. **I** steps between INFO and IGNORE, ENTER presses |
+| Alert | **R** ring, **T** say hi or **H** hunt, **W** watch, **S** snooze then a time chip, **N** the next waiting catch. **I** steps between INFO and IGNORE, ENTER presses |
 | Hunt | **T** turn, **C** clicks, **S** stop. ESC back |
 | Log | **S** or **L** back home. Arrows pick a row, ENTER opens it |
 | Desk | **F** focus timer. ESC back |

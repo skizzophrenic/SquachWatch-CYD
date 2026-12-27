@@ -5104,10 +5104,6 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // two rows above his crest scaled, and the crest is only 8 rows off the
     // top today, so there is far less room up there than the empty-looking
     // rows suggest. See the measurement in the commit that added this.
-    // Where the pets stand: the line Squachy's feet used to land on, kept
-    // when he moved down onto the buttons (asked for 2026-10-04).
-    const int petFloor = counterTextTop - 2;
-
     const int titleBottom  = 16;
 
     // The counter tiles moved to a strip under the title bar, as many rows
@@ -5176,6 +5172,10 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // renders at 240x533 (sizes 110/90/75% of the width, on the buttons or raised).
     const bool tallPanel    = h * 5 > w * 8;
     const int sqFeet        = tallPanel ? h * 4 / 5 : squachyBottom;
+    // Where the pets stand: beside him, on the same ground. They kept the line
+    // his feet used to land on when he moved down onto the buttons, which was
+    // empty sky then; every background has a floor now, and they hung over it.
+    const int petFloor      = sqFeet;
     const int sqCap         = sqFeet - w * 9 / 10;
     const int sqTop         = (tallPanel && sqCap > bandTop) ? sqCap : bandTop;
     // His feet stay where they are put now, so they are put right on the bar.

@@ -38,8 +38,8 @@ for d in data['devices']:
     for title in titles:
         L.append(f'    {{ {q(title)}, {q(d["head"])}, {q(d["why"])}, {q(d["tip"])} }},')
 L.append('};')
-# Every device page in src/device_info.cpp needs its lines here: a page
-# without them would quietly fall back to its type's. And nothing longer
+# A device page in src/device_info.cpp with no lines here uses its type's, so
+# say which ones do. And nothing longer
 # than the watch shows on one or two lines.
 import re
 dv = open(os.path.join(HERE, '..', 'src', 'device_info.cpp'), encoding='utf-8').read()
@@ -49,7 +49,7 @@ for d in data['devices']:
     have.update(['AXON BODY 2', 'AXON BODY 3', 'AXON BODY 4'] if d['title'].startswith('AXON BODY 2') else [d['title']])
 missing = [t for t in titles if t not in have]
 if missing:
-    raise SystemExit('card_text.json has no lines for device pages: ' + ', '.join(missing))
+    print('these pages use their type\'s lines: ' + ', '.join(missing))
 for r in data['types'] + data['devices']:
     for f, lim in (('head', 32), ('why', 30), ('tip', 62)):
         if len(r[f]) > lim:

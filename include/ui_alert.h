@@ -66,6 +66,7 @@ bool uiAlertHitSnooze(int x, int y, int screenW, int screenH);
 bool uiAlertHitIgnore(int x, int y, int screenW, int screenH);
 bool uiAlertRingShown();
 bool uiAlertHitRing(int x, int y, int screenW, int screenH);
+bool uiAlertHitSayHi(int x, int y, int w, int h);    // the same slot, on a Pwnagotchi's card (say_hi.h)
 bool uiAlertRingCentre(int screenW, int screenH, int& cx, int& cy);
 void uiAlertSetRinging(bool on);
 // The +N MORE chip, when a queue is showing.
@@ -97,4 +98,5 @@ bool uiAlertPreviewArrow(int x, int y, int screenW, int screenH);
 // A card opened by hand -- holding a LOG row -- rather than by a catch. For a
 // tracker its third button is HUNT instead of SNOOZE: the first is RING, and
 // hunting a tag you looked up on purpose is likelier than snoozing it.
+bool uiAlertPolice();   // the card on screen is police gear, and came up by itself
 void uiAlertSetByHand(bool on);

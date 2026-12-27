@@ -220,9 +220,24 @@ static uint32_t s_sweepAt = 0;
 static bool     s_sweeping = false;
 static uint32_t sweepMs() { static const char* e = getenv("SQUACHSIM_SCANMS"); return e ? (uint32_t)atoi(e) : 0; }
 static bool     sweepDone() { return !sweepMs() || !s_sweepAt || millis() - s_sweepAt >= sweepMs(); }
-static void     sweepStart() { s_sweepAt = millis() | 1u; s_sweeping = sweepMs() != 0; }
+static void     sweepStart() { s_sweepAt = millis() ? millis() : 1; s_sweeping = sweepMs() != 0; }
+// The room: heard one at a time while a sweep is on, all of it once it is over.
+static RawBleResult s_room[20];
+static uint8_t      s_roomN = 0;
+static bool         s_onWifi = false;
+struct SimNet { const char* name; int8_t rssi; uint8_t ch; bool open; };
+static const SimNet NETS[] = {
+    { "Moose Lodge", -51, 6, false }, { "Moose Lodge", -70, 11, false }, { "Library Guest", -63, 1, true }, { "Pretty Fly for a WiFi", -74, 6, false },
+    { "Bait Shop", -79, 11, true }, { "(hidden)", -82, 6, false }, { "Printer 4200", -58, 6, false }, { "Moose Lodge", -83, 1, false }, { "Cabin 12", -86, 3, false } };
+static const uint8_t NET_N = sizeof NETS / sizeof *NETS;
+static void hearRoom(DetectionEngine& e) {
+    const uint32_t gone = millis() - s_sweepAt;
+    while (e.rawBleCount() < s_roomN && (s_onWifi || sweepDone() || gone * (s_roomN + 1) >= (uint32_t)(e.rawBleCount() + 1) * sweepMs()))
+        e.postRawBle(s_room[e.rawBleCount()]);
+}
 void DetectionEngine::startRawBleScan() {
     sweepStart();
+    s_onWifi = false;
     _rawBleCount = 0;
     static const uint8_t IPHONE[]  = { 0x02, 0x01, 0x1A, 0x0A, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x03, 0x1C, 0x12, 0x34, 0x56 };
     static const uint8_t AIRPODS[] = { 0x0B, 0xFF, 0x4C, 0x00, 0x07, 0x06, 0x01, 0x0E, 0x20, 0x55, 0xAA, 0x01 };
@@ -230,26 +245,27 @@ void DetectionEngine::startRawBleScan() {
     static const uint8_t GALAXY[]  = { 0x02, 0x01, 0x06, 0x07, 0xFF, 0x75, 0x00, 0x42, 0x09, 0x01, 0x02 };
     static const uint8_t FINDMY[]  = { 0x05, 0xFF, 0x4C, 0x00, 0x12, 0x00 };
     static const uint8_t PLAIN[]   = { 0x02, 0x01, 0x06 };
-    postRawBle(simRaw(1, -54, nullptr, AIRPODS, sizeof AIRPODS));
-    postRawBle(simRaw(2, -61, nullptr, IPHONE, sizeof IPHONE));
-    postRawBle(simRaw(3, -66, "Flip 5", PLAIN, sizeof PLAIN));
-    postRawBle(simRaw(4, -72, nullptr, ANDROID, sizeof ANDROID));
-    postRawBle(simRaw(5, -77, nullptr, GALAXY, sizeof GALAXY));
-    postRawBle(simRaw(6, -81, nullptr, FINDMY, sizeof FINDMY));
-    postRawBle(simRaw(7, -88, nullptr, PLAIN, sizeof PLAIN));
+    static const struct { int8_t r; const char* n; const uint8_t* a; uint8_t z; } Q[] = {
+        { -72, nullptr, ANDROID, sizeof ANDROID }, { -54, nullptr, AIRPODS, sizeof AIRPODS }, { -88, nullptr, PLAIN, sizeof PLAIN },
+        { -61, nullptr, IPHONE, sizeof IPHONE }, { -48, "Flip 5", PLAIN, sizeof PLAIN }, { -81, nullptr, FINDMY, sizeof FINDMY },
+        { -77, nullptr, GALAXY, sizeof GALAXY }, { -69, "Kitchen TV", PLAIN, sizeof PLAIN }, { -84, nullptr, IPHONE, sizeof IPHONE },
+        { -66, "Fitness Band", PLAIN, sizeof PLAIN } };
+    s_roomN = 0;
+    for (auto& q : Q) { s_room[s_roomN] = simRaw((uint8_t)(1 + s_roomN), q.r, q.n, q.a, q.z); s_roomN++; }
+    hearRoom(*this);
 }
-bool DetectionEngine::rawBleScanDone() const { return sweepDone(); }
+bool DetectionEngine::rawBleScanDone() const { hearRoom(const_cast<DetectionEngine&>(*this)); return !s_onWifi && sweepDone(); }
 const RawBleResult* DetectionEngine::rawBleAt(uint8_t idx) const {
     return idx < _rawBleCount ? &_rawBle[idx] : nullptr;
 }
-void DetectionEngine::startRawWifiScan() { sweepStart(); }
-bool DetectionEngine::rawWifiScanDone() const { return sweepDone(); }
-uint8_t DetectionEngine::rawWifiCount() const { return 0; }
-const char* DetectionEngine::rawWifiSsid(uint8_t) const { return ""; }
-int8_t DetectionEngine::rawWifiRssi(uint8_t) const { return 0; }
-uint8_t DetectionEngine::rawWifiChannel(uint8_t) const { return 0; }
-bool DetectionEngine::rawWifiOpen(uint8_t) const { return false; }
-const uint8_t* DetectionEngine::rawWifiBssid(uint8_t) const { return nullptr; }
+void DetectionEngine::startRawWifiScan() { hearRoom(*this); sweepStart(); s_onWifi = true; }
+bool DetectionEngine::rawWifiScanDone() const { return s_onWifi && sweepDone(); }
+uint8_t DetectionEngine::rawWifiCount() const { return rawWifiScanDone() ? NET_N : 0; }
+const char* DetectionEngine::rawWifiSsid(uint8_t i) const { return i < NET_N ? NETS[i].name : ""; }
+int8_t DetectionEngine::rawWifiRssi(uint8_t i) const { return i < NET_N ? NETS[i].rssi : 0; }
+uint8_t DetectionEngine::rawWifiChannel(uint8_t i) const { return i < NET_N ? NETS[i].ch : 0; }
+bool DetectionEngine::rawWifiOpen(uint8_t i) const { return i < NET_N && NETS[i].open; }
+const uint8_t* DetectionEngine::rawWifiBssid(uint8_t i) const { static uint8_t m[6] = { 0x72, 0x11, 0x5C, 0, 0, 0 }; m[5] = i; return i < NET_N ? m : nullptr; }
 void DetectionEngine::stopRawScan() { s_sweeping = false; }
 void DetectionEngine::finishRawScan() { if (sweepDone()) s_sweeping = false; }
 uint32_t DetectionEngine::rawScanLeftMs() const { return s_sweeping && !sweepDone() ? sweepMs() - (millis() - s_sweepAt) : 0; }

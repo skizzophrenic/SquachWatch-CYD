@@ -27,6 +27,7 @@
     { "type": "HACKER", "title": "PWNAGOTCHI", "head": "A Pwnagotchi WiFi catcher.", "why": "IT BROADCASTS ITS NAME", "tip": "A strong WiFi password is what beats it." },
     { "type": "HACKER", "title": "PINEAPPLE", "head": "A WiFi Pineapple.", "why": "ITS SETUP NETWORK", "tip": "Don't join open networks you don't recognize." },
     { "type": "HACKER", "title": "DEAUTHER", "head": "A WiFi deauther.", "why": "ITS DEFAULT NETWORK NAME", "tip": "WiFi keeps dropping? This may be the cause." },
+    { "type": "HACKER", "title": "NYANBOX", "head": "A nyanBOX pocket toolkit.", "why": "IT SAYS SO OVER BLUETOOTH", "tip": "Popups or WiFi drops nearby? This box can do both." },
     { "type": "HACKER", "title": "HAK5 ADDRESS", "head": "Maybe Hak5 gear.", "why": "AN ADDRESS HAK5 LIKES", "tip": "A hint only. Anyone can set this address." },
     { "type": "FLOCK", "title": "FLOCK POWER", "head": "A Flock camera's battery.", "why": "ITS BLUETOOTH NAME", "tip": "A Flock camera is on a pole nearby." },
     { "type": "FLOCK", "title": "FLOCK SETUP", "head": "A Flock camera being set up.", "why": "ITS SETUP NETWORK", "tip": "A new camera may be going in here." },

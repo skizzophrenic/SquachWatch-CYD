@@ -10,6 +10,8 @@
 //   3. A detection alert: three fast flashes in the detection's own colour,
 //      then steady for as long as the alert card is up, then a one-second
 //      fade down. Same colour the card uses, from the theme.
+//      Police gear is red and blue instead, trading places twice a second,
+//      then a red and a blue wink every three seconds while it is still heard.
 //   4. An unread message: a soft double-blink in the mesh pink every three
 //      seconds until the inbox is opened.
 //   5. A squad visit: one short blip, then back to idle. Never repeats.
@@ -33,6 +35,8 @@ namespace StatusLight {
 struct Context {
     bool     alert;         // the ALERT card is on screen
     uint16_t alertColor;    // Theme::colorFor(type), RGB565
+    bool     police;        // police gear: its card is up, or waiting to come up
+    bool     policeNear;    // ...and it is still being heard
     bool     unread;        // MeshTalk::inbox().unread
     bool     visiting;      // somebody's Squachy is on our screen
     uint8_t  update;        // 0 none, 1 receiving, 2 done, 3 failed

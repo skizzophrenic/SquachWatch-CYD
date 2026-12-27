@@ -42,6 +42,7 @@ static void onAllocFail(size_t size, uint32_t caps, const char* fn) {
 #include "clock.h"
 #include "sound.h"
 #include "tag_ring.h"
+#include "say_hi.h"
 #if SQW_BOOT_POWEROFF
 void bootStage(uint8_t s);   // main.cpp: the power diary's steps through setup()
 #define BOOT_STAGE(n) bootStage(n)
@@ -737,6 +738,10 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             }
         }
 
+        if (det.type == DetectionType::UNKNOWN && isNyanBoxPayload(advPl.data(), (uint8_t)advPl.size())) {
+            det.type = DetectionType::HACKER;
+            label    = "nyanBOX";
+        }
         // Service UUIDs
         if (det.type == DetectionType::UNKNOWN && adv->haveServiceUUID()) {
             for (int j = 0; j < adv->getServiceUUIDCount(); j++) {
@@ -914,13 +919,20 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             det.vendor = "iBeacon";
         } else if (det.type == DetectionType::HACKER) {
             // Over BLE: a Flipper (its three service UUIDs, or its name), a
-            // wardriving bridge or a Biscuit (their rows set the label). The
+            // nyanBOX, a wardriving bridge or a Biscuit (they set the label). The
             // Pineapple and the deauther arrive over WiFi and are labelled in
             // processWiFiQ().
             if (label && strcmp(label, "Flipper") != 0) det.vendor = label;
             else if (strncmp(det.name, "WardriveESP", 11) == 0 || strncmp(det.name, "iosESP", 6) == 0)
                 det.vendor = "WardriveESP";
+            else if (strncmp(det.name, "nyanBOX-", 8) == 0) det.vendor = "nyanBOX";
             else det.vendor = "Flipper";
+            // It tells the other nyanBOXes its level; the row says it too.
+            if (!strcmp(det.vendor, "nyanBOX") && det.name[0]) {
+                const int lv = nyanBoxLevel(advPl.data(), (uint8_t)advPl.size());
+                const size_t n = strlen(det.name);
+                if (lv >= 0 && n < 16) snprintf(det.name + n, sizeof(det.name) - n, " LV %d", lv);
+            }
         } else if (det.type == DetectionType::LISTENER) {
             // Sonos's company ID (0x05A7) and UUID (FE07) rows carry no label
             // and fell through to "BLE" in the log (#167); the WiFi side's OUI
@@ -1004,10 +1016,9 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
         // from an evil twin -- see noteApBeacon().
         const bool enc = (avail > 35) && ((frame[34] & 0x10) != 0);
         // A pwnagotchi's beacon is checked before it is treated as an
-        // ordinary AP, and posts addr2 rather than the BSSID: this is a
-        // device announcing itself to its own kind, not an access point
-        // offering a network, and its SSID is throwaway. Its name goes
-        // where the SSID would have.
+        // ordinary AP: this is a device announcing itself to its own kind, not
+        // an access point offering a network. It goes in under an address made
+        // from its identity, with its name where the SSID would have been.
 #if defined(TWATCH_S3) || defined(CYD_GPS)
         // Wardriving: every access point, with its security read from the
         // RSN and WPA elements.
@@ -1016,15 +1027,16 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
             Wardrive::noteWifi(frame + 16, ssid, WifiAuth::parse(cap, ies, ieLen), channel, rssi);
         }
 #endif
-        char pwnName[33];
+        PwnHeard pwn;
         // A drone's WiFi Remote ID rides in its beacons as a vendor
         // element (issue #15): posted as a drone, named by its serial
         // when the pack carried its Basic ID.
         RemoteId::Info rid;
         if (ieLen && RemoteId::mergeBeacon(ies, ieLen, rid, 0)) {
             g_engine->postWiFi(frame + 10, rssi, channel, rid.haveBasic ? rid.serial : "", false, false, true);
-        } else if (pwnagotchiName(frame, (uint32_t)(avail < sigLen ? avail : sigLen), pwnName, sizeof(pwnName))) {
-            g_engine->postWiFi(frame + 10, rssi, channel, pwnName, false, true);
+        } else if (pwnagotchiRead(frame, (uint32_t)(avail < sigLen ? avail : sigLen), pwn)) {
+            g_engine->postWiFi(pwn.mac, rssi, channel, pwn.name, false, true);
+            SayHi::heard(pwn.mac, pwn.face);
         } else {
             g_engine->postWiFi(frame + 16, rssi, channel, ssid, enc);
         }
@@ -1875,6 +1887,25 @@ void DetectionEngine::resumeAgeing() {
     }
 }
 
+#if SQW_SAY_HI
+// SAY HI's beacon, once somebody has picked a message (say_hi.h). The only
+// frame this firmware builds for itself and sends, and the only call that can:
+// tools/check_emissions.sh fails the build over a second one. It goes out on
+// whichever channel the listening has hopped to, so nothing else has to wait
+// for it, and only on 1 to 11, which are allowed everywhere.
+static void beaconOut() {
+    const uint32_t now = millis();
+    if (!SayHi::sending(now) || g_sniffMuted) return;
+    uint8_t ch = 0;
+    wifi_second_chan_t second;
+    if (esp_wifi_get_channel(&ch, &second) != ESP_OK || ch < 1 || ch > 11) return;
+    uint8_t frame[SayHi::FRAME_MAX];
+    const uint16_t len = SayHi::due(frame, sizeof frame, now);
+    // SQW_RAW_TX_OK: a message somebody typed or picked, for a minute.
+    if (len && esp_wifi_80211_tx(WIFI_IF_STA, frame, len, false) == ESP_OK) SayHi::sent(now);
+}
+#endif
+
 void DetectionEngine::loop() {
     if (_huntKind != WatchKind::NONE) _hunt.update(millis());
     {
@@ -1940,6 +1971,9 @@ void DetectionEngine::loop() {
         drainHostedFrames();
 #endif
         hopChannel();
+#if SQW_SAY_HI
+        beaconOut();
+#endif
         processWiFiQ();
         processDeauthQ();
     }

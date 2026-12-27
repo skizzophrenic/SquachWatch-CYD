@@ -83,6 +83,7 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_notice.h"
 #include "ui_busy.h"
 #include "ui_battery.h"
+#include "ui_sayhi.h"
 #include "ui_light.h"
 #include "ui_nudge.h"
 #include "ui_squadupdate.h"
@@ -117,7 +118,83 @@ void simSenseStep(uint32_t now);
 // counters, LOG rows, an ALERT target. Seeded through the engine's own
 // public postBle() so it goes through the same pushLog() path the real
 // firmware uses.
+// SQUACHSIM_DAY=1: a day's worth, for pictures of the LOG. Set SQUACHSIM_T0 and
+// SQUACHSIM_EPOCH with it, or none of it can be hours ago.
+static void seedDay(DetectionEngine& eng) {
+    struct S { DetectionType ty; const char* v; const char* n; int8_t r; int first, last; uint8_t stops; int8_t slope; };   // minutes ago; last < 0: here now
+    static const S A[] = {
+        { DetectionType::AIRTAG, "Apple", "AirTag", -52, 190, -1, 4, 6 }, { DetectionType::RING, "Amazon", "Ring Doorbell", -66, 540, -1, 0, 0 },
+        { DetectionType::FLOCK, "Flock", "Flock Safety", -68, 6, -1, 0, 5 }, { DetectionType::HACKER, "nyanBOX", "nyanBOX LV 7", -59, 9, -1, 0, 4 },
+        { DetectionType::META, "Meta", "Ray-Ban Meta", -73, 4, -1, 0, -5 }, { DetectionType::IBEACON, "iBeacon", "B9407F 10.42", -61, 125, -1, 0, 1 },
+        { DetectionType::SAMSUNG_TAG, "Samsung", "SmartTag2", -58, 41, 22, 0, 0 }, { DetectionType::HACKER, "Flipper", "Flipper Ozzyx", -49, 75, 48, 0, 0 },
+        { DetectionType::TILE, "Tile", "Tile Mate", -81, 160, 112, 0, 0 }, { DetectionType::DRONE, "DroneID", "SIMDRONE-0001", -71, 205, 186, 0, 0 },
+        { DetectionType::AXON, "Axon", "Axon Body 4", -64, 338, 331, 0, 0 }, { DetectionType::FLOCK, "Flock", "Flock Safety", -77, 452, 446, 0, 0 } };
+    const char* t0 = getenv("SQUACHSIM_T0");
+    const uint32_t now = t0 ? (uint32_t)strtoul(t0, nullptr, 10) : millis();
+    for (int i = (int)(sizeof A / sizeof *A) - 1; i >= 0; i--) {
+        Detection d{};
+        for (int b = 0; b < 6; b++) d.mac[b] = (uint8_t)(0x10 * (i + 1) + b);
+        d.rssi = A[i].r; d.type = A[i].ty; d.conf = confidenceFor(A[i].ty); d.vendor = A[i].v; snprintf(d.name, sizeof d.name, "%s", A[i].n);
+        d.firstSeen = now - A[i].first * 60000u; d.lastSeen = A[i].last < 0 ? now - 900 : now - A[i].last * 60000u;
+        d.active = A[i].last < 0; d.hits = (uint16_t)(3 + i * 7); d.stops = A[i].stops; d.prevRssi = (int8_t)(d.rssi - A[i].slope);
+        static const int8_t W[12] = { 0, 3, -2, 1, 4, -1, 2, -3, 1, 3, -1, 0 };
+        for (int k = 0; k < Detection::SPARK_N; k++) d.spark[k] = (int8_t)(d.rssi - A[i].slope * (Detection::SPARK_N - 1 - k) / 3 + W[(k + i * 5) % 12]);
+        d.sparkHead = 0; d.sparkCount = Detection::SPARK_N;
+        eng.postBle(d);
+        if (A[i].ty == DetectionType::RING) for (uint32_t q = 20000; q < 20009; q++) Regulars::noteOnDay(d.mac, d.type, q);
+        if (A[i].ty == DetectionType::IBEACON) { IgnoreList::begin(); IgnoreList::add(d.mac, d.type); }
+    }
+}
+// ...and the days before it, in the black box. _DAY=n: n more than the eight.
+static void seedKept(uint32_t epoch, int more) {
+    static const struct { DetectionType t; int8_t r; const char* n; int h; } O[] = {
+        { DetectionType::META, -74, "Ray-Ban Meta", 24 * 9 + 2 }, { DetectionType::DRONE, -70, "", 24 * 3 + 5 }, { DetectionType::HACKER, -60, "Old Flipper", 24 * 2 + 3 },
+        { DetectionType::AXON, -71, "Axon Body 4", 24 * 2 + 1 }, { DetectionType::TILE, -80, "Tile Mate", 30 }, { DetectionType::RING, -69, "Ring Doorbell", 27 },
+        { DetectionType::AIRTAG, -77, "AirTag", 22 }, { DetectionType::FLOCK, -72, "Flock Safety", 20 } };
+    const int all = (int)(sizeof O / sizeof *O);
+    for (int k = 0; k < all + more; k++) {
+        const auto& o = O[k < more ? k % all : k - more];
+        Clock::setEpoch(epoch - (k < more ? 24 * 10 : o.h) * 3600u - (k < more ? (more - k) * 5400u : (uint32_t)k * 660u));
+        Detection old{};
+        for (int b = 0; b < 6; b++) old.mac[b] = (uint8_t)(0xA0 + (k + 1) * 8 + b);
+        old.mac[0] = (uint8_t)(k >> 8); old.mac[1] = (uint8_t)k;
+        old.type = o.t; old.rssi = o.r; old.hits = 4; snprintf(old.name, sizeof old.name, "%s", o.n);
+        BlackBox::noteDetection(old, false);
+    }
+    Clock::setEpoch(epoch);
+}
+// SQUACHSIM_HAND="40:120,200;60:300,90-300,20,8": a finger on LOG or SCAN. At
+// frame 40, a tap; at 60, a drag from one place to another over 8 frames.
+// Whatever it opens or leaves for is printed, not done.
+static void simHand(TFT_eSprite& f, DetectionEngine& eng, bool scan, bool ble, uint32_t t) {
+    static int n = 0; static bool was = false; n++;
+    bool on = false; int x = 0, y = 0;
+    for (const char* p = getenv("SQUACHSIM_HAND"); p && *p; p = strchr(p, ';') ? strchr(p, ';') + 1 : nullptr) {
+        int at = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, len = 3;
+        const int got = sscanf(p, "%d:%d,%d-%d,%d,%d", &at, &x0, &y0, &x1, &y1, &len);
+        if (got < 3 || n < at || n >= at + len) continue;
+        on = true; x = got == 6 ? x0 + (x1 - x0) * (n - at) / (len - 1) : x0; y = got == 6 ? y0 + (y1 - y0) * (n - at) / (len - 1) : y0;
+    }
+    const bool down = on && !was, up = was && !on; was = on;
+    int row = -1; Detection d{};
+    const char* say = nullptr;
+    if (scan) {
+        switch (uiRawScanTouch(eng, ble, f.width(), f.height(), x, y, on, down, up, t, d)) {
+            case ScanTap::BACK: say = "back"; break;    case ScanTap::SWITCH: say = "switch"; break;
+            case ScanTap::AGAIN: say = "again"; break;  case ScanTap::OPEN: say = "open"; break;
+            default: break;
+        }
+    } else {
+        switch (uiLogTouch(eng, f.width(), f.height(), x, y, on, down, up, t, row)) {
+            case LogTap::BACK: say = "back"; break;     case LogTap::CLEAR: say = "clear"; break;
+            case LogTap::OPEN: say = "open"; if (const Detection* r = uiLogRow(eng, row)) d = *r; break;
+            default: break;
+        }
+    }
+    if (say) printf("[hand] frame %d: %s %s \"%s\"\n", n, say, detectionTypeName(d.type), d.name);
+}
 static void seedDetections(DetectionEngine& eng) {
+    if (getenv("SQUACHSIM_DAY")) { seedDay(eng); return; }
     struct Seed { DetectionType type; const char* vendor; const char* name; int8_t rssi; uint16_t hits; };
     static const Seed seeds[] = {
         { DetectionType::AIRTAG,  "Apple",   "AirTag",        -42, 7 },
@@ -876,6 +953,7 @@ int main(int argc, char** argv) {
         if      (screen == "clear")    { Theme::setRedGlyph(!Squachy::th3Unlocked()); uiClearEmoteTick(t); uiClearTick(frame, t, engine, true, false); if (getenv("SQUACHSIM_LISTEN")) uiListenRow(frame, t, t - 2300, t - 200, Theme::computeButtonBar(frame.width(), frame.height()).y - 4);
                                          if (headsUp || simToast || getenv("SQUACHSIM_POWEROFF")) Theme::drawToast(frame, t); }
         else if (screen == "log") {
+            simHand(frame, engine, false, false, t);
             uiLogTick(frame, t, engine);
             // --info on this screen: the MORE INFO panel by itself, for the clips.
             if (infoType >= 0)
@@ -956,6 +1034,7 @@ int main(int argc, char** argv) {
         else if (screen == "busy")     uiBusyTick(frame, t);
 #if SQW_BATTERY
         else if (screen == "battery")  uiBatteryTick(frame, t + 42 * 600000u);
+        else if (screen == "sayhi")    uiSayHiTick(frame, t);
 #endif
         else if (screen == "signal")   {
             // SQUACHSIM_MAILAT="ms:NAME:TEXT;ms:NAME:#6": squad messages arriving
@@ -1047,14 +1126,26 @@ int main(int argc, char** argv) {
             uiSpectrumDraw(out, n * 60);
         }
         else if (screen == "hunt")     { if (poseIdx == 12) huntFilm(engine, t); engine.loop(); if (getenv("SQUACHSIM_OFFER")) { static Detection od; simMakeDetection(od, (DetectionType)atoi(getenv("SQUACHSIM_OFFER")), t); uiHuntSetOffer(&od); } uiHuntTick(frame, t, engine); }
-        // SQUACHSIM_SCANNING=1: still listening (the SCAN.LOG feed); =wifi for a WiFi scan.
+        // SQUACHSIM_SCANMS=ms: each half of the sweep, from its start (none: over at
+        // once). SQUACHSIM_SCANNING=1: never over; =wifi: in its WiFi half.
         else if (screen == "rawscan")  {
-            const bool scanning = getenv("SQUACHSIM_SCANNING") != nullptr;
-            uiRawScanSetFoot(Notice::stripH() + 2);
-            uiRawScanTick(frame, t, engine, !(scanning && !strcmp(getenv("SQUACHSIM_SCANNING"), "wifi")), !scanning);
+            const char* never = getenv("SQUACHSIM_SCANNING");
+            static bool ble = !(never && !strcmp(never, "wifi")); static uint32_t overAt = 0;
+            const bool ser = Settings::serious();
+            static bool begun = false;
+            if (!begun) { begun = true; engine.startRawBleScan(); if (!ble) engine.startRawWifiScan(); }
+            if (!never && !overAt) {
+                if (ble && !ser && engine.rawBleScanDone()) { ble = false; engine.startRawWifiScan(); }
+                if (ble ? ser && engine.rawBleScanDone() : engine.rawWifiScanDone()) { engine.finishRawScan(); overAt = t ? t : 1; }
+            }
+            const bool done = overAt != 0, back = done && t - overAt < 6000;
+            const uint32_t left = never ? 5400 : engine.rawScanLeftMs() + (ble && !ser ? 2500 : 0);
+            simHand(frame, engine, true, ble, t);
+            uiRawScanSetFoot(ser && (!done || back) ? Notice::stripH() + 2 : 0);
+            uiRawScanTick(frame, t, engine, ble, done, left, back);
             const int nb = Theme::computeButtonBar(frame.width(), frame.height()).y - 4;
-            if (scanning) Notice::paused(frame, nb, 5400, 8000);
-            else          Notice::strip(frame, nb, "LISTENING AGAIN", "Sweep done. Alerts are back on.", Theme::GREEN);
+            if (ser && !done)     Notice::paused(frame, nb, left, 8000);
+            else if (ser && back) Notice::strip(frame, nb, "LISTENING AGAIN", "Sweep done. Alerts are back on.", Theme::GREEN);
         }
         else if (screen == "phone")    uiPhoneTick(frame, t, engine);
         else if (screen == "bingo")    uiBingoTick(frame, t, engine);
@@ -1268,6 +1359,12 @@ int main(int argc, char** argv) {
         // that zone, for rendering one of them.
         if (const char* z = getenv("SQUACHSIM_ZONE")) Settings::setTimeZone((uint8_t)atoi(z));
     }
+    else if (screen == "log" && getenv("SQUACHSIM_DAY")) {
+        BlackBox::begin();
+        const char* ep = getenv("SQUACHSIM_EPOCH");
+        seedKept(ep ? (uint32_t)strtoul(ep, nullptr, 10) : 1797447600u, atoi(getenv("SQUACHSIM_DAY")) - 1);
+        uiLogInit(frame);
+    }
     else if (screen == "log") {
         // The second row ignored, so the screen shows its IGNORED tag. The
         // sim's NVS is in memory unless SQUACHSIM_NVS says otherwise, so
@@ -1452,6 +1549,21 @@ int main(int argc, char** argv) {
         }
     }
 #if SQW_BATTERY
+    else if (screen == "sayhi") {
+        // SQUACHSIM_HI=line,seconds in,face: sending it (nothing: choosing).
+        // The face is one of faces.py's, or 0 for one not heard again yet.
+        static const char* const FC[] = { "", "(\xe2\x97\x95\xe2\x80\xbf\xe2\x80\xbf\xe2\x97\x95)", "(\xe2\x99\xa5\xe2\x80\xbf\xe2\x80\xbf\xe2\x99\xa5)", "(\xe2\x8c\x90\xe2\x96\xa0_\xe2\x96\xa0)", "(-__-)" };
+        const uint8_t mac[6] = { 0xa2, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6 };
+        SayHi::target(mac, getenv("SQUACHSIM_HACKER") ? getenv("SQUACHSIM_HACKER") : "PWNIMUS");
+        uiSayHiOpen();
+        int ln = 0, in = 0, fc = 0;
+        if (const char* e = getenv("SQUACHSIM_HI")) {
+            sscanf(e, "%d,%d,%d", &ln, &in, &fc);
+            SayHi::start(ln < 0 ? "WWWWWWWWWWWW WWWWWWWWWWW" : SayHi::line((uint8_t)ln), now - (uint32_t)in * 1000u);
+            if (in >= 60) { SayHi::start(SayHi::line((uint8_t)ln), now - 59990u); SayHi::sent(now); }
+            if (fc) SayHi::heard(mac, SayHi::faceKey(FC[fc % 5]));
+        }
+    }
     else if (screen == "battery") {
         // SQUACHSIM_BATT: the percent now, after seven hours off the cable. 0 = on it.
         static int pct; static bool chg;

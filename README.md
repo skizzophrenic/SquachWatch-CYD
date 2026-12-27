@@ -82,7 +82,7 @@ instead.)
 | `EVILTWIN` | Rogue / spoofed access points | One SSID beaconing from two BSSIDs that disagree about encryption |
 | `IBEACON` | Retail proximity beacons | Exact Apple header `4C 00 02 15` — **off by default**, see below |
 | `MY ALERT` | WiFi networks whose names match your own patterns | Settings → MY ALERTS; see [Alert controls](#alert-controls) |
-| `HACKER` | Flipper Zero, Pwnagotchi, WiFi Pineapple, ESP deauthers, wardrivers (WardriveESP, GhostESP, Piglet), a Biscuit | Flipper Zero's service UUIDs `0x3081`–`0x3083` and its name (not Flipper's company ID or OUI, which the BUSY Bar desk sign uses); the Pwnagotchi's own beacon payload; `Pineapple_` and `pwned` SSIDs |
+| `HACKER` | Flipper Zero, Pwnagotchi, WiFi Pineapple, ESP deauthers, wardrivers (WardriveESP, GhostESP, Piglet), a Biscuit, a nyanBOX | Flipper Zero's service UUIDs `0x3081`–`0x3083` and its name (not Flipper's company ID or OUI, which the BUSY Bar desk sign uses); the Pwnagotchi's own beacon payload; the nyanBOX's own service ID; `Pineapple_` and `pwned` SSIDs |
 | `LISTENER` | Smart speakers with microphones (Sonos, HomePod; Echo and Google speakers only while being set up) | 15 Sonos WiFi OUI, Sonos company ID `0x05A7` and UUID `0xFE07`, a HomePod's "Hey Siri" block, the `GoogleHome` setup hotspot — **off by default**, see below. PLAUD AI voice recorders (company ID `0x0FB2` + their OUI) have a **RECORDER** switch of their own, **on by default** |
 | `LORAWAN` | A LoRaWAN operator's network in range (a utility's meters, city sensors, The Things Network) | LoRa boards only, with LORA set to LORAWAN: the DevAddr prefix of a data frame, looked up in the LoRa Alliance NetID registry. One alert per operator, not per device |
 
@@ -318,16 +318,22 @@ none of the saved networks is in range. REMOVE takes one off the list.
    button along the top for each kind of thing in range. He says something
    reassuring every thirty seconds.
 4. The three soft buttons at the bottom:
-   - **`[ SCAN ]`** — swaps the bar for **`[ BLE ]`** **`[ WIFI ]`**
-     **`[ BACK ]`**. BLE lists the Bluetooth devices in range, WIFI the
-     networks, each with its signal: a green-screen SCAN.LOG while it
-     listens, then RESULTS.LOG. Hold a result to open its alert card.
-     The WiFi sweep only listens; it sends nothing.
-   - **`[ LOG ]`** — open the detection log, each device once. It survives
-     a restart: about 1,800 sightings are kept in flash.
+   - **`[ SCAN ]`** — listens to Bluetooth, then WiFi, one after the other,
+     and shows everything it hears on a radar: the closer to the middle, the
+     stronger the signal. (The rings are real; the direction isn't, because
+     one antenna can't tell.) Then it's a list with tabs for Bluetooth and
+     WiFi, in plain words. Tap a result for its card, **MAP** for the radar
+     again, **AGAIN** for another go. Alerts pause while it listens, and the
+     WiFi sweep only listens; it sends nothing. **SERIOUS MODE** keeps its
+     plain picker: **`[ BLE ]`** **`[ WIFI ]`** **`[ BACK ]`**.
+   - **`[ LOG ]`** — open the detection log, each device once, with what is
+     here now on top. The four buttons above it show everything, the serious
+     ones, trackers or cameras. **`[ 1/2 > ]`** at the bottom turns the page
+     (hold it to keep turning), and dragging still works. It survives a
+     restart: about 1,800 sightings are kept in flash.
    - **`[ MODE ]`** — the next mode: the desk clock, then TERMINAL MODE,
      then NEWSROOM, then back to Squachy (see [Four modes](#four-modes-squachy-the-desk-the-data-or-the-news)).
-   - On the LOG screen the third button is **`[ CLR ]`** — wipe the log and return.
+   - On the LOG screen **`[ CLR ]`** wipes the log. It asks once.
 
    A tap near the left or right edge of the main screen changes the
    background (right edge forward, left edge back), unless **LOCK
@@ -342,6 +348,15 @@ none of the saved networks is in range. REMOVE takes one off the list.
    early, or it clears itself after 10 seconds. A device on your watch list
    gets LOCKED ON instead, which waits for your tap (see
    [Alert controls](#alert-controls)).
+6. **Police gear** (body cameras, Flock cameras, plate readers, gunshot
+   sensors) is meant to be impossible to miss. The whole screen goes red and
+   blue, then a card of its own says what it is, how close and where to look,
+   with its lights going for as long as it's up: 30 seconds, or until you tap
+   **GOT IT**, **HUNT** or **SNOOZE**. It comes up over the menus, the desk
+   clock and NEWSROOM, plays its sound and buzzes again, and turns the screen
+   to full brightness by day. Afterwards a red and blue strip stays on the
+   home screen until the signal is gone. SNOOZE, IGNORE and the night quiet
+   hours still count. The lights never swap faster than twice a second.
 
 If a microSD card is present, every detection is also appended to
 `squachwatch-YYYYMMDD.log`, one file per day (`squachwatch-nodate.log` until
@@ -696,7 +711,7 @@ the description (MORE pages through it), a TIP, and tiles for how often and
 where you have seen it. On the T-Deck, the 3.5" and a sideways 2.8" it opens
 inside your alert card skin.
 
-**Hold a LOG row** and that device's card opens, the same card a catch
+**Tap a LOG row** and that device's card opens, the same card a catch
 brings up, so its trail, owner state and signal are a press away. A card
 opened this way stays until you close it, goes back to LOG, and is not
 counted as a new catch; a tracker's card puts **HUNT** where SNOOZE was,
@@ -755,10 +770,11 @@ the screen.
 | **ALERT FILTER** | Settings: ALL, MED+, HIGH ONLY | The lowest confidence allowed to take over the screen |
 | **TYPE FILTER** | Settings | Whole detection types on or off. An off type is dropped, not logged. IBEACON and LISTENER start off; RECORDER starts on |
 | **MY ALERTS** | Settings | Up to eight WiFi names of your own to alert on, each with an optional label for the alert card. Plain text catches names that start with it; `*` stands for anything and `?` for one character, so `veh*` catches `veh912` and `veh9??` catches `veh901`. Patterns need at least two fixed characters. A duress wipe clears the list |
-| **Watch list** | WATCH on the alert card, or hold a LOG row for its card, then WATCH | When that device turns up you get **LOCKED ON**: a radar scope with its signal and whether it is getting closer, which stays until you tap it. A watched device always gets through AUTO SNOOZE and spam floods. While one is set, Settings shows a **WATCHING** row with its name; tap it to stop watching |
-| **RING** | RING on a tracker's alert card, or hold its LOG row → RING IT | On the S3 and C5 boards, for an AirTag, Samsung, Google or Tile tracker: the board connects for a few seconds and asks it to play its sound, then says how it went (RINGING, NO ANSWER, NO SOUND or IT SAID NO). Trackers only beep for strangers while they are away from their owner's phone, so one sitting next to its owner will usually say no. The idea came from JBoHack and Hedge |
-| **HUNT MODE** | HUNT on the alert card (a tracker's card opened from LOG has it in SNOOZE's place, next to RING), or hold a LOG row or a SCAN result | A game of hot and cold with the device. The gauge runs from ice blue (far) to red (in your hand) and says RIGHT HERE, CLOSE, NEARBY or FAR OFF with the signal in dBm; the edge of the screen glows the same colour and beats faster as you close in. The line on top says GETTING WARMER, GETTING COLDER or HOLDING STEADY, then QUIET or LOST with the seconds when the device stops talking. **YOUR TRAIL** is the last minute as footprints, with a flag where the signal was best and how long ago you stood there. **TURN** finds a direction without a compass: hold the board to your chest and turn right, once round, with the hand on the screen (8 seconds, up to 24 for a tag that rarely speaks). Your body blocks the signal behind you, so it can point at the loudest side, or say NOT SURE when there isn't one. The arrow counts from where you faced at the start, so go straight away: the board can't tell when you move. Get there and **FOUND IT!** shows your time, the signal from start to finish, how many turns it took and your best time; a tracker can be rung from there on boards with RING. While the screen is up the board stays on that device's WiFi channel, and the screen doesn't dim. Boards with a speaker (or the watch's buzzer) can **click**: faster and higher as you get closer; the little speaker in the title row (CLICKS on the smallest screens) turns it on and off. While a hunt runs, the HUNTING pill on the main screen takes you back to it; STOP HUNT ends it, and so does a tap on the **HUNTING** row in Settings. A phone changes its Bluetooth address every 15 minutes or so: hunting one picked from SCAN, the board notices when it goes quiet and a new one of its kind turns up, and asks whether to follow it |
-| **Phone labels** | SCAN → BLE | Devices that give no name are labelled from their broadcast when it says what they are: (iPhone?), (Android?), (Samsung?), (AirPods?), (Apple). Best guesses, hence the question marks. iPhones never broadcast their own name over Bluetooth |
+| **Watch list** | WATCH on the alert card, or tap a LOG row for its card, then WATCH | When that device turns up you get **LOCKED ON**: a radar scope with its signal and whether it is getting closer, which stays until you tap it. A watched device always gets through AUTO SNOOZE and spam floods. While one is set, Settings shows a **WATCHING** row with its name; tap it to stop watching |
+| **RING** | RING on a tracker's alert card, or tap its LOG row → RING IT | On the S3 and C5 boards, for an AirTag, Samsung, Google or Tile tracker: the board connects for a few seconds and asks it to play its sound, then says how it went (RINGING, NO ANSWER, NO SOUND or IT SAID NO). Trackers only beep for strangers while they are away from their owner's phone, so one sitting next to its owner will usually say no. The idea came from JBoHack and Hedge |
+| **SAY HI** | SAY HI on a Pwnagotchi's alert card, or tap its LOG row | Puts a message on the Pwnagotchi's own screen: pick a ready-made one or type up to 24 characters. It sends for a minute, or until you tap STOP, and shows the face the Pwnagotchi is making meanwhile. What goes out is in the [FAQ](docs/FAQ.md#does-it-transmit-anything). Not on the Tab5, the CrowPanel P4 or the Cardputer Zero, and not in Serious Mode |
+| **HUNT MODE** | HUNT on the alert card (a tracker's card opened from LOG has it in SNOOZE's place, next to RING), or tap a LOG row or a SCAN result | A game of hot and cold with the device. The gauge runs from ice blue (far) to red (in your hand) and says RIGHT HERE, CLOSE, NEARBY or FAR OFF with the signal in dBm; the edge of the screen glows the same colour and beats faster as you close in. The line on top says GETTING WARMER, GETTING COLDER or HOLDING STEADY, then QUIET or LOST with the seconds when the device stops talking. **YOUR TRAIL** is the last minute as footprints, with a flag where the signal was best and how long ago you stood there. **TURN** finds a direction without a compass: hold the board to your chest and turn right, once round, with the hand on the screen (8 seconds, up to 24 for a tag that rarely speaks). Your body blocks the signal behind you, so it can point at the loudest side, or say NOT SURE when there isn't one. The arrow counts from where you faced at the start, so go straight away: the board can't tell when you move. Get there and **FOUND IT!** shows your time, the signal from start to finish, how many turns it took and your best time; a tracker can be rung from there on boards with RING. While the screen is up the board stays on that device's WiFi channel, and the screen doesn't dim. Boards with a speaker (or the watch's buzzer) can **click**: faster and higher as you get closer; the little speaker in the title row (CLICKS on the smallest screens) turns it on and off. While a hunt runs, the HUNTING pill on the main screen takes you back to it; STOP HUNT ends it, and so does a tap on the **HUNTING** row in Settings. A phone changes its Bluetooth address every 15 minutes or so: hunting one picked from SCAN, the board notices when it goes quiet and a new one of its kind turns up, and asks whether to follow it |
+| **Phone labels** | SCAN | Devices that give no name are labelled from their broadcast when it says what they are: (iPhone?), (Android?), (Samsung?), (AirPods?), (Apple). Best guesses, hence the question marks. iPhones never broadcast their own name over Bluetooth |
 | **Spam floods** | Automatic | A storm of fake tags (piles of addresses heard for a moment and never again) gets one alert with a SPAM: N FAKE TAGS banner, then quiet logging until it dies down |
 | **HEADS-UP** | Settings → SQUACHMESH | Serious catches from your squad's boards arrive as a banner; see [SquachMesh](#squachmesh) |
 
@@ -1260,6 +1276,9 @@ SquachWatch-CYD/
 - AirTag manufacturer-data format: public Apple FindMy spec. The AirTag
   payload check is ported from [nyanBOX](https://github.com/jbohack/nyanBOX)
   by **jbohack** (MIT).
+- SAY HI to a Pwnagotchi: the beacon it speaks is [pwngrid](https://github.com/evilsocket/pwngrid)'s,
+  by **evilsocket**, and greeting one from a small board is the idea of
+  [Palnagotchi](https://github.com/viniciusbo/m5-palnagotchi) by **viniciusbo**.
 - RING, making a tracker play its sound: the idea came from **JBoHack**
   and **Hedge**. The sound commands are the ones
   [AirGuard](https://github.com/seemoo-lab/AirGuard) (seemoo-lab) documents.

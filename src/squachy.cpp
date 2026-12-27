@@ -2557,6 +2557,16 @@ static void drawBubbleTail(TFT_eSPI& t, int bx, int bw, int ybot, int tailX) {
 // tailX: where the tail should point, or NO_TAIL for none.
 static const int NO_TAIL = -10000;
 
+// A bubble keeps off the glasses of whoever says it. On the big panels the
+// words are drawn at twice the size and start under the counters, so two lines
+// came down over them. The caller says which row they start on; a bubble that
+// would reach it tries the whole width of the screen, then its lines closer
+// together, then goes under his chin. One that was clear is left as it was.
+struct BubbleFit { bool wide, snug, low; uint8_t down; int16_t row; };   // down: sizes smaller; row -1: placed as it always was
+static const BubbleFit FIT_AS_WAS = { false, false, false, 0, -1 };
+static BubbleFit s_fit = FIT_AS_WAS, s_ownFit = FIT_AS_WAS;
+static int s_glassTop = -1, s_chinRow = -1;                       // -1: nothing to keep off
+
 // Font 2 for what he says: the 16-row proportional face, about one and a
 // half times the 6x8 font the rest of the UI is laid out in. The bubble is
 // the one piece of text on the main screen that is READ rather than
@@ -2587,7 +2597,7 @@ static int         s_ownCx = 0, s_ownTopY = 0, s_ownTail = 0;
 static int         s_bubbleAt = -1;                         // redrawOwnBubble(): the row it was drawn on, not worked out again
 static int         s_bubbleRow = -1, s_ownRow = -1;         // ...the last bubble's, and his own this frame
 static const char* s_deferLine   = nullptr;
-static int         s_deferCx = 0, s_deferY = 0, s_deferTail = 0;
+static int         s_deferCx = 0, s_deferY = 0, s_deferTail = 0, s_deferGlass = -1, s_deferChin = 0;
 
 // The bubble's face for `text`. Above the size the board was built with
 // (FONTS > BUBBLES), a line that would run out of the bubble's lines steps
@@ -2609,6 +2619,7 @@ static void speechFace(TFT_eSPI& t, const char* text) {
     }
 }
 
+static BubbleFit fitBubble(TFT_eSPI& t, int cx, int topY, const char* text, bool mayRise, bool tail);
 static void drawBubble(TFT_eSPI& t, int cx, int topY, const char* text,
                        uint32_t now, bool mayRise = false, int tailX = NO_TAIL) {
     if (s_bubbleHeld) return;
@@ -2618,11 +2629,67 @@ static void drawBubble(TFT_eSPI& t, int cx, int topY, const char* text,
         const uint8_t n = Theme::wrapText(t, text, s_spanW - 12, lines, SPAN_MAX_LINES);
         if (s_spanH ? 6 + n * (Theme::speechTextH() * Theme::speechScale() + 1) > s_spanH : n > 2) Theme::speechFontSmaller(t);
     }
-    drawBubbleIn(t, cx, topY, text, now, mayRise, tailX);
+    if (s_bubbleAt >= 0) {
+        s_fit = s_ownFit;
+        for (uint8_t i = 0; i < s_fit.down; i++) Theme::speechFontSmaller(t);
+    }
+    else if (s_glassTop < 0 || s_spanW) s_fit = FIT_AS_WAS;
+    else s_fit = fitBubble(t, cx, topY, text, mayRise, tailX != NO_TAIL);
+    drawBubbleIn(t, cx, topY, text, now, mayRise, s_fit.low ? NO_TAIL : tailX);
     Theme::bubbleFontOff(t);
     t.setTextSize(1);
 }
 
+// The widest a wrapped bubble gets. On the large panels it keeps between the
+// corner icons, so it can rise over the tiles like a one-liner does
+// (risenBubbleTop) -- unless it starts below them anyway and needs the room.
+static int bubbleMaxW(int screenW, int k, bool wide) {
+    const int between = screenW - 2 * CORNER_W - 2, all = screenW - 16;
+    return k > 1 && !wide && all > between ? between : all;
+}
+// Lines closer together: the blank rows font 2 keeps over and under its letters.
+static int snugRows(int k, bool snug) { return snug && Theme::speechTextH() == 16 ? 2 * k : 0; }
+
+static BubbleFit fitBubble(TFT_eSPI& t, int cx, int topY, const char* text, bool mayRise, bool tail) {
+    const int screenW = t.width(), under = s_riseTo > 1 ? s_riseTo : 1;      // never onto the counters
+    BubbleFit last = FIT_AS_WAS;
+    for (uint8_t down = 0; ; down++) {
+        const int k = Theme::speechScale(), lineH = Theme::speechTextH() * k + 1;
+        t.setTextSize(k);
+        const int tw = t.textWidth(text);
+        BubbleFit low = FIT_AS_WAS;
+        int bws[2] = { 0, 0 }, ns[2] = { 0, 0 };                             // each width is measured once, if it is needed
+        for (uint8_t i = 0; i < 4; i++) {
+            BubbleFit f = { (i & 1) != 0, (i & 2) != 0, false, down, 0 };
+            const int maxW = bubbleMaxW(screenW, k, f.wide);
+            if (f.wide && (ns[0] == 1 || maxW == bws[0])) continue;          // no wider than it was
+            int& bw = bws[f.wide]; int& n = ns[f.wide];
+            if (!n) {
+                char lines[BUBBLE_MAX_LINES][48];
+                n  = tw <= maxW - 10 ? 1 : Theme::wrapText(t, text, maxW - 10, lines, k > 1 ? BUBBLE_MAX_LINES : 2);
+                bw = tw <= maxW - 10 ? tw + 10 : maxW;
+            }
+            const int bh = 6 + n * lineH - (n > 1 ? 0 : 1) - (n + 1) * snugRows(k, f.snug);
+            int bx = cx - bw / 2;
+            if (bx + bw > screenW - 2) bx = screenW - 2 - bw;
+            if (bx < 2) bx = 2;
+            const int clear = s_glassTop - bh - (tail ? 3 : 0);              // the lowest row it may start on
+            int by = topY;
+            if (mayRise) by = risenBubbleTop(topY, bx, bw, screenW, bh);
+            else { if (by > clear) by = clear; if (by < under) by = under; } // a visitor's sits on his own head
+            f.row = (int16_t)by;
+            if (by <= clear && !(f.wide && by < CORNER_H)) return f;         // that wide, only from under the corner buttons
+            f.low = true;
+            f.row = (int16_t)s_chinRow;
+            if (low.row < 0 && s_chinRow + bh <= s_botLimit) low = f;
+            f.row = (int16_t)(s_botLimit - bh);
+            last  = f;
+        }
+        if (low.row >= 0) return low;
+        if (!Theme::speechAboveNormal()) return last;
+        Theme::speechFontSmaller(t);                                         // FONTS > BUBBLES is up: back toward the usual size
+    }
+}
 
 static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
                          uint32_t now, bool mayRise, int tailX) {
@@ -2634,30 +2701,27 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     t.setTextSize(k);
     t.setTextWrap(false);
     int screenW = t.width();
-    int maxW = screenW - 16;   // widest a wrapped bubble is allowed to get
-    // On the large panels a wrapped bubble keeps between the corner icons, so
-    // it can rise over the tiles like a one-liner does (risenBubbleTop) --
-    // full width, it stayed under them, and at double size that put it
-    // across the top of his head.
-    if (k > 1 && maxW > screenW - 2 * CORNER_W - 2) maxW = screenW - 2 * CORNER_W - 2;
+    const BubbleFit fit = s_fit;      // see fitBubble()
+    const int cut = snugRows(k, fit.snug);
+    int maxW = bubbleMaxW(screenW, k, fit.wide);
     if (s_spanW) maxW = s_spanW - 2;
     int tw = t.textWidth(text);
 
     if (tw <= maxW - 10) {
         // Fits on one line -- the original compact box.
         int bw = tw + 10;
-        int bh = Theme::speechTextH() * k + 6;
+        int bh = Theme::speechTextH() * k + 6 - 2 * cut;
         int bx = cx - bw / 2;
         if (bx + bw > screenW - 2) bx = screenW - 2 - bw;
         if (bx < 2) bx = 2;
         if (s_spanW) { if (bx + bw > s_spanX + s_spanW) bx = s_spanX + s_spanW - bw; if (bx < s_spanX) bx = s_spanX; }
-        const int by = s_bubbleAt >= 0 ? s_bubbleAt : s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY; s_bubbleRow = by;
+        const int by = s_bubbleAt >= 0 ? s_bubbleAt : s_spanW ? s_spanY : fit.row >= 0 ? fit.row : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY; s_bubbleRow = by;
         if (bubblePop(t, bx, by, bw, bh, now)) return;
         t.fillRoundRect(bx, by, bw, bh, 3, Theme::BG);
         t.drawRoundRect(bx, by, bw, bh, 3, Theme::VAPOR_PINK);
         if (s_bubbleTone == 1) t.drawRoundRect(bx - 1, by - 1, bw + 2, bh + 2, 4, Theme::AMBER);
         t.setTextColor(s_bubbleTone == 2 ? Theme::W95_LIGHT : Theme::WHITE, Theme::BG);
-        t.setCursor(bx + 5, by + 3 + Theme::speechAscent());
+        t.setCursor(bx + 5, by + 3 - cut + Theme::speechAscent());
         t.print(text);
         lastBubbleX = bx;
         lastBubbleY = by;
@@ -2677,7 +2741,7 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     if (bx < 2) bx = 2;
     if (bx + bw > screenW - 2) bx = screenW - 2 - bw;
     if (s_spanW) bx = s_spanX + (s_spanW - bw) / 2;
-    else if (k > 1) {   // between the corner icons wherever he stands, so it still rises
+    else if (k > 1 && !fit.wide) {   // between the corner icons wherever he stands, so it still rises
         if (bx < CORNER_W + 1) bx = CORNER_W + 1;
         if (bx + bw > screenW - CORNER_W - 1) bx = screenW - CORNER_W - 1 - bw;
     }
@@ -2685,14 +2749,14 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     char lines[SPAN_MAX_LINES][48];
     uint8_t n = Theme::wrapText(t, text, bw - 10, lines, s_spanW ? SPAN_MAX_LINES : k > 1 ? BUBBLE_MAX_LINES : 2);
 
-    const int lineH = Theme::speechTextH() * k + 1;
-    int bh = 3 + (int)n * lineH + 3;
+    const int lineH = Theme::speechTextH() * k + 1 - cut;
+    int bh = 3 + (int)n * lineH + 3 - cut;
 
     // Asked the same question, and the width answers it: a wrapped box is
     // always too wide to clear the corners, so this always returns topY.
     // Written as the same call rather than a hardcoded topY so that if the
     // wrap width ever narrows, this starts rising on its own.
-    const int by = s_bubbleAt >= 0 ? s_bubbleAt : s_spanW ? s_spanY : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY; s_bubbleRow = by;
+    const int by = s_bubbleAt >= 0 ? s_bubbleAt : s_spanW ? s_spanY : fit.row >= 0 ? fit.row : mayRise ? risenBubbleTop(topY, bx, bw, screenW, bh) : topY; s_bubbleRow = by;
     if (bubblePop(t, bx, by, bw, bh, now)) return;
     t.fillRoundRect(bx, by, bw, bh, 3, Theme::BG);
     t.drawRoundRect(bx, by, bw, bh, 3, Theme::VAPOR_PINK);
@@ -2700,7 +2764,7 @@ static void drawBubbleIn(TFT_eSPI& t, int cx, int topY, const char* text,
     t.setTextColor(s_bubbleTone == 2 ? Theme::W95_LIGHT : Theme::WHITE, Theme::BG);
     for (uint8_t i = 0; i < n; i++) {
         int lw = t.textWidth(lines[i]);
-        t.setCursor(bx + (bw - lw) / 2, by + 3 + i * lineH + Theme::speechAscent());
+        t.setCursor(bx + (bw - lw) / 2, by + 3 - cut + i * lineH + Theme::speechAscent());
         t.print(lines[i]);
     }
     lastBubbleX = bx;
@@ -3695,11 +3759,10 @@ void unlockAllOutfits() {
 // Flavor pools for scanReaction() -- separate from the normal idle-
 // chatter rotation (DET_LINES etc.) since these are tied to a specific
 // screen's specific moments, not rolled at random during idle time.
-// STARTED isn't a pool at all, deliberately -- it's the one place a
-// new user learns the long-press-to-watch gesture exists, so it says
-// the same fixed instructional line every single time rather than
-// rolling flavor text that might never mention it.
-static const char* const SCAN_STARTED_LINE = "Tap & hold a result to set a target.";
+// STARTED isn't a pool at all, deliberately -- it says what to do with
+// what it finds, every single time, rather than rolling flavor text that
+// might never mention it.
+static const char* const SCAN_STARTED_LINE = "Listening. Tap a result to open it.";
 static const char* const SCAN_HIT_LINES[] = {
     "Ooh, found one!",
     "Got a hit.",
@@ -8219,15 +8282,20 @@ void drawWaving(TFT_eSPI& t, int cx, int baseY, uint32_t now, float scale, const
     // render two speech bubbles" looked like from outside. A visitor passes
     // a smaller gap so his bubble sits just above his own head and is
     // visibly his.
+    // Both only for somebody on the main screen (bubbleTail), not the splash.
     if (line) {
+        const int glasses = headTopY + (int)(5.4f * scale) - 1, chin = headTopY + (int)(27.0f * scale) + 2;
         if (s_bubbleDefer) {
             // Kept for drawDeferredBubble(): the caller has somebody still to
             // draw who would otherwise stand on top of these words.
             s_deferLine = line; s_deferCx = cx; s_deferY = headTopY - bubbleGap;
             s_deferTail = bubbleTail ? bodyCx : NO_TAIL;
+            s_deferGlass = bubbleTail ? glasses : -1; s_deferChin = chin;
         } else {
             lastBubbleW = 0;
+            if (bubbleTail) { s_glassTop = glasses; s_chinRow = chin; }
             drawBubble(t, cx, headTopY - bubbleGap, line, now, false, bubbleTail ? bodyCx : NO_TAIL);
+            s_glassTop = -1;
             if (lastBubbleW > 0) {
                 s_cameoBub = true;
                 s_cameoBX = lastBubbleX; s_cameoBY = lastBubbleY; s_cameoBW = lastBubbleW; s_cameoBH = lastBubbleH;
@@ -8248,6 +8316,7 @@ void deferBubble(bool on) { s_bubbleDefer = on; }
 // no tail and the pop already over.
 void drawSampleBubble(TFT_eSPI& t, int cx, int topY, const char* text) {
     speechFace(t, text);
+    s_fit = FIT_AS_WAS;
     drawBubbleIn(t, cx, topY, text, bubbleStart + BUBBLE_POP_MS, false, NO_TAIL);
     Theme::bubbleFontOff(t);
     t.setTextSize(1);
@@ -8292,7 +8361,9 @@ void redrawOwnBubble(TFT_eSPI& t, uint32_t now) {
 }
 void drawDeferredBubble(TFT_eSPI& t, uint32_t now) {
     if (!s_deferLine) return;
+    s_glassTop = s_deferGlass; s_chinRow = s_deferChin;
     drawBubble(t, s_deferCx, s_deferY, s_deferLine, now, false, s_deferTail);
+    s_glassTop = -1;
     s_deferLine = nullptr;
 }
 
@@ -8866,7 +8937,10 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         // the band is tall enough that LARGE stopped at 3.0 with sky to
         // spare, and SMALL and MEDIUM -- 70% and 85% of a band he was already
         // capped below -- came out the same size as each other.
-        const float roof = Theme::large() ? 4.0f : 3.0f;
+        // The Tab5 and the 10.1" CrowPanel draw 640x360, and at 4.0 he was a
+        // tenth shorter there than on every other board (asked for 2026-12-26).
+        const int side = t.width() < t.height() ? t.width() : t.height();
+        const float roof = !Theme::large() ? 3.0f : side < 360 ? 4.0f : t.width() > t.height() ? 5.0f : 4.5f;
         if (scaleMax > roof) scaleMax = roof;
         if (scaleMax < minScale) scaleMax = minScale;
     }
@@ -9498,13 +9572,16 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         t.fillRect(ownX, ownY, ownW, ownH, Theme::BG);
     }
     // Low: just under his chin, wherever that is just now.
-    s_lowTop = -1;
-    if (showBubble && s_lineLow && !s_onboardActive) {
+    s_lowTop = s_glassTop = s_chinRow = -1;
+    if (showBubble && !s_onboardActive) {
         float sc = scale;
         int chin = headTopY;
         if (gagging()) { sc *= Gag::s_rig.size; chin += gagShift(headTopY, scale, sc); }
         else { const Move mv = zoomMove(zoomK(now)); if (mv.size != 1.0f) { sc *= mv.size; chin += moveShift(headTopY, scale, sc, mv); } }
-        s_lowTop = chin + (int)(27.0f * sc) + 2;
+        s_chinRow = chin + (int)(27.0f * sc) + 2;
+        if (s_lineLow) s_lowTop = s_chinRow;
+        // From where he stands at rest: words that hopped with him could not be read.
+        else if (s_sinkTo < 0) s_glassTop = headTopY + (int)(5.4f * scale) - 1;
     }
     if (showBubble) {
         lastBubbleW = 0; lastBubbleH = 0;
@@ -9515,6 +9592,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         // confused with.
         else                 drawBubble(t, cx, topY, bubbleText, now, true,
                                         s_visiting ? bodyCx : NO_TAIL);
+        s_ownFit = s_fit;
+        s_glassTop = -1;
     }
     // Kept for redrawOwnBubble(): a visit draws the visitor after this, and
     // he stood on top of these words (seen on the 3.5", 2026-10-11).

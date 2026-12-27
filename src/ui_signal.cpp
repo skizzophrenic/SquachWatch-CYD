@@ -4254,8 +4254,8 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     { static const char* wt = getenv("SQUACHSIM_WIPETEST"); if (wt) wipe(t, atof(wt)); }   // the emulator's look at the wipe
     if (getenv("SQUACHSIM_GADGETSHOW")) {   // the hacker gadgets side by side, big and small, for the labs
         t.fillRect(0, 0, W, H, rgb(10, 12, 30));
-        static const char* const TL[5] = { "FLIPPER ZERO", "PWNAGOTCHI", "PINEAPPLE", "DEAUTHER", "WARDRIVER" };
-        for (int i = 0; i < 5; i++) { const int cx = W * (2 * i + 1) / 10;
+        static const char* const TL[6] = { "FLIPPER ZERO", "PWNAGOTCHI", "PINEAPPLE", "DEAUTHER", "WARDRIVER", "NYANBOX" };
+        for (int i = 0; i < 6; i++) { const int cx = W * (2 * i + 1) / 12;
             iconFor(t, DetectionType::HACKER, TL[i], cx, H / 3, W / 12);
             iconFor(t, DetectionType::HACKER, TL[i], cx, H * 3 / 4, W / 40); } }
     { static int f = 0; if (getenv("SQUACHSIM_ICONSHOW")) {   // one icon per frame, big, for the labs

@@ -302,6 +302,18 @@ static Want lower(uint32_t now, const Context& c) {
     return idleColour(level);
 }
 
+// 1 red, 2 blue, 0 dark. Without colour (TERMINAL MODE, a one-colour light)
+// it is on and off.
+static Want cop(uint8_t side) {
+#if STATUS_LIGHT_HW == 3
+    return white(side == 1 ? 255 : 0);
+#else
+    if (Settings::boringMode()) return white(side == 1 ? 255 : 0);
+    Want w = { (uint8_t)(side == 1 ? 255 : 0), 0, (uint8_t)(side == 2 ? 255 : 0), 255 };
+    return w;
+#endif
+}
+
 static Want evaluate(uint32_t now, const Context& c) {
     if (!Settings::lightOn() || c.quiet) return white(0);
 
@@ -321,6 +333,7 @@ static Want evaluate(uint32_t now, const Context& c) {
     if (c.update == 2) { Want w = { 0, 255, 0, 255 }; return w; }
     if (c.update == 3) { Want w = { 255, 0, 0, 255 }; return w; }
 
+    if (c.police && Settings::lightAlerts()) return cop((now / 500) & 1 ? 2 : 1);
     if (c.alert && Settings::lightAlerts()) {
         const uint32_t dt = now - s_alertSince;
         if (dt < ALERT_FLASH_MS) return tinted(c.alertColor, ((dt / 100) & 1) ? 0 : 255);
@@ -328,6 +341,7 @@ static Want evaluate(uint32_t now, const Context& c) {
     }
 
     Want under = lower(now, c);
+    if (c.policeNear && Settings::lightAlerts() && now % 3000 < 600) return cop(now % 3000 < 300 ? 1 : 2);
     if (s_fading) {
         const uint32_t dt = now - s_fadeAt;
         if (dt < FADE_MS) {

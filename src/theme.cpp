@@ -1078,16 +1078,41 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     return g;
 }
 
-static bool s_logClearArmed = false;
-void setLogClearArmed(bool armed) { s_logClearArmed = armed; }
+StripGeom computeStrip(int screenW, int screenH, int n) {
+    const ButtonBarGeom b = computeButtonBar(screenW, screenH);
+    const int x0 = b.x[0], x1 = b.x[2] + b.w[2]; int gap = b.x[1] - b.x[0] - b.w[0];
+    if (n > 3 && gap > 4) gap = 4;
+    StripGeom g; g.y = b.y; g.h = b.h;
+    for (int i = 0; i < n; i++) { g.x[i] = x0 + i * (x1 - x0 + gap) / n; g.w[i] = x0 + (i + 1) * (x1 - x0 + gap) / n - gap - g.x[i]; }
+    return g;
+}
+int hitStrip(int x, int y, int screenW, int screenH, int n) {
+    if (y < computeButtonBar(screenW, screenH).y || y >= screenH || x < 0 || x >= screenW) return -1;
+    return x * n / screenW;
+}
+void drawStrip(TFT_eSPI& t, const char* const* label, int n, int on) {
+#if !defined(SQW_SMALL)
+    if (buttonLooksOn() && Settings::buttonLook() == LOOK_DOCK) {
+        const ButtonBarGeom b = computeButtonBar(t.width(), t.height());
+        lookDockBar(t, b, label, n, on, s_fingerY >= b.y && s_fingerX >= 0 ? s_fingerX * n / t.width() : -1);
+        return;
+    }
+#endif
+    const StripGeom g = computeStrip(t.width(), t.height(), n);
+    char s[20];
+    t.fillRect(0, g.y, t.width(), t.height() - g.y, BG);       // more or fewer of them than last time
+    for (int i = 0; i < n; i++) {
+        snprintf(s, sizeof s, (int)strlen(label[i]) * 6 + 24 > g.w[i] - 6 ? "%s" : "[ %s ]", label[i]);   // the brackets go first when it is tight
+        drawButton(t, g.x[i], g.y, g.w[i], g.h, s, on == i);
+    }
+}
 
 void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
     ButtonBarGeom g = computeButtonBar(t.width(), t.height());
 #if !defined(SQW_SMALL)
     if (buttonLooksOn() && Settings::buttonLook() == LOOK_DOCK) {
         static const char* const HOME[3] = { "SCAN", "LOG", "MODE" }; static const char* const PICK[3] = { "BLE", "WIFI", "BACK" };
-        const char* const LOGS[3] = { "BACK", "LOG", s_logClearArmed ? "SURE?" : "CLR" };
-        lookDockBar(t, g, mode == ButtonBarMode::SCAN_PICKER ? PICK : mode == ButtonBarMode::LOG ? LOGS : HOME,
+        lookDockBar(t, g, mode == ButtonBarMode::SCAN_PICKER ? PICK : HOME, 3,
                     highlighted == ButtonId::SCAN ? 0 : highlighted == ButtonId::LOG ? 1 : highlighted == ButtonId::CLR ? 2 : -1,
                     s_fingerY >= g.y && s_fingerX >= 0 ? s_fingerX * 3 / t.width() : -1);
         return;
@@ -1099,17 +1124,14 @@ void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
         drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ BACK ]", highlighted == ButtonId::CLR);
         return;
     }
-    // On LOG the left slot closes the log, so it says so.
-    drawButton(t, g.x[0], g.y, g.w[0], g.h, mode == ButtonBarMode::LOG ? "[ BACK ]" : "[ SCAN ]", highlighted == ButtonId::SCAN);
+    drawButton(t, g.x[0], g.y, g.w[0], g.h, "[ SCAN ]", highlighted == ButtonId::SCAN);
     drawButton(t, g.x[1], g.y, g.w[1], g.h, "[ LOG ]",  highlighted == ButtonId::LOG);
 #if defined(STICKS3)
     // On the StickS3 that slot opens FOB MODE, the keychain screen.
-    drawButton(t, g.x[2], g.y, g.w[2], g.h,
-               mode == ButtonBarMode::LOG ? (s_logClearArmed ? "[ SURE? ]" : "[ CLR ]") : "[ FOB ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ FOB ]",
 #else
     // MODE: the main screen, the desk and TERMINAL MODE in turn (main.cpp).
-    drawButton(t, g.x[2], g.y, g.w[2], g.h,
-               mode == ButtonBarMode::LOG ? (s_logClearArmed ? "[ SURE? ]" : "[ CLR ]") : "[ MODE ]",
+    drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ MODE ]",
 #endif
                highlighted == ButtonId::CLR);
 }

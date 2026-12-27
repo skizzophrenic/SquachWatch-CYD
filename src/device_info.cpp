@@ -29,6 +29,8 @@ const Device kDevices[] = {
       "A wardriving board -- WardriveESP, GhostESP or Piglet -- that maps every WiFi network it passes for an app. Mostly hobby mapping; the same boards can run attack tools." },
     { DetectionType::HACKER, "BISCUIT", "Biscuit", nullptr,
       "A Biscuit: a pocket wardriver and WiFi testing tool from CodeHedge. It logs networks for maps, and can also run captive-portal and deauth attacks." },
+    { DetectionType::HACKER, "NYANBOX", "nyanBOX", "nyanBOX-",
+      "A nyanBOX: a purple pocket toolkit for WiFi, Bluetooth and 2.4 GHz. It finds trackers and cameras, and can also fake popups or knock things off WiFi. It tells other nyanBOXes its level -- that is what matched." },
     { DetectionType::HACKER, "HAK5 ADDRESS", "Hak5-LA", nullptr,
       "A made-up MAC address Hak5 gear likes to use. Anyone can set one, so it is a hint rather than an ID: maybe a Pineapple, maybe a coincidence. Graded low on purpose." },
 

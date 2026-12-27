@@ -89,6 +89,8 @@ int main() {
            DeviceInfo::find(DetectionType::HACKER, "Pwnagotchi", "rikki") != nullptr);
         const Device* f = DeviceInfo::find(DetectionType::HACKER, "Flipper", "Flipper Ozzyx");
         ck("a Flipper Zero gets the Flipper Zero page", f && !strcmp(f->title, "FLIPPER ZERO"));
+        const Device* ny = DeviceInfo::find(DetectionType::HACKER, "nyanBOX", "nyanBOX-1A2B LV 12");
+        ck("a nyanBOX gets its own page", ny && !strcmp(ny->title, "NYANBOX"));
         ck("a type without device pages falls back to its own paragraph",
            DeviceInfo::find(DetectionType::AIRTAG, "Apple", "AirTag") == nullptr);
         const Device* b = DeviceInfo::find(DetectionType::FLOCK, "Flock-BLE", "FS Ext Battery");

@@ -523,23 +523,43 @@ copied between detectors until it reads as fact. Neither is shipped, and
 
 ### Pwnagotchi — the strongest signature here, because it volunteers
 
-A pwnagotchi finds other pwnagotchis by putting a JSON blob into a vendor
-information element in its own beacon frames. It is not obfuscated: the
-blob is plain ASCII carrying the unit's **name, version, uptime, handshake
-count and whether deauth is enabled**.
+A pwnagotchi finds other pwnagotchis by putting a JSON blob into its own
+beacon frames, in elements numbered 222. It is not obfuscated: the blob is
+plain text carrying the unit's **name, identity, face, settings, uptime and
+handshake count**. An element holds 255 bytes and the blob is about 650, so
+it arrives in three pieces.
 
 We do not parse JSON — pulling a parser into the promiscuous callback would
-cost heap and time on every beacon in the air. Two byte scans do the job:
-the key `pwnd_tot` is what makes this a pwnagotchi rather than any other
-device with a brace in its beacon, and the `name` value is what the log
-row shows. The name is attacker-controlled and lands in a rendered field,
-so anything outside printable ASCII rejects it outright.
+cost heap and time on every beacon in the air. The elements are walked, and
+only a frame with a 222 in it is read further. `pwnd_tot` (the handshake
+count), or the identity and settings together where a frame arrives cut
+short, is what makes this a pwnagotchi rather than any other device with a
+brace in its beacon. The `name` is what the log row shows. It is
+attacker-controlled and lands in a rendered field, so anything outside
+printable ASCII rejects it outright.
 
-This posts the transmitter address rather than the BSSID, and skips the
-evil-twin tracker: the SSID on these frames is throwaway, and feeding it in
-as a network somebody might be impersonating would be wrong twice over.
+Every pwnagotchi beacons from the same address, `de:ad:be:ef:de:ad`, so each
+gets an address of its own here, made from the start of its identity. Two in
+a room are two rows. The evil-twin tracker is skipped: these frames are not
+from a network anybody could be impersonating.
+
+Up to v1.56.0 the search stopped at the 512th byte of the frame. The keys go
+out in alphabetical order, which puts `pwnd_tot` near the 600th, so real
+units were missed.
 
 **Confidence: High.** Nothing else on this device is a self-declaration.
+
+### nyanBOX — exact
+
+A [nyanBOX](https://github.com/jbohack/nyanBOX) tells other nyanBOXes it is
+there. While it sits at its menu it advertises over Bluetooth with a 128-bit
+service ID that spells `nyanBOX-service!`
+(`6e79616e-424f-582d-7365-727669636521`), and nothing else sends that. Its
+reply to a scan adds the name `nyanBOX-` with four hex digits, and its level,
+which the log row shows. The format is read from its own source (MIT).
+
+**Confidence: High** on the service ID, **Medium** on the name alone. It goes
+quiet while one of its tools is running, so one that is busy is not seen.
 
 ### WiFi Pineapple and the deauthers — circumstantial
 
@@ -559,8 +579,8 @@ that no locally-administered row is ever graded above Low.
 
 ### What is deliberately NOT in this bucket
 
-**Bare Espressif and other generic silicon.** A nyanBOX, an ESP32 Marauder,
-an M5Stack and a SquachWatch are the same chip. The Espressif prefixes
+**Bare Espressif and other generic silicon.** An ESP32 Marauder, an M5Stack
+and a SquachWatch are the same chip. The Espressif prefixes
 that once sat under `FLOCK` came out for exactly that reason, and they
 are not coming back here. HACKER takes exact signatures only, and that is
 what makes it worth alerting on.
@@ -573,12 +593,6 @@ Packet Squirrel; and the O.MG cable except while its AP is up.
 **The Pineapple Pager**, for now. It does 2.4/5/6 GHz plus BT/BLE and very
 likely leaks more than the Mark VII, but no signature for it has been
 published and a guess is exactly how the Sonos entry happened.
-
-**nyanBOX**, for now — with a caveat, because it has a genuine hook. Its
-"Device Networking" feature broadcasts the unit's level and version so that
-other nyanBOXes can discover it, which is the Pwnagotchi situation exactly.
-The format is not published, so it needs one capture from real hardware
-before anything ships.
 
 ### On the counter row
 

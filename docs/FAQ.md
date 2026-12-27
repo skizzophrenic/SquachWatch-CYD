@@ -143,10 +143,11 @@ Yes, a little, and I'd rather you hear it from me. Older versions of this FAQ sa
 | **A Bluetooth update server.** S3 boards only. | Only while the UPDATE OVER BLUETOOTH screen is open | Leave that screen. |
 | **SquachMesh adverts.** A Bluetooth advert every 1.5 seconds with a fixed address, your Squachy's name and outfit. Messages, heads-ups and squad updates ride on it. | Only with **TRANSMIT** on | It's **off by default**, behind a warning screen that literally says THIS MAKES YOU TRACKABLE. Settings > SQUAD > TRANSMIT. |
 | **HUMAN SENSING pings.** The board joins your saved WiFi network and pings the router about fifty times a second to watch the signal change. | Only while the HUMAN SENSING screen is on (SLEEP turns the screen off but keeps sensing) | **BACK** on that screen, or **O** on the T-Deck. |
+| **SAY HI to a Pwnagotchi.** The message you picked, sent the way Pwnagotchis greet each other: a small WiFi broadcast, about six a second. It carries the message and a made-up identity and address, new every time, and nothing of this board's. | Only after you tap **SAY HI** on a Pwnagotchi's card and pick a message, for a minute at most, and only while that screen is open | Don't tap it. **STOP** or **BACK** ends it early. |
 | **LoRa from the T-Deck Plus.** Your chat messages and private messages, delivery receipts for private messages sent to you, a Meshtastic name card (NodeInfo) before your first text and again with a text three or more hours later, and a MeshCore advert before a private message. | Only with **LORA TX** on | LORA TX is **OFF by default** (Settings > TOOLS > LORA TX, or LORA SETTINGS > TX POWER). ANNOUNCE NAME OFF sends a number instead of your name. |
 | **LoRa ONLINE LOOKUPS** (T-Deck Plus). Asks public websites about LoRa nodes it heard: callsigns, the OGN database, a MeshCore feed. Plain HTTP, and only while the board is already on WiFi for an update; it never joins WiFi for this. | Only with ONLINE LOOKUPS and one of its sources on | All **OFF by default**, in LORA SETTINGS. |
 
-The WiFi detection itself just listens, and so does the manual **WIFI SCAN**: both ask the radio for a *passive* sweep, which hears the beacons networks send out anyway without sending anything itself.
+Apart from that one, the WiFi detection just listens, and so does the manual **WIFI SCAN**: both ask the radio for a *passive* sweep, which hears the beacons networks send out anyway without sending anything itself.
 
 That last part is new, and the old behaviour belongs in this table even though it is now gone. Until this release the manual WiFi sweep used Arduino's default scan, which is an **active** one: it sent a probe request on every channel, with this board's address in it, every time you opened that screen. It was never a deliberate choice -- the setting is the third argument of a function that was being called with one -- and this table, which promises you everything that goes out, never mentioned it. It is passive now, and `tools/check_emissions.sh` fails the build if any scan in the firmware goes back to active without a line saying why.
 
@@ -191,7 +192,7 @@ Be honest with yourself about what the PIN does: it stops a snoop who picks the 
   - **VOLUME**: 0-100% on its - and + buttons; each press plays a sample.
   - **SOUND SET**: LATE NIGHT (the default), SQUACHY TALKS, DEEP WOODS, TOONS, CONTROL ROOM or CLASSIC, the original beeps.
   - **PICK EACH SOUND**: trackers, cameras, police and the rest each get their own, from any set, or SILENT. A tap picks the next one and plays it.
-  - **HOW OFTEN**: CALM (each kind of device speaks once, then rests two minutes), RARE (only the serious ones) or EVERY ONE. Police, watch-list hits and the other must-hear alerts always play.
+  - **HOW OFTEN**: CALM (each kind of device speaks once, then rests two minutes), RARE (only the serious ones) or EVERY ONE. Police, watch-list hits and the other must-hear alerts always play. Flock cameras and plate readers use the police sound too, and it plays again while a police card is up.
   - **MOVIES AND BUMPERS**: their own switch and their own volume, so a film can have sound while the board itself stays quiet.
 
   Nothing but a film you started plays while the screen is dimmed or at night (11 pm to 5 am), except a watch-list hit.
@@ -255,7 +256,7 @@ They happen, and the confidence grade is there so you can tell a solid match fro
 - **AirPods showing up as AIRTAG?** Known and accepted. A freshly powered AirTag sends the same kind of advert AirPods do, and catching the tag mattered more. [DETECTIONS.md](DETECTIONS.md) has the details.
 - **Your own AirTag or doorbell** is a true positive every single time. IGNORE it.
 - **Can I make a tracker beep?** On the S3 and C5 boards, yes: RING on a tracker's alert card, or RING IT on its LOG row. The board connects for a few seconds and asks it to play its sound. Trackers only beep for strangers while they're away from their owner's phone (that's the anti-stalking design), so a tracker next to its owner will usually answer IT SAID NO or NO ANSWER. The CYDs don't have RING; it needs memory they haven't got.
-- Another SquachWatch, an ESP32 Marauder or a nyanBOX is the same chip, and none of them is flagged as hacking hardware on that alone.
+- Another SquachWatch or an ESP32 Marauder is the same chip as half the smart plugs out there, and neither is flagged as hacking hardware. A nyanBOX is, because it says what it is.
 
 **Found a real false positive?** [Open an issue](https://github.com/skizzophrenic/SquachWatch-CYD/issues) with the type, the confidence, the first half of the address, the name if it had one, and what the thing actually was. Turn on PRIVACY MODE before you take a photo of the screen.
 
@@ -300,7 +301,7 @@ A squad gets you:
 
 **Uploading to WiGLE.** WARDRIVE opens a page with the GPS, this drive's counts and the file. Every board can upload through the web flasher's **UPLOAD TO WIGLE**, which sends the files straight from your browser to WiGLE with your API name and token. The T-Deck Plus, T-Watch S3 Plus and Freenove S3 GPS builds can also do it themselves: **SEND KEY TO MY BOARD** gives them the key over the cable, then **UPLOAD NOW** sends what is new over your saved WiFi, and **AUTO UPLOAD** does it on the charger. The CYDs and the Cardputer have no room for the HTTPS it needs.
 
-**SEEN AT.** Anything the LOG kept with a GPS position shows it: hold the device in the LOG to open its card, tap INFO, and it starts with SEEN AT and where.
+**SEEN AT.** Anything the LOG kept with a GPS position shows it: tap the device in the LOG to open its card, tap INFO, and it starts with SEEN AT and where.
 
 **LoRa** is on the T-Watch S3, the S3 Plus and the T-Deck Plus. It decodes the public channels of Meshtastic and MeshCore, using the EU 868, US 915 or AU 915 band depending on your time zone. **LORA** (WATCH SETTINGS on the watch, Settings > TOOLS on the T-Deck) picks BOTH, MESHTASTIC, MESHCORE, LORAWAN (alerts for LoRaWAN networks in range, no mesh chats) or OFF, and **LORA CHATS** shows what was said, one tab per network. The watches only listen. The T-Deck can also send, from its keyboard, once you turn on LORA TX; that and the rest of its LoRa page are in [LORA.md](LORA.md#on-the-lilygo-t-deck-plus).
 

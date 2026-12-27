@@ -102,5 +102,19 @@ int main() {
     LogIndex::release();
     ck("all three copies", LogIndex::count() == 3);
 
+    suite("Tags, for sorting the history by kind");
+    {
+        uint16_t asked = 0;
+        ck("index builds with a tagger", LogIndex::rebuild(nullptr, 0, [](uint16_t row, const BlackBox::DetRecord& r, void* c) {
+            (*(uint16_t*)c)++; return (uint8_t)((r.mac[5] + row) & 7); }, &asked));
+        ck("asked once a row", asked == LogIndex::count());
+        bool ok = LogIndex::count() > 0;
+        for (uint16_t row = 0; row < LogIndex::count(); row++) {
+            uint16_t p; BlackBox::DetRecord r;
+            ok &= LogIndex::position(row, p) && BlackBox::readDetectionsAt(&p, 1, &r) == 1 && LogIndex::tagOf(row) == ((r.mac[5] + row) & 7);
+        }
+        ck("every row keeps its own, and its place", ok);
+        ck("none past the end", LogIndex::tagOf(LogIndex::count()) == 0);
+    }
     return report();
 }

@@ -1,44 +1,48 @@
 // SquachWatch-CYD — manual raw BLE/WiFi scanner screen implementation
+//
+// One press of SCAN listens to Bluetooth, then WiFi, on a radar with him in
+// the middle of it, and then lists what it heard by how near it is.
+// SERIOUS MODE keeps its own: one radio at a time, in the two plain windows
+// further down (SCAN.LOG while it listens, RESULTS.LOG after).
 #include "ui_rawscan.h"
-#include "ui_scroll.h"
+#include "list_ui.h"
 #include "theme.h"
 #include "privacy.h"
 #include "squachy.h"
 #include "serious.h"
 #include "settings.h"
 #include "ignore_list.h"
+#include "card_text.h"
 #include <Arduino.h>
 
-static int g_scroll = 0;
-
-// Shared by rowLayout() and uiRawScanTick() so the two can never
-// drift apart -- see rowLayout()'s own comment.
+// Shared by every layout here, so none can drift apart.
 static const int RS_TITLE_BOTTOM = 16;
-#if defined(SQW_SMALL)
-// No mini Squachy on the small boards: a 70 px strip on a 135 px screen left
-// 19 px for a list whose rows are 27, so no result ever showed.
-static const int RS_SQ_H         = 0;
-#else
-static const int RS_SQ_H         = 70;
-#endif
-// SERIOUS MODE has nobody standing there, so the list gets the room.
-static int g_foot = 0;            // rows the caller keeps for a strip over the buttons
+static int g_foot = 0;            // rows the caller keeps for a strip over the buttons (SERIOUS MODE)
 void uiRawScanSetFoot(int px) { g_foot = px; }
-static int sqBand() { return Settings::serious() ? 0 : RS_SQ_H; }
 
-// Two buttons in place of the normal three-slot bar: BACK (left) and
-// the opposite scan mode (right) -- reuses computeButtonBar()'s y/h so
-// the row lines up with every other screen's bar, just two wide
-// buttons instead of three narrower ones.
-static void bottomButtonRects(int screenW, int screenH,
-                               int& backX, int& backY, int& backW, int& backH,
-                               int& altX, int& altY, int& altW, int& altH) {
-    Theme::ButtonBarGeom g = Theme::computeButtonBar(screenW, screenH);
-    const int margin = 8, gap = 8;
-    int bw = (screenW - 2 * margin - gap) / 2;
-    backX = margin;              backY = g.y; backW = bw; backH = g.h;
-    altX  = backX + bw + gap;    altY  = g.y; altW  = bw; altH  = g.h;
+// The list, and where it was drawn: what the finger and the keys go by.
+static ListScroll s_list;
+static ListTouch  s_touch;
+static int        s_listY = 0, s_listX0 = 0, s_listX1 = 0;
+static bool       s_listUp = false;      // the list is what is on the screen
+
+// The bottom buttons, as last drawn.
+enum : uint8_t { B_BACK, B_PREV, B_NEXT, B_MAP, B_AGAIN, B_SWITCH };
+static uint8_t s_act[5], s_barN = 0;
+static void drawBar(TFT_eSPI& t, uint8_t third, const char* thirdWord, bool again) {
+    const char* lab[5]; char pg[14]; uint8_t n = 0;
+    s_act[n] = B_BACK; lab[n++] = "BACK";
+    if (s_listUp) {
+        const uint8_t at = n;
+        n = listPageButtons(s_list, t.width(), lab, n, (uint8_t)(2 + again), pg, sizeof pg, !again || t.width() >= 300);
+        for (uint8_t i = at; i < n; i++) s_act[i] = i + 1 < n ? B_PREV : B_NEXT;
+    }
+    if (again)     { s_act[n] = B_AGAIN; lab[n++] = "AGAIN"; }
+    if (thirdWord) { s_act[n] = third; lab[n++] = thirdWord; }   // last: LIST comes up under the finger that pressed MAP
+    s_barN = n;
+    Theme::drawStrip(t, lab, n);
 }
+uint8_t uiRawScanButtons() { return s_barN; }
 
 // Tracked across ticks so uiRawScanTick can fire Squachy's reactions
 // on the actual moment they happen (a new BLE device appearing, the
@@ -46,10 +50,13 @@ static void bottomButtonRects(int screenW, int screenH,
 static uint8_t g_lastBleCount = 0;
 static bool    g_reportedDone = false;
 
-static void feedReset();   // the SCAN.LOG window's clock and arrivals, further down
+static void feedReset();   // the scan's clock and arrivals, further down
 
 void uiRawScanInit(TFT_eSPI& t, bool isBle) {
-    g_scroll = 0;
+    (void)isBle;
+    s_list = ListScroll();
+    s_touch.forget();
+    s_listUp = false;
     g_lastBleCount = 0;
     g_reportedDone = false;
     feedReset();
@@ -58,52 +65,19 @@ void uiRawScanInit(TFT_eSPI& t, bool isBle) {
 }
 
 void uiRawScanResume(TFT_eSPI& t) {
+    s_touch.forget();
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
-void uiRawScanScroll(int delta) {
-    g_scroll += delta;
-    if (g_scroll < 0) g_scroll = 0;
-}
+void uiRawScanScroll(int delta) { s_list.step(delta); }
 
-RawScanTap uiRawScanHitTest(int x, int y, int screenW, int screenH) {
-    int bx, by, bw, bh, ax, ay, aw, ah;
-    bottomButtonRects(screenW, screenH, bx, by, bw, bh, ax, ay, aw, ah);
-    if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) return RawScanTap::BACK;
-    if (x >= ax && x <= ax + aw && y >= ay && y <= ay + ah) return RawScanTap::SWITCH;
-    return RawScanTap::NONE;
-}
-
-static void drawBottomBar(TFT_eSPI& t, int w, int h, bool isBle) {
-    int bx, by, bw, bh, ax, ay, aw, ah;
-    bottomButtonRects(w, h, bx, by, bw, bh, ax, ay, aw, ah);
-    Theme::drawButton(t, bx, by, bw, bh, "[ BACK ]", false);
-    Theme::drawButton(t, ax, ay, aw, ah, isBle ? "[ WIFI ]" : "[ BLE ]", false);
-}
-
-// Shared by uiRawScanTick() (drawing) and uiRawScanRowAt() (hit
-// testing) so the two can never drift apart -- rowH depends on live
-// font metrics (see the fontHeight() comment below), which is why
-// this needs a real TFT_eSPI& rather than being a compile-time
-// constant.
-static void rowLayout(TFT_eSPI& t, int w, int h, int& bodyTop, int& bodyBottom, int& rowH) {
-    (void)t;
-    Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
-    // Inside the RESULTS.LOG window: under its title bar, over its footer
-    // (none on the small boards, where every row counts). Two lines of the
-    // 8 px font a row.
-    bodyTop    = RS_TITLE_BOTTOM + sqBand() + 14;
-#if defined(SQW_SMALL)
-    bodyBottom = bar.y - 4 - 3 - g_foot;
-#else
-    bodyBottom = bar.y - 4 - 14 - g_foot;
-#endif
-    rowH = 21;
+int uiRawScanRowAt(int x, int y) {
+    return s_listUp && x >= s_listX0 && x < s_listX1 ? s_list.rowAt(y - s_listY) : -1;
 }
 
 // ---- The wait: SCAN.LOG ------------------------------------------------------
-// What the screen shows while a scan listens, instead of a pulsing
-// SCANNING...: a log window that prints each device as it is heard. Picked
+// SERIOUS MODE's screen while a scan listens: a log window that prints each
+// device as it is heard. The colors and the icons are the new screens' too. Picked
 // from the Live Feed lab as pass C5 (2026-11-22): a green screen with
 // scanlines, a status strip, each address unscrambling before its name types
 // in, kind icons, TRACKER / HUNT / WATCH flags, a side panel (the loudest
@@ -147,7 +121,6 @@ uint32_t startAt = 0, doneAt = 0, rxAt = 0;
 uint8_t  known = 0;
 uint32_t arrive[CAP];
 int32_t  rssiSum = 0;
-bool     holding = false;   // the feed is up (see feedHolding)
 
 // 7x7 icons, a row a byte, bit 6 the left column.
 const uint8_t I_AUD[7] = { 0x1C, 0x22, 0x41, 0x41, 0x63, 0x63, 0x00 };
@@ -482,37 +455,9 @@ static void drawFeed(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool
 // True while a finished scan still shows the feed: the WiFi names typing in,
 // then the SCAN COMPLETE card.
 static bool feedHolding(uint32_t now, bool isBle, bool done, const DetectionEngine& eng) {
-    // holding: the feed is on screen (listening, or the hold after), so the
-    // list's rows are not there to tap or for the cursor to stop on.
-    if (!done) { feed::doneAt = 0; feed::holding = true; return false; }
+    if (!done) { feed::doneAt = 0; return false; }
     if (!feed::doneAt) feed::doneAt = now ? now : 1;
-    feed::holding = now - feed::doneAt < feed::holdMs(isBle, eng);
-    return feed::holding;
-}
-
-static void feedReset() {
-    feed::startAt = millis();
-    feed::doneAt = feed::rxAt = 0;
-    feed::known = 0;
-    feed::rssiSum = 0;
-    feed::holding = false;
-}
-
-// Row index (0 = topmost visible, adjusted for current scroll) a tap
-// at (x,y) falls within, or -1 if it's outside the list entirely (the
-// Squachy strip, the button bar, or past the last row). Used to
-// disambiguate a long-press-to-watch gesture from the drag-to-scroll
-// one -- see main.cpp's RAWSCAN case.
-int uiRawScanRowAt(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
-    int bodyTop, bodyBottom, rowH;
-    rowLayout(t, screenW, screenH, bodyTop, bodyBottom, rowH);
-    if (feed::holding) return -1;             // the list is not up yet
-    if (y < bodyTop || y >= bodyBottom) return -1;
-    // The list's own column: the summary beside it is not a row, and the
-    // cursor's highlight should stop where the rows do (drawList's fx0..fx1).
-    const int ww = screenW - 8, fx1 = ww >= 290 ? screenW - 96 : screenW - 7;
-    if (x < 8 || x > fx1) return -1;
-    return g_scroll + (y - bodyTop) / rowH;
+    return now - feed::doneAt < feed::holdMs(isBle, eng);
 }
 
 // ---- The results: RESULTS.LOG ------------------------------------------------
@@ -575,14 +520,18 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
 
     // The rows.
     const int bodyH = listBottom - listTop;
-    uiClampScroll(g_scroll, count, bodyH, rowH);
-    const int max = bodyH / rowH;
-    const bool scrolls = count > max;
+    s_list.rh = rowH; s_list.hh = 0; s_list.secs = 0; s_list.rows = count; s_list.body = bodyH;
+    s_list.clamp();
+    s_listY = listTop; s_listX0 = fx0; s_listX1 = fx1;
+    const bool scrolls = s_list.most() > 0;
+    int firstWhole = -1, lastWhole = 0;
     const int rr = fx1 - (scrolls ? 6 : 2);           // the rows' right edge, clear of the scrollbar
-    for (int i = 0; i < max && g_scroll + i < count; i++) {
-        const int idx = g_scroll + i;
-        const int ry = listTop + i * rowH, l2 = ry + 10;
-        if (i + 1 < max && idx + 1 < count) t.drawFastHLine(fx0, ry + rowH - 2, rr - fx0, STRIP);
+    { ClipTo clip(t, fx0, listTop, fx1 - fx0, bodyH);
+    for (int idx = s_list.firstAt(s_list.top); idx < count; idx++) {
+        const int at = listTop + (int)(s_list.rowY((uint16_t)idx) - s_list.top), ry = at + clip.y, l2 = ry + 10;
+        if (at >= listBottom) break;
+        if (at >= listTop && at + rowH <= listBottom) { if (firstWhole < 0) firstWhole = idx; lastWhole = idx; }
+        if (idx + 1 < count) t.drawFastHLine(fx0, ry + rowH - 2, rr - fx0, STRIP);
         const uint8_t* ic; uint16_t icC; int rssi; const uint8_t* addr; bool tracker = false;
         char name[40], line2[28];
         char pv[40];
@@ -630,14 +579,9 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
             else           t.fillTriangle(ax, ay, ax + 6, ay, ax + 3, ay + 6, Theme::RED);
         }
     }
-    // The scrollbar, in the list's own colours.
-    if (scrolls) {
-        const int sx = fx1 - 3;
-        t.fillRect(sx, listTop, 2, bodyH, STRIP);
-        const int th = bodyH * max / count < 6 ? 6 : bodyH * max / count;
-        const int ty = listTop + (bodyH - th) * g_scroll / (count - max);
-        t.fillRect(sx, ty, 2, th, ON);
     }
+    // The scrollbar, in the list's own colours.
+    listBar(t, s_list, fx1 - 3, listTop, 2, STRIP, ON);
 
     // The summary.
     if (side) {
@@ -717,32 +661,342 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
     if (footer && count) {
         const int fy = listBottom + 3;
         t.drawFastHLine(ix0, fy - 2, ix1 - ix0, STRIP);
-        txt(t, "HOLD A ROW TO OPEN IT", fx0 + 2, fy + 1, LABEL);
-        const int last = g_scroll + max < count ? g_scroll + max : count;
-        snprintf(b, sizeof b, "%d-%d OF %u", g_scroll + 1, last, (unsigned)count);
-        if (fx0 + 2 + t.textWidth("HOLD A ROW TO OPEN IT") + 8 + t.textWidth(b) < ix1 - 2) txtR(t, b, ix1 - 2, fy + 1, ON);
+        txt(t, "TAP A ROW TO OPEN IT", fx0 + 2, fy + 1, LABEL);
+        snprintf(b, sizeof b, "%d-%d OF %u", firstWhole + 1, lastWhole + 1, (unsigned)count);
+        if (fx0 + 2 + t.textWidth("TAP A ROW TO OPEN IT") + 8 + t.textWidth(b) < ix1 - 2) txtR(t, b, ix1 - 2, fy + 1, ON);
     }
 }
 
+// ---- both radios at once -----------------------------------------------------
+namespace feed {
+// Everything heard, strongest first. A network with several boxes is one of
+// these, for its strongest.
+enum : uint8_t { F_WIFI = 1, F_OPEN = 2, F_PLACED = 4, F_DOT = 8 };
+struct Ent { uint8_t idx; int8_t rssi; uint8_t n, f; int16_t x, y; };   // x, y: its spot on the radar
+const uint8_t ENTS = 60;                  // twenty from Bluetooth at most (RAW_BLE_CAP)
+Ent      s_ent[ENTS];
+uint8_t  s_entN = 0, s_row[ENTS];         // s_row: which of them the list shows, in order
+uint8_t  s_cntB = 0, s_cntW = 0, s_tab = 0;   // tab: 0 all, 1 Bluetooth, 2 WiFi
+uint8_t  s_perCh[14];                     // WiFi boxes on each channel
+bool     s_map = false, s_netsIn = false;
+uint32_t s_openAt = 0;                    // when the list came up
+
+const char* const DIST[3] = { "VERY CLOSE", "NEAR", "FAR" };
+int distOf(int r) { return r >= -55 ? 0 : r >= -74 ? 1 : 2; }
+
+const char* kindWords(const RawBleResult* r, bool tracker) {
+    if (tracker) return "Tracker";
+    switch (r->kind) {
+        case RAW_KIND_IPHONE:  return "iPhone";
+        case RAW_KIND_ANDROID: return "Android phone";
+        case RAW_KIND_AIRPODS: return "AirPods";
+        case RAW_KIND_SAMSUNG: return "Samsung";
+        case RAW_KIND_APPLE:   return "Apple device";
+        default:               return "No name";
+    }
+}
+
+void listRows() {
+    s_list.rows = 0; s_list.secs = 0;
+    int g = -1;
+    for (uint8_t i = 0; i < s_entN; i++) {
+        if (s_tab && (s_tab == 2) != ((s_ent[i].f & F_WIFI) != 0)) continue;
+        if (distOf(s_ent[i].rssi) != g) { g = distOf(s_ent[i].rssi); s_list.at[s_list.secs++] = s_list.rows; }
+        s_row[s_list.rows++] = i;
+    }
+}
+void put(uint8_t idx, int8_t rssi, uint8_t n, uint8_t f) {
+    if (s_entN == ENTS) { if (s_ent[ENTS - 1].rssi >= rssi) return; s_entN--; }
+    s_ent[s_entN++] = Ent{ idx, rssi, n, f, 0, 0 };
+}
+// What the engine has heard since last time.
+void sync(const DetectionEngine& eng, uint32_t now, bool done) {
+    const uint8_t nb = eng.rawBleCount();
+    for (uint8_t i = known; i < nb && i < CAP; i++) arrive[i] = now;
+    if (nb > known) known = nb;
+    bool moved = false;
+    for (uint8_t i = 0; i < nb; i++) {
+        const RawBleResult* r = eng.rawBleAt(i);
+        if (!r) continue;
+        uint8_t k = 0;
+        while (k < s_entN && (s_ent[k].idx != i || (s_ent[k].f & F_WIFI))) k++;
+        if (k == s_entN) { put(i, r->rssi, 1, 0); moved = true; }
+        else if (s_ent[k].rssi != r->rssi) {
+            if (distOf(r->rssi) != distOf(s_ent[k].rssi)) s_ent[k].f &= (uint8_t)~(F_PLACED | F_DOT);
+            s_ent[k].rssi = r->rssi; moved = true;
+        }
+    }
+    s_cntB = nb;
+    if (done && !s_netsIn) {
+        s_netsIn = moved = true;
+        // rawWifiSsid() answers in a buffer of its own, over and over, so the
+        // names are told apart by a number made from each.
+        uint32_t name[64]; uint8_t nw = eng.rawWifiCount();
+        if (nw > 64) nw = 64;
+        for (uint8_t i = 0; i < nw; i++) {
+            uint32_t v = 2166136261u;
+            for (const char* p = eng.rawWifiSsid(i); *p; p++) v = (v ^ (uint8_t)*p) * 16777619u;
+            name[i] = v;
+            const uint8_t c = eng.rawWifiChannel(i); if (c && c < 14) s_perCh[c]++;
+        }
+        for (uint8_t i = 0; i < nw; i++) {
+            const int8_t r = eng.rawWifiRssi(i); uint8_t same = 0; bool first = true;
+            for (uint8_t j = 0; j < nw; j++) if (name[j] == name[i]) { const int8_t q = eng.rawWifiRssi(j); same++; if (q > r || (q == r && j < i)) first = false; }
+            if (!first) continue;
+            put(i, r, same, (uint8_t)(F_WIFI | (eng.rawWifiOpen(i) ? F_OPEN : 0))); s_cntW++;
+        }
+    }
+    if (!moved) return;
+    for (uint8_t i = 1; i < s_entN; i++) {
+        const Ent e = s_ent[i]; uint8_t j = i;
+        while (j && s_ent[j - 1].rssi < e.rssi) { s_ent[j] = s_ent[j - 1]; j--; }
+        s_ent[j] = e;
+    }
+    listRows();
+}
+
+void iconBig(TFT_eSPI& t, int x, int y, const uint8_t* rows, uint16_t c, int z) {
+    for (int j = 0; j < 7; j++) for (int i = 0; i < 7; ) {
+        if (!(rows[j] & (0x40 >> i))) { i++; continue; }
+        int n = 1; while (i + n < 7 && rows[j] & (0x40 >> (i + n))) n++;
+        t.fillRect(x + i * z, y + j * z, n * z, z, c); i += n;
+    }
+}
+void bars4(TFT_eSPI& t, int xr, int y, int rssi, int hh, uint16_t on) {
+    const int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -77 ? 2 : 1, bw = hh > 18 ? 5 : 3, p = bw + 2;
+    for (int i = 0; i < 4; i++) { const int b = hh * (i + 1) / 4; t.fillRect(xr - (4 - i) * p + 2, y + hh - b, bw, b, i < n ? on : DIM); }
+}
+void lockAt(TFT_eSPI& t, int x, int y, uint16_t c, bool open) {
+    t.drawRoundRect(x + 2, y, 7, 8, 3, c); if (open) t.fillRect(x + 7, y + 3, 3, 3, Theme::BLACK);
+    t.fillRect(x, y + 5, 11, 8, c); t.fillRect(x + 5, y + 7, 1, 3, Theme::BLACK);
+}
+struct SG { int x0, y0, ww, wh, top, bot, rh, hh, chips, side; bool big; };
+SG sgeo(int w, int h) {
+    SG g; const int s = w < h ? w : h; g.big = s >= 320; const bool small = s < 200;
+    g.x0 = small ? 2 : 4; g.y0 = RS_TITLE_BOTTOM + 1; g.ww = w - 2 * g.x0; g.wh = Theme::computeButtonBar(w, h).y - 4 - g.y0;
+    g.rh = small ? 14 : g.big ? 38 : 26; g.hh = small ? 11 : g.big ? 18 : 13;
+    g.chips = small ? 0 : g.big ? 32 : 24;
+    g.side = w >= 440 ? 124 : 0;
+    g.top = g.y0 + 13 + (g.chips ? g.chips + 4 : 0); g.bot = g.y0 + g.wh - (small ? 1 : g.big ? 20 : 13);
+    return g;
+}
+void foot(TFT_eSPI& t, const SG& g, bool back, const char* left, const char* right) {
+    if (g.y0 + g.wh - g.bot < 9) return;                       // no room on the smallest
+    Theme::bodyFontOn(t); const int fh = t.fontHeight(), y = g.bot + (g.y0 + g.wh - g.bot - fh) / 2;
+    if (back) { t.fillRect(g.x0 + 1, g.bot, g.ww - 2, g.y0 + g.wh - g.bot - 1, ON); txt(t, g.ww < 260 ? "SCAN DONE. ALERTS BACK ON" : "SCAN DONE. ALERTS ARE BACK ON", g.x0 + 5, y, Theme::BLACK); }
+    else { t.drawFastHLine(g.x0 + 3, g.bot, g.ww - 6, STRIP); txt(t, left, g.x0 + 5, y, LABEL); }
+    if (right) txtR(t, right, g.x0 + g.ww - 5, y, back ? Theme::BLACK : ON);
+    Theme::bodyFontOff(t);
+}
+// Him, standing in it. TERMINAL MODE has nobody.
+void himAt(TFT_eSPI& t, int cx, int top, int sh, uint32_t now, bool advance) {
+    if (Settings::boringMode()) return;
+    Squachy::holdBubble(true); Squachy::standHere(); Squachy::tick(t, cx, top, sh, now, advance, 0.3f, false, 0); Squachy::holdBubble(false);
+}
+
+void drawRow2(TFT_eSPI& t, const DetectionEngine& eng, const Ent& e, const SG& g, int lx, int rr, int y, bool pressed, int slide) {
+    const uint8_t* ic; uint16_t icC; const uint8_t* addr; bool tracker = false; char pv[40], name[40], b[8];
+    const bool wifi = e.f & F_WIFI, open = e.f & F_OPEN, close = distOf(e.rssi) == 0;
+    if (!wifi) {
+        const RawBleResult* r = eng.rawBleAt(e.idx); if (!r) return;
+        tracker = isTracker(eng, r->mac); ic = bleIcon(r, tracker, icC); addr = r->mac;
+        snprintf(name, sizeof name, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : kindWords(r, tracker));
+    } else {
+        ic = I_NET; icC = ON; addr = eng.rawWifiBssid(e.idx); const char* nm = Privacy::name(eng.rawWifiSsid(e.idx), pv, sizeof pv);
+        snprintf(name, sizeof name, "%s", nm[0] ? nm : "Hidden network");
+    }
+    const int in = g.rh - 2, z = g.rh < 22 ? 1 : 3, isz = 7 * z;
+    t.fillRect(lx, y, rr - lx, in, pressed ? DIM : STRIP);
+    iconBig(t, lx + 4 + slide, y + (in - isz) / 2 + 1, ic, icC, z);
+    int xr = rr - 5; const int bh = g.rh < 22 ? 10 : 14; bars4(t, xr, y + (in - bh) / 2, e.rssi, bh, close ? HOT : ON); xr -= 24;
+    Theme::bodyFontOn(t); const int fh = t.fontHeight(), fy = y + (in - fh - 3) / 2;
+    auto flag = [&](const char* s, uint16_t c) { const int tw = t.textWidth(s) + 6; xr -= tw; t.fillRect(xr, fy, tw, fh + 3, c); txt(t, s, xr + 3, fy + 2, Theme::BLACK); xr -= 4; };
+    if (wifi) {
+        if (g.rh >= 22) { lockAt(t, xr - 11, y + (in - 13) / 2, open ? HOT : LABEL, open); xr -= 16; }
+        if (open) flag("OPEN", HOT);
+        if (e.n > 1) { snprintf(b, sizeof b, "x%u", e.n); flag(b, LABEL); }
+    }
+    if (tracker) flag("TRACKER", HOT);
+    if (addr && eng.isHunted(addr, !wifi)) flag("HUNT", Theme::VAPOR_PINK); else if (addr && eng.isWatched(addr, !wifi)) flag("WATCHING", BLUE);
+    if (addr && IgnoreList::contains(addr)) flag("IGNORED", LABEL);
+    Theme::bodyFontOff(t);
+    t.setTextSize(g.rh < 22 ? 1 : 2); const int nx = lx + 4 + isz + 7; if (t.textWidth(name) > xr - nx) t.setTextSize(1);
+    fit(t, name, xr - nx); txt(t, name, nx + slide, y + (in - t.fontHeight()) / 2 + 1, close ? HOT : TEXT); t.setTextSize(1);
+}
+
+void drawTabs(TFT_eSPI& t, const SG& g) {
+    static const char* const TAB[3] = { "ALL", "BLUETOOTH", "WIFI" }; const unsigned nn[3] = { (unsigned)(s_cntB + s_cntW), s_cntB, s_cntW };
+    const int cw = (g.ww - 6 - 6) / 3, y = g.y0 + 13; char b[8];
+    t.setTextSize(2); const int two = t.textWidth("00"); Theme::bodyFontOn(t); const bool stack = two + 5 + t.textWidth(TAB[1]) > cw - 4; Theme::bodyFontOff(t);
+    for (int i = 0; i < 3; i++) {
+        const int x = g.x0 + 3 + i * (cw + 3); const bool on = s_tab == i; const uint16_t c1 = on ? Theme::BLACK : TEXT, c2 = on ? Theme::BLACK : ON;
+        t.fillRect(x, y, cw, g.chips, on ? ON : STRIP); snprintf(b, sizeof b, "%u", nn[i]);
+        t.setTextSize(stack ? 1 : 2); const int nw = t.textWidth(b);
+        if (stack) { txt(t, b, x + (cw - nw) / 2, y + 3, c1); txtC(t, TAB[i], x + cw / 2, y + g.chips - 11, c2); continue; }
+        Theme::bodyFontOn(t); const int lw = t.textWidth(TAB[i]), fh = t.fontHeight(); Theme::bodyFontOff(t);
+        const int sx = x + (cw - nw - 5 - lw) / 2; t.setTextSize(2); txt(t, b, sx, y + (g.chips - 16) / 2, c1);
+        Theme::bodyFontOn(t); txt(t, TAB[i], sx + nw + 5, y + (g.chips - fh) / 2, c2); Theme::bodyFontOff(t);
+    }
+    t.setTextSize(1);
+}
+
+void list2(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool back, int w, int h, bool advance) {
+    const SG g = sgeo(w, h); char b[40];
+    snprintf(b, sizeof b, "%u FOUND", (unsigned)(s_cntB + s_cntW));
+    frame(t, g.x0, g.y0, g.ww, g.wh, "RESULTS.LOG", b);
+    const int lx = g.x0 + 3, lr = g.x0 + g.ww - 3 - g.side, body = g.bot - g.top;
+    if (g.chips) drawTabs(t, g);
+    s_list.rh = g.rh; s_list.hh = g.hh; s_list.body = body;
+    s_list.tick(now); s_list.clamp();
+    s_listY = g.top; s_listX0 = lx; s_listX1 = lr; s_listUp = true;
+    const int slide = now - s_openAt < 240 ? (int)(240 - (now - s_openAt)) * 40 / 240 : 0, rr = lr - (s_list.most() ? 8 : 2);
+    const int press = s_touch.down() ? s_list.rowAt(s_touch.y - g.top) : -1;
+    int first = -1, last = 0;                                  // the ones all there
+    {
+        ClipTo clip(t, lx, g.top, lr - lx, body);
+        for (uint8_t k = 0; k < s_list.secs; k++) {
+            const int y = g.top + (int)(s_list.headY(k) - s_list.top);
+            if (y + g.hh <= g.top || y >= g.bot) continue;
+            const int gd = distOf(s_ent[s_row[s_list.at[k]]].rssi), Y = y + clip.y;
+            Theme::bodyFontOn(t); const int fh = t.fontHeight(), ty = Y + (g.hh - fh) / 2;
+            txt(t, DIST[gd], lx + 2, ty, gd == 0 ? HOT : gd == 1 ? ON : LABEL); int x = lx + 2 + t.textWidth(DIST[gd]) + 6;
+            snprintf(b, sizeof b, "%u", (unsigned)((k + 1 < s_list.secs ? s_list.at[k + 1] : s_list.rows) - s_list.at[k])); txt(t, b, x, ty, TEXT); x += t.textWidth(b) + 6;
+            t.drawFastHLine(x, Y + g.hh / 2, rr - x, DIM); Theme::bodyFontOff(t);
+        }
+        for (uint16_t i = s_list.firstAt(s_list.top); i < s_list.rows; i++) {
+            const int y = g.top + (int)(s_list.rowY(i) - s_list.top);
+            if (y >= g.bot) break;
+            if (y >= g.top && y + g.rh <= g.bot + 1) { if (first < 0) first = i; last = i; }
+            drawRow2(t, eng, s_ent[s_row[i]], g, lx, rr, y + clip.y, press == (int)i, slide);
+        }
+    }
+    if (!s_list.rows) { t.setTextSize(2); txtC(t, "NOTHING HEARD", (lx + lr) / 2, (g.top + g.bot) / 2 - 8, ON); t.setTextSize(1); }
+    listBar(t, s_list, lr - 5, g.top, 4, STRIP, ON);
+    if (g.side) {
+        const int px = lr + 4, pw = g.side - 6; t.drawFastVLine(lr, g.top, body, STRIP);
+        int sh = body - 82; if (sh > 116) sh = 116;
+        static const uint8_t PICK[3] = { 1, 6, 11 }; int best = 1, bl = 999;
+        for (int k = 0; k < 3; k++) { int l = 0; for (int c = PICK[k] - 2; c <= PICK[k] + 2; c++) if (c > 0 && c < 14) l += s_perCh[c]; if (l < bl) { bl = l; best = PICK[k]; } }
+        Theme::bodyFontOn(t); txt(t, "QUIETEST", px + 2, g.top, LABEL); snprintf(b, sizeof b, "CHANNEL %d", best); txt(t, b, px + 2, g.top + t.fontHeight() + 1, TEXT); const int gy = g.top + 2 * t.fontHeight() + 6; Theme::bodyFontOff(t);
+        for (int c = 1; c < 14; c++) { const int bh = 3 + (s_perCh[c] > 5 ? 5 : s_perCh[c]) * 6; t.fillRect(px + 2 + (c - 1) * 9, gy + 34 - bh, 7, bh, c == best ? HOT : s_perCh[c] ? ON : DIM); }
+        himAt(t, px + pw / 2, g.bot - 2 - sh, sh, now, advance);
+    }
+    if (s_list.rows) snprintf(b, sizeof b, "%d-%d OF %u", first + 1, last + 1, (unsigned)s_list.rows); else b[0] = 0;
+    foot(t, g, back, "TAP ONE TO OPEN IT", b);
+}
+
+// ---- the radar ----
+// Three bands for how near. Which way a thing is, the board cannot tell, so
+// each gets a spot of its own on its band, and keeps it.
+const uint8_t BAND[3] = { 52, 73, 92 };
+int s_rcx = 0, s_rcy = 0, s_rR = 0, s_rRad = 0;                // the radar as last drawn
+bool s_radarUp = false;
+void place(int clear) {
+    for (uint8_t i = 0; i < s_entN; i++) {
+        Ent& e = s_ent[i];
+        if (e.f & F_PLACED) continue;
+        const int r = s_rR * BAND[distOf(e.rssi)] / 100, seed = e.idx + (e.f & F_WIFI ? 20 : 0);
+        e.f |= F_PLACED | F_DOT;                               // no room: a dot on its band
+        for (int k = 0; k < 14 && (e.f & F_DOT); k++) {
+            const float a = 0.5f + (seed + k * 5) * 2.39996f, sx = cosf(a), sy = sinf(a);
+            if (sy > 0.955f) continue;                         // the band's name is there
+            e.x = (int16_t)(s_rcx + sx * r); e.y = (int16_t)(s_rcy + sy * r); bool ok = true;
+            for (uint8_t j = 0; j < s_entN && ok; j++) {
+                const Ent& o = s_ent[j]; const int dx = o.x - e.x, dy = o.y - e.y;
+                if (j != i && (o.f & (F_PLACED | F_DOT)) == F_PLACED && dx * dx + dy * dy < clear * clear) ok = false;
+            }
+            if (ok) e.f &= (uint8_t)~F_DOT;
+        }
+    }
+}
+// Which one a tap is on: the nearest spot, if any is near enough.
+int spotAt(int x, int y) {
+    int best = -1, bd = (s_rRad + 8) * (s_rRad + 8);
+    for (uint8_t i = 0; i < s_entN; i++) {
+        const int dx = s_ent[i].x - x, dy = s_ent[i].y - y, d = dx * dx + dy * dy;
+        if ((s_ent[i].f & F_PLACED) && d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+void radar(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool scanning, bool back, uint32_t leftMs, int w, int h, bool advance) {
+    SG g = sgeo(w, h); char b[24]; if (g.y0 + g.wh - g.bot < 9) g.bot = g.y0 + g.wh - 11;
+    s_listUp = false; s_radarUp = true;
+    const unsigned total = s_cntB + s_cntW;
+    t.fillRect(g.x0, g.y0, g.ww, g.wh, Theme::BLACK); t.drawRect(g.x0, g.y0, g.ww, g.wh, Theme::PURPLE);
+    const int top = g.y0 + 2, bot = g.bot, cx = g.x0 + g.ww / 2, cy = (top + bot) / 2; int R = (bot - top) / 2 - 1; if (R > g.ww / 2 - 4) R = g.ww / 2 - 4;
+    // Three flat bands, darkest outside.
+    t.fillCircle(cx, cy, R, STRIPE); t.fillCircle(cx, cy, R * 83 / 100, STRIP); t.fillCircle(cx, cy, R * 62 / 100, Theme::blend(STRIP, DIM, 150));
+    // The sweep: a wedge that fades behind its edge.
+    if (scanning) {
+        const float a = (now % 5984u) * 0.0021f;               // twice round, near enough, and never a big number
+        for (int k = 5; k >= 0; k--) {
+            const float a0 = a - k * 0.11f, a1 = a0 - 0.12f; const uint16_t c = k > 3 ? Theme::blend(STRIP, DIM, 200) : k > 1 ? DIM : LABEL;
+            t.fillTriangle(cx, cy, cx + (int)(cosf(a0) * R), cy + (int)(sinf(a0) * R), cx + (int)(cosf(a1) * R), cy + (int)(sinf(a1) * R), c);
+        }
+        t.drawLine(cx, cy, cx + (int)(cosf(a) * R), cy + (int)(sinf(a) * R), ON);
+    }
+    t.fillCircle(cx, cy, R * 41 / 100, Theme::BLACK); for (int f = 0; f < 4; f++) { static const uint8_t RING[4] = { 100, 83, 62, 41 }; t.drawCircle(cx, cy, R * RING[f] / 100, LABEL); }
+    Theme::bodyFontOn(t); const int fh = t.fontHeight();
+    if (R > 60) { txtC(t, "CLOSE", cx + 1, cy + R * 52 / 100 - fh / 2, HOT); txtC(t, "NEAR", cx + 1, cy + R * 73 / 100 - fh / 2, ON); txtC(t, "FAR", cx + 1, cy + R * 92 / 100 - fh / 2, LABEL); }
+    if (Settings::boringMode()) txtC(t, "YOU", cx + 1, cy - fh / 2, TEXT);
+    Theme::bodyFontOff(t);
+    { const int sh = R * 72 / 100; himAt(t, cx, cy - sh / 2 - 14, sh + 16, now, advance); }
+    // Everything heard so far.
+    const int z = R < 60 ? 1 : g.big ? 3 : 2, rad = 7 * z / 2 + 3; int newest = -1; uint32_t na = 0;
+    if (cx != s_rcx || cy != s_rcy || R != s_rR) { s_rcx = cx; s_rcy = cy; s_rR = R; for (uint8_t i = 0; i < s_entN; i++) s_ent[i].f &= (uint8_t)~(F_PLACED | F_DOT); }
+    s_rRad = rad;
+    place(rad * 2 + 1);
+    {
+        ClipTo clip(t, g.x0 + 1, g.y0 + 1, g.ww - 2, g.bot - g.y0 - 1);
+        for (int k = s_entN - 1; k >= 0; k--) {
+            const Ent& e = s_ent[k]; const int x = e.x + clip.x, y = e.y + clip.y; uint32_t age = 9999; const uint8_t* ic; uint16_t c;
+            if (e.f & F_WIFI) { ic = I_NET; c = ON; }
+            else {
+                const RawBleResult* r = eng.rawBleAt(e.idx); if (!r) continue;
+                if (e.idx < CAP) age = now - arrive[e.idx];
+                ic = bleIcon(r, isTracker(eng, r->mac), c);
+                if (age < 1500 && (newest < 0 || age < na)) { newest = e.idx; na = age; }
+            }
+            if (scanning && age < 500) t.drawCircle(x, y, 8 + (int)age / 22, TEXT);
+            if (e.f & F_DOT) { t.fillCircle(x, y, 2, c); continue; }
+            t.fillCircle(x, y, rad, Theme::BLACK); t.drawCircle(x, y, rad, scanning && age < 900 ? TEXT : c); iconBig(t, x - 7 * z / 2, y - 7 * z / 2, ic, c, z);
+        }
+    }
+    // How many, on the left; how long, on the right.
+    Theme::bodyFontOn(t);
+    snprintf(b, sizeof b, "%u", total); const int cap = g.big ? 40 : 26; const unsigned left = (unsigned)((leftMs + 999) / 1000);
+    CardText::big(t, g.x0 + 6, top + 4, b, cap, 60, TEXT); txt(t, "FOUND", g.x0 + 7, top + 8 + cap, LABEL);
+    if (scanning) { snprintf(b, sizeof b, "%u", left); const int bw = CardText::bigW(b, cap, 60); CardText::big(t, g.x0 + g.ww - 6 - bw, top + 4, b, cap, 60, HOT); txtR(t, left == 1 ? "SECOND" : "SECONDS", g.x0 + g.ww - 6, top + 8 + cap, LABEL); }
+    if (newest >= 0 && scanning) {
+        const RawBleResult* r = eng.rawBleAt((uint8_t)newest); char pv[40]; const int gd = distOf(r->rssi);
+        snprintf(b, sizeof b, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : kindWords(r, isTracker(eng, r->mac)));
+        fit(t, b, g.ww - 20); txt(t, b, g.x0 + 6, bot - fh - 3, TEXT); txtR(t, gd == 0 ? "very close" : gd == 1 ? "near" : "far", g.x0 + g.ww - 6, bot - fh - 3, gd ? ON : HOT);
+    }
+    if (scanning) {
+        const int fy = g.bot, fhh = g.y0 + g.wh - g.bot - 1; t.fillRect(g.x0 + 1, fy, g.ww - 2, fhh, Theme::AMBER); snprintf(b, sizeof b, "BACK IN %u S", left);
+        txt(t, "ALERTS PAUSED", g.x0 + 5, fy + (fhh - fh) / 2 + 1, Theme::BLACK); txtR(t, b, g.x0 + g.ww - 5, fy + (fhh - fh) / 2 + 1, Theme::BLACK);
+    }
+    Theme::bodyFontOff(t);
+    if (!scanning) foot(t, g, back, "TAP ONE TO OPEN IT", nullptr);
+}
+}  // namespace feed
+
+static void feedReset() {
+    feed::startAt = millis();
+    feed::doneAt = feed::rxAt = 0;
+    feed::known = 0;
+    feed::rssiSum = 0;
+    feed::s_entN = feed::s_cntB = feed::s_cntW = feed::s_tab = 0;
+    feed::s_map = feed::s_netsIn = feed::s_radarUp = false;
+    memset(feed::s_perCh, 0, sizeof feed::s_perCh);
+}
+
 void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool isBle, bool done,
-                    bool advance) {
+                    uint32_t leftMs, bool backOn, bool advance) {
     int w = t.width();
     int h = t.height();
-
-    // Squachy gets a small strip of his own below the title bar -- a
-    // mini version of his CLEAR-screen self (minScale below his usual
-    // scale-1.0 floor, see squachy.h), at 80% of his normal size. sqH
-    // is sized so that scale comfortably lands at ~0.8 on its own
-    // (charAvail = sqH - his 16px bubble row =~ BASE_HEIGHT * 0.8);
-    // minScale is there as a floor, not the thing forcing this size.
-    const int sqTop = RS_TITLE_BOTTOM;
-    const int sqH    = sqBand();
-    int listTop, listBottom, rowH;
-    rowLayout(t, w, h, listTop, listBottom, rowH);
-    // The whole area under Squachy, which the background and the windows fill.
-    const int bodyTop    = RS_TITLE_BOTTOM + sqH;
+    const bool ser = Settings::serious();
     const int bodyBottom = Theme::computeButtonBar(w, h).y - 4;
-
 
     // Fire Squachy's reactions on the actual moment they happen, not
     // every frame: a new BLE device appearing (WiFi's count only ever
@@ -754,40 +1008,16 @@ void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool i
         if (n > g_lastBleCount) Squachy::scanReaction(Squachy::ScanMoment::HIT);
         g_lastBleCount = n;
     }
+    if (!ser) feed::sync(eng, now, done);
     if (done && !g_reportedDone) {
         g_reportedDone = true;
-        uint8_t n = isBle ? eng.rawBleCount() : eng.rawWifiCount();
-        Squachy::scanReaction(n > 0 ? Squachy::ScanMoment::DONE_FOUND : Squachy::ScanMoment::DONE_EMPTY, n);
+        const uint8_t n = !ser ? feed::s_entN : isBle ? eng.rawBleCount() : eng.rawWifiCount();
+        Squachy::scanReaction(n > 0 ? Squachy::ScanMoment::DONE_FOUND : Squachy::ScanMoment::DONE_EMPTY, 0);
     }
 
-    // Whatever background style is picked in Settings, drawn ONCE as a
-    // single continuous pass from just below the title bar all the way
-    // to the bottom of the list (sqTop..bodyBottom) -- Squachy's strip
-    // and the results list used to each get their own separate call
-    // (the strip via a setViewport crop of a *full-screen-scaled*
-    // render, the list via its own bodyTop..bodyBottom-scaled render),
-    // which are two different scalings/phases of the "same" effect and
-    // read as two disconnected backgrounds stacked on top of each
-    // other, with a visible seam and brightness jump where they met.
-    // One call means one continuous scaling, so it reads as one scene
-    // Squachy happens to be standing in front of instead of a patchwork.
-    // Dimmed the same way Settings'/LOG's bodies are (see
-    // Theme::dimPaletteForOverlay()'s comment) -- needed for the list
-    // text below to stay legible, and looks fine behind Squachy too;
-    // none of the states below (scanning/empty/results) draw an opaque
-    // full-row fill of their own, just a drawFastHLine separator and
-    // per-field two-arg setTextColor() calls that already erase their
-    // own glyph cells.
+    // The background, dimmed, behind the windows. It starts at the TOP OF THE
+    // SCREEN: nothing owns the old title bar's rows now but the corner icons.
     Theme::Palette saved = Theme::dimPaletteForOverlay(179);
-        // The background starts at the TOP OF THE SCREEN, not at the body's own
-    // top. Those first sixteen rows used to be the title bar's; nothing owns
-    // them now except the two corner buttons, which draw their own opaque
-    // boxes over whatever is behind them. Leaving the animation to start
-    // below them left a flat dead strip across the top of this screen --
-    // the same relic CLEAR had, and the same fix.
-    //
-    // Only the BACKGROUND moves. Everything else on this screen still
-    // begins where it did, so no content shifts.
     const int bgTop = 0;
 if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
@@ -811,24 +1041,109 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
     t.fillRect(0, bodyBottom, w, Theme::computeButtonBar(w, h).y - bodyBottom, Theme::BG);
 #endif
     char title[32];
-    snprintf(title, sizeof(title), ">> %s SCAN <<", isBle ? "BLE" : "WIFI");
+    snprintf(title, sizeof(title), !ser ? ">> SCAN <<" : isBle ? ">> BLE SCAN <<" : ">> WIFI SCAN <<");
     Theme::drawTitleBar(t, title);
+#if SQW_SERIOUS
+    feed::ink();
+#endif
 
-    // No viewport needed now that the background above already covers
-    // this whole strip directly at its real screen position -- drawn
-    // straight on top of it, same as ui_hunt.cpp/ui_watchalert.cpp's
-    // mini cameos already do.
-    if (sqH > 0) Squachy::tick(t, w / 2, sqTop, sqH, now, advance, 0.8f, !done);
-
-    // While it listens, and for a moment after: the SCAN.LOG window.
-    const bool hold = feedHolding(now, isBle, done, eng);
-    if (!done || hold) {
-        drawFeed(t, now, eng, isBle, done, bodyTop - 2, bodyBottom - g_foot, w);
-        drawBottomBar(t, w, h, isBle);
+    if (!ser) {
+        // The radar while it listens and for a moment after, then the list,
+        // with the radar a button away.
+        using namespace feed;
+        if (!done) { doneAt = 0; s_map = false; } else if (!doneAt) doneAt = now ? now : 1;
+        if (!done || s_map || now - doneAt < HOLD_MS) {
+            radar(t, now, eng, !done, backOn, leftMs, w, h, advance);
+            s_openAt = now;
+            drawBar(t, B_MAP, done ? "LIST" : nullptr, done);
+        } else {
+            s_radarUp = false;
+            list2(t, now, eng, backOn, w, h, advance);
+            drawBar(t, B_MAP, "MAP", true);
+        }
         return;
     }
 
-    drawList(t, eng, isBle, w, h, listTop, listBottom, rowH);
-    drawBottomBar(t, w, h, isBle);
+    // While it listens, and for a moment after: the SCAN.LOG window.
+    const bool hold = feedHolding(now, isBle, done, eng);
+    s_listUp = !(!done || hold);
+    if (!s_listUp) {
+        drawFeed(t, now, eng, isBle, done, RS_TITLE_BOTTOM - 2, bodyBottom - g_foot, w);
+    } else {
+        // Inside the RESULTS.LOG window: under its title bar, over its footer
+        // (none on the small boards, where every row counts). Two lines of the
+        // 8 px font a row.
+#if defined(SQW_SMALL)
+        const int bottom = bodyBottom - 3 - g_foot;
+#else
+        const int bottom = bodyBottom - 14 - g_foot;
+#endif
+        s_list.tick(now);
+        drawList(t, eng, isBle, w, h, RS_TITLE_BOTTOM + 14, bottom, 21);
+    }
+    drawBar(t, B_SWITCH, isBle ? "WIFI" : "BLE", false);
+}
 
+// A card for one of the results: the log's own entry when it has one -- a
+// tracker, a camera -- else what the scan heard.
+static bool cardFor(const DetectionEngine& eng, bool ble, uint8_t idx, uint32_t now, Detection& d) {
+    d = Detection();
+    if (ble) {
+        const RawBleResult* r = eng.rawBleAt(idx);
+        if (!r) return false;
+        memcpy(d.mac, r->mac, 6);
+        d.rssi = r->rssi;
+        d.channel = 0;
+        snprintf(d.name, sizeof d.name, "%s", r->name);
+        d.vendor = r->name[0] ? nullptr : rawBleKindLabel(r->kind);
+    } else {
+        const uint8_t* bssid = eng.rawWifiBssid(idx);
+        if (!bssid) return false;
+        memcpy(d.mac, bssid, 6);
+        d.rssi = eng.rawWifiRssi(idx);
+        d.channel = eng.rawWifiChannel(idx);
+        const char* ssid = eng.rawWifiSsid(idx);
+        snprintf(d.name, sizeof d.name, "%s", ssid[0] ? ssid : "(hidden)");
+    }
+    d.type = DetectionType::UNKNOWN;
+    d.firstSeen = d.lastSeen = now;
+    d.hits = 1;
+    d.prevRssi = d.rssi;
+    for (uint8_t i = 0; i < eng.logCount(); i++) {
+        const Detection* l = eng.logAt(i);
+        if (l && !memcmp(l->mac, d.mac, 6) && (l->channel == 0) == (d.channel == 0)) { d = *l; break; }
+    }
+    return true;
+}
+
+ScanTap uiRawScanTouch(const DetectionEngine& eng, bool isBle, int w, int h, int x, int y, bool valid, bool down, bool up, uint32_t now, Detection& card) {
+    const int ly = down ? y : s_touch.y, lx = down ? x : s_touch.x;
+    const bool inList = s_listUp && ly >= s_listY && ly < s_listY + s_list.body && lx < s_listX1;
+    const ListTouch::Ev e = s_touch.feed(s_list, inList, x, y, valid, down, up, now);
+    if (e == ListTouch::NONE) return ScanTap::NONE;
+    const int b = Theme::hitStrip(s_touch.x, s_touch.y, w, h, s_barN);
+    if (b >= 0) {
+        const uint8_t act = s_act[b];
+        if (act == B_PREV || act == B_NEXT) { s_list.page(act == B_NEXT ? 1 : -1); return ScanTap::NONE; }
+        if (e == ListTouch::AGAIN) return ScanTap::NONE;   // only the page buttons repeat
+        if (act == B_MAP) { feed::s_map = !feed::s_map; if (!feed::s_map) feed::doneAt = 1; }
+        return act == B_BACK ? ScanTap::BACK : act == B_AGAIN ? ScanTap::AGAIN : act == B_SWITCH ? ScanTap::SWITCH : ScanTap::NONE;
+    }
+    if (e == ListTouch::AGAIN) return ScanTap::NONE;
+    const bool ser = Settings::serious();
+    if (inList) {
+        const int i = s_list.rowAt(s_touch.y - s_listY);
+        if (i < 0) return ScanTap::NONE;
+        const feed::Ent& en = feed::s_ent[ser ? 0 : feed::s_row[i]];
+        return cardFor(eng, ser ? isBle : !(en.f & feed::F_WIFI), ser ? (uint8_t)i : en.idx, now, card) ? ScanTap::OPEN : ScanTap::NONE;
+    }
+    if (ser) return ScanTap::NONE;
+    if (s_listUp) {
+        const feed::SG g = feed::sgeo(w, h);
+        if (g.chips && s_touch.y >= g.y0 + 9 && s_touch.y < g.top) { feed::s_tab = (uint8_t)(s_touch.x * 3 / w); s_list.top = 0; feed::listRows(); }
+    } else if (feed::s_radarUp && feed::doneAt) {
+        const int i = feed::spotAt(s_touch.x, s_touch.y);
+        if (i >= 0 && cardFor(eng, !(feed::s_ent[i].f & feed::F_WIFI), feed::s_ent[i].idx, now, card)) return ScanTap::OPEN;
+    }
+    return ScanTap::NONE;
 }

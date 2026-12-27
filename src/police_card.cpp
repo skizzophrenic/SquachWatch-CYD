@@ -14,7 +14,7 @@
 
 namespace {
 constexpr uint16_t C(int r, int g, int b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); }
-constexpr uint16_t INK = 0, WHITE = 0xFFFF, REDL = C(230, 20, 40), BLUL = C(40, 80, 255);
+constexpr uint16_t INK = 0, WHITE = 0xFFFF, REDL = PoliceCard::RED_LAMP, BLUL = PoliceCard::BLUE_LAMP;
 // Its colours: navy and white with yellow, or amber on black in SERIOUS MODE.
 struct Pal { bool ser; uint16_t bg, slab, a, y, ok, dim; };
 Pal pal() {
@@ -37,16 +37,24 @@ inline int  tw(const char* s, int z) { return CardText::smallW(s, z); }
 inline int  big(TFT_eSPI& t, int x, int y, const char* s, int cap, int maxW, uint16_t c, int at = 0, int outline = 0) { return CardText::big(t, x, y, s, cap, maxW, c, at, outline, INK); }
 
 // ---- pieces -------------------------------------------------------------------
-// The light bar: red and blue trade places once a second for ten seconds,
-// then both stay lit. One slow change a second is as fast as it ever goes.
+// The lights: red on the left, blue on the right, trading places twice a second
+// for as long as the gear is there. So each side comes on once a second, and
+// it must never be made faster: three flashes a second is where a picture
+// starts to be a danger to somebody with photosensitive epilepsy.
+constexpr uint32_t SWAP_MS = 500, STILL = 0xFFFFFFFFu;     // STILL: both lit, for one that has gone
+uint16_t lamp(bool left, uint32_t q, const Pal& p) {
+    const uint16_t k = p.ser ? p.a : left ? REDL : BLUL;
+    return q == STILL || left != (bool)((q / SWAP_MS) & 1) ? k : Theme::blend(k, INK, 170);
+}
 void lightBar(TFT_eSPI& t, int x, int y, int w, int h, uint32_t q, const Pal& p) {
-    if (p.ser) { t.fillRect(x, y, w, h, p.a); return; }
-    const bool hold = q > 10000, side = (q / 1000) & 1;
     for (int i = 0; i < 16; i++) {
-        const int a = x + w * i / 16, b = x + w * (i + 1) / 16; const bool left = i < 8, on = hold || left != side;
-        const uint16_t k = left ? REDL : BLUL, c = on ? k : Theme::blend(k, INK, 170);
+        const int a = x + w * i / 16, b = x + w * (i + 1) / 16; const uint16_t c = lamp(i < 8, q, p);
         t.fillRect(a, y, b - a, h, c); t.drawFastHLine(a, y, b - a, Theme::blend(c, WHITE, 140)); t.drawFastVLine(a, y, h, INK);
     }
+}
+// The same two lights down the sides of the card.
+void rails(TFT_eSPI& t, int y, int h, int wide, uint32_t q, const Pal& p) {
+    t.fillRect(0, y, wide, h, lamp(true, q, p)); t.fillRect(t.width() - wide, y, wide, h, lamp(false, q, p));
 }
 void bars(TFT_eSPI& t, int x, int y, int rssi, int z, const Pal& p) {
     const int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -77 ? 2 : 1;
@@ -122,6 +130,29 @@ constexpr uint8_t TRACKS = 4;
 Track s_tr[TRACKS]; uint8_t s_n = 0;                    // newest first
 Track s_gone; uint32_t s_goneAt = 0, s_goneShown = 0, s_stripAt = 0, s_stripDrawn = 0;
 int   s_sx = 0, s_sy = 0, s_sw = 0, s_sh = 0;
+// One line of it: lights at both ends trading places, and between them the word
+// POLICE, what it is and how near.
+void band(TFT_eSPI& t, int x, int y, int w, int h, uint32_t q, DetectionType ty, int rssi, uint8_t n, int z, const Pal& p) {
+    const int e = w * 17 / 100; char b[40];
+    t.fillRect(x, y, w, h, p.bg);
+    for (int k = 0; k < 2; k++) {
+        const uint16_t c = lamp(!k, q, p); const int a = k ? x + w - e : x;
+        t.fillRect(a, y, e, h, c); for (int i = 1; i < 3; i++) t.drawFastVLine(a + e * i / 3, y, h, INK);
+        t.drawFastHLine(a, y, e, Theme::blend(c, WHITE, 140));
+    }
+    t.drawFastHLine(x, y + h, w, INK);
+    const int m = x + w / 2, in = w - 2 * e - 8;
+    if (n > 1) snprintf(b, sizeof b, "%s +%u, %s", Plain::shortName(ty), (unsigned)(n - 1), Plain::rangeWord(rssi));
+    else       snprintf(b, sizeof b, "%s, %s", Plain::shortName(ty), Plain::rangeWord(rssi));
+    if (tw(b, z) > in) { if (char* c = strchr(b, ',')) *c = 0; }      // a narrow one: what it is, whole
+    if (h < 20 * z) {                              // NEWSROOM and SERIOUS MODE: one line, what is under it needs the room
+        char l[52]; snprintf(l, sizeof l, "POLICE: %s", b); const char* s = tw(l, z) <= in ? l : b;
+        tx(t, m - std::min(in, tw(s, z)) / 2, y + (h - 7 * z) / 2, s, p.y, z, in);
+        return;
+    }
+    big(t, m, y + 3 * z, n > 1 ? "POLICE GEAR" : "POLICE", 10 * z, in, p.a, 1);
+    tx(t, m - std::min(in, tw(b, z)) / 2, y + 16 * z, b, p.y, z, in);
+}
 void drop(uint8_t i) { for (; i + 1 < s_n; i++) s_tr[i] = s_tr[i + 1]; s_n--; }
 void spell(uint32_t ms, char* b, size_t n) {
     const uint32_t m = ms / 60000u;
@@ -154,14 +185,26 @@ bool rect(Button b, int w, int h, int& x, int& y, int& bw, int& bh) {
     return false;
 }
 
+// The first two and a half seconds: the whole screen, down to the buttons.
+static void opening(TFT_eSPI& t, const AlertSkin::Card& c, uint32_t q, int h, const Pal& p) {
+    const int w = t.width(), m = w / 2, a = h * 34 / 100, b = h * 15 / 100, s = h * 27 / 100;
+    t.fillRect(0, 0, m, h, lamp(true, q, p)); t.fillRect(m, 0, w - m, h, lamp(false, q, p));
+    const int o = std::max(1, h / 90), y1 = h * 9 / 100;
+    const int n = big(t, m, y1, "POLICE", a, w - 24, WHITE, 1, o);
+    big(t, m, y1 + n + h * 6 / 100, "GEAR NEARBY", b, w - 24, WHITE, 1, o);
+    t.fillRect(0, h - s, w, s, INK);
+    big(t, m, h - s + s * 14 / 100, c.typeLabel, s * 42 / 100, w - 12, p.y, 1);
+    big(t, m, h - s + s * 66 / 100, c.range, s * 24 / 100, w - 12, p.ser ? p.a : WHITE, 1);
+}
+
 void draw(TFT_eSPI& t, uint32_t now, const Info& in) {
     const Detection& d = *in.d; const AlertSkin::Card& c = *in.c; const Pal p = pal(); const Gear& g = gear(d.type);
-    const int w = t.width(), h = t.height(); const uint32_t q = now - in.cardAt; const Cut cut = cutOf(w, h);
+    const int w = t.width(), h = t.height(); const uint32_t q = now - in.cardAt, lit = in.live ? q : STILL; const Cut cut = cutOf(w, h);
     const bool wide = cut == Cut::WIDE; char b[48];
     t.fillRect(0, 0, w, h, p.bg);
     if (cut == Cut::MINI) {
         const int lb = std::max(9, h * 12 / 100); int bx, by, bw, bh; rect(GOT_IT, w, h, bx, by, bw, bh);
-        lightBar(t, 0, 0, w, lb, q, p);
+        lightBar(t, 0, 0, w, lb, lit, p); rails(t, lb, by - lb - 2, 3, lit, p);
         const int top = lb + 4, room = by - top - 3;
         int tx0 = 4, tw0 = w - 8, y = top;
         if (w * 10 > h * 12) { const int a = std::min(room, w * 34 / 100); picture(t, d, 4, top, a, room, q, now, 1, p); tx0 = a + 10; tw0 = w - tx0 - 4; }
@@ -169,16 +212,19 @@ void draw(TFT_eSPI& t, uint32_t now, const Info& in) {
         const int left = by - 3 - y, mid = tx0 + tw0 / 2, skip = c.queue && tx0 > 10 ? 12 : 0;
         y += skip; const int nh = big(t, mid, y, c.typeShort, std::min(30, (left - skip) * 30 / 100), tw0, p.a, 1);
         const int rh = big(t, mid, y + nh + 5, c.range, std::min(52, (left - skip) * 42 / 100), tw0, p.y, 1);
-        if (y + nh + rh + 16 < by) tx(t, mid - tw(c.trend, 1) / 2, y + nh + rh + 9, c.trend, p.a, 1, tw0);
+        const char* tr = in.live ? c.trend : "GONE NOW";
+        if (y + nh + rh + 16 < by) tx(t, mid - tw(tr, 1) / 2, y + nh + rh + 9, tr, p.a, 1, tw0);
     } else {
         const int dw = wide ? 320 : 240, dh = wide ? 240 : 320, z = std::max(1, std::min(w * 10 / dw, h * 10 / dh) / 14 + (std::min(w * 10 / dw, h * 10 / dh) >= 14 ? 1 : 0));
         auto X = [&](int v) { return v * w / dw; }; auto Y = [&](int v) { return v * h / dh; };
         const int ts = std::min(2, z);
-        lightBar(t, 0, 0, w, Y(35), q, p);
-        big(t, w / 2, Y(6), "POLICE GEAR NEARBY", Y(22), w - X(16), p.ser ? INK : WHITE, 1, p.ser ? 0 : std::max(1, Y(2)));
+        lightBar(t, 0, 0, w, Y(35), lit, p); rails(t, Y(35), Y(wide ? 201 : 263) - Y(35), X(4), lit, p);
+        big(t, w / 2, Y(6), in.live ? "POLICE GEAR NEARBY" : "POLICE GEAR, EARLIER", Y(22), w - X(16), WHITE, 1, std::max(1, Y(2)));
         uint32_t up = q; for (uint8_t i = 0; i < s_n; i++) if (s_tr[i].type == d.type && !memcmp(s_tr[i].mac, d.mac, 6)) up = now - s_tr[i].since;
         up /= 1000; if (up < 60) snprintf(b, sizeof b, "%u SEC", (unsigned)up); else if (up < 6000) snprintf(b, sizeof b, "%u MIN", (unsigned)(up / 60)); else snprintf(b, sizeof b, "%u HR", (unsigned)(up / 3600));
+        if (!in.live) snprintf(b, sizeof b, "GONE");
         const int tr = Trail::trend(d); char sl[28]; seen(d, sl, sizeof sl); int bx, by, bw, bh;
+        const char* trend = in.live ? Plain::trendWord(tr, false) : "GONE NOW";
         if (wide) {
             picture(t, d, X(10), Y(41), X(74), Y(72), q, now, ts, p);
             big(t, X(94), Y(43), c.typeLabel, Y(19), X(162), p.a);
@@ -187,29 +233,31 @@ void draw(TFT_eSPI& t, uint32_t now, const Info& in) {
             bars(t, X(246), Y(72), d.rssi, 2 * ts, p);
             sure(t, c, X(94), Y(105), X(216), ts, p);
             graph(t, c, X(10), Y(117), X(172), Y(39), now, ts, p);
-            big(t, X(190), Y(120), Plain::trendWord(tr, false), Y(15), X(120), p.a);
+            big(t, X(190), Y(120), trend, Y(15), X(120), p.a);
             tx(t, X(190), Y(144), sl, p.y, ts, X(120));
         } else {
             picture(t, d, X(6), Y(42), X(78), Y(76), q, now, ts, p);
             big(t, X(92), Y(45), c.typeShort, Y(19), X(142), p.a);
             big(t, X(92), Y(71), c.range, Y(26), X(142), p.y);
-            bars(t, X(92), Y(104), d.rssi, ts, p); tx(t, X(92) + 26 * ts, Y(107), Plain::trendWord(tr, tw("GETTING FARTHER", ts) > X(110)), p.a, ts, X(110));
+            bars(t, X(92), Y(104), d.rssi, ts, p); tx(t, X(92) + 26 * ts, Y(107), in.live ? Plain::trendWord(tr, tw("GETTING FARTHER", ts) > X(110)) : trend, p.a, ts, X(110));
             sure(t, c, X(6), Y(124), X(228), ts, p);
             graph(t, c, X(6), Y(136), X(170), Y(45), now, ts, p);
             t.fillRect(X(180), Y(136), X(54), Y(45), p.slab); tx(t, X(207) - tw("FOR", ts) / 2, Y(141), "FOR", p.dim, ts); big(t, X(207), Y(155), b, Y(17), X(46), p.y, 1);
             tx(t, X(6), Y(240), sl, p.y, ts, X(156));
         }
         rect(MEANS, w, h, bx, by, bw, bh); t.fillRect(bx, by, bw, bh, p.slab);
-        const int mz = bh >= 36 && tw(g.means, 2) <= bw - 10 && tw(g.look, 2) + tw("INFO", 2) + 18 <= bw ? 2 : 1;
-        tx(t, bx + 6, by + bh / 4 - 4 * mz + 1, g.means, p.a, mz, bw - 10);
+        const char* means = in.live ? g.means : "It has gone quiet, or left.";
+        const int mz = bh >= 36 && tw(means, 2) <= bw - 10 && tw(g.look, 2) + tw("INFO", 2) + 18 <= bw ? 2 : 1;
+        tx(t, bx + 6, by + bh / 4 - 4 * mz + 1, means, p.a, mz, bw - 10);
         tx(t, bx + 6, by + bh * 3 / 4 - 4 * mz - 1, g.look, p.y, mz, bw - 12 - tw("INFO", mz) - 6);
         tx(t, bx + bw - 5 - tw("INFO", mz), by + bh * 3 / 4 - 4 * mz - 1, "INFO", p.dim, mz);
         if (c.picking) { rect(GOT_IT, w, h, bx, by, bw, bh); const int y = Y(wide ? 116 : 134); t.fillRect(0, y, w, by - 1 - y, INK); }
     }
+    if (in.live && !in.byHand && q < OPENING_MS && !c.picking) { int x, y, bw, bh; rect(GOT_IT, w, h, x, y, bw, bh); opening(t, c, q, y - 4, p); }
     button(t, GOT_IT, "GOT IT", p); button(t, HUNT, "HUNT", p); button(t, SNOOZE, "SNOOZE", p);
     int x, y, bw, bh;
     if (c.queue && rect(QUEUE, w, h, x, y, bw, bh)) { t.fillRect(x, y, bw, bh, p.y); snprintf(b, sizeof b, "SKIP +%u", (unsigned)c.queue); tx(t, x + (bw - tw(b, 1)) / 2, y + (bh - 7) / 2, b, INK, 1); }
-    if (q < 320) { const float k = q / 320.0f, e = 1 - (1 - k) * (1 - k); const int at = (int)(h * e); t.fillRect(0, at, w, h - at, INK); lightBar(t, 0, at > 6 ? at - 6 : 0, w, 6, q, p); }
+    if (q < 320 && (in.byHand || !in.live)) { const float k = q / 320.0f, e = 1 - (1 - k) * (1 - k); const int at = (int)(h * e); t.fillRect(0, at, w, h - at, INK); lightBar(t, 0, at > 6 ? at - 6 : 0, w, 6, lit, p); }
 }
 
 void note(const Detection& d, uint32_t now) {
@@ -233,7 +281,9 @@ void track(const DetectionEngine& eng, uint32_t now) {
         drop(i);
     }
 }
+void forget() { s_n = 0; s_goneAt = 0; }
 bool stripUp() { return s_n || s_goneAt; }
+bool near() { return s_n != 0; }
 void strip(TFT_eSPI& t, uint32_t now, bool whole) {
     if (!s_n && !s_goneAt) { s_sw = 0; return; }
     const Pal p = pal(); const int w = t.width(), z = Theme::large() ? 2 : 1, m = whole ? 0 : 30 * z;
@@ -253,14 +303,13 @@ void strip(TFT_eSPI& t, uint32_t now, bool whole) {
         s_sw = 0;                                       // nothing to open: taps go through
         return;
     }
-    const Track& e = s_tr[0]; s_sh = 17 * z; s_sy = -s_sh + s_sh * in / 240;
-    t.fillRect(s_sx, s_sy, s_sw, s_sh, p.bg); lightBar(t, s_sx, s_sy, s_sw, 2 * z, now - s_stripAt + (now - e.since > 10000 ? 10001 : 0), p);
-    t.drawFastHLine(s_sx, s_sy + s_sh, s_sw, INK);
-    const char* rg = Plain::rangeWord(e.rssi); int x = s_sx + 5; const int y = s_sy + 6 * z, bx = s_sx + s_sw - 24 * z;
-    snprintf(b, sizeof b, s_n > 1 ? "%s +%u" : "%s", Plain::shortName(e.type), (unsigned)(s_n - 1));
-    if (tw(b, z) + tw(rg, z) + 66 * z < bx - x) { char l[40]; snprintf(l, sizeof l, "POLICE: %s", b); memcpy(b, l, sizeof b); }
-    if (tw(b, z) + tw(rg, z) + 18 * z < bx - x) tx(t, bx - 6 * z - tw(rg, z), y, rg, p.y, z);
-    tx(t, x, y, b, p.a, z, bx - x - 2); bars(t, bx, y - 3 * z, e.rssi, z, p);
+    s_sh = (whole || p.ser ? 17 : 25) * z; s_sy = -s_sh + s_sh * in / 240;
+    band(t, s_sx, s_sy, s_sw, s_sh, now - s_stripAt, s_tr[0].type, s_tr[0].rssi, s_n, z, p);
+}
+void sides(TFT_eSPI& t, uint32_t now) { rails(t, 0, t.height(), Theme::large() ? 10 : 6, now, pal()); }
+void over(TFT_eSPI& t, uint32_t now, const Detection& d) {
+    const int z = Theme::large() ? 2 : 1;
+    band(t, 0, 0, t.width(), 25 * z, now, d.type, d.rssi, 1, z, pal());
 }
 const uint8_t* stripHit(int x, int y, DetectionType& type) {
     if (millis() - s_stripDrawn > 700 || !s_sw || !s_n || x < s_sx || x >= s_sx + s_sw || y > s_sy + s_sh + 5) return nullptr;

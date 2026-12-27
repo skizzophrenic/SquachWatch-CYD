@@ -1,8 +1,7 @@
 // SquachWatch-CYD — manual raw BLE/WiFi scanner screen
-// Reached from CLEAR's SCAN button picker. Styled like the log screen
-// (title bar + scrollable list + bottom bar), plus a mini Squachy
-// running around in a header strip while the scan is in progress and
-// after.
+// What CLEAR's SCAN button opens: one sweep of Bluetooth and then WiFi, on a
+// radar, and then a list of what it heard. In SERIOUS MODE it is one or the
+// other, from the button's picker, in two plain windows.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>
@@ -13,29 +12,21 @@ void uiRawScanInit(TFT_eSPI& t, bool isBle);
 // where it was scrolled all kept.
 void uiRawScanResume(TFT_eSPI& t);
 
-// done: pass DetectionEngine::rawBleScanDone()/rawWifiScanDone() for
-// whichever mode isBle selects -- draws a "SCANNING..." state until
-// then, the results list after.
-// Holding a result opens its alert card (main.cpp); there is no panel here.
-void uiRawScanSetFoot(int px);
+// isBle: which radio is listening now, or in SERIOUS MODE which one this scan
+// is of. done: the whole sweep is over, both halves of it when there are two.
+// leftMs: until then. backOn: say that alerts are on again.
+void uiRawScanSetFoot(int px);        // SERIOUS MODE: rows the caller keeps for its own strip
 void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
-                    bool isBle, bool done,
+                    bool isBle, bool done, uint32_t leftMs, bool backOn,
                     // false on the second of the 3.5"'s band passes: the same
                     // frame again, so the mascot must not step twice.
                     bool advance = true);
-void uiRawScanScroll(int delta);      // positive = scroll down (older)
+void uiRawScanScroll(int delta);      // for keys: positive = the next row down comes into view
 
-// This screen shows two buttons in place of the normal three-button
-// bar: BACK, and the opposite scan mode (WIFI while looking at BLE
-// results, BLE while looking at WiFi results) so you can jump straight
-// into the other sweep without detouring back through CLEAR's picker.
-enum class RawScanTap { NONE, BACK, SWITCH };
-RawScanTap uiRawScanHitTest(int x, int y, int screenW, int screenH);
+// The finger, once a frame. Pages, drags, the tabs and MAP / LIST are dealt
+// with in here; what is left is the caller's to do.
+enum class ScanTap : uint8_t { NONE, BACK, SWITCH, AGAIN, OPEN };   // SWITCH: the other radio. OPEN: card is what to open
+ScanTap uiRawScanTouch(const DetectionEngine& eng, bool isBle, int w, int h, int x, int y, bool valid, bool down, bool up, uint32_t now, Detection& card);
 
-// Row index (0 = topmost visible, already adjusted for scroll) a tap
-// at (x,y) falls within, or -1 if it's outside the list entirely --
-// used by main.cpp to long-press a device/network and open its card. Needs a live TFT_eSPI&
-// (not just the screen dimensions) since row height depends on actual
-// font metrics.
-int uiRawScanRowAt(TFT_eSPI& t, int x, int y, int screenW, int screenH);
-
+int     uiRawScanRowAt(int x, int y); // the row there as last drawn, from 0; -1 for none, or while there is no list
+uint8_t uiRawScanButtons();           // how many are along the bottom: Theme::computeStrip() has where. The first is BACK

@@ -57,6 +57,26 @@ int main() {
     ck("an advertised name beginning Flipper matches",
        lookupBtName("Flipper Ozzyx") == DetectionType::HACKER);
 
+    suite("nyanBOX, which says so to other nyanBOXes");
+    {
+        // As its firmware sends them: flags and the service ID, then the reply.
+        const uint8_t adv[] = { 2, 0x01, 0x06, 17, 0x07, '!','e','c','i','v','r','e','s','-','X','O','B','n','a','y','n' };
+        const uint8_t rsp[] = { 13, 0x09, 'n','y','a','n','B','O','X','-','1','A','2','B', 9, 0xFF, 0xFF, 0xFF, 0x00, 0x0C, 0x00, 0x00, 0x4E, 0x84 };
+        ck("its service ID matches", isNyanBoxPayload(adv, sizeof adv));
+        ck("its reply alone does not (the name does)", !isNyanBoxPayload(rsp, sizeof rsp));
+        ck("the reply carries its level", nyanBoxLevel(rsp, sizeof rsp) == 12);
+        ck("the advert does not", nyanBoxLevel(adv, sizeof adv) == -1);
+        uint8_t both[sizeof adv + sizeof rsp]; memcpy(both, adv, sizeof adv); memcpy(both + sizeof adv, rsp, sizeof rsp);
+        ck("both at once, as the radio hands them over", isNyanBoxPayload(both, sizeof both) && nyanBoxLevel(both, sizeof both) == 12);
+        uint8_t off[sizeof adv]; memcpy(off, adv, sizeof adv); off[20] ^= 1;
+        ck("one letter off is somebody else", !isNyanBoxPayload(off, sizeof off));
+        bool cut = true; for (uint8_t n = 0; n < sizeof adv; n++) cut &= !isNyanBoxPayload(adv, n);
+        ck("nor does a cut-off advert", cut);
+        ck("the testing ID 0xFFFF alone names nobody", lookupMfgId(0xFFFF) == DetectionType::UNKNOWN);
+        ck("its name matches", lookupBtName("nyanBOX-1A2B") == DetectionType::HACKER);
+        ck("a name that only mentions one does not", lookupBtName("my nyanBOX") == DetectionType::UNKNOWN);
+    }
+
     suite("Hak5, which has no IEEE registration at all");
 
     // Both of Hak5's habitual addresses are locally administered: bit 1 of

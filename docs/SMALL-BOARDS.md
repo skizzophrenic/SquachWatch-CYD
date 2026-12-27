@@ -39,7 +39,7 @@ Hotkeys (not while typing):
 |-----|-------|------|
 | E | anywhere | EXT screen on or off |
 | B | anywhere | next background |
-| S | home | SCAN picker. In it, B is BLE, W is WIFI, S closes it. On the WiFi scan, B is BLE |
+| S | home | SCAN: Bluetooth, then WiFi, then a list. In SERIOUS MODE it opens a picker instead: B is BLE, W is WIFI, S closes it |
 | L | home | LOG |
 | D | home | DESK |
 | M | home | MODE: NEWSROOM, then TERMINAL MODE, then the desk |

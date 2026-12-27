@@ -152,30 +152,25 @@ static void drawBorisAt(KitPen& pen, int x, int y, uint32_t now, int scale, bool
 // eight frames of a walk cycle in flash (see lil_guy.h) and a cameo once every
 // five minutes.
 //
-// Two device pixels per art pixel, drawn as fillRect: at 10x10 art that is at
-// most a hundred small fills, and only while he is actually on screen. The
-// frame comes off the clock rather than off a frame counter, because 80 ms is
-// slower than this board's own frame time and a counter would run him at
+// He is a nod to a certain 1991 game about small people walking the wrong way,
+// so he is drawn like one: three flat colours and no face. The walk is the
+// art's own, pixel for pixel. All that is added is the dark line round him
+// (2026-12-26), because without it he was a pale smudge beside a Squachy who
+// has one. An eye and some shading were tried, and he stopped being the joke.
+//
+// The frame comes off the clock rather than off a frame counter, because 80 ms
+// is slower than this board's own frame time and a counter would run him at
 // whatever speed the rest of the scene happened to be managing.
 void drawLilGuy(TFT_eSPI& t, int x, int baseY, uint32_t now, uint8_t scale, bool flip) {
-    static const uint16_t PAL[4] = { 0, 0, 0, 0 };
-    (void)PAL;
-    const uint16_t hair = (uint16_t)0x07FE;
-    const uint16_t skin = (uint16_t)0xFE9E;
-    const uint16_t body = (uint16_t)0xBB3F;
-    const uint8_t  f    = (uint8_t)((now / 80u) % LILGUY_FRAMES);
-    const int      s    = scale ? scale : 2;
-    const int      top  = baseY - LILGUY_H * s;
-    for (uint8_t y = 0; y < LILGUY_H; y++) {
-        const uint32_t row = LILGUY[f * LILGUY_H + y];
-        for (uint8_t xx = 0; xx < LILGUY_W; xx++) {
-            const uint8_t c = (uint8_t)((row >> (xx * 2)) & 3u);
-            if (!c) continue;
-            // The art faces right, so travelling left is the mirrored column.
-            const uint8_t dx = flip ? (uint8_t)(LILGUY_W - 1 - xx) : xx;
-            t.fillRect(x + dx * s, top + y * s, s, s,
-                       (c == 1) ? hair : (c == 2) ? skin : body);
-        }
+    static const uint16_t COL[3] = { 0x07FF, 0xFE9E, 0x9A1F };   // hair, skin, body
+    const uint32_t* art = LILGUY + (now / 80u) % LILGUY_FRAMES * LILGUY_H;
+    const int s = scale ? scale : 2, top = baseY - LILGUY_H * s;
+    // The line round him first, then him. The art faces right, so travelling
+    // left is the mirrored column.
+    for (int pass = 0; pass < 2; pass++) for (int r = 0; r < LILGUY_H; r++) for (int c = 0; c < LILGUY_W; c++) {
+        const uint8_t k = (uint8_t)((art[r] >> (c * 2)) & 3u);
+        const int o = pass ? 0 : 1;
+        if (k) t.fillRect(x + (flip ? LILGUY_W - 1 - c : c) * s - o, top + r * s - o, s + o * 2, s + o * 2, pass ? COL[k - 1] : 0x0800);
     }
 }
 

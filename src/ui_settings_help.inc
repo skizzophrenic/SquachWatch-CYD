@@ -101,7 +101,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::CLOCK_FONT, "The shape of the numbers", nullptr },
     { SettingsRow::CLOCK_BACKDROP, "What plays inside the clock", nullptr },
     { SettingsRow::DESK_ALERT, "How much of the desk a catch takes over",
-      "CARD is a small one in the corner. BIG CARD covers most of the screen for a few seconds. FULL SCREEN goes straight to the alert. A tap on either card opens the whole alert." },
+      "CARD is a small one in the corner. BIG CARD covers most of the screen for a few seconds. FULL SCREEN goes straight to the alert. A tap on either card opens the whole alert. Police gear always takes the full screen." },
 #if SQW_GRID
     { SettingsRow::TIME_ZONE, "Where you are, for the clock", nullptr },
 #else

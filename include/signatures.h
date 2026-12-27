@@ -2,7 +2,7 @@
 // Sources per docs/DETECTIONS.md and docs/DESIGN.md §6.
 #pragma once
 #include "state.h"
-#include <stddef.h>   // size_t, for pwnagotchiName()
+#include <stddef.h>   // size_t
 
 // Every OUI carries its own confidence, because the registrant matters as
 // much as the prefix. Roughly:
@@ -102,6 +102,13 @@ uint8_t airTagFrame(const uint8_t* payload, uint8_t len, uint8_t* status);
 // once its owner's phone has put it in unwanted-tracking-protection mode
 // (apart from the owner). 0 when the advert has no Find Hub frame.
 uint8_t fmdnFrameType(const uint8_t* payload, uint8_t len);
+// A nyanBOX (jbohack's pocket WiFi and Bluetooth toolkit) says so: while it
+// sits at its menu it advertises a 128-bit service ID that spells
+// "nyanBOX-service!", for other nyanBOXes to find. Nothing else sends it.
+bool isNyanBoxPayload(const uint8_t* payload, uint8_t len);
+// Its level, from the block it answers a scan with; -1 when that is not here.
+// Only means anything for something already known to be a nyanBOX.
+int nyanBoxLevel(const uint8_t* payload, uint8_t len);
 // A cheap P2P camera's setup hotspot, named after its own UID:
 // "ABCD-123456-ABCDE" (3-4 capitals, 6 digits, 5 capitals). The LookCam,
 // HDWifiCamPro, JXLCAM and TinyCam Pro families all do this.
@@ -125,10 +132,15 @@ bool isIBeacon(const uint8_t* mfg, uint8_t len);
 // broadcasting its name and its handshake count on purpose, to be found
 // by other pwnagotchis.
 //
-// On a match, `out` receives the unit's name. Returns false and leaves
-// `out` untouched otherwise. See the implementation for why this does not
-// parse JSON and what it refuses to copy out.
-bool pwnagotchiName(const uint8_t* frame, uint32_t len, char* out, size_t outSz);
+// On a match, `out` holds the unit's name, an address of its own and the face
+// it is making. Returns false and leaves `out` untouched otherwise. See the
+// implementation for why this does not parse JSON and what it refuses to copy.
+struct PwnHeard {
+    char     name[33];
+    uint8_t  mac[6];    // from its identity: every pwnagotchi beacons from de:ad:be:ef:de:ad
+    uint16_t face;      // SayHi::faceKey() of the face it sent, 0 for none
+};
+bool pwnagotchiRead(const uint8_t* frame, uint32_t len, PwnHeard& out);
 
 // How sure we are that a match is really what it claims to be — mirrors
 // the per-signature grading in docs/DETECTIONS.md, collapsed to one

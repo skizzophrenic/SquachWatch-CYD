@@ -125,7 +125,7 @@ CXXFLAGS = -std=c++17 -O2 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
             -include $(CM0)/sys_shim/arduino_cm0.h \
             -include $(CM0)/cardputer_zero_user_setup.h \
             -DSQUACH_MESH=1 -DCYD_GPS=1 \
-            -DCARDPUTER_ADV=1 -DSQW_SMALL=1 -DSQUACHSIM=1 -DSQW_DEVTOOLS=1 \
+            -DSQW_SAY_HI=0 -DCARDPUTER_ADV=1 -DSQW_SMALL=1 -DSQUACHSIM=1 -DSQW_DEVTOOLS=1 \
             -DSQW_WIFI_5G=1 \
             -DCYD_GPS_BAUD=115200 \
             $(LORA_DEFS)
@@ -212,7 +212,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/say_hi.cpp $(SRC)/ui_sayhi.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \

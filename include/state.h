@@ -277,6 +277,7 @@ enum class AppState : uint8_t {
     BUSY_LIST        = 48, // WHILE YOU WERE BUSY: what turned up during a hunt or in a menu
     BATTERY_PAGE = 49,  // how much, how long and what uses it (SQW_BATTERY boards)
     SAVE_ASK         = 50, // after boot, on an empty board: a save was found on the SD card. See sd_save.h
+    SAY_HI           = 51, // a short message for a Pwnagotchi's own screen. See say_hi.h
     SERIOUS_ASK      = 46, // first boot: Squachy, or SERIOUS MODE. See serious.h
     SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.

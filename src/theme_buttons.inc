@@ -44,6 +44,8 @@ static uint8_t lookWord(const char* label, char* out, size_t n) {
     if (out[0] == '<' && out[1] == ' ') { memmove(out, out + 2, k - 1); return BI_BACK; }
     static const char* const W[] = { "SCAN", "LOG", "MODE", "BACK", "CLR", "BLE", "WIFI", "SURE?" };
     for (uint8_t i = 0; i < 8; i++) if (!strcmp(out, W[i])) return i;
+    if (!strcmp(out, "AGAIN")) return BI_SCAN;
+    if (!strcmp(out, "LIST")) return BI_LOG;
     return BI_NONE;
 }
 static uint16_t lookColor(uint8_t icon, const char* s) {
@@ -162,14 +164,14 @@ static void lookButton(TFT_eSPI& t, int x, int y, int w, int h, const char* labe
     if (icon == BI_NONE) icon = own;
     lookDraw(t, Settings::buttonLook(), { x, y, w, h, s, icon, size, off ? lmix(PURPLE, BG, 60) : lookColor(own, s), on, false, off });
 }
-// SCAN, LOG and MODE in the dock: one piece, right across.
-static void lookDockBar(TFT_eSPI& t, const ButtonBarGeom& g, const char* const lab[3], int on, int down) {
+// The bottom buttons in the dock: one piece, right across.
+static void lookDockBar(TFT_eSPI& t, const ButtonBarGeom& g, const char* const* lab, int n, int on, int down) {
     const int x0 = 4, W = t.width() - 8;
     lookRise(t, x0, g.y, W, g.h, PURPLE, 30, 4);
     t.drawRect(x0, g.y, W, g.h, lmix(PURPLE, BG, 75)); lookCorners(t, x0, g.y, W, g.h);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < n; i++) {
         char s[16]; const uint8_t icon = lookWord(lab[i], s, sizeof s); const uint16_t c = lookColor(icon, s);
-        const int a = x0 + W * i / 3, e = x0 + W * (i + 1) / 3; const bool lit = on == i || down == i;
+        const int a = x0 + W * i / n, e = x0 + W * (i + 1) / n; const bool lit = on == i || down == i;
         if (lit) lookRise(t, a + 1, g.y + 1, e - a - 1, g.h - 2, c, 20, 65);
         if (i) t.drawFastVLine(a, g.y + 5, g.h - 10, lmix(PURPLE, BG, 75));
         t.fillRect(a + 8, g.y + g.h - 3, e - a - 16, 2, c);

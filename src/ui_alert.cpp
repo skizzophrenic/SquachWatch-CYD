@@ -12,6 +12,7 @@
 #include "detection.h"
 #include "ignore_list.h"
 #include "tag_ring.h"
+#include "say_hi.h"
 #include "trail.h"
 #include "places.h"
 #include "regulars.h"
@@ -145,7 +146,11 @@ static bool inRect(int x, int y, int bx, int by, int bw, int bh, int slop = 0) {
 }
 // Police gear has a card of its own (police_card.h). One opened from a LOG row
 // keeps the usual card, with IGNORE, WATCH and the facts; so does a spam flood.
-static bool police() { return !s_preview && !s_byHand && !s_spam && PoliceCard::is(s_last); }
+static bool police() { return !s_preview && !s_spam && PoliceCard::is(s_last); }
+// Still being heard. A card that came up by itself is news even if the gear has
+// just gone quiet; one opened from the LOG says which it is.
+static bool policeLive() { return !s_byHand || (s_last.active && !s_last.restored); }
+bool uiAlertPolice() { return police() && !s_byHand; }
 static bool hitSlot(int x, int y, int w, int h, int i) {
     if (police()) {      // HUNT, SNOOZE, and INFO on the box that says what it does
         int bx, by, bw, bh; const PoliceCard::Button b = i == 0 ? PoliceCard::HUNT : i == 2 ? PoliceCard::SNOOZE : PoliceCard::MEANS;
@@ -158,11 +163,15 @@ static bool hitSlot(int x, int y, int w, int h, int i) {
 }
 
 static bool ringShown() { return TagRing::canRing(s_last.type); }
+// ...and on a Pwnagotchi's it is SAY HI. Not in Serious Mode, which has no jokes.
+static bool hiShown()    { return !Settings::serious() && SayHi::offered(s_last.type, s_last.vendor); }
+static bool firstTaken() { return ringShown() || hiShown(); }
+bool uiAlertHitSayHi(int x, int y, int w, int h)    { return hiShown() && hitSlot(x, y, w, h, 0); }
 bool uiAlertRingShown() { return ringShown(); }
 bool uiAlertHitRing(int x, int y, int w, int h)     { return ringShown() && hitSlot(x, y, w, h, 0); }
-// HUNT lives in slot 3 on a tracker's card opened by hand (slot 1 is RING).
-static bool huntInSnoozeSlot() { return s_byHand && ringShown(); }
-bool uiAlertHitHunt(int x, int y, int w, int h)     { return (!ringShown() && hitSlot(x, y, w, h, 0)) || (huntInSnoozeSlot() && hitSlot(x, y, w, h, 2)); }
+// HUNT lives in slot 3 on one of those opened by hand (slot 1 is RING or SAY HI).
+static bool huntInSnoozeSlot() { return s_byHand && firstTaken(); }
+bool uiAlertHitHunt(int x, int y, int w, int h)     { return (!firstTaken() && hitSlot(x, y, w, h, 0)) || (huntInSnoozeSlot() && hitSlot(x, y, w, h, 2)); }
 bool uiAlertHitWatch(int x, int y, int w, int h)    { return hitSlot(x, y, w, h, 1); }
 bool uiAlertHitSnooze(int x, int y, int w, int h)   { return !huntInSnoozeSlot() && hitSlot(x, y, w, h, 2); }
 bool uiAlertHitIgnore(int x, int y, int w, int h)   { return hitSlot(x, y, w, h, 3); }
@@ -481,7 +490,7 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     const bool already = IgnoreList::contains(s_last.mac);
     static const char* const HOT[5] = { nullptr, "WATCH", "SNOOZE", "IGNORE", "INFO" };
     c.queue = s_queue;
-    c.btn[0] = ringShown() ? "RING" : "HUNT"; c.hot[0] = c.btn[0];
+    c.btn[0] = ringShown() ? "RING" : hiShown() ? "SAY HI" : "HUNT"; c.hot[0] = hiShown() ? "TALK" : c.btn[0];   // T: S is SNOOZE and H is HUNT
     c.btn[1] = s_watching ? "WATCHING" : "WATCH";
     c.btn[2] = huntInSnoozeSlot() ? "HUNT" : "SNOOZE";
     c.btn[3] = already ? "MUTED" : "IGNORE";
@@ -570,7 +579,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     if (police()) {
         AlertSkin::Card c; buildCard(c, v);
         s_skinned = false;
-        PoliceCard::draw(t, now, { &c, &s_last, s_alertStart });
+        PoliceCard::draw(t, now, { &c, &s_last, s_alertStart, policeLive(), s_byHand });
         if (s_picking) drawSnoozeChips(t, L);
         drawChip(t);
         if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);

@@ -464,11 +464,15 @@ namespace Theme {
     // LOG is the log screen's own bar: [SCAN][LOG][CLR]. The main screen's
     // third slot is DESK, and clearing the log is only offered where the log
     // is actually on screen.
-    enum class ButtonBarMode { MAIN, SCAN_PICKER, LOG };
+    enum class ButtonBarMode { MAIN, SCAN_PICKER };
     void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode = ButtonBarMode::MAIN);
-    // LOG's CLR asks first: armed, it reads SURE? until a second tap clears or
-    // the moment passes (main.cpp).
-    void setLogClearArmed(bool armed);
+    // The same bar with 1 to 5 buttons of the caller's own, all one width: what
+    // the lists use, for turning a page. The hit test has no gaps in it and goes
+    // on down to the edge of the screen. on: the one to light, or -1.
+    struct StripGeom { int x[5], w[5], y, h; };
+    StripGeom computeStrip(int screenW, int screenH, int n);
+    void drawStrip(TFT_eSPI& t, const char* const* label, int n, int on = -1);
+    int  hitStrip(int x, int y, int screenW, int screenH, int n);
     // The nearest of the three, all the way to the foot of the screen: no
     // dead ground between them or under them.
     ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH);

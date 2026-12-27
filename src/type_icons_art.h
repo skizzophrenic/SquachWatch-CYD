@@ -1294,6 +1294,110 @@ static void icoWardriver(TFT_eSPI& t, int cx, int cy, int s) {
     for (int k = 1; k <= 3; k++) g_arc(t, ax, ay, s * k * 22 / 100, -2.4f, -0.74f, ICO_RGB(56, 232, 255), th);
     t.fillRect(ax - th, ay - th, 2 * th, 2 * th, ICO_RGB(56, 232, 255));
 }
+// NYANBOX: the purple box itself, drawn from a photo of one -- four bullet
+// antennas on gold bases, its name round the little screen, gold buttons in a
+// cross, the wrist strap, and a pink cat (this project's own, not the maker's
+// logo). Under 14 it is a simpler drawing: antennas, screen, buttons, cat.
+static int g_px(int v, int s) { return (v * s + (v >= 0 ? 50 : -50)) / 100; }
+static void nyCat(TFT_eSPI& t, int x, int y, int w, int h, uint16_t fur, uint16_t ink) {
+    const int ear = g_m1(w * 34 / 100);
+    if (w < 7) {                                             // a few pixels: a block with two ears
+        t.fillRect(x, y + 1, w, g_m1(h - 1), fur); t.drawPixel(x, y, fur); t.drawPixel(x + w - 1, y, fur);
+        if (w > 4) { t.drawPixel(x + 1, y + 2, ink); t.drawPixel(x + w - 2, y + 2, ink); }
+        return;
+    }
+    t.fillTriangle(x, y - ear * 6 / 10, x, y + h / 2, x + ear * 13 / 10, y + h / 8, fur);
+    t.fillTriangle(x + w - 1, y - ear * 6 / 10, x + w - 1, y + h / 2, x + w - 1 - ear * 13 / 10, y + h / 8, fur);
+    t.fillRoundRect(x, y, w, h, g_m1(w / 3), fur);
+    const int e = g_m1(w / 7), ey = y + h * 40 / 100;
+    t.fillRect(x + w * 28 / 100 - e / 2, ey, e, g_m1(e * 13 / 10), ink);
+    t.fillRect(x + w * 72 / 100 - e / 2, ey, e, g_m1(e * 13 / 10), ink);
+    if (w < 14) return;
+    const int n = g_m1(w / 12), ny = y + h * 66 / 100, m = g_m1(w / 9), my = ny + n;
+    t.fillRect(x + w / 2 - n / 2, ny, n, n, ink);            // a nose, and a smile of two little curves
+    for (int sd = -1; sd <= 1; sd += 2) { t.drawLine(x + w / 2, my, x + w / 2 + sd * m / 2, my + g_m1(m / 2), ink); t.drawLine(x + w / 2 + sd * m / 2, my + g_m1(m / 2), x + w / 2 + sd * m, my, ink); }
+}
+static void nyWord(TFT_eSPI& t, const char* w, const uint16_t* c, int cx, int y, int z, uint16_t edge) {   // each letter its own color, outlined
+    const int n = (int)strlen(w); int x = cx - (n * 6 - 1) * z / 2;
+    t.setTextFont(1); t.setTextSize(z);
+    for (int i = 0; i < n; i++, x += 6 * z) {
+        const char ch[2] = { w[i], 0 };
+        t.setTextColor(edge); for (int k = 0; k < 4; k++) { t.setCursor(x + (k == 0 ? -1 : k == 1), y + (k == 2 ? -1 : k == 3)); t.print(ch); }
+        t.setTextColor(c[i]); t.setCursor(x, y); t.print(ch);
+    }
+    t.setTextSize(1);
+}
+static void icoNyan(TFT_eSPI& t, int cx, int cy, int s) {
+    const uint16_t PUR = ICO_RGB(109, 73, 170), PUR_HI = ICO_RGB(182, 146, 255), PUR_LO = ICO_RGB(73, 36, 85),
+                   PINK = ICO_RGB(255, 109, 170), GOLD = ICO_RGB(255, 182, 0), INK = ICO_RGB(36, 0, 85), LIT = ICO_RGB(182, 219, 255);
+    const bool tiny = s < 14;
+    const int W = tiny ? g_m1(g_px(130, s)) | 1 : g_px(118, s), top = cy - g_px(56, s), bot = cy + g_px(112, s), H = bot - top, x = cx - W / 2 + g_px(14, s), r = g_m1(s / 6);
+    {                                                        // the strap, a loop of cord off the corner, behind everything
+        const int th = g_m1(s / 9), n = 40 + 2 * s, xa = x + g_px(6, s), ya = top + g_px(10, s);
+        for (int i = 0; i <= n; i++) {
+            const float a = 6.2832f * i / n, k = (1 - cosf(a)) / 2;
+            t.fillRect(xa - (int)(s * (0.46f * k + 0.20f * sinf(a) * sinf(a / 2))) - th / 2, ya + (int)(s * 1.28f * k), th, th, PINK);
+        }
+    }
+    int aw = g_m1(g_px(22, s)), gap = (W - g_m1(s / 6) - 4 * aw) / 3; if (gap < 1) gap = 1;       // the antennas
+    while (aw > 1 && 4 * aw + 3 * gap > W) aw--;
+    const int ax = x + (W - (4 * aw + 3 * gap)) / 2, gh = g_m1(g_px(13, s)), ah = g_m1(g_px(37, s));
+    for (int i = 0; i < 4; i++) {
+        const int bx = ax + i * (aw + gap), by = top - gh, cw = aw >= 6 ? aw - 2 : aw, bx2 = bx + (aw - cw) / 2, tip = cw / 2;
+        const uint16_t bc = aw < 4 ? ICO_RGB(146, 146, 170) : ICO_RGB(73, 73, 85);
+        t.fillRect(bx, by, aw, gh + 1, GOLD); if (aw >= 4) t.fillRect(bx + aw - aw / 3, by, aw / 3, gh + 1, ICO_RGB(182, 109, 0));
+        t.fillRect(bx2, by - ah + tip, cw, ah - tip, bc);
+        for (int k = 0; k < tip; k++) { const int in = (int)(cw * 0.5f * (1 - sqrtf((k + 0.5f) / tip)) + 0.3f); t.fillRect(bx2 + in, by - ah + k, cw - 2 * in, 1, bc); }   // the bullet's nose
+        if (cw >= 3) t.fillRect(bx2 + (cw >= 5), by - ah + tip, g_m1(cw / 5), ah - tip - (cw >= 5), ICO_RGB(182, 182, 170));
+        if (cw >= 5) t.drawFastVLine(bx2 + cw - 1, by - ah + tip, ah - tip, PUR);
+    }
+    const int d = g_m1(s / 10);                              // the plastic: a lit edge, a shadow side, glitter
+    t.fillRoundRect(x + d, top + d, W, H, r, PUR_LO);
+    t.fillRoundRect(x, top, W, H, r, PUR);
+    t.fillRect(x + r, top, W - 2 * r, g_m1(s / 16), PUR_HI); t.fillRect(x, top + r, g_m1(s / 16), H - 2 * r, PUR_HI);
+    if (!tiny) {
+        uint32_t q = 2463534242u;
+        for (int i = 0, n = W * H / 26; i < n; i++) { q ^= q << 13; q ^= q >> 17; q ^= q << 5;
+            t.drawPixel(x + 2 + (int)(q % (uint32_t)(W - 4)), top + 2 + (int)((q >> 12) % (uint32_t)(H - 4)), (q >> 28) < 11 ? ICO_RGB(146, 109, 255) : (q >> 28) < 14 ? PUR_LO : ICO_RGB(255, 219, 255)); }
+    }
+    const bool words = W >= 27;                              // the screen, with the name over and under it when there is room
+    const int z = W >= 58 ? W / 29 : 1, st = g_m1(g_px(tiny ? 17 : words && z == 1 && s < 34 ? 16 : 19, s)), b = g_m1(s / 9);
+    int sh = g_m1(H * (tiny ? 26 : 22) / 100), slack = 0;
+    if (words) { const int room = H - 15 * z - (2 * st + b) - 8 - 2 * z; if (sh > room) sh = room; slack = (room - sh) / 4; }
+    const int sw = W * (tiny ? 64 : 62) / 100, sx = x + (W - sw) / 2, ny = top + 2 + slack, sy = words ? ny + 8 * z + 1 + slack : top + H * (tiny ? 14 : 18) / 100;
+    if (!tiny) t.drawRect(sx - 1, sy - 1, sw + 2, sh + 2, PUR_LO);
+    t.fillRect(sx, sy, sw, sh, ICO_RGB(0, 0, 0));
+    if (sh >= 9) {
+        const int lh = g_m1(sh / 10) + (sh > 14), step = (sh - 2) / 3;
+        for (int i = 0; i < 3; i++) t.fillRect(sx + sw * 24 / 100, sy + 2 + i * step, sw * (i == 0 ? 34 : i == 1 ? 46 : 28) / 100, lh, LIT);
+        t.fillRect(sx + sw * 10 / 100, sy + 2, g_m1(sw * 7 / 100), lh, GOLD);
+        t.fillRect(sx + sw - 2 - (sw > 30), sy + 2, 1 + (sw > 30), sh / 2, LIT);
+    } else if (sh >= 3) { t.fillRect(sx + 1, sy + 1, sw / 2, 1, LIT); if (sh >= 5) t.fillRect(sx + 1, sy + 3, sw * 2 / 3, 1, LIT); }
+    const uint16_t c1[4] = { PINK, PINK, PINK, PINK }, c2[3] = { ICO_RGB(109, 219, 255), ICO_RGB(255, 219, 255), ICO_RGB(73, 109, 255) };
+    if (words) {
+        const int by = sy + sh + 2 + slack;
+        nyWord(t, "Nyan", c1, x + W / 2, ny, z, INK);
+        nyWord(t, "BOX", c2, x + W / 2 - (W > 40 ? 2 * z : 0), by, z, INK);
+        if (W > 40) {                                        // the star on the n, and the bolt after the X
+            const uint16_t YEL = ICO_RGB(255, 255, 0); const int gx = x + W / 2 + 12 * z, gy = ny + z / 2, qx = x + W / 2 + 9 * z;
+            t.fillRect(gx - z, gy, 3 * z, z, YEL); t.fillRect(gx, gy - z, z, 3 * z, YEL);
+            t.fillTriangle(qx + 3 * z, by, qx, by + 4 * z, qx + 2 * z, by + 4 * z, YEL); t.fillTriangle(qx + 4 * z, by + 3 * z, qx + z, by + 3 * z, qx + z, by + 7 * z, YEL);
+        }
+    } else if (!tiny) {                                      // too small for letters: their colors
+        t.fillRect(sx, top + H * 7 / 100, sw, g_m1(H * 7 / 100), PINK);
+        const int bw = g_m1(sw / 3);
+        for (int i = 0; i < 3; i++) t.fillRect(sx + i * bw, sy + sh + g_m1(H * 4 / 100), g_m1(bw - (bw > 3)), g_m1(H * 8 / 100), c2[i]);
+    }
+    const int kx = x + W * (tiny ? 26 : 28) / 100, ky = words ? sy + sh + 2 + 2 * slack + 7 * z + 2 + st : top + H * (tiny ? 70 : 72) / 100;
+    static const int8_t D[5][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };        // gold buttons in a cross
+    for (int i = 0; i < 5; i++) {
+        const int px = kx + D[i][0] * st, py = ky + D[i][1] * st;
+        if (b >= 3) { t.fillCircle(px + 1, py + 1, b / 2, PUR_LO); t.fillCircle(px, py, b / 2, GOLD); } else t.fillRect(px, py, b, b, GOLD);
+    }
+    const int cw = g_m1(W * (tiny ? 46 : 44) / 100), ch = g_m1(cw * (tiny ? 92 : 78) / 100), kcx = x + W - cw - g_m1(W * 5 / 100) + g_m1(W / 16), kcy = bot - ch - g_m1(H * 7 / 100);
+    if (cw >= 7) for (int k = 0; k < 4; k++) nyCat(t, kcx + (k == 0 ? -1 : k == 1), kcy + (k == 2 ? -1 : k == 3), cw, ch, INK, INK);
+    nyCat(t, kcx, kcy, cw, ch, PINK, INK);
+}
 // Which of these a catch is, from its title; 0 when it is none of them.
 uint8_t gadgetOf(const char* title) {
     if (!title) return 0;
@@ -1301,6 +1405,7 @@ uint8_t gadgetOf(const char* title) {
     if (!strncmp(title, "PINEAPPLE", 9) || !strncmp(title, "HAK5", 4)) return 2;
     if (!strncmp(title, "DEAUTHER", 8)) return 3;
     if (!strncmp(title, "WARDRIVER", 9) || !strncmp(title, "BISCUIT", 7)) return 4;
+    if (!strncmp(title, "NYANBOX", 7)) return 5;
     return 0;
 }
 void drawGadgetIcon(TFT_eSPI& t, uint8_t gadget, int cx, int cy, int s) {
@@ -1309,6 +1414,7 @@ void drawGadgetIcon(TFT_eSPI& t, uint8_t gadget, int cx, int cy, int s) {
     case 2: icoPineapple(t, cx, cy, s); break;
     case 3: icoDeauther(t, cx, cy, s); break;
     case 4: icoWardriver(t, cx, cy, s); break;
+    case 5: icoNyan(t, cx, cy, s); break;
     default: break;
     }
 }

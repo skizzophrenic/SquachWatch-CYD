@@ -52,6 +52,7 @@ static const CardPage CARD_PAGES[] = {
     { "PWNAGOTCHI", "A Pwnagotchi WiFi catcher.", "IT BROADCASTS ITS NAME", "A strong WiFi password is what beats it." },
     { "PINEAPPLE", "A WiFi Pineapple.", "ITS SETUP NETWORK", "Don't join open networks you don't recognize." },
     { "DEAUTHER", "A WiFi deauther.", "ITS DEFAULT NETWORK NAME", "WiFi keeps dropping? This may be the cause." },
+    { "NYANBOX", "A nyanBOX pocket toolkit.", "IT SAYS SO OVER BLUETOOTH", "Popups or WiFi drops nearby? This box can do both." },
     { "HAK5 ADDRESS", "Maybe Hak5 gear.", "AN ADDRESS HAK5 LIKES", "A hint only. Anyone can set this address." },
     { "FLOCK POWER", "A Flock camera's battery.", "ITS BLUETOOTH NAME", "A Flock camera is on a pole nearby." },
     { "FLOCK SETUP", "A Flock camera being set up.", "ITS SETUP NETWORK", "A new camera may be going in here." },

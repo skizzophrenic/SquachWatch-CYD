@@ -46,6 +46,9 @@ int main() {
 
     // Every kind of device has an event.
     ck(__LINE__, eventFor(DetectionType::AXON) == EV_POLICE);
+    ck(__LINE__, eventFor(DetectionType::FLOCK) == EV_POLICE);
+    ck(__LINE__, eventFor(DetectionType::ALPR) == EV_POLICE);
+    ck(__LINE__, eventFor(DetectionType::CAMERA) == EV_CAMERA);
     ck(__LINE__, eventFor(DetectionType::AIRTAG) == EV_TRACKER);
     ck(__LINE__, eventFor(DetectionType::HACKER) == EV_HACKER);
     ck(__LINE__, eventFor(DetectionType::LORAWAN) == EV_OTHER);
