@@ -826,12 +826,16 @@ void segBackRow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     }
     // the row's line: the snap's own, the movie's script, or the old features' mix
     RowLine rl = { -1, nullptr, 0 };
-    if (inSnap && segT >= SNAP_A + BURN) rl = segT < SNAP_A + BURN + WHITE ? RowLine{ WH_VOID, "WHO'S ON PROJECTOR?!", 0 } : RowLine{ WH_MEATY, "I WAS NEAR IT. NOT INVOLVED.", 0 };
-    else if (snap && segT >= SNAP_B + 300 && segT < SNAP_B + 3300) rl = { WH_SQUACHY, "WE'RE BACK. DID WE MISS THE PLOT?", 0 };
+    const Beat *sn = SNAP_SAY[hash32(s_loop * 7u + 3) % 4], *b1 = nullptr;
+    if (inSnap && segT >= SNAP_A + BURN) b1 = segT < SNAP_A + BURN + WHITE ? &sn[0] : &sn[1];
+    else if (snap && segT >= SNAP_B + 300 && segT < SNAP_B + 3000) b1 = &sn[2];
+    else if (titleOn && segT >= 1100) b1 = &TITLE_SAY[f.base == f.movie ? f.movie : MV_SPACE];   // the early ones, over the rest climbing past
+    else if (endOn && segT >= END + 1500 && segT < END + 3700) b1 = &OUT_SAY[(s_loop / 3) % 6];  // and the one who never leaves
+    if (b1) rl = { b1->who & WHO_BITS, b1->s, (b1->who & HA) && titleOn && segT > T0 - 500 ? segT + 500 : 0 };
     else if (!titleOn && !endOn && !inSnap) {
         const Script* sc = scriptFor(f.movie, s_loop / 3);
         const uint32_t until = (snap ? SNAP_A : END - 200) - T0;
-        if (tt < until) { const Beat* b = scriptAt(sc, tt, until); if (b) rl = { b->who, b->s, 0 }; }
+        if (tt < until) { const Beat* b = scriptAt(sc, tt, until); if (b) rl = { b->who & WHO_BITS, b->s, 0 }; }
         rl.react = scriptReact(sc, tt, until) ? segT + 500 : 0;
     }
     RowHead heads[5] = {};
@@ -902,10 +906,11 @@ void segCreature(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     // the row, and the host's words
     RowLine rl = { -1, nullptr, 0 };
     if (!host && !intermission && !title) {
-        const Script* sc = scriptFor(m); const uint32_t until = FLEN - TL - 300;
-        const Beat* bt = scriptAt(sc, tt, until); if (bt) rl = { bt->who, bt->s, 0 };
+        const Script* sc = scriptFor(m); const uint32_t until = FLEN - TL - 50;
+        const Beat* bt = scriptAt(sc, tt, until); if (bt) rl = { bt->who & WHO_BITS, bt->s, 0 };
         rl.react = scriptReact(sc, tt, until) ? segT + 500 : 0;
-    } else if (intermission && segT >= INT + 600 && segT < INT + 3400) rl = s_creatureN & 1 ? RowLine{ WH_MEATY, "I ATE THE LOBBY.", 0 } : RowLine{ WH_VOID, "TOAST, FROM THE VOID. STILL WARM. SOMEHOW.", 0 };
+    } else if (title && ft >= 200 && ft < TL - 50) rl = { TITLE_SAY[m].who & WHO_BITS, TITLE_SAY[m].s, 0 };
+    else if (intermission && segT >= INT + 600 && segT < INT + 3400) rl = { TOAST_SAY[s_creatureN & 3].who & WHO_BITS, TOAST_SAY[s_creatureN & 3].s, 0 };
     RowHead heads[5] = {};
     castRow(t, now, rl.who, rl.react, segT, heads);
     if (m == MV_BRIDE && !host && !intermission && !title) brideLabel(t, tt);
@@ -945,8 +950,14 @@ void segTrailer(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         plainC(t, F_NEWS, W / 2, scrY() + SY(70), "RATED B, FOR BLUETOOTH", scrW() - SX(12), 13, rgb(200, 200, 224));
     }
     RowLine rl = { -1, nullptr, 0 };
-    if (segT >= 2400 && segT < 5200) rl = { WH_MEATY, "I'D WATCH ALL OF THOSE. I HAVE NO CHOICE.", 0 };
-    else if (segT >= 6400 && segT < 9000) rl = { WH_KITTENS, "I'LL BE BUSY THAT NIGHT.", 0 };
+    static const Beat SAY[3][2] = {
+        { { 0, WH_MEATY, "I'D WATCH ALL OF THOSE. I HAVE NO CHOICE." }, { 0, WH_ROBOT, "THAT WAS THE ENTIRE MOVIE. THEY SHOWED ALL OF IT." } },
+        { { 0, WH_VOID, "I AM IN THE BACKGROUND OF EVERY ONE OF THESE." }, { 0, WH_KITTENS, "I'LL BE BUSY THAT NIGHT." } },
+        { { 0, WH_SQUACHY, "WHO IS THAT VOICE GUY? HE'S SO SERIOUS ABOUT IT." }, { 0, WH_MEATY, "I'M SCARED OF THE SIGNATURE PART." } },
+    };
+    const Beat* sy = SAY[(s_loop / 3) % 3];
+    if (segT >= 2400 && segT < 5000) rl = { sy[0].who & WHO_BITS, sy[0].s, 0 };
+    else if (segT >= 8900 && segT < 11600) rl = { sy[1].who & WHO_BITS, sy[1].s, 0 };
     RowHead heads[5] = {};
     castRow(t, now, rl.who, (segT % 4000) > 3700 ? segT + 300 : 0, segT, heads);
     strip(t, eng, now, "PREVIEWS", "# COMING ATTRACTIONS  # THE FEATURE IS NEXT  # PLEASE SILENCE YOUR PAGERS  ", C_YEL);
@@ -1004,8 +1015,8 @@ void segSerial(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
         plainC(t, F_NEWS, W / 2, ty + c2 + SY(10), n, scrW() - SX(12), 11, rgb(190, 190, 200));
     }
     RowLine rl = { -1, nullptr, 0 };
-    if (movie) { const Beat* b = scriptAt(&SERIAL_SAY[ch], tt, CLIFF - CARD); if (b) rl = { b->who, b->s, 0 }; }
-    else if (segT >= CLIFF + 600 && segT < CLIFF + 3600) rl = { WH_SQUACHY, ch == 5 ? "WAIT. THAT'S CHAPTER ONE." : "I HAVE TO KNOW WHAT HAPPENS.", 0 };
+    if (movie) { const Beat* b = scriptAt(&SERIAL_SAY[ch], tt, CLIFF - CARD); if (b) rl = { b->who & WHO_BITS, b->s, 0 }; }
+    else if (segT >= CLIFF + 600 && segT < CLIFF + 3600) rl = { CLIFF_SAY[ch].who & WHO_BITS, CLIFF_SAY[ch].s, 0 };
     RowHead heads[5] = {};
     castRow(t, now, rl.who, movie && scriptReact(&SERIAL_SAY[ch], tt, CLIFF - CARD) ? segT + 500 : 0, segT, heads);
     if (lab.s && tt >= 1500) movieSays(t, lab);
@@ -1063,12 +1074,13 @@ void segShort(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         bandB = scrY() + SY(4) + n * LH + SY(8) + 4;
         for (int i = 0; i < n; i++) ftC(t, W / 2, scrY() + SY(8) + i * LH, ln[i], rgb(244, 240, 224), c);
     }
-    const Beat* cur = segT >= tTitle ? scriptAt(&SHORT_SAY[cam ? 1 : 0], segT - tTitle, 25000) : nullptr;
+    const Beat* cur = segT >= tTitle ? scriptAt(&SHORT_SAY[cam ? 1 : 0], segT - tTitle, 26300) : nullptr;
     RowHead heads[5] = {};
-    castRow(t, now, cur ? cur->who : -1, segT >= tTitle && scriptReact(&SHORT_SAY[cam ? 1 : 0], segT - tTitle, 25000) ? segT + 500 : 0, segT, heads);
+    const int cw = cur ? cur->who & WHO_BITS : -1;
+    castRow(t, now, cw, segT >= tTitle && scriptReact(&SHORT_SAY[cam ? 1 : 0], segT - tTitle, 26300) ? segT + 500 : 0, segT, heads);
     strip(t, eng, now, "SHORT", "# A PUBLIC SERVICE SHORT  # THE FEATURE IS NEXT  # PLEASE SILENCE YOUR PAGERS  ", C_YEL);
     (void)bandB;
-    if (cur && heads[cur->who].ok) riffSay(t, cur->s, heads[cur->who], nullptr, cur->who == WH_SQUACHY);
+    if (cur && heads[cw].ok) riffSay(t, cur->s, heads[cw], nullptr, cw == WH_SQUACHY);
 }
 
 // ---- a bumper: one of the card's bumpers/ reels, full screen over the strip ------------------
