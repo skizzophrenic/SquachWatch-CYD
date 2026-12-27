@@ -12478,7 +12478,7 @@ void loop() {
                     lastTouch = now;
                     break;
                 }
-                if (Pet::mothmanTap(tp.x, tp.y, now)) {
+                if (Pet::mothmanTap(tp.x, tp.y, now) || Pet::vaporTap(tp.x, tp.y, now)) {
                     lastTouch = now;
                     break;
                 }
@@ -13058,10 +13058,10 @@ void loop() {
                     // second tap takes it back. The card stays up.
                     if (engine.isWatched(s_alertMac, s_alertIsBle)) {
                         engine.unwatch(s_alertMac, s_alertIsBle);
-                        Theme::showToast("UNWATCHED", "Not following it now", Theme::CYAN);
+                        Theme::showToast("STOPPED WATCHING", "It is off your watch list", Theme::CYAN);
                     } else if (s_alertIsBle ? engine.watchBle(s_alertMac, s_alertLabel, lastAlertType)
                                             : engine.watchWifi(s_alertMac, s_alertLabel, lastAlertType)) {
-                        Theme::showToast("WATCHING", "You hear when it is back", Theme::CYAN);
+                        Theme::showToast("WATCHING", "STOP WATCH here ends it", Theme::CYAN);
                     } else {
                         Theme::showToast("WATCH LIST FULL", "Eight already. Remove one first", Theme::AMBER);
                     }

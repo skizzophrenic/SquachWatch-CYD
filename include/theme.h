@@ -650,7 +650,7 @@ namespace Theme {
     // trails behind him, off to the left -- so anything travelling left has
     // to pass true or he moonwalks.
     void drawLilGuy(TFT_eSPI& t, int x, int baseY, uint32_t now, uint8_t scale,
-                    bool flip = false);
+                    bool flip = false, int floorY = 32767);
 
     // True once, after the lil guy has been tapped mid-stroll on the flying
     // toasters. main.cpp polls it and unlocks the pet -- same shape as

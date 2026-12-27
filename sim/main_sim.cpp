@@ -836,6 +836,8 @@ int main(int argc, char** argv) {
     // SQUACHSIM_YETI=0 or 1: the yeti pet (--pet 2) comes straight on and
     // dances the disco (0) or the floss (1).
     if (const char* yd = getenv("SQUACHSIM_YETI")) Pet::yetiDance((int8_t)atoi(yd));
+    // SQUACHSIM_VAPOR=0..7: VAPOR SHAGGY (--pet 1) comes on doing that job.
+    if (const char* vj = getenv("SQUACHSIM_VAPOR")) Pet::vaporJob((int8_t)atoi(vj));
     // SQUACHSIM_MEATY=0..3: MEATY (--pet 6) does the igloo, the hot dog,
     // Shake it, or splits into three.
     if (const char* mw = getenv("SQUACHSIM_MEATY")) Pet::meatyAct((int8_t)atoi(mw));

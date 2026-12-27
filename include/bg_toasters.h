@@ -161,7 +161,7 @@ static void drawBorisAt(KitPen& pen, int x, int y, uint32_t now, int scale, bool
 // The frame comes off the clock rather than off a frame counter, because 80 ms
 // is slower than this board's own frame time and a counter would run him at
 // whatever speed the rest of the scene happened to be managing.
-void drawLilGuy(TFT_eSPI& t, int x, int baseY, uint32_t now, uint8_t scale, bool flip) {
+void drawLilGuy(TFT_eSPI& t, int x, int baseY, uint32_t now, uint8_t scale, bool flip, int floorY) {   // floorY: nothing of him below it
     static const uint16_t COL[3] = { 0x07FF, 0xFE9E, 0x9A1F };   // hair, skin, body
     const uint32_t* art = LILGUY + (now / 80u) % LILGUY_FRAMES * LILGUY_H;
     const int s = scale ? scale : 2, top = baseY - LILGUY_H * s;
@@ -170,7 +170,7 @@ void drawLilGuy(TFT_eSPI& t, int x, int baseY, uint32_t now, uint8_t scale, bool
     for (int pass = 0; pass < 2; pass++) for (int r = 0; r < LILGUY_H; r++) for (int c = 0; c < LILGUY_W; c++) {
         const uint8_t k = (uint8_t)((art[r] >> (c * 2)) & 3u);
         const int o = pass ? 0 : 1;
-        if (k) t.fillRect(x + (flip ? LILGUY_W - 1 - c : c) * s - o, top + r * s - o, s + o * 2, s + o * 2, pass ? COL[k - 1] : 0x0800);
+        if (k && top + (r + 1) * s <= floorY) t.fillRect(x + (flip ? LILGUY_W - 1 - c : c) * s - o, top + r * s - o, s + o * 2, s + o * 2, pass ? COL[k - 1] : 0x0800);
     }
 }
 

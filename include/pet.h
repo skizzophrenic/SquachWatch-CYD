@@ -90,6 +90,13 @@ namespace Pet {
     // and dances it. The console's YETI DISCO / YETI FLOSS and the emulator.
     void yetiDance(int8_t which);
 
+    // VAPOR SHAGGY (pet_vapor.inc). A tap on him while he is on the ground gives
+    // him a job: stairs, a hole, in the way, or a countdown. vaporJob() brings
+    // him on doing one, for the emulator: 0 talk, 1 jump, 2 float in, 3 stairs,
+    // 4 dig, 5 block, 6 countdown, 7 a line of them.
+    bool vaporTap(int x, int y, uint32_t now);
+    void vaporJob(int8_t which);
+
     // MEATY's shapes on demand (pet_meaty.inc): 0 the igloo, 1 the hot dog,
     // 2 Shake it, 3 three of him. The console's MEATY IGLOO and the rest, and
     // the emulator.
