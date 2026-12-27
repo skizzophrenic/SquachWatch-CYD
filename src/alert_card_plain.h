@@ -25,7 +25,7 @@ static void entrance(SC& s, const Card& c, int H) {
     t.fillRect(0, H, w, h - H, P.night); t.fillRect(0, by, w, bh, q.tone); bigT(t, 10, H - b0 + b0 * 22 / 100, c.verdict == Verdict::FOLLOWING ? "FOLLOWING YOU" : c.verdictWord, b0 * 58 / 100, w * 56 / 100, rk); bigT(t, w - 10, H - b0 + b0 * 22 / 100, c.range, b0 * 58 / 100, w * 36 / 100, rk, 2);
 }
 static void plainBtn(SC& s, int i, int x, int y, int w, int h, const Card& c, const Q& q, bool main, int z) {
-    const char* b = tw1(c.btn[i], z) > w - 2 && c.hot[i] ? c.hot[i] : c.btn[i];   // WATCHING is WATCH, pressed in, where it will not fit
+    const char* b = tw1(c.btn[i], z) > w - 2 && c.hot[i] ? c.hot[i] : c.btn[i];   // STOP WATCH is STOP where it will not fit
     TFT_eSPI& t = s.t; const bool sunk = c.sunk[i]; const uint16_t f = sunk ? q.text : main ? q.tone : q.slab, ink = sunk || main ? (luma(f) > 110 ? P.night : P.pale) : q.text;
     t.fillRect(x, y, w, h, f); t.drawRect(x, y, w, h, main ? q.text : mix565(q.slab, q.text, 0.45f));
     if (main || h >= 38) { const int cap = (int)fminf(h * 0.44f, 30); bigT(t, x + w / 2, y + (h - CardText::bigH(b, cap, w - 8)) / 2, b, cap, w - 8, ink, 1); }

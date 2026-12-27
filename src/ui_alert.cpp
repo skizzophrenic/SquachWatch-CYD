@@ -491,11 +491,12 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     static const char* const HOT[5] = { nullptr, "WATCH", "SNOOZE", "IGNORE", "INFO" };
     c.queue = s_queue;
     c.btn[0] = ringShown() ? "RING" : hiShown() ? "SAY HI" : "HUNT"; c.hot[0] = hiShown() ? "TALK" : c.btn[0];   // T: S is SNOOZE and H is HUNT
-    c.btn[1] = s_watching ? "WATCHING" : "WATCH";
+    c.btn[1] = s_watching ? "STOP WATCH" : "WATCH";      // what a tap does: WATCHING did not say how to stop
     c.btn[2] = huntInSnoozeSlot() ? "HUNT" : "SNOOZE";
     c.btn[3] = already ? "MUTED" : "IGNORE";
     c.btn[4] = "INFO";
     for (int k = 1; k < 5; k++) c.hot[k] = HOT[k];
+    if (s_watching) c.hot[1] = "STOP";
     c.hot[2] = c.btn[2];
     c.sunk[0] = s_ringing; c.sunk[1] = s_watching; c.sunk[3] = already;
     c.picking = s_picking;

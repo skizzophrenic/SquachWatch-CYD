@@ -229,7 +229,7 @@ A full-screen alert means one detection matched one signature. The top of the ca
 The buttons:
 
 - **RING** (trackers, on the S3 and C5 boards) or **HUNT**: make the tag beep, or a hot/cold fox hunt for the device, GETTING WARMER or GETTING COLDER as you move, with TURN to find which way to go.
-- **WATCH**: keep an eye on this device. You get LOCKED ON when it turns up again; tap WATCHING to stop.
+- **WATCH**: keep an eye on this device. You get LOCKED ON when it turns up again. The button now says STOP WATCH: tap it to stop.
 - **SNOOZE**: quiet about this device for a while. Four chips come up: 10 MIN, 30 MIN, 1 HOUR, 4 HOURS. For good, use IGNORE. Changed your mind? Settings → IGNORED lists what is snoozed too, with a WAKE button.
 - **IGNORE**: never alert on this exact device again. It's still logged and counted, with an IGNORED tag on its LOG row. Tap it again (it reads MUTED) or use Settings > ALERTS > IGNORED to undo it.
 - **INFO**: what this thing is and why it matched.
@@ -243,7 +243,11 @@ The buttons:
 **Alerting on a WiFi name of your own.** Settings > ALERTS > **MY ALERTS** holds up to eight network names to watch for: police car routers named by unit number, a neighbour's camera, anything with a name. ADD asks for the name, then an optional label (up to 15 characters) that goes on the alert card. Plain text catches names that start with it. `*` stands for anything and `?` for one character: `veh*` catches `veh912`, `veh9??` catches `veh901` but not `veh9012`, and `*-pd-*` catches any name with `-pd-` in it. Upper and lower case are the same. A pattern needs at least two fixed characters, and under three the board warns you it will catch other people's networks too. Anyone can name a router anything, so a match means the name matched, not who owns it. The 5 GHz boards (the C5s) hear it on both bands.
 - **Spam floods.** If a type suddenly produces a pile of addresses that are heard once and never again (somebody's tracker spammer, for example), you get one alert with a "SPAM: N FAKE TAGS" banner, and then that type is logged quietly until five minutes pass without more.
 
-**Keeping an eye on one device.** Long-press any row in the LOG and pick **WATCH**. It works on any device, even one that matched nothing. When it comes back you get **LOCKED ON**: a radar scope with the signal and whether it's getting CLOSER or FURTHER, and it stays up until you tap it. REMOVE FROM WATCH LIST stops watching. It's one device at a time and it resets when the board restarts. A watched device always gets through AUTO SNOOZE and the spam filter. Fair warning: many phones and trackers change their Bluetooth address on purpose to defeat exactly this, so it's best on gear that doesn't.
+**Keeping an eye on a device.** Tap a row in the LOG and pick **WATCH**. It works on any device, even one that matched nothing. When it comes back you get **LOCKED ON**: a radar scope with the signal and whether it's getting CLOSER or FURTHER, and it stays up until you tap it. A watched device always gets through AUTO SNOOZE and the spam filter. Fair warning: many phones and trackers change their Bluetooth address on purpose to defeat exactly this, so it's best on gear that doesn't.
+
+**How to stop watching.** Three ways: STOP WATCH on its card, REMOVE FROM WATCH LIST when it locks on, or the little WATCH button at the top of the main screen, which opens your WATCH LIST (up to eight, kept across restarts). Pick one and tap REMOVE. The same page lets you name it and choose what you hear about: COMES BACK, LEAVES or MOVES CLOSER.
+
+**WATCH isn't what decides if something is following you.** That's automatic, for every tracker, whether you watch it or not: it counts the places you've stopped and which tags were at each one, and the alert says so when one keeps turning up. WATCH is only for "tell me when this one comes back".
 
 The counters along the top show what's in range right now; tap one to open the closest device of that kind.
 
