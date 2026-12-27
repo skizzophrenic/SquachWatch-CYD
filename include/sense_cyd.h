@@ -17,10 +17,11 @@
 #include <stdint.h>
 
 // The boards with the extra sensing screens (SCOPE, SNEAK, VITALS): the S3s
-// with PSRAM and a screen big enough, 480x320 or 320x240. Everywhere else
-// HUMAN SENSING is the one screen, exactly as it was. SENSE_RICH_SIM is the
-// emulator's render tool.
-#if defined(SENSE_CYD_APP) && ((defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)) || defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(SENSE_RICH_SIM))
+// with PSRAM and a screen big enough, 480x320 or 320x240, and the C5 boards
+// that run it (Marauder V8, NM-CYD-C5: both 320x240 with PSRAM; the C5 env
+// list is in extra_script.py). Everywhere else HUMAN SENSING is the one
+// screen, exactly as it was. SENSE_RICH_SIM is the emulator's render tool.
+#if defined(SENSE_CYD_APP) && ((defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT)) || defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(NM_CYD_C5) || defined(SENSE_RICH_SIM))
 #define SENSE_RICH 1
 #else
 #define SENSE_RICH 0

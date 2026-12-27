@@ -123,8 +123,9 @@ the firmware listens for it yet.
 ## Validation
 
 A box under "Confirmed on the board" is only ticked from the board itself.
-It is on the web flasher. HUMAN SENSING is not on the ESP32-C5
-boards yet.
+It is on the web flasher. HUMAN SENSING runs here and on the
+Marauder V8, with SCOPE, SNEAK and VITALS; the other ESP32-C5 boards
+do not have it yet.
 
 ### Built, not yet run on hardware
 - [x] `pio run -e nm-cyd-c5` links a valid ESP32-C5 image

@@ -202,6 +202,9 @@ csi_motion_test_FLAGS := -DSENSE_CYD_APP=1
 TESTS += room_sense_test
 room_sense_test_SRCS  := $(SRC)/sense_cyd/room_sense.cpp
 room_sense_test_FLAGS := -DSENSE_CYD_APP=1
+TESTS += room_sense_c5_test
+room_sense_c5_test_SRCS  := $(SRC)/sense_cyd/room_sense.cpp
+room_sense_c5_test_FLAGS := -DSENSE_CYD_APP=1 -DROOM_SENSE_C5
 
 .PHONY: all clean
 all: $(addprefix run-,$(TESTS))

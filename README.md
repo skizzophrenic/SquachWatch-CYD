@@ -600,6 +600,7 @@ changes it a lot; an empty room barely at all. It is ready about a second
 after it joins, and you don't have to stand still for it. (The Tab5 still
 takes 15 seconds to learn the empty room first.)
 Detection is off while it is open, and it says so before it opens.
+Of the ESP32-C5 boards, the Marauder V8 and the NM-CYD-C5 have it so far.
 
 The screen shows **SPECTRUM** (how fast the signal is changing, the newest
 on top and the last 11 seconds sliding down), the **NOW / FLOOR / PEAK /
@@ -623,7 +624,8 @@ same, and O hands the radio straight back to the detector; on the StickS3
 and the Cardputer, the cursor's press re-calibrates and HOME leaves.
 
 **Three more pages** on the boards with the room for them (the Freenove S3
-3.5in and 2.8in, the T-Deck Plus and the Tab5): swipe, or press , and . on
+3.5in and 2.8in, the T-Deck Plus, the Tab5, the Marauder V8 and the
+NM-CYD-C5): swipe, or press , and . on
 the T-Deck, to turn the page. The dots at the top say which page you are on,
 and the board comes back to the same page after a restart. These three are
 **EXPERIMENTAL** and say so at the top of the screen: telling more than "something

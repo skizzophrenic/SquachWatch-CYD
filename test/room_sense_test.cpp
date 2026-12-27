@@ -22,9 +22,19 @@ struct Room {
             const float ph = 0.11f * k, g = 24 + 6 * sinf(k * 0.21f), r = amp * 24, q = path + 0.02f * k * path;
             float re = g * cosf(ph) + r * cosf(q) + gauss() * noise, im = g * sinf(ph) + r * sinf(q) + gauss() * noise;
             if (junk) { re = (rnd() - 0.5f) * 200; im = (rnd() - 0.5f) * 200; }
+#if defined(ROOM_SENSE_C5)
+            // The C5's shape: tones -26 to -1, 12 bits in 16, one spoiled word at the front.
+            if (k < -26 || k > -1) continue;
+            const int v[2] = { (int)lroundf(im * 8), (int)lroundf(re * 8) };
+            for (int j = 0; j < 2; j++) { const int at2 = (k + 26) * 4 + j * 2; iq[at2] = (int8_t)(v[j] & 0xFF); iq[at2 + 1] = (int8_t)((v[j] >> 8) & 0x0F); }
+            if (k == -26) { iq[0] = (int8_t)(rnd() * 255); iq[1] = 7; }
+        }
+        m.add(iq, 106, -60, at);
+#else
             iq[s * 2] = (int8_t)lroundf(im); iq[s * 2 + 1] = (int8_t)lroundf(re);
         }
         m.add(iq, 128, -60, at);
+#endif
     }
     // speed: radians a second the reflection turns (walking ~50). junkAt: a garbage reading then.
     void run(float seconds, float speed, float a, float junkEvery = 0) {

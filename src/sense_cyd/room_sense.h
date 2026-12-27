@@ -1,7 +1,7 @@
 // SquachWatch-CYD -- HUMAN SENSING: is anybody there? (SENSE_CYD_APP)
 //
 // Every answer from the router carries a picture of the room: how loud each of
-// 50 tones arrived. Nothing moving, and the picture is the same every time but
+// 50 tones arrived (25 on the ESP32-C5). Nothing moving, and the picture is the same every time but
 // for the radio's own noise. Somebody moving, and it changes.
 //
 // The radio's own noise is measured, not guessed. The pings go out in pairs, a
@@ -27,10 +27,17 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"   // CONFIG_IDF_TARGET_*: every file must see the same TONES, or reset() clears past the end
+#endif
 
 class RoomSense {
  public:
+#if defined(CONFIG_IDF_TARGET_ESP32C5) || defined(ROOM_SENSE_C5)
+  static const int     TONES = 25;              // the C5's readings are finer, and half as wide
+#else
   static const int     TONES = 50;
+#endif
   static const uint8_t MOTION_LINE = 28;        // on the 0-100 scale the screens draw
   enum State : uint8_t { STARTING, LOW_DATA, EMPTY, HERE, MOVING };
 

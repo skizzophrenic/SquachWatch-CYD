@@ -42,7 +42,13 @@
 #include "lwip/prot/ip4.h"
 
 static const uint8_t  kQueueSize   = 32;
+#if CONFIG_IDF_TARGET_ESP32C5
+// The C5 forces the L-LTF shape on every frame (csiStart) and hands over 64
+// tones as 16-bit little-endian words with 12 bits used: twice the bytes.
+static const uint16_t kMaxCsiBytes = 256;
+#else
 static const uint16_t kMaxCsiBytes = 128;   // L-LTF only: 64 tones x int8 imag, real
+#endif
 
 struct Sample { uint16_t length; int8_t rssi; bool fwi; uint8_t who; uint8_t shape; uint16_t frameLen; uint32_t at; int8_t iq[kMaxCsiBytes]; };   // who: 0 the router, 1-3 SCOPE's other paths
 
@@ -62,11 +68,23 @@ struct Sample { uint16_t length; int8_t rssi; bool fwi; uint8_t who; uint8_t sha
 // starts the calibration again. 11b frames have no training field to measure
 // and are taken only if nothing else comes. (The C6 does the same by reading
 // length; on the classic ESP32 every reading is 128 bytes whatever the frame.)
-enum : uint8_t { SHAPE_11B, SHAPE_11G, SHAPE_HT20, SHAPE_HT20_STBC, SHAPE_HT40, SHAPE_HT40_STBC, SHAPES };
-static const char* const SHAPE_NAME[SHAPES] = { "11b", "11g", "HT20", "HT20-STBC", "HT40", "HT40-STBC" };
+enum : uint8_t { SHAPE_11B, SHAPE_11G, SHAPE_HT20, SHAPE_HT20_STBC, SHAPE_HT40, SHAPE_HT40_STBC, SHAPE_11AC, SHAPE_11AX, SHAPES };
+static const char* const SHAPE_NAME[SHAPES] = { "11b", "11g", "HT20", "HT20-STBC", "HT40", "HT40-STBC", "11ac", "11ax" };
 static inline uint8_t IRAM_ATTR csiShape(const wifi_pkt_rx_ctrl_t& r) {
+#if CONFIG_IDF_TARGET_ESP32C5
+  // The C5 names the frame's format outright (11g covers 5 GHz's 11a), and
+  // has no STBC flag: the readings are all forced to the L-LTF anyway.
+  switch (r.cur_bb_format) {
+    case RX_BB_FORMAT_11B: return SHAPE_11B;
+    case RX_BB_FORMAT_11G: return SHAPE_11G;
+    case RX_BB_FORMAT_HT:  return r.second ? SHAPE_HT40 : SHAPE_HT20;
+    case RX_BB_FORMAT_VHT: return SHAPE_11AC;
+    default:               return SHAPE_11AX;
+  }
+#else
   if (r.sig_mode == 0) return r.rate < 8 ? SHAPE_11B : SHAPE_11G;   // rates 0-7 are the 11b ones
   return (uint8_t)(SHAPE_HT20 + (r.cwb ? 2 : 0) + (r.stbc ? 1 : 0));
+#endif
 }
 // A kind: the shape in the top four bits, the frame's length (0 = any) below.
 static inline uint16_t kindOf(uint8_t shape, uint16_t len) { return (uint16_t)((shape << 12) | (len & 0x0FFF)); }
@@ -108,7 +126,20 @@ struct KindLock {
   }
 };
 static KindLock s_shape;
-static wifi_bandwidth_t s_bwBefore = WIFI_BW_HT40;   // the STA's own, put back at the end
+// The channel width, per band on the C5: with both bands on, the one-band
+// calls are refused (WIFI_BAND_MODE_AUTO), and the width stayed as it was.
+#if CONFIG_IDF_TARGET_ESP32C5
+typedef wifi_bandwidths_t Bw;
+static const Bw kBw20 = { WIFI_BW_HT20, WIFI_BW_HT20 };
+static esp_err_t bwGet(Bw& b)       { return esp_wifi_get_bandwidths(WIFI_IF_STA, &b); }
+static esp_err_t bwSet(const Bw& b) { Bw c = b; return esp_wifi_set_bandwidths(WIFI_IF_STA, &c); }
+#else
+typedef wifi_bandwidth_t Bw;
+static const Bw kBw20 = WIFI_BW_HT20;
+static esp_err_t bwGet(Bw& b)       { return esp_wifi_get_bandwidth(WIFI_IF_STA, &b); }
+static esp_err_t bwSet(const Bw& b) { return esp_wifi_set_bandwidth(WIFI_IF_STA, b); }
+#endif
+static Bw s_bwBefore;   // the STA's own, put back at the end
 static bool s_bwSaved = false;
 static volatile uint32_t s_shapeOther = 0;   // the router's readings set aside for their shape
 // The queue and the motion model (~6.6 KB) come from the heap while the
@@ -209,6 +240,25 @@ static void specBegin() {
 static void specEnd() { SenseArena::release(s_sp); s_sp = nullptr; }
 
 static void specAdd(const int8_t* iq, uint16_t len) {
+#if CONFIG_IDF_TARGET_ESP32C5
+  // The C5's readings: 16-bit words, 12 bits used, real then imaginary (26
+  // tones in its 106 bytes); the tones it does not send stay at 0.
+  if (!s_sp || len < 16) return;
+  float mag[kSpTones] = {}, total = 0; int n = 0;
+  for (int k = 0; (k * 2 + 1) * 2 + 1 < len && n < kSpTones; k++) {
+    int16_t w[2];
+    for (int j = 0; j < 2; j++) {
+      uint16_t v = (uint8_t)iq[(k * 2 + j) * 2] | ((uint16_t)(uint8_t)iq[(k * 2 + j) * 2 + 1] << 8);
+      if (v & 0x0800) v |= 0xF000;
+      w[j] = (int16_t)v;
+    }
+    mag[n] = sqrtf((float)w[0] * w[0] + (float)w[1] * w[1]); total += mag[n]; n++;
+  }
+  if (total < 1.0f) return;
+  const float sc = (float)n / total;
+  for (int i = 0; i < n; i++) s_sp->acc[i] += mag[i] * sc;
+  s_sp->accN++;
+#else
   if (!s_sp || len < 128) return;
   float mag[kSpTones], total = 0; int n = 0;
   for (int k = 0; k < 64; k++) {
@@ -220,6 +270,7 @@ static void specAdd(const int8_t* iq, uint16_t len) {
   const float sc = (float)n / total;
   for (int i = 0; i < n; i++) s_sp->acc[i] += mag[i] * sc;
   s_sp->accN++;
+#endif
 }
 
 static void fft128(float* re, float* im) {
@@ -388,6 +439,24 @@ static void IRAM_ATTR csiCb(void* ctx, wifi_csi_info_t* info) {
 
 static bool csiStart() {
   wifi_csi_config_t c = {};
+#if CONFIG_IDF_TARGET_ESP32C5
+  // ESP32Marauder's C5 recipe (as on the Monster C5): force the L-LTF shape
+  // for every modulation, so the router's frames always carry the same 64
+  // tones whatever rate they were sent at. 12-bit I/Q, no ACK dumps.
+  c.enable = 1;
+  c.acquire_csi_legacy = 1;
+  c.acquire_csi_force_lltf = 1;
+  c.acquire_csi_ht20 = 1;
+  c.acquire_csi_ht40 = 1;
+  c.acquire_csi_vht = 1;
+  c.acquire_csi_su = 1;
+  c.acquire_csi_mu = 1;
+  c.acquire_csi_dcm = 1;
+  c.acquire_csi_beamformed = 1;
+  c.acquire_csi_he_stbc_mode = ESP_CSI_ACQUIRE_STBC_HELTF1;
+  c.val_scale_cfg = 0;
+  c.dump_ack_en = 0;
+#else
   c.lltf_en = true;            // the legacy long training field only: 64 tones, every frame alike
   c.htltf_en = false;
   c.stbc_htltf2_en = false;
@@ -395,6 +464,7 @@ static bool csiStart() {
   c.channel_filter_en = false; // keep neighbouring tones independent
   c.manu_scale = false;
   c.shift = 0;
+#endif
   esp_err_t e;
   if ((e = esp_wifi_set_csi_rx_cb(csiCb, nullptr)) != ESP_OK) { note("csi cb: %s", esp_err_to_name(e)); return false; }
   if ((e = esp_wifi_set_csi_config(&c)) != ESP_OK) { note("csi config: %s", esp_err_to_name(e)); return false; }
@@ -495,7 +565,8 @@ static void startPing() {
   const IPAddress gw = WiFi.gatewayIP();
   s_pingGw = (uint32_t)gw;
   s_pingAt = millis();
-  if (priv()) note("pinging the router every %lu ms", (unsigned long)s_pingMs);
+  if (!s_pingGw) note("no router address yet: pinging once it comes in");
+  else if (priv()) note("pinging the router every %lu ms", (unsigned long)s_pingMs);
   else note("pinging the router %s every %lu ms", gw.toString().c_str(), (unsigned long)s_pingMs);
 }
 
@@ -530,7 +601,15 @@ static void pingPair(void*) {
 // socket held the loop up 2 ms a ping, a tenth of its time (2026-12-27). Never
 // a burst to make up for a stall: more than 100 ms behind starts afresh.
 static void pingTick(uint32_t now) {
-  if (!s_pingGw || (int32_t)(now - s_pingAt) < 0) return;
+  // Joined before the router's address came in (seen on the C5: the first
+  // join after a boot heard nothing for 8 s, 0 sent, 0 lost): ask again.
+  if (!s_pingGw) {
+    s_pingGw = (uint32_t)WiFi.gatewayIP();
+    if (!s_pingGw) return;
+    note("router address in: pinging now");
+    s_pingAt = now;
+  }
+  if ((int32_t)(now - s_pingAt) < 0) return;
   s_pingAt = (int32_t)(now - s_pingAt) > 100 ? now : s_pingAt + s_pingMs * 2;
   tcpip_try_callback(pingPair, nullptr);
   // Lost ones, for the console: everything sent more than one answer behind.
@@ -552,6 +631,11 @@ static void resetModels() {
 #endif
 }
 
+#if CONFIG_IDF_TARGET_ESP32C5
+static const uint32_t kScanMaxMs = 10000;   // both bands: about 40 channels at 120 ms
+#else
+static const uint32_t kScanMaxMs = 6000;
+#endif
 static bool     s_scanning = false;
 static uint32_t s_scanAt = 0;
 static bool     s_scanRetried = false;
@@ -577,8 +661,8 @@ static void startJoin() {
   // 20 MHz only: told we cannot do 40, the router answers in 20 MHz frames,
   // every reading the same 64 tones (a 40 MHz one is longer than the queue's
   // 128 bytes, and its tones are laid out differently).
-  if (!s_bwSaved) { s_bwSaved = esp_wifi_get_bandwidth(WIFI_IF_STA, &s_bwBefore) == ESP_OK; }
-  esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+  if (!s_bwSaved) s_bwSaved = bwGet(s_bwBefore) == ESP_OK;
+  bwSet(kBw20);
   // Without Bluetooth (a board short of memory boots sensing without it,
   // issue #175) the radio need not doze between beacons, and the readings
   // arrive on time rather than in bunches at each wake.
@@ -601,6 +685,9 @@ static void startJoin() {
   // One attempt per startJoin: the library's instant retries are what get a
   // board blocked. (It still retries once on a first connect, by itself.)
   WiFi.setAutoReconnect(false);
+#if CONFIG_IDF_TARGET_ESP32C5
+  esp_wifi_set_band_mode(WIFI_BAND_MODE_AUTO);   // a saved 5 GHz network is scanned for and joined too
+#endif
   // First a look at every access point with this name (a scan of its own,
   // in the background: the loop keeps drawing), then the join, to the one
   // picked by its address. See pickAccessPoint. Passive: it listens for
@@ -653,6 +740,13 @@ static void pickAccessPoint() {
 
 static void beginJoin(const uint8_t* bssid, int channel) {
   s_scanning = false;
+#if CONFIG_IDF_TARGET_ESP32C5
+  // The access point and its channel are known: straight there. Told to look
+  // at every channel, the driver spent 10 s on both bands first, and most
+  // joins were then refused (reason 2). This way the Marauder V8 joined 5 of
+  // 5, on 2.4 and 5 GHz, in 1 to 2 s (2026-12-27).
+  if (bssid) WiFi.setScanMethod(WIFI_FAST_SCAN);
+#endif
   if (bssid) WiFi.begin(s_ssid, s_pass, channel, bssid);
   else       WiFi.begin(s_ssid, s_pass);
   s_joinStartedMs = millis();
@@ -660,9 +754,19 @@ static void beginJoin(const uint8_t* bssid, int channel) {
   else note("joining \"%s\"...", s_ssid);
 }
 
+// When a refusal is final, and how soon the second try comes. Straight after
+// a restart the C5's first join is often refused and the next one taken
+// (Marauder V8, 2026-12-27), and going straight to the access point it has
+// its answer in 2 s. After that everyone waits: 20 s, doubling.
+#if CONFIG_IDF_TARGET_ESP32C5
+static const uint32_t kRefusedMs = 5000, kFirstWaitMs = 2000;
+#else
+static const uint32_t kRefusedMs = 12000, kFirstWaitMs = 20000;
+#endif
+
 // Refused or timed out: stop, and come back after the next wait.
 static void joinFailed(uint32_t now, const char* why) {
-  const uint32_t wait = s_failStreak >= 4 ? 300000UL : 20000UL << s_failStreak;
+  const uint32_t wait = !s_failStreak ? kFirstWaitMs : s_failStreak >= 4 ? 300000UL : 20000UL << s_failStreak;
   if (s_failStreak < 255) s_failStreak++;
   s_havePick = false;   // the next try picks afresh: that one may be the trouble
   WiFi.disconnect(false, false);
@@ -812,7 +916,7 @@ static void tickBody(uint32_t now) {
     const wl_status_t st = WiFi.status();
     if (s_scanning) {
       // The scan, then the join. 13 channels at 120 ms is under 2 s; one
-      // that has not finished in 6 joins by name instead.
+      // that has not finished in kScanMaxMs joins by name instead.
       // A scan that failed or heard nothing at all (2 of 21 on the T-Deck,
       // straight after leaving the last link) gets one more go before the
       // join falls back to the name.
@@ -824,14 +928,14 @@ static void tickBody(uint32_t now) {
         else pickAccessPoint();
       }
       else if (sc != WIFI_SCAN_RUNNING) pickAccessPoint();
-      else if (millis() - s_scanAt > 6000) { note("the scan did not finish; joining by name"); WiFi.scanDelete(); beginJoin(nullptr, 0); }
+      else if (millis() - s_scanAt > kScanMaxMs) { note("the scan did not finish; joining by name"); WiFi.scanDelete(); beginJoin(nullptr, 0); }
     }
     else if (s_waiting) { if ((int32_t)(now - s_retryAt) >= 0) startJoin(); }
     else if (st == WL_CONNECTED) onJoined();
     // The router said no, or the network is not there: done after the
     // library's one retry has had its few seconds.
     // (Reason 8 is our own WiFi.disconnect() in startJoin, arriving late: not a refusal.)
-    else if (s_discReason && s_discReason != 8 && jt > 12000 && (st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL || st == WL_DISCONNECTED || st == WL_IDLE_STATUS))
+    else if (s_discReason && s_discReason != 8 && jt > kRefusedMs && (st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL || st == WL_DISCONNECTED || st == WL_IDLE_STATUS))
       joinFailed(now, "refused");
     else if (jt > 20000) joinFailed(now, "timed out");
   } else if (s_mode == SENSE_MODE_STA && WiFi.status() != WL_CONNECTED) {
@@ -868,7 +972,11 @@ static void tickBody(uint32_t now) {
     s_shape.note(kind);
     if (!s_shape.accept(kind)) { s_shapeOther++; s_rd = (uint8_t)((s_rd + 1) % kQueueSize); continue; }
 #if SENSE_RICH
+#if CONFIG_IDF_TARGET_ESP32C5
+    if (s_vit) s_vit->addSample(s.iq, s.length, s.fwi);
+#else
     if (s_vit) s_vit->addSample8(s.iq, s.length);
+#endif
 #endif
     s_model->add(s.iq, s.length, s.rssi, s.at);
     specAdd(s.iq, s.length);
@@ -978,7 +1086,7 @@ void senseCydStop() {
   WiFi.disconnect(false, false);
   WiFi.setAutoReconnect(true);   // the library's default, for whatever uses WiFi next
   WiFi.setScanMethod(WIFI_FAST_SCAN);   // ...and the rest of startJoin's, too
-  if (s_bwSaved) { esp_wifi_set_bandwidth(WIFI_IF_STA, s_bwBefore); s_bwSaved = false; }
+  if (s_bwSaved) { bwSet(s_bwBefore); s_bwSaved = false; }
   esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
   stopPing(); s_pingGw = 0;
   s_failStreak = 0; s_waiting = false;

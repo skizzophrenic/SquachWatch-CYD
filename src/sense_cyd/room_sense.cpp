@@ -35,14 +35,25 @@ uint8_t RoomSense::percent(uint32_t now) const {
 // One answer: 64 tones, imaginary then real, 0..31 then -32..-1. The 50 that
 // carry data are used (+-2 to +-26); their order makes no odds here.
 void RoomSense::add(const int8_t* iq, size_t len, int8_t rssi, uint32_t at) {
-  if (!iq || len < 128) return;
   float x[TONES], total = 0;
+#if defined(CONFIG_IDF_TARGET_ESP32C5) || defined(ROOM_SENSE_C5)
+  // The C5: 26 tones in 16-bit words with 12 bits used. The radio can spoil
+  // the first one (first_word_invalid), so it is never looked at.
+  if (!iq || len < (TONES + 1) * 4) return;
+  for (int i = 0; i < TONES; i++) {
+    const uint8_t* p = (const uint8_t*)iq + (i + 1) * 4;
+    const int a = (int16_t)((p[0] | p[1] << 8) << 4) >> 4, b = (int16_t)((p[2] | p[3] << 8) << 4) >> 4;
+    total += x[i] = sqrtf((float)(a * a + b * b));
+  }
+#else
+  if (!iq || len < 128) return;
   int n = 0;
   for (int s = 2; s <= 62; s++) {
     if (s > 26 && s < 38) continue;
     const int im = iq[s * 2], re = iq[s * 2 + 1];
     total += x[n++] = sqrtf((float)(re * re + im * im));
   }
+#endif
   if (total < TONES) return;                    // next to nothing arrived
   const float k = TONES / total;                // the radio's gain steps cancel
   float sq = 0, diff = 0;
