@@ -126,7 +126,7 @@ jobs:
           path: fw-${{ matrix.env }}/
           retention-days: 7
 
-      # A TEST IMAGE: the board's four files in one image to write at 0x0,
+      # A TEST IMAGE: the board's files in one image to write at 0x0,
       # for a pull request's own board (and any board marked ci_image, like
       # the Freenove 2.8" at 40 MHz, #65/#14). Whoever sent the pull request
       # flashes exactly what CI built on the board they have and we do not.
@@ -134,6 +134,12 @@ jobs:
         if: matrix.image
         run: |
           pip install esptool
+          # An updater-layout board's image holds the updater as well. Collect
+          # (above) only builds it for a release, so build it here too.
+          if [ "${{ matrix.updater }}" = "true" ]; then
+            SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e "${{ matrix.env }}"
+            cp ".pio/updater/${{ matrix.env }}/firmware.bin" ".pio/build/${{ matrix.env }}/updater.bin"
+          fi
           python tools/boards.py merge "${{ matrix.env }}" ".pio/build/${{ matrix.env }}" \
             "$(find ~/.platformio/packages -path '*framework-arduinoespressif32*/tools/partitions/boot_app0.bin' | head -1)" \
             "firmware-${{ matrix.env }}-merged.bin"
