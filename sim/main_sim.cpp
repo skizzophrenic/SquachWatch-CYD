@@ -781,7 +781,8 @@ int main(int argc, char** argv) {
     // SQUACHSIM_TMSORT=3 (or 3-): the terminal LOG sorted by that heading, 0 TIME .. 3 dBm; '-' flips it.
     if (const char* ts = getenv("SQUACHSIM_TMSORT")) uiTerminalSetSort((uint8_t)atoi(ts), strchr(ts, '-') ? -1 : 1);
     // SQUACHSIM_CLASSIC=1: DETECTIONS set to CLASSIC (NEARBY and the full counter rows).
-    if (getenv("SQUACHSIM_CLASSIC") && Settings::detXp()) Settings::toggleDetXp();
+    if (getenv("SQUACHSIM_CLASSIC")) while (Settings::detXp()) Settings::cycleDetStyle();
+    if (getenv("SQUACHSIM_WORDS")) while (!Settings::pillWords()) Settings::cycleDetStyle();     // TOP BOXES: WORDS
     // SQUACHSIM_FONTS=mtbs: the FONTS page's four sliders, one digit each for
     // MENUS, TEXT, BUTTONS, BUBBLES -- 0..4 for -2..+2, 2 as built.
     // SQUACHSIM_FONTPREVIEW=k: which kind the page's preview box shows.
@@ -1425,6 +1426,7 @@ int main(int argc, char** argv) {
                 case SettingsRow::BACKGROUND_LOCK: Settings::toggleBackgroundLocked(); break;
                 case SettingsRow::BIG_BUTTONS:     Settings::toggleBigButtons(); break;
                 case SettingsRow::BUTTON_LOOK:     Settings::cycleButtonLook(); break;
+                case SettingsRow::DET_STYLE:       Settings::cycleDetStyle(); break;
                 case SettingsRow::RESET_STATS: case SettingsRow::RESTORE_DEFAULTS: uiSettingsSetConfirm(r); break;
 #if SQW_SD_SAVE
                 case SettingsRow::SD_SAVE:         Settings::toggleSdSave(); break;

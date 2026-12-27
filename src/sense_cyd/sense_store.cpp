@@ -30,6 +30,11 @@ static Router&     s_router = s_path[0];
 
 static uint8_t     s_evHead = 0, s_evCount = 0;
 static bool        s_inMotion = false;
+#if defined(TAB5)
+static const uint32_t VISIT_MS = 0;       // the Tab5's list shows every stretch
+#else
+static const uint32_t VISIT_MS = 15000;
+#endif
 
 void begin() {
     if (!s_h) s_h = (Hist*)SenseArena::zalloc(sizeof(Hist));
@@ -58,8 +63,11 @@ void status(const SenseReport& r, uint32_t now) {
     s_head = (uint16_t)((s_head + 1) % HISTORY);
     if (s_count < HISTORY) s_count++;
     // A MOTION stretch opens an event, and closing it records how long it ran.
+    // Somebody crossing a room stops and starts: within VISIT_MS it is still them.
     const bool m = r.state == SENSE_STATE_MOTION;
-    if (m && !s_inMotion) {
+    Event* lastEv = s_evCount ? &s_h->ev[(s_evHead + EVENTS - 1) % EVENTS] : nullptr;
+    if (m && !s_inMotion && lastEv && now - lastEv->at - lastEv->ms < VISIT_MS) lastEv->open = true;
+    else if (m && !s_inMotion) {
         s_h->ev[s_evHead] = { now, 0, true };
         s_evHead = (uint8_t)((s_evHead + 1) % EVENTS);
         if (s_evCount < EVENTS) s_evCount++;

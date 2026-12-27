@@ -221,7 +221,8 @@ namespace Settings {
     // top, Squachy on the button bar) or CLASSIC (the NEARBY headline and
     // the full counter rows at the bottom, as before v1.31.0).
     bool       detXp();
-    void       toggleDetXp();
+    bool       pillWords();           // TOP BOXES set to WORDS: names, no pictures
+    void       cycleDetStyle();       // TOP BOXES: ICONS, WORDS, CLASSIC (detXp off)
     // LAVA LAMP on the APPEARANCE page, on boards with a battery: the home
     // screen's battery lamp, on (the default) or off (issue #132).
     bool       lavaLamp();

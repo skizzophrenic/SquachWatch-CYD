@@ -754,7 +754,7 @@ Fail writeUpdater(const esp_partition_t* up) {
     if (f != Fail::NONE) {
         spoil(up);
         Shelf::forget();
-        Serial.printf("[ota] updater refresh: stopped at %lu of %lu bytes (fail %u); the slot is marked unusable, the next try writes it again\n",
+        Serial.printf("[ota] updater refresh: stopped at %lu of %lu bytes (fail %u); next try starts over\n",
                       (unsigned long)got, (unsigned long)size, (unsigned)f);
     } else {
         UpdScreen::forgetArt();
@@ -783,7 +783,7 @@ void refreshUpdater(const char* siteLatest) {
     Preferences pr;
     if (works && pr.begin("sqwart", false)) {
         const uint8_t n = pr.getString("tryv", "") == bare(FIRMWARE_VERSION) ? pr.getUChar("tryn", 0) : 0;
-        if (n >= 3) { pr.end(); Serial.println("[ota] updater refresh: three tries for this release, no more"); return; }
+        if (n >= 3) { pr.end(); Serial.println("[ota] updater refresh: three tries, no more"); return; }
         pr.putString("tryv", bare(FIRMWARE_VERSION));
         pr.putUChar("tryn", (uint8_t)(n + 1));
         pr.end();

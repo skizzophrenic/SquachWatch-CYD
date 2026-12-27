@@ -3,6 +3,10 @@
 // and the DetectionEngine.
 
 #include <Arduino.h>
+#include "cable_guess.h"
+#if defined(TDECK_PLUS)
+#include "soc/usb_serial_jtag_struct.h"
+#endif
 #include "serial_drain.h"
 #include "serial_flush.h"
 #include <SPI.h>
@@ -5826,7 +5830,7 @@ static void restoreFrameBuffer() {
         canvas = &frame;
         Serial.println("[ota] frame buffer back");
     } else {
-        Serial.printf("[ota] frame buffer could not come back (largest block %lu); unbuffered until restart\n",
+        Serial.printf("[ota] no frame buffer (largest %lu): unbuffered until restart\n",
                       (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     }
 #endif
@@ -6689,19 +6693,26 @@ void boardBatteryLine(char* out, size_t n) {
 // The home screen's lava lamp (uiClearSetBatterySource). Read every two
 // seconds. With no CHRG pin, "on the cable" is inferred: plugging in lifts the
 // cell's voltage at once by the charge current through its own resistance,
-// and unplugging drops it again, so a climb of 40 mV over the last minute
-// says plugged in and a fall of 40 from the minute's top says unplugged. A
-// guess, and it can take a sample or two to notice.
+// and unplugging drops it again. The rules are in cable_guess.h.
 struct LampSample { uint32_t sec; uint16_t mv; uint8_t pct; bool chg; };
 static const uint8_t LAMP_LOG_N = 90;
 static LampSample s_lampLog[LAMP_LOG_N];
 static uint8_t    s_lampLogAt = 0, s_lampLogN = 0;
+// What we are asking of the cell. When one of these changes the voltage moves
+// with it, and nobody has touched the cable.
+static bool chargeModeOn();
+static uint16_t boardLoadKey() {
+    uint16_t k = (uint16_t)(Settings::brightness() | (s_screenDimmed ? 0x100 : 0) | (engine.radiosResting() ? 0x400 : 0) | (chargeModeOn() ? 0x800 : 0));
+#if SQW_POCKET
+    if (s_crownDark) k |= 0x200;
+#endif
+    return k;
+}
 static bool boardBatteryState(uint8_t& pct, bool& charging) {
     static uint32_t at = 0;
     static bool     has = false, chg = false;
     static uint8_t  p = 0;
-    static uint16_t hist[30];
-    static uint8_t  hn = 0, hi = 0;
+    static CableGuess guess;
     const uint32_t now = millis();
     if (!at || now - at >= 2000) {
         at = now ? now : 1;
@@ -6709,12 +6720,18 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
         has = mv >= 2500;
         if (has) {
             p = boardBatteryPct(mv);
-            hist[hi] = mv; hi = (uint8_t)((hi + 1) % 30); if (hn < 30) hn++;
-            uint16_t lo = 0xFFFF, top = 0;
-            for (uint8_t i = 0; i < hn; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > top) top = hist[i]; }
             const bool wasChg = chg;
-            if (!chg && mv >= lo + 40) chg = true;
-            else if (chg && mv + 40 <= top) chg = false;
+#if defined(TDECK_PLUS)
+            // A computer on the other end sends the USB a frame every millisecond.
+            static uint32_t frame = 0;
+            const uint32_t f = USB_SERIAL_JTAG.fram_num.sof_frame_index;
+            const bool host = f != frame;
+            frame = f;
+#else
+            const bool host = false;
+#endif
+            guess.sample(now, mv, boardLoadKey(), host);
+            chg = guess.cable;
             // The speaker's two cable sounds and its low-battery sigh. Not in
             // the first minute: the history is still filling and a board
             // booted on the cable would otherwise "see" it plugged in. The
@@ -6723,7 +6740,7 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
             if (now > 60000 && chg != wasChg) Sound::play(chg ? Sound::Id::PLUG_IN : Sound::Id::UNPLUG);
             if (!chg && p < 10 && !lowSaid && now > 60000) { lowSaid = true; Sound::play(Sound::Id::LOW_BATTERY); }
             else if (p >= 15 || chg) lowSaid = false;
-        } else { hn = 0; chg = false; }
+        } else { guess = CableGuess(); chg = false; }
         s_lampLog[s_lampLogAt] = { now / 1000, mv, (uint8_t)(has ? p : 255), chg };
         s_lampLogAt = (uint8_t)((s_lampLogAt + 1) % LAMP_LOG_N);
         if (s_lampLogN < LAMP_LOG_N) s_lampLogN++;
@@ -8315,7 +8332,7 @@ void setup() {
     } else
 #endif
     if (takeBootCheckSkip()) {
-        Serial.println("[ota] boot check skipped: the frame buffer failed after the last one");
+        Serial.println("[ota] boot check skipped: no frame buffer last time");
 #if defined(SQW_BENCH_BOOTCHECK)
     // Bench: the boot check runs whatever UPDATE CHECK says (the refresh test).
     } else if (!Security::locked() && OtaCore::available() && OtaWifi::hasSaved()) {
@@ -10175,8 +10192,8 @@ static void runtimeTick(uint32_t now) {
 // Bluetooth radios, the status light and the backlight and drops the CPU to
 // 80 MHz, so the charger's current goes into the cell. The screen shows how
 // long it has been charging for fifteen seconds; a tap on the dark screen
-// shows it again for five, and a tap while it shows wakes the board. The board cannot tell when the cell is
-// full, so the time is all there is to go on.
+// shows it again for five, and a tap while it shows wakes the board. Boards
+// that can read their cell say when it is full (FullGuess, cable_guess.h).
 static bool     s_chargeMode = false, s_chargeWasDown = false;
 static bool chargeModeOn() { return s_chargeMode; }
 // Asked for from the Settings row (or CHARGE on the console) and entered at
@@ -10226,7 +10243,22 @@ static void chargeBacklight(uint8_t duty) {
 // they read a little high like everything else here; the voltage beside them
 // is the measured number. Red under 20%. No charging animation: with no
 // charger line, "charging" would be a guess.
-static uint32_t s_chargeVoltsAt = 0;
+static uint32_t  s_chargeVoltsAt = 0;
+static FullGuess s_chargeFull;
+// A minute's readings averaged, then asked: is it full? Lights the screen for
+// a moment when it is, so a board across the room can be seen to be done.
+static bool chargeFullTick(uint32_t now) {
+    static uint32_t at = 0, sum = 0, began = 0;
+    static uint8_t  n = 0;
+    if (began != s_chargeAt) { began = s_chargeAt; at = now; sum = 0; n = 0; s_chargeFull.begin(now); }
+    if (now - at < 2000) return false;
+    at = now; sum += boardBatteryMv();
+    if (++n < 30) return false;
+    const bool was = s_chargeFull.full;
+    s_chargeFull.sample(now, (uint16_t)(sum / n)); sum = 0; n = 0;
+    if (!was && s_chargeFull.full) Serial.println("[charge] full");
+    return !was && s_chargeFull.full;
+}
 static void chargeDrawVolts(uint32_t now, int w, int h) {
     s_chargeVoltsAt = now;
     const uint16_t mv = boardBatteryMv();
@@ -10301,7 +10333,14 @@ static void chargeDraw(uint32_t now) {
     PANEL.drawString("CHARGE MODE", w / 2, h / 2 - 50 - up);
     PANEL.setTextColor(TFT_WHITE, TFT_BLACK);
     PANEL.setTextSize(2);
+#if CHARGE_VOLTS
+    const bool full = s_chargeFull.full;
+    if (full) PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
+    const uint32_t took = full ? (s_chargeFull.fullAt - s_chargeAt) / 60000UL : mins;
+    snprintf(line, sizeof line, "%s %luh %02lum", full ? "FULL in" : "Charging", (unsigned long)(took / 60), (unsigned long)(took % 60));
+#else
     snprintf(line, sizeof line, "Charging %luh %02lum", (unsigned long)(mins / 60), (unsigned long)(mins % 60));
+#endif
     PANEL.drawString(line, w / 2, h / 2 - 10 - up);
     PANEL.setTextSize(1);
     PANEL.setTextColor(Theme::blend(TFT_BLACK, TFT_WHITE, 170), TFT_BLACK);
@@ -10311,7 +10350,7 @@ static void chargeDraw(uint32_t now) {
     PANEL.drawString("Radios and screen are off", w / 2, h / 2 + 20 + down);
     PANEL.drawString("so the battery fills faster.", w / 2, h / 2 + 32 + down);
 #if CHARGE_VOLTS
-    PANEL.drawString("Full is about 4.20V.", w / 2, h / 2 + 46 + down);
+    PANEL.drawString(full ? "You can unplug it now." : "It will say FULL when it is done.", w / 2, h / 2 + 46 + down);
 #else
     PANEL.drawString("About 4-6 hours from empty.", w / 2, h / 2 + 46 + down);
 #endif
@@ -10343,7 +10382,7 @@ static void enterChargeMode() {
 #endif
     chargeBacklight(Settings::brightness() / 2);
     chargeDraw(now);
-    Serial.println("[charge] CHARGE MODE on: radios, light and backlight off, CPU 80 MHz");
+    Serial.println("[charge] CHARGE MODE on");
 }
 
 static void exitChargeMode() {
@@ -10384,6 +10423,13 @@ static void chargeModeTick(uint32_t now) {
     s_chargeWasDown = down;
     // Asked again, not reused: a tap above has just lit the screen, and the
     // answer from the top of this tick put it straight back out.
+#if CHARGE_VOLTS
+    if (chargeFullTick(now)) {
+        s_chargeLitAt = now; s_chargeLitUntil = now + 15000;
+        chargeBacklight(Settings::brightness() / 2);
+        chargeDraw(now);
+    }
+#endif
     const bool litNow = s_chargeLitUntil && (int32_t)(s_chargeLitUntil - now) > 0;
     if (litNow && now - s_chargeDrawnAt > 30000) chargeDraw(now);
 #if CHARGE_VOLTS
@@ -11648,7 +11694,7 @@ void loop() {
     if (g_consoleXyzzy) {
         g_consoleXyzzy = false;
         Theme::summonXyzzy();
-        Serial.println("[xyzzy] the terminal types it now (TERMINAL background only)");
+        Serial.println("[xyzzy] typed");
     }
 #if !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(TAB5)   // the CYDs' spare pins
     // ADC: every input-only analog pin the CYDs leave free, in millivolts,
@@ -11806,7 +11852,7 @@ void loop() {
             // Never got its one-time boot-time allocation in the first
             // place (see setup()) -- same permanent fallback a failed
             // rotate used to trigger, since there's no buffer to resize.
-            Serial.println("[rotate] frame buffer was never allocated -- falling back to unbuffered rendering");
+            Serial.println("[rotate] no frame buffer: unbuffered");
             frameBufferOk = false;
 #if !defined(CYD35)
             canvas = &tft;
@@ -13936,7 +13982,7 @@ void loop() {
                         case SettingsRow::APPEARANCE:  uiSettingsOpenAppearance(true); break;
                         case SettingsRow::AURA:        Settings::toggleAura(); break;
                         case SettingsRow::STAR_LOOK:   Settings::toggleStarLook(); break;
-                        case SettingsRow::DET_STYLE:   Settings::toggleDetXp(); break;
+                        case SettingsRow::DET_STYLE:   Settings::cycleDetStyle(); break;
                         case SettingsRow::LAVA_LAMP:   Settings::toggleLavaLamp(); break;
                         case SettingsRow::SEASONAL:    Settings::toggleSeasonal(); break;
                         // FONTS: the page, then a slider per kind of text. The

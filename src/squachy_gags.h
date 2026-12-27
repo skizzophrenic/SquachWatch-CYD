@@ -6,7 +6,7 @@
 // glass. startGag() and stopGag() in squachy.cpp decide when.
 namespace Gag {
 enum Id : uint8_t { GUM_FACE, GUM_LIFT, GUM_LEAVES, JUGGLE, DANCE, STRETCH, NAP, WINK, LEAN,
-                    BUFFER, STARE, PEEK, MOONWALK, SECRET, FAR, COUNT };
+                    BUFFER, STARE, PEEK, MOONWALK, SECRET, FAR, LIFE, COUNT };     // LIFE: one of the longer ones, squachy_life.inc
 struct Say { uint8_t gag; uint16_t at; const char* line; bool low; };     // low: he is up close, so under his chin
 const Say SAYS[] = {
     { GUM_FACE, 100, "Watch this.", false }, { GUM_FACE, 4200, "I can still see. It's all pink.", false }, { GUM_FACE, 7600, "Got it all.", false },

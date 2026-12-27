@@ -846,7 +846,7 @@ void pollSerial() {
                              strcasecmp(w, "WAVE") == 0 ? 5 : strcasecmp(w, "SHRUG") == 0 ? 6 : strcasecmp(w, "HIPS") == 0 ? 7 :
                              strcasecmp(w, "SCRATCH") == 0 ? 8 : strcasecmp(w, "POINT") == 0 ? 9 : -1;
             if (k >= 0) { Pet::meatyAct(k); Serial.printf("[meaty] %s (if he is the pet on screen)\n", w); }
-            else Serial.println("[meaty] MEATY IGLOO | DOG | SHAKE | SPLIT | DANCE | WAVE | SHRUG | HIPS | SCRATCH | POINT");
+            else Serial.println("[meaty] MEATY IGLOO, DOG, SHAKE, SPLIT, DANCE...");
             continue;
         }
         if (strcasecmp(line, "BALL") == 0)    { g_consoleBall = true; continue; }
@@ -936,7 +936,7 @@ void pollSerial() {
             else if (strncasecmp(line + 10, "PLAY", 4) == 0) uiClearDiePlayNow();   // the waiting die goes over to be booted
             else if (k >= 0 && k < (int)Encounters::Kind::COUNT) {
                 Encounters::force((Encounters::Kind)k, strcasestr(line, "SHINY") != nullptr);
-            } else Serial.println("[encounter] ENCOUNTER 0-9: DRIFTER GOBLIN ICONS ZOOMIES KAIJU LOST TWIN ABDUCT ELDER MIMIC");
+            } else Serial.println("[encounter] ENCOUNTER 0-9");
             continue;
         }
         // WIGLEKEY <WiGLE's "Encoded for use" value>, from the flasher page:
@@ -958,7 +958,7 @@ void pollSerial() {
             else if (WigleUp::setKey(v)) Serial.printf("[wigle] key saved for %s\n", WigleUp::keyName());
             else Serial.println("[wigle] key refused: not WiGLE's Encoded for use value");
 #else
-            Serial.println("[wigle] no upload on this board: use the flasher page's UPLOAD TO WIGLE");
+            Serial.println("[wigle] not here: use the flasher page");
 #endif
             continue;
         }
@@ -1113,7 +1113,7 @@ void pollSerial() {
             const char* arg = line + 4;
             while (*arg == ' ') arg++;
             if (!FramePush::available()) {
-                Serial.println("[push] not built for this board -- the ordinary push is the only one");
+                Serial.println("[push] not on this board");
             } else if (strncasecmp(arg, "ON", 2) == 0) {
                 FramePush::setEnabled(true);
                 Serial.println("[push] overlapped push on");

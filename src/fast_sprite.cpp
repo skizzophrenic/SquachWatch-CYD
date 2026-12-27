@@ -11,12 +11,6 @@ static inline __attribute__((always_inline)) uint8_t to8(uint32_t color) {
     return (uint8_t)((color & 0xE000) >> 8 | (color & 0x0700) >> 6 | (color & 0x0018) >> 3);
 }
 
-// A run of one byte. Under a dozen, setting up a memset costs more than it saves.
-static inline __attribute__((always_inline)) void run8(uint8_t* p, int32_t n, uint8_t c) {
-    if (n > 12) { memset(p, c, (size_t)n); return; }
-    while (n-- > 0) *p++ = c;
-}
-
 void IRAM_ATTR FastSprite::drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) {
     OutlineTrace::mark(x, y, w, 1);
     if (!s_fast || _bpp != 8) { TFT_eSprite::drawFastHLine(x, y, w, color); return; }

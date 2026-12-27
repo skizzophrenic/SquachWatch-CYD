@@ -156,6 +156,7 @@ struct Pen {
     bool sleeves, gloves;     // arms in clothes: cut straight, no fur sticking out; or only the hands covered
     uint16_t key, ra, rb;     // outline, light from the right, light from the left
     Ramp L, M, T;             // light fur, dark fur, skin
+    bool dressed;             // a brim over his brow and a beard over his jaw: only what is between them is drawn
     int S(float v) const { return (int)(v * sc); }
     void tri(float x, float y, float a, float b, float c, float d, float e, float f, uint16_t col, int ox = 0, int oy = 0) const {
         fillTri(t, (int)x + S(a) + ox, (int)y + S(b) + oy, (int)x + S(c) + ox, (int)y + S(d) + oy, (int)x + S(e) + ox, (int)y + S(f) + oy, col);
@@ -325,16 +326,16 @@ void cheeks(const Pen& p, int hx, int hh, uint16_t c, int grow) {
         fillTri(p.t, hx + sg * p.S(13.0f), hh + p.S(K[i][0] - 2.2f) - grow, hx + sg * (p.S(K[i][1]) + grow), hh + p.S(K[i][0] + 2.0f) + grow, hx + sg * p.S(12.0f), hh + p.S(K[i][0] + 1.8f) + grow, c);
 }
 void headKey(const Pen& p, int hx, int hh, int earUp) {
-    cheeks(p, hx, hh, p.key, p.kb);
+    if (!p.dressed) cheeks(p, hx, hh, p.key, p.kb);
     for (int sg = -1; sg <= 1; sg += 2) p.t.fillEllipse(hx + sg * p.S(15.6f), hh + p.S(14) - (sg > 0 ? earUp : 0), p.S(3.1f) + p.kb, p.S(3.8f) + p.kb, p.key);
-    keyShape(p.t, head, nullptr, (float)hx, p.sc, hh, p.S(24), p.kb, p.key);
+    if (!p.dressed) keyShape(p.t, head, nullptr, (float)hx, p.sc, hh, p.S(24), p.kb, p.key);
 }
 void headDraw(const Pen& p, int hx, int hh, int earUp, bool strands) {
     const int n = p.S(24);
-    cheeks(p, hx, hh, p.L.c[2], 0);
+    if (!p.dressed) cheeks(p, hx, hh, p.L.c[2], 0);
     const float lx = (float)hx - 5.0f * p.sc, ly = 5.0f * p.sc, rx = 13.4f * p.sc, ry = 7.0f * p.sc;
     Fill px(p.t);
-    for (int y = 0; y < n; y++) {
+    for (int y = p.dressed ? n : 0; y < n; y++) {
         if (!px.row(hh + y)) continue;
         const Span s = at(head, nullptr, (float)hx, p.sc, y, n);
         px(s.a, s.b, p.L.c[y > p.S(20.6f) ? 1 : 2]);
@@ -358,6 +359,7 @@ void headDraw(const Pen& p, int hx, int hh, int earUp, bool strands) {
 // further round when he is looking somewhere.
 void faceDraw(const Pen& p, int hx, int fx, int hh, bool bangs, bool blush, bool chin) {
     TFT_eSPI& t = p.t;
+    if (!p.dressed) {
     t.fillRoundRect(hx - p.S(12) + (fx - hx) / 2, hh + p.S(2), p.S(24), p.S(19), p.S(5), p.M.c[2]);
     if (bangs) {
         static const float K[4][3] = { { -10.6f, -6.4f, 3.6f }, { -6.0f, -0.6f, 3.0f }, { -0.2f, 5.2f, 3.4f }, { 5.6f, 10.4f, 3.8f } };
@@ -370,10 +372,31 @@ void faceDraw(const Pen& p, int hx, int fx, int hh, bool bangs, bool blush, bool
         static const float K[4][2] = { { -4.5f, 1.8f }, { -1.4f, 2.8f }, { 1.8f, 2.6f }, { 4.8f, 1.6f } };
         for (uint8_t i = 0; i < 4; i++) p.tri((float)fx, (float)hh, K[i][0] - 1.8f, 22.4f, K[i][0], 24.4f + K[i][1], K[i][0] + 1.8f, 22.4f, p.L.c[2]);
     }
+    }
     if (blush) for (int sg = -1; sg <= 1; sg += 2) t.fillEllipse(fx + sg * p.S(8.8f), hh + p.S(14.6f), p.S(2.4f), most(1, p.S(1.3f)), BLUSH);
     // his brow, one ridge right across
     const int y0 = hh + p.S(4), y1 = hh + p.S(6.6f);
-    for (int y = y0; y < y1; y++) { const int k = p.S(11.6f + (float)(y - y0) / (float)most(1, y1 - y0 - 1)); hrun(t, fx - k, fx + k - 1, y, p.L.c[2]); }
+    for (int y = y0; y < y1 && !p.dressed; y++) { const int k = p.S(11.6f + (float)(y - y0) / (float)most(1, y1 - y0 - 1)); hrun(t, fx - k, fx + k - 1, y, p.L.c[2]); }
+}
+// Between the brim and the beard: his fur, his brow right across, the dark
+// round his eyes, his skin and the shadow on it, and nothing painted twice.
+void wornDraw(const Pen& p, int hx, int fx, int hh) {
+    const int sk = p.S(9);
+    int e[10];
+    const YzCol key = yzCol(p.key), fur = yzCol(p.L.c[2]), dark = yzCol(p.M.c[2]), skin = yzCol(p.T.c[2]), shut = yzCol(p.T.c[1]);
+    YzCol c[9] = { key, yzCol(p.rb), yzCol(p.L.c[3]), fur, 0, fur, fur, yzCol(p.ra), key };
+    e[3] = (hx + fx) / 2 - p.S(12); e[4] = e[5] = fx; e[6] = e[3] + p.S(24);
+    const YzPen pen;
+    for (int y = p.S(3); y < p.S(22); y++) {
+        const int u = (int)((float)y / p.sc * 2.0f);          // half units down
+        const Span s = at(head, nullptr, (float)hx, p.sc, y, p.S(24));
+        if (u > 12) { c[3] = c[5] = dark; e[4] = fx - sk; e[5] = fx + sk; }
+        if (u > 20) c[2] = fur;
+        c[4] = u > 22 && u < 29 ? shut : skin;
+        e[1] = s.a; e[0] = s.a - p.kb; e[2] = s.a + p.rim; e[8] = s.b + 1; e[7] = e[8] - p.rim; e[9] = e[8] + p.kb;
+        const int in = u > 32 ? 4 : 0;
+        yzRow(pen, hh + y, e + in, c + in, 9 - 2 * in);
+    }
 }
 void nose(const Pen& p, int fx, int hh) {
     p.t.fillEllipse(fx, hh + p.S(13.4f), p.S(2.5f), most(1, p.S(1.7f)), DARK_FUR);

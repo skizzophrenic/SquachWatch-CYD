@@ -9,7 +9,7 @@
 // the Makefile), so the rest of the emulator is untouched.
 //
 // SQUACHSIM_SENSE picks the room: clear (default), presence, motion, cal,
-// low, join, nowifi.
+// low, join, nowifi, demo.
 //
 // The web emulator runs the firmware's real main.cpp, which starts and stops
 // the engine itself (senseCydStart/Stop/Tick below). There it plays DEMO: a
@@ -38,10 +38,10 @@ int s_head = 0, s_count = 0, s_peak = -1;
 
 bool s_running = false;
 
-// DEMO's loop, 36 s: 12 s of an empty room, 8 s of somebody walking through,
-// 16 s of them sitting still.
+// DEMO's loop, 50 s: 12 s of an empty room, 8 s of somebody walking through,
+// 30 s of them sitting still (JUST MOVED for the first 15).
 Room demoRoom(uint32_t at) {
-    const uint32_t s = (at / 1000) % 36;
+    const uint32_t s = (at / 1000) % 50;
     return s < 12 ? R_CLEAR : s < 20 ? R_MOTION : R_PRESENCE;
 }
 
@@ -56,7 +56,7 @@ void step(uint32_t at) {
     float sc;
     switch (s_room) {
         case R_MOTION:   sc = 55 + 35 * fabsf(sinf(at / 700.0f)) + rnd() * 12; break;
-        case R_PRESENCE: sc = 12 + rnd() * 10 + (rnd() < 0.05f ? 25 : 0); break;
+        case R_PRESENCE: sc = 10 + rnd() * 12; break;
         default:       sc = 4 + rnd() * 8; break;
     }
     r.score = (uint8_t)(sc > 100 ? 100 : sc);
@@ -105,7 +105,7 @@ void simSenseBegin(uint32_t now) {
     const char* e = getenv("SQUACHSIM_SENSE");
     s_room = !e ? R_CLEAR : !strcmp(e, "presence") ? R_PRESENCE : !strcmp(e, "motion") ? R_MOTION
            : !strcmp(e, "cal") ? R_CAL : !strcmp(e, "low") ? R_LOW : !strcmp(e, "join") ? R_JOIN
-           : !strcmp(e, "nowifi") ? R_NOWIFI : R_CLEAR;
+           : !strcmp(e, "nowifi") ? R_NOWIFI : !strcmp(e, "demo") ? R_DEMO : R_CLEAR;
     SenseStore::begin();
     s_head = s_count = 0;
 #if SENSE_RICH

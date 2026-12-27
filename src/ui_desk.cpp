@@ -509,9 +509,11 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         // To the bottom edge, around and under the buttons, as on the main
         // screen. The floor stays above them: what stands on the ground
         // still stands where it did.
-        Theme::setBackgroundFloor(bar.y - 2);
-        Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-        Theme::clearBackgroundFloor();
+        if (!Squachy::scene(t, now, w, h, bar.y - 2)) {     // his one sunrise, in its place
+            Theme::setBackgroundFloor(bar.y - 2);
+            Theme::drawActiveBackground(t, now, 0, h, eng, advance);
+            Theme::clearBackgroundFloor();
+        }
     }
     // The block runs out on its own; the announcement is what the user is
     // waiting for, so it is the first thing that happens.

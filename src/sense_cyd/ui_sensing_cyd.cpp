@@ -10,8 +10,9 @@
 //   tiles         NOW / FLOOR / PEAK / MARGIN over the last 80 s
 //   MOTION.EXE    the last 30 s: glyph rain from the traffic, the score fill and
 //                 trace, the marching MOTION line, peaks, the value now
-//   banner        CLEAR / PRESENCE / PLEASE STAND BY in Bangers, the presence
-//                 hold ring, Squachy reacting; ADD WIFI (tap) with none saved
+//   banner        ALL QUIET / MOVEMENT! / JUST MOVED / SITTING STILL in Bangers,
+//                 who came by last and when under it, Squachy reacting;
+//                 ADD WIFI (tap) with none saved
 //   buttons       [ BACK ] Settings, [ RECAL ], [ OFF ] back to the detector
 //
 // One radio path, the router answering the CYD's pings, so there is no list of
@@ -22,7 +23,9 @@
 #include "sense_store.h"
 #include "sense_cyd.h"
 #include "settings.h"
+#include "clock.h"
 #include "theme.h"
+#include "row_pen.h"
 #include "squachy.h"
 #if SENSE_RICH
 #include "sense_vitals.h"
@@ -141,6 +144,7 @@ const char* const CRYPTIDS[16] = { "HEFFER", "ROCKO", "KRUMM", "GROMBLE", "ICKIS
 inline bool routerHot(const SenseStore::Router& p) { return p.live && p.score >= MOTION_LINE && p.cal >= 100; }
 
 struct Word { const char* w; uint16_t c; char sub[44]; };
+void span(char* o, size_t n, uint32_t ms) { const unsigned long s = ms / 1000; snprintf(o, n, s < 100 ? "%lu s" : s < 5940 ? "%lu min" : "%lu h", s < 100 ? (s ? s : 1) : s < 5940 ? s / 60 : s / 3600); }
 Word stateWord(uint32_t now) {
     Word r; r.sub[0] = 0;
     const SenseReport& s = SenseStore::last();
@@ -167,16 +171,35 @@ Word stateWord(uint32_t now) {
         else if (why) snprintf(r.sub, sizeof r.sub, "%.24s (code %u)", shown, (unsigned)why);
         else snprintf(r.sub, sizeof r.sub, "%.32s", shown);
     }
-    else if (s.state == SENSE_STATE_CAL) { r.w = "PLEASE STAND BY"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "calibrating %u%%", (unsigned)s.cal); }
+    else if (s.state == SENSE_STATE_CAL) { r.w = "PLEASE STAND BY"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "learning the room, %u%%", (unsigned)s.cal); }
     else if (s.state == SENSE_STATE_LOWDATA) { r.w = "LOW SIGNAL"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "too little from the router"); }
-    else if (s.presence) {
-        r.w = "PRESENCE"; r.c = Theme::VAPOR_PINK;
+    else {
         const uint32_t since = SenseStore::sinceMotion(now);
-        if (s.state == SENSE_STATE_MOTION || since < 1500) snprintf(r.sub, sizeof r.sub, "something is moving");
-        else if (since != UINT32_MAX) snprintf(r.sub, sizeof r.sub, "last movement %lu s ago", (unsigned long)(since / 1000));
-        else snprintf(r.sub, sizeof r.sub, "holding after movement");
-    } else { r.w = "CLEAR"; r.c = Theme::GREEN; snprintf(r.sub, sizeof r.sub, "the room is still"); }
+        SenseStore::Event e; const bool any = SenseStore::events(&e, 1) != 0;
+        char a[14], b[14];
+        if (s.state == SENSE_STATE_MOTION || since < 1500) {
+            r.w = "MOVEMENT!"; r.c = Theme::VAPOR_PINK;
+            span(a, sizeof a, any ? e.ms : 0); snprintf(r.sub, sizeof r.sub, "for %s so far", a);
+        } else if (s.presence) {
+            const bool sat = since >= HOLD_MS;
+            r.w = sat ? "SITTING STILL" : "JUST MOVED"; r.c = sat ? Theme::CYAN : Theme::VAPOR_PINK;
+            if (since == UINT32_MAX) snprintf(r.sub, sizeof r.sub, "somebody is here");
+            else { span(a, sizeof a, since); snprintf(r.sub, sizeof r.sub, sat ? "last moved %s ago" : "%s ago", a); }
+        } else {
+            r.w = "ALL QUIET"; r.c = Theme::GREEN;
+            if (!any) snprintf(r.sub, sizeof r.sub, "nobody yet");
+            else {   // walk back in, and see who came by
+                if (Clock::trusted()) Clock::formatStamp(e.at, b, sizeof b); else { span(a, sizeof a, now - e.at); snprintf(b, sizeof b, "%s ago", a); }
+                span(a, sizeof a, e.ms); snprintf(r.sub, sizeof r.sub, "last seen %s, for %s", b, a);
+            }
+        }
+    }
     return r;
+}
+const Word& wordNow(uint32_t now) {   // the tiles and the banner both ask, every frame
+    static Word w; static uint32_t at = 0;
+    if (!at || at != now) { w = stateWord(now); at = now; }
+    return w;
 }
 int glitchFor(const Word& w, uint32_t now) {
     if (w.w != s_lastWord) { s_lastWord = w.w; s_wordAt = now; }
@@ -215,28 +238,28 @@ struct Lay {
     int16_t spX, spY, spW, spH; uint8_t spTop, spRowH;   // SPECTRUM.EXE: newest bars' height, waterfall row height
     int16_t tlX, tlY, tlW, tlH; uint8_t tlCols, tlRows, tlGap, tlKey, tlVal, tlN, tlWhich[4];
     int16_t stX, stY, stW, stH; bool stRain;             // MOTION.EXE
-    int16_t bnX, bnY, bnW, bnH; uint8_t bnHead; bool bnSquachy, bnSub; float bnSq;
+    int16_t bnX, bnY, bnW, bnH; uint8_t bnHead; bool bnSquachy, bnSub; float bnSq;   // bnSub: the line goes under the headline
     bool btOn; uint8_t btH, btLabel;                     // the button bar
 };
 const Lay LAYS[] = {
-    { 320, 240,   2, 22,  98, 153, 22, 1,  103, 22, 213, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      103, 59, 215, 116, true,   2, 178, 316, 34, HEAD_MD, true,  true,  0.42f,  true,  20, 1 },
-    { 400, 240,   2, 22, 130, 153, 22, 1,  135, 22, 263, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      135, 59, 263, 116, true,   2, 178, 396, 34, HEAD_MD, true,  true,  0.42f,  true,  20, 1 },
-    { 480, 320,   2, 22, 130, 224, 30, 2,  135, 22, 343, 42, 4, 1, 4, 1, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      135, 68, 343, 178, true,   2, 250, 476, 40, HEAD_LG, true,  true,  0.55f,  true,  22, 2 },
-    { 240, 240,   2, 22,  66, 154, 18, 1,   71, 22, 167, 30, 2, 1, 3, 1, 2, 2, { TL_NOW, TL_MARGIN },
-       71, 55, 167, 121, true,   2, 178, 236, 32, HEAD_MD, true,  false, 0.36f,  true,  20, 1 },
+    { 320, 240,   2, 22,  98, 137, 22, 1,  103, 22, 213, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      103, 59, 215, 100, true,   2, 162, 316, 50, HEAD_MD, true,  true,  0.50f,  true,  20, 1 },
+    { 400, 240,   2, 22, 130, 137, 22, 1,  135, 22, 263, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      135, 59, 263, 100, true,   2, 162, 396, 50, HEAD_MD, true,  true,  0.50f,  true,  20, 1 },
+    { 480, 320,   2, 22, 130, 208, 30, 2,  135, 22, 343, 42, 4, 1, 4, 1, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      135, 68, 343, 162, true,   2, 234, 476, 56, HEAD_LG, true,  true,  0.62f,  true,  22, 2 },
+    { 240, 240,   2, 22,  66, 135, 18, 1,   71, 22, 167, 30, 2, 1, 3, 1, 2, 2, { TL_NOW, TL_MARGIN },
+       71, 55, 167, 102, true,   2, 159, 236, 51, HEAD_MD, true,  true,  0.46f,  true,  20, 1 },
     { 240, 135,   2, 22,  66,  87, 14, 1,   71, 22, 167, 20, 2, 1, 3, 1, 1, 2, { TL_NOW, TL_MARGIN },
        71, 45, 167,  64, true,   2, 111, 236, 22, HEAD_SM, false, false, 0.30f,  false, 16, 1 },
-    { 640, 360,   2, 22, 196, 264, 34, 2,  202, 22, 436, 50, 4, 1, 4, 2, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      202, 76, 436, 210, true,   2, 290, 636, 40, HEAD_LG, true,  true,  0.60f,  true,  22, 2 },
+    { 640, 360,   2, 22, 196, 248, 34, 2,  202, 22, 436, 50, 4, 1, 4, 2, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
+      202, 76, 436, 194, true,   2, 274, 636, 56, HEAD_LG, true,  true,  0.66f,  true,  22, 2 },
     // Upright 2.4/2.8in (#133). The AWOK has no rotate button and its touch is
     // calibrated upright only, so "turn the board sideways" left it stuck. The
     // 240x240 row with the extra 80 px given to the spectrum, all four tiles
     // and a taller banner.
     { 240, 320,   2, 22,  66, 204, 22, 1,   71, 22, 167, 62, 2, 2, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-       71, 88, 167, 138, true,   2, 230, 236, 50, HEAD_MD, true,  false, 0.42f,  true,  28, 1 },
+       71, 88, 167, 138, true,   2, 230, 236, 50, HEAD_MD, true,  true,  0.46f,  true,  28, 1 },
 };
 // A panel with its own row is drawn as it is, upright or not.
 bool hasRow(int w, int h) {
@@ -311,7 +334,8 @@ void statusLine(TFT_eSPI& t, uint32_t now) {
         snprintf(b, sizeof b, "2.4 GHz ch %u  %u/s", (unsigned)s.chan, (unsigned)s.rate);
         if (cx + (int)strlen(b) * 6 > lim) snprintf(b, sizeof b, "ch %u %u/s", (unsigned)s.chan, (unsigned)s.rate);
         if (cx + (int)strlen(b) * 6 <= lim || cx == 84) textT(t, cx, 6, b, Theme::CYAN, 1);
-        if (s.rssi > -127) { snprintf(b, sizeof b, "%d dBm", (int)s.rssi); textT(t, W - 32, 6, b, Theme::VAPOR_PURPLE, 1, 2); }
+        // The page dots have this corner to themselves on a 240 px screen.
+        if (s.rssi > -127 && (W >= 300 || !SENSE_RICH)) { snprintf(b, sizeof b, "%d dBm", (int)s.rssi); textT(t, W - 32, 6, b, Theme::VAPOR_PURPLE, 1, 2); }
     }
 }
 
@@ -355,11 +379,25 @@ void spectrum(TFT_eSPI& t) {
         }
     }
     t.drawFastHLine(SP_X + 1, cy0 + ch + 1, SP_W - 2, mixc(Theme::BG, Theme::PURPLE, 120));
+    // Three thousand cells when somebody is about: each colour worked out once, and
+    // neighbours of one colour drawn as one run.
     const int n = senseCydSpecRows();
+    uint16_t heat[256];
+    for (int v = 6; n && v < 256; v++) heat[v] = ramp((uint8_t)v);
+    RowPen pen(t);
     for (int r = 0; r < rows && r < n; r++) {
         const uint8_t* row = senseCydSpecRow(r);
         if (!row) break;
-        for (int b = 1; b < bins; b++) if (row[b] > 5) t.fillRect(x0 + b * bw, wy0 + r * rowH, bw, rowH, ramp(row[b]));
+        for (int k = 0; k < rowH; k++) {
+            if (!pen.row(wy0 + r * rowH + k)) continue;
+            for (int b = 1, e; b < bins; b = e) {
+                e = b + 1;
+                if (row[b] <= 5) continue;
+                const uint16_t c = heat[row[b]];
+                while (e < bins && row[e] > 5 && heat[row[e]] == c) e++;
+                pen.run(x0 + b * bw, (e - b) * bw, c);
+            }
+        }
     }
     if (!n) {   // nothing yet: the first spectrum needs 12.8 s of readings
         const SenseReport& s = SenseStore::last();
@@ -382,7 +420,7 @@ void tileRow(TFT_eSPI& t, uint32_t now) {
     const int vals[4] = { n.now, n.floor, n.peak, n.margin };
     const uint16_t dimW = mixc(Theme::BG, Theme::WHITE, 150);
     const uint16_t mcol = n.margin < 0 ? dimW : (n.margin >= 30 ? Theme::GREEN : (n.margin >= 12 ? Theme::AMBER : Theme::RED));
-    const Word w = stateWord(now);
+    const Word& w = wordNow(now);
     const uint16_t nowc = SenseStore::fresh(now) ? (w.c == Theme::GREEN ? Theme::WHITE : w.c) : Theme::WHITE;
     const uint16_t colz[4] = { nowc, dimW, Theme::AMBER, mcol };
     const uint16_t fill = mixc(Theme::BG, Theme::VAPOR_BLUE, 26), edge = mixc(Theme::BG, Theme::VAPOR_BLUE, 70);
@@ -512,7 +550,7 @@ void strip(TFT_eSPI& t, uint32_t now, uint32_t dt) {
 
 void banner(TFT_eSPI& t, uint32_t now) {
     const Lay& L = *s_L;
-    const Word w = stateWord(now);
+    const Word& w = wordNow(now);
     const int bx = L.bnX, bw = L.bnW, by = L.bnY, bh = L.bnH;
     const uint16_t base = mixc(Theme::BG, w.c, 30);
     t.fillRect(bx, by, bw, bh, base);
@@ -520,23 +558,19 @@ void banner(TFT_eSPI& t, uint32_t now) {
     for (int k = 0; k < 40; k++) { const int x = bx - 2 + sxp + k; if (x > bx + 1 && x < bx + bw - 1) t.drawFastVLine(x, by + 2, bh - 4, mixc(base, w.c, 60 - abs(k - 20) * 3)); }
     for (int y = by + 3; y < by + bh - 3; y += 3) t.drawFastHLine(bx + 2, y, bw - 4, mixc(Theme::BG, w.c, 18));
     t.drawRect(bx, by, bw, bh, w.c); t.drawRect(bx + 1, by + 1, bw - 2, bh - 2, w.c);
-    // The 2.8"'s MD headline sits 3 px down, as it shipped; the others are centred.
+    // Headline, and the line under it in the 16 px font.
     const int asc = L.bnHead == HEAD_LG ? 31 : L.bnHead == HEAD_MD ? 27 : 16;
-    const int hy = L.bnHead == HEAD_MD ? by + 3 : by + ((bh - asc) / 2 > 1 ? (bh - asc) / 2 : 1);
+    const int hy = L.bnSub ? by + 3 : by + (bh - asc) / 2;
     headline(t, bx + 7, hy, w.w, w.c, glitchFor(w, now), L.bnHead);
     const SenseReport& s = SenseStore::last();
     const uint32_t since = SenseStore::sinceMotion(now);
-    const int right = L.bnSquachy ? bx + bw - 40 : bx + bw - 6;   // 278 on the 2.8": clear of Squachy
-    const int rx = bx + 7 + headlineWidth(w.w, L.bnHead) + 14, ry = by + bh / 2;
-    if (!L.bnSub) {
-        // no line beside the headline
-    } else if (SenseStore::fresh(now) && s.presence && s.state != SENSE_STATE_MOTION && since != UINT32_MAX) {
-        const float left = 1.0f - clampf(since / (float)HOLD_MS, 0, 1);
-        arc(t, rx, ry, 9, 0, 6.2832f, mixc(Theme::BG, Theme::PURPLE, 90), 3);
-        arc(t, rx, ry, 9, -1.5708f, -1.5708f + 6.2832f * left, Theme::VAPOR_PINK, 3);
-        subLine(t, rx + 14, ry, w.sub, Theme::VAPOR_PINK, right);
-    } else {
-        subLine(t, rx - 8, ry, w.sub, Theme::CYAN, right);
+    if (L.bnSub) {
+        subLine(t, bx + 9, by + bh - 11, w.sub, Theme::WHITE, L.bnSquachy ? bx + bw - 44 : bx + bw - 6);   // clear of Squachy
+        if (SenseStore::fresh(now) && s.presence && s.state != SENSE_STATE_MOTION && since >= 1500 && since < HOLD_MS) {   // how long until it lets go
+            const int rx = bx + 7 + headlineWidth(w.w, L.bnHead) + 18, ry = hy + asc / 2;
+            arc(t, rx, ry, 9, 0, 6.2832f, mixc(Theme::BG, Theme::PURPLE, 90), 3);
+            arc(t, rx, ry, 9, -1.5708f, -1.5708f + 6.2832f * (1.0f - since / (float)HOLD_MS), Theme::VAPOR_PINK, 3);
+        }
     }
     if (!L.bnSquachy) return;
     using VP = Squachy::VisitPose;

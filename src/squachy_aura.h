@@ -21,6 +21,14 @@ static float auraWave(float p) {
     return t * (1.5f - 0.5f * t * t);
 }
 
+// The same in whole numbers: p in 65536ths of a period, back in 4096ths. The rows of fire are
+// drawn with these, hundreds of them a frame, and the C5 has no hardware for the other kind.
+static int32_t auraWaveQ(int32_t p) {
+    p &= 0xFFFF;
+    const int32_t t = p < 0x8000 ? (p >> 2) - 4096 : 12288 - (p >> 2);
+    return t * (6144 - ((t * t) >> 13)) / 4096;
+}
+
 static float auraSurge(uint32_t now) {          // 0..1: one surge every 6.4 s, up fast and down slow
     const uint32_t ph = now % 6400u;
     if (ph >= 700u) return 0.0f;
@@ -35,14 +43,18 @@ static uint16_t auraKey(uint32_t now, Mood m) {  // his outline while it burns
 // One lick: from (x, y) up `len` pixels, `hw` wide at its foot, curling to `lean`; the part below `from` has let go.
 static void auraLick(TFT_eSPI& t, float x, int y, int len, float hw, float lean, float from, uint16_t rim, uint16_t heart) {
     if (len < 3) return;
+    // In 4096ths from here on.
+    const int32_t X = (int32_t)(x * 4096.0f), W = (int32_t)(hw * 4096.0f), L = (int32_t)(lean * 256.0f), F = (int32_t)(from * 4096.0f);
+    const int32_t per = 65536 / len, fat = from > 0.0f ? (int32_t)(4096.0f / (0.35f * (1.0f - from))) : 0;
     for (int r = (int)(from * (float)len); r < len; r++) {
-        const float f = (float)r / (float)len, g = (f - from) / (1.0f - from);
+        const int32_t f = (r * per) >> 4;
         // Fat a third of the way up, a point at both ends once it is loose.
-        float w = hw * (1.0f - f) * (from > 0.0f ? (g < 0.35f ? g / 0.35f : 1.0f) : 1.0f);
-        const float cx = x + lean * (1.6f * f * f - 0.6f * f);     // back a little, then over
-        const int x0 = (int)(cx - w), n = (int)(2.0f * w) + 1;
+        int32_t w = (W >> 6) * (4096 - f) >> 6;
+        if (fat) { const int32_t g = (f > F ? f - F : 0) * fat >> 12; if (g < 4096) w = (w >> 6) * g >> 6; }
+        const int32_t cx = X + ((L * ((6554 * ((f * f) >> 12) - 2458 * f) >> 12)) >> 8);     // back a little, then over
+        const int x0 = (int)((cx - w) / 4096), n = (int)(w >> 11) + 1;
         t.drawFastHLine(x0, y - r, n, rim);
-        if (n >= 5 && f < 0.7f) t.drawFastHLine(x0 + n / 4, y - r, n - n / 2, heart);
+        if (n >= 5 && f < 2867) t.drawFastHLine(x0 + n / 4, y - r, n - n / 2, heart);
     }
 }
 
@@ -151,29 +163,37 @@ static void auraBack(TFT_eSPI& t, int cx2, int ground, uint32_t now, Mood m, flo
     const uint16_t band[4] = { heart, AURA_COL[2], AURA_COL[1], AURA_COL[0] };
     Reach hi[4], lo[4];
     int at = -100;
+    // A row's own sums are whole numbers: heights in 65536ths of a unit, distances in 4096ths.
+    const int32_t perPx = (int32_t)(65536.0f / unit), K = (int32_t)(scale * 1024.0f + 0.5f);
+    const float rise = tm * 0.75f, roll = tm * 0.5f;
+    const int32_t riseQ = (int32_t)((rise - floorf(rise)) * 65536.0f), rollQ = (int32_t)((roll - floorf(roll)) * 65536.0f);
+    auto lick = [](int32_t q) {                  // how far the edge licks out: q² x 1.5, cut short near the end
+        q = (q & 0xFFFF) >> 4;
+        int32_t v = (q * q) >> 12;
+        if (q > 3523) v = v * (((4096 - q) * 7270) >> 10) >> 12;
+        return v + (v >> 1) - 1229;
+    };
     for (int y = ground - (int)((float)top * unit); y <= ground; y++) {
         if (!DrawBand::has(y, y + 1)) continue;
-        const float yy = (float)(ground - y) / unit;
-        const int row = (int)yy;
+        const int32_t yy = (ground - y) * perPx;
+        const int row = (int)(yy >> 16);
         if (row != at) for (uint8_t b = 0; b < 4; b++) { hi[b] = row + 1 == at ? lo[b] : reach(row + 1, b); lo[b] = reach(row, b); }
         at = row;
-        float ql = yy * 0.052f - tm * 0.75f, qr = ql + 0.5f;
-        ql -= floorf(ql); qr -= floorf(qr);
-        const float sm = 0.3f * auraWave(yy * 0.045f - tm * 0.5f);
-        const float rl = ql * ql * (ql > 0.86f ? (1.0f - ql) * 7.1f : 1.0f) * 1.5f - 0.3f + sm;
-        const float rr = qr * qr * (qr > 0.86f ? (1.0f - qr) * 7.1f : 1.0f) * 1.5f - 0.3f - sm;
-        const float comb = (y & 1) ? 0.4f : 0.0f, f = yy - (float)row;
+        const int32_t up = yy >> 6, ql = ((up * 213) >> 6) - riseQ;
+        const int32_t sm = auraWaveQ(((up * 184) >> 6) - rollQ) * 1229 >> 12;
+        const int32_t rl = lick(ql) + sm, rr = lick(ql + 0x8000) - sm;
+        const int32_t comb = (y & 1) ? 1638 : 0, f = (yy & 0xFFFF) >> 8;
         for (uint8_t b = 0; b < 4; b++) {
             Reach p = lo[b], q = hi[b];
             if (p.l > p.r && q.l > q.r) break;
             // Past the last row it comes to a point; between two raised arms, to two stubs.
             if (q.l > q.r) { q = p; if (p.il >= p.ir) q.l = q.r = (p.l + p.r) / 2; }
             else if (p.l > p.r) { p = q; if (q.il >= q.ir) p.l = p.r = (q.l + q.r) / 2; }
-            const float in = comb * (float)b, l = ((float)p.l + (float)(q.l - p.l) * f) * 0.0625f, r = ((float)p.r + (float)(q.r - p.r) * f) * 0.0625f;
-            const int x0 = cx2 + (int)((l - rl + in) * scale), x1 = cx2 + (int)((r + rr - in) * scale);
+            const int32_t in = comb * b, l = p.l * 256 + (q.l - p.l) * f, r = p.r * 256 + (q.r - p.r) * f;
+            const int x0 = cx2 + (int)((l - rl + in) / 64 * K / 65536), x1 = cx2 + (int)((r + rr - in) / 64 * K / 65536);
             if (x1 <= x0) continue;
-            const Reach& g = f < 0.5f ? p : q;
-            const int g0 = g.il < g.ir ? cx2 + (int)((float)g.il * 0.0625f * scale) : 0, g1 = g.il < g.ir ? cx2 + (int)((float)g.ir * 0.0625f * scale) : 0;
+            const Reach& g = f < 128 ? p : q;
+            const int g0 = g.il < g.ir ? cx2 + (int)(g.il * K / 16384) : 0, g1 = g.il < g.ir ? cx2 + (int)(g.ir * K / 16384) : 0;
             if (g1 > g0 + 1 && g0 > x0 && g1 < x1) { t.drawFastHLine(x0, y, g0 - x0 + 1, band[b]); t.drawFastHLine(g1, y, x1 - g1 + 1, band[b]); }
             else t.drawFastHLine(x0, y, x1 - x0 + 1, band[b]);
         }

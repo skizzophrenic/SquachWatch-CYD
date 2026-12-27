@@ -1066,7 +1066,7 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
     t.setTextSize(1);
     t.setTextColor(Theme::CYAN, Theme::BG);
     t.setCursor(x0 + 5, y + 4);
-    static const char* const KIND[7] = { "MENUS", "TEXT", "BUTTONS", "BUBBLES", "XP TILES", "PETS", "TERMINAL" };
+    static const char* const KIND[7] = { "MENUS", "TEXT", "BUTTONS", "BUBBLES", "TOP BOXES", "PETS", "TERMINAL" };
     int8_t lo, hi;
     Theme::fontRange(t, s_previewKind, lo, hi);
     int8_t cur = Theme::fontDelta(s_previewKind);
@@ -1141,8 +1141,8 @@ static void drawFontPreview(TFT_eSPI& t, int w, int y, int hgt) {
         case Settings::FontKind::XP_TILES: {
             // Two of the main screen's own counter tiles.
             int tx = x0 + 8;
-            tx += uiClearSampleTile(t, tx, sy + 2, "FLOCK 2", Theme::colorFor(DetectionType::FLOCK)) + 4 * Theme::xpTileScale();
-            uiClearSampleTile(t, tx, sy + 2, "RING 5", Theme::colorFor(DetectionType::RING));
+            tx += uiClearSampleTile(t, tx, sy + 2, DetectionType::FLOCK, 2) + 4 * Theme::xpTileScale();
+            uiClearSampleTile(t, tx, sy + 2, DetectionType::CAMERA, 5);
             break;
         }
         default:
@@ -1164,7 +1164,7 @@ static void sliderLabelFace(TFT_eSPI& t) { t.setTextFont(Theme::large() ? 2 : 1)
 static SliderGeom sliderGeom(TFT_eSPI& t, int w, int y, int hgt) {
     SliderGeom g;
     sliderLabelFace(t);
-    int labelW = t.textWidth("XP TILES");
+    int labelW = t.textWidth("TOP BOXES");
     if (t.textWidth("TERMINAL") > labelW) labelW = t.textWidth("TERMINAL");
     t.setTextFont(2);
     if (t.textWidth("BUBBLES") > labelW) labelW = t.textWidth("BUBBLES");
@@ -2371,8 +2371,8 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             value = Settings::banterName();
             break;
         case SettingsRow::DET_STYLE:
-            label = "DETECTIONS";
-            value = Settings::detXp() ? "XP" : "CLASSIC";
+            label = "TOP BOXES";
+            value = !Settings::detXp() ? "CLASSIC" : Settings::pillWords() ? "WORDS" : "ICONS";
             break;
         case SettingsRow::LAVA_LAMP:
             label = "LAVA LAMP";
@@ -2452,7 +2452,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::FONT_TEXT:    label = "TEXT";    value = nullptr; break;
         case SettingsRow::FONT_BUTTONS: label = "BUTTONS"; value = nullptr; break;
         case SettingsRow::FONT_BUBBLES: label = "BUBBLES"; value = nullptr; break;
-        case SettingsRow::FONT_XP:      label = "XP TILES"; value = nullptr; break;
+        case SettingsRow::FONT_XP:      label = "TOP BOXES"; value = nullptr; break;
         case SettingsRow::FONT_PETS:    label = "PETS"; value = nullptr; break;
         case SettingsRow::FONT_TERMINAL: label = "TERMINAL"; value = nullptr; break;
         case SettingsRow::FONT_PREVIEW: label = "PREVIEW"; value = nullptr; break;
@@ -2520,7 +2520,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::PRIVACY:        return !Settings::privacyMode();
         case SettingsRow::SEASONAL:       return Settings::seasonal();
         case SettingsRow::LAVA_LAMP:      return Settings::lavaLamp();
-        case SettingsRow::DET_STYLE:      return Settings::detXp();
+        case SettingsRow::DET_STYLE:      return Settings::detXp() && !Settings::pillWords();
         case SettingsRow::AURA:           return Settings::auraShown();
         case SettingsRow::STAR_LOOK:      return !Settings::starLook();
         case SettingsRow::ALERT_MOTION:   return Settings::alertAnimate();
@@ -2555,7 +2555,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::PRIVACY:        if (!rowIsDefault(r)) Settings::togglePrivacyMode(); break;
         case SettingsRow::SEASONAL:       if (!rowIsDefault(r)) Settings::toggleSeasonal(); break;
         case SettingsRow::LAVA_LAMP:      if (!rowIsDefault(r)) Settings::toggleLavaLamp(); break;
-        case SettingsRow::DET_STYLE:      if (!rowIsDefault(r)) Settings::toggleDetXp(); break;
+        case SettingsRow::DET_STYLE:      while (!rowIsDefault(r) && guard++ < 4) Settings::cycleDetStyle(); break;
         case SettingsRow::AURA:           if (!rowIsDefault(r)) Settings::toggleAura(); break;
         case SettingsRow::STAR_LOOK:      if (!rowIsDefault(r)) Settings::toggleStarLook(); break;
         case SettingsRow::ALERT_MOTION:   if (!rowIsDefault(r)) Settings::toggleAlertAnimate(); break;

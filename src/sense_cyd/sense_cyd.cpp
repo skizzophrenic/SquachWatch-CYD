@@ -26,13 +26,15 @@
 #include "sense_cyd.h"
 #include "sense_store.h"
 #include "settings.h"
-#include "csi_motion_model.h"
+#include "room_sense.h"
 #include "sense_arena.h"   // the 2.8": model and spectrum in the frame buffer's spare half
 #include "detection.h"   // g_sniffMuted
 #if SENSE_RICH
 #include "csi_vitals.h"
 #include "sense_vitals.h"
 #endif
+#include "lwip/raw.h"
+#include "lwip/tcpip.h"
 #include "lwip/ip_addr.h"
 #include "lwip/sockets.h"
 #include "lwip/inet_chksum.h"
@@ -122,9 +124,9 @@ static volatile bool s_haveAp = false;
 static char     s_ssid[33], s_pass[65];
 static uint8_t  s_mode = SENSE_MODE_OFF;
 static uint16_t s_chan = 0;
-// A 15 s calibration. Promiscuous mode stays off: the detector's promiscuous
+// Promiscuous mode stays off: the detector's promiscuous
 // callback is still installed and would be fed.
-static uint32_t s_windowMs = 1000, s_calMs = 15000, s_holdMs = 15000, s_pingMs = 20;
+static uint32_t s_holdMs = 15000, s_pingMs = 20;
 static bool     s_csiOn = false, s_running = false;
 static uint32_t s_joinStartedMs = 0, s_lastLineMs = 0, s_lastFusionMs = 0, s_lastMotionMs = 0;
 static uint32_t s_staSince = 0, s_lastReadingAt = 0;
@@ -145,20 +147,17 @@ static uint8_t  s_failStreak = 0;
 static uint32_t s_retryAt = 0;
 static bool     s_waiting = false;
 
-static CsiMotionModel* s_model = nullptr;
+static RoomSense* s_model = nullptr;
 // Made in place (SenseArena: the frame buffer's spare half on the 2.8", the
 // heap everywhere else), so it is taken down by hand rather than deleted.
 static void dropModel() {
   if (!s_model) return;
-  s_model->~CsiMotionModel();
   SenseArena::release(s_model);
   s_model = nullptr;
 }
-static uint32_t s_modelAccepted = 0;
 static uint8_t  s_score = 0, s_rel = 0, s_state = SENSE_STATE_CAL;
 static uint16_t s_rate = 0, s_live = 0;
 static int8_t   s_rssi = -127;
-static uint8_t  s_motionVotes = 0, s_stillVotes = 0;
 
 static void note(const char* fmt, ...) {
   char b[220];
@@ -330,7 +329,7 @@ static const uint32_t kRankMs = 2000, kEvictMs = 10000;
 static const uint16_t kMinRate = 2;   // readings a second before a transmitter is worth a model
 struct Src { uint8_t mac[6]; volatile uint16_t frames; uint32_t lastAt; };
 static Src* s_src = nullptr;                    // the heap, with the rest
-struct Extra { bool used; uint8_t mac[6]; uint32_t accepted, lastAt; CsiMotionModel* m; KindLock shape; };
+struct Extra { bool used; uint8_t mac[6]; uint32_t accepted, lastAt; RoomSense* m; KindLock shape; };
 static Extra s_x[kExtra];
 static volatile bool s_xUsed[kExtra];           // the callback's copy: which slots to queue
 static uint8_t s_xMac[kExtra][6];
@@ -457,7 +456,7 @@ static void rankExtra(uint32_t now) {
     if (slot < 0) break;
     Extra& x = s_x[slot];
     x.used = true; memcpy(x.mac, cand[i].mac, 6); x.accepted = 0; x.lastAt = now; x.shape.reset();
-    x.m->reset(now, s_calMs, s_windowMs);
+    x.m->reset(now);
     memcpy(s_xMac[slot], x.mac, 6); s_xUsed[slot] = true;
     if (priv()) note("path %d: a transmitter, %u readings in 2 s", slot + 1, (unsigned)cand[i].frames);
     else note("path %d: %02X:%02X:%02X:%02X:%02X:%02X, %u readings in 2 s", slot + 1, x.mac[0], x.mac[1], x.mac[2], x.mac[3], x.mac[4], x.mac[5], (unsigned)cand[i].frames);
@@ -467,9 +466,8 @@ static void extraFuse(uint32_t now) {
   for (uint8_t k = 0; k < kExtra; k++) {
     Extra& x = s_x[k];
     if (!x.used || !x.m) continue;
-    x.m->tick(now, x.accepted, 0);
-    SenseStore::path((uint8_t)(k + 1), (uint16_t)((x.mac[4] << 8) | x.mac[5]), x.m->rssi(), x.m->samplesPerSecond(),
-                     x.m->calibrated() ? x.m->motionScore() : 0, x.m->calibrationPercent(now), x.m->reliability(), millis());
+    SenseStore::path((uint8_t)(k + 1), (uint16_t)((x.mac[4] << 8) | x.mac[5]), x.m->rssi(), x.m->rate(),
+                     x.m->score(), x.m->percent(now), x.m->trust(), millis());
   }
 }
 #endif
@@ -483,56 +481,58 @@ static void extraFuse(uint32_t now) {
 // peaks just over 2 KB when the link has trouble); kept at 3 KB the heap was
 // broken up by the WiFi reconnects instead, and it still could not start
 // (2026-11-09). A socket costs a few hundred bytes and needs no big block.
-static int      s_icmp = -1;
+static raw_pcb* s_pcb = nullptr;       // lwIP's: only touched on its own task
 static uint32_t s_pingGw = 0, s_pingAt = 0, s_pingSent = 0;
 static uint16_t s_pingSeq = 0;
 static const uint16_t PING_ID = 0x5351;   // "SQ"
 
 static void stopPing() {
-  if (s_icmp >= 0) { lwip_close(s_icmp); s_icmp = -1; }
+  s_pingGw = 0;
+  tcpip_try_callback([](void*) { if (s_pcb) raw_remove(s_pcb); s_pcb = nullptr; }, nullptr);
 }
 
 static void startPing() {
   const IPAddress gw = WiFi.gatewayIP();
   s_pingGw = (uint32_t)gw;
-  if (s_icmp < 0) {
-    s_icmp = lwip_socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
-    if (s_icmp < 0) { note("ping socket failed (heap %lu)", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)); return; }
-    const int nb = 1;
-    lwip_ioctl(s_icmp, FIONBIO, (void*)&nb);
-  }
   s_pingAt = millis();
   if (priv()) note("pinging the router every %lu ms", (unsigned long)s_pingMs);
   else note("pinging the router %s every %lu ms", gw.toString().c_str(), (unsigned long)s_pingMs);
 }
 
-// Every loop pass while joined: at most one echo out, and the answers in.
+// An answer came back: counted, its buffer straight back to the pool.
+static uint8_t pingReply(void*, raw_pcb*, pbuf* p, const ip_addr_t*) {
+  const uint8_t* b = (const uint8_t*)p->payload;
+  const int ihl = (b[0] & 0x0f) * 4;
+  if (p->len < ihl + (int)sizeof(icmp_echo_hdr)) return 0;
+  const icmp_echo_hdr* h = (const icmp_echo_hdr*)(b + ihl);
+  if (h->type != ICMP_ER || h->id != lwip_htons(PING_ID)) return 0;
+  s_pingOk++;
+  pbuf_free(p);
+  return 1;
+}
+// Two at a time: the two answers, a millisecond apart, are how RoomSense knows
+// the radio's noise from the room.
+static void pingPair(void*) {
+  if (!s_pcb) { s_pcb = raw_new(IP_PROTO_ICMP); if (!s_pcb) return; raw_recv(s_pcb, pingReply, nullptr); }
+  ip_addr_t to = IPADDR4_INIT(s_pingGw);
+  for (int k = 0; k < 2 && s_pingGw; k++) {
+    pbuf* p = pbuf_alloc(PBUF_IP, sizeof(icmp_echo_hdr) + 1, PBUF_RAM);
+    if (!p) return;
+    icmp_echo_hdr* h = (icmp_echo_hdr*)p->payload;
+    memset(h, 0, p->len);
+    h->type = ICMP_ECHO; h->id = lwip_htons(PING_ID); h->seqno = lwip_htons(++s_pingSeq);
+    h->chksum = inet_chksum(h, p->len);
+    if (raw_sendto(s_pcb, p, &to) == ERR_OK) s_pingSent++;
+    pbuf_free(p);
+  }
+}
+// The loop only keeps the beat, a pair every 40 ms. Sending from here through a
+// socket held the loop up 2 ms a ping, a tenth of its time (2026-12-27). Never
+// a burst to make up for a stall: more than 100 ms behind starts afresh.
 static void pingTick(uint32_t now) {
-  if (s_icmp < 0 || !s_pingGw) return;
-  // On the 20 ms beat: up to two a pass when a frame ran long (a pass is often
-  // over 20 ms, and one a pass held the readings near 35 a second), but never
-  // a burst to make up for a stall: more than 100 ms behind starts afresh.
-  if ((int32_t)(now - s_pingAt) > 100) s_pingAt = now;
-  for (int k = 0; k < 2 && (int32_t)(now - s_pingAt) >= 0; k++) {
-    s_pingAt += s_pingMs;
-    struct __attribute__((packed)) { icmp_echo_hdr h; uint8_t data; } pkt = {};
-    pkt.h.type = ICMP_ECHO; pkt.h.code = 0;
-    pkt.h.id = lwip_htons(PING_ID); pkt.h.seqno = lwip_htons(++s_pingSeq);
-    pkt.data = 0x51;
-    pkt.h.chksum = inet_chksum(&pkt, sizeof pkt);
-    sockaddr_in to = {};
-    to.sin_family = AF_INET; to.sin_addr.s_addr = s_pingGw;
-    if (lwip_sendto(s_icmp, &pkt, sizeof pkt, 0, (sockaddr*)&to, sizeof to) > 0) s_pingSent++;
-  }
-  uint8_t buf[64];
-  for (int i = 0; i < 8; i++) {   // the replies, a few a pass, so their buffers come straight back
-    const int n = lwip_recvfrom(s_icmp, buf, sizeof buf, 0, nullptr, nullptr);
-    if (n <= 0) break;
-    const int ihl = (buf[0] & 0x0f) * 4;
-    if (n < ihl + (int)sizeof(icmp_echo_hdr)) continue;
-    const icmp_echo_hdr* h = (const icmp_echo_hdr*)(buf + ihl);
-    if (h->type == ICMP_ER && h->id == lwip_htons(PING_ID)) s_pingOk++;
-  }
+  if (!s_pingGw || (int32_t)(now - s_pingAt) < 0) return;
+  s_pingAt = (int32_t)(now - s_pingAt) > 100 ? now : s_pingAt + s_pingMs * 2;
+  tcpip_try_callback(pingPair, nullptr);
   // Lost ones, for the console: everything sent more than one answer behind.
   s_pingTimeout = s_pingSent > s_pingOk + 50 ? s_pingSent - s_pingOk - 50 : 0;
 }
@@ -540,14 +540,14 @@ static void pingTick(uint32_t now) {
 static void resetModels() {
   const uint32_t now = millis();
   if (!s_model) return;
-  s_model->reset(now, s_calMs, s_windowMs);
-  s_modelAccepted = 0; s_wr = s_rd = 0; s_accepted = s_dropped = 0;
+  s_model->reset(now);
+  s_wr = s_rd = 0; s_accepted = s_dropped = 0;
   s_score = s_rel = 0; s_rate = s_live = 0;
-  s_motionVotes = s_stillVotes = 0; s_state = SENSE_STATE_CAL; s_presence = false;
+  s_state = SENSE_STATE_CAL; s_presence = false;
   s_lastFusionMs = now;
   specReset();
 #if SENSE_RICH
-  for (uint8_t k = 0; k < kExtra; k++) if (s_x[k].used && s_x[k].m) { s_x[k].m->reset(now, s_calMs, s_windowMs); s_x[k].accepted = 0; }
+  for (uint8_t k = 0; k < kExtra; k++) if (s_x[k].used && s_x[k].m) { s_x[k].m->reset(now); s_x[k].accepted = 0; }
   if (s_vit) s_vit->reset();
 #endif
 }
@@ -699,29 +699,21 @@ static void onJoined() {
 
 // ---- One transmitter, the router: the motion model's score into a state ------
 static void fuse(uint32_t now) {
-  CsiMotionModel& m = *s_model;
-  m.tick(now, s_modelAccepted, 0);
-  s_rate = m.samplesPerSecond();
-  s_rssi = m.rssi();
-  const float lv = m.live() * 100.0f; s_live = (uint16_t)(lv > 1000.0f ? 1000.0f : lv);
-  if (!m.calibrated()) { s_state = SENSE_STATE_CAL; s_rel = m.calibrationPercent(now) / 4; s_score = 0; return; }
-  if (m.reliability() < 25) { s_state = SENSE_STATE_LOWDATA; s_rel = 0; s_score = 0; return; }
-  s_rel = m.reliability(); s_score = m.motionScore();
-  if (s_score >= CsiMotionModel::kMotionThreshold) {
-    s_motionVotes = s_motionVotes < 5 ? s_motionVotes + 1 : 5; s_stillVotes = 0;
-    s_state = s_motionVotes >= 2 ? SENSE_STATE_MOTION : SENSE_STATE_POSSIBLE;
-  } else if (s_score >= CsiMotionModel::kPossibleMotionThreshold) {
-    s_motionVotes = s_stillVotes = 0; s_state = SENSE_STATE_POSSIBLE;
-  } else {
-    s_motionVotes = 0; s_stillVotes = s_stillVotes < 3 ? s_stillVotes + 1 : 3;
-    if (s_stillVotes >= 2) s_state = SENSE_STATE_STILL;
-  }
+  const RoomSense& m = *s_model;
+  s_rate = m.rate(); s_rssi = m.rssi(); s_score = m.score(); s_rel = m.trust();
+  s_live = m.motion() <= 0 ? 0 : m.motion() > 10 ? 1000 : (uint16_t)(m.motion() * 100);
+  const RoomSense::State st = m.state();
+  s_state = m.learning() || st == RoomSense::STARTING ? SENSE_STATE_CAL : st == RoomSense::LOW_DATA ? SENSE_STATE_LOWDATA
+          : st == RoomSense::MOVING ? SENSE_STATE_MOTION : SENSE_STATE_STILL;
+  if (s_state == SENSE_STATE_MOTION) s_lastMotionMs = now;
+  // Here: moving, breathing, or moved a moment ago.
+  s_presence = s_state >= SENSE_STATE_STILL && (st >= RoomSense::HERE || (s_lastMotionMs && now - s_lastMotionMs < s_holdMs));
 }
 
 static void sendStatus(uint32_t now) {
   SenseReport r = {};
   r.upMs = now; r.score = s_score; r.state = s_state; r.rel = s_rel;
-  r.cal = s_mode == SENSE_MODE_STA ? s_model->calibrationPercent(now) : 0;
+  r.cal = s_mode == SENSE_MODE_STA ? s_model->percent(now) : 0;
   r.mode = s_mode; r.rate = s_rate; r.chan = s_chan; r.live = s_live; r.rssi = s_rssi;
   r.drop = s_dropped; r.presence = s_presence;
   SenseStore::status(r, millis());
@@ -729,9 +721,8 @@ static void sendStatus(uint32_t now) {
 
 static void sendRouter(uint32_t now) {
   if (s_mode != SENSE_MODE_STA) return;
-  SenseStore::router((uint16_t)((s_apMac[4] << 8) | s_apMac[5]), s_model->rssi(), s_model->samplesPerSecond(),
-                     s_model->calibrated() ? s_model->motionScore() : 0, s_model->calibrationPercent(now),
-                     s_model->reliability(), millis());
+  SenseStore::router((uint16_t)((s_apMac[4] << 8) | s_apMac[5]), s_model->rssi(), s_model->rate(), s_model->score(), s_model->percent(now),
+                     s_model->trust(), millis());
 }
 
 // Every 10 s on the console: the numbers a bench run needs, in one line.
@@ -755,7 +746,7 @@ static void sendStat(uint32_t now) {
 }
 
 static void help() {
-  note("SENSE <cmd>: cal | win <ms> | caltime <ms> | hold <ms> | pingms <ms> | rates | stat | shapes | rejoin | joins | wrongpass | help");
+  note("SENSE <cmd>: cal | hold <ms> | pingms <ms> | rates | stat | shapes | rejoin | joins | wrongpass | help");
 }
 
 static void command(char* line) {
@@ -765,15 +756,8 @@ static void command(char* line) {
   char* arg = nullptr;
   if (sp) { *sp = 0; arg = sp + 1; while (*arg == ' ') arg++; }
   if (!strcasecmp(line, "cal")) {
-    resetModels(); note("recalibrating: keep the room still for %lu s", (unsigned long)(s_calMs / 1000));
-  } else if (!strcasecmp(line, "win")) {
-    const long v = arg ? atol(arg) : 0;
-    if (v < 200 || v > 5000) { note("win 200..5000 ms (now %lu)", (unsigned long)s_windowMs); return; }
-    s_windowMs = (uint32_t)v; resetModels();
-  } else if (!strcasecmp(line, "caltime")) {
-    const long v = arg ? atol(arg) : 0;
-    if (v < 5000 || v > 120000) { note("caltime 5000..120000 ms (now %lu)", (unsigned long)s_calMs); return; }
-    s_calMs = (uint32_t)v; resetModels();
+    if (s_model) s_model->recal(millis());
+    note("learning the empty room: 10 s");
   } else if (!strcasecmp(line, "hold")) {
     const long v = arg ? atol(arg) : -1;
     if (v < 0 || v > 120000) { note("hold 0..120000 ms (now %lu)", (unsigned long)s_holdMs); return; }
@@ -784,10 +768,8 @@ static void command(char* line) {
     s_pingMs = (uint32_t)v; if (s_mode == SENSE_MODE_STA) startPing();
   } else if (!strcasecmp(line, "rates")) {
     if (!s_model) { note("HUMAN SENSING is not open"); return; }
-    note("router %u/s rssi %d tones %u cal %u%% rel %u score %u (a%u p%u c%u) live %.2f",
-         s_model->samplesPerSecond(), s_model->rssi(), (unsigned)s_model->carriers(), s_model->calibrationPercent(millis()),
-         s_model->reliability(), s_model->motionScore(), s_model->amplitudeScore(), s_model->phaseScore(), s_model->correlationScore(),
-         s_model->live());
+    note("router %u/s rssi %d state %u score %u trust %u motion %.2f (floor %.2f) still %.3f (floor %.3f)", s_model->rate(), s_model->rssi(), (unsigned)s_model->state(),
+         s_model->score(), s_model->trust(), s_model->motion(), s_model->motionFloor(), s_model->still(), s_model->stillFloor());
     sendStat(millis());
   } else if (!strcasecmp(line, "stat")) {
     sendStat(millis());
@@ -875,7 +857,7 @@ static void tickBody(uint32_t now) {
       if (x.used && x.m) {
         const uint16_t k = kindOf(s.shape, 0);
         x.shape.note(k); x.lastAt = s.at;
-        if (x.shape.accept(k)) { x.m->addSample(s.iq, s.length, s.rssi, s.at, s.fwi, CsiMotionModel::SampleEncoding::SIGNED_8_IMAG_REAL); x.accepted++; }
+        if (x.shape.accept(k)) { x.m->add(s.iq, s.length, s.rssi, s.at); x.accepted++; }
       }
       s_rd = (uint8_t)((s_rd + 1) % kQueueSize);
       continue;
@@ -888,9 +870,8 @@ static void tickBody(uint32_t now) {
 #if SENSE_RICH
     if (s_vit) s_vit->addSample8(s.iq, s.length);
 #endif
-    s_model->addSample(s.iq, s.length, s.rssi, s.at, s.fwi, CsiMotionModel::SampleEncoding::SIGNED_8_IMAG_REAL);
+    s_model->add(s.iq, s.length, s.rssi, s.at);
     specAdd(s.iq, s.length);
-    s_modelAccepted++;
     s_rd = (uint8_t)((s_rd + 1) % kQueueSize);
   }
 #if SENSE_RICH
@@ -902,6 +883,10 @@ static void tickBody(uint32_t now) {
 #endif
   if (s_mode == SENSE_MODE_STA) specTick(now);
 
+  if (s_model->tick(now)) fuse(now);
+#if SENSE_RICH
+  for (Extra& x : s_x) if (x.used && x.m) x.m->tick(now);
+#endif
   if (now - s_lastFusionMs >= 1000) {
     s_lastFusionMs = now;
     const uint16_t was = s_shape.locked;
@@ -916,20 +901,17 @@ static void tickBody(uint32_t now) {
     }
 #if SENSE_RICH
     for (uint8_t k = 0; k < kExtra; k++)
-      if (s_x[k].used && s_x[k].m && s_x[k].shape.review()) { s_x[k].m->reset(now, s_calMs, s_windowMs); s_x[k].accepted = 0; }
+      if (s_x[k].used && s_x[k].m && s_x[k].shape.review()) { s_x[k].m->reset(now); s_x[k].accepted = 0; }
 #endif
-    fuse(now); sendRouter(now);
+    sendRouter(now);
 #if SENSE_RICH
     extraFuse(now);
 #endif
     static uint8_t statTick = 0;
     if (++statTick >= 10) { statTick = 0; sendStat(now); }
-    if (s_state == SENSE_STATE_MOTION) { s_presence = true; s_lastMotionMs = now; }
-    else if (s_presence && (now - s_lastMotionMs > s_holdMs || s_state == SENSE_STATE_CAL || s_state == SENSE_STATE_LOWDATA)) s_presence = false;
   }
   if (now - s_lastLineMs >= 1000 / SENSE_LINE_HZ) {
     s_lastLineMs = now;
-    if (s_model->calibrated()) { const float lv = s_model->live() * 100.0f; s_live = (uint16_t)(lv > 1000.0f ? 1000.0f : lv); }
     sendStatus(now);
   }
 }
@@ -958,7 +940,7 @@ void senseCydStart(const char* ssid, const char* pass) {
   s_running = true;
   s_noMemory = false;
   if (!s_queue) s_queue = (Sample*)SenseArena::alloc(sizeof(Sample) * kQueueSize);
-  if (!s_model) { void* m = SenseArena::alloc(sizeof(CsiMotionModel)); s_model = m ? new (m) CsiMotionModel() : nullptr; }
+  if (!s_model) s_model = (RoomSense*)SenseArena::alloc(sizeof(RoomSense));
   if (!s_queue || !s_model) {
     note("HUMAN SENSING: NO MEMORY (queue %s, model %s, largest block %lu)", s_queue ? "ok" : "no",
          s_model ? "ok" : "no", (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
@@ -970,7 +952,7 @@ void senseCydStart(const char* ssid, const char* pass) {
   specBegin();
 #if SENSE_RICH
   if (!s_src) s_src = (Src*)calloc(kSrcSlots, sizeof(Src));
-  for (uint8_t k = 0; k < kExtra; k++) if (!s_x[k].m) s_x[k].m = new (std::nothrow) CsiMotionModel();
+  for (uint8_t k = 0; k < kExtra; k++) if (!s_x[k].m) s_x[k].m = new (std::nothrow) RoomSense();
   extraClear();
   note("SCOPE paths: %s", s_src && s_x[kExtra - 1].m ? "on" : "NO MEMORY");
 #endif

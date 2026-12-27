@@ -123,6 +123,13 @@ CardLines cardLines(DetectionType t, const char* vendor, const char* name) {
     return c;
 }
 
+CardLines cardLines(const DeviceInfo::Device& d) {
+    const CardType& ct = CARD_TYPES[(uint8_t)d.type < (uint8_t)DetectionType::COUNT ? (uint8_t)d.type : 0];
+    CardLines c = { ct.head, ct.why, ct.tip, ct.a, ct.b };
+    for (const CardPage& p : CARD_PAGES) if (strcmp(p.title, d.title) == 0) { c.head = p.head; c.why = p.why; c.tip = p.tip; break; }
+    return c;
+}
+
 const char* titleFor(DetectionType t, const char* vendor, const char* name) {
     const DeviceInfo::Device* d = DeviceInfo::find(t, vendor, name);
     return d ? d->title : Plain::shortName(t, vendor);

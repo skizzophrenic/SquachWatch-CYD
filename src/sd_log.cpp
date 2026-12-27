@@ -407,7 +407,7 @@ void SdLog::wipe() {
     // A wipe while the card is let go (the duress PIN during HUMAN SENSING)
     // mounts it first: the history it must erase is still on the card.
     if (!_ready && _released && !resume())
-        Serial.println("[sd] WIPE: the card would not mount again; its log files are NOT erased");
+        Serial.println("[sd] WIPE: no card; its logs are NOT erased");
     if (!_ready) return;
     FramePush::busLock();
     // Walk the root and remove every file this firmware writes. Names are

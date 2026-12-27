@@ -7,6 +7,29 @@
 #include <Arduino.h>
 #include "fast_sprite.h"
 
+#if defined(ARDUINO_ARCH_ESP32)
+// A run of one byte, or of none. Most of what is drawn is runs of a few pixels,
+// and a byte at a time they took six cycles each. The ESP32 and the S3 write a
+// word to any address, so it goes four at a time and the last four lap over the
+// ones before them. A long one is worth a memset.
+static inline __attribute__((always_inline)) void run8(uint8_t* p, int32_t n, uint8_t c) {
+#if defined(__XTENSA__)
+    if (n < 4) { if (n > 0) { p[0] = c; p[n >> 1] = c; p[n - 1] = c; } return; }
+    if (n <= 40) {
+        typedef uint32_t __attribute__((may_alias)) Four;
+        const uint32_t w = c * 0x01010101u;
+        uint8_t* const last = p + n - 4;
+        do { *(Four*)p = w; p += 4; } while (p < last);
+        *(Four*)last = w;
+        return;
+    }
+#else
+    if (n <= 12) { while (n-- > 0) *p++ = c; return; }
+#endif
+    memset(p, c, (size_t)n);
+}
+#endif
+
 struct RowPen {
     TFT_eSPI& t;
     int       y = 0;

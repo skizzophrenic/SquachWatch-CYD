@@ -1208,6 +1208,7 @@ static const char* s_noticeLine = nullptr;
 
 static bool s_gagLine = false;     // the line being said belongs to the gag that is running
 static bool gagging();
+static bool lifeOn();
 static void stopGag();
 // Nearer or further for a moment, outside the gags: see zoomK().
 enum class Zoom : uint8_t { NONE, CATCH, PAT, BIG, HELLO };
@@ -1271,6 +1272,7 @@ static bool someoneNear(uint32_t now, int8_t* rssi = nullptr, const char** name 
 // Every bubble stays up at least this long, no matter which line fires.
 // say() scales it with the rest; scaled here as well it came to half.
 static const uint32_t MIN_BUBBLE_MS = 5000;
+static void lifeFeel(uint8_t mood, uint32_t now);         // squachy_life.inc: something happened, and it shows
 
 // Curated, cycle-through options rather than free-text entry — there's
 // no keyboard UI on this device worth building just for a nickname.
@@ -2028,6 +2030,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
                 }
             }
             s_lastDetectionAt   = now;
+            lifeFeel(4, now);                                    // jumpy
             s_haveLastDetection = true;
             s_sessionDetections++;
             if (s_sessionDetections > s_bestSessionCount) {
@@ -2186,6 +2189,7 @@ void trigger(Event evt, DetectionType dt, uint32_t lifetimeTotal, uint32_t hitCo
             s_petsDirtyAt = now | 1u;   // saved by tick() once the petting stops
             noteTreat(false);
 
+            lifeFeel(1, now);                                    // great
             uint32_t hit = 0;
             for (uint8_t i = 0; i < PET_MILESTONES_N; i++) {
                 if (s_petCount == PET_MILESTONES[i]) hit = PET_MILESTONES[i];
@@ -2314,6 +2318,7 @@ static void launch(float vx, float vy, uint32_t now) {
     mood = Mood::SHOCKED;
     moodUntil = now + 1600;
     noteTreat(true);
+    lifeFeel(3, now);                                            // grumpy
     say(s_treat.throwDay && s_treat.throwDay == today16() && s_treat.throwsThatDay == 3 ? "THAT'S THREE! I'M STARTING A LIST!" : pick(THROW_LINES), MIN_BUBBLE_MS);
     Sound::play(Sound::Id::THROW);
 }
@@ -2346,6 +2351,7 @@ void release() {
 }
 
 void toasterNear(int x, int y) {
+    if (lifeOn()) return;                    // busy: let it fly over
     if (s_lastCx <= -9999) return;              // never drawn yet
     const uint32_t now = millis();
     if (now < s_duckCooldown) return;
@@ -3904,7 +3910,7 @@ void setSizeBoost(float k) { s_sizeBoost = k > 0.0f ? k : 1.0f; }
 static float s_companyShare = 0.5f;
 void setCompanyShare(float share) { s_companyShare = share > 0.0f ? share : 0.5f; }
 bool visiting() { return s_visiting; }
-bool dancing() { return mood == Mood::DANCE || gagging(); }
+bool dancing() { return mood == Mood::DANCE || (gagging() && !lifeOn()); }
 void setListening(bool v) { s_listening = v; }
 
 static const char* const MEET_HOST_LINES[] = {
@@ -4324,6 +4330,7 @@ uint32_t lineMs(const char* line) {
 }
 
 uint32_t visitSay(const char* line) {
+    if (lifeOn()) return 0;                    // in the middle of something: the pet can wait
     const uint32_t ms = lineMs(line);
     say(line, ms);
     return ms;
@@ -4790,399 +4797,7 @@ static void voidLid(TFT_eSPI& t, int cx2, int cy, int r, uint8_t k, uint16_t col
     }
 }
 
-// ---- YZZERD: the wizard -----------------------------------------------------
-// A whole costume rather than a hat: robe to the ankles, bell sleeves, a forked
-// beard that hangs round his mouth, a tall collar, and magic -- an orb that
-// circles behind him and in front, over a ring of runes turning on the floor.
-// The magic follows his mood: cyan at rest, red and three times as fast while a
-// detection has him startled, dark and still while he naps.
-//
-// It is drawn in five places, in the order drawBody() reaches them:
-//   the fur block      his arms, legs and torso take the robe's colours
-//   yzBack()           behind him: the rune circle, the far half of the orbit
-//   yzRobe()           over the torso and legs, under the arms
-//   yzBehindHead()     after the arms, before the head: sleeves, collar
-//   yzFront()          from drawOutfit(), last: hands, beard, hat, near orbit
-//
-// Everything that moves is a pure function of the clock, never a stepped
-// position: drawBody() runs more than once a frame on a banded board.
-//
-// Colours are all on the 8-bit panel's ramp (R and G in steps of 36, B in
-// steps of 85), so the boards show what the emulator does.
-constexpr uint16_t yz565(uint8_t r, uint8_t g, uint8_t b) {
-    return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-}
-static const uint16_t YZ_ROBE    = yz565(109,   0, 170);
-static const uint16_t YZ_SLEEVE  = yz565(146,  36, 255);
-static const uint16_t YZ_DARK    = yz565( 73,   0,  85);
-static const uint16_t YZ_GOLD    = yz565(255, 219,   0);
-static const uint16_t YZ_LINING  = yz565(182,   0,  85);
-static const uint16_t YZ_BEARD   = yz565(255, 255, 255);
-static const uint16_t YZ_BEARDSH = yz565(182, 182, 170);
-static const uint16_t YZ_MAGIC   = yz565(  0, 255, 255);
-static const uint16_t YZ_ALARM   = yz565(255,  36,  85);
-static const uint16_t YZ_ALARMHI = yz565(255, 219, 170);
-
-static int      s_yzHy = 0;        // the body anchor, for yzBehindHead()/yzFront()
-static int      s_yzGround = 0;    // the row his soles stand on
-static uint16_t s_yzFur = 0;       // his own fur, for the hands
-// Where the arms were when the sleeves went on, before his head was drawn.
-static int      s_yzArm[2][4] = { {0, 0, 0, 0}, {0, 0, 0, 0} };
-
-static uint32_t yzHash(uint32_t v) {
-    v *= 2654435761u; v ^= v >> 15; v *= 2246822519u; v ^= v >> 13;
-    return v;
-}
-
-// A four-pointed star.
-static void yzStar(TFT_eSPI& t, int x, int y, int r, uint16_t c) {
-    const int n = r / 3 > 0 ? r / 3 : 1;
-    fillTri(t, x - r, y, x + r, y, x, y - n, c);
-    fillTri(t, x - r, y, x + r, y, x, y + n, c);
-    fillTri(t, x, y - r, x, y + r, x - n, y, c);
-    fillTri(t, x, y - r, x, y + r, x + n, y, c);
-}
-
-static void yzOrb(TFT_eSPI& t, int x, int y, int r, uint16_t c, uint16_t hi) {
-    t.fillCircle(x, y, r + 1, TFT_BLACK);
-    t.fillCircle(x, y, r, c);
-    t.fillCircle(x - r / 3, y - r / 3, r / 3 > 0 ? r / 3 : 1, hi);
-}
-
-// A flat band across a limb, between two percentages of its length, with its
-// own half-width at each end. No round ends: wideLine's made cuffs that read
-// as doughnuts.
-static void yzAcross(TFT_eSPI& t, int x0, int y0, int x1, int y1, int u0, int u1,
-                     int h0, int h1, uint16_t c) {
-    const float dx = (float)(x1 - x0), dy = (float)(y1 - y0);
-    float len = sqrtf(dx * dx + dy * dy); if (len < 1.0f) len = 1.0f;
-    const float nx = -dy / len, ny = dx / len;
-    const float ax = x0 + dx * u0 / 100.0f, ay = y0 + dy * u0 / 100.0f;
-    const float bx = x0 + dx * u1 / 100.0f, by = y0 + dy * u1 / 100.0f;
-    const int a0x = (int)(ax + nx * h0), a0y = (int)(ay + ny * h0), a1x = (int)(ax - nx * h0), a1y = (int)(ay - ny * h0);
-    const int b0x = (int)(bx + nx * h1), b0y = (int)(by + ny * h1), b1x = (int)(bx - nx * h1), b1y = (int)(by - ny * h1);
-    fillTri(t, a0x, a0y, a1x, a1y, b0x, b0y, c);
-    fillTri(t, a1x, a1y, b0x, b0y, b1x, b1y, c);
-}
-
-// One bell sleeve and its gold cuff, along an arm.
-static void yzSleeve(TFT_eSPI& t, int x0, int y0, int x1, int y1, float scale) {
-    auto S = [scale](int v) { return (int)(v * scale); };
-    yzAcross(t, x0, y0, x1, y1, 48, 88, S(4) + 1, S(6) + 1, TFT_BLACK);
-    yzAcross(t, x0, y0, x1, y1, 50, 78, S(4), S(6) - 1, YZ_SLEEVE);
-    yzAcross(t, x0, y0, x1, y1, 78, 86, S(6) - 1, S(6), YZ_GOLD);
-}
-
-// The colour his magic is in.
-static void yzMagic(Mood m, uint16_t& c, uint16_t& hi) {
-    if (m == Mood::SHOCKED)     { c = YZ_ALARM; hi = YZ_ALARMHI; }
-    else if (m == Mood::SLEEPY) { c = YZ_DARK;  hi = YZ_SLEEVE; }
-    else                        { c = YZ_MAGIC; hi = TFT_WHITE; }
-}
-
-// The orb, the sparks that trail it and the gold one going the other way.
-// Called twice: yzBack() draws whatever is on the far half of its orbit and
-// yzFront() whatever is on the near half, which is what puts him in the middle.
-static void yzOrbit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float scale, bool front) {
-    const OutlineTrace::Hold hold;
-    auto S = [scale](int v) { return (int)(v * scale); };
-    uint16_t mc, mh;
-    yzMagic(m, mc, mh);
-    if (m == Mood::SLEEPY) {
-        // Asleep, the orb comes down and rests by his foot.
-        if (front) yzOrb(t, cx2 + S(22), s_yzGround - S(4), S(4), mc, mh);
-        return;
-    }
-    const uint32_t per = (m == Mood::SHOCKED) ? 1200u : 3600u;
-    const float a0 = (float)(now % per) / (float)per * 6.2831853f;
-    for (int8_t k = 4; k >= 0; k--) {
-        const float a = a0 - (float)k * 0.30f;
-        if ((sinf(a) >= 0.0f) != front) continue;
-        const int x = cx2 + (int)(cosf(a) * S(26)), y = hy + S(20) + (int)(sinf(a) * S(7));
-        if (k == 0) {
-            yzOrb(t, x, y, S(5), mc, mh);
-            // A glint going round inside it, and a halo that breathes.
-            const float g = (float)(now % 900) / 900.0f * 6.2831853f;
-            t.fillRect(x + (int)(cosf(g) * S(2)), y + (int)(sinf(g) * S(2)), 2, 2, mh);
-            if ((now / 300u) & 1u) t.drawCircle(x, y, S(5) + 3, mc);
-        } else {
-            const int r = k == 1 ? S(2) : (k == 2 ? S(1) + 1 : S(1));
-            t.fillCircle(x, y, r, (k & 1) ? mc : mh);
-        }
-    }
-    const float b = -(float)(now % 2300) / 2300.0f * 6.2831853f;
-    if ((sinf(b) >= 0.0f) == front) {
-        const int x = cx2 + (int)(cosf(b) * S(22)), y = hy + S(41) + (int)(sinf(b) * S(4));
-        yzStar(t, x, y, S(3) + 1, TFT_BLACK);
-        yzStar(t, x, y, S(3), YZ_GOLD);
-    }
-}
-
-// Behind him: the rune circle on the floor, and the far half of the orbit.
-static void yzBack(TFT_eSPI& t, int cx2, int hy, int ground, uint32_t now, Mood m, float scale) {
-    auto S = [scale](int v) { return (int)(v * scale); };
-    s_yzGround = ground;
-    uint16_t mc, mh;
-    yzMagic(m, mc, mh);
-    const bool asleep = (m == Mood::SLEEPY), alarm = (m == Mood::SHOCKED);
-    // Two rings of dashes going opposite ways, flattened so they lie on the
-    // ground. Asleep they stop; startled they turn three times as fast.
-    const uint32_t per = alarm ? 2000u : 6000u;
-    const float rot = asleep ? 0.0f : (float)(now % per) / (float)per * 6.2831853f;
-    const int gy = ground - S(1);
-    for (uint8_t ring = 0; ring < 2; ring++) {
-        const int rx = ring == 0 ? S(27) : S(20), ry = ring == 0 ? S(5) : S(3);
-        const uint8_t n = ring == 0 ? 12 : 8;
-        const uint16_t col = (ring == 0 || asleep || alarm) ? mc : YZ_GOLD;
-        for (uint8_t i = 0; i < n; i++) {
-            const float a = (ring == 0 ? rot : -rot * 1.5f) + (float)i * 6.2831853f / (float)n;
-            const float b = a + 6.2831853f / (float)n * 0.55f;
-            wideLine(t, cx2 + (int)(cosf(a) * rx), gy + (int)(sinf(a) * ry),
-                        cx2 + (int)(cosf(b) * rx), gy + (int)(sinf(b) * ry), 2, col);
-            // Every third gap on the outer ring holds a lit bead.
-            if (ring == 0 && !asleep && (i % 3) == 0) {
-                const float c = a - 6.2831853f / (float)n * 0.22f;
-                const int nx = cx2 + (int)(cosf(c) * rx), ny = gy + (int)(sinf(c) * ry);
-                t.fillCircle(nx, ny, S(1) + 1, mc);
-                t.fillRect(nx - 1, ny - 1, 2, 2, mh);
-            }
-        }
-    }
-    if (!asleep) {
-        // Motes lifting off the ring and fading as they climb. Alternate
-        // sides, and only the outer third: nearer the middle is behind him.
-        for (uint8_t i = 0; i < 6; i++) {
-            const uint32_t tt = now + (uint32_t)i * 430u;
-            const uint32_t ph = tt % 1700u;
-            const uint32_t h = yzHash(tt / 1700u * 11u + i);
-            const int side = (i & 1) ? 1 : -1;
-            const int mx = cx2 + side * (S(18) + (int)(h % (uint32_t)(S(9) + 1)));
-            const int my = gy - (int)((h >> 8) % (uint32_t)(S(3) + 1)) - (int)(ph * (uint32_t)S(22) / 1700u);
-            if (ph < 800u) {
-                t.drawFastHLine(mx - 2, my, 5, mc);
-                t.drawFastVLine(mx, my - 2, 5, mc);
-                t.fillRect(mx - 1, my - 1, 3, 3, mh);
-            } else if (ph < 1400u) {
-                t.fillRect(mx - 1, my - 1, 3, 3, mc);
-            } else {
-                t.fillRect(mx, my, 2, 2, mc);
-            }
-        }
-    }
-    if (alarm) {
-        // A ring of light bursting outward along the floor.
-        const uint32_t ph = now % 500u;
-        const int rx = S(27) + (int)(ph * (uint32_t)S(12) / 500u);
-        t.drawEllipse(cx2, gy, rx, (rx * 5) / 27, ph < 300u ? mh : mc);
-    }
-    yzOrbit(t, cx2, hy, now, m, scale, false);
-}
-
-// The robe: over the torso and legs, under the arms.
-static void yzRobe(TFT_eSPI& t, int cx2, int hy, float scale) {
-    auto S = [scale](int v) { return (int)(v * scale); };
-    s_yzHy = hy;
-    const int th  = torsoHalf();
-    const int top = hy + S(22);
-    int hem = hy + S(48);
-    // A crouch sinks the body onto feet that stay where they are; the hem
-    // stops at them rather than going on through the floor.
-    const int lowFoot = (s_footLy > s_footRy) ? s_footLy : s_footRy;
-    if (hem > lowFoot) hem = lowFoot;
-    const int hw = S(17);
-    // Outlined by one copy a pixel bigger all round, not by inked(): that
-    // draws a piece five times, and this is the biggest piece he wears.
-    auto body = [&](int g, uint16_t c) {
-        const int tw = S(th + 1) + g, bw = hw + g;
-        fillTri(t, cx2 - tw, top - g, cx2 + tw, top - g, cx2 + bw, hem + g, c);
-        fillTri(t, cx2 - tw, top - g, cx2 + bw, hem + g, cx2 - bw, hem + g, c);
-    };
-    body(1, TFT_BLACK);
-    body(0, YZ_ROBE);
-    // A gold hem with studs, and a gold front with three buttons.
-    if (hem > top) {
-        const int y0 = hem - S(3);
-        const int w0 = S(th + 1) + ((hw - S(th + 1)) * (y0 - top)) / (hem - top);
-        fillTri(t, cx2 - w0, y0, cx2 + w0, y0, cx2 + hw, hem, YZ_GOLD);
-        fillTri(t, cx2 - w0, y0, cx2 + hw, hem, cx2 - hw, hem, YZ_GOLD);
-        t.fillRect(cx2 - S(2), top + 1, S(4), hem - top - S(3), YZ_GOLD);
-        for (int k = 0; k < 3; k++)
-            t.fillRect(cx2 - S(1), hy + S(34) + k * S(4), S(2), S(2), YZ_DARK);
-        for (int k = 1; k <= 3; k++)
-            for (int8_t sg = -1; sg <= 1; sg += 2)
-                t.fillRect(cx2 + sg * k * S(4) - S(1) / 2, hem - S(2), S(1), S(1), YZ_DARK);
-    }
-    // Slippers on the feet as drawn, toes turned out.
-    // (A toe that curled up with a bobble on it came first. At this size it
-    // read as a goblet stood beside each foot.)
-    const int fx[2] = { s_footLx, s_footRx }, fy[2] = { s_footLy, s_footRy };
-    for (int k = 0; k < 2; k++) {
-        const int sg  = k == 0 ? -1 : 1;
-        const int out = (k == 0) ? fx[k] + S(1) : fx[k] + S(12) - S(1);
-        // One copy a pixel bigger for the outline, like the robe.
-        t.fillRoundRect(fx[k] - 1, fy[k] - 1, S(12) + 2, S(6) + 2, 3, TFT_BLACK);
-        fillTri(t, out, fy[k] + S(1) - 1, out, fy[k] + S(6), out + sg * (S(5) + 1), fy[k] + S(4), TFT_BLACK);
-        t.fillRect(out + sg * S(5), fy[k] + S(4) - 1, 1, 3, TFT_BLACK);
-        t.fillRoundRect(fx[k], fy[k], S(12), S(6), 2, YZ_DARK);
-        fillTri(t, out, fy[k] + S(1), out, fy[k] + S(6) - 1, out + sg * S(5), fy[k] + S(4), YZ_DARK);
-    }
-}
-
-// After the arms, before the head: the sleeves, the collar, the epaulettes.
-static void yzBehindHead(TFT_eSPI& t, int cx2, int hh, float scale) {
-    auto S = [scale](int v) { return (int)(v * scale); };
-    // The sleeves, on the arms as they stand now. His head is drawn after
-    // this and so covers an arm that goes up behind it, sleeve and all.
-    s_yzArm[0][0] = s_armL0x; s_yzArm[0][1] = s_armL0y; s_yzArm[0][2] = s_armL1x; s_yzArm[0][3] = s_armL1y;
-    s_yzArm[1][0] = s_armR0x; s_yzArm[1][1] = s_armR0y; s_yzArm[1][2] = s_armR1x; s_yzArm[1][3] = s_armR1y;
-    for (uint8_t k = 0; k < 2; k++)
-        yzSleeve(t, s_yzArm[k][0], s_yzArm[k][1], s_yzArm[k][2], s_yzArm[k][3], scale);
-    // A tall collar standing up either side of his head, lined in red.
-    for (int8_t sg = -1; sg <= 1; sg += 2) {
-        fillTri(t, cx2 + sg * (S(6) - 2), hh + S(26) + 1, cx2 + sg * (S(19) + 2), hh + S(27) + 1,
-                       cx2 + sg * (S(25) + 1), hh + S(3) - 3, TFT_BLACK);
-        fillTri(t, cx2 + sg * S(6), hh + S(26), cx2 + sg * S(19), hh + S(27),
-                       cx2 + sg * S(25), hh + S(3), YZ_DARK);
-        fillTri(t, cx2 + sg * S(9), hh + S(26), cx2 + sg * S(17), hh + S(26),
-                       cx2 + sg * S(23), hh + S(8), YZ_LINING);
-        wideLine(t, cx2 + sg * S(19), hh + S(27), cx2 + sg * S(25), hh + S(3), S(1) + 1, YZ_GOLD);
-    }
-    // Gold epaulettes, with a fringe.
-    for (int8_t sg = -1; sg <= 1; sg += 2) {
-        const int ex = cx2 + sg * S(14);
-        t.fillEllipse(ex, s_yzHy + S(23), S(6) + 1, S(2) + 1, TFT_BLACK);
-        t.fillEllipse(ex, s_yzHy + S(23), S(6), S(2), YZ_GOLD);
-        for (int k = -1; k <= 1; k++)
-            t.fillRect(ex + k * S(3) - 1, s_yzHy + S(24), 2, S(3), YZ_GOLD);
-    }
-}
-
-// The hat's cone: base to shoulder to tip. cut > 0 keeps only the right-hand
-// part of it, which is the shade.
-// g > 0 is the same cone g pixels bigger all round, for its outline.
-static void yzCone(TFT_eSPI& t, int cx, int hh, float scale, int ox, int oy, uint16_t c, int cut = 0, int g = 0) {
-    static const int8_t SP[3][2] = { {0, 11}, {-13, 5}, {-24, 0} };     // y, half-width
-    if (g) t.drawFastVLine(cx + ox, hh + (int)(SP[2][0] * scale) + oy - g, g, c);
-    for (uint8_t i = 0; i < 2; i++) {
-        const int ay = hh + (int)(SP[i][0] * scale) + oy, by = hh + (int)(SP[i + 1][0] * scale) + oy;
-        const int aw = (int)(SP[i][1] * scale) + g, bw = (int)(SP[i + 1][1] * scale) + g;
-        const int al = cx + ox - aw + (2 * aw * cut) / 100, bl = cx + ox - bw + (2 * bw * cut) / 100;
-        fillTri(t, al, ay, cx + ox + aw, ay, cx + ox + bw, by, c);
-        fillTri(t, al, ay, cx + ox + bw, by, bl, by, c);
-    }
-}
-
-// Last of all, from drawOutfit(): hands, beard, hat, and the near magic.
-static void yzFront(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float scale) {
-    auto S = [scale](int v) { return (int)(v * scale); };
-    const uint16_t ink = TFT_BLACK;
-    uint16_t mc, mh;
-    yzMagic(m, mc, mh);
-
-    // Hands, wherever the arms are. An arm drawn after his head (over his
-    // face) has moved since yzBehindHead() dressed it, so it gets its sleeve
-    // here instead.
-    for (int8_t sg = -1; sg <= 1; sg += 2) {
-        const int x0 = sg < 0 ? s_armL0x : s_armR0x, y0 = sg < 0 ? s_armL0y : s_armR0y;
-        const int x1 = sg < 0 ? s_armL1x : s_armR1x, y1 = sg < 0 ? s_armL1y : s_armR1y;
-        const int* was = s_yzArm[sg < 0 ? 0 : 1];
-        if (was[0] != x0 || was[1] != y0 || was[2] != x1 || was[3] != y1)
-            yzSleeve(t, x0, y0, x1, y1, scale);
-        t.fillCircle(x1, y1, S(4) + 1, ink);
-        t.fillCircle(x1, y1, S(4), s_yzFur);
-    }
-
-    // The beard: forked, and hung round his mouth rather than over it, so he
-    // still talks. Outlined by one bigger copy underneath, like the robe.
-    auto fork = [&](int g, uint16_t c) {
-        t.fillRoundRect(cx2 - S(14) - g, hh + S(16) - g, S(5) + 2 * g, S(10) + 2 * g, S(2), c);
-        t.fillRoundRect(cx2 + S(9) - g,  hh + S(16) - g, S(5) + 2 * g, S(10) + 2 * g, S(2), c);
-        t.fillRect(cx2 - S(12) - g, hh + S(22), S(24) + 2 * g, S(5), c);
-        fillTri(t, cx2 - S(12) - g, hh + S(26), cx2 + S(1) + g, hh + S(26), cx2 - S(6), hh + S(41) + 2 * g, c);
-        fillTri(t, cx2 - S(1) - g, hh + S(26), cx2 + S(12) + g, hh + S(26), cx2 + S(6), hh + S(41) + 2 * g, c);
-    };
-    fork(1, ink);
-    fork(0, YZ_BEARD);
-    t.drawLine(cx2 - S(7), hh + S(27), cx2 - S(6), hh + S(35), YZ_BEARDSH);
-    t.drawLine(cx2 + S(7), hh + S(27), cx2 + S(6), hh + S(35), YZ_BEARDSH);
-    // The moustache, over the top of his mouth.
-    wideLine(t, cx2 - S(1), hh + S(15), cx2 - S(9), hh + S(17), S(3) + 2, ink);
-    wideLine(t, cx2 + S(1), hh + S(15), cx2 + S(9), hh + S(17), S(3) + 2, ink);
-    wideLine(t, cx2 - S(1), hh + S(15), cx2 - S(9), hh + S(17), S(3), YZ_BEARD);
-    wideLine(t, cx2 + S(1), hh + S(15), cx2 + S(9), hh + S(17), S(3), YZ_BEARD);
-
-    // The hat: brim, cone, a shade down the right, gold bands.
-    const int brimY = hh + S(1), brimRx = S(18), brimRy = S(3);
-    // Outlined by one copy a pixel bigger, like the robe and the beard: the
-    // hat is the biggest thing on his head, and four shifted copies of it
-    // under the real one was a tenth of everything he drew.
-    // December 1 to 26 (december.h): a Santa wizard hat -- red, trimmed in
-    // white, a bobble where the star was. The emblem and the gem stay.
-    const bool xmas = December::active(now);
-    const uint16_t hatC = xmas ? (uint16_t)0xD8A3 : YZ_ROBE, hatD = xmas ? (uint16_t)0x9000 : YZ_DARK;
-    const uint16_t trim = xmas ? (uint16_t)TFT_WHITE : YZ_GOLD;
-    t.fillEllipse(cx2, brimY, brimRx + 1, brimRy + 1, ink);
-    yzCone(t, cx2, hh, scale, 0, 0, ink, 0, 1);
-    t.fillEllipse(cx2, brimY, brimRx, brimRy, xmas ? (uint16_t)TFT_WHITE : YZ_ROBE);
-    yzCone(t, cx2, hh, scale, 0, 0, hatC);
-    yzCone(t, cx2, hh, scale, 0, 0, hatD, 62);
-    // Half-width of the cone at yu units above its base.
-    auto coneW = [&](float yu) {
-        return (int)((yu <= 13.0f ? 11.0f - 6.0f * yu / 13.0f : 5.0f - 5.0f * (yu - 13.0f) / 11.0f) * scale);
-    };
-    auto band = [&](float y0, float y1) {
-        const int wa = coneW(y0), wb = coneW(y1);
-        const int ya = hh - (int)(y0 * scale), yb = hh - (int)(y1 * scale);
-        fillTri(t, cx2 - wa, ya, cx2 + wa, ya, cx2 + wb, yb, trim);
-        fillTri(t, cx2 - wa, ya, cx2 + wb, yb, cx2 - wb, yb, trim);
-    };
-    band(0.5f, 3.5f);
-    band(15.0f, 16.5f);
-    // Gold along the front edge of the brim.
-    for (int dx = -brimRx + 2; dx <= brimRx - 2; dx++) {
-        const int dy = (int)((float)brimRy * sqrtf(1.0f - (float)(dx * dx) / (float)(brimRx * brimRx)));
-        t.drawFastVLine(cx2 + dx, brimY + dy - 2, 2, xmas ? (uint16_t)0xB5B6 : YZ_GOLD);
-    }
-    // A gem in the band and one emblem you can read from across a room, both
-    // lit in whatever colour the magic is.
-    yzOrb(t, cx2, hh - S(2), S(2), mc, mh);
-    yzStar(t, cx2, hh - S(9), S(4) + 1, ink);
-    yzStar(t, cx2, hh - S(9), S(4), YZ_GOLD);
-    t.fillRect(cx2 - 1, hh - S(9) - 1, 3, 3, mc);
-    // The star on the point: gold, flaring white; red and bigger when he is
-    // startled; out when he is asleep.
-    if (xmas) {
-        // The bobble, bouncing a little.
-        const int bob = (int)(fabsf(sinf((float)now / 380.0f)) * (float)S(1));
-        const int br = S(3) + 1;
-        t.fillCircle(cx2, hh - S(25) + bob, br + 1, ink);
-        t.fillCircle(cx2, hh - S(25) + bob, br, TFT_WHITE);
-    } else if (m != Mood::SLEEPY) {
-        const bool alarm = (m == Mood::SHOCKED);
-        const uint32_t pp = alarm ? 300u : 1400u;
-        const bool up = sinf((float)(now % pp) / (float)pp * 6.2831853f) > 0.3f;
-        const int sr = S(3) + (up ? 1 : 0) + (alarm ? S(1) : 0);
-        yzStar(t, cx2, hh - S(25), sr + 1, ink);
-        yzStar(t, cx2, hh - S(25), sr, alarm ? (up ? mh : mc) : (up ? TFT_WHITE : YZ_GOLD));
-    }
-
-    // The near half of the orbit, in front of everything.
-    yzOrbit(t, cx2, s_yzHy, now, m, scale, true);
-    if (m == Mood::WAVE) {
-        // Sparks thrown off his fingers as he waves.
-        for (uint8_t i = 0; i < 4; i++) {
-            const uint32_t tt = now + (uint32_t)i * 110u;
-            const uint32_t ph = tt % 440u;
-            const float a = (float)(yzHash(tt / 440u * 7u + i) % 628u) / 100.0f;
-            const int d = S(5) + (int)(ph * (uint32_t)S(8) / 440u);
-            const int sx = s_armR1x + (int)(cosf(a) * d), sy = s_armR1y + (int)(sinf(a) * d);
-            const int arm = ph < 220u ? 2 : 1;
-            const uint16_t c = ph < 220u ? TFT_WHITE : YZ_MAGIC;
-            t.drawFastHLine(sx - arm, sy, arm * 2 + 1, c);
-            t.drawFastVLine(sx, sy - arm, arm * 2 + 1, c);
-        }
-    }
-}
+#include "squachy_yzzerd.inc"      // YZZERD, and yz565, yzHash and yzAcross, which others borrow
 
 // ---- OVER 9000: the fighter ---------------------------------------------------
 // Gold hair standing up in tall spikes, one lock fallen over his shades, an
@@ -6946,6 +6561,7 @@ static bool startGag(uint8_t g, uint32_t now) {
     nextIdleAt = now + Gag::LEN[g] + tempo(9000) + random(0, 13000);
     return true;
 }
+#include "squachy_life.inc"
 // The gags are dealt like cards: none comes back until the rest have been, and
 // there is a breather between them. Rolled one at a time, the same one was back
 // in four minutes (measured 2026-12-26); like this it is nearer half an hour.
@@ -6959,7 +6575,7 @@ static bool dealGag(uint32_t now, bool dozy) {
     const bool caught = s_haveLastDetection && now - s_lastDetectionAt < 120000u && s_recentTypes[0] != DetectionType::UNKNOWN;
     for (uint8_t pass = 0; pass < 2; pass++) {
         uint8_t got = Gag::COUNT, n = 0;
-        for (uint8_t g = 0; g < Gag::COUNT; g++) {
+        for (uint8_t g = 0; g < Gag::LIFE; g++) {
             if ((s_gagDealt >> g) & 1) continue;
             if (g == Gag::JUGGLE && !caught) continue;                              // the last three catches, so there have to be some
             if (g == Gag::NAP && !dozy) continue;
@@ -6980,8 +6596,9 @@ static bool dealGag(uint32_t now, bool dozy) {
 static void runGag(uint32_t now) {
     if (!gagging()) return;
     const uint32_t e = now - Gag::s_from;
-    if (mood != Mood::IDLE || e >= Gag::LEN[Gag::s_gag] || s_grabbed || s_dangle || thrown() || s_onboardActive || s_hush || s_visiting) { stopGag(); return; }
+    if (mood != Mood::IDLE || e >= (Gag::s_gag == Gag::LIFE ? Life::s_len : Gag::LEN[Gag::s_gag]) || s_grabbed || s_dangle || thrown() || s_onboardActive || s_hush || s_visiting) { stopGag(); return; }
     Gag::s_now = now;
+    if (Gag::s_gag == Gag::LIFE) { Life::run(now); return; }
     if (Settings::banter()) for (const Gag::Say& l : Gag::SAYS)
         if (l.gag == Gag::s_gag && e >= l.at && Gag::s_last < l.at) {
             s_gagLine = true;
@@ -7053,6 +6670,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                      bool forceTalking = false, bool ownsBubble = true) {
     const bool rg = ownsBubble && gagging();
     const Gag::Rig& rig = Gag::s_rig;
+    const int offFloor = headTopY - hy;                         // how high a hop has him
     if (rg) {
         const float was = scale;
         scale *= rig.size;
@@ -7107,6 +6725,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         ps.dip += rig.dip * scale; ps.headX += rig.headX * scale; ps.hip += rig.hip * scale; ps.face += rig.face * scale;
         ps.hairX += rig.hairX * scale; ps.hairY += rig.hairY * scale;
     }
+    const Life::Stand& st = Life::stand();                       // the mood he is in, in how he stands
+    const bool moody = !rg && ownsBubble && m == Mood::IDLE && st.pace != 100;
+    if (moody) { ps.dip += st.dip * 0.1f * scale; ps.headX += st.headX * 0.1f * scale; ps.face += st.face * 0.1f * scale; Life::fidget(now, ps.dip, ps.face, scale); }
     crouch += (int)ps.dip;
     hy += crouch;
 
@@ -7391,7 +7012,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // ---- YZZERD's rune circle and the far half of his orb's orbit ----------
     // Behind him like the wings, the hide and the tail. The ground is where
     // his soles are, which a crouch leaves put while hy sinks.
-    if (outfitNow == OutfitId::YZZERD) yzBack(t, cx2, hy, hy + S(55) - crouch, now, m, scale);
+    if (outfitNow == OutfitId::YZZERD) { s_yzWalk = steps ? s_stepDir : 0; yzBack(t, cx2, hy, hy + S(55) - crouch, offFloor, now, m, scale); }
     if (t3) t3Back(t, cx2, hy, hy + S(55) - crouch, now, m, scale);
 
     // Shadow (fixed, doesn't bob)
@@ -7423,6 +7044,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // The robes hang past his legs, so neither his legs nor their outline is
     // drawn behind them: what would be drawn there is painted straight over.
     const bool yz = (outfitNow == OutfitId::YZZERD), o9 = (outfitNow == OutfitId::OVER9000);
+    const bool ghost = yz && yzGhost();                         // nothing of him to see but his clothes and his shades
     int robeEnd = -30000;
     if (yz && !s_dangle) {
         int hem = hy + S(48);
@@ -7441,7 +7063,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // Colors: his own browns are picked straight off the 256 the frame can
     // show. A recolored one gets its shades worked out from its color.
     const Look::Light room = Look::light();
-    Look::Pen pen = { t, scale, kb, scale >= 2.4f ? 2 : 1, scale < 1.75f, false, false, keyCol, room.a, room.b, Look::FUR_L, Look::FUR_M, Look::SKIN };
+    Look::Pen pen = { t, scale, kb, scale >= 2.4f ? 2 : 1, scale < 1.75f, false, false, keyCol, room.a, room.b, Look::FUR_L, Look::FUR_M, Look::SKIN, yz && !yzBare() };
     if (room.kind == Look::R_FIRE ? sinf((float)now / 90.0f) + sinf((float)now / 57.0f) < -0.3f
                                   : room.kind == Look::R_RAIN && (now / 900u) % 3u == 0) pen.rim = 1;   // it flickers
     if (furMain != FUR_MAIN || furLight != FUR_LIGHT) {
@@ -7485,6 +7107,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         else if (m == Mood::STRETCH) { mouth = Look::M_YAWN; lid = 1.0f; }
         else if (act == VisitPose::SAD) { mouth = Look::M_FROWN; browTilt = -1.2f; browUp = -0.6f; shadeMove = 4.0f; }
         else if (act == VisitPose::GRR || act == VisitPose::STRAIN) { browTilt = 1.4f; browUp = 0.8f; }
+        if (moody) { if (mouth == Look::M_SMILE && quiet) mouth = (uint8_t)st.mouth; headMove += st.head * 0.1f; browTilt += st.tilt * 0.1f; if (lid < st.lid * 0.1f) lid = st.lid * 0.1f; }
         if (rg) { if (rig.mouth >= 0) mouth = (uint8_t)rig.mouth; browTilt = rig.tilt; browUp = rig.up; lid = rig.lid; shadeMove = rig.shade; headMove = rig.head; }
     }
     const int tx = cx2 + (int)ps.hip;                                  // his middle
@@ -7530,6 +7153,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
 #if SQW_WEAR
         if (Star::s_suit) Star::trimmings(t, cx2, hy + S(55) - crouch, scale, f, now);
 #endif
+        if (yz) yzRunes(t, cx2, scale, true);
         // The Santa hat, where the drawn one wears it.
         if (outfitNow != OutfitId::YZZERD && outfitNow != OutfitId::TINFOIL && December::active(now))
             December::hat(t, cx2 + (steps ? s_stepDir * S(3) : 0), hy + s_headDrop + S(1) - (outfitNow == OutfitId::PARKA ? S(5) : 0), now, scale);
@@ -7549,12 +7173,14 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     }
 #endif
 
+    if (yz) yzCloak(t, cx2, hy, crouch, now, scale);
+
     // Head and torso keyline, laid down before anything else is drawn: the
     // arms and legs that go over the top of it later are outlined themselves,
     // so nothing ends up with a line through the middle of it.
     if (outfitNow != OutfitId::VOIDEYE) {
         if (hair) Look::hairKey(headPen, hx, hh, (int)ps.hairX, (int)ps.hairY);
-        Look::headKey(headPen, hx, hh, (int)ps.ear);
+        if (!ghost) Look::headKey(headPen, hx, hh, (int)ps.ear);
     }
     if (!ownTorso && robeEnd < hy + S(22) + S(20))
         t.fillRoundRect(cx2 - S(torsoHalf() + 1), hy + S(22), S(2 * torsoHalf() + 2), S(20), S(6), keyCol);
@@ -7597,9 +7223,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             const int k = el < 340u ? (int)(sinf((float)el / 340.0f * 3.14159265f) * S(10)) : 0;
             if (act == VisitPose::KICK) { dR = k; baseR -= k / 3; } else { dL = -k; baseL -= k / 3; }
         }
-        Look::legDraw(legs, tx, hy, baseL, -1, dL + cx2 - tx, robeEnd);
+        if (!yz || (s_dangle && !ghost)) Look::legDraw(legs, tx, hy, baseL, -1, dL + cx2 - tx, robeEnd);
         if (!feetHidden) Look::footDraw(pen, cx2, baseL, -1, dL, upL);
-        Look::legDraw(legs, tx, hy, baseR, 1, dR + cx2 - tx, robeEnd);
+        if (!yz || (s_dangle && !ghost)) Look::legDraw(legs, tx, hy, baseR, 1, dR + cx2 - tx, robeEnd);
         if (!feetHidden) Look::footDraw(pen, cx2, baseR, 1, dR, upR);
         s_footLx = cx2 - S(14) + dL; s_footLy = baseL;
         s_footRx = cx2 + S(1) + dR;  s_footRy = baseR;
@@ -7715,15 +7341,17 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         const bool right = x0 >= cx2;
         if (!right) { s_armL0x = x0; s_armL0y = y0; s_armL1x = x1; s_armL1y = y1; }
         else        { s_armR0x = x0; s_armR0y = y0; s_armR1x = x1; s_armR1y = y1; }
+        if (yz) return;                                         // yzSleeve() is all there is to see of it
         Look::limbDraw(pen, x0, y0, x1, y1, w ? w : S(7.4f), right);
     };
     // ... and one hanging at his side. Where each arm ended up is published
     // for the clothes that ride on them (drawOutfit(), s_armL0x).
     auto restArm = [&](int sg, int down, float swing = 0.0f) {
+        if (yz && sg < 0 && yzHolds()) { limbTo(cx2 - S(12), hy + S(27), yzStaffX(cx2, scale), yzGripY(hy, scale)); return; }
         const int x = tx + sg * S(14), top = hy + S(22) + down;
         if (sg < 0) { s_armL0x = x; s_armL0y = top + S(2); s_armL1x = x + (int)(swing * scale); s_armL1y = top + S(20); }
         else        { s_armR0x = x; s_armR0y = top + S(2); s_armR1x = x + (int)(swing * scale); s_armR1y = top + S(20); }
-        Look::armDraw(pen, tx, hy, top, sg, swing);
+        if (!yz) Look::armDraw(pen, tx, hy, top, sg, swing);
     };
     // Every pose that does not say otherwise leaves them hanging.
     s_armL0x = cx2 - S(14); s_armL0y = hy + S(24); s_armL1x = cx2 - S(14); s_armL1y = hy + S(42);
@@ -7881,7 +7509,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         limbTo(cx2 + sd * S(11), hy + S(26), fx, fy);
         t.fillCircle(fx, fy, S(4), furLight);
     } else if (m == Mood::WAVE) {
-        float wa = -1.0f + sinf((float)(now % 400) / 400.0f * 6.2831853f) * 0.5f;
+        float wa = (yz ? -0.65f : -1.0f) + sinf((float)(now % 400) / 400.0f * 6.2831853f) * 0.5f;
         float ex = cx2 + S(13) + cosf(wa) * (18.0f * scale);
         float ey = hy + S(28) + sinf(wa) * (18.0f * scale);
         limbTo(cx2 + S(11), hy + S(28), (int)ex, (int)ey);
@@ -7913,7 +7541,8 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             case ReactPose::LOOK_AROUND:
             case ReactPose::STARTLED:
             default:
-                limbTo(cx2 - S(11), hy + S(26), cx2 - S(23) + shake, hy + S(10));
+                if (yz && yzHolds()) limbTo(cx2 - S(11), hy + S(26), yzStaffX(cx2, scale), hy + S(16));
+                else limbTo(cx2 - S(11), hy + S(26), cx2 - S(23) + shake, hy + S(10));
                 limbTo(cx2 + S(11), hy + S(26), cx2 + S(23) + shake, hy + S(10));
                 break;
         }
@@ -8020,7 +7649,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // afterwards: the mouth moves and changes shape with the mood, so no
     // fixed patch covers all of them, and one big enough to try spills off
     // the face patch onto his fur.
-    const bool noMouth = (outfitNow == OutfitId::PARKA);
+    const bool noMouth = (outfitNow == OutfitId::PARKA) || ghost;
     if (!hideFace) {
 
     // BLUE BLUR's quills, behind his head so it covers their roots and only
@@ -8072,9 +7701,12 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         else                                              { pen.L = Look::rampOf(furLight); pen.M = Look::rampOf(furMain); }
     }
     if (outfitNow == OutfitId::SHAMBLER) pen.T = Look::rampOf(SH_SKIN);
-    Look::headDraw(pen, hx, hh, (int)ps.ear, hair);
+    if (!ghost) {
+        if (pen.dressed) Look::wornDraw(pen, hx, fx, hh);
+        Look::headDraw(pen, hx, hh, (int)ps.ear, hair);
+    }
     if (hair) Look::hairDraw(pen, hx, hh, (int)ps.hairX, (int)ps.hairY);
-    Look::faceDraw(pen, hx, fx, hh, hair, outfitNow != OutfitId::SHAMBLER, !stripes);
+    if (!ghost) Look::faceDraw(pen, hx, fx, hh, hair, outfitNow != OutfitId::SHAMBLER, !stripes && !pen.dressed);
 
     // Where the shades are, for noteTapAt() to know a tap on them.
     if (s_outfitOverride < 0) {
@@ -8115,9 +7747,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             Look::shades(pen, fx, hh + sd, SHADE_TINTS[activeShadeIdx() % 4], rg && rig.shut ? (uint8_t)(rig.shut & 3) : blink ? 3 : 0, lid, now, room.kind);
             if (outfitNow == OutfitId::SHAMBLER && !blink) shCrack(t, fx, hh + sd, scale);
         }
-        if (!pen.tiny || browTilt != 0.0f || browUp != 0.0f) Look::brows(pen, fx, hh, browTilt, browUp + (sd < -S(1) ? -1.5f : 0.0f), mouth == Look::M_SMIRK);
+        if (!ghost && (!(pen.tiny || pen.dressed) || browTilt != 0.0f || browUp != 0.0f)) Look::brows(pen, fx, hh, browTilt, browUp + (sd < -S(1) ? -1.5f : 0.0f), mouth == Look::M_SMIRK);
         if (!noMouth) {
-            Look::nose(pen, fx, hh);
+            if (!pen.dressed) Look::nose(pen, fx, hh);
             const bool talking = forceTalking || (ownsBubble && bubbleText && pending(now, bubbleUntil));
             if (act == VisitPose::HOWL) {
                 t.fillEllipse(fx, hh + S(19), S(4), S(6), BLACK);
@@ -8222,7 +7854,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         }
     }
 
-    if (rg) Gag::front(t, cx2, hy, hh, scale, keyCol, kb);
+    if (rg) { Gag::front(t, cx2, hy, hh, scale, keyCol, kb); Life::front(t, cx2, hy, keyCol, kb, scale); }
     if (act == VisitPose::SCRATCH) {
         // The head scratch's question mark, over his other shoulder: keyed, so
         // it reads on any sky, and bobbing.
@@ -8703,12 +8335,18 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         if (nextIdleAt < now + 8000) nextIdleAt = now + tempo(8000);
     }
 
+    if (!s_onboardActive && !s_showOff && mood == Mood::IDLE && !gagging() && !s_hush &&
+#if SQUACH_MESH
+        !s_visiting &&
+#endif
+        due(now, bubbleUntil)) yzSays();        // YZZERD, about whatever his magic has just done
+
     // BANTER scales the gap the roll set for itself: LESS waits two and a
     // half times as long, MORE half. Measured from the last roll, so a gap
     // set by something else (a catch, the watch line) scales the same way.
     static uint32_t s_idleRolledAt = 0;
     const uint32_t  idleGap  = nextIdleAt > s_idleRolledAt ? nextIdleAt - s_idleRolledAt : 0;
-    const uint32_t  idleDue  = s_idleRolledAt + (uint32_t)(idleGap * Settings::banterScale());
+    const uint32_t  idleDue  = s_idleRolledAt + (uint32_t)(idleGap * Settings::banterScale() * Life::pace());
     if (!s_onboardActive && !s_showOff && mood == Mood::IDLE && !gagging() && !s_hush &&
 #if SQUACH_MESH
         !s_visiting &&
@@ -8749,6 +8387,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                 moodUntil = now + STRETCH_MS;
                 nextIdleAt = now + tempo(8000);
             }
+        } else if (Life::deal(now)) {
+            // The project, a story, or something for whoever is still up: see squachy_life.inc.
         } else if (random(0, 250) == 0) {
             // Rare shimmering flourish — see drawBody's fur-color swap
             // — escalated into a full rainbow-wash-and-confetti moment.
@@ -8840,6 +8480,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                 if (s_said.age(l) < PickLine::KEEP) l = ""; else s_said.note(l);
             }
             else if (th3Wearing() && random(0, 3) == 0) l = pick(T3_LINES, T3_LINES_N);
+            else if (const char* ml = Life::moodLine()) l = ml;
             if (!l || !*l) l = chatter(!nearNow, longIdle && !nearNow);
             say(l, MIN_BUBBLE_MS);
             mood = random(0, 2) ? Mood::WAVE : Mood::BOUNCE;
@@ -9580,6 +9221,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     }
     SQ_LAP(X6);
     if (advance) runGag(now);
+    if (!s_onboardActive && !s_showOff && !s_visiting && !s_company && !s_dangle) Life::back(t, cx, headTopY + (int)(55 * scale), scale, now, Look::KEY, (int)scale < 1 ? 1 : (int)scale);
     // Walking it off looks like walking, where he has nothing else on.
     drawBody(t, bodyCx, hy, headTopY, now, (gliding && mood == Mood::IDLE) ? Mood::WALK : mood, scale);
     s_socketHeadX = s_paintedHeadX;
@@ -9666,5 +9308,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
     // real previous frame's.
     if (advance) hadBubble = showBubble;
 }
+
+bool scene(TFT_eSPI& t, uint32_t now, int w, int h, int floorY) { return Life::backdrop(t, now, w, h, floorY); }
 
 } // namespace Squachy

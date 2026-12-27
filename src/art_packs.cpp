@@ -404,7 +404,7 @@ bool putTheater(const char* name, uint32_t size, uint32_t want, bool fast) {
     // "bumpers/NAME": into the theater folder's bumpers/ (NEWSROOM's card bumpers)
     const bool bump = !strncasecmp(name, "bumpers/", 8);
     if (bump) name += 8;
-    if (!goodFilmName(name)) { Serial.println("[theater] put failed: bad name (a-z 0-9 _ -, then .sqr, .txt, .cap, .sqg or .sqa)"); return false; }
+    if (!goodFilmName(name)) { Serial.println("[theater] put failed: bad name"); return false; }
     if (size < 1 || size > 1024u * 1024u * 1024u) { Serial.println("[theater] put failed: bad size"); return false; }
     char tmp[72], dst[72];
     const char* dir = bump ? "/sd/theater/bumpers" : "/sd/theater";

@@ -59,7 +59,7 @@ static const bool DEFAULT_ROTATION_LOCK = false;
 static bool        s_rotationLocked = DEFAULT_ROTATION_LOCK;
 static bool        s_aura = true;
 static bool        s_star = false;
-static bool        s_detXp = true;
+static bool        s_detXp = true, s_pillWords = false;   // TOP BOXES
 static bool        s_lavaLamp = true;
 static bool        s_seasonal = true;     // SEASONAL: AUTO (the December look) or OFF
 static uint16_t    s_seasonAsk = 0;       // the year the HOLIDAY MODE card last asked
@@ -768,6 +768,7 @@ void load() {
     s_star           = s_prefs.getBool("star3d", false);
 #endif
     s_detXp          = s_prefs.getBool("detxp", true);
+    s_pillWords      = s_prefs.getBool("detwords", false);
     s_lavaLamp       = s_prefs.getBool("lavalamp", true);
     s_seasonal       = s_prefs.getBool("seasonal", true);
     s_seasonAsk      = (uint16_t)s_prefs.getUInt("seasonAsk", 0);
@@ -1210,6 +1211,7 @@ bool starLook() { return s_star; }
 void toggleStarLook() { s_star = !s_star; s_prefs.putBool("star3d", s_star); }
 
 bool detXp() { return s_detXp; }
+bool pillWords() { return s_pillWords; }
 
 uint8_t fontStep(FontKind k) { return (uint8_t)k < (uint8_t)FontKind::COUNT ? s_fontStep[(int)k] : 1; }
 uint8_t fontFace(FontKind k) { return (uint8_t)k < (uint8_t)FontKind::COUNT ? s_fontFace[(int)k] : 0; }
@@ -1224,9 +1226,10 @@ void setFontStep(FontKind k, uint8_t step) {
     s_prefs.putUChar(FONT_KEYS[(int)k], step);
 }
 
-void toggleDetXp() {
-    s_detXp = !s_detXp;
-    s_prefs.putBool("detxp", s_detXp);
+void cycleDetStyle() {
+    const bool was = s_pillWords;
+    s_pillWords = s_detXp && !was; s_detXp = s_pillWords || !s_detXp;
+    s_prefs.putBool("detxp", s_detXp); s_prefs.putBool("detwords", s_pillWords);
 }
 
 uint8_t alertSkin() { return s_alertSkin; }
@@ -1670,7 +1673,7 @@ void restoreDefaults() {
     // Forget the saved values and read them again: load() already knows what
     // each one starts as on this board, so there is no second list to drift.
     static const char* const KEYS[] = {
-        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
+        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "detwords", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
         "deskBg", "clkfont", "clksize", "clkbg", "clk24", "dskabig", "dskafull", "crwdesk", "dskcrwd", "dskvisit",
         "autoquiet", "conf", "boring", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "news", "sdsave",
         "typemask", "typecount", "recorders",

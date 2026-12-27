@@ -2611,11 +2611,10 @@ void drawBangersGlyphScaled(TFT_eSPI& t, int x, int yTop, char c, uint16_t color
     const int dw = (int)((float)g->w * scale + 0.5f), dh = (int)((float)g->h * scale + 0.5f);
     const int ox = x + (int)lroundf((float)g->xoff * scale);
     const int oy = yTop + (int)lroundf((float)g->yoff * scale);
-    const float inv = 1.0f / scale;
-    // Which source column each pixel starts from: the same on every row.
-    const int COLS = 160;
-    int8_t colAt[COLS];
-    for (int dx = 0; dx < dw && dx < COLS; dx++) colAt[dx] = (int8_t)floorf(((float)dx + 0.5f) * inv - 0.5f);
+    // How far one pixel goes in the source, in 65536ths, and where the first one
+    // lands: whole numbers from here on. The C5 has no hardware for the other
+    // kind, and there this was a fifth of an alert's frame.
+    const int32_t inv = (int32_t)(65536.0f / scale + 0.5f), first = inv / 2 - 32768;
     // The ink as runs, a few per row, kept only when an outline wants them:
     // a clock digit is two or three runs a row, and 120 rows of four is under
     // a kilobyte of stack for as long as this call lasts.
@@ -2631,16 +2630,16 @@ void drawBangersGlyphScaled(TFT_eSPI& t, int x, int yTop, char c, uint16_t color
     };
     for (int dy = 0; dy < dh; dy++) {
         if (keep) rows[dy].n = 0;
-        const float sy = ((float)dy + 0.5f) * inv - 0.5f;
-        const int   y0 = (int)floorf(sy);
-        const float fy = sy - (float)y0;
+        const int32_t sy = first + inv * dy, fy = (sy & 0xFFFF) >> 4;
+        const int y0 = (int)(sy >> 16);
         const uint32_t top = rowAt(y0), bot = rowAt(y0 + 1);
         if (!(top | bot)) continue;
         int runStart = -1;
-        for (int dx = 0; dx <= dw; dx++) {
+        int32_t sx = first;
+        for (int dx = 0; dx <= dw; dx++, sx += inv) {
             bool on = false;
             if (dx < dw) {
-                const int x0 = dx < COLS ? colAt[dx] : (int)floorf(((float)dx + 0.5f) * inv - 0.5f);
+                const int x0 = (int)(sx >> 16);
                 const int a = (int)(top >> (29 - x0)) & 3, b = (int)(bot >> (29 - x0)) & 3;
                 // Bilinear over the four source pixels, kept where it is at
                 // least half ink: the edge lands between the source pixels
@@ -2648,10 +2647,9 @@ void drawBangersGlyphScaled(TFT_eSPI& t, int x, int yTop, char c, uint16_t color
                 // All four alike, which is most of them, needs no sum.
                 if ((a & b) == 3) on = true;
                 else if (a | b) {
-                    const float sx = ((float)dx + 0.5f) * inv - 0.5f, fx = sx - (float)x0;
-                    const float v = (1.0f - fy) * ((1.0f - fx) * (a >> 1) + fx * (a & 1)) +
-                                    fy          * ((1.0f - fx) * (b >> 1) + fx * (b & 1));
-                    on = v >= 0.5f;
+                    const int32_t fx = (sx & 0xFFFF) >> 4;
+                    on = (4096 - fy) * ((4096 - fx) * (a >> 1) + fx * (a & 1)) +
+                         fy          * ((4096 - fx) * (b >> 1) + fx * (b & 1)) >= 4096 * 2048;
                 }
             }
             if (on && runStart < 0) runStart = dx;

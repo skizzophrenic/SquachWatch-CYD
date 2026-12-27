@@ -596,16 +596,27 @@ too) turns the board's WiFi radio into a motion
 sensor. It joins your saved network (add one in **SETTINGS > WIFI
 NETWORKS** first), pings the router fifty times a second, and watches how
 the radio signal between them changes. A person moving through that path
-changes it a lot; an empty room barely at all. It takes about 15 seconds
-to learn the empty room, so keep still while it says PLEASE STAND BY.
+changes it a lot; an empty room barely at all. It is ready about a second
+after it joins, and you don't have to stand still for it. (The Tab5 still
+takes 15 seconds to learn the empty room first.)
 Detection is off while it is open, and it says so before it opens.
 
 The screen shows **SPECTRUM** (how fast the signal is changing, the newest
 on top and the last 11 seconds sliding down), the **NOW / FLOOR / PEAK /
 MARGIN** tiles, **MOTION** (the last 30 seconds against the line that
-counts as movement) and a banner: CLEAR, PRESENCE (someone moved in the
-last 15 seconds), or what the radio is doing. **RECAL** re-learns the empty
-room, **SLEEP** turns the screen off while sensing carries on (a tap or a
+counts as movement) and a banner you can read from across the room:
+
+| Banner | What it means |
+|---|---|
+| **ALL QUIET** | Nobody. The line under it says when it last saw somebody and for how long, so you can walk back in and see who came by |
+| **MOVEMENT!** | Something is moving right now |
+| **JUST MOVED** | It stopped less than 15 seconds ago |
+| **SITTING STILL** | It stopped, but somebody still seems to be there. This is the hardest one, and it can be wrong |
+
+It can't tell you where somebody is, or how many there are.
+
+**RECAL** learns the room as it is now, for ten seconds: step out first, or
+keep still. **SLEEP** turns the screen off while sensing carries on (a tap or a
 key wakes it), and **BACK** goes to Settings. Detection pauses while this
 screen is up: there is one radio. On the T-Deck, Backspace, R and S do the
 same, and O hands the radio straight back to the detector; on the StickS3
@@ -807,6 +818,9 @@ to three characters. It changes the screen only; nothing stored changes.
   nothing is happening), CPU CLOCK and WAKE ON ALERT.
 - **CHARGE MODE** (Settings, or hold **BOOT** on the CYD boards): radios,
   status light and screen off while it charges.
+  On boards that can read their battery, the
+  screen says FULL when it is done and lights up for 15 seconds to tell
+  you.
 - **BOOT** on the CYD boards: a short press turns the screen off, and
   only another press turns it on (**POCKET MODE**: a touch won't, so a
   board in a pocket stays dark). Alerts still light it for their card,
@@ -1092,6 +1106,14 @@ one board by hand, then UPDATE SQUAD from it.
 
 None of this finds anything. All of it is why you leave him on.
 
+**He has moods, and a long memory.** What happens to him shows for a quarter of
+an hour or so: pet him and he bounces, throw him about and he sulks, and a
+catch can leave him jumpy. Leave him alone a while and he gets bored. Off to
+one side he is building something, a part at a time, and it is still there
+after a restart. He starts stories he only finishes half an hour later. And if
+you leave him on for hours there are a few things you will see no other way,
+up to one sunrise.
+
 | What | Where | |
 |---|---|---|
 | **THEME** | Settings → SCREEN | Seven palettes: VAPRW4VE, CYB3RGR33N, AMB3RTERM, BUBBL3GUM, GH0ST, BL00D and DU5K, the dusk the alert card skins were designed in |
@@ -1105,9 +1127,9 @@ None of this finds anything. All of it is why you leave him on.
 | **SIZE** | Settings → SQUACHY | How big he is drawn: SMALL, MEDIUM or LARGE |
 | **SHADES COLOR** | Settings → SQUACHY | The tint of his shades. CYAN to start; PINK, GREEN and PURPLE come as you pet him (10, 25 and 50 pets) |
 | **AURA** | Settings → SQUACHY | Once he is a Legend: LIT or OUT for his flame aura |
-| **DETECTIONS** | Settings → SCREEN | XP puts the counters along the top as taskbar buttons, one per kind in range (tap one for the closest); CLASSIC brings back the full counter rows |
+| **TOP BOXES** | Settings → SCREEN | The counts along the top, one box per kind in range (tap one for the closest). ICONS: a picture and a number, with the name when there is room. WORDS: the name and the number, no picture. CLASSIC: the old rows of counters |
 | **PET** | Settings → SQUACHY | Someone to keep him company, once earned: VAPOR SHAGGY, THE YETI, C1iPPY, T0@$TY, BALL & CHAIN, M3@ty (knock on the igloo in the snow) or MOTHMAN |
-| **TEXT SIZE** | Settings → SCREEN | One button for each kind of text: MENUS, TEXT, BUTTONS, BUBBLES, PETS, the XP TILES and TERMINAL. Each opens every size and face your screen can show, with a sample at the top |
+| **TEXT SIZE** | Settings → SCREEN | One button for each kind of text: MENUS, TEXT, BUTTONS, BUBBLES, PETS, the TOP BOXES and TERMINAL. Each opens every size and face your screen can show, with a sample at the top |
 | **CRYPTID FIELD GUIDE** | Settings → TROPHIES | A page for every cryptid he has found, and a clue for the ones he has not. EQUIP puts a found one out as his pet |
 | **SQUACHY-DEX** | Settings → TROPHIES | A card per detection type: lore, habitat, radio, rarity, and your own record with it. Whatever you catch most, ten or more, becomes his nemesis |
 | **RANDOM ENCOUNTERS** | Settings → SQUACHY; the FIELD JOURNAL is under TROPHIES | Every so often something turns up on the main screen: a stranger Squachy, a wandering goblin, your last catch on little legs, the pet's zoomies, a giant Mothman over the horizon, a lost WiFi signal to tap home, an evil twin, a UFO, or -- rarely -- the Elder, who gets his photo taken if you tap him in time. (A tenth, the mimic, only the free roll can find: see below.) The board rolls its own dice every ten minutes of main-screen time, and what it has caught tilts them. On average it is one every hour and a quarter of screen time, never more than four hours. You see the roll: a gold d20 drops in by his feet and shows its number (6 and up is a hit, the rarer the higher, and a 20 is a shiny), so nobody takes a made-up visitor for a SquachWatcher in range. The three that come as visitors fall out of a hole in the sky, boot the die off the screen, and leave by the same hole; somebody really in range walks in from the edge. About one empty roll in four is shown as well: the die lands on a dud and Squachy cannot work out what it wanted. A 1 is worse: it bounces up off the floor and onto his head, and he sees stars. A 20 turns gold with rays behind it, and he cheers. There is also a **FREE ROLL** anybody can make: one is waiting after the update and another turns up after every twelve hours the board has been running (counted across restarts, so pulling the plug earns nothing). Its die sits on the floor by the right-hand edge of the main screen for thirty seconds, then rolls off if nobody has touched it; tap it and it goes up and comes down as an honest d20 that the journal counts (1 to 5 nothing, 6 to 12 COMMON, 13 to 16 UNCOMMON, 17 and 18 RARE, 19 LEGENDARY, 20 a shiny). With no touch screen, press **P** on a Cardputer ADV or T-Deck Plus, or select **FREE ROLL** on the FIELD JOURNAL page, which also says how long until the next one. While the die waits, it now and then rolls over and bumps Squachy's foot, and he boots it off the edge of the screen and back to its spot. And about one time in eight it was never a die: touch it and it opens its eyes, grows teeth and goes for him (**THE MIMIC**, the journal's tenth entry). A shiny one looks it for as long as it is there: sparkles round it and a trail of them behind, the Legend's aura on a shiny Squachy and gold skin on a shiny goblin. Once you have done the unlock-everything hold, **P** plays the next dice scene on demand instead: a miss, a 1, each of the nine the dice pick in turn, a 20, and the mimic. Those are only played, and the journal does not count them. **ENCOUNTERS** sets OFF, RARE, NORMAL or OFTEN; the **FIELD JOURNAL** keeps who has turned up, how often and when, and the shinies (one in 64) |
@@ -1292,9 +1314,9 @@ SquachWatch-CYD/
 - GPS and wardriving to the SD card on the CYD, and the SD log's dates
   (PR #46): **jotra7**. The Marauder V8 wardrives with it.
 - The Marauder V8 itself, and the Marauder project it comes from:
-  **justcallmekoko**. HUMAN SENSING's motion model is ported from
+  **justcallmekoko**. HUMAN SENSING got going on
   [ESP32Marauder](https://github.com/justcallmekoko/ESP32Marauder)'s
-  CsiMotionModel (MIT).
+  CsiMotionModel (MIT), which still runs it on the Tab5.
 - SPECTRUM's raw radio capture: from
   [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) by **ESPARGOS**
   (GPL-3.0-or-later).

@@ -2115,6 +2115,8 @@ void refreshFacts(const DetectionEngine& eng, uint32_t now) {
 // KNOW YOUR SIGNALS: which device tonight (ui_signal_extras.h draws it).
 int16_t s_knowDev = -1;
 bool    s_knowTonight = false;
+struct KnowT { uint16_t quiz, facts, moral, bump, end; };
+KnowT knowT();
 void pickKnow();
 constexpr uint16_t BAND_MS = 23600;   // ui_signal_band.h, all five shots
 void add(Seg k, uint16_t ms, uint8_t arg = 0) { if (s_runN < RUN_CAP) s_run[s_runN++] = { k, ms, arg }; }
@@ -2293,7 +2295,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
     if (stories && newsN()) { add(Seg::WIRE, WIRE_MS); s_wireI++; }
     // KNOW YOUR SIGNALS: between the news and the commercials, every other loop.
     pickKnow();
-    if (s_knowDev >= 0 && (s_demo || (s_loop & 1) == 0)) add(Seg::KNOW, 17000);
+    if (s_knowDev >= 0 && (s_demo || (s_loop & 1) == 0)) add(Seg::KNOW, knowT().end);
     if (ads && (s_rare == RA_TELETHON || adBreakDue(now))) {
         add(Seg::BUMPER, 4000);
         if (s_rare == RA_TELETHON) add(Seg::TELETHON, 10200);
@@ -2350,7 +2352,7 @@ void build(const DetectionEngine& eng, uint32_t now) {
             case Seg::TRAILER: ms = TRAILER_MS; break; case Seg::CLIFFIE: ms = CLIFFIE_MS; break;
             case Seg::PANEL: ms = PANEL_MS; break; case Seg::DESK: ms = 12800; break; case Seg::GUEST: ms = 13300; break; case Seg::BREAKING: ms = BREAK_MS; break;
             case Seg::WIRE: ms = WIRE_MS; break;
-            case Seg::KNOW: ms = 17000; break;   // the full run, sign-off and all
+            case Seg::KNOW: pickKnow(); ms = knowT().end; break;   // the full run, sign-off and all
             case Seg::REMOTEHOW: ms = 18000; break;
             case Seg::SW_CARD: ms = SW_CARD_MS; break; case Seg::SW_BUMP: ms = SW_BUMP_MS; break;
             case Seg::SW_BIT: ms = swBitMs(s_soloArg); break;

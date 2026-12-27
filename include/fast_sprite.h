@@ -151,6 +151,13 @@ public:
     // through: for a picture that changes colour at every pixel, where a call a
     // run costs ten times the pixels. usable says whether to ask at all.
     bool rowsUsable() const { return _created && _bpp == 8 && _xDatum == 0; }
+    // All of them at once: where row 0 is, which rows are in view, and how far across.
+    uint8_t* rowsForWrite(int32_t& top, int32_t& end, int32_t& x0, int32_t& x1) {
+        if (_vpOoB) { end = top; return _img8; }
+        top = (_vpY > 0 ? _vpY : 0) - _yDatum; end = (_vpH < _iheight ? _vpH : _iheight) - _yDatum;
+        x0 = _vpX > 0 ? _vpX : 0; x1 = _vpW < _iwidth ? _vpW : _iwidth;
+        return _img8 + _yDatum * _iwidth;
+    }
     uint8_t* rowForWrite(int32_t y, int32_t& x0, int32_t& x1) {
         y += _yDatum;
         if (_vpOoB || y < _vpY || y >= _vpH || y < 0 || y >= _iheight) return nullptr;

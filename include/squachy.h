@@ -145,6 +145,8 @@ namespace Squachy {
     // detection, a particular background or a gesture nobody is told
     // about, so without this there is no way to see the set. Any tap
     // ends it; it also ends on its own after the last pose.
+    // His one sunrise, in place of the background. False: draw the background.
+    bool scene(TFT_eSPI& t, uint32_t now, int w, int h, int floorY);
     void startShowOff();
     // His wander, now, towards dir (+1 right, -1 left): edge to edge and back,
     // as the idle roll starts it. For the emulator's motion checks.

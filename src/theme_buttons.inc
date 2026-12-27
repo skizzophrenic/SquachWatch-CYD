@@ -69,6 +69,7 @@ struct LookBox { int x, y, w, h; const char* s; uint8_t icon, size; uint16_t c; 
 // The picture and the word, centred together. shade: a dark copy one dot down
 // and right, or -1 for none.
 static void lookFace(TFT_eSPI& t, const LookBox& b, int dy, int h, uint16_t ink, uint16_t word, int32_t shade) {
+    if (!b.s[0] && b.icon == BI_NONE) return;             // only the box was wanted
     uint8_t font = 1, size = uiTextSize(t, b.size);
     t.setTextWrap(false);
     t.setTextFont(1); t.setTextSize(size);

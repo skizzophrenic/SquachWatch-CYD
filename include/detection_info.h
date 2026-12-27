@@ -4,6 +4,7 @@
 // about the detection types themselves, not part of his personality
 // system) even though they're presented through him on screen.
 #pragma once
+#include "device_info.h"
 #include "state.h"
 
 class DetectionEngine;
@@ -53,4 +54,5 @@ namespace DetectionInfo {
     // one, else its type's.
     struct CardLines { const char* head; const char* why; const char* tip; uint16_t kindA, kindB; };
     CardLines cardLines(DetectionType t, const char* vendor, const char* name);
+CardLines cardLines(const DeviceInfo::Device& d);
 }

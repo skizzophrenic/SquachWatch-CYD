@@ -268,7 +268,7 @@ void failed(bool ok) {
     if (ok) { fails = 0; return; }
     if (++fails >= 8) {
         fails = 0;
-        Serial.println("[pack] the card stopped answering: ALLEY CAT is off until it is back");
+        Serial.println("[pack] no card: ALLEY CAT is off until it is back");
         cardGone();
     }
 }
