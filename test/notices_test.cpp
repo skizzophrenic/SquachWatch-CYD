@@ -13,6 +13,7 @@
 #include "pick_line.h"
 #include <cstring>
 #include <ctime>
+#include <map>
 #include <set>
 #include <string>
 
@@ -100,6 +101,10 @@ int main() {
     }
     ck("never one of the last twelve", !repeat);
     ck("and all of them come up", seen.size() == 16);
+    static char many[300]; const char* big[150]; for (int i = 0; i < 150; i++) big[i] = many + i * 2;
+    PickLine::Memory m3; int soonest = 9999; std::map<const char*, int> when;
+    for (int i = 0; i < 5000; i++) { const char* l = PickLine::from(m3, big, 150, (uint32_t)rand()); if (when.count(l) && i - when[l] < soonest) soonest = i - when[l]; when[l] = i; }
+    ck("a hundred and twenty others first", soonest > PickLine::KEEP);
     PickLine::Memory m2; bool twice = false; const char* was = nullptr;
     for (int i = 0; i < 500; i++) { const char* l = PickLine::from(m2, POOL, 3, (uint32_t)rand()); if (l == was) twice = true; was = l; }
     ck("three lines: still never the same one twice running", !twice);

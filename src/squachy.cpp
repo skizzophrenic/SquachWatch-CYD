@@ -212,6 +212,42 @@ static const char* const IDLE_LINES[] = {
     "I'm told there's an outside. Sounds under-documented.",
     "My lawyer says I'm a mascot. My lawyer is a raccoon.",
     "For educational purposes, I would like a sandwich.",
+    "I labeled every cable. They all say 'cable.'",
+    "I once waited an hour for a picture of a car. It was a blue car.",
+    "There's a right way to do this. I've met him. He's exhausting.",
+    "I put a capacitor on it. Don't ask what it does. It's helping.",
+    "I set the VCR clock once. I've never felt that tall again.",
+    "I have a go bag. It's mostly crackers.",
+    "My backup has a backup. Neither one works.",
+    "I read the datasheet. Page forty gets pretty intense.",
+    "Measure twice. That's all of it. I lost the saw.",
+    "I named the router Gary. Gary knows what he did.",
+    "Every drawer in this house is the cable drawer.",
+    "I filed a complaint about the pigeons. They filed one back.",
+    "It worked on the bench. The bench is a liar.",
+    "We had one computer. It lived in a room. We visited it.",
+    "My away message has been up since 2003. I'm still away.",
+    "I was told this would go on my permanent record. I'd like to see it.",
+    "Somebody's air fryer needs a firmware update. This is the future we got.",
+    "I have never once used the right screwdriver.",
+    "The manual was in nine languages. None of them helped.",
+    "I kept the box it came in. I kept all the boxes.",
+    "There's a screw left over. We don't talk about him.",
+    "I soldered it upside down. It's an art piece now.",
+    "I burned you a CD. Track four skips. Track four is the good one.",
+    "I have a second job. I can't tell you about it. It's lunches.",
+    "The encyclopedia stopped at volume M. I know nothing about owls.",
+    "The cloud is somebody's basement. I've been to the basement.",
+    "We bought the cheap one. We're going on a journey.",
+    "The radio store used to sell resistors. Now it's a gym.",
+    "I put googly eyes on the multimeter. Accuracy went up.",
+    "If it's stupid and it works, take a picture before it stops.",
+    "Somebody touched the thermostat. My dad can feel it from here.",
+    "I hid the good tweezers. From me. It's going great.",
+    "My browser has nine toolbars. I installed zero of them.",
+    "I'm not lost. The map is early.",
+    "There used to be a number you could call for the time. I miss that guy.",
+    "Everybody's uncle worked at the video game company. Every uncle.",
 };
 
 static const char* const ENCOURAGE_LINES[] = {
@@ -1133,6 +1169,31 @@ static const char* pick(const char* const* arr, int n) {
     return PickLine::from(s_said, arr, n, (uint32_t)random(0, 32767));
 }
 template <size_t N> static const char* pick(const char* const (&arr)[N]) { return pick(arr, (int)N); }
+// Everything he can say about nothing in particular, as one deck: any line not
+// said lately is as likely as any other, and once they have all gone round it is
+// the one from longest ago. quiet: nothing in range, so he may say so. bored:
+// and nobody has touched him for a while either.
+static const char* chatter(bool quiet, bool bored) {
+    struct Pool { const char* const* line; uint8_t n; uint8_t when; };        // when: 0 any time, 1 quiet, 2 bored
+#define DECK(a, w) { a, (uint8_t)(sizeof(a) / sizeof(a[0])), w }
+    static const Pool POOLS[] = {
+        DECK(IDLE_LINES, 0), DECK(ENCOURAGE_LINES, 0), { NOIR_LINES, (uint8_t)(NOIR_LINES_N - NOIR_QUIET), 0 },
+        { NOIR_LINES + NOIR_LINES_N - NOIR_QUIET, NOIR_QUIET, 1 }, DECK(WATCHING_LINES, 1), DECK(RELAXED_MOOD_LINES, 2), DECK(BORED_LINES, 2),
+    };
+#undef DECK
+    const char* best = "";
+    int bestAge = -1, ties = 0;
+    for (const Pool& p : POOLS) {
+        if (p.when > (bored ? 2 : quiet ? 1 : 0)) continue;
+        for (uint8_t k = 0; k < p.n; k++) {
+            const int a = s_said.age(p.line[k]);
+            if (a > bestAge) { bestAge = a; best = p.line[k]; ties = 1; }
+            else if (a == bestAge && random(0, ++ties) == 0) best = p.line[k];
+        }
+    }
+    s_said.note(best);
+    return best;
+}
 
 // True while the idle roll below is choosing a line. BANTER's IMPORTANT
 // setting drops what it says and keeps what it does: the moods, the walks
@@ -6873,15 +6934,48 @@ static bool canGag() {
     return true;
 #endif
 }
+// No going for a wander on a chain, or into whoever is standing next to him.
+static bool gagRoams(uint8_t g) { return g == Gag::LEAN || g == Gag::PEEK || g == Gag::MOONWALK || g == Gag::SECRET || g == Gag::FAR; }
 static bool startGag(uint8_t g, uint32_t now) {
-    // No going for a wander on a chain, or into whoever is standing next to him.
-    const bool roams = g == Gag::LEAN || g == Gag::PEEK || g == Gag::MOONWALK || g == Gag::SECRET || g == Gag::FAR;
-    if (!canGag() || (roams && (chained() || s_company))) return false;
+    if (!canGag() || (gagRoams(g) && (chained() || s_company))) return false;
     Gag::s_gag = g; Gag::s_from = now; Gag::s_last = 0;
     Gag::s_which = (uint8_t)random(0, sizeof(Gag::SECRETS) / sizeof(Gag::SECRETS[0]));
+    if (!Gag::s_then) Gag::s_then = (uint16_t)random(1, 65536);      // which set comes first is a coin toss
+    Gag::s_then ^= (uint16_t)(1u << g);
     mood = Mood::IDLE;
     nextIdleAt = now + Gag::LEN[g] + tempo(9000) + random(0, 13000);
     return true;
+}
+// The gags are dealt like cards: none comes back until the rest have been, and
+// there is a breather between them. Rolled one at a time, the same one was back
+// in four minutes (measured 2026-12-26); like this it is nearer half an hour.
+static uint16_t s_gagDealt = 0;
+static uint8_t  s_gagLast  = Gag::COUNT;
+static uint16_t s_gagLate  = 0;                 // the last few, four bits each: a new deck starts without them
+static void gagDone(uint8_t g) { s_gagDealt |= (uint16_t)(1u << g); s_gagLast = g; s_gagLate = (uint16_t)(s_gagLate << 4 | g); }
+static uint32_t s_gagDueAt = 0;
+static bool dealGag(uint32_t now, bool dozy) {
+    if (!canGag() || (s_gagDueAt && !due(now, s_gagDueAt))) return false;
+    const bool caught = s_haveLastDetection && now - s_lastDetectionAt < 120000u && s_recentTypes[0] != DetectionType::UNKNOWN;
+    for (uint8_t pass = 0; pass < 2; pass++) {
+        uint8_t got = Gag::COUNT, n = 0;
+        for (uint8_t g = 0; g < Gag::COUNT; g++) {
+            if ((s_gagDealt >> g) & 1) continue;
+            if (g == Gag::JUGGLE && !caught) continue;                              // the last three catches, so there have to be some
+            if (g == Gag::NAP && !dozy) continue;
+            if (g <= Gag::GUM_LEAVES && s_gagLast <= Gag::GUM_LEAVES) continue;     // not gum twice running
+            if (gagRoams(g) && (chained() || s_company)) continue;
+            if (random(0, ++n) == 0) got = g;
+        }
+        if (got != Gag::COUNT && startGag(got, now)) {
+            gagDone(got);
+            s_gagDueAt = now + Gag::LEN[got] + (uint32_t)((70000 + random(0, 40000)) * Settings::banterScale());
+            return true;
+        }
+        s_gagDealt = 0;
+        for (uint8_t k = 0; k < 4; k++) s_gagDealt |= (uint16_t)(1u << ((s_gagLate >> (k * 4)) & 15));      // a new deck
+    }
+    return false;
 }
 static void runGag(uint32_t now) {
     if (!gagging()) return;
@@ -6891,7 +6985,8 @@ static void runGag(uint32_t now) {
     if (Settings::banter()) for (const Gag::Say& l : Gag::SAYS)
         if (l.gag == Gag::s_gag && e >= l.at && Gag::s_last < l.at) {
             s_gagLine = true;
-            say(l.line ? l.line : Gag::SECRETS[Gag::s_which], l.gag == Gag::BUFFER && l.at < 200 ? 5900 : 2000);   // that one stays up while he loads
+            const char* w = (Gag::s_then >> l.gag) & 1 ? l.line : Gag::THEN[&l - Gag::SAYS];
+            say(w ? w : Gag::SECRETS[Gag::s_which], l.gag == Gag::BUFFER && l.at < 200 ? 5900 : 2000);   // that one stays up while he loads
             s_gagLine = false;
             s_lineLow = l.low;
         }
@@ -8596,7 +8691,8 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         due(now, s_nextWatchAt) && due(now, bubbleUntil)) {
         int8_t rssi; const char* what;
         static char nearBuf[96];
-        if (!someoneNear(now, &rssi, &what)) say(pick(WATCHING_LINES), 4000);
+        if (!someoneNear(now, &rssi, &what))
+            say(random(0, 3) == 0 && PickLine::fresh(s_said, WATCHING_LINES, WATCHING_N) ? pick(WATCHING_LINES) : chatter(true, false), 4000);
         else if (what) {
             snprintf(nearBuf, sizeof nearBuf, Plain::range(rssi) == Plain::Range::CLOSE ? pick(NEAR_CLOSE_LINES) : pick(NEAR_LINES), what);
             say(nearBuf, 4000);
@@ -8643,8 +8739,10 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             // though idleFor is still well past SLEEPY_AFTER_MS.
             s_napStart = 0;
             s_napCooldownUntil = now + SLEEPY_AFTER_MS;
-            // He wakes up when one of his own Zs lands on him.
-            if (!startGag(Gag::NAP, now)) {
+            // He wakes up when one of his own Zs lands on him: once a deck.
+            const bool zs = !((s_gagDealt >> Gag::NAP) & 1) && startGag(Gag::NAP, now);
+            if (zs) { gagDone(Gag::NAP); s_gagDueAt = now + Gag::LEN[Gag::NAP] + 70000u; }
+            else {
                 say(pick(STRETCH_LINES), MIN_BUBBLE_MS);
                 mood = Mood::STRETCH;
                 s_stretchStart = now;
@@ -8667,36 +8765,15 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
                 s_cfcol[i] = (uint8_t)random(0, 6);
             }
             nextIdleAt = now + tempo(9000) + random(0, 13000);
-        } else if (s_haveLastDetection && (now - s_lastDetectionAt) < 120000u
-                   && s_recentTypes[0] != DetectionType::UNKNOWN
-                   && random(0, 3) == 0 && startGag(Gag::JUGGLE, now)) {
-            // Gated on "caught something in the last two minutes" rather
-            // than on activity heat. Heat could not actually reach this:
-            // a detection adds 30 against a 50 floor and it bleeds off at
-            // 2 a second, so one catch never qualified and two qualified
-            // for about five seconds -- inside a window this chain only
-            // samples every 12 to 30 seconds. It was unreachable in
-            // practice, which is not the same as rare.
-            // Showing off the last three catches. Gated on real recent
-            // activity so it can only appear when there is genuinely
-            // something to show -- the one flourish here that carries
-            // information rather than just character.
-        } else if (random(0, 7) == 0 && startGag((uint8_t)(Gag::GUM_FACE + random(0, 3)), now)) {
-            // Gum, one of three endings. Means nothing, which is the argument
-            // for it: every other thing he does is a reaction to the radio.
-        } else if (random(0, 9) == 0) {
-            // A stretch on its own, not only on the way out of a nap.
-            // Nap exit was the only route in, and a nap needs
-            // SLEEPY_AFTER_MS -- ten full minutes of being ignored --
-            // before it will even start, so the pose was effectively
-            // unreachable on a device anyone was actually looking at.
-            if (!startGag(Gag::STRETCH, now)) {
-                say(pick(STRETCH_LINES), 3000);
-                mood = Mood::STRETCH;
-                s_stretchStart = now;
-                moodUntil = now + STRETCH_MS;
-                nextIdleAt = now + tempo(12000) + random(0, 16000);
-            }
+        } else if (dealGag(now, longIdle && !nearNow)) {
+            // One of the fifteen: see dealGag().
+        } else if (!canGag() && random(0, 9) == 0) {
+            // The 3D one has no gags, so he stretches and dances instead.
+            say(pick(STRETCH_LINES), 3000);
+            mood = Mood::STRETCH;
+            s_stretchStart = now;
+            moodUntil = now + STRETCH_MS;
+            nextIdleAt = now + tempo(12000) + random(0, 16000);
         } else if (s_lastTouchAt && !s_ignoredSaid && now - s_lastTouchAt > 86400000u) {
             s_ignoredSaid = true;
             say(pick(IGNORED_LINES), 6000);
@@ -8716,7 +8793,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             mood = Mood::WAVE;
             moodUntil = now + tempo(1200);
             nextIdleAt = now + tempo(9000) + random(0, 13000);
-        } else if (longIdle && !nearNow && random(0, 5) == 0) {
+        } else if (longIdle && !nearNow && random(0, 9) == 0) {
             // Nothing for a minute and a half: he sits down. His crouch pose,
             // held, with his hands on his knees; a catch stands him up.
             say(pick(SIT_LINES), MIN_BUBBLE_MS);
@@ -8725,10 +8802,6 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             moodUntil = now + tempo(9000);
             s_hostActUntil = moodUntil;
             nextIdleAt = now + tempo(9000) + 8000 + random(0, 12000);
-        } else if (longIdle && !nearNow && random(0, 12) == 0 && startGag(Gag::NAP, now)) {
-            // Nods off, for a moment.
-        } else if (random(0, 9) == 0 && startGag(Gag::LEAN, now)) {
-            // Comes right up to the glass.
         } else if (random(0, 30) == 0) {
             // Trips over nothing. The double-take's stumble, with no cause and
             // no shades slip, and a look around afterwards.
@@ -8738,17 +8811,12 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             s_recoilK = 0.8f;
             moodUntil = now + tempo(1600);
             nextIdleAt = now + tempo(9000) + random(0, 13000);
-        } else if (random(0, 8) == 0) {
+        } else if (!canGag() && random(0, 8) == 0) {
             // A little dance break -- see drawBody()'s DANCE arm case.
-            if (!startGag(Gag::DANCE, now)) {
-                say(pick(DANCE_LINES), 3200);
-                mood = Mood::DANCE;
-                moodUntil = now + tempo(2400);
-                nextIdleAt = now + tempo(9000) + random(0, 13000);
-            }
-        } else if (random(0, 4) == 0 && startGag((uint8_t)(Gag::BUFFER + random(0, 6)), now)) {
-            // Loading, a staring contest, a look round the edge, a moonwalk,
-            // a secret, or a walk off into the distance.
+            say(pick(DANCE_LINES), 3200);
+            mood = Mood::DANCE;
+            moodUntil = now + tempo(2400);
+            nextIdleAt = now + tempo(9000) + random(0, 13000);
         } else if (random(0, 6) == 0) {
             // A little wander away from center and back — see the
             // bodyCx computation below and the leg-cycle in drawBody().
@@ -8759,41 +8827,21 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
             s_walkDir = random(0, 2) ? 1 : -1;
             s_walkYanked = false;
             nextIdleAt = now + WALK_DURATION_MS + 12000 + random(0, 18000);
-        } else if (random(0, 12) == 0 && startGag(Gag::WINK, now)) {
-            // It sticks.
         } else {
-            // Recent real activity (or a long stretch of none) biases
-            // which pool this pulls from, so idle chatter reads as
-            // connected to what's actually been happening instead of
-            // generic filler regardless. Falls through to the original
-            // bored/encourage/idle mix the rest of the time.
-            bool haveHistory = s_cachedLifetimeTotal > 0;
-            if (threeAmDue()) {
-                say(pick(THREE_AM_LINES), MIN_BUBBLE_MS);
-            } else if (s_activityHeat >= 50.0f && random(0, 2) == 0) {
-                say(pick(ALERT_MOOD_LINES), MIN_BUBBLE_MS);
-            } else if (s_activityHeat < 15.0f && longIdle && !nearNow && random(0, 5) == 0) {
-                say(pick(RELAXED_MOOD_LINES), MIN_BUBBLE_MS);
-            } else if (Clock::trusted() && random(0, 5) == 0) {
-                // The hour, the day of the week: what a clock is for.
-                say(pickTimeLine(), MIN_BUBBLE_MS);
-            } else if (haveHistory && random(0, 9) == 0) {
-                say(buildStatLine(), MIN_BUBBLE_MS);
-            } else if (random(0, hintAvailable() ? 3 : 8) == 0) {
-                // Oftener on a background with something still to
-                // find in it -- see pickBackgroundLine().
-                say(pickBackgroundLine(), MIN_BUBBLE_MS);
-            } else if (longIdle && !nearNow && random(0, 6) == 0) {
-                say(pick(BORED_LINES), MIN_BUBBLE_MS);
-            } else if (th3Wearing() && random(0, 3) == 0) {
-                say(pick(T3_LINES, T3_LINES_N), MIN_BUBBLE_MS);
-            } else if (random(0, 3) == 0) {
-                say(pick(NOIR_LINES, NOIR_LINES_N - (nearNow ? NOIR_QUIET : 0)), MIN_BUBBLE_MS);
-            } else if (random(0, 4) == 0) {
-                say(pick(ENCOURAGE_LINES), MIN_BUBBLE_MS);
-            } else {
-                say(pick(IDLE_LINES), MIN_BUBBLE_MS);
+            // Something that fits the moment, when it is that moment and there
+            // is a line for it he has not said lately; else the deck.
+            const char* l = "";
+            if (threeAmDue()) l = pick(THREE_AM_LINES);
+            else if (s_activityHeat >= 50.0f && random(0, 2) == 0) l = pick(ALERT_MOOD_LINES);
+            else if (Clock::trusted() && random(0, 5) == 0) l = pickTimeLine();         // the hour, the day of the week: what a clock is for
+            else if (s_cachedLifetimeTotal > 0 && random(0, 9) == 0) l = buildStatLine();
+            else if (random(0, hintAvailable() ? 3 : 8) == 0) {      // oftener on a background with something still to find in it
+                l = pickBackgroundLine();
+                if (s_said.age(l) < PickLine::KEEP) l = ""; else s_said.note(l);
             }
+            else if (th3Wearing() && random(0, 3) == 0) l = pick(T3_LINES, T3_LINES_N);
+            if (!l || !*l) l = chatter(!nearNow, longIdle && !nearNow);
+            say(l, MIN_BUBBLE_MS);
             mood = random(0, 2) ? Mood::WAVE : Mood::BOUNCE;
             moodUntil = now + tempo(1200);
             nextIdleAt = now + tempo(9000) + random(0, 13000);

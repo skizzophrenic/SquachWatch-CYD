@@ -25,6 +25,27 @@ const Say SAYS[] = {
     { FAR, 2900, "Can you still see me?", false }, { FAR, 6700, "How about now?", true },
     { MOONWALK, 1300, "Smooth.", false }, { MOONWALK, 6600, "Nobody saw the end part.", false },
 };
+// The same moments the way he remembers them: every other time a gag comes
+// round it has these words instead. One for each line above, in order.
+const char* const THEN[] = {
+    "This gum came on a tape. Six feet of it.", "Somebody get the peanut butter.", "It worked. I'm a sandwich now.",
+    "It came with a baseball card.", "Oh no.", "I still have the card.",
+    "I've had this piece since fourth grade.", "Go. Be free. Call collect.", "It reversed the charges.",
+    "I learned this from a library book.", "...I learned most of it.", "The book is nineteen years late.",
+    "This is how we asked people to dance.", "Nobody said yes.",
+    "Ow. Picture tube.", "These used to weigh ninety pounds.",
+    "I was taping it. I wasn't asleep.", "That's not mine.",
+    "My grandmother warned me about this.", "Did the tape run out?", "Picture day. Every single year.",
+    "Is it on channel three?", "Blow on it and try again.",
+    "So then my mom picked up the phone and--", "...and that's how I lost the whole download.",
+    "First one to blink gives back the cartridge.", "You blinked. It has my name on it in marker.",
+    "Can you come outside?", "Okay. I'll be on my bike.",
+    nullptr, "Pinky swear.",
+    "This is how big a TV was.", "And this is how close we sat.",
+    "Normally there's cardboard.", "That's what the cardboard is for.",
+};
+static_assert(sizeof(THEN) / sizeof(THEN[0]) == sizeof(SAYS) / sizeof(SAYS[0]), "a line for every line");
+static uint16_t s_then = 0;                             // which gags are on their second set, a bit each
 const uint16_t LEN[COUNT] = { 10000, 9200, 11600, 11200, 10000, 8400, 10600, 11000, 11000, 9000, 8600, 10200, 9200, 8600, 10400 };
 
 static constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) { return (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | b >> 3); }
@@ -40,6 +61,7 @@ struct Rig {
 static const char* const SECRETS[] = {
     "It's always DNS.", "I ate a SIM card once.", "I've never seen the forest.",
     "The toaster has a better IP.", "The van knows my name.", "There is no second Squachy.",
+    "I never rewound it.", "My uncle doesn't work there.", "I taped over the wedding.",
 };
 static Rig s_rig;
 static uint8_t  s_which = 0;                            // which secret
