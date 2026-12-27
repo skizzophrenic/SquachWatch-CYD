@@ -1,0 +1,2690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- The flasher, third layout (2026-12-27): one question at a time, the boards drawn, the counter up top. Pictures and films are in shots/. -->
+<title>SquachWatch Flasher</title>
+<meta name="description" content="Put SquachWatch on a small touch screen board from your browser. It spots cameras, trackers, drones and police gear. Free.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CjxyZWN0IHg9IjYiIHk9IjQiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxNyIgZmlsbD0iIzJhMTAwMCIvPgo8cmVjdCB4PSI4IiB5PSI3IiB3aWR0aD0iMTYiIGhlaWdodD0iMTMiIGZpbGw9IiM3YTQ4MTgiLz4KPHJlY3QgeD0iOSIgeT0iOSIgd2lkdGg9IjE0IiBoZWlnaHQ9IjEwIiBmaWxsPSIjZjRjMDdhIi8+CjxyZWN0IHg9IjQiIHk9IjEzIiB3aWR0aD0iNCIgaGVpZ2h0PSI2IiBmaWxsPSIjZjRjMDdhIi8+CjxyZWN0IHg9IjI0IiB5PSIxMyIgd2lkdGg9IjQiIGhlaWdodD0iNiIgZmlsbD0iI2Y0YzA3YSIvPgo8cmVjdCB4PSI1IiB5PSIxNCIgd2lkdGg9IjMiIGhlaWdodD0iNCIgZmlsbD0iI2M4NzA0MCIvPgo8cmVjdCB4PSIyNSIgeT0iMTQiIHdpZHRoPSIzIiBoZWlnaHQ9IjQiIGZpbGw9IiNjODcwNDAiLz4KPHJlY3QgeD0iOSIgeT0iMTIiIHdpZHRoPSIxNCIgaGVpZ2h0PSI0IiBmaWxsPSIjMTExMTExIi8+CjxyZWN0IHg9IjEwIiB5PSIxMyIgd2lkdGg9IjUiIGhlaWdodD0iNCIgZmlsbD0iIzExMTExMSIvPgo8cmVjdCB4PSIxNyIgeT0iMTMiIHdpZHRoPSI1IiBoZWlnaHQ9IjQiIGZpbGw9IiMxMTExMTEiLz4KPHJlY3QgeD0iMTAiIHk9IjEzIiB3aWR0aD0iNSIgaGVpZ2h0PSI0IiBmaWxsPSIjMDBmZmY1IiBvcGFjaXR5PSIwLjI1Ii8+CjxyZWN0IHg9IjE3IiB5PSIxMyIgd2lkdGg9IjUiIGhlaWdodD0iNCIgZmlsbD0iIzAwZmZmNSIgb3BhY2l0eT0iMC4yNSIvPgo8cmVjdCB4PSIxMCIgeT0iMTgiIHdpZHRoPSIxMiIgaGVpZ2h0PSI0IiBmaWxsPSIjMWEwODAwIi8+CjxyZWN0IHg9IjExIiB5PSIxOSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjIiIGZpbGw9IiNmZmZmZmYiLz4KPC9zdmc+Cg==">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Talking Sasquach's cyan and magenta, the same values as talkingsasquach.com.
+   A drawn board is in em: 1em = 1 inch, so every board is its real shape and
+   its real size beside the others. */
+:root{color-scheme:dark;--night:#0a000f;--deep:#050008;--plum:#200838;--line:#7a22b8;--ink:#fff;--soft:#cdbcec;--cy:#00fff5;--mg:#ff2d78;--pk:#ff71ce;--ok:#00ff88;--pcb:#ffc81e;--dk:#14001f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--night);color:var(--ink);font:18px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Bangers,Impact,sans-serif;font-weight:400;line-height:1;margin:0;text-wrap:balance;letter-spacing:.01em}
+/* cyan on the left, magenta on the right: the light on Squachy's own fur */
+h1,h2,.pct,.top b{color:#fff;text-shadow:-.038em 0 var(--cy),.038em 0 var(--mg)}
+h1{font-size:clamp(46px,6vw,88px)}h2{font-size:clamp(38px,4.6vw,64px)}h3{font-size:28px;color:var(--cy)}
+h1:focus,h2:focus{outline:none}
+p,ul,ol{margin:0}p{max-width:56ch}a{color:var(--cy)}
+.soft{color:var(--soft)}.small{font-size:16px}
+button,.btn{font:600 18px/1.2 Barlow,system-ui,sans-serif;min-height:48px;padding:10px 18px;border:2px solid var(--line);border-radius:6px;background:none;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:10px}
+button:hover,.btn:hover{border-color:var(--cy)}
+button:disabled{opacity:.55;cursor:default;border-color:var(--line)}
+.go{font:400 clamp(26px,2.5vw,34px)/1 Bangers,Impact,sans-serif;letter-spacing:.02em;min-height:72px;padding:14px 28px;background:var(--mg);border-color:var(--mg);color:var(--dk)}
+.go:hover{background:var(--pk);border-color:var(--pk)}
+.link{border:0;padding:10px 0;min-height:44px;color:var(--cy);text-decoration:underline;text-underline-offset:4px;text-align:left}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center}
+.stack{display:grid;gap:18px;justify-items:start;align-content:start}
+input[type=search],input[type=text],input[type=password],select{font:18px Barlow,system-ui,sans-serif;width:100%;min-height:52px;padding:10px 16px;border-radius:6px;border:2px solid var(--line);background:var(--deep);color:var(--ink)}
+select{width:auto;max-width:100%;min-height:48px;padding:8px 12px}
+input[type=radio],input[type=checkbox]{width:22px;height:22px;accent-color:var(--cy);flex:none;margin:0}
+.wrap{padding-inline:max(20px,calc((100vw - 1240px)/2))}
+section{padding-block:clamp(44px,6vw,88px)}
+
+/* ---- first screen: the words on night, the board in the sunset ---- */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);min-height:max(560px,min(780px,calc(100dvh - 196px)))}
+.say{padding:22px clamp(20px,3.4vw,56px) 34px max(20px,calc((100vw - 1360px)/2));display:flex;flex-direction:column;gap:22px;background:var(--night);scroll-margin-top:0}
+.top{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center}.top b{font:400 28px/1 Bangers,Impact,sans-serif;margin-right:auto}.top a{color:var(--soft);font-size:17px;min-height:44px;min-width:44px;justify-content:center;display:inline-flex;align-items:center;text-decoration:none}.top a:hover{color:var(--cy)}.top a.gift{color:var(--cy)}
+.top .row{gap:0 20px}
+.body{margin-block:auto}.panel{display:grid;gap:18px;justify-items:start}.panel>*{max-width:100%;min-width:0;overflow-wrap:anywhere}.panel>p{font-size:20px}.panel>p.small,.panel>p.note{font-size:17px}
+.panel h1.s{font-size:clamp(42px,4.8vw,70px)}
+/* the browser's own list opens over the top left corner, so this step's words sit low */
+.low .body{margin-bottom:0}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;list-style:none;padding:0;margin-bottom:26px}.steps li{border-top:6px solid var(--plum);padding-top:7px;font-size:16px;color:var(--soft);line-height:1.25}.steps .on{border-color:var(--cy);color:var(--ink);font-weight:600}.steps .was{border-color:var(--mg)}
+.scene{position:relative;overflow:hidden;overflow:clip;isolation:isolate;display:grid;place-items:center;min-height:480px;padding-bottom:9%;
+background:linear-gradient(#0d0018 0 7%,#1c0136 7% 14%,#300258 14% 21%,#4a037c 21% 29%,#6d059c 29% 37%,#940aa6 37% 45%,#c0149c 45% 52%,#e32289 52% 58%,#ff2d78 58% 64%,#000 64% 65%,#4b0a6e 65% 69%,#3a0762 69% 76%,#2c0554 76% 84%,#1f0344 84% 92%,#130230 92%)}
+.sunny{position:absolute;z-index:-1;left:50%;top:64%;width:min(94%,700px);aspect-ratio:2;transform:translate(-50%,-100%);overflow:hidden;overflow:clip}
+.sunny::before{content:"";position:absolute;inset:0 0 -100% 0;border-radius:50%;background:radial-gradient(closest-side,#c9fffc 72%,#7dfff9 72% 80%,#00fff5 80% 88%,#01cdfe 88% 94.5%,#2f7dff 94.5%)}
+.hills{position:absolute;z-index:-1;left:0;right:0;bottom:36%;width:100%;height:9%}
+.shine{position:absolute;z-index:-1;left:50%;top:65%;width:min(80%,600px);height:27%;transform:translateX(-50%);background:repeating-linear-gradient(var(--cy) 0 5px,transparent 5px 15px);clip-path:polygon(0 0,100% 0,78% 100%,22% 100%);opacity:.75}
+.stand{position:relative;font-size:calc(min(46vw,620px)/var(--span));transition:font-size .25s}
+.scene .play{position:absolute;left:16px;bottom:14px;background:var(--night);min-height:44px;font-size:16px;padding:8px 14px}
+
+/* ---- boards, drawn from their real screen sizes ---- */
+.bd{--l:.16em;--r:.16em;--t:.16em;--b:.16em;--c:#3b2563;position:relative;display:block;width:calc(var(--W) + var(--l) + var(--r));height:calc(var(--H) + var(--t) + var(--b));background:var(--c);border-radius:.1em;flex:none}
+.bd i{position:absolute;display:block}
+.bd .sc{left:var(--l);top:var(--t);width:var(--W);height:var(--H);background:#000;box-shadow:0 0 0 .06em #000;overflow:hidden;overflow:clip}
+.sc>*{width:100%;height:100%;display:block;object-fit:fill;image-rendering:pixelated}
+.cyd{--l:.5em;--r:.4em;--t:.2em;--b:.2em;--c:var(--pcb);background:radial-gradient(circle at .17em .17em,var(--night) .062em,#fff3b0 .064em .098em,transparent .1em),radial-gradient(circle at calc(100% - .17em) .17em,var(--night) .062em,#fff3b0 .064em .098em,transparent .1em),radial-gradient(circle at .17em calc(100% - .17em),var(--night) .062em,#fff3b0 .064em .098em,transparent .1em),radial-gradient(circle at calc(100% - .17em) calc(100% - .17em),var(--night) .062em,#fff3b0 .064em .098em,transparent .1em),var(--pcb)}
+.pcb{--l:.42em;--r:.3em;--c:#3b2563;background:radial-gradient(circle at .15em .15em,var(--night) .055em,#b89be0 .057em .085em,transparent .09em),radial-gradient(circle at calc(100% - .15em) .15em,var(--night) .055em,#b89be0 .057em .085em,transparent .09em),radial-gradient(circle at .15em calc(100% - .15em),var(--night) .055em,#b89be0 .057em .085em,transparent .09em),radial-gradient(circle at calc(100% - .15em) calc(100% - .15em),var(--night) .055em,#b89be0 .057em .085em,transparent .09em),var(--c)}
+.usb{left:22%;bottom:-.07em;width:.34em;height:.14em;background:#cfc6dd;border-radius:.03em}
+.cyd .a,.pcb .a{right:.1em;top:40%;width:.17em;height:.17em;background:#241000;border-radius:.03em;box-shadow:0 .28em 0 #241000}
+.deck{--b:1.42em;--l:.24em;--r:.24em;--t:.24em;border-radius:.2em}.deck .a{left:.2em;right:.2em;bottom:.16em;height:.86em;background:linear-gradient(var(--c) .04em,transparent 0) 0 0/100% .215em,linear-gradient(90deg,var(--c) .05em,#cdb8ec 0) 0 0/.27em 100%;border-radius:.05em}.deck .k{left:calc(50% - .12em);bottom:1.12em;width:.24em;height:.24em;border-radius:50%;background:var(--mg)}
+.crd{--l:.3em;--r:1.62em;--t:.2em;--b:1.36em;--c:#d9cfe9;border-radius:.12em}.crd .a{left:.14em;right:.14em;bottom:.14em;height:1.08em;background:linear-gradient(var(--c) .05em,transparent 0) 0 0/100% .27em,linear-gradient(90deg,var(--c) .05em,#4a3470 0) 0 0/.213em 100%}
+.stick{--l:.5em;--r:.62em;--t:.17em;--b:.17em;--c:#ff8a1e;border-radius:.16em}.stick .a{right:.14em;top:calc(50% - .15em);width:.3em;height:.3em;border-radius:.06em;background:#241000}
+.watch{--l:.16em;--r:.16em;--c:#1f1233;border-radius:.34em;margin-block:.9em}.watch .a,.watch .k{left:16%;right:16%;height:.86em;background:#6a3aa3}.watch .a{bottom:100%;border-radius:.16em .16em 0 0}.watch .k{top:100%;border-radius:0 0 .16em .16em}
+.tab{--l:.34em;--r:.34em;--t:.3em;--b:.3em;--c:#26143f;border-radius:.24em}
+.box{--l:.24em;--r:.24em;--t:.22em;--b:.42em;border-radius:.2em}.box .a{right:.22em;bottom:100%;width:.18em;height:.9em;border-radius:.09em .09em 0 0;background:#120020}.box .k{left:calc(50% - .24em);bottom:.13em;width:.48em;height:.13em;border-radius:.07em;background:var(--mg)}
+.hand{--l:.72em;--r:.72em;--t:.2em;--b:.2em;border-radius:.5em}.hand .a{left:.16em;top:calc(50% - .2em);width:.4em;height:.4em;border-radius:50%;background:var(--mg)}.hand .k{right:.14em;top:calc(50% - .26em);width:.24em;height:.24em;border-radius:50%;background:var(--cy);box-shadow:.14em .3em 0 var(--mg)}
+/* the cable: down until something is plugged in */
+.cable{position:absolute;left:22%;top:calc(100% + .06em);width:.34em;height:9em;transform:translateY(.42em);transition:transform .35s}
+.cable::before{content:"";position:absolute;left:.05em;right:.05em;top:-.12em;height:.14em;background:#e8e1f2}.cable::after{content:"";position:absolute;inset:0;background:linear-gradient(var(--mg) .5em,transparent 0),linear-gradient(90deg,transparent .1em,#b3125a .1em .24em,transparent .24em);border-radius:.06em}
+.cable u{position:absolute;left:.1em;width:.14em;bottom:0;height:0;background:var(--cy);z-index:1}
+.in .cable{transform:none}
+.white{background:#fff}.torn{background:url(shots/h320x240.png) 0 0/100% 100%;position:relative}.torn::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 7px,rgba(255,255,255,.75) 7px 9px,transparent 9px 13px,rgba(0,255,170,.6) 13px 14px)}
+
+/* Squachy, from the firmware */
+.sq{position:absolute;right:3%;bottom:2.5%;width:139px;height:161px;background:url(shots/sq.png) 0 0/556px 1771px;image-rendering:pixelated;border:0;padding:0;border-radius:0;transform-origin:100% 100%;transform:scale(1.35);cursor:grab;touch-action:none}
+.sq:hover{border:0}
+.bub{position:absolute;right:calc(3% + 196px);bottom:92px;max-width:min(300px,46%);background:#fff;color:var(--dk);padding:12px 16px;border-radius:12px 12px 0 12px;font-weight:600;line-height:1.3}
+
+/* ---- SquachWatches in the Wild ---- */
+.wild{padding-block:22px 24px;background:var(--cy);color:var(--dk);display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px clamp(28px,5vw,80px);align-items:center}
+.wild-count{font:400 clamp(84px,9.4vw,138px)/.86 Bangers,Impact,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em;text-shadow:.035em .035em 0 var(--mg);margin-top:4px}
+.wild-label{font:400 clamp(25px,2.6vw,36px)/1 Bangers,Impact,sans-serif;letter-spacing:.02em;text-shadow:none;color:var(--dk)}
+.wild-count.bump{animation:bump .7s ease-out}
+@keyframes bump{30%{transform:scale(1.14)}}
+.wild-boards{list-style:none;padding:0;display:grid;gap:5px;width:100%}
+.wild-boards li{display:grid;grid-template-columns:minmax(0,10.5em) minmax(0,1fr) auto;gap:12px;align-items:center;line-height:1.2;font-size:17px}
+.wild-boards b{font-weight:700}.wild-boards i{height:14px;background:var(--dk);display:block;width:max(4px,var(--p))}.wild-boards span{font-weight:700;font-variant-numeric:tabular-nums}
+
+/* pieces of the steps */
+.note{background:var(--plum);padding:14px 18px;border-radius:6px;width:100%;max-width:none}
+.tell:empty{display:none}.tell.warn{color:var(--pk)}
+.bar{width:100%;height:34px;background:var(--deep);border-radius:6px;overflow:hidden;overflow:clip}.bar i{display:block;height:100%;width:0;background:var(--cy)}
+.bar.wait i{width:28%;animation:slide 1.5s linear infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(360%)}}
+.pct{font:400 clamp(84px,11vw,150px)/.9 Bangers,Impact,sans-serif;font-variant-numeric:tabular-nums}
+.see{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;width:100%}.see button{display:grid;gap:8px;padding:8px;text-align:left;align-content:start;font-size:17px}.see span{display:block;aspect-ratio:4/3;background:#000;overflow:hidden;overflow:clip}.see span>*{width:100%;height:100%;display:block;image-rendering:pixelated}.see .yes{border-color:var(--ok)}
+.fix{display:grid;gap:12px;width:100%;padding:0;list-style:none;counter-reset:f}.fix li{background:var(--plum);border-radius:6px;padding:14px 18px 14px 62px;position:relative;counter-increment:f}.fix li::before{content:counter(f);position:absolute;left:18px;top:8px;font:400 40px/1 Bangers,Impact,sans-serif;color:var(--cy)}
+.scroll{max-height:min(60vh,600px);overflow-y:auto;padding:4px;margin:-4px;width:calc(100% + 8px)}
+esp-web-install-button{display:block}
+.not-ok{display:block;background:var(--plum);padding:14px 18px;border-radius:6px;font-size:17px}
+.choose{display:grid;gap:14px;width:100%;padding-bottom:14px}
+label.r{display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:9px 0}label.r small{display:block;font-size:16px;color:var(--soft);line-height:1.4}
+.ver{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-weight:600}
+.panel details{width:100%}
+.vp-title{font-weight:600;margin-bottom:2px}.vp-row{display:flex;flex-wrap:wrap;gap:0 24px}.vp-row label{display:flex;gap:10px;align-items:center;min-height:44px}.vp-hint{font-size:16px;color:var(--soft)}
+
+/* the picker */
+.tile-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px;width:100%}
+.tiles{display:grid;gap:14px;width:100%}.tiles>div:not([class]),.tiles .fold{display:grid;gap:14px}
+.tile{position:relative;display:grid;grid-template-rows:minmax(118px,1fr) auto;justify-items:center;align-items:center;gap:12px;padding:14px 10px;text-align:center;font-size:17px;line-height:1.25;overflow:hidden;overflow:clip}.tile .t{align-self:end}.tile small{display:block;font-weight:400;font-size:15px;color:var(--soft)}
+.tile .art{font-size:var(--in,38px)}.tile[aria-checked=true]{background:var(--plum);border-color:var(--cy)}
+.tile.found,.tile .found-tag{border-color:var(--ok)}.found-tag{position:absolute;left:8px;top:8px;background:var(--ok);color:var(--dk);font-size:14px;font-weight:700;padding:2px 8px;border-radius:4px}
+.tile-group{font:400 28px/1 Bangers,Impact,sans-serif;color:var(--cy);margin-top:14px;letter-spacing:.02em}.tile-group:first-child{margin-top:0}
+.search-status{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center;color:var(--soft)}.search-status button{border:0;padding:8px 0;min-height:44px;color:var(--cy);text-decoration:underline;text-underline-offset:4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:clamp(28px,5vw,72px);align-items:start}
+.board-code-answer:empty{display:none}.board-code-answer.warn{color:var(--pk)}
+
+/* what it catches */
+.dark{background:var(--deep)}.sunset{background:linear-gradient(#8c0f72 0 22%,#6a0b70 22% 48%,#4a0766 48% 72%,#300450 72%)}.sunset .soft{color:#f0d4ff}
+.wall{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:28px}.wall figure{margin:0;display:grid;gap:8px;align-content:start}.wall figure:first-child{grid-column:span 2;grid-row:span 2}.wall img,.wall video{width:100%;height:auto;aspect-ratio:4/3;display:block;image-rendering:pixelated;background:#000}.wall figcaption{font-size:17px;line-height:1.35}.wall figure:first-child figcaption{font-size:21px}
+video{cursor:pointer}
+.names{columns:4;gap:24px;padding:0;list-style:none;margin-top:24px}.names li{padding:7px 0;break-inside:avoid;font-size:20px;font-weight:600}
+.feat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(24px,4vw,60px);align-items:center;margin-top:28px}.feat .list{display:grid;gap:2px}.feat .list button{border:0;border-left:6px solid transparent;border-radius:0;justify-content:space-between;font:400 26px/1.1 Bangers,Impact,sans-serif;letter-spacing:.02em;text-align:left;padding:8px 14px;color:#fff}.feat .list button[aria-pressed=true]{border-color:var(--cy);color:var(--cy);background:rgba(0,0,0,.28)}.feat .list em{font:600 15px Barlow,sans-serif;color:#ffc2ea;letter-spacing:0}
+.feat .art{display:grid;justify-items:center;gap:22px;font-size:calc(min(50vw,600px)/3.14)}.feat .art p{font-size:20px;min-height:3.1em;text-align:center}
+
+/* after installing */
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px;margin-top:26px}.tools>div{background:var(--plum);border-radius:6px;padding:20px;display:grid;gap:10px;align-content:start;justify-items:start}.tools>div.wide{grid-column:1/-1}.tools p{font-size:17px}.tools .row{margin-top:auto}
+.result:empty{display:none}.result{color:var(--ok);font-weight:600;overflow-wrap:anywhere}.result.err{color:var(--pk)}
+.wigle-panel{display:grid;gap:14px;width:100%;max-width:640px}.wigle-panel label{display:grid;gap:6px;font-weight:600}.wigle-panel label.r{display:flex}.wigle-panel input[type=file]{font:16px Barlow,system-ui,sans-serif;max-width:100%;min-height:44px;padding-top:8px}
+details{border-top:2px solid var(--line);padding:4px 0}details:last-of-type{border-bottom:2px solid var(--line)}summary{font-weight:600;font-size:20px;min-height:52px;display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"+";font:400 30px/1 Bangers,Impact,sans-serif;color:var(--cy);width:20px;flex:none}details[open]>summary::before{content:"\2212"}
+.helps details p,.helps details ul,.helps details ol{padding-bottom:14px;max-width:70ch}.helps ul{padding-left:22px}
+code{font:16px/1.4 ui-monospace,Consolas,monospace;background:var(--deep);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+footer{padding-block:36px;background:var(--deep)}footer .row{gap:0 28px}footer a{min-height:44px;display:inline-flex;align-items:center}
+
+/* the install library's own window: hidden while this page drives it, in our colors when it is needed */
+ewt-install-dialog.quiet{visibility:hidden}
+ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md-sys-color-on-primary:#14001f;--md-sys-color-surface:#200838;--md-sys-color-surface-container:#200838;--md-sys-color-surface-container-high:#200838;--md-sys-color-surface-container-highest:#0a000f;--md-sys-color-secondary-container:#7a22b8;--md-sys-color-on-surface:#fff;--md-sys-color-on-surface-variant:#cdbcec;--text-color:#cdbcec;--danger-color:#ff71ce;color:#fff}
+
+/* ten quick taps on Squachy */
+.fake-alert{position:fixed;inset:0;z-index:9999;background:var(--night);display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:24px;cursor:pointer;border:12px solid var(--mg)}
+.fake-alert b{font:400 clamp(52px,12vw,130px)/.95 Bangers,Impact,sans-serif;color:var(--mg)}.fake-alert strong{font:400 clamp(40px,8vw,84px)/1 Bangers,Impact,sans-serif;color:var(--cy)}
+
+@media(max-width:860px){
+.hero{grid-template-columns:minmax(0,1fr);min-height:0}.scene{order:-1;min-height:360px;padding-bottom:92px}.stand{font-size:calc(min(66vw,380px)/var(--span))}.say{padding:10px 20px 30px}
+.top b{flex:0 0 100%;order:-1}.top .row{gap:0 22px}
+.low .body{margin-top:0}
+.sq{transform:scale(.8);right:0}.bub{right:116px;bottom:56px;max-width:58%;font-size:16px;padding:9px 12px}
+.wild{grid-template-columns:minmax(0,1fr)}
+.two,.feat{grid-template-columns:minmax(0,1fr)}.wall{grid-template-columns:repeat(2,minmax(0,1fr))}.names{columns:2}.names li{font-size:18px}.feat .art{order:-1;font-size:calc(82vw/3.14)}.tile-row{grid-template-columns:repeat(2,minmax(0,1fr))}.steps li{font-size:15px}
+.scene .play{left:12px;right:auto;bottom:10px}
+.scroll{max-height:none;overflow:visible}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}.bar.wait i{animation:none;width:100%;opacity:.45}.wild-count.bump{animation:none}}
+.nousb #clockRow,.nousb #packRow,.nousb #wigleRow,.nousb #logRow,.nousb #wigleKeyBtn{display:none}
+.panel>p:empty,.stack>p:empty{display:none}
+@media (max-width:400px){.top{gap:4px 12px}.top a{font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+<header class="hero" id="hero">
+<div class="say" id="say">
+  <nav class="top" aria-label="Page"><b>SQUACHWATCH</b><span class="row"><a href="#catches">What it does</a><a href="./emulator/">Try it live</a><a href="#help">Help</a><a class="gift" href="https://ko-fi.com/squach" target="_blank" rel="noopener">Donate</a></span></nav>
+  <div class="body" id="flow">
+    <ol class="steps" id="steps" hidden><li>Plug it in</li><li>Pick the line</li><li>Install</li><li>Look at it</li></ol>
+
+    <div class="panel" data-step="idle">
+      <h1 id="headline">SEE WHAT'S WATCHING YOU</h1>
+      <p>SquachWatch turns a small touch screen board into a detector for cameras, trackers, drones and police gear. It's free, and it installs from this page.</p>
+      <p class="note" id="labNote" hidden><strong>Test builds.</strong> These are unreleased, for testing. Plug your board in, or pick it below.</p>
+      <button type="button" class="go can" id="findBtn">PLUG IT IN, THEN CLICK HERE</button>
+      <p class="soft small can"><span id="latestNote"></span> Needs Chrome, Edge or Brave on a computer. <a href="#pick">Pick your board by hand</a>, or <a href="./emulator/">try it in your browser first</a>.</p>
+      <div class="stack cant" hidden></div>
+    </div>
+
+    <div class="panel" data-step="back" hidden>
+      <h1 class="s">WELCOME BACK</h1>
+      <p id="backText"></p>
+      <button type="button" class="go can" data-act="find">PLUG IT IN AND UPDATE</button>
+      <div class="stack cant" hidden></div>
+      <div class="row"><a class="btn" href="#tools">Just the tools</a><button type="button" class="link" data-act="newboard">I have a different board</button></div>
+    </div>
+
+    <div class="panel" data-step="port" hidden>
+      <h1 class="s">PICK YOUR BOARD'S LINE</h1>
+      <p class="note"><strong>Your browser is asking. Pick the line that says USB or CH340.</strong> The number after COM can be anything. On a Mac it starts with usbserial or usbmodem. If the list is empty, press Cancel and I'll help.</p>
+    </div>
+
+    <div class="panel" data-step="ask" hidden>
+      <h1 class="s">ASKING YOUR BOARD</h1>
+      <div class="bar wait"><i></i></div>
+      <p class="tell" id="findAnswer" aria-live="polite"></p>
+    </div>
+
+    <div class="panel" data-step="lost" hidden>
+      <h1 class="s" id="lostTitle">NOTHING THERE YET</h1>
+      <p class="tell warn"></p>
+      <p id="lostText">If your board wasn't in the list, it's nearly always one of these:</p>
+      <ol class="fix"><li><strong>Swap the cable.</strong> Many USB cables only carry power. Use one that has moved files before.</li><li><strong>Plug into the computer itself,</strong> not a hub or a monitor.</li><li><strong>Install the USB driver.</strong> <a href="https://www.wch-ic.com/downloads/ch341ser_exe.html" target="_blank" rel="noopener">Windows</a>, <a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html" target="_blank" rel="noopener">Mac</a> or <a href="https://www.wch-ic.com/downloads/CH341SER_LINUX_ZIP.html" target="_blank" rel="noopener">Linux</a>. Then unplug the board and plug it back in.</li></ol>
+      <div class="row"><button type="button" class="go" data-act="find">TRY AGAIN</button><button type="button" class="link" data-act="byhand">Pick my board by hand</button></div>
+    </div>
+
+    <div class="panel" data-step="which" hidden>
+      <h1 class="s">WHICH ONE IS IT?</h1>
+      <p class="tell"></p>
+      <div class="scroll" id="whichBox"></div>
+    </div>
+
+    <div class="panel" data-step="ready" hidden>
+      <h1 class="s" id="readyTitle">GOT IT</h1>
+      <p class="tell"></p>
+      <p id="readyText"><span id="readyPre">This is a</span> <strong id="stepBoardName">board</strong><span id="readyMore">.</span></p>
+      <p class="note" id="pickedLine" hidden></p>
+      <div class="stack cant" hidden></div>
+      <div id="fwInstall" class="stack">
+        <p class="note can" id="portHint" hidden><strong>Your browser will ask which line is your board.</strong> Pick the one that says USB or CH340.</p>
+        <esp-web-install-button id="installBtn" manifest="./manifest-cyd-std-next.json">
+          <button slot="activate" type="button" class="go" id="installGo">INSTALL SQUACHWATCH</button>
+          <span slot="unsupported" class="not-ok">This browser can't install. Open this page in Chrome, Edge or Brave on a computer.</span>
+          <span slot="not-allowed" class="not-ok">This page needs to be loaded over HTTPS to install.</span>
+        </esp-web-install-button>
+        <p class="soft small" id="versionNote"></p>
+        <p class="soft small" id="keepText"></p>
+        <label class="ver" id="versionRow" hidden>Version <select id="versionSelect" aria-label="Firmware version"></select></label>
+        <details id="moreChoices">
+          <summary>Screen, speed and erasing</summary>
+          <div class="choose">
+            <div id="variantBox"></div>
+            <label class="r" id="overclockRow"><input type="checkbox" id="overclockChk"><span>80 MHz screen (faster)<small id="overclockDesc"></small></span></label>
+            <p class="soft small" id="ocNote" hidden></p>
+            <label class="r"><input type="checkbox" id="eraseChk"><span>Erase everything first<small>Settings, log and trophies go too.</small></span></label>
+          </div>
+        </details>
+      </div>
+      <div id="linuxPanel" class="stack" hidden>
+        <p class="note"><strong>You also need a USB WiFi adapter.</strong> The Zero's own WiFi can't listen in monitor mode, so plug one that can into its USB-A port. Tested: EDUP EP-AX1672 (MediaTek MT7921AU, 2.4 + 5 GHz). Without one, SquachWatch still runs, but only sees Bluetooth.</p>
+        <p>Nothing to flash: on the Zero, SquachWatch is an app in its own Linux menu.</p>
+        <a class="btn go" id="linuxDl" href="https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest/download/squachwatch-cardputer-zero_arm64.deb">DOWNLOAD FOR CARDPUTER ZERO</a>
+        <ol class="fix">
+          <li>Put the Zero on your WiFi (it has SSH on out of the box) and plug in the USB WiFi adapter.</li>
+          <li>Copy the file over, from this computer: <code>scp squachwatch-cardputer-zero_arm64.deb user@cardputer:</code></li>
+          <li>Install it: <code>ssh -t user@cardputer "sudo apt install ./squachwatch-cardputer-zero_arm64.deb"</code></li>
+          <li>Open <strong>SquachWatch</strong> from the Zero's app menu.</li>
+        </ol>
+        <p class="soft small">Use your Zero's own user name and address in place of <code>user@cardputer</code>. To update, download the new file and install it the same way. Optional: a GPS module on the Grove port, for wardriving. Full guide: <a href="https://github.com/skizzophrenic/SquachWatch-CYD/tree/master/cardputer-zero#readme" target="_blank" rel="noopener">cardputer-zero/README.md</a>.</p>
+      </div>
+      <div class="row"><button type="button" class="link" data-act="byhand">Not my board</button><button type="button" class="link" id="boardLinkBtn">Copy a link to this board</button></div>
+      <p class="soft small" id="boardLinkOut" hidden></p>
+    </div>
+
+    <div class="panel" data-step="run" hidden>
+      <h1 class="pct" id="runPct" aria-live="off">0%</h1>
+      <div class="bar" id="runBar" role="progressbar" aria-label="Installing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <p><strong id="runText">Waking the board up.</strong> Leave it plugged in, and keep this page in front.</p>
+      <p class="note" id="runNote">Your board's screen stays dark while this runs. That's normal.</p>
+    </div>
+
+    <div class="panel" data-step="fail" hidden>
+      <h1 class="s">THAT DIDN'T TAKE</h1>
+      <p id="failText"></p>
+      <ol class="fix"><li><strong>Hold the BOOT button</strong> on the board while you press Try again. Let go once the number moves.</li><li><strong>Close anything else using the board:</strong> another tab, Arduino, a serial monitor.</li><li><strong>Swap the cable or the port.</strong> Some manage to talk but can't keep up.</li></ol>
+      <p class="soft small" id="failSaid"></p>
+      <div class="row"><button type="button" class="go" data-act="again">TRY AGAIN</button><button type="button" class="link" data-act="plain">Use the plain installer window</button></div>
+    </div>
+
+    <div class="panel" data-step="see" hidden>
+      <h1 class="s">WHAT DO YOU SEE?</h1>
+      <p>Look at your board and tap the picture that matches.</p>
+      <div class="see">
+        <button type="button" class="yes" data-act="works"><span><img src="shots/hero.png" alt=""></span>Squachy! It works</button>
+        <button type="button" data-act="bad" data-arg="white"><span><b class="white"></b></span>All white</button>
+        <button type="button" data-act="bad" data-arg="torn"><span><b class="torn"></b></span>Torn or jumpy lines</button>
+        <button type="button" data-act="bad" data-arg="loop"><span><img src="shots/boot.png" alt=""></span>Keeps starting over</button>
+        <button type="button" data-act="bad" data-arg="dark"><span></span>Nothing, just dark</button>
+      </div>
+      <p class="soft small">Touch targets or a question on the screen? That's it working: follow the board.</p>
+      <p class="soft small clocklive"></p>
+    </div>
+
+    <div class="panel" data-step="fix" hidden>
+      <h1 class="s" id="fixTitle"></h1>
+      <p id="fixText"></p>
+      <button type="button" class="go" data-act="fixgo" id="fixGo"></button>
+      <div class="row"><button type="button" class="link" data-act="see">Back to the pictures</button><a class="link" id="fixReport" href="https://github.com/skizzophrenic/SquachWatch-CYD/issues" target="_blank" rel="noopener">Tell us about it</a></div>
+    </div>
+
+    <div class="panel" data-step="done" hidden>
+      <h1 class="s">IT'S ALIVE</h1>
+      <p id="doneText"></p>
+      <p class="note" id="doneNumber" hidden></p>
+      <p class="soft small clocklive"></p>
+      <div class="row"><a class="btn" href="#tools">See the extras for it</a><button type="button" class="link" data-act="newboard">Do another board</button></div>
+    </div>
+  </div>
+</div>
+<div class="scene" id="scene"><div class="sunny"></div><svg class="hills" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path fill="#1a0038" d="M0 10V6l8-3 7 3 10-5 9 4 8-2 11 3 9-4 10 4 8-5 9 4 11-2v7z"/></svg><div class="shine"></div>
+<div class="stand" id="stand" aria-hidden="true"></div><button class="play" id="play" type="button" hidden>PLAY THE FILMS</button>
+<button type="button" class="sq" id="sq" aria-label="Pet Squachy"></button><p class="bub" id="bub" aria-live="off"></p></div>
+</header>
+
+<!-- SquachWatches in the Wild: the count of installs from this page, from
+     tools/install-counter (count.squachwatch.com). Stays hidden if the
+     counter cannot be reached. -->
+<section class="wild wrap" id="wild" aria-labelledby="wildLabel" hidden>
+  <div><h2 class="wild-label" id="wildLabel">SQUACHWATCHES IN THE WILD</h2><p class="wild-count" id="wildCount">0</p></div>
+  <ol class="wild-boards" id="wildBoards" aria-label="The boards installed most"></ol>
+</section>
+
+<section class="wrap" id="pick">
+  <div class="two">
+    <div class="stack">
+      <h2>KNOW YOUR BOARD ALREADY?</h2>
+      <p id="pickSub">Tap it, or type its name, its maker, or the code printed on the back.</p>
+      <input type="search" id="boardCode" autocomplete="off" spellcheck="false" placeholder="2432S028, T-Deck, M5Stack, GPS" aria-label="Search for your board">
+      <p class="board-code-answer" id="boardCodeAnswer" aria-live="polite"></p>
+      <p class="soft small">Cheap Yellow Displays have a code like <strong>ESP32-2432S028R</strong> on the back. The last letter is the touch: <strong>R</strong> you press, <strong>C</strong> you tap. Freenove boards say <strong>FNK0103</strong> or <strong>FNK0104</strong>.</p>
+      <p class="soft small">Not here? <a href="https://github.com/skizzophrenic/SquachWatch-CYD/issues" target="_blank" rel="noopener">Tell us what it is</a>.</p>
+    </div>
+    <div id="pickBox"><div class="tiles" id="boardTiles" role="radiogroup" aria-label="Board"></div></div>
+  </div>
+  <!-- The one list of boards. The tiles are drawn from it, and the release
+       job and tools/boards.py read and edit these lines: one <option> a line. -->
+  <div hidden>
+    <select id="boardSelect" aria-label="Board select">
+      <optgroup label="CHEAP YELLOW DISPLAYS (CYD)">
+      <option value="./manifest-cyd-std-next.json" data-board-id="cyd-st7789" data-cyd28="1" data-tile="cyd28" data-tilename="2.8&quot; CYD" data-tilecode="ESP32-2432S028R" data-variant="Usual screen (ST7789)" data-fast="./manifest-cyd-next.json" data-fastdefault="1" selected data-keys="cheap yellow display cyd sunton resistive st7789">2.8&quot; CYD &middot; ST7789 &mdash; ESP32-2432S028R, the usual screen</option>
+      <option value="./manifest-cyd-std-next.json" data-board-id="diymalls-jc2432w328c" data-fast="./manifest-cyd-next.json" data-fastdefault="1" data-keys="diymalls cheap yellow display cyd capacitive st7789">DIYmalls 2.8&quot; &mdash; JC2432W328C (Capacitive)</option>
+      <option value="./manifest-cyd-ili9341-next.json" data-tilename="2.8&quot; CYD" data-tilecode="ESP32-2432S028R" data-cyd28="1" data-tile="cyd28" data-variant="Older screen (ILI9341)" data-fast="./manifest-cyd-ili9341-fast-next.json" data-ocdesc="This screen usually can’t keep up at 80 MHz. Leave it unticked unless you want to try your luck." data-keys="cheap yellow display cyd sunton resistive ili9341 e32r28t 32e 240x320">2.8&quot; CYD &middot; ILI9341 &mdash; ESP32-2432S028R, older screen</option>
+      <option value="./manifest-freenove32-next.json" data-tilename="3.2&quot; Freenove" data-tilecode="FNK0103, resistive" data-keys="freenove fnk103 2432s032r resistive">3.2&quot; &middot; resistive &mdash; Freenove FNK0103</option>
+      <option value="./manifest-cyd32c-next.json" data-tilename="3.2&quot; CYD" data-tilecode="ESP32-2432S032C, capacitive" data-ocnote="The 3.2&quot; capacitive already ships at 80MHz." data-keys="cheap yellow display cyd sunton capacitive">3.2&quot; &middot; capacitive &mdash; ESP32-2432S032C (NEW)</option>
+      <option value="./manifest-cyd35-fast-next.json" data-tilename="3.5&quot; CYD" data-tilecode="ESP32-3248S035R, resistive" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton resistive e32r35t 32e 320x480">3.5&quot; &middot; resistive &mdash; ESP32-3248S035R</option>
+      <option value="./manifest-cyd35c-fast-next.json" data-tilename="3.5&quot; CYD touch" data-tilecode="ESP32-3248S035C, capacitive" data-ocnote="The 3.5&quot; only ships at 80MHz, so there is no slower build to fall back to." data-keys="cheap yellow display cyd sunton capacitive">3.5&quot; &middot; capacitive &mdash; ESP32-3248S035C</option>
+      </optgroup>
+      <optgroup label="OTHER ESP32 BOARDS">
+      <option value="./manifest-awok-next.json" data-keys="awok marauder v6 handheld">AWOK 2.4&quot; &mdash; ESP32 Marauder v6.1</option>
+      <option value="./manifest-rlphantom-r-next.json" data-keys="rl phantom cyd sunton resistive">RL Phantom 2.4&quot; &mdash; ESP32-2432S024R</option>
+      </optgroup>
+      <optgroup label="ESP32-S3 BOARDS">
+      <option value="./manifest-freenove-s3-40mhz.json" data-tilename="Freenove S3 2.8&quot;" data-tilecode="FNK0104" data-fast="./manifest-freenove-s3.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture (about 40 frames a second instead of 34); if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive">Freenove ESP32-S3 2.8&quot; &mdash; FNK0104</option>
+      <option value="./manifest-freenove-s3-35.json" data-tilename="Freenove S3 3.5&quot;" data-tilecode="FNK0104N" data-keys="freenove fnk104n esp32-s3 s3 capacitive">Freenove ESP32-S3 3.5&quot; &mdash; FNK0104N (BETA)</option>
+      <option value="./manifest-tdeck-plus.json" data-ocnote="The T-Deck's screen runs at 40MHz; there is no other build." data-keys="lilygo t-deck tdeck keyboard gps lora trackball handheld battery">LilyGo T-Deck Plus &mdash; ESP32-S3, keyboard + GPS</option>
+      <option value="./manifest-meowkit.json" data-tilename="MeowKit" data-tilecode="joystick, A and B" data-ocnote="The MeowKit runs its screen at its own full speed; there is no slower build." data-port="when the browser lists two ports, pick the CH340 one." data-keys="meowkit kickstarter cat handheld joystick buttons">MeowKit-S3 &mdash; the Kickstarter MeowKit, joystick + A/B</option>
+      </optgroup>
+      <optgroup label="ESP32-C5 BOARDS">
+      <option value="./manifest-nm-cyd-c5.json" data-tilename="RockBase NM-CYD-C5" data-tilecode="2.8&quot;, ESP32-C5" data-ocnote="The C5 runs its panel at its own full speed; there is no slower build." data-keys="rockbase nm-cyd-c5 cyd c5 esp32-c5 5ghz risc-v">RockBase NM-CYD-C5 2.8&quot; &mdash; ESP32-C5, RISC-V</option>
+      <option value="./manifest-marauder-v8.json" data-ocnote="The V8's ILI9341 runs at 40MHz, the fastest it draws clean; there is no other build." data-keys="marauder justcallmekoko v8 esp32-c5 c5 5ghz gps battery handheld">Marauder V8 &mdash; ESP32-C5, GPS + battery</option>
+      </optgroup>
+      <optgroup label="M5STACK">
+      <option value="./manifest-sticks3.json" data-ocnote="The StickS3 runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 stick sticks3 k150 battery buttons">M5Stack StickS3 &mdash; 1.14&quot; landscape, two buttons</option>
+      <option value="./manifest-cardputer-adv.json" data-ocnote="The Cardputer runs its screen at its own full speed; there is no slower build." data-keys="m5stack m5 cardputer keyboard battery">M5Stack Cardputer ADV &mdash; keyboard; not the original Cardputer</option>
+      <option value="./manifest-tab5.json" data-tilecode="5&quot; tablet, ESP32-P4" data-note="On its first start it updates its radio chip, once. Keep it plugged in for that minute." data-ocnote="The Tab5 has one build. On its first boot it offers a one-time update for its radio chip: keep it plugged in for that minute." data-keys="m5stack m5 tab5 tablet esp32-p4 p4 battery">M5Stack Tab5 &mdash; 5&quot; ESP32-P4; updates its radio on first boot</option>
+      </optgroup>
+      <optgroup label="LINUX APP (NOT FIRMWARE)">
+      <option value="./linux-cardputer-zero" data-linux="cardputer-zero" data-keys="m5stack m5 cardputer zero cm0 raspberry pi linux debian app usb wifi adapter">M5Stack Cardputer Zero &mdash; Linux app, needs a USB WiFi adapter (BETA)</option>
+      </optgroup>
+      <optgroup label="WATCHES">
+      <option value="./manifest-twatch-s3.json" data-keys="lilygo t-watch twatch watch battery lora gps">LilyGo T-Watch S3 / S3 Plus</option>
+      </optgroup>
+      <!-- Boards added and tested by the people who own them; we do not have
+           one. data-owner is their GitHub name (tools/boards.json "owner"). -->
+      <optgroup label="COMMUNITY BOARDS">
+      <option value="./manifest-crowpanel7.json" data-tilename="CrowPanel 7&quot;" data-tilecode="Elecrow Advance 7.0" data-owner="DH5DAX" data-keys="elecrow crowpanel crow advance panel">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
+      <option value="./manifest-wio-tracker-l2-pro.json" data-tilename="Wio Tracker L2 Pro" data-tilecode="Seeed Studio, touch and GPS" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz." data-keys="seeed wio tracker l2 pro gps lora handheld">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
+      <option value="./manifest-freenove-s3-gps-40mhz.json" data-tilename="Freenove S3 2.8&quot; + GPS" data-tilecode="FNK0104 with a GPS module" data-owner="imubergeek" data-fast="./manifest-freenove-s3-gps.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture; if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive gps wardrive uart module">Freenove ESP32-S3 2.8&quot; + GPS module &mdash; FNK0104, GPS on the UART port (BETA)</option>
+      <option value="./manifest-crowpanel-p4.json" data-tilename="CrowPanel 10.1&quot;" data-tilecode="Elecrow Advanced, ESP32-P4" data-owner="ak-rex" data-ocnote="The CrowPanel 10.1&quot; runs the Tab5 build&apos;s screen scaled up; there is one build." data-keys="elecrow crowpanel crow advanced 10.1 10 inch tablet esp32-p4 p4 c6">Elecrow CrowPanel Advanced 10.1&quot; &mdash; ESP32-P4 + C6 (BETA)</option>
+      <option value="./manifest-cyd24-st7789-next.json" data-tilename="2.4&quot; CYD" data-tilecode="ESP32-2432S024R, ST7789" data-owner="IMXNOOBX" data-keys="cheap yellow display cyd sunton 2.4 2432s024r resistive st7789">2.4&quot; CYD &middot; ST7789 resistive &mdash; ESP32-2432S024R (BETA)</option>
+      <option value="./manifest-zlx-esp32-2.json" data-tilename="ZLX-ESP32-2 2.8&quot;" data-tilecode="ESP32-C5, resistive" data-owner="Alpine74Rocket" data-ocnote="The ZLX runs its ST7789 at 40 MHz; there is no other build." data-keys="zlx esp32-c5 c5 5ghz risc-v 2.8 resistive st7789 gps">ZLX-ESP32-2 2.8&quot; &mdash; ESP32-C5, resistive touch (BETA)</option>
+      <option value="./manifest-cyd40-next.json" data-tilename="4.0&quot; CYD" data-tilecode="Hosyond E32R40T, resistive" data-owner="mjwgeek" data-fast="./manifest-cyd40-fast-next.json" data-keys="hosyond lcdwiki e32r40t 4.0 4 inch cheap yellow display cyd resistive st7796 speaker">Hosyond 4.0&quot; CYD &mdash; E32R40T, resistive (BETA)</option>
+      </optgroup>
+    </select>
+  </div>
+</section>
+
+<section class="wrap dark" id="tools">
+  <h2 id="toolsTitle">EXTRAS</h2>
+  <p class="soft" id="toolsFor"></p>
+  <div class="tools">
+    <div id="clockRow"><h3>SET THE CLOCK</h3><p>Sends this computer's time and time zone to the board. A fresh install does it by itself.</p><button type="button" id="clockBtn">SET TIME &amp; ZONE</button><p class="result" id="clockResult" aria-live="polite"></p></div>
+    <div id="packRow"><h3>ART PACKS</h3><p id="packDesc"></p><button type="button" id="packBtn">ADD ART PACKS</button><p class="result" id="packResult" aria-live="polite"></p></div>
+    <div id="moviePackRow" hidden><h3>MOVIE NIGHT</h3><p id="moviePackDesc">Films and games for NEWSROOM. Unzip onto a microSD card with a card reader. Needs v1.56.0 or newer.</p><div class="row"><a class="btn" id="moviePackSmall" href="#" target="_blank" rel="noopener">GET THE FILMS</a><a class="btn" id="moviePackHd" href="#" target="_blank" rel="noopener">GET THE HD FILMS</a></div></div>
+    <div id="wigleRow"><h3>WARDRIVE LOG</h3><p>With WARDRIVE on, this board keeps its log inside. This saves it as a file for WiGLE.</p><button type="button" id="wigleBtn">GET MY LOG</button><p class="result" id="wigleResult" aria-live="polite"></p></div>
+    <div id="wigleUpRow"><h3>SEND IT TO WIGLE</h3><p>Sends wardrive files to your WiGLE account, or gives your board your key so it uploads by itself.</p><button type="button" id="wigleUpBtn" aria-expanded="false" aria-controls="wiglePanel">UPLOAD TO WIGLE</button>
+      <div class="wigle-panel" id="wiglePanel" hidden>
+        <label for="wigleName">API name, from wigle.net/account<input type="text" id="wigleName" autocomplete="off" spellcheck="false" placeholder="AID..."></label>
+        <label for="wigleToken">API token<input type="password" id="wigleToken" autocomplete="off" spellcheck="false"></label>
+        <label class="r" for="wigleRemember"><input type="checkbox" id="wigleRemember">Remember them on this computer</label>
+        <label for="wigleFiles">Wardrive files: wigle-*.csv from the SD card, or the one you just saved<input type="file" id="wigleFiles" accept=".csv,.gz,text/csv" multiple></label>
+        <div class="row"><button type="button" id="wigleSendBtn">UPLOAD FILES</button><button type="button" id="wigleKeyBtn">SEND KEY TO MY BOARD</button></div>
+        <p class="soft small">The name and token go only to wigle.net, and to your board over the cable. SEND KEY is for the boards that upload on their own: Wio Tracker L2 Pro, T-Deck Plus, T-Watch S3 Plus, and the Freenove S3 GPS builds. They then have UPLOAD NOW and AUTO UPLOAD under SETTINGS &gt; WARDRIVE.</p>
+      </div>
+      <p class="result" id="wigleUpResult" aria-live="polite"></p></div>
+    <div id="logRow"><h3>READ ITS LOG</h3><p>Opens the plain installer window. Its Logs &amp; Console page shows what the board is saying.</p><button type="button" id="logBtn">OPEN THE CONSOLE</button></div>
+  </div>
+</section>
+
+<section class="wrap" id="catches"><h2>WHAT IT CATCHES</h2><p>Real screens from the real thing. It can't spot every gadget, and it never jams or attacks anything.</p>
+<div class="wall">
+<figure><video src="shots/police.mp4" poster="shots/police.png" muted loop playsinline preload="none" aria-label="A police alert filling the screen"></video><figcaption>Police gear takes over the whole screen, lights and all.</figcaption></figure>
+<figure><img src="shots/a06.png" alt="" loading="lazy"><figcaption>An AirTag that keeps turning up</figcaption></figure>
+<figure><img src="shots/a03.png" alt="" loading="lazy"><figcaption>Camera glasses</figcaption></figure>
+<figure><img src="shots/a04.png" alt="" loading="lazy"><figcaption>A card skimmer</figcaption></figure>
+<figure><img src="shots/a07.png" alt="" loading="lazy"><figcaption>A drone overhead</figcaption></figure>
+<figure><img src="shots/a08.png" alt="" loading="lazy"><figcaption>A plate reader</figcaption></figure>
+<figure><img src="shots/a17n.png" alt="" loading="lazy"><figcaption>Hacking gadgets, by name</figcaption></figure>
+<figure><img src="shots/a13.png" alt="" loading="lazy"><figcaption>A doorbell that records</figcaption></figure>
+<figure><img src="shots/a14.png" alt="" loading="lazy"><figcaption>Someone knocking devices off WiFi</figcaption></figure>
+</div>
+<ul class="names"><li>Flock cameras</li><li>Police body cameras</li><li>Camera glasses</li><li>Card skimmers</li><li>Gunshot sensors</li><li>AirTags</li><li>Drones</li><li>Plate readers</li><li>Security cameras</li><li>Samsung tags</li><li>Google tags</li><li>Tile trackers</li><li>Ring doorbells</li><li>WiFi attacks</li><li>Fake WiFi networks</li><li>iBeacons</li><li>Hacking gadgets</li><li>LoRa sensors</li><li>Smart speakers</li></ul></section>
+
+<section class="wrap sunset" id="new"><h2 id="newTitle">WHAT IT DOES</h2>
+<div class="feat"><div class="list" id="featList"></div><div class="art" id="featArt"></div></div></section>
+
+<section class="wrap dark helps" id="help"><h2>STUCK?</h2><div style="margin-top:22px">
+<details id="helpBox"><summary>My board isn't in the browser's list</summary><p>Swap the USB cable first: plenty only carry power. Plug into the computer itself, not a hub. Then install the USB driver, since most boards use a CH340 chip: <a href="https://www.wch-ic.com/downloads/ch341ser_exe.html" target="_blank" rel="noopener">Windows</a>, <a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html" target="_blank" rel="noopener">Mac</a> or <a href="https://www.wch-ic.com/downloads/CH341SER_LINUX_ZIP.html" target="_blank" rel="noopener">Linux</a>. Most Macs and Linux machines have it already.</p></details>
+<details><summary>White or torn screen</summary><p>It's not broken. The 2.8" CYD ships with one of two screens, and nobody can tell which from the outside. After an install this page asks what you see, and one click fixes it. By hand: pick your board, open "Screen, speed and erasing", untick 80 MHz, and install again. Still white? Pick the older screen there.</p></details>
+<details><summary>It keeps starting over after an update</summary><p>Install the version before it: pick your board and change Version under the install button. The last three releases are kept.</p></details>
+<details><summary>Does it work on a phone, or in Firefox or Safari?</summary><p>Plan on Chrome, Edge or Brave on a computer. There's no app to install, just the browser. After that, most boards can update over WiFi on their own.</p></details>
+<details><summary>I use Launcher</summary><p>Take the file for your board that ends in firmware.bin from <a href="https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest" target="_blank" rel="noopener">the latest release</a> and add it from Launcher. <a href="https://github.com/skizzophrenic/SquachWatch-CYD/blob/master/docs/FAQ.md#i-swap-firmware-with-launcher-will-i-lose-my-settings" target="_blank" rel="noopener">Step by step, and how to keep your settings</a>.</p></details>
+<details><summary>More about the extras</summary>
+<p><strong>Set time &amp; zone</strong> uses the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back every time it starts. Installing from this page does it for you once the board reaches its main screen, so keep the page open for a moment. A T-Watch keeps the time from then on, even through a flat battery.</p>
+<p><strong>Art packs</strong> copies every art pack this site has onto the board, and skips any it already has. Boards with room to spare (T-Deck, Wio, MeowKit, Freenove S3 2.8" and 3.5", NM-CYD-C5, Marauder V8) keep packs in their own memory and need no card; the classic CYDs keep them on the SD card. A pack is art that lives outside the firmware, like ALLEY CAT (pixel art by Alley Cat), or Squachy's 21 outfits in 3D for the boards that can show them. With a card reader you can do the same by hand: put the <code>.PAK</code> files from the release in a <code>packs</code> folder on the card.</p>
+<p><strong>Get my log</strong> is for a T-Watch S3 Plus, T-Deck Plus or Wio Tracker L2 Pro with WARDRIVE on. Those three keep the log in their own memory, with where each network and device was, and it stays there until you clear it.</p>
+<p><strong>Upload to WiGLE</strong> sends files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the one Get my log saved, or the <code>wigle-*.csv</code> files a CYD, Cardputer, Freenove or Marauder writes to its SD card.</p></details>
+<details><summary>Still stuck</summary><p>Say what happened, and which board, <a href="https://github.com/skizzophrenic/SquachWatch-CYD/issues" target="_blank" rel="noopener">on GitHub</a>.</p></details></div></section>
+
+<footer class="wrap"><p>Stay squachy out there.</p><div class="row"><a href="https://github.com/skizzophrenic/SquachWatch-CYD" target="_blank" rel="noopener">Source on GitHub</a><a href="https://github.com/skizzophrenic/SquachWatch-CYD/issues" target="_blank" rel="noopener">Report a problem</a><a href="https://talkingsasquach.com" target="_blank" rel="noopener">talkingsasquach.com</a><a href="https://ko-fi.com/squach" target="_blank" rel="noopener">Buy Squachy a coffee</a></div></footer>
+</main>
+
+<!-- Pinned: the flow drives this version's install window (see INSTALLING). Test an install on a board before moving it. -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<script>
+// ==== The page's own flow =================================================
+// One question at a time in the first screen: #flow holds one .panel per step,
+// SQ.go(step) shows it. The board picking, the counter and the serial tools
+// further down are the ones the page always had; they call SQ to move on.
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function all(q, root) { return Array.prototype.slice.call((root || document).querySelectorAll(q)); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function until(ok, ms) {
+    var t0 = Date.now();
+    while (!ok()) { if (Date.now() - t0 > ms) return false; await wait(60); }
+    return true;
+  }
+
+  var UA = navigator.userAgent;
+  var ANDROID = /Android/.test(UA);
+  var PHONE = ANDROID || /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  // Can this browser open a board's USB line? (Android's own "serial" is Bluetooth.)
+  var CAN = 'serial' in navigator && !PHONE;
+  var LAB = false;
+  try { LAB = /(?:^|[?&])lab=1(?:&|$)/.test(location.search); } catch (e) {}
+  var motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var SQ = window.SQ = {
+    CAN: CAN, LAB: LAB, step: 'idle', chosen: false, port: null, how: '', running: '',
+    version: '', latest: '', verDir: '', erase: false, again: 'find', tried: {}, fix: ''
+  };
+
+  // ---- The boards, drawn. Kind, screen width and height in inches, picture. ----
+  var ART = {
+    'cyd': ['cyd', 2.24, 1.68, '320x240'], 'cyd35-fast': ['cyd', 2.9, 1.94, '480x320'], 'cyd35c-fast': ['cyd', 2.9, 1.94, '480x320'],
+    'freenove32': ['cyd', 2.56, 1.92, '320x240'], 'cyd32c': ['cyd', 2.56, 1.92, '320x240'], 'cyd24-st7789': ['cyd', 1.93, 1.45, '320x240'],
+    'cyd40': ['cyd', 3.33, 2.22, '480x320'], 'awok': ['pcb', 1.93, 1.45, '320x240', '#22402c'], 'rlphantom-r': ['pcb', 1.93, 1.45, '320x240', '#123a4f'],
+    'freenove-s3-40mhz': ['pcb', 2.24, 1.68, '320x240', '#2b2b33'], 'freenove-s3-gps-40mhz': ['pcb', 2.24, 1.68, '320x240', '#2b2b33'],
+    'freenove-s3-35': ['pcb', 2.9, 1.94, '480x320', '#2b2b33'], 'tdeck-plus': ['deck', 2.24, 1.68, '320x240', '#55407a'],
+    'twatch-s3': ['watch', 1.09, 1.09, '240x240'], 'cardputer-adv': ['crd', .99, .56, '240x135'], 'sticks3': ['stick', .99, .56, '240x135'],
+    'tab5': ['tab', 4.36, 2.45, '1280x720'], 'meowkit': ['hand', 1.6, 1.2, '320x240', '#7a3d86'], 'wio-tracker-l2-pro': ['hand', 1.6, 1.2, '320x240', '#2f5a4d'],
+    'nm-cyd-c5': ['pcb', 2.24, 1.68, '320x240', '#1d2b57'], 'marauder-v8': ['box', 2.24, 1.68, '320x240', '#2a1745'],
+    'zlx-esp32-2': ['pcb', 2.24, 1.68, '320x240', '#4a2030'], 'crowpanel7': ['tab', 6, 3.6, '800x480'], 'crowpanel-p4': ['tab', 8.77, 5.13, '1024x600'],
+    'cardputer-zero': ['crd', 1.68, .89, '320x170']
+  };
+  var EDGE = { cyd: [.9, .4], pcb: [.72, .32], deck: [.48, 1.66], crd: [1.92, 1.56], stick: [1.12, .34], watch: [.32, 2.12], tab: [.68, .6], box: [.48, 1.5], hand: [1.44, .4] };
+  function artOf(o) {
+    if (!o) return ART.cyd;
+    if (o.dataset.linux) return ART[o.dataset.linux] || ART.cyd;
+    var m = (o.value || '').match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/);
+    var e = (m ? m[1] : '').replace(/-next$/, '');
+    // A build with no drawing yet (or a test build of a faster twin) borrows its family's.
+    return ART[e] || ART[e + '-40mhz'] || ART[e.replace(/-fast$/, '')] || (/^cyd/.test(e) ? ART.cyd : ['pcb', 2.24, 1.68, '320x240']);
+  }
+  function still(a) { return '<img src="shots/h' + a[3] + '.png" alt="">'; }
+  function draw(a, inner, cable) {
+    return '<span class="bd ' + a[0] + '" style="--W:' + a[1] + 'em;--H:' + a[2] + 'em' + (a[4] ? ';--c:' + a[4] : '') + '"><i class="a"></i><i class="k"></i><i class="sc">' + inner + '</i>' +
+      (cable ? '<i class="usb"></i><i class="cable"><u></u></i>' : '') + '</span>';
+  }
+  SQ.tileArt = function (o) {
+    var a = artOf(o), e = EDGE[a[0]], s = document.createElement('span');
+    s.className = 'art';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.setProperty('--in', Math.min(40, 148 / (a[1] + e[0]), 112 / (a[2] + e[1])).toFixed(1) + 'px');
+    s.innerHTML = draw(a, still(a));
+    return s;
+  };
+  function film(n, alt) {
+    return '<video src="shots/' + n + '.mp4" poster="shots/' + n + '.png" muted loop playsinline preload="none" aria-label="' + alt + '"></video>';
+  }
+
+  // ---- Films: only while on screen, and never by themselves under reduced motion ----
+  var seen = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) { e.target.dataset.on = e.isIntersecting ? '1' : ''; roll(e.target); });
+  }, { rootMargin: '80px' }) : null;
+  function roll(v) {
+    if (motion && (v.dataset.on || !seen)) { if (v.paused) v.play().catch(function () {}); } else if (!v.dataset.hand) v.pause();
+  }
+  function films() { all('video').forEach(function (v) { if (!v.dataset.known) { v.dataset.known = '1'; if (seen) seen.observe(v); } roll(v); }); }
+  document.addEventListener('click', function (e) {
+    var v = e.target.closest && e.target.closest('video'); if (!v) return;
+    if (v.paused) { v.dataset.hand = '1'; v.play().catch(function () {}); } else { v.dataset.hand = '1'; v.pause(); }
+  });
+  $('play').hidden = motion;
+  $('play').addEventListener('click', function () { motion = true; $('play').hidden = true; films(); frame(); });
+
+  // ---- The board in the sunset ----
+  var sceneWas = '', pct = 0;
+  function scene() {
+    var sel = $('boardSelect'), o = (SQ.chosen || SQ.step === 'back') && sel ? sel.options[sel.selectedIndex] : null;
+    var a = artOf(o), e = EDGE[a[0]], st = SQ.step, scr;
+    if (st === 'run' || st === 'lost' || st === 'fail' || (st === 'fix' && SQ.fix === 'dark')) scr = '<b></b>';
+    else if (st === 'fix') scr = SQ.fix === 'loop' ? '<img src="shots/boot.png" alt="">' : '<b class="' + SQ.fix + '"></b>';
+    else scr = a[3] === '320x240' ? film('hero', 'SquachWatch running: Squachy at sunset, a police alert, then a scan') : still(a);
+    var html = draw(a, scr, 1), stand = $('stand');
+    stand.style.setProperty('--span', Math.max(a[1] + e[0], (a[2] + e[1]) * 1.18).toFixed(2));
+    if (html !== sceneWas) { sceneWas = html; stand.innerHTML = html; }
+    stand.classList.toggle('in', !!SQ.port || /^(ask|which|run|see|fix|done)$/.test(st));
+    var u = stand.querySelector('.cable u'); if (u) u.style.height = st === 'run' ? pct + '%' : '0';
+    films();
+  }
+
+  // ---- Squachy runs the desk ----
+  var ROW = ['idle', 'wave', 'scare', 'dance', 'laugh', 'salute', 'sad', 'cheer', 'point', 'look', 'sleep'];
+  var MOOD = {
+    idle: ['wave', "Got a board? Plug it in. I'll find it."], back: ['wave', 'Look who it is. Same cable as last time?'],
+    port: ['point', 'Your browser wants a word. Pick the one that says USB.'], ask: ['look', 'Shh. It thinks slowly.'],
+    lost: ['look', "Nobody's home. It's usually the cable. Some only carry power. They know what they did."],
+    which: ['look', 'These all look the same to me too.'], ready: ['cheer', "That's a good one."],
+    run: ['dance', "I'm moving in. Please don't unplug my apartment."], fail: ['sad', 'We do not speak of this. Once more.'],
+    see: ['point', 'So. What do you see?'], fix: ['salute', 'Seen this before. One more click.'], done: ['cheer', 'WE LIVE HERE NOW.']
+  };
+  var IDLE_LINES = [
+    "Stay squachy out there.", "Big feet, bigger opsec.", "This is a browser tab. I contain multitudes.",
+    "Somewhere, a camera just got nervous.", "Nobody suspects the Sasquach.",
+    "Your smart doorbell is not your friend. Neither is its subscription.", "I don't do social media. I do antisocial media.",
+    "Every AirTag has a home. It's just not supposed to be your car.", "Free WiFi is never free. Someone's always buying something.",
+    "I read an entire Terms of Service once. It changed me.", "Privacy isn't paranoia. It's just good manners.",
+    "Eleven cables in the drawer. One of them works."
+  ];
+  var PETS = ['Hey. This is a professional environment.', 'I live in that board. Rent is one USB cable.', 'This is why they never get good photos of me.',
+              'You have petted me more than you have flashed me.', 'Okay. One more.'];
+  var sq = $('sq'), bub = $('bub'), pose = 'idle', fr = 0, sayT = 0, pets = 0, idleN = 0;
+  function frame() { sq.style.backgroundPosition = '-' + (motion ? fr % 4 : 0) * 139 + 'px -' + Math.max(0, ROW.indexOf(pose)) * 161 + 'px'; }
+  function mood() { var m = MOOD[SQ.step] || MOOD.idle; pose = m[0]; bub.textContent = m[1]; frame(); }
+  SQ.say = function (t, ms, p) {
+    clearTimeout(sayT);
+    bub.textContent = t; pose = p || 'laugh'; frame();
+    sayT = setTimeout(mood, ms || 5000);
+  };
+  setInterval(function () { if (motion && !document.hidden) { fr++; frame(); } }, 180);
+  setInterval(function () {
+    if (document.hidden || (SQ.step !== 'idle' && SQ.step !== 'back')) return;
+    SQ.say(IDLE_LINES[idleN++ % IDLE_LINES.length], 9000, idleN % 3 ? 'idle' : 'salute');
+  }, 19000);
+  var drag = null, taps = 0, tapAt = 0;
+  sq.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, m: 0 }; try { sq.setPointerCapture(e.pointerId); } catch (x) {} });
+  sq.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 6) drag.m = 1;
+    if (drag.m) { sq.style.translate = dx + 'px ' + dy + 'px'; pose = 'scare'; frame(); }
+  });
+  function drop() { if (!drag) return; var m = drag.m; drag = null; sq.style.translate = ''; if (m) SQ.say('Put me down. Gently. Thank you.', 3600); else pet(); }
+  sq.addEventListener('pointerup', drop);
+  sq.addEventListener('pointercancel', drop);
+  sq.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pet(); } });
+  function pet() {
+    var now = Date.now(); taps = now - tapAt < 700 ? taps + 1 : 1; tapAt = now;
+    if (taps >= 10) { taps = 0; return fakeAlert(); }
+    SQ.say(PETS[pets++ % PETS.length], 3600);
+  }
+  // Ten quick taps and he detects himself.
+  function fakeAlert() {
+    var o = document.createElement('div'); o.className = 'fake-alert';
+    o.innerHTML = '<b>!! DETECTION !!</b><strong>CRYPTID</strong><p>HIGH CONFIDENCE, about 420%</p><p>TALKING SASQUACH INDUSTRIES<br>MAC DE:AD:BE:EF:CA:FE<br>very close</p><p class="soft">tap anywhere to dismiss</p>';
+    document.body.appendChild(o);
+    var t = setTimeout(off, 5000);
+    function off() { clearTimeout(t); if (!o.parentNode) return; o.remove(); SQ.say('Yeah, that was me. Hi.', 5000); }
+    o.addEventListener('click', off);
+  }
+
+  // ---- Moving between the steps ----
+  var AT = { port: 1, ask: 1, lost: 0, which: 1, ready: 2, run: 2, fail: 2, see: 3, fix: 3 };
+  function panel(step) { return document.querySelector('.panel[data-step="' + (step || SQ.step) + '"]'); }
+  SQ.go = function (step, quiet) {
+    SQ.step = step;
+    all('.panel').forEach(function (p) { p.hidden = p.dataset.step !== step; });
+    var st = $('steps'), n = AT[step];
+    st.hidden = n === undefined;
+    all('li', st).forEach(function (li, i) { li.className = i < n ? 'was' : i === n ? 'on' : ''; if (i === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+    $('say').classList.toggle('low', step === 'port');
+    // The one set of tiles sits under WHICH ONE IS IT while that is asked.
+    var host = $('boardTiles'), home = step === 'which' ? $('whichBox') : $('pickBox');
+    if (host.parentNode !== home) home.appendChild(host);
+    clearTimeout(sayT); mood(); scene(); names();
+    if (quiet) return;
+    var p = panel(), h = p && p.querySelector('h1');
+    // Bring the words into view: the top of the page, or on a phone just under the picture.
+    var say = $('say'), phone = matchMedia('(max-width:860px)').matches;
+    var y = phone && step !== 'idle' ? say.getBoundingClientRect().top + scrollY : 0;
+    if (Math.abs(scrollY - y) > 30) scrollTo({ top: y, behavior: motion ? 'smooth' : 'auto' });
+    if (h) { h.tabIndex = -1; try { h.focus({ preventScroll: true }); } catch (e) {} }
+  };
+  // A line of news under the heading of the step that is showing.
+  SQ.tell = function (t, warn) {
+    var p = panel(), el = p && p.querySelector('.tell'); if (!el) return;
+    el.className = 'tell' + (warn ? ' warn' : ''); el.textContent = t || '';
+  };
+  function to(id) { var e = $(id); if (e) scrollTo({ top: e.getBoundingClientRect().top + scrollY, behavior: motion ? 'smooth' : 'auto' }); }
+
+  function option() { var s = $('boardSelect'); return s.options[s.selectedIndex]; }
+  function name() { return $('stepBoardName').textContent || 'board'; }
+  function an(t) { return (/^(?:[aeio]|AWOK|M5|RL )/i.test(t) ? 'an ' : 'a ') + t; }
+  SQ.an = an;
+  function ver(v) { return v ? 'v' + String(v).replace(/^v/, '') : ''; }
+  function sameVer(a, b) { return !!a && !!b && ver(a) === ver(b); }
+
+  // Everything on the page that says which board or which version.
+  function names() {
+    var o = option(), nm = name(), linux = !!(o && o.dataset.linux), v = ver(SQ.version);
+    $('toolsTitle').textContent = SQ.chosen ? 'EXTRAS FOR YOUR ' + nm.toUpperCase() : 'EXTRAS';
+    $('tools').hidden = SQ.chosen && linux;
+    if (!SQ.chosen) $('toolsFor').textContent = 'Pick a board and this shrinks to the ones it can use.';
+    if (SQ.latest) {
+      $('latestNote').textContent = 'The newest is ' + ver(SQ.latest) + '.';
+      $('newTitle').textContent = /^v?2\./.test(SQ.latest) ? "WHAT'S NEW IN 2.0" : 'WHAT IT DOES';
+    }
+    if (SQ.step === 'back') {
+      var l = last();
+      $('backText').innerHTML = 'Last time you put SquachWatch on ' + (/^[aeiou]/i.test(nm) ? 'an' : 'a') + ' <strong></strong>. ' +
+        (l && SQ.version && !sameVer(l.v, SQ.version) ? ver(SQ.version) + ' is out, and your settings stay where they are.' : 'You have the newest one, as far as I know.');
+      $('backText').querySelector('strong').textContent = nm;
+    }
+    if (SQ.step !== 'ready') return;
+    var lab = /manifest-lab-/.test($('installBtn').getAttribute('manifest') || '');
+    var pre = $('readyPre'), more = $('readyMore'), go = $('installGo'), title = $('readyTitle');
+    title.textContent = linux ? 'THIS ONE IS A COMPUTER' : SQ.running ? 'WELCOME BACK' : 'GOT IT';
+    if (SQ.running) {
+      pre.textContent = 'Your';
+      more.textContent = ' is running ' + ver(SQ.running) + '. ' + (lab ? 'The test build is ready for it.' : sameVer(SQ.running, SQ.version) ? 'That is the newest one. Installing it again does no harm.' : v ? v + ' is ready for it.' : '');
+    } else {
+      pre.textContent = /^an /.test(an(nm)) ? 'This is an' : 'This is a';
+      more.textContent = linux || lab ? '.' : v ? '. SquachWatch ' + v + ' is ready for it.' : '.';
+    }
+    go.textContent = lab ? 'INSTALL THE TEST BUILD' : SQ.verDir ? 'INSTALL ' + (v || 'IT').toUpperCase() : SQ.running && sameVer(SQ.running, SQ.version) ? 'INSTALL IT AGAIN' : SQ.running && v ? 'UPDATE TO ' + v.toUpperCase() : 'INSTALL SQUACHWATCH';
+    $('keepText').textContent = $('eraseChk').checked ? 'Everything on the board gets wiped first, settings and trophies too.'
+      : SQ.running ? 'Your settings, log and trophies stay.' : 'This replaces whatever is on the board now. If that is SquachWatch, your settings stay.';
+    $('portHint').hidden = !SQ.usbPhone && (!CAN || !!SQ.port);
+  }
+  SQ.names = function () { names(); scene(); };
+  $('eraseChk').addEventListener('change', names);
+
+  // A board is settled: by its own answer, a link, a tile. Straight to INSTALL.
+  SQ.ready = function (how, running) {
+    SQ.chosen = true; SQ.how = how || ''; if (how === 'link') SQ.tell(''); SQ.running = running || ''; SQ.tried = {};
+    $('eraseChk').checked = false; SQ.erase = false;
+    if (window.squachSync) window.squachSync();
+    SQ.go('ready');
+    if (how !== 'link') SQ.tell('');
+  };
+  SQ.lost = function (title, text, warn, nofix) {
+    $('lostTitle').textContent = title || 'NOTHING THERE YET';
+    SQ.go('lost');
+    SQ.tell(text || '', warn);
+    $('lostText').hidden = !!nofix;
+    panel().querySelector('.fix').hidden = !!nofix;
+    $('lostText').textContent = title ? 'If that keeps happening, try these:' : "If your board wasn't in the list, it's nearly always one of these:";
+  };
+
+  // ---- Phones, and browsers that cannot open a USB line ----
+  if (!CAN) {
+    all('.can').forEach(function (e) { e.hidden = true; });
+    all('.cant').forEach(function (e) {
+      e.hidden = false;
+      e.innerHTML = '<p class="note"></p><div class="row"><button type="button" class="go" data-act="share">' + (PHONE ? 'SEND ME THE LINK' : 'COPY THE LINK') + '</button><a class="btn" href="./emulator/">Try SquachWatch right here</a></div><p class="soft small sharelink" hidden></p>';
+      e.firstChild.innerHTML = PHONE ? '<strong>Installing takes a computer</strong> with Chrome, Edge or Brave. Send yourself the link and open it there.'
+        : "<strong>This browser can't talk to USB boards.</strong> Open this page in Chrome, Edge or Brave.";
+    });
+    // The installer can also use a phone's USB on Android, with an adapter.
+    if (ANDROID && 'usb' in navigator) {
+      $('portHint').hidden = false;
+      $('portHint').innerHTML = '<strong>Got a USB adapter for this phone?</strong> Some Android phones can install from right here. Plug the board in and try.';
+      $('portHint').classList.remove('can');
+      SQ.usbPhone = true;
+    } else $('fwInstall').querySelector('esp-web-install-button').hidden = true;
+  }
+  function link() {
+    var m = ($('installBtn').getAttribute('manifest') || '').match(/manifest-(lab-)?([a-z0-9-]+)\.json$/);
+    return 'https://squachwatch.com/' + (SQ.chosen && m ? (m[1] ? '?lab=1&board=' : '?board=') + m[2] : LAB ? '?lab=1' : '');
+  }
+  async function share() {
+    var url = link();
+    if (navigator.share && PHONE) { try { await navigator.share({ title: 'SquachWatch', text: 'Open this on a computer to install SquachWatch.', url: url }); SQ.say('Sent. Go find a real keyboard.', 5000); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    var ok = false;
+    try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {}
+    all('.sharelink').forEach(function (p) { p.hidden = false; p.textContent = url + (ok ? '  (copied)' : ''); });
+  }
+
+  // ---- What this browser installed last (kept here, sent nowhere) ----
+  function last() { try { return JSON.parse(localStorage.getItem('sqwLast') || 'null'); } catch (e) { return null; } }
+  function remember() {
+    var m = ($('installBtn').getAttribute('manifest') || '').match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/);
+    if (!m) return;
+    try { localStorage.setItem('sqwLast', JSON.stringify({ env: m[1], name: name(), v: SQ.version, at: Date.now() })); } catch (e) {}
+  }
+
+  // ---- INSTALLING ----------------------------------------------------------
+  // The flashing itself is ESP Web Tools', pinned to one version, with its own
+  // chip check, its own esptool and its own download of the manifest's files.
+  // This page only answers its questions (erase or not, yes install) and shows
+  // its progress here instead of in its window. If its insides ever look
+  // different, or someone asks for it, its own window opens as before.
+  var armed = null;
+  function disarm() { if (!armed) return; var a = armed; armed = null; clearTimeout(a.t); window.alert = a.alert; try { delete navigator.serial.requestPort; } catch (e) {} }
+  // One browser prompt: the line picked for FIND is handed to the installer too.
+  function arm() {
+    disarm();
+    var known = SQ.port, a = armed = { alert: window.alert, t: setTimeout(disarm, 120000) };
+    if (known && known.connected === false) known = null;
+    window.alert = function (m) { disarm(); fail(String(m || '')); };
+    if (!CAN) return;
+    navigator.serial.requestPort = function () {
+      var ask = Object.getPrototypeOf(navigator.serial).requestPort;
+      try { delete navigator.serial.requestPort; } catch (e) {}
+      return (known ? Promise.resolve(known) : ask.call(navigator.serial)).then(async function (p) {
+        SQ.port = p;
+        if (SQ.step === 'port') { SQ.go('run'); progress(0, 'Waking the board up.'); }
+        await SQ.freePort(p);
+        return p;
+      });
+    };
+  }
+  // Nothing else on the page may hold the line: the clock waits on it after an install.
+  SQ.freePort = async function (p) {
+    await until(function () { return !document.querySelector('ewt-install-dialog'); }, 9000);
+    if (window.squachStopClock) await window.squachStopClock();
+    if (!(await until(function () { return !p || !p.readable; }, 2500))) { try { await p.close(); } catch (e) {} }
+  };
+  // Reading with a time limit: one read stays in flight between calls, so what
+  // arrives after a quiet moment goes to the next call instead of getting lost.
+  SQ.reads = function (reader) {
+    var p = null;
+    return async function (ms) {
+      if (!p) { p = reader.read(); p.catch(function () {}); }
+      var c = await Promise.race([p, wait(ms)]);
+      if (!c) return { done: false, value: null };
+      p = null;
+      return c;
+    };
+  };
+  $('installBtn').addEventListener('click', function () {
+    var plain = SQ.plainNext; SQ.plainNext = false; SQ.plain = !!plain;
+    if (!window.customElements || !customElements.get('esp-web-install-button')) { fail('The installer itself did not load. Check your internet or your ad blocker, then reload this page.'); return; }
+    SQ.again = 'install';
+    SQ.erase = SQ.erase || $('eraseChk').checked;
+    arm();
+    if (plain) return;
+    if (SQ.port || !CAN) { SQ.go('run'); progress(0, 'Waking the board up.'); } else SQ.go('port');
+  }, true);
+
+  function progress(n, text, note) {
+    pct = n;
+    $('runPct').textContent = n + '%';
+    var b = $('runBar'); b.setAttribute('aria-valuenow', n); b.firstElementChild.style.width = n + '%';
+    b.classList.toggle('wait', !n);
+    if (text) $('runText').textContent = text;
+    $('runNote').textContent = note || "Your board's screen stays dark while this runs. That's normal.";
+    var u = document.querySelector('#stand .cable u'); if (u) u.style.height = n + '%';
+  }
+  function fail(msg) {
+    var m = msg || '', t;
+    if (/Failed to initialize/i.test(m)) t = "The board didn't answer. Most boards need a hand the first time:";
+    else if (/not supported/i.test(m)) t = 'The chip in this board is not the one in ' + an(name()) + '. Go back and pick it again, or let me find it.';
+    else if (/download|manifest|fetch/i.test(m)) t = "The files didn't arrive. Check your internet and try again.";
+    else if (/open serial port|already open|not ready|not readable/i.test(m)) t = 'Something else is using that line. Close it, then try again:';
+    else if (/did not load/.test(m)) t = m;
+    else t = "It stopped part way. Nothing is broken for good, you can always install again:";
+    $('failText').textContent = t;
+    $('failSaid').textContent = m && t !== m ? 'What the installer said: ' + m : '';
+    SQ.go('fail');
+  }
+  function finished() {
+    window.squachJustInstalled = true;           // the clock is set once the installer lets go of the line
+    if (window.squachWildHit) window.squachWildHit();
+    remember();
+    SQ.running = SQ.version; SQ.erase = false; $('eraseChk').checked = false;
+    SQ.tried[tryKey()] = 1;
+  }
+
+  // Its window is on the page but out of sight: not modal, so the page still works.
+  async function unmodal(d) {
+    await until(function () { return nativeOf(d) && nativeOf(d).open; }, 3000);
+    var n = nativeOf(d);
+    if (n && n.open && d.classList.contains('quiet')) n.close();
+    document.body.style.overflow = '';
+  }
+  function nativeOf(d) { var e = d.shadowRoot && d.shadowRoot.querySelector('ew-dialog'); return e && e.shadowRoot && e.shadowRoot.querySelector('dialog'); }
+  function reveal(d) {
+    d.classList.remove('quiet');
+    var n = nativeOf(d); if (n && !n.open) { try { n.showModal(); } catch (e) {} }
+    watchPlain(d); SQ.go('ready');
+  }
+  async function shut(d) {
+    if (!d.isConnected) return;
+    try { await d._handleClose(); } catch (e) { d.remove(); }
+    document.body.style.overflow = '';
+  }
+
+  async function drive(d) {
+    d.classList.add('quiet');
+    SQ.go('run'); progress(0, 'Waking the board up.');
+    var lost = null, t0;
+    window.addEventListener('beforeunload', hold);
+    try {
+      if (!(await Promise.race([customElements.whenDefined('ewt-install-dialog').then(function () { return true; }), wait(25000)])))
+        throw new Error('The installer itself did not load. Check your internet or your ad blocker, then reload this page.');
+      await until(function () { return d.updateComplete; }, 2000);
+      await d.updateComplete;
+      if (typeof d._startInstall !== 'function' || typeof d._confirmInstall !== 'function' || typeof d._handleClose !== 'function') { reveal(d); return; }
+      unmodal(d);
+      // It reads the manifest and listens to the board for a moment first.
+      if (!(await until(function () { return d._state === 'ERROR' || (d._manifest && d._client !== undefined); }, 20000))) throw new Error('the board went quiet');
+      if (d._state === 'ERROR') throw new Error(d._error || 'the line would not open');
+      d._startInstall(!!SQ.erase);
+      await d.updateComplete;
+      // After an install it would listen ten seconds for a WiFi setup SquachWatch does not use.
+      d._initialize = async function () { d._client = null; };
+      Promise.resolve(d._confirmInstall()).catch(function (e) { lost = e; });
+      t0 = Date.now();
+      for (;;) {
+        await wait(110);
+        if (lost) throw lost;
+        if (!d.isConnected) throw new Error('the installer closed');
+        var s = d._installState, k = s && s.state;
+        if (k === 'finished') break;
+        if (k === 'error') throw new Error(s.message);
+        if (k === 'writing') progress(Math.min(99, (s.details && s.details.percentage) || 0), 'Copying SquachWatch over.');
+        else if (k === 'erasing') progress(0, 'Wiping the board first. This part can take a minute.');
+        else if (k === 'preparing') progress(0, 'Getting the files.');
+        else if (Date.now() - t0 > 5000) progress(0, 'Still knocking.', 'Hold the BOOT button on the board now, and let go once the number moves.');
+      }
+      progress(100, 'Done.');
+      finished();
+      SQ.go('see');
+      await until(function () { return d._client !== undefined; }, 5000);
+      await shut(d);
+    } catch (e) {
+      SQ.erase = false;
+      fail(e && e.message ? e.message : 'unknown error');
+      await wait(1100);   // it lets go of the line, then opens it again
+      await shut(d);
+    } finally {
+      window.removeEventListener('beforeunload', hold);
+    }
+  }
+  function hold(e) { e.preventDefault(); e.returnValue = ''; }
+
+  // Its own window, asked for: the count and the clock work the same.
+  function watchPlain(d) {
+    var done = false;
+    new MutationObserver(function () {
+      if (d.getAttribute('state') === 'DASHBOARD' && !done && d._installState && d._installState.state === 'finished') { done = true; finished(); }
+      if (d.getAttribute('state') === 'INSTALL') done = false;
+    }).observe(d, { attributes: true, attributeFilter: ['state'] });
+    d.addEventListener('closed', function () { if (done) SQ.go('see'); }, { once: true });
+  }
+
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) {
+      Array.prototype.forEach.call(m.addedNodes, function (n) {
+        var t = (n.nodeName || '').toLowerCase();
+        if (t === 'ewt-install-dialog') { disarm(); if (SQ.plain) watchPlain(n); else drive(n); }
+        // No line picked: say what to do here, rather than in its window.
+        else if (t === 'ewt-no-port-picked-dialog' && !SQ.plain) { disarm(); n.remove(); document.body.style.overflow = ''; SQ.lost(); }
+      });
+    });
+  }).observe(document.body, { childList: true });
+
+  // The line comes and goes: some boards drop off USB and come back when they restart.
+  if (CAN) {
+    var gone = null;
+    navigator.serial.addEventListener('disconnect', function (e) { if (SQ.port && (e.target === SQ.port || e.port === SQ.port)) { gone = { i: idOf(SQ.port), at: Date.now() }; SQ.port = null; SQ.names(); } });
+    navigator.serial.addEventListener('connect', function (e) {
+      var p = e.target && e.target.getInfo ? e.target : e.port;
+      if (!SQ.port && p && gone && Date.now() - gone.at < 20000 && idOf(p) === gone.i) { SQ.port = p; gone = null; SQ.names(); }
+    });
+  }
+  function idOf(p) { try { var i = p.getInfo(); return i.usbVendorId + ':' + i.usbProductId; } catch (e) { return ''; } }
+
+  // ---- WHAT DO YOU SEE? ----
+  // The other things worth trying for this board, in order: the other screen it
+  // is sold with, then the slower setting for either.
+  function tryKey() { return $('boardSelect').selectedIndex + ($('overclockChk').checked && !$('overclockChk').disabled ? 'f' : 's'); }
+  function choices() {
+    var sel = $('boardSelect'), cur = option(), key = cur.dataset.tile, out = [];
+    var kin = key ? Array.prototype.filter.call(sel.options, function (x) { return x.dataset.tile === key && /-lab-/.test(x.value) === /-lab-/.test(cur.value); }) : [cur];
+    function idx(o) { return Array.prototype.indexOf.call(sel.options, o); }
+    kin.forEach(function (o) { if (o !== cur) out.push({ i: idx(o), fast: o.dataset.fastdefault === '1', other: true }); });
+    [cur].concat(kin.filter(function (o) { return o !== cur; })).forEach(function (o) { if (o.dataset.fast) out.push({ i: idx(o), fast: false, other: o !== cur }); });
+    return out.filter(function (c) { c.fresh = !SQ.tried[c.i + 'f'] && !SQ.tried[c.i + 's']; return !SQ.tried[c.i + (c.fast ? 'f' : 's')]; });
+  }
+  var FIX = {
+    white: ['EASY ONE', 'Two screens get sold as the same board, and nobody can tell from outside. Yours is the other one.', 'TRY THE OTHER SCREEN'],
+    torn: ['TOO MUCH COFFEE', 'Your screen wants the slower setting. Everything else stays the same.', 'INSTALL THE STEADY VERSION'],
+    loop: ['CLEAN SLATE', 'Something left over from the last firmware is in the way. This wipes the board and installs again. Settings and trophies go too.', 'WIPE IT AND INSTALL AGAIN'],
+    dark: ["LET'S WAKE IT UP", 'Press the RESET button once. Still dark? Hold BOOT, tap RESET, let go of BOOT, then try again.', 'INSTALL AGAIN'],
+    slow: ['SLOW IT DOWN', "Some of these screens can't keep up at full speed. Same again, slower this time.", 'TRY IT SLOWER'],
+    none: ['THAT ONE IS NEW TO ME', 'I have no other version to try on this board. Unplug it, plug it back in, and look again. If it stays like that, tell us which board it is and we will look at it.', 'INSTALL AGAIN']
+  };
+  var plan = null;
+  function bad(k) {
+    var c = choices(), f = FIX[k]; plan = null;
+    if (k === 'white') { plan = c[0]; f = !plan ? FIX.none : plan.fresh ? FIX.white : FIX.slow; }
+    if (k === 'torn') { plan = c.filter(function (x) { return !x.other && !x.fast; })[0]; f = plan ? FIX.torn : FIX.none; }
+    SQ.fix = k;
+    $('fixTitle').textContent = f[0]; $('fixText').textContent = f[1]; $('fixGo').textContent = f[2];
+    SQ.go('fix');
+  }
+  function fixgo() {
+    var sel = $('boardSelect'), oc = $('overclockChk');
+    if (plan) {
+      if (sel.selectedIndex !== plan.i) { sel.selectedIndex = plan.i; sel.dispatchEvent(new Event('change')); }
+      if (!oc.disabled && oc.checked !== plan.fast) { oc.checked = plan.fast; oc.dispatchEvent(new Event('change')); }
+    }
+    SQ.erase = SQ.fix === 'loop';
+    $('installGo').click();
+  }
+
+  // ---- The page's own buttons ----
+  var ACT = {
+    find: function () { if (SQ.step === 'lost' && SQ.again === 'install') { $('installGo').click(); return; } $('findBtn').click(); },
+    again: function () { $('installGo').click(); },
+    plain: function () { SQ.plainNext = true; SQ.go('ready'); $('installGo').click(); },
+    byhand: function () { SQ.go('idle', true); to('pick'); var s = $('boardCode'); if (!PHONE) try { s.focus({ preventScroll: true }); } catch (e) {} },
+    newboard: function () { SQ.chosen = false; SQ.running = ''; SQ.port = null; SQ.again = 'find'; if (window.squachSync) window.squachSync(); SQ.go('idle'); },
+    works: function () {
+      var v = ver(SQ.version);
+      $('doneText').innerHTML = 'Your <strong></strong> is running SquachWatch' + (v ? ' ' + v.replace(/[<&]/g, '') : '') + '. Tap Squachy on the board to say hello.';
+      $('doneText').querySelector('strong').textContent = name();
+      SQ.go('done');
+    },
+    bad: bad, fixgo: fixgo, see: function () { SQ.go('see'); }, share: share
+  };
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-act]');
+    if (t) { ACT[t.dataset.act](t.dataset.arg); return; }
+    var h = e.target.closest && e.target.closest('a[href^="#"]');
+    if (h && h.getAttribute('href').length > 1) { e.preventDefault(); to(h.getAttribute('href').slice(1)); }
+  });
+  var logBtn = $('logBtn');
+  if (!CAN) document.body.classList.add('nousb');   // the extras that talk to the board stay out of sight
+  else logBtn.addEventListener('click', function () { SQ.plainNext = true; $('installGo').click(); });
+
+  // While the clock is being set after an install, say so in the step that shows.
+  SQ.clock = function (t) { all('.clocklive').forEach(function (p) { p.textContent = t || ''; }); };
+  SQ.number = function (n) { var d = $('doneNumber'); d.hidden = false; d.textContent = 'That makes ' + n + ' SquachWatches in the wild. Yours is the newest.'; };
+
+  // ---- What it does ----
+  var F = [['scan', 'SCAN', 'REBUILT', 'Everything talking around you, on a radar that says how close.'], ['hunt', 'HUNT', 'REBUILT', 'Pick a tracker and walk it down. Warmer, colder, found.'],
+    ['spectrum', 'SPECTRUM', 'NEW', 'The WiFi around you as a city at night. Busy channels grow tall.'], ['sensing', 'HUMAN SENSING', 'REBUILT', 'Uses WiFi to notice when someone moves through a room. Ready in about a second.'],
+    ['news', 'NEWSROOM', 'REBUILT', 'A late show about whatever your board just found.'], ['worlds', 'WORLDS', 'REDRAWN', 'Pick what Squachy stands in front of. All of them are new.'],
+    ['outfits', 'OUTFITS', 'REDRAWN', 'Unlock them by finding things.'], ['serious', 'SERIOUS MODE', 'NEW', 'No Squachy, no jokes. Just the list, in red if you like.']];
+  function feature(i) {
+    var two = /^v?2\./.test(SQ.latest), l = $('featList'); l.textContent = '';
+    F.forEach(function (f, n) {
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', n === i ? 'true' : 'false');
+      b.textContent = f[1]; if (two && f[2]) { var em = document.createElement('em'); em.textContent = f[2]; b.appendChild(em); }
+      b.addEventListener('click', function () { feature(n); l.children[n].focus({ preventScroll: true }); });
+      l.appendChild(b);
+    });
+    $('featArt').innerHTML = draw(ART.cyd, film(F[i][0], F[i][1])) + '<p></p>';
+    $('featArt').querySelector('p').textContent = F[i][3];
+    films();
+    SQ.features = function () { feature(i); };
+  }
+  feature(0);
+
+  // Called once everything below has run.
+  SQ.start = function () {
+    $('labNote').hidden = !LAB;
+    var l = last(), quiet = SQ.step !== 'idle' || LAB;
+    if (!quiet && l && l.env && window.squachPickEnv && window.squachPickEnv(l.env)) { SQ.chosen = true; window.squachSync(); SQ.go('back', true); }
+    else if (SQ.step === 'idle') SQ.go('idle', true);
+    SQ.names();
+  };
+})();
+</script>
+<script>
+// The movie packs live on a release, not on this site (too big for Pages, and
+// release files cannot be fetched from a page). Set THEATER_PACK_TAG to the
+// release that carries the zips; blank keeps the row hidden.
+(function () {
+  var THEATER_PACK_TAG = 'v1.55.2';   // the zips are on this release
+  if (!THEATER_PACK_TAG) return;
+  var base = 'https://github.com/skizzophrenic/SquachWatch-CYD/releases/download/' + THEATER_PACK_TAG + '/';
+  document.getElementById('moviePackSmall').href = base + 'squachwatch_theater_pack.zip';
+  document.getElementById('moviePackHd').href = base + 'squachwatch_theater_hd_pack.zip';
+  document.getElementById('moviePackRow').dataset.ready = '1';
+})();
+
+(function () {
+  function say(t, ms) { SQ.say(t, ms); }
+
+  // ---- SquachWatches in the Wild ----------------------------------------
+  // One POST to count.squachwatch.com when an install finishes, naming the
+  // board (from the install button's manifest); nothing else is sent. The
+  // page shows the running total and the five boards seen most.
+  (function () {
+    var API = 'https://count.squachwatch.com';
+    var NAMES = {
+      'cyd': '2.8" CYD', 'cyd-fast': '2.8" CYD', 'cyd-ili9341': '2.8" CYD', 'cyd-ili9341-fast': '2.8" CYD',
+      'freenove32': '3.2" Freenove', 'cyd32c': '3.2" CYD', 'cyd35-fast': '3.5" CYD', 'cyd35c-fast': '3.5" CYD',
+      'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
+      'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-gps': 'Freenove S3 2.8"', 'freenove-s3-gps-40mhz': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
+      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
+      'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5',
+      'freenove-s3-40mhz': 'Freenove S3 2.8"', 'cyd24-st7789': '2.4" CYD', 'cyd40': '4.0" CYD', 'cyd40-fast': '4.0" CYD',
+      'zlx-esp32-2': 'ZLX-ESP32-2', 'crowpanel-p4': 'CrowPanel P4'
+    };
+    // A classic board's build on the updater layout (-next) counts with the
+    // build it replaced: cyd-std-next was cyd, cyd-next was cyd-fast.
+    window.squachOldBuild = function (e) {
+      if (!/-next$/.test(e || '')) return '';
+      var b = e.slice(0, -5);
+      return b === 'cyd-std' ? 'cyd' : b === 'cyd' ? 'cyd-fast' : b;
+    };
+    var box = document.getElementById('wild');
+    var countEl = document.getElementById('wildCount');
+    var boardsEl = document.getElementById('wildBoards');
+    var shown = 0;
+    if (!box || !countEl) return;
+
+    function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
+    function countTo(target) {
+      var from = shown, start = null, dur = shown ? 600 : 1400;
+      // Straight to the number for anyone who asked for less motion, or if this tab is not on show.
+      if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { shown = target; countEl.textContent = fmt(target); return; }
+      function step(t) {
+        if (start === null) start = t;
+        var k = Math.min(1, (t - start) / dur);
+        var e = 1 - Math.pow(1 - k, 3);
+        countEl.textContent = fmt(from + (target - from) * e);
+        if (k < 1) requestAnimationFrame(step); else shown = target;
+      }
+      requestAnimationFrame(step);
+    }
+    function render(d) {
+      if (!d || typeof d.total !== 'number') return;
+      box.hidden = false;
+      // The board tiles put the most-installed boards first.
+      window.squachBoardCounts = d.boards || {};
+      document.dispatchEvent(new Event('squachcounts'));
+      countTo(d.total);
+      // Board families, merged by shown name, most first.
+      var fam = {};
+      Object.keys(d.boards || {}).forEach(function (k) {
+        var n = NAMES[k] || NAMES[window.squachOldBuild(k)]; if (!n) return;
+        fam[n] = (fam[n] || 0) + d.boards[k];
+      });
+      var top = Object.keys(fam).sort(function (a, b) { return fam[b] - fam[a]; }).slice(0, 5);
+      boardsEl.innerHTML = '';
+      top.forEach(function (n) {
+        var li = document.createElement('li');
+        var b = document.createElement('b'); b.textContent = n;
+        var bar = document.createElement('i'); bar.style.setProperty('--p', (fam[n] * 100 / fam[top[0]]).toFixed(1) + '%');
+        var num = document.createElement('span'); num.textContent = fmt(fam[n]);
+        li.appendChild(b); li.appendChild(bar); li.appendChild(num);
+        boardsEl.appendChild(li);
+      });
+    }
+    fetch(API + '/', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(render)
+      .catch(function () { /* no counter: the box stays hidden */ });
+
+    window.squachWildHit = function () {
+      var btn = document.getElementById('installBtn');
+      var mf = btn ? (btn.getAttribute('manifest') || '') : '';
+      var m = mf.match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/);
+      if (!m) return;
+      fetch(API + '/hit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ board: m[1] })
+      })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d) return;
+          render(d);
+          if (typeof d.total === 'number') SQ.number(fmt(d.total));
+          countEl.classList.remove('bump'); void countEl.offsetWidth; countEl.classList.add('bump');
+        })
+        .catch(function () {});
+    };
+  })();
+
+  // ---- Board picker -----------------------------------------------------
+  // Swaps which manifest the install button targets -- esp-web-tools'
+  // <esp-web-install-button> reactively re-reads its manifest attribute
+  // on change (its own documented board-picker pattern), so this is
+  // just a plain attribute swap, no re-render plumbing needed. Also
+  // tells the flow at the top (SQ) which version that is.
+  (function () {
+    var select = document.getElementById('boardSelect');
+    var installBtn = document.getElementById('installBtn');
+    var versionNote = document.getElementById('versionNote');
+    var ocRow = document.getElementById('overclockRow');
+    var ocChk = document.getElementById('overclockChk');
+    var ocDesc = document.getElementById('overclockDesc');
+    var ocNote = document.getElementById('ocNote');
+    if (!select || !installBtn) return;
+
+    // ---- Unlisted lab build ---------------------------------------------
+    // squachwatch.com/?lab=1 adds a development build to the picker. It is
+    // UNLISTED, not secret: this repo and this Pages site are both public,
+    // so anyone who knows the parameter can flash it. That is fine -- the
+    // point is that nobody arrives at an unfinished feature by accident,
+    // not that nobody can reach it.
+    //
+    // The option is only added when the manifest is actually deployed. A
+    // real release ships a site without it, so ?lab=1 after v1.5.22 finds
+    // nothing and silently leaves the picker alone rather than offering a
+    // button that 404s.
+    try {
+      if (/(?:^|[?&])lab=1(?:&|$)/.test(window.location.search)) {
+        // One entry per lab board. Each is added only if its manifest is
+        // actually deployed, so a site built without one silently leaves the
+        // picker alone rather than offering a button that 404s.
+        //
+        // One per board the release workflow's lab branch publishes. A
+        // named lab run (the "label" input) puts its name in each one.
+        // The site's manifest-lab-index.json lists every test build it
+        // carries (tools/boards.py lab-index); the fixed list is the fallback
+        // for a site deployed before that file existed.
+        var fallback = ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
+         './manifest-lab-cyd-ili9341.json', './manifest-lab-cyd-ili9341-fast.json',
+         './manifest-lab-rlphantom-r.json', './manifest-lab-freenove32.json',
+         './manifest-lab-twatch-s3.json', './manifest-lab-freenove-s3.json', './manifest-lab-freenove-s3-gps.json', './manifest-lab-freenove-s3-gps-40mhz.json', './manifest-lab-freenove-s3-35.json',
+         './manifest-lab-crowpanel7.json', './manifest-lab-cyd32c.json',
+         './manifest-lab-cyd35-fast.json', './manifest-lab-nm-cyd-c5.json', './manifest-lab-marauder-v8.json',
+         './manifest-lab-cyd35c-fast.json', './manifest-lab-sticks3.json',
+         './manifest-lab-cardputer-adv.json', './manifest-lab-tdeck-plus.json', './manifest-lab-meowkit.json', './manifest-lab-wio-tracker-l2-pro.json',
+         './manifest-lab-tab5.json'];
+        var labs = fetch('./manifest-lab-index.json', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : fallback; })
+          .catch(function () { return fallback; })
+          .then(function (list) {
+            return Promise.all(list.map(function (path) {
+              return fetch(path, { cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (m) { return m ? { path: path, m: m } : null; })
+                .catch(function () { return null; /* not deployed; nothing to add */ });
+            }));
+          });
+        // All at once, in this order, in a TEST BUILDS group at the TOP of
+        // the list, so on this page they come first and the released builds
+        // are the ones you have to go looking for.
+        labs.then(function (found) {
+          found = found.filter(Boolean);
+          if (!found.length) return;
+          var keep = select.options[select.selectedIndex];
+          var g = document.createElement('optgroup');
+          g.label = 'TEST BUILDS';
+          found.forEach(function (f) {
+            var o = document.createElement('option');
+            o.value = f.path;
+            o.textContent = (f.m.name || 'LAB — development build') + (f.m.version ? '  (' + f.m.version + ')' : '');
+            // A new board's first release (boards.json "stage": "lab") is
+            // taken off the public list; tools/boards.py site keeps its
+            // option's owner, port hint, overclock note and search words in
+            // the lab manifest, so the copy here says the same things.
+            var d = f.m.sqw_option;
+            if (d && typeof d === 'object') {
+              ['owner', 'port', 'ocnote', 'keys'].forEach(function (k) {
+                if (typeof d[k] === 'string' && d[k]) o.dataset[k] = d[k];
+              });
+            }
+            g.appendChild(o);
+          });
+          select.insertBefore(g, select.firstChild);
+          if (keep) keep.selected = true;
+          // ?lab=1&board=tab5 opens with that board's test build picked:
+          // the link to send a tester, so there is nothing to choose wrong.
+          var want = (window.location.search.match(/[?&]board=([a-z0-9-]+)/) || [])[1];
+          if (want) {
+            for (var i = 0; i < select.options.length; i++) {
+              // An old-layout name (cyd) means its current build (cyd-next):
+              // the old one is frozen and has no test build of its own.
+              if (select.options[i].value === './manifest-lab-' + want + '.json' ||
+                  select.options[i].value === './manifest-lab-' + want + '-next.json') {
+                select.selectedIndex = i;
+                applySelection('board');
+                SQ.ready('link');
+                SQ.tell('A test build, from your link. Check that this is your board, plug it in, and press Install.');
+                break;
+              }
+            }
+          }
+        });
+      }
+    } catch (e) { /* location unavailable in some embeddings */ }
+
+    // The manifest's own "version" field is stamped with the release
+    // tag by .github/workflows/release-flasher.yml at deploy time (the
+    // copy committed to the repo just stays a "0.0.0" placeholder --
+    // only the one actually deployed alongside this page on GitHub
+    // Pages carries the real value), so fetching it here is the only
+    // way this page can show a real version without hardcoding one
+    // that'd silently go stale the next release. Re-fetched on every
+    // board change since each board gets its own manifest file, even
+    // though in practice all three get stamped with the same tag in
+    // one release run.
+    var versionReqSeq = 0;
+    function loadVersion(manifestUrl) {
+      if (!versionNote) return;
+      var seq = ++versionReqSeq;
+      versionNote.textContent = 'Checking the version...';
+      fetch(manifestUrl, { cache: 'no-store' })
+        .then(function (r) {
+          // A board added in a newer release has no manifest in an older
+          // release's directory. Say so and hide the button, rather than
+          // letting the install dialog fail on a 404 it cannot explain.
+          if (r.status === 404) return { missing: true };
+          return r.json();
+        })
+        .then(function (m) {
+          if (seq !== versionReqSeq) return; // a newer request already landed
+          if (m && m.missing) {
+            versionNote.textContent = 'This board is not in that version. Pick a newer one.';
+            SQ.version = ''; SQ.names();
+            installBtn.style.display = 'none';
+            return;
+          }
+          installBtn.style.display = '';
+          SQ.version = m && m.version ? String(m.version) : ''; SQ.verDir = verDir;
+          if (!verDir && !/manifest-lab-/.test(manifestUrl) && SQ.version) { SQ.latest = SQ.version; if (SQ.features) SQ.features(); }
+          versionNote.textContent = !SQ.version ? '' : /manifest-lab-/.test(manifestUrl) ? 'Test build: ' + SQ.version : verDir ? 'An older one. Your board can always come back to the newest.' : '';
+          SQ.names();
+        })
+        .catch(function () {
+          if (seq !== versionReqSeq) return;
+          installBtn.style.display = '';
+          versionNote.textContent = '';
+        });
+    }
+
+    // The overclock checkbox is not a setting the firmware reads -- it
+    // picks a different build. cyd-fast/cyd-ili9341-fast are the same
+    // sources with -DSPI_FREQUENCY=80000000, published as their own
+    // manifests, so ticking the box swaps which one the install button
+    // targets and unticking it is a reflash rather than a menu the user
+    // has to find on a display that may be the thing that broke.
+    //
+    // Offered for the 2.8" boards only, hence data-fast living on those
+    // two <option>s rather than a flag here: AWOK and the RL Phantom run
+    // their touchscreen on the display's SPI bus through TFT_eSPI's own touch path, which
+    // reads SPI_FREQUENCY directly, so overclocking the panel would
+    // also overclock touch. An option with no data-fast disables the
+    // row instead of silently ignoring the tick.
+    var OC_DESC_ON =
+      "About 34 frames a second instead of 20. On by default for this board. If the screen stays " +
+      "white or shows torn lines, untick it and install again.";
+    var OC_DESC_OFF =
+      "This board has one speed: its touch shares the screen's wiring, so a faster screen would upset touch.";
+    var OVERCLOCK_LINE =
+      "80 MHz on. If it comes up white or torn, that screen said no: install again with the box unticked.";
+
+    // Which release directory the manifest lives in. "" is the latest,
+    // which sits at the site root; older ones are in <tag>/ subdirectories
+    // laid down by the release workflow.
+    var verDir = '';
+    var verSel = document.getElementById('versionSelect');
+    var verRow = document.getElementById('versionRow');
+
+    fetch('./versions.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) {
+        if (!v || !v.versions || v.versions.length < 2) return;   // nothing to roll back to
+        v.versions.forEach(function (e, i) {
+          var o = document.createElement('option');
+          o.value = e.dir;
+          o.textContent = e.tag + (i === 0 ? ' (latest)' : '');
+          verSel.appendChild(o);
+        });
+        if (verRow) verRow.hidden = false;
+      })
+      .catch(function () { /* no picker; latest still works */ });
+
+    if (verSel) {
+      verSel.addEventListener('change', function () {
+        verDir = verSel.value;
+        applySelection('version');
+      });
+    }
+
+    function applySelection(announce) {
+      var opt = select.options[select.selectedIndex];
+      // A Linux app (the Cardputer Zero) is downloaded, not flashed: the
+      // download panel takes the install step's place, and the board tools
+      // in step 3 (they talk to firmware over USB) go away.
+      var isLinux = !!opt.dataset.linux;
+      var lp = document.getElementById('linuxPanel'), fw = document.getElementById('fwInstall'),
+          s3 = null;
+      if (lp) lp.hidden = !isLinux;
+      if (fw) fw.hidden = isLinux;
+      if (isLinux) {
+        if (announce === 'board') say('The Zero needs a USB WiFi adapter that does monitor mode, or it only sees Bluetooth.', 9000);
+        return;
+      }
+      var fast = opt.dataset.fast;
+      // A new board (or the page opening) puts the box back to that board's
+      // own default: on for the usual ST7789 2.8", which almost always takes
+      // 80 MHz; off for everything else. A tick the user changes stays theirs
+      // until they pick another board.
+      if (ocChk && (announce === 'board' || announce === null)) ocChk.checked = opt.dataset.fastdefault === '1';
+      if (ocRow) {
+        ocRow.hidden = !fast;
+        if (ocNote) { ocNote.hidden = !!fast; ocNote.textContent = opt.dataset.ocnote || OC_DESC_OFF; }
+        if (ocChk) ocChk.disabled = !fast;
+        // A board may say WHY the row is off rather than take the default
+        // reason, which is about a shared touch bus and is not every board's.
+        if (ocDesc) ocDesc.textContent = fast ? (opt.dataset.ocdesc || OC_DESC_ON)
+                                              : (opt.dataset.ocnote || OC_DESC_OFF);
+      }
+      var useFast = !!fast && !!(ocChk && ocChk.checked && !ocChk.disabled);
+      // Board and overclock choose WHICH manifest; the version picker
+      // chooses which release's copy of it. The manifest's own relative
+      // paths then resolve to the binaries beside it.
+      var manifest = './' + verDir + (useFast ? fast : opt.value).replace(/^\.\//, '');
+      installBtn.setAttribute('manifest', manifest);
+      if (announce === 'overclock' && useFast) say(OVERCLOCK_LINE, 8000);
+      if (announce === 'version' && verDir) {
+        say("Rolling back. If that one behaves, tell me which build broke it.", 8000);
+      }
+      loadVersion(manifest);
+    }
+
+    select.addEventListener('change', function () { applySelection('board'); });
+    if (ocChk) ocChk.addEventListener('change', function () { applySelection('overclock'); });
+    applySelection(null);
+
+    // "Which one do I have?": the code printed on the back of the board picks
+    // the entry. The patterns are the codes the boards carry; a code this
+    // list does not know says so instead of guessing.
+    var codeIn = document.getElementById('boardCode');
+    var codeOut = document.getElementById('boardCodeAnswer');
+    var CODES = [
+      { re: /JC2432W328C/,           boardId: 'diymalls-jc2432w328c',   say: 'That’s the DIYmalls 2.8" (JC2432W328C), with capacitive touch. Tap it to go on.' },
+      { re: /2432S028/,             v: './manifest-cyd-std-next.json',         say: 'That’s the 2.8" CYD. Tap it to go on.' },
+      { re: /E32R28|32E.*240X320|32E.*2\.8|2\.8.*32E/, v: './manifest-cyd-ili9341-next.json', say: 'That’s the ESP32-32E 2.8" (E32R28T): the 2.8" CYD with the older screen. Tap it to go on.' },
+      { re: /E32R35|32E.*320X480|32E.*3\.5|3\.5.*32E/, v: './manifest-cyd35-fast-next.json', say: 'That’s the ESP32-32E 3.5" (E32R35T), the 3.5" resistive. Tap it to go on.' },
+      { re: /ESP32-?32E$/, v: null, say: 'ESP32-32E boards come in 2.8" and 3.5". Add the size or the resolution printed beside it, e.g. 32E 240x320.' },
+      { re: /2432S032C/,            v: './manifest-cyd32c-next.json',      say: 'That’s the 3.2" capacitive. Tap it to go on.' },
+      { re: /FNK0?103|2432S032R?$/, v: './manifest-freenove32-next.json',  say: 'That’s the 3.2" resistive. Tap it to go on.' },
+      { re: /3248S035C/,            v: './manifest-cyd35c-fast-next.json', say: 'That’s the 3.5" capacitive. Tap it to go on.' },
+      { re: /3248S035/,             v: './manifest-cyd35-fast-next.json',  say: 'That’s the 3.5". Tap it to go on.' },
+      { re: /2432S024R.*ST7789|ST7789.*2432S024R/, v: './manifest-cyd24-st7789-next.json', say: 'That’s the 2.4" CYD with an ST7789. Tap it to go on.' },
+      { re: /2432S024R/,            v: './manifest-rlphantom-r-next.json', say: 'That’s the RL Phantom 2.4" with ILI9341. Tap it to go on.' },
+      { re: /2432S024C/,            v: null,                          say: 'The capacitive 2.4" isn’t on the flasher yet.' },
+      { re: /AWOK|MARAUDER/,        v: './manifest-awok-next.json',        say: 'That’s the AWOK 2.4". Tap it to go on.' },
+      { re: /FNK0?104N/,            v: './manifest-freenove-s3-35.json', say: 'That’s the Freenove ESP32-S3 3.5" (BETA). Tap it to go on.' },
+      { re: /FNK0?104/,             v: './manifest-freenove-s3-40mhz.json', say: 'That’s the Freenove ESP32-S3 2.8". Tap it to go on.' },
+      { re: /CROWPANEL|CROW/,       v: './manifest-crowpanel7.json',  say: 'That’s the CrowPanel 7" (BETA). Tap it to go on.' },
+      { re: /T-?WATCH/,             v: './manifest-twatch-s3.json',   say: 'That’s a T-Watch S3. Tap it to go on.' },
+      { re: /(?:WIO(?:TRACKER)?)?L2-?PRO/, v: './manifest-wio-tracker-l2-pro.json', say: 'That’s the Seeed Studio Wio Tracker L2 Pro. Tap it to go on.' },
+      { re: /T-?DECK/,              v: './manifest-tdeck-plus.json',  say: 'That’s the LilyGo T-Deck Plus. Tap it to go on.' },
+      { re: /MEOW/,                 v: './manifest-meowkit.json',     say: 'That’s the MeowKit-S3. Tap it to go on, and pick the CH340 line when the browser asks.' },
+      { re: /STICK-?S3|K150/,       v: './manifest-sticks3.json',     say: 'That’s the M5Stack StickS3. Tap it to go on.' },
+      { re: /CARDPUTER.*ADV/,       v: './manifest-cardputer-adv.json', say: 'That’s the Cardputer ADV. Tap it to go on.' },
+      { re: /CARDPUTER/,            v: null,                          say: 'Only the Cardputer ADV is on the flasher. The original Cardputer has a different keyboard and is not supported yet.' }
+    ];
+    if (codeIn && codeOut) codeIn.addEventListener('input', function () {
+      var v = codeIn.value.toUpperCase().replace(/\s+/g, '');
+      codeOut.className = 'board-code-answer';
+      window.squachCodeHit = false;
+      if (v.length < 4) { codeOut.textContent = ''; return; }
+      for (var i = 0; i < CODES.length; i++) {
+        if (!CODES[i].re.test(v)) continue;
+        if (CODES[i].boardId) {
+          // Two named boards may intentionally share one firmware manifest.
+          // Select by option identity so this lookup does not fall back to
+          // the first option with the same value (the generic CYD entry).
+          for (var j = 0; j < select.options.length; j++) {
+            if (select.options[j].dataset.boardId === CODES[i].boardId) {
+              select.selectedIndex = j;
+              applySelection('board');
+              break;
+            }
+          }
+        } else if (CODES[i].v) {
+          // A community board on its first release has no option of its own:
+          // the release step moves it to the ?lab=1 list as manifest-lab-*.
+          // Pick that copy when it is listed; otherwise say where it lives.
+          var want = CODES[i].v, labV = want.replace('./manifest-', './manifest-lab-'), was = select.value;
+          select.value = want;
+          if (select.value !== want) select.value = labV;
+          if (select.value === want || select.value === labV) applySelection('board');
+          else {
+            select.value = was;
+            codeOut.className = 'board-code-answer warn';
+            codeOut.textContent = CODES[i].say.replace(/ Tap it to go on\.$/, '') +
+              ' It’s a community board on the test list for now: open squachwatch.com/?lab=1 to install it.';
+            return;
+          }
+        }
+        else codeOut.className = 'board-code-answer warn';
+        window.squachCodeHit = !!(CODES[i].v || CODES[i].boardId);
+        codeOut.textContent = CODES[i].say;
+        return;
+      }
+      // Not a code we know: the tiles below show what the words match.
+      if (window.squachBoardMatches && window.squachBoardMatches(codeIn.value) > 0) { codeOut.textContent = ''; return; }
+      codeOut.className = 'board-code-answer warn';
+      var noChip = window.squachChipNone ? window.squachChipNone(codeIn.value) : '';
+      codeOut.textContent = noChip ? 'SquachWatch has no build for the ' + noChip + ' chip yet. Tell us the board on GitHub and we’ll look at it.'
+                                   : 'Nothing matches that. Tell us what it is on GitHub and we’ll look at it.';
+    });
+  })();
+
+  // ---- Set time & zone -------------------------------------------------
+  // The firmware reads two lines on its console at 2,000,000 baud: TIME
+  // <epoch seconds> and ZONE <name>. The browser knows both. Opening the
+  // port pulses the board's reset line, so the lines go out after it has
+  // had time to boot, and the boot-time update check with it.
+  var clockBtn = document.getElementById('clockBtn');
+  var clockResult = document.getElementById('clockResult');
+  var wigleBtn = document.getElementById('wigleBtn');
+  var wigleResult = document.getElementById('wigleResult');
+  var packBtn = document.getElementById('packBtn');
+  var packResult = document.getElementById('packResult');
+  if (packBtn) {
+    if (!SQ.CAN) {
+      packBtn.disabled = true;
+      packBtn.textContent = 'NEEDS CHROME ON A COMPUTER';
+    } else {
+      packBtn.addEventListener('click', addArtPacks);
+    }
+  }
+  if (wigleBtn) {
+    if (!SQ.CAN) {
+      wigleBtn.disabled = true;
+      wigleBtn.textContent = 'NEEDS CHROME ON A COMPUTER';
+    } else {
+      wigleBtn.addEventListener('click', downloadWigle);
+    }
+  }
+  if (clockBtn) {
+    if (!SQ.CAN) {
+      clockBtn.disabled = true;
+      clockBtn.textContent = 'NEEDS CHROME ON A COMPUTER';
+    } else {
+      clockBtn.addEventListener('click', setBoardClock);
+      // After an install, set the board's clock and zone without being asked,
+      // so a board with no WiFi, GPS or clock chip still knows the date (the
+      // December look, the trail times, DESK MODE). Only after a finished
+      // install, not after Connect just to look. The install dialog is removed
+      // from the page when it closes, which is the one signal that the port
+      // is free again; it carries the port it used.
+      new MutationObserver(function (muts) {
+        muts.forEach(function (m) {
+          m.removedNodes.forEach(function (n) {
+            if (!n.tagName || n.tagName.toLowerCase() !== 'ewt-install-dialog') return;
+            if (!window.squachJustInstalled || clockBtn.disabled) return;
+            window.squachJustInstalled = false;
+            var mf = (document.getElementById('installBtn') || { getAttribute: function () { return ''; } }).getAttribute('manifest') || '';
+            var watch = mf.indexOf('twatch') >= 0;
+            var go = function (p) {
+              if (!p) return;
+              setBoardClock(null, { port: p, watch: watch });
+            };
+            if (n.port) { go(n.port); return; }
+            navigator.serial.getPorts().then(function (ports) {
+              // The install's port when there is only one to choose from; a
+              // watch is the one on the S3's own USB.
+              go(watch ? ports.filter(isNativeUsb)[0] : (ports.length === 1 ? ports[0] : null));
+            });
+          });
+        });
+      }).observe(document.body, { childList: true });
+    }
+  }
+
+  // The browser's zone name onto the firmware's short table. Anything
+  // unlisted lands on UTC and the result says so.
+  function zoneForBrowser() {
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    var rules = [
+      [/^America\/(New_York|Detroit|Toronto|Montreal|Nassau|Indiana|Kentucky|Indianapolis|Louisville|Iqaluit|Port-au-Prince)/, 'US EASTERN'],
+      [/^America\/(Chicago|Winnipeg|Menominee|North_Dakota|Rankin_Inlet|Resolute|Matamoros)/, 'US CENTRAL'],
+      [/^America\/(Mexico_City|Monterrey|Merida|Bahia_Banderas|Chihuahua|Guatemala|Costa_Rica|El_Salvador|Tegucigalpa|Managua|Belize|Regina|Swift_Current)/, 'MEXICO'],
+      [/^America\/(Denver|Edmonton|Boise|Yellowknife|Inuvik|Cambridge_Bay|Ojinaga|Ciudad_Juarez)/, 'US MOUNTAIN'],
+      [/^America\/(Phoenix|Hermosillo|Mazatlan|Creston|Dawson_Creek|Fort_Nelson|Whitehorse|Dawson)/, 'ARIZONA'],
+      [/^America\/(Los_Angeles|Vancouver|Tijuana)/, 'US PACIFIC'],
+      [/^America\/(Anchorage|Juneau|Sitka|Nome|Yakutat|Metlakatla)/, 'ALASKA'],
+      [/^Pacific\/Honolulu/, 'HAWAII'],
+      [/^America\/(Bogota|Lima|Guayaquil|Panama|Cancun|Jamaica|Cayman|Atikokan|Coral_Harbour|Eirunepe|Rio_Branco)/, 'COLOMBIA'],
+      [/^America\/Santiago/, 'CHILE'],
+      [/^America\/(Halifax|Glace_Bay|Moncton|Goose_Bay|Bermuda|Puerto_Rico|Santo_Domingo)/, 'ATLANTIC'],
+      [/^America\/St_Johns/, 'NEWFOUNDLAND'],
+      [/^America\/(Argentina|Buenos_Aires|Montevideo|Punta_Arenas)/, 'ARGENTINA'],
+      [/^America\/(Sao_Paulo|Fortaleza|Recife|Bahia|Belem|Maceio|Araguaina|Santarem|Cayenne|Paramaribo)/, 'BRAZIL'],
+      [/^(Europe\/(London|Dublin|Lisbon|Belfast|Guernsey|Jersey|Isle_of_Man)|Atlantic\/(Canary|Faroe|Madeira))/, 'UK'],
+      [/^Asia\/(Jerusalem|Tel_Aviv)/, 'ISRAEL'],
+      [/^Europe\/(Athens|Helsinki|Kiev|Kyiv|Bucharest|Sofia|Riga|Tallinn|Vilnius|Chisinau|Mariehamn|Nicosia)|^Asia\/(Nicosia|Beirut)|^Africa\/Cairo/, 'EU EASTERN'],
+      [/^Europe\/Istanbul|^Asia\/Istanbul/, 'TURKEY'],
+      [/^Europe\/(Moscow|Minsk|Kirov|Simferopol|Volgograd)|^Asia\/(Riyadh|Baghdad|Qatar|Bahrain|Kuwait|Aden|Amman|Damascus)/, 'MOSCOW'],
+      [/^Africa\/(Lagos|Algiers|Tunis|Casablanca|El_Aaiun|Kinshasa|Luanda|Douala|Libreville|Malabo|Niamey|Ndjamena|Porto-Novo|Bangui|Brazzaville)/, 'W AFRICA'],
+      [/^Africa\/(Johannesburg|Maputo|Harare|Windhoek|Lusaka|Lubumbashi|Blantyre|Gaborone|Kigali|Bujumbura|Maseru|Mbabane|Tripoli|Juba|Khartoum)/, 'S AFRICA'],
+      [/^Africa\/(Nairobi|Addis_Ababa|Dar_es_Salaam|Kampala|Mogadishu|Djibouti|Asmara)|^Indian\/(Antananarivo|Comoro|Mayotte)/, 'E AFRICA'],
+      [/^Asia\/(Dubai|Muscat|Baku|Tbilisi|Yerevan)|^Europe\/(Samara|Astrakhan|Saratov|Ulyanovsk)|^Indian\/(Mauritius|Reunion|Mahe)/, 'GULF'],
+      [/^Europe\//, 'EU CENTRAL'],
+      [/^Asia\/(Karachi|Almaty|Qostanay|Tashkent|Samarkand|Dushanbe|Ashgabat|Yekaterinburg)|^Indian\/Maldives/, 'PAKISTAN'],
+      [/^Asia\/(Kolkata|Calcutta|Colombo)/, 'INDIA'],
+      [/^Asia\/(Dhaka|Dacca|Bishkek|Omsk|Thimphu)/, 'BANGLADESH'],
+      [/^Asia\/(Bangkok|Ho_Chi_Minh|Saigon|Jakarta|Pontianak|Phnom_Penh|Vientiane|Novosibirsk|Krasnoyarsk|Barnaul|Tomsk|Hovd)|^Indian\/Christmas/, 'SE ASIA'],
+      [/^Asia\/(Singapore|Kuala_Lumpur|Kuching|Manila|Makassar|Brunei)/, 'SINGAPORE'],
+      [/^Asia\/(Shanghai|Chongqing|Harbin|Urumqi|Hong_Kong|Macau|Taipei|Ulaanbaatar|Irkutsk)/, 'CHINA'],
+      [/^Australia\/Perth/, 'AUS WESTERN'],
+      [/^Asia\/(Seoul|Pyongyang)/, 'KOREA'],
+      [/^Asia\/(Tokyo|Jayapura|Yakutsk|Chita|Dili)|^Pacific\/Palau/, 'JAPAN'],
+      [/^Australia\/Darwin/, 'DARWIN'],
+      [/^Australia\/(Adelaide|Broken_Hill)/, 'AUS CENTRAL'],
+      [/^Australia\/(Brisbane|Lindeman)|^Pacific\/(Guam|Port_Moresby|Saipan|Chuuk)/, 'QUEENSLAND'],
+      [/^Australia\/(Sydney|Melbourne|Hobart|Canberra|Currie)/, 'AUS EASTERN'],
+      [/^Pacific\/(Auckland|Fiji|Funafuti|Tarawa|Majuro|Wake|Wallis|Nauru)|^Antarctica\/McMurdo/, 'NEW ZEALAND'],
+    ];
+    for (var i = 0; i < rules.length; i++) if (rules[i][0].test(tz)) return { zone: rules[i][1], from: tz, sure: true };
+    return { zone: 'UTC', from: tz || 'unknown', sure: false };
+  }
+
+  // The T-Watch talks over the S3's own USB, not a serial chip: the baud rate
+  // means nothing to it, and 2,000,000 once left Windows' driver for it wedged
+  // until a replug. 115200 there.
+  function isNativeUsb(port) {
+    var info = {};
+    try { info = port.getInfo() || {}; } catch (e) {}
+    return info.usbVendorId === 0x303A;
+  }
+
+  // auto: { port, watch } -- the flasher's own call after an install. No
+  // port picker (the install already has permission), and instead of a
+  // fixed boot wait it waits for the board's main loop (its [frame] line,
+  // every ten seconds): a fresh install can start with touch targets, and
+  // on a watch the colour check, and nothing reads the console until those
+  // are done, so a line sent early would be read late and set the clock
+  // minutes slow.
+  var clockRun = null, clockStop = false;
+  // Lets go of the line if the clock is still waiting on it (installing again,
+  // or another tool, comes first). Resolves once the port is closed.
+  window.squachStopClock = async function () { if (clockRun) { clockStop = true; await clockRun; } };
+  new MutationObserver(function () { if (clockRun && clockRun.auto) SQ.clock(clockResult.textContent); }).observe(clockResult, { childList: true, characterData: true, subtree: true });
+  function setBoardClock(ev, auto) {
+    clockStop = false;
+    var p = runClock(ev, auto).then(function () { SQ.clock(clockStop ? '' : auto ? clockResult.textContent : ''); clockRun = null; });
+    if (auto) { p.auto = true; clockRun = p; }
+    return p;
+  }
+  async function runClock(ev, auto) {
+    clockBtn.disabled = true;
+    clockResult.className = 'result';
+    var port, writer, reader;
+    var z = zoneForBrowser();
+    try {
+      if (auto) {
+        port = auto.port;
+      } else {
+        clockResult.textContent = 'Pick the board’s port...';
+        port = await navigator.serial.requestPort();
+        await SQ.freePort(port);
+      }
+      var native = isNativeUsb(port);
+      // The install dialog lets go of the port as it closes; give it a moment.
+      for (var tries = 0; ; tries++) {
+        try { await port.open({ baudRate: native ? 115200 : 2000000, bufferSize: 65536 }); break; }
+        catch (e) { if (tries >= 10) throw e; await new Promise(function (r) { setTimeout(r, 500); }); }
+      }
+      // Both lines low: the board runs. Opening the port may have reset it,
+      // so give it the whole boot, update check and all, before talking.
+      try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+      if (auto) {
+        var seen = '', r0 = port.readable.getReader(), take = SQ.reads(r0), d0 = new TextDecoder(), w0 = Date.now(), up = false;
+        while (Date.now() - w0 < 240000 && !clockStop) {
+          var left = Math.ceil((240000 - (Date.now() - w0)) / 1000);
+          clockResult.textContent = auto.watch
+            ? 'Setting the watch’s clock once it is on its main screen. Finish the touch targets and the colour check on the watch... (' + left + ' s)'
+            : 'Setting the board’s clock and time zone once it is on its main screen. If it shows touch targets, tap them first. Keep this page open... (' + left + ' s)';
+          var c0 = await take(1000);
+          if (c0.done) break;
+          if (c0.value) seen += d0.decode(c0.value, { stream: true });
+          if (seen.indexOf('[frame]') >= 0) { up = true; break; }
+          if (seen.length > 20000) seen = seen.slice(-2000);
+        }
+        await r0.cancel(); r0.releaseLock();
+        if (clockStop) { await port.close(); port = null; clockResult.textContent = ''; return; }
+        if (!up) throw new Error((auto.watch ? 'the watch' : 'the board') + ' never reached its main screen. Press SET TIME & ZONE once it does');
+      } else {
+        for (var sec = 9; sec > 0; sec--) {
+          clockResult.textContent = 'Letting the board boot... ' + sec;
+          await new Promise(function (r) { setTimeout(r, 1000); });
+        }
+      }
+      var epoch = Math.floor(Date.now() / 1000);
+      // A blank line first: the first byte after an open can go missing.
+      // ZONE before TIME: the board's "[clock] set to" reply is in whatever
+      // zone it has at that moment, and on a fresh install that is UTC -- the
+      // page then showed the time hours off while the board itself was right.
+      var lines = '\nZONE ' + z.zone + '\nTIME ' + epoch + '\n';
+      writer = port.writable.getWriter();
+      await writer.write(new TextEncoder().encode(lines));
+      writer.releaseLock(); writer = null;
+      // Read the console for a moment and look for the two replies.
+      var text = '';
+      reader = port.readable.getReader(); take = SQ.reads(reader);
+      var t0 = Date.now();
+      var dec = new TextDecoder();
+      while (Date.now() - t0 < 3000) {
+        var chunk = await take(300);
+        if (chunk.done) break;
+        if (chunk.value) text += dec.decode(chunk.value, { stream: true });
+        if (text.indexOf('[zone]') >= 0 && text.indexOf('[clock]') >= 0) break;
+      }
+      await reader.cancel(); reader.releaseLock(); reader = null;
+      await port.close(); port = null;
+      var gotClock = /\[clock\] set to ([^\r\n]+)/.exec(text);
+      var gotZone  = /\[zone\] ([^\r\n]+)/.exec(text);
+      var locked   = text.indexOf('[security] locked') >= 0;
+      if (locked) {
+        clockResult.className = 'result err';
+        clockResult.textContent = 'The board is locked. Unlock it on the screen, then try again.';
+      } else if (gotClock || gotZone) {
+        clockResult.textContent = 'SET: ' + (gotZone ? gotZone[1] : z.zone) + (gotClock ? '  ·  clock ' + gotClock[1] : '') +
+          (z.sure ? '' : '  (your zone, ' + z.from + ', is not in the list: pick one under SYSTEM)');
+        say('Clock set. I know what day it is now. Big day for me.', 7600);
+      } else {
+        clockResult.textContent = 'Sent TIME and ZONE ' + z.zone + ' but heard nothing back. If the board was still booting, try once more.';
+      }
+    } catch (err) {
+      clockResult.className = 'result err';
+      clockResult.textContent = 'Couldn’t set it: ' + (err && err.message ? err.message : 'unknown error');
+      try { if (writer) writer.releaseLock(); } catch (e2) {}
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e3) {}
+      try { if (port) await port.close(); } catch (e4) {}
+    } finally {
+      clockBtn.disabled = false;
+    }
+  }
+
+  // ADD ART PACKS: every pack in packs/packs.json (tools/pack_index.py, run
+  // by the release) onto the board's SD card over the cable. The board's
+  // side is include/art_packs.h: PACK LS says what it has, PACK PUT takes a
+  // file in 256-byte blocks, answering each with "[pk]" before the next.
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  async function addArtPacks() {
+    packBtn.disabled = true;
+    packResult.className = 'result';
+    var port = null, reader = null, writer = null;
+    try {
+      packResult.textContent = 'Getting the list of packs...';
+      var list = [];
+      try {
+        var r = await fetch('packs/packs.json', { cache: 'no-store' });
+        if (r.ok) list = await r.json();
+      } catch (e) {}
+      if (!list.length) throw new Error('this site has no art packs yet');
+
+      packResult.textContent = 'Pick the board’s port...';
+      port = await navigator.serial.requestPort();
+      await SQ.freePort(port);
+      await port.open({ baudRate: isNativeUsb(port) ? 115200 : 2000000, bufferSize: 65536 });
+      try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+      reader = port.readable.getReader();
+      writer = port.writable.getWriter();
+      var dec = new TextDecoder(), enc = new TextEncoder(), seen = '', pending = null;
+      var TIMEOUT = {};
+      // Reads until one of marks arrives. One read is kept in flight across
+      // calls, so a chunk that lands after a timeout is not lost -- with the
+      // board answering every block, a lost "[pk]" would stall the copy.
+      async function waitFor(marks, ms) {
+        var t0 = Date.now();
+        for (;;) {
+          for (var i = 0; i < marks.length; i++) {
+            var at = seen.indexOf(marks[i]);
+            if (at >= 0) {
+              var before = seen.slice(0, at);
+              seen = seen.slice(at + marks[i].length);
+              return { mark: marks[i], before: before };
+            }
+          }
+          var left = ms - (Date.now() - t0);
+          if (left <= 0) return { mark: null, before: seen };
+          if (!pending) pending = reader.read();
+          var c = await Promise.race([pending, new Promise(function (res) { setTimeout(function () { res(TIMEOUT); }, Math.min(left, 250)); })]);
+          if (c === TIMEOUT) continue;
+          pending = null;
+          if (c.done) throw new Error('the board went away');
+          seen += dec.decode(c.value, { stream: true });
+          if (seen.length > 200000) seen = seen.slice(-4000);
+        }
+      }
+      async function send(text) { await writer.write(enc.encode(text)); }
+
+      // Opening the port can restart the board: ask until it answers.
+      var ls = null, t0 = Date.now();
+      while (!ls && Date.now() - t0 < 60000) {
+        packResult.textContent = 'Waiting for the board to answer... (' + Math.ceil((60000 - (Date.now() - t0)) / 1000) + ' s)';
+        await send('\nPACK LS\n');
+        var got = await waitFor(['[pack] ls end'], 2000);
+        if (got.mark) ls = got.before;
+        else if (seen.indexOf('[security] locked') >= 0) throw new Error('the board is locked. Unlock it on the screen, then try again');
+      }
+      if (!ls) throw new Error('the board never answered. Is it on, and running SquachWatch?');
+      if (ls.indexOf('has no art packs') >= 0) {
+        packResult.textContent = 'This board doesn’t use art packs.';
+        return;
+      }
+      // His outfits in 3D, for the boards that show him in 3D.
+      if (ls.indexOf('[pack] takes outfits') >= 0) {
+        try {
+          var ro = await fetch('packs/outfits.json', { cache: 'no-store' });
+          if (ro.ok) list = list.concat(await ro.json());
+        } catch (e) {}
+      }
+      var have = {};
+      ls.split(/\r?\n/).forEach(function (l) {
+        var m = /\[pack\] has (\S+) (\d+) ([0-9a-f]{8})/i.exec(l);
+        if (m) have[m[1].toUpperCase()] = m[3].toLowerCase();
+      });
+
+      var done = [], skipped = [];
+      for (var p = 0; p < list.length; p++) {
+        var pk = list[p];
+        if (have[pk.file] === pk.body_crc) { skipped.push(pk.name); continue; }
+        packResult.textContent = pk.name + ': downloading...';
+        var data = new Uint8Array(await (await fetch('packs/' + pk.file, { cache: 'no-store' })).arrayBuffer());
+        var crc = crc32(data);
+        if (('00000000' + crc.toString(16)).slice(-8) !== pk.crc) throw new Error(pk.name + ' did not download whole. Reload the page and try again');
+        var name = pk.file.replace(/\.PAK$/i, '');
+        await send('PACK PUT ' + name + ' ' + data.length + ' ' + ('00000000' + crc.toString(16)).slice(-8) + '\n');
+        var ready = await waitFor(['[pack] put ready', '[pack] put failed'], 8000);
+        if (ready.mark !== '[pack] put ready') {
+          var why0 = ready.mark ? (await waitFor(['\n'], 1000)).before.replace(/^[:\s]+/, '') : 'no answer';
+          throw new Error(pk.name + ': the board said ' + why0);
+        }
+        for (var off = 0; off < data.length; off += 256) {
+          await writer.write(data.subarray(off, Math.min(off + 256, data.length)));
+          var ack = await waitFor(['[pk]', '[pack] put failed'], 6000);
+          if (ack.mark !== '[pk]') {
+            var why1 = ack.mark ? (await waitFor(['\n'], 1000)).before.replace(/^[:\s]+/, '') : 'it stopped answering';
+            throw new Error(pk.name + ' stopped at ' + Math.round(off * 100 / data.length) + '%: ' + why1);
+          }
+          if ((off / 256) % 16 === 0)
+            packResult.textContent = pk.name + ': copying to the board... ' + Math.round(off * 100 / data.length) + '%';
+        }
+        var fin = await waitFor(['[pack] put done', '[pack] put failed'], 15000);
+        if (fin.mark !== '[pack] put done') {
+          var why2 = fin.mark ? (await waitFor(['\n'], 1000)).before.replace(/^[:\s]+/, '') : 'no answer at the end';
+          throw new Error(pk.name + ': ' + why2);
+        }
+        done.push(pk.name + (pk.credit ? ' (' + pk.credit.toLowerCase() + ')' : ''));
+      }
+      packResult.textContent = (done.length ? 'ADDED: ' + done.join(', ') + '.' : 'Nothing new.') +
+        (skipped.length ? ' Already there: ' + skipped.join(', ') + '.' : '') +
+        (done.length ? ' No restart needed.' : '');
+      if (done.length) say('New art on the board. I’m going to need a minute with it.', 7600);
+    } catch (err) {
+      packResult.className = 'result err';
+      var msg = err && err.message ? err.message : 'unknown error';
+      if (err && err.name === 'NotFoundError') msg = 'no port picked';
+      packResult.textContent = 'Couldn’t add them: ' + msg;
+    } finally {
+      try { if (writer) writer.releaseLock(); } catch (e2) {}
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e3) {}
+      try { if (port) await port.close(); } catch (e4) {}
+      packBtn.disabled = false;
+    }
+  }
+
+  // The watch's wardrive log as a WigleWifi-1.6 file. It is sent WIGLE on its
+  // console and writes the file between two marker lines (wigleExport in
+  // src/main.cpp); this keeps what is between them -- and only the lines
+  // shaped like the file, since the watch's radio tasks keep logging while it
+  // exports -- then hands it to the browser as a download. Same rules as
+  // tools/wigle_dump.py.
+  async function downloadWigle() {
+    wigleBtn.disabled = true;
+    wigleResult.className = 'result';
+    var port, writer, reader;
+    try {
+      wigleResult.textContent = 'Pick the board’s port...';
+      port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] });
+      await SQ.freePort(port);
+      await port.open({ baudRate: 115200, bufferSize: 65536 });
+      try { await port.setSignals({ requestToSend: false }); } catch (e) {}
+      try { await port.setSignals({ dataTerminalReady: false }); } catch (e) {}
+      var enc = new TextEncoder(), dec = new TextDecoder();
+      reader = port.readable.getReader();
+      var take = SQ.reads(reader);
+      var text = '', started = false, ended = null, sentAt = 0, asked = 0, t0 = Date.now(), lastData = Date.now();
+      async function ask() {
+        writer = port.writable.getWriter();
+        // A blank line first: the first byte after an open can go missing.
+        await writer.write(enc.encode('\nWIGLE\n'));
+        writer.releaseLock(); writer = null;
+        sentAt = Date.now(); asked++;
+      }
+      await ask();
+      while (!ended) {
+        var chunk = await take(400);
+        if (chunk.done) break;
+        if (chunk.value) { text += dec.decode(chunk.value, { stream: true }); lastData = Date.now(); }
+        if (!started && text.indexOf('=== WIGLE BEGIN') >= 0) started = true;
+        var m = /=== WIGLE END (\d+) rows \((\d+) bench rows left out\)( INCOMPLETE)? ===/.exec(text);
+        if (m) { ended = m; break; }
+        if (started) {
+          var rows = (text.match(/\n[0-9a-f]{2}(:[0-9a-f]{2}){5},/g) || []).length;
+          wigleResult.textContent = 'Receiving... ' + rows + ' rows';
+          if (Date.now() - lastData > 10000) throw new Error('the board stopped sending part-way');
+        } else {
+          // Opening the port can restart the board. If nothing answers, wait
+          // for its main screen and ask again.
+          if (text.indexOf('[frame]') >= 0 && Date.now() - sentAt > 4000 && asked < 3) { text = ''; await ask(); }
+          if (Date.now() - t0 > 60000) throw new Error('the board did not answer. Is it a T-Watch S3 Plus, T-Deck Plus or Wio Tracker on this firmware?');
+          if (!started) wigleResult.textContent = 'Asking the board for its log...';
+        }
+        if (text.length > 40000000) throw new Error('far more came back than a wardrive log holds');
+      }
+      await reader.cancel(); reader.releaseLock(); reader = null;
+      await port.close(); port = null;
+      if (!ended) throw new Error('the export did not finish');
+      if (ended[3]) throw new Error('the board says the export was cut short');
+      var body = text.slice(text.indexOf('=== WIGLE BEGIN'), text.indexOf('=== WIGLE END')).split(/\r?\n/);
+      var pre = null, cols = null, keep = [], noise = 0;
+      var macRe = /^[0-9a-f]{2}(:[0-9a-f]{2}){5},/;
+      body.forEach(function (l) {
+        if (!pre && l.indexOf('WigleWifi-1.6,') === 0) { pre = l; return; }
+        if (!cols && l.indexOf('MAC,SSID,AuthMode,') === 0) { cols = l; return; }
+        if (macRe.test(l)) keep.push(l); else if (l && l.indexOf('=== WIGLE') !== 0) noise++;
+      });
+      if (!pre || !cols) throw new Error('no WiGLE header came back');
+      if (!keep.length) {
+        wigleResult.textContent = 'The board has no wardrive rows yet' + (ended[2] !== '0' ? ' (' + ended[2] + ' bench rows are left out)' : '') +
+          '. Turn WARDRIVE on (WATCH SETTINGS on the watch, Settings on the others) and go for a walk.';
+        return;
+      }
+      var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      var name = 'squachwatch-wigle-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+      var blob = new Blob([[pre, cols].concat(keep).join('\n') + '\n'], { type: 'text/csv' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      var sent = +ended[1];
+      wigleResult.textContent = 'SAVED ' + keep.length + ' rows as ' + name + (sent !== keep.length ? ' (the board sent ' + sent + '; ' + (sent - keep.length) + ' arrived damaged and were left out)' : '') +
+        '. UPLOAD TO WIGLE sends it.';
+      wiglePending = new File([blob], name, { type: 'text/csv' });
+      if (wiglePanel) { wiglePanel.hidden = false; wigleUpBtn.setAttribute('aria-expanded', 'true'); wigleUpResult.textContent = 'Ready to send ' + name + ': fill in your API name and token, then UPLOAD FILES.'; }
+      say('Every network I heard, and where. WiGLE is going to love this.', 7600);
+    } catch (err) {
+      wigleResult.className = 'result err';
+      wigleResult.textContent = 'Couldn’t download it: ' + (err && err.message ? err.message : 'unknown error');
+      try { if (writer) writer.releaseLock(); } catch (e2) {}
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e3) {}
+      try { if (port) await port.close(); } catch (e4) {}
+    } finally {
+      wigleBtn.disabled = false;
+    }
+  }
+
+  // ---- UPLOAD TO WIGLE ---------------------------------------------------------
+  // Straight from this page to api.wigle.net: WiGLE allows it from a web page
+  // (checked 2026-11-21), so nothing passes through squachwatch.com. The
+  // name and token are kept in this browser only if asked.
+  var wigleUpBtn = document.getElementById('wigleUpBtn');
+  var wiglePanel = document.getElementById('wiglePanel');
+  var wigleUpResult = document.getElementById('wigleUpResult');
+  var wigleName = document.getElementById('wigleName');
+  var wigleToken = document.getElementById('wigleToken');
+  var wigleRemember = document.getElementById('wigleRemember');
+  var wigleFiles = document.getElementById('wigleFiles');
+  var wigleSendBtn = document.getElementById('wigleSendBtn');
+  var wigleKeyBtn = document.getElementById('wigleKeyBtn');
+  var wiglePending = null;
+  try {
+    var savedWigle = JSON.parse(localStorage.getItem('sqwWigle') || 'null');
+    if (savedWigle && wigleName) { wigleName.value = savedWigle.n || ''; wigleToken.value = savedWigle.t || ''; wigleRemember.checked = true; }
+  } catch (e) {}
+  if (wigleUpBtn) wigleUpBtn.addEventListener('click', function () { wiglePanel.hidden = !wiglePanel.hidden; wigleUpBtn.setAttribute('aria-expanded', wiglePanel.hidden ? 'false' : 'true'); });
+  if (wigleSendBtn) wigleSendBtn.addEventListener('click', uploadWigleFiles);
+  if (wigleKeyBtn) {
+    if (!SQ.CAN) { wigleKeyBtn.disabled = true; wigleKeyBtn.textContent = 'NEEDS CHROME ON A COMPUTER'; }
+    else wigleKeyBtn.addEventListener('click', sendWigleKey);
+  }
+  function wigleEncoded() {
+    var n = (wigleName.value || '').trim(), t = (wigleToken.value || '').trim();
+    if (!n || !t) return null;
+    try {
+      if (wigleRemember.checked) localStorage.setItem('sqwWigle', JSON.stringify({ n: n, t: t }));
+      else localStorage.removeItem('sqwWigle');
+    } catch (e) {}
+    return btoa(n + ':' + t);
+  }
+  function wigleSay(text, err) { wigleUpResult.className = 'result' + (err ? ' err' : ''); wigleUpResult.textContent = text; }
+  async function uploadWigleFiles() {
+    var enc = wigleEncoded();
+    if (!enc) { wigleSay('Fill in your API name and API token from wigle.net/account first.', true); return; }
+    var files = Array.prototype.slice.call(wigleFiles.files || []);
+    if (wiglePending) files.unshift(wiglePending);
+    if (!files.length) { wigleSay('Pick a file first: the wigle-*.csv files on the SD card, or the one GET MY LOG saved.', true); return; }
+    wigleSendBtn.disabled = true;
+    var sent = 0;
+    try {
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        wigleSay('Sending ' + f.name + (files.length > 1 ? ' (' + (i + 1) + ' of ' + files.length + ')' : '') + '...');
+        var fd = new FormData();
+        fd.append('file', f, f.name);
+        var resp = await fetch('https://api.wigle.net/api/v2/file/upload', {
+          method: 'POST', headers: { 'Authorization': 'Basic ' + enc, 'Accept': 'application/json' }, body: fd });
+        var j = null;
+        try { j = await resp.json(); } catch (e) {}
+        if (resp.status === 401 || resp.status === 403) throw new Error('WiGLE refused the name and token. Copy them again from wigle.net/account.');
+        if (!resp.ok || !j || !j.success) throw new Error((j && j.message) ? j.message : ('WiGLE answered ' + resp.status));
+        sent++;
+        if (f === wiglePending) wiglePending = null;
+      }
+      wigleSay('SENT ' + sent + ' file' + (sent === 1 ? '' : 's') + ' to WiGLE. They appear at wigle.net/uploads once processed.');
+      say('Off to WiGLE. Every network on the map.', 6200);
+    } catch (err) {
+      wigleSay((sent ? 'Sent ' + sent + ', then: ' : 'Couldn\u2019t send it: ') + (err && err.message ? err.message : 'no answer from WiGLE'), true);
+    } finally {
+      wigleSendBtn.disabled = false;
+    }
+  }
+  // The key to an S3 board over the cable: WIGLEKEY <name:token in base64>,
+  // which WiGLE calls "Encoded for use". Opening the port can restart the
+  // board; if it does not answer, the line goes again once it is up.
+  async function sendWigleKey() {
+    var enc = wigleEncoded();
+    if (!enc) { wigleSay('Fill in your API name and API token from wigle.net/account first.', true); return; }
+    wigleKeyBtn.disabled = true;
+    var port, reader, writer;
+    try {
+      wigleSay('Pick the board\u2019s port...');
+      port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] });
+      await SQ.freePort(port);
+      await port.open({ baudRate: 115200, bufferSize: 16384 });
+      try { await port.setSignals({ requestToSend: false }); } catch (e) {}
+      try { await port.setSignals({ dataTerminalReady: false }); } catch (e) {}
+      var encd = new TextEncoder(), dec = new TextDecoder();
+      reader = port.readable.getReader();
+      var take = SQ.reads(reader);
+      async function ask() {
+        writer = port.writable.getWriter();
+        await writer.write(encd.encode('\nWIGLEKEY ' + enc + '\n'));
+        writer.releaseLock(); writer = null;
+      }
+      await ask();
+      var text = '', t0 = Date.now(), asked = 1, sentAt = Date.now(), m = null;
+      while (!m) {
+        var chunk = await take(400);
+        if (chunk.done) break;
+        if (chunk.value) text += dec.decode(chunk.value, { stream: true });
+        m = /\[wigle\] (key saved for [^\r\n]*|key refused[^\r\n]*|no upload on this board[^\r\n]*)/.exec(text);
+        if (m) break;
+        if (text.indexOf('[frame]') >= 0 && Date.now() - sentAt > 4000 && asked < 3) { text = ''; sentAt = Date.now(); asked++; await ask(); }
+        if (Date.now() - t0 > 45000) throw new Error('the board did not answer. Is it on this firmware?');
+        wigleSay('Giving the board your key...');
+      }
+      if (!m) throw new Error('the board went quiet');
+      if (m[1].indexOf('key saved') === 0) {
+        wigleSay('DONE: the board has your key (' + m[1].slice(14) + '). SETTINGS > WARDRIVE > UPLOAD NOW sends its log over your saved WiFi.');
+        say('Key safe. I\u2019ll take it from here.', 6000);
+      } else if (m[1].indexOf('no upload') === 0) {
+        wigleSay('This board uploads through this page instead: pick its files above and press UPLOAD FILES.', true);
+      } else {
+        wigleSay('The board refused it: check the API name and token.', true);
+      }
+    } catch (err) {
+      wigleSay('Couldn\u2019t send the key: ' + (err && err.message ? err.message : 'unknown error'), true);
+    } finally {
+      try { if (writer) writer.releaseLock(); } catch (e2) {}
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e3) {}
+      try { if (port) await port.close(); } catch (e4) {}
+      wigleKeyBtn.disabled = false;
+    }
+  }
+})();
+</script>
+
+<script>
+// Board tiles drawn from the <select>, which stays the one source
+// of truth -- every existing handler (the code box, versions, overclock,
+// lab builds) keeps working on it, and a tile only sets it and says so.
+//
+// Finding a board among dozens (2026-12-10):
+//  - One tile per physical board. Options that share data-tile (the 2.8"
+//    CYD's two screens) are one tile; the choice between them sits with
+//    INSTALL, under "Screen, speed and erasing".
+//  - The search box (#boardCode) filters the tiles by every word typed,
+//    against the name, the code, the maker and what the board has
+//    (data-keys on each option).
+//  - With no search, the six most-installed boards come first (numbers from
+//    the install counter, a fixed order if it cannot be reached), and the
+//    full list folds under SHOW ALL.
+(function () {
+  var select = document.getElementById('boardSelect');
+  var host = document.getElementById('boardTiles');
+  var picked = document.getElementById('pickedLine');
+  var search = document.getElementById('boardCode');
+  if (!select || !host) return;
+
+  var POPULAR = 6;
+  // Used until the install counter answers, or if it never does: the
+  // most-installed boards as of December 2026.
+  var FALLBACK = ['./manifest-cyd-std-next.json', './manifest-tdeck-plus.json', './manifest-cyd35-fast-next.json',
+                  './manifest-nm-cyd-c5.json', './manifest-freenove-s3-35.json', './manifest-freenove-s3-40mhz.json'];
+
+  function parts(text) {
+    var t = text.replace(/\s+/g, ' ').trim(), tag = '';
+    var m = t.match(/\((BETA|NEW)\)\s*$/);
+    if (m) { tag = m[1]; t = t.slice(0, m.index).trim(); }
+    var d = t.split(' — ');
+    return { name: d[0], code: d.slice(1).join(' — '), tag: tag };
+  }
+  function isLab(o) { return /manifest-lab-/.test(o.value); }
+  function groupOf(o) {
+    return isLab(o) ? 'TEST BUILDS' : (o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : 'OTHER');
+  }
+  // Pass 2 (2026-12-21): only the AFTER INSTALLING tools that fit the picked
+  // board. The lists mirror the firmware: which boards mount a card
+  // (sd_log.cpp), take a pack over the cable (alley_bg.h / pack_shelf.h),
+  // keep the wardrive log inside (wardrive.h WD_FLASH + the watch) and
+  // wardrive at all (CYD_GPS in platformio.ini). Keep them in step.
+  function fitTools(env, name, linux) {
+    var e = (env || '').replace(/-next$/, '');
+    var cydClassic = /^(cyd|cyd-std|cyd-ili9341|cyd-ili9341-fast|cyd-fast|cyd-e32r28t|cyd24-st7789|rlphantom|rlphantom-r|freenove32|cyd32c)$/.test(e);
+    var cydBig = /^(cyd35|cyd35-fast|cyd35c-fast|cyd40|cyd40-fast)$/.test(e);
+    var s3card = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|cardputer-adv)$/.test(e);
+    var c5 = /^(nm-cyd-c5|marauder-v8)$/.test(e);
+    var hd = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|tab5)$/.test(e);
+    var card = cydClassic || cydBig || s3card || c5 || e === 'tab5';
+    var pack = cydClassic || /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit)$/.test(e) || c5;
+    var shelf = !cydClassic && pack;
+    var wdInside = /^(twatch-s3|tdeck-plus|wio-tracker-l2-pro)$/.test(e);
+    var wardrive = wdInside || /^(cardputer-adv|freenove-s3-gps|freenove-s3-gps-40mhz|marauder-v8|zlx-esp32-2|ws-c5-35-gps)$/.test(e);
+    var any = !!e && !linux;
+    // Nothing picked yet: every tool is on show.
+    if (!SQ.chosen) { any = card = pack = wdInside = wardrive = true; hd = null; shelf = false; }
+    function show(id, on) { var el = document.getElementById(id); if (el) el.hidden = !on; }
+    show('clockRow', any);
+    show('packRow', any && pack);
+    var pd = document.getElementById('packDesc');
+    if (pd) pd.textContent = !SQ.chosen ? 'Puts ALLEY CAT and friends on the board over this cable.'
+                           : shelf ? 'Puts ALLEY CAT and friends into the board\'s spare flash over this cable. No card needed.'
+                                   : 'Puts ALLEY CAT and friends on the board\'s SD card over this cable. Card in, no card reader needed.';
+    var mp = document.getElementById('moviePackRow');
+    if (mp && mp.dataset.ready === '1') { mp.hidden = !(any && card); show('moviePackSmall', !hd); show('moviePackHd', hd !== false); }
+    show('wigleRow', any && wdInside);
+    show('wigleUpRow', any && wardrive);
+    var tf = document.getElementById('toolsFor');
+    if (tf && SQ.chosen) tf.textContent = any ? 'Only the ones this board can use.' : '';
+  }
+  function envOf(path) { var m = (path || '').match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/); return m ? m[1] : ''; }
+  function norm(t) { return String(t || '').toLowerCase().replace(/[“”″"]/g, ''); }
+  function compact(t) { return t.replace(/[\s\-_]/g, ''); }
+  function words(q) {
+    return norm(q).split(/\s+/).map(function (w) { return w.replace(/^(\d+(?:\.\d+)?)(?:in|inch|inches)$/, '$1'); })
+      .filter(Boolean);
+  }
+
+  // One entry per tile: the options of one physical board.
+  function families() {
+    var out = [], byTile = {};
+    Array.prototype.forEach.call(select.options, function (o, i) {
+      var key = o.dataset.tile;
+      if (key && byTile[key]) { byTile[key].members.push(i); return; }
+      var f = { head: i, members: [i], group: groupOf(o), lab: isLab(o) };
+      if (key) byTile[key] = f;
+      out.push(f);
+    });
+    out.forEach(function (f) {
+      var h = [f.group];
+      f.members.forEach(function (i) {
+        var o = select.options[i];
+        h.push(o.textContent, o.dataset.keys || '', o.dataset.owner ? o.dataset.owner + ' community' : '', envOf(o.value));
+      });
+      f.hay = norm(h.join(' '));
+      f.hayc = compact(f.hay);
+    });
+    return out;
+  }
+  function nameOf(o) { return o ? o.dataset.tilename ? o.dataset.tilename + (o.dataset.variant && !/^Usual/.test(o.dataset.variant) ? ', older screen' : '') : parts(o.textContent).name : ''; }
+  function matches(f, ws) {
+    return ws.every(function (w) { return f.hay.indexOf(w) >= 0 || f.hayc.indexOf(compact(w)) >= 0; });
+  }
+  // A chip name typed or pasted in -- "ESP32-D0WD-V3 (revision 3)", what
+  // esptool and other flashers print, or just "S3" -- lists the boards built for
+  // that chip (web-flasher/board-chips.json). Null when the text is not only
+  // a chip, so "ESP32 GPS" stays an ordinary word search.
+  var chipMap = null;
+  fetch('./board-chips.json', { cache: 'no-store' }).then(function (r) { return r.json(); })
+    .then(function (j) { chipMap = j; if (search && search.value) { render(); search.dispatchEvent(new Event('input')); } })
+    .catch(function () {});
+  var CHIPS = { S3: ['esp32s3', 'ESP32-S3'], C5: ['esp32c5', 'ESP32-C5'], P4: ['esp32p4', 'ESP32-P4'] };
+  function chipQuery(q) {
+    var t = String(q || '').toUpperCase()
+      .replace(/\([^)]*\)/g, ' ')                          // (revision 3), (QFN56)
+      .replace(/IDENTIFIED:?|CHIP TYPE:?|MAC\b:?/g, ' ')
+      .replace(/[0-9A-F]{2}(?::[0-9A-F]{2}){5}/g, ' ')         // a MAC address
+      .replace(/[\u00b7\u2022|,;]/g, ' ');
+    var flash = null, fm = t.match(/\b(\d+)\s*MB\b/);
+    if (fm) { flash = fm[1] + 'MB'; t = t.replace(fm[0], ' '); }
+    var m = t.match(/\bESP32(?:-?([A-Z]{1,2}\d[A-Z0-9]*))?(?:-[A-Z0-9]+)*/) ||
+            t.match(/^\s*(S3|C5|P4|C3|C6|S2|H2)\s*$/);
+    if (!m) return null;
+    var rest = t.replace(m[0], ' ').replace(/\b(CHIP|FLASH|WITH|OF|AN?)\b/g, ' ').trim();
+    if (rest) return null;
+    var fam = (m[1] || '').match(/^(S3|C5|P4|C3|C6|C2|C61|S2|H2|H4)/);
+    if (fam && !CHIPS[fam[1]]) return { none: 'ESP32-' + fam[1] };
+    var c = fam ? CHIPS[fam[1]] : ['esp32', 'classic ESP32'];
+    return { chip: c[0], name: c[1], flash: flash };
+  }
+  function chipHits(fams, cq) {
+    if (!chipMap || !cq || !cq.chip) return [];
+    var envs = Object.keys(chipMap).filter(function (e) {
+      return chipMap[e].chip === cq.chip && (!cq.flash || chipMap[e].flash === cq.flash);
+    });
+    return fams.filter(function (f) { return !f.lab && famEnvs(f).some(function (e) { return e && envs.indexOf(e) >= 0; }); });
+  }
+  // For the code box: how many tiles a search would show, and for a chip
+  // SquachWatch has no build for, its name.
+  window.squachBoardMatches = function (q) {
+    var cq = chipQuery(q);
+    if (cq && cq.none) return 0;
+    if (cq) return chipMap ? chipHits(families(), cq).length : 1;   // still loading: say nothing yet
+    var ws = words(q);
+    if (!ws.length) return 0;
+    return families().filter(function (f) { return matches(f, ws); }).length;
+  };
+  window.squachChipNone = function (q) { var cq = chipQuery(q); return cq && cq.none ? cq.none : ''; };
+
+  function popular(fams) {
+    var counts = window.squachBoardCounts, ranked;
+    var pool = fams.filter(function (f) { return !f.lab; });
+    if (counts) {
+      // A build shared by two tiles (the DIYmalls rides on the CYD's) counts
+      // once, for the first.
+      var claimed = {};
+      pool.forEach(function (f) {
+        f.score = 0;
+        f.members.forEach(function (i) {
+          var o = select.options[i];
+          var es = [envOf(o.value), envOf(o.dataset.fast)];
+          if (window.squachOldBuild) es = es.concat(es.map(window.squachOldBuild));   // the old layout's installs too
+          es.forEach(function (e) {
+            if (e && !claimed[e]) { claimed[e] = 1; f.score += counts[e] || 0; }
+          });
+        });
+      });
+      ranked = pool.slice().sort(function (a, b) { return b.score - a.score || a.head - b.head; });
+    } else {
+      ranked = [];
+      FALLBACK.forEach(function (v) {
+        var f = pool.filter(function (x) { return select.options[x.head].value === v; })[0];
+        if (f && ranked.indexOf(f) < 0) ranked.push(f);
+      });
+    }
+    var top = ranked.slice(0, POPULAR);
+    // The board that is picked is always on show.
+    var cur = famOf(fams, select.selectedIndex);
+    if (cur && !cur.lab && top.indexOf(cur) < 0) top.push(cur);
+    return top;
+  }
+  function famOf(fams, idx) {
+    for (var i = 0; i < fams.length; i++) if (fams[i].members.indexOf(idx) >= 0) return fams[i];
+    return null;
+  }
+
+  function tile(f) {
+    var o = select.options[f.head];
+    var p = parts(o.textContent);
+    if (o.dataset.tilename) p.name = o.dataset.tilename;
+    if (o.dataset.tilecode) p.code = o.dataset.tilecode;
+    if (f.lab) {
+      // "LAB Small-Screens -- SquachWatch-CYD (M5Stack StickS3)  (lab-small-screens)"
+      // reads as the board, with the build's name under it.
+      var t = o.textContent.replace(/\s+/g, ' ').trim();
+      var m = t.match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)(?: \(lab-[^)]*\))?$/);
+      if (m) { p.name = m[2]; p.code = m[1] + ' test build'; }
+      else   { p.name = t.replace(/^LAB\s+/, ''); }
+      p.tag = 'TEST';
+    }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tile';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', 'false');
+    b.dataset.value = o.value;
+    b.dataset.members = f.members.join(',');
+    b.appendChild(SQ.tileArt(o));
+    var n = document.createElement('span'); n.className = 't'; n.textContent = p.name; b.appendChild(n);
+    var small = [p.code, p.tag].filter(Boolean).join(' \u00b7 ');
+    if (small) { var c = document.createElement('small'); c.textContent = small; n.appendChild(c); }
+    if (o.dataset.owner) { var ow = document.createElement('small'); ow.textContent = 'tested by ' + o.dataset.owner + ', not by us'; n.appendChild(ow); }
+    if (SQ.chosen && f.members.indexOf(found.idx) >= 0) {
+      b.classList.add('found');
+      var ft = document.createElement('span'); ft.className = 'found-tag'; ft.textContent = 'FOUND'; b.appendChild(ft);
+    }
+    b.addEventListener('click', function () {
+      // Picking the tile of the board already picked keeps its screen choice.
+      if (f.members.indexOf(select.selectedIndex) < 0) {
+        select.selectedIndex = f.head;
+        select.dispatchEvent(new Event('change'));
+      }
+      SQ.ready('tile');
+    });
+    return b;
+  }
+  function row(list, cls) {
+    var r = document.createElement('div');
+    r.className = 'tile-row' + (cls ? ' ' + cls : '');
+    list.forEach(function (f) { r.appendChild(tile(f)); });
+    return r;
+  }
+  function heading(target, label, lab) {
+    var h = document.createElement('div');
+    h.className = 'tile-group';
+    h.textContent = label;
+    target.appendChild(h);
+    if (label === 'COMMUNITY BOARDS') {
+      var cn = document.createElement('p');
+      cn.className = 'soft small';
+      cn.textContent = 'Added and tested by the people who own them. We don’t have these boards, so their owners test each release; problems go to GitHub, where the owner is asked first.';
+      target.appendChild(cn);
+    }
+    if (lab) {
+      var w = document.createElement('p');
+      w.className = 'soft small';
+      w.textContent = 'Unreleased builds for testing. Pick your board here. The released builds are folded away below.';
+      target.appendChild(w);
+    }
+  }
+  function grouped(target, list) {
+    var order = [], by = {};
+    list.forEach(function (f) {
+      if (!by[f.group]) { by[f.group] = []; order.push(f.group); }
+      by[f.group].push(f);
+    });
+    order.forEach(function (label) {
+      heading(target, label, label === 'TEST BUILDS');
+      target.appendChild(row(by[label]));
+    });
+  }
+  function toggle(open, label, onClick, extra) {
+    var t = document.createElement('button');
+    t.type = 'button';
+    t.className = 'link' + (extra ? ' ' + extra : '');
+    t.textContent = label;
+    t.setAttribute('aria-expanded', open ? 'true' : 'false');
+    t.addEventListener('click', onClick);
+    return t;
+  }
+
+  // Kept across re-renders: ?lab=1's released builds, and the full list.
+  var showNormal = false, showAll = false;
+  // FIND MY BOARD's short list: the boards built for the chip it read.
+  var only = null;
+  function famEnvs(f) {
+    var out = [];
+    f.members.forEach(function (i) { var o = select.options[i]; out.push(envOf(o.value), envOf(o.dataset.fast)); });
+    return out;
+  }
+  // The tile FIND MY BOARD picked wears a FOUND badge for as long as it stays picked.
+  var found = { idx: -1 };
+  function flash(idx) {
+    found = { idx: idx };
+    render();
+  }
+  window.squachOnly = function (label, envs) {
+    only = envs ? { label: label, envs: envs } : null;
+    if (only && search && search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
+    render();
+    if (!only) return 0;
+    var mine = pool(families(), envs);
+    if (mine.length === 1) {
+      select.selectedIndex = mine[0].head;
+      select.dispatchEvent(new Event('change'));
+      flash(mine[0].head);
+    }
+    return mine.length;
+  };
+  // FIND MY BOARD's answer from a board running SquachWatch: its build name.
+  // Picks that board's tile, and its overclock tick when the build is the
+  // fast one. False when the page has no such board (a test build).
+  window.squachPickEnv = function (env) {
+    var opts = select.options, idx = -1, fast = false;
+    // A CYD still on the old layout answers with its old build's name; its
+    // tile installs the build that replaced it (cyd-fast is cyd-next now).
+    var names = [env, env === 'cyd' ? 'cyd-std-next' : env === 'cyd-fast' ? 'cyd-next' : env + '-next'];
+    // ?lab=1 is for test builds: a board plugged in there gets its test build.
+    [true, false].forEach(function (lab) {
+      if (lab && !SQ.LAB) return;
+      names.forEach(function (want) {
+        for (var i = 0; i < opts.length && idx < 0; i++) if (isLab(opts[i]) === lab && envOf(opts[i].value) === want) idx = i;
+        for (var j = 0; j < opts.length && idx < 0; j++) if (isLab(opts[j]) === lab && envOf(opts[j].dataset.fast) === want) { idx = j; fast = true; }
+      });
+    });
+    if (idx < 0) return false;
+    only = null;
+    if (search && search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
+    select.selectedIndex = idx;
+    select.dispatchEvent(new Event('change'));
+    var oc = document.getElementById('overclockChk');
+    if (oc && !oc.disabled && oc.checked !== fast) { oc.checked = fast; oc.dispatchEvent(new Event('change')); }
+    flash(idx);
+    return labName(opts[idx]) || nameOf(opts[idx]);
+  };
+  // The full list, for a board that answered with a name this page does not have.
+  window.squachAll = function () { only = null; showAll = true; showNormal = true; render(); };
+  // The boards built for these envs: in ?lab=1 their test builds when there are any.
+  function pool(fams, envs) {
+    var hit = fams.filter(function (f) { return famEnvs(f).some(function (e) { return e && envs.indexOf(e) >= 0; }); });
+    var labs = hit.filter(function (f) { return f.lab; });
+    return SQ.LAB && labs.length ? labs : hit.filter(function (f) { return !f.lab; });
+  }
+  function labName(o) {
+    var m = o && isLab(o) && o.textContent.replace(/\s+/g, ' ').trim().match(/^LAB (.*?) -- SquachWatch-CYD \((.*?)\)/);
+    return m ? m[2] + ' (' + m[1] + ' test build)' : '';
+  }
+
+  function render() {
+    host.textContent = '';
+    var fams = families();
+    var ws = words(search ? search.value : '');
+
+    if (only && !ws.length) {
+      var mine = pool(fams, only.envs);
+      var os = document.createElement('p');
+      os.className = 'search-status';
+      os.textContent = only.label + (mine.length === 1 ? ': this board' : ': one of these ' + mine.length + ' boards');
+      var back = document.createElement('button');
+      back.type = 'button';
+      back.textContent = 'show every board';
+      back.addEventListener('click', function () { only = null; showAll = true; render(); });
+      os.appendChild(back);
+      host.appendChild(os);
+      if (mine.length) host.appendChild(row(mine));
+      sync();
+      return;
+    }
+
+    if (ws.length) {
+      var cq = chipQuery(search.value);
+      var hits = cq ? chipHits(fams, cq) : fams.filter(function (f) { return matches(f, ws); });
+      // A code from the back of a board picks one even when its words match no tile.
+      var byCode = window.squachCodeHit && famOf(fams, select.selectedIndex);
+      if (byCode && hits.indexOf(byCode) < 0) hits = [byCode].concat(hits);
+      var st = document.createElement('p');
+      st.className = 'search-status';
+      if (cq && cq.none) st.textContent = 'No board here uses the ' + cq.none;
+      else if (cq) st.textContent = (hits.length === 1 ? '1 board uses' : hits.length + ' boards use') + ' the ' + cq.name +
+                                    (cq.flash ? ' with ' + cq.flash : '') + (hits.length > 1 ? ': tap yours' : '');
+      else st.textContent = hits.length === 1 ? '1 board matches' : (hits.length ? hits.length + ' boards match' : 'No board matches');
+      var clr = document.createElement('button');
+      clr.type = 'button';
+      clr.textContent = 'show every board';
+      clr.addEventListener('click', function () {
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        showAll = true;
+        render();
+      });
+      st.appendChild(clr);
+      host.appendChild(st);
+      if (hits.length) host.appendChild(row(hits));
+      sync();
+      return;
+    }
+
+    var labs = fams.filter(function (f) { return f.lab; });
+    var normal = fams.filter(function (f) { return !f.lab; });
+    if (labs.length) {
+      // ?lab=1: the test builds first, the released ones folded away so a
+      // tester does not install one by mistake.
+      grouped(host, labs);
+      host.appendChild(toggle(showNormal, showNormal ? 'HIDE THE RELEASED BUILDS' : 'SHOW THE RELEASED BUILDS',
+        function () { showNormal = !showNormal; render(); }));
+      var fold = document.createElement('div');
+      fold.hidden = !showNormal;
+      grouped(fold, normal);
+      host.appendChild(fold);
+      sync();
+      return;
+    }
+
+    heading(host, 'MOST INSTALLED', false);
+    host.appendChild(row(popular(fams), 'popular'));
+    host.appendChild(toggle(showAll, showAll ? 'HIDE THE FULL LIST' : 'SHOW ALL ' + normal.length + ' BOARDS',
+      function () { showAll = !showAll; render(); }, 'all-toggle'));
+    if (showAll) {
+      var all = document.createElement('div');
+      grouped(all, normal);
+      host.appendChild(all);
+    }
+    sync();
+  }
+
+  // The choice between a board's builds (the 2.8" CYD's two screens), shown
+  // with INSTALL while that board is picked.
+  var vp = document.createElement('div');
+  vp.className = 'variant-pick';
+  vp.hidden = true;
+  document.getElementById('variantBox').appendChild(vp);
+  function variants() {
+    var o = select.options[select.selectedIndex];
+    var key = o && o.dataset.tile;
+    var sib = key ? Array.prototype.filter.call(select.options, function (x) { return x.dataset.tile === key; }) : [];
+    if (sib.length < 2) { vp.hidden = true; vp.textContent = ''; vp.dataset.key = ''; return; }
+    vp.hidden = false;
+    if (vp.dataset.key !== key) {
+      vp.dataset.key = key;
+      vp.textContent = '';
+      var t = document.createElement('div'); t.className = 'vp-title'; t.textContent = 'Which screen?'; vp.appendChild(t);
+      var r = document.createElement('div'); r.className = 'vp-row'; vp.appendChild(r);
+      sib.forEach(function (x) {
+        var idx = Array.prototype.indexOf.call(select.options, x);
+        var l = document.createElement('label');
+        var i = document.createElement('input');
+        i.type = 'radio'; i.name = 'variant-' + key; i.value = String(idx);
+        i.addEventListener('change', function () {
+          if (!i.checked || select.selectedIndex === idx) return;
+          select.selectedIndex = idx;
+          select.dispatchEvent(new Event('change'));
+          sync();
+        });
+        l.appendChild(i);
+        l.appendChild(document.createTextNode(x.dataset.variant || parts(x.textContent).name));
+        r.appendChild(l);
+      });
+      var hint = document.createElement('p'); hint.className = 'vp-hint';
+      hint.textContent = 'Nobody can tell from the outside. Start with the usual one. This page asks what you see afterwards, and can swap it for you.';
+      vp.appendChild(hint);
+    }
+    Array.prototype.forEach.call(vp.querySelectorAll('input'), function (i) {
+      i.checked = Number(i.value) === select.selectedIndex;
+    });
+  }
+
+  var last = null;
+  function sync() {
+    last = select.selectedIndex;
+    Array.prototype.forEach.call(host.querySelectorAll('.tile'), function (b) {
+      var on = SQ.chosen && b.dataset.members.split(',').map(Number).indexOf(select.selectedIndex) >= 0;
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      var ft = b.querySelector('.found-tag');
+      if (ft) ft.hidden = select.selectedIndex !== found.idx;
+    });
+    variants();
+    var o = select.options[select.selectedIndex];
+    if (picked) {
+      var nm = labName(o) || nameOf(o);
+      // A board with two USB ports behind one plug says which to pick
+      // (data-port), right above the button that asks.
+      var stepName = document.getElementById('stepBoardName');
+      if (stepName) stepName.textContent = nm || 'board';
+      fitTools(o ? envOf(o.value) : '', nm, !!(o && o.dataset.linux));
+      var tips = [];
+      if (o && o.dataset.port) tips.push(o.dataset.port.charAt(0).toUpperCase() + o.dataset.port.slice(1));
+      if (o && o.dataset.note) tips.push(o.dataset.note);
+      if (o && o.dataset.owner) tips.push('A community board: tested by ' + o.dataset.owner + ', not by us.');
+      if (o && /\(BETA\)\s*$/.test(o.textContent)) tips.push('Still in BETA, so tell us how it goes.');
+      picked.textContent = tips.join(' ');
+      picked.hidden = !tips.length;
+      SQ.names();
+    }
+  }
+  window.squachSync = function () { render(); };
+
+  render();
+  if (search) search.addEventListener('input', render);
+  // Enter takes the one board the words leave.
+  if (search) search.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var t = host.querySelectorAll('.tile');
+    if (search.value.trim() && (t.length === 1 || (window.squachCodeHit && t.length))) t[0].click();
+  });
+  document.addEventListener('squachcounts', render);
+  // Lab builds arrive later, from a fetch; the code box changes the select
+  // without an event. One cheap look a third of a second covers both: a
+  // board picked off the short list re-renders so its tile shows.
+  new MutationObserver(render).observe(select, { childList: true, subtree: true });
+  setInterval(function () {
+    if (select.selectedIndex === last) return;
+    var visible = Array.prototype.some.call(host.querySelectorAll('.tile'), function (b) {
+      return b.dataset.members.split(',').map(Number).indexOf(select.selectedIndex) >= 0;
+    });
+    if (visible) sync(); else render();
+  }, 300);
+})();
+
+// ---- FIND MY BOARD -----------------------------------------------------
+// Two ways to know a plugged-in board. One already running SquachWatch
+// (v1.54 on) answers WHO on its console with its build name: that picks the
+// exact board and screen. Anything else -- a new board, or an older
+// SquachWatch -- is read through its bootloader: the chip and the flash
+// size, and the list narrows to the released boards built for that pair
+// (web-flasher/board-chips.json, from tools/boards.json).
+(function () {
+  var btn = document.getElementById('findBtn');
+  var out = document.getElementById('findAnswer');
+  if (!btn || !out) return;
+  // A phone (no Web Serial) still follows a board link; it cannot install.
+  var noSerial = !SQ.CAN;
+  var CHIP = { 'ESP32': 'esp32', 'ESP32-S3': 'esp32s3', 'ESP32-C5': 'esp32c5', 'ESP32-P4': 'esp32p4' };
+  function tell(t, warn) { SQ.tell(t, warn); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // The console, for WHO. Null when nothing answered in time.
+  async function askWho(port) {
+    var native = false;
+    try { native = (port.getInfo() || {}).usbVendorId === 0x303A; } catch (e) {}
+    await port.open({ baudRate: native ? 115200 : 2000000, bufferSize: 65536 });
+    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+    var reader = port.readable.getReader(), take = SQ.reads(reader), dec = new TextDecoder(), enc = new TextEncoder();
+    var text = '', t0 = Date.now(), asked = 0, next = 300, ours = false, m = null;
+    try {
+      while (Date.now() - t0 < 16000) {
+        if (Date.now() - t0 >= next && asked < 7) {
+          var w = port.writable.getWriter();
+          await w.write(enc.encode('\nWHO\n'));
+          w.releaseLock();
+          asked++; next += 2500;
+        }
+        var c = await take(300);
+        if (c.done) break;
+        if (c.value) text += dec.decode(c.value, { stream: true });
+        m = /\[who\] board=([A-Za-z0-9_-]+) version=(\S+)/.exec(text);
+        if (m) break;
+        if (/\[frame\]|SQWVER/.test(text)) ours = true;
+        if (/\[security\] locked/.test(text)) ours = true;
+        if (text.length > 40000) text = text.slice(-4000);
+      }
+    } finally {
+      try { await reader.cancel(); } catch (e) {}
+      try { reader.releaseLock(); } catch (e) {}
+      try { await port.close(); } catch (e) {}
+    }
+    return { who: m ? { env: m[1], version: m[2] } : null, ours: ours };
+  }
+
+  // The bootloader, for the chip and its flash.
+  async function readChip(port) {
+    var mod = await import('https://unpkg.com/esptool-js@0.6.1/bundle.js');
+    var transport = new mod.Transport(port);
+    var loader = new mod.ESPLoader({ transport: transport, baudrate: 115200, enableTracing: false });
+    try {
+      var desc = await loader.main();
+      var name = loader.chip.CHIP_NAME;
+      var flash = await loader.detectFlashSize();
+      return { desc: desc, chip: CHIP[name] || '', name: name, flash: flash };
+    } finally {
+      try {
+        await transport.setRTS(true);
+        await wait(100);
+        await loader.after();
+      } catch (e) {}
+      try { await transport.disconnect(); } catch (e) {}
+    }
+  }
+
+  // A link to one board: ?board=<env> opens the page with it picked. Each
+  // board shows its own as a QR code (UPDATE FIRMWARE > USB LINK), and
+  // "copy a link to this board" makes one to send someone. ?lab=1 keeps its
+  // own meaning for board= (that board's test build); see the lab block.
+  var want = '';
+  try { want = (window.location.search.match(/[?&]board=([a-z0-9-]+)/) || [])[1] || ''; } catch (e) {}
+  if (want && !/(?:^|[?&])lab=1(?:&|$)/.test(window.location.search)) {
+    var nm = window.squachPickEnv && window.squachPickEnv(want);
+    if (nm) { SQ.ready('link'); tell('From your link. ' + (noSerial ? '' : 'Plug it in, check that this is your board, and press Install.')); }
+    else SQ.lost('NOT ON MY LIST', 'That link names the ' + want + ' build, which is not on this list: it may be a test build. Open squachwatch.com/?lab=1&board=' + want + ' for those.', true, true);
+  }
+  var linkBtn = document.getElementById('boardLinkBtn'), linkOut = document.getElementById('boardLinkOut');
+  if (linkBtn) linkBtn.addEventListener('click', function () {
+    var m = (document.getElementById('installBtn').getAttribute('manifest') || '').match(/manifest-(?:lab-)?([a-z0-9-]+)\.json$/);
+    if (!m) return;
+    var url = 'https://squachwatch.com/?board=' + m[1];
+    linkOut.hidden = false;
+    linkOut.textContent = url;
+    var done = function () { linkOut.textContent = url + '  (copied)'; };
+    try {
+      navigator.clipboard.writeText(url).then(done, function () {
+        var r = document.createRange(); r.selectNodeContents(linkOut);
+        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      });
+    } catch (e) {}
+  });
+
+  if (!noSerial) btn.addEventListener('click', async function () {
+    btn.disabled = true;
+    var port;
+    SQ.again = 'find';
+    try {
+      SQ.go('port');
+      port = await navigator.serial.requestPort();
+      SQ.port = port;
+      SQ.go('ask');
+      await SQ.freePort(port);
+      tell('It gets up to 15 seconds to say what it is.');
+      var r = await askWho(port);
+      if (r.who) {
+        var name = window.squachPickEnv && window.squachPickEnv(r.who.env);
+        if (name) SQ.ready('who', r.who.version);
+        else {
+          window.squachAll();
+          SQ.go('which');
+          tell('It runs the ' + r.who.env + ' build (' + r.who.version + '), which is not on this list: it may be a test build. Open squachwatch.com/?lab=1 for those, or tap your board.', true);
+        }
+        return;
+      }
+      tell((r.ours ? 'It runs an older SquachWatch that can\u2019t say its model, so I\u2019m ' : 'No SquachWatch on it yet, so I\u2019m ') +
+           'reading its chip instead. If nothing happens, hold BOOT while you press RESET.');
+      await wait(400);
+      var c = await readChip(port);
+      var chips = await (await fetch('./board-chips.json', { cache: 'no-store' })).json();
+      var envs = Object.keys(chips).filter(function (e) { return chips[e].chip === c.chip && chips[e].flash === c.flash; });
+      var label = 'An ' + c.name + ' with ' + c.flash + ' of flash';
+      if (!envs.length) {
+        envs = Object.keys(chips).filter(function (e) { return chips[e].chip === c.chip; });
+        label = 'An ' + c.name;
+      }
+      if (!envs.length) { SQ.lost('NO BUILD FOR THAT ONE YET', 'It is an ' + c.desc + '. SquachWatch has no version for that chip yet.', true, true); return; }
+      var n = window.squachOnly ? window.squachOnly(label, envs) : 0;
+      if (n === 1) {
+        envs.filter(function (e) { return window.squachPickEnv && window.squachPickEnv(e); });
+        SQ.ready('chip');
+        tell(label + ': only one board here uses that. Check that it is yours.');
+      } else {
+        SQ.go('which');
+        tell(label + '. ' + n + ' boards use that chip, so tap the one that looks like yours.');
+      }
+    } catch (err) {
+      var msg = err && err.message ? err.message : 'unknown error';
+      if (err && err.name === 'NotFoundError') SQ.lost();
+      else SQ.lost('COULDN\u2019T READ IT', 'Close any other page or program using the board and try again. (' + msg + ')', true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
+SQ.start();
+</script>
+</body>
+</html>

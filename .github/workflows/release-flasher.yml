@@ -508,6 +508,8 @@ jobs:
           # next.html, the three-step layout, became index.html on 2026-10-11. A
           # page put there again for review is served the same way.
           if [ -f web-flasher/next.html ]; then cp web-flasher/next.html _site/next.html; fi
+          # The 2.0 page's pictures and films.
+          if [ -d web-flasher/shots ]; then cp -r web-flasher/shots _site/shots; fi
           cp web-flasher/manifest-*.json _site/
           cp web-flasher/board-chips.json _site/   # FIND MY BOARD: chip + flash per board
           # A LAB RUN MUST NOT CHANGE WHAT THE PUBLIC PAGE SERVES.
