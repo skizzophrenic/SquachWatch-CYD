@@ -5590,7 +5590,15 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
                 if (counterCount(eng, counterTypes[i]) > 0) counterTypes[kept++] = counterTypes[i];
             counterN = kept;
         }
-        pillsDraw(t, eng, counterTypes, counterN, s_litMask, w, tilesTop, tileLineH, miniTiles ? 1 : counterRows + extraRows, tileK, miniTiles, Theme::TITLE_ICON_W + (Security::enabled() ? 26 : 0) + 3, now, !s_infoOnly, s_tileRowsLast);
+        // A row that reaches into the title bar's icon band keeps between the
+        // corner icons: the menu on the left, rotate (and the lock, when the
+        // PIN is on) on the right. Centred, so the same margin both sides.
+        const int iconMargin = Theme::TITLE_ICON_W + (Security::enabled() ? 26 : 0) + 3
+#if defined(CYD_GPS)
+                               + (gpsLabelShown() ? gpsLabelW() + 2 : 0)   // the GPS label, left of the icons
+#endif
+                               ;
+        pillsDraw(t, eng, counterTypes, counterN, s_litMask, w, tilesTop, tileLineH, miniTiles ? 1 : counterRows + extraRows, tileK, miniTiles, iconMargin, now, !s_infoOnly, s_tileRowsLast);
         s_tileKindsLast = counterN;
     }
 
