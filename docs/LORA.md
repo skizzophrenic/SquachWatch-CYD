@@ -153,6 +153,23 @@ scroll; tap a row to change it.
 | **CLEAR CHATS** | Deletes the messages it holds, after a second tap to confirm |
 | **FORGET NAMES** | Forgets the Meshtastic names it has learned, after a second tap to confirm |
 
+## Optional T-Deck Plus chat fonts
+
+For Traditional Chinese and monochrome emoji in the LoRa preview and chat
+messages, build from the repository root with the following command.
+
+```sh
+PLATFORMIO_BUILD_FLAGS=-DSQW_CHAT_FONTS=1 pio run -e tdeck-plus
+```
+
+This embeds both atlases in the application. The standard build omits them.
+No SD card is needed for the fonts. The chat uses 16 px grayscale glyphs and
+the compact preview scales them to 10 px. Joined emoji display as their
+individual components. Unsupported characters appear as a box.
+
+See the [Traditional Chinese atlas](../assets/chat-font/README.md) and
+[emoji atlas](../assets/chat-emoji/README.md) for coverage and regeneration.
+
 ## What is built
 
 > **History.** This section is the CrowPanel bench build of 2026-09-26. The
