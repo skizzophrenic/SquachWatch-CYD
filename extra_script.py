@@ -99,7 +99,7 @@ env.Append(BUILD_FLAGS=["-fno-exceptions"])
 # updater's own file and the install core are compiled.
 if os.environ.get("SQW_UPDATER", "").strip() == "1":
     env.Append(BUILD_FLAGS=["-DSQW_UPDATER=1"])
-    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>", "+<art_shelf.cpp>"])
+    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>", "+<art_shelf.cpp>", "+<slim_link.cpp>"])
     # Sized against its own slot (1 MB; 1.5 on the C5s), not SquachWatch's (app_partition_name).
     env.BoardConfig().update("build.app_partition_name", "updater")
 # No lock around a function-local static's first use: ~4.7 KB of guard code
@@ -133,15 +133,23 @@ env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"])
 # exception runtime, the stack unwinder and the standard library's throw
 # helpers becomes abort, and none of that code is linked. Not the frame-table
 # registry (unwind-dw2-fde): the framework's startup calls into it at boot.
-# (Tried the same day, no gain: pointing newlib's int-only printf engines at
-# the full ones -- the full engines call helpers that live in the int-only
-# objects, so those are always linked.)
 env.Append(LINKFLAGS=["-Wl,--defsym,%s=abort" % s for s in (
     "__cxa_throw", "__cxa_allocate_exception", "__cxa_free_exception",
     "__cxa_begin_catch", "__cxa_end_catch", "__cxa_rethrow", "__cxa_call_unexpected",
     "__gxx_personality_v0", "_Unwind_Resume", "_Unwind_RaiseException", "_Unwind_Resume_or_Rethrow",
     "_ZSt19__throw_logic_errorPKc", "_ZSt20__throw_length_errorPKc", "_ZSt25__throw_bad_function_callv", "_ZSt17__throw_bad_allocv", "_ZSt24__throw_invalid_argumentPKc", "_ZSt20__throw_out_of_rangePKc", "_ZSt24__throw_out_of_range_fmtPKcz", "_ZSt16__throw_bad_castv",
 )])
+
+# Library code that is linked and never run, left out of the updater-layout
+# classic boards, SquachWatch and the updater alike: three of the C library's
+# four printf engines, and the hotspot half of WiFi. See src/slim_link.cpp.
+if env.BoardConfig().get("build.mcu", "") == "esp32" and _updater_layout():
+    env.Append(BUILD_FLAGS=["-DSQW_SLIM_LINK=1"])
+    env.Append(LINKFLAGS=["-Wl,--defsym,%s=%s" % p for p in [
+        ("_vfprintf_r", "sqw_vfprintf_r"), ("vfprintf", "sqw_vfprintf"),
+        ("_vfiprintf_r", "sqw_vfprintf_r"), ("vfiprintf", "sqw_vfprintf"),
+        ("_svfiprintf_r", "_svfprintf_r"), ("__ssprint_r", "sqw_ssprint_r")] + [
+        (f, "sqw_no_hotspot") for f in ("hostap_init", "hostap_deinit", "wpa_ap_join", "wpa_ap_remove", "wpa_receive")]])
 
 # The Arduino core's own error lines (log_e: "nvs_open failed", "xSemaphore-
 # CreateMutex failed"...) off. They were on at the framework's default level,
