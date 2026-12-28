@@ -357,7 +357,7 @@ enum : int { YZ_TURN = 9000, YZ_SLAM = 1800 };
 enum : uint8_t { YZ_SMOKE = 1, YZ_TINY, YZ_DYED, YZ_GONE };       // the ways a spell goes wrong
 enum : uint8_t { YZ_CARD = 1, YZ_DISK, YZ_TOAST };                // what comes out of the hat
 constexpr uint32_t yzBit(DetectionType d) { return 1u << (int)d; }
-static const uint32_t YZ_COPS = yzBit(DetectionType::AXON) | yzBit(DetectionType::FLOCK) | yzBit(DetectionType::ALPR) | yzBit(DetectionType::RAVEN);
+static const uint32_t YZ_COPS = yzBit(DetectionType::AXON);
 static const uint32_t YZ_TAGS = yzBit(DetectionType::AIRTAG) | yzBit(DetectionType::SAMSUNG_TAG) | yzBit(DetectionType::GOOGLE_TAG) | yzBit(DetectionType::TILE);
 
 static __attribute__((noinline)) int yzEase(int v, int from, int to) {     // 0..256, slow at both ends

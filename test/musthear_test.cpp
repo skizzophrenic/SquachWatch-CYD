@@ -43,6 +43,12 @@ int main() {
                                          MustHear::rank(DetectionType::AXON, Confidence::LOW_CONF) > MustHear::rank(DetectionType::META, Confidence::HIGH_CONF));
     ck("not an AirTag, however sure", !is(DetectionType::AIRTAG, Confidence::HIGH_CONF));
 
+    suite("What gets the police card");
+    ck("a body camera", MustHear::police(DetectionType::AXON, Confidence::HIGH_CONF) && MustHear::police(DetectionType::AXON, Confidence::MED_CONF));
+    ck("not a prefix that is only a guess", !MustHear::police(DetectionType::AXON, Confidence::LOW_CONF));
+    for (uint8_t i = 0; i < (uint8_t)DetectionType::COUNT; i++) if ((DetectionType)i != DetectionType::AXON)
+        ck(detectionTypeName((DetectionType)i), !MustHear::police((DetectionType)i, Confidence::HIGH_CONF));
+
     suite("An AirTag right behind it does not hide it");
     eng.clearLog();
     eng.postBle(make(DetectionType::AXON, 1));

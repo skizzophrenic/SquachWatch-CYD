@@ -26,7 +26,7 @@ struct Entry {
 // the world, not a count: a Tile is on every third keyring, a Raven is bolted
 // to a pole in a city that paid for it.
 const Entry ENTRY[ENTRIES] = {
-    { DetectionType::FLOCK, Rarity::UNCOMMON, "FLOCK", "POLICE KIT", "WIFI",
+    { DetectionType::FLOCK, Rarity::UNCOMMON, "FLOCK", "CAMERA", "WIFI",
       "A plate-reading camera on a pole, sold to towns by the subscription. Photographs every car that passes, keeps the plate, and shares the list with anyone else who pays.",
       "Intersections. Car park exits. The one road into a subdivision.",
       "It photographs cars. I am not a car. Checkmate, Flock.",
@@ -36,7 +36,7 @@ const Entry ENTRY[ENTRIES] = {
       "Traffic stops. Anywhere with a badge in it.",
       "Say nothing. Say it slowly. I have practiced this.",
       "Worn on a chest. Comes with a badge attached." },
-    { DetectionType::META, Rarity::UNCOMMON, "GLASS", "POLICE KIT", "BLUETOOTH",
+    { DetectionType::META, Rarity::UNCOMMON, "GLASS", "CAMERA", "BLUETOOTH",
       "Sunglasses with a camera in the hinge, always paired to a phone. A small light says it is recording. The light is small on purpose.",
       "Coffee shops. Tourist spots. The face of someone keen to tell you.",
       "They built cameras into glasses. I built a better hiding spot.",

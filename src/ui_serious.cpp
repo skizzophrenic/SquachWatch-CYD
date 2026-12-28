@@ -87,13 +87,13 @@ constexpr uint32_t T(DetectionType d) { return 1u << (uint8_t)d; }
 using D = DetectionType;
 // Worst first: the order of the list, and which one the headline names.
 const Group GROUPS[] = {
-    { "POLICE GEAR",   T(D::AXON) | T(D::RAVEN) },
+    { "POLICE GEAR",   T(D::AXON) },
     { "PLATE READERS", T(D::FLOCK) | T(D::ALPR) },
     { "TRACKERS",      T(D::AIRTAG) | T(D::SAMSUNG_TAG) | T(D::GOOGLE_TAG) | T(D::TILE) | T(D::IBEACON) },
     { "HACKING GEAR",  T(D::HACKER) | T(D::DEAUTH) | T(D::EVILTWIN) | T(D::SKIMMER) },
     { "SMART GLASSES", T(D::META) },
     { "DRONES",        T(D::DRONE) },
-    { "CAMERAS, MICS", T(D::CAMERA) | T(D::RING) | T(D::LISTENER) },
+    { "CAMERAS, MICS", T(D::CAMERA) | T(D::RING) | T(D::LISTENER) | T(D::RAVEN) },
     { "MY ALERTS",     T(D::MINE) | T(D::LORAWAN) },
 };
 const char* const SHORT[] = { "POLICE", "PLATES", "TRACKERS", "HACKING", "GLASSES", "DRONES", "CAMERAS", "MINE" };

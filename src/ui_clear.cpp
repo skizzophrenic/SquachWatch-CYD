@@ -3062,10 +3062,10 @@ static const char* counterLabel(DetectionType t) {
         case DetectionType::RAVEN:       return "RAV";
         case DetectionType::ALPR:        return "ALPR";
         case DetectionType::CAMERA:      return "CAM";
-        case DetectionType::SAMSUNG_TAG: return "STAG";
-        case DetectionType::GOOGLE_TAG:  return "GTAG";
+        case DetectionType::SAMSUNG_TAG: case DetectionType::GOOGLE_TAG: return "TRACKER";   // its own picture, when it is the only kind there
         case DetectionType::TILE:        return "TILE";
         case DetectionType::RING:        return "RING";
+        case DetectionType::LISTENER:    return "MIC";
         // Four letters, like HACK: this row is packed six-across.
         case DetectionType::IBEACON:     return "BCON";
         case DetectionType::DEAUTH:      return "DEAUTH";
@@ -3221,7 +3221,7 @@ static uint8_t activeCounterTypes(DetectionType* out) {
 #include "pills.inc"
 // The FONTS page's preview: one of them, lit, at the scale the main screen draws them.
 int uiClearSampleTile(TFT_eSPI& t, int x, int y, DetectionType ty, uint16_t n) {
-    const Pill p = { ty, n, true, false, -60, 0, 0, false };
+    const Pill p = { ty, ty, n, true, false, -60, 0, 0, false };
     pillOne(t, x, y, p, Theme::xpTileScale(), false, false, 9999, 9999, 0, false);
     return pillOne(t, x, y, p, Theme::xpTileScale(), false, false, 9999, 9999, 0, true);
 }
@@ -5059,7 +5059,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // panel (asked for 2026-10-13; the large panels used to rise over the
     // tiles and hide the ones underneath). The pets' balloons keep under the
     // same edge (Pet::tick's band top).
-    if (xp) Squachy::setBubbleRiseTo(s_tileRowsLast ? tilesTop + s_tileRowsLast * tileLineH + 1 : 1);
+    if (xp) Squachy::setBubbleRiseTo(s_tilePx ? tilesTop + s_tilePx + 1 : 1);
 
     // Squachy: main character, reacts to events, cracks jokes when idle.
     // His available region runs all the way to countersTop (not
@@ -5411,7 +5411,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // TERMINAL MODE: COUNTS says this, in its own window.
     if (Settings::boringMode()) {
         s_tileN = 0;
-        s_tileRowsLast = 0;
+        s_tileRowsLast = 0; s_tilePx = 0;
     } else if (!xp) {
         // CLASSIC: every type, zeroes and all, in balanced rows -- except on
         // a screen as small as the StickS3's, where there is no room for a
@@ -5466,11 +5466,12 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     if (!Settings::boringMode() && !s_infoOnly) {
         int bx, by, bw, bh, px = 0, py = 0;
         if (Squachy::ownBubble(bx, by, bw, bh) &&
-            (alleyPainted || (Pet::anyOut(now) && Pet::drawnAt(px, py) && py > by - 60 && py < by + bh + 60)))
+            (alleyPainted || (Pet::anyOut(now) && (Theme::large() ||     // his words are down on the pets' floor there
+                              (Pet::drawnAt(px, py) && py > by - 60 && py < by + bh + 60)))))
             Squachy::redrawOwnBubble(t, now);
     }
     if (s_infoOnly) {
-        const int top = (s_tileRowsLast ? tilesTop + s_tileRowsLast * tileLineH : 18) + 6;
+        const int top = (s_tilePx ? tilesTop + s_tilePx : 18) + 6;
         int y = top;
         t.setTextFont(1); t.setTextSize(1); t.setTextWrap(false);
         t.setTextColor(Theme::AMBER, Theme::BG);

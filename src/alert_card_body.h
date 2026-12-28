@@ -7,19 +7,19 @@
 // box it is given: across, upright, or the small cut.
 
 // ---- each kind: its icon fitted to the picture box, how serious, where to look ----
-enum Look : uint8_t { L_NONE, L_BAG, L_FACE, L_PUMP, L_SKY, L_ROOM, L_DOOR, L_POCKET, L_LIST, L_SHELF, L_ROOF, L_NIGHT };
+enum Look : uint8_t { L_NONE, L_BAG, L_FACE, L_PUMP, L_SKY, L_ROOM, L_DOOR, L_POCKET, L_LIST, L_SHELF, L_ROOF, L_NIGHT, L_VEST, L_POLE, L_CAR, L_LAMP };
 struct Kind { uint8_t size; int8_t dx, dy; uint8_t tone; Look look; const char* where; };   // size, dx, dy: the icon, in 1/100ths of the box; tone: 0 calm, 1 worth a look, 2 serious
 static const Kind& kindOf(DetectionType t) {
     static const Kind KIND[21] = {
         { 80, 0, 0, 0, L_NONE, "NOT SURE YET" },
-        { 86, 3, 1, 2, L_NONE, "ON A POLE BY THE ROAD" },            // FLOCK (the police card has its own)
-        { 90, -21, 11, 2, L_NONE, "ON A VEST, CHEST HIGH" },         // AXON
+        { 86, 3, 1, 2, L_POLE, "ON A POLE BY THE ROAD" },            // FLOCK
+        { 90, -21, 11, 2, L_VEST, "ON A VEST, CHEST HIGH" },         // AXON, when it is only a guess (police_card.h otherwise)
         { 69, -3, 0, 2, L_FACE, "ON SOMEBODY'S FACE" },              // META
         { 68, 4, 9, 2, L_PUMP, "IN THE CARD SLOT" },                 // SKIMMER
-        { 79, 1, 1, 2, L_NONE, "HIGH ON A STREET LIGHT" },           // RAVEN
+        { 79, 1, 1, 2, L_LAMP, "HIGH ON A STREET LIGHT" },           // RAVEN
         { 72, -3, 9, 1, L_BAG, "BAGS, COATS, UNDER THE CAR" },       // AIRTAG
         { 66, 1, -9, 1, L_SKY, "UP. LISTEN FOR A BUZZ" },            // DRONE
-        { 77, 17, -8, 2, L_NONE, "ON A PATROL CAR OR TRAILER" },     // ALPR
+        { 77, 17, -8, 2, L_CAR, "ON A CAR ROOF OR A POLE" },         // ALPR
         { 77, 0, 3, 1, L_ROOM, "SHELVES, CLOCKS, SMOKE ALARMS" },    // CAMERA
         { 92, 1, 1, 1, L_BAG, "BAGS, COATS, UNDER THE CAR" },        // SAMSUNG_TAG
         { 78, -3, 1, 1, L_BAG, "BAGS, COATS, UNDER THE CAR" },       // GOOGLE_TAG
@@ -94,7 +94,10 @@ static void lookPic(SC& s, Look lk, int cx, int y, float k, uint32_t now, const 
         case L_SKY:    T(-22, 36, 0, 24, 22, 36, b); R(-17, 35, 34, 13, a); R(-4, 38, 8, 10, d); R(-12, 38, 5, 5, d); R(8, 38, 5, 5, d); R(-20, 6, 12, 3, d); R(-16, 3, 7, 4, d); R(10, 14, 11, 3, d); hx = 3; hy = 8; break;
         case L_ROOM:   R(-22, 0, 44, 1.5f, a); O(-6, 1, 16, 5, 2, b); R(-22, 20, 24, 2.5f, a); R(-20, 9, 4, 11, d); R(-15, 11, 4, 9, a); R(-10, 8, 4, 12, d); D(-1, 14, 6, b); D(-1, 14, 4, d); O(2, 32, 20, 13, 3, a); O(-20, 32, 20, 13, 3, a); R(-22, 45, 44, 2, d); hx = ((now / 1500) & 1) ? 2 : -1; hy = ((now / 1500) & 1) ? 4 : 14; break;
         case L_DOOR:   R(-17, 1, 24, 46, a); R(-14, 4, 18, 43, d); R(-11, 8, 5, 12, a); R(-4, 8, 5, 12, a); D(1, 28, 1.6f, b); R(-22, 46, 44, 2, a); O(11, 18, 7, 13, 2, b); hx = 14; hy = 22; break;
-        case L_POCKET: D(0, 6, 6, a); O(-9, 13, 18, 19, 4, a); R(-8, 30, 6, 16, a); R(2, 30, 6, 16, a); R(-13, 15, 4, 15, a); R(9, 15, 4, 15, a); O(-17, 14, 9, 17, 3, b); R(-24, 46, 48, 1.5f, d); hx = 6; hy = 31; break;
+        case L_POCKET: case L_VEST: D(0, 6, 6, a); O(-9, 13, 18, 19, 4, a); R(-8, 30, 6, 16, a); R(2, 30, 6, 16, a); R(-13, 15, 4, 15, a); R(9, 15, 4, 15, a); R(-24, 46, 48, 1.5f, d); if (lk == L_VEST) { hy = 18; break; } O(-17, 14, 9, 17, 3, b); hx = 6; hy = 31; break;
+        case L_POLE:   R(-1, 4, 3, 42, a); R(-16, -1, 16, 5, b); O(2, 5, 15, 9, 2, b); R(-22, 46, 44, 2, d); hx = 14; hy = 9; break;
+        case L_CAR:    O(-23, 27, 46, 12, 3, a); O(-12, 17, 24, 13, 4, a); R(-8, 20, 7, 7, d); R(1, 20, 7, 7, d); D(-13, 40, 5, b); D(13, 40, 5, b); O(-9, 11, 9, 6, 2, b); R(-22, 46, 44, 2, d); hx = -5; hy = 13; break;
+        case L_LAMP:   R(8, 2, 3, 44, a); R(-12, 2, 22, 3, a); O(-16, 4, 11, 5, 2, b); O(4, 11, 12, 9, 2, b); R(-22, 46, 44, 2, d); hx = 10; hy = 15; break;
         case L_LIST:   O(-14, 0, 28, 47, 4, a); R(-11, 5, 22, 36, q.bg); for (int i = 0; i < 4; i++) { R(-9, 8 + i * 8, 12, 2.5f, i == 1 || i == 2 ? b : d); R(6, 8 + i * 8, 3, 3, i == 1 || i == 2 ? b : d); } R(-3, 43, 6, 2, d); hx = 8; hy = 26; break;
         case L_SHELF:  for (int i = 0; i < 3; i++) R(-21, 13 + i * 15, 42, 2.5f, a); { static const int8_t G[9][3] = { { -18, 5, 8 }, { -11, 7, 6 }, { 4, 4, 9 }, { -17, 20, 8 }, { -5, 22, 6 }, { 6, 20, 8 }, { -19, 36, 7 }, { -8, 35, 8 }, { 7, 37, 6 } }; for (auto& g : G) R(g[0], g[1], 5, g[2], g[0] & 1 ? b : d); } hx = 15; hy = 9; break;
         case L_ROOF:   T(-20, 26, 0, 12, 20, 26, b); R(-16, 25, 32, 21, a); R(-4, 33, 8, 13, d); R(8, 4, 1.5f, 14, b); R(-22, 46, 44, 2, d); hx = 9; hy = 4; break;

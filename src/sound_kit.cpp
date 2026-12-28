@@ -120,9 +120,9 @@ Event eventFor(DetectionType t) {
         case DetectionType::AIRTAG: case DetectionType::SAMSUNG_TAG:
         case DetectionType::GOOGLE_TAG: case DetectionType::TILE:   return EV_TRACKER;
         case DetectionType::CAMERA:
+        case DetectionType::FLOCK: case DetectionType::ALPR:
         case DetectionType::RING: case DetectionType::META:         return EV_CAMERA;
-        case DetectionType::AXON: case DetectionType::RAVEN:
-        case DetectionType::FLOCK: case DetectionType::ALPR:        return EV_POLICE;   // everything that gets the police card
+        case DetectionType::AXON:                                   return EV_POLICE;   // what gets the police card
         case DetectionType::DRONE:                                  return EV_DRONE;
         case DetectionType::HACKER: case DetectionType::SKIMMER:
         case DetectionType::DEAUTH: case DetectionType::EVILTWIN:   return EV_HACKER;

@@ -22,14 +22,7 @@ Pal pal() {
     return { false, C(0, 0, 85), C(36, 36, 85), WHITE, C(255, 218, 0), C(73, 255, 85), C(109, 109, 170) };
 }
 
-struct Gear { const char* means; const char* look; uint8_t size; int8_t dx, dy; };   // size, dx, dy: its icon, fitted (1/100ths of the box)
-const Gear& gear(DetectionType t) {
-    static const Gear G[4] = { { "You may be on camera right now.", "ON A VEST, CHEST HIGH", 92, -22, 11 },
-                               { "It photographs passing cars.",    "ON A POLE BY THE ROAD", 87, 4, 1 },
-                               { "It reads license plates.",        "ON A PATROL CAR OR TRAILER", 93, -3, -9 },
-                               { "It listens for loud bangs.",      "HIGH ON A STREET LIGHT", 78, 1, 1 } };
-    return G[t == DetectionType::AXON ? 0 : t == DetectionType::FLOCK ? 1 : t == DetectionType::ALPR ? 2 : 3];
-}
+const char* const MEANS_IT = "You may be on camera right now."; const char* const LOOK_AT = "ON A VEST, CHEST HIGH";
 
 // ---- lettering (card_text.h) ----------------------------------------------------
 inline void tx(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, int z, int maxW = 10000) { CardText::small(t, x, y, s, c, z, maxW); }
@@ -61,27 +54,22 @@ void bars(TFT_eSPI& t, int x, int y, int rssi, int z, const Pal& p) {
     for (int i = 0; i < 4; i++) t.fillRect(x + i * 5 * z, y + (9 - i * 3) * z, 4 * z - (z > 1), (3 + i * 3) * z, i < n ? p.y : p.dim);
 }
 void icon(TFT_eSPI& t, const Detection& d, int cx, int cy, int r) {
-    const Gear& g = gear(d.type);
-    Theme::drawTypeIcon(t, d.type, cx + g.dx * r / 100, cy + g.dy * r / 100, r * g.size / 100);
+    Theme::drawTypeIcon(t, d.type, cx - 22 * r / 100, cy + 11 * r / 100, r * 92 / 100);      // fitted to the box
 }
 // A small picture of where to look, the spot blinking. `k`: a 48x48 drawing's scale.
-void lookPic(TFT_eSPI& t, DetectionType ty, int cx, int y, float k, uint32_t now, const Pal& p) {
-    const uint16_t c = Theme::blend(p.a, p.slab, 170); int hx = 0, hy = 0;
+void lookPic(TFT_eSPI& t, int cx, int y, float k, uint32_t now, const Pal& p) {
+    const uint16_t c = Theme::blend(p.a, p.slab, 170);
     auto R = [&](float a, float b, float w, float h, uint16_t q) { t.fillRect(cx + (int)(a * k), y + (int)(b * k), std::max(1, (int)(w * k + 0.5f)), std::max(1, (int)(h * k + 0.5f)), q); };
     auto D = [&](float a, float b, float r, uint16_t q) { t.fillCircle(cx + (int)(a * k), y + (int)(b * k), (int)(r * k + 0.5f), q); };
     R(-24, 46, 48, 1, c);
-    if (ty == DetectionType::AXON) { D(0, 6, 6, c); R(-9, 13, 18, 18, c); R(-8, 31, 6, 15, c); R(2, 31, 6, 15, c); R(-14, 14, 4, 16, c); R(10, 14, 4, 16, c); hy = 18; }
-    else if (ty == DetectionType::FLOCK) { R(-1, 4, 3, 42, c); R(2, 5, 14, 8, c); R(-16, -1, 16, 5, c); hx = 14; hy = 9; }
-    else if (ty == DetectionType::ALPR) {
-        R(-22, 28, 44, 10, c); R(-10, 19, 20, 9, c); D(-13, 40, 5, c); D(13, 40, 5, c); R(-4, 14, 9, 4, p.ser ? p.y : (now / 1000) & 1 ? REDL : BLUL); hx = -9; hy = 16;
-    } else { R(8, 2, 3, 44, c); R(-12, 2, 22, 3, c); R(-15, 4, 10, 4, c); R(4, 10, 12, 8, c); hx = 10; hy = 13; }
-    const bool on = (now / 500) & 1; D(hx, hy, on ? 4 : 2, on ? p.y : p.a);
+    D(0, 6, 6, c); R(-9, 13, 18, 18, c); R(-8, 31, 6, 15, c); R(2, 31, 6, 15, c); R(-14, 14, 4, 16, c); R(10, 14, 4, 16, c);
+    const bool on = (now / 500) & 1; D(0, 18, on ? 4 : 2, on ? p.y : p.a);
 }
 // The picture box: the gear, then where to look for it, three seconds each.
 void picture(TFT_eSPI& t, const Detection& d, int x, int y, int w, int h, uint32_t q, uint32_t now, int z, const Pal& p) {
     t.fillRect(x, y, w, h, p.slab);
     if (q % 6000 < 3000) { icon(t, d, x + w / 2, y + h / 2, (w < h ? w : h) * 42 / 100); return; }
-    lookPic(t, d.type, x + w / 2, y + 5 * z, (h - 18 * z) / 50.0f, now, p);
+    lookPic(t, x + w / 2, y + 5 * z, (h - 18 * z) / 50.0f, now, p);
     tx(t, x + (w - tw("LOOK HERE", z)) / 2, y + h - 10 * z, "LOOK HERE", p.y, z);
 }
 // The last minute of signal, oldest on the left.
@@ -161,12 +149,7 @@ void spell(uint32_t ms, char* b, size_t n) {
 }  // namespace
 
 namespace PoliceCard {
-bool is(const Detection& d) {
-    switch (d.type) {
-        case DetectionType::AXON: case DetectionType::FLOCK: case DetectionType::ALPR: case DetectionType::RAVEN: return MustHear::rank(d.type, d.conf) == 2;
-        default: return false;
-    }
-}
+bool is(const Detection& d) { return MustHear::police(d.type, d.conf); }
 
 bool rect(Button b, int w, int h, int& x, int& y, int& bw, int& bh) {
     const Cut c = cutOf(w, h);
@@ -198,7 +181,7 @@ static void opening(TFT_eSPI& t, const AlertSkin::Card& c, uint32_t q, int h, co
 }
 
 void draw(TFT_eSPI& t, uint32_t now, const Info& in) {
-    const Detection& d = *in.d; const AlertSkin::Card& c = *in.c; const Pal p = pal(); const Gear& g = gear(d.type);
+    const Detection& d = *in.d; const AlertSkin::Card& c = *in.c; const Pal p = pal();
     const int w = t.width(), h = t.height(); const uint32_t q = now - in.cardAt, lit = in.live ? q : STILL; const Cut cut = cutOf(w, h);
     const bool wide = cut == Cut::WIDE; char b[48];
     t.fillRect(0, 0, w, h, p.bg);
@@ -246,10 +229,10 @@ void draw(TFT_eSPI& t, uint32_t now, const Info& in) {
             tx(t, X(6), Y(240), sl, p.y, ts, X(156));
         }
         rect(MEANS, w, h, bx, by, bw, bh); t.fillRect(bx, by, bw, bh, p.slab);
-        const char* means = in.live ? g.means : "It has gone quiet, or left.";
-        const int mz = bh >= 36 && tw(means, 2) <= bw - 10 && tw(g.look, 2) + tw("INFO", 2) + 18 <= bw ? 2 : 1;
+        const char* means = in.live ? MEANS_IT : "It has gone quiet, or left.";
+        const int mz = bh >= 36 && tw(means, 2) <= bw - 10 && tw(LOOK_AT, 2) + tw("INFO", 2) + 18 <= bw ? 2 : 1;
         tx(t, bx + 6, by + bh / 4 - 4 * mz + 1, means, p.a, mz, bw - 10);
-        tx(t, bx + 6, by + bh * 3 / 4 - 4 * mz - 1, g.look, p.y, mz, bw - 12 - tw("INFO", mz) - 6);
+        tx(t, bx + 6, by + bh * 3 / 4 - 4 * mz - 1, LOOK_AT, p.y, mz, bw - 12 - tw("INFO", mz) - 6);
         tx(t, bx + bw - 5 - tw("INFO", mz), by + bh * 3 / 4 - 4 * mz - 1, "INFO", p.dim, mz);
         if (c.picking) { rect(GOT_IT, w, h, bx, by, bw, bh); const int y = Y(wide ? 116 : 134); t.fillRect(0, y, w, by - 1 - y, INK); }
     }

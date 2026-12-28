@@ -192,7 +192,7 @@ Be honest with yourself about what the PIN does: it stops a snoop who picks the 
   - **VOLUME**: 0-100% on its - and + buttons; each press plays a sample.
   - **SOUND SET**: LATE NIGHT (the default), SQUACHY TALKS, DEEP WOODS, TOONS, CONTROL ROOM or CLASSIC, the original beeps.
   - **PICK EACH SOUND**: trackers, cameras, police and the rest each get their own, from any set, or SILENT. A tap picks the next one and plays it.
-  - **HOW OFTEN**: CALM (each kind of device speaks once, then rests two minutes), RARE (only the serious ones) or EVERY ONE. Police, watch-list hits and the other must-hear alerts always play. Flock cameras and plate readers use the police sound too, and it plays again while a police card is up.
+  - **HOW OFTEN**: CALM (each kind of device speaks once, then rests two minutes), RARE (only the serious ones) or EVERY ONE. Police, watch-list hits and the other must-hear alerts always play. Flock cameras and plate readers use the camera sound. The police sound is for officers' own gear, and plays again while its card is up.
   - **MOVIES AND BUMPERS**: their own switch and their own volume, so a film can have sound while the board itself stays quiet.
 
   Nothing but a film you started plays while the screen is dimmed or at night (11 pm to 5 am), except a watch-list hit.

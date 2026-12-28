@@ -348,15 +348,17 @@ none of the saved networks is in range. REMOVE takes one off the list.
    early, or it clears itself after 10 seconds. A device on your watch list
    gets LOCKED ON instead, which waits for your tap (see
    [Alert controls](#alert-controls)).
-6. **Police gear** (body cameras, Flock cameras, plate readers, gunshot
-   sensors) is meant to be impossible to miss. The whole screen goes red and
-   blue, then a card of its own says what it is, how close and where to look,
-   with its lights going for as long as it's up: 30 seconds, or until you tap
-   **GOT IT**, **HUNT** or **SNOOZE**. It comes up over the menus, the desk
+6. **Police gear** (body cameras, in-car video, holster sensors: what an
+   officer or a patrol car carries) is meant to be impossible to miss.
+   The whole screen goes red and blue, then a card of its own says what it is,
+   how close and where to look, with its lights going for as long as it's up:
+   30 seconds, or until you tap **GOT IT**, **HUNT** or **SNOOZE**. It comes up over the menus, the desk
    clock and NEWSROOM, plays its sound and buzzes again, and turns the screen
    to full brightness by day. Afterwards a red and blue strip stays on the
    home screen until the signal is gone. SNOOZE, IGNORE and the night quiet
    hours still count. The lights never swap faster than twice a second.
+   Flock cameras, plate readers and gunshot sensors get the ordinary card:
+   they hang on poles, and no officer has to be near one.
 
 If a microSD card is present, every detection is also appended to
 `squachwatch-YYYYMMDD.log`, one file per day (`squachwatch-nodate.log` until
@@ -1130,7 +1132,7 @@ up to one sunrise.
 | **SIZE** | Settings → SQUACHY | How big he is drawn: SMALL, MEDIUM or LARGE |
 | **SHADES COLOR** | Settings → SQUACHY | The tint of his shades. CYAN to start; PINK, GREEN and PURPLE come as you pet him (10, 25 and 50 pets) |
 | **AURA** | Settings → SQUACHY | Once he is a Legend: LIT or OUT for his flame aura |
-| **TOP BOXES** | Settings → SCREEN | The counts along the top, one box per kind in range (tap one for the closest). ICONS: a picture and a number, with the name when there is room. WORDS: the name and the number, no picture. CLASSIC: the old rows of counters |
+| **TOP BOXES** | Settings → SCREEN | The counts along the top, one box per kind in range (tap one for the closest). ICONS: a picture, a number and how close it is. WORDS: the name and the number, no picture. CLASSIC: the old rows of counters |
 | **PET** | Settings → SQUACHY | Someone to keep him company, once earned: VAPOR SHAGGY, THE YETI, C1iPPY, T0@$TY, BALL & CHAIN, M3@ty (knock on the igloo in the snow) or MOTHMAN |
 | **TEXT SIZE** | Settings → SCREEN | One button for each kind of text: MENUS, TEXT, BUTTONS, BUBBLES, PETS, the TOP BOXES and TERMINAL. Each opens every size and face your screen can show, with a sample at the top |
 | **CRYPTID FIELD GUIDE** | Settings → TROPHIES | A page for every cryptid he has found, and a clue for the ones he has not. EQUIP puts a found one out as his pet |

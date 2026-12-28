@@ -19,8 +19,8 @@
 class DetectionEngine;
 
 namespace PoliceCard {
-// Body cameras, Flock cameras, plate readers and gunshot sensors, when the
-// match is good enough to say so out loud (MustHear's top rank).
+// Body cameras and the rest of what an officer or a patrol car carries, when
+// the match is good enough to say so out loud (MustHear::police). Never Flock.
 bool is(const Detection& d);
 
 struct Info {                       // what the alert screen knows and the card shows

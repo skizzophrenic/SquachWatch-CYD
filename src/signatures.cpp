@@ -870,7 +870,11 @@ DetectionType lookupBtName(const char* name) {
     // ten-digit serial (Flock-You). Graded LOW where it is used.
     if (isBareSerialName(name))       return DetectionType::FLOCK;
     if (isFlockFsName(name))          return DetectionType::FLOCK;
-    if (strcasestr(name, "Axon"))     return DetectionType::AXON;
+    // "Axon Body 3", "Axon Signal". ZTE sold phones called Axon too: "ZTE Axon
+    // 40", "AXON 7" -- a number where Axon's own have a word.
+    if (const char* ax = strcasestr(name, "Axon")) {
+        if (!strcasestr(name, "ZTE") && !(ax[4] == ' ' && ax[5] >= '0' && ax[5] <= '9')) return DetectionType::AXON;
+    }
     // Utility Inc.'s BodyWorn body cam: its activation remote advertises this
     // (nite-oui-collection field capture, via all-cameras-are-beacons).
     if (strcasestr(name, "BodyWorn")) return DetectionType::AXON;

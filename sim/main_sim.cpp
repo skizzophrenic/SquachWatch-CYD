@@ -209,9 +209,13 @@ static void seedDetections(DetectionEngine& eng) {
         // Named after the aircraft rather than after a service UUID, which
         // is what the decoder buys. See the Remote ID seed below.
         { DetectionType::DRONE,   "DroneID", "SIMDRONE-0001", -71, 2 },
+        { DetectionType::AXON,    "Axon",    "Axon Body 3",   -58, 2 },   // only when SQUACHSIM_ONLY asks for it
     };
     uint32_t now = millis();
+    // SQUACHSIM_ONLY=RING,DRONE (the LOG's names for them): nothing else is around.
+    const char* only = getenv("SQUACHSIM_ONLY");
     for (size_t i = 0; i < sizeof(seeds) / sizeof(seeds[0]); i++) {
+        if (only ? !strstr(only, detectionTypeName(seeds[i].type)) : seeds[i].type == DetectionType::AXON) continue;
         Detection d{};
         for (int b = 0; b < 6; b++) d.mac[b] = (uint8_t)(0x10 * (i + 1) + b);
         d.rssi      = seeds[i].rssi;
@@ -226,13 +230,14 @@ static void seedDetections(DetectionEngine& eng) {
             d.vendor = getenv("SQUACHSIM_HACKER"); snprintf(d.name, sizeof(d.name), "%s", d.vendor);
         }
         d.firstSeen = now - 30000 - (uint32_t)i * 5000;
-        d.lastSeen  = now - (uint32_t)i * 1200;
+        d.lastSeen  = now - (only ? 0 : (uint32_t)i * 1200);
         d.hits      = seeds[i].hits;
         d.active    = true;
         // Two of them stand in for rows the black box brought back from
         // an earlier boot: faded, with no closer/further arrow.
-        d.restored  = (i >= 4) ? 1 : 0;
-        d.active    = (i >= 4) ? false : true;
+        // Not when SQUACHSIM_ONLY picked them: those are all here now.
+        d.restored  = (i >= 4 && !only) ? 1 : 0;
+        d.active    = (i >= 4 && !only) ? false : true;
         d.prevRssi  = (int8_t)(d.rssi - (i % 3 == 0 ? 7 : (i % 3 == 1 ? -8 : 1)));
         eng.postBle(d);
         // The Ring is a regular: seen on three days, so the LOG names it.
@@ -824,6 +829,8 @@ int main(int argc, char** argv) {
     }
     // SQUACHSIM_SAY="LINE": a line in his bubble as the screen opens, for
     // comparing bubble sizes across panels.
+    // SQUACHSIM_SQSIZE=n: n presses of the SQUACHY SIZE button first.
+    if (const char* z = getenv("SQUACHSIM_SQSIZE")) for (int i = atoi(z); i > 0; i--) Settings::cycleSquachySize();
     if (const char* say = getenv("SQUACHSIM_SAY")) Squachy::announce(say);
     // SQUACHSIM_ENCOUNTER=n: random encounter n (encounters.h's order) starts
     // with the capture, as if the dice had just picked it.

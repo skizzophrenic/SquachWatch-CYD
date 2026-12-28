@@ -131,6 +131,9 @@ inline long map(long x, long in_min, long in_max, long out_min, long out_max) {
     return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
 }
 #ifndef constrain
+// The core has this one too. With nothing behind it here, a lambda of ours by that name
+// stops the emulator's build instead of quietly doing nothing on a board (the home boxes' names, 2026-12-28).
+#define word(...) makeWord(__VA_ARGS__)
 #define constrain(a, lo, hi) ((a) < (lo) ? (lo) : ((a) > (hi) ? (hi) : (a)))
 #endif
 

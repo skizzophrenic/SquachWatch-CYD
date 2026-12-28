@@ -13,8 +13,8 @@
 
 namespace MustHear {
 
-// How much a catch matters. 2: police gear, skimmers, the owner's own
-// patterns, and a tag that has come along with you. 1: hacking gear and smart
+// How much a catch matters. 2: police gear, plate readers, gunshot sensors,
+// skimmers, the owner's own patterns, and a tag that has come along with you. 1: hacking gear and smart
 // glasses. Both are owed a card; at a hacker meetup the 1s are a crowd, so a
 // 2 always goes ahead of them. 0: everything else.
 //
@@ -34,6 +34,12 @@ inline uint8_t rank(DetectionType t, Confidence c) {
         default:                     return 0;
     }
 }
+// Police officers' own gear: body cameras, in-car video and the holsters and
+// chargers that go with them. It gets the red and blue card (police_card.h).
+// Not Flock and other plate readers or gunshot sensors, which hang on poles and
+// belong to towns, shops and tow trucks (asked for 2026-12-28), and not the
+// Axon prefixes that are only a guess.
+inline bool police(DetectionType t, Confidence c) { return t == DetectionType::AXON && c != Confidence::LOW_CONF; }
 // A tag heard with you at two places or more, unless its own advert says its
 // owner is right there (your keys, a friend in the car).
 inline bool alongWithYou(const Detection& d) {

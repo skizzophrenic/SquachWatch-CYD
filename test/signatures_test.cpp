@@ -188,6 +188,9 @@ int main() {
     ck("a BlackVue block is a camera at HIGH",
        lookupOui((const uint8_t[]){ 0x00, 0x25, 0x42, 1, 2, 3 }, &conf) == DetectionType::CAMERA && conf == Confidence::HIGH_CONF);
     ck("...and not every network that starts with it", lookupSsid("Flockhart Family") == DetectionType::UNKNOWN);
+    ck("a body camera's name is AXON", lookupBtName("Axon Body 3 X60A1234") == DetectionType::AXON);
+    ck("so is the holster's", lookupBtName("AXON Signal") == DetectionType::AXON);
+    ck("ZTE's phones called Axon are not", lookupBtName("ZTE Axon 40 Ultra") == DetectionType::UNKNOWN && lookupBtName("AXON 7") == DetectionType::UNKNOWN);
     ck("a ten-digit serial name is FLOCK", lookupBtName("4022019033") == DetectionType::FLOCK);
     ck("eleven digits is not", !isBareSerialName("40220190331"));
     ck("nine digits is not", !isBareSerialName("402201903"));
