@@ -5400,7 +5400,9 @@ static void enterDesk() {
 #if SQW_GRID
 // MODE: every mode on one page, with a picture each (ui_settings_grid.inc).
 // BACK is the screen it was opened from, as it is for Settings.
+static GridMode s_modesFrom = GridMode::NONE;
 static void enterModes(GridMode from) {
+    s_modesFrom = from;
     s_settingsTrip = false;
     enterSettings();
     uiSettingsGridModes(from);
@@ -5409,6 +5411,8 @@ static void enterSignal();
 static bool s_seriousTour = false;   // SERIOUS_ASK is showing its second page: where everything is
 static void goMode(GridMode m, uint32_t now) {
     s_settingsFromSignal = false; s_backToDesk = false; s_backToSignal = false;
+    // SQUACHY picked from her alley: the plain home screen, without her.
+    if (m == GridMode::HOME && s_modesFrom == GridMode::HOME) Settings::leaveAlley();
 #if SQW_SERIOUS
     const bool want = m == GridMode::SERIOUS || (Settings::serious() && m != GridMode::HOME);
     if (Settings::serious() != want) { Settings::setSerious(want); FramePush::relook(); FramePush::invalidate(); }
@@ -12731,7 +12735,8 @@ void loop() {
                 // the very same frame and cycled the background right
                 // as the screen appeared.
                 lastTouch = now;
-                if (tp.x < edgeZoneW) Settings::cyclePrevBackground();
+                if (AlleyMode::edgeTap(now)) {}   // ALLEY CAT: asked first, left on the second tap
+                else if (tp.x < edgeZoneW) Settings::cyclePrevBackground();
                 else                  Settings::cycleBackground();
             } else if (tp.valid && nbActive) {
                 const int32_t dx = tp.x - sqStartX, dy = tp.y - sqStartY;

@@ -298,6 +298,7 @@ namespace Squachy {
     bool meatyUnlocked();
     void unlockMeaty(const char* why);
     void chooseAlleyCat();   // console ALLEY: earn ALLEY CAT and choose her
+    void putAlleyCatAway();  // the stock pet back in her place, if earned
     // Mothman: found by tapping the red eyes in the FIREFLIES treeline, which
     // brings MOTH HOOD with him; tapping him while he is out earns RED WINGS.
     // relockMothman() is the console's MOTHMAN LOCK, false if NVS refused it.

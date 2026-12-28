@@ -1982,6 +1982,8 @@ int main(int argc, char** argv) {
         else if (Pet::clippyHit(x, y)) { Pet::clippyGrab(x, y, when); Pet::clippyRelease(when); }
         else if (uiClearEncounterTap(x, y, when)) {}   // the Lost Signal, the Elder's photo
         else if (Squachy::hitTest(x, y)) { Squachy::noteTapAt(x, y); Squachy::trigger(Squachy::Event::PETTED); }
+        // The screen edges, only for her alley here: --bg picks the scene otherwise.
+        else if (Settings::alleyMode() && (x < W / 10 || x >= W - W / 10)) { if (!AlleyMode::edgeTap(when)) Settings::cycleBackground(); }
         else {
             Theme::backgroundTap(x, y, when);
             if (Theme::consumeOwlReek()) Squachy::unlockShambler();

@@ -118,8 +118,17 @@ void leave() {
 
 // Registered with Settings at start-up: it asks this whenever it is asked
 // for the background, so her alley is the background wherever she is out.
+void putAway() {
+    Squachy::putAlleyCatAway();
+    Serial.println("[alley] put away");
+#if defined(SQW_SMALL)
+    Theme::showToast("THE CAT WENT HOME", PET_WHERE, Theme::AMBER, 4000);
+#else
+    Theme::showToast("THE CAT WENT HOME", PET_WHERE " > PET", Theme::AMBER, 4000);
+#endif
+}
 struct Register {
-    Register() { Settings::setAlleyModeProvider(&wanted); }
+    Register() { Settings::setAlleyModeProvider(&wanted, &putAway); }
 } s_register;
 
 }  // namespace
@@ -210,11 +219,22 @@ bool captures(bool down, int x, int y, uint32_t now, bool blockNew) {
     AlleyCat::Reaction cue{};
     if (r.cat.touch(down, x, y, now, cue)) return true;
     if (began) {
+        // The screen edges are the way out (edgeTap), so nothing back there takes them.
+        if (sx < r.screenW / 10 || sx >= r.screenW - r.screenW / 10) return false;
         // A tap on the crate, the dumpster, the vent or the door: she goes there.
         r.environmentCapture = AlleyScene::nearest(x, y, r.floor, false);
         if (r.environmentCapture >= 0) return true;
     }
     return false;
+}
+
+bool edgeTap(uint32_t now) {
+    static uint32_t s_asked = 0;
+    if (!wanted()) return false;
+    if (s_asked && now - s_asked < 5000) { s_asked = 0; return false; }
+    s_asked = now ? now : 1;
+    Theme::showToast("LEAVE THE ALLEY?", "Tap the edge again", Theme::AMBER, 4000);
+    return true;
 }
 
 void page(bool clear, uint32_t now) {
@@ -244,6 +264,7 @@ bool enabled() { return false; }
 bool backdrop(TFT_eSPI&, uint32_t, int, int, bool) { return false; }
 void overlay(TFT_eSPI&, uint32_t, int, int) {}
 bool captures(bool, int, int, uint32_t, bool) { return false; }
+bool edgeTap(uint32_t) { return false; }
 void page(bool, uint32_t) {}
 void notifyDetection(uint32_t) {}
 void release() {}

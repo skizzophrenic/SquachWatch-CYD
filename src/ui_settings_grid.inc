@@ -262,12 +262,14 @@ static uint8_t openPick(SettingsRow r) {
     if (!st) return 0;
     if (!s_names) s_names = (char(*)[20])malloc(PICKS * 20);
     if (!s_names) return 0;
+    Settings::alleyAside(true);      // ALLEY CAT out: every background, not just hers
     Settings::rehearse(true);
     nameNow(r, s_names[0], 20);
     uint8_t n = 1;
     char again[20];
     for (; n <= PICKS; n++) { st(); nameNow(r, again, 20); if (!strcmp(again, s_names[0])) break; if (n < PICKS) snprintf(s_names[n], 20, "%s", again); }
     Settings::rehearse(false);
+    Settings::alleyAside(false);
     if (n > PICKS) n = PICKS;
     // Always in the same order, whatever it was set to: from the first by name in the walk's own ring.
     uint8_t lo = 0;
@@ -285,6 +287,7 @@ static uint8_t openPick(SettingsRow r) {
 static void choose(SettingsRow r, const char* want) {
     const Step st = stepOf(r);
     char now[20];
+    if (r == SettingsRow::BACKGROUND) Settings::leaveAlley();
     nameNow(r, now, sizeof now);
     if (!st || !strcmp(now, want)) return;
     if (isFontRow(r)) { for (uint8_t k = 0; k < PICKS && strcmp(now, want); k++) { st(); nameNow(r, now, sizeof now); } return; }
@@ -361,7 +364,7 @@ static void status(uint8_t c, char* b, size_t n) {
                        content(SettingsRow::DETECTION_FILTER, vb, sizeof vb, l, v); snprintf(b, n, "%s KINDS", v ? v : ""); return;
         case SQUACHY:  if (Settings::boringMode()) snprintf(b, n, "RESTING"); else { const char* o = Squachy::outfitName(); snprintf(b, n, "%s", strcmp(o, "NONE") ? o : "NO OUTFIT"); } return;
         case SCREEN:   content(Settings::serious() ? SettingsRow::BRIGHTNESS : SettingsRow::THEME, vb, sizeof vb, l, v); break;
-        case M_HOME:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : Settings::serious() ? "LEAVE SERIOUS" : "HOME"); return;
+        case M_HOME:   snprintf(b, n, "%s", s_modeNow == c ? Settings::alleyMode() ? "LEAVE THE ALLEY" : "ON NOW" : Settings::serious() ? "LEAVE SERIOUS" : "HOME"); return;
         case M_NEWS:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "HIS TV SHOW"); return;
         case M_TERM:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "JUST THE DATA"); return;
         case M_DESK:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "TIME AND ALERTS"); return;

@@ -3476,6 +3476,14 @@ void chooseAlleyCat() {
     s_petPrefs.putUChar("petSel", s_petSel);
 }
 
+// The same stand-in petChoice() gives while her card is out.
+void putAlleyCatAway() {
+    ensurePrefsLoaded();
+    if ((PetId)s_petSel != PetId::ALLEY_CAT) return;
+    s_petSel = (uint8_t)(s_petUnlocked ? PetId::SHAGGY : PetId::OFF);
+    s_petPrefs.putUChar("petSel", s_petSel);
+}
+
 void relockMeaty() {
     ensurePrefsLoaded();
     s_meatyUnlocked = false;

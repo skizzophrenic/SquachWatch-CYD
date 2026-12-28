@@ -16,7 +16,7 @@
 #if defined(SQW_SMALL)
 #define PET_WHERE "Settings > PET"
 #else
-#define PET_WHERE "Settings > APPEARANCE"
+#define PET_WHERE "Settings > SQUACHY"
 #endif
 
 namespace Settings {
@@ -61,8 +61,14 @@ namespace Settings {
     // ALLEY CAT mode: while she is the pet (and her card is in), background()
     // is ALLEY on every screen and the edge taps do not change it. The
     // question is asked of src/alley/alley_mode.cpp, which registers itself.
-    void setAlleyModeProvider(bool (*fn)());
+    void setAlleyModeProvider(bool (*fn)(), void (*leave)());
     bool alleyMode();
+    // Her cat put away, and the background that was there before her alley.
+    // Every way of picking another background does this first.
+    void leaveAlley();
+    // While true, everything here answers as if she were not out: the list of
+    // backgrounds is read this way, or ALLEY would be the only one on it.
+    void alleyAside(bool on);
     const char* backgroundName(Background b);
 
     // Reads all fields from NVS (namespace "settings"), falling back to

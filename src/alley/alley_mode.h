@@ -7,7 +7,8 @@
 //
 // On while ALLEY CAT is the pet, her pack is on the card and the screen is
 // one her art fits (320x240, 8-bit). While on, Settings::background() is
-// ALLEY everywhere and the edge taps leave it alone (Settings::alleyMode()).
+// ALLEY everywhere (Settings::alleyMode()). Ways out: a second tap on a screen
+// edge, another background from Settings, MODE > SQUACHY, or another pet.
 #include <stdint.h>
 
 class TFT_eSPI;
@@ -28,6 +29,10 @@ namespace AlleyMode {
     // took it, and nothing else should. blockNew: a card over the scene owns
     // a touch that starts on it.
     bool captures(bool down, int x, int y, uint32_t now, bool blockNew = false);
+    // A tap on a screen edge, which steps the background everywhere else. The
+    // first one in her alley only says so (true: it is used up); a second
+    // within a few seconds is let through, and picking a background leaves.
+    bool edgeTap(uint32_t now);
     // The main screen came back (clear) or went under a menu: she holds
     // still while nobody can see her.
     void page(bool clear, uint32_t now);

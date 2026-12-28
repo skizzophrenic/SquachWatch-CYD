@@ -36,7 +36,7 @@ next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
 | SquachMesh | Built in. The Tab5 hears peers and advertises; a visit on its screen has not been checked yet |
 | Portrait | Not yet. The picture is locked landscape |
 | SD card | Works, from v1.56.0: SquachWatch Theater films and games from the HD movie pack. It runs in SPI mode (CS 42, SCK 43, MOSI 44, MISO 39); SDMMC does not answer on this board |
-| Alley Cat | Built in, no card needed: her alley stretched to fill the screen |
+| Alley Cat | Built in, no card needed: her alley stretched to fill the screen. Tap a screen edge twice to leave it |
 | Speaker | Works: the ES8388 (0x10) and its amp, for the device sounds in **SETTINGS > SOUND**. Movie and bumper sound is built in but has not been heard on this board yet |
 | Battery | Built in: the percent, the voltage and whether it is on the cable, from the INA226 (0x41) that measures the pack. Not checked on a real board yet |
 | Power button | Not driven yet |

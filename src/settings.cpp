@@ -1015,10 +1015,15 @@ void cyclePalette() {
 }
 
 // ALLEY CAT mode (src/alley/alley_mode.cpp): while she is the pet, her alley
-// is the background, on every screen, and the edge taps leave it alone.
+// is the background, on every screen. Picking any other background puts her
+// away: it used to do nothing, which left PET as the only way out.
 static bool (*s_alleyMode)() = nullptr;
-void setAlleyModeProvider(bool (*fn)()) { s_alleyMode = fn; }
-bool alleyMode() { return s_alleyMode && s_alleyMode(); }
+static void (*s_alleyLeave)() = nullptr;
+static bool s_alleyAside = false;
+void setAlleyModeProvider(bool (*fn)(), void (*leave)()) { s_alleyMode = fn; s_alleyLeave = leave; }
+bool alleyMode() { return !s_alleyAside && s_alleyMode && s_alleyMode(); }
+void leaveAlley() { if (alleyMode() && s_alleyLeave) s_alleyLeave(); }
+void alleyAside(bool on) { s_alleyAside = on; }
 
 Background background() {
     if (s_deskActive && s_deskBg != 255 && backgroundSelectable((Background)s_deskBg)) return (Background)s_deskBg;
@@ -1116,7 +1121,7 @@ static const uint32_t BG_SAVE_AFTER_MS = 1500;
 static uint32_t s_bgDirtyAt = 0;   // 0 = saved
 
 void cycleBackground() {
-    if (alleyMode()) return;
+    if (alleyMode()) { leaveAlley(); return; }   // back to the one that was there before her
     for (uint8_t i = 0; i < BACKGROUND_COUNT; i++) {
         s_background = (Background)(((uint8_t)s_background + 1) % BACKGROUND_COUNT);
         if (backgroundSelectable(s_background)) break;
@@ -1125,7 +1130,7 @@ void cycleBackground() {
 }
 
 void cyclePrevBackground() {
-    if (alleyMode()) return;
+    if (alleyMode()) { leaveAlley(); return; }   // back to the one that was there before her
     for (uint8_t i = 0; i < BACKGROUND_COUNT; i++) {
         s_background = (Background)(((uint8_t)s_background + BACKGROUND_COUNT - 1) % BACKGROUND_COUNT);
         if (backgroundSelectable(s_background)) break;
