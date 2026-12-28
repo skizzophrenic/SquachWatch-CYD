@@ -5149,11 +5149,13 @@ static void leaveAlert() {
     }
     if (cardReturn()) return;
     enterClear();
+#if !defined(SQW_STEPPING_STONE)
     if (story && state == AppState::SIGNAL)   // back in NEWSROOM: now it is the top story
         for (uint8_t i = 0; i < engine.logCount(); i++) {
             const Detection* d = engine.logAt(i);
             if (d && d->type == lastAlertType && !memcmp(d->mac, s_alertMac, 6)) { uiSignalBreaking(*d, millis()); break; }
         }
+#endif
     alertHeldToast();
 }
 
