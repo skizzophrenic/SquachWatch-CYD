@@ -5174,6 +5174,12 @@ static void scouterTick(uint32_t now) {
 #include "shambler.inc"
 #include "th3_0n3.inc"
 #include "suits.inc"
+// suits_parka.inc, further down: it needs his light.
+static void parkaHood(TFT_eSPI& t, int cx, int oy, uint32_t now, float s);
+static void parkaCords(TFT_eSPI& t, int cx, int oy, uint32_t now, float s);
+static void parkaSleeve(TFT_eSPI& t, int x0, int y0, int x1, int y1, float s);
+static void parkaMitt(TFT_eSPI& t, int x, int y, int sg, float ux, float uy, float s);
+static void uniHorn(TFT_eSPI& t, int cx, int by, uint32_t now, float s);
 
 static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float scale, OutfitId outfit) {
     if (outfit == OutfitId::NONE) return;
@@ -5218,84 +5224,9 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             break;
         }
         case OutfitId::PARKA: {
-            const uint16_t ink   = (uint16_t)0x1040;
-            const uint16_t org   = (uint16_t)0xFC43;
-            const uint16_t seam  = (uint16_t)0x8A21;
-            const uint16_t fur   = (uint16_t)0x6A05;
-
-            // The hood is drawn up over his mouth: the opening is a low
-            // window for his shades and nose, high in the shell.
-            const int oy = hy + S(8);
-            const int ow = (S(17) * 102) / 100, oh = (int)(11.8f * scale), up = (int)(4.4f * scale), trim = S(2) > 1 ? S(2) : 2;
-            const int R  = S(23);
-
-            // ---- the hood, repainted as a solid ring OVER his head --------
-            // A sprite has no clipping, so a hood that is genuinely in front
-            // of him cannot be had by drawing order alone: his head is drawn
-            // at full size underneath, and his ears and the corners of his
-            // jaw both reach past the opening. This walks the shell row by
-            // row and refills everything outside the opening, which paints
-            // those out and leaves nothing of his face outside the ring.
-            //
-            // The black ring is FILLED by this same loop rather than stroked
-            // with drawEllipse afterwards. Stroking it was what put orange
-            // flecks in the brown around his face: the fill stepped its edge
-            // by truncating a square root once per row, drawEllipse stepped
-            // its own by Bresenham, and wherever the curve runs flat the two
-            // disagreed by a pixel and left hood orange showing through the
-            // gap between them. One number per row makes that impossible.
-            const int rw = ow - 2, rh = oh - 2;    // the ring's inner edge
-            for (int dy2 = -(R + 1); dy2 <= R + 1; dy2++) {
-                const int yy = oy + dy2;
-                const int a2 = (R + 1) * (R + 1) - dy2 * dy2;
-                if (a2 < 0) continue;
-                const int xo = (int)sqrtf((float)a2);
-                const int b2 = R * R - dy2 * dy2;
-                const int xr = (b2 > 0) ? (int)sqrtf((float)b2) : -1;
-                // Half-widths of the ring's inner and outer edges on this
-                // row. Both fall to zero once the row clears the opening,
-                // which is what fills the rows above and below it solid.
-                int xj = 0, xk = 0;
-                const int dyo = dy2 + up;                 // from the window's middle
-                if (dyo > -rh && dyo < rh) {
-                    const float k = 1.0f - ((float)dyo * (float)dyo) / ((float)rh * (float)rh);
-                    xj = (int)((float)rw * sqrtf(k));
-                }
-                if (dyo > -oh && dyo < oh) {
-                    const float k = 1.0f - ((float)dyo * (float)dyo) / ((float)oh * (float)oh);
-                    xk = (int)((float)ow * sqrtf(k));
-                }
-                // Black from the ring's inner edge all the way out, then the
-                // hood's orange back over everything beyond its outer edge.
-                // What survives in between is the ring itself.
-                if (xo > xj) {
-                    t.drawFastHLine(cx2 - xo, yy, xo - xj + 1, ink);
-                    t.drawFastHLine(cx2 + xj, yy, xo - xj + 1, ink);
-                }
-                // Round the window a band of fur, then the hood's orange.
-                int xt = xk;
-                if (dyo > -oh - trim && dyo < oh + trim) {
-                    const float k = 1.0f - ((float)dyo * (float)dyo) / ((float)(oh + trim) * (float)(oh + trim));
-                    xt = (int)((float)(ow + trim) * sqrtf(k));
-                }
-                if (xr > xk) {
-                    t.drawFastHLine(cx2 - xr, yy, xr - xk + 1, org);
-                    t.drawFastHLine(cx2 + xk, yy, xr - xk + 1, org);
-                }
-                if (xt > xk) {
-                    t.drawFastHLine(cx2 - xt, yy, xt - xk + 1, fur);
-                    t.drawFastHLine(cx2 + xk, yy, xt - xk + 1, fur);
-                }
-            }
-            t.drawCircle(cx2, oy, R + 1, ink);
-
-            // No stitching. Everything outside the black ring is the flat
-            // orange of the hood, the way the reference has it -- a second
-            // ellipse out here only ever read as a line drawn across the hood
-            // rather than as a seam in it, whatever size it was set to.
-            // The hood's own outer edge, below, and the drawstring, at the
-            // bottom, are the only marks that belong out here.
-
+            const int oy = hy + S(8), R = S(23);
+            parkaHood(t, cx2, oy, now, scale);
+            parkaCords(t, cx2, oy, now, scale);
             // ---- arms and mittens, after the hood -------------------------
             // The hood shell is painted after the arms in drawBody() -- it has
             // to be, or every sleeve outline cuts across it -- so an arm that
@@ -5325,25 +5256,11 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                 const float qx = (float)sx + u * vx - (float)cx2;
                 const float qy = (float)sy + u * vy - (float)oy;
                 if (qx * qx + qy * qy < (float)(hdr * hdr)) {
-                    wideLine(t, sx, sy, ax, ay, S(7) + 2, seam);
-                    wideLine(t, sx, sy, ax, ay, S(7), org);
+                    parkaSleeve(t, sx, sy, ax, ay, scale);
                 }
-                // Mittens, thumbs inboard. The thumb is filled and then
-                // outlined so its own edge crosses the palm and reads as a
-                // second shape.
-                t.fillCircle(ax, ay, mr + 1, ink);
-                t.fillCircle(ax, ay, mr, fur);
-                const int tr = (mr * 52) / 100;
-                const int tx = ax - sg * ((mr * 62) / 100);
-                t.fillCircle(tx, ay - S(2), tr, fur);
-                t.drawCircle(tx, ay - S(2), tr, ink);
+                const float L = sqrtf(vv) + 0.01f;
+                parkaMitt(t, ax, ay, sg, vx / L, vy / L, scale);
             }
-
-            // The drawstring is only the V, off the chin of the opening.
-            const int d  = (int)(sinf((float)(now % 9000) / 9000.0f * 6.2831853f) * (float)S(1));
-            const int vy = oy - up + oh + trim;
-            wideLine(t, cx2 + d, vy, cx2 - S(5) + d, vy + S(8), 2, seam);
-            wideLine(t, cx2 + d, vy, cx2 + S(5) + d, vy + S(8), 2, seam);
             break;
         }
         case OutfitId::VOIDEYE: {
@@ -5842,30 +5759,7 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             }
             break;
         }
-        case OutfitId::UNICORN: {
-            // Base sits right at hy -- the top edge of the head shape
-            // itself (see drawBody's head fillRoundRect a few lines
-            // below this switch) -- not up at the crest peak (hy -
-            // S(14)), which put the whole horn floating well above his
-            // actual face. Pastel fur is handled separately, up in
-            // drawBody()'s furMain/furLight block.
-            int baseY = hy;
-            int tipY  = baseY - S(24);
-            int baseW = S(9);
-            fillTri(t, cx2 - baseW / 2, baseY, cx2 + baseW / 2, baseY, cx2, tipY, WHITE);
-            // Candy-cane twist: diagonal rainbow stripes crossing the
-            // cone (rather than flat horizontal bands) so it reads as
-            // a spiral, narrowing to match the cone's taper as they
-            // climb toward the tip.
-            static const uint16_t bands[6] = { RED, AMBER, VAPOR_YELLOW, GREEN, VAPOR_BLUE, VAPOR_PURPLE };
-            for (int i = 0; i < 6; i++) {
-                float frac = (float)i / 6.0f;
-                int y0 = baseY + (int)((tipY - baseY) * frac);
-                int w0 = (int)(baseW * (1.0f - frac));
-                wideLine(t, cx2 - w0 / 2 - S(1), y0, cx2 + w0 / 2 + S(1), y0 - S(3), S(2), bands[i]);
-            }
-            break;
-        }
+        case OutfitId::UNICORN: uniHorn(t, cx2, hy, now, scale); break;      // his pastel fur is up in drawBody()
         case OutfitId::TINFOIL: {
             // Crumpled by hand, not stamped: the cone is four facets in
             // alternating tones round an apex pushed off centre, on a rolled
@@ -6497,6 +6391,7 @@ static int8_t s_stepDir = 1;
 static bool   s_guestLaugh = false;
 
 #include "squachy_look.h"
+#include "suits_parka.inc"
 #if SQW_STAR
 #include "squachy_star.h"
 #endif
@@ -7067,7 +6962,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     const bool stripes = outfitNow == OutfitId::STRIPES;
     const Look::Pen headPen = pen;
     if (stripes) { pen.L = Look::flat(furLight); pen.M = Look::flat(furMain); pen.rim = 0; }
-    if (outfitNow == OutfitId::PARKA) pen.rim = 0;
+    if (outfitNow == OutfitId::PARKA) { pen.rim = 0; pen.L = pen.M = {{ Look::c332(4, 1, 0), PK.lo, PK.mid, PK.mid, PK.hi }}; }
     pen.sleeves = stripes || t3 || yz || outfitNow == OutfitId::SPACE || outfitNow == OutfitId::PARKA || outfitNow == OutfitId::WOLFPELT;
     pen.gloves  = bros || o9 || outfitNow == OutfitId::BLUEBLUR;
 
@@ -7290,29 +7185,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     } else if (outfitNow == OutfitId::TANOOKI) {
         t.fillEllipse(cx2, hy + S(34), S(11), S(8), (uint16_t)0xEEF7);
     } else if (outfitNow == OutfitId::PARKA) {
-        // His fur is already orange (recoloured above), so this is only the
-        // coat's own shape, its hem, and a pair of boots over his feet.
-        const uint16_t ink  = (uint16_t)0x1040;
-        const uint16_t seam = (uint16_t)0x8A21;
-        t.fillRoundRect(cx2 - S(torsoHalf() + 2), hy + S(21), S(2 * torsoHalf() + 4), S(24), S(7), ink);
-        t.fillRoundRect(cx2 - S(torsoHalf() + 1), hy + S(22), S(2 * torsoHalf() + 2), S(22), S(6), (uint16_t)0xFC43);
-        // Hem HERE, before the arms, so the sleeves cover its ends and it
-        // stays on the coat instead of running across his hands.
-        t.fillRect(cx2 - S(torsoHalf() - 1), hy + S(40), S(2 * torsoHalf() - 2), 1, seam);
-        // The zip runs from the top of his chest to the hem. It used to start
-        // nine units down, which left the whole upper chest blank and made the
-        // coat read as a smock.
-        t.fillRect(cx2 - 1, hy + S(24), 2, S(16), seam);
-        // Boots ON his feet, not near them, and on them in every pose: these
-        // take the rectangle the legs above actually drew rather than the
-        // resting one. Hard-coded to the rest position they stayed put while
-        // the walk cycle lifted each foot in turn, and the orange fur slid out
-        // from under the leather a few pixels at a time.
-        const uint16_t bootC = (uint16_t)0x20C2;
-        t.fillRoundRect(s_footLx - kb, s_footLy - kb, S(12) + 2 * kb, S(6) + 2 * kb, 2, ink);
-        t.fillRoundRect(s_footRx - kb, s_footRy - kb, S(12) + 2 * kb, S(6) + 2 * kb, 2, ink);
-        t.fillRoundRect(s_footLx, s_footLy, S(12), S(6), 2, bootC);
-        t.fillRoundRect(s_footRx, s_footRy, S(12), S(6), 2, bootC);
+        parkaBoots(t, scale); parkaCoat(t, cx2, hy, scale, torsoHalf());
     }
 
     // Shoulder-anchored limb: the keyline copy and then the limb, which
@@ -7598,11 +7471,8 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // stayed put while a bow dropped the head, and its dark inner ring
         // showed as a second head above the real one.
         const int hcy = hh + S(8);
-        t.fillCircle(cx2, hcy, S(23) + 2, (uint16_t)0x1040);
-        t.fillCircle(cx2, hcy, S(23), (uint16_t)0xFC43);
-        const int pow_ = (S(17) * 102) / 100, poh = (S(16) * 102) / 100;
-        t.fillEllipse(cx2, hcy, pow_, poh, (uint16_t)0x6A05);
-        t.fillEllipse(cx2, hcy, pow_ - S(4), poh - S(4), (uint16_t)0x4943);
+        t.fillCircle(cx2, hcy, S(23) + 2, Look::KEY);
+        t.fillEllipse(cx2, hcy, S(18), S(16), Look::c332(2, 1, 0));
     }
 
     // ---- head group ---------------------------------------------------

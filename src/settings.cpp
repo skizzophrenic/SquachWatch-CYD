@@ -102,7 +102,7 @@ static uint8_t s_autoQuiet = 0;
 static bool        s_backgroundLocked = false;
 static uint8_t     s_deskBg     = 255;     // 255: not picked yet, follow s_background
 static bool        s_deskActive = false;
-static uint8_t     s_clockFont     = 0;   // 0 segments, 1 Bangers
+static uint8_t     s_clockFont     = 0;   // 0 segments, 1 Bangers, 2 flip, 3 tubes
 static uint8_t     s_clockSize     = 1;   // 0 small, 1 medium, 2 large, 3 XL
 static bool        s_deskAlertFull = false;   // a desk detection opens the full ALERT by itself
 static bool        s_deskAlertBig  = false;   // the desk alert: a near full-screen box, not the small card
@@ -798,7 +798,7 @@ void load() {
     }
     s_clockBackdrop = s_prefs.getUChar("clkbg", 0);
     s_clock24Hour   = s_prefs.getBool("clk24", false);
-    if (s_clockFont > 1)     s_clockFont = 0;
+    if (s_clockFont > 3)     s_clockFont = 0;
     if (s_clockSize > 3)     s_clockSize = 1;
     if (s_clockBackdrop >= CLOCK_BG_N) s_clockBackdrop = 0;
     if (s_deskBg != 255 && s_deskBg >= BACKGROUND_COUNT) s_deskBg = 255;
@@ -1050,8 +1050,8 @@ static void stepDeskBackground(int dir) {
     s_prefs.putUChar("deskBg", s_deskBg);
 }
 uint8_t     clockFont()         { return s_clockFont; }
-const char* clockFontName()     { return s_clockFont ? "BANGERS" : "DIGITAL"; }
-void        cycleClockFont()    { s_clockFont = (uint8_t)((s_clockFont + 1) % 2); s_prefs.putUChar("clkfont", s_clockFont); }
+const char* clockFontName()     { static const char* const N[4] = { "DIGITAL", "BANGERS", "FLIP CLOCK", "GLOW TUBES" }; return N[s_clockFont]; }
+void        cycleClockFont()    { s_clockFont = (uint8_t)((s_clockFont + 1) % 4); s_prefs.putUChar("clkfont", s_clockFont); }
 uint8_t     clockSize()         { return s_clockSize; }
 const char* clockSizeName()     { static const char* const N[4] = { "SMALL", "MEDIUM", "LARGE", "X-LARGE" }; return N[s_clockSize]; }
 void        cycleClockSize()    { s_clockSize = (uint8_t)((s_clockSize + 1) % 4); s_prefs.putUChar("clksize", s_clockSize); }

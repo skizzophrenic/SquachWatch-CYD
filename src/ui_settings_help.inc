@@ -98,7 +98,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::ALERT_DESK, "Off is a plain color behind the window", nullptr },
     // DESK SETTINGS
     { SettingsRow::DESK_BACKGROUND, "The desk keeps a background of its own", nullptr },
-    { SettingsRow::CLOCK_FONT, "The shape of the numbers", nullptr },
+    { SettingsRow::CLOCK_FONT, "Which clock sits on the desk", nullptr },
     { SettingsRow::CLOCK_BACKDROP, "What plays inside the clock", nullptr },
     { SettingsRow::DESK_ALERT, "How much of the desk a catch takes over",
       "CARD is a small one in the corner. BIG CARD covers most of the screen for a few seconds. FULL SCREEN goes straight to the alert. A tap on either card opens the whole alert. Police gear always takes the full screen." },

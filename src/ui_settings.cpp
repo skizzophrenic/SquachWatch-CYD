@@ -736,6 +736,8 @@ static bool rowHere(SettingsRow r) {
 #endif
     // No battery to show, no lamp to switch.
     if (r == SettingsRow::LAVA_LAMP && !uiClearHasBattery()) return false;
+    // The flip clock and the tubes come in cases of their own.
+    if (r == SettingsRow::CLOCK_BACKDROP && Settings::clockFont() > 1) return false;
     // Not a secret, just impossible: a board without a second app slot or
     // a Bluetooth server has nothing to update into.
     // (Under Launcher the check and the headlines still work, and the update
@@ -1914,7 +1916,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "BACKGROUND"; value = Settings::backgroundName(Settings::deskBackground());
             break;
         case SettingsRow::CLOCK_FONT:
-            label = "CLOCK FONT"; value = Settings::clockFontName();
+            label = "CLOCK STYLE"; value = Settings::clockFontName();
             break;
         case SettingsRow::CLOCK_SIZE:
             label = "CLOCK SIZE"; value = Settings::clockSizeName();

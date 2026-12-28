@@ -43,11 +43,11 @@ static int pillOne(TFT_eSPI& t, int x, int y, const Pill& p, int k, bool tall, b
     if (!wd) { const int r = tall ? 10 * k : 5 * k; if (bright) t.fillRect(x + 2 * k, y + 2 * k, pic - k, h - (look == Theme::LOOK_KEYS ? 5 : 4) * k, pmix(c, Theme::BG, 15)); Theme::drawTypeIcon(t, p.ty, x + 1 + pic / 2, cy, r); }
     // --- the words
     auto word = [&](int wx, int wy) { t.setTextFont(1); t.setTextSize(k); if (bright) { t.setTextColor(Theme::BG); t.setCursor(wx + 1, wy + 1); t.print(nm); } t.setTextColor(sub); t.setCursor(wx, wy); t.print(nm); };
-    const int ny = y + (h - 8 * k) / 2 + (k > 1 ? 1 : 0);
+    const int ny = y + (h - 8 * k) / 2 + (k > 1 ? 1 : 0) + (p.cop && !dim ? k : 0);   // under the lights, like the picture
     if (tall) {
-        const int dy = y + 2 * k + (p.cop && !dim ? k : 0), dw = pillNum(t, 0, 0, k, true, p.n, 0, false) + k;
+        const int dy = y + (nw ? 2 * k + (p.cop && !dim ? k : 0) : 13 * k / 2), ph = (nw ? 15 : 16) * k, dw = pillNum(t, 0, 0, k, true, p.n, 0, false) + k;
         const uint16_t plate = bright ? pmix(c, Theme::BG, 55) : Theme::BG;
-        t.fillRect(x1 - k, dy - k, dw, 15 * k, plate);
+        t.fillRect(x1 - k, dy - k, dw, ph, plate);          // with no name under it, the number takes the middle
         pillNum(t, x1, dy, k, true, flip < 110 ? p.n - 1 : p.n, ink, true);
         {                                                 // the clock radio: a leaf down the middle, and it flips over when it changes
             const int shut = flip < 220 ? (int)(flip < 110 ? flip : 220 - flip) * 7 * k / 110 : 0;

@@ -2791,6 +2791,10 @@ void drawClockBackdrop(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, ui
             s_cfStep = now;
         }
         const uint8_t HOT = 36;
+        // The chip's own random numbers are slow to fetch, and this wants
+        // hundreds a step: one is fetched, and the rest are shuffled from it.
+        uint32_t seed = (uint32_t)random(1, 0x7FFFFFFF);
+        const auto dice = [&seed]() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; };
         // A fixed 60 ms step, however fast the screen is drawn, so the flames
         // rise at the same speed on every board.
         // After a pause (Settings, an alert) it catches up at most three
@@ -2806,11 +2810,14 @@ void drawClockBackdrop(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, ui
             s_cfStep += 60U;
             // The seed row flickers: mostly hot, with a few cold gaps that
             // travel up as the flame's tongues.
-            for (int c = 0; c < cols; c++)
-                s_cfHeat[(rows - 1) * cols + c] = (random(0, 8) == 0) ? (uint8_t)random(10, 24) : HOT;
+            for (int c = 0; c < cols; c++) {
+                const uint32_t q = dice();
+                s_cfHeat[(rows - 1) * cols + c] = (q & 7) == 0 ? (uint8_t)(10 + ((q >> 8 & 255) * 14 >> 8)) : HOT;
+            }
             for (int r = 0; r < rows - 1; r++) {
                 for (int c = 0; c < cols; c++) {
-                    int sc = c + (int)random(-1, 2);
+                    const uint32_t q = dice();
+                    int sc = c - 1 + (int)((q & 255) * 3 >> 8);
                     if (sc < 0) sc = 0;
                     if (sc >= cols) sc = cols - 1;
                     const int below = s_cfHeat[(r + 1) * cols + sc];
@@ -2818,21 +2825,28 @@ void drawClockBackdrop(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h, ui
                     // still shows flame tips rather than a solid block.
                     // About three a row on average: flames reach a little over
                     // half way up, in tongues, instead of filling the plate.
-                    const int cool = (int)random(0, 5) + (random(0, 4) == 0 ? 2 : 0);
+                    const int cool = (int)((q >> 8 & 255) * 5 >> 8) + ((q >> 16 & 3) == 0 ? 2 : 0);
                     s_cfHeat[r * cols + c] = (uint8_t)(below > cool ? below - cool : 0);
                 }
             }
         }
         // Heat to colour, dimmed: the time is the brightest thing here.
+        // Every heat's colour once, then each row in runs of one colour.
+        uint8_t ink[HOT + 1];
+        for (int v = 0; v <= HOT; v++)
+            ink[v] = v < 4  ? c8of(BG)
+                   : v < 14 ? blend8(BG, (uint16_t)0x7860, (v - 3) * 23)
+                   : v < 26 ? blend8((uint16_t)0x7860, (uint16_t)0xB220, (v - 14) * 21)
+                            : blend8((uint16_t)0xB220, (uint16_t)0xCCA3, (v - 26) * 25);
+        KitPen pen(t);
         for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                const int v = s_cfHeat[r * cols + c];
-                if (v < 4) continue;
-                uint16_t col;
-                if (v < 14)      col = blend(BG, (uint16_t)0x7860, (uint16_t)((v - 3) * 23));
-                else if (v < 26) col = blend((uint16_t)0x7860, (uint16_t)0xB220, (uint16_t)((v - 14) * 21));
-                else             col = blend((uint16_t)0xB220, (uint16_t)0xCCA3, (uint16_t)((v - 26) * 25));
-                t.fillRect(x + c * CELL, y + h - (rows - r) * CELL + CELL, CELL, CELL, col);
+            const uint8_t* const heat = s_cfHeat + r * cols;
+            for (int c = 0; c < cols; ) {
+                const uint8_t col = ink[heat[c]];
+                int e = c + 1;
+                while (e < cols && ink[heat[e]] == col) e++;
+                if (col != ink[0]) pen.box(x + c * CELL, y + h - (rows - r) * CELL + CELL, (e - c) * CELL, CELL, col);
+                c = e;
             }
         }
     } else if (kind == 5) {

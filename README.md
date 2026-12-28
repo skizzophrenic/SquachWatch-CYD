@@ -450,8 +450,8 @@ goes still and quiet, and when it runs out the light on the back goes
 green, he tells you to stand up, and a five-minute break counts down on its
 own. A tap on the running timer stops it. The desk keeps its own
 background, picked with a tap at the left or right edge and remembered
-separately from the main screen's; a tap at either end of the clock's plate
-changes what plays inside it. Detection keeps running behind all of
+separately from the main screen's; a tap at either end of the DIGITAL or
+BANGERS clock changes what plays inside it. Detection keeps running behind all of
 it: by default a catch shows as a small card by the buttons instead of the
 full ALERT (tap it for the full card; DESK ALERT below changes that), and a
 squad message stands where Squachy
@@ -466,9 +466,9 @@ opens it too):
 |---|---|
 | **OPEN DESK** | Goes to the desk |
 | **BACKGROUND** | The desk's scene, separate from the main screen's |
-| **CLOCK FONT** | DIGITAL (seven-segment) or BANGERS |
+| **CLOCK STYLE** | DIGITAL (seven-segment), BANGERS, FLIP CLOCK (the cards drop as the time changes) or GLOW TUBES (lit glass tubes on a wooden base) |
 | **CLOCK SIZE** | SMALL, MEDIUM, LARGE or X-LARGE. A size that would not fit across the screen is held back, so on narrow or upright screens X-LARGE may look no bigger than LARGE |
-| **CLOCK BG** | What plays inside the clock: PLAIN, RAIN, SNOW, TOASTERS, FIRE, STARFIELD or FIREFLIES |
+| **CLOCK BG** | What plays inside the clock: PLAIN, RAIN, SNOW, TOASTERS, FIRE, STARFIELD or FIREFLIES. Only DIGITAL and BANGERS have it, the other two come in cases of their own |
 | **CLOCK FORMAT** | 12 HOUR or 24 HOUR |
 | **DESK ALERT** | What a catch does on the desk: CARD (the small card, the default), BIG CARD (a box over most of the screen for a few seconds) or FULL SCREEN (straight to the full ALERT). A tap on either card opens the full alert |
 | **ZONE** | Your time zone |

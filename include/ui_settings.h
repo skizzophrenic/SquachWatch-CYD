@@ -66,7 +66,7 @@ enum class SettingsRow : uint8_t {
     DESK_SQUAD,      // on the DESK MODE page: the squad under the clock, on or off
     DESK_CROWD,      // on the DESK MODE page: how many of them
     DESK_VISIT,      // on the DESK MODE page: one visitor chats, or does the whole visit
-    CLOCK_FONT,      // on the DESK MODE page: segments or Bangers
+    CLOCK_FONT,      // on the DESK MODE page: which of the four clocks
     CLOCK_SIZE,      // on the DESK MODE page: small, medium, large, extra-large
     CLOCK_BACKDROP,  // on the DESK MODE page: what plays inside the clock
     DESK_ALERT,      // on the DESK MODE page: a catch is a small card, a big card, or the full ALERT

@@ -101,6 +101,8 @@ void printOutlined(TFT_eSPI& t, int x, int y, const char* s, uint16_t col) {
     t.print(s);
 }
 
+#include "desk_faces.inc"
+
 void timerRects(int screenW, int screenH, int& tx, int& ty, int& tw, int& th, int& bx, int& bw) {
     const Theme::ButtonBarGeom g = Theme::computeButtonBar(screenW, screenH);
     ty = g.y; th = g.h;
@@ -542,6 +544,16 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     // wherever it would not fit across the screen with its selected format.
     static const float CLOCK_K[4] = { 0.78f, 1.0f, 1.3f, 1.875f };
     float k = CLOCK_K[Settings::clockSize() < 4 ? Settings::clockSize() : 1];
+    // Those sizes were drawn for a 320x240 screen. A bigger one gets a clock
+    // to match, and a bigger date over it.
+    float big = (w > h) ? fminf((float)w / 320.0f, (float)h / 240.0f) : fminf((float)w / 240.0f, (float)h / 320.0f);
+    if (big < 1.25f) big = 1.0f;
+    if (big > 2.0f) big = 2.0f;
+    const int air = (int)(25.0f * big + 0.5f);      // clock's foot to the top of his band: his hair stands above it
+    const int dateZ = (int)(2.0f * big + 0.5f), dateUp = (dateZ - 2) * 8;
+    // A short, wide screen (240x135) has no room for him under the clock:
+    // there the clock stands on the left and he stands beside it.
+    const bool slim = w > h && h < 180;
     // X-LARGE asks for 1.875x medium and takes as much of it as the screen
     // allows without crowding Squachy: the digits may not run into the title
     // bar's corner icons, or leave him under 76 px. Where dropping the plate
@@ -550,10 +562,14 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     const bool xl = Settings::clockSize() == 3 && w >= 300 && !(h * 5 > w * 8);
     bool lowered = false;
     if (Settings::clockSize() == 3 && !xl) k = 1.5f;
+    k *= big;
     const bool bangers = Settings::clockFont() == 1;
+    const uint8_t style = Settings::clockFont();
+    const bool cased = style >= FACE_FLIP;      // it brings its own case, so no plate and nothing behind the time
+    const float wantK = k;
     // A backdrop gets a few more pixels of plate round the time, so the
     // digits are framed by it rather than sitting on its edge.
-    const int  backdrop = running ? 0 : Settings::clockBackdrop();
+    const int  backdrop = running || cased ? 0 : Settings::clockBackdrop();
     const int  pad = backdrop ? 5 : 0;
     {
         // The widest clock label: a two-digit hour, optional AM/PM, its air
@@ -562,13 +578,13 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         // is held back to one that does, so nothing ends up on the border.
         const float scaled = 4.0f * 30.0f + 3.0f * 6.0f + 10.0f + (twelveHour ? 14.0f : 0.0f);
         const float fixedW = 8.0f + 2.0f * (float)pad;
-        const float room   = (float)(w - (2 * Theme::TITLE_ICON_W + 2));
+        const float room   = slim ? (float)w * 0.62f : (float)(w - (2 * Theme::TITLE_ICON_W + 2));
         if (xl) {
             const float want = k;
             float kUp = (room - fixedW) / scaled;                       // plate up: between the icons
             if (kUp > want) kUp = want;
             float kLo = ((float)(w - 8) - fixedW) / scaled;             // plate down: the whole width
-            const float kv = (float)((bar.y - 2) - 76 - 25 - 43 - pad) / 42.0f;   // and Squachy's 76 px
+            const float kv = (float)((bar.y - 2) - (int)(76.0f * big) - air - 43 - dateUp - pad) / 42.0f;   // and Squachy's 76 px
             if (kLo > want) kLo = want;
             if (kLo > kv) kLo = kv;
             if (kLo > kUp + 0.1f) { lowered = true; k = kLo; } else k = kUp;
@@ -576,8 +592,9 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         } else if (k * scaled + fixedW > room) {
             k = (room - fixedW) / scaled;
         }
+        if (slim) lowered = true;
     }
-    const int dh = (int)(42.0f * k + 0.5f), dw = (int)(30.0f * k + 0.5f);
+    int dh = (int)(42.0f * k + 0.5f); const int dw = (int)(30.0f * k + 0.5f);
     const int th = (int)(7.0f * k + 0.5f) < 3 ? 3 : (int)(7.0f * k + 0.5f);
     const int gap = (int)(6.0f * k + 0.5f), colonW = (int)(10.0f * k + 0.5f);
     // "H:MM" or "HH:MM": lay the digits out from the string so the leading
@@ -611,7 +628,27 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         }
     }
     const int totalW  = digitsW + AMPM_W - inkLead;
-    int x = (w - totalW) / 2 - inkLead;
+    char date[20];
+    Clock::formatDate(date, sizeof date);
+    t.setTextSize((uint8_t)dateZ);
+    const int dateW = t.textWidth(date);
+    const int iconsW = 2 * Theme::TITLE_ICON_W + 2;
+    Face face = {};
+    if (cased) {
+        // As big as asked for, between the title bar's icons or under them,
+        // whichever is bigger, and never at the cost of Squachy's own room.
+        auto fit = [&](float room, int top) {
+            const float feetRoom = slim ? (float)(bar.y - 4 - top) : (float)(bar.y + 3 - air - top) - 76.0f * big;
+            float q = wantK;
+            while (q > 0.5f && ((float)faceFit(style, q).w > room || (float)faceFit(style, q).h > feetRoom)) q -= 0.02f;
+            return q;
+        };
+        const float up = slim ? 0.0f : fit((float)(w - iconsW), 3), lo = fit(slim ? (float)w * 0.62f : (float)(w - 8), 20);
+        lowered = lo > up + 0.1f;
+        face = faceFit(style, lowered ? lo : up);
+    }
+    const int mid = slim ? 8 + pad + (cased ? face.w : dateW > totalW ? dateW : totalW) / 2 : w / 2;
+    int x = mid - totalW / 2 - inkLead;
     // The plate sits high -- 3 px under the top edge, digits from 26 -- so
     // the room under it is Squachy's, with a little air between his bubble
     // and the clock's foot rather than the overlap the first cut had.
@@ -628,14 +665,15 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     const bool tall    = h * 5 > w * 8;
     const int  tallFeet = h * 4 / 5;
     const int  tallTop  = tallFeet - w * 3 / 4;
-    int yBase = lowered ? 43 : 26;
+    int yBase = cased ? (lowered ? 20 : 3) : (lowered ? 43 : 26) + dateUp;
     if (tall) {
         const int skyBottom = tallTop - w * 2 / 5;
-        const int c = (16 + skyBottom) / 2 - (dh - 18) / 2;
+        const int c = (16 + skyBottom) / 2 - (cased ? face.h : dh - 18) / 2;
         if (c > yBase) yBase = c;
     }
-    const int y = yBase + pad;
-    const int plateTop = y - 23 - pad;
+    int y = yBase + pad;
+    int plateTop = y - 23 - dateUp - pad;
+    if (cased) { plateTop = yBase; dh = face.h / 2; y = plateTop + face.h - 5 - dh; face.x = mid - face.w / 2; face.y = plateTop; }
     const uint16_t on  = set ? Theme::VAPOR_PINK : Theme::W95_SHADOW;
 
     // The message box, first, so the plate drawn over it hides whatever
@@ -655,10 +693,6 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
 
     // The date, small, above the time. Over a scene the two sit on a dark
     // plate: pink digits over the synthwave sun were pink on pink.
-    char date[20];
-    Clock::formatDate(date, sizeof date);
-    t.setTextSize(2);
-    const int dateW = t.textWidth(date);
     // Four px of air a side, not ten: the plate hugs the time. It still grows
     // when the hour gets its second digit at ten, but by the digit alone, and
     // in portrait a two-digit hour no longer runs it into the corner icons.
@@ -667,29 +701,31 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     // their own boxes at each end of the top rows; a plate that reaches
     // up into that band stays between them (portrait with a two-digit
     // hour is the case that bit).
-    const int iconsW = 2 * Theme::TITLE_ICON_W + 2;
-    if (plateTop < Theme::TITLE_ICON_BAND_H && pw > w - iconsW) pw = w - iconsW;
-    const int px = (w - pw) / 2;
+    if (cased) pw = face.w;
+    else if (plateTop < Theme::TITLE_ICON_BAND_H && pw > w - iconsW) pw = w - iconsW;
+    const int px = mid - pw / 2;
     const int plateH = plateBottom - plateTop;
     s_plateX = (int16_t)px; s_plateY = (int16_t)plateTop;
-    s_plateW = (int16_t)pw; s_plateH = (int16_t)plateH;
-    if (!running) {
+    s_plateW = (int16_t)(cased ? 0 : pw); s_plateH = (int16_t)plateH;
+    if (cased) drawFace(t, now, style, face, tm, (int)(Clock::nowEpoch() % 60), date, twelveHour ? (pm ? "PM" : "AM") : nullptr, set);
+    else if (!running) {
         t.fillRoundRect(px, plateTop, pw, plateH, 5, Theme::BG);
         // Inside the outline, and under everything written on the plate.
         if (backdrop) Theme::drawClockBackdrop(t, now, px + 2, plateTop + 2, pw - 4, plateH - 4, (uint8_t)backdrop);
         t.drawRoundRect(px, plateTop, pw, plateH, 5, Theme::VAPOR_PURPLE);
     }
-    if (running) t.fillRect(px, plateTop, pw, plateH, Theme::BG);   // over the box, on a plain ground
+    if (running && !cased) t.fillRect(px, plateTop, pw, plateH, Theme::BG);   // over the box, on a plain ground
     // Over a backdrop the date keeps a dark strip behind it; the digits get
     // an outline of their own below.
     // Again: the rain draws its glyphs at size 1 and leaves it there, which
     // printed the date small on that backdrop.
-    t.setTextSize(2);
-    if (backdrop) {
-        printOutlined(t, (w - dateW) / 2, plateTop + 3 + pad, date, Theme::CYAN);
+    t.setTextSize((uint8_t)dateZ);
+    if (cased) {}
+    else if (backdrop) {
+        printOutlined(t, mid - dateW / 2, plateTop + 3 + pad, date, Theme::CYAN);
     } else {
         t.setTextColor(Theme::CYAN, Theme::BG);
-        t.setCursor((w - dateW) / 2, plateTop + 3 + pad);
+        t.setCursor(mid - dateW / 2, plateTop + 3 + pad);
         t.print(date);
     }
     t.setTextSize(1);
@@ -703,7 +739,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     // is centred in its cell: a proportional 1 would shuffle the time sideways
     // every minute it came and went.
     const int dot = (int)(6.0f * k + 0.5f) < 3 ? 3 : (int)(6.0f * k + 0.5f);
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && !cased; i++) {
         const int d = (digits[i] >= '0' && digits[i] <= '9') ? digits[i] - '0' : -1;
         if (bangers) {
             if (d >= 0) {
@@ -738,7 +774,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         x += gap;
     }
     // AM / PM beside the last digit, at its foot.
-    if (twelveHour) {
+    if (twelveHour && !cased) {
         const uint16_t ac = set ? Theme::VAPOR_YELLOW : Theme::W95_SHADOW;
         const char* half = set ? (pm ? "PM" : "AM") : "--";
         if (backdrop) {
@@ -754,7 +790,7 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
         const char* m = Clock::guessed() ? "NOT SINCE THE POWER WENT. WIFI AT BOOT SETS IT"
                                          : "SET BY WIFI AT BOOT, OR TIME <EPOCH> ON SERIAL";
         t.setTextColor(Theme::W95_SHADOW, Theme::BG);
-        t.setCursor((w - t.textWidth(m)) / 2, y + dh + 4);
+        t.setCursor((w - t.textWidth(m)) / 2, y + dh + (cased ? 8 : 4));
         t.print(m);
     }
 
@@ -762,11 +798,11 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     if (s_timer != Timer::IDLE) {
         const uint32_t total = s_timer == Timer::FOCUS ? FOCUS_MS : BREAK_MS;
         const uint32_t left  = pending(now, s_timerEnd) ? s_timerEnd - now : 0;
-        const int bw = w - 40;
+        const int bx = slim ? px + 4 : 20, bw = slim ? pw - 8 : w - 40;
         const int fill = (int)((uint64_t)bw * (total - left) / total);
         const uint16_t c = s_timer == Timer::FOCUS ? Theme::AMBER : Theme::GREEN;
-        t.drawRect(20, y + dh + 6, bw, 5, c);
-        if (fill > 0) t.fillRect(21, y + dh + 7, fill > bw - 2 ? bw - 2 : fill, 3, c);
+        t.drawRect(bx, y + dh + 6, bw, 5, c);
+        if (fill > 0) t.fillRect(bx + 1, y + dh + 7, fill > bw - 2 ? bw - 2 : fill, 3, c);
     }
 
     // Squachy, in whatever is left. His bubble rises 16 px above topY
@@ -778,11 +814,12 @@ void uiDeskTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
     // rests, not where it is mid-drop, so he does not jitter.
     const bool msgOn = msgP > 0.0f;
     const bool side  = msgOn && (w - (XP_LEFT + XP_W)) >= 80;
-    // 25 under the plate's foot: his bubble rises 16 above his top, which
-    // leaves 4 px of air between bubble and plate.
-    int        top   = (msgOn && !side) ? plateBottom + 4 + boxH + 18 : y + dh + 25;
+    // His bubble rises 16 above his top, which leaves 4 px of air between
+    // bubble and plate on a small screen.
+    int        top   = (msgOn && !side) ? plateBottom + 4 + boxH + 18 : y + dh + air;
     if (tall && tallTop > top) top = tallTop;
-    const int  cx    = side ? XP_LEFT + XP_W + (w - XP_LEFT - XP_W) / 2 : w / 2;
+    if (slim) top = 34;
+    const int  cx    = slim ? (px + pw + w) / 2 : side ? XP_LEFT + XP_W + (w - XP_LEFT - XP_W) / 2 : w / 2;
     const int  feet  = tall ? tallFeet : bar.y - 2;
     // Beside the box his bubble would lie across it, so it waits.
     Squachy::holdBubble(side);
