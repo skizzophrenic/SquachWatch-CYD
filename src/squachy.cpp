@@ -3915,6 +3915,8 @@ static bool s_company = false;
 void setCompany(bool on) { s_company = on; }
 static float s_sizeBoost = 1.0f;
 void setSizeBoost(float k) { s_sizeBoost = k > 0.0f ? k : 1.0f; }
+static int  s_neighbor = 0;
+void setNeighbor(int px) { s_neighbor = px; }
 static float s_companyShare = 0.5f;
 void setCompanyShare(float share) { s_companyShare = share > 0.0f ? share : 0.5f; }
 bool visiting() { return s_visiting; }
@@ -5171,6 +5173,7 @@ static void scouterTick(uint32_t now) {
 
 #include "shambler.inc"
 #include "th3_0n3.inc"
+#include "suits.inc"
 
 static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float scale, OutfitId outfit) {
     if (outfit == OutfitId::NONE) return;
@@ -5179,20 +5182,8 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
     using namespace Theme;
 
     switch (outfit) {
-        case OutfitId::MOTH_HOOD:
-        case OutfitId::RED_WINGS: {
-            const uint16_t hood = outfit == OutfitId::RED_WINGS ? 0x600B : 0x31AA;
-            const int hoodTop = hy - S(9);
-            const int top = hoodTop < s_topLimit ? s_topLimit : hoodTop;
-            const int antennaTop = top - S(4) < s_topLimit ? s_topLimit : top - S(4);
-            fillTri(t, cx2 - S(12), hy, cx2, top, cx2 + S(12), hy, hood);
-            for (int side : {-1, 1}) {
-                const int x = cx2 + side * S(5);
-                t.drawLine(x, hy - S(2), x + side * S(5), antennaTop, hood);
-                t.fillCircle(x, hy - S(2), S(2) < 1 ? 1 : S(2), 0xFA08);
-            }
-            break;
-        }
+        case OutfitId::MOTH_HOOD: suitMothHood(t, cx2, hy, now, scale, false); break;
+        case OutfitId::RED_WINGS: suitMothHood(t, cx2, hy, now, scale, true); break;
         case OutfitId::STRIPES: {
             // The striped pillbox cap, sat on his crown with his crest poking
             // out of the top, and a short brim under it.
@@ -5991,12 +5982,6 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
                                cx2 + S(8) + ox, hy + S(41) + oy, c);
             });
             t.drawFastHLine(cx2 - S(th) + 1, hy + S(32), S(2 * th) - 2, redHi);
-            // The throwing star, tucked in on the other side.
-            const uint16_t steel = (uint16_t)0xB5B5;
-            const int sx = cx2 - S(6), sy = hy + S(34), sr = S(2) + 1;
-            fillTri(t, sx - sr, sy, sx + sr, sy, sx, sy - sr - 1, steel);
-            fillTri(t, sx - sr, sy, sx + sr, sy, sx, sy + sr + 1, steel);
-            t.fillCircle(sx, sy, 1, ink);
             break;
         }
         case OutfitId::PLUMBER:
@@ -6154,8 +6139,9 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
             // make them those shoes rather than two red ovals.
             {
                 const uint16_t shoe = (uint16_t)0xD800, shoeHi = (uint16_t)0xFB6A;
-                const int fx[2] = { s_footLx, s_footRx }, fy[2] = { s_footLy, s_footRy };
+                const int fx[2] = { s_footLx, s_footRx }; int fy[2] = { s_footLy, s_footRy };
                 for (int k = 0; k < 2; k++) {
+                    if (k && m == Mood::IDLE && now % 6200 < 2600 && (now / 170) & 1) fy[1] -= S(2) > 1 ? S(2) : 2;     // waiting
                     inked(BLACK, shoe, [&](int ox, int oy, uint16_t c) {
                         t.fillRoundRect(fx[k] - S(1) + ox, fy[k] - S(1) + oy, S(14), S(7), S(3), c);
                     });
@@ -6879,7 +6865,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // drawOutfit() used to pass in. Wings grow from a back, so they
         // should not ride his head's squash-and-stretch.
         const float sy   = (float)(hy + S(20));
-        const float len  = (float)S(25);
+        const float len  = (float)S(25) * suitFold(scale);
         //
         // CHROME, which plain white never said. A mirror at this size is hard
         // bands, not a gradient: a bright wing with a dark reflection along
@@ -6901,14 +6887,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
                         -38.0f, beat, 0.22f, 0, WHITE, WHITE, 0.55f, 26.0f, cBr);
     }
 
-    if (outfitNow == OutfitId::RED_WINGS || topIs(OutfitId::RED_WINGS)) {
-        const float y = hy + S(20);
-        // drawWing() multiplies the flap by its lift (26 degrees here), so it
-        // is a fraction: 0.3 is a beat of about eight degrees either way.
-        const float flap = 0.3f * sinf(now / 95.0f);
-        Theme::drawWing(t, cx2 - S(10), y, S(21), 218.0f, -flap, 0.55f, 3, 0xA165, BLACK, -0.55f, 26.0f, 0x5825);
-        Theme::drawWing(t, cx2 + S(10), y, S(21), -38.0f, flap, 0.55f, 3, 0xA165, BLACK, 0.55f, 26.0f, 0x5825);
-    }
+    suitBack(t, cx2, hy, now, scale, outfitNow);
 
     // ---- WOLF PELT's hide down his back ------------------------------------
     // Behind him for the same reason as the wings and the tanooki's tail.
@@ -7059,10 +7038,10 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         if (m != Mood::WALK && hem > hy + S(49) - crouch) hem = hy + S(49) - crouch;
         robeEnd = hem + 2;
     }
-    const bool feetHidden = yz || o9 || t3 || outfitNow == OutfitId::SPACE || outfitNow == OutfitId::PARKA;
+    const bool feetHidden = yz || o9 || t3 || outfitNow == OutfitId::BLUEBLUR || outfitNow == OutfitId::SPACE || outfitNow == OutfitId::PARKA;
     const bool torsoHidden = o9 || robeEnd >= hy + S(23) + S(18) ||
                              outfitNow == OutfitId::SPACE || outfitNow == OutfitId::PLUMBER ||
-                             outfitNow == OutfitId::TALLBRO || outfitNow == OutfitId::CAPTAIN;
+                             outfitNow == OutfitId::TALLBRO || outfitNow == OutfitId::CAPTAIN || outfitNow == OutfitId::CHROMEWING;
     // Clothes that are a whole new front are cut to a plain round-cornered
     // chest; everybody else gets his own.
     const bool ownTorso = !torsoHidden && !yz && !t3 && outfitNow != OutfitId::PARKA && outfitNow != OutfitId::SHAMBLER;
@@ -7298,6 +7277,8 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         t.fillRect(cx2 - S(1), hy + S(36), S(2) > 1 ? S(2) - 1 : 1, 1, BLACK);
         for (int8_t sg = -1; sg <= 1; sg += 2)
             for (int k = 0; k < 2; k++) t.fillCircle(cx2 + sg * S(6), hy + S(27) + k * S(4), S(1), gold);
+    } else if (outfitNow == OutfitId::CHROMEWING) {
+        suitToaster(t, cx2, hy, now, scale);
     } else if (outfitNow == OutfitId::YZZERD) {
         yzRobe(t, cx2, hy, scale);
     } else if (outfitNow == OutfitId::OVER9000) {
@@ -7816,6 +7797,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         December::hat(t, hx, hh - (outfitNow == OutfitId::PARKA ? S(11) : 0), now, scale);   // on the hood, not in it
     OutlineTrace::stop();                                                   // ... to here: what he holds or says is not him
     if (t3) t3Front(t, cx2, hh, now, m, scale);
+    suitFront(t, cx2, hh, hy + S(55) - crouch, now, m, scale, outfitNow);
     if (s_outfitOverride < 0 && !hideFace) drawScouter(t, fx, hh, now, scale);
 
     // The headset, in the head group so it rides every bob and squash with

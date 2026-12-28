@@ -2383,6 +2383,7 @@ void uiClearDrawCrowd(TFT_eSPI& t, uint32_t now, const Mesh::SquadMember* crowd,
     const bool allNames = total <= 4;
     if (s_tapName && (int32_t)(s_tapUntil - now) <= 0) s_tapName = false;
     s_crowdN = 0;
+    Squachy::setNeighbor((int)cw);
 
     auto wantsName = [&](uint8_t i) {
         return allNames || (s_tapName && memcmp(s_tapMac, crowd[i].mac, 6) == 0);
@@ -2532,6 +2533,7 @@ void uiClearDrawCrowd(TFT_eSPI& t, uint32_t now, const Mesh::SquadMember* crowd,
         Squachy::tick(t, cx, bandTop, band, now, advance, 0.3f, false, 0, (uint8_t)pct);
         Squachy::setCompany(false);
     }
+    Squachy::setNeighbor(0);
     // 4. the visitor's words, over everybody.
     Squachy::drawDeferredBubble(t, now);
 }
@@ -3418,6 +3420,7 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
 
     Squachy::setCompany(true);
     Squachy::setCompanyShare(share);
+    Squachy::setNeighbor(2 * gap);
     Squachy::setSizeBoost(visitBoost(t));
     Squachy::tick(t, w / 2 - gap + hostLeanPx(), titleBottom,
                   bandH,
@@ -3498,6 +3501,7 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
         Squachy::setNameTag((guest->custom && guest->name[0]) ? guest->name
                                                               : Squachy::nicknameAt(guest->nick));
         Squachy::setHeadset(guest->phone);   // a phone wears the headset, as in the crowd
+        Squachy::setNeighbor(abs(gx - (w / 2 - gap)));   // his wings close as he walks up
         Squachy::drawWaving(t, gx, squachyBottom - encLift - scriptGuestLift(now, gs,
                                 squachyBottom - (int)(58.0f * gs) - 20), now, gs,
                             msgFresh ? nullptr : s_visitGuestLine,
@@ -3530,6 +3534,7 @@ static void drawVisit(TFT_eSPI& t, uint32_t now, const SquachMesh::Peer* guest,
         Squachy::setShadesPreview(-1);
         Squachy::setOutfitPreview(-1);
     }
+    Squachy::setNeighbor(0);
     // The dice's visitor, part-way through his hole: the sky back over what
     // is above it, then the hole's far rim over the sky.
     if (saved) {

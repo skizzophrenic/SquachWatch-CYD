@@ -744,6 +744,8 @@ namespace Theme {
     // with a blunt tip and feather divisions drawn back onto the mass.
     // Mirror a wing by passing (180 - angDeg) with a negated curl.
     // `shade` fills the lower half; it defaults to the flock's own grey.
+    // One slice of the TOASTERS background's toast, `w` wide, about its middle.
+    void toastSlice(TFT_eSPI& t, int cx, int cy, int w, uint32_t now);
     void drawWing(TFT_eSPI& t, float sx, float sy, float len, float angDeg,
                   float flap, float width, uint8_t ndiv,
                   uint16_t body, uint16_t edge, float curl, float lift,

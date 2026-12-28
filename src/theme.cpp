@@ -1386,6 +1386,11 @@ static char     s_toastSub[40]  = {0};
 static uint16_t s_toastAccent   = 0;
 static uint32_t s_toastUntil    = 0;
 
+void toastSlice(TFT_eSPI& t, int cx, int cy, int w, uint32_t now) {
+    KitPen pen(t);
+    drawToastAt(pen, cx - w / 2, cy - w * 14 / 52, now, false, w * 256 / 52, false);
+}
+
 void showToast(const char* head, const char* sub, uint16_t accent, uint32_t ms) {
     strncpy(s_toastHead, head ? head : "", sizeof(s_toastHead) - 1);
     s_toastHead[sizeof(s_toastHead) - 1] = 0;

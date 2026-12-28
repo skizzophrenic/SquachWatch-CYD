@@ -554,6 +554,10 @@ namespace Squachy {
     // the boost's width limit. 0.5 by default: half each. The 3.5" in
     // portrait asks for more and stands them closer, arms overlapping.
     void setCompanyShare(float share);
+    // How far off the nearest other Squachy stands, middle to middle in
+    // pixels, for whoever is drawn next; 0 for nobody. Wings fold in by it,
+    // so they never lie across the other one's face (suits.inc).
+    void setNeighbor(int px);
 
     // True while the OTHER one is the one talking. It buys a slow nod, which
     // is the difference between a Squachy standing near a conversation and a

@@ -32,17 +32,13 @@ SRC = os.path.join(HERE, "..", "src", "squachy.cpp")
 # two panels showed a pair of floating sunglasses. This has a night sky
 # behind his head and a white snow band under his feet, so the dark
 # costumes read against the snow and the bright ones read against the sky.
-BG    = 7
-# Warm-up has to clear 6000ms, and this is the reason. --outfit calls
-# Squachy::unlockAllOutfits(), which is also the easter egg that fires the
-# rare "party mode" shimmer for six seconds -- and that shimmer overrides
-# the fur colour of every costume. Render inside that window and twelve of
-# the fourteen come out in the same cyan-and-pink, with only their
-# accessories differing. At 33ms a frame, 220 frames is 7.3 seconds.
-FRAMES = 220
-COLS  = 5
-ZOOM  = 2
-CROP  = (108, 22, 212, 152)   # his footprint on a 320x240 frame
+FRAMES = 205                  # past the colors a fresh unlock flashes through
+# The ones whose trick happens at another moment.
+WHEN  = {"TALL BRO": 285, "BLUE BLUR": 340, "MOTH HOOD": 220}
+COLS  = 6
+ZOOM  = 1
+CROP  = (0, 0, 196, 196)      # the emulator's "solo" screen: him alone, head to toe
+PAPER = (34, 24, 54)          # what that screen's flat backdrop is swapped for
 
 
 def outfit_names():
@@ -62,9 +58,9 @@ def render(names):
         sys.exit("squachsim not built -- run `make` first")
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT, exist_ok=True)
-    for i, _ in enumerate(names):
-        cmd = ("./squachsim clear %s/o%02d.png --bg %d --outfit %d --frames %d"
-               % (OUT, i, BG, i, FRAMES))
+    for i, name in enumerate(names):
+        cmd = ("SQUACHSIM_SOLOSCALE=2.3 SQUACHSIM_SOLOFEET=186 ./squachsim solo %s/o%02d.png "
+               "--size 196x196 --outfit %d --frames %d" % (OUT, i, i, WHEN.get(name, FRAMES)))
         print(cmd)
         if subprocess.call(cmd, shell=True, cwd=HERE,
                            stdout=subprocess.DEVNULL) != 0:
@@ -87,8 +83,10 @@ def encode(names):
 
     sheet = Image.new("RGB", (W, H), (10, 8, 16))
     d = ImageDraw.Draw(sheet)
+    key = Image.open(shots[0]).convert("RGB").getpixel((0, 0))
     for i, (shot, name) in enumerate(zip(shots, names)):
         im = Image.open(shot).convert("RGB").crop(CROP)
+        im.putdata([PAPER if p == key else p for p in im.getdata()])
         im = im.resize((cw, ch), Image.NEAREST)
         x = pad + (i % COLS) * (cw + pad)
         y = pad + (i // COLS) * (ch + label_h + pad)
