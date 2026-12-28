@@ -40,6 +40,7 @@
 #define SQW_PUSH_ROWS() CrowBlit::lastRows()
 #elif defined(TAB5)
 #include "tab5_board.h"
+#include "tab5_battery.h"
 #include "tab5_display.h"
 #include "tab5_panel.h"
 #include "tab5_blit.h"
@@ -6665,15 +6666,7 @@ static uint16_t boardBatteryMv() {
     return (uint16_t)(sum / 8 * 2);   // the divider halves it
 #endif
 }
-// Resting LiPo, per cell: rough, but a percent that moves the right way.
-static uint8_t boardBatteryPct(uint16_t mv) {
-    static const uint16_t MV[]  = { 3300, 3500, 3600, 3700, 3750, 3800, 3850, 3900, 4000, 4100, 4200 };
-    static const uint8_t  PCT[] = {    0,    5,   10,   20,   30,   40,   50,   60,   75,   90,  100 };
-    if (mv <= MV[0]) return 0;
-    for (uint8_t i = 1; i < sizeof MV / sizeof MV[0]; i++)
-        if (mv <= MV[i]) return (uint8_t)(PCT[i-1] + (uint32_t)(PCT[i] - PCT[i-1]) * (mv - MV[i-1]) / (MV[i] - MV[i-1]));
-    return 100;
-}
+static uint8_t boardBatteryPct(uint16_t mv) { return BattLog::cellPct(mv); }
 // The SYSTEM page's BATTERY row: "81% 4.12V". Under 2.5 V there is no cell on
 // the connector at all (the divider just floats), and it says so.
 void boardBatteryLine(char* out, size_t n) {
@@ -6772,6 +6765,39 @@ static bool e32r28tBattery(uint8_t& pct, bool& charging) {
     pct = boardBatteryPct(batteryMv);
     charging = false;  // GPIO34 reports voltage, not charger status
     return true;
+}
+#endif
+
+#if defined(TAB5) && !defined(CROWPANEL_P4)
+// The Tab5's battery (tab5_battery.h): read every two seconds, shared by the
+// home screen's lamp, the BATTERY page and the SYSTEM row.
+#define TAB5_BATTERY 1
+static uint16_t s_tabMv = 0;
+static int16_t  s_tabMa = 0;
+static const Tab5Battery::State& tabBatteryNow() {
+    static Tab5Battery::State s;
+    static uint32_t at = 0;
+    const uint32_t now = millis();
+    if (!at || now - at >= 2000) {
+        at = now ? now : 1;
+        if (Tab5Panel::readPower(s_tabMv, s_tabMa)) Tab5Battery::note(s, s_tabMv, s_tabMa);
+    }
+    return s;
+}
+// "81% 7.92V", with "+" on the cable.
+void boardBatteryLine(char* out, size_t n) {
+    const Tab5Battery::State& s = tabBatteryNow();
+    if (!s.any) { snprintf(out, n, "NONE"); return; }
+    snprintf(out, n, "%u%% %u.%02uV%s", (unsigned)s.pct, (unsigned)(s_tabMv / 1000), (unsigned)(s_tabMv % 1000 / 10), s.cable ? "+" : "");
+}
+static bool boardBatteryState(uint8_t& pct, bool& charging) {
+    const Tab5Battery::State& s = tabBatteryNow();
+    pct = s.pct; charging = s.cable;
+    return s.any;
+}
+static void boardBatteryPrintLog() {
+    char b[20]; boardBatteryLine(b, sizeof b);
+    Serial.printf("[batt] %s  %d mA (+ is charging)\n", b, (int)s_tabMa);
 }
 #endif
 
@@ -8733,6 +8759,10 @@ void setup() {
     bootStage(2);
 #endif
 
+#if defined(TAB5_BATTERY)
+    boardBatteryPrintLog();
+    uiClearSetBatterySource(boardBatteryState);
+#endif
 #if defined(MARAUDER_V8)
     gaugeBegin();
     { char b[20]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s\n", b); }
@@ -10818,7 +10848,7 @@ void loop() {
         }, nullptr);
     }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(ZLX_ESP32_2) || defined(TAB5_BATTERY)
     if (g_consoleBatt) { g_consoleBatt = false; boardBatteryPrintLog(); }
 #endif
 #if SQW_SPEAKER

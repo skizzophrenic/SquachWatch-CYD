@@ -2,6 +2,7 @@
 #include "test_util.h"
 #include "batt_log.h"
 #include "due.h"
+#include "tab5_battery.h"
 using namespace BattLog;
 int main() {
     suite("The fall of the percent");
@@ -26,6 +27,37 @@ int main() {
     const Use a = use(255, false, 240, false, true), b = use(0, false, 80, true, false);
     ck("adds up to a hundred", a.screen + a.radio + a.draw + a.sound == 100 && b.radio + b.draw == 100);
     ck("a dark screen costs nothing", b.screen == 0 && b.sound == 0 && a.screen > 30);
+    suite("One cell's voltage");
+    ck("empty, half and full", cellPct(3000) == 0 && cellPct(3850) == 50 && cellPct(4300) == 100);
+    ck("between two marks", cellPct(3950) > 60 && cellPct(3950) < 75);
+    suite("The Tab5's two cells");
+    {
+        using namespace Tab5Battery;
+        ck("8 V and 500 mA out of the chip", mvFromRaw(6400) == 8000 && maFromRaw(1000) == -500 && maFromRaw(-2000) == 1000);
+        State s;
+        Tab5Battery::note(s, 0, 0);
+        ck("no pack: nothing to show", !s.any);
+        Tab5Battery::note(s, 7700, -600);
+        const uint8_t p0 = s.pct;
+        ck("running on it", s.any && !s.cable && p0 > 50 && p0 < 65);
+        ck("the sag is given back", p0 > cellPct(3850));
+        Tab5Battery::note(s, 7740, -600);
+        ck("a wobble up holds still", s.pct == p0);
+        for (int i = 0; i < 60; i++) Tab5Battery::note(s, 7500, -600);
+        ck("down it goes", s.pct < p0 && !s.cable);
+        const uint8_t p1 = s.pct;
+        Tab5Battery::note(s, 7750, 900);
+        ck("the cable goes in", s.cable && s.pct + 8 > p1 && s.pct < p1 + 8);
+        for (int i = 0; i < 90; i++) Tab5Battery::note(s, 8400, 0);
+        ck("full, and still on the cable", s.cable && s.pct == 100);
+        State c;
+        for (int i = 0; i < 90; i++) Tab5Battery::note(c, 8400, 400);
+        ck("still taking current: not full yet", c.cable && c.pct > 90 && c.pct < 100);
+        for (int i = 0; i < 20; i++) Tab5Battery::note(c, 8240, 5);
+        ck("the charger stops: full", c.pct == 100);
+        Tab5Battery::note(s, 1200, 0);
+        ck("the pack comes off", !s.any);
+    }
     suite("Is it time yet, across the 49 days");
     ck("before, at and after", pending(1000, 2000) && due(2000, 2000) && due(2001, 2000));
     ck("set before the wrap, due after it", pending(0xFFFFFF00u, 0x100u) && due(0x100u, 0x100u) && due(0x200u, 0xFFFFFF00u));

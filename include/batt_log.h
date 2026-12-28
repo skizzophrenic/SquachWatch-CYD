@@ -10,7 +10,8 @@
 
 // The boards with a cell and a way to read it (uiClearSetBatterySource).
 #if defined(TWATCH_S3) || defined(E32R28T) || defined(WS_C5_35) || defined(MEOWKIT) || defined(WIO_TRACKER_L2_PRO) || \
-    defined(TDECK_PLUS) || defined(FREENOVE_S3_35) || defined(FREENOVE_S3) || defined(ZLX_ESP32_2) || defined(MARAUDER_V8)
+    defined(TDECK_PLUS) || defined(FREENOVE_S3_35) || defined(FREENOVE_S3) || defined(ZLX_ESP32_2) || defined(MARAUDER_V8) || \
+    (defined(TAB5) && !defined(CROWPANEL_P4))
 #define SQW_BATTERY 1
 #elif !defined(SQW_BATTERY)
 #define SQW_BATTERY 0
@@ -20,6 +21,17 @@ namespace BattLog {
 
 constexpr uint8_t  CAP     = 72;
 constexpr uint32_t STEP_MS = 600000UL;
+
+// A resting LiPo cell's charge from its voltage: rough, but a percent that
+// moves the right way.
+inline uint8_t cellPct(uint16_t mv) {
+    static const uint16_t MV[]  = { 3300, 3500, 3600, 3700, 3750, 3800, 3850, 3900, 4000, 4100, 4200 };
+    static const uint8_t  PCT[] = {    0,    5,   10,   20,   30,   40,   50,   60,   75,   90,  100 };
+    if (mv <= MV[0]) return 0;
+    for (uint8_t i = 1; i < sizeof MV / sizeof MV[0]; i++)
+        if (mv <= MV[i]) return (uint8_t)(PCT[i-1] + (uint32_t)(PCT[i] - PCT[i-1]) * (mv - MV[i-1]) / (MV[i] - MV[i-1]));
+    return 100;
+}
 
 struct Log {
     uint8_t  pct[CAP];           // oldest first once full

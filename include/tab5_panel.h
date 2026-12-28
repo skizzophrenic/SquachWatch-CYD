@@ -44,6 +44,10 @@ namespace Tab5Panel {
     const char* panelName();
     const char* touchName();
     const char* chipRev();
+
+    // The power chip: the battery pack's mV, and the mA going into it (minus
+    // is coming out). False when it does not answer.
+    bool readPower(uint16_t& mv, int16_t& ma);
 }
 
 namespace Tab5Touch {
