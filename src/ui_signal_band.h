@@ -46,7 +46,7 @@ void stick(TFT_eSPI& t, float x0, float y0, float x1, float y1, float w, uint16_
     x0 -= ux * o; y0 -= uy * o; x1 += ux * o; y1 += uy * o; w = w / 2 + o;
     if (w < 1) { t.drawLine(x0, y0, x1, y1, c); return; }
     ux *= w; uy *= w;
-    t.fillTriangle(x0 - uy, y0 + ux, x1 - uy, y1 + ux, x1 + uy, y1 - ux, c); t.fillTriangle(x0 - uy, y0 + ux, x1 + uy, y1 - ux, x0 + uy, y0 - ux, c);
+    fillTri(t, x0 - uy, y0 + ux, x1 - uy, y1 + ux, x1 + uy, y1 - ux, c); fillTri(t, x0 - uy, y0 + ux, x1 + uy, y1 - ux, x0 + uy, y0 - ux, c);
 }
 void shapes(TFT_eSPI& t, const Shp* d, int n, float x, float y, float k, float mv = 0, float s = 0) {   // s: how far it leans
     const float c = (s > 0 ? 0.957f : 1) * k; s *= k;
@@ -116,7 +116,7 @@ void scene(TFT_eSPI& t, uint32_t now, uint32_t e, uint8_t i) {
     const int B = H - STRIP_H, by = s.fl & NEAR ? B - SY(38) : H - ANCHOR_FEET, fy = by - SY(14), cw = SX(20), T = still ? 0 : e / BEAT;
     t.fillRect(0, 0, W, fy, dark ? rgb(0, 0, 36) : rgb(36, 0, 73));
     static const uint16_t LAMP[3] = { rgb(146, 36, 146), rgb(36, 73, 182), rgb(146, 73, 36) };
-    for (int i = 0; i < 3; i++) { const int x = SX(i * 48 + 112); if (!dark || i == 1) t.fillTriangle(x, -SY(30), x - SX(40), fy, x + SX(40), fy, dark ? rgb(0, 36, 109) : i == T % 3 ? LAMP[T / 4 % 3] : rgb(73, 0, 109)); }
+    for (int i = 0; i < 3; i++) { const int x = SX(i * 48 + 112); if (!dark || i == 1) fillTri(t, x, -SY(30), x - SX(40), fy, x + SX(40), fy, dark ? rgb(0, 36, 109) : i == T % 3 ? LAMP[T / 4 % 3] : rgb(73, 0, 109)); }
     t.fillRect(0, fy, W, B - fy, dark ? rgb(36, 36, 36) : rgb(109, 73, 36));                            // boards
     for (int i = -5; i <= 5; i++) t.drawLine(SX(160 + i * 36), fy, SX(160 + i * 53), B, C_INK);
     for (int i = 0; i < 2; i++) shapes(t, SHP(STACK), i ? W - cw - 42 * K : cw, fy, K, still ? 0 : 30 - 30 * hop(e));

@@ -15,7 +15,7 @@ uint32_t s_rowShow = 0;          // > 0: a picture with a start and an end (this
 // One of them. `lean`: px his top is over to the right, his seat staying put;
 // `vs`: how tall he is, of his usual (0: as he is). `split`: the row his neck is on; above it moves by `headY`.
 struct RowPut { int x, y; float sc; bool flip; int split, headY; Sway sway; float ph, lean, vs; };
-void rowArt(TFT_eSPI& t, const RowArt& a, const uint16_t* pal, const uint16_t* rim, const RowPut& p, int floorY) {
+QUICK void rowArt(TFT_eSPI& t, const RowArt& a, const uint16_t* pal, const uint16_t* rim, const RowPut& p, int floorY) {
     const uint8_t* q = a.px;
     if (!q) { if (!Shelf::g_base) return; q = Shelf::g_base + a.at; }
     const int mid = p.flip ? a.w - a.mid : a.mid;
@@ -23,8 +23,18 @@ void rowArt(TFT_eSPI& t, const RowArt& a, const uint16_t* pal, const uint16_t* r
     const int hh = p.split ? p.split * 4 / 3 : a.h;      // a head's worth: what sways does not reach his shoulders
     // Every colour as it goes down, worked out once. A row at a time from there:
     // where the row lands is the same for all of it, bar her ears and ponytail.
-    uint16_t col[16];
+    uint16_t col[16]; uint8_t c8[16];
     for (int i = 0; i < 16; i++) col[i] = i == 1 ? (uint16_t)0 : i >= 13 ? (rim ? rim[i - 13] : pal[4]) : pal[i];
+    for (int i = 0; i < 16; i++) c8[i] = RowPen::c8(col[i]);
+    // Where each of his columns starts on the screen: again only when a row has
+    // moved from the one above it. Two of each, for Kittens' ears and ponytail.
+    const int aw = a.w;
+    int16_t edgeA[aw + 1], edgeB[aw + 1]; int16_t* const edge[2] = { edgeA, edgeB }; float edgeAt[2] = { 0, 0 };
+    auto place = [&](int k, float w) {
+        if (w == edgeAt[k]) return;
+        edgeAt[k] = w;
+        for (int v = 0; v <= aw; v++) edge[k][p.flip ? aw - v : v] = (int16_t)((int)(w + (v - mid) * p.sc) - 1024);
+    };
     RowPen pen(t);
     int n = 0, i = 0;
     for (int y = 0; y < a.h; y++) {
@@ -35,16 +45,17 @@ void rowArt(TFT_eSPI& t, const RowArt& a, const uint16_t* pal, const uint16_t* r
         else if (p.sway == Sway::JELLY) at += 1.3f * p.ph * sinf(y / p.sc * 0.12f) * p.sc;
         const bool ears = p.sway == Sway::KITTENS && y * 5 < a.h && fabsf(p.ph) > 0.7f, tail = p.sway == Sway::KITTENS && y * 5 >= a.h && y * 2 > a.h;
         const float swing = tail ? 1.6f * p.ph * (y * 2.0f / a.h - 1.0f) * p.sc : ears ? (p.ph > 0 ? p.sc : -p.sc) : 0;
-        for (int x = 0; x < a.w; ) {
+        const bool draws = seen && (in || !one);
+        if (draws) { place(0, at); if (ears || tail) place(1, at + swing); }
+        for (int x = 0; x < aw; ) {
             if (!n) { const uint8_t b = *q++; i = b & 15; n = (b >> 4) + 1; }
-            const int m = n < a.w - x ? n : a.w - x;
-            if (i && seen && (in || !one)) {
-                const float w = at + ((ears && (x * 2 > a.w) != (p.ph < 0)) || (tail && x * 4 < a.w) ? swing : 0);
-                const int from = p.flip ? a.w - x - m : x;
-                const int sx = (int)(w + (from - mid) * p.sc) - 1024, ex = (int)(w + (from + m - mid) * p.sc) - 1024;
-                if (ex > sx) { if (one) pen.run(sx, ex - sx, col[i]); else t.fillRect(sx, sy, ex - sx, sh, col[i]); }
+            const int m = n < aw - x ? n : aw - x, e = x + m;
+            if (i && draws) {
+                const int16_t* const g = edge[(ears && (x * 2 > aw) != (p.ph < 0)) || (tail && x * 4 < aw)];
+                const int sx = g[p.flip ? e : x], ex = g[p.flip ? x : e];
+                if (ex > sx) { if (one) pen.runNow(sx, ex - sx, col[i], c8[i]); else t.fillRect(sx, sy, ex - sx, sh, col[i]); }
             }
-            x += m; n -= m;
+            x = e; n -= m;
         }
     }
 }

@@ -46,10 +46,31 @@ struct RowPen {
 #endif
     inline void run(int x, int n, uint16_t c) {
         if (!p) { t.drawFastHLine(x, y, n, c); return; }
-        int a = x < x0 ? (int)x0 : x;
-        const int b = x + n > x1 ? (int)x1 : x + n;
-        const uint8_t c8 = (uint8_t)((c & 0xE000) >> 8 | (c & 0x0700) >> 6 | (c & 0x0018) >> 3);
-        if (b - a > 8) memset(p + a, c8, (size_t)(b - a));
-        else for (; a < b; a++) p[a] = c8;
+#if defined(ARDUINO_ARCH_ESP32)
+        const int a = x < x0 ? (int)x0 : x, b = x + n > x1 ? (int)x1 : x + n;
+        run8(p + a, b - a, c8(c));
+#endif
+    }
+    // The two of them built into whoever calls, for the few loops that lay
+    // thousands of short runs a picture: v is the colour as c8() gives it.
+#if defined(ARDUINO_ARCH_ESP32)
+    inline __attribute__((always_inline)) bool rowNow(int yy) { y = yy; if (!fs) return true; p = fs->rowForWrite(yy, x0, x1); return p != nullptr; }
+    inline __attribute__((always_inline)) void runNow(int x, int n, uint16_t c, uint8_t v) {
+        if (!p) { t.drawFastHLine(x, y, n, c); return; }
+        const int a = x < x0 ? (int)x0 : x, b = x + n > x1 ? (int)x1 : x + n;
+        run8(p + a, b - a, v);
+    }
+#else
+    inline bool rowNow(int yy) { return row(yy); }
+    inline void runNow(int x, int n, uint16_t c, uint8_t) { t.drawFastHLine(x, y, n, c); }
+#endif
+    // The colour as the frame holds it.
+    static inline uint8_t c8(uint16_t c) { return (uint8_t)((c & 0xE000) >> 8 | (c & 0x0700) >> 6 | (c & 0x0018) >> 3); }
+    // n of the frame's own pixels at x, from src. False (nothing drawn) where the frame can't be written straight to.
+    bool copy(int x, int n, const uint8_t* src) {
+        if (!p) return false;
+        const int a = x < x0 ? (int)x0 : x, b = x + n > x1 ? (int)x1 : x + n;
+        if (b > a) memcpy(p + a, src + (a - x), (size_t)(b - a));
+        return true;
     }
 };

@@ -89,10 +89,10 @@ void ball(TFT_eSPI& t, int cx, int cy, int r, uint16_t c, bool spec = true) {
 // A box seen from the front and a little from the upper right.
 void box3d(TFT_eSPI& t, int x, int y, int w, int h, int d, uint16_t c) {
     const uint16_t side = tone(c, -0.42f), top = tone(c, 0.3f);
-    t.fillTriangle(x + w, y, x + w + d, y - d, x + w + d, y + h - d, side);
-    t.fillTriangle(x + w, y, x + w + d, y + h - d, x + w, y + h, side);
-    t.fillTriangle(x, y, x + d, y - d, x + w + d, y - d, top);
-    t.fillTriangle(x, y, x + w + d, y - d, x + w, y, top);
+    fillTri(t, x + w, y, x + w + d, y - d, x + w + d, y + h - d, side);
+    fillTri(t, x + w, y, x + w + d, y + h - d, x + w, y + h, side);
+    fillTri(t, x, y, x + d, y - d, x + w + d, y - d, top);
+    fillTri(t, x, y, x + w + d, y - d, x + w, y, top);
     t.fillRect(x, y, w, h, c);
     t.drawFastHLine(x, y, w, tone(c, 0.5f));
     t.drawFastVLine(x, y, h, tone(c, 0.18f));
@@ -184,8 +184,8 @@ void pShades(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const c
     cylSide(t, cx - 3, 6, ly + lh, by - 4, rgb(180, 180, 196));
     t.fillEllipse(cx, by - 3, w / 4, 3, rgb(120, 120, 140)); t.fillEllipse(cx, by - 4, w / 4 - 2, 2, rgb(200, 200, 216));
     // The arms, going back.
-    t.fillTriangle(cx - w / 2, ly + 3, cx - w / 2 + 6, ly - h / 10, cx - w / 2 + 2, ly + 6, tone(a, 0.3f));
-    t.fillTriangle(cx + w / 2, ly + 3, cx + w / 2 - 6, ly - h / 10, cx + w / 2 - 2, ly + 6, tone(a, 0.3f));
+    fillTri(t, cx - w / 2, ly + 3, cx - w / 2 + 6, ly - h / 10, cx - w / 2 + 2, ly + 6, tone(a, 0.3f));
+    fillTri(t, cx + w / 2, ly + 3, cx + w / 2 - 6, ly - h / 10, cx + w / 2 - 2, ly + 6, tone(a, 0.3f));
     for (int s = -1; s <= 1; s += 2) {
         const int lx = cx + s * (w / 4 + 1) - lw / 2, r = lh / 3;
         t.fillRoundRect(lx - 3, ly - 3, lw + 6, lh + 6, r + 2, a);
@@ -242,7 +242,7 @@ void pHelmet(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const c
     t.fillRoundRect(cx - r * 7 / 10, vy, r * 14 / 10, vh, vh / 2, rgb(20, 22, 40));
     t.drawFastHLine(cx - r / 2, vy + 2, r / 2, rgb(120, 140, 220));
     // Flames up the side.
-    for (int i = 0; i < 4; i++) { const int fx = cx - r * 6 / 10 + i * r / 5, fy = cy + r * 7 / 10; t.fillTriangle(fx, fy, fx + r / 5, fy, fx + r / 8, fy - r / 3 - (int)(sinf(now / 120.0f + i) * 2), (i & 1) ? a : rgb(255, 210, 63)); }
+    for (int i = 0; i < 4; i++) { const int fx = cx - r * 6 / 10 + i * r / 5, fy = cy + r * 7 / 10; fillTri(t, fx, fy, fx + r / 5, fy, fx + r / 8, fy - r / 3 - (int)(sinf(now / 120.0f + i) * 2), (i & 1) ? a : rgb(255, 210, 63)); }
     glint(t, cx - r / 2, cy - r / 2, 2 + (int)((now / 200) % 3));
     (void)c;
     label(t, cx, by + 2 - h / 12, w0, face, 2 * r, h / 7, C_WHITE, C_BLACK);
@@ -274,14 +274,14 @@ void pDiamond(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const 
     // The pavilion: long triangles down to the point, dark on the right.
     for (int i = 0; i < N; i++) {
         const float k = 0.35f - 1.1f * i / N + ((i & 1) ? -0.12f : 0.1f);
-        t.fillTriangle(gx[i], girdle, gx[i + 1], girdle, cx, by, tone(c, k));
+        fillTri(t, gx[i], girdle, gx[i + 1], girdle, cx, by, tone(c, k));
     }
     for (int i = 1; i < N; i++) t.drawLine(gx[i], girdle, cx, by, tone(c, 0.55f));
     // The crown: quads from the table to the girdle, brighter.
     for (int i = 0; i < N; i++) {
         const float k = 0.6f - 0.9f * i / N + ((i & 1) ? -0.1f : 0.15f);
-        t.fillTriangle(tx[i], top, tx[i + 1], top, gx[i + 1], girdle, tone(c, k));
-        t.fillTriangle(tx[i], top, gx[i], girdle, gx[i + 1], girdle, tone(c, k - 0.12f));
+        fillTri(t, tx[i], top, tx[i + 1], top, gx[i + 1], girdle, tone(c, k));
+        fillTri(t, tx[i], top, gx[i], girdle, gx[i + 1], girdle, tone(c, k - 0.12f));
     }
     // The table, and the girdle line.
     t.fillRect(tx[0], top, tw, 2, tone(c, 0.85f));
@@ -308,7 +308,7 @@ void pHat(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const char
     for (int i = 0; i <= N; i++) { const float a0 = 3.1416f * i / N; px[i] = cx - (int)(cosf(a0) * w / 2); py[i] = by - ry / 2 + (int)(sinf(a0) * ry) + (int)(hash32(i * 5) % 3) - 1; }
     for (int i = 0; i < N; i++) {
         const float k = 0.5f - 1.15f * i / N + ((i & 1) ? -0.2f : 0.12f);
-        t.fillTriangle(ax, ay, px[i], py[i], px[i + 1], py[i + 1], tone(c, k));
+        fillTri(t, ax, ay, px[i], py[i], px[i + 1], py[i + 1], tone(c, k));
     }
     // Crumples: short creases, a bright edge against a dark one.
     for (int i = 0; i < 14; i++) {
@@ -332,16 +332,16 @@ void pBook(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const cha
     coverText(x, by - h, w + d, h + 2);
     // Pages: the side and the top, cream, ruled.
     const uint16_t pg = rgb(240, 226, 190);
-    t.fillTriangle(x + w, y, x + w + d, y - d, x + w + d, by - d, pg); t.fillTriangle(x + w, y, x + w + d, by - d, x + w, by, pg);
+    fillTri(t, x + w, y, x + w + d, y - d, x + w + d, by - d, pg); fillTri(t, x + w, y, x + w + d, by - d, x + w, by, pg);
     for (int k = 2; k < d; k += 2) t.drawLine(x + w + k, y - k + 1, x + w + k, by - k - 1, rgb(196, 176, 130));
-    t.fillTriangle(x, y, x + d, y - d, x + w + d, y - d, rgb(250, 238, 206)); t.fillTriangle(x, y, x + w + d, y - d, x + w, y, rgb(250, 238, 206));
+    fillTri(t, x, y, x + d, y - d, x + w + d, y - d, rgb(250, 238, 206)); fillTri(t, x, y, x + w + d, y - d, x + w, y, rgb(250, 238, 206));
     // The cover, leather: lit down its left, its spine bands, the gold frame.
     for (int i = 0; i < w; i++) t.drawFastVLine(x + i, y, by - y, tone(c, i < w / 6 ? 0.22f : i > w * 5 / 6 ? -0.3f : 0.0f));
     t.drawFastVLine(x + 1, y, by - y, tone(c, 0.45f));
     for (int k = 0; k < 3; k++) t.drawFastHLine(x, y + (by - y) * (k + 1) / 4, 4, a);
     t.drawRect(x + w / 7, y + h / 12, w - 2 * w / 7, by - y - h / 6, a);
     // The corners, gold.
-    t.fillTriangle(x, y, x + w / 6, y, x, y + w / 6, a); t.fillTriangle(x + w, by, x + w - w / 6, by, x + w, by - w / 6, tone(a, -0.3f));
+    fillTri(t, x, y, x + w / 6, y, x, y + w / 6, a); fillTri(t, x + w, by, x + w - w / 6, by, x + w, by - w / 6, tone(a, -0.3f));
     // The rune, breathing.
     const float g = 0.5f + 0.5f * sinf(now / 300.0f); const int rx = x + w / 2, ryy = y + (by - y) * 58 / 100, rr = w / 6;
     t.drawCircle(rx, ryy, rr + (int)(g * 3), tone(a, -0.4f + g * 0.4f)); t.drawCircle(rx, ryy, rr, a);
@@ -432,9 +432,9 @@ void pVhs(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const char
     for (int j = 0; j < hh - 6; j++) t.drawFastHLine(x + 3, y + 3 + j, w - 6, mix565(rgb(10, 8, 30), c, (float)j / hh));
     ball(t, x + w / 2, y + hh * 42 / 100, w / 4, a, false);
     const int rx = x + w / 2, ry = y + hh * 82 / 100;
-    t.fillTriangle(x + 3, y + hh - 3, rx + w / 3, y + hh - 3, rx - w / 8, ry - hh / 12, C_BLACK);
-    t.fillTriangle(rx - w / 6, ry - hh / 12, rx - w / 20, ry - hh / 4, rx + w / 14, ry - hh / 12, C_BLACK);
-    t.fillTriangle(rx - w / 20, ry - hh / 4, rx + w / 20, ry - hh * 31 / 100, rx + w / 40, ry - hh / 5, C_BLACK);
+    fillTri(t, x + 3, y + hh - 3, rx + w / 3, y + hh - 3, rx - w / 8, ry - hh / 12, C_BLACK);
+    fillTri(t, rx - w / 6, ry - hh / 12, rx - w / 20, ry - hh / 4, rx + w / 14, ry - hh / 12, C_BLACK);
+    fillTri(t, rx - w / 20, ry - hh / 4, rx + w / 20, ry - hh * 31 / 100, rx + w / 40, ry - hh / 5, C_BLACK);
     // The howl, coming off him.
     for (int k = 0; k < 3; k++) { const int rr = 4 + k * 4 + (int)((now / 120) % 4); t.drawCircle(rx + w / 20, ry - hh * 31 / 100, rr, k == 0 ? C_WHITE : tone(a, -0.3f)); }
     t.fillRect(x + 3, y + 3, w - 6, hh / 5, C_BLACK);
@@ -452,7 +452,7 @@ void pLamp(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const cha
     t.fillRect(cx - w / 8, g0 + (g1 - g0) / 4, w / 4, (g1 - g0) / 2, C_WHITE);
     for (int k = 0; k < 3; k++) t.drawFastVLine(x0 + 2 + (w - 4) * (k + 1) / 4, g0, g1 - g0, tone(c, -0.3f));
     // The roof, the ring, the base: brass.
-    t.fillTriangle(x0 - 3, g0, x0 + w + 3, g0, cx, by - h, tone(c, 0.1f)); t.fillTriangle(cx, by - h, x0 + w + 3, g0, cx + w / 4, g0, tone(c, -0.35f));
+    fillTri(t, x0 - 3, g0, x0 + w + 3, g0, cx, by - h, tone(c, 0.1f)); fillTri(t, cx, by - h, x0 + w + 3, g0, cx + w / 4, g0, tone(c, -0.35f));
     t.drawCircle(cx, by - h - 3, 3, tone(c, 0.3f));
     cylSide(t, x0 - 2, w + 4, g1, by, c);
     // The moths, coming.
@@ -467,12 +467,12 @@ void pLamp(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const cha
 void pShield(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const char* w0, uint8_t face, uint32_t now) {
     const int w = h * 74 / 100, x0 = cx - w / 2, y0 = by - h, mid = y0 + h * 55 / 100;
     coverText(x0 - 2, y0 - 2, w + 4, h + 4);
-    t.fillRect(x0 - 2, y0 - 2, w + 4, mid - y0 + 2, a); t.fillTriangle(x0 - 2, mid, x0 + w + 2, mid, cx, by + 2, a);
+    t.fillRect(x0 - 2, y0 - 2, w + 4, mid - y0 + 2, a); fillTri(t, x0 - 2, mid, x0 + w + 2, mid, cx, by + 2, a);
     t.fillRect(x0 + 2, y0 + 2, w / 2 - 2, mid - y0 - 2, tone(c, 0.2f)); t.fillRect(cx, y0 + 2, w / 2 - 2, mid - y0 - 2, tone(c, -0.15f));
-    t.fillTriangle(x0 + 2, mid, cx, mid, cx, by - 3, tone(c, 0.2f)); t.fillTriangle(cx, mid, x0 + w - 2, mid, cx, by - 3, tone(c, -0.15f));
+    fillTri(t, x0 + 2, mid, cx, mid, cx, by - 3, tone(c, 0.2f)); fillTri(t, cx, mid, x0 + w - 2, mid, cx, by - 3, tone(c, -0.15f));
     // The fin, cutting through the waves.
     const int fx = cx + (int)(sinf(now / 500.0f) * w / 8), wy = y0 + h * 52 / 100;
-    t.fillTriangle(fx - w / 6, wy, fx + w / 8, wy, fx + w / 14, wy - h / 4, rgb(150, 160, 175)); t.drawLine(fx + w / 14, wy - h / 4, fx + w / 8, wy, rgb(80, 90, 110));
+    fillTri(t, fx - w / 6, wy, fx + w / 8, wy, fx + w / 14, wy - h / 4, rgb(150, 160, 175)); t.drawLine(fx + w / 14, wy - h / 4, fx + w / 8, wy, rgb(80, 90, 110));
     for (int x = x0 + 4; x < x0 + w - 4; x += 2) t.drawPixel(x, wy + (int)(sinf(x * 0.5f + now / 150.0f) * 1.5f), C_WHITE);
     t.drawFastHLine(x0 + 4, y0 + 4, w / 3, tone(c, 0.7f));
     label(t, cx, y0 + h * 72 / 100, w0, face, w * 2 / 3, h / 9, C_WHITE, tone(c, -0.6f));
@@ -514,8 +514,8 @@ void pParcel(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const c
     box3d(t, x, y, w, hh, d, c);
     // The tape over the top and down the front.
     const int tx = x + w / 2 - w / 10, tw = w / 5;
-    t.fillTriangle(tx, y, tx + d, y - d, tx + tw + d, y - d, tone(c, 0.5f));
-    t.fillTriangle(tx, y, tx + tw + d, y - d, tx + tw, y, tone(c, 0.5f));
+    fillTri(t, tx, y, tx + d, y - d, tx + tw + d, y - d, tone(c, 0.5f));
+    fillTri(t, tx, y, tx + tw + d, y - d, tx + tw, y, tone(c, 0.5f));
     t.fillRect(tx, y, tw, hh / 3, tone(c, 0.38f));
     // The leaf sticker.
     const int lx = x + w / 4, ly = y + hh * 62 / 100; t.fillEllipse(lx, ly, w / 8, w / 14, a); t.drawLine(lx - w / 8, ly, lx + w / 8, ly, tone(a, -0.5f));
@@ -550,7 +550,7 @@ void pBadge(TFT_eSPI& t, int cx, int by, int h, uint16_t c, uint16_t a, const ch
         const float an = -1.5708f + k * 1.0472f; const int tx = cx + (int)(cosf(an) * r), ty = cy + (int)(sinf(an) * r);
         const int lx = cx + (int)(cosf(an - 0.52f) * r * 0.5f), ly = cy + (int)(sinf(an - 0.52f) * r * 0.5f), rx = cx + (int)(cosf(an + 0.52f) * r * 0.5f), ry = cy + (int)(sinf(an + 0.52f) * r * 0.5f);
         const float lit = -cosf(an + 0.785f) * 0.35f;
-        t.fillTriangle(cx, cy, lx, ly, tx, ty, tone(c, lit + 0.15f)); t.fillTriangle(cx, cy, tx, ty, rx, ry, tone(c, lit - 0.2f));
+        fillTri(t, cx, cy, lx, ly, tx, ty, tone(c, lit + 0.15f)); fillTri(t, cx, cy, tx, ty, rx, ry, tone(c, lit - 0.2f));
         t.fillCircle(tx, ty, r / 10 > 1 ? r / 10 : 1, tone(c, 0.3f));
     }
     t.fillCircle(cx, cy, r / 2, a); t.drawCircle(cx, cy, r / 2, tone(c, 0.5f));
@@ -630,7 +630,7 @@ void brandTitle(TFT_eSPI& t, uint8_t ad, int cx, int y, int maxW, int capPx, uin
     while (((code - 16) & 7) > 0 && sfW(s, code) > maxW) code--;
     if (sfW(s, code) <= maxW) { ftLoud(t, cx - sfW(s, code) / 2, y, s, c, o, drop, code, 2); return; }
     // Two lines, split at the middle space.
-    char b[48]; snprintf(b, sizeof b, "%s", s); const int n = (int)strlen(b); int cut = -1;
+    char b[48]; put(b, s); const int n = (int)strlen(b); int cut = -1;
     for (int i = 0; i < n; i++) if (b[i] == ' ' && (cut < 0 || abs(i - n / 2) < abs(cut - n / 2))) cut = i;
     if (cut < 0) { ftLoud(t, cx - sfW(s, code) / 2, y, s, c, o, drop, code, 2); return; }
     b[cut] = 0; const char* l2 = b + cut + 1;

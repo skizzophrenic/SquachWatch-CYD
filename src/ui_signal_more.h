@@ -118,7 +118,7 @@ void segCast(TFT_eSPI& t, uint32_t now, uint32_t segT) {
         waves(t, x + SX(6) + r, y + ch / 2, now + i * 300, kd.c, r - 2, r + SY(6));
         iconIn(t, ty, x + SX(6) + r, y + ch / 2, r - 2);
         clipOff(t);
-        char up[20]; snprintf(up, sizeof up, "%s", nm); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+        char up[20]; put(up, nm); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
         const int tx = x + SX(12) + 2 * r, room = x + cw - 4 - tx;
         const uint8_t nc = sfFit(F_BLOCK, up, room, 14);
         ft(t, tx, y + SY(10), up, C_WHITE, nc);
@@ -154,7 +154,7 @@ void segSquad(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         // On the couch, beside the desk.
         ribs(t, 0, H - STRIP_H, deskPal(), now);
         const int cx = SX(70), feet = H - LOW_Y - SY(8);
-        t.fillRect(cx - SX(56), feet - SY(30), SX(112), SY(32), rgb(122, 42, 92)); t.fillRect(cx - SX(56), feet - SY(40), SX(112), SY(10), rgb(154, 58, 116));
+        box4(t, cx, feet, at4(-56, -30, 112, 32), rgb(122, 42, 92)); box4(t, cx, feet, at4(-56, -40, 112, 10), rgb(154, 58, 116));
         squachy(t, wear(g.outfit), cx, feet - SY(6), now, 1.3f, segT > 2000, VP::HIGH_FIVE);
         host(t, now, segT, 15, segT < 2000, VP::NONE);
         char nm[28]; snprintf(nm, sizeof nm, "%s * SQUAD", g.name);
@@ -221,8 +221,8 @@ void segWeek(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         ribs(t, 0, H - STRIP_H, PAL_GOLD, now);
         const ShowMem::Top& tp = ShowMem::topAt(0);
         const int cx = SX(96);
-        t.fillRect(cx - SX(40), SY(150), SX(80), SY(14), rgb(161, 98, 7)); t.fillRect(cx - SX(26), SY(134), SX(52), SY(18), rgb(202, 138, 4)); t.fillRect(cx - SX(10), SY(118), SX(20), SY(18), rgb(234, 179, 8));
-        t.fillTriangle(cx - SX(44), SY(46), cx + SX(44), SY(46), cx, SY(118), C_YEL); t.fillRect(cx - SX(44), SY(46), SX(88), SY(30), C_YEL);
+        t.fillRect(cx - SX(40), SY(150), SX(80), SY(14), rgb(161, 98, 7)); t.fillRect(cx - SX(26), SY(134), SX(52), SY(18), rgb(202, 138, 4)); box4(t, cx, 0, at4(-10, 118, 20, 18), rgb(234, 179, 8));
+        fillTri(t, cx - SX(44), SY(46), cx + SX(44), SY(46), cx, SY(118), C_YEL); box4(t, cx, 0, at4(-44, 46, 88, 30), C_YEL);
         iconIn(t, (DetectionType)tp.type, cx, SY(66), SY(18));
         bngC(t, W / 2, SY(4), "CATCH OF THE WEEK", C_YEL, big);
         squachy(t, castHost(), W - SX(66), H - STRIP_H - 2, now, H > W ? 1.65f : 1.9f, true, VP::CHEER);
@@ -330,7 +330,7 @@ void segCall(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     else if (k == 0) { if (cams) snprintf(line, sizeof line, "YEAH, HI. YOU'RE NEAR %d CAMERA%s. WAVE, I GUESS.", cams, cams == 1 ? "" : "S"); else snprintf(line, sizeof line, "YEAH, HI. NO CAMERAS NEAR YOU. ENJOY IT."); }
     else if (k == 1) {
         if (near) { char nm[22]; const char* pn = Privacy::name(near->name, nm, sizeof nm); const char* tl = DetectionInfo::titleFor(near->type, near->vendor, pn);
-                    char up[18]; snprintf(up, sizeof up, "%s", tl && tl[0] ? tl : Plain::shortName(*near)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+                    char up[18]; put(up, tl && tl[0] ? tl : Plain::shortName(*near)); for (char* p = up; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
                     snprintf(line, sizeof line, "CLOSEST THING TO YOU? %s, AT %d dBm.", up, near->rssi); }
         else snprintf(line, sizeof line, "NOTHING NEAR YOU. JUST ME. YOU'RE WELCOME.");
     }
@@ -420,8 +420,8 @@ void segBirthday(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     int y, m, d; civil(Clock::localDay(), y, m, d);
     const int years = y - 2026 > 0 ? y - 2026 : 1;
     const int cx = SX(70), cy = SY(120);
-    t.fillRect(cx - SX(50), cy, SX(100), SY(44), rgb(249, 168, 212)); t.fillRect(cx - SX(50), cy - SY(8), SX(100), SY(10), C_WHITE);
-    for (int i = 0; i < years && i < 6; i++) { const int x = cx - SX(40) + i * SX(16); t.fillRect(x, cy - SY(26), SX(4), SY(18), C_CYAN); if (((now / 150) + i) & 1) t.fillRect(x, cy - SY(32), SX(4), SY(6), C_YEL); }
+    box4(t, cx, cy, at4(-50, 0, 100, 44), rgb(249, 168, 212)); box4(t, cx, cy, at4(-50, -8, 100, 10), C_WHITE);
+    for (int i = 0; i < years && i < 6; i++) { const int x = cx - SX(40) + i * SX(16); box4(t, x, cy, at4(0, -26, 4, 18), C_CYAN); if (((now / 150) + i) & 1) box4(t, x, cy, at4(0, -32, 4, 6), C_YEL); }
     bar(t, 0, 4, W, bnH(BS::MD) + 8, C_INK); bngC(t, W / 2, 8, "HAPPY BIRTHDAY, HTP!", C_YEL, BS::MD);
     // Cards from the regulars.
     for (uint8_t i = 0; i < 3; i++) {
@@ -531,20 +531,20 @@ void remoteKey(TFT_eSPI& t, int x, int y, int w, int h, uint16_t body, bool hot)
 void remoteIcon(TFT_eSPI& t, int k, int cx, int cy, int s, uint16_t c, uint16_t bg, bool on) {
     if (k == 0) {          // a speaker, its waves when on
         t.fillRect(cx - s, cy - s / 3, s / 2, s * 2 / 3, c);
-        t.fillTriangle(cx - s / 2, cy - s / 3, cx, cy - s, cx, cy + s, c);
-        t.fillTriangle(cx - s / 2, cy + s / 3, cx - s / 2, cy - s / 3, cx, cy + s, c);
+        fillTri(t, cx - s / 2, cy - s / 3, cx, cy - s, cx, cy + s, c);
+        fillTri(t, cx - s / 2, cy + s / 3, cx - s / 2, cy - s / 3, cx, cy + s, c);
         if (on) for (int r : { s / 2 + 1, s }) for (int d = -50; d <= 50; d += 6) { const float a = d * 0.01745f; t.drawPixel(cx + 1 + (int)(cosf(a) * r), cy + (int)(sinf(a) * r), c); }
         else { t.drawLine(cx + 3, cy - s / 2, cx + s, cy + s / 2, C_RED); t.drawLine(cx + 3, cy + s / 2, cx + s, cy - s / 2, C_RED); }
     } else if (k == 1) {   // a moon
         t.fillCircle(cx, cy, s * 3 / 4, c); t.fillCircle(cx + s / 2, cy - s / 3, s * 3 / 4, bg);
         if (on) { t.drawPixel(cx + s, cy + s / 2, c); t.drawPixel(cx + s / 2 + 2, cy + s, c); }
     } else if (k == 2) {   // fast-forward arrows
-        t.fillTriangle(cx - s, cy - s * 2 / 3, cx - s, cy + s * 2 / 3, cx, cy, c);
-        t.fillTriangle(cx, cy - s * 2 / 3, cx, cy + s * 2 / 3, cx + s, cy, c);
+        fillTri(t, cx - s, cy - s * 2 / 3, cx - s, cy + s * 2 / 3, cx, cy, c);
+        fillTri(t, cx, cy - s * 2 / 3, cx, cy + s * 2 / 3, cx + s, cy, c);
     } else if (k == 3) {   // a strip of film
         t.fillRect(cx - s, cy - s * 2 / 3, 2 * s + 1, s * 4 / 3 + 1, c);
         for (int i = -1; i <= 1; i++) { t.fillRect(cx + i * s * 2 / 3 - 1, cy - s * 2 / 3 + 1, 3, 2, bg); t.fillRect(cx + i * s * 2 / 3 - 1, cy + s * 2 / 3 - 2, 3, 2, bg); }
-        t.fillTriangle(cx - s / 3, cy - s / 4, cx - s / 3, cy + s / 4, cx + s / 3, cy, bg);
+        fillTri(t, cx - s / 3, cy - s / 4, cx - s / 3, cy + s / 4, cx + s / 3, cy, bg);
     } else if (k == 4) {   // a caption box: two lines of text
         t.drawRect(cx - s, cy - s * 2 / 3, 2 * s + 1, s * 4 / 3 + 1, c);
         t.fillRect(cx - s + 3, cy - s / 4 - 1, s * 2 - 5, 2, c);
@@ -562,7 +562,7 @@ void remoteIcon(TFT_eSPI& t, int k, int cx, int cy, int s, uint16_t c, uint16_t 
     } else if (k == 7) {   // an SD card: the films on it
         const int x0 = cx - s * 2 / 3, y0 = cy - s, cw = s * 4 / 3 + 1, ch = 2 * s + 1, n = s / 2;
         t.fillRect(x0, y0 + n, cw, ch - n, c); t.fillRect(x0 + n, y0, cw - n, n + 1, c);
-        t.fillTriangle(x0, y0 + n, x0 + n, y0, x0 + n, y0 + n, c);
+        fillTri(t, x0, y0 + n, x0 + n, y0, x0 + n, y0 + n, c);
         for (int i = 0; i < 3; i++) t.fillRect(x0 + n + 1 + i * (s / 3 + 1), y0 + 1, s / 4 > 1 ? s / 4 : 1, n, bg);
     } else if (k == 10) {  // a list: three rows, each with its light
         for (int r = -1; r <= 1; r++) { const int yy = cy + r * s * 2 / 3; t.fillCircle(cx - s + 2, yy, 2, r == 0 ? C_PINK : C_GRN); t.fillRect(cx - s + 7, yy - 1, 2 * s - 7, 3, c); }
@@ -600,9 +600,9 @@ void remoteRowKey(TFT_eSPI& t, int i) {
     if (done) { const uint8_t dc = w < 40 ? sfFit(F_NEWS, "DONE", w - 2, 10) : sfFit(F_SHOUT, "DONE", w - SX(4), 14); if (sfW("DONE", dc) <= w - 2) sfNow(t, x + w / 2 - sfW("DONE", dc) / 2, y + fh * 72 / 100 - sfCap(dc) / 2, "DONE", C_INK, dc, 0, W); return; }
     static const char* const NAME[5] = { "SOUND", "SLEEP", "SPEED", "", "TEXT" };
     char v[8] = "";
-    if (k == 0) snprintf(v, sizeof v, "%s", on ? "ON" : "OFF");
+    if (k == 0) put(v, on ? "ON" : "OFF");
     else if (k == 1) snprintf(v, sizeof v, m ? "%dM" : "OFF", m);
-    else if (k == 2) snprintf(v, sizeof v, "%s", q == 1 ? "1/2X" : q == 3 ? "1.5X" : q == 4 ? "2X" : "1X");
+    else if (k == 2) put(v, q == 1 ? "1/2X" : q == 3 ? "1.5X" : q == 4 ? "2X" : "1X");
     const uint8_t sc = sf(F_NEWS, 10);
     const int ly = y + fh * 74 / 100 - sfCap(sc) / 2;
     if (cc) { const uint8_t tc = sfFit(F_NEWS, NAME[k], w - SX(4), 10); if (sfW(NAME[k], tc) <= w - 2) sfNow(t, x + w / 2 - sfW(NAME[k], tc) / 2, ly, NAME[k], C_WHITE, tc, 0, W); }
@@ -629,14 +629,14 @@ void remoteTile(TFT_eSPI& t, int i) {
     char sub[24];
     if (films) { if (s_remoteFilmN) snprintf(sub, sizeof sub, "%d ON THE CARD", s_remoteFilmN); else snprintf(sub, sizeof sub, "NONE ON THE CARD"); }
     else if (games) { if (s_remoteGameN) snprintf(sub, sizeof sub, "%d TO PLAY", s_remoteGameN); else snprintf(sub, sizeof sub, "NONE ON THE CARD"); }
-    else snprintf(sub, sizeof sub, "%s", i == REMOTE_MOVIE ? "OUR MOVIE NIGHT" : "ON / FAV / OFF");
+    else put(sub, i == REMOTE_MOVIE ? "OUR MOVIE NIGHT" : "ON / FAV / OFF");
     const int tx = x + SX(44), tw = x + w - SX(4) - tx, gap = SY(4);
     const uint8_t nc = sfFit(F_SHOUT, nm, tw, 16);
     uint8_t sc = sfFit(F_NEWS, sub, tw, 9);
     if (sfW(sub, sc) > tw) {   // a narrow panel: the short wording
         if (films) { if (s_remoteFilmN) snprintf(sub, sizeof sub, "%d ON CARD", s_remoteFilmN); else snprintf(sub, sizeof sub, "NONE ON CARD"); }
         else if (games) { if (s_remoteGameN) snprintf(sub, sizeof sub, "%d TO PLAY", s_remoteGameN); else snprintf(sub, sizeof sub, "NONE ON CARD"); }
-        else snprintf(sub, sizeof sub, "%s", i == REMOTE_MOVIE ? "MOVIE NIGHT" : "ON/FAV/OFF");
+        else put(sub, i == REMOTE_MOVIE ? "MOVIE NIGHT" : "ON/FAV/OFF");
         sc = sfFit(F_NEWS, sub, tw, 9);
     }
     const int tot = sfCap(nc) + gap + sfCap(sc), ty = cy - tot / 2;
@@ -674,14 +674,14 @@ void drawRemote(TFT_eSPI& t) {
     {   const int fh = nh - 3, cy = ny + fh / 2, s = SY(7), ix = nx + SX(14);
         const char* nl = s_showsPage ? "BACK" : s_remoteMovie ? "NEWSROOM" : "NEXT";
         if (s_showsPage) {   // a back arrow
-            t.fillTriangle(ix - s, cy, ix, cy - s, ix, cy + s, C_WHITE); t.fillRect(ix, cy - s / 3, s, 2 * s / 3 + 1, C_WHITE);
+            fillTri(t, ix - s, cy, ix, cy - s, ix, cy + s, C_WHITE); t.fillRect(ix, cy - s / 3, s, 2 * s / 3 + 1, C_WHITE);
         } else if (s_remoteMovie) {   // NEWSROOM: a little TV, its rabbit ears up
             t.drawRect(ix - s, cy - s / 2, 2 * s + 1, s * 3 / 2, C_WHITE); t.drawRect(ix - s + 1, cy - s / 2 + 1, 2 * s - 1, s * 3 / 2 - 2, C_WHITE);
             t.fillRect(ix - s + 4, cy - s / 2 + 4, 2 * s - 7, s * 3 / 2 - 8, C_CYAN);
             t.drawLine(ix, cy - s / 2, ix - s / 2, cy - s - 2, C_WHITE); t.drawLine(ix, cy - s / 2, ix + s / 2, cy - s - 2, C_WHITE);
         } else {
-            t.fillTriangle(ix - s, cy - s, ix - s, cy + s, ix, cy, C_WHITE);
-            t.fillTriangle(ix, cy - s, ix, cy + s, ix + s, cy, C_WHITE);
+            fillTri(t, ix - s, cy - s, ix - s, cy + s, ix, cy, C_WHITE);
+            fillTri(t, ix, cy - s, ix, cy + s, ix + s, cy, C_WHITE);
             t.fillRect(ix + s, cy - s, SX(3), 2 * s + 1, C_WHITE);
         }
         uint8_t xc = sf(F_SHOUT, 14);
@@ -704,7 +704,7 @@ void drawRemote(TFT_eSPI& t) {
             const char* val = p == ShowMem::P_FAV ? "FAV" : p == ShowMem::P_OFF ? "OFF" : "ON";
             remoteKey(t, x, y, w, h, p == ShowMem::P_OFF ? rgb(26, 24, 52) : rgb(38, 34, 92), p == ShowMem::P_FAV);
             const int fh = h - 3, cy = y + fh / 2;
-            if (p != ShowMem::P_OFF) t.fillCircle(x + SX(12), cy, SY(6), mix565(vc, rgb(38, 34, 92), 0.6f));
+            if (p != ShowMem::P_OFF) dot3(t, x, cy, at4(12, 0, 6, 0), mix565(vc, rgb(38, 34, 92), 0.6f));
             t.fillCircle(x + SX(12), cy, SY(3) + 1, vc); t.drawPixel(x + SX(12) - 1, cy - 1, C_WHITE);
             const int pw = sfW(val, pc) + SX(10), ph = sfCap(pc) + SY(8), px = x + w - SX(6) - pw;
             const int nroom = px - (x + SX(22)) - SX(4);
@@ -906,10 +906,10 @@ void drawTextPage(TFT_eSPI& t) {
         const int fh = h - 3, cy = y + fh / 2, s = SY(8);
         remoteIcon(t, i == 2 ? 5 : 4, x + SX(18), cy, s, C_YEL, body, true);
         char v[8];
-        if (i == 0) { const int z = ccZ(); snprintf(v, sizeof v, "%s", z == 0 ? "OFF" : z == 1 ? "SM" : z == 2 ? "MED" : "BIG"); }
-        else if (i == 1) { const int z = bnLevel(); snprintf(v, sizeof v, "%s", z == 1 ? "SM" : z == 2 ? "MED" : "BIG"); }
+        if (i == 0) { const int z = ccZ(); put(v, z == 0 ? "OFF" : z == 1 ? "SM" : z == 2 ? "MED" : "BIG"); }
+        else if (i == 1) { const int z = bnLevel(); put(v, z == 1 ? "SM" : z == 2 ? "MED" : "BIG"); }
         else if (i == 2) snprintf(v, sizeof v, "%d OF 3", textPlace() + 1);
-        else { const int m = ShowMem::gameTimers(); snprintf(v, sizeof v, "%s", m == 2 ? "HARD" : m == 3 ? "OFF" : "NORMAL"); }
+        else { const int m = ShowMem::gameTimers(); put(v, m == 2 ? "HARD" : m == 3 ? "OFF" : "NORMAL"); }
         const int pw = sfW(v, pc) + SX(12), ph = sfCap(pc) + SY(8), px = x + w - SX(8) - pw;
         t.fillRoundRect(px, cy - ph / 2, pw, ph, ph / 2, (i == 0 && ccZ() == 0) || (i == 3 && ShowMem::gameTimers() == 3) ? rgb(90, 88, 120) : C_CYAN);
         sfNow(t, px + SX(6), cy - sfCap(pc) / 2, v, C_INK, pc, 0, W);

@@ -522,7 +522,7 @@ void frame(uint32_t ms) {
 
     // the panel
     const uint16_t* tones = PAL[rnd((ptm / 5400) + 0.7) > 0.55 ? 1 + ((ptm / 5400) % 2) : 0];
-    const double rt = rew ? -tm * 4 : tm, rw = 30 * K, slope = sin(rt / 1700) * 0.9, off = rt / 14;
+    const double rt = rew ? -tm * 4 : tm, rw = 30 * K, slope = sinf((float)(rt / 1700)) * 0.9f, off = rt / 14;
 
     // which face, and what he is saying
     const char* pose = m == Moment::JOIN ? "look" : m == Moment::CHECK ? "point" : m == Moment::DONE ? "cheer" : m == Moment::RETRY ? "sleepy" : m == Moment::BACK ? "sad" : "idle";
@@ -942,7 +942,7 @@ void snowRows(uint32_t q, int rows) {
     }
 }
 void ribsRows(int rows, const uint16_t* tones, uint32_t ms) {
-    const double rw = 30 * K, slope = sin(ms / 1700.0) * 0.9, off = ms / 14.0;
+    const double rw = 30 * K, slope = sinf((float)(ms / 1700.0)) * 0.9f, off = ms / 14.0;
     const int rwi = max(4, (int)lround(rw));
     for (int i = 0; i < W + rwi && i < RIB_N; i++) { const int u = (i % rwi) * 100 / rwi; s_rib[i] = tones[u < 12 ? 0 : u < 45 ? 1 : u < 80 ? 2 : 3]; }
     for (int yy = 0; yy < rows; yy++) {

@@ -206,6 +206,9 @@ TESTS += room_sense_c5_test
 room_sense_c5_test_SRCS  := $(SRC)/sense_cyd/room_sense.cpp
 room_sense_c5_test_FLAGS := -DSENSE_CYD_APP=1 -DROOM_SENSE_C5
 
+# The angle step under every sinf() and cosf() on the boards (slim_link.cpp).
+TESTS += quick_angle_test
+
 .PHONY: all clean
 all: $(addprefix run-,$(TESTS))
 

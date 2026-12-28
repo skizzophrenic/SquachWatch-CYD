@@ -52,14 +52,14 @@ constexpr uint16_t WIRE_MS = 14000;
 int wireText(TFT_eSPI* t, int cx, int y, const char* s, int maxW, int px, uint16_t c, int maxN, size_t shown) {
     const uint8_t code = sf(F_NEWS, px);
     char b[96]; const char* ln[4];
-    snprintf(b, sizeof b, "%s", s);
+    put(b, s);
     int n = wrapPx(b, code, maxW, ln, maxN), best = maxW;
     if (n > 1) for (int w = maxW - 6; w >= maxW * 55 / 100; w -= 6) {
-        char p2[96]; snprintf(p2, sizeof p2, "%s", s); const char* q[5];
+        char p2[96]; put(p2, s); const char* q[5];
         if (wrapPx(p2, code, w, q, maxN + 1) != n) break;   // see textBlock
         best = w;
     }
-    snprintf(b, sizeof b, "%s", s);
+    put(b, s);
     n = wrapPx(b, code, best, ln, maxN);
     const int lh = sfLine(code);
     if (t) {
@@ -116,12 +116,12 @@ void segWire(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     const int s = talkSlot(segT);
     char line[110] = "";
     const uint8_t a = s_anchor;
-    if (s == 0) snprintf(line, sizeof line, "%s", WIRE_INTRO[deckPick(countOf(WIRE_INTRO, 4), 196, 0)]);
+    if (s == 0) put(line, WIRE_INTRO[deckPick(countOf(WIRE_INTRO, 4), 196, 0)]);
     else if (s == 1) {
         const char* const* bank = it.kind == NewsFeed::Kind::SEC ? WIRE_SEC : it.kind == NewsFeed::Kind::PRIV ? WIRE_PRIV
                                 : it.kind == NewsFeed::Kind::TECH ? WIRE_TECH : WIRE_TOOL;
-        snprintf(line, sizeof line, "%s", bank[deckPick(4, 197 + (uint8_t)it.kind, 1)]);
-    } else if (s == 2) snprintf(line, sizeof line, "%s", WIRE_AFTER[deckPick(countOf(WIRE_AFTER, 3), 201, 2)]);
+        put(line, bank[deckPick(4, 197 + (uint8_t)it.kind, 1)]);
+    } else if (s == 2) put(line, WIRE_AFTER[deckPick(countOf(WIRE_AFTER, 3), 201, 2)]);
     else if (s == 3 && !tossLine(a, line, sizeof line)) line[0] = 0;
     staffBox(t, a, now, s >= 0 && ((segT / 170) & 1));
     if (line[0]) staffSay(t, a, line);

@@ -107,7 +107,7 @@ void drawMailPage(TFT_eSPI& t, uint32_t now) {
         const char* src = m ? MeshTalk::lineText(*m) : "NO MAIL YET. SAY SOMETHING.";
         const int room = ly + lh - SY(3) - body, wmax = lw - SX(14);
         for (int cap : { 26, 20, 16, 13, 11, 9 }) {
-            snprintf(bb, sizeof bb, "%s", src ? src : ""); for (char* q = bb; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+            put(bb, src ? src : ""); for (char* q = bb; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
             const uint8_t c = sf(F_ROUND, cap); const int k = wrapPx(bb, c, wmax, ln, 4), lhh = sfLine(c);
             bool fits = k * lhh <= room; for (int i = 0; i < k; i++) if (sfW(ln[i], c) > wmax) fits = false;
             if (!fits && cap != 9) continue;
@@ -121,7 +121,7 @@ void drawMailPage(TFT_eSPI& t, uint32_t now) {
         const bool can = i == MC_NEWER ? s_mailAt > 0 : s_mailAt + 1 < n;
         remoteKey(t, x, y, w, h, can ? rgb(38, 34, 92) : rgb(26, 24, 52), false);
         const int cx = x + w / 2, cy = y + (h - 3) / 2, s = SY(6), d = i == MC_NEWER ? -1 : 1;
-        t.fillTriangle(cx - s, cy - d * s / 2, cx + s, cy - d * s / 2, cx, cy + d * s / 2 + d, can ? C_YEL : rgb(80, 76, 120));
+        fillTri(t, cx - s, cy - d * s / 2, cx + s, cy - d * s / 2, cx, cy + d * s / 2 + d, can ? C_YEL : rgb(80, 76, 120));
     }
     // What came of the last send, over the answers; then the card puts itself away.
     if (s_mailSaidAt) {
@@ -131,7 +131,7 @@ void drawMailPage(TFT_eSPI& t, uint32_t now) {
         const char* a = s_mailSent ? "ON THE AIR" : "NOT SENT";
         const char* b = s_mailSent ? "GOING OUT TO THE WHOLE SQUAD" : s_mailSay;
         const uint8_t c1 = sfFit(F_SHOUT, a, bw - SX(16), 22);
-        char bb[48]; snprintf(bb, sizeof bb, "%s", b); const char* ln[2]; const uint8_t c2 = sf(F_NEWS, 11);
+        char bb[48]; put(bb, b); const char* ln[2]; const uint8_t c2 = sf(F_NEWS, 11);
         const int k = wrapPx(bb, c2, bw - SX(12), ln, 2), tot = sfCap(c1) + SY(8) + k * sfLine(c2);
         int yy = y + (bh - tot) / 2;
         sfNow(t, bx + bw / 2 - sfW(a, c1) / 2, yy, a, C_WHITE, c1, 0, W); yy += sfCap(c1) + SY(8);
@@ -141,7 +141,7 @@ void drawMailPage(TFT_eSPI& t, uint32_t now) {
         for (int i = MC_R0; i <= MC_TYPE; i++) {
             mailCell(i, x, y, w, h);
             const bool type = i == MC_TYPE;
-            char b[40]; snprintf(b, sizeof b, "%s", type ? "TYPE..." : MeshMsg::CANNED[rep[i - MC_R0]]);
+            char b[40]; put(b, type ? "TYPE..." : MeshMsg::CANNED[rep[i - MC_R0]]);
             for (char* q = b; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
             remoteKey(t, x, y, w, h, type ? C_CYAN : rgb(38, 34, 92), type);
             const uint8_t c = sfFit(F_ROUND, b, w - SX(10), 14);

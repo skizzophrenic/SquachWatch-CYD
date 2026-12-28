@@ -43,14 +43,14 @@ void advStore(char pre, const Adv::Save& s) { char k[12]; advKey(pre, k); Prefer
 
 void advClose(bool back = false) {
     if (!s_ad) return;
-    if (back) { snprintf(s_advBack, sizeof s_advBack, "%s", s_ad->base); s_advBackAt = millis(); } else s_advBack[0] = 0;
+    if (back) { put(s_advBack, s_ad->base); s_advBackAt = millis(); } else s_advBack[0] = 0;
     Theater::advClose();
     free(s_ad->mem); free(s_ad->work); delete s_ad; s_ad = nullptr;
     s_chUntil = 0; s_showLast = 0;
     Serial.printf("[game] closed, heap %u free\n", (unsigned)ESP.getFreeHeap());
 }
 bool advStart(const char* base) {
-    char b[40]; snprintf(b, sizeof b, "%s", base ? base : "");   // it may be the picker's own, freed below
+    char b[40]; put(b, base ? base : "");   // it may be the picker's own, freed below
     advClose();
     if (!Theater::advOpen(b)) return false;
     const bool keepRemote = s_remote;
@@ -60,7 +60,7 @@ bool advStart(const char* base) {
     s_ad = new (std::nothrow) AdvUi();
     if (!s_ad) { Theater::advClose(); Serial.printf("[game] no room: heap %u, largest %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)); return false; }
     AdvUi& a = *s_ad;
-    snprintf(a.base, sizeof a.base, "%s", b);
+    put(a.base, b);
 #if defined(BOARD_HAS_PSRAM)
     {   const uint32_t n = Theater::advSize();   // all of it in PSRAM: no card reads once it's on
         a.mem = n && n < 2u * 1024u * 1024u ? (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM) : nullptr;
@@ -333,7 +333,7 @@ void advPins(TFT_eSPI& t, bool all) {
     AdvUi& a = *s_ad; Adv::Core& c = a.c; const uint32_t key = 9u | (uint32_t)c.gen << 8; const bool words = all || a.bar != key;
     if (all) {
         t.fillRect(0, 0, W, H, rgb(10, 2, 20)); avText(t, W / 2, SY(12), "FIVE PINS", F_BLOCK, (int)(20 * a.u), AC_YEL, W - 40, 1, rgb(192, 20, 60));
-        t.fillRect(SX(40), SY(46), SX(240), SY(128), rgb(255, 46, 150)); t.fillRect(SX(48), SY(54), SX(224), SY(112), rgb(90, 14, 58));
+        box4(t, 0, 0, at4(40, 46, 240, 128), rgb(255, 46, 150)); box4(t, 0, 0, at4(48, 54, 224, 112), rgb(90, 14, 58));
         avText(t, W / 2, SY(214), SHOW_K_TAP " ANYWHERE", F_ROUND, (int)(10 * a.u), AC_DIM, W - 12);
     }
     a.bar = key;
@@ -345,7 +345,7 @@ void advPins(TFT_eSPI& t, bool all) {
         if (now) t.fillRect(x, SY(60 + lo), w, SY(hi - lo), rgb(30, 138, 74));
         const int v = set ? (lo + hi) / 2 : now ? c.pinAt(a.clk) : 88;
         t.fillRect(x + SX(13), SY(60 + v + 5), SX(6), SY(95 - v), set ? rgb(42, 154, 90) : rgb(200, 160, 90));
-        t.fillRect(x + SX(4), SY(60 + v - 4), SX(24), SY(9), set ? rgb(90, 255, 138) : now ? C_WHITE : rgb(138, 90, 122));
+        box4(t, x, SY(60 + v - 4), at4(4, 0, 24, 9), set ? rgb(90, 255, 138) : now ? C_WHITE : rgb(138, 90, 122));
     }
     if (words) { t.fillRect(0, SY(182), W, SY(24), rgb(10, 2, 20)); avText(t, W / 2, SY(187), c.pinMsg, F_ROUND, (int)(12 * a.u), c.pinBad ? rgb(255, 122, 170) : AC_CY, W - 8); }
 }
@@ -364,14 +364,14 @@ void advBar(TFT_eSPI& t, bool all) {
         t.fillRect(0, a.by + 2, sfW(b, nc) + 10, tabH, col); sfNow(t, 5, a.by + 4, b, AC_INK, nc, -30000, 30000);
         AvWrap w; int step; const int y = a.by + tabH + 6; const uint8_t code = avFitLines(c.line, W - 14, H - y - 2, (int)((a.tall ? 14 : 12) * a.u), w, step);
         for (int i = 0; i < w.n; i++) { const int m = n - w.at[i] < w.len[i] ? n - w.at[i] : w.len[i]; if (m <= 0) break; snprintf(b, sizeof b, "%.*s", m, c.line + w.at[i]); sfNow(t, 8, y + i * step, b, C_WHITE, code, -30000, 30000); }
-        if (n == c.lineLen && (a.clk / 400 & 1)) t.fillTriangle(W - 11, H - 7, W - 3, H - 7, W - 7, H - 3, col);
+        if (n == c.lineLen && (a.clk / 400 & 1)) fillTri(t, W - 11, H - 7, W - 3, H - 7, W - 7, H - 3, col);
         return;
     }
     if (ask) { if (!a.tall) avText(t, W / 2, a.by + (a.bh - (int)(12 * a.u)) / 2, "PICK ONE", F_ROUND, (int)(12 * a.u), AC_YEL, W - 10); return; }
     char nm[64] = "";
     if (a.stop >= 0) c.str(c.spot(c.s.room, a.stop).name, nm, sizeof nm);
     if (c.sel >= 0) { char it[48]; c.str(c.itemName(c.sel), it, sizeof it); snprintf(b, sizeof b, "USE %s ON %s", it, nm[0] ? nm : "..."); }
-    else if (nm[0]) snprintf(b, sizeof b, "%s", nm);
+    else if (nm[0]) put(b, nm);
     else if (a.note) snprintf(b, sizeof b, "TAP THINGS. TAP AN ITEM, THEN A THING.");
     else c.str(c.room(c.s.room).name, b, sizeof b);
     avText(t, W / 2, a.by + 5, b, F_ROUND, (int)(10 * a.u), c.sel >= 0 ? AC_CY : AC_YEL, a.tall ? W - 8 : W - 2 * (avHint().x + avHint().w + 8));

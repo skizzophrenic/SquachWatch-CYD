@@ -101,7 +101,7 @@ void swWords(TFT_eSPI& t, const char* s, int cy, uint16_t c, uint8_t sz) {
 // A caller's name off the log: the newest thing heard, then the one before.
 void swCaller(const DetectionEngine& eng, uint8_t i, char* out, size_t n) {
     static const char* const FALLBACK[2] = { "RING DOORBELL", "UNKNOWN BLE" };
-    snprintf(out, n, "%s", FALLBACK[i & 1]);
+    put(out, n, FALLBACK[i & 1]);
     const Detection* d = eng.logAt(i);
     if (!d) return;
     char nm[22]; const char* pn = Privacy::name(d->name, nm, sizeof nm);
@@ -145,15 +145,15 @@ void segSwBump(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
 // The late-night set: a city at night through the window, the guest on a
 // screen built into the set wall, a curved backlit desk, a shine on the floor.
 void swPhone(TFT_eSPI& t, int x, int y, uint16_t body, bool ring, uint32_t now) {   // a desk phone, its line buttons lit
-    t.fillRoundRect(x - SX(14), y - SY(8), SX(28), SY(10), SY(3), body);
-    t.fillRoundRect(x - SX(16), y - SY(14) + (ring && ((now / 60) & 1) ? -SY(2) : 0), SX(32), SY(6), SY(3), tone(body, -0.25f));
-    for (int i = 0; i < 3; i++) t.fillRect(x - SX(10) + i * SX(8), y - SY(5), SX(5), SY(3), ring && i == 0 && ((now / 150) & 1) ? rgb(255, 80, 60) : rgb(70, 70, 70));
+    soft4(t, x, y, at4(-14, -8, 28, 10), SY(3), body);
+    soft4(t, x, y - SY(14) + (ring && ((now / 60) & 1) ? -SY(2) : 0), at4(-16, 0, 32, 6), SY(3), tone(body, -0.25f));
+    for (int i = 0; i < 3; i++) box4(t, x - SX(10) + i * SX(8), y, at4(0, -5, 5, 3), ring && i == 0 && ((now / 150) & 1) ? rgb(255, 80, 60) : rgb(70, 70, 70));
 }
 void swMic(TFT_eSPI& t, int baseX, int baseY, int mx, int my, uint16_t c) {   // a mic on an arm, from the desk
     const int kx = baseX + (mx - baseX) / 2, ky = my - SY(10);
     t.drawLine(baseX, baseY, kx, ky, c); t.drawLine(baseX + 1, baseY, kx + 1, ky, c);
     t.drawLine(kx, ky, mx, my, c); t.drawLine(kx, ky + 1, mx, my + 1, c);
-    t.fillRoundRect(mx - SX(5), my - SY(8), SX(10), SY(16), SY(4), rgb(40, 40, 46)); t.drawRoundRect(mx - SX(5), my - SY(8), SX(10), SY(16), SY(4), rgb(150, 150, 160));
+    soft4(t, mx, my, at4(-5, -8, 10, 16), SY(4), rgb(40, 40, 46)); t.drawRoundRect(mx - SX(5), my - SY(8), SX(10), SY(16), SY(4), rgb(150, 150, 160));
     for (int i = 1; i < 4; i++) t.drawFastHLine(mx - SX(4), my - SY(8) + i * SY(4), SX(8), rgb(90, 90, 100));
 }
 // The city: buildings with lit windows; the far layer is darker and smaller.
@@ -177,7 +177,7 @@ void swCallSet(TFT_eSPI& t, uint32_t now, int sb, const SwMon& m) {
     const int wy = SY(8), wb = SY(132);   // the window: top and the sill
     for (int r = 0; r < wb - wy; r += 2)   // night at the top, a purple glow at the horizon
         t.fillRect(0, wy + r, W, 2, mix565(rgb(10, 12, 40), rgb(96, 40, 110), (r / (float)(wb - wy)) * (r / (float)(wb - wy))));
-    t.fillCircle(SX(118), SY(30), SY(9), rgb(240, 236, 210)); t.fillCircle(SX(122), SY(27), SY(8), rgb(14, 14, 44));   // a moon
+    dot3(t, 0, 0, at4(118, 30, 9, 0), rgb(240, 236, 210)); dot3(t, 0, 0, at4(122, 27, 8, 0), rgb(14, 14, 44));   // a moon
     for (int i = 0; i < 24; i++) t.drawPixel(SX((i * 53 + 11) % 320), wy + SY((i * 29 + 3) % 40), rgb(200, 200, 230));
     swCity(t, 0, W, wb, SY(70), rgb(34, 24, 64), rgb(120, 90, 140), rgb(170, 130, 180), now, 91, true);
     swCity(t, 0, W, wb, SY(90), rgb(8, 8, 22), rgb(230, 190, 90), rgb(255, 232, 160), now, 17, false);
@@ -199,7 +199,7 @@ void swCallDesk(TFT_eSPI& t, uint32_t now, int sb, bool ring, bool talking) {
     t.fillRoundRect(dl, dy, dr - dl, SY(8), SY(4), rgb(210, 214, 236));
     t.drawFastHLine(dl + SX(10), dy + SY(12), dr - dl - SX(20), rgb(255, 170, 80)); t.drawFastHLine(dl + SX(10), dy + SY(13), dr - dl - SX(20), rgb(255, 120, 60));
     plainC(t, F_BLOCK, (dl + dr) / 2, dy + SY(16), "[sw] LIVE", SX(120), 12, rgb(255, 220, 120));
-    t.fillRoundRect(SX(34), dy - SY(13), SX(12), SY(13), SY(2), rgb(230, 230, 236)); t.drawRoundRect(SX(45), dy - SY(10), SX(5), SY(7), SY(2), rgb(230, 230, 236));   // the mug
+    soft4(t, 0, dy, at4(34, -13, 12, 13), SY(2), rgb(230, 230, 236)); t.drawRoundRect(SX(45), dy - SY(10), SX(5), SY(7), SY(2), rgb(230, 230, 236));   // the mug
     swPhone(t, SX(176), dy + SY(1), rgb(220, 30, 40), ring, now);
     swMic(t, SX(146), dy, SX(126), micY, rgb(190, 190, 200));
 }
@@ -250,10 +250,10 @@ void segSwGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         // behind him first, so he can go down behind it
         if (gone > 0) swRouter(t, cx + (int)(sinf(now / 60.0f) * (j == 7 ? 1 : 0)), seat + drop, us, 0, false, now);
         if (gone > 0) t.fillRect(m.x, cb - SY(8), m.w, m.y + m.h - cb + SY(8), rgb(30, 22, 40));   // the floor in front, so he is behind it and not under it
-        t.fillRoundRect(cx - SX(52), cb - SY(34), SX(104), SY(28), SY(6), rgb(150, 52, 70));
-        t.fillRoundRect(cx - SX(48), cb - SY(20), SX(96), SY(16), SY(4), rgb(182, 70, 88));
+        soft4(t, cx, cb, at4(-52, -34, 104, 28), SY(6), rgb(150, 52, 70));
+        soft4(t, cx, cb, at4(-48, -20, 96, 16), SY(4), rgb(182, 70, 88));
         t.drawFastVLine(cx, cb - SY(19), SY(14), rgb(120, 40, 56));
-        for (int s = -1; s <= 1; s += 2) t.fillRoundRect(cx + s * SX(55) - SX(7), cb - SY(26), SX(14), SY(24), SY(5), rgb(134, 44, 62));
+        for (int s = -1; s <= 1; s += 2) soft4(t, cx + s * SX(55), cb, at4(-7, -26, 14, 24), SY(5), rgb(134, 44, 62));
         if (gone <= 0) swRouter(t, cx, seat, us, SW_CALL_BARS[j], guest && in < 1500, now);
         else if (j >= 8) { const int ax = cx + SX(30), ay = cb - SY(34); for (int k = -1; k <= 1; k++) t.drawLine(ax + k, ay, ax + SX(4) + k, ay - SY(11), rgb(196, 200, 214)); t.fillCircle(ax + SX(4), ay - SY(11), SY(2) + 1, rgb(230, 232, 240)); }   // one antenna, still showing
         t.resetViewport();
@@ -282,7 +282,7 @@ void swRays(TFT_eSPI& t, uint32_t now, int sb) {
     const float rot = (now % 75398u) / 2400.0f;   // a slow turn
     for (int i = 0; i < 12; i++) {
         const float a0 = i * 0.5236f + rot, a1 = a0 + 0.5236f;
-        t.fillTriangle(cx, cy, cx + (int)(R * cosf(a0)), cy + (int)(R * sinf(a0)), cx + (int)(R * cosf(a1)), cy + (int)(R * sinf(a1)),
+        fillTri(t, cx, cy, cx + (int)(R * cosf(a0)), cy + (int)(R * sinf(a0)), cx + (int)(R * cosf(a1)), cy + (int)(R * sinf(a1)),
                        i & 1 ? rgb(120, 19, 110) : rgb(120, 104, 14));
     }
     (void)sb;
@@ -300,7 +300,7 @@ void swRaysIn(TFT_eSPI& t, int x, int y, int w, int h, uint32_t now) {
     const float rot = (now % 75398u) / 2400.0f;
     for (int i = 0; i < 12; i++) {
         const float a0 = i * 0.5236f + rot, a1 = a0 + 0.5236f;
-        t.fillTriangle(cx, cy, cx + (int)(R * cosf(a0)), cy + (int)(R * sinf(a0)), cx + (int)(R * cosf(a1)), cy + (int)(R * sinf(a1)),
+        fillTri(t, cx, cy, cx + (int)(R * cosf(a0)), cy + (int)(R * sinf(a0)), cx + (int)(R * cosf(a1)), cy + (int)(R * sinf(a1)),
                        i & 1 ? rgb(120, 19, 110) : rgb(120, 104, 14));
     }
     t.resetViewport();
@@ -359,7 +359,7 @@ void swPrice(TFT_eSPI& t, int cx, int cy, const char* s, uint32_t since) {
     cx = std::min(cx, W - (int)(SY(27) * 1.25f) - 2);   // all of it, on a tall panel
     for (int i = 0; i < 12; i++) {
         const float a = i * 0.5236f, b = a + 0.2618f, c = a - 0.2618f;
-        t.fillTriangle(cx + (int)(sinf(a) * R * 1.25f), cy - (int)(cosf(a) * R), cx + (int)(sinf(b) * r * 1.25f), cy - (int)(cosf(b) * r), cx + (int)(sinf(c) * r * 1.25f), cy - (int)(cosf(c) * r), C_RED);
+        fillTri(t, cx + (int)(sinf(a) * R * 1.25f), cy - (int)(cosf(a) * R), cx + (int)(sinf(b) * r * 1.25f), cy - (int)(cosf(b) * r), cx + (int)(sinf(c) * r * 1.25f), cy - (int)(cosf(c) * r), C_RED);
     }
     t.fillEllipse(cx, cy, r * 125 / 100, r, C_RED);
     lblC(t, cx, cy, s, C_WHITE, r * 23 / 10, (int)(13 * K));
@@ -400,7 +400,7 @@ void segSwInfo(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     } else { swRays(t, now, sb); swAdAgain(t, now, segT, j); }
     // the pitch, shouted, on a black bar across the top
     const uint8_t code = sfPx(F_SHOUT, (int)(17 * K));
-    char buf[64]; snprintf(buf, sizeof buf, "%s", B.L[j]);
+    char buf[64]; put(buf, B.L[j]);
     const char* ln[3]; const int n = wrapPx(buf, code, W - SX(24), ln, 3);
     const int LH = sfLine(code);
     bar(t, 0, 0, W, SY(12) + n * LH, 0);
@@ -503,9 +503,9 @@ void swWall(TFT_eSPI& t, int top, int shake, uint32_t now, int j) {
     for (int x = 0; x < W; x += SX(10)) t.drawLine(x, 0, x + SX(10), SY(6), rgb(44, 44, 52));
     for (int i = 0; i < 3; i++) {
         const int lx = SX(40 + i * 120) + shake;
-        t.fillTriangle(lx - SX(4), SY(14), lx + SX(4), SY(14), lx - SX(34), tileY, rgb(28, 26, 56));
-        t.fillTriangle(lx + SX(4), SY(14), lx - SX(34), tileY, lx + SX(34), tileY, rgb(28, 26, 56));
-        t.fillRect(lx - SX(5), SY(5), SX(10), SY(10), rgb(52, 52, 60)); t.fillRect(lx - SX(4), SY(13), SX(8), SY(2), rgb(255, 236, 170));
+        fillTri(t, lx - SX(4), SY(14), lx + SX(4), SY(14), lx - SX(34), tileY, rgb(28, 26, 56));
+        fillTri(t, lx + SX(4), SY(14), lx - SX(34), tileY, lx + SX(34), tileY, rgb(28, 26, 56));
+        box4(t, lx, 0, at4(-5, 5, 10, 10), rgb(52, 52, 60)); box4(t, lx, 0, at4(-4, 13, 8, 2), rgb(255, 236, 170));
     }
     // the shelf, with the good pans on it
     const int shX = SX(8) + shake, shY = tileY - SY(2);
@@ -514,15 +514,15 @@ void swWall(TFT_eSPI& t, int top, int shake, uint32_t now, int j) {
         const int w = SX(POT[i][0]), h = SY(POT[i][1]);
         t.fillRoundRect(x, shY - h, w, h, SY(3), i & 1 ? rgb(184, 98, 52) : rgb(212, 126, 70));
         t.drawFastHLine(x + SX(2), shY - h + SY(3), w - SX(4), rgb(240, 170, 110));
-        t.fillRect(x + w / 2 - SX(1), shY - h - SY(3), SX(2), SY(3), rgb(90, 50, 30));
+        box4(t, x + w / 2, shY - h, at4(-1, -3, 2, 3), rgb(90, 50, 30));
         x += w + SX(6);
     }
-    t.fillRect(shX, shY, SX(150), SY(4), rgb(110, 72, 44)); t.drawFastHLine(shX, shY, SX(150), rgb(150, 104, 66));
+    box4(t, shX, shY, at4(0, 0, 150, 4), rgb(110, 72, 44)); t.drawFastHLine(shX, shY, SX(150), rgb(150, 104, 66));
     // the hood over the range: stainless, a light strip under its lip
     const int hl = SX(186) + shake, hr = SX(286) + shake, hTop = SY(46), hBot = SY(94);
     t.fillRect(SX(224) + shake, SY(6), SX(24), hTop - SY(6), rgb(120, 126, 134)); t.drawFastVLine(SX(230) + shake, SY(6), hTop - SY(6), rgb(170, 176, 184));
-    t.fillTriangle(SX(212) + shake, hTop, SX(260) + shake, hTop, hl, hBot, rgb(150, 156, 164));
-    t.fillTriangle(SX(260) + shake, hTop, hl, hBot, hr, hBot, rgb(150, 156, 164));
+    fillTri(t, SX(212) + shake, hTop, SX(260) + shake, hTop, hl, hBot, rgb(150, 156, 164));
+    fillTri(t, SX(260) + shake, hTop, hl, hBot, hr, hBot, rgb(150, 156, 164));
     t.drawLine(SX(214) + shake, hTop + 1, hl + SX(2), hBot - 1, rgb(206, 212, 220));
     t.fillRect(hl, hBot - SY(5), hr - hl, SY(5), rgb(96, 100, 108));
     t.fillRect(hl + SX(8), hBot, hr - hl - SX(16), SY(2), j < 9 ? rgb(255, 244, 200) : rgb(90, 80, 60));
@@ -532,8 +532,8 @@ void swWall(TFT_eSPI& t, int top, int shake, uint32_t now, int j) {
     for (int i = 0; i < 15; i++) {
         const bool lit = j < 6 || ((now / 160 + i) % 3) != 0;
         const int bx = sx - sw / 2 + SX(6) + i * (sw - SX(12)) / 14;
-        t.fillCircle(bx, sy - sh / 2 + SY(4), SY(2), lit ? rgb(255, 230, 140) : rgb(80, 60, 40));
-        t.fillCircle(bx, sy + sh / 2 - SY(5), SY(2), lit ? rgb(255, 230, 140) : rgb(80, 60, 40));
+        dot3(t, bx, sy - sh / 2, at4(0, 4, 2, 0), lit ? rgb(255, 230, 140) : rgb(80, 60, 40));
+        dot3(t, bx, sy + sh / 2, at4(0, -5, 2, 0), lit ? rgb(255, 230, 140) : rgb(80, 60, 40));
     }
     swTextMid(t, F_BLOCK, sx, sy, j < 6 ? "[sw] KITCHEN" : "[sw] KIT HEN", sw - SX(16), 14, C_WHITE);   // the C goes first
 }
@@ -556,11 +556,11 @@ void swRange(TFT_eSPI& t, int shake, uint32_t now, int j) {
         t.drawFastHLine(bx - SX(7), ct + SY(4), SX(14), j >= 2 ? rgb(200, 40, 20) : rgb(56, 56, 62));
     }
     t.fillRect(l + SX(10), ct + SY(14), w - SX(20), SY(12), rgb(30, 30, 36)); t.drawFastHLine(l + SX(10), ct + SY(11), w - SX(20), rgb(90, 94, 102));
-    for (int i = 0; i < 4; i++) t.fillCircle(l + SX(18) + i * SX(28), ct + SY(9), SY(2), rgb(24, 24, 28));
+    for (int i = 0; i < 4; i++) dot3(t, l + SX(18) + i * SX(28), ct, at4(0, 9, 2, 0), rgb(24, 24, 28));
     if (j < 3) {   // the pot, and the steam off it
         const int px = l + SX(22);
-        t.fillRect(px - SX(11), ct - SY(14), SX(22), SY(14), rgb(150, 154, 162)); t.fillRect(px - SX(13), ct - SY(15), SX(26), SY(3), rgb(110, 114, 122));
-        for (int i = 0; i < 3; i++) { const float ph = fmodf(now / 900.0f + i * 0.33f, 1.0f); t.fillRect(px - SX(6) + i * SX(6) + (int)(sinf(now / 200.0f + i) * SX(2)), ct - SY(18) - (int)(ph * SY(20)), SX(2), SY(4), rgb(200, 204, 214)); }
+        box4(t, px, ct, at4(-11, -14, 22, 14), rgb(150, 154, 162)); box4(t, px, ct, at4(-13, -15, 26, 3), rgb(110, 114, 122));
+        for (int i = 0; i < 3; i++) { const float ph = fmodf(now / 900.0f + i * 0.33f, 1.0f); box4(t, px - SX(6) + i * SX(6) + (int)(sinf(now / 200.0f + i) * SX(2)), ct - SY(18) - (int)(ph * SY(20)), at4(0, 0, 2, 4), rgb(200, 204, 214)); }
     }
 }
 // The end of the cooking hour: a hit of static, then the bars.
@@ -589,9 +589,9 @@ void swDifficulties(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint3
 // One he burned earlier: a plate, and what is on it, still smoking.
 void swBurnt(TFT_eSPI& t, int cx, int by, uint32_t now) {
     for (int i = 0; i < 4; i++) { const float ph = fmodf(now / 1100.0f + i * 0.25f, 1.0f); t.fillCircle(cx - SX(7) + i * SX(5) + (int)(sinf(now / 240.0f + i) * SX(3)), by - SY(16) - (int)(ph * SY(34)), SX(1) + (int)(ph * SX(4)), rgb((uint8_t)(120 - ph * 50), (uint8_t)(116 - ph * 50), (uint8_t)(116 - ph * 50))); }
-    t.fillEllipse(cx, by - SY(3), SX(24), SY(5), rgb(214, 218, 226)); t.fillEllipse(cx, by - SY(4), SX(18), SY(3), rgb(168, 174, 186));
-    t.fillRoundRect(cx - SX(13), by - SY(16), SX(26), SY(12), SY(5), rgb(24, 20, 20));
-    t.fillCircle(cx - SX(5), by - SY(16), SY(5), rgb(24, 20, 20)); t.fillCircle(cx + SX(6), by - SY(15), SY(4), rgb(24, 20, 20));
+    oval4(t, cx, by, at4(0, -3, 24, 5), rgb(214, 218, 226)); oval4(t, cx, by, at4(0, -4, 18, 3), rgb(168, 174, 186));
+    soft4(t, cx, by, at4(-13, -16, 26, 12), SY(5), rgb(24, 20, 20));
+    dot3(t, cx, by, at4(-5, -16, 5, 0), rgb(24, 20, 20)); dot3(t, cx, by, at4(6, -15, 4, 0), rgb(24, 20, 20));
     for (int i = 0; i < 5; i++) if (((now / 260 + i * 3) % 5) < 2) t.fillRect(cx - SX(10) + i * SX(5), by - SY(9) - (i & 1) * SY(4), SX(2), SY(1) + 1, rgb(255, 110, 30));   // still lit, in places
 }
 // After the bars, for a moment, the kitchen again: what is left of it. The
@@ -606,7 +606,7 @@ void swAfter(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t d) 
         if (u > 0.35f) t.fillRect(x + 1, y + 1, SX(14) - 1, SY(7) - 1, u > 0.9f ? rgb(96, 98, 100) : rgb(40, 36, 36));
     }
     const int hx = SX(238), hy = SY(74);
-    t.fillCircle(hx, hy, SY(36), rgb(12, 14, 40)); t.fillCircle(hx - SX(26), hy + SY(12), SY(20), rgb(12, 14, 40)); t.fillCircle(hx + SX(24), hy - SY(12), SY(18), rgb(12, 14, 40));
+    t.fillCircle(hx, hy, SY(36), rgb(12, 14, 40)); dot3(t, hx, hy, at4(-26, 12, 20, 0), rgb(12, 14, 40)); dot3(t, hx, hy, at4(24, -12, 18, 0), rgb(12, 14, 40));
     for (int i = 0; i < 9; i++) t.fillRect(hx - SX(30) + (int)(unit(i * 17) * SX(60)), hy - SY(24) + (int)(unit(i * 29) * SY(46)), 2, 2, rgb(210, 214, 240));
     // the sign, hanging by one end, two bulbs still trying
     for (int i = 0; i < SX(110); i += 2) { const int y = SY(20) + i * 34 / 100; t.fillRect(SX(24) + i, y, 2, SY(22), rgb(40, 18, 52)); }
@@ -618,7 +618,7 @@ void swAfter(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t d) 
     December::setForce(xf);
     // the hat: the band made it
     { const int ht = hb - (int)(60 * sc * K); const float u = sc * K; const auto U = [&](int v) { return (int)(v * u + 0.5f); };
-      t.fillRect(cx - U(11), ht - U(4), U(22), U(5), rgb(60, 54, 52)); for (int i = 0; i < 5; i++) t.fillTriangle(cx - U(11) + i * U(4), ht - U(4), cx - U(6) + i * U(4), ht - U(4), cx - U(9) + i * U(4), ht - U(6 + (i * 3) % 5), rgb(60, 54, 52));
+      t.fillRect(cx - U(11), ht - U(4), U(22), U(5), rgb(60, 54, 52)); for (int i = 0; i < 5; i++) fillTri(t, cx - U(11) + i * U(4), ht - U(4), cx - U(6) + i * U(4), ht - U(4), cx - U(9) + i * U(4), ht - U(6 + (i * 3) % 5), rgb(60, 54, 52));
       for (int i = 0; i < 3; i++) { const float ph = fmodf(now / 1300.0f + i * 0.33f, 1.0f); t.fillCircle(cx + (int)(sinf(now / 300.0f + i) * SX(4)), ht - U(8) - (int)(ph * SY(24)), SX(1) + (int)(ph * SX(3)), rgb(70, 66, 66)); } }
     t.fillRect(0, top, W, sb - top, rgb(32, 24, 22)); t.fillRect(0, top, W, SY(8), rgb(16, 15, 17));
     for (int x = 0; x < W; x += SX(10)) if (unit(x * 3) > 0.3f) t.drawFastVLine(x, top + SY(10), sb - top - SY(10), rgb(18, 14, 13));
@@ -684,7 +684,7 @@ void segSwCook(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     // embers, once it's everywhere
     if (j >= 7) for (int i = 0; i < 10; i++) {
         const float p = fmodf(now / 1400.0f + unit(i * 13), 1.0f);
-        t.fillRect((int)(unit(i * 7) * W) + (int)(sinf(now / 300.0f + i) * SX(6)), top - (int)(p * (top - SY(10))), SX(2), SY(2), p < 0.5f ? rgb(255, 200, 60) : rgb(255, 110, 20));
+        box4(t, (int)(unit(i * 7) * W) + (int)(sinf(now / 300.0f + i) * SX(6)), top - (int)(p * (top - SY(10))), at4(0, 0, 2, 2), p < 0.5f ? rgb(255, 200, 60) : rgb(255, 110, 20));
     }
     captionWide(t, who[0] ? who : nullptr, who[0] == 'M' ? C_PINK : who[0] == 'T' ? C_YEL : C_CYAN, words);
     swStrip(t, eng, now, j >= 6 ? "squachy's 4 am cooking hour. everything is fine. do not call anyone." : "squachy's 4 am cooking hour. do not try this at home.");
@@ -708,7 +708,7 @@ void swLoopSet(TFT_eSPI& t, int sb, uint8_t loop, uint32_t now, bool rew) {
     for (int r = 0; r < sb; r += 4) t.fillRect(0, r, W, 4, mix565(rgb(26, 40, 96), rgb(38, 62, 136), r / (float)sb));
     for (int i = 0; i < 9; i++) {   // panels of light behind the set
         const int x = SX(10) + i * SX(36);
-        t.fillRect(x, SY(46), SX(3), SY(90), rgb(48, 80, 170)); t.fillRect(x + SX(3), SY(46), SX(1), SY(90), rgb(90, 130, 220));
+        box4(t, x, 0, at4(0, 46, 3, 90), rgb(48, 80, 170)); box4(t, x, 0, at4(3, 46, 1, 90), rgb(90, 130, 220));
     }
     // the globe, turning; from the third time round, the other way
     const int gx = W / 2, gy = SY(94), R = SY(46);
@@ -761,7 +761,7 @@ void segSwLoop(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     swLoopDesk(t, S.desk, S.loop, now, rew ? ((now / 60) & 1) : B.said && in < 2000);
     // the clock, which never gets past seven
     const int cy = SY(52);
-    bar(t, W - SX(66), cy, SX(56), SY(20), 0);
+    bar4(t, W, cy, at4(-66, 0, 56, 20), 0);
     char clk[8]; snprintf(clk, sizeof clk, rew ? "7:%02u" : "7:00", (unsigned)((SW_REW_MS - (in < SW_REW_MS ? in : SW_REW_MS)) * 59 / SW_REW_MS));
     txtC(t, W - SX(38), cy + SY(3), clk, rew ? rgb(255, 190, 90) : rgb(124, 252, 154), tw(t, clk, TS + 1) > SX(56) ? TS : TS + 1);
     char lp[16]; snprintf(lp, sizeof lp, rew ? "<< REW" : "PLAY %u", (unsigned)S.loop);

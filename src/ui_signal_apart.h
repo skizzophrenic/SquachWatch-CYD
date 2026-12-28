@@ -77,7 +77,7 @@ inline float ez(float v) { v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 
 inline uint16_t of332(uint8_t c) { return rgb((uint8_t)((c >> 5) * 255 / 7), (uint8_t)(((c >> 2) & 7) * 255 / 7), (uint8_t)((c & 3) * 85)); }
 // Words wrapped from the left; returns the row under them.
 int para(TFT_eSPI& t, int x, int y, const char* s, int w, uint8_t code, uint16_t c, int most = 4) {
-    char b[110]; snprintf(b, sizeof b, "%s", s); const char* ln[6]; const int n = wrapPx(b, code, w, ln, most > 6 ? 6 : most), lh = sfCap(code) + 4 + TS;
+    char b[110]; put(b, s); const char* ln[6]; const int n = wrapPx(b, code, w, ln, most > 6 ? 6 : most), lh = sfCap(code) + 4 + TS;
     for (int i = 0; i < n; i++) ft(t, x, y + i * lh, ln[i], c, code);
     return y + n * lh;
 }
@@ -124,15 +124,24 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     for (int j = -(int)(10 * sc); j <= (int)(10 * sc); j += 2) { const int q = (int)(sqrtf(std::max(0.0f, 1 - j * j / (110 * sc * sc))) * 46 * K1); t.drawFastHLine(mx - q, std::min(B - 1, my + (int)(((up ? 78 : 84)) * sc) + j), 2 * q, rgb(2, 10, 50)); }
     const bool xray = c > 300 && c < 1450; const float scan = ez((c - 300) / 900.0f);
     static const uint8_t POW[3] = { 40, 24, 12 };              // corner 2, 3, 4 as a power, in hundredths
+    float rim1[4][24][2]; uint8_t rimHas = 0;                  // each kind of outline at size 1, made the first time a slab wants it
     for (int d = 0; d < 5; d++) for (int m = 0; m < R.part[flip ? d : 4 - d].n; m++) {      // the far side first: from below, that is the front
         const int i = flip ? d : 4 - d, n = R.part[i].n, k = flip != (SLABS[R.part[i].at + n - 1].z < 0) ? n - 1 - m : m;
         const Slab& o = SLABS[R.part[i].at + k]; const float oy = flip ? -o.y : o.y, oz = flip ? -(z[i] + o.z + o.h) : z[i] + o.z; const int N = o.rx < 9 || small ? 12 : 24;
         const uint16_t base0 = of332(o.c), base = hot < 0 || hot == i ? base0 : mix565(base0, paper, 0.55f);
         int px[24], py[24], qx[24], qy[24]; float ux[24], uy[24];
+        const int rk = o.e >= 2 ? o.e - 1 : 0;
+        if (!(rimHas >> rk & 1)) {
+            rimHas |= 1 << rk;
+            for (int a = 0; a < 24; a++) {
+                float cc = cosf(a * 6.28319f / 24), ss = sinf(a * 6.28319f / 24);
+                if (rk) { const float p = POW[rk - 1] / 100.0f; cc = copysignf(powf(fabsf(cc), p), cc); ss = copysignf(powf(fabsf(ss), p), ss); }
+                rim1[rk][a][0] = cc; rim1[rk][a][1] = ss;
+            }
+        }
         for (int a = 0; a < N; a++) {
-            float cc = cosf(a * 6.28319f / N), ss = sinf(a * 6.28319f / N);
-            if (o.e >= 2) { const float p = POW[o.e - 2] / 100.0f; cc = copysignf(powf(fabsf(cc), p), cc); ss = copysignf(powf(fabsf(ss), p), ss); }
-            ux[a] = o.rx * cc; uy[a] = o.ry * ss;
+            const float* const u = rim1[rk][a * 24 / N];
+            ux[a] = o.rx * u[0]; uy[a] = o.ry * u[1];
             pt(ux[a] + o.x, uy[a] + oy, oz + o.h, px[a], py[a]); pt(ux[a] + o.x, uy[a] + oy, oz, qx[a], qy[a]);
         }
         if (xray && i == 0) {                                  // the scan: only the cover's outline, so the insides show
@@ -146,9 +155,9 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
             if (wy < -0.12f) continue;                         // round the back
             const float lit = 0.34f + 0.5f * std::max(0.0f, wx * 0.55f + wy * 0.6f) + (wx > 0.7f && wx < 0.88f ? 0.25f : 0);
             const uint16_t q = mix565(dark, top, lit > 1 ? 1 : lit);
-            t.fillTriangle(px[a], py[a], px[b], py[b], qx[b], qy[b], q); t.fillTriangle(px[a], py[a], qx[b], qy[b], qx[a], qy[a], q);
+            fillTri(t, px[a], py[a], px[b], py[b], qx[b], qy[b], q); fillTri(t, px[a], py[a], qx[b], qy[b], qx[a], qy[a], q);
         }
-        for (int a = 1; a + 1 < N; a++) t.fillTriangle(px[0], py[0], px[a], py[a], px[a + 1], py[a + 1], top);
+        for (int a = 1; a + 1 < N; a++) fillTri(t, px[0], py[0], px[a], py[a], px[a + 1], py[a + 1], top);
         if (o.rx > 12) { const int g = (c / 60) % (N * 3); for (int a = 0; a < N; a++) t.drawLine(px[a], py[a], px[(a + 1) % N], py[(a + 1) % N], a == g || a == g - 1 ? C_WHITE : rim); }
     }
     if (xray && scan < 1) { const int y = my - (int)(60 * sc) + (int)(scan * 120 * sc); t.fillRect(mx - (int)(62 * sc), y, (int)(124 * sc), std::max(2, (int)(2 * sc)), C_CYAN); }
@@ -162,7 +171,7 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
             const float a0 = s * 3.1416f - (c % 700) / 700.0f * 0.5f; const float cy = my - h * sx * K1; int ex = 0, ey = 0;
             for (int q = 0; q <= 8; q++) { const float a = a0 - q * 0.13f; x = mx + (int)(cosf(a) * 56 * K1); y = (int)(cy + sinf(a) * 56 * cs * K1); if (q) { t.drawLine(ex, ey, x, y, C_YEL); t.drawLine(ex, ey + 1, x, y + 1, C_YEL); } x2 = ex; y2 = ey; ex = x; ey = y; }
             const float l = sqrtf((float)((ex - x2) * (ex - x2) + (ey - y2) * (ey - y2))) + 0.01f, vx = (ex - x2) / l * 7 * sc, vy = (ey - y2) / l * 7 * sc;
-            t.fillTriangle(ex + (int)vx, ey + (int)vy, ex - (int)(vy * 0.7f), ey + (int)(vx * 0.7f), ex + (int)(vy * 0.7f), ey - (int)(vx * 0.7f), C_YEL);
+            fillTri(t, ex + (int)vx, ey + (int)vy, ex - (int)(vy * 0.7f), ey + (int)(vx * 0.7f), ex + (int)(vy * 0.7f), ey - (int)(vx * 0.7f), C_YEL);
         }
     }
     const int step = R.screws ? 1900 / R.screws : 1, fly = 420;
@@ -180,7 +189,7 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
             auto rod = [&](float q0, float q1, int w, uint16_t col) {
                 int ax, ay, bx, by; along(d + q0, ax, ay); along(d + q1, bx, by);
                 const float l = sqrtf((float)((bx - ax) * (bx - ax) + (by - ay) * (by - ay))) + 0.01f; const int nx = (int)lroundf((by - ay) / l * w), ny = (int)lroundf((ax - bx) / l * w);
-                t.fillTriangle(ax + nx, ay + ny, ax - nx, ay - ny, bx + nx, by + ny, col); t.fillTriangle(ax - nx, ay - ny, bx - nx, by - ny, bx + nx, by + ny, col);
+                fillTri(t, ax + nx, ay + ny, ax - nx, ay - ny, bx + nx, by + ny, col); fillTri(t, ax - nx, ay - ny, bx - nx, by - ny, bx + nx, by + ny, col);
             };
             rod(3, 34, 1 + TS / 2, C_WHITE); rod(32, 60, std::max(3, (int)(6 * sc)), C_ORANGE); rod(34, 58, 1, (c / 60) & 1 ? C_WHITE : C_ORANGE);
         }
@@ -222,7 +231,7 @@ void segApart(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     }
     if (hot >= 0) {
         const Part& q = R.part[hot]; int x, y; pt(0, 0, z[hot] + 2, x, y); const int pad = 6 * TS;
-        const uint8_t hc = sfFit(F_SHOUT, q.name, tw_ - 2 * pad, small ? 13 : (int)(19 * K)); char wb[110]; const char* ln[5]; snprintf(wb, sizeof wb, "%s", q.does); const int most = std::max(1, (B - ty - 2 * pad - sfCap(hc) - 12 * TS) / (sfCap(body) + 4 + TS)), n = wrapPx(wb, body, tw_ - 2 * pad, ln, std::min(5, most));
+        const uint8_t hc = sfFit(F_SHOUT, q.name, tw_ - 2 * pad, small ? 13 : (int)(19 * K)); char wb[110]; const char* ln[5]; put(wb, q.does); const int most = std::max(1, (B - ty - 2 * pad - sfCap(hc) - 12 * TS) / (sfCap(body) + 4 + TS)), n = wrapPx(wb, body, tw_ - 2 * pad, ln, std::min(5, most));
         const int ph = pad + sfCap(hc) + 6 * TS + n * (sfCap(body) + 4 + TS) + 8 * TS;
         if (up) t.drawLine(x, y, W / 2, ty, C_YEL); else t.drawLine(x + (int)(SLABS[q.at].rx * K1 * 0.9f), y, tx, ty + ph / 3, C_YEL);
         bar(t, tx, ty, tw_, ph, C_INK); t.drawRect(tx, ty, tw_, ph, C_YEL);

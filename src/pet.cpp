@@ -1048,6 +1048,16 @@ void drawHeldBalloons(TFT_eSPI& t) {
     // the system font was too small there and doubled too big (2026-10-10)
     // -- moved by FONTS > PETS.
     const uint8_t callerFont = t.textfont;
+    // Clear of Squachy's own words, when those are down here with the pets.
+    int bx, by, bw, bh;
+    if (Squachy::ownBubble(bx, by, bw, bh) && by > t.height() / 3) {
+        if (s_heldPet.on && s_heldPet.y > by - 2) s_heldPet.y = by - 2;
+        if (s_heldBubble.on) {
+            Theme::petFontOn(t);
+            const int up = by - t.fontHeight() - 8;
+            if (s_heldBubble.y > up) s_heldBubble.y = up;
+        }
+    }
     if (s_heldPet.on) petBalloon(t, s_heldPet.s, s_heldPet.x, s_heldPet.y, s_heldPet.w, s_heldPet.sw, s_heldPet.sh);
     if (s_heldBubble.on) bubble(t, s_heldBubble.x, s_heldBubble.y, s_heldBubble.sw, s_heldBubble.s);
     s_heldPet.on = s_heldBubble.on = false;
@@ -1476,13 +1486,21 @@ public:
         drawPixel(_xptr, _yptr, color);
         if (++_xptr > _xe) { _xptr = _xs; if (++_yptr > _ye) _yptr = _ys; }
     }
+    // One pixel as it is kept, and as the colour it stands for.
+    uint16_t at(int x, int y) const { const int i = y * CAM_W + x; return _words ? (uint16_t)((_words[i >> 2] >> ((i & 3) * 8)) & 0xFF) : _img8[i]; }
     uint16_t readPixel(int32_t x, int32_t y) override {
-        if (!_words) return TFT_eSprite::readPixel(x, y);
         if (x < 0 || y < 0 || x >= CAM_W || y >= CAM_H) return 0xFFFF;
-        const int i = y * CAM_W + x;
-        const uint16_t c = (uint16_t)((_words[i >> 2] >> ((i & 3) * 8)) & 0xFF);
+        return color(at(x, y));
+    }
+    static uint16_t color(uint16_t c) {
         static const uint8_t BLUE[4] = { 0, 11, 21, 31 };
         return c ? (uint16_t)((c & 0xE0) << 8 | (c & 0xC0) << 5 | (c & 0x1C) << 6 | (c & 0x1C) << 3 | BLUE[c & 3]) : 0;
+    }
+    // A row with nothing drawn on it: told a word at a time.
+    bool bare(int y) {
+        const uint32_t k = to8(CAM_KEY) * 0x01010101u; const volatile uint32_t* p = (_words ? _words : (volatile uint32_t*)(void*)_img8) + y * CAM_W / 4;
+        for (int i = 0; i < CAM_W / 4; i++) if (p[i] != k) return false;
+        return true;
     }
 };
 #else
@@ -1491,6 +1509,9 @@ public:
     explicit CamLayer(TFT_eSPI* t) : TFT_eSprite(t) {}
     bool make() { setColorDepth(8); return createSprite(CAM_W, CAM_H) != nullptr; }   // 4 KB, not 8
     void drop() { deleteSprite(); }
+    bool bare(int) { return false; }
+    uint16_t at(int x, int y) { return readPixel(x, y); }
+    static uint16_t color(uint16_t c) { return c; }
 };
 #endif
 static CamLayer* s_cam = nullptr;
@@ -1519,21 +1540,34 @@ bool drawCameo(TFT_eSPI& dst, uint8_t which, int cx, int by, int k, uint32_t now
     }
     CamLayer& c = *s_cam;
     c.fillRect(0, 0, CAM_W, CAM_H, CAM_KEY);
-    const uint16_t key = c.readPixel(0, 0);   // the key as the 8-bit layer gives it back
+    const uint16_t key = c.at(0, 0);          // the key as the layer keeps it
     if (!drawPetInto(c, which, now, talking)) return false;
     // what it drew
     int x0 = CAM_W, x1 = -1, y0 = CAM_H, y1 = -1;
-    for (int y = 0; y < CAM_H; y++) for (int x = 0; x < CAM_W; x++)
-        if (c.readPixel(x, y) != key) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    for (int y = 0; y < CAM_H; y++) {
+        if (c.bare(y)) continue;
+        int a = 0, b = CAM_W - 1;           // in from both ends
+        while (a < CAM_W && c.at(a, y) == key) a++;
+        if (a == CAM_W) continue;
+        while (c.at(b, y) == key) b--;
+        if (a < x0) x0 = a;
+        if (b > x1) x1 = b;
+        if (y < y0) y0 = y;
+        y1 = y;
+    }
     if (x1 < 0) return false;
     const int ox = cx - ((x0 + x1 + 1) * k) / 2, oy = by - (y1 + 1) * k;
     if (top) *top = oy + y0 * k;
-    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-        const uint16_t p = c.readPixel(x, y);
-        if (p == key) continue;
-        const uint16_t col = shadow ? (uint16_t)0x18C6 : p;
-        const int px = flip ? (x0 + x1 - x) : x;
-        dst.fillRect(ox + px * k, oy + y * k, k, k, col);
+    for (int y = y0; y <= y1; y++) {
+        if (c.bare(y)) continue;
+        uint16_t was = key; int from = x0;      // a run of one colour at a time
+        for (int x = x0; x <= x1 + 1; x++) {
+            uint16_t p = x > x1 ? key : c.at(x, y);
+            if (shadow && p != key) p = key + 1;   // anything there is one colour
+            if (p == was) continue;
+            if (was != key) dst.fillRect(ox + (flip ? x0 + x1 + 1 - x : from) * k, oy + y * k, (x - from) * k, k, shadow ? 0x18C6 : CamLayer::color(was));
+            was = p; from = x;
+        }
     }
     return true;
 }

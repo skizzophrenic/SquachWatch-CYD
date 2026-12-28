@@ -125,13 +125,13 @@ void arena(TFT_eSPI& t, uint8_t k, int g, int B, uint32_t now) {
     t.drawFastHLine(0, g, W, C_WHITE);
     if (k == 0) {                                             // a rooftop, and the city that came to watch
         for (int i = 0; i < 15; i++) { const int h = SY(40 + (int)(unit(i) * 60)), x = SX(i * 22 - 4); t.fillRect(x, g - h, SX(20), h, rgb(36, 8, 64));
-            for (int j = 0; j < h / SY(9); j++) if (unit(i * 9 + j) > 0.45f) t.fillRect(x + SX(3 + (j & 1) * 8), g - h + SY(5 + j * 9), SX(4), SY(3), unit(i + j * 7 + now / 900) > 0.5f ? C_YEL : rgb(128, 64, 30)); }
+            for (int j = 0; j < h / SY(9); j++) if (unit(i * 9 + j) > 0.45f) box4(t, x + SX(3 + (j & 1) * 8), g - h + SY(5 + j * 9), at4(0, 0, 4, 3), unit(i + j * 7 + now / 900) > 0.5f ? C_YEL : rgb(128, 64, 30)); }
         for (int i = 0; i < 24; i++) { const int y = g - SY(6) - (int)(fabsf(sinf(now / 250.0f + i)) * SY(4)); t.fillCircle(SX(i * 14 + 4), y, SY(6), rgb(14, 4, 40)); }
     } else if (k == 1) {                                      // a parking lot, the shop still open
-        for (int x : { 60, 250 }) { t.fillRect(SX(x) - 1, SY(20), 3, g - SY(20), rgb(60, 64, 100)); t.fillRect(SX(x - 9), SY(17), SX(19), SY(5), rgb(255, 240, 190)); }
+        for (int x : { 60, 250 }) { t.fillRect(SX(x) - 1, SY(20), 3, g - SY(20), rgb(60, 64, 100)); box4(t, SX(x - 9), 0, at4(0, 17, 19, 5), rgb(255, 240, 190)); }
         const int x = SX(116), y = g - SY(58), w = SX(96); t.fillRect(x, y, w, SY(58), rgb(150, 40, 64)); t.fillRect(x + 4, y + 4, w - 8, SY(16), C_INK);
         { const uint8_t c = sfPx(F_SHOUT, SY(12)); sfNow(t, x + (w - sfW("OPEN", c)) / 2, y + 4 + (SY(16) - sfCap(c)) / 2, "OPEN", (now / 700) % 5 ? C_GRN : rgb(20, 60, 30), c, 0, W); }
-        for (int i = 0; i < 4; i++) t.fillRect(x + SX(8 + i * 21), g - SY(32), SX(17), SY(20), rgb(130, 180, 190));
+        for (int i = 0; i < 4; i++) box4(t, x + SX(8 + i * 21), g, at4(0, -32, 17, 20), rgb(130, 180, 190));
     } else for (int i = 0; i < 9; i++) {                      // a server room
         const int x = SX(i * 37 - 6), rh = (g - SY(24)) / 12; t.fillRect(x, SY(18), SX(32), g - SY(22), rgb(32, 36, 64));
         for (int j = 0; j < 12; j++) { t.fillRect(x + 3, SY(22) + j * rh, SX(26), rh - 3, C_INK); for (int q = 0; q < 4; q++) t.fillRect(x + SX(5 + q * 5), SY(22) + j * rh + rh / 3, SX(3), 2, unit(i * 97 + j * 13 + q + now / (170 + j * 30)) > 0.5f ? (q == 3 ? C_ORANGE : C_GRN) : rgb(12, 40, 30)); }
@@ -150,7 +150,7 @@ void segFight(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     const float k = std::min(W / 320.0f, H / 240.0f) * (up && !small ? 1.15f : 1); const uint8_t body = sfPx(F_ROUND, small ? 9 : TS > 1 ? 15 : 10); char s[48];
     memset(s_fb4, 0, sizeof s_fb4);
     if (b.ph == P_PICK) {
-        t.fillRect(0, 0, W, B, rgb(20, 0, 64)); for (int i = 0; i < 14; i++) { const int x = (int)((i * W / 7 + now / 30) % (2 * W)) - W / 2; t.fillTriangle(x, 0, x + W / 14, 0, x - W / 4, B, rgb(44, 8, 100)); }
+        t.fillRect(0, 0, W, B, rgb(20, 0, 64)); for (int i = 0; i < 14; i++) { const int x = (int)((i * W / 7 + now / 30) % (2 * W)) - W / 2; fillTri(t, x, 0, x + W / 14, 0, x - W / 4, B, rgb(44, 8, 100)); }
         const int top = B * 19 / 100, cw = W / 3, ch = B * 28 / 100; const char* hd = b.play ? "PICK YOUR FIGHTER" : "THE MAIN EVENT"; { const uint8_t c = sfFit(F_SHOUT, hd, W - 12, top * 70 / 100); ftC(t, W / 2, (top - sfCap(c)) / 2, hd, C_YEL, c); }
         for (uint8_t i = 0; i < BOXERS; i++) {
             const int x = (i % 3) * cw + 3, y = top + (i / 3) * ch + 2, w = cw - 6, h = ch - 4; const bool a = b.f[0].id == i, c = b.f[1].id == i && (!b.play || b.picked);
@@ -168,7 +168,7 @@ void segFight(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         strip(t, eng, now, "FIGHT", b.play ? "TAP THE ONE YOU LIKE" : "THEY WILL FIGHT ANYWAY. PLAY TAKES OVER.", C_RED); return;
     }
     if (b.ph == P_BELT) {
-        const Boxer& r = ROSTER[b.champ]; t.fillRect(0, 0, W, B, rgb(60, 20, 0)); for (int i = 0; i < 12; i++) { const float a = i * 0.5236f + now / 2600.0f; t.fillTriangle(W / 2, B * 42 / 100, W / 2 + (int)(cosf(a) * W), B * 42 / 100 + (int)(sinf(a) * W), W / 2 + (int)(cosf(a + 0.26f) * W), B * 42 / 100 + (int)(sinf(a + 0.26f) * W), rgb(100, 44, 0)); }
+        const Boxer& r = ROSTER[b.champ]; t.fillRect(0, 0, W, B, rgb(60, 20, 0)); for (int i = 0; i < 12; i++) { const float a = i * 0.5236f + now / 2600.0f; fillTri(t, W / 2, B * 42 / 100, W / 2 + (int)(cosf(a) * W), B * 42 / 100 + (int)(sinf(a) * W), W / 2 + (int)(cosf(a + 0.26f) * W), B * 42 / 100 + (int)(sinf(a + 0.26f) * W), rgb(100, 44, 0)); }
         static const uint16_t CF[4] = { C_PINK, C_CYAN, C_YEL, C_GRN }; for (int i = 0; i < 40; i++) t.fillRect((int)(unit(i + 3) * W + sinf(now / 300.0f + i) * 6), (int)(unit(i) * B + now * (1 + unit(i + 9)) / 18) % B, 3 * TS, 4 * TS, CF[i & 3]);
         const uint8_t hc = sfFit(F_SHOUT, "TONIGHT'S CHAMPION", W - 16, B * 13 / 100); ftC(t, W / 2, 6, "TONIGHT'S CHAMPION", C_YEL, hc); iconIn(t, r.type, W / 2, B * 40 / 100, (int)(B * (up && !small ? 17 : 21) / 100));
         const int by = B * 68 / 100, br = B * 7 / 100, bw = std::min(W * 3 / 5, B); t.fillRect((W - bw) / 2, by - br * 6 / 10, bw, br * 12 / 10, rgb(110, 64, 20)); for (int i = -1; i <= 1; i++) { const int q = i ? br * 6 / 10 : br; t.fillCircle(W / 2 + i * bw * 3 / 10, by, q, C_YEL); t.fillCircle(W / 2 + i * bw * 3 / 10, by, q * 3 / 4, C_GOLD); }
@@ -191,7 +191,7 @@ void segFight(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         if (lose) { const float d = b.ph == P_KO ? 1 : ez(((int)e - 2100) / 700.0f); py += (int)((g - R * 0.45f - py) * d); rr = R - (int)(R * 0.25f * d); }
         t.fillEllipse(px, g + 5, (int)(22 * k), std::max(2, (int)(3 * k)), rgb(20, 4, 50)); iconIn(t, r.type, px, py, rr);
         if (a.st == ST_HURT && q < 90) t.drawCircle(px, py, rr + 2, C_WHITE);
-        if (lose && b.ph == P_KO) { for (int j = 0; j < 3; j++) { const float w = T / 300.0f + j * 2.1f; const int sx = px + (int)(cosf(w) * R), sy = py - rr - (int)(8 * k) + (int)(sinf(w) * 5 * k), z = std::max(2, (int)(4 * k)); t.fillTriangle(sx - z, sy, sx + z, sy, sx, sy - z, C_YEL); t.fillTriangle(sx - z, sy - z / 2, sx + z, sy - z / 2, sx, sy + z / 2, C_YEL); } continue; }
+        if (lose && b.ph == P_KO) { for (int j = 0; j < 3; j++) { const float w = T / 300.0f + j * 2.1f; const int sx = px + (int)(cosf(w) * R), sy = py - rr - (int)(8 * k) + (int)(sinf(w) * 5 * k), z = std::max(2, (int)(4 * k)); fillTri(t, sx - z, sy, sx + z, sy, sx, sy - z, C_YEL); fillTri(t, sx - z, sy - z / 2, sx + z, sy - z / 2, sx, sy + z / 2, C_YEL); } continue; }
         if (lose && b.ph == P_FINISH) continue;
         for (int m = 0; m < 2; m++) { const int X = px + (int)(dir * (R * 0.55f + (m ? (a.st == ST_BLOCK ? 20 : 13) : gx) * k)), Yy = py + (int)((4 + gy + m * 9) * k), z = std::max(3, (int)(7 * k)); t.fillCircle(X, Yy, z + 1, C_BLACK); t.fillCircle(X, Yy, z, m ? mix565(r.c, C_BLACK, 0.3f) : r.c); t.fillCircle(X - z / 3, Yy - z / 3, std::max(1, z / 3), mix565(r.c, C_WHITE, 0.6f)); }
         if (a.st == ST_BLOCK) for (int j = -1; j <= 1; j++) t.drawEllipse(px + dir * (int)(R * 0.9f), py, (int)(16 * k) + j, (int)(32 * k) + j, C_WHITE);
@@ -200,7 +200,7 @@ void segFight(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     if (b.shotBy >= 0) { const int d = b.shotBy ? -1 : 1, x = SX((int)b.shotX), y = Y(b.f[b.shotBy].id); const uint16_t c = ROSTER[b.f[b.shotBy].id].c; for (int r = 0; r < 3; r++) for (int j = -5; j <= 5; j++) t.fillRect(x - (int)(d * (r * 7 - cosf(j * 0.24f) * 9) * k), y + (int)(sinf(j * 0.24f) * 14 * k), 2 * TS, 3 * TS, r ? c : C_WHITE); }
     if (b.sparkAt && T - b.sparkAt < 420) {
         const float u = (T - b.sparkAt) / 420.0f; const int x = SX((int)b.sparkX), y = g - R - (int)(b.sparkY * k * (small ? 0.4f : 1));
-        for (int a = 0; a < 10; a++) { const float r = (a & 1 ? 9 : 24) * (0.5f + u) * k, w = a * 0.628f; t.fillTriangle(x, y, x + (int)(cosf(w) * r), y + (int)(sinf(w) * r), x + (int)(cosf(w + 0.5f) * 7 * k), y + (int)(sinf(w + 0.5f) * 7 * k), mix565(a & 1 ? C_YEL : C_WHITE, C_RED, u)); }
+        for (int a = 0; a < 10; a++) { const float r = (a & 1 ? 9 : 24) * (0.5f + u) * k, w = a * 0.628f; fillTri(t, x, y, x + (int)(cosf(w) * r), y + (int)(sinf(w) * r), x + (int)(cosf(w + 0.5f) * 7 * k), y + (int)(sinf(w + 0.5f) * 7 * k), mix565(a & 1 ? C_YEL : C_WHITE, C_RED, u)); }
         const uint8_t c = sfPx(F_BLOCK, std::max(9, (int)(16 * k))); const int w = sfW(b.word, c) / 2 + 4; if (u < 0.8f) ftC(t, std::max(w, std::min(W - w, x)), std::max(SY(50), y - (int)((44 + u * 10) * k)), b.word, C_YEL, c);
     }
     if (b.sup >= 0) {                                         // the special: a close-up across the middle

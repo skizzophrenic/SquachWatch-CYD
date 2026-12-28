@@ -63,7 +63,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         const int tx = SX(210), ty = SY(40), tw = SX(110), th = SY(110);
         t.fillRect(tx - tw / 2 - SX(10), ty + th - SY(6), tw + SX(20), SY(22), rgb(230, 110, 140));   // the gum
         t.fillRoundRect(tx - tw / 2, ty, tw, th, SY(20), rgb(245, 245, 230));
-        bar(t, tx - tw / 2 + SX(10), ty + SY(10), SX(8), SY(30), C_WHITE);   // the shine
+        bar4(t, tx - tw / 2, ty, at4(10, 10, 8, 30), C_WHITE);   // the shine
         t.fillRoundRect(tx - tw / 2 + SX(6), ty + th - SY(20), tw / 2 - SX(10), SY(48), SY(10), rgb(245, 245, 230));
         t.fillRoundRect(tx + SX(4), ty + th - SY(20), tw / 2 - SX(10), SY(48), SY(10), rgb(245, 245, 230));
         t.drawRoundRect(tx - tw / 2, ty, tw, th, SY(20), C_INK);
@@ -91,7 +91,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         drawBg(t, Settings::Background::SPECTRUM, eng, now, 0, H);
         const int lx = SX(220), top = (int)(SY(200) - k * SY(320));
         for (int s = 0; s < 2; s++) bar(t, lx - SX(26) + s * SX(46), top, SX(6), H - top, rgb(200, 150, 70));
-        for (int y = H - SY(16); y > top; y -= SY(22)) bar(t, lx - SX(26), y, SX(52), SY(5), rgb(170, 120, 50));
+        for (int y = H - SY(16); y > top; y -= SY(22)) bar4(t, lx, y, at4(-26, 0, 52, 5), rgb(170, 120, 50));
         const int cy = SY(200) - (int)(k * SY(260));
         squachy(t, wear(ad.outfit), lx, cy, now, AD_SC * 0.6f, true, VP::HANDS_UP);
         const int hx = SX(70), feet = H - SY(24);
@@ -178,8 +178,8 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
     case 11: {  // NO SPOON: the choice.
         if (k > 0.5f) drawBg(t, Settings::Background::DIGITAL, eng, now, 0, H); else ribs(t, 0, H, PAL_RED, now);
         const int px = SX(220), py = SY(120);
-        t.fillRoundRect(px - SX(70), py, SX(140), SY(16), 4, rgb(190, 190, 205));
-        t.fillEllipse(px - SX(30), py - SY(8), SX(16), SY(9), C_RED); t.fillEllipse(px + SX(30), py - SY(8), SX(16), SY(9), rgb(40, 110, 255));
+        soft4(t, px, py, at4(-70, 0, 140, 16), 4, rgb(190, 190, 205));
+        oval4(t, px, py, at4(-30, -8, 16, 9), C_RED); oval4(t, px, py, at4(30, -8, 16, 9), rgb(40, 110, 255));
         if (k > 0.5f) { t.drawEllipse(px - SX(30), py - SY(8), SX(20), SY(13), C_YEL); }
         const int cx = SX(70), feet = H - SY(24);
         squachy(t, wear(ad.outfit), cx, feet, now, big, true, VP::POINT);
@@ -191,7 +191,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         const float hop = k < 0.6f ? sinf(fminf(1.0f, k / 0.6f) * 3.14159f) : 0;
         const int by = SY(180) - (int)(hop * SY(14));
         adProp(t, ai, SX(220), by, SY(80), now);
-        for (int s = -1; s <= 1; s += 2) t.fillTriangle(SX(220) + s * SX(22), by - SY(50), SX(220) + s * SX(46), by - SY(64) - (int)(sinf(now / 40.0f) * SY(6)), SX(220) + s * SX(30), by - SY(40), C_WHITE);
+        for (int s = -1; s <= 1; s += 2) fillTri(t, SX(220) + s * SX(22), by - SY(50), SX(220) + s * SX(46), by - SY(64) - (int)(sinf(now / 40.0f) * SY(6)), SX(220) + s * SX(30), by - SY(40), C_WHITE);
         if (k > 0.6f && k < 0.75f) { starburst(t, SX(220), SY(184), SY(24), 10, C_YEL, 0); plainC(t, F_BLOCK, SX(220), SY(178), "BONK", SX(50), 10, C_RED); }
         char alt[20]; snprintf(alt, sizeof alt, "ALT: %.1f IN", hop * 3.0f); plainC(t, F_ARCADE, SX(220), SY(24), alt, SX(160), 8, C_YEL);
         const int cx = SX(70), feet = H - SY(24);
@@ -225,7 +225,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         const int wy = SY(150);
         for (int x = 0; x < W; x += 4) t.drawFastVLine(x, wy + (int)(sinf(x * 0.05f + now / 200.0f) * 3), 2, C_WHITE);
         const int fx = W + SX(30) - (int)(k * (W + SX(80)));
-        t.fillTriangle(fx, wy, fx + SX(30), wy, fx + SX(22), wy - SY(34), rgb(90, 100, 120));
+        fillTri(t, fx, wy, fx + SX(30), wy, fx + SX(22), wy - SY(34), rgb(90, 100, 120));
         if (fabsf((float)(fx - SX(220))) < SX(50)) { starburst(t, SX(250), SY(70), SY(40), 10, C_GRN, 0); plainC(t, F_BLOCK, SX(250), SY(64), "COVERED", SX(52), 8, C_INK); }
         const int cx = SX(70), feet = H - SY(24);
         squachy(t, wear(owner), cx, feet, now, big, true, VP::POINT);
@@ -234,9 +234,9 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
     case 16: {  // BRO BROS: the leak, and what is in it.
         drawBg(t, Settings::Background::SPECTRUM, eng, now, 0, H);
         const int px = SX(250), py = SY(150);
-        bar(t, px - SX(20), py, SX(40), H - py, rgb(30, 160, 60)); bar(t, px - SX(26), py, SX(52), SY(14), rgb(40, 190, 80));
+        bar(t, px - SX(20), py, SX(40), H - py, rgb(30, 160, 60)); bar4(t, px, py, at4(-26, 0, 52, 14), rgb(40, 190, 80));
         for (int i = 0; i < 16; i++) { const float a = (now / 15 + i * 37) % 100 / 100.0f; t.fillCircle(px - (int)(a * SX(90)), py - (int)(sinf(a * 3.1f) * SY(70)), 2 + TS, C_CYAN); }
-        if (k > 0.5f) { const float f = prog((uint32_t)(k * 1000), 500, 900); const int sx = px - (int)(f * SX(160)); t.fillCircle(sx, py - SY(30), SY(12), rgb(30, 160, 60)); t.drawCircle(sx, py - SY(30), SY(12), C_WHITE); }
+        if (k > 0.5f) { const float f = prog((uint32_t)(k * 1000), 500, 900); const int sx = px - (int)(f * SX(160)); dot3(t, sx, py, at4(0, -30, 12, 0), rgb(30, 160, 60)); t.drawCircle(sx, py - SY(30), SY(12), C_WHITE); }
         const int cx = SX(70), feet = H - SY(24);
         squachy(t, wear(ad.outfit), cx, feet, now, big, true, VP::POINT);
         sigSay(t, ai, half(k, "IT'S A LEAK.", "IT'S A|TURTLE LEAK.|WORST KIND."), { cx, feet, big }, 0);
@@ -245,8 +245,8 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         drawBg(t, Settings::Background::AQUARIUM, eng, now, 0, H);
         const int wy = SY(140), bx = SX(220), by = wy + (int)(sinf(now / 300.0f) * SY(5));
         t.fillRect(0, wy, W, H - wy, rgb(20, 60, 140));
-        t.fillTriangle(bx - SX(40), by, bx + SX(40), by, bx + SX(30), by + SY(16), C_WHITE);
-        t.fillRect(bx - 1, by - SY(40), 3, SY(40), rgb(120, 80, 40)); t.fillTriangle(bx + 2, by - SY(40), bx + 2, by - SY(6), bx + SX(30), by - SY(10), C_WHITE);
+        fillTri(t, bx - SX(40), by, bx + SX(40), by, bx + SX(30), by + SY(16), C_WHITE);
+        t.fillRect(bx - 1, by - SY(40), 3, SY(40), rgb(120, 80, 40)); fillTri(t, bx + 2, by - SY(40), bx + 2, by - SY(6), bx + SX(30), by - SY(10), C_WHITE);
         t.fillEllipse(SX(230), SY(24), SX(60), SY(18), rgb(70, 70, 90));
         if ((now / 400) % 5 == 0) t.drawLine(SX(230), SY(40), SX(220), SY(80), C_YEL);
         const char* clk = k < 0.33f ? "HOUR 3" : k < 0.66f ? "DAY 300" : "YEAR 3";
@@ -258,7 +258,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
     case 18: {  // TANOOKI: the delivery, set in stone.
         drawBg(t, Settings::Background::SNOWFALL, eng, now, 0, H);
         const int px = SX(230), py = SY(190);
-        bar(t, px - SX(50), py, SX(100), SY(8), rgb(120, 100, 80));
+        bar4(t, px, py, at4(-50, 0, 100, 8), rgb(120, 100, 80));
         adProp(t, ai, px, py, SY(70), now, nullptr, k > 0.5f ? rgb(130, 130, 135) : 0, k > 0.5f ? rgb(170, 170, 175) : 0);
         const int cx = SX(70), feet = H - SY(24);
         squachy(t, wear(ad.outfit), cx, feet, now, big, true, k > 0.5f ? VP::SAD : VP::CHEER);
@@ -282,7 +282,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         t.fillRect(bx - bw / 2, by, bw, bh, rgb(230, 230, 210)); t.drawRect(bx - bw / 2, by, bw, bh, C_INK);
         bar(t, bx - bw / 2, by, bw, SY(18), C_RED); plainC(t, F_NEWS, bx, by + SY(3), "EVIDENCE", bw - 4, 11, C_WHITE);
         const int bites = (int)(k * 6);
-        for (int i = 0; i < bites; i++) t.fillCircle(bx + bw / 2 - SX(4), by + SY(30) + i * SY(12), SY(10), rgb(30, 30, 60));
+        for (int i = 0; i < bites; i++) dot3(t, bx + bw / 2, by + SY(30) + i * SY(12), at4(-4, 0, 10, 0), rgb(30, 30, 60));
         const int cx = SX(80), feet = H - SY(24);
         squachy(t, wear(ad.outfit), cx, feet, now, big, true, VP::LAUGH);
         sigSay(t, ai, half(k, "WHERE'S THE|EVIDENCE?", "WE ATE IT.|CASE CLOSED."), { cx, feet, big }, 0);
@@ -291,7 +291,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         drawBg(t, Settings::Background::AQUARIUM, eng, now, 0, H);
         bar(t, SX(140), SY(60), SX(50), SY(120), rgb(90, 60, 40)); t.fillCircle(SX(180), SY(124), SY(3), C_YEL);
         const int gx = SX(282), gy = SY(160);
-        t.fillCircle(gx, gy, SY(26), rgb(40, 110, 220)); t.fillCircle(gx - SX(8), gy - SY(6), SY(10), rgb(60, 180, 80));
+        t.fillCircle(gx, gy, SY(26), rgb(40, 110, 220)); dot3(t, gx, gy, at4(-8, -6, 10, 0), rgb(60, 180, 80));
         const int n = 3 + (int)(k * 12);
         for (int i = 0; i < n; i++) { const float f = i / 15.0f; t.fillCircle(SX(165) + (int)(f * (gx - SX(165))), SY(196) - (int)(sinf(f * 3.1f) * SY(40)) + (int)(sinf(now / 200.0f + i) * 2), SY(8) - i / 3, rgb(150, 70, 200)); }
         const int cx = SX(60), feet = H - SY(24);
@@ -304,7 +304,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
         for (int y = 0; y < H; y += SY(30)) for (int x = (y / SY(30)) % 2 ? SX(15) : 0; x < W; x += SX(30)) {
             const int hx = x + SX(8), hy = y + SY(10), r = SX(4);
             t.fillCircle(hx - r, hy, r, rgb(150, 34, 78)); t.fillCircle(hx + r, hy, r, rgb(150, 34, 78));
-            t.fillTriangle(hx - 2 * r, hy + 1, hx + 2 * r, hy + 1, hx, hy + 3 * r, rgb(150, 34, 78));
+            fillTri(t, hx - 2 * r, hy + 1, hx + 2 * r, hy + 1, hx, hy + 3 * r, rgb(150, 34, 78));
         }
         const int dx = SX(30), dw = SX(170), dy = SY(170);
         t.fillRect(dx, dy, dw, H - dy, rgb(110, 60, 30)); t.fillRect(dx - SX(4), dy, dw + SX(8), SY(6), rgb(150, 90, 45));
@@ -319,7 +319,7 @@ bool adSignature(TFT_eSPI& t, const DetectionEngine& eng, const Ad& ad, uint8_t 
             t.fillRect(sx, sy, sw / 2, sh, rgb(240, 130, 30)); t.fillRect(sx + sw / 2, sy, sw - sw / 2, sh, rgb(16, 16, 20));
             const int hx = sx + sw / 2, hy = sy + SY(30), r = SX(18);
             t.fillCircle(hx - r * 7 / 10, hy, r, rgb(255, 90, 150)); t.fillCircle(hx + r * 7 / 10, hy, r, rgb(255, 90, 150));
-            t.fillTriangle(hx - r * 17 / 10, hy + SY(4), hx + r * 17 / 10, hy + SY(4), hx, hy + r * 2, rgb(255, 90, 150));
+            fillTri(t, hx - r * 17 / 10, hy + SY(4), hx + r * 17 / 10, hy + SY(4), hx, hy + r * 2, rgb(255, 90, 150));
             squachy(t, wear(ad.outfit), sx + sw / 2, sy + sh + SY(10), now, AD_SC * 0.55f, true, VP::POINT);
             adProp(t, ai, sx + SX(18), sy + SY(62), SY(30), now); adProp(t, ai, sx + sw - SX(18), sy + SY(62), SY(30), now + 333);
             bar(t, sx, sy + sh - SY(16), sw, SY(16), rgb(40, 80, 200)); bar(t, sx, sy + sh - SY(16), sw, 1, C_WHITE);

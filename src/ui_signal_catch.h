@@ -80,7 +80,7 @@ void catchMonitor(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w
     // the radar: a turning sweep and rings that pulse at the signal's beat
     if (clipOn(t, x + lean, y, w - lean, h - nb)) {
         const float a = now / 700.0f; const int R = w;
-        t.fillTriangle(cx, cy, cx + (int)(cosf(a) * R), cy + (int)(sinf(a) * R), cx + (int)(cosf(a + 0.6f) * R), cy + (int)(sinf(a + 0.6f) * R), mix565(bg, kc, 0.22f));
+        fillTri(t, cx, cy, cx + (int)(cosf(a) * R), cy + (int)(sinf(a) * R), cx + (int)(cosf(a + 0.6f) * R), cy + (int)(sinf(a + 0.6f) * R), mix565(bg, kc, 0.22f));
         for (int i = 0; i < 3; i++) { const int rr = (int)(14 * K) + (int)((now / 25 + i * 22 * K) ) % (int)(66 * K); t.drawCircle(cx, cy, rr, mix565(bg, kc, 0.55f * (1 - rr / (80.0f * K)))); }
         clipOff(t);
     }
@@ -112,7 +112,7 @@ void catchMonitor(TFT_eSPI& t, const Guest& g, uint32_t now, int x, int y, int w
     const int phh = sfCap(pcode) + 8, pw = sfW(pl, pcode) + 14 + phh / 2, px = x + lean + w - pw - 4, py = y - phh / 2 - 1;
     const bool on = (now / 500) & 1;
     bar(t, px, py, pw, phh, on ? C_YEL : rgb(138, 122, 42)); t.drawRect(px - 1, py - 1, pw + 2, phh + 2, C_INK);
-    t.fillTriangle(px + 5, py + 3, px + 5, py + phh - 4, px + 5 + phh / 2 - 1, py + phh / 2, C_INK);
+    fillTri(t, px + 5, py + 3, px + 5, py + phh - 4, px + 5 + phh / 2 - 1, py + phh / 2, C_INK);
     ft(t, px + 8 + phh / 2, py + 4, pl, C_INK, pcode);
     sigBars(t, x + lean + w - 18 * TS - 8, py + phh + 3, g.rssi, TS);
     tapArea(x - 4, py - 2, w + lean + 8, h + (y - py) + 6);
@@ -128,8 +128,8 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     // the podium, a light from above, and the device dropping onto it
     const int pcx = x + w * 24 / 100, pcy = y + h * 64 / 100, pr = w * 17 / 100, pry = pr * 28 / 100;
     const int a = (int)(sinf(now / 900.0f) * 18 * K), top = y + 8 * TS + 12;
-    t.fillTriangle(pcx + a - (int)(8 * K), top, pcx + a + (int)(8 * K), top, pcx + pr, pcy, mix565(bg, C_WHITE, 0.10f));
-    t.fillTriangle(pcx + a - (int)(8 * K), top, pcx - pr, pcy, pcx + pr, pcy, mix565(bg, C_WHITE, 0.10f));
+    fillTri(t, pcx + a - (int)(8 * K), top, pcx + a + (int)(8 * K), top, pcx + pr, pcy, mix565(bg, C_WHITE, 0.10f));
+    fillTri(t, pcx + a - (int)(8 * K), top, pcx - pr, pcy, pcx + pr, pcy, mix565(bg, C_WHITE, 0.10f));
     t.fillEllipse(pcx, pcy + (int)(6 * K), pr, pry, rgb(27, 23, 69));
     t.fillEllipse(pcx, pcy, pr, pry, rgb(44, 38, 112));
     t.drawEllipse(pcx, pcy, pr, pry, kc);
@@ -152,7 +152,7 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     const int rx = x + w * 46 / 100, rw = x + w - 8 - rx;
     int ry = y + hh + (int)(6 * K);
     const BS z = bnFit(g.title, rw, TS > 1 ? BS::LG : BS::MD);
-    char tl[22]; snprintf(tl, sizeof tl, "%s", g.title);
+    char tl[22]; put(tl, g.title);
     if (bnW(tl, z) <= rw) bng(t, rx, ry, tl, C_WHITE, z); else txt(t, rx, ry + 2, tl, C_WHITE, TS);
     ry += bnH(z) + (int)(4 * K);
     const uint8_t kcode = sfPx(F_ROUND, TS > 1 ? 14 : 10);
@@ -187,7 +187,7 @@ void caseFile(TFT_eSPI& t, const Guest& g, uint32_t now, bool hot, int x, int y,
     const char* ln[4]; int n = wrapPx(wi, wc, w - 34, ln, 4); const int WL = sfCap(wc) + 4;
     static char l3[64];
     if (n > 3) {   // more than three lines: end the third on a whole word and "..."
-        snprintf(l3, sizeof l3, "%s", ln[2]);
+        put(l3, ln[2]);
         for (;;) { char* sp = strrchr(l3, ' '); const int lw = (int)strlen(l3);
                    if (sfW(l3, wc) + sfW("...", wc) <= w - 34 || !sp) { if (lw < (int)sizeof l3 - 4) strcat(l3, "..."); break; }
                    *sp = 0; }
@@ -338,7 +338,7 @@ void segCatchNum(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     txt(t, rx + rr + SX(10), ry - SY(2), "OUT OF THE", C_MUTE, 1); txt(t, rx + rr + SX(10), ry + SY(8), "LAST HOUR", C_MUTE, 1);
     // where: one dot a place
     ft(t, plx, ry - SY(20), "PLACES", C_PINK, lc);
-    for (int i = 0; i < 4; i++) { const int dx = plx + SX(8) + i * SX(22); if (i < (g.stops ? g.stops : 1)) t.fillCircle(dx, ry + SY(4), SY(7), C_PINK); else t.drawCircle(dx, ry + SY(4), SY(7), C_LINE); }
+    for (int i = 0; i < 4; i++) { const int dx = plx + SX(8) + i * SX(22); if (i < (g.stops ? g.stops : 1)) dot3(t, dx, ry, at4(0, 4, 7, 0), C_PINK); else t.drawCircle(dx, ry + SY(4), SY(7), C_LINE); }
     uint8_t fc = sfPx(F_ROUND, TS > 1 ? 12 : 9);
     while (((fc - 16) & 7) > 0 && sfW("SIGNAL IS A HINT, NOT A TAPE MEASURE.", fc) > W - 4) fc--;   // a narrow panel: smaller, not cut off
     ftC(t, W / 2, H - STRIP_H - sfCap(fc) - SY(5), "SIGNAL IS A HINT, NOT A TAPE MEASURE.", C_MUTE, fc);

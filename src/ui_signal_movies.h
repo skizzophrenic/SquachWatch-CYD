@@ -39,7 +39,7 @@ inline void pet(TFT_eSPI& t, Squachy::PetId p, int cx, int by, uint32_t now, boo
 // ---- small pieces ---------------------------------------------------------------------------------
 void houseAt(TFT_eSPI& t, int x, int base, int w, int h, uint16_t wall, uint16_t roof, bool lit) {
     t.fillRect(x, base - h, w, h, wall);
-    t.fillTriangle(x - SX(4), base - h, x + w / 2, base - h - w * 45 / 100, x + w + SX(4), base - h, roof);
+    fillTri(t, x - SX(4), base - h, x + w / 2, base - h - w * 45 / 100, x + w + SX(4), base - h, roof);
     t.fillRect(x + w * 62 / 100, base - h * 55 / 100, w * 22 / 100, h * 55 / 100, rgb(42, 26, 18));
     t.fillRect(x + w * 14 / 100, base - h * 75 / 100, w * 30 / 100, h * 30 / 100, lit ? rgb(255, 216, 138) : rgb(51, 48, 74));
 }
@@ -50,7 +50,7 @@ void tagAt(TFT_eSPI& t, int x, int y, int r) { t.fillCircle(x, y, r, rgb(244, 24
 void moonAt(TFT_eSPI& t, int x, int y, int r, uint16_t sky) { t.fillCircle(x, y, r, rgb(246, 238, 200)); t.fillCircle(x + r / 3, y - r / 4, r / 5, rgb(220, 212, 176)); t.fillCircle(x - r / 3, y + r / 3, r / 6, rgb(220, 212, 176)); (void)sky; }
 void tree(TFT_eSPI& t, int x, int base, int h, uint16_t c) {
     t.fillRect(x - SX(2), base - h / 3, SX(4), h / 3, c);
-    for (int i = 0; i < 3; i++) { const int w = SX(12) - i * SX(3); t.fillTriangle(x - w, base - h / 3 - i * h / 5, x + w, base - h / 3 - i * h / 5, x, base - h + i * h / 8, c); }
+    for (int i = 0; i < 3; i++) { const int w = SX(12) - i * SX(3); fillTri(t, x - w, base - h / 3 - i * h / 5, x + w, base - h / 3 - i * h / 5, x, base - h + i * h / 8, c); }
 }
 // What a movie says on its screen: kept inside it, whatever it hangs over.
 void movieSays(TFT_eSPI& t, const MovieLabel& l) {
@@ -68,7 +68,7 @@ void boomMic(TFT_eSPI& t, uint32_t tt, uint32_t at, int x) {
     const float p = prog(tt, at, at + 2200); if (p <= 0 || p >= 1) return;
     const int d = (int)(sinf(p * 3.14159f) * SY(26));
     t.fillRect(x - 1, scrY(), 3, d, rgb(70, 70, 76));
-    t.fillRoundRect(x - SX(8), scrY() + d - 2, SX(16), SY(10), SY(4), rgb(120, 120, 128));
+    soft4(t, x, scrY() + d - 2, at4(-8, 0, 16, 10), SY(4), rgb(120, 120, 128));
     for (int i = 0; i < 3; i++) t.drawFastHLine(x - SX(6), scrY() + d + i * 3, SX(12), rgb(84, 84, 92));
 }
 // The clapperboard, at the top of every feature: open, then shut.
@@ -108,9 +108,9 @@ void cowAt(TFT_eSPI& t, int x, int by, bool st, bool right = false, float k = 1,
 }
 // A car seen from the side, nose to the left.
 void carAt(TFT_eSPI& t, int x, int base, uint16_t body) {
-    t.fillRect(x, base - SY(14), SX(48), SY(11), body); t.fillRect(x + SX(9), base - SY(23), SX(26), SY(10), body);
-    t.fillRect(x + SX(12), base - SY(21), SX(9), SY(7), rgb(170, 210, 230)); t.fillRect(x + SX(24), base - SY(21), SX(9), SY(7), rgb(170, 210, 230));
-    for (int i = 0; i < 2; i++) { t.fillCircle(x + SX(11) + i * SX(26), base - SY(3), SY(5), C_BLACK); t.fillCircle(x + SX(11) + i * SX(26), base - SY(3), SY(2), rgb(150, 150, 150)); }
+    box4(t, x, base, at4(0, -14, 48, 11), body); box4(t, x, base, at4(9, -23, 26, 10), body);
+    box4(t, x, base, at4(12, -21, 9, 7), rgb(170, 210, 230)); box4(t, x, base, at4(24, -21, 9, 7), rgb(170, 210, 230));
+    for (int i = 0; i < 2; i++) { dot3(t, x + SX(11) + i * SX(26), base, at4(0, -3, 5, 0), C_BLACK); dot3(t, x + SX(11) + i * SX(26), base, at4(0, -3, 2, 0), rgb(150, 150, 150)); }
 }
 // A parcel, its corner of tape.
 void parcelAt(TFT_eSPI& t, int x, int base, int s) {
@@ -119,10 +119,10 @@ void parcelAt(TFT_eSPI& t, int x, int base, int s) {
 // A dolphin mid-leap. dir: 1 nose right, -1 nose left.
 void dolphinAt(TFT_eSPI& t, int x, int y, int dir, int tilt) {
     const uint16_t c = rgb(255, 138, 42);
-    t.fillEllipse(x, y, SX(18), SY(8), c);
-    t.fillTriangle(x - dir * SX(14), y, x - dir * SX(26), y - SY(8) + tilt, x - dir * SX(24), y + SY(8) + tilt, c);
-    t.fillTriangle(x - dir * SX(2), y - SY(7), x - dir * SX(6), y - SY(15), x + dir * SX(6), y - SY(6), c);
-    t.fillRect(x + (dir > 0 ? -SX(4) : -SX(8)), y - 1, SX(12), SY(5), rgb(246, 246, 246)); t.fillRect(x + dir * SX(10), y - SY(3), 2, 2, C_BLACK);
+    oval4(t, x, y, at4(0, 0, 18, 8), c);
+    fillTri(t, x - dir * SX(14), y, x - dir * SX(26), y - SY(8) + tilt, x - dir * SX(24), y + SY(8) + tilt, c);
+    fillTri(t, x - dir * SX(2), y - SY(7), x - dir * SX(6), y - SY(15), x + dir * SX(6), y - SY(6), c);
+    box4(t, x + (dir > 0 ? -SX(4) : -SX(8)), y - 1, at4(0, 0, 12, 5), rgb(246, 246, 246)); t.fillRect(x + dir * SX(10), y - SY(3), 2, 2, C_BLACK);
 }
 
 // ---- the movies -----------------------------------------------------------------------------------
@@ -134,37 +134,37 @@ void dolphinAt(TFT_eSPI& t, int x, int y, int dir, int tilt) {
 MovieLabel mRouter(TFT_eSPI& t, uint32_t tt, const char* name) {
     const int gy = mGy(); const bool off = tt >= 10500 && tt < 15000, mayor = tt >= 20500;
     skyBand(t, scrY(), gy, off ? rgb(6, 4, 16) : rgb(26, 15, 58), off ? rgb(20, 12, 34) : rgb(90, 42, 106)); starsIn(t, off ? 60 : 24, tt);
-    t.fillCircle(scrX() + SX(40), scrY() + SY(22), SY(9), rgb(246, 233, 184));
+    dot3(t, scrX(), scrY(), at4(40, 22, 9, 0), rgb(246, 233, 184));
     skyline(t, gy, rgb(22, 13, 34), !off, tt);
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, off ? rgb(40, 32, 50) : rgb(106, 84, 120));
     const bool walk = tt < 6000; const float in = prog(tt, 400, 6000);
     const int hop = walk ? (int)(fabsf(sinf(tt / 420.0f)) * SY(8)) : 0;
     const int cx = scrX() + scrW() * 70 / 100 + (int)((1 - in) * SX(150)), by = gy + SY(4) - hop;
     const int ox = scrX() + SX(20);   // the outlet, on its post, and the cord all the way to it
-    t.fillRect(ox - SX(2), gy - SY(10), SX(4), SY(12), rgb(60, 50, 70)); t.fillRect(ox - SX(8), gy - SY(28), SX(16), SY(20), rgb(230, 226, 214));
+    box4(t, ox, gy, at4(-2, -10, 4, 12), rgb(60, 50, 70)); box4(t, ox, gy, at4(-8, -28, 16, 20), rgb(230, 226, 214));
     for (int i = 0; i < 2; i++) { t.fillRect(ox - SX(4), gy - SY(24) + i * SY(9), 2, SY(5), C_INK); t.fillRect(ox + SX(3), gy - SY(24) + i * SY(9), 2, SY(5), C_INK); }
     const int hx = scrX() + SX(56);   // his spot
     const int ex = off ? hx + SX(16) : ox + SX(5), ey = off ? gy - SY(20) : gy - SY(13);
     for (int d = 0; d < 2; d++) { t.drawLine(ex, ey + d, ex + SX(18), gy + SY(6) + d, C_BLACK); t.drawLine(ex + SX(18), gy + SY(6) + d, cx - SX(46), by - SY(8) + d, C_BLACK); }
-    t.fillRect(ex - SX(3), ey - SY(3), SX(7), SY(7), rgb(40, 40, 44));
+    box4(t, ex, ey, at4(-3, -3, 7, 7), rgb(40, 40, 44));
     for (int i = -1; i <= 1; i++) {   // three antennas; they droop without power
         const int ax = cx + i * SX(30), tx = off ? ax + (i ? i : 1) * SX(20) : ax + i * SX(8), ty = off ? by - SY(40) : by - SY(70);
         for (int d = -1; d <= 1; d++) t.drawLine(ax + d, by - SY(32), tx + d, ty, rgb(43, 43, 52));
         t.fillCircle(tx, ty, SY(3), rgb(43, 43, 52));
     }
-    t.fillRect(cx - SX(48), by - SY(36), SX(96), SY(32), rgb(59, 59, 72)); t.fillRect(cx - SX(48), by - SY(36), SX(96), SY(4), rgb(90, 90, 108));
-    t.fillRect(cx - SX(44), by - SY(4), SX(10), SY(5), C_BLACK); t.fillRect(cx + SX(34), by - SY(4), SX(10), SY(5), C_BLACK);
+    box4(t, cx, by, at4(-48, -36, 96, 32), rgb(59, 59, 72)); box4(t, cx, by, at4(-48, -36, 96, 4), rgb(90, 90, 108));
+    box4(t, cx, by, at4(-44, -4, 10, 5), C_BLACK); box4(t, cx, by, at4(34, -4, 10, 5), C_BLACK);
     for (int s = -1; s <= 1; s += 2) {   // two big lights for eyes
         if (off) t.fillRect(cx + s * SX(18) - SX(6), by - SY(22), SX(12), 2, C_BLACK);
-        else { t.fillCircle(cx + s * SX(18), by - SY(22), SY(6), tt < 15000 || mayor ? C_GRN : rgb(255, 176, 40)); t.fillCircle(cx + s * SX(18) - SX(2), by - SY(22), SY(2), C_INK); }
+        else { dot3(t, cx + s * SX(18), by, at4(0, -22, 6, 0), tt < 15000 || mayor ? C_GRN : rgb(255, 176, 40)); dot3(t, cx + s * SX(18), by, at4(-2, -22, 2, 0), C_INK); }
     }
-    for (int i = 0; i < 6 && !off; i++) t.fillRect(cx - SX(38) + i * SX(13), by - SY(11), SX(5), SY(3), ((tt / 160) + i) % 3 ? C_GRN : rgb(26, 74, 36));
+    for (int i = 0; i < 6 && !off; i++) box4(t, cx - SX(38) + i * SX(13), by, at4(0, -11, 5, 3), ((tt / 160) + i) % 3 ? C_GRN : rgb(26, 74, 36));
     if (!off && !mayor) for (int i = 0; i < 3; i++) { const int rr = (int)((tt / 25 + i * 18) % 40) + 8; dotArc(t, cx, by - SY(70), rr * H / 240, 3.6f, 5.8f, rgb(120, 220, 255)); }
     if (mayor) {   // the hat, the sash, the confetti
-        t.fillRect(cx - SX(20), by - SY(42), SX(40), SY(5), C_INK); t.fillRect(cx - SX(13), by - SY(62), SX(26), SY(21), C_INK); t.fillRect(cx - SX(13), by - SY(47), SX(26), SY(4), C_RED);
-        t.fillRect(cx - SX(40), by - SY(14), SX(80), SY(11), rgb(200, 30, 60)); lblC(t, cx, by - SY(9), "MAYOR", C_WHITE, SX(70), 9);
+        box4(t, cx, by, at4(-20, -42, 40, 5), C_INK); box4(t, cx, by, at4(-13, -62, 26, 21), C_INK); box4(t, cx, by, at4(-13, -47, 26, 4), C_RED);
+        box4(t, cx, by, at4(-40, -14, 80, 11), rgb(200, 30, 60)); lblC(t, cx, by - SY(9), "MAYOR", C_WHITE, SX(70), 9);
         static const uint16_t CF[4] = { C_YEL, C_CYAN, C_PINK, C_GRN };
-        for (int i = 0; i < 26; i++) t.fillRect(scrX() + (int)(unit(i * 7) * scrW()), scrY() + (int)((tt / 14 + (uint32_t)(unit(i * 13) * 400)) % (uint32_t)(gy - scrY())), SX(3), SY(2), CF[i & 3]);
+        for (int i = 0; i < 26; i++) box4(t, scrX() + (int)(unit(i * 7) * scrW()), scrY() + (int)((tt / 14 + (uint32_t)(unit(i * 13) * 400)) % (uint32_t)(gy - scrY())), at4(0, 0, 3, 2), CF[i & 3]);
     }
     if (tt > 6500) {   // the one person who looked for the plug
         const float w = prog(tt, 6500, 9600);
@@ -190,7 +190,7 @@ MovieLabel mTag(TFT_eSPI& t, uint32_t tt) {
         const int wx = tt < 4000 ? scrX() + SX(40) + (int)(prog(tt, 0, 4000) * SX(110)) : look ? scrX() + SX(150) : scrX() + SX(150) + (int)(prog(tt, 6000, 8200) * SX(170));
         const int tx = look ? post + 1 : wx - SX(46), ty = look ? gy - SY(14) : gy - SY(12) - (int)(fabsf(sinf(tt / (run ? 90.0f : 230.0f))) * SY(9));
         tagAt(t, tx, ty, SY(10));
-        for (int i = 0; i < 4; i++) { const int lx = scrX() + SX(28) + i * SX(70); t.fillRect(lx, gy - SY(52), SX(4), SY(52), rgb(26, 16, 24)); t.fillCircle(lx + 1, gy - SY(53), SY(4), rgb(255, 232, 160)); }
+        for (int i = 0; i < 4; i++) { const int lx = scrX() + SX(28) + i * SX(70); box4(t, lx, gy, at4(0, -52, 4, 52), rgb(26, 16, 24)); dot3(t, lx + 1, gy, at4(0, -53, 4, 0), rgb(255, 232, 160)); }
         squachy(t, wear(O_PARKA), wx, gy + SY(4), run ? tt * 2 : tt, 0.95f, false, look ? VP::LOOK_AROUND : run ? VP::STARTLED : VP::NONE);
         if (look && tt > 4500) return { "?", wx, gy - SY(70) };
         return { nullptr, 0, 0 };
@@ -201,18 +201,18 @@ MovieLabel mTag(TFT_eSPI& t, uint32_t tt) {
     for (int i = 0; i < scrW(); i += SX(18)) t.drawFastVLine(scrX() + i, scrY(), gy - scrY(), lamp ? rgb(134, 98, 64) : rgb(36, 30, 48));
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, lamp ? rgb(92, 58, 40) : rgb(28, 20, 28));
     const int dx = scrX() + SX(24);   // the door, and three locks going on
-    t.fillRect(dx, gy - SY(70), SX(38), SY(70), lamp ? rgb(110, 62, 40) : rgb(56, 34, 36)); t.fillCircle(dx + SX(31), gy - SY(34), SY(2), C_YEL);
-    for (int i = 0; i < 3; i++) if (tt >= 10200 + i * 500u) t.fillRect(dx + SX(26), gy - SY(60) + i * SY(7), SX(14), SY(4), rgb(200, 200, 210));
+    box4(t, dx, gy, at4(0, -70, 38, 70), lamp ? rgb(110, 62, 40) : rgb(56, 34, 36)); dot3(t, dx, gy, at4(31, -34, 2, 0), C_YEL);
+    for (int i = 0; i < 3; i++) if (tt >= 10200 + i * 500u) box4(t, dx, gy - SY(60) + i * SY(7), at4(26, 0, 14, 4), rgb(200, 200, 210));
     const int ch = scrX() + scrW() - SX(66);   // the good chair
-    t.fillRect(ch - SX(26), gy - SY(50), SX(52), SY(48), lamp ? rgb(150, 44, 58) : rgb(46, 22, 34)); t.fillRect(ch - SX(32), gy - SY(26), SX(12), SY(26), lamp ? rgb(172, 58, 72) : rgb(56, 26, 40)); t.fillRect(ch + SX(20), gy - SY(26), SX(12), SY(26), lamp ? rgb(172, 58, 72) : rgb(56, 26, 40));
+    box4(t, ch, gy, at4(-26, -50, 52, 48), lamp ? rgb(150, 44, 58) : rgb(46, 22, 34)); box4(t, ch, gy, at4(-32, -26, 12, 26), lamp ? rgb(172, 58, 72) : rgb(56, 26, 40)); box4(t, ch, gy, at4(20, -26, 12, 26), lamp ? rgb(172, 58, 72) : rgb(56, 26, 40));
     const int lx = scrX() + scrW() - SX(20);   // the lamp
-    t.fillRect(lx - 1, gy - SY(66), 3, SY(66), rgb(60, 50, 50)); t.fillTriangle(lx - SX(13), gy - SY(62), lx, gy - SY(86), lx + SX(13), gy - SY(62), lamp ? rgb(255, 232, 160) : rgb(70, 62, 66));
+    t.fillRect(lx - 1, gy - SY(66), 3, SY(66), rgb(60, 50, 50)); fillTri(t, lx - SX(13), gy - SY(62), lx, gy - SY(86), lx + SX(13), gy - SY(62), lamp ? rgb(255, 232, 160) : rgb(70, 62, 66));
     const float give = out3(prog(tt, 15800, 17600));
     const int hx = scrX() + SX(94), kx = ch - (int)(give * SX(62)), ky = gy - SY(34) - (int)(sinf(give * 3.14159f) * SY(16)) + (int)(give * SY(16));
     if (lamp) {
         tagAt(t, kx, ky, SY(12));
-        t.fillRect(kx - SX(5), ky - SY(3), SX(3), SY(3), C_INK); t.fillRect(kx + SX(3), ky - SY(3), SX(3), SY(3), C_INK);
-        if (tt >= 15800) { t.drawCircle(kx - SX(15), ky + SY(4), SY(4), C_YEL); for (int i = 0; i < 2; i++) { t.fillRect(kx - SX(18) + i * SX(5), ky + SY(8), SX(2), SY(9), i ? rgb(210, 210, 220) : C_YEL); t.fillRect(kx - SX(16) + i * SX(5), ky + SY(14), SX(2), SY(2), i ? rgb(210, 210, 220) : C_YEL); } }   // his keys
+        box4(t, kx, ky, at4(-5, -3, 3, 3), C_INK); box4(t, kx, ky, at4(3, -3, 3, 3), C_INK);
+        if (tt >= 15800) { t.drawCircle(kx - SX(15), ky + SY(4), SY(4), C_YEL); for (int i = 0; i < 2; i++) { box4(t, kx - SX(18) + i * SX(5), ky, at4(0, 8, 2, 9), i ? rgb(210, 210, 220) : C_YEL); box4(t, kx - SX(16) + i * SX(5), ky, at4(0, 14, 2, 2), i ? rgb(210, 210, 220) : C_YEL); } }   // his keys
     }
     const bool other = tt >= 20200;
     squachy(t, wear(O_PARKA), hx, gy + SY(4), tt, 0.95f, false, other ? VP::LOOK_AROUND : tt >= 17600 ? VP::CHEER : lamp && tt < 15800 ? VP::STARTLED : VP::NONE);
@@ -240,8 +240,8 @@ MovieLabel mDrones(TFT_eSPI& t, uint32_t tt) {
     skyBand(t, scrY(), gy, rgb(5, 8, 24), rgb(26, 42, 74)); starsIn(t, 36, tt);
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(42, 90, 52));
     const int fx = scrX() + SX(20);
-    t.fillRect(fx, gy - SY(24), SX(40), SY(24), rgb(18, 12, 8)); t.fillTriangle(fx - SX(4), gy - SY(24), fx + SX(44), gy - SY(24), fx + SX(20), gy - SY(40), rgb(18, 12, 8));
-    t.fillRect(fx + SX(8), gy - SY(17), SX(9), SY(8), C_YEL); t.fillRect(fx + SX(24), gy - SY(17), SX(9), SY(17), tt > 5600 ? rgb(255, 216, 138) : rgb(40, 26, 18));
+    box4(t, fx, gy, at4(0, -24, 40, 24), rgb(18, 12, 8)); fillTri(t, fx - SX(4), gy - SY(24), fx + SX(44), gy - SY(24), fx + SX(20), gy - SY(40), rgb(18, 12, 8));
+    box4(t, fx, gy, at4(8, -17, 9, 8), C_YEL); box4(t, fx, gy, at4(24, -17, 9, 17), tt > 5600 ? rgb(255, 216, 138) : rgb(40, 26, 18));
     // where drone i belongs, in shape k
     const int cx = scrX() + scrW() * 56 / 100, cy = scrY() + SY(36);
     auto spot = [&](int k, int i, int& x, int& y) {
@@ -262,7 +262,7 @@ MovieLabel mDrones(TFT_eSPI& t, uint32_t tt) {
         const uint32_t drop = 17600 + (uint32_t)(unit(i * 17) * 2600);
         if (!last && tt >= drop) { const float q = (tt - drop) / 700.0f; const int gx = x + (int)((unit(i * 5) - 0.5f) * SX(60)), gyy = gy + SY(2) + (int)(unit(i * 3) * SY(7)); x = q >= 1 ? gx : x + (int)((gx - x) * q); y = q >= 1 ? gyy : y + (int)((gyy - y) * q * q); c = rgb(90, 90, 100); }
         if (last && tt >= 20600) { x = cx + (int)(sinf(tt / 900.0f) * SX(8)); y = cy + (int)(sinf(tt / 500.0f) * SY(3)); c = (tt / 500) & 1 ? C_YEL : rgb(120, 100, 0); }
-        t.drawFastHLine(x - SX(4), y - SY(2), SX(9), rgb(130, 130, 144)); t.fillRect(x - SX(2), y - SY(1), SX(5), SY(4), c);
+        t.drawFastHLine(x - SX(4), y - SY(2), SX(9), rgb(130, 130, 144)); box4(t, x, y, at4(-2, -1, 5, 4), c);
     }
     if (tt > 5600) squachy(t, wear(O_PLAIN), fx + SX(28) + (int)(prog(tt, 5600, 7600) * SX(34)), gy + SY(6), tt, 0.62f, false, tt >= 17800 && tt < 20600 ? VP::STARTLED : tt >= 11600 && tt < 14200 ? VP::NONE : VP::NONE, tt > 7600 && tt < 9200);
     if (tt >= 11800 && tt < 14200) return { "NO.", fx + SX(62), gy - SY(46) };
@@ -274,9 +274,9 @@ MovieLabel mDrones(TFT_eSPI& t, uint32_t tt) {
 // THE WATCHER ON THE POLE (plate readers): it reads everything that goes by.
 // Everything. Then the city puts up a second one, and they see each other.
 void poleAt(TFT_eSPI& t, int x, int top, int gy, int dir, uint32_t tt, bool on) {
-    t.fillRect(x - SX(2), top, SX(4), gy - top, rgb(42, 42, 48)); t.fillRect(x - SX(9), top - SY(2), SX(18), SY(4), rgb(42, 42, 48));
-    t.fillRect(x + (dir > 0 ? 0 : -SX(20)), top + SY(3), SX(20), SY(11), rgb(70, 70, 84)); t.fillRect(x + (dir > 0 ? SX(18) : -SX(22)), top + SY(5), SX(4), SY(7), rgb(24, 24, 30));
-    if (on) t.fillRect(x + dir * SX(8), top + SY(6), SX(3), SY(3), (tt / 500) & 1 ? C_RED : rgb(96, 0, 0));
+    t.fillRect(x - SX(2), top, SX(4), gy - top, rgb(42, 42, 48)); box4(t, x, top, at4(-9, -2, 18, 4), rgb(42, 42, 48));
+    box4(t, x + (dir > 0 ? 0 : -SX(20)), top, at4(0, 3, 20, 11), rgb(70, 70, 84)); box4(t, x + (dir > 0 ? SX(18) : -SX(22)), top, at4(0, 5, 4, 7), rgb(24, 24, 30));
+    if (on) box4(t, x + dir * SX(8), top, at4(0, 6, 3, 3), (tt / 500) & 1 ? C_RED : rgb(96, 0, 0));
 }
 MovieLabel mPole(TFT_eSPI& t, uint32_t tt) {
     const int gy = mGy();
@@ -288,14 +288,14 @@ MovieLabel mPole(TFT_eSPI& t, uint32_t tt) {
     const int idx = tt < 1000 ? -1 : (int)((tt - 1000) / 3000); const uint32_t it = tt < 1000 ? 0 : (tt - 1000) % 3000;
     if (!love) {   // the cone it looks through
         const bool two = tt >= 13400;
-        if (!two) t.fillTriangle(px + SX(22), top + SY(8), px + SX(66), gy, px + SX(130), gy, rgb(70, 24, 34));
+        if (!two) fillTri(t, px + SX(22), top + SY(8), px + SX(66), gy, px + SX(130), gy, rgb(70, 24, 34));
     }
     if (idx >= 0 && idx < 4) {   // what goes by
         const int x = scrX() + scrW() + SX(10) - (int)(it * (uint32_t)(scrW() + SX(70)) / 3000);
         if (idx == 0) carAt(t, x, gy + SY(6), rgb(90, 106, 190));
         else if (idx == 1) {
             cowAt(t, x, gy + SY(4), (it / 200) & 1);
-        } else if (idx == 2) { t.fillEllipse(x + SX(20), gy - SY(30), SX(24), SY(9), rgb(210, 214, 230)); t.fillCircle(x + SX(12), gy - SY(37), SY(9), rgb(210, 214, 230)); t.fillCircle(x + SX(28), gy - SY(39), SY(11), rgb(210, 214, 230)); }
+        } else if (idx == 2) { oval4(t, x, gy, at4(20, -30, 24, 9), rgb(210, 214, 230)); dot3(t, x, gy, at4(12, -37, 9, 0), rgb(210, 214, 230)); dot3(t, x, gy, at4(28, -39, 11, 0), rgb(210, 214, 230)); }
         else squachy(t, wear(O_SHARK), x + SX(20), gy + SY(6), tt, 0.85f, false, VP::NONE);
     }
     poleAt(t, px, top, gy, 1, tt, true);
@@ -311,7 +311,7 @@ MovieLabel mPole(TFT_eSPI& t, uint32_t tt) {
     if (love) for (int i = 0; i < 4; i++) {   // hearts, both ways
         const uint32_t h = (tt + i * 650) % 2600; const float q = h / 2600.0f; const bool r = i & 1;
         const int x = r ? px + SX(24) + (int)(q * (qx - px - SX(48))) : qx - SX(24) - (int)(q * (qx - px - SX(48))), y = gy - SY(16) - (int)(sinf(q * 3.14159f) * SY(14)), s = SY(4);
-        t.fillCircle(x - s / 2 - 1, y, s / 2 + 1, C_PINK); t.fillCircle(x + s / 2 + 1, y, s / 2 + 1, C_PINK); t.fillTriangle(x - s - 1, y + 1, x + s + 1, y + 1, x, y + s + 3, C_PINK);
+        t.fillCircle(x - s / 2 - 1, y, s / 2 + 1, C_PINK); t.fillCircle(x + s / 2 + 1, y, s / 2 + 1, C_PINK); fillTri(t, x - s - 1, y + 1, x + s + 1, y + 1, x, y + s + 3, C_PINK);
     }
     if (tt >= 19000) return { "THEY SAVED EACH OTHER.", scrX() + scrW() / 2, H < 180 ? ly + 4 + rows * LH + 8 : gy - SY(42) };
     return { nullptr, 0, 0 };
@@ -321,24 +321,24 @@ MovieLabel mPole(TFT_eSPI& t, uint32_t tt) {
 // garage, a sunroof, the shark tank. The shark was taking notes.
 MovieLabel mDolphin(TFT_eSPI& t, uint32_t tt) {
     const int gy = mGy(), sea = gy - SY(6), bx = scrX() + SX(96);   // the beach, then the sea
-    skyBand(t, scrY(), sea, rgb(94, 200, 255), rgb(200, 240, 255)); t.fillCircle(scrX() + scrW() - SX(90), scrY() + SY(18), SY(11), rgb(255, 242, 160));
-    t.fillRect(bx, sea, scrX() + scrW() - bx, scrB() - sea, rgb(26, 106, 176)); t.fillRect(scrX(), gy, bx - scrX(), scrB() - gy, rgb(232, 210, 138)); t.fillTriangle(bx, gy, bx, scrB(), bx + SX(16), scrB(), rgb(232, 210, 138));
+    skyBand(t, scrY(), sea, rgb(94, 200, 255), rgb(200, 240, 255)); dot3(t, scrX() + scrW(), scrY(), at4(-90, 18, 11, 0), rgb(255, 242, 160));
+    t.fillRect(bx, sea, scrX() + scrW() - bx, scrB() - sea, rgb(26, 106, 176)); t.fillRect(scrX(), gy, bx - scrX(), scrB() - gy, rgb(232, 210, 138)); fillTri(t, bx, gy, bx, scrB(), bx + SX(16), scrB(), rgb(232, 210, 138));
     for (int i = 0; i < scrX() + scrW() - bx - SX(6); i += SX(12)) t.fillRect(bx + i + (int)((tt / 40) % SX(6)), sea + SY(5) + ((i / SX(12)) & 1) * SY(7), SX(6), 2, rgb(138, 208, 255));
     const bool shut = tt >= 19000 && tt < 22600;
     const float door = tt < 19000 ? prog(tt, 2200, 3000) : shut ? 1 - prog(tt, 19000, 19700) : prog(tt, 22600, 23400);   // the garage
     const int hx = scrX() + SX(8), hw = SX(78), dx = hx + SX(14), dw = SX(50), dh = SY(34);
-    t.fillRect(hx, gy - SY(50), hw, SY(50), rgb(236, 224, 200)); t.fillTriangle(hx - SX(5), gy - SY(50), hx + hw + SX(5), gy - SY(50), hx + hw / 2, gy - SY(74), rgb(180, 70, 60));
+    t.fillRect(hx, gy - SY(50), hw, SY(50), rgb(236, 224, 200)); fillTri(t, hx - SX(5), gy - SY(50), hx + hw + SX(5), gy - SY(50), hx + hw / 2, gy - SY(74), rgb(180, 70, 60));
     t.fillRect(dx, gy - dh, dw, dh, rgb(40, 34, 40));
     const bool roof = tt >= 5700;
-    if (tt < 19000) { t.fillRect(dx + SX(3), gy - SY(13), dw - SX(6), SY(9), rgb(200, 58, 58)); t.fillRect(dx + SX(12), gy - SY(21), SX(26), SY(9), rgb(200, 58, 58)); t.fillRect(dx + SX(14), gy - SY(19), SX(22), SY(5), rgb(170, 210, 230)); if (roof) t.fillRect(dx + SX(30), gy - SY(28), SX(3), SY(8), rgb(200, 58, 58)); for (int i = 0; i < 2; i++) t.fillCircle(dx + SX(12) + i * SX(26), gy - SY(3), SY(4), C_BLACK); }
-    else { t.fillEllipse(dx + SX(24), gy - SY(10), SX(18), SY(8), rgb(255, 138, 42)); t.fillRect(dx + SX(12), gy - SY(13), 2, 2, C_BLACK); if (!shut) t.fillEllipse(dx + SX(8), gy - SY(8), SX(3), SY(2), rgb(200, 90, 20)); }   // him, hiding
+    if (tt < 19000) { t.fillRect(dx + SX(3), gy - SY(13), dw - SX(6), SY(9), rgb(200, 58, 58)); box4(t, dx, gy, at4(12, -21, 26, 9), rgb(200, 58, 58)); box4(t, dx, gy, at4(14, -19, 22, 5), rgb(170, 210, 230)); if (roof) box4(t, dx, gy, at4(30, -28, 3, 8), rgb(200, 58, 58)); for (int i = 0; i < 2; i++) dot3(t, dx + SX(12) + i * SX(26), gy, at4(0, -3, 4, 0), C_BLACK); }
+    else { oval4(t, dx, gy, at4(24, -10, 18, 8), rgb(255, 138, 42)); t.fillRect(dx + SX(12), gy - SY(13), 2, 2, C_BLACK); if (!shut) oval4(t, dx, gy, at4(8, -8, 3, 2), rgb(200, 90, 20)); }   // him, hiding
     const int cover = (int)((1 - door) * dh); t.fillRect(dx, gy - dh, dw, cover, rgb(206, 200, 190)); for (int y = 0; y < cover; y += SY(7)) t.drawFastHLine(dx, gy - dh + y, dw, rgb(170, 164, 154));
     // the tank
     const int tx = scrX() + scrW() - SX(66), tw = SX(56), th = SY(36); const bool open = tt >= 9300; const bool out = tt >= 11200;
     t.fillRect(tx, sea - th, tw, th, rgb(70, 160, 210)); t.drawRect(tx, sea - th, tw, th, rgb(230, 240, 250));
-    if (!out) { const int sx = tx + tw / 2 + (int)(sinf(tt / 500.0f) * SX(14)); t.fillTriangle(sx - SX(8), sea - SY(8), sx, sea - SY(24), sx + SX(8), sea - SY(8), rgb(90, 100, 120)); }
-    if (open) t.fillRect(tx - SX(3), sea - th - SY(18), SX(4), SY(18), rgb(230, 240, 250)); else t.fillRect(tx - SX(2), sea - th, SX(5), th, rgb(230, 240, 250));
-    t.fillRect(tx + SX(10), sea - th - SY(14), SX(36), SY(12), rgb(250, 230, 90)); lblC(t, tx + SX(28), sea - th - SY(8), "SHARK", C_INK, SX(34), 9);
+    if (!out) { const int sx = tx + tw / 2 + (int)(sinf(tt / 500.0f) * SX(14)); fillTri(t, sx - SX(8), sea - SY(8), sx, sea - SY(24), sx + SX(8), sea - SY(8), rgb(90, 100, 120)); }
+    if (open) box4(t, tx, sea - th, at4(-3, -18, 4, 18), rgb(230, 240, 250)); else t.fillRect(tx - SX(2), sea - th, SX(5), th, rgb(230, 240, 250));
+    box4(t, tx, sea - th, at4(10, -14, 36, 12), rgb(250, 230, 90)); lblC(t, tx + SX(28), sea - th - SY(8), "SHARK", C_INK, SX(34), 9);
     // three leaps, three presses
     const uint32_t leap = tt < 600 ? 9 : (tt - 600) / 3500; const float ph = tt < 600 ? 0 : ((tt - 600) % 3500) / 2900.0f;
     if (leap < 3 && ph < 1) {
@@ -352,7 +352,7 @@ MovieLabel mDolphin(TFT_eSPI& t, uint32_t tt) {
         const float q = prog(tt, 11600, 18800); const float z = q < 0.5f ? q * 2 : (1 - q) * 2; const int dir = q < 0.5f ? 1 : -1;
         const int x = bx + SX(10) + (int)(z * SX(110)), y = sea - (int)(fabsf(sinf(tt / 260.0f)) * SY(22)), fx = x - dir * SX(44);
         dolphinAt(t, x, y, dir, 0);
-        if (fx > bx) { t.fillTriangle(fx - SX(9), sea + SY(2), fx + dir * SX(3) - SX(2), sea - SY(16), fx + SX(9), sea + SY(2), rgb(90, 100, 120)); t.drawFastHLine(fx - SX(14), sea + SY(3), SX(28), C_WHITE); }
+        if (fx > bx) { fillTri(t, fx - SX(9), sea + SY(2), fx + dir * SX(3) - SX(2), sea - SY(16), fx + SX(9), sea + SY(2), rgb(90, 100, 120)); t.drawFastHLine(fx - SX(14), sea + SY(3), SX(28), C_WHITE); }
         return { nullptr, 0, 0 };
     }
     if (tt >= 19400) {   // on foot now
@@ -379,7 +379,7 @@ MovieLabel mGlasses(TFT_eSPI& t, uint32_t tt) {
     skyline(t, gy, rgb(14, 8, 24), true, tt);
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(58, 42, 72));
     // REC, the count, the chat
-    if (!ended && (tt / 600) % 2 == 0) t.fillCircle(scrX() + SX(9), scrY() + SY(9), SY(3), C_RED);
+    if (!ended && (tt / 600) % 2 == 0) dot3(t, scrX(), scrY(), at4(9, 9, 3, 0), C_RED);
     if (!ended) small(t, scrX() + SX(16), scrY() + SY(4), "REC", C_RED);
     char cnt[24]; snprintf(cnt, sizeof cnt, "%lu WATCHING", (unsigned long)(ended ? (tt >= 21600 ? 1 : 0) : tt < 12000 ? 1200 + tt / 23 : 1721 - (unsigned)(prog(tt, 12000, 15600) * 1019)));
     const int pw = SX(92) > 92 ? SX(92) : 92, px = scrX() + scrW() - pw - SX(4), py = scrY() + SY(18), ph = SY(70);
@@ -412,8 +412,8 @@ MovieLabel mEar(TFT_eSPI& t, uint32_t tt) {
     skyBand(t, scrY(), gy, rgb(14, 58, 74), rgb(106, 168, 160)); skyline(t, gy, rgb(10, 40, 48), false, tt);
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(74, 90, 94)); t.fillRect(scrX(), gy, scrW(), 2, rgb(106, 122, 126));
     const int px = scrX() + SX(70);
-    t.fillRect(px - 2, scrY() + SY(46), SX(5), gy - scrY() - SY(46), rgb(30, 36, 40)); t.fillRect(px - SX(8), gy - SY(4), SX(17), SY(4), rgb(30, 36, 40));
-    t.fillRect(px - SX(34), scrY() + SY(96), SX(34), SY(3), rgb(30, 36, 40));   // an arm for the moth
+    t.fillRect(px - 2, scrY() + SY(46), SX(5), gy - scrY() - SY(46), rgb(30, 36, 40)); box4(t, px, gy, at4(-8, -4, 17, 4), rgb(30, 36, 40));
+    box4(t, px, scrY(), at4(-34, 96, 34, 3), rgb(30, 36, 40));   // an arm for the moth
     const int heard = (int)(tt / 3600); const float big = 1.0f + 0.07f * (heard > 5 ? 5 : heard);
     const bool sneeze = tt >= 19500 && tt < 21500;
     const int ex = px + 2 + (sneeze ? (int)(sinf(tt / 30.0f) * 2) : 0), ey = scrY() + SY(28);
@@ -430,7 +430,7 @@ MovieLabel mEar(TFT_eSPI& t, uint32_t tt) {
         const float q = prog(tt, 13000, 17600); const bool go = q < 1; const int hop = go ? (int)(fabsf(sinf(tt / 150.0f)) * SY(4)) : sneeze ? (int)(fabsf(sinf(tt / 110.0f)) * SY(7)) : 0;
         const int wx = scrX() + scrW() + SX(14) - (int)(q * (scrX() + scrW() + SX(14) - px - SX(54))), wy = gy - SY(19) - hop;
         for (int l = -1; l <= 1; l += 2) { const int lift = go && (((tt / 150) & 1) == (l < 0)) ? SY(3) : 0; t.fillRect(wx + l * SX(4) - 1, wy + SY(10), 3, SY(12) + hop - lift, rgb(216, 138, 104)); t.fillRect(wx + l * SX(4) - SX(4), wy + SY(21) + hop - lift, SX(6), SY(2) + 1, rgb(216, 138, 104)); }
-        t.fillEllipse(wx, wy, SX(10), SY(15), rgb(240, 176, 144)); t.fillEllipse(wx - SX(1), wy, SX(6), SY(10), rgb(216, 138, 104)); t.fillEllipse(wx - SX(2), wy + SY(1), SX(3), SY(6), rgb(184, 106, 80)); t.fillCircle(wx + 1, wy + SY(10), SY(5), rgb(240, 176, 144));
+        oval4(t, wx, wy, at4(0, 0, 10, 15), rgb(240, 176, 144)); oval4(t, wx, wy, at4(-1, 0, 6, 10), rgb(216, 138, 104)); oval4(t, wx, wy, at4(-2, 1, 3, 6), rgb(184, 106, 80)); dot3(t, wx + 1, wy, at4(0, 10, 5, 0), rgb(240, 176, 144));
     }
     if (sneeze) {
         lblC(t, ex, ey + ry + SY(14), "ACHOO!", C_YEL, SX(80));
@@ -459,9 +459,9 @@ MovieLabel mWardrive(TFT_eSPI& t, uint32_t tt) {
     t.fillRect(dx + SX(4), dy + SY(4), SX(8), dh - SY(8), rgb(150, 20, 40)); t.fillRect(dx + dw - SX(12), dy + SY(4), SX(8), dh - SY(8), rgb(150, 20, 40));
     {   // this movie, an hour's drive smaller: the car, and its own drive-in
         const int ix = dx + SX(14), iw = dw - SX(28), ih = dh - SY(10), iy = dy + SY(4), rx = ix + iw - SX(34), base = iy + ih * 70 / 100;
-        t.fillRect(ix, iy, iw, ih, rgb(20, 26, 56)); t.fillRect(ix, base, iw, iy + ih - base, rgb(42, 42, 48)); t.fillRect(rx, iy + SY(4), SX(30), SY(17), rgb(216, 212, 200)); t.fillRect(rx + SX(3), iy + SY(6), SX(24), SY(12), rgb(20, 26, 56));
-        t.fillRect(rx + SX(17), iy + SY(7), SX(8), SY(5), rgb(216, 212, 200)); t.fillRect(rx + SX(5) + (int)(prog(tt, 0, 17000) * SX(9)), iy + SY(14), SX(4), SY(2), rgb(200, 58, 58));
-        const int mx = ix + SX(4) + (int)(prog(tt, 0, 17000) * (iw - SX(24))); t.fillRect(mx, base - SY(2), SX(15), SY(5), rgb(200, 58, 58)); t.fillRect(mx + SX(3), base - SY(6), SX(8), SY(4), rgb(168, 42, 42)); t.fillRect(mx + SX(6), base - SY(16), 1, SY(10), rgb(216, 216, 224)); t.fillRect(mx + SX(2), base + SY(2), SX(3), SY(3), C_BLACK); t.fillRect(mx + SX(10), base + SY(2), SX(3), SY(3), C_BLACK);
+        t.fillRect(ix, iy, iw, ih, rgb(20, 26, 56)); t.fillRect(ix, base, iw, iy + ih - base, rgb(42, 42, 48)); box4(t, rx, iy, at4(0, 4, 30, 17), rgb(216, 212, 200)); box4(t, rx, iy, at4(3, 6, 24, 12), rgb(20, 26, 56));
+        box4(t, rx, iy, at4(17, 7, 8, 5), rgb(216, 212, 200)); box4(t, rx + SX(5) + (int)(prog(tt, 0, 17000) * SX(9)), iy, at4(0, 14, 4, 2), rgb(200, 58, 58));
+        const int mx = ix + SX(4) + (int)(prog(tt, 0, 17000) * (iw - SX(24))); box4(t, mx, base, at4(0, -2, 15, 5), rgb(200, 58, 58)); box4(t, mx, base, at4(3, -6, 8, 4), rgb(168, 42, 42)); t.fillRect(mx + SX(6), base - SY(16), 1, SY(10), rgb(216, 216, 224)); box4(t, mx, base, at4(2, 2, 3, 3), C_BLACK); box4(t, mx, base, at4(10, 2, 3, 3), C_BLACK);
     }
     for (int i = 0; i < 3; i++) { const int hx = scrX() + SX(8) + i * SX(48); houseAt(t, hx, gy, SX(32), SY(22), rgb(58, 48, 72), rgb(36, 28, 48), (i + tt / 2000) & 1); ringsAt(t, hx + SX(16), gy - SY(40), tt + i * 300, rgb(120, 220, 255), 2, 16, 3.7f, 5.7f); }
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(42, 42, 48));
@@ -480,7 +480,7 @@ MovieLabel mWardrive(TFT_eSPI& t, uint32_t tt) {
     t.fillCircle(cx - 18 * Q, cy - 2 * Q, 6 * Q, C_BLACK); t.fillCircle(cx + 18 * Q, cy - 2 * Q, 6 * Q, C_BLACK);
     const float wr = tt / 120.0f; for (int w = -1; w <= 1; w += 2) { t.fillCircle(cx + w * 18 * Q, cy - 2 * Q, 2 * Q, rgb(136, 136, 136)); if (!dry) t.drawLine(cx + w * 18 * Q, cy - 2 * Q, cx + w * 18 * Q + (int)(cosf(wr) * 5 * Q), cy - 2 * Q + (int)(sinf(wr) * 5 * Q), rgb(90, 90, 90)); }
     t.fillRect(cx + 28 * Q, cy - 12 * Q, 3 * Q, 3 * Q, rgb(255, 246, 176));
-    if (!dry) t.fillTriangle(cx + 31 * Q, cy - 11 * Q, cx + 31 * Q + SX(40), cy - 18 * Q, cx + 31 * Q + SX(40), cy - 4 * Q, mix565(rgb(255, 246, 176), rgb(42, 42, 48), 0.75f));
+    if (!dry) fillTri(t, cx + 31 * Q, cy - 11 * Q, cx + 31 * Q + SX(40), cy - 18 * Q, cx + 31 * Q + SX(40), cy - 4 * Q, mix565(rgb(255, 246, 176), rgb(42, 42, 48), 0.75f));
     for (int d = -1; d <= 1; d++) t.drawLine(cx - 6 * Q + d, cy - 28 * Q, cx - 4 * Q + d, cy - 28 * Q - SY(46), rgb(216, 216, 224));
     const int ax = cx - 4 * Q, ay = cy - 28 * Q - SY(48);
     t.fillCircle(ax, ay, SY(3), C_PINK);
@@ -515,17 +515,17 @@ MovieLabel mDoorbell(TFT_eSPI& t, uint32_t tt) {
         const int bx = hx + SX(30), by = gy - SY(18);
         if (!rise) {
             const bool on = abs(wx - bx) < SX(26);
-            t.fillRect(bx - SX(3), by - SY(5), SX(6), SY(10), rgb(34, 34, 34)); t.fillCircle(bx, by - 1, SY(2), on ? C_CYAN : rgb(26, 58, 72));
+            box4(t, bx, by, at4(-3, -5, 6, 10), rgb(34, 34, 34)); t.fillCircle(bx, by - 1, SY(2), on ? C_CYAN : rgb(26, 58, 72));
             if (on) { dotArc(t, bx, by - 1, SY(5) + (int)((tt / 60) % 6), 0, 6.28f, C_CYAN); lit = bx; who = i; }
-        } else t.fillRect(bx - SX(3), by - SY(5), SX(6), SY(10), rgb(20, 14, 20));   // an empty mount
+        } else box4(t, bx, by, at4(-3, -5, 6, 10), rgb(20, 14, 20));   // an empty mount
     }
     squachy(t, wear(O_PARKA), rise ? scrX() + SX(182) - (int)(prog(tt, 10500, 13000) * SX(46)) : wx, gy + SY(4), tt, 1.0f, false, tt >= 22400 ? VP::CHEER : rise && tt > 11200 ? VP::STARTLED : VP::NONE);
     if (rise) {   // the bells, on little legs, coming after him
         for (int i = 0; i < 4; i++) {
             const int start = scrX() + SX(42) + i * SX(68); const float q = prog(tt, 10500 + i * 400, 16500 + i * 300);
             const int bx = start + (int)(q * (scrX() + SX(136) + (i < 2 ? -SX(80) + i * SX(36) : SX(44) + (i - 2) * SX(36)) - start)), hop = q < 1 ? (int)(fabsf(sinf((tt + i * 200) / 180.0f)) * SY(4)) : 0, by = gy - SY(10) - hop;
-            t.fillRoundRect(bx - SX(6), by - SY(16), SX(12), SY(18), SY(3), rgb(34, 34, 40)); t.drawRoundRect(bx - SX(6), by - SY(16), SX(12), SY(18), SY(3), rgb(90, 90, 110));
-            t.fillCircle(bx, by - SY(9), SY(3), C_CYAN); t.fillCircle(bx, by - SY(9), SY(1), C_WHITE);
+            soft4(t, bx, by, at4(-6, -16, 12, 18), SY(3), rgb(34, 34, 40)); t.drawRoundRect(bx - SX(6), by - SY(16), SX(12), SY(18), SY(3), rgb(90, 90, 110));
+            dot3(t, bx, by, at4(0, -9, 3, 0), C_CYAN); dot3(t, bx, by, at4(0, -9, 1, 0), C_WHITE);
             for (int l = -1; l <= 1; l += 2) { t.fillRect(bx + l * SX(3) - 1, by + SY(2), 3, SY(8) + (l < 0 ? hop : 0), rgb(34, 34, 40)); t.fillRect(bx + l * SX(3) - 2, by + SY(9) + (l < 0 ? hop : 0), SX(5), 2, rgb(34, 34, 40)); }
         }
         if (tt >= 18000) parcelAt(t, scrX() + SX(184) - (int)(out3(prog(tt, 20400, 21600)) * SX(22)), gy - SY(26), SY(9));
@@ -543,20 +543,20 @@ MovieLabel mSmoke(TFT_eSPI& t, uint32_t tt) {
     const bool night = tt >= 20800;
     skyBand(t, scrY(), gy, night ? rgb(34, 34, 60) : rgb(200, 184, 144), night ? rgb(22, 22, 44) : rgb(138, 122, 90)); t.fillRect(scrX(), scrY(), scrW(), SY(16), night ? rgb(46, 46, 74) : rgb(232, 224, 200)); t.fillRect(scrX(), scrY() + SY(16), scrW(), 2, rgb(168, 152, 112));
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(106, 74, 48)); for (int i = 0; i < scrW(); i += SX(30)) t.drawFastVLine(scrX() + i, gy, scrB() - gy, rgb(90, 58, 32));
-    t.fillRect(scrX() + SX(22), gy - SY(58), SX(36), SY(46), rgb(58, 90, 106)); t.fillRect(scrX() + SX(26), gy - SY(54), SX(28), SY(18), night ? rgb(10, 12, 30) : rgb(154, 208, 224)); if (night) t.fillCircle(scrX() + SX(44), gy - SY(46), SY(4), rgb(246, 238, 200));   // a window
+    box4(t, scrX(), gy, at4(22, -58, 36, 46), rgb(58, 90, 106)); box4(t, scrX(), gy, at4(26, -54, 28, 18), night ? rgb(10, 12, 30) : rgb(154, 208, 224)); if (night) dot3(t, scrX(), gy, at4(44, -46, 4, 0), rgb(246, 238, 200));   // a window
     const int cx = scrX() + SX(150);
-    t.fillRect(cx - SX(48), gy - SY(26), SX(96), SY(22), rgb(122, 42, 58)); t.fillRect(cx - SX(52), gy - SY(40), SX(104), SY(16), rgb(138, 58, 74));   // the couch
+    box4(t, cx, gy, at4(-48, -26, 96, 22), rgb(122, 42, 58)); box4(t, cx, gy, at4(-52, -40, 104, 16), rgb(138, 58, 74));   // the couch
     const int tx = scrX() + scrW() - SX(36);
-    t.fillRect(tx - SX(18), gy - SY(22), SX(36), SY(22), rgb(80, 54, 36));
+    box4(t, tx, gy, at4(-18, -22, 36, 22), rgb(80, 54, 36));
     pet(t, Squachy::PetId::TOASTER, tx, gy - SY(22), tt);
     const bool foil = tt >= 7500 && tt < 14000, toast = tt >= 15500, alarm = tt >= 16000 && tt < 20500;
     const int sx = cx + (int)(sinf(tt / 2600.0f) * SX(26));
     const Costume c = foil ? Costume{ -1, O_TINFOIL } : CAST_HOST;
     squachy(t, c, sx, gy + SY(4), tt, 1.15f, false, alarm ? VP::STARTLED : night ? VP::SAD : foil ? VP::CHEER : VP::NONE);
-    if (toast) { const float q = prog(tt, 15500, 16400); const int ty = gy - SY(26) - (int)(sinf(q * 3.14159f) * SY(30)); t.fillRect(tx - SX(6), ty - SY(8), SX(12), SY(10), rgb(214, 160, 90)); t.drawRect(tx - SX(6), ty - SY(8), SX(12), SY(10), rgb(120, 70, 30)); }
+    if (toast) { const float q = prog(tt, 15500, 16400); const int ty = gy - SY(26) - (int)(sinf(q * 3.14159f) * SY(30)); box4(t, tx, ty, at4(-6, -8, 12, 10), rgb(214, 160, 90)); t.drawRect(tx - SX(6), ty - SY(8), SX(12), SY(10), rgb(120, 70, 30)); }
     // the detector, and its eye
     const int dx = scrX() + scrW() / 2, dy = scrY() + SY(18);
-    t.fillEllipse(dx, dy + 2, SX(28), SY(9), rgb(246, 242, 234)); t.fillEllipse(dx, dy + SY(6), SX(20), SY(5), rgb(220, 214, 200));
+    oval4(t, dx, dy + 2, at4(0, 0, 28, 9), rgb(246, 242, 234)); oval4(t, dx, dy, at4(0, 6, 20, 5), rgb(220, 214, 200));
     for (int i = -2; i <= 2; i++) t.drawFastVLine(dx + i * SX(5), dy - SY(2), SY(4), rgb(200, 196, 186));
     const float at = (float)(sx - dx) / (scrW() / 2), sneak = tt < 12000 ? prog(tt, 10300, 11300) : 0; const float look = foil ? -1.0f + (at + 1.0f) * sneak : at;   // it sulks. It peeks. It was never peeking
     const int lx = dx + (int)(look * SX(12)), ly = dy + SY(7);
@@ -572,7 +572,7 @@ MovieLabel mSmoke(TFT_eSPI& t, uint32_t tt) {
 // hilltop, to a shark in a captain's hat. He answers.
 MovieLabel mLora(TFT_eSPI& t, uint32_t tt) {
     const int gy = mGy(), seaX = scrX() + scrW() * 70 / 100;
-    skyBand(t, scrY(), gy, rgb(255, 138, 90), rgb(90, 42, 106)); t.fillCircle(scrX() + scrW() * 78 / 100, gy - SY(30), SY(16), rgb(255, 216, 138));
+    skyBand(t, scrY(), gy, rgb(255, 138, 90), rgb(90, 42, 106)); dot3(t, scrX() + scrW() * 78 / 100, gy, at4(0, -30, 16, 0), rgb(255, 216, 138));
     t.fillRect(seaX, gy - SY(18), scrX() + scrW() - seaX, scrB() - gy + SY(18), rgb(40, 70, 140));
     for (int i = 0; i < 4; i++) t.drawFastHLine(seaX + SX(6) + (int)((tt / 60 + i * 23) % 40), gy - SY(12) + i * SY(6), SX(14), rgb(140, 180, 255));
     for (int x = scrX(); x < seaX; x += 2) {   // the hills
@@ -580,11 +580,11 @@ MovieLabel mLora(TFT_eSPI& t, uint32_t tt) {
         t.drawFastVLine(x, gy - h1, h1 - h2, rgb(122, 58, 106)); t.drawFastVLine(x, gy - h2, scrB() - gy + h2, rgb(66, 32, 80)); t.drawFastVLine(x + 1, gy - h1, h1 - h2, rgb(122, 58, 106)); t.drawFastVLine(x + 1, gy - h2, scrB() - gy + h2, rgb(66, 32, 80));
     }
     const int TX[3] = { scrX() + SX(26), scrX() + SX(92), scrX() + SX(160) }, TY[3] = { gy - SY(52), gy - SY(60), gy - SY(46) };
-    for (int i = 0; i < 3; i++) { t.fillTriangle(TX[i] - SX(6), TY[i] + SY(30), TX[i], TY[i], TX[i] + SX(6), TY[i] + SY(30), rgb(26, 14, 32)); if (((tt / 500) + i) & 1) t.fillCircle(TX[i], TY[i] - SY(3), SY(2), C_PINK); }
+    for (int i = 0; i < 3; i++) { fillTri(t, TX[i] - SX(6), TY[i] + SY(30), TX[i], TY[i], TX[i] + SX(6), TY[i] + SY(30), rgb(26, 14, 32)); if (((tt / 500) + i) & 1) dot3(t, TX[i], TY[i], at4(0, -3, 2, 0), C_PINK); }
     // the captain, on a raft
     const int rx = scrX() + scrW() - SX(40), bob = (int)(sinf(tt / 500.0f) * SY(2));
     squachy(t, CAST_CAPTJAWS, rx, gy - SY(10) + bob, tt, 0.7f, tt > 15500 && tt < 18500, tt > 12500 && tt < 15000 ? VP::LOOK_AROUND : VP::NONE);
-    t.fillRect(rx - SX(26), gy - SY(10) + bob, SX(52), SY(6), rgb(140, 96, 52));
+    box4(t, rx, gy - SY(10) + bob, at4(-26, 0, 52, 6), rgb(140, 96, 52));
     // the bottle: three hops, then the sea
     auto bottle = [&](int x, int y, float ang) {
         const int dx = (int)(cosf(ang) * SX(12)), dy = (int)(sinf(ang) * SY(12));
@@ -593,9 +593,9 @@ MovieLabel mLora(TFT_eSPI& t, uint32_t tt) {
     };
     if (tt >= 4800 && tt < 9800) {   // the regular mail, passing it
         const float q = prog(tt, 4800, 9800); const int x = scrX() - SX(16) + (int)(q * (scrW() + SX(32))), y = scrY() + SY(34) + (int)(sinf(tt / 300.0f) * SY(3)), up = (tt / 110) & 1 ? -SY(11) : SY(6); const uint16_t g = rgb(206, 208, 224), d = rgb(150, 154, 180);
-        t.fillRect(x - SX(5), y + SY(5), SX(13), SY(9), C_WHITE); t.drawRect(x - SX(5), y + SY(5), SX(13), SY(9), rgb(120, 110, 130)); t.drawLine(x - SX(5), y + SY(5), x + SX(1), y + SY(10), rgb(120, 110, 130)); t.drawLine(x + SX(7), y + SY(5), x + SX(1), y + SY(10), rgb(120, 110, 130));
-        t.fillTriangle(x - SX(8), y, x - SX(18), y - SY(4), x - SX(17), y + SY(4), d); t.fillEllipse(x, y, SX(11), SY(6), g); t.fillCircle(x + SX(10), y - SY(5), SY(4), g); t.fillTriangle(x + SX(13), y - SY(6), x + SX(18), y - SY(4), x + SX(13), y - SY(3), rgb(255, 170, 60)); t.fillRect(x + SX(10), y - SY(6), 2, 2, C_BLACK);
-        t.fillTriangle(x - SX(6), y - 1, x + SX(4), y - 1, x - SX(3), y + up, d);
+        box4(t, x, y, at4(-5, 5, 13, 9), C_WHITE); t.drawRect(x - SX(5), y + SY(5), SX(13), SY(9), rgb(120, 110, 130)); t.drawLine(x - SX(5), y + SY(5), x + SX(1), y + SY(10), rgb(120, 110, 130)); t.drawLine(x + SX(7), y + SY(5), x + SX(1), y + SY(10), rgb(120, 110, 130));
+        fillTri(t, x - SX(8), y, x - SX(18), y - SY(4), x - SX(17), y + SY(4), d); oval4(t, x, y, at4(0, 0, 11, 6), g); dot3(t, x, y, at4(10, -5, 4, 0), g); fillTri(t, x + SX(13), y - SY(6), x + SX(18), y - SY(4), x + SX(13), y - SY(3), rgb(255, 170, 60)); t.fillRect(x + SX(10), y - SY(6), 2, 2, C_BLACK);
+        fillTri(t, x - SX(6), y - 1, x + SX(4), y - 1, x - SX(3), y + up, d);
     }
     if (tt < 12000) {
         const int leg = (int)(tt / 4000); const float q = (tt % 4000) / 4000.0f;
@@ -632,9 +632,9 @@ MovieLabel mBlob(TFT_eSPI& t, uint32_t tt, int n) {
         const float q = fmodf(tt / 1600.0f + i / 4.0f, 1.0f); if (q > 0.9f) continue;
         const int side = (i & 1) ? 1 : -1, sx = cx + side * (scrW() / 2 + SX(10)), sy = scrY() + SY(18) + i * SY(12);
         const int x = sx + (int)((cx - sx) * q), y = sy + (int)((cy - sy) * q) - (int)(sinf(q * 3.14159f) * SY(24));
-        if (i % 3 == 0) { t.fillRect(x - SX(4), y - SY(6), SX(8), SY(12), rgb(200, 204, 216)); t.fillRect(x - SX(3), y - SY(5), SX(6), SY(8), C_CYAN); }
+        if (i % 3 == 0) { box4(t, x, y, at4(-4, -6, 8, 12), rgb(200, 204, 216)); box4(t, x, y, at4(-3, -5, 6, 8), C_CYAN); }
         else if (i % 3 == 1) tagAt(t, x, y, SY(5));
-        else { t.fillRect(x - SX(7), y - SY(3), SX(14), SY(7), rgb(184, 184, 200)); t.fillRect(x - SX(5), y - SY(10), 2, SY(7), rgb(184, 184, 200)); t.fillRect(x + SX(3), y - SY(10), 2, SY(7), rgb(184, 184, 200)); }
+        else { box4(t, x, y, at4(-7, -3, 14, 7), rgb(184, 184, 200)); t.fillRect(x - SX(5), y - SY(10), 2, SY(7), rgb(184, 184, 200)); t.fillRect(x + SX(3), y - SY(10), 2, SY(7), rgb(184, 184, 200)); }
     }
     if (tt >= 22000) { band(t, "7:00 AM. EVERY ALARM IN THE ROOM.", C_YEL); for (int s = -1; s <= 1; s += 2) for (int i = 0; i < 3; i++) dotArc(t, cx, cy, r * 14 / 10 + SY(6) + i * SY(6), s > 0 ? -0.5f : 2.64f, s > 0 ? 0.5f : 3.64f, C_WHITE); }
     // somebody running for it, in a tanooki suit
@@ -644,7 +644,7 @@ MovieLabel mBlob(TFT_eSPI& t, uint32_t tt, int n) {
     if (tt >= 18500 && tt < 21500) {
         const float q = prog(tt, 18500, 21000);
         const int x = cx + (int)(q * SX(70)), y = cy - r - (int)(sinf(q * 3.14159f) * SY(30)) + (int)(q * SY(30));
-        t.fillRect(x - SX(8), y - SY(3), SX(16), SY(7), rgb(184, 184, 200)); t.fillRect(x - SX(6), y - SY(10), 2, SY(7), rgb(184, 184, 200)); t.fillRect(x + SX(4), y - SY(10), 2, SY(7), rgb(184, 184, 200));
+        box4(t, x, y, at4(-8, -3, 16, 7), rgb(184, 184, 200)); t.fillRect(x - SX(6), y - SY(10), 2, SY(7), rgb(184, 184, 200)); t.fillRect(x + SX(4), y - SY(10), 2, SY(7), rgb(184, 184, 200));
         return { "BURP", cx, cy - r - SY(10) };
     }
     return { tt >= 22000 && tt < 24600 ? "BZZZZZZZT" : nullptr, cx, cy - r - SY(8) };
@@ -659,9 +659,9 @@ MovieLabel mQuiet(TFT_eSPI& t, uint32_t tt) {
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(138, 106, 74));
     for (int x = scrX(); x < scrX() + scrW(); x += 2) { const int h = (int)((sinf(x / 31.0f) * 0.5f + 0.5f) * SY(8)); t.fillRect(x, gy - h, 2, h, rgb(106, 74, 58)); }
     const int cx = scrX() + scrW() - SX(58);   // a cactus
-    t.fillRect(cx - SX(4), gy - SY(44), SX(9), SY(46), rgb(30, 58, 36)); t.fillRect(cx - SX(16), gy - SY(30), SX(6), SY(14), rgb(30, 58, 36)); t.fillRect(cx - SX(16), gy - SY(18), SX(14), SY(5), rgb(30, 58, 36));
-    t.fillRect(cx + SX(10), gy - SY(36), SX(6), SY(16), rgb(30, 58, 36)); t.fillRect(cx + SX(4), gy - SY(24), SX(12), SY(5), rgb(30, 58, 36));
-    t.fillEllipse(scrX() + SX(40), gy - SY(2), SX(26), SY(8), rgb(100, 88, 80));   // the Yeti's rock
+    box4(t, cx, gy, at4(-4, -44, 9, 46), rgb(30, 58, 36)); box4(t, cx, gy, at4(-16, -30, 6, 14), rgb(30, 58, 36)); box4(t, cx, gy, at4(-16, -18, 14, 5), rgb(30, 58, 36));
+    box4(t, cx, gy, at4(10, -36, 6, 16), rgb(30, 58, 36)); box4(t, cx, gy, at4(4, -24, 12, 5), rgb(30, 58, 36));
+    oval4(t, scrX(), gy, at4(40, -2, 26, 8), rgb(100, 88, 80));   // the Yeti's rock
     pet(t, Squachy::PetId::YETI, scrX() + SX(40), gy - SY(6), tt, false, petK() - 1 > 1 ? petK() - 1 : 1);
     // the tumbleweed: rolls, stops in the middle, looks around, rolls on
     const bool stop = tt >= 8500 && tt < 13000;
@@ -687,10 +687,10 @@ MovieLabel mSpace(TFT_eSPI& t, uint32_t tt, uint8_t base) {
     const int px = scrX() + scrW() * 74 / 100 + (tt > 11000 && fall <= 0 ? (int)(sinf(tt / 260.0f) * SX(4)) : 0), py = scrY() + SY(62) + (int)(fall * fall * SY(130));
     if (tt > 10000 && fall < 1) t.drawLine(scrX() + scrW() * 74 / 100, scrY(), px, py - SY(30), rgb(200, 200, 200));   // the string
     if (fall < 1) {
-        t.fillCircle(px, py, SY(32), rgb(58, 90, 168)); t.fillCircle(px - SX(10), py - SY(10), SY(9), rgb(80, 120, 200));
+        t.fillCircle(px, py, SY(32), rgb(58, 90, 168)); dot3(t, px, py, at4(-10, -10, 9, 0), rgb(80, 120, 200));
         for (int a = 0; a < 2; a++) t.drawEllipse(px, py, SX(48), SY(7) + a, rgb(200, 180, 255));
     } else {   // what was behind it
-        t.fillRect(scrX() + scrW() * 74 / 100 - SX(17), scrY() + SY(38), SX(34), SY(13), rgb(170, 0, 20)); lblC(t, scrX() + scrW() * 74 / 100, scrY() + SY(44), "EXIT", C_WHITE, SX(30), 10);
+        box4(t, scrX() + scrW() * 74 / 100, scrY(), at4(-17, 38, 34, 13), rgb(170, 0, 20)); lblC(t, scrX() + scrW() * 74 / 100, scrY() + SY(44), "EXIT", C_WHITE, SX(30), 10);
     }
     if (tt >= 5000 && tt < 9800) {   // she jumps it. Look, there's the string
         const float q = prog(tt, 5000, 9800), u = sinf(q * 3.14159f); const int kx = px + SX(74) - (int)(q * SX(170)), ky = py + SY(24) - (int)(u * SY(60));
@@ -701,8 +701,8 @@ MovieLabel mSpace(TFT_eSPI& t, uint32_t tt, uint8_t base) {
     squachy(t, wear(O_SPACE), sx, sy, tt, 0.9f, false, tt > 16200 && tt < 19000 ? VP::STARTLED : lit ? VP::SAD : VP::NONE);
     const float a = tt / 1800.0f; const int ix = sx + (int)(cosf(a) * SX(56)), iy = sy - SY(36) + (int)(sinf(a) * SY(20));
     if (base == MV_TAG) tagAt(t, ix, iy, SY(7));
-    else if (base == MV_DRONES) { t.fillRect(ix - SX(8), iy, SX(16), SY(3), rgb(60, 60, 60)); t.fillRect(ix - SX(9), iy - 1, 2, 2, C_RED); t.fillRect(ix + SX(8), iy - 1, 2, 2, C_GRN); }
-    else { t.fillRect(ix - SX(9), iy - SY(4), SX(18), SY(8), rgb(80, 80, 96)); t.fillRect(ix - SX(6), iy - SY(11), 2, SY(7), rgb(80, 80, 96)); t.fillRect(ix + SX(4), iy - SY(11), 2, SY(7), rgb(80, 80, 96)); }
+    else if (base == MV_DRONES) { box4(t, ix, iy, at4(-8, 0, 16, 3), rgb(60, 60, 60)); t.fillRect(ix - SX(9), iy - 1, 2, 2, C_RED); t.fillRect(ix + SX(8), iy - 1, 2, 2, C_GRN); }
+    else { box4(t, ix, iy, at4(-9, -4, 18, 8), rgb(80, 80, 96)); t.fillRect(ix - SX(6), iy - SY(11), 2, SY(7), rgb(80, 80, 96)); t.fillRect(ix + SX(4), iy - SY(11), 2, SY(7), rgb(80, 80, 96)); }
     t.drawCircle(ix, iy, SY(13), rgb(200, 230, 255)); t.drawPixel(ix - SX(5), iy - SY(9), C_WHITE);   // its little helmet
     if (tt >= 9800 && tt < 15200) {   // the crew, walking through space with a ladder
         const int yx = scrX() + scrW() + SX(40) - (int)(prog(tt, 9800, 15200) * (scrW() + SX(90)));
@@ -723,22 +723,22 @@ MovieLabel mSpace(TFT_eSPI& t, uint32_t tt, uint8_t base) {
 MovieLabel mBride(TFT_eSPI& t, uint32_t tt) {
     const int gy = mGy();
     t.fillRect(scrX(), scrY(), scrW(), gy - scrY(), rgb(26, 22, 34));
-    for (int y = scrY(); y < gy; y += SY(10)) for (int x = scrX() + ((y / SY(10)) & 1) * SX(10); x < scrX() + scrW(); x += SX(20)) t.fillRect(x, y, SX(19), SY(9), rgb(36, 32, 44));
+    for (int y = scrY(); y < gy; y += SY(10)) for (int x = scrX() + ((y / SY(10)) & 1) * SX(10); x < scrX() + scrW(); x += SX(20)) box4(t, x, y, at4(0, 0, 19, 9), rgb(36, 32, 44));
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(20, 16, 24));
     const int c0 = scrX() + SX(20), c1 = scrX() + scrW() - SX(20);
-    for (int c : { c0, c1 }) { t.fillTriangle(c - SX(10), gy, c, gy - SY(70), c + SX(10), gy, rgb(90, 74, 58)); for (int k = 0; k < 6; k++) t.fillRect(c - SX(8) + k, gy - SY(10) - k * SY(10), SX(16) - 2 * k, SY(3), rgb(184, 122, 58)); t.fillCircle(c, gy - SY(74), SY(6), rgb(160, 160, 176)); }
+    for (int c : { c0, c1 }) { fillTri(t, c - SX(10), gy, c, gy - SY(70), c + SX(10), gy, rgb(90, 74, 58)); for (int k = 0; k < 6; k++) t.fillRect(c - SX(8) + k, gy - SY(10) - k * SY(10), SX(16) - 2 * k, SY(3), rgb(184, 122, 58)); dot3(t, c, gy, at4(0, -74, 6, 0), rgb(160, 160, 176)); }
     const bool alive = tt >= 9200 && tt < 15600, again = tt >= 15600;
     const bool zap = (tt % 1800) < 260 && tt < 9200;
     if (zap) { int px = c0, py = gy - SY(74); for (int i = 1; i <= 10; i++) { const int nx = c0 + (c1 - c0) * i / 10, ny = gy - SY(80) + (int)((unit(i + tt / 90) - 0.5f) * SY(26)); t.drawLine(px, py, nx, ny, rgb(216, 244, 255)); t.drawLine(px, py + 1, nx, ny + 1, rgb(140, 200, 255)); px = nx; py = ny; } }
     const int sx = scrX() + scrW() / 2 + SX(24);   // the slab
-    t.fillRect(sx - SX(44), gy - SY(24), SX(88), SY(8), rgb(74, 74, 84)); t.fillRect(sx - SX(40), gy - SY(16), SX(6), SY(18), rgb(58, 58, 68)); t.fillRect(sx + SX(34), gy - SY(16), SX(6), SY(18), rgb(58, 58, 68));
+    box4(t, sx, gy, at4(-44, -24, 88, 8), rgb(74, 74, 84)); box4(t, sx, gy, at4(-40, -16, 6, 18), rgb(58, 58, 68)); box4(t, sx, gy, at4(34, -16, 6, 18), rgb(58, 58, 68));
     squachy(t, CAST_MADSCI, scrX() + SX(70), gy + SY(4), tt, 1.1f, false, again ? VP::SAD : tt >= 13400 ? VP::STARTLED : alive ? VP::CHEER : (tt / 2600) & 1 ? VP::POINT : VP::LOOK_AROUND);
     if (!alive) {
-        t.fillEllipse(sx, gy - SY(28), SX(40), SY(7), rgb(220, 220, 230)); t.fillCircle(sx - SX(34), gy - SY(31), SY(7), rgb(220, 220, 230));   // her, under a sheet
+        oval4(t, sx, gy, at4(0, -28, 40, 7), rgb(220, 220, 230)); dot3(t, sx, gy, at4(-34, -31, 7, 0), rgb(220, 220, 230));   // her, under a sheet
         for (int i = 0; i < 3; i++) t.drawFastHLine(sx - SX(30) + i * SX(20), gy - SY(25), SX(14), rgb(180, 180, 196));
-        t.fillRect(sx - SX(22), gy - SY(48), SX(44), SY(9), rgb(30, 106, 58)); for (int i = 0; i < 4; i++) t.fillRect(sx - SX(18) + i * SX(10), gy - SY(46), SX(6), SY(5), C_BLACK);
+        box4(t, sx, gy, at4(-22, -48, 44, 9), rgb(30, 106, 58)); for (int i = 0; i < 4; i++) box4(t, sx - SX(18) + i * SX(10), gy, at4(0, -46, 6, 5), C_BLACK);
         for (int d = 0; d < 2; d++) t.drawLine(sx - SX(10) + d * SX(20), gy - SY(39), sx - SX(20) + d * SX(40), gy - SY(28), C_GRN);   // its leads
-        t.fillRect(sx + SX(14), gy - SY(46), SX(3), SY(3), (tt / 150) & 1 ? C_GRN : rgb(26, 74, 36));
+        box4(t, sx, gy, at4(14, -46, 3, 3), (tt / 150) & 1 ? C_GRN : rgb(26, 74, 36));
         return { nullptr, 0, 0 };   // brideLabel() puts the percent over the slab
     }
     const float up = tt < 14600 ? out3(prog(tt, 9200, 10800)) : 1 - prog(tt, 14600, 15600);   // up out of the slab; and back down into it
@@ -763,19 +763,19 @@ void brideLabel(TFT_eSPI& t, uint32_t tt) {
 MovieLabel mMummy(TFT_eSPI& t, uint32_t tt) {
     const int gy = mGy();
     t.fillRect(scrX(), scrY(), scrW(), gy - scrY(), rgb(90, 64, 30));
-    for (int y = scrY(); y < gy; y += SY(14)) for (int x = scrX() + ((y / SY(14)) & 1) * SX(14); x < scrX() + scrW(); x += SX(28)) t.fillRect(x, y, SX(27), SY(13), rgb(106, 76, 36));
+    for (int y = scrY(); y < gy; y += SY(14)) for (int x = scrX() + ((y / SY(14)) & 1) * SX(14); x < scrX() + scrW(); x += SX(28)) box4(t, x, y, at4(0, 0, 27, 13), rgb(106, 76, 36));
     for (int i = 0; i < 9; i++) t.fillRect(scrX() + SX(110) + (i % 3) * SX(22), scrY() + SY(18) + (i / 3) * SY(14), SX(8) + (int)(unit(i) * SX(8)), SY(4), rgb(58, 38, 16));
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(42, 26, 10));
     {   const int x = scrX() + SX(26), fl = (int)(sinf(tt / 90.0f) * 2);
-        t.fillRect(x - 2, scrY() + SY(48), SX(4), SY(16), rgb(42, 26, 10)); t.fillTriangle(x - SX(5), scrY() + SY(48), x + fl, scrY() + SY(32), x + SX(5), scrY() + SY(48), rgb(255, 138, 42)); t.fillTriangle(x - SX(2), scrY() + SY(48), x + fl / 2, scrY() + SY(38), x + SX(2), scrY() + SY(48), C_YEL); }
+        box4(t, x - 2, scrY(), at4(0, 48, 4, 16), rgb(42, 26, 10)); fillTri(t, x - SX(5), scrY() + SY(48), x + fl, scrY() + SY(32), x + SX(5), scrY() + SY(48), rgb(255, 138, 42)); fillTri(t, x - SX(2), scrY() + SY(48), x + fl / 2, scrY() + SY(38), x + SX(2), scrY() + SY(48), C_YEL); }
     // the sarcophagus, on end; its lid slides off
     const int qx = scrX() + scrW() - SX(36); const float lid = out3(prog(tt, 12600, 13900));
-    t.fillRoundRect(qx - SX(22), gy - SY(84), SX(44), SY(86), SY(8), rgb(150, 110, 20)); t.fillRoundRect(qx - SX(18), gy - SY(80), SX(36), SY(82), SY(7), rgb(20, 12, 10));
+    soft4(t, qx, gy, at4(-22, -84, 44, 86), SY(8), rgb(150, 110, 20)); soft4(t, qx, gy, at4(-18, -80, 36, 82), SY(7), rgb(20, 12, 10));
     if (lid > 0) {   // the owner, in gold, with a phone
         squachy(t, wear(O_CHROME), qx, gy + SY(4), tt, 0.95f, false, VP::NONE);
-        t.fillRect(qx - SX(20), gy - SY(32), SX(8), SY(13), rgb(20, 20, 24)); t.fillRect(qx - SX(19), gy - SY(30), SX(6), SY(9), (tt / 400) & 1 ? C_CYAN : rgb(20, 120, 140));
+        box4(t, qx, gy, at4(-20, -32, 8, 13), rgb(20, 20, 24)); box4(t, qx, gy, at4(-19, -30, 6, 9), (tt / 400) & 1 ? C_CYAN : rgb(20, 120, 140));
     }
-    if (lid < 1) { const int lx = qx + (int)(lid * SX(60)); t.fillRoundRect(lx - SX(20), gy - SY(82), SX(40), SY(84), SY(8), rgb(222, 176, 40)); for (int i = 0; i < 4; i++) t.fillRect(lx - SX(18), gy - SY(46) + i * SY(10), SX(36), SY(4), rgb(40, 80, 170)); t.fillRect(lx - SX(9), gy - SY(68), SX(5), SY(3), C_INK); t.fillRect(lx + SX(5), gy - SY(68), SX(5), SY(3), C_INK); }
+    if (lid < 1) { const int lx = qx + (int)(lid * SX(60)); soft4(t, lx, gy, at4(-20, -82, 40, 84), SY(8), rgb(222, 176, 40)); for (int i = 0; i < 4; i++) box4(t, lx, gy - SY(46) + i * SY(10), at4(-18, 0, 36, 4), rgb(40, 80, 170)); box4(t, lx, gy, at4(-9, -68, 5, 3), C_INK); box4(t, lx, gy, at4(5, -68, 5, 3), C_INK); }
     const bool turn = tt >= 6300 && tt < 8300, met = tt >= 14000;
     const float p = tt < 6300 ? prog(tt, 400, 6300) * 0.6f : turn ? 0.6f : 0.6f + prog(tt, 8300, 11500) * 0.4f;
     const int ex = met ? scrX() + SX(150) - (int)(prog(tt, 14600, 18000) * SX(190)) : scrX() + SX(66) + (int)(p * SX(84));
@@ -783,10 +783,10 @@ MovieLabel mMummy(TFT_eSPI& t, uint32_t tt) {
     squachy(t, CAST_EXPLORER, ex, gy + SY(4), tt, 0.8f, false, turn ? VP::LOOK_AROUND : tt >= 12600 ? VP::STARTLED : VP::NONE);
     const bool walk = !turn && (tt < 11500 || (met && tt < 16200));
     const int bob = walk ? ((tt / 300) & 1) * SY(2) : 0, top = gy - SY(64) + bob;   // the mummy: wrapped, glowing eyes, arms out
-    t.fillRect(mx - SX(11), top + SY(18), SX(22), SY(40), rgb(232, 224, 200)); t.fillRect(mx - SX(9), top + SY(58), SX(7), SY(6), rgb(232, 224, 200)); t.fillRect(mx + SX(2), top + SY(58), SX(7), SY(6), rgb(232, 224, 200));
-    t.fillCircle(mx, top + SY(10), SY(10), rgb(232, 224, 200)); t.fillRect(mx - SX(6), top + SY(8), SX(12), SY(3), rgb(26, 16, 8));
+    box4(t, mx, top, at4(-11, 18, 22, 40), rgb(232, 224, 200)); box4(t, mx, top, at4(-9, 58, 7, 6), rgb(232, 224, 200)); box4(t, mx, top, at4(2, 58, 7, 6), rgb(232, 224, 200));
+    dot3(t, mx, top, at4(0, 10, 10, 0), rgb(232, 224, 200)); box4(t, mx, top, at4(-6, 8, 12, 3), rgb(26, 16, 8));
     t.fillRect(mx - SX(4), top + SY(8), 2, 2, C_YEL); t.fillRect(mx + SX(2), top + SY(8), 2, 2, C_YEL);
-    if (!turn) t.fillRect(mx + SX(8), top + SY(24), SX(20), SY(6), rgb(232, 224, 200));
+    if (!turn) box4(t, mx, top, at4(8, 24, 20, 6), rgb(232, 224, 200));
     for (int y = top + 2; y < top + SY(62); y += SY(5)) t.drawFastHLine(mx - SX(11), y, SX(22), rgb(184, 174, 148));
     const bool beep = (tt % 2200) < 700 && !turn && !met;
     if (beep) for (int i = 0; i < 2; i++) dotArc(t, mx, top + SY(32), SY(10) + (int)((tt / 30 + i * 9) % 18), 0, 6.28f, C_WHITE);
@@ -804,7 +804,7 @@ MovieLabel mPassword(TFT_eSPI& t, uint32_t tt) {
     const int gy = mGy();
     skyBand(t, scrY(), gy, rgb(10, 10, 18), rgb(26, 26, 42)); t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(42, 30, 24));
     const int mx = scrX() + scrW() / 2 + SX(2), my = scrY() + SY(16), hw = SX(50) > 52 ? SX(50) : 52, tx = mx - hw + SX(6), LH = SY(17) > 13 ? SY(17) : 13, r0 = my + SY(6) + (H < 180 ? 2 : SY(4));
-    t.fillRect(mx - hw - SX(8), my, 2 * hw + SX(16), SY(78), rgb(200, 188, 154)); t.fillRect(mx - SX(16), my + SY(78), SX(32), SY(6), rgb(168, 156, 122)); t.fillRect(mx - SX(30), my + SY(84), SX(60), SY(6), rgb(184, 172, 138));
+    t.fillRect(mx - hw - SX(8), my, 2 * hw + SX(16), SY(78), rgb(200, 188, 154)); box4(t, mx, my, at4(-16, 78, 32, 6), rgb(168, 156, 122)); box4(t, mx, my, at4(-30, 84, 60, 6), rgb(184, 172, 138));
     const uint8_t at = tt < 4700 ? 0 : tt < 9000 ? 1 : 2; const uint32_t a0 = at == 0 ? 500 : at == 1 ? 5600 : 9200;
     static const char* const TRY[3] = { "********", "SHAGGY", "PASSWORD123" };
     const int typed = (int)((tt - (tt > a0 ? a0 : tt)) / 240), len = (int)strlen(TRY[at]);
@@ -826,8 +826,8 @@ MovieLabel mPassword(TFT_eSPI& t, uint32_t tt) {
     if (!ok || dead) {   // the ghost, who knows
         const int gx = mx + hw + SX(42) + (int)(sinf(tt / 900.0f) * SX(7)), gyy = scrY() + SY(36) + (int)(sinf(tt / (dead ? 200.0f : 600.0f)) * SY(6));
         t.fillCircle(gx, gyy, SY(12), rgb(230, 240, 255)); t.fillRect(gx - SY(12), gyy, 2 * SY(12), SY(14), rgb(230, 240, 255));
-        for (int i = 0; i < 4; i++) t.fillTriangle(gx - SY(12) + i * SY(6), gyy + SY(14), gx - SY(9) + i * SY(6), gyy + SY(18), gx - SY(6) + i * SY(6), gyy + SY(14), rgb(230, 240, 255));
-        t.fillCircle(gx - SX(4), gyy - 1, SY(2), C_BLACK); t.fillCircle(gx + SX(4), gyy - 1, SY(2), C_BLACK);
+        for (int i = 0; i < 4; i++) fillTri(t, gx - SY(12) + i * SY(6), gyy + SY(14), gx - SY(9) + i * SY(6), gyy + SY(18), gx - SY(6) + i * SY(6), gyy + SY(14), rgb(230, 240, 255));
+        dot3(t, gx, gyy - 1, at4(-4, 0, 2, 0), C_BLACK); dot3(t, gx, gyy - 1, at4(4, 0, 2, 0), C_BLACK);
         if (verdict || dead) return { "HEE HEE", gx, gyy - SY(22) };
     }
     return { nullptr, 0, 0 };
@@ -838,32 +838,32 @@ MovieLabel mPassword(TFT_eSPI& t, uint32_t tt) {
 MovieLabel mGuestNet(TFT_eSPI& t, uint32_t tt) {
     const int gy = mGy();
     skyBand(t, scrY(), gy, rgb(90, 58, 36), rgb(58, 36, 20));
-    t.fillRect(scrX() + SX(8), scrY() + SY(26), SX(64), SY(42), rgb(14, 26, 48)); t.fillRect(scrX() + SX(39), scrY() + SY(26), 3, SY(42), rgb(58, 36, 20));
+    box4(t, scrX(), scrY(), at4(8, 26, 64, 42), rgb(14, 26, 48)); t.fillRect(scrX() + SX(39), scrY() + SY(26), 3, SY(42), rgb(58, 36, 20));
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(42, 26, 16));
     const int nx = scrX() + scrW() - SX(56);
-    t.fillRect(nx - SX(46), scrY() + SY(23), SX(92), SY(18), rgb(26, 10, 20));
+    box4(t, nx, scrY(), at4(-46, 23, 92, 18), rgb(26, 10, 20));
     if ((tt / 700) % 5) lblC(t, nx, scrY() + SY(32), "FREE WIFI", C_PINK, SX(88));
     pet(t, Squachy::PetId::MEATY, nx, gy - SY(6), tt, tt >= 7200 && tt < 9400);
-    t.fillRect(nx - SX(50), gy - SY(26), SX(100), SY(26), rgb(106, 74, 42)); t.fillRect(nx - SX(52), gy - SY(28), SX(104), SY(3), rgb(140, 100, 60));
-    t.fillRect(nx + SX(20), gy - SY(40), SX(14), SY(12), rgb(220, 220, 228));   // the till
+    box4(t, nx, gy, at4(-50, -26, 100, 26), rgb(106, 74, 42)); box4(t, nx, gy, at4(-52, -28, 104, 3), rgb(140, 100, 60));
+    box4(t, nx, gy, at4(20, -40, 14, 12), rgb(220, 220, 228));   // the till
     const int lx = scrX() + SX(118);   // the table, the laptop, the thing
-    t.fillRect(lx - SX(36), gy - SY(26), SX(72), SY(5), rgb(106, 74, 42)); t.fillRect(lx - SX(3), gy - SY(21), SX(6), SY(21), rgb(74, 48, 24));
+    box4(t, lx, gy, at4(-36, -26, 72, 5), rgb(106, 74, 42)); box4(t, lx, gy, at4(-3, -21, 6, 21), rgb(74, 48, 24));
     const float rise = out3(prog(tt, 1500, 4600)); const bool home = tt >= 12600;
-    if (!home) { t.fillRect(lx - SX(20), gy - SY(29), SX(40), SY(3), rgb(154, 154, 168)); t.fillRect(lx - SX(18), gy - SY(50), SX(34), SY(21), rgb(154, 154, 168)); t.fillRect(lx - SX(16), gy - SY(48), SX(30), SY(17), rgb(30, 80, 40)); }
+    if (!home) { box4(t, lx, gy, at4(-20, -29, 40, 3), rgb(154, 154, 168)); box4(t, lx, gy, at4(-18, -50, 34, 21), rgb(154, 154, 168)); box4(t, lx, gy, at4(-16, -48, 30, 17), rgb(30, 80, 40)); }
     const int bx = lx - SX(1), by = home ? gy - SY(58) : gy - SY(50) - (int)(rise * SY(34));
     if (rise > 0.02f) {
         const bool cl2 = clipOn(t, scrX(), scrY(), scrW(), gy - (home ? SY(26) : SY(48)) - scrY());
-        t.fillEllipse(bx, by + SY(22), SX(17), SY(24), rgb(90, 223, 106)); t.fillEllipse(bx - SX(6), by + SY(8), SX(5), SY(4), rgb(200, 255, 200));
+        oval4(t, bx, by, at4(0, 22, 17, 24), rgb(90, 223, 106)); oval4(t, bx, by, at4(-6, 8, 5, 4), rgb(200, 255, 200));
         for (int s = -1; s <= 1; s += 2) { const int ax = bx + s * SX(12) + (int)(sinf(tt / 400.0f + s) * SX(4)), ay = by - SY(16);
             for (int d = 0; d < 3; d++) t.drawLine(bx + s * SX(7) + d, by + SY(2), ax + d, ay, rgb(90, 223, 106)); t.fillCircle(ax, ay, SY(3), C_YEL); }
-        t.fillCircle(bx - SX(6), by + SY(14), SY(4), C_WHITE); t.fillCircle(bx + SX(6), by + SY(14), SY(4), C_WHITE); t.fillCircle(bx - SX(5), by + SY(15), SY(2), C_BLACK); t.fillCircle(bx + SX(7), by + SY(15), SY(2), C_BLACK);
-        if (home) { t.fillEllipse(bx + SX(3), by, SX(14), SY(5), rgb(150, 20, 40)); t.fillRect(bx + SX(2), by - SY(8), 2, SY(5), rgb(150, 20, 40)); }   // the beret
+        dot3(t, bx, by, at4(-6, 14, 4, 0), C_WHITE); dot3(t, bx, by, at4(6, 14, 4, 0), C_WHITE); dot3(t, bx, by, at4(-5, 15, 2, 0), C_BLACK); dot3(t, bx, by, at4(7, 15, 2, 0), C_BLACK);
+        if (home) { oval4(t, bx, by, at4(3, 0, 14, 5), rgb(150, 20, 40)); t.fillRect(bx + SX(2), by - SY(8), 2, SY(5), rgb(150, 20, 40)); }   // the beret
         if (cl2) t.resetViewport();
         clipOn(t, scrX(), scrY(), scrW(), scrB() - scrY());
     }
-    if (tt >= 9800) { const float q = prog(tt, 9800, 11600); const int sx = nx - SX(20) + (int)((lx + SX(26) - nx + SX(20)) * q), sy = gy - SY(34) - (int)(sinf(q * 3.14159f) * SY(26)); t.fillTriangle(sx - SX(8), sy + SY(6), sx, sy - SY(5), sx + SX(8), sy + SY(6), rgb(224, 170, 96)); }   // the scone
+    if (tt >= 9800) { const float q = prog(tt, 9800, 11600); const int sx = nx - SX(20) + (int)((lx + SX(26) - nx + SX(20)) * q), sy = gy - SY(34) - (int)(sinf(q * 3.14159f) * SY(26)); fillTri(t, sx - SX(8), sy + SY(6), sx, sy - SY(5), sx + SX(8), sy + SY(6), rgb(224, 170, 96)); }   // the scone
     if (home) {   // moved in: its own laptop, its back to us
-        t.fillRect(lx - SX(18), gy - SY(46), SX(34), SY(20), rgb(190, 190, 204)); t.fillCircle(lx - SX(1), gy - SY(36), SY(3), rgb(90, 223, 106));
+        box4(t, lx, gy, at4(-18, -46, 34, 20), rgb(190, 190, 204)); dot3(t, lx, gy, at4(-1, -36, 3, 0), rgb(90, 223, 106));
     }
     squachy(t, CAST_HOST, scrX() + SX(40), gy + SY(4), tt, 1.05f, false, tt > 4000 && tt < 7000 ? VP::STARTLED : VP::NONE);
     const int hi = scrY() + SY(12), tx = scrX() + SX(100);
@@ -884,11 +884,11 @@ MovieLabel mWolf(TFT_eSPI& t, uint32_t tt) {
     for (int i = 0; i < 9; i++) tree(t, scrX() + SX(10) + i * scrW() / 9, gy, SY(40) + (int)(unit(i * 7) * SY(20)), rgb(24, 52, 50));
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(30, 46, 40));
     const int tx = scrX() + scrW() - SX(46);   // the mast, and its bars
-    t.fillTriangle(tx - SX(8), gy, tx, gy - SY(76), tx + SX(8), gy, rgb(60, 60, 70));
+    fillTri(t, tx - SX(8), gy, tx, gy - SY(76), tx + SX(8), gy, rgb(60, 60, 70));
     const int bars = tt < 4000 ? (int)(tt / 1100) : tt < 7000 ? 4 : tt < 10400 ? 0 : tt < 12600 ? 4 : tt < 15000 ? 0 : 5;
     for (int b = 0; b < 5; b++) if (b < 4 || bars == 5) t.fillRect(tx + SX(11) + b * SX(6), gy - SY(60) - b * SY(4), SX(4), SY(4) + b * SY(4), b < bars ? (bars == 5 ? C_YEL : C_GRN) : rgb(40, 50, 40));
     const bool howl = bars >= 4, big = bars == 5; const int x = scrX() + SX(92);
-    if ((tt >= 4000 && tt < 4160) || (tt >= 7000 && tt < 7160) || (tt >= 10400 && tt < 10560) || (tt >= 12600 && tt < 12760) || (tt >= 15000 && tt < 15240)) t.fillCircle(x, gy - SY(34), SY(40), rgb(210, 190, 255));   // the change
+    if ((tt >= 4000 && tt < 4160) || (tt >= 7000 && tt < 7160) || (tt >= 10400 && tt < 10560) || (tt >= 12600 && tt < 12760) || (tt >= 15000 && tt < 15240)) dot3(t, x, gy, at4(0, -34, 40, 0), rgb(210, 190, 255));   // the change
     else if (howl) squachy(t, CAST_VOIDWOLF, x, gy + SY(4), tt, big ? 1.65f : 1.2f, false, VP::HOWL);
     else {
         squachy(t, wear(O_PLAIN), x, gy + SY(4), tt, 1.0f, false, tt < 4000 ? VP::SELFIE : tt < 8600 ? VP::LOOK_AROUND : VP::SELFIE);
@@ -909,12 +909,12 @@ MovieLabel mMoth(TFT_eSPI& t, uint32_t tt) {
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, mix565(rgb(20, 26, 30), rgb(96, 120, 60), day));
     t.fillRect(hx, scrY() + SY(24), scrW() / 2 + SX(10), gy - scrY() - SY(24), rgb(70, 60, 86));   // the house front, the porch
     for (int y = scrY() + SY(28); y < gy; y += SY(6)) t.drawFastHLine(hx, y, scrW() / 2 + SX(10), rgb(60, 50, 76));
-    t.fillRect(hx + SX(60), gy - SY(52), SX(26), SY(52), rgb(48, 30, 24)); t.fillCircle(hx + SX(80), gy - SY(26), 2, C_YEL);
+    box4(t, hx, gy, at4(60, -52, 26, 52), rgb(48, 30, 24)); t.fillCircle(hx + SX(80), gy - SY(26), 2, C_YEL);
     const int rx = hx + SX(24), ry = gy - SY(36);   // the router, on a little shelf
-    t.fillRect(rx - SX(14), ry + SY(6), SX(28), SY(3), rgb(110, 80, 50)); t.fillRect(rx - SX(12), ry - SY(2), SX(24), SY(8), rgb(40, 40, 52));
+    box4(t, rx, ry, at4(-14, 6, 28, 3), rgb(110, 80, 50)); box4(t, rx, ry, at4(-12, -2, 24, 8), rgb(40, 40, 52));
     t.fillRect(rx - SX(8), ry - SY(10), 2, SY(8), rgb(40, 40, 52)); t.fillRect(rx + SX(6), ry - SY(10), 2, SY(8), rgb(40, 40, 52));
     const bool porch = tt >= 9800, sun = tt >= 15200; const int led = (tt / 500) & 1;
-    t.fillCircle(rx, ry + SY(2), SY(2), led ? C_CYAN : rgb(20, 60, 80));
+    dot3(t, rx, ry, at4(0, 2, 2, 0), led ? C_CYAN : rgb(20, 60, 80));
     if (led && !porch) dotArc(t, rx, ry + SY(2), SY(10), 0, 6.28f, rgb(60, 140, 200));
     const int bulbX = hx + SX(100), bulbY = scrY() + SY(40);
     t.fillCircle(bulbX, bulbY, SY(5), porch ? rgb(255, 240, 170) : rgb(90, 86, 70));
@@ -940,8 +940,8 @@ MovieLabel mFlash99(TFT_eSPI& t, uint32_t tt) {
         t.fillRect(scrX(), scrY(), scrW(), gy - scrY(), rgb(58, 46, 34));
         t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(40, 30, 22));
         const int wx = scrX() + scrW() / 2 - SX(20), wy = scrY() + SY(12);   // the window, the moon
-        t.fillRect(wx, wy, SX(40), SY(30), rgb(26, 20, 16)); t.drawRect(wx, wy, SX(40), SY(30), rgb(110, 90, 66));
-        t.drawFastVLine(wx + SX(20), wy, SY(30), rgb(110, 90, 66)); t.fillCircle(wx + SX(29), wy + SY(9), SY(4), rgb(200, 184, 150));
+        box4(t, wx, wy, at4(0, 0, 40, 30), rgb(26, 20, 16)); t.drawRect(wx, wy, SX(40), SY(30), rgb(110, 90, 66));
+        t.drawFastVLine(wx + SX(20), wy, SY(30), rgb(110, 90, 66)); dot3(t, wx, wy, at4(29, 9, 4, 0), rgb(200, 184, 150));
         const int cx = scrX() + scrW() - SX(30), cy = scrY() + SY(26);   // the clock: the hours go by
         t.fillCircle(cx, cy, SY(11), rgb(200, 184, 150)); t.drawCircle(cx, cy, SY(11), rgb(90, 70, 50));
         const float a = (tt - 6500) / 160.0f;
@@ -949,7 +949,7 @@ MovieLabel mFlash99(TFT_eSPI& t, uint32_t tt) {
         t.drawLine(cx, cy, cx + (int)(sinf(a / 12) * SY(5)), cy - (int)(cosf(a / 12) * SY(5)), rgb(60, 44, 30));
         const int dx = scrX() + scrW() * 34 / 100, dw = scrW() * 58 / 100, dy = gy - SY(28);   // the desk
         t.fillRect(dx, dy, dw, SY(5), rgb(110, 82, 56));
-        t.fillRect(dx + SX(5), dy + SY(5), SX(5), SY(23), rgb(90, 66, 44)); t.fillRect(dx + dw - SX(10), dy + SY(5), SX(5), SY(23), rgb(90, 66, 44));
+        box4(t, dx, dy, at4(5, 5, 5, 23), rgb(90, 66, 44)); box4(t, dx + dw, dy, at4(-10, 5, 5, 23), rgb(90, 66, 44));
         const int lx = dx + SX(8), lw = SX(74), lh = SY(40);   // the laptop
         t.fillRect(lx, dy - lh, lw, lh, rgb(30, 26, 22)); t.fillRect(lx + SX(3), dy - lh + SY(3), lw - SX(6), lh - SY(7), rgb(150, 136, 104));
         t.fillRect(lx - SX(5), dy - SY(3), lw + SX(10), SY(3), rgb(70, 60, 50));
@@ -961,7 +961,7 @@ MovieLabel mFlash99(TFT_eSPI& t, uint32_t tt) {
         small(t, bx + bw - smallW(s, 9), ty, s, rgb(60, 50, 40), 9);
         const int ox = dx + dw - SX(34);   // the board, on its cable
         t.drawLine(lx + lw, dy - SY(3), ox, dy - SY(3), rgb(30, 26, 22));
-        t.fillRect(ox, dy - SY(13), SX(22), SY(13), rgb(60, 50, 36)); t.fillRect(ox + SX(3), dy - SY(11), SX(16), SY(8), ((tt / 700) & 1) ? rgb(170, 156, 120) : rgb(140, 126, 96));
+        box4(t, ox, dy, at4(0, -13, 22, 13), rgb(60, 50, 36)); box4(t, ox, dy, at4(3, -11, 16, 8), ((tt / 700) & 1) ? rgb(170, 156, 120) : rgb(140, 126, 96));
         for (int i = 0; i < 40; i++) t.fillRect(scrX() + (int)(unit(i * 7 + tt / 60) * scrW()), scrY() + (int)(unit(i * 11 + tt / 60) * (scrB() - scrY())), 1, 1, rgb(96, 80, 60));   // film grain
         squachy(t, wear(O_PLAIN), scrX() + SX(34), gy + SY(4), tt, 0.9f, false, tt > 12500 ? VP::SAD : VP::LOOK_AROUND);
         if (tt >= 12500) return { "STILL 99%", lx + lw / 2, dy - lh - SY(14) };
@@ -972,26 +972,26 @@ MovieLabel mFlash99(TFT_eSPI& t, uint32_t tt) {
         t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), rgb(4, 4, 10));
         const int bx = sx + SX(4), by = gy - SY(26);
         for (int i = 0; i < 3; i++) dotArc(t, bx + SX(9), by + SY(6), SY(12) + i * SY(6), 0, 6.28f, rgb(20, 60, 80));
-        t.fillRect(bx, by, SX(18), SY(12), rgb(30, 30, 36)); t.fillRect(bx + SX(2), by + SY(2), SX(14), SY(8), rgb(60, 200, 230));
-        t.fillRect(bx + SX(3), by + SY(7), SX(12), SY(2), rgb(20, 80, 100));
+        box4(t, bx, by, at4(0, 0, 18, 12), rgb(30, 30, 36)); box4(t, bx, by, at4(2, 2, 14, 8), rgb(60, 200, 230));
+        box4(t, bx, by, at4(3, 7, 12, 2), rgb(20, 80, 100));
         for (int i = 0; i < 3; i++) { const int y = fy - SY(6) - (int)(((tt - 24200) / 18 + i * 20) % 60) * SY(1); t.fillCircle(fx + (int)(sinf(y / 7.0f) * SX(4)), y, SY(2), rgb(40, 40, 48)); }   // smoke
         return { "99%", bx + SX(9), by - SY(16) };
     }
     skyBand(t, scrY(), gy, rgb(6, 8, 20), rgb(22, 28, 46)); starsIn(t, 26, tt);
     for (int i = 0; i < 7; i++) tree(t, scrX() + SX(12) + i * scrW() / 6, gy, SY(56) + (int)(unit(i * 5) * SY(26)), rgb(10, 20, 18));
     t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(26, 22, 20));
-    t.fillEllipse(fx, fy + SY(2), SX(46), SY(7), rgb(70, 38, 14));   // the glow on the ground
+    oval4(t, fx, fy, at4(0, 2, 46, 7), rgb(70, 38, 14));   // the glow on the ground
     // a fistful of jumper wires, thrown on: the fire whooshes, every colour at once
     if (tt >= 1000 && tt < 1600) { const float q = prog(tt, 1000, 1600); for (int i = 0; i < 4; i++) { static const uint16_t W4[4] = { rgb(255, 60, 60), rgb(60, 200, 255), rgb(255, 220, 60), rgb(80, 255, 120) };
         const int x = sx + SX(10) + (int)(q * (fx - sx - SX(10))) + i * SX(3), y = fy - SY(30) - (int)(sinf(q * 3.14159f) * SY(16)) + i * SY(2); t.drawLine(x, y, x + SX(6), y + SY(3), W4[i]); } }
     const bool whoosh = (tt >= 1500 && tt < 2700) || (tt >= 18600 && tt < 19700);
     const float big = whoosh ? 2.3f : 1.0f;
-    t.fillRect(fx - SX(16), fy - SY(4), SX(32), SY(4), rgb(80, 50, 30)); t.drawLine(fx - SX(16), fy - SY(6), fx + SX(14), fy, rgb(96, 60, 36));   // the logs
+    box4(t, fx, fy, at4(-16, -4, 32, 4), rgb(80, 50, 30)); t.drawLine(fx - SX(16), fy - SY(6), fx + SX(14), fy, rgb(96, 60, 36));   // the logs
     for (int i = 0; i < 5; i++) {
         static const uint16_t WH[3] = { rgb(80, 255, 150), rgb(255, 92, 220), rgb(90, 220, 255) };
         const int ox = (i - 2) * SX(5), h = (int)((SY(16) + unit(i * 13 + tt / 90) * SY(10)) * big);
-        t.fillTriangle(fx + ox - SX(6), fy - SY(3), fx + ox + SX(6), fy - SY(3), fx + ox, fy - SY(3) - h, whoosh ? WH[i % 3] : rgb(255, 110, 20));
-        t.fillTriangle(fx + ox - SX(3), fy - SY(3), fx + ox + SX(3), fy - SY(3), fx + ox, fy - SY(3) - h * 6 / 10, whoosh ? C_WHITE : rgb(255, 220, 80));
+        fillTri(t, fx + ox - SX(6), fy - SY(3), fx + ox + SX(6), fy - SY(3), fx + ox, fy - SY(3) - h, whoosh ? WH[i % 3] : rgb(255, 110, 20));
+        fillTri(t, fx + ox - SX(3), fy - SY(3), fx + ox + SX(3), fy - SY(3), fx + ox, fy - SY(3) - h * 6 / 10, whoosh ? C_WHITE : rgb(255, 220, 80));
     }
     for (int i = 0; i < (whoosh ? 10 : 3); i++) { const int y = fy - SY(20) - (int)((tt / 9 + i * 37) % (whoosh ? 90 : 40)) * SY(1); t.fillRect(fx + (int)((unit(i * 3 + tt / 400) - 0.5f) * SX(30)), y, 2, 2, rgb(255, 200, 90)); }
     const bool twist = tt >= 21000;
@@ -1000,8 +1000,8 @@ MovieLabel mFlash99(TFT_eSPI& t, uint32_t tt) {
     pet(t, Squachy::PetId::MOTHMAN, fx + SX(96), gy - SY(4), tt, false, 0, true);
     if (twist) {   // the board in her lap
         const int bx = sx + SX(4), by = gy - SY(26);
-        t.fillRect(bx, by, SX(18), SY(12), rgb(30, 30, 36)); t.fillRect(bx + SX(2), by + SY(2), SX(14), SY(8), rgb(60, 200, 230));
-        t.fillRect(bx + SX(3), by + SY(7), SX(12), SY(2), rgb(20, 80, 100));
+        box4(t, bx, by, at4(0, 0, 18, 12), rgb(30, 30, 36)); box4(t, bx, by, at4(2, 2, 14, 8), rgb(60, 200, 230));
+        box4(t, bx, by, at4(3, 7, 12, 2), rgb(20, 80, 100));
         return { "...99%", fx, scrY() + SY(16) };
     }
     if (whoosh) return { "WHOOSH", fx, fy - SY(70) };
@@ -1022,7 +1022,7 @@ MovieLabel mCable(TFT_eSPI& t, uint32_t tt) {
     const int dx = scrX() + SX(14), dw = SX(124), dTop = ct + SY(10);   // the drawer, pulled out
     t.fillRect(dx + SX(4), dTop - SY(8), dw - SX(8), SY(9), rgb(66, 46, 30));
     t.fillRect(dx, dTop, dw, SY(18), rgb(176, 128, 82)); t.drawRect(dx, dTop, dw, SY(18), rgb(110, 76, 46));
-    t.fillRect(dx + dw / 2 - SX(10), dTop + SY(7), SX(20), SY(3), rgb(110, 76, 46));
+    box4(t, dx + dw / 2, dTop, at4(-10, 7, 20, 3), rgb(110, 76, 46));
     static const uint16_t CAB[6] = { rgb(24, 24, 28), rgb(236, 236, 236), rgb(200, 40, 40), rgb(40, 90, 200), rgb(130, 130, 136), rgb(230, 190, 40) };
     // which cable is out (0-2), and how far: up, plugged in, back in the drawer
     int out = -1; float up = 0;
@@ -1033,10 +1033,10 @@ MovieLabel mCable(TFT_eSPI& t, uint32_t tt) {
         if (i == out) continue;
         const int y = dTop - SY(6) + (i % 3) * SY(2), x0 = dx + SX(8) + i * SX(18);
         for (int s = 0; s < 4; s++) { const int xa = x0 + s * SX(4), xb = xa + SX(4); const int ya = y + (int)(sinf(s + i + tt / 900.0f) * SY(2)), yb = y + (int)(sinf(s + 1 + i + tt / 900.0f) * SY(2)); t.drawLine(xa, ya, xb, yb, CAB[i]); t.drawLine(xa, ya + 1, xb, yb + 1, CAB[i]); }
-        t.fillRect(x0 + SX(16), y - SY(2), SX(5), SY(4), rgb(150, 150, 156));
+        box4(t, x0, y, at4(16, -2, 5, 4), rgb(150, 150, 156));
     }
     const int bx = scrX() + scrW() - SX(78), by = ct - SY(22);   // the board, on the counter
-    t.fillRect(bx, by, SX(34), SY(22), rgb(30, 30, 36)); t.drawRect(bx, by, SX(34), SY(22), rgb(80, 80, 90));
+    box4(t, bx, by, at4(0, 0, 34, 22), rgb(30, 30, 36)); t.drawRect(bx, by, SX(34), SY(22), rgb(80, 80, 90));
     const bool plugged = out >= 0 && up >= 1;
     if (out >= 0) {   // the cable on its way: one end in the drawer, the plug arcing over to the board
         const int x0 = dx + SX(14) + out * SX(18), y0 = dTop - SY(4), x1 = bx - SX(2), y1 = by + SY(16);
@@ -1044,12 +1044,12 @@ MovieLabel mCable(TFT_eSPI& t, uint32_t tt) {
         int px = x0, py = y0;
         for (int s = 1; s <= 8; s++) { const float f = s / 8.0f; const int qx = x0 + (int)((hx - x0) * f), qy = y0 + (int)((hy - y0) * f) + (int)(sinf(f * 3.14159f) * SY(10) * up);
             t.drawLine(px, py, qx, qy, CAB[out]); t.drawLine(px, py + 1, qx, qy + 1, CAB[out]); px = qx; py = qy; }
-        t.fillRect(hx - SX(3), hy - SY(2), SX(6), SY(4), rgb(150, 150, 156));
+        box4(t, hx, hy, at4(-3, -2, 6, 4), rgb(150, 150, 156));
     }
     // the board's screen: dark, charging, or connecting
     const bool charging = plugged && (out != 2 || tt >= 21500), connecting = plugged && out == 2 && tt < 21500;
-    t.fillRect(bx + SX(3), by + SY(3), SX(28), SY(16), plugged ? rgb(20, 40, 60) : rgb(14, 14, 18));
-    if (charging && ((tt / 400) & 1)) { const int cx = bx + SX(17), cy = by + SY(11); t.fillTriangle(cx + SX(2), cy - SY(6), cx - SX(4), cy + SY(1), cx, cy + SY(1), C_YEL); t.fillTriangle(cx, cy - SY(1), cx + SX(4), cy - SY(1), cx - SX(2), cy + SY(6), C_YEL); }
+    box4(t, bx, by, at4(3, 3, 28, 16), plugged ? rgb(20, 40, 60) : rgb(14, 14, 18));
+    if (charging && ((tt / 400) & 1)) { const int cx = bx + SX(17), cy = by + SY(11); fillTri(t, cx + SX(2), cy - SY(6), cx - SX(4), cy + SY(1), cx, cy + SY(1), C_YEL); fillTri(t, cx, cy - SY(1), cx + SX(4), cy - SY(1), cx - SX(2), cy + SY(6), C_YEL); }
     if (connecting) small(t, bx + SX(4), by + SY(7), ((tt / 300) % 4) == 0 ? "." : ((tt / 300) % 4) == 1 ? ".." : "...", C_CYAN, 9);
     const bool look = tt >= 14500 && tt < 18500;
     squachy(t, wear(O_PLAIN), scrX() + scrW() * 60 / 100, gy + SY(4), tt, 1.0f, false, look ? VP::SAD : out >= 0 && !plugged ? VP::POINT : VP::NONE);
@@ -1071,13 +1071,13 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
     const Costume him = wear(O_PARKA);
     if (ch == 2) {   // the laundromat
         t.fillRect(x0, scrY(), w, gy - scrY(), rgb(176, 176, 176)); t.fillRect(x0, gy, w, scrB() - gy, rgb(120, 120, 120));
-        for (int i = 0; i < w; i += SX(16)) for (int j = 0; j < 2; j++) if (((i / SX(16)) + j) & 1) t.fillRect(x0 + i, gy + j * SY(8), SX(16), SY(8), rgb(90, 90, 90));
+        for (int i = 0; i < w; i += SX(16)) for (int j = 0; j < 2; j++) if (((i / SX(16)) + j) & 1) box4(t, x0 + i, gy + j * SY(8), at4(0, 0, 16, 8), rgb(90, 90, 90));
         const bool done = tt >= 7600; const float a = tt / 180.0f;
         for (int i = 0; i < 3; i++) {
             const int x = x0 + SX(96) + i * SX(58), cx = x + SX(24), cy = gy - SY(28);
-            t.fillRect(x, gy - SY(58), SX(48), SY(58), rgb(236, 236, 236)); t.fillRect(x + SX(4), gy - SY(55), SX(40), SY(6), rgb(150, 150, 150));
+            box4(t, x, gy, at4(0, -58, 48, 58), rgb(236, 236, 236)); box4(t, x, gy, at4(4, -55, 40, 6), rgb(150, 150, 150));
             const bool dr = i == 1; t.fillCircle(cx, cy, SY(18), rgb(110, 110, 120)); t.fillCircle(cx, cy, SY(15), dr && done ? rgb(20, 20, 20) : rgb(60, 70, 90));
-            if (dr && !done) { t.fillRect(cx + (int)(cosf(a + 2) * SY(8)) - SX(4), cy + (int)(sinf(a + 2) * SY(8)) - SY(3), SX(8), SY(6), rgb(200, 200, 200)); tagAt(t, cx + (int)(cosf(a) * SY(8)), cy + (int)(sinf(a) * SY(8)), SY(5)); }
+            if (dr && !done) { box4(t, cx + (int)(cosf(a + 2) * SY(8)), cy + (int)(sinf(a + 2) * SY(8)), at4(-4, -3, 8, 6), rgb(200, 200, 200)); tagAt(t, cx + (int)(cosf(a) * SY(8)), cy + (int)(sinf(a) * SY(8)), SY(5)); }
         }
         const float out = out3(prog(tt, 7600, 9000)); const int cx = x0 + SX(96) + SX(82);
         if (done) { const int r = SY(6) + (int)(out * SY(13)), y = gy - SY(28) + (int)(out * SY(14)), x = cx - (int)(out * SX(44)); for (int i = 0; i < 14; i++) { const float q = i * 0.449f; t.fillCircle(x + (int)(cosf(q) * r), y + (int)(sinf(q) * r), SY(5), C_WHITE); } t.fillCircle(x, y, r, C_WHITE); t.fillCircle(x, y, r * 4 / 10, rgb(190, 190, 190)); }   // it comes out fluffy
@@ -1089,7 +1089,7 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
     if (ch == 0 || ch == 5) {   // his front door; the post office
         t.fillRect(x0, scrY(), w, gy - scrY(), rgb(150, 150, 150)); t.fillRect(x0, gy, w, scrB() - gy, rgb(96, 96, 96));
         if (ch == 0) {   // the bell, the parcel, the tag
-            const int dx = x0 + w - SX(80); t.fillRect(dx, gy - SY(78), SX(48), SY(78), rgb(70, 70, 70)); t.fillCircle(dx + SX(8), gy - SY(38), SY(2), C_WHITE); t.fillRect(x0 + SX(20), scrY() + SY(20), SX(46), SY(34), rgb(210, 210, 210)); t.drawRect(x0 + SX(20), scrY() + SY(20), SX(46), SY(34), rgb(60, 60, 60));
+            const int dx = x0 + w - SX(80); box4(t, dx, gy, at4(0, -78, 48, 78), rgb(70, 70, 70)); dot3(t, dx, gy, at4(8, -38, 2, 0), C_WHITE); box4(t, x0, scrY(), at4(20, 20, 46, 34), rgb(210, 210, 210)); t.drawRect(x0 + SX(20), scrY() + SY(20), SX(46), SY(34), rgb(60, 60, 60));
             const float slide = out3(prog(tt, 2600, 4000)); const int px = dx + SX(24) - (int)(slide * SX(66)); const bool open = tt >= 7000;
             if (tt >= 2600) { if (open) { const float up = out3(prog(tt, 7000, 8200)); tagAt(t, px, gy - SY(12) - (int)(up * SY(34)), SY(10)); if (blip) dotArc(t, px, gy - SY(12) - (int)(up * SY(34)), SY(16), 0, 6.28f, C_WHITE); } parcelAt(t, px, gy + SY(4), SY(15)); }
             squachy(t, him, x0 + SX(84), gy + SY(4), tt, 1.0f, false, open ? VP::STARTLED : tt > 4400 ? VP::CHEER : VP::NONE);
@@ -1097,7 +1097,7 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
             if (tt >= 4400 && tt < 7000) return { "A PRESENT!", x0 + SX(92), gy - SY(74) };
             if (tt >= 8400) return { "BEEP", px, gy - SY(74) };
         } else {   // the slot, the sender's sigh, and a familiar bell
-            const int bx = x0 + w - SX(74); t.fillRect(bx, gy - SY(62), SX(52), SY(62), rgb(60, 60, 60)); t.fillRoundRect(bx, gy - SY(72), SX(52), SY(20), SY(8), rgb(60, 60, 60)); t.fillRect(bx + SX(8), gy - SY(50), SX(36), SY(5), C_BLACK); lblC(t, bx + SX(26), gy - SY(32), "MAIL", C_WHITE, SX(40));
+            const int bx = x0 + w - SX(74); box4(t, bx, gy, at4(0, -62, 52, 62), rgb(60, 60, 60)); soft4(t, bx, gy, at4(0, -72, 52, 20), SY(8), rgb(60, 60, 60)); box4(t, bx, gy, at4(8, -50, 36, 5), C_BLACK); lblC(t, bx + SX(26), gy - SY(32), "MAIL", C_WHITE, SX(40));
             const float q = prog(tt, 3600, 5000); if (q < 1) parcelAt(t, x0 + SX(112) + (int)(q * SX(110)), gy - SY(10) - (int)(sinf(q * 3.14159f) * SY(44)) - (int)(q * SY(28)), SY(14) - (int)(q * SY(6)));
             squachy(t, him, x0 + SX(84), gy + SY(4), tt, 1.0f, false, tt >= 9800 ? VP::STARTLED : tt > 5200 ? VP::DANCE : VP::NONE);
             if (tt >= 1600 && tt < 3600) return { "TO: ANYBODY ELSE", x0 + SX(110), gy - SY(76) };
@@ -1110,13 +1110,13 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
     skyBand(t, scrY(), gy, rgb(40, 40, 40), rgb(120, 120, 120)); moonAt(t, x0 + SX(40), scrY() + SY(22), SY(10), 0); if (ch != 4) skyline(t, gy, rgb(24, 24, 24), true, tt);
     t.fillRect(x0, gy, w, scrB() - gy, rgb(90, 90, 90));
     if (ch == 1) {   // the bus comes. Look who's driving.
-        const int sx = x0 + SX(150); t.fillRect(sx, gy - SY(62), SX(3), SY(62), rgb(30, 30, 30)); t.fillRect(sx - SX(12), gy - SY(74), SX(27), SY(14), C_WHITE); if (H >= 180) lblC(t, sx + 1, gy - SY(67), "BUS", C_INK, SX(24), 9);
+        const int sx = x0 + SX(150); box4(t, sx, gy, at4(0, -62, 3, 62), rgb(30, 30, 30)); box4(t, sx, gy, at4(-12, -74, 27, 14), C_WHITE); if (H >= 180) lblC(t, sx + 1, gy - SY(67), "BUS", C_INK, SX(24), 9);
         squachy(t, him, x0 + SX(112), gy + SY(4), tt, 0.95f, false, tt >= 7400 ? VP::STARTLED : tt >= 5600 ? VP::POINT : VP::NONE);
         const float in = out3(prog(tt, 4800, 7600)); const int bx = x0 + w + SX(10) - (int)(in * SX(150));
         if (in > 0) {
-            t.fillRect(bx, gy - SY(54), SX(170), SY(52), rgb(214, 214, 214)); t.fillRect(bx, gy - SY(20), SX(170), SY(4), rgb(80, 80, 80));
-            t.fillRect(bx + SX(4), gy - SY(48), SX(30), SY(24), rgb(40, 50, 60)); for (int i = 0; i < 4; i++) t.fillRect(bx + SX(42) + i * SX(28), gy - SY(48), SX(22), SY(18), rgb(40, 50, 60));
-            tagAt(t, bx + SX(19), gy - SY(36), SY(9)); t.fillRect(bx + SX(10), gy - SY(50), SX(18), SY(5), C_INK);   // the driver, in the hat
+            box4(t, bx, gy, at4(0, -54, 170, 52), rgb(214, 214, 214)); box4(t, bx, gy, at4(0, -20, 170, 4), rgb(80, 80, 80));
+            box4(t, bx, gy, at4(4, -48, 30, 24), rgb(40, 50, 60)); for (int i = 0; i < 4; i++) box4(t, bx + SX(42) + i * SX(28), gy, at4(0, -48, 22, 18), rgb(40, 50, 60));
+            tagAt(t, bx + SX(19), gy - SY(36), SY(9)); box4(t, bx, gy, at4(10, -50, 18, 5), C_INK);   // the driver, in the hat
             for (int i = 0; i < 2; i++) { t.fillCircle(bx + SX(24) + i * SX(90), gy, SY(8), C_BLACK); t.fillCircle(bx + SX(24) + i * SX(90), gy, SY(3), rgb(170, 170, 170)); }
         }
         if (tt >= 8400) return { "EXACT CHANGE ONLY.", x0 + SX(110), scrY() + SY(14) };
@@ -1124,13 +1124,13 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
     } else if (ch == 3) {   // a box. It beeps. So does the other one.
         const int ax = x0 + SX(92), bx = x0 + SX(196) - (int)(prog(tt, 7200, 9600) * SX(52)); const bool two = tt >= 5200;
         const int peek = tt > 2000 && tt < 5200 ? SY(4) : 0, hop = two && tt < 9600 && tt >= 7200 && (tt / 200) & 1 ? SY(3) : 0;
-        if (peek) { t.fillRect(ax - SX(10), gy - SY(46), SX(5), SY(5), C_WHITE); t.fillRect(ax + SX(5), gy - SY(46), SX(5), SY(5), C_WHITE); }
-        for (int k = 0; k < 2; k++) { if (k && !two) continue; const int x = k ? bx : ax, y = gy + SY(4) - (k ? hop : 0); t.fillRect(x - SX(24), y - SY(42), SX(48), SY(42), rgb(180, 180, 180)); t.drawRect(x - SX(24), y - SY(42), SX(48), SY(42), rgb(70, 70, 70)); t.drawFastHLine(x - SX(24), y - SY(34), SX(48), rgb(120, 120, 120)); if (H < 180) lblC(t, x, y - SY(16), "BOX", C_INK, SX(44), 9); else { lblC(t, x, y - SY(23), k ? "ALSO" : "JUST", C_INK, SX(44), 9); lblC(t, x, y - SY(12), "A BOX", C_INK, SX(44), 9); } }
+        if (peek) { box4(t, ax, gy, at4(-10, -46, 5, 5), C_WHITE); box4(t, ax, gy, at4(5, -46, 5, 5), C_WHITE); }
+        for (int k = 0; k < 2; k++) { if (k && !two) continue; const int x = k ? bx : ax, y = gy + SY(4) - (k ? hop : 0); box4(t, x, y, at4(-24, -42, 48, 42), rgb(180, 180, 180)); t.drawRect(x - SX(24), y - SY(42), SX(48), SY(42), rgb(70, 70, 70)); t.drawFastHLine(x - SX(24), y - SY(34), SX(48), rgb(120, 120, 120)); if (H < 180) lblC(t, x, y - SY(16), "BOX", C_INK, SX(44), 9); else { lblC(t, x, y - SY(23), k ? "ALSO" : "JUST", C_INK, SX(44), 9); lblC(t, x, y - SY(12), "A BOX", C_INK, SX(44), 9); } }
         if (!two) return { tt > 2400 ? "THE PERFECT CRIME." : nullptr, ax + SX(24), gy - SY(62) };
         if (tt < 7200) return { blip ? "BEEP" : nullptr, bx, gy - SY(54) };
         if (tt >= 9800) return { "...GOT ROOM?", bx + SX(8), gy - SY(58) };
     } else {   // buried, with a few words
-        t.fillTriangle(x0 + SX(150), gy + SY(2), x0 + SX(178), gy - SY(14), x0 + SX(206), gy + SY(2), rgb(60, 60, 60));
+        fillTri(t, x0 + SX(150), gy + SY(2), x0 + SX(178), gy - SY(14), x0 + SX(206), gy + SY(2), rgb(60, 60, 60));
         t.fillRoundRect(x0 + SX(164), gy - SY(50), SX(30), SY(40), SY(10), rgb(190, 190, 190)); lblC(t, x0 + SX(179), gy - SY(36), "TAG", C_INK, SX(26), 9); if (H >= 180) lblC(t, x0 + SX(179), gy - SY(24), "2021-", C_INK, SX(26), 8);
         tree(t, x0 + SX(250), gy, SY(64), rgb(20, 20, 20));
         const bool up = tt >= 7600; const float q = out3(prog(tt, 7600, 9000));
@@ -1149,16 +1149,16 @@ void shortScene(TFT_eSPI& t, bool cam, int sc, uint32_t now) {
     const int gy = mGy(), x0 = scrX(), w = scrW(); const bool blip = (now / 400) & 1;
     if (!cam) {
         t.fillRect(x0, gy, w, scrB() - gy, rgb(106, 106, 96)); for (int i = 0; i < w; i += SX(16)) t.drawFastVLine(x0 + i, gy, scrB() - gy, rgb(90, 90, 80));
-        t.fillRect(x0 + w - SX(70), gy - SY(26), SX(56), SY(28), rgb(74, 74, 68)); t.fillRect(x0 + w - SX(68), gy - SY(40), SX(52), SY(16), rgb(90, 90, 84));   // the couch
+        box4(t, x0 + w, gy, at4(-70, -26, 56, 28), rgb(74, 74, 68)); box4(t, x0 + w, gy, at4(-68, -40, 52, 16), rgb(90, 90, 84));   // the couch
         const int hx = x0 + SX(84), fx = x0 + SX(168), fy = gy - SY(26) + (int)(sinf(now / 400.0f) * 2);
         squachy(t, wear(O_CAPTAIN), hx, gy + SY(4), now, 1.0f, false, sc == 1 ? VP::CHEER : sc == 2 ? VP::LOOK_AROUND : sc == 3 ? VP::STARTLED : VP::NONE, sc == 0);
         if (sc <= 1) {   // his keys; and the good tag, that found them
-            t.drawCircle(fx, fy, SY(6), C_INK); t.drawCircle(fx, fy, SY(5), C_INK); for (int i = 0; i < 2; i++) { t.fillRect(fx - SX(5) + i * SX(8), fy + SY(6), SX(3), SY(14), C_INK); t.fillRect(fx - SX(2) + i * SX(8), fy + SY(15), SX(3), SY(3), C_INK); }
-            if (sc == 1) { tagAt(t, fx + SX(20), fy + SY(4), SY(13)); t.fillRect(fx + SX(14), fy - 1, SX(3), SY(4), C_BLACK); t.fillRect(fx + SX(23), fy - 1, SX(3), SY(4), C_BLACK); t.fillRect(fx + SX(15), fy + SY(9), SX(11), 2, C_BLACK); castAdd(fx + SX(20), gy, 0.5f); }
+            t.drawCircle(fx, fy, SY(6), C_INK); t.drawCircle(fx, fy, SY(5), C_INK); for (int i = 0; i < 2; i++) { box4(t, fx - SX(5) + i * SX(8), fy, at4(0, 6, 3, 14), C_INK); box4(t, fx - SX(2) + i * SX(8), fy, at4(0, 15, 3, 3), C_INK); }
+            if (sc == 1) { tagAt(t, fx + SX(20), fy + SY(4), SY(13)); box4(t, fx, fy - 1, at4(14, 0, 3, 4), C_BLACK); box4(t, fx, fy - 1, at4(23, 0, 3, 4), C_BLACK); t.fillRect(fx + SX(15), fy + SY(9), SX(11), 2, C_BLACK); castAdd(fx + SX(20), gy, 0.5f); }
         } else {   // the other one
             const int bx = sc == 2 ? hx + SX(16) : fx, by = sc == 2 ? gy - SY(64) : fy;
             tagAt(t, bx, by, SY(sc == 2 ? 7 : 13)); if (blip) dotArc(t, bx, by, SY(sc == 2 ? 12 : 20), 0, 6.28f, C_BLACK);
-            if (sc == 3) { t.fillRect(bx - SX(6), by - SY(4), SX(3), SY(4), C_BLACK); t.fillRect(bx + SX(3), by - SY(4), SX(3), SY(4), C_BLACK); t.drawLine(bx - SX(8), by - SY(8), bx - SX(3), by - SY(5), C_BLACK); t.drawLine(bx + SX(8), by - SY(8), bx + SX(3), by - SY(5), C_BLACK); t.fillRect(bx - SX(5), by + SY(6), SX(10), 2, C_BLACK); }   // caught, and cross
+            if (sc == 3) { box4(t, bx, by, at4(-6, -4, 3, 4), C_BLACK); box4(t, bx, by, at4(3, -4, 3, 4), C_BLACK); t.drawLine(bx - SX(8), by - SY(8), bx - SX(3), by - SY(5), C_BLACK); t.drawLine(bx + SX(8), by - SY(8), bx + SX(3), by - SY(5), C_BLACK); t.fillRect(bx - SX(5), by + SY(6), SX(10), 2, C_BLACK); }   // caught, and cross
         }
         return;
     }
@@ -1167,14 +1167,14 @@ void shortScene(TFT_eSPI& t, bool cam, int sc, uint32_t now) {
     const int px = x0 + SX(64), top = scrY() + SY(58);
     if (sc >= 1) poleAt(t, px, top, gy, 1, now, true);
     if (sc == 3) {   // his board, the size of a sofa
-        const int bx = x0 + SX(150), by = gy - SY(56); t.fillRect(bx, by, SX(84), SY(52), C_INK); t.fillRect(bx + SX(5), by + SY(5), SX(74), SY(42), rgb(226, 226, 220)); lblC(t, bx + SX(42), by + SY(18), "CAMERA", C_INK, SX(68)); if (H >= 180) lblC(t, bx + SX(42), by + SY(34), "NEARBY", C_INK, SX(68));
+        const int bx = x0 + SX(150), by = gy - SY(56); box4(t, bx, by, at4(0, 0, 84, 52), C_INK); box4(t, bx, by, at4(5, 5, 74, 42), rgb(226, 226, 220)); lblC(t, bx + SX(42), by + SY(18), "CAMERA", C_INK, SX(68)); if (H >= 180) lblC(t, bx + SX(42), by + SY(34), "NEARBY", C_INK, SX(68));
         squachy(t, wear(O_ONE), x0 + SX(118), gy + SY(4), now, 1.0f, false, VP::POINT); return;
     }
     const int cx = x0 + SX(sc == 0 ? 150 : 128) + (int)(sinf(now / 700.0f) * SX(sc == 0 ? 12 : 3));
     squachy(t, wear(O_ONE), cx + SX(20), gy + SY(2), now, 0.6f, false, VP::NONE);
-    t.fillRect(cx - SX(8), gy - SY(14), SX(62), SY(14), rgb(60, 60, 60)); t.fillRect(cx - SX(8), gy - SY(14), SX(62), SY(3), rgb(130, 130, 130)); for (int i = 0; i < 2; i++) { t.fillCircle(cx + SX(5) + i * SX(36), gy + SY(1), SY(7), C_BLACK); t.fillCircle(cx + SX(5) + i * SX(36), gy + SY(1), SY(3), rgb(200, 200, 200)); }
+    box4(t, cx, gy, at4(-8, -14, 62, 14), rgb(60, 60, 60)); box4(t, cx, gy, at4(-8, -14, 62, 3), rgb(130, 130, 130)); for (int i = 0; i < 2; i++) { dot3(t, cx + SX(5) + i * SX(36), gy, at4(0, 1, 7, 0), C_BLACK); dot3(t, cx + SX(5) + i * SX(36), gy, at4(0, 1, 3, 0), rgb(200, 200, 200)); }
     if (sc >= 1 && (now % 1700) < 130) t.fillRect(px + SX(20), top, SX(60), gy - top, C_WHITE);
-    if (sc == 2) for (int i = 0; i < 5; i++) { const int y = top + SY(16) + i * SY(7); t.fillRect(px + SX(6), y, SX(34), SY(5), C_WHITE); t.fillRect(px + SX(9), y + SY(2), SX(18), 1, C_BLACK); }   // it keeps them
+    if (sc == 2) for (int i = 0; i < 5; i++) { const int y = top + SY(16) + i * SY(7); box4(t, px, y, at4(6, 0, 34, 5), C_WHITE); t.fillRect(px + SX(9), y + SY(2), SX(18), 1, C_BLACK); }   // it keeps them
 }
 
 // ---- the scripts: the row's lines for each movie, in order ----------------------------------------

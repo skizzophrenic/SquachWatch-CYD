@@ -114,6 +114,12 @@ env.Append(CXXFLAGS=["-fno-threadsafe-statics"])
 # beside the optimiser's, for anything that reads them. Assembly stays as it
 # is. The framework appends -fno-lto to the LINK after this script's flags,
 # so lto_post.py (post:) puts -flto back; see platformio.ini's extra_scripts.
+#
+# TIGHT, on the ESP32 and the ESP32-S3: jumps land wherever they land. The
+# assembler and the linker otherwise pad and widen instructions to bring each
+# jump's target to the start of a word, a cycle saved for the bytes of flash
+# it takes to fetch: code that is mostly run once a picture loses by it.
+TIGHT = ["-mno-target-align"] if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s2", "esp32s3") else []
 def _lto(env, node):
     if not str(node).endswith((".c", ".cpp", ".cc")):
         return node
@@ -123,10 +129,12 @@ def _lto(env, node):
     # the firmware keeps the framework's standard.
     if "/alley/" in str(node).replace("\\", "/"):
         cxx = [f for f in cxx if not f.startswith("-std=")] + ["-std=gnu++17"]
-    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects"],
+    # -fno-caller-saves: a value that has to live through a call stays put, not saved
+    # and fetched again round each one. Our drawing code is mostly calls: 7 KB less, and quicker.
+    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects", "-fno-caller-saves"] + TIGHT,
                       CXXFLAGS=cxx)
 env.AddBuildMiddleware(_lto, "*")
-env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"])
+env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"] + TIGHT + (["-Wl,--size-opt"] if TIGHT else []))
 
 # The exception runtime itself, 13 KB of it (measured 2026-12-02): a throw is
 # abort() here (above), so say so at the link. Every entry point of the C++

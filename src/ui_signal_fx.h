@@ -24,7 +24,9 @@ void ditherRow(TFT_eSPI& t, int y, uint16_t c) {
     if (y < 0 || y >= H) return;
     if (!s_fb) { t.drawFastHLine(0, y, W, c); return; }
     uint8_t* p = s_fb + (size_t)y * s_fbW; const uint8_t a = c332d(c, dith(0, y)), b = c332d(c, dith(1, y));
-    for (int x = 0; x < s_fbW; x++) p[x] = (x & 1) ? b : a;
+    const uint32_t v = (a | b << 8) * 0x00010001u; int x = 0;
+    if (!((uintptr_t)p & 3)) for (; x + 4 <= s_fbW; x += 4) *(Four*)(p + x) = v;
+    for (; x < s_fbW; x++) p[x] = (x & 1) ? b : a;
 }
 // Round the rainbow: h in turns.
 uint16_t rainbow(float h) {
@@ -110,9 +112,13 @@ void segGreetz(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     {   // a ball of dots: the back half, then the front
         const int cx = W - SX(58);
         const float ca = cosf(T * 1.1f), sa = sinf(T * 1.1f), cb = cosf(T * 0.7f), sb = sinf(T * 0.7f);
+        float at[64][3];
+        for (int i = 0; i < 64; i++) {
+            const float a = i * 2.399963f, y0 = 1 - 2 * (i + 0.5f) / 64, r = sqrtf(1 - y0 * y0), x0 = r * cosf(a), z0 = r * sinf(a), z1 = x0 * sa + z0 * ca;
+            at[i][0] = x0 * ca - z0 * sa; at[i][1] = y0 * cb - z1 * sb; at[i][2] = y0 * sb + z1 * cb;
+        }
         for (int pass = 0; pass < 2; pass++) for (int i = 0; i < 64; i++) {
-            const float a = i * 2.399963f, y0 = 1 - 2 * (i + 0.5f) / 64, r = sqrtf(1 - y0 * y0), x0 = r * cosf(a), z0 = r * sinf(a);
-            const float x = x0 * ca - z0 * sa, z1 = x0 * sa + z0 * ca, y = y0 * cb - z1 * sb, z = y0 * sb + z1 * cb;
+            const float x = at[i][0], y = at[i][1], z = at[i][2];
             if ((z > 0) != (pass == 1)) continue;
             const float q = (z + 1) / 2; const int rr = std::max(1, (int)((1 + q * 3) * k));
             t.fillCircle(cx + (int)(x * R), gy + (int)(y * R), rr, mix565(rgb(60, 10, 90), C_PINK, q));
@@ -228,6 +234,55 @@ const char* chopperSay(uint8_t i, char* b, size_t n) {
         default: return "Can't land. Nobody drew a place to land.";
     }
 }
+// The land, a row of it at a time from the near end to the far.
+struct Land {
+    TFT_eSPI& t;
+    int step, cols, lit;
+    uint8_t ph[GUEST_CAP], by[64];     // the peaks' heights, and which of them reach each eighth of the map each way
+    uint16_t col[2][24][6];            // what each height looks like at six distances, plain and on a grid line
+    uint8_t px[2][24][4]; int pxOf;    // at the distance pxOf, as the frame's own bytes, each way they are dithered
+    int16_t yb[161];                   // how high each column has been drawn so far
+};
+const int LAND_TOP = 63;               // no higher than this without a peak
+// A peak's shape by squared distance / 16: a bell, in 1/64ths.
+const uint8_t BELL[32] = { 64, 54, 45, 38, 31, 26, 22, 18, 15, 13, 11, 9, 8, 6, 5, 4, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0 };
+QUICK void landRow(Land& l, int32_t mx, int32_t my, int32_t sx, int32_t sy, int32_t yq, int32_t tiltQ, int32_t persQ, int fog) {
+    const bool fb = s_fb && s_fbW == W;
+    if (fb && l.pxOf != fog) {
+        l.pxOf = fog;
+        for (int g = 0; g < 2; g++) for (int h = 0; h < 24; h++) for (int d = 0; d < 4; d++) l.px[g][h][d] = c332d(l.col[g][h][fog], d);
+    }
+    int cell = -1, a = 0, ab = 0, b = 0, bb = 0;
+    for (int c = 0; c < l.cols; c++, mx += sx, my += sy, yq += tiltQ) {
+        const int wx = (mx >> 8) & 255, wy = (my >> 8) & 255; const uint8_t near = l.by[(wy >> 5) * 8 + (wx >> 5)];
+        if (!near && ((yq - LAND_TOP * persQ) >> 8) >= l.yb[c]) continue;      // behind what is there already, whatever its height
+        const int ix = (mx >> 11) & 31, iy = (my >> 11) & 31, fx = (mx >> 3) & 255, fy = (my >> 3) & 255;
+        if (iy * 32 + ix != cell) {
+            cell = iy * 32 + ix;
+            const uint8_t *r0 = LAND + iy * 32, *r1 = LAND + ((iy + 1) & 31) * 32; const int ix1 = (ix + 1) & 31;
+            a = pgm_read_byte(r0 + ix); ab = pgm_read_byte(r0 + ix1) - a; a *= 256;
+            b = pgm_read_byte(r1 + ix); bb = pgm_read_byte(r1 + ix1) - b; b *= 256;
+        }
+        const int up = a + ab * fx, dn = b + bb * fx;
+        int h = (up * 256 + (dn - up) * fy) >> 16; bool spot = false;
+        if (near) for (uint8_t g = 0; g < GUEST_CAP; g++) if (near >> g & 1) {
+            const int ddx = wx - PEAK_AT[g][0], ddy = wy - PEAK_AT[g][1], d2 = ddx * ddx + ddy * ddy;
+            if (d2 < 512) { const int e = (l.ph[g] * BELL[d2 >> 4] >> 6) + h / 4; if (e > h) h = e; if (g == l.lit && d2 < 150) spot = true; }
+        }
+        int y = (int)((yq - h * persQ) >> 8); if (y < 0) y = 0;
+        if (y >= l.yb[c]) continue;
+        const bool grid = (wx & 7) == 0 || (wy & 7) == 0; const int hi = std::min(23, h / 4), x = c * l.step, n = l.yb[c] - y;
+        l.yb[c] = (int16_t)y;
+        uint16_t cc = l.col[grid][hi][fog];
+        if (spot) cc = mix565(cc, rgb(255, 255, 200), 0.4f);
+        if (!fb) { l.t.fillRect(x, y, l.step, n, cc); continue; }
+        uint8_t d0 = l.px[grid][hi][dith(c, 0)], d1 = l.px[grid][hi][dith(c, 1)];
+        if (spot) { d0 = c332d(cc, dith(c, 0)); d1 = c332d(cc, dith(c, 1)); }
+        const int w = std::min(l.step, W - x);
+        uint8_t* p = s_fb + (size_t)y * W + x;
+        for (int q = 0; q < n; q++, p += W) { const uint8_t v = ((y + q) & 1) ? d1 : d0; p[0] = v; for (int i = 1; i < w; i++) p[i] = v; }
+    }
+}
 void segChopper(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     const float T = segT / 1000.0f, a = T * 0.16f + 0.6f, sn = sinf(a), cs = cosf(a);
     const float px = 122 + 78 * sn, py = 140 + 78 * cs, tilt = sinf(T * 0.55f) * 0.13f, bob = sinf(T * 1.3f) * 3;
@@ -243,53 +298,31 @@ void segChopper(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     for (int i = 0; i < 40; i++) { const int x = (int)(unit(i) * 2 * W) - pan % (2 * W); t.drawPixel((x + 2 * W) % (2 * W), (int)(unit(i + 60) * hz * 0.75f), mix565(sky0, C_WHITE, unit(i + 9))); }
     { const int R = SY(24), sx = ((int)(W * 0.95f) - pan) % (2 * W), mx = (sx + 2 * W) % (2 * W) - W / 4;
       for (int j = -R; j <= R; j++) { if (j > R / 8 && ((j * 24 / R) % 6) < 2) continue; const int q = (int)sqrtf((float)(R * R - j * j)); t.drawFastHLine(mx - q, hz - SY(6) + j, 2 * q, mix565(rgb(255, 240, 120), rgb(255, 60, 120), (float)(j + R) / (2 * R))); } }
-    // What each height looks like at six distances, plain and on a grid line.
-    uint16_t col[2][24][6];
+    Land l = { t, (W + 159) / 160, 0, s_guestN ? (int)(segT / 4000) % s_guestN : -1, {}, {}, {}, {}, -1, {} };
+    l.cols = (W + l.step - 1) / l.step;
     for (int h = 0; h < 24; h++) {
         const float q = h / 23.0f;
         const uint16_t c = h == 0 ? rgb(10, 30, 110) : q < 0.3f ? mix565(rgb(30, 10, 90), rgb(150, 20, 160), q * 3.3f) : q < 0.75f ? mix565(rgb(150, 20, 160), rgb(255, 80, 80), (q - 0.3f) * 2.2f) : mix565(rgb(255, 80, 80), rgb(255, 225, 120), (q - 0.75f) * 4);
-        for (int f = 0; f < 6; f++) { col[0][h][f] = mix565(c, sky1, f * 0.18f); col[1][h][f] = mix565(mix565(c, C_CYAN, 0.38f), sky1, f * 0.18f); }
+        for (int f = 0; f < 6; f++) { l.col[0][h][f] = mix565(c, sky1, f * 0.18f); l.col[1][h][f] = mix565(mix565(c, C_CYAN, 0.38f), sky1, f * 0.18f); }
     }
-    uint8_t ph[GUEST_CAP]; for (uint8_t g = 0; g < s_guestN; g++) ph[g] = (uint8_t)peakH(s_guest[g]);
-    const int lit = s_guestN ? (int)(segT / 4000) % s_guestN : -1;
-    // A peak's shape by squared distance / 16: a bell, in 1/64ths.
-    static const uint8_t BELL[32] = { 64, 54, 45, 38, 31, 26, 22, 18, 15, 13, 11, 9, 8, 6, 5, 4, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0 };
-    const int step = (W + 159) / 160, cols = (W + step - 1) / step;
-    int16_t yb[161];
-    for (int c = 0; c < cols; c++) yb[c] = (int16_t)B;
+    uint8_t* const ph = l.ph;
+    for (uint8_t g = 0; g < s_guestN; g++) {      // a peak reaches 22 each way
+        ph[g] = (uint8_t)peakH(s_guest[g]);
+        for (int y = (PEAK_AT[g][1] - 22) >> 5; y <= (PEAK_AT[g][1] + 22) >> 5; y++) for (int x = (PEAK_AT[g][0] - 22) >> 5; x <= (PEAK_AT[g][0] + 22) >> 5; x++) l.by[y * 8 + x] |= (uint8_t)(1 << g);
+    }
+    for (int c = 0; c < l.cols; c++) l.yb[c] = (int16_t)B;
     // Front to back, each column keeping the highest it has drawn so far.
     if (s_pull) s_pull();
     const float edge = (float)W / (2 * F);
     float dz = 1;
     for (float z = 8; z < 170; z += dz, dz *= 1.018f) {
         const float ex = edge * z;
-        int32_t mx = (int32_t)((px - cs * ex - sn * z + 512) * 256), my = (int32_t)((py + sn * ex - cs * z + 512) * 256);
-        const int32_t sx = (int32_t)(2 * cs * ex * 256 / cols), sy = (int32_t)(-2 * sn * ex * 256 / cols);
+        const int32_t mx = (int32_t)((px - cs * ex - sn * z + 512) * 256), my = (int32_t)((py + sn * ex - cs * z + 512) * 256);
+        const int32_t sx = (int32_t)(2 * cs * ex * 256 / l.cols), sy = (int32_t)(-2 * sn * ex * 256 / l.cols);
         const int fog = z < 50 ? 0 : std::min(5, (int)((z - 50) / 23) + 1);
         const float pers = F * 0.8f / z, y0 = (112 + bob) * pers + hz - SY(8);
-        const int32_t persQ = (int32_t)(pers * 256), y0Q = (int32_t)(y0 * 256), tiltQ = (int32_t)(tilt * step * 256);
-        int32_t yq = y0Q - tiltQ * (cols / 2);
-        for (int c = 0; c < cols; c++, mx += sx, my += sy, yq += tiltQ) {
-            const int ix = (mx >> 11) & 31, iy = (my >> 11) & 31, fx = (mx >> 3) & 255, fy = (my >> 3) & 255, ix1 = (ix + 1) & 31, iy1 = (iy + 1) & 31;
-            int h = ((pgm_read_byte(LAND + iy * 32 + ix) * (256 - fx) + pgm_read_byte(LAND + iy * 32 + ix1) * fx) * (256 - fy)
-                   + (pgm_read_byte(LAND + iy1 * 32 + ix) * (256 - fx) + pgm_read_byte(LAND + iy1 * 32 + ix1) * fx) * fy) >> 16;
-            const int wx = (mx >> 8) & 255, wy = (my >> 8) & 255; bool spot = false;
-            for (uint8_t g = 0; g < s_guestN; g++) {
-                const int ddx = wx - PEAK_AT[g][0], ddy = wy - PEAK_AT[g][1], d2 = ddx * ddx + ddy * ddy;
-                if (d2 < 512) { const int e = (ph[g] * BELL[d2 >> 4] >> 6) + h / 4; if (e > h) h = e; if (g == lit && d2 < 150) spot = true; }
-            }
-            int y = (int)((yq - h * persQ) >> 8); if (y < 0) y = 0;
-            if (y >= yb[c]) continue;
-            uint16_t cc = col[(wx & 7) == 0 || (wy & 7) == 0][std::min(23, h / 4)][fog];
-            if (spot) cc = mix565(cc, rgb(255, 255, 200), 0.4f);
-            const int x = c * step, n = yb[c] - y;
-            if (s_fb && s_fbW == W) {
-                const uint8_t d0 = c332d(cc, dith(c, 0)), d1 = c332d(cc, dith(c, 1)); const int w = std::min(step, W - x);
-                uint8_t* p = s_fb + (size_t)y * W + x;
-                for (int q = 0; q < n; q++, p += W) { const uint8_t v = ((y + q) & 1) ? d1 : d0; for (int i = 0; i < w; i++) p[i] = v; }
-            } else t.fillRect(x, y, step, n, cc);
-            yb[c] = (int16_t)y;
-        }
+        const int32_t persQ = (int32_t)(pers * 256), y0Q = (int32_t)(y0 * 256), tiltQ = (int32_t)(tilt * l.step * 256);
+        landRow(l, mx, my, sx, sy, y0Q - tiltQ * (l.cols / 2), tiltQ, persQ, fog);
     }
     if (s_push) s_push();
     // A flag on every peak. The near ones choose first; a far one that would

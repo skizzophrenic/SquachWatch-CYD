@@ -38,12 +38,12 @@ static void shJeans(TFT_eSPI& t, int cx2, int hy, float scale) {
     const int x0 = cx2 - S(th), w = S(2 * th);
     t.fillRect(x0 - 1, top, w + 2, bot - top + 1, TFT_BLACK);
     t.fillRect(x0, top, w, bot - top, SH_JEANS);
-    t.fillTriangle(cx2 - S(2), bot, cx2 + S(2), bot, cx2, bot - S(4), SH_FUR);
+    fillTri(t, cx2 - S(2), bot, cx2 + S(2), bot, cx2, bot - S(4), SH_FUR);
     t.drawLine(cx2 - S(2), bot - 1, cx2, bot - S(4) - 1, TFT_BLACK);
     t.drawLine(cx2 + S(2), bot - 1, cx2, bot - S(4) - 1, TFT_BLACK);
     for (int i = 0; i < 4; i += 3) {            // the outer two quarters; the gap took the middle
         const int ax = x0 + i * w / 4, bx = x0 + (i + 1) * w / 4, mx = (ax + bx) / 2;
-        t.fillTriangle(ax, bot, bx, bot, mx, bot + S(3), SH_JEANS);
+        fillTri(t, ax, bot, bx, bot, mx, bot + S(3), SH_JEANS);
         t.drawLine(ax, bot, mx, bot + S(3), TFT_BLACK);
         t.drawLine(bx, bot, mx, bot + S(3), TFT_BLACK);
     }
@@ -69,7 +69,7 @@ static void shShirt(TFT_eSPI& t, int cx2, int hy, float scale) {
     static const int8_t N[4][3] = { { -10, -6, 5 }, { -3, 1, 3 }, { 3, 8, 6 }, { 9, 13, 3 } };
     for (const auto& n : N) {
         const int ax = cx2 + S(n[0]), bx = cx2 + S(n[1]), mx = (ax + bx) / 2, my = hem - S(n[2]);
-        t.fillTriangle(ax, hem, bx, hem, mx, my, SH_JEANS);
+        fillTri(t, ax, hem, bx, hem, mx, my, SH_JEANS);
         t.drawLine(ax, hem - 1, mx, my - 1, TFT_BLACK);
         t.drawLine(bx, hem - 1, mx, my - 1, TFT_BLACK);
     }
@@ -78,12 +78,12 @@ static void shShirt(TFT_eSPI& t, int cx2, int hy, float scale) {
     auto out1 = [](int v) { return (v > 0) - (v < 0); };
     for (int i = 0; i < 6; i++) {
         const int j = (i + 1) % 6;
-        t.fillTriangle(hx, hy2, hx + S(R[i][0]) + out1(R[i][0]), hy2 + S(R[i][1]) + out1(R[i][1]),
+        fillTri(t, hx, hy2, hx + S(R[i][0]) + out1(R[i][0]), hy2 + S(R[i][1]) + out1(R[i][1]),
                        hx + S(R[j][0]) + out1(R[j][0]), hy2 + S(R[j][1]) + out1(R[j][1]), TFT_BLACK);
     }
     for (int i = 0; i < 6; i++) {
         const int j = (i + 1) % 6;
-        t.fillTriangle(hx, hy2, hx + S(R[i][0]), hy2 + S(R[i][1]), hx + S(R[j][0]), hy2 + S(R[j][1]), SH_FUR);
+        fillTri(t, hx, hy2, hx + S(R[i][0]), hy2 + S(R[i][1]), hx + S(R[j][0]), hy2 + S(R[j][1]), SH_FUR);
     }
     t.fillRect(x0 + w - S(3), top + S(3), S(2), hem - top - S(8), SH_SHIRTDK);
 }
@@ -142,8 +142,8 @@ static void shFront(TFT_eSPI& t, int cx2, int hh, uint32_t now, Mood m, float sc
             const int bx = x0 + (int)(dx * 0.21f + (-dy / len) * sd * S(2));
             const int by = y0 + (int)(dy * 0.21f + (dx / len) * sd * S(2));
             const int tx = bx + (int)(dx / len * S(5)), ty = by + (int)(dy / len * S(5));
-            t.fillTriangle(bx - S(1) - 1, by, bx + S(1) + 1, by, tx, ty + 1, TFT_BLACK);
-            t.fillTriangle(bx - S(1), by, bx + S(1), by, tx, ty, SH_SHIRT);
+            fillTri(t, bx - S(1) - 1, by, bx + S(1) + 1, by, tx, ty + 1, TFT_BLACK);
+            fillTri(t, bx - S(1), by, bx + S(1), by, tx, ty, SH_SHIRT);
         }
     }
 

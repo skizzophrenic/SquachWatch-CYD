@@ -15,16 +15,22 @@ void kittensFront(TFT_eSPI& t, int cx, int by, float sc, int jaw = 0) {
     art += Shelf::KITTENS_FRONT;
     const uint8_t* patch = jaw >= 1 && jaw <= 3 ? KITTENS_JAW[jaw - 1] : nullptr;
     for (int y = 0; y < KITTENS_FRONT_H; y++) {
-        const int sy = y0 + (int)(y * sc), sh = y0 + (int)((y + 1) * sc) - sy;
+        const int sy = y0 + (int)(y * sc), sh = y0 + (int)((y + 1) * sc) - sy, py = y - KITTENS_JAW_Y;
         if (sy >= H) break;
-        for (int x = 0; x < KITTENS_FRONT_W; x++) {
-            uint8_t b = art[(y * KITTENS_FRONT_W + x) >> 1];
-            const int px = x - KITTENS_JAW_X, py = y - KITTENS_JAW_Y;
-            if (patch && px >= 0 && py >= 0 && px < KITTENS_JAW_W && py < KITTENS_JAW_H) b = patch[(py * KITTENS_JAW_W + px) >> 1];
-            const uint8_t i = (x & 1) ? (uint8_t)(b >> 4) : (uint8_t)(b & 15);
-            if (!i) continue;
+        if (sh < 1) continue;
+        const bool jawRow = patch && py >= 0 && py < KITTENS_JAW_H;
+        uint8_t was = 0; int from = 0;      // a run of one colour at a time, and where it began
+        for (int x = 0; x <= KITTENS_FRONT_W; x++) {
+            uint8_t i = 0;
+            if (x < KITTENS_FRONT_W) {
+                const int px = x - KITTENS_JAW_X;
+                const uint8_t b = jawRow && px >= 0 && px < KITTENS_JAW_W ? patch[(py * KITTENS_JAW_W + px) >> 1] : art[(y * KITTENS_FRONT_W + x) >> 1];
+                i = (x & 1) ? (uint8_t)(b >> 4) : (uint8_t)(b & 15);
+            }
+            if (i == was) continue;
             const int sx = x0 + (int)(x * sc);
-            t.fillRect(sx, sy, x0 + (int)((x + 1) * sc) - sx, sh, KITTENS_FRONT_PAL[i]);
+            if (was) t.fillRect(from, sy, sx - from, sh, KITTENS_FRONT_PAL[was]);
+            was = i; from = sx;
         }
     }
 }

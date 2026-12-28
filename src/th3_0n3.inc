@@ -218,8 +218,8 @@ static void t3Back(TFT_eSPI& t, int cx2, int hy, int ground, uint32_t now, Mood 
         const uint16_t c = g ? T3_EDGE : TFT_BLACK;
         t.fillEllipse(x, y, C(6) + g, C(3) + g, c);
         t.fillCircle(x + C(6), y - C(3), C(3) + g, c);
-        t.fillTriangle(x + C(4) - g, y - C(5), x + C(5), y - C(8) - g, x + C(6) + g, y - C(5), c);
-        t.fillTriangle(x + C(7) - g, y - C(5), x + C(8), y - C(8) - g, x + C(9) + g, y - C(5), c);
+        fillTri(t, x + C(4) - g, y - C(5), x + C(5), y - C(8) - g, x + C(6) + g, y - C(5), c);
+        fillTri(t, x + C(7) - g, y - C(5), x + C(8), y - C(8) - g, x + C(9) + g, y - C(5), c);
         for (int w = -g; w <= g; w++) t.drawLine(x - C(6), y - C(1) + w, x - C(10), y - C(6) + w, c);
         for (int k = 0; k < 2; k++)
             t.fillRect(x - C(4) + k * C(7) + (step ? C(1) : 0) - g, y + C(2), C(1) + 1 + 2 * g, C(4) + g, c);
@@ -243,8 +243,8 @@ static void t3Coat(TFT_eSPI& t, int cx2, int hy, uint32_t now, float scale) {
     const int hw = S(20) + (int)(sinf((float)(now % 1800u) / 1800.0f * 6.2831853f) * S(1));
     auto body = [&](int g, uint16_t c) {
         const int tw = S(th + 2) + g, bw = hw + g;
-        t.fillTriangle(cx2 - tw, top - g, cx2 + tw, top - g, cx2 + bw, hem + g, c);
-        t.fillTriangle(cx2 - tw, top - g, cx2 + bw, hem + g, cx2 - bw, hem + g, c);
+        fillTri(t, cx2 - tw, top - g, cx2 + tw, top - g, cx2 + bw, hem + g, c);
+        fillTri(t, cx2 - tw, top - g, cx2 + bw, hem + g, cx2 - bw, hem + g, c);
     };
     body(1, TFT_BLACK);
     body(0, T3_COAT);
@@ -253,19 +253,19 @@ static void t3Coat(TFT_eSPI& t, int cx2, int hy, uint32_t now, float scale) {
     t.drawLine(cx2 - S(th + 2), top + S(2), cx2 - hw, hem - S(1), T3_EDGE);
     t.drawLine(cx2 + S(th + 2), top + S(2), cx2 + hw, hem - S(1), T3_EDGE);
     // Open down the front: the shirt between the lapels.
-    t.fillTriangle(cx2 - S(5), top, cx2 + S(5), top, cx2, hy + S(38), TFT_BLACK);
+    fillTri(t, cx2 - S(5), top, cx2 + S(5), top, cx2, hy + S(38), TFT_BLACK);
     // The lapels, folded back to show their lining. (As two thin lines they
     // read as a lanyard.)
     for (int8_t sg = -1; sg <= 1; sg += 2) {
         const int ax = cx2 + sg * S(5), ay = top;                // collar end
         const int bx = cx2 + sg * S(1), by = hy + S(37);         // the bottom of the V
         const int ox = cx2 + sg * S(10), oy = top + S(9);        // the fold's outer point
-        t.fillTriangle(ax, ay - 1, ox + sg, oy, bx, by + 1, TFT_BLACK);
-        t.fillTriangle(ax, ay, ox, oy, bx, by, Theme::VAPOR_PURPLE);
+        fillTri(t, ax, ay - 1, ox + sg, oy, bx, by + 1, TFT_BLACK);
+        fillTri(t, ax, ay, ox, oy, bx, by, Theme::VAPOR_PURPLE);
         t.drawLine(ax, ay, bx, by, Theme::blend(Theme::VAPOR_PURPLE, TFT_WHITE, 120));
     }
     // The split up the back from the hem shows the same lining.
-    t.fillTriangle(cx2, hem - S(9), cx2 - S(3), hem, cx2 + S(3), hem, Theme::VAPOR_PURPLE);
+    fillTri(t, cx2, hem - S(9), cx2 - S(3), hem, cx2 + S(3), hem, Theme::VAPOR_PURPLE);
     t.drawLine(cx2, hem - S(9), cx2 - S(3), hem, TFT_BLACK);
     t.drawLine(cx2, hem - S(9), cx2 + S(3), hem, TFT_BLACK);
     t.drawLine(cx2, hy + S(38), cx2, hem - S(9), TFT_BLACK);
@@ -282,9 +282,9 @@ static void t3Coat(TFT_eSPI& t, int cx2, int hy, uint32_t now, float scale) {
 static void t3BehindHead(TFT_eSPI& t, int cx2, int hh, float scale) {
     auto S = [scale](int v) { return (int)(v * scale); };
     for (int8_t sg = -1; sg <= 1; sg += 2) {
-        t.fillTriangle(cx2 + sg * S(6), hh + S(28) + 1, cx2 + sg * (S(19) + 1), hh + S(28) + 1,
+        fillTri(t, cx2 + sg * S(6), hh + S(28) + 1, cx2 + sg * (S(19) + 1), hh + S(28) + 1,
                        cx2 + sg * (S(21) + 1), hh + S(12) - 1, TFT_BLACK);
-        t.fillTriangle(cx2 + sg * S(7), hh + S(27), cx2 + sg * S(19), hh + S(27),
+        fillTri(t, cx2 + sg * S(7), hh + S(27), cx2 + sg * S(19), hh + S(27),
                        cx2 + sg * S(21), hh + S(13), T3_COAT);
         t.drawLine(cx2 + sg * S(19), hh + S(27), cx2 + sg * S(21), hh + S(13), T3_EDGE);
     }

@@ -47,6 +47,16 @@ namespace {
 // One copy of a sum the show does thousands of times, called rather than pasted
 // in at every use: SX() and SY() alone are used about 5,000 times.
 #define SHARED __attribute__((noinline, pure))
+// The few loops that go over every pixel of the picture: built for speed.
+#if defined(__clang__)
+#define QUICK __attribute__((noinline))
+#else
+#define QUICK __attribute__((noinline, optimize("O2")))
+#endif
+typedef uint32_t __attribute__((__may_alias__)) Four;   // four pixels at once
+// A string into a buffer, as much of it as fits: what put(d, n, s) does, without the printf.
+__attribute__((noinline)) void put(char* d, size_t n, const char* s) { if (s) while (*s && n > 1) { *d++ = *s++; n--; } *d = 0; }
+template <size_t N> inline void put(char (&d)[N], const char* s) { put(d, N, s); }
 constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); }
 constexpr uint16_t C_INK    = rgb(6, 6, 26);
 constexpr uint16_t C_PANEL  = rgb(20, 18, 42);
@@ -716,8 +726,8 @@ void fillLine(const char* in, const Guest* g, char* out, size_t cap) {
         p++;
         char tmp[24]; tmp[0] = 0;
         switch (*p) {
-            case 'N': snprintf(tmp, sizeof tmp, "%s", g ? g->title : "NOBODY"); break;
-            case 'T': snprintf(tmp, sizeof tmp, "%s", g ? Plain::shortName(g->type) : "UNKNOWN"); break;
+            case 'N': put(tmp, g ? g->title : "NOBODY"); break;
+            case 'T': put(tmp, g ? Plain::shortName(g->type) : "UNKNOWN"); break;
             case 'D': snprintf(tmp, sizeof tmp, "%d", g ? -(int)g->rssi : 0); break;
             case 'M': { uint32_t m = g ? (g->lastSeen - g->firstSeen) / 60000u : 0; if (!m) m = 1; snprintf(tmp, sizeof tmp, "%lu MINUTE%s", (unsigned long)m, m == 1 ? "" : "S"); break; }
             case 'P': { const int pl = g ? (g->stops ? g->stops : 1) : 1; snprintf(tmp, sizeof tmp, "%d PLACE%s", pl, pl == 1 ? "" : "S"); break; }
@@ -744,6 +754,14 @@ int LOW_Y   = 61;    // the lower third's top, measured from the bottom
 int ANCHOR_FEET = 65;
 SHARED int SX(int v) { return v * W / 320; }
 SHARED int SY(int v) { return v * H / 240; }
+// Most of a set is small shapes placed from some corner x, y, their four numbers all in 320ths and
+// 240ths: packed into one word, each is one call in place of five (nearly 300 of them, 9 KB).
+constexpr uint32_t at4(int x, int y, int w, int h) { return (uint32_t)(uint8_t)x | (uint32_t)(uint8_t)y << 8 | (uint32_t)(uint8_t)w << 16 | (uint32_t)(uint8_t)h << 24; }
+struct Spot { int x, y, w, h; Spot(int x0, int y0, uint32_t r) : x(x0 + SX((int8_t)r)), y(y0 + SY((int8_t)(r >> 8))), w(SX(r >> 16 & 255)), h(SY(r >> 24)) {} };
+__attribute__((noinline)) void box4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillRect(s.x, s.y, s.w, s.h, c); }
+__attribute__((noinline)) void oval4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillEllipse(s.x, s.y, s.w, s.h, c); }
+__attribute__((noinline)) void soft4(TFT_eSPI& t, int x, int y, uint32_t r, int round, uint16_t c) { const Spot s(x, y, r); t.fillRoundRect(s.x, s.y, s.w, s.h, round, c); }
+__attribute__((noinline)) void dot3(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillCircle(s.x, s.y, SY(r >> 16 & 255), c); }
 // ---- the tape --------------------------------------------------------------
 // The look is a VHS recording of a broadcast: no snow, but scanlines, colour
 // that slips off its edges, the wobble and the ragged bottom rows a tape has,
@@ -934,9 +952,11 @@ inline char sfCh(uint8_t code, const char* s, const char* p) {
     if ((c >= 'a' && c <= 'z') && !sfG(sfSz(code), c).adv) c = (char)(c - 32);
     return c;
 }
+// How far one letter of s moves the pen.
+int sfAdv(const char* s, const char* p, uint8_t code) { const char c = sfCh(code, s, p); return c >= 32 && c < 127 ? sfG(sfSz(code), c).adv : 0; }
 int sfW(const char* s, uint8_t code) {
-    const ShowFonts::Size& z = sfSz(code); int w = 0;
-    for (const char* p = s; *p; p++) { const char c = sfCh(code, s, p); if (c >= 32 && c < 127) w += sfG(z, c).adv; }
+    int w = 0;
+    for (const char* p = s; *p; p++) w += sfAdv(s, p, code);
     return w;
 }
 // A face at an exact cap height in pixels (the nearest one not bigger).
@@ -957,8 +977,8 @@ uint8_t sfFit(uint8_t face, const char* s, int maxW, int cap) {
 }
 // fat: every run grown by that much on all four sides, which is what a copy at
 // each step around it adds up to -- an outline, in one go.
-void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int cl, int cr, int fat = 0) {
-    const ShowFonts::Size& z = sfSz(code);
+QUICK void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code, int cl, int cr, int fat = 0) {
+    const ShowFonts::Size& z = sfSz(code); const uint8_t c8 = RowPen::c8(col);
     RowPen pen(t);
     for (const char* p = s; *p; p++) {
         const char c = sfCh(code, s, p); if (c < 32 || c >= 127) continue;
@@ -966,12 +986,10 @@ void sfNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint8_t code,
         if (g.w && x + g.xo >= cl && x + g.xo + g.w <= cr) {
             const int gx = x + g.xo, gy = y + g.yo;
             int at = -1; bool in = false;
-            if (fat) sfRuns(z, g, [&](int r, int rx, int n) {
-                for (int d = -fat; d <= fat; d++) if (pen.row(gy + r + d)) pen.run(gx + rx - fat, n + 2 * fat, col);
-            });
+            if (fat) sfRuns(z, g, [&](int r, int rx, int n) { t.fillRect(gx + rx - fat, gy + r - fat, n + 2 * fat, 2 * fat + 1, col); });
             else sfRuns(z, g, [&](int r, int rx, int n) {
-                if (r != at) { at = r; in = pen.row(gy + r); }
-                if (in) pen.run(gx + rx, n, col);
+                if (r != at) { at = r; in = pen.rowNow(gy + r); }
+                if (in) pen.runNow(gx + rx, n, col, c8);
             });
         }
         x += g.adv;
@@ -1051,7 +1069,7 @@ inline uint8_t lblCode(const char* s, int maxW, int cap = 12) { return sfFit(F_R
 // (buf holds the cut copy when the label does not fit even at the smallest size)
 inline const char* lblClip(char* buf, size_t n, const char* s, uint8_t k, int maxW) {
     if (maxW <= 0 || sfW(s, k) <= maxW) return s;
-    snprintf(buf, n, "%s", s); size_t l = strlen(buf);
+    put(buf, n, s); size_t l = strlen(buf);
     while (l > 1 && sfW(buf, k) + sfW("..", k) > maxW) buf[--l] = 0;
     snprintf(buf + l, n - l, ".."); return buf;
 }
@@ -1129,8 +1147,12 @@ void ribsIn(TFT_eSPI& t, int x0, int x1, int y0, int y1, const Pal& p, uint32_t 
     const int period = 28, half = 14;
     const int shift = (int)((now / 24) % period);
     RowPen pen(t);
+    const bool many = y1 - y0 > 4;
+    uint8_t pat[many ? x1 + period : 1];   // as the frame holds it: every row is this one, slid along
+    if (many) for (int x = 0, k = 0; x < x1 + period; x++) { pat[x] = RowPen::c8(k < half ? p.b : p.a); if (++k == period) k = 0; }
     for (int y = y0; y < y1; y++) {
         if (!pen.row(y)) continue;
+        if (many && pen.copy(x0, x1 - x0, pat + (y * 3 / 4 + shift) % period + x0)) continue;
         pen.run(x0, x1 - x0, p.a);
         for (int x = -((y * 3 / 4 + shift) % period); x < x1; x += period) {
             const int a = x < x0 ? x0 : x, b = x + half > x1 ? x1 : x + half;
@@ -1181,15 +1203,15 @@ void coverText(int x, int y, int w, int h) {
         TxtQ e = tqGet(i);
         if (!e.size) continue;
         const char* str = s_tqBuf + e.off;
-        int ex = e.x, ew, eh;
-        if (isSf(e.font)) { ew = sfW(str, e.font); eh = sfCap(e.font) + 2; }
-        else if (e.font) { ew = bnW(str, fontBS(e.font)); eh = bnH(fontBS(e.font)); }
-        else { ew = 6 * e.size * (int)strlen(str); eh = 8 * e.size; }
+        const int eh = isSf(e.font) ? sfCap(e.font) + 2 : e.font ? bnH(fontBS(e.font)) : 8 * e.size;
+        if (e.y >= y + h || e.y + eh <= y) continue;   // above or below it: no need to measure
+        int ex = e.x, ew = isSf(e.font) ? sfW(str, e.font) : e.font ? bnW(str, fontBS(e.font)) : 6 * e.size * (int)strlen(str);
         if (e.cl > -30000) { if (ex < e.cl) { ew -= e.cl - ex; ex = e.cl; } if (ex + ew > e.cr) ew = e.cr - ex; }
-        if (ex < x + w && ex + ew > x && e.y < y + h && e.y + eh > y) { e.size = 0; tqPut(i, e); }
+        if (ex < x + w && ex + ew > x) { e.size = 0; tqPut(i, e); }
     }
 }
 void bar(TFT_eSPI& t, int x, int y, int w, int h, uint16_t c) { if (w <= 0 || h <= 0) return; coverText(x, y, w, h); t.fillRect(x, y, w, h, c); }
+__attribute__((noinline)) void bar4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); bar(t, s.x, s.y, s.w, s.h, c); }
 // The deck's own words: big blocky white letters with a black edge, the way a
 // VCR printed over whatever the tape was showing.
 constexpr uint16_t C_VCR_BLUE = rgb(20, 24, 176);
@@ -1203,10 +1225,10 @@ void osdMark(TFT_eSPI& t, int x, int y, char kind, uint8_t size) {
     const int h = 7 * size, w = 6 * size;
     auto shape = [&](uint16_t c, int o) {
         switch (kind) {
-            case 'P': t.fillTriangle(x + o, y + o, x + o, y + h + o, x + w + o, y + h / 2 + o, c); break;
+            case 'P': fillTri(t, x + o, y + o, x + o, y + h + o, x + w + o, y + h / 2 + o, c); break;
             case 'I': t.fillRect(x + o, y + o, w / 3, h, c); t.fillRect(x + w - w / 3 + o, y + o, w / 3, h, c); break;
-            case 'R': t.fillTriangle(x + w + o, y + o, x + w + o, y + h + o, x + w / 2 + o, y + h / 2 + o, c);
-                      t.fillTriangle(x + w / 2 + o, y + o, x + w / 2 + o, y + h + o, x + o, y + h / 2 + o, c); break;
+            case 'R': fillTri(t, x + w + o, y + o, x + w + o, y + h + o, x + w / 2 + o, y + h / 2 + o, c);
+                      fillTri(t, x + w / 2 + o, y + o, x + w / 2 + o, y + h + o, x + o, y + h / 2 + o, c); break;
             case 'S': t.fillRect(x + o, y + o, h, h, c); break;
         }
     };
@@ -1238,7 +1260,7 @@ void starburst(TFT_eSPI& t, int cx, int cy, int r, int n, uint16_t c, float rot)
     for (int i = 0; i < 2 * n; i++) {
         const float a0 = rot + i * 3.14159265f / n, a1 = rot + (i + 1) * 3.14159265f / n;
         const float r0 = (i & 1) ? r * 0.72f : (float)r, r1 = ((i + 1) & 1) ? r * 0.72f : (float)r;
-        t.fillTriangle(cx, cy, cx + (int)(cosf(a0) * r0), cy + (int)(sinf(a0) * r0), cx + (int)(cosf(a1) * r1), cy + (int)(sinf(a1) * r1), c);
+        fillTri(t, cx, cy, cx + (int)(cosf(a0) * r0), cy + (int)(sinf(a0) * r0), cx + (int)(cosf(a1) * r1), cy + (int)(sinf(a1) * r1), c);
     }
 }
 // Everything outside a five-point star, in one colour: the star wipe.
@@ -1482,7 +1504,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
     const uint32_t into = alertLabel ? now : now - secAt;
 #endif
     static char reel[220]; static uint8_t reelSect = 255; static uint32_t reelAt = 0;
-    if (alertLabel) snprintf(reel, sizeof reel, "%s", alertText ? alertText : "");
+    if (alertLabel) put(reel, alertText ? alertText : "");
     else if (cur != reelSect || now - reelAt > 2000) {
         const bool entering = cur != reelSect;
         reelSect = cur; reelAt = now;
@@ -1509,7 +1531,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
                 if (!d || sectOf(d->type) != cur) continue;
                 char nm[22]; const char* pn = Privacy::name(d->name, nm, sizeof nm);
                 const char* tl = DetectionInfo::titleFor(d->type, d->vendor, pn);
-                char label[16]; snprintf(label, sizeof label, "%s", tl && tl[0] ? tl : Plain::shortName(*d));
+                char label[16]; put(label, tl && tl[0] ? tl : Plain::shortName(*d));
                 for (char* q = label; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
                 const uint32_t ago = (now - d->lastSeen) / 60000u;
                 if (d->stops >= 2) { o += snprintf(reel + o, sizeof reel - o, "# %s FOLLOWING %lu MIN  ", label, (unsigned long)((d->lastSeen - d->firstSeen) / 60000u)); continue; }
@@ -1600,7 +1622,7 @@ void strip(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, const char* al
         int xs = x;
         for (const char* p = reel; *p; p++, xs += cwid) {
             if (xs >= room) break;
-            if (*p == '#' && xs >= l0) { const int m = y + h / 2, d = 5 * TS; t.fillTriangle(xs + cwid / 2, m - d, xs + cwid, m, xs + cwid / 2, m + d, C_YEL); t.fillTriangle(xs + cwid / 2, m - d, xs, m, xs + cwid / 2, m + d, C_YEL); }
+            if (*p == '#' && xs >= l0) { const int m = y + h / 2, d = 5 * TS; fillTri(t, xs + cwid / 2, m - d, xs + cwid, m, xs + cwid / 2, m + d, C_YEL); fillTri(t, xs + cwid / 2, m - d, xs, m, xs + cwid / 2, m + d, C_YEL); }
         }
         size_t k = 0; for (const char* p = reel; *p && k < sizeof words - 1; p++) words[k++] = *p == '#' ? ' ' : *p; words[k] = 0;
         txtClip(t, x, ty, words, s_swDress ? rgb(170, 170, 170) : C_WHITE, TS, l0, room, true);
@@ -1655,7 +1677,7 @@ void wipe(TFT_eSPI& t, float k) {
 void desk(TFT_eSPI& t, int top) {
     const int l = rightL() - 6, b = H - LOW_Y, topH = 6 + 4 * TS;
     const uint16_t TOP = rgb(92, 84, 160), TOP2 = rgb(70, 64, 130), FRONT = rgb(34, 30, 78), SEAM = rgb(52, 46, 108);
-    t.fillTriangle(l, top + 4, W, top - 2, W, top + 4, TOP);
+    fillTri(t, l, top + 4, W, top - 2, W, top + 4, TOP);
     t.fillRect(l, top + 4, W - l, topH, TOP2);
     t.drawLine(l, top + 4, W, top - 2, C_CYAN);
     t.drawFastHLine(l, top + 4 + topH - 1, W - l, C_CYAN);
@@ -1691,7 +1713,7 @@ int s_bubbleMaxR = 0;   // when set, a bubble stays left of this x
 int s_bubbleTop = 22;   // a bubble's top stays at or below this y (a title above)
 uint8_t s_bubblePx = 0;   // the words' size, set by a scene with less room
 void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
-    char buf[80]; snprintf(buf, sizeof buf, "%s", lines);
+    char buf[80]; put(buf, lines);
     const char* ln[6]; int n = 0; ln[n++] = buf;
     for (char* p = buf; *p && n < 3; p++) if (*p == '|') { *p = 0; ln[n++] = p + 1; }
     // Boxed in beside a chart: the words wrap to the room there is.
@@ -1773,8 +1795,8 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     float len = sqrtf(dx * dx + dy * dy); if (len < 1) len = 1;
     const int tipX = ax - (int)(dx / len * r), tipY = mid - (int)(dy / len * r);
     const bool horiz = (by == y || by == y + h);
-    if (horiz) t.fillTriangle(bx - 4, by, bx + 4, by, tipX, tipY, C_WHITE);
-    else       t.fillTriangle(bx, by - 4, bx, by + 4, tipX, tipY, C_WHITE);
+    if (horiz) fillTri(t, bx - 4, by, bx + 4, by, tipX, tipY, C_WHITE);
+    else       fillTri(t, bx, by - 4, bx, by + 4, tipX, tipY, C_WHITE);
     const uint8_t code = codeFor(ts);
     for (int i = 0; i < n; i++) ftC(t, x + w / 2, y + (ts > 1 ? 5 : 4) + i * LH, ln[i], C_INK, code);
 }
@@ -1800,8 +1822,8 @@ int rightC() { return (rightL() + W) / 2; }             // its middle: where the
 // The guest's second line: its kind, or how it talks when the name already says that.
 const char* subOf(const Guest& g, char* buf, size_t n) {
     const char* tn = Plain::shortName(g.type);
-    char up[24]; snprintf(up, sizeof up, "%s", tn); for (char* q = up; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
-    if (strncmp(up, g.title, strlen(g.title)) && strncmp(g.title, up, strlen(up))) { snprintf(buf, n, "%s", up); return buf; }
+    char up[24]; put(up, tn); for (char* q = up; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+    if (strncmp(up, g.title, strlen(g.title)) && strncmp(g.title, up, strlen(up))) { put(buf, n, up); return buf; }
     if (g.ch >= 1 && g.ch <= 14) snprintf(buf, n, "WIFI CH %d", g.ch); else snprintf(buf, n, "BLUETOOTH");
     return buf;
 }
@@ -1819,7 +1841,7 @@ const char* statusOf(const Guest& g, uint32_t now, char* buf, size_t n, uint16_t
     const uint32_t ago = (now - g.lastSeen) / 60000u, with = (g.lastSeen - g.firstSeen) / 60000u;
     c = C_TEXT;
     if (g.stops >= 2)  { snprintf(buf, n, "FOLLOWING %luM", (unsigned long)with); c = C_RED; }
-    else if (ago == 0) { snprintf(buf, n, "%s", g.rssi > -60 ? "IN THE ROOM" : "NEARBY"); c = g.rssi > -60 ? C_PINK : C_GRN; }
+    else if (ago == 0) { put(buf, n, g.rssi > -60 ? "IN THE ROOM" : "NEARBY"); c = g.rssi > -60 ? C_PINK : C_GRN; }
     else               snprintf(buf, n, "%luM AGO", (unsigned long)ago);
     return buf;
 }
@@ -1975,12 +1997,12 @@ const Line* said(const Line* bank, uint8_t n, uint8_t bankId, uint32_t segT, uin
 // A caption on the right side of the set, the speaker's name on a tab.
 void caption(TFT_eSPI& t, const char* who, uint16_t wc, char* buf) {
     int l = rightL(), cw = W - l - 4;
-    if (slim()) { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, talkSm(), cw - 14, q, 8) > (tiny() ? 3 : 4)) { l = 6; cw = W - 10; } }   // too much for a corner: the whole width
+    if (slim()) { char probe[110]; put(probe, buf); const char* q[8]; if (wrapPx(probe, talkSm(), cw - 14, q, 8) > (tiny() ? 3 : 4)) { l = 6; cw = W - 10; } }   // too much for a corner: the whole width
     // The 2.8in reads its lines a size up when they wrap to three lines or
     // fewer there, and heavier when they do not (see bubble()).
     uint8_t code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 17 : 14);
-    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, cw - 14, q, 8) > 3) code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 14 : 12); }
-    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, cw - 14, q, 8) > 4) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
+    { char probe[110]; put(probe, buf); const char* q[8]; if (wrapPx(probe, code, cw - 14, q, 8) > 3) code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 14 : 12); }
+    { char probe[110]; put(probe, buf); const char* q[8]; if (wrapPx(probe, code, cw - 14, q, 8) > 4) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
     const char* ln[6]; const int n = wrapPx(buf, code, cw - 14, ln, 6);
     const int LH = sfCap(code) + (tiny() ? 3 : 4) + (TS > 1 ? 2 : 0), ch = n * LH + (tiny() ? 6 : 10) + (TS > 1 ? 4 : 0);
     const int cy = H - LOW_Y - 4 - ch;
@@ -2002,14 +2024,14 @@ int  s_talkLift = 0;   // how far up the words move, to leave a pet its head
 void captionLeft(TFT_eSPI& t, const char* who, uint16_t wc, char* buf, bool kilowatt) {
     const int x = 8, faceL = rightC() - (int)(21 * 2.7f * K) - 10;     // the close-up's face, the widest he gets
     const int pw = kilowatt ? SX(46) : 0; int w = faceL - x;
-    if (slim()) { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; const int qn = wrapPx(probe, talkSm(), w - 14 - pw, q, 8);
+    if (slim()) { char probe[110]; put(probe, buf); const char* q[8]; const int qn = wrapPx(probe, talkSm(), w - 14 - pw, q, 8);
         bool wide = qn > (tiny() ? 3 : 4); for (int i = 0; i < qn && i < 8; i++) if (sfW(q[i], talkSm()) > w - 14 - pw) wide = true;   // or one word is
         if (wide) w = W - 2 * x; }
     const int tw0 = w - 14 - pw;
     uint8_t code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 17 : 14);
-    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 14 : 12); }
-    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
-    if (slim()) { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[8]; const int qn = wrapPx(probe, code, tw0, q, 8);
+    { char probe[110]; put(probe, buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = tiny() ? talkSm() : sfPx(F_ROUND, TS > 1 ? 14 : 12); }
+    { char probe[110]; put(probe, buf); const char* q[8]; if (wrapPx(probe, code, tw0, q, 8) > 3) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
+    if (slim()) { char probe[110]; put(probe, buf); const char* q[8]; const int qn = wrapPx(probe, code, tw0, q, 8);
         for (int i = 0; i < qn && i < 8; i++) if (sfW(q[i], code) > tw0) { code = talkSm(); break; } }   // a long word goes down a size rather than out of the box
     const char* ln[6]; const int n = wrapPx(buf, code, tw0, ln, 6);
     const int LH = sfCap(code) + (tiny() ? 3 : 4) + (TS > 1 ? 2 : 0);
@@ -2035,10 +2057,10 @@ void captionLeft(TFT_eSPI& t, const char* who, uint16_t wc, char* buf, bool kilo
     for (int i = 0; i < n; i++) ft(t, x + ox + 9 + pw, ty + i * LH, ln[i], C_INK, code);
 }
 void captionWide(TFT_eSPI& t, const char* who, uint16_t wc, const char* text, int topY = -1, int maxW = 0) {   // maxW: narrower than the panel
-    char buf[110]; snprintf(buf, sizeof buf, "%s", text);
+    char buf[110]; put(buf, text);
     const int l = 6, cw = maxW ? maxW : W - 12;
     uint8_t code = sfPx(F_ROUND, TS > 1 ? 14 : 12);
-    { char probe[110]; snprintf(probe, sizeof probe, "%s", buf); const char* q[6]; if (wrapPx(probe, code, cw - 14, q, 6) > 3) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
+    { char probe[110]; put(probe, buf); const char* q[6]; if (wrapPx(probe, code, cw - 14, q, 6) > 3) code = sfPx(F_ROUND, TS > 1 && !slim() ? 14 : 10); }
     const char* ln[7]; const int n = wrapPx(buf, code, cw - 14, ln, 7);   // seven: the narrowest panels
     const int LH = sfCap(code) + 4, ch = n * LH + 8;
     const int cy = topY >= 0 ? std::max(topY, who ? sfCap(sfPx(F_NEWS, TS > 1 ? 17 : 12)) + 7 : 0) : H - STRIP_H - 4 - ch;
@@ -2094,7 +2116,7 @@ void copyGuest(Guest& g, const Detection& d, uint32_t now) {
     g.hot = (isTracker(d.type) && d.stops >= 2) || ((d.type == DetectionType::SKIMMER || d.type == DetectionType::LISTENER || d.type == DetectionType::HACKER || d.type == DetectionType::DEAUTH || d.type == DetectionType::EVILTWIN) && now - d.lastSeen < 300000u);
     char nm[22]; const char* pn = Privacy::name(d.name, nm, sizeof nm);
     const char* title = DetectionInfo::titleFor(d.type, d.vendor, pn);
-    snprintf(g.title, sizeof g.title, "%s", title && title[0] ? title : Plain::shortName(d));
+    put(g.title, title && title[0] ? title : Plain::shortName(d));
     for (char* p = g.title; *p; p++) if (*p == '_') *p = ' ';   // SAMSUNG_TAG is a name for the code
     for (char* p = g.title; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
     if (strlen(g.title) > 15) g.title[15] = 0;
@@ -2437,7 +2459,7 @@ void storyCount(uint8_t& no, uint8_t& of) {
 // logo wiping on over a turning globe, the clock, then the crane shot: the
 // camera starts wide over the dark studio and swoops down onto the desk.
 void headlineFor(const Guest& g, char* out, size_t n) {
-    if (isTracker(g.type))                 snprintf(out, n, "%s", g.stops >= 2 ? "THE TAG THAT STAYED" : "A TAG DROPS BY");
+    if (isTracker(g.type))                 put(out, n, g.stops >= 2 ? "THE TAG THAT STAYED" : "A TAG DROPS BY");
     else if (isCamera(g.type))             snprintf(out, n, "SMILE: %s", g.title);
     else if (g.type == DetectionType::DRONE) snprintf(out, n, "DRONE OVER THE HOUSE");
     else if (isHacker(g.type))             snprintf(out, n, "SOMEONE'S ON OUR CHANNEL");
@@ -2452,17 +2474,17 @@ void studio(TFT_eSPI& t, uint32_t now) {
     const uint16_t beam = rgb(34, 30, 20);
     for (int i = 0; i < 7; i++) {
         const int x = SX(24 + i * 46);
-        t.fillTriangle(x - SX(4), SY(20), x + SX(4), SY(20), x + SX(24), SY(130), beam);
-        t.fillTriangle(x - SX(4), SY(20), x - SX(24), SY(130), x + SX(24), SY(130), beam);
-        t.fillRect(x - SX(5), SY(12), SX(10), SY(8), rgb(44, 42, 72));
+        fillTri(t, x - SX(4), SY(20), x + SX(4), SY(20), x + SX(24), SY(130), beam);
+        fillTri(t, x - SX(4), SY(20), x - SX(24), SY(130), x + SX(24), SY(130), beam);
+        box4(t, x, 0, at4(-5, 12, 10, 8), rgb(44, 42, 72));
     }
     t.fillRect(0, SY(200), W, H - SY(200), rgb(12, 10, 26));
     (void)now;
 }
 void studioCam(TFT_eSPI& t, int x, int y, bool live) {
-    t.fillRect(x, y, SX(34), SY(20), rgb(43, 43, 54)); t.fillRect(x + SX(34), y + SY(5), SX(10), SY(10), rgb(27, 27, 34));
-    t.fillRect(x + SX(14), y + SY(20), SX(6), SY(30), rgb(43, 43, 54));
-    t.fillRect(x + SX(2), y + SY(2), SX(6), SY(4), live ? C_RED : rgb(68, 17, 17));
+    box4(t, x, y, at4(0, 0, 34, 20), rgb(43, 43, 54)); box4(t, x, y, at4(34, 5, 10, 10), rgb(27, 27, 34));
+    box4(t, x, y, at4(14, 20, 6, 30), rgb(43, 43, 54));
+    box4(t, x, y, at4(2, 2, 6, 4), live ? C_RED : rgb(68, 17, 17));
 }
 // The set, drawn at a scale inside the studio: the panel, the anchor, the desk.
 void miniSet(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h) {
@@ -2485,7 +2507,7 @@ void openSky(TFT_eSPI& t, uint32_t now, uint32_t e) {
     const float a0 = now / 2600.0f;
     for (int i = 0; i < 12; i++) {
         const float a = a0 + i * 0.5236f, b = a + 0.27f;
-        t.fillTriangle(ocx, ocy, ocx + (int)(cosf(a) * R), ocy + (int)(sinf(a) * R), ocx + (int)(cosf(b) * R), ocy + (int)(sinf(b) * R), (i & 1) ? rgb(44, 8, 70) : rgb(22, 4, 46));
+        fillTri(t, ocx, ocy, ocx + (int)(cosf(a) * R), ocy + (int)(sinf(a) * R), ocx + (int)(cosf(b) * R), ocy + (int)(sinf(b) * R), (i & 1) ? rgb(44, 8, 70) : rgb(22, 4, 46));
     }
     // stars: a hard warp as it opens, then a slow drift
     const bool warp = e < 1000;
@@ -2705,7 +2727,7 @@ void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     static char cb[72]; static Line cbLine = { 'H', cb };
     if (plain && l && slot == 1 && s_callback >= 0) { snprintf(cb, sizeof cb, "REMEMBER|%s|FROM LAST TIME?", s_guest[s_callback].title); l = &cbLine; }
     static char vo[110]; static Line voLine = { 'H', vo };
-    if (plain && l && slot == 0 && (s_anchor != ST_SQUACHY || (s_loop & 1))) { snprintf(vo, sizeof vo, "%s", voiceOpen(s_anchor, 0)); l = &voLine; }
+    if (plain && l && slot == 0 && (s_anchor != ST_SQUACHY || (s_loop & 1))) { put(vo, voiceOpen(s_anchor, 0)); l = &voLine; }
     static Line trLine = { 'H', nullptr };
     const Truth* tr = plain ? truthTonight() : nullptr;
     if (tr && l && slot == 0) { trLine.s = tr->says; l = &trLine; }
@@ -2729,7 +2751,7 @@ void segDesk(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     if (pet) {   // its own chyron slides on with it, and its words go down last, over everything
         lowerThird(t, segT, 200 + LINE_UP, deskPetName(pet), deskPetRole(), nullptr, C_YEL);
         drawDeskPet(t, pet, now, segT);
-        if (deskPetTalks(segT)) { char b[48]; snprintf(b, sizeof b, "%s", deskPetLine(pet)); s_talkLift = deskPetLift(); captionLeft(t, deskPetName(pet), C_YEL, b, false); s_talkLift = 0; }
+        if (deskPetTalks(segT)) { char b[48]; put(b, deskPetLine(pet)); s_talkLift = deskPetLift(); captionLeft(t, deskPetName(pet), C_YEL, b, false); s_talkLift = 0; }
     } else lowerThird(t, segT, 300, anchorName(), anchorRole(), ep, s_hijackDesk ? C_RED : C_PINK);
     if (s_hijackDesk) strip(t, eng, now, "KILOWATT", "# THE SHOW IS MINE NOW  # SQUACHY IS FINE  # PROBABLY  ", C_RED);
     else strip(t, eng, now);
@@ -2758,18 +2780,18 @@ void segGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     // The group's bank and the anchor's own remarks only fit the group's own
     // kinds: a skimmer is not a guy with a laptop.
     const bool grp = isCamera(g.type) || isTracker(g.type) || g.type == DetectionType::DRONE || g.type == DetectionType::HACKER || isListen(g.type);
-    if (l && slot == 0 && !regular && !way && !grp) { snprintf(fx, sizeof fx, "%s", factFor(g)); l = &fxLine; }
-    else if (l && slot == 0 && !regular && way) { snprintf(fx, sizeof fx, "%s", tk.in[way - 1]); l = &fxLine; }
+    if (l && slot == 0 && !regular && !way && !grp) { put(fx, factFor(g)); l = &fxLine; }
+    else if (l && slot == 0 && !regular && way) { put(fx, tk.in[way - 1]); l = &fxLine; }
     else
-    if (l && slot == 0 && !regular && ((s_loop + s_run[s_idx].arg) & 1)) { snprintf(fx, sizeof fx, "%s", factFor(g)); l = &fxLine; }
+    if (l && slot == 0 && !regular && ((s_loop + s_run[s_idx].arg) & 1)) { put(fx, factFor(g)); l = &fxLine; }
     constexpr uint32_t IN0 = 3400, IN1 = 4100, OUT0 = 7500, OUT1 = 8200;
     const float push = ease(prog(segT, IN0, IN1)) * (1 - ease(prog(segT, OUT0, OUT1)));
     // Back out of the file, he reacts.
     static char rx[110]; static Line rxLine = { 'H', rx };
     const bool react = segT >= OUT1 && segT < OUT1 + 2500;
     if (react) {
-        if (way || !grp || s_anchor == ST_SQUACHY) snprintf(rx, sizeof rx, "%s", tk.out[deckPick(2, 188, 1)]);
-        else snprintf(rx, sizeof rx, "%s", voiceTurn(s_anchor, g.type, 0));
+        if (way || !grp || s_anchor == ST_SQUACHY) put(rx, tk.out[deckPick(2, 188, 1)]);
+        else put(rx, voiceTurn(s_anchor, g.type, 0));
         l = &rxLine;
     }
     static char gt[110]; static Line gtLine = { 'H', gt };
@@ -2835,7 +2857,7 @@ int todoHead(TFT_eSPI& t, const Guest& g) {
 // Words in a box: the biggest size that shows every one of them.
 void fitWords(TFT_eSPI& t, uint8_t face, int cap, const char* s, int x, int y, int w, int h, uint16_t c) {
     for (int k = cap; ; k--) {
-        char b[96]; snprintf(b, sizeof b, "%s", s); const char* ln[8];
+        char b[96]; put(b, s); const char* ln[8];
         const uint8_t code = sf(face, k); const int LH = sfCap(code) + 3 + TS, n = wrapPx(b, code, w, ln, 8);
         bool fits = n * LH - 3 - TS <= h; for (int i = 0; i < n; i++) if (sfW(ln[i], code) > w) fits = false;
         if (!fits && k > 7) continue;
@@ -2914,8 +2936,8 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         bar(t, cx0, cy0, cw, hh, C_RED); plainC(t, F_SHOUT, cx0 + SX(36), cy0 + SY(4), "ALERT", SX(64), 17, C_WHITE);
         // The speaker, sounding off.
         const int spx = cx0 + cw - SX(30), spy = cy0 + hh / 2;
-        t.fillRect(spx, spy - 3 * TS, 4 * TS, 6 * TS, C_WHITE); t.fillTriangle(spx + 4 * TS, spy - 3 * TS, spx + 9 * TS, spy - 7 * TS, spx + 4 * TS, spy + 3 * TS, C_WHITE);
-        t.fillTriangle(spx + 4 * TS, spy + 3 * TS, spx + 9 * TS, spy - 7 * TS, spx + 9 * TS, spy + 7 * TS, C_WHITE);
+        t.fillRect(spx, spy - 3 * TS, 4 * TS, 6 * TS, C_WHITE); fillTri(t, spx + 4 * TS, spy - 3 * TS, spx + 9 * TS, spy - 7 * TS, spx + 4 * TS, spy + 3 * TS, C_WHITE);
+        fillTri(t, spx + 4 * TS, spy + 3 * TS, spx + 9 * TS, spy - 7 * TS, spx + 9 * TS, spy + 7 * TS, C_WHITE);
         if ((segT / 200) & 1) { sideArcs(t, spx + 9 * TS, spy, 6 * TS, C_WHITE); sideArcs(t, spx + 9 * TS, spy, 10 * TS, C_WHITE); }
         const int icx = cx0 + cw / 4 + SX(4), icy = cy0 + hh + (ch - hh - SY(38)) / 2, ir = SY(40);
         waves(t, icx, icy, now, kd.c, ir, ir + SY(16));
@@ -3015,7 +3037,7 @@ void segBreaking(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         if (bnW(sl, z) <= W - 12) bng(t, 6, by + (bh - bnH(z)) / 2, sl, sc, z);
         else { const uint8_t c2 = sfFit(F_NEWS, sl, W - 12, 13); ft(t, 6, by + (bh - sfCap(c2)) / 2, sl, sc, c2); }
     }
-    char cap[64]; snprintf(cap, sizeof cap, "%s", gone ? "AND IT'S GONE.|I WASN'T WORRIED." : "IT'S STILL HERE.|SO ARE WE.");
+    char cap[64]; put(cap, gone ? "AND IT'S GONE.|I WASN'T WORRIED." : "IT'S STILL HERE.|SO ARE WE.");
     caption(t, anchorName(), anchorC(), cap);
     live(t, now, "LIVE", gone ? C_GRN : C_RED); bug(t, now);
     if (!gone) { s_knowOn = true; memcpy(s_knowMac, g.mac, 6); }
@@ -3058,12 +3080,12 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         // The mic stand, with the flag on it.
         const int mx = W / 2 - SX(10), my = feet - SY(78);
         t.fillRect(mx, my, 2 + TS, feet - my, rgb(85, 85, 85));
-        t.fillRect(mx - SX(10), my - SY(14), SX(24), SY(16), rgb(34, 34, 34)); t.fillRect(mx - SX(10), my - SY(14), SX(24), SY(3), C_PINK);
+        box4(t, mx, my, at4(-10, -14, 24, 16), rgb(34, 34, 34)); box4(t, mx, my, at4(-10, -14, 24, 3), C_PINK);
         // Where we are: a little map with the pin bouncing on him.
         const int px0 = W - SX(84), py0 = SY(28), pw = SX(78), ph = SY(52);
         bar(t, px0, py0, pw, ph, rgb(12, 26, 20)); t.drawRect(px0, py0, pw, ph, C_GRN);
         for (int i = 1; i < 4; i++) { t.drawFastVLine(px0 + i * pw / 4, py0, ph, rgb(30, 74, 50)); t.drawFastHLine(px0, py0 + i * ph / 4, pw, rgb(30, 74, 50)); }
-        t.fillRect(px0 + SX(6), py0 + ph - SY(20), SX(28), SY(14), rgb(20, 64, 42));
+        box4(t, px0, py0 + ph, at4(6, -20, 28, 14), rgb(20, 64, 42));
         txt(t, px0 + SX(8), py0 + ph - SY(18), "HOME", rgb(45, 122, 82), 1);
         const int bounce = (int)(fabsf(sinf(now / 220.0f)) * 6);
         t.fillCircle(px0 + pw * 2 / 3, py0 + ph / 3 - bounce, 3 + TS, C_RED); t.fillRect(px0 + pw * 2 / 3 - 1, py0 + ph / 3 - bounce, 2, 8, C_RED);
@@ -3071,7 +3093,7 @@ void segField(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
             // The story barges through the shot.
             const float k = prog(segT, BUZZ, BACK - 300);
             const int dx = -SX(50) + (int)((W + SX(100)) * k), dy = SY(40) + (int)(sinf(now / 150.0f) * 4);
-            t.fillEllipse(dx, dy + SY(26), SX(26), SY(8), rgb(20, 24, 40));
+            oval4(t, dx, dy, at4(0, 26, 26, 8), rgb(20, 24, 40));
             waves(t, dx, dy, now, kc, SY(14), SY(30));
             iconFor(t, icon, g ? g->title : nullptr, dx, dy, SY(16));
             { char sb[48]; snprintf(sb, sizeof sb, "SORRY, %s. IT'S BACK.", callName()); captionWide(t, "STATIC", C_CYAN, sb); }
@@ -3184,7 +3206,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         for (int i = 0; i < 3; i++) { t.fillCircle(lx, top + SY(14) + i * SY(22), 2 + TS, lc[i]); txt(t, lx + 8, top + SY(14) + i * SY(22) - 4 * TS, ln[i], lc[i], TS); }
         lbl(t, lx - 4, top + SY(14) + 3 * SY(22), "YOU: MIDDLE", C_WHITE, W - lx, 11);
         const int avg = rn ? rs / rn : -90;
-        snprintf(line, sizeof line, "%s", avg > -70 ? "MOST OF IT IS CLOSE. OF COURSE IT IS." : "EVERYTHING'S FAR AWAY. GOOD.");
+        put(line, avg > -70 ? "MOST OF IT IS CLOSE. OF COURSE IT IS." : "EVERYTHING'S FAR AWAY. GOOD.");
     } else if (stage == 3) {
         const int gx = SX(30), gw = boxL() - SX(8) - gx, gy = top, gh = bot - top - 8 * TS - 6;
         bar(t, gx, gy, gw, gh, rgb(10, 9, 32));
@@ -3201,7 +3223,7 @@ void segNumbers(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         const int first = hist[0] ? hist[0] : 1, pct = (hist[11] - hist[0]) * 100 / first;
         if (k >= 1) { char up[20]; snprintf(up, sizeof up, "%s %d%%", pct >= 0 ? "UP" : "DOWN", pct >= 0 ? pct : -pct); txtR(t, gx + gw - 6, gy + 6, up, pct >= 0 ? C_GRN : C_PINK, TS + 1); }
         lbl(t, gx, gy + gh + SY(10), "LAST HOUR", C_MUTE, gw);
-        snprintf(line, sizeof line, "%s", pct > 5 ? "BUSIER THAN AN HOUR AGO. NOBODY TELLS ME WHY." : pct < -5 ? "QUIETER THAN AN HOUR AGO. I'LL TAKE IT." : "SAME AS AN HOUR AGO. STEADY.");
+        put(line, pct > 5 ? "BUSIER THAN AN HOUR AGO. NOBODY TELLS ME WHY." : pct < -5 ? "QUIETER THAN AN HOUR AGO. I'LL TAKE IT." : "SAME AS AN HOUR AGO. STEADY.");
     } else {
         // The podium: the busiest WiFi channels, gold, silver, bronze.
         uint8_t best[3] = { 0, 0, 0 };
@@ -3292,9 +3314,9 @@ int wrapPx(char* buf, uint8_t code, int maxW, const char** ln, int maxN) {
     for (char* p = buf; *p; p++) if (*p == '|') *p = '\n';
     int n = 0; char* start = buf;
     while (*start && n < maxN) {
-        char* end = start; char* lastSp = nullptr; char save;
+        char* end = start; char* lastSp = nullptr; int w = 0;
         while (*end && *end != '\n') {
-            save = end[1]; end[1] = 0; const int w = sfW(start, code); end[1] = save;
+            w += sfAdv(start, end, code);
             if (w > maxW && lastSp) break;
             if (*end == ' ') lastSp = end;
             end++;
@@ -3308,24 +3330,24 @@ int wrapPx(char* buf, uint8_t code, int maxW, const char** ln, int maxN) {
 }
 // A block of wrapped words, centred under cx.
 int textBlock(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, int maxN) {
-    char b[96]; snprintf(b, sizeof b, "%s", s); const char* ln[6];
+    char b[96]; put(b, s); const char* ln[6];
     uint8_t code = sf(face, capPx);
     int mx = maxN > 4 ? 4 : maxN;
     // Every word shows: when they need more lines than there are, the type steps down.
-    for (; ((code - 16) & 7) > 0; code--) { char p[96]; snprintf(p, sizeof p, "%s", s); const char* q[8]; const int need = wrapPx(p, code, maxW, q, 8); bool wide = false; for (int i = 0; i < need; i++) if (sfW(q[i], code) > maxW) wide = true; if (need <= mx && !wide) break; }
-    { char p[96]; snprintf(p, sizeof p, "%s", s); const char* q[6]; mx = std::max(mx, wrapPx(p, code, maxW, q, 6)); }   // the smallest type and still more lines: it gets them
+    for (; ((code - 16) & 7) > 0; code--) { char p[96]; put(p, s); const char* q[8]; const int need = wrapPx(p, code, maxW, q, 8); bool wide = false; for (int i = 0; i < need; i++) if (sfW(q[i], code) > maxW) wide = true; if (need <= mx && !wide) break; }
+    { char p[96]; put(p, s); const char* q[6]; mx = std::max(mx, wrapPx(p, code, maxW, q, 6)); }   // the smallest type and still more lines: it gets them
     int n = wrapPx(b, code, maxW, ln, mx);
     // a narrow panel wraps to more lines than the caller counted on: step down until the block ends on the screen
-    while (((code - 16) & 7) > 0 && y + n * sfLine(code) > H - 2) { code--; snprintf(b, sizeof b, "%s", s); n = wrapPx(b, code, maxW, ln, mx); }
+    while (((code - 16) & 7) > 0 && y + n * sfLine(code) > H - 2) { code--; put(b, s); n = wrapPx(b, code, maxW, ln, mx); }
     if (n > 1) {
         // Even the lines out, so no word is left on its own at the bottom.
         int best = maxW;
         for (int w = maxW - 6; w >= maxW * 55 / 100; w -= 6) {
-            char p2[96]; snprintf(p2, sizeof p2, "%s", s); const char* q[7];
+            char p2[96]; put(p2, s); const char* q[7];
             if (wrapPx(p2, code, w, q, mx + 1) != n) break;   // one more than it may have, or a dropped word looks like a fit
             best = w;
         }
-        snprintf(b, sizeof b, "%s", s); n = wrapPx(b, code, best, ln, mx);
+        put(b, s); n = wrapPx(b, code, best, ln, mx);
     }
     for (int i = 0; i < n; i++) ftC(t, cx, y + i * sfLine(code), ln[i], c, code);
     return n * sfLine(code);
@@ -3352,7 +3374,7 @@ void rays(TFT_eSPI& t, int cx, int cy, uint16_t a, uint16_t b, float rot) {
     const int r = W + H;
     for (int i = 0; i < 12; i++) {
         const float a0 = rot + i * 0.5236f, a1 = a0 + 0.2618f;
-        t.fillTriangle(cx, cy, cx + (int)(cosf(a0) * r), cy + (int)(sinf(a0) * r), cx + (int)(cosf(a1) * r), cy + (int)(sinf(a1) * r), b);
+        fillTri(t, cx, cy, cx + (int)(cosf(a0) * r), cy + (int)(sinf(a0) * r), cx + (int)(cosf(a1) * r), cy + (int)(sinf(a1) * r), b);
     }
 }
 // Speed lines going past.
@@ -3363,7 +3385,7 @@ void speed(TFT_eSPI& t, uint32_t now, int n, int y0, int y1, uint16_t c) {
 // Words in the middle of a burst: as many lines as they need, as big as fits.
 void blockMid(TFT_eSPI& t, uint8_t face, int cx, int cy, const char* s, int w, int h, int cap, uint16_t c) {
     for (int k = cap; ; k--) {
-        char b[96]; snprintf(b, sizeof b, "%s", s); const char* ln[8]; const uint8_t code = sf(face, k); const int LH = sfCap(code) + 3 * TS, n = wrapPx(b, code, w, ln, 8);
+        char b[96]; put(b, s); const char* ln[8]; const uint8_t code = sf(face, k); const int LH = sfCap(code) + 3 * TS, n = wrapPx(b, code, w, ln, 8);
         bool fits = n * LH <= h; for (int i = 0; i < n; i++) if (sfW(ln[i], code) > w) fits = false;
         if (!fits && k > 7) continue;
         if (!fits && face != F_NEWS) { face = F_NEWS; k = cap + 1; continue; }   // still too big: the narrow face
@@ -3383,30 +3405,30 @@ void localPlace(TFT_eSPI& t, int8_t outfit, uint8_t ai, uint32_t now) {
         t.fillRect(0, 0, W, H, rgb(196, 224, 226));
         for (int y = 0; y < H; y += SY(20)) t.drawFastHLine(0, y, W, rgb(160, 196, 200));
         for (int x = 0; x < W; x += SX(20)) t.drawFastVLine(x, 0, H, rgb(160, 196, 200));
-        bar(t, SX(20), 0, SX(16), SY(64), rgb(60, 160, 70)); bar(t, SX(16), SY(56), SX(24), SY(12), rgb(80, 190, 90));
+        bar4(t, 0, 0, at4(20, 0, 16, 64), rgb(60, 160, 70)); bar4(t, 0, 0, at4(16, 56, 24, 12), rgb(80, 190, 90));
         for (int i = 0; i < 3; i++) t.fillCircle(SX(28), SY(72) + (int)((now / 6 + i * 55) % (uint32_t)SY(150)), 2 + TS, rgb(60, 140, 220));
         bar(t, 0, H - SY(34), W, SY(34), rgb(90, 160, 220)); for (int x = 0; x < W; x += SX(16)) t.fillCircle(x + (int)(sinf(now / 300.0f) * 4), H - SY(33), SX(8), rgb(90, 160, 220));
     } else if (outfit == O_CAPTAIN) {   // the island. still
         wash(rgb(250, 170, 90), rgb(255, 220, 150));
-        t.fillCircle(SX(150), SY(40), SY(20), rgb(255, 240, 180)); t.fillRect(0, SY(128), W, H - SY(128), rgb(40, 130, 170)); t.fillEllipse(SX(86), H - SY(8), SX(120), SY(44), rgb(230, 200, 130));
+        t.fillCircle(SX(150), SY(40), SY(20), rgb(255, 240, 180)); t.fillRect(0, SY(128), W, H - SY(128), rgb(40, 130, 170)); oval4(t, 0, H, at4(86, -8, 120, 44), rgb(230, 200, 130));
         for (int y = SY(60); y < SY(190); y++) t.fillRect(SX(20) + (int)(sinf(y / 60.0f) * SX(8)), y, SX(7), 1, rgb(120, 80, 40));
         for (int i = 0; i < 5; i++) for (int d = 0; d < 3; d++) t.drawLine(SX(28), SY(60) + d, SX(28) + (int)(cosf(i * 0.8f - 0.2f) * SX(34)), SY(56) + (int)(sinf(i * 0.8f - 0.2f) * SY(14)) + SY(6) + d, rgb(40, 130, 60));
         for (int i = 0; i < 12; i++) t.drawLine(SX(118 + (i % 6) * 6), SY(140 + (i / 6) * 14), SX(118 + (i % 6) * 6), SY(149 + (i / 6) * 14), C_INK);   // the days, counted
     } else if (outfit == O_TANOOKI) {   // the woods, and the last customer
         wash(rgb(60, 100, 70), rgb(24, 44, 34));
         for (int i = 0; i < 7; i++) { const int x = SX(10 + i * 48); bar(t, x, 0, SX(12), H, rgb(60, 44, 30)); }
-        t.fillEllipse(SX(28), H - SY(18), SX(26), SY(8), rgb(110, 110, 116)); bar(t, SX(14), SY(140), SX(28), SY(80), rgb(140, 140, 146)); t.fillCircle(SX(28), SY(134), SX(15), rgb(150, 150, 156)); t.fillCircle(SX(23), SY(132), 1 + TS, C_INK); t.fillCircle(SX(33), SY(132), 1 + TS, C_INK);
+        oval4(t, 0, H, at4(28, -18, 26, 8), rgb(110, 110, 116)); bar(t, SX(14), SY(140), SX(28), SY(80), rgb(140, 140, 146)); t.fillCircle(SX(28), SY(134), SX(15), rgb(150, 150, 156)); t.fillCircle(SX(23), SY(132), 1 + TS, C_INK); t.fillCircle(SX(33), SY(132), 1 + TS, C_INK);
         for (int i = 0; i < 8; i++) t.fillRect((int)(unit(i * 3) * W) + (int)(sinf(now / 400.0f + i) * SX(12)), (int)((now / 18 + i * 40) % (uint32_t)H), 3 * TS, 2 * TS, rgb(210, 130, 40));
     } else if (outfit == O_PARKA) {   // it's snowing. inside
         wash(rgb(180, 206, 226), rgb(110, 140, 170));
-        bar(t, SX(16), SY(18), SX(52), SY(44), rgb(90, 70, 50)); bar(t, SX(20), SY(22), SX(44), SY(36), rgb(210, 236, 250)); bar(t, SX(41), SY(22), 2, SY(36), rgb(90, 70, 50));
-        for (int i = 0; i < 9; i++) { const int x = SX(6 + i * 36); t.fillTriangle(x, 0, x + SX(12), 0, x + SX(6), SY(16 + (i % 3) * 8), C_WHITE); }
+        bar4(t, 0, 0, at4(16, 18, 52, 44), rgb(90, 70, 50)); bar4(t, 0, 0, at4(20, 22, 44, 36), rgb(210, 236, 250)); bar(t, SX(41), SY(22), 2, SY(36), rgb(90, 70, 50));
+        for (int i = 0; i < 9; i++) { const int x = SX(6 + i * 36); fillTri(t, x, 0, x + SX(12), 0, x + SX(6), SY(16 + (i % 3) * 8), C_WHITE); }
         for (int i = 0; i < 40; i++) t.fillRect((int)(unit(i * 7) * W), (int)((now / 12 + i * 37) % (uint32_t)H), 1 + TS, 1 + TS, C_WHITE);
         t.fillEllipse(W / 2, H - SY(6), W * 6 / 10, SY(30), C_WHITE);
     } else if (outfit == O_SHADOW) {   // the squad room; the evidence shelf is empty
         wash(rgb(96, 84, 60), rgb(44, 38, 30));
-        for (int y = SY(14); y < SY(70); y += SY(7)) bar(t, SX(12), y, SX(60), SY(4), rgb(220, 200, 140));
-        bar(t, SX(96), SY(14), SX(70), SY(46), rgb(130, 90, 50)); plainC(t, F_BLOCK, SX(131), SY(18), "EVIDENCE", SX(64), 8, C_WHITE); bar(t, SX(100), SY(46), SX(62), 2, rgb(200, 160, 110));
+        for (int y = SY(14); y < SY(70); y += SY(7)) bar4(t, 0, y, at4(12, 0, 60, 4), rgb(220, 200, 140));
+        bar4(t, 0, 0, at4(96, 14, 70, 46), rgb(130, 90, 50)); plainC(t, F_BLOCK, SX(131), SY(18), "EVIDENCE", SX(64), 8, C_WHITE); bar(t, SX(100), SY(46), SX(62), 2, rgb(200, 160, 110));
         for (int i = 0; i < 9; i++) t.fillRect(SX(106 + i * 6), SY(43 - (i % 2)), 1 + TS, 1 + TS, rgb(230, 200, 140));   // crumbs
     } else {   // the porch, at night, with help
         wash(rgb(20, 18, 50), rgb(50, 34, 70));
@@ -3534,7 +3556,7 @@ void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
         t.fillRect(sx, sy, sw, sh, any ? C_PINK : rgb(120, 120, 140));
         for (int k = 0; k < sw; k += 3) { t.drawPixel(sx + k, sy, paper); t.drawPixel(sx + k, sy + sh - 1, paper); }
         if (!any) {
-            t.fillTriangle(ex, top, ex + ew - 1, top, ex + ew / 2, top + eh / 2, mix565(paper, edge, 0.25f));
+            fillTri(t, ex, top, ex + ew - 1, top, ex + ew / 2, top + eh / 2, mix565(paper, edge, 0.25f));
             t.drawLine(ex, top, ex + ew / 2, top + eh / 2, edge); t.drawLine(ex + ew - 1, top, ex + ew / 2, top + eh / 2, edge);
             t.fillCircle(ex + ew / 2, top + eh / 2, SY(6), rgb(190, 30, 40));
             plainC(t, F_SCRIPT, ex + ew / 2, top + eh * 64 / 100, "No Mail Tonight", ew - SX(12), 17, rgb(140, 30, 50));
@@ -3545,7 +3567,7 @@ void segMail(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
             for (int r = ly + SY(16); r < ly + lh - 2; r += SY(10)) t.drawFastHLine(lx + 4, r, lw - 8, rgb(190, 210, 240));
             char fb[24]; snprintf(fb, sizeof fb, "FROM %s", from); for (char* q = fb; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
             ft(t, lx + 5, ly + 4, fb, C_PINK, sf(F_NEWS, 11));
-            char bb[64]; snprintf(bb, sizeof bb, "%s", body);
+            char bb[64]; put(bb, body);
             textBlock(t, F_ROUND, lx + lw / 2, ly + SY(18), bb, lw - 10, 10, C_INK, 4);
         }
     }
@@ -3565,7 +3587,7 @@ void segSignoff(TFT_eSPI& t, uint32_t now, uint32_t segT) {
     plainC(t, F_NEWS, W / 2, SY(10) + c1 + SY(14), "SAME TIME. SAME CHANNEL. 1337.", W - 20, 14, C_WHITE);
     // The credit that never rotates out: the show, and the project, exist because of him.
     if (s_demo || hash32(s_loop * 97u + 5) % 6 == 0) {   // a rare one
-        bar(t, W / 2 - SX(96), SY(4) + bh, SX(192), SY(15), C_INK);
+        bar4(t, W / 2, SY(4) + bh, at4(-96, 0, 192, 15), C_INK);
         plainC(t, F_ARCADE, W / 2, SY(4) + bh + SY(4), "INSPIRED BY COLONEL PANIC", SX(186), TS > 1 ? 11 : 8, C_GRN);
     }
     uint8_t slot = 0; const Line* l = said(BANK(L_SIGNOFF), 10, segT, 200, slot);
@@ -3619,24 +3641,39 @@ inline void shiftRow(uint8_t* row, int w, int sh) {
     memmove(row + sh, row, (size_t)(w - sh));
     memset(row, 0, (size_t)sh);   // what a slipped line leaves is the blanking: black
 }
-// The colour slipping off its edges, along one row: red trails RED pixels to
+// (hi:lo) >> n, the low word of it: two instructions on an Xtensa, where the compiler takes five.
+inline uint32_t twoWords(uint32_t hi, uint32_t lo, int n) {
+#if defined(__XTENSA__)
+    uint32_t v; __asm__("ssr %3\n\tsrc %0, %1, %2" : "=r"(v) : "r"(hi), "r"(lo), "r"(n)); return v;
+#else
+    return hi << (32 - n) | lo >> n;
+#endif
+}
+// The colour slipping off its edges, along one row: red trails `red` pixels to
 // the right, blue leads one to the left, and at either end the last pixel is
 // used again. dim: a scanline, each channel at 13/16 (what SHOW_LUT_DIM holds:
 // one step down from 3 up). Four pixels to a word, so a row has to be a whole
 // number of words: the caller looks first.
-template <int RED> void slipRow(uint8_t* row, int w, bool dim) {
-    typedef uint32_t __attribute__((__may_alias__)) Four;
-    Four* const p = (Four*)row;
-    constexpr int a = 8 * RED, b = 32 - a;
-    const int n = w >> 2;
-    const uint32_t end = row[w - 1] * 0x01010101u;
-    uint32_t was = row[0] * 0x01010101u, me = p[0];
-    for (int i = 0; i < n; i++) {
-        const uint32_t next = i + 1 < n ? p[i + 1] : end;
-        uint32_t v = ((me << a | was >> b) & 0xE0E0E0E0u) | (me & 0x1C1C1C1Cu) | ((me >> 8 | next << 24) & 0x03030303u);
-        if (dim) { const uint32_t two = v >> 1 & v; v -= ((v >> 2 | two) & 0x24242424u) | (two & 0x01010101u); }
-        p[i] = v; was = me; me = next;
-    }
+QUICK void slipRow(uint8_t* row, int w, int red, bool dim) {
+    Four* p = (Four*)row;
+    const uint32_t end = row[w - 1] * 0x01010101u, R = 0xE0E0E0E0u, G = 0x1C1C1C1Cu, B = 0x03030303u;
+    uint32_t was = row[0] * 0x01010101u, me = *p, next = 0, v = 0;
+    const int rs = 32 - 8 * red, n = (w >> 2) - 1;
+    auto slip = [&] { v = (twoWords(me, was, rs) & R) | (me & G) | (twoWords(next, me, 8) & B); };
+    auto scan = [&] { const uint32_t two = v >> 1 & v; v -= ((v >> 2 | two) & 0x24242424u) | (two & 0x01010101u); };
+    if (dim) for (int i = 0; i < n; i++) { next = p[1]; slip(); scan(); *p++ = v; was = me; me = next; }
+    else for (int i = 0; i < n; i++) { next = p[1]; slip(); *p++ = v; was = me; me = next; }
+    next = end; slip(); if (dim) scan();
+    *p = v;
+}
+// Pixels [a, b) of a row through a table, a word at a time once it can.
+QUICK void lutRow(uint8_t* row, int a, int b, const uint8_t* lut) {
+    uint8_t* p = row + a; int n = b - a; if (n <= 0) return;
+    for (; n > 0 && ((uintptr_t)p & 3); n--) { *p = lut[*p]; p++; }
+    Four* q = (Four*)p;
+    for (int i = n >> 2; i > 0; i--) { const uint32_t v = *q; *q++ = lut[v & 255] | lut[v >> 8 & 255] << 8 | lut[v >> 16 & 255] << 16 | (uint32_t)lut[v >> 24] << 24; }
+    p = (uint8_t*)q;
+    for (n &= 3; n > 0; n--) { *p = lut[*p]; p++; }
 }
 int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
     (void)segT;
@@ -3666,7 +3703,7 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
         if (!ShowMem::tape()) {
             if (s_greyX1 > s_greyX0) for (int y = 0; y < h; y++) if (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1)) {
                 uint8_t* row = fb + (size_t)y * w;
-                for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]];
+                lutRow(row, s_greyX0, std::min<int>(s_greyX1, w), s_grey);
             }
             s_cleanN = 0; s_filmZOn = false;
             if (s_push) s_push();
@@ -3715,11 +3752,19 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
         // sinf(y * 0.09f + now * 0.0021f), turned on by one row's step at a time.
         float wS = sinf(now * 0.0021f), wC = cosf(now * 0.0021f);
         const float stS = sinf(0.09f), stC = cosf(0.09f);
+        uint8_t act[40]; int na = 0, chg = 0;   // the clean zones this row is in, and the row where that next changes
         for (int y = 0; y < h; y++) {
             uint8_t* row = fb + (size_t)y * w;
             int sh = 0; bool lift = false;
             const float wave = wS; wS = wave * stC + wC * stS; wC = wC * stC - wave * stS;
-            bool zoned = false; for (int z = 0; z < nz && !zoned; z++) zoned = y >= cz[z][1] && y < cz[z][3];
+            if (y >= chg) {
+                na = 0; chg = h;
+                for (int z = 0; z < nz; z++) {
+                    const int a = cz[z][1], b = cz[z][3];
+                    if (y >= a && y < b) { act[na++] = (uint8_t)z; if (b < chg) chg = b; } else if (a > y && a < chg) chg = a;
+                }
+            }
+            const bool zoned = na > 0;
             if (s_look >= 3) {
                 // The picture flags a pixel now and then, in slow bands.
                 if (wave > 0.95f) sh += 1;
@@ -3732,13 +3777,13 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
             if (y >= tearY && y < tearY + tearH) sh += tearS;
             if (breakTear && (y / 9) % 3 == 0) sh += 6 + (int)(hash32(now / 30 + y / 9) % 20);
             if (sh) shiftRow(row, w, sh);
-            if (s_greyX1 > s_greyX0 && (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1))) { for (int x = s_greyX0; x < s_greyX1 && x < w; x++) row[x] = s_grey[row[x]]; }
+            if (s_greyX1 > s_greyX0 && (s_greyY1 <= s_greyY0 || (y >= s_greyY0 && y < s_greyY1))) lutRow(row, s_greyX0, std::min<int>(s_greyX1, w), s_grey);
             const bool four = s_look >= 2 && cr >= 1 && cr <= 3 && !(w & 3) && !((uintptr_t)row & 3);
             const uint8_t* dim = !lift && (y & 1) ? s_dim : nullptr;   // the scanlines
             if (zoned && (s_look < 2 || four)) memcpy(s_rowTmp, row, (size_t)w);
             if (four) {
                 const bool both = g.kind != Gl::DROP;
-                if (cr == 1) slipRow<1>(row, w, both && dim); else if (cr == 2) slipRow<2>(row, w, both && dim); else slipRow<3>(row, w, both && dim);
+                slipRow(row, w, cr, both && dim);
                 if (both) dim = nullptr;
             } else if (s_look >= 2) {
                 // The colour slips off its edges: red trails right, blue leads left.
@@ -3748,10 +3793,11 @@ int tape(TFT_eSPI& t, uint32_t now, uint32_t segT, bool decking) {
                     row[x] = (uint8_t)((s_rowTmp[xr] & 0xE0) | (s_rowTmp[x] & 0x1C) | (s_rowTmp[xb] & 0x03));
                 }
             }
-            if (g.kind == Gl::DROP) for (int x = 0; x < w; x++) row[x] = s_grey[row[x]];
-            if (lift) for (int x = 0; x < w; x++) row[x] = s_lift[row[x]];
-            else if (dim) for (int x = 0; x < w; x++) row[x] = dim[row[x]];
-            if (zoned) for (int z = 0; z < nz; z++) if (y >= cz[z][1] && y < cz[z][3]) {
+            if (g.kind == Gl::DROP) lutRow(row, 0, w, s_grey);
+            if (lift) lutRow(row, 0, w, s_lift);
+            else if (dim) lutRow(row, 0, w, dim);
+            for (int i = 0; i < na; i++) {
+                const int z = act[i];
                 int x0 = cz[z][0] < 0 ? 0 : cz[z][0], x1 = cz[z][2] > w ? w : cz[z][2];
                 if (x1 > x0) memcpy(row + x0, s_rowTmp + x0, (size_t)(x1 - x0));
             }
@@ -3900,7 +3946,7 @@ void uiSignalPlayFilm(const char* base, uint32_t now);
 static char s_benchFilm[40] = "";
 static volatile int8_t s_benchPick = -1;
 static volatile bool s_benchFilmOn = false;
-void uiSignalConsoleFilm(const char* base) { snprintf(s_benchFilm, sizeof s_benchFilm, "%s", base ? base : ""); s_benchFilmOn = true; }
+void uiSignalConsoleFilm(const char* base) { put(s_benchFilm, base ? base : ""); s_benchFilmOn = true; }
 void uiSignalConsolePick(int i) { s_benchPick = (int8_t)i; }
 // A game riff's {SEEN1}, {SEEN2} and {TAG}: what the board itself has seen
 // tonight (its guest list's names), so the story is about this room. Kept
@@ -3920,7 +3966,7 @@ void theaterFill(char* s, size_t cap) {
         else out[o++] = *p++;
     }
     out[o] = 0;
-    snprintf(s, cap, "%s", out);
+    put(s, cap, out);
 }
 // The remote and its pages, over whatever is on. True while one is up.
 bool remoteLayer(TFT_eSPI& t, uint32_t now) {
@@ -4480,9 +4526,9 @@ bool uiSignalTap(int x, int y, uint32_t now) {
             else if (k == PICK_MORE) s_pickPage++;      // pickerCell holds it to the last page
             else if (k == PICK_ANY) {   // one of this tab's, at random
                 int n = 0; for (int i = 0; i < s_pickN; i++) n += pickShown(i);
-                if (n) { int r = (int)(hash32(now) % (uint32_t)n); for (int i = 0; i < s_pickN; i++) if (pickShown(i) && r-- == 0) { char b[40]; snprintf(b, sizeof b, "%s", s_pickList[i].base); s_remote = false; uiSignalPlayFilm(b, now); break; } }
+                if (n) { int r = (int)(hash32(now) % (uint32_t)n); for (int i = 0; i < s_pickN; i++) if (pickShown(i) && r-- == 0) { char b[40]; put(b, s_pickList[i].base); s_remote = false; uiSignalPlayFilm(b, now); break; } }
             }
-            else if (k >= 0 && k < s_pickN) { char b[40]; snprintf(b, sizeof b, "%s", s_pickList[k].base); s_remote = false; uiSignalPlayFilm(b, now); }
+            else if (k >= 0 && k < s_pickN) { char b[40]; put(b, s_pickList[k].base); s_remote = false; uiSignalPlayFilm(b, now); }
             return true;
         }
         const int r = remoteTap(x, y, now);

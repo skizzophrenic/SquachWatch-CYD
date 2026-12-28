@@ -220,7 +220,7 @@ void knowFact(TFT_eSPI& t, uint32_t now, uint32_t e, const DeviceInfo::Device& d
     const int in = f < 160 ? W * f / 160 : W; t.fillRect(0, 0, in, BH, BG[i]);   // each one wipes in over the last
     if (in < W) { t.fillRect(in, 0, W - in, BH, i ? BG[i - 1] : C_INK); return; }
     const auto cl = DetectionInfo::cardLines(d);
-    char up[96]; snprintf(up, sizeof up, "%s", i == 0 ? cl.head : i == 1 ? cl.why : cl.tip); for (char* q = up; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+    char up[96]; put(up, i == 0 ? cl.head : i == 1 ? cl.why : cl.tip); for (char* q = up; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
     const int pw = tall ? W : W * 34 / 100, ph = tall ? BH * 32 / 100 : BH, icx = pw / 2, icy = ph / 2, ir = std::min(pw, ph) * 36 / 100;
     if (i == 1) for (int r = (int)(now / 14 % 46); r < W; r += 46) for (int z = 0; z < 3; z++) t.drawCircle(icx, icy, ir + r + z, rgb(182, 0, 170));   // it talks, we listen
     if (i == 2) knowWho(t, icx, ph, now, tall ? 1.0f : 1.7f, false, VP::POINT);

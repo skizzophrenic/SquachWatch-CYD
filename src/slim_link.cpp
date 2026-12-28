@@ -109,3 +109,16 @@ TABLE const unsigned char __chclass[256] = {
     8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
 };
 #endif
+
+// 3. (Every board.) The step before a float sine or cosine that brings a big angle down to within an
+//    eighth of a turn. The C library does it in pieces, in a loop, for anything past 32 turns, and
+//    ours are nearly all that: sinf(now * 0.004f) gets there in under a minute. This is the same
+//    answer from one 24 by 96 bit multiply: 20 times quicker, and 1.5 KB less than what it replaces.
+//    (The method is Arm's, from their optimized-routines, MIT licensed. Checked against 113-bit
+//    arithmetic on 30 million angles: test/quick_angle_test.cpp has a smaller go at it.)
+#if defined(ESP_PLATFORM)
+#include <stdint.h>
+// used: only the C library calls it, which the optimiser does not see.
+extern "C" __attribute__((used)) int32_t __ieee754_rem_pio2f(float x, float* y);
+#include "quick_angle.h"
+#endif

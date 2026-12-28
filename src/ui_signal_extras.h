@@ -86,7 +86,7 @@ void clapper(TFT_eSPI& t, int x, int y, int w, int h, uint32_t tt, int take) {
     for (int i = 0; i < 6; i++) {   // the stick: black and white slants
         const int a = x + i * w / 6, b = x + (i + 1) * w / 6;
         const uint16_t c = (i & 1) ? C_WHITE : C_BLACK;
-        t.fillTriangle(a, sy + sh, b, sy + sh, b + sh / 2, sy, c); t.fillTriangle(a, sy + sh, a + sh / 2, sy, b + sh / 2, sy, c);
+        fillTri(t, a, sy + sh, b, sy + sh, b + sh / 2, sy, c); fillTri(t, a, sy + sh, a + sh / 2, sy, b + sh / 2, sy, c);
     }
     t.drawRect(x, sy, w + sh / 2, sh + 1, C_WHITE);
     plainC(t, F_NEWS, x + w / 2, body + SY(6), "HTP NEWS", w - 6, 12, C_WHITE);
@@ -103,7 +103,7 @@ void segBlooper(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     if (take == 1 && tt > 900) {
         const int my = -SY(40) + (int)(fminf(1.0f, prog(tt, 900, 1500)) * (headTop + SY(10)));
         t.fillRect(hx - SX(70), 0, SX(4), my, rgb(120, 120, 130));
-        t.fillRoundRect(hx - SX(84), my, SX(32), SY(20), SY(8), rgb(70, 70, 80));
+        soft4(t, hx, my, at4(-84, 0, 32, 20), SY(8), rgb(70, 70, 80));
         for (int i = 0; i < 10; i++) t.drawPixel(hx - SX(80) + (int)(hash32(i) % (uint32_t)SX(24)), my + 2 + (int)(hash32(i * 3) % (uint32_t)SY(16)), rgb(110, 110, 120));
     }
     const bool laugh = tt >= 3600;
@@ -125,7 +125,7 @@ void segBlooper(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         bigC(t, F_SHOUT, W / 2 - SX(30), SY(64), (now / 300) & 1 ? "HAHAHA!" : "HA HA HA!", SX(170), 26, C_YEL, C_INK, rgb(120, 0, 60), 3);
         if (tt > 4000) bigC(t, F_BLOCK, W / 2 - SX(30), SY(110), "CUT!", SX(120), 30, C_RED, C_INK, C_BLACK, 3);
     }
-    bar(t, 0, 0, SX(130), SY(24), C_RED);
+    bar4(t, 0, 0, at4(0, 0, 130, 24), C_RED);
     plainC(t, F_SHOUT, SX(65), SY(4), "BLOOPERS", SX(122), 16, C_WHITE);
     strip(t, eng, now, "BLOOPERS", "# WE DO IT LIVE  # BADLY  # TAKE THREE IS THE ONE  ", C_YEL);
 }
@@ -145,7 +145,7 @@ void segAfterHours(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32
     const int bh = H * 55 / 100;
     for (int i = 0; i < 7; i++) t.fillRect(i * W / 7, 0, W / 7 + 1, bh, awake && up < 400 ? tone(BARS[i], 0.5f) : BARS[i]);
     t.fillRect(0, bh, W, H - bh, rgb(12, 12, 22));
-    bar(t, W / 2 - SX(120), SY(30), SX(240), SY(52), C_INK); t.drawRect(W / 2 - SX(120), SY(30), SX(240), SY(52), C_WHITE);
+    bar4(t, W / 2, 0, at4(-120, 30, 240, 52), C_INK); t.drawRect(W / 2 - SX(120), SY(30), SX(240), SY(52), C_WHITE);
     plainC(t, F_BLOCK, W / 2, SY(36), "PLEASE STAND BY", SX(228), 18, C_WHITE);
     plainC(t, F_NEWS, W / 2, SY(60), "THE HOST IS RESTING HIS EYES", SX(228), 14, C_WHITE);
     const int hx = W * 36 / 100, base = H - SY(2);   // room on the right for the Zs, and for waking up
@@ -169,7 +169,7 @@ void pickKnow();
 void star5(TFT_eSPI& t, int cx, int cy, int r, uint16_t c) {
     int px[10], py[10];
     for (int i = 0; i < 10; i++) { const float a = -1.5708f + i * 0.6283f, rr = (i & 1) ? r * 0.42f : r; px[i] = cx + (int)(cosf(a) * rr); py[i] = cy + (int)(sinf(a) * rr); }
-    for (int i = 0; i < 10; i++) t.fillTriangle(cx, cy, px[i], py[i], px[(i + 1) % 10], py[(i + 1) % 10], c);
+    for (int i = 0; i < 10; i++) fillTri(t, cx, cy, px[i], py[i], px[(i + 1) % 10], py[(i + 1) % 10], c);
 }
 #include "ui_signal_know.h"
 
@@ -196,7 +196,7 @@ void handRemote(TFT_eSPI& t, int cx, int cy, float sc, uint32_t now) {
     const uint16_t keys[4] = { C_GRN, C_YEL, C_CYAN, C_WHITE };
     for (int i = 0; i < 4; i++) t.fillRoundRect(kx + (i & 1) * (kw + kg), y + h * 30 / 100 + (i >> 1) * (kw + kg), kw, kw, 1, keys[i]);
     t.fillRoundRect(x + w / 6, y + h * 66 / 100, w - w / 3, h / 7, 2, C_PINK);    // NEXT
-    t.fillTriangle(cx - w / 8, y + h * 66 / 100 + 2, cx - w / 8, y + h * 66 / 100 + h / 7 - 2, cx + w / 8, y + h * 66 / 100 + h / 14, C_WHITE);
+    fillTri(t, cx - w / 8, y + h * 66 / 100 + 2, cx - w / 8, y + h * 66 / 100 + h / 7 - 2, cx + w / 8, y + h * 66 / 100 + h / 14, C_WHITE);
 }
 void segRemoteHow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     ribs(t, 0, H - STRIP_H, deskPal(), now);
@@ -233,7 +233,7 @@ void remoteHowOverlay(TFT_eSPI& t, uint32_t now, uint32_t e) {
                     : e < 6000 ? "NEXT: ON TO THE NEXT BIT. LIKE FLIPPING CHANNELS."
                     : e < 8000 ? "SHOWS: TURN THE NEWS BITS ON, FAV OR OFF."
                                : "SLEEP: THE SHOW GOES OFF. YOU GO TO BED.";
-    char b[64]; snprintf(b, sizeof b, "%s", say);
+    char b[64]; put(b, say);
     const uint8_t c = sf(F_ROUND, 11); const char* ln[4]; const int n = wrapPx(b, c, W - SX(16), ln, 4), LH = sfLine(c), ch = n * LH + SY(10);
     const int hh = SY(36) > ch ? SY(36) : ch;
     // Over the remote's header, clear of its keys; for NEXT, which lives in

@@ -229,7 +229,7 @@ const char* nextPhrase(Seg k) {
 bool tossLine(uint8_t st, char* out, size_t cap) {
     if (s_idx + 1 >= s_runN) return false;
     const Seg nx = s_run[s_idx + 1].kind;
-    if (nx == Seg::SIGNOFF) { snprintf(out, cap, "%s", voiceOff(st)); return true; }
+    if (nx == Seg::SIGNOFF) { put(out, cap, voiceOff(st)); return true; }
     const char* ph = nextPhrase(nx); if (!ph) return false;
     const Voice& v = VOICES[st];
     const char* tm = v.toss[deckPick(countOf(v.toss, 3), vid(st, 8), s_idx)];
@@ -358,7 +358,7 @@ void segTraffic(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     }
     if (s == 0) snprintf(line, sizeof line, BUSY[deckPick(3, 160, 0)], LN[hi], lane[hi]);
     else if (s == 1) snprintf(line, sizeof line, OPEN[deckPick(3, 161, 1)], LN[lo]);
-    else if (s == 2) snprintf(line, sizeof line, "%s", wr.s);
+    else if (s == 2) put(line, wr.s);
     else if (s == 3 && !tossLine(ST_ORBIT, line, sizeof line)) line[0] = 0;
     staffBox(t, ST_ORBIT, now, s >= 0 && ((segT / 170) & 1));
     if (line[0]) staffSay(t, ST_ORBIT, line);
@@ -398,8 +398,8 @@ void segMarkets(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         lbl(t, SX(16), y + rh / 2, NM[k], C_WHITE, SX(80), TS > 1 ? 14 : 11);
         char v[6]; snprintf(v, sizeof v, "%d", nowN[k]); txt(t, SX(104), y + rh / 2 - 4 * TS, v, C_WHITE, TS);
         const int ax = SX(140), ay = y + rh / 2; const uint16_t ac = d > 0 ? C_GRN : d < 0 ? C_RED : C_MUTE;
-        if (d > 0) t.fillTriangle(ax, ay + SY(5), ax + SX(10), ay + SY(5), ax + SX(5), ay - SY(5), ac);
-        else if (d < 0) t.fillTriangle(ax, ay - SY(5), ax + SX(10), ay - SY(5), ax + SX(5), ay + SY(5), ac);
+        if (d > 0) fillTri(t, ax, ay + SY(5), ax + SX(10), ay + SY(5), ax + SX(5), ay - SY(5), ac);
+        else if (d < 0) fillTri(t, ax, ay - SY(5), ax + SX(10), ay - SY(5), ax + SX(5), ay + SY(5), ac);
         else bar(t, ax, ay - 1, SX(10), 3, ac);
         char dv[8]; snprintf(dv, sizeof dv, "%+d", d); txt(t, ax + SX(14), ay - 4 * TS, dv, ac, TS);
     }
@@ -437,10 +437,10 @@ void segMarkets(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     static const char* const DOWN[] = { "A SELL-OFF IN %s. %d LEFT THE BUILDING.", "%s DOWN %d. THEY WENT HOME. OR SOMEWHERE.", "%s OFF %d. TOUGH NIGHT FOR %s." };
     static const char* const FLAT[] = { "EVERYTHING FLAT. LIKE MY CASE LID.", "NO MOVEMENT. THE MARKET IS LABELLING ITS CABLES.", "FLAT ACROSS THE BOARD. SUSPICIOUS." };
     const int bd = nowN[best] - was[best], wd = was[worst] - nowN[worst];
-    if (s == 0) { if (bd > 0) snprintf(line, sizeof line, UP[deckPick(3, 163, 0)], NM[best], bd); else snprintf(line, sizeof line, "%s", FLAT[deckPick(3, 165, 0)]); }
+    if (s == 0) { if (bd > 0) snprintf(line, sizeof line, UP[deckPick(3, 163, 0)], NM[best], bd); else put(line, FLAT[deckPick(3, 165, 0)]); }
     else if (s == 1) { if (wd > 0) snprintf(line, sizeof line, DOWN[deckPick(3, 164, 1)], NM[worst], wd, NM[worst]); else snprintf(line, sizeof line, "NO SELL-OFFS. %d DEVICES HOLDING. DIAMOND ANTENNAS.", s_facts.k); }
     else if (s == 2) { static const char* const FELL[] = { "THE MARKET JUST FELL. OFF THE WALL. THE ACTUAL WALL.", "THAT'S A CRASH. THAT WAS OUR ONLY CHART. IT WAS A RENTAL.", "NOBODY PANIC. IT WAS TAPED UP. I DID THE TAPE." };
-                       snprintf(line, sizeof line, "%s", FELL[deckPick(3, 182, 2)]); }
+                       put(line, FELL[deckPick(3, 182, 2)]); }
     else if (s == 3 && !tossLine(ST_LEFTY, line, sizeof line)) line[0] = 0;
     staffBox(t, ST_LEFTY, now, s >= 0 && ((segT / 170) & 1));
     if (line[0]) staffSay(t, ST_LEFTY, line);
@@ -465,7 +465,7 @@ uint8_t departed(const DetectionEngine& eng, uint32_t now, const Detection** out
 }
 // How long it was with us: one line, or two at the star.
 void memSpan(TFT_eSPI& t, int cx, int cy, const char* s, uint16_t c, int maxW) {
-    char b[48]; snprintf(b, sizeof b, "%s", s); char* m = strstr(b, " * ");
+    char b[48]; put(b, s); char* m = strstr(b, " * ");
     if (!m || sfW(s, lblCode(s, maxW, 11)) <= maxW) { lblC(t, cx, cy, s, c, maxW, 11); return; }
     if (tiny()) { plainC(t, F_NEWS, cx, cy - 4, s, maxW, 9, c); return; }
     *m = 0; lblC(t, cx, cy, b, c, maxW, 11); lblC(t, cx, cy + sfLine(lblCode(b, maxW, 11)) + 2, m + 3, c, maxW, 11);
@@ -475,14 +475,14 @@ void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     plainC(t, F_SCRIPT, (SX(8) + boxL()) / 2, SY(8), "In Memoriam", boxL() - SX(16), TS > 1 ? 30 : 22, rgb(220, 210, 230));
     // the candle
     const int cx = SX(40), cb = H - STRIP_H - capRoom() - SY(14);
-    bar(t, cx - SX(7), cb - SY(44), SX(14), SY(44), rgb(230, 222, 200));
+    bar4(t, cx, cb, at4(-7, -44, 14, 44), rgb(230, 222, 200));
     const bool out = segT >= TURN + 500;   // the turn: so does the candle
     const float fl = out ? 0 : (unit(now / 90) * 0.35f + 0.8f) * (segT > TURN ? 0.6f : 1.0f);
     if (out) for (int i = 0; i < 9; i++) { const int sy = cb - SY(50) - i * SY(7) - (int)((now / 40) % (uint32_t)SY(7)); t.fillCircle(cx + (int)(sinf(sy / 9.0f) * SX(5)), sy, 1 + i / 4, rgb(90 - i * 8, 90 - i * 8, 100 - i * 8)); }
     else {
     t.fillCircle(cx, cb - SY(52), (int)(SY(16) * fl), rgb(40, 24, 6));
-    t.fillTriangle(cx - SX(4), cb - SY(46), cx + SX(4), cb - SY(46), cx + (int)((unit(now / 120) - 0.5f) * SX(3)), cb - SY(46) - (int)(SY(14) * fl), rgb(255, 190, 60));
-    t.fillTriangle(cx - SX(2), cb - SY(46), cx + SX(2), cb - SY(46), cx, cb - SY(46) - (int)(SY(8) * fl), rgb(255, 250, 220));
+    fillTri(t, cx - SX(4), cb - SY(46), cx + SX(4), cb - SY(46), cx + (int)((unit(now / 120) - 0.5f) * SX(3)), cb - SY(46) - (int)(SY(14) * fl), rgb(255, 190, 60));
+    fillTri(t, cx - SX(2), cb - SY(46), cx + SX(2), cb - SY(46), cx, cb - SY(46) - (int)(SY(8) * fl), rgb(255, 250, 220));
     }
     const Detection* gone[3] = { nullptr, nullptr, nullptr };
     const uint8_t n = departed(eng, now, gone, 3);
@@ -495,11 +495,11 @@ void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const float in = out3(prog(segT, TURN + 700, TURN + 1300)); const uint16_t bg = rgb(6, 5, 10);
         const int mcx = px + pw / 2 < boxL() - ph / 3 - SX(8) ? px + pw / 2 : boxL() - ph / 3 - SX(8), r = ph / 3;
         t.fillCircle(mcx, py + r + 2, r + 2, mix565(bg, rgb(40, 36, 56), in));
-        bar(t, mcx - SX(6), py + r - SY(8), SX(12), SY(28), mix565(bg, rgb(230, 222, 200), in)); bar(t, mcx, py + r - SY(13), 1 + TS / 2, SY(5), mix565(bg, rgb(120, 110, 100), in));
+        bar4(t, mcx, py + r, at4(-6, -8, 12, 28), mix565(bg, rgb(230, 222, 200), in)); bar(t, mcx, py + r - SY(13), 1 + TS / 2, SY(5), mix565(bg, rgb(120, 110, 100), in));
         plainC(t, F_NEWS, px + pw / 2, py + 2 * r + SY(12), "THE CANDLE", pw, TS > 1 ? 18 : 14, mix565(bg, C_WHITE, in));
         memSpan(t, px + pw / 2, py + 2 * r + SY(40), "WITH US 7 SECONDS * LEFT JUST NOW", mix565(bg, C_MUTE, in), pw);
     } else if (d) {
-        char title[24]; snprintf(title, sizeof title, "%s", Plain::shortName(*d));
+        char title[24]; put(title, Plain::shortName(*d));
         const uint32_t mins = (d->lastSeen - d->firstSeen) / 60000u, ago = (now - d->lastSeen) / 60000u;
         const float in = out3(prog((segT - 400) % LINE_MS, 0, 900));
         const int r = ph / 3, ccx = px + pw / 2 < boxL() - r - SX(8) ? px + pw / 2 : boxL() - r - SX(8);
@@ -517,9 +517,9 @@ void segMemoriam(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         const int cap = TS > 1 ? 24 : 20, lh = sfLine(sf(F_SCRIPT, cap)), mcx = (px + boxL()) / 2, mw = boxL() - px - SX(8);
         plainC(t, F_SCRIPT, mcx, py + ph / 2 - lh, "Everyone's", mw, cap, C_MUTE);
         plainC(t, F_SCRIPT, mcx, py + ph / 2, "still here", mw, cap, C_MUTE);
-        snprintf(line, sizeof line, "%s", NONE[deckPick(3, 167, (uint8_t)s)]);
+        put(line, NONE[deckPick(3, 167, (uint8_t)s)]);
     }
-    if (s == 2) snprintf(line, sizeof line, "%s", SNUFF[deckPick(3, 183, 2)]);
+    if (s == 2) put(line, SNUFF[deckPick(3, 183, 2)]);
     if (s == 3 && !tossLine(ST_ELDER, line, sizeof line)) line[0] = 0;
     staffBox(t, ST_ELDER, now, s >= 0 && ((segT / 200) & 1));
     if (line[0]) staffSay(t, ST_ELDER, line);
@@ -563,7 +563,7 @@ void segCorrect(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     char body[110]; snprintf(body, sizeof body, CORRECTIONS[ci], s_facts.c);
     const float in = out3(prog(segT, 0, 600));
     const int cx = W / 2, cw = W - SX(36), hh = SY(26), bodyPx = TS > 1 ? 16 : 14;
-    int bodyH; { char m[110]; snprintf(m, sizeof m, "%s", body); const char* q[4]; bodyH = wrapPx(m, sf(F_NEWS, bodyPx), cw - SX(24), q, 3) * sfLine(sf(F_NEWS, bodyPx)); }
+    int bodyH; { char m[110]; put(m, body); const char* q[4]; bodyH = wrapPx(m, sf(F_NEWS, bodyPx), cw - SX(24), q, 3) * sfLine(sf(F_NEWS, bodyPx)); }
     const int ch = hh + SY(8) + bodyH + SY(20), room = H - STRIP_H - capRoom() - SY(6);
     // the words start below the anchor's corner box (text under the box is hidden)
     int cy0 = (room - ch) / 2 + SY(8); if (cy0 + hh + SY(8) < boxBot() + SY(2)) cy0 = boxBot() + SY(2) - hh - SY(8);
@@ -584,9 +584,9 @@ void segCorrect(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     }
     const int s = talkSlot(segT); char line[110] = "";
     static const char* const SORRY[] = { "I'M SORRY. I'M SO SORRY. THE CARD SAID IT.", "THAT WAS ME. I SAID THAT. I'M THE INTERN.", "I'VE BEEN ASKED TO READ THIS. I'M READING IT." };
-    if (s == 0) snprintf(line, sizeof line, "%s", SORRY[deckPick(3, 169, 0)]);
+    if (s == 0) put(line, SORRY[deckPick(3, 169, 0)]);
     else if (s == 1) narrator(t, NARRATION[deckPick(sizeof NARRATION / sizeof NARRATION[0], 170, 2)]);
-    else if (s == 2) { static const char* const MORE[] = { "THERE'S ANOTHER CARD. WHY IS THERE ANOTHER CARD.", "WHO KEEPS HANDING ME CARDS. I DON'T HAVE HANDS.", "WE REGRET THE REGRET. I WANT MY MOM. SHE'S A LASAGNA." }; snprintf(line, sizeof line, "%s", MORE[deckPick(3, 184, 2)]); }
+    else if (s == 2) { static const char* const MORE[] = { "THERE'S ANOTHER CARD. WHY IS THERE ANOTHER CARD.", "WHO KEEPS HANDING ME CARDS. I DON'T HAVE HANDS.", "WE REGRET THE REGRET. I WANT MY MOM. SHE'S A LASAGNA." }; put(line, MORE[deckPick(3, 184, 2)]); }
     else if (s == 3 && !tossLine(ST_MEATY, line, sizeof line)) line[0] = 0;
     staffBox(t, ST_MEATY, now, s >= 0 && s != 1 && ((segT / 170) & 1));
     if (line[0]) staffSay(t, ST_MEATY, line);
@@ -618,7 +618,7 @@ void segColdCase(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     for (int i = 0; i < 30; i++) t.drawPixel(fx + 4 + (int)(unit(i + now / 200) * (fw - 8)), fy + 4 + (int)(unit(i * 3 + now / 200) * (fh - SY(24))), rgb(110, 110, 110));
     lblC(t, fx + fw / 2, fy + fh - SY(9), name, C_INK, fw - 6, 12);
     // three cards round it, tied on with red string
-    char d1[16], d2[16]; snprintf(d1, sizeof d1, "%u DAYS", (unsigned)days); snprintf(d2, sizeof d2, "%s", kindOf(ty).word);
+    char d1[16], d2[16]; snprintf(d1, sizeof d1, "%u DAYS", (unsigned)days); put(d2, kindOf(ty).word);
     const int cw = SX(70), chh = SY(40);
     const int c1x = SX(10), c1y = top + SY(10), c2x = SX(10), c2y = bot - chh, c3x = W - cw - SX(10), c3y = (top + bot) / 2 - chh / 2 + SY(8) > boxBot() + SY(2) ? (top + bot) / 2 - chh / 2 + SY(8) : boxBot() + SY(2);
     const float k = prog(segT, 600, 2400);
@@ -640,7 +640,7 @@ void segColdCase(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     }
     if (s == 0) snprintf(line, sizeof line, A[deckPick(2, 171, 0)], name, (unsigned)days);
     else if (s == 1) snprintf(line, sizeof line, B[deckPick(2, 172, 1)], kindOf(ty).word);
-    else if (s == 2) snprintf(line, sizeof line, "%s", C[deckPick(3, 173, 2)]);
+    else if (s == 2) put(line, C[deckPick(3, 173, 2)]);
     else if (s == 3 && !tossLine(ST_TINFOIL, line, sizeof line)) line[0] = 0;
     staffBox(t, ST_TINFOIL, now, s >= 0 && ((segT / 170) & 1));
     if (segT >= TURN + 900) {
@@ -700,7 +700,7 @@ void segHilites(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         static const char* const C[] = { "NOW WATCH WHAT HAPPENS WHEN I GIVE HIM A MUSTACHE! THAT'S COACHING!", "PUT A HAT ON HIM! LOOK AT THAT! NOW HE'S A CLOSER!" };
         if (s == 0) snprintf(line, sizeof line, A[deckPick(2, 174, 0)], -(int)best->rssi);
         else if (s == 1) snprintf(line, sizeof line, B[deckPick(2, 175, 1)], Plain::shortName(*best));
-        else if (s == 2) snprintf(line, sizeof line, "%s", C[deckPick(2, 176, 2)]);
+        else if (s == 2) put(line, C[deckPick(2, 176, 2)]);
     } else if (s >= 0 && s <= 2) snprintf(line, sizeof line, "NO PLAYS TONIGHT. I REPLAYED THE ROUTER. IT DIDN'T MOVE.");
     if (s == 3 && !tossLine(ST_JAWS, line, sizeof line)) line[0] = 0;
     staffBox(t, ST_JAWS, now, s >= 0 && ((segT / 150) & 1));
@@ -742,13 +742,13 @@ void segPanel(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
     if (s != 4) { const int zt = (int)((now / 300) % 6); txt(t, xs[1] + SX(20) + zt, deskY - SY(80) - zt * 2, "z", C_WHITE, TS + (zt > 2)); }
     char line[110] = ""; uint8_t sp = a;
     const DetectionType ty = g ? g->type : DetectionType::META;
-    if (s == 0 || s == 2) { sp = a; snprintf(line, sizeof line, "%s", g ? voiceTurn(a, ty, (uint8_t)s) : voiceOpen(a, (uint8_t)s)); }
-    else if (s == 1 || s == 3) { sp = b; snprintf(line, sizeof line, "%s", g ? voiceTurn(b, ty, (uint8_t)s) : voiceOpen(b, (uint8_t)s)); }
+    if (s == 0 || s == 2) { sp = a; put(line, g ? voiceTurn(a, ty, (uint8_t)s) : voiceOpen(a, (uint8_t)s)); }
+    else if (s == 1 || s == 3) { sp = b; put(line, g ? voiceTurn(b, ty, (uint8_t)s) : voiceOpen(b, (uint8_t)s)); }
     else if (s == 4) { sp = ST_ELDER; static const char* const Z[] = { "ZZZ. WHAT? YES. GUILTY. WHO ARE YOU PEOPLE?", "IN MY DAY WE HAD ONE CHANNEL. IT WAS A CAMPFIRE.", "I WASN'T ASLEEP. I WAS VOTING." };
         static const char* const VD[] = { "MORE PANELS", "LUNCH", "ASK AGAIN LATER" };
         const float vk = out3(prog(segT, 400 + 4 * LINE_MS + 300, 400 + 4 * LINE_MS + 600));
         if (vk > 0) { const int vh = SY(44), vy = SY(4) - (int)((1 - vk) * SY(60)), vw = W - SX(60); coverText(0, 0, W, SY(50)); bar(t, 0, 0, W, SY(4) + vh + SY(2), rgb(40, 24, 70)); bar(t, SX(30), vy, vw, vh, C_INK); for (int i = 0; i < 2; i++) t.drawRect(SX(30) + 2 + i, vy + 2 + i, vw - 4 - 2 * i, vh - 4 - 2 * i, C_YEL);
-            lblC(t, W / 2, vy + SY(12), "THE PANEL HAS DECIDED", C_WHITE, vw - 12, 10); plainC(t, F_SHOUT, W / 2, vy + SY(21), VD[deckPick(3, 185, 4)], vw - 14, 18, C_YEL); } snprintf(line, sizeof line, "%s", Z[deckPick(3, 177, 4)]); }
+            lblC(t, W / 2, vy + SY(12), "THE PANEL HAS DECIDED", C_WHITE, vw - 12, 10); plainC(t, F_SHOUT, W / 2, vy + SY(21), VD[deckPick(3, 185, 4)], vw - 14, 18, C_YEL); } put(line, Z[deckPick(3, 177, 4)]); }
     if (line[0]) staffSay(t, sp, line, g);
     strip(t, eng, now);
 }
@@ -759,11 +759,11 @@ void segInvest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     // the searchlight
     const float a = sinf(now / 1400.0f) * 0.5f;
     const int ox = W / 2, oy = H - STRIP_H, len = H;
-    t.fillTriangle(ox, oy, ox + (int)(sinf(a - 0.18f) * len), oy - (int)(cosf(a - 0.18f) * len), ox + (int)(sinf(a + 0.18f) * len), oy - (int)(cosf(a + 0.18f) * len), rgb(28, 28, 40));
+    fillTri(t, ox, oy, ox + (int)(sinf(a - 0.18f) * len), oy - (int)(cosf(a - 0.18f) * len), ox + (int)(sinf(a + 0.18f) * len), oy - (int)(cosf(a + 0.18f) * len), rgb(28, 28, 40));
     const int top = segHead(t, "HTP INVESTIGATES", C_RED);
     const uint8_t part = (uint8_t)(ShowMem::episode() % 3) + 1;
     char pt[16]; snprintf(pt, sizeof pt, "PART %u OF 3", (unsigned)part);
-    bar(t, SX(12), top, SX(90), SY(16), C_RED); lblC(t, SX(57), top + SY(8), pt, C_WHITE, SX(86), 10);
+    bar4(t, 0, top, at4(12, 0, 90, 16), C_RED); lblC(t, SX(57), top + SY(8), pt, C_WHITE, SX(86), 10);
     // the subject: the week's most-seen, else tonight's first guest
     const char* title = "THE ROUTER"; DetectionType ty = DetectionType::META;
     if (ShowMem::topCount()) { title = ShowMem::topAt(0).title; ty = (DetectionType)ShowMem::topAt(0).type; }
@@ -779,9 +779,9 @@ void segInvest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     if (lights) {   // the turn: it was a closet
         const int fl2 = H - STRIP_H - SY(30);
         t.fillRect(0, 0, W, fl2, rgb(226, 214, 186)); t.fillRect(0, fl2, W, H - STRIP_H - fl2, rgb(150, 110, 70));
-        const int shy = SY(58); bar(t, SX(12), shy, SX(128), SY(5), rgb(130, 90, 54));
+        const int shy = SY(58); bar4(t, 0, shy, at4(12, 0, 128, 5), rgb(130, 90, 54));
         static const uint16_t TIN[4] = { rgb(200, 60, 50), rgb(60, 120, 190), rgb(240, 200, 70), rgb(90, 160, 90) };
-        for (int i = 0; i < 4; i++) { bar(t, SX(18 + i * 30), shy - SY(20 + (i & 1) * 5), SX(20), SY(20 + (i & 1) * 5), TIN[i]); bar(t, SX(20 + i * 30), shy - SY(13), SX(16), SY(6), C_WHITE); }
+        for (int i = 0; i < 4; i++) { bar(t, SX(18 + i * 30), shy - SY(20 + (i & 1) * 5), SX(20), SY(20 + (i & 1) * 5), TIN[i]); bar4(t, SX(20 + i * 30), shy, at4(0, -13, 16, 6), C_WHITE); }
         t.drawFastVLine(SX(166), 0, SY(16), C_INK); t.fillCircle(SX(166), SY(22), SY(8), C_YEL); t.drawCircle(SX(166), SY(22), SY(8), C_INK);
         // the mop, in its bucket
         for (int i = 0; i < 2 + TS; i++) t.drawLine(SX(34) + i, SY(74), SX(46) + i, SY(160), rgb(170, 120, 70));
@@ -796,9 +796,9 @@ void segInvest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
     static const char* const P3[] = { "PART THREE. IT WAS ALWAYS %s. I ALWAYS KNEW.", "WE PULLED THE THREAD. IT WAS A CABLE. IT ONLY CHARGES.", "IT WAS ALWAYS %s. WE KNEW. WE ALWAYS KNEW." };
     const char* const* P = part == 1 ? P1 : part == 2 ? P2 : P3;
     const int s = talkSlot(segT); char line[110] = "";
-    if (s == 2) snprintf(line, sizeof line, "%s", LIT[deckPick(3, 186, 2)]);
+    if (s == 2) put(line, LIT[deckPick(3, 186, 2)]);
     else if (s >= 0 && s <= 1) snprintf(line, sizeof line, P[s], title);
-    else if (s == 3) snprintf(line, sizeof line, "%s", part < 3 ? "TO BE CONTINUED. DON'T TELL ANYONE. ESPECIALLY THE ROUTER." : "CASE CLOSED. NEW CASE OPENS NEXT EPISODE. THERE'S ALWAYS A CASE.");
+    else if (s == 3) put(line, part < 3 ? "TO BE CONTINUED. DON'T TELL ANYONE. ESPECIALLY THE ROUTER." : "CASE CLOSED. NEW CASE OPENS NEXT EPISODE. THERE'S ALWAYS A CASE.");
     if (s == 3) { const int sty = std::max(cy - (int)SY(14), boxBot() + (int)SY(3)); bar(t, 0, sty, W, SY(28), C_INK); coverText(0, sty, W, SY(28)); plainC(t, F_SHOUT, W / 2, sty + SY(5), part < 3 ? "TO BE CONTINUED" : "CASE CLOSED", W - SX(20), TS > 1 ? 24 : 18, part < 3 ? C_YEL : C_RED); }
     staffBox(t, ST_TINFOIL, now, s >= 0 && ((segT / 170) & 1));
     if (line[0]) staffSay(t, ST_TINFOIL, line);
@@ -851,9 +851,9 @@ void segLetters(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     if (!ps && sy <= yy + ph - SY(7)) lblR(t, px + pw - SX(8), sy, "- A BUILDER, SOMEWHERE", rgb(90, 90, 120), pw - SX(16), 9);
     const int s = talkSlot(segT); char line[110] = "";
     static const char* const READ[] = { "OOH, A LETTER! LET'S SEE!", "MAIL! I LOVE MAIL! EVEN THIS MAIL!", "A VIEWER WRITES! HI, VIEWER!" };
-    if (s == 0) snprintf(line, sizeof line, "%s", READ[deckPick(3, 179, 0)]);
-    else if (s == 1) snprintf(line, sizeof line, "%s", L.a);
-    else if (s == 2) snprintf(line, sizeof line, "%s", L.a);
+    if (s == 0) put(line, READ[deckPick(3, 179, 0)]);
+    else if (s == 1) put(line, L.a);
+    else if (s == 2) put(line, L.a);
     else if (s == 3 && !tossLine(ST_SUNNY, line, sizeof line)) line[0] = 0;
     staffBox(t, ST_SUNNY, now, s >= 0 && ((segT / 170) & 1));
     if (line[0]) staffSay(t, ST_SUNNY, line);

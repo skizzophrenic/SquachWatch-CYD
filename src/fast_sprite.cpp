@@ -43,56 +43,58 @@ void IRAM_ATTR FastSprite::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, 
 
 // The library's triangle to the pixel: the same order of corners, the same
 // divisions, the same rows shared between its two halves.
-void IRAM_ATTR FastSprite::tri(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
+// noinline: the whole-program optimiser folded it into fillTri(), its one
+// caller, and with that out of RAM and into flash.
+void IRAM_ATTR __attribute__((noinline)) FastSprite::tri(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
     if (!s_fast || _bpp != 8) { TFT_eSPI::fillTriangle(x0, y0, x1, y1, x2, y2, color); return; }
     if (!_created || _vpOoB) return;
     int32_t k;
     if (y0 > y1) { k = y0; y0 = y1; y1 = k; k = x0; x0 = x1; x1 = k; }
     if (y1 > y2) { k = y2; y2 = y1; y1 = k; k = x2; x2 = x1; x1 = k; }
     if (y0 > y1) { k = y0; y0 = y1; y1 = k; k = x0; x0 = x1; x1 = k; }
+    // How far along an edge is, row by row: dx * row / dy, rounded towards its
+    // start as the library's divide does it, but a step at a time.
+    struct Edge {
+        int32_t x, step, one, part, of, r;
+        inline __attribute__((always_inline)) void set(int32_t from, int32_t dx, int32_t dy) {
+            const int32_t m = dx < 0 ? -dx : dx;
+            x = from; one = dx < 0 ? -1 : 1; step = dx / dy; part = m % dy; of = dy; r = 0;
+        }
+        inline __attribute__((always_inline)) int32_t next() {
+            const int32_t v = x;
+            x += step; r += part; if (r >= of) { r -= of; x += one; }
+            return v;
+        }
+    } ea = {}, eb = {};
     const uint8_t c = to8(color);
     const int32_t top = _vpY, end = _vpH, left = _vpX, right = _vpW, ox = _xDatum, stride = _iwidth;
-    const bool traced = OutlineTrace::P::on;
-    uint8_t* row = _img8 + stride * (y0 + _yDatum);
-    int32_t Y = y0 + _yDatum;
-    // One row, from a to b with both ends in, clipped as drawFastHLine clips.
-    #define TRI_ROW(yy) do { \
-        if (a > b) { k = a; a = b; b = k; } \
-        if (traced) OutlineTrace::add(a, (yy), b - a + 1, 1); \
-        if (Y >= top) { \
-            a += ox; b += ox; \
-            if (a < left) a = left; \
-            if (b >= right) b = right - 1; \
-            if (b >= a) run8(row + a, b - a + 1, c); \
-        } } while (0)
-    int32_t a, b, y;
-    if (y0 == y2) {                                   // all on one row
-        a = b = x0;
+    const bool traced = OutlineTrace::P::on, flat = y0 == y2;
+    const int32_t turn = y1 == y2 ? y2 + 1 : y1;      // the row where the short side goes round the corner
+    int32_t a = x0, b = x0;
+    if (flat) {                                       // all on one row
         if (x1 < a) a = x1; else if (x1 > b) b = x1;
         if (x2 < a) a = x2; else if (x2 > b) b = x2;
-        if (Y < end) TRI_ROW(y0);
-        return;
+    } else {
+        eb.set(x0, x2 - x0, y2 - y0);
+        if (turn > y0) ea.set(x0, x1 - x0, y1 - y0);
     }
-    const int32_t dx01 = x1 - x0, dy01 = y1 - y0, dx02 = x2 - x0, dy02 = y2 - y0, dx12 = x2 - x1, dy12 = y2 - y1;
-    int32_t sa = 0, sb = 0;
-    const int32_t last = y1 == y2 ? y1 : y1 - 1;
-    for (y = y0; y <= last; y++, Y++, row += stride) {
+    int32_t Y = y0 + _yDatum;
+    uint8_t* row = _img8 + stride * Y;
+    for (int32_t y = y0; y <= y2; y++, Y++, row += stride) {
         if (Y >= end) return;
-        a = x0 + sa / dy01;
-        b = x0 + sb / dy02;
-        sa += dx01; sb += dx02;
-        TRI_ROW(y);
+        if (!flat) {
+            if (y == turn) ea.set(x1, x2 - x1, y2 - y1);
+            a = ea.next(); b = eb.next();
+        }
+        // From a to b with both ends in, clipped as drawFastHLine clips.
+        if (a > b) { k = a; a = b; b = k; }
+        if (traced) OutlineTrace::add(a, y, b - a + 1, 1);
+        if (Y < top) continue;
+        a += ox; b += ox;
+        if (a < left) a = left;
+        if (b >= right) b = right - 1;
+        if (b >= a) run8(row + a, b - a + 1, c);
     }
-    sa = dx12 * (y - y1);
-    sb = dx02 * (y - y0);
-    for (; y <= y2; y++, Y++, row += stride) {
-        if (Y >= end) return;
-        a = x1 + sa / dy12;
-        b = x0 + sb / dy02;
-        sa += dx12; sb += dx02;
-        TRI_ROW(y);
-    }
-    #undef TRI_ROW
 }
 
 void FastSprite::drawPixel(int32_t x, int32_t y, uint32_t color) {
