@@ -761,6 +761,9 @@ int main(int argc, char** argv) {
         chg = strchr(b, 'c') != nullptr;
         return true;
     });
+    // SQUACHSIM_BATTMIN=140: and this long left (or until full), instead of ten
+    // minutes of watching it.
+    if (const char* bm = getenv("SQUACHSIM_BATTMIN")) uiBatteryPretend = atoi(bm);
     // SQUACHSIM_PRIVACY=1: PRIVACY MODE on, for shots of the masked screens.
     if (getenv("SQUACHSIM_PRIVACY") && !Settings::privacyMode()) Settings::togglePrivacyMode();
     // SQUACHSIM_TERMINAL=1: TERMINAL MODE on (the dashboard in Squachy's place).

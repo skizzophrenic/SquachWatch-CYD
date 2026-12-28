@@ -18,6 +18,22 @@ int main() {
     ck("on the cable: no guess", minutesLeft(l, t) == -1 && l.n == 0);
     note(l, t, 100, false); t += 5 * 60000; note(l, t, 97, false);
     ck("five minutes is too soon", minutesLeft(l, t) == -1);
+    suite("The way up");
+    Log c; t = 5000;
+    note(c, t, 38, true);
+    ck("just plugged in: no guess", minutesToFull(c, t) == -1);
+    t += 60000; note(c, t, 45, true);                                        // the voltage jumped
+    t += 120000; note(c, t, 45, true); t += 60000; note(c, t, 46, true);     // the first real step
+    ck("one step: no guess", minutesToFull(c, t) == -1);
+    for (int i = 1; i <= 20; i++) { t += 90000; note(c, t, (uint8_t)(46 + i), true); }   // 1% every 90 s
+    ck("66% at 40% an hour is 51 minutes", minutesToFull(c, t) >= 48 && minutesToFull(c, t) <= 54);
+    ck("and not the time left", minutesLeft(c, t) == -1);
+    note(c, t, 100, true);
+    ck("full: nothing to count", minutesToFull(c, t) == -1);
+    note(c, t, 99, false);
+    ck("off the cable: nothing to count", minutesToFull(c, t) == -1);
+    t += 60000; note(c, t, 99, true);
+    ck("back on: it starts over", c.upAt == 0 && c.upPct == 99);
     suite("Twelve hours and no more");
     Log m; t = 0xFFFFFFFF - 3 * STEP_MS;                                      // across the clock's wrap
     for (int i = 0; i < 100; i++) { note(m, t, (uint8_t)(100 - i / 2), false); t += STEP_MS; }

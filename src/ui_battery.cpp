@@ -19,9 +19,12 @@ Rect button(int i, int w, int h) {
     return { gap + i * (bw + gap), g.y, bw, g.h };
 }
 void leftWords(char* out, size_t n, uint32_t now) {
-    const int32_t m = BattLog::minutesLeft(s_log, now);
+    const int32_t m = uiBatteryMinutes(now);
     if (!s_log.any)        snprintf(out, n, "No battery plugged in");
-    else if (s_log.cable)  snprintf(out, n, "On the cable, charging");
+    else if (s_log.cable && s_log.now >= 100) snprintf(out, n, "On the cable, full");
+    else if (s_log.cable && m < 0)  snprintf(out, n, "On the cable, charging");
+    else if (s_log.cable && m < 90) snprintf(out, n, "Full in about %ld minutes", (long)((m + 5) / 10 * 10));
+    else if (s_log.cable)  snprintf(out, n, "Full in about %ld hours", (long)((m + 30) / 60));
     else if (m < 0)        snprintf(out, n, "Working out how long");
     else if (m < 90)       snprintf(out, n, "About %ld minutes left", (long)((m + 5) / 10 * 10));
     else                   snprintf(out, n, "About %ld hours left", (long)((m + 30) / 60));
@@ -32,6 +35,15 @@ void runWords(char* out, size_t n, const char* what, uint32_t min, bool soFar) {
 }
 }  // namespace
 
+#if !defined(ARDUINO)
+int32_t uiBatteryPretend = -1;
+#endif
+int32_t uiBatteryMinutes(uint32_t now) {
+#if !defined(ARDUINO)
+    if (uiBatteryPretend >= 0) return uiBatteryPretend;
+#endif
+    return s_log.cable ? BattLog::minutesToFull(s_log, now) : BattLog::minutesLeft(s_log, now);
+}
 void uiBatterySetUse(const BattLog::Use& u) { s_use = u; }
 void uiBatteryNote(uint32_t now) {
     static uint32_t at = 0;

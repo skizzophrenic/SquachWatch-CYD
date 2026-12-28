@@ -1,6 +1,7 @@
 // SquachWatch-CYD — clear (idle) screen implementation
 #include "due.h"
 #include "ui_clear.h"
+#include "ui_battery.h"
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 #include "ui_lorachat.h"   // the LORA n NEW pill: the tiles drop under it while it is up
 #endif
@@ -1989,177 +1990,16 @@ static bool    s_watchPillOn = false;
 // bubble. Returns where the WATCH pill's free span must end, or -1.
 static int16_t s_cornerClockPillR = -1;
 
-// ---- the battery gauge: a lava lamp -------------------------------------------
-// Picked from the battery lab (2026-10-10): a vaporwave lava lamp under the
-// menu icon, filled to the charge, with no box behind it -- a one-pixel
-// outline traced round its shape instead, glowing the lava's colour beside
-// the lit glass. Blobs rise and sink; on the cable they bubble faster and the
-// lamp brightens, bubbles stream up, its glowing edge beats and a rainbow
-// scrolls through the cap and base; under 10% it
-// flickers like a dying bulb; full, it twinkles.
-// The lava drifts pink -> purple -> cyan, the theme's own colours.
-//
-// The art is 11 x 19 "pixels", doubled on the 3.5in. It is built in a small
-// grid first, so the outline can be traced round whatever got drawn, and then
-// goes on the screen as runs -- about 40 fillRects a frame, not 300.
+// ---- the battery gauge: a lava lamp, in lamp.inc --------------------------------
 static BatterySource s_battSrc = nullptr;
 void uiClearSetBatterySource(BatterySource fn) { s_battSrc = fn; }
 bool uiClearHasBattery() { return s_battSrc != nullptr; }
 bool uiClearBatteryNow(uint8_t& pct, bool& charging) { return s_battSrc && s_battSrc(pct, charging); }
 
-static float lampHash(uint32_t a, uint32_t b) {
-    uint32_t h = (a * 374761393u + b * 668265263u) ^ 0x5bd1e995u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    return (float)(h ^ (h >> 16)) / 4294967295.0f;
-}
-
-// Full-strength colour at `deg` round the colour wheel, 0..359.
-static uint16_t lampRainbow(uint16_t deg) {
-    const uint8_t f = (uint8_t)((deg % 60) * 255 / 60);
-    uint8_t r, g, b;
-    switch (deg / 60) {
-        case 0:  r = 255;     g = f;       b = 0;       break;
-        case 1:  r = 255 - f; g = 255;     b = 0;       break;
-        case 2:  r = 0;       g = 255;     b = f;       break;
-        case 3:  r = 0;       g = 255 - f; b = 255;     break;
-        case 4:  r = f;       g = 0;       b = 255;     break;
-        default: r = 255;     g = 0;       b = 255 - f; break;
-    }
-    return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-}
-
-// Where the lamp goes: h2 is the size of one art pixel in HALF pixels (so it
-// can be 1.5), and (ox, oy) the top left of its outline. Small screens: under
-// the menu icon. The 3.5in draws it triple size (asked for 2026-10-10), under the
-// menu icon in both orientations. Portrait's two-line speech bubble overlaps
-// the side of the glass, and that is wanted: the bubble is drawn later and
-// sits on top, like any other bubble over the background.
-// The 320-wide boards draw it double, hard against the left edge (asked for
-// 2026-10-12, on the Marauder V8); the art's outline column is x -1, so ox = s
-// puts that on pixel 0. The 240-wide screens go hard against the left edge
-// too, and the watches draw it one and a half times (both asked for
-// 2026-10-13, on the T-Watch); the 135-row sticks keep it as drawn.
-static void lampPlace(TFT_eSPI& t, int& h2, int& ox, int& oy) {
-    h2 = Theme::large() ? 6 : t.width() >= 320 ? 4 : Theme::compact() ? 2 : 3;
-    ox = 0;
-    oy = Theme::TITLE_ICON_BAND_H + 3 - h2 / 2;     // art row 0 where it always was
-}
-
-static void drawLavaLamp(TFT_eSPI& t, uint32_t now, uint8_t L, bool chg) {
-    // Art x -1..11 and y -1..19: the lamp plus a ring for its outline.
-    static const int GW = 13, GH = 21;
-    uint16_t col[GH][GW];
-    uint8_t  kind[GH][GW] = {};          // 0 nothing, 1 lamp, 2 outline
-    auto put = [&](int x, int y, uint16_t c) {
-        if (x < -1 || x > 11 || y < -1 || y > 19) return;
-        kind[y + 1][x + 1] = 1; col[y + 1][x + 1] = c;
-    };
-    auto fill = [&](int x, int y, int w, int h, uint16_t c) {
-        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) put(x + i, y + j, c);
-    };
-    // The glass widens from 5 wide under the cap to 9 at the base.
-    auto glass = [](int y, int& a, int& z) {
-        const float hw = 2.0f + (float)(y - 3) / 11.0f * 2.5f;
-        a = (int)lroundf(5.0f - hw); z = (int)lroundf(5.0f + hw);
-    };
-    const bool low = L <= 10 && !chg;
-    const int  n   = (int)lroundf(12.0f * L / 100.0f);   // rows of lava, of 12
-
-    const uint16_t metal  = Theme::PURPLE;
-    const uint16_t metalD = Theme::blend(Theme::PURPLE, TFT_BLACK, 90);
-    const float k = (sinf((float)now / 1800.0f) + 1.0f) * 0.5f;
-    const uint16_t hue = k < 0.5f
-        ? Theme::blend(Theme::VAPOR_PINK, Theme::VAPOR_PURPLE, (uint16_t)(k * 2.0f * 256.0f))
-        : Theme::blend(Theme::VAPOR_PURPLE, Theme::CYAN, (uint16_t)((k - 0.5f) * 2.0f * 256.0f));
-    uint16_t liq = hue;
-    if (low && lampHash(1, now / 90) > 0.55f) liq = Theme::blend(hue, TFT_BLACK, 179);
-    if (chg) liq = Theme::blend(hue, TFT_WHITE, (uint16_t)((0.15f + 0.15f * sinf((float)now / 150.0f)) * 256.0f));
-    const uint16_t liqEdge   = Theme::blend(liq, TFT_BLACK, 102);
-    const uint16_t emptyFill = 0x2065;   // ( 35, 12, 45)
-    const uint16_t emptyEdge = 0x51ED;   // ( 80, 60,110)
-
-    // The cap and base: purple, or on the cable a rainbow scrolling through
-    // them row by row, one lap every two seconds or so.
-    auto metalRow = [&](int y, bool dark) -> uint16_t {
-        if (!chg) return dark ? metalD : metal;
-        const uint16_t c = lampRainbow((uint16_t)((now / 6 + (uint32_t)y * 24u) % 360u));
-        return dark ? Theme::blend(c, TFT_BLACK, 90) : c;
-    };
-    fill(4, 0, 3, 1, metalRow(0, false)); fill(3, 1, 5, 1, metalRow(1, false)); fill(3, 2, 5, 1, metalRow(2, true));
-    for (int y = 3; y <= 14; y++) {
-        int a, z; glass(y, a, z);
-        const bool filled = 14 - y < n;
-        for (int x = a; x <= z; x++) {
-            const bool edge = x == a || x == z;
-            put(x, y, filled ? (edge ? liqEdge : liq) : (edge ? emptyEdge : emptyFill));
-        }
-    }
-    if (n > 1) {
-        const float sp = chg ? 2.5f : 1.0f;
-        static const float PH[3] = { 0.0f, 1.7f, 3.1f };
-        for (int i = 0; i < 3; i++) {
-            const uint16_t c = i == 1 ? Theme::CYAN : Theme::VAPOR_YELLOW;
-            const float ph = (float)now * sp / 900.0f + PH[i];
-            const int yy = 14 - (int)lroundf((sinf(ph) + 1.0f) * 0.5f * (float)(n - 1));
-            int a, z; glass(yy, a, z);
-            const int xx = (int)lroundf(5.0f + sinf(PH[i] * 3.0f + i) * (float)(z - a) / 4.0f);
-            put(xx, yy, c); put(xx + 1, yy, c);
-            const int y2 = yy + (cosf(ph) > 0.0f ? 1 : -1);
-            if (14 - y2 < n && y2 <= 14) put(xx, y2, c);
-        }
-    }
-    if (chg && n >= 2) {
-        // On the cable: a stream of bubbles racing up through the lava, so
-        // charging reads from across the room and not only side by side.
-        const uint16_t fizz = Theme::blend(hue, TFT_WHITE, 200);
-        static const uint8_t BX[3] = { 4, 6, 5 };
-        for (int i = 0; i < 3; i++) {
-            const uint32_t ph = (now + (uint32_t)i * 233u) % 700u;
-            const int yy = 14 - (int)(ph * (uint32_t)n / 700u);
-            if (yy > 14 - n) put(BX[i] + (int)((now / 140 + i) % 2), yy, fizz);
-        }
-    }
-    fill(2, 15, 7, 1, metalRow(15, true)); fill(2, 16, 7, 1, metalRow(16, false));
-    fill(2, 17, 7, 1, metalRow(17, false)); fill(1, 18, 9, 1, metalRow(18, false));
-    if (L >= 100 && (now / 300) % 2 == 0) put(5, 0, TFT_WHITE);
-
-    // The outline: every empty neighbour of the lamp. Black, except beside
-    // the lit part of the glass, where it glows the lava's colour.
-    // On the cable the glow beats, bright to dim, about once a second.
-    const uint16_t glow = chg
-        ? Theme::blend(hue, TFT_BLACK, (uint16_t)(60.0f + 110.0f * (0.5f + 0.5f * sinf((float)now / 160.0f))))
-        : Theme::blend(hue, TFT_BLACK, 154);
-    for (int gy = 0; gy < GH; gy++) for (int gx = 0; gx < GW; gx++) {
-        if (kind[gy][gx]) continue;
-        bool touch = false;
-        for (int dy = -1; dy <= 1 && !touch; dy++) for (int dx = -1; dx <= 1; dx++) {
-            const int ny = gy + dy, nx = gx + dx;
-            if (ny >= 0 && ny < GH && nx >= 0 && nx < GW && kind[ny][nx] == 1) { touch = true; break; }
-        }
-        if (!touch) continue;
-        const int y = gy - 1;
-        kind[gy][gx] = 2;
-        col[gy][gx] = (y >= 3 && y <= 14 && 14 - y < n) ? glow : TFT_BLACK;
-    }
-
-    int h2, ox, oy;
-    lampPlace(t, h2, ox, oy);
-    // Each art pixel's edges land on whole pixels, so at 1.5 the rows and
-    // columns come out 1 and 2 pixels by turns, with no gaps.
-    for (int gy = 0; gy < GH; gy++) {
-        const int y0 = oy + (gy * h2 >> 1), y1 = oy + ((gy + 1) * h2 >> 1);
-        int gx = 0;
-        while (gx < GW) {
-            if (!kind[gy][gx]) { gx++; continue; }
-            const uint16_t c = col[gy][gx];
-            int run = 1;
-            while (gx + run < GW && kind[gy][gx + run] && col[gy][gx + run] == c) run++;
-            const int x0 = ox + (gx * h2 >> 1), x1 = ox + ((gx + run) * h2 >> 1);
-            t.fillRect(x0, y0, x1 - x0, y1 - y0, c);
-            gx += run;
-        }
-    }
-}
+#if SQW_BATTERY || defined(SQUACHSIM)     // the CYDs have no cell to show: not a byte of it
+#define SQW_LAMP 1
+#include "lamp.inc"
+#endif
 
 // Asks the board for its battery once a second, and draws the lamp when there
 // is a cell to show.
@@ -2179,14 +2019,20 @@ static bool battRead(uint32_t now, uint8_t& pctOut, bool& chgOut) {
 }
 
 static void drawBatteryGauge(TFT_eSPI& t, uint32_t now) {
+#if SQW_LAMP
     // TERMINAL MODE has its own battery, in the LOG's title bar: the lamp
     // stood on the LOG's title and its TIME heading.
     if (Settings::boringMode() || !Settings::lavaLamp()) return;   // LAVA LAMP OFF (#132)
     uint8_t pct; bool chg;
     if (!battRead(now, pct, chg)) return;
-    int h2, ox, oy;
-    lampPlace(t, h2, ox, oy);
-    if (DrawBand::has(oy, oy + (21 * h2 >> 1))) drawLavaLamp(t, now, pct, chg);
+#if SQW_BATTERY
+    drawBatteryLamp(t, now, pct, chg, uiBatteryMinutes(now));
+#else
+    drawBatteryLamp(t, now, pct, chg, -1);
+#endif
+#else
+    (void)t; (void)now;
+#endif
 }
 
 #if defined(TWATCH_S3)

@@ -39,11 +39,21 @@ struct Log {
     uint8_t  now = 0;            // the last reading
     uint32_t at = 0;             // when the newest kept one was taken
     bool     cable = false, any = false;
+    uint32_t onAt = 0, upAt = 0; // on the cable: since when, and the first step up seen after that
+    uint8_t  upPct = 0;
 };
 
 inline void note(Log& l, uint32_t ms, uint8_t pct, bool charging) {
+    if (charging && !(l.any && l.cable)) { l.onAt = ms; l.upAt = 0; l.upPct = pct; }
     l.any = true; l.now = pct; l.cable = charging;
-    if (charging) { l.n = 0; return; }
+    if (charging) {
+        // The voltage jumps when the cable goes in: two minutes to settle,
+        // then count from a step, not from somewhere in the middle of one.
+        if (!l.upAt && ms - l.onAt < 120000UL) l.upPct = pct;
+        else if (!l.upAt && pct > l.upPct) { l.upPct = pct; l.upAt = ms ? ms : 1; }
+        l.n = 0;
+        return;
+    }
     if (l.n && ms - l.at < STEP_MS) return;
     if (l.n == CAP) { for (uint8_t i = 1; i < CAP; i++) l.pct[i - 1] = l.pct[i]; l.n--; }
     l.pct[l.n++] = pct;
@@ -64,6 +74,16 @@ inline int32_t minutesLeft(const Log& l, uint32_t ms) {
     if (!drop) return -1;
     const int32_t left = (int32_t)((uint32_t)l.now * mins / (uint32_t)drop);
     return left > 99 * 60 ? 99 * 60 : left;
+}
+
+// Minutes until it is full, or -1: not on the cable, there already, or too
+// soon to say (ten minutes and two percent, like the way down).
+inline int32_t minutesToFull(const Log& l, uint32_t ms) {
+    if (!l.any || !l.cable || !l.upAt || l.now >= 100 || l.now < l.upPct + 2) return -1;
+    const uint32_t mins = (ms - l.upAt) / 60000UL;
+    if (mins < 10) return -1;
+    const uint32_t left = (100u - l.now) * mins / (uint32_t)(l.now - l.upPct);
+    return left > 99 * 60 ? 99 * 60 : (int32_t)left;
 }
 
 // What the current goes to, in percent of the whole. A model, not a reading:
