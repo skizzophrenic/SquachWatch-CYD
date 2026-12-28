@@ -184,8 +184,10 @@ static const Part SHOW_OUTRO[] = { BEEP(392, 0, 170, TRI, 10), BEEP(494, 0, 170,
 // WAVESHARE C5: a noise swoosh whose cutoff follows the sweep (a Remote ID
 // drone), and a raspy grunt (an Axon body camera). Triggered only on the
 // Waveshare C5 -- other speaker boards keep their usual new-device sound.
+#if defined(WAVESHARE_C5)
 static const Part DRONE[]      = { BEEP(300, 2800, 220, SWOOSH, 0), BEEP(2800, 250, 320, SWOOSH, 0) };
 static const Part OINK[]       = { BEEP(330, 190, 130, GRUNT, 45), BEEP(380, 210, 170, GRUNT, 0) };
+#endif
 #undef BEEP
 // The Bigfoot whoop, twice, echoing through the trees.
 static const Part WATCH_HIT[]  = {
@@ -228,7 +230,9 @@ static const Sound SOUNDS[(int)Id::COUNT] = {
     { SND(LAND_TOASTER) }, { SND(LAND_YETI) }, { SND(HEADS_UP), 190, 0.38f, 0.45f, 0.75f },
     { SND(WD_FIX) }, { SND(WD_LOST) }, { SND(WD_TICK), 0, 0, 0, 0.35f },
     { SND(SHOW_STING), 80, 0.25f, 0.3f }, { SND(SHOW_JINGLE) }, { SND(SHOW_SIREN), 0, 0, 0, 0.6f }, { SND(SHOW_OUTRO), 60, 0.2f, 0.25f },
+#if defined(WAVESHARE_C5)
     { SND(DRONE) }, { SND(OINK) },
+#endif
 };
 #undef SND
 

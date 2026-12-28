@@ -63,8 +63,10 @@ namespace Sound {
         SHOW_JINGLE,      // ALL: a commercial's jingle
         SHOW_SIREN,       // ALL: two-tone sirens under BREAKING NEWS
         SHOW_OUTRO,       // ALL: the band plays the show out
+#if defined(WAVESHARE_C5)
         DRONE,            // WAVESHARE C5: a noise swoosh, a Remote ID drone
         OINK,             // WAVESHARE C5: a raspy grunt, an Axon body camera
+#endif
         COUNT
     };
 
