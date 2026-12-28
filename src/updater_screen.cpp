@@ -318,12 +318,15 @@ int s_kPid = -1, s_kGhost = 0; float s_kS = 0; bool s_kMirror = false;
 uint16_t s_pal[32];                            // his colours, copied into RAM
 constexpr int RIB_N = UPD_MAXW + 128;          // one row of the panel, long enough to slide
 constexpr int MAIN_N = UPD_MAXW + 2 * BPAD;
-constexpr size_t WORK_BYTES = (size_t)RIB_N * 2 + 640 + MAIN_N;
+constexpr size_t WORK_BYTES = (size_t)RIB_N * 2 + 640 + MAIN_N * 2;
 uint16_t* s_rib = nullptr;
 uint8_t*  s_main = nullptr;
+uint8_t*  s_oneRow = nullptr;                  // the one row made while drawing (himSrc)
+int       s_oneKey = -1;
 void workFrom(uint8_t* p) {
-    if (!p) { s_rib = nullptr; s_row = s_mrow = s_main = nullptr; return; }
-    s_rib = (uint16_t*)p; s_row = p + RIB_N * 2; s_mrow = s_row + 320; s_main = s_mrow + 320;
+    s_oneKey = -1;
+    if (!p) { s_rib = nullptr; s_row = s_mrow = s_main = s_oneRow = nullptr; return; }
+    s_rib = (uint16_t*)p; s_row = p + RIB_N * 2; s_mrow = s_row + 320; s_main = s_mrow + 320; s_oneRow = s_main + MAIN_N;
 }
 
 // ---- unpacking a picture row ----------------------------------------------------------
@@ -358,21 +361,43 @@ void bakeRow(const Pic& p, const uint8_t* src, int span, float inv, bool mirror,
     }
 }
 
+// What the rows on show are made from, kept so that one can be made later.
+Pic   s_pic;
+int   s_span = 0, s_fr = 0, s_mouthH = 0;
+int   s_wantH = 0, s_wantM = 0;                // the rows he needs; s_bh and s_mRows are the ones that are baked
+float s_inv = 1.0f;
+void makeRow(int sy, bool mouth, uint8_t* out) {
+    const Pic& p = s_pic;
+    if (sy >= p.h) { memset(out, 0, s_bw); return; }
+    unpack(p, sy, s_row);
+    if (mouth && sy >= p.my && sy < p.my + s_mouthH) {
+        unpack(p, p.my + (int)((sy - p.my) / 1.8f), s_mrow);
+        const int a0 = max(0, p.mx - 1), a1 = min((int)p.w - 1, p.mx + p.mw);
+        for (int i = a0; i <= a1; i++) s_row[i] = s_mrow[i];
+    }
+    bakeRow(p, s_row, s_span, s_inv, s_kMirror, s_fr, s_kGhost, out);
+}
+
 bool bake(const Pic& p, int pid, float S, bool mirror, int fr, int gdx, int maxRows, int mouthH) {
     if (pid == s_kPid && S == s_kS && mirror == s_kMirror && gdx == s_kGhost) return s_bake != nullptr;
-    const float inv = 1.0f / S;
-    const int span = (int)ceilf(p.w * S);
-    s_bw = span + 2 * BPAD;
-    s_bh = min((int)ceilf(p.h * S), maxRows);
+    s_pic = p; s_inv = 1.0f / S; s_fr = fr; s_mouthH = mouthH; s_kMirror = mirror; s_kGhost = gdx; s_oneKey = -1;
+    s_span = (int)ceilf(p.w * S);
+    s_bw = s_span + 2 * BPAD;
+    s_wantH = s_bh = max(0, min((int)ceilf(p.h * S), maxRows));
     // the mouth's rows sit right after his, in the same block
     s_mRows = 0;
     if (p.mx >= 0 && mouthH > 0) {
         s_mY0 = (int)(p.my * S);
         s_mRows = max(0, min(s_bh, (int)ceilf((p.my + mouthH) * S) + 1) - s_mY0);
     }
-    if (s_scratch) {                       // the boot intro: the lent buffer, no more
+    s_wantM = s_mRows;
+    if (s_scratch) {
+        // The boot intro and the broadcast: the lent buffer, no more. It is the
+        // same 76 KB on a 480x320 screen, where he is a third bigger and the
+        // strips take more of it: his lower half did not fit and was not drawn.
+        // The rows past the end are made as they are needed (himSrc).
         const int fit = (int)(s_scratchLen / s_bw);
-        if (s_bh + s_mRows > fit) { s_bh = max(0, fit - s_mRows); if (s_bh < s_mY0 + s_mRows) s_mRows = 0, s_bh = fit; }
+        if (s_bh + s_mRows > fit) { s_mRows = 0; s_bh = min(s_bh, fit); }
         s_bake = s_scratch;
         s_bCap = (int)s_scratchLen;
     } else {
@@ -387,28 +412,25 @@ bool bake(const Pic& p, int pid, float S, bool mirror, int fr, int gdx, int maxR
     s_bakeM = s_bake + s_bw * s_bh;
     int last = -1;
     for (int r = 0; r < s_bh; r++) {
-        const int sy = (int)(r * inv);
-        if (sy >= p.h) { memset(s_bake + r * s_bw, 0, s_bw); continue; }
-        if (sy == last) { memcpy(s_bake + r * s_bw, s_bake + (r - 1) * s_bw, s_bw); continue; }
-        last = sy;
-        unpack(p, sy, s_row);
-        bakeRow(p, s_row, span, inv, mirror, fr, gdx, s_bake + r * s_bw);
+        const int sy = (int)(r * s_inv);
+        if (sy == last) memcpy(s_bake + r * s_bw, s_bake + (r - 1) * s_bw, s_bw);
+        else makeRow(last = sy, false, s_bake + r * s_bw);
     }
     // the mouth, opened: its rows only
-    if (s_mRows > 0) {
-        for (int r = 0; r < s_mRows; r++) {
-            const int sy = (int)((s_mY0 + r) * inv);
-            unpack(p, min(sy, p.h - 1), s_row);
-            if (sy >= p.my && sy < p.my + mouthH) {
-                unpack(p, p.my + (int)((sy - p.my) / 1.8f), s_mrow);
-                const int a0 = max(0, p.mx - 1), a1 = min((int)p.w - 1, p.mx + p.mw);
-                for (int i = a0; i <= a1; i++) s_row[i] = s_mrow[i];
-            }
-            bakeRow(p, s_row, span, inv, mirror, fr, gdx, s_bakeM + r * s_bw);
-        }
-    }
-    s_kPid = pid; s_kS = S; s_kMirror = mirror; s_kGhost = gdx;
+    for (int r = 0; r < s_mRows; r++) makeRow((int)((s_mY0 + r) * s_inv), true, s_bakeM + r * s_bw);
+    s_kPid = pid; s_kS = S;
     return true;
+}
+// His row r, s_bw wide: baked, or made now if there was no room to keep it. Null past his edge.
+const uint8_t* himSrc(int r, bool talk) {
+    if (r < 0 || r >= s_wantH) return nullptr;
+    const bool mouth = talk && r >= s_mY0 && r < s_mY0 + s_wantM;
+    if (mouth && s_mRows) return s_bakeM + (r - s_mY0) * s_bw;
+    if (!mouth && r < s_bh) return s_bake + r * s_bw;
+    if (!s_oneRow || s_bw > MAIN_N) return nullptr;
+    const int sy = (int)(r * s_inv), key = sy * 2 + mouth;
+    if (key != s_oneKey) { makeRow(sy, mouth, s_oneRow); s_oneKey = key; }
+    return s_oneRow;
 }
 
 // One screen row of him, from a baked row placed at screen x `off`.
@@ -602,12 +624,12 @@ void frame(uint32_t ms) {
         // 2. Squachy, from the bake: leaned and torn a row at a time
         if (baked) for (int yy = 0; yy < rows; yy++) {
             const int r = s_y0 + yy - h.Y;
-            if (r < 0 || r >= s_bh) continue;
+            const uint8_t* src = himSrc(r, h.talk);
+            if (!src) continue;
             const int sy = (int)(r * h.inv);
             const int blockY = sy / 3 * 3;
             const int lean = (int)lroundf(h.shear * (blockY - h.fy) * h.S);
             const int tear = h.tears && rnd((blockY >> 3) + h.tearSeed) > 0.985 ? (int)lround((rnd(blockY + h.tearSeed) - 0.5) * 10) : 0;
-            const uint8_t* src = (h.talk && r >= s_mY0 && r < s_mY0 + s_mRows) ? s_bakeM + (r - s_mY0) * s_bw : s_bake + r * s_bw;
             himRow(s_buf + yy * W, src, h.X - BPAD + lean + tear, CYAN, PINK);
         }
 
@@ -940,10 +962,8 @@ void barsRows(int rows) {
 // Squachy's baked rows into this strip, his top-left at (X, Y)
 void himRows(int rows, int X, int Y, bool talk) {
     for (int yy = 0; yy < rows; yy++) {
-        const int r = s_y0 + yy - Y;
-        if (r < 0 || r >= s_bh) continue;
-        const uint8_t* src = (talk && r >= s_mY0 && r < s_mY0 + s_mRows) ? s_bakeM + (r - s_mY0) * s_bw : s_bake + r * s_bw;
-        himRow(s_buf + yy * W, src, X - BPAD, CYAN, PINK);
+        const uint8_t* src = himSrc(s_y0 + yy - Y, talk);
+        if (src) himRow(s_buf + yy * W, src, X - BPAD, CYAN, PINK);
     }
 }
 

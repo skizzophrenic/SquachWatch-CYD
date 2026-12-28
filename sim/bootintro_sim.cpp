@@ -59,7 +59,11 @@ int main(int argc, char** argv) {
     }
     const bool full = mode == "full";
     const int from = argc > 4 ? atoi(argv[4]) : 0, to = argc > 5 ? atoi(argv[5]) : 6550, step = argc > 6 ? atoi(argv[6]) : 250;
-    std::vector<uint8_t> lend((size_t)W * H > 160000 ? (size_t)W * H : 160000);
+    // What a board without PSRAM lends: its frame buffer, 76,800 bytes at
+    // 320x240 and at 480x320 (half a screen there). It was 160,000 here, which
+    // hid that the 3.5" had room for only the top of him. An eighth argument
+    // sets another size.
+    std::vector<uint8_t> lend(argc > 7 ? (size_t)atoi(argv[7]) : 76800);
     if (!UpdScreen::beginBoot(tft, lend.data(), lend.size(), full, "v1.54.0")) { fprintf(stderr, "beginBoot refused\n"); return 2; }
     for (int ms = from; ms <= to; ms += step) {
         if (!UpdScreen::drawBoot((uint32_t)ms)) break;
