@@ -3270,6 +3270,10 @@ static bool qvga(TFT_eSPI& t) {
 }
 static float visitBoost(TFT_eSPI& t) {
     if (tallBig(t)) return 2.0f;
+    // The Tab5 and the 10.1" CrowPanel: 1.2 was picked on the 3.5", and at this
+    // height the pair filled the screen, bigger than he is alone on SMALL. A
+    // fifth smaller on MEDIUM, and the SIZE row counts here (2026-12-27).
+    if (wideBig(t) && t.height() >= 360) return (float)Settings::squachySizePct() / 85.0f;
     if (wideBig(t)) return 1.2f;
     if (qvga(t) && t.width() > t.height()) return 1.2f;
     return 1.0f;
