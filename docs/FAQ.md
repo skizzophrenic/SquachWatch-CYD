@@ -121,6 +121,8 @@ Not with a microSD card in the board (the release after v1.56.0 and later). Squa
 - **Settings > SYSTEM > CARD BACKUP** turns it off, and shows when it last saved. **LOAD A SAVE** puts an older one back, or one from another board. Each board has its own file, so one card can go round several.
 - START FRESH doesn't throw the old save away. LOAD A SAVE can still get it.
 
+**It says SETTINGS WON'T SAVE.** Every firmware you try keeps its settings in the same small corner of the board, and none of them clean up after themselves. Once that corner is full, nothing new can be saved. SquachWatch notices when it starts and offers to clear out what the other firmware left behind. Your SquachWatch settings, Launcher's and the board's own are left alone.
+
 **Putting SquachWatch on with [Launcher](https://github.com/bmorcelli/Launcher)** (bmorcelli's firmware switcher):
 
 1. Put Launcher on the board from [its own web page](https://bmorcelli.github.io/Launcher/), over USB. It replaces what's on the board.

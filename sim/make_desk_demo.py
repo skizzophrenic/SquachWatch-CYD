@@ -4,10 +4,11 @@
     python3 make_desk_demo.py --render-only   # under WSL, after `make`
     python  make_desk_demo.py --encode-only   # wherever Pillow is installed
 
-Six scenes, each a run of the one-shot emulator with --sequence, so every
+Eight scenes, each a run of the one-shot emulator with --sequence, so every
 frame is the shipping code deciding what to draw: the desk at rest with
 Squachy talking; a catch, as the small card; a squad message dropping out
-from behind the clock with the sender's polaroid; the focus timer; the LOG
+from behind the clock with the sender's polaroid; the focus timer; the
+flip clock and the glow tubes; the LOG
 with real times; and the once-only time zone card on the main screen.
 The clock is pinned to one moment (SQUACH_EPOCH) so the clip renders the
 same on any day.
@@ -32,6 +33,8 @@ SCENES = [
     ("desk",       2, 55, ["--bg", BG],                          {"SQUACH_ALERT": "1"},                800),
     ("desk",       0, 90, ["--bg", BG, "--inboxtext", MSG],      {},                                  1400),
     ("desk",       4, 45, ["--bg", BG],                          {"SQUACH_TIMER": "1"},               1000),
+    ("desk",     240, 40, ["--bg", BG],                          {"SQUACHSIM_CLOCK": "2,1,0"},        1200),
+    ("desk",     240, 40, ["--bg", BG],                          {"SQUACHSIM_CLOCK": "3,1,0"},        1200),
     ("log",       30,  1, [],                                    {},                                  1800),
     ("zonecard",  30, 30, [],                                    {},                                  1600),
 ]
