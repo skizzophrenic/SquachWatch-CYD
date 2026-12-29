@@ -420,6 +420,8 @@ bool SdLog::logEvents(const Detection* ring, uint8_t cap, uint8_t from, uint8_t 
     return true;
 }
 
+fs::FS* SdLog::card() { return CARD.cardType() == CARD_NONE ? nullptr : &CARD; }
+
 void SdLog::end() {
     if (!_ready) return;
     FramePush::busLock();

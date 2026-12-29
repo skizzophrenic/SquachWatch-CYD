@@ -83,7 +83,11 @@ static const SettingsRow ROWS[] = {
 #if SQW_WIFI_5G
     SettingsRow::WIFI_BANDS,
 #endif
-    SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_CHECK, SettingsRow::NEWS_FEED, SettingsRow::BACK,
+    SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_CHECK, SettingsRow::NEWS_FEED,
+#if SQW_LOG_SHARE
+    SettingsRow::SHARE_LOGS,
+#endif
+    SettingsRow::BACK,
     // SYSTEM
     SettingsRow::SECURITY, SettingsRow::PRIVACY, SettingsRow::CALIBRATE, SettingsRow::BIG_BUTTONS, SettingsRow::DIAGNOSTICS,
 #if BATTERY_ROW

@@ -281,6 +281,7 @@ enum class AppState : uint8_t {
     SAY_HI           = 51, // a short message for a Pwnagotchi's own screen. See say_hi.h
     SERIOUS_ASK      = 46, // first boot: Squachy, or SERIOUS MODE. See serious.h
     SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
+    LOG_SHARE        = 52, // SHARE LOGS, from the WIFI page. See ui_logshare.h.
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };
 

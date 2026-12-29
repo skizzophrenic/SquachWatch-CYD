@@ -99,6 +99,8 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_sysprops.h"
 #include "ota_core.h"
 #include "ui_wifinets.h"
+#include "ui_logshare.h"
+#include "log_share.h"
 #include "ui_myalerts.h"
 #include "ui_cryptid_guide.h"
 #include "my_alerts.h"
@@ -1038,6 +1040,7 @@ int main(int argc, char** argv) {
 #if SQW_SD_SAVE
         else if (screen == "saveask")  { frame.fillRect(0, 0, frame.width(), frame.height(), Theme::BG); Ask::draw(frame, SdSave::question(false)); }
         else if (screen == "storefull") { frame.fillRect(0, 0, frame.width(), frame.height(), Theme::BG); Ask::draw(frame, StoreRoom::question()); }
+        else if (screen == "logshare") { LogShare::tick(now); uiLogShareTick(frame, now); }
 #endif
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     {
@@ -1485,6 +1488,7 @@ int main(int argc, char** argv) {
 #if SQW_SD_SAVE
     else if (screen == "saveask")    { SdSave::look(); }
     else if (screen == "storefull")  { setenv("SQUACHSIM_FULL", "7", 0); StoreRoom::wantAsk(); }
+    else if (screen == "logshare")   { LogShare::begin(0); if (!getenv("SQUACHSIM_JOINING")) LogShare::tick(3000); }
 #endif
     else if (screen == "diary")      uiDiaryInit(frame);
     else if (screen == "signal")     {

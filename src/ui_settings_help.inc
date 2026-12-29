@@ -134,6 +134,10 @@ static const RowHelp HELP[] = {
     { SettingsRow::UPDATE_CHECK, "Joins your WiFi for a moment at start", nullptr },
     { SettingsRow::NEWS_FEED, "Real headlines for the news show, at start", nullptr },
     { SettingsRow::WIFI_NETWORKS, "Your own WiFi, for updates and news", nullptr },
+#if SQW_LOG_SHARE
+    { SettingsRow::SHARE_LOGS, "Your logs to a computer, over WiFi",
+      "Shows an address and a code to type into a browser on the same network. Detection stops until you press STOP." },
+#endif
 #if SQW_SD_SAVE
     { SettingsRow::SD_SAVE, "Settings and unlocks, copied to the SD card",
       "Kept up to date by itself. If the board is ever erased, or other firmware has been on it, it finds the copy and asks. WiFi, squad and PIN are never on the card." },

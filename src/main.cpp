@@ -485,6 +485,17 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_zone.h"
 #include "december.h"
 #include "ui_wifinets.h"
+#include "log_share.h"
+#include "ui_logshare.h"
+// SHARE LOGS holds the WiFi radio the way an update does: nothing else may
+// rest it, scan with it or call it deaf while it is serving.
+static inline bool logShareActive() {
+#if SQW_LOG_SHARE
+    return LogShare::active();
+#else
+    return false;
+#endif
+}
 #include "ui_myalerts.h"
 #include "my_alerts.h"
 #include "flood_bench.h"
@@ -1989,7 +2000,7 @@ static bool stickIsList() {
 // that answer without acting.
 static bool stickIsSweep() {
     return stickIsCards() || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
-           state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
+           state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS || state == AppState::LOG_SHARE ||
            state == AppState::WATCH_LIST || state == AppState::SAY_HI || state == AppState::OUTFIT ||
            state == AppState::IGNORE_LIST || state == AppState::CRYPTID_GUIDE
 #if SQUACH_MESH
@@ -2040,6 +2051,9 @@ static int stickSweepId(int x, int y) {
             const WifiAddHit r = uiWifiAddHit(*canvas, x, y, engine, &row);
             return r == WifiAddHit::NONE ? -1 : (int)r * 100 + (r == WifiAddHit::ROW ? row : 0);
         }
+#if SQW_LOG_SHARE
+        case AppState::LOG_SHARE: return uiLogShareHit(*canvas, x, y) == LogShareHit::STOP ? 1 : -1;
+#endif
         case AppState::WATCH_LIST: {
             int row = 0;
             const WatchListHit r = uiWatchListHit(*canvas, x, y, &row);
@@ -4600,6 +4614,10 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::DIARY:       return put(w / 2, h / 2);   // anywhere
         // Screens whose BACK is only found by a test that answers without
         // acting. The choice on a question screen is the safe one.
+#if SQW_LOG_SHARE
+        case AppState::LOG_SHARE:
+            return sweep([&](int x, int y) { return uiLogShareHit(*canvas, x, y) == LogShareHit::STOP; });
+#endif
         case AppState::WIFI_NETS:
             return sweep([&](int x, int y) { return uiWifiNetsHit(*canvas, x, y, nullptr) == WifiNetsHit::BACK; });
         case AppState::WIFI_ADD:
@@ -5997,6 +6015,26 @@ static void enterWifiNets() {
     transitionStart = millis();
     uiWifiNetsInit(*canvas);
 }
+#if SQW_LOG_SHARE
+// SHARE LOGS, from the WIFI page. Detection is paused first, as for an update,
+// and a board short of memory lends its frame the same way; loop() puts both
+// back whenever the share ends, by STOP, a timeout or the lock.
+static bool s_logShareOn = false;
+static void enterLogShare() {
+    lendFrameToDownload();
+    engine.startUpdateRadio();
+    if (!LogShare::begin(millis())) {
+        engine.stopUpdateRadio();
+        restoreFrameBuffer();
+        Theme::showToast("CAN'T SHARE", LogShare::whyNot(), Theme::AMBER);
+        return;
+    }
+    s_logShareOn = true;
+    state = AppState::LOG_SHARE;
+    transitionStart = millis();
+    uiLogShareInit(*canvas);
+}
+#endif
 // MY ALERTS, and the two trips to the keyboard it makes: the pattern, then
 // its label (or a new label for one already saved). The keyboard is the
 // WiFi password one in its plain-text mode; this says what it is typing for.
@@ -6523,7 +6561,7 @@ static void loraRadioTick(uint32_t now) {
     static uint32_t triedAt = 0;
     const uint8_t mode = Settings::loraDetect();
     bool want = mode == 2 || (mode == 1 && onLoraPage());
-    if (state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF || onRawScanScreen()) want = false;
+    if (state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF || logShareActive() || onRawScanScreen()) want = false;
     if (want) {
         if (engine.radiosResting()) return;
         if (now - triedAt < 1000) return;                  // a refusal tries again in a second
@@ -7410,7 +7448,7 @@ static void twatchRadioTick(uint32_t now) {
     // And a HUNT somebody is walking with.
     const bool alerting = (state == AppState::WATCH_ALERT) || (state == AppState::HUNT && uiHuntHolds(now, engine));
     const bool wantOn = duty == 0 || (!g_consoleRadioTest && (usb || !s_panelAsleep)) || alerting ||
-                        state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF;
+                        state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF || logShareActive();
     uint32_t onMs = 5000, offMs = 25000;
     if (duty == 2) { onMs = 10000; offMs = 50000; }
     if (wantOn) {
@@ -7487,7 +7525,7 @@ static bool bleShouldHear() {
     // Resting with Bluetooth off (the 5/30 and 10/60 duties), a raw scan, an
     // update: none of those are the radio's fault.
     if (s_radiosResting && Settings::radioDuty() != 3) return false;
-    if (onRawScanScreen() || state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF) return false;
+    if (onRawScanScreen() || state == AppState::UPDATE || OtaWifi::state() != OtaWifi::State::OFF || logShareActive()) return false;
     return true;
 }
 static void twatchRadioHealTick(uint32_t now) {
@@ -11484,6 +11522,18 @@ void loop() {
 #endif
     OtaBle::tick(now);
     OtaWifi::tick(now);
+#if SQW_LOG_SHARE
+    LogShare::tick(now);
+    if (s_logShareOn && !LogShare::active()) {
+        s_logShareOn = false;
+        engine.stopUpdateRadio();
+        restoreFrameBuffer();
+        if (state == AppState::LOG_SHARE) {
+            if (LogShare::endedByTimeout()) Theme::showToast("SHARING STOPPED", "Timed out", Theme::CYAN);
+            enterSettings();
+        }
+    }
+#endif
     Wear::tick();          // an outfit in 3D, unpacked before the next picture of him
     if (state == AppState::CLEAR) {
         const char* sub = nullptr;
@@ -14100,6 +14150,9 @@ void loop() {
                         case SettingsRow::CHECK_COLORS: enterColorCheck(true); break;
                         case SettingsRow::DIAGNOSTICS:  enterDiagnostics(); break;
                         case SettingsRow::WIFI_NETWORKS: enterWifiNets(); break;
+#if SQW_LOG_SHARE
+                        case SettingsRow::SHARE_LOGS:   enterLogShare(); break;
+#endif
                         case SettingsRow::DESK_MODE:    uiSettingsOpenPage(SettingsPage::DESK); break;
                         case SettingsRow::DESK_OPEN:
                             // Settings' BACK from the desk comes back to it;
@@ -14483,6 +14536,28 @@ void loop() {
             }
             break;
         }
+#if SQW_LOG_SHARE
+        case AppState::LOG_SHARE: {
+            // Sharing owns the screen, as an update does: no dimming and no
+            // auto-lock under it. Its own timers stop it (log_share.h).
+            lastTouch = now;
+            if (frameBufferOk) {
+                drawTwoBand([&](TFT_eSPI& t, bool) { uiLogShareTick(t, now); });
+            } else {
+                // Straight to the panel: only when something on it changes,
+                // once a second at most, or it would flicker.
+                static uint32_t lastKey = 0xFFFFFFFFUL;
+                const uint32_t key = ((uint32_t)LogShare::state() << 28) |
+                                     ((uint32_t)(LogShare::requests() & 0xFFF) << 16) |
+                                     (LogShare::secondsLeft(now) & 0xFFFF) |
+                                     (LogShare::state() == LogShare::State::JOINING ? (now / 400) % 4 : 0);
+                if (key != lastKey) { uiLogShareTick(*canvas, now); lastKey = key; }
+            }
+            if (touchJustDown && uiLogShareHit(*canvas, tp.x, tp.y) == LogShareHit::STOP)
+                LogShare::end();   // loop() resumes detection and leaves, next pass
+            break;
+        }
+#endif
         case AppState::WIFI_NETS: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiWifiNetsTick(t, now); Theme::drawUndo(t, now); });
             // The UNDO strip, while it is up, has the bottom of the screen.

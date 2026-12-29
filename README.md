@@ -368,6 +368,10 @@ where the time is UTC once the clock is set and milliseconds since boot
 before that. Boards with GPS add `lat,lon,accuracy` columns, filled in
 while they have a fresh fix.
 
+On the Freenove S3 boards and the T-Deck, **Settings → WIFI → SHARE LOGS** serves those
+files and the black box to a browser on your own WiFi; see
+[docs/LOG-SHARE.md](docs/LOG-SHARE.md).
+
 **Settings** (the three lines, top left) opens on eight big buttons, and
 nothing in it scrolls:
 

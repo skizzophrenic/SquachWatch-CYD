@@ -1,5 +1,6 @@
 // SquachWatch-CYD — settings screen implementation
 #include "ui_settings.h"
+#include "log_share.h"
 #include "sd_save.h"
 #include "ui_ask.h"
 #include "plain_words.h"
@@ -380,6 +381,9 @@ static const SettingsRow SYSTEM_ROWS[] = {
 #endif
 #if SQW_SD_SAVE
     SettingsRow::SD_SAVE, SettingsRow::SD_LOAD,
+#endif
+#if SQW_LOG_SHARE
+    SettingsRow::SHARE_LOGS,
 #endif
     SettingsRow::RESET_STATS,
     SettingsRow::RESTORE_DEFAULTS,
@@ -2321,6 +2325,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "WIFI NETWORKS";
             if (OtaWifi::savedCount()) { snprintf(valBuf, valBufN, "%u SAVED >", (unsigned)OtaWifi::savedCount()); value = valBuf; }
             else value = "NONE >";
+            break;
+        case SettingsRow::SHARE_LOGS:
+            // Over the saved network, so it needs one.
+            label = "SHARE LOGS";
+            value = OtaWifi::savedCount() ? "WIFI >" : "NO WIFI >";
             break;
         case SettingsRow::TIME_ZONE:
             // Two arrows like BRIGHT's minus and plus: the left half of the

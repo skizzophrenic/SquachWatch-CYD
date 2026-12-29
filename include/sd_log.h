@@ -9,6 +9,7 @@
 // build adds latitude, longitude and accuracy (see sd_row.h).
 // If the card is absent, every call is a silent no-op.
 #pragma once
+namespace fs { class FS; }
 #include <Arduino.h>
 #include "state.h"
 
@@ -26,6 +27,7 @@ public:
     bool begin(bool early = false);
     void end();
     bool ready() const { return _ready; }
+    static fs::FS* card();     // the card itself, or nullptr when none is mounted
     bool released() const { return _released; }   // let go for HUMAN SENSING: there, just not mounted
     void logEvent(const Detection& d);
     // n rows from a ring of cap, starting at from, through one open of the file.

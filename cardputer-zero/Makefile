@@ -224,6 +224,8 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/ui_wifipass.cpp \
             $(SRC)/ui_sysprops.cpp \
             $(SRC)/ui_wifinets.cpp \
+            $(SRC)/ui_logshare.cpp \
+            $(SRC)/log_share.cpp \
             $(SRC)/frame_push.cpp \
             $(SRC)/ui_serious.cpp \
             $(SRC)/frame_prof.cpp \
