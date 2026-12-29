@@ -46,6 +46,9 @@
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
 #endif
+#if defined(M5CORE2)
+#include "m5core2_board.h"
+#endif
 #if defined(TAB5)
 #include <M5GFX.h>
 #include "tab5_board.h"
@@ -102,6 +105,15 @@ static const int PIN_AMP = -1;
 // maker's pin map: MCK 15, BCK 14, WS 13, DOUT 16.
 static const int PIN_MCK = 15, PIN_BCK = 14, PIN_WS = 13, PIN_DOUT = 16;
 static const int PIN_AMP = -1;
+#elif defined(M5CORE2)
+// The M5Stack Core2: an NS4168 class-D amp straight on I2S (BCLK 12,
+// LRCK 0, DATA 2), no codec and no master clock -- it sleeps when the I2S
+// clocks stop, like the T-Deck's MAX98357A. Its enable is not an ESP32
+// pin at all: the AXP192's GPIO2 (the v1.1's ALDO3), driven over I2C
+// (see amp()).
+static const int PIN_MCK = -1, PIN_BCK = 12, PIN_WS = 0, PIN_DOUT = 2;
+static const int PIN_AMP = -1;
+#define SOUND_NO_CODEC 1
 #elif defined(WS_C5_35)
 // Waveshare C5 3.5": ESP32-C5 -> I2S -> ES8311 (0x18 on the shared touch bus)
 // -> NS4150B amp -> onboard speaker. NO external MCLK net: the codec clocks off
@@ -488,6 +500,9 @@ static void amp(bool on) {
 #elif defined(MEOWKIT)
 // The expander's IO3, over I2C (meowkit_board.cpp keeps its output byte).
 static void amp(bool on) { MeowKit::amp(on); }
+#elif defined(M5CORE2)
+// The power chip's GPIO2 (the v1.1's ALDO3), over I2C (m5core2_board.cpp).
+static void amp(bool on) { M5Core2::amp(on); }
 #elif defined(WIO_TRACKER_L2_PRO)
 static void amp(bool on) { WioL2::amp(on); }
 #elif defined(TAB5)
@@ -566,8 +581,13 @@ static void* bigAlloc(size_t bytes) {
     return p ? p : malloc(bytes);
 }
 
-#if defined(CARDPUTER_ADV)
-// Made as they play: no whole-sound buffer (no PSRAM here). Each part is on
+#if defined(CARDPUTER_ADV) || defined(M5CORE2)
+// Made as they play: no whole-sound buffer (no PSRAM here). The M5Stack Core2
+// is here for the same reason as the Cardputer: its 8 MB of PSRAM is left off
+// (the CYD-like internal-RAM paths, and the frame buffer's push speed), so
+// the whole-sound float buffer -- tens of KB, the longest about 150 -- has
+// nowhere to sit, and every play came back "no memory" (seen on hardware,
+// 2026-12-28). Each part is on
 // its own: a TONE as written, a VOICE as a triangle through the same pitches,
 // a BELL or a plucked string as a ringing sine, AIR as noise through a simple
 // resonance. The echo is left out. Parts that overlap are added.

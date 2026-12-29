@@ -87,6 +87,11 @@ extern TFT_eSPI tft;
     extern SPIClass g_cardSpi;   // main.cpp, the EXT screen's
 #elif defined(TDECK_PLUS)
     #define SD_CS_PIN 39   // on the display's bus (40/38/41), per LilyGo's utilities.h
+#elif defined(M5CORE2)
+    // The M5Stack Core2's slot is on the DISPLAY's bus too (SCK 18, MOSI 23,
+    // MISO 38), with its chip select on GPIO4 -- which is also why this board
+    // can never take the status light's PWM pins: 4 is the card's.
+    #define SD_CS_PIN 4
 #elif defined(TAB5)
     #define SD_CS_PIN 42   // the Tab5's own SPI-mode slot: SCK 43, MOSI 44, MISO 39 (M5Stack's example; proven on the bench 2026-12-21)
 #else
@@ -233,6 +238,12 @@ bool SdLog::begin(bool early) {
     // The T-Deck's slot is on the DISPLAY's bus too (SCK 40, MISO 38, MOSI 41,
     // CS 39), with the SX1262 beside it on CS 9: the same shared-bus treatment
     // as the C5 above, TFT_eSPI's own instance and nothing extra attached.
+    if (!SD.begin(SD_CS_PIN, tft.getSPIinstance(), 4000000, "/sd", SD_MAX_FILES)) {
+#elif defined(M5CORE2)
+    // The Core2's slot is on the display's bus (SCK 18, MOSI 23, MISO 38,
+    // CS 4), the T-Deck's arrangement: TFT_eSPI's own instance, nothing
+    // extra ever attached to the bus, and the generic CYD branch below --
+    // a second SPI engine on 18/19/23 -- never runs.
     if (!SD.begin(SD_CS_PIN, tft.getSPIinstance(), 4000000, "/sd", SD_MAX_FILES)) {
 #elif defined(CARDPUTER_ADV)
     // The slot shares SCK 40 and MOSI 14 with the EXT screen (main.cpp), so

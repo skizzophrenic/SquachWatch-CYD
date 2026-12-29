@@ -30,7 +30,10 @@
 //
 // The Waveshare ESP32-C5-Touch-LCD-2.8 has no LED at all, and its GPIO27 is
 // the codec's I2S data in: it gets nothing.
-#if defined(ESP32) && !defined(CYD35) && !defined(AWOK) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(NM_CYD_C5) && !defined(TAB5)
+//
+// The M5Stack Core2 has no LED either -- and its GPIO4 is the SD card's chip
+// select, so PWM on it is a card that never answers. It gets nothing.
+#if defined(ESP32) && !defined(CYD35) && !defined(AWOK) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(NM_CYD_C5) && !defined(TAB5) && !defined(M5CORE2)
 #define STATUS_LIGHT_HW 1
 #elif defined(WAVESHARE_C5)
 #define STATUS_LIGHT_HW 0

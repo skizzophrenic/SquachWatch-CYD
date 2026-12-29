@@ -139,6 +139,13 @@ static const SettingsRow ALL_ROWS[] = {
     // board with a buzzer, so the emulator (no board macro) never lists it.
     SettingsRow::BUZZER,
 #endif
+#if defined(M5CORE2)
+    // The Core2's vibration motor, in the buzzer's seat: the same OFF, HIGH,
+    // MED, LOW the T-Watch's BUZZ row cycles, and a tap plays the pattern so
+    // the choice is made by feel. Compiled only for the board with the motor,
+    // so the emulator never lists it.
+    SettingsRow::WATCH_BUZZ,
+#endif
 #if SQW_SOUND_ROWS
     // The speaker, in the buzzer's seat: opens the SOUND page.
     SettingsRow::SOUND,
@@ -2056,6 +2063,13 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2) || (defined(TAB5) && !defined(CROWPANEL_P4))
         case SettingsRow::BOARD_BATTERY:
             label = "BATTERY"; boardBatteryLine(valBuf, valBufN); value = valBuf;
+            break;
+#endif
+#if defined(M5CORE2)
+        case SettingsRow::WATCH_BUZZ:
+            // The T-Watch's own BUZZ row's label, for the row the Core2
+            // lists in the main settings.
+            label = "BUZZ"; value = Settings::buzzModeName();
             break;
 #endif
 #if defined(TWATCH_S3)

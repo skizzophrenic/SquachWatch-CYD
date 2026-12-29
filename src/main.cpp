@@ -125,6 +125,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #if defined(MEOWKIT)
 #include "meowkit_board.h"   // the AXP173 rails, the PCA9557 (panel reset/CS), the backlight
 #endif
+#if defined(M5CORE2)
+#include "m5core2_board.h"   // the AXP192/AXP2101 rails, the PMIC backlight, the speaker amp
+#endif
 #if defined(WAVESHARE_C5)
 #include "waveshare_c5_board.h"   // the CH32 helper (reset, backlight) and the CST3530
 #endif
@@ -1081,6 +1084,16 @@ static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 319;
 // turns it with the screen.
 static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = TFT_WIDTH - 1;
 static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = TFT_HEIGHT - 1;
+#elif defined(M5CORE2)
+// The Core2's FT6336 reports LANDSCAPE pixels: M5Stack's own M5Touch uses its
+// raw numbers as the landscape screen's X and Y directly (TOUCH_W 320,
+// TOUCH_H 280 -- the 40 rows past the glass are the three capacitive buttons
+// under the screen). So raw a is the 320 side, raw b the 280-deep one (the
+// display's share of it 0..239), and the chip's frame is SWAPPED against the
+// panel's portrait native one -- see initTouchFit(), which builds this board's
+// default affine by hand because fromRanges() cannot say "x comes off b".
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = 319;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 279;
 #elif defined(WS_C5_35)
 // The FT6336 reports the panel's own 320x480 pixels (WsTouch::read() drops
 // anything outside them). Without this the 3.5" fell through to the 2.8"
@@ -3765,6 +3778,10 @@ static void applyBrightness() {
 #elif defined(TDECK_PLUS)
     if (s_crownDark && s_screenDimmed) duty = 0;   // POCKET MODE is OFF, whatever DIM LEVEL says
     tdeckBacklight(duty);   // a stepped driver chip, not a PWM pin
+#elif defined(M5CORE2)
+    // No backlight GPIO: the AXP192's DCDC3 (the v1.1's BLDO1) feeds the
+    // LEDs, so the brightness is a PMIC register, over I2C on the touch bus.
+    M5Core2::setBacklight(duty);
 #else
 #if SQW_BOOT_BTN || defined(MEOWKIT)
     if (s_crownDark && s_screenDimmed) duty = 0;   // the button turns it OFF, whatever DIM LEVEL says
@@ -3847,9 +3864,37 @@ static void initTouchFit() {
         s_calSource = CalSource::OLD_SAVED;
         Serial.println("Touch: using the calibration older firmware saved.");
     }
+#if defined(M5CORE2)
+    // The Core2's FT6336 reports the LANDSCAPE screen's own pixels (M5Stack's
+    // M5Touch: raw a is the 320-wide X, raw b the 280-deep Y, of which the
+    // display is 0..239), while this panel's native frame is portrait
+    // 240x320 -- so the default fit is an axis SWAP, x off raw b and y off
+    // raw a, and fromRanges() (a->x, b->y, no swap) cannot express it. The
+    // affine fit can, so this one is built by hand. It has to be right
+    // without the five targets: SKIP on the first boot persists whatever
+    // default is active (runTouchCalibration), and the swapped-axes guess
+    // first shipped here left touch mirrored and squeezed to a corner of
+    // the glass (2026-12-28, on hardware). Derived from screenToNative()
+    // case 1 and the identity raw->landscape mapping: native x = w0 - b,
+    // native y = a, so toScreen() at rotation 1 gives back raw a, b.
+    if (usingCapTouch) {
+        s_touchFit = TouchFit::Fit{};
+        s_touchFit.w0 = (int16_t)w0;
+        s_touchFit.h0 = (int16_t)h0;
+        s_touchFit.xa = 0.0f;
+        s_touchFit.xb = -(float)w0 / 239.0f;   // x = w0 - b, the display's 0..239
+        s_touchFit.xc = (float)w0;
+        s_touchFit.ya = (float)h0 / 319.0f;    // y = a, the 320 side
+        s_touchFit.yb = 0.0f;
+        s_touchFit.yc = 0.0f;
+    } else {
+        s_touchFit = TouchFit::fromRanges(RAW_X_MIN, RAW_X_MAX, RAW_Y_MIN, RAW_Y_MAX, w0, h0);
+    }
+#else
     s_touchFit = usingCapTouch
         ? TouchFit::fromRanges(CAP_NX_MIN, CAP_NX_MAX, CAP_NY_MIN, CAP_NY_MAX, w0, h0)
         : TouchFit::fromRanges(RAW_X_MIN, RAW_X_MAX, RAW_Y_MIN, RAW_Y_MAX, w0, h0);
+#endif
 }
 
 // esp_reset_reason() as a short, human-readable string -- the
@@ -4847,9 +4892,9 @@ static void squachyCatch(DetectionType type, const uint8_t* mac, uint32_t hits, 
     Pet::noteCatch((uint8_t)type);
 }
 
-#if defined(TWATCH_S3)
+#if defined(TWATCH_S3) || defined(M5CORE2)
 enum class Buzz : uint8_t { ALERT, WATCH, SAMPLE, MESSAGE, TICK };
-static void twatchBuzz(Buzz kind);
+static void hapticBuzz(Buzz kind);
 #endif
 // SNOOZE on the alert card: each tap steps through these, and the pick
 // locks in SNOOZE_PICK_MS after the last tap. 0 = not picking.
@@ -4908,8 +4953,8 @@ static void policeAgain(uint32_t up) {
 #if SQW_SPEAKER
     Sound::newDevice((uint8_t)lastAlertType, true);
 #endif
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::ALERT);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::ALERT);
 #endif
 }
 // That card was opened from a TERMINAL MODE row: closed, it goes back to the
@@ -4945,8 +4990,8 @@ static void enterAlert(const Detection& d) {
     s_backToLora = onLoraPage() ? state : AppState::CLEAR;
 #endif
     state = AppState::ALERT;
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::ALERT);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::ALERT);
 #endif
     // FIRST. uiAlertInit() clears the card's banner flags, and it used to run
     // at the END of this function -- after the two uiAlertSet* calls below --
@@ -5228,8 +5273,8 @@ static void feedInfoCard(const char* body, uint32_t now) {
 static void enterWatchAlert() {
     Squachy::newsTipLater();
     state = AppState::WATCH_ALERT;
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::WATCH);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::WATCH);
 #endif
     Sound::play(Sound::Id::WATCH_HIT);   // the one sound that ignores the night
     watchAlertStart = millis();
@@ -5306,8 +5351,8 @@ static void watchPanel() {
     engine.owedSet(WatchList::mac((uint8_t)i), WatchList::type((uint8_t)i), MustHear::PAID);
     Notice::show(Notice::Kind::WATCH, WatchList::type((uint8_t)i), head, line, "HUNT IT", Theme::GREEN, 30000);
     Sound::play(Sound::Id::WATCH_HIT);
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::WATCH);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::WATCH);
 #endif
 }
 static void huntWatched(int i) {
@@ -6656,6 +6701,12 @@ static void sticksPowerUp() {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
+#if defined(M5CORE2)
+// The SYSTEM page's BATTERY row and the home screen's lamp, from the
+// AXP192/AXP2101 (m5core2_board.cpp). `charging` is the chip's own flag.
+void boardBatteryLine(char* out, size_t n) { M5Core2::batteryLine(out, n); }
+static bool boardBatteryState(uint8_t& pct, bool& charging) { return M5Core2::battery(pct, charging); }
+#endif
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(ZLX_ESP32_2)
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
@@ -6929,6 +6980,78 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
 }
 #endif
 
+#if defined(M5CORE2)
+// ---- the vibration motor: an ERM on the power chip's rail ------------------
+// No driver chip and no effect library here, the way the T-Watch's DRV2605
+// runs one: M5Core2::motor() is a rail switch (the AXP192's LDO3, the v1.1's
+// DLDO1), so the patterns are lists of on/off milliseconds in this file,
+// walked from the loop by hapticBuzzPoll() -- a buzz never blocks the screen
+// or the radios. BUZZ STRENGTH, which clamps the T-Watch's drive, buys longer
+// or shorter motor-on time here, all a rail can say. Every pattern ends in a
+// 0, so the rail is always left off; and begin() clears it at boot anyway,
+// because the battery-backed chip keeps its registers across resets.
+static const uint16_t BUZZ_ALERT[]  = {220, 140, 220, 0};            // a double buzz
+static const uint16_t BUZZ_WATCH[]  = {380, 180, 380, 180, 380, 0};  // three long ones
+static const uint16_t BUZZ_CLICK[]  = {140, 0};                      // a message, not an alert
+static const uint16_t BUZZ_SAMPLE[] = {300, 0};                     // the settings row, the console
+static const uint16_t BUZZ_TICK[]   = {70, 0};                      // HUNT closing in
+static const uint16_t* s_buzzPat    = nullptr;
+static uint8_t  s_buzzStep          = 0;
+static uint32_t s_buzzFlipAt        = 0;
+
+// The on-times, longer the stronger the BUZZ setting. The gaps are not
+// scaled: the motor needs them to stop, whatever the level.
+static uint32_t buzzOnMs(uint16_t raw) {
+    const uint8_t lvl = Settings::buzzStrength();   // 0 LOW, 1 MED, 2 HIGH
+    return (uint32_t)raw * (6 + 2 * (lvl > 2 ? 2 : lvl)) / 10;
+}
+
+// One buzz at a time: a new pattern replaces whatever was playing.
+static void hapticBuzzStart(const uint16_t* pat) {
+    s_buzzPat = pat;
+    s_buzzStep = 0;
+    M5Core2::motor(true);
+    s_buzzFlipAt = millis() + buzzOnMs(pat[0]);
+}
+
+// Called from the loop: flips the rail along the pattern and drops it at
+// the end. The motor would stay on if this were never reached -- nothing
+// else owns the rail -- so the loop call is not optional.
+static void hapticBuzzPoll() {
+    if (!s_buzzPat) return;
+    const uint32_t now = millis();
+    if ((int32_t)(now - s_buzzFlipAt) < 0) return;
+    const uint16_t ms = s_buzzPat[++s_buzzStep];
+    if (ms == 0) { M5Core2::motor(false); s_buzzPat = nullptr; return; }  // the pattern's end
+    const bool on = (s_buzzStep & 1) == 0;
+    M5Core2::motor(on);
+    s_buzzFlipAt = now + (on ? buzzOnMs(ms) : ms);
+}
+
+static void hapticBuzz(Buzz kind) {
+    if (kind == Buzz::TICK) {              // HUNT closing in: not gated on BUZZ, but the motor needs its gaps
+        static uint32_t lastTick = 0;
+        const uint32_t now = millis();
+        if (now - lastTick < 250) return;
+        lastTick = now;
+        hapticBuzzStart(BUZZ_TICK);
+        return;
+    }
+    if (kind != Buzz::SAMPLE && !Settings::buzz()) { Serial.println("[buzz] alert, but BUZZ is off"); return; }
+    // A room of Ring cameras alerts every few seconds: one buzz in ten for
+    // those, and a device on the watch list always gets through.
+    static uint32_t lastAt = 0;
+    const uint32_t now = millis();
+    if (kind == Buzz::ALERT && lastAt && now - lastAt < 10000) return;
+    lastAt = now;
+    hapticBuzzStart(kind == Buzz::WATCH ? BUZZ_WATCH
+                  : kind == Buzz::MESSAGE ? BUZZ_CLICK
+                  : kind == Buzz::SAMPLE ? BUZZ_SAMPLE : BUZZ_ALERT);
+    Serial.printf("[buzz] %s\n", kind == Buzz::WATCH ? "watch alert" : kind == Buzz::ALERT ? "alert"
+                  : kind == Buzz::MESSAGE ? "lora message" : "sample");
+}
+#endif
+
 #if defined(TWATCH_S3)
 // One battery sample into the black box. See BattRecord for what it holds
 // and why. Printed too, so a bench run shows the same line the ring keeps.
@@ -6979,7 +7102,7 @@ static void twatchHapticBegin() {
     Serial.println("[buzz] DRV2605 ready");
 }
 
-static void twatchBuzz(Buzz kind) {
+static void hapticBuzz(Buzz kind) {
     if (!s_drvOk) return;
     if (kind == Buzz::TICK) {                // HUNT closing in: one click, several times a second at the end
         drvWrite(0x01, 0x00);
@@ -8145,6 +8268,15 @@ void setup() {
     if (!MeowKit::begin()) Serial.println("[meowkit] board bring-up FAILED: expect no picture");
     MeowKit::scanBus();
 #endif
+#if defined(M5CORE2)
+    // The power chip's rails and the panel/touch reset pulse, before
+    // tft.init(): the ILI9342 and the FT6336 both sit behind the AXP192's
+    // LDO2 (the v1.1's ALDO4), and the reset line is a PMIC pin, not an
+    // ESP32 one. begin() also picks the register recipe by which power
+    // chip answered (AXP192 or the v1.1's AXP2101).
+    if (!M5Core2::begin()) Serial.println("[core2] board bring-up FAILED: expect no picture");
+    M5Core2::scanBus();
+#endif
 #if defined(CYD35) || defined(NM_CYD_C5) || defined(ZLX_ESP32_2)
     // On the NM-CYD-C5 this answers a specific open question rather than a
     // general one. Its bootloader prints
@@ -8189,11 +8321,19 @@ void setup() {
 // ... and not on the CrowPanel 7, where GPIO21 is the panel's BLUE-0 data
 // line. Driving it high before the panel driver claims it is a stripe down the
 // picture at best.
-#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40)
+// ... and not on the M5Stack Core2, where GPIO21 is the touch bus's SDA --
+// the same class of fault as the Phantom's INTERRUPT line, one I2C device
+// further up: driving it high at boot kills the bus the power chip is on too.
+#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40) && !defined(M5CORE2)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
 #if defined(WIO_TRACKER_L2_PRO)
     // Panel power and backlight are on I2C. WioL2::begin() sequences both.
+#elif defined(M5CORE2)
+    // No backlight GPIO at all: the AXP192's DCDC3 (the v1.1's BLDO1) owns
+    // it, and M5Core2::begin() has set the rails. Nothing to drive here --
+    // and the CYD pins below are all somebody else's on this board: 21 is
+    // the touch SDA, 27 and 32 the Grove Port A pins, 4 the SD chip select.
 #elif defined(SQW_S3)
     // GPIO27 and GPIO32 are the S3's PSRAM lines: touching either hangs the
     // chip until the watchdog reboots it. Both S3 boards' backlight is GPIO45.
@@ -8406,6 +8546,12 @@ void setup() {
     // video on this board). Wait that out so applyBrightness() below lights a
     // settled screen, not the tail of the old contents.
     delay(150);
+#elif defined(M5CORE2)
+    // No LEDC: the backlight is the power chip's (M5Core2::setBacklight),
+    // and the generic CYD pins below are all spoken for here -- 21 the touch
+    // SDA, 27/32 the Grove Port A pins, 4 the SD chip select. Attaching PWM
+    // to any of them is the class of fault that reads as "dead touch" or
+    // "no card" rather than as a bug.
 #else
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(CYD32C) && !defined(CYD35C) && !defined(CYD40)   // the 4.0in keeps GPIO21 off, as at boot
     ledcSetup(BL_CH_ORIG, 5000, 8);
@@ -8466,6 +8612,8 @@ void setup() {
         WsC5::setBacklight(24);
 #elif defined(ZLX_ESP32_2)
         ledcWrite(TFT_BL, 24);
+#elif defined(M5CORE2)
+        M5Core2::setBacklight(24);   // the PMIC's rail, like applyBrightness()
 #else
         ledcWrite(BL_CH_ORIG, 24);
         ledcWrite(BL_CH_CAP,  24);
@@ -8712,6 +8860,19 @@ void setup() {
 #if SQW_TRACKBALL
     tdeckBallBegin();                     // the joystick and A/B: a cursor beside the touch panel
 #endif
+#elif defined(M5CORE2)
+    // The Core2's FT6336, on the shared I2C bus (SDA 21 / SCL 22) at 0x38 --
+    // the same bus the power chip is on, already up from M5Core2::begin().
+    // No reset line we drive: the PMIC's own reset pulse released the touch
+    // with the panel. 400 kHz, M5Stack's own rate for this bus; the FT6336
+    // is a fast-mode part and the PMIC follows.
+    CapTouch::begin(21, 22, -1, 0x38, 400000);
+    usingCapTouch = CapTouch::probe();
+    Serial.println(usingCapTouch ? "M5Stack Core2 -- FT6336 capacitive touch answered."
+                                 : "M5Stack Core2 -- FT6336 did not answer; no touch.");
+    { char b[16]; M5Core2::batteryLine(b, sizeof b); Serial.printf("[batt] %s (%s)\n", b, M5Core2::isV11() ? "AXP2101" : "AXP192"); }
+    uiClearSetBatterySource(boardBatteryState);
+    Sound::begin();                       // the I2S amp; no codec to find
 #elif defined(WIO_TRACKER_L2_PRO)
     usingCapTouch = Gt911::begin();
     uiClearSetBatterySource(boardBatteryState);
@@ -8959,6 +9120,8 @@ void setup() {
     tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
     WsC5::setBacklight(24);
+#elif defined(M5CORE2)
+    M5Core2::setBacklight(24);   // the PMIC's rail, like applyBrightness()
 #elif defined(ZLX_ESP32_2)
     ledcWrite(TFT_BL, 24);
 #else
@@ -9636,7 +9799,7 @@ static void twatchLoraBuzzTick(uint32_t now) {
     const uint16_t u = uiLoraChatUnread();
     if (u > lastUnread && Settings::loraMsgSound() && state != AppState::LORA_CHAT && (!lastBuzz || now - lastBuzz > 30000)) {
         lastBuzz = now;
-        twatchBuzz(Buzz::MESSAGE);
+        hapticBuzz(Buzz::MESSAGE);
     }
     lastUnread = u;
 }
@@ -10302,6 +10465,8 @@ static void chargeBacklight(uint8_t duty) {
     tdeckBacklight(duty);
 #elif defined(ZLX_ESP32_2)
     ledcWrite(TFT_BL, duty);
+#elif defined(M5CORE2)
+    M5Core2::setBacklight(duty);   // the PMIC's rail, like applyBrightness()
 #else
     ledcWrite(BL_CH_ORIG, duty);
     ledcWrite(BL_CH_CAP,  duty);
@@ -10775,11 +10940,19 @@ static void huntTickRun(uint32_t now) {
 #if defined(TWATCH_S3)
     static uint32_t last = 0;
     if (every < 250) every = 250;               // the motor needs the time to stop between two
-    if (on && now - last >= every) { last = now; twatchBuzz(Buzz::TICK); uiHuntBeat(now); }
+    if (on && now - last >= every) { last = now; hapticBuzz(Buzz::TICK); uiHuntBeat(now); }
 #else
     Sound::ticking(on ? every : 0, hz);
     static uint8_t heard = 0;
-    if (Sound::tickCount() != heard) { heard = Sound::tickCount(); if (on) uiHuntBeat(now); }
+    if (Sound::tickCount() != heard) {
+        heard = Sound::tickCount();
+        if (on) {
+            uiHuntBeat(now);
+#if defined(M5CORE2)
+            hapticBuzz(Buzz::TICK);   // the sound's own beat, felt too: no new knob, the same rate
+#endif
+        }
+    }
 #endif
 }
 
@@ -11165,6 +11338,9 @@ void loop() {
     engine.loop();
     PoliceCard::track(engine, now);
     huntTickRun(now);
+#if defined(M5CORE2)
+    hapticBuzzPoll();
+#endif
 #if SQW_WIGLE_UPLOAD
     {
         // AUTO UPLOAD goes by itself only on the main screen, a minute after
@@ -11445,8 +11621,8 @@ void loop() {
                 snprintf(line, sizeof line, "%s says: %s!", hu.from, what);
                 if (state == AppState::CLEAR) Squachy::announce(line);
                 Sound::play(Sound::Id::HEADS_UP);
-#if defined(TWATCH_S3)
-                twatchBuzz(Buzz::MESSAGE);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+                hapticBuzz(Buzz::MESSAGE);
 #endif
             }
         }
@@ -11531,7 +11707,7 @@ void loop() {
         Serial.printf("[buzz] test: screen %s, cpu %u MHz, driver status %02X mode %02X lib %02X\n",
                       s_panelAsleep ? "asleep" : "awake", (unsigned)getCpuFrequencyMhz(),
                       drvRead(0x00), drvRead(0x01), drvRead(0x03));
-        twatchBuzz(Buzz::SAMPLE);
+        hapticBuzz(Buzz::SAMPLE);
         const uint8_t go0 = drvRead(0x0C);
         delay(60);
         const uint8_t go1 = drvRead(0x0C);
@@ -11562,6 +11738,14 @@ void loop() {
         }
     }
     gpsTick();
+#endif
+#if defined(M5CORE2)
+    if (g_consoleBuzz) {
+        g_consoleBuzz = false;
+        Serial.printf("[buzz] test: the motor on %s, playing the sample\n",
+                      M5Core2::isV11() ? "the AXP2101's DLDO1" : "the AXP192's LDO3");
+        hapticBuzz(Buzz::SAMPLE);
+    }
 #endif
 #if defined(CARDPUTER_ADV) && SQW_DEVTOOLS
     if (s_devSdCat) {
@@ -13858,8 +14042,20 @@ void loop() {
                             if (Settings::buzz()) {
                                 drvWrite(0x01, 0x00);
                                 twatchHapticApply();
-                                twatchBuzz(Buzz::SAMPLE);
+                                hapticBuzz(Buzz::SAMPLE);
                             }
+                            Serial.printf("[buzz] %s\n", Settings::buzzModeName());
+                            break;
+#endif
+#if defined(M5CORE2)
+                        case SettingsRow::WATCH_BUZZ:
+                            // The T-Watch's own BUZZ row, in the main list's
+                            // seat here: OFF, HIGH, MED, LOW, and each level
+                            // plays the pattern once so the choice is made by
+                            // feel. OFF stays silent, so the tap never feels
+                            // like a test that passed while alerts are off.
+                            Settings::cycleBuzz();
+                            if (Settings::buzz()) hapticBuzz(Buzz::SAMPLE);
                             Serial.printf("[buzz] %s\n", Settings::buzzModeName());
                             break;
 #endif
@@ -15571,6 +15767,8 @@ void loop() {
             info.boardName = "Hosyond CYD40";
 #elif defined(CYD35)
             info.boardName = "cyd35";
+#elif defined(M5CORE2)
+            info.boardName = "M5Stack Core2";
 #else
             info.boardName = "cyd";
 #endif
