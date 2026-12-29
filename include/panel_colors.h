@@ -89,6 +89,12 @@ constexpr bool PANEL_NEEDS_INVERSION = false;
 // 0x21), validated on this board. As everywhere, the live control point is this
 // constant, not the header's TFT_INVERSION_ON; INVERT in Settings flips it.
 constexpr bool PANEL_NEEDS_INVERSION = true;
+#elif defined(M5CORE2)
+// M5GFX -- the library behind every retail Core2's picture -- turns inversion
+// on for the ILI9342C; M5Core2's own TFT_eSPI fork does not, so this follows
+// M5GFX. UNCONFIRMED by eye until this board is looked at; INVERT in Settings
+// flips it if the colours come up wrong.
+constexpr bool PANEL_NEEDS_INVERSION = true;
 #else
 constexpr bool PANEL_NEEDS_INVERSION = false;
 #endif
@@ -107,7 +113,22 @@ constexpr uint8_t MADCTL_BGR = 0x08;
 // ILI9341 and ST7796's tables happen to be identical; ST7789's is its
 // own.
 inline uint8_t madctlRotationBits(uint8_t rotation) {
-#if defined(ST7789_DRIVER)
+#if defined(M5CORE2)
+    // The Core2's ILI9342C is LANDSCAPE-native (320x240 RAM): the panel's own
+    // orientation is the Core2's built-in landscape, so the portrait tables
+    // below -- written for the CYD's portrait ILI9341 -- put the top of the
+    // picture along the LEFT edge of the glass, mirrored, and drive 320
+    // addresses down the panel's 240-row axis so the last 80 columns of the
+    // frame fall off the glass entirely (seen on hardware, 2026-12-28). These
+    // four are M5Stack's own values for this exact panel (their vendored
+    // ILI9341_Rotation.h, the #ifdef M5STACK branches), paired with stock
+    // TFT_eSPI address-window maths -- the pairing their retail firmware
+    // ships with. applyColorOrder() reissues MADCTL after every
+    // setRotation(), so this table reaches the glass in every rotation.
+    constexpr uint8_t BITS[4] = {
+        MADCTL_MY | MADCTL_MV, 0, MADCTL_MV | MADCTL_MX, MADCTL_MY | MADCTL_MX
+    };
+#elif defined(ST7789_DRIVER)
     constexpr uint8_t BITS[4] = {
         0, MADCTL_MX | MADCTL_MV, MADCTL_MX | MADCTL_MY, MADCTL_MV | MADCTL_MY
     };

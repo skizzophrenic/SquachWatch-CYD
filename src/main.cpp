@@ -125,6 +125,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #if defined(MEOWKIT)
 #include "meowkit_board.h"   // the AXP173 rails, the PCA9557 (panel reset/CS), the backlight
 #endif
+#if defined(M5CORE2)
+#include "m5core2_board.h"   // the AXP192/AXP2101 rails, the PMIC backlight, the speaker amp
+#endif
 #if defined(WAVESHARE_C5)
 #include "waveshare_c5_board.h"   // the CH32 helper (reset, backlight) and the CST3530
 #endif
@@ -1064,6 +1067,16 @@ static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 319;
 // turns it with the screen.
 static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = TFT_WIDTH - 1;
 static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = TFT_HEIGHT - 1;
+#elif defined(M5CORE2)
+// The Core2's FT6336 reports LANDSCAPE pixels: M5Stack's own M5Touch uses its
+// raw numbers as the landscape screen's X and Y directly (TOUCH_W 320,
+// TOUCH_H 280 -- the 40 rows past the glass are the three capacitive buttons
+// under the screen). So raw a is the 320 side, raw b the 280-deep one (the
+// display's share of it 0..239), and the chip's frame is SWAPPED against the
+// panel's portrait native one -- see initTouchFit(), which builds this board's
+// default affine by hand because fromRanges() cannot say "x comes off b".
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = 319;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 279;
 #elif defined(WS_C5_35)
 // The FT6336 reports the panel's own 320x480 pixels (WsTouch::read() drops
 // anything outside them). Without this the 3.5" fell through to the 2.8"
@@ -3757,6 +3770,10 @@ static void applyBrightness() {
 #elif defined(TDECK_PLUS)
     if (s_crownDark && s_screenDimmed) duty = 0;   // POCKET MODE is OFF, whatever DIM LEVEL says
     tdeckBacklight(duty);   // a stepped driver chip, not a PWM pin
+#elif defined(M5CORE2)
+    // No backlight GPIO: the AXP192's DCDC3 (the v1.1's BLDO1) feeds the
+    // LEDs, so the brightness is a PMIC register, over I2C on the touch bus.
+    M5Core2::setBacklight(duty);
 #else
 #if SQW_BOOT_BTN || defined(MEOWKIT)
     if (s_crownDark && s_screenDimmed) duty = 0;   // the button turns it OFF, whatever DIM LEVEL says
@@ -3839,9 +3856,37 @@ static void initTouchFit() {
         s_calSource = CalSource::OLD_SAVED;
         Serial.println("Touch: using the calibration older firmware saved.");
     }
+#if defined(M5CORE2)
+    // The Core2's FT6336 reports the LANDSCAPE screen's own pixels (M5Stack's
+    // M5Touch: raw a is the 320-wide X, raw b the 280-deep Y, of which the
+    // display is 0..239), while this panel's native frame is portrait
+    // 240x320 -- so the default fit is an axis SWAP, x off raw b and y off
+    // raw a, and fromRanges() (a->x, b->y, no swap) cannot express it. The
+    // affine fit can, so this one is built by hand. It has to be right
+    // without the five targets: SKIP on the first boot persists whatever
+    // default is active (runTouchCalibration), and the swapped-axes guess
+    // first shipped here left touch mirrored and squeezed to a corner of
+    // the glass (2026-12-28, on hardware). Derived from screenToNative()
+    // case 1 and the identity raw->landscape mapping: native x = w0 - b,
+    // native y = a, so toScreen() at rotation 1 gives back raw a, b.
+    if (usingCapTouch) {
+        s_touchFit = TouchFit::Fit{};
+        s_touchFit.w0 = (int16_t)w0;
+        s_touchFit.h0 = (int16_t)h0;
+        s_touchFit.xa = 0.0f;
+        s_touchFit.xb = -(float)w0 / 239.0f;   // x = w0 - b, the display's 0..239
+        s_touchFit.xc = (float)w0;
+        s_touchFit.ya = (float)h0 / 319.0f;    // y = a, the 320 side
+        s_touchFit.yb = 0.0f;
+        s_touchFit.yc = 0.0f;
+    } else {
+        s_touchFit = TouchFit::fromRanges(RAW_X_MIN, RAW_X_MAX, RAW_Y_MIN, RAW_Y_MAX, w0, h0);
+    }
+#else
     s_touchFit = usingCapTouch
         ? TouchFit::fromRanges(CAP_NX_MIN, CAP_NX_MAX, CAP_NY_MIN, CAP_NY_MAX, w0, h0)
         : TouchFit::fromRanges(RAW_X_MIN, RAW_X_MAX, RAW_Y_MIN, RAW_Y_MAX, w0, h0);
+#endif
 }
 
 // esp_reset_reason() as a short, human-readable string -- the
@@ -6644,6 +6689,12 @@ static void sticksPowerUp() {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
+#if defined(M5CORE2)
+// The SYSTEM page's BATTERY row and the home screen's lamp, from the
+// AXP192/AXP2101 (m5core2_board.cpp). `charging` is the chip's own flag.
+void boardBatteryLine(char* out, size_t n) { M5Core2::batteryLine(out, n); }
+static bool boardBatteryState(uint8_t& pct, bool& charging) { return M5Core2::battery(pct, charging); }
+#endif
 #if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(ZLX_ESP32_2)
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
@@ -8117,6 +8168,15 @@ void setup() {
     if (!MeowKit::begin()) Serial.println("[meowkit] board bring-up FAILED: expect no picture");
     MeowKit::scanBus();
 #endif
+#if defined(M5CORE2)
+    // The power chip's rails and the panel/touch reset pulse, before
+    // tft.init(): the ILI9342 and the FT6336 both sit behind the AXP192's
+    // LDO2 (the v1.1's ALDO4), and the reset line is a PMIC pin, not an
+    // ESP32 one. begin() also picks the register recipe by which power
+    // chip answered (AXP192 or the v1.1's AXP2101).
+    if (!M5Core2::begin()) Serial.println("[core2] board bring-up FAILED: expect no picture");
+    M5Core2::scanBus();
+#endif
 #if defined(CYD35) || defined(NM_CYD_C5) || defined(ZLX_ESP32_2)
     // On the NM-CYD-C5 this answers a specific open question rather than a
     // general one. Its bootloader prints
@@ -8161,11 +8221,19 @@ void setup() {
 // ... and not on the CrowPanel 7, where GPIO21 is the panel's BLUE-0 data
 // line. Driving it high before the panel driver claims it is a stripe down the
 // picture at best.
-#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40)
+// ... and not on the M5Stack Core2, where GPIO21 is the touch bus's SDA --
+// the same class of fault as the Phantom's INTERRUPT line, one I2C device
+// further up: driving it high at boot kills the bus the power chip is on too.
+#if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40) && !defined(M5CORE2)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
 #if defined(WIO_TRACKER_L2_PRO)
     // Panel power and backlight are on I2C. WioL2::begin() sequences both.
+#elif defined(M5CORE2)
+    // No backlight GPIO at all: the AXP192's DCDC3 (the v1.1's BLDO1) owns
+    // it, and M5Core2::begin() has set the rails. Nothing to drive here --
+    // and the CYD pins below are all somebody else's on this board: 21 is
+    // the touch SDA, 27 and 32 the Grove Port A pins, 4 the SD chip select.
 #elif defined(SQW_S3)
     // GPIO27 and GPIO32 are the S3's PSRAM lines: touching either hangs the
     // chip until the watchdog reboots it. Both S3 boards' backlight is GPIO45.
@@ -8378,6 +8446,12 @@ void setup() {
     // video on this board). Wait that out so applyBrightness() below lights a
     // settled screen, not the tail of the old contents.
     delay(150);
+#elif defined(M5CORE2)
+    // No LEDC: the backlight is the power chip's (M5Core2::setBacklight),
+    // and the generic CYD pins below are all spoken for here -- 21 the touch
+    // SDA, 27/32 the Grove Port A pins, 4 the SD chip select. Attaching PWM
+    // to any of them is the class of fault that reads as "dead touch" or
+    // "no card" rather than as a bug.
 #else
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(CYD32C) && !defined(CYD35C) && !defined(CYD40)   // the 4.0in keeps GPIO21 off, as at boot
     ledcSetup(BL_CH_ORIG, 5000, 8);
@@ -8438,6 +8512,8 @@ void setup() {
         WsC5::setBacklight(24);
 #elif defined(ZLX_ESP32_2)
         ledcWrite(TFT_BL, 24);
+#elif defined(M5CORE2)
+        M5Core2::setBacklight(24);   // the PMIC's rail, like applyBrightness()
 #else
         ledcWrite(BL_CH_ORIG, 24);
         ledcWrite(BL_CH_CAP,  24);
@@ -8684,6 +8760,19 @@ void setup() {
 #if SQW_TRACKBALL
     tdeckBallBegin();                     // the joystick and A/B: a cursor beside the touch panel
 #endif
+#elif defined(M5CORE2)
+    // The Core2's FT6336, on the shared I2C bus (SDA 21 / SCL 22) at 0x38 --
+    // the same bus the power chip is on, already up from M5Core2::begin().
+    // No reset line we drive: the PMIC's own reset pulse released the touch
+    // with the panel. 400 kHz, M5Stack's own rate for this bus; the FT6336
+    // is a fast-mode part and the PMIC follows.
+    CapTouch::begin(21, 22, -1, 0x38, 400000);
+    usingCapTouch = CapTouch::probe();
+    Serial.println(usingCapTouch ? "M5Stack Core2 -- FT6336 capacitive touch answered."
+                                 : "M5Stack Core2 -- FT6336 did not answer; no touch.");
+    { char b[16]; M5Core2::batteryLine(b, sizeof b); Serial.printf("[batt] %s (%s)\n", b, M5Core2::isV11() ? "AXP2101" : "AXP192"); }
+    uiClearSetBatterySource(boardBatteryState);
+    Sound::begin();                       // the I2S amp; no codec to find
 #elif defined(WIO_TRACKER_L2_PRO)
     usingCapTouch = Gt911::begin();
     uiClearSetBatterySource(boardBatteryState);
@@ -8931,6 +9020,8 @@ void setup() {
     tdeckBacklight(24);
 #elif defined(WAVESHARE_C5)
     WsC5::setBacklight(24);
+#elif defined(M5CORE2)
+    M5Core2::setBacklight(24);   // the PMIC's rail, like applyBrightness()
 #elif defined(ZLX_ESP32_2)
     ledcWrite(TFT_BL, 24);
 #else
@@ -10274,6 +10365,8 @@ static void chargeBacklight(uint8_t duty) {
     tdeckBacklight(duty);
 #elif defined(ZLX_ESP32_2)
     ledcWrite(TFT_BL, duty);
+#elif defined(M5CORE2)
+    M5Core2::setBacklight(duty);   // the PMIC's rail, like applyBrightness()
 #else
     ledcWrite(BL_CH_ORIG, duty);
     ledcWrite(BL_CH_CAP,  duty);
@@ -15584,6 +15677,8 @@ void loop() {
             info.boardName = "Hosyond CYD40";
 #elif defined(CYD35)
             info.boardName = "cyd35";
+#elif defined(M5CORE2)
+            info.boardName = "M5Stack Core2";
 #else
             info.boardName = "cyd";
 #endif
