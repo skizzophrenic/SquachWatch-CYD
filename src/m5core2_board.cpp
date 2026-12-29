@@ -235,6 +235,19 @@ void amp(bool on) {
     }
 }
 
+void motor(bool on) {
+    if (!s_pmuOk) return;
+    if (s_2101) {
+        // The v1.1's motor is DLDO1 (M5Stack's own set_vib_motor_voltage rail).
+        if (on) { s_2101pmu.setDLDO1Voltage(2000); s_2101pmu.enableDLDO1(); }
+        else      s_2101pmu.disableDLDO1();
+    } else {
+        // The AXP192's LDO3, M5Stack's own SetLDOEnable(3, ...).
+        uint8_t r = 0;
+        if (rd(AXP, 0x12, r)) wr(AXP, 0x12, on ? (uint8_t)(r | 0x08) : (uint8_t)(r & ~0x08));
+    }
+}
+
 // ---- the battery -------------------------------------------------------------
 
 // Resting LiPo, per cell: rough, but a percent that moves the right way

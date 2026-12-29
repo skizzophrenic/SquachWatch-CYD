@@ -44,6 +44,11 @@ void setBacklight(uint8_t duty);
 // The speaker amplifier (the AXP192's GPIO2, the v1.1's ALDO3).
 void amp(bool on);
 
+// The vibration motor (the AXP192's LDO3, the v1.1's DLDO1): a dumb ERM on a
+// rail, so on/off only -- patterns are timed by the caller. begin() leaves it
+// off, whatever an older build left in the battery-backed register.
+void motor(bool on);
+
 // The power chip's battery: false with no cell. `charging` is the chip's own
 // charge flag, not a guess.
 bool battery(uint8_t& pct, bool& charging);

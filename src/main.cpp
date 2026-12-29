@@ -4887,9 +4887,9 @@ static void squachyCatch(DetectionType type, const uint8_t* mac, uint32_t hits, 
     Pet::noteCatch((uint8_t)type);
 }
 
-#if defined(TWATCH_S3)
+#if defined(TWATCH_S3) || defined(M5CORE2)
 enum class Buzz : uint8_t { ALERT, WATCH, SAMPLE, MESSAGE, TICK };
-static void twatchBuzz(Buzz kind);
+static void hapticBuzz(Buzz kind);
 #endif
 // SNOOZE on the alert card: each tap steps through these, and the pick
 // locks in SNOOZE_PICK_MS after the last tap. 0 = not picking.
@@ -4948,8 +4948,8 @@ static void policeAgain(uint32_t up) {
 #if SQW_SPEAKER
     Sound::newDevice((uint8_t)lastAlertType, true);
 #endif
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::ALERT);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::ALERT);
 #endif
 }
 // That card was opened from a TERMINAL MODE row: closed, it goes back to the
@@ -4985,8 +4985,8 @@ static void enterAlert(const Detection& d) {
     s_backToLora = onLoraPage() ? state : AppState::CLEAR;
 #endif
     state = AppState::ALERT;
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::ALERT);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::ALERT);
 #endif
     // FIRST. uiAlertInit() clears the card's banner flags, and it used to run
     // at the END of this function -- after the two uiAlertSet* calls below --
@@ -5268,8 +5268,8 @@ static void feedInfoCard(const char* body, uint32_t now) {
 static void enterWatchAlert() {
     Squachy::newsTipLater();
     state = AppState::WATCH_ALERT;
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::WATCH);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::WATCH);
 #endif
     Sound::play(Sound::Id::WATCH_HIT);   // the one sound that ignores the night
     watchAlertStart = millis();
@@ -5346,8 +5346,8 @@ static void watchPanel() {
     engine.owedSet(WatchList::mac((uint8_t)i), WatchList::type((uint8_t)i), MustHear::PAID);
     Notice::show(Notice::Kind::WATCH, WatchList::type((uint8_t)i), head, line, "HUNT IT", Theme::GREEN, 30000);
     Sound::play(Sound::Id::WATCH_HIT);
-#if defined(TWATCH_S3)
-    twatchBuzz(Buzz::WATCH);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+    hapticBuzz(Buzz::WATCH);
 #endif
 }
 static void huntWatched(int i) {
@@ -6968,6 +6968,78 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
 }
 #endif
 
+#if defined(M5CORE2)
+// ---- the vibration motor: an ERM on the power chip's rail ------------------
+// No driver chip and no effect library here, the way the T-Watch's DRV2605
+// runs one: M5Core2::motor() is a rail switch (the AXP192's LDO3, the v1.1's
+// DLDO1), so the patterns are lists of on/off milliseconds in this file,
+// walked from the loop by hapticBuzzPoll() -- a buzz never blocks the screen
+// or the radios. BUZZ STRENGTH, which clamps the T-Watch's drive, buys longer
+// or shorter motor-on time here, all a rail can say. Every pattern ends in a
+// 0, so the rail is always left off; and begin() clears it at boot anyway,
+// because the battery-backed chip keeps its registers across resets.
+static const uint16_t BUZZ_ALERT[]  = {220, 140, 220, 0};            // a double buzz
+static const uint16_t BUZZ_WATCH[]  = {380, 180, 380, 180, 380, 0};  // three long ones
+static const uint16_t BUZZ_CLICK[]  = {140, 0};                      // a message, not an alert
+static const uint16_t BUZZ_SAMPLE[] = {300, 0};                     // the settings row, the console
+static const uint16_t BUZZ_TICK[]   = {70, 0};                      // HUNT closing in
+static const uint16_t* s_buzzPat    = nullptr;
+static uint8_t  s_buzzStep          = 0;
+static uint32_t s_buzzFlipAt        = 0;
+
+// The on-times, longer the stronger the BUZZ setting. The gaps are not
+// scaled: the motor needs them to stop, whatever the level.
+static uint32_t buzzOnMs(uint16_t raw) {
+    const uint8_t lvl = Settings::buzzStrength();   // 0 LOW, 1 MED, 2 HIGH
+    return (uint32_t)raw * (6 + 2 * (lvl > 2 ? 2 : lvl)) / 10;
+}
+
+// One buzz at a time: a new pattern replaces whatever was playing.
+static void hapticBuzzStart(const uint16_t* pat) {
+    s_buzzPat = pat;
+    s_buzzStep = 0;
+    M5Core2::motor(true);
+    s_buzzFlipAt = millis() + buzzOnMs(pat[0]);
+}
+
+// Called from the loop: flips the rail along the pattern and drops it at
+// the end. The motor would stay on if this were never reached -- nothing
+// else owns the rail -- so the loop call is not optional.
+static void hapticBuzzPoll() {
+    if (!s_buzzPat) return;
+    const uint32_t now = millis();
+    if ((int32_t)(now - s_buzzFlipAt) < 0) return;
+    const uint16_t ms = s_buzzPat[++s_buzzStep];
+    if (ms == 0) { M5Core2::motor(false); s_buzzPat = nullptr; return; }  // the pattern's end
+    const bool on = (s_buzzStep & 1) == 0;
+    M5Core2::motor(on);
+    s_buzzFlipAt = now + (on ? buzzOnMs(ms) : ms);
+}
+
+static void hapticBuzz(Buzz kind) {
+    if (kind == Buzz::TICK) {              // HUNT closing in: not gated on BUZZ, but the motor needs its gaps
+        static uint32_t lastTick = 0;
+        const uint32_t now = millis();
+        if (now - lastTick < 250) return;
+        lastTick = now;
+        hapticBuzzStart(BUZZ_TICK);
+        return;
+    }
+    if (kind != Buzz::SAMPLE && !Settings::buzz()) { Serial.println("[buzz] alert, but BUZZ is off"); return; }
+    // A room of Ring cameras alerts every few seconds: one buzz in ten for
+    // those, and a device on the watch list always gets through.
+    static uint32_t lastAt = 0;
+    const uint32_t now = millis();
+    if (kind == Buzz::ALERT && lastAt && now - lastAt < 10000) return;
+    lastAt = now;
+    hapticBuzzStart(kind == Buzz::WATCH ? BUZZ_WATCH
+                  : kind == Buzz::MESSAGE ? BUZZ_CLICK
+                  : kind == Buzz::SAMPLE ? BUZZ_SAMPLE : BUZZ_ALERT);
+    Serial.printf("[buzz] %s\n", kind == Buzz::WATCH ? "watch alert" : kind == Buzz::ALERT ? "alert"
+                  : kind == Buzz::MESSAGE ? "lora message" : "sample");
+}
+#endif
+
 #if defined(TWATCH_S3)
 // One battery sample into the black box. See BattRecord for what it holds
 // and why. Printed too, so a bench run shows the same line the ring keeps.
@@ -7018,7 +7090,7 @@ static void twatchHapticBegin() {
     Serial.println("[buzz] DRV2605 ready");
 }
 
-static void twatchBuzz(Buzz kind) {
+static void hapticBuzz(Buzz kind) {
     if (!s_drvOk) return;
     if (kind == Buzz::TICK) {                // HUNT closing in: one click, several times a second at the end
         drvWrite(0x01, 0x00);
@@ -9699,7 +9771,7 @@ static void twatchLoraBuzzTick(uint32_t now) {
     const uint16_t u = uiLoraChatUnread();
     if (u > lastUnread && Settings::loraMsgSound() && state != AppState::LORA_CHAT && (!lastBuzz || now - lastBuzz > 30000)) {
         lastBuzz = now;
-        twatchBuzz(Buzz::MESSAGE);
+        hapticBuzz(Buzz::MESSAGE);
     }
     lastUnread = u;
 }
@@ -10840,11 +10912,19 @@ static void huntTickRun(uint32_t now) {
 #if defined(TWATCH_S3)
     static uint32_t last = 0;
     if (every < 250) every = 250;               // the motor needs the time to stop between two
-    if (on && now - last >= every) { last = now; twatchBuzz(Buzz::TICK); uiHuntBeat(now); }
+    if (on && now - last >= every) { last = now; hapticBuzz(Buzz::TICK); uiHuntBeat(now); }
 #else
     Sound::ticking(on ? every : 0, hz);
     static uint8_t heard = 0;
-    if (Sound::tickCount() != heard) { heard = Sound::tickCount(); if (on) uiHuntBeat(now); }
+    if (Sound::tickCount() != heard) {
+        heard = Sound::tickCount();
+        if (on) {
+            uiHuntBeat(now);
+#if defined(M5CORE2)
+            hapticBuzz(Buzz::TICK);   // the sound's own beat, felt too: no new knob, the same rate
+#endif
+        }
+    }
 #endif
 }
 
@@ -11230,6 +11310,9 @@ void loop() {
     engine.loop();
     PoliceCard::track(engine, now);
     huntTickRun(now);
+#if defined(M5CORE2)
+    hapticBuzzPoll();
+#endif
 #if SQW_WIGLE_UPLOAD
     {
         // AUTO UPLOAD goes by itself only on the main screen, a minute after
@@ -11510,8 +11593,8 @@ void loop() {
                 snprintf(line, sizeof line, "%s says: %s!", hu.from, what);
                 if (state == AppState::CLEAR) Squachy::announce(line);
                 Sound::play(Sound::Id::HEADS_UP);
-#if defined(TWATCH_S3)
-                twatchBuzz(Buzz::MESSAGE);
+#if defined(TWATCH_S3) || defined(M5CORE2)
+                hapticBuzz(Buzz::MESSAGE);
 #endif
             }
         }
@@ -11597,7 +11680,7 @@ void loop() {
         Serial.printf("[buzz] test: screen %s, cpu %u MHz, driver status %02X mode %02X lib %02X\n",
                       s_panelAsleep ? "asleep" : "awake", (unsigned)getCpuFrequencyMhz(),
                       drvRead(0x00), drvRead(0x01), drvRead(0x03));
-        twatchBuzz(Buzz::SAMPLE);
+        hapticBuzz(Buzz::SAMPLE);
         const uint8_t go0 = drvRead(0x0C);
         delay(60);
         const uint8_t go1 = drvRead(0x0C);
@@ -11628,6 +11711,14 @@ void loop() {
         }
     }
     gpsTick();
+#endif
+#if defined(M5CORE2)
+    if (g_consoleBuzz) {
+        g_consoleBuzz = false;
+        Serial.printf("[buzz] test: the motor on %s, playing the sample\n",
+                      M5Core2::isV11() ? "the AXP2101's DLDO1" : "the AXP192's LDO3");
+        hapticBuzz(Buzz::SAMPLE);
+    }
 #endif
 #if defined(CARDPUTER_ADV) && SQW_DEVTOOLS
     if (s_devSdCat) {
@@ -13937,8 +14028,20 @@ void loop() {
                             if (Settings::buzz()) {
                                 drvWrite(0x01, 0x00);
                                 twatchHapticApply();
-                                twatchBuzz(Buzz::SAMPLE);
+                                hapticBuzz(Buzz::SAMPLE);
                             }
+                            Serial.printf("[buzz] %s\n", Settings::buzzModeName());
+                            break;
+#endif
+#if defined(M5CORE2)
+                        case SettingsRow::WATCH_BUZZ:
+                            // The T-Watch's own BUZZ row, in the main list's
+                            // seat here: OFF, HIGH, MED, LOW, and each level
+                            // plays the pattern once so the choice is made by
+                            // feel. OFF stays silent, so the tap never feels
+                            // like a test that passed while alerts are off.
+                            Settings::cycleBuzz();
+                            if (Settings::buzz()) hapticBuzz(Buzz::SAMPLE);
                             Serial.printf("[buzz] %s\n", Settings::buzzModeName());
                             break;
 #endif

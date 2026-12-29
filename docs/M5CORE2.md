@@ -45,15 +45,19 @@ same build.
   made on the fly by the tone-synthesis path the Cardputer ADV uses
   (`sound.cpp`), not rendered into the big buffer every PSRAM board uses.
   The console's `SOUND 0..10` plays them on demand.
+- **Vibration**: the motor on the AXP192's LDO3 (the v1.1's DLDO1) is a
+  dumb ERM on a rail, not a driver chip, so the alert patterns are timed
+  on/off lists walked from the loop (`hapticBuzz()` in `main.cpp`, the
+  same hook the T-Watch's DRV2605 hangs on; renamed from `twatchBuzz` so
+  both boards can share it). A **BUZZ** row sits in the main settings --
+  OFF/HIGH/MED/LOW like the T-Watch's, a tap plays the level so the
+  choice is made by feel -- the HUNT tick is felt as well as heard, and
+  the console's `BUZZ` plays the sample.
 - **Bluetooth updates**: kept — the 16 MB layout has the room the classic
   CYDs lack, so this build carries the GATT server the 4 MB boards drop.
 
 ## Not yet
 
-- **Vibration on alerts.** The motor is driven off at boot and nothing
-  drives it yet. The alert hooks exist (the T-Watch's `Buzz` kinds in
-  `main.cpp`); wiring the Core2's LDO3/DLDO1 rail into them with a timed
-  score player is the next job for whoever wants it.
 - **PSRAM.** On (remove the `build_unflags` line in `[env:m5core2]`), the
   8 MB would enable the film soundtracks and the whole-sound buffers at
   the cost of the frame push's speed (the frame sprite would live in
