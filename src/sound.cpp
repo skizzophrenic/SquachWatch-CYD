@@ -57,6 +57,9 @@
 #if defined(M5TOUGH)
 #include "m5tough_board.h"
 #endif
+#if defined(WAVESHARE_C5)
+#include "waveshare_c5_board.h"
+#endif
 
 namespace Sound {
 
@@ -145,6 +148,14 @@ static const int PIN_AMP = -1;
 // locks the bus for the length of a transfer. Pins from M5Unified.
 static const int PIN_MCK = 30, PIN_BCK = 27, PIN_WS = 29, PIN_DOUT = 26;
 static const int PIN_AMP = -1;
+#elif defined(WAVESHARE_C5)
+// Waveshare C5 2.8": ESP32-C5 -> I2S -> ES8311 (0x18 on the board I2C) ->
+// NS4150B amp -> onboard speaker. No external MCLK net: the codec clocks off
+// BCLK (see codecInit). DOUT is GPIO26 -- the BSP's 27 is silent here, 26
+// plays, by ear. The amp enable is not a GPIO: it is the CH32 expander's
+// EXIO3, driven through WsC5::setAmp (see amp()).
+static const int PIN_MCK = -1, PIN_BCK = 24, PIN_WS = 25, PIN_DOUT = 26;
+static const int PIN_AMP = -1;
 #elif defined(M5TOUGH)
 // The M5Stack Tough: an NS4168 class-D amp straight on I2S, no codec and no
 // master clock (M5GFX's board setup: BCLK 12, LRCK 0, DATA 2). Its enable is
@@ -160,6 +171,13 @@ static const int PIN_AMP = 1;
 #endif
 #ifndef SOUND_NO_CODEC
 #define SOUND_NO_CODEC 0
+#endif
+// The clocks stop between sounds, except on the Waveshare C5 2.8": its ES8311
+// clocks off BCK and does not survive losing it (tested on the board, PR 80).
+#if defined(WAVESHARE_C5)
+#define CLOCKS_OFF()
+#else
+#define CLOCKS_OFF() i2s_stop(PORT)
 #endif
 static const uint8_t    CODEC   = 0x18;
 static const i2s_port_t PORT    = I2S_NUM_0;
@@ -231,6 +249,8 @@ static const Recipe* resolve(uint8_t id, float& mul) {
         case Id::SHOW_JINGLE: return &SoundKit::extra(SoundKit::X_SHOW_JINGLE);
         case Id::SHOW_SIREN:  return &SoundKit::extra(SoundKit::X_SHOW_SIREN);
         case Id::SHOW_OUTRO:  return &SoundKit::extra(SoundKit::X_SHOW_OUTRO);
+        case Id::DRONE:       return &SoundKit::extra(SoundKit::X_DRONE);
+        case Id::OINK:        return &SoundKit::extra(SoundKit::X_OINK);
         default: return nullptr;
     }
 }
@@ -529,6 +549,57 @@ static bool codecInit() {
     v = rd(0x31); wr(0x31, (uint8_t)(v & 0x9F));           // DAC unmuted
     return ok;
 }
+#elif defined(WAVESHARE_C5)
+// Waveshare C5 2.8": esp_codec_dev's own es8311 sequence, verbatim and in its
+// order -- open(), set_fs() for 16 kHz 16-bit with use_mclk false, start() in
+// DAC mode, unmute -- the sequence Waveshare's BSP runs. No MCLK line, so the
+// codec clocks off SCLK (BCLK x8 = 256 x 16 kHz), which begin() has running
+// before this. This is the 2.8"'s own sequence, not the 3.5"'s.
+static bool codecInit() {
+    if (!wr(0x44, 0x08)) return false;      // open()
+    wr(0x01, 0x30);
+    wr(0x02, 0x00);
+    wr(0x03, 0x10);
+    wr(0x16, 0x24);
+    wr(0x04, 0x10);
+    wr(0x05, 0x00);
+    wr(0x0B, 0x00);
+    wr(0x0C, 0x00);
+    wr(0x10, 0x1F);
+    wr(0x11, 0x7F);
+    wr(0x00, 0x80);                         // slave
+    wr(0x01, 0xBF);                         // clocks on, MCLK from SCLK (no MCLK line)
+    wr(0x13, 0x10);
+    wr(0x1B, 0x0A);
+    wr(0x1C, 0x6A);
+    wr(0x44, 0x58);
+    // set_fs(): the 4.096 MHz / 16 kHz row, pre_multi forced to x8 for SCLK.
+    wr(0x02, (uint8_t)((rd(0x02) & 0x07) | 0x18));
+    wr(0x05, 0x00);
+    wr(0x03, 0x10);
+    wr(0x04, 0x20);
+    wr(0x07, (uint8_t)(rd(0x07) & 0xC0));
+    wr(0x08, 0xFF);
+    wr(0x06, (uint8_t)((rd(0x06) & 0xE0) | 0x03));
+    wr(0x09, (uint8_t)(((rd(0x09) & ~0x1C) | 0x0C) & 0xFC));   // 16-bit, I2S
+    wr(0x0A, (uint8_t)(((rd(0x0A) & ~0x1C) | 0x0C) & 0xFC));
+    // start(), DAC mode.
+    wr(0x00, 0x80);
+    wr(0x01, 0xBF);
+    wr(0x09, (uint8_t)(rd(0x09) & ~0x40));  // SDP in un-muted
+    wr(0x0A, (uint8_t)(rd(0x0A) | 0x40));   // SDP out muted: no ADC here
+    wr(0x17, 0xBF);
+    wr(0x0E, 0x02);
+    wr(0x12, 0x00);
+    wr(0x14, 0x1A);
+    wr(0x0D, 0x01);
+    wr(0x15, 0x40);
+    wr(0x37, 0x08);
+    wr(0x45, 0x00);
+    wr(0x31, (uint8_t)(rd(0x31) & 0x9F));   // unmute
+    wr(0x32, 0xD8);                         // volume: loudness is in the samples
+    return true;
+}
 #else
 static bool codecInit() {
 #if defined(NMTECH28)
@@ -604,6 +675,10 @@ static void amp(bool on) {
     if (on) lgfx::i2c::bitOn(1, TAB5_PI4IOE1, 0x05, 1u << 1, 400000);
     else    lgfx::i2c::bitOff(1, TAB5_PI4IOE1, 0x05, 1u << 1, 400000);
 }
+#elif defined(WAVESHARE_C5)
+// The amp enable is the CH32 expander's EXIO3, not a GPIO (WsC5::setAmp). Only
+// ever driven on; the NS4150B quiets on its own while the samples are silence.
+static void amp(bool on) { if (on) WsC5::setAmp(true); }
 #elif defined(SOUND_AMP_ON_EXPANDER)
 }  // namespace Sound
 void nmtechExpanderSet(uint8_t mask, bool high);   // main.cpp
@@ -771,7 +846,7 @@ static void playNow(uint8_t id) {
     amp(false);
     silence(buf, 24);
     i2s_zero_dma_buffer(PORT);
-    i2s_stop(PORT);
+    CLOCKS_OFF();
 }
 #else
 // The whole sound, at full level (free() it). nullptr: silent, or no memory.
@@ -821,7 +896,7 @@ static void playNow(uint8_t id) {
     amp(false);
     silence(buf, 24);         // let the DMA drain before the clocks stop
     i2s_zero_dma_buffer(PORT);
-    i2s_stop(PORT);
+    CLOCKS_OFF();
 }
 
 #if SQW_FILM_SOUND
@@ -859,7 +934,7 @@ static void playFilm() {
     amp(false);
     silence(buf, 24);
     i2s_zero_dma_buffer(PORT);
-    i2s_stop(PORT);
+    CLOCKS_OFF();
     FilmSound::stopped();
 }
 #endif
@@ -900,7 +975,7 @@ static void playTicks() {
     amp(false);
     silence(buf, 24);
     i2s_zero_dma_buffer(PORT);
-    i2s_stop(PORT);
+    CLOCKS_OFF();
 }
 
 static void soundTask(void*) {
@@ -963,7 +1038,7 @@ void begin() {
     // The codec's power-up wants its clocks running; the driver starts them
     // on install. Set the codec up, then park the clocks until a sound.
 #if SOUND_NO_CODEC
-    i2s_stop(PORT);
+    CLOCKS_OFF();
     s_q = xQueueCreate(4, sizeof(uint8_t));
     xTaskCreatePinnedToCore(soundTask, "sound", 5120, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
     s_ok = s_q && s_task;
@@ -977,7 +1052,7 @@ void begin() {
 #if !defined(TAB5)                          // the ES8388 has no ID to read
     const uint8_t id1 = rd(0xFD), id2 = rd(0xFE);
 #endif
-    i2s_stop(PORT);
+    CLOCKS_OFF();
     if (!ok) { Serial.println("[sound] codec setup failed"); return; }
     s_q = xQueueCreate(4, sizeof(uint8_t));
     xTaskCreatePinnedToCore(soundTask, "sound", 5120, nullptr, 2, &s_task, portNUM_PROCESSORS > 1 ? 1 : 0);   // one core on the C5 (#121)
@@ -1038,7 +1113,14 @@ void newDevice(uint8_t type, bool mustHear) {
     const SoundKit::Event ev = SoundKit::eventFor((DetectionType)type);
     // A kind that is set to SILENT does not use up the quiet between two sounds.
     if (Settings::soundPick(ev) == SoundKit::PICK_OFF || !mayNow(true, false)) return;
-    if (SoundKit::mayPlay(gate, Settings::soundOften(), ev, mustHear, millis())) ask((uint8_t)(EVENT + ev));
+    if (!SoundKit::mayPlay(gate, Settings::soundOften(), ev, mustHear, millis())) return;
+#if defined(WAVESHARE_C5)
+    // Its owner's two: a drone swooshes past, and an Axon body camera oinks
+    // before the sound every police find makes.
+    if (type == (uint8_t)DetectionType::DRONE) { ask((uint8_t)Id::DRONE); return; }
+    if (type == (uint8_t)DetectionType::AXON) ask((uint8_t)Id::OINK);
+#endif
+    ask((uint8_t)(EVENT + ev));
 }
 void sampleEvent(uint8_t ev) { if (ev < SoundKit::EV_COUNT) ask((uint8_t)(EVENT + ev)); }
 #if SQW_FILM_SOUND

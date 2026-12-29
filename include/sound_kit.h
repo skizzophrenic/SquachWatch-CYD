@@ -62,7 +62,7 @@ constexpr uint8_t  PARTS_MAX = 12;
 const Recipe& recipe(uint8_t set, uint8_t ev);
 // The sounds outside the sets: a pet's own, and the show's.
 enum Extra : uint8_t { X_CLIPPY = 0, X_TOAST_POP, X_LAND_TOASTER, X_LAND_YETI, X_WD_TICK,
-                       X_SHOW_STING, X_SHOW_JINGLE, X_SHOW_SIREN, X_SHOW_OUTRO, X_COUNT };
+                       X_SHOW_STING, X_SHOW_JINGLE, X_SHOW_SIREN, X_SHOW_OUTRO, X_DRONE, X_OINK, X_COUNT };
 const Recipe& extra(uint8_t x);
 
 // When each part starts, in ms; the return is how long the parts run.

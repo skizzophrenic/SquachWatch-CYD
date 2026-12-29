@@ -42,6 +42,8 @@ namespace Sound {
         SHOW_JINGLE,      // ALL: a commercial's jingle
         SHOW_SIREN,       // ALL: two-tone sirens under BREAKING NEWS
         SHOW_OUTRO,       // ALL: the band plays the show out
+        DRONE,            // the Waveshare C5 2.8": a drone swooshes past
+        OINK,             // the Waveshare C5 2.8": an Axon body camera
         COUNT
     };
 

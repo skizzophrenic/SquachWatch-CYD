@@ -49,6 +49,11 @@ static const Part SHOW_JINGLE[] = { BEEP(784, 0, 90, TRI, 10), BEEP(988, 0, 90, 
 static const Part SHOW_SIREN[] = { BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0), BEEP(880, 0, 220, SAW, 0), BEEP(660, 0, 220, SAW, 0) };
 static const Part SHOW_OUTRO[] = { BEEP(392, 0, 170, TRI, 10), BEEP(494, 0, 170, TRI, 10), BEEP(587, 0, 170, TRI, 10),
                                    BEEP(494, 0, 170, TRI, 10), BEEP(392, 0, 360, TRI, 0) };
+// PR 80's two for the Waveshare C5 2.8", from bobsdinner-cell: a drone going
+// past, and an oink.
+static const Part DRONE[]      = { { AIR, 0, 0, 0, 540, 0, 30, 45, 120, { 300, 2800, 1100, 250 }, {}, { 0.8f } } };
+static const Part OINK[]       = { BEEP(330, 190, 130, SAW, 45), { NOISE, 0, WITH, 0, 130, 45, 4, 60, 30 },
+                                   BEEP(380, 210, 170, SAW, 0),  { NOISE, 0, WITH, 0, 170, 0, 4, 60, 30 } };
 #undef BEEP
 // The Bigfoot whoop, twice, echoing through the trees.
 static const Part WATCH_HIT[]  = {
@@ -100,6 +105,7 @@ static const Recipe EXTRAS[X_COUNT] = {
     { SND(LAND_YETI), 0, 0, 0, 0, "" }, { SND(WD_TICK), 0, 0, 0, 0.35f, "" },
     { SND(SHOW_STING), 80, 0.25f, 0.3f, 0, "" }, { SND(SHOW_JINGLE), 0, 0, 0, 0, "" },
     { SND(SHOW_SIREN), 0, 0, 0, 0.6f, "" }, { SND(SHOW_OUTRO), 60, 0.2f, 0.25f, 0, "" },
+    { SND(DRONE), 0, 0, 0, 0, "" }, { SND(OINK), 0, 0, 0, 0, "" },
 };
 #undef SND
 
