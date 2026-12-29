@@ -51,7 +51,7 @@ public:
     // here or it reads straight off the end -- a LoadStoreError panic, found
     // on that board on 2026-09-20 and the reason FramePush::push() takes a
     // buffer and a size rather than a sprite.
-#if defined(CYD35)
+#if defined(CYD35) && defined(ARDUINO)
     // The window-write guard. TFT_eSprite::setWindow() clamps the window it
     // is handed to width()/height(), and those report the VIEWPORT, not the
     // buffer -- so on a 480x160 buffer under a 480x320 viewport it will

@@ -300,7 +300,7 @@ MovieLabel mPole(TFT_eSPI& t, uint32_t tt) {
     }
     poleAt(t, px, top, gy, 1, tt, true);
     const int qx = scrX() + scrW() - SX(34); const float up = out3(prog(tt, 13400, 15800));
-    if (up > 0) { const bool cl = clipOn(t, scrX(), scrY(), scrW(), gy - scrY()); poleAt(t, qx, gy - (int)(up * (gy - top)), gy, -1, tt, true); if (cl) t.resetViewport(); clipOn(t, scrX(), scrY(), scrW(), scrB() - scrY()); }
+    if (up > 0) { const bool cl = clipOn(t, scrX(), scrY(), scrW(), gy - scrY()); poleAt(t, qx, gy - (int)(up * (gy - top)), gy, -1, tt, true); if (cl) vpEnd(t); clipOn(t, scrX(), scrY(), scrW(), scrB() - scrY()); }
     // the log
     const int lw = SX(136), lx = scrX() + (scrW() - lw) / 2, ly = scrY() + SY(4), LH = SY(11) > 12 ? SY(11) : 12, rows = H < 180 ? 3 : 5;
     int n = 0; for (int i = 0; i < 4; i++) if (tt >= 1000 + i * 3000u + 1650) n = i + 1;
@@ -563,7 +563,7 @@ MovieLabel mBride(TFT_eSPI& t, uint32_t tt) {
     const float up = tt < 14600 ? out3(prog(tt, 9200, 10800)) : 1 - prog(tt, 14600, 15600);   // up out of the slab; and back down into it
     {   const bool cl2 = clipOn(t, scrX(), scrY(), scrW(), gy - SY(24) - scrY() + (int)(up * SY(8)));
         squachy(t, CAST_BRIDE, sx, gy - SY(16) + (int)((1 - up) * SY(56)), tt, 0.85f, tt > 11000 && tt < 13000, tt >= 14600 ? VP::SAD : tt > 11000 && tt < 13400 ? VP::CHEER : VP::NONE);
-        if (cl2) t.resetViewport();
+        if (cl2) vpEnd(t);
         clipOn(t, scrX(), scrY(), scrW(), scrB() - scrY()); }
     if (tt < 11000) return { "IT'S ALIVE!", scrX() + SX(76), scrY() + SY(12) };
     if (tt < 13200) return { "HELLO, WORLD.", sx, scrY() + SY(12) };

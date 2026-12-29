@@ -711,13 +711,13 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
             if (isGame) gameFx(t, now, d.x0, d.y0, dw, dh);
             capX = d.x0 > sx0 ? d.x0 : sx0; capW = (d.x0 + dw < sx1 ? d.x0 + dw : sx1) - capX; capTop = d.y0 > 0 ? d.y0 : 0;
             if (textPlace() != 1) filmCaption(t, d.x0, capTop, dw);
-            if (cl) t.resetViewport();
+            if (cl) vpEnd(t);
             if (work) {   // the curtains' foot back over what the decoder left there; the strip covers the rest
                 const bool c2 = clipOn(t, 0, sb, W, riffFloor() - sb);
                 filmCurtains(t, now, sx0, sx1);
-                if (c2) t.resetViewport();
+                if (c2) vpEnd(t);
             }
-        } else if (cl) t.resetViewport();
+        } else if (cl) vpEnd(t);
     }
     if (now - s_filmLog >= 5000 && s_filmDecN) {
         s_filmLog = now;
@@ -817,7 +817,7 @@ void segBackRow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
             clapper(t, tt, 47 + s_loop % 50);
         }
         if (!titleOn && !endOn) filmDust(t, now);
-        if (cl) t.resetViewport(); else curtainSides(t, now);
+        if (cl) vpEnd(t); else curtainSides(t, now);
     }
     if (titleOn) {
         char ttl[64]; featureTitle(f, g, ttl, sizeof ttl);
@@ -902,7 +902,7 @@ void segCreature(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         } else if (title) t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), rgb(10, 20, 10));
         else { lab = playMovie(t, m, tt, nullptr, m); if (MV_BOOM[m]) boomMic(t, tt, MV_BOOM[m], scrX() + scrW() * 40 / 100); clapper(t, tt, 13 + s_creatureN); }
         if (!host) filmDust(t, now);
-        if (cl) t.resetViewport(); else curtainSides(t, now);
+        if (cl) vpEnd(t); else curtainSides(t, now);
     }
     if (title) titleCardFor(t, ft, segT < INT ? "CREATURE DOUBLE FEATURE: PART ONE" : "CREATURE DOUBLE FEATURE: PART TWO", MV_TITLES[m][0], rgb(154, 255, 106), rgb(20, 70, 10), nullptr);
     if (intermission) {
@@ -948,7 +948,7 @@ void segTrailer(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         if (i < 4) { s_mute = true; playMovie(t, c.movie, c.at + segT % CUT, nullptr, c.movie); s_mute = false; if (segT % CUT < 90) t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), C_BLACK); }
         else t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), rgb(22, 10, 34));
         filmDust(t, now);
-        if (cl) t.resetViewport(); else curtainSides(t, now);
+        if (cl) vpEnd(t); else curtainSides(t, now);
     }
     if (i < 4) {
         bar(t, scrX(), stageB() - SY(30), scrW(), SY(26), rgb(6, 4, 10));
@@ -1003,7 +1003,7 @@ void segSerial(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
             clapper(t, tt, ch + 1);
         } else t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), segT < RECAP ? rgb(30, 28, 24) : rgb(17, 17, 17));
         filmDust(t, now);
-        if (cl) t.resetViewport(); else curtainSides(t, now);
+        if (cl) vpEnd(t); else curtainSides(t, now);
     }
     if (segT < RECAP) {
         plainC(t, F_NEWS, W / 2, scrY() + SY(12), "PREVIOUSLY, ON THE TAG STRIKES BACK...", scrW() - SX(12), 12, rgb(232, 216, 176));
@@ -1059,7 +1059,7 @@ void segShort(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         }
         filmDust(t, now);
         if ((segT % 7000) < 120) dot3(t, scrX() + scrW(), scrY(), at4(-16, 12, 6, 0), C_WHITE);   // the reel-change cue
-        if (cl) t.resetViewport(); else curtainSides(t, now);
+        if (cl) vpEnd(t); else curtainSides(t, now);
     }
     if (segT < tTitle) {
         char ttl[40]; put(ttl, L.title); char* l2 = strchr(ttl, '|'); if (l2) *l2++ = 0;
@@ -1119,7 +1119,7 @@ void segCardBump(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         filmWork(work, workLen);
         s_film16On = false;
         if (Theater::frame(at, filmSink, &d, work, workLen)) film16(d, 0, W, sb, fw, fh);
-        if (cl) t.resetViewport(); else curtainSides(t, now);
+        if (cl) vpEnd(t); else curtainSides(t, now);
         // its words, when it has a .cap, low over the picture (the remote's TEXT sets the size)
         s_filmMs = at;
         const int cw = dw < W ? dw : W, cx = (W - cw) / 2, cb = (sb + dh) / 2 < sb ? (sb + dh) / 2 : sb;

@@ -6,6 +6,7 @@
 #include <string>
 #include "film_sound.h"
 #include "word_ram.h"
+#include "box_clip.h"
 #include "row_pen.h"
 #include "ui_signal.h"
 #include "void_eye.h"       // the Void Squachy's stars, as his outfit runs them
@@ -868,12 +869,20 @@ void txtClipNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, uint8_t si
 }
 // A viewport that starts at the very corner reads as a resize to the
 // frame's own sprite (main.cpp's ResizableSprite), so a clip never starts there.
+#if defined(CYD35)
+// Drawn in two halves: a viewport would lose which one this is (box_clip.h).
+BoxClip::Keep s_vpKeep; bool s_vpIn = false;
+void vpSet(TFT_eSPI& t, int x, int y, int w, int h) { if (s_vpIn) BoxClip::out(t, s_vpKeep); s_vpKeep = BoxClip::in(t, x, y, w, h); s_vpIn = true; }
+void vpEnd(TFT_eSPI& t) { if (s_vpIn) BoxClip::out(t, s_vpKeep); s_vpIn = false; }
+#else
+void vpEnd(TFT_eSPI& t) { t.resetViewport(); }
 void vpSet(TFT_eSPI& t, int x, int y, int w, int h) { if (x <= 0 && y <= 0) { w += x; h += y - 1; x = 0; y = 1; } t.setViewport(x, y, w, h, false); }
+#endif
 void bnNow(TFT_eSPI& t, int x, int y, const char* s, uint16_t c, BS z, int cl, int cr) {
     const bool clip = cl > -30000 && s_fb;
     if (clip) { if (cr <= cl) return; vpSet(t, cl, y - 2, cr - cl, bnH(z) + 6); }
     Theme::drawBangersText(t, x, y, s, c, z);
-    if (clip) t.resetViewport();
+    if (clip) vpEnd(t);
 }
 // ---- the show's own faces (show_fonts.h) -------------------------------------
 // A queued word's font byte: 0 the 6x8, 1-3 Bangers, 16 and up a show face:
@@ -1315,7 +1324,7 @@ void drawBg(TFT_eSPI& t, Settings::Background bg, const DetectionEngine& eng, ui
 // A picture inside a box, cut off at the box's edges, the way a broadcast
 // frames a guest. Only where the frame is a whole buffer.
 bool clipOn(TFT_eSPI& t, int x, int y, int w, int h) { if (!s_fb) return false; vpSet(t, x, y, w, h); return true; }
-void clipOff(TFT_eSPI& t) { t.resetViewport(); }
+void clipOff(TFT_eSPI& t) { vpEnd(t); }
 
 // Kinds of guest: a word and a colour for the card's header and portrait.
 struct Kind { const char* word; uint16_t c; Pal pal; };

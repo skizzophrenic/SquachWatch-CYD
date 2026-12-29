@@ -256,7 +256,7 @@ void segSwGuest(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         for (int s = -1; s <= 1; s += 2) soft4(t, cx + s * SX(55), cb, at4(-7, -26, 14, 24), SY(5), rgb(134, 44, 62));
         if (gone <= 0) swRouter(t, cx, seat, us, SW_CALL_BARS[j], guest && in < 1500, now);
         else if (j >= 8) { const int ax = cx + SX(30), ay = cb - SY(34); for (int k = -1; k <= 1; k++) t.drawLine(ax + k, ay, ax + SX(4) + k, ay - SY(11), rgb(196, 200, 214)); t.fillCircle(ax + SX(4), ay - SY(11), SY(2) + 1, rgb(230, 232, 240)); }   // one antenna, still showing
-        t.resetViewport();
+        vpEnd(t);
         swBars(t, m.x + SX(6), m.y + SY(25), SW_CALL_BARS[j], 0.75f);
         if (SW_CALL_BARS[j] == 0 && ((now / 500) & 1)) lbl(t, m.x + SX(42), m.y + SY(16), "NO SIGNAL", rgb(255, 90, 80), SX(90), (int)(10 * K));
     }
@@ -303,7 +303,7 @@ void swRaysIn(TFT_eSPI& t, int x, int y, int w, int h, uint32_t now) {
         fillTri(t, cx, cy, cx + (int)(R * cosf(a0)), cy + (int)(R * sinf(a0)), cx + (int)(R * cosf(a1)), cy + (int)(R * sinf(a1)),
                        i & 1 ? rgb(120, 19, 110) : rgb(120, 104, 14));
     }
-    t.resetViewport();
+    vpEnd(t);
 }
 void swAdAgain(TFT_eSPI& t, uint32_t now, uint32_t segT, int j) {
     constexpr float FX = 0.37f, FY = 0.24f, FW = 0.56f, FH = 0.53f;   // the frame's place in its picture

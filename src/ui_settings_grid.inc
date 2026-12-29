@@ -429,10 +429,10 @@ static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t no
     if (him && !ser && (c == M_HOME || !Settings::boringMode())) {
         // Himself, in whatever he has on.
         const int cx = ix + is / 2, bot = wide ? y + h - 2 : y + h - bw + 1, top = wide && bot - is - 12 > y + 2 ? bot - is - 12 : y + 2;   // beside the words: no wider than a picture
-        t.setViewport(x + 1, top, w - 2, bot - top, false);
+        const BoxClip::Keep whole = BoxClip::in(t, x + 1, top, w - 2, bot - top);
         const float k = (float)(bot - top) * SQ_K / 100.0f;
         Squachy::drawWaving(t, cx, bot + (int)(SQ_Y * k), now, k);
-        t.resetViewport();
+        BoxClip::out(t, whole);
     } else {
         for (int p = 0; p < 2; p++) for (int j = 0; j < 16; j++) {
             const uint16_t ink = p ? mix(Theme::WHITE, col, 70 - 4 * j) : Theme::BG;

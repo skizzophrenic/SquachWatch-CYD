@@ -103,6 +103,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/signatures.cpp \
             $(SRC)/remote_id.cpp \
             $(SRC)/clock.cpp \
+            $(SRC)/draw_band.cpp \
             $(SRC)/blackbox.cpp \
             $(SRC)/fastmem.cpp \
             $(SRC)/log_index.cpp \

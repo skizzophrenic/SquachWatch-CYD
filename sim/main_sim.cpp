@@ -117,6 +117,7 @@ void simSenseStep(uint32_t now);
 #include "ui_lorasettings.h"
 #include "ui_lorachat.h"
 #include "lora_channels.h"
+#include "draw_band.h"
 #include "lora_sim.h"           // the made-up band the LORA page reads
 #include "news_feed.h"          // SQUACHSIM_NEWS: NEWSROOM's headlines from a file
 
@@ -972,7 +973,12 @@ int main(int argc, char** argv) {
     // LORA CHATS from frame 10, so the capture shows forty keys of it typed.
     const uint32_t loraTypeAt = now + (uint32_t)(screen == "lorasettings" ? 30 : screen == "lorachat" ? 10 : frames) * STEP_MS;
     size_t loraTyped = 0;
+    // SQUACHSIM_HALF=1: draw the bottom half the way the 3.5" CYD does, through
+    // the top of the frame with row 0 moved up. The top half of the picture is
+    // then the bottom half of the usual one, to the pixel (sim/halves_check.sh).
+    const bool bottomHalf = getenv("SQUACHSIM_HALF") != nullptr;
     auto tick = [&](uint32_t t) {
+        if (bottomHalf) { DrawBand::set(H / 2, H); frame.setViewport(0, -H / 2, W, H, true); }
         SimClock::nowMs = t;
         if      (screen == "clear")    { Theme::setRedGlyph(!Squachy::th3Unlocked()); uiClearEmoteTick(t); uiClearTick(frame, t, engine, true, false); if (getenv("SQUACHSIM_LISTEN")) uiListenRow(frame, t, t - 2300, t - 200, Theme::computeButtonBar(frame.width(), frame.height()).y - 4);
                                          if (headsUp || simToast || getenv("SQUACHSIM_POWEROFF")) Theme::drawToast(frame, t); }
@@ -1516,6 +1522,9 @@ int main(int argc, char** argv) {
 #endif
         // The board's frame is 8 bits; the emulator's is 565. The tape works
         // on an 8-bit copy, filled before and put back after.
+#if defined(CYD35)
+        uiSignalSetBuffer(nullptr, 0, 0);       // half a frame at a time: no tape look, as on the board
+#else
         static std::vector<uint8_t> shadow; static uint16_t* px = nullptr; static size_t npx = 0;
         npx = (size_t)W * H; shadow.assign(npx, 0); px = (uint16_t*)frame.getPointer();
         uiSignalSetBuffer(shadow.data(), W, H);
@@ -1524,6 +1533,7 @@ int main(int argc, char** argv) {
             [] { static const uint8_t blue[] = {0, 11, 21, 31};
                  for (size_t i = 0; i < npx; i++) { const uint8_t c = shadow[i];
                      px[i] = (uint16_t)(((c & 0xE0) << 8) | ((c & 0xC0) << 5) | ((c & 0x1C) << 6) | ((c & 0x1C) << 3) | blue[c & 3]); } });
+#endif
         uiSignalInit(frame);
     }
     else if (screen == "desk")       {

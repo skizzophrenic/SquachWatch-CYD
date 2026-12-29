@@ -4,6 +4,7 @@
 #include "sd_save.h"
 #include "ui_ask.h"
 #include "plain_words.h"
+#include "box_clip.h"
 #include "film_sound.h"
 #include "show_memory.h"
 #include "gnss.h"
