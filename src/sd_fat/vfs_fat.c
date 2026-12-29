@@ -1,4 +1,4 @@
-/* SquachWatch: esp-idf v4.4.6 components/fatfs, built for 512-byte sectors. See fat512.h. */
+/* DSQWatch, taken from SquachWatch-CYD (https://github.com/skizzophrenic/SquachWatch-CYD): esp-idf v4.4.6 components/fatfs, built for 512-byte sectors. See fat512.h. */
 #include "fat512.h"
 #if SQW_FAT512
 // Copyright 2015-2016 Espressif Systems (Shanghai) PTE LTD

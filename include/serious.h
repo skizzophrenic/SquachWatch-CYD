@@ -1,4 +1,4 @@
-// SquachWatch-CYD -- the look of the main screens: an instrument's.
+// DSQWatch -- the look of the main screens: an instrument's.
 //
 // The startup, home, alert, HUNT, LOG and MORE INFO screens are drawn
 // here. Every other screen has its own layout and takes the plain colours, the
@@ -6,6 +6,10 @@
 // the touch code, no more.
 //
 // Everything here is drawn in colours an 8-bit frame holds exactly.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include "state.h"

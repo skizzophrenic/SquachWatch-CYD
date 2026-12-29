@@ -1,3 +1,9 @@
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 # Stamps the current git tag/commit into the firmware as FIRMWARE_VERSION,
 # shown in the title bar and on DIAGNOSTICS. Falls back to "unknown"
 # if git isn't available or this isn't a git checkout at all -- never

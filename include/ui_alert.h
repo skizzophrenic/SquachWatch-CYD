@@ -1,10 +1,14 @@
-// SquachWatch-CYD — the full-screen ALERT card.
+// DSQWatch — the full-screen ALERT card.
 //
 // What it is, how near and which way it is going, the last minute of signal,
 // where to look for it and what to do about it; or, for something that came
 // along with you, the way it took. Five buttons: RING (or HUNT), WATCH,
 // SNOOZE, IGNORE, INFO. It is drawn by ui_serious.cpp from the plain data in
 // alert_skin.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

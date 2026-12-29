@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // The classic ESP32 has 8 KB of RTC slow memory that nothing else was using.
 // Either core can read and write it a byte at a time, but slowly, and nothing
 // can DMA from it: right for a list that is looked at now and then, wrong for

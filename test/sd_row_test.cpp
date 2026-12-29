@@ -1,8 +1,12 @@
-// SquachWatch-CYD: the SD log's row, src/sd_row.cpp.
+// DSQWatch: the SD log's row, src/sd_row.cpp.
 //
 // The card is the record that outlives the board's own. A comma or a line
 // break in a name a stranger picked must not shift the columns after it, or
 // start a row of its own.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "sd_row.h"
 #include "test_util.h"
 #include <cstdio>

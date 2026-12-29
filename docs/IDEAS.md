@@ -1,5 +1,11 @@
 # Ideas
 
+> **Attribution:** DSQWatch is a modified version of
+> [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by
+> TalkingSasquach and contributors, licensed under the GNU GPL v3.0. This file was
+> changed for DSQWatch in December 2026 and stays under the same license, see
+> [LICENSE](../LICENSE).
+
 Things worth building. A few have shipped since they were written down; those
 are marked with the version they shipped in and kept here for the record.
 Each one carries what it would

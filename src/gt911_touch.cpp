@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 #if defined(CYD32C) || defined(CYD35C)
 #include "gt911_touch.h"
 #include <Arduino.h>

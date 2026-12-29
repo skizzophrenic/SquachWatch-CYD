@@ -1,4 +1,8 @@
-// SquachWatch-CYD -- MY ALERTS. See include/ui_myalerts.h.
+// DSQWatch -- MY ALERTS. See include/ui_myalerts.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_myalerts.h"
 #include "page_ui.h"
 #include "my_alerts.h"

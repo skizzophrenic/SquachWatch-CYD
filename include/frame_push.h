@@ -1,4 +1,4 @@
-// SquachWatch-CYD — pushing the frame buffer without waiting on the wire.
+// DSQWatch — pushing the frame buffer without waiting on the wire.
 //
 // Every screen is drawn into an 8-bit sprite and shipped to the panel by
 // TFT_eSPI's own 8-bit push: convert one line of 8-bit colour into the 16-bit
@@ -15,6 +15,10 @@
 // (A second driver is what the DMA attempt was, and the engine never
 // completed a single transfer under it. That path is closed; this is the
 // other way round to the same 7 ms.)
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <Arduino.h>
 

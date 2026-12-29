@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the trail: what a device's sightings add up to.
+// DSQWatch — the trail: what a device's sightings add up to.
 //
 // Two things the alert card draws that the engine's rows did not keep: the
 // last minute of a device's signal, and the places it was heard at. Both are
@@ -8,6 +8,10 @@
 //
 // Header-only on purpose: it is arithmetic over a Detection, and the engine
 // is swapped for sim/detection_sim.cpp in the emulator.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include "state.h"

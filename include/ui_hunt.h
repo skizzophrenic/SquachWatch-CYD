@@ -1,9 +1,13 @@
-// SquachWatch-CYD — HUNT MODE: how strong the hunted target is, right now
+// DSQWatch — HUNT MODE: how strong the hunted target is, right now
 // (DetectionEngine::huntMeter, hunt_meter.h). No magnetometer on this
 // hardware, so this deliberately isn't a self-orienting compass -- it's
 // a strength meter you sweep by hand/body the way real fox-hunting
 // works with a plain omnidirectional receiver: rotate to find where
 // the signal fades, walk toward where it doesn't.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include "detection.h"

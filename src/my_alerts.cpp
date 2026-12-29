@@ -1,4 +1,8 @@
-// SquachWatch-CYD — MY ALERTS storage. See include/my_alerts.h.
+// DSQWatch — MY ALERTS storage. See include/my_alerts.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "my_alerts.h"
 #include <Preferences.h>
 #include <string.h>

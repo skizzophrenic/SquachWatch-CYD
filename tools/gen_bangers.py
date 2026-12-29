@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 """Make one Bangers glyph set for include/bangers_font.h.
 
     python tools/gen_bangers.py SM 22          # prints the C for size SM at 22 pt

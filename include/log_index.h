@@ -1,4 +1,4 @@
-// SquachWatch-CYD — which of the black box's kept sightings the LOG shows.
+// DSQWatch — which of the black box's kept sightings the LOG shows.
 //
 // The LOG is the engine's RAM ring (this boot) followed by every sighting the
 // black box kept in flash. The flash has a record for every time a device was
@@ -9,6 +9,10 @@
 // This keeps one row per device (MAC + type): the live row if the ring has
 // it, else its newest kept sighting. Built by one walk of the flash when the
 // LOG opens and whenever the ring changes, at most once a second.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include "blackbox.h"

@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // Settings as pages of buttons (ui_settings_grid.inc), on every board with a
 // touch panel. The boards that only have keys keep the list: SQW_GRID says
 // which this is. The pages behind Settings draw their rows with these too.

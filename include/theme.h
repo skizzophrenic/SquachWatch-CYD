@@ -1,6 +1,10 @@
-// SquachWatch-CYD — SquachWare theme tokens + draw helpers
+// DSQWatch — SquachWare theme tokens + draw helpers
 // RGB565 values mapped from the user's SquachWare CSS variables
 // (see docs/SQUACHWARE-AESTHETIC.md for the full mapping).
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include "state.h"

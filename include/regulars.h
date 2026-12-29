@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the regulars: devices he sees day after day.
+// DSQWatch — the regulars: devices he sees day after day.
 //
 // A device seen on three different days gets a name from a short list --
 // the Ring you pass every morning is Gary from then on -- and Squachy
@@ -6,6 +6,10 @@
 // when the table is full the stranger not seen for longest makes room, and a
 // named one only when there are no strangers left. Days come from the clock,
 // so nothing becomes a regular until it is set.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include "state.h"

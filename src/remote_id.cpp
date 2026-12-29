@@ -1,4 +1,8 @@
-// SquachWatch-CYD — ASTM F3411 Remote ID decoder. See remote_id.h.
+// DSQWatch — ASTM F3411 Remote ID decoder. See remote_id.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "remote_id.h"
 #include <string.h>
 

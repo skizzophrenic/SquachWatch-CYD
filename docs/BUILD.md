@@ -1,4 +1,10 @@
-# Building SquachWatch-CYD
+# Building DSQWatch
+
+> **Attribution:** DSQWatch is a modified version of
+> [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by
+> TalkingSasquach and contributors, licensed under the GNU GPL v3.0. This file was
+> changed for DSQWatch in December 2026 and stays under the same license, see
+> [LICENSE](../LICENSE).
 
 The friendliest possible walkthrough. If you have a CYD board and
 a computer, you can flash this in about ten minutes.
@@ -41,8 +47,8 @@ pipx install platformio
 ## Get the code
 
 ```sh
-git clone <this repository> SquachWatch-CYD
-cd SquachWatch-CYD
+git clone <this repository> DSQWatch
+cd DSQWatch
 ```
 
 If you don't have `git`, you can also download a ZIP from GitHub
@@ -77,7 +83,7 @@ For a 2.8" CYD, start with `cyd-fast`; a solid white screen means try
 ## Build and flash
 
 **From VS Code:**
-1. Open the `SquachWatch-CYD` folder (File → Open Folder).
+1. Open the `DSQWatch` folder (File → Open Folder).
 2. Click the PlatformIO sidebar icon (the alien-head).
 3. Under "Project Tasks" → "cyd-fast" (or your board's environment) →
    "General" → click **Upload**.
@@ -115,7 +121,7 @@ The CYD will reboot and:
    boards need none.) Boards updating
    from older firmware get a **SKIP** button that keeps the touch they
    had. Walk away and it carries on booting and asks again next time.
-2. Show the **SquachWatch splash** for about three seconds.
+2. Show the **DSQWatch splash** for about three seconds.
 3. On the very first boot, show the **colour check**: the words RED,
    GREEN and BLUE. If they don't match their colours, tap **INVERT**
    and **ORDER** until they do, then **DONE**.

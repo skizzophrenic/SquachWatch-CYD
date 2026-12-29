@@ -1,4 +1,8 @@
-// SquachWatch-CYD — wall-clock time. See clock.h.
+// DSQWatch — wall-clock time. See clock.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "version.h"
 #include "fastmem.h"
 #include "serial_hello.h"

@@ -1,12 +1,16 @@
-# SquachWatch-CYD -- the flash layout of the 4 MB boards.
+# DSQWatch -- the flash layout of the 4 MB boards.
 #
-# One slot for SquachWatch, as large as the chip allows: it is installed over
+# One slot for DSQWatch, as large as the chip allows: it is installed over
 # USB, so there is no second slot to receive an update into.
 #
 # nvs, otadata and coredump sit where every earlier layout had them, and so
 # does the black box, in the unlisted 128 KB at 0x3D0000 (src/blackbox.cpp).
 # A USB install onto this layout keeps the settings, the PIN, the log and the
 # crash history.
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #
 # Name,   Type, SubType, Offset,   Size
 nvs,      data, nvs,     0x9000,   0x5000,

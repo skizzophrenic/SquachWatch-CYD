@@ -1,4 +1,4 @@
-// SquachWatch-CYD — TFT_eSPI setup for the 3.2" capacitive CYD (Sunton
+// DSQWatch — TFT_eSPI setup for the 3.2" capacitive CYD (Sunton
 // ESP32-2432S032C): an ST7789 on HSPI 12/13/14, backlight on 27, and a GT911
 // capacitive panel on I2C rather than an XPT2046 -- so no TOUCH_CS: GPIO33 is
 // the touch chip's SDA here, and TFT_eSPI must never drive it.
@@ -6,9 +6,13 @@
 // Pulled in via -include in platformio.ini's [env:cyd32c], ahead of TFT_eSPI's
 // own User_Setup, so nothing in the library tree is edited. The panel's
 // inversion is set in panel_colors.h, not by the define below.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 
-#define USER_SETUP_INFO    "SquachWatch-CYD / Sunton 3.2 inch capacitive (ESP32-2432S032C) / ST7789"
+#define USER_SETUP_INFO    "DSQWatch / Sunton 3.2 inch capacitive (ESP32-2432S032C) / ST7789"
 
 #define ST7789_DRIVER
 #define TFT_WIDTH   240

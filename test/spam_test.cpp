@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the spam flood: when one type of tracker goes quiet.
+// DSQWatch — the spam flood: when one type of tracker goes quiet.
 //
 // What this guards: a flood of fake tags, each from a fresh address, used to
 // raise an alert per fake -- 91 in 22 minutes at a hacker convention. The
@@ -7,6 +7,10 @@
 // strays spread over half an hour never add up to a flood, the flood gets
 // exactly one alert, it ends on its own, and one type's flood never quiets
 // another type.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "spam_watch.h"
 

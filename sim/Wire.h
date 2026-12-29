@@ -1,5 +1,9 @@
-// SquachWatch-Sim — I2C shim. Reports no device on the bus: the emulated board
+// DSQWatch-Sim — I2C shim. Reports no device on the bus: the emulated board
 // is the 2.8" CYD, with the resistive XPT2046.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <cstdint>
 #include <cstddef>

@@ -1,4 +1,4 @@
-// SquachWatch-Sim — injected touch state.
+// DSQWatch-Sim — injected touch state.
 //
 // The firmware's pollTouch() reads the XPT2046 driver and maps raw ADC
 // values into screen coordinates itself (rotation, axis swap, flip, the
@@ -10,6 +10,10 @@
 // The screen->raw inversion lives in the harness (main_live.cpp), which
 // has the screen dimensions and rotation to do it with; the shimmed
 // driver below just hands back whatever was put here.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <cstdint>
 

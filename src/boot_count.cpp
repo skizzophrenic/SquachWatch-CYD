@@ -1,4 +1,8 @@
-// SquachWatch-CYD -- how many times this board has started. See boot_count.h.
+// DSQWatch -- how many times this board has started. See boot_count.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "boot_count.h"
 #include <Preferences.h>
 

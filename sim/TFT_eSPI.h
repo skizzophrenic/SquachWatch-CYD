@@ -1,4 +1,4 @@
-// SquachWatch-CYD PC emulator — TFT_eSPI/TFT_eSprite shim.
+// DSQWatch PC emulator — TFT_eSPI/TFT_eSprite shim.
 //
 // The real TFT_eSPI library makes exactly 6 methods virtual --
 // drawPixel, drawChar, readPixel, setWindow, pushColor, and the
@@ -32,6 +32,10 @@
 // four flat bands. Rendering this faithfully is the difference between
 // previewing the device and previewing something prettier than the
 // device, and it cost real work to find that out the slow way.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdlib.h>
 #include <Arduino.h>      // must precede the font table: it defines PROGMEM

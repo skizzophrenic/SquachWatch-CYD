@@ -1,4 +1,8 @@
-// SquachWatch-Sim — reset-reason shim (diagnostics screen only).
+// DSQWatch-Sim — reset-reason shim (diagnostics screen only).
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 typedef enum {
     ESP_RST_UNKNOWN = 0, ESP_RST_POWERON, ESP_RST_EXT, ESP_RST_SW,

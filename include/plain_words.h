@@ -1,8 +1,12 @@
-// SquachWatch-CYD — one set of plain words for what was caught
+// DSQWatch — one set of plain words for what was caught
 //
 // The card, the LOG, HUNT and Settings each had their own: AXON,
 // AXON BODY, HIGH CONF, -48 dBm. What a device is, how close it is and how
 // sure the match is read the same everywhere now, from here.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include "state.h"
 

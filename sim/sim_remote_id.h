@@ -1,4 +1,4 @@
-// SquachWatch-CYD PC emulator -- a made-up drone's own Remote ID broadcast.
+// DSQWatch PC emulator -- a made-up drone's own Remote ID broadcast.
 //
 // Three real ASTM F3411 adverts (Basic ID, Location, System) pushed through
 // the engine's mergeRemoteId(), which in the emulator runs the REAL decoder,
@@ -9,6 +9,10 @@
 // Placed round Bluff Creek, the project's one example place (never any other
 // real location): the aircraft ~350 m north-east at 120 m, the pilot ~70 m
 // off the board. Used by the one-shot renderer.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include "detection.h"
 #include <string.h>

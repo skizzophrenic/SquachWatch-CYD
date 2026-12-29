@@ -1,4 +1,4 @@
-// SquachWatch-CYD PC emulator — render harness.
+// DSQWatch PC emulator — render harness.
 //
 // Builds the project's real UI code (theme.cpp, ui_*.cpp)
 // natively and renders a chosen screen to a PNG, so layout and sizing
@@ -12,6 +12,10 @@
 // What this is NOT: the detection engine behind it is a stand-in with
 // no radios (see detection_sim.cpp), so this shows how screens render,
 // not whether the real matching logic works.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

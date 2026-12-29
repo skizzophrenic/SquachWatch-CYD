@@ -1,4 +1,8 @@
-// SquachWatch-CYD — a small sscanf. See include/scan_small.h.
+// DSQWatch — a small sscanf. See include/scan_small.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "scan_small.h"
 #include <stdio.h>
 #include <string.h>

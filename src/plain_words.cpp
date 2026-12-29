@@ -1,4 +1,8 @@
-// SquachWatch-CYD — one set of plain words for what was caught
+// DSQWatch — one set of plain words for what was caught
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "plain_words.h"
 #include "signatures.h"
 

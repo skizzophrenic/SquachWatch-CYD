@@ -1,4 +1,8 @@
-// SquachWatch-CYD -- all that is left of the SQUACHY-DEX.
+// DSQWatch -- all that is left of the SQUACHY-DEX.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include "state.h"
 #include <stdint.h>

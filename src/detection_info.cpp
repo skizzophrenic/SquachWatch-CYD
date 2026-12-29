@@ -1,4 +1,8 @@
-// SquachWatch-CYD — detection type explanations
+// DSQWatch — detection type explanations
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "detection_info.h"
 #include "detection.h"
 #include "device_info.h"
@@ -12,7 +16,7 @@ namespace DetectionInfo {
 // in state.h (UNKNOWN..DEAUTH), one entry per value up to COUNT.
 static const char* const EXPLAIN_TEXT[] = {
     // UNKNOWN
-    "Something the scan heard that matches nothing on SquachWatch's lists. Most are ordinary: phones, earbuds, watches, smart bulbs. Its name and maker are the best clues. If it keeps turning up wherever you go, WATCH it.",
+    "Something the scan heard that matches nothing on DSQWatch's lists. Most are ordinary: phones, earbuds, watches, smart bulbs. Its name and maker are the best clues. If it keeps turning up wherever you go, WATCH it.",
     // FLOCK
     "Flock Safety makes automated license-plate-reader cameras, usually mounted on poles at neighborhood entrances. They log every plate that passes, suspect or not. Flock says they do not do facial recognition, but reporting by 404 Media and WIRED found the cameras detect people too, and police use Flock's tools to search for specific people by description and follow them across towns. Only one of the 32 address blocks filed here belongs to Flock itself; the rest are radio chips plenty of other gadgets use too, so a LOW reading means a chip Flock might use, not a Flock camera.",
     // AXON
@@ -26,7 +30,7 @@ static const char* const EXPLAIN_TEXT[] = {
     // AIRTAG
     "An Apple AirTag on Apple's Find My network. Fine on keys and luggage; also a known way to track a person or car. Not yours and been with you a while? Check bags and the car. On boards with RING, it can be made to beep once it has been away from its owner.",
     // DRONE
-    "A drone broadcasting Remote ID, the wireless 'license plate' the FAA requires most drones to transmit. It is decoded, not just spotted: where the aircraft is, and often where the person flying it is standing. Heard over Bluetooth and in WiFi beacons. Not its camera feed -- that stays private, which is rather the point of the complaint. SquachWatch does not listen for the newer Bluetooth 5 long-range form yet, so some drones will not show.",
+    "A drone broadcasting Remote ID, the wireless 'license plate' the FAA requires most drones to transmit. It is decoded, not just spotted: where the aircraft is, and often where the person flying it is standing. Heard over Bluetooth and in WiFi beacons. Not its camera feed -- that stays private, which is rather the point of the complaint. DSQWatch does not listen for the newer Bluetooth 5 long-range form yet, so some drones will not show.",
     // ALPR
     "An automated license-plate reader from a vendor other than Flock. Same idea: logs every plate that passes, usually feeding a shared database.",
     // CAMERA

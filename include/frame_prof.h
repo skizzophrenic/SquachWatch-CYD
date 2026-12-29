@@ -1,4 +1,4 @@
-// SquachWatch-CYD — where a frame's time goes.
+// DSQWatch — where a frame's time goes.
 //
 // The [frame] line on serial has always said how long a frame takes and how
 // much of it is the push. That left the other 40 ms as one number, and
@@ -14,6 +14,10 @@
 // Slots are laid out for the main screen, which is the one whose frame rate
 // anybody sees. On every other screen there are no laps between PRE and
 // POST, so POST is simply "drawing that screen" -- still a useful number.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <Arduino.h>
 

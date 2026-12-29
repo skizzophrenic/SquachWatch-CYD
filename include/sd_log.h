@@ -1,4 +1,4 @@
-// SquachWatch-CYD — optional SD card event log
+// DSQWatch — optional SD card event log
 // If the SD card is mounted at boot, each Detection is appended to
 // /squachwatch-YYYYMMDD.log as one CSV line, one file per local day. Until the
 // clock is trusted the rows go to /squachwatch-nodate.log, because a guessed
@@ -7,6 +7,10 @@
 // the clock is not trusted), type, rssi, mac, channel, vendor, name
 // (see sd_row.h).
 // If the card is absent, every call is a silent no-op.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <Arduino.h>
 #include "state.h"

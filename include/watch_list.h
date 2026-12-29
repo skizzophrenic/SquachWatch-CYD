@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the watch list: up to eight devices the owner asked to be
+// DSQWatch — the watch list: up to eight devices the owner asked to be
 // told about, by name, kept across restarts.
 //
 // WATCH held one device, forgot it at a restart, and fired for a device that
@@ -15,6 +15,10 @@
 //
 // heard() is called from the radio tasks and touches only the RAM half;
 // everything that writes to flash happens in tick(), from loop().
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include "state.h"

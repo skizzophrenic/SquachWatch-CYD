@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // Settings as buttons: four big ones to start with, then cards two across, a
 // page at a time. Nothing here scrolls, so nothing a finger does can be taken
 // for a scroll. Included at the end of ui_settings.cpp, whose rows, values and

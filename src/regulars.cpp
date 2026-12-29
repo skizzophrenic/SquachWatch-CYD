@@ -1,4 +1,8 @@
-// SquachWatch-CYD — the regulars. See regulars.h.
+// DSQWatch — the regulars. See regulars.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "regulars.h"
 #include "cold_ram.h"
 #include "clock.h"

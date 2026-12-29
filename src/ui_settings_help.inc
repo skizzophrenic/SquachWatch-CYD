@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // What each Settings row does, in one line; and, held, in a few. Included by
 // ui_settings.cpp. The one line is 45 letters at most (a host-size promise the
 // layout counts on); a row with nothing more to say has no second text.

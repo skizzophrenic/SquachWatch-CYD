@@ -1,4 +1,8 @@
-// SquachWatch-CYD -- the question panel. See include/ui_ask.h.
+// DSQWatch -- the question panel. See include/ui_ask.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_ask.h"
 #include "theme.h"
 #include <TFT_eSPI.h>

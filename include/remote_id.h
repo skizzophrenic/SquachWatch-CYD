@@ -1,4 +1,4 @@
-// SquachWatch-CYD — ASTM F3411 "Remote ID" decoder
+// DSQWatch — ASTM F3411 "Remote ID" decoder
 //
 // The DRONE detection has always been a presence flag: service UUID 0xFFFA
 // is in the advert, so something compliant is overhead. The advert also
@@ -18,6 +18,10 @@
 // Source for every offset and constant below: opendroneid-core-c, the
 // reference implementation of the standard.
 //   https://github.com/opendroneid/opendroneid-core-c
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 

@@ -1,4 +1,4 @@
-// SquachWatch-CYD — places and the trail.
+// DSQWatch — places and the trail.
 //
 // What this guards: a place begins with the first network heard and ends
 // only when its fingerprint is gone for two checks and there is something new
@@ -6,6 +6,10 @@
 // heard at every one of three stops over a quarter of an hour is FOLLOWING,
 // one heard at two of five is not; the signal ring keeps the last minute;
 // AirPods are not AirTags; the status byte reads out of the right slot.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "places.h"
 #include "trail.h"

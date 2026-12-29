@@ -1,5 +1,5 @@
 @echo off
-REM SquachWatch-Sim -- GUI launcher.
+REM DSQWatch-Sim -- GUI launcher.
 REM
 REM Builds the emulator, starts the browser GUI inside WSL, and opens it.
 REM Leave this window open while you use it; Ctrl-C here stops the server.
@@ -7,6 +7,10 @@ REM
 REM Windows 10 has no WSLg, so an SDL window would need an X server or a
 REM native toolchain. Serving a page the Windows browser opens avoids
 REM both -- see gui.py.
+REM
+REM Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+REM https://github.com/skizzophrenic/SquachWatch-CYD
+REM Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 setlocal
 
 REM %~dp0 ends in a backslash, which would escape the closing quote and

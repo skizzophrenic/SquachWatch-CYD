@@ -1,10 +1,14 @@
-// SquachWatch-CYD — log screen implementation
+// DSQWatch — log screen implementation
 //
 // Everything the board has caught, in one list: what is here now, then what
 // left, then each day before that out of the black box. A row is a picture,
 // a name and how near it is; the four buttons on top narrow it down, the
 // ones at the bottom turn a page. SERIOUS MODE keeps its own rows and gets
 // only the page buttons.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_log.h"
 #include "cold_ram.h"
 #include "list_ui.h"

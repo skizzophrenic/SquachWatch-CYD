@@ -1,9 +1,13 @@
 #pragma once
-// SquachWatch-CYD — what the serial console says at every start, and to HELLO.
+// DSQWatch — what the serial console says at every start, and to HELLO.
 //
 // Keyboard characters only, and never wider than 78 columns: a terminal nobody
 // has set up shows it, whatever font or encoding it thinks it has.
 // test/serial_hello_test.cpp holds it to that.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include <stdint.h>
 #include <stdio.h>
 
@@ -20,7 +24,7 @@ struct Info {
 template <class Out>
 void print(Out out, const Info& in) {
     char b[80];
-    snprintf(b, sizeof b, "SQUACHWATCH  %.30s", in.version); out(b);
+    snprintf(b, sizeof b, "DSQWATCH  %.30s", in.version); out(b);
     out("----------------------------------------");
     snprintf(b, sizeof b, "BOARD    %.30s", in.board);   out(b);
     snprintf(b, sizeof b, "STARTED  %.30s", in.started); out(b);

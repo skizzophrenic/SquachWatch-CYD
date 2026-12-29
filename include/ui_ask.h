@@ -1,8 +1,12 @@
-// SquachWatch-CYD -- one question panel for everything worth stopping for
+// DSQWatch -- one question panel for everything worth stopping for
 //
 // Settings and WHAT TO DETECT each ask before a tap that costs
 // something. They ask the same way: what it WILL do, what it WON'T, a button
 // that goes through with it and one that does not, each saying what it does.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 class TFT_eSPI;

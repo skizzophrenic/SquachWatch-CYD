@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the colours the overlapped frame push puts on the wire.
+// DSQWatch — the colours the overlapped frame push puts on the wire.
 //
 // What this guards: the overlapped push converts 8-bit colour to the panel's
 // 16 bits itself, from a table, instead of letting TFT_eSPI do it a pixel at
@@ -11,6 +11,10 @@
 // bits each expanded to five and six, blue is two expanded to five -- rather
 // than copied from the same expression the code uses, because a test that
 // repeats the code's own arithmetic only proves the file was saved.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "frame_push.h"
 #include <cstdint>

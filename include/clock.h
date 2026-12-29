@@ -1,4 +1,4 @@
-// SquachWatch-CYD — wall-clock time
+// DSQWatch — wall-clock time
 //
 // Everything with a timestamp on it used to be counting from boot. A log
 // row reading "71581:47" is 71581 minutes since the board powered up,
@@ -17,6 +17,10 @@
 //
 // The zone is the user's to pick (TIME ZONE, on the same page): a POSIX
 // rule per zone, so daylight saving flips itself.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

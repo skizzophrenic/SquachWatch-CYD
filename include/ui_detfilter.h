@@ -1,9 +1,13 @@
-// SquachWatch-CYD — per-type detection filter screen, reached via
+// DSQWatch — per-type detection filter screen, reached via
 // Settings' "DETECTION FILTER" row. A flat scrollable list, one row per
 // real DetectionType (UNKNOWN excluded — see Settings::typeEnabled()'s
 // comment), label ON/OFF, tap to toggle. Same row-list shape as the
 // Settings screen itself, just without its grouped headers -- 14 rows
 // of the same kind don't need sectioning.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

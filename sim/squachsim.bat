@@ -1,5 +1,5 @@
 @echo off
-REM SquachWatch-Sim -- Windows wrapper.
+REM DSQWatch-Sim -- Windows wrapper.
 REM
 REM Builds (if needed) and runs the emulator inside WSL, so you can just
 REM do `squachsim clear out\clear.png` from a normal Windows prompt
@@ -9,6 +9,10 @@ REM   squachsim clear
 REM   squachsim alert out\alert.png --portrait
 REM   squachsim clear out\wide.png --size 480x320
 REM   squachsim --list
+REM
+REM Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+REM https://github.com/skizzophrenic/SquachWatch-CYD
+REM Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 setlocal enabledelayedexpansion
 
 if "%~1"=="--list" (

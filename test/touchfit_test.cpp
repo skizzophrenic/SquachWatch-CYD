@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the touch mapping, off the device.
+// DSQWatch — the touch mapping, off the device.
 //
 // What this guards: a wrong sign or a swapped axis in touch_fit.h does not
 // crash anything. It puts every tap somewhere plausible and wrong, on one
@@ -12,6 +12,10 @@
 //     old map() expressions, not re-derived from the new code;
 //   - TFT_eSPI's blob converts to a Fit that agrees with TFT_eSPI's own
 //     convertRawXY() at every point.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "touch_fit.h"
 #include <cstdlib>

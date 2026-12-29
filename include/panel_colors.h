@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 #pragma once
 // Each panel's own colour baseline (inversion, and the RGB/BGR bit in
 // MADCTL). main.cpp XORs the user's INVERT and colour-swap settings over it.

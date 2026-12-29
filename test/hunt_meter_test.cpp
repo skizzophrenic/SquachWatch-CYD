@@ -1,8 +1,12 @@
-// SquachWatch-CYD -- HUNT's meter and its channel choice (include/hunt_meter.h).
+// DSQWatch -- HUNT's meter and its channel choice (include/hunt_meter.h).
 //
 // What this guards: the old gauge took one raw reading every two seconds,
 // compared it with ten seconds ago, and froze on the last one when the target
 // went away. This walks made-up targets past the new one.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "hunt_meter.h"
 #include <cstdlib>

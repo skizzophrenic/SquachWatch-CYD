@@ -1,4 +1,4 @@
-// SquachWatch-CYD — which rows are actually being drawn right now.
+// DSQWatch — which rows are actually being drawn right now.
 //
 // The 3.5" is the only board that cannot hold a whole frame in RAM. It draws
 // its 480x320 screen as two 480x160 bands: one half-height sprite, filled and
@@ -23,6 +23,10 @@
 // leave a live comparison in those builds' hot loops, has() compiles to
 // `true` there and the guards vanish -- verified by building cyd-fast before
 // and after and byte-comparing the firmware.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <Arduino.h>
 

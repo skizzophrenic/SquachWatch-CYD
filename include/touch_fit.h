@@ -1,4 +1,4 @@
-// SquachWatch-CYD — raw touch to screen, as plain arithmetic.
+// DSQWatch — raw touch to screen, as plain arithmetic.
 //
 // One mapping for every board and every rotation. A Fit turns the touch
 // chip's two raw numbers into a point on the panel in its NATIVE frame --
@@ -22,6 +22,10 @@
 //
 // No Arduino, no TFT_eSPI: test/touchfit_test.cpp checks all of this on a
 // desktop, including that the old mappings are reproduced exactly.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <math.h>

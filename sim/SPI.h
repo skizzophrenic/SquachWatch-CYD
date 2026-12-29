@@ -1,5 +1,9 @@
-// SquachWatch-Sim — SPI shim. Nothing here talks to a bus; the display
+// DSQWatch-Sim — SPI shim. Nothing here talks to a bus; the display
 // and touch shims hold their state in memory, so every call is inert.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <cstdint>
 

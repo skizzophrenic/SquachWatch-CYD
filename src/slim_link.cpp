@@ -1,7 +1,13 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // Leaves out library code the classic ESP32 boards carry and never run.
 // extra_script.py points the names at this file at the link.
 //
-// 1. The hotspot. SquachWatch joins networks and never is one, but the WiFi library's security
+// 1. The hotspot. DSQWatch joins networks and never is one, but the WiFi library's security
 //    half (WPA for the stations of an access point) came along: 8.5 KB. The five ways into it
 //    are only taken when an access point starts; ESP-IDF's own CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
 //    leaves the same five out.

@@ -1,5 +1,5 @@
 #include <cstdlib>
-// SquachWatch-CYD PC emulator — stand-in DetectionEngine + SdLog.
+// DSQWatch PC emulator — stand-in DetectionEngine + SdLog.
 //
 // This replaces src/detection.cpp and src/sd_log.cpp in the sim build.
 // The real ones are ~900 lines wired directly into WiFi.h, esp_wifi.h,
@@ -17,6 +17,10 @@
 // The trade this makes: the emulator will faithfully show you a LOG
 // screen full of detections, but it is NOT exercising the real matching
 // logic that decides what counts as a detection in the first place.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include <math.h>
 #include "detection.h"
 #include "trail.h"

@@ -1,9 +1,13 @@
-// SquachWatch-CYD — a line of text, typed on the board.
+// DSQWatch — a line of text, typed on the board.
 //
 // MY ALERTS' patterns and labels, a watched device's name, and SET CLOCK's
 // date. SHIFT and a symbols page hold every printable ASCII mark. It types on
 // RELEASE with a jump filter, because a resistive panel's last samples as the
 // finger lifts are junk.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

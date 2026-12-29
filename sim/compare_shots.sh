@@ -1,4 +1,10 @@
 #!/bin/bash
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 # Compare two folders of renders produced by render_all.sh.
 #   ./compare_shots.sh out/base320 out/now320
 # Used to prove a UI change did NOT move anything at a size it should not

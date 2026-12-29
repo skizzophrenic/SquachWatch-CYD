@@ -1,4 +1,4 @@
-// SquachWatch-CYD — an advert's name and manufacturer data, read in place.
+// DSQWatch — an advert's name and manufacturer data, read in place.
 //
 // NimBLE's getName() and getManufacturerData() each return a fresh
 // std::string, which mallocs for anything over 15 bytes (an AirTag's block,
@@ -17,6 +17,10 @@
 //     shortened name (0x08);
 //   - a field holding nothing (length byte 1) reads as empty.
 // test/adfields_test.cpp holds them to those rules.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

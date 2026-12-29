@@ -1,4 +1,8 @@
-// SquachWatch-CYD — the iBeacon warning. See include/ui_beaconwarn.h.
+// DSQWatch — the iBeacon warning. See include/ui_beaconwarn.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_beaconwarn.h"
 #include "theme.h"
 #include "detection.h"

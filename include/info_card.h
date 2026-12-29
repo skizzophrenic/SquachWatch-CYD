@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the MORE INFO card (picked 2026-11-23 from the Info Card
+// DSQWatch — the MORE INFO card (picked 2026-11-23 from the Info Card
 // Studio: COLOURED BY KIND, "F1").
 //
 // A card in the device's own colours: a banner with its name and a SURE /
@@ -13,6 +13,10 @@
 // up for a detection (feed()), and Theme::drawInfoPanel() draws it instead
 // of the old panel while it is fresh. The RSSI primer, Bingo and the small
 // boards' compact panel keep the old panel.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <TFT_eSPI.h>

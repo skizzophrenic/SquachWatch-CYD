@@ -1,6 +1,12 @@
 # Pinout — ESP32-2432S028R ("CYD")
 
-Pin assignments used by SquachWatch-CYD. Verified against the most
+> **Attribution:** DSQWatch is a modified version of
+> [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by
+> TalkingSasquach and contributors, licensed under the GNU GPL v3.0. This file was
+> changed for DSQWatch in December 2026 and stays under the same license, see
+> [LICENSE](../LICENSE).
+
+Pin assignments used by DSQWatch. Verified against the most
 common Sunton "USB-C" revision of the board. (The 3.2" and 3.5" boards' pins are
 in `include/cyd32c_user_setup.h` and `include/cyd35_user_setup.h`.) Other CYD revisions
 may differ — check your board's silkscreen and the

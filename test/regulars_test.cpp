@@ -1,8 +1,12 @@
-// SquachWatch-CYD — the regulars.
+// DSQWatch — the regulars.
 //
 // What this guards: a device gets a name on its third DAY, not its third
 // sighting; keeps that name; a full table drops the one not seen for
 // longest; and "just became a regular" fires exactly once.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "regulars.h"
 #include "clock.h"

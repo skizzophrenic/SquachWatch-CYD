@@ -1,4 +1,4 @@
-# SquachWatch-CYD — host tests.
+# DSQWatch — host tests.
 #
 # The firmware's decoders are pure arithmetic over byte buffers with no
 # radio behind them, which means they can be tested on a desktop against
@@ -13,6 +13,10 @@
 # Include path mirrors sim/Makefile: the sim directory comes first so
 # <Arduino.h> and friends resolve to its shims rather than to an ESP32
 # core that is not installed on a build machine.
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 
 SRC  := ../src
 INC  := ../include

@@ -1,5 +1,9 @@
-// SquachWatch-CYD — the raw BLE scan's phone labels (rawBleKindOf in
+// DSQWatch — the raw BLE scan's phone labels (rawBleKindOf in
 // include/detection.h): what an unnamed device's advert says it is.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "detection.h"
 #include <cstring>

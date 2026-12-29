@@ -1,5 +1,5 @@
 #pragma once
-// SquachWatch-CYD -- what HUNT makes of a target's signal.
+// DSQWatch -- what HUNT makes of a target's signal.
 //
 // Three small pieces with no radio and no screen in them, so test/hunt_meter_test
 // can walk a made-up target past them:
@@ -8,6 +8,10 @@
 //              is going, whether it is still there, and the last minute.
 //   HuntSweep  one slow turn on the spot in, the side it is loudest on out.
 //   HuntTuner  which WiFi channel to sit on while a hunt is being watched.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include <stdint.h>
 #include <math.h>
 

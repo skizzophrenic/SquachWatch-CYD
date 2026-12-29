@@ -1,3 +1,10 @@
+// DSQWatch
+//
+// Taken from SquachWatch-CYD by TalkingSasquach and contributors:
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Header modified for DSQWatch, December 2026. The third-party material below
+// keeps its own licence.
+
 // Auto-generated from Bangers-Regular.ttf (SIL OFL) — see gen_bangers.py.
 // 1bpp glyph bitmaps, row-major, MSB first, each row byte-padded.
 #pragma once

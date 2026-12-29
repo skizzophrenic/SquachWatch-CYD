@@ -1,6 +1,6 @@
-# SquachWatch-CYD PC emulator.
+# DSQWatch PC emulator.
 #
-# Builds SquachWatch-CYD's real UI/rendering sources natively against
+# Builds DSQWatch's real UI/rendering sources natively against
 # the shims in this directory (Arduino.h, TFT_eSPI.h, Preferences.h), so
 # layout work can be previewed without flashing hardware.
 #
@@ -25,6 +25,10 @@
 # Deliberately excluded from the source list: main.cpp (ESP32 setup/loop
 # and hardware init), detection.cpp and sd_log.cpp (WiFi/BLE/SD -- see
 # detection_sim.cpp for the stand-in), and the touch calibration code.
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 
 SIM_DIR  := .
 # Path to the firmware sources. The emulator lives INSIDE the firmware

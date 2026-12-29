@@ -1,4 +1,4 @@
-// SquachWatch-CYD — include/ad_fields.h against NimBLE's own field walk.
+// DSQWatch — include/ad_fields.h against NimBLE's own field walk.
 //
 // The advert handler reads a device's name and manufacturer data in place
 // instead of through NimBLE's std::string getters. The detections depend on
@@ -8,6 +8,10 @@
 // NimBLEAdvertisedDevice::findAdvField() and getPayloadByType(), carried over
 // line for line for the field types used here, then both are run over fixed
 // cases and a large set of random (often malformed) payloads.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "ad_fields.h"
 #include <cstring>

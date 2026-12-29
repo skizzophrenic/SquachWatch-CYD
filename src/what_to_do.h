@@ -1,5 +1,5 @@
 #pragma once
-// SquachWatch-CYD -- WHAT TO DO: three steps for the device that is actually
+// DSQWatch -- WHAT TO DO: three steps for the device that is actually
 // there, on its alert card (ui_serious.cpp).
 //
 // The steps go by the device first (a DeviceInfo title: FLIPPER ZERO, HIDDEN
@@ -7,6 +7,10 @@
 // new kind arrives without its words.
 //
 // The steps are advice people may act on: keep them true, short and calm.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "detection.h"
 #include <string.h>
 

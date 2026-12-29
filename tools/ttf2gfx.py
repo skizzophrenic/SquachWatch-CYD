@@ -1,3 +1,9 @@
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 """TrueType -> Adafruit GFX font header, the format TFT_eSPI's free fonts use.
 
     python tools/ttf2gfx.py <font.ttf> <pixel size> <CName> <out.h> [--static] [--wght N] [--wdth N] [--thresh N]

@@ -1,4 +1,8 @@
-// SquachWatch-CYD — the strips and the panel that say what alerts are doing
+// DSQWatch — the strips and the panel that say what alerts are doing
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_notice.h"
 #include "theme.h"
 #include <Arduino.h>

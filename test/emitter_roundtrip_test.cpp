@@ -1,4 +1,10 @@
-// SquachEmit -> SquachWatch, end to end.
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
+// SquachEmit -> DSQWatch, end to end.
 //
 // SquachEmit is a separate repository that broadcasts the signatures this
 // firmware matches, so the two have to agree byte for byte about a format

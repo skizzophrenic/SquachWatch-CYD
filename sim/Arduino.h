@@ -1,4 +1,4 @@
-// SquachWatch-CYD PC emulator — minimal Arduino compatibility shim.
+// DSQWatch PC emulator — minimal Arduino compatibility shim.
 // Picked up via -I (this directory comes before the real toolchain
 // includes) so `#include <Arduino.h>` resolves here instead of failing
 // to find an ESP32 core that doesn't exist on this machine. Covers only
@@ -6,6 +6,10 @@
 // ui_clear.cpp, detection_info.cpp) actually calls -- see
 // tools/sim/README.md for the full list of what's deliberately not
 // emulated (WiFi/BLE/SD -- see detection_sim.cpp instead).
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 
 #include <cstdint>

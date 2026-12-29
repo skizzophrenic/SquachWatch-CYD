@@ -1,6 +1,11 @@
-// SquachWatch-CYD emulator -- TFT_eSPI's font 2 (Font16.c), byte for byte, so the
+// DSQWatch emulator -- TFT_eSPI's font 2 (Font16.c), byte for byte, so the
 // emulator draws the speech bubbles with the exact glyphs the board does.
 // Regenerate from .pio/libdeps/<env>/TFT_eSPI/Fonts/Font16.c if it ever changes.
+//
+// Taken from SquachWatch-CYD by TalkingSasquach and contributors:
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Header modified for DSQWatch, December 2026. The third-party material below
+// keeps its own licence.
 #pragma once
 // Font 2
 

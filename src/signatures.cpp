@@ -1,5 +1,9 @@
-// SquachWatch-CYD — signature data tables and lookup functions
+// DSQWatch — signature data tables and lookup functions
 // Sources per docs/DETECTIONS.md.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "signatures.h"
 #include <string.h>
 #include <strings.h>   // strncasecmp

@@ -1,4 +1,8 @@
-// SquachWatch-CYD — settings screen (colours, invert, brightness, alert confidence filter, calibration entry)
+// DSQWatch — settings screen (colours, invert, brightness, alert confidence filter, calibration entry)
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include "ui_cards.h"
 #include <TFT_eSPI.h>

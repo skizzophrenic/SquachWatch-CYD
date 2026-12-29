@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // NVS iteration, either side of the IDF 4 -> IDF 5 signature change.
 //
 // IDF 5 turned both calls inside out: nvs_entry_find now returns esp_err_t and

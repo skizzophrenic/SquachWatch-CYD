@@ -1,6 +1,10 @@
-// SquachWatch-CYD — a hunted phone that changed its Bluetooth ID
+// DSQWatch — a hunted phone that changed its Bluetooth ID
 // (DetectionEngine::checkHuntSwap in include/detection.h): when the board
 // offers the new address, and when it must not.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "detection.h"
 #include <cstring>

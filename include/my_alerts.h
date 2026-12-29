@@ -1,4 +1,4 @@
-// SquachWatch-CYD — MY ALERTS: WiFi names the owner asked to be told about.
+// DSQWatch — MY ALERTS: WiFi names the owner asked to be told about.
 //
 // Asked for by a tester whose local police run in-car routers named "veh"
 // plus the unit number, and whose county does the same: no signature table
@@ -24,6 +24,10 @@
 //
 // Read from loop() (processWiFiQ) and edited from loop() (the MY ALERTS
 // screen), so it needs no lock.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

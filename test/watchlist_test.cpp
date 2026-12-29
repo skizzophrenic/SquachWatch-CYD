@@ -1,9 +1,13 @@
-// SquachWatch-CYD — the watch list.
+// DSQWatch — the watch list.
 //
 // What this guards: watching something beside you does not alert; it alerts
 // when it was really gone; the list survives a restart; a ninth is refused
 // and says so; a tag that changes address is still the same tag; old news is
 // dropped; and the two-week row of days moves along.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "watch_list.h"
 #include "clock.h"

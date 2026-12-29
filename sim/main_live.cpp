@@ -1,4 +1,4 @@
-// SquachWatch-Sim — interactive harness.
+// DSQWatch-Sim — interactive harness.
 //
 // Unlike squachsim (which calls one screen's Tick() directly and exits),
 // this compiles the firmware's *actual* main.cpp and runs its real
@@ -25,6 +25,10 @@
 // rather than being asked for separately, so a caller never has to
 // correlate a stdout frame with a stderr reply -- they'd race, and the
 // firmware's own Serial output shares that stderr channel.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

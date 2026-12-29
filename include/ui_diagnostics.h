@@ -1,9 +1,13 @@
-// SquachWatch-CYD — on-device diagnostics screen
+// DSQWatch — on-device diagnostics screen
 // Reached from Settings. Surfaces exactly the things that otherwise
 // only a serial cable and a live monitor session can show: live raw
 // touch readings, what calibration is actually active, free heap, and
 // why the board last reset. Plain text, no animation, no Squachy --
 // this is a maintenance tool, not part of the normal experience.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

@@ -1,6 +1,10 @@
-// SquachWatch-CYD — main firmware
+// DSQWatch — main firmware
 // Wires the state machine (DESIGN.md §9) across the UI modules
 // and the DetectionEngine.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 
 #include <Arduino.h>
 #include "serial_drain.h"
@@ -1713,7 +1717,7 @@ static void printBootBanner() {
 static void printCrashHelp() {
     if (!g_lastCrash.haveDump) { serialSay("No crash to report. The last start was a clean one."); return; }
     serialSay("Copy these lines into a report at");
-    serialSay("https://github.com/skizzophrenic/SquachWatch-CYD/issues");
+    serialSay("https://github.com/84n4n4/SquachWatch-CYD/issues");
     char b[120];
     snprintf(b, sizeof b, "[crash] %s %s, started %s", SQW_ENV, FIRMWARE_VERSION, startedHow());
     serialSay(b);

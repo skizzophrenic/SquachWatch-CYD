@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 """Read src/signatures.cpp against the IEEE MA-L registry.
 
 signatures_test.cpp says, correctly:
@@ -12,7 +18,7 @@ schedule instead, so the registry half of the audit stops being a thing a
 person has to remember to redo. The audit done by hand found a block labelled
 "Vigilant" that belongs to Sonos, after eleven releases; the one this script
 was written for found `BC:DD:C2` labelled "Arlo" and registered to Espressif,
-which made every ESP32 in that block -- SquachWatch included -- read as a
+which made every ESP32 in that block -- DSQWatch included -- read as a
 covert camera.
 
 It deliberately does NOT just diff the label against the registrant. Most of

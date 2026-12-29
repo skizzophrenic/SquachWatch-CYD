@@ -1,5 +1,9 @@
-// SquachWatch-CYD — MY ALERTS (include/my_alerts.h): the pattern rules, and
+// DSQWatch — MY ALERTS (include/my_alerts.h): the pattern rules, and
 // the list's slots surviving a restart.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "my_alerts.h"
 #include <cstring>

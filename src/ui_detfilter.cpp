@@ -1,4 +1,8 @@
-// SquachWatch-CYD — per-type detection filter screen implementation
+// DSQWatch — per-type detection filter screen implementation
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "plain_words.h"
 #include "ui_detfilter.h"
 #include "ui_scroll.h"

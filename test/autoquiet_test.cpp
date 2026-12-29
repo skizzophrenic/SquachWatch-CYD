@@ -1,4 +1,4 @@
-// SquachWatch-CYD — AUTO SNOOZE: when one device may interrupt again.
+// DSQWatch — AUTO SNOOZE: when one device may interrupt again.
 //
 // What this guards: a device that keeps dropping out of range and coming
 // back raises a fresh alert every time it returns, and after a few of those
@@ -11,6 +11,10 @@
 // alerted at rather than the last one, the allowance has to come back
 // eventually or the device that once came nearest becomes the one you can
 // never hear from again, and the WATCH target must be exempt from all of it.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "detection.h"
 #include <Arduino.h>

@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the black box
+// DSQWatch — the black box
 //
 // What the board saw and how it last went down, kept across restarts without
 // an SD card. It lives in the 128 KB the partition table leaves unassigned
@@ -17,6 +17,10 @@
 // Called from loop() and setup() only, never from the Bluetooth host task: a
 // flash write stalls both cores, and a sector erase stalls them for tens of
 // milliseconds.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

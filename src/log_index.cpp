@@ -1,4 +1,8 @@
-// SquachWatch-CYD — which of the black box's kept sightings the LOG shows.
+// DSQWatch — which of the black box's kept sightings the LOG shows.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "log_index.h"
 #include "blackbox.h"
 #include <stdlib.h>

@@ -1,8 +1,12 @@
-// SquachWatch-CYD — the alert card, as plain data.
+// DSQWatch — the alert card, as plain data.
 //
 // What it is, how near, the last minute of signal, what to do, or the way it
 // took with you. ui_alert.cpp fills it from the live row; ui_serious.cpp draws
 // it.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

@@ -1,10 +1,14 @@
-// SquachWatch-CYD — every device has its own MORE INFO page, every page can
+// DSQWatch — every device has its own MORE INFO page, every page can
 // be summoned in the emulator, and every page fits the panel.
 //
 // The failure this exists for already happened once: the web emulator's
 // detection list was typed out by hand, stopped at EVILTWIN, and so nobody
 // could look at a Flipper Zero's alert without a Flipper Zero. A table that
 // has to agree with three others is only kept in step by a test.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "device_info.h"
 #include "signatures.h"

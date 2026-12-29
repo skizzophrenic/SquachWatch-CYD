@@ -1,9 +1,13 @@
-// SquachWatch-CYD — the catches that must never be missed (must_hear.h).
+// DSQWatch — the catches that must never be missed (must_hear.h).
 //
 // What this guards: police gear heard at a bad moment -- an AirTag a
 // millisecond later, a menu open, the board still booting, a full log, a busy
 // Wi-Fi channel -- used to be logged at best and announced never. Each rule
 // here is one of those moments.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "detection.h"
 #include <Arduino.h>

@@ -1,4 +1,8 @@
-// SquachWatch-CYD — theme implementation
+// DSQWatch — theme implementation
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "plain_words.h"
 #include "due.h"
 #include "theme.h"

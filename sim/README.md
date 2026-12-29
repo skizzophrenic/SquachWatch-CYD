@@ -1,4 +1,10 @@
-# SquachWatch-CYD PC emulator
+# DSQWatch PC emulator
+
+> **Attribution:** DSQWatch is a modified version of
+> [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by
+> TalkingSasquach and contributors, licensed under the GNU GPL v3.0. This file was
+> changed for DSQWatch in December 2026 and stays under the same license, see
+> [LICENSE](../LICENSE).
 
 Runs the firmware's **real** UI code natively on a PC, so layout work and
 navigation bugs don't need a build -> flash -> squint-at-the-device cycle.
@@ -46,7 +52,7 @@ squachsim --list                         # screens and options
 Or drive WSL directly if you prefer:
 
 ```
-wsl -e bash -lc 'cd /mnt/<drive>/path/to/SquachWatch-Sim && make && ./squachsim clear out/clear.png'
+wsl -e bash -lc 'cd /mnt/<drive>/path/to/DSQWatch/sim && make && ./squachsim clear out/clear.png'
 ```
 
 ## GUI

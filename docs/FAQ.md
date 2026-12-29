@@ -1,8 +1,12 @@
 # FAQ
 
-Hey. It's me, the Sasquach. Yes, I know how to use GitHub. No, I don't know why that surprises people every time.
+> **Attribution:** DSQWatch is a modified version of
+> [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by
+> TalkingSasquach and contributors, licensed under the GNU GPL v3.0. This file was
+> changed for DSQWatch in December 2026 and stays under the same license, see
+> [LICENSE](../LICENSE).
 
-This is the FAQ for SquachWatch, the firmware that turns a cheap ESP32 screen into a pocket-sized "is someone watching me" detector. Answers first, jokes second. Mostly.
+This is the FAQ for DSQWatch, the firmware that turns a cheap ESP32 screen into a pocket-sized "is someone watching me" detector. It is adapted from the SquachWatch FAQ; version numbers in it are SquachWatch's.
 
 Just want to get it onto a board? Start at [How do I install it?](#how-do-i-install-it)
 
@@ -26,9 +30,9 @@ Just want to get it onto a board? Start at [How do I install it?](#how-do-i-inst
 
 ## What is this thing?
 
-SquachWatch listens to the WiFi and Bluetooth around you and flags the specific fingerprints of surveillance gear. Nineteen detection types: Flock Safety cameras, Axon body cams and TASERs, camera glasses (Ray-Ban Meta and friends), Bluetooth card skimmers, Raven gunshot detectors, AirTags, Samsung, Google and Tile trackers, Remote ID drones, plate readers, generic and covert IP cameras, Ring doorbells, deauth floods, evil-twin access points, iBeacons (off by default), hacking hardware like a Flipper Zero or a Pwnagotchi, smart speakers and voice recorders (speakers off by default), and MY ALERT, WiFi names you choose yourself.
+DSQWatch listens to the WiFi and Bluetooth around you and flags the specific fingerprints of surveillance gear. Nineteen detection types: Flock Safety cameras, Axon body cams and TASERs, camera glasses (Ray-Ban Meta and friends), Bluetooth card skimmers, Raven gunshot detectors, AirTags, Samsung, Google and Tile trackers, Remote ID drones, plate readers, generic and covert IP cameras, Ring doorbells, deauth floods, evil-twin access points, iBeacons (off by default), hacking hardware like a Flipper Zero or a Pwnagotchi, smart speakers and voice recorders (speakers off by default), and MY ALERT, WiFi names you choose yourself.
 
-It's not magic and it's not X-ray vision. It's a small board doing pattern-matching on radio noise, wearing a mascot costume. But it matches real, documented signatures, each with a confidence grade, not vibes. The full per-type breakdown, with sources, lives in [DETECTIONS.md](DETECTIONS.md).
+It's not magic and it's not X-ray vision. It's a small board doing pattern-matching on radio noise. But it matches real, documented signatures, each with a confidence grade, not vibes. The full per-type breakdown, with sources, lives in [DETECTIONS.md](DETECTIONS.md).
 
 ## Which board should I buy?
 
@@ -68,7 +72,7 @@ Settings and the log stay where they are, because the upload writes only the fir
 
 ## Will I lose my settings if the board is erased?
 
-Not with a microSD card in the board. SquachWatch keeps a copy of your settings on the card and updates it by itself. If the board has been erased, or other firmware has cleaned out its memory, SquachWatch finds the copy the next time it starts and asks: **BRING IT BACK** or **START FRESH**. Your touch setup comes back before it asks, so the buttons work.
+Not with a microSD card in the board. DSQWatch keeps a copy of your settings on the card and updates it by itself. If the board has been erased, or other firmware has cleaned out its memory, DSQWatch finds the copy the next time it starts and asks: **BRING IT BACK** or **START FRESH**. Your touch setup comes back before it asks, so the buttons work.
 
 - **What comes back:** settings, catch counts, the ignore list, MY ALERTS and the watch list.
 - **Settings > SYSTEM > CARD BACKUP** turns it off, and shows when it last saved. **LOAD A SAVE** puts an older one back, or one from another board. Each board has its own file, so one card can go round several.
@@ -76,7 +80,7 @@ Not with a microSD card in the board. SquachWatch keeps a copy of your settings 
 
 ## Does it transmit anything?
 
-Yes, a little, and I'd rather you hear it from me. Here's everything that goes out and how to stop it:
+Yes, a little, and you should know about it. Here's everything that goes out and how to stop it:
 
 | What | When | How to turn it off |
 |---|---|---|
@@ -145,12 +149,12 @@ They happen, and the confidence grade is there so you can tell a solid match fro
 
 - **High** means the signature has been checked against several independent sources. **Low** means one source, or a signature that other things share. For example, several Flock WiFi prefixes belong to chip makers whose chips are in lots of other gadgets, so those matches are graded Low. If those bother you, set ALERT FILTER to MED+.
 - **Why isn't my phone flagged?** Because phones aren't on the list. It matches specific signatures (a Flock prefix, an AirTag's Find My payload, a body cam's network name), not "anything Apple" or "anything nearby". An ordinary phone doesn't match any of them.
-- **iPhones showing up as AIRTAG?** Fixed after v1.56.0. iPhones, Macs and AirPods send the same Find My signal a tag does; SquachWatch now reads the part that says which one it is. [DETECTIONS.md](DETECTIONS.md) has the details.
+- **iPhones showing up as AIRTAG?** Fixed after v1.56.0. iPhones, Macs and AirPods send the same Find My signal a tag does; DSQWatch now reads the part that says which one it is. [DETECTIONS.md](DETECTIONS.md) has the details.
 - **What does NOT SET UP mean on an AirTag?** Nobody has linked it to a phone: it's new, or it was reset. It can't follow anyone until somebody sets it up.
 - **Your own AirTag or doorbell** is a true positive every single time. IGNORE it.
-- Another SquachWatch or an ESP32 Marauder is the same chip as half the smart plugs out there, and neither is flagged as hacking hardware. A nyanBOX is, because it says what it is.
+- Another DSQWatch or an ESP32 Marauder is the same chip as half the smart plugs out there, and neither is flagged as hacking hardware. A nyanBOX is, because it says what it is.
 
-**Found a real false positive?** [Open an issue](https://github.com/skizzophrenic/SquachWatch-CYD/issues) with the type, the confidence, the first half of the address, the name if it had one, and what the thing actually was. A photo of the screen shows full addresses and names, so cover what you want to keep private.
+**Found a real false positive?** Open an issue on the DSQWatch repository (not on SquachWatch's) with the type, the confidence, the first half of the address, the name if it had one, and what the thing actually was. A photo of the screen shows full addresses and names, so cover what you want to keep private.
 
 ## Touch is off, the screen is white, the colours are wrong
 
@@ -178,18 +182,14 @@ They happen, and the confidence grade is there so you can tell a solid match fro
 
 Listening to radio that devices are already broadcasting into public air is not hacking into anything. It doesn't break into networks or decrypt anyone's traffic. As covered [above](#does-it-transmit-anything), it does send a few things of its own, the same kind of thing any phone does when it looks for Bluetooth devices.
 
-That said, I'm a hairy cryptid mascot, not a lawyer. Know your local laws, use your brain, don't do anything stupid.
+That said, this is not legal advice. Know your local laws, use your brain, don't do anything stupid.
 
 ## Bugs, contributing and the license
 
-**Something's broken?** [Open an issue](https://github.com/skizzophrenic/SquachWatch-CYD/issues). Tell me the board, the version (it's in the corner of the LOG and SETTINGS screens), what you expected, and what actually happened. A photo helps. If it crashed, type `CRASH` in a serial window for the lines to copy into the report; the crash card on the next boot and **Settings > SYSTEM > DIAGNOSTICS** have the details (DIAGNOSTICS shows the board and build, uptime, memory, the last reset and crash, the touch calibration, frame times, how many Bluetooth devices it has seen, the log and the clock), and a serial log is gold (2,000,000 baud).
+**Something's broken?** DSQWatch is an experiment, not a maintained project, so there may be no fix. Open an issue on the DSQWatch repository, not on SquachWatch's: its authors don't support this version. Give the board, the version (it's in the corner of the LOG and SETTINGS screens), what you expected, and what actually happened. A photo helps. If it crashed, type `CRASH` in a serial window for the lines to copy into the report; the crash card on the next boot and **Settings > SYSTEM > DIAGNOSTICS** have the details (DIAGNOSTICS shows the board and build, uptime, memory, the last reset and crash, the touch calibration, frame times, how many Bluetooth devices it has seen, the log and the clock), and a serial log is gold (2,000,000 baud).
 
-**Want to contribute?** PRs welcome, especially new detection signatures with real sources behind them. See [DETECTIONS.md](DETECTIONS.md) for the format. I take provenance seriously: I don't want to flag your neighbour's baby monitor as a Flock camera because someone guessed at a prefix.
+**Want to contribute?** PRs welcome, especially new detection signatures with real sources behind them. See [DETECTIONS.md](DETECTIONS.md) for the format. Provenance matters: nobody wants to flag your neighbour's baby monitor as a Flock camera because someone guessed at a prefix.
 
-**License:** SquachWatch is **GPL-3.0** (see [LICENSE](../LICENSE)). Fork it, break it, make it weirder. If you ship a changed version, share your source under the same license.
+**License:** DSQWatch is **GPL-3.0** (see [LICENSE](../LICENSE)), like the SquachWatch it is derived from. Fork it, break it. If you ship a changed version, share your source under the same license.
 
-**Any relation to talkingsasquach.com?** Yes. That's me, the actual channel. This device and the whole SquachWare vaporwave look belong to that brand. More about the project is in the [README](../README.md).
-
----
-
-Stay squachy out there.
+**Any relation to talkingsasquach.com?** Only by descent: DSQWatch is derived from [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by TalkingSasquach, who neither maintains nor endorses this version. More about the project is in the [README](../README.md).

@@ -1,5 +1,9 @@
-// SquachWatch-CYD — STATUS LIGHT screen implementation. Its rows are
+// DSQWatch — STATUS LIGHT screen implementation. Its rows are
 // greyed while the master switch is off.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_light.h"
 #include "ui_scroll.h"
 #include "theme.h"

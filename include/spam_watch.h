@@ -1,4 +1,4 @@
-// SquachWatch-CYD — spotting a spam flood.
+// DSQWatch — spotting a spam flood.
 //
 // A hacker convention, 2026-09-26: somebody broadcasting fake AirTags, and
 // later fake Google tags, each burst from a fresh address. 91 AirTag alerts
@@ -17,6 +17,10 @@
 //
 // Header-only and free of Arduino, so the host tests drive it with their own
 // clock and the emulator's stand-in engine carries one for nothing.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 

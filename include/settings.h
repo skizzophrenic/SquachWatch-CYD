@@ -1,8 +1,12 @@
-// SquachWatch-CYD — persisted user settings (display invert/brightness, alert confidence filter). Everything here
+// DSQWatch — persisted user settings (display invert/brightness, alert confidence filter). Everything here
 // is a plain value store: it owns NVS persistence and, where it makes
 // sense (the palette), applies the change itself. Hardware side effects
 // that need the TFT/backlight objects (tft.invertDisplay, ledcWrite)
 // stay in main.cpp, which reads these getters after a change.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

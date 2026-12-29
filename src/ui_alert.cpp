@@ -1,8 +1,12 @@
-// SquachWatch-CYD — ALERT screen (see ui_alert.h).
+// DSQWatch — ALERT screen (see ui_alert.h).
 //
 // What the card knows (buildCard) and what its buttons do. The drawing is
 // in ui_serious.cpp; the layout below places the buttons, the queue chip and
 // the snooze chips for it.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_alert.h"
 #include "theme.h"
 #include "signatures.h"

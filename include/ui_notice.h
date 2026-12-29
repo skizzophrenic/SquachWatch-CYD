@@ -1,8 +1,12 @@
-// SquachWatch-CYD — the strips and the panel that say what alerts are doing
+// DSQWatch — the strips and the panel that say what alerts are doing
 //
 // Every screen that stops detection says so the same way, in gold, and says
 // when it starts again. HUNT's offer to follow a new address gets the panel:
 // what it is, what happens next, and one button.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include "state.h"

@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the frame buffer's slow primitives, done directly.
+// DSQWatch — the frame buffer's slow primitives, done directly.
 //
 // Every screen draws into one 8-bit sprite. Measured on the board (PRIM on
 // the console), the library's horizontal line and filled rectangle are fine
@@ -30,6 +30,10 @@
 //
 // The emulator's sprite is a different class with none of these members, so
 // there this is a plain pass-through and nothing changes.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 

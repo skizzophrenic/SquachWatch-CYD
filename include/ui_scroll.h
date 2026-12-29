@@ -1,4 +1,4 @@
-// SquachWatch-CYD — where a list stops scrolling.
+// DSQWatch — where a list stops scrolling.
 //
 // Every scrolling screen on this device clamped at the top and nowhere
 // else, so all of them ran on into empty space: keep dragging and the rows
@@ -16,5 +16,9 @@
 // OUTFIT take two lines and group headers take less than one -- so the
 // answer there is not arithmetic on a row count and has to be measured
 // backwards from the end of the list.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 

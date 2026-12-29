@@ -1,4 +1,8 @@
-// SquachWatch-CYD — places. See places.h.
+// DSQWatch — places. See places.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "places.h"
 #include "cold_ram.h"
 #include <string.h>

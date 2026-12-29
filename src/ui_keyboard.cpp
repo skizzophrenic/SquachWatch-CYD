@@ -1,4 +1,8 @@
-// SquachWatch-CYD — the keyboard. See include/ui_keyboard.h.
+// DSQWatch — the keyboard. See include/ui_keyboard.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_keyboard.h"
 #include "theme.h"
 #include "page_ui.h"

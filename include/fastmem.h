@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // Faster memory: the classic ESP32's program chip read at 80 MHz, not 40.
 //
 // Every classic board is built, and starts, at 40: a memory chip that cannot

@@ -1,4 +1,4 @@
-// SquachWatch-CYD — what switching iBeacons on means, asked before it happens.
+// DSQWatch — what switching iBeacons on means, asked before it happens.
 //
 // IBEACON is the one detection that ships switched off, and it is off for
 // volume rather than importance: a single shop can put more beacons in range
@@ -10,6 +10,10 @@
 // The two answers are equals -- ENABLE and KEEP DISABLED, the same system
 // button, neither preselected -- because a warning whose decline is dressed as the lesser choice is
 // arguing, not informing.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

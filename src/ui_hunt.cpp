@@ -1,4 +1,8 @@
-// SquachWatch-CYD — HUNT MODE screen implementation
+// DSQWatch — HUNT MODE screen implementation
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_hunt.h"
 #include "ui_notice.h"
 #include "plain_words.h"

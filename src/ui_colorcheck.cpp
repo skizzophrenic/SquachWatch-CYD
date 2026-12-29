@@ -1,4 +1,8 @@
-// SquachWatch-CYD — first-boot color-order sanity check implementation
+// DSQWatch — first-boot color-order sanity check implementation
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_colorcheck.h"
 #include "theme.h"
 #include "settings.h"

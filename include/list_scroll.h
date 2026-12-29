@@ -1,4 +1,4 @@
-// SquachWatch-CYD — a list that turns a page at a press, and moves with a finger.
+// DSQWatch — a list that turns a page at a press, and moves with a finger.
 //
 // LOG and SCAN share it. The buttons are the way through that every screen can
 // manage: a resistive panel reads a slow drag as a shake and a quick one as
@@ -8,6 +8,10 @@
 // Rows are all one height, in sections that each have a heading above them.
 // Only arithmetic in here: nothing draws, so test/list_scroll_test.cpp can hold
 // it to its word.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 

@@ -1,8 +1,12 @@
-// SquachWatch-CYD — one row of the screen at a time, for anything that lays
+// DSQWatch — one row of the screen at a time, for anything that lays
 // many short runs on each: a background, a line of words. On a
 // board they go straight into the frame's own bytes, where a call a run costs
 // more than the pixels do; anywhere else (the emulator, the bare panel) each
 // is the drawFastHLine it stands for. The same pixels either way.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <Arduino.h>
 #include "fast_sprite.h"

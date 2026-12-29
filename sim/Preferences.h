@@ -1,4 +1,4 @@
-// SquachWatch-CYD PC emulator — Preferences (NVS) shim.
+// DSQWatch PC emulator — Preferences (NVS) shim.
 //
 // Covers the get*/put* surface settings.cpp, squachy.cpp and
 // touch_cal.cpp actually call; add an overload here if a future one is
@@ -15,6 +15,10 @@
 // and "change a setting, restart, check it stuck" is exactly the kind
 // of thing the emulator exists to test. Deleting that directory is a
 // factory reset.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <cstdint>
 #include <cstdio>

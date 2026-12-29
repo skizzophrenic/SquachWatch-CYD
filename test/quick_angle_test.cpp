@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // The quick way to bring an angle down to within an eighth of a turn
 // (include/quick_angle.h), against the long way in 64-bit-mantissa arithmetic.
 #include <cmath>

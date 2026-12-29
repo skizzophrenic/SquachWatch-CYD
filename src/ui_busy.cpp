@@ -1,4 +1,8 @@
-// SquachWatch-CYD — WHILE YOU WERE BUSY
+// DSQWatch — WHILE YOU WERE BUSY
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_busy.h"
 #include "cold_ram.h"
 #include "ignore_list.h"

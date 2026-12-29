@@ -1,4 +1,4 @@
-// SquachWatch-CYD -- the detection-type icons (Theme::drawTypeIcon).
+// DSQWatch -- the detection-type icons (Theme::drawTypeIcon).
 //
 // Picked by the owner from the Icon Lab (2026-11-28): five new takes on every
 // icon, each drawn with nothing but TFT_eSPI primitives and checked at s=8, 14
@@ -11,6 +11,10 @@
 //
 // The rule from the first redesign still stands: nothing important in a value
 // near BG (10,0,15) -- a black product is a mid tone with a lit edge.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 
 static constexpr uint16_t ICO_RGB(int r, int g, int b) {

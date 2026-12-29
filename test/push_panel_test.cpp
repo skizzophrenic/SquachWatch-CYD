@@ -1,4 +1,4 @@
-// SquachWatch-CYD: the classic boards' frame push, run for real against a
+// DSQWatch: the classic boards' frame push, run for real against a
 // pretend panel.
 //
 // src/frame_push.cpp is compiled here as the classic ESP32 builds it, with the
@@ -7,6 +7,10 @@
 // every push the pretend panel must show the frame, pixel for pixel (see Stale). A tile that
 // changed and was not sent is a stale square on somebody's screen, and nothing
 // on the device would ever notice.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include <cstdint>
 #include <cstring>

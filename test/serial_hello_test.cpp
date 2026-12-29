@@ -1,5 +1,9 @@
-// SquachWatch-CYD — the serial greeting shows up right in any terminal: the
+// DSQWatch — the serial greeting shows up right in any terminal: the
 // one printed at a start is plain keyboard characters and fits 80 columns.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "serial_hello.h"
 #include <string>
@@ -20,7 +24,7 @@ int main() {
     ck("keyboard characters only, whatever the board", plain);
     ck("fits 78 columns", fits);
     const auto a = take({ "tab5", "v1.57.0", "switched on", false }), c = take({ "tab5", "v1.57.0", "after a crash", true });
-    ck("the version first", a[0] == "SQUACHWATCH  v1.57.0");
+    ck("the version first", a[0] == "DSQWATCH  v1.57.0");
     ck("the board, and how it started", a[2] == "BOARD    tab5" && a[3] == "STARTED  switched on");
     ck("then what to type", a[4].substr(0, 4) == "HELP" && c[4].substr(0, 5) == "CRASH");
     int lines = 0; bool ok = true;

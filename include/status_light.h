@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the RGB LED on the back of the board, put to work.
+// DSQWatch — the RGB LED on the back of the board, put to work.
 //
 // One light, several things that want it. The rules, highest first:
 //
@@ -11,6 +11,10 @@
 // the pin goes LOW to light. The 3.5" is unverified and the driver compiles to
 // nothing on it: driving PWM onto a pin that turns out to be something else is
 // how touch faults happen.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 

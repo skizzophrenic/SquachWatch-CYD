@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the catches that must never be missed
+// DSQWatch — the catches that must never be missed
 //
 // Every catch used to get one chance at the screen: the main screen looked at
 // the newest one, for two seconds, and a police body camera heard behind an
@@ -8,6 +8,10 @@
 //
 // These types are owed a card until they get one. Detection::owed carries the
 // debt; the rules are here, in plain code, so the host tests can hold them.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include "state.h"
 

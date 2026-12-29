@@ -1,4 +1,4 @@
-// SquachWatch-CYD — TFT_eSPI user setup (ILI9341 variant)
+// DSQWatch — TFT_eSPI user setup (ILI9341 variant)
 // Some ESP32-2432S028R ("CYD") batches ship the older ILI9341 panel
 // instead of ST7789 -- same 2.8"/240x320 glass and pinout, different
 // controller. Wrong driver produces a solid white screen (panel never
@@ -7,9 +7,13 @@
 // its own build instead of a single guess: see cyd_user_setup.h (the
 // ST7789 variant, the more commonly reported one) for that side of it.
 // Identical to that file except the two lines called out below.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 
-#define USER_SETUP_INFO    "SquachWatch-CYD / 2.8 inch / ILI9341"
+#define USER_SETUP_INFO    "DSQWatch / 2.8 inch / ILI9341"
 #define ILI9341_DRIVER
 // Portrait native. We rotate to landscape at runtime via setRotation(1).
 #define TFT_WIDTH   240

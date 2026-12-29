@@ -1,4 +1,10 @@
 #!/bin/bash
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 # Render every screen the emulator knows, at a given size, into a given folder.
 #   ./render_all.sh out/before 480x320
 # Used to diff a UI change across all of them at once instead of by eye.

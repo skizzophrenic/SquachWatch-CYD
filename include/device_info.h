@@ -1,4 +1,4 @@
-// SquachWatch-CYD — one MORE INFO page per DEVICE, not per type.
+// DSQWatch — one MORE INFO page per DEVICE, not per type.
 //
 // A DetectionType is a bucket: HACKER holds a Flipper Zero, a Pwnagotchi, a
 // WiFi Pineapple and an ESP deauther, CAMERA holds eleven brands, FLOCK holds
@@ -13,6 +13,10 @@
 // NAME, like an HC-05 skimmer or a Flock battery -- the advertised name.
 // Pure data and string matching, so the host test can prove every signature
 // row reaches a page and every page can be summoned in the emulator.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include "state.h"
 

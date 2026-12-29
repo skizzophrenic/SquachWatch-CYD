@@ -1,4 +1,4 @@
-// SquachWatch-Sim — synthetic detections for the interactive emulator.
+// DSQWatch-Sim — synthetic detections for the interactive emulator.
 //
 // The emulator has no radios, so the only way to see the UI react to a
 // detection is to hand it one. This builds a Detection that looks like
@@ -21,6 +21,10 @@
 // effect on anything triggered here, deliberately: filtering is a
 // property of the real engine, and mirroring it into the stub would be
 // testing the mirror rather than the firmware.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <cstdio>
 #include <cstring>

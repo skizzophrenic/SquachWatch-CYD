@@ -1,6 +1,10 @@
-// SquachWatch-CYD — the WHAT TO DO steps on an alert card (what_to_do.h) keep
+// DSQWatch — the WHAT TO DO steps on an alert card (what_to_do.h) keep
 // up with the devices the board knows: a kind added without its words has to
 // fail here instead of quietly borrowing somebody else's.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "device_info.h"
 #include "../src/what_to_do.h"

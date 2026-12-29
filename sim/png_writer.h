@@ -1,9 +1,13 @@
-// SquachWatch-CYD PC emulator — minimal PNG writer.
+// DSQWatch PC emulator — minimal PNG writer.
 // Writes "stored" (uncompressed) DEFLATE blocks rather than linking
 // zlib -- one less thing that has to be present on whatever machine
 // builds this. Files are larger than a real PNG encoder would produce
 // (no LZ77), which is a total non-issue for a dev tool writing a
 // handful of debug screenshots.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <cstdint>
 #include <cstdio>

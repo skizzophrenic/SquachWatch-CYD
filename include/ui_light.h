@@ -1,8 +1,12 @@
-// SquachWatch-CYD — STATUS LIGHT screen: everything about the RGB LED on
+// DSQWatch — STATUS LIGHT screen: everything about the RGB LED on
 // the back of the board, on one list. Reached from the APPEARANCE page.
 //
 // A master switch gates the lot without discarding the individual choices, so
 // the light can be set up while it is off and switched on once it is right.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 

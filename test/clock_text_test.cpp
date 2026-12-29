@@ -1,8 +1,12 @@
-// SquachWatch-CYD — SET CLOCK's text, include/clock_text.h.
+// DSQWatch — SET CLOCK's text, include/clock_text.h.
 //
 // The clock is only ever set by hand, so this is the one place a wrong time
 // gets in. A slip of the finger must be refused, not turned into some other
 // day; and the same words mean a different moment in summer and in winter.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "clock_text.h"
 #include "test_util.h"
 #include <cstdlib>

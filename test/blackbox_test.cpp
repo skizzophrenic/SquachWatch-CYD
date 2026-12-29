@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the black box's rings, against the emulator's flash.
+// DSQWatch — the black box's rings, against the emulator's flash.
 //
 // What this guards: the flash it writes is the only record of a crash or of
 // a night's detections, and nothing on the board says when a ring has gone
@@ -6,6 +6,10 @@
 // and lose its oldest, a CLR must hide what came before it, a record torn by
 // a power cut must not be read, and the bytes an old board left in this
 // space (it was SPIFFS before v1.7.0) must not be mistaken for ours.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "blackbox.h"
 #include "clock.h"

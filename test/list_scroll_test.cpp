@@ -1,10 +1,14 @@
-// SquachWatch-CYD — the list under LOG and SCAN: pages, drags and taps.
+// DSQWatch — the list under LOG and SCAN: pages, drags and taps.
 //
 // What this guards: the page buttons are how somebody with a poor touch panel
 // reads the log, so every row has to come up whole on some page, no page may
 // skip one, and next then back has to land where it started. A drag from a panel
 // that shakes must not shake the list, and the wild last reading as a finger
 // comes away must not throw it.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "list_scroll.h"
 #include <initializer_list>

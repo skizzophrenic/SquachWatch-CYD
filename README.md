@@ -1,8 +1,21 @@
-# SquachWatch-CYD
+# DSQWatch
+
+> **Attribution:** DSQWatch is a modified version of
+> [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by
+> TalkingSasquach and contributors, licensed under the GNU GPL v3.0. This file was
+> changed for DSQWatch in December 2026 and stays under the same license, see
+> [LICENSE](LICENSE).
+
+DSQWatch is the degamified, desasquatched, no-nonsense, minimal, detector-only
+version of [SquachWatch](https://github.com/skizzophrenic/SquachWatch-CYD).
+
+> **This is currently only an experiment, not a properly maintained project.**
+> For the maintained original, go to
+> [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD).
 
 > Surveillance-device detector for the ESP32-2432S028R ("Cheap Yellow Display") and its 3.2" and 3.5" siblings.
 
-SquachWatch-CYD sniffs WiFi and Bluetooth for known wireless signatures
+DSQWatch sniffs WiFi and Bluetooth for known wireless signatures
 of Flock Safety cameras, Axon body cameras, recording glasses, card
 skimmers, AirTags, drones, proximity beacons and pentest hardware. It
 listens on 2.4 GHz and runs standalone on the bare board: no PC, no extras,
@@ -13,7 +26,7 @@ was last heard, with a full-screen alert when something new turns up.
 
 <p align="center">
   <img src="docs/screens.png" width="640"
-       alt="Four SquachWatch screens on a 2.8 inch CYD: the summary with its counts by kind, an AirTag alert with WHAT TO DO steps, the log, and the settings buttons">
+       alt="Four DSQWatch screens on a 2.8 inch CYD: the summary with its counts by kind, an AirTag alert with WHAT TO DO steps, the log, and the settings buttons">
 </p>
 
 ## The main screen
@@ -102,8 +115,8 @@ Three steps:
 1. Install [PlatformIO](https://platformio.org/) (CLI or VS Code extension).
 2. Clone the repo:
    ```sh
-   git clone <this repository>
-   cd SquachWatch-CYD
+   git clone <this repository> DSQWatch
+   cd DSQWatch
    ```
 3. Build and flash:
    ```sh
@@ -266,7 +279,7 @@ says so.
 ## Project layout
 
 ```
-SquachWatch-CYD/
+DSQWatch/
 ├── platformio.ini
 ├── README.md
 ├── LICENSE
@@ -313,7 +326,18 @@ SquachWatch-CYD/
 
 **GNU General Public License v3.0 (GPL-3.0).** See [LICENSE](LICENSE).
 
+DSQWatch is a derivative work of [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD)
+by TalkingSasquach and contributors, which is itself GPL-3.0. It was modified in
+December 2026: the mascot, the games and most of the extras were removed, leaving
+the detector. The full history of both is in this repository's git log. DSQWatch
+comes with no warranty, and the SquachWatch authors neither maintain nor endorse it.
+
 ## Credits
+
+- The original firmware, which nearly everything here comes from:
+  [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by
+  **TalkingSasquach** and contributors (GPL-3.0). The credits below are carried
+  over from it, and the version and issue numbers in them are SquachWatch's.
 
 - Flock Safety OUI research, and the Flock and Raven signatures added in
   v1.24.0: [@NitekryDPaul](https://x.com/NitekryDPaul),

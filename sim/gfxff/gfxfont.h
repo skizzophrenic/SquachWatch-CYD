@@ -1,4 +1,9 @@
-// SquachWatch-CYD emulator -- the Adafruit GFX font structs, from TFT_eSPI.
+// DSQWatch emulator -- the Adafruit GFX font structs, from TFT_eSPI.
+//
+// Taken from SquachWatch-CYD by TalkingSasquach and contributors:
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Header modified for DSQWatch, December 2026. The third-party material below
+// keeps its own licence.
 #pragma once
 #include <stdint.h>
 typedef struct { // Data stored PER GLYPH

@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // The pictures on the big buttons of Settings, in
 // Grid::Cat order (ui_settings_grid.inc): 16 rows of 16 dots each.
 static const uint16_t GRID_ICON[4][16] = {

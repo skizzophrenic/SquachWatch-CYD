@@ -1,3 +1,9 @@
+// DSQWatch
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 // SERIOUS MODE's screens. See serious.h.
 #include "version.h"
 #include "ui_cards.h"
@@ -107,8 +113,8 @@ void button(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool pre
 void boot(TFT_eSPI& t, uint32_t now, uint32_t startedAt) {
     const int W = t.width(), H = t.height(), z = zOf(t), m = 10 * z, rz = H >= 200 && W >= 200 ? 2 * z : z; const uint32_t up = now - startedAt;
     pan(t, 0, 0, W, H, INK);
-    const int bz = fitZ("SQUACHWATCH", W - 2 * m, 4 * z); int y = H < 200 ? 6 : 12 * z;
-    bold(t, "SQUACHWATCH", m, y, bz, TXT); y += 7 * bz + 5 * z; tx(t, FIRMWARE_VERSION, m, y, z, DIM); y += 11 * z; pan(t, m, y, W - 2 * m, z, LIN); y += 9 * z;
+    const int bz = fitZ("DSQWATCH", W - 2 * m, 4 * z); int y = H < 200 ? 6 : 12 * z;
+    bold(t, "DSQWATCH", m, y, bz, TXT); y += 7 * bz + 5 * z; tx(t, FIRMWARE_VERSION, m, y, z, DIM); y += 11 * z; pan(t, m, y, W - 2 * m, z, LIN); y += 9 * z;
     char v[28]; int i = 0; const int step = (H - 14 * z - y) / 6 < 22 * z ? (H - 14 * z - y) / 6 : 22 * z;
     const int kz = rz > 1 && step < 7 * rz + 5 ? rz - 1 : rz;
     auto row = [&](const char* a, const char* b, uint16_t c) { if (up >= (uint32_t)(i * 350)) { tx(t, a, m, y, kz, MID); bold(t, b, W - m - tw(b, kz) - 1, y, kz, c); } y += step; i++; };
@@ -275,7 +281,7 @@ void tour(TFT_eSPI& t) {
     const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W / z < 235, low = H < 200;
     pan(t, 0, 0, W, H, INK);
     const int m = 5 * z; int y = m;
-    { const char* s = "SQUACHWATCH"; const int k = fitZ(s, W - 2 * m, 2 * z); bold(t, s, m, y, k, AMB); y += 9 * k; }
+    { const char* s = "DSQWATCH"; const int k = fitZ(s, W - 2 * m, 2 * z); bold(t, s, m, y, k, AMB); y += 9 * k; }
     if (!low) { tx(t, slim ? "Three things to know" : "Three things and you know it all", m, y + 2 * z, z, MID); y += 12 * z; }
     static const char* const K[][3] = {
         { "SCAN", "Look at everything near you right now", "All that is near you" },

@@ -1,8 +1,12 @@
-// SquachWatch-CYD — a date and time as somebody types it into SET CLOCK.
+// DSQWatch — a date and time as somebody types it into SET CLOCK.
 //
 // Year, month, day, hour and minute, with anything between them: the
 // keyboard's space is one tap, its - and : are a page away. Plain C, so the
 // host tests can run it; the zone is whatever tzset() was last told.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <string.h>

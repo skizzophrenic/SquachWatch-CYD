@@ -1,4 +1,8 @@
-// SquachWatch-CYD — the time zone card. See ui_zone.h.
+// DSQWatch — the time zone card. See ui_zone.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_zone.h"
 #include "clock.h"
 #include "settings.h"

@@ -1,9 +1,13 @@
-// SquachWatch-CYD — manual raw BLE/WiFi scanner screen implementation
+// DSQWatch — manual raw BLE/WiFi scanner screen implementation
 //
 // One press of SCAN listens to Bluetooth, then WiFi, on a radar with him in
 // the middle of it, and then lists what it heard by how near it is.
 // SERIOUS MODE keeps its own: one radio at a time, in the two plain windows
 // further down (SCAN.LOG while it listens, RESULTS.LOG after).
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "ui_rawscan.h"
 #include "list_ui.h"
 #include "theme.h"

@@ -1,4 +1,4 @@
-// SquachWatch-CYD — the device pages. See include/device_info.h.
+// DSQWatch — the device pages. See include/device_info.h.
 //
 // Every claim here has to survive being read by somebody standing next to the
 // thing. Where the evidence is a chip rather than a product, the page says so:
@@ -6,6 +6,10 @@
 // camera", and the grades in docs/DETECTIONS.md are the source for which is
 // which. Kept to seven lines of 34 characters -- the MORE INFO panel in
 // portrait -- which the host test checks by wrapping each one.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "device_info.h"
 #include <string.h>
 #include <strings.h>

@@ -1,4 +1,4 @@
-// SquachWatch-CYD: the SD log's file name and CSV row, as plain text work.
+// DSQWatch: the SD log's file name and CSV row, as plain text work.
 //
 // No card and no Arduino here, so the host tests can check a row to the last
 // digit. sd_log.cpp owns the card and calls these.
@@ -6,6 +6,10 @@
 // A row is: time, type, rssi, mac, channel, vendor, name. The time is
 // "YYYY-MM-DDTHH:MM:SSZ" in UTC when the clock is trusted, else millis()
 // since boot.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

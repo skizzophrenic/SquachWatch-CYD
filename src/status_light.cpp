@@ -1,5 +1,9 @@
-// SquachWatch-CYD — status light implementation. See status_light.h for the
+// DSQWatch — status light implementation. See status_light.h for the
 // rules; this file is the rules, in order, plus the PWM underneath them.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "status_light.h"
 #include "settings.h"
 #include "theme.h"

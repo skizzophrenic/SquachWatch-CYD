@@ -1,7 +1,11 @@
-// SquachWatch-CYD — manual raw BLE/WiFi scanner screen
+// DSQWatch — manual raw BLE/WiFi scanner screen
 // What CLEAR's SCAN button opens: one sweep of Bluetooth and then WiFi, on a
 // radar, and then a list of what it heard. In SERIOUS MODE it is one or the
 // other, from the button's picker, in two plain windows.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

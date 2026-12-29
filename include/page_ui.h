@@ -1,5 +1,9 @@
-// SquachWatch-CYD -- the look the list pages share: a title strip, rounded
+// DSQWatch -- the look the list pages share: a title strip, rounded
 // keys, cards, and a row of buttons with pictures.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include "theme.h"

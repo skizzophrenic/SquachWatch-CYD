@@ -1,4 +1,4 @@
-// SquachWatch-CYD — places: where the board has been, as a count of stops.
+// DSQWatch — places: where the board has been, as a count of stops.
 //
 // The alert card's trail ("it was at every stop") needs to know when you have
 // moved somewhere else. What the board has to go by is
@@ -10,6 +10,10 @@
 //
 // Pure arithmetic over what it is fed (host-tested): nothing here touches a
 // radio. detection.cpp feeds it every beacon's BSSID and RSSI.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <stdint.h>
 

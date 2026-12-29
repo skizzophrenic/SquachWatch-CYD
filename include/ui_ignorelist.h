@@ -1,9 +1,13 @@
-// SquachWatch-CYD — ignored-devices screen, reached via Settings'
+// DSQWatch — ignored-devices screen, reached via Settings'
 // "IGNORED DEVICES" row. A flat scrollable list, one row per muted MAC,
 // each with a REMOVE hit zone on the right. Same row-list shape as the
 // detection filter, which is the closest existing sibling: a list of
 // things you turn off, one tap per row.
 //
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

@@ -1,4 +1,10 @@
 #!/bin/bash
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
 # Does every page fit every screen? Draws each one at eight sizes and lists any
 # line of text that runs off the glass. Exit 1 if there is one.
 #

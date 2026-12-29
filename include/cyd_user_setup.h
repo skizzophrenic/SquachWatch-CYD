@@ -1,4 +1,4 @@
-// SquachWatch-CYD — TFT_eSPI user setup
+// DSQWatch — TFT_eSPI user setup
 // Some ESP32-2432S028R ("CYD") batches — including the AITRIP-branded
 // board this repo was field-tested against — ship an ST7789 panel
 // instead of ILI9341, same 2.8"/240x320 glass and pinout. Wrong driver
@@ -6,9 +6,13 @@
 // state because the init command sequence doesn't match the controller).
 // If yours is the older ILI9341 variant, swap ST7789_DRIVER back to
 // ILI9341_DRIVER and TFT_RGB_ORDER back to TFT_RGB.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 
-#define USER_SETUP_INFO    "SquachWatch-CYD / 2.8 inch / ST7789"
+#define USER_SETUP_INFO    "DSQWatch / 2.8 inch / ST7789"
 #define ST7789_DRIVER
 // Portrait native. We rotate to landscape at runtime via setRotation(1).
 #define TFT_WIDTH   240

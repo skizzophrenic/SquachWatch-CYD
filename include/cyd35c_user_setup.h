@@ -1,11 +1,15 @@
-// SquachWatch-CYD — TFT_eSPI user setup for the 3.5" Sunton CYD with
+// DSQWatch — TFT_eSPI user setup for the 3.5" Sunton CYD with
 // CAPACITIVE touch (ESP32-3248S035C): the same ST7796 panel and pins as the
 // resistive one (cyd35_user_setup.h), with no TOUCH_CS -- touch is a GT911 on
 // I2C (SDA 33, SCL 32, reset 25, INT 21), driven by gt911_touch.cpp, so
 // TFT_eSPI's resistive touch must not claim a pin. Contributed in PR #24.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 
-#define USER_SETUP_INFO    "SquachWatch-CYD / 3.5 inch / ST7796 / GT911"
+#define USER_SETUP_INFO    "DSQWatch / 3.5 inch / ST7796 / GT911"
 
 #define ST7796_DRIVER
 

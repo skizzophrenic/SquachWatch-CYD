@@ -1,4 +1,8 @@
-// SquachWatch-CYD — the pages' shared parts: title strip, keys, cards. See page_ui.h.
+// DSQWatch — the pages' shared parts: title strip, keys, cards. See page_ui.h.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "page_ui.h"
 #include "settings.h"
 #include <Arduino.h>

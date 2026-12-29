@@ -1,4 +1,4 @@
-// SquachWatch-CYD — TFT_eSPI user setup for the 3.5" Sunton-family CYD
+// DSQWatch — TFT_eSPI user setup for the 3.5" Sunton-family CYD
 // (ESP32-3248S035R — "R" = resistive touch; confirmed against a physical
 // unit whose silkscreen reads "3.5" LCD Display / ESP32-32E 320x480 /
 // Resistance Touch"). Pinout cross-referenced against esp3d.io's
@@ -16,9 +16,13 @@
 // runtime overwrites it unconditionally). If colors still look wrong,
 // PANEL_NEEDS_INVERSION in main.cpp is the one to flip, not this file
 // -- TFT_RGB_ORDER below is still live and worth trying too.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #pragma once
 
-#define USER_SETUP_INFO    "SquachWatch-CYD / 3.5 inch / ST7796"
+#define USER_SETUP_INFO    "DSQWatch / 3.5 inch / ST7796"
 #define ST7796_DRIVER
 // Portrait native (320 wide x 480 tall glass). We rotate to landscape
 // at runtime via setRotation(1), same as the 2.8" board.

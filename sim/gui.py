@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Browser GUI for SquachWatch-Sim.
+# DSQWatch
+#
+# Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+# https://github.com/skizzophrenic/SquachWatch-CYD
+# Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
+
+"""Browser GUI for DSQWatch-Sim.
 
 Runs inside WSL (where the emulator binaries live) and serves a page the
 Windows browser can open -- which sidesteps the fact that Windows 10 has
@@ -298,7 +304,7 @@ def live_step(params):
 
 PAGE = """<!doctype html>
 <meta charset="utf-8">
-<title>SquachWatch-Sim</title>
+<title>DSQWatch-Sim</title>
 <style>
   :root { color-scheme: dark; }
   body { margin:0; background:#0a000f; color:#e8e8ff;
@@ -339,7 +345,7 @@ PAGE = """<!doctype html>
 </style>
 
 <header>
-  <h1>SQUACHWATCH-SIM</h1>
+  <h1>DSQWATCH-SIM</h1>
   <span class="sub">real firmware UI code, rendered natively &mdash; no device</span>
   <span class="tabs">
     <button id="tabLive" class="on">Live</button>
@@ -811,7 +817,7 @@ if __name__ == "__main__":
         raise SystemExit(f"{LIVE_BINARY} not found -- run `make live` first")
     DEVICE.start()
     with Server(("0.0.0.0", PORT), Handler) as httpd:
-        print(f"SquachWatch-Sim GUI on http://localhost:{PORT}  (ctrl-c to stop)")
+        print(f"DSQWatch-Sim GUI on http://localhost:{PORT}  (ctrl-c to stop)")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

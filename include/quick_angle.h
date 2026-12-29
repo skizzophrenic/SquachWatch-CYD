@@ -1,3 +1,10 @@
+// DSQWatch
+//
+// Taken from SquachWatch-CYD by TalkingSasquach and contributors:
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Header modified for DSQWatch, December 2026. The third-party material below
+// keeps its own licence.
+
 // How many quarter turns are in x, and what is left over, as two floats. See slim_link.cpp.
 // After reduce_large() in Arm's optimized-routines (math/sincosf.h):
 // Copyright (c) 2018-2024, Arm Limited. SPDX-License-Identifier: MIT

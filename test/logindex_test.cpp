@@ -1,4 +1,4 @@
-// SquachWatch-CYD — one LOG row per device.
+// DSQWatch — one LOG row per device.
 //
 // What this guards: the LOG is the ring in RAM followed by the black box's
 // kept sightings, and the flash keeps a record every time a device is first
@@ -6,6 +6,10 @@
 // today showed as its live row plus a grey KEPT copy, and a device that came
 // and went showed once per visit. Nothing crashes when this is wrong; the
 // list just quietly repeats itself, which is how it shipped.
+//
+// Derived from SquachWatch-CYD by TalkingSasquach and contributors (GPL-3.0):
+// https://github.com/skizzophrenic/SquachWatch-CYD
+// Modified for DSQWatch, December 2026. Licensed under GPL-3.0, see LICENSE.
 #include "test_util.h"
 #include "blackbox.h"
 #include "log_index.h"
