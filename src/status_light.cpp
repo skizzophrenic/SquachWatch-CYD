@@ -54,7 +54,8 @@
 
 namespace StatusLight {
 
-#if defined(FREENOVE32)
+#if defined(FREENOVE32) || defined(E32R28T)
+// The E32R28T has the same LED and amplifier pin assignment.
 // The Freenove 3.2": its schematic puts the RGB LED on 22, 16 and 17 (common
 // anode, lit low, like the Sunton's) and GPIO4 on the audio amplifier's
 // enable. Red on 4 would have switched the amp with every breath of the light.

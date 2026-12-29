@@ -8213,6 +8213,7 @@ void setup() {
     uiClearSetBatterySource(twatchBatteryState);
 #endif
 #if defined(E32R28T)
+    Sound::begin();   // Park the active-low amplifier before the status light starts.
     uiClearSetBatterySource(e32r28tBattery);
 #endif
 #if defined(STICKS3)
@@ -11882,8 +11883,10 @@ void loop() {
     // so it gets a pull-up here; the rest are read as they stand.
     if (g_consolePins) {
         g_consolePins = false;
+#if !defined(E32R28T)  // GPIO22 drives the red status LED here.
         static bool once = false;
         if (!once) { once = true; pinMode(22, INPUT_PULLUP); }
+#endif
         const uint8_t pins[] = { 0, 22, 5, 18, 19, 23, 26, 35, 36, 39 };
         char line[120]; int n = snprintf(line, sizeof line, "[pins]");
         for (uint8_t p : pins) n += snprintf(line + n, sizeof line - n, " %u=%d", p, digitalRead(p));
@@ -13881,10 +13884,13 @@ void loop() {
                             break;
                         }
                         case SettingsRow::SOUND_VOLUME: {
-                            // Five percent a press, and a sample at the new
-                            // level so the number means something.
+#if defined(E32R28T)
+                            const int step = 25;   // DAC cosine generator: four audible levels.
+#else
+                            const int step = 5;
+#endif
                             const int d = uiSettingsStepHit(*canvas, gestureStartX, gestureStartY, tft.width(), tft.height());
-                            if (d) { Settings::adjustSoundVolume((int8_t)(d * 5)); Sound::sampleEvent(SoundKit::EV_TRACKER); }
+                            if (d) { Settings::adjustSoundVolume((int8_t)(d * step)); Sound::sampleEvent(SoundKit::EV_TRACKER); }
                             break;
                         }
 #endif

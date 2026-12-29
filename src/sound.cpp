@@ -1,6 +1,7 @@
 // SquachWatch-CYD — audio output implementations.
 //
 // Freenove S3 boards: ES8311 codec and I2S.
+// E32R28T: hardware cosine generator on DAC2, active-low amplifier enable.
 // ZLX-ESP32-2: PWM output and amplifier enable.
 //
 // The hardware, from Freenove's schematics and their Sketch_07.1_Music: an
@@ -33,7 +34,10 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <math.h>
-#if defined(SQW_PDM_SPEAKER)
+#if defined(E32R28T)
+#include <driver/dac.h>
+#include <driver/gpio.h>
+#elif defined(SQW_PDM_SPEAKER)
 #include <driver/i2s_pdm.h>
 #elif !defined(ZLX_ESP32_2)
 #include <driver/i2s.h>
@@ -53,7 +57,7 @@
 
 namespace Sound {
 
-#if !defined(ZLX_ESP32_2)
+#if !defined(ZLX_ESP32_2) && !defined(E32R28T)
 // Board pinout. The Freenove 2.8" and 3.5" wiring differs; the 3.5" pins
 // come straight from Freenove's own 06.1_PlayMusic sketch. StickS3 has an
 // ES8311 too, on its own pins and with no separate amp-enable line (the
@@ -134,7 +138,7 @@ static bool          s_ampLow  = true;        // the amp plays with the pin LOW
 static volatile bool s_hush    = false;
 static QueueHandle_t s_q       = nullptr;
 static TaskHandle_t  s_task    = nullptr;
-#endif  // !defined(ZLX_ESP32_2)
+#endif  // I2S boards
 
 // ---- the sounds ------------------------------------------------------------
 // The recipes and the maths are in sound_kit.cpp. A request is one byte on the
@@ -195,15 +199,50 @@ static const Recipe* resolve(uint8_t id, float& mul) {
     }
 }
 
-#if defined(ZLX_ESP32_2)
-// ZLX-ESP32-2: PWM audio on GPIO8 (AUDIOPWM) and active-HIGH amplifier enable on GPIO24 (AMP_EN).
-static const int PIN_PWM = 8;
-static const int PIN_AMP = 24;
+#if defined(ZLX_ESP32_2) || defined(E32R28T)
+// Both outputs are monophonic. Share the recipe timing, queue and hunt ticks.
 static bool          s_ok     = false;
-static bool          s_ampLow = false;       // ZLX-ESP32-2 manual: HIGH-level enable
 static volatile bool s_hush   = false;
 static QueueHandle_t s_q      = nullptr;
 static TaskHandle_t  s_task   = nullptr;
+
+#if defined(E32R28T)
+static const gpio_num_t PIN_AMP = GPIO_NUM_4;
+static bool s_ampLow = true;
+static void amp(bool on) { gpio_set_level(PIN_AMP, on != s_ampLow); }
+static bool outputBegin() {
+    // Set the latch before enabling the output to avoid a pop at startup.
+    gpio_set_level(PIN_AMP, 1);
+    gpio_config_t cfg = {};
+    cfg.pin_bit_mask = 1ULL << PIN_AMP;
+    cfg.mode = GPIO_MODE_OUTPUT;
+    if (gpio_config(&cfg) != ESP_OK) return false;
+    if (dac_output_enable(DAC_CHANNEL_2) != ESP_OK) return false;
+    if (dac_output_voltage(DAC_CHANNEL_2, 128) == ESP_OK) return true;
+    dac_output_disable(DAC_CHANNEL_2);
+    return false;
+}
+static void stopTone() {
+    dac_cw_generator_disable();
+    dac_output_voltage(DAC_CHANNEL_2, 128);
+}
+static uint8_t toneLevel(uint8_t volume) { return volume; }
+static void setTone(uint32_t hz, uint8_t volume) {
+    if (!volume || !hz) { stopTone(); return; }
+    dac_cw_config_t tone = {};
+    tone.en_ch = DAC_CHANNEL_2;
+    tone.phase = DAC_CW_PHASE_0;
+    tone.freq = hz;
+    // Four hardware attenuations, one for each nonzero volume step.
+    tone.scale = volume <= 25 ? DAC_CW_SCALE_8 : volume <= 50 ? DAC_CW_SCALE_4 :
+                 volume <= 75 ? DAC_CW_SCALE_2 : DAC_CW_SCALE_1;
+    if (dac_cw_generator_config(&tone) != ESP_OK || dac_cw_generator_enable() != ESP_OK)
+        stopTone();
+}
+#else
+static const int PIN_PWM = 8;
+static const int PIN_AMP = 24;
+static bool s_ampLow = false;       // ZLX-ESP32-2 manual: HIGH-level enable
 static void amp(bool on) {
     digitalWrite(PIN_AMP, (on == !s_ampLow) ? HIGH : LOW);
 }
@@ -219,7 +258,7 @@ static const uint32_t PWM_COUNTS = (1UL << PWM_BITS);
 // the requested amplitude.
 //
 // 100% volume = 50% duty (maximum fundamental amplitude).
-static uint16_t pwmDutyForVolume(uint8_t percent) {
+static uint16_t toneLevel(uint8_t percent) {
     if (percent == 0) return 0;
     if (percent > 100) percent = 100;
     const float p = (float)percent / 100.0f;
@@ -233,15 +272,30 @@ static uint16_t pwmDutyForVolume(uint8_t percent) {
     if (duty > maxDuty) duty = maxDuty;
     return (uint16_t)duty;
 }
+static bool outputBegin() {
+    pinMode(PIN_AMP, OUTPUT);
+    amp(false);
+    if (!ledcAttach(PIN_PWM, 1000, PWM_BITS)) {
+        Serial.printf("[sound] PWM attach failed on GPIO%d\n", PIN_PWM);
+        return false;
+    }
+    ledcWrite(PIN_PWM, 0);
+    return true;
+}
+static void stopTone() { ledcWrite(PIN_PWM, 0); }
+static void setTone(uint32_t hz, uint16_t duty) {
+    ledcWrite(PIN_PWM, ledcChangeFrequency(PIN_PWM, hz, PWM_BITS) ? duty : 0);
+}
+#endif
 // One voice only: the parts are played along the sound's own timeline, each one
 // cut short when the next begins, so an arpeggio of overlapping notes is still
 // heard as its notes. Parts that start together give way to the first.
-static void playPwm(uint8_t id) {
+static void playMono(uint8_t id) {
     float mul;
     const Recipe* snd = resolve(id, mul);
     const uint8_t vol = Settings::soundVolume();
     if (!snd || vol == 0) return;
-    const uint16_t duty = pwmDutyForVolume(vol);
+    const auto level = toneLevel(vol);
     int start[SoundKit::PARTS_MAX];
     SoundKit::layOut(*snd, start);
     const uint8_t parts = snd->n < SoundKit::PARTS_MAX ? snd->n : SoundKit::PARTS_MAX;
@@ -259,10 +313,10 @@ static void playPwm(uint8_t id) {
         for (int k = 0; k < steps; k++) {
             float f = st.p[0] ? SoundKit::along(st.p, (float)(k * 8) / st.ms) : 1200.0f - 800.0f * k / steps;
             if (st.kind != SoundKit::AIR && st.kind != SoundKit::NOISE) f *= mul;
-            ledcWrite(PIN_PWM, ledcChangeFrequency(PIN_PWM, (uint32_t)f, PWM_BITS) ? duty : 0);
+            setTone((uint32_t)f, level);
             delay(ms / steps > 0 ? ms / steps : 1);
         }
-        ledcWrite(PIN_PWM, 0);
+        stopTone();
         t = end;
     }
     amp(false);
@@ -275,30 +329,27 @@ static void playTicks() {
     while (uint16_t every = s_tickEvery) {
         if (uxQueueMessagesWaiting(s_q)) break;             // a real sound first, then back to it
         s_tickN = (uint8_t)(s_tickN + 1);
-        if (ledcChangeFrequency(PIN_PWM, s_tickHz, PWM_BITS)) ledcWrite(PIN_PWM, pwmDutyForVolume(Settings::soundVolume()));
+        setTone(s_tickHz, toneLevel(Settings::soundVolume()));
         delay(10);
-        ledcWrite(PIN_PWM, 0);
+        stopTone();
         for (uint16_t e = 10; e < every && s_tickEvery && !uxQueueMessagesWaiting(s_q); e += 15) { delay(15); every = s_tickEvery; }
     }
-    ledcWrite(PIN_PWM, 0);
+    stopTone();
     amp(false);
 }
 static void soundTask(void*) {
     uint8_t id;
     for (;;) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
-        if (id != WAKE) playPwm(id);
+        if (id != WAKE) playMono(id);
         if (s_tickEvery) playTicks();
     }
 }
 void begin() {
-    pinMode(PIN_AMP, OUTPUT);
-    amp(false);
-    if (!ledcAttach(PIN_PWM, 1000, PWM_BITS)) {
-        Serial.printf("[sound] PWM attach failed on GPIO%d\n", PIN_PWM);
+    if (!outputBegin()) {
+        Serial.println("[sound] output setup failed");
         return;
     }
-    ledcWrite(PIN_PWM, 0);
     s_q = xQueueCreate(4, sizeof(uint8_t));
     if (!s_q) {
         Serial.println("[sound] queue allocation failed");
@@ -314,10 +365,14 @@ void begin() {
         return;
     }
     s_ok = true;
+#if defined(E32R28T)
+    Serial.println("[sound] DAC2 GPIO26, AMP GPIO4 (LOW=on), ready");
+#else
     Serial.printf(
         "[sound] PWM audio ready: PWM GPIO%d, AMP_EN GPIO%d\n",
         PIN_PWM, PIN_AMP
     );
+#endif
 }
 void ticking(uint16_t everyMs, uint16_t hz) {
     if (!s_ok) return;
@@ -331,7 +386,7 @@ void quiet() {
     if (!s_ok) return;
     s_tickEvery = 0;
     xQueueReset(s_q);
-    ledcWrite(PIN_PWM, 0);
+    stopTone();
     amp(false);
 }
 bool present() { return s_ok; }
@@ -889,7 +944,7 @@ void ampLow(bool activeLow) { s_ampLow = activeLow; amp(false); }
 
 
 }  // namespace Sound
-#endif  // defined(ZLX_ESP32_2)
+#endif  // monophonic outputs vs I2S
 
 namespace Sound {
 // The rules, for both kinds of board. `alert` is a sound ALERTS plays too.

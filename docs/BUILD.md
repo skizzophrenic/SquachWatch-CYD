@@ -115,6 +115,33 @@ For a 2.8" CYD, start with `cyd-fast`; a solid white screen means try
 resistive touch, use `cyd24-st7789`; its touch controller shares the
 display bus, unlike the 2.8" profile.
 
+## E32R28T
+
+The 2.8" ILI9341 **cyd-e32r28t** build uses GPIO34 for battery monitoring,
+GPIO26 for the speaker and GPIO4 for amplifier shutdown. The red LED is
+on GPIO22. This build does not target the ST7789 panel.
+
+The old two-slot layout is too small for current firmware. This board now
+uses the same 4 MB layout as `cyd-ili9341-next`. **Install both images over
+USB** when moving from the old layout. A plain `-t upload` alone does not
+install the updater, which also holds shared artwork. Back up your settings
+before changing layouts. Build both images from the same checkout (POSIX shell):
+
+```sh
+pio run -e cyd-e32r28t
+SQW_UPDATER=1 PLATFORMIO_BUILD_DIR=.pio/updater pio run -e cyd-e32r28t
+```
+
+For the USB install, follow the classic ESP32 offsets in
+[`flash_next`](../tools/flash_known.py). Use the bootloader at `0x1000`,
+partitions at `0x8000` and firmware at `0x110000` from
+`.pio/build/cyd-e32r28t/`. Use the framework's `boot_app0.bin` at `0xe000`
+and `.pio/updater/cyd-e32r28t/firmware.bin` at `0x10000`.
+
+In **Settings → SOUND**, try the volume preview at 0, 25, 50, 75 and
+100 percent. Device sounds start off. Choose ALERTS or ALL to enable them.
+The serial command `SOUND 0` previews the tracker sound at the current level.
+
 ## Build and flash
 
 **From VS Code:**
