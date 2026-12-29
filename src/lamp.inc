@@ -1,5 +1,5 @@
-// SquachWatch-CYD -- the battery: a lava lamp, the percent under it, and the
-// time left under that. Included by ui_clear.cpp.
+// SquachWatch-CYD -- the battery: a lava lamp with the percent under it. How
+// long that lasts is on the BATTERY page. Included by ui_clear.cpp.
 //
 // Picked 2026-12-27 from "A Better Battery Meter" (the first lamp was the
 // battery lab's, 2026-10-10). The wax stands as high as the charge: cyan above
@@ -171,7 +171,7 @@ static int lampWords(TFT_eSPI& t, const char* s, int cx, int y, int size, uint16
     return y + 8 * size;
 }
 
-static void drawBatteryLamp(TFT_eSPI& t, uint32_t now, uint8_t pct, bool chg, int32_t mins) {
+static void drawBatteryLamp(TFT_eSPI& t, uint32_t now, uint8_t pct, bool chg) {
     const int u2 = lampUnit(t), oy = Theme::TITLE_ICON_BAND_H + 1, cx = (LAMP_CX * 2 + 1) * u2 >> 2, size = u2, small = (u2 + 1) / 2;
     const int yn = oy + (LAMP_ROWS * u2 >> 1) + 1 + u2, ye = yn + 8 * size + 8 * small + u2 + 2;
     if (!DrawBand::has(oy, ye)) return;
@@ -179,13 +179,9 @@ static void drawBatteryLamp(TFT_eSPI& t, uint32_t now, uint8_t pct, bool chg, in
     if (!DrawBand::has(yn - u2, ye)) return;
     const bool low = pct <= 15 && !chg;
     const uint16_t col = low ? (uint16_t)Theme::RED : pct > 50 || chg ? (uint16_t)Theme::CYAN : (uint16_t)Theme::VAPOR_PINK;
-    char b[16];
+    char b[4];
     snprintf(b, sizeof b, "%u", (unsigned)pct);
     const int y = lampWords(t, b, cx, yn, size, col, "%") + u2 / 2;
-    if (low && (mins < 0 || now / 1400 % 2 == 0)) snprintf(b, sizeof b, "PLUG IN");
-    else if (chg && pct >= 100) snprintf(b, sizeof b, "FULL");
-    else if (mins < 0) return;                           // not known yet: say nothing
-    else if (mins < 60) snprintf(b, sizeof b, "%uM", (unsigned)(mins < 5 ? 5 : (mins + 2) / 5 * 5));
-    else { const unsigned m = (unsigned)(mins + 5) / 10; snprintf(b, sizeof b, "%uH %u0M", m / 6 % 100, m % 6); }
-    lampWords(t, b, cx, y, small, col);
+    if (low)                    lampWords(t, "PLUG IN", cx, y, small, col);
+    else if (chg && pct >= 100) lampWords(t, "FULL", cx, y, small, col);
 }

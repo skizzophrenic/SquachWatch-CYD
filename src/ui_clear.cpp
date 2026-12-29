@@ -1,7 +1,6 @@
 // SquachWatch-CYD — clear (idle) screen implementation
 #include "due.h"
 #include "ui_clear.h"
-#include "ui_battery.h"
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 #include "ui_lorachat.h"   // the LORA n NEW pill: the tiles drop under it while it is up
 #endif
@@ -2025,11 +2024,7 @@ static void drawBatteryGauge(TFT_eSPI& t, uint32_t now) {
     if (Settings::boringMode() || !Settings::lavaLamp()) return;   // LAVA LAMP OFF (#132)
     uint8_t pct; bool chg;
     if (!battRead(now, pct, chg)) return;
-#if SQW_BATTERY
-    drawBatteryLamp(t, now, pct, chg, uiBatteryMinutes(now));
-#else
-    drawBatteryLamp(t, now, pct, chg, -1);
-#endif
+    drawBatteryLamp(t, now, pct, chg);
 #else
     (void)t; (void)now;
 #endif

@@ -835,10 +835,10 @@ to three characters. It changes the screen only; nothing stored changes.
   then it goes dark again. On the T-Deck Plus, hold the **trackball** down
   for 2 seconds instead; a press of it wakes the screen.
 - **The battery lamp** on every board that can read its battery: a lava
-  lamp under the menu button, with the percent and the time left under it.
+  lamp under the menu button, with the percent under it.
   The wax is as high as the charge: cyan, then magenta below half, then red
-  at 15%. On the cable it plugs into a wall outlet. The time shows up once
-  the board has watched its battery for ten minutes or more. **Settings → SCREEN → LAVA LAMP** turns it
+  at 15%. On the cable it plugs into a wall outlet. How long is left is
+  under **Settings → SYSTEM → BATTERY**. **Settings → SCREEN → LAVA LAMP** turns it
   off; TERMINAL MODE shows the battery in the LOG's title bar instead.
 - **POWER OFF** on the Freenove ESP32-S3 2.8" and 3.5": hold **BOOT** for three
   seconds; press it to turn the board back on. (CHARGE MODE is on the
