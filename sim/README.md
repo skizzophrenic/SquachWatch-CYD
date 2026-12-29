@@ -32,6 +32,13 @@ Objects go under `build/` and only what an edit touches is recompiled,
 so the second build is fast; `-j` with your core count makes the first
 one fast too.
 
+### Dockerized
+Build and run the squachgui in a docker container.
+Move CWD to `sim/` and run 
+```
+docker compose up
+```
+
 ### Windows
 
 Use the wrappers -- they build and run everything inside WSL for you:
