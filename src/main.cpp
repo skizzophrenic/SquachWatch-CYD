@@ -16,6 +16,10 @@
 #endif
 #include <Wire.h>
 #include <TFT_eSPI.h>
+#if defined(CORES3)
+#include "cores3_display.h"
+#include "cores3_board.h"
+#endif
 #include "sound.h"          // the Freenove S3 speaker; no-ops everywhere else
 #include "shake.h"          // the small boards' BMI270; no-ops everywhere else
 // The software "hold BOOT to power off" feature (cbdPowerOff) deep-sleeps the
@@ -797,6 +801,8 @@ CrowPanelTFT        tft;
 // Likewise not a TFT_eSPI: a MIPI-DSI panel driven by M5GFX, wearing the
 // library's interface for the same reason -- see tab5_display.h.
 Tab5TFT             tft;
+#elif defined(CORES3)
+CoreS3Display       tft;
 #elif defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
 // Likewise not a TFT_eSPI: an ST77922 on a four-lane QSPI bus, wearing the
 // library's interface for the same reason -- see qspi_display.h.
@@ -916,6 +922,11 @@ AppState            state     = AppState::BOOT;
 uint32_t            bootStart = 0;
 uint32_t            alertStart= 0;
 uint32_t            watchAlertStart = 0;
+// Set by the power-saver timer in loop(). Kept out of Settings on purpose:
+// it is a live state, not a preference, and it must never be persisted --
+// coming back from a reboot into a dimmed screen with no memory of why would
+// look exactly like a broken backlight.
+static bool         s_screenDimmed = false;
 uint32_t            lastTouch = 0;
 bool                prevTouchValid = false; // last frame's tp.valid, for true press/release edge detection (see loop())
 DetectionType       lastAlertType = DetectionType::UNKNOWN;
@@ -1028,7 +1039,9 @@ static const uint32_t TRANSITION_MS = 220;
 // setRotation(), since the rotation-dependent bits above have to be
 // reissued alongside it either way.
 static void applyColorOrder() {
-#if defined(WIO_TRACKER_L2_PRO)
+#if defined(CORES3)
+    tft.swapRedBlue(Settings::rgbSwapped());
+#elif defined(WIO_TRACKER_L2_PRO)
     FramePush::busLock();
     WioL2::colorOrder(Settings::rgbSwapped());
     FramePush::busUnlock();
@@ -1112,6 +1125,9 @@ static uint16_t CAP_NY_MIN = St77922Touch::NY_MIN, CAP_NY_MAX = St77922Touch::NY
 // five-target calibration still runs on first boot.
 static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = 239;
 static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 319;
+#elif defined(CORES3)
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = 240;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = 320;
 #elif defined(MEOWKIT)
 // The FT6336 reports the panel's own 240x320 pixels in its native portrait
 // frame (register X across the short side, Y down the long one), the same
@@ -1268,6 +1284,21 @@ static bool readTouchRaw(int16_t& a, int16_t& b);
 // consumes it. Everywhere else it is the plain read.
 static bool sampleTouchRaw(int16_t& a, int16_t& b);
 
+#if defined(CORES3)
+static int16_t wakeTouchA, wakeTouchB;
+static bool wakeTouchPending;
+#endif
+static bool touchDuringWait() {
+    int16_t a, b;
+    if (!sampleTouchRaw(a, b)) return false;
+#if defined(CORES3)
+    wakeTouchA = a;
+    wakeTouchB = b;
+    wakeTouchPending = true;
+#endif
+    return true;
+}
+
 static bool sampleTouchRaw(int16_t& a, int16_t& b) {
 #if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
     if (s_tsValid) { a = s_tsA; b = s_tsB; return s_tsDown; }
@@ -1396,7 +1427,12 @@ static void extPush() {
 // The key cursor below: the boards with no touch panel, and the ones with a
 // trackball (SQW_TRACKBALL, set in platformio.ini: the T-Deck Plus), whose
 // ball drives the same cursor beside the touch panel (see pollTouch).
-#if defined(SQW_SMALL) || SQW_TRACKBALL
+#if SQW_TRACKBALL || defined(CORES3)
+#define SQW_TOUCH_CURSOR 1
+#else
+#define SQW_TOUCH_CURSOR 0
+#endif
+#if defined(SQW_SMALL) || SQW_TOUCH_CURSOR
 #define SQW_KEYCURSOR 1
 #else
 #define SQW_KEYCURSOR 0
@@ -1413,7 +1449,7 @@ static bool           s_stickKey2Was = false, s_stickKey2Long = false, s_stickKe
 static uint32_t       s_stickKey2At = 0;
 static const uint32_t STICK_HOLD_MS = 600, STICK_SHOW_MS = 8000;
 static const uint32_t TDECK_CURSOR_MS = 15000;
-#if SQW_TRACKBALL
+#if SQW_TOUCH_CURSOR
 static bool s_tpFromBall = false;   // the last touch read was the ball's, not a finger's
 #endif   // the T-Deck's highlight, after the ball last moved
 // kind 0 presses; 1 scrolls the list down, 2 up.
@@ -1450,7 +1486,7 @@ char              g_devType[48] = "";    // TYPE text: keys from the console, on
 volatile uint8_t  g_devTypeAt = 0, g_devTypeN = 0;
 static uint32_t   s_devPressUntil = 0;
 #if defined(CARDPUTER_ADV)
-static bool cardTyping();   // with the keyboard, below
+static bool keyboardTyping();   // with the keyboard, below
 #endif
 static bool s_devHots = false;   // HOTS: list each stop's hotkey
 static bool s_devGpsProbe = false;
@@ -1485,10 +1521,19 @@ static void devKeysMerge(SmallKeys& k) {
     if (g_devTypeAt < g_devTypeN) {
         char c = g_devType[g_devTypeAt++];
         if (c == '~') c = '\n'; else if (c == '^') c = '\b';
-        if (cardTyping()) k.ch = c;
+        if (keyboardTyping()) k.ch = c;
         else if (c >= 'a' && c <= 'z') k.hot = c;
     }
 #endif
+}
+#endif
+#if defined(CARDPUTER_ADV) || defined(CORES3)
+static bool keyboardTyping() {
+    return state == AppState::WIFI_PASS || state == AppState::PIN_ENTRY || state == AppState::LOCKED
+#if SQUACH_MESH
+        || state == AppState::PHONE
+#endif
+        ;
 }
 #endif
 #if defined(CARDPUTER_ADV)
@@ -1536,13 +1581,6 @@ static const char CARD_KEYMAP[4][14][2] = {
 // A text screen is up: letters type, and the arrow keys (; , . /) type their
 // own characters unless FN is held. ESC still goes back, and held, home.
 static char s_cardHot = 0;   // a hotkey letter, for loop()
-static bool cardTyping() {
-    return state == AppState::WIFI_PASS || state == AppState::PIN_ENTRY || state == AppState::LOCKED
-#if SQUACH_MESH
-        || state == AppState::PHONE
-#endif
-        ;
-}
 #if defined(SQUACHSIM)
 // The browser emulator's Cardputer keyboard (sw_cardkey in sim/main_wasm.cpp):
 // 0 ENTER (a level, as the real key's is), 1 next, 2 previous, 3 ESC or DEL.
@@ -1581,7 +1619,7 @@ static SmallKeys smallKeysRead() {
         const int  row = (code % 10) % 4, col = (code / 10) * 2 + ((code % 10) > 3 ? 1 : 0);
         if (row == 2 && col == 1) { s_cardShift = down; continue; }       // SHIFT
         if (row == 2 && col == 0) { s_cardFn = down; continue; }          // FN
-        const bool typing = cardTyping();
+        const bool typing = keyboardTyping();
         if (typing && !(row == 0 && col == 0)) {
             if (!down) continue;
             const bool arrow = (row == 2 && col == 11) || (row == 3 && col >= 10 && col <= 12);
@@ -1614,6 +1652,37 @@ static SmallKeys smallKeysRead() {
     }
     cardReg(0x02, 0x0F);
     k.press = s_cardEnter;
+    return k;
+}
+#elif defined(CORES3)
+// CardKB sends a byte per keystroke. Keep one pending so the idle wake
+// check and the input handler can observe the same event.
+static uint8_t pendingCardKey = 0;
+static bool tdeckBallPending() {
+    if (!pendingCardKey) pendingCardKey = CoreS3::readCardKey();
+    return pendingCardKey != 0;
+}
+static void tdeckBallForget() { pendingCardKey = 0; }
+static SmallKeys smallKeysRead() {
+    SmallKeys k = {};
+    if (!tdeckBallPending()) return k;
+    const uint8_t c = pendingCardKey;
+    pendingCardKey = 0;
+    if (s_screenDimmed) { lastTouch = millis(); return k; }
+    if (c == 0x1B) k.back = true;
+    else if (keyboardTyping()) {
+        if (c < 0x7F) k.ch = c;
+    } else {
+        switch (c) {
+            case 0xB4: k.dir = 3; k.prev = true; break;   // left
+            case 0xB5: k.dir = 1; k.prev = true; break;   // up
+            case 0xB6: k.dir = 2; k.next = true; break;   // down
+            case 0xB7: k.dir = 4; k.next = true; break;   // right
+            case '\t': k.next = true; break;
+            case '\r': k.select = true; break;
+            case '\b': k.back = true; break;
+        }
+    }
     return k;
 }
 #elif SQW_TRACKBALL && defined(ES3N28P)
@@ -1950,7 +2019,11 @@ static uint32_t       s_stickShownAt = 0;       // the cursor shows for a while 
 static bool           s_stickHome = false;      // KEY2 held: loop() goes home
 static int8_t         s_stickDrag = 0;          // a scripted drag under way: +1 down the list, -1 up
 static uint8_t        s_stickDragStep = 0;
+#if defined(CORES3)
+static const uint8_t  STICK_STOPS_MAX = 32;  // up to 26 initials and two controls on the phrase picker
+#else
 static const uint8_t  STICK_STOPS_MAX = 24;
+#endif
 
 // What is under a point on a list screen, as that screen's own hit test
 // sees it, or -1. The stops are found by sweeping this over the screen, so
@@ -2276,6 +2349,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         add(w / 2, h - 16);             // LOG
         add(w * 5 / 6 - 4, h - 16);     // DESK
         add(13, 11);                    // the menu
+#if defined(CORES3)
+        if (!Settings::rotationLocked()) add(w - 13, 11);
+#endif
         {
             int16_t xs[8], ys[8];        // the counter tiles
             const uint8_t k = uiClearCounterStops(xs, ys, 8);
@@ -2309,8 +2385,8 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
 #if defined(STICKS3) && SQUACH_MESH
     if (state == AppState::PHONE) return 0;   // the letter wheel: the buttons are its own (stickPoll)
 #endif
-#if defined(CARDPUTER_ADV)
-    if (cardTyping()) return 0;   // the keyboard types; ESC is BACK; nothing to point at
+#if defined(CARDPUTER_ADV) || defined(CORES3)
+    if (keyboardTyping()) return 0;   // the keyboard types; ESC is BACK; nothing to point at
 #endif
     if (stickIsRectScreen()) {
         int16_t rx[STICK_STOPS_MAX], ry[STICK_STOPS_MAX], rw[STICK_STOPS_MAX], rh[STICK_STOPS_MAX];
@@ -2667,7 +2743,7 @@ static bool stickListSettle(StickPt* pts, uint8_t& n) {
 // The highlight is always up on every screen but the main one, which is
 // Squachy's stage: there it shows after a key and fades after STICK_SHOW_MS.
 static bool stickCursorShown(uint32_t now) {
-#if SQW_TRACKBALL
+#if SQW_TOUCH_CURSOR
     // A touch board: the highlight only while the trackball is in use.
     return s_stickShownAt && now - s_stickShownAt < TDECK_CURSOR_MS;
 #endif
@@ -2697,7 +2773,7 @@ static TouchPoint stickPoll() {
     // shows no highlight.
     if (state != s_stickStopState) {
         s_stickStopState = state; s_stickStop = 0; s_listPend = 0;
-#if SQW_TRACKBALL
+#if SQW_TOUCH_CURSOR
         // The ball that opened this screen goes on through it: the
         // highlight stays up, on the first stop.
         if (s_stickShownAt) s_stickShownAt = now ? now : 1;
@@ -2714,7 +2790,7 @@ static TouchPoint stickPoll() {
 #else
     const SmallKeys keys = smallKeysRead();
 #endif
-#if defined(CARDPUTER_ADV)
+#if defined(CARDPUTER_ADV) || defined(CORES3)
     // The keyboard: a character goes to the text screen that is up, a letter
     // anywhere else is a hotkey, done by loop() where the screens are.
     if (keys.ch) {
@@ -2722,6 +2798,8 @@ static TouchPoint stickPoll() {
         if (state == AppState::WIFI_PASS) uiWifiPassKey(keys.ch, now);
         else                              uiPhoneKey(keys.ch);
     }
+#endif
+#if defined(CARDPUTER_ADV)
     // A letter on a button of this screen presses it (E and B are always
     // the EXT screen and the background). Two buttons with one letter: the
     // key steps between them and ENTER presses. No button: a global hotkey.
@@ -2978,7 +3056,7 @@ static TouchPoint stickPoll() {
     if (keys.select && n && !s_stickHoldUntil && !s_stickDrag) {
         if (!stickCursorShown(now)) {
             s_stickShownAt = now ? now : 1;
-#if SQW_TRACKBALL
+#if SQW_TOUCH_CURSOR
             lastTouch = now;   // the ball pressed to find the cursor also wakes a dimmed screen
 #endif
         } else {
@@ -3031,7 +3109,7 @@ static TouchPoint stickPoll() {
     s_stickKey1Was = k1;
     return tp;
 }
-#if SQW_TRACKBALL
+#if SQW_TOUCH_CURSOR
 // The T-Deck's two pointers. A finger on the glass wins, puts the highlight
 // out and throws away what the ball was doing. Off the glass, the ball's
 // cursor runs, but only while there is something for it to do: the stops'
@@ -3282,8 +3360,16 @@ static TouchPoint pollTouch() {
 #endif
     TouchPoint tp = { false, 0, 0 };
     int16_t a, b;
+#if defined(CORES3)
+    bool gotTouch = wakeTouchPending;
+    if (gotTouch) {
+        a = wakeTouchA; b = wakeTouchB;
+        wakeTouchPending = false;
+    } else gotTouch = sampleTouchRaw(a, b);
+#else
     const bool gotTouch = sampleTouchRaw(a, b);
-#if SQW_TRACKBALL
+#endif
+#if SQW_TOUCH_CURSOR
     s_tpFromBall = !gotTouch;
     if (!gotTouch) return tdeckBallPoll();   // the trackball's cursor, off the glass
     tdeckBallTouched();
@@ -3416,7 +3502,9 @@ static bool rawReadFiltered(int16_t& a, int16_t& b) {
 // The one reader pollTouch(), the calibration and the diagnostics screen all
 // use, so what the calibration measures is exactly what touch then reads.
 static bool readTouchRaw(int16_t& a, int16_t& b) {
-#if defined(SQW_SMALL)
+#if defined(CORES3)
+    return usingCapTouch && tft.readTouch(a, b);
+#elif defined(SQW_SMALL)
     (void)a; (void)b;
     return false;   // no touch panel at all: the buttons drive it
 #elif defined(WT32SC01)
@@ -3812,11 +3900,6 @@ static void tdeckKey(char c, uint32_t now) {
 }
 #endif
 
-// Set by the power-saver timer in loop(). Kept out of Settings on purpose:
-// it is a live state, not a preference, and it must never be persisted --
-// coming back from a reboot into a dimmed screen with no memory of why would
-// look exactly like a broken backlight.
-static bool s_screenDimmed = false;
 static bool screenDark();   // nothing to see at all; see restWait()
 static bool screenIsDimmed() { return s_screenDimmed; }
 // The BOOT button (GPIO0) on the plain-ESP32 CYDs: a short press turns the
@@ -3972,6 +4055,8 @@ static void applyBrightness() {
     // takes a bare I2C command byte on an inverted scale. CrowBL::set()
     // keeps the firmware's own 0..255-with-255-brightest convention.
     CrowBL::set(duty);
+#elif defined(CORES3)
+    tft.brightness(duty);
 #elif defined(TAB5)
     // M5GFX's brightness: the backlight is a PWM pin it owns.
     Tab5Panel::backlight(duty);
@@ -6958,7 +7043,14 @@ static void sticksPowerUp() {
 #if defined(WS_S3_35)
 #include "ws_s3_35.h"   // power chip, expander, RTC: all in src/ws_s3_35.cpp
 #endif
-#if defined(MEOWKIT)
+#if defined(CORES3)
+void boardBatteryLine(char* out, size_t n) {
+    uint8_t pct;
+    bool charging;
+    if (CoreS3::battery(pct, charging)) snprintf(out, n, "%u%%%s", pct, charging ? " charging" : "");
+    else snprintf(out, n, "unavailable");
+}
+#elif defined(MEOWKIT)
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
@@ -8577,7 +8669,7 @@ static bool spectrumListen() {
 static void bootHoldCheck() {
     auto down = []() -> bool {
         int16_t a, b;
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3) || defined(CORES3)
         // The GT911 (and the ST77922's touch, and the Waveshare C5's FT6336)
         // is neither of the two below; the two-way dispatch polled a
         // capacitive controller that is not on this bus, a hundred bus errors
@@ -8736,7 +8828,9 @@ void setup() {
 #if !defined(AWOK) && !defined(RLPHANTOM) && !defined(RLPHANTOM_R) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(CYD32C) && !defined(CYD35C) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2) && !defined(CYD40)
     pinMode(21, OUTPUT); digitalWrite(21, HIGH);
 #endif
-#if defined(WIO_TRACKER_L2_PRO)
+#if defined(CORES3)
+    // M5GFX brings up the AXP2101 backlight rail with the LCD.
+#elif defined(WIO_TRACKER_L2_PRO)
     // Panel power and backlight are on I2C. WioL2::begin() sequences both.
 #elif defined(M5TOUGH)
     // Nothing: LDO3 on the power chip lights the panel (M5Tough::backlight).
@@ -8923,7 +9017,7 @@ void setup() {
 #if defined(CROWPANEL7)
     // No LEDC at all: the backlight is an I2C command byte. Claiming channels
     // here would only take them away from something that has a pin.
-#elif defined(TAB5)
+#elif defined(TAB5) || defined(CORES3)
     // No LEDC here either: M5GFX set the backlight's PWM up with the panel.
 #elif defined(WIO_TRACKER_L2_PRO)
     // The LP5814 controls the backlight.
@@ -9014,6 +9108,8 @@ void setup() {
         // browned the Phantom out into a second boot.
 #if defined(CROWPANEL7)
         CrowBL::set(24);
+#elif defined(CORES3)
+        tft.brightness(24);
 #elif defined(TAB5)
         Tab5Panel::backlight(24);
 #elif defined(WIO_TRACKER_L2_PRO)
@@ -9379,6 +9475,11 @@ void setup() {
     uiClearSetBatterySource(boardBatteryState);
     Sound::begin();                       // the ES8311 is on the touch bus, now up
     Shake::begin();                       // the QMI8658 too: shake to wake, and the way up
+#elif defined(CORES3)
+    CoreS3::beginCardKB();
+    usingCapTouch = tft.hasTouch();
+    uiClearSetBatterySource(CoreS3::battery);
+    Sound::begin();
 #elif defined(FREENOVE_S3)
     // The Freenove S3 2.8"'s FT6336, on I2C SDA 16 / SCL 15 at 0x38, reset on
     // GPIO18 (active low). The ES8311 codec shares the bus at 0x18. FNK0104A
@@ -9499,7 +9600,7 @@ void setup() {
     // injected against the compiled-in ranges -- a calibration screen would
     // just sit there waiting for a finger.
     initTouchFit();
-#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !SQW_PUSH_QSPI && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
+#if defined(ESP32) && !defined(CROWPANEL7) && !defined(SQW_SMALL) && !SQW_PUSH_QSPI && !defined(TAB5) && !defined(CORES3) && !defined(MEOWKIT)   // nothing to calibrate on a stick with no touch
 #if defined(ES3N28P)
     // No touch panel answered: five targets nobody can tap, timing out on
     // every boot. A touch panel that did answer still gets them.
@@ -9563,6 +9664,8 @@ void setup() {
     // is the one large load that nobody misses for a second at boot.
 #if defined(CROWPANEL7)
     CrowBL::set(24);
+#elif defined(CORES3)
+    tft.brightness(24);
 #elif defined(TAB5)
     Tab5Panel::backlight(24);
 #elif defined(WIO_TRACKER_L2_PRO)
@@ -9886,6 +9989,8 @@ static inline void pushFrame(int x, int y) {
     // the 8->16 bit conversion on the way. It declines only if the panel
     // never came up, in which case there is nowhere to put the frame at all.
     CrowBlit::push(frame.buf(), frame.bufW(), frame.bufH(), x, y);
+#elif defined(CORES3)
+    tft.pushFrame(frame.buf(), frame.bufW(), frame.bufH(), x, y);
 #elif defined(TAB5)
     // Same shape: the framebuffer is memory and Tab5Blit writes the changed
     // columns into it, turned landscape and doubled on the way.
@@ -10908,6 +11013,8 @@ static void chargeBacklight(uint8_t duty) {
     M5Tough::backlight(duty);
 #elif defined(CROWPANEL7)
     CrowBL::set(duty);
+#elif defined(CORES3)
+    tft.brightness(duty);
 #elif defined(TAB5)
     Tab5Panel::backlight(duty);
 #elif defined(WAVESHARE_C5)
@@ -11344,10 +11451,9 @@ static void restWait(uint32_t ms) {
         if (engine.latestSeq() != seq) return;
         bool input = false;
 #if !defined(SQW_SMALL)
-        int16_t a, b;
-        if (sampleTouchRaw(a, b)) input = true;
+        if (touchDuringWait()) input = true;
 #endif
-#if SQW_TRACKBALL
+#if SQW_TOUCH_CURSOR
         if (tdeckBallPending()) input = true;
 #endif
 #if defined(STICKS3)
@@ -11615,6 +11721,9 @@ void loop() {
         nmtechAutoRotate(now, tp.valid);
     }
 #endif
+#if defined(CORES3)
+    now = millis();   // cursor/typing activity timestamps are taken during the poll
+#endif
 #if defined(SQW_SMALL)
     // The case is the finger. A SHAKE wakes a dimmed screen (lastTouch is the
     // saver's clock) and is the only thing short of a button that does, so a
@@ -11647,7 +11756,7 @@ void loop() {
     // Hotkeys (hotkey-table.txt): S scan, L log, D desk, E the EXT screen,
     // B the background.
     // Never on the boot or lock screens; never while typing (those letters
-    // are typed instead, see cardTyping()).
+    // are typed instead, see keyboardTyping()).
     if (s_cardHot) {
         const char c = s_cardHot;
         s_cardHot = 0;
@@ -12448,12 +12557,9 @@ void loop() {
     // so it gets a pull-up here; the rest are read as they stand.
     if (g_consolePins) {
         g_consolePins = false;
-#if !defined(E32R28T)  // GPIO22 drives the red status LED here.
+#if !defined(E32R28T) && !defined(M5TOUGH) && !defined(WT32SC01)   // 22 is no spare there: a red LED, the I2C clock, the panel's reset
         static bool once = false;
-#if !defined(M5TOUGH)   // GPIO22 is the Tough's I2C clock: a pull-up there is not a spare
         if (!once) { once = true; pinMode(22, INPUT_PULLUP); }
-#else
-        (void)once;
 #endif
         const uint8_t pins[] = { 0, 22, 5, 18, 19, 23, 26, 35, 36, 39 };
         char line[120]; int n = snprintf(line, sizeof line, "[pins]");
@@ -16242,6 +16348,8 @@ void loop() {
             info.usingCapTouch = usingCapTouch;
 #if defined(CROWPANEL7)
             info.boardName = "CrowPanel 7";
+#elif defined(CORES3)
+            info.boardName = "M5Stack CoreS3";
 #elif defined(TAB5)
             info.boardName = TAB5_NAME " LAB";
 #elif defined(TOUCH_ON_DISPLAY_BUS)

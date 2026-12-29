@@ -104,7 +104,7 @@ static uint8_t s_dexCaught = 0;
 // has turned off) are filtered out by visibleRows() below rather than
 // removed here, so their SettingsRow values stay stable regardless of
 // which mode is active.
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2) || defined(NMTECH28) || defined(WAVESHARE_C5) || (defined(TAB5) && !defined(CROWPANEL_P4))
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2) || defined(CORES3) || defined(NMTECH28) || defined(WAVESHARE_C5) || (defined(TAB5) && !defined(CROWPANEL_P4))
 void boardBatteryLine(char* out, size_t n);    // main.cpp: the divider on GPIO9
 #endif
 #if defined(TWATCH_S3)
@@ -113,7 +113,7 @@ uint8_t twatchGpsState();                      // main.cpp: 0 off, 1 starting, 2
 int  twatchChipC();                            // main.cpp: the chip's temperature, cached
 #endif
 
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(NMTECH28) || defined(WS_C5_35) || defined(WAVESHARE_C5) || defined(ZLX_ESP32_2) || (defined(TAB5) && !defined(CROWPANEL_P4))
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(NMTECH28) || defined(WS_C5_35) || defined(WAVESHARE_C5) || defined(CORES3) || defined(ZLX_ESP32_2) || (defined(TAB5) && !defined(CROWPANEL_P4))
 #define BATTERY_ROW 1       // BOARD BATTERY is a page of its own on these
 #else
 #define BATTERY_ROW 0
@@ -2057,7 +2057,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             snprintf(valBuf, valBufN, "%u", (unsigned)(IgnoreList::count() + IgnoreList::snoozeCount()));
             value = valBuf;
             break;
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5) || defined(NMTECH28) || (defined(TAB5) && !defined(CROWPANEL_P4))
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(ZLX_ESP32_2) || defined(CORES3) || defined(WAVESHARE_C5) || defined(NMTECH28) || (defined(TAB5) && !defined(CROWPANEL_P4))
         case SettingsRow::BOARD_BATTERY:
             label = "BATTERY"; boardBatteryLine(valBuf, valBufN); value = valBuf;
             break;

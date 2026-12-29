@@ -24,7 +24,7 @@
 #pragma once
 #include <stdint.h>
 #ifndef SQW_LOG_SHARE
-#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(NMTECH28) || defined(M5TOUGH) || !defined(ESP32)) && !defined(SQUACHSIM)
+#if (defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(NMTECH28) || defined(CORES3) || defined(M5TOUGH) || !defined(ESP32)) && !defined(SQUACHSIM)
 #define SQW_LOG_SHARE 1      // the emulator has the screen, and nobody on the other end
 #else
 #define SQW_LOG_SHARE 0

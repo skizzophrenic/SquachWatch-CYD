@@ -3,6 +3,9 @@
 #include "ui_notice.h"
 #include "plain_words.h"
 #include "serious.h"
+#if defined(CORES3)
+#include "cores3_board.h"
+#endif
 #include "theme.h"
 #include "privacy.h"
 #include "settings.h"
@@ -702,6 +705,13 @@ static void huntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool
                 q = gap + 1;
             }
             fitLine(t, q, cx, ny - 8 * qz - 4 * tz, 2 * r, qz, qc);
+#if defined(CORES3)
+            // It has a compass, so the heading goes beside the number.
+            static const char* const WAY[] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+            const int deg = CoreS3::magneticHeading(now);
+            if (deg >= 0) snprintf(line, sizeof line, "%d dBm  %03d %s", (int)m.level(), deg, WAY[((deg + 22) / 45) % 8]);
+            else
+#endif
             snprintf(line, sizeof line, "%d dBm", (int)m.level());
             fitLine(t, line, cx, ny, 2 * r, nz, live ? Theme::WHITE : Theme::W95_SHADOW);
         }

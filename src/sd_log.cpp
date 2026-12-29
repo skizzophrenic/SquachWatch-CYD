@@ -71,7 +71,9 @@ extern TFT_eSPI tft;
 // Waveshare ESP32-C5-Touch-LCD-2.8: CS=23, on the display's bus (SCK 6,
 // MISO 8, MOSI 7), per Waveshare's pin table. It takes the NM-CYD-C5's
 // shared-bus branch below.
-#if defined(AWOK)
+#if defined(CORES3)
+    #define SD_CS_PIN 4
+#elif defined(AWOK)
     #define SD_CS_PIN 14
 #elif defined(WAVESHARE_C5)
     #define SD_CS_PIN 23
@@ -291,6 +293,10 @@ bool SdLog::begin(bool early) {
     // answer there: SPI mode at 25 MHz. Bench: 1.6 MB/s read, plenty for the films.
     SPI.begin(43, 39, 44, SD_CS_PIN);   // SCK, MISO, MOSI, CS
     if (!SD.begin(SD_CS_PIN, SPI, 25000000, "/sd", SD_MAX_FILES)) {
+#elif defined(CORES3)
+    // CoreS3 variant pins. M5GFX releases LCD D/C (GPIO35) for card MISO.
+    SPI.begin(SCK, MISO, MOSI, SD_CS_PIN);
+    if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
 #elif defined(AWOK)
     if (!SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES)) {
 #else

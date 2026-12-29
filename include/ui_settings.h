@@ -11,7 +11,7 @@
 // The speaker's two rows: on the boards with one, and in the emulator, where
 // they are listed only with SQUACHSIM_SPEAKER set (for the release clip) so
 // the web emulator never offers a sound it cannot make.
-#if SQW_SPEAKER || !defined(ESP32) || defined(WAVESHARE_C5) || defined(M5TOUGH) || defined(NMTECH28)
+#if SQW_SPEAKER || !defined(ESP32) || defined(CORES3) || defined(WAVESHARE_C5) || defined(M5TOUGH) || defined(NMTECH28)
 #define SQW_SOUND_ROWS 1
 #else
 #define SQW_SOUND_ROWS 0
