@@ -46,7 +46,11 @@ static const SettingsRow ROWS[] = {
 #endif
     SettingsRow::STAR_LOOK, SettingsRow::AURA, SettingsRow::BACK,
     // SCREEN
-    SettingsRow::BRIGHTNESS, SettingsRow::THEME, SettingsRow::BACKGROUND, SettingsRow::BUTTON_LOOK, SettingsRow::FONTS, SettingsRow::BACKGROUND_LOCK,
+    SettingsRow::BRIGHTNESS,
+#if defined(TDECK_PLUS)
+    SettingsRow::KEY_LIGHT,
+#endif
+    SettingsRow::THEME, SettingsRow::BACKGROUND, SettingsRow::BUTTON_LOOK, SettingsRow::FONTS, SettingsRow::BACKGROUND_LOCK,
     SettingsRow::DET_STYLE, SettingsRow::SEASONAL, SettingsRow::ROTATION_LOCK, SettingsRow::LAVA_LAMP,
     SettingsRow::INVERT, SettingsRow::RGB_SWAP, SettingsRow::CHECK_COLORS, SettingsRow::BACK,
     // TOOLS

@@ -108,6 +108,7 @@ enum class SettingsRow : uint8_t {
     LAST_RUN,        // the CYD boards: how long the previous boot ran, on the SYSTEM page
     PRIVACY,         // PRIVACY MODE: addresses and names masked on screen, on the SYSTEM page
     EXT_SCREEN,      // the Cardputer ADV only: a second panel on the EXT header
+    KEY_LIGHT,       // the T-Deck only: its keyboard lit while the screen is on
     DET_STYLE,       // TOP BOXES: the counts on the home screen as ICONS, WORDS or CLASSIC rows
     LAVA_LAMP,       // on the APPEARANCE page, boards with a battery: the home screen's lamp, on or off
     SEASONAL,        // on the APPEARANCE page: AUTO (the December look, Dec 1-26) or OFF

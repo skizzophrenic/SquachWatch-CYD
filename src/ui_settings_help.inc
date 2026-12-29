@@ -84,6 +84,9 @@ static const RowHelp HELP[] = {
     { SettingsRow::BACKGROUND, "What plays behind the main screen", nullptr },
     { SettingsRow::BACKGROUND_LOCK, "Stops edge taps changing the background", nullptr },
     { SettingsRow::DET_STYLE, "What is around you, counted at the top", "ICONS: pictures, and names when they fit. WORDS: names only. CLASSIC: the old rows." },
+#if defined(TDECK_PLUS)
+    { SettingsRow::KEY_LIGHT, "Lights the keys while the screen is on", "ALT+B: off until you press ALT and B, and it stays as you leave it." },
+#endif
     { SettingsRow::LAVA_LAMP, "The battery gauge on the main screen", nullptr },
     { SettingsRow::SEASONAL, "Dresses up from December 1 to 26", nullptr },
     { SettingsRow::BRIGHTNESS, "Lower lasts longer on a battery", nullptr },

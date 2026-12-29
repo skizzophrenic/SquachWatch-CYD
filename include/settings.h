@@ -231,6 +231,8 @@ namespace Settings {
     void       cycleDetStyle();       // TOP BOXES: ICONS, WORDS, CLASSIC (detXp off)
     // LAVA LAMP on the APPEARANCE page, on boards with a battery: the home
     // screen's battery lamp, on (the default) or off (issue #132).
+    bool       keyLight();        // the T-Deck's keyboard light: lit with the screen, or left to ALT+B
+    void       toggleKeyLight();
     bool       lavaLamp();
     void       toggleLavaLamp();
     // SEASONAL on the APPEARANCE page: AUTO shows the December look from

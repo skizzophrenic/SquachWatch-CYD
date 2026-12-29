@@ -3851,12 +3851,24 @@ static void enterLoraHome();
 static void enterClear();
 static void enterSettings();
 static void tdeckKey(char c, uint32_t now);
+// KEYBOARD LIGHT: the helper chip takes a brightness (command 0x01, LilyGo's
+// Keyboard_T_Deck_Master.ino). Only ever sent on a change, so with the setting
+// off nothing is, and ALT+B is the keyboard's own business as before.
+static void tdeckKeyLight(bool on) {
+    static bool lit = false;
+    if (on == lit) return;
+    Wire.beginTransmission(TDECK_KBD);
+    Wire.write(0x01);
+    Wire.write(on ? 127 : 0);                    // 127 is what ALT+B gives
+    if (Wire.endTransmission() == 0) lit = on;
+}
 static void tdeckKeysTick(uint32_t now) {
     static uint32_t at = 0;
     if (now - at < 25) return;
     at = now;
     Wire.beginTransmission(TDECK_KBD);
     if (Wire.endTransmission() != 0) return;
+    tdeckKeyLight(Settings::keyLight() && !s_screenDimmed && !chargeModeOn());
     if (Wire.requestFrom((int)TDECK_KBD, 1) != 1) return;
     const uint8_t k = (uint8_t)Wire.read();
     if (k == 0 || k == 0x0C) return;             // nothing, or alt+C (its own)
@@ -14949,6 +14961,7 @@ void loop() {
                         case SettingsRow::STAR_LOOK:   Settings::toggleStarLook(); break;
                         case SettingsRow::DET_STYLE:   Settings::cycleDetStyle(); break;
                         case SettingsRow::LAVA_LAMP:   Settings::toggleLavaLamp(); break;
+                        case SettingsRow::KEY_LIGHT:   Settings::toggleKeyLight(); break;
                         case SettingsRow::SEASONAL:    Settings::toggleSeasonal(); break;
                         // FONTS: the page, then a slider per kind of text. The
                         // rows and the preview box redraw at the new size

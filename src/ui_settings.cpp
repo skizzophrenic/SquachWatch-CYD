@@ -232,6 +232,9 @@ static const SettingsRow APPEARANCE_ROWS[] = {
     // Then how the SCREEN looks.
     SettingsRow::THEME, SettingsRow::BACKGROUND, SettingsRow::BACKGROUND_LOCK, SettingsRow::DET_STYLE,
     SettingsRow::LAVA_LAMP, SettingsRow::SEASONAL, SettingsRow::BRIGHTNESS,
+#if defined(TDECK_PLUS)
+    SettingsRow::KEY_LIGHT,
+#endif
     SettingsRow::INVERT, SettingsRow::RGB_SWAP, SettingsRow::ROTATION_LOCK,
     // And the one light that is not on the screen at all.
     SettingsRow::STATUS_LIGHT,
@@ -603,6 +606,7 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::BANTER:
         case SettingsRow::DET_STYLE:
         case SettingsRow::LAVA_LAMP:
+        case SettingsRow::KEY_LIGHT:
         case SettingsRow::SEASONAL:
         case SettingsRow::FONTS:
         case SettingsRow::ALERT_CARD:
@@ -2392,6 +2396,12 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "TOP BOXES";
             value = !Settings::detXp() ? "CLASSIC" : Settings::pillWords() ? "WORDS" : "ICONS";
             break;
+#if defined(TDECK_PLUS)
+        case SettingsRow::KEY_LIGHT:
+            label = "KEYBOARD LIGHT";
+            value = Settings::keyLight() ? "ON" : "ALT+B";
+            break;
+#endif
         case SettingsRow::LAVA_LAMP:
             label = "LAVA LAMP";
             value = Settings::lavaLamp() ? "ON" : "OFF";
@@ -2539,6 +2549,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::PRIVACY:        return !Settings::privacyMode();
         case SettingsRow::SEASONAL:       return Settings::seasonal();
         case SettingsRow::LAVA_LAMP:      return Settings::lavaLamp();
+        case SettingsRow::KEY_LIGHT:      return !Settings::keyLight();
         case SettingsRow::DET_STYLE:      return Settings::detXp() && !Settings::pillWords();
         case SettingsRow::AURA:           return Settings::auraShown();
         case SettingsRow::STAR_LOOK:      return !Settings::starLook();
@@ -2575,6 +2586,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::PRIVACY:        if (!rowIsDefault(r)) Settings::togglePrivacyMode(); break;
         case SettingsRow::SEASONAL:       if (!rowIsDefault(r)) Settings::toggleSeasonal(); break;
         case SettingsRow::LAVA_LAMP:      if (!rowIsDefault(r)) Settings::toggleLavaLamp(); break;
+        case SettingsRow::KEY_LIGHT:      if (!rowIsDefault(r)) Settings::toggleKeyLight(); break;
         case SettingsRow::DET_STYLE:      while (!rowIsDefault(r) && guard++ < 4) Settings::cycleDetStyle(); break;
         case SettingsRow::AURA:           if (!rowIsDefault(r)) Settings::toggleAura(); break;
         case SettingsRow::STAR_LOOK:      if (!rowIsDefault(r)) Settings::toggleStarLook(); break;

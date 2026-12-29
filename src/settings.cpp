@@ -62,6 +62,7 @@ static bool        s_aura = true;
 static bool        s_star = false;
 static bool        s_detXp = true, s_pillWords = false;   // TOP BOXES
 static bool        s_lavaLamp = true;
+static bool        s_keyLight = false;
 static bool        s_seasonal = true;     // SEASONAL: AUTO (the December look) or OFF
 static uint16_t    s_seasonAsk = 0;       // the year the HOLIDAY MODE card last asked
 // The alert card's window. A skin the S3 boards can afford in glass; the
@@ -786,6 +787,9 @@ void load() {
     s_detXp          = s_prefs.getBool("detxp", true);
     s_pillWords      = s_prefs.getBool("detwords", false);
     s_lavaLamp       = s_prefs.getBool("lavalamp", true);
+#if defined(TDECK_PLUS)
+    s_keyLight       = s_prefs.getBool("keylight", false);
+#endif
     s_seasonal       = s_prefs.getBool("seasonal", true);
     s_seasonAsk      = (uint16_t)s_prefs.getUInt("seasonAsk", 0);
     s_alertSkin      = s_prefs.getUChar("askin", DEFAULT_ALERT_SKIN);
@@ -1293,6 +1297,12 @@ void setSeasonAskedYear(uint16_t y) {
     s_prefs.putUInt("seasonAsk", s_seasonAsk);
 }
 
+bool keyLight() { return s_keyLight; }
+void toggleKeyLight() {
+    s_keyLight = !s_keyLight;
+    s_prefs.putBool("keylight", s_keyLight);
+}
+
 bool lavaLamp() { return s_lavaLamp; }
 void toggleLavaLamp() {
     s_lavaLamp = !s_lavaLamp;
@@ -1700,7 +1710,7 @@ void restoreDefaults() {
     // Forget the saved values and read them again: load() already knows what
     // each one starts as on this board, so there is no second list to drift.
     static const char* const KEYS[] = {
-        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "detwords", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter", "txtspd",
+        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "detwords", "lavalamp", "keylight", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter", "txtspd",
         "deskBg", "clkfont", "clksize", "clkbg", "clk24", "dskabig", "dskafull", "crwdesk", "dskcrwd", "dskvisit",
         "autoquiet", "conf", "boring", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "news", "sdsave",
         "typemask", "typecount", "recorders",

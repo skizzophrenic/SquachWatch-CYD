@@ -596,6 +596,7 @@ MODE moves you on to TERMINAL MODE.
 | Tap **TAP FOR MORE INFO** | The catch's real alert card |
 | Hold anywhere for 1.5 s | Leaves the show for the main screen |
 | **MODE** chip | On to TERMINAL MODE (then the desk, then Squachy) |
+| T-Deck keyboard light | Settings → SCREEN → **KEYBOARD LIGHT**: on, the keys are lit while the screen is. Off, ALT+B switches them as before |
 | T-Deck trackball | Press for the remote, roll right to skip; with the remote up the ball moves between its keys. Holding it 2 s is still POCKET MODE |
 
 The serial console's `NEWSROOM` command opens it from any home screen. It
