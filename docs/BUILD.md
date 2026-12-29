@@ -83,6 +83,7 @@ web flasher offers:
 | `waveshare-s3-35` | Waveshare ESP32-S3-Touch-LCD-3.5 / 3.5-C, ST7796: [WAVESHARE-S3-35](WAVESHARE-S3-35.md). On the flasher's test list (?lab=1) |
 | `waveshare-s3-35b` | Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C, AXS15231B: a different board from the 3.5, same doc. On the flasher's test list (?lab=1) |
 | `crowpanel7` | Elecrow CrowPanel Advance 7.0 (BETA) — see below |
+| `ws-s3-amoled175` | Waveshare ESP32-S3-Touch-AMOLED-1.75C, round (community board, `?lab=1`) — see [WAVESHARE-S3-AMOLED-175](WAVESHARE-S3-AMOLED-175.md) |
 | `nm-cyd-c5` | RockBase NM-CYD-C5, ESP32-C5 — see [NM-CYD-C5](NM-CYD-C5.md) |
 | `marauder-v8` | Marauder V8 (justcallmekoko), ESP32-C5 |
 | `tdeck-plus` | LilyGo T-Deck Plus |

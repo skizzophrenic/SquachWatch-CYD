@@ -168,6 +168,7 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | M5Stack Cardputer Zero | BETA, Linux app ([download](#cardputer-zero)) | Not firmware: SquachWatch as a Linux program on the Cardputer Zero (Raspberry Pi CM0). **Needs a USB WiFi adapter that supports monitor mode**: the built-in WiFi can't sniff, so without one it only sees Bluetooth. Grove GPS and the Cap LoRa-1262 optional. By Bratag-labs. See [Cardputer Zero](#cardputer-zero) |
 | ZLX-ESP32-2 | Community, test list (?lab=1) | An ESP32-C5 with a 2.8" ST7789 and resistive touch, GPS header, speaker. Scans 5 GHz too. Tested by Alpine74Rocket |
 | NMTech NM-Display 2.8 | Community, test list (?lab=1) | ESP32-S3, 2.8" ST7789, capacitive touch, SDMMC card slot, speaker, battery through its AXP2101, QMI8658 motion sensor (shake to wake, the screen turns with the board). No status light (the board has none). Tested by jcarr. `pio run -e nmtech28`. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
+| Waveshare ESP32-S3-Touch-AMOLED-1.75C | Community, test list (?lab=1) | A 1.75" round 466×466 AMOLED with capacitive touch and a battery gauge. Draws the T-Watch's 240×240 layout scaled into the disc, with the backgrounds out to the round edge. [docs/WAVESHARE-S3-AMOLED-175.md](docs/WAVESHARE-S3-AMOLED-175.md) |
 
 Board builds and their confirmed hardware support are listed in
 `platformio.ini`. Compatible variants can share an environment when runtime

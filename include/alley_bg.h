@@ -40,7 +40,7 @@ class TFT_eSPI;
   #define SQW_ART_PACK 1
 #elif (defined(CYD) && !defined(CYD35) && !defined(WS_C5_35) && !defined(WAVESHARE_C5) && \
        !defined(CROWPANEL7) && !defined(AWOK)) || \
-      defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(NMTECH28) || defined(CORES3) || defined(M5TOUGH) || defined(FREENOVE_S3) || \
+      defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(NMTECH28) || defined(CORES3) || defined(WS_S3_AMOLED175) || defined(M5TOUGH) || defined(FREENOVE_S3) || \
       defined(FREENOVE_S3_35)
   #define SQW_ART_PACK 1
 #endif

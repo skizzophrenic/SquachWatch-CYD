@@ -338,6 +338,20 @@ the chip's -x axis pointing down.
 
 Free on the 2x16 header: 17, 18, 21, 38-42, 45-48, and 43/44 (UART0).
 
+## Waveshare ESP32-S3-Touch-AMOLED-1.75C — `[env:ws-s3-amoled175]`
+
+Round 466×466 CO5300 AMOLED on QSPI and a CST9217 touch controller. Full notes
+in [WAVESHARE-S3-AMOLED-175.md](WAVESHARE-S3-AMOLED-175.md).
+
+| Function | GPIO |
+|---|---|
+| Display CS / CLK | 12 / 38 |
+| Display D0 / D1 / D2 / D3 | 4 / 5 / 6 / 7 |
+| Display RST | 39 (no backlight pin: brightness is a panel command) |
+| Touch SDA / SCL | 15 / 14, address `0x5A` |
+| Touch RST / INT | 40 / 11 |
+| BOOT | 0 |
+
 ## M5Stack Tab5 — `[env:tab5]`
 
 An ESP32-P4 (no radio of its own) with an ESP32-C6 for WiFi and Bluetooth on
