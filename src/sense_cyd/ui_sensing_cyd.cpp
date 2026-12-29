@@ -189,7 +189,7 @@ Word stateWord(uint32_t now) {
             r.w = "ALL QUIET"; r.c = Theme::GREEN;
             if (!any) snprintf(r.sub, sizeof r.sub, "nobody yet");
             else {   // walk back in, and see who came by
-                if (Clock::trusted()) Clock::formatStamp(e.at, b, sizeof b); else { span(a, sizeof a, now - e.at); snprintf(b, sizeof b, "%s ago", a); }
+                if (Clock::trusted()) { Clock::formatStamp(e.at, b, sizeof b); Clock::stampAsSet(b, sizeof b); } else { span(a, sizeof a, now - e.at); snprintf(b, sizeof b, "%s ago", a); }
                 span(a, sizeof a, e.ms); snprintf(r.sub, sizeof r.sub, "last seen %s, for %s", b, a);
             }
         }

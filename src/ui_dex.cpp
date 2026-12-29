@@ -67,6 +67,7 @@ void drawRow(TFT_eSPI& t, int x, int y, int w, const char* k, const char* v, uin
 void when(uint32_t epoch, char* out, size_t n) {
     if (!epoch) { snprintf(out, n, "--"); return; }
     Clock::formatEpochStamp(epoch, out, n);
+    Clock::stampAsSet(out, n);
 }
 
 void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {

@@ -313,8 +313,9 @@ static void drawMessageBox(TFT_eSPI& t, int restTop, float p, uint32_t now) {
     t.fillRect(bx + 2, cy0, bw - 4, bh - XP_TITLE - 2, XP_BODY);
     char stamp[24];
     if (Clock::trusted()) {
-        char tm[8], date[20];
+        char tm[12], date[20];
         Clock::formatStamp(m.at, tm, sizeof tm);
+        Clock::stampAsSet(tm, sizeof tm);
         Clock::formatDate(date, sizeof date);
         snprintf(stamp, sizeof stamp, "%s %s", tm, date + 4);   // drop the weekday
     } else {

@@ -356,6 +356,12 @@ void formatEpochStamp(uint32_t epoch, char* out, size_t n) {
         snprintf(out, n, "%d/%d", then.tm_mon + 1, then.tm_mday);
 }
 
+void stampAsSet(char* s, size_t n) {
+    if (Settings::clock24Hour() || !trusted() || strlen(s) != 5 || s[2] != ':') return;
+    const int h = atoi(s), m = atoi(s + 3);
+    snprintf(s, n, "%d:%02d %s", h % 12 ? h % 12 : 12, m, h < 12 ? "AM" : "PM");
+}
+
 // ---- the calendar ------------------------------------------------------
 uint8_t  hour()    { struct tm t; return localNow(t) ? (uint8_t)t.tm_hour : 0; }
 uint8_t  minute()  { struct tm t; return localNow(t) ? (uint8_t)t.tm_min  : 0; }

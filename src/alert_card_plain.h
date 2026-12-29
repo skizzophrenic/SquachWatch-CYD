@@ -2,7 +2,7 @@
 //
 // The TRAIL style, and every panel too small or too narrow for a window.
 // Included by alert_skin.cpp after its buttons.
-static const char* clockStr() { static char b[12]; Clock::formatTime(b, sizeof b, false); return b; }
+static const char* clockStr() { static char b[12]; Clock::formatTime(b, sizeof b, false); Clock::stampAsSet(b, sizeof b); return b; }
 // Squachy brings it: up close for most of a second, the name over him; then a wipe in its color opens on the card.
 // Drawn after the card and before the buttons, which are live the whole time.
 static const uint32_t WIPE_MS = 130, LEAVE_MS = 240;

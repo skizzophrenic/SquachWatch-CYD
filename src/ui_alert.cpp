@@ -354,6 +354,7 @@ static void sysText(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint
 }
 static void stampOf(uint16_t minOfUptime, char* out, size_t n) {
     Clock::formatStamp((uint32_t)minOfUptime * 60000u, out, n);
+    Clock::stampAsSet(out, n);
 }
 static void kmText(uint16_t m, char* out, size_t n) {
     if (m >= 1000) snprintf(out, n, "%u.%u KM", (unsigned)(m / 1000), (unsigned)((m % 1000) / 100));
@@ -477,6 +478,8 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     else                 Clock::formatStamp(s_last.firstSeen, first, sizeof first);
     if ((s_last.active && now - s_last.lastSeen < 5000) || s_preview) snprintf(last, sizeof last, "NOW");
     else Clock::formatStamp(s_last.lastSeen, last, sizeof last);
+    Clock::stampAsSet(first, sizeof first);
+    Clock::stampAsSet(last, sizeof last);
     snprintf(c.seen, sizeof c.seen, "FIRST %s  LAST %s  x%u", first, last, (unsigned)s_last.hits);
     // How sure, and why. The why is the short line the INFO card leads with.
     c.conf = Plain::sureWord(s_last.conf);

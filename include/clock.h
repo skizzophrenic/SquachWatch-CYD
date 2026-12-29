@@ -75,6 +75,8 @@ void formatStamp(uint32_t ms, char* out, size_t n);
 // The same for a wall-clock second kept from an earlier boot (the black
 // box): "14:32" today, "9/13" another day, "--:--" when it was never known.
 void formatEpochStamp(uint32_t epoch, char* out, size_t n);
+// Either stamp the way the clock is set to read: 14:39 becomes 2:39 PM, a date stays.
+void stampAsSet(char* s, size_t n);
 
 // ---- the calendar, once the clock is set ----------------------------
 // Local hour 0..23, weekday 0..6 (Sunday first), and the local day as a

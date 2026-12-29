@@ -108,6 +108,7 @@ void segWire(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t seg
     wireText(&t, cx, cy + hh + SY(8), it.text, bodyW, bodyPx, C_INK, 4, typed);
     char via[40], when[12];
     Clock::formatEpochStamp(NewsFeed::builtAt(), when, sizeof when);
+    Clock::stampAsSet(when, sizeof when);
     if (NewsFeed::builtAt()) snprintf(via, sizeof via, "VIA %s  %s", NewsFeed::sourceLong(it), when);
     else                     snprintf(via, sizeof via, "VIA %s", NewsFeed::sourceLong(it));
     lblC(t, cx, cy + hh + SY(8) + bodyH + SY(9), via, rgb(90, 86, 70), bodyW, TS > 1 ? 13 : 11);

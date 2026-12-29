@@ -71,7 +71,7 @@ inline uint16_t roleAt(const Roles& r, uint8_t i) { return (&r.deep)[i]; }
 enum class Verdict : uint8_t { NEW, MET, FOLLOWING, SPAM };
 struct Stop {
     int16_t pos;        // where along the line, 0..1000
-    char time[8];
+    char time[12];
     char place[12];
     char dwell[10];
     char leg[10];       // the distance from the stop before, or empty
