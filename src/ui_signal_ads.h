@@ -235,7 +235,7 @@ void infoWait(TFT_eSPI& t, const DetectionEngine& eng, uint8_t ai, const Ad& ad,
         for (int d = 0; d < 4; d++) t.drawLine(cx + SX(26) + d, cy, cx + SX(66) + d, cy - SY(46), rgb(200, 200, 215)); break;
     case 1: frog(t, cx, cy + SY(64), SY(46), true, now); break;
     case 2: { const int o = (int)(fabsf(sinf(now / 90.0f)) * SY(14)); for (int s = 0; s < 2; s++) { const int y = s ? cy + SY(18) + o : cy - SY(26) - o; soft4(t, cx, y, at4(-62, 0, 124, 36), 10, rgb(232, 100, 130)); for (int i = 0; i < 7; i++) soft4(t, cx - SX(55) + i * SX(16), s ? y - SY(8) : y + SY(22), at4(0, 0, 14, 22), 3, rgb(250, 250, 236)); } break; }
-    case 3: dot3(t, cx, cy, at4(0, 18, 50, 0), C_WHITE); dot3(t, cx, cy, at4(0, 18, 45, 0), rgb(24, 26, 50)); { const float a = 2.5f + sinf(now / 60.0f) * 0.04f; for (int d = -1; d <= 1; d++) t.drawLine(cx + d, cy + SY(18), cx + d + (int)(cosf(a) * SY(38)), cy + SY(18) + (int)(sinf(a) * SY(38)), C_RED); } plainC(t, F_BLOCK, cx, cy + SY(30), "AIR", SX(70), 15, C_WHITE); break;
+    case 3: dot3(t, cx, cy, at4(0, 18, 50, 0), C_WHITE); dot3(t, cx, cy, at4(0, 18, 45, 0), rgb(24, 26, 50)); { const float a = 2.5f + sinf(now / 60.0f) * 0.04f; for (int d = -1; d <= 1; d++) t.drawLine(cx + d, cy + SY(18), cx + d + (int)(cosf(a) * SY(38)), cy + SY(18) + (int)(sinf(a) * SY(38)), C_RED); } plainC(t, F_BLOCK, cx, cy + SY(45), "AIR", SX(70), 15, C_WHITE); break;
     case 4: adProp(t, ai, cx - SX(46), cy + SY(66), SY(100), now); adProp(t, ai, cx + SX(34), cy + SY(66), SY(26), now); t.drawCircle(cx + SX(34), cy + SY(52), SY(26), C_YEL); break;
     case 5: box4(t, cx, cy, at4(-84, 0, 8, 70), rgb(130, 84, 46)); box4(t, cx, cy, at4(-80, 26, 160, 34), rgb(90, 120, 220)); soft4(t, cx, cy, at4(-74, 12, 40, 18), 6, C_WHITE); glitterOver(t, cx - SX(80), cy + SY(4), SX(160), SY(58), 90, now); break;
     case 6: for (int i = 0; i < 3; i++) squachy(t, wear(O_WOLF), cx + (i - 1) * SX(86), cy + SY(74), now + i * 270, az(1.35f), true, VP::HOWL); break;
@@ -252,7 +252,7 @@ void infoPrice(TFT_eSPI& t, const Ad& ad, uint8_t ai, uint32_t now, uint32_t tt)
     pedestal(t, SX(62), SY(170), SX(90), SY(16), rgb(150, 150, 178)); hero(t, ai, SX(62), SY(170), SY(96), now);
     const int x0 = SX(118), rw = W - x0 - 6, cx = x0 + rw / 2;
     plainC(t, F_NEWS, cx, SY(14), "YOU MIGHT EXPECT TO PAY", rw, 14, C_WHITE);
-    const uint8_t oc = sfFit(F_SHOUT, p0, rw - 20, 26); ftC(t, cx, SY(36), p0, C_TEXT, oc);
+    const uint8_t oc = sfFit(F_SHOUT, p0, rw - 20, 26); sfNow(t, cx - sfW(p0, oc) / 2, SY(36), p0, C_TEXT, oc, -32000, 32000);   // now, not with the rest of the words: the line goes over it
     const float sk = prog(tt, 700, 1000); if (sk > 0) for (int d = -2; d <= 2; d++) t.drawLine(cx - sfW(p0, oc) / 2 - 6, SY(36) + sfCap(oc) + d, cx - sfW(p0, oc) / 2 - 6 + (int)((sfW(p0, oc) + 12) * sk), SY(36) + d, C_RED);
     if (tt > 1000) {
         char q[24]; put(q, p1); const bool done = tt > 1900;
