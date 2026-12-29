@@ -48,6 +48,7 @@ void consoleFrameShot();     // main.cpp: SENSE SHOT
 #include "lora_sniffer.h" // LORA ..., the radio (a no-op on a board without one)
 #include "tag_ring.h"     // RING NAME <text>, for the bench
 #include "art_packs.h"    // PACK LS / PACK PUT, from the flasher page
+bool consoleCardAway() __attribute__((weak));   // main.cpp: HUMAN SENSING has the card unmounted (a board short of memory)
 // THEATER PLAY / PICK: the show's (ui_signal.cpp), where a build has it
 __attribute__((weak)) void uiSignalConsoleFilm(const char*);
 __attribute__((weak)) void uiSignalConsolePick(int);
@@ -725,6 +726,14 @@ void pollSerial() {
         // Art packs onto the card, from the flasher page (include/art_packs.h).
         // PUT takes over the port until the file is in, so it runs here and
         // not on a flag for later: the file's bytes are next in line.
+        // HUMAN SENSING lets go of the card on a board short of memory, and
+        // these then found no packs and could not write ("is one in?": #237).
+        // It is left first, and the card is back a few seconds later; the
+        // flasher page asks again every two seconds until it hears "ls end".
+        if ((strncasecmp(line, "PACK ", 5) == 0 || strncasecmp(line, "THEATER ", 8) == 0) && ::consoleCardAway && ::consoleCardAway()) {
+            Serial.println("[sd] the card is back in a moment: leaving HUMAN SENSING. Ask again");
+            continue;
+        }
         if (strcasecmp(line, "PACK LS") == 0) { ArtPacks::list(); continue; }
         if (strcasecmp(line, "THEATER LS") == 0) { ArtPacks::listTheater(); continue; }
         if (strcasecmp(line, "THEATER END") == 0) { ArtPacks::endTheater(); continue; }

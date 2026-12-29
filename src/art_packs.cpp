@@ -6,6 +6,7 @@
 #include "outfit_pack.h"
 #include "theater.h"
 #include <esp_heap_caps.h>
+#include <errno.h>
 __attribute__((weak)) void uiSignalRelease();   // ui_signal.cpp: the show lets go of its buffers (none on stepping-stone builds)
 void consoleLendFrame();      // main.cpp: the screen's frame memory, lent
 bool consoleRestoreFrame();   // false: it could not come back (a restart brings it)
@@ -187,10 +188,18 @@ bool putShelf(const char* name, uint32_t size, uint32_t want) {
 
 }  // namespace
 
+// The one file slot of a board without PSRAM, back from a film that is holding
+// it: with the slot taken no pack opens, and every one read as out of date.
+struct Slot {
+    const bool parked = Theater::reelPark();
+    ~Slot() { if (parked) Theater::reelUnpark(); }
+};
+
 void list() {
 #if SQW_PACK_SHELF
     if (PackShelf::ok()) { PackShelf::list(); if (SQW_WEAR) Serial.println("[pack] takes outfits"); Serial.println("[pack] ls end"); return; }
 #endif
+    Slot slot;
     FramePush::busLock();
     DIR* d = ::opendir(DIR_PATH);
     if (d) {
@@ -232,13 +241,15 @@ bool put(const char* name, uint32_t size, uint32_t want) {
     // The packs stop reading the card while it is written: ALLEY CAT steps
     // out and the stock pet stands in until the new file is checked.
     packsLetGo();
+    Slot slot;
     FramePush::busLock();
     ::mkdir(DIR_PATH, 0777);
     ::unlink(tmp);
     const int fd = ::open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    const int err = errno;
     FramePush::busUnlock();
     if (fd < 0) {
-        Serial.println("[pack] put failed: cannot write to the card (is one in?)");
+        Serial.printf("[pack] put failed: cannot write to the card (is one in? error %d)\n", err);
         packsLookAgain();
         return false;
     }

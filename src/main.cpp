@@ -9383,6 +9383,16 @@ static inline void drawTwoBand(F&& draw) {
     draw(*canvas, true);
 }
 
+#if defined(SENSE_CYD_APP) && SENSE_ARENA
+// PACK or THEATER on the console, and the card is (or is about to be) let go
+// for HUMAN SENSING: leave it. The loop mounts the card again within seconds.
+bool consoleCardAway() {
+    if (psramFound()) return false;   // the card stays in there
+    if (state == AppState::SENSING) { g_senseConsole = 2; return true; }
+    return engine.sd().released();
+}
+#endif
+
 #if defined(SENSE_CYD_APP)
 // SENSE SHOT on the console: the last frame as it sits in the 8-bit sprite
 // (RGB332), one "#R<row>:" line of hex per row, so a bench script can turn

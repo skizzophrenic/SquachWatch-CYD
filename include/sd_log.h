@@ -25,6 +25,7 @@ public:
     bool begin(bool early = false);
     void end();
     bool ready() const { return _ready; }
+    bool released() const { return _released; }   // let go for HUMAN SENSING: there, just not mounted
     void logEvent(const Detection& d);
     void tick();               // flush / housekeeping (called from loop)
     // Deletes every squachwatch log file on the card. For the security wipe --
