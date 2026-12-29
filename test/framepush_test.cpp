@@ -142,5 +142,64 @@ int main() {
         ck("every changed row is inside a span, every span is sound", bad == 0);
     }
 
+    // Two pixels changing in the top bytes of two words used to cancel out one
+    // time in 256: 260-odd of these 65536 pairs.
+    suite("The record of what the panel shows");
+    {
+        const auto two = [](uint32_t a, uint32_t b) { return FramePush::hashStep(FramePush::hashStep(FramePush::hashStep(2166136261u, a << 24), 0x5A5A5A5Au), b << 24); };
+        const uint32_t was = two(0x11, 0x22);
+        int same = 0;
+        for (uint32_t a = 0; a < 256; a++) for (uint32_t b = 0; b < 256; b++) if ((a != 0x11 || b != 0x22) && two(a, b) == was) same++;
+        ck("no pair of changed pixels cancels out", same == 0);
+    }
+
+    // ---- the tiles ----
+    // A pretend panel fed only what the rectangles say, against the frame it
+    // should be showing. A tile missed is a stale square on somebody's screen.
+    suite("Tiles to send: two thousand random frames on a pretend panel");
+    {
+        uint32_t seed = 777;
+        const auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+        int missed = 0, twice = 0, loose = 0, windows = 0, most = 0;
+        for (int t = 0; t < 2000; t++) {
+            const int32_t tw = t % 3 == 0 ? 20 : t % 3 == 1 ? 15 : 30, blocks = t % 3 == 0 ? 30 : t % 3 == 1 ? 40 : 20;
+            uint32_t want[40], mask[40]; int sent[40][31] = {};
+            const uint32_t density = rnd() % 101;
+            for (int32_t b = 0; b < blocks; b++) {
+                want[b] = 0;
+                for (int32_t x = 0; x < tw; x++) if (rnd() % 100 < density) want[b] |= 1u << x;
+                if (t % 5 == 0) want[b] = b % 7 ? (1u << tw) - 1 : 0;      // whole blocks, with gaps
+                mask[b] = want[b];
+            }
+            FramePush::TileRect r; int n = 0;
+            for (int32_t at = 0; FramePush::nextTileRect(mask, blocks, at, r); n++) {
+                if (r.x0 >= r.x1 || r.y0 >= r.y1 || r.x1 > tw || r.y1 > blocks) { loose++; break; }
+                for (int b = r.y0; b < r.y1; b++) for (int x = r.x0; x < r.x1; x++) sent[b][x]++;
+            }
+            for (int32_t b = 0; b < blocks; b++) for (int32_t x = 0; x < tw; x++) {
+                const int w = (want[b] >> x) & 1;
+                if (w && !sent[b][x]) missed++;
+                if (sent[b][x] > w) twice++;
+            }
+            windows += n; if (n > most) most = n;
+        }
+        ck("every changed tile goes out", missed == 0);
+        ck("none goes out twice, and none that did not change", twice == 0);
+        ck("every rectangle is inside the frame", loose == 0);
+        ck("there were rectangles to look at", windows > 2000 && most > 50);
+    }
+    suite("Tiles to send: the shapes that matter");
+    {
+        FramePush::TileRect r; int32_t at = 0;
+        uint32_t m[30]; for (int i = 0; i < 30; i++) m[i] = 0xFFFFF;
+        ck("a whole frame is one window",
+           FramePush::nextTileRect(m, 30, at, r) && r.x0 == 0 && r.x1 == 20 && r.y0 == 0 && r.y1 == 30 &&
+           !FramePush::nextTileRect(m, 30, at, r));
+        for (int i = 0; i < 30; i++) m[i] = 0;
+        m[4] = m[5] = 0x38; m[6] = 0x78; at = 0;
+        int n = 0; while (FramePush::nextTileRect(m, 30, at, r)) n++;
+        ck("a column stops where the row below gets wider, and does not split it", n == 2);
+    }
+
     return report();
 }

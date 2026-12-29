@@ -82,6 +82,15 @@ class TFT_eSPI;
 #else
   #define SQW_FILM16 0
 #endif
+// The classic ESP32 boards compare and send the frame in tiles of 16 x 8
+// pixels instead of whole rows. A row that changed in one place used to go out
+// all 320 pixels wide; measured on real frames, a third to two thirds of what
+// the home screens sent was pixels the panel already had.
+#if SQW_FRAME_PUSH && !SQW_PUSH_DMA_ONLY && !defined(NM_CYD_C5) && defined(CONFIG_IDF_TARGET_ESP32)
+  #define SQW_PUSH_TILES 1
+#else
+  #define SQW_PUSH_TILES 0
+#endif
 #if defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
   #define SQW_PUSH_ASYNC 1
 #else
@@ -108,6 +117,18 @@ inline uint16_t rgb332Wire(uint8_t c) {
     //                        --- green ---    --- blue ---
     const uint8_t lo = (uint8_t)((c & 0x1C) << 3 | BLUE4[c & 0x03]);
     return (uint16_t)(hi | (lo << 8));
+}
+
+// One more word into the record of what the panel shows. FNV-1a with a turn in
+// it. Without the turn a change in a word's TOP byte -- every fourth pixel --
+// only ever reached the top byte of the result, so a thin line moving down
+// those columns could cancel itself out one time in 256 and leave a stale mark
+// on the glass (found 2026-12-28 by test/push_panel_test.cpp, and in the push
+// since it began). Each step can still be undone, so one changed word always
+// changes the record.
+inline uint32_t hashStep(uint32_t h, uint32_t w) {
+    h ^= w;
+    return ((h << 13) | (h >> 19)) * 16777619u;
 }
 
 // Which rows to send, given which rows changed. Each run of changed rows
@@ -140,6 +161,31 @@ inline int frameSpans(const bool* changed, int32_t h, int32_t align, RowSpan* ou
         r = r1;
     }
     return n;
+}
+
+// ---- the tiles (SQW_PUSH_TILES) ----
+// 16 x 8 because a tile is then two whole 64-byte bursts a pair of rows in
+// either rotation (240 is fifteen of them, 320 twenty, 480 thirty), and one
+// block of rows' tiles fit a 32-bit mask, one bit each.
+constexpr int32_t TILE_W = 16, TILE_H = 8;
+struct TileRect { uint8_t x0, x1, y0, y1; };   // in tiles, the ends not included
+
+// Takes the next rectangle to send out of the masks (mask[y] bit x: that tile
+// changed) and clears its bits; false once nothing is left. A run of changed
+// tiles goes out as one window, and carries on down for as long as the block
+// below has the very same run: growing into a wider one would split it, and a
+// window costs more than it saves there. Runs are never joined over a gap: one
+// tile of gap is 25-50 us on the wire, a window about 10.
+inline bool nextTileRect(uint32_t* mask, int32_t blocks, int32_t& y, TileRect& r) {
+    while (y < blocks && !mask[y]) y++;
+    if (y >= blocks) return false;
+    const uint32_t m = mask[y], low = m & (0u - m), run = m & ~(m + low);
+    const uint32_t round = run | (run << 1) | (run >> 1);
+    int32_t e = y;
+    do { mask[e] &= ~run; e++; } while (e < blocks && (mask[e] & round) == run);
+    r.x0 = (uint8_t)__builtin_ctz(run); r.x1 = (uint8_t)(32 - __builtin_clz(run));
+    r.y0 = (uint8_t)y; r.y1 = (uint8_t)e;
+    return true;
 }
 
 // Builds the lookup table. Once, in setup(), any time after the display is

@@ -199,7 +199,7 @@ void strip565(int32_t y, int32_t w, int32_t n, const uint16_t* px) {
         uint32_t h = 2166136261u;
         for (int32_t r = 0; r < n; r++) {
             const uint32_t* p = (const uint32_t*)(px + (size_t)r * w + t * TILE);
-            for (int32_t k = 0; k < TILE / 2; k++) { h ^= p[k]; h *= 16777619u; }
+            for (int32_t k = 0; k < TILE / 2; k++) h = FramePush::hashStep(h, p[k]);
         }
         if (!full && h == s_tile[row][t]) continue;
         s_tile[row][t] = h; s_dirty[t] = true;

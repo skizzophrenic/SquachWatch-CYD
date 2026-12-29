@@ -3,7 +3,9 @@
 #if defined(MEOWKIT)
 #include "meowkit_board.h"   // panelResync(): its CS is an expander pin, held low
 #endif
+#if !defined(SQW_PUSH_PANEL_TEST)   // test/push_panel_test.cpp brings a panel of its own
 #include <TFT_eSPI.h>
+#endif
 #if defined(NM_CYD_C5)
 #include <soc/pcr_reg.h>
 #endif
@@ -79,6 +81,25 @@ static const int32_t MAX_ROWS = 480;   // the 3.5" in portrait, the tallest ther
 // of fixed RAM (2026-12-21). Zeroed a word at a time in begin(): that pool faults on
 // byte stores, which is what a memset would do.
 static uint32_t* s_rowHash = nullptr;
+#if SQW_PUSH_TILES
+// One per 16 x 8 tile instead of one per row, 600 on a 320x240 and 1200 on the
+// 3.5", and sixteen bits each, two to a word: the pool is 3.5 KB in all, shared
+// with the colour table and NEWSROOM's words, and full-width ones filled it. A
+// changed tile then looks unchanged one time in 65536, and is put right by the
+// next change or the safety net in pushNow(), whichever comes first.
+#if defined(TFT_WIDTH) && defined(TFT_HEIGHT)
+static const int32_t TILES = (int32_t)TFT_WIDTH * TFT_HEIGHT / (TILE_W * TILE_H);
+#else
+static const int32_t TILES = 1200;
+#endif
+static const int32_t HASHES = (TILES + 1) / 2;
+// Blocks of eight rows the panel may not be showing what the record says, a bit
+// each: every one after invalidate(). By block, not one flag for the frame, so
+// the 3.5"'s second band is resent too, not only the first one to come along.
+static uint64_t s_stale = ~0ull;
+#else
+static const int32_t HASHES = MAX_ROWS;
+#endif
 // -DSQW_C5_FLIP_DIAG=1: the frame before last's hashes too, for the C5's
 // two-buffer push. A row whose hash goes A, B, A is a screen drawing on top
 // of the frame before instead of its own, which the two buffers would turn
@@ -92,8 +113,12 @@ static uint32_t* s_rowHash = nullptr;
 static uint32_t s_rowHash2[MAX_ROWS];
 static uint32_t s_flipRows = 0, s_flipFrames = 0;
 #endif
+#if SQW_PUSH_TILES
+static int32_t  s_validW  = 0;
+#else
 static bool     s_valid   = false;
 static int32_t  s_validW  = 0, s_validH = 0;
+#endif
 
 #if SQW_FILM16
 // The film the theater handed over for the next push, and the one the push in
@@ -134,7 +159,9 @@ static inline void filmTake() {}
 static inline bool filmRow(int32_t) { return false; }
 static inline void filmPatchRows(uint16_t*, const uint8_t*, int32_t, int32_t, int32_t) {}
 #endif
+#if !SQW_PUSH_TILES
 static uint32_t s_frameNo = 0;
+#endif
 static int32_t  s_lastRows = 0;
 #if defined(CYD35)
 static uint32_t s_hashUs = 0, s_wireUs = 0;
@@ -165,11 +192,11 @@ void relook() {
 bool begin() {
     if (s_ready) return true;
     if (!s_rowHash) {
-        s_rowHash = (uint32_t*)heap_caps_malloc(sizeof(uint32_t) * MAX_ROWS, MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL);
-        if (!s_rowHash) s_rowHash = (uint32_t*)malloc(sizeof(uint32_t) * MAX_ROWS);
+        s_rowHash = (uint32_t*)heap_caps_malloc(sizeof(uint32_t) * HASHES, MALLOC_CAP_32BIT | MALLOC_CAP_INTERNAL);
+        if (!s_rowHash) s_rowHash = (uint32_t*)malloc(sizeof(uint32_t) * HASHES);
         if (!s_rowHash) { Serial.println("[push] no room for the row hashes; ordinary push"); return false; }
         volatile uint32_t* z = s_rowHash;
-        for (int32_t i = 0; i < MAX_ROWS; i++) z[i] = 0;
+        for (int32_t i = 0; i < HASHES; i++) z[i] = 0;
     }
 #if defined(CONFIG_IDF_TARGET_ESP32)
     if (!s_lut) {
@@ -179,7 +206,8 @@ bool begin() {
 #endif
     relook();
     s_ready = true;
-    Serial.println("[push] overlapped frame push on, unchanged rows skipped");
+    Serial.println(SQW_PUSH_TILES ? "[push] overlapped frame push on, unchanged tiles skipped"
+                                  : "[push] overlapped frame push on, unchanged rows skipped");
 #if defined(SQW_PUSH_PROBE) && !SQW_PUSH_DMA_ONLY
     // Bring-up probe: is the frame push slow because of the wire or the CPU?
     Serial.printf("[probe] cpu %u MHz, apb %u Hz, SPI_CLOCK_REG=0x%08X SPI_USER_REG=0x%08X\n",
@@ -193,7 +221,11 @@ bool begin() {
 bool available() { return s_ready; }
 void setEnabled(bool on) { s_enabled = on; }
 bool enabled() { return s_ready && s_enabled; }
+#if SQW_PUSH_TILES
+void invalidate() { s_stale = ~0ull; }
+#else
 void invalidate() { s_valid = false; }
+#endif
 #if defined(CYD35)
 void newFrame() { s_lastRows = 0; s_hashUs = 0; s_wireUs = 0; }
 uint32_t hashUs() { return s_hashUs; }
@@ -205,14 +237,16 @@ uint32_t wireUs() { return 0; }
 #endif
 int32_t lastRows() { return s_lastRows; }
 
-// FNV-1a over a row, a word at a time. Rows are a multiple of four bytes on
+#if !SQW_PUSH_TILES
+// A row, a word at a time. Rows are a multiple of four bytes on
 // every board this is built for, and the sprite buffer is word-aligned.
 static inline uint32_t rowHash(const uint8_t* row, int32_t w) {
     const uint32_t* p = (const uint32_t*)row;
     uint32_t h = 2166136261u;
-    for (int32_t n = w >> 2; n > 0; n--) { h ^= *p++; h *= 16777619u; }
+    for (int32_t n = w >> 2; n > 0; n--) h = hashStep(h, *p++);
     return h;
 }
+#endif
 
 #if !SQW_PUSH_DMA_ONLY
 // Latching the transfer registers, which is not free on every ESP32.
@@ -245,6 +279,35 @@ static inline uint32_t rowHash(const uint8_t* row, int32_t w) {
     #define SQW_SPI_LATCH() do { } while (0)
 #endif
 
+#if SQW_PUSH_TILES
+// A rectangle of the frame, already inside its window: `across` tiles wide,
+// `lines` rows (a multiple of eight), the frame `stride` pixels wide. In bursts
+// of two tile widths, the next converting while the one before is on the wire;
+// a burst may end one row and start the next.
+static void pushTiles(const uint8_t* line, int32_t stride, uint32_t across, uint32_t lines) {
+    const auto* const lut = s_lut;
+    uint32_t words[PX_PER_BURST / 2];
+    uint32_t bursts = across * lines / 2, left = across;
+    const uint8_t* p = line;
+    const auto fill = [&]() {
+        uint32_t* w = words;
+        for (int k = 0; k < 2; k++) {
+            for (int i = 0; i < 8; i++) { *w++ = (uint32_t)lut[p[0]] | ((uint32_t)lut[p[1]] << 16); p += 2; }
+            if (--left == 0) { left = across; line += stride; p = line; }
+        }
+    };
+    fill();
+    for (;;) {
+        while (READ_PERI_REG(SPI_CMD_REG(SPI_PORT)) & SPI_USR) {}
+        for (uint32_t i = 0; i < PX_PER_BURST / 2; i++)
+            WRITE_PERI_REG(SPI_W0_REG(SPI_PORT) + (i << 2), words[i]);
+        SET_PERI_REG_MASK(SPI_CMD_REG(SPI_PORT), SPI_USR);
+        if (--bursts == 0) break;
+        fill();
+    }
+    while (READ_PERI_REG(SPI_CMD_REG(SPI_PORT)) & SPI_USR) {}
+}
+#else
 // 32 pixels into 16 words, in the order the FIFO sends them: two pixels per
 // word, the first pixel in the low half.
 static inline void convertBurst(const uint8_t* p, uint32_t* words) {
@@ -273,6 +336,7 @@ static void pushPixels(const uint8_t* p, uint32_t total) {
     }
     while (READ_PERI_REG(SPI_CMD_REG(SPI_PORT)) & SPI_USR) {}
 }
+#endif  // SQW_PUSH_TILES
 #endif  // !SQW_PUSH_DMA_ONLY
 
 // The ESP32-C5's SPI clock, raised from inside the transaction.
@@ -657,6 +721,75 @@ static inline void sqwC5SpiClockRestore(uint32_t pcr) {
 
 #endif
 
+#if SQW_PUSH_TILES
+// The classic boards' push: hash every tile, send the ones that changed.
+static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
+    if (!s_ready || !s_enabled || !src) return false;
+    const int32_t tw = w / TILE_W, blocks = h / TILE_H, first = y / TILE_H;
+    if (w <= 0 || h <= 0 || y < 0 || tw > 31 || (w % TILE_W) || (h % TILE_H) || (y % TILE_H) ||
+        first + blocks > 64 || (first + blocks) * tw > TILES) return false;
+    if (s_validW != w) { s_validW = w; s_stale = ~0ull; }   // a rotation: the tiles are other tiles now
+
+    SQW_PUSH_CLOCK(tHash);
+    static uint32_t mask[MAX_ROWS / TILE_H];
+    const uint32_t all = (1u << tw) - 1;
+    volatile uint32_t* const rec = s_rowHash;               // whole words only: see begin()
+    uint32_t k = (uint32_t)(first * tw);
+    const uint32_t* p = (const uint32_t*)src;
+    int32_t tiles = 0;
+    for (int32_t b = 0; b < blocks; b++) {
+        uint32_t hv[31];
+        for (int32_t t = 0; t < tw; t++) hv[t] = 2166136261u;
+        for (int32_t r = 0; r < TILE_H; r++)
+            for (int32_t t = 0; t < tw; t++, p += 4) {
+                hv[t] = hashStep(hashStep(hashStep(hashStep(hv[t], p[0]), p[1]), p[2]), p[3]);
+            }
+        uint32_t m = 0;
+        for (int32_t t = 0; t < tw; t++, k++) {
+            const uint32_t v = (hv[t] ^ (hv[t] >> 16)) & 0xffffu, sh = (k & 1) * 16, was = rec[k >> 1];
+            if (((was >> sh) & 0xffffu) == v) continue;
+            rec[k >> 1] = (was & ~(0xffffu << sh)) | (v << sh);
+            m |= 1u << t;
+        }
+        // Mostly changed is all changed: one window for the lot, and a new
+        // screen goes out whole.
+        const bool most = __builtin_popcount(m) * 4 > tw * 3;
+        mask[b] = most || (s_stale >> (first + b) & 1) ? all : m;
+    }
+    s_stale &= ~((blocks >= 64 ? ~0ull : (1ull << blocks) - 1) << first);
+    // The safety net the 64th full frame used to be, without its 30 ms hitch:
+    // half a block is sent again every push, down the panel and round, so
+    // anything a missed invalidate() left behind is gone within three seconds.
+    static int16_t next = 0;
+    static uint8_t missed = 0;
+    const int32_t nb = (next >> 1) - first;
+    if (nb >= 0 && nb < blocks) {
+        const uint32_t low = all >> (tw / 2);
+        mask[nb] |= (next & 1) ? all & ~low : low;
+        if (++next >= 2 * (TILES / tw)) next = 0;
+        missed = 0;
+    } else if (++missed > 3) { next = (int16_t)(2 * first); missed = 0; }   // its band is not being drawn
+    SQW_PUSH_CHARGE(s_hashUs, tHash);
+
+    // Exactly what pushSprite() -> pushImage() does around its own loop: one
+    // transaction, chip select held low, data/command left on data after each
+    // window. The burst length is set after the window, whose commands use it.
+    SQW_PUSH_CLOCK(tWire);
+    tft.startWrite();
+    TileRect r;
+    for (int32_t at = 0; nextTileRect(mask, blocks, at, r);) {
+        const int32_t across = r.x1 - r.x0, lines = (r.y1 - r.y0) * TILE_H;
+        tft.setAddrWindow(x + r.x0 * TILE_W, y + r.y0 * TILE_H, across * TILE_W, lines);
+        WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), 511);
+        pushTiles(src + (size_t)r.y0 * TILE_H * w + r.x0 * TILE_W, w, (uint32_t)across, (uint32_t)lines);
+        tiles += across * (r.y1 - r.y0);
+    }
+    tft.endWrite();
+    SQW_PUSH_CHARGE(s_wireUs, tWire);
+    s_lastRows += (tiles * TILE_W * TILE_H + w - 1) / w;   // as whole rows' worth, for the [frame] line
+    return true;
+}
+#else
 static uint32_t gcd32(uint32_t a, uint32_t b) { while (b) { uint32_t t = a % b; a = b; b = t; } return a; }
 
 static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
@@ -848,6 +981,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     s_validH = h;
     return true;
 }
+#endif  // SQW_PUSH_TILES
 
 bool push(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
     filmTake();

@@ -38,7 +38,7 @@ inline uint32_t rowHash(const uint8_t* p, int32_t n) {
     uint32_t h = 2166136261u;
     const int32_t words = n >> 2;
     const uint32_t* w = reinterpret_cast<const uint32_t*>(p);
-    for (int32_t i = 0; i < words; i++) { h ^= w[i]; h *= 16777619u; }
+    for (int32_t i = 0; i < words; i++) h = FramePush::hashStep(h, w[i]);
     for (int32_t i = words << 2; i < n; i++) { h ^= p[i]; h *= 16777619u; }
     return h;
 }

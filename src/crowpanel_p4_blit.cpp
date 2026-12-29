@@ -23,7 +23,7 @@ uint16_t s_stage[TAB5_NATIVE_W];
 inline uint32_t rowHash(const uint8_t* p, int32_t n) {
     uint32_t h = 2166136261u;
     const int32_t words = n >> 2;
-    for (int32_t i = 0; i < words; i++) { uint32_t v; memcpy(&v, p + i * 4, 4); h ^= v; h *= 16777619u; }
+    for (int32_t i = 0; i < words; i++) { uint32_t v; memcpy(&v, p + i * 4, 4); h = FramePush::hashStep(h, v); }
     for (int32_t i = words << 2; i < n; i++) { h ^= p[i]; h *= 16777619u; }
     return h;
 }
