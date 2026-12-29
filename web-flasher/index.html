@@ -2318,7 +2318,9 @@
       }
       // Both lines low: the board runs. Opening the port may have reset it,
       // so give it the whole boot, update check and all, before talking.
-      try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+      // One at a time, RTS first: both at once restarts the boards with their own USB.
+      try { await port.setSignals({ requestToSend: false }); } catch (e) {}
+      try { await port.setSignals({ dataTerminalReady: false }); } catch (e) {}
       if (auto) {
         var seen = '', r0 = port.readable.getReader(), d0 = new TextDecoder(), w0 = Date.now(), up = false;
         while (Date.now() - w0 < 240000) {
@@ -2421,7 +2423,9 @@
       packResult.textContent = 'Pick the board’s port...';
       port = await navigator.serial.requestPort();
       await port.open({ baudRate: isNativeUsb(port) ? 115200 : 2000000, bufferSize: 65536 });
-      try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+      // One at a time, RTS first: both at once restarts the boards with their own USB.
+      try { await port.setSignals({ requestToSend: false }); } catch (e) {}
+      try { await port.setSignals({ dataTerminalReady: false }); } catch (e) {}
       reader = port.readable.getReader();
       writer = port.writable.getWriter();
       var dec = new TextDecoder(), enc = new TextEncoder(), seen = '', pending = null;
@@ -3292,7 +3296,9 @@
     var native = false;
     try { native = (port.getInfo() || {}).usbVendorId === 0x303A; } catch (e) {}
     await port.open({ baudRate: native ? 115200 : 2000000, bufferSize: 65536 });
-    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+    // One at a time, RTS first: both at once restarts the boards with their own USB.
+    try { await port.setSignals({ requestToSend: false }); } catch (e) {}
+    try { await port.setSignals({ dataTerminalReady: false }); } catch (e) {}
     var reader = port.readable.getReader(), dec = new TextDecoder(), enc = new TextEncoder();
     var text = '', t0 = Date.now(), asked = 0, next = 300, ours = false, m = null;
     try {
