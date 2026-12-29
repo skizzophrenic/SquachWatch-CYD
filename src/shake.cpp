@@ -1,17 +1,26 @@
-// SquachWatch-CYD: shake and tap detection on the BMI270. See shake.h.
+// SquachWatch-CYD: shake and tap detection on the BMI270 (the small boards)
+// or the QMI8658 (the NMTech 2.8). See shake.h.
 #include "shake.h"
 
-#if defined(SQW_SMALL)
+#if defined(SQW_SMALL) || defined(NMTECH28)
 #include <Arduino.h>
 #include <Wire.h>
+#if !defined(NMTECH28)
 #include "bmi270_config.h"
+#endif
 
 namespace Shake {
 namespace {
 
+#if defined(NMTECH28)
+// 0x6B, or 0x6A with the chip's SA0 pin pulled low: found at begin().
+uint8_t ADDR = 0x6B;
+#else
 // 0x68, or 0x69 with the chip's SDO pin pulled high: found at begin().
 uint8_t ADDR = 0x68;
+#endif
 
+#if !defined(NMTECH28)
 // Registers (BMI270 datasheet).
 const uint8_t REG_CHIP_ID     = 0x00;   // 0x24
 const uint8_t REG_INT_STATUS  = 0x21;   // INTERNAL_STATUS: 1 = config loaded
@@ -31,6 +40,7 @@ const uint8_t REG_CMD         = 0x7E;
 // The accelerometer runs at 200 Hz into the FIFO (5 ms a sample), +-8 g so a
 // hard knock does not clip: 4096 per g.
 const uint32_t SAMPLE_US = 5000;
+#endif
 const float    LSB_PER_G = 4096.0f;
 
 // The tuning, from a bench log (2026-11-03): a knock on the case is one to
@@ -81,6 +91,10 @@ uint32_t s_wiggleAt = 0;
 uint8_t  s_tapSpikes = 0;
 uint32_t s_tapAt = 0;
 bool     s_tapPending = false;
+// Gravity: every sample, smoothed over about a quarter of a second, in mg on
+// the chip's own axes. What the board's way up is read from.
+float    s_g[3] = { 0, 0, 0 };
+bool     s_gSeen = false;
 
 bool wr(uint8_t reg, uint8_t v) {
     Wire.beginTransmission(ADDR);
@@ -101,6 +115,7 @@ bool rdN(uint8_t reg, uint8_t* buf, uint8_t n) {
     return true;
 }
 
+#if !defined(NMTECH28)
 // The 8 KB file goes up in pieces: the Arduino I2C buffer is far smaller.
 // INIT_ADDR is in 16-bit words, split 4 bits / 8 bits across two registers.
 bool uploadConfig() {
@@ -120,6 +135,7 @@ bool uploadConfig() {
     }
     return true;
 }
+#endif
 
 // One sample, at time t (ms). Returns an event if this sample finishes one.
 Event feed(uint32_t t, int32_t devMg) {
@@ -177,8 +193,153 @@ Event feed(uint32_t t, int32_t devMg) {
     return ev;
 }
 
+// One raw sample (LSB_PER_G to the g) at tMs: gravity, the trace, and the
+// shake and tap detector.
+Event sample(uint32_t tMs, int32_t x, int32_t y, int32_t z) {
+    const float k = 1000.0f / LSB_PER_G;
+    const float gx = x * k, gy = y * k, gz = z * k;
+    if (!s_gSeen) { s_g[0] = gx; s_g[1] = gy; s_g[2] = gz; s_gSeen = true; }
+    s_g[0] += (gx - s_g[0]) * 0.02f;
+    s_g[1] += (gy - s_g[1]) * 0.02f;
+    s_g[2] += (gz - s_g[2]) * 0.02f;
+    const float mag = sqrtf(gx * gx + gy * gy + gz * gz);
+    s_traceN++; s_traceMg = (int32_t)mag;
+    return feed(tMs, (int32_t)mag - 1000);
+}
+
+// The end of every poll: the trace's heartbeat, a tap left waiting for
+// quiet, and the cooldown.
+Event finish(uint32_t now, Event out) {
+    if (s_trace && now - s_traceAt >= 1000) {
+        Serial.printf("[imu] %lu samples/s, |a| %d mg, gravity x %d y %d z %d mg\n", (unsigned long)s_traceN,
+                      (int)s_traceMg, (int)s_g[0], (int)s_g[1], (int)s_g[2]);
+        s_traceAt = now; s_traceN = 0;
+    }
+    // A tap still waiting for quiet when the samples stop: let time pass.
+    if (out == Event::NONE && s_tapPending && !s_inExc && now - s_lastExcEnd >= TAP_QUIET_MS) {
+        s_tapPending = false;
+        if (s_tapSpikes <= TAP_MAX_SPIKES) out = Event::TAP;
+    }
+    if (out == Event::WIGGLE) return out;     // no cooldown: it only ever wakes
+    if (out != Event::NONE) {
+        if ((int32_t)(now - s_cooldownUntil) < 0) return Event::NONE;
+        s_cooldownUntil = now + (out == Event::SHAKE ? COOLDOWN_MS : 300);
+        Serial.println(out == Event::SHAKE ? "[imu] SHAKE" : "[imu] TAP");
+    }
+    return out;
+}
+
 }  // namespace
 
+bool present() { return s_ok; }
+void setTrace(bool on) { s_trace = on; }
+bool gravity(int16_t& x, int16_t& y, int16_t& z) {
+    if (!s_ok || !s_gSeen) return false;
+    x = (int16_t)s_g[0]; y = (int16_t)s_g[1]; z = (int16_t)s_g[2];
+    return true;
+}
+
+#if defined(NMTECH28)
+// ---- QMI8658 ------------------------------------------------------------------
+// Registers (QMI8658A datasheet). The accelerometer alone runs into the
+// chip's FIFO in stream mode, read every loop, as the BMI270's is.
+namespace {
+const uint8_t Q_WHO_AM_I   = 0x00;   // 0x05
+const uint8_t Q_CTRL1      = 0x02;   // bit 6: register address auto-increment
+const uint8_t Q_CTRL2      = 0x03;   // accelerometer range and rate
+const uint8_t Q_CTRL7      = 0x08;   // bit 0: accelerometer on
+const uint8_t Q_CTRL9      = 0x0A;   // the command register
+const uint8_t Q_FIFO_WTM   = 0x13;
+const uint8_t Q_FIFO_CTRL  = 0x14;   // bit 7: FIFO read mode; size; mode
+const uint8_t Q_FIFO_CNT   = 0x15;   // and FIFO_STATUS at 0x16 for the top bits
+const uint8_t Q_FIFO_DATA  = 0x17;
+const uint8_t Q_STATUSINT  = 0x2D;   // bit 7: the command is done
+const uint8_t Q_RESET      = 0x60;
+const uint8_t Q_CMD_ACK      = 0x00;
+const uint8_t Q_CMD_RST_FIFO = 0x04;
+const uint8_t Q_CMD_REQ_FIFO = 0x05;
+// FIFO_CTRL: 128 samples, stream mode (the newest kept when it is full).
+const uint8_t Q_FIFO_SETUP = (0x03 << 2) | 0x02;
+const uint32_t Q_FIFO_MAX  = 128;
+
+// A CTRL9 command and its handshake: the chip raises STATUSINT bit 7 when it
+// is done, an ACK command clears it.
+bool command(uint8_t c) {
+    if (!wr(Q_CTRL9, c)) return false;
+    bool done = false;
+    for (int i = 0; i < 50 && !done; i++) { const int v = rd(Q_STATUSINT); done = v >= 0 && (v & 0x80); if (!done) delayMicroseconds(200); }
+    wr(Q_CTRL9, Q_CMD_ACK);
+    for (int i = 0; i < 50; i++) { const int v = rd(Q_STATUSINT); if (v < 0 || !(v & 0x80)) break; delayMicroseconds(200); }
+    return done;
+}
+}  // namespace
+
+bool begin() {
+    s_ok = false;
+    ADDR = 0x6B;
+    if (rd(Q_WHO_AM_I) != 0x05) {
+        ADDR = 0x6A;
+        if (rd(Q_WHO_AM_I) != 0x05) {
+            Serial.println("[imu] no QMI8658 at 0x6B or 0x6A: no motion or auto-rotate");
+            return false;
+        }
+    }
+    wr(Q_RESET, 0xB0);                       // soft reset
+    delay(20);
+    wr(Q_CTRL1, 0x40);                       // auto-increment, little-endian
+    wr(Q_CTRL7, 0x00);                       // everything off while it is set up
+    wr(Q_CTRL2, (0x02 << 4) | 0x05);         // +-8 g (4096 to the g), 250 Hz
+    wr(Q_FIFO_WTM, 0x00);
+    wr(Q_FIFO_CTRL, Q_FIFO_SETUP);
+    const bool fifo = command(Q_CMD_RST_FIFO);
+    wr(Q_CTRL7, 0x01);                       // accelerometer only
+    s_tUs = (uint64_t)micros();
+    s_ok = fifo;
+    Serial.printf("[imu] QMI8658 at 0x%02X %s\n", ADDR, s_ok ? "ready: motion and auto-rotate are on" : "NOT ready (FIFO reset did not answer)");
+    return s_ok;
+}
+
+Event poll(uint32_t now) {
+    if (!s_ok) return finish(now, Event::NONE);
+    uint8_t cb[2];
+    if (!rdN(Q_FIFO_CNT, cb, 2)) return finish(now, Event::NONE);
+    // The count is in 16-bit words: three to an accelerometer sample.
+    uint32_t nSamples = ((uint32_t)cb[0] | ((uint32_t)(cb[1] & 0x03) << 8)) * 2 / 6;
+    if (nSamples > Q_FIFO_MAX) nSamples = Q_FIFO_MAX;
+    const uint64_t endUs = (uint64_t)micros();
+    if (!nSamples) return finish(now, Event::NONE);
+    if (!command(Q_CMD_REQ_FIFO)) { wr(Q_FIFO_CTRL, Q_FIFO_SETUP); return finish(now, Event::NONE); }
+    // No clock in the FIFO: the samples are spread evenly over the time
+    // since the last read, which holds whatever the chip's real rate is.
+    // After a long stall (a WiFi update, a flash write) the FIFO holds only
+    // its last 128, so they start no earlier than that many sample times ago.
+    uint64_t startUs = s_tUs;
+    if (endUs - startUs > (uint64_t)nSamples * 8000) startUs = endUs - (uint64_t)nSamples * 4000;
+    const uint64_t stepUs = (endUs - startUs) / nSamples;
+    uint64_t tUs = startUs;
+    Event out = Event::NONE;
+    uint32_t left = nSamples * 6;
+    uint8_t buf[120];
+    while (left) {
+        const uint8_t n = (uint8_t)min<uint32_t>(left, sizeof(buf));
+        if (!rdN(Q_FIFO_DATA, buf, n)) break;
+        left -= n;
+        for (uint8_t i = 0; i + 6 <= n; i += 6) {
+            const int32_t x = (int16_t)(buf[i] | (buf[i + 1] << 8));
+            const int32_t y = (int16_t)(buf[i + 2] | (buf[i + 3] << 8));
+            const int32_t z = (int16_t)(buf[i + 4] | (buf[i + 5] << 8));
+            tUs += stepUs;
+            const Event e = sample((uint32_t)(tUs / 1000), x, y, z);
+            if (e != Event::NONE && out == Event::NONE) out = e;
+        }
+    }
+    wr(Q_FIFO_CTRL, Q_FIFO_SETUP);           // out of FIFO read mode
+    s_tUs = endUs;
+    return finish(now, out);
+}
+
+#else
+// ---- BMI270 -------------------------------------------------------------------
 bool begin() {
     s_ok = false;
     ADDR = 0x68;
@@ -212,9 +373,6 @@ bool begin() {
     return s_ok;
 }
 
-bool present() { return s_ok; }
-void setTrace(bool on) { s_trace = on; }
-
 Event poll(uint32_t now) {
     if (!s_ok) return Event::NONE;
     uint8_t lb[2];
@@ -239,31 +397,15 @@ Event poll(uint32_t now) {
             const int32_t y = (int16_t)(buf[i + 2] | (buf[i + 3] << 8));
             const int32_t z = (int16_t)(buf[i + 4] | (buf[i + 5] << 8));
             if (x == -32768 && y == -32768 && z == -32768) continue;   // the FIFO's "empty" frame
-            const float mag = sqrtf((float)(x * x + y * y + z * z)) * 1000.0f / LSB_PER_G;
             tUs += SAMPLE_US;
-            s_traceN++; s_traceMg = (int32_t)mag;
-            const Event e = feed((uint32_t)(tUs / 1000), (int32_t)mag - 1000);
+            const Event e = sample((uint32_t)(tUs / 1000), x, y, z);
             if (e != Event::NONE && out == Event::NONE) out = e;
         }
     }
     s_tUs = tUs;
-    if (s_trace && now - s_traceAt >= 1000) {
-        Serial.printf("[imu] %lu samples/s, |a| %d mg\n", (unsigned long)s_traceN, (int)s_traceMg);
-        s_traceAt = now; s_traceN = 0;
-    }
-    // A tap still waiting for quiet when the samples stop: let time pass.
-    if (out == Event::NONE && s_tapPending && !s_inExc && now - s_lastExcEnd >= TAP_QUIET_MS) {
-        s_tapPending = false;
-        if (s_tapSpikes <= TAP_MAX_SPIKES) out = Event::TAP;
-    }
-    if (out == Event::WIGGLE) return out;     // no cooldown: it only ever wakes
-    if (out != Event::NONE) {
-        if ((int32_t)(now - s_cooldownUntil) < 0) return Event::NONE;
-        s_cooldownUntil = now + (out == Event::SHAKE ? COOLDOWN_MS : 300);
-        Serial.println(out == Event::SHAKE ? "[imu] SHAKE" : "[imu] TAP");
-    }
-    return out;
+    return finish(now, out);
 }
+#endif  // BMI270
 
 }  // namespace Shake
 
@@ -273,5 +415,6 @@ bool begin() { return false; }
 bool present() { return false; }
 Event poll(uint32_t) { return Event::NONE; }
 void setTrace(bool) {}
+bool gravity(int16_t&, int16_t&, int16_t&) { return false; }
 }
 #endif

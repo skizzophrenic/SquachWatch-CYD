@@ -248,6 +248,8 @@ static uint8_t  s_soundMode    = 0;    // 0 OFF, 1 ALERTS, 2 ALL
 static uint8_t  s_huntTick     = 2;    // HUNT's tick: 0 off, 1 on, 2 never touched
 #if defined(WIO_TRACKER_L2_PRO)
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 85;
+#elif defined(NMTECH28)
+static constexpr uint8_t DEFAULT_SOUND_VOLUME = 12;   // its amplifier is louder still
 #else
 static constexpr uint8_t DEFAULT_SOUND_VOLUME = 25;
 #endif
