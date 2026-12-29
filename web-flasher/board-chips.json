@@ -15,6 +15,10 @@
   "chip": "esp32p4",
   "flash": "16MB"
  },
+ "crowpanel28": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
  "crowpanel7": {
   "chip": "esp32s3",
   "flash": "16MB"
@@ -24,6 +28,10 @@
   "flash": "4MB"
  },
  "cyd-ili9341-next": {
+  "chip": "esp32",
+  "flash": "4MB"
+ },
+ "cyd-ili9341-shared": {
   "chip": "esp32",
   "flash": "4MB"
  },

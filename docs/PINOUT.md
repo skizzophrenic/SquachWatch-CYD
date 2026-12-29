@@ -281,6 +281,20 @@ ES7210 microphones), 19/20 (USB).
 See [MEOWKIT.md](MEOWKIT.md#hardware): the panel's chip select and reset are
 on a PCA9557 I/O expander, and every rail is an AXP173's.
 
+## 2.8" boards with touch on the screen's wires — `[env:cyd-ili9341-shared]`, `[env:crowpanel28]`
+
+A 2.8" ILI9341 whose XPT2046 sits on the display's bus instead of its own. On
+the `cyd-ili9341` build the picture is right and touch does nothing.
+
+| Function | Freenove FNK0114F and others | Elecrow CrowPanel Miner DHM04728D |
+|---|---|---|
+| Screen and touch SCK / MOSI / MISO | 14 / 13 / 12 | 14 / 13 / **4** |
+| Display CS / DC / RST | 15 / 2 / none | 15 / 2 / none |
+| Touch CS / IRQ | 33 / 36 | 33 / 36 |
+| Backlight | 21 | 27 |
+| Status light | 4 / 16 / 17 | none (GPIO4 is MISO) |
+| SD card SCK / MISO / MOSI / CS | 18 / 19 / 23 / 5 | 18 / 19 / 23 / 5, not checked |
+
 ## NMTech NM-Display 2.8 — `[env:nmtech28]`
 
 An ESP32-S3 (QFN56, 8 MB octal PSRAM in the package, 16 MB flash) with a

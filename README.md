@@ -165,10 +165,13 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
+| 2.8" ILI9341 CYD with dead touch — Freenove FNK0114F and others | Community, test list (?lab=1) | The 2.8" CYD's screen and pins with the touch chip on the screen's own wires: on the usual ILI9341 build the picture is right and touch does nothing. Wiring and fix by jabone. `pio run -e cyd-ili9341-shared` |
+| Elecrow CrowPanel ESP32 Miner 2.8" — DHM04728D | Community, test list (?lab=1) | ILI9341, resistive touch on the screen's wires. No status light. Pins from erikpunch. `pio run -e crowpanel28` |
+| Wireless-Tag WT32-SC01 | Community, test list (?lab=1) | 3.5" ST7796 with FT6336 capacitive touch on an ESP32-WROVER. Tested by thumpersecure. `pio run -e wt32-sc01` |
 | M5Stack Cardputer Zero | BETA, Linux app ([download](#cardputer-zero)) | Not firmware: SquachWatch as a Linux program on the Cardputer Zero (Raspberry Pi CM0). **Needs a USB WiFi adapter that supports monitor mode**: the built-in WiFi can't sniff, so without one it only sees Bluetooth. Grove GPS and the Cap LoRa-1262 optional. By Bratag-labs. See [Cardputer Zero](#cardputer-zero) |
 | ZLX-ESP32-2 | Community, test list (?lab=1) | An ESP32-C5 with a 2.8" ST7789 and resistive touch, GPS header, speaker. Scans 5 GHz too. Tested by Alpine74Rocket |
 | NMTech NM-Display 2.8 | Community, test list (?lab=1) | ESP32-S3, 2.8" ST7789, capacitive touch, SDMMC card slot, speaker, battery through its AXP2101, QMI8658 motion sensor (shake to wake, the screen turns with the board). No status light (the board has none). Tested by jcarr. `pio run -e nmtech28`. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
-| Waveshare ESP32-S3-Touch-AMOLED-1.75C | Community, test list (?lab=1) | A 1.75" round 466×466 AMOLED with capacitive touch and a battery gauge. Draws the T-Watch's 240×240 layout scaled into the disc, with the backgrounds out to the round edge. [docs/WAVESHARE-S3-AMOLED-175.md](docs/WAVESHARE-S3-AMOLED-175.md) |
+| Waveshare ESP32-S3-Touch-AMOLED-1.75C | Community, test list (?lab=1) | A 1.75" round 466×466 AMOLED with capacitive touch and a battery gauge. Draws the T-Watch's 240×240 layout scaled into the disc. [docs/WAVESHARE-S3-AMOLED-175.md](docs/WAVESHARE-S3-AMOLED-175.md) |
 
 Board builds and their confirmed hardware support are listed in
 `platformio.ini`. Compatible variants can share an environment when runtime
