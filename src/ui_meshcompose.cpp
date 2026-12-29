@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the SquachMesh message screen. See include/ui_meshcompose.h.
 #include "ui_meshcompose.h"
+#include "mesh_ui.h"
 
 #if SQUACH_MESH
 #include "theme.h"
@@ -11,17 +12,17 @@
 #include "ui_clear.h"
 #include "emote_script.h"
 #include "squachy.h"
+#include "squachmesh.h"
 #include <Arduino.h>
 #include <esp_system.h>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
 namespace {
 
-struct Rect { int16_t x, y, w, h; };
-inline bool inRect(const Rect& r, int x, int y) {
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-}
+using MeshUi::Rect;
+inline bool inRect(const Rect& r, int x, int y) { return r.has(x, y); }
 
 // Which line tab is showing. The emote half has s_tab; this is its twin, kept
 // separate so switching to emotes and back does not lose your place.
@@ -46,6 +47,7 @@ char        s_confirm[40];
 // on the status row, which is too narrow for forty-eight characters.
 char        s_typed[MeshMsg::TEXT_MAX + 1] = "";
 bool        s_typedOn = false;
+bool        s_fresh = false;      // the last one had not been read when this opened
 // Emotes: the EMOTE button at the top swaps the lines for things to DO -- thirty-five
 // of them, six tabs of up to six. One tap sends one -- no confirmation, unlike a
 // message: it is over in a few seconds and a wrong one costs a laugh, not
@@ -68,39 +70,12 @@ const char* const FILL_LINES[8] = {
 // of pranks should find the pranks where they left them.
 uint8_t     s_tab = 0;
 
-// TYPE, and the page arrows. These were left at their old width when BACK and
-// FILL grew, so TYPE sat half as wide as the buttons beside it with its label
-// still at size 1 -- the one that gets noticed, because it is between them.
-static inline int AWof(TFT_eSPI& t) { return t.width() >= 400 ?  72 : 44; }
-static inline int TWof(TFT_eSPI& t) { return t.width() >= 400 ? 112 : Theme::large() ? 72 : 56; }
-// BACK, SEND, FILL and the rest. 68x26 was measured against size-1 labels on
-// a 320-wide panel; a 480-wide one draws them at size 2, and "[ CANCEL ]" is
-// 120 px at that size, so the box has to lead the label or drawButton just
-// declines the step-up and they stay small. Everything narrower is unchanged.
-static inline int BWof(TFT_eSPI& t) { return t.width() >= 400 ? 128 : 68; }
+// Where the list stops: over the buttons, and on 135 rows over a status line too.
 #if defined(SQW_SMALL)
-// 135 rows: a shorter bar nearer the edge, so four rows of lines fit above it.
-static inline int BHof(TFT_eSPI&) { return 20; }
-static inline int BYof(TFT_eSPI& t) { return t.height() - 20 - 1; }
-static inline int STof(TFT_eSPI& t) { return BYof(t) - 9; }    // status line
-static inline int LBof(TFT_eSPI& t) { return BYof(t) - 10; }   // list bottom
+static inline int LBof(TFT_eSPI& t) { return MeshUi::bar(t, 0, 1).y - 10; }
 #else
-static inline int BHof(TFT_eSPI& t) { return t.width() >= 400 ?  36 : 26; }
-static inline int BYof(TFT_eSPI& t) { return t.height() - BHof(t) - 6; }
-static inline int STof(TFT_eSPI& t) { return BYof(t) - (Theme::large() ? 20 : 12); }
-static inline int LBof(TFT_eSPI& t) { return BYof(t) - (Theme::large() ? 24 : 16); }
+static inline int LBof(TFT_eSPI& t) { return MeshUi::bar(t, 0, 1).y - 5; }
 #endif
-// Too wide for its box: the 6 px font at a 5 px pitch, letters touching.
-static void printFit(TFT_eSPI& t, const char* s, int maxW) {
-    if (t.textWidth(s) <= maxW || t.textWidth("A") != 6) { t.print(s); return; }   // size 1 only
-    int x = t.getCursorX();
-    const int y = t.getCursorY();
-    for (const char* c = s; *c; c++) {
-        const char one[2] = { *c, 0 };
-        t.setCursor(x, y); t.print(one); x += 5;
-    }
-}
-
 // Held to 36 characters. Portrait is 240 wide and these start 8 in, so 38 is
 // the most that fits; the first versions ran to 41 and lost their last words
 // off the edge -- "you can read, not repl" -- which the emulator caught.
@@ -403,6 +378,7 @@ void uiMeshComposeInit(TFT_eSPI& t) {
     s_fillOn  = false;
     s_typed[0] = '\0';
     s_emoteOn = false;
+    s_fresh = MeshTalk::inbox().have && MeshTalk::inbox().unread;
     // Opening this screen is reading the message, so the bubble on the main
     // screen stops calling for attention.
     MeshTalk::markRead();
@@ -421,347 +397,209 @@ void uiMeshComposeSetTyped(const char* text) {
 
 const char* uiMeshComposeTyped() { return s_typed; }
 
+// What your side has to say: the line about to go, what went wrong, or the
+// last thing you sent. Its colour says which.
+static const char* mySide(uint32_t now, bool tut, const char* no, uint16_t& col) {
+    col = Theme::VAPOR_YELLOW;
+    if (s_status)   { col = s_statusCol; return s_status; }
+    if (s_typedOn)  return "Send it?";
+    if (s_sel >= 0) { snprintf(s_confirm, sizeof s_confirm, "%s", MeshMsg::CANNED[s_sel]); return s_confirm; }
+    // Not during the tutorial, which runs before there is a phrase and would
+    // otherwise open with a warning about not having one.
+    if (no && !tut) { col = Theme::AMBER; return no; }
+    if (s_emoteOn)  { if (uiClearGuest()) return EMOTE_HINT; col = Theme::AMBER; return NOBODY_HERE; }
+    if (s_fillOn)   return "Pick a start, type the rest.";
+    if (MeshTalk::sending(now)) { col = Theme::GREEN; return SENDING; }
+    col = Theme::blend(Theme::BG, Theme::CYAN, 120);
+    return MeshTalk::sentCount() ? MeshTalk::lineText(MeshTalk::sentAt(0)) : nullptr;
+}
+
 void uiMeshComposeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     const int w = t.width(), h = t.height();
-    const bool port = h > w;
     const bool tut = MeshTutor::active();
-
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
-
-    t.setTextWrap(false);
-    t.setTextSize(2);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
-#if defined(SQW_SMALL)
-    t.setTextSize(1);
-    t.setCursor(6, 5);
-#else
-    t.setCursor(8, 6);
-#endif
-    t.print("MESSAGE");
-
-    // ---- the last one received, in red ------------------------------------
-    // Two rows inside the same 22 pixels a canned line had to itself: a
-    // typed message and its sender's name run past one row, and the list
-    // below cannot move down to make room.
+    const char* no = cannotSend();
     const MeshTalk::Message& m = MeshTalk::inbox();
-    // On the large panels the strip is the body font, and tall enough for its
-    // two 16-row lines; the list below moves down with it (y0).
+    const int top = MeshUi::headH();
+    // What your side says pops up when it changes.
+    static const char* s_was = nullptr; static uint32_t s_saidAt = 0; static int8_t s_selWas = -1;
+    uint16_t sc = 0;
+    const char* st = mySide(now, tut, no, sc);
+    if (st != s_was || s_sel != s_selWas) { s_was = st; s_selWas = s_sel; s_saidAt = now; }
+    // Whose message it is goes in the strip at the top where there is room.
 #if defined(SQW_SMALL)
-    // One line, 11 rows: the four rows of lines below need the room.
-    const int bx = 4, by = 18, bw = w - 8, bh = 12;
+    const bool named = false;
 #else
-    const int bx = 4, by = 26, bw = w - 8, bh = Theme::large() ? 38 : 22;
+    const bool named = w >= 300;
 #endif
-    Theme::bodyFontOn(t);
-    const int sfh = t.fontHeight();
-    if (m.have) {
-        char line[80];
-        snprintf(line, sizeof line, "%s: %s", m.from, MeshTalk::lineText(m));
-        t.fillRoundRect(bx, by, bw, bh, 4, Theme::RED);
-        int maxW = bw - 12;
-        if (maxW > 47 * t.textWidth("M")) maxW = 47 * t.textWidth("M");
-        char rows[2][48];
-        const uint8_t n = Theme::wrapText(t, line, maxW, rows, bh < 2 * sfh + 4 ? 1 : 2);
-        t.setTextColor(Theme::WHITE, Theme::RED);
-        for (uint8_t i = 0; i < n; i++) {
-            t.setCursor(bx + 6, n == 1 ? by + (bh - sfh) / 2 : by + 2 + i * (sfh + 2));
-            t.print(rows[i]);
-        }
-    } else {
-        t.drawRoundRect(bx, by, bw, bh, 4, Theme::W95_SHADOW);
-        t.setTextColor(Theme::W95_SHADOW, Theme::BG);
-        t.setCursor(bx + 6, by + (bh - sfh) / 2);
-        t.print("No messages yet.");
-    }
-    Theme::bodyFontOff(t);
+    char line[80] = "";
+    if (m.have) snprintf(line, sizeof line, named ? "%.0s%s" : "%s: %s", m.from, MeshTalk::lineText(m));
 
-    // ---- the lines you can send, or the one you typed ------------------------
-    // Two columns in landscape, one in portrait -- the longest line is twenty
-    // characters, which is wider than half of 240.
-    // Eight to a tab: two columns of four in landscape, one of eight in
-    // portrait. The longest line is twenty characters, which is wider than half
-    // of 240, so portrait keeps a single column.
-    const int cols = port ? 1 : 2;
-    // The cell grows with the letters, or a size-2 line sits on the border.
-    const int cw = (w - 8 - (cols - 1) * 6) / cols;
 #if defined(SQW_SMALL)
-    const int ch = 12, rgap = 1, y0 = by + bh + 2;
+    // One line of theirs and one of yours: the four rows between need the room.
+    t.fillRect(0, 0, w, h, Theme::BG);
+    MeshUi::key(t, 4, top + 1, w - 8, 12, m.have ? line : "No messages yet.", s_fresh, s_fresh ? Theme::VAPOR_PINK : 0, 1);
+    if (st) { t.setTextSize(1); t.setTextColor(sc); t.setCursor(8, LBof(t) + 1); t.print(st); }
+    const int y0 = top + 15, tabH = 13, ch = 12, rgap = 1, cols = 2, gap = 2;
 #else
-    const int ch = port ? (Theme::uiTextSize(t, 1) == 1 ? 18 : 24)
-                        : (Theme::uiTextSize(t, 1) == 1 ? 20 : 28);
-    const int rgap = 3;
-    const int y0 = by + bh + 6;
+    // The two of you, talking: they on the left with what they last said, you
+    // on the right with what you are about to. The rest is a dark page.
+    const int stage = h * (h > w ? 26 : 21) / 100, floor = top + stage;
+    Theme::drawActiveBackground(t, now, 0, floor, eng, advance);
+    MeshUi::page(t, now, floor);
+    const float sz = stage / (h > w ? 96.0f : 82.0f);
+    const int half = (int)(30 * sz) + 4, room = half * 2 + 6;
+    const SquachMesh::Peer* who = m.have ? MeshUi::lookOf(m.mac) : Mesh::peer();
+    if (who) MeshUi::stand(t, who, half, floor - 1, now, sz);
+    MeshUi::stand(t, nullptr, w - half, floor - 1, now, sz);
+    const int bx = who ? room : 8, bw = w - bx - 6;
+    const char* them = m.have ? line : "No messages yet.";
+    // The bigger letters if it goes on one line, or the panel stands up.
+    MeshUi::textOn(t);
+    if (stage < 80 && t.textWidth(them) > bw - 12) t.setTextFont(1);
+    MeshUi::bubble(t, bx, -(top + 3), bw, them, false, s_fresh ? Theme::VAPOR_PINK : MeshUi::face(m.have ? 110 : 72), stage > 80 ? 3 : 2);
+    if (st && !(no && !tut && !s_status)) {
+        MeshUi::textOn(t);
+        if (t.textWidth(st) > w - room - 18) t.setTextFont(1);
+        const int rise = now - s_saidAt < 160u ? (int)(160u - (now - s_saidAt)) / 12 : 0;
+        MeshUi::bubble(t, w - room, floor - 4 + rise, w - room - 6, st, true, sc, 2);
+    }
+    t.setTextFont(1);
+    const int y0 = floor + 4, tabH = Theme::large() ? 30 : 21, rgap = 4, cols = 2, gap = 5;
+    int ch = (LBof(t) - (s_fillOn ? y0 : y0 + tabH + 4) - 3 * rgap) / 4;
+    if (ch > 88) ch = 88;
 #endif
-    s_lineN = 0;
-    if (s_typedOn) {
-        // The whole message, large, where the lines were -- read once more
-        // before it goes, which is the point of asking.
-        const int px = 4, py = y0, pw = w - 8, ph = LBof(t) - y0;
-        t.fillRect(px, py, pw, ph, Theme::BG);
-        t.drawRect(px, py, pw, ph, Theme::VAPOR_PINK);
-        t.setTextColor(Theme::W95_LIGHT, Theme::BG);
-        t.setCursor(px + 6, py + 5);
-        t.print("YOUR MESSAGE");
-        t.setTextSize(2);
-        char lines[4][48];
-        const uint8_t n = Theme::wrapText(t, s_typed, pw - 12, lines, 4);
-        t.setTextColor(Theme::WHITE, Theme::BG);
+#if defined(SQW_SMALL)
+    const int topH = 14, topW = 56;
+#else
+    const int topH = MeshUi::headH() - 6, topW = Theme::large() ? 128 : 88;
+#endif
+    const Rect corner = { (int16_t)(w - 4 - topH - 8), 2, (int16_t)(topH + 8), (int16_t)topH };
+    MeshUi::header(t, "MESSAGE", named && m.have ? m.from : nullptr, named ? (uint8_t)Theme::BI_BUBBLE : (uint8_t)Theme::BI_NONE, corner.x - topW - 6);
+    const int cw = (w - 8 - (cols - 1) * gap) / cols, ly0 = y0 + tabH + (tabH < 16 ? 2 : 4);
+
+    // A row of tabs, for the lines and for the emotes alike.
+    auto tabs = [&](Rect* r, const char* const* name, uint8_t n, uint8_t on) {
+        // Each as wide as its word and an even share of what is over.
+        int sum = 0;
+        MeshUi::textOn(t, tabH);
+        for (uint8_t i = 0; i < n; i++) sum += t.textWidth(name[i]);
+        const int over = w - 8 - (n - 1) * 3 - sum;
+        int a = 4;
         for (uint8_t i = 0; i < n; i++) {
-            t.setCursor(px + 6, py + 18 + i * 19);
-            t.print(lines[i]);
+            MeshUi::textOn(t, tabH);
+            const int tw = t.textWidth(name[i]) + over * (i + 1) / n - over * i / n;
+            r[i] = { (int16_t)a, (int16_t)y0, (int16_t)tw, (int16_t)tabH };
+            MeshUi::key(t, a, y0, tw, tabH, name[i], i == on, i == on ? Theme::VAPOR_PINK : 0, 1);
+            a += tw + 3;
+        }
+    };
+
+    s_lineN = 0;
+    for (Rect& r : s_lineTabRect) r = { 0, 0, 0, 0 };
+    if (s_typedOn || (no && !tut)) {
+        // The whole message, large, read once more before it goes -- or, with
+        // nothing able to go, why not.
+        const int py = y0, ph = LBof(t) - y0;
+        t.fillRoundRect(4, py, w - 8, ph, 8, MeshUi::face());
+        t.setTextSize(h < 200 ? 1 : 2);
+        char rows[5][48];
+        const char* say = s_typedOn ? s_typed : MeshTalk::ready() ? "You can read messages. To answer, turn on TRANSMIT."
+                                                                 : "Messages need a phrase your squad shares.";
+        const uint8_t n = Theme::wrapText(t, say, w - 32, rows, 5);
+        const int lh = t.fontHeight() + 3;
+        t.setTextColor(Theme::WHITE);
+        for (uint8_t i = 0; i < n; i++) {
+            t.setCursor(16, py + (ph - n * lh) / 2 + i * lh);
+            t.print(rows[i]);
         }
         t.setTextSize(1);
     } else if (s_emoteOn) {
-        // A row of tabs, then the tab's six tiles where the lines were.
-#if defined(SQW_SMALL)
-        const int TH = 13;
-#else
-        const int TH = Theme::large() ? 24 : 18;
-#endif
-        const int tw = (w - 8 - (EmoteScript::TABS - 1) * 3) / EmoteScript::TABS;
-        Theme::bodyFontOn(t);
-        for (uint8_t i = 0; i < EmoteScript::TABS; i++) {
-            const int x = 4 + i * (tw + 3);
-            const bool on = i == s_tab;
-            s_tabRect[i] = { (int16_t)x, (int16_t)y0, (int16_t)tw, (int16_t)TH };
-            t.fillRect(x, y0, tw, TH, on ? Theme::PURPLE : Theme::BG);
-            t.drawRect(x, y0, tw, TH, on ? Theme::VAPOR_PINK : Theme::W95_SHADOW);
-            const char* nm = EmoteScript::TAB_NAME[i];
-            t.setTextColor(on ? Theme::labelOn(Theme::PURPLE) : Theme::W95_LIGHT, on ? Theme::PURPLE : Theme::BG);
-            t.setCursor(x + (tw - t.textWidth(nm)) / 2, y0 + (TH - t.fontHeight()) / 2);
-            t.print(nm);
-        }
-#if defined(SQW_SMALL)
-        const int ty0 = y0 + TH + 2;
-#else
-        const int ty0 = y0 + TH + 5;
-#endif
+        tabs(s_tabRect, EmoteScript::TAB_NAME, EmoteScript::TABS, s_tab);
         const uint8_t n = EmoteScript::PER_TAB;
-        const int ecols = port ? 2 : 3, erows = (n + ecols - 1) / ecols;
-#if defined(SQW_SMALL)
-        // Narrow tiles: icon nearer the edge, names at a 5 px pitch when long.
-        const int egap = 2, eix = 12, etx = 24;
-#else
-        const int egap = 6, eix = 15, etx = 30;
-#endif
-        const int ew = (w - 8 - (ecols - 1) * egap) / ecols;
-        int eh = (LBof(t) - ty0 - (erows - 1) * 5) / erows;
-        if (eh > (Theme::large() ? 52 : 44)) eh = Theme::large() ? 52 : 44;
+        const int ecols = h > w ? 2 : 3, erows = (n + ecols - 1) / ecols;
+        const int ew = (w - 8 - (ecols - 1) * gap) / ecols;
+        int eh = (LBof(t) - ly0 - (erows - 1) * rgap) / erows;
+        if (eh > (Theme::large() ? 96 : 54)) eh = Theme::large() ? 96 : 54;
+        auto called = [&](char* nm, size_t cap, MeshMsg::Emote e) { snprintf(nm, cap, "%s%s%s", EmoteScript::name(e), EmoteScript::sub(e)[0] ? " " : "", EmoteScript::sub(e)); };
+        const int inset = tabH < 16 ? 22 : 26;
+        char nm[32];
+        uint8_t size = 2;                             // one size for the page
+        for (uint8_t i = 0; i < n; i++) {
+            const MeshMsg::Emote e = EmoteScript::atTab(s_tab, i);
+            if (e < MeshMsg::Emote::COUNT) { called(nm, sizeof nm, e); size = std::min(size, MeshUi::fit(t, nm, ew - inset, eh, size)); }
+        }
         for (uint8_t i = 0; i < n; i++) {
             const MeshMsg::Emote e = EmoteScript::atTab(s_tab, i);
             // An empty tile: nothing drawn, and a zero rectangle so a tap
             // there lands on nothing rather than on whatever was there last.
             if (e >= MeshMsg::Emote::COUNT) { s_emoteRect[i] = { 0, 0, 0, 0 }; continue; }
-            const int x = 4 + (i % ecols) * (ew + egap), y = ty0 + (i / ecols) * (eh + 5);
+            const int x = 4 + (i % ecols) * (ew + gap), y = ly0 + (i / ecols) * (eh + rgap);
             s_emoteRect[i] = { (int16_t)x, (int16_t)y, (int16_t)ew, (int16_t)eh };
-            t.fillRect(x, y, ew, eh, Theme::BG);
-            t.drawRect(x, y, ew, eh, Theme::VAPOR_YELLOW);
-            drawEmoteIcon(t, (uint8_t)e, x + eix, y + eh / 2);
-            const char* sub = EmoteScript::sub(e);
-            const bool two = sub[0] != '\0';
-            t.setTextColor(Theme::WHITE, Theme::BG);
-            const int efh = t.fontHeight();
-            t.setCursor(x + etx, y + eh / 2 - (two ? efh + 1 : efh / 2));
-            printFit(t, EmoteScript::name(e), ew - etx - 1);
-            if (two) {
-                t.setCursor(x + etx, y + eh / 2 + 1);
-                printFit(t, sub, ew - etx - 1);
-            }
-        }
-        Theme::bodyFontOff(t);
-    } else if (s_fillOn) {
-#if defined(SQW_SMALL)
-        const int LTH = 13;
-#else
-        const int LTH = Theme::uiTextSize(t, 1) == 1 ? 18 : 26;
-#endif
-        t.setTextSize(Theme::uiTextSize(t, 1));
-        t.setTextColor(Theme::VAPOR_YELLOW, Theme::BG);
-        const char* hd = "PICK A START, TYPE THE REST";
-        t.setCursor((w - t.textWidth(hd)) / 2, y0 + (LTH - t.fontHeight()) / 2);
-        t.print(hd);
-#if defined(SQW_SMALL)
-        const int ly0 = y0 + LTH + 2;
-#else
-        const int ly0 = y0 + LTH + 5;
-#endif
-        for (int i = 0; i < 8; i++) {
-            const int x = 4 + (i % cols) * (cw + 6), y = ly0 + (i / cols) * (ch + rgap);
-            s_lineRect[s_lineN] = { (int16_t)x, (int16_t)y, (int16_t)cw, (int16_t)ch };
-            s_lineIdx[s_lineN]  = (uint8_t)i;
-            s_lineN++;
-            t.fillRect(x, y, cw, ch, Theme::BG);
-            t.drawRect(x, y, cw, ch, Theme::VAPOR_YELLOW);
-            t.setTextSize(Theme::uiTextSize(t, 1));
-            t.setTextColor(Theme::WHITE, Theme::BG);
-            t.setCursor(x + 6, y + (ch - t.fontHeight()) / 2);
-            t.print(FILL_LINES[i]);
-            t.setTextColor(Theme::W95_SHADOW, Theme::BG);
-            t.print("___");
+            called(nm, sizeof nm, e);
+            MeshUi::key(t, x, y, ew, eh, nm, false, 0, size, inset);
+            drawEmoteIcon(t, (uint8_t)e, x + (tabH < 16 ? 12 : 13), y + eh / 2);
         }
     } else {
-        // The same tab row the emote half draws, in the same place, so the two
-        // pickers read as one control with two halves.
-#if defined(SQW_SMALL)
-        const int LTH = 13;
-#else
-        const int LTH = Theme::uiTextSize(t, 1) == 1 ? 18 : 26;
-#endif
-        const int ltw = (w - 8 - (MeshMsg::CANNED_TABS - 1) * 3) / MeshMsg::CANNED_TABS;
-        Theme::bodyFontOn(t);   // the tab names
-        for (uint8_t i = 0; i < MeshMsg::CANNED_TABS; i++) {
-            const int x = 4 + i * (ltw + 3);
-            const bool on = i == s_lineTab;
-            s_lineTabRect[i] = { (int16_t)x, (int16_t)y0, (int16_t)ltw, (int16_t)LTH };
-            t.fillRect(x, y0, ltw, LTH, on ? Theme::PURPLE : Theme::BG);
-            t.drawRect(x, y0, ltw, LTH, on ? Theme::VAPOR_PINK : Theme::W95_SHADOW);
-            const char* nm = MeshMsg::CANNED_TAB_NAME[i];
-            t.setTextColor(on ? Theme::labelOn(Theme::PURPLE) : Theme::W95_LIGHT, on ? Theme::PURPLE : Theme::BG);
-            t.setCursor(x + (ltw - t.textWidth(nm)) / 2, y0 + (LTH - t.fontHeight()) / 2);
-            t.print(nm);
+        // Eight to a page: two columns of four, whichever way up.
+        if (!s_fillOn) tabs(s_lineTabRect, MeshMsg::CANNED_TAB_NAME, MeshMsg::CANNED_TABS, s_lineTab);
+        const int fy = s_fillOn ? y0 : ly0;
+        // One size for the page: the longest line on it decides.
+        char fill[24];
+        auto says = [&](uint8_t idx) { if (!s_fillOn) return MeshMsg::CANNED[idx]; snprintf(fill, sizeof fill, "%s___", FILL_LINES[idx]); return (const char*)fill; };
+        uint8_t size = ch < 26 ? 1 : 2;
+        for (uint8_t i = 0; i < MeshMsg::CANNED_PER_TAB; i++) {
+            const uint8_t idx = s_fillOn ? i : MeshMsg::cannedAtTab(s_lineTab, i);
+            if (idx != 0xFF) size = std::min(size, MeshUi::fit(t, says(idx), cw, ch, size));
         }
-        Theme::bodyFontOff(t);
-#if defined(SQW_SMALL)
-        const int ly0 = y0 + LTH + 2;
-#else
-        const int ly0 = y0 + LTH + 5;
-#endif
         for (int i = 0; i < MeshMsg::CANNED_PER_TAB; i++) {
-            const uint8_t idx = MeshMsg::cannedAtTab(s_lineTab, (uint8_t)i);
+            const uint8_t idx = s_fillOn ? (uint8_t)i : MeshMsg::cannedAtTab(s_lineTab, (uint8_t)i);
             if (idx == 0xFF) continue;
-#if defined(SQW_SMALL)
-            // The pair on a row share it by what each has to say, so the
-            // long ones keep their letters whole.
-            const uint8_t mate = MeshMsg::cannedAtTab(s_lineTab, (uint8_t)(i ^ 1));
-            const int mine = t.textWidth(MeshMsg::CANNED[idx]) + 7, all = w - 6;
-            const int his = mate == 0xFF ? 0 : t.textWidth(MeshMsg::CANNED[mate]) + 7;
-            int lw = (i & 1) ? his : mine;                       // the left one's width
-            if (lw < all / 2 && ((i & 1) ? mine : his) <= all / 2) lw = all / 2;
-            else if (lw < all - ((i & 1) ? mine : his)) lw = all - ((i & 1) ? mine : his);
-            const int x = (i & 1) ? 2 + lw + 2 : 2, y = ly0 + (i / 2) * (ch + rgap);
-            const int cw = (i & 1) ? all - lw : lw;              // this one's, not the grid's
-#else
-            const int x = 4 + (i % cols) * (cw + 6), y = ly0 + (i / cols) * (ch + rgap);
-#endif
-            s_lineRect[s_lineN] = { (int16_t)x, (int16_t)y, (int16_t)cw, (int16_t)ch };
-            s_lineIdx[s_lineN]  = (uint8_t)idx;
-            s_lineN++;
-            const bool sel = idx == s_sel;
-            const uint16_t bg = sel ? Theme::PURPLE : Theme::BG;
-            t.fillRect(x, y, cw, ch, bg);
-            t.drawRect(x, y, cw, ch, sel ? Theme::VAPOR_PINK : Theme::CYAN);
-            t.setTextSize(Theme::uiTextSize(t, 1));
-            t.setTextColor(sel ? Theme::labelOn(bg) : Theme::WHITE, bg);
-#if defined(SQW_SMALL)
-            t.setCursor(x + 3, y + (ch - t.fontHeight()) / 2);
-            printFit(t, MeshMsg::CANNED[idx], cw - 5);
-#else
-            t.setCursor(x + 6, y + (ch - t.fontHeight()) / 2);
-            t.print(MeshMsg::CANNED[idx]);
-#endif
+            const int x = 4 + (i % cols) * (cw + gap), y = fy + (i / cols) * (ch + rgap);
+            s_lineRect[s_lineN]  = { (int16_t)x, (int16_t)y, (int16_t)cw, (int16_t)ch };
+            s_lineIdx[s_lineN++] = idx;
+            MeshUi::key(t, x, y, cw, ch, says(idx), !s_fillOn && idx == s_sel, 0, size);
         }
-    }
-
-    // ---- what state you are in --------------------------------------------
-    const char* st = s_status;
-    uint16_t sc = s_statusCol;
-    if (!st && s_typedOn) {
-        st = "Send it?";
-        sc = Theme::VAPOR_YELLOW;
-    } else if (!st && s_sel >= 0) {
-        // Quoted back in full, so what is about to go out is read once more
-        // before it does.
-        snprintf(s_confirm, sizeof s_confirm, "Send \"%s\"?", MeshMsg::CANNED[s_sel]);
-        st = s_confirm;
-        sc = Theme::VAPOR_YELLOW;
-    } else if (!st && s_emoteOn) {
-        st = cannotSend();
-        sc = Theme::AMBER;
-        if (!st) {
-            const bool here = uiClearGuest() != nullptr;
-            st = here ? EMOTE_HINT : NOBODY_HERE;
-            sc = here ? Theme::VAPOR_YELLOW : Theme::AMBER;
-        }
-    } else if (!st && !tut) {
-        // Not during the tutorial, which runs before there is a phrase and
-        // would otherwise open with a warning about not having one.
-        st = cannotSend();
-        sc = Theme::AMBER;
-        if (!st && MeshTalk::sending(now)) { st = SENDING; sc = Theme::GREEN; }
-    }
-    if (st) {
-        // Too long for the line at the list's size (the 3.5" in portrait),
-        // it drops to the body font rather than running off the edge.
-        const bool drop = t.textWidth(st) > w - 16;
-        if (drop) Theme::bodyFontOn(t);
-        t.setTextColor(sc, Theme::BG);
-        t.setCursor(8, STof(t));
-        t.print(st);
-        if (drop) Theme::bodyFontOff(t);
     }
 
     // ---- chrome -------------------------------------------------------------
-    // While something waits for confirmation the row becomes the way back and
-    // SEND -- at opposite ends, so the one cannot be hit reaching for the
-    // other -- and the page arrows go, so the choice cannot scroll out of
-    // sight. A typed message's way back is EDIT: to the keyboard, text kept.
-    s_back = { 4, (int16_t)BYof(t), (int16_t)BWof(t), (int16_t)BHof(t) };
-    s_send = { 0, 0, 0, 0 };
-    s_help = { 0, 0, 0, 0 };
-    s_type = { 0, 0, 0, 0 };
-    s_emoteBtn = { 0, 0, 0, 0 };
-    s_random   = { 0, 0, 0, 0 };
-    s_fill     = { 0, 0, 0, 0 };
+    // While something waits for confirmation the row is only the way back and
+    // SEND, and a typed message's way back is EDIT: to the keyboard, text kept.
+    s_send = s_help = s_type = s_emoteBtn = s_random = s_fill = { 0, 0, 0, 0 };
+    auto small = [&](const Rect& r, const char* label, bool lit) {
+        const bool pic = r.w > 70;                    // EMOTE, with a face on it
+        MeshUi::key(t, r.x, r.y, r.w, r.h, label, lit, Theme::VAPOR_YELLOW, pic ? 1 : 2, pic ? 20 : 0);
+        if (pic) Theme::picture(t, Theme::BI_SMILE, r.x + 8, r.y + (r.h - 14) / 2, 1, lit ? Theme::BG : Theme::VAPOR_YELLOW);
+    };
     if (s_typedOn || s_sel >= 0) {
-        s_send = { (int16_t)(w - 4 - BWof(t)), (int16_t)BYof(t), (int16_t)BWof(t), (int16_t)BHof(t) };
-        Theme::drawButton(t, s_back.x, s_back.y, s_back.w, s_back.h,
-                          s_typedOn ? "[ EDIT ]" : "[ CANCEL ]", false);
-        Theme::drawButton(t, s_send.x, s_send.y, s_send.w, s_send.h, "[ SEND ]", false);
+        MeshUi::button(t, s_back = MeshUi::bar(t, 0, 2), s_typedOn ? "[ EDIT ]" : "[ CANCEL ]");
+        MeshUi::button(t, s_send = MeshUi::bar(t, 1, 2), "[ SEND ]", true);
     } else if (s_emoteOn) {
         // Back to the lines, not off the screen; the EMOTE button, still lit,
         // does the same.
-        Theme::drawButton(t, s_back.x, s_back.y, s_back.w, s_back.h, "[ LINES ]", false);
-        s_random = { (int16_t)(w - 4 - BWof(t) - 8), (int16_t)BYof(t), (int16_t)(BWof(t) + 8), (int16_t)BHof(t) };
-        Theme::drawButton(t, s_random.x, s_random.y, s_random.w, s_random.h, "[ RANDOM ]", false);
-        s_emoteBtn = { (int16_t)(w - 4 - BWof(t)), 2, (int16_t)BWof(t), (int16_t)(BHof(t) - 6) };
-        Theme::drawButton(t, s_emoteBtn.x, s_emoteBtn.y, s_emoteBtn.w, s_emoteBtn.h, "[ EMOTE ]", true);
+        MeshUi::button(t, s_back = MeshUi::bar(t, 0, 2), "[ LINES ]");
+        MeshUi::button(t, s_random = MeshUi::bar(t, 1, 2), "[ RANDOM ]");
+        s_emoteBtn = { (int16_t)(w - 4 - topW), 2, (int16_t)topW, (int16_t)topH };
+        small(s_emoteBtn, "EMOTE", true);
+    } else if (no && !tut) {
+        MeshUi::button(t, s_back = MeshUi::bar(t, 0, 1), "[ BACK ]");
+        small(s_help = corner, "?", false);
     } else {
-        Theme::drawButton(t, s_back.x, s_back.y, s_back.w, s_back.h, "[ BACK ]", false);
-        // FILL, where the emote half keeps RANDOM: the openings with a blank.
-        s_fill = { (int16_t)(w - 4 - BWof(t) - 8), (int16_t)BYof(t), (int16_t)(BWof(t) + 8), (int16_t)BHof(t) };
+        // BACK, then the two ways to the keyboard: a clean one, and FILL's
+        // openings that end in a blank. Neither suits two keys alone.
 #if defined(STICKS3)
-        // FILL and TYPE both end on a keyboard: not on two buttons.
-        s_fill = { 0, 0, 0, 0 };
+        MeshUi::button(t, s_back = MeshUi::bar(t, 0, 2), "[ BACK ]");
 #else
-        Theme::drawButton(t, s_fill.x, s_fill.y, s_fill.w, s_fill.h, s_fillOn ? "[ LINES ]" : "[ FILL ]", s_fillOn);
-#endif
-        // No page arrows any more: the lines are on labelled tabs, and the
-        // emote half never had arrows either.
-        int right = w - 4;
-        // TYPE between BACK and the arrows, where the page count used to sit;
-        // the count moved up beside "?".
-        // Between BACK and FILL, or it sits on FILL.
-        if (s_fill.w) right = s_fill.x;
-        const int mid = (s_back.x + s_back.w + right) / 2;
-        s_type = { (int16_t)(mid - TWof(t) / 2), (int16_t)BYof(t), (int16_t)TWof(t), (int16_t)BHof(t) };
-#if defined(STICKS3)
-        s_type = { 0, 0, 0, 0 };
-#else
-        Theme::drawButton(t, s_type.x, s_type.y, s_type.w, s_type.h, "[ TYPE ]", false);
+        MeshUi::button(t, s_back = MeshUi::bar(t, 0, 3), "[ BACK ]");
+        MeshUi::button(t, s_type = MeshUi::bar(t, 1, 3), "[ TYPE ]");
+        MeshUi::button(t, s_fill = MeshUi::bar(t, 2, 3), s_fillOn ? "[ LINES ]" : "[ FILL ]", s_fillOn);
 #endif
         // "?" replays the tutorial. Top right, level with the title, where
-        // nothing else on this screen can be reached for by mistake.
+        // nothing else on this screen can be reached for by mistake. EMOTE
+        // beside it, filled: the one thing here most people came for.
         if (!tut) {
-            s_help = { (int16_t)(w - 4 - 30), 2, 30, 20 };
-            Theme::drawButton(t, s_help.x, s_help.y, s_help.w, s_help.h, "?", false);
-            // The emotes, beside it. It was a small smiley, which nobody found;
-            // now it is a full-width button, filled, and says what it is --
-            // the one thing on this screen most people came for.
-            s_emoteBtn = { (int16_t)(s_help.x - 6 - BWof(t)), 2, (int16_t)BWof(t), (int16_t)(BHof(t) - 6) };
-            Theme::drawButton(t, s_emoteBtn.x, s_emoteBtn.y, s_emoteBtn.w, s_emoteBtn.h, "[ EMOTE ]", true);
+            small(s_help = corner, "?", false);
+            s_emoteBtn = { (int16_t)(corner.x - 6 - topW), 2, (int16_t)topW, (int16_t)topH };
+            small(s_emoteBtn, "EMOTE", false);
         }
     }
 

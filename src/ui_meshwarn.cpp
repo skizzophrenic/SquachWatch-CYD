@@ -3,10 +3,12 @@
 
 #if SQUACH_MESH
 
+#include "mesh_ui.h"
 #include "theme.h"
 #include "settings.h"
 #include "detection.h"
 #include <Arduino.h>
+#include <algorithm>
 
 namespace {
 
@@ -34,14 +36,24 @@ const char* const PARAS[] = {
 };
 const uint8_t PARA_N = sizeof(PARAS) / sizeof(PARAS[0]);
 
+#if !defined(SQW_SMALL)
+// The same facts with room for a picture each: what it is, then why.
+struct Fact { uint8_t pic; const char *head, *body; };
+const Fact FACTS[] = {
+    { Theme::BI_SCAN,   "TRANSMIT says you are here", "Every 1.5 seconds: an address that never changes, your Squachy's name and his outfit." },
+    { Theme::BI_WARN,   "Anyone near can write it down", "It adds up to a record of where you have been: the very trick this board warns you about." },
+    { Theme::BI_BUBBLE, "Words are encrypted. Sending them shows.", nullptr },
+    { Theme::BI_CHECK,  "DETECT only listens. It sends nothing.", nullptr },
+};
+#endif
+
 // The small screens read it a page at a time: whole paragraphs, as many as
 // fit above the buttons.
 uint8_t s_page = 0;
 
 const int BTN_GAP = 18;
-// Bigger on the large panels, where the rest of the screen grew with them.
-int btnW() { return Theme::large() ? 120 : 92; }
-int btnH() { return Theme::large() ? 36 : Theme::compact() ? 22 : 28; }
+int btnW() { return 92; }
+int btnH() { return 22; }
 
 // Buttons sit a fixed distance off the bottom, and both drawing and hit
 // testing come through here so they cannot drift apart -- the same reason
@@ -53,15 +65,8 @@ void buttonGeom(TFT_eSPI& t, int& yesX, int& noX, int& y) {
     noX  = yesX + btnW() + BTN_GAP;
     // NO first there: it is where the cursor starts.
     if (Theme::compact()) { const int a = yesX; yesX = noX; noX = a; }
-    // Inside the dialog window's bottom edge on the large panels (WIN_M).
-    y    = h - btnH() - (Theme::large() ? 18 : Theme::compact() ? 4 : 10);
+    y    = h - btnH() - 4;
 }
-
-// The large panels: the same words in a Win95 dialog, black on grey, in
-// front of the dimmed room. It is a system warning, so it looks like one,
-// and dark text on a light face is the easiest thing on the board to read.
-const int WIN_M = 8;
-const uint16_t WARN_RED = 0xA000;
 
 // Which page paragraph `p` is on, and how many there are.
 uint8_t pageOf(TFT_eSPI& t, uint8_t p) {
@@ -114,51 +119,6 @@ void drawPaged(TFT_eSPI& t) {
     (void)h;
 }
 
-void drawAsWindow(TFT_eSPI& t) {
-    const int w = t.width(), h = t.height();
-    const int wx = WIN_M, ww = w - 2 * WIN_M;
-    int y = Theme::drawWin95Window(t, wx, WIN_M, ww, h - 2 * WIN_M, "SquachMesh");
-    const int tx = wx + 12, tw = ww - 24;
-    t.setTextWrap(false);
-
-    t.setTextFont(1);
-    t.setTextSize(2);
-    t.setTextColor(WARN_RED, Theme::W95_FACE);
-    t.setCursor(tx, y);
-    t.print("THIS MAKES YOU TRACKABLE");
-    y += t.fontHeight() + 8;
-
-    Theme::bodyFontOn(t);
-    int maxW = tw;
-    if (maxW > 79 * t.textWidth("M")) maxW = 79 * t.textWidth("M");
-    const int lineH = t.fontHeight() + 1;
-    t.setTextColor(Theme::BLACK, Theme::W95_FACE);
-    for (uint8_t p = 0; p < PARA_N; p++) {
-        char lines[8][80];
-        const uint8_t n = Theme::wrapText(t, PARAS[p], maxW, lines, 8);
-        for (uint8_t i = 0; i < n; i++) {
-            t.setCursor(tx, y);
-            t.print(lines[i]);
-            y += lineH;
-        }
-        y += 5;
-    }
-
-    int yesX, noX, by;
-    buttonGeom(t, yesX, noX, by);
-    // The question, in bold the way Win95 drew one: the same word twice, a
-    // pixel apart.
-    const char* q = "Turn on SquachMesh?";
-    const int qx = (w - t.textWidth(q)) / 2, qy = by - t.fontHeight() - 8;
-    t.setCursor(qx, qy);     t.print(q);
-    t.setTextColor(Theme::BLACK);   // transparent: the second pass only thickens
-    t.setCursor(qx + 1, qy); t.print(q);
-    Theme::bodyFontOff(t);
-
-    Theme::drawWin95Button(t, yesX, by, btnW(), btnH(), "YES", false);
-    Theme::drawWin95Button(t, noX,  by, btnW(), btnH(), "NO",  false);
-}
-
 } // namespace
 
 void uiMeshWarnInit(TFT_eSPI& t) {
@@ -167,66 +127,76 @@ void uiMeshWarnInit(TFT_eSPI& t) {
 }
 
 void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
-    const int w = t.width(), h = t.height();
-
-    // Knocked back further than the menu behind it (110 against 128). This
-    // screen is all small text and it has to be read, not glanced at.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
-
-    if (Theme::compact()) { drawPaged(t); return; }
-    if (Theme::large()) { drawAsWindow(t); return; }
-
-    t.setTextWrap(false);
-    t.setTextSize(2);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
-    t.setCursor(8, 6);
-    t.print("SQUACHMESH");
-
-    t.setTextSize(1);
-    t.setTextColor(Theme::AMBER, Theme::BG);
-    t.setCursor(8, 26);
+    if (Theme::compact()) {
+        Theme::Palette saved = Theme::dimPaletteForOverlay(150);
+        Theme::drawActiveBackground(t, now, 0, t.height(), eng, advance);
+        Theme::restorePalette(saved);
+        Theme::dimRegion(t, 0, 0, t.width(), t.height(), 110);
+        drawPaged(t);
+        return;
+    }
+#if !defined(SQW_SMALL)
+    const int w = t.width(), top = MeshUi::headH(), by = MeshUi::bar(t, 0, 1).y;
+    const bool big = Theme::large();
+    MeshUi::page(t, now, top);
+    MeshUi::header(t, "SQUACHMESH", nullptr, Theme::BI_SQUAD);
+    // What it comes down to, on a strip of its own.
+    const int sh = big ? 30 : 20;
+    t.fillRect(0, top, w, sh, Theme::AMBER);
+    t.setTextColor(Theme::BLACK);
+    t.setTextFont(1); t.setTextSize(2);
+    if (t.textWidth("THIS MAKES YOU TRACKABLE") > w - 8) MeshUi::textOn(t);
+    t.setCursor((w - t.textWidth("THIS MAKES YOU TRACKABLE")) / 2, top + (sh - t.fontHeight()) / 2 + 1);
     t.print("THIS MAKES YOU TRACKABLE");
 
-    // Theme::wrapText fills fixed 48-char rows, so the wrap width is capped
-    // at what 47 characters occupy regardless of how wide the panel is. At
-    // 320px the margins alone would allow 50, and the two extra characters
-    // would be written past the end of the row.
-    const int charW = t.textWidth("M");
-    int maxW = w - 16;
-    if (maxW > 47 * charW) maxW = 47 * charW;
-
-    const int lineH = t.fontHeight() + 1;
-    int y = 40;
-    t.setTextColor(Theme::WHITE, Theme::BG);
-    for (uint8_t p = 0; p < PARA_N; p++) {
-        char lines[8][48];
-        const uint8_t n = Theme::wrapText(t, PARAS[p], maxW, lines, 8);
-        for (uint8_t i = 0; i < n; i++) {
-            t.setCursor(8, y);
-            t.print(lines[i]);
-            y += lineH;
+    const int y = top + sh + 4, room = by - 4 - y;
+    // The biggest letters that leave all four facts on the page. step 3: big
+    // headline over font 2; 2: font 2 over font 2; 1: font 2 over the small
+    // face; 0: the small face for both, for 240x240.
+    auto letters = [&](int step, bool head) {
+        t.setTextFont(step >= 2 || (step == 1 && head) ? 2 : 1);
+        t.setTextSize(step == 3 && head ? 2 : 1);
+    };
+    int gap = 3;
+    for (int step = big ? 3 : 1, draw = 0; step >= 0; ) {
+        const int is = step >= 2 ? 2 : 1, tx = 14 + 14 * is, tw = w - tx - 10;
+        int yy = y;
+        for (const Fact& f : FACTS) {
+            char hr[2][48], r[6][48];
+            const int y0 = yy;
+            letters(step, true);
+            const int fh1 = t.fontHeight() + (step ? 0 : 1);
+            const uint8_t hn = Theme::wrapText(t, f.head, tw - 4, hr, 2);
+            const int hh = hn * fh1;
+            letters(step, false);
+            const int m = std::min(47 * t.textWidth("M"), tw), lh = t.fontHeight() + (step >= 2 ? 0 : 1);
+            const uint8_t n = f.body ? Theme::wrapText(t, f.body, m, r, 6) : 0;
+            const int fh = std::max(2 + hh + n * lh + (n ? 4 : 3), 14 * is + 2);
+            if (draw) {
+                t.fillRoundRect(4, y0, w - 8, fh, 6, MeshUi::face());
+                Theme::picture(t, f.pic, 12, y0 + (fh - 14 * is) / 2, is, f.pic == Theme::BI_CHECK ? Theme::GREEN : f.pic == Theme::BI_WARN ? Theme::AMBER : Theme::CYAN);
+                const int ty = y0 + (fh - hh - n * lh) / 2;
+                t.setTextColor(Theme::W95_LIGHT);
+                for (uint8_t i = 0; i < n; i++) { t.setCursor(tx + 6, ty + hh + i * lh); t.print(r[i]); }
+                letters(step, true);
+                t.setTextColor(step ? Theme::WHITE : Theme::VAPOR_YELLOW);
+                for (uint8_t i = 0; i < hn; i++) { t.setCursor(tx + 6, ty + i * fh1); t.print(hr[i]); }
+            }
+            yy += fh + gap;
         }
-        y += 4;                      // a gap between paragraphs, not a line
+        if (draw) break;
+        const int left = room - (yy - gap - y);
+        if (left >= 0 || !step) { gap += std::max(0, std::min(left / 4, 16)); draw = 1; }
+        else step--;
     }
-
-    int yesX, noX, by;
-    buttonGeom(t, yesX, noX, by);
-
-    // The question sits with the buttons rather than at the top, so whatever
-    // is being answered is the last thing read before answering it.
-    t.setTextColor(Theme::CYAN, Theme::BG);
-    const char* q = "Turn on SquachMesh?";
-    t.setCursor((w - t.textWidth(q)) / 2, by - 14);
-    t.print(q);
-
+    t.setTextFont(1);
+    t.setTextSize(1);
     // NO is not the quiet one. A consent dialog whose decline is styled as
     // the lesser option is doing the opposite of what it is for, so both are
-    // ordinary system buttons and neither is preselected.
-    Theme::drawPageButton(t, yesX, by, btnW(), btnH(), "YES", false);
-    Theme::drawPageButton(t, noX,  by, btnW(), btnH(), "NO",  false);
+    // the same size and neither is preselected.
+    MeshUi::button(t, MeshUi::bar(t, 0, 2), "NO");
+    MeshUi::button(t, MeshUi::bar(t, 1, 2), "YES");
+#endif
 }
 
 bool uiMeshWarnNext(TFT_eSPI& t) {
@@ -236,9 +206,10 @@ bool uiMeshWarnNext(TFT_eSPI& t) {
 }
 
 MeshWarnHit uiMeshWarnHitTest(TFT_eSPI& t, int x, int y) {
+    if (!Theme::compact()) return MeshUi::bar(t, 0, 2).has(x, y) ? MeshWarnHit::NO : MeshUi::bar(t, 1, 2).has(x, y) ? MeshWarnHit::YES : MeshWarnHit::NONE;
     int yesX, noX, by;
     buttonGeom(t, yesX, noX, by);
-    const int SLOP = Theme::compact() ? 0 : 6;
+    const int SLOP = 0;
     if (y < by - SLOP || y > by + btnH() + SLOP) return MeshWarnHit::NONE;
     if (x >= yesX - SLOP && x <= yesX + btnW() + SLOP) return MeshWarnHit::YES;
     if (x >= noX  - SLOP && x <= noX  + btnW() + SLOP) return MeshWarnHit::NO;

@@ -145,6 +145,15 @@ void timerLabel(char* out, size_t n, uint32_t now) {
 
 }  // namespace
 
+void uiDeskTubes(TFT_eSPI& t, int cx, int y, float k, const char* digits, uint32_t now) {
+    const int n = (int)strlen(digits), step = (int)(38 * k + 0.5f);
+    for (int i = 0; i < n; i++) {
+        const uint32_t q = ((now / 70) * 2654435761u + i * 40503u) >> 16;
+        const int d = faceDigit(digits[i]);
+        tubeOne(t, cx - (n * step - (int)(4 * k + 0.5f)) / 2 + i * step, y, k, d, d, q % 97 == 0, true);
+    }
+}
+
 void uiDeskInit(TFT_eSPI& t) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }

@@ -1,42 +1,21 @@
 // SquachWatch-CYD — the SQUAD UPDATE prompt. See ui_nudge.h.
 #if SQUACH_MESH
 #include "ui_nudge.h"
+#include "mesh_ui.h"
+#include "ui_desk.h"
 #include "theme.h"
 #include "settings.h"
 #include "ota_core.h"
 #include <Arduino.h>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
 namespace {
-int btnH() { return Theme::dialogBtnH(28); }
-const int SLOP  = 6;
-
 char     s_from[13] = "";
 char     s_ver[16]  = "";
 uint32_t s_until    = 0;
 
-struct Btns { int y, w, nowX, skipX; };
-
-Btns btns(TFT_eSPI& t) {
-    Btns b;
-    b.w = Theme::large() ? 140 : 110;
-    const int gap = 14;
-    b.nowX  = (t.width() - (b.w * 2 + gap)) / 2;
-    b.skipX = b.nowX + b.w + gap;
-    b.y     = t.height() - btnH() - 8;
-    return b;
-}
-
-bool in(int x, int y, int bx, int by, int bw, int bh) {
-    return x >= bx - SLOP && x <= bx + bw + SLOP && y >= by - SLOP && y <= by + bh + SLOP;
-}
-
-void centred(TFT_eSPI& t, int y, uint16_t c, const char* s) {
-    t.setTextColor(c, Theme::BG);
-    t.setCursor((t.width() - t.textWidth(s)) / 2, y);
-    t.print(s);
-}
 } // namespace
 
 void uiNudgeInit(TFT_eSPI& t, const char* from, const uint8_t ver[3], uint16_t seconds, uint32_t now) {
@@ -53,44 +32,36 @@ int uiNudgeSecondsLeft(uint32_t now) {
 
 void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     (void)eng;
-    const int w = t.width(), h = t.height();
-    Theme::pageBackdrop(t, now);
-    { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, btns(t).y - 6 - top); }
-    Theme::titleStrip(t, "SQUAD UPDATE");
+    const int w = t.width(), top = MeshUi::headH(), floor = MeshUi::bar(t, 0, 1).y - 5;
+    const bool tiny = Theme::compact();
+    MeshUi::page(t, now, top);
+    MeshUi::header(t, "SQUAD UPDATE", nullptr, Theme::BI_WIFI);
+    char line[80];
+    MeshUi::textOn(t);
+    snprintf(line, sizeof line, "%s says update to %s. This board runs %s.", s_from, s_ver, OtaCore::runningVersion());
+    int y = MeshUi::words(t, w / 2, top + (tiny ? 3 : 7), w - 16, line, Theme::WHITE, 3);
+    y = MeshUi::words(t, w / 2, y + (tiny ? 0 : 2), w - 16, tiny ? "It joins WiFi, then restarts." : "It joins WiFi, installs and restarts. If that fails, nothing changes.", Theme::CYAN, 3);
 
-    Theme::bodyFontOn(t);
-    int y = Theme::compact() ? 25 : Theme::LIST_TOP + Theme::listHeadingH() + 10;
-    char line[48];
-    snprintf(line, sizeof line, "%s asked the squad to update", s_from);
-    centred(t, y, Theme::WHITE, line);
-    y += Theme::bodyY(12);
-    snprintf(line, sizeof line, "to %s. This board runs %s.", s_ver, OtaCore::runningVersion());
-    centred(t, y, Theme::WHITE, line);
-    y += Theme::bodyY(12);
-    if (Theme::compact()) centred(t, y, Theme::W95_LIGHT, "It joins WiFi, then restarts.");
-    else {
-        centred(t, y, Theme::W95_LIGHT, "It joins WiFi, installs, and restarts.");
-        y += Theme::bodyY(12);
-        centred(t, y, Theme::W95_LIGHT, "Nothing changes if that fails.");
-    }
-
-    // The count, big, in the middle of what is left.
-    const Btns b = btns(t);
-    const int left = uiNudgeSecondsLeft(now);
-    t.setTextFont(1); t.setTextSize(Theme::upSize(2));
-    snprintf(line, sizeof line, left > 0 ? "UPDATING IN %d" : "UPDATING...", left);
-    const int cy = y + Theme::bodyY(12) + (b.y - (y + Theme::bodyY(12)) - t.fontHeight()) / 2;
-    centred(t, cy, Theme::CYAN, line);
-    t.setTextSize(1);
-
-    Theme::drawPageButton(t, b.nowX,  b.y, b.w, btnH(), "NOW",  false);
-    Theme::drawPageButton(t, b.skipX, b.y, b.w, btnH(), "SKIP", false);
+    // Him, and the seconds left in glow tubes.
+    const int left = uiNudgeSecondsLeft(now), room = floor - y - 6;
+    const float k = std::min(std::min(room / 72.0f, w / 220.0f), 2.6f);
+    const int half = Settings::serious() ? 0 : (int)(32 * k);
+    if (half) MeshUi::stand(t, nullptr, w / 4, floor, now, k);
+    char d[4];
+    snprintf(d, sizeof d, "%02d", left > 99 ? 99 : left);
+    const float z = std::min((room - 14) / 55.0f, w / 200.0f);
+    const int cx = half ? w * 2 / 3 : w / 2, ty = floor - (int)(53 * z) - 1;
+    MeshUi::textOn(t, room > 70 ? 99 : 0);
+    MeshUi::words(t, cx, ty - t.fontHeight() - 3, w / 2, left > 0 ? "UPDATING IN" : "UPDATING", Theme::VAPOR_YELLOW, 1);
+    uiDeskTubes(t, cx, ty, z, d, now);
+    t.setTextFont(1);
+    MeshUi::button(t, MeshUi::bar(t, 0, 2), "NOW");
+    MeshUi::button(t, MeshUi::bar(t, 1, 2), "SKIP");
 }
 
 NudgeHit uiNudgeHit(TFT_eSPI& t, int x, int y) {
-    const Btns b = btns(t);
-    if (in(x, y, b.nowX,  b.y, b.w, btnH())) return NudgeHit::NOW;
-    if (in(x, y, b.skipX, b.y, b.w, btnH())) return NudgeHit::SKIP;
+    if (MeshUi::bar(t, 0, 2).has(x, y)) return NudgeHit::NOW;
+    if (MeshUi::bar(t, 1, 2).has(x, y)) return NudgeHit::SKIP;
     return NudgeHit::NONE;
 }
 #endif // SQUACH_MESH

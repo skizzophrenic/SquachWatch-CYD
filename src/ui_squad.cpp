@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the SQUAD screen. See include/ui_squad.h.
 #include "ui_squad.h"
+#include "mesh_ui.h"
 #include "cold_ram.h"
 
 #if SQUACH_MESH
@@ -7,19 +8,185 @@
 #include "squachy.h"
 #include "squachmesh.h"
 #include "meshtalk.h"
+#include "settings.h"
 #include "detection.h"
 #include <Arduino.h>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
-namespace {
-
-struct Rect { int16_t x, y, w, h; };
-inline bool in(const Rect& r, int x, int y) {
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+namespace MeshUi {
+uint16_t face(uint8_t much) { return Theme::blend(Theme::BG, Theme::PURPLE, much); }
+#if defined(SQW_SMALL)
+int headH() { return 18; }
+#else
+int headH() { return Theme::large() ? 38 : 28; }
+#endif
+int header(TFT_eSPI& t, const char* title, const char* sub, uint8_t pic, int to) {
+    const int w = t.width(), h = headH();
+    int x = 8;
+    t.fillRect(0, 0, w, h - 2, face(100));
+    for (int i = 0; i < 8; i++)                       // pink into cyan
+        t.fillRect(i * w / 8, h - 2, w / 8 + 1, 2, Theme::blend(Theme::VAPOR_PINK, Theme::CYAN, i * 36));
+    if (pic != Theme::BI_NONE && h > 20) { Theme::picture(t, pic, x - 1, (h - 15) / 2, 1, Theme::VAPOR_PINK); x += 20; }
+    t.setTextWrap(false);
+    t.setTextFont(1);
+    t.setTextSize(h < 20 ? 1 : 2);
+    t.setTextColor(Theme::WHITE);
+    t.setCursor(x, (h - t.fontHeight()) / 2);
+    t.print(title);
+    x += t.textWidth(title) + 8;
+    if (sub) {
+        textOn(t, h);
+        if (x + t.textWidth(sub) > (to ? to : w) - 4) { t.setTextFont(1); }
+        if (x + t.textWidth(sub) <= (to ? to : w) - 4) {
+            t.setTextColor(Theme::CYAN);
+            t.setCursor(x, (h - t.fontHeight()) / 2 + (h > 20 ? 1 : 0));
+            t.print(sub);
+        }
+    }
+    t.setTextFont(1); t.setTextSize(1);
+    return h;
+}
+void page(TFT_eSPI& t, uint32_t now, int y0) {
+    const int w = t.width(), h = t.height(), d = h - y0;
+    t.fillRect(0, y0, w, d, Theme::BG);
+#if !defined(SQW_SMALL)
+    if (Settings::serious()) return;
+    const uint16_t c = face(80);
+    for (int i = -6; i <= 6; i++) t.drawLine(w / 2 + i * w / 13, y0, w / 2 + i * w * 2 / 5, h, c);
+    for (int k = 0; k < 6; k++) {                      // rows of it, coming this way
+        const int f = k * 512 + (int)(now % 4096u) / 8;
+        t.drawFastHLine(0, y0 + (int)((int32_t)d * (f >> 4) / 192 * (f >> 4) / 192), w, c);
+    }
+#endif
 }
 
-const uint8_t SQUAD_MAX = MeshTalk::ROSTER_N, ROWS_MAX = 4;
+// Is a step's face on, at most `room` rows of it.
+static bool step(TFT_eSPI& t, uint8_t lvl, int room) {
+#if defined(SQW_SMALL)
+    const bool two = false;
+#else
+    const bool two = lvl == 1 && room >= 17 && Theme::fontDelta(Settings::FontKind::TEXT) >= 0;
+#endif
+    t.setTextFont(two ? 2 : 1);
+    t.setTextSize(lvl > 1 ? lvl : 1);
+    return lvl != 1 || two;
+}
+void textOn(TFT_eSPI& t, int room) { if (!step(t, 1, room)) step(t, 0, room); }
+// How many rows it takes at that step, or 0 if it will not go.
+static uint8_t lay(TFT_eSPI& t, const char* s, int in, int h, uint8_t lvl, char (*rows)[48]) {
+    if (!step(t, lvl, h)) return 0;
+    const int lh = t.fontHeight();
+    if (lh > h) return 0;
+    if (t.textWidth(s) <= in) { snprintf(rows[0], 48, "%s", s); return 1; }
+    if (!strchr(s, ' ') || 2 * lh + 2 > h) return 0;
+    const uint8_t n = Theme::wrapText(t, s, in, rows, 2);
+    size_t got = 0;
+    for (uint8_t i = 0; i < n; i++) { if (t.textWidth(rows[i]) > in) return 0; got += strlen(rows[i]) + 1; }
+    return got > strlen(s) ? n : 0;
+}
+uint8_t fit(TFT_eSPI& t, const char* s, int w, int h, uint8_t size) {
+    char rows[2][48];
+    while (size && !lay(t, s, w - 4, h, size, rows)) size--;
+    return size;
+}
+void key(TFT_eSPI& t, int x, int y, int w, int h, const char* s, bool lit, uint16_t col, uint8_t size, int inset) {
+    const uint16_t fill = lit ? (col ? col : Theme::CYAN) : face();
+    t.fillRoundRect(x, y, w, h, h < 16 ? 3 : 6, fill);
+    if (!s || !*s) return;
+    const int in = w - 4 - inset;
+    char rows[2][48];
+    uint8_t n = 0;
+    for (;; size--) { n = lay(t, s, in, h, size, rows); if (n || !size) break; }     // the biggest letters that fit
+    const int lh = t.fontHeight();
+    if (!n) {                                          // nothing fits: a word to a row, squeezed
+        const char* sp = strchr(s, ' ');
+        n = sp && 2 * lh + 2 <= h ? 2 : 1;
+        if (n == 2) { snprintf(rows[0], sizeof rows[0], "%.*s", (int)(sp - s), s); snprintf(rows[1], sizeof rows[1], "%s", sp + 1); }
+        else snprintf(rows[0], sizeof rows[0], "%s", s);
+    }
+    t.setTextColor(lit ? Theme::labelOn(fill) : col ? col : Theme::WHITE);
+    for (uint8_t i = 0; i < n; i++) {
+        const char* r = rows[i];
+        const int tw = t.textWidth(r), ry = y + (h - n * lh + (size > 1 ? size : 1)) / 2 + i * lh;
+        int rx = x + inset + (w - inset - tw) / 2;
+        if (tw <= in) { t.setCursor(rx, ry); t.print(r); continue; }
+        rx = x + inset + 3 + std::max(0, (in - 5 * (int)strlen(r)) / 2);   // letters touching
+        for (const char* k = r; *k; k++, rx += 5) { const char one[2] = { *k, 0 }; t.setCursor(rx, ry); t.print(one); }
+    }
+    t.setTextFont(1); t.setTextSize(1);
+}
+int bubble(TFT_eSPI& t, int x, int yb, int maxW, const char* text, bool mine, uint16_t fill, uint8_t rows) {
+    char r[4][48];
+    const int fh = t.fontHeight(), lh = fh < 12 ? fh + 1 : fh;
+    int in = maxW - 12;
+    if (in > 47 * t.textWidth("M")) in = 47 * t.textWidth("M");
+    const uint8_t n = Theme::wrapText(t, text, in, r, rows);
+    int bw = 0;
+    for (uint8_t k = 0; k < n; k++) if (t.textWidth(r[k]) > bw) bw = t.textWidth(r[k]);
+    bw += 12;
+    const int bh = n * lh + 5, bx = mine ? x - bw : x;
+    if (yb < 0) yb = bh - yb;
+    const int top = yb - bh;
+    t.fillRoundRect(bx, top, bw, bh, 6, fill);
+    if (mine) t.fillTriangle(bx + bw - 12, yb - 1, bx + bw - 5, yb - 1, bx + bw + 2, yb + 3, fill);
+    else      t.fillTriangle(bx + 12, yb - 1, bx + 5, yb - 1, bx - 2, yb + 3, fill);
+    t.setTextColor(Theme::labelOn(fill));
+    for (uint8_t k = 0; k < n; k++) { t.setCursor(bx + 6, top + 3 + k * lh); t.print(r[k]); }
+    return top;
+}
+int words(TFT_eSPI& t, int cx, int y, int w, const char* s, uint16_t col, uint8_t rows) {
+    char r[6][48];
+    const int lh = t.fontHeight() + (t.fontHeight() < 12 ? 2 : 0);
+    if (w > 47 * t.textWidth("M")) w = 47 * t.textWidth("M");
+    const uint8_t n = Theme::wrapText(t, s, w, r, rows > 6 ? 6 : rows);
+    t.setTextColor(col);
+    for (uint8_t i = 0; i < n; i++, y += lh) { t.setCursor(cx - t.textWidth(r[i]) / 2, y); t.print(r[i]); }
+    return y;
+}
+
+Rect bar(TFT_eSPI& t, uint8_t i, uint8_t n) {
+#if defined(SQW_SMALL)
+    const int bh = 20, y = t.height() - 21;
+#else
+    const int bh = Theme::large() ? 44 : 34, y = t.height() - bh - 5;
+#endif
+    const int w = t.width() - 8, gap = 6, a = 4 + i * (w + gap) / n, e = 4 + (i + 1) * (w + gap) / n - gap;
+    return { (int16_t)a, (int16_t)y, (int16_t)(e - a), (int16_t)bh };
+}
+void button(TFT_eSPI& t, const Rect& r, const char* label, bool lit) {
+    static const struct { const char* s; uint8_t pic; } W[] = {
+        { "SEND", Theme::BI_SEND }, { "TYPE", Theme::BI_TYPE }, { "EDIT", Theme::BI_TYPE }, { "FILL", Theme::BI_PEN }, { "HUNT", Theme::BI_HUNT },
+        { "HUNTING", Theme::BI_HUNT }, { "ROLL", Theme::BI_DICE }, { "REROLL", Theme::BI_DICE }, { "RANDOM", Theme::BI_DICE }, { "ENTER", Theme::BI_TYPE },
+        { "ADD", Theme::BI_PLUS }, { "MEMBER", Theme::BI_CHECK }, { "USE", Theme::BI_CHECK }, { "ACCEPT", Theme::BI_CHECK }, { "MATCHES", Theme::BI_CHECK },
+        { "YES", Theme::BI_CHECK }, { "NOW", Theme::BI_CHECK }, { "DONE", Theme::BI_CHECK }, { "OK", Theme::BI_CHECK }, { "NO", Theme::BI_CROSS }, { "SKIP", Theme::BI_CROSS },
+        { "DECLINE", Theme::BI_CROSS }, { "CANCEL", Theme::BI_CROSS }, { "FORGET", Theme::BI_CLEAR }, { "INVITE", Theme::BI_HOME }, { "VISITING", Theme::BI_HOME },
+        { "LINES", Theme::BI_LOG }, { "SHOW PHRASE", Theme::BI_LOG } };
+    char s[16]; size_t k = 0;                          // "[ SEND ]" -> "SEND"
+    for (const char* p = label; *p && k + 1 < sizeof s; p++) if (*p != '[' && *p != ']' && (*p != ' ' || k)) s[k++] = *p;
+    while (k && s[k - 1] == ' ') k--;
+    s[k] = 0;
+    uint8_t pic = Theme::BI_NONE;
+    for (const auto& e : W) if (!strcmp(e.s, s)) pic = e.pic;
+    const uint16_t col = pic == Theme::BI_CROSS ? Theme::VAPOR_PINK : pic == Theme::BI_CHECK || pic == Theme::BI_SEND ? Theme::GREEN
+                       : pic == Theme::BI_DICE || pic == Theme::BI_PEN ? Theme::VAPOR_YELLOW : pic == Theme::BI_TYPE ? Theme::VAPOR_PINK : 0;
+    Theme::drawPicButton(t, r.x, r.y, r.w, r.h, label, lit, pic, col);
+}
+
+void stand(TFT_eSPI& t, const SquachMesh::Peer* who, int cx, int baseY, uint32_t now, float scale) {
+    if (who) { Squachy::setOutfitPreview((int8_t)who->outfit); Squachy::setShadesPreview((int8_t)who->shade); }
+    Squachy::drawWaving(t, cx, baseY, who ? now : now + 700, scale, nullptr, false, 0, false);
+    if (who) { Squachy::setShadesPreview(-1); Squachy::setOutfitPreview(-1); }
+}
+}  // namespace MeshUi
+
+namespace {
+
+using MeshUi::Rect;
+inline bool in(const Rect& r, int x, int y) { return r.has(x, y); }
+
+const uint8_t SQUAD_MAX = MeshTalk::ROSTER_N;
 COLD_RAM Mesh::SquadMember s_members[SQUAD_MAX];
 COLD_CLEAR(s_members);
 bool     s_here[SQUAD_MAX];       // roster mode: in range right now
@@ -37,21 +204,66 @@ Rect     s_prev = { 0, 0, 0, 0 }, s_next = { 0, 0, 0, 0 };
 Rect     s_invite = { 0, 0, 0, 0 }, s_add = { 0, 0, 0, 0 }, s_back = { 0, 0, 0, 0 };
 Rect     s_forget = { 0, 0, 0, 0 }, s_hunt = { 0, 0, 0, 0 };
 Rect     s_send = { 0, 0, 0, 0 };
-Rect     s_rows[ROWS_MAX];
-uint8_t  s_rowN = 0;
+Rect     s_chat = { 0, 0, 0, 0 };
 
-// The corner buttons, a size up on the large panels so their labels can be.
-#if defined(SQW_SMALL)
-// 135 rows: everything has to sit above the BACK/SEND row, so the buttons
-// are shorter and Squachy is about half size.
-int16_t btnW() { return 68; }
-int16_t btnH() { return 20; }
-const float SCALE = 0.7f;
-#else
-int16_t btnW() { return Theme::large() ? 96 : 68; }
-int16_t btnH() { return Theme::large() ? 34 : 26; }
-const float SCALE = 1.5f;
+struct Btn { Rect* r; const char* label; bool lit, dead; };
+// A row of buttons, sharing the width between them. A dead one only says why.
+void buttonRow(TFT_eSPI& t, const Btn* b, uint8_t n, int x, int y, int w, int h) {
+    const int gap = 4;
+    for (uint8_t i = 0; i < n; i++) {
+        const int a = x + i * (w + gap) / n, e = x + (i + 1) * (w + gap) / n - gap;
+        const Rect r = { (int16_t)a, (int16_t)y, (int16_t)(e - a), (int16_t)h };
+        if (!b[i].dead) *b[i].r = r;
+        MeshUi::button(t, r, b[i].label, b[i].lit);
+    }
+}
+
+// What was said, yours on the right and everybody else's on the left, the
+// newest at the bottom. All of it is the way to the message screen.
+void chat(TFT_eSPI& t, uint32_t now, int x, int y, int w, int h) {
+    s_chat = { (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h };
+    t.fillRoundRect(x, y, w, h, 8, Theme::BG);
+    t.drawRoundRect(x, y, w, h, 8, MeshUi::face(110));
+    const uint8_t nIn = MeshTalk::inboxCount(), nOut = MeshTalk::sentCount();
+    uint8_t in = 0, out = 0;
+    int yb = y + h - 7;
+    while (in < nIn || out < nOut) {
+        const bool mine = in >= nIn || (out < nOut && (int32_t)(MeshTalk::sentAt(out).at - MeshTalk::inboxAt(in).at) > 0);
+        const bool newest = in + out == 0, fresh = !mine && in < s_unreadAtOpen;
+        const bool going = mine && out == 0 && MeshTalk::sendingMessage(now);
+        const MeshTalk::Message& m = mine ? MeshTalk::sentAt(out++) : MeshTalk::inboxAt(in++);
+        char probe[4][48], head[40], ago[8];
+        MeshUi::textOn(t);
+        const int fh = t.fontHeight(), hh = 10;
+        const uint8_t n = Theme::wrapText(t, MeshTalk::lineText(m), w - 32, probe, 4);
+        // The newest one slides up into place.
+        if (newest && now - m.at < 240u) yb += (int)(240u - (now - m.at)) / 8;
+        if (yb - n * (fh + 1) - 5 - hh < y + 3) break;
+        const uint32_t mins = (now - m.at) / 60000u;
+        if (mins) snprintf(ago, sizeof ago, "%lum", (unsigned long)(mins > 999 ? 999 : mins)); else snprintf(ago, sizeof ago, "now");
+        if (going)            snprintf(head, sizeof head, "SENDING%.*s", 1 + (int)(now / 350 % 3), "...");
+        else if (!mine)       snprintf(head, sizeof head, "%s  %s", m.from, ago);
+        else if (!m.unread)   snprintf(head, sizeof head, "%s READ IT  %s", m.from, ago);
+        else                  snprintf(head, sizeof head, "YOU  %s", ago);
+        // Pink for one that had not been read.
+        const uint16_t fill = fresh ? Theme::VAPOR_PINK : mine ? Theme::blend(Theme::BG, Theme::CYAN, 120) : MeshUi::face(110);
+        const int top = MeshUi::bubble(t, mine ? x + w - 7 : x + 7, yb, w - 20, MeshTalk::lineText(m), mine, fill, 4);
+        t.setTextFont(1);
+        t.setTextColor(fresh ? Theme::VAPOR_PINK : mine ? Theme::CYAN : Theme::W95_LIGHT);
+        t.setCursor(mine ? x + w - 9 - (going ? 60 : t.textWidth(head)) : x + 9, top - 9);
+        t.print(head);
+        yb = top - hh - 6;
+    }
+    if (!nIn && !nOut) {
+#if !defined(SQW_SMALL)
+        Theme::picture(t, Theme::BI_BUBBLE, x + w / 2 - 14, y + h / 2 - 44, 2, MeshUi::face(170));
 #endif
+        MeshUi::textOn(t);
+        const int ny = MeshUi::words(t, x + w / 2, y + h / 2 - (t.fontHeight() < 12 ? 10 : 8), w - 12, "No messages yet.", Theme::WHITE, 1);
+        MeshUi::words(t, x + w / 2, ny + 2, w - 12, "Tap to write one.", Theme::CYAN, 1);
+    }
+    t.setTextFont(1);
+}
 
 const char* memberName(const SquachMesh::Peer& p) {
     return (p.custom && p.name[0]) ? p.name : Squachy::nicknameAt(p.nick);
@@ -105,13 +317,24 @@ uint8_t rosterList(uint32_t now) {
 
 }  // namespace
 
+const SquachMesh::Peer* MeshUi::lookOf(const uint8_t* mac) {
+    if (Mesh::peer() && !memcmp(Mesh::peerMac(), mac, 6)) return Mesh::peer();
+    for (uint8_t i = 0; i < MeshTalk::rosterCount(); i++)
+        if (!memcmp(MeshTalk::rosterAt(i).mac, mac, 6)) return &MeshTalk::rosterAt(i).look;
+    // A stranger in range still has a face. The squad page fills this list
+    // again every frame it is up, so it is free to borrow when it is not.
+    const uint8_t n = Mesh::squadList(millis(), s_members, SQUAD_MAX);
+    for (uint8_t i = 0; i < n; i++) if (!memcmp(s_members[i].mac, mac, 6)) return &s_members[i].peer;
+    return nullptr;
+}
+
 bool uiSquadRosterMode() { return s_roster; }
 
-void uiSquadInit(TFT_eSPI& t, bool roster) {
+void uiSquadInit(TFT_eSPI& t, bool roster, bool keep) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
     s_roster   = roster;
     s_sureUntil = 0;
-    s_haveSel = false;
+    if (!keep) s_haveSel = false;
     s_unreadAtOpen = 0;
     const MeshTalk::Message& last = MeshTalk::inbox();
     if (last.have && last.unread) s_unreadAtOpen = 1;
@@ -135,20 +358,6 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         select(found < 0 ? 0 : (uint8_t)found);
     }
 
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
-
-    t.setTextWrap(false);
-    t.setTextSize(2);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
-#if defined(SQW_SMALL)
-    t.setCursor(4, 4);
-#else
-    t.setCursor(8, 6);
-#endif
-    t.print("SQUAD");
     char cnt[24];
     if (s_roster) {
         uint8_t here = 0;
@@ -157,42 +366,47 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     } else {
         snprintf(cnt, sizeof cnt, "%u IN RANGE", (unsigned)s_n);
     }
-    Theme::bodyFontOn(t);
-    t.setTextColor(Theme::CYAN, Theme::BG);
-#if defined(SQW_SMALL)
-    t.setCursor(w - 4 - t.textWidth(cnt), 10);   // top right, clear of Squachy
-#else
-    t.setCursor(80, Theme::large() ? 6 : 12);   // level with SQUAD
-#endif
-    t.print(cnt);
-    Theme::bodyFontOff(t);
 
-    // ---- the carousel ---------------------------------------------------
+    // ---- where it all goes ----------------------------------------------
+    const bool big = Theme::large();
 #if defined(SQW_SMALL)
-    // Left column: Squachy, name, buttons. Inbox on the right.
-    const int colW  = 152;
-    const int baseY = 62;
+    // 135 rows: Squachy about half size, his buttons under his name.
+    const int   top = 20, colW = 152, barH = 20, barY = h - 22, baseY = 62;
+    const float scale = 0.7f;
+    const bool  under = true, sq = false;
 #else
-    const int colW  = port ? w : 176;
-    const int baseY = 146;
+    const bool  sq  = w < 300 && !port;                   // a square watch: his buttons above the bar
+    const int   top = big ? 42 : 32, colW = port ? w : big ? 204 : sq ? 108 : 152;
+    const int   barH = big ? 48 : 36, barY = h - barH - 2;
+    const int   baseY = port ? (big ? 200 : 112) : big ? 214 : sq ? 126 : 156;
+    const float scale = port ? (big ? 2.0f : 1.1f) : big ? 2.1f : sq ? 1.1f : 1.5f;
+    const bool  under = port || sq;     // held upright there is no width for five along the bottom
 #endif
-    const int cx    = colW / 2;
-    s_prev = s_next = s_invite = s_add = s_forget = s_hunt = { 0, 0, 0, 0 };
+    // He stands in his own scenery; everything else is a dark page.
+    Theme::drawActiveBackground(t, now, 0, barY - 3, eng, advance);
+    t.fillRect(0, barY - 3, w, h - barY + 3, Theme::BG);
+    MeshUi::header(t, s_roster ? "MY SQUAD" : "SQUAD", cnt, Theme::BI_SQUAD);
+    const int cx = colW / 2;
+    s_prev = s_next = s_invite = s_add = s_forget = s_hunt = s_send = { 0, 0, 0, 0 };
+    int chatY = top, chatB = barY - 4;
+    Btn   act[3];
+    uint8_t acts = 0;
     if (s_n == 0) {
-        t.setTextColor(Theme::W95_LIGHT, Theme::BG);
-#if defined(SQW_SMALL)
-        const int ny = 50;
-#else
-        const int ny = 84;
-#endif
-        centred(t, s_roster ? "Nobody in your squad" : "Nobody in range", cx, ny);
-        centred(t, s_roster ? "yet. ADD one nearby." : "right now.", cx, ny + 12);
+        const bool deaf = !s_roster && !Settings::meshDetect();
+        const int ny = under && !port && !sq ? 50 : port ? 74 : (top + barY) / 2 - 20;
+        MeshUi::textOn(t);
+        const int lh = t.fontHeight() + 2;
+        t.fillRoundRect(cx - colW / 2 + 6, ny - 6, colW - 12, lh * 3 + 10, 8, Theme::BG);
+        MeshUi::words(t, cx, ny, colW - 20, s_roster ? "Nobody in your squad yet. ADD someone nearby." : deaf ? "DETECT is off, so nobody shows here."
+                                                       : "Nobody in range right now.", Theme::WHITE, 3);
+        t.setTextFont(1);
+        if (port) chatY = big ? 190 : 126;
     } else {
         const Mesh::SquadMember& m = s_members[s_sel];
         Squachy::setOutfitPreview((int8_t)m.peer.outfit);
         Squachy::setShadesPreview((int8_t)m.peer.shade);
         Squachy::setAuraPreview(m.peer.aura ? 1 : 0);
-        Squachy::drawWaving(t, cx, baseY, now, SCALE, nullptr, false, 0, true);
+        Squachy::drawWaving(t, cx, baseY, now, scale, nullptr, false, 0, true);
         Squachy::setAuraPreview(-1);
         Squachy::setShadesPreview(-1);
         Squachy::setOutfitPreview(-1);
@@ -204,11 +418,9 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         t.setTextSize(2);
         const int nameH = 18;
 #endif
-        t.setTextColor(Theme::WHITE, Theme::BG);
-        centred(t, memberName(m.peer), cx, baseY + 4);
+        const int nameW = t.textWidth(memberName(m.peer));
         Theme::bodyFontOn(t);
         const int subH = t.fontHeight();
-        t.setTextColor(Theme::CYAN, Theme::BG);
         char sub[40];
         if (s_roster)
             snprintf(sub, sizeof sub, "%s  MET %ux  %u/%u", Squachy::outfitNameAt(m.peer.outfit),
@@ -216,144 +428,65 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         else
             snprintf(sub, sizeof sub, "%s  %u/%u", Squachy::outfitNameAt(m.peer.outfit),
                      (unsigned)(s_sel + 1), (unsigned)s_n);
+        // Too long for his side: the costume goes first, he is wearing it.
+        if (s_roster && t.textWidth(sub) > colW - 20) snprintf(sub, sizeof sub, "MET %ux  %u/%u", (unsigned)s_met[s_sel], (unsigned)(s_sel + 1), (unsigned)s_n);
+        // His name plate.
+        const int pw = std::min(colW - 4, std::max(nameW, (int)t.textWidth(sub)) + 16);
+        t.fillRoundRect(cx - pw / 2, baseY + 1, pw, nameH + subH + 5, 6, Theme::BG);
+        t.setTextColor(Theme::CYAN);
         centred(t, sub, cx, baseY + 4 + nameH);
         Theme::bodyFontOff(t);
+        t.setTextSize(nameH > 12 ? 2 : 1);
+        t.setTextColor(Theme::WHITE);
+        centred(t, memberName(m.peer), cx, baseY + 4);
 
         if (s_n > 1) {
-#if defined(SQW_SMALL)
-            const int ay = 26, ah = 34, am = ay + ah / 2;
-#else
-            const int ay = 60, ah = 70, am = 95;
-#endif
-            s_prev = { 0, (int16_t)ay, 34, (int16_t)ah };
-            s_next = { (int16_t)(colW - 34), (int16_t)ay, 34, (int16_t)ah };
-            t.fillTriangle(22, am - 11, 8, am, 22, am + 11, Theme::VAPOR_PINK);
-            t.fillTriangle(colW - 22, am - 11, colW - 8, am, colW - 22, am + 11, Theme::CYAN);
+            // Down his whole side: the arrow is drawn small and pressed big.
+            const int ah = baseY - top, am = top + ah * 3 / 5, aw = big ? 14 : 11;
+            s_prev = { 0, (int16_t)top, 40, (int16_t)ah };
+            s_next = { (int16_t)(colW - 40), (int16_t)top, 40, (int16_t)ah };
+            for (int k = 0; k < 2; k++) {
+                const int ax = k ? colW - 5 - aw : 5 + aw, d = k ? aw / 2 : -aw / 2;
+                t.fillCircle(ax, am, aw, Theme::BG);
+                t.fillTriangle(ax - d + (k ? 1 : -1), am - aw / 2, ax - d + (k ? 1 : -1), am + aw / 2, ax + d, am, Theme::CYAN);
+            }
         }
-        // Three buttons under the name, 56 wide each: INVITE brings this
-        // Squachy onto the screen, HUNT aims the signal gauge at their board
-        // -- a fox hunt, with them as the fox -- and ADD hands them the
-        // phrase (FORGET on the roster). Each says its state when it cannot
-        // be pressed: VISITING, HUNTING, MEMBER, AWAY.
-        const bool vis  = visiting(m.mac);
-        const bool here = !s_roster || s_here[s_sel];
-        const bool hunt = eng.isHunted(m.mac, true);
-#if defined(SQW_SMALL)
-        // 150 px for three: INVITE's box is the widest, for VISITING.
-        const int by = baseY + 8 + nameH + subH;
-        s_invite = { 2,   (int16_t)by, 54, 18 };
-        s_hunt   = { 58,  (int16_t)by, 46, 18 };
-        s_add    = { 106, (int16_t)by, 46, 18 };
-#else
-        const int  by   = baseY + 26 + subH;   // under the line above: 34 in the system font
-        s_invite = { (int16_t)(cx - 88), (int16_t)by, 56, 22 };
-        s_hunt   = { (int16_t)(cx - 28), (int16_t)by, 56, 22 };
-        s_add    = { (int16_t)(cx + 32), (int16_t)by, 56, 22 };
-#endif
-        Theme::drawButton(t, s_invite.x, s_invite.y, s_invite.w, s_invite.h,
-                          !here ? "AWAY" : vis ? "VISITING" : "INVITE", vis || !here);
-        if (!here) s_invite = { 0, 0, 0, 0 };
-        Theme::drawButton(t, s_hunt.x, s_hunt.y, s_hunt.w, s_hunt.h, hunt ? "HUNTING" : "HUNT", hunt);
-        if (s_roster) {
-            // FORGET drops them from the roster, after asking once; they come
-            // back the next time they are heard with the phrase.
-            s_forget = s_add;
-            s_add    = { 0, 0, 0, 0 };
-            const bool sure = (int32_t)(s_sureUntil - now) > 0;
-            Theme::drawButton(t, s_forget.x, s_forget.y, s_forget.w, s_forget.h,
-                              sure ? "SURE?" : "FORGET", sure);
-        } else if (MeshTalk::inSquad(m.mac, now)) {
-            // Heard holding our phrase: a member, so nothing to add.
-            Theme::drawButton(t, s_add.x, s_add.y, s_add.w, s_add.h, "MEMBER", true);
-            s_add = { 0, 0, 0, 0 };
-        } else {
-            Theme::drawButton(t, s_add.x, s_add.y, s_add.w, s_add.h, "ADD", false);
+        // INVITE brings this Squachy onto the screen, HUNT aims the signal
+        // gauge at their board -- a fox hunt, with them as the fox -- and ADD
+        // hands them the phrase (FORGET on the roster, which asks once and
+        // lasts until they are next heard with it). Each says its state when
+        // it cannot be pressed: VISITING, HUNTING, MEMBER, AWAY.
+        const bool vis  = visiting(m.mac), here = !s_roster || s_here[s_sel];
+        const bool hunt = eng.isHunted(m.mac, true), sure = (int32_t)(s_sureUntil - now) > 0;
+        const bool ours = !s_roster && MeshTalk::inSquad(m.mac, now);
+        act[acts++] = { &s_invite, !here ? "AWAY" : vis ? "VISITING" : "INVITE", vis || !here, !here };
+        act[acts++] = { &s_hunt, hunt ? "HUNTING" : "HUNT", hunt, false };
+        act[acts++] = s_roster ? Btn{ &s_forget, sure ? "SURE?" : "FORGET", sure, false } : Btn{ &s_add, ours ? "MEMBER" : "ADD", ours, ours };
+        if (under) {
+            const int by = sq ? barY - 37 : baseY + 8 + nameH + subH, bh = big ? 42 : port ? 28 : sq ? 34 : 18;
+            buttonRow(t, act, acts, 2, by, (sq ? w : colW) - 4, bh);
+            if (sq) chatB = by - 4;
+            if (port) chatY = by + bh + 5;
+            acts = 0;
         }
     }
 
-    // ---- the inbox ------------------------------------------------------
+    // ---- what was said, and the buttons along the bottom -----------------
     const int ix = port ? 4 : colW + 2;
+    chat(t, now, ix, chatY, port ? w - 8 : w - ix - 4, chatB - chatY);
+    // SEND writes to the squad from here. The in-range page only; the roster
+    // is for managing members, not talking to them.
+    Btn row[5];
+    uint8_t n = 0;
+    row[n++] = { &s_back, "[ BACK ]", false, false };
+    for (uint8_t i = 0; i < acts; i++) row[n++] = act[i];
+    if (!s_roster) row[n++] = { &s_send, "[ SEND ]", false, false };
 #if defined(SQW_SMALL)
-    const int iy = 24;
+    buttonRow(t, row, 1, 4, barY, 68, barH);
+    if (n > 1) buttonRow(t, row + 1, 1, w - 72, barY, 68, barH);
 #else
-    const int iy = port ? baseY + 62 : 28;
+    buttonRow(t, row, n, 4, barY, n > 1 ? w - 8 : w / 2, barH);
 #endif
-    const int iw = port ? w - 8 : w - colW - 6;
-#if defined(SQW_SMALL)
-    const int ih = (h - btnH() - 4) - iy;
-#else
-    const int ih = (h - btnH() - 12) - iy;
-#endif
-    t.fillRect(ix, iy, iw, ih, Theme::BG);
-    t.drawRect(ix, iy, iw, ih, Theme::PURPLE);
-    // The inbox in the body font: 16-row lines on the large panels, the
-    // system font's 8 everywhere else, and every step below follows fh.
-    Theme::bodyFontOn(t);
-    const int fh = t.fontHeight();
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
-    t.setCursor(ix + 4, iy + 3);
-    t.print("INBOX");
-
-    const uint8_t have = MeshTalk::inboxCount();
-    const int head = fh + 6;                      // 14 in the system font
-    const int rowH = 3 * (fh + 1) + 5;            // 32 in the system font
-    uint8_t rows = (uint8_t)((ih - head) / rowH);
-    if (rows > ROWS_MAX) rows = ROWS_MAX;
-    s_rowN = 0;
-    if (!have) {
-        t.setTextColor(Theme::W95_SHADOW, Theme::BG);
-        t.setCursor(ix + 4, iy + fh + 10);
-        if (t.textWidth("No messages yet.") <= iw - 8) {
-            t.print("No messages yet.");
-        } else {
-            t.print("Nothing");
-            t.setCursor(ix + 4, iy + 2 * fh + 12);
-            t.print("yet.");
-        }
-    }
-    for (uint8_t i = 0; i < have && i < rows; i++) {
-        const MeshTalk::Message& msg = MeshTalk::inboxAt(i);
-        const int y = iy + head + i * rowH;
-        s_rows[s_rowN++] = { (int16_t)ix, (int16_t)y, (int16_t)iw, (int16_t)(rowH - 2) };
-        if (i) t.drawFastHLine(ix + 3, y - 2, iw - 6, Theme::W95_SHADOW);
-        // Who, and how long ago -- red, as every real message is drawn.
-        const bool fresh = i < s_unreadAtOpen;
-        t.setTextColor(fresh ? Theme::RED : Theme::W95_LIGHT, Theme::BG);
-        t.setCursor(ix + 4, y);
-        t.print(msg.from);
-        char ago[8];
-        const uint32_t mins = (now - msg.at) / 60000u;
-        if (mins == 0) snprintf(ago, sizeof ago, "now");
-        else           snprintf(ago, sizeof ago, "%lum", (unsigned long)(mins > 999 ? 999 : mins));
-        t.setCursor(ix + iw - 4 - t.textWidth(ago), y);
-        t.print(ago);
-        char lines[2][48];
-        int maxW = iw - 8;
-        if (maxW > 47 * t.textWidth("M")) maxW = 47 * t.textWidth("M");
-        const uint8_t n = Theme::wrapText(t, MeshTalk::lineText(msg), maxW, lines, 2);
-        t.setTextColor(Theme::WHITE, Theme::BG);
-        for (uint8_t k = 0; k < n; k++) {
-            t.setCursor(ix + 4, y + fh + 2 + k * (fh + 1));
-            t.print(lines[k]);
-        }
-    }
-    Theme::bodyFontOff(t);
-
-#if defined(SQW_SMALL)
-    const int16_t barY = (int16_t)(h - btnH() - 2);
-#else
-    const int16_t barY = (int16_t)(h - btnH() - 6);
-#endif
-    s_back = { 4, barY, btnW(), btnH() };
-    Theme::drawButton(t, s_back.x, s_back.y, s_back.w, s_back.h, "[ BACK ]", false);
-    // SEND, bottom right under the inbox: write to the squad from here,
-    // rather than only by tapping a message to reply to it. The in-range
-    // page only; the roster is for managing members, not talking to them.
-    s_send = { 0, 0, 0, 0 };
-    if (!s_roster) {
-        s_send = { (int16_t)(w - btnW() - 4), barY, btnW(), btnH() };
-        Theme::drawButton(t, s_send.x, s_send.y, s_send.w, s_send.h, "[ SEND ]", false);
-    }
 }
 
 SquadHit uiSquadTouch(int x, int y, uint32_t now) {
@@ -377,8 +510,7 @@ SquadHit uiSquadTouch(int x, int y, uint32_t now) {
     }
     if (s_n && s_add.w && in(s_add, x, y)) return SquadHit::ADD;
     if (s_n && s_hunt.w && in(s_hunt, x, y)) return SquadHit::HUNT;
-    for (uint8_t i = 0; i < s_rowN; i++)
-        if (in(s_rows[i], x, y)) return SquadHit::REPLY;
+    if (in(s_chat, x, y)) return SquadHit::REPLY;
     return SquadHit::NONE;
 }
 
@@ -389,7 +521,7 @@ const char*    uiSquadSelectedName() { return s_n ? memberName(s_members[s_sel].
 uint8_t uiSquadStopRects(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
     uint8_t n = 0;
     auto add = [&](const Rect& r) { if (r.w > 0 && r.h > 0 && n < cap) { rx[n] = r.x; ry[n] = r.y; rw[n] = r.w; rh[n] = r.h; n++; } };
-    for (uint8_t i = 0; i < s_rowN && i < ROWS_MAX; i++) add(s_rows[i]);
+    add(s_chat);
     add(s_prev); add(s_next); add(s_invite); add(s_add); add(s_forget); add(s_hunt); add(s_send); add(s_back);
     return n;
 }

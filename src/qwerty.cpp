@@ -37,7 +37,9 @@ uint8_t layout(int w, int bandTop, int bandBottom, Key out[KEY_N], bool message)
     // Row height from the band, clamped. Portrait has far more height than a
     // keyboard wants, and a 54px key is not a better key, just a taller one.
     int rh = (bandBottom - bandTop - (rows - 1) * ROW_GAP) / rows;
-    if (rh > ROW_MAX) rh = ROW_MAX;
+    const int w1 = (avail - 9 * GAP) / 10;               // rows 0 and 1: ten keys across
+    const int tall = w1 > ROW_MAX ? w1 : ROW_MAX;         // a wide key may be as tall as it is wide
+    if (rh > tall) rh = tall;
     if (rh < ROW_MIN) rh = ROW_MIN;
     // Anchored to the bottom of the band, where BACK is and where the hand
     // already is, rather than floating mid-screen with a gap under it.
@@ -46,7 +48,6 @@ uint8_t layout(int w, int bandTop, int bandBottom, Key out[KEY_N], bool message)
     uint8_t n = 0;
 
     // Rows 0 and 1: ten keys across the full width.
-    const int w1 = (avail - 9 * GAP) / 10;
     const int x1 = MARGIN + (avail - (10 * w1 + 9 * GAP)) / 2;
     if (message) {
         static const char R0[] = "1234567890";

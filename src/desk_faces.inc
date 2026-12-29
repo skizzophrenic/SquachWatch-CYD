@@ -122,9 +122,30 @@ void faceFlip(TFT_eSPI& t, const Face& f, float turned, const char* const part[3
     for (int i = 0; i < n; i++) { leaf(t, lx, ly, wd[i], lh, part[i], f.z, i ? C3(7, 7, 3) : C3(7, 5, 0)); lx += wd[i] + 4; }
 }
 
+// One glow tube at (x, y), its digit d lit (-1 is out) and g the one showing while it rolls.
+void tubeOne(TFT_eSPI& t, int x, int y, float k, int d, int g, bool dip, bool set) {
+    auto S = [&](float v) { return (int)(v * k + 0.5f); };
+    const int tw = S(34), th = S(53), by = y + S(52) - S(2); const bool lit = d >= 0;
+    t.fillCircle(x + tw / 2, y, S(2.2f), C3(4, 4, 3));                                                                 // the nipple it was sealed at
+    t.fillRoundRect(x - 1, y - 1, tw + 2, th, S(14), C3(3, 3, 2)); t.fillRoundRect(x, y, tw, th - 2, S(13), lit ? C3(2, 0, 0) : C3(1, 0, 0));
+    if (lit) t.fillRoundRect(x + S(4), y + S(6), tw - 2 * S(4), S(38), S(10), C3(3, 1, 0));                           // the glow in the gas
+    const int gap = S(4) < 3 ? 3 : S(4); for (int v = x + S(4); v < x + tw - S(3); v += gap) t.drawFastVLine(v, y + S(7), S(38), lit ? C3(2, 0, 0) : C3(2, 1, 0));   // the anode's mesh
+    const float dx = x + S(8.5f), dy = y + S(9), dw = tw - 2 * S(8.5f), dh = S(33);
+    penDigit(t, dx + 1, dy + 1, dw, dh, (d + 3) % 10, 1, lit ? C3(4, 1, 0) : C3(2, 1, 0));                              // the numerals behind it
+    if (lit) {
+        const float u = k;
+        penDigit(t, dx, dy, dw, dh, g, 8.4f * u, C3(4, 0, 0));
+        penDigit(t, dx, dy, dw, dh, g, 5.4f * u, dip || !set ? C3(5, 1, 0) : C3(7, 2, 0));
+        if (!dip) penDigit(t, dx, dy, dw, dh, g, 2.6f * u, set ? C3(7, 5, 0) : C3(6, 2, 0));
+        if (!dip && set) penDigit(t, dx, dy, dw, dh, g, 1, C3(7, 7, 2));
+    }
+    t.fillRect(x + S(3), y + S(12), S(1.5f) < 1 ? 1 : S(1.5f), S(24), C3(6, 6, 3)); t.fillRect(x + tw - S(4), y + S(16), 1, S(14), C3(4, 4, 3));   // light on the glass
+    t.fillRect(x - S(1), by - S(5), tw + 2 * S(1), S(5), Theme::BLACK); t.fillRect(x, by - S(4), tw, S(4), C3(6, 5, 1)); t.fillRect(x, by - S(2), tw, S(2), C3(4, 3, 0));   // its socket
+    if (lit) t.fillRect(x + S(3), by, tw - 2 * S(3), S(2), C3(7, 4, 1));                                                 // and its light on the wood
+}
 void faceTubes(TFT_eSPI& t, const Face& f, uint32_t now, float turned, const char* date, const char* half, bool set) {
     auto S = [&](float v) { return (int)(v * f.k + 0.5f); };
-    const int tw = S(34), th = S(53), by = f.y + S(52), bh = f.y + f.h - by;
+    const int tw = S(34), by = f.y + S(52), bh = f.y + f.h - by;
     // The wooden base.
     t.fillRoundRect(f.x, by - 1, f.w, bh + 1, S(4), Theme::BLACK); t.fillRoundRect(f.x + 1, by, f.w - 2, bh - 1, S(3.5f), C3(3, 1, 0));
     t.fillRect(f.x + 3, by, f.w - 6, S(3), C3(5, 3, 1));
@@ -133,22 +154,7 @@ void faceTubes(TFT_eSPI& t, const Face& f, uint32_t now, float turned, const cha
         const int x = f.x + S(8) + i * (tw + S(4)) + (i > 1 ? S(14) : 0), y = f.y + S(2), d = faceDigit(s_ft.d[i]); const bool lit = d >= 0;
         const bool rolling = lit && turned < 0.5f && s_ft.d[i] != s_ft.was[i];
         const uint32_t q = ((now / 70) * 2654435761u + i * 40503u) >> 16; const bool dip = lit && q % 97 == 0;        // a tube flickers now and then
-        t.fillCircle(x + tw / 2, y, S(2.2f), C3(4, 4, 3));                                                                 // the nipple it was sealed at
-        t.fillRoundRect(x - 1, y - 1, tw + 2, th, S(14), C3(3, 3, 2)); t.fillRoundRect(x, y, tw, th - 2, S(13), lit ? C3(2, 0, 0) : C3(1, 0, 0));
-        if (lit) t.fillRoundRect(x + S(4), y + S(6), tw - 2 * S(4), S(38), S(10), C3(3, 1, 0));                           // the glow in the gas
-        const int gap = S(4) < 3 ? 3 : S(4); for (int v = x + S(4); v < x + tw - S(3); v += gap) t.drawFastVLine(v, y + S(7), S(38), lit ? C3(2, 0, 0) : C3(2, 1, 0));   // the anode's mesh
-        const float dx = x + S(8.5f), dy = y + S(9), dw = tw - 2 * S(8.5f), dh = S(33);
-        penDigit(t, dx + 1, dy + 1, dw, dh, (d + 3) % 10, 1, lit ? C3(4, 1, 0) : C3(2, 1, 0));                              // the numerals behind it
-        if (lit) {
-            const int g = rolling ? (int)((now / 50 + i * 3) % 10) : d; const float u = f.k;
-            penDigit(t, dx, dy, dw, dh, g, 8.4f * u, C3(4, 0, 0));
-            penDigit(t, dx, dy, dw, dh, g, 5.4f * u, dip || !set ? C3(5, 1, 0) : C3(7, 2, 0));
-            if (!dip) penDigit(t, dx, dy, dw, dh, g, 2.6f * u, set ? C3(7, 5, 0) : C3(6, 2, 0));
-            if (!dip && set) penDigit(t, dx, dy, dw, dh, g, 1, C3(7, 7, 2));
-        }
-        t.fillRect(x + S(3), y + S(12), S(1.5f) < 1 ? 1 : S(1.5f), S(24), C3(6, 6, 3)); t.fillRect(x + tw - S(4), y + S(16), 1, S(14), C3(4, 4, 3));   // light on the glass
-        t.fillRect(x - S(1), by - S(5), tw + 2 * S(1), S(5), Theme::BLACK); t.fillRect(x, by - S(4), tw, S(4), C3(6, 5, 1)); t.fillRect(x, by - S(2), tw, S(2), C3(4, 3, 0));   // its socket
-        if (lit) t.fillRect(x + S(3), by, tw - 2 * S(3), S(2), C3(7, 4, 1));                                                 // and its light on the wood
+        tubeOne(t, x, y, f.k, d, rolling ? (int)((now / 50 + i * 3) % 10) : d, dip, set);
     }
     const int cx = f.x + S(8) + 2 * (tw + S(4)) + S(5);
     for (int q = 0; q < 2; q++) { const int yy = f.y + S(20 + q * 15); const bool on = set && (now / 500) % 2 == 0; t.fillCircle(cx, yy, S(4), on ? C3(4, 0, 0) : C3(1, 0, 0)); t.fillCircle(cx, yy, S(2.6f), on ? C3(7, 2, 0) : C3(2, 1, 0)); if (on) t.fillCircle(cx, yy, S(1.2f), C3(7, 7, 1)); }

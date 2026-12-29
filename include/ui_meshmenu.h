@@ -11,9 +11,8 @@
 // and has three that collide in portrait: the NAME row moved in here, so two
 // rows out there became one.
 //
-// Deliberately not scrollable. Seven rows fit, and a list that cannot
-// overflow does not need the gesture -- see uiDetFilterScroll for the one
-// that does.
+// Buttons like the pages behind Settings (ui_cards.h) wherever there is a
+// touch panel; the boards with only keys keep the list.
 #pragma once
 #if SQUACH_MESH
 #include <TFT_eSPI.h>

@@ -12,6 +12,8 @@ static const char* const LOOK_NAME[LOOK_COUNT] = { "LIT CARDS", "GLOSSY", "ONE D
 const char* buttonLookName(uint8_t look) { return LOOK_NAME[look < LOOK_COUNT ? look : 0]; }
 #if defined(SQW_SMALL)
 bool buttonLooksOn() { return false; }
+void picture(TFT_eSPI&, uint8_t, int, int, int, uint16_t) {}
+void drawPicButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool on, uint8_t, uint16_t) { drawButton(t, x, y, w, h, label, on); }
 void drawLookButton(TFT_eSPI&, int, int, int, int, const char*, uint16_t, bool, bool, int) {}
 #else
 bool buttonLooksOn() {
@@ -21,7 +23,6 @@ bool buttonLooksOn() {
     return Settings::buttonLook() != LOOK_CLASSIC;
 }
 
-enum : uint8_t { BI_SCAN, BI_LOG, BI_MODE, BI_BACK, BI_CLEAR, BI_BLE, BI_WIFI, BI_WARN, BI_SQUAD, BI_NONE };
 static const uint16_t BTN_ICON[BI_NONE][14] = {       // 14 rows of 14 dots, from the top bit
     { 0x0300, 0x1FE0, 0x3030, 0x4788, 0x1FE0, 0x3030, 0x0300, 0x0780, 0x0300, 0x0300, 0x0780, 0x0780, 0x0FC0, 0x0000 },   // SCAN
     { 0x0000, 0xDFFC, 0xDFFC, 0x0000, 0x0000, 0xDFE0, 0xDFE0, 0x0000, 0x0000, 0xDFFC, 0xDFFC, 0x0000, 0xDFC0, 0xDFC0 },   // LOG
@@ -32,6 +33,17 @@ static const uint16_t BTN_ICON[BI_NONE][14] = {       // 14 rows of 14 dots, fro
     { 0x0000, 0x1FE0, 0x7878, 0xE01C, 0x8FC4, 0x1FE0, 0x3870, 0x2790, 0x0FC0, 0x0CC0, 0x0300, 0x0780, 0x0300, 0x0000 },   // WIFI
     { 0x0300, 0x0780, 0x0780, 0x0CC0, 0x0CC0, 0x1CE0, 0x1CE0, 0x3CF0, 0x3CF0, 0x7FF8, 0x7CF8, 0xFFFC, 0xFFFC, 0x0000 },   // WARN
     { 0x0000, 0x3030, 0x7878, 0x7878, 0x7878, 0x3030, 0x0000, 0x7878, 0xFCFC, 0xFCFC, 0xFCFC, 0xFCFC, 0xFCFC, 0x0000 },   // SQUAD
+    { 0x000C, 0x003C, 0x00F4, 0x03CC, 0x0F18, 0x3C38, 0xFC78, 0x7F78, 0x1FF0, 0x0EF0, 0x0C70, 0x0830, 0x0000, 0x0000 },   // SEND
+    { 0x0000, 0x0000, 0xFFFC, 0xDB6C, 0xFFFC, 0xEDBC, 0xFFFC, 0xDB6C, 0xFFFC, 0xF03C, 0xFFFC, 0x0000, 0x0000, 0x0000 },   // TYPE
+    { 0x0300, 0x0300, 0x1FE0, 0x3330, 0x6018, 0x4008, 0xF33C, 0xF33C, 0x4008, 0x6018, 0x3330, 0x1FE0, 0x0300, 0x0300 },   // HUNT
+    { 0x7FF8, 0xFFFC, 0xCFCC, 0xCFCC, 0xFFFC, 0xFFFC, 0xFCFC, 0xFCFC, 0xFFFC, 0xFFFC, 0xCFCC, 0xCFCC, 0xFFFC, 0x7FF8 },   // DICE
+    { 0x0030, 0x0078, 0x00FC, 0x0178, 0x03B0, 0x07C0, 0x0F80, 0x1F00, 0x3E00, 0x5C00, 0x6800, 0xF000, 0xE000, 0x0000 },   // PEN
+    { 0x0000, 0x0780, 0x0780, 0x0780, 0x0780, 0x7FF8, 0x7FF8, 0x7FF8, 0x7FF8, 0x0780, 0x0780, 0x0780, 0x0780, 0x0000 },   // PLUS
+    { 0x0000, 0x000C, 0x001C, 0x0038, 0x0070, 0xC0E0, 0xE1C0, 0x7380, 0x3F00, 0x1E00, 0x0C00, 0x0000, 0x0000, 0x0000 },   // CHECK
+    { 0x0000, 0x6018, 0x7038, 0x3870, 0x1CE0, 0x0FC0, 0x0780, 0x0780, 0x0FC0, 0x1CE0, 0x3870, 0x7038, 0x6018, 0x0000 },   // CROSS
+    { 0x0000, 0x3FF0, 0x7FF8, 0xFFFC, 0xCCCC, 0xCCCC, 0xFFFC, 0xFFFC, 0x7FF8, 0x3FF0, 0x1C00, 0x3800, 0x6000, 0x0000 },   // BUBBLE
+    { 0x0FC0, 0x3FF0, 0x7FF8, 0x7338, 0xF33C, 0xF33C, 0xFFFC, 0xDFEC, 0xCFCC, 0x6018, 0x7878, 0x3FF0, 0x0FC0, 0x0000 },   // SMILE
+    { 0x0300, 0x0780, 0x0FC0, 0x1FE0, 0x3FF0, 0x7FF8, 0xFFFC, 0x3FF0, 0x3CF0, 0x3CF0, 0x3CF0, 0x3CF0, 0x3CF0, 0x0000 },   // HOME
 };
 
 static uint16_t lmix(uint16_t c, uint16_t base, int pct) { return blend(c, base, (uint16_t)(256 - pct * 256 / 100)); }
@@ -65,6 +77,7 @@ static void lookIcon(TFT_eSPI& t, uint8_t icon, int x, int y, int s, uint16_t c)
         }
     }
 }
+void picture(TFT_eSPI& t, uint8_t pic, int x, int y, int s, uint16_t c) { if (pic < BI_NONE) lookIcon(t, pic, x, y, s, c); }
 struct LookBox { int x, y, w, h; const char* s; uint8_t icon, size; uint16_t c; bool on, down, off; };
 // The picture and the word, centred together. shade: a dark copy one dot down
 // and right, or -1 for none.
@@ -164,6 +177,11 @@ static void lookButton(TFT_eSPI& t, int x, int y, int w, int h, const char* labe
     char s[32]; const uint8_t own = lookWord(label, s, sizeof s);
     if (icon == BI_NONE) icon = own;
     lookDraw(t, Settings::buttonLook(), { x, y, w, h, s, icon, size, off ? lmix(PURPLE, BG, 60) : lookColor(own, s), on, false, off });
+}
+void drawPicButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool on, uint8_t pic, uint16_t col) {
+    if (!buttonLooksOn()) { drawButton(t, x, y, w, h, label, on); return; }
+    char s[32]; const uint8_t own = lookWord(label, s, sizeof s);
+    lookDraw(t, Settings::buttonLook(), { x, y, w, h, s, pic == BI_NONE ? own : pic, 1, col ? col : lookColor(own, s), on, fingerOn(x, y, w, h), false });
 }
 // The bottom buttons in the dock: one piece, right across.
 static void lookDockBar(TFT_eSPI& t, const ButtonBarGeom& g, const char* const* lab, int n, int on, int down) {

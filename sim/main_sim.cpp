@@ -698,6 +698,12 @@ int main(int argc, char** argv) {
         const bool want = msgs || inboxLine >= 0 || !inboxText.empty();
         if (Settings::messagesOn() != want) Settings::toggleMessages();
         if (want) MeshTalk::setPhrase("GIBSON MOTHMAN PHREAK NESSIE ZEROCOOL");
+        if (want && getenv("SQUACHSIM_TX")) {           // and able to answer
+            const uint8_t own[6] = { 0x24, 0x0A, 0xC4, 0x09, 0x09, 0x09 };
+            MeshTalk::setOwnMac(own);
+            Settings::setMeshConsent(true);
+            if (!Settings::meshTransmit()) Settings::cycleMeshTransmit();
+        }
     }
     if (inboxLine >= 0) {
         const uint8_t from[6] = { 0x24, 0x0A, 0xC4, 0xBF, 0x00, 0x7E };
@@ -1761,13 +1767,47 @@ int main(int argc, char** argv) {
             const size_t an = SquachMesh::encode(p, ad + 2);
             Mesh::onManufacturerData(ad, an + 2, SEEDS[0].mac, millis());
         }
+        // SQUACHSIM_CHAT="<ON MY WAY|>BRING SNACKS": a talk with the first of
+        // them, '<' heard and '>' sent, twenty seconds apart.
+        if (const char* c = getenv("SQUACHSIM_CHAT")) {
+            const uint8_t own[6] = { 0x24, 0x0A, 0xC4, 0x09, 0x09, 0x09 };
+            MeshTalk::setOwnMac(own);
+            Settings::setMeshConsent(true);
+            if (!Settings::meshTransmit()) Settings::cycleMeshTransmit();
+            uint32_t n = 500;
+            for (const char* q = c; *q; q++) if (*q == '<' || *q == '>') SimClock::nowMs -= 40000;
+            for (const char* q = c; *q; n += 4) {
+                char txt[MeshMsg::TEXT_MAX + 1] = ""; const char way = *q++; size_t k = 0;
+                for (; *q && *q != '|'; q++) if (k < MeshMsg::TEXT_MAX) txt[k++] = *q;
+                if (*q) q++;
+                txt[k] = 0;
+                SimClock::nowMs += 40000;
+                if (way == '>') MeshTalk::sendText(txt, millis());
+                else for (uint8_t i = 0, tot = MeshMsg::textParts(txt); i < tot; i++) {
+                    uint8_t f[MeshMsg::TEXT_FRAME_LEN];
+                    MeshTalk::onFrame(SEEDS[0].mac, f, MeshMsg::sealTextPart(MeshCrypto::impl(), SEEDS[0].mac, n + i, txt, i, tot, f, sizeof f), "BIGFOOT");
+                }
+                MeshTalk::tick(millis());
+            }
+        }
         uiSquadInit(frame, screen == "roster");
     }
     else if (screen == "phrase")     {
         uiMeshPhraseInit(frame);
         if (phraseMode >= 0) uiMeshPhraseDemo((uint8_t)phraseMode);
     }
-    else if (screen == "compose")    uiMeshComposeInit(frame);
+    else if (screen == "compose")    {
+        uiMeshComposeInit(frame);
+        // SQUACHSIM_PRESS="8,3": which of the screen's own targets are tapped,
+        // counted the way uiMeshComposeStopRects() lists them.
+        for (const char* q = getenv("SQUACHSIM_PRESS"); q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : nullptr) {
+            uiMeshComposeTick(frame, millis(), engine, false);
+            int16_t rx[40], ry[40], rw[40], rh[40];
+            const int n = uiMeshComposeStopRects(rx, ry, rw, rh, 40), k = atoi(q) < 0 ? n + atoi(q) : atoi(q);
+            if (k >= 0 && k < n) uiMeshComposeTouch(rx[k] + rw[k] / 2, ry[k] + rh[k] / 2, millis());
+        }
+        if (const char* ty = getenv("SQUACHSIM_TYPED")) uiMeshComposeSetTyped(ty);
+    }
     else if (screen == "phone")      {
         // Set rather than toggled: the NVS shim may remember a previous run.
         if (Settings::phoneQwerty() != qwerty) Settings::togglePhoneQwerty();

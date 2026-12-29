@@ -102,6 +102,12 @@ uint8_t        inboxCount();
 uint32_t       inboxTotal();              // every message since the power came on: the newest one's number
 const Message& inboxAt(uint8_t i);        // 0 is the newest
 void           markRead();
+// What this board said, newest first: the other half of the SQUAD screen's
+// chat. `unread` until somebody's board says it was opened; then `from` is
+// whose. In RAM like the inbox, and gone when it goes.
+constexpr uint8_t SENT_N = 4;
+uint8_t        sentCount();
+const Message& sentAt(uint8_t i);
 // A read receipt came back for the last message this board sent: who
 // opened it. Consumes.
 bool           takeRead(char* who, size_t cap);
@@ -211,6 +217,7 @@ InviteState inviteState();
 bool        inviteIsInviter();
 const char* inviteWhy();          // a short reason, from FAILED
 const char* invitePeerName();     // the other side
+const uint8_t* invitePeerMac();
 uint16_t    inviteCode();         // 0..9999, from CODE on
 uint32_t    inviteSince();        // millis() of the last state change
 // DONE only: whether their board was heard holding the phrase. False means

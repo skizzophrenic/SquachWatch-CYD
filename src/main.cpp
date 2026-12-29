@@ -1956,15 +1956,15 @@ static int stickListId(int x, int y) {
 static bool stickIsCards() {     // the pages of buttons (ui_cards.h): swept, every button a stop
 #if SQW_GRID
     return state == AppState::SETTINGS || state == AppState::POWER_SAVER || state == AppState::SECURITY ||
-           state == AppState::DETECTION_FILTER || state == AppState::STATUS_LIGHT;
+           state == AppState::DETECTION_FILTER || state == AppState::STATUS_LIGHT || state == AppState::MESH_MENU;
 #else
     return false;
 #endif
 }
 static bool stickIsList() {
-    return (!SQW_GRID && (state == AppState::SETTINGS || state == AppState::POWER_SAVER ||
+    return (!SQW_GRID && (state == AppState::SETTINGS || state == AppState::POWER_SAVER || state == AppState::MESH_MENU ||
                           state == AppState::SECURITY || state == AppState::DETECTION_FILTER)) ||
-           state == AppState::MESH_MENU || state == AppState::LOG ||
+           state == AppState::LOG ||
            state == AppState::RAWSCAN || state == AppState::IGNORE_LIST;
 }
 
@@ -4557,9 +4557,11 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::POWER_SAVER:
 #if SQW_GRID
         case AppState::STATUS_LIGHT:
-            return sweep([&](int x, int y) { return uiCardsHit(x, y) == UI_CARDS_BACK; });
-#endif
         case AppState::MESH_MENU:
+            return sweep([&](int x, int y) { return uiCardsHit(x, y) == UI_CARDS_BACK; });
+#else
+        case AppState::MESH_MENU:
+#endif
         case AppState::IGNORE_LIST:
             return put(w / 2, h - Theme::pinnedBackH(w) / 2);
         case AppState::OUTFIT_UNLOCK:
@@ -5945,7 +5947,7 @@ static void undoRemoval() {
 static bool cardsUp() {      // a page of buttons (ui_cards.h)
 #if SQW_GRID
     return state == AppState::SETTINGS || state == AppState::POWER_SAVER || state == AppState::SECURITY ||
-           state == AppState::DETECTION_FILTER || state == AppState::STATUS_LIGHT;
+           state == AppState::DETECTION_FILTER || state == AppState::STATUS_LIGHT || state == AppState::MESH_MENU;
 #else
     return false;
 #endif
@@ -6161,10 +6163,11 @@ static void enterMeshCompose() {
     uiMeshComposeInit(*canvas);
 }
 
-static void enterSquad(bool roster = false) {
+// `back`: from a chat or a hunt started there: the same list, and the same one.
+static void enterSquad(bool roster = false, bool back = false) {
     state = AppState::SQUAD;
     transitionStart = millis();
-    uiSquadInit(*canvas, roster);
+    uiSquadInit(*canvas, back ? uiSquadRosterMode() : roster, back);
 }
 
 static void enterMeshWarn() {
@@ -14078,7 +14081,7 @@ void loop() {
                 if (hit == ComposeHit::HELP) { s_mailFromSignal = false; MeshTutor::start(); }
 #endif
                 // BACK without sending returns to SQUAD when that opened it.
-                if (hit == ComposeHit::BACK && s_composeFromSquad) { enterSquad(); break; }
+                if (hit == ComposeHit::BACK && s_composeFromSquad) { enterSquad(false, true); break; }
                 if (hit != ComposeHit::NONE) enterClear();
             }
             break;
@@ -14106,13 +14109,22 @@ void loop() {
         }
         case AppState::MESH_MENU: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiMeshMenuTick(t, now, engine, advance); });
-            if (touchJustDown && Theme::pinnedBackHit(tp.x, tp.y, canvas->width(), canvas->height())) {
+            int mx = tp.x, my = tp.y;
+#if SQW_GRID
+            static bool active = false, moved = false;
+            static uint32_t at = 0;
+            if (!cardPageTap(tp, touchJustDown, touchJustUp, now, active, moved, mx, my, at)) break;
+            active = false;
+#else
+            if (!touchJustDown) break;
+#endif
+            if (pageBackHit(mx, my)) {
                 lastTouch = now;
                 enterSettings();
                 break;
             }
-            if (touchJustDown) {
-                switch (uiMeshMenuHitTest(*canvas, tp.x, tp.y,
+            {
+                switch (uiMeshMenuHitTest(*canvas, mx, my,
                                           canvas->width(), canvas->height())) {
                     case MeshMenuRow::DETECT:   Settings::cycleMeshDetect();   break;
                     case MeshMenuRow::TRANSMIT: Settings::cycleMeshTransmit(); break;
@@ -15657,13 +15669,13 @@ void loop() {
                         break;
                     case HuntAct::BACK:
                         if (engine.huntMeter().turning()) { engine.huntTurn(now); break; }
-                        if (s_huntFromSquad) enterSquad(); else enterClear();
+                        if (s_huntFromSquad) enterSquad(false, true); else enterClear();
                         break;
                     case HuntAct::STOP:
                     case HuntAct::DONE:
                         engine.clearHunt();
                         Theme::showToast(act == HuntAct::DONE ? "HUNT DONE" : "HUNT STOPPED", nullptr, Theme::CYAN);
-                        if (s_huntFromSquad) enterSquad(); else enterClear();
+                        if (s_huntFromSquad) enterSquad(false, true); else enterClear();
                         break;
                     default: break;
                 }

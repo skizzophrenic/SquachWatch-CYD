@@ -23,6 +23,7 @@
 // arithmetic in qwerty.cpp, host-tested against every pixel of both
 // rotations and both boards.
 #include "ui_phone.h"
+#include "mesh_ui.h"
 
 #if SQUACH_MESH
 
@@ -37,38 +38,32 @@
 
 namespace {
 
-// The Win95 ramp, chosen for the IGNORE button because it survives RGB332
-// where the authentic #c0c0c0 / #dfdfdf pair collapses into one colour. A
-// steel payphone body inherits that solved problem for nothing.
-const uint16_t STEEL_HI = Theme::W95_HILITE;
 const uint16_t STEEL_LT = Theme::W95_LIGHT;
-const uint16_t STEEL    = Theme::W95_FACE;
-const uint16_t STEEL_SH = Theme::W95_SHADOW;
-const uint16_t STEEL_DK = Theme::W95_DKSHADOW;
 
-const int UY = 8, UW = 164, UH = 224;
-// The handset's left edge. It was 78 -- (320 - 164) / 2, centred by hand for
-// a 320-wide panel and then fixed there, so on the 3.5"'s 480 it sat well
-// left of centre with the scene showing beside it. Centred from the panel's
-// actual width instead, which is 78 again on every board that had it.
-// The panel width the handset was last DRAWN at. The tap handlers are given a
-// point and nothing else -- uiPhoneTouch(x, y, now, phase) -- and the case is
-// centred on the panel now rather than pinned at 78, so they have to learn it
-// from the drawing. Safe because a screen is always drawn before it can be
-// touched; the default only matters if that were somehow untrue.
-static int s_panelW = 320, s_panelH = 240;
-// 78 was (320 - 164) / 2 -- centred by hand for a 320-wide panel and frozen.
-// Centring it from the real width is right, and in portrait it also stops the
-// case running off the right edge (78 + 164 = 242 on a 240-wide screen). But
-// that edge case is on the 2.8" too, and that board is not to move: the fix
-// follows the 3.5" only, by its long side, so it holds in both rotations.
-static inline int caseX() {
-    const bool bigPanel = (s_panelW >= 400 || s_panelH >= 400);
-    return bigPanel ? (s_panelW - UW) / 2 : 78;
+// The handset, as last drawn: 164 x 224 on a 2.8" on its side, where it was
+// measured by hand, and the same shape as big as it will go everywhere else.
+// The tap handlers are given a point and no display, so they read these too;
+// a screen is always drawn before it can be touched.
+const int UY = 8;
+int s_panelW = 320, s_panelH = 240;
+int UW = 164, UH = 224, KW = 48, KH = 30, KGAP = 3, KY = UY + 60, s_caseX = 78;
+bool upright() { return s_panelH > s_panelW; }
+// BACK and its neighbour. On the QWERTY board of a 240-row panel they keep to
+// the 26 rows the keyboard leaves them; anywhere else there is room for a thumb.
+int btnH();
+int btnW();
+void fitCase(int w, int h) {
+    s_panelW = w; s_panelH = h;
+    if (h < 200) return;
+    // Upright it stands over the buttons; on its side they sit to its left.
+    const int hh = h - 16 - (upright() ? btnH() + 8 : 0), ww = w - (upright() ? 12 : w < 320 ? 76 : 156);   // a square watch keeps one strip, not two
+    UH = hh < ww * 224 / 164 ? hh : ww * 224 / 164;
+    UW = UH * 164 / 224;
+    KW = UW * 48 / 164; KH = UH * 30 / 224; KGAP = UW * 3 / 164; KY = UY + UH * 60 / 224;
+    s_caseX = w < 320 && !upright() ? 74 : (w - UW) / 2;
 }
-const int KW = 48, KH = 30, KGAP = 3;
+static inline int caseX() { return s_caseX; }
 static inline int keysX() { return caseX() + (UW - (KW * 3 + KGAP * 2)) / 2; }
-const int KY = UY + 60;
 
 const char* const KEY_D[12] = { "1","2","3","4","5","6","7","8","9","*","0","#" };
 // ITU E.161, not the original Bell layout. Authentic Bell keypads had no Q
@@ -172,13 +167,31 @@ void appendChar(char c) {
 // same chassis -- it could not before, because they lived in here and this
 // file only exists on mesh builds. The local names stay: they are used two
 // dozen times below and the payphone reads better for the short ones.
-inline void bevel(TFT_eSPI& t, int x, int y, int w, int h, uint16_t face,
-                  uint16_t lit, uint16_t litSoft, uint16_t shd, uint16_t shdSoft, bool sunk) {
-    Theme::drawBevel(t, x, y, w, h, face, lit, litSoft, shd, shdSoft, sunk);
+// The handset: the see-through phone everybody wanted in 1993, its works
+// showing through the purple.
+uint16_t shell(uint8_t much) { return Theme::blend(Theme::BG, Theme::VAPOR_PURPLE, much); }
+void clearPhone(TFT_eSPI& t) {
+    const int x = s_caseX, y = UY, w = UW, h = UH;
+    const int gy = KY - 9, by = y + h - 13;            // the gap over the keys, and the foot
+    t.fillRoundRect(x, y, w, h, 14, shell(170));
+    t.fillRoundRect(x + 4, y + 4, w - 8, h - 8, 11, shell(95));
+    for (int i = 0; i < 3; i++) t.drawFastHLine(x + 10, gy - i * 3, w - 20, i == 1 ? Theme::VAPOR_YELLOW : Theme::GREEN);
+    for (int i = 0; i < 2; i++) t.drawFastVLine(x + 10 + i * (w - 21), gy, by - gy, i ? Theme::CYAN : Theme::VAPOR_PINK);
+    t.fillRect(x + w / 2 - 14, gy - 9, 28, 11, Theme::BLACK);            // a chip on its traces
+    for (int i = 0; i < 5; i++) t.drawFastVLine(x + w / 2 - 11 + i * 5, gy - 11, 15, Theme::W95_LIGHT);
+    t.fillRect(x + w / 2 - 14, gy - 8, 28, 9, Theme::BLACK);
+    t.fillCircle(x + 17, by, 6, Theme::VAPOR_PINK);                      // and the bells
+    t.fillCircle(x + 17, by, 2, Theme::BLACK);
+    t.fillCircle(x + w - 18, by, 6, Theme::CYAN);
+    t.fillCircle(x + w - 18, by, 2, Theme::BLACK);
+    t.setTextSize(1);
+    t.setTextColor(shell(230));
+    t.setCursor(x + (w - t.textWidth("CYBERDELIA")) / 2, y + h - 17);
+    t.print("CYBERDELIA");
 }
-
-inline void steel(TFT_eSPI& t, int x, int y, int w, int h, bool sunk = false) {
-    Theme::drawSteelPanel(t, x, y, w, h, sunk);
+void readout(TFT_eSPI& t, int x, int y, int w, int h) {
+    t.fillRoundRect(x - 2, y - 2, w + 4, h + 4, 7, Theme::CYAN);
+    t.fillRoundRect(x, y, w, h, 5, Theme::BLACK);
 }
 
 // TH3 0N3: in the coat, the payphone rings as it opens and the readout says
@@ -202,35 +215,31 @@ void start(const char* text) {
 
 } // namespace
 
-// The phone body occupies x 78..242, so the strip down the left of the screen
-// is free at any rotation. Bottom-left because that is where every other
-// screen in this firmware puts BACK.
+// BACK bottom-left, because that is where every other screen puts it, and the
+// layout switch where the hand already is to leave: at the far end of the same
+// row, or above BACK in the free strip beside the handset. It names the OTHER
+// layout: the button says where it takes you, not where you are.
 const int BX = 4;
-// 68x26 was measured against size-1 labels on a 320-wide panel. "[ QWERTY ]"
-// is 126 px at size 2, so on a wide panel the box has to lead the label or
-// drawButton declines the step-up and these two stay small while every other
-// button on the device grows.
-// Width only. BH stays a compile-time 26 because the static_assert below ties
-// it to the QWERTY band's bottom inset -- making it dynamic would move the
-// keyboard -- and 26 holds size-2 text at 16 px with room either side.
-// s_panelW rather than a TFT_eSPI&: the tap handlers have no display to ask.
-static inline int BW_() { return s_panelW >= 400 ? 132 : 68; }
-const int BH = 26;
-static int backY(int screenH) { return screenH - BH - 6; }
-static_assert(BH + 6 + 6 == Qwerty::BAND_BOTTOM_INSET,
-              "the QWERTY band must end above the BACK row -- see qwerty.h");
+static bool typing() { return !pin() && Settings::phoneQwerty(); }
+namespace {
+int btnH() { return s_panelH < 200 || (typing() && s_panelH < 300) ? 26 : Theme::large() ? 44 : 34; }
+int btnW() {
+    if (s_panelH < 200) return 68;
+    const int half = (s_panelW - 14) / 2;
+    if (typing() || upright()) return half < 150 ? half : 150;
+    return s_caseX - 10 < 132 ? s_caseX - 10 : 132;
+}
+}
+static int backY(int screenH) { return screenH - btnH() - 6; }
+// What the keyboard leaves under it: that row, and a margin either side.
+static int bandInset() { return btnH() + 12; }
+static_assert(26 + 12 == Qwerty::BAND_BOTTOM_INSET, "qwerty.h's tests lay the board out over a 26-row BACK");
 
-// The layout switch. It sits beside BACK in both layouts, because that is
-// where the hand already goes to leave, and it always names the OTHER layout:
-// the button says where it takes you, not where you are.
-//
-// On the keypad it stacks above BACK in the free left strip, the only space
-// the phone body leaves at both rotations. On QWERTY the keyboard takes the
-// full width, so it moves to the far end of BACK's own row.
 static int s_toggleX = 0, s_toggleY = 0;
-static void toggleRect(int w, int h, bool qwerty) {
-    if (qwerty) { s_toggleX = w - BX - BW_(); s_toggleY = backY(h); }
-    else        { s_toggleX = BX;          s_toggleY = backY(h) - BH - 6; }
+static void toggleRect(int w, int h) {
+    const bool row = typing() || upright();
+    s_toggleX = row ? w - BX - btnW() : BX;
+    s_toggleY = backY(h) - (row ? 0 : btnH() + 6);
 }
 
 // How far outside the board a press can land and still count: the gutters
@@ -363,13 +372,13 @@ void        uiPhonePinWait(const char* m) { s_pinWaitMsg = m; if (m) { s_len = 0
 static void pinTouch(int x, int y, uint32_t now) {
     // FORGOT works during a lockout wait too: that is exactly when somebody
     // who has forgotten the PIN is standing there.
-    if (s_pinForgot && x >= BX && x <= BX + BW_() && y >= s_backY && y <= s_backY + BH) {
+    if (s_pinForgot && x >= BX && x <= BX + btnW() && y >= s_backY && y <= s_backY + btnH()) {
         if (forgotArmed(now)) { s_pinForgotHit = true; s_pinReady = false; s_done = true; }
         else                  { s_forgotTaps = 1; s_forgotAt = now; }
         return;
     }
     if (s_pinWaitMsg) return;
-    if (s_pinBack && x >= BX && x <= BX + BW_() && y >= s_backY && y <= s_backY + BH) {
+    if (s_pinBack && x >= BX && x <= BX + btnW() && y >= s_backY && y <= s_backY + btnH()) {
         s_pinReady = false;
         s_done = true;
         return;
@@ -389,34 +398,51 @@ static void pinTouch(int x, int y, uint32_t now) {
     }
 }
 
+// A key: the big character, and under it what else it types.
+static void phoneKey(TFT_eSPI& t, int x, int y, const char* big, const char* small, bool lit) {
+    const uint16_t fill = lit ? Theme::CYAN : Theme::BLACK;
+    t.fillRoundRect(x, y, KW, KH, 7, fill);
+    uint8_t ts = KH >= 40 ? 3 : 2;
+    do t.setTextSize(ts); while (t.textWidth(big) > KW - 6 && --ts);
+    int sh = 0;
+    const int gap = KH > 34 ? KH / 10 : 2;
+    if (small[0]) { Theme::bodyFontOn(t); sh = t.fontHeight() + gap; Theme::bodyFontOff(t); t.setTextSize(ts); }
+    const int ty = y + (KH - 7 * ts - sh) / 2;
+    t.setTextColor(lit ? Theme::BLACK : Theme::WHITE);
+    t.setCursor(x + (KW - t.textWidth(big)) / 2, ty);
+    t.print(big);
+    if (!small[0]) return;
+    Theme::bodyFontOn(t);
+    t.setTextColor(lit ? Theme::BLACK : Theme::CYAN);
+    t.setCursor(x + (KW - t.textWidth(small)) / 2, ty + 7 * ts + gap);
+    t.print(small);
+    Theme::bodyFontOff(t);
+}
+
 // The PIN pad. Its own compact layout -- dots where the readout is, a keypad
 // of bare digits, no letters, no QWERTY toggle, no message counter.
 static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     const int w = t.width(), h = t.height();
-    s_panelW = w; s_panelH = h;
-    Theme::Palette saved = Theme::dimPaletteForOverlay(120);
     Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 140);
     s_backY = backY(h);
 
     const int ux = caseX(), uy = UY;
-    t.fillRect(ux + 4, uy + 5, UW, UH, Theme::BLACK);
-    steel(t, ux, uy, UW, UH);
+    clearPhone(t);
 
     // Prompt -- or, with FORGOT armed, what a second tap will do.
     const bool armed = forgotArmed(now);
     const char* pr = armed ? "TAP AGAIN: WIPE + UNLOCK" : s_pinPrompt;
-    t.setTextSize(1);
-    t.setTextColor(armed ? Theme::RED : STEEL_LT);
-    t.setCursor(ux + (UW - t.textWidth(pr)) / 2, uy + 8);
+    Theme::bodyFontOn(t);
+    if (t.textWidth(pr) > UW - 8) Theme::bodyFontOff(t);
+    t.setTextColor(armed ? Theme::RED : Theme::WHITE);
+    t.setCursor(ux + (UW - t.textWidth(pr)) / 2, uy + 6);
     t.print(pr);
+    Theme::bodyFontOff(t);
 
     // The dots, or the wait banner in their place. A shake nudges them for a
     // moment after a wrong PIN.
-    const int dY = uy + 22, dH = 26;
-    steel(t, ux + 9, dY - 3, UW - 18, dH + 6, true);
-    t.fillRect(ux + 12, dY, UW - 24, dH, Theme::BLACK);
+    const int dY = uy + UH * 22 / 224 + (Theme::large() ? 3 : 0), dH = UH * 26 / 224;
+    readout(t, ux + 12, dY, UW - 24, dH);
     if (s_pinWaitMsg) {
         t.setTextColor(Theme::RED);
         t.setTextSize(1);
@@ -425,12 +451,12 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
     } else {
         int shake = 0;
         if (s_pinShakeAt && now - s_pinShakeAt < 300) shake = ((now / 40) % 2) ? 3 : -3;
-        const int gap = 18, tot = (s_pinLen - 1) * gap;
+        const int gap = UW * 18 / 164, tot = (s_pinLen - 1) * gap, dot = 4 * UH / 224;
         int cx = ux + UW / 2 - tot / 2 + shake, cy = dY + dH / 2;
         for (uint8_t i = 0; i < s_pinLen; i++) {
             const bool filled = i < s_len;
-            if (filled) t.fillCircle(cx + i * gap, cy, 4, Theme::GREEN);
-            else        t.drawCircle(cx + i * gap, cy, 4, STEEL_LT);
+            if (filled) t.fillCircle(cx + i * gap, cy, dot, Theme::GREEN);
+            else        t.drawCircle(cx + i * gap, cy, dot, STEEL_LT);
         }
     }
 
@@ -440,18 +466,13 @@ static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bo
         const int ky = KY + (i / 3) * (KH + KGAP);
         const char* lab = (i == 9) ? "DEL" : (i <= 8) ? KEY_D[i] : (i == 10) ? "0" : "";
         if (!lab[0]) continue;                       // * and # left blank
-        bevel(t, kx, ky, KW, KH, Theme::TASKBAR, STEEL_LT, STEEL, STEEL_DK, STEEL_SH, false);
-        t.setTextSize(2);
-        if (t.textWidth(lab) > KW - 6) t.setTextSize(1);
-        t.setTextColor(Theme::WHITE);
-        t.setCursor(kx + (KW - t.textWidth(lab)) / 2, ky + (KH - t.fontHeight()) / 2);
-        t.print(lab);
+        phoneKey(t, kx, ky, lab, "", false);
     }
 
     if (s_pinBack)
-        Theme::drawButton(t, BX, s_backY, BW_(), BH, "[ BACK ]", false);
+        Theme::drawButton(t, BX, s_backY, btnW(), btnH(), "[ BACK ]", false);
     else if (s_pinForgot)
-        Theme::drawButton(t, BX, s_backY, BW_(), BH, armed ? "[ WIPE? ]" : "[ FORGOT ]", armed);
+        Theme::drawButton(t, BX, s_backY, btnW(), btnH(), armed ? "[ WIPE? ]" : "[ FORGOT ]", armed);
 }
 
 // A key from a real keyboard (the T-Deck's), on whichever board is up: the
@@ -485,7 +506,7 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
     // the only way out, so backing away from a half-typed name meant
     // committing it. Checked before the keypad, since it is outside the pad
     // and cannot collide.
-    if (x >= BX && x <= BX + BW_() && y >= s_backY && y <= s_backY + BH) {
+    if (x >= BX && x <= BX + btnW() && y >= s_backY && y <= s_backY + btnH()) {
         commitPending();
         s_msgOk = false;
         s_done = true;
@@ -493,7 +514,7 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
     }
     // The layout switch. Pending multi-tap letters are committed first, so
     // switching mid-letter keeps the letter rather than half of a cycle.
-    if (x >= s_toggleX && x <= s_toggleX + BW_() && y >= s_toggleY && y <= s_toggleY + BH) {
+    if (x >= s_toggleX && x <= s_toggleX + btnW() && y >= s_toggleY && y <= s_toggleY + btnH()) {
         commitPending();
         s_sliding = false;
         s_armed = -1;
@@ -662,7 +683,7 @@ static void drawSmall(TFT_eSPI& t, uint32_t now) {
 }
 
 void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
-    s_panelW = t.width(); s_panelH = t.height();
+    fitCase(t.width(), t.height());
     (void)eng;
     if (pin()) { drawPinPad(t, now, eng, advance); return; }
     if (Theme::compact()) { drawSmall(t, now); return; }
@@ -673,34 +694,20 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // claiming the last letter is editable long after it stopped being.
     if (s_liveKey >= 0 && (now - s_tapAt) >= MULTITAP_MS) commitPending();
 
-    // The environment, knocked back so an object can stand in front of it.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(120);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
-
-    // Contact shadow. Without one it reads as a sticker on the glass rather
-    // than a thing standing in the room.
-    //
-    // QWERTY takes the full width: the same steel and the same shadow, the
-    // same object reshaped to hold ten columns instead of three. It ends just
-    // above BACK's row, which is also where the keyboard's band ends.
+    // The QWERTY board has the whole page; the keypad is on the handset, which
+    // stands in front of the scenery.
     const bool qw = Settings::phoneQwerty();
-    const int ux = qw ? 2 : caseX(), uy = qw ? 4 : UY;
-    const int uw = qw ? w - 4 : UW;
-    const int uh = qw ? (h - Qwerty::BAND_BOTTOM_INSET + 4) - uy : UH;
-    t.fillRect(ux + 4, uy + 5, uw, uh, Theme::BLACK);
-    steel(t, ux, uy, uw, uh);
+    const int ux = qw ? 2 : caseX(), uy = qw ? 4 : UY, uw = qw ? w - 4 : UW;
+    if (qw) MeshUi::page(t, now, 0);
+    else  { Theme::drawActiveBackground(t, now, 0, h, eng, advance); clearPhone(t); }
 
     // ---- readout ----------------------------------------------------
     // On QWERTY the readout spans the width, less the preview box to its
     // right. Everything below -- the right-alignment and the caret -- is the
     // same code for both boards.
     const int dX = qw ? 10 : caseX() + 12, dY = qw ? 10 : UY + 10;
-    const int dW = qw ? w - 66 : UW - 24, dH = 26;
-    steel(t, dX - 3, dY - 3, dW + 6, dH + 6, true);
-    t.fillRect(dX, dY, dW, dH, Theme::BLACK);
-    t.drawRect(dX, dY, dW, dH, Theme::GREEN);
+    const int dW = qw ? w - 66 : UW - 24, dH = qw ? 26 : UH * 26 / 224;
+    readout(t, dX, dY, dW, dH);
     t.setTextSize(2);
     t.setTextWrap(false);
     t.setTextColor(Theme::GREEN);
@@ -757,80 +764,55 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         // row one, which a floating one does on every press there. Idle, it
         // says how much of a message is left.
         const int pw = 34, px = w - 10 - pw;
-        steel(t, px - 3, dY - 3, pw + 6, dH + 6, true);
-        t.fillRect(px, dY, pw, dH, Theme::BLACK);
+        t.fillRoundRect(px, dY - 2, pw + 4, dH + 4, 6, s_armed >= 0 ? Theme::VAPOR_PINK : MeshUi::face());
         if (s_armed >= 0) {
             const char* lab = keyLabel(s_keys[s_armed].ch);
             t.setTextSize(2);
             if (t.textWidth(lab) > pw - 4) t.setTextSize(1);
-            t.setTextColor(Theme::VAPOR_YELLOW);
-            t.setCursor(px + (pw - t.textWidth(lab)) / 2, dY + (dH - t.fontHeight()) / 2);
+            t.setTextColor(Theme::labelOn(Theme::VAPOR_PINK));
+            t.setCursor(px + 2 + (pw - t.textWidth(lab)) / 2, dY + (dH - t.fontHeight()) / 2);
             t.print(lab);
-        } else if (msg()) {
+        } else {
             char n[4];
             snprintf(n, sizeof n, "%u", (unsigned)(s_max - s_len));
-            t.setTextSize(1);
-            t.setTextColor(STEEL_LT);
-            t.setCursor(px + (pw - t.textWidth(n)) / 2, dY + (dH - t.fontHeight()) / 2);
+            MeshUi::textOn(t);
+            t.setTextColor(s_len + 5 >= s_max ? Theme::AMBER : Theme::W95_LIGHT);
+            t.setCursor(px + 2 + (pw - t.textWidth(n)) / 2, dY + (dH - t.fontHeight()) / 2);
             t.print(n);
+            t.setTextFont(1);
         }
 
         // ---- keys ---------------------------------------------------------
         // Laid out here, every frame, and read by the hit test -- see s_keys.
-        s_keyN = Qwerty::layout(w, Qwerty::BAND_TOP, h - Qwerty::BAND_BOTTOM_INSET, s_keys, msg());
+        s_keyN = Qwerty::layout(w, Qwerty::BAND_TOP, h - bandInset(), s_keys, msg());
         for (uint8_t i = 0; i < s_keyN; i++) {
             const Qwerty::Key& k = s_keys[i];
             const bool lit = (s_armed == (int8_t)i);
-            Theme::drawSteelKey(t, k.x, k.y, k.w, k.h, lit);
-            const char* lab = keyLabel(k.ch);
-            t.setTextSize(2);
-            if (t.textWidth(lab) > k.w - 6) t.setTextSize(1);
-            t.setTextColor(lit ? Theme::VAPOR_YELLOW : Theme::WHITE);
-            t.setCursor(k.x + (k.w - t.textWidth(lab)) / 2, k.y + (k.h - t.fontHeight()) / 2);
-            t.print(lab);
+            const bool go = k.ch == Qwerty::OK, del = k.ch == Qwerty::BKSP;
+            MeshUi::key(t, k.x, k.y, k.w, k.h, keyLabel(k.ch), lit || go, go && !lit ? Theme::GREEN : lit ? Theme::VAPOR_PINK : del ? Theme::VAPOR_PINK : 0);
         }
     } else {
         if (msg()) {
-            t.setTextSize(1);
-            t.setTextColor(STEEL_DK);
-            t.setCursor(caseX() + UW - 12 - t.textWidth(rem), dY + dH + 6);
+            Theme::bodyFontOn(t);
+            t.setTextColor(Theme::WHITE);
+            t.setCursor(caseX() + UW - 12 - t.textWidth(rem), (dY + dH + KY + 4 - t.fontHeight()) / 2);
             t.print(rem);
+            Theme::bodyFontOff(t);
         }
         // ---- keypad -------------------------------------------------------
         for (int i = 0; i < 12; i++) {
             const int kx = keysX() + (i % 3) * (KW + KGAP);
             const int ky = KY + (i / 3) * (KH + KGAP);
-            const bool lit = (s_liveKey == i);
-            bevel(t, kx, ky, KW, KH, lit ? Theme::PURPLE : Theme::TASKBAR,
-                  STEEL_LT, STEEL, STEEL_DK, STEEL_SH, false);
-            t.setTextSize(2);
-            t.setTextColor(Theme::WHITE);
-            t.setCursor(kx + (KW - t.textWidth(KEY_D[i])) / 2, ky + 5);
-            t.print(KEY_D[i]);
-            const char* small = padLabel(i);
-            if (small[0]) {
-                t.setTextSize(1);
-                t.setTextColor(lit ? Theme::VAPOR_YELLOW : STEEL_LT);
-                t.setCursor(kx + (KW - t.textWidth(small)) / 2, ky + KH - 9);
-                t.print(small);
-            }
+            phoneKey(t, kx, ky, KEY_D[i], padLabel(i), s_liveKey == i);
         }
-
-        // ---- coin return and plate ----------------------------------------
-        const int pY = KY + 4 * (KH + KGAP) + 4;
-        steel(t, caseX() + 30, pY, UW - 60, 9, true);
-        t.setTextSize(1);
-        t.setTextColor(STEEL_DK);
-        t.setCursor(caseX() + (UW - t.textWidth("CYBERDELIA")) / 2, pY + 12);
-        t.print("CYBERDELIA");
     }
 
     // ---- back -------------------------------------------------------------
-    Theme::drawButton(t, BX, s_backY, BW_(), BH, "[ BACK ]", false);
+    Theme::drawButton(t, BX, s_backY, btnW(), btnH(), "[ BACK ]", false);
 
     // ---- layout switch ----------------------------------------------------
-    toggleRect(w, h, qw);
-    Theme::drawButton(t, s_toggleX, s_toggleY, BW_(), BH, qw ? "[ KEYPAD ]" : "[ QWERTY ]", false);
+    toggleRect(w, h);
+    Theme::drawPicButton(t, s_toggleX, s_toggleY, btnW(), btnH(), qw ? "[ KEYPAD ]" : "[ QWERTY ]", false, qw ? Theme::BI_MODE : Theme::BI_TYPE, Theme::VAPOR_YELLOW);
 
 }
 
@@ -840,6 +822,6 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 // FORGOT / WIPE? in the same place: false there, so ESC never wipes.
 bool uiPhoneBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
     if (pin() && !s_pinBack) return false;
-    x = BX; y = (int16_t)s_backY; w = (int16_t)BW_(); h = BH;
+    x = BX; y = (int16_t)s_backY; w = (int16_t)btnW(); h = btnH();
     return s_backY > 0;
 }

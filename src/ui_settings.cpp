@@ -1659,6 +1659,11 @@ static void drawSwitch(TFT_eSPI& t, int x, int y, int w, int h, bool on, uint16_
     const int kx = on ? kx0 + (kx1 - kx0) * slide / 256 : kx1 - (kx1 - kx0) * slide / 256;
     t.fillRect(kx, y + 2, kw, h - 4, on ? Theme::WHITE : off);
 }
+void uiSettingsSwitch(TFT_eSPI& t, int xRight, int cy, bool on, uint16_t c, uint16_t under) {
+    s_rowFill = under;
+    const int h = Theme::large() ? 24 : Theme::compact() ? 13 : 17;
+    drawSwitch(t, xRight - switchW(), cy - h / 2, switchW(), h, on, c, 256);
+}
 static void drawChevron(TFT_eSPI& t, int xRight, int cy, uint16_t c) {
     const int a = Theme::large() ? 7 : 5;
     t.fillTriangle(xRight - a - 1, cy - a, xRight - a - 1, cy + a, xRight, cy, c);

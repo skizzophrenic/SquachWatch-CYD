@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the SquachMesh phrase screen. See include/ui_meshphrase.h.
 #include "ui_meshphrase.h"
+#include "mesh_ui.h"
 
 #if SQUACH_MESH
 #include "theme.h"
@@ -8,6 +9,7 @@
 #include "settings.h"
 #include "detection.h"
 #include <Arduino.h>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,7 +17,7 @@ namespace {
 
 enum class Mode : uint8_t { SHOW, ROLLED, PICK, STRETCH };
 
-struct Rect { int16_t x, y, w, h; };
+using MeshUi::Rect;
 inline bool inRect(const Rect& r, int x, int y) {
     return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
@@ -46,123 +48,89 @@ uint8_t  s_wordN = 0;
 uint8_t  s_letterWords[26];
 bool     s_lettersCounted = false;
 
-// The corner buttons, a size up on the large panels so their labels can be.
-int16_t btnW() { return Theme::large() ? 96 : 68; }
-int16_t btnH() { return Theme::large() ? 34 : 26; }
-Rect s_showRow = { 0, 0, 0, 0 };   // the SHOW PHRASE row, when drawn
+Rect s_showRow = { 0, 0, 0, 0 };   // the SHOW PHRASE button, when drawn
+uint32_t s_rollAt = 0;             // when the last ROLL was pressed: the words spin
+int btnH() { return Theme::compact() ? 20 : Theme::large() ? 44 : 34; }
+int barY(TFT_eSPI& t) { return MeshUi::bar(t, 0, 1).y; }
 
-// On the large panels the phrase's own pages (SHOW and ROLLED) are a Win95
-// dialog window: black on grey, the buttons inside it. s_win is set for the
-// page being drawn, and everything below draws for whichever it is.
-bool s_win = false;
-const int WIN_M = 8;
-const uint16_t NAVY = 0x0010, DARK_RED = 0xA000, DARK_GREEN = 0x0400;
-int textX()   { return s_win ? WIN_M + 12 : 8; }
-uint16_t ground() { return s_win ? Theme::W95_FACE : Theme::BG; }
-// The screen's colours, as they read on the window's light grey.
-uint16_t ink(uint16_t c) {
-    if (!s_win) return c;
-    if (c == Theme::RED)   return DARK_RED;
-    if (c == Theme::GREEN) return DARK_GREEN;
-    if (c == Theme::VAPOR_YELLOW) return NAVY;
-    if (c == Theme::W95_SHADOW)   return Theme::W95_SHADOW;
-    return Theme::BLACK;
-}
-
-// BACK's row and BACK's size, the same as every other screen here, with two
-// more beside it on the right. In the window they sit inside its bottom edge
-// as system buttons, their labels without the brackets.
+// Up to three buttons sharing the bottom of the screen. The first is BACK.
 void chrome(TFT_eSPI& t, const char* l, const char* m, const char* r) {
-    const int w = t.width(), h = t.height();
-    const int y  = s_win ? h - btnH() - WIN_M - 10 : h - btnH() - 6;
-    const int x0 = s_win ? WIN_M + 10 : 4;
-    const int x1 = s_win ? w - WIN_M - 10 : w - 4;
-    // Narrower in the window in portrait, where three full-width ones overlap.
-    int16_t bw = btnW();
-    if (s_win && 3 * bw + 12 > x1 - x0) bw = (int16_t)((x1 - x0 - 12) / 3);
-    s_btn[0] = { (int16_t)x0, (int16_t)y, bw, btnH() };
-    s_btn[1] = { (int16_t)(x1 - 2 * bw - 6), (int16_t)y, bw, btnH() };
-    s_btn[2] = { (int16_t)(x1 - bw), (int16_t)y, bw, btnH() };
     const char* labels[3] = { l, m, r };
+    int n = 0, k = 0;
+    for (int i = 0; i < 3; i++) n += labels[i] != nullptr;
+    if (n < 2) n = 2;                       // BACK alone keeps to its corner
     for (int i = 0; i < 3; i++) {
         s_btnOn[i] = labels[i] != nullptr;
         if (!s_btnOn[i]) continue;
-        if (s_win) {
-            char bare[16];
-            const char* b = labels[i];
-            if (b[0] == '[' && b[1] == ' ') b += 2;
-            snprintf(bare, sizeof bare, "%s", b);
-            const size_t n = strlen(bare);
-            if (n >= 2 && bare[n - 1] == ']' && bare[n - 2] == ' ') bare[n - 2] = 0;
-            Theme::drawWin95Button(t, s_btn[i].x, s_btn[i].y, s_btn[i].w, s_btn[i].h, bare, false);
-        } else {
-            Theme::drawButton(t, s_btn[i].x, s_btn[i].y, s_btn[i].w, s_btn[i].h, labels[i], false);
-        }
+        s_btn[i] = MeshUi::bar(t, (uint8_t)k++, (uint8_t)n);
+        MeshUi::button(t, s_btn[i], labels[i]);
     }
 }
 
-// The window, titled, and the first row under its title bar.
-int window(TFT_eSPI& t, const char* name) {
-    return Theme::drawWin95Window(t, WIN_M, WIN_M, t.width() - 2 * WIN_M, t.height() - 2 * WIN_M, name);
-}
-
-void title(TFT_eSPI& t, const char* s) {
-    t.setTextWrap(false);
-    t.setTextSize(2);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
-    t.setCursor(8, 6);
-    t.print(s);
-}
-
-int para(TFT_eSPI& t, int y, const char* text, uint16_t col) {
-    Theme::bodyFontOn(t);
-    t.setTextColor(ink(col), ground());
+// Body text in a column, stopping short of the buttons if it must.
+int para(TFT_eSPI& t, int x, int y, int maxW, const char* text, uint16_t col) {
+    MeshUi::textOn(t);
+    t.setTextColor(col);
     // Theme::wrapText fills 48-character rows; cap the width at 47 of them.
-    const int charW = t.textWidth("M");
-    int maxW = t.width() - 2 * textX();
-    if (maxW > 47 * charW) maxW = 47 * charW;
-    char lines[6][48];
-    const uint8_t n = Theme::wrapText(t, text, maxW, lines, 6);
-    for (uint8_t i = 0; i < n; i++) {
-        t.setCursor(textX(), y);
+    if (maxW > 47 * t.textWidth("M")) maxW = 47 * t.textWidth("M");
+    char lines[9][48];
+    const uint8_t n = Theme::wrapText(t, text, maxW, lines, 9);
+    for (uint8_t i = 0; i < n && y + t.fontHeight() < barY(t); i++) {
+        t.setCursor(x, y);
         t.print(lines[i]);
-        y += t.fontHeight() + 1;
+        y += t.fontHeight() + (t.fontHeight() < 12 ? 2 : 0);
     }
-    Theme::bodyFontOff(t);
+    t.setTextFont(1);
     return y;
 }
+// Squachy, in what is left under the words.
+void him(TFT_eSPI& t, uint32_t now, int x, int y, int w) {
+    const int room = barY(t) - 4 - y;
+    if (room < 44 || Settings::serious()) return;
+    const float k = std::min(std::min(room / 66.0f, w / 62.0f), 2.4f);
+    MeshUi::stand(t, nullptr, x + w / 2, barY(t) - 4, now, k);
+}
 
-// Five words, numbered, one to a line -- read out loud, the numbers are what
-// stop two people agreeing on the right words in the wrong order.
-int bigWords(TFT_eSPI& t, int y, const char* const words[MeshMsg::PHRASE_WORDS], uint16_t col) {
-    t.setTextSize(2);
+// The five words as five plates, numbered: read out loud, the numbers are what
+// stop two people agreeing on the right words in the wrong order. What there is
+// to say about them goes beside, or underneath when the panel stands up.
+struct Page { int x, y, w; };
+Page plates(TFT_eSPI& t, const char* name, const char* const* words, uint32_t now) {
+    static const char* const NONE[MeshMsg::PHRASE_WORDS] = { "", "", "", "", "" };
+    const int w = t.width(), top = MeshUi::headH() + 5;
+    const bool port = t.height() > w;
+    MeshUi::page(t, now, MeshUi::headH());
+    MeshUi::header(t, name, nullptr, Theme::BI_SQUAD);
+    const int room = port ? (barY(t) - top) * 6 / 10 : barY(t) - 3 - top;
+    int ph = room / MeshMsg::PHRASE_WORDS - 3;
+    if (ph > 76) ph = 76;
+    const int pw = port ? w - 8 : w * 58 / 100, nb = ph < 40 ? ph : 40;
     for (int i = 0; i < MeshMsg::PHRASE_WORDS; i++) {
-        char nb[4];
-        snprintf(nb, sizeof nb, "%d", i + 1);
-        t.setTextColor(Theme::W95_SHADOW, ground());
-        t.setCursor(textX(), y);
-        t.print(nb);
-        t.setTextColor(ink(col), ground());
-        t.setCursor(textX() + 26, y);
-        t.print(words[i]);
-        y += 20;
+        const int y = top + i * (ph + 3);
+        const char* word = (words ? words : NONE)[i];
+        // A new phrase spins like a fruit machine and stops from the top down.
+        const bool spin = s_rollAt && now - s_rollAt < 260u + i * 150u;
+        if (spin) word = MeshMsg::WORDS[(now / 55 * 7 + i * 31) % MeshMsg::WORD_N];
+        MeshUi::key(t, 4, y, pw, ph, word, false, *word == '-' ? Theme::W95_SHADOW : spin ? Theme::VAPOR_PURPLE : Theme::VAPOR_YELLOW, 3, nb);
+        t.fillRoundRect(4, y, nb, ph, ph < 16 ? 3 : 6, Theme::blend(Theme::VAPOR_PINK, Theme::CYAN, i * 63));
+        const char num[2] = { (char)('1' + i), 0 };
+        t.setTextSize(ph > 22 ? 2 : 1);
+        t.setTextColor(Theme::BLACK);
+        t.setCursor(4 + (nb - t.textWidth(num)) / 2, y + (ph - t.fontHeight()) / 2 + 1);
+        t.print(num);
     }
-    return y;
+    t.setTextSize(1);
+    if (port) return { 8, top + MeshMsg::PHRASE_WORDS * (ph + 3) + 3, w - 16 };
+    return { pw + 12, top, w - pw - 18 };
 }
 
-void status(TFT_eSPI& t) {
-    if (!s_status) return;
-    Theme::bodyFontOn(t);
-    t.setTextColor(ink(s_statusCol), ground());
-    t.setCursor(textX(), t.height() - btnH() - (s_win ? WIN_M + 10 : 6) - t.fontHeight() - 4);
-    t.print(s_status);
-    Theme::bodyFontOff(t);
-}
+const char* const SAY_SHOWN = "Say these only to people you trust.", *const SAY_HIDDEN = "New members join with ADD, in person.",
+          * const SAY_NONE = "Five words your squad shares.";
 
-void drawShow(TFT_eSPI& t) {
-    int y = 30;
-    if (s_win) y = window(t, "Phrase") + 2;
-    else       title(t, "PHRASE");
+void drawShow(TFT_eSPI& t, uint32_t now) {
+    s_showRow = { 0, 0, 0, 0 };
+    s_rollAt = 0;
+    const bool ok = MeshTalk::selfTestOk();
     if (MeshTalk::havePhrase()) {
         char buf[MeshMsg::PHRASE_TEXT_MAX];
         snprintf(buf, sizeof buf, "%s", MeshTalk::phrase());
@@ -177,59 +145,34 @@ void drawShow(TFT_eSPI& t) {
         // by ADD TO SQUAD only, from this board's side.
         const bool shown = Settings::phraseShown();
         static const char* const DASHES[MeshMsg::PHRASE_WORDS] = { "-----", "-----", "-----", "-----", "-----" };
-        y = bigWords(t, y, shown ? words : DASHES, shown ? Theme::VAPOR_YELLOW : Theme::W95_SHADOW);
-        y = para(t, y + 4, shown ? "Anyone who has these five words can read your messages. "
-                                   "Say them aloud only to people you trust."
-                                 : "Hidden. This board never says its phrase; members join "
-                                   "by ADD TO SQUAD, in person.", Theme::W95_LIGHT);
-        // The switch, drawn as a settings row.
-        if (s_win) {
-            // In the window it is a system button that says what it does.
-            const int rh = 30, rx = textX() - 4, rw = t.width() - 2 * rx;
-            s_showRow = { (int16_t)rx, (int16_t)(y + 6), (int16_t)rw, rh };
-            Theme::drawWin95Button(t, rx, s_showRow.y, rw, rh,
-                                   shown ? "SHOW PHRASE: ON" : "SHOW PHRASE: OFF", false);
-        } else {
-            const int rh = 22;
-            s_showRow = { 3, (int16_t)(y + 4), (int16_t)(t.width() - 10), rh };
-            Theme::drawListRowPanel(t, t.width(), s_showRow.y, rh + 2);
-            t.setTextSize(1);
-            t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
-            t.setCursor(10, s_showRow.y + (rh - t.fontHeight()) / 2);
-            t.print("SHOW PHRASE");
-            const char* v = shown ? "ON" : "OFF";
-            t.setTextColor(Theme::WHITE, Theme::BG);
-            t.setCursor(t.width() - 16 - t.textWidth(v), s_showRow.y + (rh - t.fontHeight()) / 2);
-            t.print(v);
-        }
+        const Page p = plates(t, "SQUAD PHRASE", shown ? words : DASHES, now);
+        // The switch, an eye that opens and shuts.
+        const int bh = btnH() + (t.height() < 200 ? 0 : 6);
+        s_showRow = { (int16_t)(p.x - 4), (int16_t)p.y, (int16_t)(p.w + 8), (int16_t)bh };
+        MeshUi::key(t, s_showRow.x, p.y, s_showRow.w, bh, shown ? "SHOWN" : "HIDDEN", shown, 0, 2, 34);
+        const int ex = s_showRow.x + 20, ey = p.y + bh / 2;
+        const uint16_t ec = shown ? Theme::BLACK : Theme::W95_LIGHT, eb = shown ? Theme::CYAN : MeshUi::face();
+        if (shown) { t.fillEllipse(ex, ey, 11, 6, ec); t.fillCircle(ex, ey, 4, eb); t.fillCircle(ex, ey, 2, ec); }
+        else { t.fillEllipse(ex, ey - 2, 11, 6, ec); t.fillEllipse(ex, ey - 4, 11, 6, eb); for (int k = -1; k < 2; k++) t.drawLine(ex + k * 6, ey + 4, ex + k * 8, ey + 8, ec); }
+        const int y = para(t, p.x, p.y + bh + 6, p.w, s_status ? s_status : shown ? SAY_SHOWN : SAY_HIDDEN, s_status ? s_statusCol : Theme::WHITE);
+        him(t, now, p.x, y, p.w);
     } else {
-        s_showRow = { 0, 0, 0, 0 };
-        t.setTextSize(2);
-        t.setTextColor(ink(Theme::WHITE), ground());
-        t.setCursor(textX(), y);
-        t.print("No phrase yet.");
-        y = para(t, y + 24, "A phrase is five words you share with a friend. ROLL makes "
-                            "a new one to read out; ENTER takes theirs.", Theme::W95_LIGHT);
-        if (!MeshTalk::selfTestOk())
-            para(t, y + 4, "Messages are off: this build's crypto failed its self-test "
-                           "at boot.", Theme::RED);
+        const Page p = plates(t, "SQUAD PHRASE", nullptr, now);
+        const int y = para(t, p.x, p.y + 2, p.w, ok ? SAY_NONE
+                                                      : "Messages are off: this build failed its own lock test when it started.", ok ? Theme::WHITE : Theme::RED);
+        if (ok) him(t, now, p.x, para(t, p.x, y + 5, p.w, s_status ? s_status : "ROLL makes one up. ENTER takes a friend's.", s_status ? s_statusCol : Theme::CYAN), p.w);
     }
-    status(t);
     // No way to make a key on a build whose crypto failed the self-test.
-    const bool ok = MeshTalk::selfTestOk();
     chrome(t, "[ BACK ]", ok ? "[ ROLL ]" : nullptr, ok ? "[ ENTER ]" : nullptr);
 }
 
-void drawRolled(TFT_eSPI& t) {
-    int top = 30;
-    if (s_win) top = window(t, "New phrase") + 2;
-    else       title(t, "NEW PHRASE");
+void drawRolled(TFT_eSPI& t, uint32_t now) {
     const char* words[MeshMsg::PHRASE_WORDS];
     for (int i = 0; i < MeshMsg::PHRASE_WORDS; i++) words[i] = MeshMsg::WORDS[s_rolled[i]];
-    const int y = bigWords(t, top, words, Theme::VAPOR_YELLOW);
-    para(t, y + 4, "Read these to your friend. On theirs: PHRASE, ENTER, and the "
-                   "same five in the same order.", Theme::W95_LIGHT);
-    chrome(t, "[ CANCEL ]", "[ AGAIN ]", "[ USE ]");
+    const Page p = plates(t, "NEW PHRASE", words, now);
+    const int y = para(t, p.x, p.y + 2, p.w, "Read these to your friend.", Theme::WHITE);
+    him(t, now, p.x, para(t, p.x, y + 5, p.w, "On theirs: PHRASE, ENTER, same order.", Theme::CYAN), p.w);
+    chrome(t, "[ CANCEL ]", "[ REROLL ]", "[ USE ]");
 }
 
 void countLetters() {
@@ -240,27 +183,16 @@ void countLetters() {
     s_lettersCounted = true;
 }
 
-// The phrase so far on one small line: the words already chosen, then the one
-// being chosen (its letter, once there is one), then a dash per word to go.
-// It is only there to say where you are, and every row it does not take goes
-// to the keys.
-void progress(TFT_eSPI& t, int y) {
-    t.setTextSize(1);
-    // One dark strip under the whole line. Each piece prints with the ground
-    // colour behind it, and over a bright background those separate little
-    // boxes read as blocks rather than as dashes.
-    t.fillRect(4, y - 2, t.width() - 8, t.fontHeight() + 4, Theme::BG);
-    int x = 8;
-    for (int i = 0; i < MeshMsg::PHRASE_WORDS; i++) {
-        char cur[3] = { s_letter ? s_letter : '_', s_letter ? '_' : '\0', '\0' };
-        const char* s = i < s_pickN ? MeshMsg::WORDS[s_picked[i]]
-                      : i == s_pickN ? cur : "-";
-        t.setTextColor(i < s_pickN ? Theme::CYAN : i == s_pickN ? Theme::VAPOR_PINK
-                                                                : Theme::W95_SHADOW, Theme::BG);
-        t.setCursor(x, y);
-        t.print(s);
-        x += t.textWidth(s) + 6;
-    }
+// The phrase so far, five little plates: the words already chosen, the one
+// being chosen (its letter, once there is one), and the ones to go.
+void progress(TFT_eSPI& t, int y, int h) {
+    const int w = t.width() - 8, kw = (w + 3) / MeshMsg::PHRASE_WORDS - 3;
+    const char cur[3] = { s_letter ? s_letter : '?', s_letter ? '_' : '\0', '\0' };
+    uint8_t size = 1;
+    for (int i = 0; i < s_pickN; i++) size = std::min(size, MeshUi::fit(t, MeshMsg::WORDS[s_picked[i]], kw, h, size));
+    for (int i = 0; i < MeshMsg::PHRASE_WORDS; i++)
+        MeshUi::key(t, 4 + i * (w + 3) / MeshMsg::PHRASE_WORDS, y, kw, h, i < s_pickN ? MeshMsg::WORDS[s_picked[i]] : i == s_pickN ? cur : "",
+                    i == s_pickN, i == s_pickN ? Theme::VAPOR_PINK : i < s_pickN ? Theme::VAPOR_YELLOW : 0, size);
 }
 
 // Picking is two steps, and only one of them is on screen at a time: the
@@ -268,16 +200,17 @@ void progress(TFT_eSPI& t, int y) {
 // slots, all 26 letters and up to eighteen words at once, which made every
 // one of them too small to hit reliably with a finger on a resistive panel.
 // Splitting them gives each step the whole screen.
-void drawPick(TFT_eSPI& t) {
-    const int w = t.width(), h = t.height();
-    const bool port = h > w;
+void drawPick(TFT_eSPI& t, uint32_t now) {
+    const int w = t.width();
+    const bool port = t.height() > w;
     const int M = 4, G = 4, avail = w - 2 * M;
     char tb[20];
     snprintf(tb, sizeof tb, "WORD %u OF 5", (unsigned)(s_pickN + 1));
-    title(t, tb);
-    progress(t, 28);
+    MeshUi::page(t, now, MeshUi::headH());
+    MeshUi::header(t, tb, nullptr, Theme::BI_SQUAD);
+    const int ph = t.height() < 200 ? 11 : Theme::large() ? 24 : 18, top = MeshUi::headH() + ph + 6, gridH = barY(t) - 4 - top;
+    progress(t, MeshUi::headH() + 3, ph);
 
-    const int top = 42, bottom = h - btnH() - 6 - 6, gridH = bottom - top;
     s_wordN = 0;
     for (bool& on : s_letterOn) on = false;
 
@@ -288,7 +221,6 @@ void drawPick(TFT_eSPI& t) {
         const int cols = port ? 5 : 7, rows = (26 + cols - 1) / cols;
         const int lw = (avail - (cols - 1) * G) / cols;
         const int lh = (gridH - (rows - 1) * G) / rows;
-        t.setTextSize(3);
         for (int i = 0; i < 26; i++) {
             const int r = i / cols, c = i % cols;
             const int inRow = (26 - r * cols) < cols ? 26 - r * cols : cols;
@@ -298,12 +230,8 @@ void drawPick(TFT_eSPI& t) {
             // A letter no word starts with is drawn, so the alphabet still
             // reads as one, but cannot be pressed.
             s_letterOn[i] = s_letterWords[i] > 0;
-            t.fillRect(x, y, lw, lh, Theme::BG);
-            t.drawRect(x, y, lw, lh, s_letterOn[i] ? Theme::CYAN : Theme::W95_SHADOW);
             const char s[2] = { (char)('A' + i), '\0' };
-            t.setTextColor(s_letterOn[i] ? Theme::WHITE : Theme::W95_SHADOW, Theme::BG);
-            t.setCursor(x + (lw - t.textWidth(s)) / 2, y + (lh - t.fontHeight()) / 2);
-            t.print(s);
+            MeshUi::key(t, x, y, lw, lh, s, false, s_letterOn[i] ? Theme::WHITE : MeshUi::face(120), 4);
         }
         return;
     }
@@ -318,20 +246,14 @@ void drawPick(TFT_eSPI& t) {
     const int rows = (s_wordN + cols - 1) / cols;
     const int gw = (avail - (cols - 1) * G) / cols;
     int gh = rows ? (gridH - (rows - 1) * G) / rows : gridH;
-    if (gh > 34) gh = 34;
+    if (gh > (Theme::large() ? 56 : 40)) gh = Theme::large() ? 56 : 40;
+    uint8_t size = 3;                                  // the same letters for all of them
+    for (uint8_t i = 0; i < s_wordN; i++)
+        while (size > 1 && (t.setTextSize(size), t.textWidth(MeshMsg::WORDS[s_wordIdx[i]]) > gw - 8 || t.fontHeight() > gh)) size--;
     for (uint8_t i = 0; i < s_wordN; i++) {
         const int x = M + (i % cols) * (gw + G), y = top + (i / cols) * (gh + G);
         s_wordRect[i] = { (int16_t)x, (int16_t)y, (int16_t)gw, (int16_t)gh };
-        t.fillRect(x, y, gw, gh, Theme::BG);
-        t.drawRect(x, y, gw, gh, Theme::CYAN);
-        const char* wd = MeshMsg::WORDS[s_wordIdx[i]];
-        // Eight letters at size 2 is 96 pixels, and the narrowest key is 101.
-        // Size 1 is only the fallback in case a longer word is ever added.
-        t.setTextSize(2);
-        if (t.textWidth(wd) > gw - 4) t.setTextSize(1);
-        t.setTextColor(Theme::WHITE, Theme::BG);
-        t.setCursor(x + (gw - t.textWidth(wd)) / 2, y + (gh - t.fontHeight()) / 2);
-        t.print(wd);
+        MeshUi::key(t, x, y, gw, gh, MeshMsg::WORDS[s_wordIdx[i]], false, 0, size);
     }
 }
 
@@ -348,15 +270,19 @@ void pickBack() {
     s_mode = Mode::SHOW;
 }
 
+// Measured: 2.75 s at MeshMsg::ITERS on an ESP32. Said plainly, because the
+// screen does not move while it runs and a frozen screen with no warning looks
+// like a crash.
 void drawStretch(TFT_eSPI& t) {
-    title(t, "STRETCHING");
-    // Measured: 2.75 s at MeshMsg::ITERS on an ESP32. Said plainly, because
-    // the screen does not move while it runs and a frozen screen with no
-    // warning looks like a crash.
-    const int y = para(t, 34, "Turning five words into a key. This takes about three seconds, "
-                              "and the screen will freeze until it is done.", Theme::W95_LIGHT);
-    para(t, y + 6, "That is on purpose: every guess an attacker makes has to take "
-                "that long too. It only happens when you set a phrase.", Theme::W95_LIGHT);
+    const char* words[MeshMsg::PHRASE_WORDS];
+    char buf[MeshMsg::PHRASE_TEXT_MAX];
+    snprintf(buf, sizeof buf, "%s", s_pending);
+    int n = 0;
+    for (char* p = strtok(buf, " "); p && n < MeshMsg::PHRASE_WORDS; p = strtok(nullptr, " ")) words[n++] = p;
+    while (n < MeshMsg::PHRASE_WORDS) words[n++] = "";
+    const Page p = plates(t, "MAKING YOUR KEY", words, 0);
+    const int y = para(t, p.x, p.y + 2, p.w, "The screen stops for three seconds.", Theme::WHITE);
+    para(t, p.x, y + 5, p.w, "Slow on purpose: anybody guessing waits too.", Theme::CYAN);
 }
 
 void startStretch() {
@@ -384,8 +310,7 @@ void uiMeshPhraseInit(TFT_eSPI& t) {
 bool uiMeshPhraseDone() { return s_done; }
 
 void uiMeshPhraseTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
-    (void)now;
-    const int w = t.width(), h = t.height();
+    (void)eng; (void)advance;
 
     // The stretch blocks for about a second. It runs on the tick AFTER the
     // "stretching" frame has been drawn and pushed, so the screen says what
@@ -397,17 +322,11 @@ void uiMeshPhraseTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, boo
         s_mode      = Mode::SHOW;
     }
 
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 110);
-
     for (bool& b : s_btnOn) b = false;
-    s_win = Theme::large() && (s_mode == Mode::SHOW || s_mode == Mode::ROLLED);
     switch (s_mode) {
-        case Mode::SHOW:    drawShow(t); break;
-        case Mode::ROLLED:  drawRolled(t); break;
-        case Mode::PICK:    drawPick(t); chrome(t, "[ BACK ]", nullptr, "[ CANCEL ]"); break;
+        case Mode::SHOW:    drawShow(t, now); break;
+        case Mode::ROLLED:  drawRolled(t, now); break;
+        case Mode::PICK:    drawPick(t, now); chrome(t, "[ BACK ]", nullptr, "[ CANCEL ]"); break;
         case Mode::STRETCH: drawStretch(t); s_stretchShown = true; break;
     }
 }
@@ -420,12 +339,12 @@ void uiMeshPhraseTouch(int x, int y) {
         case Mode::SHOW:
             if (s_showRow.w && inRect(s_showRow, x, y)) { Settings::togglePhraseShown(); return; }
             if (b == 0) s_done = true;
-            else if (b == 1) { MeshTalk::rollPhrase(s_rolled); s_status = nullptr; s_mode = Mode::ROLLED; }
+            else if (b == 1) { MeshTalk::rollPhrase(s_rolled); s_status = nullptr; s_mode = Mode::ROLLED; s_rollAt = millis(); }
             else if (b == 2) { s_pickN = 0; s_letter = 0; s_status = nullptr; s_mode = Mode::PICK; }
             break;
         case Mode::ROLLED:
             if (b == 0) s_mode = Mode::SHOW;
-            else if (b == 1) MeshTalk::rollPhrase(s_rolled);
+            else if (b == 1) { MeshTalk::rollPhrase(s_rolled); s_rollAt = millis(); }
             else if (b == 2 && MeshMsg::phraseText(s_rolled, s_pending, sizeof s_pending)) startStretch();
             break;
         case Mode::PICK:

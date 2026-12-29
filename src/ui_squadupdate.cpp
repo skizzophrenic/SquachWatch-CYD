@@ -1,6 +1,8 @@
 // SquachWatch-CYD — UPDATE SQUAD screen. See ui_squadupdate.h.
 #if SQUACH_MESH
 #include "ui_squadupdate.h"
+#include "mesh_ui.h"
+#include "ui_settings.h"
 #include "theme.h"
 #include "privacy.h"
 #include "settings.h"
@@ -9,6 +11,7 @@
 #include "meshtalk.h"
 #include "detection.h"   // the scan behind SHARE WIFI
 #include <Arduino.h>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
@@ -30,31 +33,7 @@ uint32_t s_sentAt  = 0;
 char     s_tally[TALLY_N][13];
 uint8_t  s_tallyN  = 0;
 
-struct Geom { int shareY, shareH, sendX, sendY, sendW, sendH; };
-
-Geom geom(TFT_eSPI& t) {
-    Geom g;
-    t.setTextSize(Theme::upSize(2));
-    g.shareH = t.fontHeight() + 10;
-    t.setTextSize(1);
-    g.shareY = Theme::LIST_TOP + Theme::listHeadingH() + 4 + Theme::bodyY(12 * 3) + 6;
-    g.sendW  = 150;
-    g.sendX  = (t.width() - g.sendW) / 2;
-    g.sendY  = t.height() - Theme::pinnedBackH(t.width()) - btnH() - 8;
-    g.sendH  = btnH();
-    if (Theme::compact()) { g.shareH = 16; g.shareY = 55; g.sendH = 20; g.sendY = 95; }
-    return g;
-}
-
-bool in(int x, int y, int bx, int by, int bw, int bh) {
-    return x >= bx - SLOP && x <= bx + bw + SLOP && y >= by - SLOP && y <= by + bh + SLOP;
-}
-
-void line(TFT_eSPI& t, int y, uint16_t c, const char* s) {
-    t.setTextColor(c, Theme::BG);
-    t.setCursor(8, y);
-    t.print(s);
-}
+MeshUi::Rect s_row = { 0, 0, 0, 0 };   // SHARE WIFI
 } // namespace
 
 void uiSquadUpdateInit(TFT_eSPI& t) {
@@ -117,91 +96,68 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     pickShareNetwork(eng);
     if (s_shareIdx < 0)        s_share = false;   // nothing to share: the row cannot be on
     else if (!s_shareSet)      s_share = true;    // the scan found one: on, until said otherwise
-    const int w = t.width(), h = t.height();
-    Theme::pageBackdrop(t, now);
-    { const int top = Theme::titleBarH() + 4; Theme::textPanel(t, top, geom(t).sendY - (Theme::compact() ? 3 : 6) - top); }
-    Theme::titleStrip(t, "UPDATE SQUAD");
-    const Geom g = geom(t);
-    Theme::bodyFontOn(t);
-    int y = Theme::compact() ? 23 : Theme::LIST_TOP + Theme::listHeadingH() + 4;
-    const int step = Theme::compact() ? 10 : Theme::bodyY(12);
-    char buf[48];
+    const int w = t.width(), top = MeshUi::headH(), floor = MeshUi::bar(t, 0, 1).y - 5;
+    const bool tiny = Theme::compact();
+    MeshUi::page(t, now, top);
+    MeshUi::header(t, "UPDATE SQUAD", nullptr, Theme::BI_SQUAD);
+    char buf[80];
+    int y = top + (tiny ? 3 : 7);
+    s_row = { 0, 0, 0, 0 };
+    MeshUi::textOn(t);
 
     if (!s_sent) {
-        line(t, y, Theme::WHITE, "Tells every SquachWatch in range with");
-        y += step;
-        snprintf(buf, sizeof buf, "your phrase to update to %s,", OtaCore::runningVersion());
-        line(t, y, Theme::WHITE, buf);
-        y += step;
-        line(t, y, Theme::WHITE, "the version this one runs.");
-
-        // The SHARE WIFI row, a settings row in shape.
-        Theme::drawListRowPanel(t, w, g.shareY, g.shareH);
-        t.setTextFont(1); t.setTextSize(Theme::compact() ? 1 : Theme::upSize(2));
+        snprintf(buf, sizeof buf, "Asks every board in range that has your phrase to update to %s.", OtaCore::runningVersion());
+        y = MeshUi::words(t, w / 2, y, w - 16, buf, Theme::WHITE, 3) + (tiny ? 2 : 6);
+        // SHARE WIFI: one row, with the switch from Settings at the end of it.
         const bool can = s_shareIdx >= 0;
-        t.setTextColor(can ? Theme::VAPOR_PINK : Theme::blend(Theme::BG, Theme::VAPOR_PINK, 110), Theme::BG);
-        t.setCursor(8, g.shareY + (g.shareH - t.fontHeight()) / 2);
+        const int rh = tiny ? 17 : Theme::large() ? 48 : 34;
+        s_row = { 4, (int16_t)y, (int16_t)(w - 8), (int16_t)rh };
+        MeshUi::key(t, 4, y, w - 8, rh, "");
+        if (!tiny) Theme::picture(t, Theme::BI_WIFI, 14, y + (rh - 14) / 2, 1, can ? Theme::VAPOR_YELLOW : MeshUi::face(150));
+        t.setTextFont(1); t.setTextSize(tiny ? 1 : 2);
+        t.setTextColor(can ? Theme::WHITE : MeshUi::face(170));
+        t.setCursor(tiny ? 10 : 36, y + (rh - t.fontHeight()) / 2 + 1);
         t.print("SHARE WIFI");
-        const char* v = can ? (s_share ? "ON" : "OFF") : "--";
-        t.setTextColor(can ? Theme::WHITE : Theme::blend(Theme::BG, Theme::WHITE, 110), Theme::BG);
-        t.setCursor(w - 18 - t.textWidth(v), g.shareY + (g.shareH - t.fontHeight()) / 2);
-        t.print(v);
-        Theme::bodyFontOn(t);
-        y = g.shareY + g.shareH + 4;
-        if (can)
-        {
+        if (can) uiSettingsSwitch(t, w - 12, y + rh / 2, s_share, Theme::GREEN, MeshUi::face());
+        t.setTextSize(1);
+        MeshUi::textOn(t);
+        if (can) {
             char pv[40];
-            snprintf(buf, sizeof buf, "%s, used once and forgotten.",
-                     Privacy::name(OtaWifi::savedSsidAt((uint8_t)s_shareIdx), pv, sizeof pv));
-        }
-        else if (!s_scanDone)
-            snprintf(buf, sizeof buf, "Looking for a network to share...");
-        else if (!OtaWifi::hasSaved())
-            snprintf(buf, sizeof buf, "No network saved here to share.");
-        else
+            snprintf(buf, sizeof buf, "%s, used once and forgotten.", Privacy::name(OtaWifi::savedSsidAt((uint8_t)s_shareIdx), pv, sizeof pv));
+        } else
             // The whole point of the scan: a board away from home would
             // otherwise hand out the password to a network nobody here can
             // see, and the boards it told could never act on it.
-            snprintf(buf, sizeof buf, "None of your networks are in range.");
-        line(t, y, Theme::W95_LIGHT, buf);
-        if (!Theme::compact()) line(t, y + Theme::bodyY(12), Theme::W95_LIGHT, "Boards with their own WiFi use that.");
-
-        Theme::drawPageButton(t, g.sendX, g.sendY, g.sendW, g.sendH, "SEND", false);
+            snprintf(buf, sizeof buf, "%s", !s_scanDone ? "Looking for a network to share..." : !OtaWifi::hasSaved() ? "No network saved here to share."
+                                                                                              : "None of your networks are in range.");
+        y = MeshUi::words(t, w / 2, y + rh + (tiny ? 2 : 5), w - 16, buf, Theme::CYAN, 2);
+        if (!tiny) y = MeshUi::words(t, w / 2, y, w - 16, "Boards with their own WiFi use that.", Theme::W95_LIGHT, 2);
+        const float k = std::min((floor - y - 4) / 66.0f, 2.4f);
+        if (k > 0.6f && !Settings::serious()) MeshUi::stand(t, nullptr, w / 2, floor, now, k);
     } else {
         const uint32_t left = (now - s_sentAt < 60000u) ? (60000u - (now - s_sentAt)) / 1000u : 0;
         if (left) snprintf(buf, sizeof buf, "Sent. On the air for %lu s more.", (unsigned long)left);
         else      snprintf(buf, sizeof buf, "Sent. Boards report back here.");
-        line(t, y, Theme::WHITE, buf);
-        y += Theme::bodyY(12);
-        line(t, y, Theme::W95_LIGHT, "Each one joins WiFi, installs, restarts,");
-        y += Theme::bodyY(12);
-        line(t, y, Theme::W95_LIGHT, "and says so. A minute or two each.");
-        y += Theme::bodyY(18);
-        if (s_tallyN == 0) {
-            line(t, y, Theme::CYAN, "Nobody yet.");
-        } else {
-            t.setTextFont(1); t.setTextSize(Theme::upSize(2));
-            const int colW = w / 2;
-            for (uint8_t i = 0; i < s_tallyN; i++) {
-                const int cx = 8 + (i % 2) * colW, cy = y + (i / 2) * (t.fontHeight() + 4);
-                if (cy + t.fontHeight() > h - Theme::pinnedBackH(t.width()) - 4) break;
-                t.setTextColor(Theme::GREEN, Theme::BG);
-                t.setCursor(cx, cy);
-                t.print(s_tally[i]);
-            }
-            Theme::bodyFontOn(t);
+        y = MeshUi::words(t, w / 2, y, w - 16, buf, Theme::WHITE, 2);
+        y = MeshUi::words(t, w / 2, y, w - 16, "Each one updates and says so. A minute or two each.", Theme::CYAN, 2) + (tiny ? 2 : 6);
+        if (!s_tallyN) MeshUi::words(t, w / 2, y + 4, w - 16, "Nobody yet.", Theme::VAPOR_YELLOW, 1);
+        const int kh = tiny ? 14 : Theme::large() ? 38 : 26, kw = (w - 12) / 2;
+        for (uint8_t i = 0; i < s_tallyN && y + i / 2 * (kh + 4) + kh <= floor; i++) {
+            const int kx = 4 + (i & 1) * (kw + 4), ky = y + i / 2 * (kh + 4);
+            MeshUi::key(t, kx, ky, kw, kh, s_tally[i], false, Theme::GREEN, 2, tiny ? 0 : 20);
+            if (!tiny) Theme::picture(t, Theme::BI_CHECK, kx + 8, ky + (kh - 14) / 2, 1, Theme::GREEN);
         }
     }
-    Theme::bodyFontOff(t);
-    Theme::drawPinnedBack(t);
+    t.setTextFont(1);
+    MeshUi::button(t, MeshUi::bar(t, 0, s_sent ? 1 : 2), "[ BACK ]");
+    if (!s_sent) MeshUi::button(t, MeshUi::bar(t, 1, 2), "[ SEND ]");
 }
 
 SquadUpdateHit uiSquadUpdateHit(TFT_eSPI& t, int x, int y) {
-    if (Theme::pinnedBackHit(x, y, t.width(), t.height())) return SquadUpdateHit::BACK;
+    if (MeshUi::bar(t, 0, s_sent ? 1 : 2).has(x, y)) return SquadUpdateHit::BACK;
     if (s_sent) return SquadUpdateHit::NONE;
-    const Geom g = geom(t);
-    if (in(x, y, 3, g.shareY, t.width() - 10, g.shareH)) return SquadUpdateHit::SHARE;
-    if (in(x, y, g.sendX, g.sendY, g.sendW, g.sendH))     return SquadUpdateHit::SEND;
+    if (s_row.has(x, y)) return SquadUpdateHit::SHARE;
+    if (MeshUi::bar(t, 1, 2).has(x, y)) return SquadUpdateHit::SEND;
     return SquadUpdateHit::NONE;
 }
 #endif // SQUACH_MESH

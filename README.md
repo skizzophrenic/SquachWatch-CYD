@@ -1002,7 +1002,7 @@ doing. Offering it is defensible; switching it on quietly would not be.
 </p>
 
 Two SquachWatches that share a five-word phrase can message each other: one
-of 24 ready-made lines, or up to 48 characters typed on the payphone or the
+of 48 ready-made lines, or up to 48 characters typed on the payphone or the
 QWERTY board. A message arrives as a **red** bubble with the sender's name in
 it, so it is never mistaken for the Squachys' own chatter, and nothing is sent
 until you have confirmed it.
@@ -1064,8 +1064,8 @@ row at arm's length and the gauge says **CAUGHT!**, Squachy bounces, and the
 light on the back flashes green. The fox needs TRANSMIT on; the hunters need
 DETECT on, which they have if they can see the SQUAD screen at all.
 
-**SHOW PHRASE** on the PHRASE screen is on by default. Off, the five words
-become dashes, the board never prints them, and the only way into the squad
+The eye on the PHRASE screen says **SHOWN** out of the box. Tap it to hide
+them: the five words become dashes, the board never prints them, and the only way into the squad
 from that board's side is ADD TO SQUAD, in person.
 
 ### Smaller things

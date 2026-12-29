@@ -55,6 +55,9 @@ bool             uiDeskHitAlert(int x, int y, uint32_t now);
 // inbox would.
 bool uiDeskHitMessage(int x, int y);
 
+// GLOW TUBES' digits in a row of their own, middled on cx: 53k tall, 38k each.
+void uiDeskTubes(TFT_eSPI& t, int cx, int y, float k, const char* digits, uint32_t now);
+
 // True for a few seconds after a focus block ends: main.cpp lights the LED
 // green off this, the same way HUNT's CAUGHT does.
 bool uiDeskChime(uint32_t now);

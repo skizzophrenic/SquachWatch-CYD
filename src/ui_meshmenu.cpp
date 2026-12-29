@@ -8,10 +8,62 @@
 #include "squachy.h"
 #include "detection.h"
 #include "meshtalk.h"
+#include "ui_cards.h"
 #include <Arduino.h>
 #include <string.h>
 #include <stdio.h>
 
+#if SQW_GRID
+namespace {
+int g_scroll = 0;            // which page of them, on a screen that needs two
+void cardGet(uint8_t i, UiCard& c) {
+    switch ((MeshMenuRow)i) {
+        // Said as what they do: "DETECT off, TRANSMIT on" is not self-evidently
+        // "they can see you but you cannot see them".
+        case MeshMenuRow::DETECT:   c.label = "DETECT: SEE THEM";  c.value = Settings::meshDetectLabel(); break;
+        case MeshMenuRow::TRANSMIT: c.label = "TRANSMIT: BE SEEN"; c.value = Settings::meshTransmitLabel(); break;
+        // On but not working says what it is waiting for. A switch that cannot
+        // be turned on should not look like one that merely isn't.
+        case MeshMenuRow::MESSAGES:
+            c.label = "MESSAGES";
+            c.value = !MeshTalk::selfTestOk() ? "CRYPTO FAILED" : !Settings::messagesOn() ? "OFF" : !MeshTalk::havePhrase() ? "NEEDS A PHRASE"
+                    : !Settings::meshDetect() ? "NEEDS DETECT" : !Settings::meshTransmit() ? "READ ONLY" : "ON";
+            break;
+        // Serious catches shared with the squad. Dim when it is on but cannot
+        // do anything: no messages, or no phrase to seal them with.
+        case MeshMenuRow::HEADSUP:
+            c.label = "HEADS-UP"; c.value = Settings::meshHeadsUp() ? "ON" : "OFF"; c.dim = Settings::meshHeadsUp() && !MeshTalk::ready();
+            break;
+        case MeshMenuRow::CROWD:    c.label = "CROWD"; c.value = Settings::meshCrowdLabel(); break;
+        case MeshMenuRow::SQUAD: {  // everybody who has ever held the phrase, here or not
+            const uint8_t k = MeshTalk::rosterCount();
+            c.label = "SQUAD"; c.value = c.buf;
+            if (k) snprintf(c.buf, sizeof c.buf, "%u MEMBER%s >", (unsigned)k, k == 1 ? "" : "S"); else snprintf(c.buf, sizeof c.buf, "NOBODY YET >");
+            break;
+        }
+        // Never the phrase itself. This screen is looked at over shoulders.
+        case MeshMenuRow::PHRASE:   c.label = "PHRASE"; c.value = MeshTalk::havePhrase() ? "SET >" : "NOT SET >"; break;
+        case MeshMenuRow::NAME: {
+            const char* nm = Squachy::customName();
+            c.label = "NAME"; c.value = c.buf; snprintf(c.buf, sizeof c.buf, "%s >", nm ? nm : Squachy::nickname());
+            break;
+        }
+        default: break;
+    }
+}
+} // namespace
+void uiMeshMenuScroll(int delta) { g_scroll += delta; if (g_scroll < 0) g_scroll = 0; }
+void uiMeshMenuInit(TFT_eSPI& t) { g_scroll = 0; t.fillRect(0, 0, t.width(), t.height(), Theme::BG); }
+void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
+    (void)eng; (void)advance;
+    uiCardsPage(t, now, "SQUACHMESH", Theme::PINK, (uint8_t)MeshMenuRow::BACK, cardGet, g_scroll);
+}
+MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
+    (void)t; (void)screenW; (void)screenH;
+    const int i = uiCardsHit(x, y);
+    return i < 0 ? MeshMenuRow::NONE : (MeshMenuRow)i;
+}
+#else
 namespace {
 
 // Under the heading. Asked at draw time: the heading grows on the large
@@ -207,5 +259,6 @@ MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screen
     if (idx < 0 || idx >= (int)ROW_N) return MeshMenuRow::NONE;
     return (MeshMenuRow)idx;
 }
+#endif // SQW_GRID
 
 #endif // SQUACH_MESH

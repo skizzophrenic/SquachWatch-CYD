@@ -28,7 +28,7 @@ bool uiSquadRosterMode();
 const uint8_t* uiSquadSelectedMac();
 const char*    uiSquadSelectedName();
 
-void     uiSquadInit(TFT_eSPI& t, bool roster = false);
+void     uiSquadInit(TFT_eSPI& t, bool roster = false, bool keep = false);   // keep: whoever was picked stays picked
 // The engine is read for the backdrop and for whether the board showing is
 // already the hunt target.
 // `advance` is false on the second of the 3.5"'s two band passes -- the

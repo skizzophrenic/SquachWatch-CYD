@@ -58,6 +58,19 @@ COLD_RAM Message  s_hist[INBOX_N];
 COLD_CLEAR(s_hist);      // a ring, newest at s_histHead - 1
 uint8_t  s_histN = 0, s_histHead = 0;
 uint32_t s_histTotal = 0;
+COLD_RAM Message  s_sent[SENT_N];
+COLD_CLEAR(s_sent);      // and what was said here, the same way round
+uint8_t  s_sentHead = 0, s_sentN = 0;
+void said(uint32_t ctr, uint8_t canned, const char* text, uint32_t now) {
+    Message& m = s_sent[s_sentHead];
+    m = Message{};
+    m.have = m.unread = true;
+    m.canned = canned; m.text = text != nullptr;
+    if (text) snprintf(m.body, sizeof m.body, "%s", text);
+    m.at = now; m.ctr = ctr;
+    s_sentHead = (uint8_t)((s_sentHead + 1) % SENT_N);
+    if (s_sentN < SENT_N) s_sentN++;
+}
 EmoteIn  s_emote = {};
 bool     s_emoteHave = false;
 NudgeIn   s_nudge = {};
@@ -397,6 +410,11 @@ void deliver(const Slot& s, uint32_t now) {
         uint32_t mc = 0;
         if (MeshMsg::openRead(MeshCrypto::impl(), s.nmac, s.data, s.len, ctr, mc) == MeshMsg::Open::OK) {
             squadNote(s.mac, now);
+            for (uint8_t i = 0; i < s_sentN; i++)
+                if (s_sent[i].unread && s_sent[i].ctr == mc) {
+                    s_sent[i].unread = false;
+                    snprintf(s_sent[i].from, sizeof s_sent[i].from, "%s", s.name[0] ? s.name : "SOMEONE");
+                }
             if (mc == s_sentCtr) {
                 s_readHave = true;
                 snprintf(s_readBy, sizeof s_readBy, "%s", s.name[0] ? s.name : "SOMEONE");
@@ -738,6 +756,7 @@ Send send(uint8_t canned, uint32_t now) {
     if (n == 0) return Send::FAILED;
     s_outLen[0] = (uint8_t)n;
     onAir(1, now);
+    said(c, canned, nullptr, now);
     Serial.printf("[meshtalk] sending #%lu: %s\n", (unsigned long)c, MeshMsg::CANNED[canned]);
     return Send::OK;
 }
@@ -757,6 +776,7 @@ Send sendText(const char* text, uint32_t now) {
         s_outLen[p] = (uint8_t)n;
     }
     onAir(total, now);
+    said(base, 0, text, now);
     Serial.printf("[meshtalk] sending #%lu (%u parts): %s\n",
                   (unsigned long)base, (unsigned)total, text);
     return Send::OK;
@@ -907,6 +927,7 @@ InviteState inviteState()    { return s_invState; }
 bool        inviteIsInviter() { return s_invInviter; }
 const char* inviteWhy()      { return s_invWhy; }
 const char* invitePeerName() { return s_invPeerName; }
+const uint8_t* invitePeerMac() { return s_invPeerMac; }
 uint16_t    inviteCode()     { return s_invCode; }
 uint32_t    inviteSince()    { return s_invSince; }
 bool        inviteConfirmed(){ return s_invConfirmed; }
@@ -1064,6 +1085,8 @@ void forget() {
     s_inbox      = Message{};
     for (uint8_t i = 0; i < INBOX_N; i++) s_hist[i] = Message{};
     s_histN = 0; s_histHead = 0;
+    for (uint8_t i = 0; i < SENT_N; i++) s_sent[i] = Message{};
+    s_sentN = 0; s_sentHead = 0;
     s_emoteHave  = false;
     s_nudgeHave  = false;
     s_updatedHave = false;
@@ -1233,6 +1256,8 @@ const Message& inboxAt(uint8_t i) {
     if (i >= s_histN) return s_inbox;
     return s_hist[(s_histHead + INBOX_N - 1 - i) % INBOX_N];
 }
+uint8_t        sentCount() { return s_sentN; }
+const Message& sentAt(uint8_t i) { return s_sent[(s_sentHead + SENT_N - 1 - (i < s_sentN ? i : 0)) % SENT_N]; }
 void markRead() {
     // Opening a message is the moment to say so: once, on the next tick,
     // if this board transmits at all. A reader with TRANSMIT off leaves the

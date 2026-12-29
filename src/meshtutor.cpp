@@ -103,17 +103,17 @@ void drawCard(TFT_eSPI& t, bool atTop) {
     const int ch = 16 + n * lh + (hn ? lh + 2 : 0) + 4;
     const int cx = 4, cy = atTop ? 2 : h - ch - 2;
 
-    t.fillRect(cx, cy, cw, ch, Theme::BG);
-    t.drawRect(cx, cy, cw, ch, Theme::VAPOR_PINK);
-    t.drawRect(cx + 1, cy + 1, cw - 2, ch - 2, Theme::PURPLE);
+    const uint16_t face = Theme::blend(Theme::BG, Theme::PURPLE, 72);
+    t.fillRoundRect(cx, cy, cw, ch, 8, Theme::VAPOR_PINK);
+    t.fillRoundRect(cx + 2, cy + 2, cw - 4, ch - 4, 6, face);
 
     char hd[20];
     snprintf(hd, sizeof hd, "MESSAGES %u/%u", (unsigned)s_step, (unsigned)STEPS);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
+    t.setTextColor(Theme::VAPOR_PINK);
     t.setCursor(cx + 6, cy + 5);
     t.print(hd);
     const int kw = t.textWidth("SKIP");
-    t.setTextColor(Theme::W95_LIGHT, Theme::BG);
+    t.setTextColor(Theme::W95_LIGHT);
     t.setCursor(cx + cw - 6 - kw, cy + 5);
     t.print("SKIP");
     // A finger-sized corner rather than the four letters.
@@ -123,14 +123,14 @@ void drawCard(TFT_eSPI& t, bool atTop) {
     s_kh = 22;
 
     int y = cy + 16;
-    t.setTextColor(Theme::WHITE, Theme::BG);
+    t.setTextColor(Theme::WHITE);
     for (uint8_t i = 0; i < n; i++) {
         t.setCursor(cx + 6, y);
         t.print(lines[i]);
         y += lh;
     }
     if (hn) {
-        t.setTextColor(Theme::CYAN, Theme::BG);
+        t.setTextColor(Theme::CYAN);
         t.setCursor(cx + cw - 6 - t.textWidth(hn), y + 2);
         t.print(hn);
     }

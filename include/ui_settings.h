@@ -179,6 +179,8 @@ void uiSettingsToggleShowAll();    // the SHOW ALL row; off again at the next vi
 bool uiSettingsFunHidden();
 
 void uiSettingsInit(TFT_eSPI& t);
+// The switch its rows end in, for a row somewhere else: ends at xRight, over `under`.
+void uiSettingsSwitch(TFT_eSPI& t, int xRight, int cy, bool on, uint16_t c, uint16_t under);
 // Back from one of Settings' own screens: same page, same scroll (main.cpp
 // decides which of the two applies).
 void uiSettingsResume(TFT_eSPI& t);
