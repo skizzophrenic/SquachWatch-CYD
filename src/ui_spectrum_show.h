@@ -298,22 +298,37 @@ static void cityPaint() {
 }
 
 // ===== SURF REPORT =====
-struct WaveState { int z, yb, yt, amp, ft, sl, all; float yaw, fr; bool tall, wd, red; float x0[27], hw[27]; int16_t by[27], hi[27]; int front[COLS / 2 + 1]; uint8_t* h; uint16_t* c; /* every wave's height and colour, a column in two */ int cutMhz, cutX, cutY; };
+struct WaveState { int z, yb, yt, amp, ft, sl, all, n, ago, ride; float yaw, fr, at, sun, bob[3]; bool tall, wd, red; uint8_t live[RC]; float x0[27], hw[27]; int16_t by[27], hi[27]; int front[COLS / 2 + 1]; uint8_t* h; uint16_t* c; /* every wave's height and colour, a column in two */ int cutMhz, cutX, cutY; };
 static WaveState* O = nullptr;
 static float seaY(float u) { return O->yb - (O->yb - O->yt) * (1 - powf(1 - u, 1.8f)); }
 static int waveV(const uint8_t* q, float f) { const float p = ((V.lo - 2402) + f * V.span) * RC / 80; const int i = clampv((int)p, 0, RC - 1), j = i + 1 < RC ? i + 1 : i; return (int)(q[i] + (q[j] - q[i]) * clampv(p - i, 0.f, 1.f)); }
-static float waveX(float mhz) { return O->x0[0] + (mhz - V.lo) / V.span * O->hw[0]; }
+static float waveX(float mhz) { return (mhz - V.lo) / V.span * S.W; }
+// The front edge stays where it is, and is the wave coming in: on its way from
+// the height of the last one to the newest. The last one leaves it at the height
+// it has just then, so nothing starts over when the next is born. (It used to
+// slide back a row and snap to the front again, four times a second, with the
+// buoys and the surfer on it.)
+static int   waveDeep() { return s_ridgeN - 2; }                                     // how many are on their way out
+static float waveU(int i) { return i ? (i - 1 + O->fr) / waveDeep() : 0; }           // 0 at the front, 1 at the horizon
+static const uint8_t* waveRow(int i) { return i ? ridgeRow(O->ago + i) : O->live; }
+static float part(float v) { return v - floorf(v); }
 static int frontY(int x) { return O->front[clampv(x, 0, S.W - 1) / 2]; }
 static void wavePrep() {
     const int W = S.W, H = S.H, z = O->z = zOf(W), y0 = headH(), y1 = H - barH(); O->tall = H > W; O->wd = z == 2 && !O->tall; sayIt(); s_acc = rgb(255, 150, 90);
     O->red = verdict().kind == Kind::FLOODED; O->ft = (O->wd ? 26 : 33) * z; O->yb = y1 - O->ft - 3 * z; O->yt = y0 + (O->yb - y0) * 2 / 5; O->amp = (O->yb - y0) * 42 / 100;
     if (V.swing) V.yaw = .6f * sinf(s_t * .35f);
     O->all = 0; for (int c = 1; c <= 13; c++) O->all += channelPct(c);
-    O->yaw = V.yaw; O->fr = (s_n % 3 + s_lag) / 3.f;
-    const int n = s_ridgeHave; O->sl = n > 3 ? clampv(V.slice >= 0 ? V.slice : (int)(s_t * 1.6f) % (n - 2) + 1, 0, n - 2) : -1;
-    for (int i = 0; i < n; i++) { const float u = (i + O->fr) / s_ridgeN; O->by[i] = (int16_t)seaY(u); O->hw[i] = W * (1 - .5f * u); O->x0[i] = (W - O->hw[i]) / 2 + O->yaw * u * W * .34f; }
-    for (int x = 0; x < W; x += 2) { const float f = n ? (x - O->x0[0]) / O->hw[0] : -1; O->front[x / 2] = f < 0 || f >= 1 ? O->yb : O->by[0] - waveV(ridgeRow(0), f) * O->amp / 100; }
-    if (O->sl >= 0) { const uint8_t* q = ridgeRow(O->sl); int g = 0; for (int i = 1; i < RC; i++) if (q[i] > q[g]) g = i; O->cutMhz = 2402 + (g * 80 + 40) / RC; const float u = (O->sl + O->fr) / s_ridgeN; O->cutX = (int)(O->x0[O->sl] + (O->cutMhz - V.lo) / V.span * O->hw[O->sl]); O->cutY = O->by[O->sl] - (int)(q[g] * O->amp * (1 - .62f * u) / 100); }
+    float at = (float)(s_n % 3) - s_behind; O->ago = at < 0; if (O->ago) at += 3; O->yaw = V.yaw; O->fr = clampv(at / 3, 0.f, .999f);
+    int n = s_ridgeHave - O->ago; if (n > waveDeep() + 1) n = waveDeep() + 1; if (n < 2) n = 0; O->n = n;
+    if (n) { const uint8_t *q0 = ridgeRow(O->ago), *q1 = ridgeRow(O->ago + 1); for (int k = 0; k < RC; k++) O->live[k] = (uint8_t)(q1[k] + ((int)q0[k] - q1[k]) * O->fr + .5f); }
+    // The one that is read out is followed all the way to the horizon, and then the next.
+    const int head = (int)(s_n / 3) - O->ago; O->sl = head - O->ride; if (O->sl < 1 || O->sl > n - 1) { O->ride = head - 1; O->sl = 1; } if (n < 4) O->sl = -1;
+    for (int i = 0; i < n; i++) { const float u = waveU(i); O->by[i] = (int16_t)seaY(u); O->hw[i] = W * (1 - .5f * u); O->x0[i] = (W - O->hw[i]) / 2 + O->yaw * u * W * .34f; }
+    for (int x = 0; x < W; x += 2) { O->front[x / 2] = n ? O->yb - waveV(O->live, (float)x / W) * O->amp / 100 : O->yb; }
+    // Heavy things take their time: the buoys, and the sun, which swells as the band fills up.
+    const float dt = s_t - O->at, ease = dt < 0 || dt > .5f ? 1 : dt; O->at = s_t; O->sun += ((17 + O->all * 30 / 1300) - O->sun) * fminf(ease * 1.5f, 1);
+    for (int i = 0; i < 3; i++) { const int x = (int)waveX(2412 + 25 * i); O->bob[i] += ((frontY(x - 6 * z) + frontY(x) + frontY(x + 6 * z)) / 3.f - O->bob[i]) * fminf(ease * 2.5f, 1); }
+    if (O->sl >= 0) { const uint8_t* q = waveRow(O->sl); int g = 0; for (int i = 1; i < RC; i++) if (q[i] > q[g]) g = i; O->cutMhz = 2402 + (g * 80 + 40) / RC; const float u = waveU(O->sl); O->cutX = (int)(O->x0[O->sl] + (O->cutMhz - V.lo) / V.span * O->hw[O->sl]); O->cutY = O->by[O->sl] - (int)(q[g] * O->amp * (1 - .62f * u) / 100); }
     columns(K->top, BINS, K->a, W);
     static const uint16_t SEA[] = { rgb(4, 10, 62), rgb(0, 86, 160), rgb(0, 220, 220), rgb(255, 70, 170), rgb(255, 214, 80), rgb(255, 255, 255) };
     const uint16_t fc = O->red ? rgb(255, 110, 30) : rgb(255, 130, 110);
@@ -322,9 +337,9 @@ static void wavePrep() {
     for (int v = 0; v < 71; v++) hot[v] = ramp(SEA, 6, .5f + v / 140.f);
     const float at0 = (V.lo - 2402) * (RC / 80.f), per = V.span * (RC / 80.f);
     for (int i = 0; i < n; i++) {
-        const float u = (i + O->fr) / s_ridgeN, df = 2 / O->hw[i]; float f = -O->x0[i] / O->hw[i]; const int a = (int)(O->amp * (1 - .62f * u)), fog = (int)(u * u * 24);
+        const float u = waveU(i), df = 2 / O->hw[i]; float f = -O->x0[i] / O->hw[i]; const int a = (int)(O->amp * (1 - .62f * u)), fog = (int)(u * u * 24);
         const uint16_t dry = mixc(ramp(SEA, 6, .05f), fc, fog); int most = 0;
-        const uint8_t* q = ridgeRow(i); uint8_t* h = O->h + (size_t)i * (W / 2); uint16_t* c = O->c + (size_t)i * (W / 2);
+        const uint8_t* q = waveRow(i); uint8_t* h = O->h + (size_t)i * (W / 2); uint16_t* c = O->c + (size_t)i * (W / 2);
         for (int x = 0; x < W / 2; x++, f += df) {
             if (f < 0 || f >= 1) { h[x] = 255; c[x] = dry; continue; }
             const float p = at0 + f * per; int b = (int)p; if (b > RC - 1) b = RC - 1; const int b1 = b + 1 < RC ? b + 1 : b; const float k = p - b;
@@ -336,18 +351,18 @@ static void wavePrep() {
     }
 }
 static void wavePaint() {
-    const int W = S.W, z = O->z, y0 = headH(), y1 = S.H - barH(), yb = O->yb, yt = O->yt, n = s_ridgeHave; const bool red = O->red; char b[40];
+    const int W = S.W, z = O->z, y0 = headH(), y1 = S.H - barH(), yb = O->yb, yt = O->yt, n = O->n; const bool red = O->red; char b[40];
     static const uint16_t SKY[] = { rgb(8, 2, 40), rgb(80, 10, 110), rgb(255, 80, 120), rgb(255, 180, 90) }, FIRE[] = { rgb(20, 0, 0), rgb(120, 10, 10), rgb(255, 110, 30) };
     // dusk
     for (int y = S.y0 > y0 ? S.y0 : y0; y < yb && y < S.y1; y++) S.r(0, y, W, 1, red ? ramp(FIRE, 3, (float)(y - y0) / (yt - y0)) : ramp(SKY, 4, (float)(y - y0) / (yt - y0)));
     if (S.y0 < (y0 + yt) / 2 + z) for (int i = 0; i < 26; i++) S.r((int)(hashf(i, 5) * W), y0 + (int)(hashf(i, 6) * (yt - y0) * .5f), z, z, WH);
-    const int sr = (17 + O->all * 30 / 1300) * z, sx = W / 2 - (int)(O->yaw * W * .22f);      // the sun swells as the band fills up
+    const int sr = (int)(O->sun * z), sx = W / 2 - (int)(O->yaw * W * .22f);
     for (int j = -sr; j <= sr * 3 / 10; j++) { const int y = yt - 2 * z + j; if (y <= y0 || (j > -sr * 2 / 5 && ((j + sr) / (3 * z)) % 2) || y < S.y0 || y >= S.y1) continue; const int q = (int)sqrtf((float)(sr * sr - j * j)); S.r(sx - q, y, q * 2, 1, mixc(VY, VP, (j + sr) * 32 * 10 / (13 * sr))); }
     // The waves, the nearest first, each drawn only where nothing nearer stands.
     int16_t* top = K->y; for (int x = 0; x < W / 2; x++) top[x] = 32767;
     const int cr = z > 1 ? 3 : 2;
     for (int i = 0; i < n && S.y0 <= yb; i++) {
-        const float u = (i + O->fr) / s_ridgeN; const int by = O->by[i], nx = i ? O->by[i - 1] : yb, shine = (int)(11 * (1 - u)); int last = -1;
+        const float u = waveU(i); const int by = O->by[i], nx = i ? O->by[i - 1] : yb, shine = (int)(11 * (1 - u)); int last = -1;
         if (nx + 1 <= S.y0) break;                  // this one and all behind it are above the strip,
         if (O->hi[i] >= S.y1) continue;             // and this one is all below it
         const uint8_t* h = O->h + (size_t)i * (W / 2); const uint16_t* c = O->c + (size_t)i * (W / 2);
@@ -365,24 +380,27 @@ static void wavePaint() {
         }
     }
     S.r(0, yb + 1, W, y1 - yb - 1, BLK); markLine(yt, yb - yt);
+    // Where he is, as smoothly as all the rest.
+    const auto& u = K->surf; const int bk = clampv((int)s_behind, 0, 2); const float bf = s_behind - bk; auto was = [&](const float* q) { const float a = q[(s_n - bk) & 3]; return a + (q[(s_n - bk - 1) & 3] - a) * bf; };
+    const float rideX = waveX(2402 + was(u.hx) * 80);
     if (n) {
-        for (int i = 0; i < 14; i++) { const int x = (int)(hashf(i, 71) * W), y = frontY(x); if (yb - y > 14 * z) S.r(x + (int)(hashf(i, s_n) * 6 * z), y - (int)(hashf(i, s_n, 2) * 9 * z), z, z, WH); }
+        for (int i = 0; i < 14; i++) { const int x = (int)(hashf(i, 71) * W), y = frontY(x); const float p = part(s_t * .8f + i * .37f); if (yb - y > 14 * z) S.r(x + (int)(p * 7 * z), y - (int)(sinf(p * 3.14f) * 9 * z), z, z, WH); }
         if (V.peak) for (int x = 0; x < W; x += 3) S.r(x, yb - K->a[x] * O->amp / 100, 2, z, WH);
+        if (O->sl >= 0 && seen(O->cutMhz)) S.disc(O->cutX, O->cutY, 3 * z, VY);
         // the slice that is being read out
         if (O->sl >= 0 && !S.off(y0 + 13 * z, 20 * z)) {
-            char c[24]; snprintf(b, sizeof b, "%.1fs AGO", O->sl * .24f); snprintf(c, sizeof c, "LOUDEST %d MHz", O->cutMhz); const int w = (Strip::tw(b, z) > Strip::tw(c, z) ? Strip::tw(b, z) : Strip::tw(c, z)) + 6 * z, y = y0 + 13 * z;
-            const int x = waveX(2402 + K->surf.x * 80) < W / 2 ? W - w - 3 * z : 3 * z;          // the side he is not on
+            char c[24]; const int half = (int)((O->sl + O->fr) * s_rowMs * .006f); snprintf(b, sizeof b, "%d.%ds AGO", half / 2, half % 2 * 5); snprintf(c, sizeof c, "LOUDEST %d MHz", O->cutMhz); const int w = (Strip::tw(b, z) > Strip::tw(c, z) ? Strip::tw(b, z) : Strip::tw(c, z)) + 6 * z, y = y0 + 13 * z;
+            const int x = 3 * z;                          // always here: only a jump takes him up this far, and he goes in front
             S.a(x, y, w, 20 * z, BLK, 22); S.o(x, y, w, 20 * z, WH); S.t(b, x + 3 * z, y + 2 * z, z, VY); S.t(c, x + 3 * z, y + 11 * z, z, WH);
         }
-        if (O->sl >= 0 && seen(O->cutMhz)) S.disc(O->cutX, O->cutY, 3 * z, VY);
         // gulls for the hoppers, a buoy on each channel, sharks round the camera
         for (int i = 0; i < Sig::bursts(); i++) if (seen(Sig::burstMhz(i))) { const int x = (int)waveX(Sig::burstMhz(i)), y = frontY(x) - (int)((12 + hashf(Sig::burstMhz(i), 1) * 16) * z); S.disc(x, y, 3 * z, VY); S.r(x - z / 2, y - 2 * z, z, 4 * z, AM); }
-        for (int i = 0; i < 3; i++) { const int ch = 1 + 5 * i; if (!seen(2407 + 5 * ch)) continue; const int x = (int)waveX(2407 + 5 * ch), y = frontY(x) + (int)(sinf(s_t * 3 + i) * 1.5f * z); if (S.off(y - 15 * z, 19 * z)) continue; snprintf(b, sizeof b, "%d", ch); const int w = Strip::tw(b, z); S.tri(x - 6 * z, y, x + 6 * z, y, x, y - 15 * z, ACC3[i]); S.r(x - 7 * z, y, 14 * z, 3 * z, WH); S.r(x - w / 2 - z, y - 10 * z, w + z, 9 * z, BLK); S.tc(b, x, y - 9 * z, z, WH); }
+        for (int i = 0; i < 3; i++) { const int ch = 1 + 5 * i; if (!seen(2407 + 5 * ch)) continue; const int x = (int)waveX(2407 + 5 * ch), y = (int)lroundf(O->bob[i] + sinf(s_t * 1.7f + i * 2) * 1.5f * z); if (S.off(y - 15 * z, 19 * z)) continue; snprintf(b, sizeof b, "%d", ch); const int w = Strip::tw(b, z); S.tri(x - 6 * z, y, x + 6 * z, y, x, y - 15 * z, ACC3[i]); S.r(x - 7 * z, y, 14 * z, 3 * z, WH); S.r(x - w / 2 - z, y - 10 * z, w + z, 9 * z, BLK); S.tc(b, x, y - 9 * z, z, WH); }
         if (verdict().kind == Kind::STEADY && seen(verdict().mhz)) for (int i = 0; i < 3; i++) { const float o = i * 2.1f + s_t * 1.4f; const int x = (int)(waveX(verdict().mhz) + sinf(o) * 20 * z), y = frontY(x) + 2 * z, d = cosf(o) > 0 ? z : -z; S.tri(x - 6 * d, y, x + 5 * d, y, x + 3 * d, y - 11 * z, rgb(90, 100, 130)); S.r(x - 9 * z, y, 18 * z, z, WH); }
-        const float sc = O->wd ? .95f : z > 1 ? 1.7f : O->tall ? .95f : .9f; const auto& u = K->surf; const int x = clampv((int)waveX(2402 + u.x * 80), 32 * z, W - 32 * z); int y = yb - (int)(u.y * O->amp / 100); if (y < y0 + (int)(77 * sc) - 4 * z) y = y0 + (int)(77 * sc) - 4 * z;
+        const float sc = O->wd ? .95f : z > 1 ? 1.7f : O->tall ? .95f : .9f; const int x = clampv((int)lroundf(rideX), 32 * z, W - 32 * z); int y = yb - (int)lroundf(was(u.hy) * O->amp / 100); if (y < y0 + (int)(77 * sc) - 4 * z) y = y0 + (int)(77 * sc) - 4 * z;
         squach(x, y, sc, u.air > 3 ? Squachy::VisitPose::CHEER : Squachy::VisitPose::CROUCH);
         for (int j = -2; j <= 2; j++) { const int q = (30 - abs(j) * 5) * z; S.r(x - q, y + j * z, q * 2, z, j == 0 ? VY : VP); }
-        if (u.air < 3) for (int i = 0; i < 14; i++) S.r(x - 32 * z - (int)(hashf(i, s_n) * 26 * z), y - (int)(hashf(s_n, i) * 15 * z), 2 * z, 2 * z, i & 1 ? WH : CY);
+        if (u.air < 3) for (int i = 0; i < 14; i++) { const float p = part(s_t * 1.4f + i * .43f); S.r(x - 32 * z - (int)(p * 28 * z), y - (int)(sinf(p * 3.14f) * hashf(i, 3) * 17 * z), 2 * z, 2 * z, i & 1 ? WH : CY); }
         if (!S.off(y0 + 3 * z, 8 * z)) { snprintf(b, sizeof b, "SCORE %lu", (unsigned long)u.score); S.t(b, 4 * z, y0 + 3 * z, z, VY); snprintf(b, sizeof b, "BIGGEST AIR %d FT", (int)(u.best * .6f + .5f)); S.tr(b, W - 4 * z, y0 + 3 * z, z, CY); }
     }
     head("SURF REPORT");
@@ -400,9 +418,9 @@ static void wavePaint() {
     const int q = Strip::fits(a, W - 6, O->wd ? 3 : 2 * z, z); S.tc(a, W / 2, y1 - (O->wd ? 46 : 29 * z), q, c); S.tc(line, W / 2, y1 - 11 * z, Strip::fits(line, W - 6, z, 1), VB);
 }
 static void waveTap(int x, int y) {
-    if (y < O->yt) { V.slice = -1; V.swing = true; return; }       // the sky puts it all back
+    if (y < O->yt) { V.swing = true; return; }                     // the sky puts it all back
     if (y >= O->yb) { V.mark = -1; return; }
-    const float u = 1 - powf(1 - clampv((float)(O->yb - y) / (O->yb - O->yt), 0.f, 1.f), 1 / 1.8f); const int k = clampv((int)(u * s_ridgeN), 0, s_ridgeN - 2);
-    V.slice = V.slice >= 0 && abs(V.slice - k) < 2 ? -1 : k;
+    const float u = 1 - powf(1 - clampv((float)(O->yb - y) / (O->yb - O->yt), 0.f, 1.f), 1 / 1.8f); const int k = clampv((int)(u * waveDeep() + 1.5f - O->fr), 1, waveDeep());
+    O->ride = (int)(s_n / 3) - O->ago - k;                         // follow this one instead
     (void)x;
 }

@@ -54,7 +54,7 @@ static struct {
     float   lo = 2402, span = 80, mark = -1;   // MHz; mark < 0: none
     uint8_t look = 0, page = CITY, tab = 0;
     bool    hold = false, watch = true, peak = true, sheet = false;
-    int     back = 0, slice = -1;              // rows ago; which wave
+    int     back = 0;                          // rows ago
     float   yaw = 0; bool swing = true;
     int8_t  press = -1;                        // the key under the finger
     uint16_t pick = 0; uint32_t pickAt = 0;    // the scanner's own choice
@@ -93,7 +93,7 @@ struct Work {
     uint8_t  a[COLS], b[COLS], c[COLS];
     int16_t  y[COLS], y2[COLS];           // (all the above: worked out once a frame)
     uint16_t known[Sig::MAX * 2];         // WATCH: who was here when it began
-    struct { float x, y, v, best; int air; uint32_t score; } surf;
+    struct { float x, y, v, best; int air; uint32_t score; float hx[4], hy[4]; } surf;   // hx, hy: where he was, the last four rows
     Named    name[NAMED];
     uint16_t lut[2][64];                  // the look's colors, and the same on a scan line; in wire order
     uint16_t seen[128]; uint8_t bright[128];   // colors met lately, and how bright each is
@@ -104,8 +104,11 @@ struct Work {
 static Work* K = nullptr;
 static uint32_t s_n = 0, s_now = 0, s_watchAt = 0;
 static float    s_t = 0;
-static uint32_t s_tick = 0;                    // when the last row came in: one every 80 ms,
-static float    s_lag = 0;                     // and how far we are to the next, 0 to 1
+static uint32_t s_tick = 0, s_drawn = 0;       // when the last row came in, and the last frame went out
+// A row comes in every 80 ms or so, whenever the listening and the drawing let
+// it. What moves goes by a steady clock instead: this many rows behind the
+// newest, about one of them.
+static float    s_rowMs = 80, s_behind = 1;
 static int      s_knownN = 0;
 
 static const uint8_t* histRow(int ago) { return s_hist + (size_t)HC / 2 * ((s_histHead + ago) % s_histN); }
@@ -167,7 +170,8 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     s_ridge = (uint8_t*)grab((size_t)RC * s_ridgeN);
     pagesBegin();
     if (!K || !s_hist || !s_ridge || !pagesReady()) { uiSpectrumEnd(); return false; }
-    K->surf.x = .5f; s_lutLook = 255;
+    K->surf.x = .5f; for (float& x : K->surf.hx) x = .5f; s_lutLook = 255;
+    s_tick = 0; s_rowMs = 80; s_behind = 1;
     memset(K->name, 0, sizeof K->name);
     placeLoad();
     Preferences p;
@@ -186,7 +190,8 @@ static void watchFrom(uint32_t now) { s_watchAt = now | 1; s_knownN = 0; }
 void uiSpectrumPushRow(uint32_t now) {
     s_now = now;
     if (!K || V.hold) return;
-    s_n++; s_t = now / 1000.f; s_tick = now; s_lag = 0;
+    if (s_tick && now - s_tick < 500) s_rowMs = clampv(s_rowMs + ((float)(now - s_tick) - s_rowMs) * .08f, 20.f, 400.f);
+    s_n++; s_t = now / 1000.f; s_tick = now; s_behind = fminf(s_behind + 1, 3);
     const uint8_t* lv = level(); const uint8_t* pk = peak();
     for (int b = 0; b < BINS; b++) {
         K->sm[b] = (uint16_t)(K->sm[b] + ((int)(pk[b] << 8) - (int)K->sm[b]) * 7 / 32);
@@ -220,12 +225,15 @@ void uiSpectrumPushRow(uint32_t now) {
     }
     // The surfer: he rides the busiest channel, and bursts under him score.
     auto& u = K->surf;
-    const uint8_t* q = ridgeRow(0);
-    const float g = q[clampv((int)(u.x * RC), 0, RC - 1)], want = (2407 + 5 * verdict().busyCh - 2402 + 6 * sinf(s_t * .9f)) / 80;
+    // What he stands on is as wide as his board, and on its way up or down.
+    const uint8_t *q0 = ridgeRow(0), *q1 = ridgeRow(1); int now0 = 0, was = 0;
+    for (int i = -6; i <= 6; i++) { const int k = clampv((int)(u.x * RC) + i, 0, RC - 1); now0 += q0[k]; was += q1[k]; }
+    const float g = (was + (now0 - was) * (float)(s_n % 3) / 3) / 13, want = (2407 + 5 * verdict().busyCh - 2402 + 6 * sinf(s_t * .9f)) / 80;
     for (int i = 0; i < Sig::bursts(); i++) if (fabsf((Sig::burstMhz(i) - 2402) / 80.f - u.x) < .03f) u.score += u.air > 2 ? 25 : 10;
     u.x += (want - u.x) * .05f;
     if (u.y <= g + .5f) { if (g - u.y > 5 || s_n % 70 == 0) u.v = 5 + hashf(s_n, 3) * 4; u.y = g; if (u.v > 0) u.y += u.v; u.air = 0; }
     else { u.v -= .75f; u.y += u.v; u.air++; if (u.y - g > u.best) u.best = u.y - g; if (u.y < g) { u.y = g; u.v = 0; } }
+    u.hx[s_n & 3] = u.x; u.hy[s_n & 3] = u.y;
 }
 
 // ---- the band under each column ----
@@ -506,7 +514,11 @@ static bool changed(int i, int& x0, int& x1) {
 void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all) {
     if (!K) return;
     s_now = now;
-    if (!V.hold) { s_t = now / 1000.f; s_lag = now - s_tick < 80 ? (now - s_tick) / 80.f : 1; }
+    if (!V.hold) {
+        const float dt = fminf((float)(now - s_drawn), 500), want = 1 - fminf((now - s_tick) / s_rowMs, 1.5f);
+        s_t = now / 1000.f; s_behind -= dt / s_rowMs; s_behind = clampv(s_behind + (want - s_behind) * fminf(dt / 700, 1), 0.f, 3.f);
+    }
+    s_drawn = now;
     static void (*const PREP[])() = { cityPrep, scanPrep, sweepPrep, wavePrep }; static void (*const PAINT[])() = { cityPaint, scanPaint, sweepPaint, wavePaint };
     PREP[V.page]();
     // One strip a frame goes out whatever it is, in turn, in case the glass and
