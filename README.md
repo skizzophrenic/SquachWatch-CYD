@@ -521,9 +521,13 @@ MODE moves you on to TERMINAL MODE.
   one ROUNDUP.
 - **Movie night.** Every third episode: a feature picked from what the board
   heard tonight, a 1950s safety short, trailers and serials, heckled from
-  the back row. **SWT3K** on the remote stays at the movies. Only a tracker
-  that has followed you through two stops interrupts, and the movie picks up
-  after.
+  the back row. Twenty-seven features, twelve of them parodies: Pulp
+  Firmware, The Mactrix, Hackers in the Break Room, The Boonies, Project Hail
+  Packet, Silicon Hollow, Arrested Download, Hungry Teen Router Force,
+  Jurassic Parking, T.A.G. Phones Home, Mission: Impractical, and Back to the
+  Factory. Every one has two sets of heckles, so a rerun is not a rerun.
+  **SWT3K** on the remote stays at the movies. Only a tracker that has
+  followed you through two stops interrupts, and the movie picks up after.
 - **SquachWatch Theater.** Boards with a microSD slot play real films and
   games from the card: unzip a movie pack onto it (the flasher's MOVIE PACK
   button, or the zips on the

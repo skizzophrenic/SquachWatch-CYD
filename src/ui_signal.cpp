@@ -3849,6 +3849,7 @@ void uiSignalRelease() {
     if (advOn()) advClose(true);   // a game was on: back to its title when the show is
     if (Theater::ready()) Theater::close();   // the reel's file slot back for the log
     if (s_pickList) { pickFree(); s_pickN = 0; s_picker = false; }
+    linesFree();
     if (!s_tq && !s_tqBuf && !s_rowTmp) return;
     s_defer = false; s_tqN = 0; s_tqUsed = 0;
     free(s_tq); s_tq = nullptr;

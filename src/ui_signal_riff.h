@@ -26,14 +26,17 @@ enum Who : uint8_t { WH_SQUACHY, WH_ROBOT, WH_VOID, WH_MEATY, WH_KITTENS };
 const uint8_t SEAT_WHO[SEAT_N] = { WH_ROBOT, WH_VOID, WH_SQUACHY, WH_MEATY, WH_KITTENS };
 const uint16_t SEAT_X[SEAT_N]  = { 52, 98, 160, 212, 262 };      // in 320ths
 
-void curtains(TFT_eSPI& t, uint32_t now) {
-    t.fillRect(0, 0, W, riffFloor(), rgb(7, 4, 10));
+void curtainSides(TFT_eSPI& t, uint32_t now) {
     const int fw = scrX(), sway = (int)(sinf(now / 1800.0f) * 2);
     for (int i = 0; i < fw; i += 4) {
         const float k = (sinf((i + sway) / 3.2f) + 1) / 2;
         const uint16_t c = rgb((uint8_t)(90 + k * 70), (uint8_t)(8 + k * 10), (uint8_t)(20 + k * 14));
         t.fillRect(i, 0, 4, riffFloor(), c); t.fillRect(W - i - 4, 0, 4, riffFloor(), c);
     }
+}
+void curtains(TFT_eSPI& t, uint32_t now) {
+    t.fillRect(0, 0, W, riffFloor(), rgb(7, 4, 10));
+    curtainSides(t, now);
     // the valance, and its tassels
     for (int i = 0; i < W; i += 4) { const float k = (sinf(i / 3.2f) + 1) / 2; t.fillRect(i, 0, 4, SY(9), rgb((uint8_t)(110 + k * 60), (uint8_t)(10 + k * 10), (uint8_t)(24 + k * 10))); }
     for (int i = 0; i < W; i += SX(16)) t.fillCircle(i + SX(8), SY(9), SY(3) + 1, rgb(122, 10, 28));
@@ -85,14 +88,13 @@ void dotArc(TFT_eSPI& t, int cx, int cy, int r, float a0, float a1, uint16_t c) 
 }
 
 // ---- tonight's features ------------------------------------------------------------------------
-enum Feat : uint8_t { FT_WIFI, FT_TRACKER, FT_DRONE, FT_CAMERA, FT_HACKER, FT_N };
+enum Feat : uint8_t { FT_WIFI, FT_TRACKER, FT_DRONE, FT_CAMERA, FT_N };
 constexpr uint8_t TITLE_N = 6;
 const char* const TITLES[FT_N][TITLE_N] = {
     { "ATTACK OF THE|50-FOOT %N",   "%N|MUST DIE",               "THE NETWORK|THAT ATE CH %C",  "IT CAME FROM|CHANNEL %C",       "INVASION OF THE|SIGNAL SNATCHERS", "NIGHT OF THE|LIVING HOTSPOT" },
     { "IT FOLLOWED|ME HOME",        "I KNOW WHAT|YOU TAGGED",    "THE TAG|RETURNS",             "DON'T LOOK IN|YOUR BACKPACK",   "THE THING|IN MY POCKET",           "28 BLOCKS|LATER" },
     { "NIGHT OF THE|LIVING DRONES", "THE HUM",                   "BEWARE THE|BLINKING SKY",     "THEY CAME FROM|THE CUL-DE-SAC", "CLOSE ENCOUNTERS|OF THE FAA KIND", "PROPELLER|HEADS" },
     { "THE WATCHER|ON THE POLE",    "THEY READ|YOUR PLATES",     "POLE POSITION",               "REAR WINDOW,|FRONT BUMPER",     "THE EYE THAT|NEVER BLINKS",       "DIAL M FOR|METADATA" },
-    { "REVENGE OF|THE DOLPHIN",     "THE CREATURE|FROM PORT 23", "SEVEN SAMURAI,|ONE FLIPPER",  "ATTACK OF THE|KILLER DEAUTHS",  "20,000 PACKETS|UNDER THE SEA",    "THE BADGE|FROM BEYOND" },
 };
 const char* const NOGUEST_WIFI = "THE NETWORK|THAT ATE CH %C";
 
@@ -110,15 +112,16 @@ struct Feature { uint8_t movie; int8_t guest; uint8_t part; uint8_t base; };
 uint8_t movieFor(const Guest& g) {
     const DetectionType ty = g.type;
     if (ty == DetectionType::META) return MV_GLASSES;
-    if (ty == DetectionType::LISTENER) return MV_EAR;
+    if (ty == DetectionType::LISTENER) return MV_MISSION;
     if (ty == DetectionType::RING) return MV_DOORBELL;
-    if (ty == DetectionType::LORAWAN) return MV_LORA;
-    if (strstr(g.title, "WARDRIV") || strstr(g.title, "PIGLET")) return MV_WARDRIVE;
+    if (ty == DetectionType::LORAWAN) return MV_HAIL;
+    if (strstr(g.title, "WARDRIV") || strstr(g.title, "PIGLET")) return MV_BOONIES;
     if (ty == DetectionType::CAMERA && (strstr(g.title, "HIDDEN") || strstr(g.title, "SPY") || strstr(g.title, "NANNY"))) return MV_SMOKE;
-    if (isTracker(ty)) return MV_TAG;
-    if (isCamera(ty)) return MV_POLE;
+    const bool other = hash32(s_loop * 19u + 3) % 5 < 3;   // two pictures each, for the common ones
+    if (isTracker(ty)) return other ? MV_TAGHOME : MV_TAG;
+    if (isCamera(ty)) return other ? MV_JURASSIC : MV_POLE;
     if (ty == DetectionType::DRONE) return MV_DRONES;
-    if (isHacker(ty)) return MV_DOLPHIN;
+    if (isHacker(ty)) return MV_HACKERS;
     return MV_ROUTER;
 }
 uint8_t s_lastMovie = 0xFF, s_part = 1; uint32_t s_featLoop = 0xFFFFFFFFu; Feature s_feat = { MV_ROUTER, -1, 1, MV_ROUTER };
@@ -128,16 +131,18 @@ Feature riffFeature() {
     if (s_forceMovie >= 0 && s_forceMovie < MV_N) f.movie = (uint8_t)s_forceMovie;
     else if (s_guestN) { const uint8_t g = (uint8_t)(s_loop % s_guestN); f.guest = (int8_t)g; f.movie = movieFor(s_guest[g]); }
     else if (s_facts.inRange < 3) f.movie = MV_QUIET;
-    // one movie night in three, one of the builder's own stories instead
-    if (s_forceMovie < 0 && f.movie != MV_QUIET && (s_loop / 3) % 3 == 1) { f.movie = ((s_loop / 9) & 1) ? MV_CABLE : MV_FLASH99; f.guest = -1; }
-    if (s_forceMovie < 0 && f.movie != MV_QUIET && s_facts.k >= 25 && ((s_loop / 3) & 1)) { f.movie = MV_BLOB; f.guest = -1; }
+    // every other movie night, whatever is about: a parody, or the campfire story
+    static const uint8_t ANY[6] = { MV_PULP, MV_ARRESTED, MV_MACTRIX, MV_SILICON, MV_FACTORY, MV_FLASH99 };
+    const uint32_t night = s_loop / 3;
+    if (s_forceMovie < 0 && !(night & 1)) { f.movie = ANY[(night / 2) % 6]; f.guest = -1; }
+    else if (s_forceMovie < 0 && f.movie != MV_QUIET && s_facts.k >= 25 && (night & 3) == 1) { f.movie = MV_BLOB; f.guest = -1; }
     if (f.movie >= MV_CREATURE0) f.movie = MV_ROUTER;   // those are the double feature's
     f.base = f.movie;
     s_part = (f.movie == s_lastMovie && f.movie != MV_QUIET) ? (s_part >= 5 ? 2 : s_part + 1) : 1;
     if (s_forcePart) s_part = s_forcePart;
     f.part = s_part;
     if (f.part == 3) f.movie = MV_SPACE;
-    s_lastMovie = f.base; s_featLoop = s_loop; s_feat = f;
+    s_lastMovie = f.base; s_featLoop = s_loop; s_feat = f; tellNext(f.movie);
     return f;
 }
 // The title, slots filled; a sequel's number on its second line.
@@ -796,7 +801,7 @@ void segBackRow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     curtains(t, now);
     constexpr uint32_t T0 = 3200, END = BACKROW_MS - 4000;
     // Now and then the film snaps. What it misses, it misses: it comes back for the ending.
-    const bool snap = s_forceMovie >= 0 ? s_forceSnap : hash32(s_loop * 41u + 7) % 4 == 0 && f.base != MV_FLASH99 && f.base != MV_CABLE;   // their endings are the joke
+    const bool snap = s_forceMovie >= 0 ? s_forceSnap : hash32(s_loop * 41u + 7) % 4 == 0 && f.base < MV_FLASH99;   // the rest, their endings are the joke
     constexpr uint32_t SNAP_A = 18000, BURN = 1200, WHITE = 2600, LEAD = 3000, SNAP_B = SNAP_A + BURN + WHITE + LEAD;
     const bool titleOn = segT < T0, endOn = segT >= END, inSnap = snap && segT >= SNAP_A && segT < SNAP_B;
     const uint32_t tt = titleOn ? 0 : inSnap ? SNAP_A - T0 : segT - T0;
@@ -812,7 +817,7 @@ void segBackRow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
             clapper(t, tt, 47 + s_loop % 50);
         }
         if (!titleOn && !endOn) filmDust(t, now);
-        if (cl) t.resetViewport();
+        if (cl) t.resetViewport(); else curtainSides(t, now);
     }
     if (titleOn) {
         char ttl[64]; featureTitle(f, g, ttl, sizeof ttl);
@@ -833,7 +838,7 @@ void segBackRow(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     else if (endOn && segT >= END + 1500 && segT < END + 3700) b1 = &OUT_SAY[(s_loop / 3) % 6];  // and the one who never leaves
     if (b1) rl = { b1->who & WHO_BITS, b1->s, (b1->who & HA) && titleOn && segT > T0 - 500 ? segT + 500 : 0 };
     else if (!titleOn && !endOn && !inSnap) {
-        const Script* sc = scriptFor(f.movie, s_loop / 3);
+        const Beat* sc = scriptFor(f.movie);
         const uint32_t until = (snap ? SNAP_A : END - 200) - T0;
         if (tt < until) { const Beat* b = scriptAt(sc, tt, until); if (b) rl = { b->who & WHO_BITS, b->s, 0 }; }
         rl.react = scriptReact(sc, tt, until) ? segT + 500 : 0;
@@ -874,9 +879,10 @@ const char* const HOST_OUT[3] = { "SLEEP WELL.|CHECK UNDER THE|BED FOR BLUETOOTH
 } // namespace
 
 void segCreature(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
-    if (s_creatureLoop != s_loop) { s_creatureLoop = s_loop; s_creatureN++; }
+    const bool fresh = s_creatureLoop != s_loop; if (fresh) { s_creatureLoop = s_loop; s_creatureN++; }
     uint8_t a = MV_CREATURE0 + (uint8_t)((s_creatureN * 2) % CREATURE_N), b = MV_CREATURE0 + (uint8_t)((s_creatureN * 2 + 1) % CREATURE_N);
     if (s_forceMovie >= MV_CREATURE0 && s_forceMovie < MV_N) { a = (uint8_t)s_forceMovie; b = MV_CREATURE0 + (uint8_t)((a - MV_CREATURE0 + 1) % CREATURE_N); }
+    if (fresh) { tellNext(a); tellNext(b); }
     constexpr uint32_t HOST = 5000, FLEN = 21000, TL = 2200, INT = HOST + FLEN, INTLEN = 4000, FB = INT + INTLEN, OUT = FB + FLEN;
     curtains(t, now);
     const bool host = segT < HOST || segT >= OUT, intermission = segT >= INT && segT < FB;
@@ -896,7 +902,7 @@ void segCreature(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         } else if (title) t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), rgb(10, 20, 10));
         else { lab = playMovie(t, m, tt, nullptr, m); if (MV_BOOM[m]) boomMic(t, tt, MV_BOOM[m], scrX() + scrW() * 40 / 100); clapper(t, tt, 13 + s_creatureN); }
         if (!host) filmDust(t, now);
-        if (cl) t.resetViewport();
+        if (cl) t.resetViewport(); else curtainSides(t, now);
     }
     if (title) titleCardFor(t, ft, segT < INT ? "CREATURE DOUBLE FEATURE: PART ONE" : "CREATURE DOUBLE FEATURE: PART TWO", MV_TITLES[m][0], rgb(154, 255, 106), rgb(20, 70, 10), nullptr);
     if (intermission) {
@@ -906,7 +912,7 @@ void segCreature(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
     // the row, and the host's words
     RowLine rl = { -1, nullptr, 0 };
     if (!host && !intermission && !title) {
-        const Script* sc = scriptFor(m); const uint32_t until = FLEN - TL - 50;
+        const Beat* sc = scriptFor(m); const uint32_t until = FLEN - TL - 50;
         const Beat* bt = scriptAt(sc, tt, until); if (bt) rl = { bt->who & WHO_BITS, bt->s, 0 };
         rl.react = scriptReact(sc, tt, until) ? segT + 500 : 0;
     } else if (title && ft >= 200 && ft < TL - 50) rl = { TITLE_SAY[m].who & WHO_BITS, TITLE_SAY[m].s, 0 };
@@ -927,20 +933,22 @@ void segCreature(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
 // ---- COMING ATTRACTIONS: quick cuts from movies yet to air ----------------------------------------
 void segTrailer(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t segT) {
     struct Shot { uint8_t movie; uint16_t at; const char* s; };
-    static const Shot CUTS[3][4] = {
-        { { MV_WOLF, 8900, "IN A WORLD WITH ONE BAR..." }, { MV_ROUTER, 2600, "ONE ROUTER..." }, { MV_ROUTER, 11400, "WILL BE TURNED OFF..." }, { MV_ROUTER, 20900, "...AND ON AGAIN." } },
-        { { MV_DRONES, 10700, "THEY CAME FOR ONE THING." }, { MV_GUESTNET, 4700, "THE PASSWORD." }, { MV_PASSWORD, 6800, "IT WAS NOT THE DOG." }, { MV_MOTH, 15300, "BASED ON A TRUE LAMP." } },
+    static const Shot CUTS[5][4] = {
+        { { MV_HAIL, 1600, "IN A WORLD WITH ONE BAR..." }, { MV_ROUTER, 2600, "ONE ROUTER..." }, { MV_ROUTER, 11400, "WILL BE TURNED OFF..." }, { MV_ROUTER, 20900, "...AND ON AGAIN." } },
+        { { MV_DRONES, 10700, "THEY CAME FOR ONE THING." }, { MV_TEEN, 4000, "THE PASSWORD." }, { MV_PASSWORD, 6800, "IT WAS NOT THE DOG." }, { MV_MOTH, 15300, "BASED ON A TRUE LAMP." } },
         { { MV_MUMMY, 2000, "SOME THINGS FOLLOW YOU." }, { MV_TAG, 13300, "SOME GET THERE FIRST." }, { MV_BRIDE, 13200, "SOME NEED A RESTART." }, { MV_DOORBELL, 20600, "ALL NEED A SIGNATURE." } },
+        { { MV_FACTORY, 16000, "THIS SUMMER..." }, { MV_JURASSIC, 12700, "SMILE." }, { MV_MISSION, 22000, "HE HAD ONE JOB." }, { MV_ARRESTED, 10800, "THERE WAS NO BACKUP." } },
+        { { MV_TAGHOME, 11300, "ONE ONLY WANTED TO GO HOME." }, { MV_HAIL, 8400, "ONE ONLY SPOKE BEEP." }, { MV_MACTRIX, 13100, "ONE HAD TO CHOOSE." }, { MV_PULP, 9400, "AND ONE ORDERED TOAST." } },
     };
     constexpr uint32_t CUT = 2200;
     curtains(t, now);
     const uint32_t i = segT / CUT;
-    const Shot& c = CUTS[(s_loop / 3) % 3][i < 4 ? i : 3];
+    const Shot& c = CUTS[(s_loop / 3) % 5][i < 4 ? i : 3];
     {   const bool cl = clipOn(t, scrX(), scrY(), scrW(), scrB() - scrY());
-        if (i < 4) { playMovie(t, c.movie, c.at + segT % CUT, nullptr, c.movie); if (segT % CUT < 90) t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), C_BLACK); }
+        if (i < 4) { s_mute = true; playMovie(t, c.movie, c.at + segT % CUT, nullptr, c.movie); s_mute = false; if (segT % CUT < 90) t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), C_BLACK); }
         else t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), rgb(22, 10, 34));
         filmDust(t, now);
-        if (cl) t.resetViewport();
+        if (cl) t.resetViewport(); else curtainSides(t, now);
     }
     if (i < 4) {
         bar(t, scrX(), stageB() - SY(30), scrW(), SY(26), rgb(6, 4, 10));
@@ -950,12 +958,14 @@ void segTrailer(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         plainC(t, F_NEWS, W / 2, scrY() + SY(70), "RATED B, FOR BLUETOOTH", scrW() - SX(12), 13, rgb(200, 200, 224));
     }
     RowLine rl = { -1, nullptr, 0 };
-    static const Beat SAY[3][2] = {
+    static const Beat SAY[5][2] = {
         { { 0, WH_MEATY, "I'D WATCH ALL OF THOSE. I HAVE NO CHOICE." }, { 0, WH_ROBOT, "THAT WAS THE ENTIRE MOVIE. THEY SHOWED ALL OF IT." } },
         { { 0, WH_VOID, "I AM IN THE BACKGROUND OF EVERY ONE OF THESE." }, { 0, WH_KITTENS, "I'LL BE BUSY THAT NIGHT." } },
         { { 0, WH_SQUACHY, "WHO IS THAT VOICE GUY? HE'S SO SERIOUS ABOUT IT." }, { 0, WH_MEATY, "I'M SCARED OF THE SIGNATURE PART." } },
+        { { 0, WH_ROBOT, "I COUNTED. HE HAD FOUR JOBS." }, { 0, WH_MEATY, "WE HAVE A BACKUP, RIGHT? GUYS? WHO HAS THE BACKUP?" } },
+        { { 0, WH_VOID, "I WAS ALSO GIVEN A CHOICE. I TOOK THE THIRD ONE." }, { 0, WH_SQUACHY, "I CRIED AT ALL FOUR. MOSTLY THE TOAST." } },
     };
-    const Beat* sy = SAY[(s_loop / 3) % 3];
+    const Beat* sy = SAY[(s_loop / 3) % 5];
     if (segT >= 2400 && segT < 5000) rl = { sy[0].who & WHO_BITS, sy[0].s, 0 };
     else if (segT >= 8900 && segT < 11600) rl = { sy[1].who & WHO_BITS, sy[1].s, 0 };
     RowHead heads[5] = {};
@@ -993,7 +1003,7 @@ void segSerial(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
             clapper(t, tt, ch + 1);
         } else t.fillRect(scrX(), scrY(), scrW(), scrB() - scrY(), segT < RECAP ? rgb(30, 28, 24) : rgb(17, 17, 17));
         filmDust(t, now);
-        if (cl) t.resetViewport();
+        if (cl) t.resetViewport(); else curtainSides(t, now);
     }
     if (segT < RECAP) {
         plainC(t, F_NEWS, W / 2, scrY() + SY(12), "PREVIOUSLY, ON THE TAG STRIKES BACK...", scrW() - SX(12), 12, rgb(232, 216, 176));
@@ -1015,10 +1025,10 @@ void segSerial(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t s
         plainC(t, F_NEWS, W / 2, ty + c2 + SY(10), n, scrW() - SX(12), 11, rgb(190, 190, 200));
     }
     RowLine rl = { -1, nullptr, 0 };
-    if (movie) { const Beat* b = scriptAt(&SERIAL_SAY[ch], tt, CLIFF - CARD); if (b) rl = { b->who & WHO_BITS, b->s, 0 }; }
+    if (movie) { const Beat* b = scriptAt(scriptFor(MV_SERIAL0 + ch), tt, CLIFF - CARD); if (b) rl = { b->who & WHO_BITS, b->s, 0 }; }
     else if (segT >= CLIFF + 600 && segT < CLIFF + 3600) rl = { CLIFF_SAY[ch].who & WHO_BITS, CLIFF_SAY[ch].s, 0 };
     RowHead heads[5] = {};
-    castRow(t, now, rl.who, movie && scriptReact(&SERIAL_SAY[ch], tt, CLIFF - CARD) ? segT + 500 : 0, segT, heads);
+    castRow(t, now, rl.who, movie && scriptReact(scriptFor(MV_SERIAL0 + ch), tt, CLIFF - CARD) ? segT + 500 : 0, segT, heads);
     if (lab.s && tt >= 1500) movieSays(t, lab);
     strip(t, eng, now, "SERIAL", "# THE TAG STRIKES BACK  # A NEW CHAPTER EVERY MOVIE NIGHT  # THE FEATURE IS NEXT  ", C_YEL);
     if (rl.s && heads[rl.who].ok) riffSay(t, rl.s, heads[rl.who], nullptr, rl.who == WH_SQUACHY);
@@ -1049,7 +1059,7 @@ void segShort(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         }
         filmDust(t, now);
         if ((segT % 7000) < 120) dot3(t, scrX() + scrW(), scrY(), at4(-16, 12, 6, 0), C_WHITE);   // the reel-change cue
-        if (cl) t.resetViewport();
+        if (cl) t.resetViewport(); else curtainSides(t, now);
     }
     if (segT < tTitle) {
         char ttl[40]; put(ttl, L.title); char* l2 = strchr(ttl, '|'); if (l2) *l2++ = 0;
@@ -1074,10 +1084,10 @@ void segShort(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t se
         bandB = scrY() + SY(4) + n * LH + SY(8) + 4;
         for (int i = 0; i < n; i++) ftC(t, W / 2, scrY() + SY(8) + i * LH, ln[i], rgb(244, 240, 224), c);
     }
-    const Beat* cur = segT >= tTitle ? scriptAt(&SHORT_SAY[cam ? 1 : 0], segT - tTitle, 26300) : nullptr;
+    const Beat* cur = segT >= tTitle ? scriptAt(scriptFor(MV_SHORT0 + (cam ? 1 : 0)), segT - tTitle, 26300) : nullptr;
     RowHead heads[5] = {};
     const int cw = cur ? cur->who & WHO_BITS : -1;
-    castRow(t, now, cw, segT >= tTitle && scriptReact(&SHORT_SAY[cam ? 1 : 0], segT - tTitle, 26300) ? segT + 500 : 0, segT, heads);
+    castRow(t, now, cw, segT >= tTitle && scriptReact(scriptFor(MV_SHORT0 + (cam ? 1 : 0)), segT - tTitle, 26300) ? segT + 500 : 0, segT, heads);
     strip(t, eng, now, "SHORT", "# A PUBLIC SERVICE SHORT  # THE FEATURE IS NEXT  # PLEASE SILENCE YOUR PAGERS  ", C_YEL);
     (void)bandB;
     if (cur && heads[cw].ok) riffSay(t, cur->s, heads[cw], nullptr, cw == WH_SQUACHY);
@@ -1109,7 +1119,7 @@ void segCardBump(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t
         filmWork(work, workLen);
         s_film16On = false;
         if (Theater::frame(at, filmSink, &d, work, workLen)) film16(d, 0, W, sb, fw, fh);
-        if (cl) t.resetViewport();
+        if (cl) t.resetViewport(); else curtainSides(t, now);
         // its words, when it has a .cap, low over the picture (the remote's TEXT sets the size)
         s_filmMs = at;
         const int cw = dw < W ? dw : W, cx = (W - cw) / 2, cb = (sb + dh) / 2 < sb ? (sb + dh) / 2 : sb;

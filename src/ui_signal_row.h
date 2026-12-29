@@ -30,10 +30,12 @@ QUICK void rowArt(TFT_eSPI& t, const RowArt& a, const uint16_t* pal, const uint1
     // moved from the one above it. Two of each, for Kittens' ears and ponytail.
     const int aw = a.w;
     int16_t edgeA[aw + 1], edgeB[aw + 1]; int16_t* const edge[2] = { edgeA, edgeB }; float edgeAt[2] = { 0, 0 };
+    const int32_t step = (int32_t)(p.sc * 65536.0f + 0.5f);
     auto place = [&](int k, float w) {
         if (w == edgeAt[k]) return;
         edgeAt[k] = w;
-        for (int v = 0; v <= aw; v++) edge[k][p.flip ? aw - v : v] = (int16_t)((int)(w + (v - mid) * p.sc) - 1024);
+        int32_t f = (int32_t)((w - mid * p.sc) * 65536.0f); int16_t* e = edge[k] + (p.flip ? aw : 0);   // in 65536ths, added up: no fractions a column
+        for (int v = aw + 1, d = p.flip ? -1 : 1; v--; e += d, f += step) *e = (int16_t)((f >> 16) - 1024);
     };
     RowPen pen(t);
     int n = 0, i = 0;

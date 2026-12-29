@@ -335,6 +335,8 @@ The first stop on **MODE**, straight from the main screen: the detection log as 
 
 **Someone keeps hijacking the show.** That's the WE INTERRUPT THIS PROGRAM bit, about once an hour: one of the cast up close for a few seconds, then the show carries on. Tap to send it away early. It never cuts into movie night, BREAKING NEWS or [sw].
 
+**What's playing on movie night?** Every third episode, one of twenty-seven little features, picked to match what your board heard, with the cast heckling from the back row. Twelve are parodies (Pulp Firmware, The Mactrix, The Boonies, Back to the Factory and friends). They're built in and need no SD card; **SWT3K** on the remote plays nothing else. (The parodies came after v1.56.0.)
+
 **How do I skip something?** Tap any empty spot for the remote and press **NEXT**, or turn a segment off for good with the remote's segment keys. On the T-Deck, roll the trackball right.
 
 **Can I turn off the VHS look?** Yes: the remote's **SHOWS** page, **VHS LOOK**. Off is a clean picture with no scanlines, color slip, wobble or glitches, and it stays off until you turn it back on. (After v1.56.0.)

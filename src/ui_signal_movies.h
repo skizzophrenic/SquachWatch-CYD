@@ -1,31 +1,31 @@
 // ---- MOVIE NIGHT: the rest of the features ------------------------------------------------------
 // Included by ui_signal_riff.h, inside its namespace, after the first five
-// pictures. A movie for each kind of catch, two made from the
-// room itself, six for the CREATURE DOUBLE FEATURE, and the gags any movie
-// can catch: a clapperboard, a boom mic dipping into the shot, the film
-// snapping, a sequel nobody asked for.
+// pictures. A movie for each kind of catch, two made from the room itself, the
+// twelve parodies (ui_signal_parody.h), the CREATURE DOUBLE FEATURE, and the
+// gags any movie can catch: a clapperboard, a boom mic dipping into the shot,
+// the film snapping, a sequel nobody asked for.
 //
 // The cast is ours: Squachy in the outfits and in mixes of them (a second
 // outfit's top worn over the first), and the pets in colour on the screen
 // while their shadows sit in the row.
 //
-// Each new movie has a script: lines the row says, in order, each no
-// earlier than its beat, so the jokes land on the gags.
+// Every word of every movie is in tools/shelf_src/movie_lines.inc, and reaches
+// the board on the shelf (art_shelf.h): the captions, and two sets
+// of lines for the row, each no earlier than its beat so the jokes land on the
+// gags.
 
-enum Movie : uint8_t { MV_ROUTER = 0, MV_TAG, MV_DRONES, MV_POLE, MV_DOLPHIN,
-                       MV_GLASSES, MV_EAR, MV_WARDRIVE, MV_DOORBELL, MV_SMOKE, MV_LORA, MV_BLOB, MV_QUIET, MV_SPACE,
-                       MV_FLASH99, MV_CABLE,   // the builder's stories: a campfire tale, a narrated family disaster
-                       MV_BRIDE, MV_MUMMY, MV_PASSWORD, MV_GUESTNET, MV_WOLF, MV_MOTH, MV_N };
+enum Movie : uint8_t { MV_ROUTER = 0, MV_TAG, MV_DRONES, MV_POLE,
+                       MV_GLASSES, MV_DOORBELL, MV_SMOKE, MV_BLOB, MV_QUIET, MV_SPACE, MV_FLASH99,
+                       MV_PULP, MV_MACTRIX, MV_HACKERS, MV_BOONIES, MV_HAIL, MV_SILICON, MV_ARRESTED, MV_JURASSIC, MV_TAGHOME, MV_MISSION, MV_FACTORY,   // the parodies
+                       MV_BRIDE, MV_MUMMY, MV_PASSWORD, MV_MOTH, MV_TEEN, MV_N,
+                       MV_SERIAL0 = MV_N, MV_SHORT0 = MV_SERIAL0 + 6 };   // not movies, but they have lines
 constexpr uint8_t MV_CREATURE0 = MV_BRIDE, CREATURE_N = MV_N - MV_BRIDE;
 
 // The mixes: new characters made of two outfits.
 constexpr Costume CAST_INFLUENCER = { O_ONE, O_9000 };       // the glasses, the hair
-constexpr Costume CAST_WARDRIVER  = { O_CAPTAIN, O_ONE };    // the cap, the shades
-constexpr Costume CAST_CAPTJAWS   = { O_SHARK, O_CAPTAIN };  // a shark in a captain's hat
 constexpr Costume CAST_MADSCI     = { O_PLAIN, O_9000 };     // the hair, standing up
 constexpr Costume CAST_BRIDE      = { O_UNICORN, O_CHROME }; // a mane and chrome wings
 constexpr Costume CAST_EXPLORER   = { O_PARKA, O_CAPTAIN };
-constexpr Costume CAST_VOIDWOLF   = { O_WOLF, O_VOID };      // the pelt, and the eye
 constexpr Costume CAST_HOST_GHOUL = { O_SHAMBLER, O_YZZERD };// the creature feature's host
 
 inline int petK() { const int k = (int)(2 * K + 0.5f); return k < 2 ? 2 : k; }
@@ -317,54 +317,6 @@ MovieLabel mPole(TFT_eSPI& t, uint32_t tt) {
     return { nullptr, 0, 0 };
 }
 
-// REVENGE OF THE DOLPHIN (pocket radios): one button, opens everything. The
-// garage, a sunroof, the shark tank. The shark was taking notes.
-MovieLabel mDolphin(TFT_eSPI& t, uint32_t tt) {
-    const int gy = mGy(), sea = gy - SY(6), bx = scrX() + SX(96);   // the beach, then the sea
-    skyBand(t, scrY(), sea, rgb(94, 200, 255), rgb(200, 240, 255)); dot3(t, scrX() + scrW(), scrY(), at4(-90, 18, 11, 0), rgb(255, 242, 160));
-    t.fillRect(bx, sea, scrX() + scrW() - bx, scrB() - sea, rgb(26, 106, 176)); t.fillRect(scrX(), gy, bx - scrX(), scrB() - gy, rgb(232, 210, 138)); fillTri(t, bx, gy, bx, scrB(), bx + SX(16), scrB(), rgb(232, 210, 138));
-    for (int i = 0; i < scrX() + scrW() - bx - SX(6); i += SX(12)) t.fillRect(bx + i + (int)((tt / 40) % SX(6)), sea + SY(5) + ((i / SX(12)) & 1) * SY(7), SX(6), 2, rgb(138, 208, 255));
-    const bool shut = tt >= 19000 && tt < 22600;
-    const float door = tt < 19000 ? prog(tt, 2200, 3000) : shut ? 1 - prog(tt, 19000, 19700) : prog(tt, 22600, 23400);   // the garage
-    const int hx = scrX() + SX(8), hw = SX(78), dx = hx + SX(14), dw = SX(50), dh = SY(34);
-    t.fillRect(hx, gy - SY(50), hw, SY(50), rgb(236, 224, 200)); fillTri(t, hx - SX(5), gy - SY(50), hx + hw + SX(5), gy - SY(50), hx + hw / 2, gy - SY(74), rgb(180, 70, 60));
-    t.fillRect(dx, gy - dh, dw, dh, rgb(40, 34, 40));
-    const bool roof = tt >= 5700;
-    if (tt < 19000) { t.fillRect(dx + SX(3), gy - SY(13), dw - SX(6), SY(9), rgb(200, 58, 58)); box4(t, dx, gy, at4(12, -21, 26, 9), rgb(200, 58, 58)); box4(t, dx, gy, at4(14, -19, 22, 5), rgb(170, 210, 230)); if (roof) box4(t, dx, gy, at4(30, -28, 3, 8), rgb(200, 58, 58)); for (int i = 0; i < 2; i++) dot3(t, dx + SX(12) + i * SX(26), gy, at4(0, -3, 4, 0), C_BLACK); }
-    else { oval4(t, dx, gy, at4(24, -10, 18, 8), rgb(255, 138, 42)); t.fillRect(dx + SX(12), gy - SY(13), 2, 2, C_BLACK); if (!shut) oval4(t, dx, gy, at4(8, -8, 3, 2), rgb(200, 90, 20)); }   // him, hiding
-    const int cover = (int)((1 - door) * dh); t.fillRect(dx, gy - dh, dw, cover, rgb(206, 200, 190)); for (int y = 0; y < cover; y += SY(7)) t.drawFastHLine(dx, gy - dh + y, dw, rgb(170, 164, 154));
-    // the tank
-    const int tx = scrX() + scrW() - SX(66), tw = SX(56), th = SY(36); const bool open = tt >= 9300; const bool out = tt >= 11200;
-    t.fillRect(tx, sea - th, tw, th, rgb(70, 160, 210)); t.drawRect(tx, sea - th, tw, th, rgb(230, 240, 250));
-    if (!out) { const int sx = tx + tw / 2 + (int)(sinf(tt / 500.0f) * SX(14)); fillTri(t, sx - SX(8), sea - SY(8), sx, sea - SY(24), sx + SX(8), sea - SY(8), rgb(90, 100, 120)); }
-    if (open) box4(t, tx, sea - th, at4(-3, -18, 4, 18), rgb(230, 240, 250)); else t.fillRect(tx - SX(2), sea - th, SX(5), th, rgb(230, 240, 250));
-    box4(t, tx, sea - th, at4(10, -14, 36, 12), rgb(250, 230, 90)); lblC(t, tx + SX(28), sea - th - SY(8), "SHARK", C_INK, SX(34), 9);
-    // three leaps, three presses
-    const uint32_t leap = tt < 600 ? 9 : (tt - 600) / 3500; const float ph = tt < 600 ? 0 : ((tt - 600) % 3500) / 2900.0f;
-    if (leap < 3 && ph < 1) {
-        const bool r = leap == 2; const int x = r ? bx + SX(20) + (int)(ph * SX(70)) : scrX() + scrW() - SX(90) - (int)(ph * SX(60)), y = sea - (int)(sinf(ph * 3.14159f) * SY(56));
-        dolphinAt(t, x, y, r ? 1 : -1, ph < 0.5f ? SY(4) : -SY(4));
-        if (ph > 0.4f && ph < 0.75f) ringsAt(t, x + (r ? SX(20) : -SX(20)), y, tt, C_YEL, 2, 26, 0, 6.28f);
-        if (ph > 0.4f) return { "BEEP", x, y - SY(20) };
-        return { nullptr, 0, 0 };
-    }
-    if (tt >= 11600 && tt < 19000) {   // out it comes: there and back, fin close behind
-        const float q = prog(tt, 11600, 18800); const float z = q < 0.5f ? q * 2 : (1 - q) * 2; const int dir = q < 0.5f ? 1 : -1;
-        const int x = bx + SX(10) + (int)(z * SX(110)), y = sea - (int)(fabsf(sinf(tt / 260.0f)) * SY(22)), fx = x - dir * SX(44);
-        dolphinAt(t, x, y, dir, 0);
-        if (fx > bx) { fillTri(t, fx - SX(9), sea + SY(2), fx + dir * SX(3) - SX(2), sea - SY(16), fx + SX(9), sea + SY(2), rgb(90, 100, 120)); t.drawFastHLine(fx - SX(14), sea + SY(3), SX(28), C_WHITE); }
-        return { nullptr, 0, 0 };
-    }
-    if (tt >= 19400) {   // on foot now
-        const int sx = scrX() + SX(106) + (int)((1 - prog(tt, 19400, 20600)) * SX(66));
-        squachy(t, wear(O_SHARK), sx, gy + SY(5), tt, 0.95f, false, tt >= 22200 ? VP::POINT : VP::NONE);
-        if (tt >= 22200) ringsAt(t, sx - SX(26), gy - SY(30), tt, C_YEL, 2, 22, 0, 6.28f);
-        if (tt >= 20800 && tt < 22200) return { "KNOCK KNOCK", sx + SX(40), gy - SY(74) };
-        if (tt >= 22200) return { tt < 23800 ? "BEEP" : "SAME BUTTON.", sx + SX(40), gy - SY(74) };
-    }
-    if (open && tt < 11600) return { "UH OH", tx + tw / 2 - SX(8), sea - th - SY(26) };
-    return { nullptr, 0, 0 };
-}
 
 // I WAS A TEENAGE LIVESTREAM (smart glasses): a 50-foot influencer rises over
 // the city, phone up; the chat scrolls; the battery dies.
@@ -406,97 +358,7 @@ MovieLabel mGlasses(TFT_eSPI& t, uint32_t tt) {
 
 // THE EAR THAT NEVER SLEPT (recorders): an ear on a lamppost, T0@$TY and
 // M3@TY gossiping under it, the moth listening in, and a sneeze.
-static const char* const EAR_BITS[] = { "...MY PIN IS...", "...THE SANDWICH...", "...ABOUT GARY...", "...SHH...", "...DON'T TELL..." };
-MovieLabel mEar(TFT_eSPI& t, uint32_t tt) {
-    const int gy = mGy();
-    skyBand(t, scrY(), gy, rgb(14, 58, 74), rgb(106, 168, 160)); skyline(t, gy, rgb(10, 40, 48), false, tt);
-    t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(74, 90, 94)); t.fillRect(scrX(), gy, scrW(), 2, rgb(106, 122, 126));
-    const int px = scrX() + SX(70);
-    t.fillRect(px - 2, scrY() + SY(46), SX(5), gy - scrY() - SY(46), rgb(30, 36, 40)); box4(t, px, gy, at4(-8, -4, 17, 4), rgb(30, 36, 40));
-    box4(t, px, scrY(), at4(-34, 96, 34, 3), rgb(30, 36, 40));   // an arm for the moth
-    const int heard = (int)(tt / 3600); const float big = 1.0f + 0.07f * (heard > 5 ? 5 : heard);
-    const bool sneeze = tt >= 19500 && tt < 21500;
-    const int ex = px + 2 + (sneeze ? (int)(sinf(tt / 30.0f) * 2) : 0), ey = scrY() + SY(28);
-    const int rx = (int)(SX(15) * big), ry = (int)(SY(22) * big);
-    t.fillEllipse(ex, ey, rx, ry, rgb(240, 176, 144)); t.fillEllipse(ex + SX(2), ey, rx * 6 / 10, ry * 7 / 10, rgb(216, 138, 104));
-    t.fillEllipse(ex + SX(4), ey + SY(2), rx * 3 / 10, ry * 4 / 10, rgb(184, 106, 80)); t.fillCircle(ex - 1, ey + ry * 7 / 10, rx * 45 / 100, rgb(240, 176, 144));
-    if (!sneeze) ringsAt(t, ex + rx, ey, tt, rgb(255, 240, 200), 3, 26, -0.7f, 0.7f);
-    pet(t, Squachy::PetId::MOTHMAN, px - SX(20), scrY() + SY(96), tt);
-    // the gossip, under the ear
-    const int ax = scrX() + scrW() * 56 / 100, bx = scrX() + scrW() * 82 / 100, talkA = (tt / 1800) & 1;
-    pet(t, Squachy::PetId::TOASTER, ax, gy + SY(2), tt, talkA);
-    pet(t, Squachy::PetId::MEATY, bx, gy + SY(2), tt, !talkA);
-    if (tt >= 13000) {   // the other one. It walked
-        const float q = prog(tt, 13000, 17600); const bool go = q < 1; const int hop = go ? (int)(fabsf(sinf(tt / 150.0f)) * SY(4)) : sneeze ? (int)(fabsf(sinf(tt / 110.0f)) * SY(7)) : 0;
-        const int wx = scrX() + scrW() + SX(14) - (int)(q * (scrX() + scrW() + SX(14) - px - SX(54))), wy = gy - SY(19) - hop;
-        for (int l = -1; l <= 1; l += 2) { const int lift = go && (((tt / 150) & 1) == (l < 0)) ? SY(3) : 0; t.fillRect(wx + l * SX(4) - 1, wy + SY(10), 3, SY(12) + hop - lift, rgb(216, 138, 104)); t.fillRect(wx + l * SX(4) - SX(4), wy + SY(21) + hop - lift, SX(6), SY(2) + 1, rgb(216, 138, 104)); }
-        oval4(t, wx, wy, at4(0, 0, 10, 15), rgb(240, 176, 144)); oval4(t, wx, wy, at4(-1, 0, 6, 10), rgb(216, 138, 104)); oval4(t, wx, wy, at4(-2, 1, 3, 6), rgb(184, 106, 80)); dot3(t, wx + 1, wy, at4(0, 10, 5, 0), rgb(240, 176, 144));
-    }
-    if (sneeze) {
-        lblC(t, ex, ey + ry + SY(14), "ACHOO!", C_YEL, SX(80));
-        const float p = prog(tt, 19500, 21500);
-        for (int i = 0; i < 3; i++) { const int x = ex + rx + SX(50) + (int)(i * SX(40) * p), y = scrY() + SY(14) + i * (SY(16) > 13 ? SY(16) : 13) + (int)(sinf(p * 3.14159f) * SY(4)); lblC(t, x, y, EAR_BITS[i], rgb(255, 240, 200), SX(120)); }
-        return { nullptr, 0, 0 };
-    }
-    if (tt >= 21500) {   // the transcript, out of the ear, to the ground
-        const int ph = (int)(prog(tt, 21500, 23200) * (gy - ey - SY(6))), qx = ex + rx / 2;
-        t.fillRect(qx, ey, SX(30), ph, rgb(246, 242, 226));
-        for (int y = SY(5); y < ph - 2; y += SY(6)) t.fillRect(qx + SX(3), ey + y, SX(12) + (int)(unit(y) * SX(12)), 2, (y / SY(6)) % 4 == 2 ? C_RED : rgb(120, 116, 110));
-        return { tt >= 22000 ? "TRANSCRIPT: IT WAS GARY." : nullptr, scrX() + scrW() * 60 / 100, scrY() + SY(18) };
-    }
-    const int k = (int)(tt / 3600) % 5; const float p = (tt % 3600) / 3600.0f;
-    const int wx = (talkA ? ax : bx) + (int)((ex + rx - (talkA ? ax : bx)) * p), wy = gy - SY(46) - (int)(sinf(p * 3.14159f) * SY(16));
-    return { EAR_BITS[k], wx, wy };
-}
 
-// WARDRIVE-IN (wardrivers): a car with a giant antenna, counting, past a
-// drive-in whose screen has a little back row on it.
-MovieLabel mWardrive(TFT_eSPI& t, uint32_t tt) {
-    const int gy = mGy();
-    skyBand(t, scrY(), gy, rgb(6, 10, 30), rgb(34, 42, 74)); starsIn(t, 30, tt);
-    const int dx = scrX() + scrW() - SX(126), dw = SX(112), dh = SY(60), dy = scrY() + SY(16);
-    t.fillRect(dx, dy, dw, dh, rgb(216, 212, 200)); t.fillRect(dx + SX(8), dy + dh, SX(4), gy - dy - dh, rgb(34, 34, 34)); t.fillRect(dx + dw - SX(12), dy + dh, SX(4), gy - dy - dh, rgb(34, 34, 34));
-    t.fillRect(dx + SX(4), dy + SY(4), SX(8), dh - SY(8), rgb(150, 20, 40)); t.fillRect(dx + dw - SX(12), dy + SY(4), SX(8), dh - SY(8), rgb(150, 20, 40));
-    {   // this movie, an hour's drive smaller: the car, and its own drive-in
-        const int ix = dx + SX(14), iw = dw - SX(28), ih = dh - SY(10), iy = dy + SY(4), rx = ix + iw - SX(34), base = iy + ih * 70 / 100;
-        t.fillRect(ix, iy, iw, ih, rgb(20, 26, 56)); t.fillRect(ix, base, iw, iy + ih - base, rgb(42, 42, 48)); box4(t, rx, iy, at4(0, 4, 30, 17), rgb(216, 212, 200)); box4(t, rx, iy, at4(3, 6, 24, 12), rgb(20, 26, 56));
-        box4(t, rx, iy, at4(17, 7, 8, 5), rgb(216, 212, 200)); box4(t, rx + SX(5) + (int)(prog(tt, 0, 17000) * SX(9)), iy, at4(0, 14, 4, 2), rgb(200, 58, 58));
-        const int mx = ix + SX(4) + (int)(prog(tt, 0, 17000) * (iw - SX(24))); box4(t, mx, base, at4(0, -2, 15, 5), rgb(200, 58, 58)); box4(t, mx, base, at4(3, -6, 8, 4), rgb(168, 42, 42)); t.fillRect(mx + SX(6), base - SY(16), 1, SY(10), rgb(216, 216, 224)); box4(t, mx, base, at4(2, 2, 3, 3), C_BLACK); box4(t, mx, base, at4(10, 2, 3, 3), C_BLACK);
-    }
-    for (int i = 0; i < 3; i++) { const int hx = scrX() + SX(8) + i * SX(48); houseAt(t, hx, gy, SX(32), SY(22), rgb(58, 48, 72), rgb(36, 28, 48), (i + tt / 2000) & 1); ringsAt(t, hx + SX(16), gy - SY(40), tt + i * 300, rgb(120, 220, 255), 2, 16, 3.7f, 5.7f); }
-    t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(42, 42, 48));
-    for (int i = 0; i < scrW(); i += SX(26)) t.fillRect(scrX() + i, gy + SY(10), SX(12), 2, rgb(200, 176, 80));
-    const bool dry = tt >= 17000;
-    const float run = (dry ? 17000.0f + (tt - 17000) * 0.0f : (float)tt) / 17000.0f;
-    const int cx = scrX() + SX(40) + (int)(run * (scrW() - SX(110))), cy = gy + SY(6);
-    const int Q = SX(1) * 3 / 2 > 1 ? SX(1) * 3 / 2 : 1;   // the car's own pixel
-    if (tt >= 8600 && tt < 14400) cowAt(t, scrX() - SX(10) + (int)(prog(tt, 8600, 14400) * (scrW() + SX(60))), gy + SY(3), (tt / 130) & 1, true);   // overtaken
-    // the driver, then the car over his middle: only his head and shades in the window
-    squachy(t, CAST_WARDRIVER, cx - SX(4), cy + SY(10), tt, 0.62f, false, VP::NONE);
-    t.fillRect(cx - 30 * Q, cy - 14 * Q, 60 * Q, 12 * Q, rgb(200, 58, 58));
-    t.fillRect(cx + 10 * Q, cy - 26 * Q, 4 * Q, 12 * Q, rgb(168, 42, 42)); t.fillRect(cx - 20 * Q, cy - 26 * Q, 4 * Q, 12 * Q, rgb(168, 42, 42));
-    t.fillRect(cx - 20 * Q, cy - 28 * Q, 34 * Q, 3 * Q, rgb(168, 42, 42));
-    t.fillRect(cx - 30 * Q, cy - 9 * Q, 60 * Q, 2 * Q, rgb(240, 110, 100));
-    t.fillCircle(cx - 18 * Q, cy - 2 * Q, 6 * Q, C_BLACK); t.fillCircle(cx + 18 * Q, cy - 2 * Q, 6 * Q, C_BLACK);
-    const float wr = tt / 120.0f; for (int w = -1; w <= 1; w += 2) { t.fillCircle(cx + w * 18 * Q, cy - 2 * Q, 2 * Q, rgb(136, 136, 136)); if (!dry) t.drawLine(cx + w * 18 * Q, cy - 2 * Q, cx + w * 18 * Q + (int)(cosf(wr) * 5 * Q), cy - 2 * Q + (int)(sinf(wr) * 5 * Q), rgb(90, 90, 90)); }
-    t.fillRect(cx + 28 * Q, cy - 12 * Q, 3 * Q, 3 * Q, rgb(255, 246, 176));
-    if (!dry) fillTri(t, cx + 31 * Q, cy - 11 * Q, cx + 31 * Q + SX(40), cy - 18 * Q, cx + 31 * Q + SX(40), cy - 4 * Q, mix565(rgb(255, 246, 176), rgb(42, 42, 48), 0.75f));
-    for (int d = -1; d <= 1; d++) t.drawLine(cx - 6 * Q + d, cy - 28 * Q, cx - 4 * Q + d, cy - 28 * Q - SY(46), rgb(216, 216, 224));
-    const int ax = cx - 4 * Q, ay = cy - 28 * Q - SY(48);
-    t.fillCircle(ax, ay, SY(3), C_PINK);
-    if (!dry) ringsAt(t, ax, ay, tt, C_CYAN, 2, 20, 0, 6.28f);
-    else for (int i = 0; i < 3; i++) { const int s = (int)(((tt - 17000) / 300 + i * 7) % 20); t.fillCircle(cx - 34 * Q - s, cy - 8 * Q - s, SY(3) + s / 4, rgb(120, 120, 130)); }
-    if (tt >= 19400) {   // the tow truck; it has WiFi
-        const int wx = cx - 58 * Q - (int)((1 - out3(prog(tt, 19400, 21600))) * SX(150)), wy = cy;
-        t.fillRect(wx - 26 * Q, wy - 13 * Q, 50 * Q, 11 * Q, C_YEL); t.fillRect(wx + 6 * Q, wy - 24 * Q, 16 * Q, 12 * Q, C_YEL); t.fillRect(wx + 10 * Q, wy - 22 * Q, 9 * Q, 7 * Q, rgb(60, 80, 100));
-        t.fillRect(wx + 8 * Q, wy - 27 * Q, 8 * Q, 3 * Q, (tt / 250) & 1 ? C_RED : rgb(255, 140, 40)); t.drawLine(wx - 20 * Q, wy - 12 * Q, wx - 6 * Q, wy - 28 * Q, rgb(150, 150, 150));
-        for (int i = 0; i < 2; i++) t.fillCircle(wx - 14 * Q + i * 28 * Q, wy - 2 * Q, 6 * Q, C_BLACK);
-        if (tt >= 21600) ringsAt(t, wx + 12 * Q, wy - 30 * Q, tt, C_CYAN, 2, 18, 0, 6.28f);
-    }
-    char cnt[32]; const uint32_t n = tt >= 21800 ? 10000 : dry ? 9999 : 3 + (uint32_t)((float)tt / 17000 * ((float)tt / 17000) * 9990); snprintf(cnt, sizeof cnt, dry ? "NETWORKS: %lu  FUEL: 0" : "NETWORKS: %04lu", (unsigned long)n);
-    small(t, scrX() + SX(6), scrY() + SY(4), cnt, C_GRN);
-    return { nullptr, 0, 0 };
-}
 
 // NIGHT OF THE LIVING DOORBELLS (doorbell cameras): every bell goes LIVE as
 // he passes, then they climb off the doors and shamble after him.
@@ -564,53 +426,10 @@ MovieLabel mSmoke(TFT_eSPI& t, uint32_t tt) {
     if (alarm ? (tt / 200) & 1 : (tt / 900) & 1) t.fillRect(dx + SX(13), dy + SY(3), 2, 2, C_RED);
     if (night) return { tt < 22600 ? "3:00 AM" : (tt % 1500) < 700 ? "chirp." : nullptr, dx, dy + SY(24) };
     if (alarm) return { "BEEP BEEP BEEP", dx, dy + SY(24) };
-    if (foil && tt > 9000) return { tt < 10400 ? "*looks away, sulking*" : tt < 12000 ? "*peeks*" : "*was not peeking*", dx + SX(40), dy + SY(22) };
+    if (foil && tt > 9000) return { tt < 10400 ? "*looks away, sulking*" : tt < 12000 ? "*peeks*" : "*was not peeking*", dx + SX(92), dy + SY(12) };
     return { nullptr, 0, 0 };
 }
 
-// FROM 915 MEGAHERTZ (LoRa and the mesh): a message in a bottle, hilltop to
-// hilltop, to a shark in a captain's hat. He answers.
-MovieLabel mLora(TFT_eSPI& t, uint32_t tt) {
-    const int gy = mGy(), seaX = scrX() + scrW() * 70 / 100;
-    skyBand(t, scrY(), gy, rgb(255, 138, 90), rgb(90, 42, 106)); dot3(t, scrX() + scrW() * 78 / 100, gy, at4(0, -30, 16, 0), rgb(255, 216, 138));
-    t.fillRect(seaX, gy - SY(18), scrX() + scrW() - seaX, scrB() - gy + SY(18), rgb(40, 70, 140));
-    for (int i = 0; i < 4; i++) t.drawFastHLine(seaX + SX(6) + (int)((tt / 60 + i * 23) % 40), gy - SY(12) + i * SY(6), SX(14), rgb(140, 180, 255));
-    for (int x = scrX(); x < seaX; x += 2) {   // the hills
-        const int h1 = (int)((sinf(x / 23.0f) * 0.5f + 0.5f) * SY(20)) + SY(24), h2 = (int)((sinf(x / 13.0f + 2) * 0.5f + 0.5f) * SY(14)) + SY(8);
-        t.drawFastVLine(x, gy - h1, h1 - h2, rgb(122, 58, 106)); t.drawFastVLine(x, gy - h2, scrB() - gy + h2, rgb(66, 32, 80)); t.drawFastVLine(x + 1, gy - h1, h1 - h2, rgb(122, 58, 106)); t.drawFastVLine(x + 1, gy - h2, scrB() - gy + h2, rgb(66, 32, 80));
-    }
-    const int TX[3] = { scrX() + SX(26), scrX() + SX(92), scrX() + SX(160) }, TY[3] = { gy - SY(52), gy - SY(60), gy - SY(46) };
-    for (int i = 0; i < 3; i++) { fillTri(t, TX[i] - SX(6), TY[i] + SY(30), TX[i], TY[i], TX[i] + SX(6), TY[i] + SY(30), rgb(26, 14, 32)); if (((tt / 500) + i) & 1) dot3(t, TX[i], TY[i], at4(0, -3, 2, 0), C_PINK); }
-    // the captain, on a raft
-    const int rx = scrX() + scrW() - SX(40), bob = (int)(sinf(tt / 500.0f) * SY(2));
-    squachy(t, CAST_CAPTJAWS, rx, gy - SY(10) + bob, tt, 0.7f, tt > 15500 && tt < 18500, tt > 12500 && tt < 15000 ? VP::LOOK_AROUND : VP::NONE);
-    box4(t, rx, gy - SY(10) + bob, at4(-26, 0, 52, 6), rgb(140, 96, 52));
-    // the bottle: three hops, then the sea
-    auto bottle = [&](int x, int y, float ang) {
-        const int dx = (int)(cosf(ang) * SX(12)), dy = (int)(sinf(ang) * SY(12));
-        for (int d = -3; d <= 3; d++) t.drawLine(x - dx, y - dy + d, x + dx, y + dy + d, rgb(110, 210, 130));
-        t.fillCircle(x + dx, y + dy, SY(2), rgb(168, 106, 58)); t.drawLine(x - dx / 2, y - dy / 2, x + dx / 2, y + dy / 2, C_WHITE);
-    };
-    if (tt >= 4800 && tt < 9800) {   // the regular mail, passing it
-        const float q = prog(tt, 4800, 9800); const int x = scrX() - SX(16) + (int)(q * (scrW() + SX(32))), y = scrY() + SY(34) + (int)(sinf(tt / 300.0f) * SY(3)), up = (tt / 110) & 1 ? -SY(11) : SY(6); const uint16_t g = rgb(206, 208, 224), d = rgb(150, 154, 180);
-        box4(t, x, y, at4(-5, 5, 13, 9), C_WHITE); t.drawRect(x - SX(5), y + SY(5), SX(13), SY(9), rgb(120, 110, 130)); t.drawLine(x - SX(5), y + SY(5), x + SX(1), y + SY(10), rgb(120, 110, 130)); t.drawLine(x + SX(7), y + SY(5), x + SX(1), y + SY(10), rgb(120, 110, 130));
-        fillTri(t, x - SX(8), y, x - SX(18), y - SY(4), x - SX(17), y + SY(4), d); oval4(t, x, y, at4(0, 0, 11, 6), g); dot3(t, x, y, at4(10, -5, 4, 0), g); fillTri(t, x + SX(13), y - SY(6), x + SX(18), y - SY(4), x + SX(13), y - SY(3), rgb(255, 170, 60)); t.fillRect(x + SX(10), y - SY(6), 2, 2, C_BLACK);
-        fillTri(t, x - SX(6), y - 1, x + SX(4), y - 1, x - SX(3), y + up, d);
-    }
-    if (tt < 12000) {
-        const int leg = (int)(tt / 4000); const float q = (tt % 4000) / 4000.0f;
-        const int x0 = TX[leg], y0 = TY[leg] - SY(8), x1 = leg < 2 ? TX[leg + 1] : rx, y1 = leg < 2 ? TY[leg + 1] - SY(8) : gy - SY(40);
-        bottle(x0 + (int)((x1 - x0) * q), y0 + (int)((y1 - y0) * q) - (int)(sinf(q * 3.14159f) * SY(28)), q * 6.28f);
-        small(t, scrX() + SX(6), scrY() + SY(4), "915 MHZ  -  HOP 1 OF 3", C_WHITE);
-        if (leg >= 1) { char h[24]; snprintf(h, sizeof h, "915 MHZ  -  HOP %d OF 3", leg + 1); t.fillRect(scrX() + SX(6), scrY() + SY(4), smallW(h) + 2, SY(11), mix565(rgb(255, 138, 90), rgb(90, 42, 106), 0.05f)); small(t, scrX() + SX(6), scrY() + SY(4), h, C_WHITE); }
-        return { nullptr, 0, 0 };
-    }
-    if (tt < 15500) return { "IT SAYS... \"HI\"", rx - SX(20), gy - SY(68) };
-    if (tt < 19000) return { "WHO IS THIS", rx - SX(20), gy - SY(68) };
-    const float q = prog(tt, 19000, 23500);   // the reply, going back
-    bottle(rx + (int)((TX[2] - rx) * q), gy - SY(40) - (int)(sinf(q * 3.14159f) * SY(26)), -q * 6.28f);
-    return { q < 1 ? "REPLY: \"K\"" : "DELIVERED: TUESDAY", scrX() + scrW() / 2, scrY() + SY(14) };
-}
 
 // THE BLOB THAT ATE %K DEVICES (a crowded room): pink, getting bigger, the
 // count is the room's own. It burps a router.
@@ -709,11 +528,11 @@ MovieLabel mSpace(TFT_eSPI& t, uint32_t tt, uint8_t base) {
         for (int r = 0; r < 2; r++) t.drawLine(yx - SX(34), gy - SY(22) + r * SY(7), yx + SX(34), gy - SY(26) + r * SY(7), rgb(220, 180, 90));
         for (int r = 0; r < 7; r++) t.drawFastVLine(yx - SX(30) + r * SX(10), gy - SY(23), SY(7), rgb(220, 180, 90));
         pet(t, Squachy::PetId::YETI, yx, gy + SY(6), tt, false, petK() - 1 > 1 ? petK() - 1 : 1, true);
-        if (tt > 11200 && tt < 13600) return { "'SCUSE ME.", yx, gy - SY(48) };
+        if (tt > 11200 && tt < 13600) return { "'SCUSE ME.", yx > sx + SX(80) ? yx : sx + SX(80), gy - SY(48) };
     }
     if (tt >= 16500 && tt < 18600) return { "CRASH", px, gy - SY(8) };
     if (lit) return { "CUT!", scrX() + scrW() * 58 / 100, scrY() + SY(16) };
-    if ((tt % 3000) < 600 && tt < 9000) return { "beep (in space)", ix, iy + SY(20) };
+    if ((tt % 3000) < 600 && tt < 9000) return { "beep (in space)", scrX() + SX(82), scrY() + SY(12) };
     return { nullptr, 0, 0 };
 }
 
@@ -833,71 +652,7 @@ MovieLabel mPassword(TFT_eSPI& t, uint32_t tt) {
     return { nullptr, 0, 0 };
 }
 
-// THE THING FROM THE GUEST NETWORK: it comes out of the laptop. It wants the
-// password. House rules: it has to buy something.
-MovieLabel mGuestNet(TFT_eSPI& t, uint32_t tt) {
-    const int gy = mGy();
-    skyBand(t, scrY(), gy, rgb(90, 58, 36), rgb(58, 36, 20));
-    box4(t, scrX(), scrY(), at4(8, 26, 64, 42), rgb(14, 26, 48)); t.fillRect(scrX() + SX(39), scrY() + SY(26), 3, SY(42), rgb(58, 36, 20));
-    t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(42, 26, 16));
-    const int nx = scrX() + scrW() - SX(56);
-    box4(t, nx, scrY(), at4(-46, 23, 92, 18), rgb(26, 10, 20));
-    if ((tt / 700) % 5) lblC(t, nx, scrY() + SY(32), "FREE WIFI", C_PINK, SX(88));
-    pet(t, Squachy::PetId::MEATY, nx, gy - SY(6), tt, tt >= 7200 && tt < 9400);
-    box4(t, nx, gy, at4(-50, -26, 100, 26), rgb(106, 74, 42)); box4(t, nx, gy, at4(-52, -28, 104, 3), rgb(140, 100, 60));
-    box4(t, nx, gy, at4(20, -40, 14, 12), rgb(220, 220, 228));   // the till
-    const int lx = scrX() + SX(118);   // the table, the laptop, the thing
-    box4(t, lx, gy, at4(-36, -26, 72, 5), rgb(106, 74, 42)); box4(t, lx, gy, at4(-3, -21, 6, 21), rgb(74, 48, 24));
-    const float rise = out3(prog(tt, 1500, 4600)); const bool home = tt >= 12600;
-    if (!home) { box4(t, lx, gy, at4(-20, -29, 40, 3), rgb(154, 154, 168)); box4(t, lx, gy, at4(-18, -50, 34, 21), rgb(154, 154, 168)); box4(t, lx, gy, at4(-16, -48, 30, 17), rgb(30, 80, 40)); }
-    const int bx = lx - SX(1), by = home ? gy - SY(58) : gy - SY(50) - (int)(rise * SY(34));
-    if (rise > 0.02f) {
-        const bool cl2 = clipOn(t, scrX(), scrY(), scrW(), gy - (home ? SY(26) : SY(48)) - scrY());
-        oval4(t, bx, by, at4(0, 22, 17, 24), rgb(90, 223, 106)); oval4(t, bx, by, at4(-6, 8, 5, 4), rgb(200, 255, 200));
-        for (int s = -1; s <= 1; s += 2) { const int ax = bx + s * SX(12) + (int)(sinf(tt / 400.0f + s) * SX(4)), ay = by - SY(16);
-            for (int d = 0; d < 3; d++) t.drawLine(bx + s * SX(7) + d, by + SY(2), ax + d, ay, rgb(90, 223, 106)); t.fillCircle(ax, ay, SY(3), C_YEL); }
-        dot3(t, bx, by, at4(-6, 14, 4, 0), C_WHITE); dot3(t, bx, by, at4(6, 14, 4, 0), C_WHITE); dot3(t, bx, by, at4(-5, 15, 2, 0), C_BLACK); dot3(t, bx, by, at4(7, 15, 2, 0), C_BLACK);
-        if (home) { oval4(t, bx, by, at4(3, 0, 14, 5), rgb(150, 20, 40)); t.fillRect(bx + SX(2), by - SY(8), 2, SY(5), rgb(150, 20, 40)); }   // the beret
-        if (cl2) t.resetViewport();
-        clipOn(t, scrX(), scrY(), scrW(), scrB() - scrY());
-    }
-    if (tt >= 9800) { const float q = prog(tt, 9800, 11600); const int sx = nx - SX(20) + (int)((lx + SX(26) - nx + SX(20)) * q), sy = gy - SY(34) - (int)(sinf(q * 3.14159f) * SY(26)); fillTri(t, sx - SX(8), sy + SY(6), sx, sy - SY(5), sx + SX(8), sy + SY(6), rgb(224, 170, 96)); }   // the scone
-    if (home) {   // moved in: its own laptop, its back to us
-        box4(t, lx, gy, at4(-18, -46, 34, 20), rgb(190, 190, 204)); dot3(t, lx, gy, at4(-1, -36, 3, 0), rgb(90, 223, 106));
-    }
-    squachy(t, CAST_HOST, scrX() + SX(40), gy + SY(4), tt, 1.05f, false, tt > 4000 && tt < 7000 ? VP::STARTLED : VP::NONE);
-    const int hi = scrY() + SY(12), tx = scrX() + SX(100);
-    if (tt >= 4600 && tt < 7000) return { "PASSWORD?", tx, hi };
-    if (tt >= 7200 && tt < 9600) return { "CUSTOMERS ONLY.", nx - SX(20), hi };
-    if (tt >= 9800 && tt < 12200) return { "...ONE SCONE.", tx, hi };
-    if (tt >= 13200 && tt < 15800) return { "I LIVE HERE NOW.", tx, hi };
-    if (tt >= 16000) return { "IT'S A SCREENPLAY.", tx, hi };
-    return { nullptr, 0, 0 };
-}
 
-// THE HOWLING HOTSPOT: full bars, full wolf. No bars, just some guy in the
-// woods holding his phone up.
-MovieLabel mWolf(TFT_eSPI& t, uint32_t tt) {
-    const int gy = mGy();
-    skyBand(t, scrY(), gy, rgb(6, 6, 24), rgb(36, 30, 70)); starsIn(t, 30, tt);
-    moonAt(t, scrX() + scrW() / 2, scrY() + SY(22), SY(16), 0);
-    for (int i = 0; i < 9; i++) tree(t, scrX() + SX(10) + i * scrW() / 9, gy, SY(40) + (int)(unit(i * 7) * SY(20)), rgb(24, 52, 50));
-    t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(30, 46, 40));
-    const int tx = scrX() + scrW() - SX(46);   // the mast, and its bars
-    fillTri(t, tx - SX(8), gy, tx, gy - SY(76), tx + SX(8), gy, rgb(60, 60, 70));
-    const int bars = tt < 4000 ? (int)(tt / 1100) : tt < 7000 ? 4 : tt < 10400 ? 0 : tt < 12600 ? 4 : tt < 15000 ? 0 : 5;
-    for (int b = 0; b < 5; b++) if (b < 4 || bars == 5) t.fillRect(tx + SX(11) + b * SX(6), gy - SY(60) - b * SY(4), SX(4), SY(4) + b * SY(4), b < bars ? (bars == 5 ? C_YEL : C_GRN) : rgb(40, 50, 40));
-    const bool howl = bars >= 4, big = bars == 5; const int x = scrX() + SX(92);
-    if ((tt >= 4000 && tt < 4160) || (tt >= 7000 && tt < 7160) || (tt >= 10400 && tt < 10560) || (tt >= 12600 && tt < 12760) || (tt >= 15000 && tt < 15240)) dot3(t, x, gy, at4(0, -34, 40, 0), rgb(210, 190, 255));   // the change
-    else if (howl) squachy(t, CAST_VOIDWOLF, x, gy + SY(4), tt, big ? 1.65f : 1.2f, false, VP::HOWL);
-    else {
-        squachy(t, wear(O_PLAIN), x, gy + SY(4), tt, 1.0f, false, tt < 4000 ? VP::SELFIE : tt < 8600 ? VP::LOOK_AROUND : VP::SELFIE);
-        if (tt >= 8800 && tt < 10400) return { "HELLO? HELLO?", scrX() + SX(150), scrY() + SY(56) };
-        if (tt >= 13000) return { "IT DROPPED AGAIN.", scrX() + SX(156), scrY() + SY(56) };
-        return { nullptr, 0, 0 };
-    }
-    return { big ? "AWOOOOOOOOOO" : "AWOOOO", scrX() + SX(big ? 190 : 166), scrY() + SY(big ? 88 : 56) };
-}
 
 // THE MOTHMAN AND THE PORCH LIGHT: a router's blue light, and he cannot help
 // himself. Then somebody turns the porch light on. Then the sun comes up.
@@ -926,7 +681,7 @@ MovieLabel mMoth(TFT_eSPI& t, uint32_t tt) {
     if (tt > 4600) squachy(t, wear(O_MOTH), scrX() + SX(24) + (int)(prog(tt, 4600, 7600) * SX(62)), gy + SY(4), tt, 1.0f, false, sun ? VP::STARTLED : porch ? VP::CHEER : VP::NONE);
     if (sun) return { "OOOOOOOOOOOH", scrX() + scrW() / 2, scrY() + SY(12) };
     if (porch) return { "OOOH", bulbX - SX(16), scrY() + SY(12) };
-    if (tt > 7400) return { "...SO BLUE...", rx, ry - SY(22) };
+    if (tt > 7400) return { "...SO BLUE...", rx + SX(30), ry - SY(24) };
     return { nullptr, 0, 0 };
 }
 
@@ -1009,59 +764,6 @@ MovieLabel mFlash99(TFT_eSPI& t, uint32_t tt) {
     return { nullptr, 0, 0 };
 }
 
-// THE CABLE (a narrated family disaster): a kitchen drawer full of USB cables,
-// one family. Only one ever carried data. A calm narrator says what nobody
-// will. It ends on a "next time" that never comes.
-MovieLabel mCable(TFT_eSPI& t, uint32_t tt) {
-    const int gy = mGy();
-    skyBand(t, scrY(), gy, rgb(214, 196, 150), rgb(182, 162, 116));
-    for (int y = scrY() + SY(34); y < gy - SY(36); y += SY(12)) t.drawFastHLine(scrX(), y, scrW(), rgb(196, 178, 132));   // tiles
-    const int ct = gy - SY(36);
-    t.fillRect(scrX(), ct, scrW(), SY(6), rgb(120, 84, 52)); t.fillRect(scrX(), ct + SY(6), scrW(), gy - ct - SY(6), rgb(150, 108, 70));
-    t.fillRect(scrX(), gy, scrW(), scrB() - gy, rgb(90, 64, 44));
-    const int dx = scrX() + SX(14), dw = SX(124), dTop = ct + SY(10);   // the drawer, pulled out
-    t.fillRect(dx + SX(4), dTop - SY(8), dw - SX(8), SY(9), rgb(66, 46, 30));
-    t.fillRect(dx, dTop, dw, SY(18), rgb(176, 128, 82)); t.drawRect(dx, dTop, dw, SY(18), rgb(110, 76, 46));
-    box4(t, dx + dw / 2, dTop, at4(-10, 7, 20, 3), rgb(110, 76, 46));
-    static const uint16_t CAB[6] = { rgb(24, 24, 28), rgb(236, 236, 236), rgb(200, 40, 40), rgb(40, 90, 200), rgb(130, 130, 136), rgb(230, 190, 40) };
-    // which cable is out (0-2), and how far: up, plugged in, back in the drawer
-    int out = -1; float up = 0;
-    if (tt >= 2500 && tt < 8500) { out = 0; up = tt < 3700 ? prog(tt, 2500, 3700) : tt < 7300 ? 1 : 1 - prog(tt, 7300, 8500); }
-    else if (tt >= 8500 && tt < 14500) { out = 1; up = tt < 9700 ? prog(tt, 8500, 9700) : tt < 13300 ? 1 : 1 - prog(tt, 13300, 14500); }
-    else if (tt >= 18500) { out = 2; up = tt < 19700 ? prog(tt, 18500, 19700) : 1; }
-    for (int i = 0; i < 6; i++) {   // the family, lying in the drawer, fidgeting
-        if (i == out) continue;
-        const int y = dTop - SY(6) + (i % 3) * SY(2), x0 = dx + SX(8) + i * SX(18);
-        for (int s = 0; s < 4; s++) { const int xa = x0 + s * SX(4), xb = xa + SX(4); const int ya = y + (int)(sinf(s + i + tt / 900.0f) * SY(2)), yb = y + (int)(sinf(s + 1 + i + tt / 900.0f) * SY(2)); t.drawLine(xa, ya, xb, yb, CAB[i]); t.drawLine(xa, ya + 1, xb, yb + 1, CAB[i]); }
-        box4(t, x0, y, at4(16, -2, 5, 4), rgb(150, 150, 156));
-    }
-    const int bx = scrX() + scrW() - SX(78), by = ct - SY(22);   // the board, on the counter
-    box4(t, bx, by, at4(0, 0, 34, 22), rgb(30, 30, 36)); t.drawRect(bx, by, SX(34), SY(22), rgb(80, 80, 90));
-    const bool plugged = out >= 0 && up >= 1;
-    if (out >= 0) {   // the cable on its way: one end in the drawer, the plug arcing over to the board
-        const int x0 = dx + SX(14) + out * SX(18), y0 = dTop - SY(4), x1 = bx - SX(2), y1 = by + SY(16);
-        const int hx = x0 + (int)((x1 - x0) * up), hy = y0 + (int)((y1 - y0) * up) - (int)(sinf(up * 3.14159f) * SY(40));
-        int px = x0, py = y0;
-        for (int s = 1; s <= 8; s++) { const float f = s / 8.0f; const int qx = x0 + (int)((hx - x0) * f), qy = y0 + (int)((hy - y0) * f) + (int)(sinf(f * 3.14159f) * SY(10) * up);
-            t.drawLine(px, py, qx, qy, CAB[out]); t.drawLine(px, py + 1, qx, qy + 1, CAB[out]); px = qx; py = qy; }
-        box4(t, hx, hy, at4(-3, -2, 6, 4), rgb(150, 150, 156));
-    }
-    // the board's screen: dark, charging, or connecting
-    const bool charging = plugged && (out != 2 || tt >= 21500), connecting = plugged && out == 2 && tt < 21500;
-    box4(t, bx, by, at4(3, 3, 28, 16), plugged ? rgb(20, 40, 60) : rgb(14, 14, 18));
-    if (charging && ((tt / 400) & 1)) { const int cx = bx + SX(17), cy = by + SY(11); fillTri(t, cx + SX(2), cy - SY(6), cx - SX(4), cy + SY(1), cx, cy + SY(1), C_YEL); fillTri(t, cx, cy - SY(1), cx + SX(4), cy - SY(1), cx - SX(2), cy + SY(6), C_YEL); }
-    if (connecting) small(t, bx + SX(4), by + SY(7), ((tt / 300) % 4) == 0 ? "." : ((tt / 300) % 4) == 1 ? ".." : "...", C_CYAN, 9);
-    const bool look = tt >= 14500 && tt < 18500;
-    squachy(t, wear(O_PLAIN), scrX() + scrW() * 60 / 100, gy + SY(4), tt, 1.0f, false, look ? VP::SAD : out >= 0 && !plugged ? VP::POINT : VP::NONE);
-    // the narrator, in a black band along the top
-    const char* say = tt < 2500 ? "THIS IS THE DRAWER." : tt < 5500 ? "ONLY ONE OF THEM WAS EVER ANY GOOD." : tt < 8500 ? "IT WAS NOT THIS ONE." :
-                      tt < 14500 ? "OR THIS ONE." : tt < 18500 ? "HE HAD, IN FACT, TRIED THIS ONE ON TUESDAY." : tt < 21500 ? "THIS ONE WOULD CHANGE EVERYTHING." :
-                      tt < 23800 ? "IT DID NOT." : tt < 25200 ? "NEXT TIME: THE GOOD CABLE IS FOUND." : "IT IS NOT.";
-    t.fillRect(scrX(), scrY(), scrW(), SY(24), C_BLACK);
-    plainC(t, F_NEWS, W / 2, scrY() + SY(6), say, scrW() - SX(12), 12, C_WHITE);
-    if (charging) return { "CHARGING", bx + SX(17), by - SY(14) < scrY() + SY(24) + 7 ? scrY() + SY(24) + 7 : by - SY(14) };
-    return { nullptr, 0, 0 };
-}
 
 // ---- the serial's own pictures: a chapter each, and the last one is the first ------------------
 // THE TAG STRIKES BACK. It comes in the mail; it will not be waited out,
@@ -1083,7 +785,7 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
         if (done) { const int r = SY(6) + (int)(out * SY(13)), y = gy - SY(28) + (int)(out * SY(14)), x = cx - (int)(out * SX(44)); for (int i = 0; i < 14; i++) { const float q = i * 0.449f; t.fillCircle(x + (int)(cosf(q) * r), y + (int)(sinf(q) * r), SY(5), C_WHITE); } t.fillCircle(x, y, r, C_WHITE); t.fillCircle(x, y, r * 4 / 10, rgb(190, 190, 190)); }   // it comes out fluffy
         squachy(t, him, x0 + SX(50), gy + SY(4), tt, 1.0f, false, done ? VP::STARTLED : tt > 4000 ? VP::CHEER : VP::NONE);
         if (tt >= 9400) return { "POOF.", cx - SX(46), gy - SY(74) };
-        if (tt >= 4000 && !done) return { "SO LONG.", x0 + SX(52), gy - SY(74) };
+        if (tt >= 4000 && !done) return { "SO LONG.", x0 + SX(126), gy - SY(74) };
         return { nullptr, 0, 0 };
     }
     if (ch == 0 || ch == 5) {   // his front door; the post office
@@ -1119,8 +821,8 @@ MovieLabel mSerial(TFT_eSPI& t, uint32_t tt, uint8_t ch) {
             tagAt(t, bx + SX(19), gy - SY(36), SY(9)); box4(t, bx, gy, at4(10, -50, 18, 5), C_INK);   // the driver, in the hat
             for (int i = 0; i < 2; i++) { t.fillCircle(bx + SX(24) + i * SX(90), gy, SY(8), C_BLACK); t.fillCircle(bx + SX(24) + i * SX(90), gy, SY(3), rgb(170, 170, 170)); }
         }
-        if (tt >= 8400) return { "EXACT CHANGE ONLY.", x0 + SX(110), scrY() + SY(14) };
-        if (tt >= 5000 && tt < 7000) return { "FINALLY.", x0 + SX(slim() ? 80 : 104), gy - SY(72) };
+        if (tt >= 8400) return { "EXACT CHANGE ONLY.", x0 + SX(150), scrY() + SY(14) };
+        if (tt >= 5000 && tt < 7000) return { "FINALLY.", x0 + SX(72), gy - SY(74) };
     } else if (ch == 3) {   // a box. It beeps. So does the other one.
         const int ax = x0 + SX(92), bx = x0 + SX(196) - (int)(prog(tt, 7200, 9600) * SX(52)); const bool two = tt >= 5200;
         const int peek = tt > 2000 && tt < 5200 ? SY(4) : 0, hop = two && tt < 9600 && tt >= 7200 && (tt / 200) & 1 ? SY(3) : 0;
@@ -1177,164 +879,58 @@ void shortScene(TFT_eSPI& t, bool cam, int sc, uint32_t now) {
     if (sc == 2) for (int i = 0; i < 5; i++) { const int y = top + SY(16) + i * SY(7); box4(t, px, y, at4(6, 0, 34, 5), C_WHITE); t.fillRect(px + SX(9), y + SY(2), SX(18), 1, C_BLACK); }   // it keeps them
 }
 
-// ---- the scripts: the row's lines for each movie, in order ----------------------------------------
-// Each no earlier than its mark, so it lands on its picture. The five movies
-// a catch brings back most have two sets, taken in turn. They only laugh at
-// the ones marked HA: a row that laughs at everything is laughing at nothing.
+// ---- the scripts: what is said, by whom and when --------------------------------------------------
+// Each line no earlier than its mark, so it lands on its picture. The others only
+// laugh at the ones marked HA: a row that laughs at everything is laughing at nothing.
 struct Beat { uint16_t at; uint8_t who; const char* s; };
-constexpr uint8_t HA = 0x40, WHO_BITS = 0x0F, BEATS = 11;
-struct Script { uint8_t movie; Beat b[BEATS]; };   // its lines end at the first empty one
-const Script SCRIPTS[] = {
-    { MV_ROUTER, { { 1500, WH_SQUACHY, "OH CRAP. IT'S GOT THE EXTRA ANTENNAS." }, { 0, WH_ROBOT | HA, "IT IS FORTY-NINE FEET TALL. MARKETING ROUNDED UP." },
-        { 6600, WH_KITTENS, "HERE COMES TIER ONE SUPPORT." }, { 10700, WH_VOID | HA, "FINALLY. MY SCENE." },
-        { 12900, WH_KITTENS, "SIXTY BUCKS AN HOUR, AND HE PULLED A PLUG." }, { 15700, WH_SQUACHY, "IT CAME BACK POLITE. I DON'T LIKE IT." },
-        { 18200, WH_ROBOT | HA, "FORTY-SIX UPDATES REMAIN. THEY ARE ALL FONTS." }, { 20900, WH_SQUACHY, "I VOTED FOR IT." },
-        { 0, WH_KITTENS | HA, "IT RAN UNOPPOSED. THE MODEM DROPPED OUT." } } },
-    { MV_ROUTER, { { 1500, WH_KITTENS, "THAT THING'S GOT WPS ON. I CAN SMELL IT." }, { 0, WH_MEATY | HA, "MY MOM HAS THAT ONE. SHE CALLS IT KEVIN." },
-        { 6700, WH_VOID | HA, "HE IS FOLLOWING THE CORD. NO ONE HAS EVER DONE THIS." }, { 10700, WH_SQUACHY, "OFF AND ON AGAIN. ...OF SCIENCE!" },
-        { 12800, WH_VOID, "TEN SECONDS OF PEACE. I HAVE NEVER KNOWN SUCH JOY." }, { 15700, WH_MEATY, "KEVIN! IT'S ME!" },
-        { 18200, WH_KITTENS, "FORTY-SEVEN UPDATES. IT WAS OFF FOR TEN SECONDS." }, { 20900, WH_MEATY | HA, "KEVIN DID IT. I'M CALLING MY MOM." },
-        { 0, WH_ROBOT | HA, "HIS FIRST ACT WAS TO RAISE YOUR BILL." } } },
-    { MV_TAG, { { 1500, WH_SQUACHY, "DON'T TURN AROUND. OKAY, TURN AROUND A LITTLE BIT." }, { 4300, WH_ROBOT | HA, "IT HID BEHIND A POLE. THE POLE IS THREE INCHES WIDE." },
-        { 7200, WH_MEATY, "WHY'S HE RUNNING? IT WEIGHS LIKE A COOKIE." }, { 10300, WH_KITTENS | HA, "THREE LOCKS. THAT'S ADORABLE." },
-        { 13300, WH_VOID, "IT IS IN THE GOOD CHAIR." }, { 15500, WH_ROBOT | HA, "IT TOOK THE BUS. IT HAD EXACT CHANGE." },
-        { 17900, WH_MEATY, "HE JUST WANTED TO BRING HIM HIS KEYS!" }, { 20600, WH_KITTENS, "THAT'S A DIFFERENT BEEP." },
-        { 23000, WH_VOID | HA, "NOW THE FIRST ONE IS JEALOUS." } } },
-    { MV_TAG, { { 1500, WH_MEATY, "MAYBE IT'S LOST. MAYBE WE'RE ALL LOST." }, { 0, WH_KITTENS | HA, "I FOLLOW PEOPLE HOME TOO. BUT I GET FED." },
-        { 6300, WH_SQUACHY, "RUN! IT'S TINY! RUN!" }, { 9700, WH_SQUACHY, "HE'S HOME. MOVIE'S OVER. GOODNIGHT, EVERYBODY." },
-        { 0, WH_ROBOT | HA, "THE MOVIE WAS NOT OVER." }, { 15900, WH_KITTENS, "SO THE THREE LOCKS WERE FOR NOTHIN'." },
-        { 18300, WH_VOID | HA, "IT BROUGHT HIS KEYS. THIS IS SOMEHOW WORSE." }, { 21000, WH_KITTENS, "ONE'S YOURS. ONE AIN'T. CHECK THE HOOD." },
-        { 23700, WH_MEATY | HA, "MAYBE THAT ONE BROUGHT HIS WALLET!" } } },
-    { MV_DRONES, { { 1500, WH_SQUACHY | HA, "THAT'S EITHER ALIENS OR SOMEBODY SELLING A HOUSE." }, { 4600, WH_MEATY, "THEY SAID HI! SOMEBODY SAY HI BACK!" },
-        { 7000, WH_VOID, "WE HAVE BEEN CONTACTED. IT IS SMALL TALK." }, { 10200, WH_KITTENS, "THEY CROSSED THE WHOLE GALAXY FOR SOMEBODY'S WIFI." },
-        { 0, WH_ROBOT | HA, "THEY CROSSED THE STREET." }, { 15000, WH_SQUACHY, "WHO FLIES AT TWO PERCENT? I FLY AT TWO PERCENT." },
-        { 18700, WH_VOID | HA, "AND THEN THEY WERE LAWN." }, { 20900, WH_KITTENS, "SOMEBODY'S GOTTA MOW AROUND THOSE." },
-        { 23400, WH_MEATY | HA, "THAT ONE STAYED. HE'S MINE." } } },
-    { MV_DRONES, { { 1500, WH_ROBOT | HA, "FORTY-FOUR DRONES. ZERO PERMITS. ONE DREAM." }, { 4300, WH_KITTENS, "LITTLE BLINKIN' BIRDS. I WOULD." },
-        { 6900, WH_SQUACHY, "HERE IT COMES. 'TAKE ME TO YOUR LEADER.'" }, { 10200, WH_VOID | HA, "CLOSE ENOUGH." },
-        { 12000, WH_SQUACHY | HA, "DON'T TELL THEM. OKAY, THE GUEST NETWORK. NO! DON'T!" }, { 15000, WH_VOID, "TWO PERCENT. THAT IS HOW I WAKE UP." },
-        { 18500, WH_MEATY, "IT'S RAINING TOYS!" }, { 20600, WH_KITTENS, "DIBS ON THE BATTERIES." },
-        { 23200, WH_ROBOT | HA, "ONE DRONE REMAINS. THAT ONE IS PLUGGED IN." } } },
-    { MV_POLE, { { 1500, WH_SQUACHY, "IT KNOWS WHERE YOU GET YOUR TACOS." }, { 4700, WH_KITTENS, "THAT'S A COW." },
-        { 6300, WH_ROBOT | HA, "NO PLATE. IT WROTE DOWN 'COW.'" }, { 8700, WH_VOID | HA, "IT PHOTOGRAPHED A CLOUD. THE CLOUD HAS A FILE NOW." },
-        { 11700, WH_KITTENS | HA, "'SHARK, QUESTION MARK.' THAT'S GOOD POLICE WORK." }, { 14300, WH_SQUACHY, "WHO ORDERED A SECOND POLE." },
-        { 17100, WH_ROBOT, "NEITHER ONE HAS BLINKED IN NINE YEARS." }, { 19600, WH_MEATY | HA, "THEY SAVED EACH OTHER. I'M CRYING. IT'S GRAVY." },
-        { 23000, WH_ROBOT | HA, "THEY ALSO SAVED YOU." } } },
-    { MV_POLE, { { 1500, WH_KITTENS, "I SIT ON THOSE POLES. THEY'RE WARM." }, { 4700, WH_MEATY, "SMILE, COW!" },
-        { 6500, WH_VOID | HA, "SHE HAS NOTHING TO HIDE. THEY ALL SAY THAT." }, { 10800, WH_SQUACHY | HA, "THE SHARK DOESN'T EVEN HAVE A CAR." },
-        { 14300, WH_VOID, "NOW IT HAS SOMEONE TO TALK ABOUT YOU WITH." }, { 17300, WH_MEATY, "ARE THEY KISSING?" },
-        { 19200, WH_KITTENS | HA, "TWO CAMERAS, NO CRIME. THAT'S A MARRIAGE." }, { 22000, WH_ROBOT | HA, "THEY HAVE A GIFT REGISTRY. IT IS ALL PLATES." },
-        { 0, WH_SQUACHY, "OUR TAXES PAID FOR THIS." } } },
-    { MV_DOLPHIN, { { 1500, WH_SQUACHY | HA, "ONE BUTTON AND NO PLAN. I RESPECT IT." }, { 0, WH_KITTENS, "THAT GARAGE HASN'T CHANGED ITS CODE SINCE I WAS BORN." },
-        { 6900, WH_MEATY, "NOW THE SUNROOF! IT'S GONNA RAIN IN THERE!" }, { 9700, WH_ROBOT | HA, "THERE WAS A SIGN." },
-        { 12000, WH_MEATY, "SWIM, BUDDY! THE OTHER WAY! NO, THE FIRST WAY!" }, { 15400, WH_VOID, "THE SHARK ONLY WANTS TO TALK ABOUT THE DOOR." },
-        { 19400, WH_KITTENS | HA, "HE'S HIDIN' IN THE THING HE BROKE INTO." }, { 22200, WH_SQUACHY, "THE SHARK RECORDED IT." },
-        { 0, WH_ROBOT | HA, "THIS IS A REPLAY ATTACK. MOSTLY ATTACK." } } },
-    { MV_DOLPHIN, { { 1500, WH_VOID | HA, "HE OPENS THINGS. HE HAS NEVER CLOSED ONE." }, { 5900, WH_MEATY, "DO MINE NEXT!" },
-        { 9500, WH_SQUACHY, "OH CRAP. HE OPENED THE SHARK." }, { 12200, WH_ROBOT | HA, "THE SHARK HAD BEEN THINKING ABOUT THIS." },
-        { 15200, WH_KITTENS, "THAT'S WHAT YA GET FOR TOUCHIN' STUFF." }, { 19300, WH_ROBOT | HA, "HE IS HIDING IN THE ONE DOOR EVERYONE CAN OPEN." },
-        { 22300, WH_MEATY | HA, "SMART SHARK." }, { 0, WH_VOID | HA, "HE KNOCKED FIRST. I RESPECT THAT IN A SHARK." } } },
-    { MV_GLASSES, { { 1500, WH_SQUACHY, "THAT'S ME. WHY AM I FIFTY FEET TALL." }, { 0, WH_ROBOT | HA, "HE IS LIVE. HE HAS NOTHING TO SAY. HE IS SAYING IT." },
-        { 6900, WH_KITTENS, "THEM GLASSES GOT A LIGHT ON 'EM. NOBODY EVER LOOKS." }, { 9600, WH_MEATY | HA, "SORRY. I TYPED 'DANCE.' I DIDN'T THINK HE'D DO IT." },
-        { 12500, WH_SQUACHY, "OH NO. HE'S DOING THE SPONSOR." }, { 14600, WH_ROBOT | HA, "ONE THOUSAND PEOPLE JUST REMEMBERED THEY HAVE JOBS." },
-        { 18500, WH_SQUACHY | HA, "OH NO. NOW HE HAS TO LIVE HIS LIFE." }, { 22600, WH_MEATY | HA, "HIS MOM CAME." },
-        { 0, WH_KITTENS, "WEAR THE HAT, HONEY." } } },
-    { MV_EAR, { { 1500, WH_VOID, "THE TOASTER GOT A PART. HE'S BEEN IMPOSSIBLE." }, { 4200, WH_MEATY | HA, "HEY, THAT'S ME! WHAT AM I SAYING? DON'T SAY THAT!" },
-        { 7400, WH_SQUACHY, "SAY SOMETHING NICE. IT'S FOR THE TRANSCRIPT." }, { 10300, WH_KITTENS, "WHO HANGS AN EAR ON A POLE. WHERE'S THE OTHER ONE." },
-        { 13900, WH_ROBOT | HA, "FOUND IT." }, { 16000, WH_SQUACHY | HA, "OKAY, THAT'S A PAIR. THAT'S SURROUND SOUND." },
-        { 19600, WH_MEATY, "BLESS YOU!" }, { 21600, WH_ROBOT | HA, "THE MICROPHONES ARE REAL. THE EARS WERE A CHOICE." },
-        { 0, WH_SQUACHY | HA, "GARY, MAN. IT WAS LABELED." } } },
-    { MV_WARDRIVE, { { 1500, WH_SQUACHY, "HANG ON. THE DRIVE-IN IS SHOWING THIS MOVIE." }, { 0, WH_VOID | HA, "AND IN THAT ONE THERE IS ANOTHER. I LIVE AT THE BOTTOM." },
-        { 6800, WH_MEATY, "HONK IF YOU LOVE PROBE REQUESTS." }, { 9300, WH_KITTENS, "HE'S GETTIN' PASSED BY A COW." },
-        { 11600, WH_ROBOT | HA, "IT IS THE COW FROM THE POLE MOVIE. SHE HAS AN AGENT NOW." }, { 14500, WH_SQUACHY | HA, "FOUR THOUSAND OF THOSE ARE JUST NAMED 'LINKSYS.'" },
-        { 17200, WH_ROBOT | HA, "9,999 NETWORKS. HE DID NOT FIND A GAS STATION." }, { 21700, WH_SQUACHY, "THE TOW TRUCK HAS WIFI! WORTH IT." },
-        { 0, WH_KITTENS | HA, "IT'S CALLED 'GARY'S TRUCK.' 'COURSE IT IS." } } },
-    { MV_DOORBELL, { { 1500, WH_SQUACHY, "THIS NEIGHBORHOOD HAS TRUST ISSUES." }, { 0, WH_KITTENS, "THEY ALL GOT THE SAME PASSWORD. BET ME." },
-        { 7300, WH_VOID | HA, "HE WALKED FORTY FEET. THERE ARE FOUR MOVIES OF IT." }, { 10900, WH_MEATY, "THE DOORBELLS HAVE LEGS. WHY DO THEY HAVE LEGS." },
-        { 0, WH_VOID | HA, "THEY GOT TIRED OF WAITING AT THE DOOR." }, { 16000, WH_KITTENS, "DON'T ANSWER IT. THAT'S HOW THEY GETCHA." },
-        { 18500, WH_ROBOT | HA, "HE WAS HOME ON TUESDAY." }, { 22600, WH_SQUACHY | HA, "OH SICK, MY PARTS CAME." },
-        { 0, WH_MEATY | HA, "CAN I HAVE THE BOX?" } } },
-    { MV_SMOKE, { { 1500, WH_SQUACHY, "THAT IS NOT WHAT SMOKE DETECTORS DO." }, { 0, WH_MEATY | HA, "I WAVED. IT BLINKED. WE'RE DATING." },
-        { 7700, WH_KITTENS | HA, "THE HAT WORKED. HE'S GONNA BE INSUFFERABLE." }, { 10800, WH_SQUACHY, "IT'S PEEKING. IT'S TOTALLY PEEKING." },
-        { 12900, WH_VOID | HA, "IT IS NOT ANGRY. IT IS JUST DISAPPOINTED." }, { 16300, WH_ROBOT | HA, "SMOKE DETECTED. IT IS AS SURPRISED AS WE ARE." },
-        { 18900, WH_KITTENS, "SO IT COULD DO ITS JOB. IT JUST DIDN'T WANNA." }, { 22550, WH_SQUACHY, "OH NO. THE BATTERY CHIRP." },
-        { 0, WH_MEATY | HA, "MINE'S DONE THAT SINCE 1994." } } },
-    { MV_LORA, { { 1500, WH_SQUACHY, "OKAY, IT'S SLOW. BUT IT GOES FOR FREAKING MILES." }, { 5600, WH_KITTENS | HA, "THAT'S A PIGEON. THE PIGEON'S WINNIN'." },
-        { 8300, WH_MEATY, "THREE TOWERS AND A BOAT. IT BETTER BE IMPORTANT." }, { 12500, WH_ROBOT | HA, "ELEVEN MINUTES. TWO LETTERS." },
-        { 15600, WH_VOID | HA, "HE DOESN'T KNOW WHO IT IS. SO BRAVE." }, { 18000, WH_SQUACHY, "IT WORKS! TELL EVERYBODY. SLOWLY." },
-        { 21000, WH_KITTENS, "HE WAITED ALL DAY FOR A 'K.'" }, { 23700, WH_ROBOT | HA, "WRONG NUMBER." } } },
-    { MV_BLOB, { { 1500, WH_SQUACHY, "EVERY PHONE IN THIS ROOM IS IN THAT BLOB." }, { 0, WH_MEATY, "HE'S ME IF I WAS PINK." },
-        { 6500, WH_KITTENS, "RUN, KID. LEAVE THE PHONE." }, { 8600, WH_VOID | HA, "HE IS GOING BACK FOR THE CHARGER." },
-        { 11800, WH_ROBOT | HA, "I COUNTED %K. I DID NOT COUNT MYSELF." }, { 14700, WH_SQUACHY | HA, "IT ATE A TAG. GREAT, NOW WE CAN TRACK IT." },
-        { 18600, WH_VOID | HA, "IT BURPED UP A ROUTER. THE ROUTER IS FINE." }, { 22200, WH_SQUACHY, "EVERYBODY'S ALARM. AT ONCE. OH MY GOD." },
-        { 24500, WH_MEATY | HA, "FIVE MORE MINUTES, BLOB." } } },
-    { MV_QUIET, { { 1500, WH_SQUACHY, "I DON'T KNOW WHAT THIS IS, BUT IT EXISTS. COOL." }, { 5600, WH_ROBOT, "NOTHING HAS HAPPENED. I AM KEEPING TRACK." },
-        { 9300, WH_KITTENS, "IT STOPPED. SOMEBODY SAY SOMETHIN'." }, { 11500, WH_VOID | HA, "NO. THIS IS THE GOOD PART." },
-        { 14200, WH_MEATY | HA, "I CAN HEAR MYSELF CHEWING." }, { 17500, WH_ROBOT, "THAT WAS A SATELLITE. I WISHED ON IT ANYWAY." },
-        { 22300, WH_MEATY | HA, "HE MET SOMEBODY!" }, { 0, WH_SQUACHY, "OKAY, I'M INVESTED NOW. WHAT ARE THEIR NAMES." } } },
-    { MV_SPACE, { { 1500, WH_SQUACHY, "WE RAN OUT OF IDEAS. SO, SPACE." }, { 0, WH_VOID, "THAT IS NOT WHAT SPACE LOOKS LIKE. I WOULD KNOW." },
-        { 6300, WH_KITTENS | HA, "THERE'S THE COW. SHE'S IN EVERYTHING." }, { 8500, WH_MEATY, "WHY DOES SHE HAVE A LITTLE HELMET?" },
-        { 0, WH_ROBOT | HA, "SAFETY." }, { 12800, WH_VOID | HA, "THAT MAN IS THE DIRECTOR." },
-        { 16500, WH_MEATY, "THE PLANET FELL OFF." }, { 18400, WH_ROBOT | HA, "IT COST FORTY DOLLARS. IT WAS THE WHOLE BUDGET." },
-        { 21200, WH_SQUACHY, "I SEE DUCT TAPE. NOW I'D FLY IN IT." }, { 24000, WH_KITTENS | HA, "EXIT SIGN'S THE BEST ACTOR IN IT." } } },
-    { MV_FLASH99, { { 1500, WH_SQUACHY | HA, "THROW ANOTHER JUMPER WIRE ON THE FIRE." }, { 6900, WH_KITTENS, "IT'S ALWAYS NINETY-NINE. HOLD BOOT. TRUST ME." },
-        { 0, WH_ROBOT | HA, "I WAS AT NINETY-NINE ONCE. IT WAS A LONG YEAR." }, { 12700, WH_SQUACHY, "DON'T TOUCH THE CABLE. DON'T EVEN LOOK AT THE CABLE." },
-        { 16600, WH_MEATY, "MY COUSIN UNPLUGGED ONE. WE DON'T SAY HIS NAME." }, { 19300, WH_KITTENS | HA, "IT WAS KEITH." },
-        { 21300, WH_SQUACHY | HA, "EVERYBODY CHECK YOUR LAPS." }, { 24400, WH_VOID | HA, "ONE HUNDRED IS A MYTH." } } },
-    { MV_CABLE, { { 1500, WH_SQUACHY | HA, "I HAVE THAT DRAWER. I HAVE THREE OF THAT DRAWER." }, { 5700, WH_KITTENS, "CHARGE-ONLY. I CAN TELL FROM HERE." },
-        { 8700, WH_VOID, "HE PUT THE BAD ONE BACK. WE ALL DO." }, { 11200, WH_ROBOT | HA, "THERE ARE SIX CABLES. ONE IS A SHOELACE." },
-        { 14900, WH_KITTENS, "WHAT IS IT WITH TUESDAY." }, { 18700, WH_MEATY, "THIS IS THE ONE. I CAN FEEL IT." },
-        { 21700, WH_SQUACHY | HA, "IT'S THE ONE FROM THE TOOTHBRUSH." }, { 23900, WH_VOID | HA, "PUT IT BACK. IT LIVES IN THE DRAWER NOW." } } },
-    { MV_BRIDE, { { 1300, WH_KITTENS, "THAT'S GOIN' ON SOMEBODY'S ELECTRIC BILL." }, { 3800, WH_MEATY, "SHE'S GOT NO CASE. SHE'S GONNA BE COLD." },
-        { 6200, WH_ROBOT, "NINETY-NINE PERCENT. NOBODY BREATHE." }, { 9600, WH_SQUACHY | HA, "WE BROUGHT IT TO LIFE! WE MADE IT WORSE!" },
-        { 12000, WH_VOID | HA, "HER FIRST WORDS. EVERYONE'S FIRST WORDS." }, { 14700, WH_MEATY | HA, "BUT SHE JUST GOT UP." },
-        { 16600, WH_KITTENS | HA, "HIT 'REMIND ME LATER.' ALWAYS." } } },
-    { MV_MUMMY, { { 1300, WH_KITTENS | HA, "FOUR THOUSAND YEARS AND THE BATTERY'S STILL GOOD." }, { 4000, WH_SQUACHY, "SO HE'S ALL TAPE. THAT'S HOW I SHIP THINGS." },
-        { 6500, WH_MEATY | HA, "HE TURNED AROUND. THE MUMMY FROZE. CLASSIC." }, { 9100, WH_VOID, "I HAVE BEEN LOST LONGER. NO ONE PRESSED 'FIND.'" },
-        { 11900, WH_ROBOT | HA, "THE OWNER HAS HIS NOTIFICATIONS ON." }, { 14500, WH_SQUACHY, "WAIT. GARY FROM THE SANDWICH?" },
-        { 16600, WH_KITTENS | HA, "GARY GETS AROUND." } } },
-    { MV_PASSWORD, { { 1300, WH_SQUACHY, "IT'S ALWAYS PASSWORD123. ALWAYS." }, { 3400, WH_VOID, "THE GHOST KNOWS IT. HE IS NOT ALLOWED TO SAY." },
-        { 5900, WH_KITTENS | HA, "THE DOG'S NAME. YOU'RE KILLIN' ME HEAH." }, { 9600, WH_ROBOT | HA, "IT IS THE WORST PASSWORD ON EARTH. HE IS PROUD OF IT." },
-        { 12600, WH_SQUACHY | HA, "CALLED IT." }, { 14700, WH_VOID | HA, "EXPIRED. LIKE THE MILK. LIKE US ALL." },
-        { 16700, WH_MEATY | HA, "PUT A ONE ON IT!" } } },
-    { MV_GUESTNET, { { 1300, WH_SQUACHY, "NEVER. JOIN. THE CAFE WIFI." }, { 3100, WH_VOID | HA, "I KNOW HIM. HE NEVER TIPS." },
-        { 5100, WH_KITTENS, "HE'S THE MOST POLITE GUY ON THAT NETWORK." }, { 7900, WH_MEATY | HA, "THAT'S ME! I'M THE MANAGER!" },
-        { 10100, WH_ROBOT | HA, "THE SCONE IS NINE DOLLARS. HE IS THE VICTIM NOW." }, { 13400, WH_SQUACHY, "ONE SCONE, FOUR HOURS. I'VE BEEN THAT GUY." },
-        { 16100, WH_ROBOT | HA, "HE HAS BEEN ON PAGE ONE SINCE MARCH." } } },
-    { MV_WOLF, { { 1300, WH_MEATY, "HE JUST WANTS TO SEND SOMEBODY THE MOON." }, { 4300, WH_SQUACHY | HA, "HE WAS ALREADY HAIRY. NOW HE'S JUST LOUD." },
-        { 7300, WH_KITTENS | HA, "LOST THE SIGNAL, LOST THE PANTS." }, { 10500, WH_ROBOT | HA, "THIS IS A REAL CONDITION. IT IS CALLED ROAMING." },
-        { 13100, WH_VOID, "IT IS A FAMILY PLAN. THEY ARE ALL WOLVES." }, { 15600, WH_SQUACHY | HA, "5G WOLF! SO COOL." } } },
-    { MV_MOTH, { { 1300, WH_SQUACHY, "HE CAN'T RESIST A STATUS LIGHT. NEITHER CAN I." }, { 4100, WH_KITTENS | HA, "I EAT THOSE." },
-        { 6000, WH_ROBOT | HA, "NOW THERE ARE TWO. THIS IS HOW CLUBS START." }, { 8300, WH_VOID, "DON'T LOOK AT IT. ...YOU LOOKED." },
-        { 10400, WH_MEATY | HA, "BIGGER ONE!" }, { 12300, WH_KITTENS | HA, "PUT TAPE OVER IT LIKE A NORMAL PERSON." },
-        { 15500, WH_ROBOT | HA, "THAT ONE IS THE SUN. IT DOES NOT HAVE WIFI." } } },
-};
-constexpr uint8_t SCRIPT_N = sizeof SCRIPTS / sizeof SCRIPTS[0];
-// A movie's lines tonight: the next set, when it has more than one.
-const Script* scriptFor(uint8_t m, uint32_t turn = 0) {
-    uint8_t n = 0; for (uint8_t i = 0; i < SCRIPT_N; i++) if (SCRIPTS[i].movie == m) n++;
-    if (!n) return nullptr; uint8_t k = (uint8_t)(turn % n);
-    for (uint8_t i = 0; i < SCRIPT_N; i++) if (SCRIPTS[i].movie == m && !k--) return &SCRIPTS[i];
-    return nullptr;
+constexpr uint8_t HA = 0x40, WHO_BITS = 0x0F, SUB_BIT = 0x80, BEATS = 11;
+enum : uint8_t { SB_Y = 1, SB_P, SB_W, SB_G, SB_C, SB_R };   // a caption's ink, and so its speaker
+// The lines themselves are on the shelf (tools/shelf_src/movie_lines.inc): two
+// bytes a line, eighths of a second and who, then the words in one run.
+#define X(name, n) static_assert((int)name == n, "movie night changed: run tools/gen_art_shelf.py");
+SHELF_MOVIE_IDS(X)
+#undef X
+// A movie's lines tonight: the set it didn't have last time. A bit a movie,
+// flipped as it goes on; counting the nights instead gave some movies the same
+// set for ever, since they only air on odd ones.
+uint32_t s_told = 0;
+void tellNext(uint8_t m) { static bool seeded = false; if (!seeded) { seeded = true; s_told = hash32(s_loop * 13u + 5); } s_told ^= 1u << m; }
+// The lines of the one on now, unpacked: its captions, and tonight's set of the
+// row's. Where the shelf is in the updater's flash the words are copied out:
+// a refresh of the updater can take them away while they are being said.
+struct Lines { uint8_t movie, set; Beat sub[BEATS], say[BEATS]; };
+Lines s_lines = { 255, 0, {}, {} };
+char* s_lineWords = nullptr;
+void linesFree() { free(s_lineWords); s_lineWords = nullptr; memset(&s_lines, 0, sizeof s_lines); s_lines.movie = 255; }
+const Lines& linesOf(uint8_t m) {
+    Lines& l = s_lines;
+    const uint8_t set = m < MV_N ? (uint8_t)((s_told >> m) & 1) : 0;
+    if (l.movie == m && l.set == set) return l;
+    memset(&l, 0, sizeof l); l.movie = 255;
+    const uint8_t* shelf = Shelf::g_base;
+#if defined(SHELF_CAN_MISS)
+    if (!shelf || (!s_lineWords && !(s_lineWords = (char*)malloc(Shelf::MOVIE_MOST)))) return l;   // a silent film, until it is back
+    size_t used = 0;
+#endif
+    const uint8_t* p = shelf + Shelf::MOVIE_AT; const char* s = (const char*)shelf + Shelf::MOVIE_WORDS; const char* const end = s + Shelf::MOVIE_WORDS_LEN;
+    uint8_t in = 255, k = 0, ns = 0, nl = 0;
+    for (uint32_t i = 0; i < Shelf::MOVIE_LINES && s < end; i++, p += 2) {
+        const uint8_t at = p[0], who = p[1];
+        if (at == 255) { if (in == m) break; in = who; k = 0; continue; }
+        if (at == 254) { k++; continue; }
+        const size_t n = strnlen(s, 63) + 1;
+        Beat* to = in != m ? nullptr : !k && ns < BEATS ? &l.sub[ns++] : k == set + 1 && nl < BEATS ? &l.say[nl++] : nullptr;
+#if defined(SHELF_CAN_MISS)
+        if (to && used + n <= Shelf::MOVIE_MOST) { char* w = s_lineWords + used; memcpy(w, s, n); w[n - 1] = 0; used += n; *to = Beat{ (uint16_t)(at * 125), (uint8_t)(k ? who : who & WHO_BITS), w }; }
+#else
+        if (to) *to = Beat{ (uint16_t)(at * 125), (uint8_t)(k ? who : who & WHO_BITS), s };
+#endif
+        s += n;
+    }
+    l.movie = m; l.set = set;
+    return l;
 }
-// The serial's, a chapter each, then one over its cliffhanger. And the safety shorts'.
-const Script SERIAL_SAY[6] = {
-    { 0, { { 1800, WH_MEATY, "OOH, A PACKAGE." }, { 4900, WH_ROBOT | HA, "HE DID NOT ORDER ANYTHING." },
-        { 7200, WH_SQUACHY, "AW! WE'RE KEEPING IT." }, { 9200, WH_KITTENS, "NO RETURN ADDRESS. THAT'S HOW THEY GETCHA." },
-        { 0, WH_VOID | HA, "IT CHOSE HIM." } } },
-    { 0, { { 1500, WH_VOID, "THE BUS IS LATE. THE BUS IS ALWAYS LATE." }, { 0, WH_SQUACHY, "OKAY, HE LOST IT. WE'RE FINE. EVERYTHING'S FINE." },
-        { 7500, WH_MEATY | HA, "HE GOT A JOB! GOOD FOR HIM." }, { 0, WH_KITTENS, "HE GOT THE HAT AND EVERYTHIN'." },
-        { 0, WH_ROBOT | HA, "HE HAS A PENSION." } } },
-    { 0, { { 1500, WH_SQUACHY, "GENTLE CYCLE. THAT OUGHTA DO IT." }, { 4200, WH_ROBOT | HA, "IT IS WATERPROOF. HE DID NOT READ THE BOX." },
-        { 7000, WH_KITTENS | HA, "FOUR BUCKS IN QUARTERS. FOR REVENGE." }, { 9400, WH_MEATY | HA, "IT'S FLUFFY NOW. I WANT TWO." },
-        { 0, WH_VOID, "WHERE'S THE OTHER SOCK." } } },
-    { 0, { { 1500, WH_SQUACHY, "NOBODY EVER LOOKS INSIDE A BOX." }, { 5400, WH_ROBOT | HA, "SOMETHING LOOKED INSIDE A BOX." },
-        { 7700, WH_KITTENS | HA, "FORGET THE TAG. I WANT THE BOX." }, { 9900, WH_VOID | HA, "TWO BOXES. NOW IT'S A NEIGHBORHOOD." } } },
-    { 0, { { 1500, WH_VOID | HA, "WE ARE GATHERED HERE TO TURN IT OFF." }, { 3900, WH_MEATY | HA, "HE NEVER GOT TO SEE FIRMWARE TWO." },
-        { 6500, WH_KITTENS, "HE TOOK THE BATTERY OUT, RIGHT? RIGHT?" }, { 9500, WH_MEATY | HA, "HE'S BACK! WHY IS NOBODY HAPPY?" } } },
-    { 0, { { 1500, WH_KITTENS, "SEND IT TO SOMEBODY YA DON'T LIKE." }, { 5500, WH_SQUACHY, "PROBLEM SOLVED. ROLL CREDITS." },
-        { 7600, WH_MEATY | HA, "I MISS HIM ALREADY." }, { 9700, WH_ROBOT | HA, "THE PROBLEM KNOWS WHERE HE LIVES." } } },
-};
+inline const Beat* scriptFor(uint8_t m) { return linesOf(m).say; }
 const Beat CLIFF_SAY[6] = {
     { 0, WH_SQUACHY, "WHAT DO YOU MEAN, CONTINUED? CONTINUE IT." },
     { 0, WH_KITTENS, "I'D GET ON THAT BUS." },
@@ -1343,42 +939,35 @@ const Beat CLIFF_SAY[6] = {
     { 0, WH_ROBOT, "THE MATH IS CORRECT." },
     { 0, WH_SQUACHY, "WAIT. THAT'S CHAPTER ONE." },
 };
-const Script SHORT_SAY[2] = {
-    { 0, { { 1000, WH_KITTENS | HA, "I'M WORRIED ABOUT THIS GUY ALREADY." }, { 3300, WH_SQUACHY, "NO, THAT'S PRETTY MUCH HOW IT HAPPENS." },
-        { 5900, WH_MEATY | HA, "HI, GOOD TAG!" }, { 8000, WH_VOID | HA, "I SAY 'HERE I AM' TOO. NOBODY EVER CALLS." },
-        { 11300, WH_SQUACHY | HA, "IT'S IN THE HAT. IT'S ALWAYS IN THE HAT." }, { 14000, WH_KITTENS, "HE'S STILL WEARIN' THE HAT." },
-        { 16400, WH_ROBOT | HA, "THIS IS THE ONLY MOVIE TONIGHT THAT IS TRUE." }, { 21200, WH_MEATY | HA, "C. HIS NAME IS DOUG." },
-        { 23400, WH_ROBOT | HA, "DOUG HAS FOLLOWED YOU FOR SIX MILES." } } },
-    { 0, { { 1000, WH_MEATY, "WHAT'S HE GETTING? IS IT SNACKS?" }, { 3300, WH_KITTENS | HA, "DON'T SAY IT OUT LOUD." },
-        { 6100, WH_KITTENS | HA, "SMILE, PAL. YOU GOT A FILE." }, { 8600, WH_ROBOT | HA, "IT IS A BORING PLATE. IT KEPT IT ANYWAY." },
-        { 11300, WH_VOID | HA, "IT KNOWS ABOUT THE SNACKS." }, { 16300, WH_SQUACHY, "HEY, THAT'S US! WE'RE THE THING!" },
-        { 18500, WH_ROBOT | HA, "WE ARE A MOVIE INSIDE A FIFTEEN DOLLAR BOARD." }, { 21200, WH_KITTENS | HA, "DEPENDS. WHAT KINDA DINNER." },
-        { 23200, WH_MEATY | HA, "TACOS. IT ALREADY KNOWS." } } },
-};
 // Said over the title, by whoever has found their seat. In the movies' own order.
 const Beat TITLE_SAY[MV_N] = {
     { 0, WH_ROBOT | HA, "BASED ON A TRUE MONTHLY BILL." },
     { 0, WH_KITTENS | HA, "CHECK YOUR BAG. I'LL WAIT." },
     { 0, WH_KITTENS | HA, "FORTY-FOUR DRONES. ONE GUY'S WEEKEND." },
     { 0, WH_VOID | HA, "THIS ONE IS A DOCUMENTARY." },
-    { 0, WH_KITTENS | HA, "FILMED IN SOMEBODY ELSE'S GARAGE." },
     { 0, WH_ROBOT | HA, "THIS MOVIE IS RECORDING YOU BACK." },
-    { 0, WH_ROBOT | HA, "THIS TITLE HAS BEEN NOTED." },
-    { 0, WH_VOID | HA, "I HAVE BEEN PARKED HERE SINCE 1962." },
     { 0, WH_ROBOT | HA, "SOMEONE IS AT THE DOOR. IT IS THE DOOR." },
     { 0, WH_VOID | HA, "I KNOW THAT LOOK. IT IS MY LOOK." },
-    { 0, WH_KITTENS | HA, "HOPE YA BROUGHT A SANDWICH. THIS ONE'S SLOW." },
     { 0, WH_ROBOT | HA, "SILENCE YOUR PHONES. IT CAN HEAR THEM." },
     { 0, WH_VOID | HA, "FINALLY. ART." },
     { 0, WH_KITTENS | HA, "WHEN THEY GO TO SPACE, THE MONEY'S GONE." },
     { 0, WH_VOID | HA, "GATHER ROUND. IT IS ABOUT A PROGRESS BAR." },
-    { 0, WH_ROBOT | HA, "A FAMILY DRAMA. THE FAMILY IS CABLES." },
+    { 0, WH_VOID | HA, "WE BEGIN AT THE END. GOOD. I HAVE PLANS." },
+    { 0, WH_KITTENS | HA, "MAC. LIKE THE ADDRESS. FINE. I'LL ALLOW IT." },
+    { 0, WH_KITTENS | HA, "THIS IS MY JOB. IF MY JOB HAD SKATES." },
+    { 0, WH_MEATY | HA, "IS THE TREASURE SNACKS? IT'S SNACKS." },
+    { 0, WH_ROBOT | HA, "I WAS PROMISED THERE WOULD BE MATH." },
+    { 0, WH_SQUACHY | HA, "WE STARTED IN A GARAGE. IT WASN'T OURS." },
+    { 0, WH_ROBOT | HA, "A FAMILY DRAMA. THE FAMILY IS A FIRE HAZARD." },
+    { 0, WH_KITTENS | HA, "NOBODY ASKED IF THEY SHOULD PAHK THERE." },
+    { 0, WH_MEATY | HA, "BRING A TISSUE. IT'S ABOUT A KEYCHAIN." },
+    { 0, WH_VOID | HA, "THIS TITLE WILL SELF-DESTRUCT. PLEASE." },
+    { 0, WH_SQUACHY | HA, "FACTORY RESET. MY OLDEST FRIEND." },
     { 0, WH_VOID | HA, "I WAS INVITED. I DID NOT GO." },
     { 0, WH_MEATY | HA, "HE'S LIKE A BURRITO!" },
     { 0, WH_ROBOT | HA, "THE CURSE IS NINETY DAYS." },
-    { 0, WH_KITTENS | HA, "DON'T CLICK 'ACCEPT.'" },
-    { 0, WH_ROBOT | HA, "HOWLING COSTS EXTRA." },
     { 0, WH_SQUACHY, "OH, THIS GUY. I LOVE THIS GUY." },
+    { 0, WH_ROBOT | HA, "NOT TEENS. NOT A FORCE. THEY ARE HUNGRY." },
 };
 // The film snaps: the dark, the bulb, and back. Then who's still here when the lights come up.
 const Beat SNAP_SAY[4][3] = {
@@ -1415,56 +1004,88 @@ inline uint32_t lineMs(const char* s) { const uint32_t d = (uint32_t)strlen(s) *
 constexpr uint32_t LINE_GAP = 350;
 // The script on a timeline: each beat no earlier than its mark, never on top
 // of the last. Returns the line on now (and who), or null.
-const Beat* scriptAt(const Script* sc, uint32_t tt, uint32_t until) {
-    if (!sc) return nullptr;
-    uint32_t t0 = 0;
-    for (uint8_t i = 0; i < BEATS && sc->b[i].s; i++) {
-        const uint32_t a = sc->b[i].at > t0 ? sc->b[i].at : t0, b = a + lineMs(sc->b[i].s);
+const Beat* scriptAt(const Beat* b0, uint32_t tt, uint32_t until) {
+        uint32_t t0 = 0;
+    for (uint8_t i = 0; i < BEATS && b0[i].s; i++) {
+        const uint32_t a = b0[i].at > t0 ? b0[i].at : t0, b = a + lineMs(b0[i].s);
         if (b > until) return nullptr;
-        if (tt >= a && tt < b) return &sc->b[i];
+        if (tt >= a && tt < b) return &b0[i];
         t0 = b + LINE_GAP;
     }
     return nullptr;
 }
 // The row laughs as a good one ends, and on into the gap after it.
-uint32_t scriptReact(const Script* sc, uint32_t tt, uint32_t until) {
-    if (!sc) return 0; uint32_t t0 = 0;
-    for (uint8_t i = 0; i < BEATS && sc->b[i].s; i++) {
-        const uint32_t a = sc->b[i].at > t0 ? sc->b[i].at : t0, b = a + lineMs(sc->b[i].s);
+uint32_t scriptReact(const Beat* b0, uint32_t tt, uint32_t until) {
+    uint32_t t0 = 0;
+    for (uint8_t i = 0; i < BEATS && b0[i].s; i++) {
+        const uint32_t a = b0[i].at > t0 ? b0[i].at : t0, b = a + lineMs(b0[i].s);
         if (b > until) return 0;
-        if ((sc->b[i].who & HA) && tt + 500 >= b && tt < b + 500) return b + 500;
+        if ((b0[i].who & HA) && tt + 500 >= b && tt < b + 500) return b + 500;
         t0 = b + LINE_GAP;
     }
     return 0;
 }
 
+#include "ui_signal_parody.h"   // the parodies
+
 // The titles of the new ones.
 const char* const MV_TITLES[MV_N][3] = {
-    { nullptr }, { nullptr }, { nullptr }, { nullptr }, { nullptr },
+    { nullptr },
+    { nullptr },
+    { nullptr },
+    { nullptr },
     { "I WAS A TEENAGE|LIVESTREAM",      "THE FIFTY-FOOT|INFLUENCER",       "ATTACK OF THE|SMART GLASSES" },
-    { "THE EAR THAT|NEVER SLEPT",        "I WAS A|WIRETAP",                 "IT CAME FROM|THE LAMPPOST" },
-    { "WARDRIVE-IN",                     "THE CAR THAT|COUNTED",            "ROAD TRIP OF|THE NETWORKS" },
     { "NIGHT OF THE|LIVING DOORBELLS",   "DAWN OF THE|DOORBELLS",           "DING DONG|OF THE DEAD" },
     { "THE SMOKE DETECTOR|STARES BACK",  "THE CEILING|HAS EYES",            "WHERE THERE'S|SMOKE, THERE'S YOU" },
-    { "FROM 915|MEGAHERTZ",              "MESSAGE IN|A MESH",               "THE LONG|SLOW HELLO" },
     { "THE BLOB THAT|ATE %K DEVICES",    "THE BLOB",                        "IT ATE|THE WHOLE ROOM" },
     { "THE NIGHT|NOTHING HAPPENED",      "TUMBLEWEED",                      "NOTHING|TO SEE HERE" },
-    { "IT FOLLOWED ME HOME|PART III: IN SPACE", nullptr,                     nullptr },
+    { "IT FOLLOWED ME HOME|PART III: IN SPACE" },
     { "THE FLASH THAT|STOPPED AT 99",    "NINETY-|NINE",                    "THE LAST|PERCENT" },
-    { "THE CABLE",                       "THE CABLE: CHARGE|ONLY",          "THE DRAWER" },
+    { "PULP|FIRMWARE" },
+    { "THE|MACTRIX" },
+    { "HACKERS IN|THE BREAK ROOM" },
+    { "THE|BOONIES" },
+    { "PROJECT|HAIL PACKET" },
+    { "SILICON|HOLLOW" },
+    { "ARRESTED|DOWNLOAD" },
+    { "JURASSIC|PARKING" },
+    { "T.A.G.|PHONES HOME" },
+    { "MISSION:|IMPRACTICAL" },
+    { "BACK TO|THE FACTORY" },
     { "BRIDE OF|FIRMWARE",               nullptr,                           nullptr },
     { "THE MUMMY'S|AIRTAG",              nullptr,                           nullptr },
-    { "CURSE OF THE|FORGOTTEN PASSWORD", nullptr,                           nullptr },
-    { "THE THING FROM THE|GUEST NETWORK",nullptr,                           nullptr },
-    { "THE HOWLING|HOTSPOT",             nullptr,                           nullptr },
-    { "THE MOTHMAN AND|THE PORCH LIGHT", nullptr,                           nullptr },
+    { "CURSE OF THE|FORGOTTEN PASSWORD" },
+    { "THE MOTHMAN AND|THE PORCH LIGHT" },
+    { "HUNGRY TEEN|ROUTER FORCE" },
 };
 const char* const MV_CRAWL[MV_N] = {
-    "STARRING THE BUSIEST CHANNEL", "BASED ON A TRUE TAG", "NO PERMITS WERE HARMED", "FILMED BY A POLE", "A DOLPHIN PRODUCTION",
-    "NOW STREAMING TO NOBODY", "RECORDED FOR QUALITY", "FILMED ENTIRELY ON LOCATION. EVERY LOCATION.", "THEY RING TWICE", "ITS LIGHT IS ALWAYS ON",
-    "SENT AT 915 MEGAHERTZ, ARRIVED EVENTUALLY", "RATED CROWDED", "NOTHING WAS DETECTED DURING THIS FILM", "IN SPACE NOBODY CAN HEAR IT BEEP",
-    "TOLD AROUND A FIRE. BELIEVED BY NOBODY.", "NO CABLES WERE LABELLED IN THE MAKING OF THIS FILM",
-    "CREATURE DOUBLE FEATURE", "CREATURE DOUBLE FEATURE", "CREATURE DOUBLE FEATURE", "CREATURE DOUBLE FEATURE", "CREATURE DOUBLE FEATURE", "CREATURE DOUBLE FEATURE",
+    "STARRING THE BUSIEST CHANNEL",
+    "BASED ON A TRUE TAG",
+    "NO PERMITS WERE HARMED",
+    "FILMED BY A POLE",
+    "NOW STREAMING TO NOBODY",
+    "THEY RING TWICE",
+    "ITS LIGHT IS ALWAYS ON",
+    "RATED CROWDED",
+    "NOTHING WAS DETECTED DURING THIS FILM",
+    "IN SPACE NOBODY CAN HEAR IT BEEP",
+    "TOLD AROUND A FIRE. BELIEVED BY NOBODY.",
+    "NO PIE WAS HARMED. ONE PIE WAS SCANNED.",
+    "BOTH CABLES WERE GRAY",
+    "SKATES BY SOMEBODY'S MOM",
+    "FILMED ENTIRELY UNDER SOMEBODY'S KITCHEN",
+    "SCIENCE CHECKED BY A GUY WITH TAPE",
+    "NOW 194 MEGABYTES. WAS 805.",
+    "THE NARRATOR WAS NOT PAID",
+    "NO CARS MOVED IN THE MAKING OF THIS FILM",
+    "IT PHONES HOME EVERY FIFTEEN MINUTES",
+    "PLEASE SILENCE YOUR ENTIRE LIFE",
+    "YOUR SETTINGS WERE NOT SAVED",
+    "CREATURE DOUBLE FEATURE",
+    "CREATURE DOUBLE FEATURE",
+    "CREATURE DOUBLE FEATURE",
+    "CREATURE DOUBLE FEATURE",
+    "CREATURE DOUBLE FEATURE",
 };
 
 // What each promises for next time. None of it airs.
@@ -1473,19 +1094,24 @@ const char* const MV_NEXT[MV_N] = {
     "THE HOOD GETS ITS OWN MOVIE.",
     "THE LAWN FILES A COMPLAINT.",
     "THE POLES MEET EACH OTHER'S PARENTS.|THEY ARE ALSO POLES.",
-    "THE SHARK OPENS HIS OWN GARAGE.|IT'S A SMALL BUSINESS.",
     "MOM GOES LIVE.|IT GOES GREAT.",
-    "THE NOSE THAT KNEW TOO MUCH.",
-    "HE GETS HOME.|HE FORGOT TO HIT SAVE.",
     "IT WAS THE WRONG PARTS.",
     "HE CHANGES THE BATTERY.|IT KEEPS CHIRPING.",
-    "\"WHO IS THIS\"|\"NO, WHO IS THIS\"",
     "THE BLOB HITS SNOOZE.",
     "NOTHING HAPPENS AGAIN.|BUT AT NIGHT.",
     "THE PLANET'S LAWYER CALLS.",
     "IT REACHES 100.|IT VERIFIES. IT DOES NOT MATCH.",
-    "HE BUYS A NEW CABLE.|IT GOES IN THE DRAWER.",
-    "",
+    "THE BEGINNING.",
+    "THE MACTRIX RELOADED.|IT WAS A PAGE REFRESH.",
+    "THE TOASTER GETS ADMIN.",
+    "NANA SETS A PASSWORD.|IT'S 'PASSWORD.'",
+    "HE WRITES BACK.|SEE YOU IN NINE MONTHS.",
+    "THE BOX COMES BACK.|IT'S A BIGGER BOX.",
+    "THEY REBUILD THE TOAST STAND.|OUT OF TOAST.",
+    "THE CAMERAS LEARN TO OPEN DOORS.|THE DOORS ARE ALSO CAMERAS.",
+    "SOMEBODY TAGS THE VAN.",
+    "THE SPEAKER ORDERS|A QUIETER NINJA.",
+    "WHERE THEY'RE GOING,|THEY DON'T NEED SETTINGS.",
     "",
     "",
     "",
@@ -1499,26 +1125,20 @@ MovieLabel playMovie(TFT_eSPI& t, uint8_t m, uint32_t tt, const Guest* g, uint8_
         case MV_TAG:      return mTag(t, tt);
         case MV_DRONES:   return mDrones(t, tt);
         case MV_POLE:     return mPole(t, tt);
-        case MV_DOLPHIN:  return mDolphin(t, tt);
         case MV_GLASSES:  return mGlasses(t, tt);
-        case MV_EAR:      return mEar(t, tt);
-        case MV_WARDRIVE: return mWardrive(t, tt);
         case MV_DOORBELL: return mDoorbell(t, tt);
         case MV_SMOKE:    return mSmoke(t, tt);
-        case MV_LORA:     return mLora(t, tt);
         case MV_BLOB:     return mBlob(t, tt, s_facts.k);
         case MV_QUIET:    return mQuiet(t, tt);
         case MV_SPACE:    return mSpace(t, tt, base);
         case MV_FLASH99:  return mFlash99(t, tt);
-        case MV_CABLE:    return mCable(t, tt);
         case MV_BRIDE:    return mBride(t, tt);
         case MV_MUMMY:    return mMummy(t, tt);
         case MV_PASSWORD: return mPassword(t, tt);
-        case MV_GUESTNET: return mGuestNet(t, tt);
-        case MV_WOLF:     return mWolf(t, tt);
         case MV_MOTH:     return mMoth(t, tt);
-        default:          return mRouter(t, tt, g ? g->title : nullptr);
+        case MV_ROUTER:   return mRouter(t, tt, g ? g->title : nullptr);
+        default:          parody(t, m, tt); return { nullptr, 0, 0 };
     }
 }
 // Where each movie's boom mic dips in (0: it doesn't), and over which spot.
-const uint16_t MV_BOOM[MV_N] = { 7600, 0, 0, 0, 14500, 13000, 11500, 9000, 6000, 12500, 7000, 14000, 5000, 6500, 11000, 0, 3500, 4200, 0, 0, 5600, 0 };
+const uint16_t MV_BOOM[MV_N] = { 7600, 0, 0, 0, 13000, 6000, 12500, 14000, 5000, 6500, 11000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3500, 4200, 0, 0, 0 };

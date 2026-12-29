@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 namespace Shelf {
-constexpr uint32_t HASH = 0x9FE7BC8B, SIZE = 148884;
+constexpr uint32_t HASH = 0x937802FA, SIZE = 169624;
 constexpr uint32_t NEWS_10_bits = 16;
 constexpr uint32_t NEWS_10_g = 756;
 constexpr uint32_t NEWS_12_bits = 1204;
@@ -122,4 +122,10 @@ constexpr uint32_t RA_MEATY0 = 143732;
 constexpr uint32_t RA_MEATY1 = 144504;
 constexpr uint32_t RA_KITTY0 = 145240;
 constexpr uint32_t RA_KITTY1 = 146960;
+constexpr uint32_t MOVIE_AT = 148884;
+constexpr uint32_t MOVIE_WORDS = 150304;
+// Movie night's lines: how many, the size of their words, and of the most one movie needs at a time.
+constexpr uint32_t MOVIE_LINES = 709, MOVIE_WORDS_LEN = 19319, MOVIE_MOST = 573;
 }  // namespace Shelf
+// The ids the lines were packed with, for ui_signal_movies.h to check.
+#define SHELF_MOVIE_IDS(X) X(MV_ROUTER, 0) X(MV_TAG, 1) X(MV_DRONES, 2) X(MV_POLE, 3) X(MV_GLASSES, 4) X(MV_DOORBELL, 5) X(MV_SMOKE, 6) X(MV_BLOB, 7) X(MV_QUIET, 8) X(MV_SPACE, 9) X(MV_FLASH99, 10) X(MV_PULP, 11) X(MV_MACTRIX, 12) X(MV_HACKERS, 13) X(MV_BOONIES, 14) X(MV_HAIL, 15) X(MV_SILICON, 16) X(MV_ARRESTED, 17) X(MV_JURASSIC, 18) X(MV_TAGHOME, 19) X(MV_MISSION, 20) X(MV_FACTORY, 21) X(MV_BRIDE, 22) X(MV_MUMMY, 23) X(MV_PASSWORD, 24) X(MV_MOTH, 25) X(MV_TEEN, 26) X(MV_N, 27) X(MV_SERIAL0, 27) X(MV_SHORT0, 33) X(SB_Y, 1) X(SB_P, 2) X(SB_W, 3) X(SB_G, 4) X(SB_C, 5) X(SB_R, 6) X(WH_SQUACHY, 0) X(WH_ROBOT, 1) X(WH_VOID, 2) X(WH_MEATY, 3) X(WH_KITTENS, 4) X(HA, 64)
