@@ -1,5 +1,6 @@
 #include "ui_wifipass.h"
 #include "theme.h"
+#include "mesh_ui.h"
 #include "settings.h"
 #include "test_util.h"
 #include <cstring>
@@ -10,9 +11,13 @@ uint16_t BG, CYAN, VAPOR_PINK, VAPOR_YELLOW, GREEN;
 bool large() { return false; }
 void bodyFontOn(TFT_eSPI&) {}
 void bodyFontOff(TFT_eSPI&) {}
-void drawSteelPanel(TFT_eSPI&, int, int, int, int, bool) {}
-void drawSteelKey(TFT_eSPI&, int, int, int, int, bool) {}
-void drawWin95Button(TFT_eSPI&, int, int, int, int, const char*, bool, bool) {}
+uint16_t blend(uint16_t a, uint16_t, uint16_t) { return a; }
+}
+namespace MeshUi {
+uint16_t face(uint8_t) { return 0; }
+void page(TFT_eSPI&, uint32_t, int) {}
+void button(TFT_eSPI&, const Rect&, const char*, bool) {}
+void key(TFT_eSPI&, int, int, int, int, const char*, bool, uint16_t, uint8_t, int) {}
 }
 namespace Settings { bool privacyMode() { return false; } }
 

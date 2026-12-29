@@ -1,7 +1,6 @@
-// SquachWatch-CYD — outfit picker screen: a live Squachy preview with
-// left/right arrows to cycle through his currently-unlocked outfits.
-// Reuses Squachy::tick() as-is (same call the CLEAR screen makes) —
-// this screen is just a thin frame around it.
+// SquachWatch-CYD — OUTFITS: him in his own scenery, and the whole rack
+// beside him. A tap on one puts it on; one that is not ours yet says what
+// it takes, or that it is a secret.
 #pragma once
 #include <TFT_eSPI.h>
 
@@ -9,15 +8,14 @@ class DetectionEngine;
 
 void uiOutfitInit(TFT_eSPI& t);
 // eng is only needed so the player's chosen background can animate behind
-// the preview -- SPECTRUM is the one background that reads live radio
-// state. Trying a costume against a flat black rectangle tells you nothing
-// about how it will actually look.
+// him -- SPECTRUM is the one background that reads live radio state.
 // `advance` is false on the second of the 3.5"'s two band passes -- the
 // same frame drawn again -- so anything that steps by the call rather
 // than by the clock must sit still for it. Other boards draw once.
 void uiOutfitTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance = true);
 
-// Returns true (and applies the cycle) if the tap landed on the left
-// or right arrow. False for a tap anywhere else, so the caller's own
-// back-button handling still runs untouched.
-bool uiOutfitTapArrow(int x, int y, int screenW, int screenH);
+// What is under a point: a costume's index, one of the buttons, or -1.
+enum { OUTFIT_BACK = 100, OUTFIT_RANDOM, OUTFIT_MORE };
+int  uiOutfitHit(TFT_eSPI& t, int x, int y);
+// Does what it says. True when the tap was BACK.
+bool uiOutfitTap(TFT_eSPI& t, int x, int y);

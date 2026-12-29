@@ -233,7 +233,7 @@ Your settings, PIN and squad stay put whichever way you go.
 Every over-the-air update is signed, and a board refuses anything not signed
 by this project or not built for its own board. A new version starts on trial: if
 it crashes or loses power in its first 30 seconds the board goes back to
-the one it had, and **SWITCH TO** on the same screen goes back by hand.
+the one it had, and **GO BACK TO** on the same screen goes back by hand.
 While it downloads, the screen turns into a broadcast: "UPDATE IN PROGRESS.
 DON'T TOUCH THAT DIAL." (on boards with PSRAM, and on every classic board,
 whose updater draws it; the others keep the plain progress bar).
@@ -252,7 +252,7 @@ where the boot intro came from. Your settings, log and history come along.
   and the updater downloads the new SquachWatch. **Keep it plugged in**: a
   power cut during that tenth of a second means one USB install.
 - **Over USB:** the flasher installs the new layout directly.
-- **SWITCH TO** goes away on these boards: there is one SquachWatch, not
+- **GO BACK TO** goes away on these boards: there is one SquachWatch, not
   two. If an update fails, the updater keeps trying, and the flasher always
   works.
 
@@ -296,11 +296,12 @@ Headlines older than a day and a half drop out. It only ever fetches at
 boot, so a board left running for days shows the show's own news after that.
 
 **WIFI NETWORKS** under Settings > WIFI is where the board keeps the networks it
-knows: up to six, with USE marking the one it tries first. ADD picks one from
+knows: up to six, with USED FIRST on the one it tries first. Tap another and
+press USE to make it that one. ADD picks one from
 a scan and takes the password on the board's keyboard; it is not checked by
 joining, since joining means giving Bluetooth up until a restart, but at the
 next boot check, and each row then says how that went: joined, wrong
-password, or not found. At boot the board scans, joins the USE network if it
+password, or not found. At boot the board scans, joins the USED FIRST network if it
 is there and otherwise the strongest saved one that is, so home and work both
 just work. The update flow does the same, and only shows its own list when
 none of the saved networks is in range. REMOVE takes one off the list.
@@ -759,8 +760,7 @@ another operating system. Same card, same buttons, eleven looks:
 
 **STYLE** opens a made-up AirTag that has been following you, drawn in the
 current style, with an arrow in each bottom corner: step through the styles
-the way OUTFIT steps through outfits (each one is kept as you land on it),
-and tap anywhere else to go back. The page's other two rows:
+each one is kept as you land on it. Tap anywhere else to go back. The page's other two rows:
 **OPEN WITH ANIMATION** (each style's opening, or none) and **SUNSET
 BEHIND** (the sunset behind the window, or a plain colour). The sunset holds
 still: a moving one tore across the screen.
@@ -1165,7 +1165,9 @@ blue-to-gold flame behind him, and the AURA row appears.
 
 ## Every outfit
 
-Squachy has twenty-one costumes, picked in **Settings → SQUACHY → OUTFIT**.
+Squachy has twenty-one costumes, picked in **Settings → SQUACHY → OUTFIT**:
+a rack of them, with him wearing the one you tap. A locked one shows how many
+catches it takes, or a question mark, and **RANDOM** picks for you.
 TANOOKI and UNICORN are his from the start. Seven are earned by lifetime
 catches: TINFOIL at 5, SHADOW at 15, PLUMBER BRO at 25, TALL BRO at 40, SPACE
 at 60, BLUE BLUR at 100 and CAPTAIN at 150. The other twelve are hidden behind

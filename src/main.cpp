@@ -737,6 +737,23 @@ public:
         setViewport(0, 0, _dwidth, _dheight);
         setPivot(_iwidth / 2, _iheight / 2);
     }
+#if defined(ESP32) && !defined(CYD35)
+    // For taking back a buffer that was lent out. The allocator only looks
+    // for room a size bracket ABOVE the one asked for, so the hole this very
+    // buffer left (76,816 bytes for 76,801) is never found, and the board drew
+    // straight to the panel at 1 fps until a restart. What it does admit to is
+    // taken first, then stretched over the rest of the same hole.
+    bool createStretched(int16_t w, int16_t h) {
+        const size_t need = (size_t)w * h + 1, most = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+        if (most < need * 3 / 4 || !createSprite(w, (int16_t)std::min((size_t)h, (most - 1) / w))) return false;
+        uint8_t* p = (uint8_t*)heap_caps_realloc(_img8, need, MALLOC_CAP_8BIT);
+        if (!p) { deleteSprite(); return false; }
+        _img8 = _img8_1 = _img8_2 = _img4 = p;
+        _img = (uint16_t*)p;
+        resizeInPlace(w, h);
+        return true;
+    }
+#endif
 };
 
 // ---- Globals ----
@@ -1940,10 +1957,6 @@ static int stickListId(int x, int y) {
             const DetectionType r = uiDetFilterHitTest(*canvas, x, y, w, h);
             return r == DetectionType::COUNT ? -1 : (int)r;
         }
-        case AppState::IGNORE_LIST: {
-            const uint8_t r = uiIgnoreListHitRemove(*canvas, x, y, w, h);
-            return r == 0xFF ? -1 : (int)r;
-        }
         case AppState::RAWSCAN: return uiRawScanRowAt(x, y);
 #if SQUACH_MESH
         case AppState::MESH_MENU: {
@@ -1966,7 +1979,7 @@ static bool stickIsList() {
     return (!SQW_GRID && (state == AppState::SETTINGS || state == AppState::POWER_SAVER || state == AppState::MESH_MENU ||
                           state == AppState::SECURITY || state == AppState::DETECTION_FILTER)) ||
            state == AppState::LOG ||
-           state == AppState::RAWSCAN || state == AppState::IGNORE_LIST;
+           state == AppState::RAWSCAN;
 }
 
 // Screens whose every target is found by sweeping one id over the screen:
@@ -1976,7 +1989,8 @@ static bool stickIsList() {
 static bool stickIsSweep() {
     return stickIsCards() || state == AppState::COLOR_CHECK || state == AppState::UPDATE ||
            state == AppState::WIFI_NETS || state == AppState::WIFI_ADD || state == AppState::MY_ALERTS ||
-           state == AppState::WATCH_LIST || state == AppState::SAY_HI
+           state == AppState::WATCH_LIST || state == AppState::SAY_HI || state == AppState::OUTFIT ||
+           state == AppState::IGNORE_LIST || state == AppState::CRYPTID_GUIDE
 #if SQUACH_MESH
            || state == AppState::INVITE || state == AppState::NUDGE || state == AppState::MESH_WARN ||
            state == AppState::SQUAD_UPDATE
@@ -2064,6 +2078,13 @@ static int stickSweepId(int x, int y) {
             return r == BeaconWarnHit::NONE ? -1 : (int)r;
         }
         case AppState::SAY_HI: { const SayHiHit r = uiSayHiHit(x, y, w, h); return r == SayHiHit::NONE ? -1 : (int)r; }
+        case AppState::OUTFIT: return uiOutfitHit(*canvas, x, y);
+        case AppState::CRYPTID_GUIDE: { const CryptidHit r = uiCryptidGuideHit(*canvas, x, y); return r == CryptidHit::NONE ? -1 : (int)r; }
+        case AppState::IGNORE_LIST: {
+            int row = 0;
+            const IgnoreHit r = uiIgnoreListHit(*canvas, x, y, &row);
+            return r == IgnoreHit::NONE ? -1 : (int)r * 100 + (r == IgnoreHit::ROW ? row : 0);
+        }
         default: return -1;
     }
 }
@@ -2389,21 +2410,8 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
         return n;
     }
-    if (state == AppState::CRYPTID_GUIDE) {
-        const auto bar = Theme::computeButtonBar(w, h);
-        add(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
-        if (Squachy::mothmanUnlocked() && !Squachy::jailed())
-            add(bar.x[2] + bar.w[2] / 2, bar.y + bar.h / 2);
-        return n;
-    }
     if (state == AppState::DIARY) {
-        add(w / 2, h / 2);              // anywhere goes back
-        return n;
-    }
-    if (state == AppState::OUTFIT) {
-        add(w - 17, h - 22);            // the next outfit
-        add(17, h - 22);                // the one before
-        add(w / 2, h / 2);              // anywhere else goes back
+        add(w / 2, h - 11);             // BACK, though anywhere goes back
         return n;
     }
     if (state == AppState::DIAGNOSTICS) {
@@ -4562,15 +4570,12 @@ static bool stickBackPoint(StickPt& at) {
             return sweep([&](int x, int y) { return uiCardsHit(x, y) == UI_CARDS_BACK; });
 #else
         case AppState::MESH_MENU:
-#endif
-        case AppState::IGNORE_LIST:
             return put(w / 2, h - Theme::pinnedBackH(w) / 2);
+#endif
+        case AppState::IGNORE_LIST: return sweep([&](int x, int y) { return uiIgnoreListHit(*canvas, x, y, nullptr) == IgnoreHit::BACK; });
         case AppState::OUTFIT_UNLOCK:
             return put(w / 2, h / 2);                                  // the card closes on a tap anywhere
-        case AppState::CRYPTID_GUIDE: {
-            const auto bar = Theme::computeButtonBar(w, h);            // its [ BACK ], bottom left
-            return put(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
-        }
+        case AppState::CRYPTID_GUIDE: return sweep([&](int x, int y) { return uiCryptidGuideHit(*canvas, x, y) == CryptidHit::BACK; });
         case AppState::DESK:        return sweep([&](int x, int y) { return uiDeskHitBack(x, y, w, h); });
         case AppState::HUNT:        return sweep([&](int x, int y) { return uiHuntHitBack(x, y, w, h); });
         case AppState::DIAGNOSTICS: return sweep([&](int x, int y) { return uiDiagnosticsHitBack(x, y, w, h); });
@@ -4586,8 +4591,8 @@ static bool stickBackPoint(StickPt& at) {
 #if SQW_BATTERY
         case AppState::BATTERY_PAGE: return sweep([&](int x, int y) { return uiBatteryHit(x, y, w, h) == 1; });
 #endif
-        case AppState::DIARY:
-        case AppState::OUTFIT:      return put(w / 2, h / 2);   // a tap away from the arrows goes back
+        case AppState::OUTFIT:      return sweep([&](int x, int y) { return uiOutfitHit(*canvas, x, y) == OUTFIT_BACK; });
+        case AppState::DIARY:       return put(w / 2, h / 2);   // anywhere
         // Screens whose BACK is only found by a test that answers without
         // acting. The choice on a question screen is the safe one.
         case AppState::WIFI_NETS:
@@ -4604,7 +4609,7 @@ static bool stickBackPoint(StickPt& at) {
         case AppState::UPDATE:
             return sweep([&](int x, int y) {
                 const UpdateHit h = uiUpdateHitTest(*canvas, x, y, nullptr);
-                return h == UpdateHit::BACK || h == UpdateHit::QR_CLOSE;   // BACK on the QR panel closes it
+                return h == UpdateHit::BACK || h == UpdateHit::QR_CLOSE || h == UpdateHit::SWITCH_CANCEL;   // BACK on the QR panel closes it
             });
         case AppState::SQUAD_UPDATE:
             return sweep([&](int x, int y) { return uiSquadUpdateHit(*canvas, x, y) == SquadUpdateHit::BACK; });
@@ -5828,7 +5833,10 @@ static void restoreFrameBuffer() {
 #if SQW_FRAME_FORCE_INTERNAL
     heap_caps_malloc_extmem_enable(1u << 20);   // back into internal RAM, see setup()
 #endif
-    const bool back = frame.createSprite(tft.width(), tft.height());
+    bool back = frame.createSprite(tft.width(), tft.height());
+#if defined(ESP32)
+    if (!back) back = frame.createStretched(tft.width(), tft.height());
+#endif
 #if SQW_FRAME_FORCE_INTERNAL
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 #endif
@@ -11457,11 +11465,10 @@ void loop() {
     // wake tap gets -- so nothing underneath sees the finger.
     if (touchJustDown && Security::enabled() && !Security::locked() &&
         (state == AppState::CLEAR || state == AppState::LOG || state == AppState::SETTINGS ||
-         state == AppState::OUTFIT || state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
-         state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER || state == AppState::SECURITY ||
+         state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
+         state == AppState::POWER_SAVER || state == AppState::SECURITY ||
          state == AppState::STATUS_LIGHT ||
-         state == AppState::DIARY || state == AppState::HUNT || state == AppState::DIAGNOSTICS ||
-         state == AppState::CRYPTID_GUIDE ||
+         state == AppState::HUNT || state == AppState::DIAGNOSTICS ||
          state == AppState::DESK) &&
         Theme::lockButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y)) {
         lastTouch = now;
@@ -11860,10 +11867,9 @@ void loop() {
     if (g_consoleRotate || (tp.valid && !Settings::rotationLocked() && !Squachy::isHeld() &&
 #endif
         (state == AppState::CLEAR || state == AppState::LOG ||
-                      state == AppState::SETTINGS || state == AppState::OUTFIT ||
+                      state == AppState::SETTINGS ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
-                      state == AppState::IGNORE_LIST || state == AppState::DESK ||
-                      state == AppState::CRYPTID_GUIDE) &&
+                      state == AppState::DESK) &&
         Theme::rotateButtonHit(tp.x, tp.y, tft.width()) && !cornerClaimed(tp.x, tp.y) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS)) {
         if (g_consoleRotate) { g_consoleRotate = false; Serial.printf("[console] rotation -> %u\n", (unsigned)((screenRotation + 1) % 4)); }
@@ -11922,20 +11928,17 @@ void loop() {
     // Settings button lives in the title bar's top-left corner, shown
     // on the same screens as the rotate button. Tapping it while
     // already on the SETTINGS screen backs out to CLEAR instead of
-    // re-entering itself — same toggle-off feel as the LOG button. From
-    // OUTFIT or DETECTION_FILTER (only reachable from SETTINGS' own
-    // rows) it backs out to SETTINGS instead of CLEAR, matching where
-    // it was entered from — this is the only way back out of either
-    // screen, since OUTFIT's own taps are all claimed by the arrows and
-    // DETECTION_FILTER's are all claimed by row toggles.
+    // re-entering itself, the same toggle-off feel as the LOG button. From
+    // DETECTION_FILTER (only reachable from SETTINGS' own rows) it backs out
+    // to SETTINGS instead, matching where it was entered from: its own taps
+    // are all claimed by row toggles.
     if (tp.valid && !Squachy::isHeld() &&
         (state == AppState::CLEAR || state == AppState::LOG ||
-                      state == AppState::SETTINGS || state == AppState::OUTFIT ||
+                      state == AppState::SETTINGS ||
                       state == AppState::RAWSCAN || state == AppState::DETECTION_FILTER ||
-                      state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER ||
+                      state == AppState::POWER_SAVER ||
                       state == AppState::SECURITY || state == AppState::STATUS_LIGHT ||
-                      state == AppState::DESK || state == AppState::SENSING ||
-                      state == AppState::CRYPTID_GUIDE) &&
+                      state == AppState::DESK || state == AppState::SENSING) &&
         Theme::settingsButtonHit(tp.x, tp.y) && !cornerClaimed(tp.x, tp.y) &&
         // ...but not where the watch/hunt pill is sitting. The gear's tap box
         // is 55x50, much larger than its 28px glyph, so it reaches into the
@@ -11954,10 +11957,8 @@ void loop() {
             enterSettings();
             uiSettingsOpenAppearance(true);
         }
-        else if (state == AppState::OUTFIT || state == AppState::DETECTION_FILTER ||
-            state == AppState::IGNORE_LIST || state == AppState::POWER_SAVER ||
-            state == AppState::SECURITY || state == AppState::SENSING ||
-            state == AppState::CRYPTID_GUIDE) enterSettings();
+        else if (state == AppState::DETECTION_FILTER || state == AppState::POWER_SAVER ||
+            state == AppState::SECURITY || state == AppState::SENSING) enterSettings();
         else if (state == AppState::SETTINGS) {
             // The gear on a sub-page goes back up a level, the way it does
             // from every other screen Settings opens.
@@ -12213,16 +12214,9 @@ void loop() {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiCryptidGuideDraw(t, now); });
             if (touchJustDown && now - lastTouch > TOUCH_DEBOUNCE_MS) {
                 lastTouch = now;
-                switch (Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height())) {
-                    case ButtonId::SCAN:
-                        enterSettings();
-                        break;
-                    case ButtonId::CLR:
-                        if (Squachy::mothmanUnlocked() && !Squachy::jailed()) {
-                            Squachy::equipMothman();
-                            goHome();
-                        }
-                        break;
+                switch (uiCryptidGuideHit(*canvas, tp.x, tp.y)) {
+                    case CryptidHit::BACK:  enterSettings(); break;
+                    case CryptidHit::EQUIP: Squachy::equipMothman(); goHome(); break;
                     default: break;
                 }
             }
@@ -14049,7 +14043,7 @@ void loop() {
                         // straight away.
                         case SettingsRow::FONTS:        uiSettingsOpenPage(SettingsPage::FONTS); break;
                         // ALERT CARD: its page. STYLE opens a live card to step
-                        // through the styles with the arrows, the way OUTFIT does.
+                        // through the styles with the arrows.
                         case SettingsRow::ALERT_CARD:   uiSettingsOpenPage(SettingsPage::ALERT_CARD); break;
                         case SettingsRow::ALERT_STYLE: {
                             Detection sample;
@@ -14259,6 +14253,7 @@ void loop() {
                         break;
                     }
                     case UpdateHit::RESCAN:    OtaWifi::rescan();   break;
+                    case UpdateHit::MORE:      uiUpdateMore(*canvas); break;
                     case UpdateHit::INSTALL:   lendFrameToDownload(); OtaWifi::install(); break;
                     case UpdateHit::TRY_AGAIN: OtaWifi::tryAgain(); break;
                     case UpdateHit::BT_START:
@@ -14407,7 +14402,7 @@ void loop() {
                         else
                             enterWifiAdd();
                         break;
-                    case WifiNetsHit::MORE: uiWifiNetsMore(); break;
+                    case WifiNetsHit::MORE: uiWifiNetsMore(*canvas); break;
                     case WifiNetsHit::BACK: enterSettings(); break;
                     default: break;
                 }
@@ -14458,12 +14453,13 @@ void loop() {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiMyAlertsTick(t, now); Theme::drawUndo(t, now); });
             if (touchJustDown && Theme::undoUp(now) &&
                 Theme::undoTap(tp.x, tp.y, tft.width(), tft.height(), now)) { lastTouch = now; break; }
-            if (touchJustDown) {
+            if (listTap(tp.valid, touchJustDown, touchJustUp, tp.x, tp.y, uiMyAlertsScroll)) {
                 int slot = -1;
                 const int sel = uiMyAlertsSelected();
                 const bool haveSel = sel >= 0 && MyAlerts::used((uint8_t)sel);
-                switch (uiMyAlertsHit(*canvas, tp.x, tp.y, &slot)) {
+                switch (uiMyAlertsHit(*canvas, s_listTapX, s_listTapY, &slot)) {
                     case MyAlertsHit::ROW: uiMyAlertsSelect(slot); break;
+                    case MyAlertsHit::MORE: uiMyAlertsMore(*canvas); break;
                     case MyAlertsHit::ADD:
                         if (MyAlerts::count() >= MyAlerts::MAX)
                             Theme::showToast("LIST FULL", "Remove one first", Theme::AMBER);
@@ -14495,7 +14491,7 @@ void loop() {
             break;
         }
         case AppState::WIFI_ADD: {
-            drawTwoBand([&](TFT_eSPI& t, bool) { uiWifiAddTick(t, now, engine); if (engine.detectionPaused()) pausedTitle(t, "WHILE IT LOOKS"); });
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiWifiAddTick(t, now, engine); });
             if (listTap(tp.valid, touchJustDown, touchJustUp, tp.x, tp.y, uiWifiAddScroll)) {
                 int row = -1;
                 switch (uiWifiAddHit(*canvas, s_listTapX, s_listTapY, engine, &row)) {
@@ -14518,7 +14514,7 @@ void loop() {
                         }
                         break;
                     }
-                    case WifiAddHit::MORE:   uiWifiAddMore(); break;
+                    case WifiAddHit::MORE:   uiWifiAddMore(*canvas, engine); break;
                     case WifiAddHit::RESCAN: engine.stopRawScan(); engine.startRawWifiScan(); break;
                     case WifiAddHit::BACK:   engine.stopRawScan(); enterWifiNets(); break;
                     default: break;
@@ -14673,60 +14669,30 @@ void loop() {
 #endif
         case AppState::IGNORE_LIST: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiIgnoreListTick(t, now); Theme::drawUndo(t, now); });
-            // Same drag-to-scroll / act-on-release gesture the detection
-            // filter uses: committing on press would make a swipe that
-            // starts on a REMOVE button fire it before the drag is
-            // recognised as a scroll.
-            static bool ilActive = false, ilMoved = false;
-            static int  ilStartX = 0, ilStartY = 0, ilLastY = -1;
             if (touchJustDown && Theme::undoUp(now) &&
-                Theme::undoTap(tp.x, tp.y, tft.width(), tft.height(), now)) { lastTouch = now; ilActive = false; break; }
-            if (touchJustDown) {
-                ilActive = true; ilMoved = false;
-                ilStartX = tp.x; ilStartY = tp.y; ilLastY = tp.y;
-            }
-            if (tp.valid && ilActive) {
-                int dy = tp.y - ilLastY;
-                if (abs(dy) > 10) {
-                    ilMoved = true;
-                    uiIgnoreListScroll(dy > 0 ? -1 : 1);
-                    ilLastY = tp.y;
+                Theme::undoTap(tp.x, tp.y, tft.width(), tft.height(), now)) { lastTouch = now; break; }
+            if (!listTap(tp.valid, touchJustDown, touchJustUp, tp.x, tp.y, uiIgnoreListScroll)) break;
+            int hit = 0;
+            const IgnoreHit what = uiIgnoreListHit(*canvas, s_listTapX, s_listTapY, &hit);
+            if (what != IgnoreHit::NONE) lastTouch = now;
+            if (what == IgnoreHit::BACK) enterSettings();
+            else if (what == IgnoreHit::MORE) uiIgnoreListMore(*canvas);
+            else if (what == IgnoreHit::ROW) {
+                const uint8_t* mac = IgnoreList::macAt((uint8_t)hit);
+                uint8_t sm[6]; uint32_t left; bool always;
+                if (mac) {
+                    // Copied first: remove() backfills the hole with the last
+                    // entry, so the pointer stops meaning what it meant. The
+                    // copy is also what UNDO puts back.
+                    memcpy(s_undoMac, mac, 6);
+                    s_undoType = IgnoreList::typeAt((uint8_t)hit);
+                    s_undoKind = UndoKind::IGNORE;
+                    IgnoreList::remove(s_undoMac);
+                    Theme::showUndo("UN-IGNORED", undoRemoval);
+                } else if (IgnoreList::snoozeInfo((uint8_t)(hit - IgnoreList::count()), sm, left, always)) {
+                    IgnoreList::unsnooze(sm);
+                    Theme::showToast("AWAKE AGAIN", "It can alert you now", Theme::CYAN);
                 }
-            }
-            if (touchJustUp && ilActive) {
-                if (!ilMoved && Theme::pinnedBackHit(ilStartX, ilStartY, tft.width(), tft.height())) {
-                    ilActive = false;
-                    lastTouch = now;
-                    enterSettings();
-                    break;
-                }
-                if (!ilMoved) {
-                    uint8_t hit = uiIgnoreListHitRemove(*canvas, ilStartX, ilStartY,
-                                                        tft.width(), tft.height());
-                    if (hit != 0xFF) {
-                        lastTouch = now;
-                        const uint8_t* mac = IgnoreList::macAt(hit);
-                        uint8_t sm[6]; uint32_t left; bool always;
-                        if (!mac && IgnoreList::snoozeInfo((uint8_t)(hit - IgnoreList::count()), sm, left, always)) {
-                            IgnoreList::unsnooze(sm);
-                            uiIgnoreListScroll(0);
-                            Theme::showToast("AWAKE AGAIN", "It can alert you now", Theme::CYAN);
-                        }
-                        if (mac) {
-                            // Copy first: remove() backfills the hole with
-                            // the last entry, so the pointer it was read
-                            // from stops meaning what it meant. The copy is
-                            // also what UNDO puts back.
-                            memcpy(s_undoMac, mac, 6);
-                            s_undoType = IgnoreList::typeAt(hit);
-                            s_undoKind = UndoKind::IGNORE;
-                            IgnoreList::remove(s_undoMac);
-                            uiIgnoreListScroll(0);   // re-clamp after shrink
-                            Theme::showUndo("UN-IGNORED", undoRemoval);
-                        }
-                    }
-                }
-                ilActive = false;
             }
             break;
         }
@@ -15799,19 +15765,11 @@ void loop() {
         }
         case AppState::OUTFIT: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiOutfitTick(t, now, engine, advance); });
-            // Arrow taps cycle the equipped outfit (already persisted
-            // live, no separate "confirm" step needed); a tap anywhere
-            // else jumps straight back to the main screen, same "tap to
-            // dismiss" feel as the Diary screen — the settings icon
-            // (handled by the global back-navigation check above, which
-            // runs before this switch and already changes `state`
-            // itself when it fires) remains the way back to SETTINGS
-            // specifically.
-            // Above the arrows' row, a tap goes back where OUTFIT was opened
-            // from -- the APPEARANCE page -- not out to the home screen.
+            // A tap on a costume puts it on, kept at once. BACK goes where
+            // OUTFITS was opened from.
             if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                 lastTouch = now;
-                if (!uiOutfitTapArrow(tp.x, tp.y, tft.width(), tft.height())) {
+                if (uiOutfitTap(*canvas, tp.x, tp.y)) {
                     if (s_settingsTrip) enterSettings();
                     else                goHome();
                 }

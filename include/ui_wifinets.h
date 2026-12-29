@@ -14,8 +14,9 @@
 #include <TFT_eSPI.h>
 #include <stdint.h>
 #include "detection.h"
+#include "mesh_ui.h"
 
-enum class WifiNetsHit : uint8_t { NONE, ROW, USE, REMOVE, ADD, BACK, MORE };   // MORE: the tiny screens' last row
+enum class WifiNetsHit : uint8_t { NONE, ROW, USE, REMOVE, ADD, BACK, MORE };   // MORE: the next page, when there is one
 enum class WifiAddHit  : uint8_t { NONE, ROW, RESCAN, BACK, MORE };
 
 void        uiWifiNetsInit(TFT_eSPI& t);
@@ -24,8 +25,11 @@ void        uiWifiNetsTick(TFT_eSPI& t, uint32_t now);
 WifiNetsHit uiWifiNetsHit(TFT_eSPI& t, int x, int y, int* row);
 void        uiWifiNetsScroll(int delta);   // positive = down the list
 void        uiWifiAddScroll(int delta);
-void        uiWifiNetsMore();              // the next page, and round to the first
-void        uiWifiAddMore();
+void        uiWifiNetsMore(TFT_eSPI& t);   // the next page, and round to the first
+void        uiWifiAddMore(TFT_eSPI& t, const DetectionEngine& eng);
+// One network out of a scan: its name, SAVED or OPEN, and how strong it is.
+// UPDATE FIRMWARE's list uses it too.
+void        uiWifiCard(TFT_eSPI& t, const MeshUi::Rect& r, const char* ssid, bool open, int8_t rssi);
 void        uiWifiNetsSelect(int row);   // -1 clears the highlight
 int         uiWifiNetsSelected();
 

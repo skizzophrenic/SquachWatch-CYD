@@ -35,6 +35,26 @@ struct Rect { int16_t x, y, w, h; bool has(int px, int py) const { return px >= 
 Rect bar(TFT_eSPI& t, uint8_t i, uint8_t n);
 void button(TFT_eSPI& t, const Rect& r, const char* label, bool lit = false);
 
+// A list of cards between the header and the buttons. `tall` ones carry a
+// second line. `scroll` is the first row wanted; it is brought back in range.
+struct List { int16_t top, rowH, gap, w; int n, fit, first; };
+List list(TFT_eSPI& t, int n, int& scroll, bool tall);
+Rect rowOf(const List& l, int i);
+int  rowAt(const List& l, int x, int y);           // the row under a finger, or -1
+void more(const List& l, int& scroll);             // the next page, and round to the first
+void scrollbar(TFT_eSPI& t, const List& l);
+// One card: a picture, a name and what there is to say about it. `keep` is
+// how much of its right end belongs to something else (a tag, a button).
+void card(TFT_eSPI& t, const Rect& r, const char* title, const char* sub, uint16_t subCol,
+          uint8_t pic, uint16_t picCol, bool lit = false, int keep = 0);
+// A small filled label ending at `right`, middled on row cy. Returns its width.
+int  tag(TFT_eSPI& t, int right, int cy, const char* s, uint16_t col);
+// A value over what it is; `big` for a number.
+void tile(TFT_eSPI& t, const Rect& r, const char* value, const char* label, uint16_t col, bool big = true);
+// A list with nothing in it: him, saying what would go there. `shorter` is
+// for a screen with no room for the rest of it.
+void empty(TFT_eSPI& t, uint32_t now, const List& l, const char* says, const char* shorter);
+
 // Somebody else's Squachy, as they dress him; nullptr is ours.
 const SquachMesh::Peer* lookOf(const uint8_t* mac);
 void stand(TFT_eSPI& t, const SquachMesh::Peer* who, int cx, int baseY, uint32_t now, float scale);

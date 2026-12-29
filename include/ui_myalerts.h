@@ -8,7 +8,7 @@
 #include <TFT_eSPI.h>
 #include <stdint.h>
 
-enum class MyAlertsHit : uint8_t { NONE, ROW, ADD, LABEL, REMOVE, BACK };
+enum class MyAlertsHit : uint8_t { NONE, ROW, ADD, LABEL, REMOVE, BACK, MORE };
 
 void        uiMyAlertsInit(TFT_eSPI& t);
 void        uiMyAlertsTick(TFT_eSPI& t, uint32_t now);
@@ -16,3 +16,5 @@ void        uiMyAlertsTick(TFT_eSPI& t, uint32_t now);
 MyAlertsHit uiMyAlertsHit(TFT_eSPI& t, int x, int y, int* slot);
 void        uiMyAlertsSelect(int slot);   // -1 clears the highlight
 int         uiMyAlertsSelected();
+void        uiMyAlertsScroll(int delta);  // positive = down the list
+void        uiMyAlertsMore(TFT_eSPI& t);  // the next page, and round to the first

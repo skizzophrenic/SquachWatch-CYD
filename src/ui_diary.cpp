@@ -1,9 +1,12 @@
 // SquachWatch-CYD — Squachy's diary screen implementation
 #include "plain_words.h"
 #include "ui_diary.h"
+#include "mesh_ui.h"
+#include "settings.h"
 #include "theme.h"
 #include "squachy.h"
 #include <Arduino.h>
+#include <algorithm>
 
 // Stamped in by extra_script.py from `git describe` at build time — see
 // platformio.ini. Falls back if that step is somehow skipped.
@@ -29,98 +32,65 @@ static void formatDuration(uint32_t ms, char* buf, size_t n) {
     else               snprintf(buf, n, "<1m");
 }
 
-static void drawStat(TFT_eSPI& t, int w, int y, int h, const char* label, const char* value) {
-    if (Theme::compact()) t.fillRect(0, y, w, h, Theme::BG);
-    else Theme::drawListRowPanel(t, w + 4, y, h + 2);
-    Theme::bodyFontOn(t);
-    t.setTextColor(Theme::CYAN, Theme::BG);
-    t.setCursor(8, y + (h - t.fontHeight()) / 2);
-    t.print(label);
-    t.setTextColor(Theme::WHITE, Theme::BG);
-    int vw = t.textWidth(value);
-    t.setCursor(w - 8 - vw, y + (h - t.fontHeight()) / 2);
-    t.print(value);
-    Theme::bodyFontOff(t);
-    if (Theme::compact()) t.drawFastHLine(4, y + h - 1, w - 8, Theme::PURPLE);
-}
-
 void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
-    int w = t.width();
+    const int w = t.width(), h = t.height(), top = MeshUi::headH();
+    const bool tiny = Theme::compact(), port = h > w;
+    const MeshUi::Rect back = MeshUi::bar(t, 0, 2);
+    const int gap = tiny ? 2 : 4, y0 = top + (tiny ? 2 : 5), foot = back.y - (tiny ? 2 : 5);
+    MeshUi::page(t, now, top);
 
-    char title[32];
-    snprintf(title, sizeof(title), "%s'S DIARY", Squachy::nickname());
-    Theme::pageBackdrop(t, now);
-    Theme::drawTitleBar(t, title);
-    Theme::titleStrip(t, title);
-
-    const int top  = Theme::titleBarH();
-    // 22 rather than 24: nine rows plus the hint is 226px, which fits a
-    // 240px panel. At 24 the ninth row pushed the hint off the bottom.
-    // Thirteen rows a stat on a compact screen (240x135): all nine fit, with
-    // no room for the hint, which the cursor makes unneeded there.
-    // 30 on the large panels, whose rows are the 16-row body font.
-    const int rowH = Theme::compact() ? 13 : Theme::large() ? 30 : 22;
-    char buf[24];
-
-    snprintf(buf, sizeof(buf), "%lu", (unsigned long)eng.lifetimeTotal());
-    drawStat(t, w, top + 0 * rowH, rowH, "LIFETIME CATCHES", buf);
-
-    snprintf(buf, sizeof(buf), "%lu", (unsigned long)Squachy::bootCount());
-    drawStat(t, w, top + 1 * rowH, rowH, "BOOTS", buf);
-
-    snprintf(buf, sizeof(buf), "%lu", (unsigned long)Squachy::petCount());
-    drawStat(t, w, top + 2 * rowH, rowH, "TIMES PETTED", buf);
-
-    formatDuration(Squachy::currentClearStreakMs(), buf, sizeof(buf));
-    drawStat(t, w, top + 3 * rowH, rowH, "CURRENT CLEAR STREAK", buf);
-
-    formatDuration(Squachy::bestClearStreakMs(), buf, sizeof(buf));
-    drawStat(t, w, top + 4 * rowH, rowH, "BEST CLEAR STREAK", buf);
-
-    snprintf(buf, sizeof(buf), "%lu", (unsigned long)Squachy::bestSessionCount());
-    drawStat(t, w, top + 5 * rowH, rowH, "BEST SESSION CATCH", buf);
-
-    DetectionType ft = Squachy::firstDetectionType();
-    drawStat(t, w, top + 6 * rowH, rowH, "FIRST EVER CATCH",
-             ft == DetectionType::UNKNOWN ? "none yet" : Plain::shortName(ft));
-
-    // Whichever type you have logged most, ever. The per-type lifetime
-    // counters behind this persist independently of the live counts, which
-    // decay as detections go stale -- so this answers "what do I actually
-    // keep running into", which a session counter never could.
-    {
-        DetectionType best = DetectionType::UNKNOWN;
-        uint32_t bestN = 0;
-        for (uint8_t i = 1; i < (uint8_t)DetectionType::COUNT; i++) {
-            const uint32_t n = eng.lifetimeTypeCount((DetectionType)i);
-            if (n > bestN) { bestN = n; best = (DetectionType)i; }
-        }
-        if (bestN == 0) {
-            drawStat(t, w, top + 7 * rowH, rowH, "MOST CAUGHT", "none yet");
-        } else {
-            snprintf(buf, sizeof(buf), "%s %lu", Plain::shortName(best),
-                     (unsigned long)bestN);
-            drawStat(t, w, top + 7 * rowH, rowH, "MOST CAUGHT", buf);
-        }
+    // Him to one side (under the numbers, held upright), and the numbers. A
+    // square watch has only room for the numbers.
+    const bool him = !tiny && !Settings::serious() && (port || w >= 300);
+    const int side = him && !port ? w * 32 / 100 : 0;
+    int rowH = (foot - y0 + gap) / 4 - gap;
+    if (port) rowH = std::min(rowH, Theme::large() ? 62 : 40);
+    const int gx = side + 4, tw = (w - 4 - gx - gap) / 2;
+    // Drawn first: a cape or a glow goes behind the numbers, not over them.
+    if (him) {
+        const int sy = port ? y0 + 4 * (rowH + gap) : y0, room = foot - sy, sw = port ? w : side;
+        MeshUi::textOn(t);
+        const int bh = t.fontHeight() + 14;
+        if (room > bh + 44) {
+            MeshUi::stand(t, nullptr, sw / 2, foot, now, std::min((room - bh) / 66.0f, sw / 54.0f));
+            MeshUi::textOn(t);
+            MeshUi::bubble(t, sw / 2 - t.textWidth("Dear diary,") / 2 - 6, -(foot - (int)(std::min((room - bh) / 66.0f, sw / 54.0f) * 66) - bh + 4), sw, "Dear diary,", false, Theme::VAPOR_PINK, 1);
+        } else if (room > 44) MeshUi::stand(t, nullptr, sw / 2, foot, now, room / 66.0f);
     }
 
-    drawStat(t, w, top + 8 * rowH, rowH, "FIRMWARE", FIRMWARE_VERSION);
+    MeshUi::header(t, "DIARY", Squachy::nickname(), Theme::BI_PEN);
+    uint8_t k = 0;
+    auto stat = [&](const char* label, const char* value, uint16_t col, bool big = true) {
+        MeshUi::tile(t, { (int16_t)(gx + k % 2 * (tw + gap)), (int16_t)(y0 + k / 2 * (rowH + gap)), (int16_t)tw, (int16_t)rowH }, value, label, col, big);
+        k++;
+    };
+    char b[24];
+    auto num = [&](uint32_t v) { snprintf(b, sizeof b, "%lu", (unsigned long)v); return (const char*)b; };
+    auto span = [&](uint32_t ms) { formatDuration(ms, b, sizeof b); return (const char*)b; };
+    stat("CATCHES EVER",  num(eng.lifetimeTotal()), Theme::VAPOR_YELLOW);
+    stat("BEST SESSION",  num(Squachy::bestSessionCount()), Theme::VAPOR_YELLOW);
+    // The per-type counters outlive the live counts, so this says what you
+    // keep running into rather than what is around now.
+    DetectionType best = DetectionType::UNKNOWN;
+    uint32_t bestN = 0;
+    for (uint8_t i = 1; i < (uint8_t)DetectionType::COUNT; i++) {
+        const uint32_t n = eng.lifetimeTypeCount((DetectionType)i);
+        if (n > bestN) { bestN = n; best = (DetectionType)i; }
+    }
+    if (bestN) snprintf(b, sizeof b, "MOST CAUGHT: %lu", (unsigned long)bestN);
+    char most[24];
+    snprintf(most, sizeof most, "%s", bestN ? b : "MOST CAUGHT");
+    stat(most, bestN ? Plain::shortName(best) : "none yet", Theme::CYAN, false);
+    const DetectionType ft = Squachy::firstDetectionType();
+    stat("FIRST CATCH",   ft == DetectionType::UNKNOWN ? "none yet" : Plain::shortName(ft), Theme::CYAN, false);
+    stat("ALL CLEAR FOR", span(Squachy::currentClearStreakMs()), Theme::GREEN);
+    stat("LONGEST CLEAR", span(Squachy::bestClearStreakMs()), Theme::GREEN);
+    stat("TIMES PETTED",  num(Squachy::petCount()), Theme::VAPOR_PINK);
+    stat("BOOTS",         num(Squachy::bootCount()), Theme::VAPOR_PINK);
 
-    // Hint, pulsing gently so it doesn't just look like inert label text.
-    // Between 65% and 100% of CYAN: the old 10-70% of VAPOR_BLUE rounded to
-    // nearly nothing in the frame buffer, in every theme.
-    if (Theme::compact()) return;
-    float pulse = 0.825f + 0.175f * sinf((float)(now % 1600) / 1600.0f * 6.2831853f);
-    uint16_t col = Theme::blend(Theme::BG, Theme::CYAN, (uint16_t)(pulse * 255.0f));
-    Theme::bodyFontOn(t);
-    t.setTextColor(col, Theme::BG);
-#if defined(SQW_SMALL)
-    const char* hint = "press any button to go back";
-#else
-    const char* hint = "tap anywhere to go back";
-#endif
-    int hw = t.textWidth(hint);
-    t.setCursor((w - hw) / 2, top + 9 * rowH + (Theme::large() ? 4 : 8));
-    t.print(hint);
-    Theme::bodyFontOff(t);
+    MeshUi::button(t, back, "< BACK");
+    const MeshUi::Rect v = MeshUi::bar(t, 1, 2);
+    MeshUi::textOn(t);
+    MeshUi::words(t, v.x + v.w / 2, v.y + (v.h - t.fontHeight()) / 2, v.w, FIRMWARE_VERSION, Theme::W95_LIGHT, 1);
+    t.setTextFont(1);
 }

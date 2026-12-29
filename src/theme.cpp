@@ -441,28 +441,6 @@ void pageBackdrop(TFT_eSPI& t, uint32_t now) {
     restorePalette(saved);
     dimRegion(t, 0, 0, t.width(), t.height(), 90);
 }
-void emptyPage(TFT_eSPI& t, uint32_t now, int y0, int y1, const char* says, const char* shorter) {
-    const int w = t.width(), room = y1 - y0;
-    const bool him = !Settings::serious() && room >= 110;
-    bodyFontOn(t);
-    const int lh = t.fontHeight() + 3, x = him && w >= 300 ? w / 3 : 4, pw = w - x - 4;
-    const char* s = room >= 110 ? says : shorter;
-    const int ph = Ask::words(t, s, 0, 0, pw - 14, lh, 12, false) * lh + 11;
-    if (him) {
-        // He is about 58 rows tall at 1.0: as big as what is left allows.
-        const int tall = x > 4 ? room : room - ph - 8;
-        float k = tall / 64.0f;
-        if (k > 2.6f) k = 2.6f;
-        if (k * 40 > (x > 4 ? x : w)) k = (x > 4 ? x : w) / 40.0f;
-        Squachy::drawWaving(t, x > 4 ? w / 6 : w / 2, y1 - 2, now, k);
-    }
-    t.fillRect(x, y0, pw, ph, BG);
-    t.drawRect(x, y0, pw, ph, PURPLE);
-    bodyFontOn(t);
-    t.setTextWrap(false);
-    t.setTextColor(WHITE, BG);
-    Ask::words(t, s, x + 7, y0 + 6, pw - 14, lh, 12, true);
-}
 void textPanel(TFT_eSPI& t, int y, int h) {
     t.fillRect(3, y, t.width() - 6, h, BG);
     t.drawRect(3, y, t.width() - 6, h, PURPLE);

@@ -197,8 +197,6 @@ namespace Theme {
     void pageBackdrop(TFT_eSPI& t, uint32_t now);
     // A page with nothing on it yet: Squachy says what goes there. `shorter` is
     // for panels without room for him. Serious Mode gets the words alone.
-    void emptyPage(TFT_eSPI& t, uint32_t now, int y0, int y1, const char* says, const char* shorter);
-    // Something solid for words to sit on, so they never run over the scene.
     void textPanel(TFT_eSPI& t, int y, int h);
     // The strip along the top: the page's name at the left, the version at
     // the right, between the corner icons if drawTitleBar() put them there.

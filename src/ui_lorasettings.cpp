@@ -15,6 +15,7 @@
 #include "lora_channels.h"
 #include "settings.h"
 #include "theme.h"
+#include "mesh_ui.h"
 #include "squachy.h"
 #include <Arduino.h>
 #include <string.h>
@@ -23,11 +24,12 @@
 namespace {
 
 const int W = 320;
-const int HEADER_H = 18;
+const int HEADER_H = 28;                      // MeshUi::headH() at 320 across
 const int BAR_Y = 226;
 const int LIST_TOP = HEADER_H + 1, LIST_BOT = BAR_Y - 1;
-const int ROW_H = 26, SEC_H = 16;
-const int PILL_R = 310;                       // the value pills' right edge
+const int ROW_H = 31, SEC_H = 17;             // a row is a card and the 3 under it
+const int PILL_R = 304;                       // the value pills' right edge
+const int BACK_X = W - 64, MORE_X = W - 126, HEAD_BTN_W = 60;
 
 enum Id : uint8_t {
     NONE = 0,
@@ -404,13 +406,13 @@ bool editOn(const Row& r) {
 }
 
 // ---- drawing -----------------------------------------------------------------------
-void drawPill(TFT_eSPI& t, int y, const char* v, uint16_t col) {
+void drawPill(TFT_eSPI& t, int y, const char* v, uint16_t col, bool on) {
     t.setTextFont(1); t.setTextSize(1);
-    const int w = t.textWidth(v) + 12;
-    const int x = PILL_R - w;
-    t.fillRoundRect(x, y + 6, w, 14, 3, dim(col, 40));
-    t.drawRoundRect(x, y + 6, w, 14, 3, col);
-    small(t, x + 6, y + 9, v, col, dim(col, 40));
+    const int w = t.textWidth(v) + 12, x = PILL_R - w;
+    const uint16_t fill = on ? col : Theme::BG;
+    t.fillRoundRect(x, y + 5, w, 18, 6, fill);
+    if (!on) t.drawRoundRect(x, y + 5, w, 18, 6, col);
+    small(t, x + 6, y + 10, v, on ? Theme::labelOn(fill) : col, fill);
 }
 int pillX(TFT_eSPI& t, const char* v) { t.setTextFont(1); t.setTextSize(1); return PILL_R - (t.textWidth(v) + 12); }
 
@@ -419,15 +421,16 @@ void drawEditLine(TFT_eSPI& t, const Row& r, int y) {
     t.setTextFont(1); t.setTextSize(1);
     const uint16_t acc = s_edit == Edit::CH_NAME || s_edit == Edit::CH_KEY
                          ? (s_addProto == Lora::Proto::MESHCORE ? Theme::PINK : Theme::CYAN) : Theme::VAPOR_YELLOW;
-    small(t, 10, y + 4, lab, acc, Theme::BG);
-    const int x0 = 10 + t.textWidth(lab) + 8, w = PILL_R - x0;
-    t.fillRoundRect(x0, y + 2, w, 13, 2, dim(Theme::WHITE, 22));
-    t.drawRoundRect(x0, y + 2, w, 13, 2, acc);
+    const uint16_t bg = MeshUi::face();
+    small(t, 12, y + 5, lab, acc, bg);
+    const int x0 = 12 + t.textWidth(lab) + 8, w = PILL_R - x0;
+    t.fillRoundRect(x0, y + 2, w, 14, 4, Theme::BG);
+    t.drawRoundRect(x0, y + 2, w, 14, 4, acc);
     char line[96];
     snprintf(line, sizeof line, "%s%s", s_buf, (s_now / 450) % 2 ? "_" : " ");
     const char* p = line;
     while (*p && t.textWidth(p) > w - 8) p++;           // the tail shows while typing
-    small(t, x0 + 4, y + 5, p, Theme::WHITE, dim(Theme::WHITE, 22));
+    small(t, x0 + 5, y + 5, p, Theme::WHITE, Theme::BG);
     char hint[48];
     switch (s_edit) {
         case Edit::NAME:      snprintf(hint, sizeof hint, "ENTER SAVES. EMPTY = %s", Squachy::nickname() && *Squachy::nickname() ? "THE NICKNAME" : "SQUACHY"); break;
@@ -436,7 +439,7 @@ void drawEditLine(TFT_eSPI& t, const Row& r, int y) {
         case Edit::CH_NAME:   snprintf(hint, sizeof hint, s_addProto == Lora::Proto::MESHCORE ? "#TAG OR A NAME, THEN ENTER" : "THE CHANNEL'S NAME, THEN ENTER"); break;
         default:              snprintf(hint, sizeof hint, s_addProto == Lora::Proto::MESHCORE ? "HEX KEY; EMPTY FOR A #TAG. ENTER" : "BASE64 KEY, THEN ENTER"); break;
     }
-    small(t, 10, y + 17, hint, dim(Theme::WHITE, 150), Theme::BG);
+    small(t, 12, y + 18, hint, Theme::W95_LIGHT, bg);
 }
 
 void drawRows(TFT_eSPI& t) {
@@ -447,7 +450,7 @@ void drawRows(TFT_eSPI& t) {
         s_rowY[i] = (int16_t)y;
         if (y + h <= LIST_TOP || y >= LIST_BOT) { y += h; continue; }
         if (r.section) {
-            small(t, 6, y + 6, r.label, Theme::PURPLE, Theme::BG);
+            small(t, 6, y + 6, r.label, Theme::VAPOR_PINK, Theme::BG);
             const int tw = t.textWidth(r.label);
             int lineEnd = W - 6;
             if (r.hint[0]) {
@@ -466,39 +469,33 @@ void drawRows(TFT_eSPI& t) {
             }
             t.drawFastHLine(6 + tw + 6, y + 9, lineEnd - (6 + tw + 6), dim(Theme::PURPLE, 90));
         } else if (editOn(r)) {
-            t.fillRect(4, y, W - 8, ROW_H - 1, Theme::BG);
+            t.fillRoundRect(4, y, W - 12, ROW_H - 3, 6, MeshUi::face());
+            t.drawRoundRect(4, y, W - 12, ROW_H - 3, 6, Theme::CYAN);
             drawEditLine(t, r, y);
         } else {
-            const uint16_t lc = r.dim ? dim(Theme::WHITE, 120) : Theme::WHITE;
-            const int px = pillX(t, r.value);
-            if (r.sendMark) {
-                // The SEND tag after the name: the channel the chip sends on.
-                const int tagW = 6 * 4 + 6;
-                clipText(t, 10, y + 4, r.label, lc, Theme::BG, px - 16 - tagW - 6);
-                char cut[64];
-                snprintf(cut, sizeof cut, "%s", r.label);
-                size_t cn = strlen(cut);
-                while (cn && t.textWidth(cut) > px - 16 - tagW - 6) cut[--cn] = '\0';
-                const int tx = 10 + t.textWidth(cut) + 6;
-                t.fillRoundRect(tx, y + 3, tagW, 10, 2, Theme::VAPOR_YELLOW);
-                small(t, tx + 3, y + 4, "SEND", Theme::BG, Theme::VAPOR_YELLOW);
-            } else {
-                clipText(t, 10, y + 4, r.label, lc, Theme::BG, px - 16);
-            }
-            clipText(t, 10, y + 15, r.hint, dim(Theme::WHITE, r.dim ? 90 : 130), Theme::BG, px - 16);
-            drawPill(t, y, r.value, r.dim ? dim(r.valCol, 130) : r.valCol);
-            t.drawFastHLine(10, y + ROW_H - 1, W - 20, dim(Theme::WHITE, 16));
+            const uint16_t bg = MeshUi::face(r.dim ? 40 : 80), lc = r.dim ? dim(Theme::WHITE, 120) : Theme::WHITE;
+            t.fillRoundRect(4, y, W - 12, ROW_H - 3, 6, bg);
+            int room = pillX(t, r.value) - 18;
+            if (r.hint[0]) clipText(t, 12, y + 18, r.hint, r.dim ? dim(Theme::WHITE, 90) : Theme::W95_LIGHT, bg, room);
+            if (r.sendMark) room -= 36;                // the SEND tag after the name: what the chip sends on
+            MeshUi::textOn(t, 17);
+            char cut[32];
+            snprintf(cut, sizeof cut, "%s", r.label);
+            size_t cn = strlen(cut);
+            while (cn && t.textWidth(cut) > room) cut[--cn] = '\0';
+            t.setTextColor(lc);
+            t.setCursor(12, y + 1 + (16 - t.fontHeight()) / 2); t.print(cut);
+            if (r.sendMark) MeshUi::tag(t, 12 + t.textWidth(cut) + 40, y + 9, "SEND", Theme::VAPOR_YELLOW);
+            drawPill(t, y, r.value, r.dim ? dim(r.valCol, 130) : r.valCol, !strcmp(r.value, "ON"));
         }
         y += h;
     }
 }
 
 void drawHeader(TFT_eSPI& t) {
-    t.fillRect(0, 0, W, HEADER_H, Theme::BG);
-    const char* title = s_view == View::MAIN ? "LORA SETTINGS" : "LORA SETTINGS > CHANNELS";
-    small(t, 8, 4, title, Theme::WHITE, Theme::BG);
-    small(t, W - 6 - 54, 4, "[ BACK ]", Theme::PURPLE, Theme::BG);
-    t.drawFastHLine(0, HEADER_H - 1, W, dim(Theme::CYAN, 70));
+    MeshUi::header(t, s_view == View::MAIN ? "LORA SETTINGS" : "LORA CHANNELS", nullptr, Theme::BI_NONE);
+    if (maxScroll()) MeshUi::button(t, { MORE_X, 2, HEAD_BTN_W, 22 }, "MORE");
+    MeshUi::button(t, { BACK_X, 2, HEAD_BTN_W, 22 }, "BACK");
 }
 
 void drawBar(TFT_eSPI& t) {
@@ -727,7 +724,7 @@ void uiLoraSettingsTick(TFT_eSPI& t, uint32_t now, bool resting) {
         }
     }
     clampScroll();
-    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+    MeshUi::page(t, now, HEADER_H);
     drawRows(t);
     drawHeader(t);
     drawBar(t);
@@ -737,7 +734,13 @@ void uiLoraSettingsTick(TFT_eSPI& t, uint32_t now, bool resting) {
 LoraSetHit uiLoraSettingsTap(int x, int y, uint32_t now) {
     s_now = now;
     if (y < HEADER_H + 2) {
-        if (x >= W - 80) {
+        if (x >= MORE_X - 4 && x < BACK_X - 2 && maxScroll() && s_edit == Edit::NONE) {   // a page on, and round to the top
+            int& sc = s_scroll[(int)s_view];
+            sc = sc >= maxScroll() ? 0 : sc + (LIST_BOT - LIST_TOP) - ROW_H;
+            clampScroll();
+            return LoraSetHit::NONE;
+        }
+        if (x >= BACK_X - 2) {
             cancelEdit();
             s_confirm = NONE;
             if (s_view == View::CHANNELS) { s_view = View::MAIN; return LoraSetHit::NONE; }

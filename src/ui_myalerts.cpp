@@ -1,180 +1,91 @@
 // SquachWatch-CYD -- MY ALERTS. See include/ui_myalerts.h.
 #include "ui_myalerts.h"
+#include "mesh_ui.h"
 #include "my_alerts.h"
 #include "theme.h"
 #include "privacy.h"
 #include <Arduino.h>
 #include <stdio.h>
-#include <string.h>
 
 namespace {
+using MeshUi::Rect;
 
-const int ROW_GAP = 2;
-// 240x135: one low row of buttons, as on WIFI NETWORKS, or a single pattern
-// is all that fits.
-int rowY0() { return Theme::compact() ? 26 : 36; }
-int btnH()  { return Theme::compact() ? 20 : Theme::dialogBtnH(28); }
-// One line a row, pattern left and label right: eight of them have to fit
-// above the buttons on a 240-row panel.
-int rowH(TFT_eSPI& t) { return t.fontHeight() + 8; }
+int  s_selected = -1;   // a slot, not a row
+int  s_top = 0;
+bool s_seek = false;    // bring the selected one onto the screen
 
-int s_selected = -1;   // a slot, not a row
-
-bool in(int x, int y, int bx, int by, int bw, int bh) {
-    const int slop = 6;
-    return x >= bx - slop && x < bx + bw + slop && y >= by - slop && y < by + bh + slop;
-}
-
-// WIFI NETWORKS' button bar: one row of four on a wide screen, two rows of
-// two on a tall one.
-struct Bar { int rows, w, x[4], y[4]; };
-Bar bar(TFT_eSPI& t, int n) {
-    Bar b;
-    const int gap = 8;
-    const bool wide = t.width() >= 300 || Theme::compact();
-    const int perRow = wide ? n : 2;
-    b.rows = (n + perRow - 1) / perRow;
-    b.w = (t.width() - 16 - (perRow - 1) * gap) / perRow;
-    if (b.w > (Theme::large() ? 140 : 110)) b.w = Theme::large() ? 140 : 110;
-    for (int i = 0; i < n; i++) {
-        const int r = i / perRow, c = i % perRow;
-        const int span = perRow * b.w + (perRow - 1) * gap;
-        b.x[i] = (t.width() - span) / 2 + c * (b.w + gap);
-        b.y[i] = t.height() - 6 - (b.rows - r) * btnH() - (b.rows - 1 - r) * 6;
-    }
-    return b;
-}
-
-int rowsThatFit(TFT_eSPI& t, int barTop) {
-    const int n = (barTop - 4 - rowY0()) / (rowH(t) + ROW_GAP);
-    return n < 1 ? 1 : n;
-}
-
-// The first row on screen: the top, unless the selection would be off the
-// bottom, in which case the list slides up to keep it in view.
-int firstRow(int fit) {
+MeshUi::List rows(TFT_eSPI& t) {
     const int n = MyAlerts::count();
-    if (n <= fit) return 0;
-    int selRow = -1;
-    for (int r = 0; r < n; r++) if (MyAlerts::nth((uint8_t)r) == s_selected) { selRow = r; break; }
-    int first = selRow - fit + 1;
-    if (first < 0) first = 0;
-    if (first > n - fit) first = n - fit;
-    return first;
-}
-
-void paragraph(TFT_eSPI& t, int y, uint16_t c, const char* s) {
-    const int maxW = t.width() - 16;
-    char line[72] = "";
-    t.setTextColor(c, Theme::BG);
-    while (*s) {
-        while (*s == ' ') s++;
-        const char* e = s;
-        while (*e && *e != ' ') e++;
-        char word[40];
-        snprintf(word, sizeof word, "%.*s", (int)(e - s), s);
-        char trial[72];
-        snprintf(trial, sizeof trial, "%s%s%s", line, line[0] ? " " : "", word);
-        if (line[0] && t.textWidth(trial) > maxW) {
-            t.setCursor(8, y); t.print(line); y += t.fontHeight() + 3;
-            snprintf(line, sizeof line, "%s", word);
-        } else {
-            snprintf(line, sizeof line, "%s", trial);
+    MeshUi::List l = MeshUi::list(t, n, s_top, false);
+    if (s_seek) {
+        s_seek = false;
+        for (int r = 0; r < n; r++) if (MyAlerts::nth((uint8_t)r) == s_selected && (r < l.first || r >= l.first + l.fit)) {
+            s_top = r < l.first ? r : r - l.fit + 1;
+            l = MeshUi::list(t, n, s_top, false);
+            break;
         }
-        s = e;
     }
-    if (line[0]) { t.setCursor(8, y); t.print(line); }
+    return l;
 }
 
+bool picked() { return s_selected >= 0 && MyAlerts::used((uint8_t)s_selected); }
+
+struct Btn { const char* label; MyAlertsHit hit; };
+uint8_t buttons(Btn* b, const MeshUi::List& l) {
+    uint8_t n = 0;
+    b[n++] = { "< BACK", MyAlertsHit::BACK };
+    if (l.n > l.fit) b[n++] = { "MORE", MyAlertsHit::MORE };
+    if (l.n < MyAlerts::MAX) b[n++] = { "ADD", MyAlertsHit::ADD };
+    if (picked()) { b[n++] = { "LABEL", MyAlertsHit::LABEL }; b[n++] = { "REMOVE", MyAlertsHit::REMOVE }; }
+    return n;
+}
 }  // namespace
 
 void uiMyAlertsInit(TFT_eSPI& t) {
     MyAlerts::begin();
-    if (!MyAlerts::used((uint8_t)(s_selected < 0 ? 0xFF : s_selected))) s_selected = MyAlerts::nth(0);
+    if (!picked()) s_selected = MyAlerts::nth(0);
+    s_seek = true;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
-void uiMyAlertsSelect(int slot) { s_selected = slot; }
+void uiMyAlertsSelect(int slot) { s_selected = slot; s_seek = true; }
 int  uiMyAlertsSelected()       { return s_selected; }
+void uiMyAlertsScroll(int delta) { s_top += delta; }
+void uiMyAlertsMore(TFT_eSPI& t) { MeshUi::more(rows(t), s_top); }
 
 void uiMyAlertsTick(TFT_eSPI& t, uint32_t now) {
-    Theme::pageBackdrop(t, now);
-    Theme::drawTitleBar(t, ">> MY ALERTS <<");
-    Theme::titleStrip(t, "MY ALERTS");
-    Theme::bodyFontOn(t);
-    t.setTextWrap(false);
-    const int w = t.width();
-    const uint8_t n = MyAlerts::count();
-    const Bar b = bar(t, 4);
-    if (!n) Theme::emptyPage(t, now, rowY0(), b.y[0] - 6,
-                             "Tell me a WiFi name and I'll shout when I see it. * is anything, ? is one letter: veh* catches veh912. Up to eight.",
-                             "Give me a WiFi name to shout about. veh* catches veh912.");
-    const int fit   = rowsThatFit(t, b.y[0]);
-    const int first = firstRow(fit);
-    const int rh    = rowH(t);
-    for (int r = first; r < n && r < first + fit; r++) {
-        const int slot = MyAlerts::nth((uint8_t)r);
-        const int y = rowY0() + (r - first) * (rh + ROW_GAP);
+    const MeshUi::List l = rows(t);
+    char sub[16];
+    snprintf(sub, sizeof sub, "%d OF %u", l.n, (unsigned)MyAlerts::MAX);
+    MeshUi::page(t, now, MeshUi::headH());
+    if (!l.n) MeshUi::empty(t, now, l, "Tell me a WiFi name and I'll shout when I see it. * is anything, ? is one letter: veh* catches veh912. Up to eight.",
+                               "Give me a WiFi name to shout about. veh* catches veh912.");
+    MeshUi::header(t, "MY ALERTS", sub, Theme::BI_WARN);
+    for (int i = l.first; i < l.n && i < l.first + l.fit; i++) {
+        const int slot = MyAlerts::nth((uint8_t)i);
+        const Rect r = MeshUi::rowOf(l, i);
         const bool sel = slot == s_selected;
-        t.fillRect(8, y, w - 16, rh, Theme::BG);
-        t.drawRect(8, y, w - 16, rh, sel ? Theme::VAPOR_PINK : Theme::PURPLE);
-        const int cw = t.textWidth("M");
-        // The label gets the right-hand side, the pattern what is left.
-        char pv[40];
+        char pv[40], pv2[40];
         const char* lab = Privacy::name(MyAlerts::label((uint8_t)slot), pv, sizeof pv);
-        const int labW = lab[0] ? t.textWidth(lab) + 8 : 0;
-        const int patChars = (w - 16 - 12 - labW) / cw;
-        char pat[40];
-        char pv2[40];
-        snprintf(pat, sizeof pat, "%.*s", patChars > 32 ? 32 : (patChars < 1 ? 1 : patChars),
-                 Privacy::name(MyAlerts::pattern((uint8_t)slot), pv2, sizeof pv2));
-        t.setTextColor(Theme::WHITE, Theme::BG);
-        t.setCursor(14, y + (rh - t.fontHeight()) / 2);
-        t.print(pat);
-        if (lab[0]) {
-            t.setTextColor(Theme::AMBER, Theme::BG);
-            t.setCursor(w - 14 - t.textWidth(lab), y + (rh - t.fontHeight()) / 2);
-            t.print(lab);
-        }
+        // The label first, to know how much of the row it leaves the pattern.
+        MeshUi::textOn(t, Theme::large() ? 99 : 12);
+        const int keep = lab[0] ? t.textWidth(lab) + 18 : 0;
+        MeshUi::card(t, r, Privacy::name(MyAlerts::pattern((uint8_t)slot), pv2, sizeof pv2), nullptr, 0, Theme::BI_WIFI, Theme::AMBER, sel, keep);
+        MeshUi::tag(t, r.x + r.w - 7, r.y + r.h / 2, lab, sel ? Theme::BLACK : Theme::AMBER);
     }
-    if (n > fit) {
-        // More than the screen holds: say so where the list stops.
-        char more[24];
-        snprintf(more, sizeof more, "%d of %u", first + fit < n ? first + fit : n, (unsigned)n);
-        t.setTextColor(Theme::W95_SHADOW, Theme::BG);
-        t.setCursor(w - 8 - t.textWidth(more), rowY0() - t.fontHeight() - 2);
-        t.print(more);
-    }
-    const bool haveSel = MyAlerts::used((uint8_t)(s_selected < 0 ? 0xFF : s_selected));
-    const bool full    = n >= MyAlerts::MAX;
-    Theme::drawPageButton(t, b.x[0], b.y[0], b.w, btnH(), full ? "FULL" : "ADD", full);
-    Theme::drawPageButton(t, b.x[1], b.y[1], b.w, btnH(), "LABEL",  !haveSel);
-    Theme::drawPageButton(t, b.x[2], b.y[2], b.w, btnH(), "REMOVE", !haveSel);
-    Theme::drawPageButton(t, b.x[3], b.y[3], b.w, btnH(), "BACK",   false);
-    Theme::bodyFontOff(t);
+    MeshUi::scrollbar(t, l);
+    Btn b[5];
+    const uint8_t n = buttons(b, l);
+    for (uint8_t i = 0; i < n; i++) MeshUi::button(t, MeshUi::bar(t, i, n), b[i].label);
     Theme::drawToast(t, now);
 }
 
 MyAlertsHit uiMyAlertsHit(TFT_eSPI& t, int x, int y, int* slot) {
-    // Measured in the font the rows are drawn in, or the hit rows drift
-    // away from the drawn ones on the large panels.
-    Theme::bodyFontOn(t);
-    const Bar b = bar(t, 4);
-    const int fit   = rowsThatFit(t, b.y[0]);
-    const int first = firstRow(fit);
-    const int rh    = rowH(t);
-    Theme::bodyFontOff(t);
-    const uint8_t n = MyAlerts::count();
-    for (int r = first; r < n && r < first + fit; r++) {
-        const int ry = rowY0() + (r - first) * (rh + ROW_GAP);
-        if (y >= ry && y < ry + rh + ROW_GAP && x >= 8 && x <= t.width() - 8) {
-            if (slot) *slot = MyAlerts::nth((uint8_t)r);
-            return MyAlertsHit::ROW;
-        }
-    }
-    if (in(x, y, b.x[0], b.y[0], b.w, btnH())) return MyAlertsHit::ADD;
-    if (in(x, y, b.x[1], b.y[1], b.w, btnH())) return MyAlertsHit::LABEL;
-    if (in(x, y, b.x[2], b.y[2], b.w, btnH())) return MyAlertsHit::REMOVE;
-    if (in(x, y, b.x[3], b.y[3], b.w, btnH())) return MyAlertsHit::BACK;
+    const MeshUi::List l = rows(t);
+    const int i = MeshUi::rowAt(l, x, y);
+    if (i >= 0) { if (slot) *slot = MyAlerts::nth((uint8_t)i); return MyAlertsHit::ROW; }
+    Btn b[5];
+    const uint8_t n = buttons(b, l);
+    for (uint8_t k = 0; k < n; k++) if (MeshUi::bar(t, k, n).has(x, y)) return b[k].hit;
     return MyAlertsHit::NONE;
 }

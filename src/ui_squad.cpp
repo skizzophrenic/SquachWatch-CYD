@@ -118,7 +118,7 @@ void key(TFT_eSPI& t, int x, int y, int w, int h, const char* s, bool lit, uint1
     t.setTextFont(1); t.setTextSize(1);
 }
 int bubble(TFT_eSPI& t, int x, int yb, int maxW, const char* text, bool mine, uint16_t fill, uint8_t rows) {
-    char r[4][48];
+    char r[7][48];
     const int fh = t.fontHeight(), lh = fh < 12 ? fh + 1 : fh;
     int in = maxW - 12;
     if (in > 47 * t.textWidth("M")) in = 47 * t.textWidth("M");
@@ -146,6 +146,23 @@ int words(TFT_eSPI& t, int cx, int y, int w, const char* s, uint16_t col, uint8_
     return y;
 }
 
+void empty(TFT_eSPI& t, uint32_t now, const List& l, const char* says, const char* shorter) {
+    const int w = t.width(), foot = bar(t, 0, 1).y - 6, room = foot - l.top;
+    const bool him = !Settings::serious() && room >= 110, beside = him && w >= 300 && w > t.height();
+    const char* s = room >= 110 ? says : shorter;
+    const int side = beside ? w * 36 / 100 : 0;
+    textOn(t);
+    char probe[7][48];
+    const int bh = Theme::wrapText(t, s, std::min(w - side - 24, 47 * t.textWidth("M")), probe, 7) * (t.fontHeight() + 1) + 14;
+    if (him) {                                             // his hair and a hat stand higher than he does
+        const int tall = beside ? room : room - bh;
+        stand(t, nullptr, beside ? side / 2 : w / 2, foot, now, std::min(std::min(tall / 86.0f, (beside ? side : w) / 46.0f), 2.6f));
+        textOn(t);
+    }
+    bubble(t, side + 6, -(l.top + 2), w - side - 12, s, false, face(110), 7);
+    t.setTextFont(1);
+}
+
 Rect bar(TFT_eSPI& t, uint8_t i, uint8_t n) {
 #if defined(SQW_SMALL)
     const int bh = 20, y = t.height() - 21;
@@ -162,16 +179,106 @@ void button(TFT_eSPI& t, const Rect& r, const char* label, bool lit) {
         { "ADD", Theme::BI_PLUS }, { "MEMBER", Theme::BI_CHECK }, { "USE", Theme::BI_CHECK }, { "ACCEPT", Theme::BI_CHECK }, { "MATCHES", Theme::BI_CHECK },
         { "YES", Theme::BI_CHECK }, { "NOW", Theme::BI_CHECK }, { "DONE", Theme::BI_CHECK }, { "OK", Theme::BI_CHECK }, { "NO", Theme::BI_CROSS }, { "SKIP", Theme::BI_CROSS },
         { "DECLINE", Theme::BI_CROSS }, { "CANCEL", Theme::BI_CROSS }, { "FORGET", Theme::BI_CLEAR }, { "INVITE", Theme::BI_HOME }, { "VISITING", Theme::BI_HOME },
-        { "LINES", Theme::BI_LOG }, { "SHOW PHRASE", Theme::BI_LOG } };
+        { "LINES", Theme::BI_LOG }, { "SHOW PHRASE", Theme::BI_LOG }, { "REMOVE", Theme::BI_CLEAR }, { "LABEL", Theme::BI_PEN },
+        { "RESCAN", Theme::BI_SCAN }, { "EQUIP", Theme::BI_CHECK }, { "INSTALL", Theme::BI_CHECK }, { "REINSTALL", Theme::BI_CHECK } };
     char s[16]; size_t k = 0;                          // "[ SEND ]" -> "SEND"
     for (const char* p = label; *p && k + 1 < sizeof s; p++) if (*p != '[' && *p != ']' && (*p != ' ' || k)) s[k++] = *p;
     while (k && s[k - 1] == ' ') k--;
     s[k] = 0;
     uint8_t pic = Theme::BI_NONE;
+    if (!strncmp(s, "MORE", 4)) pic = Theme::BI_LOG;     // "MORE 1/3"
     for (const auto& e : W) if (!strcmp(e.s, s)) pic = e.pic;
     const uint16_t col = pic == Theme::BI_CROSS ? Theme::VAPOR_PINK : pic == Theme::BI_CHECK || pic == Theme::BI_SEND ? Theme::GREEN
                        : pic == Theme::BI_DICE || pic == Theme::BI_PEN ? Theme::VAPOR_YELLOW : pic == Theme::BI_TYPE ? Theme::VAPOR_PINK : 0;
     Theme::drawPicButton(t, r.x, r.y, r.w, r.h, label, lit, pic, col);
+}
+
+List list(TFT_eSPI& t, int n, int& scroll, bool tall) {
+    const bool small = Theme::compact(), big = Theme::large();
+    List l;
+    l.gap = small ? 2 : 4;
+    l.top = (int16_t)(headH() + (small ? 2 : 5));
+    const int room = bar(t, 0, 1).y - (small ? 2 : 5) - l.top + l.gap;
+    const int least = tall ? (small ? 22 : big ? 48 : 36) : small ? 16 : big ? 38 : 29;
+    l.fit = room / (least + l.gap);
+    if (l.fit < 1) l.fit = 1;
+    l.rowH = (int16_t)(room / l.fit - l.gap);
+    l.n = n;
+    l.w = (int16_t)(t.width() - 8 - (n > l.fit ? 8 : 0));
+    if (scroll > n - l.fit) scroll = n - l.fit;
+    if (scroll < 0) scroll = 0;
+    l.first = scroll;
+    return l;
+}
+Rect rowOf(const List& l, int i) {
+    return { 4, (int16_t)(l.top + (i - l.first) * (l.rowH + l.gap)), l.w, l.rowH };
+}
+int rowAt(const List& l, int x, int y) {
+    if (y < l.top || x < 0 || x > l.w + 8) return -1;
+    const int k = (y - l.top) / (l.rowH + l.gap);
+    return k < l.fit && l.first + k < l.n ? l.first + k : -1;
+}
+void more(const List& l, int& scroll) { scroll = l.first + l.fit >= l.n ? 0 : l.first + l.fit; }
+void scrollbar(TFT_eSPI& t, const List& l) {
+    if (l.n > l.fit) Theme::drawScrollbar(t, t.width() - 5, l.top, l.fit * (l.rowH + l.gap) - l.gap, l.n, l.fit, l.first);
+}
+// As much of a line as there is room for.
+static void cut(TFT_eSPI& t, int x, int y, const char* s, int w, uint16_t col) {
+    char b[64];
+    snprintf(b, sizeof b, "%s", s);
+    for (size_t n = strlen(b); n && t.textWidth(b) > w; ) b[--n] = 0;
+    t.setTextColor(col); t.setCursor(x, y); t.print(b);
+}
+void card(TFT_eSPI& t, const Rect& r, const char* title, const char* sub, uint16_t subCol,
+          uint8_t pic, uint16_t picCol, bool lit, int keep) {
+    const uint16_t fill = lit ? Theme::CYAN : face();
+    const bool two = sub && *sub;
+    t.fillRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, fill);
+    int x = r.x + (r.h < 26 ? 5 : 9);
+    if (pic != Theme::BI_NONE && r.h >= 26) {
+        const int k = r.h >= 44 ? 2 : 1;
+        Theme::picture(t, pic, x, r.y + (r.h - 14 * k) / 2, k, lit ? Theme::BLACK : picCol);
+        x += 14 * k + 9;
+    }
+    const int w = r.x + r.w - 6 - keep - x;
+    t.setTextWrap(false);
+    textOn(t, two ? r.h / 2 : r.h);
+    const int lh = t.fontHeight(), gap = two && lh < 12 ? 2 : 0;
+    int y = r.y + (r.h - lh * (two ? 2 : 1) - gap) / 2 + (lh < 12 ? 1 : 0);
+    cut(t, x, y, title, w, lit ? Theme::labelOn(fill) : Theme::WHITE);
+    if (two) {
+        if (t.textWidth(sub) > w) t.setTextFont(1);        // smaller before shorter
+        cut(t, x, y + lh + gap + (lh - t.fontHeight()) / 2, sub, w, lit ? Theme::labelOn(fill) : subCol);
+    }
+    t.setTextFont(1); t.setTextSize(1);
+}
+int tag(TFT_eSPI& t, int right, int cy, const char* s, uint16_t col) {
+    if (!s || !*s) return 0;
+    textOn(t, Theme::large() ? 99 : 12);
+    const int fh = t.fontHeight(), h = fh + (fh < 12 ? 6 : 4), w = t.textWidth(s) + 10;
+    t.fillRoundRect(right - w, cy - h / 2, w, h, 4, col);
+    t.setTextColor(Theme::labelOn(col));
+    t.setCursor(right - w + 5, cy - h / 2 + (h - fh) / 2 + (fh < 12 ? 1 : 0));
+    t.print(s);
+    t.setTextFont(1); t.setTextSize(1);
+    return w;
+}
+void tile(TFT_eSPI& t, const Rect& r, const char* value, const char* label, uint16_t col, bool big) {
+    t.fillRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, face());
+    char rows[2][48];
+    t.setTextWrap(false);
+    t.setTextFont(1); t.setTextSize(1);
+    if (Theme::large()) textOn(t);
+    if (t.textWidth(label) > r.w - 4) t.setTextFont(1);
+    const int sh = t.fontHeight(), top = r.y + r.h - sh - (r.h < 26 ? 2 : 4);
+    cut(t, r.x + (r.w - std::min<int>(t.textWidth(label), r.w - 4)) / 2, top, label, r.w - 4, Theme::W95_LIGHT);
+    uint8_t size = !big ? 1 : Theme::large() ? 3 : 2;
+    const int room = top - r.y - 1;
+    while (size && lay(t, value, r.w - 6, room, size, rows) != 1) size--;
+    if (!size) step(t, 0, room);
+    const int y = r.y + 1 + (room - t.fontHeight() + (size > 1 ? size : 0)) / 2;
+    cut(t, r.x + (r.w - std::min<int>(t.textWidth(value), r.w - 6)) / 2, y, value, r.w - 6, col);
+    t.setTextFont(1); t.setTextSize(1);
 }
 
 void stand(TFT_eSPI& t, const SquachMesh::Peer* who, int cx, int baseY, uint32_t now, float scale) {

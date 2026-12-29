@@ -218,14 +218,18 @@ namespace Squachy {
     // unlocked; the rest unlock progressively with lifetime detection
     // count (the same stat his growth stages use), in ascending
     // threshold order, so unlockedOutfitCount() is just "how many from
-    // the front of the list qualify". cycleOutfit() only ever lands on
-    // an unlocked one, same pattern as cycleShadesColor(). outfitCount()
+    // the front of the list qualify". outfitCount()
     // is the total including locked ones, for a "N/total" readout.
     const char* outfitName();
-    void        cycleOutfit();
-    void        cyclePrevOutfit();
     uint8_t     unlockedOutfitCount();
     uint8_t     outfitCount();
+    // The rack on the OUTFITS screen, by index: which one is on him, whether
+    // one is ours, how many catches it takes (0: it is earned some other way),
+    // and putting it on, which only an unlocked one does.
+    uint8_t     outfitWorn();
+    bool        outfitOwned(uint8_t idx);
+    uint32_t    outfitNeeds(uint8_t idx);
+    void        wearOutfit(uint8_t idx);
 
     // Hidden unlock-everything trigger: main.cpp watches for a button
     // sequence (9x CLR, 1x SCAN, 1x CLR) and calls this when it

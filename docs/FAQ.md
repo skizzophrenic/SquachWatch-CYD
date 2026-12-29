@@ -98,7 +98,7 @@ Go to **Settings > WIFI > UPDATE FIRMWARE** (Settings > SYSTEM on the StickS3 an
 - **UPDATE OVER WIFI.** Joins one of your saved WiFi networks (or asks you to pick one and type the password), checks squachwatch.com, and shows UPDATE AVAILABLE or YOU'RE UP TO DATE. Tap INSTALL. Detection and Bluetooth stay off until the board restarts.
 - **UPDATE OVER BLUETOOTH (BETA).** Only on the S3 boards (T-Watch, StickS3, Cardputer ADV, Freenove S3, T-Deck Plus, CrowPanel); the CYDs dropped it in v1.22.0 to free up memory. Open [squachwatch.com/update](https://squachwatch.com/update/) in Chrome or Edge on a computer, or Chrome on Android, and type the code the board shows. Brave blocks website Bluetooth, and iPhone and iPad browsers can't do it at all.
 - **UPDATE SQUAD.** Once one board is updated, this tells every squad board in range to update to the same version. More on that in [SquachMesh and squads](#squachmesh-and-squads).
-- **SWITCH TO.** Goes back to the version in the other firmware slot. Your settings stay. (Not on the classic ESP32 CYDs from v1.54.0, or a Marauder V8 or ZLX-ESP32-2 on the newer layout: they have one big slot and a small updater, so there is no second copy to switch to.)
+- **GO BACK TO.** Goes back to the version in the other firmware slot. Your settings stay. (Not on the classic ESP32 CYDs from v1.54.0, or a Marauder V8 or ZLX-ESP32-2 on the newer layout: they have one big slot and a small updater, so there is no second copy to go back to.)
 
 Or just run the web flasher again. That always works, and it's the answer to any "it won't update" problem.
 

@@ -1,6 +1,7 @@
 // SquachWatch-CYD — the WiFi password keyboard. See include/ui_wifipass.h.
 #include "ui_wifipass.h"
 #include "theme.h"
+#include "mesh_ui.h"
 #include "privacy.h"
 #include "qwerty.h"
 #include <Arduino.h>
@@ -57,12 +58,6 @@ const char* s_prompt     = "PASSWORD FOR";
 uint8_t     s_max        = PASS_MAX;
 bool        s_allowEmpty = false;
 
-// Top of the first key row, as layout() worked it out. The chassis is drawn
-// from here rather than from TOP_H: the rows are bottom-aligned and their
-// height is clamped, so in portrait a fixed top left a hand's width of bare
-// steel between the readout and the keys.
-int      s_keyTop   = 0;
-
 int8_t   s_armed    = -1;
 int8_t   s_lastKey  = -1;
 uint32_t s_lastUpAt = 0;
@@ -111,7 +106,7 @@ void layout(int w, int h) {
     // The Cardputer types on its own keyboard: no keys on the screen, which
     // at 135 rows covered the field being typed into.
     (void)w;
-    s_keyTop = h;
+    (void)h;
     return;
 #endif
     const int avail = w - 2 * MARGIN;
@@ -120,7 +115,6 @@ void layout(int w, int h) {
     if (rh > 40) rh = 40;
     if (rh < 22) rh = 22;
     int y = bandBottom - (5 * rh + 4 * ROW_GAP);
-    s_keyTop = y;
 
     // Rows 0-1: ten across.
     const int w1 = (avail - 9 * GAP) / 10;
@@ -221,42 +215,31 @@ int fieldW(int w) { return showX(w) - GAP - MARGIN; }
 
 void drawKey(TFT_eSPI& t, uint8_t i) {
     const Key& k = s_keys[i];
-    // A blank on the symbols page is chassis, not a hole in it.
-    if (k.ch == K_NONE) { t.fillRect(k.x, k.y, k.w, k.h, Theme::W95_FACE); return; }
+    if (k.ch == K_NONE) { t.fillRect(k.x, k.y, k.w, k.h, Theme::BG); return; }   // a blank on the symbols page
     const bool lit = (s_armed == (int8_t)i) || (k.ch == K_SHIFT && s_shift);
-    Theme::drawSteelKey(t, k.x, k.y, k.w, k.h, lit);
+    const uint16_t col = k.ch == K_OK ? Theme::GREEN : k.ch == K_DEL ? Theme::VAPOR_PINK : k.ch == K_SHIFT || k.ch == K_SYM ? Theme::CYAN : 0;
     char one[2];
-    const char* lab = label(k.ch, one);
-    t.setTextSize(2);
-    if (t.textWidth(lab) > k.w - 6) t.setTextSize(1);
-    t.setTextColor(lit ? Theme::VAPOR_YELLOW : Theme::WHITE);
-    t.setCursor(k.x + (k.w - t.textWidth(lab)) / 2, k.y + (k.h - t.fontHeight()) / 2);
-    t.print(lab);
-    t.setTextSize(1);
+    MeshUi::key(t, k.x, k.y, k.w, k.h, label(k.ch, one), lit, col, 2);
 }
 
 // The field: the password as stars but for the last character for a moment
 // (or all of it with SHOW on), and the cursor.
 void drawField(TFT_eSPI& t, int w, uint32_t now) {
     const int fw = fieldW(w);
-    // The payphone's readout, to the pixel: a sunken steel bezel with a
-    // black screen in it and green text on that. Drawn here rather than
-    // once in drawAll() because the cursor brings us back every frame and
-    // a bezel that is only painted on a full redraw gets eaten by it.
-    Theme::drawSteelPanel(t, MARGIN - 3, FIELD_Y - 3, fw + 6, FIELD_H + 6, true);
-    t.fillRect(MARGIN, FIELD_Y, fw, FIELD_H, Theme::BLACK);
+    t.fillRect(MARGIN + 2, FIELD_Y, fw - 4, FIELD_H, Theme::BLACK);
+    t.drawRoundRect(MARGIN, FIELD_Y - 1, fw, FIELD_H + 2, 5, Theme::CYAN);
     const bool reveal = s_len && now - s_typedAt < 900;
     char shown[TEXT_MAX + 1];
     for (uint8_t i = 0; i < s_len; i++) shown[i] = (s_show || (reveal && i + 1 == s_len)) ? s_buf[i] : '*';
     shown[s_len] = '\0';
     t.setTextSize(2);
     const int cw = t.textWidth("M");
-    const int fits = (fw - 8) / cw;
+    const int fits = (fw - 14) / cw;
     const char* tail = s_len > fits ? shown + (s_len - fits) : shown;
     t.setTextColor(Theme::GREEN, Theme::BLACK);
-    t.setCursor(MARGIN + 4, FIELD_Y + (FIELD_H - t.fontHeight()) / 2);
+    t.setCursor(MARGIN + 7, FIELD_Y + (FIELD_H - t.fontHeight()) / 2);
     t.print(tail);
-    s_cursorX = MARGIN + 4 + t.textWidth(tail) + 1;
+    s_cursorX = MARGIN + 7 + t.textWidth(tail) + 1;
     const bool cursor = (now / 500) % 2;
     t.fillRect(s_cursorX, FIELD_Y + 3, 2, FIELD_H - 6, cursor ? Theme::GREEN : Theme::BLACK);
     t.setTextSize(1);
@@ -264,8 +247,7 @@ void drawField(TFT_eSPI& t, int w, uint32_t now) {
 }
 
 void drawShow(TFT_eSPI& t, int w) {
-    t.setTextSize(1);
-    Theme::drawWin95Button(t, showX(w), FIELD_Y, SHOW_W, FIELD_H, s_show ? "HIDE" : "SHOW", false);
+    MeshUi::key(t, showX(w), FIELD_Y - 1, SHOW_W, FIELD_H + 2, s_show ? "HIDE" : "SHOW", s_show, Theme::CYAN, 1);
     s_drawnShow = s_show;
 }
 
@@ -276,25 +258,22 @@ void drawKeys(TFT_eSPI& t) {
 
 void drawAll(TFT_eSPI& t, uint32_t now) {
     const int w = t.width(), h = t.height();
-    t.fillRect(0, 0, w, h, Theme::BLACK);
-    // The keys are set into a steel chassis, the way the payphone's board
-    // is. They were always the payphone's keys -- drawSteelKey, same call --
-    // but floating on black they read as a wireframe of a keyboard rather
-    // than as one. The panel is the whole difference.
-    const int panelTop = s_keyTop - ROW_GAP;
-    if (s_keyN) Theme::drawSteelPanel(t, 0, panelTop, w, h - panelTop, false);
+    // The new pages' header, but shorter: the field and five rows of keys
+    // have to go under it. Then their floor, holding still.
+    MeshUi::page(t, 0, 26);
+    t.fillRect(0, 0, w, 24, MeshUi::face(100));
+    for (int i = 0; i < 8; i++) t.fillRect(i * w / 8, 24, w / 8 + 1, 2, Theme::blend(Theme::VAPOR_PINK, Theme::CYAN, i * 36));
     t.setTextWrap(false);
-    // Header: BACK, then which network this is for.
-    Theme::drawWin95Button(t, BACK_X, BACK_Y, BACK_W, BACK_H, "BACK", false);
+    MeshUi::button(t, { (int16_t)BACK_X, (int16_t)BACK_Y, (int16_t)BACK_W, (int16_t)BACK_H }, "BACK");
     // On the large panels the two lines become one, in the body font: the
     // 16-row face has no room to stack in the 25 rows above the field.
     const bool big = Theme::large();
     Theme::bodyFontOn(t);
-    t.setTextColor(Theme::VAPOR_PINK, Theme::BG);
+    t.setTextColor(Theme::WHITE);
     t.setCursor(BACK_X + BACK_W + 8, BACK_Y + 1);
     t.print(s_prompt);
     if (big) t.print(" ");
-    t.setTextColor(Theme::CYAN, Theme::BG);
+    t.setTextColor(Theme::CYAN);
     const int sx = BACK_X + BACK_W + 8 + (big ? t.textWidth(s_prompt) + t.textWidth(" ") : 0);
     t.setCursor(sx, big ? BACK_Y + 1 : BACK_Y + 11);
     char ssid[40];
@@ -310,7 +289,7 @@ void drawAll(TFT_eSPI& t, uint32_t now) {
     {
         static const char* const HINT[] = { "Type it on the keyboard.", "ENTER joins.  TAB shows it.", "ESC goes back." };
         t.setTextSize(1);
-        t.setTextColor(Theme::CYAN, Theme::BLACK);
+        t.setTextColor(Theme::CYAN);
         for (int i = 0; i < 3; i++) {
             t.setCursor((w - t.textWidth(HINT[i])) / 2, FIELD_Y + FIELD_H + 18 + i * 14);
             t.print(HINT[i]);

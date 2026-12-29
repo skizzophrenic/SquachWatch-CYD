@@ -5,6 +5,5 @@
 
 void uiDiaryInit(TFT_eSPI& t);
 
-// Tap anywhere to go back to CLEAR — no button bar, this is a simple
-// read-only info panel.
+// Nothing to press but BACK, and a tap anywhere else goes back too.
 void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);

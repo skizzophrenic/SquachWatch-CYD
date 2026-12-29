@@ -89,6 +89,8 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_squadupdate.h"
 #include "ui_squad.h"
 #include "ui_invite.h"
+#include "ota_wifi.h"
+#include "ota_ble.h"
 #include "ui_update.h"
 #include "ui_wifipass.h"
 #include "ui_outfit_unlock.h"
@@ -641,11 +643,10 @@ int main(int argc, char** argv) {
     // Outfits are gated behind lifetime-detection thresholds, so unlock
     // the lot before walking to the one asked for -- same "use the
     // public mutators rather than reach past the API" approach the
-    // theme/background options above take. A fresh Preferences starts
-    // at index 0 (NONE), so N cycles lands on N.
+    // theme/background options above take.
     if (outfitIdx >= 0) {
         Squachy::unlockAllOutfits();
-        for (int k = 0; k < outfitIdx; k++) Squachy::cycleOutfit();
+        Squachy::wearOutfit((uint8_t)outfitIdx);
         // The master unlock lights the aura too. A render of an outfit is a
         // render of the outfit -- the gallery, the demo clips -- so put it
         // out unless SQUACHSIM_LEGEND asked for it.
@@ -1255,7 +1256,13 @@ int main(int argc, char** argv) {
             uiDiagnosticsTick(frame, t, engine, info);
         }
         else if (screen == "boot")     uiBootTick(frame, t);
-        else if (screen == "update")   uiUpdateTick(frame, t);
+        else if (screen == "update") {
+            // SQUACHSIM_UPDATE=wifi|list|bt|ask: how far into it to go, with
+            // --frames for how long; wifi goes on into the download.
+            OtaWifi::tick(t); OtaBle::tick(t);
+            if (OtaWifi::state() == OtaWifi::State::READY && getenv("SQUACHSIM_INSTALL")) OtaWifi::install();
+            uiUpdateTick(frame, t);
+        }
         else if (screen == "nudge")    uiNudgeTick(frame, t, engine);
         else if (screen == "squadupdate") uiSquadUpdateTick(frame, t, engine);
         else if (screen == "invite")   uiInviteTick(frame, t, engine);
@@ -1528,7 +1535,12 @@ int main(int argc, char** argv) {
     else if (screen == "ask")        {}
     else if (screen == "icons")      {}
     else if (screen == "boot")       uiBootInit(frame);
-    else if (screen == "update")     { uiUpdateInit(frame); if (getenv("SQUACHSIM_UPDATEQR")) uiUpdateShowQr(true); }   // USB LINK open
+    else if (screen == "update")     { uiUpdateInit(frame); if (getenv("SQUACHSIM_UPDATEQR")) uiUpdateShowQr(true);
+        const char* u = getenv("SQUACHSIM_UPDATE");
+        if (u && !strcmp(u, "wifi")) OtaWifi::begin();
+        if (u && !strcmp(u, "list")) OtaWifi::rescan();
+        if (u && !strcmp(u, "bt"))   OtaBle::begin();
+        if (u && !strcmp(u, "ask"))  uiUpdateAskSwitch(true); }   // USB LINK open
     else if (screen == "nudge")      { const uint8_t v[3] = { 1, 7, 6 }; uiNudgeInit(frame, "BIGFOOT", v, 30, 0); }
     else if (screen == "squadupdate") uiSquadUpdateInit(frame);
     else if (screen == "invite") {
@@ -1676,7 +1688,7 @@ int main(int argc, char** argv) {
         simLoraPick(tabIdx ? 1 : 0);
         uiLoraSettingsInit(frame, true);
     }
-    else if (screen == "wifiadd")    uiWifiAddInit(frame);
+    else if (screen == "wifiadd")    { uiWifiAddInit(frame); engine.startRawWifiScan(); }   // SQUACHSIM_SCANMS: how long it looks
     else if (screen == "dex") {
         // Eleven of the seventeen caught, through the engine's own door, with
         // a record for each so the cards have something to say. --pose N

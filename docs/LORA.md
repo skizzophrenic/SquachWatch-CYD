@@ -130,7 +130,7 @@ a keyboard, it can also **send**.
 ### LORA SETTINGS (T-Deck)
 
 The icon in the top-left corner of the LORA page. Drag, or W and S, to
-scroll; tap a row to change it.
+scroll, or MORE for the next page; tap a row to change it.
 
 | Row | What it does |
 |---|---|

@@ -26,6 +26,7 @@ enum class UpdateHit : uint8_t {
     BACK,            // out to Settings
     QR_SHOW,         // USB LINK: this board's own flasher link as a QR code
     QR_CLOSE,
+    MORE,            // the WiFi list's next page
 };
 
 void      uiUpdateInit(TFT_eSPI& t);
@@ -36,6 +37,8 @@ void      uiUpdateTick(TFT_eSPI& t, uint32_t now, bool full = true);
 UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex);
 void      uiUpdateAskSwitch(bool ask);
 void      uiUpdateShowQr(bool show);
-// Which panel is up (bit 0 SWITCH, bit 1 USB LINK): part of the unbuffered
+void      uiUpdateMore(TFT_eSPI& t);
+// Which panel is up (bit 0 SWITCH, bit 1 USB LINK, then how far down the
+// WiFi list is): part of the unbuffered
 // screen's repaint key, or opening one drew nothing until something else moved.
 uint8_t   uiUpdatePanels();
