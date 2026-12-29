@@ -97,7 +97,7 @@ void uiBatteryTick(TFT_eSPI& t, uint32_t now) {
     Theme::bodyFontOn(t);
     const struct { const char* n; uint8_t v; uint16_t c; } U[4] = {
         { "SCREEN", s_use.screen, Theme::AMBER }, { w < 300 ? "RADIOS" : "WIFI + BLUETOOTH", s_use.radio, Theme::CYAN },
-        { Settings::serious() ? "DRAWING" : slim ? "SQUACHY" : "SQUACHY MOVING", s_use.draw, Theme::VAPOR_PINK }, { "SOUND", s_use.sound, Theme::VAPOR_PURPLE } };
+        { "DRAWING", s_use.draw, Theme::VAPOR_PINK }, { "SOUND", s_use.sound, Theme::VAPOR_PURPLE } };
     int lw = 0;
     for (const auto& u : U) if (t.textWidth(u.n) > lw) lw = t.textWidth(u.n);
     const int bx = in + lw + (slim ? 5 : 10), full = w - bx - (slim ? 26 : 34) - in;

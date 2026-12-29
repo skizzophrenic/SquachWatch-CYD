@@ -1,4 +1,4 @@
-// Settings and unlocks, kept on the SD card: see sd_save.h.
+// Settings, kept on the SD card: see sd_save.h.
 #include "sd_save.h"
 
 #if SQW_SD_SAVE
@@ -21,8 +21,6 @@
 #include "frame_push.h"
 #include "nvs_walk.h"
 #include "sd_log.h"
-// Weak: a build without theater.cpp still links, and then nothing is parked.
-namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __attribute__((weak)); }
 #endif
 
 #ifndef FIRMWARE_VERSION
@@ -50,14 +48,12 @@ const Ask::Q& question(bool settingsPage) {
     s_body[0] = 0;
     if (s_found && s_foundAt < s_foundN) {
         const Found& f = s_found[s_foundAt];
-        char outfits[24] = "";
-        if (f.h.outfits > 1) snprintf(outfits, sizeof outfits, "%u outfits, ", (unsigned)f.h.outfits);
         char from[32];
         snprintf(from, sizeof from, "Saved %s%son %s board.", f.h.day, f.h.day[0] ? " " : "", f.mine ? "this" : "another");
         if (settingsPage)
-            snprintf(s_body, sizeof s_body, "%s\n+replace the settings you have now\n+replace your alerts and ignore list\n-take away outfits you have now\n-touch WiFi, squad or PIN", from);
+            snprintf(s_body, sizeof s_body, "%s\n+replace the settings you have now\n+replace your alerts and ignore list\n-touch WiFi, squad or PIN", from);
         else
-            snprintf(s_body, sizeof s_body, "%s\n\nIn it: your settings, %salerts and ignore list.\nNot in it: WiFi, squad and PIN.", from, outfits);
+            snprintf(s_body, sizeof s_body, "%s\n\nIn it: your settings, alerts and ignore list.\nNot in it: WiFi, squad and PIN.", from);
     }
     // After boot the lit button, the one a thumb lands on, is the one that
     // brings everything back. In Settings it is the one that changes nothing.
@@ -93,12 +89,10 @@ uint32_t boardHash() {
 }
 void path(char out[44], const char* ext) { snprintf(out, 44, "%s/%s%06lX.%s", DIR_, PRE, (unsigned long)(boardHash() & 0xFFFFFF), ext); }
 
-// The card may share the panel's bus, and on a board with one file slot a
-// film may be holding it.
+// The card may share the panel's bus.
 struct Card {
-    bool parked;
-    Card() : parked(Theater::reelPark ? Theater::reelPark() : false) { FramePush::busLock(); }
-    ~Card() { FramePush::busUnlock(); if (parked) Theater::reelUnpark(); }
+    Card() { FramePush::busLock(); }
+    ~Card() { FramePush::busUnlock(); }
 };
 
 bool readAll(int fd, void* p, size_t n) {
@@ -232,7 +226,6 @@ Did save() {
         Clock::shortDate(h.day, sizeof h.day);
     }
     h.boots   = Squachy::bootCount();
-    h.outfits = Squachy::unlockedOutfitCount();
 
     char tmp[44], sav[44], old[44];
     path(tmp, "tmp"); path(sav, "sav"); path(old, "old");
@@ -313,9 +306,8 @@ bool put(const char* p, bool hardwareOnly) {
         union { uint8_t b[8]; uint16_t h; uint32_t w; uint64_t d; } num;
         num.d = 0;
         memcpy(num.b, big, l.len < 8 ? l.len : 8);
-        // The counts outfits are won by only ever go up: an old save loaded
-        // over a newer board takes nothing away. (And the board remembers
-        // every start it has had, which is what wantAsk() goes by.)
+        // Counts only ever go up: the board remembers every start it has had,
+        // which is what wantAsk() goes by.
         if (open[0] && l.type == NVS_TYPE_U32 && (!strcmp(ns, "squachwatch") || !strcmp(key, "boots") || !strcmp(key, "pets"))) {
             uint32_t cur = 0;
             if (nvs_get_u32(s, key, &cur) == ESP_OK && cur > num.w) { left++; continue; }
@@ -520,7 +512,7 @@ bool look() {
     s_foundN = 1;
     s_found->mine = !getenv("SQUACHSIM_SAVE") || strcmp(getenv("SQUACHSIM_SAVE"), "other") != 0;
     strcpy(s_found->h.day, "DEC 26");
-    s_found->h.outfits = 14; s_found->h.boots = 340;
+    s_found->h.boots = 340;
     return true;
 }
 bool wantAsk() { return getenv("SQUACHSIM_SAVE") && look(); }

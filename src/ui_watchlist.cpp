@@ -19,7 +19,7 @@ int  s_first = 0;       // the top row on screen
 bool s_open  = false;   // s_pick has the page to itself
 
 int watched() { return WatchList::count(); }
-int rowsAll() { return watched() + (Settings::serious() ? 0 : Regulars::count()); }
+int rowsAll() { return watched() + (0); }
 // The upright stick is as narrow as 240x135 is short: the same small layout.
 bool tight(TFT_eSPI& t) { return Theme::compact() || t.width() < 200; }
 

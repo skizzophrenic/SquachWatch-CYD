@@ -2,7 +2,7 @@
 #if SQUACH_MESH
 #include "ui_nudge.h"
 #include "mesh_ui.h"
-#include "ui_desk.h"
+#include "tube_digits.h"
 #include "theme.h"
 #include "settings.h"
 #include "ota_core.h"
@@ -45,7 +45,7 @@ void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     // Him, and the seconds left in glow tubes.
     const int left = uiNudgeSecondsLeft(now), room = floor - y - 6;
     const float k = std::min(std::min(room / 72.0f, w / 220.0f), 2.6f);
-    const int half = Settings::serious() ? 0 : (int)(32 * k);
+    const int half = 0;
     if (half) MeshUi::stand(t, nullptr, w / 4, floor, now, k);
     char d[4];
     snprintf(d, sizeof d, "%02d", left > 99 ? 99 : left);
@@ -53,7 +53,7 @@ void uiNudgeTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     const int cx = half ? w * 2 / 3 : w / 2, ty = floor - (int)(53 * z) - 1;
     MeshUi::textOn(t, room > 70 ? 99 : 0);
     MeshUi::words(t, cx, ty - t.fontHeight() - 3, w / 2, left > 0 ? "UPDATING IN" : "UPDATING", Theme::VAPOR_YELLOW, 1);
-    uiDeskTubes(t, cx, ty, z, d, now);
+    tubeDigits(t, cx, ty, z, d, now);
     t.setTextFont(1);
     MeshUi::button(t, MeshUi::bar(t, 0, 2), "NOW");
     MeshUi::button(t, MeshUi::bar(t, 1, 2), "SKIP");

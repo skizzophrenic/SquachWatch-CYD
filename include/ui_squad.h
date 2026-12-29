@@ -2,13 +2,10 @@
 // Or, opened from the SquachMesh menu, the roster: everybody who has ever
 // held the phrase, here or not, with FORGET in place of ADD TO SQUAD.
 //
-// Opened from the small "+N" beside a visitor, which only appears when more
-// than one board is near. The outfit chooser's shape, turned outward: one
-// Squachy at a time, drawn in his own outfit and shades, arrows to step
-// through the rest, and INVITE to make the one showing your visitor -- the
-// guest already there says goodbye and walks off, and this one walks in.
+// One Squachy's name at a time, arrows to step through the rest, and INVITE to
+// make the one showing your visitor.
 //
-// The inbox sits beside him: the last few messages rather than only the
+// The inbox sits beside it: the last few messages rather than only the
 // latest, newest first, and a tap on one opens the reply screen. RAM only,
 // like every message this device has ever held.
 #pragma once

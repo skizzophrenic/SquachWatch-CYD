@@ -462,14 +462,13 @@ jobs:
             $(python tools/boards.py release-files) \
             $(ls *-firmware.sig 2>/dev/null) \
             $(ls *-updater.sig 2>/dev/null) \
-            $(ls packs/*/*.PAK 2>/dev/null) \
             $(ls squachwatch-cardputer-zero_arm64.deb 2>/dev/null)
 
       - name: What a release would attach (dry run)
         if: inputs.dry_run == true
         run: |
           set -o pipefail
-          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls *-updater.sig 2>/dev/null) $(ls packs/*/*.PAK 2>/dev/null) $(ls squachwatch-cardputer-zero_arm64.deb 2>/dev/null); do
+          for f in $(python tools/boards.py release-files) $(ls *-firmware.sig 2>/dev/null) $(ls *-updater.sig 2>/dev/null) $(ls squachwatch-cardputer-zero_arm64.deb 2>/dev/null); do
             test -s "$f" || { echo "::error::$f is missing or empty"; exit 1; }
             ls -l "$f"
           done | tee release-files.txt
@@ -667,24 +666,11 @@ jobs:
           # The committed copy in web-flasher/emulator/ stays: it is what a lab
           # run serves and what somebody can open locally without emsdk. It is
           # just no longer what the public page gets on a release.
-          #
-          # The README's demo.gif has no such excuse any more. Its
-          # renderer needs nothing but g++ and the sources already here --
-          # see sim/make_demo.py.
           mkdir -p _site/emulator
           # Built by the emulator job: from this tag's sources on a release, or
           # from the latest release's on a lab run (a lab run must not put
           # unreleased features on the public "try it").
           cp emu/* _site/emulator/
-          # ALLEY CAT's pack: the page fetches it and hands it to the 2.8in
-          # build in place of an SD card. Without it the emulator simply has
-          # no ALLEY CAT background, so a missing file is not a failed deploy.
-          mkdir -p _site/emulator/packs
-          cp packs/alleycat/ALLEYCAT.PAK _site/emulator/packs/ 2>/dev/null || echo "::notice::no ALLEYCAT.PAK in this tree"
-          cp packs/outfits/OUTFITS.PAK _site/emulator/packs/ 2>/dev/null || echo "::notice::no OUTFITS.PAK in this tree"
-          # Every art pack, with packs.json, for the flasher's ADD ART PACKS
-          # button (same origin: release assets send no CORS headers).
-          python3 tools/pack_index.py _site/packs
           # What the flasher's ?lab=1 list offers: this run's test builds, or a
           # new board's first release ("stage": "lab" in tools/boards.json).
           python3 tools/boards.py lab-index _site

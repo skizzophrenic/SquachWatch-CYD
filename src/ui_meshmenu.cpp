@@ -34,7 +34,6 @@ void cardGet(uint8_t i, UiCard& c) {
         case MeshMenuRow::HEADSUP:
             c.label = "HEADS-UP"; c.value = Settings::meshHeadsUp() ? "ON" : "OFF"; c.dim = Settings::meshHeadsUp() && !MeshTalk::ready();
             break;
-        case MeshMenuRow::CROWD:    c.label = "CROWD"; c.value = Settings::meshCrowdLabel(); break;
         case MeshMenuRow::SQUAD: {  // everybody who has ever held the phrase, here or not
             const uint8_t k = MeshTalk::rosterCount();
             c.label = "SQUAD"; c.value = c.buf;
@@ -69,7 +68,7 @@ namespace {
 // Under the heading. Asked at draw time: the heading grows on the large
 // panels, and that is only known once setLarge() has run at boot.
 int topMargin() { return Theme::LIST_TOP + Theme::listHeadingH(); }
-const uint8_t ROW_N = 8;     // BACK is pinned to the bottom edge now, not a row
+const uint8_t ROW_N = 7;     // BACK is pinned to the bottom edge now, not a row
 
 // Row height from live font metrics, shared by drawing and hit-testing so
 // the two cannot drift -- the same reason every other row list in this
@@ -78,7 +77,7 @@ void geom(TFT_eSPI& t, int& top, int& rowH) {
     top = topMargin();
     t.setTextSize(Theme::uiMenuTextSize(t));
     rowH = t.fontHeight() + Theme::listRowPad();
-    // Eight rows at that height run under BACK on a landscape panel, so there
+    // Seven rows at that height run under BACK on a landscape panel, so there
     // they share what room there is instead.
     const int room = t.height() - Theme::pinnedBackH(t.width()) - 2 - top;
     // ...unless FONTS > MENUS made the letters too tall to share it: then
@@ -139,10 +138,7 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
 
     // Same knocked-back backdrop the other sub-screens use, so this reads as
     // part of the device rather than as a dialog bolted on.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 128);
+    Theme::pageBackdrop(t);
 
     Theme::titleStrip(t, "SQUACHMESH");
 
@@ -171,26 +167,21 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
     row(t, w, rowY(2), rowH, "MESSAGES",
         !st ? "ERR" : (Settings::messagesOn() ? "ON" : "OFF"),
         !st ? Theme::RED : (Settings::messagesOn() ? Theme::GREEN : Theme::W95_SHADOW));
-    // How many of them may be on the main screen at once. A tap steps it
-    // here: it had a page of its own holding only this, and the desk's count
-    // lives on the DESK MODE page.
     // Serious catches shared with the squad. Grey when it is on but cannot
     // do anything: no messages, or no phrase to seal them with.
     row(t, w, rowY(3), rowH, "HEADS-UP", Settings::meshHeadsUp() ? "ON" : "OFF",
         Settings::meshHeadsUp() && MeshTalk::ready() ? Theme::GREEN : Theme::W95_SHADOW);
-    row(t, w, rowY(4), rowH, "CROWD", Settings::meshCrowdLabel(),
-        Settings::meshCrowd() > 1 ? Theme::GREEN : Settings::meshCrowd() == 0 ? Theme::AMBER : Theme::W95_SHADOW);
     // Everybody who has ever held the phrase, here or not.
     char sq[12];
     const uint8_t members = MeshTalk::rosterCount();
     if (members) snprintf(sq, sizeof sq, "%u >", (unsigned)members);
     else         snprintf(sq, sizeof sq, "NONE >");
-    row(t, w, rowY(5), rowH, "SQUAD", sq, members ? Theme::GREEN : Theme::W95_SHADOW);
+    row(t, w, rowY(4), rowH, "SQUAD", sq, members ? Theme::GREEN : Theme::W95_SHADOW);
     // Never the phrase itself. This screen is looked at over shoulders.
-    row(t, w, rowY(6), rowH, "PHRASE",
+    row(t, w, rowY(5), rowH, "PHRASE",
         MeshTalk::havePhrase() ? "SET >" : "NONE >",
         MeshTalk::havePhrase() ? Theme::VAPOR_YELLOW : Theme::W95_SHADOW);
-    row(t, w, rowY(7), rowH, "NAME",     nm, Theme::VAPOR_YELLOW);
+    row(t, w, rowY(6), rowH, "NAME",     nm, Theme::VAPOR_YELLOW);
 
     // One line saying what the two switches actually mean together, because
     // "DETECT off, TRANSMIT on" is not self-evidently "they can see you but

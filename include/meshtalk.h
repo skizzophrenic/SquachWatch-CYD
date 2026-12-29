@@ -99,7 +99,6 @@ const Message& inbox();
 // a reboot, or a wipe, and they are gone, as every message always has been.
 constexpr uint8_t INBOX_N = 8;
 uint8_t        inboxCount();
-uint32_t       inboxTotal();              // every message since the power came on: the newest one's number
 const Message& inboxAt(uint8_t i);        // 0 is the newest
 void           markRead();
 // What this board said, newest first: the other half of the SQUAD screen's
@@ -121,7 +120,6 @@ struct EmoteIn {
     uint8_t  mac[6];
     uint32_t at;
 };
-bool takeEmote(EmoteIn& out);
 
 // ---- the squad update ----------------------------------------------------
 // See meshmsg.h. The sender puts a NUDGE (and, if sharing, its WIFI parts)
@@ -177,8 +175,6 @@ bool takeHeadsUp(HeadsUpIn& out);
 // our phrase: a HELLO, a message, an emote, or any other sealed frame this
 // board could open. The SQUAD screen uses it to tell members from strangers.
 bool inSquad(const uint8_t mac[6], uint32_t now);
-// This board's own address, as it signs frames. All zeros until begin().
-const uint8_t* ownMac();
 
 // ---- the roster -----------------------------------------------------------
 // Everybody ever heard holding our phrase, kept across restarts: who they
@@ -193,7 +189,6 @@ struct Member {
     uint16_t         met;
 };
 uint8_t       rosterCount();
-uint16_t      rosterMet(const uint8_t mac[6]);   // 0 for a stranger
 const Member& rosterAt(uint8_t i);
 void          rosterForget(const uint8_t mac[6]);
 

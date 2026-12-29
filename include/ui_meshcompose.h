@@ -8,10 +8,9 @@
 
 class DetectionEngine;
 
-// HELP: the "?" -- replay the messages tutorial (see meshtutor.h).
 // TYPE: open the keyboard with uiMeshComposeTyped() -- TYPE, or EDIT on a
 // typed message waiting to be sent.
-enum class ComposeHit : uint8_t { NONE, SENT, BACK, HELP, TYPE };
+enum class ComposeHit : uint8_t { NONE, SENT, BACK, TYPE };
 
 void       uiMeshComposeInit(TFT_eSPI& t);
 // `advance` is false on the second of the 3.5"'s two band passes -- the

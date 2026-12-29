@@ -309,10 +309,7 @@ void uiSysPropsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
 
     // The room carries on behind it, dimmed: the window is in front of the
     // board, not instead of it.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-    Theme::dimRegion(t, 0, 0, w, h, 130);
+    Theme::pageBackdrop(t);
 
     const Geom g = geom(t);
     const Buttons b = buttons(t, g);   // also switches to font 2

@@ -23,7 +23,7 @@ class DetectionEngine;
 // What a tap landed on. NONE means it hit a gap.
 // In the order they are drawn -- the hit test maps a row index straight onto
 // this, so the two orders must never differ.
-enum class MeshMenuRow : uint8_t { DETECT, TRANSMIT, MESSAGES, HEADSUP, CROWD, SQUAD, PHRASE, NAME, BACK, NONE };
+enum class MeshMenuRow : uint8_t { DETECT, TRANSMIT, MESSAGES, HEADSUP, SQUAD, PHRASE, NAME, BACK, NONE };
 
 void uiMeshMenuInit(TFT_eSPI& t);
 // Rows, on a screen too short to show all of them at once (the StickS3).

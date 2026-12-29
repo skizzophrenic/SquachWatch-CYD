@@ -161,9 +161,9 @@ The CYD will reboot and:
 3. On the very first boot, show the **colour check**: the words RED,
    GREEN and BLUE. If they don't match their colours, tap **INVERT**
    and **ORDER** until they do, then **DONE**.
-4. Drop into the **main screen** — Squachy the sasquatch on an animated
-   background, live counters along the top, and the button bar, with a
-   short walkthrough the first time.
+4. Drop into the **main screen**: what is in range by kind, the last hour of
+   radio traffic, and the button bar, with a page about the four buttons
+   the first time.
 
 That's it. You're running. Both checks can be redone later from
 SETTINGS: **CALIBRATE TOUCH** and **CHECK COLORS**.
@@ -307,8 +307,6 @@ says "tested by <owner>, not by us".
 
 ## Next steps
 
-- **Customize the matrix rain glyphs**: edit the `GLYPHS[]` string in
-  `drawDigitalRain()` in `src/theme.cpp`. Add your own character set.
 - **How long a sighting stays live**: `STALE_MS` (60 seconds) in
   `include/detection.h`. Some Flock cameras only probe every 30+
   seconds, so don't drop it much lower.

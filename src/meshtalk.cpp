@@ -839,14 +839,8 @@ bool takeNudgeWifi(const NudgeIn& n, char ssid[MeshMsg::WIFI_SSID_MAX + 1], char
 
 void markNudged() { s_prefs.putBool("nudged", true); }
 
-const uint8_t* ownMac() { return s_ownMac; }
 
 uint8_t       rosterCount()        { return s_rosterN; }
-uint16_t rosterMet(const uint8_t mac[6]) {
-    for (uint8_t i = 0; i < s_rosterN; i++)
-        if (memcmp(s_roster[i].mac, mac, 6) == 0) return s_roster[i].met;
-    return 0;
-}
 const Member& rosterAt(uint8_t i)  { return s_roster[i < s_rosterN ? i : 0]; }
 void rosterForget(const uint8_t mac[6]) {
     for (uint8_t i = 0; i < s_rosterN; i++) {
@@ -1101,12 +1095,6 @@ void forget() {
     s_outGen++;
 }
 
-bool takeEmote(EmoteIn& out) {
-    if (!s_emoteHave) return false;
-    s_emoteHave = false;
-    out = s_emote;
-    return true;
-}
 
 void setOwnMac(const uint8_t mac[6]) {
     memcpy(s_ownMac, mac, 6);
@@ -1251,7 +1239,6 @@ void tick(uint32_t now) {
 
 const Message& inbox() { return s_inbox; }
 uint8_t        inboxCount() { return s_histN; }
-uint32_t       inboxTotal() { return s_histTotal; }
 const Message& inboxAt(uint8_t i) {
     if (i >= s_histN) return s_inbox;
     return s_hist[(s_histHead + INBOX_N - 1 - i) % INBOX_N];

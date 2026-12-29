@@ -699,9 +699,7 @@ routers named `veh` plus the unit number, and whose county does the same.
   refused; under three is saved with a warning.
 - High confidence because the match is exact. What it means is the owner's
   call: anyone can name a router anything.
-- No DEX card, not on the BINGO card and not in TYPE FILTER: the list is
-  its own switch. While the list has anything in it, MINE takes the main
-  screen's twelfth counter and beacons (if on) fold into TRACKER.
+- Not in TYPE FILTER: the list is its own switch.
 - Never shared with the squad: the label is the owner's own words.
 
 ---

@@ -83,14 +83,6 @@ int para(TFT_eSPI& t, int x, int y, int maxW, const char* text, uint16_t col) {
     t.setTextFont(1);
     return y;
 }
-// Squachy, in what is left under the words.
-void him(TFT_eSPI& t, uint32_t now, int x, int y, int w) {
-    const int room = barY(t) - 4 - y;
-    if (room < 44 || Settings::serious()) return;
-    const float k = std::min(std::min(room / 66.0f, w / 62.0f), 2.4f);
-    MeshUi::stand(t, nullptr, x + w / 2, barY(t) - 4, now, k);
-}
-
 // The five words as five plates, numbered: read out loud, the numbers are what
 // stop two people agreeing on the right words in the wrong order. What there is
 // to say about them goes beside, or underneath when the panel stands up.
@@ -154,13 +146,12 @@ void drawShow(TFT_eSPI& t, uint32_t now) {
         const uint16_t ec = shown ? Theme::BLACK : Theme::W95_LIGHT, eb = shown ? Theme::CYAN : MeshUi::face();
         if (shown) { t.fillEllipse(ex, ey, 11, 6, ec); t.fillCircle(ex, ey, 4, eb); t.fillCircle(ex, ey, 2, ec); }
         else { t.fillEllipse(ex, ey - 2, 11, 6, ec); t.fillEllipse(ex, ey - 4, 11, 6, eb); for (int k = -1; k < 2; k++) t.drawLine(ex + k * 6, ey + 4, ex + k * 8, ey + 8, ec); }
-        const int y = para(t, p.x, p.y + bh + 6, p.w, s_status ? s_status : shown ? SAY_SHOWN : SAY_HIDDEN, s_status ? s_statusCol : Theme::WHITE);
-        him(t, now, p.x, y, p.w);
+        para(t, p.x, p.y + bh + 6, p.w, s_status ? s_status : shown ? SAY_SHOWN : SAY_HIDDEN, s_status ? s_statusCol : Theme::WHITE);
     } else {
         const Page p = plates(t, "SQUAD PHRASE", nullptr, now);
         const int y = para(t, p.x, p.y + 2, p.w, ok ? SAY_NONE
                                                       : "Messages are off: this build failed its own lock test when it started.", ok ? Theme::WHITE : Theme::RED);
-        if (ok) him(t, now, p.x, para(t, p.x, y + 5, p.w, s_status ? s_status : "ROLL makes one up. ENTER takes a friend's.", s_status ? s_statusCol : Theme::CYAN), p.w);
+        if (ok) para(t, p.x, y + 5, p.w, s_status ? s_status : "ROLL makes one up. ENTER takes a friend's.", s_status ? s_statusCol : Theme::CYAN);
     }
     // No way to make a key on a build whose crypto failed the self-test.
     chrome(t, "[ BACK ]", ok ? "[ ROLL ]" : nullptr, ok ? "[ ENTER ]" : nullptr);
@@ -171,7 +162,7 @@ void drawRolled(TFT_eSPI& t, uint32_t now) {
     for (int i = 0; i < MeshMsg::PHRASE_WORDS; i++) words[i] = MeshMsg::WORDS[s_rolled[i]];
     const Page p = plates(t, "NEW PHRASE", words, now);
     const int y = para(t, p.x, p.y + 2, p.w, "Read these to your friend.", Theme::WHITE);
-    him(t, now, p.x, para(t, p.x, y + 5, p.w, "On theirs: PHRASE, ENTER, same order.", Theme::CYAN), p.w);
+    para(t, p.x, y + 5, p.w, "On theirs: PHRASE, ENTER, same order.", Theme::CYAN);
     chrome(t, "[ CANCEL ]", "[ REROLL ]", "[ USE ]");
 }
 

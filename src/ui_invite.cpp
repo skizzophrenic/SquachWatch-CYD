@@ -2,7 +2,7 @@
 #if SQUACH_MESH
 #include "ui_invite.h"
 #include "mesh_ui.h"
-#include "ui_desk.h"
+#include "tube_digits.h"
 #include "theme.h"
 #include "settings.h"
 #include <Arduino.h>
@@ -64,7 +64,7 @@ void scene(TFT_eSPI& t, uint32_t now, int y) {
             char d[5];
             snprintf(d, sizeof d, "%04u", (unsigned)code() % 10000u);
             const float z = over ? std::min((w - 12) / 152.0f, room * 0.42f / 53) : std::min((x1 - x0) / 152.0f, room / 55.0f);
-            uiDeskTubes(t, cx, over ? y + 4 : floor - (int)(53 * z) + (int)(room - 53 * z > 24 ? -8 : 0), z, d, now);
+            tubeDigits(t, cx, over ? y + 4 : floor - (int)(53 * z) + (int)(room - 53 * z > 24 ? -8 : 0), z, d, now);
             break;
         }
         case InviteState::SENDING: case InviteState::WAITING: case InviteState::OFFERING: {

@@ -19,8 +19,8 @@ Keep rule(const char* ns, const char* key) {
     // The time zone, not the time: an old clock is worse than none.
     if (!strcmp(ns, "clock")) return Keep::NO;
     static const char* const MINE[] = {
-        "squachy",        // him: outfits, pets, his name, what he remembers
-        "squachwatch",    // the counts most outfits are won by
+        "squachy",        // the name, and what an older version kept
+        "squachwatch",    // the counts
         "dex", "bingo", "enc", "bootintro", "sqadv",
         "ignore", "myalerts", "watch",
         "htpshow", "theater", "sqspec", "wardrive",

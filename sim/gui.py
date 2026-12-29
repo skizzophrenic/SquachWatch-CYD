@@ -16,7 +16,7 @@ Two modes:
            firmware's own. Use this for "does the UI actually work".
 
   GALLERY  drives ./squachsim, the one-shot renderer: pick a screen, a
-           background and a theme and get an animation loop of it. No
+           orientation and get an animation loop of it. No
            navigation, no state -- it calls one screen's Tick() directly,
            so it can show screens that are awkward to reach by hand.
            Use this for "does this screen look right".
@@ -47,22 +47,13 @@ LIVE_BINARY = os.path.join(HERE, "squachsim-live")
 SQUACHWATCH = os.environ.get("SQUACHWATCH", os.path.dirname(HERE))
 
 # The live device's NVS. A real directory rather than a temp one on
-# purpose: settings, pet counts and "has seen the walkthrough" survive a
+# purpose: settings and "has seen the first-boot page" survive a
 # restart of the GUI exactly like they survive a power cycle on
 # hardware. Factory reset deletes it.
 NVS_DIR = os.path.join(HERE, ".nvs")
 
-SCREENS = ["clear", "log", "alert", "settings", "diary", "hunt",
+SCREENS = ["clear", "log", "alert", "settings", "hunt",
            "rawscan", "watchalert", "colorcheck", "boot"]
-
-# Mirrors Settings::Background in include/settings.h -- order matters,
-# the index is what --bg takes.
-BACKGROUNDS = ["MATRIX RAIN", "STARFIELD", "FLYING TOASTERS", "AQUARIUM",
-               "TERMINAL LOG", "FIREFLIES", "FIRE", "SNOWFALL",
-               "RF SPECTRUM", "WIREFRAME TUNNEL", "SYNTHWAVE"]
-
-# Theme::kPalettes in src/theme.cpp.
-THEMES = ["VAPRW4VE", "CYB3RGR33N", "AMB3RTERM", "BUBBL3GUM", "GH0ST", "BL00D"]
 
 # Fallback only. DetectionType gains members often enough that a
 # hardcoded copy here would go stale, so it's read from the firmware's
@@ -112,13 +103,6 @@ def render(params):
     cmd = [BINARY, screen, "--sequence", str(seq), "--frames", str(frames)]
     if portrait:
         cmd.append("--portrait")
-    if params.get("onboard", ["0"])[0] == "1":
-        cmd.append("--onboard")
-    for flag, key in (("--bg", "bg"), ("--theme", "theme")):
-        val = params.get(key, [""])[0]
-        if val != "":
-            cmd += [flag, str(int(val))]
-
     # A temp file rather than stdout: the emulator already writes raw
     # frames to a path, and this keeps its stdout free for the geometry
     # line we parse below.
@@ -422,8 +406,6 @@ PAGE = """<!doctype html>
       <button id="meshSetup" class="ghost" title="Emulator only: accepts the warning, turns DETECT, TRANSMIT and MESSAGES on and sets a phrase">Set up SquachMesh</button>
     </div>
     <div class="row">
-      <select id="meshOutfit" title="Outfit"></select>
-      <select id="meshShade" title="Shades"></select>
       <select id="meshNick" title="Nickname"></select>
       <input type="text" id="meshName" maxlength="12" placeholder="custom name" style="width:120px">
     </div>
@@ -443,8 +425,8 @@ PAGE = """<!doctype html>
     <p class="hint">
       A second SquachWatch that only exists in the emulator (sim/meshsim.cpp).
       It feeds real SquachMesh adverts and message frames into the firmware's
-      own Mesh code, so it turns up exactly when a board would. Its look is
-      copied once, on arrival, as on a board: to see a new outfit or name,
+      own Mesh code, so it turns up exactly when a board would. Its name is
+      copied once, on arrival, as on a board: to see a new one,
       send it away, let it leave, and bring it back. Set up is emulator-only
       &mdash; it skips the consent warning and the phrase screen.
     </p>
@@ -452,11 +434,10 @@ PAGE = """<!doctype html>
     <div id="serial"></div>
     <p class="hint">
       Click the screen to tap it. Press, drag and release all go through
-      the firmware's own touch mapping, so long-presses (holding CLR for
-      the outfit unlock) and drag-scrolling behave the way they do on the
+      the firmware's own touch mapping, so long-presses and drag-scrolling behave the way they do on the
       device. Settings persist across Reboot; Factory reset wipes the
       emulated NVS, which brings back the colour check and the first-boot
-      walkthrough.
+      page.
     </p>
     <p class="hint">
       Trigger posts a synthetic sighting into the engine, which raises
@@ -491,17 +472,8 @@ PAGE = """<!doctype html>
     <label>Screen
       <select id="screen-sel"></select>
     </label>
-    <label>Background
-      <select id="bg"></select>
-    </label>
-    <label>Theme
-      <select id="theme"></select>
-    </label>
     <label class="check">
       <input type="checkbox" id="portrait"> Portrait (240x320)
-    </label>
-    <label class="check">
-      <input type="checkbox" id="onboard"> First-boot walkthrough
     </label>
     <label>Warm-up frames
       <input type="number" id="frames" value="90" min="1" max="600" step="10">
@@ -514,7 +486,7 @@ PAGE = """<!doctype html>
 </main>
 
 <script>
-const SCREENS = __SCREENS__, BACKGROUNDS = __BACKGROUNDS__, THEMES = __THEMES__;
+const SCREENS = __SCREENS__;
 const TYPES = __TYPES__;
 const $ = id => document.getElementById(id);
 
@@ -719,7 +691,7 @@ $('trigBtn').onclick = () => {
 // The firmware does the deciding; this only says why.
 function meshHint(s) {
   if (!s.present) return ['Nobody nearby. Bring it nearby to start a visit.'];
-  if (!s.detect) return ['It is in range, but your DETECT is off, so your Squachy cannot see it.',
+  if (!s.detect) return ['It is in range, but your DETECT is off, so your board cannot see it.',
                          'Settings > SQUACHMESH > DETECT, or Set up.'];
   if (!s.visiting) return ['In range. It turns up with its next advert.'];
   const out = ['Visiting your main screen.'];
@@ -750,8 +722,7 @@ async function loadMeshCat() {
   meshCatBusy = true;
   try {
     const cat = await (await fetch('/live/meshcat')).json();
-    for (const [id, list] of [['meshOutfit', cat.outfits], ['meshShade', cat.shades],
-                              ['meshNick', cat.nicks], ['meshLine', cat.lines]]) {
+    for (const [id, list] of [['meshNick', cat.nicks], ['meshLine', cat.lines]]) {
       $(id).length = 0;
       list.forEach((n, i) => $(id).add(new Option(n, i)));
     }
@@ -766,8 +737,7 @@ function meshShow(h) {
   $('meshHere').textContent = mesh.present ? 'Send it away' : 'Bring it nearby';
   $('meshSay').disabled = !mesh.present;
   $('meshType').disabled = !mesh.present;
-  for (const [id, v] of [['meshOutfit', mesh.outfit], ['meshShade', mesh.shade],
-                         ['meshNick', mesh.nick], ['meshName', mesh.name]])
+  for (const [id, v] of [['meshNick', mesh.nick], ['meshName', mesh.name]])
     if (document.activeElement !== $(id)) $(id).value = v;
   $('meshShares').checked = !!mesh.shares;
   $('meshReply').checked = !!mesh.reply;
@@ -777,8 +747,6 @@ $('meshSetup').onclick = () => meshCmd('setup');
 $('meshHere').onclick  = () => meshCmd(mesh.present ? 'off' : 'on');
 $('meshSay').onclick   = () => meshCmd('say ' + $('meshLine').value);
 $('meshType').onclick  = () => meshCmd('text ' + $('meshText').value);
-$('meshOutfit').onchange = e => meshCmd('outfit ' + e.target.value);
-$('meshShade').onchange  = e => meshCmd('shade ' + e.target.value);
 $('meshNick').onchange   = e => meshCmd('nick ' + e.target.value);
 $('meshName').onchange   = e => meshCmd('name ' + e.target.value);
 $('meshShares').onchange = e => meshCmd('phrase ' + (e.target.checked ? 'same' : 'other'));
@@ -788,8 +756,6 @@ liveZoom();
 
 /* ---------------------------- gallery ----------------------------- */
 SCREENS.forEach(s => $('screen-sel').add(new Option(s, s)));
-BACKGROUNDS.forEach((b, i) => $('bg').add(new Option(b, i)));
-THEMES.forEach((t, i) => $('theme').add(new Option(t, i)));
 
 const canvas = $('screen'), ctx = canvas.getContext('2d');
 let frames = [], idx = 0, timer = null, playing = true, rendered = false;
@@ -813,10 +779,7 @@ function play() {
 async function render() {
   const p = new URLSearchParams({
     screen: $('screen-sel').value,
-    bg: $('bg').value,
-    theme: $('theme').value,
     portrait: $('portrait').checked ? 1 : 0,
-    onboard: $('onboard').checked ? 1 : 0,
     frames: $('frames').value,
     seq: $('seq').value
   });
@@ -860,7 +823,7 @@ $('shotBtn').onclick = () => {
 };
 // Re-render on any control change -- it's fast enough that an explicit
 // Render click is only needed if you want to re-roll the randomness.
-['screen-sel','bg','theme','portrait','onboard','frames','seq']
+['screen-sel','portrait','frames','seq']
   .forEach(id => $(id).onchange = render);
 applyZoom();
 
@@ -925,8 +888,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if parsed.path == "/":
             body = (PAGE
                     .replace("__SCREENS__", json.dumps(SCREENS))
-                    .replace("__BACKGROUNDS__", json.dumps(BACKGROUNDS))
-                    .replace("__THEMES__", json.dumps(THEMES))
                     .replace("__TYPES__", json.dumps(TYPES))).encode()
             return self._send(200, "text/html; charset=utf-8", body)
 

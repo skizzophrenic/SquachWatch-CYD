@@ -87,7 +87,6 @@ static const uint32_t TICK_MS        = 20;
 static const uint32_t BOOT_SWEEP_MS  = 600;
 static const uint32_t ALERT_FLASH_MS = 600;    // three 100 ms flashes
 static const uint32_t FADE_MS        = 1000;
-static const uint32_t BREATHE_MS     = 6000;
 static const uint32_t MSG_PERIOD_MS  = 3000;
 static const uint32_t VISIT_MS       = 300;
 
@@ -104,45 +103,12 @@ static const uint16_t CAP[7] = { 16, 48, 160, 512, 1280, 2560, 4095 };
 static const uint8_t  PWM_BITS = 12;
 static const uint16_t PWM_MAX  = 4095;
 
-// One colour per background, for IDLE COLOR = BACKGROUND, in the order of
-// Settings::Background. The colour each scene is mostly made of; BLACK is
-// off, since a black backdrop with a glowing light behind it is not black.
-static const uint8_t BG_COLOR[12][3] = {
-    { 0, 255, 0 },        // DIGITAL RAIN
-    { 255, 255, 255 },    // STARFIELD
-    { 255, 140, 0 },      // FLYING TOASTERS: chrome and toast
-    { 0, 128, 255 },      // AQUARIUM
-    { 0, 255, 64 },       // TERMINAL LOG
-    { 200, 255, 0 },      // FIREFLIES
-    { 255, 64, 0 },       // FIRE
-    { 160, 220, 255 },    // SNOWFALL
-    { 0, 255, 255 },      // THE GIBSON
-    { 128, 0, 255 },      // WIREFRAME TUNNEL -- retired, row kept to hold the index
-    { 255, 0, 128 },      // SYNTHWAVE
-    { 0, 0, 0 },          // BLACK
-};
-
-// Fixed idle colours, in the order Settings names them. Index 0 is THEME.
-static const uint8_t FIXED[10][3] = {
-    { 0, 0, 0 },          // THEME: replaced with the palette's accent
-    { 255, 0, 0 },        // RED
-    { 255, 80, 0 },       // ORANGE
-    { 255, 192, 0 },      // YELLOW
-    { 0, 255, 0 },        // GREEN
-    { 0, 255, 255 },      // CYAN
-    { 0, 48, 255 },       // BLUE
-    { 128, 0, 255 },      // PURPLE
-    { 255, 16, 128 },     // PINK
-    { 255, 255, 255 },    // WHITE
-};
-
 static uint32_t s_lastTick  = 0;
 static uint32_t s_bootAt    = 0;   static bool s_booting = false;
 static uint32_t s_testAt    = 0;   static bool s_testing = false;
 static uint32_t s_visitAt   = 0;   static bool s_visitOn = false;
 static bool     s_prevVisiting = false;
 static bool     s_prevAlert    = false;
-static uint16_t s_prevAlertCol = 0;
 static uint32_t s_alertSince   = 0;
 static uint32_t s_fadeAt    = 0;   static bool s_fading  = false;
 static uint8_t  s_fadeR = 0, s_fadeG = 0, s_fadeB = 0;
@@ -213,93 +179,20 @@ void off() { write(0, 0, 0); }
 // A colour and a level, 0..255, before the brightness cap and the gamma.
 struct Want { uint8_t r, g, b; uint16_t level; };
 
-// A theme colour, pushed to full saturation. The palette's colours are
-// pastel on purpose -- VAPRW4VE's purple is (173, 130, 255) -- and an LED
-// mixing that much of every channel just reads as a whitish blue. Taking
-// the common part out leaves the hue the screen means. White stays white.
-static Want fromRgb565(uint16_t c, uint16_t level) {
-    int r = ((c >> 11) & 0x1F) * 255 / 31;
-    int g = ((c >> 5)  & 0x3F) * 255 / 63;
-    int b = (c & 0x1F) * 255 / 31;
-    int lo = r < g ? r : g; if (b < lo) lo = b;
-    int hi = r > g ? r : g; if (b > hi) hi = b;
-    if (hi - lo > 24) {
-        r = (r - lo) * 255 / (hi - lo);
-        g = (g - lo) * 255 / (hi - lo);
-        b = (b - lo) * 255 / (hi - lo);
-    }
-    Want w = { (uint8_t)r, (uint8_t)g, (uint8_t)b, level };
-    return w;
-}
-
 static Want white(uint16_t level) { Want w = { 255, 255, 255, level }; return w; }
-
-// Boring mode keeps the patterns and drops the colour, same spirit as the
-// rest of it.
-static Want tinted(uint16_t c, uint16_t level) {
-    return Settings::boringMode() ? white(level) : fromRgb565(c, level);
-}
-
-static Want idleColour(uint16_t level) {
-#if defined(ZLX_ESP32_2)
-    // On the ZLX, the old colour selector represents idle LED intensity.
-    // Index 0 = 100%, index 10 = 0%.
-    static const uint8_t IDLE_LEVEL_PERCENT[11] = {
-        100, 90, 80, 70, 60, 50,
-         40, 30, 20, 10,  0
-    };
-    const uint8_t ix = Settings::lightColor() < 11
-        ? Settings::lightColor()
-        : 0;
-    const uint16_t adjusted =
-        (uint16_t)(((uint32_t)level * IDLE_LEVEL_PERCENT[ix] + 50u) / 100u);
-    return white(adjusted);
-#else
-    // Original RGB-board behaviour: select a theme, fixed or background colour.
-    if (Settings::boringMode()) return white(level);
-    const uint8_t ix = Settings::lightColor();
-    if (ix == 10) {
-        const uint8_t bg = (uint8_t)Settings::background();
-        if (bg < 12) { Want w = { BG_COLOR[bg][0], BG_COLOR[bg][1], BG_COLOR[bg][2], level }; return w; }
-    }
-    // BLACKLIGHT: the blue chip alone, the shortest light this LED has, for
-    // fluorescent plastic. BLUE's touch of green looks nicer and glows less.
-    if (ix == 11) { Want w = { 0, 0, 255, level }; return w; }
-    if (ix == 0 || ix >= 10) return fromRgb565(Theme::PURPLE, level);
-    Want w = { FIXED[ix][0], FIXED[ix][1], FIXED[ix][2], level };
-    return w;
-#endif
-}
 
 // Rungs 4 to 6 of the ladder: what shows once nothing louder is happening.
 static Want lower(uint32_t now, const Context& c) {
     if (c.unread && Settings::lightMessages()) {
         const uint32_t ph = now % MSG_PERIOD_MS;
-        if (ph < 120 || (ph >= 240 && ph < 360)) return tinted(Theme::VAPOR_PINK, 204);
-        if (ph < 400) return tinted(Theme::VAPOR_PINK, 0);
+        if (ph < 120 || (ph >= 240 && ph < 360)) return white(204);
+        if (ph < 400) return white(0);
     }
     if (s_visitOn) {
-        if (now - s_visitAt < VISIT_MS) return tinted(Theme::GREEN, 255);
+        if (now - s_visitAt < VISIT_MS) return white(255);
         s_visitOn = false;
     }
-    if (Settings::boringMode() || c.screenDark) return idleColour(0);
-    uint16_t level = 0;
-    switch (Settings::lightIdle()) {
-        case 1: {
-            // Half the cap at the peak and a third of that in the trough:
-            // it breathes, it never goes out. Cosine so the turn-arounds are
-            // soft, gamma below so the low end does not step. Six seconds a
-            // breath; four read as panting.
-            const float ph = (float)(now % BREATHE_MS) / (float)BREATHE_MS;
-            const float b  = 0.5f - 0.5f * cosf(ph * 6.2831853f);
-            level = (uint16_t)(128.0f * (0.35f + 0.65f * b));
-            break;
-        }
-        case 2: level = 128; break;
-        default: level = 0; break;
-    }
-    if (c.screenDimmed) level /= 2;
-    return idleColour(level);
+    return white(0);
 }
 
 // 1 red, 2 blue, 0 dark. Without colour (TERMINAL MODE, a one-colour light)
@@ -308,7 +201,7 @@ static Want cop(uint8_t side) {
 #if STATUS_LIGHT_HW == 3
     return white(side == 1 ? 255 : 0);
 #else
-    if (Settings::boringMode()) return white(side == 1 ? 255 : 0);
+    return white(side == 1 ? 255 : 0);
     Want w = { (uint8_t)(side == 1 ? 255 : 0), 0, (uint8_t)(side == 2 ? 255 : 0), 255 };
     return w;
 #endif
@@ -329,15 +222,15 @@ static Want evaluate(uint32_t now, const Context& c) {
         s_booting = false;
     }
 
-    if (c.update == 1) return tinted(Theme::CYAN, ((now / 250) & 1) ? 0 : 255);
+    if (c.update == 1) return white(((now / 250) & 1) ? 0 : 255);
     if (c.update == 2) { Want w = { 0, 255, 0, 255 }; return w; }
     if (c.update == 3) { Want w = { 255, 0, 0, 255 }; return w; }
 
     if (c.police && Settings::lightAlerts()) return cop((now / 500) & 1 ? 2 : 1);
     if (c.alert && Settings::lightAlerts()) {
         const uint32_t dt = now - s_alertSince;
-        if (dt < ALERT_FLASH_MS) return tinted(c.alertColor, ((dt / 100) & 1) ? 0 : 255);
-        return tinted(c.alertColor, 255);
+        if (dt < ALERT_FLASH_MS) return white(((dt / 100) & 1) ? 0 : 255);
+        return white(255);
     }
 
     Want under = lower(now, c);
@@ -370,7 +263,7 @@ void tick(uint32_t now, const Context& cIn) {
     // message, then a visit, then whatever idle is set to.
     if (s_testing) {
         const uint32_t dt = now - s_testAt;
-        if (dt < 2000)      { c.alert = true; c.alertColor = Theme::PINK; c.update = 0; }
+        if (dt < 2000)      { c.alert = true; c.update = 0; }
         else if (dt < 4500) { c.alert = false; c.unread = true; }
         else if (dt < 5000) { c.alert = false; c.unread = false; c.visiting = true; }   // rising edge below blips once
         else                { s_testing = false; }
@@ -381,11 +274,10 @@ void tick(uint32_t now, const Context& cIn) {
     // came down (for the fade), when a visitor arrived (for the blip).
     if (c.alert && !s_prevAlert) s_alertSince = now;
     if (!c.alert && s_prevAlert && Settings::lightAlerts() && !c.quiet) {
-        Want last = tinted(s_prevAlertCol, 255);
+        Want last = white(255);
         s_fadeR = last.r; s_fadeG = last.g; s_fadeB = last.b;
         s_fadeAt = now; s_fading = true;
     }
-    if (c.alert) s_prevAlertCol = c.alertColor;
     s_prevAlert = c.alert;
     if (c.visiting && !s_prevVisiting) { s_visitOn = true; s_visitAt = now; }
     s_prevVisiting = c.visiting;

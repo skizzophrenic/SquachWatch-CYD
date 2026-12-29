@@ -14,6 +14,5 @@ int  smallW(const char* s, int z);
 // would not fit `maxW`; the small font instead where it comes out too little to
 // read. `at` 0 left, 1 centred, 2 right. Returns its height.
 int  big(TFT_eSPI& t, int x, int y, const char* s, int cap, int maxW, uint16_t c, int at = 0, int outline = 0, uint16_t oc = 0);
-int  bigW(const char* s, int cap, int maxW);
 int  bigH(const char* s, int cap, int maxW);
 }  // namespace CardText

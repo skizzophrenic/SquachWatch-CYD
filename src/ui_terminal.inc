@@ -1,11 +1,9 @@
-// SquachWatch-CYD -- TERMINAL MODE's home screen (what BORING MODE became).
+// SquachWatch-CYD -- the home screen.
 //
 // Included into ui_clear.cpp, after the counter helpers it shares
-// (counterLabel, activeCounterTypes, uiClearColumnHolds). With the mode on,
-// CLEAR draws this instead of the background, Squachy, the pets and the
-// counter tiles: a desktop of windows -- the LOG, scrolling, on the left, and
-// AIR / COUNTS / LATEST down the right -- between the title bar and the
-// buttons, which stay exactly as they are and keep doing what they did.
+// (counterLabel, activeCounterTypes, uiClearColumnHolds): a desktop of
+// windows -- the LOG, scrolling, on the left, and AIR / COUNTS / LATEST down
+// the right -- between the title bar and the buttons.
 //
 // Picked from the Boring Mode lab as B16 (2026-11-11): striped rows, no hour
 // dividers. Colours come from the theme: PURPLE is the frame, CYAN the text.
@@ -23,41 +21,10 @@
 
 namespace {
 
-// Darker steps of a theme colour that keep its hue on the 8-bit frame. Plain
-// scaling turns a dark purple olive: the channels round down to different
-// levels. The strong channels (at least 0.6 of the strongest) round UP and
-// never to zero; the weak ones round down. The answer is an RGB565 whose top
-// bits are exactly the RGB332 level, so the 8-bit sprite keeps it as is.
-uint16_t tmShade(uint16_t c, uint8_t pct) {
-    const int r5 = (c >> 11) & 31, g6 = (c >> 5) & 63, b5 = c & 31;
-    const int n[3] = {7, 7, 3};
-    const int L[3] = {(r5 * 7 + 15) / 31, (g6 * 7 + 31) / 63, (b5 * 3 + 15) / 31};
-    int mx = 0;   // compared in 1/1000ths of each channel's own scale
-    int f[3];
-    for (int i = 0; i < 3; i++) { f[i] = L[i] * 1000 / n[i]; if (f[i] > mx) mx = f[i]; }
-    if (!mx) return 0;
-    int o[3];
-    for (int i = 0; i < 3; i++) {
-        const int s = f[i] * pct * n[i];                 // level x 100000
-        if (f[i] * 10 >= mx * 6) {
-            int v = (s + 99999) / 100000;
-            o[i] = v < 1 ? 1 : (v > n[i] ? n[i] : v);
-        } else {
-            o[i] = s / 100000;
-        }
-    }
-    const int R = (o[0] << 2) | (o[0] >> 1), G = (o[1] << 3) | o[1], B = (o[2] << 3) | (o[2] << 1) | (o[2] >> 1);
-    return (uint16_t)((R << 11) | (G << 5) | B);
-}
 
 struct TmTheme { uint16_t HI, ACT, MID, LO, DOT, ZEB, FG, FGM, FGD; };
 TmTheme tmTheme() {
-#if SQW_SERIOUS
-    if (Settings::serious()) { uint16_t c[9]; Serious::logColors(c); return { c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8] }; }
-#endif
-    const uint16_t F = Theme::PURPLE, T = Theme::CYAN;
-    return { tmShade(F, 100), tmShade(F, 75), tmShade(F, 50), tmShade(F, 30), tmShade(F, 22), tmShade(F, 14),
-             tmShade(T, 100), tmShade(T, 62), tmShade(T, 38) };
+    uint16_t c[9]; Serious::logColors(c); return { c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8] };
 }
 
 struct TmRect { int16_t x, y, w, h; bool in(int px, int py) const { return w > 0 && px >= x && px < x + w && py >= y && py < y + h; } };
@@ -154,10 +121,6 @@ TmRect tmWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* title, bool
     const uint16_t tc = act ? Theme::BLACK : T.FGM;
     tmText(t, title, tx + 3, ty + 1, tc);
     int cx = x + w - 11;
-    if (closeBox && !Settings::serious()) {
-        t.drawLine(cx + 1, ty + 2, cx + 6, ty + 7, tc);
-        t.drawLine(cx + 6, ty + 2, cx + 1, ty + 7, tc);
-    }
     if (chip) {
         const int cw = (int)strlen(chip) * 6 + 6, chx = cx - 6 - cw + (closeBox ? 0 : 10);
         t.fillRect(chx, ty + 1, cw, 9, act ? Theme::BLACK : T.ZEB);
@@ -580,18 +543,14 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
     }
     s_tmLastTotal = total;
 
-#if SQW_SERIOUS
-    if (Settings::serious() && !Settings::seriousLog()) { s_tmDrawn = false; Serious::home(t, now, eng, s_tmAir, s_tmAirHead, top, bottom); return; }
-#endif
+    if (!Settings::seriousLog()) { s_tmDrawn = false; Serious::home(t, now, eng, s_tmAir, s_tmAirHead, top, bottom); return; }
     // The desktop: faint graph paper.
     t.fillRect(0, 0, w, h, T.ZEB);
     for (int x = 4; x < w; x += 8) t.drawFastVLine(x, 0, h, T.DOT);
     for (int y = 4; y < h; y += 8) t.drawFastHLine(0, y, w, T.DOT);
 
-#if SQW_SERIOUS
     // SERIOUS MODE: a plain ground, and how many are here where the title goes.
-    if (Settings::serious()) { t.fillRect(0, 0, w, h, Theme::BG); Serious::logTop(t, eng, top); }
-#endif
+    t.fillRect(0, 0, w, h, Theme::BG); Serious::logTop(t, eng, top);
 
     for (auto& r : s_tmWin) r = { 0, 0, 0, 0 };
     const int H = bottom - top;
@@ -600,7 +559,7 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
     // APPEARANCE > FONTS > TERMINAL.
     // SERIOUS MODE takes the big step wherever a name still fits: it is read
     // at arm's length.
-    const bool bigText = (big || (Settings::serious() && w >= 300 && H >= 150) ? 1 : 0) + Theme::fontDelta(Settings::FontKind::TERMINAL) >= 1;
+    const bool bigText = (big || (w >= 300 && H >= 150) ? 1 : 0) + Theme::fontDelta(Settings::FontKind::TERMINAL) >= 1;
     s_tmM = bigText ? TmM{ 2, 18, 21, 20 } : TmM{ 1, 10, 13, 14 };
     // Big text on a small panel held sideways: the LOG takes the whole width
     // and the side windows step aside, or the device names come down to three
@@ -659,7 +618,7 @@ void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int t
 
 // Whether one of the windows is under this point, as drawn last.
 bool uiTerminalWindowAt(int x, int y) {
-    if (!s_tmDrawn || !Settings::boringMode()) return false;
+    if (!s_tmDrawn) return false;
     for (int i = 0; i < 4; i++) if (s_tmWin[i].in(x, y)) return true;
     return false;
 }
@@ -679,7 +638,7 @@ bool uiTerminalTouch(int x, int y, bool valid, bool justDown, uint32_t now) {
     };
     if (justDown && valid) {
         own = false;
-        if (!s_tmDrawn || !Settings::boringMode()) return false;
+        if (!s_tmDrawn) return false;
         int which = -1;
         for (int i = 0; i < 4; i++) if (s_tmWin[i].in(x, y)) { which = i; break; }
         if (which < 0) return false;
@@ -757,7 +716,7 @@ bool uiTerminalTouch(int x, int y, bool valid, bool justDown, uint32_t now) {
 // open. Empty when the terminal is not up.
 uint8_t uiTerminalStops(int16_t* rx, int16_t* ry, int16_t* rw, int16_t* rh, uint8_t cap) {
     uint8_t n = 0;
-    if (!s_tmDrawn || !Settings::boringMode()) return 0;
+    if (!s_tmDrawn) return 0;
     auto add = [&](int x, int y, int w, int h) {
         if (n < cap && w > 0 && h > 0) { rx[n] = (int16_t)x; ry[n] = (int16_t)y; rw[n] = (int16_t)w; rh[n] = (int16_t)h; n++; }
     };

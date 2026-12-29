@@ -28,7 +28,7 @@ namespace {
 // meshtalk.cpp). That is a real disclosure and it goes on this screen, not in
 // a menu note somebody may never read.
 const char* const PARAS[] = {
-    "TRANSMIT broadcasts a Bluetooth advert every 1.5 seconds, carrying a fixed address that never changes and your Squachy's name and outfit.",
+    "TRANSMIT broadcasts a Bluetooth advert every 1.5 seconds, carrying a fixed address that never changes and the name you gave your Squachy.",
     "Anyone nearby with a scanner can log that address with a time and a place. Because it never changes, those sightings join up into a record of where you have been.",
     "The same trick this device warns you about.",
     "Messages are encrypted. That you sent one is not.",
@@ -40,7 +40,7 @@ const uint8_t PARA_N = sizeof(PARAS) / sizeof(PARAS[0]);
 // The same facts with room for a picture each: what it is, then why.
 struct Fact { uint8_t pic; const char *head, *body; };
 const Fact FACTS[] = {
-    { Theme::BI_SCAN,   "TRANSMIT says you are here", "Every 1.5 seconds: an address that never changes, your Squachy's name and his outfit." },
+    { Theme::BI_SCAN,   "TRANSMIT says you are here", "Every 1.5 seconds: an address that never changes, and the name you gave your Squachy." },
     { Theme::BI_WARN,   "Anyone near can write it down", "It adds up to a record of where you have been: the very trick this board warns you about." },
     { Theme::BI_BUBBLE, "Words are encrypted. Sending them shows.", nullptr },
     { Theme::BI_CHECK,  "DETECT only listens. It sends nothing.", nullptr },
@@ -128,10 +128,7 @@ void uiMeshWarnInit(TFT_eSPI& t) {
 
 void uiMeshWarnTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     if (Theme::compact()) {
-        Theme::Palette saved = Theme::dimPaletteForOverlay(150);
-        Theme::drawActiveBackground(t, now, 0, t.height(), eng, advance);
-        Theme::restorePalette(saved);
-        Theme::dimRegion(t, 0, 0, t.width(), t.height(), 110);
+            Theme::pageBackdrop(t);
         drawPaged(t);
         return;
     }

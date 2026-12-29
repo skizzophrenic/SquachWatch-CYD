@@ -138,32 +138,10 @@ void osWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* name, uint16_
     t.fillRect(x + w - 10, y + 2, 6, 6, Theme::BG); t.drawRect(x + w - 10, y + 2, 6, 6, Theme::WHITE);
 }
 
-// A startle is a moment, not a state: true for 1.2 s when motion starts after
-// 20 s of quiet, and no more than once every 30 s. Without this he wore the
-// shocked face for as long as anyone kept moving. One slot per screen.
-struct Startle {
-    uint32_t lastMotion = 0, until = 0, lastFire = 0; bool was = false, fired = false;
-    bool operator()(uint32_t now, bool motion) {
-        if (motion && !was && (!lastMotion || now - lastMotion > 20000) && (!fired || now - lastFire > 30000)) {
-            until = now + 1200; lastFire = now; fired = true;
-        }
-        if (motion) lastMotion = now;
-        was = motion;
-        return (int32_t)(until - now) > 0;
-    }
-};
-
-void squachy(TFT_eSPI& t, int8_t outfit, Squachy::VisitPose pose, int cx, int feetY, float scale, uint32_t now, const char* line = nullptr) {
-    if (outfit >= 0) Squachy::setOutfitPreview(outfit);
-    Squachy::drawWaving(t, cx, feetY, now, scale, line, line != nullptr, 0, false, 34, false, false, line != nullptr, pose);
-    if (outfit >= 0) Squachy::setOutfitPreview(-1);
-}
-
-// Every transmitter keeps one outfit and one name, from its address (the
+// Every transmitter keeps one name, from its address (the
 // LORA page names its nodes the same way). The names are the owner's own
 // picks: 90s Nickelodeon (Rocko, Real Monsters, Ren & Stimpy, Hey Arnold,
 // Pete & Pete, Doug) and Fallout.
-inline int8_t pathOutfit(uint16_t tag) { return (int8_t)(1 + tag % 19); }
 const char* const CRYPTIDS[16] = { "HEFFER", "ROCKO", "KRUMM", "GROMBLE", "ICKIS", "OBLINA", "STIMPY", "HELGA",
                                    "ARTIE", "DOUG", "DOGMEAT", "CODSWORTH", "VAULT BOY", "DEATHCLAW", "MR HANDY", "BRAHMIN" };
 const char* pathName(uint8_t k) {
@@ -628,20 +606,6 @@ void banner(TFT_eSPI& t, uint32_t now) {
     } else {
         textT(t, rx - 16, ry - 8, w.sub, Theme::CYAN, 2);
     }
-    using VP = Squachy::VisitPose;
-    static Startle startle;
-    const bool moving = Tab5Sense::fresh(now) && s.state == SENSE_STATE_MOTION;
-    // LOOK_AROUND and HANDS_UP borrow his detection reactions, which wear
-    // the shocked face, so the quiet poses are plain ones: standing easy,
-    // lying low while someone is still in the room, dozing off after 2 min.
-    const VP pose = startle(now, moving) ? VP::STARTLED
-                  : moving ? VP::POINT                      // pointing at the trace, normal face
-                  : s.presence ? VP::CROUCH
-                  : (since == UINT32_MAX || since > 120000) ? VP::SLEEPY : VP::NONE;
-    // He stands inside the band, at its right end: taller, he poked up into
-    // MOTION.EXE's graph above it (2026-11-17).
-    if (P(10)) squachy(t, -1, pose, 604, by + bh - 3, 0.55f, now);
-    else squachy(t, 7, pose, 604, by + bh - 2, 0.6f, now);
 }
 
 void tabsAndList(TFT_eSPI& t, uint32_t now) {
@@ -1032,7 +996,6 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
             t.drawPixel(SC_CX + (int)(cosf(a) * r), SC_CY + (int)(sinf(a) * r), (q & 1) ? Theme::WHITE : mixc(Theme::BG, Theme::WHITE, 90));
         }
     }
-    using VP = Squachy::VisitPose;
     int hotK = -1, freshK = -1;
     if (fresh && !cal) for (uint8_t k = 0; k < Tab5Sense::PATHS; k++) {
         const Tab5Sense::Path& p = Tab5Sense::path(k);
@@ -1071,7 +1034,6 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
                 t.drawFastVLine(cx, sy < 0 ? cy : cy - 6, 7, Theme::PINK);
             }
         }
-        squachy(t, pathOutfit(p.tag), hot ? VP::CHEER : VP::NONE, x, y + 12, 0.55f, now + k * 90);
         if (P(13)) {   // a name tag
             char l[24]; snprintf(l, sizeof l, "%s %d", pathName(k), (int)p.rssi);
             const int w = (int)strlen(l) * 6 + 6;
@@ -1115,7 +1077,6 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
                     t.drawFastVLine(cx, sy < 0 ? cy : cy - 6, 7, Theme::PINK);
                 }
             }
-            squachy(t, 4, moving ? VP::CHEER : VP::CROUCH, x, y + 12, 0.7f, now);
             char l[20]; if (moving) snprintf(l, sizeof l, "MOTION %u", (unsigned)s.score); else snprintf(l, sizeof l, "STILL HERE");
             const int lw = (int)strlen(l) * 6 + 6;
             t.fillRect(x - lw / 2, y + 15, lw, 11, Theme::BG); t.drawRect(x - lw / 2, y + 15, lw, 11, moving ? Theme::PINK : Theme::VAPOR_PINK);
@@ -1124,27 +1085,6 @@ void drawScope(TFT_eSPI& t, uint32_t now, uint32_t dt) {
     }
     t.fillRect(SC_CX - 4, SC_CY - 4, 8, 8, Theme::CYAN);
     const Word w = stateWord(now);
-    static Startle startle;
-    const bool jump = startle(now, hotK >= 0);
-    const uint32_t quiet = Tab5Sense::sinceMotion(now);
-    const VP pose = !fresh ? VP::SAD : (jump ? VP::STARTLED : (freshK >= 0 ? VP::POINT : (hotK >= 0 ? VP::CHEER
-                  : (quiet == UINT32_MAX || quiet > 120000) ? VP::SLEEPY : VP::NONE)));
-    // Lines of 17 characters at most: his bubble is right-aligned on the
-    // screen, and a longer one reached over the radar's outer ring (2026-11-17).
-    char say[40] = "";
-    if (P(14)) {
-        if (!fresh) snprintf(say, sizeof say, "Lost the signal!");
-        else if (cal) snprintf(say, sizeof say, "Shh, calibrating");
-        else if (FX(FX_VOICE) && freshK >= 0) snprintf(say, sizeof say, "%s's path!", pathName((uint8_t)freshK));
-        else if (FX(FX_VOICE) && hotK >= 0) snprintf(say, sizeof say, "Eyes on %s", pathName((uint8_t)hotK));
-        else if (FX(FX_VOICE) && s.presence) snprintf(say, sizeof say, "Someone's here.");
-        else if (freshK >= 0) snprintf(say, sizeof say, "%s moved!", pathName((uint8_t)freshK));
-        else if (hotK >= 0) snprintf(say, sizeof say, "Eyes on %s", pathName((uint8_t)hotK));
-        else if (Tab5Sense::sinceMotion(now) > 60000) snprintf(say, sizeof say, "All quiet.");
-    }
-    // Feet clear of the PATH ACTIVITY panel below him (drawn after him, it
-    // cut his feet off at 252).
-    squachy(t, -1, pose, 552, 236, 1.55f, now, say[0] ? say : nullptr);
     const uint16_t panel = mixc(Theme::BG, Theme::PURPLE, 34);
     t.fillRect(470, 242, 162, 80, panel); t.drawRect(470, 242, 162, 80, Theme::PURPLE);
     if (FX(FX_CONSOLE)) {
@@ -1386,23 +1326,18 @@ void drawSneak(TFT_eSPI& t, uint32_t now) {
             if ((now / 300) % 3 == 0) t.drawPixel(ix + 6, iy - 38, Theme::WHITE);
         }
     }
-    using VP = Squachy::VisitPose;
     float prog = 0;
     if (s_sn.phase == S_RUN) prog = clampf((now - s_sn.at) / (float)RUN_MS, 0, 1);
     else if (s_sn.phase == S_CLEAN) prog = 1.0f;
     else if (s_sn.phase == S_CAUGHT) prog = s_sn.caughtProg;
-    const VP pose = s_sn.phase == S_CAUGHT ? VP::STARTLED : (s_sn.phase == S_CLEAN ? VP::CHEER : (s_sn.phase == S_RUN || s_sn.phase == S_COUNT ? VP::CROUCH : VP::NONE));
     // His run ends short of the HIGH SCORES panel (x 487 on): at 470 his
     // right half stood in it.
     const int sqx = 150 + (int)(prog * 250) + ox;
-    int bob = 0;
-    if (P(14) && s_sn.phase == S_RUN) bob = (int)(3 * fabsf(sinf(now / 160.0f)));
     if (P(14)) t.fillEllipse(sqx, 306 + oy, 34, 6, mixc(Theme::BG, Theme::BLACK, 200));
     if (P(14) && s_sn.phase == S_RUN) for (int q = 0; q < 3; q++) {
         const uint32_t ph = (now + q * 140) % 420;
         t.fillCircle(sqx - 30 - (int)(ph / 14), 302 + oy - (int)(ph / 40), 2 + (int)(ph / 140), mixc(Theme::BG, Theme::WHITE, 110 - (int)(ph / 4)));
     }
-    squachy(t, -1, pose, sqx, 304 + oy - bob, 1.4f, now);
     if (P(18) && s_sn.phase == S_CAUGHT) {   // the "!" over his head
         const uint32_t ca = now - s_sn.caughtAt;
         const int ey = 170 + oy - (ca < 200 ? (int)(200 - ca) / 10 : 0);
@@ -1750,13 +1685,6 @@ void drawVitals(TFT_eSPI& t, uint32_t now) {
     t.setTextFont(2); const int bw = t.textWidth(b) + 14;
     t.fillRect(580 - bw, 298, bw, 23, Theme::BG); t.drawRect(580 - bw, 298, bw, 23, Theme::CYAN);
     f2(t, 587 - bw, 301, b, Theme::CYAN);
-    // Squachy himself in the corner (the app drew a goggled "Dr. Squach" head
-    // here; the real one reads better, asked for 2026-11-17).
-    {
-        using VP = Squachy::VisitPose;
-        const VP pose = m.motion ? VP::STARTLED : (lock || clean) ? VP::CHEER : !enough ? VP::NONE : VP::CROUCH;
-        squachy(t, -1, pose, 612, 323, 0.45f, now);
-    }
 }
 
 }  // namespace

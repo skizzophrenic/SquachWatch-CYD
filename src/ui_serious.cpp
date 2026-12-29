@@ -2,7 +2,6 @@
 #include "ui_cards.h"
 #include "plain_words.h"
 #include "serious.h"
-#if SQW_SERIOUS
 #include "clock.h"
 #include "detection.h"
 #include "detection_info.h"
@@ -12,13 +11,13 @@
 #include "theme.h"
 #include "trail.h"
 #include "ui_clear.h"
+#ifndef SQW_STEPPING_STONE
+#include "what_to_do.h"
+#endif
 #include <Arduino.h>
 #include <TFT_eSPI.h>
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "unknown"
-#endif
-#if (defined(BOOT_SIGNAL) || !defined(ESP_PLATFORM)) && !defined(SQW_STEPPING_STONE)
-const char* const* uiSignalSteps(DetectionType t, const char* title);   // ui_signal.cpp: WHAT TO DO, three lines
 #endif
 
 namespace {
@@ -150,7 +149,7 @@ static uint16_t danger(DetectionType d) {
     return COOL;
 }
 void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* air, uint8_t head, int top, int bottom) {
-    const int W = t.width(), z = zOf(t), m = 4; const bool wide = W / z >= 300;
+    const int W = t.width(), z = zOf(t), m = 4;
     pan(t, 0, 0, W, t.height(), INK);
     uint8_t n[GN] = {}; int best[GN]; int near = 0, follow = 0; const Detection* last = nullptr; const Detection* fol = nullptr; for (int& v : best) v = -127;
     for (uint8_t i = 0; i < eng.logCount(); i++) {
@@ -220,8 +219,8 @@ void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box*
     y += hA + 3; if (small) {                             // two lines: how long it has been with you or when, then the first step
         pan(t, m, y, W - 2 * m, bottom - y); if (c.nStops > 1) snprintf(b, sizeof b, "WITH YOU %u MIN, %u PLACES", (unsigned)Trail::spanMin(d), c.nStops); else txw(t, c.seen, m + 8, y + 4, 1, MID, W - 24);
         if (c.nStops > 1) bold(t, b, m + 8, y + 4, 1, AMB);
-#if (defined(BOOT_SIGNAL) || !defined(ESP_PLATFORM)) && !defined(SQW_STEPPING_STONE)
-        wrap(t, uiSignalSteps(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name))[0], m + 8, y + 16, 1, TXT, W - 24, 10, (bottom - y - 14) / 10);
+#ifndef SQW_STEPPING_STONE   // no room for the words there
+        wrap(t, Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step[0], m + 8, y + 16, 1, TXT, W - 24, 10, (bottom - y - 14) / 10);
 #endif
     }
     else {
@@ -238,8 +237,8 @@ void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box*
         snprintf(b, sizeof b, "%u MIN", (unsigned)Trail::spanMin(d)); row("WITH YOU", b, TXT); snprintf(b, sizeof b, "%u", c.nStops); row("PLACES", b, TXT); row("SEEN", c.seen, TXT); if (!tight) row("MATCH", c.conf, c.confLevel == 2 ? OKG : AMB);
         }
         y += hB + 3; pan(t, m, y, W - 2 * m, bottom - y, KEY); bold(t, "WHAT TO DO", m + 8, y + 5 * z, z, AMB);
-#if (defined(BOOT_SIGNAL) || !defined(ESP_PLATFORM)) && !defined(SQW_STEPPING_STONE)
-        const char* const* s = uiSignalSteps(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)); int ly = y + 16 * z;
+#ifndef SQW_STEPPING_STONE   // no room for the words there
+        const char* const* s = Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step; int ly = y + 16 * z;
         for (int i = 0; i < 3; i++) {                 // a step that would be cut short is left for INFO
             const int need = wrap(t, s[i], 0, 0, z, TXT, W - 2 * m - 16, 0, -1); if (ly + need * 11 * z - 2 * z > bottom) break;
             wrap(t, s[i], m + 8, ly, z, TXT, W - 2 * m - 16, 11 * z, need); ly += need * 11 * z + z;
@@ -319,11 +318,7 @@ uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]) {
     for (int i = 0; i < 3; i++) { if (i == 1 && pages < 2) { out[1] = { 0, 0, 0, 0 }; continue; } static const char* const N[] = { "BACK", "MORE", "GOT IT" }; button(t, x, by, bw, bh, N[i], false); out[i] = { x, by, bw, bh }; x += bw + 3; }
     return pages ? pages : 1;
 }
-static Box half(int w, int h, int i) {
-    const int z = (w < h ? w : h) >= 460 ? 3 : (w < h ? w : h) >= 300 ? 2 : 1, a = 26 * z, b = h - (w < 200 ? 6 : 30 * z);
-    return w > h ? Box{ i ? w / 2 + 2 : 4, a, w / 2 - 6, b - a } : Box{ 4, a + i * ((b - a) / 2), w - 8, (b - a) / 2 - 4 };
-}
-static Box s_start = { 0, 0, 0, 0 };         // empty while the question is up
+static Box s_start = { 0, 0, 0, 0 };
 bool tourHit(int x, int y) { return x >= s_start.x && x < s_start.x + s_start.w && y >= s_start.y && y < s_start.y + s_start.h; }
 void tour(TFT_eSPI& t) {
     const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W / z < 235, low = H < 200;
@@ -355,17 +350,4 @@ void tour(TFT_eSPI& t) {
     button(t, m, by, W - 2 * m, bh, "START", false);
     s_start = { m, by, W - 2 * m, bh };
 }
-void ask(TFT_eSPI& t, uint32_t now) {
-    s_start = { 0, 0, 0, 0 };
-    const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W < 200; pan(t, 0, 0, W, H, INK);
-    { const char* s = slim ? "PICK A LOOK" : "HOW SHOULD IT LOOK?"; const int k = fitZ(s, W - 8, 2 * z); bold(t, s, (W - tw(s, k)) / 2, (26 * z - 7 * k) / 2, k, q(7,7,3)); }
-    const Box a = half(W, H, 0), s = half(W, H, 1); const int room = a.h - 40 * z;
-    pan(t, a.x, a.y, a.w, a.h, q(3,0,2)); Squachy::drawWaving(t, a.x + a.w / 2, a.y + a.h - 18 * z, now, (float)room / 80.0f, nullptr);
-    txc(t, "SQUACHY", a.x + a.w / 2, a.y + 5 * z, 2 * z, q(7,7,3)); txc(t, "JOKES AND ALL", a.x + a.w / 2, a.y + a.h - 11 * z, z, q(7,7,3));
-    pan(t, s.x, s.y, s.w, s.h, KEY); txc(t, "SERIOUS", s.x + s.w / 2, s.y + 5 * z, 2 * z, TXT); { const int sh = room < 60 * z ? room - 6 : 60 * z; segs(t, -58, s.x + (s.w - segW(sh)) / 2, s.y + 22 * z + (s.h - 36 * z - sh) / 2, sh, AMB); }
-    txc(t, "JUST THE TOOL", s.x + s.w / 2, s.y + s.h - 11 * z, z, TXT);
-    if (!slim) { const bool few = W / z < 200; txc(t, few ? "Same alerts either way." : "Same detection. Same alerts.", W / 2, H - 25 * z, z, MID); txc(t, few ? "Change it in Settings." : "Change it any time in Settings.", W / 2, H - 12 * z, z, MID); }
-}
-int askHit(int x, int y, int w, int h) { for (int i = 0; i < 2; i++) { const Box b = half(w, h, i); if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return i; } return -1; }
 }  // namespace Serious
-#endif

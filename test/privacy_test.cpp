@@ -12,7 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace Theme { void applyPalette(uint8_t) {} }
+namespace Serious { void palette() {} }
 namespace Clock {
 uint8_t     zoneCount()        { return 1; }
 uint8_t     zoneStep(uint8_t, int) { return 0; }

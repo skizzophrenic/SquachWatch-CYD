@@ -254,15 +254,10 @@ Start **SquachWatch** from the launcher. On the device:
 | `ENTER`, `SPACE` | press what the cursor is on |
 | `ESC`, `DEL` | back one screen; on the home screen, open the menu |
 | **hold `ESC` 1 s** | quit SquachWatch (a bar fills to show it) |
-| letters (home screen) | hotkeys: **S** scan, **L** log, **D** desk, **B** background, **P** the free roll (other screens have their own) |
-| knock on the case | pokes Squachy (home screen) |
-| shake it | tosses Squachy; wakes a dimmed screen |
+| letters (home screen) | hotkeys: **S** scan, **L** log, **D** desk (other screens have their own) |
+| shake it | wakes a dimmed screen |
 
-The free roll's die, when one is waiting on the home screen, is a cursor
-stop too: move onto it and press to throw it (on touch boards it is a tap).
-Every settings row is a cursor stop, including the ones next to a tall
-preview row (SETTINGS > APPEARANCE's THEME, SHADES, BANTER, DET STYLE...,
-which upstream's cursor skipped on short screens; fixed here by a patch).
+Every settings row is a cursor stop.
 
 On the **text screens** — the squad name and messages (SquachMesh), a Wi-Fi
 password, the PIN and the lock screen — the keyboard types: **ENTER** saves,

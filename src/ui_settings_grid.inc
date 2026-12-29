@@ -1,4 +1,4 @@
-// Settings as buttons, on the boards with a touch panel (SQW_GRID): eight big
+// Settings as buttons, on the boards with a touch panel (SQW_GRID): six big
 // ones to start with, then cards two across, a page at a time. Nothing here
 // scrolls, so nothing a finger does can be taken for a scroll. Included at the
 // end of ui_settings.cpp, whose rows, values and help these are.
@@ -18,19 +18,16 @@
 #define GRID_SPEC SQW_SPECTRUM
 #endif
 namespace Grid {
-enum Cat : uint8_t { ALERTS, SQUACHY, SCREEN, TOOLS, TROPHIES, SQUAD, WIFI, SYSTEM, CATS,
-                     M_HOME = CATS, M_NEWS, M_TERM, M_DESK, M_SERIOUS, M_RADIO,     // MODE's menu
+enum Cat : uint8_t { ALERTS, SCREEN, TOOLS, SQUAD, WIFI, SYSTEM, CATS,
+                     M_TERM = CATS, M_DESK, M_SERIOUS, M_RADIO,     // MODE's menu
                      R_SENSE, R_SPEC, TILES };                                      // RADIO TOOLS, a page of it
-static const char* const NAME[TILES] = { "ALERTS", "SQUACHY", "SCREEN", "TOOLS", "TROPHIES", "SQUAD", "WIFI", "SYSTEM",
-                                         "SQUACHY", "NEWSROOM", "TERMINAL", "DESK CLOCK", "SERIOUS", "RADIO TOOLS", "HUMAN SENSING", "SPECTRUM" };
+static const char* const NAME[TILES] = { "ALERTS", "SCREEN", "TOOLS", "SQUAD", "WIFI", "SYSTEM",
+                                         "LIVE LOG", "DESK CLOCK", "SUMMARY", "RADIO TOOLS", "HUMAN SENSING", "SPECTRUM" };
 // Every row, by button. BACK ends one. A row is in one place only; the pages
 // some of them open are the lists' own (DESK_ROWS, SOUND_ROWS...).
 static const SettingsRow ROWS[] = {
     SettingsRow::TURNED_OFF, SettingsRow::DETECTION_FILTER, SettingsRow::CONFIDENCE, SettingsRow::WATCH_TARGET, SettingsRow::MY_ALERTS,
     SettingsRow::IGNORED_DEVICES, SettingsRow::AUTO_QUIET,
-#if !defined(TWATCH_S3)
-    SettingsRow::ALERT_CARD,
-#endif
     SettingsRow::STATUS_LIGHT,
 #if defined(CROWPANEL7)
     SettingsRow::BUZZER,
@@ -39,21 +36,12 @@ static const SettingsRow ROWS[] = {
     SettingsRow::SOUND,
 #endif
     SettingsRow::HUNT_TARGET, SettingsRow::BACK,
-    // SQUACHY
-    SettingsRow::OUTFIT, SettingsRow::PET, SettingsRow::SQUACHY_SIZE, SettingsRow::SHADES_COLOR, SettingsRow::BANTER,
-#if SQUACH_MESH
-    SettingsRow::ENCOUNTERS,
-#endif
-    SettingsRow::STAR_LOOK, SettingsRow::AURA, SettingsRow::BACK,
     // SCREEN
-    SettingsRow::BRIGHTNESS, SettingsRow::THEME, SettingsRow::BACKGROUND, SettingsRow::BUTTON_LOOK, SettingsRow::FONTS, SettingsRow::BACKGROUND_LOCK,
-    SettingsRow::DET_STYLE, SettingsRow::SEASONAL, SettingsRow::ROTATION_LOCK, SettingsRow::LAVA_LAMP,
+    SettingsRow::BRIGHTNESS, SettingsRow::FONTS,
+    SettingsRow::ROTATION_LOCK,
     SettingsRow::INVERT, SettingsRow::RGB_SWAP, SettingsRow::CHECK_COLORS, SettingsRow::BACK,
     // TOOLS
     SettingsRow::RADIO_TOOLS, SettingsRow::DESK_MODE,
-#if SQW_SERIOUS
-    SettingsRow::SERIOUS,
-#endif
     SettingsRow::POWER_SAVER,
 #if defined(TWATCH_S3)
     SettingsRow::WATCH_SETTINGS,
@@ -66,16 +54,8 @@ static const SettingsRow ROWS[] = {
 #if !defined(TWATCH_S3)
     SettingsRow::CHARGE_MODE,
 #endif
-#if SQW_SERIOUS
     SettingsRow::SERIOUS_LOOK, SettingsRow::SERIOUS_HOME,
-#endif
     SettingsRow::BACK,
-    // TROPHIES
-    SettingsRow::BINGO, SettingsRow::DEX, SettingsRow::CRYPTID_GUIDE,
-#if SQUACH_MESH
-    SettingsRow::JOURNAL,
-#endif
-    SettingsRow::VIEW_DIARY, SettingsRow::SHOW_OFF, SettingsRow::REPLAY_INTRO, SettingsRow::BACK,
     // SQUAD opens SquachMesh's own menu
     SettingsRow::BACK,
     // WIFI
@@ -83,7 +63,7 @@ static const SettingsRow ROWS[] = {
 #if SQW_WIFI_5G
     SettingsRow::WIFI_BANDS,
 #endif
-    SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_CHECK, SettingsRow::NEWS_FEED, SettingsRow::BACK,
+    SettingsRow::UPDATE_FIRMWARE, SettingsRow::UPDATE_CHECK, SettingsRow::BACK,
     // SYSTEM
     SettingsRow::SECURITY, SettingsRow::PRIVACY, SettingsRow::CALIBRATE, SettingsRow::BIG_BUTTONS, SettingsRow::DIAGNOSTICS,
 #if BATTERY_ROW
@@ -98,14 +78,7 @@ static const SettingsRow ROWS[] = {
     SettingsRow::RESET_STATS, SettingsRow::RESTORE_DEFAULTS, SettingsRow::BACK,
 };
 static uint16_t color(uint8_t c) {
-    if (Settings::serious()) return Theme::AMBER;
-    switch (c) {
-        case ALERTS: return Theme::AMBER;   case SQUACHY: return Theme::VAPOR_PINK; case SCREEN: return Theme::CYAN;
-        case TOOLS:  return Theme::GREEN;   case TROPHIES: return Theme::VAPOR_YELLOW; case SQUAD: return Theme::PINK;
-        case WIFI:   return Theme::VAPOR_BLUE; default: return Theme::VAPOR_PURPLE;
-        case M_HOME: return Theme::VAPOR_YELLOW; case M_NEWS: return Theme::VAPOR_PINK; case M_TERM: return Theme::GREEN;
-        case M_DESK: return Theme::VAPOR_BLUE; case M_SERIOUS: return Theme::AMBER; case M_RADIO: return Theme::CYAN; case R_SENSE: return Theme::AMBER; case R_SPEC: return Theme::CYAN;
-    }
+    return Theme::AMBER;
 }
 static const uint8_t ROWS_MAX = LIST_MAX_N + 8;
 static int8_t  s_cat = -1;                    // the button that is open
@@ -120,16 +93,10 @@ static int     s_px = -1, s_py = -1;          // where a finger rests
 enum Sheet : uint8_t { S_NONE, S_MODES, S_RADIO };
 static uint8_t s_sheet = S_NONE, s_radioFrom = S_NONE, s_modeNow = 0, s_modeHit = 0;
 static const bool RADIO_TOOLS_HERE = GRID_SENSE || GRID_SPEC;
-static uint8_t catCards(uint8_t c, SettingsRow* out);
 static uint8_t tiles(uint8_t* out) {
     uint8_t n = 0;
-    if (s_sheet == S_NONE) {         // a button with nothing behind it (SERIOUS MODE has no trophies) is left off
-        SettingsRow rows[ROWS_MAX];
-        for (uint8_t c = 0; c < CATS; c++) {
-            if (c == SQUAD) { if (SQUACH_MESH) out[n++] = c; continue; }
-            const uint8_t k = catCards(c, rows);
-            if (k > 1 || (k && rows[0] != SettingsRow::SHOW_ALL)) out[n++] = c;   // nor one with only SHOW ALL left (TERMINAL MODE's SQUACHY)
-        }
+    if (s_sheet == S_NONE) {
+        for (uint8_t c = 0; c < CATS; c++) if (c != SQUAD || SQUACH_MESH) out[n++] = c;
         return n;
     }
     if (s_sheet == S_RADIO) {
@@ -137,13 +104,7 @@ static uint8_t tiles(uint8_t* out) {
         if (GRID_SPEC)  out[n++] = R_SPEC;
         return n;
     }
-    if (Settings::serious()) { out[n++] = M_SERIOUS; out[n++] = M_TERM; out[n++] = M_DESK; if (RADIO_TOOLS_HERE) out[n++] = M_RADIO; out[n++] = M_HOME; return n; }
-    out[n++] = M_HOME; out[n++] = M_NEWS; out[n++] = M_TERM; out[n++] = M_DESK;
-#if SQW_SERIOUS
-    out[n++] = M_SERIOUS;
-#endif
-    if (RADIO_TOOLS_HERE) out[n++] = M_RADIO;
-    return n;
+    out[n++] = M_SERIOUS; out[n++] = M_TERM; out[n++] = M_DESK; if (RADIO_TOOLS_HERE) out[n++] = M_RADIO; return n;
 }
 struct Geo { int16_t top, bottom, barY, barH, cols, rows, cw, ch; };
 static int titleTop() { return Theme::TITLE_ICON_BAND_H + 2; }
@@ -169,18 +130,15 @@ static Geo geo(TFT_eSPI& t, int w, int h, int band, bool front) {
 }
 static void cell(const Geo& g, int i, int& x, int& y) { x = (i % g.cols) * g.cw; y = g.top + (i / g.cols) * g.ch; }
 
-// The cards behind one of the eight. Where the mode Settings was opened from
-// leaves some out, the last card brings them back.
+// The cards behind one of the six.
 static uint8_t catCards(uint8_t c, SettingsRow* out) {
     const SettingsRow* p = ROWS;
     for (; c; p++) if (*p == SettingsRow::BACK) c--;
-    uint8_t n = 0; bool cut = false;
+    uint8_t n = 0;
     for (; *p != SettingsRow::BACK; p++) {
         if (!rowHere(*p)) continue;
-        if (modeLeavesOut(*p)) { cut = true; if (!(s_showAll && modeTrims())) continue; }
         out[n++] = *p;
     }
-    if (cut && modeTrims()) out[n++] = SettingsRow::SHOW_ALL;
     return n;
 }
 // The cards on show: a button's own rows, or a page that was a list.
@@ -214,18 +172,9 @@ static Step stepOf(SettingsRow r) {
     if (isFontRow(r)) { s_fk = fontKindFor(r); s_previewKind = s_fk; return fontStep; }
     switch (r) {
         case SettingsRow::TIME_ZONE: return zoneStep;
-        case SettingsRow::THEME: return Settings::cyclePalette;          case SettingsRow::BACKGROUND: return Settings::cycleBackground;
-        case SettingsRow::BUTTON_LOOK: return Settings::cycleButtonLook; case SettingsRow::DET_STYLE: return Settings::cycleDetStyle;
         case SettingsRow::CONFIDENCE: return Settings::cycleMinConfidence; case SettingsRow::AUTO_QUIET: return Settings::cycleAutoQuiet;
-        case SettingsRow::SQUACHY_SIZE: return Settings::cycleSquachySize; case SettingsRow::SHADES_COLOR: return Squachy::cycleShadesColor;
         case SettingsRow::TEXT_SPEED: return Settings::cycleTextSpeed;
-        case SettingsRow::BANTER: return Settings::cycleBanter;          case SettingsRow::PET: return Squachy::cyclePet;
-        case SettingsRow::ENCOUNTERS: return Encounters::cycleLevel;     case SettingsRow::DESK_BACKGROUND: return Settings::cycleDeskBackground;
-        case SettingsRow::CLOCK_FONT: return Settings::cycleClockFont;   case SettingsRow::CLOCK_SIZE: return Settings::cycleClockSize;
-        case SettingsRow::CLOCK_BACKDROP: return Settings::cycleClockBackdrop; case SettingsRow::DESK_ALERT: return Settings::cycleDeskAlert;
-#if SQUACH_MESH
-        case SettingsRow::DESK_CROWD: return Settings::cycleDeskCrowd;
-#endif
+        case SettingsRow::DESK_ALERT: return Settings::cycleDeskAlert;
 #if SQW_SOUND_ROWS
         case SettingsRow::SOUND_MODE: return Settings::cycleSoundMode;   case SettingsRow::SOUND_SET: return Settings::cycleSoundSet;
         case SettingsRow::SOUND_OFTEN: return Settings::cycleSoundOften;
@@ -245,10 +194,9 @@ static void content(SettingsRow r, char* vb, size_t n, const char*& label, const
     if (r == SettingsRow::BRIGHTNESS) label = "BRIGHTNESS";
     if (r == SettingsRow::TIME_ZONE)  label = "TIME ZONE";
     if (r == SettingsRow::FONTS)      label = "TEXT SIZE";
-    if (r == SettingsRow::STAR_LOOK)  label = "LOOK";
 }
 // A card that says OFF but opens a page wears an arrow, not a switch.
-static bool opensPage(SettingsRow r) { return r == SettingsRow::POWER_SAVER || r == SettingsRow::SECURITY || r == SettingsRow::STATUS_LIGHT || r == SettingsRow::WARDRIVE_PAGE || r == SettingsRow::JOURNAL || r == SettingsRow::VIEW_DIARY || r == SettingsRow::DIAGNOSTICS; }
+static bool opensPage(SettingsRow r) { return r == SettingsRow::POWER_SAVER || r == SettingsRow::SECURITY || r == SettingsRow::STATUS_LIGHT || r == SettingsRow::WARDRIVE_PAGE || r == SettingsRow::DIAGNOSTICS; }
 static void nameNow(SettingsRow r, char* out, size_t n) {
     if (isFontRow(r)) {
         const Settings::FontKind k = fontKindFor(r);
@@ -264,19 +212,17 @@ static uint8_t openPick(SettingsRow r) {
     if (!st) return 0;
     if (!s_names) s_names = (char(*)[20])malloc(PICKS * 20);
     if (!s_names) return 0;
-    Settings::alleyAside(true);      // ALLEY CAT out: every background, not just hers
     Settings::rehearse(true);
     nameNow(r, s_names[0], 20);
     uint8_t n = 1;
     char again[20];
     for (; n <= PICKS; n++) { st(); nameNow(r, again, 20); if (!strcmp(again, s_names[0])) break; if (n < PICKS) snprintf(s_names[n], 20, "%s", again); }
     Settings::rehearse(false);
-    Settings::alleyAside(false);
     if (n > PICKS) n = PICKS;
     // Always in the same order, whatever it was set to: from the first by name in the walk's own ring.
     uint8_t lo = 0;
     for (uint8_t i = 1; i < n; i++) if (strcmp(s_names[i], s_names[lo]) < 0) lo = i;
-    static const char* const FIRST[] = { "OFF", "SMALL", "ALL", "CARD", "PLAIN", "SMALLER PIXEL", "SMALLER", "NORMAL PIXEL", "LESS", "US EASTERN", "LIT CARDS", "ICONS" };
+    static const char* const FIRST[] = { "OFF", "SMALL", "ALL", "CARD", "PLAIN", "SMALLER PIXEL", "SMALLER", "NORMAL PIXEL", "US EASTERN" };
     bool got = false;
     for (const char* f : FIRST) for (uint8_t i = 0; i < n && !got; i++) if (!strcmp(s_names[i], f)) { lo = i; got = true; }
     char tmp[20];
@@ -289,7 +235,6 @@ static uint8_t openPick(SettingsRow r) {
 static void choose(SettingsRow r, const char* want) {
     const Step st = stepOf(r);
     char now[20];
-    if (r == SettingsRow::BACKGROUND) Settings::leaveAlley();
     nameNow(r, now, sizeof now);
     if (!st || !strcmp(now, want)) return;
     if (isFontRow(r)) { for (uint8_t k = 0; k < PICKS && strcmp(now, want); k++) { st(); nameNow(r, now, sizeof now); } return; }
@@ -346,7 +291,6 @@ static void bar(TFT_eSPI& t, const char* back) {
     t.fillRect(0, g.barY, w, g.barH, Theme::BG);
     auto btn = [&](int x, int bw, const char* s, uint16_t c, bool lit) {
         const bool dn = under(x, y, bw, h);
-        if (Theme::buttonLooksOn()) { Theme::drawLookButton(t, x + 2, y, bw - 4, h, s, c, lit, dn); return; }
         const uint16_t f = lit || dn ? c : mix(c, Theme::BG, 18);
         box(t, x + 2, y, bw - 4, h, f, c);
         fit(t, s, bw - 10, true); t.setTextColor(lit || dn ? Theme::BG : c, f);
@@ -364,13 +308,10 @@ static void status(uint8_t c, char* b, size_t n) {
     switch (c) {
         case ALERTS:   if (Settings::offByHand()) { snprintf(b, n, "%u KINDS OFF", (unsigned)Settings::offByHand()); return; }
                        content(SettingsRow::DETECTION_FILTER, vb, sizeof vb, l, v); snprintf(b, n, "%s KINDS", v ? v : ""); return;
-        case SQUACHY:  if (Settings::boringMode()) snprintf(b, n, "RESTING"); else { const char* o = Squachy::outfitName(); snprintf(b, n, "%s", strcmp(o, "NONE") ? o : "NO OUTFIT"); } return;
-        case SCREEN:   content(Settings::serious() ? SettingsRow::BRIGHTNESS : SettingsRow::THEME, vb, sizeof vb, l, v); break;
-        case M_HOME:   snprintf(b, n, "%s", s_modeNow == c ? Settings::alleyMode() ? "LEAVE THE ALLEY" : "ON NOW" : Settings::serious() ? "LEAVE SERIOUS" : "HOME"); return;
-        case M_NEWS:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "HIS TV SHOW"); return;
+        case SCREEN:   content(SettingsRow::BRIGHTNESS, vb, sizeof vb, l, v); break;
         case M_TERM:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "JUST THE DATA"); return;
         case M_DESK:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "TIME AND ALERTS"); return;
-        case M_SERIOUS: snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : Settings::serious() ? "THE COUNTS" : "NO SQUACHY"); return;
+        case M_SERIOUS: snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "THE COUNTS"); return;
         case M_RADIO:  snprintf(b, n, "%s", !GRID_SENSE || (GRID_SPEC && (s_nowMs / 2500) & 1) ? "SPECTRUM" : "HUMAN SENSING"); return;     // what is in there, in turn
         case R_SENSE:  snprintf(b, n, "FEEL PEOPLE MOVE"); return;
         case R_SPEC:   snprintf(b, n, "SEE THE AIRWAVES"); return;
@@ -386,7 +327,6 @@ static void status(uint8_t c, char* b, size_t n) {
             };
             snprintf(b, n, "%s", Wardrive::enabled() ? "WARDRIVE ON" : IN[(s_nowMs / 2500) % (sizeof IN / sizeof IN[0])]); return;
         }
-        case TROPHIES: snprintf(b, n, "%u CAUGHT", (unsigned)s_dexCaught); return;
         case SQUAD:    content(SettingsRow::SQUACHMESH, vb, sizeof vb, l, v); break;
         case WIFI:     if (OtaCore::availableVersion()[0]) { snprintf(b, n, "UPDATE!"); return; }
                        content(SettingsRow::WIFI_NETWORKS, vb, sizeof vb, l, v); break;
@@ -395,10 +335,9 @@ static void status(uint8_t c, char* b, size_t n) {
     snprintf(b, n, "%s", v ? v : "");
     size_t k = strlen(b); while (k && (b[k - 1] == '>' || b[k - 1] == ' ')) b[--k] = 0;
 }
-static const float SQ_K = 1.6f; static const int SQ_Y = 26;      // Squachy in his own button: how big, and how much of him is below it
-// The eight names in one size: the longest of them decides it.
+// The names in one size: the longest of them decides it.
 static void nameFont(TFT_eSPI& t, int w, bool wide) {
-    if (Theme::large()) for (int s = !wide && w > 180 ? 3 : 2; s > 1; s--) { Theme::menuFontSized(t, s); if (t.textWidth(NAME[TROPHIES]) < (wide ? w - 58 : w - 4)) return; }
+    if (Theme::large()) for (int s = !wide && w > 180 ? 3 : 2; s > 1; s--) { Theme::menuFontSized(t, s); if (t.textWidth(NAME[M_TERM]) < (wide ? w - 58 : w - 4)) return; }
     t.setTextFont(2); t.setTextSize(1);
 }
 static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t now) {
@@ -411,29 +350,19 @@ static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t no
     t.drawRect(x, y, w, h, dn ? Theme::WHITE : mix(col, Theme::BG, 75));
     chamferTop(t, x, x + w, y); chamferBottom(t, x, x + w, y + h);
     const bool wide = w > h * 3 / 2;          // held upright: the picture beside the words
-    const bool him = c == SQUACHY || c == M_HOME, ser = Settings::serious();
-    const char* name = !ser ? NAME[c] : c == M_HOME ? "NORMAL" : c == M_TERM ? "LIVE LOG" : c == M_SERIOUS ? "SUMMARY" : NAME[c];
+    const char* name = NAME[c];
     nameFont(t, w, wide);
     const int nameH = t.fontHeight(), statH = Theme::large() ? 18 : 11;
     const int s = Theme::large() ? (h > 130 ? 4 : 3) : h < 56 ? 1 : h > 100 ? 3 : 2, is = 16 * s;
     const int bw = wide ? 0 : nameH + statH + 6;
     const int ix = wide ? x + 4 : x + (w - is) / 2, iy = wide ? y + (h - is) / 2 : y + (h - bw - is) / 2 + 1;
-    if (him && !ser && (c == M_HOME || !Settings::boringMode())) {
-        // Himself, in whatever he has on.
-        const int cx = ix + is / 2, bot = wide ? y + h - 2 : y + h - bw + 1, top = wide && bot - is - 12 > y + 2 ? bot - is - 12 : y + 2;   // beside the words: no wider than a picture
-        t.setViewport(x + 1, top, w - 2, bot - top, false);
-        const float k = (float)(bot - top) * SQ_K / 100.0f;
-        Squachy::drawWaving(t, cx, bot + (int)(SQ_Y * k), now, k);
-        t.resetViewport();
-    } else {
-        for (int p = 0; p < 2; p++) for (int j = 0; j < 16; j++) {
-            const uint16_t ink = p ? mix(Theme::WHITE, col, 70 - 4 * j) : Theme::BG;
-            uint16_t bits = GRID_ICON[c][j];
-            for (int i = 0; bits; i++, bits <<= 1) if (bits & 0x8000) {
-                int run = 1; while ((uint16_t)(bits << run) & 0x8000) run++;
-                t.fillRect(ix + i * s + (p ? 0 : s), iy + j * s + (p ? 0 : s), run * s, s, ink);
-                i += run - 1; bits <<= run - 1;
-            }
+    for (int p = 0; p < 2; p++) for (int j = 0; j < 16; j++) {
+        const uint16_t ink = p ? mix(Theme::WHITE, col, 70 - 4 * j) : Theme::BG;
+        uint16_t bits = GRID_ICON[c][j];
+        for (int i = 0; bits; i++, bits <<= 1) if (bits & 0x8000) {
+            int run = 1; while ((uint16_t)(bits << run) & 0x8000) run++;
+            t.fillRect(ix + i * s + (p ? 0 : s), iy + j * s + (p ? 0 : s), run * s, s, ink);
+            i += run - 1; bits <<= run - 1;
         }
     }
     char st[24]; status(c, st, sizeof st);
@@ -442,12 +371,11 @@ static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t no
     nameFont(t, w, wide);
     t.setTextColor(Theme::WHITE);
     if (c == R_SENSE && t.textWidth(name) >= tw) name = "SENSING";
-    if (c == M_SERIOUS && !ser && t.textWidth("SERIOUS MODE") < tw) name = "SERIOUS MODE";
     const int nx = wide ? tx : tx + (tw - t.textWidth(name)) / 2;
     t.setCursor(nx, ty); t.print(name); t.setCursor(nx + 1, ty); t.print(name);
     t.setTextFont(Theme::large() ? 2 : 1); t.setTextSize(1);
     if (c >= CATS && t.textWidth(st) > tw) {   // the square watch: fewer words
-        static const char* const SHORT[] = { "HOME", "HIS TV SHOW", "JUST DATA", "TIME, ALERTS", "NO SQUACHY", "SENSING", "FINDS MOTION", "SEE AIRWAVES" };
+        static const char* const SHORT[] = { "JUST DATA", "TIME, ALERTS", "THE COUNTS", "SENSING", "FINDS MOTION", "SEE AIRWAVES" };
         snprintf(st, sizeof st, "%s", SHORT[c - CATS]);
     }
     while (st[0] && t.textWidth(st) > tw) st[strlen(st) - 1] = 0;
@@ -497,41 +425,26 @@ static void cardDraw(TFT_eSPI& t, const Face& f, int x, int y, int w, int h) {
 static void card(TFT_eSPI& t, SettingsRow r, int x, int y, int w, int h) {
     char vb[24], sv[8], nm[20]; const char *label = "", *value = nullptr;
     content(r, vb, sizeof vb, label, value);
-    const bool pickable = stepOf(r) != nullptr, off = Settings::boringMode() && isSquachyOnlyRow(r);
+    const bool pickable = stepOf(r) != nullptr;
     if (isFontRow(r)) { nameNow(r, nm, sizeof nm); value = nm; }
     Face f;
-    f.label = label; f.value = off ? "terminal" : value; f.step = isStepperRow(r) ? stepperValue(r, sv, sizeof sv) : nullptr;
+    f.label = label; f.value = value; f.step = isStepperRow(r) ? stepperValue(r, sv, sizeof sv) : nullptr;
     const bool page = opensPage(r);
-    f.kind = pickable || off || page ? ValueKind::TEXT : valueKind(value);
-    f.opens = !off && (page || f.kind == ValueKind::PAGE || f.kind == ValueKind::BADGE || pickable || r == SettingsRow::OUTFIT || r == SettingsRow::WATCH_TARGET);
-    f.dim = off; f.dot = !rowIsDefault(r); f.moving = r == s_animRow; f.pic = DetectionType::COUNT; f.col = pageColor(); f.round = false;
+    f.kind = pickable || page ? ValueKind::TEXT : valueKind(value);
+    f.opens = (page || f.kind == ValueKind::PAGE || f.kind == ValueKind::BADGE || pickable || r == SettingsRow::WATCH_TARGET);
+    f.dim = false; f.dot = !rowIsDefault(r); f.moving = r == s_animRow; f.pic = DetectionType::COUNT; f.col = pageColor(); f.round = false;
     cardDraw(t, f, x, y, w, h);
 }
 static void option(TFT_eSPI& t, SettingsRow r, const char* name, bool cur, int x, int y, int w, int h) {
     const uint16_t col = pageColor();
     const bool dn = under(x, y, w, h);
     x += 2; y += 2; w -= 4; h -= 4;
-    if (r == SettingsRow::BUTTON_LOOK) {   // a style is drawn in itself
-        uint8_t k = 0; while (k < Theme::LOOK_COUNT - 1 && strcmp(name, Theme::buttonLookName(k))) k++;
-        if (cur) box(t, x, y, w, h, Theme::BG, Theme::WHITE);
-        const int in = cur ? 4 : 2;
-        Theme::drawLookButton(t, x + in, y + in, w - 2 * in, h - 2 * in, name, Theme::CYAN, cur, dn, k);
-        return;
-    }
     const uint16_t fill = cur ? col : dn ? mix(col, Theme::TASKBAR, 50) : Theme::TASKBAR;
     box(t, x, y, w, h, fill, cur || dn ? Theme::WHITE : mix(col, Theme::BG, 45));
     fit(t, name, w - 8, false);
-    const Theme::Palette* p = nullptr;
-    if (r == SettingsRow::THEME) for (uint8_t i = 0; i < Theme::PALETTE_COUNT; i++) if (!strcmp(name, Theme::kPalettes[i].name)) p = &Theme::kPalettes[i];
-    const int fh = t.fontHeight(), ty = p ? y + h / 2 - fh + 1 : y + (h - fh) / 2;
+    const int ty = y + (h - t.fontHeight()) / 2;
     t.setTextColor(cur ? Theme::BG : Theme::WHITE, fill);
     t.setCursor(x + (w - t.textWidth(name)) / 2, ty); t.print(name);
-    if (p) {   // a theme shows its own colors
-        const uint16_t c[6] = { p->vaporPink, p->cyan, p->vaporPurple, p->amber, p->green, p->red };
-        const int sw = 12, sx = x + (w - 6 * sw) / 2, sy = y + h / 2 + 3;
-        t.fillRect(sx - 2, sy - 1, 6 * sw + 4, h / 2 - 8, p->bg);
-        for (int i = 0; i < 6; i++) t.fillRect(sx + i * sw, sy + 1, sw - 1, h / 2 - 12, c[i]);
-    }
     t.setTextFont(1);
 }
 static int rowsUsed() { const int left = s_lay.n - s_lay.at * s_lay.per; return ((left > s_lay.per ? s_lay.per : left) + s_lay.g.cols - 1) / s_lay.g.cols; }
@@ -647,7 +560,7 @@ static SettingsRow tap(TFT_eSPI& t, int x, int y, bool& out) {
         else if (c < CATS) { s_cat = (int8_t)c; pageAt() = 0; }
         return SettingsRow::NONE;
     }
-    if (pk) { 
+    if (pk) {
         choose(s_pick, s_names[s_lay.at * s_lay.per + i]);
         if (s_pick == SettingsRow::TIME_ZONE) Settings::markTimeZoneChosen();
         s_chose = s_pick;
@@ -656,7 +569,6 @@ static SettingsRow tap(TFT_eSPI& t, int x, int y, bool& out) {
     const SettingsRow r = s_lay.row[i];
     if (s_ask) { s_ask = false; s_why = r; s_py = y; return SettingsRow::NONE; }
     if (r == SettingsRow::RADIO_TOOLS) { s_sheet = S_RADIO; s_radioFrom = S_NONE; return SettingsRow::NONE; }
-    if (uiSettingsRowIsOff(r)) return r;                     // TERMINAL MODE has it off: main.cpp says so
     if (const Step st = stepOf(r)) {
         if (openPick(r) > 2) {
             s_pick = r; s_pickAt = 0;
@@ -769,8 +681,8 @@ bool uiCardsPress(bool valid, bool landed, int x, int y, uint32_t now, int& ax, 
 
 // ---- for main.cpp ----
 // MODE's menu, and which mode it was opened from. Taken: the one picked, once.
-void uiSettingsGridModes(GridMode now) { Grid::s_sheet = Grid::S_MODES; Grid::s_modeNow = Grid::M_HOME + (uint8_t)now; }
-GridMode uiSettingsGridModeTaken() { const uint8_t m = Grid::s_modeHit; Grid::s_modeHit = 0; return m ? (GridMode)(m - Grid::M_HOME) : GridMode::NONE; }
+void uiSettingsGridModes(GridMode now) { Grid::s_sheet = Grid::S_MODES; Grid::s_modeNow = Grid::M_TERM + (uint8_t)now; }
+GridMode uiSettingsGridModeTaken() { const uint8_t m = Grid::s_modeHit; Grid::s_modeHit = 0; return m ? (GridMode)(m - Grid::M_TERM) : GridMode::NONE; }
 SettingsRow uiSettingsGridTap(TFT_eSPI& t, int x, int y, bool& out) { return Grid::tap(t, x, y, out); }
 SettingsRow uiSettingsGridChose() { const SettingsRow r = Grid::s_chose; Grid::s_chose = SettingsRow::NONE; return r; }
 bool uiSettingsGridBack() { return Grid::back(); }

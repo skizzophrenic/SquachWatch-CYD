@@ -1,24 +1,15 @@
 // SquachWatch-CYD — SD log implementation
 #include <fcntl.h>
 #include <unistd.h>
-#include "film_sound.h"
 #include "sd_log.h"
 #include "sd_save.h"
 #include <SPI.h>
-#include "outfit_pack.h"
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
 
 // sdBusRestore() (sd_log.h): set when the card took the original board's own wire.
 static bool s_ownBus = false;
-#if defined(SQUACHSIM)
-void sdBusRestore() { (void)s_ownBus; }   // the emulator and the Cardputer Zero app: no SPI engine
-#else
-void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
-#endif
 #include "sd_row.h"
 #include "clock.h"
-#include "alley_bg.h"
-#include "pack_shelf.h"
 #if defined(CYD_GPS)
 #include "gnss.h"
 #endif
@@ -98,20 +89,7 @@ extern TFT_eSPI tft;
 // 25 KB block -- more than is left once both radios are up (largest block
 // measured at 18 KB on the RL Phantom). This log has one file open at a time,
 // plus a directory handle while it prunes old days (directories are not slots).
-// ONE slot on a board without PSRAM (2026-12-21): the whole mount is one block
-// of volume 4.2 KB + 4.2 KB a slot + 2 KB of paths, and the second slot was
-// 4.2 KB of the CYD's last 7 KB. The card's users take turns for it: this log
-// parks the Theater's reel while it appends (Theater::reelPark), the Theater
-// closes the reel around its own side reads, and Alley Cat's pack is open only
-// inside a frame. A copy onto the card (art_packs.cpp) holds the slot, so a
-// detection caught during one is not logged.
-#if defined(BOARD_HAS_PSRAM)
-static const uint8_t SD_MAX_FILES = SQW_FILM_SOUND ? 3 : 2;   // a film's soundtrack holds one of its own
-#else
-static const uint8_t SD_MAX_FILES = 1;
-#endif
-// Weak: a build without theater.cpp still links, and then nothing is parked.
-namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __attribute__((weak)); }
+static const uint8_t SD_MAX_FILES = 2;
 
 bool SdLog::begin(bool early) {
     if (_ready) return true;
@@ -244,7 +222,7 @@ bool SdLog::begin(bool early) {
     if (!SD.begin(SD_CS_PIN, g_cardSpi, 4000000, "/sd", SD_MAX_FILES)) {
 #elif defined(TAB5)
     // The slot is on pads of its own, nothing else shares them, and SDMMC does not
-    // answer there: SPI mode at 25 MHz. Bench: 1.6 MB/s read, plenty for the films.
+    // answer there: SPI mode at 25 MHz. Bench: 1.6 MB/s read.
     SPI.begin(43, 39, 44, SD_CS_PIN);   // SCK, MISO, MOSI, CS
     if (!SD.begin(SD_CS_PIN, SPI, 25000000, "/sd", SD_MAX_FILES)) {
 #elif defined(AWOK)
@@ -256,12 +234,11 @@ bool SdLog::begin(bool early) {
     // this board's real wiring too, but stay explicit for clarity.
     SPI.begin(18, 19, 23, SD_CS_PIN);  // SCK, MISO, MOSI, CS
     s_ownBus = true;
-#if SQW_ART_PACK
-    // 20 MHz where the card has this bus to itself, for ALLEY CAT: its
-    // picture is read off the card every frame, 61,440 bytes, which took
-    // 139 ms at 4 MHz and 38 ms at 20 (soak board, 2026-12-05; asking for
-    // more than 20 changed nothing). A card that will not start that fast
-    // gets the old 4 MHz, and the log says which it got.
+#if defined(CYD) || defined(MEOWKIT) || defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+    // 20 MHz where the card has this bus to itself: 61,440 bytes took 139 ms
+    // at 4 MHz and 38 ms at 20 (soak board, 2026-12-05; asking for more than
+    // 20 changed nothing). A card that will not start that fast gets the old
+    // 4 MHz, and the log says which it got.
     bool mounted = SD.begin(SD_CS_PIN, SPI, 20000000, "/sd", SD_MAX_FILES);
     if (!mounted) {
         SD.end();
@@ -280,9 +257,6 @@ bool SdLog::begin(bool early) {
         Serial.printf("[sd] after: heap %u, largest block %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         _ready = false;
         if (early) return false;
-#if SQW_PACK_SHELF || (defined(TAB5) && !defined(CROWPANEL_P4))
-        AlleyBg::cardMounted(); Wear::look();   // no card, but the pack may be in the board's own flash (or its firmware)
-#endif
         return false;
     }
     Serial.printf("[sd] card mounted: %llu MB (heap %u, largest %u)\n", (unsigned long long)(CARD.cardSize() >> 20),
@@ -290,8 +264,7 @@ bool SdLog::begin(bool early) {
     _ready = true;
     if (early) return true;
     openDaily();
-    AlleyBg::cardMounted(); Wear::look();   // the art packs (ALLEY CAT, his 3D outfits)
-    Serial.printf("[sd] after the pack: heap %u, largest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    Serial.printf("[sd] after the log file: heap %u, largest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     return true;
 }
 
@@ -351,12 +324,10 @@ void SdLog::logEvent(const Detection& d) {
     // The card shares the panel's SPI bus on the boards that have it there;
     // on the C5 the push runs in a task, so the write waits for a frame in
     // flight (a no-op everywhere else).
-    const bool parked = Theater::reelPark ? Theater::reelPark() : false;   // the one slot, on a board with one
     FramePush::busLock();
     const int fd = ::open(path, O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd < 0) {
         FramePush::busUnlock();
-        if (parked) Theater::reelUnpark();
 #if defined(NM_CYD_C5)
         // Once, not once per detection: a card that mounts but cannot be
         // opened for append reads exactly like a card that was logging, and
@@ -381,7 +352,6 @@ void SdLog::logEvent(const Detection& d) {
     const ssize_t w = ::write(fd, line, n);
     ::close(fd);
     FramePush::busUnlock();
-    if (parked) Theater::reelUnpark();
     (void)w;
 }
 
@@ -395,7 +365,6 @@ void SdLog::end() {
 
 void SdLog::release() {
     if (!_ready) return;
-    AlleyBg::cardGone(); Wear::cardGone();
     FramePush::busLock();
     CARD.end();
     FramePush::busUnlock();

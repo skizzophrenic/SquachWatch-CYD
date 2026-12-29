@@ -186,7 +186,6 @@ static void cityPaint() {
             const int h = (int)((.16f + .3f * hashf(i, 21)) * (st - y0)); S.r(i * 9 * z, st - h, 8 * z, h, red ? rgb(60, 4, 10) : rgb(44, 14, 78));
             for (int j = 0; j < 4; j++) if (hashf(i, j, 8) > .6f) S.r(i * 9 * z + (1 + j % 2 * 3) * z, st - h + (3 + j * 4) * z, z, z, rgb(150, 90, 150));
         }
-        squach(T->sqx, T->sqy, T->sqs, red ? Squachy::VisitPose::HANDS_UP : steady ? Squachy::VisitPose::POINT : Squachy::VisitPose::HOWL);
     }
     // the buildings: taller is stronger, more windows lit is busier
     if (S.y0 < st) for (int i = 0; i < N; i++) {
@@ -328,7 +327,6 @@ static void wavePaint() {
         for (int i = 0; i < 3; i++) { const int ch = 1 + 5 * i; if (!seen(2407 + 5 * ch)) continue; const int x = (int)waveX(2407 + 5 * ch), y = frontY(x) + (int)(sinf(s_t * 3 + i) * 1.5f * z); snprintf(b, sizeof b, "%d", ch); const int w = Strip::tw(b, z); S.tri(x - 6 * z, y, x + 6 * z, y, x, y - 15 * z, ACC3[i]); S.r(x - 7 * z, y, 14 * z, 3 * z, WH); S.r(x - w / 2 - z, y - 10 * z, w + z, 9 * z, BLK); S.tc(b, x, y - 9 * z, z, WH); }
         if (verdict().kind == Kind::STEADY && seen(verdict().mhz)) for (int i = 0; i < 3; i++) { const float o = i * 2.1f + s_t * 1.4f; const int x = (int)(waveX(verdict().mhz) + sinf(o) * 20 * z), y = frontY(x) + 2 * z, d = cosf(o) > 0 ? z : -z; S.tri(x - 6 * d, y, x + 5 * d, y, x + 3 * d, y - 11 * z, rgb(90, 100, 130)); S.r(x - 9 * z, y, 18 * z, z, WH); }
         const float sc = O->wd ? .95f : z > 1 ? 1.7f : O->tall ? .95f : .9f; const auto& u = K->surf; const int x = clampv((int)waveX(2402 + u.x * 80), 32 * z, W - 32 * z); int y = yb - (int)(u.y * O->amp / 100); if (y < y0 + (int)(77 * sc) - 4 * z) y = y0 + (int)(77 * sc) - 4 * z;
-        squach(x, y, sc, u.air > 3 ? Squachy::VisitPose::CHEER : Squachy::VisitPose::CROUCH);
         for (int j = -2; j <= 2; j++) { const int q = (30 - abs(j) * 5) * z; S.r(x - q, y + j * z, q * 2, z, j == 0 ? VY : VP); }
         if (u.air < 3) for (int i = 0; i < 14; i++) S.r(x - 32 * z - (int)(hashf(i, s_n) * 26 * z), y - (int)(hashf(s_n, i) * 15 * z), 2 * z, 2 * z, i & 1 ? WH : CY);
         snprintf(b, sizeof b, "SCORE %lu", (unsigned long)u.score); S.t(b, 4 * z, y0 + 3 * z, z, VY); snprintf(b, sizeof b, "BIGGEST AIR %d FT", (int)(u.best * .6f + .5f)); S.tr(b, W - 4 * z, y0 + 3 * z, z, CY);

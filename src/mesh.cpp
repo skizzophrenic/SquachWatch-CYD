@@ -159,30 +159,17 @@ void preferPeer(const uint8_t mac[6]) {
     s_preferSet = true;
 }
 
-uint8_t squadCount(uint32_t now) {
-    if (!Settings::meshDetect()) return 0;
-    uint8_t n = 0;
-    // Signed: the BLE task's millis() can be a tick ahead of the loop's.
-    for (uint8_t i = 0; i < SQUAD_N; i++)
-        if (s_squadLive[i] && (int32_t)(now - s_squadSeen[i]) <= (int32_t)PEER_STALE_MS) n++;
-    return n;
-}
 
 const SquachMesh::Peer* peer() {
     return s_havePeer ? &s_peer : nullptr;
 }
 const uint8_t* peerMac() { return s_peerMac; }
-const Goblin::Visitor* goblin() { return s_haveGoblin ? &s_goblin : nullptr; }
 
-// What we look like, read fresh each time rather than cached: the outfit and
-// the name can both change while this is running, and a peer drawing a stale
-// version of us is a bug nobody would think to look for.
+// Who we are, read fresh each time rather than cached: the name can change
+// while this is running. The looks other boards draw go out as the plain ones.
 size_t buildSelf(uint8_t* out) {
     SquachMesh::Peer me{};
     me.nick   = Squachy::nicknameIndex();
-    me.outfit = Squachy::outfitIndex();
-    me.shade  = Squachy::shadesIndex();
-    me.aura   = Squachy::hasAura() && Settings::auraShown();
     const char* cn = Squachy::customName();
     me.custom = (cn && cn[0]);
     me.name[0] = '\0';

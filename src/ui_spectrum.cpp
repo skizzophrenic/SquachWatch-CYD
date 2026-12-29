@@ -34,10 +34,6 @@ static uint16_t ramp(const uint16_t* st, int n, float f) {
     if (f >= .999f) return st[n - 1];
     f *= n - 1; const int k = (int)f; return mixc(st[k], st[k + 1], (int)((f - k) * 32));
 }
-static uint16_t heat(int v) {                  // v: 0..100
-    static const uint16_t st[] = { 0, rgb(90, 0, 123), rgb(255, 0, 123), rgb(255, 194, 0), rgb(255, 255, 255) };
-    return ramp(st, 5, v / 75.f);
-}
 static uint32_t hashi(int a, int b, int c = 0) { return ((uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u ^ (uint32_t)c * 83492791u) * 2654435761u; }
 static float hashf(int a, int b, int c = 0) { return (hashi(a, b, c) >> 8) / 16777216.f; }
 template <class T> static T clampv(T v, T a, T b) { return v < a ? a : v > b ? b : v; }
@@ -155,7 +151,7 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     Preferences p;
     if (p.begin(NVS_NS, true)) {
         p.getBytes("names", K->name, sizeof K->name);
-        V.look = p.getUChar("look", 0) % 5; V.page = p.getUChar("page", 0) % PAGES; if (Settings::serious()) V.page = SWEEP;
+        V.look = p.getUChar("look", 0) % 5; V.page = p.getUChar("page", 0) % PAGES; V.page = SWEEP;
         p.end();
     }
     return true;
@@ -317,15 +313,6 @@ static void axis(int y, int z) {
     for (int c = 1; c <= 13; c += every) if (seen(2407 + 5 * c)) { snprintf(n, sizeof n, "%d", c); S.tc(n, (int)bx(2407 + 5 * c, S.W), y, z, c % 5 == 1 && c < 12 ? CY : rgb(185, 103, 255)); }
 }
 static void markLine(int y, int h) { if (V.mark >= 0 && seen(V.mark)) for (int j = 0; j < h; j += 4) S.r((int)bx(V.mark, S.W), y + j, 1, 3, WH); }
-
-// Squachy into the strip in hand, his feet at (cx, y).
-static void squach(int cx, int y, float scale, Squachy::VisitPose pose = Squachy::VisitPose::NONE) {
-    const int tall = (int)(84 * scale);
-    if (S.off(y - tall, tall + 12)) return;
-    Squachy::setBobDamp(.15f);
-    Squachy::drawWaving(*S.spr, cx, y - S.y0, s_now, scale, nullptr, false, 0, false, 34, false, false, false, pose);
-    Squachy::setBobDamp(1);
-}
 
 static void markAt(int x);
 #include "ui_spectrum_scan.h"

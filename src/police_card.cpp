@@ -18,8 +18,7 @@ constexpr uint16_t INK = 0, WHITE = 0xFFFF, REDL = PoliceCard::RED_LAMP, BLUL = 
 // Its colours: navy and white with yellow, or amber on black in SERIOUS MODE.
 struct Pal { bool ser; uint16_t bg, slab, a, y, ok, dim; };
 Pal pal() {
-    if (Settings::serious()) return { true, INK, C(36, 36, 0), C(255, 182, 0), C(255, 218, 85), C(255, 182, 0), C(109, 73, 0) };
-    return { false, C(0, 0, 85), C(36, 36, 85), WHITE, C(255, 218, 0), C(73, 255, 85), C(109, 109, 170) };
+    return { true, INK, C(36, 36, 0), C(255, 182, 0), C(255, 218, 85), C(255, 182, 0), C(109, 73, 0) };
 }
 
 const char* const MEANS_IT = "You may be on camera right now."; const char* const LOOK_AT = "ON A VEST, CHEST HIGH";
@@ -133,7 +132,7 @@ void band(TFT_eSPI& t, int x, int y, int w, int h, uint32_t q, DetectionType ty,
     if (n > 1) snprintf(b, sizeof b, "%s +%u, %s", Plain::shortName(ty), (unsigned)(n - 1), Plain::rangeWord(rssi));
     else       snprintf(b, sizeof b, "%s, %s", Plain::shortName(ty), Plain::rangeWord(rssi));
     if (tw(b, z) > in) { if (char* c = strchr(b, ',')) *c = 0; }      // a narrow one: what it is, whole
-    if (h < 20 * z) {                              // NEWSROOM and SERIOUS MODE: one line, what is under it needs the room
+    if (h < 20 * z) {                              // one line, what is under it needs the room
         char l[52]; snprintf(l, sizeof l, "POLICE: %s", b); const char* s = tw(l, z) <= in ? l : b;
         tx(t, m - std::min(in, tw(s, z)) / 2, y + (h - 7 * z) / 2, s, p.y, z, in);
         return;
@@ -265,7 +264,6 @@ void track(const DetectionEngine& eng, uint32_t now) {
     }
 }
 void forget() { s_n = 0; s_goneAt = 0; }
-bool stripUp() { return s_n || s_goneAt; }
 bool near() { return s_n != 0; }
 void strip(TFT_eSPI& t, uint32_t now, bool whole) {
     if (!s_n && !s_goneAt) { s_sw = 0; return; }

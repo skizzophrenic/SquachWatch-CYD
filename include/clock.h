@@ -40,12 +40,6 @@ bool isSet();
 // helpers (night, the LOG stamps, the hour lines, the desk digits) wait
 // for a real answer. Any real set replaces the guess.
 bool trusted();
-bool guessed();
-// Cold boots that started from the note since a real source last set the
-// clock: each one hides an unknown stretch with the power off. 0 once a real
-// time arrives. (The December look stops believing a guess after a week of
-// them; see december.cpp.)
-uint8_t guessBoots();
 // From loop(): writes the note when it is due.
 void tick(uint32_t now);
 
@@ -77,16 +71,14 @@ void formatStamp(uint32_t ms, char* out, size_t n);
 void formatEpochStamp(uint32_t epoch, char* out, size_t n);
 
 // ---- the calendar, once the clock is set ----------------------------
-// Local hour 0..23, weekday 0..6 (Sunday first), and the local day as a
+// Local hour 0..23, and the local day as a
 // count of days since the epoch -- the thing to compare to know whether it
 // is still the same day. All 0 when unset.
 uint8_t  hour();
 uint8_t  minute();
-uint8_t  weekday();
 void     shortDate(char* out, size_t n);      // "DEC 26", or nothing
 uint32_t localDay();
 uint32_t localDayOf(uint32_t epoch);   // the same count for any moment
-bool     weekend();
 // Eleven at night to five in the morning. What "at night" means on the
 // alert card.
 bool     night();
@@ -113,14 +105,8 @@ bool synced();
 
 // ---- the board's own history ------------------------------------------
 // The first day this board ever knew the date, remembered in NVS the first
-// time the clock is set. 0 until then. daysTogether() counts from it.
+// time the clock is set. 0 until then.
 uint32_t bornEpoch();
-uint32_t daysTogether();
-// Small persisted markers for once-a-day and once-ever lines. Both are the
-// value last stored; the caller decides what to compare it to.
-uint32_t greetedDay();            void setGreetedDay(uint32_t day);
-uint32_t milestoneSaid();         void setMilestoneSaid(uint32_t days);
-
 void begin();   // once in setup(), after Settings -- loads the NVS bits
 
 // Polled from loop(). Reads a line and understands one command:

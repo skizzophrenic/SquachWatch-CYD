@@ -152,13 +152,12 @@ void saveAndClose() {
     }
     s_done = true;
 }
-void deleteLast() { commitPending(); if (s_len) s_buf[--s_len] = '\0'; Squachy::noteBackspace(); }
+void deleteLast() { commitPending(); if (s_len) s_buf[--s_len] = '\0'; }
 // The name board's SHUFFLE: whatever was typed goes, and the curated name
 // steps to the next one. OK from here keeps it -- an empty board means
 // "the curated one", which is what the readout shows.
 void shuffleName() { commitPending(); s_len = 0; s_buf[0] = '\0'; Squachy::cycleNickname(); }
 void appendChar(char c) {
-    Squachy::noteTyped();
     commitPending();
     if (s_len < s_max) { s_buf[s_len++] = c; s_buf[s_len] = '\0'; }
 }
@@ -196,10 +195,8 @@ void readout(TFT_eSPI& t, int x, int y, int w, int h) {
 
 // TH3 0N3: in the coat, the payphone rings as it opens and the readout says
 // who is on the line. 0 = not rung yet this opening.
-static uint32_t s_ringFrom = 0;
 
 void start(const char* text) {
-    s_ringFrom = 0;
     s_len = 0;
     s_buf[0] = '\0';
     if (text) {
@@ -422,8 +419,8 @@ static void phoneKey(TFT_eSPI& t, int x, int y, const char* big, const char* sma
 // The PIN pad. Its own compact layout -- dots where the readout is, a keypad
 // of bare digits, no letters, no QWERTY toggle, no message counter.
 static void drawPinPad(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
-    const int w = t.width(), h = t.height();
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
+    const int h = t.height();
+    Theme::pageBackdrop(t);
     s_backY = backY(h);
 
     const int ux = caseX(), uy = UY;
@@ -535,7 +532,6 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
         if (i == 9) {                                   // DEL
             commitPending();
             if (s_len) s_buf[--s_len] = '\0';
-            Squachy::noteBackspace();
             return;
         }
         if (i == 11) {                                  // OK
@@ -565,7 +561,6 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
             // is what lets you type two letters off one key by waiting, and
             // two off different keys without waiting at all.
             if (s_len >= s_max) return;
-            Squachy::noteTyped();
             s_tapIx = 0;
             s_buf[s_len++] = letters[0];
             s_buf[s_len] = '\0';
@@ -609,7 +604,7 @@ static const char* wheelWord(uint8_t i) {
 // The button boards: no pad to draw, since nothing on the glass types.
 static void drawSmall(TFT_eSPI& t, uint32_t now) {
     const int w = t.width(), h = t.height();
-    Theme::pageBackdrop(t, now);
+    Theme::pageBackdrop(t);
     Theme::titleStrip(t, msg() ? "YOUR MESSAGE" : "NAME YOUR SQUACHY");
     t.setTextFont(1);
     t.setTextWrap(false);
@@ -697,9 +692,8 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // The QWERTY board has the whole page; the keypad is on the handset, which
     // stands in front of the scenery.
     const bool qw = Settings::phoneQwerty();
-    const int ux = qw ? 2 : caseX(), uy = qw ? 4 : UY, uw = qw ? w - 4 : UW;
     if (qw) MeshUi::page(t, now, 0);
-    else  { Theme::drawActiveBackground(t, now, 0, h, eng, advance); clearPhone(t); }
+    else  { Theme::pageBackdrop(t); clearPhone(t); }
 
     // ---- readout ----------------------------------------------------
     // On QWERTY the readout spans the width, less the preview box to its
@@ -711,23 +705,6 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     t.setTextSize(2);
     t.setTextWrap(false);
     t.setTextColor(Theme::GREEN);
-    if (!s_ringFrom) s_ringFrom = now ? now : 1;
-    const uint32_t ring = now - s_ringFrom;
-    if (Squachy::th3Wearing() && ring < 2800u) {
-        // RING RING, then OPERATOR. -- the case's bells shaking while it
-        // rings. Then the board is yours as usual; a tap meanwhile still
-        // types, it just is not shown until the call is over.
-        const bool on = ring < 1800u && ((ring / 300u) % 2u) == 0;
-        const char* say = ring < 1800u ? (on ? "RING RING" : "") : "OPERATOR.";
-        t.setCursor(dX + (dW - t.textWidth(say)) / 2, dY + (dH - 14) / 2);
-        t.print(say);
-        if (on) {
-            for (int k = 0; k < 2; k++) {
-                t.drawCircle(ux + 8, uy + 8, 6 + k * 4, Theme::VAPOR_YELLOW);
-                t.drawCircle(ux + uw - 9, uy + 8, 6 + k * 4, Theme::VAPOR_YELLOW);
-            }
-        }
-    } else {
     // Right-aligned once it outgrows the window, so the END of the text --
     // the part being typed -- is always the part you can see.
     // An empty name board shows the curated name he has now, dimmed: that
@@ -746,7 +723,6 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     if (s_liveKey >= 0 || ((now / 400) % 2) == 0) {
         t.setTextColor(s_liveKey >= 0 ? Theme::VAPOR_YELLOW : Theme::GREEN);
         t.print("_");
-    }
     }   // end of the readout (TH3 0N3's call takes it first)
     // A message has a limit worth seeing coming; a name's twelve is its own
     // readout.
@@ -812,7 +788,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 
     // ---- layout switch ----------------------------------------------------
     toggleRect(w, h);
-    Theme::drawPicButton(t, s_toggleX, s_toggleY, btnW(), btnH(), qw ? "[ KEYPAD ]" : "[ QWERTY ]", false, qw ? Theme::BI_MODE : Theme::BI_TYPE, Theme::VAPOR_YELLOW);
+    Theme::drawButton(t, s_toggleX, s_toggleY, btnW(), btnH(), qw ? "[ KEYPAD ]" : "[ QWERTY ]", false);
 
 }
 

@@ -245,9 +245,6 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
         fitPrint(t, x0, 28, v.label, cw, 1, (uint16_t)0xB7F5, false);
         if (v.haveRssi) trendLine(t, x0, 40, v, g3, false, cw);
         (void)advance; (void)hintY;
-        Squachy::setHeadset(true);
-        Squachy::drawWaving(t, x0 + cw / 2, bandBot - 2, now, 0.55f, nullptr, false, 0, false);
-        Squachy::setHeadset(false);
         return;
     }
     const bool wide = w >= 300;
@@ -263,28 +260,6 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
     const int rcx = 10 + R, rcy = bandTop + bandH / 2;
     scope(t, now, eng, v, rcx, rcy, R, wide);
 
-    // Squachy on the same centre line as the scope, sized to the gap beside
-    // it as well as to the scope's height: he is about two thirds as wide as
-    // he is tall.
-    const int gap = w - (rcx + R);
-    const int sx = rcx + R + gap / 2;
-    // Drawn as a cameo, standing still: the live Squachy has his own ideas
-    // about walking off and what to talk about. 53 units runs from the top
-    // of his head to his soles, so his feet go half that below the centre.
-    // A little under the scope's height, so the headset band clears his bubble.
-    int sh = 2 * R - 6;
-    if (sh > gap * 13 / 10) sh = gap * 13 / 10;
-    const float sc = (float)sh / 60.0f;
-    const int feet = rcy + (int)(26.5f * sc);
-    (void)advance;
-    Squachy::setHeadset(true);
-    Squachy::setBubbleSmall(true);    // the big panels' own size covered his face
-    // Up off his face by as much of its two lines as there is room for.
-    int lift = feet - (int)(58.0f * sc) - 2;
-    lift = lift < 0 ? 0 : lift > 60 ? 60 : lift;
-    Squachy::drawWaving(t, sx, feet, now, sc, s_line, now - s_lineAt < 2500, 0, false, lift);
-    Squachy::setBubbleSmall(false);
-    Squachy::setHeadset(false);
     headline(t, rcx, bandBot + 2, headWord(), g3);
 
     // Beside the headline: what it is and how strong, then which way.

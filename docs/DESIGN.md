@@ -354,65 +354,12 @@ resolves to `FLOCK`:
 The signature data MUST be ordered to satisfy this precedence; the table is
 walked in order and the first match wins.
 
-## 7. Theme Tokens (`include/theme.h`)
+## 7. Colours and type (`include/theme.h`)
 
-The user's SquachWare CSS palette, mapped to RGB565 for the CYD's TFT.
-
-```cpp
-#pragma once
-#include <TFT_eSPI.h>
-
-namespace Theme {
-    // SquachWare CSS tokens → RGB565
-    constexpr uint16_t BG           = 0x0801;  // #0a000f
-    constexpr uint16_t TASKBAR      = 0x0803;  // #0d001a
-    constexpr uint16_t PURPLE       = 0xAC1F;  // #b400ff  (SquachWare --purple / --win-border)
-    constexpr uint16_t CYAN         = 0x07FF;  // #00fff5
-    constexpr uint16_t PINK         = 0xF96F;  // #ff2d78
-    constexpr uint16_t VAPOR_PINK   = 0xFB99;  // #ff71ce
-    constexpr uint16_t VAPOR_PURPLE = 0xBB5F;  // #b967ff
-    constexpr uint16_t VAPOR_BLUE   = 0x067F;  // #01cdfe
-    constexpr uint16_t VAPOR_YELLOW = 0xFFD2;  // #fffb96
-    constexpr uint16_t GREEN        = 0x07E0;  // #00ff88  (TFT_GREEN)
-    constexpr uint16_t AMBER        = 0xFD20;  // alert-yellow
-    constexpr uint16_t RED          = 0xF800;  // TFT_RED
-    constexpr uint16_t WHITE        = 0xFFFF;
-    constexpr uint16_t BLACK        = 0x0000;
-
-    // Color by threat level (used in log rows)
-    uint16_t colorFor(DetectionType t);
-
-    // SquachWare-style titlebar gradient simulation (purple→cyan→pink)
-    uint16_t titlebarColor(int x, int w);
-
-    // Standard draw helpers
-    void drawTitleBar(TFT_eSPI& t, const char* title);
-    void drawButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool pressed);
-    void drawScanline(TFT_eSPI& t, int y, uint16_t color = VAPOR_PURPLE);
-    void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b, uint8_t thick = 4);
-    void drawGhostAvatar(TFT_eSPI& t, int cx, int cy, uint32_t now);  // the cute vapor ghost
-
-    // SquachWare typography (best-effort on CYD):
-    //   "header" → use Font4 (large blocky) or scaleFont for big titles
-    //   "body"   → use Font2 (small monospace, VT323-like)
-    //   "mono"   → use Font1 (1-pixel monospace, like Share Tech Mono)
-    //   (See src/theme.cpp for the font picker)
-}
-```
-
-### SquachWare typography on the CYD
-
-The CYD's TFT_eSPI font set is limited; we approximate the SquachWare font
-stack as follows (declared in `src/theme.cpp`):
-
-| SquachWare role | CYD font | Notes |
-|---|---|---|
-| Big header (Orbitron 900) | `Font4` or `Font6` | Bold, blocky. Used for `SQUACHWATCH v1.0`, `DETECTION`, target names. |
-| Body / labels (VT323) | `Font2` | CRT terminal look. Status pills, button labels, log rows. |
-| Mono / data (Share Tech Mono) | `Font1` | MAC, RSSI, channel numbers. |
-
-If rendering the splash title as `SQUACHWATCH` in `Font4` doesn't fit the
-320 px width, the UI is allowed to fall back to `Font2` for that one line.
+The screens are black with one accent, picked by **LOOK** (FIELD, NIGHT RED or
+DAYLIGHT). `Theme::` holds the colour names the screens use, the per-type icons
+and the button and title-bar helpers; `src/ui_serious.cpp` maps them to the
+current look. Fonts are TFT_eSPI's own plus the larger faces in `include/`.
 
 ## 8. UI Module APIs
 
@@ -457,7 +404,7 @@ void uiLogTouch(const TouchPoint& tp);        // scroll / select / back
 ```
 
 - `BOOT` runs once at startup, ~1500 ms.
-- `CLEAR` is the idle state. It shows the matrix rain + ghost avatar + live
+- `CLEAR` is the idle state. It shows the live
   counters. A new detection transitions to `ALERT`.
 - `ALERT` shows the full-screen dramatic overlay. Auto-dismisses after 5 s,
   or earlier if the user taps anywhere.
@@ -473,31 +420,6 @@ Bottom-of-screen soft buttons, drawn in `CLEAR` and `LOG` states:
 | `[SCAN]` | x=10..105, y=210..232 | 95×22 | Force-return to `CLEAR` |
 | `[LOG]`  | x=115..210, y=210..232 | 95×22 | Open `LOG` |
 | `[CLR]`  | x=220..315, y=210..232 | 95×22 | Clear log + return to `CLEAR` |
-
-Buttons are styled in SquachWare chrome: cyan label, purple 1 px border,
-filled with `BG`; on press, swap to `PURPLE` background with white text.
-
-## 11. Aesthetic Rules (SquachWare)
-
-These are non-negotiable visual rules — any UI code that violates them gets
-sent back.
-
-- **Background** is `Theme::BG` (`#0a000f`), NOT pure black. Pure black
-  appears only inside the deepest ALERT overlay regions.
-- **Titlebars** use the purple→cyan→pink gradient (simulated with
-  `titlebarColor(x, w)`).
-- **Status pills** are cyan text on `Theme::TASKBAR` background with a 1 px
-  purple top border.
-- **Threat colors**: `GREEN` for clear, `VAPOR_YELLOW` for info / skimmer,
-  `AMBER` for warn, `PINK` for high (FLOCK, AXON, META), `RED` for critical.
-- **Log rows** are colored by `Theme::colorFor(type)`.
-- **Logos / wordmarks**:
-  - Splash title text: `SQUACHWATCH v1.0` (caps, all one word, no hyphen
-    on splash). Subtitle: `SQUACH WATCH` in vapor-purple. The ALERT
-    screen's glitchy bottom wordmark reads `SQUACHWATCH`.
-  - Always write "Sasquach" — never "Sasquatch".
-  - Sasquach silhouette in the splash, standing near the horizon, drawn
-    in purple outline, ~40 px tall. Pure decorative, no text on it.
 
 ## 12. Boot Order
 

@@ -12,7 +12,6 @@ static inline __attribute__((always_inline)) uint8_t to8(uint32_t color) {
 }
 
 void IRAM_ATTR FastSprite::drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) {
-    OutlineTrace::mark(x, y, w, 1);
     if (!s_fast || _bpp != 8) { TFT_eSprite::drawFastHLine(x, y, w, color); return; }
     if (!_created || _vpOoB) return;
     x += _xDatum;
@@ -25,7 +24,6 @@ void IRAM_ATTR FastSprite::drawFastHLine(int32_t x, int32_t y, int32_t w, uint32
 }
 
 void IRAM_ATTR FastSprite::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
-    OutlineTrace::mark(x, y, w, h);
     if (!s_fast || _bpp != 8) { TFT_eSprite::fillRect(x, y, w, h, color); return; }
     if (!_created || _vpOoB) return;
     x += _xDatum;
@@ -39,62 +37,6 @@ void IRAM_ATTR FastSprite::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, 
     const uint8_t c = to8(color);
     const int32_t stride = _iwidth;
     for (uint8_t* p = _img8 + stride * y + x; h--; p += stride) run8(p, w, c);
-}
-
-// The library's triangle to the pixel: the same order of corners, the same
-// divisions, the same rows shared between its two halves.
-// noinline: the whole-program optimiser folded it into fillTri(), its one
-// caller, and with that out of RAM and into flash.
-void IRAM_ATTR __attribute__((noinline)) FastSprite::tri(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
-    if (!s_fast || _bpp != 8) { TFT_eSPI::fillTriangle(x0, y0, x1, y1, x2, y2, color); return; }
-    if (!_created || _vpOoB) return;
-    int32_t k;
-    if (y0 > y1) { k = y0; y0 = y1; y1 = k; k = x0; x0 = x1; x1 = k; }
-    if (y1 > y2) { k = y2; y2 = y1; y1 = k; k = x2; x2 = x1; x1 = k; }
-    if (y0 > y1) { k = y0; y0 = y1; y1 = k; k = x0; x0 = x1; x1 = k; }
-    // How far along an edge is, row by row: dx * row / dy, rounded towards its
-    // start as the library's divide does it, but a step at a time.
-    struct Edge {
-        int32_t x, step, one, part, of, r;
-        inline __attribute__((always_inline)) void set(int32_t from, int32_t dx, int32_t dy) {
-            const int32_t m = dx < 0 ? -dx : dx;
-            x = from; one = dx < 0 ? -1 : 1; step = dx / dy; part = m % dy; of = dy; r = 0;
-        }
-        inline __attribute__((always_inline)) int32_t next() {
-            const int32_t v = x;
-            x += step; r += part; if (r >= of) { r -= of; x += one; }
-            return v;
-        }
-    } ea = {}, eb = {};
-    const uint8_t c = to8(color);
-    const int32_t top = _vpY, end = _vpH, left = _vpX, right = _vpW, ox = _xDatum, stride = _iwidth;
-    const bool traced = OutlineTrace::P::on, flat = y0 == y2;
-    const int32_t turn = y1 == y2 ? y2 + 1 : y1;      // the row where the short side goes round the corner
-    int32_t a = x0, b = x0;
-    if (flat) {                                       // all on one row
-        if (x1 < a) a = x1; else if (x1 > b) b = x1;
-        if (x2 < a) a = x2; else if (x2 > b) b = x2;
-    } else {
-        eb.set(x0, x2 - x0, y2 - y0);
-        if (turn > y0) ea.set(x0, x1 - x0, y1 - y0);
-    }
-    int32_t Y = y0 + _yDatum;
-    uint8_t* row = _img8 + stride * Y;
-    for (int32_t y = y0; y <= y2; y++, Y++, row += stride) {
-        if (Y >= end) return;
-        if (!flat) {
-            if (y == turn) ea.set(x1, x2 - x1, y2 - y1);
-            a = ea.next(); b = eb.next();
-        }
-        // From a to b with both ends in, clipped as drawFastHLine clips.
-        if (a > b) { k = a; a = b; b = k; }
-        if (traced) OutlineTrace::add(a, y, b - a + 1, 1);
-        if (Y < top) continue;
-        a += ox; b += ox;
-        if (a < left) a = left;
-        if (b >= right) b = right - 1;
-        if (b >= a) run8(row + a, b - a + 1, c);
-    }
 }
 
 void FastSprite::drawPixel(int32_t x, int32_t y, uint32_t color) {
@@ -174,62 +116,6 @@ void FastSprite::drawLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32
     }
 }
 
-typedef uint32_t __attribute__((may_alias)) FrameWord;
-// The cell straight into the frame, both colours as its bytes. The glyph is stored
-// a column to a byte: it is turned on its side once, all eight rows together, and
-// a row then goes in as a word and a half.
-bool IRAM_ATTR FastSprite::letter8(int32_t x, int32_t y, uint8_t c, uint8_t fg8, uint8_t bg8) {
-#ifdef LOAD_GFXFF
-    if (gfxFont) return false;
-#endif
-    if (!s_fast || _bpp != 8 || !_created || _vpOoB || textfont != 1 || textsize != 1 || c < 32 || c > 175) return false;
-    x += _xDatum; y += _yDatum;
-    if (x < _vpX || y < _vpY || x + 6 > _vpW || y + 8 > _vpH) return false;
-    const uint8_t* g = font + c * 5;
-    uint32_t a = (uint32_t)g[0] | (uint32_t)g[1] << 8 | (uint32_t)g[2] << 16 | (uint32_t)g[3] << 24, b = g[4], k;
-    k = (a ^ (a >> 7)) & 0x00AA00AAu;  a ^= k ^ (k << 7);
-    k = (a ^ (a >> 14)) & 0x0000CCCCu; a ^= k ^ (k << 14);
-    k = (b ^ (b >> 7)) & 0x00AA00AAu;  b ^= k ^ (k << 7);
-    k = (b ^ (b >> 14)) & 0x0000CCCCu; b ^= k ^ (k << 14);
-    k = (a & 0x0F0F0F0Fu) | (b & 0x0F0F0F0Fu) << 4;
-    b = (a >> 4 & 0x0F0F0F0Fu) | (b & 0xF0F0F0F0u);
-    const uint8_t two[2] = { bg8, fg8 };
-    const int32_t stride = _iwidth;
-    uint8_t* p = _img8 + x + y * stride;
-    for (int half = 0; half < 2; half++, k = b)
-        for (int j = 0; j < 4; j++, k >>= 8, p += stride) {
-#if defined(__XTENSA__) || defined(KIT_UNALIGNED)
-            const uint32_t v = (uint32_t)two[k & 1] | (uint32_t)two[k >> 1 & 1] << 8 | (uint32_t)two[k >> 2 & 1] << 16 | (uint32_t)two[k >> 3 & 1] << 24;
-            *(FrameWord*)p = v;                 // this core stores a word anywhere
-#else
-            p[0] = two[k & 1]; p[1] = two[k >> 1 & 1]; p[2] = two[k >> 2 & 1]; p[3] = two[k >> 3 & 1];
-#endif
-            p[4] = two[k >> 4 & 1]; p[5] = bg8;
-        }
-    return true;
-}
-bool IRAM_ATTR FastSprite::letter(int32_t x, int32_t y, uint8_t c, uint16_t color, uint16_t bg) {
-    if (bg != color) return letter8(x, y, c, to8(color), to8(bg));
-#ifdef LOAD_GFXFF
-    if (gfxFont) return false;
-#endif
-    if (!s_fast || _bpp != 8 || !_created || _vpOoB || textfont != 1 || textsize != 1 || c < 32 || c > 175) return false;
-    x += _xDatum; y += _yDatum;
-    if (x < _vpX || y < _vpY || x + 6 > _vpW || y + 8 > _vpH) return false;
-    const bool fill = bg != color;
-    const uint8_t fg8 = to8(color), bg8 = to8(bg);
-    const int32_t stride = _iwidth;
-    const uint8_t* g = font + c * 5;
-    uint8_t* cell = _img8 + x + y * stride;
-    for (int i = 0; i < 6; i++, cell++) {
-        uint32_t line = i < 5 ? pgm_read_byte(g + i) : 0;
-        uint8_t* p = cell;
-        for (int j = 0; j < 8; j++, line >>= 1, p += stride) {
-            if (line & 1) *p = fg8; else if (fill) *p = bg8;
-        }
-    }
-    return true;
-}
 void FastSprite::drawChar(int32_t x, int32_t y, uint16_t c, uint32_t color, uint32_t bg, uint8_t size) {
 #ifdef LOAD_GFXFF
     if (gfxFont) { TFT_eSprite::drawChar(x, y, c, color, bg, size); return; }
@@ -361,7 +247,7 @@ int FastSprite::selfCheck(Print& out) {
             cases[n].b = checksum(); n++;
         }
 
-        // the three that run from RAM: a horizontal line, a rectangle, a triangle
+        // the two that run from RAM: a horizontal line and a rectangle
         #define CHECK_PAIR(name, LIB, FAST) \
             fillRect(-1000, -1000, 3000, 3000, 0x0000); pattern([&](uint32_t i){ LIB; }); cases[n].what = name; cases[n].a = checksum(); \
             fillRect(-1000, -1000, 3000, 3000, 0x0000); pattern([&](uint32_t i){ FAST; }); cases[n].b = checksum(); n++
@@ -369,28 +255,9 @@ int FastSprite::selfCheck(Print& out) {
         #define CY(k) ((int32_t)(mix(i + (k)) % (H + 80)) - 40)
         CHECK_PAIR("drawFastHLine", TFT_eSprite::drawFastHLine(CX(0), CY(1), (int32_t)(mix(i + 2) % 120), mix(i + 3)), drawFastHLine(CX(0), CY(1), (int32_t)(mix(i + 2) % 120), mix(i + 3)));
         CHECK_PAIR("fillRect", TFT_eSprite::fillRect(CX(0), CY(1), (int32_t)(mix(i + 2) % 60), (int32_t)(mix(i + 4) % 50), mix(i + 3)), fillRect(CX(0), CY(1), (int32_t)(mix(i + 2) % 60), (int32_t)(mix(i + 4) % 50), mix(i + 3)));
-        // every third one small, as his fur is; the rest any shape at all
-        #define TX(k) (i % 3 ? CX(k) : CX(0) + (int32_t)(mix(i + (k)) % 9))
-        #define TY(k) (i % 3 ? CY(k) : CY(1) + (int32_t)(mix(i + (k)) % 7))
-        CHECK_PAIR("triangle", TFT_eSPI::fillTriangle(CX(0), CY(1), TX(2), TY(3), TX(4), TY(5), mix(i + 6)), tri(CX(0), CY(1), TX(2), TY(3), TX(4), TY(5), mix(i + 6)));
         #undef CHECK_PAIR
         #undef CX
         #undef CY
-        #undef TX
-        #undef TY
-
-        // a small letter: in and out of bounds, with and without its own ground
-        const uint8_t tf = textfont, ts = textsize; textfont = 1; textsize = 1;
-        for (uint8_t k = 0; k < 2; k++) {
-            fillRect(-1000, -1000, 3000, 3000, 0x0000);
-            pattern([&](uint32_t i){
-                const int32_t x = (int32_t)(mix(i) % (W + 40)) - 20, y = (int32_t)(mix(i + 1) % (H + 40)) - 20;
-                const uint8_t c = (uint8_t)(32 + mix(i + 2) % 144); const uint16_t fg = (uint16_t)mix(i + 3), bg = i % 5 ? (uint16_t)mix(i + 4) : fg;
-                if (!k || !letter(x, y, c, fg, bg)) baseChar(x, y, c, fg, bg, 1);
-            });
-            if (!k) { cases[n].what = "letter"; cases[n].a = checksum(); } else { cases[n].b = checksum(); n++; }
-        }
-        textfont = tf; textsize = ts;
 
         // line: every slope, both directions, ends in and out of bounds
         fillRect(-1000, -1000, 3000, 3000, 0x0000);

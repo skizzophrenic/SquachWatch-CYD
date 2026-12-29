@@ -10,56 +10,37 @@ PC, no extras, just plug it into USB. A few other boards hear more: the
 ESP32-C5 boards scan 5 GHz as well, the T-Watch S3 and the T-Deck Plus listen
 to LoRa, and some boards have GPS (see [Boards](#boards)).
 
-The UI is a vaporwave-themed take on the **SquachWare** aesthetic: matrix
-digital rain, Squachy the mascot, full-screen dramatic ALERT overlays, and
-the glitchy SquachWatch wordmark.
+The screen is a plain readout: what is in range, how close it is and when it
+was last heard, with a full-screen alert when something new turns up.
 
 <p align="center">
-  <a href="https://squachwatch.com/emulator/" title="Drive it in your browser">
-    <img src="docs/demo.gif" width="640"
-         alt="SquachWatch booting with the Cold Open: static, WE INTERRUPT, the painted Squachy and THIS IS SQUACHWATCH; then NEWSROOM, with the anchor desk and BREAKING NEWS for a drone; then Squachy as the SHAMBLER zombie on the synthwave sunset, a Flock camera detection card, his reaction, and a visiting SquachWatch in VOID EYE saying hello; and last, the signal hijacked by Kittens up close, yelling about a file called PASSWORDS">
-  </a>
+  <img src="docs/screens.png" width="640"
+       alt="Four SquachWatch screens on a 2.8 inch CYD: the summary with its counts by kind, a drone alert with WHAT TO DO steps, the log, and the settings buttons">
 </p>
 
-<p align="center">
-  <b>That is the firmware itself, not a mockup.</b><br>
-  Every frame above was rendered by the same C++ that runs on the board,
-  compiled for a PC.<br>
-  <a href="https://squachwatch.com/emulator/"><b>Click it to drive it in your browser &rarr;</b></a>
-</p>
-
-## Four modes: Squachy, the desk, the data, or the news
+## Three screens: the summary, the live log and the desk
 
 <p align="center">
   <img src="docs/modes.png" width="880"
-       alt="The same board in its three modes: Squachy on the main screen, the desk clock, and TERMINAL MODE's dashboard of windows">
+       alt="The same board on its three screens: the summary, the live log and the desk clock">
 </p>
 
-The **MODE** button, bottom right, steps through four ways of using the same
-detector. Detection never changes between them; only the screen does.
+The **MODE** button, bottom right, opens a page with a button for each way of
+using the same detector. Detection never changes between them; only the screen
+does.
 
-- **Normal.** Squachy, the counters, the backgrounds and the pets. The fun one.
-- **NEWSROOM.** The detection log as a late-night newscast: every device in
-  the room is a guest, a serious catch is BREAKING NEWS, and every third
-  episode the cast goes to the movies. See [NEWSROOM](#newsroom) below.
-- **TERMINAL MODE.** No mascot, no animation: a desktop of windows built for
-  people who want the tool. A **LOG** of every device you can sort by time,
-  kind, device or signal (tap a heading, tap again to flip it), an **AIR**
-  graph of how busy the airwaves are, **COUNTS** by kind, and the **LATEST**
-  catch. Tap a line (or LATEST) for WATCH, HUNT, INFO or IGNORE. Alerts still
-  take the full screen. It stays on through restarts until you change it.
-  Left alone for 3 seconds it rests: 4 redraws a second, then 2 after 30
-  seconds with the processor slowed down. Scanning carries on at full speed,
-  and a touch, a key or a new catch wakes it at once. (Not on the Tab5 or
-  the 7" CrowPanel.)
-- **Desk.** A big clock with Squachy under it, a focus timer, and a small card
-  when something turns up. Made to sit on a desk all day.
+- **SUMMARY.** How many devices are in range, one row per kind with the closest
+  one's signal, and an hour of radio traffic along the bottom.
+- **LIVE LOG.** Every device, newest first, sorted by time, kind, device or
+  signal: tap a heading, tap again to flip it. Tap a line for its card.
+- **DESK CLOCK.** The time in big digits, a focus timer, and a small card when
+  something turns up. See [Desk mode](#desk-mode).
+- **RADIO TOOLS.** [Human sensing](#human-sensing) and [Spectrum](#spectrum),
+  on the boards that have them.
 
-From the main screen MODE opens NEWSROOM; the MODE chip on the show goes to
-TERMINAL MODE; MODE there opens the desk; MODE on the desk brings Squachy
-back. (On the StickS3 that button is FOB, its
-keychain mode, so NEWSROOM and TERMINAL MODE are rows in its Settings
-instead.)
+**HOME SCREEN** under Settings > TOOLS picks whether the board starts on the
+summary or the live log. (On the StickS3 the desk's button is FOB, its keychain
+mode.)
 
 ## What it detects
 
@@ -113,8 +94,8 @@ otherwise see all week. It is one tap away in `TYPE FILTER`.
 not news. Turn it on for a hotel or rental check. Voice recorders are the
 exception: RECORDER is its own row in `TYPE FILTER` and starts on, since
 nobody leaves one running in a room by accident. It counts in the main
-screen's CAM column, with the cameras, because that is the question the
-column answers in a strange room: what in here is recording? Sonos is
+screen's CAMERAS, MICS row, with the cameras, because that is the question the
+row answers in a strange room: what in here is recording? Sonos is
 certain as the maker and likely as a microphone (a few Sonos models have
 none). A HomePod shows only when someone near it says "Hey Siri", and then
 it is certain. An Echo or a Google speaker on the room's WiFi looks like any
@@ -146,7 +127,7 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | ESP32-32E 2.8" / 3.5" — E32R28T / E32R35T | Via another build | Takes the 2.8" CYD ILI9341 build and the 3.5" resistive one; type the code into the flasher's board finder. The 2.8" also has a build of its own that reads its battery: `pio run -e cyd-e32r28t -t upload` |
 | Freenove ESP32-S3 2.8" — FNK0104B | Yes | Capacitive touch, SDMMC card slot, WS2812 light, battery connector. Runs its screen at 40 MHz, the flasher's default and the one to use. 80 MHz under Advanced is a little faster but flickers or tears on some of these panels. A GPS module on its UART port has its own row on the flasher's test list (?lab=1) for now, tested by imubergeek, also on 40 MHz by default. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
 | Freenove ESP32-S3 4.0" — FNK0104S | BETA (build it yourself) | The 2.8"'s board with a 320×480 ST7796: `pio run -e freenove-s3-40 -t upload`. Not on the flasher yet |
-| Freenove ESP32-S3 3.5" — FNK0104N | BETA | The black 3.5": a 320×480 panel on its own QSPI driver, capacitive touch, SDMMC card slot, WS2812 light, battery connector. Big text, and pets at double size |
+| Freenove ESP32-S3 3.5" — FNK0104N | BETA | The black 3.5": a 320×480 panel on its own QSPI driver, capacitive touch, SDMMC card slot, WS2812 light, battery connector. Big text |
 | Elecrow CrowPanel Advance 7.0 | BETA | 800×480, drawn at 400×240 doubled on purpose. Has a buzzer, silent unless you switch it on. [docs/CROWPANEL7.md](docs/CROWPANEL7.md) |
 | RockBase NM-CYD-C5 | Yes | The 2.8" CYD's glass on an ESP32-C5, the first RISC-V chip here. Scans **5 GHz** too (WIFI BANDS in Settings). [docs/NM-CYD-C5.md](docs/NM-CYD-C5.md) |
 | Marauder V8 (justcallmekoko) | Yes | The ESP32-C5 Marauder: 2.8" screen, GPS for **wardriving** to the SD card (a WiGLE file), and a battery gauge. Scans 5 GHz too |
@@ -155,10 +136,10 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | LilyGo T-Deck Plus | Yes | ESP32-S3 handheld: 2.8" screen, capacitive touch, a real keyboard that types into the message and password screens, speaker, GPS for **wardriving**, SD card, 2000 mAh battery, and **LoRa**: it listens to Meshtastic and MeshCore at once like the T-Watch, and can **send** to their public channels from the keyboard (off until you turn on LORA TX), with private messages too. The trackball moves a cursor through every screen and presses where it is; Backspace is BACK. LoRa details in [docs/LORA.md](docs/LORA.md#on-the-lilygo-t-deck-plus), pins in [docs/PINOUT.md](docs/PINOUT.md) |
 | MeowKit-S3 (the Kickstarter MeowKit) | Yes | ESP32-S3 handheld: 320×240 screen, capacitive touch, joystick and A/B buttons that drive the cursor (A presses, B is BACK), the power button for POCKET MODE, battery readout, SD card. On the web flasher: pick the CH340 port when the browser asks. Back its own firmware up first if you may want it back. [docs/MEOWKIT.md](docs/MEOWKIT.md) |
 | Seeed Studio Wio Tracker L2 Pro (LCD) | BETA | 320×240 touch, Wi-Fi and BLE, GPS, microSD, speaker and SX1262. Tap the LoRa compose field to type a channel message or DM. [Board notes and build instructions](docs/WIO-TRACKER-L2-PRO.md) |
-| M5Stack StickS3 | Yes | 1.14" screen, landscape, two buttons. A keychain: shake and knock poke Squachy, FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
+| M5Stack StickS3 | Yes | 1.14" screen, landscape, two buttons. A keychain, with FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | M5Stack Cardputer ADV | Yes | Driven from its keyboard, with hotkeys. Not the original Cardputer. SD card, the XL mod EXT screen, and a Grove GPS for **wardriving**. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | LilyGo T-Watch S3 / S3 Plus | Yes | On your wrist, with a battery and a buzz. Listens to **LoRa**; the S3 Plus adds **GPS**. See [On the watch](#on-the-watch) |
-| M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). Reads a microSD card (the HD movie pack), and Alley Cat is built in. No sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
+| M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). Reads a microSD card. No sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
@@ -234,17 +215,15 @@ Every over-the-air update is signed, and a board refuses anything not signed
 by this project or not built for its own board. A new version starts on trial: if
 it crashes or loses power in its first 30 seconds the board goes back to
 the one it had, and **GO BACK TO** on the same screen goes back by hand.
-While it downloads, the screen turns into a broadcast: "UPDATE IN PROGRESS.
-DON'T TOUCH THAT DIAL." (on boards with PSRAM, and on every classic board,
-whose updater draws it; the others keep the plain progress bar).
+A progress bar shows how the download is going.
 
 ### More room on the classic boards (v1.54.0)
 
 The ESP32 CYDs and their cousins (every 2.4", 2.8", 3.2", 3.5" and 4.0" CYD,
 the AWOK and the RL Phantom) used to keep two copies of SquachWatch, each
 in 1.9 MB, and were 96% full. From v1.54.0 they keep a small **updater**
-(1 MB) and one **2.75 MB** SquachWatch: about 900 KB more room, which is
-where the boot intro came from. Your settings, log and history come along.
+(1 MB) and one **2.75 MB** SquachWatch: about 900 KB more room. Your settings,
+log and history come along.
 
 - **Over WiFi:** the first update to v1.54.0 offers **MOVE + UPDATE**. It
   downloads the updater, rewrites the board's storage map (about a tenth of
@@ -278,7 +257,7 @@ version of its own build, and lets go again, all before Bluetooth starts;
 **UPDATE CHECK** under Settings > WIFI turns that off. And every board's hello
 to its squad carries its version, so a board that hears a member running
 something newer knows without touching WiFi. Either way a **System
-Properties** window opens over the main screen after the intro, and waits
+Properties** window opens over the main screen after the splash, and waits
 for you. Its **Update** tab says what you are running, what is out and where
 it was heard; **Notes** has the release's own lines when the site sent them;
 **Board** has the build, both firmware slots, uptime and memory. **Update
@@ -286,14 +265,6 @@ now** downloads and installs it, **Later** (or a tap outside) closes it, and
 the **Look for updates every boot** box is the same switch as UPDATE CHECK.
 Until you install it, the SYSTEM row reads UPDATE and UPDATE FIRMWARE names
 the version.
-
-**NEWS FEED** under Settings > WIFI (off from new) rides along on that boot
-visit: the board also asks news.squachwatch.com for about a dozen real
-headlines from Hacker News, CISA, EFF and OWASP's tool releases, already
-cleaned up and filtered there (tools/news-feed). NEWSROOM then runs them
-along the bottom as HEADLINES, and the anchor reads one on THE WIRE.
-Headlines older than a day and a half drop out. It only ever fetches at
-boot, so a board left running for days shows the show's own news after that.
 
 **WIFI NETWORKS** under Settings > WIFI is where the board keeps the networks it
 knows: up to six, with USED FIRST on the one it tries first. Tap another and
@@ -309,52 +280,33 @@ none of the saved networks is in range. REMOVE takes one off the list.
 ## Usage
 
 1. Plug the CYD into USB-C.
-2. **Cold Open** plays: a pirate broadcast on CH 1337, Squachy talking to
-   camera, the SQUACHWATCH banner with the build's own version (from
-   `git describe`, so a working-tree build says so), then straight to the
-   main screen. About 6.5 seconds on power-on and on the first boot of a
-   new version, 3.6 when the board restarts itself; a tap skips it. After
-   a crash the old splash comes back with the crash card instead.
-3. The main screen appears: your chosen background, Squachy, and a counter
-   button along the top for each kind of thing in range. He says something
-   reassuring every thirty seconds.
+2. The splash comes up with the version and what is running: WiFi, Bluetooth,
+   the squad radio, the alert filter and the clock. After a crash it shows the
+   crash card instead. The first boot also shows a page saying what the four
+   main buttons do.
+3. The main screen appears: how many devices are in range, a row for each
+   kind, and the last hour of radio traffic.
 4. The three soft buttons at the bottom:
-   - **`[ SCAN ]`** — listens to Bluetooth, then WiFi, one after the other,
-     and shows everything it hears on a radar: the closer to the middle, the
-     stronger the signal. (The rings are real; the direction isn't, because
-     one antenna can't tell.) Then it's a list with tabs for Bluetooth and
-     WiFi, in plain words. Tap a result for its card, **MAP** for the radar
-     again, **AGAIN** for another go. Alerts pause while it listens, and the
-     WiFi sweep only listens; it sends nothing. **SERIOUS MODE** keeps its
-     plain picker: **`[ BLE ]`** **`[ WIFI ]`** **`[ BACK ]`**.
-   - **`[ LOG ]`** — open the detection log, each device once, with what is
-     here now on top. The four buttons above it show everything, the serious
-     ones, trackers or cameras. **`[ 1/2 > ]`** at the bottom turns the page
-     (hold it to keep turning), and dragging still works. It survives a
-     restart: about 1,800 sightings are kept in flash.
-   - **`[ MODE ]`** — the next mode: the desk clock, then TERMINAL MODE,
-     then NEWSROOM, then back to Squachy (see [Four modes](#four-modes-squachy-the-desk-the-data-or-the-news)).
+   - **`[ SCAN ]`** asks **`[ BLE ]`** or **`[ WIFI ]`**, listens, and lists
+     everything it hears in plain words. Tap a result for its card. Alerts
+     pause while it listens, and the WiFi sweep only listens; it sends nothing.
+   - **`[ LOG ]`** opens the detection log, each device once, with what is
+     here now on top. The arrows turn the page, and dragging works too. It
+     survives a restart: about 1,800 sightings are kept in flash.
+   - **`[ MODE ]`** opens the page of screens (see
+     [Three screens](#three-screens-the-summary-the-live-log-and-the-desk)).
    - On the LOG screen **`[ CLR ]`** wipes the log. It asks once.
-
-   A tap near the left or right edge of the main screen changes the
-   background (right edge forward, left edge back), unless **LOCK
-   BACKGROUND** is on. Squachy likes a tap or a stroke (that's petting him);
-   a fast swipe across him sends him sliding into the wall; press and hold
-   to pick him up.
-5. When something is detected, the device **flashes a full-screen ALERT**:
-   a header strip in the detection's own colour with the type in the
-   Bangers face, a data plate with the vendor, the device's own name where
-   it broadcasts one, its MAC and a signal meter, and a gauge showing what
-   was found with the instrument grid over it. Tap anywhere to dismiss
-   early, or it clears itself after 10 seconds. A device on your watch list
-   gets LOCKED ON instead, which waits for your tap (see
-   [Alert controls](#alert-controls)).
+5. When something is detected, a **full-screen alert** says what it is, the
+   vendor and the device's own name where it broadcasts one, how strong the
+   signal is, where it has been with you, and WHAT TO DO about it. It clears
+   itself after 10 seconds. A device on your watch list waits for you instead
+   (see [Alert controls](#alert-controls)).
 6. **Police gear** (body cameras, in-car video, holster sensors: what an
    officer or a patrol car carries) is meant to be impossible to miss.
    The whole screen goes red and blue, then a card of its own says what it is,
    how close and where to look, with its lights going for as long as it's up:
-   30 seconds, or until you tap **GOT IT**, **HUNT** or **SNOOZE**. It comes up over the menus, the desk
-   clock and NEWSROOM, plays its sound and buzzes again, and turns the screen
+   30 seconds, or until you tap **GOT IT**, **HUNT** or **SNOOZE**. It comes up over the menus and the desk
+   clock, plays its sound and buzzes again, and turns the screen
    to full brightness by day. Afterwards a red and blue strip stays on the
    home screen until the signal is gone. SNOOZE, IGNORE and the night quiet
    hours still count. The lights never swap faster than twice a second.
@@ -368,18 +320,16 @@ where the time is UTC once the clock is set and milliseconds since boot
 before that. Boards with GPS add `lat,lon,accuracy` columns, filled in
 while they have a fresh fix.
 
-**Settings** (the three lines, top left) opens on eight big buttons, and
+**Settings** (the three lines, top left) opens on six big buttons, and
 nothing in it scrolls:
 
 | Button | What is in it |
 |---|---|
-| **ALERTS** | What to detect, how sure it must be, your watch list, MY ALERTS, what you ignored, the alert card's look, the status light, sound |
-| **SQUACHY** | Outfit, pet, size, shades, how much he talks, random encounters |
-| **SCREEN** | Brightness, theme, background, button style, text size, rotation lock |
-| **TOOLS** | RADIO TOOLS (Human Sensing and Spectrum), the desk clock, SERIOUS MODE, power saver, wardriving |
-| **TROPHIES** | Bingo, the SQUACHY-DEX, the cryptid guide, the field journal, his diary |
+| **ALERTS** | What to detect, how sure it must be, your watch list, MY ALERTS, what you ignored, the status light, sound |
+| **SCREEN** | Brightness, text size, rotation lock, colour check |
+| **TOOLS** | RADIO TOOLS (Human Sensing and Spectrum), the desk clock, power saver, wardriving, the **LOOK** (FIELD, NIGHT RED or DAYLIGHT colours) and the home screen |
 | **SQUAD** | SquachMesh |
-| **WIFI** | Your networks, updates, news headlines |
+| **WIFI** | Your networks, updates |
 | **SYSTEM** | PIN lock, privacy, touch calibration, diagnostics, resets |
 
 Each opens as two columns of buttons, with **MORE** where there are more. A
@@ -387,15 +337,11 @@ setting with a list of choices shows all of them at once: tap the one you
 want. **?** and then a setting says what it does. A setting you have changed
 wears a dot. **BIGGER BUTTONS** under SYSTEM shows fewer at twice the size,
 for a screen that is hard to hit or for gloves. **RESTORE DEFAULTS** there
-puts every setting back, keeping your squad, WiFi networks, MY ALERTS, log
-and unlocks. Removing a saved network, a MY ALERT or an ignored device
+puts every setting back, keeping your squad, WiFi networks, MY ALERTS and
+log. Removing a saved network, a MY ALERT or an ignored device
 happens at once, with a six-second **UNDO** strip in case your thumb slipped.
 (The StickS3 and the Cardputer ADV have no touch screen, so theirs is still a
 list, with APPEARANCE and SYSTEM pages.)
-
-**MODE** on the main screen opens a page of its own: SQUACHY, NEWSROOM,
-TERMINAL, DESK CLOCK, SERIOUS MODE and RADIO TOOLS. Tap the one you want.
-Each has MODE or BACK on it, so none of them is a dead end.
 
 ### The clock
 
@@ -423,44 +369,20 @@ note of the time in flash every ten minutes, and a cold boot with no clock
 starts from that note: not the right time, since nobody knows how long the
 power was off, but never earlier than the note, which keeps the day count
 honest. Such a clock is used for the date only; the LOG times, the night
-tag, the hour lines and the desk digits wait for a real answer. After seven
-cold boots in a row on a guess, the December look stops trusting it too.
+tag and the desk digits wait for a real answer.
 
 Once it is set, the LOG shows the real time of each catch (or the date, for
-one from another day); the alert card says **AT NIGHT** for anything caught
-between eleven and five, and Squachy's line sharpens to match; he says hello
-once a day with the date in it, knows whether it's Monday, lunch, the three
-o'clock slump or two in the morning, and counts the days since the board
-first knew the date: a week, a month, a hundred days, a year.
-
-**BANTER** under Settings > SQUACHY sets how much he talks when nothing is
-happening: IMPORTANT (idle chatter off; he still speaks for a catch, a
-message, a newer release and the daily hello), LESS, NORMAL or MORE. The
-set pieces two Squachys act out follow the same setting.
+one from another day).
 
 ### Desk mode
 
-<p align="center">
-  <img src="docs/desk-mode.gif" width="640"
-       alt="Desk mode: the date and time in big digits over the fire scene with Squachy talking below; a catch appears as a small card; a squad message drops out from behind the clock with the sender's polaroid; the focus timer starts; the LOG shows real times; the time zone card asks once.">
-</p>
-
-**MODE** and then **DESK CLOCK** turns the board
-into the thing beside the keyboard: your background, the date and the time in big seven-segment
-digits on a plate over it, Squachy underneath doing what he does, and a
-focus timer. **FOCUS 25** starts twenty-five minutes: the scene clears, he
-goes still and quiet, and when it runs out the light on the back goes
-green, he tells you to stand up, and a five-minute break counts down on its
-own. A tap on the running timer stops it. The desk keeps its own
-background, picked with a tap at the left or right edge and remembered
-separately from the main screen's; a tap at either end of the DIGITAL or
-BANGERS clock changes what plays inside it. Detection keeps running behind all of
-it: by default a catch shows as a small card by the buttons instead of the
-full ALERT (tap it for the full card; DESK ALERT below changes that), and a
-squad message stands where Squachy
-stands, as a polaroid of the sender's Squachy with his name in the margin,
-the message on a note beside it and the time it came, until you tap it.
-The power saver never dims this screen.
+**MODE** and then **DESK CLOCK** turns the board into the thing beside the
+keyboard: the time in big digits, the date under it, and a focus timer.
+**FOCUS 25** starts twenty-five minutes; when it runs out the light on the back
+goes green and a five-minute break counts down on its own. A tap on the running
+timer stops it. Detection keeps running: by default a catch shows as a small
+card by the buttons instead of the full alert (tap it for the full card; DESK
+ALERT below changes that). The power saver never dims this screen.
 
 **Settings → DESK SETTINGS** is the desk's own page (the gear on the desk
 opens it too):
@@ -468,128 +390,9 @@ opens it too):
 | Row | What it does |
 |---|---|
 | **OPEN DESK** | Goes to the desk |
-| **BACKGROUND** | The desk's scene, separate from the main screen's |
-| **CLOCK STYLE** | DIGITAL (seven-segment), BANGERS, FLIP CLOCK (the cards drop as the time changes) or GLOW TUBES (lit glass tubes on a wooden base) |
-| **CLOCK SIZE** | SMALL, MEDIUM, LARGE or X-LARGE. A size that would not fit across the screen is held back, so on narrow or upright screens X-LARGE may look no bigger than LARGE |
-| **CLOCK BG** | What plays inside the clock: PLAIN, RAIN, SNOW, TOASTERS, FIRE, STARFIELD or FIREFLIES. Only DIGITAL and BANGERS have it, the other two come in cases of their own |
 | **CLOCK FORMAT** | 12 HOUR or 24 HOUR |
 | **DESK ALERT** | What a catch does on the desk: CARD (the small card, the default), BIG CARD (a box over most of the screen for a few seconds) or FULL SCREEN (straight to the full ALERT). A tap on either card opens the full alert |
 | **ZONE** | Your time zone |
-| **SQUAD ON DESK** | Whether visiting squad members turn up under the clock at all. OFF by default |
-| **HOW MANY** | How many of them, the same choices as the SquachMesh menu's CROWD. Follows CROWD until you change it |
-| **VISITOR** | With one visitor: CHATS (the two of them talk in place, bigger, with their words up on the clock) or FULL VISIT (the main screen's whole visit: walk in, high five, set pieces, emotes) |
-
-### NEWSROOM
-
-<p align="center">
-  <img src="docs/newsroom.gif" width="640"
-       alt="NEWSROOM on a 2.8 inch CYD: the TONIGHT headlines and the HTP NEWS logo over a turning globe; Squachy at the anchor desk with a COMING UP list; BREAKING NEWS in big block letters on a red band, then a DRONE alert card with TAP FOR MORE INFO; the anchor reading an OWASP release off the wire; movie night from the back row, five heads in the dark heckling the screen; and a rainbow shooting star with The More You Know written along its trail.">
-</p>
-
-**MODE** on the main screen turns the board into a late-night news channel
-about the room it's in. Detection is exactly the same as on every other
-screen; the show is the log told better. It stays on through restarts until
-MODE moves you on to TERMINAL MODE.
-
-<p align="center">
-  <img src="docs/sw.gif" width="640"
-       alt="[sw] squachwatch on a 2.8 inch CYD: white words on black; the late-night call-in set with a caller in signal bars and then Kittens on line 2; the [sw] KITCHEN going up in flames until colour bars and TECHNICAL DIFFICULTIES; an ad for this ad zooming into itself; then WE INTERRUPT THIS PROGRAM and Kittens up close, yelling about a file called PASSWORDS.">
-</p>
-
-- **The desk.** Squachy or one of ten other anchors (each with a shift: the
-  Elder on mornings, Dale or Nightdesk late, Captain Signal on weekends)
-  reads the night's stories. Each catch walks on as a guest on the monitor
-  over the anchor's shoulder, played by Squachy in a costume for its kind.
-  **TAP FOR MORE INFO** opens its real alert card, and BACK returns to the
-  show where it left off.
-- **Between stories.** Field reports, case files, BY THE NUMBERS, the signal
-  weather (WiFi by channel), the staff's own segments (Signal Traffic, The
-  Markets, In Memoriam, Corrections, Cold Case and more), commercials for
-  the outfits and pets, viewer mail from your squad, and bloopers. The lines
-  come off a deck, so nobody repeats until the rest have been said.
-- **The band.** Every other show closes with Kilowatt, a one-man band with a
-  guitar made from a CYD. The WiFi router is on drums: it hits one each time
-  your board hears a packet. There are 11 songs with words to follow, one
-  solo with one note in it, and four ways for it to go wrong. Set **THE BAND**
-  to **FAV** under **SHOWS** on the remote for a song every show, or **OFF** for
-  none.
-- **BREAKING NEWS.** A serious catch cuts in, but only the first time the
-  show sees that device, and again if a tracker starts following you.
-  Repeats stay in the log and the stories. Its WHAT TO DO card has steps for
-  that kind of device, and a
-  **YAH, I KNOW** button in the ticker: a tap snoozes that device for an
-  hour, the same as SNOOZE on the alert card. Three or more at once share
-  one ROUNDUP.
-- **Movie night.** Every third episode: a feature picked from what the board
-  heard tonight, a 1950s safety short, trailers and serials, heckled from
-  the back row. Twenty-seven features, twelve of them parodies: Pulp
-  Firmware, The Mactrix, Hackers in the Break Room, The Boonies, Project Hail
-  Packet, Silicon Hollow, Arrested Download, Hungry Teen Router Force,
-  Jurassic Parking, T.A.G. Phones Home, Mission: Impractical, and Back to the
-  Factory. Every one has two sets of heckles, so a rerun is not a rerun.
-  **SWT3K** on the remote stays at the movies. Only a tracker that has
-  followed you through two stops interrupts, and the movie picks up after.
-- **SquachWatch Theater.** Boards with a microSD slot play real films and
-  games from the card: unzip a movie pack onto it (the flasher's MOVIE PACK
-  button, or the zips on the
-  [v1.55.2 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v1.55.2))
-  and the remote grows **MOVIES** and **GAMES**. Five films with the back row
-  talking through every one (A Trip to the Moon, A Is for Atom,
-  Design for Dreaming, Destination Earth, and Tears of Steel,
-  (CC) Blender Foundation, mango.blender.org), five
-  pick-what-happens games (HACK THE PLANET, SQUACHY ON THE MOON, MARS NEEDS
-  A SASQUATCH, BLURRY, and THE THING IN THE PINES, a campfire horror with
-  nine endings and things to find), and bumpers between the shows. NOW
-  SHOWING lists what the card holds; a game puts its choices in big buttons
-  under the picture, and **TV** on the strip opens the remote if you want
-  out. The regular pack is
-  for the classic ESP32 boards, the HD pack for the S3 boards and the Tab5;
-  the flasher offers the one your board plays. Films keep playing with the
-  detector running, and a catch still gets its ticker line. On the S3 boards
-  with a speaker a film can carry a soundtrack (a `.wav` beside it; Tears of
-  Steel in the HD pack has one); **SOUND** on the remote turns it on and off.
-- **It remembers.** Episodes count up, devices seen on three days join THE
-  CAST OF HTP, mornings, Fridays and holidays look different, Sundays get THIS
-  WEEK ON HTP, and from 3 to 6 AM the channel turns into **[sw] squachwatch**
-  (below).
-- **[sw] squachwatch.** White lowercase words on black, a call-in hour on a
-  late-night set where the guest only answers in signal bars until Kittens
-  takes line 2, a cooking hour with M3@TY that burns the kitchen down to
-  TECHNICAL DIFFICULTIES, infomercials for nothing (one is an ad for this
-  ad, punching into itself), a loop the back row notices, and a late movie
-  once an hour. With no clock set it takes over for twenty minutes about
-  every two hours anyway ("it is 3 am somewhere"). NEXT sends it back to the
-  news; the faint **[sw]** in the remote's bottom-left corner turns it on or
-  off any time.
-- **WE INTERRUPT THIS PROGRAM.** About once an hour the signal gets hijacked
-  between segments: static, the WE INTERRUPT card, and one of the cast up
-  close on spinning wireframe, stuttering through a line (the Void, M3@TY,
-  T0@$TY, Kittens, or on boards with the boot intro, the painted Squachy).
-  Never during movie night, BREAKING NEWS or [sw]. A tap sends it away.
-- **Real headlines.** With **NEWS FEED** on (Settings → SYSTEM, off from new)
-  the ticker runs real security headlines and the anchor reads one on THE
-  WIRE. See [Knowing there is an update](#knowing-there-is-an-update) for
-  what it fetches and when.
-
-**Working it:**
-
-| Do this | What happens |
-|---|---|
-| Tap an empty spot | The remote: **NEXT** skips, **SWT3K** goes to the show's own movie night, **MOVIES** and **GAMES** list the card (NOW SHOWING), **SHOWS** sets each segment on, favourite or off. Along the bottom: **SOUND** (speaker boards), a **SLEEP** timer, **SPEED** (1/2X to 2X) and **TEXT**. It closes itself after 15 seconds |
-| **MODE** and the **☰** key on the remote | MODE steps to TERMINAL MODE (then the desk, then Squachy); ☰ opens Settings, and BACK returns to the show |
-| Tap the faint **[sw]** in the remote's bottom-left corner | [sw] squachwatch now, or back to the news if it's on |
-| Tap during WE INTERRUPT | Back to the show straight away |
-| Tap **IN RANGE** on the strip | Opens the LOG; BACK comes back to the show |
-| Tap **CALL** on the desk | The anchor takes your call with true facts about the room |
-| Tap **TAP FOR MORE INFO** | The catch's real alert card |
-| Hold anywhere for 1.5 s | Leaves the show for the main screen |
-| **MODE** chip | On to TERMINAL MODE (then the desk, then Squachy) |
-| T-Deck trackball | Press for the remote, roll right to skip; with the remote up the ball moves between its keys. Holding it 2 s is still POCKET MODE |
-
-The serial console's `NEWSROOM` command opens it from any home screen. It
-is not in the old two-slot build a classic CYD uses only to make the
-[move to the new layout](#more-room-on-the-classic-boards-v1540); once the
-board is on the new layout, MODE finds it.
 
 ### Human sensing
 
@@ -692,87 +495,33 @@ the Tab5's radio. It is new: the names it gives signals are guesses.
 
 ## The alert card
 
-A catch takes the screen as a card with a verdict on it: **NEW**, **MET
-BEFORE** (a regular, with its name), **FOLLOWING**, or **SPAM FLOOD**, beside
-the type and its icon. Under that is the trail: a line of the places you have
-stopped at since the device was first heard, with the time at each, the
-distance between them where the board has a position, and a YOU pin
-standing on HERE. A row of ticks says why the verdict is what it is (AWAY from its
-owner, at EVERY STOP, how many MIN it has been with you, CLOSER), a ladder
-shows the last minute of its signal, and the rows under it give the rest:
-who, the address, first and last seen, and for a tracker an OWNER row (WITH
-OWNER, AWAY and for how long, or NOT SET UP for a tag nobody has paired),
-then confidence. Every skin keeps the OWNER row; on a card short of room,
-confidence goes first. Catches that arrive while a card
-is up wait behind it and the **+N MORE** chip steps through them; before
-this they were dropped. Only the first card gathers a line: in a crowd,
-catches heard while a waiting card is up go to the LOG, and after a busy run
-the main screen gets 15 seconds before the next card, with a **BUSY HERE**
-toast counting what went to the LOG instead. A device you WATCH always
-gets through.
+A catch takes the screen as a card with a verdict on it: new, a regular (with
+its name), **FOLLOWING YOU**, or a spam flood. Under that is the trail: a line
+of the places you have stopped at since the device was first heard, with the
+time at each, and how long it has been with you. **WHAT TO DO** gives a few
+steps for that kind of device. Catches that arrive while a card is up wait
+behind it. In a crowd, catches heard while a waiting card is up go to the LOG,
+and after a busy run the main screen gets 15 seconds before the next card. A
+device you WATCH always gets through.
 
 **FOLLOWING** means the device was heard at three or more of your stops
 over at least a quarter of an hour, and at every stop in between. A "stop"
 is where the WiFi around you changes wholesale (or, on a board with a GPS
-fix, 300 m from the last one), so it works without GPS; with GPS the stops
-are spaced to scale and the legs carry distances. A tracker's card also says
-whether it is **WITH OWNER** or **AWAY** from its owner, read from the
-tag's own advert, with how long. A phone changes its Bluetooth address every
-quarter hour and never earns FOLLOWING; a tag away from its owner keeps its
-address for most of a day, which is exactly what makes the check work.
+fix, 300 m from the last one), so it works without GPS. A phone changes its
+Bluetooth address every quarter hour and never earns FOLLOWING; a tag away from
+its owner keeps its address for most of a day, which is exactly what makes the
+check work.
 
-Five buttons along the bottom: **RING** (or **HUNT** where RING does not
-apply), **WATCH**, **SNOOZE**, **IGNORE**, **INFO**. On the keyboards they
-are their first letters, and **N** steps to the next waiting catch.
+Five buttons along the bottom: **HUNT** (or **RING** for a tracker on the
+boards that can), **WATCH**, **SNOOZE**, **IGNORE**, **INFO**. On the keyboards
+they are their first letters.
 
-**INFO** opens the MORE INFO card, in the type's colour: a plain-English
-headline, a **SURE**, **LIKELY** or **MAYBE** pill and WHY it says that,
-the description (MORE pages through it), a TIP, and tiles for how often and
-where you have seen it. On the T-Deck, the 3.5" and a sideways 2.8" it opens
-inside your alert card skin.
+**INFO** shows the rest: how sure it is, the address, first and last seen, how
+often and where, and what the thing is.
 
 **Tap a LOG row** and that device's card opens, the same card a catch
-brings up, so its trail, owner state and signal are a press away. A card
-opened this way stays until you close it, goes back to LOG, and is not
-counted as a new catch; a tracker's card puts **HUNT** where SNOOZE was,
-next to RING, and its INFO page starts with where it was seen when the board
-had a position.
-
-### Alert card skins
-
-**Settings > ALERTS > ALERT CARD** puts the card in a window from
-another operating system. Same card, same buttons, eleven looks:
-
-| Skin | What it is |
-|---|---|
-| **TRAIL** | The card above, as it has always been drawn |
-| **SUNSET 95** | Windows 95 bones in sunset colours: the verdict in the title bar, the chips in a menu bar |
-| **NEON DESKTOP** | The card split into TRAIL, SIGNAL and DETAILS windows, the buttons a taskbar |
-| **SYSTEM 7** | A classic Mac at dusk: menu bar, pinstriped title, RING as the default button. Opens with zoom rectangles |
-| **GLASS** | Frosted glass over the sunset. Grows out of the middle, then a band of light sweeps across |
-| **TILING** | A tiling window manager: tiles, a status bar with the queue as workspaces, hotkeys on the dock |
-| **BEOS** | The yellow tab and a Deskbar. The tab slides in and the window unrolls under it |
-| **AMIGA** | Workbench blue and orange. The alert is its own screen and rises over the Workbench |
-| **NEXTSTEP** | Black title bar, grey bevels, a Dock with a tile for each catch |
-| **XP LUNA** | Luna blue and a green RING. Dissolves in; a balloon pops up for a new catch |
-| **AQUA** | Traffic lights, pinstripes and gel buttons, RING throbbing. Drops in like a sheet |
-| **TERMINAL** | Nothing but characters. Types itself out, scanlines and all |
-
-**STYLE** opens a made-up AirTag that has been following you, drawn in the
-current style, with an arrow in each bottom corner: step through the styles
-each one is kept as you land on it. Tap anywhere else to go back. The page's other two rows:
-**OPEN WITH ANIMATION** (each style's opening, or none) and **SUNSET
-BEHIND** (the sunset behind the window, or a plain colour). The sunset holds
-still: a moving one tore across the screen.
-
-Every skin follows the colour theme: its colours are worked out from the
-theme's own, and a theme with a black background keeps it black inside the
-window. **DU5K**, a seventh theme, is the dusk the skins were designed in.
-The ESP32 CYDs and the C5 boards carry seven of the eleven, for flash: SUNSET
-95, SYSTEM 7, GLASS, AMIGA, XP LUNA, AQUA and TERMINAL. The S3 boards carry
-all eleven. Screens too small for a window (the T-Watch, the StickS3, the
-Cardputer, a CYD turned portrait) always show TRAIL. New boards come up in SYSTEM 7 on the
-ESP32 CYDs and GLASS on the S3 boards.
+brings up. A card opened this way stays until you close it, goes back to LOG,
+and is not counted as a new catch.
 
 ## Alert controls
 
@@ -789,10 +538,9 @@ the screen.
 | **ALERT FILTER** | Settings: ALL, MED+, HIGH ONLY | The lowest confidence allowed to take over the screen |
 | **TYPE FILTER** | Settings | Whole detection types on or off. An off type is dropped, not logged. IBEACON and LISTENER start off; RECORDER starts on |
 | **MY ALERTS** | Settings | Up to eight WiFi names of your own to alert on, each with an optional label for the alert card. Plain text catches names that start with it; `*` stands for anything and `?` for one character, so `veh*` catches `veh912` and `veh9??` catches `veh901`. Patterns need at least two fixed characters. A duress wipe clears the list |
-| **Watch list** | WATCH on the alert card, or tap a LOG row for its card, then WATCH | When that device turns up you get **LOCKED ON**: a radar scope with its signal and whether it is getting closer, which stays until you tap it. A watched device always gets through AUTO SNOOZE and spam floods. Settings → ALERTS → **WATCH LIST** holds up to eight: tap one for its last two weeks, HUNT, NAME, REMOVE, and whether to be told when it comes back, leaves or moves closer |
+| **Watch list** | WATCH on the alert card, or tap a LOG row for its card, then WATCH | When that device turns up you get a card of its own, with its signal and whether it is getting closer, which stays until you tap it. A watched device always gets through AUTO SNOOZE and spam floods. Settings → ALERTS → **WATCH LIST** holds up to eight: tap one for its last two weeks, HUNT, NAME, REMOVE, and whether to be told when it comes back, leaves or moves closer |
 | **RING** | RING on a tracker's alert card, or tap its LOG row → RING IT | On the S3 and C5 boards, for an AirTag, Samsung, Google or Tile tracker: the board connects for a few seconds and asks it to play its sound, then says how it went (RINGING, NO ANSWER, NO SOUND or IT SAID NO). Trackers only beep for strangers while they are away from their owner's phone, so one sitting next to its owner will usually say no. The idea came from JBoHack and Hedge |
-| **SAY HI** | SAY HI on a Pwnagotchi's alert card, or tap its LOG row | Puts a message on the Pwnagotchi's own screen: pick a ready-made one or type up to 24 characters. It sends for a minute, or until you tap STOP, and shows the face the Pwnagotchi is making meanwhile. What goes out is in the [FAQ](docs/FAQ.md#does-it-transmit-anything). Not on the Tab5, the CrowPanel P4 or the Cardputer Zero, and not in Serious Mode |
-| **HUNT MODE** | HUNT on the alert card (a tracker's card opened from LOG has it in SNOOZE's place, next to RING), or tap a LOG row or a SCAN result | A game of hot and cold with the device. The gauge runs from ice blue (far) to red (in your hand) and says RIGHT HERE, CLOSE, NEARBY or FAR OFF with the signal in dBm; the edge of the screen glows the same colour and beats faster as you close in. The line on top says GETTING WARMER, GETTING COLDER or HOLDING STEADY, then QUIET or LOST with the seconds when the device stops talking. **YOUR TRAIL** is the last minute as footprints, with a flag where the signal was best and how long ago you stood there. **TURN** finds a direction without a compass: hold the board to your chest and turn right, once round, with the hand on the screen (8 seconds, up to 24 for a tag that rarely speaks). Your body blocks the signal behind you, so it can point at the loudest side, or say NOT SURE when there isn't one. The arrow counts from where you faced at the start, so go straight away: the board can't tell when you move. Get there and **FOUND IT!** shows your time, the signal from start to finish, how many turns it took and your best time; a tracker can be rung from there on boards with RING. While the screen is up the board stays on that device's WiFi channel, and the screen doesn't dim. Boards with a speaker (or the watch's buzzer) can **click**: faster and higher as you get closer; the little speaker in the title row (CLICKS on the smallest screens) turns it on and off. While a hunt runs, the HUNTING pill on the main screen takes you back to it; STOP HUNT ends it, and so does a tap on the **HUNTING** row in Settings. A phone changes its Bluetooth address every 15 minutes or so: hunting one picked from SCAN, the board notices when it goes quiet and a new one of its kind turns up, and asks whether to follow it |
+| **HUNT** | HUNT on the alert card, or tap a LOG row or a SCAN result | One device's signal, big: the number in dBm, whether it is CLOSER, STEADY or FARTHER, and a graph of SIGNAL OVER TIME. While the screen is up the board stays on that device's WiFi channel, and the screen doesn't dim. Boards with a speaker (or the watch's buzzer) can **click**: faster and higher as you get closer. A phone changes its Bluetooth address every 15 minutes or so: hunting one picked from SCAN, the board notices when it goes quiet and a new one of its kind turns up, and asks whether to follow it |
 | **Phone labels** | SCAN | Devices that give no name are labelled from their broadcast when it says what they are: (iPhone?), (Android?), (Samsung?), (AirPods?), (Apple). Best guesses, hence the question marks. iPhones never broadcast their own name over Bluetooth |
 | **Spam floods** | Automatic | A storm of fake tags (piles of addresses heard for a moment and never again) gets one alert with a SPAM: N FAKE TAGS banner, then quiet logging until it dies down |
 | **HEADS-UP** | Settings → SQUACHMESH | Serious catches from your squad's boards arrive as a banner; see [SquachMesh](#squachmesh) |
@@ -834,19 +582,12 @@ to three characters. It changes the screen only; nothing stored changes.
   board in a pocket stays dark). Alerts still light it for their card,
   then it goes dark again. On the T-Deck Plus, hold the **trackball** down
   for 2 seconds instead; a press of it wakes the screen.
-- **The battery lamp** on every board that can read its battery: a lava
-  lamp under the menu button, with the percent and the time left under it.
-  The wax is as high as the charge: cyan, then magenta below half, then red
-  at 15%. On the cable it plugs into a wall outlet. The time shows up once
-  the board has watched its battery for ten minutes or more. **Settings → SCREEN → LAVA LAMP** turns it
-  off; TERMINAL MODE shows the battery in the LOG's title bar instead.
 - **POWER OFF** on the Freenove ESP32-S3 2.8" and 3.5": hold **BOOT** for three
   seconds; press it to turn the board back on. (CHARGE MODE is on the
   Settings list there.) A short press is POCKET MODE.
 - **The speaker** on the Freenove ESP32-S3 2.8" and 3.5", the T-Deck Plus, the Tab5, the StickS3,
   the Cardputer ADV and the NM-CYD-C5 (with a small 8 ohm speaker in its SPEAK socket): SOUND in Settings opens a page with six sound sets, a
-  pick for each kind of alert, how often it may speak, and a separate switch
-  and volume for movies and bumpers. OFF until you turn it on. Quiet at night
+  pick for each kind of alert, and how often it may speak. OFF until you turn it on. Quiet at night
   and while the screen is dimmed, except for a watch-list hit.
 - **BATTERY** (Settings → SYSTEM) on the Freenove ESP32-S3 boards, the
   Marauder V8 and the T-Deck Plus: the charge as a percentage and a voltage,
@@ -921,64 +662,37 @@ logs.
 
 The RGB LED on the back of the 2.8" CYD (on the front of the RL Phantom, and
 a WS2812 on the Freenove ESP32-S3 2.8")
-tells you what the screen is doing without the screen. A slow breathe in the
-theme's colour when nothing is happening; three flashes and a hold in the
-detection's own colour when something is, for as long as the alert card is
-up; a double-blink for an unread message; a blip when a squad member walks
-on; cyan while an update downloads and green or red for how it went. It goes
+tells you what the screen is doing without the screen. Dark
+when nothing is happening; three white flashes and a hold when something is,
+for as long as the alert card is up; a double-blink for an unread message;
+cyan while an update downloads and green or red for how it went. It goes
 dark on the lock screen and through a wipe, so a duress restart looks like any
 other restart from the back too.
 
 **Settings → ALERTS → STATUS LIGHT**: the master switch, alerts and
-messages on or off, idle breathe or solid or off, an idle colour that follows
-the theme, the background, or one of nine fixed colours, brightness in seven
-steps, and a TEST row that plays the lot in six seconds. Boards whose LED pins
+messages on or off, brightness in seven steps, and a TEST row that plays the lot in six seconds. Boards whose LED pins
 have not been checked (the AWOK and the 3.5") compile it out and say so on
 that screen.
 
 ## SquachMesh
 
-> **Work in progress.** It is in this release because it works — two boards
-> find each other and each draws the other's Squachy — but it has had days of
-> testing, not months. Both halves are **off** until you turn them on, and one
+> **Work in progress.** Both halves are **off** until you turn them on, and one
 > of them costs you something; the device asks before it lets you near the
 > switch.
 
-<p align="center">
-  <img src="docs/squachmesh.gif" width="640"
-       alt="Two SquachWatches in range of each other. One Squachy walks in, they greet each other, and the pair stand around talking.">
-</p>
+Two SquachWatches in range of each other notice, over a twenty-byte BLE advert.
+On top of that a squad gets [messages](#messages), joining
+[without typing](#joining-without-typing), a roster and a fox hunt,
+[UPDATE SQUAD](#updating-the-squad) (one board telling the rest to update) and
+**HEADS-UP**: a serious catch on your board (Flock, Axon, a skimmer, Raven, a
+plate reader, a deauth flood, an evil twin or hacking gear; never trackers)
+shows on your squad's screens as a banner for eight seconds, at most once a
+minute. HEADS-UP in the SquachMesh menu switches it off.
 
-Two SquachWatches in range of each other notice, and each one draws the
-other's Squachy as a visitor. He walks in, they high five, they stand around
-talking — now and then breaking into one of the thirty-odd emotes on their
-own, a pie fight, a coin toss, a selfie, a dance-off, the same one on both
-screens with the same result — and he goes home when the other board does.
-His outfit, his shades and his name all travelled over the air in a
-twenty-byte BLE advert. The name is one row, **NAME** under SQUACHMESH: a
-curated one until somebody types one on the payphone, where **SHUFFLE**
-steps through the curated list for anyone who would rather not type.
-Whichever it is, the visitor wears it on a sticker on his chest.
-
-**Goblins visit too.** A [Network Goblin Scout](https://github.com/skizzophrenic/SquachWatch-CYD/issues/37)
-goblin in range walks in when no Squachy is visiting: a high five (he has to
-jump for it), his name and level over his head, a sack of loot that grows
-with his hoard, a hat if he wears one, and a bit of chat. He stays about 45
-seconds, says goodbye, and the same goblin is not hosted again for half an
-hour. A goblin is never a detection: nothing about him is logged or kept.
-SQUACHMESH's DETECT switch and CROWD NONE turn goblins off with the squad.
-
-That was where it started. Since then the squad has picked up
-[messages](#messages), and thirty-five emotes you can send from the message
-screen; a **CROWD** setting that puts up to eight boards on screen
-together, roaming rather than standing in line;
-joining [without typing](#joining-without-typing); a roster and a fox hunt;
-[UPDATE SQUAD](#updating-the-squad), one board telling the rest to update;
-and **HEADS-UP**. That last one means a serious catch on your board (Flock,
-Axon, a skimmer, Raven, a plate reader, a deauth flood, an evil twin or
-hacking gear; never trackers) shows on your squad's screens as an amber
-banner for eight seconds, at most once a minute. HEADS-UP in the SquachMesh
-menu switches it off.
+The name others see is one row, **NAME** under SQUACHMESH: a curated one until
+somebody types one on the payphone, where **SHUFFLE** steps through the curated
+list. The wire format is unchanged, so boards on the original firmware still
+see this one, in its default look, and the two can share a squad.
 
 It is deliberately not a network. No pairing, no connection, no
 acknowledgement, no retry — a broadcast that says who is here, and anybody in
@@ -986,8 +700,8 @@ earshot may or may not catch it. A peer is recognised inside the scan callback
 and returns before the signature tables ever see it, so two of these can never
 set each other off.
 
-**Settings → SQUACHMESH**, and it asks first. `DETECT` is receive-only: you
-see other people's Squachys and broadcast nothing at all. `TRANSMIT` is the
+**Settings → SQUACHMESH**, and it asks first. `DETECT` is receive-only: you see
+who is around and broadcast nothing at all. `TRANSMIT` is the
 half that makes you visible, and a full-screen warning stands in front of that
 menu spelling out what goes out, how often, and what somebody with a scanner
 can reconstruct from it — a fixed address that never changes is a trail of
@@ -1000,23 +714,15 @@ doing. Offering it is defensible; switching it on quietly would not be.
 
 ### Messages
 
-<p align="center">
-  <img src="docs/squachmesh-messages.gif" width="640"
-       alt="A visiting Squachy sends a typed message that lands in a red speech bubble; a ready-made reply is chosen, confirmed and sent, the visitor answers, and the phrase picker shows its big alphabet and word list.">
-</p>
-
 Two SquachWatches that share a five-word phrase can message each other: one
 of 48 ready-made lines, or up to 48 characters typed on the payphone or the
-QWERTY board. A message arrives as a **red** bubble with the sender's name in
-it, so it is never mistaken for the Squachys' own chatter, and nothing is sent
-until you have confirmed it.
+QWERTY board. A message arrives with the sender's name on it, and nothing is
+sent until you have confirmed it.
 
 **Settings → SQUACHMESH → MESSAGES**, then **PHRASE**: one of you ROLLs five
 words and reads them out, the other ENTERs the same five. Setting a phrase
 freezes the screen for about three seconds on purpose — it is 20,000 rounds of
-PBKDF2, which every guess at your phrase has to pay too. A seven-card tutorial
-runs the first time MESSAGES is switched on, and the **?** on the message
-screen replays it; it never transmits anything.
+PBKDF2, which every guess at your phrase has to pay too.
 
 Messages are AES-128-CCM, keyed from the phrase, with a nonce that cannot
 repeat even across a crash, and every board checks its cipher against frames
@@ -1026,14 +732,8 @@ message is not.
 
 ### Joining without typing
 
-<p align="center">
-  <img src="docs/squad-invite.gif" width="640"
-       alt="Two boards side by side: one taps ADD TO SQUAD, the other's board asks and accepts, both show the same four digits, the phrase goes over, and the second board is in without typing anything.">
-</p>
-
 The typed phrase is the reliable way in and always will be. The convenient
-way is **ADD**, beside INVITE and HUNT on the SQUAD screen (the **+N** next to
-a visitor). Pick a board in range and tap it; their board asks them whether
+way is **ADD**, beside INVITE and HUNT on the SQUAD screen. Pick a board in range and tap it; their board asks them whether
 they want in. Both screens then show the same four digits, which the two of
 you compare out loud, and the phrase goes across sealed under a key that
 exists for that one exchange and no other. The digits are derived from both
@@ -1053,8 +753,7 @@ phrase on every board.
 
 **Settings → SQUACHMESH → SQUAD** is the roster: everybody who has ever been
 heard holding your phrase, here or not, up to sixteen, kept across restarts.
-Each member shows in the outfit from their latest advert, with how many
-separate times you have met, those in range first. INVITE works when they
+Each member shows how many separate times you have met, those in range first. INVITE works when they
 are here, AWAY says when they are not, and FORGET drops them after asking
 once; they come back the next time they are heard with the phrase. A new
 phrase clears the roster, because a new phrase is a new squad.
@@ -1064,8 +763,8 @@ phrase clears the roster, because a new phrase is a new squad.
 **HUNT** on either SQUAD screen aims HUNT MODE's signal gauge at that board.
 It is the same meter the detector uses for a tag: no compass, so you turn
 your body and walk toward where the needle does not fall. Two readings in a
-row at arm's length and the gauge says **CAUGHT!**, Squachy bounces, and the
-light on the back flashes green. The fox needs TRANSMIT on; the hunters need
+row at arm's length and it counts as caught, and the light on the back
+flashes green. The fox needs TRANSMIT on; the hunters need
 DETECT on, which they have if they can see the SQUAD screen at all.
 
 The eye on the PHRASE screen says **SHOWN** out of the box. Tap it to hide
@@ -1074,27 +773,16 @@ from that board's side is ADD TO SQUAD, in person.
 
 ### Smaller things
 
-- **CROWD** in the SquachMesh menu: NONE (no visits or crowd on the main
-  screen; the squad badge, messages and heads-ups carry on), ONE (the
-  ordinary visit, one guest at a time) or UP TO 3 to UP TO 8 (the roaming
-  crowd). The desk has its own copy on the DESK SETTINGS page.
-- **The inbox.** The SQUAD screen keeps the last few messages beside the
-  visitor, newest first; tap one to reply. They live in memory only and are
+- **The inbox.** The SQUAD screen keeps the last few messages, newest first; tap one to reply. They live in memory only and are
   gone after a restart.
 - **Arrows on NEARBY.** Each device shows a green up-arrow when it has come
   closer since its last reading and a red down-arrow when it has moved away;
   under four dB of change shows nothing, which is what a still device does.
-- **First of its kind.** The first time this board ever catches a type, the
-  card says so and Squachy marks the occasion when you get back to him.
 - **FILL on the message screen.** Eight openings that end in a blank, MEET AT,
   I'M AT, BACK IN and the rest; pick one and the keyboard opens with it typed.
 - **Read receipts.** When a squad member opens your message their board says
   so, and yours shows a READ toast with their name. A reader with TRANSMIT off
   can't send one, so you see sent and never read, which is the truth.
-- **Banter about something.** Two Squachys now talk about the weather on
-  screen, what was caught earlier, each other's outfits, how many times
-  they've met, the squad's size, and the length of the day, one exchange in
-  three, when there's something to say.
 
 ### Updating the squad
 
@@ -1110,108 +798,6 @@ already gives you for messages and the invite; **REMOTE UPDATE** on its
 SECURITY screen turns that off for anyone who wants it off. A locked board
 ignores the whole thing regardless. So the order on release day is: update
 one board by hand, then UPDATE SQUAD from it.
-
-## Squachy's extras
-
-None of this finds anything. All of it is why you leave him on.
-
-**He has moods, and a long memory.** What happens to him shows for a quarter of
-an hour or so: pet him and he bounces, throw him about and he sulks, and a
-catch can leave him jumpy. Leave him alone a while and he gets bored. Off to
-one side he is building something, a part at a time, and it is still there
-after a restart. He starts stories he only finishes half an hour later. And if
-you leave him on for hours there are a few things you will see no other way,
-up to one sunrise.
-
-| What | Where | |
-|---|---|---|
-| **THEME** | Settings → SCREEN | Seven palettes: VAPRW4VE, CYB3RGR33N, AMB3RTERM, BUBBL3GUM, GH0ST, BL00D and DU5K, the dusk the alert card skins were designed in |
-| **ALERT CARD** | Settings → ALERTS | The alert card's window: TRAIL or one of eleven operating-system skins, picked from a live card with arrows; whether it opens with its animation; the sunset behind it or not (see [Alert card skins](#alert-card-skins)) |
-| **BACKGROUND** | Settings → SCREEN | Ten animated scenes: DIGITAL RAIN, STARFIELD, FLYING TOASTERS, AQUARIUM, TERMINAL LOG, FIREFLIES, FIRE, SNOWFALL (a night on the ski hill), THE GIBSON (drawn from your own log) and SYNTHWAVE. Some of them hide things. A tap at the left or right edge of the main screen changes it too |
-| **SEASONAL** | Settings → SCREEN | AUTO: from December 1 to 26 the main screen snows, three strings of lights hang across the top (the bulbs are the detection colours, and one flares at each new catch) and he wears a Santa hat over any outfit. The first time it comes on each year a HOLIDAY MODE card offers KEEP IT or TURN OFF. OFF keeps December plain. It needs the board to know the date |
-| **BUTTON STYLE** | Settings → SCREEN | How every button is drawn: LIT CARDS, GLOSSY, ONE DOCK, ARCADE KEYS, NEON or CLASSIC, the plain outlines it always had. Each choice is drawn in itself, they all follow your theme, and the one under your finger lights up. Touch screens only |
-| **LOCK BACKGROUND** | Settings → SCREEN | ON stops edge taps from changing the background, on the main screen and the desk |
-| **OUTFIT** | Settings → SQUACHY | Pick from the costumes he has earned; see [Every outfit](#every-outfit) |
-| **LOOK** | Settings → SQUACHY | DRAWN or 3D, on the ESP32-S3 boards with extra memory and the Tab5. His 21 outfits in 3D are an art pack: **ADD ART PACKS** on the flasher page puts it on a T-Deck, Wio, MeowKit or Freenove S3 (the Tab5 has it built in), and a WiFi update keeps it fresh. Without the pack he is drawn whenever he is dressed |
-| **SIZE** | Settings → SQUACHY | How big he is drawn: SMALL, MEDIUM or LARGE |
-| **SHADES COLOR** | Settings → SQUACHY | The tint of his shades. CYAN to start; PINK, GREEN and PURPLE come as you pet him (10, 25 and 50 pets) |
-| **AURA** | Settings → SQUACHY | Once he is a Legend: LIT or OUT for his flame aura |
-| **TOP BOXES** | Settings → SCREEN | The counts along the top, one box per kind in range (tap one for the closest). ICONS: a picture, a number and how close it is. WORDS: the name and the number, no picture. CLASSIC: the old rows of counters |
-| **PET** | Settings → SQUACHY | Someone to keep him company, once earned: VAPOR SHAGGY, THE YETI, C1iPPY, T0@$TY, BALL & CHAIN, M3@ty (knock on the igloo in the snow) or MOTHMAN |
-| **TEXT SIZE** | Settings → SCREEN | One button for each kind of text: MENUS, TEXT, BUTTONS, BUBBLES, PETS, the TOP BOXES and TERMINAL. Each opens every size and face your screen can show, with a sample at the top |
-| **TEXT SPEED** | Settings → SCREEN → TEXT SIZE | How long words stay up: NORMAL, SLOW (half as long again) or SLOWER (twice as long). His bubbles, the pets, pop-up notes, alert cards and the whole NEWSROOM, which slows down with its words so nothing overlaps |
-| **CRYPTID FIELD GUIDE** | Settings → TROPHIES | A page for every cryptid he has found, and a clue for the ones he has not. EQUIP puts a found one out as his pet |
-| **SQUACHY-DEX** | Settings → TROPHIES | A card per detection type: lore, habitat, radio, rarity, and your own record with it. Whatever you catch most, ten or more, becomes his nemesis |
-| **RANDOM ENCOUNTERS** | Settings → SQUACHY; the FIELD JOURNAL is under TROPHIES | Every so often something turns up on the main screen: a stranger Squachy, a wandering goblin, your last catch on little legs, the pet's zoomies, a giant Mothman over the horizon, a lost WiFi signal to tap home, an evil twin, a UFO, or -- rarely -- the Elder, who gets his photo taken if you tap him in time. (A tenth, the mimic, only the free roll can find: see below.) The board rolls its own dice every ten minutes of main-screen time, and what it has caught tilts them. On average it is one every hour and a quarter of screen time, never more than four hours. You see the roll: a gold d20 drops in by his feet and shows its number (6 and up is a hit, the rarer the higher, and a 20 is a shiny), so nobody takes a made-up visitor for a SquachWatcher in range. The three that come as visitors fall out of a hole in the sky, boot the die off the screen, and leave by the same hole; somebody really in range walks in from the edge. About one empty roll in four is shown as well: the die lands on a dud and Squachy cannot work out what it wanted. A 1 is worse: it bounces up off the floor and onto his head, and he sees stars. A 20 turns gold with rays behind it, and he cheers. There is also a **FREE ROLL** anybody can make: one is waiting after the update and another turns up after every twelve hours the board has been running (counted across restarts, so pulling the plug earns nothing). Its die sits on the floor by the right-hand edge of the main screen for thirty seconds, then rolls off if nobody has touched it; tap it and it goes up and comes down as an honest d20 that the journal counts (1 to 5 nothing, 6 to 12 COMMON, 13 to 16 UNCOMMON, 17 and 18 RARE, 19 LEGENDARY, 20 a shiny). With no touch screen, press **P** on a Cardputer ADV or T-Deck Plus, or select **FREE ROLL** on the FIELD JOURNAL page, which also says how long until the next one. While the die waits, it now and then rolls over and bumps Squachy's foot, and he boots it off the edge of the screen and back to its spot. And about one time in eight it was never a die: touch it and it opens its eyes, grows teeth and goes for him (**THE MIMIC**, the journal's tenth entry). A shiny one looks it for as long as it is there: sparkles round it and a trail of them behind, the Legend's aura on a shiny Squachy and gold skin on a shiny goblin. Once you have done the unlock-everything hold, **P** plays the next dice scene on demand instead: a miss, a 1, each of the nine the dice pick in turn, a 20, and the mimic. Those are only played, and the journal does not count them. **ENCOUNTERS** sets OFF, RARE, NORMAL or OFTEN; the **FIELD JOURNAL** keeps who has turned up, how often and when, and the shinies (one in 64) |
-| **BINGO** | Settings → TROPHIES | A weekly card of sixteen detection types. Four in a row is a line, and finished weeks make a streak |
-| **SQUACHY'S DIARY** | Settings → TROPHIES | Lifetime catches, most caught, first ever catch, best streaks, times petted |
-| **SHOW OFF** | Settings → TROPHIES | Every pose he knows, back to back, each one named |
-| **REPLAY INTRO** | Settings → TROPHIES | Runs the first-boot walkthrough again, after asking |
-| **RESET STATS** | Settings → SYSTEM | Clears every detection total, after asking. Outfits earned by count lock again; ones you found stay yours |
-| **Regulars** | Automatic | A device seen on three different days gets a name, on its LOG row and when he greets it |
-| **TERMINAL MODE** | MODE → TERMINAL (Settings on the StickS3) | Swaps Squachy and the pets for a desktop of windows: a LOG you can sort by time, kind, device or signal (tap a heading, tap again to flip), the AIR graph, COUNTS by kind and the LATEST catch. Tap a picked line again, or LATEST, and its alert card opens; closing it goes back to the terminal. For when you just want a detector (it used to be BORING MODE) |
-| **SERIOUS MODE** | MODE → SERIOUS MODE, Settings → TOOLS, or picked at first boot | The same detector with nobody in it: no Squachy, no jokes, big plain readouts in field, night red or daylight colors. MODE has the summary, the live log (TERMINAL MODE's, sorting and all) and the desk. **HOME SCREEN** under TOOLS picks which of the first two it starts on |
-| **SHOW ALL** | The last button of a settings page, away from the main screen | Settings opened from NEWSROOM, the desk or TERMINAL MODE leaves out what that mode has no use for. This brings the rest back until you leave |
-| **DESK MODE** | MODE → DESK CLOCK; its settings in Settings → TOOLS → DESK SETTINGS | The clock, [above](#desk-mode) |
-| **NEWSROOM** | MODE → NEWSROOM | The log as a newscast, with movie night every third episode and films and games from a microSD card, [above](#newsroom) |
-
-And he can be thrown: press and hold him until he notices, drag, and let go
-while your finger is still moving. Some of the pets can be thrown too. They
-keep count.
-
-He grows up as the lifetime catch count climbs: his fur changes at 25, at
-100 and at 500 catches. At 500 he is a Legend, gold, with a sheet of
-blue-to-gold flame behind him, and the AURA row appears.
-
-## Every outfit
-
-Squachy has twenty-one costumes, picked in **Settings → SQUACHY → OUTFIT**:
-a rack of them, with him wearing the one you tap. A locked one shows how many
-catches it takes, or a question mark, and **RANDOM** picks for you.
-TANOOKI and UNICORN are his from the start. Seven are earned by lifetime
-catches: TINFOIL at 5, SHADOW at 15, PLUMBER BRO at 25, TALL BRO at 40, SPACE
-at 60, BLUE BLUR at 100 and CAPTAIN at 150. The other twelve are hidden behind
-things nobody tells you about, most of them on the background they belong
-to, and one of those is a punishment rather than a prize. Two of them are
-in the animation at the top of this page.
-
-<p align="center">
-  <img src="docs/outfits.png" width="880"
-       alt="All twenty-one of Squachy's outfits, rendered by the firmware">
-</p>
-
-No fabricated marketing shots, which was the promise here before there was
-anything to show. Every panel above was drawn by the firmware, one render
-per costume, and the labels are read out of the source rather than typed
-next to it — so a renamed or newly added outfit cannot end up captioned
-wrongly. Regenerate with `python3 make_gallery.py` in `sim/`.
-
-### Hints for the hidden ones
-
-No spoilers here, only where to look. Each hidden outfit and pet arrived in
-a release, and that release's notes drop a hint. Read them on the
-[releases page](https://github.com/skizzophrenic/SquachWatch-CYD/releases).
-
-| Hidden thing | Hint is in |
-|---|---|
-| WOLF PELT | v1.5.4 |
-| CHROME WING | v1.5.6 |
-| VOID EYE, SNOW PARKA | v1.5.16 |
-| VAPOR SHAGGY | v1.5.18 |
-| SHARK SUIT, THE YETI | v1.13.0 |
-| YZZERD, and the aura | v1.27.0 |
-| OVER 9000 | v1.28.0 |
-| SHAMBLER | v1.29.0 |
-| TH3 0N3 | v1.30.0 |
-| C1iPPY | v1.31.0 |
-| T0@$TY | v1.32.0 |
-| STRIPES and BALL & CHAIN | v1.33.0 |
-| M3@ty | v1.37.0 |
-| MOTHMAN, MOTH HOOD, RED WINGS | v1.47.0 |
-
-Impatient? Some say the button that used to read CLR never forgot what it
-was for, and that whoever holds on to it long enough walks away with
-everything. Squachy won't confirm it. He won't deny it either.
 
 ## Project layout
 
@@ -1232,11 +818,10 @@ SquachWatch-CYD/
 │   ├── CROWPANEL-P4.md           (the 10.1" CrowPanel P4: the Tab5 build on a GT911 panel, radio pins)
 │   ├── WAVESHARE-C5-28.md        (the Waveshare C5 2.8": helper chip, touch, pins)
 │   ├── LORA.md                   (LoRa research and the decoders behind it)
-│   ├── IDEAS.md                  (things worth building, with their cost)
-│   └── SQUACHWARE-AESTHETIC.md   (CSS → RGB565 mapping)
+│   └── IDEAS.md                  (things worth building, with their cost)
 ├── include/
 │   ├── state.h                   (DetectionType, Detection, Confidence)
-│   ├── theme.h                   (palette, backgrounds, icons, chrome)
+│   ├── theme.h                   (palette, icons, chrome)
 │   ├── signatures.h              (the tables and their lookups)
 │   ├── detection.h
 │   ├── remote_id.h               (ASTM F3411 decoder)
@@ -1246,20 +831,18 @@ SquachWatch-CYD/
 │   ├── meshmsg.h                 (sealed frames: messages, emotes, nudges, invites)
 │   ├── squachmesh.h              (the SquachMesh wire format -- read first)
 │   ├── settings.h
-│   ├── squachy.h                 (the mascot)
 │   ├── bangers_font.h            (generated 1bpp display face)
 │   ├── cyd_user_setup.h          (TFT_eSPI config for the CYD)
 │   └── ui_*.h
 ├── src/
 │   ├── main.cpp                  (setup/loop, state machine, touch)
-│   ├── theme.cpp                 (backgrounds, per-type icons, chrome)
-│   ├── squachy.cpp               (the mascot, his outfits and his lines)
+│   ├── theme.cpp                 (per-type icons, chrome)
+│   ├── ui_serious.cpp            (the summary, alert, info, hunt and scan screens)
 │   ├── signatures.cpp
 │   ├── detection.cpp             (WiFi promiscuous + NimBLE scan)
 │   ├── remote_id.cpp
 │   ├── clock.cpp
 │   ├── ignore_list.cpp
-│   ├── pet.cpp
 │   ├── squachmesh.cpp            (SquachMesh encode/decode, no radio)
 │   ├── meshtalk.cpp              (messages, the squad update, the invite)
 │   ├── meshcrypto.cpp            (AES-CCM, PBKDF2, and X25519 for invites)
@@ -1270,11 +853,6 @@ SquachWatch-CYD/
 └── sim/                          (PC emulator — compiles src/ natively)
     ├── Makefile                  (`make` for the CLI, `make wasm` for the web build)
     ├── *.h                       (Arduino/TFT_eSPI/NVS shims)
-    ├── make_readme_demo.py       (renders the animation at the top of this file)
-    ├── make_demo.py              (the older background tour)
-    ├── make_mesh_demo.py         (renders the SquachMesh clip above)
-    ├── make_gallery.py           (renders the outfit sheet above)
-    ├── make_social.py            (renders the repo's social preview card)
     └── web/                      (the browser build)
 ```
 
@@ -1302,8 +880,6 @@ SquachWatch-CYD/
   checked against the IEEE and Bluetooth SIG registries. Wardriver
   detection was asked for by **bakerandrewc** (#202).
 - Seeed Studio Wio Tracker L2 Pro port (PR #170): **valleytechsolutions**.
-- ALLEY CAT, the cat, her alley, her box and her words: pixel art by
-  **Alley Cat**, used with her permission.
 - CHARGE MODE's battery gauge and voltage (PR #168): **MisterLotto**.
 - LCDwiki ES3N28P build, and the silent-touch fix for the Freenove S3
   builds (PR #178): **kevinelliott**.
@@ -1343,9 +919,6 @@ SquachWatch-CYD/
   presets: **Bandicoot**.
 - The emulator building on macOS, and its incremental build: **aroth**.
 - Testing every single build, boot loops and green skies included: **Houdini**.
-- Goblin visitors: **MostlyWithinSpec**, maker of Network Goblin Scout, who
-  published the goblin beacon format in issue #37 so a goblin could visit a
-  Squachy. The goblin drawn here is our own.
 - Bug reports that found real bugs: **rrahmani** (Remote ID never caught a
   real drone; photos and a diagnosis of the 3.5" drawing half its screen
   twice), **bradshapiro59** (phantom Flock alerts from garbage Bluetooth

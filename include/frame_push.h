@@ -70,18 +70,6 @@ class TFT_eSPI;
 #endif
 // The push in a task of its own, reading one frame while the loop draws
 // into another: main.cpp's second buffer and asyncSubmit() below.
-// SquachWatch Theater HD in full colour, on the S3 boards whose push this
-// file does: the theater fills the film's place in the 8-bit frame with
-// FILM_KEY and hands its 16-bit picture over (setFilm, every frame it shows
-// one), and the push sends the picture's pixel wherever the frame still holds
-// the key. Anything drawn over the film afterwards -- the heads, a riff, the
-// remote, breaking news -- is not the key, so it shows as drawn. 0xE3 is full
-// magenta, which nothing in the show draws over the film.
-#if (SQW_PUSH_DMA_ONLY && defined(SQW_S3)) || (defined(TAB5) && !defined(CROWPANEL_P4))   // the Tab5: Tab5Blit puts the picture on the glass
-  #define SQW_FILM16 1
-#else
-  #define SQW_FILM16 0
-#endif
 // The classic ESP32 boards compare and send the frame in tiles of 16 x 8
 // pixels instead of whole rows. A row that changed in one place used to go out
 // all 320 pixels wide; measured on real frames, a third to two thirds of what
@@ -238,11 +226,6 @@ uint32_t wireUs();
 // 64-byte bursts -- and the caller must then push it the ordinary way. Never
 // partially draws: it either does the whole thing or touches nothing.
 bool push(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y);
-// The film for the NEXT push only (see SQW_FILM16): pix is sw x sh pixels in
-// wire order, shown blown up to dw x dh at (x0, y0) of the frame.
-struct Film16 { const uint16_t* pix; int16_t x0, y0, dw, dh, sw, sh; };
-constexpr uint8_t FILM_KEY = 0xE3;
-void setFilm(const Film16& f);
 
 // ---- the push in a task of its own (the ESP32-C5) --------------------------
 // On the C5 the wire is 20 ms of every frame and the one core spent it

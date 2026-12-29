@@ -3,7 +3,7 @@
 //
 // No touch panel on these boards, so the case itself is the finger: a SHAKE
 // (several hard swings) wakes a dimmed screen, and a TAP on the case (one
-// sharp knock, on its own) pokes Squachy. The accelerometer's own FIFO is
+// sharp knock, on its own) is reported too. The accelerometer's own FIFO is
 // read from loop(), so a knock a few milliseconds long is never missed
 // between frames. Nothing here sleeps or takes an interrupt.
 #pragma once

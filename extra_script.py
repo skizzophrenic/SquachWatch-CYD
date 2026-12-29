@@ -1,5 +1,5 @@
 # Stamps the current git tag/commit into the firmware as FIRMWARE_VERSION,
-# shown on the Diary screen (see src/ui_diary.cpp). Falls back to "unknown"
+# shown in the title bar and on DIAGNOSTICS. Falls back to "unknown"
 # if git isn't available or this isn't a git checkout at all -- never
 # breaks the build over a missing version string.
 Import("env")
@@ -52,16 +52,9 @@ if _mt:
     env.Append(BUILD_FLAGS=['-DSQW_MOVE_TO=\\"%s\\"' % _mt])
     print("WiFi move: this build moves the board to %s" % _mt)
 
-# The Cold Open boot intro and the broadcast update screen (BOOT_SIGNAL,
-# updater_screen.cpp) are in every SquachWatch build except the old classic
-# two-slot table, which has no room for the art (its twin has them), and the
-# updater itself (which draws the broadcast its own way).
 def _old_classic():
     part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
     return os.path.basename(str(part)) == "partitions_ota.csv"
-if os.environ.get("SQW_UPDATER", "").strip() != "1" and not _old_classic() \
-        and not any("BOOT_SIGNAL" in str(f) for f in env.get("BUILD_FLAGS", [])):
-    env.Append(BUILD_FLAGS=["-DBOOT_SIGNAL=1"])
 
 # The old classic two-slot build is only a stepping stone now (2026-12-15):
 # the flasher installs the updater layout, and a board still on the old one
@@ -71,15 +64,13 @@ if os.environ.get("SQW_UPDATER", "").strip() != "1" and not _old_classic() \
 if os.environ.get("SQW_UPDATER", "").strip() != "1" and _old_classic():
     env.Append(BUILD_FLAGS=["-DSQW_STEPPING_STONE=1"])
 
-# On the updater layout SquachWatch borrows the updater's copy of the Max
-# Headroom close-ups instead of carrying its own (updater_screen.cpp,
-# findShared) and of the shelf, the show's faces and more (art_shelf.h):
-# about 80 KB and 133 KB back on every classic board.
+# On the updater layout an update starts the updater, a small program of its
+# own in the first slot, and lets it do the install (ota_wifi.cpp).
 def _updater_layout():
     part = env.GetProjectConfig().get("env:" + env["PIOENV"], "board_build.partitions", "")
     return os.path.basename(str(part)) in ("partitions_updater.csv", "partitions_updater_8mb.csv")
 if os.environ.get("SQW_UPDATER", "").strip() != "1" and _updater_layout():
-    env.Append(BUILD_FLAGS=["-DSQW_SHARE_HEADS=1"])
+    env.Append(BUILD_FLAGS=["-DSQW_UPDATER_LAYOUT=1"])
 
 # C++ exceptions off, for everything this build compiles: our code, the
 # Arduino core and the libraries built from source. The framework turns them
@@ -99,7 +90,7 @@ env.Append(BUILD_FLAGS=["-fno-exceptions"])
 # updater's own file and the install core are compiled.
 if os.environ.get("SQW_UPDATER", "").strip() == "1":
     env.Append(BUILD_FLAGS=["-DSQW_UPDATER=1"])
-    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>", "+<art_shelf.cpp>", "+<slim_link.cpp>"])
+    env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<ota_core.cpp>", "+<slim_link.cpp>"])
     # Sized against its own slot (1 MB; 1.5 on the C5s), not SquachWatch's (app_partition_name).
     env.BoardConfig().update("build.app_partition_name", "updater")
 # No lock around a function-local static's first use: ~4.7 KB of guard code
@@ -123,16 +114,10 @@ TIGHT = ["-mno-target-align"] if env.BoardConfig().get("build.mcu", "") in ("esp
 def _lto(env, node):
     if not str(node).endswith((".c", ".cpp", ".cc")):
         return node
-    cxx = env["CXXFLAGS"] + ["-flto", "-ffat-lto-objects"]
-    # Alley Cat's cat (src/alley/) is her MeowKit code, written for C++17
-    # (std::clamp, inline variables). Only those files get it; the rest of
-    # the firmware keeps the framework's standard.
-    if "/alley/" in str(node).replace("\\", "/"):
-        cxx = [f for f in cxx if not f.startswith("-std=")] + ["-std=gnu++17"]
     # -fno-caller-saves: a value that has to live through a call stays put, not saved
     # and fetched again round each one. Our drawing code is mostly calls: 7 KB less, and quicker.
     return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects", "-fno-caller-saves"] + TIGHT,
-                      CXXFLAGS=cxx)
+                      CXXFLAGS=env["CXXFLAGS"] + ["-flto", "-ffat-lto-objects"])
 env.AddBuildMiddleware(_lto, "*")
 env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"] + TIGHT + (["-Wl,--size-opt"] if TIGHT else []))
 

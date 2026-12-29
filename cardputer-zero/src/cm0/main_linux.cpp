@@ -1097,7 +1097,7 @@ static CardKey fromSdl(SDL_Keycode s) {
 // channel instead: g_devType, read one character a loop by devKeysMerge()
 // (compiled in by -DSQW_DEVTOOLS=1, see the Makefile). On a text screen the
 // character is typed; anywhere else a letter is the screen's hotkey (on the
-// home screen: S scan, L log, D desk, B background), as on the real keyboard.
+// home screen: S scan, L log, D desk), as on the real keyboard.
 extern char g_devType[48];
 extern volatile uint8_t g_devTypeAt, g_devTypeN;
 

@@ -1,130 +1,33 @@
-// SquachWatch-CYD — persisted user settings (theme, background style,
-// display invert/brightness, alert confidence filter). Everything here
+// SquachWatch-CYD — persisted user settings (display invert/brightness, alert confidence filter). Everything here
 // is a plain value store: it owns NVS persistence and, where it makes
-// sense (palette), applies the change itself. Hardware side effects
+// sense (the palette), applies the change itself. Hardware side effects
 // that need the TFT/backlight objects (tft.invertDisplay, ledcWrite)
 // stay in main.cpp, which reads these getters after a change.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
-#if defined(ESP_PLATFORM)
-#include <sdkconfig.h>    // which chip: SQW_STAR below must read the same in every file
-#endif
 #include "signatures.h"   // Confidence
 
-// Where the PET row is on this board, for every toast that announces one.
-#if defined(SQW_SMALL)
-#define PET_WHERE "Settings > PET"
-#else
-#define PET_WHERE "Settings > SQUACHY"
-#endif
-
 namespace Settings {
-    enum class Background : uint8_t {
-        DIGITAL = 0, STARFIELD = 1, TOASTERS = 2,
-        AQUARIUM = 3, TERMINAL = 4, FIREFLIES = 5,
-        FIRE = 6, SNOWFALL = 7, SPECTRUM = 8,
-        // RETIRED. WIREFRAME TUNNEL was the one background that never came
-        // good: a tunnel's whole picture is its vanishing point, and Squachy
-        // stands exactly there, so it only ever showed its corners. Ten
-        // reworks were built and rendered before it was dropped.
-        //
-        // The VALUE stays. It is saved to NVS as a raw byte, so renumbering
-        // would move every board that has SYNTHWAVE or BLACK saved onto a
-        // different background. backgroundSelectable() keeps it out of the
-        // picker and load() moves anyone who was sitting on it.
-        TUNNEL = 9,
-        SYNTHWAVE = 10,
-        // No animation at all -- the band is filled flat and nothing moves.
-        // Only reachable while BORING MODE is on, which is the mode that
-        // already strips Squachy, the pet and the idle flourishes. It did
-        // not strip the backdrop, so "boring" still meant a screen full of
-        // falling glyphs; this is the rest of that thought.
-        BLACK = 11,
-        // Alley Cat's rainy alley and her cat, read from ALLEYCAT.PAK on the
-        // SD card every frame (include/alley_bg.h). In the ring only while a
-        // good pack is on the card; saved like any other, so a card that is
-        // out for a while comes back to it.
-        ALLEY = 12
-    };
-    static const uint8_t BACKGROUND_COUNT = 13;
-
-    // Whether a background can be reached from the BACKGROUND row right
-    // now. Everything except BLACK and ALLEY always can.
-    bool backgroundSelectable(Background b);
-    // AlleyBg says whether its pack is on the card (on mount, on release).
-    void setArtPackReady(bool ready);
-    // The ALLEY CAT pet is earned: Neo's deja vu cat (TH3 0N3), tapped on
-    // both of her walks. unlockAlley() saves it; true the first time.
-    bool alleyUnlocked();
-    bool unlockAlley();
-    // ALLEY CAT mode: while she is the pet (and her card is in), background()
-    // is ALLEY on every screen and the edge taps do not change it. The
-    // question is asked of src/alley/alley_mode.cpp, which registers itself.
-    void setAlleyModeProvider(bool (*fn)(), void (*leave)());
-    bool alleyMode();
-    // Her cat put away, and the background that was there before her alley.
-    // Every way of picking another background does this first.
-    void leaveAlley();
-    // While true, everything here answers as if she were not out: the list of
-    // backgrounds is read this way, or ALLEY would be the only one on it.
-    void alleyAside(bool on);
-    const char* backgroundName(Background b);
-
     // Reads all fields from NVS (namespace "settings"), falling back to
     // defaults for anything never saved. Call once at boot, before
     // Theme::applyPalette()/tft.invertDisplay()/backlight setup so the
     // very first frame already reflects a saved choice.
     void load();
 
-    uint8_t    paletteIndex();
     bool       bigButtons();          // BIGGER BUTTONS on the pages of buttons (ui_settings_grid.inc)
     void       toggleBigButtons();
-    uint8_t    buttonLook();          // BUTTON STYLE: a Theme::ButtonLook
-    void       cycleButtonLook();
     void       rehearse(bool on);     // while on, a setting can be stepped without being saved
-    void       cyclePalette();       // advances+wraps, persists, applies to Theme
     // The Settings screen's folded groups (one bit per group), and the board
     // defaults its changed-dots compare against.
     uint16_t   foldMask();
     void       setFoldMask(uint16_t m);
     bool       defaultRotationLock();
-    uint8_t    defaultAlertSkin();
 
-    Background background();
-    void       cycleBackground();    // advances+wraps, persists (saved by tick() once the taps stop)
-    // For the bench: this session only, NOT saved, so the owner's own pick
-    // is back at the next boot. Refuses a background the menu cannot reach.
-    bool       previewBackground(Background b);
-
-    // Desk mode keeps its own background, remembered separately ("deskBg"),
-    // so the scene you leave beside the keyboard is not the scene you carry
-    // in your pocket. Until one is picked it follows the main one. While
-    // deskActive(true) is set, background() answers with the desk's, so
-    // every drawing routine works unchanged.
+    // Whether DESK MODE is up.
     void       deskActive(bool on);   // also remembered, so a board switched off on the desk comes back to it
     bool       deskWanted();
-    // SIGNAL MODE (the show), remembered the same way: a board switched off
-    // on the show comes back to it.
-    void       signalActive(bool on);
-    bool       signalWanted();
-    void       cycleDeskBackground();
-    void       cyclePrevDeskBackground();
-    // The desk's own pick, for the DESK MODE page's row -- background() only
-    // answers with it while the desk is actually up.
-    Background deskBackground();
 
-    // The desk clock. FONT: 0 the segment digits, 1 Bangers. SIZE: 0 small,
-    // 1 medium (the size it has always been), 2 large, 3 X-LARGE (half as big
-    // again as medium, held back where it would not fit). BACKDROP: what plays
-    // inside its plate -- 0 plain, 1 digital rain, 2 snow, 3 flying toasters,
-    // 4 fire, 5 starfield, 6 fireflies. The time format is 12 or 24 hour.
-    uint8_t     clockFont();
-    const char* clockFontName();
-    void        cycleClockFont();
-    uint8_t     clockSize();
-    const char* clockSizeName();
-    void        cycleClockSize();
     // DESK ALERT, what a catch does on the desk (PR #112 by GreyFox01):
     // CARD, the small card at the bottom left (the default, as it always was);
     // BIG CARD, a box filling most of the screen for its few seconds; FULL
@@ -134,26 +37,8 @@ namespace Settings {
     bool        deskAlertBig();
     void        cycleDeskAlert();
     const char* deskAlertName();
-    uint8_t     clockBackdrop();
-    const char* clockBackdropName();
-    void        cycleClockBackdrop();
-    void        cyclePrevClockBackdrop();
     bool        clock24Hour();
     void        toggleClock24Hour();
-    void       cyclePrevBackground(); // same, but backward
-    void       tick(uint32_t now);    // from loop(): writes a background choice once the taps stop
-
-    // Disables the two CLEAR-screen gestures that cycle background
-    // (the left/right edge-zone tap, and boring mode's "tap anywhere"
-    // stand-in for it) without touching the Settings screen's own
-    // BACKGROUND row -- once you've found a favorite, an accidental
-    // edge tap during normal use shouldn't change it, but deliberately
-    // opening Settings and picking a new one always should. Same
-    // "disable the accidental-tap surface, not the deliberate menu
-    // path" reasoning as rotationLocked(), just split across two call
-    // sites instead of rotation's one (see main.cpp's CLEAR case).
-    bool       backgroundLocked();
-    void       toggleBackgroundLocked();
 
     bool       inverted();
     void       toggleInvert();       // persists only — caller applies tft.invertDisplay()
@@ -196,10 +81,6 @@ namespace Settings {
     // first time the button turns the screen off.
     bool       pocketNoteShown();
     void       markPocketNoteShown();
-    // What the yeti pet has been found to do: bit 0 he has been thrown, bit
-    // 1 he has been tapped (and danced). Until each is, his lines drop hints.
-    uint8_t    yetiFound();
-    void       markYetiFound(uint8_t bits);
 
     // Disables the title-bar rotate button (and the ROTATED gesture it
     // triggers) without touching its icon -- an accidental tap during
@@ -209,61 +90,13 @@ namespace Settings {
     bool       rotationLocked();
     void       toggleRotationLock();
 
-    // The Legend's aura: lit unless put out on the APPEARANCE page.
-    // The 3D Squachy (src/squachy_star.h): 74 KB of pictures, on the boards with
-    // the flash and the memory to spare. Everybody else draws him, always.
-#if !defined(SQW_STAR)
-#if defined(SQW_SMALL) || (defined(ESP_PLATFORM) && !defined(TAB5) && !(defined(BOARD_HAS_PSRAM) && defined(CONFIG_IDF_TARGET_ESP32S3)))
-#define SQW_STAR 0
-#else
-#define SQW_STAR 1
-#endif
-#endif
-    bool       starLook();      // SQUACHY: 3D rather than drawn
-    void       toggleStarLook();
-    bool       auraShown();
-    void       toggleAura();
-    // DETECTIONS on the APPEARANCE page: XP (the counter buttons across the
-    // top, Squachy on the button bar) or CLASSIC (the NEARBY headline and
-    // the full counter rows at the bottom, as before v1.31.0).
-    bool       detXp();
-    bool       pillWords();           // TOP BOXES set to WORDS: names, no pictures
-    void       cycleDetStyle();       // TOP BOXES: ICONS, WORDS, CLASSIC (detXp off)
-    // LAVA LAMP on the APPEARANCE page, on boards with a battery: the home
-    // screen's battery lamp, on (the default) or off (issue #132).
-    bool       lavaLamp();
-    void       toggleLavaLamp();
-    // SEASONAL on the APPEARANCE page: AUTO shows the December look from
-    // December 1 to 26 (december.h); OFF never does. The HOLIDAY MODE card
-    // asks once a year, and the year it last asked is kept so it does not
-    // ask again.
-    bool       seasonal();
-    void       setSeasonal(bool on);
-    void       toggleSeasonal();
-    uint16_t   seasonAskedYear();
-    void       setSeasonAskedYear(uint16_t year);
-
-    // ALERT CARD on the APPEARANCE page (see alert_skin.h): which window the
-    // alert card is drawn in (0 is the TRAIL card itself, then the eleven
-    // operating-system skins), whether the window opens with its animation,
-    // and whether the skins that sit on a desk show the sunset behind the
-    // window or a plain colour. Panels too small for a window keep TRAIL
-    // whatever the pick.
-    uint8_t    alertSkin();
-    void       setAlertSkin(uint8_t id);
-    void       cycleAlertSkin(bool back);
-    bool       alertAnimate();
-    void       toggleAlertAnimate();
-    bool       alertSunset();
-    void       toggleAlertSunset();
-
     // FONTS on the APPEARANCE page: a slider per kind of text, around the
     // size each board was built with. 0..4 for -2..+2; 2 is as built. Theme
     // decides what a step means on this board and how far it can go
     // (Theme::fontDelta(), Theme::fontRange()).
     // TERMINAL is TERMINAL MODE's LOG: its 6x8 font in 10 px rows, or font 2
     // in 18 px rows (what the large panels are built with).
-    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, BUBBLES, XP_TILES, PETS, TERMINAL, COUNT };
+    enum class FontKind : uint8_t { MENUS = 0, TEXT, BUTTONS, TERMINAL, COUNT };
     uint8_t    fontStep(FontKind k);
     void       setFontStep(FontKind k, uint8_t step);
     // And a face: 0 as built, 1 PIXEL, 2 SMOOTH (Theme::fontSmooth()).
@@ -279,28 +112,6 @@ namespace Settings {
     uint8_t    rotation();
     void       saveRotation(uint8_t r);
 
-    // "Boring mode" — all detection features stay exactly as they are,
-    // this only turns off Squachy's on-screen presence (the CLEAR-
-    // screen mascot/animations/speech bubbles and the boot-splash
-    // cameo) for anyone who just wants a plain detector.
-    bool       boringMode();
-    void       toggleBoringMode();
-
-    // SERIOUS MODE (serious.h): the whole board as an instrument, nobody in
-    // it. boringMode() is true while it is on, so all TERMINAL MODE quiets
-    // stays quiet too.
-    // Left out of the RL Phantom's old flash layout, which has no room for it.
-#ifndef SQW_SERIOUS
-#if defined(RLPHANTOM) && !defined(BOOT_SIGNAL)
-#define SQW_SERIOUS 0
-#else
-#define SQW_SERIOUS 1
-#endif
-#endif
-#if SQW_SERIOUS
-    bool       serious();
-    void       setSerious(bool on);
-    bool       seriousAsked();          // the first-boot question has been answered
 #if defined(SQW_SMALL)
     bool       buttonHint();            // true for the first eight pages opened: say what the buttons do
 #endif
@@ -313,11 +124,6 @@ namespace Settings {
     // the same plain colours. MODE steps between them; remembered.
     bool       seriousLog();
     void       setSeriousLog(bool on);
-#else
-    constexpr bool serious() { return false; }
-    constexpr uint8_t seriousLook() { return 0; }
-    constexpr bool seriousLog() { return false; }
-#endif
 
     // 32..255 — floor keeps the backlight from going fully dark and
     // unreadable via the settings screen itself.
@@ -463,8 +269,6 @@ namespace Settings {
     uint8_t     soundMode();
     bool        huntTick();         // HUNT ticks (or buzzes) faster as you close in
     void        toggleHuntTick();
-    uint16_t    huntBest();                       // the quickest catch, in seconds; 0 = none yet
-    bool        huntBest(uint16_t secs);          // a new one; true (and kept) if it beats that
     const char* soundModeName();
     void        cycleSoundMode();
     uint8_t     soundVolume();                    // 0..100
@@ -480,13 +284,6 @@ namespace Settings {
     uint8_t     soundOften();                     // SoundKit::Often
     const char* soundOftenName();
     void        cycleSoundOften();
-    // The show's: a volume for films and bumpers, and whether bumpers (which
-    // nobody asked for) may use it. The switch for both is the TV remote's
-    // SOUND key (ShowMem::sound).
-    uint8_t     showVolume();
-    void        adjustShowVolume(int8_t delta);
-    bool        bumperSound();
-    void        toggleBumperSound();
 
     // ---- LORA ------------------------------------------------------------
     // The wireless slot: OFF, FOCUS on one profile, or SURVEY over the band
@@ -636,34 +433,16 @@ namespace Settings {
     void        toggleLightAlerts();
     bool        lightMessages();         // the unread blink, and squad visits
     void        toggleLightMessages();
-    uint8_t     lightIdle();             // 0 OFF, 1 BREATHE, 2 SOLID
-    void        cycleLightIdle();
 
-    // BANTER, on the APPEARANCE page: how much Squachy talks when nothing is
-    // happening. 0 IMPORTANT (idle chatter off; he still speaks for a catch,
-    // a message, a release, the daily hello), 1 LESS, 2 NORMAL, 3 MORE.
-    // banterScale() is the multiplier on the idle roll's gaps.
-    uint8_t     banter();
-    const char* banterName();
-    void        cycleBanter();
-    float       banterScale();
     // TEXT SPEED, on the FONTS page: how long words stay up, for anybody who
     // wants longer to read them. 0 NORMAL, 1 SLOW (half as long again), 2
-    // SLOWER (twice as long). His bubbles, the pets', pop-up notes, alert
-    // cards, and the NEWSROOM's own clock, which slows a scene with its words.
+    // SLOWER (twice as long): pop-up notes and alert cards.
     uint8_t     textSpeed();
     const char* textSpeedName();
     void        cycleTextSpeed();
     uint32_t    readingMs(uint32_t ms);   // a time meant for reading, at that speed
-    const char* lightIdleName();
-    uint8_t     lightColor();            // 0 THEME, 1..9 fixed colours, 10 BACKGROUND
-    void        cycleLightColor();
-    const char* lightColorName();
     uint8_t     lightBrightness();       // 1..7, caps everything
     void        cycleLightBrightness();
-    // The console's LIGHT <color>: on, solid, that color, full brightness.
-    // False if there is no such color.
-    bool        lightShow(const char* name);
 
     // REMOTE UPDATE: whether a squad update nudge over SquachMesh may start
     // an update on this board. OFF by default -- a board in a pocket that
@@ -683,15 +462,9 @@ namespace Settings {
     bool        sdSave();
     void        toggleSdSave();
 
-    // NEWS FEED: while the boot check is on the saved WiFi, also fetch real
-    // headlines for NEWSROOM from news.squachwatch.com (news_feed.h). Off
-    // from new: it is the board asking a server for something, if only that.
-    bool        newsFeed();
-    void        toggleNewsFeed();
-
     // TIME ZONE: an index into Clock's zone table, applied at load and on
     // every change. UTC until somebody picks one; timeZoneChosen() says
-    // whether anybody has, so Squachy can ask once.
+    // whether anybody has, so the zone card can ask once.
     uint8_t     timeZone();
     const char* timeZoneName();
     void        cycleTimeZone();
@@ -750,15 +523,6 @@ namespace Settings {
     bool     recordersEnabled();
     void     toggleRecorders();
 
-    // How big Squachy is drawn, as a percentage of the size the layout
-    // would otherwise give him. SMALL 70, MEDIUM 85, LARGE 100.
-    //
-    // Only ever at or below 100. The two guards that size him -- one
-    // keeping his crest on screen, one keeping a tall costume's overflow
-    // inside a tenth of his height -- are closed-form solutions for the
-    // full-size case, and every value below it is strictly more
-    // conservative than what they solved for. Above 100 would invalidate
-    // both, which is a different and much larger job.
 #if SQUACH_MESH
     // The two halves of SquachMesh, separately switchable, because they are
     // genuinely different things to consent to.
@@ -771,7 +535,7 @@ namespace Settings {
     // DETECT also defaults off, so the feature as a whole does nothing until
     // it is asked to. One earlier attempt gated only transmit and left
     // detect always on, which was defensible and still wrong: a setting
-    // whose label says off while Squachys keep arriving is a setting that
+    // whose label says off while visitors keep arriving is a setting that
     // lies. Splitting them is the honest version of that argument -- somebody
     // who wants to watch without being seen can now say so.
     bool        meshDetect();
@@ -785,42 +549,6 @@ namespace Settings {
     void        setMeshConsent(bool v);
     const char* meshDetectLabel();
     const char* meshTransmitLabel();
-    // CROWD: how many SquachWatches may be on screen at once, roaming rather
-    // than standing. 1 is the old behaviour -- one visitor, both of them on
-    // the ground. Measured on hardware: eight at the size they shrink to cost
-    // LESS to draw than the two at today's size do (17.6 ms against 29).
-    //
-    // NONE (0) puts nobody else on screen at all -- no visit, no crowd -- for a
-    // bench of boards that should each show just its own Squachy; the badge,
-    // messages and heads-ups still work.
-    //
-    // Any number from one to eight, and EIGHT IS NOT ARBITRARY: the radio's
-    // squad ring holds eight (SQUAD_N in mesh.cpp), so a ninth board in the
-    // room evicts the first. Raising this without raising that would offer a
-    // number the hardware cannot hear.
-    //
-    // Up to four share one row; past four they take two or three, because
-    // five across reads as a queue and four across still reads as a group.
-    uint8_t     meshCrowd();
-    const char* meshCrowdLabel();
-    void        cycleMeshCrowd();
-    // The DESK MODE page's own squad settings, apart from the main screen's.
-    //
-    // deskSquad: whether the squad turns up under the clock at all. Off by
-    // default: the desk is a clock, and somebody who wants a crowd on the
-    // main screen does not necessarily want one under the time.
-    // deskCrowd: HOW MANY for the desk, the same values as meshCrowd(). Until
-    // it is set it follows the main screen's, which is what it used to share.
-    // deskFullVisit: with one visitor, the main screen's whole visit (walk
-    // in, high five, set pieces, emotes) rather than the two of them chatting
-    // in place, bigger, with their words up on the clock.
-    bool        deskSquad();
-    void        toggleDeskSquad();
-    uint8_t     deskCrowd();
-    const char* deskCrowdLabel();
-    void        cycleDeskCrowd();
-    bool        deskFullVisit();
-    void        toggleDeskFullVisit();
     void        cycleMeshDetect();
     void        cycleMeshTransmit();
     // For the one-line summary on the Settings row that opens the menu.
@@ -840,24 +568,8 @@ namespace Settings {
     // sending half needs TRANSMIT like everything else.
     bool        meshHeadsUp();
     void        toggleMeshHeadsUp();
-    // Whether the messages tutorial has run. Set when it STARTS, so a
-    // skipped tutorial counts as seen; "?" on the message screen replays it.
-    bool        meshTutorSeen();
-    void        setMeshTutorSeen();
 #endif
 
-    // The mascot's pace, chosen by eye on a real board (PACE N / TEMPO P on
-    // the console) and kept. Pace: milliseconds between his steps. Tempo: a
-    // percentage on every duration of his -- moods, bubbles, idle gags, the
-    // length of a drop or a stretch -- 100 as written, 70 slower.
-    uint16_t    mascotPaceMs();
-    void        setMascotPaceMs(uint16_t ms);
-    uint8_t     mascotTempoPct();
-    void        setMascotTempoPct(uint8_t pct);
-
-    uint8_t     squachySizePct();
-    const char* squachySizeLabel();
-    void        cycleSquachySize();
     void     toggleType(DetectionType t);
     // Kinds the owner switched off: the two that arrive off do not count.
     bool     typeOffByHand(DetectionType t);
@@ -879,6 +591,4 @@ namespace Settings {
     // 2.5 second window between taps, so they cannot survive a restart by
     // design and are deliberately NOT in it.
     enum class Hunt : uint8_t { EYE_STREAK = 0, COUNT };
-    uint8_t  huntProgress(Hunt h);
-    void     setHuntProgress(Hunt h, uint8_t v);   // writes only on a change
 }

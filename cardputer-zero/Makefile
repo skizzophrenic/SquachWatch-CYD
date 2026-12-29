@@ -136,25 +136,14 @@ LDLIBS := -lSDL2 $(MBEDTLS_LIBS) -lpthread -lasound
 # stand-ins -- detection_sim.cpp (the real detection.cpp below replaces it)
 # and meshcrypto_sim.cpp (the real meshcrypto.cpp replaces it).
 UI_SRCS := $(SRC)/theme.cpp \
-            $(SRC)/art_shelf.cpp \
-            $(SRC)/alley_bg.cpp \
-            $(SRC)/outfit_pack.cpp \
-            $(SRC)/art_packs.cpp \
-            $(SRC)/alley/alley_cat.cpp \
-            $(SRC)/alley/alley_mode.cpp \
             $(SRC)/gnss.cpp \
             $(SRC)/squachy.cpp \
             $(SRC)/squachmesh.cpp \
             $(SRC)/mesh.cpp \
             $(SRC)/goblin.cpp \
-            $(SRC)/december.cpp \
-            $(SRC)/encounters.cpp \
             $(SRC)/meshmsg.cpp \
-            $(SRC)/emote_script.cpp \
-            $(SRC)/crowd_bench.cpp \
             $(SRC)/meshwords.cpp \
             $(SRC)/meshtalk.cpp \
-            $(SRC)/meshtutor.cpp \
             $(SRC)/meshcrypto.cpp \
             $(SRC)/ui_phone.cpp \
             $(SRC)/qwerty.cpp \
@@ -176,48 +165,34 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/blackbox.cpp \
             $(SRC)/fastmem.cpp \
             $(SRC)/log_index.cpp \
-            $(SRC)/bingo.cpp \
-            $(SRC)/ui_bingo.cpp \
             $(SRC)/dex.cpp \
             $(SRC)/regulars.cpp \
             $(SRC)/watch_list.cpp \
             $(SRC)/detection_watch.cpp \
             $(SRC)/places.cpp \
-            $(SRC)/notices.cpp \
-            $(SRC)/ui_dex.cpp \
             $(SRC)/detection_info.cpp \
             $(SRC)/info_card.cpp \
             $(SRC)/device_info.cpp \
-            $(SRC)/idle_events.cpp \
             $(SRC)/ui_clear.cpp \
             $(SRC)/ui_power.cpp \
             $(SRC)/ui_light.cpp \
             $(SRC)/status_light.cpp \
-            $(SRC)/pet.cpp \
             $(SRC)/ui_log.cpp \
             $(SRC)/ui_alert.cpp \
-            $(SRC)/alert_skin.cpp \
-            $(SRC)/alert_skin_roles.cpp \
             $(SRC)/ui_settings.cpp \
             $(SRC)/ui_boot.cpp \
             $(SRC)/ui_colorcheck.cpp \
             $(SRC)/ui_diagnostics.cpp \
             $(SRC)/ui_desk.cpp \
-            $(SRC)/ui_signal.cpp \
-            $(SRC)/theater.cpp \
-            $(SRC)/news_feed.cpp \
-            $(SRC)/show_memory.cpp \
             $(SRC)/ui_zone.cpp \
-            $(SRC)/ui_diary.cpp \
             $(SRC)/ui_hunt.cpp \
-            $(SRC)/ui_outfit.cpp \
-            $(SRC)/ui_outfit_unlock.cpp \
             $(SRC)/ignore_list.cpp \
-            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/say_hi.cpp $(SRC)/ui_sayhi.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
+            $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/say_hi.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \
             $(SRC)/ui_rawscan.cpp \
             $(SRC)/ui_watchalert.cpp \
             $(SRC)/ui_update.cpp \
+            $(SRC)/tube_digits.cpp \
             $(SRC)/ui_nudge.cpp \
             $(SRC)/ui_squadupdate.cpp \
             $(SRC)/ui_invite.cpp \
@@ -238,7 +213,6 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/sound.cpp \
             $(SRC)/my_alerts.cpp \
             $(SRC)/ui_myalerts.cpp \
-            $(SRC)/ui_cryptid_guide.cpp \
             $(CM0)/ota_cm0.cpp
 
 # The radio half: the real engine plus the firmware's SD log (detection.cpp
@@ -313,13 +287,11 @@ OBJS := $(UI_OBJS) $(CM0_OBJS)
 DEPS := $(OBJS:.o=.d)
 
 # Where a .cpp can come from. A same-basename collision would let vpath
-# silently pick the wrong file (src/ ahead of src/alley, which is ahead of
-# nothing): the guard checks alley's names against every directory before
-# it, and the sim/cm0 dirs' against src/.
-vpath %.cpp $(SRC) $(SIM) $(CM0) $(STUB) $(SRC)/alley
+# silently pick the wrong file: the guard checks the sim/cm0 dirs' names
+# against src/.
+vpath %.cpp $(SRC) $(SIM) $(CM0) $(STUB)
 CLASH := $(strip \
-  $(filter $(notdir $(wildcard $(SIM)/*.cpp) $(wildcard $(CM0)/*.cpp) $(wildcard $(STUB)/*.cpp)),$(notdir $(wildcard $(SRC)/*.cpp))) \
-  $(filter $(notdir $(wildcard $(SIM)/*.cpp) $(wildcard $(CM0)/*.cpp) $(wildcard $(STUB)/*.cpp) $(wildcard $(SRC)/*.cpp)),$(notdir $(wildcard $(SRC)/alley/*.cpp))))
+  $(filter $(notdir $(wildcard $(SIM)/*.cpp) $(wildcard $(CM0)/*.cpp) $(wildcard $(STUB)/*.cpp)),$(notdir $(wildcard $(SRC)/*.cpp))))
 ifneq ($(CLASH),)
 $(error same basename across the vpath dirs; vpath would pick the wrong one: $(CLASH))
 endif
@@ -376,18 +348,6 @@ $(OBJ_DIR)/cm0/%.o: %.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
 # TDECK_PLUS (defining TDECK_PLUS itself would drag in its battery, trackball
 # and other board code).
 FW_PATCH := python3 tools/fw_patch.py
-define GPS_MARGIN_CM0
-                               + (gpsLabelShown() ? gpsLabelW() + 2 : 0)   // the GPS label, left of the icons
-#endif
-#if SQUACH_LORA
-                               + cm0LoraPillReserve()   // CM0: the LORA pill, left of the tiles
-endef
-export GPS_MARGIN_CM0
-define PILL_DECL_CM0
-void twatchLoraBadge(TFT_eSPI& t);  // CM0: src/cm0/lora_home.cpp (upstream's is main.cpp's, T-Watch/T-Deck)
-int  cm0LoraPillReserve();          // CM0: the pill's width, for the tiles beside it
-endef
-export PILL_DECL_CM0
 #
 # ui_settings.cpp: the LoRa rows on SETTINGS > SYSTEM (LORA CHATS / LORA /
 # LORA TX). main.cpp already handles all three rows under SQUACH_LORA alone.
@@ -397,58 +357,15 @@ $(OBJ_DIR)/gen/ui_settings.cpp: $(SRC)/ui_settings.cpp tools/fw_patch.py Makefil
 	  '#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the T-Deck'"'"'s LoRa rows (see Makefile)' \
 	  '3:#if defined(SENSE_CYD_APP)' '#if 1   // CM0: the HUMAN SENSING row (see Makefile, GEN_INC)'
 #
-# ui_clear.cpp: the LORA pill on the home screen. Upstream's T-Deck puts it
-# top centre and drops the counter tiles under it; here (user, 2026-11-25) the
-# two share the top row: the pill left, by the menu icon, and the tiles
-# centred in the room left -- reserved through iconMargin, the way upstream
-# reserves the corner GPS label's width. upstream's twatchLoraBadge lives in
-# main.cpp under the T-Deck's #if, so this build's copy is src/cm0/lora_home.cpp's.
-# The free roll's die on the main screen: upstream throws it by a tap (or
-# the P key); the CM0 has no touch, so it is a cursor stop too (user,
-# 2026-11-29). ui_clear.cpp says where the die is now (it moves about);
-# main.cpp's CLEAR stops add it after the watch pill. SELECT taps it, which
-# runs upstream's own uiClearEncounterTap -> freeThrow.
-define DIE_AT_CM0
-// CM0: where the free roll's die is drawn now, for the cursor (see Makefile).
-bool cm0ClearDieAt(int16_t& x, int16_t& y) {
-    if (!s_freeShown || s_freeCx < -500) return false;
-    x = (int16_t)s_freeCx; y = (int16_t)s_freeCy;
-    return true;
-}
-// CM0: the cursor's die stop, where it was put. The die moves about (it
-// plays with Squachy) faster than the stops refresh, so a press there is
-// taken as meaning the die wherever it is now: the free roll's own
-// no-touch throw (uiClearFreeRoll, as the P key), not a hit test.
-static int16_t s_cm0DieStopX = -1000, s_cm0DieStopY = -1000;
-void cm0ClearDieStopAt(int16_t x, int16_t y) { s_cm0DieStopX = x; s_cm0DieStopY = y; }
-bool cm0ClearDieStopTap(int x, int y) {
-    if (!s_freeShown || x != s_cm0DieStopX || y != s_cm0DieStopY) return false;
-    s_freeWant = true; s_freeWantAt = 0;
-    return true;
-}
-// CM0: when TERMINAL MODE's order last changed, for the selftest.
+# ui_clear.cpp: the LORA pill on the home screen (user, 2026-11-25), left by
+# the menu icon. Upstream's twatchLoraBadge lives in main.cpp under the
+# T-Deck's #if, so this build's copy is src/cm0/lora_home.cpp's.
+define SORT_AT_CM0
+void uiClearInfoOnly(bool on) { s_infoOnly = on; }
+// CM0: when the list's order last changed, for the selftest.
 uint32_t cm0TerminalSortAt() { return s_tmSortAt; }
-bool uiClearFreeRoll() {
 endef
-export DIE_AT_CM0
-define DIE_AT_STUB_CM0
-bool uiClearFreeRoll() { return false; }
-bool cm0ClearDieAt(int16_t&, int16_t&) { return false; }   // CM0 (see Makefile)
-void cm0ClearDieStopAt(int16_t, int16_t) {}
-bool cm0ClearDieStopTap(int, int) { return false; }
-uint32_t cm0TerminalSortAt() { return 0; }
-endef
-export DIE_AT_STUB_CM0
-define DIE_STOP_CM0
-        if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill
-        { extern bool cm0ClearDieAt(int16_t&, int16_t&); extern void cm0ClearDieStopAt(int16_t, int16_t);   // CM0: the free roll's die (see Makefile)
-          int16_t dx, dy; if (cm0ClearDieAt(dx, dy)) { add(dx, dy); cm0ClearDieStopAt(dx, dy); } }
-endef
-export DIE_STOP_CM0
-define DIE_TAP_CM0
-                       (uiClearEncounterTap(tp.x, tp.y, now) || cm0ClearDieStopTap(tp.x, tp.y))) {   // CM0: the die stop (see Makefile)
-endef
-export DIE_TAP_CM0
+export SORT_AT_CM0
 # The HUMAN SENSING row (see GEN_INC): upstream's case is under
 # SENSE_CYD_APP (its radio engine); here the row opens the CM0 page, whose
 # BACK comes back to SETTINGS through cm0EnterSettings().
@@ -461,7 +378,6 @@ endef
 export SENSE_ROW_CM0
 define STICK_STOPS_TEST_CM0
 static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag
-bool cm0ClearDieStopTap(int x, int y);   // CM0: patched ui_clear.cpp (see Makefile)
 // CM0: SETTINGS, from the HUMAN SENSING page's BACK (see Makefile).
 static void enterSettings();
 void cm0EnterSettings() { enterSettings(); }
@@ -480,15 +396,8 @@ $(OBJ_DIR)/gen/ui_clear.cpp: $(SRC)/ui_clear.cpp tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
 	  '#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the LORA pill (see Makefile)' \
-	  '3:#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the LORA pill (include, tiles, draw)' \
-	  '                          || Settings::loraListen() != 0   // the LORA pill is up whenever the radio is on (2026-10-15)' \
-	  '                          // CM0: the tiles stay on the top row, beside the pill (iconMargin below)' \
-	  '                               + (gpsLabelShown() ? gpsLabelW() + 2 : 0)   // the GPS label, left of the icons' \
-	  "$$GPS_MARGIN_CM0" \
-	  'void twatchLoraBadge(TFT_eSPI& t);  // main.cpp: LORA n NEW, under it, while chats are unread' \
-	  "$$PILL_DECL_CM0" \
-	  'bool uiClearFreeRoll() {' "$$DIE_AT_CM0" \
-	  'bool uiClearFreeRoll() { return false; }' "$$DIE_AT_STUB_CM0"
+	  '2:#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the LORA pill (include, draw)' \
+	  'void uiClearInfoOnly(bool on) { s_infoOnly = on; }' "$$SORT_AT_CM0"
 
 $(OBJ_DIR)/ui/ui_settings.o $(OBJ_DIR)/ui/ui_clear.o: $(OBJ_DIR)/ui/%.o: $(OBJ_DIR)/gen/%.cpp Makefile $(VERSION_STAMP) $(LORA_FLAG_STAMP)
 	@mkdir -p $(dir $@)
@@ -498,14 +407,13 @@ $(OBJ_DIR)/ui/ui_settings.o $(OBJ_DIR)/ui/ui_clear.o: $(OBJ_DIR)/ui/%.o: $(OBJ_D
 # gap 2). Upstream's loraPageAlertTick and its call in the LORA_CHAT case are
 # T-Deck-only, and enabling them pulls in the T-Deck's whole LoRa state
 # machine (LORA_HOME/SETTINGS pages this build replaces). So the case gets
-# the same gate inline: LORA SETTINGS' ON-SCREEN DETECTIONS, not during
-# onboarding, freshCatch + ALERT FILTER + IGNORE + alertMayInterrupt. The
+# the same gate inline: LORA SETTINGS' ON-SCREEN DETECTIONS, freshCatch + ALERT FILTER + IGNORE + alertMayInterrupt. The
 # harness (main_linux.cpp loraAlertBackTick) is the back point.
 define LORA_CHAT_ALERT_CM0
         case AppState::LORA_CHAT: {
             // CM0: upstream's loraPageAlertTick gate (see Makefile)
             extern bool uiLoraSettingsEditing();   // ui_lorasettings.cpp: no card over a NAME being typed
-            if (Settings::loraAlerts() && !Squachy::onboardingActive() && !uiLoraSettingsEditing()) {
+            if (Settings::loraAlerts() && !uiLoraSettingsEditing()) {
                 const Detection* latest = freshCatch(now);
                 if (latest &&
                     latest->conf >= Settings::minConfidence() && !IgnoreList::silenced(latest->mac) &&
@@ -558,13 +466,11 @@ define LORA_CHATS_BACK_CM0
         Serial.println("[keys] back: no way back here, going home");
 endef
 export LORA_CHATS_BACK_CM0
-# Keyboard reach on lists with tall rows (user, 2026-11-30: SETTINGS >
-# APPEARANCE's THEME, PET, SHADES, BANTER, BACKGROUND LOCK, DET STYLE,
-# SEASONAL... could not be reached by TAB/arrows). stickDropPartial() drops a
+# Keyboard reach on lists with tall rows (user, 2026-11-30: rows of SETTINGS
+# > APPEARANCE could not be reached by TAB/arrows). stickDropPartial() drops a
 # row as "cut off by the edge" when it is under 3/4 of the TALLEST row in
-# view -- and APPEARANCE's OUTFIT and BACKGROUND rows carry previews several
-# rows tall, so every ordinary row beside them was dropped as a sliver and
-# never became a stop. Here a row is partial only if it is the top or bottom
+# view, so an ordinary row beside a much taller one was dropped as a sliver
+# and never became a stop. Here a row is partial only if it is the top or bottom
 # one of its list (only those can be cut) and short against a TYPICAL row
 # (the lower median; the tallest, as upstream, when there are just two).
 # Upstream bug: every board with a short screen.
@@ -589,9 +495,7 @@ $(OBJ_DIR)/gen/main.cpp: $(SRC)/main.cpp tools/fw_patch.py Makefile
 	  '        case AppState::LORA_CHAT: {' "$$LORA_CHAT_ALERT_CM0" \
 	  '#if SQUACH_LORA && defined(TWATCH_S3)' "$$LORA_RADIO_TICK_CM0" \
 	  '        Serial.println("[keys] back: no way back here, going home");' "$$LORA_CHATS_BACK_CM0" \
-	  '        if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill' "$$DIE_STOP_CM0" \
 	  "static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag" "$$STICK_STOPS_TEST_CM0" \
-	  '                       uiClearEncounterTap(tp.x, tp.y, now)) {' "$$DIE_TAP_CM0" \
 	  '        const bool partial = c[i].group >= 0 && members >= 2 && c[i].ht * 4 < maxH * 3;' "$$STICK_PARTIAL_CM0" \
 	  '                        case SettingsRow::POWER_SAVER: enterPower(); break;' "$$SENSE_ROW_CM0"
 

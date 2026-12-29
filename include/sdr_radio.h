@@ -22,9 +22,9 @@
 // The SPECTRUM screen: not the small boards yet (no touch), nor the 3.5" CYD,
 // whose screen is drawn half at a time, nor the CrowPanel 7 and the Wio, whose
 // panels are not TFT_eSPI's (spectrumStrip()). On the classic ESP32 only the
-// new flash layout (BOOT_SIGNAL) has the room.
+// new flash layout has the room, not the old two-slot one (SQW_STEPPING_STONE).
 #if SQW_SDR && !defined(SQW_SMALL) && !defined(CYD35) && !defined(CROWPANEL7) && !defined(WIO_TRACKER_L2_PRO) && \
-    (!defined(CONFIG_IDF_TARGET_ESP32) || defined(BOOT_SIGNAL))
+    (!defined(CONFIG_IDF_TARGET_ESP32) || !defined(SQW_STEPPING_STONE))
 #define SQW_SPECTRUM 1
 #else
 #define SQW_SPECTRUM 0

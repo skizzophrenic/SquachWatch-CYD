@@ -126,18 +126,6 @@ void osWindow(TFT_eSPI& t, int x, int y, int w, int h, const char* name, uint16_
     t.fillRect(x + w - 8, y + 2, 5, 5, Theme::BG); t.drawRect(x + w - 8, y + 2, 5, 5, Theme::WHITE);
 }
 
-struct Startle {   // a startle is a moment, not a state
-    uint32_t lastMotion = 0, until = 0, lastFire = 0; bool was = false, fired = false;
-    bool operator()(uint32_t now, bool motion) {
-        if (motion && !was && (!lastMotion || now - lastMotion > 20000) && (!fired || now - lastFire > 30000)) {
-            until = now + 1200; lastFire = now; fired = true;
-        }
-        if (motion) lastMotion = now;
-        was = motion;
-        return (int32_t)(until - now) > 0;
-    }
-};
-
 // The router keeps one name, picked from its address.
 const char* const CRYPTIDS[16] = { "HEFFER", "ROCKO", "KRUMM", "GROMBLE", "ICKIS", "OBLINA", "STIMPY", "HELGA",
                                    "ARTIE", "DOUG", "DOGMEAT", "CODSWORTH", "VAULT BOY", "DEATHCLAW", "MR HANDY", "BRAHMIN" };
@@ -238,28 +226,28 @@ struct Lay {
     int16_t spX, spY, spW, spH; uint8_t spTop, spRowH;   // SPECTRUM.EXE: newest bars' height, waterfall row height
     int16_t tlX, tlY, tlW, tlH; uint8_t tlCols, tlRows, tlGap, tlKey, tlVal, tlN, tlWhich[4];
     int16_t stX, stY, stW, stH; bool stRain;             // MOTION.EXE
-    int16_t bnX, bnY, bnW, bnH; uint8_t bnHead; bool bnSquachy, bnSub; float bnSq;   // bnSub: the line goes under the headline
+    int16_t bnX, bnY, bnW, bnH; uint8_t bnHead; bool bnSub;   // bnSub: the line goes under the headline
     bool btOn; uint8_t btH, btLabel;                     // the button bar
 };
 const Lay LAYS[] = {
     { 320, 240,   2, 22,  98, 137, 22, 1,  103, 22, 213, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      103, 59, 215, 100, true,   2, 162, 316, 50, HEAD_MD, true,  true,  0.50f,  true,  20, 1 },
+      103, 59, 215, 100, true,   2, 162, 316, 50, HEAD_MD, true,  true,  20, 1 },
     { 400, 240,   2, 22, 130, 137, 22, 1,  135, 22, 263, 34, 4, 1, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      135, 59, 263, 100, true,   2, 162, 396, 50, HEAD_MD, true,  true,  0.50f,  true,  20, 1 },
+      135, 59, 263, 100, true,   2, 162, 396, 50, HEAD_MD, true,  true,  20, 1 },
     { 480, 320,   2, 22, 130, 208, 30, 2,  135, 22, 343, 42, 4, 1, 4, 1, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      135, 68, 343, 162, true,   2, 234, 476, 56, HEAD_LG, true,  true,  0.62f,  true,  22, 2 },
+      135, 68, 343, 162, true,   2, 234, 476, 56, HEAD_LG, true,  true,  22, 2 },
     { 240, 240,   2, 22,  66, 135, 18, 1,   71, 22, 167, 30, 2, 1, 3, 1, 2, 2, { TL_NOW, TL_MARGIN },
-       71, 55, 167, 102, true,   2, 159, 236, 51, HEAD_MD, true,  true,  0.46f,  true,  20, 1 },
+       71, 55, 167, 102, true,   2, 159, 236, 51, HEAD_MD, true,  true,  20, 1 },
     { 240, 135,   2, 22,  66,  87, 14, 1,   71, 22, 167, 20, 2, 1, 3, 1, 1, 2, { TL_NOW, TL_MARGIN },
-       71, 45, 167,  64, true,   2, 111, 236, 22, HEAD_SM, false, false, 0.30f,  false, 16, 1 },
+       71, 45, 167,  64, true,   2, 111, 236, 22, HEAD_SM, false,  false, 16, 1 },
     { 640, 360,   2, 22, 196, 248, 34, 2,  202, 22, 436, 50, 4, 1, 4, 2, 3, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-      202, 76, 436, 194, true,   2, 274, 636, 56, HEAD_LG, true,  true,  0.66f,  true,  22, 2 },
+      202, 76, 436, 194, true,   2, 274, 636, 56, HEAD_LG, true,  true,  22, 2 },
     // Upright 2.4/2.8in (#133). The AWOK has no rotate button and its touch is
     // calibrated upright only, so "turn the board sideways" left it stuck. The
     // 240x240 row with the extra 80 px given to the spectrum, all four tiles
     // and a taller banner.
     { 240, 320,   2, 22,  66, 204, 22, 1,   71, 22, 167, 62, 2, 2, 3, 1, 2, 4, { TL_NOW, TL_FLOOR, TL_PEAK, TL_MARGIN },
-       71, 88, 167, 138, true,   2, 230, 236, 50, HEAD_MD, true,  true,  0.46f,  true,  28, 1 },
+       71, 88, 167, 138, true,   2, 230, 236, 50, HEAD_MD, true,  true,  28, 1 },
 };
 // A panel with its own row is drawn as it is, upright or not.
 bool hasRow(int w, int h) {
@@ -565,23 +553,13 @@ void banner(TFT_eSPI& t, uint32_t now) {
     const SenseReport& s = SenseStore::last();
     const uint32_t since = SenseStore::sinceMotion(now);
     if (L.bnSub) {
-        subLine(t, bx + 9, by + bh - 11, w.sub, Theme::WHITE, L.bnSquachy ? bx + bw - 44 : bx + bw - 6);   // clear of Squachy
+        subLine(t, bx + 9, by + bh - 11, w.sub, Theme::WHITE, bx + bw - 6);
         if (SenseStore::fresh(now) && s.presence && s.state != SENSE_STATE_MOTION && since >= 1500 && since < HOLD_MS) {   // how long until it lets go
             const int rx = bx + 7 + headlineWidth(w.w, L.bnHead) + 18, ry = hy + asc / 2;
             arc(t, rx, ry, 9, 0, 6.2832f, mixc(Theme::BG, Theme::PURPLE, 90), 3);
             arc(t, rx, ry, 9, -1.5708f, -1.5708f + 6.2832f * (1.0f - since / (float)HOLD_MS), Theme::VAPOR_PINK, 3);
         }
     }
-    if (!L.bnSquachy) return;
-    using VP = Squachy::VisitPose;
-    static Startle startle;
-    const bool moving = SenseStore::fresh(now) && s.state == SENSE_STATE_MOTION;
-    const VP pose = startle(now, moving) ? VP::STARTLED
-                  : moving ? VP::POINT
-                  : s.presence ? VP::CROUCH
-                  : (since == UINT32_MAX || since > 120000) ? VP::SLEEPY : VP::NONE;
-    // He pops up out of the band at the right.
-    Squachy::drawWaving(t, bx + bw - 22, by + bh - 2, now, L.bnSq, nullptr, false, 0, false, 34, false, false, false, pose);
 }
 
 void buttons(TFT_eSPI& t) {

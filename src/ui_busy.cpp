@@ -1,4 +1,4 @@
-// SquachWatch-CYD — WHILE YOU WERE BUSY, and the proof that it is listening
+// SquachWatch-CYD — WHILE YOU WERE BUSY
 #include "ui_busy.h"
 #include "cold_ram.h"
 #include "ignore_list.h"
@@ -52,10 +52,6 @@ void uiBusyTick(TFT_eSPI& t, uint32_t now) {
     MeshUi::page(t, now, MeshUi::headH());
     // Him on the left where the panel is wide enough to have a left.
     int x = 0;
-    if (w >= 300 && !small && !Settings::serious()) {
-        x = w * 26 / 100;
-        MeshUi::stand(t, nullptr, x / 2 + 2, MeshUi::bar(t, 0, 2).y - 8, now, (float)x / 78.0f);
-    }
     char s[36], a[20];
     snprintf(s, sizeof s, "+%d MORE", s_total - show);
     MeshUi::header(t, w < 262 && MeshUi::headH() > 20 ? "WHILE BUSY" : "WHILE YOU WERE BUSY", s_total > show ? s : nullptr, Theme::BI_WARN);
@@ -88,33 +84,4 @@ void uiBusySeen(DetectionEngine& eng) {
             if (d && d->owed && !d->active && d->type == s_row[i].type && !memcmp(d->mac, s_row[i].mac, 6))
                 eng.owedSet(d->mac, d->type, MustHear::PAID);
         }
-}
-
-void uiListenRow(TFT_eSPI& t, uint32_t now, uint32_t wifiAt, uint32_t bleAt, int bottom) {
-    auto when = [&](char* out, size_t n, const char* what, uint32_t at) {
-        const uint32_t s = (now - at) / 1000;
-        if (!at)          snprintf(out, n, "%s NOTHING YET", what);
-        else if ((int32_t)(now - at) < 1500) snprintf(out, n, "%s NOW", what);
-        else if (s < 600) snprintf(out, n, "%s %luS AGO", what, (unsigned long)s);
-        else              snprintf(out, n, "%s %luM AGO", what, (unsigned long)(s / 60));
-    };
-    char a[26], b[26];
-    when(a, sizeof a, "WIFI", wifiAt);
-    when(b, sizeof b, t.width() < 300 ? "BT" : "BLUETOOTH", bleAt);
-    const bool two = t.width() < 260;                       // upright: the times under the word
-    const int x = 6, w = t.width() - 12, h = two ? 28 : 18, y = bottom - h;
-    t.setTextFont(1);
-    t.setTextSize(1);
-    t.setTextWrap(false);
-    t.fillRect(x, y, w, h, Theme::BG);
-    t.drawRect(x, y, w, h, Theme::GREEN);
-    t.fillCircle(x + 9, y + 8, (now / 600) & 1 ? 4 : 2, Theme::GREEN);
-    t.setTextColor(Theme::GREEN);
-    t.setCursor(x + 18, y + 5);
-    t.print("LISTENING");
-    t.setTextColor(Theme::WHITE);
-    const int bw = t.textWidth(a) + 12 + t.textWidth(b);
-    const int tx = two ? x + 6 : x + w - 6 - bw, ty = two ? y + 16 : y + 5;
-    t.setCursor(tx, ty); t.print(a);
-    t.setCursor(tx + t.textWidth(a) + 12, ty); t.print(b);
 }

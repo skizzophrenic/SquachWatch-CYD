@@ -29,9 +29,8 @@ void buttonRects(int cx0, int cy0, int& px, int& okx, int& okw, int& nx, int& by
 }
 }  // namespace
 
-// Not over the first-boot walkthrough: a board that hears the time that early
-// asks once he has finished.
-bool uiZoneCardWanted() { return Clock::trusted() && !Settings::timeZoneChosen() && !Squachy::onboardingActive(); }
+// Asked once the board has heard the time, until somebody answers.
+bool uiZoneCardWanted() { return Clock::trusted() && !Settings::timeZoneChosen(); }
 
 void uiZoneCardDraw(TFT_eSPI& t, uint32_t now) {
     (void)now;

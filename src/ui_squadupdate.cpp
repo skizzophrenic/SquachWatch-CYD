@@ -16,7 +16,6 @@
 #include <string.h>
 
 namespace {
-int btnH() { return Theme::dialogBtnH(28); }
 const int SLOP  = 6;
 const uint8_t TALLY_N = 8;
 
@@ -132,8 +131,6 @@ void uiSquadUpdateTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
                                                                                               : "None of your networks are in range.");
         y = MeshUi::words(t, w / 2, y + rh + (tiny ? 2 : 5), w - 16, buf, Theme::CYAN, 2);
         if (!tiny) y = MeshUi::words(t, w / 2, y, w - 16, "Boards with their own WiFi use that.", Theme::W95_LIGHT, 2);
-        const float k = std::min((floor - y - 4) / 66.0f, 2.4f);
-        if (k > 0.6f && !Settings::serious()) MeshUi::stand(t, nullptr, w / 2, floor, now, k);
     } else {
         const uint32_t left = (now - s_sentAt < 60000u) ? (60000u - (now - s_sentAt)) / 1000u : 0;
         if (left) snprintf(buf, sizeof buf, "Sent. On the air for %lu s more.", (unsigned long)left);

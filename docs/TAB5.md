@@ -32,7 +32,7 @@ later, and with nobody at the screen it carries on after half a minute.
 
 | | State |
 |---|---|
-| Screen, landscape 1280×720 | Works. 60 fps on a still background, about 19 fps on an animated one |
+| Screen, landscape 1280×720 | Works. 60 fps on a still picture, about 19 fps when the whole screen changes |
 | Touch | Works. Capacitive, no calibration |
 | WiFi detection | Works, through the C6 |
 | Bluetooth detection | Works, through the C6 |
@@ -98,22 +98,10 @@ and four times the drawing for the same layouts.
 - **TFT_eSPI is kept as a type, not a driver.** Every UI function takes a
   `TFT_eSPI&`, so the class stays; `include/tab5_display.h` makes its bus calls
   inert and `extra_script.py` lets it compile for a chip it has never heard of.
-- **Backgrounds fill the whole 640×360.** Four of them were drawn into
-  buffers sized for the 3.5"'s 480 or the 2.8"'s 320, and left part of the
-  Tab5 bare: the glyph rain and the fire covered the left half, the terminal
-  left its right third and lower half empty, and the toasters were thin on the
-  ground. `src/theme.cpp` now sizes those buffers from `SQW_BG_MAX_W` (640
-  here) and draws twice the toasters, stars and flames (`SQW_BG_DENSITY`).
-  Every other board's backgrounds render pixel-for-pixel the same as before
-  (`sim/bg_before_after.sh`). On the board: terminal 31–44 fps, toasters 24,
-  glyph rain 15, fire 11.
 - **Its own starting sizes.** On a fresh Tab5 the FONTS page starts with
-  button labels one step bigger and the counter tiles one step smaller,
-  picked by comparing every step on the real screens
-  (`sim/render_tab5_scale.sh`, which renders them with `squachsim-tab5` from
-  `sim/build_tab5_sim.sh`). The owl, the wolf and the snow riders speak in
-  the pets' text size on every board now, so FONTS > PETS moves them too.
-- **Why animated backgrounds are slower:** the cost is the CPU writing into
+  button labels one step bigger, picked by comparing every step on the real
+  screens.
+- **Why a full redraw is slower:** the cost is the CPU writing into
   PSRAM while the DSI engine is reading the same memory, about 30 ms for a
   full 1.8 MB frame. The P4's 2D hardware (the PPA, which scales and rotates)
   is the next thing to try.
@@ -312,5 +300,5 @@ seconds; it was missed once and caught on a rerun.
 
 ## Not done yet
 
-Power button, portrait, the PPA for faster animated
-backgrounds, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)
+Power button, portrait, the PPA for faster full
+redraws, and updates over WiFi or Bluetooth. (The SD card came in v1.56.0.)

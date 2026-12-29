@@ -70,17 +70,5 @@ inline bool ints(const char* s, int* v, int n) {
     return true;
 }
 
-// One word (no spaces) into out, at most cap-1 characters, like %11s.
-inline const char* token(const char* s, char* out, size_t cap) {
-    s = skipSp(s);
-    if (!s || !*s || !cap) return nullptr;
-    size_t n = 0;
-    while (*s && *s != ' ' && *s != '\t' && *s != '\r' && *s != '\n') {
-        if (n + 1 < cap) out[n++] = *s;
-        s++;
-    }
-    out[n] = 0;
-    return s;
-}
 
 }  // namespace ScanNum

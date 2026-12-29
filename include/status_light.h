@@ -34,7 +34,6 @@ namespace StatusLight {
 // about a transition it might otherwise miss.
 struct Context {
     bool     alert;         // the ALERT card is on screen
-    uint16_t alertColor;    // Theme::colorFor(type), RGB565
     bool     police;        // police gear: its card is up, or waiting to come up
     bool     policeNear;    // ...and it is still being heard
     bool     unread;        // MeshTalk::inbox().unread

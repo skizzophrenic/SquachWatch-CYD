@@ -42,10 +42,8 @@ extern void simCardKey(int what, bool down);   // the harness' card keys (main.c
 #include <string>
 #include "ui_phone.h"
 #include "squachy.h"
-#include "encounters.h"
 #include "ui_clear.h"
 uint8_t cm0StickStops(int16_t* xs, int16_t* ys, uint8_t cap, uint8_t* cur);   // patched main.cpp: the stops, and the cursor's
-bool cm0ClearDieAt(int16_t& x, int16_t& y);                     // patched ui_clear.cpp
 uint32_t cm0TerminalSortAt();                                   // patched ui_clear.cpp
 
 extern TFT_eSPI* canvas;
@@ -620,8 +618,8 @@ void testLoraPageAlert() {
     check(state == AppState::LORA_CHAT && cm0::loraPageUp(), "lora alert: dismissed -> back on the LORA page");
     simCardKey(3, true);   // BACK off the page: home, and no bounce back
     advance(500);
-    // Home -- where the firmware may push its own screen (this AirTag earns an
-    // OUTFIT UNLOCKED): either way not bounced back, and the page is down.
+    // Home, or a screen the firmware pushed over it: either way not bounced
+    // back, and the page is down.
     check(state != AppState::LORA_CHAT && !cm0::loraPageUp(),
           "lora alert: BACK from the page leaves it (no bounce back, page down)");
 }
@@ -672,42 +670,7 @@ void testPhoneName() {
     check(state != AppState::PHONE, "phone: BACK works after the ENTER that opened it");
 }
 
-// The free roll's die on the main screen (upstream: a tap or the P key) is a
-// cursor stop on the CM0, which has no touch: SELECT on it throws it.
-void testFreeRollDie() {
-    while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
-    const bool zoneWas = Settings::timeZoneChosen();
-    Settings::markTimeZoneChosen();      // the first-boot zone card off: it takes the stops
-    // The first-boot walkthrough takes every tap on this screen (a device
-    // that has been used is long past it): tap it through.
-    for (int i = 0; i < 30 && Squachy::onboardingActive(); i++) {
-        simCardKey(0, true); advance(150); simCardKey(0, false); advance(400);
-    }
-    check(!Squachy::onboardingActive(), "free roll: (the first-boot walkthrough is done)");
-    Encounters::setFree(true);
-    int16_t dx = 0, dy = 0;
-    for (int i = 0; i < 40 && !cm0ClearDieAt(dx, dy); i++) advance(250);
-    check(cm0ClearDieAt(dx, dy), "free roll: the die is on the main screen");
-    advance(1500);                       // it rolls in from the edge
-    cm0ClearDieAt(dx, dy);
-    int16_t xs[24], ys[24];
-    const uint8_t n = cm0StickStops(xs, ys, 24, nullptr);
-    int at = -1;
-    for (uint8_t i = 0; i < n; i++) if (abs(xs[i] - dx) <= 8 && abs(ys[i] - dy) <= 8) at = i;
-    check(at >= 0, "free roll: the die is a cursor stop");
-    // Step the cursor onto it and press: upstream's tap throws it.
-    for (int i = 0; i <= at; i++) { simCardKey(1, true); advance(STEP_MS * 3); }
-    { uint8_t cur = 0; cm0StickStops(xs, ys, 24, &cur); check(at >= 0 && cur == at, "free roll: NEXT brings the cursor to the die"); }
-    advance(600);                        // a person's pause: the screen's tap debounce
-    simCardKey(0, true); advance(STEP_MS * 4); simCardKey(0, false);
-    advance(STEP_MS * 4);
-    check(!Encounters::freeReady() || !cm0ClearDieAt(dx, dy), "free roll: SELECT on the die throws it");
-    Encounters::setFree(false);
-    if (!zoneWas) Settings::unmarkTimeZoneChosen();
-    advance(4000);
-}
-
-// TERMINAL MODE: its column headings are cursor stops, and a press taps the
+// The home list: its column headings are cursor stops, and a press taps the
 // heading's centre. The TIME heading sits inside the menu icon's oversized
 // tap box (55x50) on this 170-row screen, which opened SETTINGS instead of
 // sorting (user, 2026-11-29).
@@ -715,7 +678,6 @@ void testTerminalTimeHeading() {
     while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
     const bool zoneWas = Settings::timeZoneChosen();
     Settings::markTimeZoneChosen();      // the first-boot zone card off: it takes the stops
-    if (!Settings::boringMode()) Settings::toggleBoringMode();
     advance(1500);
     int16_t xs[24], ys[24];
     uint8_t cur = 0;
@@ -746,7 +708,6 @@ void testTerminalTimeHeading() {
     advance(STEP_MS * 6);
     check(state == AppState::SETTINGS, "terminal: the menu icon still opens SETTINGS");
     while (state != AppState::CLEAR) { simCardKey(3, true); advance(500); }
-    Settings::toggleBoringMode();
     if (!zoneWas) Settings::unmarkTimeZoneChosen();
     advance(500);
 }
@@ -771,7 +732,7 @@ void openSettingsFromHome() {
 }
 
 // SETTINGS > APPEARANCE: NEXT from the top reaches every row on the page
-// (user, 2026-11-30: THEME and others could not be reached by TAB/arrows).
+// (user, 2026-11-30: some could not be reached by TAB/arrows).
 void testAppearanceReach() {
     openSettingsFromHome();
     check(state == AppState::SETTINGS, "appearance: SETTINGS opens from the home screen");
@@ -794,12 +755,8 @@ void testAppearanceReach() {
         }
         simCardKey(1, true); advance(STEP_MS * 3); simCardKey(1, false); advance(STEP_MS * 3);
     }
-    // Every row the page draws here (LAVA LAMP needs a battery source, which
-    // --selftest has none of; PET is on the main list on this board).
-    const SettingsRow want[] = { SettingsRow::SQUACHY_SIZE, SettingsRow::OUTFIT, SettingsRow::SHADES_COLOR,
-                                 SettingsRow::BANTER, SettingsRow::THEME, SettingsRow::BACKGROUND,
-                                 SettingsRow::BACKGROUND_LOCK, SettingsRow::DET_STYLE, SettingsRow::SEASONAL,
-                                 SettingsRow::BRIGHTNESS, SettingsRow::INVERT, SettingsRow::RGB_SWAP,
+    // Every row the page draws here .
+    const SettingsRow want[] = { SettingsRow::BRIGHTNESS, SettingsRow::INVERT, SettingsRow::RGB_SWAP,
                                  SettingsRow::ROTATION_LOCK, SettingsRow::STATUS_LIGHT, SettingsRow::FONTS };
     for (SettingsRow r : want) {
         char msg[64];
@@ -854,11 +811,6 @@ int runSelftest(void (*step)()) {
     testSquadTx();
     testComingSoon();
     testSense();
-    // The HOLIDAY card (Dec 1-26) replaces the home screen's stops with its
-    // two buttons; the home-screen tests below want the plain screen, and
-    // none of them is about the holiday look.
-    Settings::setSeasonal(false);
-    testFreeRollDie();
     testTerminalTimeHeading();
     testAppearanceReach();
     testSensingRow();

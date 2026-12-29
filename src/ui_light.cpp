@@ -13,11 +13,8 @@
 static const int TOP_MARGIN = 16;
 static int g_scroll = 0;
 
-// The light rests dark in TERMINAL and SERIOUS MODE (status_light.cpp), so what
-// it does at idle is left out there.
-static bool idleHidden() { return uiSettingsFunHidden(); }
-static uint8_t rowCount() { return (uint8_t)LightRow::COUNT - (idleHidden() ? 2 : 0); }
-static LightRow rowAt(uint8_t i) { return (LightRow)(idleHidden() && i >= (uint8_t)LightRow::IDLE ? i + 2 : i); }
+static uint8_t rowCount() { return (uint8_t)LightRow::COUNT; }
+static LightRow rowAt(uint8_t i) { return (LightRow)i; }
 
 #if !SQW_GRID
 static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int& rowH) {
@@ -58,17 +55,6 @@ static void rowContent(LightRow r, char* valBuf, size_t valBufN,
             break;
         case LightRow::MESSAGES:
             label = "MESSAGES"; value = Settings::lightMessages() ? "ON" : "OFF";
-            break;
-        case LightRow::IDLE:
-            label = "IDLE"; value = Settings::lightIdleName();
-            break;
-        case LightRow::IDLE_COLOR:
-		#if defined(ZLX_ESP32_2)
-            label = "IDLE LEVEL";
-		#else
-			label = "IDLE COLOR";
-		#endif
-            value = Settings::lightColorName();
             break;
         case LightRow::BRIGHTNESS:
             label = "BRIGHTNESS";
@@ -124,23 +110,7 @@ void uiLightTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     int top, bodyBottom, rowH;
     computeGeom(t, h, top, bodyBottom, rowH);
 
-    Theme::Palette saved = Theme::dimPaletteForOverlay(179);
-    const int bgTop = 0;
-    if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
-        case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TOASTERS:  Theme::drawFlyingToasters(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::AQUARIUM:  Theme::drawAquarium(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TERMINAL:  Theme::drawTerminalLog(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIREFLIES: Theme::drawFireflies(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIRE:      Theme::drawFire(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SNOWFALL:  Theme::drawSnowfall(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SPECTRUM:  Theme::drawGibson(t, now, bgTop, bodyBottom, eng); break;
-        case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
-        default:                              Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
-    }
-    Theme::restorePalette(saved);
+    Theme::pageBackdrop(t);
 
     Theme::drawTitleBar(t, ">> STATUS LIGHT <<");
     Theme::titleStrip(t, "STATUS LIGHT");

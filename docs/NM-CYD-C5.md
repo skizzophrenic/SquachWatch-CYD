@@ -60,7 +60,7 @@ esptool --port COM5 --baud 460800 --chip esp32c5 write-flash \
 `firmware.factory.bin` is those same four padded into one contiguous image
 from 0x0, so it also covers **0x9000–0xe000, which is NVS**. Flashing it wipes
 settings, the touch calibration, the PIN and its duress twin, mesh pairings and
-Squachy's stats. The symptom is the board running the five-target calibration
+the lifetime counts. The symptom is the board running the five-target calibration
 again as though it were brand new, which reads as "the calibration did not
 save" rather than as "the flash erased it". The four-part write leaves the gap
 alone and settings survive.
@@ -295,7 +295,7 @@ Too fast shows as torn or speckled rows, never a blank screen.
 
 ### What is the limit now
 
-`bg 20.0 ms` against `push 19.8 ms`: the digital-rain background now costs as
+`bg 20.0 ms` against `push 19.8 ms`: drawing a full animated frame now costs as
 much as the whole SPI transfer. Past this point the work is in the renderer,
 on a single core, not on the bus.
 

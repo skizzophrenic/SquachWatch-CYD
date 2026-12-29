@@ -26,7 +26,6 @@ static float fit(const char* s, int cap, int maxW, int& y0, int& y1) {
 // Under twelve rows the face breaks up. The 5x7 font, drawn twice for weight, then,
 // where it fits.
 static bool tiny(const char* s, float k, int y0, int y1, int maxW) { return (y1 - y0) * k < 12 && smallW(s, 1) < maxW; }
-int bigW(const char* s, int cap, int maxW) { int y0, y1; const float k = fit(s, cap, maxW, y0, y1); return tiny(s, k, y0, y1, maxW) ? smallW(s, 1) + 1 : (int)(Theme::bangersTextWidth(s, Theme::BangersSize::LG) * k); }
 int bigH(const char* s, int cap, int maxW) { int y0, y1; const float k = fit(s, cap, maxW, y0, y1); return (int)((y1 - y0) * k); }
 int big(TFT_eSPI& t, int x, int y, const char* s, int cap, int maxW, uint16_t c, int at, int outline, uint16_t oc) {
     int y0, y1; const float k = fit(s, cap, maxW, y0, y1); const int rows = (int)((y1 - y0) * k + 0.5f);

@@ -3,8 +3,8 @@
 // What it is, how near and which way it is going, the last minute of signal,
 // where to look for it and what to do about it; or, for something that came
 // along with you, the way it took. Five buttons: RING (or HUNT), WATCH,
-// SNOOZE, IGNORE, INFO. How it looks is Settings > APPEARANCE > ALERT CARD
-// (alert_skin.h); police gear has a card of its own (police_card.h).
+// SNOOZE, IGNORE, INFO. It is drawn by ui_serious.cpp from the plain data in
+// alert_skin.h; police gear has a card of its own (police_card.h).
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>
@@ -66,7 +66,6 @@ bool uiAlertHitSnooze(int x, int y, int screenW, int screenH);
 bool uiAlertHitIgnore(int x, int y, int screenW, int screenH);
 bool uiAlertRingShown();
 bool uiAlertHitRing(int x, int y, int screenW, int screenH);
-bool uiAlertHitSayHi(int x, int y, int w, int h);    // the same slot, on a Pwnagotchi's card (say_hi.h)
 bool uiAlertRingCentre(int screenW, int screenH, int& cx, int& cy);
 void uiAlertSetRinging(bool on);
 // The +N MORE chip, when a queue is showing.
@@ -77,24 +76,6 @@ int  uiAlertHitSnoozeChip(int x, int y, int screenW, int screenH);
 // five buttons left to right, then the queue chip when it is up.
 uint8_t uiAlertStops(int screenW, int screenH, int16_t* xs, int16_t* ys, uint8_t cap);
 
-// The card's skin (Settings > APPEARANCE > ALERT CARD, see alert_skin.h) reads
-// the 8-bit frame back for its glass and scanlines. The board's frame, when it
-// draws the whole screen in one; nullptr otherwise.
-void uiAlertSetFrame(uint8_t* buf, int w, int h);
-// ALERT CARD's PREVIEW: a made-up AirTag that has been following for 41
-// minutes, so the chosen skin can be seen without waiting for a real one.
-// uiAlertSetPreview(true) after uiAlertInit() with it; the card then reads
-// FOLLOWING whatever the trail engine would say about a row it has never seen.
-void uiAlertMakeSample(Detection& d);
-void uiAlertSetPreview(bool on);
-// Squachy comes up close with this card for its first second. The caller says
-// when (DetectionEngine::firstCard); never on one opened by hand.
-void uiAlertSetArrive(bool on);
-bool uiAlertPreviewing();
-// The style browser's strip along the bottom: the style's name, which of the
-// twelve, and an arrow in each corner. A tap on an arrow steps the style (and
-// keeps it) and restarts the card's opening: true. Anywhere else: false.
-bool uiAlertPreviewArrow(int x, int y, int screenW, int screenH);
 // A card opened by hand -- holding a LOG row -- rather than by a catch. For a
 // tracker its third button is HUNT instead of SNOOZE: the first is RING, and
 // hunting a tag you looked up on purpose is likelier than snoozing it.

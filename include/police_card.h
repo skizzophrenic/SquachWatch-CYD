@@ -48,7 +48,6 @@ void forget();   // the log was cleared
 void track(const DetectionEngine& eng, uint32_t now);
 // The strip, over a home screen. `whole`: the show, whose top corners are free.
 void strip(TFT_eSPI& t, uint32_t now, bool whole);
-bool stripUp();   // is there one (or its SIGNAL GONE) to draw right now?
 bool near();      // is one of them still being heard?
 // The same strip for one still waiting for its card, over a screen no card may
 // take (HUNT, something being typed).

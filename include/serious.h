@@ -1,14 +1,11 @@
-// SquachWatch-CYD -- SERIOUS MODE: the same detector with nobody in it.
+// SquachWatch-CYD -- the look of the main screens: an instrument's.
 //
-// One switch for the whole board. It quiets everything TERMINAL MODE quiets
-// (Settings::boringMode() is true while it is on) and then replaces the
-// startup, home, alert, HUNT and LOG screens with an instrument's. Every
-// other screen keeps its layout and takes the plain colours, the plain
-// buttons and an empty backdrop from theme.cpp. No detection, alert or
-// setting behaves differently: these are pictures over the same touch code.
+// The startup, home, alert, HUNT, LOG, MORE INFO and desk screens are drawn
+// here. Every other screen has its own layout and takes the plain colours, the
+// plain buttons and an empty backdrop from theme.cpp. These are pictures over
+// the touch code, no more.
 //
 // Everything here is drawn in colours an 8-bit frame holds exactly.
-// -DSQW_SERIOUS=0 builds a firmware without any of it.
 #pragma once
 #include <stdint.h>
 #include "state.h"
@@ -33,9 +30,7 @@ void logRow(TFT_eSPI& t, const Detection& d, int y, int h, int w);
 uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]);   // MORE INFO; returns its pages
 void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting, int bottom);   // leftMs < 0: no timer running
 void logEmpty(TFT_eSPI& t, int top, int bottom);
-void ask(TFT_eSPI& t, uint32_t now);         // first boot: Squachy, or just the tool
-int  askHit(int x, int y, int w, int h);     // 0 Squachy, 1 serious, -1 neither
-void tour(TFT_eSPI& t);                      // the page after SERIOUS is picked for the first time: where everything is
+void tour(TFT_eSPI& t);                      // the page after the first boot: where everything is
 bool tourHit(int x, int y);                  // on its START, while it is the page last drawn
 uint16_t look(uint16_t c);                   // a colour as the picked look shows it
 }

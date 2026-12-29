@@ -52,7 +52,7 @@ void page(TFT_eSPI& t, uint32_t now, int y0) {
     const int w = t.width(), h = t.height(), d = h - y0;
     t.fillRect(0, y0, w, d, Theme::BG);
 #if !defined(SQW_SMALL)
-    if (Settings::serious()) return;
+    return;
     const uint16_t c = face(80);
     for (int i = -6; i <= 6; i++) t.drawLine(w / 2 + i * w / 13, y0, w / 2 + i * w * 2 / 5, h, c);
     for (int k = 0; k < 6; k++) {                      // rows of it, coming this way
@@ -148,18 +148,9 @@ int words(TFT_eSPI& t, int cx, int y, int w, const char* s, uint16_t col, uint8_
 
 void empty(TFT_eSPI& t, uint32_t now, const List& l, const char* says, const char* shorter) {
     const int w = t.width(), foot = bar(t, 0, 1).y - 6, room = foot - l.top;
-    const bool him = !Settings::serious() && room >= 110, beside = him && w >= 300 && w > t.height();
     const char* s = room >= 110 ? says : shorter;
-    const int side = beside ? w * 36 / 100 : 0;
     textOn(t);
-    char probe[7][48];
-    const int bh = Theme::wrapText(t, s, std::min(w - side - 24, 47 * t.textWidth("M")), probe, 7) * (t.fontHeight() + 1) + 14;
-    if (him) {                                             // his hair and a hat stand higher than he does
-        const int tall = beside ? room : room - bh;
-        stand(t, nullptr, beside ? side / 2 : w / 2, foot, now, std::min(std::min(tall / 86.0f, (beside ? side : w) / 46.0f), 2.6f));
-        textOn(t);
-    }
-    bubble(t, side + 6, -(l.top + 2), w - side - 12, s, false, face(110), 7);
+    bubble(t, 6, -(l.top + 2), w - 12, s, false, face(110), 7);
     t.setTextFont(1);
 }
 
@@ -174,24 +165,7 @@ Rect bar(int sw, int sh, uint8_t i, uint8_t n) {
     return { (int16_t)a, (int16_t)y, (int16_t)(e - a), (int16_t)bh };
 }
 void button(TFT_eSPI& t, const Rect& r, const char* label, bool lit) {
-    static const struct { const char* s; uint8_t pic; } W[] = {
-        { "SEND", Theme::BI_SEND }, { "TYPE", Theme::BI_TYPE }, { "EDIT", Theme::BI_TYPE }, { "FILL", Theme::BI_PEN }, { "HUNT", Theme::BI_HUNT },
-        { "HUNTING", Theme::BI_HUNT }, { "ROLL", Theme::BI_DICE }, { "REROLL", Theme::BI_DICE }, { "RANDOM", Theme::BI_DICE }, { "ENTER", Theme::BI_TYPE },
-        { "ADD", Theme::BI_PLUS }, { "MEMBER", Theme::BI_CHECK }, { "USE", Theme::BI_CHECK }, { "ACCEPT", Theme::BI_CHECK }, { "MATCHES", Theme::BI_CHECK },
-        { "YES", Theme::BI_CHECK }, { "NOW", Theme::BI_CHECK }, { "GOT IT", Theme::BI_CHECK }, { "SAVE MORE", Theme::BI_BATTERY }, { "STATS", Theme::BI_STAR }, { "NEW", Theme::BI_DICE }, { "NAME", Theme::BI_PEN }, { "DONE", Theme::BI_CHECK }, { "OK", Theme::BI_CHECK }, { "NO", Theme::BI_CROSS }, { "SKIP", Theme::BI_CROSS },
-        { "DECLINE", Theme::BI_CROSS }, { "CANCEL", Theme::BI_CROSS }, { "FORGET", Theme::BI_CLEAR }, { "INVITE", Theme::BI_HOME }, { "VISITING", Theme::BI_HOME },
-        { "LINES", Theme::BI_LOG }, { "SHOW PHRASE", Theme::BI_LOG }, { "REMOVE", Theme::BI_CLEAR }, { "LABEL", Theme::BI_PEN },
-        { "RESCAN", Theme::BI_SCAN }, { "EQUIP", Theme::BI_CHECK }, { "INSTALL", Theme::BI_CHECK }, { "REINSTALL", Theme::BI_CHECK } };
-    char s[16]; size_t k = 0;                          // "[ SEND ]" -> "SEND"
-    for (const char* p = label; *p && k + 1 < sizeof s; p++) if (*p != '[' && *p != ']' && (*p != ' ' || k)) s[k++] = *p;
-    while (k && s[k - 1] == ' ') k--;
-    s[k] = 0;
-    uint8_t pic = Theme::BI_NONE;
-    if (!strncmp(s, "MORE", 4)) pic = Theme::BI_LOG;     // "MORE 1/3"
-    for (const auto& e : W) if (!strcmp(e.s, s)) pic = e.pic;
-    const uint16_t col = pic == Theme::BI_CROSS ? Theme::VAPOR_PINK : pic == Theme::BI_CHECK || pic == Theme::BI_SEND ? Theme::GREEN
-                       : pic == Theme::BI_DICE || pic == Theme::BI_PEN ? Theme::VAPOR_YELLOW : pic == Theme::BI_TYPE ? Theme::VAPOR_PINK : 0;
-    Theme::drawPicButton(t, r.x, r.y, r.w, r.h, label, lit, pic, col);
+    Theme::drawButton(t, r.x, r.y, r.w, r.h, label, lit);
 }
 
 List list(TFT_eSPI& t, int n, int& scroll, bool tall) {
@@ -298,9 +272,8 @@ void tile(TFT_eSPI& t, const Rect& r, const char* value, const char* label, uint
 }
 
 void stand(TFT_eSPI& t, const SquachMesh::Peer* who, int cx, int baseY, uint32_t now, float scale) {
-    if (who) { Squachy::setOutfitPreview((int8_t)who->outfit); Squachy::setShadesPreview((int8_t)who->shade); }
-    Squachy::drawWaving(t, cx, baseY, who ? now : now + 700, scale, nullptr, false, 0, false);
-    if (who) { Squachy::setShadesPreview(-1); Squachy::setOutfitPreview(-1); }
+    if (who) { }
+    if (who) { }
 }
 }  // namespace MeshUi
 
@@ -493,20 +466,17 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     // ---- where it all goes ----------------------------------------------
     const bool big = Theme::large();
 #if defined(SQW_SMALL)
-    // 135 rows: Squachy about half size, his buttons under his name.
+    // 135 rows: the buttons go under the name.
     const int   top = 20, colW = 152, barH = 20, barY = h - 22, baseY = 62;
-    const float scale = 0.7f;
     const bool  under = true, sq = false;
 #else
-    const bool  sq  = w < 300 && !port;                   // a square watch: his buttons above the bar
+    const bool  sq  = w < 300 && !port;                   // a square watch: the buttons above the bar
     const int   top = big ? 42 : 32, colW = port ? w : big ? 204 : sq ? 108 : 152;
     const int   barH = big ? 48 : 36, barY = h - barH - 2;
     const int   baseY = port ? (big ? 200 : 112) : big ? 214 : sq ? 126 : 156;
-    const float scale = port ? (big ? 2.0f : 1.1f) : big ? 2.1f : sq ? 1.1f : 1.5f;
     const bool  under = port || sq;     // held upright there is no width for five along the bottom
 #endif
-    // He stands in his own scenery; everything else is a dark page.
-    Theme::drawActiveBackground(t, now, 0, barY - 3, eng, advance);
+    Theme::pageBackdrop(t);
     t.fillRect(0, barY - 3, w, h - barY + 3, Theme::BG);
     MeshUi::header(t, s_roster ? "MY SQUAD" : "SQUAD", cnt, Theme::BI_SQUAD);
     const int cx = colW / 2;
@@ -526,13 +496,6 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         if (port) chatY = big ? 190 : 126;
     } else {
         const Mesh::SquadMember& m = s_members[s_sel];
-        Squachy::setOutfitPreview((int8_t)m.peer.outfit);
-        Squachy::setShadesPreview((int8_t)m.peer.shade);
-        Squachy::setAuraPreview(m.peer.aura ? 1 : 0);
-        Squachy::drawWaving(t, cx, baseY, now, scale, nullptr, false, 0, true);
-        Squachy::setAuraPreview(-1);
-        Squachy::setShadesPreview(-1);
-        Squachy::setOutfitPreview(-1);
 
 #if defined(SQW_SMALL)
         t.setTextSize(1);
@@ -546,14 +509,11 @@ void uiSquadTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         const int subH = t.fontHeight();
         char sub[40];
         if (s_roster)
-            snprintf(sub, sizeof sub, "%s  MET %ux  %u/%u", Squachy::outfitNameAt(m.peer.outfit),
+            snprintf(sub, sizeof sub, "MET %ux  %u/%u",
                      (unsigned)s_met[s_sel], (unsigned)(s_sel + 1), (unsigned)s_n);
         else
-            snprintf(sub, sizeof sub, "%s  %u/%u", Squachy::outfitNameAt(m.peer.outfit),
-                     (unsigned)(s_sel + 1), (unsigned)s_n);
-        // Too long for his side: the costume goes first, he is wearing it.
-        if (s_roster && t.textWidth(sub) > colW - 20) snprintf(sub, sizeof sub, "MET %ux  %u/%u", (unsigned)s_met[s_sel], (unsigned)(s_sel + 1), (unsigned)s_n);
-        // His name plate.
+            snprintf(sub, sizeof sub, "%u/%u", (unsigned)(s_sel + 1), (unsigned)s_n);
+        // The name plate.
         const int pw = std::min(colW - 4, std::max(nameW, (int)t.textWidth(sub)) + 16);
         t.fillRoundRect(cx - pw / 2, baseY + 1, pw, nameH + subH + 5, 6, Theme::BG);
         t.setTextColor(Theme::CYAN);

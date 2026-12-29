@@ -32,7 +32,6 @@
 // there this is a plain pass-through and nothing changes.
 #pragma once
 #include <TFT_eSPI.h>
-#include "outline_trace.h"
 
 class FastSprite;
 // The frame every screen draws into, so code that is handed a TFT_eSPI& can
@@ -151,13 +150,6 @@ public:
     // through: for a picture that changes colour at every pixel, where a call a
     // run costs ten times the pixels. usable says whether to ask at all.
     bool rowsUsable() const { return _created && _bpp == 8 && _xDatum == 0; }
-    // All of them at once: where row 0 is, which rows are in view, and how far across.
-    uint8_t* rowsForWrite(int32_t& top, int32_t& end, int32_t& x0, int32_t& x1) {
-        if (_vpOoB) { end = top; return _img8; }
-        top = (_vpY > 0 ? _vpY : 0) - _yDatum; end = (_vpH < _iheight ? _vpH : _iheight) - _yDatum;
-        x0 = _vpX > 0 ? _vpX : 0; x1 = _vpW < _iwidth ? _vpW : _iwidth;
-        return _img8 + _yDatum * _iwidth;
-    }
     uint8_t* rowForWrite(int32_t y, int32_t& x0, int32_t& x1) {
         y += _yDatum;
         if (_vpOoB || y < _vpY || y >= _vpH || y < 0 || y >= _iheight) return nullptr;
@@ -179,22 +171,11 @@ public:
     static void setFast(bool on) { s_fast = on; }
     static bool fast() { return s_fast; }
 
-    // These two and tri() are what every filled shape comes down to, thousands
-    // of runs a frame with three Squachys about, most of them a few pixels
-    // long. They run from RAM (IRAM_ATTR): fetched from flash, the library's
-    // own cost several times the pixels they wrote. Each also has one look at
-    // whether his outline is being kept.
+    // These two are what every filled shape comes down to, thousands of runs a
+    // frame, most of them a few pixels long. They run from RAM (IRAM_ATTR): fetched from flash, the library's
+    // own cost several times the pixels they wrote.
     void drawFastHLine(int32_t x, int32_t y, int32_t w, uint32_t color) override;
     void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) override;
-    void tri(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color);
-    // One small letter of the built-in font, the same way: print() goes through
-    // six functions in flash for each, and with a screenful of them a build
-    // that puts two of those in each other's way costs 8 ms a frame. False when
-    // it is not that font at that size, or the cell is not wholly in view.
-    bool letter(int32_t x, int32_t y, uint8_t c, uint16_t color, uint16_t bg);
-    // The same, both colours as the frame's own bytes.
-    bool letter8(int32_t x, int32_t y, uint8_t c, uint8_t fg8, uint8_t bg8);
-
     void drawPixel(int32_t x, int32_t y, uint32_t color) override;
     void drawFastVLine(int32_t x, int32_t y, int32_t h, uint32_t color) override;
     void drawLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color) override;
@@ -223,29 +204,3 @@ private:
 #endif
 };
 
-// A filled triangle. The library's is not virtual, so whoever wants the quick
-// one asks for it here; the same pixels either way.
-inline void fillTri(TFT_eSPI& t, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
-#if defined(ARDUINO_ARCH_ESP32)
-    if (g_frameSprite && &t == static_cast<TFT_eSPI*>(g_frameSprite)) { g_frameSprite->tri(x0, y0, x1, y1, x2, y2, color); return; }
-#endif
-    t.fillTriangle(x0, y0, x1, y1, x2, y2, color);
-}
-// A small letter, straight there when it can be and printed when it can't.
-inline void fastLetter(TFT_eSPI& t, int32_t x, int32_t y, char c, uint16_t color, uint16_t bg) {
-#if defined(ARDUINO_ARCH_ESP32)
-    if (g_frameSprite && &t == static_cast<TFT_eSPI*>(g_frameSprite) && g_frameSprite->letter(x, y, (uint8_t)c, color, bg)) return;
-#endif
-    const char s[2] = { c, 0 };
-    t.setTextColor(color, bg);
-    t.setCursor(x, y);
-    t.print(s);
-}
-// A horizontal run, straight there rather than through the class's table of
-// functions (which is in flash).
-inline void fastRun(TFT_eSPI& t, int32_t x, int32_t y, int32_t w, uint32_t color) {
-#if defined(ARDUINO_ARCH_ESP32)
-    if (g_frameSprite && &t == static_cast<TFT_eSPI*>(g_frameSprite)) { g_frameSprite->FastSprite::drawFastHLine(x, y, w, color); return; }
-#endif
-    t.drawFastHLine(x, y, w, color);
-}

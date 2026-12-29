@@ -182,7 +182,7 @@ void scopeScreen(TFT_eSPI& t, uint32_t now) {
         textT(t, 6, T + 34, "FARTHER = STRONGER", slate(), 1);
         const int hw = headlineWidth(w.w, 0);
         headline(t, 262 - hw / 2 < 130 ? 130 : 262 - hw / 2, T + 4, w.w, w.c, glitchFor(w, now), 0);
-        // Squachy, and what he has to say about it
+        // What is going on, in words
         char say[40];
         if (hotK >= 0) snprintf(say, sizeof say, "On %s's path!", pathName((uint8_t)hotK));
         else if (!live) snprintf(say, sizeof say, "Can't hear much.");
@@ -193,9 +193,6 @@ void scopeScreen(TFT_eSPI& t, uint32_t now) {
         t.drawRect(bx, by, bw, 20, Theme::VAPOR_PINK);
         t.fillTriangle(W - 44, by + 20, W - 36, by + 20, W - 38, by + 26, mixc(Theme::BG, Theme::WHITE, 240));
         textT(t, bx + 7, by + 6, say, Theme::BLACK, 1);
-        using VP = Squachy::VisitPose;
-        Squachy::drawWaving(t, W - 38, by + 92, now, 0.85f, nullptr, false, 0, hotK < 0, 34, false, false, false,
-                            hotK >= 0 ? VP::POINT : (s.state == SENSE_STATE_CAL ? VP::CROUCH : VP::NONE));
         // the paths, side by side
         const int px = W - 122, py = cy - 96, pw = 116, ph = 92;
         t.fillRect(px, py, pw, ph, Theme::BG); t.drawRect(px, py, pw, ph, Theme::VAPOR_PURPLE);
@@ -423,10 +420,6 @@ void sneakScreen(TFT_eSPI& t, uint32_t now) {
             textT(t, hx + hw - 6, y, b, c, big ? 2 : 1, 2);
         }
     }
-    using VP = Squachy::VisitPose;
-    const VP pose = s_sn.phase == S_CAUGHT ? VP::STARTLED : s_sn.phase == S_CLEAN ? VP::CHEER
-                  : s_sn.phase == S_COUNT ? VP::CROUCH : s_sn.phase == S_RUN ? VP::LOOK_AROUND : VP::NONE;
-    Squachy::drawWaving(t, W * 47 / 100 + ox, B - 2, now, big ? 0.9f : 0.6f, nullptr, false, 0, s_sn.phase == S_IDLE, 34, false, false, false, pose);
 }
 
 // ============================================================================
@@ -593,8 +586,6 @@ void vitalsScreen(TFT_eSPI& t, uint32_t now) {
         }
         if (!n) snprintf(log, sizeof log, "%s", !m.live ? "WARMING UP: SIT STILL ABOUT A METRE AWAY" : "LISTENING");
     }
-    using VP = Squachy::VisitPose;
-    const VP pose = m.motion ? VP::STARTLED : heartOk ? VP::SALUTE : VP::NONE;
     if (big) {
         const int rx = 286, ry = T + 36;
         textT(t, rx, ry, "BREATHS", Theme::CYAN, 2);
@@ -621,7 +612,6 @@ void vitalsScreen(TFT_eSPI& t, uint32_t now) {
         const int ly = B - 24;
         t.fillRect(0, ly, W, 24, mixc(Theme::BG, Theme::AMBER, 20)); t.drawFastHLine(0, ly, W, Theme::AMBER);
         snprintf(b, sizeof b, "LAB LOG  %s", log); textT(t, 6, ly + 8, b, Theme::AMBER, 1);
-        Squachy::drawWaving(t, W - 30, ly + 2, now, 0.55f, nullptr, false, 0, false, 34, false, false, false, pose);
     } else {
         const int rx = 182, ry = T + 30;
         textT(t, rx, ry, "BREATHS", Theme::CYAN, 1);
@@ -632,7 +622,6 @@ void vitalsScreen(TFT_eSPI& t, uint32_t now) {
         textT(t, rx, hy, "HEART", Theme::VAPOR_PINK, 1); textT(t, rx + 34, hy, "EXP", slate(), 1);
         headline(t, rx, hy + 8, hr, dimPink, 0, 1);
         textT(t, rx, hy + 36, sure, slate(), 1);
-        Squachy::drawWaving(t, W - 22, hy + 44, now, 0.3f, nullptr, false, 0, false, 34, false, false, false, pose);
         const int wy2 = hy + 50;
         wave(rx, wy2, W - rx - 4, 10);
         for (int i = 0; i < 4; i++) { const int y = wy2 + 14 + i * 9; textT(t, rx, y, st[i][0], slate(), 1); textT(t, W - 6, y, st[i][1], Theme::WHITE, 1, 2); }

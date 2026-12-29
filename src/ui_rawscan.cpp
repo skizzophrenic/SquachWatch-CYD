@@ -61,7 +61,6 @@ void uiRawScanInit(TFT_eSPI& t, bool isBle) {
     g_reportedDone = false;
     feedReset();
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
-    Squachy::scanReaction(Squachy::ScanMoment::STARTED);
 }
 
 void uiRawScanResume(TFT_eSPI& t) {
@@ -100,16 +99,12 @@ static uint16_t HOT    = 0xFD80;   // #ffb000, loud, and trackers
 static uint16_t BLUE   = 0x7EBF;   // #7fd4ff, phones, WATCH
 static uint16_t ROSE   = 0xFC5B;   // #ff8adf, audio
 
-#if SQW_SERIOUS
-// SERIOUS MODE wears the theme's plain colours; green otherwise.
+// The theme's plain colours.
 static void ink() {
-    static const uint16_t G[9] = { 0x0943, 0x09C4, 0xCFFB, 0x37F3, 0x1CEB, 0x1348, 0xFD80, 0x7EBF, 0xFC5B };
-    const bool s = Settings::serious();
-    STRIPE = s ? Theme::BG : G[0];          STRIP = s ? Theme::TASKBAR : G[1];     TEXT = s ? Theme::CYAN : G[2];
-    ON     = s ? Theme::AMBER : G[3];       LABEL = s ? Theme::VAPOR_PINK : G[4];  DIM  = s ? Theme::PURPLE : G[5];
-    HOT    = s ? Theme::RED : G[6];         BLUE  = s ? Theme::AMBER : G[7];       ROSE = s ? Theme::CYAN : G[8];
+    STRIPE = Theme::BG;          STRIP = Theme::TASKBAR;     TEXT = Theme::CYAN;
+    ON     = Theme::AMBER;       LABEL = Theme::VAPOR_PINK;  DIM  = Theme::PURPLE;
+    HOT    = Theme::RED;         BLUE  = Theme::AMBER;       ROSE = Theme::CYAN;
 }
-#endif
 
 const uint32_t BLE_MS = 8000;     // RAW_BLE_SCAN_MS in detection.cpp
 const uint32_t CH_MS  = 150;      // startRawWifiScan's dwell per channel
@@ -199,9 +194,7 @@ void bar(TFT_eSPI& t, int x, int y, int w, int h, uint32_t num, uint32_t den) {
 static void drawFeed(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool isBle, bool done,
                      int top, int bottom, int w) {
     using namespace feed;
-#if SQW_SERIOUS
     ink();
-#endif
     const uint8_t nBle = isBle ? eng.rawBleCount() : 0;
     for (uint8_t i = known; i < nBle && i < CAP; i++) arrive[i] = now;
     if (nBle > known) known = nBle;
@@ -679,22 +672,9 @@ uint8_t  s_entN = 0, s_row[ENTS];         // s_row: which of them the list shows
 uint8_t  s_cntB = 0, s_cntW = 0, s_tab = 0;   // tab: 0 all, 1 Bluetooth, 2 WiFi
 uint8_t  s_perCh[14];                     // WiFi boxes on each channel
 bool     s_map = false, s_netsIn = false;
-uint32_t s_openAt = 0;                    // when the list came up
 
-const char* const DIST[3] = { "VERY CLOSE", "NEAR", "FAR" };
 int distOf(int r) { return r >= -55 ? 0 : r >= -74 ? 1 : 2; }
 
-const char* kindWords(const RawBleResult* r, bool tracker) {
-    if (tracker) return "Tracker";
-    switch (r->kind) {
-        case RAW_KIND_IPHONE:  return "iPhone";
-        case RAW_KIND_ANDROID: return "Android phone";
-        case RAW_KIND_AIRPODS: return "AirPods";
-        case RAW_KIND_SAMSUNG: return "Samsung";
-        case RAW_KIND_APPLE:   return "Apple device";
-        default:               return "No name";
-    }
-}
 
 void listRows() {
     s_list.rows = 0; s_list.secs = 0;
@@ -755,31 +735,7 @@ void sync(const DetectionEngine& eng, uint32_t now, bool done) {
     listRows();
 }
 
-void iconBig(TFT_eSPI& t, int x, int y, const uint8_t* rows, uint16_t c, int z) {
-    for (int j = 0; j < 7; j++) for (int i = 0; i < 7; ) {
-        if (!(rows[j] & (0x40 >> i))) { i++; continue; }
-        int n = 1; while (i + n < 7 && rows[j] & (0x40 >> (i + n))) n++;
-        t.fillRect(x + i * z, y + j * z, n * z, z, c); i += n;
-    }
-}
-void bars4(TFT_eSPI& t, int xr, int y, int rssi, int hh, uint16_t on) {
-    const int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -77 ? 2 : 1, bw = hh > 18 ? 5 : 3, p = bw + 2;
-    for (int i = 0; i < 4; i++) { const int b = hh * (i + 1) / 4; t.fillRect(xr - (4 - i) * p + 2, y + hh - b, bw, b, i < n ? on : DIM); }
-}
-void lockAt(TFT_eSPI& t, int x, int y, uint16_t c, bool open) {
-    t.drawRoundRect(x + 2, y, 7, 8, 3, c); if (open) t.fillRect(x + 7, y + 3, 3, 3, Theme::BLACK);
-    t.fillRect(x, y + 5, 11, 8, c); t.fillRect(x + 5, y + 7, 1, 3, Theme::BLACK);
-}
 struct SG { int x0, y0, ww, wh, top, bot, rh, hh, chips, side; bool big; };
-SG sgeo(int w, int h) {
-    SG g; const int s = w < h ? w : h; g.big = s >= 320; const bool small = s < 200;
-    g.x0 = small ? 2 : 4; g.y0 = RS_TITLE_BOTTOM + 1; g.ww = w - 2 * g.x0; g.wh = Theme::computeButtonBar(w, h).y - 4 - g.y0;
-    g.rh = small ? 14 : g.big ? 38 : 26; g.hh = small ? 11 : g.big ? 18 : 13;
-    g.chips = small ? 0 : g.big ? 32 : 24;
-    g.side = w >= 440 ? 124 : 0;
-    g.top = g.y0 + 13 + (g.chips ? g.chips + 4 : 0); g.bot = g.y0 + g.wh - (small ? 1 : g.big ? 20 : 13);
-    return g;
-}
 void foot(TFT_eSPI& t, const SG& g, bool back, const char* left, const char* right) {
     if (g.y0 + g.wh - g.bot < 9) return;                       // no room on the smallest
     Theme::bodyFontOn(t); const int fh = t.fontHeight(), y = g.bot + (g.y0 + g.wh - g.bot - fh) / 2;
@@ -788,102 +744,9 @@ void foot(TFT_eSPI& t, const SG& g, bool back, const char* left, const char* rig
     if (right) txtR(t, right, g.x0 + g.ww - 5, y, back ? Theme::BLACK : ON);
     Theme::bodyFontOff(t);
 }
-// Him, standing in it. TERMINAL MODE has nobody.
-void himAt(TFT_eSPI& t, int cx, int top, int sh, uint32_t now, bool advance) {
-    if (Settings::boringMode()) return;
-    Squachy::holdBubble(true); Squachy::standHere(); Squachy::tick(t, cx, top, sh, now, advance, 0.3f, false, 0); Squachy::holdBubble(false);
-}
 
-void drawRow2(TFT_eSPI& t, const DetectionEngine& eng, const Ent& e, const SG& g, int lx, int rr, int y, bool pressed, int slide) {
-    const uint8_t* ic; uint16_t icC; const uint8_t* addr; bool tracker = false; char pv[40], name[40], b[8];
-    const bool wifi = e.f & F_WIFI, open = e.f & F_OPEN, close = distOf(e.rssi) == 0;
-    if (!wifi) {
-        const RawBleResult* r = eng.rawBleAt(e.idx); if (!r) return;
-        tracker = isTracker(eng, r->mac); ic = bleIcon(r, tracker, icC); addr = r->mac;
-        snprintf(name, sizeof name, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : kindWords(r, tracker));
-    } else {
-        ic = I_NET; icC = ON; addr = eng.rawWifiBssid(e.idx); const char* nm = Privacy::name(eng.rawWifiSsid(e.idx), pv, sizeof pv);
-        snprintf(name, sizeof name, "%s", nm[0] ? nm : "Hidden network");
-    }
-    const int in = g.rh - 2, z = g.rh < 22 ? 1 : 3, isz = 7 * z;
-    t.fillRect(lx, y, rr - lx, in, pressed ? DIM : STRIP);
-    iconBig(t, lx + 4 + slide, y + (in - isz) / 2 + 1, ic, icC, z);
-    int xr = rr - 5; const int bh = g.rh < 22 ? 10 : 14; bars4(t, xr, y + (in - bh) / 2, e.rssi, bh, close ? HOT : ON); xr -= 24;
-    Theme::bodyFontOn(t); const int fh = t.fontHeight(), fy = y + (in - fh - 3) / 2;
-    auto flag = [&](const char* s, uint16_t c) { const int tw = t.textWidth(s) + 6; xr -= tw; t.fillRect(xr, fy, tw, fh + 3, c); txt(t, s, xr + 3, fy + 2, Theme::BLACK); xr -= 4; };
-    if (wifi) {
-        if (g.rh >= 22) { lockAt(t, xr - 11, y + (in - 13) / 2, open ? HOT : LABEL, open); xr -= 16; }
-        if (open) flag("OPEN", HOT);
-        if (e.n > 1) { snprintf(b, sizeof b, "x%u", e.n); flag(b, LABEL); }
-    }
-    if (tracker) flag("TRACKER", HOT);
-    if (addr && eng.isHunted(addr, !wifi)) flag("HUNT", Theme::VAPOR_PINK); else if (addr && eng.isWatched(addr, !wifi)) flag("WATCHING", BLUE);
-    if (addr && IgnoreList::contains(addr)) flag("IGNORED", LABEL);
-    Theme::bodyFontOff(t);
-    t.setTextSize(g.rh < 22 ? 1 : 2); const int nx = lx + 4 + isz + 7; if (t.textWidth(name) > xr - nx) t.setTextSize(1);
-    fit(t, name, xr - nx); txt(t, name, nx + slide, y + (in - t.fontHeight()) / 2 + 1, close ? HOT : TEXT); t.setTextSize(1);
-}
 
-void drawTabs(TFT_eSPI& t, const SG& g) {
-    static const char* const TAB[3] = { "ALL", "BLUETOOTH", "WIFI" }; const unsigned nn[3] = { (unsigned)(s_cntB + s_cntW), s_cntB, s_cntW };
-    const int cw = (g.ww - 6 - 6) / 3, y = g.y0 + 13; char b[8];
-    t.setTextSize(2); const int two = t.textWidth("00"); Theme::bodyFontOn(t); const bool stack = two + 5 + t.textWidth(TAB[1]) > cw - 4; Theme::bodyFontOff(t);
-    for (int i = 0; i < 3; i++) {
-        const int x = g.x0 + 3 + i * (cw + 3); const bool on = s_tab == i; const uint16_t c1 = on ? Theme::BLACK : TEXT, c2 = on ? Theme::BLACK : ON;
-        t.fillRect(x, y, cw, g.chips, on ? ON : STRIP); snprintf(b, sizeof b, "%u", nn[i]);
-        t.setTextSize(stack ? 1 : 2); const int nw = t.textWidth(b);
-        if (stack) { txt(t, b, x + (cw - nw) / 2, y + 3, c1); txtC(t, TAB[i], x + cw / 2, y + g.chips - 11, c2); continue; }
-        Theme::bodyFontOn(t); const int lw = t.textWidth(TAB[i]), fh = t.fontHeight(); Theme::bodyFontOff(t);
-        const int sx = x + (cw - nw - 5 - lw) / 2; t.setTextSize(2); txt(t, b, sx, y + (g.chips - 16) / 2, c1);
-        Theme::bodyFontOn(t); txt(t, TAB[i], sx + nw + 5, y + (g.chips - fh) / 2, c2); Theme::bodyFontOff(t);
-    }
-    t.setTextSize(1);
-}
 
-void list2(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool back, int w, int h, bool advance) {
-    const SG g = sgeo(w, h); char b[40];
-    snprintf(b, sizeof b, "%u FOUND", (unsigned)(s_cntB + s_cntW));
-    frame(t, g.x0, g.y0, g.ww, g.wh, "RESULTS.LOG", b);
-    const int lx = g.x0 + 3, lr = g.x0 + g.ww - 3 - g.side, body = g.bot - g.top;
-    if (g.chips) drawTabs(t, g);
-    s_list.rh = g.rh; s_list.hh = g.hh; s_list.body = body;
-    s_list.tick(now); s_list.clamp();
-    s_listY = g.top; s_listX0 = lx; s_listX1 = lr; s_listUp = true;
-    const int slide = now - s_openAt < 240 ? (int)(240 - (now - s_openAt)) * 40 / 240 : 0, rr = lr - (s_list.most() ? 8 : 2);
-    const int press = s_touch.down() ? s_list.rowAt(s_touch.y - g.top) : -1;
-    int first = -1, last = 0;                                  // the ones all there
-    {
-        ClipTo clip(t, lx, g.top, lr - lx, body);
-        for (uint8_t k = 0; k < s_list.secs; k++) {
-            const int y = g.top + (int)(s_list.headY(k) - s_list.top);
-            if (y + g.hh <= g.top || y >= g.bot) continue;
-            const int gd = distOf(s_ent[s_row[s_list.at[k]]].rssi), Y = y + clip.y;
-            Theme::bodyFontOn(t); const int fh = t.fontHeight(), ty = Y + (g.hh - fh) / 2;
-            txt(t, DIST[gd], lx + 2, ty, gd == 0 ? HOT : gd == 1 ? ON : LABEL); int x = lx + 2 + t.textWidth(DIST[gd]) + 6;
-            snprintf(b, sizeof b, "%u", (unsigned)((k + 1 < s_list.secs ? s_list.at[k + 1] : s_list.rows) - s_list.at[k])); txt(t, b, x, ty, TEXT); x += t.textWidth(b) + 6;
-            t.drawFastHLine(x, Y + g.hh / 2, rr - x, DIM); Theme::bodyFontOff(t);
-        }
-        for (uint16_t i = s_list.firstAt(s_list.top); i < s_list.rows; i++) {
-            const int y = g.top + (int)(s_list.rowY(i) - s_list.top);
-            if (y >= g.bot) break;
-            if (y >= g.top && y + g.rh <= g.bot + 1) { if (first < 0) first = i; last = i; }
-            drawRow2(t, eng, s_ent[s_row[i]], g, lx, rr, y + clip.y, press == (int)i, slide);
-        }
-    }
-    if (!s_list.rows) { t.setTextSize(2); txtC(t, "NOTHING HEARD", (lx + lr) / 2, (g.top + g.bot) / 2 - 8, ON); t.setTextSize(1); }
-    listBar(t, s_list, lr - 5, g.top, 4, STRIP, ON);
-    if (g.side) {
-        const int px = lr + 4, pw = g.side - 6; t.drawFastVLine(lr, g.top, body, STRIP);
-        int sh = body - 82; if (sh > 116) sh = 116;
-        static const uint8_t PICK[3] = { 1, 6, 11 }; int best = 1, bl = 999;
-        for (int k = 0; k < 3; k++) { int l = 0; for (int c = PICK[k] - 2; c <= PICK[k] + 2; c++) if (c > 0 && c < 14) l += s_perCh[c]; if (l < bl) { bl = l; best = PICK[k]; } }
-        Theme::bodyFontOn(t); txt(t, "QUIETEST", px + 2, g.top, LABEL); snprintf(b, sizeof b, "CHANNEL %d", best); txt(t, b, px + 2, g.top + t.fontHeight() + 1, TEXT); const int gy = g.top + 2 * t.fontHeight() + 6; Theme::bodyFontOff(t);
-        for (int c = 1; c < 14; c++) { const int bh = 3 + (s_perCh[c] > 5 ? 5 : s_perCh[c]) * 6; t.fillRect(px + 2 + (c - 1) * 9, gy + 34 - bh, 7, bh, c == best ? HOT : s_perCh[c] ? ON : DIM); }
-        himAt(t, px + pw / 2, g.bot - 2 - sh, sh, now, advance);
-    }
-    if (s_list.rows) snprintf(b, sizeof b, "%d-%d OF %u", first + 1, last + 1, (unsigned)s_list.rows); else b[0] = 0;
-    foot(t, g, back, "TAP ONE TO OPEN IT", b);
-}
 
 // ---- the radar ----
 // Three bands for how near. Which way a thing is, the board cannot tell, so
@@ -918,67 +781,6 @@ int spotAt(int x, int y) {
     }
     return best;
 }
-void radar(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool scanning, bool back, uint32_t leftMs, int w, int h, bool advance) {
-    SG g = sgeo(w, h); char b[24]; if (g.y0 + g.wh - g.bot < 9) g.bot = g.y0 + g.wh - 11;
-    s_listUp = false; s_radarUp = true;
-    const unsigned total = s_cntB + s_cntW;
-    t.fillRect(g.x0, g.y0, g.ww, g.wh, Theme::BLACK); t.drawRect(g.x0, g.y0, g.ww, g.wh, Theme::PURPLE);
-    const int top = g.y0 + 2, bot = g.bot, cx = g.x0 + g.ww / 2, cy = (top + bot) / 2; int R = (bot - top) / 2 - 1; if (R > g.ww / 2 - 4) R = g.ww / 2 - 4;
-    // Three flat bands, darkest outside.
-    t.fillCircle(cx, cy, R, STRIPE); t.fillCircle(cx, cy, R * 83 / 100, STRIP); t.fillCircle(cx, cy, R * 62 / 100, Theme::blend(STRIP, DIM, 150));
-    // The sweep: a wedge that fades behind its edge.
-    if (scanning) {
-        const float a = (now % 5984u) * 0.0021f;               // twice round, near enough, and never a big number
-        for (int k = 5; k >= 0; k--) {
-            const float a0 = a - k * 0.11f, a1 = a0 - 0.12f; const uint16_t c = k > 3 ? Theme::blend(STRIP, DIM, 200) : k > 1 ? DIM : LABEL;
-            t.fillTriangle(cx, cy, cx + (int)(cosf(a0) * R), cy + (int)(sinf(a0) * R), cx + (int)(cosf(a1) * R), cy + (int)(sinf(a1) * R), c);
-        }
-        t.drawLine(cx, cy, cx + (int)(cosf(a) * R), cy + (int)(sinf(a) * R), ON);
-    }
-    t.fillCircle(cx, cy, R * 41 / 100, Theme::BLACK); for (int f = 0; f < 4; f++) { static const uint8_t RING[4] = { 100, 83, 62, 41 }; t.drawCircle(cx, cy, R * RING[f] / 100, LABEL); }
-    Theme::bodyFontOn(t); const int fh = t.fontHeight();
-    if (R > 60) { txtC(t, "CLOSE", cx + 1, cy + R * 52 / 100 - fh / 2, HOT); txtC(t, "NEAR", cx + 1, cy + R * 73 / 100 - fh / 2, ON); txtC(t, "FAR", cx + 1, cy + R * 92 / 100 - fh / 2, LABEL); }
-    if (Settings::boringMode()) txtC(t, "YOU", cx + 1, cy - fh / 2, TEXT);
-    Theme::bodyFontOff(t);
-    { const int sh = R * 72 / 100; himAt(t, cx, cy - sh / 2 - 14, sh + 16, now, advance); }
-    // Everything heard so far.
-    const int z = R < 60 ? 1 : g.big ? 3 : 2, rad = 7 * z / 2 + 3; int newest = -1; uint32_t na = 0;
-    if (cx != s_rcx || cy != s_rcy || R != s_rR) { s_rcx = cx; s_rcy = cy; s_rR = R; for (uint8_t i = 0; i < s_entN; i++) s_ent[i].f &= (uint8_t)~(F_PLACED | F_DOT); }
-    s_rRad = rad;
-    place(rad * 2 + 1);
-    {
-        ClipTo clip(t, g.x0 + 1, g.y0 + 1, g.ww - 2, g.bot - g.y0 - 1);
-        for (int k = s_entN - 1; k >= 0; k--) {
-            const Ent& e = s_ent[k]; const int x = e.x + clip.x, y = e.y + clip.y; uint32_t age = 9999; const uint8_t* ic; uint16_t c;
-            if (e.f & F_WIFI) { ic = I_NET; c = ON; }
-            else {
-                const RawBleResult* r = eng.rawBleAt(e.idx); if (!r) continue;
-                if (e.idx < CAP) age = now - arrive[e.idx];
-                ic = bleIcon(r, isTracker(eng, r->mac), c);
-                if (age < 1500 && (newest < 0 || age < na)) { newest = e.idx; na = age; }
-            }
-            if (scanning && age < 500) t.drawCircle(x, y, 8 + (int)age / 22, TEXT);
-            if (e.f & F_DOT) { t.fillCircle(x, y, 2, c); continue; }
-            t.fillCircle(x, y, rad, Theme::BLACK); t.drawCircle(x, y, rad, scanning && age < 900 ? TEXT : c); iconBig(t, x - 7 * z / 2, y - 7 * z / 2, ic, c, z);
-        }
-    }
-    // How many, on the left; how long, on the right.
-    Theme::bodyFontOn(t);
-    snprintf(b, sizeof b, "%u", total); const int cap = g.big ? 40 : 26; const unsigned left = (unsigned)((leftMs + 999) / 1000);
-    CardText::big(t, g.x0 + 6, top + 4, b, cap, 60, TEXT); txt(t, "FOUND", g.x0 + 7, top + 8 + cap, LABEL);
-    if (scanning) { snprintf(b, sizeof b, "%u", left); const int bw = CardText::bigW(b, cap, 60); CardText::big(t, g.x0 + g.ww - 6 - bw, top + 4, b, cap, 60, HOT); txtR(t, left == 1 ? "SECOND" : "SECONDS", g.x0 + g.ww - 6, top + 8 + cap, LABEL); }
-    if (newest >= 0 && scanning) {
-        const RawBleResult* r = eng.rawBleAt((uint8_t)newest); char pv[40]; const int gd = distOf(r->rssi);
-        snprintf(b, sizeof b, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : kindWords(r, isTracker(eng, r->mac)));
-        fit(t, b, g.ww - 20); txt(t, b, g.x0 + 6, bot - fh - 3, TEXT); txtR(t, gd == 0 ? "very close" : gd == 1 ? "near" : "far", g.x0 + g.ww - 6, bot - fh - 3, gd ? ON : HOT);
-    }
-    if (scanning) {
-        const int fy = g.bot, fhh = g.y0 + g.wh - g.bot - 1; t.fillRect(g.x0 + 1, fy, g.ww - 2, fhh, Theme::AMBER); snprintf(b, sizeof b, "BACK IN %u S", left);
-        txt(t, "ALERTS PAUSED", g.x0 + 5, fy + (fhh - fh) / 2 + 1, Theme::BLACK); txtR(t, b, g.x0 + g.ww - 5, fy + (fhh - fh) / 2 + 1, Theme::BLACK);
-    }
-    Theme::bodyFontOff(t);
-    if (!scanning) foot(t, g, back, "TAP ONE TO OPEN IT", nullptr);
-}
 }  // namespace feed
 
 static void feedReset() {
@@ -995,7 +797,6 @@ void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool i
                     uint32_t leftMs, bool backOn, bool advance) {
     int w = t.width();
     int h = t.height();
-    const bool ser = Settings::serious();
     const int bodyBottom = Theme::computeButtonBar(w, h).y - 4;
 
     // Fire Squachy's reactions on the actual moment they happen, not
@@ -1005,64 +806,24 @@ void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool i
     // it only fires once per scan, whichever mode).
     if (isBle && !done) {
         uint8_t n = eng.rawBleCount();
-        if (n > g_lastBleCount) Squachy::scanReaction(Squachy::ScanMoment::HIT);
         g_lastBleCount = n;
     }
-    if (!ser) feed::sync(eng, now, done);
     if (done && !g_reportedDone) {
         g_reportedDone = true;
-        const uint8_t n = !ser ? feed::s_entN : isBle ? eng.rawBleCount() : eng.rawWifiCount();
-        Squachy::scanReaction(n > 0 ? Squachy::ScanMoment::DONE_FOUND : Squachy::ScanMoment::DONE_EMPTY, 0);
     }
 
     // The background, dimmed, behind the windows. It starts at the TOP OF THE
     // SCREEN: nothing owns the old title bar's rows now but the corner icons.
-    Theme::Palette saved = Theme::dimPaletteForOverlay(179);
-    const int bgTop = 0;
-if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
-        case Settings::Background::STARFIELD: Theme::drawStarfield(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TOASTERS:   Theme::drawFlyingToasters(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::AQUARIUM:   Theme::drawAquarium(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::TERMINAL:   Theme::drawTerminalLog(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIREFLIES:  Theme::drawFireflies(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::FIRE:       Theme::drawFire(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SNOWFALL:   Theme::drawSnowfall(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::SPECTRUM:   Theme::drawGibson(t, now, bgTop, bodyBottom, eng); break;
-        case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, bgTop, bodyBottom); break;
-        case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
-        // Fills rather than skips -- see the note in drawActiveBackground.
-        case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
-        default:                               Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
-    }
-    Theme::restorePalette(saved);
+    Theme::pageBackdrop(t);
 #if defined(SQW_SMALL)
     // The 4 px between the list and the buttons: no background reaches it,
     // and at 135 rows the TRACK panel draws there, so it stayed behind.
     t.fillRect(0, bodyBottom, w, Theme::computeButtonBar(w, h).y - bodyBottom, Theme::BG);
 #endif
     char title[32];
-    snprintf(title, sizeof(title), !ser ? ">> SCAN <<" : isBle ? ">> BLE SCAN <<" : ">> WIFI SCAN <<");
+    snprintf(title, sizeof(title), isBle ? ">> BLE SCAN <<" : ">> WIFI SCAN <<");
     Theme::drawTitleBar(t, title);
-#if SQW_SERIOUS
     feed::ink();
-#endif
-
-    if (!ser) {
-        // The radar while it listens and for a moment after, then the list,
-        // with the radar a button away.
-        using namespace feed;
-        if (!done) { doneAt = 0; s_map = false; } else if (!doneAt) doneAt = now ? now : 1;
-        if (!done || s_map || now - doneAt < HOLD_MS) {
-            radar(t, now, eng, !done, backOn, leftMs, w, h, advance);
-            s_openAt = now;
-            drawBar(t, B_MAP, done ? "LIST" : nullptr, done);
-        } else {
-            s_radarUp = false;
-            list2(t, now, eng, backOn, w, h, advance);
-            drawBar(t, B_MAP, "MAP", true);
-        }
-        return;
-    }
 
     // While it listens, and for a moment after: the SCAN.LOG window.
     const bool hold = feedHolding(now, isBle, done, eng);
@@ -1130,20 +891,10 @@ ScanTap uiRawScanTouch(const DetectionEngine& eng, bool isBle, int w, int h, int
         return act == B_BACK ? ScanTap::BACK : act == B_AGAIN ? ScanTap::AGAIN : act == B_SWITCH ? ScanTap::SWITCH : ScanTap::NONE;
     }
     if (e == ListTouch::AGAIN) return ScanTap::NONE;
-    const bool ser = Settings::serious();
     if (inList) {
         const int i = s_list.rowAt(s_touch.y - s_listY);
         if (i < 0) return ScanTap::NONE;
-        const feed::Ent& en = feed::s_ent[ser ? 0 : feed::s_row[i]];
-        return cardFor(eng, ser ? isBle : !(en.f & feed::F_WIFI), ser ? (uint8_t)i : en.idx, now, card) ? ScanTap::OPEN : ScanTap::NONE;
-    }
-    if (ser) return ScanTap::NONE;
-    if (s_listUp) {
-        const feed::SG g = feed::sgeo(w, h);
-        if (g.chips && s_touch.y >= g.y0 + 9 && s_touch.y < g.top) { feed::s_tab = (uint8_t)(s_touch.x * 3 / w); s_list.top = 0; feed::listRows(); }
-    } else if (feed::s_radarUp && feed::doneAt) {
-        const int i = feed::spotAt(s_touch.x, s_touch.y);
-        if (i >= 0 && cardFor(eng, !(feed::s_ent[i].f & feed::F_WIFI), feed::s_ent[i].idx, now, card)) return ScanTap::OPEN;
+        return cardFor(eng, isBle, (uint8_t)i, now, card) ? ScanTap::OPEN : ScanTap::NONE;
     }
     return ScanTap::NONE;
 }

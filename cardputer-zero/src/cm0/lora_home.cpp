@@ -1314,17 +1314,9 @@ void cm0::loraHomeToggleNet() {
 // whenever the radio is on -- "LORA", or "LORA n NEW" with chats unread. The
 // firmware defines it only for the T-Watch and the T-Deck; ui_clear.cpp is
 // built from a patched copy (Makefile) that calls it here too.
-// Placed on the top row beside the counter tiles (user, 2026-11-25), not top
-// centre with the tiles dropped under it as on the T-Deck: left, just past
-// the menu icon. The tiles keep the row and are centred in what is left --
-// cm0LoraPillReserve() is the width they leave it, read by the patched
-// ui_clear.cpp the way it reserves the corner GPS label's. The pill is drawn
-// first in the frame, so the tiles see this frame's width. No touch on this
+// Placed left, just past the menu icon (user, 2026-11-25). No touch on this
 // board: R opens the LORA page, as the pill's tap does on the T-Deck.
-namespace { int s_loraPillW = 0; }
-
 void twatchLoraBadge(TFT_eSPI& t) {
-    s_loraPillW = 0;
     if (Settings::loraListen() == 0) return;
     const uint16_t u = uiLoraChatUnread();
     char txt[20];
@@ -1338,7 +1330,4 @@ void twatchLoraBadge(TFT_eSPI& t) {
     t.setTextColor(Theme::PINK, Theme::BG);
     t.setCursor(x + 5, y + 3);
     t.print(txt);
-    s_loraPillW = w;
 }
-
-int cm0LoraPillReserve() { return s_loraPillW ? s_loraPillW + 4 : 0; }

@@ -22,9 +22,7 @@ Just want to flash a board and go? **[Open the web flasher](https://squachwatch.
 - [SquachMesh and squads](#squachmesh-and-squads)
 - [Touch is off, the screen is white, the colours are wrong](#touch-is-off-the-screen-is-white-the-colours-are-wrong)
 - [GPS and LoRa](#gps-and-lora)
-- [What's with the Sasquach on the screen?](#whats-with-the-sasquach-on-the-screen)
-- [What's NEWSROOM?](#whats-newsroom)
-- [Movies and games from an SD card?](#movies-and-games-from-an-sd-card)
+- [The screens and the buttons](#the-screens-and-the-buttons)
 - [Is this legal?](#is-this-legal)
 - [Bugs, contributing and the license](#bugs-contributing-and-the-license)
 
@@ -54,7 +52,7 @@ Everything on the [web flasher](https://squachwatch.com/), with the names it use
 | Freenove ESP32-S3 2.8" (FNK0104) | Capacitive | Yes | The release notes name the FNK0104B, the touch version. Leave 80 MHz unticked: some of these screens flicker or tear at 80. |
 | Elecrow CrowPanel Advance 7.0 | Capacitive | BETA | Draws the small-screen layout doubled. Has a buzzer. Notes in [CROWPANEL7.md](CROWPANEL7.md). |
 | RockBase NM-CYD-C5 2.8" (ESP32-C5) | Resistive | Yes | The only board that scans 5 GHz WiFi too. Contributed by quietradio. Notes in [NM-CYD-C5.md](NM-CYD-C5.md). |
-| M5Stack StickS3 | None, two buttons | Yes | Tiny 1.14" screen, landscape only. Front click next, front hold select, side click back, side hold home. Shake and knock poke Squachy. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
+| M5Stack StickS3 | None, two buttons | Yes | Tiny 1.14" screen, landscape only. Front click next, front hold select, side click back, side hold home. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
 | M5Stack Cardputer ADV | None, keyboard | Yes | Not the original Cardputer. Arrows move, ENTER presses, ESC goes back, hold ESC for home, letters are hotkeys. Optional EXT screen and Grove GPS for wardriving. Controls in [SMALL-BOARDS.md](SMALL-BOARDS.md). |
 | LilyGo T-Watch S3 / S3 Plus | Capacitive | Yes | On your wrist. Battery, buzz, LoRa listening; the S3 Plus adds GPS. |
 | M5Stack Tab5 | Capacitive | Test builds only (`?lab=1`) | Experimental. A 5" tablet whose radio is a separate chip that needs our firmware first. Notes in [TAB5.md](TAB5.md). |
@@ -85,7 +83,7 @@ No compiler, no IDE, no account.
 
 **On the newest build and stuck in a boot loop?** The flasher can install an older release too. Flash the one before it and [tell me](https://github.com/skizzophrenic/SquachWatch-CYD/issues).
 
-On first boot it'll walk you through a touch calibration, a colour check and a quick intro from Squachy. Then it's detecting. Leave the flasher page open until it says the clock is set: it sends the board the time and your time zone once the board reaches its main screen.
+On first boot it'll walk you through a touch calibration, a colour check and a page saying what the main buttons do. Then it's detecting. Leave the flasher page open until it says the clock is set: it sends the board the time and your time zone once the board reaches its main screen.
 
 Want to build from source instead? Grab [PlatformIO](https://platformio.org/) and follow [BUILD.md](BUILD.md).
 
@@ -116,7 +114,7 @@ Or just run the web flasher again. That always works, and it's the answer to any
 
 Not with a microSD card in the board (the release after v1.56.0 and later). SquachWatch keeps a copy of your settings and unlocks on the card and updates it by itself. If the board has been erased, or other firmware has cleaned out its memory, SquachWatch finds the copy the next time it starts and asks: **BRING IT BACK** or **START FRESH**. Your touch setup comes back before it asks, so the buttons work.
 
-- **What comes back:** settings, outfits, pets, trophies, catch counts, the ignore list, MY ALERTS and the watch list.
+- **What comes back:** settings, catch counts, the ignore list, MY ALERTS and the watch list.
 - **What is never on the card:** WiFi passwords, your squad's phrase and key, your PIN, the WiGLE key and LoRa keys. You set those up again.
 - **Settings > SYSTEM > CARD BACKUP** turns it off, and shows when it last saved. **LOAD A SAVE** puts an older one back, or one from another board. Each board has its own file, so one card can go round several.
 - START FRESH doesn't throw the old save away. LOAD A SAVE can still get it.
@@ -128,7 +126,7 @@ Not with a microSD card in the board (the release after v1.56.0 and later). Squa
 3. Give it to Launcher: copy it to the SD card, or open Launcher's WebUI on your phone or PC and upload it there. No card shuffling with the second one.
 4. To get back to Launcher, restart the board and tap the middle of the screen while Launcher's logo is up.
 
-**What's different under Launcher:** updates are Launcher's job, so UPDATE FIRMWARE points you to it (SquachWatch won't write over your other firmware). On the classic CYDs the start-up video and some of NEWSROOM's fancy lettering and art are missing, because they live in the small updater program that Launcher replaces. Detection is exactly the same.
+**What's different under Launcher:** updates are Launcher's job, so UPDATE FIRMWARE points you to it (SquachWatch won't write over your other firmware). Detection is exactly the same.
 
 ## Does it transmit anything?
 
@@ -138,10 +136,9 @@ Yes, a little, and I'd rather you hear it from me. Older versions of this FAQ sa
 |---|---|---|
 | **Bluetooth scan requests.** To get a device's name, the scanner sometimes asks it for more ("active" scanning). It starts passive and only asks while the room is quiet enough. Like any Bluetooth scanner that asks, the board itself is briefly visible to anything listening for those requests. | While detecting | There's no menu switch for this. |
 | **A short WiFi visit at boot.** If you've saved a WiFi network, the board joins it for a few seconds at boot, asks squachwatch.com for the latest version of its build, sets its clock over the internet, and lets go before detection starts. | Every boot, only with a saved network | **UPDATE CHECK** to OFF (Settings > WIFI), or remove your networks under **WIFI NETWORKS**. |
-| **NEWSROOM headlines.** With NEWS FEED on, the same boot visit also asks news.squachwatch.com for about a dozen headlines (Hacker News, CISA, EFF, OWASP releases), cleaned up there first. Nothing is sent but the request. | Every boot, only with NEWS FEED on and a saved network | It's **off by default**. Settings > WIFI > **NEWS FEED**. |
 | **WiFi for an update you asked for.** | Only when you tap UPDATE OVER WIFI, or accept a squad update | Don't tap it. |
 | **A Bluetooth update server.** S3 boards only. | Only while the UPDATE OVER BLUETOOTH screen is open | Leave that screen. |
-| **SquachMesh adverts.** A Bluetooth advert every 1.5 seconds with a fixed address, your Squachy's name and outfit. Messages, heads-ups and squad updates ride on it. | Only with **TRANSMIT** on | It's **off by default**, behind a warning screen that literally says THIS MAKES YOU TRACKABLE. Settings > SQUAD > TRANSMIT. |
+| **SquachMesh adverts.** A Bluetooth advert every 1.5 seconds with a fixed address and your Squachy's name. Messages, heads-ups and squad updates ride on it. | Only with **TRANSMIT** on | It's **off by default**, behind a warning screen that literally says THIS MAKES YOU TRACKABLE. Settings > SQUAD > TRANSMIT. |
 | **HUMAN SENSING pings.** The board joins your saved WiFi network and pings the router about fifty times a second to watch the signal change. | Only while the HUMAN SENSING screen is on (SLEEP turns the screen off but keeps sensing) | **BACK** on that screen, or **O** on the T-Deck. |
 | **SAY HI to a Pwnagotchi.** The message you picked, sent the way Pwnagotchis greet each other: a small WiFi broadcast, about six a second. It carries the message and a made-up identity and address, new every time, and nothing of this board's. | Only after you tap **SAY HI** on a Pwnagotchi's card and pick a message, for a minute at most, and only while that screen is open | Don't tap it. **STOP** or **BACK** ends it early. |
 | **LoRa from the T-Deck Plus.** Your chat messages and private messages, delivery receipts for private messages sent to you, a Meshtastic name card (NodeInfo) before your first text and again with a text three or more hours later, and a MeshCore advert before a private message. | Only with **LORA TX** on | LORA TX is **OFF by default** (Settings > TOOLS > LORA TX, or LORA SETTINGS > TX POWER). ANNOUNCE NAME OFF sends a number instead of your name. |
@@ -188,12 +185,11 @@ Be honest with yourself about what the PIN does: it stops a snoop who picks the 
 **The T-Deck Plus** does POCKET MODE on its trackball: hold it down for 2 seconds and the screen goes dark; press it to wake.
 
 **The speaker.** The Freenove ESP32-S3 2.8" and 3.5", the T-Deck Plus, the Tab5, the StickS3 and the Cardputer ADV have one, and so do the MeowKit and the Wio Tracker. **SOUND** in Settings opens a page of its own:
-  - **SOUNDS**: OFF (the default), ALERTS (a device you've never seen, a watch-list hit, a squad alert, a low battery) or ALL (those plus messages, visitors, throws and landings, the pets, and the cable).
+  - **SOUNDS**: OFF (the default), ALERTS (a device you've never seen, a watch-list hit, a squad alert, a low battery) or ALL (those plus messages and the cable).
   - **VOLUME**: 0-100% on its - and + buttons; each press plays a sample.
   - **SOUND SET**: LATE NIGHT (the default), SQUACHY TALKS, DEEP WOODS, TOONS, CONTROL ROOM or CLASSIC, the original beeps.
   - **PICK EACH SOUND**: trackers, cameras, police and the rest each get their own, from any set, or SILENT. A tap picks the next one and plays it.
   - **HOW OFTEN**: CALM (each kind of device speaks once, then rests two minutes), RARE (only the serious ones) or EVERY ONE. Police, watch-list hits and the other must-hear alerts always play. Flock cameras and plate readers use the camera sound. The police sound is for officers' own gear, and plays again while its card is up.
-  - **MOVIES AND BUMPERS**: their own switch and their own volume, so a film can have sound while the board itself stays quiet.
 
   Nothing but a film you started plays while the screen is dimmed or at night (11 pm to 5 am), except a watch-list hit.
 
@@ -221,8 +217,6 @@ Nothing else makes a sound. On the classic CYDs the RGB status light is the loud
 ## An alert popped up. Now what?
 
 A full-screen alert means one detection matched one signature. The top of the card is the verdict (NEW, MET BEFORE with the regular's name, FOLLOWING, or SPAM FLOOD) next to the type, with chips beside them: AWAY or WITH OWNER for a tracker, how many days you have met a regular, AT NIGHT, and +N MORE when other catches are waiting behind this one. Under that is the trail: the stops you have made since the device was first heard, with the time at each and the distance between them when the board knows it, and a YOU pin at HERE. A row of ticks says why (AWAY, EVERY STOP, how many MIN, CLOSER), the ladder on the right is the last minute of signal, and the four rows under it are who it is, its address, first and last seen, and the confidence. The card closes when you tap it, or by itself after ten seconds, and the next waiting catch takes its place. In a crowd it lets up: only the first card gathers a line, and after a busy run the main screen gets 15 seconds to itself, with a BUSY HERE toast saying how many went straight to the LOG.
-
-**Can the card look different?** Yes: Settings > ALERTS > ALERT CARD has eleven skins (SUNSET 95, NEON DESKTOP, SYSTEM 7, GLASS, TILING, BEOS, AMIGA, NEXTSTEP, XP LUNA, AQUA, TERMINAL) as well as the TRAIL card itself. STYLE shows a made-up card with arrows to step through them, like OUTFIT; OPEN WITH ANIMATION and SUNSET BEHIND are the other two. Every skin takes its colours from your theme. Small screens always show TRAIL.
 
 **FOLLOWING** is the one to take seriously: heard at three or more of your stops over at least fifteen minutes, and at every stop in between. One stop is where the WiFi around you changes wholesale, or 300 m on a board with a GPS fix, so it works on every board. A phone never earns it (its Bluetooth address changes every quarter hour); a tag away from its owner does, because it keeps its address for most of a day.
 
@@ -267,12 +261,12 @@ They happen, and the confidence grade is there so you can tell a solid match fro
 
 ## SquachMesh and squads
 
-SquachMesh lets SquachWatches see each other. When two meet, the other board's Squachy walks onto your screen for a visit. With a squad, you can also send messages.
+SquachMesh lets SquachWatches see each other. With a squad, you can also send messages.
 
 It's opt-in and has two switches under **Settings > SQUAD**:
 
 - **DETECT** only listens for other boards. It sends nothing.
-- **TRANSMIT** broadcasts your Squachy. Before it turns on, a warning screen explains exactly what goes out: an advert every 1.5 seconds with a Bluetooth address that never changes, plus your Squachy's name and outfit. Anyone with a scanner can log that address with a time and place, and because it never changes, those sightings join up. That's the same trick this device warns you about, so think about it.
+- **TRANSMIT** makes your board visible. Before it turns on, a warning screen explains exactly what goes out: an advert every 1.5 seconds with a Bluetooth address that never changes, plus the name you gave your Squachy. Anyone with a scanner can log that address with a time and place, and because it never changes, those sightings join up. That's the same trick this device warns you about, so think about it.
 
 **A squad** is a group of boards that share a five-word phrase. On the PHRASE screen, ROLL makes a new one; read it to a friend and they ENTER the same five words. Or skip the reading: **ADD TO SQUAD** (the ADD button on the SQUAD screen) adds a board that's right next to you, and both screens show four digits to compare so nobody in the middle can sneak in. With **SHOW PHRASE** off, the phrase is never shown, and the squad only grows in person.
 
@@ -282,7 +276,7 @@ A squad gets you:
 - **HEADS-UP**: when your board catches something serious (Flock, Axon, a skimmer, Raven, a plate reader, a deauth flood, an evil twin or a hacking tool, never trackers), your squad gets an eight-second banner. On by default; HEADS-UP in the SquachMesh menu turns it off.
 - **Update nudges**: a board that hears a squad member running a newer version tells you who. **UPDATE SQUAD** updates every squad board in range at once (each one gets a countdown with NOW and SKIP, and can optionally borrow your WiFi). A board only accepts this with **REMOTE UPDATE** on, in Settings > SECURITY. It's on by default.
 
-**What's encrypted:** messages, read receipts, heads-ups, squad hellos and update nudges (including a shared WiFi password) are sealed with AES-128-CCM, using a key stretched from your phrase. **What isn't:** the advert itself (the fixed address, name and outfit), and the fact that you sent something and when. Anyone with your five words can read your squad's messages, so share them like a house key.
+**What's encrypted:** messages, read receipts, heads-ups, squad hellos and update nudges (including a shared WiFi password) are sealed with AES-128-CCM, using a key stretched from your phrase. **What isn't:** the advert itself (the fixed address and name), and the fact that you sent something and when. Anyone with your five words can read your squad's messages, so share them like a house key.
 
 ## Touch is off, the screen is white, the colours are wrong
 
@@ -310,61 +304,17 @@ A squad gets you:
 
 **LoRa** is on the T-Watch S3, the S3 Plus and the T-Deck Plus. It decodes the public channels of Meshtastic and MeshCore, using the EU 868, US 915 or AU 915 band depending on your time zone. **LORA** (WATCH SETTINGS on the watch, Settings > TOOLS on the T-Deck) picks BOTH, MESHTASTIC, MESHCORE, LORAWAN (alerts for LoRaWAN networks in range, no mesh chats) or OFF, and **LORA CHATS** shows what was said, one tab per network. The watches only listen. The T-Deck can also send, from its keyboard, once you turn on LORA TX; that and the rest of its LoRa page are in [LORA.md](LORA.md#on-the-lilygo-t-deck-plus).
 
-## What's with the Sasquach on the screen?
+## The screens and the buttons
 
-That's Squachy. The detection is the *why*, Squachy is the *fun*. He reacts to what the board catches, cracks jokes when nothing's happening, grows through stages as your lifetime catch count climbs (his fur changes at 25, 100 and 500 catches, and at 500 he is a Legend with a flame aura), and earns outfits and pets along the way. Some of those you earn by catching things; some are hidden, and I'm not telling you where. Tap him. He likes that.
+**MODE** on the main screen opens a page of screens: **SUMMARY** (counts by kind), **LIVE LOG** (every device, sorted by time, kind, device or signal), the **DESK CLOCK** and **RADIO TOOLS**. Detection is the same on all of them. **HOME SCREEN** under **Settings > TOOLS** picks which of the first two the board starts on, and **LOOK** there changes the colours: FIELD, NIGHT RED or DAYLIGHT.
 
-**Why is it snowing?** It's December. From the 1st to the 26th he gets snow, string lights and a Santa hat over whatever he's wearing. The first time it comes on, a card offers to turn it off; it's also **SEASONAL** under **Settings > SCREEN**. It goes by the board's clock, which the web flasher sets after every install.
-
-Under **Settings > TROPHIES**: the SQUACHY-DEX (a card per detection type with your record), BINGO, the field journal and Squachy's diary.
-
-**Can it do more than find gadgets?** Yes. **MODE** on the main screen, then **RADIO TOOLS**: **HUMAN SENSING** feels people move with nothing but WiFi, and **SPECTRUM** shows the radio waves around you. Each needs the whole radio, so alerts pause while one is open; both say so and ask first. MODE also has NEWSROOM (his TV show), the desk clock and SERIOUS MODE.
+**Can it do more than find gadgets?** Yes. **MODE**, then **RADIO TOOLS**: **HUMAN SENSING** feels people move with nothing but WiFi, and **SPECTRUM** shows the radio waves around you. Each needs the whole radio, so alerts pause while one is open; both say so and ask first.
 
 **The buttons are too small, or the screen reads my taps badly.** **Settings > SYSTEM > BIGGER BUTTONS** shows half as many at twice the size. SCAN, LOG and MODE light up under your finger and go when you lift it, so if the wrong one lights, slide over to the right one. A press in the gap between two buttons, or below them, counts for the nearest. If taps land in the wrong place, see [touch is off](#touch-is-off-the-screen-is-white-the-colours-are-wrong).
 
-**Can I change how the buttons look?** Yes: **Settings > SCREEN > BUTTON STYLE** has six, and CLASSIC is the plain outlines from before.
-
-**The words go by too fast.** **Settings > SCREEN > TEXT SIZE > TEXT SPEED**: SLOW keeps everything up half as long again, SLOWER twice as long. It covers his bubbles, the pets, pop-up notes, alert cards and the NEWSROOM. The remote's SPEED button still works on top of it.
+**The words go by too fast.** **Settings > SCREEN > TEXT SIZE > TEXT SPEED**: SLOW keeps pop-up notes and alert cards up half as long again, SLOWER twice as long.
 
 **Why did my CYD get quicker a minute after I installed it?** The classic boards can read their memory chip twice as fast, but not every chip on every board can keep up. So yours checks: about twenty seconds after it starts, it quietly reads its whole program at both speeds and compares. If every piece matches, it switches over and stays that way. If anything doesn't, it stays at the normal speed. It always starts at the normal speed, so a board can't get stuck. Type `FASTMEM` on the serial console to see what yours decided, or `FASTMEM OFF` to turn it off.
-
-**Don't want him?** Use **TERMINAL MODE**: the **MODE** button on the main screen, then **TERMINAL**. On the StickS3 it's **Settings > BEHAVIOR > TERMINAL MODE**. It used to be called BORING MODE. It swaps him for a dashboard built for the tool itself: a LOG you can sort by time, kind, device or signal, an AIR graph, COUNTS by kind and the LATEST catch, with WATCH, HUNT, INFO and IGNORE a tap away. Detection is exactly the same, and it stays that way through restarts. MODE and then SQUACHY brings him back.
-
-## What's NEWSROOM?
-
-The first stop on **MODE**, straight from the main screen: the detection log as a late-night newscast. Every device in the room is a guest on the monitor, a serious catch is BREAKING NEWS, there are field reports, the signal weather, commercials, viewer mail from your squad and a band, and every third episode the cast goes to the movies. Detection is exactly the same as on any other screen. The [README](../README.md#newsroom) has the full tour.
-
-**It keeps interrupting with BREAKING NEWS.** It shouldn't, much: BREAKING only runs the first time the show sees a device, and again if a tracker starts following you. When it does, tap **YAH, I KNOW** in the ticker to snooze that device for an hour. Three or more at once share one ROUNDUP card.
-
-**It's 3 AM and the news turned into something weird.** That's **[sw] squachwatch**, the late-night block: white words on black, a call-in hour, a cooking show that sets itself on fire, infomercials for nothing. It runs 3 to 6 AM, and with no clock set, for twenty minutes about every two hours. **NEXT** goes back to the news, and the faint **[sw]** in the remote's bottom-left corner turns it on or off whenever you like.
-
-**Someone keeps hijacking the show.** That's the WE INTERRUPT THIS PROGRAM bit, about once an hour: one of the cast up close for a few seconds, then the show carries on. Tap to send it away early. It never cuts into movie night, BREAKING NEWS or [sw].
-
-**What's playing on movie night?** Every third episode, one of twenty-seven little features, picked to match what your board heard, with the cast heckling from the back row. Twelve are parodies (Pulp Firmware, The Mactrix, The Boonies, Back to the Factory and friends). They're built in and need no SD card; **SWT3K** on the remote plays nothing else. (The parodies came after v1.56.0.)
-
-**How do I skip something?** Tap any empty spot for the remote and press **NEXT**, or turn a segment off for good with the remote's segment keys. On the T-Deck, roll the trackball right.
-
-**Can I turn off the VHS look?** Yes: the remote's **SHOWS** page, **VHS LOOK**. Off is a clean picture with no scanlines, color slip, wobble or glitches, and it stays off until you turn it back on. (After v1.56.0.)
-
-**How do I get back to the normal screen?** Hold anywhere for a second and a half. The **MODE** chip on the show steps on to TERMINAL MODE instead, then the desk, then Squachy.
-
-**Where do the real headlines come from?** Nowhere, until you turn on **NEWS FEED** in Settings > WIFI. Then, once per boot, the board asks news.squachwatch.com for about a dozen headlines (CISA, EFF, Hacker News, OWASP releases), cleaned up and with politics filtered out. See [Does it transmit anything?](#does-it-transmit-anything) for exactly what that request carries.
-
-**Why isn't it on my board?** On the StickS3 it's Settings > BEHAVIOR > NEWSROOM, since its MODE button is the keychain mode. A classic CYD still on the old two-slot layout needs its [MOVE + UPDATE](#how-do-i-update-it) first.
-
-## Movies and games from an SD card?
-
-Yes, on boards with NEWSROOM and a microSD slot: that's **SquachWatch Theater**, part of NEWSROOM since v1.56.0. Download a movie pack (the flasher's MOVIE PACK button under your board, or the zips on the [v1.55.2 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v1.55.2)), unzip it so the `theater` folder sits at the top of a FAT32 card, put the card in and restart. Tap the show for the remote: **MOVIES** and **GAMES** list what's on the card, **SWT3K** is the show's own movie night and needs no card.
-
-**Which pack?** The regular pack is for the classic ESP32 boards (the CYDs and friends); the HD pack is for the S3 boards (Freenove S3, T-Deck Plus, MeowKit, Wio Tracker) and the Tab5. The flasher only shows the one your board plays. The S3 boards can play the regular pack too, it just looks softer.
-
-**What's in it?** Five short films with the back row heckling all the way through (Tears of Steel is (CC) Blender Foundation, mango.blender.org), five games where you pick what happens next (THE THING IN THE PINES is the long one: a campfire horror with nine endings), and bumpers for between the shows. You don't need all of it; delete what you don't want, and keep each film's files together (`.sqr`, `.wav`, `.cap`, `.txt`, and `.sqg` for a game).
-
-**Is there sound?** On the S3 boards with a speaker (Freenove S3, T-Deck Plus, MeowKit, Wio Tracker), if the film has a `.wav` beside it: Tears of Steel in the HD pack does, the others are silent. **SOUND** on the remote turns it on and off. The classic CYDs and the Tab5 play films without sound.
-
-**It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). Check the folder is `theater` at the top of the card, not inside another folder. No NEWSROOM at all on a classic CYD? It's still on the old layout: run MOVE + UPDATE from Settings, one time.
-
-**Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel, its audio into a soundtrack, and a story into a game. The web emulator has no card, so test on the board. **Stuck in a game?** Tap **TV** on the strip at the bottom for the remote, then NEWSROOM.
 
 ## Is this legal?
 

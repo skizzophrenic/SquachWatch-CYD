@@ -307,12 +307,6 @@ void drawReady(TFT_eSPI& t) {
         MeshUi::tile(t, { 4, (int16_t)y, (int16_t)w, (int16_t)h }, OtaWifi::latestVersion(), "LATEST", same ? Theme::GREEN : Theme::VAPOR_YELLOW);
         MeshUi::tile(t, { (int16_t)(8 + w), (int16_t)y, (int16_t)w, (int16_t)h }, OtaCore::runningVersion(), "RUNNING", Theme::WHITE);
         y += h + (Theme::compact() ? 3 : 8);
-        // What the art packs did on the way here (art_packs.h), on boards that have them.
-        if (OtaWifi::packsNote()[0]) {
-            char b[56];
-            snprintf(b, sizeof b, "Art packs: %s", OtaWifi::packsNote());
-            y = say(t, y, footOf(t), b, Theme::CYAN);
-        }
         say(t, y, footOf(t), "Alerts and Bluetooth stay off until the board restarts.", Theme::WHITE);
     }
     drawBtns(t, readyBtns());
@@ -334,14 +328,6 @@ void drawWifi(TFT_eSPI& t) {
             break;
         }
         case OtaWifi::State::CHECKING: wait("CHECKING FOR UPDATES", "Asking what the latest one is."); break;
-        case OtaWifi::State::PACKS:
-            if (!OtaWifi::bytesExpected()) wait("CHECKING ART PACKS", "The art on the SD card.");
-            else {
-                snprintf(b, sizeof b, "GETTING %.24s", OtaWifi::packsName());
-                drawProgress(t, b, OtaWifi::bytesReceived(), OtaWifi::bytesExpected(),
-                             OtaWifi::percent(), "Art for the SD card. Nothing on the board changes until it is all in.");
-            }
-            break;
         case OtaWifi::State::READY:
             drawReady(t);
             break;
@@ -382,8 +368,7 @@ uint8_t uiUpdatePanels()         { return (uint8_t)((s_askSwitch ? 1 : 0) | (s_s
 void uiUpdateTick(TFT_eSPI& t, uint32_t now, bool full) {
     t.setTextWrap(false);
     if (!full) {
-        if (OtaWifi::state() == OtaWifi::State::DOWNLOADING ||
-            (OtaWifi::state() == OtaWifi::State::PACKS && OtaWifi::bytesExpected()))
+        if (OtaWifi::state() == OtaWifi::State::DOWNLOADING)
             progressLive(t, OtaWifi::bytesReceived(), OtaWifi::bytesExpected(), OtaWifi::percent());
         else if (OtaBle::state() == OtaBle::State::RECEIVING)
             progressLive(t, OtaBle::bytesReceived(), OtaBle::bytesExpected(), OtaBle::percent());
@@ -438,7 +423,6 @@ UpdateHit uiUpdateHitTest(TFT_eSPI& t, int x, int y, int* netIndex) {
         case OtaWifi::State::SCANNING:
         case OtaWifi::State::CONNECTING:
         case OtaWifi::State::CHECKING:
-        case OtaWifi::State::PACKS:
         case OtaWifi::State::DOWNLOADING: return btnAt(t, ONLY_CANCEL, x, y);
         default: return UpdateHit::NONE;
     }

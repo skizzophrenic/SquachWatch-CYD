@@ -204,14 +204,14 @@ enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2, OWNER_NONE =
 // filled, so "no vendor" arrives here as a null pointer.
 inline const char* vendorText(const Detection& d) { return d.vendor ? d.vendor : ""; }
 
+// The gaps in the numbers are screens that are gone (5, 6, 13, 36, 37, 43,
+// 45, 51): the numbers go into crash notes, so the rest keep theirs.
 enum class AppState : uint8_t {
     BOOT     = 0,
     CLEAR    = 1,
     ALERT    = 2,
     LOG      = 3,
     SETTINGS = 4,
-    DIARY    = 5,
-    OUTFIT   = 6,
     RAWSCAN     = 7,  // manual BLE/WiFi scanner, reached via CLEAR's SCAN picker
     WATCH_ALERT = 8,  // a watched target (see DetectionEngine::watchBle/watchWifi) came back in range
     DIAGNOSTICS = 9,  // on-device diagnostics screen, reached via Settings
@@ -222,14 +222,11 @@ enum class AppState : uint8_t {
                        // also reachable later via Settings' "CHECK COLORS" row
     DETECTION_FILTER = 12, // per-type detection on/off, reached via
                             // Settings' "DETECTION FILTER" row
-    OUTFIT_UNLOCK    = 13, // "OUTFIT UNLOCKED" celebration, pushed
-                            // automatically whenever Squachy earns a new
-                            // costume; returns to CLEAR when dismissed
     IGNORE_LIST      = 14, // muted devices, reached via Settings'
                             // "IGNORED DEVICES" row
     POWER_SAVER      = 15, // battery settings, reached via Settings'
                             // "POWER SAVER" row
-    PHONE            = 16, // the payphone: type a name for Squachy. Reached
+    PHONE            = 16, // the payphone: type this board's name. Reached
                             // from the SquachMesh menu. Only ever entered on
                             // a SquachMesh build -- the row is not offered
                             // otherwise -- but the state costs nothing.
@@ -260,11 +257,6 @@ enum class AppState : uint8_t {
     SYS_PROPS        = 35, // SYSTEM PROPERTIES: the window that says an update
                             // is out, in front of the main screen on the first
                             // frame after the intro. See ui_sysprops.h.
-    // 36 was CROWD, a page holding one setting; the SquachMesh menu's CROWD
-    // row steps it in place now.
-    BINGO            = 36, // the detection bingo card, from Settings' BINGO
-                            // row. See ui_bingo.h.
-    DEX              = 37, // the SQUACHY-DEX, from Settings' row. See ui_dex.h.
     LORA_CHAT        = 38, // LORA CHATS, from WATCH SETTINGS (SQUACH_LORA builds). See ui_lorachat.h.
     LORA_HOME        = 39, // LORA, the T-Deck's radio landing page. See ui_lorahome.h.
     LORA_SETTINGS    = 40, // LORA SETTINGS, only from the LORA page. See ui_lorasettings.h.
@@ -278,10 +270,7 @@ enum class AppState : uint8_t {
     BUSY_LIST        = 48, // WHILE YOU WERE BUSY: what turned up during a hunt or in a menu
     BATTERY_PAGE = 49,  // how much, how long and what uses it (SQW_BATTERY boards)
     SAVE_ASK         = 50, // after boot, on an empty board: a save was found on the SD card. See sd_save.h
-    SAY_HI           = 51, // a short message for a Pwnagotchi's own screen. See say_hi.h
-    SERIOUS_ASK      = 46, // first boot: Squachy, or SERIOUS MODE. See serious.h
-    SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
-    CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
+    TOUR             = 46, // first boot: three pages on how this works. See serious.h
 };
 
 enum class ButtonId : uint8_t {

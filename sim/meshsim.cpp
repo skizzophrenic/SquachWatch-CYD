@@ -13,7 +13,6 @@
 #include "squachy.h"
 #include "settings.h"
 #include "meshmsg.h"
-#include "emote_script.h"
 #include "meshtalk.h"
 #include "mesh_primary_transport.h"
 #include "meshcrypto.h"
@@ -48,10 +47,6 @@ const uint8_t REPLY[] = {
     19, 6, 0, 10, 20, 18, 18, 20, 19, 6, 7, 10,
 };
 const uint8_t REPLY_TO_TEXT = 20;
-
-// Four shades travel in two bits; names as squachy.cpp's SHADE_NAMES, which
-// is not exported. The picker only needs them as labels.
-const char* const SHADES[] = { "CYAN", "PINK", "GREEN", "PURPLE" };
 
 // onAir, not "advertising": inside namespace Mesh that name is the function.
 bool present = false, shares = true, autoReply = true, onAir = false;
@@ -163,23 +158,6 @@ bool sayText(const char* text, uint32_t now) {
     return true;
 }
 
-bool emote(int e, int arg, uint32_t now) {
-    if (e < 0 || e >= (int)MeshMsg::Emote::COUNT) {
-        fprintf(stderr, "[meshsim] no emote %d (0..%u)\n", e, (unsigned)MeshMsg::Emote::COUNT - 1);
-        return false;
-    }
-    // No setup given: rolled the way a board rolls it. The visitor has not
-    // caught anything, so SPOTTED gets a FLOCK to point at.
-    if (arg < 0) arg = EmoteScript::roll((MeshMsg::Emote)e, (uint32_t)millis() * 2654435761u,
-                                         (uint8_t)DetectionType::FLOCK);
-    const uint32_t c = ++ctr;
-    frameLen[0] = MeshMsg::sealEmote(MeshCrypto::impl(), sealMac(), c, (uint8_t)e, (uint8_t)arg,
-                                     frames[0], sizeof frames[0]);
-    snprintf(said, sizeof said, "(emote %d, setup %d)", e, arg);
-    broadcast(frameLen[0] ? 1 : 0, now);
-    return true;
-}
-
 void replyLater(uint8_t line, uint32_t now) {
     if (!autoReply) return;
     replyLine = line;
@@ -252,8 +230,7 @@ void hear(const uint8_t* out, size_t len, uint32_t gen, uint32_t now) {
             return;
         }
         snprintf(heard, sizeof heard, "(emote %u, setup %u)", (unsigned)e, (unsigned)setup);
-        fprintf(stderr, "[meshsim] %s saw emote %u %s (setup %u)\n", peerName(), (unsigned)e,
-                EmoteScript::name((MeshMsg::Emote)e), (unsigned)setup);
+        fprintf(stderr, "[meshsim] %s saw emote %u (setup %u)\n", peerName(), (unsigned)e, (unsigned)setup);
     }
 }
 
@@ -279,7 +256,6 @@ bool pickIndex(const char* what, const char* arg, uint8_t n, uint8_t& out) {
 namespace Mesh {
 bool advertising() { return onAir; }
 TxStatus txStatus() {
-    size_t len = 0; uint32_t gen = 0;
     return { onAir, MeshTalk::sending(millis()),
              (uint32_t)(onAir ? 1 : 0), 0, 0 };
 }
@@ -328,13 +304,8 @@ void tick(uint32_t now) {
             SquachMesh::Peer o = look;
             o.custom = false;
             o.name[0] = '\0';
-            o.aura = false;             // one Legend in the room is plenty
             o.phone = false;            // and the rest are boards
             o.nick =(uint8_t)((look.nick + i) % nickCount());
-            // Dressed differently, so the SQUAD screen's carousel shows three
-            // Squachys rather than one in three names.
-            o.outfit = (uint8_t)((look.outfit + i * 3) % Squachy::outfitCount());
-            o.shade  = (uint8_t)((look.shade + i) % 4);
             uint8_t ob[2 + SquachMesh::LEN_MAX];
             ob[0] = buf[0]; ob[1] = buf[1];
             const size_t on = SquachMesh::encode(o, ob + 2);
@@ -366,17 +337,10 @@ bool command(const char* line) {
     if (!strcmp(verb, "off")) { present = false; replyLine = -1;
                                 fprintf(stderr, "[meshsim] %s walked off; the visit ends when the firmware stops hearing it\n",
                                         peerName()); return true; }
-    if (!strcmp(verb, "outfit")) return pickIndex("outfit", arg, Squachy::outfitCount(), look.outfit);
-    if (!strcmp(verb, "shade"))  return pickIndex("shade", arg, 4, look.shade);
     if (!strcmp(verb, "nick"))   return pickIndex("nick", arg, nickCount(), look.nick);
-    if (!strcmp(verb, "aura")) {
-        if (onOff(arg, look.aura, "lit", "out")) { advDue = true; return true; }
-        fprintf(stderr, "[meshsim] aura on|off\n");
-        return false;
-    }
     if (!strcmp(verb, "phone")) {
         // Plays a phone: the companion app's flag and identity in the advert, its
-        // frames sealed under that identity, and the headset on him. The phone app
+        // frames sealed under that identity. The phone app
         // uses it for the phones it hears, so they look like phones here too.
         if (onOff(arg, look.phone, "a phone", "a board")) {
             const uint8_t id[4] = { 0x5A, 0x57, 0x00, 0x02 };
@@ -436,19 +400,9 @@ bool command(const char* line) {
         broadcast(frameLen[0] ? 1 : 0, now);
         return true;
     }
-    if (!strcmp(verb, "emote")) {
-        if (!present) { fprintf(stderr, "[meshsim] nobody is here to do it\n"); return false; }
-        char* end = nullptr;
-        const long e = strtol(arg, &end, 10);
-        if (end == arg) { fprintf(stderr, "[meshsim] emote N [SETUP]\n"); return false; }
-        const long a = (end && *end) ? strtol(end, nullptr, 10) : -1;
-        return emote((int)e, (int)a, now);
-    }
     if (!strcmp(verb, "squad")) {
         uint8_t n = 0;
-        // Up to eight, which is what Mesh's own ring holds and what CROWD's
-        // largest setting draws. It stopped at five while the firmware could
-        // only ever host one visitor.
+        // Up to eight, which is what Mesh's own ring holds.
         if (!pickIndex("squad", arg, 9, n) || n == 0) {
             fprintf(stderr, "[meshsim] squad wants 1..8\n");
             return false;
@@ -473,8 +427,8 @@ bool command(const char* line) {
     }
     if (!strcmp(verb, "status")) { fprintf(stderr, "[meshsim] %s\n", status()); return true; }
     if (!strcmp(verb, "help") || !verb[0]) {
-        fprintf(stderr, "[meshsim] on|off, outfit N, shade N, nick N, aura on|off, name TEXT, phrase same|other, "
-                        "reply on|off, say N, text MESSAGE, emote N [SETUP], headsup TYPE [RSSI], squad N, setup, status\n");
+        fprintf(stderr, "[meshsim] on|off, nick N, name TEXT, phrase same|other, "
+                        "reply on|off, say N, text MESSAGE, headsup TYPE [RSSI], squad N, setup, status\n");
         return true;
     }
     fprintf(stderr, "[meshsim] unknown: %s (try help)\n", verb);
@@ -490,12 +444,12 @@ const char* status() {
     const uint32_t now = millis();
     snprintf(buf, sizeof buf,
              "{\"present\":%d,\"visiting\":%d,\"shares\":%d,\"reply\":%d,"
-             "\"nick\":%u,\"outfit\":%u,\"shade\":%u,\"name\":\"%s\","
+             "\"nick\":%u,\"name\":\"%s\","
              "\"sending\":%d,\"said\":\"%s\",\"heard\":\"%s\",\"replyIn\":%d,"
              "\"consent\":%d,\"detect\":%d,\"transmit\":%d,\"messages\":%d,"
              "\"phrase\":%d,\"ready\":%d,\"squad\":%u}",
              present, Mesh::peer() && !memcmp(Mesh::peerMac(), PEER_MAC, 6), shares, autoReply,
-             look.nick, look.outfit, look.shade, name,
+             look.nick, name,
              live(now), s, h, replyLine >= 0 ? (int)(replyAt - now) : -1,
              Settings::meshConsent(), Settings::meshDetect(), Settings::meshTransmit(),
              Settings::messagesOn(), MeshTalk::havePhrase(), MeshTalk::ready(), (unsigned)squad);
@@ -519,8 +473,6 @@ const char* catalog() {
     };
     o += snprintf(buf, sizeof buf, "{");
     list("nicks", nickCount(), Squachy::nicknameAt);
-    list("outfits", Squachy::outfitCount(), Squachy::outfitNameAt);
-    list("shades", 4, [](uint8_t i) { return SHADES[i]; });
     list("lines", MeshMsg::CANNED_N, [](uint8_t i) { return MeshMsg::CANNED[i]; });
     o += snprintf(buf + o, sizeof buf - o, "\"textMax\":%u,", (unsigned)MeshMsg::TEXT_MAX);
     buf[o - 1] = '}';

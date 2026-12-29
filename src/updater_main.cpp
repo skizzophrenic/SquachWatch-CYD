@@ -34,8 +34,6 @@
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include "ota_core.h"
-#include "updater_screen.h"
-#include "art_shelf.h"
 
 #ifndef OTA_WIFI_BASE
 #define OTA_WIFI_BASE "http://squachwatch.com/"
@@ -50,11 +48,6 @@ namespace {
 
 const char* NS = "sqwupd";
 TFT_eSPI tft;
-// Once a request is in hand the Signal Intrusion screen (updater_screen.cpp)
-// owns the panel on its own task; the plain text below is only drawn before.
-bool s_fancy = false;
-using UpdScreen::Moment;
-
 // ---- the screen ---------------------------------------------------------------
 
 const uint16_t BG    = 0x0000;
@@ -69,7 +62,6 @@ const int BAR_H = 14;
 int barY() { return H / 2 + 22; }
 
 void centre(const char* s, int y, uint8_t size, uint16_t c) {
-    if (s_fancy) return;
     tft.setTextSize(size);
     tft.setTextColor(c, BG);
     const int w = (int)strlen(s) * 6 * size;
@@ -90,8 +82,6 @@ void headline(const char* s, uint16_t c) { centre(s, H / 2 - 22, 2, c); }
 void detail(const char* s)               { centre(s, H / 2 + 2, 1, 0xFFFF); }
 
 void bar(uint32_t got, uint32_t of) {
-    UpdScreen::progress(got, of);
-    if (s_fancy) return;
     const int x = 24, w = W - 48, y = barY();
     tft.drawRect(x, y, w, BAR_H, CYAN);
     const int fill = of ? (int)((uint64_t)(w - 4) * got / of) : 0;
@@ -100,7 +90,7 @@ void bar(uint32_t got, uint32_t of) {
     snprintf(pct, sizeof pct, "%u%%", of ? (unsigned)((uint64_t)100 * got / of) : 0u);
     centre(pct, y + BAR_H + 6, 1, 0xFFFF);
 }
-void noBar() { if (!s_fancy) tft.fillRect(0, barY(), W, BAR_H + 16, BG); }
+void noBar() { tft.fillRect(0, barY(), W, BAR_H + 16, BG); }
 
 // ---- talking to squachwatch.com ---------------------------------------------
 //
@@ -244,7 +234,6 @@ bool joinWifi(const Req& r) {
 // `wrote` says whether app0 was touched at all.
 Fail attempt(const Req& r, bool& wrote) {
     wrote = false;
-    UpdScreen::set(Moment::JOIN);
     headline("JOINING WIFI", AMBER);
     detail("");
     noBar();
@@ -255,8 +244,6 @@ Fail attempt(const Req& r, bool& wrote) {
     }
     Serial.printf("[upd] joined, %s\n", WiFi.localIP().toString().c_str());
 
-    UpdScreen::progress(0, 0);
-    UpdScreen::set(Moment::DOWN);
     headline("DOWNLOADING", CYAN);
     detail(r.to[0] ? r.to : "the latest version");
     WiFiClient c;
@@ -345,7 +332,6 @@ Fail attempt(const Req& r, bool& wrote) {
         OtaCore::abort();
         return Fail::TIMEOUT;
     }
-    UpdScreen::set(Moment::CHECK);
     headline("CHECKING", AMBER);
     detail("signature and version");
     return OtaCore::finish();
@@ -358,12 +344,11 @@ bool startApp(const char* why) {
         esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
     if (!app || esp_ota_set_boot_partition(app) != ESP_OK) return false;
     Serial.printf("[upd] starting SquachWatch: %s\n", why);
-    if (s_fancy) UpdScreen::set(Moment::BACK, why);
     headline("STARTING", GREEN);
     detail("SquachWatch");
     noBar();
     Serial.flush();
-    delay(s_fancy ? 5000 : 1200);   // long enough to read why
+    delay(1200);
     ESP.restart();
     return true;
 }
@@ -403,9 +388,6 @@ void applyPanelColours() {
 
 void setup() {
     Serial.begin(SERIAL_BAUD);
-    // Carried for SquachWatch, which reads it out of this program's flash.
-    // Naming it here also keeps the linker from dropping it.
-    Serial.printf("[upd] the shelf: %.8s, %lu bytes\n", (const char*)Shelf::g_base, (unsigned long)Shelf::SIZE);
     delay(30);
     Serial.printf("\n[upd] SquachWatch updater %s for %s\n", FIRMWARE_VERSION, SQW_ENV);
     tft.init();
@@ -440,9 +422,6 @@ void setup() {
     // Back here after a new image was installed: it did not confirm itself.
     if (done) Serial.println("[upd] the new version didn't start; downloading it again");
     OtaCore::setRunningVersion(r.from);
-    UpdScreen::set(Moment::JOIN);
-    UpdScreen::begin(tft, r.from, r.to);
-    s_fancy = true;
 
     for (uint8_t round = 0;; round++) {
         {
@@ -455,12 +434,11 @@ void setup() {
             Preferences p;
             if (p.begin(NS, false)) { p.putBool("done", true); p.end(); }
             Serial.println("[upd] installed; restarting into it");
-            UpdScreen::set(Moment::DONE);
             headline("INSTALLED", GREEN);
             detail(r.to[0] ? r.to : "");
             noBar();
             Serial.flush();
-            delay(s_fancy ? 5000 : 1500);   // "we now return you..."
+            delay(1500);
             ESP.restart();
         }
         Serial.printf("[upd] attempt %u: %s\n", (unsigned)(round + 1), OtaCore::failWords(f));
@@ -474,8 +452,6 @@ void setup() {
             if (startApp(shortWhy(f))) return;
         }
         const uint32_t wait = round < 3 ? 10000u : 60000u;
-        UpdScreen::retryAt(millis() + wait);
-        UpdScreen::set(Moment::RETRY, shortWhy(f));
         headline("TRYING AGAIN", AMBER);
         detail(shortWhy(f));
         noBar();

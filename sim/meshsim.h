@@ -26,7 +26,7 @@ namespace MeshSim {
 //
 //   on | off              the peer arrives, or walks away (the visit then
 //                         ends on the firmware's own staleness timeout)
-//   outfit N | shade N | nick N
+//   nick N
 //   name TEXT             a custom name, up to 12 characters; bare "name"
 //                         clears it and the nickname comes back
 //   phrase same|other     whether it is in your group
@@ -43,7 +43,7 @@ bool command(const char* line);
 // it can be seen, heard or read. Rebuilt on each call.
 const char* status();
 
-// One line of JSON: nicknames, outfits, shades and canned lines, for pickers.
+// One line of JSON: nicknames and canned lines, for pickers.
 const char* catalog();
 
 // Called from Mesh::radioTick() every loop.

@@ -30,7 +30,7 @@
 #include <cstdio>
 
 // The two things settings.cpp reaches for that are not under test.
-namespace Theme { void applyPalette(uint8_t) {} }
+namespace Serious { void palette() {} }
 namespace Clock {
 uint8_t     zoneCount()        { return 1; }
 const char* zoneName(uint8_t)  { return "UTC"; }

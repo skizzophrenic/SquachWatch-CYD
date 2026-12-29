@@ -23,7 +23,7 @@ CXX      ?= g++
 CXXFLAGS := -std=c++17 -O1 -g -Wall -Wextra -Wno-unused-parameter \
             -I$(SIM) -I$(INC)
 
-TESTS := adventure_test outfit_pack_test notices_test hunt_meter_test sound_kit_test sound_fast_test spectrum_test remote_id_test ibeacon_test signatures_test emitter_roundtrip_test ignore_list_test hacker_test pwnagotchi_test shim_fidelity_test squachmesh_test qwerty_test meshmsg_test device_info_test todo_test security_test emote_script_test blackbox_test bingo_test hunt_test bgretire_test autoquiet_test framepush_test push_panel_test touchfit_test logindex_test dex_test regulars_test show_memory_test spam_test gnss_test sd_row_test wigle_test wardrive_test wardrive_seen_test privacy_test lora_survey_test lora_msgs_test lora_json_test lora_feed_test lora_airtime_test lora_custom_test lora_ident_test lora_enrich_test lora_channels_test lora_nodes_test lora_crypto_test lora_meshtastic_test lora_dm_test lora_mcdm_test lora_meshcore_test lora_lorawan_test lora_opalert_test lora_ham_test lora_names_test lora_myname_test mesh_airtime_test mesh_tx_policy_test mesh_appearance_test mesh_primary_transport_test mesh_visit_appearance_test rawkind_test huntswap_test adfields_test myalerts_test places_test alert_skin_test goblin_test encounters_test wio_keyboard_test news_feed_test musthear_test watchlist_test battlog_test cable_guess_test scansmall_test serial_hello_test save_file_test list_scroll_test say_hi_test fastmem_test
+TESTS := hunt_meter_test sound_kit_test sound_fast_test spectrum_test remote_id_test ibeacon_test signatures_test emitter_roundtrip_test ignore_list_test hacker_test pwnagotchi_test shim_fidelity_test squachmesh_test qwerty_test meshmsg_test device_info_test todo_test security_test blackbox_test autoquiet_test framepush_test push_panel_test touchfit_test logindex_test regulars_test spam_test gnss_test sd_row_test wigle_test wardrive_test wardrive_seen_test privacy_test lora_survey_test lora_msgs_test lora_json_test lora_feed_test lora_airtime_test lora_custom_test lora_ident_test lora_enrich_test lora_channels_test lora_nodes_test lora_crypto_test lora_meshtastic_test lora_dm_test lora_mcdm_test lora_meshcore_test lora_lorawan_test lora_opalert_test lora_ham_test lora_names_test lora_myname_test mesh_airtime_test mesh_tx_policy_test mesh_appearance_test mesh_primary_transport_test rawkind_test huntswap_test adfields_test myalerts_test places_test goblin_test wio_keyboard_test musthear_test watchlist_test battlog_test cable_guess_test scansmall_test serial_hello_test save_file_test list_scroll_test say_hi_test fastmem_test
 
 # Only the units under test get linked in. Pulling the whole firmware
 # would drag in TFT_eSPI, NimBLE and the UI, and a test that needs a
@@ -31,7 +31,6 @@ TESTS := adventure_test outfit_pack_test notices_test hunt_meter_test sound_kit_
 remote_id_test_SRCS          := $(SRC)/remote_id.cpp
 # HUNT's meter and channel choice: a header on its own.
 hunt_meter_test_SRCS         :=
-alert_skin_test_SRCS         := $(SRC)/alert_skin_roles.cpp
 ibeacon_test_SRCS            := $(SRC)/signatures.cpp
 signatures_test_SRCS         := $(SRC)/signatures.cpp
 emitter_roundtrip_test_SRCS  := $(SRC)/remote_id.cpp
@@ -41,9 +40,6 @@ hacker_test_SRCS             := $(SRC)/signatures.cpp
 pwnagotchi_test_SRCS         := $(SRC)/signatures.cpp $(SRC)/say_hi.cpp
 say_hi_test_SRCS             := $(SRC)/say_hi.cpp $(SRC)/signatures.cpp
 goblin_test_SRCS             := $(SRC)/goblin.cpp
-news_feed_test_SRCS          := $(SRC)/news_feed.cpp
-encounters_test_SRCS         := $(SRC)/encounters.cpp
-encounters_test_FLAGS        := -DENCOUNTERS_DICE_ONLY=1
 squachmesh_test_SRCS         := $(SRC)/squachmesh.cpp
 # The codec is #if SQUACH_MESH so it stays out of every shipping board.
 # The test is the one place that wants it compiled regardless of build env.
@@ -55,9 +51,6 @@ qwerty_test_FLAGS            := -DSQUACH_MESH=1
 # The protocol without the cipher -- see the top of meshmsg_test.cpp.
 meshmsg_test_SRCS            := $(SRC)/meshmsg.cpp $(SRC)/meshwords.cpp
 meshmsg_test_FLAGS           := -DSQUACH_MESH=1
-# The emote scripts' tables and the setup byte's arithmetic.
-emote_script_test_SRCS       := $(SRC)/emote_script.cpp
-emote_script_test_FLAGS      := -DSQUACH_MESH=1
 # The pages against the signature tables and the emulator's profiles.
 device_info_test_SRCS        := $(SRC)/device_info.cpp $(SRC)/signatures.cpp
 todo_test_SRCS               := $(SRC)/device_info.cpp $(SRC)/signatures.cpp
@@ -71,32 +64,17 @@ blackbox_test_FLAGS          := -DBLACKBOX_TEST
 list_scroll_test_SRCS        :=
 # One LOG row per device, over the same RAM flash.
 logindex_test_SRCS           := $(SRC)/blackbox.cpp $(SRC)/gnss.cpp $(SRC)/log_index.cpp
-# The DEX's cards and the record, through the Preferences shim; the clock is stubbed.
-dex_test_SRCS                := $(SRC)/dex.cpp $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
 # The neighbours table; the clock is stubbed.
-notices_test_SRCS            := $(SRC)/notices.cpp $(SRC)/plain_words.cpp $(SRC)/signatures.cpp $(dex_test_SRCS)
 regulars_test_SRCS           := $(SRC)/regulars.cpp $(SRC)/watch_list.cpp
 watchlist_test_SRCS          := $(SRC)/watch_list.cpp
 battlog_test_SRCS            :=
 cable_guess_test_SRCS        :=
 scansmall_test_SRCS          := $(SRC)/scan_small.cpp
-# What SIGNAL MODE remembers, through the Preferences shim.
-show_memory_test_SRCS        := $(SRC)/show_memory.cpp
 # Places, the trail over them, and the AirTag status byte it reads.
 places_test_SRCS             := $(SRC)/places.cpp $(SRC)/signatures.cpp
-# The card: winnable, and it keeps what it earned. The clock is stubbed in
-# the test; the engine comes along for its lifetime counts.
-bingo_test_SRCS              := $(SRC)/bingo.cpp $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
-bingo_test_FLAGS             := -DSQUACH_MESH=1
-# An unfinished egg hunt, through the settings store. Theme and Clock are
-# stubbed in the test; settings.cpp only calls a handful of each.
 autoquiet_test_SRCS       := $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
-bgretire_test_SRCS := $(SRC)/settings.cpp $(SRC)/sound_kit.cpp $(SRC)/lora_myname.cpp
-hunt_test_SRCS               := $(SRC)/settings.cpp $(SRC)/sound_kit.cpp $(SRC)/lora_myname.cpp
 privacy_test_SRCS            := $(SRC)/settings.cpp $(SRC)/sound_kit.cpp $(SRC)/lora_myname.cpp
 serial_hello_test_SRCS       :=
-# The 3D outfits: the pack in packs/outfits, every one of them unpacked.
-outfit_pack_test_SRCS        := $(SRC)/outfit_pack.cpp
 huntswap_test_SRCS           := $(SIM)/detection_sim.cpp $(SRC)/watch_list.cpp $(SRC)/detection_watch.cpp $(SRC)/remote_id.cpp $(SRC)/places.cpp
 # Header-only, both: the colour arithmetic the overlapped frame push
 # builds its table from is inline in frame_push.h, and the shim under
@@ -140,8 +118,8 @@ lora_opalert_test_SRCS       := $(SRC)/lora_opalert.cpp $(SRC)/lora_lorawan.cpp 
 # LoRa APRS, MeshCom and FANET: plaintext, so every field is a coordinate that must land where it says.
 lora_ham_test_SRCS           := $(SRC)/lora_aprs.cpp $(SRC)/lora_fanet.cpp $(SRC)/lora_crypto.cpp
 # The channel list across a reboot, through the settings store and the
-# Preferences shim's real file. Theme and Clock are stubbed in the test, the
-# way hunt_test does it -- settings.cpp only calls a handful of each.
+# Preferences shim's real file. Theme and Clock are stubbed in the test --
+# settings.cpp only calls a handful of each.
 lora_channels_test_SRCS      := $(SRC)/lora_channels.cpp $(SRC)/lora_meshcore.cpp $(SRC)/lora_meshtastic.cpp $(SRC)/lora_crypto.cpp $(SRC)/settings.cpp $(SRC)/sound_kit.cpp $(SRC)/lora_myname.cpp $(SRC)/lora_profiles.cpp $(SRC)/lora_pkt.cpp
 # Time on air and the duty ceilings: the profile table's numbers, against the
 # reference values in docs/LORA.md.
@@ -282,8 +260,6 @@ mesh_appearance_test_SRCS    := $(SRC)/squachmesh.cpp
 mesh_appearance_test_FLAGS   := -DSQUACH_MESH=1
 mesh_primary_transport_test_SRCS  := $(SRC)/meshmsg.cpp $(SRC)/meshwords.cpp $(SRC)/squachmesh.cpp
 mesh_primary_transport_test_FLAGS := -DSQUACH_MESH=1
-mesh_visit_appearance_test_SRCS :=
-mesh_visit_appearance_test_FLAGS := -DSQUACH_MESH=1
 
 # It compiles the push into itself. Down here, or it would be the default target.
 $(OUT)/push_panel_test: $(SRC)/frame_push.cpp ../include/frame_push.h

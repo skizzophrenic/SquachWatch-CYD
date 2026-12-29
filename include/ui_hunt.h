@@ -14,16 +14,12 @@ void uiHuntInit(TFT_eSPI& t);
 // than by the clock must sit still for it. Other boards draw once.
 void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance = true);
 // What each button does. Which ones there are depends on what the screen is
-// showing: the gauge, the "it changed its ID?" question, or the ending.
+// showing: the gauge or the "it changed its ID?" question.
 enum class HuntAct : uint8_t {
     NONE,
-    BACK,       // leaves with the hunt still running; ends the turn if one is under way
+    BACK,       // leaves with the hunt still running
     TICK,       // the tick's switch, on boards with a speaker (or, on the watch, a motor)
-    TURN,       // starts a turn on the spot, or calls it off
     STOP,       // ends the hunt outright (DetectionEngine::clearHunt) and leaves
-    RING,       // the ending, for a tracker this board can ask to beep
-    AGAIN,      // ...back to the gauge, the clock started over
-    DONE,       // ...as STOP
     NO, YES,    // the question's answers
     OPEN,       // the card of a serious catch made during the hunt
 };
@@ -32,12 +28,9 @@ uint8_t uiHuntButtons(int w, int h, HuntBtn out[5]);
 HuntAct uiHuntHit(int x, int y, int w, int h);
 bool    uiHuntHitBack(int x, int y, int w, int h);    // where a BACK key goes
 // The serious catch whose card is waiting, or null: a panel says so, and its
-// button takes TURN's place.
+// button takes TICK's place.
 void    uiHuntSetOffer(const Detection* d);
-void    uiHuntCardDone();                             // the ending is put away
 bool    uiHuntHasTick();
-// A tick has just sounded (or buzzed): the glow round the edge keeps time.
-void    uiHuntBeat(uint32_t now);
 // How fast to tick and how high. False: nothing to tick about.
 bool uiHuntTickRate(uint32_t now, const DetectionEngine& eng, uint16_t& everyMs, uint16_t& hz);
 // The hunt wants the screen lit and the radios awake: somebody is walking

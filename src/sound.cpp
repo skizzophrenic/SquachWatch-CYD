@@ -41,7 +41,6 @@
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "clock.h"
-#include "film_sound.h"
 #include "sound_kit.h"
 #if defined(MEOWKIT)
 #include "meowkit_board.h"
@@ -702,46 +701,6 @@ static void playNow(uint8_t id) {
     i2s_stop(PORT);
 }
 
-#if SQW_FILM_SOUND
-// A film's soundtrack, for as long as the film asks for it. The board's own
-// sounds play over it, and it steps back for them.
-static void playFilm() {
-    int16_t buf[CHUNK * 2], film[CHUNK];
-    float* fx = nullptr; int fxN = 0, fxAt = 0; float fxG = 1.0f, level = 0.0f;
-    i2s_start(PORT);
-    silence(buf, 24);
-    amp(true);
-    silence(buf, 16);
-    FilmSound::started();
-    while (FilmSound::wanted()) {
-        const int got = FilmSound::pull(film, CHUNK);
-        if (got < CHUNK) memset(film + got, 0, (size_t)(CHUNK - got) * sizeof(int16_t));
-        uint8_t id;
-        if (!fx && xQueueReceive(s_q, &id, 0) == pdTRUE && id != WAKE) { fx = renderSound(id, fxN, fxG); fxAt = 0; }
-        // Two volumes: the film's own, and the board's for its sounds over it.
-        const float pct = (float)Settings::showVolume() / 100.0f, vol = pct * pct;
-        const float own = (float)Settings::soundVolume() / 100.0f;
-        const float to = fx ? 0.3f : 1.0f;
-        for (int i = 0; i < CHUNK; i++) {
-            level += (to - level) * 0.002f;                 // about 30 ms to step back, or up
-            float v = film[i] / 32768.0f * level * vol;
-            if (fx) { v += SoundKit::soft(fx[fxAt] * fxG) * own * own; if (++fxAt >= fxN) { free(fx); fx = nullptr; } }
-            const int16_t s = (int16_t)(SoundKit::soft(v) * 32000.0f);
-            buf[i * 2] = s; buf[i * 2 + 1] = s;
-        }
-        writeFrames(buf, CHUNK);
-        FilmSound::wrote(got);
-    }
-    free(fx);
-    silence(buf, 16);
-    amp(false);
-    silence(buf, 24);
-    i2s_zero_dma_buffer(PORT);
-    i2s_stop(PORT);
-    FilmSound::stopped();
-}
-#endif
-
 #endif
 
 // HUNT's tick, for as long as it is wanted. The amplifier stays on between
@@ -787,9 +746,6 @@ static void soundTask(void*) {
         if (xQueueReceive(s_q, &id, portMAX_DELAY) != pdTRUE) continue;
         if (id != WAKE) playNow(id);
         if (s_tickEvery) playTicks();
-#if SQW_FILM_SOUND
-        if (FilmSound::wanted()) playFilm();                // woken for it (0xFF), or a sound got in first
-#endif
     }
 }
 
@@ -912,10 +868,5 @@ void newDevice(uint8_t type, bool mustHear) {
     if (SoundKit::mayPlay(gate, Settings::soundOften(), ev, mustHear, millis())) ask((uint8_t)(EVENT + ev));
 }
 void sampleEvent(uint8_t ev) { if (ev < SoundKit::EV_COUNT) ask((uint8_t)(EVENT + ev)); }
-#if SQW_FILM_SOUND
-// Its own switch: the show can have sound with the board's own sounds OFF.
-bool showMay() { return s_ok && Settings::bumperSound() && !s_hush && !Clock::night(); }
-void filmWake() { ask(WAKE); }
-#endif
 }  // namespace Sound
 #endif  // SQW_SPEAKER

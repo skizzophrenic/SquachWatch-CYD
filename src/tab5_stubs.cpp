@@ -51,7 +51,7 @@ uint32_t    pairingCode()   { return 0; }
 // ---- OtaWifi: no WiFi connection on this board yet -------------------------
 namespace OtaWifi {
 static State s_state = State::OFF;
-void setBootWants(bool, bool) {}   // no boot check here, so no headlines either
+void setBootWants(bool) {}   // no boot check here
 // The saved networks are real: the same NVS list (namespace "otawifi": n,
 // use, s<i>, p<i>, r<i>) ota_wifi.cpp keeps on every other board, read and
 // written here so HUMAN SENSING can join one (src/sense_cyd/sense_tab5.cpp).
@@ -165,8 +165,6 @@ uint8_t     percent()             { return 0; }
 uint32_t    bytesReceived()       { return 0; }
 uint32_t    bytesExpected()       { return 0; }
 const char* failureText()         { return "No WiFi update on this board yet: the " TAB5_NAME "'s radio sniffs, it does not connect."; }
-const char* packsNote()           { return ""; }   // no art packs on the Tab5
-const char* packsName()           { return ""; }
 }  // namespace OtaWifi
 
 #endif  // TAB5

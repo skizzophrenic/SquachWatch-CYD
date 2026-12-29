@@ -7,15 +7,8 @@
 #endif
 #include "security.h"
 #include "clock.h"
-#include "alley_bg.h"     // SQW_ART_PACK
-#include "art_packs.h"
-#include "outfit_pack.h"  // SQW_WEAR
-#include "pack_shelf.h"   // SQW_PACK_SHELF: packs in the board's own flash
 #include "ota_move.h"     // SQW_MOVE: the WiFi move onto the updater layout
-#include "news_feed.h"    // NEWS FEED: headlines while the boot check is joined
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
-#include "updater_screen.h"
-#include "art_shelf.h"   // the updater refresh: are its close-ups this build's?
+#if defined(SQW_UPDATER_LAYOUT) && !defined(SQW_UPDATER)
 #include <esp_partition.h>
 #include <esp_ota_ops.h>
 #include <esp_image_format.h>
@@ -620,19 +613,16 @@ bool join() {
     return true;
 }
 
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+#if defined(SQW_UPDATER_LAYOUT) && !defined(SQW_UPDATER)
 // ---- The updater refresh ----------------------------------------------------
 //
-// SquachWatch on the updater layout borrows the Max Headroom close-ups from
-// the updater's flash (updater_screen.cpp, findShared), and the updater only
-// ever came by USB or the one-time WiFi move. So SquachWatch now keeps it in
-// step itself, writing the site's <env>-updater.bin (signed for
+// The updater only ever came by USB or the one-time WiFi move. So SquachWatch
+// keeps it in step itself, writing the site's <env>-updater.bin (signed for
 // "<env>:updater", like the move's) into the updater's slot:
 //   - before every WiFi update, when the updater here is not the release
 //     being installed (download(): the new updater then installs it), and
 //   - at the boot check and on the UPDATE screen, when this release is the
-//     site's latest and the updater here lacks its close-ups (a board that
-//     took this release from an older updater).
+//     site's latest and the updater here does not verify.
 //
 // Safe to cut at any point: SquachWatch runs from app0, never from the slot
 // it writes, so it always starts again. A slot left half-written, or one
@@ -692,8 +682,6 @@ Fail writeUpdater(const esp_partition_t* up) {
     if (!buf) { c.stop(); s_refreshing = false; return Fail::LOW_MEMORY; }
     s_size = size;
     Serial.printf("[ota] updater refresh: %lu bytes into the updater's slot\n", (unsigned long)size);
-    // From here the slot is incomplete until every check below has passed.
-    Shelf::forget(true);   // the show reads its letters out of this slot
     const uint32_t BLK = 64 * 1024, room = (size + BLK - 1) / BLK * BLK;
     Fail f = Fail::NONE;
     for (uint32_t a = 0; a < room && f == Fail::NONE; a += BLK) {
@@ -753,47 +741,31 @@ Fail writeUpdater(const esp_partition_t* up) {
     if (f == Fail::NONE && !updaterVerifies(up)) f = Fail::DAMAGED;
     if (f != Fail::NONE) {
         spoil(up);
-        Shelf::forget();
         Serial.printf("[ota] updater refresh: stopped at %lu of %lu bytes (fail %u); next try starts over\n",
                       (unsigned long)got, (unsigned long)size, (unsigned)f);
     } else {
-        UpdScreen::forgetArt();
         s_freshUpdater = true;
-        Serial.printf("[ota] updater refresh: done, %lu bytes in %lu ms; close-ups %s\n", (unsigned long)size,
-                      (unsigned long)(millis() - t0), UpdScreen::artReady() ? "found" : "not this build's");
+        Serial.printf("[ota] updater refresh: done, %lu bytes in %lu ms\n", (unsigned long)size, (unsigned long)(millis() - t0));
     }
     s_refreshing = false;
     return f;
 }
 
-// The boot check and the UPDATE screen: this release is the site's latest,
-// so its updater is there, and the one here lacks its close-ups (or does not
-// verify at all). A working updater gets three tries a release; a broken one
-// is mended every time, since updates wait on it.
+// The boot check and the UPDATE screen: this release is the site's latest, so
+// its updater is there, and the one here does not verify. Mended every time,
+// since updates wait on it.
 void refreshUpdater(const char* siteLatest) {
     const esp_partition_t* up = updaterSlot();
-    if (!up) return;
-    const bool works = updaterVerifies(up);
-    if (works && UpdScreen::artReady()) return;
+    if (!up || updaterVerifies(up)) return;
     if (strcmp(bare(siteLatest), bare(FIRMWARE_VERSION)) != 0) {
         Serial.printf("[ota] updater refresh: the site has %s, this is %s; not now\n", *bare(siteLatest) ? bare(siteLatest) : "nothing", bare(FIRMWARE_VERSION));
         return;
     }
     if (onTrial()) { Serial.println("[ota] updater refresh: SquachWatch is still on trial; next start"); return; }
-    Preferences pr;
-    if (works && pr.begin("sqwart", false)) {
-        const uint8_t n = pr.getString("tryv", "") == bare(FIRMWARE_VERSION) ? pr.getUChar("tryn", 0) : 0;
-        if (n >= 3) { pr.end(); Serial.println("[ota] updater refresh: three tries, no more"); return; }
-        pr.putString("tryv", bare(FIRMWARE_VERSION));
-        pr.putUChar("tryn", (uint8_t)(n + 1));
-        pr.end();
-    }
-    Serial.printf("[ota] updater refresh: %s\n", works ? "the updater here is older" : "the updater here does not verify");
-    if (writeUpdater(up) == Fail::NONE && UpdScreen::artReady() && pr.begin("sqwart", false)) {
-        pr.remove("tryv"); pr.remove("tryn"); pr.end();
-    }
+    Serial.println("[ota] updater refresh: the updater here does not verify");
+    writeUpdater(up);
 }
-#endif  // SQW_SHARE_HEADS
+#endif  // SQW_UPDATER_LAYOUT
 
 bool check() {
     s_state = State::CHECKING;
@@ -838,176 +810,6 @@ bool check() {
 #endif
     return true;
 }
-
-#if SQW_ART_PACK
-// ---- Art packs, while the network is up anyway -----------------------------
-//
-// After the firmware check: packs/packs.json from the site (what
-// tools/pack_index.py writes for the flasher page), and every pack the card
-// lacks or holds an older copy of comes down into NAME.NEW, is checked
-// against the list's CRC, and goes into place from the main loop
-// (ArtPacks::finish). Nothing here fails the update: a site without the
-// list, a board without a card, a pack that broke off half-way -- each is a
-// few words on the READY screen and the firmware carries on as before.
-
-const uint8_t PACK_MAX = 8;
-struct PackInfo { char file[16]; char name[24]; uint32_t size, crc, bodyCrc; };
-
-// "key": "value" or "key": number inside one object [b, e).
-static bool jsonField(const char* b, const char* e, const char* key, char* out, size_t cap) {
-    char k[16];
-    snprintf(k, sizeof k, "\"%s\"", key);
-    const char* p = strstr(b, k);
-    if (!p || p >= e) return false;
-    const char* v = p + strlen(k);
-    while (v < e && (*v == ' ' || *v == ':')) v++;
-    if (v >= e) return false;
-    if (*v == '"') return jsonString(v, out, cap) != nullptr;
-    size_t n = 0;
-    while (v < e && n + 1 < cap && isdigit((unsigned char)*v)) out[n++] = *v++;
-    out[n] = '\0';
-    return n > 0;
-}
-
-uint8_t parsePacks(const char* body, PackInfo* out) {
-    uint8_t n = 0;
-    for (const char* b = strchr(body, '{'); b && n < PACK_MAX; b = strchr(b + 1, '{')) {
-        const char* e = strchr(b, '}');
-        if (!e) break;
-        PackInfo& pk = out[n];
-        char num[16];
-        if (!jsonField(b, e, "file", pk.file, sizeof pk.file)) continue;
-        if (!jsonField(b, e, "name", pk.name, sizeof pk.name)) strncpy(pk.name, pk.file, sizeof pk.name);
-        pk.name[sizeof pk.name - 1] = '\0';
-        pk.size    = jsonField(b, e, "size", num, sizeof num) ? strtoul(num, nullptr, 10) : 0;
-        pk.crc     = jsonField(b, e, "crc", num, sizeof num) ? strtoul(num, nullptr, 16) : 0;
-        pk.bodyCrc = jsonField(b, e, "body_crc", num, sizeof num) ? strtoul(num, nullptr, 16) : 0;
-        // NAME.PAK and nothing else: the name is all the card ever sees.
-        const size_t len = strlen(pk.file);
-        if (len < 5 || len > 12 || strcasecmp(pk.file + len - 4, ".PAK") != 0 || !pk.size) continue;
-        pk.file[len - 4] = '\0';
-        for (char* c = pk.file; *c; c++) *c = (char)toupper((unsigned char)*c);
-        n++;
-        b = e;
-    }
-    return n;
-}
-
-char s_packsNote[40]  = "";
-char s_packsName[24]  = "";
-
-uint32_t packCrc32(uint32_t c, const uint8_t* p, size_t n) {
-    c = ~c;
-    while (n--) {
-        c ^= *p++;
-        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-    }
-    return ~c;
-}
-
-// One pack from the site into the card. True once it is in place.
-bool fetchPack(const PackInfo& pk, uint8_t* buf, size_t cap) {
-    char file[32];
-    snprintf(file, sizeof file, "packs/%s.PAK", pk.file);
-    WiFiClient& c = *client();
-    const Reply r = getTries(c, file, STALL_TIMEOUT_MS, 3);
-    if (r.got != Got::OK || r.length != (int32_t)pk.size) {
-        Serial.printf("[pack] %s: %s, size %ld of %lu\n", file, r.got == Got::OK ? "wrong size" : s_why,
-                      (long)r.length, (unsigned long)pk.size);
-        c.stop();
-        return false;
-    }
-    const int fd = ArtPacks::newFile(pk.file);
-    if (fd < 0) { c.stop(); Serial.printf("[pack] %s: nowhere to write it\n", pk.file); return false; }
-    s_rx = 0;
-    s_size = pk.size;
-    uint32_t crc = 0, last = millis();
-    const uint32_t t0 = millis();
-    bool ok = true;
-    while (s_rx < s_size && !s_cancel) {
-        const int a = c.available();
-        if (a <= 0) {
-            if (!c.connected() || millis() - last > STALL_TIMEOUT_MS) { ok = false; break; }
-            delay(5);
-            continue;
-        }
-        size_t want = (size_t)a < cap ? (size_t)a : cap;
-        if (want > s_size - s_rx) want = s_size - s_rx;
-        const int n = c.read(buf, want);
-        if (n <= 0) continue;
-        if (!ArtPacks::write(fd, buf, (size_t)n)) { ok = false; snprintf(s_packsNote, sizeof s_packsNote, SQW_PACK_SHELF ? "NO ROOM FOR PACKS" : "SD CARD FULL?"); break; }
-        crc = packCrc32(crc, buf, (size_t)n);
-        s_rx += (uint32_t)n;
-        last = millis();
-    }
-    c.stop();
-    ok = ok && !s_cancel && s_rx == s_size && crc == pk.crc;
-    Serial.printf("[pack] %s: %lu of %lu bytes in %lu ms, crc %08lx%s\n", pk.file, (unsigned long)s_rx,
-                  (unsigned long)s_size, (unsigned long)(millis() - t0), (unsigned long)crc,
-                  crc == pk.crc ? "" : " (wrong)");
-    return ArtPacks::finish(fd, pk.file, ok);
-}
-
-void syncPacks() {
-    s_packsNote[0] = s_packsName[0] = '\0';
-    if (!ArtPacks::cardIn()) { snprintf(s_packsNote, sizeof s_packsNote, "NO SD CARD"); return; }
-    s_state = State::PACKS;
-    s_rx = s_size = 0;
-    // The list, then the buffer the packs come through: one at a time, so
-    // the board never holds more than a few KB of either.
-    char* body = (char*)malloc(2048);
-    if (!body) { snprintf(s_packsNote, sizeof s_packsNote, "NOT ENOUGH MEMORY"); return; }
-    size_t len = 0;
-    const Reply r = getSmall("packs/packs.json", (uint8_t*)body, 2047, len);
-    PackInfo packs[PACK_MAX];
-    uint8_t n = 0;
-    if (r.got == Got::OK) { body[len] = '\0'; n = parsePacks(body, packs); }
-#if SQW_WEAR
-    if (r.got == Got::OK && n < PACK_MAX && !s_cancel) {       // his 3D outfits, listed apart (tools/pack_index.py)
-        size_t len2 = 0;
-        const Reply r2 = getSmall("packs/outfits.json", (uint8_t*)body, 2047, len2);
-        PackInfo more[PACK_MAX];
-        if (r2.got == Got::OK) {
-            body[len2] = '\0';
-            const uint8_t m = parsePacks(body, more);
-            for (uint8_t i = 0; i < m && n < PACK_MAX; i++) packs[n++] = more[i];
-        }
-        s_why[0] = '\0';
-    }
-#endif
-    free(body);
-    if (r.got != Got::OK) {
-        Serial.printf("[pack] packs.json: %s\n", s_why);
-        snprintf(s_packsNote, sizeof s_packsNote, r.got == Got::MISSING ? "NONE ON THE SITE YET" : "COULD NOT GET THE LIST");
-        s_why[0] = '\0';   // not the firmware's trouble
-        return;
-    }
-    uint8_t* buf = (uint8_t*)malloc(2048);
-    if (!buf) { snprintf(s_packsNote, sizeof s_packsNote, "NOT ENOUGH MEMORY"); return; }
-    uint8_t added = 0, failed = 0, have = 0;
-    char first[24] = "";
-    for (uint8_t i = 0; i < n && !s_cancel; i++) {
-        const uint32_t mine = ArtPacks::onCard(packs[i].file);
-        if (mine && mine == packs[i].bodyCrc) { have++; continue; }
-        strncpy(s_packsName, packs[i].name, sizeof s_packsName - 1);
-        Serial.printf("[pack] %s: card has %08lx, site has %08lx; fetching\n", packs[i].file,
-                      (unsigned long)mine, (unsigned long)packs[i].bodyCrc);
-        if (fetchPack(packs[i], buf, 2048)) { if (!added++) strncpy(first, packs[i].name, sizeof first - 1); }
-        else failed++;
-    }
-    free(buf);
-    s_why[0] = '\0';
-    s_packsName[0] = '\0';
-    s_rx = s_size = 0;
-    if (s_packsNote[0]) {}                                          // the card said why
-    else if (failed)        snprintf(s_packsNote, sizeof s_packsNote, "%u COULD NOT BE ADDED", (unsigned)failed);
-    else if (added == 1)    snprintf(s_packsNote, sizeof s_packsNote, "%.24s ADDED", first);
-    else if (added)         snprintf(s_packsNote, sizeof s_packsNote, "%u ADDED", (unsigned)added);
-    else if (have)          snprintf(s_packsNote, sizeof s_packsNote, "UP TO DATE");
-    else                    snprintf(s_packsNote, sizeof s_packsNote, "NONE ON THE SITE YET");
-    Serial.printf("[pack] over WiFi: %s (%u on the site, %u already here)\n", s_packsNote, (unsigned)n, (unsigned)have);
-}
-#endif  // SQW_ART_PACK
 
 #if SQW_MOVE
 // The WiFi move (ota_move.h): the updater into the spare half, checked, then
@@ -1061,7 +863,7 @@ void download() {
     if (s_move) { moveDownload(); return; }
 #endif
     if (OtaCore::updaterLayout()) {
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+#if defined(SQW_UPDATER_LAYOUT) && !defined(SQW_UPDATER)
         // The updater that installs this release is this release's own: it
         // carries the close-ups the new SquachWatch will look for.
         if (const esp_partition_t* up = updaterSlot()) {
@@ -1187,10 +989,7 @@ void run(void*) {
         // it is kept until then (and wiped below either way).
         if (!OtaCore::updaterLayout() && !OtaMove::can()) memset(s_pass, 0, sizeof s_pass);
         if (check()) {
-#if SQW_ART_PACK
-            syncPacks();
-#endif
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+#if defined(SQW_UPDATER_LAYOUT) && !defined(SQW_UPDATER)
             refreshUpdater(s_latest);
 #endif
             s_state = State::READY;
@@ -1263,7 +1062,6 @@ bool end() {
 }
 
 void tick(uint32_t) {
-    ArtPacks::tick();   // a pack the update's task fetched, put in place from here
     if (s_state != State::SCANNING) return;
     const int n = WiFi.scanComplete();
     if (n == WIFI_SCAN_RUNNING) return;
@@ -1415,82 +1213,9 @@ void connect(const char* ssid, const char* pass, bool save) {
     }
 }
 
-#ifndef NEWS_HOST
-#define NEWS_HOST "news.squachwatch.com"
-#endif
-#ifndef NEWS_PORT
-#define NEWS_PORT 80
-#endif
 bool s_bootUpdates = true;
-bool s_bootNews    = false;
 
-// NEWSROOM's headlines (news_feed.h): GET /feed from the news worker, plain
-// HTTP like the manifest -- headlines are public, and a TLS handshake wants
-// 40 KB in one piece (above). About 1 KB comes back. Chunked or not, as the
-// worker's edge sends it. Never longer than `budgetMs`; a miss costs nothing
-// but the headlines, and the show has its own news.
-void fetchNews(uint32_t budgetMs) {
-    const uint32_t t0 = millis();
-    auto left = [&]() -> uint32_t { const uint32_t u = millis() - t0; return u < budgetMs ? budgetMs - u : 0; };
-    IPAddress ip;
-    if (!WiFi.hostByName(NEWS_HOST, ip)) { Serial.printf("[news] name lookup for %s failed\n", NEWS_HOST); return; }
-    WiFiClient c;
-    if (left() < 300 || !c.connect(ip, NEWS_PORT, (int32_t)left())) { Serial.println("[news] no connection"); return; }
-    c.printf("GET /feed HTTP/1.1\r\nHost: %s\r\nUser-Agent: SquachWatch/%s\r\nConnection: close\r\n\r\n", NEWS_HOST, FIRMWARE_VERSION);
-    char line[96];
-    int code = 0;
-    if (readLine(c, line, sizeof line, left()) && strncmp(line, "HTTP/", 5) == 0) {
-        const char* sp = strchr(line, ' ');
-        if (sp) code = atoi(sp + 1);
-    }
-    int32_t length = -1;
-    bool chunked = false, text = false;
-    while (code && readLine(c, line, sizeof line, left()) && line[0]) {
-        if (strncasecmp(line, "Content-Length:", 15) == 0)          length = atol(line + 15);
-        else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0)  chunked = strstr(line + 18, "chunked") != nullptr;
-        else if (strncasecmp(line, "Content-Type:", 13) == 0)       text = strstr(line + 13, "text/plain") != nullptr;
-    }
-    if (code != 200 || !text) {
-        Serial.printf("[news] HTTP %d%s\n", code, code == 200 ? ", not the feed" : "");
-        c.stop();
-        return;
-    }
-    const size_t CAP = 2048;
-    char* body = (char*)malloc(CAP);
-    if (!body) { c.stop(); return; }
-    size_t len = 0;
-    // One byte at a time is fine for a kilobyte, and keeps chunked simple.
-    auto byte = [&]() -> int {
-        while (c.available() <= 0) {
-            if (!c.connected() || !left()) return -1;
-            delay(5);
-        }
-        return c.read();
-    };
-    if (chunked) {
-        bool cut = false;
-        while (!cut && readLine(c, line, sizeof line, left())) {
-            const long n = strtol(line, nullptr, 16);
-            if (n <= 0) break;
-            for (long i = 0; i < n; i++) {
-                const int ch = byte();
-                if (ch < 0) { cut = true; break; }
-                if (len < CAP - 1) body[len++] = (char)ch;
-            }
-            if (!cut) readLine(c, line, sizeof line, left());   // the CR LF after the chunk
-        }
-    } else {
-        while (len < CAP - 1 && (length < 0 || (int32_t)len < length)) { const int ch = byte(); if (ch < 0) break; body[len++] = (char)ch; }
-    }
-    c.stop();
-    body[len] = '\0';
-    const bool ok = NewsFeed::parse(body, len, Clock::trusted() ? Clock::nowEpoch() : 0);
-    free(body);
-    Serial.printf("[news] %u bytes in %lu ms: %s, %u headlines\n", (unsigned)len, (unsigned long)(millis() - t0),
-                  ok ? "read" : "not a feed", (unsigned)NewsFeed::count());
-}
-
-void setBootWants(bool updates, bool news) { s_bootUpdates = updates; s_bootNews = news; }
+void setBootWants(bool updates) { s_bootUpdates = updates; }
 
 bool bootCheck(uint32_t budgetMs) {
     readSaved();
@@ -1656,9 +1381,7 @@ bool bootCheck(uint32_t budgetMs) {
                       (unsigned long)(millis() - t2), clk);
     }
     Clock::syncStop();
-    // The headlines last: after the clock, so their age can be told.
-    if (st == WL_CONNECTED && s_bootNews) fetchNews(3000);
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+#if defined(SQW_UPDATER_LAYOUT) && !defined(SQW_UPDATER)
     if (st == WL_CONNECTED && s_bootUpdates) refreshUpdater(siteLatest);
 #endif
     // Everything back the way it was: the driver torn down, so Bluetooth
@@ -1671,7 +1394,7 @@ bool bootCheck(uint32_t budgetMs) {
     return found;
 }
 
-#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER)
+#if defined(SQW_UPDATER_LAYOUT) && !defined(SQW_UPDATER)
 void setNoteHook(void (*fn)(const char*)) { s_noteHook = fn; }
 bool refreshing() { return s_refreshing; }
 #else
@@ -1718,14 +1441,6 @@ uint32_t    bytesReceived() { return s_rx; }
 uint32_t    bytesExpected() { return s_size; }
 // The failure's sentence, and what the fetch ran into after it in brackets
 // when there is something: "(HTTP 403)", "(name lookup failed)".
-#if SQW_ART_PACK
-const char* packsNote() { return s_packsNote; }
-const char* packsName() { return s_packsName; }
-#else
-const char* packsNote() { return ""; }
-const char* packsName() { return ""; }
-#endif
-
 const char* failureText() {
     static char buf[144];
     const char* w = OtaCore::failWords(s_fail);

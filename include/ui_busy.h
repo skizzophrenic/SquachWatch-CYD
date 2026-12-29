@@ -15,5 +15,3 @@ int     uiBusyHit(int x, int y, int w, int h);       // 0 nothing, 1 GOT IT, 2 L
 // keeps the card it is owed.
 void    uiBusySeen(DetectionEngine& eng);
 
-// LISTENING, and when each radio last heard anything at all.
-void    uiListenRow(TFT_eSPI& t, uint32_t now, uint32_t wifiAt, uint32_t bleAt, int bottom);
