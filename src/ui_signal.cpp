@@ -544,7 +544,7 @@ const Gag GAGS[] = {
     { "I HAVE A|HOVERBIKE NOW.|NO I DON'T.",               "THE HOVERBIKE|IS A LADDER.|TALL BRO KNEW." },
     { "TONIGHT: WE FIND|OUT WHAT CHANNEL|11 IS HIDING.",   "CHANNEL 11 WAS|EMPTY. LIKE MY|INBOX. NIGHT." },
     { "MY PASSWORD IS|'HUNTER2'. DON'T|TELL ANYONE.",          "SOMEBODY TOLD|EVERYONE. NEW ONE:|'HUNTER3'." },
-    { "THE WEATHER MAN|IS A PARKA.|WE'RE LOOKING INTO IT.", "THE PARKA IS|FINE. THE MAN|IS ON VACATION." },
+    { "WE LOST THE|WEATHER GUY.|AGAIN.",                   "HE'S FINE. HE'S|BACK EVERY WEEK.|NOBODY ASKS." },
     { "SOMEBODY LEFT A|GARBAGE FILE ON|MY DESK. OPENING IT.", "THE GARBAGE FILE|WAS A RECIPE.|FOR GARBAGE." },
 };
 constexpr uint8_t GAGS_N = sizeof(GAGS) / sizeof(GAGS[0]);
@@ -592,12 +592,12 @@ const Line L_BREAK_NOW[] = {
     { 'B', "NOBODY MOVE.|NOBODY PANIC.|NOBODY LICK IT." },
 };
 const Line L_WX[] = {
-    { 'W', "SIGNAL WEATHER.|CH %C: PACKED." },
-    { 'W', "CH %C IS A HIGHWAY|WITH NO EXIT." },
-    { 'W', "BLUETOOTH: %B.|NINE ARE WATCHES." },
-    { 'W', "WEAR A PARKA.|I AM A PARKA." },
-    { 'W', "NOT A JOKE.|RAIN EATS|2.4 GHz." },
-    { 'W', "CH %C: PACKED.|CH 11: EMPTY.|GO THERE." },
+    { 'W', "MMPH MMPH.|CH %C: PACKED." },
+    { 'W', "MMPH CH %C MMPH.|(HE SAID MOVE.)" },
+    { 'W', "BLUETOOTH: %B.|MMPH WATCHES." },
+    { 'W', "MMPH MMPH MMPH!|(CAN'T AIR THAT.)" },
+    { 'W', "MMPH. RAIN EATS|2.4 GHz. MMPH." },
+    { 'W', "CH %C: MMPH.|CH 11: EMPTY." },
 };
 const Line L_SCORES[] = {
     { 'S', "THE SCORES.|NOBODY ELSE|IS KEEPING THEM." },
@@ -3466,8 +3466,12 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     } else drawBg(t, sky, eng, now, 0, H - STRIP_H);
     uint8_t slot = 0; const Line* l = said(BANK(L_WX), 6, segT, 200, slot);
     const int wx = W * 146 / 320 / 2;
-    squachy(t, CAST_WX, wx, H - ANCHOR_FEET, now, H > W ? 1.5f : 1.85f, l != nullptr, l ? VP::POINT : VP::NONE);
-    const int x = W * 146 / 320, y = 30, w = W - x - 6, h = H * 118 / 240;
+    // Short enough that his bubble never covers his glasses. A tall screen has
+    // no room for words beside the board, so there they go right across the top.
+    const bool tall = H > W;
+    const float wz = 1.4f * std::min(H, 240) / 240;
+    squachy(t, CAST_WX, wx, H - ANCHOR_FEET, now, wz, l != nullptr, l ? VP::POINT : VP::NONE);
+    const int x = W * 146 / 320, y = tall ? SY(70) : 30, w = W - x - 6, h = tall ? H - LOW_Y - y - 8 : H * 118 / 240;
     bar(t, x - 4, y - 4, w + 8, h + 8, C_LINE); bar(t, x, y, w, h, C_INK);
     const uint8_t hc = sf(F_ROUND, 12), fcode = sf(F_NEWS, 11);
     const int hb = sfCap(hc) + SY(8), fy = y + hb + SY(4);
@@ -3489,12 +3493,12 @@ void segWeather(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
     if (tw(t, bt, TS) > w - 8) snprintf(bt, sizeof bt, "BT: %s", s_facts.b > 24 ? "HEAVY" : s_facts.b > 8 ? "STEADY" : "LIGHT");   // short form on a narrow panel
     txtR(t, x + w - 4, y + h - 3 - 8 * TS, bt, C_PINK, TS);
     ft(t, x + 5, fy, fc, fcc, fcode);          // after the bars, which would cover it
-    s_bubbleMaxR = x - 8;
-    say(t, l, nullptr, { wx, H - ANCHOR_FEET, 1.5f });
+    s_bubbleMaxR = tall ? W - 6 : x - 8;
+    say(t, l, nullptr, { wx, H - ANCHOR_FEET, wz });
     s_bubbleMaxR = 0;
     bug(t, now); live(t, now, "LIVE", C_RED);
     char fact[24]; snprintf(fact, sizeof fact, "CH %d IS PACKED", s_facts.c);
-    static const char* const NB[] = { "SIGNAL WEATHER", "WEATHER * IS A PARKA", "WEATHER * GUESSING", "METEOROLOGIST-ISH" };
+    static const char* const NB[] = { "SIGNAL WEATHER", "WEATHER * ALIVE", "WEATHER * GUESSING", "METEOROLOGIST-ISH" };
     lowerThird(t, segT, 300, "NIMBUS", NB[(s_loop * 7 + 1) % (sizeof(NB) / sizeof(NB[0]))], fact, C_CYAN);
     strip(t, eng, now);
 }
