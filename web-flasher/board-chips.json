@@ -79,6 +79,10 @@
   "chip": "esp32",
   "flash": "4MB"
  },
+ "m5tough": {
+  "chip": "esp32",
+  "flash": "16MB"
+ },
  "marauder-v8": {
   "chip": "esp32c5",
   "flash": "8MB"

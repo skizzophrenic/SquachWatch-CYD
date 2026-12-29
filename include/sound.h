@@ -22,7 +22,7 @@
 #include <stdint.h>
 
 // SQUACHSIM: the browser emulator's builds have no speaker to drive.
-#if (defined(FREENOVE_S3) || defined(E32R28T) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WS_C5_35) || defined(ZLX_ESP32_2) || defined(SQW_PDM_SPEAKER)) && !defined(SQUACHSIM) || defined(NMTECH28)
+#if (defined(FREENOVE_S3) || defined(E32R28T) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(MEOWKIT) || defined(STICKS3) || defined(CARDPUTER_ADV) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WS_C5_35) || defined(ZLX_ESP32_2) || defined(SQW_PDM_SPEAKER)) && !defined(SQUACHSIM) || defined(M5TOUGH) || defined(NMTECH28)
 #define SQW_SPEAKER 1
 #else
 #define SQW_SPEAKER 0

@@ -23,7 +23,7 @@ static_assert(sizeof(BlackBox::BattRecord) == 64, "BattRecord must be one 64-byt
 namespace BlackBox {
 namespace {
 
-#if (defined(SQW_S3) && !defined(SQW_FLASH_8MB)) || defined(CROWPANEL7)   // the 8 MB S3 boards take the Marauder's table, below
+#if (defined(SQW_S3) && !defined(SQW_FLASH_8MB)) || defined(CROWPANEL7) || defined(M5TOUGH)   // the 8 MB S3 boards take the Marauder's table, below
 const uint32_t BASE    = 0x810000;   // the gap after app1; partitions_twatch.csv (both SQW_S3 boards) and partitions_crowpanel7.csv, the same 16 MB shape
 // The two C5 boards have tables of their own, and the CYDs' 0x3D0000 sits
 // inside an app slot on both (app0 on the NM-CYD-C5's, app1 on the Marauder
