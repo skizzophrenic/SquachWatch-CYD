@@ -9,7 +9,7 @@
 #include <stdint.h>
 
 // The boards with a cell and a way to read it (uiClearSetBatterySource).
-#if defined(TWATCH_S3) || defined(CORES3) || defined(WS_S3_AMOLED175) || defined(M5TOUGH) || defined(WAVESHARE_C5) || defined(E32R28T) || defined(WS_C5_35) || defined(MEOWKIT) || defined(NMTECH28) || defined(WIO_TRACKER_L2_PRO) || \
+#if defined(TWATCH_S3) || defined(CORES3) || (defined(CARDPUTER_ADV) && !defined(SQUACHSIM)) || defined(WS_S3_AMOLED175) || defined(M5TOUGH) || defined(WAVESHARE_C5) || defined(E32R28T) || defined(WS_C5_35) || defined(MEOWKIT) || defined(NMTECH28) || defined(WIO_TRACKER_L2_PRO) || \
     defined(TDECK_PLUS) || defined(FREENOVE_S3_35) || defined(FREENOVE_S3) || defined(ZLX_ESP32_2) || defined(MARAUDER_V8) || \
     (defined(TAB5) && !defined(CROWPANEL_P4))
 #define SQW_BATTERY 1

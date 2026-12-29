@@ -7090,18 +7090,21 @@ void boardBatteryLine(char* out, size_t n) {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5) || (defined(CARDPUTER_ADV) && !defined(SQUACHSIM))   // SQUACHSIM: the Zero borrows the ADV's flag, not its cell
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
 // not take it away) -- GPIO8 on the 3.5", per Freenove's battery sketch. The
 // T-Deck Plus is the same shape: its 2000 mAh cell through a 1:2 divider on
 // GPIO4 (LilyGo's BOARD_BAT_ADC), and a charger whose LED is the only status.
+// The Cardputer ADV too: GPIO10, 1:2 (M5Unified's own pin and ratio for it).
 #if defined(WS_S3_35)
 #define BOARD_BAT_ADC 0   // no divider: the AXP2101 reads the cell
 #elif defined(FREENOVE_S3_35)
 #define BOARD_BAT_ADC 8
 #elif defined(TDECK_PLUS)
 #define BOARD_BAT_ADC 4
+#elif defined(CARDPUTER_ADV)
+#define BOARD_BAT_ADC 10
 #elif defined(E32R28T)
 #define BOARD_BAT_ADC 34
 #elif defined(ZLX_ESP32_2)
@@ -9474,6 +9477,10 @@ void setup() {
 #if defined(CARDPUTER_ADV)
     Serial.printf("Cardputer ADV -- no touch panel; keyboard %s.\n", cardKeysBegin() ? "answered" : "DID NOT ANSWER");
     Sound::begin();   // the ES8311 is on the keyboard's bus
+#if !defined(SQUACHSIM)
+    { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO%d %u mV)\n", b, BOARD_BAT_ADC, (unsigned)analogReadMilliVolts(BOARD_BAT_ADC)); }
+    uiClearSetBatterySource(boardBatteryState);
+#endif
 #else
     Serial.println("StickS3 -- no touch panel; buttons on GPIO11 and GPIO12.");
 #endif
@@ -11133,6 +11140,9 @@ static bool chargeFullTick(uint32_t now) {
 static void chargeDrawVolts(uint32_t now, int w, int h) {
     s_chargeVoltsAt = now;
     const uint16_t mv = boardBatteryMv();
+#if defined(SQW_SMALL)
+    h += 14;                                  // under the small screen's two lines, not across the second
+#endif
     PANEL.fillRect(0, h / 2 - 10, w, 20, TFT_BLACK);
     PANEL.setTextSize(2);
     if (mv < 2500) {
@@ -11178,16 +11188,30 @@ static void chargeDraw(uint32_t now) {
     PANEL.setTextSize(2);
     PANEL.drawString("CHARGE MODE", w / 2, 16);
     PANEL.setTextColor(TFT_WHITE, TFT_BLACK);
+#if CHARGE_VOLTS
+    const bool full = s_chargeFull.full;
+    const uint32_t took = full ? (s_chargeFull.fullAt - s_chargeAt) / 60000UL : mins;
+    if (full) PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
+    snprintf(line, sizeof line, "%s %luh %02lum", full ? "FULL in" : "Charging", (unsigned long)(took / 60), (unsigned long)(took % 60));
+#else
     snprintf(line, sizeof line, "Charging %luh %02lum", (unsigned long)(mins / 60), (unsigned long)(mins % 60));
+#endif
     PANEL.drawString(line, w / 2, 44);
     PANEL.setTextSize(1);
     PANEL.setTextColor(Theme::blend(TFT_BLACK, TFT_WHITE, 170), TFT_BLACK);
+#if CHARGE_VOLTS
+    PANEL.drawString(full ? "You can unplug it now." : "It will say FULL when it is done.", w / 2, 94);
+#else
     PANEL.drawString("Radios off so it fills faster.", w / 2, 72);
     PANEL.drawString("About 4-6 hours from empty.", w / 2, 86);
+#endif
     PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
     PANEL.setTextSize(2);
     PANEL.drawString("PRESS TO WAKE UP", w / 2, 114);
     PANEL.setTextDatum(TL_DATUM);
+#if CHARGE_VOLTS
+    chargeDrawVolts(now, w, h);
+#endif
 #if !defined(FREENOVE_S3_35) && !defined(WS_S3_AMOLED175)
     FramePush::busUnlock();
 #endif

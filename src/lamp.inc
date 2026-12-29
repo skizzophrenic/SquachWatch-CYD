@@ -13,7 +13,7 @@
 // floating-point unit.
 //
 // The numbers go UNDER the lamp because a long speech bubble on a 2.8in
-// covers the glass, and stops short of there.
+// covers the glass, and stops short of there. The Cardputer's go beside it.
 
 static constexpr int LAMP_CX = 13, LAMP_ROWS = 49, LAMP_G0 = 8, LAMP_G1 = 31;   // the glass: rows 8 to 31
 
@@ -181,7 +181,15 @@ static void drawBatteryLamp(TFT_eSPI& t, uint32_t now, uint8_t pct, bool chg) {
     const uint16_t col = low ? (uint16_t)Theme::RED : pct > 50 || chg ? (uint16_t)Theme::CYAN : (uint16_t)Theme::VAPOR_PINK;
     char b[4];
     snprintf(b, sizeof b, "%u", (unsigned)pct);
+#if defined(SQW_SMALL)
+    // 135 rows: the dice stand where the number would go, so it goes beside the
+    // cap instead, clear of the cord below it.
+    const int y = lampWords(t, b, 33 + (int)strlen(b) * 6, oy + 6, size, col, "%") + 3;
+    if (low)                    lampWords(t, "PLUG IN", 50, y, small, col);
+    else if (chg && pct >= 100) lampWords(t, "FULL", 41, y, small, col);
+#else
     const int y = lampWords(t, b, cx, yn, size, col, "%") + u2 / 2;
     if (low)                    lampWords(t, "PLUG IN", cx, y, small, col);
     else if (chg && pct >= 100) lampWords(t, "FULL", cx, y, small, col);
+#endif
 }

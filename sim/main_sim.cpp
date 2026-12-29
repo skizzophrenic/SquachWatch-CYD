@@ -1040,6 +1040,8 @@ int main(int argc, char** argv) {
 #if SQW_SD_SAVE
         else if (screen == "saveask")  { frame.fillRect(0, 0, frame.width(), frame.height(), Theme::BG); Ask::draw(frame, SdSave::question(false)); }
         else if (screen == "storefull") { frame.fillRect(0, 0, frame.width(), frame.height(), Theme::BG); Ask::draw(frame, StoreRoom::question()); }
+#endif
+#if SQW_LOG_SHARE
         else if (screen == "logshare") { LogShare::tick(now); uiLogShareTick(frame, now); }
 #endif
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
@@ -1488,6 +1490,8 @@ int main(int argc, char** argv) {
 #if SQW_SD_SAVE
     else if (screen == "saveask")    { SdSave::look(); }
     else if (screen == "storefull")  { setenv("SQUACHSIM_FULL", "7", 0); StoreRoom::wantAsk(); }
+#endif
+#if SQW_LOG_SHARE
     else if (screen == "logshare")   { LogShare::begin(0); if (!getenv("SQUACHSIM_JOINING")) LogShare::tick(3000); }
 #endif
     else if (screen == "diary")      uiDiaryInit(frame);
