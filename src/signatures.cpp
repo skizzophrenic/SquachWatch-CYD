@@ -1077,8 +1077,14 @@ bool isAxonBwcPayload(const uint8_t* payload, uint8_t len) {
     return false;
 }
 
+// Android phones join in: a Pixel that is switched off still sends this frame.
+// Google's spec has a tag say 0x06 in its flags, Bluetooth LE and nothing else;
+// a phone also speaks the older kind and leaves that bit (0x04) out. AirGuard
+// tells the two apart the same way (GoogleFindMyNetwork.kt).
 uint8_t fmdnFrameType(const uint8_t* payload, uint8_t len) {
     uint8_t ft = 0;
+    if (forEachAd(payload, len, [](uint8_t type, const uint8_t* d, uint8_t n) {
+            return type == 0x01 && n >= 1 && !(d[0] & 0x04); })) return 0;
     forEachAd(payload, len, [&](uint8_t type, const uint8_t* d, uint8_t n) {
         if (type == 0x16 && n >= 3 && d[0] == 0xAA && d[1] == 0xFE && (d[2] == 0x40 || d[2] == 0x41)) {
             ft = d[2];

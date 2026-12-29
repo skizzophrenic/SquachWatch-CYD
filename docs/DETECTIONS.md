@@ -889,7 +889,7 @@ SIG's assigned numbers, except where a row says it comes from field captures.
 | `FLOCK` | BLE name | `FS-` and 4-12 hex digits | High | Field capture at Flock sites |
 | `META` | WiFi OUI | `98:59:49` Luxottica Group | Medium | IEEE |
 | `META` | BLE UUIDs / company ID | `0xFEB7`, `0xFEB8` (Meta), `0xFE45` (Snap), `0x060C` (Vuzix) | Medium | SIG |
-| `GOOGLE_TAG` | Find Hub | service data `0xFEAA` with frame `0x40` or `0x41` | Medium | Google FMDN spec |
+| `GOOGLE_TAG` | Find Hub | service data `0xFEAA` with frame `0x40` or `0x41`, and not from a phone (its flags say it speaks classic Bluetooth too) | Medium | Google FMDN spec, AirGuard |
 | `GOOGLE_TAG` | DULT | UUID `0xFCB2`, the cross-maker unwanted-tracker standard | Medium | SIG; AirGuard |
 | `GOOGLE_TAG` | Chipolo | UUIDs `0xFE33`, `0xFE65`; company ID `0x08C3` | Medium | SIG |
 | `TILE` | BLE UUID | `0xFD84` | High | SIG |
