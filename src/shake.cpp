@@ -210,9 +210,14 @@ Event sample(uint32_t tMs, int32_t x, int32_t y, int32_t z) {
 // The end of every poll: the trace's heartbeat, a tap left waiting for
 // quiet, and the cooldown.
 Event finish(uint32_t now, Event out) {
+#if defined(NMTECH28)
+    if (now - s_traceAt >= 1000 && s_trace)
+        Serial.printf("[imu] gravity x %d y %d z %d mg\n", (int)s_g[0], (int)s_g[1], (int)s_g[2]);
+#endif
+    // From here to the end the Cardputer Zero has the same words
+    // (cardputer-zero/scripts/shake_sync_check.sh).
     if (s_trace && now - s_traceAt >= 1000) {
-        Serial.printf("[imu] %lu samples/s, |a| %d mg, gravity x %d y %d z %d mg\n", (unsigned long)s_traceN,
-                      (int)s_traceMg, (int)s_g[0], (int)s_g[1], (int)s_g[2]);
+        Serial.printf("[imu] %lu samples/s, |a| %d mg\n", (unsigned long)s_traceN, (int)s_traceMg);
         s_traceAt = now; s_traceN = 0;
     }
     // A tap still waiting for quiet when the samples stop: let time pass.
@@ -233,13 +238,14 @@ Event finish(uint32_t now, Event out) {
 
 bool present() { return s_ok; }
 void setTrace(bool on) { s_trace = on; }
+
+#if defined(NMTECH28)
 bool gravity(int16_t& x, int16_t& y, int16_t& z) {
     if (!s_ok || !s_gSeen) return false;
     x = (int16_t)s_g[0]; y = (int16_t)s_g[1]; z = (int16_t)s_g[2];
     return true;
 }
 
-#if defined(NMTECH28)
 // ---- QMI8658 ------------------------------------------------------------------
 // Registers (QMI8658A datasheet). The accelerometer alone runs into the
 // chip's FIFO in stream mode, read every loop, as the BMI270's is.
@@ -415,6 +421,5 @@ bool begin() { return false; }
 bool present() { return false; }
 Event poll(uint32_t) { return Event::NONE; }
 void setTrace(bool) {}
-bool gravity(int16_t&, int16_t&, int16_t&) { return false; }
 }
 #endif

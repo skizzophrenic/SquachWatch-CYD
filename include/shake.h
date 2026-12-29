@@ -18,7 +18,6 @@ namespace Shake {
     inline bool present() { return false; }
     inline Event poll(uint32_t) { return Event::NONE; }
     inline void setTrace(bool) {}
-    inline bool gravity(int16_t&, int16_t&, int16_t&) { return false; }
 }
 #else
 namespace Shake {
@@ -34,8 +33,14 @@ namespace Shake {
     Event poll(uint32_t now);
     // IMU on the console: every excursion from 1 g, for tuning.
     void setTrace(bool on);
+}
+#if defined(NMTECH28)
+// Its own block: the Cardputer Zero keeps the one above word for word
+// (cardputer-zero/scripts/shake_sync_check.sh).
+namespace Shake {
     // Gravity on the chip's own axes, in mg, smoothed over about a quarter
     // of a second. False until the chip has given a sample.
     bool gravity(int16_t& x, int16_t& y, int16_t& z);
 }
+#endif
 #endif
