@@ -1,9 +1,9 @@
 // SquachWatch-CYD -- MY ALERTS, from Settings: the owner's own WiFi names.
 //
 // Lists the patterns (see my_alerts.h) with their labels. ADD types a
-// pattern and then a label on the WiFi password keyboard, LABEL changes the
+// pattern and then a label on the text keyboard, LABEL changes the
 // selected one's label, REMOVE drops it. main.cpp routes the keyboard's
-// result back here, the way WIFI NETWORKS does.
+// result back here.
 #pragma once
 #include <TFT_eSPI.h>
 #include <stdint.h>

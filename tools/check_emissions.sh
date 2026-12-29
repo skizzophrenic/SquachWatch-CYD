@@ -98,17 +98,14 @@ done <<EOF
 $(grep -rn 'WIFI_SCAN_TYPE_ACTIVE' src include 2>/dev/null)
 EOF
 
-# 3. Frames of our own. One call may send one (SAY HI's, detection.cpp), and it
-#    says so where it stands. A second is a decision, not a side effect.
+# 3. Frames of our own: none, anywhere. This firmware only listens.
 while IFS=: read -r f l _rest; do
     [ -n "${f:-}" ] || continue
     case "$(code_of "$f" "$l")" in
         *'esp_wifi_80211_tx('*|*'esp_now_send('*) ;;
         *) continue ;;
     esac
-    _from=$(( l - 3 )); [ "$_from" -lt 1 ] && _from=1
-    sed -n "${_from},${l}p" "$f" | grep -q 'SQW_RAW_TX_OK' || report "$f" "$l" \
-        'this sends a WiFi frame of our own. Declare SQW_RAW_TX_OK with a reason, and add it to the table in docs/FAQ.md.'
+    report "$f" "$l" 'this sends a WiFi frame of our own. Nothing here may.'
 done <<EOF
 $(grep -rnE 'esp_wifi_80211_tx\(|esp_now_send\(' src include 2>/dev/null)
 EOF
@@ -119,4 +116,4 @@ if [ "$fail" -ne 0 ]; then
     exit 1
 fi
 
-echo 'check_emissions: every WiFi scan is passive, and every frame of our own says in writing why.'
+echo 'check_emissions: every WiFi scan is passive, and nothing sends a frame of our own.'

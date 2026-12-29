@@ -15,7 +15,6 @@ public:
     void end() {}
     void setFrequency(uint32_t) {}
     uint8_t transfer(uint8_t v) { return v; }
-    // The Cardputer's EXT SCREEN driver writes to a second panel; nothing here.
     template <typename S> void beginTransaction(S) {}
     void endTransaction() {}
     void write(uint8_t) {}

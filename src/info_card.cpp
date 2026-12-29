@@ -33,12 +33,6 @@ void draw(TFT_eSPI& t, int w, int h, uint32_t now) {
     for (int i = 0; i < 3; i++) *r[i] = { (int16_t)b[i].x, (int16_t)b[i].y, (int16_t)b[i].w, (int16_t)b[i].h };
 }
 
-bool buttonCenter(uint8_t i, int& x, int& y) {
-    const Rect& r = i == 0 ? s_back : i == 1 ? s_more : s_got;
-    if (r.w <= 0) return false;
-    x = r.x + r.w / 2; y = r.y + r.h / 2;
-    return true;
-}
 
 bool tapCloses(int x, int y, int w, int h) {
     (void)w; (void)h;

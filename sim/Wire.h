@@ -1,7 +1,5 @@
-// SquachWatch-Sim — I2C shim. Reports no device on the bus, which is
-// what makes CapTouch::begin() fail and pollTouch() fall through to the
-// resistive XPT2046 path -- matching the real board, whose boot log
-// reads "No capacitive touch found".
+// SquachWatch-Sim — I2C shim. Reports no device on the bus: the emulated board
+// is the 2.8" CYD, with the resistive XPT2046.
 #pragma once
 #include <cstdint>
 #include <cstddef>
@@ -21,4 +19,3 @@ public:
     int read() { return -1; }
 };
 inline TwoWire Wire;
-inline TwoWire Wire1;   // the T-Watch's second bus (PMU, haptics, RTC)

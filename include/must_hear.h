@@ -35,7 +35,7 @@ inline uint8_t rank(DetectionType t, Confidence c) {
     }
 }
 // Police officers' own gear: body cameras, in-car video and the holsters and
-// chargers that go with them. It gets the red and blue card (police_card.h).
+// chargers that go with them. Its card waits less for an open menu.
 // Not Flock and other plate readers or gunshot sensors, which hang on poles and
 // belong to towns, shops and tow trucks (asked for 2026-12-28), and not the
 // Axon prefixes that are only a guess.

@@ -1,4 +1,5 @@
 // Settings, kept on the SD card: see sd_save.h.
+#include "version.h"
 #include "sd_save.h"
 
 #if SQW_SD_SAVE
@@ -9,7 +10,7 @@
 #include "clock.h"
 #include "save_file.h"
 #include "settings.h"
-#include "squachy.h"
+#include "boot_count.h"
 
 #if defined(ARDUINO_ARCH_ESP32)
 #include <Arduino.h>
@@ -18,14 +19,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "frame_push.h"
 #include "nvs_walk.h"
 #include "sd_log.h"
 #endif
 
-#ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "unknown"
-#endif
 #ifndef SQW_ENV
 #define SQW_ENV "unknown"
 #endif
@@ -51,9 +48,9 @@ const Ask::Q& question(bool settingsPage) {
         char from[32];
         snprintf(from, sizeof from, "Saved %s%son %s board.", f.h.day, f.h.day[0] ? " " : "", f.mine ? "this" : "another");
         if (settingsPage)
-            snprintf(s_body, sizeof s_body, "%s\n+replace the settings you have now\n+replace your alerts and ignore list\n-touch WiFi, squad or PIN", from);
+            snprintf(s_body, sizeof s_body, "%s\n+replace the settings you have now\n+replace your alerts and ignore list\n-touch the clock", from);
         else
-            snprintf(s_body, sizeof s_body, "%s\n\nIn it: your settings, alerts and ignore list.\nNot in it: WiFi, squad and PIN.", from);
+            snprintf(s_body, sizeof s_body, "%s\n\nIn it: your settings, alerts and ignore list.", from);
     }
     // After boot the lit button, the one a thumb lands on, is the one that
     // brings everything back. In Settings it is the one that changes nothing.
@@ -88,12 +85,6 @@ uint32_t boardHash() {
     return h;
 }
 void path(char out[44], const char* ext) { snprintf(out, 44, "%s/%s%06lX.%s", DIR_, PRE, (unsigned long)(boardHash() & 0xFFFFFF), ext); }
-
-// The card may share the panel's bus.
-struct Card {
-    Card() { FramePush::busLock(); }
-    ~Card() { FramePush::busUnlock(); }
-};
 
 bool readAll(int fd, void* p, size_t n) {
     uint8_t* b = (uint8_t*)p;
@@ -225,13 +216,12 @@ Did save() {
         h.epoch = Clock::nowEpoch();
         Clock::shortDate(h.day, sizeof h.day);
     }
-    h.boots   = Squachy::bootCount();
+    h.boots   = BootCount::get();
 
     char tmp[44], sav[44], old[44];
     path(tmp, "tmp"); path(sav, "sav"); path(old, "old");
     bool ok;
     {
-        Card c;
         Out* o = new (std::nothrow) Out(-1);
         if (!o) return Did::FAILED;
         o->fd = ::open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -278,7 +268,6 @@ Did save() {
 // panel's wiring, which is all early() wants.
 bool put(const char* p, bool hardwareOnly) {
     Head h;
-    Card c;
     if (!peek(p, h, true)) { Serial.println("[save] that file does not add up; nothing was changed"); return false; }
     const bool mine = h.board == boardHash();
     const int fd = ::open(p, O_RDONLY);
@@ -349,7 +338,6 @@ void find(uint32_t notMark) {
     done();
     s_found = (Found*)malloc(sizeof(Found) * FOUND_MAX);
     if (!s_found) return;
-    Card c;
     DIR* d = opendir(DIR_);
     if (!d) return;
     while (struct dirent* e = readdir(d)) {
@@ -381,33 +369,34 @@ void early(SdLog& sd) {
     char p[44];
     Head hd;
     path(p, "sav");
-    bool there; { Card c; there = peek(p, hd, false); }
+    const bool there = peek(p, hd, false);
     if (there) put(p, true);
     sd.end();
 }
 
 // This board's own save, against what the board remembers. Once a start, and
 // before anything is written: from wantAsk(), or from tick() on a start that
-// never got to the question (a locked board, one that came up in a repair).
+// never got to the question (one that came up in a repair).
 static void compare() {
     static uint8_t tries = 0;
     if (s_compared || !cardUp()) return;
     char p[44];
     Head h;
     path(p, "sav");
-    bool mine, there;
-    { Card c; mine = peek(p, h, false); struct stat st; there = mine || ::stat(p, &st) == 0; }
+    struct stat st;
+    const bool mine = peek(p, h, false);
+    const bool there = mine || ::stat(p, &st) == 0;
     // There, but it would not open: on some boards the card allows only a few
     // open files. Not the same as having no save. Asked again on the next tick.
     if (there && !mine && ++tries < 8) return;
     s_compared = true;
     // It has seen more starts than the board remembers: the store was
     // emptied, and nobody has said yet what to do about it.
-    s_hold = mine && h.boots > Squachy::bootCount();
+    s_hold = mine && h.boots > BootCount::get();
     s_have = mine && !s_hold;
     if (s_have) s_fileMark = h.mark;
     Serial.printf("[save] this board's own: %s, %lu starts to the board's %lu%s\n", mine ? "found" : there ? "unreadable" : "none",
-                  (unsigned long)(mine ? h.boots : 0), (unsigned long)Squachy::bootCount(), s_hold ? " -- kept until somebody says" : "");
+                  (unsigned long)(mine ? h.boots : 0), (unsigned long)BootCount::get(), s_hold ? " -- kept until somebody says" : "");
 }
 
 bool wantAsk() {
@@ -425,7 +414,6 @@ void decline() {
     if (s_hold) {
         char a[44], b[44];
         path(a, "sav"); path(b, "keep");
-        Card c;
         ::unlink(b);
         ::rename(a, b);
     }
@@ -486,17 +474,6 @@ const char* status(char* buf, uint8_t n) {
     return buf;
 }
 
-void scrub(const char* p) {
-    const int fd = ::open(p, O_WRONLY);
-    if (fd < 0) return;
-    const long size = ::lseek(fd, 0, SEEK_END);
-    ::lseek(fd, 0, SEEK_SET);
-    uint8_t z[256];
-    memset(z, 0, sizeof z);
-    for (long at = 0; at < size; at += (long)sizeof z) if (::write(fd, z, sizeof z) != (int)sizeof z) break;
-    ::close(fd);
-}
-
 void console(const char* arg) {
     char b[16];
     if (arg && !strncasecmp(arg, "NOW", 3) && cardUp() && !s_hold) { s_failed = save() == Did::FAILED; if (!s_failed) s_lastOk = millis(); }
@@ -522,7 +499,6 @@ void soon() {}
 bool canLoad() { return getenv("SQUACHSIM_SAVE") != nullptr; }
 bool load() { done(); return false; }
 const char* status(char*, uint8_t) { return !Settings::sdSave() ? "OFF" : getenv("SQUACHSIM_SAVE") ? "SAVED" : "NO CARD"; }
-void scrub(const char*) {}
 void console(const char*) {}
 
 #endif

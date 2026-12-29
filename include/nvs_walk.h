@@ -4,8 +4,8 @@
 // hands the iterator back through an out-parameter, and nvs_entry_next takes
 // the iterator BY POINTER, advances it in place, and -- this is the part worth
 // knowing -- releases it and sets it to NULL itself once the walk is done.
-// These two put the IDF 4 shape back, so the wipe's walk (main.cpp) and the SD
-// card save's (sd_save.cpp) read the same on every board.
+// These two put the IDF 4 shape back, so the SD card save's walk
+// (sd_save.cpp) reads the same on every board.
 #pragma once
 #include <esp_idf_version.h>
 #include <nvs.h>

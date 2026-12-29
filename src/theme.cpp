@@ -3,7 +3,7 @@
 #include "due.h"
 #include "theme.h"
 #include "ui_ask.h"
-#include "ota_core.h"
+#include "version.h"
 #include "draw_band.h"
 #include "info_card.h"
 #include "frame_prof.h"
@@ -12,7 +12,6 @@
 #include "bangers_font.h"
 #include "serious.h"
 #include "settings.h"
-#include "security.h"
 #include <new>
 #include <type_traits>
 
@@ -71,11 +70,6 @@ uint16_t colorFor(DetectionType t) {
         // flood or a rogue AP -- and often literally the box producing one.
         case DetectionType::HACKER:
             return RED;
-        // Infrastructure, and said so: a utility's meter network is not
-        // watching anybody and is not attacking anything. It gets the colour
-        // nothing else on this screen uses for a warning.
-        case DetectionType::LORAWAN:
-            return GREEN;
         default:
             return GREEN;
     }
@@ -103,54 +97,15 @@ uint16_t blend(uint16_t a, uint16_t b, uint16_t t) {
 }
 
 
-// Rotate button drawn in the top-right corner of the title bar: a
-// circular arrow (a ~300 degree ring, cyan into magenta, with an
-// arrowhead at the open end) instead of the previous "flip" glyph
-// (vertical divider + two triangles) — reads as an actual rotate/
-// refresh icon at a glance instead of an abstract shape. The tap
-// target (ROTATE_HIT_*) is bigger than the visual icon and extends
-// below the title bar into the content area — a finger needs a much
+// Settings button in the top-left corner of the title bar: a 3-bar
+// "hamburger" glyph. The tap target is bigger than the visual icon and
+// extends below the title bar into the content area -- a finger needs a much
 // bigger target than a stylus would.
-static const int ROTATE_ICON_W = Theme::TITLE_ICON_W;
-// A quarter bigger than they were, and the ICON grew as well as the target.
-// The targets were already 44x40, far larger than the 22px glyph inside them,
-// so what made these awkward to hit was never the hit box -- it was that they
-// looked tiny and people aimed at the drawing rather than at the button.
-static const int ROTATE_HIT_W  = 55;
-static const int ROTATE_HIT_H  = 50;
-
-static void drawRotateIcon(TFT_eSPI& t, int w, int barH) {
-    int x0 = w - ROTATE_ICON_W;
-    t.fillRect(x0, 0, ROTATE_ICON_W, barH, BG);
-    int cx = x0 + ROTATE_ICON_W / 2;
-    int cy = barH / 2;
-    int r  = 6;
-    // Ring sweeps clockwise from 30 to 330 degrees (drawArc's 0 is 12
-    // o'clock), leaving a 60 degree gap centered at the top for the
-    // arrowhead to sit in.
-    t.drawArc(cx, cy, r, r - 2, 30, 180, CYAN, BG, true);
-    t.drawArc(cx, cy, r, r - 2, 180, 330, VAPOR_PINK, BG, true);
-    // Arrowhead at the ring's clockwise end (330 degrees), pointing
-    // further clockwise (i.e. back up towards the gap) to read as
-    // motion, not just a stray triangle.
-    t.fillTriangle(cx + 1, cy - r,
-                    cx - 4, cy - 3,
-                    cx - 2, cy - 1,
-                    VAPOR_PINK);
-}
-
-bool rotateButtonHit(int x, int y, int w) {
-    return x >= w - ROTATE_HIT_W && x < w && y >= 0 && y < ROTATE_HIT_H;
-}
-
-// Settings button, mirrored into the top-left corner of the title bar:
-// a 3-bar "hamburger" glyph, same oversized tap target treatment as the
-// rotate icon on the other side.
 static const int SETTINGS_ICON_W = Theme::TITLE_ICON_W;
 static const int SETTINGS_HIT_W  = 55;
 static const int SETTINGS_HIT_H  = 50;
-// The two icons float over live background now that the bar behind them is
-// gone, so each keeps a small opaque box of its own -- without it a thin
+// The icon floats over live background now that the bar behind it is
+// gone, so it keeps a small opaque box of its own -- without it a thin
 // cyan glyph disappears against the synthwave sun.
 static const int ICON_BOX_H      = Theme::TITLE_ICON_BAND_H;
 
@@ -191,64 +146,14 @@ bool settingsButtonHit(int x, int y) {
     return x >= 0 && x < SETTINGS_HIT_W && y >= 0 && y < SETTINGS_HIT_H;
 }
 
-static bool s_rotateIconVisible = true;
-// Whether the icon is currently ON the glass, so hiding it can erase what
-// it left behind once rather than every frame. See drawTitleBar().
-static bool s_rotateIconDrawn = false;
-
-void setRotateIconVisible(bool visible) {
-    s_rotateIconVisible = visible;
-}
-
-// The padlock. Shown only while a PIN is set (Security::enabled()), so its hit
-// box does not exist otherwise. It shares the rotate icon's box when rotation
-// is hidden, else sits one icon-width to its left.
-static const int LOCK_ICON_W = 26;
-static const int LOCK_HIT_W   = 44;
-
-// Same condition drawTitleBar uses to decide whether the rotate icon is up.
-static bool rotateShown() {
-    return s_rotateIconVisible && !Settings::rotationLocked();
-}
-// Left edge of the padlock's own icon box.
-static int lockIconX(int w) {
-    return rotateShown() ? (w - ROTATE_ICON_W - LOCK_ICON_W) : (w - LOCK_ICON_W);
-}
-
-int titleBarRightIconsX(int w) {
-    if (Security::enabled()) return lockIconX(w);
-    if (rotateShown()) return w - ROTATE_ICON_W;
-    return w;
-}
-
-static void drawLockIcon(TFT_eSPI& t, int w, int barH) {
-    const int x0 = lockIconX(w);
-    t.fillRect(x0, 0, LOCK_ICON_W, barH, BG);
-    const int cx = x0 + LOCK_ICON_W / 2;
-    const int cy = barH / 2;
-    // A little shackle over a body.
-    t.drawFastHLine(cx - 3, cy - 4, 6, AMBER);
-    t.drawFastVLine(cx - 3, cy - 4, 3, AMBER);
-    t.drawFastVLine(cx + 2, cy - 4, 3, AMBER);
-    t.fillRect(cx - 5, cy - 1, 10, 7, AMBER);
-    t.drawPixel(cx, cy + 2, BG);            // keyhole
-}
-
-bool lockButtonHit(int x, int y, int w) {
-    if (!Security::enabled()) return false;
-    const int x0 = lockIconX(w);
-    return x >= x0 - (LOCK_HIT_W - LOCK_ICON_W) && x < x0 + LOCK_ICON_W &&
-           y >= 0 && y < ROTATE_HIT_H;
-}
 
 
-// The bar is gone; the two buttons that lived on it are not.
+// The bar is gone; the Settings button that lived on it is not.
 //
 // It used to paint a full-width gradient, a rule, and a centred title across
 // the top sixteen rows of every screen. What it actually CARRIED was the only
-// route into Settings, the only route back out of four screens, and the
-// rotation control -- so those stay, as floating corner buttons, and the
-// decoration goes.
+// route into Settings, and the only route back out of four screens -- so that
+// button stays, floating in the corner, and the decoration goes.
 //
 // The `title` argument is deliberately kept and deliberately ignored. Twelve
 // screens call this, each passing its own name; keeping the signature means
@@ -271,43 +176,15 @@ bool lockButtonHit(int x, int y, int w) {
 #define BUBBLE_FONT 2
 #endif
 #if BUBBLE_FONT == 2
-void bubbleFontOn(TFT_eSPI& t)  { t.setTextFont(2); }
-void bubbleFontOff(TFT_eSPI& t) { t.setTextFont(1); }
-int  bubbleTextH()  { return 16; }
-int  bubbleAscent() { return 0; }
 #else
-static int s_bubAb = -1, s_bubBb = 0;
-static void bubbleMeasure() {
-    if (s_bubAb >= 0) return;
-    s_bubAb = 0; s_bubBb = 0;
-    const GFXfont& f = BUBBLE_GFX_FONT;
-    for (int c = 0; c <= (int)(f.last - f.first); c++) {
-        const int ab = -f.glyph[c].yOffset;
-        const int bb = f.glyph[c].height - ab;
-        if (ab > s_bubAb) s_bubAb = ab;
-        if (bb > s_bubBb) s_bubBb = bb;
-    }
-}
-void bubbleFontOn(TFT_eSPI& t)  { t.setFreeFont(&BUBBLE_GFX_FONT); }
-void bubbleFontOff(TFT_eSPI& t) { t.setTextFont(1); }
-int  bubbleTextH()  { bubbleMeasure(); return s_bubAb + s_bubBb; }
-int  bubbleAscent() { bubbleMeasure(); return s_bubAb; }
 #endif
 
-// On the large panels the size-2 heading sits low in a taller band, clear of
-// the corner icons above it (TITLE_ICON_BAND_H), which a centred one touched.
-int listHeadingH() { return large() ? 20 : 14; }
-
-int listHeadingY(TFT_eSPI& t) {
-    return large() ? TITLE_ICON_BAND_H + (16 - t.fontHeight()) / 2
-                   : LIST_TOP + (listHeadingH() - t.fontHeight()) / 2;
-}
 
 static bool s_barIcons = false;     // drawTitleBar() ran for the page being drawn
 int titleBarH() { return large() ? 20 : 16; }
 void titleStrip(TFT_eSPI& t, const char* name) {
     const int w = t.width(), h = titleBarH();
-    const int lo = s_barIcons ? TITLE_ICON_W : 0, hi = s_barIcons ? titleBarRightIconsX(w) : w;
+    const int lo = s_barIcons ? TITLE_ICON_W : 0, hi = w;
     s_barIcons = false;
     const uint16_t fill = blend(BG, PURPLE, 70);
     t.fillRect(lo, 0, hi - lo, h - 1, fill);
@@ -321,7 +198,7 @@ void titleStrip(TFT_eSPI& t, const char* name) {
     t.setCursor(lo + 5, y); t.print(name);
     const int used = lo + 5 + t.textWidth(name);
     t.setTextSize(1);
-    const char* v = OtaCore::runningVersion();
+    const char* v = FIRMWARE_VERSION;
     const int vx = hi - 5 - t.textWidth(v);
     if (vx > used + 12) {
         t.setTextColor(blend(fill, WHITE, 120), fill);
@@ -330,10 +207,6 @@ void titleStrip(TFT_eSPI& t, const char* name) {
 }
 
 void pageBackdrop(TFT_eSPI& t) { t.fillRect(0, 0, t.width(), t.height(), BG); }
-void textPanel(TFT_eSPI& t, int y, int h) {
-    t.fillRect(3, y, t.width() - 6, h, BG);
-    t.drawRect(3, y, t.width() - 6, h, PURPLE);
-}
 
 void bodyFontOn(TFT_eSPI& t) {
     t.setTextFont(large() && fontDelta(Settings::FontKind::TEXT) >= 0 ? 2 : 1);
@@ -354,7 +227,7 @@ void drawListRowPanel(TFT_eSPI& t, int w, int y, int hgt) {
     t.drawRect(x0, y + 1, ww, hh, PURPLE);
 }
 
-#if defined(ESP_PLATFORM) && !defined(SQW_SMALL)
+#if defined(ESP_PLATFORM)
 void setCompact(bool) {}
 #else
 static bool s_compact = false;
@@ -367,40 +240,11 @@ bool large()             { return s_large; }
 int  listRowPad()        { return s_compact ? 5 : 10; }
 int pinnedBackH(int panelW) { return s_compact ? 18 : (panelW >= 400 ? 36 : PINNED_BACK_H); }
 
-bool pinnedBackHit(int x, int y, int screenW, int screenH) {
-    return x >= 0 && x < screenW && y >= screenH - pinnedBackH(screenW) && y < screenH;
-}
 
 void drawTitleBar(TFT_eSPI& t, const char* title) {
     (void)title;
-    int w = t.width();
     drawSettingsIcon(t, ICON_BOX_H);
     s_barIcons = true;
-    // Gone when rotation is locked, not just on AWOK. It used to keep
-    // drawing while locked, on the reasoning that leaving the control
-    // visible shows the switch exists -- but the tap handler has always
-    // been gated on the same flag, so what it actually showed was a button
-    // that does nothing. A visible inert control reads as a bug, not as a
-    // setting; the switch is in SETTINGS > ROTATION LOCK, which is where it
-    // was turned on in the first place.
-    const bool show = s_rotateIconVisible && !Settings::rotationLocked();
-    if (show) {
-        drawRotateIcon(t, w, ICON_BOX_H);
-        s_rotateIconDrawn = true;
-    } else if (s_rotateIconDrawn) {
-        // Clear exactly once, on the transition. Doing it unconditionally
-        // would stamp a BG rectangle into the top-right corner on AWOK,
-        // where the icon has never been drawn and the background currently
-        // shows through -- a regression on the one board that already had
-        // this right.
-        t.fillRect(w - ROTATE_ICON_W, 0, ROTATE_ICON_W, ICON_BOX_H, BG);
-        s_rotateIconDrawn = false;
-    }
-    // The padlock, only while a PIN is set. Every screen that draws this bar
-    // repaints its whole top band from the background first, so a lock that
-    // was there last frame and is not now leaves nothing behind -- no erase
-    // needed, unlike the rotate icon above, which predates that repaint.
-    if (Security::enabled()) drawLockIcon(t, w, ICON_BOX_H);
 }
 
 uint8_t uiTextSize(TFT_eSPI& t, uint8_t base) {
@@ -438,9 +282,6 @@ void fontRange(TFT_eSPI& t, Settings::FontKind k, int8_t& lo, int8_t& hi) {
         // Labels are measured against their boxes, so up is always safe to
         // ask for; down only where they were stepped up to begin with.
         case FontKind::BUTTONS:  lo = s_large ? -1 : 0; hi = 2; break;
-        // The live log has two sizes: the 6x8 font (the small panels'
-        // as built) and font 2 (the large panels'). One step either way.
-        case FontKind::TERMINAL: lo = (int8_t)(s_large ? -1 : 0); hi = (int8_t)(s_large || s_compact ? 0 : 1); break;
         default:                 lo = hi = 0; break;
     }
 }
@@ -505,14 +346,6 @@ void menuFontOn(TFT_eSPI& t, bool narrow) {
     else if (s > 0)   menuFace(t, 1, (uint8_t)(1 + s));
     else              menuFace(t, s_large ? 2 : 1, 1);
 }
-void subListTextSize(TFT_eSPI& t, bool compact, const char* label, const char* value, int w) {
-    const int base = compact ? 1 : 2;
-    int ts = base + fontDelta(Settings::FontKind::MENUS);
-    if (ts < 1) ts = 1;
-    if (ts > 4) ts = 4;
-    menuFontSized(t, ts);
-    while (ts > base && t.textWidth(label) + (value ? t.textWidth(value) + 8 : 0) > w - 26) menuFontSized(t, --ts);
-}
 bool menuFontSmaller(TFT_eSPI& t) {
     if (s_menuFont == 4) { s_menuFont = 2; t.setTextFont(2); return true; }
     if (s_menuSize > 1)  { s_menuSize--; t.setTextSize(s_menuSize); return true; }
@@ -567,73 +400,15 @@ static void labelFaceStep(TFT_eSPI& t, const char* label, uint8_t& font, uint8_t
     t.setTextSize(size);
 }
 
-#if defined(CARDPUTER_ADV)
-static const uint8_t HOT_MAX = 32;
-static HotButton s_hot[HOT_MAX];
-static uint8_t   s_hotN = 0;
-static uint32_t  s_hotSeq = 0;
-
-void hotButton(int x, int y, int w, int h, const char* label) {
-    if (!label) return;
-    char c = 0;
-    for (const char* p = label; *p; p++) {
-        const char u = (*p >= 'a' && *p <= 'z') ? (char)(*p - 32) : *p;
-        if (u >= 'A' && u <= 'Z') { c = (char)(u + 32); break; }
-    }
-    uint8_t slot = HOT_MAX;
-    for (uint8_t i = 0; i < s_hotN; i++)
-        if (s_hot[i].x == x && s_hot[i].y == y && s_hot[i].w == w && s_hot[i].h == h) { slot = i; break; }
-    if (slot == HOT_MAX) {
-        if (s_hotN < HOT_MAX) slot = s_hotN++;
-        else {
-            slot = 0;
-            for (uint8_t i = 1; i < HOT_MAX; i++) if (s_hot[i].seq < s_hot[slot].seq) slot = i;
-        }
-    }
-    s_hot[slot] = { (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, c, ++s_hotSeq, millis() };
-}
-
-uint8_t hotButtons(const HotButton** out) {
-    const uint32_t now = millis();
-    uint8_t k = 0;
-    for (uint8_t i = 0; i < s_hotN; i++)
-        if (now - s_hot[i].at <= 400) s_hot[k++] = s_hot[i];
-    s_hotN = k;
-    *out = s_hot;
-    return s_hotN;
-}
-#else
-void hotButton(int, int, int, int, const char*) {}
-#endif
 
 #include "theme_buttons.inc"
 
 void drawButton(TFT_eSPI& t, int x, int y, int w, int h,
                 const char* label, bool pressed, uint8_t textSize) {
-#if defined(CARDPUTER_ADV)
-    hotButton(x, y, w, h, label);
-#endif
     pressed = pressed || fingerOn(x, y, w, h);
     Serious::button(t, x, y, w, h, label, pressed);
 }
 
-// The way out, the same on every page: Settings draws its own to match,
-// because one of its pages splits it in two.
-void drawPinnedBack(TFT_eSPI& t) {
-    const int w = t.width(), h = pinnedBackH(w), y = t.height() - h;
-    const bool down = s_fingerY >= y;
-    const uint16_t fill = blend(BG, CYAN, down ? 90 : 16);
-    t.fillRect(0, y, w, h, BG);
-    t.fillRect(3, y + 2, w - 6, h - 4, fill);
-    t.drawRect(3, y + 2, w - 6, h - 4, CYAN);
-    // The font, not just the size: textfont is sticky on the sprite, and
-    // whatever drew last may have left another one on.
-    t.setTextFont(1);
-    t.setTextSize(s_compact ? 1 : uiMenuTextSize(t));
-    t.setTextColor(CYAN, fill);
-    t.setCursor((w - t.textWidth("< BACK")) / 2, y + (h - t.fontHeight()) / 2);
-    t.print("< BACK");
-}
 
 static void pageGlyph(TFT_eSPI& t, char k, int cx, int cy, uint16_t c) {
     switch (k) {
@@ -647,9 +422,6 @@ static void pageGlyph(TFT_eSPI& t, char k, int cx, int cy, uint16_t c) {
             t.drawLine(cx, cy - 5, cx + 3, cy - 2, c); t.drawLine(cx + 3, cy - 2, cx - 3, cy + 3, c);
             t.drawLine(cx, cy + 5, cx + 3, cy + 2, c); t.drawLine(cx + 3, cy + 2, cx - 3, cy - 3, c);
             break;
-        case 's':                                   // two heads
-            for (int i = 0; i < 2; i++) { const int x = cx - 3 + i * 6; t.fillCircle(x, cy - 2, 2, c); t.fillRect(x - 2, cy + 2, 5, 3, c); }
-            break;
         case '<':
             for (int i = 0; i < 4; i++) t.drawFastVLine(cx - 4 + i, cy - i, 2 * i + 1, c);
             t.fillRect(cx, cy - 1, 5, 3, c);
@@ -657,9 +429,6 @@ static void pageGlyph(TFT_eSPI& t, char k, int cx, int cy, uint16_t c) {
     }
 }
 void drawPageButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool off, char icon) {
-#if defined(CARDPUTER_ADV)
-    hotButton(x, y, w, h, label);
-#endif
     const bool down = !off && fingerOn(x, y, w, h);
     const uint16_t fill = off ? BG : blend(BG, PURPLE, down ? 130 : 56), edge = off ? blend(BG, PURPLE, 120) : PURPLE;
     t.fillRect(x, y, w, h, fill);
@@ -687,9 +456,6 @@ void drawPageButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, 
 
 void drawWin95Button(TFT_eSPI& t, int x, int y, int w, int h,
                      const char* label, bool sunken, bool bold) {
-#if defined(CARDPUTER_ADV)
-    hotButton(x, y, w, h, label);
-#endif
     // Face first, inset by the two bevel rings so the edges below draw over
     // nothing they need to keep.
     t.fillRect(x + 2, y + 2, w - 4, h - 4, W95_FACE);
@@ -785,8 +551,7 @@ ButtonBarGeom computeButtonBar(int screenW, int screenH) {
     // Half of the original 40px (which was sized to comfortably clear
     // ~9mm finger-touch-target guidance) — explicitly requested smaller
     // to free up more room above for content. Still tappable, just a
-    // tighter target than the original guidance-driven size. Back up a
-    // little (2026-12-20) as MODE gets pressed more: 26, 30 on taller panels.
+    // tighter target than the original guidance-driven size. 26, 30 on taller panels.
     g.h = screenH >= 300 ? 30 : 26;
     const int margin = 8, gap = 8;
     if (screenH >= 200) {          // gloves: taller, and no dead ground between them
@@ -825,6 +590,7 @@ void drawStrip(TFT_eSPI& t, const char* const* label, int n, int on) {
     }
 }
 
+static const char* const MAIN_BAR[2] = { "SCAN", "LOG" };
 void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
     ButtonBarGeom g = computeButtonBar(t.width(), t.height());
     if (mode == ButtonBarMode::SCAN_PICKER) {
@@ -833,52 +599,23 @@ void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
         drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ BACK ]", highlighted == ButtonId::CLR);
         return;
     }
-    drawButton(t, g.x[0], g.y, g.w[0], g.h, "[ SCAN ]", highlighted == ButtonId::SCAN);
-    drawButton(t, g.x[1], g.y, g.w[1], g.h, "[ LOG ]",  highlighted == ButtonId::LOG);
-#if defined(STICKS3)
-    // On the StickS3 that slot opens FOB MODE, the keychain screen.
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ FOB ]",
-#else
-    // MODE: the summary, the live log and the desk (main.cpp).
-    drawButton(t, g.x[2], g.y, g.w[2], g.h, "[ MODE ]",
-#endif
-               highlighted == ButtonId::CLR);
+    drawStrip(t, MAIN_BAR, 2, highlighted == ButtonId::SCAN ? 0 : highlighted == ButtonId::LOG ? 1 : -1);
 }
 
-ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH) {
-    ButtonBarGeom g = computeButtonBar(screenW, screenH);
-    if (y < g.y || y >= screenH || x < 0 || x >= screenW) return ButtonId::NONE;
-    return x * 3 < screenW ? ButtonId::SCAN : x * 3 < screenW * 2 ? ButtonId::LOG : ButtonId::CLR;
-}
 
-void drawScanline(TFT_eSPI& t, int y, uint16_t color) {
-    t.drawFastHLine(0, y, t.width(), color);
+ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH, ButtonBarMode mode) {
+    switch (hitStrip(x, y, screenW, screenH, mode == ButtonBarMode::MAIN ? 2 : 3)) {
+        case 0:  return ButtonId::SCAN;
+        case 1:  return ButtonId::LOG;
+        case 2:  return ButtonId::CLR;
+        default: return ButtonId::NONE;
+    }
 }
 
 void drawScrollbar(TFT_eSPI& t, int x, int y, int h,
                    int totalItems, int visibleItems, int scrollOffset) {
     if (totalItems <= visibleItems || visibleItems <= 0) return;
-#if defined(SQW_SMALL)
-    // Shown while the list moves, then gone: on a 240x135 screen a bar that
-    // never leaves is one more thing in the way. A new list, or the same
-    // list scrolled, brings it back for SB_SHOW_MS and it fades out over
-    // the last SB_FADE_MS.
-    static const uint32_t SB_SHOW_MS = 1200, SB_FADE_MS = 400;
-    static int sbX = -1, sbY = -1, sbH = -1, sbTotal = -1, sbOff = -1;
-    static uint32_t sbAt = 0;
-    const uint32_t nowMs = millis();
-    if (x != sbX || y != sbY || h != sbH || totalItems != sbTotal || scrollOffset != sbOff) {
-        sbX = x; sbY = y; sbH = h; sbTotal = totalItems; sbOff = scrollOffset;
-        sbAt = nowMs;
-    }
-    const uint32_t age = nowMs - sbAt;
-    if (age >= SB_SHOW_MS + SB_FADE_MS) return;
-    const uint16_t fade = age <= SB_SHOW_MS ? 0 : (uint16_t)((age - SB_SHOW_MS) * 256 / SB_FADE_MS);
-    const uint16_t lineCol  = blend(PURPLE, BG, fade);
-    const uint16_t thumbCol = blend(CYAN, BG, fade);
-#else
     const uint16_t lineCol = PURPLE, thumbCol = CYAN;
-#endif
     t.drawFastVLine(x, y, h, lineCol);
     int thumbH = h * visibleItems / totalItems;
     if (thumbH < 6) thumbH = 6;
@@ -902,33 +639,6 @@ void drawDetectionIcon(TFT_eSPI& t, const Detection& d, int cx, int cy, int s) {
     if (g) drawGadgetIcon(t, g, cx, cy, s); else drawTypeIcon(t, d.type, cx, cy, s);
 }
 
-void drawPulsingBorder(TFT_eSPI& t, uint32_t now, uint16_t a, uint16_t b,
-                       uint8_t thick) {
-    // 1.5 s sine pulse, fade between a and b
-    float phase = (float)((now / 10) % 1500) / 1500.0f * 6.2831853f;
-    float s = 0.5f + 0.5f * sinf(phase);
-    uint16_t col = blend(a, b, (uint16_t)(s * 256.0f));
-    int w = t.width();
-    int h = t.height();
-    for (int i = 0; i < thick; i++) {
-        t.drawFastHLine(0, i, w, col);
-        t.drawFastHLine(0, h - 1 - i, w, col);
-        t.drawFastVLine(i, 0, h, col);
-        t.drawFastVLine(w - 1 - i, 0, h, col);
-    }
-}
-
-void dimRegion(TFT_eSPI& t, int x, int y, int w, int h, uint8_t amount) {
-    if (amount == 0) return;
-    if (amount >= 250) { t.fillRect(x, y, w, h, BG); return; }
-    // amount -> row spacing: 128 blanks every other row, 85 every third,
-    // 64 every fourth, and so on. Below ~50 the effect stops being worth
-    // the pass at all.
-    const int step = 255 / (int)amount + 1;
-    if (step < 2) { t.fillRect(x, y, w, h, BG); return; }
-    for (int yy = y + (step - 1); yy < y + h; yy += step)
-        t.drawFastHLine(x, yy, w, BG);
-}
 
 // 18 and 22 used to cut lines short ("Press the trackball to wake" showed
 // as "Press the trackball t"); drawToast() keeps the box on the screen.
@@ -1029,7 +739,7 @@ void drawToast(TFT_eSPI& t, uint32_t now) {
     if (s_toastSub[0]) {
         bodyFontOn(t);
         t.setTextColor(WHITE, BG);
-        // A narrow panel (the StickS3, the watch) can't fit the longest
+        // A narrow panel can't fit the longest
         // lines: drop letters off the end rather than spill past the box.
         char sub[sizeof(s_toastSub)];
         strcpy(sub, s_toastSub);
@@ -1059,42 +769,6 @@ void drawTransitionSlide(TFT_eSprite& f, uint32_t elapsedMs, uint32_t totalMs, b
     }
 }
 
-void drawTransitionGlitch(TFT_eSPI& t, uint32_t elapsedMs, uint32_t totalMs) {
-    if (elapsedMs >= totalMs) return;
-    int w = t.width();
-    int h = t.height();
-    float fade = 1.0f - (float)elapsedMs / (float)totalMs;
-    int bands = 2 + (int)(fade * 5);
-
-    // One row of pixels, in the shared draw scratch: the glitch is a
-    // whole-screen pass of its own, nothing else draws while it runs.
-    static const char tag = 0;
-    static const int MAX_W = 400;
-    static_assert(MAX_W * sizeof(uint16_t) <= SCRATCH_BYTES, "a glitch row fits the scratch");
-    uint16_t* rowBuf = (uint16_t*)scratchClaim(&tag);
-    int useW = (w < MAX_W) ? w : MAX_W;
-
-    for (int i = 0; i < bands; i++) {
-        int maxY = (h > 3) ? h - 3 : 1;
-        int by   = random(0, maxY);
-        int bh   = 1 + random(0, 2);
-        int xoff = random(-10, 11);
-        if (xoff == 0) xoff = 4;
-        for (int row = 0; row < bh && (by + row) < h; row++) {
-            int y = by + row;
-            for (int x = 0; x < useW; x++) rowBuf[x] = t.readPixel(x, y);
-            for (int x = 0; x < useW; x++) {
-                int sx = x - xoff;
-                if (sx < 0) sx = 0;
-                if (sx >= useW) sx = useW - 1;
-                t.drawPixel(x, y, rowBuf[sx]);
-            }
-        }
-    }
-    if (random(0, 3) == 0) {
-        t.drawFastHLine(0, random(0, h), w, blend(BG, WHITE, (uint16_t)(fade * 200)));
-    }
-}
 
 void drawSignalRadar(TFT_eSPI& t, int cx, int cy, int r, uint32_t now,
                      int8_t rssi, float bearingRad) {
@@ -1135,23 +809,6 @@ static const BangersFont::Glyph* bangersFind(char c, BangersSize size) {
     return nullptr;
 }
 
-// Where the ink of s actually lands, relative to the point drawBangersText is
-// given: for centring text by its letters, not by its advance box.
-void bangersInkBox(const char* s, BangersSize size, int& x0, int& y0, int& x1, int& y1) {
-    int cx = 0; x0 = y0 = 1 << 14; x1 = y1 = -(1 << 14);
-    for (const char* p = s; *p; p++) {
-        const BangersFont::Glyph* g = bangersFind(*p, size);
-        if (!g) continue;
-        if (g->w && g->h) {
-            if (cx + g->xoff < x0) x0 = cx + g->xoff;
-            if (cx + g->xoff + g->w > x1) x1 = cx + g->xoff + g->w;
-            if (g->yoff < y0) y0 = g->yoff;
-            if (g->yoff + g->h > y1) y1 = g->yoff + g->h;
-        }
-        cx += g->advance;
-    }
-    if (x1 < x0) { x0 = y0 = x1 = y1 = 0; }
-}
 
 int bangersTextWidth(const char* s, BangersSize size) {
     int w = 0;
@@ -1162,47 +819,7 @@ int bangersTextWidth(const char* s, BangersSize size) {
     return w;
 }
 
-// Random brief "signal corruption" glitch on Bangers headline text --
-// a whole-text x-jitter plus scattered horizontal scanline dropouts,
-// refreshed every ~40ms during a short burst that fires every 5-10s.
-// Deterministic from `now` (a cheap multiplicative hash, not repeated
-// random() calls) rather than rolling fresh dice per row: several
-// callers redraw the same string many times per frame at tiny offsets
-// to backfill a solid-color outline behind the real fill color (see
-// ui_alert.cpp/ui_watchalert.cpp) -- if each of those passes rolled
-// its own random jitter they'd all land differently and the outline
-// would smear apart from the fill instead of tearing together like
-// one corrupted signal.
-static uint32_t s_glitchNextAt   = 0;
-static uint32_t s_glitchUntil    = 0;
-static const uint32_t GLITCH_MS     = 200;
-static const int      GLITCH_JITTER = 2;
-static const int      GLITCH_DROP   = 6;    // one row in this many goes missing
-
-static uint32_t glitchHash(uint32_t x) {
-    x *= 2654435761u;
-    x ^= x >> 15;
-    return x;
-}
-
-// Advances the shared burst timer and reports whether `now` falls
-// inside one. Safe to call more than once for the same `now`: once the
-// first call arms a burst, `now < s_glitchUntil` makes every later call in
-// that same instant see it's already armed instead of re-rolling.
-static bool updateGlitchState(uint32_t now) {
-    if (s_glitchNextAt == 0) s_glitchNextAt = now + (uint32_t)random(5000, 10001);
-    if (due(now, s_glitchNextAt) && due(now, s_glitchUntil)) {
-        s_glitchUntil  = now + GLITCH_MS;
-        s_glitchNextAt = s_glitchUntil + (uint32_t)random(5000, 10001);
-    }
-    return pending(now, s_glitchUntil);
-}
-
-// One actual render pass -- shared by the real draw and the ghost copy
-// below so both respect the exact same per-row dropout decisions
-// (same bucket/row inputs) and tear together instead of independently.
-static void drawBangersPass(TFT_eSPI& t, const char* s, int x, int y, uint16_t color,
-                             BangersSize size, bool glitching, uint32_t bucket) {
+void drawBangersText(TFT_eSPI& t, int x, int y, const char* s, uint16_t color, BangersSize size) {
     int cursorX = x;
     for (const char* p = s; *p; p++) {
         const BangersFont::Glyph* g = bangersFind(*p, size);
@@ -1210,11 +827,6 @@ static void drawBangersPass(TFT_eSPI& t, const char* s, int x, int y, uint16_t c
         if (g->bitmap) {
             int rowBytes = (g->w + 7) / 8;
             for (int row = 0; row < g->h; row++) {
-                // Same dropout decision for a given (bucket, row) no
-                // matter which glyph or which pass is drawing it, so a
-                // dropped scanline tears across the whole word at once
-                // instead of a random per-letter speckle.
-                if (glitching && (glitchHash(bucket * 131u + row) % GLITCH_DROP) == 0) continue;
                 const uint8_t* rowPtr = g->bitmap + row * rowBytes;
                 int runStart = -1;
                 for (int col = 0; col <= g->w; col++) {
@@ -1226,189 +838,6 @@ static void drawBangersPass(TFT_eSPI& t, const char* s, int x, int y, uint16_t c
                     if (bit && runStart < 0) runStart = col;
                     if (!bit && runStart >= 0) {
                         t.drawFastHLine(cursorX + g->xoff + runStart, y + g->yoff + row, col - runStart, color);
-                        runStart = -1;
-                    }
-                }
-            }
-        }
-        cursorX += g->advance;
-    }
-}
-
-int bangersGlyphAdvance(char c) {
-    const BangersFont::Glyph* g = bangersFind(c, BangersSize::LG);
-    return g ? g->advance : 0;
-}
-
-int bangersGlyphInkLeft(char c) {
-    const BangersFont::Glyph* g = bangersFind(c, BangersSize::LG);
-    if (!g || !g->bitmap) return 0;
-    // The first column with any ink in it, plus the glyph's own offset.
-    const int rowBytes = (g->w + 7) / 8;
-    for (int col = 0; col < g->w; col++)
-        for (int row = 0; row < g->h; row++)
-            if ((g->bitmap[row * rowBytes + col / 8] >> (7 - (col % 8))) & 1) return g->xoff + col;
-    return g->xoff;
-}
-
-void bangersDigitInk(int& top, int& height) {
-    int lo = 1000, hi = -1000;
-    for (char c = '0'; c <= '9'; c++) {
-        const BangersFont::Glyph* g = bangersFind(c, BangersSize::LG);
-        if (!g) continue;
-        if (g->yoff < lo) lo = g->yoff;
-        if (g->yoff + g->h > hi) hi = g->yoff + g->h;
-    }
-    top = lo < hi ? lo : 0;
-    height = lo < hi ? hi - lo : 1;
-}
-
-void drawBangersGlyphScaled(TFT_eSPI& t, int x, int yTop, char c, uint16_t color, float scale,
-                            int outline, uint16_t outlineColor) {
-    const BangersFont::Glyph* g = bangersFind(c, BangersSize::LG);
-    if (!g || !g->bitmap || !g->w || g->w > 30 || scale <= 0.0f) return;
-    const int rowBytes = (g->w + 7) / 8;
-    // A source row as bits: column c at bit 30 - c, so column -1 and those past
-    // the right edge read as blank. The face's widest letter is 26.
-    auto rowAt = [&](int row) -> uint32_t {
-        if (row < 0 || row >= g->h) return 0;
-        uint32_t v = 0;
-        for (int i = 0; i < rowBytes; i++) v |= (uint32_t)g->bitmap[row * rowBytes + i] << (24 - 8 * i);
-        return (v >> (32 - g->w)) << (31 - g->w);
-    };
-    const int dw = (int)((float)g->w * scale + 0.5f), dh = (int)((float)g->h * scale + 0.5f);
-    const int ox = x + (int)lroundf((float)g->xoff * scale);
-    const int oy = yTop + (int)lroundf((float)g->yoff * scale);
-    // How far one pixel goes in the source, in 65536ths, and where the first one
-    // lands: whole numbers from here on. The C5 has no hardware for the other
-    // kind, and there this was a fifth of an alert's frame.
-    const int32_t inv = (int32_t)(65536.0f / scale + 0.5f), first = inv / 2 - 32768;
-    // The ink as runs, a few per row, kept only when an outline wants them:
-    // a clock digit is two or three runs a row, and 120 rows of four is under
-    // a kilobyte of stack for as long as this call lasts.
-    const int RUN_ROWS = 120, RUNS = 4;
-    struct Row { uint8_t n; uint8_t s[RUNS], e[RUNS]; };
-    const bool keep = outline > 0 && dh <= RUN_ROWS && dw < 255;
-    Row rows[RUN_ROWS];
-    auto emit = [&](int dy, int from, int to) {
-        if (!keep) { t.drawFastHLine(ox + from, oy + dy, to - from, color); return; }
-        Row& r = rows[dy];
-        if (r.n < RUNS) { r.s[r.n] = (uint8_t)from; r.e[r.n] = (uint8_t)to; r.n++; }
-        else            r.e[RUNS - 1] = (uint8_t)to;          // one more: fold it into the last
-    };
-    for (int dy = 0; dy < dh; dy++) {
-        if (keep) rows[dy].n = 0;
-        const int32_t sy = first + inv * dy, fy = (sy & 0xFFFF) >> 4;
-        const int y0 = (int)(sy >> 16);
-        const uint32_t top = rowAt(y0), bot = rowAt(y0 + 1);
-        if (!(top | bot)) continue;
-        int runStart = -1;
-        int32_t sx = first;
-        for (int dx = 0; dx <= dw; dx++, sx += inv) {
-            bool on = false;
-            if (dx < dw) {
-                const int x0 = (int)(sx >> 16);
-                const int a = (int)(top >> (29 - x0)) & 3, b = (int)(bot >> (29 - x0)) & 3;
-                // Bilinear over the four source pixels, kept where it is at
-                // least half ink: the edge lands between the source pixels
-                // instead of on their grid, which is what keeps it smooth.
-                // All four alike, which is most of them, needs no sum.
-                if ((a & b) == 3) on = true;
-                else if (a | b) {
-                    const int32_t fx = (sx & 0xFFFF) >> 4;
-                    on = (4096 - fy) * ((4096 - fx) * (a >> 1) + fx * (a & 1)) +
-                         fy          * ((4096 - fx) * (b >> 1) + fx * (b & 1)) >= 4096 * 2048;
-                }
-            }
-            if (on && runStart < 0) runStart = dx;
-            if (!on && runStart >= 0) {
-                emit(dy, runStart, dx);
-                runStart = -1;
-            }
-        }
-    }
-    if (!keep) return;
-    // The keyline: every run, widened by `outline` and repeated on the rows
-    // `outline` above and below it -- a square brush, the same shape the
-    // eight offset copies used to make -- then the ink over it.
-    for (int dy = 0; dy < dh; dy++)
-        for (int k = 0; k < rows[dy].n; k++)
-            for (int oyy = -outline; oyy <= outline; oyy++)
-                t.drawFastHLine(ox + rows[dy].s[k] - outline, oy + dy + oyy,
-                                rows[dy].e[k] - rows[dy].s[k] + 2 * outline, outlineColor);
-    for (int dy = 0; dy < dh; dy++)
-        for (int k = 0; k < rows[dy].n; k++)
-            t.drawFastHLine(ox + rows[dy].s[k], oy + dy, rows[dy].e[k] - rows[dy].s[k], color);
-}
-
-void drawBangersText(TFT_eSPI& t, int x, int y, const char* s, uint16_t color, BangersSize size) {
-    uint32_t now = millis();
-    bool glitching = updateGlitchState(now);
-    uint32_t bucket = now / 40;
-    int jitterX = glitching ? (int)(glitchHash(bucket) % (2 * GLITCH_JITTER + 1)) - GLITCH_JITTER : 0;
-
-    // Chromatic-split ghost -- a faint offset copy in a contrasting
-    // color, drawn first so the real pass paints over/beside it.
-    // Skipped for BLACK: that's the color the outline trick
-    // (ui_clear.cpp/ui_watchalert.cpp) uses for its 24-pass solid
-    // backing behind the one real colored pass that follows -- ghosting
-    // each of those 24 would be wasted work and visual mud, not fringe.
-    if (glitching && color != BLACK) {
-        uint16_t ghostColor = blend(CYAN, VAPOR_PINK, (uint16_t)(glitchHash(bucket + 7) % 256));
-        int ghostOfs = 3;
-        drawBangersPass(t, s, x + jitterX + ghostOfs, y - 1, ghostColor, size, glitching, bucket);
-    }
-
-    drawBangersPass(t, s, x + jitterX, y, color, size, glitching, bucket);
-}
-
-// The outline behind a headline, in one pass instead of twenty-four.
-//
-// The 24-pass trick draws the same text at every offset in a 5x5 square but
-// the centre, each pass scanning every glyph bitmap bit by bit and drawing
-// every ink run again. NEARBY at LG that way was 14.8 ms of every frame on
-// the main screen -- measured -- which is as much as the whole animated
-// background and nearly as much as pushing the frame to the panel.
-//
-// Same picture, one scan: every ink run becomes one block, the run widened
-// by `radius` each side and `radius` rows above and below. The union of
-// those blocks IS the union of the 24 offsets (the one pixel the offsets
-// miss, the run's own, the colour pass then paints over in both versions),
-// so the result is identical to the pixel -- checked against the emulator's
-// renders, not asserted.
-//
-// The glitch is reproduced, not skipped: same jitter, same dropped rows,
-// from the same hash of the same bucket the colour pass will use, so a
-// burst tears the outline and the fill together the way it did before.
-void drawBangersOutline(TFT_eSPI& t, int x, int y, const char* s, uint16_t color,
-                        BangersSize size, uint8_t radius) {
-    uint32_t now = millis();
-    bool glitching = updateGlitchState(now);
-    uint32_t bucket = now / 40;
-    int jitterX = glitching ? (int)(glitchHash(bucket) % (2 * GLITCH_JITTER + 1)) - GLITCH_JITTER : 0;
-    const int r = radius;
-    const int tall = 2 * r + 1;
-
-    int cursorX = x + jitterX;
-    for (const char* p = s; *p; p++) {
-        const BangersFont::Glyph* g = bangersFind(*p, size);
-        if (!g) continue;
-        if (g->bitmap) {
-            int rowBytes = (g->w + 7) / 8;
-            for (int row = 0; row < g->h; row++) {
-                if (glitching && (glitchHash(bucket * 131u + row) % GLITCH_DROP) == 0) continue;
-                const uint8_t* rowPtr = g->bitmap + row * rowBytes;
-                int runStart = -1;
-                for (int col = 0; col <= g->w; col++) {
-                    bool bit = false;
-                    if (col < g->w) {
-                        uint8_t byte = rowPtr[col / 8];
-                        bit = (byte >> (7 - (col % 8))) & 1;
-                    }
-                    if (bit && runStart < 0) runStart = col;
-                    if (!bit && runStart >= 0) {
-                        t.fillRect(cursorX + g->xoff + runStart - r, y + g->yoff + row - r,
-                                   (col - runStart) + 2 * r, tall, color);
                         runStart = -1;
                     }
                 }
@@ -1503,7 +932,6 @@ uint8_t* scratchClaim(const void* who) {
     s_scratchWho = who;
     return s_infoRows.raw;
 }
-const void* scratchHolder() { return s_scratchWho; }
 
 static void infoRects(int screenW, int screenH,
                        int& px, int& py, int& pw, int& ph,
@@ -1561,7 +989,7 @@ bool infoPanelHitDismiss(int x, int y, int screenW, int screenH) {
     if (!(x >= btnX && x <= btnX + btnW && y >= btnY && y <= btnY + btnH)) return false;
     // Every panel pages its text the way the compact ones do: the button
     // reads MORE until the last page. Only the large panels used to, so on
-    // the 2.8" and the watch a long paragraph ran on behind the button.
+    // the 2.8" a long paragraph ran on behind the button.
     {
         static uint32_t last = 0;
         const uint32_t now = millis();

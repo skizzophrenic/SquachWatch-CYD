@@ -1,5 +1,5 @@
-// SquachWatch-Sim — heap-caps shim (the diagnostics screen, and the LORA
-// page's PSRAM copies, which here are plain heap).
+// SquachWatch-Sim — heap-caps shim (the diagnostics screen, which here is
+// plain heap).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,7 @@
 // The emulator has one heap, so the mask makes no difference to the answers
 // below -- but the firmware's heap-pressure checks ask for
 // MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT (src/detection.cpp explains why), and
-// src/wardrive_sd.cpp is compiled here, so the bit has to exist. The real
+// some of that code is compiled here, so the bit has to exist. The real
 // value is (1 << 11); it is kept the same here so a mask printed out of the
 // emulator reads like one printed off a board.
 #define MALLOC_CAP_INTERNAL (1 << 11)

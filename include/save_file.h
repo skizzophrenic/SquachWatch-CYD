@@ -8,8 +8,8 @@
 // A LIST OF WHAT GOES IN, never of what stays out. The store is shared: the
 // WiFi driver, Launcher and whatever other firmware ran here keep things in
 // it too, and a new secret must not end up on a card because nobody thought
-// to leave it out. Never in it: WiFi passwords, the squad's phrase and key,
-// the PIN, the WiGLE key, LoRa keys.
+// to leave it out. Never in it: any key, PIN or WiFi password
+// older firmware kept.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

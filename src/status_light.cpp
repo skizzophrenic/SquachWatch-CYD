@@ -5,90 +5,23 @@
 #include "theme.h"
 #include <Arduino.h>
 
-// The 2.8" CYD's LED, and the RL Phantom's: same Sunton family, same three
-// pins, and nothing else on the Phantom's build uses 4, 16 or 17. The AWOK
-// and the 3.5" are unverified and get nothing -- see the header for why that
-// is a rule and not a shortcut. Nor does the watch, which has no light.
-//
-// The Freenove S3 2.8" has one, but not three pins: a WS2812 on GPIO42, from
-// its schematic (and its 16 and 17 are the touch controller's SDA and
-// interrupt -- PWM on them would be dead touch). STATUS_LIGHT_HW 2 is that
-// kind: the same rules and levels, handed to the core's neopixelWrite().
-//
-// The CrowPanel 7 gets nothing either: its 4, 16 and 17 are the card slot's
-// data line, the touch clock and a panel data line (crowpanel7_board.h).
-//
-// The NM-CYD-C5 has one too, and like the Freenove S3 it is a single WS2812 --
-// on GPIO27, from RockBase's pins_arduino.h (PIN_RGB_LED 27, WS2812, GRB).
-// It has to be excluded from the three-pin branch explicitly: the C5 defines
-// ESP32 like every other board in the family, so without this it would fall
-// into HW 1 and drive 5 kHz PWM onto 4, 16 and 17 -- pins that on this board
-// are the GPS UART's RX, and two of the exposed I2C/IR lines. The same class
-// of mistake as the backlight pins in main.cpp, and silent in the same way:
-// the light would simply never come on, which reads as "this board has no
-// status LED" rather than as a bug.
-//
-// The Waveshare ESP32-C5-Touch-LCD-2.8 has no LED at all, and its GPIO27 is
-// the codec's I2S data in: it gets nothing.
-#if defined(ESP32) && !defined(CYD35) && !defined(AWOK) && !defined(SQW_S3) && !defined(CROWPANEL7) && !defined(NM_CYD_C5) && !defined(TAB5)
+// The 2.8" and 3.2" CYD's LED. The 3.5" is unverified and gets nothing -- see
+// the header for why that is a rule and not a shortcut.
+#if defined(ESP32) && !defined(CYD35)
 #define STATUS_LIGHT_HW 1
-#elif defined(WAVESHARE_C5)
-#define STATUS_LIGHT_HW 0
-#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2))
-#define STATUS_LIGHT_HW 2
-// Not the Waveshare C5 3.5": its GPIO27 is the I2C SDA line (touch, expander,
-// codec, RTC, PMU, IMU all sit on it), NOT a WS2812. A neopixel write there
-// would fight every I2C device, so this board has no status light (HW 0).
-// Not the Marauder V8: Marauder's own build leaves its WS2812 off
-// (HAS_NEOPIXEL_LED commented out) and 27 is a strapping pin on the C5, so it
-// is not driven on a guess.
-#elif defined(MARAUDER_V8) || defined(ZLX_ESP32_2)
-// STATUS_LIGHT_HW 3: one single-colour, active-HIGH LED.
-// Marauder V8: GPIO28 (ACT_LED_PIN).
-// ZLX-ESP32-2: GPIO26 (GREENLED).
-// RGB status effects are represented as intensity rather than literal colour.
-#define STATUS_LIGHT_HW 3
 #else
 #define STATUS_LIGHT_HW 0
 #endif
 
 namespace StatusLight {
 
-#if defined(FREENOVE32)
-// The Freenove 3.2": its schematic puts the RGB LED on 22, 16 and 17 (common
-// anode, lit low, like the Sunton's) and GPIO4 on the audio amplifier's
-// enable. Red on 4 would have switched the amp with every breath of the light.
-// Pins from PR #7 (DevOpsDAdams), checked against Freenove's schematic.
-static const int     PIN_R = 22, PIN_G = 16, PIN_B = 17;
-#else
 static const int     PIN_R = 4, PIN_G = 16, PIN_B = 17;
-#endif
 static const uint8_t CH_R  = 3, CH_G  = 4,  CH_B  = 5;
-#if STATUS_LIGHT_HW == 3
-#if defined(ZLX_ESP32_2)
-static const uint8_t PIN_ACT = 26;
-#else
-static const uint8_t PIN_ACT = 28;
-#endif
-#endif
-#if STATUS_LIGHT_HW == 2
-#if defined(NM_CYD_C5)
-static const uint8_t PIN_WS2812 = 27;
-#elif defined(FREENOVE_S3_35)
-static const uint8_t PIN_WS2812 = 40;   // the 3.5", per Freenove's LED sketch
-#elif defined(MEOWKIT)
-static const uint8_t PIN_WS2812 = 38;   // the MeowKit's one WS2812
-#else
-static const uint8_t PIN_WS2812 = 42;
-#endif
-#endif
 
 static const uint32_t TICK_MS        = 20;
 static const uint32_t BOOT_SWEEP_MS  = 600;
 static const uint32_t ALERT_FLASH_MS = 600;    // three 100 ms flashes
 static const uint32_t FADE_MS        = 1000;
-static const uint32_t MSG_PERIOD_MS  = 3000;
-static const uint32_t VISIT_MS       = 300;
 
 // The seven BRIGHTNESS steps, as a duty cap out of 4095. Perceptual, not
 // linear: the LED is far brighter than a status light needs to be, and 4 of
@@ -98,7 +31,7 @@ static const uint32_t VISIT_MS       = 300;
 //
 // Twelve-bit PWM, not eight. At eight bits a purple at brightness 2 came out
 // as (0, 0, 1): the red and green rounded to nothing and only the blue was
-// left, which is what "blue, not purple" on the first Phantom flash was.
+// left, which is what "blue, not purple" on the first flash was.
 static const uint16_t CAP[7] = { 16, 48, 160, 512, 1280, 2560, 4095 };
 static const uint8_t  PWM_BITS = 12;
 static const uint16_t PWM_MAX  = 4095;
@@ -106,42 +39,19 @@ static const uint16_t PWM_MAX  = 4095;
 static uint32_t s_lastTick  = 0;
 static uint32_t s_bootAt    = 0;   static bool s_booting = false;
 static uint32_t s_testAt    = 0;   static bool s_testing = false;
-static uint32_t s_visitAt   = 0;   static bool s_visitOn = false;
-static bool     s_prevVisiting = false;
 static bool     s_prevAlert    = false;
 static uint32_t s_alertSince   = 0;
 static uint32_t s_fadeAt    = 0;   static bool s_fading  = false;
 static uint8_t  s_fadeR = 0, s_fadeG = 0, s_fadeB = 0;
+#if STATUS_LIGHT_HW
 static uint16_t s_outR = PWM_MAX, s_outG = PWM_MAX, s_outB = PWM_MAX;   // last duties written (inverted)
+#endif
 
 bool available() { return STATUS_LIGHT_HW != 0; }
 
-#if STATUS_LIGHT_HW == 2
-// Last 8-bit colour sent; 0xFFFF forces the first write through.
-static uint16_t s_pixR = 0xFFFF, s_pixG = 0xFFFF, s_pixB = 0xFFFF;
-// 12-bit duty to the WS2812's 8 bits, rounded -- but never to 0 from a lit
-// channel. At the default cap the idle breathe spans 1..8 on blue and 0..4
-// on red: rounding the small channels away turned purple into blue at the
-// bottom of every breath, and the steps read as a slow flicker (seen on the
-// first board). A lit channel keeps at least one count, so the hue holds.
-static inline uint8_t to8(uint16_t v) {
-    const uint32_t q = ((uint32_t)v * 255 + PWM_MAX / 2) / PWM_MAX;
-    return (uint8_t)(v && !q ? 1 : q);
-}
-#endif
 
 static void write(uint16_t r, uint16_t g, uint16_t b) {
-#if STATUS_LIGHT_HW == 2
-    // One pixel over RMT (initialised on the first call). Same rule as the
-    // PWM path: only when the colour actually changes.
-    const uint8_t pr = to8(r), pg = to8(g), pb = to8(b);
-    if (pr == s_pixR && pg == s_pixG && pb == s_pixB) return;
-    neopixelWrite(PIN_WS2812, pr, pg, pb);
-    s_pixR = pr; s_pixG = pg; s_pixB = pb;
-#elif STATUS_LIGHT_HW == 3
-    const uint16_t v = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    if (v != s_outR) { ledcWrite(PIN_ACT, v); s_outR = v; }
-#elif STATUS_LIGHT_HW
+#if STATUS_LIGHT_HW
     // Common anode: full duty is off. Only touch the peripheral when a value
     // actually changes, which during a steady alert is never.
     const uint16_t ir = PWM_MAX - r, ig = PWM_MAX - g, ib = PWM_MAX - b;
@@ -154,13 +64,7 @@ static void write(uint16_t r, uint16_t g, uint16_t b) {
 }
 
 void begin() {
-#if STATUS_LIGHT_HW == 2
-    write(0, 0, 0);
-#elif STATUS_LIGHT_HW == 3
-    ledcAttach(PIN_ACT, 5000, PWM_BITS);
-    s_outR = 0xFFFF;   // force the first write through
-    write(0, 0, 0);
-#elif STATUS_LIGHT_HW
+#if STATUS_LIGHT_HW
     ledcSetup(CH_R, 5000, PWM_BITS); ledcAttachPin(PIN_R, CH_R);
     ledcSetup(CH_G, 5000, PWM_BITS); ledcAttachPin(PIN_G, CH_G);
     ledcSetup(CH_B, 5000, PWM_BITS); ledcAttachPin(PIN_B, CH_B);
@@ -174,41 +78,15 @@ void begin() {
 // before the loop ever ran.
 void boot(uint32_t now) { (void)now; s_bootAt = 0; s_booting = true; }
 void test(uint32_t now) { s_testAt = now; s_testing = true; }
-void off() { write(0, 0, 0); }
 
 // A colour and a level, 0..255, before the brightness cap and the gamma.
 struct Want { uint8_t r, g, b; uint16_t level; };
 
 static Want white(uint16_t level) { Want w = { 255, 255, 255, level }; return w; }
 
-// Rungs 4 to 6 of the ladder: what shows once nothing louder is happening.
-static Want lower(uint32_t now, const Context& c) {
-    if (c.unread && Settings::lightMessages()) {
-        const uint32_t ph = now % MSG_PERIOD_MS;
-        if (ph < 120 || (ph >= 240 && ph < 360)) return white(204);
-        if (ph < 400) return white(0);
-    }
-    if (s_visitOn) {
-        if (now - s_visitAt < VISIT_MS) return white(255);
-        s_visitOn = false;
-    }
-    return white(0);
-}
-
-// 1 red, 2 blue, 0 dark. Without colour (TERMINAL MODE, a one-colour light)
-// it is on and off.
-static Want cop(uint8_t side) {
-#if STATUS_LIGHT_HW == 3
-    return white(side == 1 ? 255 : 0);
-#else
-    return white(side == 1 ? 255 : 0);
-    Want w = { (uint8_t)(side == 1 ? 255 : 0), 0, (uint8_t)(side == 2 ? 255 : 0), 255 };
-    return w;
-#endif
-}
 
 static Want evaluate(uint32_t now, const Context& c) {
-    if (!Settings::lightOn() || c.quiet) return white(0);
+    if (!Settings::lightOn()) return white(0);
 
     if (s_booting) {
         if (s_bootAt == 0) s_bootAt = now;
@@ -222,34 +100,27 @@ static Want evaluate(uint32_t now, const Context& c) {
         s_booting = false;
     }
 
-    if (c.update == 1) return white(((now / 250) & 1) ? 0 : 255);
-    if (c.update == 2) { Want w = { 0, 255, 0, 255 }; return w; }
-    if (c.update == 3) { Want w = { 255, 0, 0, 255 }; return w; }
 
-    if (c.police && Settings::lightAlerts()) return cop((now / 500) & 1 ? 2 : 1);
     if (c.alert && Settings::lightAlerts()) {
         const uint32_t dt = now - s_alertSince;
         if (dt < ALERT_FLASH_MS) return white(((dt / 100) & 1) ? 0 : 255);
         return white(255);
     }
 
-    Want under = lower(now, c);
-    if (c.policeNear && Settings::lightAlerts() && now % 3000 < 600) return cop(now % 3000 < 300 ? 1 : 2);
     if (s_fading) {
         const uint32_t dt = now - s_fadeAt;
         if (dt < FADE_MS) {
-            // Mix towards whatever is underneath, colour and level both.
             const uint32_t k = dt * 256 / FADE_MS;   // 0..255
-            Want w;
-            w.r = (uint8_t)((s_fadeR * (256 - k) + under.r * k) >> 8);
-            w.g = (uint8_t)((s_fadeG * (256 - k) + under.g * k) >> 8);
-            w.b = (uint8_t)((s_fadeB * (256 - k) + under.b * k) >> 8);
-            w.level = (uint16_t)((255u * (256 - k) + under.level * k) >> 8);
+            Want w = { s_fadeR, s_fadeG, s_fadeB, 0 };
+            w.r = (uint8_t)((w.r * (256 - k) + 255 * k) >> 8);
+            w.g = (uint8_t)((w.g * (256 - k) + 255 * k) >> 8);
+            w.b = (uint8_t)((w.b * (256 - k) + 255 * k) >> 8);
+            w.level = (uint16_t)((255u * (256 - k)) >> 8);
             return w;
         }
         s_fading = false;
     }
-    return under;
+    return white(0);
 }
 
 void tick(uint32_t now, const Context& cIn) {
@@ -259,28 +130,23 @@ void tick(uint32_t now, const Context& cIn) {
 
     Context c = cIn;
 
-    // The TEST row plays a script over the real context: an alert, then a
-    // message, then a visit, then whatever idle is set to.
+    // The TEST row: an alert over the real context, then its fade.
     if (s_testing) {
         const uint32_t dt = now - s_testAt;
-        if (dt < 2000)      { c.alert = true; c.update = 0; }
-        else if (dt < 4500) { c.alert = false; c.unread = true; }
-        else if (dt < 5000) { c.alert = false; c.unread = false; c.visiting = true; }   // rising edge below blips once
-        else                { s_testing = false; }
-        c.quiet = false;
+        if (dt < 2000) c.alert = true;
+        else           c.alert = false;
+        if (dt >= 4000) s_testing = false;
     }
 
-    // Edges the rules need: when an alert went up (for the flashes), when it
-    // came down (for the fade), when a visitor arrived (for the blip).
+    // Edges the rules need: when an alert went up (for the flashes) and when it
+    // came down (for the fade).
     if (c.alert && !s_prevAlert) s_alertSince = now;
-    if (!c.alert && s_prevAlert && Settings::lightAlerts() && !c.quiet) {
+    if (!c.alert && s_prevAlert && Settings::lightAlerts()) {
         Want last = white(255);
         s_fadeR = last.r; s_fadeG = last.g; s_fadeB = last.b;
         s_fadeAt = now; s_fading = true;
     }
     s_prevAlert = c.alert;
-    if (c.visiting && !s_prevVisiting) { s_visitOn = true; s_visitAt = now; }
-    s_prevVisiting = c.visiting;
 
     Want w = evaluate(now, c);
 
@@ -289,14 +155,7 @@ void tick(uint32_t now, const Context& cIn) {
     // the small channels of a dim colour survive.
     uint8_t bi = Settings::lightBrightness();
     if (bi < 1) bi = 1; else if (bi > 7) bi = 7;
-#if STATUS_LIGHT_HW == 2
-    // Twice the PWM LED's caps: eight bits leave the low ones only a handful
-    // of steps to breathe through. Still a glow at the default (about 16 of
-    // 255 at the peak), and the top rung stays at full.
-    uint32_t cap = CAP[bi - 1] * 2; if (cap > PWM_MAX) cap = PWM_MAX;
-#else
     const uint32_t cap = CAP[bi - 1];
-#endif
     auto chan = [&](uint8_t c) -> uint16_t {
         uint32_t v = (uint32_t)c * w.level / 255;      // 0..255
         v = (v * v) / 255;                              // gamma

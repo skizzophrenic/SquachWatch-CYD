@@ -39,7 +39,6 @@ inline int listBar(TFT_eSPI& t, const ListScroll& l, int x, int y, int w, uint16
 // more. `others` is how many the strip has besides. Boards without a touch
 // screen have keys for this and get none.
 inline uint8_t listPageButtons(ListScroll& l, int screenW, const char** label, uint8_t n, uint8_t others, char* text, size_t size, bool both = true) {
-#if !defined(SQW_SMALL)
     int now, pages;
     l.pages(now, pages);
     if (pages < 2) return n;
@@ -47,8 +46,5 @@ inline uint8_t listPageButtons(ListScroll& l, int screenW, const char** label, u
     snprintf(text, size, "%d/%d >", now, pages);
     if ((int)strlen(text) * 6 > screenW / (others + 1) - 14) snprintf(text, size, "MORE >");
     label[n++] = text;
-#else
-    (void)l; (void)screenW; (void)label; (void)others; (void)text; (void)size; (void)both;
-#endif
     return n;
 }

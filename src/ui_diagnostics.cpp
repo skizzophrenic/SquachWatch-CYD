@@ -2,19 +2,13 @@
 #include "ui_diagnostics.h"
 #include "clock.h"
 #include "theme.h"
-#include "mesh_ui.h"
+#include "page_ui.h"
 #include "detection.h"
-#if SQUACH_MESH
-#include "meshtalk.h"
-#endif
 #include <Arduino.h>
 #include <stdarg.h>
 #if __has_include(<nvs.h>)
 #include <nvs.h>
 #define SQW_HAVE_NVS_STATS 1
-#endif
-#if defined(CYD_GPS)
-#include "sd_row.h"   // degreesText() for the FIX line
 #endif
 
 void uiDiagnosticsInit(TFT_eSPI& t) {
@@ -25,7 +19,7 @@ void uiDiagnosticsInit(TFT_eSPI& t) {
 // laid out as usual, shifted up by the page, and the ones outside the body
 // are not drawn. A tap on the body turns the page.
 static int s_page = 0, s_pages = 1, s_clipTop = 0, s_clipBottom = 32767, s_off = 0;
-bool uiDiagnosticsHitBack(int x, int y, int screenW, int screenH) { return MeshUi::bar(screenW, screenH, 0, s_pages > 1 ? 2 : 1).has(x, y); }
+bool uiDiagnosticsHitBack(int x, int y, int screenW, int screenH) { return PageUi::bar(screenW, screenH, 0, s_pages > 1 ? 2 : 1).has(x, y); }
 void uiDiagnosticsNextPage() { s_page = (s_page + 1) % (s_pages > 0 ? s_pages : 1); }
 
 static int drawLine(TFT_eSPI& t, int y, uint16_t labelColor, const char* label, const char* fmt, ...) {
@@ -51,12 +45,12 @@ static int drawLine(TFT_eSPI& t, int y, uint16_t labelColor, const char* label, 
 }
 
 void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const DiagnosticsInfo& info) {
-    const int w = t.width(), bodyTop = MeshUi::headH() + 7, bodyBottom = MeshUi::bar(t, 0, 1).y - 7;
+    const int w = t.width(), bodyTop = PageUi::headH() + 7, bodyBottom = PageUi::bar(t, 0, 1).y - 7;
     char pg[12] = "";
     if (s_pages > 1) snprintf(pg, sizeof pg, "%d OF %d", s_page + 1, s_pages);
-    MeshUi::page(t, now, MeshUi::headH());
-    MeshUi::header(t, "DIAGNOSTICS", pg, Theme::BI_LOG);
-    t.fillRoundRect(4, bodyTop - 3, w - 8, bodyBottom - bodyTop + 6, 6, MeshUi::face());
+    PageUi::page(t, PageUi::headH());
+    PageUi::header(t, "DIAGNOSTICS", pg, Theme::BI_LOG);
+    t.fillRoundRect(4, bodyTop - 3, w - 8, bodyBottom - bodyTop + 6, 6, PageUi::face());
 
     t.setTextSize(1);
     t.setTextWrap(false);
@@ -111,7 +105,7 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     y = drawLine(t, y, Theme::CYAN, "HEAP:", "%lu free / %lu largest",
                  (unsigned long)info.freeHeap, (unsigned long)info.largestBlock);
     // How full the settings store (NVS) is. Past ~90% a save can fail without
-    // a sound, and settings, WiFi networks or squad keys stop surviving a
+    // a sound, and settings and WiFi networks stop surviving a
     // restart; pink here says so before it happens.
     {
         size_t used = 325, total = 504;   // the emulator: a typical CYD
@@ -123,61 +117,6 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
         y = drawLine(t, y, pct >= 85 ? Theme::VAPOR_PINK : Theme::CYAN, "SETTINGS:", "%u%% full (%u of %u)",
                      pct, (unsigned)used, (unsigned)total);
     }
-#if defined(CYD_GPS)
-    if (info.gpsShown) {
-        if (info.gpsGood == 0)
-            y = drawLine(t, y, Theme::CYAN, "GPS:", "no data from the module");
-        else
-            y = drawLine(t, y, Theme::CYAN, "GPS:", "%u in view, %u heard, %u used",
-                         info.view, info.heard, info.used);
-        if (info.fixAgeMs == UINT32_MAX) {
-            y = drawLine(t, y, Theme::CYAN, "FIX:", "none");
-        } else {
-            char la[16], lo[16], acc[12];
-            SdRow::degreesText(la, sizeof la, info.lat7, 5);
-            SdRow::degreesText(lo, sizeof lo, info.lon7, 5);
-            if (info.faked) snprintf(acc, sizeof acc, "FAKE");
-            else            snprintf(acc, sizeof acc, "+-%u m", info.accM);
-            y = drawLine(t, y, info.fresh ? Theme::GREEN : Theme::CYAN, "FIX:", "%s,%s %s %lus",
-                         la, lo, acc, (unsigned long)(info.fixAgeMs / 1000));
-        }
-        // Two lines: the file name does not fit beside the counts at 320 px.
-        static const char* const WD[] = { "OFF", "NO CARD", "LOW MEMORY", "WAITING FOR FIX", "ON" };
-        if (!info.wdOn)
-            y = drawLine(t, y, Theme::CYAN, "WARDRIVE:", "off");
-        else
-            y = drawLine(t, y, Theme::CYAN, "WARDRIVE:", "%s, %lu written, %lu repeats, %lu dropped",
-                         info.wdState < 5 ? WD[info.wdState] : "?", (unsigned long)info.wdWritten,
-                         (unsigned long)info.wdSkipped, (unsigned long)info.wdDropped);
-        y = drawLine(t, y, Theme::CYAN, "WIGLE:", "%s", info.wdFile && *info.wdFile ? info.wdFile : "no file yet");
-    }
-#endif
-#if SQUACH_MESH
-    // Unlike BLE SEEN's old "advertising" flag, this is read from NimBLE's
-    // actual controller state. Failed starts can leave the UI looking like
-    // SEND worked; show the failure count and last failure stage on-device.
-    {
-        const Mesh::TxStatus tx = Mesh::txStatus();
-        y = drawLine(t, y, tx.advertising ? Theme::GREEN : Theme::AMBER,
-                     "MESH TX:", "%s %s, ok %lu / fail %lu (%u)",
-                     tx.advertising ? "ON" : "OFF",
-                     tx.sendingFrame ? "FRAME" : "IDLE",
-                     (unsigned long)tx.starts, (unsigned long)tx.failures,
-                     (unsigned)tx.lastFailure);
-        const MeshTalk::RxDiagnostics rx = MeshTalk::rxDiagnostics();
-        y = drawLine(t, y, Theme::CYAN, "MESH RX:", "%lu queued / %lu heard, full %lu",
-                     (unsigned long)rx.queued, (unsigned long)rx.seen,
-                     (unsigned long)rx.queueFull);
-        y = drawLine(t, y, Theme::CYAN, "INV RX:", "parts %lu mask %x/15 done %lu",
-                     (unsigned long)rx.inviteParts, (unsigned)rx.mask,
-                     (unsigned long)rx.inviteComplete);
-        y = drawLine(t, y, rx.inviteRejected ? Theme::AMBER : Theme::CYAN,
-                     "INV ERR:", "%lu rejected (%u), replay %lu",
-                     (unsigned long)rx.inviteRejected,
-                     (unsigned)rx.lastReject,
-                     (unsigned long)rx.replayRejected);
-    }
-#endif
     // Where the heap went on the way up, in KB: free/largest with WiFi up,
     // with Bluetooth up, and at the first pass of loop().
     {
@@ -187,8 +126,6 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
                      (unsigned long)(bh.bleFree / 1024),  (unsigned long)(bh.bleLargest / 1024),
                      (unsigned long)(info.loopFree / 1024), (unsigned long)(info.loopLargest / 1024));
     }
-    y = drawLine(t, y, Theme::CYAN, "SLOT:", "%s  other: %s",
-                 info.otaSlot ? info.otaSlot : "?", info.otaOther ? info.otaOther : "none");
     // The black box: what is kept in flash across restarts. The newest crash
     // kept by date and version, which is what a photo of this screen needs
     // to match it to a build; BLACKBOX on the console has the rest.
@@ -256,18 +193,12 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     y = drawLine(t, y, Theme::GREEN, "LOG:", "%u entries, %lu lifetime",
                  (unsigned)eng.logCount(), (unsigned long)eng.lifetimeTotal());
 
-#if SQUACH_MESH
-    // Phase 0, read without a computer. The device alternates advertising on
-    // and off in 30s arms and pools each separately, so leaving it somewhere
-    // for ten minutes gives ten samples of each rather than one of a good
-    // moment and one of a bad one.
     {
         y += 4;
-        const MeshProbe::Stats ms = MeshProbe::stats();
-        y = drawLine(t, y, ms.advOn ? Theme::GREEN : Theme::CYAN, "BLE SEEN:", "%u.%u /s, %s%s",
-                     (unsigned)(ms.offRate / 10), (unsigned)(ms.offRate % 10),
-                     ms.advOn ? "adv on" : "adv off",
-                     scanPassiveNow() ? ", passive" : ", active");
+        const uint32_t rate = advertRate();
+        y = drawLine(t, y, Theme::CYAN, "BLE SEEN:", "%lu /s, %s",
+                     (unsigned long)rate,
+                     scanPassiveNow() ? "passive" : "active");
         // The seatbelt's count: adverts refused because the largest free
         // block was under 1.5 KB when they came in. A big number here with
         // a small HEAP line is a board that is only alive because it is
@@ -286,7 +217,6 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
                      (unsigned long)(fs.totalFreed / 1024), (unsigned long)fs.lastFreed,
                      (unsigned long)fs.count);
     }
-#endif
 
     {
         s_pages = (y - bodyTop - 2 + pageH - 1) / pageH;
@@ -294,6 +224,6 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
         if (s_page >= s_pages) s_page = 0;
     }
     s_clipTop = 0; s_clipBottom = 32767; s_off = 0;
-    MeshUi::button(t, MeshUi::bar(t, 0, s_pages > 1 ? 2 : 1), "< BACK");
-    if (s_pages > 1) MeshUi::button(t, MeshUi::bar(t, 1, 2), "MORE");
+    PageUi::button(t, PageUi::bar(t, 0, s_pages > 1 ? 2 : 1), "< BACK");
+    if (s_pages > 1) PageUi::button(t, PageUi::bar(t, 1, 2), "MORE");
 }

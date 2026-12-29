@@ -6,7 +6,7 @@
 // the description, a TIP box exactly as tall as its advice, and four tiles
 // docked along the bottom (SEEN, PLACES, FIRST, and FOLLOWING or STAYS PUT).
 // The description pages behind MORE when it does not fit. Sizes per panel:
-// the T-Deck/2.8in, the watch, the 2.8in upright and the 3.5in each have
+// the 2.8in, the 2.8in upright and the 3.5in each have
 // their own (see sizeFor() in info_card.cpp).
 //
 // How it is reached: main.cpp hands the card in every frame an INFO page is
@@ -44,8 +44,5 @@ void draw(TFT_eSPI& t, int w, int h, uint32_t now);
 // A tap while the card is up: true to close it (BACK or GOT IT); MORE turns
 // the page and returns false.
 bool tapCloses(int x, int y, int w, int h);
-// Where the last draw put button i (0 BACK, 1 MORE, 2 GOT IT), for the
-// keyboard boards' cursor. False when that button is not up.
-bool buttonCenter(uint8_t i, int& x, int& y);
 
 }  // namespace InfoCard

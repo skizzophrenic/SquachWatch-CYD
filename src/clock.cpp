@@ -1,53 +1,26 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
+#include "version.h"
 #include "fastmem.h"
 #include "serial_hello.h"
 #include "serial_drain.h"
-#include "sdr_radio.h"
 #include "clock.h"
+#include "clock_text.h"
 #include "sd_save.h"
 #include "scan_num.h"
 #ifndef SQW_ENV
 #define SQW_ENV "unknown"   // the emulator; extra_script.py sets it for a board
 #endif
-#ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "unknown"
-#endif
-#if defined(MEOWKIT)
-#include "meowkit_board.h"   // MEOW: the board's expander and power chip, read back
-#endif
 #include "serial_flush.h"
-#include "security.h"   // a locked device takes no console commands
-#include "ota_wifi.h"    // the WIFI command lists the saved networks
-#if defined(TAB5)
-#include "tab5_radio.h"   // C6UPDATE, for the bench
-#endif
-#if defined(SENSE_CYD_APP)
-#include "sense_cyd.h"      // SENSE <cmd>
-void consoleFrameShot();     // main.cpp: SENSE SHOT
-#endif
 #include "detection.h"   // WINDOW N, for the bench; RADIO
-#if defined(ARDUINO_ARCH_ESP32) && !defined(SQW_NO_RADIO)
-#include <esp_phy_init.h> // RADIO FULLCAL (not on the Tab5: the P4 has no radio of its own)
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_phy_init.h> // RADIO FULLCAL
 #endif
 #include "flood_bench.h" // FLOOD N, for the bench (a no-op outside FLOOD_BENCH builds)
 #include "settings.h"
-#include "wigle_up.h"      // WIGLEKEY, from the flasher page
 #include "blackbox.h"    // BLACKBOX dumps it
-#include "ota_core.h"    // VERTEST, on bench builds
 #include "frame_push.h"  // PUSH, the frame-push switch
 #include "fast_sprite.h" // FAST, the sprite fast-path switch
 #include "draw_band.h"   // BAND, the 3.5in row gate
-#if defined(BENCH_TOOLS) && SQUACH_MESH
-#include "meshtalk.h"    // SQUAD JOIN / SAY / TEXT / EMOTE, for testing the phone app
-#endif
-#include "lora_sniffer.h" // LORA ..., the radio (a no-op on a board without one)
-#include "tag_ring.h"     // RING NAME <text>, for the bench
-
-// RUNTIME: main.cpp lists how long the last few boots ran.
-volatile bool g_consoleRuntime = false;
-#if defined(ARDUINO_ARCH_ESP32) && !defined(TWATCH_S3)
-extern volatile bool g_consoleCharge;   // main.cpp: CHARGE, the CYDs' charge mode
-#endif
 
 #if defined(PRIM_BENCH)
 // PRIM, developer builds only: main.cpp runs the primitive benchmark on its next pass.
@@ -69,69 +42,15 @@ extern volatile bool g_benchPrimNow;
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>   // strncasecmp
-#if defined(ARDUINO_ARCH_ESP32)
-#include <WiFi.h>
-#include <WiFiUdp.h>
-#endif
 
-#ifdef BENCH_TOOLS
-// Set by UPDATE NOW below, acted on by main.cpp's loop, which owns it.
-extern volatile bool g_benchUpdateNow;
-extern volatile bool g_benchUpdateStop;
-#endif
-// INVERT and ROT: the colour-check toggles and the corner rotate button,
-// from the console, for bringing up a panel nobody can read yet.
+// INVERT: the colour-check toggle, from the console, for bringing up a panel nobody can read yet.
 extern volatile bool g_consoleInvert;
 extern volatile bool g_consoleAdc;
-extern volatile uint8_t g_consoleHeadsUp;
-extern volatile bool g_consoleRing;
 extern volatile uint8_t g_consoleHello;
-#if SQW_TRACKBALL
-// TBALL: the T-Deck trackball's edges on the console, on or off; TBALL n:
-// how many edges make one step (main.cpp, smallKeysRead).
-extern volatile uint8_t g_ballEdgesPerStep;
-extern volatile bool    g_ballTrace;
-void tdeckBallStatus();   // the counts and the lines' levels, after either
-#endif
-#if SQW_DEVTOOLS
-#include "shake.h"
-extern volatile uint8_t  g_devKey;
-extern volatile uint16_t g_devKeyMs;
-extern char g_devSdPath[48];
-extern volatile bool g_devGpsLogRearm;
-extern volatile bool     g_devShot;
-extern volatile bool g_devShotExt;
-extern volatile bool     g_devQuiet;
-extern volatile uint8_t  g_devImu;
-extern char              g_devType[48];
-extern volatile uint8_t  g_devTypeAt, g_devTypeN;
-#endif
-#if defined(CARDPUTER_ADV)
-extern volatile int8_t g_consoleExt;
-#endif
 extern volatile bool g_consolePins;
 extern volatile bool g_consoleI2c;
 extern volatile bool g_consoleWatchTest;
-extern volatile bool g_consoleRotate;
-extern volatile bool g_consoleBatt;
-extern volatile bool g_consoleBattLog;
-extern volatile int8_t g_consoleSound;
 extern volatile bool g_consoleScreen;
-extern volatile int8_t g_consoleLoraSet;   // main.cpp: LORASET, the T-Deck's LORA SETTINGS from the bench
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
-extern volatile bool g_consolePowerOff;   // main.cpp: POWER OFF, the Freenove boards' deep sleep
-extern volatile bool g_consoleNapTest;       // main.cpp: NAPTEST, POWER OFF that wakes itself 3 s later
-extern volatile bool g_consolePowerLog;   // main.cpp: POWERLOG, the power diary
-#endif
-extern volatile bool g_consoleRadioTest;
-extern volatile bool g_consolePmu;
-extern volatile uint8_t g_consoleGps;
-extern volatile int32_t g_consoleFakeLat7, g_consoleFakeLon7;
-extern volatile bool g_consoleRtc;
-extern volatile bool g_consoleBuzz;
-extern volatile bool g_consoleMotion;
-extern volatile bool g_consoleXtal;
-extern volatile bool g_consoleHeal;
 
 namespace Clock {
 
@@ -142,7 +61,6 @@ static const uint32_t kPlausible = 1735689600u;
 
 static Preferences s_prefs;
 static bool        s_begun    = false;
-static bool        s_synced   = false;
 static uint32_t    s_born     = 0;
 static bool        s_guess    = false;   // running from the note to self
 static uint32_t    s_lastNote = 0;       // millis() of the last note written
@@ -189,11 +107,10 @@ static uint32_t rawNow() {
 // own. settimeofday puts it in the RTC domain, which keeps counting across
 // a software reset -- so a watchdog reboot, a panic, or the SD-card boot
 // loop does not take the time with it. A private static would.
-// A clock this far past the build is not set, it is stale: an ESP32-S3
-// keeps its system time across resets while the battery keeps it powered,
-// and the T-Watch arrived believing it was 2064 from whatever the factory
-// firmware left in the RTC. Trusted, that would have blocked every real
-// time offer (the mesh only corrects a clock that is NOT trusted). Six
+// A clock this far past the build is not set, it is stale: the
+// chip keeps its system time across resets while it stays powered, and
+// other firmware can leave anything in the RTC. Trusted, that would have blocked every real
+// time offer. Six
 // years past the build date is the line.
 static uint32_t farFuture() {
     static uint32_t limit = 0;
@@ -230,14 +147,13 @@ static void writeSystemClock(uint32_t epoch) {
     settimeofday(&tv, nullptr);
 #else
     // The emulator keeps its own epoch (see rawNow): the host's clock is not
-    // ours to set, and the browser build has no settimeofday to link at all.
+    // ours to set.
     simInit();
     s_simEpoch = epoch; s_simMs0 = millis();
 #endif
 }
 
 static void (*s_onSet)(uint32_t) = nullptr;
-void onSet(void (*fn)(uint32_t)) { s_onSet = fn; }
 
 bool setEpoch(uint32_t epoch) {
     if (epoch <= kPlausible) return false;
@@ -323,7 +239,6 @@ void formatEpochStamp(uint32_t epoch, char* out, size_t n) {
 // ---- the calendar ------------------------------------------------------
 uint8_t  hour()    { struct tm t; return localNow(t) ? (uint8_t)t.tm_hour : 0; }
 uint8_t  minute()  { struct tm t; return localNow(t) ? (uint8_t)t.tm_min  : 0; }
-bool     night()   { const uint8_t h = hour(); return trusted() && (h >= 23 || h < 5); }
 
 uint32_t localDayOf(uint32_t epoch) {
     // Days since the epoch in LOCAL time: the UTC day number shifted by the
@@ -360,13 +275,21 @@ void shortDate(char* out, size_t n) {
     snprintf(out, n, "%s %d", MONTH_NAMES[t.tm_mon], t.tm_mday);
 }
 
-void formatTime(char* out, size_t n, bool twelveHour, bool* pm) {
+void formatTime(char* out, size_t n) {
     struct tm t;
-    if (!localNow(t)) { snprintf(out, n, "--:--"); if (pm) *pm = false; return; }
-    int h = t.tm_hour;
-    if (pm) *pm = h >= 12;
-    if (twelveHour) { h %= 12; if (h == 0) h = 12; }
-    snprintf(out, n, twelveHour ? "%d:%02d" : "%02d:%02d", h, t.tm_min);
+    if (!localNow(t)) { snprintf(out, n, "--:--"); return; }
+    snprintf(out, n, "%02d:%02d", t.tm_hour, t.tm_min);
+}
+
+// ---- set by hand ----------------------------------------------------------
+void localText(char* out, size_t n) {
+    struct tm t;
+    if (!localNow(t)) { snprintf(out, n, "%s", ""); return; }
+    snprintf(out, n, "%04d-%02d-%02d %02d:%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
+}
+bool setLocalText(const char* s) {
+    const uint32_t e = ClockText::epochOf(s);      // in the zone Settings applied
+    return e && e < farFuture() && setEpoch(e);
 }
 
 // ---- the zone ------------------------------------------------------------
@@ -396,9 +319,8 @@ static const Zone ZONES[] = {
     { "AUS WESTERN", "AWST-8" },
     { "NEW ZEALAND", "NZST-12NZDT,M9.5.0,M4.1.0/3" },
     // The rest came with issue #19. Appended, never inserted: a board keeps
-    // its zone as an index in NVS and sends it to the squad as one, so a
-    // zone that moved would put every board already set to it an hour or
-    // more out. ORDER below is where they show up.
+    // its zone as an index in NVS, so a zone that moved would put every
+    // board already set to it an hour or more out. ORDER below is where they show up.
     { "MEXICO",      "CST6" },                            // no daylight saving since 2022
     { "COLOMBIA",    "<-05>5" },                          // and Peru, Ecuador, Panama, Cancun
     { "CHILE",       "<-04>4<-03>,M9.1.6/24,M4.1.6/24" },
@@ -443,64 +365,6 @@ void applyZone(uint8_t i) {
     setenv("TZ", ZONES[i < ZONES_N ? i : 0].rule, 1);
     tzset();
 }
-
-// ---- network time ----------------------------------------------------------
-// One NTP request, by hand, rather than LWIP's SNTP client. That client
-// waits a random zero to five seconds before its first request (its
-// SNTP_STARTUP_DELAY), which is longer than the whole boot check; measured
-// as "no answer in 2500 ms" on the soak board. A single UDP packet gets
-// an answer in the time a DNS lookup takes.
-void syncStart() {}
-void syncStop()  {}
-
-#if defined(ARDUINO_ARCH_ESP32)
-static bool ntpOnce(const char* host, uint32_t ms) {
-    IPAddress ip;
-    if (!WiFi.hostByName(host, ip)) return false;
-    WiFiUDP udp;
-    if (!udp.begin(2390)) return false;
-    uint8_t pkt[48] = {0};
-    pkt[0] = 0x1B;                       // LI 0, version 3, mode 3 (client)
-    udp.beginPacket(ip, 123);
-    udp.write(pkt, sizeof pkt);
-    udp.endPacket();
-    const uint32_t t0 = millis();
-    bool got = false;
-    while (millis() - t0 < ms) {
-        if (udp.parsePacket() >= 48) {
-            udp.read(pkt, sizeof pkt);
-            // Transmit timestamp, seconds since 1900.
-            const uint32_t secs1900 = ((uint32_t)pkt[40] << 24) | ((uint32_t)pkt[41] << 16) |
-                                      ((uint32_t)pkt[42] << 8)  |  (uint32_t)pkt[43];
-            const uint32_t epoch = secs1900 - 2208988800UL;
-            got = setEpoch(epoch);
-            break;
-        }
-        delay(10);
-    }
-    udp.stop();
-    return got;
-}
-#endif
-
-bool syncWait(uint32_t ms) {
-#if defined(ARDUINO_ARCH_ESP32)
-    const uint32_t t0 = millis();
-    static const char* const HOSTS[] = { "pool.ntp.org", "time.google.com" };
-    for (const char* h : HOSTS) {
-        const uint32_t used = millis() - t0;
-        if (used >= ms) break;
-        if (ntpOnce(h, (ms - used) / 2 < 400 ? ms - used : (ms - used) / 2)) { s_synced = true; break; }
-    }
-    if (isSet()) noteKnown();
-    return isSet();
-#else
-    (void)ms;
-    return isSet();
-#endif
-}
-
-bool synced() { return s_synced; }
 
 // ---- the board's own history ----------------------------------------------
 uint32_t bornEpoch() { return s_born; }
@@ -548,11 +412,7 @@ void pollSerial() {
     // A line buffer rather than a parser. Anything that is not the one
     // command is answered and dropped -- this is a debug port, and silence
     // in response to a typo is worse than a line of help.
-#if SQW_WIGLE_UPLOAD
-    static char line[160];   // WIGLEKEY <WiGLE's Encoded for use value, up to about 120>
-#else
-    static char line[128];   // WIFISAVE <name><TAB><password> on the Tab5; LORA CHAN MT <name> <32-byte base64 key>
-#endif
+    static char line[128];
     static uint8_t len = 0;
 
     while (Serial.available() > 0) {
@@ -566,9 +426,7 @@ void pollSerial() {
         line[len] = '\0';
         len = 0;
         if (line[0] == '\0') continue;
-        // WHO: which build this is, for the flasher's FIND MY BOARD. Answered
-        // even while locked: the board's model is printed on its back anyway,
-        // and nothing else is said.
+        // WHO: which build this is.
         if (strcasecmp(line, "WHO") == 0) {
             Serial.printf("[who] board=%s version=%s\n", SQW_ENV, FIRMWARE_VERSION);
             continue;
@@ -580,35 +438,6 @@ void pollSerial() {
         if (strcasecmp(line, "HELP") == 0)  { SerialHello::help(serialSay); continue; }
         if (strcasecmp(line, "HELLO") == 0) { g_consoleHello = 1; continue; }
         if (strcasecmp(line, "CRASH") == 0) { g_consoleHello = 2; continue; }
-        // Locked means locked here too -- otherwise the lock screen is a door
-        // with a USB cable propped against it.
-        if (Security::locked()) {
-            Serial.println("[security] locked -- unlock it on the screen first.");
-            continue;
-        }
-#if defined(TAB5) && defined(SENSE_CYD_APP)
-        // WIFISAVE <name><TAB><password>: the Tab5 has no WIFI NETWORKS screen
-        // yet, so tools/tab5_wifi.py sends this (asking for the password
-        // without showing it). Never echoed; the buffer is wiped after.
-        if (strcasecmp(line, "C6UPDATE") == 0) { Tab5Radio::g_c6UpdateConsole = true; continue; }   // bench
-        if (strcasecmp(line, "WIFI FORGET") == 0) {   // the USE network out of the list
-            const uint8_t before = OtaWifi::savedCount();
-            OtaWifi::forget();
-            Serial.printf("[wifi] %s; %u saved now\n", OtaWifi::savedCount() < before ? "forgotten" : "nothing to forget", (unsigned)OtaWifi::savedCount());
-            continue;
-        }
-        if (strncasecmp(line, "WIFISAVE ", 9) == 0) {
-            char* name = line + 9;
-            char* tab = strchr(name, '\t');
-            if (tab) *tab = 0;
-            const bool ok = tab && OtaWifi::saveNetwork(name, tab + 1);
-            memset(line, 0, sizeof line);
-            Serial.println(ok ? "[wifi] network saved; HUMAN SENSING joins it next time it opens"
-                              : "[wifi] WIFISAVE: not saved (WIFISAVE <name><TAB><password>)");
-            continue;
-        }
-#endif
-
         if (strncasecmp(line, "FLOOD ", 6) == 0) {
             // A thousand a second is five times the loudest room measured;
             // a typo like -1 would be sixty-five thousand in one burst.
@@ -639,189 +468,13 @@ void pollSerial() {
             setScanWindow((uint8_t)atoi(line + 7));
             continue;
         }
-        if (strcasecmp(line, "WIFI") == 0) {
-            OtaWifi::printSaved();
-            continue;
-        }
-#if defined(SENSE_CYD_APP)
-        // SENSE SHOT: the frame on the console as hex rows (a PNG on the PC).
-        // SENSE OPEN / SENSE CLOSE / SENSE OPEN NOWIFI: open or leave HUMAN SENSING (bench).
-        // SENSE <cmd>: a command to the sensing engine (cal, rates, ...).
-        if (strcasecmp(line, "SENSE SHOT") == 0) { ::consoleFrameShot(); continue; }
-        if (strcasecmp(line, "SENSE OPEN") == 0) { g_senseConsole = 1; continue; }
-        if (strcasecmp(line, "SENSE OPEN NOWIFI") == 0) { g_senseConsole = 3; continue; }   // as if none were saved
-        if (strcasecmp(line, "SENSE CLOSE") == 0) { g_senseConsole = 2; continue; }
-        if (strcasecmp(line, "SENSE NEXT") == 0)  { g_senseConsole = 4; continue; }   // the next page (SCOPE...)
-        if (strcasecmp(line, "SENSE BACK") == 0)  { g_senseConsole = 5; continue; }
-        if (strcasecmp(line, "SENSE SLEEP") == 0) { g_senseConsole = 6; continue; }   // the SLEEP button
-        if (strcasecmp(line, "SENSE WAKE") == 0)  { g_senseConsole = 7; continue; }
-        if (strcasecmp(line, "WIFI ADD") == 0)    { g_senseConsole = 8; continue; }   // the add-a-network screen (its scan), for the bench
-        if (strncasecmp(line, "SENSE ", 6) == 0) { ::senseCydCommand(line + 6); continue; }
-#endif
-#if SQW_SPECTRUM
-        if (strcasecmp(line, "SPECTRUM") == 0) { ::consoleSpectrum(); continue; }   // restarts into it; B there comes back
-#endif
         if (strcasecmp(line, "INVERT") == 0) { g_consoleInvert = true; continue; }
         if (strcasecmp(line, "ADC") == 0)    { g_consoleAdc = true; continue; }
-#if SQW_DEVTOOLS
-        if (strcasecmp(line, "SHOT") == 0)      { g_devShot = true; continue; }
-        if (strcasecmp(line, "SHOT EXT") == 0)  { g_devShotExt = true; continue; }
-        if (strcasecmp(line, "POKE") == 0)      { g_devImu = 1; continue; }
-        if (strncasecmp(line, "TYPE ", 5) == 0) {
-            g_devTypeN = 0;
-            strncpy(g_devType, line + 5, sizeof g_devType - 1);
-            g_devType[sizeof g_devType - 1] = 0;
-            g_devTypeAt = 0; g_devTypeN = (uint8_t)strlen(g_devType);
-            continue;
-        }
-        if (strcasecmp(line, "TOSS") == 0)      { g_devImu = 2; continue; }
-        if (strcasecmp(line, "QUIET") == 0)     { g_devQuiet = !g_devQuiet;
-                                                  Serial.printf("[dev] alerts %s\n", g_devQuiet ? "QUIET" : "on"); continue; }
-        if (strcasecmp(line, "IMU") == 0)       { static bool on = false; on = !on; Shake::setTrace(on);
-                                                  Serial.printf("[imu] trace %s\n", on ? "on" : "off"); continue; }
-        if (strcasecmp(line, "KEY NEXT") == 0)  { g_devKey = 1; continue; }
-        if (strcasecmp(line, "KEY PREV") == 0)  { g_devKey = 2; continue; }
-        if (strcasecmp(line, "KEY HOME") == 0)  { g_devKey = 3; continue; }
-        if (strcasecmp(line, "KEY BACK") == 0)  { g_devKey = 5; continue; }
-        if (strcasecmp(line, "KEY SELECT") == 0) { g_devKey = 6; continue; }
-        if (strcasecmp(line, "HOTS") == 0)      { g_devKey = 7; continue; }
-        if (strcasecmp(line, "GPSPROBE") == 0)  { g_devKey = 8; continue; }
-        if (strcasecmp(line, "EXTID") == 0)     { g_devKey = 9; continue; }
-        if (strcasecmp(line, "SDTRY") == 0)     { g_devKey = 10; continue; }
-        if (strcasecmp(line, "SD LS") == 0)     { g_devKey = 11; continue; }
-        if (strncasecmp(line, "SD CAT ", 7) == 0) {
-            snprintf(g_devSdPath, sizeof g_devSdPath, "%s%s", line[7] == '/' ? "" : "/", line + 7);
-            g_devKey = 12; continue;
-        }
-        if (strncasecmp(line, "KEY PRESS", 9) == 0) {
-            g_devKeyMs = (uint16_t)atoi(line + 9);
-            g_devKey = 4;
-            continue;
-        }
-#endif
-#if defined(MEOWKIT)
-        // MEOW: the MeowKit's expander and power chip, read back (bring-up).
-        if (strcasecmp(line, "MEOW") == 0) { MeowKit::report(); continue; }
-#endif
-#if SQW_TRACKBALL
-        if (strcasecmp(line, "TBALL") == 0) {
-            g_ballTrace = !g_ballTrace;
-            Serial.printf("[ball] trace %s, %u edges a step\n", g_ballTrace ? "on" : "off", (unsigned)g_ballEdgesPerStep);
-            tdeckBallStatus();
-            continue;
-        }
-        if (strncasecmp(line, "TBALL ", 6) == 0) {
-            const int n = atoi(line + 6);
-            if (n >= 1 && n <= 50) g_ballEdgesPerStep = (uint8_t)n;
-            Serial.printf("[ball] %u edges a step\n", (unsigned)g_ballEdgesPerStep);
-            tdeckBallStatus();
-            continue;
-        }
-#endif
-#if defined(CARDPUTER_ADV)
-        if (strcasecmp(line, "EXT ON") == 0)  { g_consoleExt = 1; continue; }
-        if (strcasecmp(line, "EXT OFF") == 0) { g_consoleExt = 0; continue; }
-        if (strcasecmp(line, "EXT ROT") == 0) { g_consoleExt = 2; continue; }
-#endif
-        if (strcasecmp(line, "RING") == 0)    { g_consoleRing = true; continue; }
-#if SQW_RING
-        if (strncasecmp(line, "RING NAME ", 10) == 0) {
-            TagRing::armFind(line + 10);
-            Serial.printf("[ring] waiting for a device named *%s* that takes connections\n", line + 10);
-            continue;
-        }
-#endif
-        if (strncasecmp(line, "HEADSUP ", 8) == 0) { g_consoleHeadsUp = (uint8_t)atoi(line + 8); continue; }
         if (strcasecmp(line, "PINS") == 0)   { g_consolePins = true; continue; }
         if (strcasecmp(line, "I2C") == 0)    { g_consoleI2c = true; continue; }
         if (strcasecmp(line, "WATCHTEST") == 0) { g_consoleWatchTest = true; continue; }
-        if (strcasecmp(line, "ROT") == 0)    { g_consoleRotate = true; continue; }
-        if (strcasecmp(line, "BATT") == 0)    { g_consoleBatt = true; continue; }
-        if (strcasecmp(line, "BATTLOG") == 0) { g_consoleBattLog = true; continue; }
-        // SOUND 0..10 plays that sound on the Freenove S3 speaker (sound.h's
-        // order); SOUND AMP HIGH / LOW
-        // flips the amplifier enable's polarity for the bench.
-        if (strcasecmp(line, "SOUND AMP HIGH") == 0) { g_consoleSound = 20; continue; }
-        if (strcasecmp(line, "SOUND AMP LOW") == 0)  { g_consoleSound = 21; continue; }
-        if (strncasecmp(line, "SOUND ", 6) == 0) { g_consoleSound = (int8_t)atoi(line + 6); continue; }
         if (strcasecmp(line, "SCREEN") == 0) { g_consoleScreen = true; continue; }
-        // LORASET: open LORA SETTINGS (over the LORA page); LORASET DET: step
-        // SQUACHWATCH DETECTIONS; LORASET PRESET: the next Meshtastic preset;
-        // LORASET LOOK: the next LOOK, on the LORA page (its [frame] times);
-        // LORASET HOME: back to the main screen. The
-        // T-Deck's bench, where a finger is not always to hand. Before LORA's
-        // own commands below, which take every line that starts LORA.
-        if (strcasecmp(line, "LORASET") == 0)      { g_consoleLoraSet = 0; continue; }
-        if (strcasecmp(line, "LORASET DET") == 0)  { g_consoleLoraSet = 1; continue; }
-        if (strcasecmp(line, "LORASET HOME") == 0) { g_consoleLoraSet = 2; continue; }
-        if (strcasecmp(line, "LORASET PRESET") == 0) { g_consoleLoraSet = 3; continue; }   // the next Meshtastic preset
-        if (strcasecmp(line, "LORASET LOOK") == 0) { g_consoleLoraSet = 4; continue; }     // the next LOOK, on the LORA page
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
-        if (strcasecmp(line, "POWER OFF") == 0) { g_consolePowerOff = true; continue; }
-        if (strcasecmp(line, "NAPTEST") == 0)   { g_consoleNapTest = true; g_consolePowerOff = true; continue; }
-        if (strcasecmp(line, "POWERLOG") == 0)  { g_consolePowerLog = true; continue; }
-#endif
-        if (strcasecmp(line, "RADIO TEST") == 0) { g_consoleRadioTest = !g_consoleRadioTest; Serial.printf("[radio] bench test %s\n", g_consoleRadioTest ? "ON: cycling on the cable, screen or not" : "OFF"); continue; }
-        if (strcasecmp(line, "PMU") == 0)    { g_consolePmu = true; continue; }
-        if (strcasecmp(line, "GPS") == 0)    { g_consoleGps = 1; continue; }
-        if (strcasecmp(line, "GPS OFF") == 0) { g_consoleGps = 2; continue; }
-        if (strcasecmp(line, "GPS STATUS") == 0) { g_consoleGps = 3; continue; }
-        if (strcasecmp(line, "GPS RAW") == 0)    { g_consoleGps = 10; continue; }
-        if (strncasecmp(line, "GPS FAKE ", 9) == 0) {
-            // Decimal degrees, e.g. GPS FAKE 40.7128 -74.0060.
-            const double la = atof(line + 9);
-            const char* sp = strchr(line + 9, ' ');
-            const double lo = sp ? atof(sp + 1) : 0;
-            g_consoleFakeLat7 = (int32_t)(la * 10000000.0);
-            g_consoleFakeLon7 = (int32_t)(lo * 10000000.0);
-            g_consoleGps = 4;
-            continue;
-        }
-        if (strcasecmp(line, "WARDRIVE ON") == 0)  { g_consoleGps = 5; continue; }
-        if (strcasecmp(line, "WARDRIVE OFF") == 0) { g_consoleGps = 6; continue; }
-        if (strcasecmp(line, "WIGLE") == 0)        { g_consoleGps = 7; continue; }
-        if (strcasecmp(line, "WIGLE ALL") == 0)    { g_consoleGps = 8; continue; }
-        if (strcasecmp(line, "WIGLE CLEAR") == 0)  { g_consoleGps = 9; continue; }
-        // WIGLEKEY <WiGLE's "Encoded for use" value>, from the flasher page:
-        // the key for UPLOAD NOW. WIGLEKEY CLEAR forgets it. Never echoed.
-        if (strcasecmp(line, "WIGLE PING") == 0) {
-#if SQW_WIGLE_UPLOAD
-            if (!WigleUp::ping()) Serial.printf("[wigle] PING not started: %s\n", WigleUp::failText());
-#else
-            Serial.println("[wigle] no upload on this board");
-#endif
-            continue;
-        }
-        if (strncasecmp(line, "WIGLEKEY", 8) == 0) {
-#if SQW_WIGLE_UPLOAD
-            const char* v = line + 8;
-            while (*v == ' ') v++;
-            if (strcasecmp(v, "CLEAR") == 0) { WigleUp::clearKey(); Serial.println("[wigle] key cleared"); }
-            else if (!*v) Serial.printf("[wigle] key %s\n", WigleUp::hasKey() ? "set" : "not set");
-            else if (WigleUp::setKey(v)) Serial.printf("[wigle] key saved for %s\n", WigleUp::keyName());
-            else Serial.println("[wigle] key refused: not WiGLE's Encoded for use value");
-#else
-            Serial.println("[wigle] not here: use the flasher page");
-#endif
-            continue;
-        }
-        if (strcasecmp(line, "RTC") == 0)    { g_consoleRtc = true; continue; }
-        if (strcasecmp(line, "BUZZ") == 0)   { g_consoleBuzz = true; continue; }
-        if (strcasecmp(line, "MOTION") == 0) { g_consoleMotion = true; continue; }
-        if (strcasecmp(line, "XTAL") == 0)   { g_consoleXtal = true; continue; }
-        if (strcasecmp(line, "RADIO DUTY") == 0) {
-            Settings::cycleRadioDuty();
-            Serial.printf("[radio] duty -> %s\n", Settings::radioDutyName(Settings::radioDutyRaw()));
-            continue;
-        }
-        if (Lora::console(line)) continue;
-        if (strcasecmp(line, "RUNTIME") == 0) { g_consoleRuntime = true; continue; }
-#if defined(ARDUINO_ARCH_ESP32) && !defined(TWATCH_S3)
-        if (strcasecmp(line, "CHARGE") == 0) { g_consoleCharge = true; continue; }
-#endif
 #if defined(ARDUINO_ARCH_ESP32)   // the radios themselves: nothing to ask in the emulator
-        if (strcasecmp(line, "RADIO HEAL") == 0) { g_consoleHeal = true; continue; }
-#if !defined(SQW_NO_RADIO)
         if (strcasecmp(line, "RADIO FULLCAL") == 0) {
             // Throw away the radio's saved tuning and restart: the next boot
             // has nothing to load, so it calibrates from scratch.
@@ -829,25 +482,10 @@ void pollSerial() {
             delay(300);
             ESP.restart();
         }
-#endif
         if (strncasecmp(line, "RADIO", 5) == 0) { radioReport(strcasestr(line, "SCAN") != nullptr); continue; }
-#if SQW_WIFI_5G
-        // BAND: which WiFi bands the sniffer sweeps. BAND 2 is 2.4 GHz only,
-        // as on every other board; BAND BOTH adds the 5 GHz slice. Saved.
-        if (strncasecmp(line, "BAND", 4) == 0) {
-            const char* arg = line + 4;
-            while (*arg == ' ') arg++;
-            if (strcasecmp(arg, "2") == 0 || strcasecmp(arg, "2.4") == 0) { Settings::setWifi5(false); setWifi5Enabled(false); }
-            else if (strcasecmp(arg, "BOTH") == 0 || strcasecmp(arg, "5") == 0) { Settings::setWifi5(true); setWifi5Enabled(true); }
-            else if (*arg) { Serial.println("[radio] BAND 2 (2.4 GHz only) or BAND BOTH"); continue; }
-            Serial.printf("[radio] band: %s\n", Settings::wifi5() ? "2.4 + 5 GHz" : "2.4 GHz only");
-            continue;
-        }
-#endif
 #endif
         if (strncasecmp(line, "ZONE ", 5) == 0) {
-            // ZONE US EASTERN, or ZONE 4: the flasher sends the name it
-            // worked out from the browser's own zone.
+            // ZONE US EASTERN, or ZONE 4.
             const char* arg = line + 5;
             while (*arg == ' ') arg++;
             int found = -1;
@@ -868,17 +506,6 @@ void pollSerial() {
                 for (uint8_t i = 0; i < zoneCount(); i++) Serial.printf(" %s,", zoneName(i));
                 Serial.println();
             }
-#if defined(SQW_DEVTOOLS)
-        } else if (strcasecmp(line, "UNCHOOSE ZONE") == 0) {
-            Settings::unmarkTimeZoneChosen();
-            Serial.println("[zone] not chosen: the card will ask again");
-        } else if (strcasecmp(line, "FORGET CLOCK") == 0) {
-            // As after a power-off: the time stays, marked a guess, until a
-            // real source sets it again.
-            setGuess(true);
-            g_devGpsLogRearm = true;
-            Serial.println("[clock] marked a guess until a real source sets it");
-#endif
         } else if (strncasecmp(line, "TIME ", 5) == 0) {
             const uint32_t e = (uint32_t)strtoul(line + 5, nullptr, 10);
             if (setEpoch(e)) {
@@ -961,7 +588,7 @@ void pollSerial() {
             // a stack size somebody picked, which is the question here.
             static const char* TASKS[] = { "loopTask", "nimble_host", "btController",
                                            "wifi", "tiT", "esp_timer", "arduino_events",
-                                           "sys_evt", "otawifi", "ping", "IDLE" };
+                                           "sys_evt", "ping", "IDLE" };
             for (uint8_t i = 0; i < sizeof TASKS / sizeof TASKS[0]; i++) {
                 TaskHandle_t th = xTaskGetHandle(TASKS[i]);
                 if (!th) continue;
@@ -977,53 +604,6 @@ void pollSerial() {
                 Serial.println("[mem] settings store: no stats");
 #endif
 #ifdef BENCH_TOOLS
-        } else if (strncasecmp(line, "VERTEST ", 8) == 0) {
-            Serial.printf("[ota] %s\n", OtaCore::testVersionDecision(line + 8));
-        } else if (strncasecmp(line, "SIGTEST", 7) == 0) {
-            Serial.printf("[ota] %s\n", OtaCore::testSignature());
-        } else if (strncasecmp(line, "UPDATE NOW", 10) == 0) {
-            // A whole WiFi update, start to finish, with nobody at the board.
-            // main.cpp picks this up on its next pass; see g_benchUpdateNow.
-            g_benchUpdateNow = true;
-            Serial.println("[bench] asking for a WiFi update");
-        } else if (strncasecmp(line, "UPDATE STOP", 11) == 0) {
-            g_benchUpdateStop = true;
-            Serial.println("[bench] cancelling the update");
-        } else if (strncasecmp(line, "REMOTE UPDATE", 13) == 0) {
-            // SECURITY > REMOTE UPDATE, for a squad update sent to a board nobody is at.
-            const char* a = line + 13;
-            while (*a == ' ') a++;
-            const bool want = strcasecmp(a, "OFF") != 0;
-            if (Settings::remoteUpdate() != want) Settings::toggleRemoteUpdate();
-            Serial.printf("[bench] remote update %s\n", Settings::remoteUpdate() ? "on" : "off");
-#if SQUACH_MESH
-        } else if (strncasecmp(line, "SQUAD JOIN ", 11) == 0) {
-            // Everything the SQUACHMESH pages would switch on, and a phrase,
-            // for a bench board nobody is standing at. The phrase is not echoed.
-            Settings::setMeshConsent(true);
-            if (!Settings::meshDetect())   Settings::cycleMeshDetect();
-            if (!Settings::meshTransmit()) Settings::cycleMeshTransmit();
-            if (!Settings::messagesOn())   Settings::toggleMessages();
-            if (!Settings::meshHeadsUp())  Settings::toggleMeshHeadsUp();
-            char ph[64]; size_t n = 0;
-            for (const char* a = line + 11; *a && n < sizeof ph - 1; a++) ph[n++] = (char)toupper((unsigned char)*a);
-            while (n && ph[n - 1] == ' ') n--;
-            ph[n] = 0;
-            const bool ok = MeshTalk::setPhrase(ph);
-            Serial.printf("[squad] bench join: phrase %s, detect %d transmit %d messages %d heads-up %d\n",
-                          ok ? "set" : "REFUSED", Settings::meshDetect(), Settings::meshTransmit(),
-                          Settings::messagesOn(), Settings::meshHeadsUp());
-        } else if (strncasecmp(line, "SAY ", 4) == 0) {
-            const int r = (int)MeshTalk::send((uint8_t)atoi(line + 4), millis());
-            Serial.printf("[squad] bench say %d -> %d (0 = sent)\n", atoi(line + 4), r);
-        } else if (strncasecmp(line, "TEXT ", 5) == 0) {
-            char t[52]; size_t n = 0;
-            for (const char* a = line + 5; *a && n < sizeof t - 1; a++) t[n++] = (char)toupper((unsigned char)*a);
-            t[n] = 0;
-            Serial.printf("[squad] bench text -> %d (0 = sent)\n", (int)MeshTalk::sendText(t, millis()));
-        } else if (strncasecmp(line, "EMOTE ", 6) == 0) {
-            Serial.printf("[squad] bench emote -> %d (0 = sent)\n", (int)MeshTalk::sendEmote((uint8_t)atoi(line + 6), 0, millis()));
-#endif
         } else if (strncasecmp(line, "CRASH ME", 8) == 0) {
             // Bench builds only (-DBENCH_TOOLS=1): a deliberate panic, to
             // prove the crash history catches one.

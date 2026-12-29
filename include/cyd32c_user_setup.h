@@ -1,26 +1,11 @@
-// The Sunton ESP32-2432S032C: the same 3.2" ST7789 on the same HSPI pins as
-// the Freenove 3.2" (freenove32_user_setup.h), backlight on 27, and a GT911
-// capacitive panel on I2C rather than an XPT2046 -- so no TOUCH_CS: GPIO33
-// is the touch chip's SDA here, and TFT_eSPI must never drive it.
-// SquachWatch-CYD — TFT_eSPI setup for the Freenove 3.2" CYD (FNK0103L /
-// FNK0114L, sold as "Freenove Bitcoin Miner ... 3.2 inch ST7789").
+// SquachWatch-CYD — TFT_eSPI setup for the 3.2" capacitive CYD (Sunton
+// ESP32-2432S032C): an ST7789 on HSPI 12/13/14, backlight on 27, and a GT911
+// capacitive panel on I2C rather than an XPT2046 -- so no TOUCH_CS: GPIO33 is
+// the touch chip's SDA here, and TFT_eSPI must never drive it.
 //
-// Pulled in via -include in platformio.ini's [env:freenove32], ahead of
-// TFT_eSPI's own User_Setup, so nothing in the library tree is edited.
-//
-// Pins from Freenove's own TFT_eSPI setup for this board
-// (Libraries/FNK0114L_3.2inch_ST7789/TFT_eSPI_Setups_v1.4.zip,
-// FNK0114L_3.2_240x320_ST7789.h). They are the RL Phantom resistive's pins
-// exactly -- display on HSPI 12/13/14, CS 15, DC 2, backlight 27, and the
-// XPT2046 resistive touch on the SAME bus with its chip select on 33 -- so
-// the build reuses that board's shared-bus touch path (RLPHANTOM_R). Only
-// the panel differs: an ST7789, colour order BGR, and inversion ON (set in
-// main.cpp's PANEL_NEEDS_INVERSION, which is the control point; the define
-// below is what Freenove ship, kept for reference).
-//
-// The Amazon listing says "capacitive"; the board's own datasheet folder
-// has the XPT2046 and a resistive touch panel drawing, and ours reports no
-// capacitive chip at boot. Resistive.
+// Pulled in via -include in platformio.ini's [env:cyd32c], ahead of TFT_eSPI's
+// own User_Setup, so nothing in the library tree is edited. The panel's
+// inversion is set in panel_colors.h, not by the define below.
 #pragma once
 
 #define USER_SETUP_INFO    "SquachWatch-CYD / Sunton 3.2 inch capacitive (ESP32-2432S032C) / ST7789"
@@ -46,7 +31,7 @@
 #define LOAD_FONT4
 #define SMOOTH_FONT
 
-// Freenove run this panel at 80 MHz; so does the 2.8" ST7789 (cyd-fast).
+// 80 MHz, as the 2.8" ST7789 runs (cyd-fast).
 #define SPI_FREQUENCY         80000000
 #define SPI_READ_FREQUENCY    20000000
 #define SPI_TOUCH_FREQUENCY    2500000

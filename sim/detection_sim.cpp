@@ -21,38 +21,14 @@
 #include "detection.h"
 #include "trail.h"
 #include <cstring>
-#if defined(CYD_GPS)
-#include "wardrive.h"
-#include "wifi_auth.h"
-#include <Arduino.h>
-#include <cstdio>
-#endif
 
 // ---- SdLog: no card, ever -------------------------------------------
 bool SdLog::begin(bool) { _ready = false; return false; }
 void SdLog::logEvent(const Detection&) {}
 void SdLog::tick() {}
-void SdLog::wipe() {}
 void SdLog::openDaily() {}
-void SdLog::release() {}
-bool SdLog::resume() { return _ready; }
 
 // ---- DetectionEngine -------------------------------------------------
-#if SQUACH_MESH
-// The emulator has no radio, so the probe has nothing to count. Stubs keep
-// the diagnostics screen renderable there without an #if around every row.
-namespace MeshProbe {
-    void  begin() {}
-    void  tick(uint32_t) {}
-    void  noteAdvert() {}
-    Stats stats() { return Stats{}; }
-    bool  concluded() { return false; }
-}
-
-// Mesh itself is no longer stubbed: src/mesh.cpp is compiled as-is, and
-// sim/meshsim.cpp stands in for the radio underneath it.
-#endif
-
 bool DetectionEngine::init() { return true; }
 // The LOG DUMP console command: no SD log here, so nothing to print.
 void logDump() {}
@@ -80,44 +56,14 @@ void DetectionEngine::simHunt() {
     }
     _hunt.update(now);
 }
-// Police gear goes quiet a minute after it was last put in, as on the board:
-// the strip along the top of the screen ends with SIGNAL GONE.
+// Police gear goes quiet a minute after it was last put in, as on the board.
 #define SIM_QUIET() for (uint8_t i = 0; i < _logCount; i++) { \
         Detection& d = _log[(_logHead + LOG_CAP - 1 - i) % LOG_CAP]; \
         if (!d.active || (d.type != DetectionType::AXON && d.type != DetectionType::FLOCK && d.type != DetectionType::ALPR && d.type != DetectionType::RAVEN)) continue; \
         if ((int32_t)(millis() - d.lastSeen) <= (int32_t)STALE_MS) continue; \
         d.active = false; \
         if (_typeCounts[(uint8_t)d.type]) _typeCounts[(uint8_t)d.type]--; }
-#if defined(CYD_GPS)
-// The emulator has no radio, so these stand in for what the WiFi and
-// Bluetooth callbacks would report to wardriving: four networks and two
-// tags, once a second of millis().
-void DetectionEngine::loop() {
-    SIM_QUIET();
-    simHunt();
-    WatchList::tick(millis());
-    static uint32_t last = 0;
-    const uint32_t now = millis();
-    if (last && now - last < 1000) return;
-    last = now ? now : 1;
-    static const uint8_t CH[4] = { 1, 6, 11, 6 };
-    for (uint8_t i = 0; i < 4; i++) {
-        const uint8_t mac[6] = { 0x02, 0x53, 0x51, 0x00, 0x00, (uint8_t)(i + 1) };
-        char ssid[12];
-        snprintf(ssid, sizeof ssid, "SimNet-%u", (unsigned)(i + 1));
-        // Three WPA2 networks and one open one.
-        const uint16_t auth = i < 3 ? (uint16_t)(WifiAuth::ESS | WifiAuth::PRIV | WifiAuth::RSN | WifiAuth::PSK | WifiAuth::CCMP)
-                                    : (uint16_t)WifiAuth::ESS;
-        Wardrive::noteWifi(mac, ssid, auth, CH[i], (int8_t)(-58 - i));
-    }
-    for (uint8_t i = 0; i < 2; i++) {
-        const uint8_t mac[6] = { 0x02, 0x53, 0x51, 0x00, 0x01, (uint8_t)(i + 1) };
-        Wardrive::noteBle(mac, "SimTag", (int8_t)(-62 - i), true, 0x004C);
-    }
-}
-#else
 void DetectionEngine::loop() { SIM_QUIET(); simHunt(); WatchList::tick(millis()); Places::tick(millis()); }
-#endif
 // No radio, so nothing to restart and nothing freed.
 ScanFlushStats scanFlushStats() { return ScanFlushStats{ 0, 0, 0 }; }
 BootHeap bootHeap()             { return BootHeap{ 0, 0, 0, 0 }; }
@@ -132,8 +78,6 @@ uint32_t advertsSeen()          { return 0; }
 static const volatile uint32_t s_kinds0[5] = { 0, 0, 0, 0, 0 };
 const volatile uint32_t* advertKinds() { return s_kinds0; }
 void     setScanWindow(uint8_t) {}
-void     setScanWindowBase(uint8_t) {}
-void     setScanBoost(bool) {}
 void     setScanInterval(uint16_t, uint8_t) {}
 void     setScanPin(uint8_t)    {}
 
@@ -152,10 +96,6 @@ const Detection* DetectionEngine::logAt(uint8_t idx) const {
     return &_log[slot];
 }
 
-void DetectionEngine::resetLifetime() {
-    _lifetimeTotal = 0;
-    memset(_typeCounts, 0, sizeof(_typeCounts));
-}
 
 void DetectionEngine::pushLog(const Detection& d) {
     if (_logCount == LOG_CAP) MustHear::spare(_log, LOG_CAP, _logHead);
@@ -185,8 +125,6 @@ void DetectionEngine::postBle(Detection d) { pushLog(d); }
 // so the emulator runs the REAL one and the drone info panel it renders shows
 // genuinely decoded values rather than a mock-up.
 void DetectionEngine::postBtClassic(Detection d) { pushLog(d); }
-// A LoRaWAN operator (PR #138), on the LoRa builds: main.cpp posts it.
-void DetectionEngine::postLora(Detection d) { pushLog(d); }
 void DetectionEngine::postRawBle(RawBleResult r) {
     if (_rawBleCount < RAW_BLE_CAP) _rawBle[_rawBleCount++] = r;
 }
@@ -260,8 +198,6 @@ void DetectionEngine::stopRawScan() { s_sweeping = false; }
 void DetectionEngine::finishRawScan() { if (sweepDone()) s_sweeping = false; }
 uint32_t DetectionEngine::rawScanLeftMs() const { return s_sweeping && !sweepDone() ? sweepMs() - (millis() - s_sweepAt) : 0; }
 bool DetectionEngine::detectionPaused() const { return s_sweeping; }
-void DetectionEngine::startUpdateRadio() {}
-void DetectionEngine::stopUpdateRadio() {}
 
 // ---- hunt (the watch list is src/detection_watch.cpp, the firmware's own) ----
 void DetectionEngine::huntBle(const uint8_t* mac, const char* name, uint8_t rawKind) {
@@ -295,8 +231,7 @@ void DetectionEngine::expireStale() {}
 void DetectionEngine::hopChannel() {}
 void DetectionEngine::decayChannelActivity() {}
 
-// The radios' rest, which the T-Deck build's LoRa duty cycle asks for (and
-// the watch's). Nothing here to rest: they report awake.
+// The radios' rest, which CHARGE MODE asks for. Nothing here to rest: they report awake.
 bool DetectionEngine::restRadios(bool) { return false; }
 void DetectionEngine::wakeRadios() {}
 bool DetectionEngine::radiosResting() { return false; }

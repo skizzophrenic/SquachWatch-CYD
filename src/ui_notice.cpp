@@ -7,14 +7,6 @@
 
 namespace Notice {
 namespace {
-Kind          s_kind = Kind::NONE;
-DetectionType s_icon = DetectionType::UNKNOWN;
-char          s_head[32], s_line[72], s_btn[12];
-uint16_t      s_col = 0;
-uint32_t      s_at = 0, s_ms = 0;
-int           s_px = 0, s_py = 0, s_pw = 0, s_ph = 0;      // the panel, as last drawn
-int           s_bx = 0, s_by = 0, s_bw = 0, s_bh = 0;      // and its button
-
 void print(TFT_eSPI& t, const char* s, int x, int y, int w, uint16_t c) {
     char b[72];
     snprintf(b, sizeof b, "%s", s);
@@ -53,21 +45,6 @@ int paused(TFT_eSPI& t, int bottom, uint32_t leftMs, uint32_t wholeMs) {
     return strip(t, bottom, head, line, Theme::AMBER, wholeMs ? 256 - (int)(leftMs * 256 / wholeMs) : -1);
 }
 
-void pausedRow(TFT_eSPI& t, int x, int y, int w, const char* until) {
-    t.setTextFont(1);
-    t.setTextSize(1);
-    t.setTextWrap(false);
-    t.fillRect(x, y, w, 12, Theme::AMBER);
-    t.setTextColor(Theme::BLACK);
-    const char* a = "ALERTS PAUSED";
-    t.setCursor(x + 5, y + 2);
-    t.print(a);
-    if (until && t.textWidth(a) + t.textWidth(until) + 20 <= w) {
-        t.setCursor(x + w - 5 - t.textWidth(until), y + 2);
-        t.print(until);
-    }
-}
-
 void panel(TFT_eSPI& t, int bottom, DetectionType icon, const char* head, const char* line, uint16_t col, const char* btn) {
     const bool small = Theme::compact() || t.width() < 200, big = Theme::large() && !small;
     const int m = small ? 2 : 6, w = t.width() - 2 * m, pad = small ? 4 : 7;
@@ -95,47 +72,9 @@ void panel(TFT_eSPI& t, int bottom, DetectionType icon, const char* head, const 
     print(t, head, tx, y + pad, tw, col);
     for (uint8_t i = 0; i < n; i++) print(t, rows[i], tx, y + pad + lh * (i + 1), tw + 2, Theme::WHITE);
     Theme::bodyFontOff(t);
-    s_px = m; s_py = y; s_pw = w; s_ph = h;
-    s_bw = 0;
-    if (bw) {
-        s_bw = under ? w - 2 * pad : bw;
-        s_bh = bh;
-        s_bx = under ? m + pad : m + w - pad - bw;
-        s_by = under ? y + h - pad - bh : y + (h - bh) / 2;
-        Theme::drawButton(t, s_bx, s_by, s_bw, s_bh, btn, true);
-    }
-}
-
-void show(Kind k, DetectionType icon, const char* head, const char* line, const char* btn, uint16_t col, uint32_t ms) {
-    s_kind = k;
-    s_icon = icon;
-    s_col = col;
-    s_at = millis();
-    s_ms = ms;
-    snprintf(s_head, sizeof s_head, "%s", head);
-    snprintf(s_line, sizeof s_line, "%s", line);
-    snprintf(s_btn, sizeof s_btn, "%s", btn);
-}
-void clear() { s_kind = Kind::NONE; }
-Kind up(uint32_t now) {
-    if (s_kind != Kind::NONE && s_ms && now - s_at >= s_ms) s_kind = Kind::NONE;
-    return s_kind;
-}
-void draw(TFT_eSPI& t, uint32_t now, int bottom) {
-    if (up(now) == Kind::NONE) return;
-    // The border blinks for its first two seconds.
-    const bool lit = now - s_at > 2000 || ((now / 250) & 1);
-    panel(t, bottom, s_icon, s_head, s_line, lit ? s_col : Theme::W95_SHADOW, s_btn);
-}
-int hit(int x, int y, uint32_t now) {
-    if (up(now) == Kind::NONE) return 0;
-    if (s_bw && x >= s_bx - 4 && x < s_bx + s_bw + 4 && y >= s_by - 4 && y < s_by + s_bh + 4) return 2;
-    return x >= s_px && x < s_px + s_pw && y >= s_py && y < s_py + s_ph ? 1 : 0;
-}
-bool centre(int& x, int& y) {
-    if (s_kind == Kind::NONE || !s_bw) return false;
-    x = s_bx + s_bw / 2; y = s_by + s_bh / 2;
-    return true;
+    if (!bw) return;
+    if (under) Theme::drawButton(t, m + pad, y + h - pad - bh, w - 2 * pad, bh, btn, true);
+    else       Theme::drawButton(t, m + w - pad - bw, y + (h - bh) / 2, bw, bh, btn, true);
 }
 
 }  // namespace Notice

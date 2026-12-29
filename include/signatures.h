@@ -123,13 +123,11 @@ bool isIBeacon(const uint8_t* mfg, uint8_t len);
 // broadcasting its name and its handshake count on purpose, to be found
 // by other pwnagotchis.
 //
-// On a match, `out` holds the unit's name, an address of its own and the face
-// it is making. Returns false and leaves `out` untouched otherwise. See the
+// On a match, `out` holds the unit's name and an address of its own. Returns false and leaves `out` untouched otherwise. See the
 // implementation for why this does not parse JSON and what it refuses to copy.
 struct PwnHeard {
     char     name[33];
     uint8_t  mac[6];    // from its identity: every pwnagotchi beacons from de:ad:be:ef:de:ad
-    uint16_t face;      // SayHi::faceKey() of the face it sent, 0 for none
 };
 bool pwnagotchiRead(const uint8_t* frame, uint32_t len, PwnHeard& out);
 

@@ -842,7 +842,7 @@ static void icoListener(TFT_eSPI& t, int cx, int cy, int s) {
 }
 
 // ---- Networks: shared helpers and colours ------------------------------------------
-// Group d: DEAUTH, EVILTWIN, HACKER, LORAWAN, MINE.
+// Group d: DEAUTH, EVILTWIN, HACKER, MINE.
 // Helpers are prefixed d_. Everything scales from s; detail that would turn
 // to mush at s=8 is gated on s.
 
@@ -1134,33 +1134,6 @@ static void icoHacker(TFT_eSPI& t, int cx, int cy, int s) {
     d_fzdraw(t,f,0);
 }
 
-// LORAWAN: Icon Lab pass 1
-static void icoLorawan(TFT_eSPI& t, int cx, int cy, int s) {
-    // the house: wall, then a steep roof
-    int ey=cy+s*3/5, ry=cy+s/10, hw=s;
-    t.fillRect(cx-hw*3/4,ey,hw*3/2,cy+s*11/10-ey,D_WHT_LO);
-    t.fillRect(cx-hw*3/4,ey,d_m1(s/10),cy+s*11/10-ey,D_WHT);
-    t.fillRect(cx+s/6,ey+s/6,s/4<2?2:s/4,s/4<2?2:s/4,ICO_LED);             // lit window
-    t.fillTriangle(cx-hw,ey+1,cx,ry,cx,ey+1,D_BRICK_HI);
-    t.fillTriangle(cx+hw,ey+1,cx,ry,cx,ey+1,D_BRICK);
-    t.fillRect(cx-hw,ey,2*hw+1,d_m1(s/10),D_BRICK_LO);
-    // mast from the ridge
-    int mw=s/7<2?2:s/7, top=cy-s;
-    t.fillRect(cx-mw/2,top,mw,ry-top+1,ICO_METAL);
-    t.drawFastVLine(cx-mw/2,top,ry-top,ICO_METAL2);
-    // gateway box clamped on
-    int gy=cy-s*2/5;
-    t.fillRect(cx+mw/2,gy,s*3/10+1,s*2/5,D_WHT);
-    t.fillRect(cx+mw/2,gy+s*2/5-d_m1(s/12),s*3/10+1,d_m1(s/12),D_WHT_LO);
-    t.fillRect(cx+mw/2+s/10,gy+s/8,d_m1(s/12),d_m1(s/12),D_GRN);
-    // tip and radio
-    d_disc(t,cx,top,d_m1(s/8),D_GRN_HI);
-    int w=s/9<1?1:s/9;
-    for(int k=1;k<=2;k++){
-        d_arc(t,cx,top+s/8,k*s*2/5,k*s*2/5+w,1,D_GRN);
-        d_arc(t,cx,top+s/8,k*s*2/5,k*s*2/5+w,3,D_GRN);
-    }
-}
 
 // MINE: Icon Lab pass 2
 static void icoMine(TFT_eSPI& t, int cx, int cy, int s) {
@@ -1191,7 +1164,6 @@ void drawTypeIcon(TFT_eSPI& t, DetectionType type, int cx, int cy, int s) {
     case DetectionType::EVILTWIN: icoEviltwin(t, cx, cy, s); break;
     case DetectionType::IBEACON: icoIbeacon(t, cx, cy, s); break;
     case DetectionType::HACKER: icoHacker(t, cx, cy, s); break;
-    case DetectionType::LORAWAN: icoLorawan(t, cx, cy, s); break;
     case DetectionType::MINE: icoMine(t, cx, cy, s); break;
     case DetectionType::LISTENER: icoListener(t, cx, cy, s); break;
     default:

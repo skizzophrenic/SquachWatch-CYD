@@ -1,18 +1,17 @@
 // SquachWatch-CYD — WATCH LIST. See include/ui_watchlist.h.
 #include "ui_watchlist.h"
-#include "mesh_ui.h"
+#include "page_ui.h"
 #include "plain_words.h"
 #include "watch_list.h"
 #include "regulars.h"
 #include "theme.h"
-#include "privacy.h"
 #include "settings.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
 
 namespace {
-using MeshUi::Rect;
+using PageUi::Rect;
 
 int  s_pick  = 0;       // a row: the watched ones first, then the regulars
 int  s_first = 0;       // the top row on screen
@@ -44,10 +43,9 @@ Who who(int r, uint32_t now) {
     Who a;
     a.type = DetectionType::UNKNOWN;
     a.kind = nullptr;
-    char pv[40];
     if (r < watched()) {
         const uint8_t i = (uint8_t)r;
-        snprintf(a.name, sizeof a.name, "%s", Privacy::name(WatchList::name(i), pv, sizeof pv));
+        snprintf(a.name, sizeof a.name, "%s", WatchList::name(i));
         a.type = WatchList::type(i);
         a.days = WatchList::days(i);
         a.col  = seenText(i, now, a.stat, sizeof a.stat);
@@ -84,13 +82,13 @@ void fit(TFT_eSPI& t, int x, int y, const char* s, int w, uint16_t c) {
 // Fourteen squares, today on the right: lit on the days it was about.
 void days(TFT_eSPI& t, int x, int y, int d, int gap, uint16_t bits, uint16_t c) {
     for (int i = 0; i < 14; i++)
-        t.fillRect(x + i * (d + gap), y, d, d, (bits >> (13 - i)) & 1 ? c : MeshUi::face(150));
+        t.fillRect(x + i * (d + gap), y, d, d, (bits >> (13 - i)) & 1 ? c : PageUi::face(150));
 }
 
 void row(TFT_eSPI& t, const Rect& r, const Who& a) {
     const bool small = tight(t);
     const int is = small ? 7 : Theme::large() ? 16 : 12, lead = small ? 26 : is * 3 + 6;
-    t.fillRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, MeshUi::face());
+    t.fillRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, PageUi::face());
     Theme::drawTypeIcon(t, a.type, r.x + lead / 2, r.y + r.h / 2, is);
     const int x = r.x + lead + 2, right = r.x + r.w - 6;
     const int d = small ? 3 : Theme::large() ? 6 : 4, wide = 14 * (d + 2);
@@ -104,9 +102,9 @@ void row(TFT_eSPI& t, const Rect& r, const Who& a) {
         return;
     }
     // How it stands over its two weeks, on the right; the name and what it is get the rest.
-    const int tw = MeshUi::tag(t, right, r.y + r.h / 4 + 2, a.stat, a.col);
+    const int tw = PageUi::tag(t, right, r.y + r.h / 4 + 2, a.stat, a.col);
     days(t, right - wide + 2, r.y + r.h * 3 / 4 - d / 2, d, 2, a.days, a.col);
-    MeshUi::textOn(t, r.h / 2);
+    PageUi::textOn(t, r.h / 2);
     const int lh = t.fontHeight(), gap = lh < 12 ? 3 : 0, y = r.y + (r.h - 2 * lh - gap) / 2 + (lh < 12 ? 1 : 0);
     fit(t, x, y, a.name, right - tw - 8 - x, Theme::WHITE);
     const int room = right - wide - 6 - x;
@@ -122,8 +120,8 @@ int factsH(TFT_eSPI& t) { return tight(t) ? 34 : Theme::large() ? 92 : 64; }
 Rect whenRect(TFT_eSPI& t, int i) {
     const bool small = tight(t);
     const int w = t.width() - 8, gap = small ? 3 : 6;
-    const int top = MeshUi::headH() + (small ? 2 : 5) + factsH(t) + (small ? 12 : Theme::large() ? 28 : 24);
-    int h = MeshUi::bar(t, 0, 1).y - (small ? 3 : 6) - top;
+    const int top = PageUi::headH() + (small ? 2 : 5) + factsH(t) + (small ? 12 : Theme::large() ? 28 : 24);
+    int h = PageUi::bar(t, 0, 1).y - (small ? 3 : 6) - top;
     if (h > (Theme::large() ? 96 : 64)) h = Theme::large() ? 96 : 64;
     const int a = 4 + i * (w + gap) / 3, e = 4 + (i + 1) * (w + gap) / 3 - gap;
     return { (int16_t)a, (int16_t)top, (int16_t)(e - a), (int16_t)h };
@@ -136,23 +134,23 @@ void one(TFT_eSPI& t, uint32_t now) {
     const bool small = tight(t), big = Theme::large() && !small, mine = s_pick < watched();
     const Who a = who(s_pick, now);
     const int w = t.width();
-    MeshUi::page(t, now, MeshUi::headH());
-    const Rect c = { 4, (int16_t)(MeshUi::headH() + (small ? 2 : 5)), (int16_t)(w - 8), (int16_t)factsH(t) };
+    PageUi::page(t, PageUi::headH());
+    const Rect c = { 4, (int16_t)(PageUi::headH() + (small ? 2 : 5)), (int16_t)(w - 8), (int16_t)factsH(t) };
     if (!mine) {
-        MeshUi::List l = MeshUi::list(t, 0, s_first, false);
+        PageUi::List l = PageUi::list(t, 0, s_first, false);
         l.top = (int16_t)(c.y + c.h + 6);
-        MeshUi::empty(t, now, l, "One of the regulars. It is around so often that he gave it a name. Tap WATCH on it in the LOG to hear when it comes and goes.",
+        PageUi::empty(t, l, "One of the regulars. It is around so often that he gave it a name. Tap WATCH on it in the LOG to hear when it comes and goes.",
                                  "He named this one: it is always around.");
     }
-    MeshUi::header(t, a.name, a.kind, Theme::BI_HUNT);
-    t.fillRoundRect(c.x, c.y, c.w, c.h, 6, MeshUi::face());
+    PageUi::header(t, a.name, a.kind, Theme::BI_HUNT);
+    t.fillRoundRect(c.x, c.y, c.w, c.h, 6, PageUi::face());
     const int is = small ? 10 : big ? 26 : 18, lead = is * 3 + (small ? 6 : 12);
     Theme::drawTypeIcon(t, a.type, c.x + lead / 2, c.y + c.h / 2, is);
     // How it stands, then the two weeks as wide as there is room for.
     const int x = c.x + lead + 2, room = c.x + c.w - 8 - x, gap = small ? 2 : 3;
     int d = room / 14 - gap;
     if (d > (big ? 18 : small ? 7 : 12)) d = big ? 18 : small ? 7 : 12;
-    MeshUi::textOn(t);
+    PageUi::textOn(t);
     if (small) t.setTextFont(1);
     const int fh = t.fontHeight();
     int y = c.y + (c.h - fh - d - 8 - (small ? 4 : 12)) / 2;
@@ -166,7 +164,7 @@ void one(TFT_eSPI& t, uint32_t now) {
     t.setCursor(x + 14 * (d + gap) - gap - t.textWidth("TODAY"), y); t.print("TODAY");
     if (mine) {
         const Rect r0 = whenRect(t, 0);
-        MeshUi::textOn(t);
+        PageUi::textOn(t);
         if (small) t.setTextFont(1);
         t.setTextColor(Theme::CYAN);
         t.setCursor(8, r0.y - t.fontHeight() - (small ? 1 : 2));
@@ -175,12 +173,12 @@ void one(TFT_eSPI& t, uint32_t now) {
         for (int k = 0; k < 3; k++) {
             const Rect r = whenRect(t, k);
             const bool on = (WatchList::when((uint8_t)s_pick) >> k) & 1;
-            MeshUi::tile(t, r, on ? "ON" : "OFF", L[k], on ? Theme::GREEN : Theme::W95_SHADOW);
+            PageUi::tile(t, r, on ? "ON" : "OFF", L[k], on ? Theme::GREEN : Theme::W95_SHADOW);
             if (on) t.drawRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, Theme::GREEN);
         }
     }
     const uint8_t n = oneButtons();
-    for (uint8_t i = 0; i < n; i++) MeshUi::button(t, MeshUi::bar(t, i, n), w < 200 && n > 1 && !i ? "<" : w < 200 && i == 3 ? "DEL" : ONE[i].label);
+    for (uint8_t i = 0; i < n; i++) PageUi::button(t, PageUi::bar(t, i, n), w < 200 && n > 1 && !i ? "<" : w < 200 && i == 3 ? "DEL" : ONE[i].label);
 }
 }  // namespace
 
@@ -193,31 +191,27 @@ void uiWatchListCloseWhen()   { s_open = false; }
 int  uiWatchListPicked()      { return s_open && s_pick < watched() ? s_pick : -1; }
 void uiWatchListScroll(int d) { if (!s_open) s_first += d; }   // brought back in range where the list is laid out
 void uiWatchListTap(int r)    { s_pick = r; s_open = true; }
-void uiWatchListPage(TFT_eSPI& t) { MeshUi::more(MeshUi::list(t, rowsAll(), s_first, true), s_first); }
+void uiWatchListPage(TFT_eSPI& t) { PageUi::more(PageUi::list(t, rowsAll(), s_first, true), s_first); }
 
 void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
     const int n = rowsAll();
     if (s_pick >= n) s_open = false;
     if (s_open) { one(t, now); return; }
-    const MeshUi::List l = MeshUi::list(t, n, s_first, true);
-    MeshUi::page(t, now, MeshUi::headH());
-    if (!n) MeshUi::empty(t, now, l,
-#if defined(SQW_SMALL)
-        "Nobody yet. Pick WATCH on an alert, or on a device in the LOG or a SCAN.",
-#else
+    const PageUi::List l = PageUi::list(t, n, s_first, true);
+    PageUi::page(t, PageUi::headH());
+    if (!n) PageUi::empty(t, l,
         "Nobody yet. Tap WATCH on an alert, or on a device in the LOG or a SCAN, and I'll say when it comes back, leaves or moves closer. Room for eight.",
-#endif
         "Nobody yet. Tap WATCH on an alert, or on a device in the LOG.");
     char sub[32];
     const int more = n - watched();
     if (more && t.width() >= 300) snprintf(sub, sizeof sub, "%d OF %d, %d REGULAR%s", watched(), (int)WatchList::MAX, more, more == 1 ? "" : "S");
     else      snprintf(sub, sizeof sub, "%d OF %d", watched(), (int)WatchList::MAX);
-    MeshUi::header(t, "WATCH LIST", sub, Theme::BI_HUNT);
-    for (int i = l.first; i < n && i < l.first + l.fit; i++) row(t, MeshUi::rowOf(l, i), who(i, now));
-    MeshUi::scrollbar(t, l);
+    PageUi::header(t, "WATCH LIST", sub, Theme::BI_HUNT);
+    for (int i = l.first; i < n && i < l.first + l.fit; i++) row(t, PageUi::rowOf(l, i), who(i, now));
+    PageUi::scrollbar(t, l);
     const uint8_t b = n > l.fit ? 2 : 1;
-    MeshUi::button(t, MeshUi::bar(t, 0, b), "< BACK");
-    if (b > 1) MeshUi::button(t, MeshUi::bar(t, 1, b), "MORE");
+    PageUi::button(t, PageUi::bar(t, 0, b), "< BACK");
+    if (b > 1) PageUi::button(t, PageUi::bar(t, 1, b), "MORE");
 }
 
 WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
@@ -225,13 +219,13 @@ WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
         for (int k = 0; k < 3 && s_pick < watched(); k++)
             if (whenRect(t, k).has(x, y)) { if (out) *out = 1 << k; return WatchListHit::WHEN; }
         const uint8_t n = oneButtons();
-        for (uint8_t i = 0; i < n; i++) if (MeshUi::bar(t, i, n).has(x, y)) return ONE[i].hit;
+        for (uint8_t i = 0; i < n; i++) if (PageUi::bar(t, i, n).has(x, y)) return ONE[i].hit;
         return WatchListHit::NONE;
     }
-    const MeshUi::List l = MeshUi::list(t, rowsAll(), s_first, true);
-    const int r = MeshUi::rowAt(l, x, y);
+    const PageUi::List l = PageUi::list(t, rowsAll(), s_first, true);
+    const int r = PageUi::rowAt(l, x, y);
     if (r >= 0) { if (out) *out = r; return WatchListHit::ROW; }
     const uint8_t b = l.n > l.fit ? 2 : 1;
-    if (MeshUi::bar(t, 0, b).has(x, y)) return WatchListHit::BACK;
-    return b > 1 && MeshUi::bar(t, 1, b).has(x, y) ? WatchListHit::PAGE : WatchListHit::NONE;
+    if (PageUi::bar(t, 0, b).has(x, y)) return WatchListHit::BACK;
+    return b > 1 && PageUi::bar(t, 1, b).has(x, y) ? WatchListHit::PAGE : WatchListHit::NONE;
 }

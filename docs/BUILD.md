@@ -3,12 +3,8 @@
 The friendliest possible walkthrough. If you have a CYD board and
 a computer, you can flash this in about ten minutes.
 
-Just want it on a board? The web flasher at
-[squachwatch.com](https://squachwatch.com/) does it from a browser, no
-toolchain needed. This page is for building it yourself. It walks
-through the classic 2.8" CYD; other board builds use the environment
-names in [Which build?](#which-build). The DIYmalls JC2432W328C shares
-the CYD environments.
+It walks through the classic 2.8" CYD; the other boards use the environment
+names in [Which build?](#which-build).
 
 ## What you need
 
@@ -45,7 +41,7 @@ pipx install platformio
 ## Get the code
 
 ```sh
-git clone https://github.com/skizzophrenic/SquachWatch-CYD
+git clone <this repository> SquachWatch-CYD
 cd SquachWatch-CYD
 ```
 
@@ -60,60 +56,23 @@ bridge. On Windows 7 or older, install the CH340 driver manually:
 
 ## Which build?
 
-Each board has its own environment in `platformio.ini`. The ones the
-web flasher offers:
+Each board has its own environment in `platformio.ini`:
 
 | Environment | Board |
 |---|---|
-| `cyd-fast` | Original 2.8" CYD, ST7789 screen (ESP32-2432S028R), or DIYmalls 2.8" JC2432W328C; display at 80 MHz. The flasher's default for these options. |
-| `cyd` | The same ST7789 boards at the stock display clock. Use it if `cyd-fast` gives you speckles or a white screen. Runtime touch detection selects capacitive touch on the JC2432W328C or resistive touch on the original CYD. |
-| `cyd-ili9341` | Original 2.8" CYD with the older ILI9341 screen. The JC2432W328C uses ST7789 and should use `cyd` or `cyd-fast`. (`cyd-ili9341-fast` exists, but this panel usually can't keep up at 80 MHz.) |
-| `freenove32` | 3.2" resistive, Freenove FNK0103 |
+| `cyd-fast` | 2.8" CYD, ST7789 screen (ESP32-2432S028R), display at 80 MHz. Start here. |
+| `cyd` | The same board at the stock display clock. Use it if `cyd-fast` gives you speckles or a white screen. |
+| `cyd-ili9341` | 2.8" CYD with the older ILI9341 screen. (`cyd-ili9341-fast` exists, but this panel usually can't keep up at 80 MHz.) |
 | `cyd32c` | 3.2" capacitive, ESP32-2432S032C (already runs at 80 MHz) |
-| `cyd35-fast` | 3.5" resistive, ESP32-3248S035R |
+| `cyd35-fast` | 3.5" resistive, ESP32-3248S035R, display at 80 MHz |
+| `cyd35` | The same at the stock display clock |
 | `cyd35c-fast` | 3.5" capacitive, ESP32-3248S035C |
-| `awok` | AWOK 2.4", ESP32 Marauder v6.1 |
-| `rlphantom-r` | RL Phantom 2.4", ESP32-2432S024R |
-| `cyd24-st7789` | 2.4" CYD, ST7789 resistive touch (ESP32-2432S024R wiring) |
-| `freenove-s3` | Freenove ESP32-S3 2.8", FNK0104, display at 80 MHz: a tick away under Advanced on the flasher. Some of these panels flicker or tear at 80 |
-| `freenove-s3-40mhz` | The same Freenove 2.8" with the screen at 40 MHz: the flasher's default for this board and the one to use |
-| `freenove-s3-gps` | The same Freenove 2.8" with a GPS module on its UART port (TX into GPIO44); see [PINOUT](PINOUT.md). Display at 80 MHz |
-| `freenove-s3-gps-40mhz` | The GPS build with the screen at 40 MHz: the flasher's default for the GPS row, as for the plain 2.8" |
-| `freenove-s3-35` | Freenove ESP32-S3 3.5", FNK0104N (BETA) |
-| `crowpanel7` | Elecrow CrowPanel Advance 7.0 (BETA) — see below |
-| `nm-cyd-c5` | RockBase NM-CYD-C5, ESP32-C5 — see [NM-CYD-C5](NM-CYD-C5.md) |
-| `marauder-v8` | Marauder V8 (justcallmekoko), ESP32-C5 |
-| `tdeck-plus` | LilyGo T-Deck Plus |
-| `wio-tracker-l2-pro` | [Seeed Studio Wio Tracker L2 Pro (LCD)](WIO-TRACKER-L2-PRO.md) |
-| `sticks3` | M5Stack StickS3 |
-| `cardputer-adv` | M5Stack Cardputer ADV — not the original Cardputer |
-| `twatch-s3` | LilyGo T-Watch S3 / S3 Plus |
 
-The rest are not on the flasher: `freenove-s3-40` is the Freenove
-ESP32-S3 4.0" (FNK0104S), run on one board so far; `meowkit` is the retail
-MeowKit-S3 (see [MEOWKIT](MEOWKIT.md)); `waveshare-c5-28` is the
-Waveshare ESP32-C5-Touch-LCD-2.8 (see [WAVESHARE-C5-28](WAVESHARE-C5-28.md));
-`cyd-gps`, `cyd-ili9341-gps` and `freenove-s3-35-gps` are
-the GPS builds for a module you wire on (see [PINOUT](PINOUT.md));
-`rlphantom-r-alt` is for the RL Phantom batch that shows a noise band,
-mirrored text and washed-out colours on `rlphantom-r`; `*-crowd`, `*-flood`,
-`twatch-s3-loratx` and the `crowpanel7-*` extras are bench builds,
-`cyd35` is the frozen 3.5" build, and `rlphantom` (the Phantom's
-capacitive build) has never run on a real board. `tab5` is the M5Stack
-Tab5, experimental, and its C6 radio needs our firmware first; see
-[TAB5](TAB5.md). `tab5-paneltest` and `tab5-radiotest` are its bench
-builds.
-
-The DIYmalls JC2432W328C does not need its own environment: `cyd` and
-`cyd-fast` probe for its capacitive I²C touch controller at startup and fall
-back to the original CYD's resistive touch when that controller is absent.
-The named flasher option shares the existing ST7789 manifests.
+`cyd-fast-flood` is a bench build that feeds the scanner made-up traffic.
 
 **Don't know which screen you have?** Nobody can tell from the outside.
 For a 2.8" CYD, start with `cyd-fast`; a solid white screen means try
-`cyd`, then `cyd-ili9341`. For a 2.4" 240×320 CYD with an ST7789 and
-resistive touch, use `cyd24-st7789`; its touch controller shares the
-display bus, unlike the 2.8" profile.
+`cyd`, then `cyd-ili9341`.
 
 ## Build and flash
 
@@ -129,8 +88,8 @@ pio run -e cyd-fast -t upload
 ```
 
 Always name the environment with `-e`. A bare `pio run` builds the
-default set (`cyd`, `cyd-ili9341`, `awok`), and a bare `pio run -t upload`
-would try to flash all three to your one board.
+default set (one per board), and a bare `pio run -t upload`
+would try to flash all of them to your one board.
 
 The first build downloads the toolchain + libraries (~200 MB, takes
 a few minutes). Subsequent builds are quick.
@@ -141,20 +100,19 @@ If asked to select a serial port, pick the one labeled
 
 The serial console on the CYD builds runs at **2,000,000 baud**
 (`pio device monitor -e cyd-fast` picks that up from `platformio.ini`).
-At 115200 it reads as garbage. The AWOK uses 921600, and the ESP32-S3
-and C5 boards 115200.
+At 115200 it reads as garbage.
 
 At every start it prints the name, the board, the version and why it
 started. Type `HELP` for the commands worth knowing, `HELLO` for the
 greeting again in color, and `CRASH` for what to copy into a report after
-a crash. The S3, C5 and Tab5 boards drop their port while they restart, so
-a window opened late misses the greeting: `HELLO` brings it back.
+a crash.
 
 ## First boot
 
 The CYD will reboot and:
 1. Ask for a **touch calibration**: five targets, tap and hold each
-   for a second, then one more dot to check it landed. Boards updating
+   for a second, then one more dot to check it landed. (The capacitive
+   boards need none.) Boards updating
    from older firmware get a **SKIP** button that keeps the touch they
    had. Walk away and it carries on booting and asks again next time.
 2. Show the **SquachWatch splash** for about three seconds.
@@ -182,23 +140,6 @@ To verify the detector works:
 
 If a microSD card is inserted (and FAT32-formatted), every detection
 is also written to `squachwatch-<day>.log` on the card.
-
-## Elecrow CrowPanel Advance 7.0 (ESP32-S3, 800×480 RGB)
-
-Its own target, because nothing about it is a CYD:
-
-```sh
-pio run -e crowpanel7
-pio run -e crowpanel7 -t upload
-pio device monitor -b 115200
-```
-
-The console is a real UART through a CH340K (macOS needs WCH's driver);
-there is no native USB. No touch calibration on first boot: the GT911
-reports panel pixels. Power it from a supply that gives two amps -- the
-panel's backlight plus WiFi joining a network browned a unit out on a
-laptop port. See [CrowPanel notes](CROWPANEL7.md) for the pin map, why it
-draws 400×240 doubled, and what has and has not been tested.
 
 ## Troubleshooting
 
@@ -238,72 +179,12 @@ with the crash on it. Those are the things to put in a bug report.
 ## For developers
 
 - **Host tests:** `make -C test` builds and runs the decoder and logic
-  tests on your computer (just `g++` and `make`). CI runs them on every
-  push to master and on pull requests.
+  tests on your computer (just `g++` and `make`).
 - **Emulator:** `sim/` runs the firmware's real UI code on a PC and
   writes PNGs, so a screen change doesn't need a flash. See
   [sim/README.md](../sim/README.md); on Windows it runs inside WSL.
-- **The C5 has its own toolchain.** `nm-cyd-c5` uses a different
-  platform (pioarduino, Arduino 3.3) whose installer can break `pio`
-  for every other board. Build it with its own `PLATFORMIO_CORE_DIR`.
-  The same goes for `marauder-v8` and `tab5`.
-  The C5 boards and the Tab5 pin different releases of it (`platformio.ini`
-  says why), so give those two a folder each or it downloads again at every
-  switch. Run its first install from PowerShell: it refuses Git Bash.
-- **`marauder-v8` and `zlx-esp32-2` are two programs**, like the classic
-  boards: SquachWatch at `0x190000` and the updater at `0x10000`
-  (`partitions_updater_8mb.csv`). `python tools/flash_known.py COMx` builds
-  and writes both.
 - **One `pio run` at a time.** Two builds running at once can wipe
   each other's `.pio/build` folders.
-- **CI builds every board.** Each board in `tools/boards.json` builds on
-  its own runner, all at once, on every push and pull request. Build the
-  board you are working on locally; CI covers the rest.
-- **What to flash before a release:** `python tools/boards.py touched`
-  lists the boards that changed since the last release, and one board
-  per chip if shared code changed.
-
-### Adding a board
-
-1. An `[env:<name>]` in `platformio.ini`.
-2. One entry in `tools/boards.json`: chip, platform, flash size, and
-   `"status": "release"` to publish it or `"compile"` to only build it
-   in CI. The file's `_readme` explains each field.
-3. For a released board, also:
-   - `web-flasher/manifest-<name>.json`, its four files and offsets
-     (copy a board with the same chip);
-   - its `<option>` in `web-flasher/index.html`, with `data-keys="..."`:
-     the words people search for it by (maker, nicknames, codes, and
-     what it has, like keyboard, GPS, LoRa, battery);
-   - its name in `BOARDS` in `tools/install-counter/worker.js`, and the
-     counter redeployed (see its README).
-
-`python tools/boards.py check` says what is missing, and CI runs it.
-The release builds, signs, attaches and publishes the board from that
-entry; the release workflow itself needs no edit.
-
-### Community boards
-
-A board the maintainer does not own is a **community board**: its
-`boards.json` entry has `"owner": "<GitHub name>"`, the person who added it
-and tests it. Its `<option>` goes under the COMMUNITY BOARDS group in
-`web-flasher/index.html` with `data-owner="<same name>"`, and the flasher
-says "tested by <owner>, not by us".
-
-- **Never holds a release up.** A community board is always optional: if
-  it fails to build, it comes off that release's page and the rest ships.
-- **The owner tests it.** CI builds a test image of the board a pull
-  request is about (artifact `firmware-<env>`, written at 0x0, steps on
-  the run's Summary page). The pull request template asks for a photo or
-  clip, the start of the serial log, and what was tested.
-- **Shared code is the maintainer's to test.** The pull request's Build run
-  lists which bench boards to flash before merging (`boards.py touched`).
-- **Hidden for its first release.** A new board gets `"stage": "lab"`: it
-  ships, but the flasher offers it only under `?lab=1` until its owner has
-  flashed it from the page and confirmed. Then the `stage` line comes out.
-- **When nobody looks after it.** If its owner does not answer bug reports
-  for a release or two, set its `status` to `compile`: still built, off the
-  flasher, nothing deleted. It goes back when someone tests it again.
 
 ## Next steps
 

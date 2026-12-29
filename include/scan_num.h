@@ -60,15 +60,6 @@ inline bool uints(const char* s, unsigned* v, int n, char sep = ' ') {
     }
     return true;
 }
-inline bool ints(const char* s, int* v, int n) {
-    for (int k = 0; k < n; k++) {
-        long x = 0;
-        s = i(s, x);
-        if (!s) return false;
-        v[k] = (int)x;
-    }
-    return true;
-}
 
 
 }  // namespace ScanNum

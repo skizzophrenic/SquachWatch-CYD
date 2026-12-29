@@ -9,7 +9,7 @@
 
 #if defined(ARDUINO_ARCH_ESP32)
 // A run of one byte, or of none. Most of what is drawn is runs of a few pixels,
-// and a byte at a time they took six cycles each. The ESP32 and the S3 write a
+// and a byte at a time they took six cycles each. The ESP32 writes a
 // word to any address, so it goes four at a time and the last four lap over the
 // ones before them. A long one is worth a memset.
 static inline __attribute__((always_inline)) void run8(uint8_t* p, int32_t n, uint8_t c) {

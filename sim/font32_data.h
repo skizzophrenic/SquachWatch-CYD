@@ -1,6 +1,6 @@
 // SquachWatch-CYD emulator -- TFT_eSPI's font 4 (Font32rle.c), byte for byte, so
-// the emulator draws the Tab5's largest pet balloons with the glyphs the board
-// does. Regenerate from .pio/libdeps/tab5/TFT_eSPI/Fonts/Font32rle.c if it changes.
+// the emulator draws the glyphs the board does. Regenerate from
+// .pio/libdeps/cyd/TFT_eSPI/Fonts/Font32rle.c if it changes.
 #pragma once
 #define chr_hgt_f32 26
 #define baseline_f32 19

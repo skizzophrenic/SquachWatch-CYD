@@ -8,7 +8,7 @@
 //
 // Placed round Bluff Creek, the project's one example place (never any other
 // real location): the aircraft ~350 m north-east at 120 m, the pilot ~70 m
-// off the board. Used by the one-shot renderer and the web emulator alike.
+// off the board. Used by the one-shot renderer.
 #pragma once
 #include "detection.h"
 #include <string.h>

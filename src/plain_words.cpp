@@ -23,7 +23,6 @@ const char* name(DetectionType t, const char* vendor) {
         case DetectionType::EVILTWIN:    return "FAKE NETWORK";
         case DetectionType::IBEACON:     return "STORE BEACON";
         case DetectionType::HACKER:      return "HACKING GEAR";
-        case DetectionType::LORAWAN:     return "LORAWAN NETWORK";
         case DetectionType::MINE:        return "YOUR ALERT";
         case DetectionType::LISTENER:    return isRecorderVendor(vendor) ? "VOICE RECORDER" : "SMART SPEAKER";
         default:                         return "DEVICE";
@@ -45,20 +44,11 @@ const char* shortName(DetectionType t, const char* vendor) {
         case DetectionType::EVILTWIN:    return "FAKE WIFI";
         case DetectionType::IBEACON:     return "BEACON";
         case DetectionType::HACKER:      return "HACKER GEAR";
-        case DetectionType::LORAWAN:     return "LORAWAN";
         case DetectionType::LISTENER:    return isRecorderVendor(vendor) ? "RECORDER" : "SPEAKER";
         default:                         return name(t, vendor);
     }
 }
 
-Range range(int rssi) { return rssi >= -55 ? Range::CLOSE : rssi >= -74 ? Range::NEAR : Range::FAR; }
-const char* rangeWord(int rssi) {
-    switch (range(rssi)) {
-        case Range::CLOSE: return "VERY CLOSE";
-        case Range::NEAR:  return "NEAR";
-        default:           return "FAR";
-    }
-}
 const char* sureWord(Confidence c) {
     return c == Confidence::HIGH_CONF ? "SURE" : c == Confidence::MED_CONF ? "LIKELY" : "MAYBE";
 }

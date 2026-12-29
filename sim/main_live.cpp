@@ -18,13 +18,9 @@
 //               type name for that type's first profile ("T AIRTAG")
 //   Y           every profile: one "DETS <json>" line on stdout
 //   R           report current AppState on stderr
-//   P <cmd>     the virtual SquachMesh peer -- see meshsim.h for <cmd>.
-//               (P for peer: M was already touch-move.)
-//   B <n>       button boards: 1 next, 2 back a stop, 3 BACK, 0 press, 9 let go
-//   K           the peer's pickers: one "CAT <json>" line on stdout
 //   Q           quit
 //
-// Each emitted frame is:  "FRM <w> <h> <bytes> <state> <mesh>\n" followed by
+// Each emitted frame is:  "FRM <w> <h> <bytes> <state>\n" followed by
 // <bytes> of RGB888, row-major. The state rides along in the header
 // rather than being asked for separately, so a caller never has to
 // correlate a stdout frame with a stderr reply -- they'd race, and the
@@ -41,17 +37,12 @@
 #include "detection.h"
 #include "sim_touch.h"
 #include "sim_detections.h"
-#include "meshsim.h"
 
 // Defined by the firmware's main.cpp, which this target compiles.
 void setup();
 void loop();
-#if defined(CARDPUTER_ADV)
-void simCardKey(int what, bool down);
-#endif
 extern TFT_eSPI tft;
 extern AppState state;
-extern uint8_t  screenRotation;
 extern DetectionEngine engine;
 
 // pollTouch()'s XPT2046 defaults. These are `static` inside main.cpp so
@@ -74,17 +65,9 @@ static long imap(long x, long in_min, long in_max, long out_min, long out_max) {
 // land visibly in the wrong place -- a loud failure, not a silent one.
 static void screenToRaw(int sx, int sy, uint16_t& rawX, uint16_t& rawY) {
     const int w = tft.width(), h = tft.height();
-    const bool landscape = (screenRotation % 2) == 1;
-    const bool flipped   = screenRotation >= 2;
-
-    long px, py;
-    if (!landscape) {
-        px = flipped ? imap(sx, w, 0, RAW_X_MIN, RAW_X_MAX) : imap(sx, 0, w, RAW_X_MIN, RAW_X_MAX);
-        py = flipped ? imap(sy, h, 0, RAW_Y_MIN, RAW_Y_MAX) : imap(sy, 0, h, RAW_Y_MIN, RAW_Y_MAX);
-    } else {
-        py = flipped ? imap(sx, w, 0, RAW_Y_MIN, RAW_Y_MAX) : imap(sx, 0, w, RAW_Y_MIN, RAW_Y_MAX);
-        px = flipped ? imap(sy, 0, h, RAW_X_MIN, RAW_X_MAX) : imap(sy, h, 0, RAW_X_MIN, RAW_X_MAX);
-    }
+    // Landscape, the only way up there is.
+    long py = imap(sx, 0, w, RAW_Y_MIN, RAW_Y_MAX);
+    long px = imap(sy, h, 0, RAW_X_MIN, RAW_X_MAX);
     if (px < 0) px = 0;
     if (px > 4095) px = 4095;
     if (py < 0) py = 0;
@@ -101,23 +84,12 @@ static const char* stateName(AppState s) {
         case AppState::LOG: return "LOG";
         case AppState::SETTINGS: return "SETTINGS";
         case AppState::RAWSCAN: return "RAWSCAN";
-        case AppState::WATCH_ALERT: return "WATCH_ALERT";
         case AppState::DIAGNOSTICS: return "DIAGNOSTICS";
         case AppState::HUNT: return "HUNT";
         case AppState::COLOR_CHECK: return "COLOR_CHECK";
         case AppState::DETECTION_FILTER: return "DETECTION_FILTER";
-        case AppState::MESH_MENU: return "MESH_MENU";
-        case AppState::MESH_WARN: return "MESH_WARN";
         case AppState::BEACON_WARN: return "BEACON_WARN";
-        case AppState::SECURITY: return "SECURITY";
-        case AppState::LOCKED: return "LOCKED";
-        case AppState::PIN_ENTRY: return "PIN_ENTRY";
-        case AppState::SQUAD: return "SQUAD";
-        case AppState::UPDATE: return "UPDATE";
-        case AppState::WIFI_PASS: return "WIFI_PASS";
-        case AppState::MESH_PHRASE: return "MESH_PHRASE";
-        case AppState::MESH_COMPOSE: return "MESH_COMPOSE";
-        case AppState::DESK: return "DESK";
+        case AppState::KEYBOARD: return "KEYBOARD";
         case AppState::WATCH_LIST: return "WATCH_LIST";
         case AppState::BUSY_LIST: return "BUSY_LIST";
         default: return "?";
@@ -140,9 +112,7 @@ static void emitFrame() {
         rgb.push_back((uint8_t)((g << 2) | (g >> 4)));
         rgb.push_back((uint8_t)((b << 3) | (b >> 2)));
     }
-    // The virtual peer's status rides on the header for the same reason the
-    // state does, and last, because it is the one field with spaces in it.
-    printf("FRM %d %d %zu %s %s\n", w, h, rgb.size(), stateName(state), MeshSim::status());
+    printf("FRM %d %d %zu %s\n", w, h, rgb.size(), stateName(state));
     fwrite(rgb.data(), 1, rgb.size(), stdout);
     fflush(stdout);
 }
@@ -170,8 +140,6 @@ static const uint32_t STEP_MS = 33;
 
 int main() {
     SimClock::virtualTime = true;
-    // SQUACHSIM_ROTATE=1: rotation really turns the screen (see the shim).
-    TFT_eSPI::rotates = getenv("SQUACHSIM_ROTATE") != nullptr;
     setup();
 
     char line[128];
@@ -212,17 +180,6 @@ int main() {
             } else {
                 fprintf(stderr, "[detect] unknown profile: %s\n", arg);
             }
-#if defined(CARDPUTER_ADV)
-        } else if (cmd == 'B') {
-            const int k = atoi(line + 1);
-            simCardKey(k == 9 ? 0 : k, k != 9);
-#endif
-        } else if (cmd == 'P') {
-            MeshSim::command(line + 1);
-        } else if (cmd == 'K') {
-            // Answered at once on stdout, so a caller reads it like a header.
-            printf("CAT %s\n", MeshSim::catalog());
-            fflush(stdout);
         } else if (cmd == 'Y') {
             printf("DETS %s\n", simProfileCatalog());
             fflush(stdout);

@@ -1,6 +1,6 @@
 // SquachWatch-CYD -- one question panel for everything worth stopping for
 //
-// Settings, WHAT TO DETECT and SECURITY each ask before a tap that costs
+// Settings and WHAT TO DETECT each ask before a tap that costs
 // something. They ask the same way: what it WILL do, what it WON'T, a button
 // that goes through with it and one that does not, each saying what it does.
 #pragma once

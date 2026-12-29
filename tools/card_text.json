@@ -18,7 +18,7 @@
     { "key": "EVILTWIN", "label": "Evil twin", "kind": ["#ff4d6a", "#b56dff"], "head": "A fake copy of a WiFi network.", "why": "SAME NAME, DIFFERENT LOCK", "tip": "Don't join the open one. Use your phone's data instead." },
     { "key": "IBEACON", "label": "Proximity beacons", "kind": ["#00c8a0", "#6be0ff"], "head": "A store or venue beacon.", "why": "AN IBEACON BROADCAST", "tip": "Only apps you installed can use it. Check app permissions." },
     { "key": "HACKER", "label": "Hacking tools", "kind": ["#33ff99", "#00c8ff"], "head": "A wireless hacking tool.", "why": "A KNOWN TOOL NAME OR ADDRESS", "tip": "Usually a hobbyist. Watch for odd popups or WiFi drops." },
-    { "key": "LORAWAN", "label": "LoRaWAN", "kind": ["#00c8a0", "#33ff99"], "head": "A long-range sensor network.", "why": "A LORAWAN NETWORK PREFIX", "tip": "Meters and sensors report over it. Nothing to do." },
+    { "key": "GONE_18", "label": "", "kind": ["#ffffff", "#ffffff"], "head": "", "why": "", "tip": "" },
     { "key": "MINE", "label": "My alerts", "kind": ["#b56dff", "#dedbff"], "head": "A WiFi name you watch for.", "why": "MATCHES ONE OF MY ALERTS", "tip": "Anyone can name a network this. Check where it is." },
     { "key": "LISTENER", "label": "Smart speakers", "kind": ["#b56dff", "#ff71ce"], "head": "A smart speaker with mics.", "why": "A SMART-SPEAKER RADIO", "tip": "In a rental? Ask the host about it, or unplug it." }
   ],

@@ -1,6 +1,6 @@
 // SquachWatch-CYD — one set of plain words for what was caught
 //
-// The card, the LOG, the desk, HUNT and Settings each had their own: AXON,
+// The card, the LOG, HUNT and Settings each had their own: AXON,
 // AXON BODY, HIGH CONF, -48 dBm. What a device is, how close it is and how
 // sure the match is read the same everywhere now, from here.
 #pragma once
@@ -16,10 +16,6 @@ const char* shortName(DetectionType t, const char* vendor = nullptr);
 inline const char* name(const Detection& d)      { return name(d.type, d.vendor); }
 inline const char* shortName(const Detection& d) { return shortName(d.type, d.vendor); }
 
-// VERY CLOSE, NEAR or FAR. A guess from the signal, so three steps and no more.
-enum class Range : uint8_t { FAR, NEAR, CLOSE };
-Range       range(int rssi);
-const char* rangeWord(int rssi);
 
 // SURE, LIKELY or MAYBE.
 const char* sureWord(Confidence c);

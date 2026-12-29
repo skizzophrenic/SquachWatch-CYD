@@ -9,7 +9,6 @@
 #include "test_util.h"
 #include "blackbox.h"
 #include "clock.h"
-#include "gnss.h"
 #include <Arduino.h>     // millis(), as blackbox.cpp reads it
 #include <cstring>
 #include <cstdlib>
@@ -116,34 +115,6 @@ int main() {
         ck("the next write lands after it", s.n == 3 && s.first == 6003);
     }
 
-    suite("A sighting with a fresh position keeps it");
-    {
-        Gnss::reset();
-        BlackBox::noteDetection(det(6100), false);
-        Gnss::phone(414391000, -1236958000, 5, Clock::g_epoch, millis());
-        Detection longName = det(6101);
-        snprintf(longName.name, sizeof longName.name, "A NAME OF NINETEEN!");
-        BlackBox::noteDetection(longName, false);
-        BlackBox::noteDetection(det(6100), false);
-        struct P { int n; bool pos[3]; int32_t la, lo; char name[20]; } p = { 0, {}, 0, 0, "" };
-        BlackBox::forEachDetection([](const BlackBox::DetRecord& r, void* c) {
-            P& p = *(P*)c;
-            int32_t la, lo;
-            p.pos[p.n] = BlackBox::detPosition(r, la, lo);
-            if (p.n == 1) { p.la = la; p.lo = lo; memcpy(p.name, r.name, sizeof p.name); }
-            return ++p.n < 3;
-        }, &p);
-        ck("the two noted with a fix have a position", p.pos[0] && p.pos[1]);
-        ck("the one noted before it has none", !p.pos[2]);
-        ck("the position survives, west negative", p.la == 414391000 && p.lo == -1236958000);
-        ck("the name is cut to eleven to make room", strcmp(p.name, "A NAME OF N") == 0);
-        int32_t la = 0, lo = 0;
-        ck("lastPosition finds the device", BlackBox::lastPosition(det(6100).mac, (uint8_t)DetectionType::AIRTAG, la, lo) &&
-                                            la == 414391000 && lo == -1236958000);
-        ck("and nothing for one never seen with a fix", !BlackBox::lastPosition(det(9999).mac, (uint8_t)DetectionType::AIRTAG, la, lo));
-        Gnss::reset();
-    }
-
     suite("Crashes");
     {
         BlackBox::BootRecord b;
@@ -181,18 +152,6 @@ int main() {
         BlackBox::testReopen();
         s = walkDets();
         ck("and it writes over it cleanly", s.n == 1 && s.first == 7001);
-    }
-
-    suite("The wipe erases everything");
-    BlackBox::wipe();
-    BlackBox::testReopen();
-    ck("nothing kept", BlackBox::detectionsKept() == 0 && BlackBox::crashesKept() == 0 &&
-                       BlackBox::bootNumber() == 1);
-    {
-        uint8_t* f = BlackBox::testFlash();
-        bool blank = true;
-        for (uint32_t i = 0; i < 32u * 4096u; i++) if (f[i] != 0xFF) { blank = false; break; }
-        ck("every byte erased", blank);
     }
 
     return report();

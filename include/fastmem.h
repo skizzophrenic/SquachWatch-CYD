@@ -13,11 +13,7 @@
 //   - every start reads a few pieces at both speeds before going fast.
 //   - one small piece is read again every minute, against its sum at 40.
 //
-// Nothing here runs while a new version is on probation (ota_core.cpp): a
-// crash then would undo the update and blame the wrong thing.
-//
-// Classic ESP32 without PSRAM only. Every other board already reads at 80, or
-// has its own timing; there the calls do nothing.
+// In the emulator the calls do nothing.
 #pragma once
 #include <stdint.h>
 

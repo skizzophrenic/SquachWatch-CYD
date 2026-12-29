@@ -40,7 +40,7 @@ for d in data['devices']:
 L.append('};')
 # A device page in src/device_info.cpp with no lines here uses its type's, so
 # say which ones do. And nothing longer
-# than the watch shows on one or two lines.
+# than a small panel shows on one or two lines.
 import re
 dv = open(os.path.join(HERE, '..', 'src', 'device_info.cpp'), encoding='utf-8').read()
 titles = re.findall(r'\{\s*DetectionType::\w+,\s*"([^"]+)"', dv)
@@ -53,7 +53,7 @@ if missing:
 for r in data['types'] + data['devices']:
     for f, lim in (('head', 32), ('why', 30), ('tip', 62)):
         if len(r[f]) > lim:
-            raise SystemExit(f"{r.get('title', r.get('key'))}: {f} is {len(r[f])} long (the watch fits {lim})")
+            raise SystemExit(f"{r.get('title', r.get('key'))}: {f} is {len(r[f])} long (the panel fits {lim})")
 
 open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(L) + '\n')
 print('wrote', OUT, len(data['types']), 'types', sum(3 if d['title'].startswith('AXON BODY 2') else 1 for d in data['devices']), 'pages')

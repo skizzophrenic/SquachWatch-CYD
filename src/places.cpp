@@ -2,7 +2,6 @@
 #include "places.h"
 #include "cold_ram.h"
 #include <string.h>
-#include <math.h>
 
 namespace Places {
 
@@ -19,9 +18,6 @@ struct Place {
     uint32_t startMs;
     uint8_t  anchor[ANCHOR_N][6];
     uint8_t  anchorN;
-    bool     home;
-    bool     hasPos;
-    int32_t  lat7, lon7;
 };
 COLD_RAM Place    s_places[CAP];
 COLD_CLEAR(s_places);
@@ -30,8 +26,6 @@ uint8_t  s_newest  = 0;     // index of the current place
 uint8_t  s_nextId  = 1;
 uint32_t s_lastCheck = 0;
 uint8_t  s_awayChecks = 0;  // checks in a row that found the fingerprint gone
-bool     s_homeHeard = false;
-bool   (*s_homeFn)(const char*) = nullptr;
 
 Place* cur() { return s_placesN ? &s_places[s_newest] : nullptr; }
 
@@ -72,7 +66,6 @@ void startPlace(uint32_t nowMs) {
     if (s_nextId == 0) s_nextId = 1;
     p->startMs = nowMs;
     p->anchorN = strongest(nowMs, p->anchor);
-    p->home    = s_homeHeard;
     s_awayChecks = 0;
 }
 
@@ -93,15 +86,11 @@ void begin() { reset(); }
 
 void reset() {
     s_heardN = 0; s_placesN = 0; s_newest = 0; s_nextId = 1;
-    s_lastCheck = 0; s_awayChecks = 0; s_homeHeard = false;
-    // s_homeFn stays: it is wiring, not state.
+    s_lastCheck = 0; s_awayChecks = 0;
 }
 
-void setHomeCheck(bool (*isHome)(const char* ssid)) { s_homeFn = isHome; }
-
-void noteBssid(const uint8_t* bssid, int8_t rssi, const char* ssid, uint32_t nowMs) {
+void noteBssid(const uint8_t* bssid, int8_t rssi, uint32_t nowMs) {
     if (!bssid) return;
-    if (ssid && ssid[0] && s_homeFn && s_homeFn(ssid)) { s_homeHeard = true; if (Place* p = cur()) p->home = true; }
     int idx = -1, oldest = 0;
     for (uint8_t i = 0; i < s_heardN; i++) {
         if (memcmp(s_heard[i].bssid, bssid, 6) == 0) { idx = i; break; }
@@ -126,40 +115,12 @@ void noteBssid(const uint8_t* bssid, int8_t rssi, const char* ssid, uint32_t now
     }
 }
 
-static uint16_t metres(int32_t la1_7, int32_t lo1_7, int32_t la2_7, int32_t lo2_7) {
-    // The differences are taken in whole ten-millionths of a degree, exact,
-    // before anything is rounded to float; only the trig is single precision.
-    // These were the firmware's only double-precision sin/cos/asin, and they
-    // carried 6 KB of the double libm with them (measured 2026-12-02).
-    const double k = 3.14159265358979 / 180.0 / 1e7;
-    const float la1 = (float)(la1_7 * k), la2 = (float)(la2_7 * k);
-    const float dl = (float)((lo2_7 - lo1_7) * k), dp = (float)((la2_7 - la1_7) * k);
-    const float sp = sinf(dp / 2), sl = sinf(dl / 2);
-    const float h = sp * sp + cosf(la1) * cosf(la2) * sl * sl;
-    float m = 2.0f * 6371000.0f * asinf(sqrtf(h));
-    if (m > 65000.0f) m = 65000.0f;
-    return (uint16_t)m;
-}
-
-void noteFix(int32_t lat7, int32_t lon7, uint32_t nowMs) {
-    if (!s_placesN) startPlace(nowMs);
-    Place* p = cur();
-    if (!p->hasPos) { p->hasPos = true; p->lat7 = lat7; p->lon7 = lon7; return; }
-    // Moved NEW_PLACE_M from where this place began: a new place, here.
-    if (metres(p->lat7, p->lon7, lat7, lon7) >= NEW_PLACE_M) {
-        s_homeHeard = false;
-        startPlace(nowMs);
-        Place* q = cur(); q->hasPos = true; q->lat7 = lat7; q->lon7 = lon7;
-    }
-}
-
 void tick(uint32_t nowMs) {
     Place* p = cur();
     if (!p) return;
     if ((uint32_t)(nowMs - s_lastCheck) < CHECK_MS) return;
     s_lastCheck = nowMs;
-    // A place that never got a fingerprint cannot be left by WiFi; only a
-    // GPS fix (noteFix) moves on from it.
+    // A place that never got a fingerprint cannot be left.
     if (p->anchorN < MIN_ANCHORS) return;
     const uint8_t heard = anchorsHeard(*p, nowMs);
     const bool gone = heard * 4 <= p->anchorN;    // a quarter or less still here
@@ -169,22 +130,11 @@ void tick(uint32_t nowMs) {
     // or the next place would be empty and this one would never end.
     uint8_t probe[ANCHOR_N][6];
     if (strongest(nowMs, probe) < MIN_ANCHORS) return;
-    s_homeHeard = false;
     startPlace(nowMs);
 }
 
 uint8_t current() { const Place* p = cur(); return p ? p->id : 0; }
 uint32_t startMs(uint8_t id) { const Place* p = find(id); return p ? p->startMs : 0; }
-bool isHome(uint8_t id) { const Place* p = find(id); return p && p->home; }
-bool hasPos(uint8_t id) { const Place* p = find(id); return p && p->hasPos; }
-int32_t lat7(uint8_t id) { const Place* p = find(id); return p ? p->lat7 : 0; }
-int32_t lon7(uint8_t id) { const Place* p = find(id); return p ? p->lon7 : 0; }
-
-uint16_t distanceM(uint8_t a, uint8_t b) {
-    const Place* pa = find(a); const Place* pb = find(b);
-    if (!pa || !pb || !pa->hasPos || !pb->hasPos) return 0;
-    return metres(pa->lat7, pa->lon7, pb->lat7, pb->lon7);
-}
 
 uint8_t countBetweenMin(uint16_t fromMin, uint16_t toMin) {
     // Places begun inside the window, plus the one the window started in.
@@ -197,10 +147,6 @@ uint8_t countBetweenMin(uint16_t fromMin, uint16_t toMin) {
     return (uint8_t)(inside + (before ? 1 : 0));
 }
 
-void forceNew(uint32_t nowMs, bool home) { s_homeHeard = home; startPlace(nowMs); }
-void forceNewAt(uint32_t nowMs, int32_t la, int32_t lo, bool home) {
-    forceNew(nowMs, home);
-    Place* p = cur(); p->hasPos = true; p->lat7 = la; p->lon7 = lo;
-}
+void forceNew(uint32_t nowMs) { startPlace(nowMs); }
 
 }  // namespace Places

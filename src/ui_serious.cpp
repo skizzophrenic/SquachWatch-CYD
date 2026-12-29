@@ -1,24 +1,18 @@
 // SERIOUS MODE's screens. See serious.h.
+#include "version.h"
 #include "ui_cards.h"
 #include "plain_words.h"
 #include "serious.h"
 #include "clock.h"
 #include "detection.h"
 #include "detection_info.h"
-#include "privacy.h"
 #include "regulars.h"
-#include "squachy.h"
 #include "theme.h"
 #include "trail.h"
 #include "ui_clear.h"
-#ifndef SQW_STEPPING_STONE
 #include "what_to_do.h"
-#endif
 #include <Arduino.h>
 #include <TFT_eSPI.h>
-#ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "unknown"
-#endif
 
 namespace {
 // r and g in eighths, b in quarters: what an 8-bit frame can hold.
@@ -48,13 +42,6 @@ int segs(TFT_eSPI& t, int v, int x, int y, int h, uint16_t c) {       // -58, or
     t.fillRect(x, y + (h - k) / 2, w * 6 / 10, k, c); x += w * 6 / 10 + k;
     for (int d = 0; d < 2; d++, x += w + k) seg1(t, none ? 8 : SEG[d ? n % 10 : n / 10], x, y, w, h, k, c);
     return x - k - x0;
-}
-void clockSegs(TFT_eSPI& t, int a, int b, int cx, int y, int h, uint16_t c, bool lead0) {      // 18:42, centred on what is lit
-    const int w = h * 54 / 100, k = segK(h), all = 4 * w + 6 * k; const bool ten = a > 9 || lead0; const int air = !ten ? (a == 1 ? 2 * w : w + k) : a / 10 == 1 ? w - k : 0; int x = cx - (all + air) / 2;
-    if (ten) seg1(t, SEG[a / 10 % 10], x, y, w, h, k, c);
-    x += w + k; seg1(t, SEG[a % 10], x, y, w, h, k, c); x += w + k;
-    t.fillRect(x, y + h * 28 / 100, k, k, c); t.fillRect(x, y + h * 62 / 100, k, k, c); x += 2 * k;
-    seg1(t, SEG[b / 10 % 10], x, y, w, h, k, c); x += w + k; seg1(t, SEG[b % 10], x, y, w, h, k, c);
 }
 int segW(int h) { const int w = h * 54 / 100, k = h * 14 / 100 < 2 ? 2 : h * 14 / 100; return w * 6 / 10 + k + 2 * w + k; }
 int fitZ(const char* s, int w, int most) { int z = most; while (z > 1 && tw(s, z) > w) z--; return z; }
@@ -93,7 +80,7 @@ const Group GROUPS[] = {
     { "SMART GLASSES", T(D::META) },
     { "DRONES",        T(D::DRONE) },
     { "CAMERAS, MICS", T(D::CAMERA) | T(D::RING) | T(D::LISTENER) | T(D::RAVEN) },
-    { "MY ALERTS",     T(D::MINE) | T(D::LORAWAN) },
+    { "MY ALERTS",     T(D::MINE) },
 };
 const char* const SHORT[] = { "POLICE", "PLATES", "TRACKERS", "HACKING", "GLASSES", "DRONES", "CAMERAS", "MINE" };
 constexpr int GN = sizeof GROUPS / sizeof GROUPS[0];
@@ -106,16 +93,6 @@ namespace Serious {
 void palette() {
     Theme::BG = INK; Theme::TASKBAR = PAN; Theme::PURPLE = LIN; Theme::CYAN = TXT; Theme::PINK = AMB; Theme::VAPOR_PINK = MID;
     Theme::VAPOR_PURPLE = TXT; Theme::VAPOR_BLUE = COOL; Theme::VAPOR_YELLOW = AMB; Theme::GREEN = OKG; Theme::AMBER = AMB; Theme::RED = RED;
-}
-uint16_t look(uint16_t c) {
-    const uint8_t k = Settings::seriousLook(); if (!k) return c;
-    const int r = (c >> 11) * 255 / 31, g = (c >> 5 & 63) * 255 / 63, b = (c & 31) * 255 / 31, l = (r * 77 + g * 150 + b * 29) >> 8;
-    const bool hi0 = r > 200 && g < 60;      // the red of a warning, which has little light of its own
-    if (k == 1) { const int v = l < 80 ? l * 7 / 10 : 100 + (l - 80) * 155 / 160 + (hi0 ? 120 : 0); return (uint16_t)((v > 255 ? 31 : v < 0 ? 0 : v >> 3) << 11); }      // night red: brightness only
-    const int hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
-    if (hi - lo > 150) return (uint16_t)((r * 5 / 8) >> 3 << 11 | (g * 5 / 8) >> 2 << 5 | (b * 5 / 8) >> 3);      // a warning stays a strong colour on white
-    auto f = [&](int v) { const int o = 255 - l + (v - l) / 2; return o < 0 ? 0 : o > 255 ? 255 : o; };               // daylight: light turned over, colour kept
-    return (uint16_t)(f(r) >> 3 << 11 | f(g) >> 2 << 5 | f(b) >> 3);
 }
 void button(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool pressed) {
     char b[24]; const char* s = label; size_t n = strlen(s);
@@ -137,9 +114,8 @@ void boot(TFT_eSPI& t, uint32_t now, uint32_t startedAt) {
     auto row = [&](const char* a, const char* b, uint16_t c) { if (up >= (uint32_t)(i * 350)) { tx(t, a, m, y, kz, MID); bold(t, b, W - m - tw(b, kz) - 1, y, kz, c); } y += step; i++; };
     const bool wifi = wifiFramesSeen() > 0, bt = DetectionEngine::bleUp();
     row("WIFI", wifi ? "RUNNING" : "STARTING", wifi ? OKG : AMB); row("BLUETOOTH", bt ? "RUNNING" : "OFF", bt ? OKG : AMB);
-    row("SQUAD RADIO", Settings::meshTransmit() ? "ON" : "OFF", Settings::meshTransmit() ? AMB : OKG); row("ALERTS", Settings::minConfidence() == Confidence::LOW_CONF ? "ALL" : "FILTERED", Settings::minConfidence() == Confidence::LOW_CONF ? OKG : AMB);
+    row("ALERTS", Settings::minConfidence() == Confidence::LOW_CONF ? "ALL" : "FILTERED", Settings::minConfidence() == Confidence::LOW_CONF ? OKG : AMB);
     if (Clock::isSet()) snprintf(v, sizeof v, "%02u:%02u", Clock::hour(), Clock::minute()); row("CLOCK", Clock::isSet() ? v : "NOT SET", Clock::isSet() ? OKG : AMB);
-    uint8_t pct = 0; bool chg = false; if (uiClearBatteryNow(pct, chg)) { snprintf(v, sizeof v, "%u%%", pct); row("BATTERY", v, pct > 25 ? OKG : AMB); }
     const int f = (int)(up * (W - 2 * m) / 3000); pan(t, m, H - 12 * z, W - 2 * m, 4 * z, KEY); pan(t, m, H - 12 * z, f > W - 2 * m ? W - 2 * m : f, 4 * z, AMB);
 }
 
@@ -198,9 +174,8 @@ void home(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const uint8_t* 
     }
     if (low) return;
     // One line of state: what this board itself is doing.
-    y = bottom - hC - 3 - hS; char v[16]; Clock::formatUptime(v, sizeof v); uint8_t pct = 0; bool chg = false; const bool bat = uiClearBatteryNow(pct, chg);
-    snprintf(b, sizeof b, few ? "SQUAD %s" : "SQUAD RADIO %s", Settings::meshTransmit() ? "ON" : "OFF"); tx(t, b, m + 8, y + 3 * z, z, Settings::meshTransmit() ? AMB : MID);
-    if (bat) snprintf(b, sizeof b, few ? "BAT %u%%" : "BATTERY %u%%", pct); else if (slim) b[0] = 0; else snprintf(b, sizeof b, "UP %s", v); txr(t, b, W - m - 8, y + 3 * z, z, bat && pct <= 25 ? AMB : MID);
+    y = bottom - hC - 3 - hS; char v[16]; Clock::formatUptime(v, sizeof v);
+    snprintf(b, sizeof b, "UP %s", v); tx(t, b, m + 8, y + 3 * z, z, MID);
     y += hS; pan(t, m, y, W - 2 * m, hC); int mx = 8; for (int i = 0; i < 60; i++) if (air[i] > mx) mx = air[i];
     for (int i = 0; i < 60; i++) { const int v = air[(head + 1 + i) % 60], h = v * (hC - 12 * z) / mx, x0 = m + 6 + i * (W - 2 * m - 12) / 60, x1 = m + 6 + (i + 1) * (W - 2 * m - 12) / 60; t.fillRect(x0, y + hC - 3 - h, x1 - x0 - 1, h + 1, COOL); }
     tx(t, few ? "TRAFFIC, 1 HOUR" : "BLUETOOTH TRAFFIC, LAST HOUR", m + 8, y + 2 * z, z, DIM);
@@ -219,9 +194,7 @@ void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box*
     y += hA + 3; if (small) {                             // two lines: how long it has been with you or when, then the first step
         pan(t, m, y, W - 2 * m, bottom - y); if (c.nStops > 1) snprintf(b, sizeof b, "WITH YOU %u MIN, %u PLACES", (unsigned)Trail::spanMin(d), c.nStops); else txw(t, c.seen, m + 8, y + 4, 1, MID, W - 24);
         if (c.nStops > 1) bold(t, b, m + 8, y + 4, 1, AMB);
-#ifndef SQW_STEPPING_STONE   // no room for the words there
         wrap(t, Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step[0], m + 8, y + 16, 1, TXT, W - 24, 10, (bottom - y - 14) / 10);
-#endif
     }
     else {
         const bool tight = z > 1 && W > t.height(); const int hB = z == 1 ? 60 : tight ? 46 * z : 57 * z; pan(t, m, y, W - 2 * m, hB);
@@ -237,13 +210,11 @@ void alert(TFT_eSPI& t, const AlertSkin::Card& c, const Detection& d, const Box*
         snprintf(b, sizeof b, "%u MIN", (unsigned)Trail::spanMin(d)); row("WITH YOU", b, TXT); snprintf(b, sizeof b, "%u", c.nStops); row("PLACES", b, TXT); row("SEEN", c.seen, TXT); if (!tight) row("MATCH", c.conf, c.confLevel == 2 ? OKG : AMB);
         }
         y += hB + 3; pan(t, m, y, W - 2 * m, bottom - y, KEY); bold(t, "WHAT TO DO", m + 8, y + 5 * z, z, AMB);
-#ifndef SQW_STEPPING_STONE   // no room for the words there
         const char* const* s = Todo::card(d.type, DetectionInfo::titleFor(d.type, d.vendor, d.name)).step; int ly = y + 16 * z;
         for (int i = 0; i < 3; i++) {                 // a step that would be cut short is left for INFO
             const int need = wrap(t, s[i], 0, 0, z, TXT, W - 2 * m - 16, 0, -1); if (ly + need * 11 * z - 2 * z > bottom) break;
             wrap(t, s[i], m + 8, ly, z, TXT, W - 2 * m - 16, 11 * z, need); ly += need * 11 * z + z;
         }
-#endif
     }
     for (int i = 0; i < 5; i++) button(t, btn[i].x, btn[i].y, btn[i].w, btn[i].h, c.btn[i], c.sunk[i] || i == 0);
     if (c.queue) { snprintf(b, sizeof b, "SKIP +%u", c.queue); pan(t, queue.x, queue.y, queue.w, queue.h, AMB); txc(t, b, queue.x + queue.w / 2, queue.y + (queue.h - 7) / 2, 1, INK); }
@@ -274,33 +245,13 @@ void hunt(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const Hunt& h, 
 }
 
 void logRow(TFT_eSPI& t, const Detection& d, int y, int h, int w) {
-    pan(t, 3, y + 1, w - 10, h - 3); const bool old = d.restored; pan(t, 3, y + 1, 4, h - 3, old ? LIN : danger(d.type)); char ts[12], b[40], pv[40]; if (old) Clock::formatEpochStamp(d.firstSeen, ts, sizeof ts); else Clock::formatStamp(d.firstSeen, ts, sizeof ts);
-    const char* reg = Regulars::nameFor(d.mac); if (reg) snprintf(b, sizeof b, "%s", reg); else if (d.name[0]) snprintf(b, sizeof b, "%s", Privacy::name(d.name, pv, sizeof pv)); else Privacy::mac(b, sizeof b, d.mac);
+    pan(t, 3, y + 1, w - 10, h - 3); const bool old = d.restored; pan(t, 3, y + 1, 4, h - 3, old ? LIN : danger(d.type)); char ts[12], b[40]; if (old) Clock::formatEpochStamp(d.firstSeen, ts, sizeof ts); else Clock::formatStamp(d.firstSeen, ts, sizeof ts);
+    const char* reg = Regulars::nameFor(d.mac); if (reg) snprintf(b, sizeof b, "%s", reg); else if (d.name[0]) snprintf(b, sizeof b, "%s", d.name); else snprintf(b, sizeof b, "%02X:%02X:%02X:%02X:%02X:%02X", d.mac[0], d.mac[1], d.mac[2], d.mac[3], d.mac[4], d.mac[5]);
     const int cy = y + (h - 1) / 2; const uint16_t c1 = old ? DIM : TXT, c2 = old ? DIM : MID, c3 = old ? DIM : heat(d.rssi); char rs[6]; snprintf(rs, sizeof rs, "%d", d.rssi);
     if (h < 20) { tx(t, Plain::shortName(d), 11, cy - 3, 1, c1); txw(t, b, 72, cy - 3, 1, c2, w - 150); txr(t, rs, w - 14, cy - 3, 1, c3); txr(t, ts, w - 40, cy - 3, 1, c2); return; }
     const int k = h >= 36 ? 2 : 1, y2 = y + h - 4 - 7 * k;
     tx(t, Plain::shortName(d), 12, y + 3, 2, c1); txw(t, b, 12, y2, k, c2, w - 60 * k); txr(t, rs, w - 14, y2, k, c3); txr(t, ts, w - 14, y + (k > 1 ? 3 : 5), k, c2);
 }
-void desk(TFT_eSPI& t, const DetectionEngine& eng, int32_t leftMs, bool resting, int bottom) {
-    const bool H24 = Settings::clock24Hour(); const int W = t.width(), z = zOf(t), m = 4; const bool run = leftMs >= 0, low = t.height() < 200; pan(t, 0, 0, W, t.height(), INK); char b[48];
-    int near = 0, follow = 0; for (uint8_t i = 0; i < eng.logCount(); i++) { const Detection* d = eng.logAt(i); if (d && !d->restored && d->active) { near++; if (Trail::following(*d)) follow++; } }
-    const int hP = low ? 18 : 24 * z, top = 24, room = bottom - hP - 4 - top - (low ? 0 : 22 * z); int h = room, most = (W - 24) * 100 / 300; if (h > most) h = most;      // the digits: as big as the panel takes
-    const int y = top + (room - h) / 2, s = run ? leftMs / 1000 : 0; const uint16_t c = !run ? TXT : resting ? OKG : AMB;
-    if (run) clockSegs(t, s / 60, s % 60, W / 2, y, h, c, true); else if (Clock::isSet()) clockSegs(t, H24 ? Clock::hour() : (Clock::hour() + 11) % 12 + 1, Clock::minute(), W / 2, y, h, c, H24); else txc(t, "CLOCK NOT SET", W / 2, y + h / 2 - 7, fitZ("CLOCK NOT SET", W - 20, 3 * z), AMB);
-    if (run && Clock::isSet()) { snprintf(b, sizeof b, "%s, %02u:%02u", resting ? "BREAK" : "FOCUS", Clock::hour(), Clock::minute()); } else { Clock::formatDate(b, sizeof b); const size_t n = strlen(b); if (!H24 && Clock::isSet()) snprintf(b + n, sizeof b - n, "  %s", Clock::hour() > 11 ? "PM" : "AM"); }
-    if (!low) txc(t, b, W / 2, y + h + 8 * z, fitZ(b, W - 8, 2 * z), MID); else txc(t, b, W / 2, 6, 1, MID);
-    if (follow) snprintf(b, sizeof b, "%d FOLLOWING YOU", follow); else if (near) snprintf(b, sizeof b, "%d DETECTED", near); else strcpy(b, "NOTHING DETECTED");
-    const int Y = bottom - hP, k = fitZ(b, W - 24, low ? 1 : 2 * z); pan(t, m, Y, W - 2 * m, hP, follow ? RED : near ? KEY : PAN); bold(t, b, (W - tw(b, k)) / 2, Y + (hP - 7 * k) / 2, k, follow ? INK : TXT);
-}
-void logTop(TFT_eSPI& t, const DetectionEngine& eng, int top) {
-    int near = 0, follow = 0; for (uint8_t i = 0; i < eng.logCount(); i++) { const Detection* d = eng.logAt(i); if (d && !d->restored && d->active) { near++; if (Trail::following(*d)) follow++; } }
-    char b[24]; const int W = t.width(), room = W - 76;      // between the menu lines and the moon
-    if (follow) { snprintf(b, sizeof b, "%d FOLLOWING YOU", follow); if (tw(b, 1) > room) snprintf(b, sizeof b, follow > 9 ? "FOLLOWED" : "%d TAILING", follow); }
-    else if (near) snprintf(b, sizeof b, "%d DETECTED", near); else strcpy(b, room < 120 ? "NOTHING" : "NOTHING DETECTED");
-    const int k = fitZ(b, room, 2); if (follow) pan(t, 36, 0, W - 72, top - 2, RED);
-    bold(t, b, (W - tw(b, k)) / 2, (top - 2 - 7 * k) / 2, k, follow ? INK : near ? TXT : MID);
-}
-void logColors(uint16_t o[9]) { const uint16_t c[9] = { LIN, LIN, DIM, KEY, PAN, PAN, TXT, MID, DIM }; memcpy(o, c, sizeof c); }
 void logEmpty(TFT_eSPI& t, int top, int bottom) { txc(t, "NO DETECTIONS YET", t.width() / 2, (top + bottom) / 2 - 8, fitZ("NO DETECTIONS YET", t.width() - 20, 2), MID); }
 
 uint8_t info(TFT_eSPI& t, const InfoCard::Card& c, uint8_t page, Box out[3]) {
@@ -324,22 +275,15 @@ void tour(TFT_eSPI& t) {
     const int W = t.width(), H = t.height(), z = zOf(t); const bool slim = W / z < 235, low = H < 200;
     pan(t, 0, 0, W, H, INK);
     const int m = 5 * z; int y = m;
-    { const char* s = "SERIOUS MODE"; const int k = fitZ(s, W - 2 * m, 2 * z); bold(t, s, m, y, k, AMB); y += 9 * k; }
-    if (!low) { tx(t, slim ? "Four things to know" : "Four things and you know it all", m, y + 2 * z, z, MID); y += 12 * z; }
+    { const char* s = "SQUACHWATCH"; const int k = fitZ(s, W - 2 * m, 2 * z); bold(t, s, m, y, k, AMB); y += 9 * k; }
+    if (!low) { tx(t, slim ? "Three things to know" : "Three things and you know it all", m, y + 2 * z, z, MID); y += 12 * z; }
     static const char* const K[][3] = {
         { "SCAN", "Look at everything near you right now", "All that is near you" },
         { "LOG",  "What it caught, newest first",          "What it caught" },
-#if defined(STICKS3)
-        { "HOLD THE SIDE BUTTON", "Back to this home screen, from anywhere", "Home, from anywhere" },
-#elif SQW_GRID
-        { "MODE", "Live log, desk clock, radio tools",     "Every other screen" },
-#else
-        { "MODE", "Summary, live log or desk clock",       "Changes the screen" },
-#endif
         { "THE THREE LINES", "Top left: settings and help", "Top left: settings" },
     };
-    const int bh = low ? 18 : 24 * z, by = H - bh - 4, step = (by - y - 4) / 4;
-    for (int i = 0; i < 4; i++) {
+    const int bh = low ? 18 : 24 * z, by = H - bh - 4, step = (by - y - 4) / 3;
+    for (int i = 0; i < 3; i++) {
         const int yy = y + 3 + i * step, rh = 19 * z < step - 1 ? 19 * z : step - 1;
         // The names a size up where there is height for it.
         const int k = step >= 34 * z ? fitZ(K[i][0], W - 2 * m - 6 * z, 2 * z) : z, bar = k > z ? rh + 8 * k - 8 * z : rh;

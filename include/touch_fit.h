@@ -12,7 +12,7 @@
 //     calibration was taken in landscape. Taken in portrait, the corners it
 //     averaged came out nearly equal and the result was refused, or taken
 //     upside down, it came out inverted.
-//   - AWOK and the 3.5" used TFT_eSPI's calibrateTouch(), whose targets sit
+//   - the 3.5" used TFT_eSPI's calibrateTouch(), whose targets sit
 //     in the very corners -- under the lip of a case -- and whose result is
 //     only right in the rotation it was taken in, hence the 3.5" asking once
 //     per rotation.
@@ -140,7 +140,7 @@ inline Fit fromRanges(float aMin, float aMax, float bMin, float bMax, int w0, in
 }
 
 // TFT_eSPI's own calibration blob (what calibrateTouch() filled in, taken at
-// rotation `rot` on a w x h screen) as a Fit, so AWOK and 3.5" owners who
+// rotation `rot` on a w x h screen) as a Fit, so 3.5" owners who
 // skip keep the touch they had. Its convertRawXY() is linear in the raw
 // values, so three raw points pushed through it and solved back give the
 // same map exactly. p[1] and p[3] are spans, not end points -- that is how
@@ -172,7 +172,7 @@ inline bool fromTftEspi(const uint16_t* p, uint8_t rot, int w, int h, Fit& out) 
 //
 // INSET is the point of the exercise. The old targets sat 9 px or less from
 // the corners, and many of these boards live in cases whose lip covers
-// exactly that -- AWOK's worst of all -- so the finger pressed the case and
+// exactly that -- so the finger pressed the case and
 // the panel read something else. At 15% the target is 36 px in on a 240-px
 // side. The edges are extrapolated, which a linear digitiser makes exact.
 static const float INSET = 0.15f;

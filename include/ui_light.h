@@ -1,8 +1,7 @@
 // SquachWatch-CYD — STATUS LIGHT screen: everything about the RGB LED on
 // the back of the board, on one list. Reached from the APPEARANCE page.
 //
-// Same shape as the POWER SAVER screen, and for the same reason: a master
-// switch that gates the lot without discarding the individual choices, so
+// A master switch gates the lot without discarding the individual choices, so
 // the light can be set up while it is off and switched on once it is right.
 #pragma once
 #include <TFT_eSPI.h>
@@ -12,7 +11,6 @@ class DetectionEngine;
 enum class LightRow : uint8_t {
     ENABLED = 0,
     ALERTS,
-    MESSAGES,
     BRIGHTNESS,
     TEST,
     COUNT,

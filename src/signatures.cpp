@@ -1,7 +1,6 @@
 // SquachWatch-CYD — signature data tables and lookup functions
 // Sources per docs/DETECTIONS.md.
 #include "signatures.h"
-#include "say_hi.h"
 #include <string.h>
 #include <strings.h>   // strncasecmp
 
@@ -1194,11 +1193,6 @@ Confidence confidenceFor(DetectionType t) {
         // their own. This is the value a caller gets when nothing more
         // specific was established.
         case DetectionType::HACKER:
-        // The base grade, for a DevAddr of type 3 and up: eleven to seventeen
-        // bits of a 21-bit NetID reach the air, so the registry row it lands
-        // on is the likeliest owner and not the only possible one. Types 0-2
-        // carry the whole NetID and are graded HIGH where the sighting is made.
-        case DetectionType::LORAWAN:
         // Sonos by its own company ID, UUID or prefix: the maker is certain,
         // the microphone is likely (some Sonos have none). A HomePod's Siri
         // block is set HIGH where it is matched.
@@ -1242,8 +1236,7 @@ uint8_t confidencePercent(Confidence c) {
 // ordinary beacon, and only a frame that has a 222 is read any further.
 //
 // The settings or the handshake counter are what make it a pwnagotchi rather
-// than any other JSON in a beacon -- or another SquachWatch saying hi, which
-// sends neither (say_hi.cpp).
+// than any other JSON in a beacon.
 namespace {
 struct PwnJson {
     const uint8_t* f; uint32_t at; int32_t len;
@@ -1316,14 +1309,6 @@ bool pwnagotchiRead(const uint8_t* frame, uint32_t len, PwnHeard& out) {
     }
     h.mac[0] = (uint8_t)((h.mac[0] & 0xFC) | 0x02);
 
-    h.face = 0;
-    i = j.text("\"face\"");
-    if (i >= 0) {
-        char fc[24]; size_t n = 0;
-        while (i < j.len && j.ch(i) != '"' && n + 1 < sizeof fc) fc[n++] = (char)j.ch(i++);
-        fc[n] = '\0';
-        if (i < j.len && j.ch(i) == '"') h.face = SayHi::faceKey(fc);
-    }
     out = h;
     return true;
 }

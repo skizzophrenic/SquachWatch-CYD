@@ -18,14 +18,3 @@
 // backwards from the end of the list.
 #pragma once
 
-// Clamps `scroll` in place. `bodyH` is the height the rows are drawn into
-// and `rowH` the height of one, both in device pixels; `rows` is how many
-// there are in total.
-inline void uiClampScroll(int& scroll, int rows, int bodyH, int rowH, int slack = 2) {
-    if (scroll < 0) scroll = 0;
-    if (rowH <= 0) return;
-    const int visible = bodyH / rowH;
-    int most = rows - visible + slack;
-    if (most < 0) most = 0;
-    if (scroll > most) scroll = most;
-}

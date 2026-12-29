@@ -44,7 +44,7 @@ int main() {
     suite("Labels");
     ck("iPhone label", strcmp(rawBleKindLabel(RAW_KIND_IPHONE), "(iPhone?)") == 0);
     ck("none is (unnamed)", strcmp(rawBleKindLabel(RAW_KIND_NONE), "(unnamed)") == 0);
-    ck("every label is bracketed, so Privacy Mode leaves it be", rawBleKindLabel(RAW_KIND_ANDROID)[0] == '('
+    ck("every label is bracketed, as ours, not a name it sent", rawBleKindLabel(RAW_KIND_ANDROID)[0] == '('
        && rawBleKindLabel(RAW_KIND_SAMSUNG)[0] == '(' && rawBleKindLabel(RAW_KIND_AIRPODS)[0] == '('
        && rawBleKindLabel(RAW_KIND_APPLE)[0] == '(');
     return report();

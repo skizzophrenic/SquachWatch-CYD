@@ -11,7 +11,6 @@
 // the refusals: a frame that is nearly right, a name that never closes its
 // quote, a length that lies, bytes that are not text.
 #include "signatures.h"
-#include "say_hi.h"
 #include "test_util.h"
 #include <cstring>
 #include <cstdio>
@@ -76,12 +75,9 @@ int main() {
     ck("matches", pwnagotchiRead(f, len, h));
     ck("and reads the name back", strcmp(name, "pwnimus") == 0);
     ck("its handshake count is past byte 512, as in a real one", len > 640 && !memmem(f, 512, "pwnd_tot", 8));
-    ck("and the face it was making", h.face == SayHi::faceKey("(\xe2\x97\x95\xe2\x80\xbf\xe2\x80\xbf\xe2\x97\x95)") &&
-       !strcmp(SayHi::face(h.face).word, "AWAKE"));
     // They all beacon from de:ad:be:ef:de:ad, so two in a room were one row.
     ck("its address comes from its identity", h.mac[0] == 0xa2 && h.mac[1] == 0xb2 && h.mac[5] == 0xf6);
 
-    // The Tab5's radio chip passes on the first 600 bytes and no more.
     ck("the settings will do where the count is cut off", pwnagotchiRead(f, 600, h) && !strcmp(name, "pwnimus"));
 
     // An ordinary network name first, as an access point would send.

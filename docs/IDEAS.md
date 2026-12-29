@@ -25,24 +25,13 @@ good clip — walking around while the bar climbs.
 
 - **Detection streaks.** Days in a row with at least one detection, and the
   longest run ever. Almost free.
-- **A day chart.** Detections per hour for the last month, drawn on the desk.
+- **A day chart.** Detections per hour for the last month.
   Needs the black box, then it is tiny.
 - **Devices seen before.** "This tag has been near you on four different
   days." The genuinely useful one, and the one to be careful with: many
   trackers change their address, so it has to be tested before it is claimed.
   *Partly shipped in v1.19.0 as the regulars: a device seen on three
   different days gets a name on its LOG row.*
-
-## Faster frames on the ESP32-S3 boards
-
-The overlapped frame push (`frame_push.h`, v1.15.0) is off on both S3 boards:
-it drives the ESP32's SPI registers directly, and the S3 lays them out
-differently -- the watch's first frame through it came out white. They use the
-library's plain `pushSprite()` instead. On the Freenove S3 2.8" that is 40 ms a
-frame on the wire at 40 MHz against about 31 ms of actual bytes, the rest spent
-converting a line while the bus waits: 14-17 fps on the main screen. Porting
-the push to the S3's registers is worth roughly 5-8 fps there, and the watch
-gets it too. The clock is not the way: 80 MHz garbles that panel.
 
 ## Rules of thumb for anything here
 

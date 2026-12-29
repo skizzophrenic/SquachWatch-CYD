@@ -21,7 +21,7 @@ void uiDetFilterInit(TFT_eSPI& t, bool keepScroll = false);
 // background made of real data -- the skyline reacts to the log and the
 // trace across the bottom is live per-channel activity -- so it cannot be
 // drawn without one. This screen had no engine, so its background switch
-// simply had no SPECTRUM case, and the default arm quietly served digital
+// simply had no case for it, and the default arm quietly served digital
 // rain instead. Picking THE GIBSON and opening this screen changed the
 // background, which is a strange thing for a settings screen to do.
 void uiDetFilterTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);

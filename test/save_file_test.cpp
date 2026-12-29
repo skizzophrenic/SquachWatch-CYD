@@ -55,7 +55,7 @@ int main() {
     // Secrets, and what belongs to somebody else in the same store.
     const char* const never[][2] = {
         { "otawifi", "pass0" }, { "meshtalk", "phrase" }, { "meshtalk", "key" }, { "security", "hash" }, { "security", "salt" },
-        { "security", "dhash" }, { "wigle", "key" }, { "loradm", "priv" }, { "loranames", "n0" }, { "regulars", "r" },
+        { "security", "dhash" }, { "wigle", "key" }, { "wardrive", "on" }, { "loradm", "priv" }, { "loranames", "n0" }, { "regulars", "r" },
         { "settings", "loraChans" }, { "nvs.net80211", "sta.pswd" }, { "phy", "cal_data" }, { "launcher", "init" },
         { "clock", "last" }, { "sqwart", "shelf" }, { "ota", "v_app0" }, { "", "x" }, { "bruce", "pass" }, { "Settings", "pal" },
     };

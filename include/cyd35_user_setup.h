@@ -12,7 +12,7 @@
 // TFT_INVERSION_ON/TFT_RGB_ORDER combo below is a first guess, not a
 // verified one -- see main.cpp's PANEL_NEEDS_INVERSION comment for why
 // this header's TFT_INVERSION_ON/OFF define alone is dead code for
-// choosing polarity (a real bug found on AWOK: tft.invertDisplay() at
+// choosing polarity (tft.invertDisplay() at
 // runtime overwrites it unconditionally). If colors still look wrong,
 // PANEL_NEEDS_INVERSION in main.cpp is the one to flip, not this file
 // -- TFT_RGB_ORDER below is still live and worth trying too.
@@ -43,7 +43,7 @@
 // library -- an independent SPIClass fighting TFT_eSPI for the same
 // physical bus is what produced garbage reads and a free-running IRQ
 // when that was tried. TFT_eSPI drives its own CS once TOUCH_CS is
-// defined here, same as AWOK; no separate SCK/MOSI/MISO or IRQ pin
+// defined here; no separate SCK/MOSI/MISO or IRQ pin
 // needed for this path.
 #define TOUCH_CS  33
 

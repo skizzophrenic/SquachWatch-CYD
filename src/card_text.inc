@@ -39,8 +39,8 @@ static const CardType CARD_TYPES[] = {
     { "A store or venue beacon.", "AN IBEACON BROADCAST", "Only apps you installed can use it. Check app permissions.", 0x05B5, 0x6EDF },
     // HACKER
     { "A wireless hacking tool.", "A KNOWN TOOL NAME OR ADDRESS", "Usually a hobbyist. Watch for odd popups or WiFi drops.", 0x27F5, 0x05BF },
-    // LORAWAN
-    { "A long-range sensor network.", "A LORAWAN NETWORK PREFIX", "Meters and sensors report over it. Nothing to do.", 0x05B5, 0x27F5 },
+    // GONE_18
+    { "", "", "", 0xFFFF, 0xFFFF },
     // MINE
     { "A WiFi name you watch for.", "MATCHES ONE OF MY ALERTS", "Anyone can name a network this. Check where it is.", 0xB37F, 0xDEDF },
     // LISTENER

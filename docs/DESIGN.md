@@ -356,10 +356,8 @@ walked in order and the first match wins.
 
 ## 7. Colours and type (`include/theme.h`)
 
-The screens are black with one accent, picked by **LOOK** (FIELD, NIGHT RED or
-DAYLIGHT). `Theme::` holds the colour names the screens use, the per-type icons
-and the button and title-bar helpers; `src/ui_serious.cpp` maps them to the
-current look. Fonts are TFT_eSPI's own plus the larger faces in `include/`.
+The screens are black with one amber accent. `Theme::` holds the colour names the screens use, the per-type icons
+and the button and title-bar helpers; `src/ui_serious.cpp` sets them. Fonts are TFT_eSPI's own plus the larger faces in `include/`.
 
 ## 8. UI Module APIs
 
@@ -495,7 +493,7 @@ Per-section attribution lives in `docs/DETECTIONS.md`:
 
 ## 14. What's OUT of scope (v1.0)
 
-- No buzzer / audio alerts (The CYD contract. The one board with a buzzer on it, the CrowPanel 7, keeps it opt-in and off by default -- docs/CROWPANEL7.md.)
+- No buzzer / audio alerts (The CYD contract.)
 - No SD card logging
 - No GPS
 - No web UI / WiFi AP config portal
@@ -505,5 +503,4 @@ Per-section attribution lives in `docs/DETECTIONS.md`:
 
 These can land in v1.1+ if the user wants them.
 
-Several since have: SD card logging, over-the-air updates, and GPS on the
-T-Watch S3 Plus.
+One since has: SD card logging.

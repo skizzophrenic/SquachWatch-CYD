@@ -20,7 +20,7 @@
 namespace FrameProf {
 
 enum Slot : uint8_t {
-    PRE,      // loop start to the screen switch: touch, radio, OTA, mesh
+    PRE,      // loop start to the screen switch: touch, radio
     BG,       // the animated background
     SQUACHY,  // the mascot, or the visit / crowd standing in for him
     IDLE,     // the idle events (UFO, etc.)

@@ -1,16 +1,13 @@
 // SquachWatch-CYD — ALERT screen (see ui_alert.h).
 //
 // What the card knows (buildCard) and what its buttons do. The drawing is
-// elsewhere: ui_serious.cpp for the card, police_card.cpp for police gear.
-// The layout below places the buttons, the queue chip and the snooze chips for
-// the first of those; the other keeps its own.
+// in ui_serious.cpp; the layout below places the buttons, the queue chip and
+// the snooze chips for it.
 #include "ui_alert.h"
 #include "theme.h"
-#include "privacy.h"
 #include "signatures.h"
 #include "detection.h"
 #include "ignore_list.h"
-#include "tag_ring.h"
 #include "trail.h"
 #include "places.h"
 #include "regulars.h"
@@ -20,59 +17,43 @@
 #include "alert_skin.h"
 #include "plain_words.h"
 #include "detection_info.h"
-#include "police_card.h"
 #include <Arduino.h>
 
 // ---- state ------------------------------------------------------------
 static Detection s_last;
 static bool s_touched = false;
-static bool s_ringing = false;
 static bool s_watching = false;
-static bool s_redacted = false;
-static bool s_first = false, s_night = false, s_lastFree = false;
+static bool s_first = false;
+static const char* s_news = nullptr;   // a watched device: what happened, in place of the verdict
+static char s_newsWho[WatchList::LABEL_MAX + 1] = "";
 static bool s_spam = false;
-static uint16_t s_spamFakes = 0;
-static bool s_nowSure = false;      // it was a guess, and something has just proved it
 static bool s_ignored = false;      // IGNORE was tapped: the UNDO panel is up
 static uint8_t  s_queue = 0;
 static bool     s_picking = false;
 static char     s_chip[24] = "";
 static int      s_chipX = 0, s_chipY = 0, s_chipW = 0;   // as last drawn; 0 wide = not up
-static uint32_t s_alertStart = 0;
-static bool     s_byHand = false;  // opened from a LOG row: HUNT takes SNOOZE's slot on a tracker
-static void     ownerRowText(char* out, size_t n);   // the OWNER fact row, further down
 
-void uiAlertSetRinging(bool on)       { s_ringing = on; }
 void uiAlertSetWatching(bool on)      { s_watching = on; }
-void uiAlertSetRedacted(bool r)       { s_redacted = r; }
 void uiAlertSetFirst(bool first)      { s_first = first; }
-void uiAlertSetNight(bool night)      { s_night = night; }
-void uiAlertSetLastFree(bool lf)      { s_lastFree = lf; }
-void uiAlertSetSpam(bool spam, uint16_t fakes) { s_spam = spam; s_spamFakes = fakes; }
+void uiAlertSetSpam(bool spam)        { s_spam = spam; }
+void uiAlertSetWatchNews(const char* word, const char* name) { s_news = word; snprintf(s_newsWho, sizeof s_newsWho, "%s", name); }
 void uiAlertSetQueue(uint8_t n)       { s_queue = n; }
 void uiAlertSetChip(const char* s)    { snprintf(s_chip, sizeof s_chip, "%s", s); }
-void uiAlertSetByHand(bool on)        { s_byHand = on; }
 void uiAlertSetSnoozePicking(bool on) { s_picking = on; }
 bool uiAlertSnoozePicking()           { return s_picking; }
-void uiAlertSetSnoozePick(const char*, uint16_t) {}
-#if defined(CYD_GPS)
-void uiAlertSetPlace(bool, int32_t, int32_t, bool) {}
-#endif
 bool uiAlertTouched()   { return s_touched; }
 void uiAlertNoteTouch() { s_touched = true; }
 
 void uiAlertInit(TFT_eSPI& t, const Detection& d) {
     s_last = d;
-    s_first = s_night = s_lastFree = s_spam = false;
-    s_nowSure = (d.told & TOLD_SURER) && d.conf == Confidence::HIGH_CONF;
+    s_first = s_spam = false;
+    s_news = nullptr;
     s_ignored = false;
     s_queue = 0;
     s_chip[0] = 0; s_chipW = 0;
     s_picking = false;
     s_watching = false;
     s_touched = false;
-    s_alertStart = millis();
-    s_byHand = false;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
@@ -126,40 +107,17 @@ static void btnRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
 static bool inRect(int x, int y, int bx, int by, int bw, int bh, int slop = 0) {
     return x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop;
 }
-// Police gear has a card of its own (police_card.h). One opened from a LOG row
-// keeps the usual card, with IGNORE, WATCH and the facts; so does a spam flood.
-static bool police() { return !s_spam && PoliceCard::is(s_last); }
-// Still being heard. A card that came up by itself is news even if the gear has
-// just gone quiet; one opened from the LOG says which it is.
-static bool policeLive() { return !s_byHand || (s_last.active && !s_last.restored); }
-bool uiAlertPolice() { return police() && !s_byHand; }
 static bool hitSlot(int x, int y, int w, int h, int i) {
-    if (police()) {      // HUNT, SNOOZE, and INFO on the box that says what it does
-        int bx, by, bw, bh; const PoliceCard::Button b = i == 0 ? PoliceCard::HUNT : i == 2 ? PoliceCard::SNOOZE : PoliceCard::MEANS;
-        return i != 1 && i != 3 && PoliceCard::rect(b, w, h, bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 1);
-    }
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; btnRect(L, i, bx, by, bw, bh);
     return inRect(x, y, bx, by, bw, bh, 2);
 }
 
-static bool ringShown() { return TagRing::canRing(s_last.type); }
-bool uiAlertRingShown() { return ringShown(); }
-bool uiAlertHitRing(int x, int y, int w, int h)     { return ringShown() && hitSlot(x, y, w, h, 0); }
-// HUNT lives in slot 3 on one of those opened by hand (slot 1 is RING).
-static bool huntInSnoozeSlot() { return s_byHand && ringShown(); }
-bool uiAlertHitHunt(int x, int y, int w, int h)     { return (!ringShown() && hitSlot(x, y, w, h, 0)) || (huntInSnoozeSlot() && hitSlot(x, y, w, h, 2)); }
+bool uiAlertHitHunt(int x, int y, int w, int h)     { return hitSlot(x, y, w, h, 0); }
 bool uiAlertHitWatch(int x, int y, int w, int h)    { return hitSlot(x, y, w, h, 1); }
-bool uiAlertHitSnooze(int x, int y, int w, int h)   { return !huntInSnoozeSlot() && hitSlot(x, y, w, h, 2); }
+bool uiAlertHitSnooze(int x, int y, int w, int h)   { return hitSlot(x, y, w, h, 2); }
 bool uiAlertHitIgnore(int x, int y, int w, int h)   { return hitSlot(x, y, w, h, 3); }
 bool uiAlertHitMoreInfo(int x, int y, int w, int h) { return hitSlot(x, y, w, h, 4); }
-bool uiAlertRingCentre(int w, int h, int& cx, int& cy) {
-    if (!ringShown()) return false;
-    const Lay L = layoutFor(w, h);
-    int bx, by, bw, bh; btnRect(L, 0, bx, by, bw, bh);
-    cx = bx + bw / 2; cy = by + bh / 2;
-    return true;
-}
 
 // The SKIP +N chip (skips every waiting card): top right of the header (its own row when narrow).
 static void queueRect(const Lay& L, int& bx, int& by, int& bw, int& bh) {
@@ -177,8 +135,7 @@ static void drawChip(TFT_eSPI& t) {
     s_chipW = 0;
     if (s_queue || !s_chip[0] || s_picking) return;
     int bx, by, bw, bh;
-    if (police()) PoliceCard::rect(PoliceCard::GOT_IT, t.width(), t.height(), bx, by, bw, bh);
-    else btnRect(layoutFor(t.width(), t.height()), 4, bx, by, bw, bh);
+    btnRect(layoutFor(t.width(), t.height()), 4, bx, by, bw, bh);
     t.setTextFont(1);
     t.setTextSize(1);
     s_chipW = t.textWidth(s_chip) + 12;
@@ -193,14 +150,12 @@ static void drawChip(TFT_eSPI& t) {
 bool uiAlertHitQueue(int x, int y, int w, int h) {
     if (s_chipW && inRect(x, y, s_chipX, s_chipY, s_chipW, CHIP_H, 2)) return true;
     if (!s_queue) return false;
-    if (police()) { int bx, by, bw, bh; return PoliceCard::rect(PoliceCard::QUEUE, w, h, bx, by, bw, bh) && inRect(x, y, bx, by, bw, bh, 3); }
     const Lay L = layoutFor(w, h);
     int bx, by, bw, bh; queueRect(L, bx, by, bw, bh);
     return inRect(x, y, bx, by, bw, bh, 6);
 }
 
 // The snooze chips, over the facts block.
-static const char* const SNZ[4] = { "10 MIN", "30 MIN", "1 HOUR", "4 HOURS" };
 static void chipRect(const Lay& L, int i, int& bx, int& by, int& bw, int& bh) {
     const int gap = L.compact ? 2 : 4;
     if (L.tall) {   // two by two
@@ -263,33 +218,11 @@ static void drawIgnored(TFT_eSPI& t) {
     }
 }
 
-uint8_t uiAlertStops(int w, int h, int16_t* xs, int16_t* ys, uint8_t cap) {
-    if (s_ignored && cap >= 2) {   // UNDO, then OK
-        for (int i = 0; i < 2; i++) { int bx, by, bw, bh; undoRect(w, h, i, bx, by, bw, bh); xs[i] = (int16_t)(bx + bw / 2); ys[i] = (int16_t)(by + bh / 2); }
-        return 2;
-    }
-    if (police()) {      // GOT IT first: it is what the key does nine times in ten
-        static const PoliceCard::Button B[] = { PoliceCard::GOT_IT, PoliceCard::HUNT, PoliceCard::SNOOZE, PoliceCard::MEANS, PoliceCard::QUEUE };
-        uint8_t n = 0; int bx, by, bw, bh;
-        for (PoliceCard::Button b : B) if (n < cap && (b != PoliceCard::QUEUE || s_queue) && PoliceCard::rect(b, w, h, bx, by, bw, bh)) { xs[n] = (int16_t)(bx + bw / 2); ys[n] = (int16_t)(by + bh / 2); n++; }
-        return n;
-    }
-    const Lay L = layoutFor(w, h);
-    uint8_t n = 0;
-    for (int i = 0; i < 5 && n < cap; i++) {
-        int bx, by, bw, bh; btnRect(L, i, bx, by, bw, bh);
-        xs[n] = (int16_t)(bx + bw / 2); ys[n] = (int16_t)(by + bh / 2); n++;
-    }
-    if (s_queue && n < cap) {
-        int bx, by, bw, bh; queueRect(L, bx, by, bw, bh);
-        xs[n] = (int16_t)(bx + bw / 2); ys[n] = (int16_t)(by + bh / 2); n++;
-    }
-    return n;
-}
 
 // ---- the verdict ---------------------------------------------------------
 enum class Verdict : uint8_t { NEW, MET, FOLLOWING, SPAM };
 static Verdict verdictOf(const Detection& d) {
+    if (s_news) return Verdict::NEW;      // the words are s_news
     if (s_spam) return Verdict::SPAM;
     if (Trail::following(d)) return Verdict::FOLLOWING;
     if (Regulars::nameFor(d.mac)) return Verdict::MET;
@@ -303,17 +236,8 @@ static const char* verdictWord(Verdict v) {
         default:                 return s_first ? "FIRST EVER" : "NEW";
     }
 }
-// ---- small helpers ----------------------------------------------------------
-static void sysText(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint16_t bg, int size = 1) {
-    t.setTextFont(1); t.setTextSize(size); t.setTextWrap(false);
-    t.setTextColor(col, bg); t.setCursor(x, y); t.print(s);
-}
 static void stampOf(uint16_t minOfUptime, char* out, size_t n) {
     Clock::formatStamp((uint32_t)minOfUptime * 60000u, out, n);
-}
-static void kmText(uint16_t m, char* out, size_t n) {
-    if (m >= 1000) snprintf(out, n, "%u.%u KM", (unsigned)(m / 1000), (unsigned)((m % 1000) / 100));
-    else           snprintf(out, n, "%u M", (unsigned)m);
 }
 
 // The row this card is about, re-read from the engine so the signal and the
@@ -325,108 +249,36 @@ static void refresh(const DetectionEngine& eng) {
     }
 }
 
-// The snooze chips, over either card.
-static void drawSnoozeChips(TFT_eSPI& t, const Lay& L) {
-    int bx, by, bw, bh; chipRect(L, 0, bx, by, bw, bh);
-    t.fillRect(0, by - 14, L.w, L.btnY - by + 13, Theme::BG);
-    sysText(t, bx, by - 11, "QUIET THIS ONE FOR:", Theme::AMBER, Theme::BG, 1);
-    for (int i = 0; i < 4; i++) {
-        chipRect(L, i, bx, by, bw, bh);
-        Theme::drawButton(t, bx, by, bw, bh, SNZ[i], false, 1);
-    }
-}
 
-// ---- the card as data (alert_skin.h) ---------------------------------
-// The OWNER fact row, trackers only: what the tag's own advert says. Empty for
-// anything that is not a tracker (phones and cameras have no owner state).
-static void ownerRowText(char* out, size_t n) {
-    out[0] = 0;
-    if (!TagRing::canRing(s_last.type) && s_last.type != DetectionType::AIRTAG && s_last.type != DetectionType::SAMSUNG_TAG &&
-        s_last.type != DetectionType::GOOGLE_TAG && s_last.type != DetectionType::TILE) return;
-    if (s_last.owner == OWNER_AWAY) {
-        const uint16_t mins = (uint16_t)((uint16_t)(millis() / 60000u) - s_last.ownerMin);
-        if (mins >= 120) snprintf(out, n, "AWAY %u H", (unsigned)(mins / 60));
-        else if (mins >= 2) snprintf(out, n, "AWAY %u MIN", (unsigned)mins);
-        else snprintf(out, n, "AWAY");
-    } else if (s_last.owner == OWNER_WITH) snprintf(out, n, "WITH OWNER");
-    else if (s_last.type == DetectionType::TILE) snprintf(out, n, "NOT BROADCAST");   // Tile says nothing about it
-    else if (s_last.type == DetectionType::SAMSUNG_TAG) snprintf(out, n, "NOT READ YET");   // its bits are not decoded yet
-    else snprintf(out, n, "NOT SET UP");   // an AirTag or Find Hub tag with no owner frame: never paired
-}
-static void ownerAndMet(Verdict v, char* own, size_t on, bool& away, char* met, size_t mn) {
-    own[0] = 0; away = false;
-    if (s_last.owner == OWNER_AWAY) {
-        away = true;
-        const uint16_t mins = (uint16_t)((uint16_t)(millis() / 60000u) - s_last.ownerMin);
-        if (mins >= 120) snprintf(own, on, "AWAY %u H", (unsigned)(mins / 60));
-        else if (mins >= 2) snprintf(own, on, "AWAY %u MIN", (unsigned)mins);
-        else snprintf(own, on, "AWAY");
-    } else if (s_last.owner == OWNER_WITH) snprintf(own, on, "WITH OWNER");
-    else if (s_last.owner == OWNER_NONE) snprintf(own, on, "NOT SET UP");
-    if (v == Verdict::SPAM) snprintf(met, mn, "%u FAKES", (unsigned)s_spamFakes);
-    else if (s_nowSure) snprintf(met, mn, "NOW SURE");
-    else if (const char* nm = Regulars::nameFor(s_last.mac)) snprintf(met, mn, "%s, %u DAYS", nm, (unsigned)Regulars::daysFor(s_last.mac));
-    else if (s_night) snprintf(met, mn, "AT NIGHT");
-    else if (s_lastFree) snprintf(met, mn, "LAST FREE ALERT");
-    else snprintf(met, mn, "NEVER MET");
-    for (char* p = met; *p; p++) if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);
-}
 static void buildCard(AlertSkin::Card& c, Verdict v) {
     memset(&c, 0, sizeof c);
     c.verdict = (AlertSkin::Verdict)v;
-    c.verdictWord = verdictWord(v);
+    c.verdictWord = s_news ? s_news : verdictWord(v);
     c.typeLabel = Plain::name(s_last);
     c.typeShort = Plain::shortName(s_last);
-    c.type = s_last.type;
-    c.gadget = Theme::gadgetOf(s_last);
-    ownerAndMet(v, c.owner, sizeof c.owner, c.ownerAway, c.met, sizeof c.met);
-    ownerRowText(c.ownerRow, sizeof c.ownerRow);
-    // the stops: to scale when every leg has a distance, evenly otherwise
+    // the stops
     const uint8_t n = s_last.stops;
     c.nStops = n;
-    c.hereLast = n && s_last.stopPlace[n - 1] == Places::current();
-    uint16_t legM[Detection::STOPS_N] = { 0, 0, 0 };
-    bool scaled = n >= 2; uint32_t total = 0;
-    for (uint8_t i = 1; i < n; i++) { legM[i] = Places::distanceM(s_last.stopPlace[i - 1], s_last.stopPlace[i]); if (!legM[i]) scaled = false; total += legM[i]; }
-    uint32_t acc = 0;
     for (uint8_t i = 0; i < n; i++) {
         AlertSkin::Stop& st = c.stops[i];
-        if (n == 1) st.pos = 1000;
-        else if (scaled && total) { acc += legM[i]; st.pos = (int16_t)(acc * 1000 / total); }
-        else st.pos = (int16_t)(i * 1000 / (n - 1));
         stampOf(s_last.stopFirstMin[i], st.time, sizeof st.time);
-        const bool here = i == n - 1 && c.hereLast;
-        if (Places::isHome(s_last.stopPlace[i])) snprintf(st.place, sizeof st.place, "HOME");
-        else if (here) snprintf(st.place, sizeof st.place, "HERE");
+        const bool here = i == n - 1 && s_last.stopPlace[i] == Places::current();
+        if (here) snprintf(st.place, sizeof st.place, "HERE");
         else snprintf(st.place, sizeof st.place, "PLACE %u", (unsigned)(i + 1));
         const uint16_t stay = (uint16_t)(s_last.stopLastMin[i] - s_last.stopFirstMin[i]);
         snprintf(st.dwell, sizeof st.dwell, here ? "%u MIN+" : "%u MIN", (unsigned)stay);
-        if (i && legM[i]) kmText(legM[i], st.leg, sizeof st.leg);
     }
-    // the reasons
-    const uint16_t span = Trail::spanMin(s_last);
     const int8_t tr = Trail::trend(s_last);
-    snprintf(c.ticks[0].label, sizeof c.ticks[0].label, "AWAY");
-    c.ticks[0].on = s_last.owner == OWNER_AWAY;
-    snprintf(c.ticks[1].label, sizeof c.ticks[1].label, "EVERY STOP");
-    c.ticks[1].on = s_last.stops >= 2 && Trail::atEveryStop(s_last);
-    snprintf(c.ticks[2].label, sizeof c.ticks[2].label, "%u MIN", (unsigned)span);
-    c.ticks[2].on = span >= Trail::FOLLOW_MIN;
-    snprintf(c.ticks[3].label, sizeof c.ticks[3].label, "%s", Plain::trendWord(tr));
-    c.ticks[3].on = tr > 0;
-    // the last minute of signal, oldest first
-    c.sparkN = s_last.sparkCount;
-    for (uint8_t i = 0; i < c.sparkN; i++) c.spark[i] = Trail::sparkAt(s_last, (uint8_t)(c.sparkN - 1 - i));
     c.rssi = s_last.rssi;
     c.trend = Plain::trendWord(tr);
     c.trendUp = tr > 0;
     // the facts
     char up[20];
-    const char* src = s_redacted ? "LOCKED" : vendorText(s_last);
+    const char* src = vendorText(s_last);
     size_t i = 0; for (; src[i] && i + 1 < sizeof up; i++) up[i] = (src[i] >= 'a' && src[i] <= 'z') ? (char)(src[i] - 32) : src[i]; up[i] = 0;
-    char pv[40];
-    const char* nm = (s_last.name[0] && !s_redacted) ? Privacy::name(s_last.name, pv, sizeof pv) : "";
-    snprintf(c.who, sizeof c.who, "%s %s", up, nm);
+    const char* nm = s_last.name;
+    if (s_news) snprintf(c.who, sizeof c.who, "%s", s_newsWho);      // the name on the watch list
+    else snprintf(c.who, sizeof c.who, "%s %s", up, nm);
     char first[12], last[12];
     const uint32_t now = millis();
     if (s_last.restored) Clock::formatEpochStamp(s_last.firstSeen, first, sizeof first);
@@ -434,28 +286,17 @@ static void buildCard(AlertSkin::Card& c, Verdict v) {
     if (s_last.active && now - s_last.lastSeen < 5000) snprintf(last, sizeof last, "NOW");
     else Clock::formatStamp(s_last.lastSeen, last, sizeof last);
     snprintf(c.seen, sizeof c.seen, "FIRST %s  LAST %s  x%u", first, last, (unsigned)s_last.hits);
-    // How sure, and why. The why is the short line the INFO card leads with.
     c.conf = Plain::sureWord(s_last.conf);
-    const DetectionInfo::CardLines say = DetectionInfo::cardLines(s_last.type, s_last.vendor, nm);
-    if (s_nowSure) snprintf(c.match, sizeof c.match, "NOW SURE. IT WAS A GUESS BEFORE.");
-    else if (s_last.type == DetectionType::UNKNOWN) snprintf(c.match, sizeof c.match, "%s", say.why);
-    else snprintf(c.match, sizeof c.match, "%s: %s", c.conf, say.why);
-    c.todo = say.tip;
-    c.range = Plain::rangeWord(s_last.rssi);
     c.confLevel = s_last.conf == Confidence::HIGH_CONF ? 2 : s_last.conf == Confidence::MED_CONF ? 1 : 0;
     // the buttons
     const bool already = IgnoreList::contains(s_last.mac);
-    static const char* const HOT[5] = { nullptr, "WATCH", "SNOOZE", "IGNORE", "INFO" };
     c.queue = s_queue;
-    c.btn[0] = ringShown() ? "RING" : "HUNT"; c.hot[0] = c.btn[0];
+    c.btn[0] = "HUNT";
     c.btn[1] = s_watching ? "STOP WATCH" : "WATCH";      // what a tap does: WATCHING did not say how to stop
-    c.btn[2] = huntInSnoozeSlot() ? "HUNT" : "SNOOZE";
+    c.btn[2] = "SNOOZE";
     c.btn[3] = already ? "MUTED" : "IGNORE";
     c.btn[4] = "INFO";
-    for (int k = 1; k < 5; k++) c.hot[k] = HOT[k];
-    if (s_watching) c.hot[1] = "STOP";
-    c.hot[2] = c.btn[2];
-    c.sunk[0] = s_ringing; c.sunk[1] = s_watching; c.sunk[3] = already;
+    c.sunk[1] = s_watching; c.sunk[3] = already;
     c.picking = s_picking;
 }
 
@@ -467,14 +308,6 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
     refresh(eng);
 
     const Verdict v = verdictOf(s_last);
-    if (police()) {
-        AlertSkin::Card c; buildCard(c, v);
-        PoliceCard::draw(t, now, { &c, &s_last, s_alertStart, policeLive(), s_byHand });
-        if (s_picking) drawSnoozeChips(t, L);
-        drawChip(t);
-        if (infoPending) Theme::drawInfoPanel(t, w, h, now, infoTypeName, infoText);
-        return;
-    }
     AlertSkin::Card c; buildCard(c, v);
     Serious::Box b[5], sn[4], qb;
     for (int i = 0; i < 5; i++) btnRect(L, i, b[i].x, b[i].y, b[i].w, b[i].h);

@@ -9,10 +9,10 @@ static const char MAGIC[9] = "SQWSAVE1";
 Keep rule(const char* ns, const char* key) {
     if (!ns || !key) return Keep::NO;
     if (!strcmp(ns, "settings")) {
-        // LoRa channels carry their keys.
+        // Left by older firmware: channels with their keys.
         if (!strcmp(key, "loraChans")) return Keep::NO;
-        // How this panel is wired and which way up it sits.
-        static const char* const WIRED[] = { "inv", "rgbswap", "colorchk", "rot", "t5chk", "t5flip" };
+        // How this panel is wired.
+        static const char* const WIRED[] = { "inv", "rgbswap", "colorchk" };
         for (const char* w : WIRED) if (!strcmp(key, w)) return Keep::SAME_BOARD;
         return Keep::YES;
     }
@@ -23,10 +23,10 @@ Keep rule(const char* ns, const char* key) {
         "squachwatch",    // the counts
         "dex", "bingo", "enc", "bootintro", "sqadv",
         "ignore", "myalerts", "watch",
-        "htpshow", "theater", "sqspec", "wardrive",
+        "htpshow", "theater",
     };
     for (const char* m : MINE) if (!strcmp(ns, m)) return Keep::YES;
-    static const char* const TOUCH[] = { "touchcal", "touchfit", "fn32cal", "fn32fit", "cyd35touch", "awoktouch" };
+    static const char* const TOUCH[] = { "touchcal", "touchfit", "cyd35touch" };
     for (const char* t : TOUCH) if (!strcmp(ns, t)) return Keep::SAME_BOARD;
     return Keep::NO;
 }

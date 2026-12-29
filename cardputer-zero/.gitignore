@@ -1,6 +1,0 @@
-/build/
-*.o
-*.a
-/out/
-/squachd
-/dist/

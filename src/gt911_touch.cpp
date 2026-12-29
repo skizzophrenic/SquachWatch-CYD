@@ -1,43 +1,7 @@
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(CROWPANEL_P4)
+#if defined(CYD32C) || defined(CYD35C)
 #include "gt911_touch.h"
 #include <Arduino.h>
 #include <Wire.h>
-#if defined(CROWPANEL7)
-#include "crowpanel7_board.h"
-#include "crowpanel7_backlight.h"
-#elif defined(CROWPANEL_P4)
-#define PIN_I2C_SDA    45
-#define PIN_I2C_SCL    46
-#define PIN_TOUCH_RST  40
-#define PIN_TOUCH_INT  42
-#define I2C_HZ         400000
-#define GT911_ADDR_A   0x5D
-#define GT911_ADDR_B   0x14
-#define GT911_REG_PRODUCT_ID 0x8140
-#define GT911_REG_STATUS     0x814E
-#define GT911_REG_POINT1     0x814F
-#elif defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
-#if defined(WIO_TRACKER_L2_PRO)
-#define PIN_I2C_SDA 47
-#define PIN_I2C_SCL 48
-#define I2C_HZ 100000
-#else
-// The LilyGo T-Deck Plus: the GT911 on the board's one I2C bus (SDA 18,
-// SCL 8), shared with the keyboard's helper chip at 0x55. INT on 16; no reset
-// line is wired, so the chip keeps whatever address it latched at power-on
-// (0x5D on the units LilyGo's driver expects; identify() tries both).
-#define PIN_I2C_SDA    18
-#define PIN_I2C_SCL     8
-#define PIN_TOUCH_RST  -1
-#define PIN_TOUCH_INT  16
-#define I2C_HZ         400000
-#endif
-#define GT911_ADDR_A   0x5D
-#define GT911_ADDR_B   0x14
-#define GT911_REG_PRODUCT_ID 0x8140
-#define GT911_REG_STATUS     0x814E
-#define GT911_REG_POINT1     0x814F
-#else
 // The Sunton ESP32-2432S032C, and the 3.5" ESP32-3248S035C: the GT911 on the I2C pins the capacitive 2.8"
 // CYDs use for their CST816 (SDA 33, SCL 32, reset 25), and its INT on 21 --
 // the pin the other CYDs light their backlight with.
@@ -51,7 +15,6 @@
 #define GT911_REG_PRODUCT_ID 0x8140
 #define GT911_REG_STATUS     0x814E
 #define GT911_REG_POINT1     0x814F
-#endif
 
 namespace Gt911 {
 
@@ -91,24 +54,12 @@ static bool write16(uint16_t reg, uint8_t value) {
     return Wire.endTransmission() == 0;
 }
 
-static bool i2cPresent(uint8_t addr) {
-    Wire.beginTransmission(addr);
-    return Wire.endTransmission() == 0;
-}
 
 // The controller will not answer until the helper MCU has been told to wake
 // it AND its INT line has been pulsed low. Holding INT low across the release
 // of reset is also what latches its address to 0x5D rather than 0x14, which
 // is why this runs before the identify rather than after a failed one.
 static void wake() {
-#if defined(WIO_TRACKER_L2_PRO)
-    // The board sequenced reset and INT on its TCA9535 before panel init.
-#elif defined(TDECK_PLUS)
-    // No reset line to pulse: the chip woke with the power rail. INT is
-    // left as the chip's output.
-    pinMode(PIN_TOUCH_INT, INPUT);
-    delay(20);
-#elif defined(CYD32C) || defined(CYD35C) || defined(CROWPANEL_P4)
     // Goodix's own power-on sequence: INT low across the release of reset
     // latches 0x5D, then INT goes back to being the chip's output.
     pinMode(PIN_TOUCH_RST, OUTPUT);
@@ -120,20 +71,6 @@ static void wake() {
     delay(6);
     pinMode(PIN_TOUCH_INT, INPUT);
     delay(60);
-#else
-    for (uint8_t attempt = 0; attempt < 6; attempt++) {
-        if (i2cPresent(GT911_ADDR_A)) return;
-        CrowBL::begin();
-        Wire.beginTransmission(STC8_ADDR);
-        Wire.write((uint8_t)STC8_TOUCH_WAKE);
-        Wire.endTransmission();
-        pinMode(PIN_TOUCH_INT, OUTPUT);
-        digitalWrite(PIN_TOUCH_INT, LOW);
-        delay(120);
-        pinMode(PIN_TOUCH_INT, INPUT);
-        delay(100);
-    }
-#endif
 }
 
 static bool identify() {
@@ -153,9 +90,6 @@ static bool identify() {
 bool begin() {
     Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, I2C_HZ);
     delay(20);
-#if defined(CROWPANEL7)
-    CrowBL::begin();
-#endif
     wake();
     if (!identify()) {
         Serial.println(F("[touch] no GT911 answered on 0x5D or 0x14"));
@@ -179,9 +113,6 @@ static bool     s_down = false;
 static uint16_t s_x = 0, s_y = 0;
 static uint32_t s_lastReportMs = 0;
 static const uint32_t HOLD_MS = 80;   // GT911 reports every ~10-20 ms while touched
-#if defined(CROWPANEL7_TOUCH_TRACE)
-static uint32_t s_trDownMs = 0, s_trReports = 0, s_trMaxGap = 0;
-#endif
 
 bool read(uint16_t& x, uint16_t& y) {
     if (!s_addr) return false;
@@ -203,30 +134,16 @@ bool read(uint16_t& x, uint16_t& y) {
                 // Reject nonsense, never clamp it: a clamped bad read is a
                 // tap on an edge of the screen that nobody made.
                 if (rx < 1024 && ry < 1024) {
-#if defined(CROWPANEL7_TOUCH_TRACE)
-                    { const uint32_t now = millis();
-                      if (!s_down) { Serial.printf("[touch] down at %u,%u\n", rx, ry); s_trDownMs = now; s_trReports = 0; s_trMaxGap = 0; }
-                      else { const uint32_t gap = now - s_lastReportMs; if (gap > s_trMaxGap) s_trMaxGap = gap; }
-                      s_trReports++; }
-#endif
                     s_x = rx; s_y = ry; s_down = true; s_lastReportMs = millis();
                 }
             }
         } else {
-#if defined(CROWPANEL7_TOUCH_TRACE)
-            if (s_down) Serial.printf("[touch] up after %lu ms: %lu reports, longest gap %lu ms (controller reported lift)\n",
-                                      (unsigned long)(millis() - s_trDownMs), (unsigned long)s_trReports, (unsigned long)s_trMaxGap);
-#endif
             s_down = false;                  // the controller saw the finger lift
         }
         // The status register must be written back to 0 after EVERY fresh
         // report, or the controller never raises the ready bit again.
         write16(GT911_REG_STATUS, 0);
     } else if (s_down && millis() - s_lastReportMs > HOLD_MS) {
-#if defined(CROWPANEL7_TOUCH_TRACE)
-        Serial.printf("[touch] up after %lu ms: %lu reports, longest gap %lu ms (TIMEOUT, no report for %lu ms)\n",
-                      (unsigned long)(millis() - s_trDownMs), (unsigned long)s_trReports, (unsigned long)s_trMaxGap, (unsigned long)(millis() - s_lastReportMs));
-#endif
         s_down = false;                      // silent too long: treat as lifted
     }
 

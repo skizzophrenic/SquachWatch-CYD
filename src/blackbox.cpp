@@ -1,56 +1,22 @@
 // SquachWatch-CYD — the black box. See blackbox.h.
+#include "version.h"
 #include "blackbox.h"
 #include "clock.h"
-#include "gnss.h"
 #include <Arduino.h>
 #include <string.h>
 
 #if __has_include(<esp_flash.h>)
 #include <esp_flash.h>
 #include <esp_partition.h>
-static_assert(sizeof(BlackBox::BattRecord) == 64, "BattRecord must be one 64-byte record");
 #define BB_ON_DEVICE 1
 #else
 #define BB_ON_DEVICE 0
 #endif
 
-#ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "0.0.0"
-#endif
-
 namespace BlackBox {
 namespace {
 
-#if (defined(SQW_S3) && !defined(SQW_FLASH_8MB)) || defined(CROWPANEL7)   // the 8 MB S3 boards take the Marauder's table, below
-const uint32_t BASE    = 0x810000;   // the gap after app1; partitions_twatch.csv (both SQW_S3 boards) and partitions_crowpanel7.csv, the same 16 MB shape
-// The two C5 boards have tables of their own, and the CYDs' 0x3D0000 sits
-// inside an app slot on both (app0 on the NM-CYD-C5's, app1 on the Marauder
-// V8's): regionFree() saw it and kept the black box off, so neither board
-// had one (found drawing the partition tables, 2026-10-12).
-#elif defined(MARAUDER_V8) || defined(ZLX_ESP32_2)   // both on partitions_ota_8mb.csv; the ZLX also defines NM_CYD_C5, whose 16 MB address is past its 8 MB chip
-const uint32_t BASE    = 0x710000;   // the gap after app1; see partitions_ota_8mb.csv
-#elif defined(SQW_FLASH_8MB) && BB_ON_DEVICE
-// The StickS3 and Cardputer ADV moved from the CYDs' table to
-// partitions_ota_8mb.csv on 2026-12-02. A board that took that firmware over
-// the air still has the old table, and its LOG and crash history at the old
-// address, so the black box stays there until a USB install brings the new
-// table. Read from the table rather than assumed: app1 ending at 0x3D0000 is
-// the old one. Looked up once, on first use, not while the program starts.
-uint32_t baseAddr() {
-    static uint32_t b = 0;
-    if (!b) {
-        const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_APP,
-                                                            ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
-        b = (p && p->address + p->size <= 0x3D0000) ? 0x3D0000 : 0x710000;
-    }
-    return b;
-}
-#define BASE baseAddr()
-#elif defined(NM_CYD_C5) || defined(TAB5)
-const uint32_t BASE    = 0xC20000;   // the free space after coredump; see partitions_ota_16mb.csv (the Tab5 takes the same table)
-#else
-const uint32_t BASE    = 0x3D0000;   // the gap after app1; see partitions_ota.csv
-#endif
+const uint32_t BASE    = 0x3D0000;   // the gap after app0; see partitions.csv
 const uint32_t SECTOR  = 4096;
 const uint8_t  SECTORS = 32;
 const uint32_t SIZE    = SECTORS * SECTOR;
@@ -62,8 +28,7 @@ const uint8_t  FORMAT  = 2;   // 2: a boot record keeps a whole version string
 
 const uint8_t KIND_BOOT  = 1;
 const uint8_t KIND_DET   = 2;
-const uint8_t KIND_CLEAR = 3;
-const uint8_t KIND_BATT  = 4;   // watch only; see BattRecord
+const uint8_t KIND_CLEAR = 3;   // 4 was a battery note, on boards this no longer runs on
 
 // ---- the flash itself ------------------------------------------------------
 // On the board, the chip. In the emulator, 128 KB of RAM that starts erased.
@@ -232,15 +197,7 @@ struct Ring {
 };
 
 Ring s_boots(KIND_BOOT, 0, 2);
-#if defined(TWATCH_S3)
-// Six sectors of battery samples: 378 of them, two and a half days at one
-// every ten minutes. Taken from the detection ring, which the watch's black
-// box starts empty anyway.
-Ring s_dets (KIND_DET, 2, 24);
-Ring s_batt (KIND_BATT, 26, 6);
-#else
 Ring s_dets (KIND_DET, 2, 30);
-#endif
 bool     s_ready     = false;
 uint16_t s_bootNo    = 1;
 uint16_t s_detKept   = 0;
@@ -280,9 +237,6 @@ bool begin() {
     if (!regionFree()) return false;
     s_boots.scan();
     s_dets.scan();
-#if defined(TWATCH_S3)
-    s_batt.scan();
-#endif
     s_ready = true;
 
     uint16_t newest = 0;
@@ -324,30 +278,6 @@ bool     ready()          { return s_ready; }
 uint16_t bootNumber()     { return s_bootNo; }
 uint16_t detectionsKept() { return s_detKept; }
 
-void noteBattery(BattRecord& r) {
-#if defined(TWATCH_S3)
-    if (!s_ready) return;
-    r.kind = KIND_BATT;
-    r.boot = s_bootNo;
-    s_batt.append((uint8_t*)&r);
-#else
-    (void)r;
-#endif
-}
-
-void forEachBattery(bool (*fn)(const BattRecord&, void*), void* ctx) {
-#if defined(TWATCH_S3)
-    if (!s_ready) return;
-    struct W { bool (*fn)(const BattRecord&, void*); void* ctx; } w = { fn, ctx };
-    s_batt.walk([](const uint8_t* p, void* c) {
-        if (p[0] != KIND_BATT) return true;
-        const W& w = *(const W*)c;
-        return w.fn(*(const BattRecord*)p, w.ctx);
-    }, &w);
-#else
-    (void)fn; (void)ctx;
-#endif
-}
 uint8_t  crashesKept()    { return s_crashes; }
 bool lastCrash(BootRecord& out) {
     if (!s_haveCrash) return false;
@@ -369,12 +299,6 @@ void noteBoot(BootRecord& r) {
 }
 
 void noteDetection(const Detection& d, bool again) {
-    const bool pos = Gnss::fresh(millis()) && !Gnss::faked();
-    const Gnss::Fix& f = Gnss::fix();
-    noteDetectionAt(d, again, Clock::trusted() ? Clock::nowEpoch() : 0, pos, pos ? f.lat7 : 0, pos ? f.lon7 : 0);
-}
-
-void noteDetectionAt(const Detection& d, bool again, uint32_t epoch, bool hasPos, int32_t lat7, int32_t lon7) {
     if (!s_ready) return;
     DetRecord r;
     memset(&r, 0, sizeof r);
@@ -387,41 +311,12 @@ void noteDetectionAt(const Detection& d, bool again, uint32_t epoch, bool hasPos
     r.channel = d.channel;
     r.hits    = d.hits;
     r.boot    = s_bootNo;
-    r.epoch   = epoch;
+    r.epoch   = Clock::trusted() ? Clock::nowEpoch() : 0;
     r.upSec   = millis() / 1000u;
     copyText(r.vendor, sizeof r.vendor, vendorText(d));
     memcpy(r.name, d.name, sizeof r.name);
     r.name[sizeof r.name - 1] = '\0';
-    if (hasPos) {
-        r.flags |= DET_POS;
-        r.name[11] = '\0';
-        memcpy(r.name + 12, &lat7, 4);
-        memcpy(r.name + 16, &lon7, 4);
-    }
     if (s_dets.append((uint8_t*)&r) && s_detKept < 0xFFFF) s_detKept++;
-}
-
-bool detPosition(const DetRecord& r, int32_t& lat7, int32_t& lon7) {
-    if (!(r.flags & DET_POS)) return false;
-    memcpy(&lat7, r.name + 12, 4);
-    memcpy(&lon7, r.name + 16, 4);
-    return true;
-}
-
-bool lastPosition(const uint8_t mac[6], uint8_t type, int32_t& lat7, int32_t& lon7) {
-    struct W { const uint8_t* mac; uint8_t type; bool got; int32_t la, lo; } w = { mac, type, false, 0, 0 };
-    forEachDetection([](const DetRecord& r, void* c) {
-        W& w = *(W*)c;
-        int32_t la, lo;
-        if (r.type == w.type && memcmp(r.mac, w.mac, 6) == 0 && detPosition(r, la, lo)) {
-            // The walk is newest first, so the first one with a position is the one.
-            w.got = true; w.la = la; w.lo = lo;
-            return false;
-        }
-        return true;
-    }, &w);
-    if (w.got) { lat7 = w.la; lon7 = w.lo; }
-    return w.got;
 }
 
 void markCleared() {
@@ -484,20 +379,6 @@ void forEachBoot(bool (*fn)(const BootRecord&, void*), void* ctx) {
     }, &w);
 }
 
-void wipe() {
-    if (!regionFree()) return;
-    flashErase(0, SIZE);
-    if (!s_ready) return;
-    s_boots.scan();
-    s_dets.scan();
-#if defined(TWATCH_S3)
-    s_batt.scan();
-#endif
-    s_detKept = 0;
-    s_crashes = 0;
-    s_haveCrash = false;
-}
-
 #ifdef BLACKBOX_TEST
 void testReopen() { s_ready = false; begin(); }
 uint8_t* testFlash() { return simFlash(); }
@@ -520,7 +401,7 @@ void dump() {
                       (r.flags & BOOT_DUMP) ? r.task : "", (unsigned long)r.pc, (unsigned long)r.cause);
         return true;
     }, nullptr);
-    Serial.println("boot,epoch,up_s,type,mac,rssi,channel,hits,again,vendor,name,lat,lon");
+    Serial.println("boot,epoch,up_s,type,mac,rssi,channel,hits,again,vendor,name");
     // Everything the ring holds, CLR or not. The LOG screen stops at the mark
     // a CLR leaves (a restart must not bring back what was cleared), but this
     // is the record: it prints the mark as a line and carries on, so a
@@ -534,19 +415,12 @@ void dump() {
         }
         if (p[0] != KIND_DET) return true;
         const DetRecord& r = *(const DetRecord*)p;
-        // Where it was, as two decimal-degree columns, empty when it wasn't known.
-        char pos[32] = ",";
-        int32_t la, lo;
-        if (detPosition(r, la, lo))
-            snprintf(pos, sizeof pos, "%s%ld.%07ld,%s%ld.%07ld",
-                     la < 0 ? "-" : "", labs((long)la) / 10000000L, labs((long)la) % 10000000L,
-                     lo < 0 ? "-" : "", labs((long)lo) / 10000000L, labs((long)lo) % 10000000L);
-        Serial.printf("%u,%lu,%lu,%s,%02x:%02x:%02x:%02x:%02x:%02x,%d,%u,%u,%u,%s,%s,%s\n",
+        Serial.printf("%u,%lu,%lu,%s,%02x:%02x:%02x:%02x:%02x:%02x,%d,%u,%u,%u,%s,%s\n",
                       (unsigned)r.boot, (unsigned long)r.epoch, (unsigned long)r.upSec,
                       detectionTypeName((DetectionType)r.type),
                       r.mac[0], r.mac[1], r.mac[2], r.mac[3], r.mac[4], r.mac[5],
                       (int)r.rssi, (unsigned)r.channel, (unsigned)r.hits,
-                      (r.flags & DET_AGAIN) ? 1u : 0u, r.vendor, r.name, pos);
+                      (r.flags & DET_AGAIN) ? 1u : 0u, r.vendor, r.name);
         return true;
     }, nullptr);
     Serial.println("[blackbox] end");

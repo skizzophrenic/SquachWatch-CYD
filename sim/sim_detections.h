@@ -154,9 +154,6 @@ inline const SimDetectionProfile kSimProfiles[] = {
     { DetectionType::HACKER,      {0x06, 0x47, 0x68}, "WardriveESP", "WardriveESP-3F2A", -58, false, "WardriveESP board" },
     { DetectionType::HACKER,      {0x06, 0xB1, 0x5C}, "Biscuit",     "Biscuit",        -61, false, "Biscuit wardriver" },
     { DetectionType::HACKER,      {0x24, 0x6F, 0x28}, "nyanBOX",     "nyanBOX-1A2B LV 12", -57, false, "nyanBOX" },
-    // LORAWAN -- the made-up address Lora::OpAlert::macFor gives an operator,
-    // and the operator's name where a device's would be.
-    { DetectionType::LORAWAN,     {0x02, 0x4C, 0x57}, "LoRaWAN",     "Oresundskraft",  -97, false, "LoRaWAN operator" },
     // MY ALERTS -- an in-car router of the kind it was asked for. The label
     // is the first pattern on the list when there is one (see below).
     { DetectionType::MINE,        {0x02, 0x76, 0x45}, "CITY PD",     "veh912",         -64, true,  "My alert (car WiFi)" },

@@ -1,0 +1,15 @@
+# SquachWatch-CYD -- the flash layout of the 4 MB boards.
+#
+# One slot for SquachWatch, as large as the chip allows: it is installed over
+# USB, so there is no second slot to receive an update into.
+#
+# nvs, otadata and coredump sit where every earlier layout had them, and so
+# does the black box, in the unlisted 128 KB at 0x3D0000 (src/blackbox.cpp).
+# A USB install onto this layout keeps the settings, the PIN, the log and the
+# crash history.
+#
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x3C0000,
+coredump, data, coredump,0x3F0000, 0x10000,

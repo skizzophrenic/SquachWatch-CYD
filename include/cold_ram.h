@@ -13,10 +13,10 @@
 #pragma once
 #include <string.h>
 #include <type_traits>
-#if defined(ESP_PLATFORM) && !defined(BOARD_HAS_PSRAM)
+#if defined(ESP_PLATFORM)
 #include "sdkconfig.h"
 #endif
-#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(BOARD_HAS_PSRAM)
+#if defined(CONFIG_IDF_TARGET_ESP32)
 #include <esp_attr.h>
 #define COLD_RAM RTC_NOINIT_ATTR
 #define COLD_CLEAR(v)                                                                        \

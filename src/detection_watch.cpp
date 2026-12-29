@@ -53,7 +53,6 @@ bool DetectionEngine::watchWifi(const uint8_t* bssid, const char* ssid, Detectio
     return WatchList::add(bssid, false, (ssid && ssid[0]) ? ssid : "(hidden)", t, millis()) >= 0;
 }
 void DetectionEngine::unwatch(const uint8_t* mac, bool ble) { WatchList::remove(mac, ble); }
-void DetectionEngine::clearWatch() { WatchList::clear(); }
 
 // The signal history belongs to one device at a time.
 void DetectionEngine::watchLookAt(uint8_t i) {

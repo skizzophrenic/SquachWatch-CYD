@@ -2,7 +2,7 @@
 //
 // What this guards: a place begins with the first network heard and ends
 // only when its fingerprint is gone for two checks and there is something new
-// to fingerprint; a GPS fix 300 m away is a new place on its own; a device
+// to fingerprint; a device
 // heard at every one of three stops over a quarter of an hour is FOLLOWING,
 // one heard at two of five is not; the signal ring keeps the last minute;
 // AirPods are not AirTags; the status byte reads out of the right slot.
@@ -15,21 +15,16 @@
 static void bssid(uint8_t* m, uint8_t n) { memset(m, 0, 6); m[0] = 0x02; m[5] = n; }
 // Eight networks of a room, heard at once.
 static void room(uint8_t base, uint32_t now) {
-    for (uint8_t i = 0; i < 8; i++) { uint8_t m[6]; bssid(m, (uint8_t)(base + i)); Places::noteBssid(m, (int8_t)(-50 - i), "", now); }
+    for (uint8_t i = 0; i < 8; i++) { uint8_t m[6]; bssid(m, (uint8_t)(base + i)); Places::noteBssid(m, (int8_t)(-50 - i), now); }
 }
-static bool homeNet(const char* s) { return strcmp(s, "HomeNet") == 0; }
 
 int main() {
     Places::begin();
-    Places::setHomeCheck(homeNet);
     uint32_t now = 1000;
 
     suite("The first network starts the first place");
     room(0x10, now);
     ck("place 1", Places::current() == 1);
-    ck("not home yet", !Places::isHome(1));
-    { uint8_t m[6]; bssid(m, 0x10); Places::noteBssid(m, -40, "HomeNet", now); }
-    ck("the saved network makes it home", Places::isHome(1));
 
     suite("The same room, checked for an hour, stays one place");
     for (int k = 0; k < 240; k++) { now += 15000; room(0x10, now); Places::tick(now); }
@@ -40,28 +35,16 @@ int main() {
     for (; checks < 6 && Places::current() == 1; checks++) { now += 15000; room(0x40, now); Places::tick(now); }
     ck("not on the first check", checks > 1);
     ck("place 2 within a minute", Places::current() == 2 && checks <= 4);
-    ck("place 2 is not home", !Places::isHome(2));
 
     suite("A lift with nothing to hear does not end a place");
     now += 15000; Places::tick(now); now += 15000; Places::tick(now); now += 15000; Places::tick(now);
     ck("no networks: still place 2", Places::current() == 2);
 
-    suite("GPS: 300 m away is a new place");
-    Places::noteFix(400000000, -740000000, now);
-    ck("first fix stays put", Places::current() == 2 && Places::hasPos(2));
-    Places::noteFix(400010000, -740000000, now);          // ~111 m north
-    ck("111 m: same place", Places::current() == 2);
-    Places::noteFix(400040000, -740000000, now);          // ~444 m
-    ck("444 m: place 3", Places::current() == 3 && Places::hasPos(3));
-    const uint16_t d = Places::distanceM(2, 3);
-    ck("about 444 m apart", d > 430 && d < 460);
-    ck("no position, no distance", Places::distanceM(1, 2) == 0);
-
     suite("The trail: a tag heard at every stop is FOLLOWING");
-    Places::reset(); Places::setHomeCheck(homeNet);
+    Places::reset();
     Detection tag; memset(&tag, 0, sizeof tag);
     now = 60000;                                   // minute 1
-    Places::forceNew(now, true);                   // home
+    Places::forceNew(now);
     Trail::noteSighting(tag, -60, now);
     ck("one stop", tag.stops == 1 && tag.stopPlace[0] == 1);
     ck("not following on one stop", !Trail::following(tag));

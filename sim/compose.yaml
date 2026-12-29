@@ -1,0 +1,13 @@
+# docker compose up --build
+# and open http://localhost:8420
+services:
+  squachsim:
+    build: ../..
+    init: true
+    stop_signal: SIGINT          # gui.py shuts down cleanly on Ctrl-C
+    # Own the build output as you, not root. Change if `id -u` isn't 1000.
+    user: "${SIM_UID:-1000}:${SIM_GID:-1000}"
+    ports:
+      - "127.0.0.1:8420:8420"    # this machine only
+    volumes:
+      - ..:/work                 # whole repo: sim/ compiles ../src and ../include

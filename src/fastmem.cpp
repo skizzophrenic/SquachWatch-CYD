@@ -4,7 +4,7 @@
 #if defined(ARDUINO)
 #include <sdkconfig.h>   // the CONFIG_ names below: without it this file is quietly empty
 #endif
-#if defined(ARDUINO) && defined(CONFIG_IDF_TARGET_ESP32) && !defined(BOARD_HAS_PSRAM)
+#if defined(ARDUINO) && defined(CONFIG_IDF_TARGET_ESP32)
 
 #include <Arduino.h>
 #include <Preferences.h>

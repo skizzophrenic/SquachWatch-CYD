@@ -66,12 +66,6 @@ inline uint16_t spanMin(const Detection& d) {
     return (uint16_t)(d.stopLastMin[d.stops - 1] - d.stopFirstMin[0]);
 }
 
-// Metres between its first and last stop, when both places have a position.
-inline uint16_t spanM(const Detection& d) {
-    if (d.stops < 2) return 0;
-    return Places::distanceM(d.stopPlace[0], d.stopPlace[d.stops - 1]);
-}
-
 // FOLLOWING: heard at this many stops, over at least this long, and at every
 // place you stopped at in between -- a device that was at two of your five
 // stops is a coincidence; one at all three is not.

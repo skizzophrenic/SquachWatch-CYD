@@ -17,8 +17,7 @@
 // What the board was doing the last time it died.
 //
 // A panic reset tells you THAT it crashed and nothing else, which is what
-// made the first one useless: it happened during a drive, on a build with no
-// SquachMesh in it, and the only thing recoverable afterwards was the word
+// made the first one useless: it happened during a drive, and the only thing recoverable afterwards was the word
 // PANIC. Whether the heap was exhausted, which screen was up, how long it had
 // been running -- all gone.
 //
@@ -78,7 +77,7 @@ struct DiagnosticsInfo {
     // screen that drew one -- this screen does not. Without it FRAME
     // here only ever describes the diagnostics screen.
     uint32_t    bgUs;
-    // The whole frame of the last full screen shown (MAIN, LOG, DESK and the
+    // The whole frame of the last full screen shown (MAIN, LOG and the
     // like), averaged on that screen alone. nullptr until there has been one.
     const char* lastScreenName;
     uint32_t    lastScreenUs;
@@ -98,29 +97,7 @@ struct DiagnosticsInfo {
     uint32_t    loopLargest;
     const char* resetReason;
     const char* boardName;
-    // Which app slot is running, and the version in the other one (nullptr
-    // when there is nothing there this board could switch to).
-    const char* otaSlot;
-    const char* otaOther;
     bool        usingCapTouch;
-#if defined(CYD_GPS)
-    // The GPS module: sentences, satellites, and the last fix. Drawn only
-    // when gpsShown, next to the HEAP line, so the RAM cost of the module
-    // can be read with and without it.
-    bool     gpsShown = false;
-    uint32_t gpsGood = 0, gpsBad = 0;   // sentences parsed and rejected
-    uint8_t  view = 0, heard = 0, used = 0;
-    uint8_t  accM = 0;
-    int32_t  lat7 = 0, lon7 = 0;
-    uint32_t fixAgeMs = UINT32_MAX;     // UINT32_MAX: never a fix
-    bool     fresh = false, faked = false;
-    // Wardriving: the state (Wardrive::SdState as a number), this boot's
-    // counts, and the session's file name.
-    bool     wdOn = false;
-    uint8_t  wdState = 0;
-    uint32_t wdWritten = 0, wdSkipped = 0, wdDropped = 0;
-    const char* wdFile = "";
-#endif
 };
 
 void uiDiagnosticsInit(TFT_eSPI& t);

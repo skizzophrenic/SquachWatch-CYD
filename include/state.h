@@ -33,13 +33,7 @@ enum class DetectionType : uint8_t {
     // chip, which is why the Espressif prefixes came out of FLOCK. HACKER
     // takes exact signatures only, which is what keeps it worth alerting on.
     HACKER  = 17,
-    // A LoRaWAN operator's network within earshot: a utility's meters, a
-    // city's sensors, The Things Network. One per OPERATOR, not per device --
-    // the DevAddr prefix names who runs it (lora_opalert.h), and a street of
-    // meters is one fact, not three hundred. Only a board with a LoRa radio
-    // can raise it, and only while that radio is listening on a LoRaWAN
-    // profile.
-    LORAWAN = 18,
+    // 18 is a kind this build no longer has.
     // MY ALERTS: a WiFi name matching one of the owner's own patterns (see
     // my_alerts.h). Kept LAST and outside everything that walks the catalogue
     // of known kit -- the DEX, BINGO and the TYPE FILTER stop short of it
@@ -75,7 +69,6 @@ inline const char* detectionTypeName(DetectionType t) {
         case DetectionType::EVILTWIN:    return "EVIL TWIN";
         case DetectionType::IBEACON:     return "IBEACON";
         case DetectionType::HACKER:      return "HACKER";
-        case DetectionType::LORAWAN:     return "LORAWAN";
         case DetectionType::MINE:        return "MY ALERT";
         case DetectionType::LISTENER:    return "LISTENER";
         default:                         return "UNKNOWN";
@@ -84,18 +77,13 @@ inline const char* detectionTypeName(DetectionType t) {
 
 // The catalogue of kit: every real type but MY ALERTS, which is the owner's
 // own list rather than a kind of device. The DEX, BINGO and the TYPE FILTER
-// walk this. MINE sits between LORAWAN and LISTENER in the numbering, so the
-// walk steps over it instead of stopping at it.
-static const uint8_t CATALOGUE_N = (uint8_t)DetectionType::COUNT - 2;
+// walk this. 18 (gone) and MINE sit between HACKER and LISTENER in the
+// numbering, so the walk steps over them.
+static const uint8_t CATALOGUE_N = (uint8_t)DetectionType::COUNT - 3;
 inline DetectionType catalogueAt(uint8_t i) {
     uint8_t v = (uint8_t)(i + 1);
-    if (v >= (uint8_t)DetectionType::MINE) v++;
+    if (v > (uint8_t)DetectionType::HACKER) v += 2;
     return (DetectionType)v;
-}
-inline uint8_t catalogueIndex(DetectionType t) {
-    const uint8_t v = (uint8_t)t;
-    if (v == 0 || v == (uint8_t)DetectionType::MINE || v >= (uint8_t)DetectionType::COUNT) return CATALOGUE_N;
-    return v < (uint8_t)DetectionType::MINE ? (uint8_t)(v - 1) : (uint8_t)(v - 2);
 }
 
 // How sure we are that a match is what it claims to be.
@@ -204,8 +192,8 @@ enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2, OWNER_NONE =
 // filled, so "no vendor" arrives here as a null pointer.
 inline const char* vendorText(const Detection& d) { return d.vendor ? d.vendor : ""; }
 
-// The gaps in the numbers are screens that are gone (5, 6, 13, 36, 37, 43,
-// 45, 51): the numbers go into crash notes, so the rest keep theirs.
+// The gaps in the numbers are screens that are gone: the numbers go into
+// crash notes, so the rest keep theirs.
 enum class AppState : uint8_t {
     BOOT     = 0,
     CLEAR    = 1,
@@ -213,7 +201,6 @@ enum class AppState : uint8_t {
     LOG      = 3,
     SETTINGS = 4,
     RAWSCAN     = 7,  // manual BLE/WiFi scanner, reached via CLEAR's SCAN picker
-    WATCH_ALERT = 8,  // a watched target (see DetectionEngine::watchBle/watchWifi) came back in range
     DIAGNOSTICS = 9,  // on-device diagnostics screen, reached via Settings
     HUNT        = 10, // live signal-strength gauge for the watched target,
                        // reached via raw-scan's long-press confirm panel
@@ -224,51 +211,13 @@ enum class AppState : uint8_t {
                             // Settings' "DETECTION FILTER" row
     IGNORE_LIST      = 14, // muted devices, reached via Settings'
                             // "IGNORED DEVICES" row
-    POWER_SAVER      = 15, // battery settings, reached via Settings'
-                            // "POWER SAVER" row
-    PHONE            = 16, // the payphone: type this board's name. Reached
-                            // from the SquachMesh menu. Only ever entered on
-                            // a SquachMesh build -- the row is not offered
-                            // otherwise -- but the state costs nothing.
-    MESH_MENU        = 17, // SquachMesh's own screen: detect, transmit, name
-    MESH_WARN        = 18, // the consent gate in front of it. Stands before
-                            // the MENU rather than before the TRANSMIT row:
-                            // a warning read next to a switch reads as an
-                            // obstacle, one read before there is anything to
-                            // click reads as information.
-    MESH_PHRASE      = 19, // roll, show or enter the five-word phrase
-    MESH_COMPOSE     = 20, // send a message; opened from CLEAR's little bubble
     BEACON_WARN      = 21, // what switching iBeacons on means, asked from
                             // DETECTION FILTER before it happens
-    SECURITY         = 22, // the SECURITY submenu (PIN lock + the rest)
-    LOCKED           = 23, // the lock screen: the payphone, digits only
-    PIN_ENTRY        = 24, // setting, changing or checking a PIN, from SECURITY
-    SQUAD            = 25, // every SquachWatch in range, and the inbox
-    UPDATE           = 26, // UPDATE FIRMWARE, from Settings' SYSTEM page:
-                            // WiFi or Bluetooth update, or switch slots
-    WIFI_PASS        = 27, // typing a WiFi password, from UPDATE's network list
+    KEYBOARD         = 27, // a line of text: MY ALERTS, a watched device's name, the clock
     STATUS_LIGHT     = 28, // the RGB LED's settings, from the APPEARANCE page
-    NUDGE            = 29, // another board asked the squad to update: the countdown
-    SQUAD_UPDATE     = 30, // UPDATE SQUAD, from the UPDATE FIRMWARE screen
-    INVITE           = 31, // ADD TO SQUAD, either side of it
-    DESK             = 32, // desk mode: the clock, the date, the focus timer
-    WIFI_NETS        = 33, // WIFI NETWORKS, from the SYSTEM page: the saved list
-    WIFI_ADD         = 34, // ...and the scan to add one from
-    SYS_PROPS        = 35, // SYSTEM PROPERTIES: the window that says an update
-                            // is out, in front of the main screen on the first
-                            // frame after the intro. See ui_sysprops.h.
-    LORA_CHAT        = 38, // LORA CHATS, from WATCH SETTINGS (SQUACH_LORA builds). See ui_lorachat.h.
-    LORA_HOME        = 39, // LORA, the T-Deck's radio landing page. See ui_lorahome.h.
-    LORA_SETTINGS    = 40, // LORA SETTINGS, only from the LORA page. See ui_lorasettings.h.
-    SENSING          = 41, // HUMAN SENSING (SENSE_CYD_APP builds): WiFi motion sensing on the CYD's own
-                           // radio, from Settings > HUMAN SENSING. See ui_sensing_cyd.h and sense_cyd.h.
     MY_ALERTS        = 42, // MY ALERTS, from Settings: the owner's own WiFi names. See ui_myalerts.h.
-#if defined(WIO_TRACKER_L2_PRO)
-    LORA_TEXT        = 44, // touch editor for the handheld radio pages
-#endif
     WATCH_LIST       = 47, // WATCH LIST, from Settings or the WATCH pill. See ui_watchlist.h.
     BUSY_LIST        = 48, // WHILE YOU WERE BUSY: what turned up during a hunt or in a menu
-    BATTERY_PAGE = 49,  // how much, how long and what uses it (SQW_BATTERY boards)
     SAVE_ASK         = 50, // after boot, on an empty board: a save was found on the SD card. See sd_save.h
     TOUR             = 46, // first boot: three pages on how this works. See serious.h
 };

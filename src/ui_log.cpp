@@ -9,10 +9,8 @@
 #include "cold_ram.h"
 #include "list_ui.h"
 #include "clock.h"
-#include "police_card.h"
 #include "serious.h"
 #include "theme.h"
-#include "privacy.h"
 #include "settings.h"
 #include "blackbox.h"
 #include "detection.h"
@@ -198,7 +196,6 @@ void drawBar(TFT_eSPI& t) {
 }
 }  // namespace
 
-uint8_t uiLogButtons() { return s_barN; }
 void    uiLogArmClear(bool on) { s_armed = on; }
 
 LogTap uiLogTouch(const DetectionEngine& eng, int w, int h, int x, int y, bool valid, bool down, bool up, uint32_t now, int& row) {

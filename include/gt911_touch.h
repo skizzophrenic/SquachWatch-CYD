@@ -1,15 +1,14 @@
-// SquachWatch-CYD — GT911 capacitive touch on the CrowPanel 7.
+// SquachWatch-CYD — GT911 capacitive touch, on the ESP32-2432S032C and the
+// ESP32-3248S035C.
 //
-// Same shape as src/cap_touch.cpp's CST820 driver (which is left byte-
-// identical): a probe at boot, then a raw read that the caller feeds into
-// TouchFit. The GT911 reports panel pixels, so on this board the fit is the
-// identity and nothing ever needs calibrating.
+// A probe at boot, then a raw read that the caller feeds into TouchFit. The
+// GT911 reports panel pixels, so on these boards the fit is the identity and
+// nothing ever needs calibrating.
 #pragma once
 #include <stdint.h>
 
 namespace Gt911 {
-    // Begins Wire (shared with the backlight helper — never call Wire.end())
-    // and runs the wake dance. Returns true if a GT911 answered.
+    // Begins Wire and runs the wake dance. Returns true if a GT911 answered.
     bool begin();
     bool present();
     // One contact, in panel pixels. False when no finger is down.

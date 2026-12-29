@@ -20,8 +20,7 @@
 // never a copy), so removing one entry must not hand its rows the next
 // entry's name. A removed slot just goes empty.
 //
-// Stored in NVS namespace "myalerts", which a duress wipe clears: a list of
-// what someone is watching for says a good deal about them.
+// Stored in NVS namespace "myalerts".
 //
 // Read from loop() (processWiFiQ) and edited from loop() (the MY ALERTS
 // screen), so it needs no lock.

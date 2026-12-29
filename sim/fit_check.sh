@@ -3,16 +3,13 @@
 # line of text that runs off the glass. Exit 1 if there is one.
 #
 #   ./fit_check.sh [squachsim] [WxH ...]
-#
-# The button boards have layouts of their own; give it their build and size
-# (see EXTRA_CXXFLAGS in the Makefile): ./fit_check.sh ~/sm/squachsim 240x135
 cd "$(dirname "$0")" || exit 2
 BIN=${1:-./squachsim}; shift
 SIZES=${*:-320x240 240x320 480x320 320x480 240x240 640x360 1280x720 800x480}
-PAGES="alert ask battery compose desk detfilter diagnostics
-hunt ignorelist info invite log meshmenu meshwarn myalerts nudge phone phrase power rawscan roster
-security serioustour settings squad squadupdate update watchalert watchlist wifiadd wifinets
-wifipass zonecard"
+PAGES="alert alertkbd clear detfilter diagnostics
+hunt ignorelist info log myalerts rawscan
+serioustour setclock settings watchlist
+zonecard"
 # Moving text, which is meant to run off the side.
 SKIP='SQUACHWATCH.COM'
 one() {

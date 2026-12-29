@@ -18,7 +18,6 @@ void uiHuntTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adva
 enum class HuntAct : uint8_t {
     NONE,
     BACK,       // leaves with the hunt still running
-    TICK,       // the tick's switch, on boards with a speaker (or, on the watch, a motor)
     STOP,       // ends the hunt outright (DetectionEngine::clearHunt) and leaves
     NO, YES,    // the question's answers
     OPEN,       // the card of a serious catch made during the hunt
@@ -26,16 +25,9 @@ enum class HuntAct : uint8_t {
 struct HuntBtn { HuntAct act; int16_t x, y, w, h; };
 uint8_t uiHuntButtons(int w, int h, HuntBtn out[5]);
 HuntAct uiHuntHit(int x, int y, int w, int h);
-bool    uiHuntHitBack(int x, int y, int w, int h);    // where a BACK key goes
-// The serious catch whose card is waiting, or null: a panel says so, and its
-// button takes TICK's place.
+// The serious catch whose card is waiting, or null: a panel says so, with a
+// button to open it.
 void    uiHuntSetOffer(const Detection* d);
-bool    uiHuntHasTick();
-// How fast to tick and how high. False: nothing to tick about.
-bool uiHuntTickRate(uint32_t now, const DetectionEngine& eng, uint16_t& everyMs, uint16_t& hz);
-// The hunt wants the screen lit and the radios awake: somebody is walking
-// with it and not touching it.
-bool uiHuntHolds(uint32_t now, const DetectionEngine& eng);
 // True while the gauge is showing CAUGHT: at arm's length for two readings
 // running. The status light reads it so the catch shows from the back of the
 // board too.

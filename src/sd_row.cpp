@@ -20,20 +20,6 @@ bool fileName(char* out, size_t n, uint32_t localDay) {
     return len > 0 && (size_t)len < n;
 }
 
-int degreesText(char* out, size_t n, int32_t v7, uint8_t decimals) {
-    if (decimals < 1) decimals = 1;
-    if (decimals > 7) decimals = 7;
-    // The sign comes from the value itself: -0.5 has a whole part of 0, and
-    // integer division would print it without the minus.
-    const bool neg = v7 < 0;
-    const uint32_t a = neg ? (uint32_t)(-(int64_t)v7) : (uint32_t)v7;
-    uint32_t div = 1;
-    for (uint8_t i = decimals; i < 7; i++) div *= 10;
-    return snprintf(out, n, "%s%lu.%0*lu", neg ? "-" : "",
-                    (unsigned long)(a / 10000000UL), (int)decimals,
-                    (unsigned long)((a % 10000000UL) / div));
-}
-
 // Copies at most n-1 characters, with commas turned into dots so a vendor or
 // a name never shifts the columns after it -- and control characters too, so
 // a network named with a line break in it cannot start a row of its own.
@@ -44,8 +30,7 @@ static void safeCopy(char* out, size_t n, const char* in) {
     out[i] = 0;
 }
 
-int line(char* out, size_t n, const Detection& d, uint32_t utcEpoch, uint32_t ms,
-         const Gnss::Fix* fix, bool fake, uint32_t nowMs) {
+int line(char* out, size_t n, const Detection& d, uint32_t utcEpoch, uint32_t ms) {
     char when[24];
     if (utcEpoch) {
         time_t t = (time_t)utcEpoch;
@@ -71,18 +56,6 @@ int line(char* out, size_t n, const Detection& d, uint32_t utcEpoch, uint32_t ms
     if (len < 0) return 0;
     if ((size_t)len >= n) len = (int)n - 1;
 
-    if (fix) {
-        char lat[16] = "", lon[16] = "", acc[8] = "";
-        if (fix->valid && (uint32_t)(nowMs - fix->atMs) <= Gnss::FRESH_MS) {
-            degreesText(lat, sizeof lat, fix->lat7, 7);
-            degreesText(lon, sizeof lon, fix->lon7, 7);
-            if (fake) snprintf(acc, sizeof acc, "FAKE");
-            else      snprintf(acc, sizeof acc, "%u", fix->accM);
-        }
-        int k = snprintf(out + len, n - len, ",%s,%s,%s", lat, lon, acc);
-        if (k > 0) len += k;
-        if ((size_t)len >= n) len = (int)n - 1;
-    }
     int k = snprintf(out + len, n - len, "\n");
     if (k > 0) len += k;
     if ((size_t)len >= n) len = (int)n - 1;

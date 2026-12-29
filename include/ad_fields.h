@@ -2,7 +2,7 @@
 //
 // NimBLE's getName() and getManufacturerData() each return a fresh
 // std::string, which mallocs for anything over 15 bytes (an AirTag's block,
-// an iBeacon, a squad frame, most names). On the Bluetooth host task, at a
+// an iBeacon, most names). On the Bluetooth host task, at a
 // crowded room's ~200 adverts a second, that was hundreds of small malloc/free
 // pairs a second on the task where a failed allocation aborts. These walk the
 // payload (NimBLEAdvertisedDevice::getPayload(), advert and scan response

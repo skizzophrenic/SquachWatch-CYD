@@ -13,7 +13,7 @@ Two binaries, for two different questions:
 ```
 make -j8
 ./squachsim clear out.png
-./squachsim alert out.png --portrait
+./squachsim alert out.png
 ```
 
 The screens you see are drawn by the actual `theme.cpp`, `ui_serious.cpp`
@@ -39,7 +39,7 @@ Use the wrappers -- they build and run everything inside WSL for you:
 ```
 squachgui                                # interactive GUI (start here)
 squachsim clear                          # -> out\clear.png
-squachsim alert out\alert.png --portrait
+squachsim alert out\alert.png
 squachsim --list                         # screens and options
 ```
 
@@ -73,7 +73,7 @@ type (see below). *Reboot* restarts the process; *Factory reset* also
 wipes the emulated NVS, which brings back the colour check and the
 first-boot page.
 
-**Gallery** tab: the one-shot renderer. Pick a screen or orientation
+**Gallery** tab: the one-shot renderer. Pick a screen
 and it re-renders immediately; animations play back at
 the speed the device runs them, and *Save PNG* grabs the current frame.
 Worth keeping around even with Live working, because it reaches screens
@@ -144,12 +144,11 @@ start from `settings.cpp`'s own defaults.
 ./squachsim <screen> [out.png] [options]
 ```
 
-Screens: `clear log alert settings hunt rawscan watchalert
+Screens: `clear log alert settings hunt rawscan
 colorcheck boot` and more: `./squachsim` on its own lists them.
 
 | Option | Effect |
 | --- | --- |
-| `--portrait` | render 240x320 instead of 320x240 |
 | `--frames N` | animation warm-up frames before capture (default 90) |
 | `--sequence N` | capture N consecutive frames instead of one |
 | `--raw PATH` | write raw RGB888 frames instead of PNGs (what the GUI consumes) |
@@ -182,9 +181,8 @@ actually readable rather than placeholder boxes.
 `XPT2046_Touchscreen.h` here are small shims for the same reason: they
 make those includes resolve to something that exists on a PC. The sim
 directory goes first on the include path, which is the whole mechanism.
-`Wire`'s `endTransmission()` returns a NACK so `CapTouch::begin()` fails
-and `pollTouch()` falls through to the resistive XPT2046 path -- which is
-what the real board does, and its boot log says so.
+`Wire` answers for no device: the emulated board is the 2.8" one, with the
+resistive XPT2046.
 
 ## What this is *not*
 

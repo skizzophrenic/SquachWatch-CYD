@@ -28,5 +28,3 @@ void uiRawScanScroll(int delta);      // for keys: positive = the next row down 
 enum class ScanTap : uint8_t { NONE, BACK, SWITCH, AGAIN, OPEN };   // SWITCH: the other radio. OPEN: card is what to open
 ScanTap uiRawScanTouch(const DetectionEngine& eng, bool isBle, int w, int h, int x, int y, bool valid, bool down, bool up, uint32_t now, Detection& card);
 
-int     uiRawScanRowAt(int x, int y); // the row there as last drawn, from 0; -1 for none, or while there is no list
-uint8_t uiRawScanButtons();           // how many are along the bottom: Theme::computeStrip() has where. The first is BACK

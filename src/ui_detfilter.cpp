@@ -9,7 +9,6 @@
 #include "settings.h"
 #include <Arduino.h>
 
-static const int TOP_MARGIN = 16;
 static int g_scroll = 0;
 static DetectionType s_ask = DetectionType::COUNT;   // the kind being asked about, COUNT for none
 
@@ -27,23 +26,6 @@ static DetectionType rowType(uint8_t i) {
     return DETFILTER_RECORDERS;   // LISTENER missing from the catalogue: last
 }
 
-#if !SQW_GRID
-// Same fixed-height-at-size-2 approach Settings uses -- needs a live
-// TFT_eSPI& since it depends on actual font metrics, shared by drawing
-// and hit-testing so they can't drift apart.
-static void computeGeom(TFT_eSPI& t, int screenH, int& top, int& bodyBottom, int& rowH) {
-    top = TOP_MARGIN + Theme::listHeadingH();
-    bodyBottom = screenH - Theme::pinnedBackH(t.width()) - 2;
-    t.setTextSize(Theme::uiMenuTextSize(t));
-    // Two pixels taller than the text strictly needs on each side: a 24 px
-    // row was a near miss for a thumb, 26 is not, and seven of them still
-    // fit above the BACK strip in landscape.
-    rowH = t.fontHeight() + Theme::listRowPad();
-    // Room for a picture of the thing. Not on the compact panels, which show
-    // four rows as it is.
-    if (!Theme::compact()) rowH += Theme::large() ? 6 : 5;
-}
-#endif
 
 void uiDetFilterInit(TFT_eSPI& t, bool keepScroll) {
     if (!keepScroll) g_scroll = 0;
@@ -56,40 +38,12 @@ void uiDetFilterScroll(int delta) {
     if (g_scroll < 0) g_scroll = 0;
 }
 
-#if SQW_GRID
 static void cardGet(uint8_t i, UiCard& c) {
     const DetectionType y = rowType(i);
     const bool rec = y == DETFILTER_RECORDERS;
     c.label = rec ? "RECORDER" : Plain::shortName(y);
     c.value = (rec ? Settings::recordersEnabled() : Settings::typeEnabled(y)) ? "ON" : "OFF";
-    c.pic = rec ? DetectionType::LISTENER : y;
 }
-#else
-static void drawRow(TFT_eSPI& t, int w, int y, int hgt, DetectionType type) {
-    const bool rec = (type == DETFILTER_RECORDERS);
-    bool on = rec ? Settings::recordersEnabled() : Settings::typeEnabled(type);
-    Theme::drawListRowPanel(t, w, y, hgt);
-    // A picture, the name in full where it fits, and which way it is set. An
-    // OFF row goes dim, so the list reads at a glance.
-    const int s = Theme::compact() ? 6 : Theme::large() ? 12 : 9, ix = 8 + s * 3 / 2, cy = y + (hgt - 1) / 2;
-    const DetectionType pic = rec ? DetectionType::LISTENER : type;
-    Theme::drawTypeIcon(t, pic, ix, cy, s);
-    const char* value = on ? "ON" : "OFF";
-    const char* name = rec ? "VOICE RECORDER" : Plain::name(type);
-    const int x = ix + s * 3 / 2 + 5;
-    Theme::menuFontOn(t, false);   // FONTS > MENUS
-    int room = w - 18 - t.textWidth("OFF") - 6 - x;
-    if (t.textWidth(name) > room) name = rec ? "RECORDER" : Plain::shortName(type);
-    while (t.textWidth(name) > (room = w - 18 - t.textWidth("OFF") - 6 - x) && Theme::menuFontSmaller(t)) {}
-    t.setTextColor(on ? Theme::AMBER : Theme::blend(Theme::BG, Theme::AMBER, 130), Theme::BG);
-    t.setCursor(x, y + (hgt - t.fontHeight()) / 2);
-    t.print(name);
-    t.setTextColor(on ? Theme::GREEN : Theme::RED, Theme::BG);
-    t.setCursor(w - 18 - t.textWidth(value), y + (hgt - t.fontHeight()) / 2);
-    t.print(value);
-    t.setTextFont(1);
-}
-#endif
 
 void uiDetFilterTap(DetectionType t) {
     if (t == DetectionType::COUNT) return;
@@ -104,46 +58,12 @@ void uiDetFilterAnswer(bool turnOff) {
 }
 
 void uiDetFilterTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
-#if SQW_GRID
     (void)eng;
     uint8_t on = 0;
     for (uint8_t i = 0; i < rowCount(); i++) { UiCard c; cardGet(i, c); on += c.value[1] == 'N'; }
     char sub[16];
     snprintf(sub, sizeof sub, t.width() < 300 ? "%u/%u" : "%u OF %u ON", (unsigned)on, (unsigned)rowCount());
     uiCardsPage(t, now, "WHAT TO DETECT", sub, Theme::BI_SCAN, Theme::AMBER, rowCount(), cardGet, g_scroll, true);
-#else
-    int w = t.width(), h = t.height();
-
-    int top, bodyBottom, rowH;
-    computeGeom(t, h, top, bodyBottom, rowH);
-
-    Theme::pageBackdrop(t);
-
-    Theme::drawTitleBar(t, ">> WHAT TO DETECT <<");
-    Theme::titleStrip(t, "WHAT TO DETECT");
-    if (w >= 300) {   // what OFF costs, where the page has room to say it
-        const char* s = "OFF = NEVER SEEN OR SAVED";
-        t.setTextFont(1); t.setTextSize(1);
-        t.setTextColor(Theme::WHITE, Theme::BG);
-        t.setCursor(w - 12 - t.textWidth(s), top - 9); t.print(s);
-    }
-
-    uint8_t n = rowCount();
-    uiClampScroll(g_scroll, n, bodyBottom - top, rowH);
-    int y = top;
-    int idx = g_scroll;
-    int visibleCount = 0;
-    while (idx < n) {
-        if (y + rowH > bodyBottom) break;
-        drawRow(t, w, y, rowH, rowType((uint8_t)idx));
-        y += rowH;
-        idx++;
-        visibleCount++;
-    }
-
-    Theme::drawScrollbar(t, w - 4, top, bodyBottom - top, n, visibleCount, g_scroll);
-    Theme::drawPinnedBack(t);
-#endif
     if (uiDetFilterAsking()) {
         char title[36];
         snprintf(title, sizeof title, "TURN OFF %s?", Plain::shortName(s_ask));
@@ -152,26 +72,7 @@ void uiDetFilterTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 }
 
 DetectionType uiDetFilterHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
-#if SQW_GRID
     (void)t; (void)screenW; (void)screenH;
     const int i = uiCardsHit(x, y);
     return i < 0 ? DetectionType::COUNT : rowType((uint8_t)i);
-#else
-    (void)x;
-    int top, bodyBottom, rowH;
-    computeGeom(t, screenH, top, bodyBottom, rowH);
-    (void)screenW;
-
-    uint8_t n = rowCount();
-    uiClampScroll(g_scroll, n, bodyBottom - top, rowH);
-    int cy = top;
-    int idx = g_scroll;
-    while (idx < n) {
-        if (cy + rowH > bodyBottom) break;
-        if (y >= cy && y < cy + rowH) return rowType((uint8_t)idx);
-        cy += rowH;
-        idx++;
-    }
-    return DetectionType::COUNT;
-#endif
 }

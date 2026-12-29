@@ -11,19 +11,13 @@
 //   /squachwatch-save-XXXXXX.sav    the newest
 //   /squachwatch-save-XXXXXX.old    the one before it
 //   /squachwatch-save-XXXXXX.keep   START FRESH was the answer: put aside
-// The PIN's wipe takes every one of them (SdLog::wipe).
 #pragma once
 #include <stdint.h>
 #include "ui_ask.h"
 
 // A board with a card slot. The old two-slot CYD build is only a stepping
 // stone and gets nothing new.
-#if !defined(SQW_STEPPING_STONE) && !defined(SQW_UPDATER) && !defined(TWATCH_S3) && !defined(CROWPANEL7) && !defined(CROWPANEL_P4) && \
-    (!defined(SQW_SMALL) || defined(CARDPUTER_ADV))
 #define SQW_SD_SAVE 1
-#else
-#define SQW_SD_SAVE 0
-#endif
 
 #if SQW_SD_SAVE
 class SdLog;
@@ -52,7 +46,6 @@ void        done();                       // the list of saves let go
 bool        load();                       // written back; the caller restarts the board
 const char* status(char* buf, uint8_t n); // "SAVED", "12 MIN AGO", "NO CARD"...
 
-void scrub(const char* path);             // zeroes, before it is deleted
 void console(const char* arg);            // SAVE, SAVE NOW
 }
 #endif

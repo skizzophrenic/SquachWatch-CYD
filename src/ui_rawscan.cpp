@@ -7,12 +7,9 @@
 #include "ui_rawscan.h"
 #include "list_ui.h"
 #include "theme.h"
-#include "privacy.h"
-#include "squachy.h"
 #include "serious.h"
 #include "settings.h"
 #include "ignore_list.h"
-#include "card_text.h"
 #include <Arduino.h>
 
 // Shared by every layout here, so none can drift apart.
@@ -42,7 +39,6 @@ static void drawBar(TFT_eSPI& t, uint8_t third, const char* thirdWord, bool agai
     s_barN = n;
     Theme::drawStrip(t, lab, n);
 }
-uint8_t uiRawScanButtons() { return s_barN; }
 
 // Tracked across ticks so uiRawScanTick can fire Squachy's reactions
 // on the actual moment they happen (a new BLE device appearing, the
@@ -70,9 +66,6 @@ void uiRawScanResume(TFT_eSPI& t) {
 
 void uiRawScanScroll(int delta) { s_list.step(delta); }
 
-int uiRawScanRowAt(int x, int y) {
-    return s_listUp && x >= s_listX0 && x < s_listX1 ? s_list.rowAt(y - s_listY) : -1;
-}
 
 // ---- The wait: SCAN.LOG ------------------------------------------------------
 // SERIOUS MODE's screen while a scan listens: a log window that prints each
@@ -323,11 +316,10 @@ static void drawFeed(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool
                 ic = bleIcon(r, tracker, icC);
                 rssi = r->rssi; addr = r->mac;
                 if (age < NAME_AT) {
-                    Privacy::mac(label, sizeof label, r->mac);
+                    snprintf(label, sizeof label, "%02X:%02X:%02X:%02X:%02X:%02X", r->mac[0], r->mac[1], r->mac[2], r->mac[3], r->mac[4], r->mac[5]);
                     if (age < 450) scramble(label, age, (uint32_t)li * 977u + r->mac[5]);
                 } else {
-                    char pv[40];
-                    const char* nm = r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : rawBleKindLabel(r->kind);
+                    const char* nm = r->name[0] ? r->name : rawBleKindLabel(r->kind);
                     const uint32_t chars = (age - NAME_AT) * 42 / 1000;
                     snprintf(label, sizeof label, "%.*s", (int)(chars < 39 ? chars : 39), nm);
                 }
@@ -335,8 +327,7 @@ static void drawFeed(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool
                 const uint8_t i = ord[li - 13];
                 ic = I_NET; icC = ON;
                 rssi = eng.rawWifiRssi(i); addr = eng.rawWifiBssid(i);
-                char pv[40];
-                const char* nm = Privacy::name(eng.rawWifiSsid(i), pv, sizeof pv);
+                const char* nm = eng.rawWifiSsid(i);
                 const uint32_t chars = age * 42 / 1000;
                 snprintf(label, sizeof label, "%.*s", (int)(chars < 39 ? chars : 39), nm[0] ? nm : "(hidden)");
             }
@@ -378,8 +369,8 @@ static void drawFeed(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool
                 taken[k] = (int8_t)best;
                 const RawBleResult* r = eng.rawBleAt((uint8_t)best);
                 const int yy = py + 11 + k * 15;
-                char pv[40], nm[24];
-                snprintf(nm, sizeof nm, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : rawBleKindLabel(r->kind));
+                char nm[24];
+                snprintf(nm, sizeof nm, "%s", r->name[0] ? r->name : rawBleKindLabel(r->kind));
                 fit(t, nm, 82);
                 txt(t, nm, px, yy, TEXT);
                 int cells = (r->rssi + 95) * 12 / 45;
@@ -527,7 +518,6 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
         if (idx + 1 < count) t.drawFastHLine(fx0, ry + rowH - 2, rr - fx0, STRIP);
         const uint8_t* ic; uint16_t icC; int rssi; const uint8_t* addr; bool tracker = false;
         char name[40], line2[28];
-        char pv[40];
         int arrow = 0;
         if (isBle) {
             const RawBleResult* r = eng.rawBleAt((uint8_t)idx);
@@ -535,14 +525,14 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
             tracker = isTracker(eng, r->mac);
             ic = bleIcon(r, tracker, icC);
             rssi = r->rssi; addr = r->mac;
-            snprintf(name, sizeof name, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : rawBleKindLabel(r->kind));
-            Privacy::mac(line2, sizeof line2, r->mac);
+            snprintf(name, sizeof name, "%s", r->name[0] ? r->name : rawBleKindLabel(r->kind));
+            snprintf(line2, sizeof line2, "%02X:%02X:%02X:%02X:%02X:%02X", r->mac[0], r->mac[1], r->mac[2], r->mac[3], r->mac[4], r->mac[5]);
             const int d = (int)r->rssi - (int)r->prev;
             arrow = d >= 4 ? 1 : d <= -4 ? -1 : 0;
         } else {
             ic = I_NET; icC = ON;
             rssi = eng.rawWifiRssi((uint8_t)idx); addr = eng.rawWifiBssid((uint8_t)idx);
-            const char* nm = Privacy::name(eng.rawWifiSsid((uint8_t)idx), pv, sizeof pv);
+            const char* nm = eng.rawWifiSsid((uint8_t)idx);
             snprintf(name, sizeof name, "%s", nm[0] ? nm : "(hidden)");
             const unsigned ch = eng.rawWifiChannel((uint8_t)idx);
             snprintf(line2, sizeof line2, "%sCH%u  %s", ch > 14 ? "5G " : "", ch, eng.rawWifiOpen((uint8_t)idx) ? "OPEN" : "LOCKED");
@@ -604,10 +594,10 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
             sumRow(t, px, ix1 - 2, yy, I_TAG, HOT,   "TRACKERS", trackers, HOT);  yy += 13;
             if (count && yy + 18 <= base) {
                 const RawBleResult* r = eng.rawBleAt((uint8_t)loud);
-                char pv[40], nm[24];
+                char nm[24];
                 txt(t, "LOUDEST", px, yy, LABEL);
                 snprintf(b, sizeof b, "%d", r->rssi); txtR(t, b, ix1 - 2, yy, HOT);
-                snprintf(nm, sizeof nm, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : rawBleKindLabel(r->kind));
+                snprintf(nm, sizeof nm, "%s", r->name[0] ? r->name : rawBleKindLabel(r->kind));
                 fit(t, nm, 82);
                 txt(t, nm, px, yy + 10, TEXT);
             }
@@ -627,11 +617,7 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
             sumRow(t, px, ix1 - 2, yy, nullptr, 0, "OPEN",    open,         HOT);  yy += 10;
             sumRow(t, px, ix1 - 2, yy, nullptr, 0, "LOCKED",  count - open, TEXT); yy += 10;
             sumRow(t, px, ix1 - 2, yy, nullptr, 0, "2.4 GHZ", g24,          TEXT); yy += 10;
-#if SQW_WIFI_5G
-            sumRow(t, px, ix1 - 2, yy, nullptr, 0, "5 GHZ",   g5,           TEXT); yy += 10;
-#else
             (void)g5;
-#endif
             if (busy) {
                 txt(t, "BUSIEST", px, yy, TEXT);
                 snprintf(b, sizeof b, "CH %u", (unsigned)busy); txtR(t, b, ix1 - 2, yy, ON);
@@ -639,10 +625,10 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
             }
             yy += 3;
             if (count && yy + 18 <= base) {
-                char pv[40], nm[24];
+                char nm[24];
                 txt(t, "LOUDEST", px, yy, LABEL);
                 snprintf(b, sizeof b, "%d", eng.rawWifiRssi((uint8_t)loud)); txtR(t, b, ix1 - 2, yy, HOT);
-                const char* s = Privacy::name(eng.rawWifiSsid((uint8_t)loud), pv, sizeof pv);
+                const char* s = eng.rawWifiSsid((uint8_t)loud);
                 snprintf(nm, sizeof nm, "%s", s[0] ? s : "(hidden)");
                 fit(t, nm, 82);
                 txt(t, nm, px, yy + 10, TEXT);
@@ -676,63 +662,9 @@ bool     s_map = false, s_netsIn = false;
 int distOf(int r) { return r >= -55 ? 0 : r >= -74 ? 1 : 2; }
 
 
-void listRows() {
-    s_list.rows = 0; s_list.secs = 0;
-    int g = -1;
-    for (uint8_t i = 0; i < s_entN; i++) {
-        if (s_tab && (s_tab == 2) != ((s_ent[i].f & F_WIFI) != 0)) continue;
-        if (distOf(s_ent[i].rssi) != g) { g = distOf(s_ent[i].rssi); s_list.at[s_list.secs++] = s_list.rows; }
-        s_row[s_list.rows++] = i;
-    }
-}
 void put(uint8_t idx, int8_t rssi, uint8_t n, uint8_t f) {
     if (s_entN == ENTS) { if (s_ent[ENTS - 1].rssi >= rssi) return; s_entN--; }
     s_ent[s_entN++] = Ent{ idx, rssi, n, f, 0, 0 };
-}
-// What the engine has heard since last time.
-void sync(const DetectionEngine& eng, uint32_t now, bool done) {
-    const uint8_t nb = eng.rawBleCount();
-    for (uint8_t i = known; i < nb && i < CAP; i++) arrive[i] = now;
-    if (nb > known) known = nb;
-    bool moved = false;
-    for (uint8_t i = 0; i < nb; i++) {
-        const RawBleResult* r = eng.rawBleAt(i);
-        if (!r) continue;
-        uint8_t k = 0;
-        while (k < s_entN && (s_ent[k].idx != i || (s_ent[k].f & F_WIFI))) k++;
-        if (k == s_entN) { put(i, r->rssi, 1, 0); moved = true; }
-        else if (s_ent[k].rssi != r->rssi) {
-            if (distOf(r->rssi) != distOf(s_ent[k].rssi)) s_ent[k].f &= (uint8_t)~(F_PLACED | F_DOT);
-            s_ent[k].rssi = r->rssi; moved = true;
-        }
-    }
-    s_cntB = nb;
-    if (done && !s_netsIn) {
-        s_netsIn = moved = true;
-        // rawWifiSsid() answers in a buffer of its own, over and over, so the
-        // names are told apart by a number made from each.
-        uint32_t name[64]; uint8_t nw = eng.rawWifiCount();
-        if (nw > 64) nw = 64;
-        for (uint8_t i = 0; i < nw; i++) {
-            uint32_t v = 2166136261u;
-            for (const char* p = eng.rawWifiSsid(i); *p; p++) v = (v ^ (uint8_t)*p) * 16777619u;
-            name[i] = v;
-            const uint8_t c = eng.rawWifiChannel(i); if (c && c < 14) s_perCh[c]++;
-        }
-        for (uint8_t i = 0; i < nw; i++) {
-            const int8_t r = eng.rawWifiRssi(i); uint8_t same = 0; bool first = true;
-            for (uint8_t j = 0; j < nw; j++) if (name[j] == name[i]) { const int8_t q = eng.rawWifiRssi(j); same++; if (q > r || (q == r && j < i)) first = false; }
-            if (!first) continue;
-            put(i, r, same, (uint8_t)(F_WIFI | (eng.rawWifiOpen(i) ? F_OPEN : 0))); s_cntW++;
-        }
-    }
-    if (!moved) return;
-    for (uint8_t i = 1; i < s_entN; i++) {
-        const Ent e = s_ent[i]; uint8_t j = i;
-        while (j && s_ent[j - 1].rssi < e.rssi) { s_ent[j] = s_ent[j - 1]; j--; }
-        s_ent[j] = e;
-    }
-    listRows();
 }
 
 struct SG { int x0, y0, ww, wh, top, bot, rh, hh, chips, side; bool big; };
@@ -815,11 +747,6 @@ void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool i
     // The background, dimmed, behind the windows. It starts at the TOP OF THE
     // SCREEN: nothing owns the old title bar's rows now but the corner icons.
     Theme::pageBackdrop(t);
-#if defined(SQW_SMALL)
-    // The 4 px between the list and the buttons: no background reaches it,
-    // and at 135 rows the TRACK panel draws there, so it stayed behind.
-    t.fillRect(0, bodyBottom, w, Theme::computeButtonBar(w, h).y - bodyBottom, Theme::BG);
-#endif
     char title[32];
     snprintf(title, sizeof(title), isBle ? ">> BLE SCAN <<" : ">> WIFI SCAN <<");
     Theme::drawTitleBar(t, title);
@@ -834,11 +761,7 @@ void uiRawScanTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool i
         // Inside the RESULTS.LOG window: under its title bar, over its footer
         // (none on the small boards, where every row counts). Two lines of the
         // 8 px font a row.
-#if defined(SQW_SMALL)
-        const int bottom = bodyBottom - 3 - g_foot;
-#else
         const int bottom = bodyBottom - 14 - g_foot;
-#endif
         s_list.tick(now);
         drawList(t, eng, isBle, w, h, RS_TITLE_BOTTOM + 14, bottom, 21);
     }

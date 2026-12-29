@@ -1,5 +1,5 @@
-// Leaves out library code the classic ESP32 boards carry and never run, in SquachWatch and the
-// updater alike. extra_script.py points the names at this file at the link.
+// Leaves out library code the classic ESP32 boards carry and never run.
+// extra_script.py points the names at this file at the link.
 //
 // 1. The hotspot. SquachWatch joins networks and never is one, but the WiFi library's security
 //    half (WPA for the stations of an access point) came along: 8.5 KB. The five ways into it
@@ -12,7 +12,7 @@
 //    of the four, so linking it used to bring that one along ("tried, no gain", 2026-12-02).
 //    They are at the bottom here as newlib has them (its sprint helper and the %1$s tables; BSD
 //    licensed), and no copy is.
-#if defined(SQW_SLIM_LINK)
+#if defined(ARDUINO_ARCH_ESP32)
 #include <errno.h>
 #include <reent.h>
 #include <stdarg.h>

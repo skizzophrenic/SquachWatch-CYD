@@ -27,5 +27,4 @@ int uiLogRowAt(int x, int y);
 enum class LogTap : uint8_t { NONE, BACK, CLEAR, OPEN };   // OPEN: row says which
 LogTap uiLogTouch(const DetectionEngine& eng, int w, int h, int x, int y, bool valid, bool down, bool up, uint32_t now, int& row);
 
-uint8_t uiLogButtons();               // how many are along the bottom: Theme::computeStrip() has where
 void    uiLogArmClear(bool on);       // CLR reads SURE? while it is

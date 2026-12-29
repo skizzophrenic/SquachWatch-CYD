@@ -47,16 +47,9 @@ static const uint8_t DET_AGAIN   = 0x01;   // came back after going quiet
 // without it (channel 0) was kept backwards, and forEachDetection() turns it
 // round as it hands it on.
 static const uint8_t DET_PRINTED = 0x02;
-// Where it was: the GPS had a fresh position when it was noted -- a board's own
-// module, or a phone in the squad sending its own (gnss.h). The position takes
-// the last eight bytes of `name`, which is cut to eleven characters to make
-// room; a record without the flag keeps the whole twenty. detPosition() reads it.
-static const uint8_t DET_POS     = 0x04;
-bool detPosition(const DetRecord& r, int32_t& lat7, int32_t& lon7);
-// The newest position kept for this device, if any record of it has one: what
-// the LOG screen's long-press shows as "seen at". Reads the whole ring, so it
-// is for a tap, not for a frame.
-bool lastPosition(const uint8_t mac[6], uint8_t type, int32_t& lat7, int32_t& lon7);
+// 0x04 is taken: older firmware with a GPS kept a position in the last eight
+// bytes of `name` and set it. The name before them ends in a NUL, so such a
+// record still reads as text. Not to be reused.
 
 // One boot. When it followed a crash, the crash is in here too, from the
 // breadcrumb and the core dump summary (see crashReportInit() in main.cpp).
@@ -77,45 +70,6 @@ struct __attribute__((packed)) BootRecord {
     char     task[15];      // 12 was a version cut off mid-word on the bench
     uint8_t  crc;
 };
-// A battery sample: the watch's power chip, read every ten minutes and at
-// the moments the slope changes (boot, USB in or out, screen asleep or
-// awake). Voltage as well as the chip's percentage, because the percentage
-// is a guess with big steps; the state bits say what the watch was doing,
-// which is what turns a slope into a cause. Watch only; the CYDs have no
-// gauge and no ring for it.
-struct __attribute__((packed)) BattRecord {
-    uint8_t  kind;
-    uint8_t  pct;           // the chip's gauge, 0..100
-    uint8_t  flags;         // BATT_*
-    uint8_t  why;           // BATT_WHY_*: what prompted the sample
-    uint16_t mv;            // battery voltage, millivolts
-    uint16_t boot;
-    uint32_t epoch;         // 0 when the clock was not set
-    uint32_t upSec;
-    uint8_t  cpuMhz10;      // CPU clock / 10
-    // What the radios had heard by then, and how warm the chip was: two
-    // samples with the same counts are a deaf spell, and these say when it
-    // started and what the watch was doing. Zero in older records.
-    int8_t   chipC;         // the chip's own sensor, degrees C
-    uint8_t  steady;        // 1 when STEADY POWER held DC1 in PWM
-    uint32_t adverts;       // Bluetooth adverts heard since boot
-    uint32_t frames;        // WiFi frames heard since boot
-    uint8_t  pad[36];
-    uint8_t  crc;
-};
-static const uint8_t BATT_USB       = 0x01;   // on the cable
-static const uint8_t BATT_CHARGING  = 0x02;
-static const uint8_t BATT_SCREEN_ON = 0x04;
-static const uint8_t BATT_RADIOS_ON = 0x08;
-static const uint8_t BATT_WHY_TIMER  = 0;
-static const uint8_t BATT_WHY_BOOT   = 1;
-static const uint8_t BATT_WHY_USB    = 2;     // the cable came or went
-static const uint8_t BATT_WHY_SCREEN = 3;     // the screen slept or woke
-static const uint8_t BATT_WHY_RESET  = 4;     // RADIO RESET tapped: the watch power cycles next
-static const uint8_t BATT_WHY_HEAL   = 5;     // the self-heal found Bluetooth deaf: power cycles next
-void noteBattery(BattRecord& r);
-void forEachBattery(bool (*fn)(const BattRecord& r, void* ctx), void* ctx);   // newest first
-
 static const uint8_t BOOT_CRUMB      = 0x01;
 static const uint8_t BOOT_DUMP       = 0x02;
 static const uint8_t BOOT_DUMP_OLDER = 0x04;
@@ -132,10 +86,6 @@ uint16_t bootNumber();
 void noteBoot(BootRecord& r);
 
 void noteDetection(const Detection& d, bool again);
-// The same, with the time and place given rather than read now: for the phone
-// app's emulator, which replays the phone's saved catches into its LOG when it
-// starts (sim/main_wasm.cpp, sw_log_catch). Nothing on a board calls it.
-void noteDetectionAt(const Detection& d, bool again, uint32_t epoch, bool hasPos, int32_t lat7, int32_t lon7);
 // LOG's CLR: a mark, not an erase. What came before it is not shown again,
 // and the ring wears it away like anything else.
 void markCleared();
@@ -158,9 +108,6 @@ uint8_t  crashesKept();
 bool     lastCrash(BootRecord& out);    // the newest crash kept, if any
 bool     isCrash(uint8_t reason);
 const char* reasonName(uint8_t reason); // "PANIC", "TASK WDT", ...
-
-// The security wipe: every sector, really erased.
-void wipe();
 
 // BLACKBOX on the console: both rings, as text.
 void dump();

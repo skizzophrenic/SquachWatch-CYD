@@ -1,9 +1,5 @@
 // SquachWatch-CYD — DetectionEngine public API
 #pragma once
-#if SQUACH_MESH
-#include "squachmesh.h"
-#include "goblin.h"
-#endif
 #include "state.h"
 #include "sd_log.h"
 #include "remote_id.h"
@@ -38,7 +34,7 @@ enum RawBleKind : uint8_t {
     RAW_KIND_ANDROID,    // Google Nearby / Quick Share (service 0xFEF3)
     RAW_KIND_IPHONE,     // Apple Nearby Info / Handoff (0x10, 0x0C): an iPhone, or an iPad, Mac or Watch in use
 };
-// In brackets, so Privacy Mode leaves it alone like "(unnamed)": it is ours, not theirs.
+// In brackets, like "(unnamed)": it is ours, not theirs.
 inline const char* rawBleKindLabel(uint8_t k) {
     switch (k) {
         case RAW_KIND_IPHONE:  return "(iPhone?)";
@@ -82,100 +78,6 @@ inline uint8_t rawBleKindOf(const uint8_t* p, size_t n) {
     return k;
 }
 
-#if SQUACH_MESH
-// Phase 0: does advertising cost anything worth caring about?
-//
-// TWO questions, not one, and the second only turned up on reading
-// platformio.ini. The obvious one is duty cycle -- the BLE scan runs at a 99%
-// window, so a transmitter has to steal listening time. The one underneath it
-// is heap: the broadcaster role was compiled OUT because its overhead made
-// the CLEAR screen's frame-buffer realloc on rotate fail, and turning it back
-// on may bring that with it.
-//
-// The measurement counts ADVERTS SEEN, not detections. Detections are rare
-// and depend on what happens to walk past; adverts are thousands a minute
-// anywhere populated, so the number is stable in seconds rather than hours.
-//
-// And the two arms ALTERNATE on a short cycle rather than running once each.
-// The RF environment changes minute to minute -- a phone goes by, a bus
-// passes -- so measuring off for five minutes and then on for five compares
-// two environments, not two configurations. Alternating makes drift hit both
-// arms equally.
-namespace MeshProbe {
-    struct Stats {
-        uint16_t offRate;      // adverts/sec x10, advertising off
-        uint16_t onRate;       // adverts/sec x10, advertising on
-        int16_t  deltaPct;     // (on - off) / off, percent
-        uint16_t cycles;       // completed on-arms; the sample size
-        bool     advOn;        // which arm is running right now
-        uint16_t advMs;        // the interval being measured
-        uint32_t heapFreeKb;
-        uint32_t heapBlockKb;  // largest contiguous -- the rotate-realloc canary
-    };
-    void  begin();
-    void  tick(uint32_t now);
-    void  noteAdvert();        // called from the BLE scan callback
-    Stats stats();
-    // True once the measurement has enough arms and has stopped flipping.
-    bool  concluded();
-}
-
-// The radio half. Advertises who we are and listens for somebody else doing
-// the same. Deliberately separate from the detection pipeline: a peer must
-// never become a Detection -- the HACKER work kept bare Espressif out of the
-// signature tables precisely so SquachWatches would not flag each other, and
-// this would reintroduce that from the other side.
-namespace Mesh {
-    // Live controller status (not an assumption that start() succeeded).
-    // A radio marked ON has started advertising; it is NOT proof the other
-    // device has heard or decrypted a particular scan response.
-    struct TxStatus {
-        bool advertising;
-        bool sendingFrame;
-        uint32_t starts;
-        uint32_t failures;
-        uint8_t lastFailure; // 0 none, 1 stop, 2 adv payload, 3 response, 4 mode, 5 start
-    };
-    TxStatus txStatus();
-    void begin();
-    void tick(uint32_t now);
-
-    // Called from the BLE scan callback with the raw manufacturer-data blob.
-    // Returns true if it was one of ours, so the caller can stop looking.
-    bool onManufacturerData(const uint8_t* d, size_t len, const uint8_t* mac, uint32_t now);
-
-    // The visitor, or nullptr. Goes stale on its own if the peer walks away.
-    const SquachMesh::Peer* peer();
-    const uint8_t*          peerMac();
-    // A goblin from Network Goblin Scout in range (goblin.h), or nullptr. One
-    // at a time, the first heard; stale like a peer. Never a detection.
-    const Goblin::Visitor*  goblin();
-    // How many SquachWatches have been heard in the last twenty seconds (PEER_STALE_MS) --
-    // the visitor and everybody else. For the small "+2" beside him.
-    uint8_t                 squadCount(uint32_t now);
-    // Every one of them, with what their advert said they look like -- for the
-    // SQUAD screen. Sorted by address so the order holds still frame to frame.
-    struct SquadMember {
-        uint8_t          mac[6];
-        SquachMesh::Peer peer;
-        uint32_t         seen;
-    };
-    uint8_t                 squadList(uint32_t now, SquadMember* out, uint8_t cap);
-    // What that board looked like the last time its advert was heard, in
-    // range or not. False if it has never been heard this boot.
-    bool                    peerLook(const uint8_t mac[6], SquachMesh::Peer& out);
-    // Make this board the visitor. The one-visitor rule still holds; this only
-    // says who wins it. The guest already here leaves on the next advert the
-    // chosen one sends, and if the chosen one goes quiet, first-come applies.
-    void                    preferPeer(const uint8_t mac[6]);
-    bool                    advertising();
-    // Our own advert payload, as the radio should send it (src/mesh.cpp).
-    size_t                  buildSelf(uint8_t* out);
-    // The radio half, called from tick(): detection.cpp on the device,
-    // sim/meshsim.cpp in the emulator.
-    void                    radioTick(uint32_t now);
-}
-#endif
 
 // The BLE scan is restarted once a minute, which is what frees NimBLE's record
 // of every device that never answered a scan request -- see scanFlushTick() in
@@ -203,35 +105,13 @@ uint32_t wifiFramesSeen();   // frames the WiFi sniffer has been handed since bo
 // that it is listening. 0 = not since the start.
 uint32_t wifiHeardAt();
 uint32_t bleHeardAt();
-#if defined(TWATCH_S3)
-// Bluetooth addresses heard that were not heard in the last five to ten
-// minutes: something just arrived. The watch opens its WiFi window early on
-// one. bleArrivalsRoll() is called from loop() and ages the memory.
-uint32_t bleArrivals();
-void     bleArrivalsRoll(uint32_t now);
-#endif
 void     radioReport(bool withScan);   // the RADIO console command
-#if SQW_WIFI_5G
-bool     wifi5Enabled();                // 5 GHz on, and the radio accepted some channels
-void     setWifi5Enabled(bool on);      // takes effect at the next sweep
-#endif
 extern char g_bootRadioLine[192];     // how the radios started this boot
-// HUMAN SENSING on the boards with the extra screens (SENSE_RICH) listens to
-// the whole channel while it has the radio, for SCOPE's paths. The detector's
-// promiscuous handler stays installed, so it is told to drop what it is fed
-// until sensing hands the radio back.
-extern volatile bool g_sniffMuted;
 uint32_t advertsSeen();      // adverts the radio has handed over since boot, seatbelt or not
 const volatile uint32_t* advertKinds();   // [ind, direct, scan, nonconn, other] since boot
 // The scan window, 1..100 of the 100 ms interval, changed live: WINDOW N on
 // the console. For pricing the WiFi/Bluetooth radio-time trade on the bench.
 void     setScanWindow(uint8_t w);
-// The window the scan runs at when nothing special is going on, and the
-// invite boost that lifts it to 99 for a while and puts it back. Two owners
-// (the watch's battery setting, the squad invite) with one arbiter, so the
-// invite ending never lands the watch back on a window it had moved off.
-void     setScanWindowBase(uint8_t w);
-void     setScanBoost(bool on);
 void     setScanInterval(uint16_t ms, uint8_t window);   // bench: INTERVAL ms window
 // SCAN ACTIVE / SCAN PASSIVE / SCAN AUTO on the console: pin the scan mode
 // for a bench flood, or hand it back to the room. 0 auto, 1 active, 2 passive.
@@ -253,7 +133,7 @@ public:
     // device that went stale and came back -- which the engine announces
     // again (firstSeen is reset in the reactivation branches, so the alert
     // card goes up for it too). A re-sighting is news to the screen, not to
-    // the room; the CrowPanel 7's buzzer reads this to tell the two apart.
+    // the room.
     // Nothing else can: hits climbs per frame on WiFi, and alerts only
     // moves under AUTO SNOOZE. True to the RAM log only -- a device evicted
     // from the ring and seen again reads as new, as the LOG screen shows it.
@@ -273,11 +153,6 @@ public:
             if (d.owed && !d.restored && (!best || MustHear::rank(d) > MustHear::rank(*best))) best = &d;
         }
         return best;
-    }
-    uint8_t owedCount() const {
-        uint8_t n = 0;
-        for (uint8_t i = 0; i < _logCount; i++) { const Detection& d = _log[(_logHead + LOG_CAP - 1 - i) % LOG_CAP]; if (d.owed && !d.restored) n++; }
-        return n;
     }
     void owedSet(const uint8_t* mac, DetectionType t, uint8_t v) {
         for (uint8_t i = 0; i < _logCount; i++) {
@@ -326,10 +201,6 @@ public:
                ? _lifetimeByType[(uint8_t)t] : 0u;
     }
 
-    // Settings-menu "reset stats" action: zeroes the persisted lifetime
-    // total and the live per-type counters. Does not touch the log
-    // itself — that's clearLog()'s job.
-    void resetLifetime();
 
     // Called from the promiscuous WiFi Rx callback (IRAM_ATTR context).
     // Posts a 6-byte MAC + RSSI for later processing in loop(). ssid is
@@ -378,19 +249,6 @@ public:
     // Called from the BT Classic inquiry callback when a name match hits.
     void postBtClassic(Detection d);
 
-    // A LoRaWAN operator's network (Lora::OpAlert), from loop(). The same
-    // merge by address as postBle(), with one difference that is the reason
-    // it is separate: postBle() re-announces a row that went stale, and a row
-    // goes stale after STALE_MS of silence. That is right for an AirTag, which
-    // advertises every two seconds, and wrong for a network whose meters speak
-    // every ten minutes -- every frame would be a comeback and every comeback
-    // an alert. Here a row comes back quietly unless the operator has been
-    // unheard for LORA_GONE_MS, which is long enough to mean you left.
-    void postLora(Detection d);
-    static const uint32_t LORA_GONE_MS = 60UL * 60UL * 1000UL;
-    // ...and how long before its row stops counting as here (expireStale).
-    static const uint32_t LORA_STALE_MS = 10UL * 60UL * 1000UL;
-
     // Called from the BLE scan callback while a raw BLE scan is active
     // (see startRawBleScan()) -- every advertisement, not just known
     // signatures.
@@ -425,13 +283,7 @@ public:
 
     void     stopRawScan();
 
-    // Bluetooth update mode (see ota_ble.h) gets the radio to itself: BLE
-    // scanning, WiFi capture and mesh advertising all stop until
-    // stopUpdateRadio(). Call startUpdateRadio() BEFORE OtaBle::begin().
-    // A boot without the Bluetooth stack (call before init()): HUMAN SENSING
-    // on a board with no PSRAM needs its heap (issue #175). bleUp() says
-    // whether this boot has the stack.
-    static void skipBleThisBoot();
+    // Whether the Bluetooth stack is up.
     static bool bleUp();
     // A sweep that has finished: detection starts again and the results stay
     // readable until stopRawScan() or the next sweep.
@@ -440,9 +292,7 @@ public:
     uint32_t rawScanLeftMs() const;
     // Something else has the radio, so nothing is being detected.
     bool     detectionPaused() const;
-    void     startUpdateRadio();
-    void     stopUpdateRadio();
-    // The watch's duty cycle: WiFi off (and BLE scanning too, if asked)
+    // CHARGE MODE: WiFi off (and BLE scanning too, if asked)
     // until wakeRadios(). False when something else owns the radio.
     bool     restRadios(bool bleToo);
     void     wakeRadios();
@@ -460,7 +310,6 @@ public:
     bool watchBle(const uint8_t* mac, const char* name, DetectionType t = DetectionType::UNKNOWN);
     bool watchWifi(const uint8_t* bssid, const char* ssid, DetectionType t = DetectionType::UNKNOWN);
     void unwatch(const uint8_t* mac, bool ble);
-    void clearWatch();                               // all of them
     bool watching() const { return WatchList::count() != 0; }
     // Something happened to one of them: it came back, left or moved closer.
     // Once each. That device is then the one watchFocus() and the signal
@@ -491,7 +340,7 @@ public:
     // always get through whatever they have cost you -- the one you asked to
     // WATCH, above all.
     //
-    // `still` is the watch sitting still (see twatchStill()). A device's
+    // `still` is the board sitting still. A device's
     // allowance normally comes back half an hour after its last alert, which
     // for a Ring camera bobbing in and out all night is five more alerts every
     // half hour. On a still watch it comes back only when the device was
@@ -966,9 +815,5 @@ private:
     void expireStale();
     void resumeAgeing();     // give active rows back the time the radios were away
     void hopChannel();
-#if SQW_WIFI_5G
-    bool start5(uint32_t now);
-    bool hop5(uint32_t now);
-#endif
     void decayChannelActivity();
 };

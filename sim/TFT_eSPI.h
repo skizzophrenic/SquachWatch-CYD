@@ -202,7 +202,7 @@ public:
     // Font 4: the library's 26-row run-length face. Each byte is a run, MSB
     // set for ink: (b & 0x7F) + 1 pixels of text colour, else b + 1 of
     // background, filling the glyph's width row by row -- TFT_eSPI's own
-    // decoder. Only the Tab5 build loads it (LOAD_FONT4).
+    // decoder.
     int16_t drawChar4(uint16_t c, int32_t x, int32_t y) {
         if (c < 32 || c > 127) return 0;
         const unsigned char* g = chrtbl_f32[c - 32];
@@ -275,7 +275,6 @@ public:
     // `bg`, at `size`, leaving the text colour, size and cursor alone. As in
     // real TFT_eSPI, a bg equal to the colour means NO background -- only the
     // glyph's own pixels land, and the blank sixth column is not painted.
-    // The LORA page's chat rain draws its glyphs this way.
     void drawChar(int32_t x, int32_t y, uint16_t c, uint32_t color, uint32_t bg, uint8_t size) {
         if (c > 255) return;
         if (size < 1) size = 1;
@@ -308,7 +307,7 @@ public:
     // colours are already native, so the flag is accepted and ignored.
     void setSwapBytes(bool) {}
     bool getSwapBytes() const { return true; }
-    // The DMA pushes the boot intro and the updater screen use: immediate here.
+    // The DMA pushes the boot intro uses: immediate here.
     bool initDMA() { return true; }
     void startWrite() {}
     void endWrite() {}
@@ -513,7 +512,7 @@ public:
     uint16_t color565(uint8_t r, uint8_t g, uint8_t b) const {
         return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
     }
-    // The library's RGB332 -> RGB565, for the Cardputer's EXT SCREEN table.
+    // The library's RGB332 -> RGB565.
     uint16_t color8to16(uint8_t c) const {
         static const uint8_t blue[] = {0, 11, 21, 31};
         return (uint16_t)(((c & 0xE0) << 8) | ((c & 0xC0) << 5) | ((c & 0x1C) << 6) | ((c & 0x1C) << 3) | blue[c & 3]);

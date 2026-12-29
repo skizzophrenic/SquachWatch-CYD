@@ -2,7 +2,7 @@
 #include "ui_busy.h"
 #include "cold_ram.h"
 #include "ignore_list.h"
-#include "mesh_ui.h"
+#include "page_ui.h"
 #include "must_hear.h"
 #include "plain_words.h"
 #include "settings.h"
@@ -46,34 +46,34 @@ void uiBusyTick(TFT_eSPI& t, uint32_t now) {
     const int w = t.width();
     const bool small = Theme::compact() || w < 200;
     int none = 0;
-    MeshUi::List l = MeshUi::list(t, 1, none, true);
+    PageUi::List l = PageUi::list(t, 1, none, true);
     const int show = s_n < l.fit ? s_n : l.fit, ih = small ? 7 : Theme::large() ? 16 : 12, lead = small ? 26 : ih * 3 + 10;
     l.n = show;
-    MeshUi::page(t, now, MeshUi::headH());
+    PageUi::page(t, PageUi::headH());
     // Him on the left where the panel is wide enough to have a left.
     int x = 0;
     char s[36], a[20];
     snprintf(s, sizeof s, "+%d MORE", s_total - show);
-    MeshUi::header(t, w < 262 && MeshUi::headH() > 20 ? "WHILE BUSY" : "WHILE YOU WERE BUSY", s_total > show ? s : nullptr, Theme::BI_WARN);
+    PageUi::header(t, w < 262 && PageUi::headH() > 20 ? "WHILE BUSY" : "WHILE YOU WERE BUSY", s_total > show ? s : nullptr, Theme::BI_WARN);
     for (int i = 0; i < show; i++) {
         const Detection& d = s_row[i];
-        MeshUi::Rect r = MeshUi::rowOf(l, i);
+        PageUi::Rect r = PageUi::rowOf(l, i);
         r.x = (int16_t)(r.x + x); r.w = (int16_t)(r.w - x);
         ago(a, sizeof a, now - d.firstSeen);
         snprintf(s, sizeof s, "%s%s", a, now - d.lastSeen < 30000 ? ", still here" : "");
-        MeshUi::textOn(t, r.h / 2);
+        PageUi::textOn(t, r.h / 2);
         if (t.textWidth(s) > r.w - lead - 8) snprintf(s, sizeof s, "%s", a);
         const bool fits = t.textWidth(Plain::name(d)) <= r.w - lead - 8;
-        MeshUi::card(t, r, fits ? Plain::name(d) : Plain::shortName(d), s, Theme::W95_LIGHT, Theme::BI_NONE, 0, false, 0, lead);
+        PageUi::card(t, r, fits ? Plain::name(d) : Plain::shortName(d), s, Theme::W95_LIGHT, Theme::BI_NONE, 0, false, 0, lead);
         t.fillRect(r.x, r.y + 5, 3, r.h - 10, MustHear::rank(d) == 2 ? Theme::RED : Theme::colorFor(d.type));
         Theme::drawDetectionIcon(t, d, r.x + lead / 2 + 1, r.y + r.h / 2, ih);
     }
-    MeshUi::button(t, MeshUi::bar(t, 0, 2), "GOT IT");
-    MeshUi::button(t, MeshUi::bar(t, 1, 2), "LOG");
+    PageUi::button(t, PageUi::bar(t, 0, 2), "GOT IT");
+    PageUi::button(t, PageUi::bar(t, 1, 2), "LOG");
 }
 
 int uiBusyHit(int x, int y, int w, int h) {
-    for (uint8_t i = 0; i < 2; i++) if (MeshUi::bar(w, h, i, 2).has(x, y)) return i + 1;
+    for (uint8_t i = 0; i < 2; i++) if (PageUi::bar(w, h, i, 2).has(x, y)) return i + 1;
     return 0;
 }
 
