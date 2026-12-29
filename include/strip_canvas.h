@@ -23,6 +23,16 @@ static inline uint16_t wireOrder(uint16_t c) { return (uint16_t)(c << 8 | c >> 8
 static inline uint16_t wireOrder(uint16_t c) { return c; }
 #endif
 
+// Two pixels at a time. Plain fills were a third of a page's drawing.
+typedef uint32_t __attribute__((__may_alias__)) Px2;
+static inline void fillPx(uint16_t* q, int n, uint16_t c) {      // c in wire order
+    if (n > 0 && ((uintptr_t)q & 2)) { *q++ = c; n--; }
+    Px2* w = (Px2*)q; const uint32_t cc = c | (uint32_t)c << 16;
+    for (; n >= 8; n -= 8, w += 4) { w[0] = cc; w[1] = cc; w[2] = cc; w[3] = cc; }
+    for (; n >= 2; n -= 2) *w++ = cc;
+    if (n > 0) *(uint16_t*)w = c;
+}
+
 struct Strip {
     TFT_eSprite* spr = nullptr;
     uint16_t* p = nullptr;
@@ -67,9 +77,21 @@ struct Strip {
         if (X > W) X = W;
         if (y < y0) y = y0;
         if (Y > y1) Y = y1;
-        if (x >= X) return;
+        const int n = X - x;
+        if (n <= 0 || y >= Y) return;
         c = wireOrder(c);
-        for (; y < Y; y++) { uint16_t* q = p + (y - y0) * W; for (int i = x; i < X; i++) q[i] = c; }
+        uint16_t* q = p + (y - y0) * W + x;
+        if (n == W) { fillPx(q, n * (Y - y), c); return; }
+        if (n > 3) { for (; y < Y; y++, q += W) fillPx(q, n, c); return; }
+        for (; y < Y; y++, q += W) for (int i = 0; i < n; i++) q[i] = c;
+    }
+    // A column two pixels wide at an even x, rows y to e.
+    inline void col2(int x, int y, int e, uint16_t c) {
+        if (y < y0) y = y0;
+        if (e > y1) e = y1;
+        if (y >= e) return;
+        const uint16_t o = wireOrder(c); const uint32_t cc = o | (uint32_t)o << 16; const int step = W / 2;
+        for (Px2* q = (Px2*)(p + (y - y0) * W + x); y < e; y++, q += step) *q = cc;
     }
     void a(int x, int y, int w, int h, uint16_t c, int k) {
         if (k >= 32) { r(x, y, w, h, c); return; }
@@ -78,8 +100,13 @@ struct Strip {
         if (X > W) X = W;
         if (y < y0) y = y0;
         if (Y > y1) Y = y1;
-        if (x >= X || k <= 0) return;
-        for (; y < Y; y++) { uint16_t* q = p + (y - y0) * W; for (int i = x; i < X; i++) q[i] = wireOrder(mixc(wireOrder(q[i]), c, k)); }
+        if (x >= X || y >= Y || k <= 0) return;
+        // What is under it is mostly one color for a while: mixed once a run.
+        uint16_t was = p[(y - y0) * W + x], now = wireOrder(mixc(wireOrder(was), c, k));
+        for (; y < Y; y++) {
+            uint16_t* q = p + (y - y0) * W + x; uint16_t* const e = q + X - x;
+            for (; q < e; q++) { if (*q != was) { was = *q; now = wireOrder(mixc(wireOrder(was), c, k)); } *q = now; }
+        }
     }
     void o(int x, int y, int w, int h, uint16_t c) { r(x, y, w, 1, c); r(x, y + h - 1, w, 1, c); r(x, y, 1, h, c); r(x + w - 1, y, 1, h, c); }
     void disc(int x, int y, int rad, uint16_t c) {
@@ -141,8 +168,11 @@ struct Strip {
         for (; *s && x < W; s++, x += 6 * z) {
             const unsigned k = (uint8_t)*s - 32u;
             if (k > 95 || x + 5 * z <= 0) continue;
-            for (int i = 0; i < 5; i++) for (int j = 0, b = font[k][i]; b; j++, b >>= 1) if (b & 1) {
-                if (z == 1) dot(x + i, y + j, c); else r(x + i * z, y + j * z, z, z, c);
+            if (z > 1) { for (int i = 0; i < 5; i++) for (int j = 0, b = font[k][i]; b; j++, b >>= 1) if (b & 1) r(x + i * z, y + j * z, z, z, c); continue; }
+            const int lo = y < y0 ? y0 - y : 0, hi = y + 8 > y1 ? y1 - y : 8; const uint16_t o = wireOrder(c);
+            for (int i = 0; i < 5; i++) if (x + i >= 0 && x + i < W) {
+                uint16_t* q = p + (y + lo - y0) * W + x + i;
+                for (int j = lo, b = font[k][i] >> lo; b && j < hi; j++, b >>= 1, q += W) if (b & 1) *q = o;
             }
         }
     }

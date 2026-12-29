@@ -7915,13 +7915,13 @@ static void tab5RadioUpdatePrompt(const char* wants = nullptr) {   // the screen
 // SPECTRUM's picture, a strip of rows at a time, straight to the glass.
 #if defined(FREENOVE_S3_35)
 static uint16_t* s_specDma = nullptr;
-static void spectrumStrip(int y, int w, int n, uint16_t* px) {
+static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     const size_t all = (size_t)w * n;
     if (!s_specDma || all > 480 * 22) return;
     // The panel is always addressed upright: turned here, as FramePush does.
     const uint8_t rot = tft.getRotation() & 3;
     int32_t x0, y0, pw, ph;
-    QspiTFT::toPanel(rot, 0, y, w, n, x0, y0, pw, ph);
+    QspiTFT::toPanel(rot, x, y, w, n, x0, y0, pw, ph);
     St77922::wait();
     uint16_t* d = s_specDma;
     if (rot == 0)      memcpy(d, px, all * 2);
@@ -7935,20 +7935,35 @@ static void spectrumStrip(int y, int w, int n, uint16_t* px) {
     St77922::queuePixels(s_specDma, all, true);
 }
 #elif defined(TAB5)
-static void spectrumStrip(int y, int w, int n, uint16_t* px) { Tab5Blit::strip565(y, w, n, px); }
+static void spectrumStrip(int, int y, int w, int n, uint16_t* px) { Tab5Blit::strip565(y, w, n, px); }
 #else
-static void spectrumStrip(int y, int w, int n, uint16_t* px) {
+#if defined(FREENOVE_S3)
+// One strip goes out by itself while the next is drawn. At 40 MHz the wire is a
+// third of the frame, and the plain push stands and watches it.
+static uint16_t* s_specDma = nullptr;
+static const size_t SPEC_DMA_PX = 480 * 22;
+#endif
+static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
+#if defined(FREENOVE_S3)
+    if (s_specDma && (size_t)w * n <= SPEC_DMA_PX) {
+        tft.dmaWait();
+        memcpy(s_specDma, px, (size_t)w * n * 2);
+        tft.setAddrWindow(x, y, w, n);
+        tft.pushPixelsDMA(s_specDma, (uint32_t)w * n);
+        return;
+    }
+#endif
     const bool sw = tft.getSwapBytes();
     tft.setSwapBytes(false);                 // they come in wire order
     tft.startWrite();
-    tft.setAddrWindow(0, y, w, n);
+    tft.setAddrWindow(x, y, w, n);
     tft.pushPixels(px, (uint32_t)w * n);
     tft.endWrite();
     tft.setSwapBytes(sw);
 }
 #endif
 // The same strips down the console: SHOT, for a screen with no frame to read.
-static void spectrumShot(int y, int w, int n, uint16_t* px) {
+static void spectrumShot(int, int y, int w, int n, uint16_t* px) {
     static const char HX[] = "0123456789abcdef";
     char b[65];
     for (int j = 0; j < n; j++) {
@@ -7962,6 +7977,58 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
     }
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
+// The other core listens to the next sweep while this one draws the last. A
+// CYD has no 3 KB in one piece for a task of its own here, so it is a job for
+// the timer task: that one has 4 KB, core 0, and nothing else to do.
+static esp_timer_handle_t s_specEar = nullptr;
+static TaskHandle_t s_specEye = nullptr;
+static bool s_specOut = false;             // a sweep is under way over there
+static void spectrumEar(void*) { SpectrumEngine::listen(); xTaskNotifyGive(s_specEye); }
+static bool spectrumEarGo() {
+    if (!s_specEye) {
+        s_specEye = xTaskGetCurrentTaskHandle();
+        esp_timer_create_args_t a = {};
+        a.callback = spectrumEar; a.name = "ear";
+        if (esp_timer_create(&a, &s_specEar) != ESP_OK) s_specEar = nullptr;
+    }
+    return s_specOut = s_specEar && esp_timer_start_once(s_specEar, 1) == ESP_OK;
+}
+static bool spectrumEarDone() {
+    if (!s_specOut || !ulTaskNotifyTake(pdTRUE, 0)) return false;
+    s_specOut = false;
+    return true;
+}
+// Never restart in the middle of a capture: the radio has a bank of the chip's
+// memory then, and a restart does not take it back.
+static void spectrumHush() {
+#if defined(FREENOVE_S3)
+    if (s_specDma) { tft.dmaWait(); tft.endWrite(); free(s_specDma); s_specDma = nullptr; }
+#endif
+    if (s_specOut) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500));
+}
+#else
+static constexpr bool s_specOut = false;
+static bool spectrumEarGo() { return false; }
+static bool spectrumEarDone() { return false; }
+static void spectrumHush() {}
+#endif
+// A sweep every 80 ms, however fast the drawing is: what tells a camera from a
+// router counts sweeps, and so does everything that moves. True when there is
+// a new one.
+static bool spectrumListen() {
+    static uint32_t due = 0;
+    const uint32_t now = millis();
+    bool got = spectrumEarDone();
+    if (!s_specOut && (int32_t)(now - due) >= 0) {
+        due = now - due > 80 ? now + 80 : due + 80;
+        if (got) { SpectrumEngine::take(now); spectrumEarGo(); return true; }
+        if (!spectrumEarGo()) { SpectrumEngine::listen(); got = true; }
+    }
+    if (got) SpectrumEngine::take(now);
+    return got;
+}
+
 // The whole of a SPECTRUM boot: listen, draw, until BACK.
 [[noreturn]] static void spectrumRun() {
     const int w = tft.width(), h = tft.height();
@@ -7970,6 +8037,9 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
 #if defined(FREENOVE_S3_35)
     s_specDma = (uint16_t*)heap_caps_malloc(480 * 22 * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!s_specDma) Serial.println("[spectrum] no memory for the panel's buffer");
+#elif defined(FREENOVE_S3)
+    if (tft.initDMA(false) || tft.DMA_Enabled) s_specDma = (uint16_t*)heap_caps_malloc(SPEC_DMA_PX * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (s_specDma) { tft.setSwapBytes(false); tft.startWrite(); }
 #endif
 #if defined(TAB5)
     // The C6 takes a few seconds to come up, and the link with it.
@@ -7987,16 +8057,21 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
     auto hands = [&]() {
         const TouchPoint tp = pollTouch();
         if (tp.valid) { tx = tp.x; ty = tp.y; gone = 0; } else if (gone < 2) gone++;
-        if (uiSpectrumTouch(gone < 2, tx, ty, millis())) spectrumRestart(false);
+        if (uiSpectrumTouch(gone < 2, tx, ty, millis())) { spectrumHush(); spectrumRestart(false); }
     };
     uint32_t shown = 0, said = millis();
     for (;;) {
-        SpectrumEngine::sweep();
-        SpectrumSigs::endSweep(millis());
-        uiSpectrumPushRow(millis());
+        if (spectrumListen()) {
+            SpectrumSigs::endSweep(millis());
+            uiSpectrumPushRow(millis());
+        }
         hands();
         const uint32_t t0 = micros();
+#if defined(TAB5)
+        uiSpectrumDraw(spectrumStrip, millis(), true);      // strip565() finds what changed by itself, and has to see it all
+#else
         uiSpectrumDraw(spectrumStrip, millis());
+#endif
         const uint32_t t1 = micros();
         shown++;
         hands();
@@ -8017,13 +8092,13 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
         }
         while (Serial.available()) {
             const int k = Serial.read();
-            if (k == 'B') spectrumRestart(false);      // BACK, from the console
+            if (k == 'B') { spectrumHush(); spectrumRestart(false); }     // BACK, from the console
             if (k == 'S') {
 #if defined(SQW_S3) || defined(TAB5)
                 Serial.setTxTimeoutMs(250);            // see consoleFrameShot()
 #endif
                 Serial.printf("#SHOT %d %d rgb565\n", w, h);
-                uiSpectrumDraw(spectrumShot, millis());
+                uiSpectrumDraw(spectrumShot, millis(), true);
                 Serial.println("#SHOT END");
 #if defined(SQW_S3) || defined(TAB5)
                 Serial.setTxTimeoutMs(0);

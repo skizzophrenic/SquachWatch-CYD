@@ -88,13 +88,17 @@ struct Work {
     uint16_t known[Sig::MAX * 2];         // WATCH: who was here when it began
     struct { float x, y, v, best; int air; uint32_t score; } surf;
     Named    name[NAMED];
-    uint16_t lut[64];
+    uint16_t lut[2][64];                  // the look's colors, and the same on a scan line; in wire order
+    uint16_t seen[128]; uint8_t bright[128];   // colors met lately, and how bright each is
+    uint16_t sent[16][8]; uint8_t next;   // what is on the glass, in eighths of a strip, and which strip goes out regardless
     Place    place;
     Say      say;
 };
 static Work* K = nullptr;
 static uint32_t s_n = 0, s_now = 0, s_watchAt = 0;
 static float    s_t = 0;
+static uint32_t s_tick = 0;                    // when the last row came in: one every 80 ms,
+static float    s_lag = 0;                     // and how far we are to the next, 0 to 1
 static int      s_knownN = 0;
 
 static const uint8_t* histRow(int ago) { return s_hist + (size_t)HC / 2 * ((s_histHead + ago) % s_histN); }
@@ -120,10 +124,15 @@ static void pagesBegin();
 static void pagesEnd();
 static bool pagesReady();
 static uint8_t s_lutLook;
+// The chip's own memory first, while it leaves 28 KB: every dot of a page is
+// worked out from these, and out in PSRAM that took a 2.8" S3 twice as long.
 static void* grab(size_t n) {
     void* p = nullptr;
 #if defined(ESP32)
-    if (psramFound()) p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+    if (psramFound()) {
+        if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > n + 28 * 1024) p = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (!p) p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+    }
 #endif
     if (!p) p = malloc(n);
     if (p) memset(p, 0, n);
@@ -144,12 +153,12 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     // The strip first: it is the one big piece.
     // Tall strips where there is room: the picture is painted once for each.
     if (!(w >= 640 && S.begin(panel, w, h, 40)) && !S.begin(panel, w, h, roomy && w < 480 ? 32 : 20)) return false;
-    K = (Work*)malloc(sizeof(Work));
+    K = (Work*)grab(sizeof(Work));
     s_hist = (uint8_t*)grab((size_t)HC / 2 * s_histN);
     s_ridge = (uint8_t*)grab((size_t)RC * s_ridgeN);
     pagesBegin();
     if (!K || !s_hist || !s_ridge || !pagesReady()) { uiSpectrumEnd(); return false; }
-    memset(K, 0, sizeof *K); K->surf.x = .5f; s_lutLook = 255;
+    K->surf.x = .5f; s_lutLook = 255;
     memset(K->name, 0, sizeof K->name);
     placeLoad();
     Preferences p;
@@ -168,7 +177,7 @@ static void watchFrom(uint32_t now) { s_watchAt = now | 1; s_knownN = 0; }
 void uiSpectrumPushRow(uint32_t now) {
     s_now = now;
     if (!K || V.hold) return;
-    s_n++; s_t = now / 1000.f;
+    s_n++; s_t = now / 1000.f; s_tick = now; s_lag = 0;
     const uint8_t* lv = level(); const uint8_t* pk = peak();
     for (int b = 0; b < BINS; b++) {
         K->sm[b] = (uint16_t)(K->sm[b] + ((int)(pk[b] << 8) - (int)K->sm[b]) * 7 / 32);
@@ -339,39 +348,76 @@ static bool pagesReady() { return N && T && O && W3 && O->h && O->c; }
 static void pagesEnd() { if (O) { free(O->h); free(O->c); } if (T) free(T->col1); free(N); free(T); free(O); free(W3); N = nullptr; T = nullptr; O = nullptr; W3 = nullptr; }
 
 // ---- LOOK: every colour through one ramp, by how bright it is ----
-static void dress() {
+static void dress(int x0, int x1) {
     if (!V.look) return;
     if (s_lutLook != V.look) {
         static const uint16_t ST[][5] = {
             { rgb(0, 8, 2), rgb(0, 70, 24), rgb(20, 190, 70), rgb(170, 255, 170), 0 }, { rgb(10, 4, 0), rgb(96, 40, 0), rgb(255, 150, 0), rgb(255, 236, 170), 0 },
             { rgb(4, 2, 30), rgb(70, 0, 140), rgb(230, 30, 60), rgb(255, 190, 0), rgb(255, 255, 235) }, { rgb(0, 4, 16), rgb(0, 50, 110), rgb(0, 170, 230), rgb(235, 252, 255), 0 } };
-        for (int i = 0; i < 64; i++) K->lut[i] = ramp(ST[V.look - 1], V.look == 3 ? 5 : 4, i / 63.f);
+        // The two old tubes have scan lines.
+        for (int i = 0; i < 64; i++) for (int d = 0; d < 2; d++) K->lut[d][i] = wireOrder(ramp(ST[V.look - 1], V.look == 3 ? 5 : 4, (d && V.look < 3 ? i * 23 / 32 : i) / 63.f));
+        memset(K->seen, 0, sizeof K->seen); memset(K->bright, 0, sizeof K->bright);      // black is black
         s_lutLook = V.look;
     }
+    // A picture is mostly runs of one color, and of a few dozen colors: each is
+    // worked out once, not once a pixel (20 ms of a CYD's frame was this).
     for (int y = S.y0; y < S.y1; y++) {
-        uint16_t* q = S.p + (y - S.y0) * S.W;
-        const bool dim = V.look < 3 && (y & 1);                     // the two old tubes have scan lines
-        for (int x = 0; x < S.W; x++) {
-            const uint16_t c = wireOrder(q[x]); const int r = c >> 11, g = c >> 5 & 63, b = c & 31;
-            int v = (r * 77 * 2 + g * 140 + b * 60 * 2) >> 8;
-            int m = r * 2 > g ? r * 2 : g; if (b * 2 > m) m = b * 2;
-            m = m * 5 / 8; if (m > v) v = m;
-            if (v > 63) v = 63;
-            q[x] = wireOrder(K->lut[dim ? v * 23 / 32 : v]);
+        uint16_t* q = S.p + (y - S.y0) * S.W + x0;
+        const uint16_t* lut = K->lut[y & 1]; uint16_t was = 0, now = lut[0];
+        for (uint16_t* const e = q + x1 - x0; q < e; q++) {
+            if (*q != was) {
+                was = *q; const int at = (was ^ was >> 7) & 127;
+                if (K->seen[at] != was) {
+                    const uint16_t c = wireOrder(was); const int r = c >> 11, g = c >> 5 & 63, b = c & 31;
+                    int v = (r * 77 * 2 + g * 140 + b * 60 * 2) >> 8;
+                    int m = r * 2 > g ? r * 2 : g; if (b * 2 > m) m = b * 2;
+                    m = m * 5 / 8; if (m > v) v = m;
+                    K->seen[at] = was; K->bright[at] = (uint8_t)(v > 63 ? 63 : v);
+                }
+                now = lut[K->bright[at]];
+            }
+            *q = now;
         }
     }
 }
-void uiSpectrumDraw(SpectrumOut out, uint32_t now) {
+// Which part of the strip in hand is not what the glass already shows, in
+// eighths of its width: x0 to x1, or nothing.
+static bool changed(int i, int& x0, int& x1) {
+    const int w = S.W / 8, n = S.y1 - S.y0; int a = 8, z = -1;
+    for (int t = 0; t < 8; t++) {
+        uint32_t h = 2166136261u + V.look;
+        for (int y = 0; y < n; y++) {
+            const Px2* q = (const Px2*)(S.p + y * S.W + t * w);
+            for (int k = w / 2; k > 0; k--) h = (h ^ *q++) * 16777619u;
+        }
+        const uint16_t m = (uint16_t)(h ^ h >> 16);
+        if (m != K->sent[i][t]) { K->sent[i][t] = m; if (t < a) a = t; z = t; }
+    }
+    x0 = a * w; x1 = (z + 1) * w;
+    return z >= 0;
+}
+void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all) {
     if (!K) return;
     s_now = now;
+    if (!V.hold) { s_t = now / 1000.f; s_lag = now - s_tick < 80 ? (now - s_tick) / 80.f : 1; }
     static void (*const PREP[])() = { cityPrep, scanPrep, sweepPrep, wavePrep }; static void (*const PAINT[])() = { cityPaint, scanPaint, sweepPaint, wavePaint };
     PREP[V.page]();
-    for (int y = 0; y < S.H; y += S.rows) {
+    // One strip a frame goes out whatever it is, in turn, in case the glass and
+    // the record ever disagree.
+    if (++K->next >= (S.H + S.rows - 1) / S.rows) K->next = 0;
+    for (int y = 0, i = 0; y < S.H; y += S.rows, i++) {
         S.at(y);
         PAINT[V.page]();
         bar();
-        dress();
-        out(y, S.W, S.y1 - S.y0, S.p);
+        int x0 = 0, x1 = S.W;
+        if (!all && i < 16 && S.W % 16 == 0) {
+            if (!changed(i, x0, x1) && i != K->next) continue;
+            if (i == K->next) { x0 = 0; x1 = S.W; }
+        }
+        dress(x0, x1);
+        const int w = x1 - x0;
+        if (w < S.W) for (int r = 0; r < S.y1 - S.y0; r++) memmove(S.p + r * w, S.p + r * S.W + x0, (size_t)w * 2);
+        out(x0, y, w, S.y1 - S.y0, S.p);
     }
 }
 
