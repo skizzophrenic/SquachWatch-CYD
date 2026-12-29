@@ -377,6 +377,7 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
       <option value="./manifest-waveshare-s3-35b.json" data-tilename="Waveshare 3.5B" data-tilecode="ESP32-S3-Touch-LCD-3.5B" data-owner="Jester-X1" data-keys="waveshare esp32-s3-touch-lcd-3.5b 3.5b axs15231b qspi s3 capacitive battery">Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C &mdash; AXS15231B (not the plain 3.5) (BETA)</option>
       <option value="./manifest-nmtech28.json" data-tilename="NM-Display 2.8" data-tilecode="NMTech, ESP32-S3" data-owner="jcarr" data-keys="nmtech nm-display nm display 2.8 esp32-s3 s3 capacitive st7789 axp2101 battery speaker sd">NMTech NM-Display 2.8&quot; &mdash; ESP32-S3, touch (BETA)</option>
       <option value="./manifest-m5tough.json" data-tilename="M5Stack Tough" data-tilecode="2.0 inch, waterproof" data-owner="electromechpro" data-ocnote="The M5Stack Tough runs its ILI9342C at 40 MHz; there is no other build." data-keys="m5stack m5tough tough esp32 waterproof rugged 2.0 capacitive ili9342">M5Stack Tough 2.0&quot; &mdash; ESP32, rugged capacitive (BETA)</option>
+      <option value="./manifest-wt32-sc01.json" data-tilename="WT32-SC01" data-tilecode="Wireless-Tag, 3.5 inch" data-owner="thumpersecure" data-keys="wt32-sc01 wt32 sc01 wireless-tag wireless tag 3.5 3.5 inch capacitive st7796 ft6336 esp32 wrover touch">Wireless-Tag WT32-SC01 3.5&quot; &mdash; ESP32 WROVER, capacitive touch (BETA)</option>
       <option value="./manifest-crowpanel7.json" data-tilename="CrowPanel 7&quot;" data-tilecode="Elecrow Advance 7.0" data-owner="DH5DAX" data-keys="elecrow crowpanel crow advance panel">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-wio-tracker-l2-pro.json" data-tilename="Wio Tracker L2 Pro" data-tilecode="Seeed Studio, touch and GPS" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz." data-keys="seeed wio tracker l2 pro gps lora handheld">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       <option value="./manifest-freenove-s3-gps-40mhz.json" data-tilename="Freenove S3 2.8&quot; + GPS" data-tilecode="FNK0104 with a GPS module" data-owner="imubergeek" data-fast="./manifest-freenove-s3-gps.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture; if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive gps wardrive uart module">Freenove ESP32-S3 2.8&quot; + GPS module &mdash; FNK0104, GPS on the UART port (BETA)</option>
@@ -488,6 +489,7 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
     'waveshare-s3-35': ['pcb', 2.9, 1.94, '480x320', '#23313d'], 'waveshare-s3-35b': ['pcb', 2.9, 1.94, '480x320', '#23313d'],
     'nmtech28': ['pcb', 2.24, 1.68, '320x240', '#1d2b57'],
     'm5tough': ['hand', 1.6, 1.2, '320x240', '#3a3a42'],
+    'wt32-sc01': ['pcb', 1.95, 1.3, '480x320', '#1a1a1e'],
     'nm-cyd-c5': ['pcb', 2.24, 1.68, '320x240', '#1d2b57'], 'marauder-v8': ['box', 2.24, 1.68, '320x240', '#2a1745'],
     'zlx-esp32-2': ['pcb', 2.24, 1.68, '320x240', '#4a2030'], 'crowpanel7': ['tab', 6, 3.6, '800x480'], 'crowpanel-p4': ['tab', 8.77, 5.13, '1024x600'],
     'cardputer-zero': ['crd', 1.68, .89, '320x170']
@@ -1042,7 +1044,7 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
       'freenove32': '3.2" Freenove', 'cyd32c': '3.2" CYD', 'cyd35-fast': '3.5" CYD', 'cyd35c-fast': '3.5" CYD',
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
       'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-gps': 'Freenove S3 2.8"', 'freenove-s3-gps-40mhz': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
-      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'm5tough': 'M5Stack Tough', 'nmtech28': 'NM-Display 2.8"', 'waveshare-s3-35': 'Waveshare S3 3.5"', 'waveshare-s3-35b': 'Waveshare S3 3.5B', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
+      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'wt32-sc01': 'WT32-SC01', 'm5tough': 'M5Stack Tough', 'nmtech28': 'NM-Display 2.8"', 'waveshare-s3-35': 'Waveshare S3 3.5"', 'waveshare-s3-35b': 'Waveshare S3 3.5B', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
       'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5',
       'freenove-s3-40mhz': 'Freenove S3 2.8"', 'cyd24-st7789': '2.4" CYD', 'cyd40': '4.0" CYD', 'cyd40-fast': '4.0" CYD',
       'zlx-esp32-2': 'ZLX-ESP32-2', 'crowpanel-p4': 'CrowPanel P4'
