@@ -361,7 +361,9 @@ static inline uint16_t guyInk(uint16_t c) { return c; }
 #endif
 static void guyPose(TFT_eSPI& t, int cx, int y, float scale, Squachy::VisitPose pose) {
     Squachy::setBobDamp(.15f);
+    if (V.page == 0) Squachy::setAuraPreview(0);         // no flames on a rooftop, not even his
     Squachy::drawWaving(t, cx, y, s_now, scale, nullptr, false, 0, false, 34, false, false, false, pose);
+    Squachy::setAuraPreview(-1);
     Squachy::setBobDamp(1);
 }
 // Something in the outer two columns or rows: there is more of him than fits.

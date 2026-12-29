@@ -1,5 +1,6 @@
 // SIGNAL CITY and SURF REPORT: the band to look at rather than to read,
 // though every light and every wave is a real one. Part of ui_spectrum.cpp.
+constexpr uint16_t HOT = rgb(255, 24, 110);          // a jammed band, in the city
 static const uint16_t ACC3[] = { CY, PK, VY };       // round channels 1, 6 and 11
 static int near3(float mhz) { return mhz < 2424.5f ? 0 : mhz < 2449.5f ? 1 : 2; }
 static void sayIt() {
@@ -14,6 +15,7 @@ struct CityState {
     int16_t h[40]; uint8_t busy[40], col[40]; bool hot[40];
     int sqx, sqy; float sqs;
     int blx, bly, blw; char led[96];
+    int16_t ovx, ovy;                    // the oven's billboard; ovx -1 for no oven
     uint16_t sky[64];
     int newMhz; uint32_t newAge; bool visitor; bool all4;
     struct RiverCol { uint16_t mir, water; uint8_t cell, zone, late, phase; int8_t mist; };
@@ -31,7 +33,7 @@ static bool riverPrep();
 static void cityPrep() {
     const int W = S.W, H = S.H, z = T->z = zOf(W), y0 = headH(), y1 = H - barH(); T->tall = H > W; T->wd = z == 2 && !T->tall;
     sayIt(); s_acc = PK; V.back = clampv(V.back, 0, s_histHave > 12 ? s_histHave - 12 : 0);
-    T->ft = 24 * z; T->all = y1 - T->ft - y0; T->st = y0 + T->all * 56 / 100; T->top = (T->wd ? 25 : 29) * z; T->maxh = T->st - y0 - T->top;
+    T->ft = 24 * z; T->all = y1 - T->ft - y0; T->st = y0 + T->all * 56 / 100; T->top = (T->wd ? 28 : 30) * z; T->maxh = T->st - y0 - T->top;
     const Verdict& v = verdict(); T->red = v.kind == Kind::FLOODED; T->back = V.back;
     if (T->back) { memset(K->b, 0, HC); for (int r = 0; r < 9; r++) { const uint8_t* o = histRow(T->back + r); for (int i = 0; i < HC; i++) { const int q = cell(o, i) * 7; if (q > K->b[i]) K->b[i] = (uint8_t)q; } } columns(K->b, HC, K->a, W); }
     else columns(K->smv, BINS, K->a, W);
@@ -47,14 +49,28 @@ static void cityPrep() {
         T->h[i] = (int16_t)clampv((int)((m + 10) / 105.f * T->maxh * (.8f + .2f * hashf(i, 11))), 6 * z, T->maxh);
         const float mm = lo + V.span / T->n / 2; T->busy[i] = (uint8_t)bu; T->col[i] = (uint8_t)near3(mm); T->hot[i] = nw && nw->half && !T->all4 && fabsf(mm - nw->mhz) < 4;
     }
-    static const uint16_t NIGHT[] = { rgb(3, 2, 26), rgb(44, 8, 84), rgb(190, 36, 130) }, FIRE[] = { rgb(30, 0, 0), rgb(120, 8, 8), rgb(255, 80, 30) };
+    static const uint16_t NIGHT[] = { rgb(3, 2, 26), rgb(44, 8, 84), rgb(190, 36, 130) }, LOUD[] = { rgb(14, 0, 24), rgb(80, 0, 62), rgb(220, 10, 104) };      // never fire over a town: see oven()
     const bool bolt = T->red && hashf(s_n >> 2, 5) > .88f;
-    for (int i = 0; i < 64; i++) T->sky[i] = bolt ? rgb(255, 220, 220) : ramp(T->red ? FIRE : NIGHT, 3, i / 63.f);
+    for (int i = 0; i < 64; i++) T->sky[i] = bolt ? rgb(235, 215, 255) : ramp(T->red ? LOUD : NIGHT, 3, i / 63.f);
     // Squachy climbs whatever is busiest.
     T->sqs = T->wd ? .95f : W >= 480 ? 1.7f : T->tall ? .95f : .9f;
     const int sw = (int)(46 * T->sqs), sh = (int)(77 * T->sqs), mx = (int)bx(T->red ? 2470 : 2407 + 5 * v.busyCh, W);
     T->sqx = clampv(mx, sw / 2 + 2, W - sw / 2 - 2); const int hb = T->h[clampv(T->sqx * T->n / W, 0, T->n - 1)];
     T->sqy = T->st - hb + sh * 48 / 100; if (T->sqy - sh < y0 + z) T->sqy = y0 + z + sh;
+    // The oven's billboard: as near its channel as it can hang without covering
+    // him or a channel's sign, on the tallest roof under it.
+    T->ovx = -1;
+    for (int i = 0; i < Sig::count() && T->ovx < 0; i++) if (Sig::at(i).kind == SK::MICROWAVE && seen(Sig::at(i).mhz)) {
+        const int at = (int)bx(Sig::at(i).mhz, W), sign = (T->wd || W < 300 ? 29 : 41) * z;
+        for (int d = 0; d < 2 * W && T->ovx < 0; d++) {
+            const int x = at + (d & 1 ? -(d + 1) / 2 : d / 2); if (x < 20 * z || x > W - 20 * z || abs(x - T->sqx) < 43 * z) continue;
+            bool free = true; for (int k = 0; k < 3; k++) if (seen(2412 + 25 * k) && abs(x - (int)bx(2412 + 25 * k, W)) < sign) free = false;
+            if (free) T->ovx = (int16_t)x;
+        }
+        if (T->ovx < 0) break;
+        int top = 0; for (int k = clampv((T->ovx - 19 * z) * T->n / W, 0, T->n - 1); k <= clampv((T->ovx + 19 * z) * T->n / W, 0, T->n - 1); k++) if (T->h[k] > top) top = T->h[k];
+        T->ovy = (int16_t)clampv(T->st - top - 17 * z, y0 + T->top, T->st - 20 * z);
+    }
     // The blimp reads the headline, or the spot under the marker.
     T->blw = T->wd ? 96 * z : 118 * z < W / 2 ? 118 * z : W / 2;
     const float at = V.mark >= 0 ? bx(V.mark, W) : (v.kind == Kind::STEADY ? bx(v.mhz, W) : T->sqx) < W / 2 ? W * .78f : W * .24f;
@@ -79,7 +95,7 @@ static bool riverPrep() {
     const int W = S.W, z = T->z; const bool red = T->red;
     T->glowAge = -1; for (int i = 0; i < 4; i++) T->dropAge[i] = -1;
     if (!T->col1) return false;
-    const int e1 = (int)bx(2424.5f, W), e2 = (int)bx(2449.5f, W); const uint16_t deep = red ? rgb(40, 4, 8) : rgb(6, 6, 38), lit = red ? rgb(90, 14, 24) : rgb(26, 44, 118);
+    const int e1 = (int)bx(2424.5f, W), e2 = (int)bx(2449.5f, W); const uint16_t deep = red ? rgb(30, 4, 32) : rgb(6, 6, 38), lit = red ? rgb(84, 14, 66) : rgb(26, 44, 118);
     for (int x = 0; x < W; x++) {
         auto& c = T->col1[x];
         c.cell = (uint8_t)clampv((int)((V.lo - 2402 + x * V.span / W) * HC / 80), 0, HC - 1); c.zone = x < e1 ? 0 : x < e2 ? 1 : 2;
@@ -107,7 +123,7 @@ static void mirrorRow(int my, int sh) {
     for (int i = 0; i < N; i++) {
         const int h = T->h[i]; if (my >= h) continue;
         const int up = h - 1 - my, sb = h > 34 * z && hashf(i, 31) > .45f ? h * 26 / 100 : 0; const bool top = sb && up < sb, roof = up < z || (sb && up == sb);
-        const int x = i * W / N + sh, w = (i + 1) * W / N - i * W / N - z; const uint16_t ac = red ? RD : ACC3[T->col[i]], c = red ? rgb(50, 4, 16) : rgb(20, 12, 48);
+        const int x = i * W / N + sh, w = (i + 1) * W / N - i * W / N - z; const uint16_t ac = red ? HOT : ACC3[T->col[i]], c = red ? rgb(40, 4, 36) : rgb(20, 12, 48);
         const int a = x + (top ? 2 * z : 0), b = x + w - (top ? 2 * z : 0);
         for (int p = a < 0 ? 0 : a; p < b && p < W; p++) o[p].mir = roof ? ac : p == a ? mixc(c, ac, 18) : c;
         if (roof || up < 4 * z || (up - 4 * z) % (4 * z) >= 2 * z || my < 2 * z) continue;
@@ -121,10 +137,10 @@ static void mirrorRow(int my, int sh) {
 }
 static void riverPaint(int ry, int rh) {
     const int W = S.W, z = T->z, lip = rh * 40 / 100, fh = rh - lip; const bool red = T->red; const auto* C = T->col1;
-    const uint16_t deep = red ? rgb(40, 4, 8) : rgb(6, 6, 38), fog = red ? rgb(255, 180, 180) : rgb(190, 200, 255);
+    const uint16_t deep = red ? rgb(30, 4, 32) : rgb(6, 6, 38), fog = red ? rgb(255, 180, 230) : rgb(190, 200, 255);
     uint16_t acc[3], edge[3], haze[3], hot[3][16];
     for (int c = 0; c < 3; c++) {
-        acc[c] = red ? RD : ACC3[c]; edge[c] = mixc(acc[c], WH, 22); haze[c] = mixc(fog, acc[c], 12);
+        acc[c] = red ? HOT : ACC3[c]; edge[c] = mixc(acc[c], WH, 22); haze[c] = mixc(fog, acc[c], 12);
         for (int v = 0; v < 16; v++) hot[c][v] = mixc(acc[c], WH, red ? (8 + v) / 2 : 8 + v);
     }
     const float mx = W - fmodf(s_t * 3, W * .8f) - 20 * z;             // the moon, on the water
@@ -179,6 +195,22 @@ static void neon(const char* s, int x, int y, int z, uint16_t c) {
     if (S.off(y - 1, 8 * z + 2)) return;
     const uint16_t g = mixc(BLK, c, 13); S.t(s, x - 1, y, z, g); S.t(s, x + 1, y, z, g); S.t(s, x, y - 1, z, g); S.t(s, x, y + 1, z, g); S.t(s, x, y, z, mixc(c, WH, 10));
 }
+// Somebody's lunch: a microwave on a billboard, over the channel it is heard on.
+// The burrito goes round, and nobody ever set the clock. (This was flames and
+// smoke on that building's roof. A tower on fire is no joke, least of all the
+// one with 11 on it: no fire, no smoke and nothing falling, on any of them.)
+static void oven(int x, int y, int z) {
+    if (S.off(y, 18 * z)) return;
+    static const uint32_t CLOCK[5] = { 0x09C77, 0x18555, 0x09C55, 0x09155, 0x1DC77 };       // 12:00, 17 by 5
+    const int w = 38 * z, l = x - w / 2;
+    S.r(l + 5 * z, y + 13 * z, z, 5 * z, SH); S.r(l + w - 6 * z, y + 13 * z, z, 5 * z, SH);
+    S.r(l, y, w, 13 * z, rgb(150, 150, 165)); S.r(l + z, y + z, w - 2 * z, 11 * z, rgb(58, 56, 72));
+    S.r(l + 2 * z, y + 2 * z, 14 * z, 9 * z, mixc(rgb(190, 176, 90), VY, (int)(16 + 12 * sinf(s_t * 3))));
+    S.r(l + 4 * z, y + 9 * z, 10 * z, z, rgb(110, 110, 125)); S.r(l + 6 * z + (int)lroundf(sinf(s_t * 1.6f) * 2.4f) * z, y + 6 * z, 6 * z, 3 * z, rgb(140, 92, 48));
+    S.r(l + 17 * z, y + 2 * z, z, 9 * z, rgb(200, 200, 210));
+    if (fmodf(s_t, 1) < .6f) for (int r = 0; r < 5; r++) for (int q = 0; q < 17; q++) if (CLOCK[r] >> (16 - q) & 1) S.r(l + (19 + q) * z, y + (2 + r) * z, z, z, GR);
+    for (int i = 0; i < 4; i++) S.r(l + (20 + i * 4) * z, y + 9 * z, 2 * z, z, SH);
+}
 static void cityPaint() {
     const int W = S.W, z = T->z, y0 = headH(), y1 = S.H - barH(), st = T->st, N = T->n; const bool red = T->red; char b[40];
     const Verdict& v = verdict(); const bool steady = v.kind == Kind::STEADY && seen(v.mhz, 1);
@@ -193,22 +225,22 @@ static void cityPaint() {
         const int mx = W - (int)fmodf(s_t * 3, W * .8f) - 20 * z; S.disc(mx, y0 + 16 * z, 10 * z, VY); S.disc(mx - 4 * z, y0 + 13 * z, 9 * z, T->sky[8]);
         for (int i = 0; i < W / (9 * z) + 1; i++) {
             const int h = (int)((.16f + .3f * hashf(i, 21)) * (st - y0)); if (st - h >= S.y1) continue;
-            S.r(i * 9 * z, st - h, 8 * z, h, red ? rgb(60, 4, 10) : rgb(44, 14, 78));
+            S.r(i * 9 * z, st - h, 8 * z, h, red ? rgb(56, 4, 48) : rgb(44, 14, 78));
             for (int j = 0; j < 4; j++) if (hashf(i, j, 8) > .6f) S.r(i * 9 * z + (1 + j % 2 * 3) * z, st - h + (3 + j * 4) * z, z, z, rgb(150, 90, 150));
         }
-        squach(T->sqx, T->sqy, T->sqs, red ? Squachy::VisitPose::HANDS_UP : steady ? Squachy::VisitPose::POINT : Squachy::VisitPose::HOWL);
+        squach(T->sqx, T->sqy, T->sqs, red || steady ? Squachy::VisitPose::POINT : Squachy::VisitPose::HOWL);
     }
     // the buildings: taller is stronger, more windows lit is busier
     if (S.y0 < st) for (int i = 0; i < N; i++) {
         const int h = T->h[i]; if (st - h - 8 * z >= S.y1) continue;
-        const int x = i * W / N, w = (i + 1) * W / N - x - z, sb = h > 34 * z && hashf(i, 31) > .45f ? h * 26 / 100 : 0; const uint16_t ac = red ? RD : ACC3[T->col[i]], c = red ? rgb(50, 4, 16) : rgb(20, 12, 48);
+        const int x = i * W / N, w = (i + 1) * W / N - x - z, sb = h > 34 * z && hashf(i, 31) > .45f ? h * 26 / 100 : 0; const uint16_t ac = red ? HOT : ACC3[T->col[i]], c = red ? rgb(40, 4, 36) : rgb(20, 12, 48);
         S.r(x, st - h + sb, w, h - sb, c); if (sb) S.r(x + 2 * z, st - h, w - 4 * z, sb, c);
         S.r(x + (sb ? 2 * z : 0), st - h, w - (sb ? 4 * z : 0), z, ac); if (sb) S.r(x, st - h + sb, w, 1, mixc(c, ac, 19)); S.r(x, st - h + sb, 1, h - sb, mixc(c, ac, 18));
         if (hashf(i, 41) > .6f) { S.r(x + w / 2, st - h - 7 * z, z, 7 * z, mixc(c, ac, 16)); if ((s_n + i * 5) & 16) S.r(x + w / 2, st - h - 8 * z, z, z, RD); }
         const int cols = (w - 3 * z) / (3 * z) > 1 ? (w - 3 * z) / (3 * z) : 1, off = (w - cols * 3 * z + z) / 2; const uint16_t dim = mixc(c, ac, 3); const float f = T->busy[i] / 100.f;
         int r0 = (S.y0 - (st - h + 4 * z) - 2 * z) / (4 * z); if (r0 < 0) r0 = 0;
         for (int r = r0; r * 4 * z + 4 * z < h - 3 * z && st - h + (4 + r * 4) * z < S.y1; r++) { const int in = sb && r * 4 * z < sb ? 1 : 0; for (int q = in; q < cols - in; q++) { const bool on = hashf(i, r, q) + .12f * hashf(i * 7 + r, q, s_n >> 4) < f * 1.15f + .03f; S.r(x + off + q * 3 * z, st - h + (4 + r * 4) * z, 2 * z, 2 * z, on ? (f > .9f ? WH : mixc(ac, WH, (int)(19 * hashf(r, q, i)))) : dim); } }
-        if (T->hot[i]) S.a(x, st - h, w, h, s_n & 8 ? RD : rgb(40, 80, 255), 10);
+        if (T->hot[i]) S.a(x, st - h, w, h, s_n & 8 ? PK : CY, 10);
     }
     if (S.y0 < st + 2 * z) for (int i = 0; i < 3; i++) {   // the three signs
         const int ch = 1 + 5 * i; if (!seen(2407 + 5 * ch)) continue;
@@ -222,11 +254,11 @@ static void cityPaint() {
     if (steady || red) for (int i = 0; i < (red ? 5 : 1); i++) {
         static const float AT[] = { .12f, .32f, .52f, .72f, .9f };
         const float f = red ? AT[i] : (v.mhz - V.lo) / V.span; const int x = (int)(f * W + sinf(s_t + i) * (red ? 6 * z : 0)), y = y0 + (int)(T->top * (red ? .55f : .62f) + (red ? hashf(i, 3) * 22 * z : 0));
-        for (int yy = S.y0 > y + 3 * z ? S.y0 : y + 3 * z; yy < st && yy < S.y1; yy++) { const int w = 3 * z + (yy - y) * 16 / 100; S.a(x - w, yy, w * 2, 1, red ? rgb(255, 140, 60) : rgb(130, 255, 190), 11); }
+        for (int yy = S.y0 > y + 3 * z ? S.y0 : y + 3 * z; yy < st && yy < S.y1; yy++) { const int w = 3 * z + (yy - y) * 16 / 100; S.a(x - w, yy, w * 2, 1, rgb(130, 255, 190), 11); }
         for (int q = 0; q < 3; q++) { const float a = fmodf(s_t * .4f + q / 3.f, 1); S.r(x - 2 * z + (int)(sinf(a * 9) * 4 * z), st - (int)((st - y) * a), 3 * z, 3 * z, VY); }
         saucer(x, y, z);
     }
-    for (int i = 0; i < Sig::count(); i++) if (Sig::at(i).kind == SK::MICROWAVE && seen(Sig::at(i).mhz)) for (int q = 0; q < 9; q++) { const float a = fmodf(s_t * .35f + q / 9.f, 1); const int x = (int)bx(Sig::at(i).mhz, W), r = st - T->h[clampv(x * N / W, 0, N - 1)]; S.disc(x + (int)(sinf(a * 7 + q) * 7 * z), r - (int)(a * 34 * z), (int)((2 + a * 5) * z), mixc(a < .3f ? rgb(255, 130, 20) : rgb(190, 170, 190), T->sky[20], (int)(a * 32))); }
+    if (T->ovx >= 0) oven(T->ovx, T->ovy, z);
     for (int i = 0; i < 46; i++) S.a(T->rainX[i], T->rainY[i], 1, 6 * z, rgb(180, 200, 255), 12);
     // the shore road
     S.r(0, st, W, 11 * z, rgb(16, 10, 30));
@@ -234,7 +266,7 @@ static void cityPaint() {
     axis(st + 2 * z, z); markLine(y0, st - y0);
     // the river: the last few seconds, out over the falls
     const int ry = st + 11 * z, rh = y1 - T->ft - ry;
-    if (!S.off(ry, rh)) { if (T->col1) riverPaint(ry, rh); else S.r(0, ry, W, rh, red ? rgb(40, 4, 8) : rgb(6, 6, 38)); }
+    if (!S.off(ry, rh)) { if (T->col1) riverPaint(ry, rh); else S.r(0, ry, W, rh, red ? rgb(30, 4, 32) : rgb(6, 6, 38)); }
     // the blimp
     {
         const int x = T->blx, y = T->bly, rx = T->blw / 2, ry2 = (T->wd ? 10 : 11) * z;
