@@ -114,5 +114,44 @@ int main() {
         WatchList::follow(a, b);
         ck("moved", WatchList::moved(0));
     }
+    suite("An address typed in");
+    {
+        uint8_t m[6];
+        const uint8_t want[6] = { 0xA4, 0xC1, 0x38, 0x11, 0x22, 0x33 };
+        ck("colons", parseMac("A4:C1:38:11:22:33", m) && !memcmp(m, want, 6));
+        ck("small letters and dashes", parseMac("a4-c1-38-11-22-33", m) && !memcmp(m, want, 6));
+        ck("nothing between", parseMac("A4C138112233", m) && !memcmp(m, want, 6));
+        ck("too short", !parseMac("A4:C1:38:11:22", m));
+        ck("too long", !parseMac("A4:C1:38:11:22:33:4", m));
+        ck("not hex", !parseMac("A4:C1:38:11:22:3G", m));
+        ck("all zeros, all Fs", !parseMac("000000000000", m) && !parseMac("FF:FF:FF:FF:FF:FF", m));
+        ck("empty, null", !parseMac("", m) && !parseMac(nullptr, m));
+
+        clear();
+        uint32_t n = 0, T = t + 900000;
+        while (take(at, T) != Event::NONE) {}
+        ck("goes on", addTyped(want, "Device 22:33") == 0 && count() == 1);
+        ck("not here, never heard", seen(0, T, n) == Seen::UNKNOWN && rssi(0) == 0);
+        tick(T);
+        ck("no news yet", take(at, T) == Event::NONE);
+        ck("twice is once", addTyped(want, "Again") == 0 && count() == 1);
+        ck("either radio finds it", find(want, true) == 0 && find(want, false) == 0);
+        heard(want, false, -70, T + 1000);
+        ck("the first time it is heard, it says so", take(at, T + 1000) == Event::BACK && at == 0 && first(0));
+        ck("known for WiFi before anything is written down", !ble(0));
+        tick(T + 1000);
+        ck("and it was WiFi", !ble(0) && find(want, false) == 0 && find(want, true) < 0);
+        tick(T + 200000);
+        heard(want, false, -70, T + 200000);
+        ck("the next time it is only back", take(at, T + 200000) == Event::BACK && !first(0));
+        clear();
+        ck("a Bluetooth one", addTyped(want, "Tag") == 0);
+        heard(want, true, -70, T + 300000); tick(T + 300000);
+        ck("is Bluetooth", ble(0) && find(want, false) < 0);
+        clear();
+        for (uint8_t k = 1; k <= MAX; k++) { uint8_t q[6]; mk(q, k); addTyped(q, "x"); }
+        ck("eight, and a ninth is refused", count() == MAX && addTyped(want, "y") < 0);
+        clear();
+    }
     return report();
 }

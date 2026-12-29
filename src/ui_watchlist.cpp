@@ -130,6 +130,14 @@ Rect whenRect(TFT_eSPI& t, int i) {
 }
 struct Btn { const char* label; WatchListHit hit; };
 const Btn ONE[] = { { "< BACK", WatchListHit::DONE }, { "HUNT", WatchListHit::HUNT }, { "NAME", WatchListHit::NAME }, { "REMOVE", WatchListHit::REMOVE } };
+// Under the list: BACK, ADD while there is room for another, MORE when it does not all fit.
+uint8_t listButtons(const MeshUi::List& l, WatchListHit k[3]) {
+    uint8_t b = 0;
+    k[b++] = WatchListHit::BACK;
+    if (watched() < WatchList::MAX) k[b++] = WatchListHit::ADD;
+    if (l.n > l.fit) k[b++] = WatchListHit::PAGE;
+    return b;
+}
 uint8_t oneButtons() { return s_pick < watched() ? 4 : 1; }     // a regular is not ours to hunt or drop
 
 void one(TFT_eSPI& t, uint32_t now) {
@@ -205,7 +213,7 @@ void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
 #if defined(SQW_SMALL)
         "Nobody yet. Pick WATCH on an alert, or on a device in the LOG or a SCAN.",
 #else
-        "Nobody yet. Tap WATCH on an alert, or on a device in the LOG or a SCAN, and I'll say when it comes back, leaves or moves closer. Room for eight.",
+        "Nobody yet. Tap WATCH on an alert, or on a device in the LOG or a SCAN, and I'll say when it comes back, leaves or moves closer. ADD takes an address.",
 #endif
         "Nobody yet. Tap WATCH on an alert, or on a device in the LOG.");
     char sub[32];
@@ -215,9 +223,10 @@ void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
     MeshUi::header(t, "WATCH LIST", sub, Theme::BI_HUNT);
     for (int i = l.first; i < n && i < l.first + l.fit; i++) row(t, MeshUi::rowOf(l, i), who(i, now));
     MeshUi::scrollbar(t, l);
-    const uint8_t b = n > l.fit ? 2 : 1;
-    MeshUi::button(t, MeshUi::bar(t, 0, b), "< BACK");
-    if (b > 1) MeshUi::button(t, MeshUi::bar(t, 1, b), "MORE");
+    WatchListHit k[3];
+    const uint8_t b = listButtons(l, k);
+    for (uint8_t i = 0; i < b; i++)
+        MeshUi::button(t, MeshUi::bar(t, i, b), k[i] == WatchListHit::BACK ? "< BACK" : k[i] == WatchListHit::ADD ? "ADD" : "MORE");
 }
 
 WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
@@ -231,7 +240,8 @@ WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
     const MeshUi::List l = MeshUi::list(t, rowsAll(), s_first, true);
     const int r = MeshUi::rowAt(l, x, y);
     if (r >= 0) { if (out) *out = r; return WatchListHit::ROW; }
-    const uint8_t b = l.n > l.fit ? 2 : 1;
-    if (MeshUi::bar(t, 0, b).has(x, y)) return WatchListHit::BACK;
-    return b > 1 && MeshUi::bar(t, 1, b).has(x, y) ? WatchListHit::PAGE : WatchListHit::NONE;
+    WatchListHit k[3];
+    const uint8_t b = listButtons(l, k);
+    for (uint8_t i = 0; i < b; i++) if (MeshUi::bar(t, i, b).has(x, y)) return k[i];
+    return WatchListHit::NONE;
 }

@@ -1669,6 +1669,7 @@ int main(int argc, char** argv) {
             MyAlerts::add("*-pd-*", "");
         }
         if (screen == "myalerts") uiMyAlertsInit(frame);
+        else if (getenv("SQUACHSIM_ADDR")) uiWifiPassInitText(frame, "ADDRESS, COLONS OPTIONAL", "LIKE A4C138112233", "", 17, false);   // ADD on the WATCH LIST
         else uiWifiPassInitText(frame, "WIFI NAME TO WATCH", "* = anything, ? = one", "veh9*", MyAlerts::PAT_MAX, false);
     }
     else if (screen == "lora") {

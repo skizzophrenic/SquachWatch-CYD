@@ -5658,9 +5658,10 @@ static void watchPanel() {
         snprintf(head, sizeof head, "%s MOVED CLOSER", nm);
         snprintf(line, sizeof line, "The signal just got a lot stronger.");
     } else {
-        snprintf(head, sizeof head, "%s %s BACK", nm, many ? "ARE" : "IS");
+        const bool first = WatchList::first((uint8_t)i);
+        snprintf(head, sizeof head, "%s %s %s", nm, many ? "ARE" : "IS", first ? "HERE" : "BACK");
         if (gone) { agoWords(ago, sizeof ago, gone); snprintf(line, sizeof line, "Last seen %s ago.", ago); }
-        else      snprintf(line, sizeof line, "Heard again just now.");
+        else      snprintf(line, sizeof line, first ? "The first time I have heard it." : "Heard again just now.");
     }
     engine.owedSet(WatchList::mac((uint8_t)i), WatchList::type((uint8_t)i), MustHear::PAID);
     Notice::show(Notice::Kind::WATCH, WatchList::type((uint8_t)i), head, line, "HUNT IT", Theme::GREEN, 30000);
@@ -6418,7 +6419,7 @@ static void enterLogShare() {
 // MY ALERTS, and the two trips to the keyboard it makes: the pattern, then
 // its label (or a new label for one already saved). The keyboard is the
 // WiFi password one in its plain-text mode; this says what it is typing for.
-enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL, WATCH_NAME, SAY_HI };
+enum class AlertTyping : uint8_t { NONE, PATTERN, LABEL_NEW, RELABEL, WATCH_NAME, SAY_HI, WATCH_MAC, WATCH_NEW };
 static AlertTyping s_alertTyping = AlertTyping::NONE;
 static char        s_alertPattern[MyAlerts::PAT_MAX + 1] = "";
 static uint8_t     s_alertSlot = 0;
@@ -6490,6 +6491,29 @@ static void myAlertsTyped(WifiPassResult r) {
             WatchList::rename((uint8_t)i, text);
             Theme::showToast("NAMED", text, Theme::CYAN);
         }
+        enterWatchList();
+        return;
+    }
+    // ADD on the WATCH LIST: an address, then a name for it.
+    if (what == AlertTyping::WATCH_MAC) {
+        if (r != WifiPassResult::OK) { enterWatchList(); return; }
+        if (!WatchList::parseMac(text, s_watchNameMac)) {
+            Theme::showToast("NOT AN ADDRESS", "Twelve of 0-9 and A-F", Theme::AMBER);
+            enterAlertKeyboard(AlertTyping::WATCH_MAC, "ADDRESS, COLONS OPTIONAL", "LIKE A4C138112233", text, 17, false);
+            return;
+        }
+        enterAlertKeyboard(AlertTyping::WATCH_NEW, "NAME FOR", text, "", WatchList::LABEL_MAX, true);
+        return;
+    }
+    if (what == AlertTyping::WATCH_NEW) {
+        if (r == WifiPassResult::OK) {
+            char last[16];
+            snprintf(last, sizeof last, "Device %02X:%02X", s_watchNameMac[4], s_watchNameMac[5]);
+            const int i = WatchList::addTyped(s_watchNameMac, text[0] ? text : last);
+            if (i >= 0 && text[0]) WatchList::rename((uint8_t)i, text);
+            if (i >= 0) Theme::showToast("WATCHING", "You will hear when it turns up", Theme::CYAN);
+            else        Theme::showToast("LIST FULL", "Remove one first", Theme::AMBER);
+        } else Theme::showToast("NOT ADDED", nullptr, Theme::AMBER);
         enterWatchList();
         return;
     }
@@ -15333,6 +15357,9 @@ void loop() {
             switch (hit) {
                 case WatchListHit::ROW:  uiWatchListTap(row); break;
                 case WatchListHit::PAGE: uiWatchListPage(*canvas); break;
+                case WatchListHit::ADD:
+                    enterAlertKeyboard(AlertTyping::WATCH_MAC, "ADDRESS, COLONS OPTIONAL", "LIKE A4C138112233", "", 17, false);
+                    break;
                 case WatchListHit::DONE: uiWatchListCloseWhen(); break;
                 case WatchListHit::BACK: if (s_watchFromHome) enterClear(); else enterSettings(); break;
                 case WatchListHit::WHEN:

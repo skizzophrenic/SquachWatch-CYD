@@ -25,7 +25,7 @@ static const uint8_t MAX      = 8;
 static const uint8_t LABEL_MAX = 15;
 
 enum : uint8_t { WHEN_BACK = 1, WHEN_LEFT = 2, WHEN_CLOSER = 4, WHEN_ALL = 7,
-                 NAMED = 0x40, WIFI = 0x80 };
+                 EITHER = 0x20, NAMED = 0x40, WIFI = 0x80 };   // EITHER: typed in, and not heard yet to say which radio
 enum class Event : uint8_t { NONE, BACK, LEFT, CLOSER };
 
 static const uint32_t GONE_MS     = 60000;    // this long unheard, then heard: it came back
@@ -42,6 +42,9 @@ uint8_t count();
 // Already on it: its place. Full: -1. A new one starts with BACK switched on,
 // and as being here now, so it does not alert the moment it is added.
 int     add(const uint8_t* mac, bool ble, const char* label, DetectionType type, uint32_t now);
+// An address typed in, never heard by us: it alerts the first time it is, on
+// whichever radio that turns out to be. Its place, or -1 with the list full.
+int     addTyped(const uint8_t* mac, const char* label);
 void    removeAt(uint8_t i);
 bool    remove(const uint8_t* mac, bool ble);
 void    clear();
@@ -71,10 +74,29 @@ void  force(uint8_t i, int8_t rssi, uint32_t now);   // the console's WATCHTEST
 // heard since the board started; otherwise days, 0 for not known either.
 enum class Seen : uint8_t { HERE, GONE_SECS, GONE_DAYS, UNKNOWN };
 Seen    seen(uint8_t i, uint32_t now, uint32_t& n);
+bool    first(uint8_t i);                     // its last BACK was the first time it was ever heard
 uint32_t away(uint8_t i);                     // when it last came back: seconds it had been gone, 0 = not known
 int8_t  rssi(uint8_t i);                      // the last reading, 0 = none since the start
 uint16_t days(uint8_t i);                     // bit 0 today, bit 13 two weeks ago
 // Shifts a two-week row of days along to `today`. Shared with the regulars.
 uint16_t daysAt(uint16_t bits, uint16_t last, uint16_t today);
+
+// "A4:C1:38:11:22:33", with colons, dashes, dots, spaces or nothing between.
+// Twelve hex digits, no more and no less, and not all the same one.
+inline bool parseMac(const char* s, uint8_t out[6]) {
+    uint8_t n = 0, d[12];
+    for (; s && *s; s++) {
+        const char c = *s;
+        if (c == ':' || c == '-' || c == '.' || c == ' ') continue;
+        const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        if (v < 0 || n == 12) return false;
+        d[n++] = (uint8_t)v;
+    }
+    if (n != 12) return false;
+    bool same = true;
+    for (uint8_t i = 0; i < 6; i++) out[i] = (uint8_t)(d[2 * i] << 4 | d[2 * i + 1]);
+    for (uint8_t i = 1; i < 12; i++) same = same && d[i] == d[0];
+    return !same;
+}
 
 }  // namespace WatchList

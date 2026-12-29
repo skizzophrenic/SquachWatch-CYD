@@ -245,7 +245,7 @@ The buttons:
 
 **Keeping an eye on a device.** Tap a row in the LOG and pick **WATCH**. It works on any device, even one that matched nothing. When it comes back you get **LOCKED ON**: a radar scope with the signal and whether it's getting CLOSER or FURTHER, and it stays up until you tap it. A watched device always gets through AUTO SNOOZE and the spam filter. Fair warning: many phones and trackers change their Bluetooth address on purpose to defeat exactly this, so it's best on gear that doesn't.
 
-**How to stop watching.** Three ways: STOP WATCH on its card, REMOVE FROM WATCH LIST when it locks on, or the little WATCH button at the top of the main screen, which opens your WATCH LIST (up to eight, kept across restarts). Pick one and tap REMOVE. The same page lets you name it and choose what you hear about: COMES BACK, LEAVES or MOVES CLOSER.
+**How to stop watching.** Three ways: STOP WATCH on its card, REMOVE FROM WATCH LIST when it locks on, or the little WATCH button at the top of the main screen, which opens your WATCH LIST (up to eight, kept across restarts). Pick one and tap REMOVE. The same page lets you name it and choose what you hear about: COMES BACK, LEAVES or MOVES CLOSER. ADD puts a device on it by its address, typed in, even one the board has never heard.
 
 **WATCH isn't what decides if something is following you.** That's automatic, for every tracker, whether you watch it or not: it counts the places you've stopped and which tags were at each one, and the alert says so when one keeps turning up. WATCH is only for "tell me when this one comes back".
 

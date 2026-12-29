@@ -28,6 +28,8 @@ struct Live {                          // since the board started
     Event    event;
     bool     leftTold;
     bool     moved;
+    bool     first;                    // the last BACK was the first ever
+    uint8_t  radio;                    // a typed one, just heard: 1 Bluetooth, 2 WiFi (tick() writes it down)
 };
 
 Rec     s_rec[MAX];
@@ -83,6 +85,10 @@ void tick(uint32_t now) {
     for (uint8_t i = 0; i < s_n; i++) {
         Live& l = s_live[i];
         if (!l.heardAt) continue;
+        if ((s_rec[i].flags & EITHER) && l.radio) {
+            s_rec[i].flags = (uint8_t)((s_rec[i].flags & ~(EITHER | WIFI)) | (l.radio == 2 ? WIFI : 0));
+            changed();
+        }
         const uint32_t quiet = now - l.heardAt;
         if ((int32_t)quiet < 0) continue;   // heard on the radio task since `now` was read
         if (today && quiet < 5000 && s_rec[i].day != today) {
@@ -110,7 +116,7 @@ uint8_t count() { return s_n; }
 
 int find(const uint8_t* m, bool isBle) {
     for (uint8_t i = 0; i < s_n; i++)
-        if (memcmp(s_rec[i].mac, m, 6) == 0 && !(s_rec[i].flags & WIFI) == isBle) return i;
+        if (memcmp(s_rec[i].mac, m, 6) == 0 && ((s_rec[i].flags & EITHER) || !(s_rec[i].flags & WIFI) == isBle)) return i;
     return -1;
 }
 
@@ -131,6 +137,15 @@ int add(const uint8_t* m, bool isBle, const char* label, DetectionType t, uint32
     s_n = (uint8_t)(s_n + 1);
     changed();
     return s_n - 1;
+}
+
+int addTyped(const uint8_t* m, const char* label) {
+    const bool had = find(m, true) >= 0 || find(m, false) >= 0;
+    const int i = had ? (find(m, true) >= 0 ? find(m, true) : find(m, false)) : add(m, true, label, DetectionType::UNKNOWN, 0);
+    if (i < 0 || had) return i;
+    s_rec[i].flags |= EITHER;
+    s_live[i].heardAt = 0;             // not here now: we have never heard it
+    return i;
 }
 
 void removeAt(uint8_t i) {
@@ -165,7 +180,7 @@ bool putBack() {
 }
 
 const uint8_t* mac(uint8_t i)  { return i < s_n ? s_rec[i].mac : nullptr; }
-bool ble(uint8_t i)            { return i < s_n && !(s_rec[i].flags & WIFI); }
+bool ble(uint8_t i)            { return i < s_n && ((s_rec[i].flags & EITHER) ? s_live[i].radio != 2 : !(s_rec[i].flags & WIFI)); }
 DetectionType type(uint8_t i) {
     return i < s_n && s_rec[i].type < (uint8_t)DetectionType::COUNT ? (DetectionType)s_rec[i].type : DetectionType::UNKNOWN;
 }
@@ -192,12 +207,13 @@ void heard(const uint8_t* m, bool isBle, int8_t rssi, uint32_t now) {
     Live& l = s_live[at];
     const uint8_t want = s_rec[at].flags;
     const bool fresh = l.heardAt ? now - l.heardAt >= GONE_MS && (int32_t)(now - l.heardAt) > 0
-                                 : now - s_bootAt >= GONE_MS;
+                                 : (want & EITHER) || now - s_bootAt >= GONE_MS;   // a typed one was never heard before: always news
     l.rssi = rssi;
     if (fresh) {
         uint32_t n = 0;
         const Seen s = seen((uint8_t)at, now, n);
         l.away = s == Seen::GONE_SECS ? n : s == Seen::GONE_DAYS ? n * 86400u : 0;
+        l.first = !l.heardAt && !s_rec[at].day;
     }
     if (fresh || !l.avg) {
         l.avg = l.bar = (int16_t)(rssi * 8);
@@ -213,6 +229,7 @@ void heard(const uint8_t* m, bool isBle, int8_t rssi, uint32_t now) {
         }
     }
     l.leftTold = false;
+    l.radio = isBle ? 1 : 2;
     l.heardAt = stamp(now);
 }
 
@@ -224,6 +241,7 @@ bool follow(const uint8_t* from, const uint8_t* to) {
     changed();
     return true;
 }
+bool first(uint8_t i) { return i < s_n && s_live[i].first; }
 uint32_t away(uint8_t i) { return i < s_n ? s_live[i].away : 0; }
 bool moved(uint8_t i) { return i < s_n && s_live[i].moved; }
 
