@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <FS.h>
 #include "sd_log.h"
 #include <esp_random.h>
 #include <string.h>

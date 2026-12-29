@@ -373,6 +373,8 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
       <!-- Boards added and tested by the people who own them; we do not have
            one. data-owner is their GitHub name (tools/boards.json "owner"). -->
       <optgroup label="COMMUNITY BOARDS">
+      <option value="./manifest-waveshare-s3-35.json" data-tilename="Waveshare 3.5&quot;" data-tilecode="ESP32-S3-Touch-LCD-3.5" data-owner="Heerinks" data-keys="waveshare esp32-s3-touch-lcd-3.5 3.5 s3 capacitive ft6336 st7796 axp2101 battery speaker sd">Waveshare ESP32-S3-Touch-LCD-3.5 / 3.5-C &mdash; ST7796 (not the 3.5B) (BETA)</option>
+      <option value="./manifest-waveshare-s3-35b.json" data-tilename="Waveshare 3.5B" data-tilecode="ESP32-S3-Touch-LCD-3.5B" data-owner="Jester-X1" data-keys="waveshare esp32-s3-touch-lcd-3.5b 3.5b axs15231b qspi s3 capacitive battery">Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C &mdash; AXS15231B (not the plain 3.5) (BETA)</option>
       <option value="./manifest-crowpanel7.json" data-tilename="CrowPanel 7&quot;" data-tilecode="Elecrow Advance 7.0" data-owner="DH5DAX" data-keys="elecrow crowpanel crow advance panel">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-wio-tracker-l2-pro.json" data-tilename="Wio Tracker L2 Pro" data-tilecode="Seeed Studio, touch and GPS" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz." data-keys="seeed wio tracker l2 pro gps lora handheld">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       <option value="./manifest-freenove-s3-gps-40mhz.json" data-tilename="Freenove S3 2.8&quot; + GPS" data-tilecode="FNK0104 with a GPS module" data-owner="imubergeek" data-fast="./manifest-freenove-s3-gps.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture; if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive gps wardrive uart module">Freenove ESP32-S3 2.8&quot; + GPS module &mdash; FNK0104, GPS on the UART port (BETA)</option>
@@ -481,6 +483,7 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
     'freenove-s3-35': ['pcb', 2.9, 1.94, '480x320', '#2b2b33'], 'tdeck-plus': ['deck', 2.24, 1.68, '320x240', '#55407a'],
     'twatch-s3': ['watch', 1.09, 1.09, '240x240'], 'cardputer-adv': ['crd', .99, .56, '240x135'], 'sticks3': ['stick', .99, .56, '240x135'],
     'tab5': ['tab', 4.36, 2.45, '1280x720'], 'meowkit': ['hand', 1.6, 1.2, '320x240', '#7a3d86'], 'wio-tracker-l2-pro': ['hand', 1.6, 1.2, '320x240', '#2f5a4d'],
+    'waveshare-s3-35': ['pcb', 2.9, 1.94, '480x320', '#23313d'], 'waveshare-s3-35b': ['pcb', 2.9, 1.94, '480x320', '#23313d'],
     'nm-cyd-c5': ['pcb', 2.24, 1.68, '320x240', '#1d2b57'], 'marauder-v8': ['box', 2.24, 1.68, '320x240', '#2a1745'],
     'zlx-esp32-2': ['pcb', 2.24, 1.68, '320x240', '#4a2030'], 'crowpanel7': ['tab', 6, 3.6, '800x480'], 'crowpanel-p4': ['tab', 8.77, 5.13, '1024x600'],
     'cardputer-zero': ['crd', 1.68, .89, '320x170']
@@ -1035,7 +1038,7 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
       'freenove32': '3.2" Freenove', 'cyd32c': '3.2" CYD', 'cyd35-fast': '3.5" CYD', 'cyd35c-fast': '3.5" CYD',
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
       'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-gps': 'Freenove S3 2.8"', 'freenove-s3-gps-40mhz': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
-      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
+      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'waveshare-s3-35': 'Waveshare S3 3.5"', 'waveshare-s3-35b': 'Waveshare S3 3.5B', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
       'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5',
       'freenove-s3-40mhz': 'Freenove S3 2.8"', 'cyd24-st7789': '2.4" CYD', 'cyd40': '4.0" CYD', 'cyd40-fast': '4.0" CYD',
       'zlx-esp32-2': 'ZLX-ESP32-2', 'crowpanel-p4': 'CrowPanel P4'
@@ -2078,11 +2081,11 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
     var e = (env || '').replace(/-next$/, '');
     var cydClassic = /^(cyd|cyd-std|cyd-ili9341|cyd-ili9341-fast|cyd-fast|cyd-e32r28t|cyd24-st7789|rlphantom|rlphantom-r|freenove32|cyd32c)$/.test(e);
     var cydBig = /^(cyd35|cyd35-fast|cyd35c-fast|cyd40|cyd40-fast)$/.test(e);
-    var s3card = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|cardputer-adv)$/.test(e);
+    var s3card = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|waveshare-s3-35|waveshare-s3-35b|tdeck-plus|wio-tracker-l2-pro|meowkit|cardputer-adv)$/.test(e);
     var c5 = /^(nm-cyd-c5|marauder-v8)$/.test(e);
-    var hd = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|tab5)$/.test(e);
+    var hd = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|waveshare-s3-35|waveshare-s3-35b|tdeck-plus|wio-tracker-l2-pro|meowkit|tab5)$/.test(e);
     var card = cydClassic || cydBig || s3card || c5 || e === 'tab5';
-    var pack = cydClassic || /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit)$/.test(e) || c5;
+    var pack = cydClassic || /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|waveshare-s3-35|waveshare-s3-35b|tdeck-plus|wio-tracker-l2-pro|meowkit)$/.test(e) || c5;
     var shelf = !cydClassic && pack;
     var wdInside = /^(twatch-s3|tdeck-plus|wio-tracker-l2-pro)$/.test(e);
     var wardrive = wdInside || /^(cardputer-adv|freenove-s3-gps|freenove-s3-gps-40mhz|marauder-v8|zlx-esp32-2|ws-c5-35-gps)$/.test(e);

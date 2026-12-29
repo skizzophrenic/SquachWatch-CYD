@@ -10,7 +10,11 @@
 #include <stdint.h>
 
 namespace St77922Touch {
+#if defined(WS_S3_35B)
+    static const uint8_t ADDR = 0x3B;   // the Waveshare 3.5B's AXS15231B (this module's own protocol below)
+#else
     static const uint8_t ADDR = 0x55;
+#endif
     // The native range TouchFit maps from: panel pixels, edges at 0 and the
     // panel size, the CrowPanel's convention.
     static const uint16_t NX_MIN = 0, NX_MAX = 320, NY_MIN = 0, NY_MAX = 480;

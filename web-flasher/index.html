@@ -938,6 +938,8 @@
       <!-- Boards added and tested by the people who own them; we do not have
            one. data-owner is their GitHub name (tools/boards.json "owner"). -->
       <optgroup label="COMMUNITY BOARDS">
+      <option value="./manifest-waveshare-s3-35.json" data-owner="Heerinks" data-keys="waveshare esp32-s3-touch-lcd-3.5 3.5 s3 capacitive ft6336 st7796 axp2101 battery speaker sd">Waveshare ESP32-S3-Touch-LCD-3.5 / 3.5-C &mdash; ST7796 (not the 3.5B) (BETA)</option>
+      <option value="./manifest-waveshare-s3-35b.json" data-owner="Jester-X1" data-keys="waveshare esp32-s3-touch-lcd-3.5b 3.5b axs15231b qspi s3 capacitive battery">Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C &mdash; AXS15231B (not the plain 3.5) (BETA)</option>
       <option value="./manifest-crowpanel7.json" data-owner="DH5DAX" data-keys="elecrow crowpanel crow advance panel">Elecrow CrowPanel 7&quot; &mdash; CrowPanel Advance 7.0 (BETA)</option>
       <option value="./manifest-wio-tracker-l2-pro.json" data-owner="valleytechsolutions" data-ocnote="The L2 Pro display runs at 40 MHz." data-keys="seeed wio tracker l2 pro gps lora handheld">Seeed Studio Wio Tracker L2 Pro &mdash; ESP32-S3, touch + GPS (BETA)</option>
       <option value="./manifest-freenove-s3-gps-40mhz.json" data-owner="imubergeek" data-fast="./manifest-freenove-s3-gps.json" data-ocdesc="Off by default for this board: some of these screens show torn or speckled lines at 80 MHz, most on the bright, busy backgrounds. Tick it for a smoother picture; if lines show, flash again with it unticked." data-keys="freenove fnk104 esp32-s3 s3 capacitive gps wardrive uart module">Freenove ESP32-S3 2.8&quot; + GPS module &mdash; FNK0104, GPS on the UART port (BETA)</option>
@@ -1717,7 +1719,7 @@
       'freenove32': '3.2" Freenove', 'cyd32c': '3.2" CYD', 'cyd35-fast': '3.5" CYD', 'cyd35c-fast': '3.5" CYD',
       'awok': 'AWOK', 'rlphantom-r': 'RL Phantom',
       'freenove-s3': 'Freenove S3 2.8"', 'freenove-s3-gps': 'Freenove S3 2.8"', 'freenove-s3-gps-40mhz': 'Freenove S3 2.8"', 'freenove-s3-35': 'Freenove S3 3.5"', 'crowpanel7': 'CrowPanel 7"',
-      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
+      'tdeck-plus': 'T-Deck', 'meowkit': 'MeowKit', 'wio-tracker-l2-pro': 'Wio Tracker L2 Pro', 'waveshare-s3-35': 'Waveshare S3 3.5"', 'waveshare-s3-35b': 'Waveshare S3 3.5B', 'nm-cyd-c5': 'NM-CYD-C5', 'marauder-v8': 'Marauder V8',
       'sticks3': 'StickS3', 'cardputer-adv': 'Cardputer', 'twatch-s3': 'T-Watch', 'tab5': 'Tab5',
       'freenove-s3-40mhz': 'Freenove S3 2.8"', 'cyd24-st7789': '2.4" CYD', 'cyd40': '4.0" CYD', 'cyd40-fast': '4.0" CYD',
       'zlx-esp32-2': 'ZLX-ESP32-2', 'crowpanel-p4': 'CrowPanel P4'
@@ -2828,11 +2830,11 @@
     var e = (env || '').replace(/-next$/, '');
     var cydClassic = /^(cyd|cyd-std|cyd-ili9341|cyd-ili9341-fast|cyd-fast|cyd-e32r28t|cyd24-st7789|rlphantom|rlphantom-r|freenove32|cyd32c)$/.test(e);
     var cydBig = /^(cyd35|cyd35-fast|cyd35c-fast|cyd40|cyd40-fast)$/.test(e);
-    var s3card = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|cardputer-adv)$/.test(e);
+    var s3card = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|waveshare-s3-35|waveshare-s3-35b|tdeck-plus|wio-tracker-l2-pro|meowkit|cardputer-adv)$/.test(e);
     var c5 = /^(nm-cyd-c5|marauder-v8)$/.test(e);
-    var hd = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit|tab5)$/.test(e);
+    var hd = /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|waveshare-s3-35|waveshare-s3-35b|tdeck-plus|wio-tracker-l2-pro|meowkit|tab5)$/.test(e);
     var card = cydClassic || cydBig || s3card || c5 || e === 'tab5';
-    var pack = cydClassic || /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|tdeck-plus|wio-tracker-l2-pro|meowkit)$/.test(e) || c5;
+    var pack = cydClassic || /^(freenove-s3|freenove-s3-40mhz|freenove-s3-gps|freenove-s3-gps-40mhz|freenove-s3-35|waveshare-s3-35|waveshare-s3-35b|tdeck-plus|wio-tracker-l2-pro|meowkit)$/.test(e) || c5;
     var shelf = !cydClassic && pack;
     var wdInside = /^(twatch-s3|tdeck-plus|wio-tracker-l2-pro)$/.test(e);
     var wardrive = wdInside || /^(cardputer-adv|freenove-s3-gps|freenove-s3-gps-40mhz|marauder-v8|zlx-esp32-2|ws-c5-35-gps)$/.test(e);
