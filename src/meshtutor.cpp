@@ -138,6 +138,12 @@ void drawCard(TFT_eSPI& t, bool atTop) {
     s_cardOn = true;
 }
 
+bool skipRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
+    if (!active() || !s_cardOn) return false;
+    x = s_kx; y = s_ky; w = s_kw; h = s_kh;
+    return true;
+}
+
 Tap cardTap(int x, int y) {
     if (!s_cardOn) return Tap::NONE;
     if (x >= s_kx && x < s_kx + s_kw && y >= s_ky && y < s_ky + s_kh) return Tap::SKIP;

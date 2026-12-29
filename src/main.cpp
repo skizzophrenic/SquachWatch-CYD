@@ -2242,6 +2242,10 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
             for (uint8_t i = 0; i < k; i++) add(xs[i], ys[i]);
         }
         StickPt c;
+#if SQUACH_MESH && !defined(SQW_SMALL)
+        int16_t sx, sy, sw, sh;         // the message tutorial's SKIP
+        if (MeshTutor::skipRect(sx, sy, sw, sh)) add(sx + sw / 2, sy + sh / 2);
+#endif
         if (stickSweep(clearBubbleAt, c)) add(c.x, c.y);   // a visitor's speech bubble
         if (stickSweep(clearSquadAt, c))  add(c.x, c.y);   // the squad badge
         if (stickSweep(clearWatchAt, c))  add(c.x, c.y);   // the watch / hunt pill
@@ -14185,7 +14189,7 @@ void loop() {
 #if SQUACH_MESH
         case AppState::MESH_PHRASE: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiMeshPhraseTick(t, now, engine, advance); });
-            if (touchJustDown) uiMeshPhraseTouch(tp.x, tp.y);
+            if (touchJustDown) { lastTouch = now; uiMeshPhraseTouch(tp.x, tp.y); }
             if (uiMeshPhraseDone()) enterMeshMenu();
             break;
         }
@@ -14194,6 +14198,7 @@ void loop() {
             // Sent or not, back to the main screen -- that is where the
             // bubble's dots show it going out.
             if (touchJustDown) {
+                lastTouch = now;
                 const ComposeHit hit = uiMeshComposeTouch(tp.x, tp.y, now);
                 // TYPE -- or EDIT on a typed message -- opens the keyboard,
                 // carrying whatever is typed so far.
@@ -14211,6 +14216,7 @@ void loop() {
         case AppState::MESH_WARN: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiMeshWarnTick(t, now, engine, advance); });
             if (touchJustDown) {
+                lastTouch = now;
                 switch (uiMeshWarnHitTest(*canvas, tp.x, tp.y)) {
                     case MeshWarnHit::YES:
 #if SQW_KEYCURSOR
@@ -14757,6 +14763,7 @@ void loop() {
             // The wake-tap swallow near the top of loop() clears tp.valid and
             // both edges for the whole gesture, so a touch that only woke the
             // display reaches none of these.
+            if (tp.valid) lastTouch = now;
             if (touchJustDown)    uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::DOWN);
             else if (tp.valid)    uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::MOVE);
             else if (touchJustUp) uiPhoneTouch(tp.x, tp.y, now, PhoneTouch::UP);

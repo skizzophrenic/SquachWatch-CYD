@@ -382,6 +382,8 @@ void uiMeshComposeInit(TFT_eSPI& t) {
     // Opening this screen is reading the message, so the bubble on the main
     // screen stops calling for attention.
     MeshTalk::markRead();
+    // Opened again in the middle of the lesson: nothing is picked yet.
+    if (MeshTutor::step() == MeshTutor::Step::PRESS_SEND) MeshTutor::setStep(MeshTutor::Step::PICK_LINE);
 }
 
 void uiMeshComposeSetTyped(const char* text) {
