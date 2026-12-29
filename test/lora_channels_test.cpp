@@ -17,6 +17,7 @@
 //   - a KEYED channel has nothing to derive from, so its sixteen (or
 //     thirty-two) bytes must come back byte for byte.
 #include "lora_channels.h"
+#include "lora_profiles.h"
 #include "lora_meshcore.h"
 #include "lora_meshtastic.h"
 #include "lora_crypto.h"
@@ -562,6 +563,24 @@ int main() {
         MeshCore::clearUserChannels();
         C::save();
     }
+
+    suite("Taiwan region and listening mode across a restart");
+    Settings::setLoraRegion(Settings::LORA_REGION_TW);
+    Settings::setLoraListen(3);
+    powerCycle();
+    ck("TW persists", Settings::loraRegion() == Settings::LORA_REGION_TW);
+    Lora::setRegion(Lora::REGION_TW);
+    ck("BOTH listens on the only network", Settings::loraListen() == 1 &&
+       !strcmp(Settings::loraListenName(), "MESHTASTIC"));
+    Lora::setRegion(Lora::REGION_AU);
+    ck("switching back preserves BOTH", Settings::loraListen() == 3);
+    Lora::setRegion(Lora::REGION_TW);
+    Settings::cycleLoraListen();
+    ck("TW can turn listening off", Settings::loraListen() == 0);
+    Settings::cycleLoraListen();
+    ck("TW steps back to Meshtastic", Settings::loraListen() == 1);
+    Settings::setLoraRegion(255);
+    ck("unknown region falls back to AUTO", Settings::loraRegion() == 0);
 
     return report();
 }

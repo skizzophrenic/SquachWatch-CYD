@@ -46,6 +46,13 @@ int main() {
     setRegion(REGION_AU);
     ck("AU: 915.8 in", parseCustom("915.8", c, why, sizeof why));
     ck("AU: 906.875 refused (AU starts at 915)", !parseCustom("906.875", c, why, sizeof why));
+    setRegion(REGION_TW);
+    ck("TW: reject frequencies outside 920-925 MHz",
+       !parseCustom("919.999", c, why, sizeof why) && !parseCustom("925.001", c, why, sizeof why));
+    ck("TW: MediumFast slot 1 accepted", parseCustom("920.125 250 9 5", c, why, sizeof why) &&
+       c.freqHz == 920125000u && c.bwKhz10 == 2500 && c.sf == 9 && c.cr == 5);
+    ck("TW: the old EU frequency is rejected",
+       !parseCustom("869.525", c, why, sizeof why) && strstr(why, "920-925"));
 
     suite("The rows CUSTOM adds (US 915)");
     setRegion(REGION_US);
