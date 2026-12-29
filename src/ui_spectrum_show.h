@@ -17,7 +17,7 @@ struct CityState {
     uint16_t sky[64];
     int newMhz; uint32_t newAge; bool visitor; bool all4;
     struct RiverCol { uint16_t mir, water; uint8_t cell, zone, late, phase; int8_t mist; };
-    RiverCol* col1; int colW;            // one per column across, and how many there are
+    RiverCol* col1;                      // one per column across; in s_page
     uint8_t glow[HC], drop[4][HC]; int glowAge, dropAge[4];
     int16_t rainX[46], rainY[46];
 };
@@ -77,7 +77,6 @@ static uint16_t neonOn(uint16_t under, uint16_t c, int s) {      // s: 0..120
 }
 static bool riverPrep() {
     const int W = S.W, z = T->z; const bool red = T->red;
-    if (T->colW != W) { free(T->col1); T->col1 = (CityState::RiverCol*)grab(sizeof(CityState::RiverCol) * W); T->colW = T->col1 ? W : 0; }
     T->glowAge = -1; for (int i = 0; i < 4; i++) T->dropAge[i] = -1;
     if (!T->col1) return false;
     const int e1 = (int)bx(2424.5f, W), e2 = (int)bx(2449.5f, W); const uint16_t deep = red ? rgb(40, 4, 8) : rgb(6, 6, 38), lit = red ? rgb(90, 14, 24) : rgb(26, 44, 118);
@@ -129,16 +128,21 @@ static void riverPaint(int ry, int rh) {
         for (int v = 0; v < 16; v++) hot[c][v] = mixc(acc[c], WH, red ? (8 + v) / 2 : 8 + v);
     }
     const float mx = W - fmodf(s_t * 3, W * .8f) - 20 * z;             // the moon, on the water
+    // On a panel where everything is drawn twice the size, so is the water: one
+    // dot worked out for every four on the glass.
+    const int two = z > 1 && !(W & 1) ? 2 : 1;
+    auto put = [&](uint16_t* w, int x, uint16_t c) { w[x] = c; if (two > 1) w[x + 1] = c; };
     for (int y = S.y0 > ry ? S.y0 : ry; y < ry + rh && y < S.y1; y++) {
-        const int q = y - ry; const float u = q / (float)rh; uint16_t* w = S.p + (y - S.y0) * W;
+        const int q = (y - ry) / two * two; const float u = q / (float)rh; uint16_t* w = S.p + (y - S.y0) * W;
+        if (q < y - ry && y > S.y0) { memcpy(w, w - W, (size_t)W * 2); continue; }
         if (q < lip) {
             const float pu = q / (float)lip, wave = q * 1.1f / z - s_t * 4; const int sway = (int)lroundf(sinf(q * .3f / z + s_t * 1.8f) * (.4f + pu * 1.6f) * z);
             const uint8_t* g = glowRow(q / 2); const int k = (int)((.5f + .4f * pu) * 256), m = 24 - (int)(8 * pu);
             uint8_t br[41]; for (int i = 0; i <= 40; i++) br[i] = (uint8_t)(205 + 50 * sinf(wave + i * .1f - 2));
             mirrorRow(q * 5 / 3, sway);
-            for (int x = 0; x < W; x++) {
+            for (int x = 0; x < W; x += two) {
                 const int a = clampv(x + sway, 0, W - 1), b = clampv(a + 2 * z, 0, W - 1), s = ((g[C[a].cell] + g[C[b].cell]) / 2 * k >> 8) * br[C[x].phase] >> 8;
-                const uint16_t c = neonOn(deep, acc[C[x].zone], s); w[x] = wireOrder(C[x].mir ? mixc(c, C[x].mir, m) : c);
+                const uint16_t c = neonOn(deep, acc[C[x].zone], s); put(w, x, wireOrder(C[x].mir ? mixc(c, C[x].mir, m) : c));
             }
         } else {
             // Falling: the further down, the faster the past goes by.
@@ -148,16 +152,16 @@ static void riverPaint(int ry, int rh) {
             const uint8_t* rw[3][12]; int rn[3];
             for (int l = 0; l < 3; l++) { rn[l] = 0; for (int a = age; a < upTo && rn[l] < 12; a++) { const uint8_t* r = pastRow(a + l); if (!r) break; rw[l][rn[l]++] = r; } }
             int xz = 0, sub = 0, comb = 0;                              // x / z, x % z and x % 7z, without dividing
-            for (int x = 0; x < W; x++, ++sub == z ? (void)(sub = 0, xz++) : (void)0, ++comb == 7 * z ? (void)(comb = 0) : (void)0) {
+            for (int x = 0; x < W; x += two, (sub += two) >= z ? (void)(sub = 0, xz++) : (void)0, (comb += two) >= 7 * z ? (void)(comb = 0) : (void)0) {
                 const auto& o = C[x]; int v = 0;
                 for (int a = 0; a < rn[o.late]; a++) { const int t = cell(rw[o.late][a], o.cell); if (t > v) v = t; }
                 uint16_t c = neonOn(o.water, acc[o.zone], d[o.late][o.cell] / 2);
                 if (v >= 3) c = mixc(hot[o.zone][v], c, 5);
                 if (hashi(xz, foam) >> 24 > 225) c = mixc(c, WH, 7);
-                if (!comb) c = mixc(c, deep, 9);
+                if (!comb) c = mixc(c, deep, two > 1 ? 6 : 9);
                 if (fq < 2 * z) c = mixc(c, edge[o.zone], 24 - fq * 6 / z);
                 const int f = mist + (int)(o.mist * g); if (f > 0) c = mixc(c, haze[o.zone], f > 20 ? 20 : f);
-                w[x] = wireOrder(c);
+                put(w, x, wireOrder(c));
             }
         }
         const float g = sinf(q * 1.9f / z + s_t * 5) * .5f + .5f; const int half = (int)((2 + u * 9) * z * (.35f + .65f * g)), k = (int)(11 * g * (1 - u * .5f));

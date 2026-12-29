@@ -93,6 +93,14 @@ bool begin() {
     cfg.dynamic_rx_buf_num = 2;
     cfg.ampdu_rx_enable = 0;
     cfg.ampdu_tx_enable = 0;
+    // The default sets eight 1.6 KB buffers aside for sending: 13 KB that a
+    // 3.5" CYD needs for its picture. These are only made when one is used,
+    // which is never. (The cache may not be 0.)
+    cfg.tx_buf_type = 1;
+    cfg.static_tx_buf_num = 0;
+    cfg.dynamic_tx_buf_num = 1;
+    cfg.cache_tx_buf_num = 1;
+    cfg.mgmt_sbuf_num = 6;
     if (esp_wifi_init(&cfg) != ESP_OK)                 { s_err = "wifi init";  return false; }
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
     if (esp_wifi_set_mode(WIFI_MODE_NULL) != ESP_OK)   { s_err = "wifi mode";  return false; }

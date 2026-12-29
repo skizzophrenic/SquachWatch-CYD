@@ -9273,6 +9273,11 @@ void setup() {
     // animation speed.
     canvas->setTextSize(1);
     frame.setColorDepth(8);
+#if SQW_SPECTRUM
+    if (s_specBoot) {
+        // SPECTRUM draws straight on the glass: see spectrumRun().
+    } else
+#endif
     if (!frame.createSprite(tft.width(), tft.height() / 2)) {
         Serial.println("ERROR: cyd35 half-height frame buffer allocation failed");
     }
