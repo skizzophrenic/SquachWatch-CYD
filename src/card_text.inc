@@ -51,6 +51,7 @@ static const CardPage CARD_PAGES[] = {
     { "FLIPPER ZERO", "A Flipper Zero.", "ITS OWN BLUETOOTH NAME", "Phone popping up fake pairing alerts? This may be why." },
     { "PWNAGOTCHI", "A Pwnagotchi WiFi catcher.", "IT BROADCASTS ITS NAME", "A strong WiFi password is what beats it." },
     { "PINEAPPLE", "A WiFi Pineapple.", "ITS SETUP NETWORK", "Don't join open networks you don't recognize." },
+    { "KARMA ATTACK", "Fake WiFi, any name.", "ONE RADIO, FOUR NETWORK NAMES", "Turn WiFi off here. It answers to any name." },
     { "DEAUTHER", "A WiFi deauther.", "ITS DEFAULT NETWORK NAME", "WiFi keeps dropping? This may be the cause." },
     { "NYANBOX", "A nyanBOX pocket toolkit.", "IT SAYS SO OVER BLUETOOTH", "Popups or WiFi drops nearby? This box can do both." },
     { "HAK5 ADDRESS", "Maybe Hak5 gear.", "AN ADDRESS HAK5 LIKES", "A hint only. Anyone can set this address." },

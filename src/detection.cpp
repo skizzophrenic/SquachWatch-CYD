@@ -1008,7 +1008,14 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
         // Data frame: addr1 (DA) and addr2 (SA) both interesting
         g_engine->postWiFi(frame + 4,  rssi, channel);
         g_engine->postWiFi(frame + 10, rssi, channel);
-    } else if (type == 0 && subtype == 8) {
+    } else if (type == 0 && (subtype == 8 || subtype == 5)) {
+        // A probe response (5) is laid out as a beacon is, and it is how a
+        // karma attack answers: a phone asks for its home network by name
+        // and the Pineapple says yes, from its own address. Probe responses
+        // take the same SSID parse and go to the karma check and the
+        // signature tables, but not the AP table (see processWiFiQ) or the
+        // wardrive, Remote ID and pwnagotchi reads, which are about beacons.
+        const bool probeResp = subtype == 5;
         // Beacon: fixed params (timestamp+interval+capability) run
         // 12 bytes after the 24-byte header, then the information
         // elements. They end four bytes before the end of the frame (the
@@ -1041,7 +1048,7 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
 #if defined(TWATCH_S3) || defined(CYD_GPS)
         // Wardriving: every access point, with its security read from the
         // RSN and WPA elements.
-        if (Wardrive::enabled() && ieLen) {
+        if (!probeResp && Wardrive::enabled() && ieLen) {
             const uint16_t cap = (uint16_t)(frame[34] | (frame[35] << 8));
             Wardrive::noteWifi(frame + 16, ssid, WifiAuth::parse(cap, ies, ieLen), channel, rssi);
         }
@@ -1051,7 +1058,9 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
         // element (issue #15): posted as a drone, named by its serial
         // when the pack carried its Basic ID.
         RemoteId::Info rid;
-        if (ieLen && RemoteId::mergeBeacon(ies, ieLen, rid, 0)) {
+        if (probeResp) {
+            g_engine->postWiFi(frame + 16, rssi, channel, ssid, enc, false, false, true);
+        } else if (ieLen && RemoteId::mergeBeacon(ies, ieLen, rid, 0)) {
             g_engine->postDrone(frame + 10, rssi, channel, rid);
         } else if (pwnagotchiRead(frame, (uint32_t)(avail < sigLen ? avail : sigLen), pwn)) {
             g_engine->postWiFi(pwn.mac, rssi, channel, pwn.name, false, true);
@@ -2270,7 +2279,7 @@ void DetectionEngine::outSeenClear(int type) {
 
 void IRAM_ATTR DetectionEngine::postWiFi(const uint8_t* mac, int8_t rssi, uint8_t channel,
                                          const char* ssid, bool encrypted,
-                                         bool pwnagotchi, bool drone) {
+                                         bool pwnagotchi, bool drone, bool probeResp) {
     if (!mac) return;
     // Group-addressed (broadcast/multicast) destinations can never be a
     // real device: bit 0 of byte 0 is the I/G bit, and every OUI in
@@ -2291,6 +2300,9 @@ void IRAM_ATTR DetectionEngine::postWiFi(const uint8_t* mac, int8_t rssi, uint8_
     // Past five of its seven places, only a frame some signature knows (asked
     // only then: a quiet queue costs nothing). See MustHear::queueTakes().
     const uint8_t used = (uint8_t)((_wifiQHead + WIFI_Q_CAP - _wifiQTail) % WIFI_Q_CAP);
+    // Every router in earshot answers every phone's probe. Those take only the
+    // front half of the mailbox: the rest is kept for frames that say more.
+    if (probeResp && used >= WIFI_Q_CAP / 2) return;
     if (!MustHear::queueTakes(used, WIFI_Q_CAP, false) &&
         !(MustHear::queueTakes(used, WIFI_Q_CAP, true) &&
           (pwnagotchi || drone || isWatched(mac, false) || isHunted(mac, false) ||
@@ -2309,6 +2321,7 @@ void IRAM_ATTR DetectionEngine::postWiFi(const uint8_t* mac, int8_t rssi, uint8_
     e.encrypted = encrypted;
     e.pwnagotchi = pwnagotchi;
     e.drone      = drone;
+    e.probeResp  = probeResp;
     _wifiQHead = next;
 }
 
@@ -3130,7 +3143,7 @@ void DetectionEngine::processWiFiQ() {
         checkHuntWifi(e.mac, e.rssi, e.channel);
         // Every beacon tells the places tracker what networks are about (its
         // SSID names the network; a pwnagotchi's or a drone's is not one).
-        if (e.ssid[0] && !e.pwnagotchi && !e.drone) Places::noteBssid(e.mac, e.rssi, e.ssid, millis());
+        if (e.ssid[0] && !e.pwnagotchi && !e.drone && !e.probeResp) Places::noteBssid(e.mac, e.rssi, e.ssid, millis());
         // Every captured frame feeds the spectrum-waterfall's channel
         // activity level, whether or not it ends up matching anything
         // below — this is meant to reflect real ambient RF traffic,
@@ -3164,6 +3177,7 @@ void DetectionEngine::processWiFiQ() {
         // throwaway SSID must not be fed to the AP tracker as if it were a
         // network somebody might be impersonating.
         bool evilTwin = false;
+        bool karma = false;
         // MY ALERTS: the owner's own patterns. The AP tracker still hears every
         // named network first, but the owner's word wins over it (a second
         // "veh912" was an EVIL TWIN, or nothing at all with that type off),
@@ -3177,7 +3191,15 @@ void DetectionEngine::processWiFiQ() {
             // The same claim the Bluetooth form makes, in the same bytes.
             t = DetectionType::DRONE;
             conf = confidenceFor(t);
-        } else if ((evilTwin = (e.ssid[0] && noteApBeacon(e.mac, e.ssid, e.encrypted))),
+        } else if (e.ssid[0] && _karma.note(e.mac, e.ssid, millis())) {
+            // Ahead of the evil-twin check and MY ALERTS: a karma box answers
+            // to every name, so filed under either it would be one row per
+            // network it copied rather than one row for the box. MEDIUM: the
+            // behaviour is the tool's, but it is behaviour, not a signature.
+            karma = true;
+            t = DetectionType::HACKER;
+            conf = Confidence::MED_CONF;
+        } else if ((evilTwin = (e.ssid[0] && !e.probeResp && noteApBeacon(e.mac, e.ssid, e.encrypted))),
                    e.ssid[0] && (mine = MyAlerts::match(e.ssid)) >= 0) {
             t = DetectionType::MINE;
             conf = Confidence::HIGH_CONF;   // the owner said so, by name
@@ -3272,6 +3294,11 @@ void DetectionEngine::processWiFiQ() {
         // impersonated, so the SSID goes in as the name.
         if (t == DetectionType::EVILTWIN) {
             d.vendor = "EvilTwin";
+            strncpy(d.name, e.ssid, sizeof(d.name) - 1);
+        } else if (karma) {
+            // The name it was answering to when it tripped: the network it is
+            // pretending to be.
+            d.vendor = "Karma";
             strncpy(d.name, e.ssid, sizeof(d.name) - 1);
         } else if (e.pwnagotchi) {
             d.vendor = "Pwnagotchi";

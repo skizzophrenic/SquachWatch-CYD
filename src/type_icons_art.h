@@ -1402,7 +1402,7 @@ static void icoNyan(TFT_eSPI& t, int cx, int cy, int s) {
 uint8_t gadgetOf(const char* title) {
     if (!title) return 0;
     if (!strncmp(title, "PWNAGOTCHI", 10)) return 1;
-    if (!strncmp(title, "PINEAPPLE", 9) || !strncmp(title, "HAK5", 4)) return 2;
+    if (!strncmp(title, "PINEAPPLE", 9) || !strncmp(title, "HAK5", 4) || !strncmp(title, "KARMA", 5)) return 2;
     if (!strncmp(title, "DEAUTHER", 8)) return 3;
     if (!strncmp(title, "WARDRIVER", 9) || !strncmp(title, "BISCUIT", 7)) return 4;
     if (!strncmp(title, "NYANBOX", 7)) return 5;

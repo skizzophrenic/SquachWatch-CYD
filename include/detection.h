@@ -11,6 +11,7 @@
 #include "must_hear.h"
 #include "watch_list.h"
 #include "hunt_meter.h"
+#include "karma.h"
 #include <Preferences.h>
 #include <cstring>   // memcmp, for the inline isWatched()/isHunted() below
 
@@ -344,7 +345,8 @@ public:
     // it came from is in the frame, and the frame is gone by then.
     void IRAM_ATTR postWiFi(const uint8_t* mac, int8_t rssi, uint8_t channel,
                             const char* ssid = nullptr, bool encrypted = false,
-                            bool pwnagotchi = false, bool drone = false);
+                            bool pwnagotchi = false, bool drone = false,
+                            bool probeResp = false);
 
     // Called from the promiscuous WiFi Rx callback (IRAM_ATTR context)
     // when a deauthentication management frame is seen. A single
@@ -721,6 +723,7 @@ private:
         bool    encrypted; // beacon Privacy bit; meaningless without an ssid
         bool    pwnagotchi;// ssid holds a pwnagotchi's name, not a network's
         bool    drone;     // a Remote ID beacon; ssid holds its serial, or nothing
+        bool    probeResp; // a probe response, not a beacon: kept out of the AP table
     };
 
     // WiFi mailbox (filled in IRAM, drained in loop)
@@ -804,6 +807,9 @@ private:
     // Returns true if this beacon looks like an evil twin of an SSID
     // already on file. Records the SSID on first sighting.
     bool noteApBeacon(const uint8_t* bssid, const char* ssid, bool encrypted);
+
+    // One radio going by many network names: karma.h.
+    Karma _karma;
 
     volatile DeauthQEntry _deauthQ[DEAUTH_Q_CAP];
     volatile uint8_t      _deauthQHead = 0;
