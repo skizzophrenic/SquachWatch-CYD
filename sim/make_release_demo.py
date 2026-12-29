@@ -28,14 +28,14 @@ MS   = 60         # per captured frame; captures are two 33ms steps apart, so ab
 BG   = 8          # the v1.5.23 clip's background, so the two read as one series
 
 # Where things are. See the note above.
-ICON     = (284, 94)    # the speech bubble beside the visitor (inside its padded target)
-LINE     = (80, 64)     # "On my way.": left column, first row
+ICON     = (276, 66)    # the speech bubble beside the visitor (inside its padded target)
+LINE     = (80, 117)    # "On my way.": left column, first row
 
 # What the visitor types: 45 of the 48 characters, so three parts, and long
 # enough to wrap the red bubble -- which is the thing worth showing.
 TYPED = "SOMETHING'S FOLLOWING ME. MEET AT NORTH GATE?"
-SEND     = (282, 221)
-LETTER_P = (69, 142)    # the phrase picker's P, in the landscape 7-column grid
+SEND     = (240, 218)
+LETTER_P = (67, 142)    # the phrase picker's P, in the landscape 7-column grid
 RING_FRAMES = 6         # how long a tap's ring stays up
 
 
@@ -90,13 +90,12 @@ def render():
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
 
-    # The GUI's saved settings -- past first boot, SquachMesh consented -- with
-    # the background pinned, in a copy so the GUI's own are left alone.
+    # Past first boot, SquachMesh consented, the time zone picked and no December look.
     nvs = os.path.join(OUT, "nvs")
-    shutil.copytree(os.path.join(HERE, ".nvs"), nvs)
-    sp = os.path.join(nvs, "settings.nvs")
-    lines = [l for l in open(sp).read().splitlines() if not l.startswith("u bg ")]
-    open(sp, "w").write("\n".join(lines + ["u bg %d" % BG]) + "\n")
+    os.makedirs(nvs)
+    open(os.path.join(nvs, "settings.nvs"), "w").write(
+        "b colorchk 1\nb meshok 1\nb meshrx 1\nb meshtx 1\nb infoprimer 1\nb tzSet 1\nb seasonal 0\nu bg %d\n" % BG)
+    open(os.path.join(nvs, "squachy.nvs"), "w").write("b onboarded 1\n")
 
     frames = []
 
@@ -124,9 +123,12 @@ def render():
         add(*live.step(1), MS)
 
     live = Live(nvs)
-    live.step(150)                                 # boot, off camera
+    for _ in range(12):                            # boot, off camera
+        live.step(50)
+        if live.state == "CLEAR": break
+    live.step(40)
     if live.state != "CLEAR":
-        sys.exit("booted to %s, not CLEAR -- is sim/.nvs past first boot?" % live.state)
+        sys.exit("booted to %s, not CLEAR" % live.state)
     live.send("P outfit 12", "P shade 1", "P name BIGFOOT",
               "P reply on", "P phrase same", "P setup")
     cap(42)                    # he walks in, and they say hello
