@@ -169,6 +169,22 @@ int main() {
         ck("the boot ring holds at most two sectors", BlackBox::crashesKept() <= 2 * 63 / 3 + 2);
     }
 
+    suite("A Tab5 power-up that reads as a watchdog");
+    {
+        BlackBox::wipe();
+        BlackBox::testReopen();
+        BlackBox::BootRecord b;
+        memset(&b, 0, sizeof b);
+        b.reason = BlackBox::tab5BootReason(7, false);   // WDT, no breadcrumb: the power was off
+        BlackBox::noteBoot(b);
+        ck("is kept as a power-on", b.reason == 1);
+        ck("and not counted", BlackBox::crashesKept() == 0);
+        ck("with the breadcrumb held it is still a WDT", BlackBox::tab5BootReason(7, true) == 7);
+        ck("a panic is still a panic", BlackBox::tab5BootReason(4, false) == 4);
+        ck("a task watchdog too", BlackBox::tab5BootReason(6, false) == 6);
+        ck("and a brownout", BlackBox::tab5BootReason(9, false) == 9);
+    }
+
     suite("Somebody else's bytes are not ours");
     {
         uint8_t* f = BlackBox::testFlash();
