@@ -1988,8 +1988,9 @@ int main(int argc, char** argv) {
                         break;
                     default: break;
                 }
-                // SQUACHSIM_OWNER=0/1/2: the tag's owner state (0 never set up, 1 with, 2 away).
+                // SQUACHSIM_OWNER=1/2/3: the tag's owner state (1 with, 2 away, 3 never set up).
                 if (const char* ow = getenv("SQUACHSIM_OWNER")) row.owner = (uint8_t)atoi(ow);
+                if (row.type == DetectionType::AIRTAG && row.owner == OWNER_NONE) snprintf(row.name, sizeof row.name, "Not set up");
                 row.hits = 7;
                 row.firstSeen = t0;
                 row.lastSeen  = tEnd;

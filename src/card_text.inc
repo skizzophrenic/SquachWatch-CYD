@@ -98,6 +98,8 @@ static const CardPage CARD_PAGES[] = {
     { "DASHCAM", "A dashcam's own WiFi.", "A DASHCAM NETWORK NAME", "A car nearby is filming the road ahead." },
     { "FLEET CAMERA", "A delivery-fleet camera.", "A FLEET CAMERA ADDRESS", "Vans and trucks: road and driver cameras." },
     { "HIDDEN CAMERA", "A cheap camera in setup mode.", "ITS SETUP NETWORK NAME", "In a rental? Look around the room for a tiny lens." },
+    { "NEW AIRTAG", "An AirTag nobody has set up.", "ITS SET-UP SIGNAL", "Not linked to a phone, so it can't follow anyone yet." },
+    { "FIND MY TAG", "Someone's Find My tracker.", "APPLE FIND MY BROADCAST", "Not yours and been with you a while? Check bags and the car." },
     { "RAY-BAN META", "Ray-Ban Meta camera glasses.", "META GLASSES' OWN ID", "A small white LED on the frame means it's recording." },
     { "META DEVICE", "Camera glasses, or a VR headset.", "META'S ID, ALSO ON QUEST", "Look for glasses before worrying." },
     { "LUXOTTICA", "Maybe camera glasses.", "A LUXOTTICA RADIO", "Ray-Ban and Oakley's maker builds Meta's glasses." },

@@ -114,27 +114,48 @@ int main() {
     ck("three kept", four.stops == 3);
     ck("they are places 2, 3, 4", four.stopPlace[0] == 2 && four.stopPlace[2] == 4);
 
-    suite("AirPods are not AirTags");
-    static const uint8_t AIRPODS[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x01, 0x0E, 0x20, 0x2B, 0xB8, 0x8F, 0x00, 0x00, 0x00, 0x00 };
+    suite("Phones, Macs and AirPods are not AirTags");
+    #define TAG(a) appleTag(a, sizeof a, &fr, &st)
+    uint8_t fr = 0, st = 0;
     static const uint8_t AIRTAG[]  = { 0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00, 0x11, 0x22 };
-    static const uint8_t AIRTAG_WITH[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x30, 0xAA, 0xBB };
-    ck("proximity pairing is not a tag", !isAirTagPayload(AIRPODS, sizeof AIRPODS));
-    ck("offline finding is", isAirTagPayload(AIRTAG, sizeof AIRTAG));
-    ck("status byte read", airTagStatusByte(AIRTAG, sizeof AIRTAG) == 0x10);
-    ck("maintained bit", (airTagStatusByte(AIRTAG_WITH, sizeof AIRTAG_WITH) & 0x20) != 0);
-    ck("no block, no byte", airTagStatusByte(AIRPODS, sizeof AIRPODS) == 0);
+    ck("an AirTag away from its owner", TAG(AIRTAG) == AppleTag::AIRTAG && fr == 0x19 && st == 0x10);
+    static const uint8_t LOWBATT[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0xD4, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00, 0x11, 0x22 };
+    ck("...whatever its battery and the other bits say", TAG(LOWBATT) == AppleTag::AIRTAG);
     static const uint8_t NEARBY[] = { 0x02, 0x01, 0x1A, 0x07, 0xFF, 0x4C, 0x00, 0x12, 0x02, 0x10, 0x07 };
-    ck("the nearby frame is a tag too", isAirTagPayload(NEARBY, sizeof NEARBY));
-    uint8_t st = 0xEE;
-    ck("...read as frame 0x02", airTagFrame(NEARBY, sizeof NEARBY, &st) == 0x02 && st == 0x10);
-    ck("the separated frame reads as 0x19", airTagFrame(AIRTAG, sizeof AIRTAG, &st) == 0x19 && st == 0x10);
-    ck("proximity pairing is neither", airTagFrame(AIRPODS, sizeof AIRPODS, &st) == 0);
-    // The bench capture of a tag that is not set up (2026-11-20).
-    static const uint8_t UNPAIRED[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x05, 0x00, 0x55, 0x10, 0x00, 0x00, 0x01, 0x17, 0x17, 0xCC, 0x48 };
-    ck("an AirTag out of the box is a tag", isAirTagPayload(UNPAIRED, sizeof UNPAIRED));
-    ck("...read as frame 0x07", airTagFrame(UNPAIRED, sizeof UNPAIRED, &st) == 0x07 && st == 0x05);
+    ck("an AirTag beside its owner's phone", TAG(NEARBY) == AppleTag::AIRTAG && fr == 0x02 && st == 0x10);
+    static const uint8_t OTHER[]  = { 0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x20, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00, 0x11, 0x22 };
+    ck("another brand's Find My tag, or a newer AirTag", TAG(OTHER) == AppleTag::FIND_MY && fr == 0x19);
+    static const uint8_t OTHER_NEAR[] = { 0x07, 0xFF, 0x4C, 0x00, 0x12, 0x02, 0x24, 0x02 };
+    ck("...beside its owner", TAG(OTHER_NEAR) == AppleTag::FIND_MY && fr == 0x02);
+
+    // What iPhones, iPads and Macs send all day: 12 02 00 with a hint after it
+    // (our own bench logs, and other people's captures of the same frame).
+    static const uint8_t PHONE0[] = { 0x07, 0xFF, 0x4C, 0x00, 0x12, 0x02, 0x00, 0x00 };
+    static const uint8_t PHONE1[] = { 0x07, 0xFF, 0x4C, 0x00, 0x12, 0x02, 0x00, 0x01 };
+    static const uint8_t PHONE3[] = { 0x07, 0xFF, 0x4C, 0x00, 0x12, 0x02, 0x00, 0x03 };
+    ck("an iPhone is not a tag", TAG(PHONE0) == AppleTag::NONE && TAG(PHONE1) == AppleTag::NONE && TAG(PHONE3) == AppleTag::NONE);
+    ck("...and leaves no frame behind", fr == 0);
+    static const uint8_t PHONE_OFF[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x00, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00, 0x11, 0x22 };
+    ck("nor is one that is switched off or offline", TAG(PHONE_OFF) == AppleTag::NONE);
+    static const uint8_t PODS_LOST[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x30, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00, 0x11, 0x22 };
+    static const uint8_t PODS_NEAR[] = { 0x07, 0xFF, 0x4C, 0x00, 0x12, 0x02, 0x34, 0x01 };
+    ck("nor AirPods, lost or with their owner", TAG(PODS_LOST) == AppleTag::NONE && TAG(PODS_NEAR) == AppleTag::NONE);
+    static const uint8_t HEADPHONES[] = { 0x1A, 0xFF, 0x4C, 0x00, 0x12, 0x02, 0x64, 0x02, 0x07, 0x11, 0x06, 0x33, 0x60, 0x34 };
+    ck("nor headphones that say Find My and then what they are", TAG(HEADPHONES) == AppleTag::NONE);
+    static const uint8_t LOOSE[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x01, 0x18, 0x44, 0x11, 0x22, 0x0C, 0x0E, 0x00, 0x55 };
+    ck("nor any Apple block that only has a tag's length (#167)", TAG(LOOSE) == AppleTag::NONE);
+    static const uint8_t SHORT[] = { 0x05, 0xFF, 0x4C, 0x00, 0x12, 0x19 };
+    ck("a frame cut off before it says what it is, is not one", TAG(SHORT) == AppleTag::NONE);
+    static const uint8_t AIRPODS[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x01, 0x0E, 0x20, 0x2B, 0xB8, 0x8F, 0x00, 0x00, 0x00, 0x00 };
+    ck("AirPods pairing are not", TAG(AIRPODS) == AppleTag::NONE);
     static const uint8_t PODS2[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x01, 0x0F, 0x20, 0x55, 0x00, 0x00 };
-    ck("AirPods with the model where a tag's would be are still not", !isAirTagPayload(PODS2, sizeof PODS2));
+    ck("AirPods with the model where a tag's would be are still not", TAG(PODS2) == AppleTag::NONE);
+
+    suite("An AirTag nobody has set up is still caught");
+    // The bench capture (2026-11-20, and again 2026-12-29).
+    static const uint8_t UNPAIRED[] = { 0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x05, 0x00, 0x55, 0x10, 0x00, 0x00, 0x01, 0x17, 0x17, 0xCC, 0x48 };
+    ck("out of the box, or reset", TAG(UNPAIRED) == AppleTag::NOT_SET_UP && fr == 0x07 && st == 0x05);
+    ck("...and the plain question says yes too", isAirTagPayload(UNPAIRED, sizeof UNPAIRED));
 
     return report();
 }

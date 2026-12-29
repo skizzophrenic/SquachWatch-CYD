@@ -178,26 +178,44 @@ verified them against a physical Raven device. Likely works.
 
 ## Apple AirTag / FindMy — `AIRTAG` — **High confidence**
 
-**Why it works:** AirTags broadcast a manufacturer data payload
-from Apple (`0x004C`) with a known subtype byte. Originally
-documented here as `0x12` ("near owner") / `0x1E` ("separated") per
-the Apple FindMy spec — but a real AirTag test (registered to an
-Apple ID whose iPhone no longer exists, battery freshly reinserted)
-showed it broadcasting subtype `0x07` ("Proximity Pairing", the same
-message used for "Connect to AirTag?" setup prompts) rather than
-`0x12`/`0x1E`, which only start once a tag has been in "separated"
-state for a while. `0x07` is now matched too, so a tag is caught
-before it reaches full lost-mode — at the cost of some false-positive
-risk, since other Apple accessories (AirPods, etc.) also use `0x07`.
+**Why it works:** an AirTag, and any other tag on Apple's Find My network,
+broadcasts Apple's company ID (`0x004C`) with message type `0x12`:
 
-**Source:** Apple FindMy spec (public) + the
-[ESP32Marauder AirTag sniffer](https://github.com/justcallmekoko/ESP32Marauder)
-+ the [Eye Spy](https://simeononsecurity.com/articles/eye-spy-passive-surveillance-detector-esp32-2026/) scoring table.
+| Bytes | What it is |
+|---|---|
+| `4C 00 12 19 <status> <key...>` | The full frame, once the tag is away from its owner |
+| `4C 00 12 02 <status> <hint>` | The short frame, while the owner's phone is close |
+| `4C 00 07 19 xx 00 55` | An AirTag that is **not set up**: out of the box, or reset |
 
-**Confidence in v1.0:** **Medium** — the `0x12`/`0x1E` match alone
-would be High, but including `0x07` for faster detection trades some
-of that away (see above). Note: AirTags rotate their address
-frequently, so detection may flicker in and out.
+**Phones are not tags.** Every iPhone, iPad, Mac and pair of AirPods sends
+type `0x12` as well, so the type alone proves nothing. Two bits of the status
+byte (`0x30`) say what is sending, and only two of the four answers count:
+
+| `status & 0x30` | Sender | Reported? |
+|---|---|---|
+| `0x00` | iPhone, iPad, Mac | no |
+| `0x10` | AirTag | yes |
+| `0x20` | Another brand's Find My tag, or a newer AirTag | yes, as `Find My` |
+| `0x30` | AirPods | no |
+
+Up to v1.56.0 that byte was read but not used, and any 30-byte Apple advert
+counted too, so iPhones and Macs turned up as `AIRTAG`. In our own bench logs
+42 of the 43 frames that had been called an AirTag came from a phone or a Mac.
+
+**Not set up.** That AirTag is still caught. Its card says `NOT SET UP`, its
+LOG row says so, and it has its own INFO page: it is not linked to a phone, so
+nobody can follow it yet.
+
+**Source:** [AirGuard](https://github.com/seemoo-lab/AirGuard) (the status
+bits, `DeviceManager.kt`), the
+[ESP32Marauder AirTag sniffer](https://github.com/justcallmekoko/ESP32Marauder),
+the [Eye Spy](https://simeononsecurity.com/articles/eye-spy-passive-surveillance-detector-esp32-2026/)
+scoring table, and captures from a real AirTag for the not-set-up frame.
+
+**Known gap:** headphones from other brands that are on Find My can use the
+same `0x20` as a tag. The ones that follow it with a pairing block are dropped;
+the rest show up as `Find My`. Tags also change their address, so one tag can
+make more than one LOG row over a day.
 
 ---
 

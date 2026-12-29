@@ -79,6 +79,7 @@ int main() {
             ok &= reaches(kUuidTable[i].type, bleVendor(kUuidTable[i].type, kUuidTable[i].name),
                           "", "UUID row");
         for (uint16_t i = 0; i < kMfgIdCount; i++)
+            if (kMfgIdTable[i].type != DetectionType::AIRTAG)   // a plain AirTag's page is its type's
             ok &= reaches(kMfgIdTable[i].type, bleVendor(kMfgIdTable[i].type, kMfgIdTable[i].name),
                           "", "company-ID row");
         for (uint16_t i = 0; i < kBtClassicCount; i++)
@@ -93,6 +94,12 @@ int main() {
         ck("a nyanBOX gets its own page", ny && !strcmp(ny->title, "NYANBOX"));
         ck("a type without device pages falls back to its own paragraph",
            DeviceInfo::find(DetectionType::AIRTAG, "Apple", "AirTag") == nullptr);
+        const Device* un = DeviceInfo::find(DetectionType::AIRTAG, "Apple", "Not set up");
+        ck("an AirTag nobody has set up says so", un && !strcmp(un->title, "NEW AIRTAG"));
+        const Device* un2 = DeviceInfo::find(DetectionType::AIRTAG, "", "Not set up");
+        ck("...and still does from the saved LOG, which keeps only the name", un2 == un);
+        const Device* fm = DeviceInfo::find(DetectionType::AIRTAG, "Find My", "");
+        ck("another brand's Find My tag has its page", fm && !strcmp(fm->title, "FIND MY TAG"));
         const Device* b = DeviceInfo::find(DetectionType::FLOCK, "Flock-BLE", "FS Ext Battery");
         ck("a name wins over the generic label its type gets",
            b && !strcmp(b->title, "FLOCK POWER"));

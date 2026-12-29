@@ -183,7 +183,8 @@ struct Detection {
     uint16_t       stopLastMin[STOPS_N];
     uint8_t        stops;
     // Whether its owner is about: 0 unknown, 1 with its owner, 2 away from
-    // its owner, as the tracker's own advert says (trackers only). ownerMin
+    // its owner, 3 not set up with anybody's phone, as the tracker's own
+    // advert says (trackers only). ownerMin
     // is the minute of uptime the state was first seen.
     uint8_t        owner;
     uint16_t       ownerMin;
@@ -197,7 +198,7 @@ struct Detection {
 // card says so. CARD: it has had a card. CARD_ALONG: one that said it came
 // along with you.
 enum : uint8_t { TOLD_ALONG = 1, TOLD_SURER = 2, TOLD_CARD = 4, TOLD_CARD_ALONG = 8 };
-enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2 };
+enum : uint8_t { OWNER_UNKNOWN = 0, OWNER_WITH = 1, OWNER_AWAY = 2, OWNER_NONE = 3 };
 
 // A detection's vendor, safe to print. A record is zeroed before it is
 // filled, so "no vendor" arrives here as a null pointer.

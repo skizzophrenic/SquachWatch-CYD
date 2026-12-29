@@ -86,6 +86,8 @@ inline const SimDetectionProfile kSimProfiles[] = {
     // RAVEN, AIRTAG, DRONE
     { DetectionType::RAVEN,       {0x02, 0x31, 0x00}, "Raven",       "Gunshot Sensor", -79, false, "Raven gunshot sensor" },
     { DetectionType::AIRTAG,      {0x02, 0x00, 0x4C}, "Apple",       "AirTag",         -42, false, "Apple AirTag" },
+    { DetectionType::AIRTAG,      {0x02, 0x00, 0x55}, "Apple",       "Not set up",     -50, false, "AirTag, not set up" },
+    { DetectionType::AIRTAG,      {0x02, 0x12, 0x4C}, "Find My",     "",               -58, false, "Find My tag" },
     { DetectionType::DRONE,       {0x02, 0xFF, 0xFA}, "DroneID",     "OpenDroneID",    -71, false, "Drone Remote ID" },
     { DetectionType::DRONE,       {0xB0, 0x30, 0xC8}, "Teal",        "",               -70, true,  "Teal police drone" },
     // ALPR -- Motorola Solutions, which absorbed Vigilant, and Genetec AutoVu

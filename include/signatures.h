@@ -75,29 +75,20 @@ DetectionType lookupMfgId(uint16_t mfgId);
 const char* uuidName(uint16_t uuid16);
 const char* mfgIdName(uint16_t mfgId);
 
-// AirTag check, run against the RAW advertisement bytes rather than
-// NimBLE's parsed manufacturer-data field -- pass adv->getPayload() and
-// adv->getPayloadLength(). Scanning the raw advert also catches tags
-// whose Find My structure sits behind other AD structures, or arrives
-// in a scan response, where the parsed field alone would miss it.
-//
-// See the implementation for exactly which byte patterns match and what
-// that costs; the short version is that this deliberately trades some
-// precision for actually catching a tag that has just been powered on.
-bool isAirTagPayload(const uint8_t* payload, uint8_t len);
-// The pairing block of an AirTag not yet set up (4C 00 07 19 xx 00 55).
-bool isAirTagPairingPayload(const uint8_t* payload, uint8_t len);
+// Which Apple tag an advert is from, if any. Run against the RAW advertisement
+// bytes rather than NimBLE's parsed manufacturer-data field: that also catches
+// a tag whose block sits behind other AD structures, or arrives in a scan
+// response. An iPhone, a Mac or AirPods come back NONE; see the implementation
+// for how it tells them apart.
+//   *frame   0x02 the short "nearby" frame, sent while the owner's phone is
+//            close; 0x19 the full "separated" one; 0x07 not set up; 0 none
+//   *status  the byte after it
+enum class AppleTag : uint8_t { NONE, AIRTAG, FIND_MY, NOT_SET_UP };
+AppleTag appleTag(const uint8_t* payload, uint8_t len, uint8_t* frame = nullptr, uint8_t* status = nullptr);
+inline bool isAirTagPayload(const uint8_t* payload, uint8_t len) { return appleTag(payload, len) != AppleTag::NONE; }
 // A HomePod's "Hey Siri" block: Apple's Continuity type 0x08, seven bytes,
 // whose device class is 0x0007. `mfg` starts at the company ID (4C 00).
 bool isHomePodSiri(const uint8_t* mfg, uint8_t len);
-// The Find My status byte (0 if the advert has none); see signatures.cpp.
-uint8_t airTagStatusByte(const uint8_t* payload, uint8_t len);
-// Which Find My frame the advert carries: 0x02 (the short "nearby" frame a
-// tag sends while its owner's phone is close), 0x19 (the full "separated"
-// frame with the public key, sent once apart), 0x07 (Proximity Pairing: a
-// tag not set up with a phone yet), or 0 for none. The byte that follows
-// the frame type goes to *status when asked.
-uint8_t airTagFrame(const uint8_t* payload, uint8_t len, uint8_t* status);
 // The Find Hub frame type: 0x40 while the tag is in its normal mode, 0x41
 // once its owner's phone has put it in unwanted-tracking-protection mode
 // (apart from the owner). 0 when the advert has no Find Hub frame.

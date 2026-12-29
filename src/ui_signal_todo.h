@@ -16,6 +16,9 @@
 namespace Todo {
 struct Card { DetectionType type; const char* dev; const char* step[3]; const char* fact; };   // dev: titles, '|' between them; null for the rest of that kind
 const Card CARDS[] = {
+    { DetectionType::AIRTAG, "NEW AIRTAG",
+      { "NOTHING URGENT. NOBODY HAS SET IT UP YET.", "YOURS? HOLD AN IPHONE NEXT TO IT.", "NOT YOURS? SOMEBODY CLOSE BY JUST UNBOXED IT." },
+      "IT CAN'T FOLLOW ANYONE UNTIL IT'S LINKED TO A PHONE." },
     { DetectionType::AIRTAG, nullptr,
       { "CHECK BAGS, POCKETS AND UNDER THE CAR.", "FOUND IT? HOLD YOUR PHONE TO IT FOR ITS SERIAL.", "PHOTO FIRST. THEN TWIST OFF THE BACK. BATTERY OUT." },
       "FEEL UNSAFE? DRIVE TO A POLICE STATION, NOT HOME." },
@@ -169,6 +172,8 @@ static_assert(sizeof(KIT_KIND) / sizeof(KIT_KIND[0]) == (size_t)DetectionType::C
 // And on each device the board knows by name.
 struct KitDev { const char* dev; const char* line; };
 const KitDev KIT_DEV[] = {
+    { "NEW AIRTAG", "NOBODY SET IT UP. IT'S A COIN WITH AMBITIONS." },
+    { "FIND MY TAG", "SAME SNITCH. DIFFERENT SHIRT." },
     { "FLIPPER ZERO", "YOU'RE GETTING HACKED BY A DOLPHIN. SAY NO TO THE POPUPS." },
     { "PWNAGOTCHI", "IT EATS HANDSHAKES. IT'S CUTE. CHANGE YOUR PASSWORD." },
     { "PINEAPPLE", "THAT'S NOT FRUIT. DON'T JOIN ANYTHING." },

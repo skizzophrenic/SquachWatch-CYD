@@ -406,6 +406,7 @@ static void ownerAndMet(Verdict v, char* own, size_t on, bool& away, char* met, 
         else if (mins >= 2) snprintf(own, on, "AWAY %u MIN", (unsigned)mins);
         else snprintf(own, on, "AWAY");
     } else if (s_last.owner == OWNER_WITH) snprintf(own, on, "WITH OWNER");
+    else if (s_last.owner == OWNER_NONE) snprintf(own, on, "NOT SET UP");
     if (v == Verdict::SPAM) snprintf(met, mn, "%u FAKES", (unsigned)s_spamFakes);
     else if (s_nowSure) snprintf(met, mn, "NOW SURE");
     else if (const char* nm = Regulars::nameFor(s_last.mac)) snprintf(met, mn, "%s, %u DAYS", nm, (unsigned)Regulars::daysFor(s_last.mac));

@@ -719,11 +719,9 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         // A Find My device sends from a random static address: the top two
         // bits of the first printed byte are 11, because they are part of the
         // key. An Apple advert from any other kind of address is something
-        // else that shares the loose 1E FF 4C 00 shape (#167: 82 such rows in
-        // one log). The not-yet-set-up tag's pairing block is left alone; its
-        // address was never checked on the bench.
+        // else (#167). A tag not set up yet is left alone: it has no key.
         if (det.type == DetectionType::AIRTAG && (det.mac[0] & 0xC0) != 0xC0 &&
-            !isAirTagPairingPayload(adv->getPayload().data(), payLen(adv))) {
+            appleTag(adv->getPayload().data(), payLen(adv)) != AppleTag::NOT_SET_UP) {
             det.type = DetectionType::UNKNOWN;
             label    = nullptr;
         }
@@ -896,22 +894,18 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         }
         // Set vendor label based on the matched table entry.
         if (det.type == DetectionType::AIRTAG) {
-            det.vendor = "Apple";
-            // With its owner or apart from it, from the status byte (see
-            // airTagStatusByte): the one fact about a tag that decides
-            // whether it is anyone's business.
-            // The frame says it: the short "nearby" frame (0x02) only goes
-            // out while the owner's phone is close, the full "separated"
-            // frame (0x19) once it is not. The status byte rides along on
-            // the console for the bench.
-            uint8_t st = 0;
-            const uint8_t fr = airTagFrame(adv->getPayload().data(), payLen(adv), &st);
-            if (fr) {
-                // 0x07 is a tag nobody has set up: no owner to be with or
-                // away from, so the chip stays off and the console says so.
-                det.owner = (fr == 0x02) ? OWNER_WITH : (fr == 0x19) ? OWNER_AWAY : OWNER_UNKNOWN;
-                logOwner(det, st, fr);
-            }
+            // With its owner or apart from it: the one fact about a tag that
+            // decides whether it is anyone's business. The frame says it: the
+            // short "nearby" frame (0x02) only goes out while the owner's
+            // phone is close, the full one (0x19) once it is not, and 0x07 is
+            // a tag nobody has set up. That one says so by name, which is
+            // also what the saved LOG keeps and what finds it its own page.
+            uint8_t st = 0, fr = 0;
+            const AppleTag tag = appleTag(adv->getPayload().data(), payLen(adv), &fr, &st);
+            det.vendor = tag == AppleTag::FIND_MY ? "Find My" : "Apple";
+            det.owner  = fr == 0x02 ? OWNER_WITH : fr == 0x19 ? OWNER_AWAY : OWNER_NONE;
+            if (tag == AppleTag::NOT_SET_UP) snprintf(det.name, sizeof det.name, "Not set up");
+            logOwner(det, st, fr);
         } else if (det.type == DetectionType::DRONE) {
             det.vendor = "DroneID";
         } else if (det.type == DetectionType::META) {

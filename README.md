@@ -70,7 +70,7 @@ instead.)
 | `META` | Camera glasses — Ray-Ban Meta, Snap Spectacles | BLE service UUID `0xFD5F` + Meta / Luxottica / Snap company IDs + Snap's own WiFi OUI |
 | `SKIMMER` | Bluetooth card skimmers (HC-05/06/03, RN42, BT04-A) | BLE advertised-name match + SPP UUID `0x1101` + 3 OUI |
 | `RAVEN` | Raven gunshot detector | Any service UUID from `0x3100` to `0x3500` |
-| `AIRTAG` | Apple AirTag / Find My trackers | Company ID `0x004C` + Find My payload check |
+| `AIRTAG` | Apple AirTag / Find My trackers, set up or not | Company ID `0x004C` + the Find My bits that say tag, not iPhone |
 | `DRONE` | Remote ID drones, and police and military drones (Teal, Shield AI) | Teal and Shield AI WiFi OUI; Remote ID in a BLE advert's service data (`0xFFFA`), in a WiFi beacon's vendor element or over WiFi NAN, then the ASTM F3411 message **decoded** — aircraft position, altitude, serial, and the operator's location |
 | `ALPR` | Plate readers and traffic cameras: Motorola Solutions, Genetec, Carmen, Redflex | WiFi OUI (Motorola, Genetec, Carmen ANPR, Redflex) |
 | `CAMERA` | Generic / covert IP cameras, action and 360° cameras | WiFi OUI (Wyze, Amazon, Tuya, Verkada, Avigilon, Axis, Dahua, EZVIZ, Insta360, …) + Verkada's, GoPro's and Insta360's Bluetooth IDs and Axis's company ID |
@@ -1307,9 +1307,10 @@ SquachWatch-CYD/
 - CHARGE MODE's battery gauge and voltage (PR #168): **MisterLotto**.
 - LCDwiki ES3N28P build, and the silent-touch fix for the Freenove S3
   builds (PR #178): **kevinelliott**.
-- AirTag manufacturer-data format: public Apple FindMy spec. The AirTag
-  payload check is ported from [nyanBOX](https://github.com/jbohack/nyanBOX)
-  by **jbohack** (MIT).
+- AirTag manufacturer-data format: public Apple FindMy spec. The first AirTag
+  payload check came from [nyanBOX](https://github.com/jbohack/nyanBOX)
+  by **jbohack** (MIT). Telling a tag from an iPhone by the status byte follows
+  [AirGuard](https://github.com/seemoo-lab/AirGuard) by **seemoo-lab**.
 - SAY HI to a Pwnagotchi: the beacon it speaks is [pwngrid](https://github.com/evilsocket/pwngrid)'s,
   by **evilsocket**, and greeting one from a small board is the idea of
   [Palnagotchi](https://github.com/viniciusbo/m5-palnagotchi) by **viniciusbo**.

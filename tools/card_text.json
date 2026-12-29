@@ -71,6 +71,8 @@
     { "type": "CAMERA", "title": "DASHCAM", "head": "A dashcam's own WiFi.", "why": "A DASHCAM NETWORK NAME", "tip": "A car nearby is filming the road ahead." },
     { "type": "CAMERA", "title": "FLEET CAMERA", "head": "A delivery-fleet camera.", "why": "A FLEET CAMERA ADDRESS", "tip": "Vans and trucks: road and driver cameras." },
     { "type": "CAMERA", "title": "HIDDEN CAMERA", "head": "A cheap camera in setup mode.", "why": "ITS SETUP NETWORK NAME", "tip": "In a rental? Look around the room for a tiny lens." },
+    { "type": "AIRTAG", "title": "NEW AIRTAG", "head": "An AirTag nobody has set up.", "why": "ITS SET-UP SIGNAL", "tip": "Not linked to a phone, so it can't follow anyone yet." },
+    { "type": "AIRTAG", "title": "FIND MY TAG", "head": "Someone's Find My tracker.", "why": "APPLE FIND MY BROADCAST", "tip": "Not yours and been with you a while? Check bags and the car." },
     { "type": "META", "title": "RAY-BAN META", "head": "Ray-Ban Meta camera glasses.", "why": "META GLASSES' OWN ID", "tip": "A small white LED on the frame means it's recording." },
     { "type": "META", "title": "META DEVICE", "head": "Camera glasses, or a VR headset.", "why": "META'S ID, ALSO ON QUEST", "tip": "Look for glasses before worrying." },
     { "type": "META", "title": "LUXOTTICA", "head": "Maybe camera glasses.", "why": "A LUXOTTICA RADIO", "tip": "Ray-Ban and Oakley's maker builds Meta's glasses." },
