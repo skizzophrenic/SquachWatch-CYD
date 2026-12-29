@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include "cable_guess.h"
+#include "cell_guess.h"
 #if defined(TDECK_PLUS)
 #include "soc/usb_serial_jtag_struct.h"
 #endif
@@ -6987,6 +6988,42 @@ static uint16_t boardBatteryMv() {
 #endif
 }
 static uint8_t boardBatteryPct(uint16_t mv) { return BattLog::cellPct(mv); }
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+// An empty socket reads 4.16 V here (cell_guess.h). The look at it takes an
+// eighth of a second, so it has a task of its own, gone when it is done.
+#define CELL_LOOK 1
+static CellGuess         s_cell;
+static uint16_t          s_cellV[CellGuess::N];
+static volatile uint8_t  s_cellLook = 0;      // 1 looking, 2 done
+static void cellLookTask(void*) {
+    TickType_t t = xTaskGetTickCount();
+    for (uint8_t i = 0; i < CellGuess::N; i++) {
+        uint32_t sum = 0;
+        for (int k = 0; k < 4; k++) sum += analogReadMilliVolts(BOARD_BAT_ADC);
+        s_cellV[i] = (uint16_t)(sum / 2);
+        vTaskDelayUntil(&t, pdMS_TO_TICKS(2));
+    }
+    s_cellLook = 2;
+    vTaskDelete(nullptr);
+}
+static bool boardHasCell(uint32_t now, uint16_t mv) {
+    if (s_cellLook == 2) {
+        const CellGuess::Is was = s_cell.is;
+        const uint8_t beat = CellGuess::beat(s_cellV, CellGuess::N);
+        s_cell.heard(now, beat);
+        s_cellLook = 0;
+        if (s_cell.is != was) Serial.printf("[batt] %s\n", s_cell.is == CellGuess::CELL ? "a battery is plugged in" : "no battery: only the charger is on that pin");
+    }
+    if (!s_cellLook && s_cell.sample(now, mv)) {
+        s_cellLook = 1;
+        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) s_cellLook = 0;
+    }
+    return s_cell.is == CellGuess::CELL;
+}
+#else
+#define CELL_LOOK 0
+static bool boardHasCell(uint32_t, uint16_t mv) { return mv >= 2500; }
+#endif
 // The SYSTEM page's BATTERY row: "81% 4.12V". Under 2.5 V there is no cell on
 // the connector at all (the divider just floats), and it says so.
 void boardBatteryLine(char* out, size_t n) {
@@ -6996,7 +7033,12 @@ void boardBatteryLine(char* out, size_t n) {
     if (!line[0] || now - at >= 2000) {   // eight ADC reads, not eight per frame
         at = now;
         const uint16_t mv = boardBatteryMv();
-        if (mv < 2500) snprintf(line, sizeof line, "NONE");
+#if CELL_LOOK
+        const bool none = mv < 2500 || s_cell.is == CellGuess::EMPTY;
+#else
+        const bool none = mv < 2500;
+#endif
+        if (none) snprintf(line, sizeof line, "NONE");
         else snprintf(line, sizeof line, "%u%% %u.%02uV", (unsigned)boardBatteryPct(mv),
                       (unsigned)(mv / 1000), (unsigned)(mv % 1000 / 10));
     }
@@ -7030,7 +7072,7 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
     if (!at || now - at >= 2000) {
         at = now ? now : 1;
         const uint16_t mv = boardBatteryMv();
-        has = mv >= 2500;
+        has = boardHasCell(now, mv);
         if (has) {
             p = boardBatteryPct(mv);
 #if defined(WS_S3_35)
