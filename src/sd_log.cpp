@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "film_sound.h"
 #include "sd_log.h"
+#include "log_share.h"
 #include "sd_save.h"
 #include <SPI.h>
 #include "outfit_pack.h"
@@ -451,7 +452,9 @@ bool SdLog::logEvents(const Detection* ring, uint8_t cap, uint8_t from, uint8_t 
     return true;
 }
 
+#if SQW_LOG_SHARE
 fs::FS* SdLog::card() { return CARD.cardType() == CARD_NONE ? nullptr : &CARD; }
+#endif
 
 void SdLog::end() {
     if (!_ready) return;
