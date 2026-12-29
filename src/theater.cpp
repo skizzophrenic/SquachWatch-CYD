@@ -32,6 +32,7 @@
 #else
 #define SQW_FILM16 0
 #endif
+#include "theater_find.h"
 #include "film_jpeg.h"    // the same reels, by a decoder small enough for a board without PSRAM; every board's point-and-click pictures
 
 // Fills {SEEN1}, {SEEN2} and {TAG} in a riff with what the board saw (ui_signal.cpp).
@@ -62,7 +63,7 @@ constexpr int MAXW = 400;
 // 10 KB free, in pieces (2026-12-18).
 struct Riff { uint32_t ms; uint16_t off; uint8_t who, len; int8_t cond; };   // cond: a game flag it needs (> 0) or needs unset (< 0)
 
-char     s_base[80] = "";          // the reel's path without ".sqr"
+char     s_base[104] = "";          // the reel's path without ".sqr"
 uint16_t s_w = 0, s_h = 0;
 uint8_t  s_fps = 12, s_step = 12;
 bool     s_color = false;
@@ -107,7 +108,20 @@ uint8_t  s_lut[256];               // grey: 4-bit shade x 4x4 dither cell -> RGB
 #if !defined(ESP_PLATFORM)
 const char* dirPath() { const char* d = getenv("SQUACHSIM_THEATER"); return d && *d ? d : nullptr; }
 #else
-const char* dirPath() { return "/sd/theater"; }
+// Found once and kept. While there is none, looked for again at most once a
+// minute: the show asks between every two segments.
+const char* dirPath() {
+    static char s_dir[56] = "/sd/theater";
+    static bool found = false;
+    static uint32_t at = 0;
+    if (!found && (!at || millis() - at > 60000)) {
+        at = millis() | 1;
+        Bus bus;
+        found = TheaterFind::find("/sd", s_dir, sizeof s_dir);
+        if (found) Serial.printf("[theater] films in %s\n", s_dir);
+    }
+    return s_dir;
+}
 #endif
 
 // The last reel played (its file name), kept across restarts, and the one
@@ -429,7 +443,7 @@ int jpegDraw(JPEGDRAW* d) {
 // One frame into picture `pic`: false if the reel would not read.
 bool makeFrame(uint32_t i, void* pic) {
     if (s_fd < 0) {
-        char p[96]; path(p, sizeof p, ".sqr");
+        char p[112]; path(p, sizeof p, ".sqr");
         s_fd = ::open(p, O_RDONLY);
         if (s_fd < 0) return false;
         s_cur = 0; s_curOff = s_data;
@@ -613,7 +627,7 @@ static bool openNamed(const char* dir, const char* name) {
     Bus bus;   // the card's lock, held right through (it nests)
     if (s_fd >= 0) { ::close(s_fd); s_fd = -1; }   // a reel still open would hold the one slot
     snprintf(s_base, sizeof s_base, "%s/%.*s", dir, (int)strlen(name) - 4, name);
-    char p[96]; path(p, sizeof p, ".sqr");
+    char p[112]; path(p, sizeof p, ".sqr");
     const int fd = ::open(p, O_RDONLY);
     if (fd < 0) { Serial.printf("[theater] cannot open %s (errno %d)\n", p, errno); s_base[0] = 0; return false; }
     uint8_t hd[32];
@@ -662,7 +676,7 @@ void reelUnpark() {
     if (!s_parked) return;
     s_parked = false;
     if (!s_base[0]) return;
-    char p[96]; path(p, sizeof p, ".sqr");
+    char p[112]; path(p, sizeof p, ".sqr");
     Bus bus;
     s_fd = ::open(p, O_RDONLY);   // where it was: every read of it gives its own offset
     if (s_fd < 0) Serial.printf("[theater] the reel did not reopen (errno %d)\n", errno);
@@ -882,7 +896,7 @@ namespace {
 // The next caption line from s_capOff on, into c. false at the file's end.
 bool capNext(Cap& c) {
     if (s_capEof) return false;
-    char p[96]; path(p, sizeof p, ".cap");
+    char p[112]; path(p, sizeof p, ".cap");
     ReelPause rp;   // the reel steps aside, once a caption: with one slot its open failed and no caption ever showed (2026-12-21)
     Bus bus;
     const int fd = ::open(p, O_RDONLY);
@@ -1030,7 +1044,7 @@ bool jpegSmall(uint32_t i, Sink sink, void* ctx, uint8_t* work, size_t workLen) 
     struct Free { uint8_t* p; ~Free() { free(p); } } freeIt{ own };
     Bus bus;
     if (s_fd < 0) {
-        char p[96]; path(p, sizeof p, ".sqr");
+        char p[112]; path(p, sizeof p, ".sqr");
         s_fd = ::open(p, O_RDONLY);
         if (s_fd < 0) return false;
         s_cur = 0; s_curOff = s_data; s_lastI = -1;
@@ -1164,7 +1178,7 @@ bool frame(uint32_t ms, Sink sink, void* ctx, uint8_t* work, size_t workLen) {
 
     Bus bus;
     if (s_fd < 0) {   // opened once; each frame reads on from the last, so no long seek
-        char p[96]; path(p, sizeof p, ".sqr");
+        char p[112]; path(p, sizeof p, ".sqr");
         s_fd = ::open(p, O_RDONLY);
         if (s_fd < 0) return false;
         s_cur = 0; s_curOff = s_data; s_lastI = -1;
@@ -1255,7 +1269,7 @@ const char* riffAt(uint32_t ms, int* who) {
     if (ms >= r.ms + dur) return nullptr;
     if (i != s_cur_riff) {   // its words, off the card, once
         s_cur_riff = i; s_line[0] = 0;
-        char p[96]; path(p, sizeof p, ".txt");
+        char p[112]; path(p, sizeof p, ".txt");
         ReelPause rp;   // the reel steps aside for the line, once a riff
         Bus bus;
         const int fd = ::open(p, O_RDONLY);

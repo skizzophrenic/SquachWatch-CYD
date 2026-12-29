@@ -364,7 +364,7 @@ Yes, on boards with NEWSROOM and a microSD slot: that's **SquachWatch Theater**,
 
 **Is there sound?** On the S3 boards with a speaker (Freenove S3, T-Deck Plus, MeowKit, Wio Tracker), if the film has a `.wav` beside it: Tears of Steel in the HD pack does, the others are silent. **SOUND** on the remote turns it on and off. The classic CYDs and the Tab5 play films without sound.
 
-**It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). Check the folder is `theater` at the top of the card, not inside another folder. No NEWSROOM at all on a classic CYD? It's still on the old layout: run MOVE + UPDATE from Settings, one time.
+**It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). The `theater` folder belongs at the top of the card. If unzipping put it inside another folder, the board looks one folder down too (the release after v1.56.0); before that, move it up yourself. No NEWSROOM at all on a classic CYD? It's still on the old layout: run MOVE + UPDATE from Settings, one time.
 
 **Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel, its audio into a soundtrack, and a story into a game. The web emulator has no card, so test on the board. **Stuck in a game?** Tap **TV** on the strip at the bottom for the remote, then NEWSROOM.
 
