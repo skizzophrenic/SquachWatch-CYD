@@ -30,7 +30,7 @@ static const float SHAPE[21] = { 9, 3.7f, .5f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .3f
 #else
 static const float SHAPE[21] = { 13, 7, 1.5f, .5f, .5f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .5f, 1, 7, 13 };
 #endif
-struct Work { float re[N], im[N], win[N], c[N / 2], s[N / 2], mean[HOP_MAX], most[HOP_MAX], lim[HOP_MAX]; uint8_t rev[N], hits[HOP_MAX], lv[HOP_MAX]; };
+struct Work { float re[N], im[N], win[N], c[N / 2], s[N / 2], mean[HOP_MAX], most[HOP_MAX], lim[HOP_MAX]; uint8_t rev[N], hits[BINS], lv[BINS], heard[HOPS]; };
 static Work* w;
 
 bool begin() {
@@ -70,13 +70,14 @@ static float shapeAt(int off) {           // off: bins from the middle, -80..80
 
 static bool hop(int h) {
     const int bins = hopBins(h), off0 = HOP_AT[h] - (5 + 5 * HOP_CHANNEL[h]) * 64 / 10;   // the first bin, from the middle
+    uint8_t* const hits = w->hits + HOP_AT[h]; uint8_t* const lvs = w->lv + HOP_AT[h];
     uint32_t t0 = micros();
     if (!SdrRadio::tune(HOP_CHANNEL[h])) return false;
     delayMicroseconds(300);
     tuneUs = micros() - t0;
     // A hit is 9 dB over the quiet curve.
     for (int i = 0; i < bins; i++) {
-        w->mean[i] = w->most[i] = 0; w->hits[i] = 0;
+        w->mean[i] = w->most[i] = 0; hits[i] = 0;
         w->lim[i] = powf(10.0f, (floorDb - shapeAt(off0 + i) + 9.0f) / 10.0f);
     }
     int looks = 0;
@@ -98,7 +99,7 @@ static bool hop(int h) {
                 const float pw = w->re[k] * w->re[k] + w->im[k] * w->im[k];
                 w->mean[i] += pw;
                 if (pw > w->most[i]) w->most[i] = pw;
-                if (pw > w->lim[i]) w->hits[i]++;
+                if (pw > w->lim[i]) hits[i]++;
             }
         }
     }
@@ -107,7 +108,7 @@ static bool hop(int h) {
     const int M = -off0;
     if (M > 2 && M < bins - 3) for (int i = M - 2; i <= M + 2; i++) {
         const int from = i <= M ? M - 3 : M + 3;
-        w->mean[i] = w->mean[from]; w->most[i] = w->most[from]; w->hits[i] = w->hits[from];
+        w->mean[i] = w->mean[from]; w->most[i] = w->most[from]; hits[i] = hits[from];
     }
     // The quiet floor: the lower quarter of what this hop heard, followed down
     // at once and up very slowly, and never far from the bench's figure -- a
@@ -120,23 +121,26 @@ static bool hop(int h) {
         const float m = 10.0f * log10f(w->most[i] + 1.0f) + shapeAt(off0 + i) - floorDb;
         // The best of 16 looks at plain noise stands about 6 dB over its mean.
         const int lv = (int)((m - 7.0f) * 2);
-        w->lv[i] = (uint8_t)(lv < 0 ? 0 : lv > 110 ? 110 : lv);
+        lvs[i] = (uint8_t)(lv < 0 ? 0 : lv > 110 ? 110 : lv);
     }
     int n = 0, q = 0; while (q < 63 && (n += hist[q]) < bins / 4) q++;
     const float heard = FLOOR0 - 8 + q * 0.5f;
     if (heard < floorDb) floorDb += (heard - floorDb) * 0.2f; else floorDb += 0.002f;
     if (floorDb < FLOOR0 - 6) floorDb = FLOOR0 - 6;
     if (floorDb > FLOOR0 + 6) floorDb = FLOOR0 + 6;
-    feed(h, w->lv, w->hits, (uint8_t)looks);
+    w->heard[h] = (uint8_t)looks;
     return true;
 }
 
-bool sweep() {
+void listen() {
     const uint32_t t0 = micros();
-    bool any = false;
-    for (int h = 0; h < HOPS; h++) any |= hop(h);
-    if (any) endSweep(millis());
+    for (int h = 0; h < HOPS; h++) { w->heard[h] = 0; hop(h); }
     sweepUs = micros() - t0;
+}
+bool take(uint32_t now) {
+    bool any = false;
+    for (int h = 0; h < HOPS; h++) if (w->heard[h]) { feed(h, w->lv + HOP_AT[h], w->hits + HOP_AT[h], w->heard[h]); any = true; }
+    if (any) endSweep(now);
     return any;
 }
 }
