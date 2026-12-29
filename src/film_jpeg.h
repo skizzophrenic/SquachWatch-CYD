@@ -14,10 +14,16 @@
 #include <stddef.h>
 #include <string.h>
 // The two busy functions run from fast memory on the chip (about 2 KB of it):
-// from flash they share the cache with everything else a frame does.
+// from flash they share the cache with everything else a frame does. Not on the
+// Tough: its extra memory needs a workaround in the libraries that already
+// fills the chip's fast memory.
 #if defined(ESP_PLATFORM)
 #include <esp_attr.h>
+#if defined(M5TOUGH)
+#define FJ_HOT __attribute__((noinline))
+#else
 #define FJ_HOT IRAM_ATTR __attribute__((noinline))
+#endif
 #else
 #define FJ_HOT
 #ifndef DRAM_ATTR
