@@ -799,6 +799,9 @@
   .finish.done .finish-title{color:var(--green)}
   .finish.failed .finish-title{color:var(--vapor-pink)}
   .finish-sub{font-size:.9rem;margin:0;line-height:1.4}
+  /* The tip jar, once a flash has worked and not before. */
+  .finish .donate{display:none;margin:12px 0 4px;min-height:44px;box-sizing:border-box;max-width:100%}
+  .finish.done .donate{display:inline-flex}
   .tools-for{margin:-4px 0 10px;font-family:'VT323', monospace;font-size:1rem;color:var(--vapor-blue);letter-spacing:.03em}
   .identify-row[hidden],.pack-btns a[hidden]{display:none}
   .help-box li{margin:0 0 8px;font-size:0.9rem;line-height:1.4}
@@ -1022,6 +1025,7 @@
       <div class="finish-bar"><span></span></div>
       <p class="finish-title" id="finishTitle"></p>
       <p class="finish-sub" id="finishSub"></p>
+      <a class="donate" href="https://ko-fi.com/squach" target="_blank" rel="noopener"><span class="heart" aria-hidden="true">&#9829;</span> IT'S FREE. BUY SQUACHY A COFFEE?</a>
     </div>
 
     <section class="step" id="step3Sec" aria-labelledby="step3">
