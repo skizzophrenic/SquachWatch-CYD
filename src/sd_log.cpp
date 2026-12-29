@@ -1,5 +1,7 @@
 // SquachWatch-CYD — SD log implementation
+#include <errno.h>
 #include <fcntl.h>
+#include <string.h>
 #include <unistd.h>
 #include "film_sound.h"
 #include "sd_log.h"
@@ -112,6 +114,28 @@ static const uint8_t SD_MAX_FILES = 1;
 #endif
 // Weak: a build without theater.cpp still links, and then nothing is parked.
 namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __attribute__((weak)); }
+
+#if SQW_ART_PACK && !defined(AWOK)
+// Does the card take a write and give it back? Opening it only proves a read
+// or two. Some cards open at 20 MHz and then lose every write (issue #237), and
+// nothing ever tried them slower. A full card is not a slow one.
+[[maybe_unused]] static bool cardKeeps() {
+    static const char P[] = "/sd/sqwtest.tmp";
+    uint8_t out[64], in[64];
+    for (uint8_t i = 0; i < sizeof out; i++) out[i] = (uint8_t)(i * 37 + millis());
+    int fd = ::open(P, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    bool ok = fd >= 0 && ::write(fd, out, sizeof out) == (ssize_t)sizeof out;
+    const bool full = !ok && errno == ENOSPC;
+    if (fd >= 0 && ::close(fd) != 0) ok = false;
+    if (ok) {
+        fd = ::open(P, O_RDONLY);
+        ok = fd >= 0 && ::read(fd, in, sizeof in) == (ssize_t)sizeof in && !memcmp(in, out, sizeof in);
+        if (fd >= 0) ::close(fd);
+    }
+    ::unlink(P);
+    return ok || full;
+}
+#endif
 
 bool SdLog::begin(bool early) {
     if (_ready) return true;
@@ -267,6 +291,10 @@ bool SdLog::begin(bool early) {
         SD.end();
         mounted = SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES);
         if (mounted) Serial.println("[sd] the card would not run at 20 MHz; mounted at 4");
+    } else if (!early && !cardKeeps()) {
+        SD.end();
+        mounted = SD.begin(SD_CS_PIN, SPI, 4000000, "/sd", SD_MAX_FILES);
+        if (mounted) Serial.printf("[sd] the card lost a write at 20 MHz; at 4 it %s\n", cardKeeps() ? "keeps them" : "does too: locked?");
     }
     if (!mounted) {
 #else
@@ -357,24 +385,19 @@ void SdLog::logEvent(const Detection& d) {
     if (fd < 0) {
         FramePush::busUnlock();
         if (parked) Theater::reelUnpark();
-#if defined(NM_CYD_C5)
         // Once, not once per detection: a card that mounts but cannot be
         // opened for append reads exactly like a card that was logging, and
         // begin()'s own comment two screens up says that is the thing to
         // avoid. A write-protected card, a full one, or a filesystem the
         // driver mounted but cannot write all land here.
-        //
-        // Board-gated ON PURPOSE. It is worth having on every board and costs
-        // ~288 bytes of flash, but this is a board-port PR: no existing board
-        // should change by a byte on account of it. Lift the guard if you want
-        // it everywhere -- see the note in the PR description.
+        // ENFILE is only the one file slot in use for a moment (a save being
+        // written, a movie): that one row is lost, and the next is not.
         static bool said = false;
-        if (!said) {
+        if (!said && errno != ENFILE) {
             said = true;
-            Serial.printf("[sd] cannot open %s for append: mounted, but nothing is being logged\n",
-                          _filename);
+            Serial.printf("[sd] cannot open %s for append (%d): mounted, but nothing is being logged\n",
+                          _filename, errno);
         }
-#endif
         return;
     }
     const size_t n = strlen(line);
