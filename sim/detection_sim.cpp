@@ -31,6 +31,7 @@
 // ---- SdLog: no card, ever -------------------------------------------
 bool SdLog::begin(bool) { _ready = false; return false; }
 void SdLog::logEvent(const Detection&) {}
+bool SdLog::logEvents(const Detection*, uint8_t, uint8_t, uint8_t) { return true; }
 void SdLog::tick() {}
 void SdLog::wipe() {}
 void SdLog::openDaily() {}

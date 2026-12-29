@@ -329,33 +329,38 @@ void SdLog::openDaily() {
     // gets the nodate file, because its date can be days behind.
     _day = Clock::trusted() ? Clock::localDay() : 0;
     SdRow::fileName(_filename, sizeof(_filename), _day);
-#if defined(NM_CYD_C5) || defined(WIO_TRACKER_L2_PRO)
     // Say what is already on the card for today. Mounting proves the card
     // answers; it does not prove a single row ever reached it, and until this
     // line existed the only way to tell the two apart was to pull the card.
-    // Board-gated for the same reason as the branch in logEvent() below.
+    // On every board now: the 3.5" had a card that mounted and logged nothing,
+    // and serial said only "card mounted".
     FramePush::busLock();
     File f = CARD.open(_filename, FILE_READ);
     if (f) { Serial.printf("[sd] %s: %lu bytes already\n", _filename, (unsigned long)f.size()); f.close(); }
     else   { Serial.printf("[sd] %s: new file\n", _filename); }
     FramePush::busUnlock();
-#endif
 }
 
-void SdLog::logEvent(const Detection& d) {
-    if (!_ready) return;
-    char line[SdRow::ROW_MAX];
+void SdLog::logEvent(const Detection& d) { logEvents(&d, 1, 0, 1); }
+
+// One row as it goes on the card.
+static void rowOf(const Detection& d, char* line, size_t cap) {
 #if defined(CYD_GPS)
     // Where the board is now. The queue drains on the loop task within a
     // frame or two of the detection, so this is where it was seen.
-    SdRow::line(line, sizeof(line), d,
+    SdRow::line(line, cap, d,
                 Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
                 &Gnss::fix(), Gnss::faked(), millis());
 #else
-    SdRow::line(line, sizeof(line), d,
+    SdRow::line(line, cap, d,
                 Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
                 nullptr, false, 0);
 #endif
+}
+
+bool SdLog::logEvents(const Detection* ring, uint8_t cap, uint8_t from, uint8_t n) {
+    if (!_ready || !n) return true;
+    char line[SdRow::ROW_MAX];
 #if defined(SQUACHSIM)
     // The Cardputer Zero app (the one SQUACHSIM build that compiles this
     // file; the emulator swaps it for detection_sim.cpp) has no VFS mount at
@@ -364,8 +369,9 @@ void SdLog::logEvent(const Detection& d) {
     // through CARD, the shim's FILE_APPEND path sd_test already covers.
     {
         File f = CARD.open(_filename, FILE_APPEND);
-        if (f) { f.print(line); f.close(); }
-        return;
+        for (uint8_t i = 0; f && i < n; i++) { rowOf(ring[(from + i) % cap], line, sizeof line); f.print(line); }
+        if (f) f.close();
+        return true;
     }
 #endif
     // Straight to the file through the VFS (every board mounts the card at
@@ -383,29 +389,35 @@ void SdLog::logEvent(const Detection& d) {
     FramePush::busLock();
     const int fd = ::open(path, O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd < 0) {
+        const int why = errno;
         FramePush::busUnlock();
         if (parked) Theater::reelUnpark();
+        // The one file slot in use for a moment (a save being written, a
+        // movie): the rows wait for the next pass.
+        if (why == ENFILE) return false;
         // Once, not once per detection: a card that mounts but cannot be
         // opened for append reads exactly like a card that was logging, and
         // begin()'s own comment two screens up says that is the thing to
         // avoid. A write-protected card, a full one, or a filesystem the
         // driver mounted but cannot write all land here.
-        // ENFILE is only the one file slot in use for a moment (a save being
-        // written, a movie): that one row is lost, and the next is not.
         static bool said = false;
-        if (!said && errno != ENFILE) {
+        if (!said) {
             said = true;
             Serial.printf("[sd] cannot open %s for append (%d): mounted, but nothing is being logged\n",
-                          _filename, errno);
+                          _filename, why);
         }
-        return;
+        return true;
     }
-    const size_t n = strlen(line);
-    const ssize_t w = ::write(fd, line, n);
+    // Every row waiting, through the one open.
+    for (uint8_t i = 0; i < n; i++) {
+        rowOf(ring[(from + i) % cap], line, sizeof line);
+        const ssize_t w = ::write(fd, line, strlen(line));
+        (void)w;
+    }
     ::close(fd);
     FramePush::busUnlock();
     if (parked) Theater::reelUnpark();
-    (void)w;
+    return true;
 }
 
 void SdLog::end() {
