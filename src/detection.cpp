@@ -87,6 +87,7 @@ static void logOwner(const Detection& det, uint8_t st, uint8_t frame) {
 #endif
 #if SQW_BLE
 #include <NimBLEDevice.h>
+#include "ble_adv.h"
 #include <NimBLEAdvertisedDevice.h>
 #include <NimBLEScan.h>
 // The host task's own event queue -- see the scan-result flush.
@@ -460,7 +461,29 @@ static void wardriveAdFields(const uint8_t* p, size_t n, char* name /* [33] */, 
 }
 #endif
 
+// The detection log is written from two tasks on two cores: the NimBLE host
+// task (postBle) and the loop (the WiFi and deauth queues, expireStale,
+// CLEAR LOG). Unlocked, two new rows in the same instant could take the same
+// slot -- one catch overwrote the other, a LOG row came out blank, latest()
+// pointed at the wrong row and a type counter drifted. Every writer takes
+// this; readers (the screens) do not, and a torn read there is one frame of
+// one row. Recursive, because the merges call pushLog() with it held.
+static SemaphoreHandle_t s_logMx = nullptr;
+namespace {
+struct LogLock {
+    LogLock()  { if (s_logMx) xSemaphoreTakeRecursive(s_logMx, portMAX_DELAY); }
+    ~LogLock() { if (s_logMx) xSemaphoreGiveRecursive(s_logMx); }
+};
+}
+
 #if SQW_BLE
+// An advert's bytes for the readers that count in one byte. The old kind has
+// 62 at most; a Bluetooth 5 one can run on, and its first 255 are what is read.
+static uint8_t payLen(const NimBLEAdvertisedDevice* adv) {
+    const size_t n = adv->getPayload().size();
+    return n > 255 ? 255 : (uint8_t)n;
+}
+
 class BleScanCallbacks : public NimBLEScanCallbacks {
     // First sight of every advert, before any reply. The counts live here
     // and not in onResult: in an active scan a device that never answers
@@ -474,7 +497,8 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
 #if defined(TWATCH_S3)
         noteBleAddress(adv->getAddress().getBase()->val);
 #endif
-        const uint8_t t = adv->getAdvType();
+        // A Bluetooth 5 advert has properties where the old kind has a type: "other".
+        const uint8_t t = adv->isLegacyAdvertisement() ? adv->getAdvType() : 0xFF;
         s_advKind[t == BLE_HCI_ADV_TYPE_ADV_IND ? 0 : t == BLE_HCI_ADV_TYPE_ADV_DIRECT_IND_HD ? 1 :
                   t == BLE_HCI_ADV_TYPE_ADV_SCAN_IND ? 2 : t == BLE_HCI_ADV_TYPE_ADV_NONCONN_IND ? 3 : 4]++;
 #if SQUACH_MESH
@@ -646,7 +670,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
                 // field -- see isAirTagPayload().
                 if (det.type == DetectionType::AIRTAG) {
                     if (!isAirTagPayload(adv->getPayload().data(),
-                                         (uint8_t)adv->getPayload().size())) {
+                                         payLen(adv))) {
                         det.type = DetectionType::UNKNOWN;
                         label    = nullptr;
                         // Apple's company ID is also how an iBeacon announces
@@ -689,7 +713,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         // carries the Find My structure behind another AD structure, or
         // in a scan response, reaches the detector only through here.
         if (det.type == DetectionType::UNKNOWN &&
-            isAirTagPayload(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) {
+            isAirTagPayload(adv->getPayload().data(), payLen(adv))) {
             det.type = DetectionType::AIRTAG;
         }
         // A Find My device sends from a random static address: the top two
@@ -699,7 +723,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         // one log). The not-yet-set-up tag's pairing block is left alone; its
         // address was never checked on the bench.
         if (det.type == DetectionType::AIRTAG && (det.mac[0] & 0xC0) != 0xC0 &&
-            !isAirTagPairingPayload(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) {
+            !isAirTagPairingPayload(adv->getPayload().data(), payLen(adv))) {
             det.type = DetectionType::UNKNOWN;
             label    = nullptr;
         }
@@ -709,7 +733,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         // never appears in the UUID list the check below reads, and matching
         // only there meant no real drone was ever reported.
         if (det.type == DetectionType::UNKNOWN &&
-            RemoteId::present(adv->getPayload().data(), (uint8_t)adv->getPayload().size())) {
+            RemoteId::present(adv->getPayload().data(), (uint16_t)adv->getPayload().size())) {
             det.type = DetectionType::DRONE;
             label    = uuidName(0xFFFA);
         }
@@ -717,7 +741,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         // Axon's body-cam tag, "BWCDEVICE": the strongest Axon signature there
         // is, and independent of the address, which Axon randomises.
         const uint8_t* raw = adv->getPayload().data();
-        const uint8_t rawLen = (uint8_t)adv->getPayload().size();
+        const uint8_t rawLen = payLen(adv);
         if (det.type == DetectionType::UNKNOWN && isAxonBwcPayload(raw, rawLen)) {
             det.type = DetectionType::AXON;
             label    = "Axon-BWC";
@@ -861,11 +885,12 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
         // Decode it before the entry is posted so the log row can be named
         // after the actual aircraft rather than after a service UUID.
         if (det.type == DetectionType::DRONE) {
+            LogLock lock;   // the loop writes the same records for a WiFi drone
             g_engine->mergeRemoteId(mac, adv->getPayload().data(),
-                                    (uint8_t)adv->getPayload().size());
-            const RemoteId::Info& rid = g_engine->remoteId();
-            if (rid.haveBasic && rid.serial[0]) {
-                strncpy(det.name, rid.serial, sizeof(det.name) - 1);
+                                    (uint16_t)adv->getPayload().size());
+            const RemoteId::Info* rid = g_engine->remoteId(mac);
+            if (rid && rid->haveBasic && rid->serial[0]) {
+                strncpy(det.name, rid->serial, sizeof(det.name) - 1);
                 det.name[sizeof(det.name) - 1] = '\0';
             }
         }
@@ -880,7 +905,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             // frame (0x19) once it is not. The status byte rides along on
             // the console for the bench.
             uint8_t st = 0;
-            const uint8_t fr = airTagFrame(adv->getPayload().data(), (uint8_t)adv->getPayload().size(), &st);
+            const uint8_t fr = airTagFrame(adv->getPayload().data(), payLen(adv), &st);
             if (fr) {
                 // 0x07 is a tag nobody has set up: no owner to be with or
                 // away from, so the chip stays off and the console says so.
@@ -905,7 +930,7 @@ class BleScanCallbacks : public NimBLEScanCallbacks {
             // Frame type 0x41 is unwanted-tracking-protection mode, which
             // the owner's phone turns on once the tag has been apart from
             // them for a while; 0x40 is the tag at home with its owner.
-            const uint8_t ft = fmdnFrameType(adv->getPayload().data(), (uint8_t)adv->getPayload().size());
+            const uint8_t ft = fmdnFrameType(adv->getPayload().data(), payLen(adv));
             if (ft) {
                 det.owner = (ft == 0x41) ? OWNER_AWAY : OWNER_WITH;
                 logOwner(det, 0, ft);
@@ -1033,13 +1058,20 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
         // when the pack carried its Basic ID.
         RemoteId::Info rid;
         if (ieLen && RemoteId::mergeBeacon(ies, ieLen, rid, 0)) {
-            g_engine->postWiFi(frame + 10, rssi, channel, rid.haveBasic ? rid.serial : "", false, false, true);
+            g_engine->postDrone(frame + 10, rssi, channel, rid);
         } else if (pwnagotchiRead(frame, (uint32_t)(avail < sigLen ? avail : sigLen), pwn)) {
             g_engine->postWiFi(pwn.mac, rssi, channel, pwn.name, false, true);
             SayHi::heard(pwn.mac, pwn.face);
         } else {
             g_engine->postWiFi(frame + 16, rssi, channel, ssid, enc);
         }
+    } else if (type == 0 && subtype == 13) {
+        // An action frame. The one kind read here is a drone's WiFi NAN
+        // broadcast, the same pack its beacons would carry.
+        const uint32_t end = (avail >= sigLen) ? sigLen - 4u : avail;   // sigLen is 24 or more: checked above
+        RemoteId::Info rid;
+        if (end > 24u && RemoteId::mergeNan(frame + 24, (uint16_t)(end - 24u), rid, 0))
+            g_engine->postDrone(frame + 10, rssi, channel, rid);
     } else if (type == 0 && (subtype == 12 || subtype == 10)) {
         // Deauthentication, and disassociation, which the same tools
         // send: addr2 (transmitter -- the attacker, or a spoofed AP
@@ -1083,21 +1115,6 @@ void DetectionEngine::resetLifetime() {
     }
     outSeenClear(-1);
     saveLifetimeByType();
-}
-
-// The detection log is written from two tasks on two cores: the NimBLE host
-// task (postBle) and the loop (the WiFi and deauth queues, expireStale,
-// CLEAR LOG). Unlocked, two new rows in the same instant could take the same
-// slot -- one catch overwrote the other, a LOG row came out blank, latest()
-// pointed at the wrong row and a type counter drifted. Every writer takes
-// this; readers (the screens) do not, and a torn read there is one frame of
-// one row. Recursive, because the merges call pushLog() with it held.
-static SemaphoreHandle_t s_logMx = nullptr;
-namespace {
-struct LogLock {
-    LogLock()  { if (s_logMx) xSemaphoreTakeRecursive(s_logMx, portMAX_DELAY); }
-    ~LogLock() { if (s_logMx) xSemaphoreGiveRecursive(s_logMx); }
-};
 }
 
 bool DetectionEngine::init() {
@@ -1349,6 +1366,9 @@ bool DetectionEngine::init() {
     // per-advertisement callback; the retained-results list and the
     // scan-complete callback below are never read).
     scan->setMaxResults(0);
+#if SQW_BT5
+    scan->setPhy(NimBLEScan::SCAN_1M);   // the long-range mode gets its own looks: codedTick()
+#endif
     scan->start(0, false, false);   // forever; not a restart
     BOOT_STAGE(7);
     s_bootHeap.bleFree    = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -1462,8 +1482,8 @@ static bool            s_txWasSending = false;
 // when NimBLE failed to start. Never use it to claim that RF is enabled.
 bool advertising() {
     if (!bleLive()) return false;
-    NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-    return adv && adv->isAdvertising();
+    auto* adv = NimBLEDevice::getAdvertising();
+    return adv && BleAdv::on();
 }
 TxStatus txStatus() {
     size_t len = 0; uint32_t gen = 0;
@@ -1488,11 +1508,11 @@ static uint8_t s_lastAdv[SquachMesh::LEN_MAX];
 static size_t  s_lastAdvLen = 0;
 
 static void setAdvertising(bool on, uint32_t now) {
-    NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+    auto* adv = NimBLEDevice::getAdvertising();   // NimBLEAdvertising, or the extended kind with SQW_BT5
     if (!adv) return;
     if (!on) {
-        if (adv->isAdvertising() && !adv->stop()) txFailure(1, "stop");
-        s_advOn = adv->isAdvertising();
+        if (BleAdv::on() && !BleAdv::stop()) txFailure(1, "stop");
+        s_advOn = BleAdv::on();
         return;
     }
 
@@ -1536,13 +1556,42 @@ static void setAdvertising(bool on, uint32_t now) {
     md.push_back((char)(SquachMesh::COMPANY_ID >> 8));
     md.append((const char*)payload, payloadLen);
 
+    const uint16_t advMs = MeshTalk::sending(now) ? MeshAirtime::MESSAGE_ADVERTISING_MS
+                                                  : MeshAirtime::IDLE_ADVERTISING_MS;
+#if SQW_BT5
+    // The Bluetooth 5 host sends only through its own interface, so the same
+    // advert is asked for there: the old kind (every other SquachWatch and
+    // Bluetooth 4 can hear it), not connectable, not scannable.
+    NimBLEExtAdvertisement d;
+    d.setLegacyAdvertising(true);
+    d.setConnectable(false);
+    d.setScannable(false);
+    d.setMinInterval((uint32_t)(advMs * 8 / 5));
+    d.setMaxInterval((uint32_t)(advMs * 8 / 5 + 16));
+    if (!d.setManufacturerData(md)) {
+        txFailure(2, "manufacturer-size");
+        return;
+    }
+    if (BleAdv::on() && !BleAdv::stop()) {
+        txFailure(1, "stop");
+        return;
+    }
+    if (!adv->setInstanceData(0, d)) {
+        txFailure(2, "advert-data");
+        return;
+    }
+    if (!adv->start(0) || !BleAdv::on()) {
+        txFailure(5, "start");
+        return;
+    }
+#else
     NimBLEAdvertisementData d;
     if (!d.setManufacturerData(md)) {
         txFailure(2, "manufacturer-size");
         return;
     }
     // If the library fails any stage, keep state uncommitted and retry.
-    if (adv->isAdvertising() && !adv->stop()) {
+    if (BleAdv::on() && !BleAdv::stop()) {
         txFailure(1, "stop");
         return;
     }
@@ -1574,14 +1623,13 @@ static void setAdvertising(bool on, uint32_t now) {
     // beacon cadence *only while a frame is present*. Idle stays 1.5s.
     // Presence slots during an outgoing message must also use 400ms
     // beacons; the 1.6s slot would otherwise provide only one chance.
-    const uint16_t advMs = MeshTalk::sending(now) ? MeshAirtime::MESSAGE_ADVERTISING_MS
-                                                  : MeshAirtime::IDLE_ADVERTISING_MS;
     adv->setMinInterval((uint16_t)(advMs * 8 / 5));
     adv->setMaxInterval((uint16_t)(advMs * 8 / 5 + 16));
-    if (!adv->start() || !adv->isAdvertising()) {
+    if (!adv->start() || !BleAdv::on()) {
         txFailure(5, "start");
         return;
     }
+#endif
     s_txStarts++;
     if (out && !s_txWasSending) {
         Serial.printf("[mesh-tx] controller advertising PRIMARY MESSAGE/INVITE (%u-byte frame), heap=%lu, largest=%lu\n",
@@ -1712,6 +1760,10 @@ static uint32_t       s_pressedAt[SCAN_PRESSED_LIMIT] = { 0, 0, 0 };
 static uint8_t        s_pressedIx   = 0;
 static volatile uint32_t s_passiveUntil = 0;        // read on the host task
 static bool           s_passiveNow  = true;          // what the host task last set: passive from init()
+#if SQW_BT5
+static volatile bool  s_codedWant   = false;         // the loop task's: this stretch is a long-range look
+static volatile bool  s_codedNow    = false;         // what the host task last set
+#endif
 bool scanPassiveNow() { return s_passiveNow; }
 static ScanFlushStats s_flush       = { 0, 0, 0 };   // written on the host task
 static uint32_t       s_flushLogged = 0;
@@ -1740,6 +1792,14 @@ static void scanFlushOnHost(struct ble_npl_event*) {
     if (s_windowReq) { scan->setWindow(s_windowReq); s_windowReq = 0; }
     const bool passive = s_wantPassive;
     if (passive != s_passiveNow) { scan->setActiveScan(!passive); s_passiveNow = passive; }
+#if SQW_BT5
+    if (s_codedWant != s_codedNow) {
+        s_codedNow = s_codedWant;
+        scan->setPhy(s_codedNow ? NimBLEScan::SCAN_CODED : NimBLEScan::SCAN_1M);
+        scan->start(0, false, true);
+        return;                     // not one of the flushes counted below
+    }
+#endif
     scan->start(0, false, true);
     const uint32_t freed = (after > before) ? after - before : 0;
     s_flush.lastFreed   = freed;
@@ -1751,6 +1811,10 @@ static void scanFlushOnHost(struct ble_npl_event*) {
 // Returns true when the mode changed and the scan wants a restart.
 static bool scanModeTick(uint32_t now, uint32_t largest) {
     static uint32_t lastAt = 0, lastRaw = 0, modeSince = 0;
+#if SQW_BT5
+    // A long-range look hears next to nothing, which says nothing about the room.
+    if (s_codedWant || s_codedNow) { lastAt = now; lastRaw = s_advRaw; return false; }
+#endif
     if (now - lastAt < 1000) return false;
     const uint32_t raw = s_advRaw;
     s_advRate = (raw - lastRaw) * 1000UL / (now - lastAt);
@@ -1790,6 +1854,33 @@ static bool scanModeTick(uint32_t now, uint32_t largest) {
 
 uint32_t advertRate() { return s_advRate; }
 
+#if SQW_BT5
+// Bluetooth 5's long range (the coded radio mode) is where a drone that keeps
+// to the newer half of the standard speaks, and an ordinary scan cannot hear
+// it. The two modes cannot be listened to at once, so it gets a look: a second
+// and a half in every twenty, and such a drone speaks once a second or more.
+// (Two seconds in twelve cost one ordinary advert in six, on the 2.8in S3.)
+// Not while a tag is being hunted, a squad message is going out or an invite is
+// under way: those want every advert there is. A message coming in repeats for
+// half a minute, so a look cannot lose it.
+static const uint32_t CODED_EVERY_MS = 20000, CODED_LOOK_MS = 1500;
+// Returns true when the scan should restart in the other mode.
+static bool codedTick(uint32_t now) {
+    static uint32_t since = 0;
+#if SQUACH_MESH
+    const bool busy = s_boosted || MeshTalk::sending(now) || MeshTalk::inviteState() != MeshTalk::InviteState::IDLE;
+#else
+    const bool busy = s_boosted;
+#endif
+    if (s_codedWant ? (busy || now - since >= CODED_LOOK_MS) : (!busy && now - since >= CODED_EVERY_MS)) {
+        s_codedWant = !s_codedWant;
+        since = now;
+        return true;
+    }
+    return false;
+}
+#endif
+
 static void scanFlushTick() {
     // The heap walk below takes the heap lock for a few hundred microseconds;
     // ten times a second is plenty for a seatbelt the adverts outrun anyway
@@ -1822,6 +1913,9 @@ static void scanFlushTick() {
     // is somebody else's and a restart would not help.
     const bool pressed = !s_passiveNow && largest < SCAN_FLUSH_BLOCK_B && now > SCAN_FLUSH_SETTLE_MS &&
                          now - s_lastFlush >= SCAN_FLUSH_MIN_MS;
+#if SQW_BT5
+    if (codedTick(now)) modeChanged = true;
+#endif
     if (!pressed && !modeChanged && now - s_lastFlush < SCAN_FLUSH_MS) return;
     if (pressed) {
         Serial.printf("[scan] heap pressed: largest block %lu, flushing early\n", (unsigned long)largest);
@@ -2073,12 +2167,14 @@ void DetectionEngine::hopChannel() {
     s_chanFrames[_wifiChannel] = 0;
     // Shares: 4 for a channel at least a quarter as busy as the busiest,
     // 2 for one with anything on it, 1 for a silent one. Split 3.9 s.
+    // Channel 6 never gets the quick look: it is where WiFi NAN lives, and a
+    // drone speaks there only every half second.
     uint16_t top = 0;
     for (uint8_t c = 1; c <= 13; c++) if (s_chanRate[c] > top) top = s_chanRate[c];
     uint16_t total = 0, mine = 2;
     for (uint8_t c = 1; c <= 13; c++) {
         const uint16_t r = s_chanRate[c];
-        const uint16_t sh = !top ? 2 : (r * 4u >= top ? 4 : (r ? 2 : 1));
+        const uint16_t sh = !top ? 2 : (r * 4u >= top ? 4 : (r || c == 6 ? 2 : 1));
         total += sh;
         if (c == _wifiChannel) mine = sh;
     }
@@ -2327,19 +2423,6 @@ void DetectionEngine::processDeauthQ() {
             pushLog(d);
         }
     }
-}
-
-void DetectionEngine::mergeRemoteId(const uint8_t* mac, const uint8_t* payload,
-                                    uint8_t len) {
-    if (!mac || !payload) return;
-    // A different aircraft means the accumulated record is no longer about
-    // the same object, and half of one drone merged onto half of another
-    // would read as a plausible aircraft that does not exist.
-    if (memcmp(mac, _ridMac, 6) != 0) {
-        RemoteId::reset(_rid);
-        memcpy(_ridMac, mac, 6);
-    }
-    RemoteId::merge(payload, len, _rid, millis());
 }
 
 // The TYPE FILTER's verdict on one detection. A voice recorder is a LISTENER
@@ -3004,7 +3087,24 @@ int8_t DetectionEngine::mineByBssid(const uint8_t* mac) const {
     return -1;
 }
 
+// On the WiFi task: a row for the log, named by the serial when the pack had
+// one, and what it said about where it and its pilot are. One note at a time;
+// a drone repeats itself every second, so one that finds it full loses nothing.
+void DetectionEngine::postDrone(const uint8_t* mac, int8_t rssi, uint8_t channel, const RemoteId::Info& heard) {
+    if (!__atomic_load_n(&_ridIn.used, __ATOMIC_ACQUIRE)) {
+        memcpy(_ridIn.mac, mac, 6);
+        _ridIn.info = heard;
+        __atomic_store_n(&_ridIn.used, true, __ATOMIC_RELEASE);
+    }
+    postWiFi(mac, rssi, channel, heard.haveBasic ? heard.serial : "", false, false, true);
+}
+
 void DetectionEngine::processWiFiQ() {
+    if (__atomic_load_n(&_ridIn.used, __ATOMIC_ACQUIRE)) {
+        LogLock lock;
+        mergeRemoteId(_ridIn.mac, _ridIn.info);
+        __atomic_store_n(&_ridIn.used, false, __ATOMIC_RELEASE);
+    }
     while (_wifiQTail != _wifiQHead) {
         LogLock lock;   // per frame, so the host task is never kept waiting long
         WiFiQEntry e;

@@ -247,6 +247,9 @@ with the crash on it. Those are the things to put in a bug report.
   platform (pioarduino, Arduino 3.3) whose installer can break `pio`
   for every other board. Build it with its own `PLATFORMIO_CORE_DIR`.
   The same goes for `marauder-v8` and `tab5`.
+  The C5 boards and the Tab5 pin different releases of it (`platformio.ini`
+  says why), so give those two a folder each or it downloads again at every
+  switch. Run its first install from PowerShell: it refuses Git Bash.
 - **`marauder-v8` and `zlx-esp32-2` are two programs**, like the classic
   boards: SquachWatch at `0x190000` and the updater at `0x10000`
   (`partitions_updater_8mb.csv`). `python tools/flash_known.py COMx` builds

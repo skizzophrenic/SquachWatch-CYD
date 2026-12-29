@@ -7827,11 +7827,14 @@ static void tab5RadioScreen(const char* head, const char* l1, const char* l2, co
 }
 
 // Which of the two buttons tab5RadioScreen drew a tap landed on: -1 none,
-// 0 left, 1 right. Waits for a whole tap (down, then up).
-static int tab5RadioWaitTap() {
+// 0 left, 1 right. Waits for a whole tap (down, then up), or, given a time,
+// until that has gone by with nobody there.
+static int tab5RadioWaitTap(uint32_t forMs = 0) {
+    const uint32_t from = millis();
     const int w = tft.width(), h = tft.height(), bh = 70, by = h - bh - 30, bw = w / 3;
     bool down = false; int x = 0, y = 0;
     for (;;) {
+        if (forMs && !down && millis() - from > forMs) return -1;
         TouchPoint tp = pollTouch();
         if (tp.valid) { down = true; x = tp.x; y = tp.y; }
         else if (down) {
@@ -7859,6 +7862,10 @@ static void tab5RadioProgress(uint32_t done, uint32_t total) {
 }
 
 static void tab5RadioUpdatePrompt(const char* wants = nullptr) {   // the screen that needs it, or nullptr at boot
+    // At boot, a radio that works but runs an older image than this firmware
+    // carries: offered, never insisted on, and it does not hold up a unit
+    // nobody is standing at.
+    const bool newer = !wants && Tab5Radio::offerCurrentUpdate();
     if (!Tab5Radio::needsUpdate()) return;
     if (Tab5Radio::updateTries() >= 2) {
         Serial.println("[c6] radio update tried twice without a hello; not offering again (" TAB5_DOCS ")");
@@ -7872,10 +7879,19 @@ static void tab5RadioUpdatePrompt(const char* wants = nullptr) {   // the screen
     if (wants)
         tab5RadioScreen("RADIO UPDATE", needs, "this " TAB5_NAME "'s radio. One update, about a",
                         "minute, then the " TAB5_NAME " restarts.", "LATER", "UPDATE", -1);
+    else if (newer)
+        tab5RadioScreen("RADIO UPDATE", "A fix for this " TAB5_NAME "'s radio: a broken", "WiFi signal nearby could crash it. About a",
+                        "minute, then the " TAB5_NAME " restarts.", "LATER", "UPDATE", -1);
     else
         tab5RadioScreen("RADIO UPDATE", "This " TAB5_NAME "'s radio still runs its", "factory firmware. One update, about a",
                         "minute, and it hears WiFi and Bluetooth.", "LATER", "UPDATE", -1);
-    if (tab5RadioWaitTap() != 1) {
+    const int tap = tab5RadioWaitTap(newer ? 30000 : 0);
+    if (newer && tap != 1) {
+        Tab5Radio::laterCurrentUpdate(tap == 0);     // nobody there: ask again next start
+        Serial.println(tap == 0 ? "[c6] newer radio image: LATER" : "[c6] newer radio image: nobody answered");
+        return;
+    }
+    if (tap != 1) {
         Serial.println(wants ? "[c6] radio update for a screen: LATER" : "[c6] radio update: LATER; booting with the radio off");
         return;
     }

@@ -37,6 +37,17 @@ static esp_err_t esp_wifi_set_promiscuous_rx_cb(void (*cb)(void *, wifi_promiscu
 static esp_err_t esp_wifi_set_promiscuous(bool on) { g_promisc = on; return ESP_OK; }
 static esp_err_t esp_wifi_set_channel(uint8_t c, int s) { (void)s; g_chan = c; g_chanSets++; return ESP_OK; }
 
+/* The boot guard's: why it started, the other slot, and the restart. */
+#define RTC_NOINIT_ATTR
+#define ESP_LOGE ESP_LOGI
+typedef enum { ESP_RST_POWERON, ESP_RST_SW, ESP_RST_PANIC, ESP_RST_INT_WDT, ESP_RST_TASK_WDT, ESP_RST_WDT } esp_reset_reason_t;
+typedef struct { const char *label; } esp_partition_t;
+static esp_reset_reason_t g_why; static int g_switched, g_restarts; static bool g_slotEmpty;
+static esp_reset_reason_t esp_reset_reason(void) { return g_why; }
+static const esp_partition_t *esp_ota_get_next_update_partition(const void *p) { static const esp_partition_t o = { "ota_0" }; (void)p; return &o; }
+static esp_err_t esp_ota_set_boot_partition(const esp_partition_t *p) { (void)p; if (g_slotEmpty) return 0x1503; g_switched++; return ESP_OK; }
+static void esp_restart(void) { g_restarts++; }
+
 /* The link: every message the slave sends, kept. */
 static struct { uint32_t id; uint16_t len; uint8_t d[700]; } g_sent[256];
 static int g_nsent;
@@ -83,6 +94,19 @@ static int count(uint32_t id) { int n = 0; for (int i = 0; i < g_nsent; i++) if 
 static void run_task(int ms) { for (int i = 0; i < ms; i += 20) { g_us += 20000; sniff_once(); } }
 
 int main(void) {
+    /* The boot guard: noise in the memory at power-on, then crashes. */
+    s_guardMagic = 0xDEADBEEF; s_guardN = 77; g_why = ESP_RST_POWERON; squach_guard();
+    CHECK(s_guardN == 0 && !g_switched, "a clean start counts from zero");
+    g_why = ESP_RST_PANIC; squach_guard(); squach_guard(); squach_guard();
+    CHECK(!g_switched, "three crashes: still this image");
+    squach_guard();
+    CHECK(g_switched == 1 && g_restarts == 1, "the fourth goes back to the other slot");
+    squach_guard(); squach_guard(); squach_guard(); on_hello(0, NULL, 0, NULL); squach_guard(); squach_guard(); squach_guard();
+    CHECK(g_switched == 1, "a hello starts the count again");
+    g_slotEmpty = true; squach_guard();
+    CHECK(g_switched == 1 && g_restarts == 1, "an empty slot is never switched to");
+    g_slotEmpty = false; g_nsent = 0;
+
     squach_sniff_init();
     CHECK(g_ncb == 4, "four handlers registered, got %d", g_ncb);
     host_send(CMD_HELLO, NULL, 0);
@@ -113,6 +137,20 @@ int main(void) {
     const sniff_evt_t *h = (const sniff_evt_t *)g_sent[0].d;
     CHECK(h->type == 0 && h->subtype == 8 && h->data_len == 300 && h->sig_len == 300 && h->rssi == -60 && h->channel == 6, "beacon header right");
     CHECK(g_sent[0].len == sizeof(sniff_evt_t) + 300 && g_sent[0].d[sizeof(sniff_evt_t) + 24] == 24, "beacon bytes follow the header");
+
+    /* Action frames (0xD0): only NAN service discovery, which is how some drones speak. */
+    {
+        static const uint8_t SDF[6] = { 0x04, 0x09, 0x50, 0x6F, 0x9A, 0x13 };
+        static wifi_promiscuous_pkt_t p; memset(&p, 0, sizeof p);
+        p.rx_ctrl.channel = 6; p.rx_ctrl.sig_len = 200; p.payload[0] = 0xD0; memcpy(p.payload + 24, SDF, 6);
+        g_nsent = 0;
+        g_rxcb(&p, WIFI_PKT_MGMT); run_task(20);
+        CHECK(count(EVT_FRAME) == 1 && ((const sniff_evt_t *)g_sent[0].d)->data_len == 200, "NAN service discovery forwarded whole");
+        p.payload[29] = 0x18; g_rxcb(&p, WIFI_PKT_MGMT);                       /* another action frame */
+        p.payload[29] = 0x13; p.rx_ctrl.sig_len = 29; g_rxcb(&p, WIFI_PKT_MGMT); /* too short to say */
+        run_task(20);
+        CHECK(count(EVT_FRAME) == 1, "other action frames not, got %d", count(EVT_FRAME));
+    }
 
     /* A long beacon is capped at SNIFF_MAX but reports its true length. */
     g_nsent = 0; frame(0x80, a, 900, -60, 1); run_task(20);

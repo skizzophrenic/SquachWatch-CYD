@@ -181,19 +181,9 @@ void DetectionEngine::postWiFi(const uint8_t*, int8_t, uint8_t, const char*, boo
 void DetectionEngine::postDeauth(const uint8_t*, int8_t, uint8_t, bool) {}
 void DetectionEngine::postBle(Detection d) { pushLog(d); }
 
-// Not a stub. Everything else in this file is inert because it would need
-// a radio, but the Remote ID decoder is pure arithmetic over a byte
-// buffer -- so the emulator runs the REAL one, and the drone info panel it
-// renders is showing genuinely decoded values rather than a mock-up.
-void DetectionEngine::mergeRemoteId(const uint8_t* mac, const uint8_t* payload,
-                                    uint8_t len) {
-    if (!mac || !payload) return;
-    if (memcmp(mac, _ridMac, 6) != 0) {
-        RemoteId::reset(_rid);
-        memcpy(_ridMac, mac, 6);
-    }
-    RemoteId::merge(payload, len, _rid, millis());
-}
+// The Remote ID side is not here: detection_watch.cpp's is pure arithmetic,
+// so the emulator runs the REAL one and the drone info panel it renders shows
+// genuinely decoded values rather than a mock-up.
 void DetectionEngine::postBtClassic(Detection d) { pushLog(d); }
 // A LoRaWAN operator (PR #138), on the LoRa builds: main.cpp posts it.
 void DetectionEngine::postLora(Detection d) { pushLog(d); }

@@ -352,6 +352,31 @@ const char* tag() { return s_tag; }
 
 bool needsUpdate() { return s_needsUpdate; }
 
+// The number in "squach-sniff N", 0 for anything else.
+static int tagNo() { return strncmp(s_tag, "squach-sniff ", 13) ? 0 : atoi(s_tag + 13); }
+static const int IMAGE_NO = 4;            // what tools/tab5-c6/c6_radio.bin answers
+static bool s_forCurrent = false;         // this write is the offer below
+
+bool offerCurrentUpdate() {
+    if (!s_up || s_needsUpdate || !tagNo()) return false;
+    Preferences p;
+    if (!p.begin("tab5c6", false)) return false;
+    // Asked about an older image than this one? Then nothing said still counts.
+    if (p.getUChar("curFor", 0) != IMAGE_NO) { p.putUChar("curFor", IMAGE_NO); p.putUChar("curTry", 0); p.putUChar("curRest", 0); }
+    const uint8_t rest = p.getUChar("curRest", 0);
+    const bool offer = tagNo() < IMAGE_NO && p.getUChar("curTry", 0) < 2 && rest == 0;
+    if (tagNo() < IMAGE_NO && rest) p.putUChar("curRest", (uint8_t)(rest - 1));
+    p.end();
+    if (offer) s_needsUpdate = s_forCurrent = true;
+    return offer;
+}
+void laterCurrentUpdate(bool rest) {
+    s_needsUpdate = s_forCurrent = false;
+    if (!rest) return;
+    Preferences p;
+    if (p.begin("tab5c6", false)) { p.putUChar("curRest", 10); p.end(); }
+}
+
 uint8_t updateTries() {
     Preferences p;
     if (!p.begin("tab5c6", true)) return 0;
@@ -378,7 +403,11 @@ bool update(void (*progress)(uint32_t, uint32_t), char* why, size_t whyLen) {
         // Counted before the first byte goes, so a board that dies mid-write
         // still remembers the try.
         Preferences p;
-        if (p.begin("tab5c6", false)) { p.putUChar("tries", (uint8_t)(updateTries() + 1)); p.end(); }
+        if (p.begin("tab5c6", false)) {
+            p.putUChar("tries", (uint8_t)(p.getUChar("tries", 0) + 1));
+            if (s_forCurrent) p.putUChar("curTry", (uint8_t)(p.getUChar("curTry", 0) + 1));
+            p.end();
+        }
     }
     Serial.printf("[c6] radio update: %lu bytes\n", (unsigned long)total);
     if (s_up) { sniff(false); delay(200); }   // the bench's forced case: quiet the link first
@@ -445,7 +474,7 @@ void onSenseLine(uint32_t, const uint8_t* d, size_t n, void*) {
 }
 }  // namespace
 
-bool senseCapable() { return s_up && strcmp(s_tag, "squach-sniff 2") >= 0 && !strncmp(s_tag, "squach-sniff ", 13); }
+bool senseCapable() { return s_up && tagNo() >= 2; }
 
 void offerSpecUpdate() { if (s_up && !specCapable()) s_needsUpdate = true; }
 void offerSenseUpdate() { if (s_up && !senseCapable()) s_needsUpdate = true; }
@@ -507,7 +536,7 @@ void onSpec(uint32_t, const uint8_t* d, size_t n, void*) {
 }
 }  // namespace
 
-bool specCapable() { return s_up && !strncmp(s_tag, "squach-sniff ", 13) && strcmp(s_tag, "squach-sniff 3") >= 0; }
+bool specCapable() { return s_up && tagNo() >= 3; }
 
 bool specLink(bool on) {
     if (!s_up) return false;

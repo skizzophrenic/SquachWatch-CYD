@@ -431,7 +431,14 @@ static volatile bool s_pushHolds = false;   // the panel's device holds the driv
 static uint16_t* s_bounce[2] = { nullptr, nullptr };
 static int32_t   s_bounceW  = 0;
 static int8_t    s_dmaState = 0;             // 0 untried, 1 on, -1 not available
+#if defined(NM_CYD_C5)
+// Four on the C5 boards: the two buffers then take 5 KB of internal memory, not
+// 10, and those boards have the least to spare (the radio library that fixed the
+// beacon crash took 4.4 KB of it, 2026-12-29).
+static const int32_t CHUNK_ROWS = 4;
+#else
 static const int32_t CHUNK_ROWS = 8;
+#endif
 
 #if SQW_PUSH_QSPI
 // Panel rows a chunk: 32 x 320 x 2 bytes, 20 KB a buffer. Wider than the SPI

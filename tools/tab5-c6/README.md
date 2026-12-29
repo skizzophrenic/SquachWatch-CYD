@@ -50,8 +50,11 @@ the bench scripts. The P4 side (the app) is `[env:tab5]` in platformio.ini and
   sends one byte. The core's host allows only 3 custom handlers.
 - **Brownout on weak USB.** On a front-panel USB port the Tab5 browned out
   after about 70 s with the C6 sniffing; a back motherboard port fixed it.
-- **No rollback on the C6.** An image that boots and then crashes needs the
-  wired recovery: six pads beside the C6 module (GND, G9, RST, RXD, TXD, 3V3)
+- **No rollback in the C6's bootloader.** Images from `squach-sniff 4` carry
+  their own way back (`squach_guard`): four crashes in a row before the first
+  hello, and the chip returns to the image in its other slot. An image that
+  never gets as far as `app_main`, or one that crashes with nothing good in the
+  other slot, still needs the wired recovery: six pads beside the C6 module (GND, G9, RST, RXD, TXD, 3V3)
   and a 3.3 V USB-serial adapter; M5Burner has the factory C6 image.
 
 ## Files
@@ -71,9 +74,16 @@ the bench scripts. The P4 side (the app) is `[env:tab5]` in platformio.ini and
 ## Rebuilding (WSL, which now lives on X:)
 
 - `bash tools/tab5-c6/build_image.sh` does the slave's part below, for the
-  sniff, HUMAN SENSING and SPECTRUM together (hello tag `squach-sniff 3`).
-- ESP-IDF 5.4.2 is in `~/esp-idf` (C6 and P4 tools), 5.5.1 in `~/esp-idf-5.5`.
-- Slave: `~/tab5-c6/slave-2.12` is the stock 2.12.13 slave with
+  sniff, HUMAN SENSING and SPECTRUM together (hello tag `squach-sniff 4`).
+- **ESP-IDF 5.4.5 or newer for the image**, in `~/esp-idf-5.4.5`. Up to 5.4.4
+  the C6's WiFi library wrote past a buffer on a malformed "multiple BSSID"
+  beacon, and listening was enough to be hit by it
+  ([write-up](https://fughil.li/blog/esp32-c6-wifi-audit/); fixed in
+  esp32-wifi-lib on 2026-07-21, and in 5.5.6 for the 5.5 line). To check a
+  build, `ieee80211_parse_mbssid` in `network_adapter.elf` is 0x4ba bytes with
+  the fix and 0x47e without.
+- ESP-IDF 5.4.2 is in `~/esp-idf` (the write tool), 5.5.1 in `~/esp-idf-5.5`.
+- Slave: `~/tab5-c6/slave-2.12-545` is the stock 2.12.13 slave with
   `squach_sniff.c` in `main/` and hooked in `esp_hosted_coprocessor.c` after
   `example_peer_data_transfer_init()`. `idf.py build` gives
   `build/network_adapter.bin`.

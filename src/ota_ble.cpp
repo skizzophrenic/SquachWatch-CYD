@@ -2,6 +2,7 @@
 #include "ota_ble.h"
 #include <Arduino.h>
 #include <NimBLEDevice.h>
+#include "ble_adv.h"
 #include <string.h>
 #include "security.h"
 #include "detection.h"   // DetectionEngine::bleUp
@@ -113,8 +114,25 @@ int gapListener(ble_gap_event* ev, void*) {
 }
 
 void startAdvertising() {
+#if SQW_BT5
+    // The same advert through the Bluetooth 5 host's interface: the old,
+    // connectable kind, so any phone finds it.
+    NimBLEExtAdvertising* x = NimBLEDevice::getAdvertising();
+    BleAdv::stop();
+    NimBLEExtAdvertisement a, sr;
+    a.setLegacyAdvertising(true);
+    a.setConnectable(true);
+    a.setScannable(true);
+    a.setMinInterval(48);
+    a.setMaxInterval(96);
+    a.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+    a.setCompleteServices(NimBLEUUID(SVC_UUID));
+    sr.setName(s_name);
+    if (!x->setInstanceData(0, a) || !x->setScanResponseData(0, sr) || !x->start(0)) Serial.println("[ota] bluetooth advert refused");
+    return;
+#else
     NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-    adv->stop();
+    BleAdv::stop();
     NimBLEAdvertisementData d;
     d.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
     d.setCompleteServices(NimBLEUUID(SVC_UUID));
@@ -127,6 +145,7 @@ void startAdvertising() {
     adv->setMinInterval(48);   // 30 ms: quick to find while somebody is looking
     adv->setMaxInterval(96);
     adv->start();
+#endif
 }
 
 class ServerCb : public NimBLEServerCallbacks {
@@ -289,7 +308,9 @@ bool begin() {
         s_server = NimBLEDevice::createServer();
         NimBLEDevice::setCustomGapHandler(gapListener);
         s_server->setCallbacks(&s_serverCb, false);
+#if !SQW_BT5   // the Bluetooth 5 host never starts it again by itself
         s_server->advertiseOnDisconnect(false);
+#endif
         NimBLEService* svc = s_server->createService(SVC_UUID);
         s_info = svc->createCharacteristic(INFO_UUID, NIMBLE_PROPERTY::READ, 128);
         s_ctrl = svc->createCharacteristic(CTRL_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY, 96);
@@ -329,7 +350,7 @@ void end() {
     s_state   = State::OFF;
     OtaCore::abort();
     s_pending = Pending::NONE;
-    NimBLEDevice::getAdvertising()->stop();
+    BleAdv::stop();
     if (s_connected && s_server) s_server->disconnect(s_connHandle);
     s_codeOk = false;
     Serial.println("[ota] bluetooth update mode off");

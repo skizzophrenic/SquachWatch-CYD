@@ -24,6 +24,9 @@ other) firmware, a **RADIO UPDATE** screen offers to write it. Tap UPDATE and
 keep the Tab5 plugged in; it takes about 15 seconds, then the Tab5 restarts
 with its radio working. LATER boots without WiFi and Bluetooth and asks again
 next time. See [The C6 needs our firmware](#the-c6-needs-our-firmware).
+A Tab5 whose radio already runs an older image of ours is offered the newer one
+the same way; there LATER keeps the radio working and asks again ten starts
+later, and with nobody at the screen it carries on after half a minute.
 
 ## What works and what does not
 
@@ -218,10 +221,12 @@ never brought a hello the app stops offering. No wires are needed. How to
 rebuild the image, and the older stand-alone write tool, are in
 [tools/tab5-c6/README.md](../tools/tab5-c6/README.md).
 
-> **There is no rollback on the C6.** An image that boots and then crashes
-> leaves the radio dead until it is rewritten over wires: six pads beside the
-> C6 module (GND, G9, RST, RXD, TXD, 3V3) and a 3.3 V USB-serial adapter. M5Burner
-> has the factory C6 image. This is why the extension does nothing at boot.
+> **The C6's bootloader has no rollback**, so our image brings its own: four
+> crashes in a row on the way up, and the chip goes back to the image it had
+> before. An image broken worse than that leaves the radio dead until it is
+> rewritten over wires: six pads beside the C6 module (GND, G9, RST, RXD, TXD,
+> 3V3) and a 3.3 V USB-serial adapter. M5Burner has the factory C6 image. This is
+> why the extension does nothing at boot.
 
 ## Facts that each cost an evening
 

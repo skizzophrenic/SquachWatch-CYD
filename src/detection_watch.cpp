@@ -1,10 +1,50 @@
-// SquachWatch-CYD — the engine's side of the watch list.
+// SquachWatch-CYD — the engine's side of the watch list, and of the drones.
 //
 // Apart from detection.cpp so the emulator, which swaps that file for a
 // stand-in, runs these as the board does. The list itself is watch_list.cpp.
 #include "detection.h"
 #include "ignore_list.h"
 #include <Arduino.h>
+#include <string.h>
+
+// ---- the drones' Remote ID ---------------------------------------------------
+DetectionEngine::RidRec& DetectionEngine::ridFor(const uint8_t* mac) {
+    uint8_t pick = 0;
+    for (uint8_t i = 0; i < RID_N; i++) {
+        if (_rid[i].used && memcmp(_rid[i].mac, mac, 6) == 0) { _rid[i].at = millis(); return _rid[i]; }
+        // Otherwise an empty place, or the one quiet the longest. The first
+        // of two empty ones wins, so a lone drone is always the first record.
+        if (_rid[pick].used && (!_rid[i].used || (int32_t)(_rid[i].at - _rid[pick].at) < 0)) pick = i;
+    }
+    RidRec& r = _rid[pick];
+    r.used = false;                 // nobody reads it as the old aircraft meanwhile
+    RemoteId::reset(r.info);
+    memcpy(r.mac, mac, 6);
+    r.at = millis();
+    r.used = true;
+    return r;
+}
+
+void DetectionEngine::mergeRemoteId(const uint8_t* mac, const uint8_t* payload, uint16_t len) {
+    RemoteId::Info heard;           // decoded first: an advert that is not a drone's takes no place
+    if (mac && payload && RemoteId::merge(payload, len, heard, millis())) mergeRemoteId(mac, heard);
+}
+
+void DetectionEngine::mergeRemoteId(const uint8_t* mac, const RemoteId::Info& heard) {
+    if (!mac) return;
+    RidRec& r = ridFor(mac);
+    RemoteId::absorb(r.info, heard);
+    r.info.at = r.at;
+}
+
+const RemoteId::Info* DetectionEngine::remoteId(const uint8_t* mac) const {
+    const RidRec* best = nullptr;
+    for (const RidRec& r : _rid) {
+        if (!r.used || (mac && memcmp(r.mac, mac, 6) != 0)) continue;
+        if (!best || (int32_t)(r.at - best->at) > 0) best = &r;
+    }
+    return best ? &best->info : nullptr;
+}
 
 bool DetectionEngine::watchBle(const uint8_t* mac, const char* name, DetectionType t) {
     return WatchList::add(mac, true, (name && name[0]) ? name : "Unnamed device", t, millis()) >= 0;

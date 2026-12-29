@@ -14,6 +14,8 @@ static const uint8_t AD_SERVICE_DATA_16 = 0x16;
 static const uint16_t ODID_UUID         = 0xFFFA;
 static const uint8_t ODID_APP_CODE      = 0x0D;
 static const uint8_t MSG_SIZE           = 25;
+static const uint8_t MSG_PACK           = 0xF;   // several messages in one
+static const uint8_t PACK_MAX           = 9;
 
 // Message types live in the TOP nibble of byte 0. The bottom nibble is the
 // protocol version, which we do not check: the field layouts this reads
@@ -66,6 +68,12 @@ const char* uaTypeName(uint8_t t) {
 
 void reset(Info& out) { out = Info(); }
 
+void absorb(Info& into, const Info& from) {
+    if (from.haveBasic) { into.haveBasic = true; into.uaType = from.uaType; memcpy(into.serial, from.serial, sizeof into.serial); }
+    if (from.haveLoc)   { into.haveLoc = true; into.lat = from.lat; into.lon = from.lon; into.altM = from.altM; }
+    if (from.haveOperator) { into.haveOperator = true; into.opLat = from.opLat; into.opLon = from.opLon; }
+}
+
 // Decodes one 25-byte message body into `out`.
 static bool mergeMessage(const uint8_t* m, Info& out, uint32_t now) {
     const uint8_t type = (uint8_t)((m[0] >> 4) & 0x0F);
@@ -111,18 +119,30 @@ static bool mergeMessage(const uint8_t* m, Info& out, uint32_t now) {
         return true;
     }
 
-    // Auth, Self-ID, Operator-ID and Message Pack all reach here. Pack
-    // (0xF) is the one worth naming: it wraps several messages at once and
-    // is what the WiFi Beacon form uses, but it does not fit in a 31-byte
-    // legacy advert, so nothing that arrives on this path can be one.
+    // Auth, Self-ID and Operator-ID reach here. A Message Pack never does:
+    // mergePack() opens those.
     return false;
 }
 
-// The Remote ID service data in a legacy advert: the pointer just past the
+// A Message Pack: a header byte (0xF in the top nibble), the size of one
+// message (25), how many follow (1-9), then the messages back to back. Both
+// WiFi forms carry one, and so does a Bluetooth 5 advert. `room` is how many
+// bytes are really there.
+static bool mergePack(const uint8_t* pack, uint16_t room, Info& out, uint32_t now) {
+    if (room < 3 || ((pack[0] >> 4) & 0x0F) != MSG_PACK || pack[1] != MSG_SIZE) return false;
+    uint8_t n = pack[2];
+    if (n > PACK_MAX) n = PACK_MAX;
+    // Only the messages it really holds.
+    if (3u + (uint16_t)n * MSG_SIZE > room) n = (uint8_t)((room - 3) / MSG_SIZE);
+    for (uint8_t k = 0; k < n; k++) mergeMessage(pack + 3 + k * MSG_SIZE, out, now);
+    return true;
+}
+
+// The Remote ID service data in an advert: the pointer just past the
 // AD type (UUID, app code, counter, message) and its size, or null.
-static const uint8_t* findServiceData(const uint8_t* payload, uint8_t len, uint8_t& size) {
+static const uint8_t* findServiceData(const uint8_t* payload, uint16_t len, uint8_t& size) {
     if (!payload || len < 4) return nullptr;
-    uint8_t i = 0;
+    uint16_t i = 0;
     while (i < len) {
         const uint8_t adLen = payload[i];
         if (adLen == 0) break;
@@ -135,25 +155,21 @@ static const uint8_t* findServiceData(const uint8_t* payload, uint8_t len, uint8
             size = adSize;
             return adData;
         }
-        i = (uint8_t)(i + 1 + adLen);
+        i = (uint16_t)(i + 1 + adLen);
     }
     return nullptr;
 }
 
-bool present(const uint8_t* payload, uint8_t len) {
+bool present(const uint8_t* payload, uint16_t len) {
     uint8_t size = 0;
     return findServiceData(payload, len, size) != nullptr;
 }
 
 // ---- the WiFi Beacon form -------------------------------------------------
 // A vendor-specific element (ID 221) under the ASD-STAN OUI FA:0B:BC, OUI
-// type 0x0D, then a counter and a Message Pack: a header byte (type 0xF in
-// the top nibble), the size of one message (25), how many follow (1-9),
-// then the messages themselves back to back.
+// type 0x0D, then a counter and a Message Pack.
 static const uint8_t IE_VENDOR = 221;
 static const uint8_t ASD_OUI[3] = { 0xFA, 0x0B, 0xBC };
-static const uint8_t MSG_PACK = 0xF;
-static const uint8_t PACK_MAX = 9;
 
 bool mergeBeacon(const uint8_t* ies, uint16_t len, Info& out, uint32_t now) {
     if (!ies) return false;
@@ -163,27 +179,51 @@ bool mergeBeacon(const uint8_t* ies, uint16_t len, Info& out, uint32_t now) {
         const uint8_t* body = ies + i + 2;
         if ((uint32_t)i + 2u + ieLen > len) break;       // runs off the frame: stop
         // OUI (3), OUI type, counter, pack header, message size, count.
-        if (id == IE_VENDOR && ieLen >= 8 && memcmp(body, ASD_OUI, 3) == 0 && body[3] == ODID_APP_CODE) {
-            const uint8_t* pack = body + 5;
-            const uint8_t  room = (uint8_t)(ieLen - 5);
-            if (((pack[0] >> 4) & 0x0F) != MSG_PACK || pack[1] != MSG_SIZE) return false;
-            uint8_t n = pack[2];
-            if (n > PACK_MAX) n = PACK_MAX;
-            // Only the messages the element really holds.
-            if (3u + (uint16_t)n * MSG_SIZE > room) n = (uint8_t)((room - 3) / MSG_SIZE);
-            for (uint8_t k = 0; k < n; k++) mergeMessage(pack + 3 + k * MSG_SIZE, out, now);
-            return true;
-        }
+        if (id == IE_VENDOR && ieLen >= 8 && memcmp(body, ASD_OUI, 3) == 0 && body[3] == ODID_APP_CODE)
+            return mergePack(body + 5, (uint16_t)(ieLen - 5), out, now);
         i = (uint16_t)(i + 2 + ieLen);
     }
     return false;
 }
 
-bool merge(const uint8_t* payload, uint8_t len, Info& out, uint32_t now) {
-    // UUID, app code, counter, then the message itself.
+// ---- the WiFi NAN form ------------------------------------------------------
+// A public action frame (category 4, action 9) under the WiFi Alliance's OUI,
+// type 0x13: NAN service discovery. Then attributes, each an ID, a 16-bit
+// little-endian length and its body. The Service Descriptor (3) for the
+// service "org.opendroneid.remoteid" -- the six bytes are that name's hash --
+// holds a counter and a Message Pack.
+static const uint8_t NAN_SDF[6]  = { 0x04, 0x09, 0x50, 0x6F, 0x9A, 0x13 };
+static const uint8_t NAN_ODID[6] = { 0x88, 0x69, 0x19, 0x9D, 0x92, 0x09 };
+
+bool mergeNan(const uint8_t* body, uint16_t len, Info& out, uint32_t now) {
+    if (!body || len < sizeof NAN_SDF || memcmp(body, NAN_SDF, sizeof NAN_SDF) != 0) return false;
+    uint16_t i = sizeof NAN_SDF;
+    while ((uint32_t)i + 3u <= len) {
+        const uint16_t aLen = rd16(body + i + 1);
+        const uint8_t* a = body + i + 3;
+        if ((uint32_t)i + 3u + aLen > len) break;        // runs off the frame: stop
+        // Service ID (6), instance, requestor, control, info length, counter.
+        // Control 0x10 says service info follows directly; 0x4C are the
+        // optional fields that would sit in between, which the standard's
+        // form never has.
+        if (body[i] == 0x03 && aLen >= 11 && memcmp(a, NAN_ODID, 6) == 0 && (a[8] & 0x5C) == 0x10) {
+            const uint8_t info = a[9];
+            if (info < 1 || 10u + info > aLen) return false;
+            return mergePack(a + 11, (uint16_t)(info - 1), out, now);
+        }
+        i = (uint16_t)(i + 3 + aLen);
+    }
+    return false;
+}
+
+bool merge(const uint8_t* payload, uint16_t len, Info& out, uint32_t now) {
+    // UUID, app code, counter, then the message itself, or a pack of them
+    // where the advert is a Bluetooth 5 one with the room.
     uint8_t size = 0;
     const uint8_t* d = findServiceData(payload, len, size);
-    if (!d || size < 4 + MSG_SIZE) return false;
+    if (!d) return false;
+    if (size > 4 + MSG_SIZE && ((d[4] >> 4) & 0x0F) == MSG_PACK) return mergePack(d + 4, (uint16_t)(size - 4), out, now);
+    if (size < 4 + MSG_SIZE) return false;
     return mergeMessage(d + 4, out, now);
 }
 

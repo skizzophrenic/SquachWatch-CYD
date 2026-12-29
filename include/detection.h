@@ -363,15 +363,17 @@ public:
     // call for every advert; it returns immediately for anything that is
     // not a Remote ID message.
     //
-    // Only ONE aircraft is kept, the most recent, and it resets whenever a
-    // different MAC starts talking. A drone sends Basic ID, Location and
-    // System as separate adverts, so a single accumulating record is what
-    // turns three partial messages into one useful answer -- and one
-    // record is the right number for a screen this size, where the
-    // question is "what is that thing" rather than "catalogue the sky".
-    void mergeRemoteId(const uint8_t* mac, const uint8_t* payload, uint8_t len);
-    const RemoteId::Info& remoteId() const { return _rid; }
-    const uint8_t*        remoteIdMac() const { return _ridMac; }
+    // The last three aircraft are kept, by address. A drone sends Basic ID,
+    // Location and System as separate adverts, so a record that accumulates
+    // is what turns three partial messages into one useful answer. Three,
+    // because one drone can talk over WiFi and Bluetooth at once under two
+    // addresses, and one record between them never held a whole answer.
+    void mergeRemoteId(const uint8_t* mac, const uint8_t* payload, uint16_t len);
+    void mergeRemoteId(const uint8_t* mac, const RemoteId::Info& heard);
+    // What is known of that aircraft, or nullptr. No mac: the latest one.
+    const RemoteId::Info* remoteId(const uint8_t* mac = nullptr) const;
+    // The same from the WiFi task, which only leaves a note for the loop.
+    void postDrone(const uint8_t* mac, int8_t rssi, uint8_t channel, const RemoteId::Info& heard);
 
     // Called from the BT Classic inquiry callback when a name match hits.
     void postBtClassic(Detection d);
@@ -867,9 +869,13 @@ private:
     }
     void checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel);
 
-    // The most recently decoded Remote ID broadcast, and whose it is.
-    RemoteId::Info _rid;
-    uint8_t        _ridMac[6] = {0, 0, 0, 0, 0, 0};
+    // The aircraft heard lately, and one note from the WiFi task: written
+    // there while empty, read and emptied by the loop.
+    static const uint8_t RID_N = 3;
+    struct RidRec { uint8_t mac[6]; bool used; uint32_t at; RemoteId::Info info; };
+    RidRec        _rid[RID_N] = {};
+    RidRec        _ridIn = {};
+    RidRec&       ridFor(const uint8_t* mac);
 
     // Detection log
     Detection  _log[LOG_CAP];

@@ -71,9 +71,9 @@ const char* explain(DetectionType t) {
 
 const char* explainLive(DetectionType t, const DetectionEngine& eng, const uint8_t* mac) {
     if (t != DetectionType::DRONE) return explain(t);
-    if (mac && memcmp(mac, eng.remoteIdMac(), 6) != 0) return explain(t);
-
-    const RemoteId::Info& rid = eng.remoteId();
+    const RemoteId::Info* known = eng.remoteId(mac);
+    if (!known) return explain(t);
+    const RemoteId::Info& rid = *known;
     if (!rid.haveBasic && !rid.haveLoc && !rid.haveOperator) return explain(t);
 
     // Replaces the paragraph rather than appending to it: Theme::wrapText

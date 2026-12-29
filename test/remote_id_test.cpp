@@ -146,5 +146,50 @@ int main() {
     RemoteId::Info e2;
     ck("another vendor's element is not", !RemoteId::mergeBeacon(wps, 9, e2, 1));
 
+    suite("mergeNan(): the WiFi NAN form");
+    // A service discovery frame's body: public action, the WiFi Alliance's
+    // OUI, then a Service Descriptor for org.opendroneid.remoteid whose info
+    // is a counter and the same two-message pack, then its extension.
+    const uint8_t* pack = ies + 6 + 2 + 5; const uint16_t packLen = 3 + 2 * 25;
+    ies[6 + 2 + 5 + 2] = 2;
+    uint8_t nan[128]; uint16_t m2 = 0;
+    const uint8_t sdf[6] = { 0x04, 0x09, 0x50, 0x6F, 0x9A, 0x13 }, svc[6] = { 0x88, 0x69, 0x19, 0x9D, 0x92, 0x09 };
+    memcpy(nan, sdf, 6); m2 = 6;
+    const uint16_t lead = m2;                       // another attribute may come first
+    nan[m2++] = 0x01; put16(nan + m2, 3); m2 += 2; nan[m2++] = 9; nan[m2++] = 9; nan[m2++] = 9;
+    const uint16_t sda = m2;
+    nan[m2++] = 0x03; put16(nan + m2, (uint16_t)(10 + 1 + packLen)); m2 += 2;
+    memcpy(nan + m2, svc, 6); m2 += 6; nan[m2++] = 1; nan[m2++] = 0; nan[m2++] = 0x10; nan[m2++] = (uint8_t)(1 + packLen);
+    nan[m2++] = 0x42; memcpy(nan + m2, pack, packLen); m2 += packLen;
+    nan[m2++] = 0x0E; put16(nan + m2, 4); m2 += 2; nan[m2++] = 1; put16(nan + m2, 0x0200); m2 += 2; nan[m2++] = 0x42;
+    RemoteId::Info f;
+    ck("a drone's service discovery is read", RemoteId::mergeNan(nan, m2, f, 1));
+    ck("its serial", f.haveBasic && strcmp(f.serial, "BEACONDRONE-7") == 0);
+    ckf("its place", f.lat, 51.5f, 0.00002f);
+    int cut = 0;
+    for (uint16_t k = 0; k < sda + 3 + 11 + packLen; k++) { RemoteId::Info g; if (RemoteId::mergeNan(nan, k, g, 1)) cut++; }
+    ck("cut short anywhere, it is refused", cut == 0);
+    RemoteId::Info g2;
+    nan[sda + 3] ^= 1; ck("another NAN service is not a drone", !RemoteId::mergeNan(nan, m2, g2, 1)); nan[sda + 3] ^= 1;
+    nan[5] = 0x18;     ck("nor another kind of action frame", !RemoteId::mergeNan(nan, m2, g2, 1));   nan[5] = 0x13;
+    nan[sda + 3 + 9] = 0; ck("nor one with no info in it", !RemoteId::mergeNan(nan, m2, g2, 1));
+    nan[sda + 3 + 9] = 255; ck("nor one whose info runs past its attribute", !RemoteId::mergeNan(nan, m2, g2, 1));
+    ck("nothing written by any of them", !g2.haveBasic && !g2.haveLoc && !g2.haveOperator);
+    (void)lead;
+
+    suite("merge(): a Bluetooth 5 advert's pack");
+    uint8_t ext[96]; ext[0] = (uint8_t)(1 + 2 + 1 + 1 + packLen); ext[1] = 0x16; ext[2] = 0xFA; ext[3] = 0xFF; ext[4] = 0x0D; ext[5] = 7;
+    memcpy(ext + 6, pack, packLen);
+    RemoteId::Info h;
+    ck("present", RemoteId::present(ext, (uint16_t)(6 + packLen)));
+    ck("both messages in one advert", RemoteId::merge(ext, (uint16_t)(6 + packLen), h, 1) && h.haveBasic && h.haveLoc);
+    ck("cut short, refused", !RemoteId::merge(ext, 40, h, 1));
+
+    suite("absorb(): one aircraft from several frames");
+    RemoteId::Info into, part; into.haveBasic = true; strcpy(into.serial, "KEEP-ME");
+    part.haveOperator = true; part.opLat = 1.5f;
+    RemoteId::absorb(into, part);
+    ck("what was known stays, what is new is added", into.haveBasic && !strcmp(into.serial, "KEEP-ME") && into.haveOperator && into.opLat == 1.5f && !into.haveLoc);
+
     return report();
 }

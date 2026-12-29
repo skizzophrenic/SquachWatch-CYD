@@ -10,9 +10,10 @@
  *
  * What it forwards, once SNIFF_ON:
  *   - management frames of the kinds the detector reads (beacon, probe
- *     request, deauthentication, disassociation), whole, up to SNIFF_MAX
- *     bytes, so the P4 can parse SSIDs, Remote ID elements, a pwnagotchi's
- *     payload and RSN elements exactly as every other board does;
+ *     request, deauthentication, disassociation, and a drone's NAN service
+ *     discovery), whole, up to SNIFF_MAX bytes, so the P4 can parse SSIDs,
+ *     Remote ID, a pwnagotchi's payload and RSN elements exactly as every
+ *     other board does;
  *   - data frames as their 24-byte header only, and at most one per source
  *     address per DATA_HOLD ms, which is all the detector wants from them
  *     (two addresses to look up) -- a busy channel would otherwise swamp
@@ -28,6 +29,9 @@
 #include "esp_log.h"
 #include "esp_wifi.h"
 #include "esp_timer.h"
+#include "esp_attr.h"
+#include "esp_system.h"
+#include "esp_ota_ops.h"
 #include "esp_hosted_peer_data.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -43,7 +47,8 @@ static const char *TAG = "squach";
 /* Slave -> host */
 #define EVT_ACK         0x5180   /* u16 cmd, i32 status */
 #define EVT_HELLO       0x5181   /* the tag below, plus u8 sniffing */
-#define SQUACH_TAG      "squach-sniff 3"   /* 2: also the CSI sensing extension (sense_c6.cpp); 3: also SPECTRUM (squach_spec.c) */
+#define SQUACH_TAG      "squach-sniff 4"   /* 2: also the CSI sensing extension (sense_c6.cpp); 3: also SPECTRUM (squach_spec.c);
+                                             4: drones over WiFi NAN, and ESP-IDF 5.4.5's WiFi library (a bad beacon could crash the older one) */
 #define EVT_FRAME       0x5200   /* sniff_evt_t + frame bytes */
 #define EVT_STATS       0x5201   /* every second while sniffing */
 
@@ -106,6 +111,13 @@ static bool data_seen(const uint8_t *mac) {
     return false;
 }
 
+/* A NAN service discovery frame: a public action frame (4, 9) under the WiFi
+ * Alliance's OUI, type 0x13. The only action frame the detector reads. */
+static bool is_nan(const uint8_t *body, uint16_t n) {
+    static const uint8_t SDF[6] = { 0x04, 0x09, 0x50, 0x6F, 0x9A, 0x13 };
+    return n >= sizeof SDF && memcmp(body, SDF, sizeof SDF) == 0;
+}
+
 /* In the WiFi task: decide fast, copy little, hand off. */
 static void rx_cb(void *buf, wifi_promiscuous_pkt_type_t kind) {
     if (!s_on) return;
@@ -117,7 +129,8 @@ static void rx_cb(void *buf, wifi_promiscuous_pkt_type_t kind) {
     const uint8_t type = (fc0 & 0x0C) >> 2, sub = (fc0 & 0xF0) >> 4;
     uint16_t take;
     if (type == 0) {
-        if (!(sub == 8 || sub == 4 || sub == 12 || sub == 10)) return;   /* beacon, probe req, deauth, disassoc */
+        if (!(sub == 8 || sub == 4 || sub == 12 || sub == 10 ||          /* beacon, probe req, deauth, disassoc */
+              (sub == 13 && is_nan(p->payload + 24, len - 24)))) return;
         take = len > SNIFF_MAX ? SNIFF_MAX : len;
     } else if (type == 2) {
         /* Both addresses matter to the detector, but one hold per source is
@@ -204,7 +217,34 @@ static void on_hop(uint32_t id, const uint8_t *d, size_t n, void *ctx) {
     ack(CMD_HOP, ESP_OK);
 }
 
+/* The way back. The C6's bootloader has no rollback, so an image that crashes
+ * on its way up would do it forever, and only soldered wires reach the chip
+ * then. This runs first thing in app_main: it counts starts that followed a
+ * crash and never got as far as a hello. On the fourth it hands the chip back
+ * to the other slot, where the image before this one still is (an update is
+ * always written to the slot not in use). The host then sees an older tag and
+ * offers the update again. The memory outlives a crash, not a power cut, which
+ * is what is wanted: a clean start counts from zero. */
+#define GUARD_MAGIC 0x53514744u   /* "SQGD" */
+#define GUARD_TRIES 4
+static RTC_NOINIT_ATTR uint32_t s_guardMagic, s_guardN;
+
+void squach_guard(void) {
+    const esp_reset_reason_t why = esp_reset_reason();
+    const bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
+    if (!crashed || s_guardMagic != GUARD_MAGIC) { s_guardMagic = GUARD_MAGIC; s_guardN = 0; return; }
+    if (++s_guardN < GUARD_TRIES) return;
+    s_guardN = 0;
+    const esp_partition_t *other = esp_ota_get_next_update_partition(NULL);
+    /* Checks the whole image before it switches: an empty slot is refused. */
+    if (other && esp_ota_set_boot_partition(other) == ESP_OK) {
+        ESP_LOGE(TAG, "four crashes on the way up: back to the image in %s", other->label);
+        esp_restart();
+    }
+}
+
 static void on_hello(uint32_t id, const uint8_t *d, size_t n, void *ctx) {
+    s_guardN = 0;   /* it came all the way up */
     struct __attribute__((packed)) { char tag[16]; uint8_t on; uint8_t sensing; } h;
     memset(&h, 0, sizeof h); strncpy(h.tag, SQUACH_TAG, sizeof h.tag - 1); h.on = s_on; h.sensing = squach_sense_on();
     esp_hosted_send_custom_data(EVT_HELLO, (const uint8_t *)&h, sizeof h);

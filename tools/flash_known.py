@@ -118,6 +118,16 @@ PIO  = os.path.join(PENV, "pio.exe")
 C5_PY = os.path.join(os.path.expanduser("~"), ".pioarduino", "penv", "Scripts", "python.exe")
 
 
+def pioarduino_core(env):
+    """The folder a pioarduino board builds from. The C5 boards and the Tab5 pin
+    different releases (platformio.ini says why), and one folder for both would
+    download a gigabyte again at every switch, so the C5s get their own when it
+    is there."""
+    home = os.path.expanduser("~")
+    c5 = os.path.join(home, ".pioarduino313")
+    return c5 if env != "tab5" and os.path.isdir(c5) else os.path.join(home, ".pioarduino")
+
+
 def read_mac(port):
     mac = read_mac_with(PY, port)
     # The penv does not always have esptool as a module ("No module named
@@ -164,7 +174,7 @@ def next_twins():
 def flash_c5_updater(port, env):
     """The 8 MB C5 boards' updater layout (partitions_updater_8mb.csv): both
     programs, built by the C5's own toolchain and written with its esptool."""
-    core = os.path.join(os.path.expanduser("~"), ".pioarduino")
+    core = pioarduino_core(env)
     pio  = os.path.join(core, "penv", "Scripts", "pio.exe")
     if not os.path.exists(pio):
         sys.exit("the C5 builds from %s; make that venv first (pip install pioarduino)" % pio)
@@ -271,7 +281,7 @@ def main():
         # board (2026-10-02). It lives in a core dir of its own, and its
         # installer refuses an MSys shell, so MSYSTEM is dropped from the
         # environment it sees.
-        core = os.path.join(os.path.expanduser("~"), ".pioarduino")
+        core = pioarduino_core(env)
         pio  = os.path.join(core, "penv", "Scripts", "pio.exe")
         if not os.path.exists(pio):
             sys.exit("the C5 builds from %s; make that venv first (pip install pioarduino)" % pio)

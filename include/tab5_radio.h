@@ -80,6 +80,14 @@ bool        needsUpdate();
 uint8_t     updateTries();
 bool        update(void (*progress)(uint32_t done, uint32_t total), char* why, size_t whyLen);
 uint32_t    imageSize();
+//   offerCurrentUpdate(): this radio works, but its image is older than the one
+//     carried here ("squach-sniff 4" is built on the WiFi library that no
+//     longer crashes on a malformed beacon). True when it should be offered
+//     this boot. LATER (laterCurrentUpdate) keeps the radio running and rests
+//     the question for ten starts; two writes that left the old image in place
+//     end it, for this version of the image.
+bool        offerCurrentUpdate();
+void        laterCurrentUpdate(bool rest);
 
 // The sniff protocol. Each returns false when the link is down or the send
 // was refused. The ACK arrives later, on the receive task (see Stats).
