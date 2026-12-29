@@ -647,6 +647,14 @@ namespace Settings {
     const char* banterName();
     void        cycleBanter();
     float       banterScale();
+    // TEXT SPEED, on the FONTS page: how long words stay up, for anybody who
+    // wants longer to read them. 0 NORMAL, 1 SLOW (half as long again), 2
+    // SLOWER (twice as long). His bubbles, the pets', pop-up notes, alert
+    // cards, and the NEWSROOM's own clock, which slows a scene with its words.
+    uint8_t     textSpeed();
+    const char* textSpeedName();
+    void        cycleTextSpeed();
+    uint32_t    readingMs(uint32_t ms);   // a time meant for reading, at that speed
     const char* lightIdleName();
     uint8_t     lightColor();            // 0 THEME, 1..9 fixed colours, 10 BACKGROUND
     void        cycleLightColor();

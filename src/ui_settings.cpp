@@ -318,6 +318,7 @@ static uint8_t soundEvRows(SettingsRow* out) {
 static const SettingsRow FONT_ROWS[] = {
     SettingsRow::FONT_MENUS, SettingsRow::FONT_TEXT, SettingsRow::FONT_BUTTONS, SettingsRow::FONT_BUBBLES,
     SettingsRow::FONT_PETS, SettingsRow::FONT_XP, SettingsRow::FONT_TERMINAL,
+    SettingsRow::TEXT_SPEED,
 };
 static const uint8_t FONT_ROWS_N = sizeof(FONT_ROWS) / sizeof(FONT_ROWS[0]);
 static bool isFontRow(SettingsRow r) {
@@ -613,6 +614,7 @@ static RowGroupId groupFor(SettingsRow r) {
         case SettingsRow::FONT_XP:
         case SettingsRow::FONT_PETS:
         case SettingsRow::FONT_TERMINAL:
+        case SettingsRow::TEXT_SPEED:
         case SettingsRow::FONT_PREVIEW:
             return RowGroupId::FONTS;
         case SettingsRow::SERIOUS:
@@ -2462,6 +2464,7 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
         case SettingsRow::FONT_XP:      label = "TOP BOXES"; value = nullptr; break;
         case SettingsRow::FONT_PETS:    label = "PETS"; value = nullptr; break;
         case SettingsRow::FONT_TERMINAL: label = "TERMINAL"; value = nullptr; break;
+        case SettingsRow::TEXT_SPEED:   label = "TEXT SPEED"; value = Settings::textSpeedName(); break;
         case SettingsRow::FONT_PREVIEW: label = "PREVIEW"; value = nullptr; break;
         case SettingsRow::BACK:
             label = "< BACK";
@@ -2533,6 +2536,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::ALERT_MOTION:   return Settings::alertAnimate();
         case SettingsRow::ALERT_DESK:     return Settings::alertSunset();
         case SettingsRow::ALERT_STYLE:    return Settings::alertSkin() == Settings::defaultAlertSkin();
+        case SettingsRow::TEXT_SPEED:     return Settings::textSpeed() == 0;
         case SettingsRow::BANTER:         return Settings::banter() == 2;
         case SettingsRow::CLOCK_FORMAT:   return !Settings::clock24Hour();
         case SettingsRow::UPDATE_CHECK:   return Settings::updateCheck();
@@ -2568,6 +2572,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::ALERT_MOTION:   if (!rowIsDefault(r)) Settings::toggleAlertAnimate(); break;
         case SettingsRow::ALERT_DESK:     if (!rowIsDefault(r)) Settings::toggleAlertSunset(); break;
         case SettingsRow::ALERT_STYLE:    while (!rowIsDefault(r) && guard++ < 24) Settings::cycleAlertSkin(false); break;
+        case SettingsRow::TEXT_SPEED:     while (!rowIsDefault(r) && guard++ < 4) Settings::cycleTextSpeed(); break;
         case SettingsRow::BANTER:         while (!rowIsDefault(r) && guard++ < 8) Settings::cycleBanter(); break;
         case SettingsRow::CLOCK_FORMAT:   if (!rowIsDefault(r)) Settings::toggleClock24Hour(); break;
         case SettingsRow::UPDATE_CHECK:   if (!rowIsDefault(r)) Settings::toggleUpdateCheck(); break;

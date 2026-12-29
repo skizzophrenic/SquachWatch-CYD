@@ -305,6 +305,8 @@ static bool    s_newsFeed     = false;   // NEWS FEED: real headlines at boot, o
 static uint8_t s_timeZone     = 10;   // UTC in Clock's table
 static bool    s_tzChosen     = false;
 static const char* const LIGHT_IDLE_NAMES[]  = { "OFF", "BREATHE", "SOLID" };
+static const char* const TEXT_SPEED_NAMES[] = { "NORMAL", "SLOW", "SLOWER" };
+static uint8_t s_textSpeed = 0;
 static const char* const BANTER_NAMES[]      = { "IMPORTANT", "LESS", "NORMAL", "MORE" };
 static const float       BANTER_SCALE[]      = { 2.5f, 2.5f, 1.0f, 0.5f };
 static uint8_t s_banter = 2;   // NORMAL: what every board did before the row existed
@@ -928,6 +930,8 @@ void load() {
     s_lightMsgs    = s_prefs.getBool("ltMsg", true);
     s_lightIdle    = s_prefs.getUChar("ltIdle", 1);
     s_banter       = s_prefs.getUChar("banter", 2);
+    s_textSpeed    = s_prefs.getUChar("txtspd", 0);
+    if (s_textSpeed > 2) s_textSpeed = 0;
     if (s_banter > 3) s_banter = 2;
     s_lightColor   = s_prefs.getUChar("ltColor", 0);
     // Seven steps since v1.25: two dimmer ones went in under the old five,
@@ -1330,6 +1334,10 @@ void toggleLightAlerts()   { s_lightAlerts = !s_lightAlerts; s_prefs.putBool("lt
 void toggleLightMessages() { s_lightMsgs = !s_lightMsgs;     s_prefs.putBool("ltMsg", s_lightMsgs); }
 void cycleLightIdle()      { s_lightIdle = (uint8_t)((s_lightIdle + 1) % 3);            s_prefs.putUChar("ltIdle", s_lightIdle); }
 uint8_t     banter()       { return s_banter; }
+uint8_t     textSpeed()     { return s_textSpeed; }
+const char* textSpeedName() { return TEXT_SPEED_NAMES[s_textSpeed]; }
+void        cycleTextSpeed(){ s_textSpeed = (uint8_t)((s_textSpeed + 1) % 3); s_prefs.putUChar("txtspd", s_textSpeed); }
+uint32_t    readingMs(uint32_t ms) { return ms + ms * s_textSpeed / 2; }
 const char* banterName()   { return BANTER_NAMES[s_banter > 3 ? 2 : s_banter]; }
 float       banterScale()  { return BANTER_SCALE[s_banter > 3 ? 2 : s_banter]; }
 // Quiet to loud: IMPORTANT, LESS, NORMAL, MORE, round again.
@@ -1678,7 +1686,7 @@ void restoreDefaults() {
     // Forget the saved values and read them again: load() already knows what
     // each one starts as on this board, so there is no second list to drift.
     static const char* const KEYS[] = {
-        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "detwords", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter",
+        "pal", "bigbtn", "btnlook", "bg", "bglock", "bri", "rotlock", "aura", "detxp", "detwords", "lavalamp", "seasonal", "askin", "amotion", "asunset", "sqsize", "banter", "txtspd",
         "deskBg", "clkfont", "clksize", "clkbg", "clk24", "dskabig", "dskafull", "crwdesk", "dskcrwd", "dskvisit",
         "autoquiet", "conf", "boring", "serlook", "serlog", "privacy", "extscr", "qTrack", "wifi5", "updChk", "news", "sdsave",
         "typemask", "typecount", "recorders",

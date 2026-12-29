@@ -323,6 +323,10 @@ Under **Settings > TROPHIES**: the SQUACHY-DEX (a card per detection type with y
 
 **Can I change how the buttons look?** Yes: **Settings > SCREEN > BUTTON STYLE** has six, and CLASSIC is the plain outlines from before.
 
+**The words go by too fast.** **Settings > SCREEN > TEXT SIZE > TEXT SPEED**: SLOW keeps everything up half as long again, SLOWER twice as long. It covers his bubbles, the pets, pop-up notes, alert cards and the NEWSROOM. The remote's SPEED button still works on top of it.
+
+**Why did my CYD get quicker a minute after I installed it?** The classic boards can read their memory chip twice as fast, but not every chip on every board can keep up. So yours checks: about twenty seconds after it starts, it quietly reads its whole program at both speeds and compares. If every piece matches, it switches over and stays that way. If anything doesn't, it stays at the normal speed. It always starts at the normal speed, so a board can't get stuck. Type `FASTMEM` on the serial console to see what yours decided, or `FASTMEM OFF` to turn it off.
+
 **Don't want him?** Use **TERMINAL MODE**: the **MODE** button on the main screen, then **TERMINAL**. On the StickS3 it's **Settings > BEHAVIOR > TERMINAL MODE**. It used to be called BORING MODE. It swaps him for a dashboard built for the tool itself: a LOG you can sort by time, kind, device or signal, an AIR graph, COUNTS by kind and the LATEST catch, with WATCH, HUNT, INFO and IGNORE a tap away. Detection is exactly the same, and it stays that way through restarts. MODE and then SQUACHY brings him back.
 
 ## What's NEWSROOM?

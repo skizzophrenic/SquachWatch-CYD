@@ -217,6 +217,7 @@ static Step stepOf(SettingsRow r) {
         case SettingsRow::BUTTON_LOOK: return Settings::cycleButtonLook; case SettingsRow::DET_STYLE: return Settings::cycleDetStyle;
         case SettingsRow::CONFIDENCE: return Settings::cycleMinConfidence; case SettingsRow::AUTO_QUIET: return Settings::cycleAutoQuiet;
         case SettingsRow::SQUACHY_SIZE: return Settings::cycleSquachySize; case SettingsRow::SHADES_COLOR: return Squachy::cycleShadesColor;
+        case SettingsRow::TEXT_SPEED: return Settings::cycleTextSpeed;
         case SettingsRow::BANTER: return Settings::cycleBanter;          case SettingsRow::PET: return Squachy::cyclePet;
         case SettingsRow::ENCOUNTERS: return Encounters::cycleLevel;     case SettingsRow::DESK_BACKGROUND: return Settings::cycleDeskBackground;
         case SettingsRow::CLOCK_FONT: return Settings::cycleClockFont;   case SettingsRow::CLOCK_SIZE: return Settings::cycleClockSize;

@@ -1225,7 +1225,7 @@ static void say(const char* line, uint32_t ms) {
     bubbleStart = millis();
     ms = tempo(ms);
     if (ms < PickLine::readMs(line)) ms = PickLine::readMs(line);   // to the end, at any speed
-    bubbleUntil = bubbleStart + ms;
+    bubbleUntil = bubbleStart + Settings::readingMs(ms);
     s_bubbleTone = s_nextTone;
     s_nextTone   = 0;
 }
@@ -2931,7 +2931,7 @@ static void advanceOnboarding(bool tapped) {
         return;
     }
     bubbleText  = obLine(s_onboardStep);
-    bubbleUntil = millis() + ONBOARD_STEP_MS;
+    bubbleUntil = millis() + Settings::readingMs(ONBOARD_STEP_MS);
 }
 
 static void startOnboardingInternal() {
@@ -2941,7 +2941,7 @@ static void startOnboardingInternal() {
     s_onboardStep   = 0;
     mood            = Mood::IDLE;
     bubbleText      = ONBOARD_LINES[0];
-    bubbleUntil     = millis() + ONBOARD_STEP_MS;
+    bubbleUntil     = millis() + Settings::readingMs(ONBOARD_STEP_MS);
 }
 
 void replayIntro() {
@@ -8150,7 +8150,7 @@ void tick(TFT_eSPI& t, int cx, int topY, int availHeight, uint32_t now,
         s_onboardActive = s_newsTip = true;
         s_onboardStep   = 0;
         bubbleText      = NEWSTIP_LINES[0];
-        bubbleUntil     = now + ONBOARD_STEP_MS;
+        bubbleUntil     = now + Settings::readingMs(ONBOARD_STEP_MS);
     }
 
     // Activity heat decays back to 0 on its own regardless of whether

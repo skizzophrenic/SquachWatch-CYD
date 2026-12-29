@@ -193,7 +193,7 @@ static uint32_t    s_tlBorn = 0;
 static bool        s_taValid = false, s_tSqWasThrown = false;
 static int         s_taCx = 0, s_taHalfW = 0, s_taBot = 0;
 
-static bool toastTalking() { return s_tLine && s_tShownMs < TOAST_TALK_MS; }
+static bool toastTalking() { return s_tLine && s_tShownMs < Settings::readingMs(TOAST_TALK_MS); }
 static void toastSay(const char* line, uint32_t now, bool caught) {
     s_tShownMs = 0;
     s_tLine = line; s_tSaidAt = now ? now : 1; s_tCaught = caught; s_tAnswered = caught;

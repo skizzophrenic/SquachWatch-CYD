@@ -4081,8 +4081,10 @@ void uiSignalTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool ad
     if (!s_showLast) s_showClock = now;
     else {
         uint32_t dt = now - s_showLast; if (dt > 500) dt = 500;      // a stall is not a fast-forward
-        const uint32_t q = dt * ShowMem::speed() + s_showFrac;
-        s_showClock += q / 4; s_showFrac = (uint8_t)(q % 4);
+        // The remote's SPEED, over the owner's TEXT SPEED: a scene slows down
+        // with its words, so no line runs into the next.
+        const uint32_t den = 4u * (2 + Settings::textSpeed()), q = dt * ShowMem::speed() * 2 + s_showFrac;
+        s_showClock += q / den; s_showFrac = (uint8_t)(q % den);
     }
     s_showLast = now ? now : 1;
     if (s_demo && !s_demoT0) s_demoT0 = now ? now : 1;

@@ -4887,8 +4887,8 @@ static bool s_alertFromStrip = false;   // opened again from the police strip: n
 // comes again while it is up.
 static uint8_t s_policeRang = 0;
 static uint32_t alertStaysMs() {
-    if (uiAlertPolice()) return s_alertFromQueue ? ALERT_AUTO_DISMISS_MS : PoliceCard::STAYS_MS;
-    return s_alertFromQueue ? ALERT_QUEUED_DISMISS_MS : ALERT_AUTO_DISMISS_MS;
+    if (uiAlertPolice()) return Settings::readingMs(s_alertFromQueue ? ALERT_AUTO_DISMISS_MS : PoliceCard::STAYS_MS);
+    return Settings::readingMs(s_alertFromQueue ? ALERT_QUEUED_DISMISS_MS : ALERT_AUTO_DISMISS_MS);
 }
 // The sound of a police card again, ten and twenty seconds in, unless somebody
 // has closed it. Never one of a line of them, and by the same rules the first
@@ -14029,6 +14029,7 @@ void loop() {
                             else Squachy::cyclePet();
                             break;
                         case SettingsRow::BANTER:       Settings::cycleBanter(); break;
+                        case SettingsRow::TEXT_SPEED:   Settings::cycleTextSpeed(); break;
                         case SettingsRow::VIEW_DIARY:   enterDiary(); break;
                         case SettingsRow::BINGO:        enterBingo(); break;
                         case SettingsRow::DEX:          enterDex(); break;

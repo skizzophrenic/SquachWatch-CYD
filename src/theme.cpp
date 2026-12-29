@@ -1397,7 +1397,7 @@ void showToast(const char* head, const char* sub, uint16_t accent, uint32_t ms) 
     strncpy(s_toastSub, sub ? sub : "", sizeof(s_toastSub) - 1);
     s_toastSub[sizeof(s_toastSub) - 1] = 0;
     s_toastAccent = accent;
-    s_toastUntil  = millis() + ms;
+    s_toastUntil  = millis() + Settings::readingMs(ms);
 }
 
 bool toastUp(uint32_t now) { return s_toastUntil && (int32_t)(now - s_toastUntil) < 0; }

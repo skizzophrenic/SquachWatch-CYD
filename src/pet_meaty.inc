@@ -186,7 +186,7 @@ static const uint8_t MW_DANCE_N = sizeof(MW_DANCE) / sizeof(MW_DANCE[0]);
 static uint32_t mwDanceMs() { uint32_t s = 0; for (uint8_t i = 0; i < MW_DANCE_N; i++) s += MW_DANCE[i].ms; return s; }
 static uint32_t mwNextDance(uint32_t now) { return now + 50000 + (uint32_t)random(0, 25001); }
 
-static bool mwTalking() { return s_mLine && s_mShownMs < MW_TALK_MS; }
+static bool mwTalking() { return s_mLine && s_mShownMs < Settings::readingMs(MW_TALK_MS); }
 static void mwSay(const char* line, uint32_t now, bool caught) {
     s_mShownMs = 0;
     s_mLine = line; s_mSaidAt = now ? now : 1; s_mCaught = caught; s_mAnswered = caught;

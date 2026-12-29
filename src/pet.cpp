@@ -523,7 +523,7 @@ void noteCatch(uint8_t type) {
 // was up, still gets its full time once it can be seen.
 static uint32_t s_cShownMs = 0, s_cLastNow = 0;
 static bool     s_cFlung = false;           // this flight began with a throw, not a drop
-static bool clipTalking() { return s_cLine && s_cShownMs < CLIP_TALK_MS; }
+static bool clipTalking() { return s_cLine && s_cShownMs < Settings::readingMs(CLIP_TALK_MS); }
 // Squachy talks first. On the small boards the two balloons land on top of
 // each other, so C1iPPY's waits while Squachy's is up. His time only runs
 // while it shows, so the line still gets all of it, just later.
@@ -1244,7 +1244,7 @@ static void yetiTick(TFT_eSPI& t, uint32_t now, int screenW, int cx, int halfW, 
     case YPhase::TALK:
         // Squachy breaks into a dance next to him: he joins in. Badly.
         if (Squachy::dancing()) { s_yPhase = YPhase::DANCE; s_yDance = (uint8_t)random(0, 2); s_yAt = now; break; }
-        if (now - s_yAt >= YETI_TALK_MS) { s_yPhase = YPhase::OUT; s_yAt = now; }
+        if (now - s_yAt >= Settings::readingMs(YETI_TALK_MS)) { s_yPhase = YPhase::OUT; s_yAt = now; }
         break;
     case YPhase::DANCE:
         if (now - s_yAt >= (s_yDance ? YETI_FLOSS_MS : YETI_DISCO_MS)) { s_yPhase = YPhase::OUT; s_yAt = now; }

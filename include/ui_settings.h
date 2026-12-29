@@ -120,6 +120,7 @@ enum class SettingsRow : uint8_t {
     FONT_XP,         // on the FONTS page: the XP counter tiles, 1x or 2x
     FONT_PETS,       // on the FONTS page: the pets' balloons
     FONT_TERMINAL,   // on the FONTS page: TERMINAL MODE's LOG
+    TEXT_SPEED,      // on the FONTS page: how long words stay up
     FONT_PREVIEW,    // on the FONTS page: a sample of the last kind moved, at its size
     ALERT_CARD,      // on the APPEARANCE page: opens the ALERT CARD page
     ALERT_STYLE,     // on the ALERT CARD page: opens the style browser (a live card, arrows to step)
