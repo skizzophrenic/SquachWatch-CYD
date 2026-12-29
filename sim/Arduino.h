@@ -148,6 +148,7 @@ struct EspClass {
     const char* getChipModel(){ return "ESP32-SIM"; }
     uint8_t  getChipRevision(){ return 1; }
     uint32_t getCpuFreqMHz()  { return 240; }
+    void     restart()        {}      // nothing to restart: whoever asked carries on
 };
 inline EspClass ESP;
 #if defined(SQUACHSIM_PSRAM)   // a test build that takes the PSRAM paths
