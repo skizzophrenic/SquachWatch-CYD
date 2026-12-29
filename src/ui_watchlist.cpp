@@ -52,6 +52,11 @@ Who who(int r, uint32_t now) {
         a.days = WatchList::days(i);
         a.col  = seenText(i, now, a.stat, sizeof a.stat);
         if (WatchList::moved(i)) a.kind = "New address, same tag";
+        else if (a.type == DetectionType::UNKNOWN) {      // nothing better to call it, and what was typed can be checked
+            static char addr[18];                         // rows are drawn one at a time
+            Privacy::mac(addr, sizeof addr, WatchList::mac(i));
+            a.kind = addr;
+        }
     } else {
         const uint8_t i = (uint8_t)(r - watched());
         const char* n = ""; uint8_t dn = 0;
