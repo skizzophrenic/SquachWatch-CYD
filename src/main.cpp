@@ -11244,16 +11244,7 @@ static void chargeDraw(uint32_t now) {
     PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
     PANEL.setTextSize(2);
     PANEL.drawString("PRESS TO WAKE UP", w / 2, 114);
-    PANEL.setTextDatum(TL_DATUM);
-#if CHARGE_VOLTS
-    chargeDrawVolts(now, w, h);
-#endif
-#if !defined(FREENOVE_S3_35) && !defined(WS_S3_AMOLED175)
-    FramePush::busUnlock();
-#endif
-    panelShow();
-    return;
-#endif
+#else
 #if CHARGE_VOLTS
     const int up = 14, down = 14;             // room for the battery row between
 #else
@@ -11288,6 +11279,7 @@ static void chargeDraw(uint32_t now) {
     PANEL.setTextColor(Theme::GREEN, TFT_BLACK);
     PANEL.setTextSize(2);
     PANEL.drawString("TAP TO WAKE UP", w / 2, h / 2 + 72 + down);
+#endif
     PANEL.setTextDatum(TL_DATUM);
 #if CHARGE_VOLTS
     chargeDrawVolts(now, w, h);
