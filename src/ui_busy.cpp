@@ -2,10 +2,10 @@
 #include "ui_busy.h"
 #include "cold_ram.h"
 #include "ignore_list.h"
+#include "mesh_ui.h"
 #include "must_hear.h"
 #include "plain_words.h"
 #include "settings.h"
-#include "squachy.h"
 #include "theme.h"
 #include <Arduino.h>
 #include <stdio.h>
@@ -17,12 +17,6 @@ COLD_RAM Detection s_row[ROWS];
 COLD_CLEAR(s_row);
 uint8_t   s_n = 0, s_total = 0;
 
-struct Rect { int x, y, w, h; };
-Rect button(int i, int w, int h) {
-    const Theme::ButtonBarGeom g = Theme::computeButtonBar(w, h);
-    const int gap = 8, bw = (w - 3 * gap) / 2;
-    return { gap + i * (bw + gap), g.y, bw, g.h };
-}
 void ago(char* out, size_t n, uint32_t ms) {
     const uint32_t s = ms / 1000;
     if (s < 60)        snprintf(out, n, "%lu s ago", (unsigned long)s);
@@ -49,66 +43,41 @@ uint8_t uiBusyCollect(const DetectionEngine& eng, uint32_t since, uint32_t now) 
 }
 
 void uiBusyTick(TFT_eSPI& t, uint32_t now) {
-    const int w = t.width(), h = t.height();
-    const bool small = Theme::compact() || w < 200, big = Theme::large() && !small;
-    const Rect b0 = button(0, w, h);
-    t.fillRect(0, 0, w, h, Theme::BG);
+    const int w = t.width();
+    const bool small = Theme::compact() || w < 200;
+    int none = 0;
+    MeshUi::List l = MeshUi::list(t, 1, none, true);
+    const int show = s_n < l.fit ? s_n : l.fit, ih = small ? 7 : Theme::large() ? 16 : 12, lead = small ? 26 : ih * 3 + 10;
+    l.n = show;
+    MeshUi::page(t, now, MeshUi::headH());
     // Him on the left where the panel is wide enough to have a left.
-    int x = small ? 2 : 6;
+    int x = 0;
     if (w >= 300 && !small && !Settings::serious()) {
-        const int cw = w * 26 / 100;
-        Squachy::drawWaving(t, cw / 2 + 2, b0.y - 10, now, (float)cw / 78.0f, nullptr, false, 0, false);
-        x = cw + 6;
+        x = w * 26 / 100;
+        MeshUi::stand(t, nullptr, x / 2 + 2, MeshUi::bar(t, 0, 2).y - 8, now, (float)x / 78.0f);
     }
-    const int pw = w - x - (small ? 2 : 6), py = small ? 2 : 6, ph = b0.y - 5 - py;
-    t.drawRect(x, py, pw, ph, Theme::CYAN);
-    t.setTextWrap(false);
-    Theme::bodyFontOn(t);
-    const int fh = t.fontHeight();
-    t.setTextColor(Theme::CYAN);
-    t.setCursor(x + 7, py + (small ? 4 : 7));
-    t.print(small ? "WHILE YOU WERE BUSY" : "WHILE YOU WERE BUSY");
-    const int top = py + fh + (small ? 7 : 13), ih = small ? 8 : big ? 17 : 13;
-    int rowH = 2 * fh + (small ? 5 : 12), fit = (ph - (top - py) - 3) / rowH;
-    const bool more = s_total > (fit < s_n ? fit : s_n);
-    if (more && fit * rowH + fh > ph - (top - py) - 3) fit--;
-    for (int i = 0; i < s_n && i < fit; i++) {
+    char s[36], a[20];
+    snprintf(s, sizeof s, "+%d MORE", s_total - show);
+    MeshUi::header(t, w < 262 && MeshUi::headH() > 20 ? "WHILE BUSY" : "WHILE YOU WERE BUSY", s_total > show ? s : nullptr, Theme::BI_WARN);
+    for (int i = 0; i < show; i++) {
         const Detection& d = s_row[i];
-        const int y = top + i * rowH, cy = y + rowH / 2;
-        Theme::drawDetectionIcon(t, d, x + 6 + ih * 3 / 2, cy, ih);   // some reach half as wide again
-        Theme::bodyFontOn(t);
-        const int tx = x + 3 * ih + 12, tw = x + pw - 4 - tx;
-        const char* nm = Plain::name(d);
-        if (t.textWidth(nm) > tw) nm = Plain::shortName(d);
-        t.setTextColor(MustHear::rank(d) == 2 ? Theme::RED : Theme::colorFor(d.type));
-        t.setCursor(tx, cy - fh - 1);
-        t.print(nm);
-        char a[20], s[36];
+        MeshUi::Rect r = MeshUi::rowOf(l, i);
+        r.x = (int16_t)(r.x + x); r.w = (int16_t)(r.w - x);
         ago(a, sizeof a, now - d.firstSeen);
         snprintf(s, sizeof s, "%s%s", a, now - d.lastSeen < 30000 ? ", still here" : "");
-        if (t.textWidth(s) > tw) snprintf(s, sizeof s, "%s", a);
-        t.setTextColor(Theme::WHITE);
-        t.setCursor(tx, cy + 1);
-        t.print(s);
+        MeshUi::textOn(t, r.h / 2);
+        if (t.textWidth(s) > r.w - lead - 8) snprintf(s, sizeof s, "%s", a);
+        const bool fits = t.textWidth(Plain::name(d)) <= r.w - lead - 8;
+        MeshUi::card(t, r, fits ? Plain::name(d) : Plain::shortName(d), s, Theme::W95_LIGHT, Theme::BI_NONE, 0, false, 0, lead);
+        t.fillRect(r.x, r.y + 5, 3, r.h - 10, MustHear::rank(d) == 2 ? Theme::RED : Theme::colorFor(d.type));
+        Theme::drawDetectionIcon(t, d, r.x + lead / 2 + 1, r.y + r.h / 2, ih);
     }
-    if (more) {
-        char s[24];
-        snprintf(s, sizeof s, "+%u in the LOG", (unsigned)(s_total - (fit < s_n ? fit : s_n)));
-        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 150));
-        t.setCursor(x + pw - 6 - t.textWidth(s), py + ph - fh - 3);
-        t.print(s);
-    }
-    Theme::bodyFontOff(t);
-    Theme::drawButton(t, b0.x, b0.y, b0.w, b0.h, "GOT IT", true);
-    const Rect b1 = button(1, w, h);
-    Theme::drawButton(t, b1.x, b1.y, b1.w, b1.h, "LOG", false);
+    MeshUi::button(t, MeshUi::bar(t, 0, 2), "GOT IT");
+    MeshUi::button(t, MeshUi::bar(t, 1, 2), "LOG");
 }
 
 int uiBusyHit(int x, int y, int w, int h) {
-    for (int i = 0; i < 2; i++) {
-        const Rect b = button(i, w, h);
-        if (x >= b.x - 3 && x < b.x + b.w + 3 && y >= b.y - 3) return i + 1;
-    }
+    for (uint8_t i = 0; i < 2; i++) if (MeshUi::bar(w, h, i, 2).has(x, y)) return i + 1;
     return 0;
 }
 

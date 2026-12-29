@@ -4,38 +4,32 @@
 #include "theme.h"
 #include "detection.h"
 #include "clock.h"
+#include "mesh_ui.h"
+#include "plain_words.h"
 #include <Arduino.h>
 #include <string.h>
 
 namespace {
 
-const int TOP = 16;
+using MeshUi::Rect;
 int8_t s_card = -1;   // the entry whose card is up, or -1 for the index
 
 bool caught(const DetectionEngine& eng, DetectionType t) { return eng.lifetimeTypeCount(t) > 0; }
 
-// The tiles and the card's panels sit on the dimmed backdrop, so they get a
-// fill a shade above it and an outline: the mockup's boxes, which on the
-// panel's near-black BG a bare fill would not show.
-uint16_t panelFill() { return Theme::blend(Theme::BG, Theme::PURPLE, 28); }
-void panel(TFT_eSPI& t, int x, int y, int w, int h, uint16_t edge) {
-    t.fillRect(x, y, w, h, panelFill());
-    t.drawRect(x, y, w, h, edge);
+// A card's panels: a step off the page, `edge` round the one with its picture.
+uint16_t panelFill() { return MeshUi::face(); }
+void panel(TFT_eSPI& t, int x, int y, int w, int h, uint16_t edge = 0) {
+    t.fillRoundRect(x, y, w, h, 6, panelFill());
+    if (edge) t.drawRoundRect(x, y, w, h, 6, edge);
 }
 
 // ---- the index -----------------------------------------------------------
-// Six across in landscape, four in portrait, however many rows the eighteen
-// need. The tiles fill the space between the heading and the BACK strip.
-void grid(int w, int h, int& cols, int& rows, int& gx, int& gy, int& cw, int& ch) {
-    cols = w > h ? 6 : 4;
-    rows = (Dex::ENTRIES + cols - 1) / cols;
-    const int top = TOP + Theme::listHeadingH() + (Theme::large() ? 4 : 2);
-    const int bottom = h - Theme::pinnedBackH(w) - 4;
-    const int pad = 4, gap = 3;
-    cw = (w - 2 * pad - (cols - 1) * gap) / cols;
-    ch = (bottom - top - (rows - 1) * gap) / rows;
-    gx = (w - (cols * cw + (cols - 1) * gap)) / 2;
-    gy = top;
+// As many across as leaves them near square, down to the row of buttons.
+Rect tileAt(int w, int h, int i) {
+    const int cols = h < 200 ? 6 : w > h ? 5 : w < 200 ? 3 : 4, rows = (Dex::ENTRIES + cols - 1) / cols;
+    const int gap = h < 200 ? 2 : 4, top = MeshUi::headH() + (h < 200 ? 2 : 5);
+    const int cw = (w - 8 + gap) / cols, ch = (MeshUi::bar(w, h, 0, 1).y - (h < 200 ? 1 : 5) - top + gap) / rows;
+    return { (int16_t)((w - cols * cw + gap) / 2 + i % cols * cw), (int16_t)(top + i / cols * ch), (int16_t)(cw - gap), (int16_t)(ch - gap) };
 }
 
 void starsText(Dex::Rarity r, char* out) {
@@ -45,57 +39,18 @@ void starsText(Dex::Rarity r, char* out) {
 }
 
 void drawIndex(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
-    int cols, rows, gx, gy, cw, ch;
-    grid(w, h, cols, rows, gx, gy, cw, ch);
-
-    char head[32];
-    const uint8_t got = uiDexCaught(eng);
-    snprintf(head, sizeof head, "%u OF %u CAUGHT", (unsigned)got, (unsigned)Dex::ENTRIES);
-    Theme::titleStrip(t, head);
-
-    Theme::bodyFontOn(t);
+    char sub[24];
+    snprintf(sub, sizeof sub, w < 300 ? "%u OF %u" : "%u OF %u CAUGHT", (unsigned)uiDexCaught(eng), (unsigned)Dex::ENTRIES);
+    MeshUi::header(t, "SQUACHY-DEX", sub, Theme::BI_STAR);
     for (uint8_t i = 0; i < Dex::ENTRIES; i++) {
-        const int x = gx + (i % cols) * (cw + 3);
-        const int y = gy + (i / cols) * (ch + 3);
+        const Rect r = tileAt(w, h, i);
         const DetectionType type = Dex::typeAt(i);
         const bool have = caught(eng, type);
-
-        panel(t, x, y, cw, ch, have ? Theme::colorFor(type) : Theme::W95_SHADOW);
-
-        // The number, small, where a collector expects it.
-        char no[4];
-        snprintf(no, sizeof no, "%02u", (unsigned)(i + 1));
-        t.setTextColor(have ? Theme::colorFor(type) : Theme::W95_SHADOW, panelFill());
-        t.setCursor(x + 3, y + 2);
-        t.print(no);
-        if (have) {
-            char st[4];
-            starsText(Dex::rarity(type), st);
-            t.setTextColor(Theme::AMBER, panelFill());
-            t.setCursor(x + cw - t.textWidth(st) - 3, y + 2);
-            t.print(st);
-        }
-
-        // The icon, the same one the alert and the LOG draw; a silhouette
-        // behind BINGO's scanline veil until it has been caught.
-        // A little smaller and higher on the large panels, clear of the
-        // body-font name under it.
-        const int s = (cw < ch ? cw : ch) / 2 - (Theme::large() ? 10 : 6);
-        if (s >= 4) {
-            Theme::drawTypeIcon(t, type, x + cw / 2, y + ch / 2 - (Theme::large() ? 6 : 2), s);
-            if (!have)
-                for (int ly = y + 1; ly < y + ch - 1; ly += 2)
-                    t.drawFastHLine(x + 1, ly, cw - 2, panelFill());
-        }
-
-        const char* name = have ? Dex::shortName(type) : "???";
-        t.setTextColor(have ? Theme::WHITE : Theme::W95_SHADOW, panelFill());
-        int tw = t.textWidth(name);
-        if (tw > cw - 4) tw = cw - 4;
-        t.setCursor(x + (cw - tw) / 2, y + ch - t.fontHeight() - 2);
-        t.print(name);
+        MeshUi::device(t, r, type, !have ? "???" : r.w >= 72 ? Plain::shortName(type) : Dex::shortName(type), Theme::colorFor(type), have);
+        // How rare it is, one dot to three, in the corner.
+        if (have && r.h > 30) for (int k = Dex::stars(Dex::rarity(type)); k-- > 0; ) t.fillRect(r.x + r.w - 7 - k * 5, r.y + 4, 3, 3, Theme::AMBER);
     }
-    Theme::bodyFontOff(t);
+    MeshUi::button(t, MeshUi::bar(t, 0, 1), "< BACK");
 }
 
 // ---- a card --------------------------------------------------------------
@@ -118,34 +73,33 @@ void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
     const DetectionType type = Dex::typeAt((uint8_t)s_card);
     const bool have = caught(eng, type);
     const uint16_t col  = have ? Theme::colorFor(type) : Theme::W95_SHADOW;
-    const uint16_t text = have ? Theme::WHITE : Theme::W95_SHADOW;
-    const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
+    const uint16_t text = have ? Theme::WHITE : Theme::W95_LIGHT, key = have ? Theme::CYAN : Theme::W95_LIGHT;
+    const Rect bar = MeshUi::bar(t, 0, 3);
     const Dex::Record& rec = Dex::record(type);
 
     // Heading: number, name (or ?????), rarity.
-    char head[40];
-    char st[4];
+    char head[24], sub[24], st[4];
     starsText(Dex::rarity(type), st);
-    snprintf(head, sizeof head, "%02u  %s  %s %s", (unsigned)(s_card + 1),
-             have ? Dex::shortName(type) : "?????", st, Dex::rarityName(Dex::rarity(type)));
-    Theme::titleStrip(t, head);
+    snprintf(head, sizeof head, "%02u %s", (unsigned)(s_card + 1), have ? Plain::shortName(type) : "?????");
+    snprintf(sub, sizeof sub, "%s %s", st, Dex::rarityName(Dex::rarity(type)));
+    MeshUi::header(t, head, sub, Theme::BI_STAR);
 
     Theme::bodyFontOn(t);
     const int lh = t.fontHeight() + 2;
     const bool wide = w > h;
-    const int top = TOP + Theme::listHeadingH() + 4;
-    const int bottom = bar.y - 4;
+    const int top = MeshUi::headH() + (Theme::compact() ? 2 : 5);
+    const int bottom = bar.y - (Theme::compact() ? 1 : 5);
 
     // Left (or top): the icon in a box, and the record under it.
     // A third of the width and a bit under a third of the height: 104x74 on
     // the 2.8", 160x99 on the 3.5", so the icon grows with the panel.
-    const int boxW = wide ? w / 3 : w - 12;
+    const int boxW = wide ? w / 3 : w - 8;
     // A compact screen (240x135) has 71 rows between the heading and the
     // buttons: a shorter icon box, three of the five records, and the lore
     // cut to what fits beside them.
     const bool tiny = Theme::compact();
     const int boxH = tiny ? 26 : wide ? (h * 31) / 100 : 60;
-    const int bx = 6, by = top;
+    const int bx = 4, by = top;
     panel(t, bx, by, boxW, boxH, col);
     const int s = (boxW < boxH ? boxW : boxH) / 2 - 8;
     Theme::drawTypeIcon(t, type, bx + boxW / 2, by + boxH / 2, s);
@@ -156,41 +110,41 @@ void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
         t.setCursor(bx + (boxW - t.textWidth(nyc)) / 2, by + boxH / 2 - 4);
         t.print(nyc);
     }
-    t.setTextColor(Theme::W95_SHADOW, panelFill());
-    t.setCursor(bx + boxW - t.textWidth(Dex::kind(type)) - 2, by + boxH - t.fontHeight() - 1);
-    t.print(Dex::kind(type));
+    t.setTextColor(Theme::W95_LIGHT, panelFill());
+    if (have || !tiny) t.setCursor(bx + boxW - t.textWidth(Dex::kind(type)) - 5, by + boxH - t.fontHeight() - 3);
+    if (have || !tiny) t.print(Dex::kind(type));
     if (have && Dex::nemesis(eng) == type) {
         // The type he has caught most: his sworn enemy, stamped on the card.
         t.setTextColor(Theme::RED, panelFill());
-        t.setCursor(bx + 3, by + boxH - t.fontHeight() - 1);
+        t.setCursor(bx + 5, by + boxH - t.fontHeight() - 3);
         t.print("NEMESIS");
     }
 
     // The record, in a panel of its own under the icon; and the text column
     // in one beside it (or below, in portrait), sized from what it holds.
     const int recH = (tiny ? 3 : 5) * lh + 6;
-    panel(t, bx, by + boxH + 3, boxW, recH, Theme::PURPLE);
+    panel(t, bx, by + boxH + 3, boxW, recH);
     int ry = by + boxH + 3 + 4;
-    const int rx = bx + 3, rw = boxW - 6;
+    const int rx = bx + 5, rw = boxW - 10;
     char v[16];
     snprintf(v, sizeof v, "%lu", (unsigned long)eng.lifetimeTypeCount(type));
-    drawRow(t, rx, ry, rw, "CAUGHT", have ? v : "0", col, text); ry += lh;
+    drawRow(t, rx, ry, rw, "CAUGHT", have ? v : "0", key, text); ry += lh;
     when(rec.firstEpoch, v, sizeof v);
-    if (!tiny) { drawRow(t, rx, ry, rw, "FIRST", have ? v : "--", col, text); ry += lh; }
+    if (!tiny) { drawRow(t, rx, ry, rw, "FIRST", have ? v : "--", key, text); ry += lh; }
     when(rec.lastEpoch, v, sizeof v);
-    drawRow(t, rx, ry, rw, "LAST", have ? v : "--", col, text); ry += lh;
+    drawRow(t, rx, ry, rw, "LAST", have ? v : "--", key, text); ry += lh;
     if (rec.bestRssi > -128) snprintf(v, sizeof v, tiny ? "%d" : "%d dBm", (int)rec.bestRssi); else snprintf(v, sizeof v, "--");
-    drawRow(t, rx, ry, rw, "CLOSEST", have ? v : "--", col, text); ry += lh;
+    drawRow(t, rx, ry, rw, "CLOSEST", have ? v : "--", key, text); ry += lh;
     snprintf(v, sizeof v, "%u", (unsigned)rec.night);
-    if (!tiny) { drawRow(t, rx, ry, rw, "AT NIGHT", have ? v : "--", col, text); ry += lh; }
+    if (!tiny) { drawRow(t, rx, ry, rw, "AT NIGHT", have ? v : "--", key, text); ry += lh; }
 
     // Right (or below): two panels. The lore (or, uncaught, its blanked
     // shape) in one sized to its lines; where it lives and what Squachy says
     // in a second that takes the rest of the height.
-    const int px = wide ? bx + boxW + 4 : 6;
-    const int pw = wide ? w - px - 6 : w - 12;
+    const int px = wide ? bx + boxW + 4 : 4;
+    const int pw = wide ? w - px - 4 : w - 8;
     const int py = wide ? top : ry + 4;
-    const int tx = px + 4, tw = pw - 8;
+    const int tx = px + 6, tw = pw - 12;
     char lines[8][48];
     uint8_t n;
 
@@ -199,13 +153,13 @@ void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
     if (have) {
         n = Theme::wrapText(t, Dex::lore(type), tw, lines, wide ? 8 : 4);
         if (tiny && n > (bottom - py - 6) / lh) n = (uint8_t)((bottom - py - 6) / lh);
-        panel(t, px, py, pw, n * lh + 6, Theme::PURPLE);
+        panel(t, px, py, pw, n * lh + 6);
         t.setTextColor(Theme::WHITE, panelFill());
         for (uint8_t i = 0; i < n && ty + lh <= bottom; i++) { t.setCursor(tx, ty); t.print(lines[i]); ty += lh; }
     } else {
         // Blanked lore: the shape of a paragraph, none of the words.
         n = wide ? 4 : 2;
-        panel(t, px, py, pw, n * lh + 6, Theme::W95_SHADOW);
+        panel(t, px, py, pw, n * lh + 6);
         for (uint8_t i = 0; i < n && ty + lh <= bottom; i++) {
             const int len = (i == n - 1 ? tw / 2 : tw) - 6;
             for (int x = tx; x < tx + len; x += 8) t.fillRect(x, ty + 1, 6, 6, Theme::W95_SHADOW);
@@ -222,7 +176,7 @@ void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
     int p2h = 3 + lh + nh * lh + 3 + lh + ns * lh + 3 + lh + 3;
     if (p2y + p2h > bottom) p2h = bottom - p2y;
     if (p2h >= 2 * lh + 6) {
-        panel(t, px, p2y, pw, p2h, Theme::PURPLE);
+        panel(t, px, p2y, pw, p2h);
         const int p2b = p2y + p2h;
         ty = p2y + 3;
         t.setTextColor(Theme::CYAN, panelFill()); t.setCursor(tx, ty); t.print(have ? "HABITAT" : "HINT"); ty += lh;
@@ -235,16 +189,15 @@ void drawCard(TFT_eSPI& t, int w, int h, const DetectionEngine& eng) {
             for (uint8_t i = 0; i < ns && ty + lh <= p2b; i++) { t.setCursor(tx, ty); t.print(say[i]); ty += lh; }
         }
         if (ty + lh <= p2b - 3) {
-            t.setTextColor(col, panelFill());
+            t.setTextColor(Theme::VAPOR_PINK, panelFill());
             t.setCursor(tx, p2b - t.fontHeight() - 3);
             t.print(Dex::radio(type));
         }
     }
 
     Theme::bodyFontOff(t);
-    Theme::drawButton(t, bar.x[0], bar.y, bar.w[0], bar.h, "[ < ]", false);
-    Theme::drawButton(t, bar.x[1], bar.y, bar.w[1], bar.h, "[ DEX ]", false);
-    Theme::drawButton(t, bar.x[2], bar.y, bar.w[2], bar.h, "[ > ]", false);
+    static const char* const B[3] = { "< BACK", "<", ">" };
+    for (uint8_t i = 0; i < 3; i++) MeshUi::button(t, MeshUi::bar(t, i, 3), B[i]);
 }
 
 }  // namespace
@@ -262,57 +215,30 @@ uint8_t uiDexCaught(const DetectionEngine& eng) {
     return n;
 }
 
-void uiDexTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
-    const int w = t.width(), h = t.height();
-    Theme::Palette saved = Theme::dimPaletteForOverlay(179);
-    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
-    Theme::restorePalette(saved);
-
-    Theme::drawTitleBar(t, ">> SQUACHY-DEX <<");
-    if (s_card < 0) {
-        drawIndex(t, w, h, eng);
-        Theme::drawPinnedBack(t);
-    } else {
-        drawCard(t, w, h, eng);
-    }
+void uiDexTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool) {
+    MeshUi::page(t, now, MeshUi::headH());
+    if (s_card < 0) drawIndex(t, t.width(), t.height(), eng);
+    else            drawCard(t, t.width(), t.height(), eng);
 }
 
 uint8_t uiDexStops(int screenW, int screenH, int16_t* xs, int16_t* ys, uint8_t cap) {
     uint8_t n = 0;
     auto add = [&](int x, int y) { if (n < cap) { xs[n] = (int16_t)x; ys[n] = (int16_t)y; n++; } };
-    if (s_card < 0) {
-        int cols, rows, gx, gy, cw, ch;
-        grid(screenW, screenH, cols, rows, gx, gy, cw, ch);
-        for (int i = 0; i < Dex::ENTRIES && i < cols * rows; i++)
-            add(gx + (i % cols) * (cw + 3) + cw / 2, gy + (i / cols) * (ch + 3) + ch / 2);
-        add(screenW / 2, screenH - Theme::pinnedBackH(screenW) / 2);
-        return n;
-    }
-    const Theme::ButtonBarGeom bar = Theme::computeButtonBar(screenW, screenH);
-    add(bar.x[2] + bar.w[2] / 2, bar.y + bar.h / 2);   // next
-    add(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);   // previous
-    add(bar.x[1] + bar.w[1] / 2, bar.y + bar.h / 2);   // back to the index
+    if (s_card < 0) for (int i = 0; i < Dex::ENTRIES; i++) { const Rect r = tileAt(screenW, screenH, i); add(r.x + r.w / 2, r.y + r.h / 2); }
+    // On a card: the next one, the last one, and back to the index.
+    for (int i = s_card < 0 ? 0 : 2; i >= 0; i--) { const Rect r = MeshUi::bar(screenW, screenH, (uint8_t)i, s_card < 0 ? 1 : 3); add(r.x + r.w / 2, r.y + r.h / 2); }
     return n;
 }
 
 DexTap uiDexHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
-    (void)t;
     if (s_card < 0) {
-        if (Theme::pinnedBackHit(x, y, screenW, screenH)) return DexTap::BACK;
-        int cols, rows, gx, gy, cw, ch;
-        grid(screenW, screenH, cols, rows, gx, gy, cw, ch);
-        if (x < gx || y < gy) return DexTap::NONE;
-        const int c = (x - gx) / (cw + 3), r = (y - gy) / (ch + 3);
-        if (c >= cols || r >= rows) return DexTap::NONE;
-        const int i = r * cols + c;
-        if (i >= Dex::ENTRIES) return DexTap::NONE;
-        s_card = (int8_t)i;
-        return DexTap::HANDLED;
+        if (MeshUi::bar(t, 0, 1).has(x, y)) return DexTap::BACK;
+        for (int i = 0; i < Dex::ENTRIES; i++) if (tileAt(screenW, screenH, i).has(x, y)) { s_card = (int8_t)i; return DexTap::HANDLED; }
+        return DexTap::NONE;
     }
-    switch (Theme::hitTestButtonBar(x, y, screenW, screenH)) {
-        case ButtonId::SCAN: s_card = (int8_t)((s_card + Dex::ENTRIES - 1) % Dex::ENTRIES); return DexTap::HANDLED;
-        case ButtonId::LOG:  s_card = -1; return DexTap::HANDLED;
-        case ButtonId::CLR:  s_card = (int8_t)((s_card + 1) % Dex::ENTRIES); return DexTap::HANDLED;
-        default: return DexTap::NONE;
-    }
+    if (MeshUi::bar(t, 0, 3).has(x, y)) { s_card = -1; return DexTap::HANDLED; }
+    const int by = MeshUi::bar(t, 1, 3).has(x, y) ? Dex::ENTRIES - 1 : MeshUi::bar(t, 2, 3).has(x, y) ? 1 : 0;
+    if (!by) return DexTap::NONE;
+    s_card = (int8_t)((s_card + by) % Dex::ENTRIES);
+    return DexTap::HANDLED;
 }

@@ -391,7 +391,8 @@ namespace Theme {
     // The buttons' pictures, 14 dots square. picture() draws one on its own, and
     // drawPicButton() is drawButton() with one picked for it, in a color if given.
     enum : uint8_t { BI_SCAN, BI_LOG, BI_MODE, BI_BACK, BI_CLEAR, BI_BLE, BI_WIFI, BI_WARN, BI_SQUAD,
-                     BI_SEND, BI_TYPE, BI_HUNT, BI_DICE, BI_PEN, BI_PLUS, BI_CHECK, BI_CROSS, BI_BUBBLE, BI_SMILE, BI_HOME, BI_NONE };
+                     BI_SEND, BI_TYPE, BI_HUNT, BI_DICE, BI_PEN, BI_PLUS, BI_CHECK, BI_CROSS, BI_BUBBLE, BI_SMILE, BI_HOME,
+                     BI_LOCK, BI_BATTERY, BI_BULB, BI_STAR, BI_NONE };
     void picture(TFT_eSPI& t, uint8_t pic, int x, int y, int s, uint16_t c);
     void drawPicButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool on, uint8_t pic, uint16_t col = 0);
     bool buttonLooksOn();             // false: the plain ones, Serious Mode's, or a board with no touch screen

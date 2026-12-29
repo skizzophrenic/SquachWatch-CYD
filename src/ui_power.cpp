@@ -150,7 +150,7 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, PowerRow r, bool compact
 void uiPowerTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 #if SQW_GRID
     (void)eng;
-    uiCardsPage(t, now, "POWER SAVER", Theme::VAPOR_PURPLE, rowCount(), cardGet, g_scroll);
+    uiCardsPage(t, now, "POWER SAVER", nullptr, Theme::BI_BATTERY, Theme::VAPOR_PURPLE, rowCount(), cardGet, g_scroll);
 #else
     int w = t.width(), h = t.height();
     int top, bodyBottom, rowH;

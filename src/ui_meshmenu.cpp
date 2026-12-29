@@ -56,7 +56,7 @@ void uiMeshMenuScroll(int delta) { g_scroll += delta; if (g_scroll < 0) g_scroll
 void uiMeshMenuInit(TFT_eSPI& t) { g_scroll = 0; t.fillRect(0, 0, t.width(), t.height(), Theme::BG); }
 void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool advance) {
     (void)eng; (void)advance;
-    uiCardsPage(t, now, "SQUACHMESH", Theme::PINK, (uint8_t)MeshMenuRow::BACK, cardGet, g_scroll);
+    uiCardsPage(t, now, "SQUACHMESH", nullptr, Theme::BI_SQUAD, Theme::PINK, (uint8_t)MeshMenuRow::BACK, cardGet, g_scroll);
 }
 MeshMenuRow uiMeshMenuHitTest(TFT_eSPI& t, int x, int y, int screenW, int screenH) {
     (void)t; (void)screenW; (void)screenH;

@@ -62,6 +62,11 @@ int words(TFT_eSPI& t, const char* s, int x, int y, int maxW, int lineH, int max
     return rows;
 }
 
+void button(bool yes, int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
+    const Rect& r = yes ? s_yes : s_no;
+    x = r.x; y = r.y; w = r.w; h = r.h;
+}
+
 void draw(TFT_eSPI& t, const Q& q) {
     const int w = t.width(), h = t.height();
     const bool big = Theme::large(), slim = w < 200, low = h < 200;

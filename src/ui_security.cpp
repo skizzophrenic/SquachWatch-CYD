@@ -126,7 +126,7 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, SecurityRow r, bool comp
 void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 #if SQW_GRID
     (void)eng;
-    uiCardsPage(t, now, "SECURITY", Theme::VAPOR_PURPLE, rowCount(), cardGet, g_scroll);
+    uiCardsPage(t, now, "SECURITY", Security::enabled() ? "PIN IS ON" : "PIN IS OFF", Theme::BI_LOCK, Theme::VAPOR_PURPLE, rowCount(), cardGet, g_scroll);
 #else
     int w = t.width(), h = t.height();
     int top, bodyBottom, rowH;

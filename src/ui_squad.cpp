@@ -163,13 +163,14 @@ void empty(TFT_eSPI& t, uint32_t now, const List& l, const char* says, const cha
     t.setTextFont(1);
 }
 
-Rect bar(TFT_eSPI& t, uint8_t i, uint8_t n) {
+Rect bar(TFT_eSPI& t, uint8_t i, uint8_t n) { return bar(t.width(), t.height(), i, n); }
+Rect bar(int sw, int sh, uint8_t i, uint8_t n) {
 #if defined(SQW_SMALL)
-    const int bh = 20, y = t.height() - 21;
+    const int bh = 20, y = sh - 21;
 #else
-    const int bh = Theme::large() ? 44 : 34, y = t.height() - bh - 5;
+    const int bh = Theme::large() ? 44 : 34, y = sh - bh - 5;
 #endif
-    const int w = t.width() - 8, gap = 6, a = 4 + i * (w + gap) / n, e = 4 + (i + 1) * (w + gap) / n - gap;
+    const int w = sw - 8, gap = 6, a = 4 + i * (w + gap) / n, e = 4 + (i + 1) * (w + gap) / n - gap;
     return { (int16_t)a, (int16_t)y, (int16_t)(e - a), (int16_t)bh };
 }
 void button(TFT_eSPI& t, const Rect& r, const char* label, bool lit) {
@@ -177,7 +178,7 @@ void button(TFT_eSPI& t, const Rect& r, const char* label, bool lit) {
         { "SEND", Theme::BI_SEND }, { "TYPE", Theme::BI_TYPE }, { "EDIT", Theme::BI_TYPE }, { "FILL", Theme::BI_PEN }, { "HUNT", Theme::BI_HUNT },
         { "HUNTING", Theme::BI_HUNT }, { "ROLL", Theme::BI_DICE }, { "REROLL", Theme::BI_DICE }, { "RANDOM", Theme::BI_DICE }, { "ENTER", Theme::BI_TYPE },
         { "ADD", Theme::BI_PLUS }, { "MEMBER", Theme::BI_CHECK }, { "USE", Theme::BI_CHECK }, { "ACCEPT", Theme::BI_CHECK }, { "MATCHES", Theme::BI_CHECK },
-        { "YES", Theme::BI_CHECK }, { "NOW", Theme::BI_CHECK }, { "DONE", Theme::BI_CHECK }, { "OK", Theme::BI_CHECK }, { "NO", Theme::BI_CROSS }, { "SKIP", Theme::BI_CROSS },
+        { "YES", Theme::BI_CHECK }, { "NOW", Theme::BI_CHECK }, { "GOT IT", Theme::BI_CHECK }, { "SAVE MORE", Theme::BI_BATTERY }, { "STATS", Theme::BI_STAR }, { "NEW", Theme::BI_DICE }, { "NAME", Theme::BI_PEN }, { "DONE", Theme::BI_CHECK }, { "OK", Theme::BI_CHECK }, { "NO", Theme::BI_CROSS }, { "SKIP", Theme::BI_CROSS },
         { "DECLINE", Theme::BI_CROSS }, { "CANCEL", Theme::BI_CROSS }, { "FORGET", Theme::BI_CLEAR }, { "INVITE", Theme::BI_HOME }, { "VISITING", Theme::BI_HOME },
         { "LINES", Theme::BI_LOG }, { "SHOW PHRASE", Theme::BI_LOG }, { "REMOVE", Theme::BI_CLEAR }, { "LABEL", Theme::BI_PEN },
         { "RESCAN", Theme::BI_SCAN }, { "EQUIP", Theme::BI_CHECK }, { "INSTALL", Theme::BI_CHECK }, { "REINSTALL", Theme::BI_CHECK } };
@@ -230,11 +231,11 @@ static void cut(TFT_eSPI& t, int x, int y, const char* s, int w, uint16_t col) {
     t.setTextColor(col); t.setCursor(x, y); t.print(b);
 }
 void card(TFT_eSPI& t, const Rect& r, const char* title, const char* sub, uint16_t subCol,
-          uint8_t pic, uint16_t picCol, bool lit, int keep) {
+          uint8_t pic, uint16_t picCol, bool lit, int keep, int lead) {
     const uint16_t fill = lit ? Theme::CYAN : face();
     const bool two = sub && *sub;
     t.fillRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, fill);
-    int x = r.x + (r.h < 26 ? 5 : 9);
+    int x = r.x + (lead ? lead : r.h < 26 ? 5 : 9);
     if (pic != Theme::BI_NONE && r.h >= 26) {
         const int k = r.h >= 44 ? 2 : 1;
         Theme::picture(t, pic, x, r.y + (r.h - 14 * k) / 2, k, lit ? Theme::BLACK : picCol);
@@ -250,6 +251,21 @@ void card(TFT_eSPI& t, const Rect& r, const char* title, const char* sub, uint16
         if (t.textWidth(sub) > w) t.setTextFont(1);        // smaller before shorter
         cut(t, x, y + lh + gap + (lh - t.fontHeight()) / 2, sub, w, lit ? Theme::labelOn(fill) : subCol);
     }
+    t.setTextFont(1); t.setTextSize(1);
+}
+void device(TFT_eSPI& t, const Rect& r, DetectionType ty, const char* name, uint16_t col, bool on, bool lit) {
+    const uint16_t fill = lit ? Theme::blend(face(), col, 110) : face(on ? 72 : 36);
+    t.fillRoundRect(r.x, r.y, r.w, r.h, 5, fill);
+    t.drawRoundRect(r.x, r.y, r.w, r.h, 5, on ? col : face());
+    t.setTextWrap(false);
+    textOn(t, r.h >= 58 ? 99 : 12);
+    if (t.textWidth(name) > r.w - 4) t.setTextFont(1);
+    int foot = r.y + r.h - t.fontHeight() - 2;
+    const int room = foot - r.y - 2;
+    if (room < 14) foot = r.y + (r.h - t.fontHeight()) / 2 + 1;        // too low for a picture
+    else Theme::drawTypeIcon(t, ty, r.x + r.w / 2, r.y + 3 + room / 2, std::max(4, std::min(room * 3 / 8, r.w / 4)));   // some reach half as wide again
+    if (!on && room >= 14) for (int y = r.y + 2; y < foot; y += 2) t.drawFastHLine(r.x + 1, y, r.w - 2, fill);
+    cut(t, r.x + (r.w - std::min<int>(t.textWidth(name), r.w - 4)) / 2, foot, name, r.w - 4, on ? Theme::WHITE : Theme::W95_LIGHT);
     t.setTextFont(1); t.setTextSize(1);
 }
 int tag(TFT_eSPI& t, int right, int cy, const char* s, uint16_t col) {

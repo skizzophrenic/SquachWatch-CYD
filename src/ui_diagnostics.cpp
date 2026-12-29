@@ -2,6 +2,7 @@
 #include "ui_diagnostics.h"
 #include "clock.h"
 #include "theme.h"
+#include "mesh_ui.h"
 #include "detection.h"
 #if SQUACH_MESH
 #include "meshtalk.h"
@@ -16,28 +17,15 @@
 #include "sd_row.h"   // degreesText() for the FIX line
 #endif
 
-static void backButtonRect(int screenW, int screenH, int& x, int& y, int& w, int& h) {
-    Theme::ButtonBarGeom g = Theme::computeButtonBar(screenW, screenH);
-    w = 120;
-    h = g.h;
-    x = (screenW - w) / 2;
-    y = g.y;
-}
-
 void uiDiagnosticsInit(TFT_eSPI& t) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
-}
-
-bool uiDiagnosticsHitBack(int x, int y, int screenW, int screenH) {
-    int bx, by, bw, bh;
-    backButtonRect(screenW, screenH, bx, by, bw, bh);
-    return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
 }
 
 // A report longer than the screen is shown a page at a time: lines are
 // laid out as usual, shifted up by the page, and the ones outside the body
 // are not drawn. A tap on the body turns the page.
 static int s_page = 0, s_pages = 1, s_clipTop = 0, s_clipBottom = 32767, s_off = 0;
+bool uiDiagnosticsHitBack(int x, int y, int screenW, int screenH) { return MeshUi::bar(screenW, screenH, 0, s_pages > 1 ? 2 : 1).has(x, y); }
 void uiDiagnosticsNextPage() { s_page = (s_page + 1) % (s_pages > 0 ? s_pages : 1); }
 
 static int drawLine(TFT_eSPI& t, int y, uint16_t labelColor, const char* label, const char* fmt, ...) {
@@ -45,8 +33,9 @@ static int drawLine(TFT_eSPI& t, int y, uint16_t labelColor, const char* label, 
     const int sy = y - s_off;
     if (sy < s_clipTop || sy + fh > s_clipBottom) return y + fh + 2;
     y = sy;
-    t.setTextColor(labelColor, Theme::BG);
-    t.setCursor(6, y);
+    t.setTextColor(labelColor);
+    const int x = t.width() < 300 ? 6 : 9;
+    t.setCursor(x, y);
     t.print(label);
 
     char buf[48];
@@ -55,22 +44,19 @@ static int drawLine(TFT_eSPI& t, int y, uint16_t labelColor, const char* label, 
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
 
-    t.setTextColor(Theme::WHITE, Theme::BG);
-    t.setCursor(6 + t.textWidth(label) + 6, y);
+    t.setTextColor(Theme::WHITE);
+    t.setCursor(x + t.textWidth(label) + 6, y);
     t.print(buf);
     return y + s_off + t.fontHeight() + 2;
 }
 
 void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, const DiagnosticsInfo& info) {
-    (void)now;
-    int w = t.width(), h = t.height();
-
-    Theme::drawTitleBar(t, ">> DIAGNOSTICS <<");
-    Theme::titleStrip(t, "DIAGNOSTICS");
-
-    Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
-    int bodyTop = Theme::titleBarH(), bodyBottom = bar.y - 4;
-    t.fillRect(0, bodyTop, w, bodyBottom - bodyTop, Theme::BG);
+    const int w = t.width(), bodyTop = MeshUi::headH() + 7, bodyBottom = MeshUi::bar(t, 0, 1).y - 7;
+    char pg[12] = "";
+    if (s_pages > 1) snprintf(pg, sizeof pg, "%d OF %d", s_page + 1, s_pages);
+    MeshUi::page(t, now, MeshUi::headH());
+    MeshUi::header(t, "DIAGNOSTICS", pg, Theme::BI_LOG);
+    t.fillRoundRect(4, bodyTop - 3, w - 8, bodyBottom - bodyTop + 6, 6, MeshUi::face());
 
     t.setTextSize(1);
     t.setTextWrap(false);
@@ -87,27 +73,27 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     // blank line here means a clean boot, not a missing feature.
     if (info.crash.valid || info.crash.haveDump) {
         if (info.crash.valid)
-            y = drawLine(t, y, Theme::RED, "LAST CRASH:", "%lum%lus up, %lu free, %lu block",
+            y = drawLine(t, y, Theme::VAPOR_PINK, "LAST CRASH:", "%lum%lus up, %lu free, %lu block",
                          (unsigned long)(info.crash.uptimeMs / 60000),
                          (unsigned long)((info.crash.uptimeMs / 1000) % 60),
                          (unsigned long)info.crash.heapFree,
                          (unsigned long)info.crash.heapBlock);
         else
-            y = drawLine(t, y, Theme::RED, "LAST CRASH:", "no breadcrumb survived");
+            y = drawLine(t, y, Theme::VAPOR_PINK, "LAST CRASH:", "no breadcrumb survived");
         if (info.crash.haveDump) {
             // Where it died, from the core dump. With these two lines and the
             // ELF of the build that crashed, addr2line names the functions --
             // which is the difference between "it crashed" and a fix.
-            y = drawLine(t, y, Theme::RED, "  IN:", "%s @ %08lX%s", info.crash.task,
+            y = drawLine(t, y, Theme::VAPOR_PINK, "  IN:", "%s @ %08lX%s", info.crash.task,
                          (unsigned long)info.crash.pc, info.crash.dumpOlder ? " (old fw)" : "");
             char bt[40] = "--";
             size_t o = 0;
             for (uint8_t i = 0; i < info.crash.btN && i < 3; i++)
                 o += snprintf(bt + o, sizeof bt - o, "%s%08lX", i ? " " : "",
                               (unsigned long)info.crash.bt[i]);
-            y = drawLine(t, y, Theme::RED, "  BT:", "%s", bt);
+            y = drawLine(t, y, Theme::VAPOR_PINK, "  BT:", "%s", bt);
         } else {
-            y = drawLine(t, y, Theme::RED, "  ON:", "screen %u, %lu detections",
+            y = drawLine(t, y, Theme::VAPOR_PINK, "  ON:", "screen %u, %lu detections",
                          (unsigned)info.crash.screen, (unsigned long)info.crash.lifetime);
         }
     }
@@ -215,9 +201,9 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
         if (info.bbHaveLast) Clock::formatEpochStamp(info.bbLast.epoch, when, sizeof when);
         // The version only where it fits: portrait is forty characters.
         const bool wide = w >= 300;
-        y = drawLine(t, y, Theme::RED, "KEPT:", "%u seen, %u crash%s, last %s%s%s",
+        y = drawLine(t, y, Theme::VAPOR_PINK, "KEPT:", "%u seen, %u crash%s, last %s%s%s",
                      (unsigned)info.bbKept, (unsigned)info.bbCrashes, info.bbCrashes == 1 ? "" : "es",
-                     when, wide ? " v" : "", wide ? info.bbLast.version : "");
+                     when, !wide ? "" : info.bbLast.version[0] == 'v' ? " " : " v", wide ? info.bbLast.version : "");
     }
     y += 4;
 
@@ -306,14 +292,8 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
         s_pages = (y - bodyTop - 2 + pageH - 1) / pageH;
         if (s_pages < 1) s_pages = 1;
         if (s_page >= s_pages) s_page = 0;
-        char pg[20] = "";
-        if (s_pages > 1) snprintf(pg, sizeof pg, w < 300 ? "%d/%d" : "%d/%d  TAP: MORE", s_page + 1, s_pages);
-        t.setTextColor(Theme::W95_SHADOW, Theme::BG);
-        t.setCursor(6, bar.y + (bar.h - t.fontHeight()) / 2);
-        t.print(pg);
     }
     s_clipTop = 0; s_clipBottom = 32767; s_off = 0;
-    int bx, by, bw, bh;
-    backButtonRect(w, h, bx, by, bw, bh);
-    Theme::drawButton(t, bx, by, bw, bh, "[ BACK ]", false);
+    MeshUi::button(t, MeshUi::bar(t, 0, s_pages > 1 ? 2 : 1), "< BACK");
+    if (s_pages > 1) MeshUi::button(t, MeshUi::bar(t, 1, 2), "MORE");
 }

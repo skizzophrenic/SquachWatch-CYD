@@ -1,5 +1,6 @@
 // SquachWatch-CYD — WATCH LIST. See include/ui_watchlist.h.
 #include "ui_watchlist.h"
+#include "mesh_ui.h"
 #include "plain_words.h"
 #include "watch_list.h"
 #include "regulars.h"
@@ -11,57 +12,57 @@
 #include <string.h>
 
 namespace {
+using MeshUi::Rect;
 
 int  s_pick  = 0;       // a row: the watched ones first, then the regulars
 int  s_first = 0;       // the top row on screen
-bool s_when  = false;   // the three switches, for s_pick
+bool s_open  = false;   // s_pick has the page to itself
 
 int watched() { return WatchList::count(); }
 int rowsAll() { return watched() + (Settings::serious() ? 0 : Regulars::count()); }
-
-struct Rect { int x, y, w, h; };
-// btnY is the top of the buttons, two rows of them on a panel under 200 wide.
-struct Geom { int w, h, top, rowH, fit, btnY, btnH, btnW; Rect btn[4]; };
 // The upright stick is as narrow as 240x135 is short: the same small layout.
 bool tight(TFT_eSPI& t) { return Theme::compact() || t.width() < 200; }
 
-Geom geom(TFT_eSPI& t) {
-    Geom g;
-    g.w = t.width(); g.h = t.height();
-    const bool small = tight(t), big = Theme::large() && !small;
-    g.top  = small ? 18 : big ? 26 : 22;
-    g.rowH = small ? 32 : big ? 62 : 46;
-    g.btnH = small ? 18 : Theme::dialogBtnH(28);
-    const int gap = small ? 3 : 6;
-    const int per = g.w < 200 ? 2 : 4, lines = 4 / per;
-    g.btnW = (g.w - (per + 1) * gap) / per;
-    g.btnY = g.h - lines * (g.btnH + gap) + gap - (small ? 2 : 4);
-    for (int i = 0; i < 4; i++)
-        g.btn[i] = { gap + (i % per) * (g.btnW + gap), g.btnY + (i / per) * (g.btnH + gap), g.btnW, g.btnH };
-    g.fit  = (g.btnY - 3 - g.top) / g.rowH;
-    if (g.fit < 1) g.fit = 1;
-    return g;
-}
-void clamp(const Geom& g) {
-    const int n = rowsAll();
-    if (s_pick >= n) s_pick = n - 1;
-    if (s_pick < 0) s_pick = 0;
-    if (s_first > n - g.fit) s_first = n - g.fit;
-    if (s_first < 0) s_first = 0;
-}
-bool in(const Rect& r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+// One row's facts, whichever list it is from.
+struct Who { char name[24], stat[20]; const char* kind; DetectionType type; uint16_t days, col; };
 
-// The count at the right of the heading: a button when there is more to see.
-Rect pageRect(const Geom& g) { return { g.w - (Theme::compact() ? 52 : 74), 0, Theme::compact() ? 52 : 74, g.top }; }
+// HERE NOW / GONE 12 MIN / GONE 3 H / GONE 2 D
+uint16_t seenText(uint8_t i, uint32_t now, char* out, size_t cap) {
+    uint32_t n = 0;
+    switch (WatchList::seen(i, now, n)) {
+        case WatchList::Seen::HERE:      snprintf(out, cap, "HERE NOW"); return Theme::GREEN;
+        case WatchList::Seen::GONE_SECS:
+            if (n < 3600) snprintf(out, cap, "GONE %lu MIN", (unsigned long)(n < 60 ? 1 : n / 60));
+            else          snprintf(out, cap, "GONE %lu H", (unsigned long)(n / 3600));
+            return Theme::AMBER;
+        case WatchList::Seen::GONE_DAYS: snprintf(out, cap, "GONE %lu D", (unsigned long)n); return Theme::AMBER;
+        default:                         snprintf(out, cap, "NOT HEARD YET"); return Theme::AMBER;
+    }
+}
 
-Rect whenRect(const Geom& g, int i) {
-    const int top = Theme::compact() || g.w < 200 ? 50 : g.h >= 200 ? 90 : 66;
-    const int gap = 4;
-    int h = (g.btnY - 6 - top) / 3 - gap;
-    const int most = Theme::large() ? 44 : 32;
-    if (h > most) h = most;
-    const int x = g.w >= 300 ? g.w / 5 : 8;
-    return { x, top + i * (h + gap), g.w - x - 8, h };
+Who who(int r, uint32_t now) {
+    Who a;
+    a.type = DetectionType::UNKNOWN;
+    a.kind = nullptr;
+    char pv[40];
+    if (r < watched()) {
+        const uint8_t i = (uint8_t)r;
+        snprintf(a.name, sizeof a.name, "%s", Privacy::name(WatchList::name(i), pv, sizeof pv));
+        a.type = WatchList::type(i);
+        a.days = WatchList::days(i);
+        a.col  = seenText(i, now, a.stat, sizeof a.stat);
+        if (WatchList::moved(i)) a.kind = "New address, same tag";
+    } else {
+        const uint8_t i = (uint8_t)(r - watched());
+        const char* n = ""; uint8_t dn = 0;
+        Regulars::at(i, n, dn, a.type);
+        snprintf(a.name, sizeof a.name, "%s", n);
+        snprintf(a.stat, sizeof a.stat, "%u DAYS", (unsigned)dn);
+        a.days = Regulars::bitsAt(i);
+        a.col  = Theme::VAPOR_PINK;
+    }
+    if (!a.kind) a.kind = a.type == DetectionType::UNKNOWN ? "Any device" : Plain::name(a.type);
+    return a;
 }
 
 // Text cut to `w`, ".." where it was cut.
@@ -80,222 +81,157 @@ void fit(TFT_eSPI& t, int x, int y, const char* s, int w, uint16_t c) {
     t.print(b);
 }
 
-// HERE NOW / GONE 12 MIN / GONE 3 H / GONE 2 D
-uint16_t seenText(uint8_t i, uint32_t now, char* out, size_t cap) {
-    uint32_t n = 0;
-    switch (WatchList::seen(i, now, n)) {
-        case WatchList::Seen::HERE:      snprintf(out, cap, "HERE NOW"); return Theme::GREEN;
-        case WatchList::Seen::GONE_SECS:
-            if (n < 3600) snprintf(out, cap, "GONE %lu MIN", (unsigned long)(n < 60 ? 1 : n / 60));
-            else          snprintf(out, cap, "GONE %lu H", (unsigned long)(n / 3600));
-            return Theme::AMBER;
-        case WatchList::Seen::GONE_DAYS: snprintf(out, cap, "GONE %lu D", (unsigned long)n); return Theme::AMBER;
-        default:                         snprintf(out, cap, "NOT HEARD YET"); return Theme::AMBER;
-    }
-}
-
 // Fourteen squares, today on the right: lit on the days it was about.
-void days(TFT_eSPI& t, int x, int y, int d, uint16_t bits, uint16_t c) {
+void days(TFT_eSPI& t, int x, int y, int d, int gap, uint16_t bits, uint16_t c) {
     for (int i = 0; i < 14; i++)
-        t.fillRect(x + i * (d + 2), y, d, d, (bits >> (13 - i)) & 1 ? c : Theme::blend(Theme::BG, Theme::WHITE, 50));
+        t.fillRect(x + i * (d + gap), y, d, d, (bits >> (13 - i)) & 1 ? c : MeshUi::face(150));
 }
 
-void row(TFT_eSPI& t, const Geom& g, int r, int y, uint32_t now) {
-    const bool small = tight(t), big = Theme::large() && !small;
-    const bool mine = r < watched();
-    const uint8_t i = (uint8_t)(mine ? r : r - watched());
-    const int h = g.rowH - 3;
-    char nm[24], stat[20];
-    char pv[40];
-    DetectionType ty = DetectionType::UNKNOWN;
-    uint16_t bits = 0, col;
-    if (mine) {
-        snprintf(nm, sizeof nm, "%s", Privacy::name(WatchList::name(i), pv, sizeof pv));
-        ty = WatchList::type(i);
-        bits = WatchList::days(i);
-        col = seenText(i, now, stat, sizeof stat);
-    } else {
-        const char* n = ""; uint8_t dn = 0;
-        Regulars::at(i, n, dn, ty);
-        snprintf(nm, sizeof nm, "%s", n);
-        snprintf(stat, sizeof stat, "%u DAYS", (unsigned)dn);
-        bits = Regulars::bitsAt(i);
-        col = Theme::VAPOR_PINK;
-    }
-    const bool picked = r == s_pick;
-    t.fillRect(4, y, g.w - 8, h, Theme::blend(Theme::BG, col, picked ? 40 : 14));
-    t.drawRect(4, y, g.w - 8, h, picked ? col : Theme::PURPLE);
-    if (picked) t.drawRect(5, y + 1, g.w - 10, h - 2, col);
-    const int is = small ? 8 : big ? 17 : 13;
-    const int ix = 8 + is + (small ? 0 : 4);
-    Theme::drawTypeIcon(t, ty, ix, y + h / 2, is);
-    const int x = ix + is + (small ? 5 : 9), rx = g.w - 10;
-    // The name, then the type and how it stands, then the two weeks.
-    t.setTextFont(1);
-    t.setTextSize(small ? 1 : big ? 3 : 2);
-    const int ny = y + (small ? 4 : big ? 6 : 5);
-    fit(t, x, ny, nm, rx - x, Theme::WHITE);
-    const int ly = ny + t.fontHeight() + (small || big ? 2 : 4);
-    t.setTextSize(1);
-    const char* tn = mine && WatchList::moved(i) ? "New address, same tag" : ty == DetectionType::UNKNOWN ? "Any device" : Plain::name(ty);
-    Theme::bodyFontOn(t);
-    const int sw = t.textWidth(stat);
-    const int d = small ? 3 : big ? 6 : 4;
-    if (!small) {
-        fit(t, x, ly, tn, rx - x - sw - 8, Theme::blend(Theme::BG, Theme::WHITE, 170));
-        t.setTextColor(col); t.setCursor(rx - sw, ly); t.print(stat);
-        days(t, x, y + h - d - (big ? 3 : 4), d, bits, col);
-    } else {
-        // 240x135 and its upright twin: no room for the type's name as well as the rest.
-        t.setTextColor(col); t.setCursor(x, ly); t.print(stat);
-        const int dx = rx - 14 * (d + 2);
-        if (dx > x + sw + 4) days(t, dx, ly + 2, d, bits, col);
-    }
-    Theme::bodyFontOff(t);
-}
-
-void para(TFT_eSPI& t, int x, int y, int w, const char* s, uint16_t c) {
-    char line[72] = "";
-    t.setTextColor(c);
-    while (*s) {
-        const char* e = s;
-        while (*e && *e != ' ') e++;
-        char trial[72];
-        snprintf(trial, sizeof trial, "%s%s%.*s", line, line[0] ? " " : "", (int)(e - s), s);
-        if (line[0] && t.textWidth(trial) > w) {
-            t.setCursor(x, y); t.print(line); y += t.fontHeight() + 3;
-            snprintf(line, sizeof line, "%.*s", (int)(e - s), s);
-        } else snprintf(line, sizeof line, "%s", trial);
-        s = *e ? e + 1 : e;
-    }
-    if (line[0]) { t.setCursor(x, y); t.print(line); }
-}
-
-void whenPage(TFT_eSPI& t, const Geom& g) {
-    const uint8_t i = (uint8_t)s_pick;
-    char pv[40];
+void row(TFT_eSPI& t, const Rect& r, const Who& a) {
     const bool small = tight(t);
-    const int is = small ? 8 : 16;
-    Theme::drawTypeIcon(t, WatchList::type(i), 10 + is, g.top + (small ? 12 : 24), is);
-    t.setTextSize(small ? 1 : 2);
-    const int x = 20 + 2 * is;
-    fit(t, x, g.top + (small ? 4 : 10), Privacy::name(WatchList::name(i), pv, sizeof pv), g.w - x - 6, Theme::WHITE);
-    t.setTextSize(1);
-    Theme::bodyFontOn(t);
-    t.setTextColor(Theme::CYAN);
-    t.setCursor(x, g.top + (small ? 16 : 32));
-    t.print("Tell me when it");
-    static const char* const L[3] = { "COMES BACK", "LEAVES", "MOVES CLOSER" };
-    for (int k = 0; k < 3; k++) {
-        const Rect r = whenRect(g, k);
-        const bool on = (WatchList::when(i) >> k) & 1;
-        const uint16_t c = on ? Theme::GREEN : Theme::blend(Theme::BG, Theme::WHITE, 110);
-        t.fillRect(r.x, r.y, r.w, r.h, Theme::blend(Theme::BG, c, 30));
-        t.drawRect(r.x, r.y, r.w, r.h, c);
-        const int ty = r.y + (r.h - t.fontHeight()) / 2;
-        t.setTextColor(Theme::WHITE); t.setCursor(r.x + 8, ty); t.print(L[k]);
-        const char* v = on ? "ON" : "OFF";
-        t.setTextColor(c); t.setCursor(r.x + r.w - 8 - t.textWidth(v), ty); t.print(v);
+    const int is = small ? 7 : Theme::large() ? 16 : 12, lead = small ? 26 : is * 3 + 6;
+    t.fillRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, MeshUi::face());
+    Theme::drawTypeIcon(t, a.type, r.x + lead / 2, r.y + r.h / 2, is);
+    const int x = r.x + lead + 2, right = r.x + r.w - 6;
+    const int d = small ? 3 : Theme::large() ? 6 : 4, wide = 14 * (d + 2);
+    t.setTextWrap(false);
+    if (small) {
+        t.setTextFont(1); t.setTextSize(1);
+        const int y = r.y + (r.h - 18) / 2 + 1;
+        fit(t, x, y, a.name, right - x, Theme::WHITE);
+        t.setTextColor(a.col); t.setCursor(x, y + 10); t.print(a.stat);
+        if (x + t.textWidth(a.stat) + 6 < right - wide) days(t, right - wide, y + 12, d, 2, a.days, a.col);
+        return;
     }
-    Theme::bodyFontOff(t);
+    // How it stands over its two weeks, on the right; the name and what it is get the rest.
+    const int tw = MeshUi::tag(t, right, r.y + r.h / 4 + 2, a.stat, a.col);
+    days(t, right - wide + 2, r.y + r.h * 3 / 4 - d / 2, d, 2, a.days, a.col);
+    MeshUi::textOn(t, r.h / 2);
+    const int lh = t.fontHeight(), gap = lh < 12 ? 3 : 0, y = r.y + (r.h - 2 * lh - gap) / 2 + (lh < 12 ? 1 : 0);
+    fit(t, x, y, a.name, right - tw - 8 - x, Theme::WHITE);
+    const int room = right - wide - 6 - x;
+    const char* k = a.kind;
+    if (t.textWidth(k) > room) t.setTextFont(1);
+    if (t.textWidth(k) > room && a.type != DetectionType::UNKNOWN && strcmp(k, "New address, same tag")) k = Plain::shortName(a.type);
+    fit(t, x, y + lh + gap + (lh - t.fontHeight()) / 2, k, room, Theme::W95_LIGHT);
+    t.setTextFont(1); t.setTextSize(1);
 }
 
+// ---- one of them ----
+int factsH(TFT_eSPI& t) { return tight(t) ? 34 : Theme::large() ? 92 : 64; }
+Rect whenRect(TFT_eSPI& t, int i) {
+    const bool small = tight(t);
+    const int w = t.width() - 8, gap = small ? 3 : 6;
+    const int top = MeshUi::headH() + (small ? 2 : 5) + factsH(t) + (small ? 12 : Theme::large() ? 28 : 24);
+    int h = MeshUi::bar(t, 0, 1).y - (small ? 3 : 6) - top;
+    if (h > (Theme::large() ? 96 : 64)) h = Theme::large() ? 96 : 64;
+    const int a = 4 + i * (w + gap) / 3, e = 4 + (i + 1) * (w + gap) / 3 - gap;
+    return { (int16_t)a, (int16_t)top, (int16_t)(e - a), (int16_t)h };
+}
+struct Btn { const char* label; WatchListHit hit; };
+const Btn ONE[] = { { "< BACK", WatchListHit::DONE }, { "HUNT", WatchListHit::HUNT }, { "NAME", WatchListHit::NAME }, { "REMOVE", WatchListHit::REMOVE } };
+uint8_t oneButtons() { return s_pick < watched() ? 4 : 1; }     // a regular is not ours to hunt or drop
+
+void one(TFT_eSPI& t, uint32_t now) {
+    const bool small = tight(t), big = Theme::large() && !small, mine = s_pick < watched();
+    const Who a = who(s_pick, now);
+    const int w = t.width();
+    MeshUi::page(t, now, MeshUi::headH());
+    const Rect c = { 4, (int16_t)(MeshUi::headH() + (small ? 2 : 5)), (int16_t)(w - 8), (int16_t)factsH(t) };
+    if (!mine) {
+        MeshUi::List l = MeshUi::list(t, 0, s_first, false);
+        l.top = (int16_t)(c.y + c.h + 6);
+        MeshUi::empty(t, now, l, "One of the regulars. It is around so often that he gave it a name. Tap WATCH on it in the LOG to hear when it comes and goes.",
+                                 "He named this one: it is always around.");
+    }
+    MeshUi::header(t, a.name, a.kind, Theme::BI_HUNT);
+    t.fillRoundRect(c.x, c.y, c.w, c.h, 6, MeshUi::face());
+    const int is = small ? 10 : big ? 26 : 18, lead = is * 3 + (small ? 6 : 12);
+    Theme::drawTypeIcon(t, a.type, c.x + lead / 2, c.y + c.h / 2, is);
+    // How it stands, then the two weeks as wide as there is room for.
+    const int x = c.x + lead + 2, room = c.x + c.w - 8 - x, gap = small ? 2 : 3;
+    int d = room / 14 - gap;
+    if (d > (big ? 18 : small ? 7 : 12)) d = big ? 18 : small ? 7 : 12;
+    MeshUi::textOn(t);
+    if (small) t.setTextFont(1);
+    const int fh = t.fontHeight();
+    int y = c.y + (c.h - fh - d - 8 - (small ? 4 : 12)) / 2;
+    fit(t, x, y, a.stat, room, a.col);
+    y += fh + (small ? 2 : 6);
+    days(t, x, y, d, gap, a.days, a.col);
+    t.setTextFont(1);
+    y += d + (small ? 2 : 6);
+    t.setTextColor(Theme::W95_LIGHT);
+    if (w >= 200) { t.setCursor(x, y); t.print(w < 300 ? "14 DAYS" : "THE LAST TWO WEEKS"); }
+    t.setCursor(x + 14 * (d + gap) - gap - t.textWidth("TODAY"), y); t.print("TODAY");
+    if (mine) {
+        const Rect r0 = whenRect(t, 0);
+        MeshUi::textOn(t);
+        if (small) t.setTextFont(1);
+        t.setTextColor(Theme::CYAN);
+        t.setCursor(8, r0.y - t.fontHeight() - (small ? 1 : 2));
+        t.print("Tell me when it");
+        const char* const L[3] = { w < 200 ? "BACK" : "COMES BACK", "LEAVES", w < 200 ? "CLOSER" : w < 300 ? "GETS CLOSE" : "MOVES CLOSER" };
+        for (int k = 0; k < 3; k++) {
+            const Rect r = whenRect(t, k);
+            const bool on = (WatchList::when((uint8_t)s_pick) >> k) & 1;
+            MeshUi::tile(t, r, on ? "ON" : "OFF", L[k], on ? Theme::GREEN : Theme::W95_SHADOW);
+            if (on) t.drawRoundRect(r.x, r.y, r.w, r.h, r.h < 26 ? 3 : 6, Theme::GREEN);
+        }
+    }
+    const uint8_t n = oneButtons();
+    for (uint8_t i = 0; i < n; i++) MeshUi::button(t, MeshUi::bar(t, i, n), w < 200 && n > 1 && !i ? "<" : w < 200 && i == 3 ? "DEL" : ONE[i].label);
+}
 }  // namespace
 
 void uiWatchListInit(TFT_eSPI& t) {
-    s_when = false;
+    s_open = false;
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
-bool uiWatchListInWhen()    { return s_when; }
-void uiWatchListCloseWhen() { s_when = false; }
-int  uiWatchListPicked()    { return s_pick < watched() ? s_pick : -1; }
-void uiWatchListScroll(int d) { s_first += d; }   // clamped where the geometry is
-void uiWatchListTap(int r) {
-    if (r == s_pick && r < watched()) s_when = true;
-    s_pick = r;
-}
-static int s_lastFit = 3;
-void uiWatchListPage() {
-    s_first = s_first + s_lastFit >= rowsAll() ? 0 : s_first + s_lastFit;
-    s_pick = s_first;
-}
+bool uiWatchListInWhen()      { return s_open; }
+void uiWatchListCloseWhen()   { s_open = false; }
+int  uiWatchListPicked()      { return s_open && s_pick < watched() ? s_pick : -1; }
+void uiWatchListScroll(int d) { if (!s_open) s_first += d; }   // brought back in range where the list is laid out
+void uiWatchListTap(int r)    { s_pick = r; s_open = true; }
+void uiWatchListPage(TFT_eSPI& t) { MeshUi::more(MeshUi::list(t, rowsAll(), s_first, true), s_first); }
 
 void uiWatchListTick(TFT_eSPI& t, uint32_t now) {
-    const Geom g = geom(t);
-    s_lastFit = g.fit;
-    clamp(g);
-    if (s_when && uiWatchListPicked() < 0) s_when = false;
-    t.fillRect(0, 0, g.w, g.h, Theme::BG);
-    t.setTextFont(1); t.setTextSize(1); t.setTextWrap(false);
     const int n = rowsAll();
-    char cnt[16];
-    if (n > g.fit) snprintf(cnt, sizeof cnt, "%d-%d OF %d >", s_first + 1, s_first + g.fit < n ? s_first + g.fit : n, n);
-    else           snprintf(cnt, sizeof cnt, "%d OF %d", watched(), (int)WatchList::MAX);
-    const char* head = n > watched() ? "WATCHING AND REGULARS" : "WATCH LIST";
-    if (8 + t.textWidth(head) + 8 + t.textWidth(cnt) > g.w - 6) head = "WATCHING";
-    t.setTextColor(Theme::VAPOR_PINK); t.setCursor(8, (g.top - 8) / 2); t.print(head);
-    t.setTextColor(n > g.fit ? Theme::CYAN : Theme::VAPOR_PURPLE);
-    t.setCursor(g.w - 6 - t.textWidth(cnt), (g.top - 8) / 2); t.print(cnt);
-    if (s_when) {
-        whenPage(t, g);
-        Theme::drawButton(t, (g.w - g.btnW) / 2, g.btnY, g.btnW, g.btnH, "DONE", false);
-        return;
-    }
-    if (!n) {
-        Theme::bodyFontOn(t);
-        para(t, 10, g.top + 12, g.w - 20,
+    if (s_pick >= n) s_open = false;
+    if (s_open) { one(t, now); return; }
+    const MeshUi::List l = MeshUi::list(t, n, s_first, true);
+    MeshUi::page(t, now, MeshUi::headH());
+    if (!n) MeshUi::empty(t, now, l,
 #if defined(SQW_SMALL)
-             "Nobody yet. Pick WATCH on an alert, or on a device in the LOG or a SCAN.", Theme::WHITE);
+        "Nobody yet. Pick WATCH on an alert, or on a device in the LOG or a SCAN.",
 #else
-             "Nobody yet. Tap WATCH on an alert, or on a device in the LOG or a SCAN, "
-             "and you hear when it comes back, leaves or moves closer. Room for eight.", Theme::WHITE);
+        "Nobody yet. Tap WATCH on an alert, or on a device in the LOG or a SCAN, and I'll say when it comes back, leaves or moves closer. Room for eight.",
 #endif
-        Theme::bodyFontOff(t);
-    }
-    for (int r = s_first; r < n && r < s_first + g.fit; r++) row(t, g, r, g.top + (r - s_first) * g.rowH, now);
-    static const char* const B[4] = { "BACK", "HUNT", "NAME", "REMOVE" };
-    const bool can = uiWatchListPicked() >= 0;
-    // Under a regular, or an empty list, there is only the way back.
-    for (int i = 0; i < (can ? 4 : 1); i++) Theme::drawButton(t, g.btn[i].x, g.btn[i].y, g.btn[i].w, g.btn[i].h, B[i], false);
-    // What a second tap does, where there is room under the last row.
-    const int used = g.top + (n < g.fit ? n : g.fit) * g.rowH;
-    Theme::bodyFontOn(t);
-    if (can && g.btnY - used >= t.fontHeight() + 6) {
-#if defined(SQW_SMALL)
-        const char* m = "Pick it again for its alerts";
-#else
-        const char* m = "Tap it again to choose its alerts";
-#endif
-        if (t.textWidth(m) > g.w - 8) m = "Again: its alerts";
-        t.setTextColor(Theme::blend(Theme::BG, Theme::WHITE, 150));
-        t.setCursor((g.w - t.textWidth(m)) / 2, used + 3);
-        t.print(m);
-    }
-    Theme::bodyFontOff(t);
+        "Nobody yet. Tap WATCH on an alert, or on a device in the LOG.");
+    char sub[32];
+    const int more = n - watched();
+    if (more && t.width() >= 300) snprintf(sub, sizeof sub, "%d OF %d, %d REGULAR%s", watched(), (int)WatchList::MAX, more, more == 1 ? "" : "S");
+    else      snprintf(sub, sizeof sub, "%d OF %d", watched(), (int)WatchList::MAX);
+    MeshUi::header(t, "WATCH LIST", sub, Theme::BI_HUNT);
+    for (int i = l.first; i < n && i < l.first + l.fit; i++) row(t, MeshUi::rowOf(l, i), who(i, now));
+    MeshUi::scrollbar(t, l);
+    const uint8_t b = n > l.fit ? 2 : 1;
+    MeshUi::button(t, MeshUi::bar(t, 0, b), "< BACK");
+    if (b > 1) MeshUi::button(t, MeshUi::bar(t, 1, b), "MORE");
 }
 
 WatchListHit uiWatchListHit(TFT_eSPI& t, int x, int y, int* out) {
-    const Geom g = geom(t);
-    clamp(g);
-    const int slop = Theme::compact() ? 1 : 3;
-    if (s_when) {
-        for (int k = 0; k < 3; k++)
-            if (in(whenRect(g, k), x, y)) { if (out) *out = 1 << k; return WatchListHit::WHEN; }
-        return y >= g.btnY - slop && x >= (g.w - g.btnW) / 2 - slop && x < (g.w + g.btnW) / 2 + slop ? WatchListHit::DONE : WatchListHit::NONE;
-    }
-    const int n = rowsAll();
-    if (n > g.fit && in(pageRect(g), x, y)) return WatchListHit::PAGE;
-    if (y >= g.btnY - slop) {
-        for (int i = 0; i < 4; i++)
-            if (in({ g.btn[i].x - slop, g.btn[i].y - slop, g.btnW + 2 * slop, g.btnH + 2 * slop }, x, y)) {
-                if (i && uiWatchListPicked() < 0) return WatchListHit::NONE;
-                return (WatchListHit)((int)WatchListHit::BACK + i);
-            }
+    if (s_open) {
+        for (int k = 0; k < 3 && s_pick < watched(); k++)
+            if (whenRect(t, k).has(x, y)) { if (out) *out = 1 << k; return WatchListHit::WHEN; }
+        const uint8_t n = oneButtons();
+        for (uint8_t i = 0; i < n; i++) if (MeshUi::bar(t, i, n).has(x, y)) return ONE[i].hit;
         return WatchListHit::NONE;
     }
-    if (y >= g.top) {
-        const int r = s_first + (y - g.top) / g.rowH;
-        if (r < n && r < s_first + g.fit) { if (out) *out = r; return WatchListHit::ROW; }
-    }
-    return WatchListHit::NONE;
+    const MeshUi::List l = MeshUi::list(t, rowsAll(), s_first, true);
+    const int r = MeshUi::rowAt(l, x, y);
+    if (r >= 0) { if (out) *out = r; return WatchListHit::ROW; }
+    const uint8_t b = l.n > l.fit ? 2 : 1;
+    if (MeshUi::bar(t, 0, b).has(x, y)) return WatchListHit::BACK;
+    return b > 1 && MeshUi::bar(t, 1, b).has(x, y) ? WatchListHit::PAGE : WatchListHit::NONE;
 }

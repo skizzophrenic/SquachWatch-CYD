@@ -5,6 +5,7 @@
 #include <TFT_eSPI.h>
 #include "theme.h"
 #include "squachmesh.h"
+#include "detection.h"
 
 namespace MeshUi {
 // A step off the page, toward the theme's purple: what a key is made of.
@@ -33,6 +34,7 @@ int  words(TFT_eSPI& t, int cx, int y, int w, const char* s, uint16_t col, uint8
 // Button i of n along the bottom, and what draws it: the picture goes by the word.
 struct Rect { int16_t x, y, w, h; bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 Rect bar(TFT_eSPI& t, uint8_t i, uint8_t n);
+Rect bar(int w, int h, uint8_t i, uint8_t n);      // ...of a screen w by h
 void button(TFT_eSPI& t, const Rect& r, const char* label, bool lit = false);
 
 // A list of cards between the header and the buttons. `tall` ones carry a
@@ -44,13 +46,17 @@ int  rowAt(const List& l, int x, int y);           // the row under a finger, or
 void more(const List& l, int& scroll);             // the next page, and round to the first
 void scrollbar(TFT_eSPI& t, const List& l);
 // One card: a picture, a name and what there is to say about it. `keep` is
-// how much of its right end belongs to something else (a tag, a button).
+// how much of its right end belongs to something else (a tag, a button), and
+// `lead` how much of its left (a device's own picture).
 void card(TFT_eSPI& t, const Rect& r, const char* title, const char* sub, uint16_t subCol,
-          uint8_t pic, uint16_t picCol, bool lit = false, int keep = 0);
+          uint8_t pic, uint16_t picCol, bool lit = false, int keep = 0, int lead = 0);
 // A small filled label ending at `right`, middled on row cy. Returns its width.
 int  tag(TFT_eSPI& t, int right, int cy, const char* s, uint16_t col);
 // A value over what it is; `big` for a number.
 void tile(TFT_eSPI& t, const Rect& r, const char* value, const char* label, uint16_t col, bool big = true);
+// One kind of device on a square of its own: its picture, its short name. One
+// that is not `on` (switched off, not caught yet) stands behind a blind.
+void device(TFT_eSPI& t, const Rect& r, DetectionType ty, const char* name, uint16_t col, bool on, bool lit = false);
 // A list with nothing in it: him, saying what would go there. `shorter` is
 // for a screen with no room for the rest of it.
 void empty(TFT_eSPI& t, uint32_t now, const List& l, const char* says, const char* shorter);

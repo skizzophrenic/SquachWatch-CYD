@@ -118,7 +118,7 @@ static void drawRow(TFT_eSPI& t, int w, int y, int hgt, LightRow r, bool compact
 void uiLightTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 #if SQW_GRID
     (void)eng;
-    uiCardsPage(t, now, StatusLight::available() ? "STATUS LIGHT" : "NO LIGHT KNOWN ON THIS BOARD", Theme::CYAN, rowCount(), cardGet, g_scroll);
+    uiCardsPage(t, now, "STATUS LIGHT", StatusLight::available() ? nullptr : "NONE FOUND HERE", Theme::BI_BULB, Theme::CYAN, rowCount(), cardGet, g_scroll);
 #else
     int w = t.width(), h = t.height();
     int top, bodyBottom, rowH;

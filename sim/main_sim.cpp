@@ -52,6 +52,7 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_phone.h"
 #include "qwerty.h"
 #include "ui_meshmenu.h"
+#include "mesh_ui.h"
 #include "ui_bingo.h"
 #include "ui_dex.h"
 #include "dex.h"
@@ -244,7 +245,7 @@ static void seedDetections(DetectionEngine& eng) {
         eng.postBle(d);
         // The Ring is a regular: seen on three days, so the LOG names it.
         if (seeds[i].type == DetectionType::RING)
-            for (uint32_t day = 20000; day < 20003; day++) Regulars::noteOnDay(d.mac, d.type, day);
+            for (uint32_t k = 0, day = getenv("SQUACHSIM_EPOCH") ? (uint32_t)(strtoul(getenv("SQUACHSIM_EPOCH"), nullptr, 10) / 86400) - 3 : 20000; k < 3; k++) Regulars::noteOnDay(d.mac, d.type, day + k);
     }
 
     // Give the drone an actual Remote ID broadcast to have decoded, through
@@ -1271,7 +1272,11 @@ int main(int argc, char** argv) {
         else if (screen == "sysprops") uiSysPropsTick(frame, t, engine);
         else if (screen == "wifinets") uiWifiNetsTick(frame, t);
         else if (screen == "myalerts") uiMyAlertsTick(frame, t);
-        else if (screen == "watchlist") uiWatchListTick(frame, t);
+        else if (screen == "watchlist") {
+            for (int i = 0; i < 2 && i < WatchList::count(); i++) { const uint8_t m[6] = { 0x02, 0xAA, 0, 0, 0, (uint8_t)(i + 1) }; WatchList::heard(m, true, -50, t); }
+            WatchList::tick(t);
+            uiWatchListTick(frame, t);
+        }
         else if (screen == "fieldguide") uiCryptidGuideDraw(frame, t);
         else if (screen == "alertkbd") uiWifiPassTick(frame, t);
         else if (screen == "wifiadd")  uiWifiAddTick(frame, t, engine);
@@ -1629,6 +1634,14 @@ int main(int argc, char** argv) {
             WatchList::add(m, W[i].ble, W[i].nm, W[i].ty, now);
             if (i < 3) WatchList::heard(m, W[i].ble, (int8_t)(-50 - i * 9), now);
         }
+        if (const char* ep = getenv("SQUACHSIM_EPOCH"))        // some of the last two weeks each
+            for (int d = 13; d >= 0; d--) {
+                const uint32_t at = now - (uint32_t)d * 6000;
+                Clock::setEpoch((uint32_t)strtoul(ep, nullptr, 10) - (uint32_t)d * 86400);
+                static const uint16_t BITS[3] = { 0x3FFF, 0x0CDB, 0x2041 };
+                for (int i = 0; i < want && i < 3; i++) if (BITS[i] >> d & 1) { const uint8_t m[6] = { 0x02, 0xAA, 0, 0, 0, (uint8_t)(i + 1) }; WatchList::heard(m, W[i].ble, (int8_t)(-50 - i * 9), at); }
+                WatchList::tick(at);
+            }
         WatchList::tick(now);
         uiWatchListInit(frame);
         if (tabIdx == 1) uiWatchListTap(0);
@@ -1725,10 +1738,11 @@ int main(int argc, char** argv) {
         Bingo::tick(1000);
         uiBingoInit(frame);
         // --pose 1: the panel NEW asks first. Tapped through the real hit
-        // test, at the middle of the middle button.
-        if (poseIdx == 1) {
-            const Theme::ButtonBarGeom bar = Theme::computeButtonBar(frame.width(), frame.height());
-            uiBingoHitTest(frame, bar.x[1] + bar.w[1] / 2, bar.y + bar.h / 2, frame.width(), frame.height());
+        // test, at the middle of the last button.
+        // Pose 2: STATS. Pose 3: a square's card.
+        if (poseIdx >= 1) {
+            const MeshUi::Rect b = MeshUi::bar(frame, poseIdx == 1 ? 2 : 1, 3);
+            uiBingoHitTest(frame, b.x + b.w / 2, poseIdx == 3 ? 60 : b.y + b.h / 2, frame.width(), frame.height());
         }
     }
     else if (screen == "meshmenu")   uiMeshMenuInit(frame);

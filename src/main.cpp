@@ -5963,6 +5963,10 @@ static bool cardsUp() {      // a page of buttons (ui_cards.h)
 }
 static bool cornerClaimed(int x, int y) {
     const int w = tft.width();
+#if SQW_GRID
+    if (cardsUp() && state != AppState::SETTINGS) return true;            // a title strip, with no corner buttons on it
+#endif
+    if (state == AppState::DIAGNOSTICS) return true;
     const int glyphH = Theme::TITLE_ICON_BAND_H + 4;
     if (y < glyphH && (x < Theme::TITLE_ICON_W + 4 || x >= Theme::titleBarRightIconsX(w) - 4)) return false;
     if (cardsUp() && y >= Theme::TITLE_ICON_BAND_H + 2) return true;      // the first row of buttons starts there
@@ -14420,7 +14424,7 @@ void loop() {
             if (hit != WatchListHit::NONE) lastTouch = now;
             switch (hit) {
                 case WatchListHit::ROW:  uiWatchListTap(row); break;
-                case WatchListHit::PAGE: uiWatchListPage(); break;
+                case WatchListHit::PAGE: uiWatchListPage(*canvas); break;
                 case WatchListHit::DONE: uiWatchListCloseWhen(); break;
                 case WatchListHit::BACK: if (s_watchFromHome) enterClear(); else enterSettings(); break;
                 case WatchListHit::WHEN:
@@ -14441,6 +14445,7 @@ void loop() {
                 case WatchListHit::REMOVE:
                     if (pick >= 0) {
                         WatchList::removeAt((uint8_t)pick);
+                        uiWatchListCloseWhen();
                         s_undoKind = UndoKind::WATCH;
                         Theme::showUndo("NOT WATCHING", undoRemoval);
                     }

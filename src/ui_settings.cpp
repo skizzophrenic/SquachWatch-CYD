@@ -2035,8 +2035,8 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             // hardware. Shortened here only; the destination screen
             // keeps the full name in its title bar.
             label = "WHAT TO DETECT";
-            snprintf(valBuf, valBufN, "%u/%u", (unsigned)Settings::enabledTypeCount(),
-                     (unsigned)CATALOGUE_N);
+            snprintf(valBuf, valBufN, "%u/%u", (unsigned)(Settings::enabledTypeCount() + Settings::recordersEnabled()),
+                     (unsigned)CATALOGUE_N + 1);   // voice recorders have a switch of their own on that page
             value = valBuf;
             break;
         case SettingsRow::MY_ALERTS:

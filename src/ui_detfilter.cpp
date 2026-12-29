@@ -106,7 +106,11 @@ void uiDetFilterAnswer(bool turnOff) {
 void uiDetFilterTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
 #if SQW_GRID
     (void)eng;
-    uiCardsPage(t, now, "WHAT TO DETECT", Theme::AMBER, rowCount(), cardGet, g_scroll);
+    uint8_t on = 0;
+    for (uint8_t i = 0; i < rowCount(); i++) { UiCard c; cardGet(i, c); on += c.value[1] == 'N'; }
+    char sub[16];
+    snprintf(sub, sizeof sub, t.width() < 300 ? "%u/%u" : "%u OF %u ON", (unsigned)on, (unsigned)rowCount());
+    uiCardsPage(t, now, "WHAT TO DETECT", sub, Theme::BI_SCAN, Theme::AMBER, rowCount(), cardGet, g_scroll, true);
 #else
     int w = t.width(), h = t.height();
 
