@@ -37,11 +37,12 @@ struct Strip {
     TFT_eSprite* spr = nullptr;
     uint16_t* p = nullptr;
     int W = 0, H = 0, rows = 0, y0 = 0, y1 = 0;
+    int half = 0;                         // pixels in one of two strips (see halve()), or 0
     uint8_t (*font)[5] = nullptr;         // the built-in font's columns, 96 letters from the space
 
     bool begin(TFT_eSPI* panel, int w, int h, int n) {
         end();
-        W = w; H = h; rows = n;
+        W = w; H = h; rows = n; half = 0;
         spr = new TFT_eSprite(panel);
         spr->setColorDepth(16);
 #if defined(ESP32)
@@ -62,6 +63,11 @@ struct Strip {
         if (spr) { spr->deleteSprite(); delete spr; spr = nullptr; }
         free(font); font = nullptr; p = nullptr;
     }
+    // Two strips in the memory of one, for a panel that fetches a strip by itself:
+    // the next is painted while the last is on the wire. flip() once it has gone.
+    void halve() { rows /= 2; half = rows * W; }
+    bool lower() const { return half && p != (uint16_t*)spr->getPointer(); }
+    void flip() { if (half) p = lower() ? p - half : p + half; }
     void at(int y) { y0 = y; y1 = y + rows < H ? y + rows : H; }
     bool off(int y, int h) const { return y >= y1 || y + h <= y0; }
 

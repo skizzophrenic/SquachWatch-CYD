@@ -8574,6 +8574,51 @@ static void spectrumStrip(int, int y, int w, int n, uint16_t* px) { Tab5Blit::st
 static uint16_t* s_specDma = nullptr;
 static const size_t SPEC_DMA_PX = 480 * 22;
 #endif
+#if defined(CYD35)
+// The panel's port fetches a strip by itself while the next one is painted:
+// waiting for it was 23 ms of a 60 ms frame. By the chip's own registers, as the
+// library's way (initDMA()) wants 3 KB, and there are not 3 KB to be had.
+#include <rom/lldesc.h>
+#include <soc/dport_reg.h>
+#include <soc/spi_reg.h>
+static bool s_specGoing = false;
+static void spectrumWait() { while (READ_PERI_REG(SPI_CMD_REG(SPI_PORT)) & SPI_USR) {} }
+static void spectrumFlush() {                 // before anything else uses the bus: the touch chip is on it too
+    if (!s_specGoing) return;
+    spectrumWait();
+    WRITE_PERI_REG(SPI_DMA_OUT_LINK_REG(SPI_PORT), 0);
+    tft.endWrite();
+    s_specGoing = false;
+}
+static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
+    static lldesc_t list[6];
+    const uint32_t PARTS = SPI_OUT_RST | SPI_IN_RST | SPI_AHBM_RST | SPI_AHBM_FIFO_RST;
+    if (!s_specGoing) {
+        DPORT_SET_PERI_REG_MASK(DPORT_PERIP_CLK_EN_REG, DPORT_SPI_DMA_CLK_EN);
+        DPORT_CLEAR_PERI_REG_MASK(DPORT_PERIP_RST_EN_REG, DPORT_SPI_DMA_RST);
+        DPORT_SET_PERI_REG_BITS(DPORT_SPI_DMA_CHAN_SEL_REG, 3, 2, (SPI_PORT - 1) * 2);
+        tft.startWrite();
+        s_specGoing = true;
+    }
+    spectrumWait();
+    WRITE_PERI_REG(SPI_DMA_OUT_LINK_REG(SPI_PORT), 0);
+    tft.setAddrWindow(x, y, w, n);
+    int left = w * n * 2, k = 0; uint8_t* p = (uint8_t*)px;
+    for (; left > 0 && k < 6; k++) {
+        lldesc_t& d = list[k]; const int m = left > 4092 ? 4092 : left;
+        d.size = d.length = m; d.offset = 0; d.sosf = 0; d.eof = left <= m; d.owner = 1; d.buf = p; d.qe.stqe_next = left <= m ? nullptr : &list[k + 1];
+        p += m; left -= m;
+    }
+    spectrumWait();
+    SET_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), PARTS);
+    CLEAR_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), PARTS);
+    SET_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_OUT_DATA_BURST_EN | SPI_OUTDSCR_BURST_EN);
+    WRITE_PERI_REG(SPI_DMA_OUT_LINK_REG(SPI_PORT), ((uint32_t)list & SPI_OUTLINK_ADDR) | SPI_OUTLINK_START);
+    WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), (uint32_t)w * n * 16 - 1);
+    SET_PERI_REG_MASK(SPI_CMD_REG(SPI_PORT), SPI_USR);
+}
+#else
+static void spectrumFlush() {}
 static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
 #if defined(FREENOVE_S3)
     if (s_specDma && (size_t)w * n <= SPEC_DMA_PX) {
@@ -8592,6 +8637,7 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     tft.endWrite();
     tft.setSwapBytes(sw);
 }
+#endif
 #endif
 // The same strips down the console: SHOT, for a screen with no frame to read.
 static void spectrumShot(int, int y, int w, int n, uint16_t* px) {
@@ -8702,6 +8748,9 @@ static bool spectrumListen() {
         uiSpectrumDraw(spectrumStrip, millis(), true);      // strip565() finds what changed by itself, and has to see it all
 #else
         uiSpectrumDraw(spectrumStrip, millis());
+#if !defined(FREENOVE_S3_35)
+        spectrumFlush();
+#endif
 #endif
         const uint32_t t1 = micros();
         shown++;

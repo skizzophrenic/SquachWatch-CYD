@@ -69,7 +69,7 @@ static void  zoom(int d, float at = -1) {      // round the marker, or `at`
 }
 
 // ---- histories ----
-constexpr int HC = 256, RC = 128;              // a row of the past; a wave
+constexpr int HC = 256, RC = 128, SET = 4;     // a row of the past; a wave, and the rows from one to the next
 static Strip    S;
 static TFT_eSPI* s_panel = nullptr;
 static uint8_t* s_hist = nullptr;              // HC cells of 4 bits a row, a ring of s_histN rows
@@ -78,7 +78,7 @@ static uint8_t* s_ridge = nullptr;             // RC levels a wave
 static int      s_ridgeN = 0, s_ridgeHead = 0, s_ridgeHave = 0;
 struct Place { uint8_t magic, n; uint16_t key[Sig::MAX * 2]; uint8_t base[RC]; };
 struct Say { char a[40], b[48]; uint16_t c; };
-constexpr int NAMED = 24;
+constexpr int NAMED = 24, COINS = 14, PIECES = 48;
 struct Named { uint16_t key; uint8_t name; uint8_t pad; };
 // Everything SPECTRUM keeps is on the heap: these screens are a boot of their
 // own, and a running board has nothing to spare for them.
@@ -93,11 +93,17 @@ struct Work {
     uint8_t  a[COLS], b[COLS], c[COLS];
     int16_t  y[COLS], y2[COLS];           // (all the above: worked out once a frame)
     uint16_t known[Sig::MAX * 2];         // WATCH: who was here when it began
-    struct { float x, y, v, best; int air; uint32_t score; float hx[4], hy[4]; } surf;   // hx, hy: where he was, the last four rows
+    struct {
+        float x, vx, y, v, was, best; int air, since; uint32_t score;
+        float hx[4], hy[4];                    // where he was, the last four rows
+        float gotAt, landAt; uint8_t got, hop; // a coin, the end of a jump; the last hop heard
+        struct { uint32_t id; uint8_t mhz; } coin[COINS];      // on which wave, and where
+    } surf;
     Named    name[NAMED];
     uint16_t lut[2][64];                  // the look's colors, and the same on a scan line; in wire order
     uint16_t seen[128]; uint8_t bright[128];   // colors met lately, and how bright each is
-    uint16_t sent[16][8]; uint8_t next;   // what is on the glass, in eighths of a strip, and which strip goes out regardless
+    uint32_t still;                       // what the keys and the words over them said last (see same())
+    uint16_t sent[PIECES][8]; uint8_t next;   // what is on the glass, in eighths of a strip, and which strip goes out regardless
     Place    place;
     Say      say;
 };
@@ -114,6 +120,20 @@ static int      s_knownN = 0;
 static const uint8_t* histRow(int ago) { return s_hist + (size_t)HC / 2 * ((s_histHead + ago) % s_histN); }
 static inline int cell(const uint8_t* row, int c) { return c & 1 ? row[c >> 1] & 15 : row[c >> 1] >> 4; }   // 0..15, seven half-dB each
 static const uint8_t* ridgeRow(int ago) { return s_ridge + (size_t)RC * ((s_ridgeHead + ago) % s_ridgeN); }
+// SURF REPORT's sea comes in: a wave rises at the horizon when it is heard and
+// is seaDeep() waves on its way to the front. What stands at the front is a
+// curve through the last one to arrive and its neighbours, so nothing there
+// ever jumps: not a buoy, not a surfer.
+static int seaDeep() { return s_ridgeN - 3; }
+static const uint8_t* seaRow(int ago) { static const uint8_t FLAT[RC] = {}; return ago < s_ridgeHave ? ridgeRow(ago) : FLAT; }
+struct Curve {
+    const uint8_t* q[4]; int w[4];             // the arrived one is q[1]
+    Curve(int ago, float t) {
+        const float a = t * t, b = a * t, f[4] = { (2 * a - b - t) / 2, (3 * b - 5 * a + 2) / 2, (4 * a - 3 * b + t) / 2, (b - a) / 2 };
+        for (int i = 0; i < 4; i++) { q[i] = seaRow(ago + 1 - i); w[i] = (int)lroundf(f[i] * 256); }
+    }
+    int at(int k) const { const int v = q[0][k] * w[0] + q[1][k] * w[1] + q[2][k] * w[2] + q[3][k] * w[3]; return v < 0 ? 0 : v > 100 * 256 ? 100 * 256 : v; }     // 8.8
+};
 
 // ---- the names people gave ----
 static const char* const NAMES[] = { "MY ROUTER", "NEIGHBOR", "MY GADGET", "WATCH THIS", "WORK STUFF", "NO IDEA" };
@@ -160,11 +180,14 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
 #else
     const bool roomy = true;
 #endif
-    s_histN = roomy ? 192 : 96; s_ridgeN = roomy ? 26 : 20;
+    s_histN = roomy ? 192 : 96; s_ridgeN = roomy ? 26 : 17;
     s_histHead = s_histHave = s_ridgeHead = s_ridgeHave = 0; s_n = s_watchAt = 0; s_knownN = 0;
     // The strip first: it is the one big piece.
     // Tall strips where there is room: the picture is painted once for each.
     if (!(w >= 640 && S.begin(panel, w, h, 40)) && !S.begin(panel, w, h, roomy && w < 480 ? 32 : 20)) return false;
+#if defined(CYD35)
+    S.halve();
+#endif
     K = (Work*)grab(sizeof(Work));
     s_hist = (uint8_t*)grab((size_t)HC / 2 * s_histN);
     s_ridge = (uint8_t*)grab((size_t)RC * s_ridgeN);
@@ -204,13 +227,14 @@ void uiSpectrumPushRow(uint32_t now) {
         auto q = [&](int i) { int v = lv[2 * i] > lv[2 * i + 1] ? lv[2 * i] : lv[2 * i + 1]; v /= 7; return v > 15 ? 15 : v; };
         row[c >> 1] = (uint8_t)(q(c) << 4 | q(c + 1));
     }
-    if (s_n % 3 == 0) {
+    if (s_n % SET == 0) {
+        const uint8_t* old = s_ridgeHave ? ridgeRow(0) : nullptr;
         s_ridgeHead = (s_ridgeHead + s_ridgeN - 1) % s_ridgeN; if (s_ridgeHave < s_ridgeN) s_ridgeHave++;
         uint8_t* q = s_ridge + (size_t)RC * s_ridgeHead;
         for (int i = 0; i < RC; i++) {
             int sum = 0, n = 0;
             for (int b = i * 4 - 4; b <= i * 4 + 7; b++) if (b >= 0 && b < BINS) { sum += K->smv[b]; n++; }
-            q[i] = (uint8_t)(sum / n);
+            q[i] = (uint8_t)(old ? (sum / n * 3 + old[i] * 2) / 5 : sum / n);      // a swell, not a splash
             // What this stretch usually does: learned fast at first, then over minutes.
             if (s_n < 240) K->usual[i] = (uint8_t)(K->usual[i] + ((int)q[i] - K->usual[i]) / (s_n < 60 ? 2 : 6));
             else if (s_n % 48 == 0 && K->usual[i] != q[i]) K->usual[i] = (uint8_t)(K->usual[i] + (q[i] > K->usual[i] ? 1 : -1));
@@ -223,16 +247,26 @@ void uiSpectrumPushRow(uint32_t now) {
         const uint16_t k = Sig::key(Sig::at(i));
         if (!known(k) && s_knownN < Sig::MAX * 2) K->known[s_knownN++] = k;
     }
-    // The surfer: he rides the busiest channel, and bursts under him score.
-    auto& u = K->surf;
-    // What he stands on is as wide as his board, and on its way up or down.
-    const uint8_t *q0 = ridgeRow(0), *q1 = ridgeRow(1); int now0 = 0, was = 0;
-    for (int i = -6; i <= 6; i++) { const int k = clampv((int)(u.x * RC) + i, 0, RC - 1); now0 += q0[k]; was += q1[k]; }
-    const float g = (was + (now0 - was) * (float)(s_n % 3) / 3) / 13, want = (2407 + 5 * verdict().busyCh - 2402 + 6 * sinf(s_t * .9f)) / 80;
-    for (int i = 0; i < Sig::bursts(); i++) if (fabsf((Sig::burstMhz(i) - 2402) / 80.f - u.x) < .03f) u.score += u.air > 2 ? 25 : 10;
-    u.x += (want - u.x) * .05f;
-    if (u.y <= g + .5f) { if (g - u.y > 5 || s_n % 70 == 0) u.v = 5 + hashf(s_n, 3) * 4; u.y = g; if (u.v > 0) u.y += u.v; u.air = 0; }
-    else { u.v -= .75f; u.y += u.v; u.air++; if (u.y - g > u.best) u.best = u.y - g; if (u.y < g) { u.y = g; u.v = 0; } }
+    // The surfer: he rides the busiest channel, and goes for the coins that come
+    // in near it. A coin is a hopper heard, on the wave that was new just then.
+    auto& u = K->surf; const uint32_t id = s_n / SET; const int deep = seaDeep();
+    if (Sig::bursts()) u.hop = (uint8_t)(Sig::burstMhz((int)(s_n % (uint32_t)Sig::bursts())) - 2402 + 1);
+    if (s_n % SET == 0 && id % 2 == 0) { auto& c = u.coin[id / 2 % COINS]; c.id = u.hop ? id : 0; c.mhz = (uint8_t)(u.hop - 1); u.hop = 0; }
+    const float busy = 5 + 5 * verdict().busyCh; float want = busy + 5 * sinf(s_t * .7f); int soon = 6;
+    for (auto& c : u.coin) if (c.id) {
+        const int left = deep - (int)(id - c.id);              // waves still to come before it is here
+        if (left > 0 && left < soon && fabsf(c.mhz - busy) < 15) { soon = left; want = c.mhz; }
+        if (left > 0) continue;
+        if (fabsf(c.mhz / 80.f - u.x) < .1f) { u.got = u.air > 2 ? 25 : 10; u.score += u.got; u.gotAt = s_t; }
+        c.id = 0;
+    }
+    u.vx += (want / 80 - u.x) * .014f - u.vx * .24f; u.x += u.vx;              // he leans into it, and out of it
+    // What he stands on is as wide as his board. He goes off the top of a swell.
+    const Curve sea(deep, (float)(s_n % SET) / SET); int sum = 0;
+    for (int i = -6; i <= 6; i++) sum += sea.at(clampv((int)(u.x * RC) + i, 0, RC - 1));
+    const float g = sum / (13 * 256.f), up = g - u.was; u.was = g; u.since++;
+    if (u.y <= g + .5f) { u.y = g; u.air = 0; if (u.since > 60 || (u.since > 22 && up > -.2f && up < .15f && g > 22)) { u.v = 5 + hashf(s_n, 3) * 4; u.y += u.v; u.since = 0; } }
+    else { u.v -= .75f; u.y += u.v; u.air++; if (u.y - g > u.best) u.best = u.y - g; if (u.y < g) { if (u.air > 5) u.landAt = s_t; u.y = g; u.v = 0; } }
     u.hx[s_n & 3] = u.x; u.hy[s_n & 3] = u.y;
 }
 
@@ -285,7 +319,7 @@ static void bar() {
     const bool on = pg == CITY ? V.watch : pg == WAVE ? V.peak : V.sheet;
     S.r(0, y1, W, bh, base);
     if (pg == CITY) for (int q = 0; q < W; q += 2) S.a(q, y1, 2, bh, hashf(q >> 3, 7) < .5f ? PK : CY, 2 + (int)(3 * hashf(q >> 2, 3, s_n >> 4)));
-    if (pg == WAVE) for (int q = 0; q < W; q++) { const int h = (int)((2.2f + 1.5f * sinf(q * 22.f / W + s_t * 2.4f) + .8f * sinf(q * 51.f / W - s_t * 3)) * z); S.a(q, y1, 1, h, rgb(0, 200, 220), 18); S.a(q, y1 + h, 1, z, WH, 22); }
+    if (pg == WAVE) for (int q = 0; q < W; q += 2) { const int h = K->c[q >> 1]; S.a(q, y1, 2, h, rgb(0, 200, 220), 18); S.a(q, y1 + h, 2, z, WH, 22); }
     const int Y = y1 + 2 + (pg == WAVE ? z : 0), h = bh - (z == 2 ? 4 : 5) - (pg == WAVE ? z : 0), kh = h - z;
     Key k[6]; barKeys(k);
     auto key = [&](int x, int e, bool dn, uint16_t c0, bool lit, bool pink) {
@@ -351,6 +385,7 @@ static void markLine(int y, int h) { if (V.mark >= 0 && seen(V.mark)) for (int j
 constexpr uint8_t HOLE = 0x9A;
 struct Guy {
     FastSprite* spr; int16_t w, h, up; uint8_t box; bool there;   // box: which size he is in; 2 for neither
+    int16_t bh, b0; uint32_t no;                         // rows of him kept at once (all, or half), and the first of them; when there was last no room
     Squachy::VisitPose pose; float scale; uint32_t at;
     uint16_t lut[256];                                   // his 8 bits, in the strip's 16
 };
@@ -359,11 +394,11 @@ static uint16_t of8(uint8_t c) { static const uint8_t blue[] = { 0, 11, 21, 31 }
 static void guyDrop() { if (G && G->spr) { G->spr->deleteSprite(); delete G->spr; G->spr = nullptr; } }
 static void guyEnd() { guyDrop(); free(G); G = nullptr; }
 #if defined(ESP32)
-static const uint8_t* guyRow(int y) { return G->spr->buf() + y * G->w; }
+static const uint8_t* guyRow(int y) { return G->spr->buf() + (y - G->b0) * G->w; }
 static inline bool hole(uint8_t c) { return c == HOLE; }
 static inline uint16_t guyInk(uint8_t c) { return G->lut[c]; }
 #else
-static const uint16_t* guyRow(int y) { return (const uint16_t*)G->spr->getPointer() + y * G->w; }
+static const uint16_t* guyRow(int y) { return (const uint16_t*)G->spr->getPointer() + (y - G->b0) * G->w; }
 static inline bool hole(uint16_t c) { return c == of8(HOLE); }
 static inline uint16_t guyInk(uint16_t c) { return c; }
 #endif
@@ -374,14 +409,24 @@ static void guyPose(TFT_eSPI& t, int cx, int y, float scale, Squachy::VisitPose 
     Squachy::setAuraPreview(-1);
     Squachy::setBobDamp(1);
 }
-// Something in the outer two columns or rows: there is more of him than fits.
+// Something down either side: there is more of him than fits. (Over his head it
+// is the tip of a spark, and that is no reason to go without.)
 static bool guyCut() {
-    for (int y = 0; y < G->h; y++) {
-        const auto* r = guyRow(y);
-        if (y < 2 || y >= G->h - 2) { for (int x = 0; x < G->w; x++) if (!hole(r[x])) return true; }
-        else if (!hole(r[0]) || !hole(r[1]) || !hole(r[G->w - 2]) || !hole(r[G->w - 1])) return true;
-    }
+    for (int y = G->b0; y < G->b0 + G->bh; y++) { const auto* r = guyRow(y); if (!hole(r[0]) || !hole(r[1]) || !hole(r[G->w - 2]) || !hole(r[G->w - 1])) return true; }
     return false;
+}
+// The rows of him from b0 down.
+static void guyFill(int b0, float scale, Squachy::VisitPose pose) {
+    G->b0 = (int16_t)b0;
+    G->spr->fillRect(0, 0, G->w, G->bh, of8(HOLE));
+#if defined(ESP32)
+    FastSprite* const was = g_frameSprite; g_frameSprite = G->spr;             // the quick way to draw him goes by this
+#endif
+    guyPose(*G->spr, G->w / 2, G->up - b0, scale, pose);
+#if defined(ESP32)
+    g_frameSprite = was;
+#endif
+    G->at = s_now; G->pose = pose; G->there = true;
 }
 static bool guyReady(float scale, Squachy::VisitPose pose) {
 #if defined(TAB5)
@@ -394,36 +439,31 @@ static bool guyReady(float scale, Squachy::VisitPose pose) {
     if (G->spr && G->scale != scale) guyDrop();
     while (G->box < 2) {
         if (!G->spr) {
+            if (G->no && s_now - G->no < 2000) return false;                   // look again in a while
             // Half as wide, how far up and how far down, at scale 1: measured
             // over 4500 moments of every costume. Most are in the first, the
-            // three with something flying round them in the second. One box for
-            // all of them would be 21 KB, and there are 17 in one piece.
+            // three with something flying round them in the second.
             static const uint8_t BOX[2][3] = { { 50, 116, 25 }, { 81, 94, 19 } };
-            G->w = (int16_t)((int)(BOX[G->box][0] * scale) * 2); G->up = (int16_t)(BOX[G->box][1] * scale); G->h = (int16_t)(G->up + (int)(BOX[G->box][2] * scale));
+            G->w = (int16_t)((int)(BOX[G->box][0] * scale) * 2); G->up = (int16_t)(BOX[G->box][1] * scale); G->h = G->bh = (int16_t)(G->up + (int)(BOX[G->box][2] * scale));
 #if defined(ESP32)
-            // (With PSRAM he goes there, and there is always room.)
-            const size_t n = (size_t)G->w * G->h, caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-            if (!psramFound() && (heap_caps_get_free_size(caps) < n + 6 * 1024 || heap_caps_get_largest_free_block(caps) < n + 512)) { G->box = 2; break; }
+            // (With PSRAM he goes there, and there is always room.) Where the
+            // second is too much for a CYD he is kept a half at a time and
+            // drawn twice a frame, which is still not once a strip. (Three rows
+            // are in both: his outline goes by the dots over and under it.)
+            const size_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT; auto fits = [&](size_t spare) { const size_t n = (size_t)G->w * G->bh; return heap_caps_get_free_size(caps) >= n + spare && heap_caps_get_largest_free_block(caps) >= n + 512; };
+            if (!psramFound() && !fits(20 * 1024)) { G->bh = (int16_t)((G->h + 1) / 2 + 3); if (!fits(8 * 1024)) { G->no = s_now; return false; } }
 #endif
             G->spr = new FastSprite(s_panel);
             G->spr->setColorDepth(8);
 #if defined(ESP32)
             G->spr->setAttribute(PSRAM_ENABLE, psramFound());
 #endif
-            if (!G->spr->createSprite(G->w, G->h)) { guyDrop(); G->box = 2; break; }
+            if (!G->spr->createSprite(G->w, G->bh)) { guyDrop(); G->no = s_now; return false; }
             G->scale = scale; G->there = false;
         }
-        if (G->there && G->pose == pose && s_now - G->at < 45) return true;       // 22 times a second is plenty for him
-        G->spr->fillRect(0, 0, G->w, G->h, of8(HOLE));
-#if defined(ESP32)
-        FastSprite* const was = g_frameSprite; g_frameSprite = G->spr;         // the quick way to draw him goes by this
-#endif
-        guyPose(*G->spr, G->w / 2, G->up, scale, pose);
-#if defined(ESP32)
-        g_frameSprite = was;
-#endif
-        G->at = s_now; G->pose = pose; G->there = true;
-        if (G->box || !guyCut()) return true;            // the tip of a sparkle is no reason to go without
+        if (G->there && G->pose == pose && (G->at == s_now || (G->bh == G->h && s_now - G->at < 45))) return true;       // 22 times a second is plenty for him
+        guyFill(0, scale, pose);
+        if (G->box || !guyCut()) return true;
         guyDrop(); G->box++;
     }
     return false;
@@ -433,11 +473,15 @@ static void squach(int cx, int y, float scale, Squachy::VisitPose pose = Squachy
     if (S.off(y - (int)(116 * scale), (int)(142 * scale))) return;
     if (!guyReady(scale, pose)) {
         const int tall = (int)(84 * scale);
-        if (!S.off(y - tall, tall + 12)) guyPose(*S.spr, cx, y - S.y0, scale, pose);
+        if (S.off(y - tall, tall + 12)) return;
+        if (S.half) S.spr->setViewport(0, S.lower() ? S.rows : 0, S.W, S.rows);
+        guyPose(*S.spr, cx, y - S.y0, scale, pose);
+        if (S.half) S.spr->resetViewport();
         return;
     }
     const int left = cx - G->w / 2, top = y - G->up, a = left < 0 ? -left : 0, e = left + G->w > S.W ? S.W - left : G->w;
     for (int j = top > S.y0 ? top : S.y0; j < top + G->h && j < S.y1; j++) {
+        const int b0 = G->bh == G->h || j - top < (G->h + 1) / 2 ? 0 : G->h - G->bh; if (b0 != G->b0) guyFill(b0, scale, pose);
         const auto* r = guyRow(j - top); uint16_t* q = S.p + (j - S.y0) * S.W + left;
         for (int x = a; x < e; x++) if (!hole(r[x])) q[x] = guyInk(r[x]);
     }
@@ -453,10 +497,10 @@ static void markAt(int x);
 static uint8_t* s_page = nullptr;
 static void pagesBegin() {
     N = (ScanState*)calloc(1, sizeof *N); T = (CityState*)calloc(1, sizeof *T); O = (WaveState*)calloc(1, sizeof *O); W3 = (SweepState*)calloc(1, sizeof *W3);
-    const size_t waves = (size_t)s_ridgeN * (S.W / 2), river = sizeof(CityState::RiverCol) * S.W;
-    s_page = (uint8_t*)grab(waves * 3 > river ? waves * 3 : river);
+    const size_t waves = (size_t)(seaDeep() + 1) * (S.W / 2) * 4, river = sizeof(CityState::RiverCol) * S.W;
+    s_page = (uint8_t*)grab(waves > river ? waves : river);
     if (T) T->col1 = (CityState::RiverCol*)s_page;
-    if (O && s_page) { O->c = (uint16_t*)s_page; O->h = s_page + waves * 2; }
+    if (O && s_page) O->sea = (WaveState::Bit*)s_page;
     if (W3) W3->tab = -1;
 }
 static bool pagesReady() { return N && T && O && W3 && s_page; }
@@ -511,6 +555,18 @@ static bool changed(int i, int& x0, int& x1) {
     x0 = a * w; x1 = (z + 1) * w;
     return z >= 0;
 }
+// The keys and the words over them seldom change, and were a third of a frame:
+// from this row down nothing is painted while they say what they said last.
+static int stillFrom(bool& same) {
+    const int z = zOf(S.W), pg = V.page; const bool on = pg == CITY ? V.watch : pg == WAVE ? V.peak : V.sheet;
+    uint32_t h = 2166136261u; auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
+    mix(pg | V.look << 4 | (V.press + 1) << 8 | on << 12 | V.hold << 13); mix((uint32_t)(80 / V.span + .5f)); if (pg == CITY) mix(s_n >> 4);
+    int y = S.H - barH() + (pg == WAVE ? 7 * z : 0);
+    if (pg == WAVE) mix(O->say);
+    mix(s_acc);
+    same = h == K->still; K->still = h;
+    return y;
+}
 void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all) {
     if (!K) return;
     s_now = now;
@@ -521,15 +577,17 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all) {
     s_drawn = now;
     static void (*const PREP[])() = { cityPrep, scanPrep, sweepPrep, wavePrep }; static void (*const PAINT[])() = { cityPaint, scanPaint, sweepPaint, wavePaint };
     PREP[V.page]();
+    bool same; const int still = stillFrom(same); const int w0 = V.page == WAVE ? O->yb + 7 * O->z : S.H, w1 = S.H - barH();      // the words of the surf report
     // One strip a frame goes out whatever it is, in turn, in case the glass and
     // the record ever disagree.
     if (++K->next >= (S.H + S.rows - 1) / S.rows) K->next = 0;
     for (int y = 0, i = 0; y < S.H; y += S.rows, i++) {
         S.at(y);
+        if (same && !all && i != K->next && (S.y0 >= still || (S.y0 >= w0 && S.y1 <= w1))) continue;
         PAINT[V.page]();
         bar();
         int x0 = 0, x1 = S.W;
-        if (!all && i < 16 && S.W % 16 == 0) {
+        if (!all && i < PIECES && S.W % 16 == 0) {
             if (!changed(i, x0, x1) && i != K->next) continue;
             if (i == K->next) { x0 = 0; x1 = S.W; }
         }
@@ -537,6 +595,7 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all) {
         const int w = x1 - x0;
         if (w < S.W) for (int r = 0; r < S.y1 - S.y0; r++) memmove(S.p + r * w, S.p + r * S.W + x0, (size_t)w * 2);
         out(x0, y, w, S.y1 - S.y0, S.p);
+        S.flip();
     }
 }
 
