@@ -8003,6 +8003,53 @@ static void spectrumShot(int y, int w, int n, uint16_t* px) {
 }
 #endif
 
+// Start-up's way out of a bad touch calibration: a finger held anywhere while
+// the board starts. It used to be a 1.2 s wait on every start, for something
+// almost nobody ever does. Now it is looked for between the other steps -- the
+// words stay up the whole time -- and only a finger that is there costs
+// anything: still there 0.8 s later, the calibration goes and the board
+// starts again, into the five targets.
+static void bootHoldCheck() {
+    auto down = []() -> bool {
+        int16_t a, b;
+#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
+        // The GT911 (and the ST77922's touch, and the Waveshare C5's FT6336)
+        // is neither of the two below; the two-way dispatch polled a
+        // capacitive controller that is not on this bus, a hundred bus errors
+        // a boot. For WS_C5_35 that was the boot Error-259 flood: rawReadCap()
+        // hits the generic CapTouch (addr 0x15, never begun, no C5 per-read
+        // fix); readTouchRaw() routes to WsTouch with it. The Freenove 2.8"
+        // with no FT6336 (FNK0104A, ES3N28P) has no XPT2046 either:
+        // readTouchRaw() says nothing touched.
+        return readTouchRaw(a, b);
+#else
+        return usingCapTouch ? rawReadCap(a, b) : rawReadResistive(a, b);
+#endif
+    };
+    for (const uint32_t t0 = millis(); millis() - t0 < 800; delay(10)) if (!down()) return;
+#if defined(TAB5)
+    tab5ForgetScreen();   // the SCREEN CHECK then runs again
+#else
+    TouchCal::reset();
+#endif
+#if defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
+    // TouchCal::reset() clears the Fit and the 2.8"-style calibration; these
+    // boards' old TFT_eSPI blobs live in a namespace of their own, and SKIP
+    // would bring them straight back.
+    clearTftEspiBlobs();
+#endif
+    applyBrightness();     // the radios' start may have it turned down
+    PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
+    PANEL.setTextColor(Theme::AMBER, Theme::BG);
+    PANEL.setTextSize(2);
+    const char* msg = "CALIBRATION RESET";
+    PANEL.setCursor((tft.width() - PANEL.textWidth(msg)) / 2, tft.height() / 2 - 8);
+    PANEL.print(msg);
+    panelShow();
+    delay(1200);
+    ESP.restart();
+}
+
 void setup() {
 #if defined(ARDUINO_ARCH_ESP32) && !defined(CROWPANEL7) && (!defined(TAB5) || !defined(CROWPANEL_P4))
     g_frameSprite = &frame;   // the Tab5 too, for ALLEY CAT's alley, which is drawn straight into this buffer
@@ -8041,8 +8088,8 @@ void setup() {
     // Drop the bytes instead when nobody is listening. (The Tab5 showed the
     // same thing on 2026-10-19: laggy and freezing only while on the cable.)
     Serial.setTxTimeoutMs(0);
+    delay(200);   // the port is the chip's own: give the computer a moment to find it
 #endif
-    delay(200);
     Serial.println();
 #if defined(MEOWKIT)
     // Before anything opens NVS: the maker's leftovers out, once.
@@ -8778,68 +8825,23 @@ void setup() {
 #if SQW_SPECTRUM
     if (s_specBoot) { initTouchFit(); spectrumRun(); }
 #endif
-    // Recovery escape hatch: hold touch ANYWHERE for ~1s right here to
-    // wipe a saved calibration back to defaults. A bad calibration can
-    // make touch too inaccurate to reliably re-tap a "recalibrate"
-    // button, so this needs no precision at all — just a hold anywhere
-    // during the window right after boot.
+    // Recovery escape hatch: a finger resting ANYWHERE on the glass while the
+    // board starts wipes a saved calibration (see bootHoldCheck()). A bad
+    // calibration can make touch too inaccurate to reliably re-tap a
+    // "recalibrate" button, so this needs no precision at all.
     PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
     PANEL.setTextColor(Theme::AMBER, Theme::BG);
     PANEL.setTextSize(1);
     PANEL.setCursor(4, 4);
     PANEL.print("Hold anywhere now to reset touch calibration...");
     panelShow();
-    {
-        uint32_t holdStart = 0;
-        uint32_t windowStart = millis();
-        while (millis() - windowStart < 1200) {
-            int16_t a, b;
-#if defined(CROWPANEL7) || defined(CYD32C) || defined(CYD35C) || defined(SQW_SMALL) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(TAB5) || defined(WAVESHARE_C5) || defined(WS_C5_35) || defined(FREENOVE_S3)
-            // The GT911 (and the ST77922's touch, and the Waveshare C5's
-            // FT6336) is neither of the two below; the two-way dispatch polled
-            // a capacitive controller that is not on this bus, a hundred bus
-            // errors a boot. For WS_C5_35 that was the boot Error-259 flood:
-            // rawReadCap() hits the generic CapTouch (addr 0x15, never begun,
-            // no C5 per-read fix); readTouchRaw() routes to WsTouch with it.
-            // The Freenove 2.8" with no FT6336 (FNK0104A, ES3N28P) has no
-            // XPT2046 either: readTouchRaw() says nothing touched.
-            bool down = readTouchRaw(a, b);
+#if defined(TWATCH_S3)
+    // The watch keeps the old 1.2 seconds: its radio has come up deaf after a
+    // quick start before (see the note at the radios below).
+    for (const uint32_t t0 = millis(); millis() - t0 < 1200; delay(10)) bootHoldCheck();
 #else
-            bool down = usingCapTouch ? rawReadCap(a, b) : rawReadResistive(a, b);
+    bootHoldCheck();
 #endif
-            if (down) {
-                if (holdStart == 0) holdStart = millis();
-                else if (millis() - holdStart > 800) {
-#if defined(TAB5)
-                    tab5ForgetScreen();   // the SCREEN CHECK below then runs again
-#else
-                    TouchCal::reset();
-#endif
-#if defined(TOUCH_ON_DISPLAY_BUS) || defined(CYD35R)
-                    // TouchCal::reset() clears the Fit and the 2.8"-style
-                    // calibration; these boards' old TFT_eSPI blobs live in
-                    // a namespace of their own, and SKIP would bring them
-                    // straight back.
-                    clearTftEspiBlobs();
-#endif
-                    PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
-                    PANEL.setTextColor(Theme::AMBER, Theme::BG);
-                    PANEL.setTextSize(2);
-                    const char* msg = "CALIBRATION RESET";
-                    PANEL.setCursor((tft.width() - PANEL.textWidth(msg)) / 2, tft.height() / 2 - 8);
-                    PANEL.print(msg);
-                    panelShow();
-                    delay(1200);
-                    break;
-                }
-            } else {
-                holdStart = 0;
-            }
-            delay(10);
-        }
-    }
-    PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
-    panelShow();
 
     // Touch calibration. Every board gets the five-target calibration once:
     // at first boot, and once more after updating from a firmware that used
@@ -8969,6 +8971,7 @@ void setup() {
     wardriveBegin();
 #endif
     Encounters::begin();
+    bootHoldCheck();
 #if SQW_WIGLE_UPLOAD
     // The upload pauses the radios the way a WiFi update does.
     WigleUp::begin();
@@ -8997,6 +9000,7 @@ void setup() {
     }
 #endif
     engine.init();
+    bootHoldCheck();
 #if defined(TAB5)
     tab5RadioUpdatePrompt();   // only when the C6 linked but has no sniff extension
 #endif
@@ -9038,6 +9042,9 @@ void setup() {
 #if SQW_BOOT_POWEROFF
     bootStage(9);
 #endif
+    bootHoldCheck();
+    PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);   // the last chance is over: its words go
+    panelShow();
     applyBrightness();
     // After a wipe the board comes back the way the wipe asked: straight to the
     // main screen, unlocked, with no splash and no boot quip, after a duress
