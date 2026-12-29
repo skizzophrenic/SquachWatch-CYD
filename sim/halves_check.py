@@ -11,6 +11,7 @@ It wants the emulator built like that board:
 
     make -j8 squachsim EXTRA_CXXFLAGS="-DCYD35=1 -DSQW_AD_LAB=1"
     ./halves_check.py [squachsim] [words]     # words: only what has one in its name
+    ./halves_check.py squachsim quick         # the screens, and the NEWSROOM parts that fence things off
 """
 import concurrent.futures as cf, os, subprocess, sys, tempfile
 
@@ -24,6 +25,7 @@ jobs = []                                         # name, arguments, settings, s
 for size in ('480x320', '320x480'):
     jobs += [(p, [p], {}, size, 6, 4, 1) for p in PAGES]
     jobs += [('settings page %d' % i, ['settings'], {'SQUACHSIM_PAGE': str(i)}, size, 6, 2, 1) for i in range(11)]
+    jobs.append(('MODE menu', ['settings'], {'SQUACHSIM_MODES': '1'}, size, 6, 4, 1))
     jobs += [('home, background %d' % i, ['clear', '--bg', str(i)], {}, size, 20, 3, 1) for i in range(12)]
     jobs += [('menu, costume %d' % i, ['settings', '--outfit', str(i)], {}, size, 6, 3, 1) for i in range(21)]
 # The NEWSROOM, a segment at a time (Seg in ui_signal.cpp), looked at every second or so.
@@ -32,8 +34,11 @@ for k in range(56):
     for a in range(MANY.get(k, 1)):
         jobs.append(('newsroom %d,%d' % (k, a + (k in (32, 33))), ['signal'], {'SQUACHSIM_SIGSOLO': '%d,%d' % (k, a + (k in (32, 33)))}, '480x320', 1, 1050, 35))
 
-if len(sys.argv) > 2:
-    jobs = [j for j in jobs if any(w in j[0] for w in sys.argv[2:])]
+words = sys.argv[2:]
+if words == ['quick']:
+    jobs = [j for j in jobs if not j[0].startswith('newsroom') or j[0].startswith(('newsroom 12,', 'newsroom 49,'))]
+elif words:
+    jobs = [j for j in jobs if any(w in j[0] for w in words)]
 
 
 def draw(job, where, half):

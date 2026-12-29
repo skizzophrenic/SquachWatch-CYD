@@ -108,3 +108,17 @@ jobs:
           test -s /tmp/smoke.png
       - name: No page runs off any screen
         run: bash sim/fit_check.sh
+
+  halves:
+    # The 3.5" and 4" CYDs draw every screen in two halves. This builds the
+    # emulator their way and compares each half with the whole picture: a menu
+    # once came out as two copies of its top row, on those boards alone. Every
+    # screen, and the NEWSROOM's band and late-night bits; without "quick" it
+    # goes through all of the show, which takes a while.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the emulator as a 3.5" CYD
+        run: make -C sim -j"$(nproc)" squachsim EXTRA_CXXFLAGS="-DCYD35=1 -DSQW_AD_LAB=1"
+      - name: Both halves of every screen
+        run: python3 sim/halves_check.py sim/squachsim quick
