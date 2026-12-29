@@ -562,6 +562,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "board_audio.h"
 #include "signatures.h"
 #include "ota_core.h"
+#include "fastmem.h"
 #if defined(BOOT_SIGNAL)
 #include "updater_screen.h"
 #include <Preferences.h>
@@ -8096,6 +8097,7 @@ void setup() {
     MeowKit::firstInstallClean();
 #endif
     printBootBanner();
+    FastMem::begin();   // the program chip at 80 MHz, on a board that has passed its own test (fastmem.h)
 #if defined(TWATCH_S3)
     twatchPowerUp();
     uiClearSetBatterySource(twatchBatteryState);
@@ -11363,6 +11365,7 @@ void loop() {
     // Confirms a probationary image once it has run long enough, and drives a
     // Bluetooth update's flash work -- the BLE callbacks only hand it jobs.
     OtaCore::tick(now);
+    FastMem::tick(now);
 #if SQW_MOVE
     if (OtaCore::takeJustConfirmed()) moveOfferStart();
 #else

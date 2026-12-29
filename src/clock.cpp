@@ -1,4 +1,5 @@
 // SquachWatch-CYD — wall-clock time. See clock.h.
+#include "fastmem.h"
 #include "serial_hello.h"
 #include "serial_drain.h"
 #include "sdr_radio.h"
@@ -621,6 +622,10 @@ void pollSerial() {
         // and nothing else is said.
         if (strcasecmp(line, "WHO") == 0) {
             Serial.printf("[who] board=%s version=%s\n", SQW_ENV, FIRMWARE_VERSION);
+            continue;
+        }
+        if (strncasecmp(line, "FASTMEM", 7) == 0) {   // the faster memory's own test (fastmem.h)
+            if (!FastMem::console(line + 7)) serialSay(FastMem::status());
             continue;
         }
         if (strcasecmp(line, "HELP") == 0)  { SerialHello::help(serialSay); continue; }
