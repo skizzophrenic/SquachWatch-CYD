@@ -3,16 +3,13 @@
 #include "clock.h"
 #include "theme.h"
 #include "mesh_ui.h"
+#include "store_room.h"
 #include "detection.h"
 #if SQUACH_MESH
 #include "meshtalk.h"
 #endif
 #include <Arduino.h>
 #include <stdarg.h>
-#if __has_include(<nvs.h>)
-#include <nvs.h>
-#define SQW_HAVE_NVS_STATS 1
-#endif
 #if defined(CYD_GPS)
 #include "sd_row.h"   // degreesText() for the FIX line
 #endif
@@ -114,14 +111,11 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     // a sound, and settings, WiFi networks or squad keys stop surviving a
     // restart; pink here says so before it happens.
     {
-        size_t used = 325, total = 504;   // the emulator: a typical CYD
-#if SQW_HAVE_NVS_STATS
-        nvs_stats_t st;
-        if (nvs_get_stats(nullptr, &st) == ESP_OK) { used = st.used_entries; total = st.total_entries; }
-#endif
-        const unsigned pct = total ? (unsigned)(used * 100 / total) : 0;
+        StoreRoom::Room r = { 0, 0 };
+        StoreRoom::room(r);
+        const unsigned used = r.used, total = r.total, pct = total ? used * 100 / total : 0;
         y = drawLine(t, y, pct >= 85 ? Theme::VAPOR_PINK : Theme::CYAN, "SETTINGS:", "%u%% full (%u of %u)",
-                     pct, (unsigned)used, (unsigned)total);
+                     pct, used, total);
     }
 #if defined(CYD_GPS)
     if (info.gpsShown) {

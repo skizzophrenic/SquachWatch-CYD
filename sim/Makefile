@@ -169,6 +169,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/wardrive_sd.cpp \
             $(SRC)/sd_row.cpp \
             $(SRC)/save_file.cpp \
+            $(SRC)/store_room.cpp \
             $(SRC)/sd_save.cpp \
             $(SIM_DIR)/ota_sim.cpp
 

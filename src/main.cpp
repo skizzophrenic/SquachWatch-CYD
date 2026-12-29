@@ -547,6 +547,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_power.h"
 #include "security.h"
 #include "sd_save.h"
+#include "store_room.h"
 #include "ui_security.h"
 #include "squachy.h"
 #include "show_memory.h"
@@ -6443,6 +6444,7 @@ static void performWipe(WipeBoot after) {
 
 #if SQW_SD_SAVE
 static void loadSaveAndRestart();     // next to PANEL, below
+static bool s_askRoom = false;        // SAVE_ASK is asking about a full settings store, not a save
 #endif
 
 #if SQW_BATTERY
@@ -7765,28 +7767,29 @@ static void panelShow()   {}
 #endif
 
 #if SQW_SD_SAVE
-// The save back into the store, and a restart to read it. Said on the panel
-// itself: it takes a second or two, and the buffer is not drawn meanwhile.
-static void loadSaveAndRestart() {
+// Work on the store, and a restart to read what is in it now. Said on the
+// panel itself: it takes a second or two, and the buffer is not drawn meanwhile.
+static void storeWorkAndRestart(const char* m, bool (*work)()) {
     if (panelTextOk()) {
         PANEL.fillRect(0, 0, tft.width(), tft.height(), Theme::BG);
         PANEL.setTextFont(1);
         PANEL.setTextSize(1);
         PANEL.setTextColor(Theme::CYAN, Theme::BG);
-        const char* m = "PUTTING IT ALL BACK...";
         PANEL.setCursor((tft.width() - PANEL.textWidth(m)) / 2, tft.height() / 2 - 4);
         PANEL.print(m);
         panelShow();
     }
 #if defined(ARDUINO_ARCH_ESP32)
-    const bool ok = SdSave::load();
-    Serial.printf("[save] %s, restarting\n", ok ? "loaded" : "NOT loaded");
+    const bool ok = work();
+    Serial.printf("[save] %s, restarting\n", ok ? "done" : "NOT done");
     delay(ok ? 600 : 1500);
     esp_restart();
 #else
-    SdSave::load();
+    work();
 #endif
 }
+static void loadSaveAndRestart() { storeWorkAndRestart("PUTTING IT ALL BACK...", SdSave::load); }
+static void makeRoomAndRestart() { storeWorkAndRestart("MAKING ROOM...", [] { return StoreRoom::clearOthers() > 0; }); }
 #endif
 
 #if defined(TAB5)
@@ -12180,7 +12183,10 @@ void loop() {
                 // reaches enterClear(), same as it always did before
                 // this existed.
 #if SQW_SD_SAVE
-                if (!Security::locked() && SdSave::wantAsk()) { state = AppState::SAVE_ASK; transitionStart = millis(); lastTouch = now; }
+                // A store with no room comes first: nothing brought back would stay.
+                if (!Security::locked() && ((s_askRoom = StoreRoom::wantAsk()) || SdSave::wantAsk())) {
+                    state = AppState::SAVE_ASK; transitionStart = millis(); lastTouch = now;
+                }
                 else
 #endif
                 if (!Settings::colorChecked())    enterColorCheck(false);
@@ -12202,7 +12208,7 @@ void loop() {
         case AppState::SAVE_ASK: {
             // An empty board, and a save on its card. Nothing is written over
             // until this is answered (sd_save.h).
-            const Ask::Q& q = SdSave::question(false);
+            const Ask::Q& q = s_askRoom ? StoreRoom::question() : SdSave::question(false);
             drawTwoBand([&](TFT_eSPI& t, bool) { t.fillRect(0, 0, t.width(), t.height(), Theme::BG); Ask::draw(t, q); });
             const Ask::Tap a = touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS ? Ask::hit(tp.x, tp.y, true) : Ask::Tap::NONE;
             // Nobody there: a board that starts by itself in a car has to get on
@@ -12210,6 +12216,12 @@ void loop() {
             const bool alone = a == Ask::Tap::NONE && now - transitionStart > 90000;
             if (a == Ask::Tap::NONE && !alone) break;
             lastTouch = now;
+            if (s_askRoom) {
+                if (a == Ask::Tap::YES) makeRoomAndRestart();
+                s_askRoom = false;
+                transitionStart = millis();
+                if (SdSave::wantAsk()) break;              // that question is still to come
+            } else
             if (a == Ask::Tap::NO) loadSaveAndRestart();   // the lit one, BRING IT BACK
             if (alone) SdSave::done(); else SdSave::decline();
             if (!Settings::colorChecked()) enterColorCheck(false);

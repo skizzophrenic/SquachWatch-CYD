@@ -24,6 +24,7 @@
 #include "december.h"
 #include "serious.h"
 #include "sd_save.h"
+#include "store_room.h"
 #include "settings.h"
 #include "squachy.h"
 #include "pet.h"
@@ -1036,6 +1037,7 @@ int main(int argc, char** argv) {
         else if (screen == "light")    uiLightTick(frame, t, engine);
 #if SQW_SD_SAVE
         else if (screen == "saveask")  { frame.fillRect(0, 0, frame.width(), frame.height(), Theme::BG); Ask::draw(frame, SdSave::question(false)); }
+        else if (screen == "storefull") { frame.fillRect(0, 0, frame.width(), frame.height(), Theme::BG); Ask::draw(frame, StoreRoom::question()); }
 #endif
         else if (screen == "diary")    uiDiaryTick(frame, t, engine);
         else if (screen == "desk")     {
@@ -1482,6 +1484,7 @@ int main(int argc, char** argv) {
     else if (screen == "detfilter")  { uiDetFilterInit(frame); if (getenv("SQUACHSIM_ASK")) uiDetFilterTap((DetectionType)atoi(getenv("SQUACHSIM_ASK"))); }
 #if SQW_SD_SAVE
     else if (screen == "saveask")    { SdSave::look(); }
+    else if (screen == "storefull")  { setenv("SQUACHSIM_FULL", "7", 0); StoreRoom::wantAsk(); }
 #endif
     else if (screen == "diary")      uiDiaryInit(frame);
     else if (screen == "signal")     {
