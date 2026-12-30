@@ -553,7 +553,9 @@ template <class F> static void turned(float cx, float cy, float ang, float cw, f
         };
         cut(ux, uy * dy, u0 + .01f, u1 - .01f); cut(-sa, ca * dy, v0 + .01f, v1 - .01f);
         const int x0 = (int)ceilf(a), x1 = (int)ceilf(e); if (x0 >= x1 || x0 < S.x0 || x1 > S.x1) continue;
-        int32_t u = (int32_t)((ux * (x0 - cx) + uy * dy - u0) * 65536), v = (int32_t)((-sa * (x0 - cx) + ca * dy - v0) * 65536); const int32_t du = (int32_t)(ux * 65536), dv = (int32_t)(-sa * 65536);
+        // (Counted from the same dot whichever strip this is, or the parts would not match.)
+        const int from = (int)cx - reach; const int32_t du = (int32_t)(ux * 65536), dv = (int32_t)(-sa * 65536);
+        int32_t u = (int32_t)((ux * (from - cx) + uy * dy - u0) * 65536) + du * (x0 - from), v = (int32_t)((-sa * (from - cx) + ca * dy - v0) * 65536) + dv * (x0 - from);
         uint16_t* o = S.p + (y - S.y0) * S.step + x0;
         for (int n = x1 - x0; n > 0; n--, u += du, v += dv) ink(*o++, u >> 16, v >> 16);
     }
