@@ -139,7 +139,9 @@ void setWindow(int16_t x, int16_t y, int16_t right, int16_t) {
 bool queuePixels(const uint16_t* wire, size_t count, bool) {
     if (!up || winW <= 0 || count % winW) return false;
     const int rows = count / winW;
-    screen.pushImage(winX, winY, winW, rows, reinterpret_cast<const lgfx::swap565_t*>(wire));
+    // By DMA: without it the library feeds the wire by hand, 64 bytes at a time,
+    // and the wire stood idle for two thirds of a frame.
+    screen.pushImageDMA(winX, winY, winW, rows, reinterpret_cast<const lgfx::swap565_t*>(wire));
     winY += rows;
     return true;
 }

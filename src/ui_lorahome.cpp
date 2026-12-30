@@ -24,6 +24,7 @@
 #include "privacy.h"
 #include "gnss.h"
 #include "squachy.h"
+#include "row_pen.h"
 #include <Arduino.h>
 #include <math.h>
 #include <stdlib.h>
@@ -107,15 +108,44 @@ void smallClip(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, int maxW)
     t.setCursor(x, y); t.print(buf);
 }
 
+#if defined(ARDUINO_ARCH_ESP32)
+// One of the frame's bytes as readPixel() would give it: the library's own sum.
+uint16_t from8(uint8_t v) {
+    static const uint8_t blue[4] = { 0, 11, 21, 31 };
+    return (uint16_t)((v & 0xE0) << 8 | (v & 0xC0) << 5 | (v & 0x1C) << 6 | (v & 0x1C) << 3 | blue[v & 3]);
+}
+#endif
 // Every third row a shade darker over a region: the lab's scanlines, kept
 // to the instruments so the text stays crisp. Read-modify-write on the
-// sprite, about seven thousand pixels a frame.
+// sprite, about seven thousand pixels a frame: on a board, byte to byte
+// through a table, where two calls a pixel were a fifth of the whole page.
 void scanlines(TFT_eSPI& t, int x, int y, int w, int h) {
-    for (int yy = y + (3 - (y % 3)) % 3; yy < y + h; yy += 3)
+    RowPen pen(t);
+#if defined(ARDUINO_ARCH_ESP32)
+    static uint8_t  dark[256];
+    static uint32_t darkFor = 0;
+    if (pen.fs && darkFor != (0x10000u | Theme::BG)) {
+        darkFor = 0x10000u | Theme::BG;
+        for (int v = 0; v < 256; v++) {
+            const uint16_t c = from8((uint8_t)v);
+            dark[v] = c == Theme::BG ? (uint8_t)v : RowPen::c8(Theme::blend(c, Theme::BLACK, 72));
+        }
+    }
+#endif
+    for (int yy = y + (3 - (y % 3)) % 3; yy < y + h; yy += 3) {
+        if (!pen.row(yy)) continue;
+#if defined(ARDUINO_ARCH_ESP32)
+        if (pen.p) {
+            const int a = x < pen.x0 ? (int)pen.x0 : x, b = x + w > pen.x1 ? (int)pen.x1 : x + w;
+            for (int xx = a; xx < b; xx++) pen.p[xx] = dark[pen.p[xx]];
+            continue;
+        }
+#endif
         for (int xx = x; xx < x + w; xx++) {
             const uint16_t c = t.readPixel(xx, yy);
             if (c != Theme::BG) t.drawPixel(xx, yy, Theme::blend(c, Theme::BLACK, 72));
         }
+    }
 }
 
 // ---- the header --------------------------------------------------------------
@@ -508,7 +538,7 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
             heatPacket(SP_COLS - 1, hits[i].rssi, hits[i].proto, 1.0f);
         }
         const float cool = expf(-(float)dt / 12000.0f);
-        for (int c = 0; c < SP_COLS; c++) for (int r = 0; r < SP_ROWS; r++) s_spec->heat[c][r] *= cool;
+        for (int c = 0; c < SP_COLS; c++) for (int r = 0; r < SP_ROWS; r++) if (s_spec->kind[c][r]) s_spec->heat[c][r] *= cool;
 
         // The field: each cell twinkles on its own steady rhythm, about one
         // in four lit at a time, drifting left a column every 0.4 s. A cell
@@ -518,23 +548,41 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
         const float spk = (0.6f + 0.4f * sparkleLevel(quiet)) * 0.55f;
         const uint32_t shift = now / 400;
         const uint16_t keep = (uint16_t)(expf(-(float)dt / 450.0f) * 256);
-        for (int c = 0; c < SP_COLS; c++) for (int r = 0; r < SP_ROWS; r++) {
-            uint8_t& g = s_spec->glow[c][r];
-            g = (uint8_t)((g * keep) >> 8);
-            const uint32_t h = mix32((uint32_t)(c + shift) * 73856093u ^ (uint32_t)r * 19349663u);
-            if ((h & 3) == 0) {
-                const float tw = sinf(now * (0.0015f + (h >> 4 & 7) * 0.0005f) + (float)(h >> 8 & 255) * 0.0246f) * 0.5f + 0.5f;
-                const uint8_t v = (uint8_t)((0.12f + 0.88f * tw * tw * tw) * 255);
-                if (v > g) g = v;
+        // Once round a twinkle in 256 steps, the eight speeds' places in it, and
+        // the theme's loop of colours in 128: worked out once, not a cell.
+        static uint8_t twinkle[256];
+        if (!twinkle[64]) for (int i = 0; i < 256; i++) {
+            const float tw = sinf(i * 0.0245437f) * 0.5f + 0.5f;
+            twinkle[i] = (uint8_t)((0.12f + 0.88f * tw * tw * tw) * 255);
+        }
+        uint8_t at[8];
+        for (int i = 0; i < 8; i++) at[i] = (uint8_t)(uint32_t)fmodf(now * (0.0015f + i * 0.0005f) * 40.743665f, 256.0f);
+        uint16_t loop[128];
+        for (int i = 0; i < 128; i++) loop[i] = themeRamp(i / 128.0f, 1.0f);
+        const uint32_t turn = (uint32_t)(fmodf(now / 9000.0f, 1.0f) * 65536), spk16 = (uint32_t)(spk * 65536 / 255);
+        RowPen pen(t), pen2(t);
+        for (int r = 0; r < SP_ROWS; r++) {
+            const int y = STRIP_Y + 1 + r * SP_CH;
+            pen.row(y); pen2.row(y + 1);
+            uint32_t u = turn + r * 1180u;
+            for (int c = 0; c < SP_COLS; c++, u += 65536 / SP_COLS) {
+                uint8_t& g = s_spec->glow[c][r];
+                g = (uint8_t)((g * keep) >> 8);
+                const uint32_t h = mix32((uint32_t)(c + shift) * 73856093u ^ (uint32_t)r * 19349663u);
+                if ((h & 3) == 0) {
+                    const uint8_t v = twinkle[(uint8_t)(at[h >> 4 & 7] + (h >> 8 & 255))];
+                    if (v > g) g = v;
+                }
+                if (g < 14) continue;
+                const uint16_t col = Theme::blend(0x0000, loop[u >> 9 & 127], (uint16_t)(g * spk16 >> 8));
+                pen.run(x0 + c * SP_CW, SP_CW - 1, col); pen2.run(x0 + c * SP_CW, SP_CW - 1, col);
             }
-            if (g < 14) continue;
-            const float u = (float)c / SP_COLS + r * 0.018f + now / 9000.0f;
-            t.fillRect(x0 + c * SP_CW, STRIP_Y + 1 + r * SP_CH, SP_CW - 1, SP_CH, themeRamp(u, g / 255.0f * spk));
         }
         // The heat, in the network's colour, over the field and under the spikes.
         for (int c = 0; c < SP_COLS; c++) for (int r = 0; r < SP_ROWS; r++) {
+            if (!s_spec->kind[c][r]) continue;
             const float h = s_spec->heat[c][r];
-            if (h < 0.03f || !s_spec->kind[c][r]) continue;
+            if (h < 0.03f) continue;
             t.fillRect(x0 + c * SP_CW, STRIP_Y + 1 + r * SP_CH, SP_CW - 1, SP_CH,
                        scale565(kindCol(s_spec->kind[c][r]), fminf(1.0f, h) * 0.6f));
         }
@@ -557,7 +605,11 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
     } else if (s_glow) {
         const float keep = expf(-(float)dt / 350.0f);
         const uint16_t k8 = (uint16_t)(keep * 256);
-        for (int i = 0; i < GLOW_W * GLOW_H; i++) if (s_glow[i]) s_glow[i] = (uint8_t)((s_glow[i] * k8) >> 8);
+        // Nearly all of it is dark, and dark four at a time.
+        for (int i = 0; i < GLOW_W * GLOW_H; i += 4) {
+            uint32_t four; memcpy(&four, s_glow + i, 4);
+            if (four) for (int k = i; k < i + 4; k++) s_glow[k] = (uint8_t)((s_glow[k] * k8) >> 8);
+        }
         const float fl = n.floor > -128 ? (float)n.floor : -110.0f;
         auto gy = [&](int8_t v) { float f = ((float)v - (fl - 10)) / 20.0f; if (f < 0) f = 0; if (f > 1) f = 1; return (int)((1 - f) * (GLOW_H - 3)) + 1; };
         // Edge to edge whatever the trail holds: a page opened a minute after
@@ -600,13 +652,22 @@ void drawStrip(TFT_eSPI& t, uint32_t now, const Numbers& n, uint32_t dt) {
             t.drawLine(x0 + gx(k), STRIP_Y + 1 + gy(trail[k]), x0 + gx(k + 1), STRIP_Y + 1 + gy(trail[k + 1]), lineCol);
         // The tail: the afterglow, white-hot nearest the head, the theme's
         // accent behind it, fading out.
-        const uint16_t hot = Theme::blend(Theme::CYAN, Theme::WHITE, 170);
-        for (int y = 0; y < GLOW_H; y++) for (int x = 0; x < GLOW_W; x++) {
-            const uint8_t v = s_glow[y * GLOW_W + x];
-            if (v <= 8) continue;
-            const uint16_t c = v > 200 ? Theme::blend(Theme::CYAN, hot, (uint16_t)((v - 200) * 4.6f))
-                                       : scale565(Theme::CYAN, v / 200.0f);
-            t.drawPixel(x0 + x, STRIP_Y + 1 + y, c);
+        static uint16_t tail[256];
+        static uint32_t tailFor = 0;
+        if (tailFor != ((uint32_t)Theme::CYAN << 16 | Theme::WHITE)) {
+            tailFor = (uint32_t)Theme::CYAN << 16 | Theme::WHITE;
+            const uint16_t hot = Theme::blend(Theme::CYAN, Theme::WHITE, 170);
+            for (int v = 0; v < 256; v++)
+                tail[v] = v > 200 ? Theme::blend(Theme::CYAN, hot, (uint16_t)((v - 200) * 4.6f)) : scale565(Theme::CYAN, v / 200.0f);
+        }
+        RowPen pen(t);
+        for (int y = 0; y < GLOW_H; y++) {
+            if (!pen.row(STRIP_Y + 1 + y)) continue;
+            const uint8_t* g = s_glow + y * GLOW_W;
+            for (int x = 0; x < GLOW_W; x += 4) {
+                uint32_t four; memcpy(&four, g + x, 4);
+                if (four) for (int k = x; k < x + 4; k++) if (g[k] > 8) pen.run(x0 + k, 1, tail[g[k]]);
+            }
         }
         // The sparks, falling back off the head and cooling from white
         // through the accent to nothing.
@@ -738,10 +799,12 @@ void drawDish(TFT_eSPI& t, uint32_t now) {
     t.drawCircle(cx, cy, R, 0x0C67);
     t.drawCircle(cx, cy, R * 2 / 3, 0x0A45);
     t.drawCircle(cx, cy, R / 3, 0x0A45);
-    for (int a = 0; a < 360; a += 6) {   // the dotted rim: where a node with no bearing sits
-        const float r = a * 0.0174533f;
-        t.drawPixel(cx + (int)lroundf((R - 4) * cosf(r)), cy + (int)lroundf((R - 4) * sinf(r)), 0x4208);
+    static int8_t rim[60][2];            // the dotted rim: where a node with no bearing sits
+    if (!rim[0][0]) for (int i = 0; i < 60; i++) {
+        const float r = i * 6 * 0.0174533f;
+        rim[i][0] = (int8_t)lroundf((R - 4) * cosf(r)); rim[i][1] = (int8_t)lroundf((R - 4) * sinf(r));
     }
+    for (const auto& p : rim) t.drawPixel(cx + p[0], cy + p[1], 0x4208);
     t.drawFastHLine(cx - R, cy, 2 * R, 0x0A45);
     t.drawFastVLine(cx, cy - R, 2 * R, 0x0A45);
     if (!s_look) drawPings(t, now, cx, cy, R);
