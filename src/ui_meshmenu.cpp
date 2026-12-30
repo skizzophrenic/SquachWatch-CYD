@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the SquachMesh menu. See include/ui_meshmenu.h.
 #include "ui_meshmenu.h"
+#include "squad_share.h"
 
 #if SQUACH_MESH
 
@@ -12,6 +13,14 @@
 #include <Arduino.h>
 #include <string.h>
 #include <stdio.h>
+
+// SQUAD MAP's value: how many pins it has.
+static void mapValue(char* b, size_t n) {
+    uint8_t pn = 0, used = 0;
+    const SquadShare::Pin* p = SquadShare::pins(pn);
+    for (uint8_t k = 0; k < pn; k++) if (p[k].used) used++;
+    if (used) snprintf(b, n, "%u PIN%s >", (unsigned)used, used == 1 ? "" : "S"); else snprintf(b, n, "NO PINS >");
+}
 
 #if SQW_GRID
 namespace {
@@ -48,6 +57,7 @@ void cardGet(uint8_t i, UiCard& c) {
             c.label = "NAME"; c.value = c.buf; snprintf(c.buf, sizeof c.buf, "%s >", nm ? nm : Squachy::nickname());
             break;
         }
+        case MeshMenuRow::MAP: c.label = "SQUAD MAP"; c.value = c.buf; mapValue(c.buf, sizeof c.buf); break;
         default: break;
     }
 }
@@ -69,7 +79,7 @@ namespace {
 // Under the heading. Asked at draw time: the heading grows on the large
 // panels, and that is only known once setLarge() has run at boot.
 int topMargin() { return Theme::LIST_TOP + Theme::listHeadingH(); }
-const uint8_t ROW_N = 8;     // BACK is pinned to the bottom edge now, not a row
+const uint8_t ROW_N = 9;     // BACK is pinned to the bottom edge now, not a row
 
 // Row height from live font metrics, shared by drawing and hit-testing so
 // the two cannot drift -- the same reason every other row list in this
@@ -191,6 +201,8 @@ void uiMeshMenuTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool 
         MeshTalk::havePhrase() ? "SET >" : "NONE >",
         MeshTalk::havePhrase() ? Theme::VAPOR_YELLOW : Theme::W95_SHADOW);
     row(t, w, rowY(7), rowH, "NAME",     nm, Theme::VAPOR_YELLOW);
+    char mp[16]; mapValue(mp, sizeof mp);
+    row(t, w, rowY(8), rowH, "SQUAD MAP", mp, Theme::CYAN);
 
     // One line saying what the two switches actually mean together, because
     // "DETECT off, TRANSMIT on" is not self-evidently "they can see you but

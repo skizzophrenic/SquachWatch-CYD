@@ -95,6 +95,8 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ota_ble.h"
 #include "ui_update.h"
 #include "ui_wifipass.h"
+#include "ui_squadmap.h"
+#include "squad_share.h"
 #include "ui_outfit_unlock.h"
 #include "ui_sysprops.h"
 #include "ota_core.h"
@@ -1289,6 +1291,7 @@ int main(int argc, char** argv) {
         else if (screen == "sysprops") uiSysPropsTick(frame, t, engine);
         else if (screen == "wifinets") uiWifiNetsTick(frame, t);
         else if (screen == "myalerts") uiMyAlertsTick(frame, t);
+        else if (screen == "squadmap") uiSquadMapTick(frame, t);
         else if (screen == "watchlist") {
             for (int i = 0; i < 2 && i < WatchList::count(); i++) { const uint8_t m[6] = { 0x02, 0xAA, 0, 0, 0, (uint8_t)(i + 1) }; WatchList::heard(m, true, -50, t); }
             WatchList::tick(t);
@@ -1585,6 +1588,14 @@ int main(int argc, char** argv) {
     }
     else if (screen == "wifipass")   uiWifiPassInit(frame, "SquachNet");
     else if (screen == "petunlock")  uiPetUnlockInit(frame);
+    else if (screen == "squadmap") {
+        // Two squad mates' spots, as AT! messages would leave them.
+        static const uint8_t m[6] = { 0x02, 0, 0, 0, 0, 1 };
+        char a1[48] = "AT! 47.60621 -122.33207", a2[48] = "AT! 47.61210 -122.32100";
+        SquadShare::onText(m, "RIVERS", a1, sizeof a1, now);
+        SquadShare::onText(m, "ODIN", a2, sizeof a2, now);
+        uiSquadMapInit(frame);
+    }
     else if (screen == "unlock")     uiOutfitUnlockInit(frame, (uint8_t)(outfitIdx < 0 ? 2 : outfitIdx));
     else if (screen == "sysprops") {
         // The real path: a version arrives, then the release's own lines if

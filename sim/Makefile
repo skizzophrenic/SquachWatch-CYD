@@ -88,7 +88,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SIM_DIR)/meshsim.cpp \
             $(SRC)/ui_phone.cpp \
             $(SRC)/qwerty.cpp \
-            $(SRC)/ui_meshmenu.cpp \
+            $(SRC)/ui_meshmenu.cpp $(SRC)/squad_share.cpp $(SRC)/ui_squadmap.cpp \
             $(SRC)/ui_meshwarn.cpp \
             $(SRC)/ui_ask.cpp \
             $(SRC)/ui_beaconwarn.cpp \
