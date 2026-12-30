@@ -11185,9 +11185,9 @@ static void cydGpsTick(uint32_t now) {
         static const char* const AT[] = { "no module heard, watching", "listening for a module now", "a module is here" };
         Serial.printf("[gps] %s:", AT[(uint8_t)s_gpsFind.at]);
         for (uint8_t p : kGpsWatch) Serial.printf(" GPIO%d %s", (int)p, digitalRead(p) ? "high" : "low");
-        Serial.printf("\n[gps] %lu baud; %lu good, %lu bad; in view %u, heard %u, used %u; %s\n", (unsigned long)s_cydGpsBaud,
+        Serial.printf("\n[gps] %lu baud; %lu good, %lu bad; in view %u, heard %u, used %u; %s; it says \"%s\"\n", (unsigned long)s_cydGpsBaud,
                       (unsigned long)Gnss::good(), (unsigned long)Gnss::bad(), k.view, k.heard, f.used,
-                      Gnss::faked() ? "bench fix" : Gnss::fresh(now) ? "fixed" : "no fix");
+                      Gnss::faked() ? "bench fix" : Gnss::fresh(now) ? "fixed" : "no fix", Gnss::text(nullptr));
 #else   // the whole story, on the boards with the room for it
 #if defined(CYD_GPS_I2C)
         Serial.printf("[gps] status: I2C 0x50, %lu reads, %lu with no answer; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
