@@ -704,7 +704,8 @@ void uiLoraSettingsTick(TFT_eSPI& t, uint32_t now, bool resting) {
     draw(t);
     if (s_edit == Edit::NONE && s_status[0] && now - s_statusAt < 2500) {     // said just over the buttons
         MeshUi::textOn(t, 17);
-        const int w = t.textWidth(s_status) + 20, y = MeshUi::bar(t, 0, 1).y - 24;
+        const bool full = s_view == V_PICK && s_pick == CH_OPEN;              // buttons right down to the foot: over the title
+        const int w = t.textWidth(s_status) + 20, y = full ? (MeshUi::headH() - 21) / 2 : MeshUi::bar(t, 0, 1).y - 24;
         t.fillRoundRect(160 - w / 2, y, w, 21, 8, Theme::VAPOR_YELLOW);
         t.setTextColor(Theme::labelOn(Theme::VAPOR_YELLOW)); t.setCursor(170 - w / 2, y + (21 - t.fontHeight()) / 2); t.print(s_status);
     }
