@@ -197,6 +197,9 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #include "blackbox.h"
 #include "gnss.h"
 #include "gps_find.h"    // gpsHere(): is there a GPS on this board
+#if defined(CYD_GPS_AUTO)
+#include "gps_port.h"
+#endif
 #if defined(CYD_GPS)
 #include "ws_c5_gps.h"   // the 3.5"'s LC76G on I2C (CYD_GPS_I2C); empty elsewhere
 #include "sd_row.h"
@@ -10901,18 +10904,15 @@ static int8_t         s_cydGpsPin = CYD_GPS_RX;
 // it is told). The port is open only while listening for one and once one has
 // been heard; its memory is the heap's again otherwise.
 static GpsFind s_gpsFind;
-static bool    s_gpsOpen = false;
 bool gpsHere() { return s_gpsFind.at == GpsFind::At::HERE || Gnss::faked(); }
 static void gpsPort(uint32_t baud) {          // 0 closes it
-    if (s_gpsOpen) { CYD_GPS_SERIAL.end(); s_gpsOpen = false; }
+    GpsPort::close();
     if (!baud) { pinMode(CYD_GPS_RX, INPUT); return; }
     s_cydGpsBaud = baud;
-    // Room for two frames of the bigger panel at each speed, and no more: it is
+    // Half a kilobyte is most of a second's sentences at any speed, and it is
     // held for as long as there is a module. What overruns it in a long wait
     // fails its checksum, and the next second says it all again.
-    CYD_GPS_SERIAL.setRxBufferSize(baud > 38400 ? 1024 : baud > 9600 ? 512 : 256);
-    CYD_GPS_SERIAL.begin(baud, SERIAL_8N1, s_cydGpsPin, -1);
-    s_gpsOpen = true;
+    GpsPort::open(baud, s_cydGpsPin, baud > 38400 ? 1024 : 512);
 }
 static void cydGpsStart() {
     Gnss::reset();
@@ -10952,11 +10952,11 @@ static void cydGpsBaudTick(uint32_t now) {
     (void)now;   // no pin or speed to search on I2C
 #elif defined(CYD_GPS_AUTO)
     if (s_gpsFind.at == GpsFind::At::HERE) return;
-    // The core gives up the ghost (ESP_ERROR_CHECK) if the port cannot have
-    // its 1.5 KB, so it is only asked for when there is plenty. Once it has
-    // it, what is left is not held against it: the next speed asks no more.
-    bool room = s_gpsOpen || (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= 4096 &&
-                              heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 8192);
+    // The port asks for 1 KB at the most, and not when that would be felt.
+    // Once it has it, what is left is not held against it.
+    bool room = GpsPort::isOpen() ||
+                (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 2560 &&
+                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 5120);
 #if defined(SENSE_CYD_APP)
     room = room && !senseCydRunning();
 #endif
@@ -11274,16 +11274,15 @@ static void cydGpsTick(uint32_t now) {
     }, now);
 #else
 #if defined(CYD_GPS_AUTO)
-    if (s_gpsOpen)
-#endif
+    for (int c; (c = GpsPort::read()) >= 0; ) Gnss::feed((char)c, now);
+#else
     while (CYD_GPS_SERIAL.available()) {
         const char c = (char)CYD_GPS_SERIAL.read();
-#if !defined(CYD_GPS_AUTO)
         s_cydGpsBytes++;
         s_cydGpsRaw[s_cydGpsRawAt++ % sizeof s_cydGpsRaw] = c;
-#endif
         Gnss::feed(c, now);
     }
+#endif
 #endif
     cydGpsBaudTick(now);
 #if defined(CYD_GPS_AUTO)
