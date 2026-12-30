@@ -3956,15 +3956,21 @@ static bool screenIsDimmed() { return s_screenDimmed; }
 // screen off or on, a long one starts CHARGE MODE. The S3 boards and the
 // CrowPanel are left out until somebody has pressed theirs -- except the two
 // Freenoves, whose one button is GPIO0 like a CYD's (held, it is POWER OFF:
-// SQW_BOOT_POWEROFF). Not the ES3N28P, which steers its cursor with it.
+// SQW_BOOT_POWEROFF). The 3.5" is FREENOVE_S3_35 and NOT also FREENOVE_S3:
+// both are named here, and for a week of December 2026 they were not. Not the
+// ES3N28P, which steers its cursor with it.
 // Not the Waveshare C5: its BOOT is GPIO28, and GPIO0 is the I2C bus's SDA --
 // every byte of touch traffic would read as a press.
 // SQUACHSIM_BOOT is the browser emulator's drawn BOOT button (simBootPress
 // below); no board defines it.
-#if (defined(ESP32) && (!defined(SQW_S3) || (defined(FREENOVE_S3) && !defined(ES3N28P)) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) || defined(SQUACHSIM_BOOT) || defined(WS_S3_AMOLED175) || defined(M5TOUGH)
+#if (defined(ESP32) && (!defined(SQW_S3) || (defined(FREENOVE_S3) && !defined(ES3N28P)) || defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5) && !defined(ZLX_ESP32_2)) || defined(SQUACHSIM_BOOT) || defined(WS_S3_AMOLED175) || defined(M5TOUGH)
 #define SQW_BOOT_BTN 1
 #else
 #define SQW_BOOT_BTN 0
+#endif
+// A board that powers off by holding BOOT has to be looking at BOOT.
+#if SQW_BOOT_POWEROFF && !SQW_BOOT_BTN && !defined(TDECK_PLUS)
+#error "this board can power off with BOOT, but SQW_BOOT_BTN leaves it out"
 #endif
 #if SQW_BOOT_BTN
 #if defined(WS_C5_35)

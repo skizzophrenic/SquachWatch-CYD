@@ -1,6 +1,7 @@
 // SquachWatch-CYD — clear (idle) screen implementation
 #include "due.h"
 #include "ui_clear.h"
+#include "batt_log.h"      // SQW_BATTERY: is there a cell to show
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
 #include "ui_lorachat.h"   // the LORA n NEW pill: the tiles drop under it while it is up
 #endif
@@ -1996,6 +1997,9 @@ void uiClearSetBatterySource(BatterySource fn) { s_battSrc = fn; }
 bool uiClearHasBattery() { return s_battSrc != nullptr; }
 bool uiClearBatteryNow(uint8_t& pct, bool& charging) { return s_battSrc && s_battSrc(pct, charging); }
 
+#if !defined(SQW_BATTERY)                 // unset, it reads as 0: no lamp on any board, and nobody told
+#error "ui_clear.cpp needs batt_log.h"
+#endif
 #if SQW_BATTERY || defined(SQUACHSIM)     // the CYDs have no cell to show: not a byte of it
 #define SQW_LAMP 1
 #include "lamp.inc"
