@@ -145,6 +145,14 @@ int main() {
     uint8_t wps[9] = { 221, 7, 0x00, 0x50, 0xF2, 0x04, 0x10, 0x4A, 0x00 };   // an ordinary WPS element
     RemoteId::Info e2;
     ck("another vendor's element is not", !RemoteId::mergeBeacon(wps, 9, e2, 1));
+    {
+        // The same pack under Parrot's OUI, with no 0x0D type byte.
+        uint8_t pies[96]; memcpy(pies, ies, n);
+        pies[8] = 0x90; pies[9] = 0x3A; pies[10] = 0xE6; pies[11] = 0x00;
+        pies[8 + 7] = 2;
+        RemoteId::Info p;
+        ck("Parrot's OUI is read too", RemoteId::mergeBeacon(pies, n, p, 1) && p.haveBasic && p.haveLoc);
+    }
 
     suite("mergeNan(): the WiFi NAN form");
     // A service discovery frame's body: public action, the WiFi Alliance's
