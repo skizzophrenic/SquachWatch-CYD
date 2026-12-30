@@ -44,7 +44,7 @@ Since v1.26.0 both watches listen to LoRa as well as WiFi and Bluetooth.
   Australian and New Zealand zones, TW 920 for TAIWAN (UTC+8) and EU 868
   elsewhere. The web flasher maps `Asia/Taipei` to TAIWAN. On the watch,
   `LORA REGION AUTO|EU|US|AU|TW` on the console overrides it (on the T-Deck,
-  LORA SETTINGS > REGION does too); the change takes effect at the next
+  LORA SETTINGS > RADIO > REGION does too); the change takes effect at the next
   restart.
 - **Where it shows:** a pink **LORA *n* NEW** pill at the top of the main
   screen (tap it), and one buzz per new message, at most one every 30
@@ -69,21 +69,28 @@ a keyboard, it can also **send**.
 
 - **Listening:** the same networks, presets, band choice and **LORA
   CHATS** as the watches. Settings > TOOLS > **LORA** (or LORA SETTINGS >
-  LISTEN) cycles BOTH, MESHTASTIC, MESHCORE, LORAWAN and OFF.
+  RADIO > LISTEN TO) picks BOTH, MESHTASTIC, MESHCORE, LORAWAN and OFF.
 - **The LORA page** (since v1.39.0): press **Enter** on the main screen, or
   tap **LORA**, the green button between LOG and MODE. It is there whenever
-  the radio is on and shows how many messages are unread. A radar of the
-  nodes heard: one that has sent its position sits at its real bearing and
-  distance once the T-Deck has a GPS fix, the rest wait on the dotted rim,
-  because one antenna cannot tell direction. A filled dot was heard directly,
-  a hollow one only through relays, and signal strength is never drawn as
-  distance. Beside it, NOW, FLOOR, PEAK and MARGIN, and a strip of the last
-  80 seconds: the noise as a line, each packet as a spike in its network's
-  colour. Under the radar, the GPS (FIX *n* SATS, SEARCHING or NOT HEARD) and
-  the nearest node. Below, one chat window with a MESHTASTIC tab and a
-  MESHCORE tab (and a DMs tab, below), and a compose line that sends to the
-  open tab (LORA TX permitting). BACK is in the top-right corner, and the
-  icon in the top-left corner opens LORA SETTINGS.
+  the radio is on and shows how many messages are unread.
+  - **The radar:** a node that has sent its position sits at its real bearing
+    and distance once the T-Deck has a GPS fix, the rest wait on the dotted
+    rim, because one antenna cannot tell direction. A filled dot was heard
+    directly, a hollow one only through relays, and signal strength is never
+    drawn as distance.
+  - **How well it hears:** STRONG, FAIR, WEAK or QUIET, and how loud the
+    loudest packet of the last 80 seconds was. Beside it, the nearest node, or
+    what is missing before one can be placed (GPS SEARCHING, GPS NOT HEARD, NO
+    POSITION YET).
+  - **The strip:** the last 80 seconds, the noise as a line and each packet as
+    a spike in its network's color.
+  - **The chats:** MESHTASTIC, MESHCORE and PRIVATE, the newest line on top. A
+    new one is lit for 15 seconds. Tap a line for the whole chat.
+  - **The buttons:** BACK, the channel you send on, and SEND. **SETTINGS** is
+    in the top-right corner.
+- **LORA CHATS** is the whole conversation in bubbles, the newest at the
+  bottom. It shares its tabs, its buttons and whatever you are typing with the
+  LORA page.
 - **One row per message.** A message relayed by three nodes used to show up
   three times, and your own send could come back as a second row. Since
   v1.39.0 a repeat of the same message within ten minutes is dropped.
@@ -93,18 +100,24 @@ a keyboard, it can also **send**.
   160 ms announcement. On the bench it caught 24 of 25 MeshCore and 25 of
   25 Meshtastic messages with both on. (v1.37.0 took turns and caught only
   about one MeshCore message in four.)
+- **It hangs up on repeats.** Every Meshtastic message is repeated by the
+  nodes around it, and each copy used to keep the radio away from MeshCore for
+  half a second or more. Now it reads who a frame is from a third of a second
+  in, and drops it there if it has heard it already. On the bench, 56 of 57
+  MeshCore messages sent during a repeat got through; without it, none of 14
+  did. One sent during a *new* Meshtastic message is still lost: there is one
+  radio.
 - **Sending:** Settings > TOOLS > **LORA TX** is OFF until you change it,
   then 10, 20 or 22 dBm (22 dBm is also the EU band's ceiling; above 14 dBm
   there, keep under the band's 10% duty cycle). In LORA CHATS or on the LORA
   page, type on the keyboard and press Enter: the text goes out on the open
   tab's network. Meshtastic: its public channel (LongFast unless you picked
   another preset) under the published key. MeshCore: the Public channel, as
-  *your name*: *your text*. The name is LORA SETTINGS > NAME, or your squad
+  *your name*: *your text*. The name is LORA SETTINGS > SENDING > YOUR NAME, or your squad
   nickname, or SQUACHY. Your message appears in the list as YOU.
-- **The channel chip** at the right end of the compose line says which
-  channel Enter sends on. Tap it to step to the next channel you can send
-  on (channels you added in LORA SETTINGS > CHANNELS included), and round
-  again to the default.
+- **The channel button**, between BACK and SEND, says which channel you send
+  on. Tap it to step to the next one you can send on (channels you added in
+  LORA SETTINGS > CHANNELS included), and round again to the default.
 - **Private messages (DMs):** the **DMs** tab holds private conversations
   on both networks, and its chip reads PRIVATE. To start one, tap a line in
   the MESHTASTIC tab (it opens a DM with whoever said it), or tap a node's
@@ -114,12 +127,12 @@ a keyboard, it can also **send**.
   up to three times, and its line shows dots while it is going, a tick when
   it was delivered and a red cross when it failed. Only the two of you can
   read it, but anyone can see that a message went out.
-- **Names on Meshtastic:** with **ANNOUNCE NAME** on (the default), the
+- **Names on Meshtastic:** with **SAY YOUR NAME** on (the default), the
   T-Deck sends its name card (NodeInfo) before your first Meshtastic text
   and again with a text sent three or more hours later. The short name is
-  LORA SETTINGS > SHORT NAME, or SQWT while the name is the default SQUACHY.
+  LORA SETTINGS > SENDING > SHORT NAME, or SQWT while the name is the default SQUACHY.
   Names other nodes announce fill in the chat rows and are kept across
-  restarts. With ANNOUNCE NAME off, the mesh sees a node number made from
+  restarts. With it off, the mesh sees a node number made from
   the board's address.
 - **Typing a channel key:** SHIFT+$ types `=`, which Meshtastic's keys end
   in.
@@ -130,31 +143,60 @@ a keyboard, it can also **send**.
   bytes go out between frames through the screen's own SPI path, with only
   the speed changed for its turn (src/lora_radio.cpp, the T-Deck branch).
 
-### LORA SETTINGS (T-Deck)
+### LORA SETTINGS (T-Deck and L2 Pro)
 
-The icon in the top-left corner of the LORA page. Drag, or W and S, to
-scroll, or MORE for the next page; tap a row to change it.
+**SETTINGS** in the top-right corner of the LORA page. Six cards, each with
+its own page, and nothing scrolls but a long list of channels. A card with ON
+or OFF flips when you tap it; one with more answers shows them all, and you
+tap the one you want.
 
-| Row | What it does |
+**RADIO**
+
+| Card | What it does |
 |---|---|
-| **LOOK** | The LoRa page itself: FANCY (the radar and its effects, the default), CALM (the same page without the effects), PLAIN (a list of the nodes heard instead of the radar) or CHATS (the conversation fills the screen). The three quiet ones draw about three times faster |
-| **LISTEN** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > TOOLS > LORA |
-| **MESHTASTIC PRESET** | Which Meshtastic preset the radio uses, from the ones the band allows (the Turbo presets, ShortTurbo, MediumTurbo and LongTurbo, where the band permits them). It shows the frequency, spreading factor and bandwidth |
-| **CUSTOM** | A frequency of your own, for a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928, TW 920–925 MHz) |
-| **TX POWER** | OFF, 10, 20 or 22 dBm, the same setting as LORA TX. OFF means the chats cannot send |
+| **LISTEN TO** | BOTH, MESHTASTIC, MESHCORE, LORAWAN or OFF, the same setting as Settings > TOOLS > LORA |
+| **PRESET** | Which Meshtastic preset the radio uses, from the ones the band allows (the Turbo presets, ShortTurbo, MediumTurbo and LongTurbo, where the band permits them) |
+| **REGION** | AUTO (from the time zone), EUROPE, AMERICAS, AUSTRALIA or TAIWAN. Takes effect at the next restart. A new board has no time zone yet, so AUTO starts it on Europe's band: the LORA page says so until you set either one |
+| **OWN FREQUENCY** | For a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928, TW 920–925 MHz) |
+
+**SENDING**
+
+| Card | What it does |
+|---|---|
+| **POWER** | OFF, 10, 20 or 22 dBm, the same setting as LORA TX. OFF means the chats cannot send |
 | **HOPS** | How many times a Meshtastic message you send may be relayed, 1 to 7 (3 is stock) |
-| **REGION** | AUTO (from the time zone), EU, US, AU or TW. Takes effect at the next restart. A new board has no time zone yet, so AUTO starts it on Europe's band: the LORA page says so until you set either one |
-| **CHANNELS** | The channels the T-Deck can read and send on. **+ MESHTASTIC** adds one by name and base64 key (16 bytes for AES-128 or 32 for AES-256, the kind the Meshtastic apps make for a new private channel); **+ MESHCORE** adds a `#tag` (no key needed) or a hex key. REMOVE takes one of yours off; BUILT IN ones stay |
-| **NAME** | Your name on both networks. Empty means the default (squad nickname, or SQUACHY) |
+| **YOUR NAME** | On both networks. Empty means the default (squad nickname, or SQUACHY) |
 | **SHORT NAME** | Meshtastic's four letters |
-| **ANNOUNCE NAME** | ON sends your name card before your first Meshtastic text; OFF shows a number instead |
+| **SAY YOUR NAME** | ON sends your name card before your first Meshtastic text; OFF shows a number instead |
+
+**CHANNELS** lists the channels it can read and send on. **+ MESHTASTIC** adds
+one by name and base64 key (16 bytes for AES-128 or 32 for AES-256, the kind
+the Meshtastic apps make for a new private channel); **+ MESHCORE** adds a
+`#tag` (no key needed) or a hex key. Tap a channel to send on it, or to remove
+one of yours. The built-in ones stay.
+
+**CHATS**
+
+| Card | What it does |
+|---|---|
 | **MESSAGE SOUND** | A ding for a new LoRa message while you are on another screen |
-| **SAVE CHATS** | ON by default: the chats are kept in the T-Deck's flash and come back after a restart. OFF keeps them only until the next restart |
-| **SQUACHWATCH DETECTIONS** | ON (WiFi and Bluetooth detection keeps running), OFF ON LORA PAGE (it rests while you are on the LoRa pages and wakes when you leave) or OFF (it rests) |
-| **ON-SCREEN DETECTIONS** | ON lets alerts pop up over the LoRa pages; OFF keeps them caught, logged and counted, without the pop-up |
-| **ONLINE LOOKUPS** | OFF by default. When on, with CALLSIGNS (hamrig.com, for APRS and MeshCom), OGN (the OGN database, for FANET) or MESHCORE FEED switched on too, the board asks those sites about nodes it heard. Plain HTTP, and only while it is already on WiFi for an update; it never joins WiFi for this |
-| **CLEAR CHATS** | Deletes the messages it holds, after a second tap to confirm |
-| **FORGET NAMES** | Forgets the Meshtastic names it has learned, after a second tap to confirm |
+| **KEEP CHATS** | ON by default: the chats are kept in the T-Deck's flash and come back after a restart. OFF keeps them only until the next restart |
+| **CLEAR CHATS** | Deletes the messages it holds, after a second tap |
+| **FORGET NAMES** | Forgets the Meshtastic names it has learned, after a second tap |
+
+**SCREEN**
+
+| Card | What it does |
+|---|---|
+| **LOOK** | The LORA page: FANCY (every effect, the default), CALM (the same page, no sparkle), PLAIN (a list of who was heard instead of the radar) or CHATS (no radar and no strip, more lines of chat) |
+| **ALERTS HERE** | ON lets alerts pop up over the LoRa pages; OFF keeps them caught, logged and counted, without the pop-up |
+| **DETECTIONS** | ON (WiFi and Bluetooth detection keeps running), OFF HERE (it rests while you are on the LoRa pages and wakes when you leave) or OFF (it rests) |
+
+**LOOKUPS** is OFF by default. When it is on, with HAM CALLSIGNS (hamrig.com,
+for APRS and MeshCom), AIRCRAFT (the OGN database, for FANET) or MESHCORE
+NAMES switched on too, the board asks those sites about nodes it heard. Plain
+HTTP, and only while it is already on WiFi for an update; it never joins WiFi
+for this.
 
 ## What is built
 

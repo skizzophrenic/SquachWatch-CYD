@@ -1321,7 +1321,7 @@ int main(int argc, char** argv) {
             if (loraType && t >= loraTypeAt) {
                 const size_t want = (t - loraTypeAt) / (2 * STEP_MS) + 1, len = strlen(loraType);
                 for (; loraTyped < want && loraTyped <= len; loraTyped++)
-                    uiLoraHomeKey(loraTyped < len ? loraType[loraTyped] : '\n', t);
+                    uiLoraChatKey(loraTyped < len ? loraType[loraTyped] : '\n', t);
             }
             uiLoraHomeTick(frame, t);
         }
@@ -1723,8 +1723,8 @@ int main(int argc, char** argv) {
         SimLora::begin(lc);
         simLoraPick(lc.net);
         uiLoraHomeInit(frame);
-        uiLoraHomeSetNet(lc.net);
-        if (tabIdx == 2) uiLoraHomeShowDms();     // --tab 2: the DMs tab
+        uiLoraHomeSetTab(lc.net);
+        if (tabIdx == 2) uiLoraHomeSetTab(2);     // --tab 2: the DMs tab
     }
     else if (screen == "lorachat") {
         SimLora::Config lc;

@@ -1459,6 +1459,12 @@ static void extPush() {
 #else
 #define SQW_KEYCURSOR 0
 #endif
+#if defined(ESP32) && !defined(TWATCH_S3)
+static bool chargeModeOn();                 // below, with CHARGE MODE
+#else
+__attribute__((unused)) static bool chargeModeOn() { return false; }   // no CHARGE MODE (the watch, the emulator)
+#endif
+
 #if SQW_KEYCURSOR
 // ---- the StickS3's two buttons, standing in for a finger -------------------
 // No touch panel, so the buttons drive the same tap handling every screen
@@ -2655,11 +2661,6 @@ static int stickDirStop(const StickPt* pts, uint8_t n, uint8_t from, uint8_t dir
 
 static bool stickBackPoint(StickPt& at);   // below, after the scan picker's flag
 static bool screenIsDimmed();               // below, with the backlight
-#if defined(ESP32) && !defined(TWATCH_S3)
-static bool chargeModeOn();                 // below, with CHARGE MODE
-#else
-static bool chargeModeOn() { return false; }   // no CHARGE MODE (the watch, the emulator)
-#endif
 
 // ---- lists that scroll under the cursor -------------------------------------
 // The rows on screen are the stops. A step off the last row scrolls the list
@@ -3911,7 +3912,7 @@ static void tdeckKey(char c, uint32_t now) {
 #endif
 #if SQUACH_LORA
     else if (state == AppState::LORA_CHAT) uiLoraChatKey(c, now);
-    else if (state == AppState::LORA_HOME) uiLoraHomeKey(c, now);
+    else if (state == AppState::LORA_HOME) uiLoraChatKey(c, now);   // the same typing as in the chats
     else if (state == AppState::LORA_SETTINGS) uiLoraSettingsKey(c, now);
     // Enter on the home screen opens the LORA page, when the radio is on: the
     // keyboard is the reason to own a T-Deck (asked for 2026-10-15).
@@ -6997,21 +6998,27 @@ static AppState s_loraTextFrom;
 static void openLoraText() {
     s_loraTextFrom = state;
     if (state == AppState::LORA_SETTINGS) uiLoraSettingsEditText(*canvas);
-    else if (state == AppState::LORA_CHAT) uiLoraChatEditText(*canvas);
-    else uiLoraHomeEditText(*canvas);
+    else uiLoraChatEditText(*canvas);
     state = AppState::LORA_TEXT;
 }
 
 static void finishLoraText(bool save, uint32_t now) {
     state = s_loraTextFrom;
     if (state == AppState::LORA_SETTINGS) uiLoraSettingsFinishText(save, now);
-    else if (state == AppState::LORA_CHAT) uiLoraChatFinishText(save, now);
-    else uiLoraHomeFinishText(save, now);
+    else uiLoraChatFinishText(save, now);
     uiWifiPassClear();
     if (state == AppState::LORA_SETTINGS && uiLoraSettingsEditing()) openLoraText();
     else if (state == AppState::LORA_CHAT) uiLoraChatInit(*canvas);
 }
 #endif
+// SEND, on the LORA page and in the chats: ENTER where there are keys, the
+// keyboard where there are none. (With sending off, ENTER says so.)
+static void loraSendPressed(uint32_t now) {
+#if defined(WIO_TRACKER_L2_PRO)
+    if (Settings::loraTxDbm()) { openLoraText(); return; }
+#endif
+    uiLoraChatKey('\n', now);
+}
 
 // SQUACHWATCH DETECTIONS on LORA SETTINGS: OFF ON LORA PAGE rests WiFi and
 // Bluetooth scanning while a LoRa page is up and wakes them on the way out;
@@ -7287,7 +7294,6 @@ static LampSample s_lampLog[LAMP_LOG_N];
 static uint8_t    s_lampLogAt = 0, s_lampLogN = 0;
 // What we are asking of the cell. When one of these changes the voltage moves
 // with it, and nobody has touched the cable.
-static bool chargeModeOn();
 static uint16_t boardLoadKey() {
     uint16_t k = (uint16_t)(Settings::brightness() | (s_screenDimmed ? 0x100 : 0) | (engine.radiosResting() ? 0x400 : 0) | (chargeModeOn() ? 0x800 : 0));
 #if SQW_POCKET
@@ -16344,7 +16350,7 @@ void loop() {
                 const int dy = tp.y - lastY;
                 if (abs(dy) > 24) {
                     gestureMoved = true;
-                    uiLoraChatScroll(dy > 0 ? -1 : 1);   // drag down: newer
+                    uiLoraChatScroll(dy > 0 ? -1 : 1);   // the page follows the finger
                     lastY = tp.y;
                 }
             }
@@ -16352,21 +16358,18 @@ void loop() {
                 gestureActive = false;
                 if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS) {
                     lastTouch = now;
-                    if (Theme::pinnedBackHit(gestureStartX, gestureStartY, tft.width(), tft.height())) {
-                        // Not back to the settings page the chats were opened
-                        // from (asked for 2026-10-13): the LORA page on the
-                        // T-Deck, which is where the chats open from now; home
-                        // on a watch.
-#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
-                        enterLoraHome();
-#else
-                        enterClear();
-#endif
-                        break;
-                    }
+                    // Not back to the settings page the chats were opened
+                    // from (asked for 2026-10-13): the LORA page on the
+                    // T-Deck, which is where the chats open from now; home
+                    // on a watch.
                     const LoraChatHit hit = uiLoraChatHit(*canvas, gestureStartX, gestureStartY);
-#if defined(WIO_TRACKER_L2_PRO)
-                    if (hit == LoraChatHit::COMPOSE) { openLoraText(); break; }
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
+                    if (hit == LoraChatHit::BACK) { if (!uiLoraChatBack()) enterLoraHome(); break; }
+#else
+                    if (Theme::pinnedBackHit(gestureStartX, gestureStartY, tft.width(), tft.height())) { enterClear(); break; }
+#endif
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
+                    if (hit == LoraChatHit::COMPOSE) { loraSendPressed(now); break; }
 #endif
                     if (hit == LoraChatHit::TAB_MESHTASTIC) uiLoraChatSelect(0);
                     else if (hit == LoraChatHit::TAB_MESHCORE) uiLoraChatSelect(1);
@@ -16390,28 +16393,19 @@ void loop() {
                 if (now - gestureDownMs <= TAP_MAX_MS) {
                     lastTouch = now;
                     switch (uiLoraHomeHit(*canvas, gestureStartX, gestureStartY)) {
-#if defined(WIO_TRACKER_L2_PRO)
-                        case LoraHomeHit::COMPOSE:         openLoraText(); break;
-#endif
                         case LoraHomeHit::BACK:            enterClear(); break;
-                        case LoraHomeHit::CHATS:           uiLoraChatSelect(uiLoraHomeNet()); enterLoraChat(); break;
-                        case LoraHomeHit::CHAT_MESHTASTIC: uiLoraChatSelect(0); enterLoraChat(); break;
-                        case LoraHomeHit::CHAT_MESHCORE:   uiLoraChatSelect(1); enterLoraChat(); break;
-                        case LoraHomeHit::SWITCH:          uiLoraHomeToggleNet(); break;
-                        case LoraHomeHit::TAB_MESHTASTIC:  uiLoraHomeSetNet(0); break;
-                        case LoraHomeHit::TAB_MESHCORE:    uiLoraHomeSetNet(1); break;
-                        case LoraHomeHit::TAB_DMS:         uiLoraHomeShowDms(); break;
+                        case LoraHomeHit::SETTINGS:        enterLoraSettings(true); break;
+                        case LoraHomeHit::CHANNEL:         uiLoraChatStepChannel(now); break;
+                        case LoraHomeHit::COMPOSE:         loraSendPressed(now); break;
+                        case LoraHomeHit::TAB_MESHTASTIC:  uiLoraHomeSetTab(0); break;
+                        case LoraHomeHit::TAB_MESHCORE:    uiLoraHomeSetTab(1); break;
+                        case LoraHomeHit::TAB_DMS:         uiLoraHomeSetTab(2); break;
                         case LoraHomeHit::RADAR_DOT:       uiLoraChatOpenDm(uiLoraHomeTappedPeer(), uiLoraHomeTappedProto()); enterLoraChat(); break;
-                        case LoraHomeHit::CHAT_DMS: {
-                            // A conversation: open it; the empty part of the window: the list.
-                            Lora::Proto pp = Lora::Proto::MESHTASTIC;
-                            const uint32_t peer = uiLoraHomeDmPeerAt(gestureStartY, &pp);
-                            if (peer) uiLoraChatOpenDm(peer, pp); else uiLoraChatSelect(2);
+                        // A line: the chats. In PRIVATE, the conversation it is.
+                        case LoraHomeHit::CHAT:
+                            if (uiLoraChatTab() == 2) uiLoraChatTap(gestureStartX, gestureStartY, now);
                             enterLoraChat();
                             break;
-                        }
-                        case LoraHomeHit::SETTINGS:        enterLoraSettings(true); break;
-                        case LoraHomeHit::CHANNEL:         uiLoraHomeStepChannel(now); break;
                         default: break;
                     }
                 }

@@ -617,10 +617,11 @@ $(OBJ_DIR)/cm0/lora_sniffer.o: $(OBJ_DIR)/gen/lora_sniffer.cpp Makefile $(VERSIO
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -iquote $(SRC) -MMD -MP -c $< -o $@
 
-# ui_lorasettings.cpp: upstream's LORA SETTINGS page itself (docs/LORA_PARITY.md
-# gap 4), T-Deck-only there. Its rows, values and every change are upstream's
-# code; only the panel (170 rows, not 240), the bar's touch wording, and a
-# few accessors for the CM0's key cursor (src/cm0/lora_home.cpp) differ.
+# ui_lorasettings.cpp: LORA SETTINGS as one list (docs/LORA_PARITY.md gap 4),
+# kept here from before upstream's page became cards to touch: this board has
+# keys and no touch, and a list with a cursor suits them. Made from
+# src/cm0/ui_lorasettings_list.inc, with the panel (170 rows, not 240), the
+# bar's wording and a few accessors for the key cursor (src/cm0/lora_home.cpp).
 define LORASET_CM0_API
 bool uiLoraSettingsEditing() { return s_edit != Edit::NONE; }
 
@@ -649,7 +650,7 @@ void cm0LoraSetPress(int i, uint32_t now) {   // uiLoraSettingsTap's row branch
 void cm0LoraSetCancelEdit() { cancelEdit(); status("NOT SAVED"); }
 endef
 export LORASET_CM0_API
-$(OBJ_DIR)/gen/ui_lorasettings.cpp: $(SRC)/ui_lorasettings.cpp tools/fw_patch.py Makefile
+$(OBJ_DIR)/gen/ui_lorasettings.cpp: src/cm0/ui_lorasettings_list.inc tools/fw_patch.py Makefile
 	@mkdir -p $(dir $@)
 	@$(FW_PATCH) $< $@ \
 	  '#if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE' '#if SQUACH_LORA   // CM0: LORA SETTINGS (see Makefile)' \

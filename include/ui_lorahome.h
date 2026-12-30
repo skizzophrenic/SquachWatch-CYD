@@ -1,13 +1,12 @@
-// SquachWatch-CYD — LORA, the T-Deck's landing page for its radio.
+// SquachWatch-CYD — LORA, the landing page for the radio on the T-Deck and the
+// L2 Pro.
 //
-// One screen with everything the radio knows right now: a radar of the
-// nodes on the left, the four numbers (NOW, FLOOR, PEAK, MARGIN) and the last
-// 80 seconds of signal on the right, one line with the GPS and the nearest
-// node, then one chat window tabbed MESHTASTIC / MESHCORE, and a compose line
-// that sends to the open tab's network. Picked from the LoRa landing lab
-// (2026-10-15, "Under the Dish, revised"), a nod to Cairn's Radio page in
-// Squachy's colours; the waterfall made way for the chat window on
-// 2026-10-16.
+// One screen with what the radio knows right now: a radar of who is around,
+// how well it hears in one word, who is nearest, the last 80 seconds of
+// signal, and under them the chats (ui_lorachat.h) with their tabs, their
+// typing and their buttons. Picked on 2026-12-30 ("Mission Control, tidied")
+// out of three; it took over from the four numbers and the small print of
+// 2026-10-15.
 //
 // The radar is honest. A node that has sent its position sits at its real
 // bearing and distance (log scale, rings in miles) when the board has a fix;
@@ -22,35 +21,13 @@
 #include <stdint.h>
 #include "lora_pkt.h"
 
-enum class LoraHomeHit : uint8_t { NONE = 0, CHAT_MESHTASTIC, CHAT_MESHCORE, SWITCH, CHATS, BACK,
-                                   TAB_MESHTASTIC, TAB_MESHCORE, SETTINGS, CHANNEL, TAB_DMS, CHAT_DMS, RADAR_DOT, COMPOSE };
+enum class LoraHomeHit : uint8_t { NONE = 0, BACK, SETTINGS, CHANNEL, COMPOSE, TAB_MESHTASTIC, TAB_MESHCORE, TAB_DMS, CHAT, RADAR_DOT };
 
 void        uiLoraHomeInit(TFT_eSPI& t);
 void        uiLoraHomeTick(TFT_eSPI& t, uint32_t now);
 LoraHomeHit uiLoraHomeHit(TFT_eSPI& t, int x, int y);
-// The switch: which network the compose line sends to. 0 Meshtastic, 1 MeshCore.
-void        uiLoraHomeToggleNet();
-// The channel chip at the compose line's right end: which channel of the
-// switch's network Enter sends on. A tap steps it to the next one that can be
-// sent on, round and back to the default (Lora::Chan::txStep, which stores
-// it). No key does this: every printable key types, and Enter and DEL are
-// taken.
-void        uiLoraHomeStepChannel(uint32_t now);
-// The chat window's tabs and the switch are one setting: 0 Meshtastic, 1 MeshCore.
-void        uiLoraHomeSetNet(uint8_t net);
-// The DMs tab of the chat window, and the conversation on the row at `y`
-// (0 = no row there).
-void        uiLoraHomeShowDms();
-uint32_t    uiLoraHomeDmPeerAt(int y, Lora::Proto* p = nullptr);
-// RADAR_DOT: the Meshtastic node whose dot on the dish was tapped.
+// 0 Meshtastic, 1 MeshCore, 2 PRIVATE, the list of people.
+void        uiLoraHomeSetTab(uint8_t tab);
+// RADAR_DOT: the node whose dot on the dish was tapped.
 uint32_t    uiLoraHomeTappedPeer();
 Lora::Proto uiLoraHomeTappedProto();
-uint8_t     uiLoraHomeNet();
-// The keyboard while the page is up: printable keys type, '\b' deletes,
-// '\n' sends what is typed on the switch's network.
-void        uiLoraHomeKey(char c, uint32_t now);
-
-#if defined(WIO_TRACKER_L2_PRO)
-void uiLoraHomeEditText(TFT_eSPI& t);
-void uiLoraHomeFinishText(bool save, uint32_t now);
-#endif

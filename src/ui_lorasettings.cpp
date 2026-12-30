@@ -1,9 +1,12 @@
 // SquachWatch-CYD — LORA SETTINGS. See include/ui_lorasettings.h.
 //
-// The rows are rebuilt every frame from the settings themselves (a few dozen
-// snprintfs), so there is no copy of any value to fall out of step, and each
-// row remembers where it was drawn for the tap that follows. The list is
-// drawn first and the header and the bar over it, which is the clipping.
+// Six cards, and a page behind each that fits the screen: nothing scrolls.
+// A card with an ON or an OFF flips; one with more than two answers opens
+// them all as buttons, so any of them is one tap away; one that is typed
+// opens a page with the letters big. The cards are rebuilt every frame from
+// the settings themselves, so there is no copy of any value to fall out of
+// step. The Cardputer Zero, which has keys and no touch, keeps the list this
+// page used to be (cardputer-zero/src/cm0/ui_lorasettings_list.cpp).
 #if (SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))) || SQUACH_LORA_FAKE
 #include "ui_lorasettings.h"
 #if defined(WIO_TRACKER_L2_PRO)
@@ -20,56 +23,39 @@
 #include <Arduino.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 namespace {
 
-const int W = 320;
-const int HEADER_H = 28;                      // MeshUi::headH() at 320 across
-const int BAR_Y = 226;
-const int LIST_TOP = HEADER_H + 1, LIST_BOT = BAR_Y - 1;
-const int ROW_H = 31, SEC_H = 17;             // a row is a card and the 3 under it
-const int PILL_R = 304;                       // the value pills' right edge
-const int BACK_X = W - 64, MORE_X = W - 126, HEAD_BTN_W = 60;
+// ---- where we are ------------------------------------------------------------
+enum View : uint8_t { V_MAIN, V_RADIO, V_SEND, V_CHATS, V_SCREEN, V_LOOKUPS, V_CHANNELS, V_CHANNEL, V_PICK };
+uint8_t  s_view = V_MAIN;
+int      s_chScroll = 0;
+uint8_t  s_chan = 0;                          // V_CHANNEL: the channelRow open
 
 enum Id : uint8_t {
     NONE = 0,
-    // the main list
-    LISTEN, PRESET, CUSTOMFREQ, TX, HOPS, REGION, CHANNELS,
-    NAME, SHORTNAME, ANNOUNCE,
-    MSGSOUND, SAVECHATS, LOOK,
-    DETECT, ONSCREEN,
-    LOOKUPS, LK_CALL, LK_OGN, LK_FEED,
-    CLEARCHATS, FORGETNAMES,
-    // the CHANNELS list
-    ADD_MT, ADD_MC,
-    CHAN_ROW,            // + the channelRow number in `arg`
+    RADIO, SEND, CHANNELS, CHATS, SCREEN, LOOKUPS,                 // the front page
+    LISTEN, PRESET, CUSTOMFREQ, REGION,
+    NAME, SHORTNAME, ANNOUNCE, TX, HOPS,
+    MSGSOUND, SAVECHATS, CLEARCHATS, FORGETNAMES,
+    LOOK, DETECT, ONSCREEN,
+    LK_ALL, LK_CALL, LK_OGN, LK_FEED,
+    CH_USE, CH_REMOVE,
 };
+uint8_t  s_pick = NONE;                       // V_PICK: whose answers are up
 
-struct Row {
-    bool     section;
+struct Card {
     Id       id;
-    uint8_t  arg;
-    char     label[28];
-    char     value[20];
-    char     hint[40];
-    uint16_t valCol;
-    bool     dim;          // a switch whose master is off, a built-in channel
-    bool     editable;     // an edit line opens on this row
-    // CHANNELS: the channel the compose line's chip sends on gets a SEND tag;
-    // a section's hint is drawn at its right end ("SENDS ON LongFast").
-    bool     sendMark;
+    uint8_t  pic;                             // the front page's
+    char     label[24], value[24], hint[40];
+    uint16_t col;
 };
-const uint8_t MAX_ROWS = 64;
-Row      s_rows[MAX_ROWS];
-uint8_t  s_rowN = 0;
-int16_t  s_rowY[MAX_ROWS];                    // where each was drawn, scroll applied
+const uint8_t MAX_CARDS = 6;
+Card     s_cards[MAX_CARDS];
+uint8_t  s_n = 0;
 
-enum class View : uint8_t { MAIN, CHANNELS };
-View     s_view = View::MAIN;
-int      s_scroll[2] = { 0, 0 };
-int      s_contentH = 0;
-
-// The edit line.
+// ---- typing --------------------------------------------------------------------
 enum class Edit : uint8_t { NONE, NAME, SHORTNAME, CH_NAME, CH_KEY, CUSTOM };
 Edit     s_edit = Edit::NONE;
 char     s_buf[81] = { 0 };
@@ -77,458 +63,388 @@ uint8_t  s_bufN = 0;
 Lora::Proto s_addProto = Lora::Proto::MESHTASTIC;
 char     s_addName[24] = { 0 };
 
-// CONFIRM? on a CLEAN UP row or a channel's REMOVE: the second tap does it.
+// SURE? on the ones that throw something away: the second tap does it.
 Id       s_confirm = NONE;
-uint8_t  s_confirmArg = 0;
-char     s_confirmName[24] = { 0 };
 uint32_t s_confirmAt = 0;
 const uint32_t CONFIRM_MS = 4000;
 
-// A line in the bar after something happened ("CHATS CLEARED").
-char     s_status[48] = { 0 };
+char     s_status[48] = { 0 };                // said over the foot of the page for a moment
 uint32_t s_statusAt = 0;
 uint32_t s_now = 0;
 bool     s_resting = false;
-
-// REGION is read at boot: the one this boot runs on, to say RESTART TO APPLY.
-int      s_bootRegion = -1;
+int      s_bootRegion = -1;                   // REGION is read at boot: the one this boot runs on
 
 uint16_t dim(uint16_t col, uint16_t t) { return Theme::blend(Theme::BG, col, t); }
-
-void small(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint16_t bg) {
-    t.setTextFont(1); t.setTextSize(1);
-    t.setTextColor(col, bg);
-    t.setCursor(x, y); t.print(s);
-}
-void clipText(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, uint16_t bg, int maxW) {
-    char buf[64];
-    snprintf(buf, sizeof buf, "%s", s);
-    t.setTextFont(1); t.setTextSize(1);
-    size_t n = strlen(buf);
-    while (n && t.textWidth(buf) > maxW) buf[--n] = '\0';
-    small(t, x, y, buf, col, bg);
-}
-
+uint16_t quiet() { return dim(Theme::WHITE, 150); }
 void status(const char* s) { snprintf(s_status, sizeof s_status, "%s", s); s_statusAt = s_now; }
-
-bool confirming(Id id, uint8_t arg) {
-    return s_confirm == id && s_confirmArg == arg && s_now - s_confirmAt < CONFIRM_MS;
+bool confirming(Id id) { return s_confirm == id && s_now - s_confirmAt < CONFIRM_MS; }
+bool sure(Id id) {
+    if (confirming(id)) { s_confirm = NONE; return true; }
+    s_confirm = id; s_confirmAt = s_now;
+    return false;
 }
 
-// ---- building the rows -----------------------------------------------------------
-Row& add(Id id, const char* label, uint8_t arg = 0) {
-    Row& r = s_rows[s_rowN < MAX_ROWS ? s_rowN : MAX_ROWS - 1];
-    if (s_rowN < MAX_ROWS) s_rowN++;
-    memset(&r, 0, sizeof r);
-    r.id = id; r.arg = arg;
-    snprintf(r.label, sizeof r.label, "%s", label);
-    r.valCol = Theme::CYAN;
-    return r;
-}
-void section(const char* title) { Row& r = add(NONE, title); r.section = true; }
-void onOff(Row& r, bool on) {
-    snprintf(r.value, sizeof r.value, "%s", on ? "ON" : "OFF");
-    r.valCol = on ? Theme::GREEN : dim(Theme::WHITE, 150);
+// Text in whatever font is on, cut to fit.
+void put(TFT_eSPI& t, int x, int y, const char* s, uint16_t col, int maxW) {
+    char b[64];
+    snprintf(b, sizeof b, "%s", s);
+    for (size_t n = strlen(b); n && t.textWidth(b) > maxW; ) b[--n] = '\0';
+    t.setTextColor(col); t.setCursor(x, y); t.print(b);
 }
 
-void buildMain() {
-    s_rowN = 0;
-    section("SCREEN");
-    {
-        Row& r = add(LOOK, "LOOK");
-        static const char* const H[4] = { "EVERY EFFECT ON", "SAME PAGE, NO SPARKLE",
-                                          "A LIST OF NODES, NO RADAR", "MOSTLY CHAT" };
-        const uint8_t k = Settings::loraLook();
-        snprintf(r.value, sizeof r.value, "%s", Settings::loraLookName());
-        snprintf(r.hint, sizeof r.hint, "%s", H[k < 4 ? k : 0]);
-        r.valCol = k ? Theme::WHITE : Theme::PURPLE;
-    }
+// ---- the cards -------------------------------------------------------------------
+Card& add(Id id, const char* label, uint8_t pic = Theme::BI_NONE) {
+    Card& c = s_cards[s_n < MAX_CARDS ? s_n++ : MAX_CARDS - 1];
+    memset(&c, 0, sizeof c);
+    c.id = id; c.pic = pic; c.col = Theme::CYAN;
+    snprintf(c.label, sizeof c.label, "%s", label);
+    return c;
+}
+#define SAY(field, ...) snprintf(field, sizeof field, __VA_ARGS__)
+void onOff(Card& c, bool on, const char* yes, const char* no) {
+    SAY(c.value, "%s", on ? "ON" : "OFF");
+    SAY(c.hint, "%s", on ? yes : no);
+}
+void radioWords(const Lora::Profile& p, char* out, size_t cap) {
+    char mhz[12], bw[8];
+    Lora::formatMHz(p.freqHz, mhz, sizeof mhz);
+    Lora::formatBw(p.bwKhz10, bw, sizeof bw);
+    snprintf(out, cap, "%s MHz SF%u %s", mhz, (unsigned)p.sf, bw);
+}
+const char* presetName(const Lora::Profile& p) { return strncmp(p.name, "MT ", 3) == 0 ? p.name + 3 : p.name; }
+const char* const REGIONS[] = { "AUTO", "EUROPE", "AMERICAS", "AUSTRALIA", "TAIWAN" };
+const char* regionWord(uint8_t g) { return REGIONS[g < 5 ? g : 0]; }
 
-    section("NETWORK");
-    {
-        Row& r = add(LISTEN, "LISTEN");
-        snprintf(r.value, sizeof r.value, "%s", Settings::loraListenName());
-        r.valCol = Settings::loraListen() ? Theme::CYAN : dim(Theme::WHITE, 150);
-        snprintf(r.hint, sizeof r.hint, "%s", Settings::loraListen() == 4 ? "OPERATOR ALERTS. NO MESH TRAFFIC"
-                                                                         : "WHICH NETWORKS THE RADIO HEARS");
-    }
-    {
-        Row& r = add(PRESET, "MESHTASTIC PRESET");
-        const int16_t i = Lora::meshPresetFind(Lora::Proto::MESHTASTIC, Settings::loraMtPreset());
-        if (i >= 0) {
-            const Lora::Profile& p = Lora::profile((uint8_t)i);
-            snprintf(r.value, sizeof r.value, "%s", strncmp(p.name, "MT ", 3) == 0 ? p.name + 3 : p.name);
-            char mhz[12], bw[8];
-            Lora::formatMHz(p.freqHz, mhz, sizeof mhz);
-            Lora::formatBw(p.bwKhz10, bw, sizeof bw);
-            if (Lora::customRow(Lora::Proto::MESHTASTIC) >= 0) snprintf(r.hint, sizeof r.hint, "ON CUSTOM'S FREQUENCY, BELOW");
-            else snprintf(r.hint, sizeof r.hint, "%s MHz  SF%u  BW %s", mhz, (unsigned)p.sf, bw);
-        } else {
-            snprintf(r.value, sizeof r.value, "NONE");
-            snprintf(r.hint, sizeof r.hint, "NO MESHTASTIC IN THIS BAND PLAN");
-        }
-        r.valCol = Theme::CYAN;
-    }
-    {
-        // A frequency of the user's own (Meshtastic's "override frequency",
-        // a MeshCore group's own radio settings): both meshes move to it.
-        Row& r = add(CUSTOMFREQ, "CUSTOM");
-        r.editable = true;
-        const int16_t mt = Lora::customRow(Lora::Proto::MESHTASTIC), mc = Lora::customRow(Lora::Proto::MESHCORE);
-        if (mt >= 0 || mc >= 0) {
-            const Lora::Profile& p = Lora::profile((uint8_t)(mt >= 0 ? mt : mc));
-            char mhz[12], bw[8];
-            Lora::formatMHz(p.freqHz, mhz, sizeof mhz);
-            Lora::formatBw(p.bwKhz10, bw, sizeof bw);
-            snprintf(r.value, sizeof r.value, "%s MHz", mhz);
-            r.valCol = Theme::AMBER;
-            if (mt >= 0 && mc >= 0) {
-                const Lora::Profile& q = Lora::profile((uint8_t)mc);
-                char bw2[8];
-                Lora::formatBw(q.bwKhz10, bw2, sizeof bw2);
-                snprintf(r.hint, sizeof r.hint, "MT SF%u %s, MC SF%u %s", (unsigned)p.sf, bw, (unsigned)q.sf, bw2);
-            } else snprintf(r.hint, sizeof r.hint, "SF%u  BW %s  CR 4/%u", (unsigned)p.sf, bw, (unsigned)p.cr);
-        } else if (Settings::loraCustom()[0]) {
-            // Saved, but not usable in this band plan (REGION changed since).
-            snprintf(r.value, sizeof r.value, "OFF");
-            r.valCol = Theme::AMBER;
-            snprintf(r.hint, sizeof r.hint, "%s IS NOT IN %s", Settings::loraCustom(), Lora::regionName());
-        } else {
-            snprintf(r.value, sizeof r.value, "OFF");
-            r.valCol = dim(Theme::WHITE, 150);
-            snprintf(r.hint, sizeof r.hint, "YOUR OWN FREQUENCY. TAP TO TYPE");
-        }
-    }
-    {
-        Row& r = add(TX, "TX POWER");
-        snprintf(r.value, sizeof r.value, "%s", Settings::loraTxName());
-        r.valCol = Settings::loraTxDbm() ? Theme::AMBER : dim(Theme::WHITE, 150);
-        if (!Settings::loraTxDbm())                                  snprintf(r.hint, sizeof r.hint, "OFF: THE CHATS CANNOT SEND");
-        else if (Lora::region() == Lora::REGION_EU && Settings::loraTxDbm() > 14) snprintf(r.hint, sizeof r.hint, "EU 869: KEEP UNDER 10% DUTY CYCLE");
-        else                                                         snprintf(r.hint, sizeof r.hint, "WHAT THE CHATS SEND AT");
-    }
-    {
-        Row& r = add(HOPS, "HOPS");
-        snprintf(r.value, sizeof r.value, "%u", (unsigned)Settings::loraHops());
-        snprintf(r.hint, sizeof r.hint, "MESHTASTIC HOP LIMIT (3 = STOCK)");
-    }
-    {
-        Row& r = add(REGION, "REGION");
-        static const char* const N[] = { "AUTO", "EU", "US", "AU", "TW" };
-        const uint8_t g = Settings::loraRegion();
-        snprintf(r.value, sizeof r.value, "%s", N[g < sizeof(N) / sizeof(N[0]) ? g : 0]);
-        if (s_bootRegion >= 0 && g != (uint8_t)s_bootRegion) { snprintf(r.hint, sizeof r.hint, "RESTART TO APPLY"); r.valCol = Theme::AMBER; }
-        else snprintf(r.hint, sizeof r.hint, "NOW %s", Lora::regionName());
-    }
-    {
-        Row& r = add(CHANNELS, "CHANNELS");
-        snprintf(r.value, sizeof r.value, "OPEN >");
+void build() {
+    s_n = 0;
+    switch (s_view) {
+    case V_MAIN: {
+        Card& r = add(RADIO, "RADIO", Theme::BI_SCAN);
+        SAY(r.value, "%s", Settings::loraListenName());
+        Card& s = add(SEND, "SENDING", Theme::BI_SEND);
+        s.col = Theme::GREEN;
+        SAY(s.value, "%s", Settings::loraTxDbm() ? Settings::loraTxName() : "OFF");
+        Card& c = add(CHANNELS, "CHANNELS", Theme::BI_LOCK);
+        c.col = Theme::PINK;
         uint8_t mcU, mcM, mtU, mtM;
         Lora::channelCapacity(mcU, mcM, mtU, mtM);
-        snprintf(r.hint, sizeof r.hint, "YOUR KEYS: %u MESHCORE, %u MESHTASTIC", (unsigned)mcU, (unsigned)mtU);
-        r.valCol = Theme::PURPLE;
+        SAY(c.value, mcU + mtU ? "%u OF YOURS" : "BUILT IN", (unsigned)(mcU + mtU));
+        Card& h = add(CHATS, "CHATS", Theme::BI_BUBBLE);
+        h.col = Theme::VAPOR_YELLOW;
+        SAY(h.value, "%u SAVED", (unsigned)Lora::msgCount());
+        Card& k = add(SCREEN, "SCREEN", Theme::BI_MODE);
+        k.col = Theme::PURPLE;
+        SAY(k.value, "%s", Settings::loraLookName());
+        Card& o = add(LOOKUPS, "LOOKUPS", Theme::BI_WIFI);
+        o.col = Theme::VAPOR_BLUE;
+        SAY(o.value, "%s", Settings::loraLookups() ? "ON" : "OFF");
+        break;
     }
-
-    section("NAME");
-    {
-        Row& r = add(NAME, "NAME");
-        r.editable = true;
-        if (Settings::loraName()[0]) { snprintf(r.value, sizeof r.value, "%s", Settings::loraName()); r.valCol = Theme::WHITE; }
-        else { snprintf(r.value, sizeof r.value, "%s (default)", uiLoraMyName()); r.valCol = dim(Theme::WHITE, 140); }
-        snprintf(r.hint, sizeof r.hint, "BOTH NETWORKS. TAP TO TYPE");
+    case V_RADIO: {
+        Card& l = add(LISTEN, "LISTEN TO");
+        SAY(l.value, "%s", Settings::loraListenName());
+        SAY(l.hint, "%s", Settings::loraListen() == 4 ? "OPERATORS, NO CHATS" : "WHAT THE RADIO HEARS");
+        const int16_t i = Lora::meshPresetFind(Lora::Proto::MESHTASTIC, Settings::loraMtPreset());
+        Card& p = add(PRESET, "PRESET");
+        if (i >= 0) {
+            SAY(p.value, "%s", presetName(Lora::profile((uint8_t)i)));
+            if (Lora::customRow(Lora::Proto::MESHTASTIC) >= 0) SAY(p.hint, "ON YOUR OWN FREQUENCY");
+            else radioWords(Lora::profile((uint8_t)i), p.hint, sizeof p.hint);
+        } else { SAY(p.value, "NONE"); SAY(p.hint, "NO MESHTASTIC HERE"); }
+        Card& g = add(REGION, "REGION");
+        const uint8_t rg = Settings::loraRegion();
+        SAY(g.value, "%s", regionWord(rg));
+        if (s_bootRegion >= 0 && rg != (uint8_t)s_bootRegion) { SAY(g.hint, "RESTART TO APPLY"); g.col = Theme::AMBER; }
+        else SAY(g.hint, "NOW ON %s", Lora::regionName());
+        // A frequency of the user's own (Meshtastic's "override frequency", a
+        // MeshCore group's own radio settings): both meshes move to it.
+        Card& c = add(CUSTOMFREQ, "OWN FREQUENCY");
+        const int16_t mt = Lora::customRow(Lora::Proto::MESHTASTIC), mc = Lora::customRow(Lora::Proto::MESHCORE);
+        if (mt >= 0 || mc >= 0) {
+            const Lora::Profile& q = Lora::profile((uint8_t)(mt >= 0 ? mt : mc));
+            char mhz[12];
+            Lora::formatMHz(q.freqHz, mhz, sizeof mhz);
+            SAY(c.value, "%s MHz", mhz); c.col = Theme::AMBER;
+            SAY(c.hint, mt >= 0 && mc >= 0 ? "BOTH NETWORKS ARE ON IT" : "ONE NETWORK IS ON IT");
+        } else if (Settings::loraCustom()[0]) { SAY(c.value, "NOT USED"); c.col = Theme::AMBER; SAY(c.hint, "NOT IN %s", Lora::regionName()); }
+        else { SAY(c.value, "NONE"); SAY(c.hint, "TAP TO TYPE ONE"); }
+        break;
     }
-    {
-        Row& r = add(SHORTNAME, "SHORT NAME");
-        r.editable = true;
+    case V_SEND: {
+        Card& x = add(TX, "POWER");
+        SAY(x.value, "%s", Settings::loraTxName());
+        if (!Settings::loraTxDbm()) { SAY(x.hint, "NOTHING IS SENT"); x.col = Theme::AMBER; }
+        else if (Lora::region() == Lora::REGION_EU && Settings::loraTxDbm() > 14) SAY(x.hint, "EU: UNDER 10%% OF TIME");
+        else SAY(x.hint, "%s", Settings::loraTxDbm() >= 20 ? "REACHES FAR" : "SAVES BATTERY");
+        Card& h = add(HOPS, "HOPS");
+        SAY(h.value, "%u", (unsigned)Settings::loraHops());
+        SAY(h.hint, Settings::loraHops() == 3 ? "TIMES IT IS PASSED ON" : "3 IS THE USUAL");
+        Card& n = add(NAME, "YOUR NAME");
+        SAY(n.value, "%s", uiLoraMyName());
+        SAY(n.hint, Settings::loraName()[0] ? "ON BOTH NETWORKS" : "TAP TO TYPE YOUR OWN");
+        Card& s = add(SHORTNAME, "SHORT NAME");
         char sn[8];
         Lora::MyName::shortName(Settings::loraShortName(), uiLoraMyName(), sn, sizeof sn);
-        if (Settings::loraShortName()[0]) { snprintf(r.value, sizeof r.value, "%s", sn); r.valCol = Theme::WHITE; }
-        else { snprintf(r.value, sizeof r.value, "%s (default)", sn); r.valCol = dim(Theme::WHITE, 140); }
-        snprintf(r.hint, sizeof r.hint, "MESHTASTIC'S FOUR LETTERS");
+        SAY(s.value, "%s", sn);
+        SAY(s.hint, "SHOWN ON MESHTASTIC");
+        onOff(add(ANNOUNCE, "SAY YOUR NAME"), Settings::loraAnnounce(), "MESHTASTIC SEES IT", "MESHTASTIC SEES NUMBERS");
+        break;
     }
-    {
-        Row& r = add(ANNOUNCE, "ANNOUNCE NAME");
-        onOff(r, Settings::loraAnnounce());
-        snprintf(r.hint, sizeof r.hint, Settings::loraAnnounce() ? "NODEINFO BEFORE THE FIRST TEXT" : "MESHTASTIC SEES A NUMBER");
+    case V_CHATS: {
+        onOff(add(MSGSOUND, "MESSAGE SOUND"), Settings::loraMsgSound(), "A DING FOR A NEW ONE", "NEW ONES ARE SILENT");
+        if (Lora::chatsSaveSupported())
+            onOff(add(SAVECHATS, "KEEP CHATS"), Settings::loraSaveChats(), "KEPT THROUGH A RESTART", "GONE AT A RESTART");
+        Card& c = add(CLEARCHATS, "CLEAR CHATS");
+        const bool cc = confirming(CLEARCHATS);
+        SAY(c.value, cc ? "SURE? TAP AGAIN" : Lora::msgCount() == 1 ? "%u MESSAGE" : "%u MESSAGES", (unsigned)Lora::msgCount());
+        c.col = cc ? Theme::RED : Theme::PINK;
+        SAY(c.hint, "ERASES EVERY ONE");
+        Card& f = add(FORGETNAMES, "FORGET NAMES");
+        const bool cf = confirming(FORGETNAMES);
+        SAY(f.value, cf ? "SURE? TAP AGAIN" : "ALL OF THEM");
+        f.col = cf ? Theme::RED : Theme::PINK;
+        SAY(f.hint, "NAMES LEARNED SO FAR");
+        break;
     }
+    case V_SCREEN: {
+        static const char* const H[4] = { "EVERY EFFECT ON", "THE SAME, NO SPARKLE", "A LIST, NO RADAR", "MOSTLY CHAT" };
+        Card& k = add(LOOK, "LOOK");
+        SAY(k.value, "%s", Settings::loraLookName());
+        SAY(k.hint, "%s", H[Settings::loraLook() & 3]);
+        onOff(add(ONSCREEN, "ALERTS HERE"), Settings::loraAlerts(), "THEY POP UP OVER CHATS", "STILL LOGGED + COUNTED");
+        Card& d = add(DETECT, "DETECTIONS");
+        const uint8_t v = Settings::loraDetect();
+        SAY(d.value, "%s", v == 1 ? "OFF ON THIS PAGE" : v ? "OFF" : "ON ");     // "ON " and not a switch: it has three answers
+        d.col = v == 0 ? Theme::GREEN : v == 1 ? Theme::AMBER : Theme::RED;
+        // What the radios are doing now, not what the setting wishes.
+        SAY(d.hint, "%s", s_resting ? "WIFI + BT RESTING" : v ? "WAITING, RADIO IS BUSY" : "WIFI + BLUETOOTH ON");
+        break;
+    }
+    case V_LOOKUPS:
+        onOff(add(LK_ALL, "ONLINE LOOKUPS"), Settings::loraLookups(), "ASKS WHO A NODE IS", "NOTHING IS ASKED");
+        if (Settings::loraLookups()) {
+            onOff(add(LK_CALL, "HAM CALLSIGNS"), Settings::loraLookupCall(), "HAMRIG.COM", "NOT ASKED");
+            onOff(add(LK_OGN, "AIRCRAFT"), Settings::loraLookupOgn(), "OPEN GLIDER NETWORK", "NOT ASKED");
+            onOff(add(LK_FEED, "MESHCORE NAMES"), Settings::loraLookupFeed(), "FROM ITS ONLINE MAP", "NOT ASKED");
+        }
+        break;
+    case V_CHANNEL: {
+        Lora::ChannelRow c;
+        if (!Lora::channelRow(s_chan, c)) { s_view = V_CHANNELS; break; }
+        Lora::Proto rp; uint8_t ri = 0;
+        const bool mine = Lora::channelRowKey(s_chan, rp, ri) && ri == Lora::Chan::txPick(rp);
+        Card& u = add(CH_USE, "SEND ON THIS");
+        SAY(u.value, "%s", mine ? "YES" : "NO");
+        SAY(u.hint, mine ? "YOUR MESSAGES GO HERE" : "TAP TO SEND HERE");
+        if (!c.builtIn) {
+            Card& r = add(CH_REMOVE, "REMOVE");
+            const bool cf = confirming(CH_REMOVE);
+            SAY(r.value, cf ? "SURE? TAP AGAIN" : "THIS CHANNEL");
+            r.col = cf ? Theme::RED : Theme::PINK;
+            SAY(r.hint, "ITS KEY GOES TOO");
+        }
+        break;
+    }
+    default: break;
+    }
+}
 
-    section("CHATS");
-    {
-        Row& r = add(MSGSOUND, "MESSAGE SOUND");
-        onOff(r, Settings::loraMsgSound());
-        snprintf(r.hint, sizeof r.hint, "A DING FOR A NEW LORA MESSAGE");
-    }
-    if (Lora::chatsSaveSupported()) {
-        Row& r = add(SAVECHATS, "SAVE CHATS");
-        onOff(r, Settings::loraSaveChats());
-        snprintf(r.hint, sizeof r.hint, Settings::loraSaveChats() ? "KEPT THROUGH A RESTART" : "GONE AT EVERY RESTART");
-    }
+// ---- where things go ----------------------------------------------------------------
+// The fewer the cards, the taller: a page of four has room for bigger ones.
+MeshUi::Rect cardRect(uint8_t i) {
+    const int top = MeshUi::headH() + 4, rows = (s_n + 1) / 2, h = rows > 2 ? 56 : 72;
+    return { (int16_t)(4 + (i & 1) * 157), (int16_t)(top + (i >> 1) * h), (int16_t)(s_n == 1 ? 312 : 155), (int16_t)(h - 3) };
+}
 
-    section("DETECTIONS");
-    {
-        Row& r = add(DETECT, "SQUACHWATCH DETECTIONS");
-        const uint8_t d = Settings::loraDetect();
-        snprintf(r.value, sizeof r.value, "%s", Settings::loraDetectName());
-        r.valCol = d == 0 ? Theme::GREEN : d == 1 ? Theme::AMBER : Theme::RED;
-        // What the radios are doing now, not what the switch wishes.
-        if (s_resting)  snprintf(r.hint, sizeof r.hint, d == 1 ? "RESTING. WAKES WHEN YOU LEAVE" : "WIFI + BLUETOOTH RESTING NOW");
-        else if (d)     snprintf(r.hint, sizeof r.hint, "WAITING: THE RADIO IS BUSY");
-        else            snprintf(r.hint, sizeof r.hint, "WIFI + BLUETOOTH SCANNING");
-    }
-    {
-        Row& r = add(ONSCREEN, "ON-SCREEN DETECTIONS");
-        onOff(r, Settings::loraAlerts());
-        snprintf(r.hint, sizeof r.hint, Settings::loraAlerts() ? "ALERTS POP UP OVER THESE PAGES" : "STILL CAUGHT, LOGGED, COUNTED");
-    }
-
-    section("LOOKUPS");
-    const bool master = Settings::loraLookups();
-    {
-        Row& r = add(LOOKUPS, "ONLINE LOOKUPS");
-        onOff(r, master);
-        snprintf(r.hint, sizeof r.hint, "ASK ONLINE SERVICES ABOUT NODES");
-    }
-    struct Sub { Id id; const char* label; bool on; const char* what; };
-    const Sub subs[3] = {
-        { LK_CALL, "  CALLSIGNS",     Settings::loraLookupCall(), "HAMRIG.COM, APRS + MESHCOM" },
-        { LK_OGN,  "  OGN",           Settings::loraLookupOgn(),  "THE OGN DATABASE, FANET" },
-        { LK_FEED, "  MESHCORE FEED", Settings::loraLookupFeed(), "NAMES MESHCORE ROWS" },
+// The answers to the one being picked.
+struct Choice { char label[18], sub[18]; bool now; };
+uint8_t choices(Choice* c, uint8_t cap) {
+    uint8_t n = 0;
+    auto one = [&](const char* label, const char* sub, bool now) {
+        if (n >= cap) return;
+        SAY(c[n].label, "%s", label); SAY(c[n].sub, "%s", sub); c[n].now = now; n++;
     };
-    for (const Sub& s : subs) {
-        Row& r = add(s.id, s.label);
-        onOff(r, s.on);
-        r.dim = !master;
-        snprintf(r.hint, sizeof r.hint, "%s", master ? s.what : "NEEDS ONLINE LOOKUPS ON");
-    }
-
-    section("CLEAN UP");
-    {
-        Row& r = add(CLEARCHATS, "CLEAR CHATS");
-        const bool c = confirming(CLEARCHATS, 0);
-        snprintf(r.value, sizeof r.value, c ? "CONFIRM?" : "CLEAR");
-        r.valCol = c ? Theme::RED : Theme::PINK;
-        snprintf(r.hint, sizeof r.hint, "%u MESSAGES HELD", (unsigned)Lora::msgCount());
-    }
-    {
-        Row& r = add(FORGETNAMES, "FORGET NAMES");
-        const bool c = confirming(FORGETNAMES, 0);
-        snprintf(r.value, sizeof r.value, c ? "CONFIRM?" : "FORGET");
-        r.valCol = c ? Theme::RED : Theme::PINK;
-        snprintf(r.hint, sizeof r.hint, "MESHTASTIC NAMES LEARNED");
-    }
-}
-
-void buildChannels() {
-    s_rowN = 0;
-    section("ADD A CHANNEL");
-    {
-        Row& r = add(ADD_MT, "+ MESHTASTIC");
-        r.editable = true;
-        snprintf(r.value, sizeof r.value, "ADD");
-        r.valCol = Theme::CYAN;
-        snprintf(r.hint, sizeof r.hint, "A NAME, THEN ITS BASE64 KEY");
-    }
-    {
-        Row& r = add(ADD_MC, "+ MESHCORE");
-        r.editable = true;
-        snprintf(r.value, sizeof r.value, "ADD");
-        r.valCol = Theme::PINK;
-        snprintf(r.hint, sizeof r.hint, "#TAG NEEDS NO KEY; ELSE HEX");
-    }
-    uint8_t mcU, mcM, mtU, mtM;
-    Lora::channelCapacity(mcU, mcM, mtU, mtM);
-    const uint8_t n = Lora::channelRowCount();
-    for (int pass = 0; pass < 2; pass++) {
-        const Lora::Proto want = pass ? Lora::Proto::MESHTASTIC : Lora::Proto::MESHCORE;
-        char title[40];
-        if (pass) snprintf(title, sizeof title, "MESHTASTIC  %u OF %u YOURS", (unsigned)mtU, (unsigned)mtM);
-        else      snprintf(title, sizeof title, "MESHCORE  %u OF %u YOURS", (unsigned)mcU, (unsigned)mcM);
-        section(title);
-        // Which channel the chip sends on, said on the section line too: the
-        // network's default may be a quiet preset that has no row below.
-        const uint8_t pick = Lora::Chan::txPick(want);
-        {
-            Row& sec = s_rows[s_rowN - 1];
-            char nm[24];
-            Lora::Chan::txName(want, pick, nm, sizeof nm);
-            snprintf(sec.hint, sizeof sec.hint, "SENDS ON %s", nm);
-            sec.valCol = pass ? Theme::CYAN : Theme::PINK;
+    switch (s_pick) {
+        case LISTEN: {
+            const uint8_t v = Settings::loraListen();
+            one("BOTH", "MESHTASTIC + MC", v == 3); one("MESHTASTIC", "ONLY", v == 1); one("MESHCORE", "ONLY", v == 2);
+            one("LORAWAN", "OPERATORS", v == 4); one("OFF", "RADIO ASLEEP", v == 0);
+            break;
         }
-        for (uint8_t i = 0; i < n && s_rowN < MAX_ROWS - 1; i++) {
-            Lora::ChannelRow c;
-            if (!Lora::channelRow(i, c) || c.proto != want) continue;
-            Row& r = add(CHAN_ROW, c.name, i);
-            Lora::Proto rp; uint8_t ri = 0;
-            r.sendMark = Lora::channelRowKey(i, rp, ri) && rp == want && ri == pick;
-            char key[24];
-            Lora::channelKeyPreview(i, key, sizeof key);
-            if (c.builtIn) {
-                snprintf(r.value, sizeof r.value, "BUILT IN");
-                r.valCol = dim(Theme::WHITE, 130);
-                snprintf(r.hint, sizeof r.hint, "%lu FRAMES OPENED", (unsigned long)c.frames);
-            } else {
-                const bool cf = confirming(CHAN_ROW, i) && !strcmp(s_confirmName, c.name);
-                snprintf(r.value, sizeof r.value, cf ? "CONFIRM?" : "REMOVE");
-                r.valCol = cf ? Theme::RED : Theme::PINK;
-                snprintf(r.hint, sizeof r.hint, "%s%s  %lu FR", key, c.enabled ? "" : " MUTED", (unsigned long)c.frames);
+        case PRESET: {
+            uint8_t rows[24];
+            const uint8_t k = Lora::meshPresetRows(Lora::Proto::MESHTASTIC, rows, 24);
+            const int16_t cur = Lora::meshPresetFind(Lora::Proto::MESHTASTIC, Settings::loraMtPreset());
+            for (uint8_t i = 0; i < k; i++) {
+                const Lora::Profile& p = Lora::profile(rows[i]);
+                char bw[8], sub[18];
+                Lora::formatBw(p.bwKhz10, bw, sizeof bw);
+                snprintf(sub, sizeof sub, "SF%u  %s", (unsigned)p.sf, bw);
+                one(presetName(p), sub, rows[i] == cur);
             }
+            break;
         }
+        case REGION:
+            for (uint8_t i = 0; i < 5; i++) {
+                static const char* const S[5] = { "BY TIME ZONE", "868 MHz", "915 MHz", "915 MHz, + NZ", "920 MHz" };
+                one(regionWord(i), S[i], Settings::loraRegion() == i);
+            }
+            break;
+        case TX: {
+            const uint8_t v = Settings::loraTxDbm();
+            one("OFF", "LISTEN ONLY", v == 0); one("10 dBm", "LOW", v == 10); one("20 dBm", "HIGH", v == 14 || v == 20); one("22 dBm", "FULL", v == 22);
+            break;
+        }
+        case HOPS:
+            for (uint8_t i = 1; i <= 7; i++) { char b[4]; snprintf(b, sizeof b, "%u", (unsigned)i); one(b, i == 3 ? "THE USUAL" : i == 1 ? "NEARBY" : i == 7 ? "THE MOST" : "", Settings::loraHops() == i); }
+            break;
+        case LOOK:
+            one("FANCY", "EVERY EFFECT", Settings::loraLook() == 0); one("CALM", "NO SPARKLE", Settings::loraLook() == 1);
+            one("PLAIN", "NO RADAR", Settings::loraLook() == 2); one("CHATS", "MOSTLY CHAT", Settings::loraLook() == 3);
+            break;
+        case DETECT:
+            one("ON", "ALWAYS LOOKING", Settings::loraDetect() == 0); one("OFF HERE", "ON THESE PAGES", Settings::loraDetect() == 1);
+            one("OFF", "EVERYWHERE", Settings::loraDetect() == 2);
+            break;
+        default: break;
+    }
+    return n;
+}
+MeshUi::Rect choiceRect(uint8_t i, uint8_t n) {
+    const int cols = n > 6 ? 3 : 2, rows = (n + cols - 1) / cols, top = MeshUi::headH() + 4;
+    int h = 168 / rows; if (h > 56) h = 56;
+    const int w = 314 / cols;
+    return { (int16_t)(4 + (i % cols) * w), (int16_t)(top + (i / cols) * h), (int16_t)(w - 2), (int16_t)(h - 3) };
+}
+
+// The channels: every one a row, the network's color on its picture.
+MeshUi::List chanList(TFT_eSPI& t) { return MeshUi::list(t, Lora::channelRowCount(), s_chScroll, true); }
+MeshUi::List s_list;                          // as last drawn, for the finger
+
+const char* titleOf(uint8_t v) {
+    switch (v) {
+        case V_RADIO: return "RADIO"; case V_SEND: return "SENDING"; case V_CHATS: return "CHATS"; case V_SCREEN: return "SCREEN";
+        case V_LOOKUPS: return "LOOKUPS"; case V_CHANNELS: return "CHANNELS"; default: return "LORA SETTINGS";
+    }
+}
+const char* pickTitle() {
+    switch (s_pick) {
+        case LISTEN: return "LISTEN TO"; case PRESET: return "PRESET"; case REGION: return "REGION"; case TX: return "POWER";
+        case HOPS: return "HOPS"; case LOOK: return "LOOK"; default: return "DETECTIONS";
     }
 }
 
-void build() { if (s_view == View::MAIN) buildMain(); else buildChannels(); }
+// ---- drawing ------------------------------------------------------------------------
+void drawCard(TFT_eSPI& t, const MeshUi::Rect& r, const Card& c) {
+    const bool on = !strcmp(c.value, "ON"), off = !strcmp(c.value, "OFF") && c.id >= LISTEN && c.id != TX;
+    const uint16_t fill = on ? Theme::blend(MeshUi::face(), Theme::CYAN, 40) : MeshUi::face();
+    t.fillRoundRect(r.x, r.y, r.w, r.h, 6, fill);
+    int x = r.x + 9;
+    if (c.pic != Theme::BI_NONE) { Theme::picture(t, c.pic, x - 1, r.y + (r.h - 30) / 2, 2, c.col); x += 39; }
+    const int room = r.x + r.w - 6 - x;
+    MeshUi::textOn(t, 17);
+    const int fh = t.fontHeight(), two = (c.hint[0] ? 0 : 6) + (r.h > 60 ? 6 : 0);
+    put(t, x, r.y + 3 + two, c.label, Theme::WHITE, room);
+    if (on || off) {                                   // the little switch
+        const int y = r.y + 4 + two + fh, w = 28;
+        t.fillRoundRect(x, y, w, 13, 6, on ? Theme::CYAN : dim(Theme::WHITE, 60));
+        t.fillCircle(on ? x + w - 7 : x + 6, y + 6, 4, on ? Theme::BG : dim(Theme::WHITE, 170));
+        put(t, x + w + 6, y - (fh > 8 ? 1 : -3), c.value, on ? Theme::CYAN : quiet(), room - w - 6);
+    } else put(t, x, r.y + 3 + two + fh, c.value, c.col, room);
+    t.setTextFont(1); t.setTextSize(1);
+    if (c.hint[0]) put(t, x, r.y + r.h - (r.h > 60 ? 16 : 12), c.hint, quiet(), room);
+}
 
-int contentHeight() {
-    int h = 0;
-    for (uint8_t i = 0; i < s_rowN; i++) h += s_rows[i].section ? SEC_H : ROW_H;
-    return h;
+void foot(TFT_eSPI& t, uint8_t n, const char* a, const char* b = nullptr, const char* c = nullptr, const char* d = nullptr) {
+    const char* const L[4] = { a, b, c, d };
+    for (uint8_t i = 0; i < n; i++) MeshUi::button(t, MeshUi::bar(t, i, n), L[i]);
 }
-int maxScroll() {
-    const int m = s_contentH - (LIST_BOT - LIST_TOP);
-    return m > 0 ? m : 0;
-}
-void clampScroll() {
-    int& s = s_scroll[(int)s_view];
-    if (s > maxScroll()) s = maxScroll();
-    if (s < 0) s = 0;
-}
+bool chanPages(const MeshUi::List& l) { return l.n > l.fit; }
 
-// Which row the edit line is on.
-bool editOn(const Row& r) {
+void drawEdit(TFT_eSPI& t) {
+    const char *title, *hint;
+    uint16_t acc = Theme::CYAN;
     switch (s_edit) {
-        case Edit::NAME:      return r.id == NAME;
-        case Edit::SHORTNAME: return r.id == SHORTNAME;
-        case Edit::CUSTOM:    return r.id == CUSTOMFREQ;
-        case Edit::CH_NAME:
-        case Edit::CH_KEY:    return r.id == (s_addProto == Lora::Proto::MESHCORE ? ADD_MC : ADD_MT);
-        default:              return false;
+        case Edit::NAME:      title = "YOUR NAME";     hint = "Leave it empty for the one your board already has."; break;
+        case Edit::SHORTNAME: title = "SHORT NAME";    hint = "Up to four letters. Empty makes one from your name."; break;
+        case Edit::CUSTOM:    title = "OWN FREQUENCY"; hint = "In MHz, like 915.0. You can add BW, SF and CR after it. Empty turns it off."; break;
+        case Edit::CH_NAME:   title = "NEW CHANNEL";   hint = s_addProto == Lora::Proto::MESHCORE ? "Its name. One that starts with # needs no key." : "Its name, just as the others spell it."; break;
+        default:              title = s_addName;       hint = s_addProto == Lora::Proto::MESHCORE ? "Its key in hex. Leave it empty for a # channel." : "Its key, as Meshtastic shows it."; break;
     }
-}
-
-// ---- drawing -----------------------------------------------------------------------
-void drawPill(TFT_eSPI& t, int y, const char* v, uint16_t col, bool on) {
-    t.setTextFont(1); t.setTextSize(1);
-    const int w = t.textWidth(v) + 12, x = PILL_R - w;
-    const uint16_t fill = on ? col : Theme::BG;
-    t.fillRoundRect(x, y + 5, w, 18, 6, fill);
-    if (!on) t.drawRoundRect(x, y + 5, w, 18, 6, col);
-    small(t, x + 6, y + 10, v, on ? Theme::labelOn(fill) : col, fill);
-}
-int pillX(TFT_eSPI& t, const char* v) { t.setTextFont(1); t.setTextSize(1); return PILL_R - (t.textWidth(v) + 12); }
-
-void drawEditLine(TFT_eSPI& t, const Row& r, int y) {
-    const char* lab = s_edit == Edit::CH_NAME ? "NAME" : s_edit == Edit::CH_KEY ? "KEY" : r.label;
-    t.setTextFont(1); t.setTextSize(1);
-    const uint16_t acc = s_edit == Edit::CH_NAME || s_edit == Edit::CH_KEY
-                         ? (s_addProto == Lora::Proto::MESHCORE ? Theme::PINK : Theme::CYAN) : Theme::VAPOR_YELLOW;
-    const uint16_t bg = MeshUi::face();
-    small(t, 12, y + 5, lab, acc, bg);
-    const int x0 = 12 + t.textWidth(lab) + 8, w = PILL_R - x0;
-    t.fillRoundRect(x0, y + 2, w, 14, 4, Theme::BG);
-    t.drawRoundRect(x0, y + 2, w, 14, 4, acc);
-    char line[96];
-    snprintf(line, sizeof line, "%s%s", s_buf, (s_now / 450) % 2 ? "_" : " ");
+    if (s_edit == Edit::CH_NAME || s_edit == Edit::CH_KEY) acc = s_addProto == Lora::Proto::MESHCORE ? Theme::PINK : Theme::CYAN;
+    MeshUi::header(t, title, s_edit == Edit::CH_NAME ? (s_addProto == Lora::Proto::MESHCORE ? "MESHCORE" : "MESHTASTIC") : nullptr, Theme::BI_TYPE);
+    t.fillRoundRect(4, 40, 312, 44, 8, MeshUi::face());
+    t.drawRoundRect(4, 40, 312, 44, 8, acc);
+    char line[84];
+    SAY(line, "%s%s", s_buf, (s_now / 450) % 2 ? "_" : " ");
+    t.setTextFont(1); t.setTextSize(t.textWidth(line) > 144 ? 1 : 2);
     const char* p = line;
-    while (*p && t.textWidth(p) > w - 8) p++;           // the tail shows while typing
-    small(t, x0 + 5, y + 5, p, Theme::WHITE, Theme::BG);
-    char hint[48];
-    switch (s_edit) {
-        case Edit::NAME:      snprintf(hint, sizeof hint, "ENTER SAVES. EMPTY = %s", Squachy::nickname() && *Squachy::nickname() ? "THE NICKNAME" : "SQUACHY"); break;
-        case Edit::SHORTNAME: snprintf(hint, sizeof hint, "UP TO 4. ENTER SAVES. EMPTY = DEFAULT"); break;
-        case Edit::CUSTOM:    snprintf(hint, sizeof hint, "MHz, OR MHz BW SF CR. EMPTY = OFF"); break;
-        case Edit::CH_NAME:   snprintf(hint, sizeof hint, s_addProto == Lora::Proto::MESHCORE ? "#TAG OR A NAME, THEN ENTER" : "THE CHANNEL'S NAME, THEN ENTER"); break;
-        default:              snprintf(hint, sizeof hint, s_addProto == Lora::Proto::MESHCORE ? "HEX KEY; EMPTY FOR A #TAG. ENTER" : "BASE64 KEY, THEN ENTER"); break;
-    }
-    small(t, 12, y + 18, hint, Theme::W95_LIGHT, bg);
+    while (*p && t.textWidth(p) > 296) p++;           // the tail shows while typing
+    t.setTextColor(Theme::WHITE); t.setCursor(14, 62 - t.fontHeight() / 2); t.print(p);
+    MeshUi::textOn(t);
+    MeshUi::words(t, 160, 100, 296, s_status[0] && s_now - s_statusAt < 2500 ? s_status : hint,
+                  s_status[0] && s_now - s_statusAt < 2500 ? Theme::VAPOR_YELLOW : Theme::WHITE, 4);
+    foot(t, 2, "CANCEL", "SAVE");
 }
 
-void drawRows(TFT_eSPI& t) {
-    int y = LIST_TOP - s_scroll[(int)s_view];
-    for (uint8_t i = 0; i < s_rowN; i++) {
-        const Row& r = s_rows[i];
-        const int h = r.section ? SEC_H : ROW_H;
-        s_rowY[i] = (int16_t)y;
-        if (y + h <= LIST_TOP || y >= LIST_BOT) { y += h; continue; }
-        if (r.section) {
-            small(t, 6, y + 6, r.label, Theme::VAPOR_PINK, Theme::BG);
-            const int tw = t.textWidth(r.label);
-            int lineEnd = W - 6;
-            if (r.hint[0]) {
-                // Right-aligned, and cut from its end when a long title and
-                // a long channel name will not both fit.
-                char h[48];
-                snprintf(h, sizeof h, "%s", r.hint);
-                size_t hn = strlen(h);
-                const int room = (W - 6) - (6 + tw + 12);
-                while (hn && t.textWidth(h) > room) h[--hn] = '\0';
-                if (hn) {
-                    const int hw = t.textWidth(h);
-                    small(t, W - 6 - hw, y + 6, h, r.valCol, Theme::BG);
-                    lineEnd = W - 6 - hw - 6;
-                }
-            }
-            t.drawFastHLine(6 + tw + 6, y + 9, lineEnd - (6 + tw + 6), dim(Theme::PURPLE, 90));
-        } else if (editOn(r)) {
-            t.fillRoundRect(4, y, W - 12, ROW_H - 3, 6, MeshUi::face());
-            t.drawRoundRect(4, y, W - 12, ROW_H - 3, 6, Theme::CYAN);
-            drawEditLine(t, r, y);
-        } else {
-            const uint16_t bg = MeshUi::face(r.dim ? 40 : 80), lc = r.dim ? dim(Theme::WHITE, 120) : Theme::WHITE;
-            t.fillRoundRect(4, y, W - 12, ROW_H - 3, 6, bg);
-            int room = pillX(t, r.value) - 18;
-            if (r.hint[0]) clipText(t, 12, y + 18, r.hint, r.dim ? dim(Theme::WHITE, 90) : Theme::W95_LIGHT, bg, room);
-            if (r.sendMark) room -= 36;                // the SEND tag after the name: what the chip sends on
+void draw(TFT_eSPI& t) {
+    if (s_edit != Edit::NONE) { drawEdit(t); return; }
+    if (s_view == V_PICK) {
+        MeshUi::header(t, pickTitle(), s_pick == PRESET ? "MESHTASTIC'S OWN" : nullptr);
+        Choice c[12];
+        const uint8_t n = choices(c, 12);
+        for (uint8_t i = 0; i < n; i++) {
+            const MeshUi::Rect r = choiceRect(i, n);
+            const uint16_t fill = c[i].now ? Theme::CYAN : MeshUi::face();
+            t.fillRoundRect(r.x, r.y, r.w, r.h, 6, fill);
             MeshUi::textOn(t, 17);
-            char cut[32];
-            snprintf(cut, sizeof cut, "%s", r.label);
-            size_t cn = strlen(cut);
-            while (cn && t.textWidth(cut) > room) cut[--cn] = '\0';
-            t.setTextColor(lc);
-            t.setCursor(12, y + 1 + (16 - t.fontHeight()) / 2); t.print(cut);
-            if (r.sendMark) MeshUi::tag(t, 12 + t.textWidth(cut) + 40, y + 9, "SEND", Theme::VAPOR_YELLOW);
-            drawPill(t, y, r.value, r.dim ? dim(r.valCol, 130) : r.valCol, !strcmp(r.value, "ON"));
+            const int fh = t.fontHeight(), all = fh + (c[i].sub[0] ? 9 : 0), y = r.y + (r.h - all) / 2;
+            put(t, r.x + (r.w - t.textWidth(c[i].label)) / 2, y, c[i].label, c[i].now ? Theme::labelOn(fill) : Theme::WHITE, r.w - 4);
+            t.setTextFont(1); t.setTextSize(1);
+            put(t, r.x + (r.w - t.textWidth(c[i].sub)) / 2, y + fh, c[i].sub, c[i].now ? Theme::labelOn(fill) : quiet(), r.w - 4);
         }
-        y += h;
+        foot(t, 1, "BACK");
+        return;
     }
-}
-
-void drawHeader(TFT_eSPI& t) {
-    MeshUi::header(t, s_view == View::MAIN ? "LORA SETTINGS" : "LORA CHANNELS", nullptr, Theme::BI_NONE);
-    if (maxScroll()) MeshUi::button(t, { MORE_X, 2, HEAD_BTN_W, 22 }, "MORE");
-    MeshUi::button(t, { BACK_X, 2, HEAD_BTN_W, 22 }, "BACK");
-}
-
-void drawBar(TFT_eSPI& t) {
-    t.fillRect(0, BAR_Y, W, 240 - BAR_Y, 0x0862);
-    const char* s;
-    uint16_t c = dim(Theme::WHITE, 150);
-    if (s_status[0] && s_now - s_statusAt < 2500) { s = s_status; c = Theme::VAPOR_YELLOW; }
-#if defined(WIO_TRACKER_L2_PRO)
-    else s = "DRAG TO SCROLL. TAP A ROW TO CHANGE IT";
-#else
-    else if (s_edit != Edit::NONE) s = "TYPE. ENTER SAVES, DEL ERASES, TAP AWAY = CANCEL";
-    else s = "DRAG OR W / S TO SCROLL.  TAP A ROW TO CHANGE IT";
-#endif
-    clipText(t, 6, BAR_Y + 3, s, c, 0x0862, W - 12);
-}
-
-void drawScrollbar(TFT_eSPI& t) {
-    const int m = maxScroll();
-    if (!m) return;
-    const int track = LIST_BOT - LIST_TOP;
-    const int th = track * track / s_contentH < 12 ? 12 : track * track / s_contentH;
-    const int ty = LIST_TOP + (track - th) * s_scroll[(int)s_view] / m;
-    t.fillRect(W - 3, LIST_TOP, 2, track, dim(Theme::WHITE, 18));
-    t.fillRect(W - 3, ty, 2, th, dim(Theme::CYAN, 160));
+    if (s_view == V_CHANNELS) {
+        char sub[32], nm[24];
+        Lora::Chan::txName(Lora::Proto::MESHTASTIC, Lora::Chan::txPick(Lora::Proto::MESHTASTIC), nm, sizeof nm);
+        SAY(sub, "%u IN ALL", (unsigned)Lora::channelRowCount());
+        MeshUi::header(t, "CHANNELS", sub, Theme::BI_LOCK);
+        s_list = chanList(t);
+        for (int i = s_list.first; i < s_list.n && i < s_list.first + s_list.fit; i++) {
+            Lora::ChannelRow c;
+            if (!Lora::channelRow((uint8_t)i, c)) continue;
+            const MeshUi::Rect r = MeshUi::rowOf(s_list, i);
+            const bool mc = c.proto == Lora::Proto::MESHCORE;
+            char k[24], line[48];
+            Lora::channelKeyPreview((uint8_t)i, k, sizeof k);
+            SAY(line, "%s, %s", mc ? "MESHCORE" : "MESHTASTIC", c.builtIn ? "BUILT IN" : c.enabled ? "YOURS" : "MUTED");
+            Lora::Proto rp; uint8_t ri = 0;
+            const bool here = Lora::channelRowKey((uint8_t)i, rp, ri) && ri == Lora::Chan::txPick(rp);
+            MeshUi::card(t, r, c.name, line, mc ? Theme::PINK : Theme::CYAN, Theme::BI_BUBBLE, mc ? Theme::PINK : Theme::CYAN, false, here ? 62 : 0);
+            if (here) MeshUi::tag(t, r.x + r.w - 8, r.y + r.h / 2, "SENDS", Theme::VAPOR_YELLOW);
+        }
+        MeshUi::scrollbar(t, s_list);
+        if (chanPages(s_list)) foot(t, 4, "BACK", "+ MT", "+ MC", "MORE"); else foot(t, 3, "BACK", "+ MESHTASTIC", "+ MESHCORE");
+        return;
+    }
+    if (s_view == V_CHANNEL) {
+        Lora::ChannelRow c;
+        if (Lora::channelRow(s_chan, c)) MeshUi::header(t, c.name, c.proto == Lora::Proto::MESHCORE ? "MESHCORE" : "MESHTASTIC", Theme::BI_LOCK);
+    } else MeshUi::header(t, titleOf(s_view), s_view == V_MAIN ? Lora::regionName() : nullptr);
+    for (uint8_t i = 0; i < s_n; i++) drawCard(t, cardRect(i), s_cards[i]);
+    foot(t, 1, "BACK");
 }
 
 // ---- doing -------------------------------------------------------------------------
 void startEdit(Edit e, const char* initial) {
     s_edit = e;
-    snprintf(s_buf, sizeof s_buf, "%s", initial ? initial : "");
+    s_status[0] = '\0';
+    SAY(s_buf, "%s", initial ? initial : "");
     s_bufN = (uint8_t)strlen(s_buf);
 }
-void cancelEdit() { s_edit = Edit::NONE; s_bufN = 0; s_buf[0] = '\0'; }
+void cancelEdit() { s_edit = Edit::NONE; s_bufN = 0; memset(s_buf, 0, sizeof s_buf); }
 
 uint8_t editMax() {
     switch (s_edit) {
@@ -539,19 +455,26 @@ uint8_t editMax() {
         default:              return 80;
     }
 }
+// Spaces end a name on the console (LORA CHAN MT <name> <key>), so they are
+// not part of one here either.
+void noSpaces() {
+    size_t w = 0;
+    for (size_t r = 0; s_buf[r]; r++) if (s_buf[r] != ' ') s_buf[w++] = s_buf[r];
+    s_buf[w] = '\0';
+}
 
 void commitEdit() {
     switch (s_edit) {
         case Edit::NAME:
             Settings::setLoraName(s_buf);
-            Lora::identityChanged();
-            status(Settings::loraName()[0] ? "NAME SAVED. THE NEXT TEXT ANNOUNCES IT" : "NAME BACK TO THE DEFAULT");
+            Lora::identityChanged();                      // the next text says it first
+            status(Settings::loraName()[0] ? "NAME SAVED" : "BACK TO THE USUAL NAME");
             cancelEdit();
             break;
         case Edit::SHORTNAME:
             Settings::setLoraShortName(s_buf);
             Lora::identityChanged();
-            status(Settings::loraShortName()[0] ? "SHORT NAME SAVED" : "SHORT NAME BACK TO THE DEFAULT");
+            status("SHORT NAME SAVED");
             cancelEdit();
             break;
         case Edit::CUSTOM: {
@@ -562,113 +485,126 @@ void commitEdit() {
             // Re-tuned now, and the mesh it moved to hears the name first.
             Lora::applyListen(Settings::loraListen());
             Lora::identityChanged();
-            if (c.freqHz) {
-                char mhz[12], line[48];
-                Lora::formatMHz(c.freqHz, mhz, sizeof mhz);
-                snprintf(line, sizeof line, "CUSTOM: BOTH MESHES ON %s MHz", mhz);
-                status(line);
-            } else status("CUSTOM OFF: THE BAND PLAN'S OWN SPOTS");
+            status(c.freqHz ? "BOTH NETWORKS MOVED TO IT" : "BACK TO THE USUAL PLACE");
             cancelEdit();
             break;
         }
-        case Edit::CH_NAME: {
-            // Spaces end a name on the console (LORA CHAN MT <name> <key>), so
-            // they are not part of one here either.
-            size_t w = 0;
-            for (size_t r = 0; s_buf[r]; r++) if (s_buf[r] != ' ') s_buf[w++] = s_buf[r];
-            s_buf[w] = '\0';
+        case Edit::CH_NAME:
+            noSpaces();
             if (!s_buf[0]) { status("A CHANNEL NEEDS A NAME"); return; }
-            snprintf(s_addName, sizeof s_addName, "%s", s_buf);
+            SAY(s_addName, "%s", s_buf);
             startEdit(Edit::CH_KEY, "");
             break;
-        }
         case Edit::CH_KEY: {
-            size_t w = 0;
-            for (size_t r = 0; s_buf[r]; r++) if (s_buf[r] != ' ') s_buf[w++] = s_buf[r];
-            s_buf[w] = '\0';
-            char msg[40];
+            noSpaces();
+            char msg[40], line[48];
             const bool ok = Lora::channelAdd(s_addProto, s_addName, s_buf, msg, sizeof msg);
-            char line[48];
-            snprintf(line, sizeof line, "%s: %s", s_addName, msg);
-            status(line);
-            // Wiped either way: the key is not kept on this page.
-            memset(s_buf, 0, sizeof s_buf);
+            memset(s_buf, 0, sizeof s_buf);               // wiped either way: the key is not kept here
+            s_bufN = 0;
             if (ok) cancelEdit();
-            else    { s_bufN = 0; }
+            SAY(line, "%s: %s", s_addName, msg);
+            status(line);
             break;
         }
         default: break;
     }
 }
 
-void tapRow(const Row& r) {
-    const bool sameConfirm = confirming(r.id, r.arg);
-    if (!sameConfirm) s_confirm = NONE;
-    switch (r.id) {
-        case LISTEN:
-            Settings::cycleLoraListen();
+// A setting that can only be stepped, stepped until it says `want`.
+template <class Get, class Step> void stepTo(Get get, Step step, uint8_t want) { for (int k = 0; k < 8 && get() != want; k++) step(); }
+
+void choose(uint8_t i) {
+    switch (s_pick) {
+        case LISTEN: {
+            static const uint8_t V[5] = { 3, 1, 2, 4, 0 };
+            Settings::setLoraListen(V[i < 5 ? i : 0]);
             Lora::applyListen(Settings::loraListen());
             break;
-        case PRESET:   uiLoraSettingsNextPreset(); break;
-        case CUSTOMFREQ: startEdit(Edit::CUSTOM, Settings::loraCustom()); break;
-        case TX:       Settings::cycleLoraTx(); break;
-        case HOPS:     Settings::cycleLoraHops(); break;
-        case REGION: {
-            const uint8_t g = Settings::loraRegion();
-            static const uint8_t NEXT[] = {2, 3, 1, Settings::LORA_REGION_TW, 0};
-            Settings::setLoraRegion(g < sizeof NEXT ? NEXT[g] : 0);
+        }
+        case PRESET: {
+            uint8_t rows[24];
+            if (i >= Lora::meshPresetRows(Lora::Proto::MESHTASTIC, rows, 24)) return;
+            Settings::setLoraMtPreset(presetName(Lora::profile(rows[i])));
+            // Re-tuned now, and the new mesh hears the name before the first text.
+            Lora::applyListen(Settings::loraListen());
+            Lora::identityChanged();
             break;
         }
-        case CHANNELS: s_view = View::CHANNELS; s_scroll[1] = 0; break;
-        case NAME:      startEdit(Edit::NAME, Settings::loraName()); break;
-        case SHORTNAME: startEdit(Edit::SHORTNAME, Settings::loraShortName()); break;
+        case REGION: Settings::setLoraRegion(i); break;
+        case TX: {
+            static const uint8_t V[4] = { 0, 10, 20, 22 };
+            const uint8_t want = V[i & 3];
+            for (int k = 0; k < 5; k++) {                 // Europe's L2 Pro says 14 for 20 and up
+                const uint8_t v = Settings::loraTxDbm();
+                if (v == want || (v == 14 && want >= 20)) break;
+                Settings::cycleLoraTx();
+            }
+            break;
+        }
+        case HOPS:   stepTo(Settings::loraHops, Settings::cycleLoraHops, (uint8_t)(i + 1)); break;
+        case LOOK:   stepTo(Settings::loraLook, Settings::cycleLoraLook, i); break;
+        case DETECT: stepTo(Settings::loraDetect, Settings::cycleLoraDetect, i); break;
+        default: break;
+    }
+}
+uint8_t pickFrom() { return s_pick == TX || s_pick == HOPS ? V_SEND : s_pick == LOOK || s_pick == DETECT ? V_SCREEN : V_RADIO; }
+
+void tapCard(const Card& c) {
+    if (c.id != s_confirm) s_confirm = NONE;
+    switch (c.id) {
+        case RADIO:    s_view = V_RADIO; break;
+        case SEND:     s_view = V_SEND; break;
+        case CHANNELS: s_view = V_CHANNELS; s_chScroll = 0; break;
+        case CHATS:    s_view = V_CHATS; break;
+        case SCREEN:   s_view = V_SCREEN; break;
+        case LOOKUPS:  s_view = V_LOOKUPS; break;
+        case LISTEN: case PRESET: case REGION: case TX: case HOPS: case LOOK: case DETECT:
+            s_pick = c.id; s_view = V_PICK; break;
+        case CUSTOMFREQ: startEdit(Edit::CUSTOM, Settings::loraCustom()); break;
+        case NAME:       startEdit(Edit::NAME, Settings::loraName()); break;
+        case SHORTNAME:  startEdit(Edit::SHORTNAME, Settings::loraShortName()); break;
         case ANNOUNCE:
             Settings::toggleLoraAnnounce();
             if (Settings::loraAnnounce()) Lora::identityChanged();
             break;
         case MSGSOUND: Settings::toggleLoraMsgSound(); break;
-        case LOOK:     Settings::cycleLoraLook(); break;
         case SAVECHATS:
             Settings::toggleLoraSaveChats();
             Lora::saveChatsChanged();
-            status(Settings::loraSaveChats() ? "CHATS WILL BE KEPT THROUGH A RESTART" : "SAVED CHATS ERASED");
             break;
-        case DETECT:   Settings::cycleLoraDetect(); break;
+        case CLEARCHATS:  if (sure(CLEARCHATS))  { Lora::clearChats();  status("CHATS CLEARED"); } break;
+        case FORGETNAMES: if (sure(FORGETNAMES)) { Lora::forgetNames(); status("NAMES FORGOTTEN"); } break;
         case ONSCREEN: Settings::toggleLoraAlerts(); break;
-        case LOOKUPS:  Settings::toggleLoraLookups(); break;
+        case LK_ALL:   Settings::toggleLoraLookups(); break;
         case LK_CALL:  Settings::toggleLoraLookupCall(); break;
         case LK_OGN:   Settings::toggleLoraLookupOgn(); break;
         case LK_FEED:  Settings::toggleLoraLookupFeed(); break;
-        case CLEARCHATS:
-        case FORGETNAMES:
-            if (sameConfirm) {
-                s_confirm = NONE;
-                if (r.id == CLEARCHATS) { Lora::clearChats(); status("CHATS CLEARED"); }
-                else                    { Lora::forgetNames(); status("NAMES FORGOTTEN"); }
-            } else { s_confirm = r.id; s_confirmArg = 0; s_confirmAt = s_now; }
-            break;
-        case ADD_MT:
-        case ADD_MC:
-            s_addProto = r.id == ADD_MC ? Lora::Proto::MESHCORE : Lora::Proto::MESHTASTIC;
-            s_addName[0] = '\0';
-            startEdit(Edit::CH_NAME, "");
-            break;
-        case CHAN_ROW: {
-            Lora::ChannelRow c;
-            if (!Lora::channelRow(r.arg, c) || c.builtIn) break;
-            if (sameConfirm && !strcmp(s_confirmName, c.name)) {
-                s_confirm = NONE;
-                char line[48];
-                snprintf(line, sizeof line, Lora::channelDropRow(r.arg) ? "%s REMOVED" : "%s: NOT REMOVED", c.name);
-                status(line);
-            } else {
-                s_confirm = CHAN_ROW; s_confirmArg = r.arg; s_confirmAt = s_now;
-                snprintf(s_confirmName, sizeof s_confirmName, "%s", c.name);
-            }
+        case CH_USE: {
+            // Stepped round to, the way the chats' own chip does it: a channel
+            // that cannot be sent on is passed over.
+            Lora::Proto p; uint8_t want = 0;
+            if (!Lora::channelRowKey(s_chan, p, want)) break;
+            const uint8_t was = Lora::Chan::txPick(p);
+            for (int k = 0; k < 64 && Lora::Chan::txPick(p) != want; k++) if (Lora::Chan::txStep(p) == was) break;
+            status(Lora::Chan::txPick(p) == want ? "SENDS ON THIS ONE NOW" : "THIS ONE CAN ONLY BE HEARD");
             break;
         }
+        case CH_REMOVE:
+            if (sure(CH_REMOVE)) {
+                status(Lora::channelDropRow(s_chan) ? "CHANNEL REMOVED" : "NOT REMOVED");
+                s_view = V_CHANNELS;
+            }
+            break;
         default: break;
     }
+}
+
+LoraSetHit goBack() {
+    s_confirm = NONE;
+    if (s_edit != Edit::NONE) { cancelEdit(); return LoraSetHit::NONE; }
+    if (s_view == V_MAIN) return LoraSetHit::BACK;
+    s_view = s_view == V_PICK ? pickFrom() : s_view == V_CHANNEL ? V_CHANNELS : V_MAIN;
+    return LoraSetHit::NONE;
 }
 
 }  // namespace
@@ -681,11 +617,8 @@ void uiLoraSettingsNextPreset() {
     const int16_t cur = Lora::meshPresetFind(Lora::Proto::MESHTASTIC, Settings::loraMtPreset());
     uint8_t k = 0;
     for (uint8_t i = 0; i < n; i++) if (rows[i] == cur) { k = (uint8_t)((i + 1) % n); break; }
-    const Lora::Profile& p = Lora::profile(rows[k]);
-    Settings::setLoraMtPreset(strncmp(p.name, "MT ", 3) == 0 ? p.name + 3 : p.name);
-    // Re-tuned now, and the new mesh hears the name before the first text.
-    Lora::applyListen(Settings::loraListen());
-    Lora::identityChanged();
+    s_pick = PRESET;
+    choose(k);
 }
 
 const char* uiLoraMyName() {
@@ -694,14 +627,21 @@ const char* uiLoraMyName() {
 
 void uiLoraSettingsInit(TFT_eSPI& t, bool fresh) {
     if (s_bootRegion < 0) s_bootRegion = Settings::loraRegion();
-    if (fresh) { s_view = View::MAIN; s_scroll[0] = s_scroll[1] = 0; }
+    if (fresh) { s_view = V_MAIN; s_chScroll = 0; }
     cancelEdit();
     s_confirm = NONE;
     s_status[0] = '\0';
-    // The rows once now, so a scroll before the first frame knows the height.
-    build();
-    s_contentH = contentHeight();
-    clampScroll();
+#if SQUACH_LORA_FAKE
+    // The picture renderer opens a page by its number: a view, 20 and up the
+    // answers to one setting, 50 and up a line being typed.
+    if (const char* e = getenv("SQUACHSIM_LORASET")) {
+        static const uint8_t P[7] = { LISTEN, PRESET, REGION, TX, HOPS, LOOK, DETECT };
+        const int v = atoi(e);
+        if (v >= 50) startEdit(v == 50 ? Edit::NAME : Edit::CH_NAME, v == 50 ? "SQUACHY" : "campfire");
+        else if (v >= 20) { s_pick = P[(v - 20) % 7]; s_view = V_PICK; }
+        else s_view = (uint8_t)v;
+    }
+#endif
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
@@ -709,73 +649,63 @@ void uiLoraSettingsTick(TFT_eSPI& t, uint32_t now, bool resting) {
     s_now = now;
     s_resting = resting;
     build();
-    s_contentH = contentHeight();
-    // An open edit line is always fully on screen: a NAME row tapped at the
-    // bottom edge scrolls up into view rather than typing under the bar.
-    if (s_edit != Edit::NONE) {
-        int off = 0;
-        for (uint8_t i = 0; i < s_rowN; i++) {
-            if (!s_rows[i].section && editOn(s_rows[i])) {
-                int& sc = s_scroll[(int)s_view];
-                if (off < sc) sc = off;
-                if (off + ROW_H > sc + (LIST_BOT - LIST_TOP)) sc = off + ROW_H - (LIST_BOT - LIST_TOP);
-                break;
-            }
-            off += s_rows[i].section ? SEC_H : ROW_H;
-        }
+    MeshUi::page(t, now, MeshUi::headH());
+    draw(t);
+    if (s_edit == Edit::NONE && s_status[0] && now - s_statusAt < 2500) {     // said just over the buttons
+        MeshUi::textOn(t, 17);
+        const int w = t.textWidth(s_status) + 20, y = MeshUi::bar(t, 0, 1).y - 24;
+        t.fillRoundRect(160 - w / 2, y, w, 21, 8, Theme::VAPOR_YELLOW);
+        t.setTextColor(Theme::labelOn(Theme::VAPOR_YELLOW)); t.setCursor(170 - w / 2, y + (21 - t.fontHeight()) / 2); t.print(s_status);
     }
-    clampScroll();
-    MeshUi::page(t, now, HEADER_H);
-    drawRows(t);
-    drawHeader(t);
-    drawBar(t);
-    drawScrollbar(t);
+    t.setTextFont(1); t.setTextSize(1);
 }
 
 LoraSetHit uiLoraSettingsTap(int x, int y, uint32_t now) {
     s_now = now;
-    if (y < HEADER_H + 2) {
-        if (x >= MORE_X - 4 && x < BACK_X - 2 && maxScroll() && s_edit == Edit::NONE) {   // a page on, and round to the top
-            int& sc = s_scroll[(int)s_view];
-            sc = sc >= maxScroll() ? 0 : sc + (LIST_BOT - LIST_TOP) - ROW_H;
-            clampScroll();
-            return LoraSetHit::NONE;
-        }
-        if (x >= BACK_X - 2) {
-            cancelEdit();
-            s_confirm = NONE;
-            if (s_view == View::CHANNELS) { s_view = View::MAIN; return LoraSetHit::NONE; }
-            return LoraSetHit::BACK;
-        }
+    if (y >= MeshUi::bar(320, 240, 0, 1).y - 3) {                              // the buttons along the foot
+        const uint8_t n = s_edit != Edit::NONE ? 2 : s_view == V_CHANNELS ? (chanPages(s_list) ? 4 : 3) : 1;
+        uint8_t i = 0;
+        while (i + 1 < n && x >= MeshUi::bar(320, 240, i, n).x + MeshUi::bar(320, 240, i, n).w + 3) i++;
+        if (!i) return goBack();
+        if (s_edit != Edit::NONE) { commitEdit(); return LoraSetHit::NONE; }
+        if (i == 3) { MeshUi::more(s_list, s_chScroll); return LoraSetHit::NONE; }
+        s_addProto = i == 2 ? Lora::Proto::MESHCORE : Lora::Proto::MESHTASTIC;
+        s_addName[0] = '\0';
+        startEdit(Edit::CH_NAME, "");
         return LoraSetHit::NONE;
     }
-    if (y >= BAR_Y) return LoraSetHit::NONE;
-    for (uint8_t i = 0; i < s_rowN; i++) {
-        const Row& r = s_rows[i];
-        const int h = r.section ? SEC_H : ROW_H;
-        if (y < s_rowY[i] || y >= s_rowY[i] + h) continue;
-        if (s_edit != Edit::NONE) {
-            // A tap on the edit line itself keeps it; anywhere else cancels.
-            if (!editOn(r)) { cancelEdit(); status("NOT SAVED"); }
-            return LoraSetHit::NONE;
-        }
-        if (!r.section) tapRow(r);
+    if (s_edit != Edit::NONE) return LoraSetHit::NONE;
+    if (s_view == V_PICK) {
+        Choice c[12];
+        const uint8_t n = choices(c, 12);
+        for (uint8_t i = 0; i < n; i++) if (choiceRect(i, n).has(x, y)) { choose(i); s_view = pickFrom(); break; }
         return LoraSetHit::NONE;
     }
-    if (s_edit != Edit::NONE) { cancelEdit(); status("NOT SAVED"); }
+    if (s_view == V_CHANNELS) {
+        const int i = MeshUi::rowAt(s_list, x, y);
+        if (i >= 0) { s_chan = (uint8_t)i; s_view = V_CHANNEL; }
+        return LoraSetHit::NONE;
+    }
+    build();
+    for (uint8_t i = 0; i < s_n; i++) if (cardRect(i).has(x, y)) { const Card c = s_cards[i]; tapCard(c); break; }
     return LoraSetHit::NONE;
 }
 
+// A drag turns the channels' pages: the one list here longer than a screen.
 void uiLoraSettingsScrollBy(int px) {
-    s_scroll[(int)s_view] += px;
-    clampScroll();
+    static int saved = 0;
+    if (s_view != V_CHANNELS || s_edit != Edit::NONE) return;
+    saved += px;
+    while (saved >= 36) { s_chScroll++; saved -= 36; }
+    while (saved <= -36) { if (s_chScroll) s_chScroll--; saved += 36; }
 }
 
 void uiLoraSettingsKey(char c, uint32_t now) {
     s_now = now;
     if (s_edit == Edit::NONE) {
-        if (c == 'w' || c == 'W') uiLoraSettingsScrollBy(-ROW_H);
-        else if (c == 's' || c == 'S') uiLoraSettingsScrollBy(ROW_H);
+        if (c == 'w' || c == 'W') uiLoraSettingsScrollBy(-36);
+        else if (c == 's' || c == 'S') uiLoraSettingsScrollBy(36);
+        else if (c == '\b' && s_view != V_MAIN) goBack();
         return;
     }
     if (c == '\b') { if (s_bufN) s_buf[--s_bufN] = '\0'; return; }
@@ -788,14 +718,14 @@ bool uiLoraSettingsEditing() { return s_edit != Edit::NONE; }
 
 #if defined(WIO_TRACKER_L2_PRO)
 void uiLoraSettingsEditText(TFT_eSPI& t) {
-    const char* field = s_edit == Edit::NAME ? "NAME" : s_edit == Edit::SHORTNAME ? "SHORT NAME" :
+    const char* field = s_edit == Edit::NAME ? "NAME" : s_edit == Edit::SHORTNAME ? "SHORT NAME" : s_edit == Edit::CUSTOM ? "MHz" :
                         s_edit == Edit::CH_NAME ? "CHANNEL NAME" : "CHANNEL KEY";
     uiWifiPassInitText(t, "EDIT", field, s_buf, editMax(), true, s_edit == Edit::CH_KEY);
 }
 void uiLoraSettingsFinishText(bool save, uint32_t now) {
     s_now = now;
     if (!save) { cancelEdit(); return; }
-    snprintf(s_buf, sizeof s_buf, "%s", uiWifiPassText());
+    SAY(s_buf, "%s", uiWifiPassText());
     s_bufN = strlen(s_buf);
     commitEdit();
 }

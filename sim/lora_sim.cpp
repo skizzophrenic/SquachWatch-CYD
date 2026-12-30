@@ -30,6 +30,7 @@
 #include "ui_lorachat.h"
 #include "gnss.h"
 #include "settings.h"
+#include <stdlib.h>
 #include <Arduino.h>
 #include <math.h>
 #include <stdio.h>
@@ -136,6 +137,8 @@ const DmLine MC_DMS[] = {
     { 0x4e0a7f12u,  -300000, true,  "YOU",        "is the fire tower one down?",   2 },
 };
 
+// SQUACHSIM_LORANOBODY: a band with nothing on it, for the empty page.
+bool nobody() { return getenv("SQUACHSIM_LORANOBODY") != nullptr; }
 // Where the chats and the nodes count back from: the capture, or on a quiet
 // band the moment it went quiet -- a line is a packet, so none is newer.
 int64_t anchor() { return (int64_t)s_cfg.captureAt - (int64_t)s_cfg.quietSecs * 1000; }
@@ -283,7 +286,7 @@ uint16_t rssiTrail(int8_t* out, uint16_t cap) {
     return n;
 }
 
-uint8_t hitTrail(Hit* out, uint8_t cap) { return hitsAt(millis(), out, nullptr, cap); }
+uint8_t hitTrail(Hit* out, uint8_t cap) { if (nobody()) return 0; return hitsAt(millis(), out, nullptr, cap); }
 
 const Stats& stats() {
     // The floor: the quietest of the last twenty noise samples.
@@ -295,7 +298,7 @@ const Stats& stats() {
     return s_stats;
 }
 
-bool packetAt(uint16_t idxFromNewest, Packet& out) {
+bool packetAt(uint16_t idxFromNewest, Packet& out) { if (nobody()) return false;
     Hit hits[HIT_CAP]; int64_t ks[HIT_CAP];
     const uint8_t n = hitsAt(millis(), hits, ks, HIT_CAP);
     if (idxFromNewest >= n) return false;
@@ -315,10 +318,10 @@ bool packetAt(uint16_t idxFromNewest, Packet& out) {
     return true;
 }
 
-uint8_t nodeCount() { return NODE_N; }
+uint8_t nodeCount() { if (nobody()) return 0; return NODE_N; }
 bool takeOperatorHit(OpAlert::Hit&) { return false; }
 
-uint8_t nodeSnapshot(Nodes::Node* out, uint8_t cap, uint8_t from) {
+uint8_t nodeSnapshot(Nodes::Node* out, uint8_t cap, uint8_t from) { if (nobody()) return 0;
     Nodes::Node all[NODE_N];
     for (uint8_t i = 0; i < NODE_N; i++) all[i] = toNode(i);
     std::stable_sort(all, all + NODE_N, [](const Nodes::Node& a, const Nodes::Node& b) { return a.lastMs > b.lastMs; });
@@ -327,7 +330,7 @@ uint8_t nodeSnapshot(Nodes::Node* out, uint8_t cap, uint8_t from) {
     return n;
 }
 
-uint16_t msgCount() { return (uint16_t)msgsAt(millis()).size(); }
+uint16_t msgCount() { if (nobody()) return 0; return (uint16_t)msgsAt(millis()).size(); }
 
 bool msgAt(uint16_t idxFromNewest, Msgs::Msg& out) {
     const auto v = msgsAt(millis());
@@ -339,7 +342,7 @@ bool msgAt(uint16_t idxFromNewest, Msgs::Msg& out) {
 uint32_t msgDropped() { return 0; }
 uint16_t msgRestored() { return 0; }
 
-bool sendText(Proto p, const char* name, const char* text, int8_t, int16_t chan) {
+bool sendText(Proto p, const char*, const char* text, int8_t, int16_t chan) {
     if (!text || !*text) return false;
     Msgs::Msg m{};
     m.proto = p;
@@ -347,7 +350,7 @@ bool sendText(Proto p, const char* name, const char* text, int8_t, int16_t chan)
     m.ms = millis();
     m.rssi = 0;
     m.direct = true;
-    snprintf(m.sender, sizeof m.sender, "%s", name ? name : "SQUACHY");
+    snprintf(m.sender, sizeof m.sender, "YOU");   // as src/lora_sniffer.cpp files our own
     snprintf(m.text, sizeof m.text, "%s", text);
     s_sent.push_back(m);
     return true;
