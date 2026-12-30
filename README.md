@@ -1316,7 +1316,10 @@ SquachWatch-CYD/
   [OUI-SPY](https://github.com/colonelpanichacks) by **colonelpanichacks**,
   checked against the IEEE and Bluetooth SIG registries. Wardriver
   detection was asked for by **bakerandrewc** (#202).
-- Seeed Studio Wio Tracker L2 Pro port (PR #170): **valleytechsolutions**.
+- Seeed Studio Wio Tracker L2 Pro port (PR #170): **valleytechsolutions**. Its
+  screen's start-up sequence is from
+  [LovyanGFX](https://github.com/lovyan03/LovyanGFX) by **lovyan03** and
+  **mverch67** (FreeBSD licence).
 - ALLEY CAT, the cat, her alley, her box and her words: pixel art by
   **Alley Cat**, used with her permission.
 - CHARGE MODE's battery gauge and voltage (PR #168): **MisterLotto**.
