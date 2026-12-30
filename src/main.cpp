@@ -196,6 +196,7 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #include "ui_diagnostics.h"   // CrashReport, used by the breadcrumb below
 #include "blackbox.h"
 #include "gnss.h"
+#include "gps_find.h"    // gpsHere(): is there a GPS on this board
 #if defined(CYD_GPS)
 #include "ws_c5_gps.h"   // the 3.5"'s LC76G on I2C (CYD_GPS_I2C); empty elsewhere
 #include "sd_row.h"
@@ -10893,6 +10894,29 @@ static int8_t         s_cydGpsPin = kGpsPins[0];
 #else
 static int8_t         s_cydGpsPin = CYD_GPS_RX;
 #endif
+#if defined(CYD_GPS_AUTO)
+// The plain CYD builds: a module may be on P3 or may not (gps_find.h says how
+// it is told). The port is open only while listening for one and once one has
+// been heard; its memory is the heap's again otherwise.
+static GpsFind s_gpsFind;
+static bool    s_gpsOpen = false;
+bool gpsHere() { return s_gpsFind.at == GpsFind::At::HERE || Gnss::faked(); }
+static void gpsPort(uint32_t baud) {          // 0 closes it
+    if (s_gpsOpen) { CYD_GPS_SERIAL.end(); s_gpsOpen = false; }
+    if (!baud) { pinMode(CYD_GPS_RX, INPUT); return; }
+    s_cydGpsBaud = baud;
+    // A second's sentences come in one burst: at the quick speeds most of it
+    // lands between two frames of the bigger panel.
+    CYD_GPS_SERIAL.setRxBufferSize(baud > 9600 ? 1024 : 512);
+    CYD_GPS_SERIAL.begin(baud, SERIAL_8N1, s_cydGpsPin, -1);
+    s_gpsOpen = true;
+}
+static void cydGpsStart() {
+    Gnss::reset();
+    pinMode(CYD_GPS_RX, INPUT);
+    Wardrive::sdBegin();
+}
+#else
 static void cydGpsStart() {
     Gnss::reset();
     // TX -1: the module's RX is not wired. The core fills in its default
@@ -10919,9 +10943,40 @@ static void cydGpsStart() {
     Wardrive::sdBegin();
 #endif
 }
+#endif  // CYD_GPS_AUTO
 static void cydGpsBaudTick(uint32_t now) {
 #if defined(CYD_GPS_I2C)
     (void)now;   // no pin or speed to search on I2C
+#elif defined(CYD_GPS_AUTO)
+    if (s_gpsFind.at == GpsFind::At::HERE) return;
+    // The core gives up the ghost (ESP_ERROR_CHECK) if the port cannot have
+    // its 1.5 KB, so it is only asked for when there is plenty.
+    bool room = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= 4096 &&
+                heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 8192;
+#if defined(SENSE_CYD_APP)
+    room = room && !senseCydRunning();
+#endif
+    switch (s_gpsFind.step(now, Gnss::good(), digitalRead(CYD_GPS_RX) != 0, room)) {
+        case GpsFind::Do::NOTHING: break;
+        case GpsFind::Do::OPEN:    gpsPort(s_gpsFind.baud()); break;
+        case GpsFind::Do::CLOSE:
+            gpsPort(0);
+            Serial.printf("[gps] no module on GPIO%d\n", (int)CYD_GPS_RX);
+            break;
+        case GpsFind::Do::FOUND: {
+            Serial.printf("[gps] a module on GPIO%d at %lu baud\n", (int)CYD_GPS_RX, (unsigned long)s_cydGpsBaud);
+            // Said on the screen the first time this board ever meets one.
+            Preferences p;
+            if (p.begin("wardrive", false)) {
+                if (!p.getBool("gps", false)) {
+                    p.putBool("gps", true);
+                    Theme::showToast("GPS FOUND", "WARDRIVE is in Settings, TOOLS", Theme::GREEN, 6000);
+                }
+                p.end();
+            }
+            break;
+        }
+    }
 #elif defined(CYD_GPS_RX_SEARCH)
     if (Gnss::good() || now - s_cydGpsBaudAt < 6000) return;
     const uint8_t pins = sizeof kGpsPins / sizeof kGpsPins[0];
@@ -11107,6 +11162,10 @@ static void cydGpsTick(uint32_t now) {
     else if (cmd == 3) {
         const Gnss::Sky k = Gnss::sky();
         const Gnss::Fix& f = Gnss::fix();
+#if defined(CYD_GPS_AUTO)
+        static const char* const AT[] = { "no module heard, watching the pin", "listening for a module now", "a module is here" };
+        Serial.printf("[gps] %s (the pin reads %s)\n", AT[(uint8_t)s_gpsFind.at], digitalRead(CYD_GPS_RX) ? "high" : "low");
+#endif
 #if defined(CYD_GPS_I2C)
         Serial.printf("[gps] status: I2C 0x50, %lu reads, %lu with no answer; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
                       (unsigned long)WsGps::cycles(), (unsigned long)WsGps::fails(),
@@ -11202,6 +11261,9 @@ static void cydGpsTick(uint32_t now) {
         Gnss::feed(c, at);
     }, now);
 #else
+#if defined(CYD_GPS_AUTO)
+    if (s_gpsOpen)
+#endif
     while (CYD_GPS_SERIAL.available()) {
         const char c = (char)CYD_GPS_SERIAL.read();
         s_cydGpsBytes++;
@@ -11210,6 +11272,14 @@ static void cydGpsTick(uint32_t now) {
     }
 #endif
     cydGpsBaudTick(now);
+#if defined(CYD_GPS_AUTO)
+    // No GPS, no wardriving: not the memory for it either, whatever the
+    // switch was left at. Once there has been one, it is ticked for good, so
+    // the buffers are always given back.
+    static bool s_had = false;
+    s_had = s_had || gpsHere();
+    if (!s_had) return;
+#endif
 #if defined(WD_FLASH)
     Wardrive::tick(now);
 #else
@@ -15002,7 +15072,11 @@ void loop() {
                         case SettingsRow::WD_LAST: break;
 #else
                         case SettingsRow::WD_WEB:
+#if defined(CYD_GPS) && !defined(WD_FLASH)
+                            Theme::showToast("UPLOAD TO WIGLE", "Put the card in a computer", Theme::CYAN);
+#else
                             Theme::showToast("UPLOAD TO WIGLE", "Plug in at squachwatch.com", Theme::CYAN);
+#endif
                             break;
 #endif
 #endif

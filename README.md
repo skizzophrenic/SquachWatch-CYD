@@ -136,13 +136,13 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 
 | Board | Flasher | Worth knowing |
 |---|---|---|
-| 2.8" CYD — ESP32-2432S028R | Yes | Ships with an ST7789 or an ILI9341 screen depending on the batch, and the flasher has both. A solid white screen means try the other one. Wire on a GPS module and build `cyd-gps` (or `cyd-ili9341-gps`) yourself for positions and wardriving: [docs/PINOUT.md](docs/PINOUT.md#gps-module-cyd-gps-builds) |
+| 2.8" CYD — ESP32-2432S028R | Yes | Ships with an ST7789 or an ILI9341 screen depending on the batch, and the flasher has both. A solid white screen means try the other one. Plug a GPS module into P3 and it is found by itself, for positions and wardriving: [docs/PINOUT.md](docs/PINOUT.md#gps-module-on-a-cyd) |
 | DIYmalls 2.8" — JC2432W328C (capacitive) | Yes | Uses the shared ST7789 `cyd` / `cyd-fast` firmware with runtime touchscreen detection. [Hardware guide](docs/DIYMALLS-28.md) |
 | 3.2" capacitive — ESP32-2432S032C | Yes | IPS screen, capacitive touch |
 | 3.2" resistive — Freenove FNK0103 | Yes | IPS screen |
 | RL Phantom 2.4" — ESP32-2432S024R | Yes | Status light on the front |
 | AWOK 2.4" — ESP32 Marauder v6.1 | Yes | |
-| 3.5" resistive / capacitive — ESP32-3248S035R / C | Yes | |
+| 3.5" resistive / capacitive — ESP32-3248S035R / C | Yes | Finds a [GPS module](docs/PINOUT.md#gps-module-on-a-cyd) plugged into P3, as the 2.8" does |
 | ESP32-32E 2.8" / 3.5" — E32R28T / E32R35T | Via another build | Takes the 2.8" CYD ILI9341 build and the 3.5" resistive one; type the code into the flasher's board finder. For battery monitoring and speaker support on the 2.8" ILI9341, use the [cyd-e32r28t USB build](docs/BUILD.md#e32r28t). |
 | Freenove ESP32-S3 2.8" — FNK0104B | Yes | Capacitive touch, SDMMC card slot, WS2812 light, battery connector. Runs its screen at 40 MHz, the flasher's default and the one to use. 80 MHz under Advanced is a little faster but flickers or tears on some of these panels. A GPS module on its UART port has its own row on the flasher's test list (?lab=1) for now, tested by imubergeek, also on 40 MHz by default. Pins in [docs/PINOUT.md](docs/PINOUT.md) |
 | Freenove ESP32-S3 4.0" — FNK0104S | BETA (build it yourself) | The 2.8"'s board with a 320×480 ST7796: `pio run -e freenove-s3-40 -t upload`. Not on the flasher yet |
@@ -412,8 +412,8 @@ Each has MODE or BACK on it, so none of them is a dead end.
 ### The clock
 
 Most boards have no GPS. The ones that do (the T-Watch S3 Plus, the T-Deck
-Plus, the Marauder V8, the Cardputer ADV with a Grove GPS, and the GPS
-builds for the 2.8" CYD and the Freenove S3) set their clock from it when
+Plus, the Marauder V8, the Cardputer ADV with a Grove GPS, the Freenove S3
+GPS builds, and a CYD with a module plugged in) set their clock from it when
 they have a fix. The board never joins a network to scan. But it
 does join one for the update check at boot, and for UPDATE OVER WIFI, and the
 clock rides along: one NTP round trip while the radio is up anyway, about a
@@ -896,7 +896,7 @@ The LilyGo T-Watch S3 and S3 Plus run the whole firmware on a
 
 On the boards with a GPS -- the T-Deck Plus, the T-Watch S3 Plus, the
 Cardputer ADV with its Grove GPS, the Marauder V8, the Freenove S3 GPS
-builds and a CYD with a GPS wired on -- **WARDRIVE** in Settings (WATCH
+builds and a CYD with a GPS plugged in -- **WARDRIVE** in Settings (WATCH
 SETTINGS on the watch) opens a page of its own:
 
 - **WARDRIVE** switches the GPS and the log on together. Only sightings made

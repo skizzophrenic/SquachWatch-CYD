@@ -22,6 +22,7 @@ void sdBusRestore() { if (s_ownBus) spiAttachMISO(SPI.bus(), 19); }
 #include "clock.h"
 #include "alley_bg.h"
 #include "pack_shelf.h"
+#include "gps_find.h"
 #if defined(CYD_GPS)
 #include "gnss.h"
 #endif
@@ -382,7 +383,7 @@ static void rowOf(const Detection& d, char* line, size_t cap) {
     // frame or two of the detection, so this is where it was seen.
     SdRow::line(line, cap, d,
                 Clock::trusted() ? Clock::nowEpoch() : 0, millis(),
-                &Gnss::fix(), Gnss::faked(), millis());
+                gpsHere() ? &Gnss::fix() : nullptr, Gnss::faked(), millis());
 #else
     SdRow::line(line, cap, d,
                 Clock::trusted() ? Clock::nowEpoch() : 0, millis(),

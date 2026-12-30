@@ -13,6 +13,7 @@
 #include <stdlib.h>     // getenv: the emulator's SQUACHSIM_SPEAKER
 #endif
 #include "wardrive.h"
+#include "gps_find.h"
 #if SQUACH_LORA
 #include "ui_lorachat.h"
 #endif
@@ -747,6 +748,8 @@ static bool rowHere(SettingsRow r) {
 #if !SQW_STAR
     if (r == SettingsRow::STAR_LOOK) return false;
 #endif
+    // A CYD with no GPS wired to it (gps_find.h).
+    if (r == SettingsRow::WARDRIVE_PAGE && !gpsHere()) return false;
     // No battery to show, no lamp to switch.
     if (r == SettingsRow::LAVA_LAMP && !uiClearHasBattery()) return false;
     // The flip clock and the tubes come in cases of their own.

@@ -64,6 +64,9 @@ const char* const CARD_MAKER = "justcallmekoko";
 #elif defined(WS_C5_35)
 const char* const CARD_MODEL = "ESP32-C5 3.5in Touch LCD";
 const char* const CARD_MAKER = "Waveshare";
+#elif defined(CYD35)
+const char* const CARD_MODEL = "ESP32-3248S035";
+const char* const CARD_MAKER = "Sunton";
 #else
 const char* const CARD_MODEL = "ESP32-2432S028R";
 const char* const CARD_MAKER = "Sunton";
