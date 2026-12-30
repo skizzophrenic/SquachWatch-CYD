@@ -18,7 +18,7 @@ bool ours(const char* g) {
     static const char* const MINE[] = {
         "settings", "squachy", "squachwatch", "sqwboard", "security", "clock", "ota", "otawifi", "linked",
         "dex", "bingo", "enc", "bootintro", "ignore", "myalerts", "watch", "regulars", "htpshow", "theater",
-        "wardrive", "wigle", "meshtalk", "loradm", "loranames", "pwrdiary", "mem", "tab5c6", "cp4c6",
+        "wardrive", "wigle", "meshtalk", "loradm", "loranames", "pwrdiary", "mem", "tab5c6", "cp4c6", "recap",
         "touchcal", "touchfit", "fn32cal", "fn32fit", "cyd35touch", "awoktouch",
         // Launcher's, and the chip's own.
         "touch_cal", "uiflow", "phy", "misc",

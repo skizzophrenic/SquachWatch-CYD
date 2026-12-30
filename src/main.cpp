@@ -507,6 +507,7 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_wifinets.h"
 #include "log_share.h"
 #include "ui_logshare.h"
+#include "daily_recap.h"
 // SHARE LOGS holds the WiFi radio the way an update does: nothing else may
 // rest it, scan with it or call it deaf while it is serving.
 static inline bool logShareActive() {
@@ -4960,6 +4961,10 @@ static bool stickBackPoint(StickPt& at) {
 #endif
         case AppState::OUTFIT:      return sweep([&](int x, int y) { return uiOutfitHit(*canvas, x, y) == OUTFIT_BACK; });
         case AppState::DIARY:       return put(w / 2, h / 2);   // anywhere
+        case AppState::RECAP: {                                      // its [ BACK ], bottom left
+            const auto bar = Theme::computeButtonBar(w, h);
+            return put(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
+        }
         // Screens whose BACK is only found by a test that answers without
         // acting. The choice on a question screen is the safe one.
 #if SQW_LOG_SHARE
@@ -5471,7 +5476,7 @@ static bool readingScreen() {
         case AppState::POWER_SAVER: case AppState::MESH_MENU:        case AppState::SECURITY:
         case AppState::SQUAD:       case AppState::STATUS_LIGHT:     case AppState::WIFI_NETS:
         case AppState::BINGO:       case AppState::DEX:              case AppState::CRYPTID_GUIDE:
-        case AppState::SAY_HI:
+        case AppState::SAY_HI:      case AppState::RECAP:
             return true;
         default:
             return false;
@@ -5480,6 +5485,20 @@ static bool readingScreen() {
 // Leaving the card by any route that acknowledges it: Squachy hears about
 // it, and the next waiting catch takes the screen, or the main screen does.
 static void enterLog(bool back = false);   // further down; a card opened from LOG goes back to it
+// DAILY RECAP (daily_recap.h): its card, at the hour picked, on the home
+// screen, the desk or SIGNAL only -- never over a menu or another card.
+static void enterRecap(uint32_t now) {
+    state = AppState::RECAP;
+    transitionStart = now;
+    uiRecapInit(*canvas, engine, now);
+}
+static void recapLoop(uint32_t now) {
+    static uint32_t lastLook = 0;
+    if (now - lastLook < 4000) return;
+    lastLook = now;
+    if (state != AppState::CLEAR && state != AppState::DESK && state != AppState::SIGNAL) return;
+    if (DailyRecap::due()) enterRecap(now);
+}
 static void backToRawScan();   // ...and one opened from SCAN's list, to that
 static void enterHunt();
 static void enterWatchAlert();
@@ -10012,6 +10031,7 @@ void setup() {
     Places::begin();
     Places::setHomeCheck([](const char* ssid) { return OtaWifi::savedIndexOf(ssid) >= 0; });
     MyAlerts::begin();
+    DailyRecap::begin();
     Squachy::setIdleProvider([]() { return Notices::idleLine(engine); });
     Squachy::setNearProvider([](int8_t& rssi) -> const char* {
         const Detection* best = nullptr;
@@ -11767,6 +11787,7 @@ void loop() {
     // is the only way in for the one serial command the firmware takes.
     Clock::pollSerial();
     runtimeTick(millis());
+    recapLoop(millis());
     if (state != AppState::DESK && state != AppState::BOOT) {
         const uint8_t t = uiDeskTimerTick(millis(), false);
         if (t) Theme::showToast(t == 1 ? "FOCUS DONE" : "BREAK OVER", t == 1 ? "Five minutes off" : "Back to it", Theme::GREEN, 5000);
@@ -14979,6 +15000,7 @@ void loop() {
                         case SettingsRow::SECURITY:    enterSecurity(); break;
                         case SettingsRow::IGNORED_DEVICES:  enterIgnoreList(); break;
                         case SettingsRow::MY_ALERTS:        enterMyAlerts(); break;
+                        case SettingsRow::DAILY_RECAP:      DailyRecap::cycleHour(); break;
 #if SQUACH_MESH
                         case SettingsRow::SQUACHMESH:
                             // Asked once. After that the row opens the menu
@@ -15418,6 +15440,17 @@ void loop() {
             } else if (r == WifiPassResult::BACK) {
                 uiWifiPassClear();
                 enterUpdate();
+            }
+            break;
+        }
+        case AppState::RECAP: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiRecapTick(t, now); Theme::drawToast(t, now); });
+            if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
+                DetectionType k = DetectionType::UNKNOWN;
+                const RecapHit h = uiRecapHit(*canvas, tp.x, tp.y, k);
+                if (h != RecapHit::NONE) lastTouch = now;
+                if (h == RecapHit::BACK) enterClear();
+                else if (h == RecapHit::KIND) { enterLog(); uiLogSetType(k); }
             }
             break;
         }

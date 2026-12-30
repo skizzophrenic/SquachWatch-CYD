@@ -59,6 +59,11 @@ ListScroll s_list;
 ListTouch  s_touch;
 int        s_bodyTop = 16;                 // where the list starts on the screen, as last drawn
 uint8_t    s_view = V_ALL;
+// The LOG on one kind (0xFF: all kinds): a DAILY RECAP row opens it so.
+// Only the rows the board holds for this boot; the top strip says which
+// kind, and a tap on it goes back to every kind.
+uint8_t    s_type = 0xFF;
+bool typeOk(DetectionType t) { return s_type == 0xFF || (uint8_t)t == s_type; }
 uint8_t    s_ord[64], s_ordN = 0;          // LOG_CAP rows in the ring at most
 uint16_t   s_cnt[V_N];                     // how many under each button
 uint32_t   s_ordSig = 0, s_ordAt = 0;
@@ -252,7 +257,7 @@ void uiLogLeave() {
 void uiLogInit(TFT_eSPI& t, bool back) {
     s_touch.forget();
     if (back) s_list.drop();
-    else { s_list = ListScroll(); s_view = V_ALL; }
+    else { s_list = ListScroll(); s_view = V_ALL; s_type = 0xFF; }
     s_relay = true;
     invalidatePage();
     s_indexWanted = true;
@@ -272,6 +277,7 @@ static int rowOf(const DetectionEngine& eng, int place) {
 }
 
 void uiLogScroll(int delta) { s_list.step(delta); }
+void uiLogSetType(DetectionType t) { s_type = (uint8_t)t; s_view = V_ALL; s_list.top = 0; s_relay = true; invalidatePage(); }
 
 int uiLogRowAt(int x, int y) { (void)x; return s_list.rowAt(y - s_bodyTop); }
 
@@ -313,7 +319,7 @@ void layout(const DetectionEngine& eng, uint32_t now) {
             if (!d || !hereNow(*d) || toneOf(d->type, d->stops) != tone) continue;
             const uint8_t tags = tagsOf(d->type, d->stops);
             for (uint8_t v = 0; v < V_N; v++) if (under(tags, v)) s_cnt[v]++;
-            if (under(tags, s_view)) { head(s_ordN, D_HERE); s_ord[s_ordN++] = i; }
+            if (under(tags, s_view) && typeOk(d->type)) { head(s_ordN, D_HERE); s_ord[s_ordN++] = i; }
         }
     // Gone since: the one that left last on top. Then what a restart brought
     // back, which is in order already.
@@ -324,7 +330,7 @@ void layout(const DetectionEngine& eng, uint32_t now) {
             if (!d || hereNow(*d) || (d->restored != 0) != (old != 0)) continue;
             const uint8_t tags = tagsOf(d->type, d->stops);
             for (uint8_t v = 0; v < V_N; v++) if (under(tags, v)) s_cnt[v]++;
-            if (!under(tags, s_view)) continue;
+            if (!under(tags, s_view) || !typeOk(d->type)) continue;
             uint8_t j = s_ordN++;
             if (!old) for (; j > here && eng.logAt(s_ord[j - 1])->lastSeen < d->lastSeen; j--) s_ord[j] = s_ord[j - 1];
             s_ord[j] = i;
@@ -337,7 +343,7 @@ void layout(const DetectionEngine& eng, uint32_t now) {
     }
     uint16_t rows = s_ordN;
     const uint16_t kn = LogIndex::count();
-    for (uint8_t k = 0; k < s_dayN; k++) {
+    for (uint8_t k = 0; k < s_dayN && s_type == 0xFF; k++) {   // one kind: this boot's rows only
         const uint16_t to = k + 1 < s_dayN ? s_dayRow[k + 1] : kn;
         uint16_t in = 0;
         if (s_view == V_ALL) in = to - s_dayRow[k];
@@ -514,6 +520,21 @@ void drawHead(TFT_eSPI& t, uint8_t k, int y, const Geo& g, int w, uint32_t now) 
 const char* const CHIP[V_N] = { "ALL", "SERIOUS", "TRACKERS", "CAMERAS" };
 void drawChips(TFT_eSPI& t, const Geo& g, int w) {
     t.setTextWrap(false); t.setTextFont(1);
+    if (s_type != 0xFF) {   // one kind (uiLogSetType)
+        const DetectionType ty = (DetectionType)s_type;
+        const int y = Theme::LIST_TOP + 1, ch = g.chips, cw = w - 6;
+        const uint16_t c = Theme::colorFor(ty);
+        t.fillRect(3, y, cw, ch, c);
+        char b[40];
+        snprintf(b, sizeof b, "%s  %u", detectionTypeName(ty), (unsigned)s_ordN);
+        t.setTextSize(2); const int nh = t.fontHeight();
+        small(t, 9, y + (ch - nh) / 2, b, Theme::BLACK);
+        t.setTextSize(1);
+        const char* all = "ALL KINDS >";
+        Theme::bodyFontOn(t); const int lw = t.textWidth(all), fh = t.fontHeight();
+        small(t, w - 9 - lw, y + (ch - fh) / 2, all, Theme::BLACK); Theme::bodyFontOff(t);
+        return;
+    }
     char b[V_N][6]; bool stack = false;                  // a number and its word side by side, or one over the other when any is tight
     const int cw = (w - 6 - 9) / 4, ch = g.chips, y = Theme::LIST_TOP + 1;
     for (int i = 0; i < V_N; i++) {
@@ -569,8 +590,10 @@ LogTap uiLogTouch(const DetectionEngine& eng, int w, int h, int x, int y, bool v
     if (b == 0) return LogTap::BACK;
     if (b > 0)  return LogTap::CLEAR;
     if (inList) { row = rowOf(eng, uiLogRowAt(s_touch.x, s_touch.y)); return row >= 0 ? LogTap::OPEN : LogTap::NONE; }
-    if (!Settings::serious() && geo(w, h).chips && s_touch.y >= Theme::LIST_TOP && s_touch.y < s_bodyTop && uiLogRowCount(eng)) {
-        s_view = (uint8_t)(s_touch.x * V_N / w); s_list.top = 0; s_relay = true; invalidatePage();
+    if (!Settings::serious() && geo(w, h).chips && s_touch.y >= Theme::LIST_TOP && s_touch.y < s_bodyTop && (uiLogRowCount(eng) || s_type != 0xFF)) {
+        if (s_type != 0xFF) s_type = 0xFF;   // the kind's strip: back to every kind
+        else s_view = (uint8_t)(s_touch.x * V_N / w);
+        s_list.top = 0; s_relay = true; invalidatePage();
     }
     return LogTap::NONE;
 }
@@ -714,7 +737,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         }
     }
     if (!s_list.rows) {
-        t.setTextSize(2); const char* m = s_view == V_SERIOUS ? "NOTHING SERIOUS" : "NONE OF THOSE";
+        t.setTextSize(2); const char* m = s_type != 0xFF ? "NONE YET" : s_view == V_SERIOUS ? "NOTHING SERIOUS" : "NONE OF THOSE";
         small(t, (w - t.textWidth(m)) / 2, (g.top + g.bot) / 2 - 8, m, Theme::GREEN); t.setTextSize(1);
     } else if (end + 20 < g.bot && w >= 200) {
         // Room left under the last row: say what a tap does.
