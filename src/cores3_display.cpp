@@ -49,6 +49,9 @@ void CoreS3Display::invertDisplay(bool invert) { lcd.invertDisplay(invert); }
 void CoreS3Display::pushFrame(const uint8_t* pixels, int w, int h, int x, int y) {
     lcd.pushImage(x, y, w, h, reinterpret_cast<const lgfx::rgb332_t*>(pixels));
 }
+void CoreS3Display::pushStrip(int x, int y, int w, int h, const uint16_t* wire) {
+    lcd.pushImage(x, y, w, h, reinterpret_cast<const lgfx::swap565_t*>(wire));
+}
 void CoreS3Display::fillScreen(uint32_t color) { lcd.fillScreen((uint16_t)color); }
 void CoreS3Display::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
     lcd.fillRect(x, y, w, h, (uint16_t)color);

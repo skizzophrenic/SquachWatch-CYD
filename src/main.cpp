@@ -8600,12 +8600,40 @@ static int panelLine() {
 #endif
 #if SQW_SPECTRUM
 // SPECTRUM's picture, a strip of rows at a time, straight to the glass.
-#if defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
+#if defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO) || defined(WS_S3_AMOLED175)
 #define SPEC_QSPI 1        // four-lane panels, sent to by their own drivers
 #else
 #define SPEC_QSPI 0
 #endif
-#if SPEC_QSPI
+#if defined(WS_S3_AMOLED175)
+// The round one: a 240 x 240 picture shown at 4/3, in whole steps of ROW_ALIGN
+// dots each way (ws_s3_amoled175_board.h). A strip starts and ends anywhere, so
+// the picture is kept, and what a strip touches goes out from that.
+static uint16_t* s_specDma = nullptr;
+static uint16_t* s_specAll = nullptr;
+static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
+    using namespace WsAmoled;
+    if (!s_specAll) s_specAll = (uint16_t*)heap_caps_calloc(LOGICAL * LOGICAL, 2, MALLOC_CAP_SPIRAM);
+    if (!s_specDma || !s_specAll || x < 0 || y < 0 || x + w > LOGICAL || y + n > LOGICAL) return;
+    for (int j = 0; j < n; j++) memcpy(s_specAll + (y + j) * LOGICAL + x, px + j * w, w * 2);
+    auto up = [](int v) { v = (v + ROW_ALIGN - 1) / ROW_ALIGN * ROW_ALIGN; return v < LOGICAL ? v : LOGICAL; };
+    const int x0 = logicalToPhys(x / ROW_ALIGN * ROW_ALIGN), x1 = logicalToPhys(up(x + w)) - 1;
+    const int y0 = logicalToPhys(y / ROW_ALIGN * ROW_ALIGN), y1 = logicalToPhys(up(y + n)) - 1;
+    const int across = x1 - x0 + 1;
+    Co5300::wait();
+    Co5300::setWindow(x0, y0, x1, y1);
+    for (int top = y0; top <= y1; top += 16) {
+        const int rows = y1 - top + 1 < 16 ? y1 - top + 1 : 16;
+        uint16_t* d = s_specDma;
+        for (int r = top; r < top + rows; r++) {
+            const uint16_t* s = s_specAll + (r - ORIGIN) * DEN / NUM * LOGICAL;
+            for (int c = x0; c <= x1; c++) *d++ = s[(c - ORIGIN) * DEN / NUM];
+        }
+        Co5300::queuePixels(s_specDma, (size_t)rows * across, top == y0);
+        Co5300::wait();
+    }
+}
+#elif SPEC_QSPI
 static uint16_t* s_specDma = nullptr;
 static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     const size_t all = (size_t)w * n;
@@ -8731,6 +8759,10 @@ static void spectrumFlush() {
 #endif
 }
 static constexpr const SpectrumBeam* spectrumBeam = nullptr;
+#if defined(CORES3)
+// M5Stack's library has the panel, and TFT_eSPI's own bus goes nowhere.
+static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) { tft.pushStrip(x, y, w, n, px); }
+#else
 static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
 #if defined(FREENOVE_S3)
     if (s_specDma && (size_t)w * n <= SPEC_DMA_PX) {
@@ -8752,6 +8784,7 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     tft.endWrite();
     tft.setSwapBytes(sw);
 }
+#endif
 #endif
 #endif
 // The same strips down the console: SHOT, for a screen with no frame to read.

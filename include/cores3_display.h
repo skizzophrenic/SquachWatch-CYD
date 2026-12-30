@@ -12,6 +12,8 @@ public:
     bool readTouch(int16_t& a, int16_t& b);
     bool hasTouch();
     void pushFrame(const uint8_t* pixels, int w, int h, int x, int y);
+    // A block in full colour, high byte first: SPECTRUM's strips.
+    void pushStrip(int x, int y, int w, int h, const uint16_t* wire);
     void fillScreen(uint32_t color);
     void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) override;
     void drawPixel(int32_t x, int32_t y, uint32_t color) override;
