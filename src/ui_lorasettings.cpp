@@ -30,6 +30,7 @@ namespace {
 // ---- where we are ------------------------------------------------------------
 enum View : uint8_t { V_MAIN, V_RADIO, V_SEND, V_CHATS, V_SCREEN, V_LOOKUPS, V_CHANNELS, V_CHANNEL, V_PICK };
 uint8_t  s_view = V_MAIN;
+uint8_t  s_door = V_MAIN;     // the page BACK leaves from: opened straight at it
 int      s_chScroll = 0;
 uint8_t  s_chan = 0;                          // V_CHANNEL: the channelRow open
 
@@ -41,7 +42,7 @@ enum Id : uint8_t {
     MSGSOUND, SAVECHATS, CLEARCHATS, FORGETNAMES,
     LOOK, DETECT, ONSCREEN,
     LK_ALL, LK_CALL, LK_OGN, LK_FEED,
-    CH_USE, CH_REMOVE,
+    CH_USE, CH_REMOVE, CH_OPEN,
 };
 uint8_t  s_pick = NONE;                       // V_PICK: whose answers are up
 
@@ -256,6 +257,25 @@ MeshUi::Rect cardRect(uint8_t i) {
     return { (int16_t)(4 + (i & 1) * 157), (int16_t)(top + (i >> 1) * h), (int16_t)(s_n == 1 ? 312 : 155), (int16_t)(h - 3) };
 }
 
+// The open MeshCore channels people really use: the name is the key, so a tap
+// is all one takes. From the guides of the Boston, Puget Sound, Chicago,
+// Cascadia and Bay Area meshes (read 2026-12-30) and the list in
+// lora_channels.cpp. Not on by themselves: robots and wardrivers would bury
+// the people on Public.
+const char* const OPEN_MC[][2] = {
+    { "#test", "TRY YOUR RADIO" }, { "#bot", "ROBOTS ANSWER" },  { "#wardriving", "COVERAGE MAPS" },
+    { "#emergency", "REAL ONES ONLY" }, { "#weather", "ALERTS" }, { "#hamradio", "OPERATORS" },
+    { "#chat", "SMALL TALK" },     { "#ping", "WHO HEARS ME" },  { "#testing", "MORE TESTS" },
+    { "#earthquake", "WEST COAST" }, { "#fire", "WEST COAST" },
+};
+const uint8_t OPEN_N = (uint8_t)(sizeof OPEN_MC / sizeof OPEN_MC[0]);
+int openRow(uint8_t i) {                        // its row in the list, or -1
+    Lora::ChannelRow c;
+    for (uint8_t r = 0; r < Lora::channelRowCount(); r++)
+        if (Lora::channelRow(r, c) && c.proto == Lora::Proto::MESHCORE && !strcmp(c.name, OPEN_MC[i][0])) return r;
+    return -1;
+}
+
 // The answers to the one being picked.
 struct Choice { char label[18], sub[18]; bool now; };
 uint8_t choices(Choice* c, uint8_t cap) {
@@ -306,6 +326,10 @@ uint8_t choices(Choice* c, uint8_t cap) {
             one("ON", "ALWAYS LOOKING", Settings::loraDetect() == 0); one("OFF HERE", "ON THESE PAGES", Settings::loraDetect() == 1);
             one("OFF", "EVERYWHERE", Settings::loraDetect() == 2);
             break;
+        case CH_OPEN:
+            for (uint8_t i = 0; i < OPEN_N; i++) one(OPEN_MC[i][0], OPEN_MC[i][1], openRow(i) >= 0);
+            one("TYPE ONE", "ANY OTHER", false);
+            break;
         default: break;
     }
     return n;
@@ -330,7 +354,7 @@ const char* titleOf(uint8_t v) {
 const char* pickTitle() {
     switch (s_pick) {
         case LISTEN: return "LISTEN TO"; case PRESET: return "PRESET"; case REGION: return "REGION"; case TX: return "POWER";
-        case HOPS: return "HOPS"; case LOOK: return "LOOK"; default: return "DETECTIONS";
+        case HOPS: return "HOPS"; case LOOK: return "LOOK"; case CH_OPEN: return "OPEN CHANNELS"; default: return "DETECTIONS";
     }
 }
 
@@ -390,7 +414,7 @@ void drawEdit(TFT_eSPI& t) {
 void draw(TFT_eSPI& t) {
     if (s_edit != Edit::NONE) { drawEdit(t); return; }
     if (s_view == V_PICK) {
-        MeshUi::header(t, pickTitle(), s_pick == PRESET ? "MESHTASTIC'S OWN" : nullptr);
+        MeshUi::header(t, pickTitle(), s_pick == PRESET ? "MESHTASTIC'S OWN" : s_pick == CH_OPEN ? "MESHCORE" : nullptr);
         Choice c[12];
         const uint8_t n = choices(c, 12);
         for (uint8_t i = 0; i < n; i++) {
@@ -398,10 +422,10 @@ void draw(TFT_eSPI& t) {
             const uint16_t fill = c[i].now ? Theme::CYAN : MeshUi::face();
             t.fillRoundRect(r.x, r.y, r.w, r.h, 6, fill);
             MeshUi::textOn(t, 17);
-            const int fh = t.fontHeight(), all = fh + (c[i].sub[0] ? 9 : 0), y = r.y + (r.h - all) / 2;
+            const int fh = t.fontHeight(), all = fh + (c[i].sub[0] ? 11 : 0), y = r.y + (r.h - all) / 2;
             put(t, r.x + (r.w - t.textWidth(c[i].label)) / 2, y, c[i].label, c[i].now ? Theme::labelOn(fill) : Theme::WHITE, r.w - 4);
             t.setTextFont(1); t.setTextSize(1);
-            put(t, r.x + (r.w - t.textWidth(c[i].sub)) / 2, y + fh, c[i].sub, c[i].now ? Theme::labelOn(fill) : quiet(), r.w - 4);
+            put(t, r.x + (r.w - t.textWidth(c[i].sub)) / 2, y + fh + 2, c[i].sub, c[i].now ? Theme::labelOn(fill) : quiet(), r.w - 4);
         }
         foot(t, 1, "BACK");
         return;
@@ -510,6 +534,16 @@ void commitEdit() {
     }
 }
 
+// Stepped round to, the way the chats' own button does it: a channel that
+// cannot be sent on is passed over.
+bool sendOn(uint8_t row) {
+    Lora::Proto p; uint8_t want = 0;
+    if (!Lora::channelRowKey(row, p, want)) return false;
+    const uint8_t was = Lora::Chan::txPick(p);
+    for (int k = 0; k < 64 && Lora::Chan::txPick(p) != want; k++) if (Lora::Chan::txStep(p) == was) break;
+    return Lora::Chan::txPick(p) == want;
+}
+
 // A setting that can only be stepped, stepped until it says `want`.
 template <class Get, class Step> void stepTo(Get get, Step step, uint8_t want) { for (int k = 0; k < 8 && get() != want; k++) step(); }
 
@@ -544,10 +578,29 @@ void choose(uint8_t i) {
         case HOPS:   stepTo(Settings::loraHops, Settings::cycleLoraHops, (uint8_t)(i + 1)); break;
         case LOOK:   stepTo(Settings::loraLook, Settings::cycleLoraLook, i); break;
         case DETECT: stepTo(Settings::loraDetect, Settings::cycleLoraDetect, i); break;
+        case CH_OPEN: {
+            if (i >= OPEN_N) {
+                s_addProto = Lora::Proto::MESHCORE;
+                s_addName[0] = '\0';
+                startEdit(Edit::CH_NAME, "");
+                break;
+            }
+            const int row = openRow(i);
+            char msg[40], line[48];
+            if (row >= 0) SAY(msg, "%s", Lora::channelDropRow((uint8_t)row) ? "OFF AGAIN" : "NOT REMOVED");
+            else if (Lora::channelAdd(Lora::Proto::MESHCORE, OPEN_MC[i][0], "", msg, sizeof msg)) {
+                // Come here from the chats' channel button, it is the one wanted.
+                const int at = s_door == V_PICK ? openRow(i) : -1;
+                SAY(msg, "%s", at >= 0 && sendOn((uint8_t)at) ? "ON, AND YOU SEND THERE" : "ON");
+            }
+            SAY(line, "%s: %s", OPEN_MC[i][0], msg);
+            status(line);
+            break;
+        }
         default: break;
     }
 }
-uint8_t pickFrom() { return s_pick == TX || s_pick == HOPS ? V_SEND : s_pick == LOOK || s_pick == DETECT ? V_SCREEN : V_RADIO; }
+uint8_t pickFrom() { return s_pick == CH_OPEN ? V_CHANNELS : s_pick == TX || s_pick == HOPS ? V_SEND : s_pick == LOOK || s_pick == DETECT ? V_SCREEN : V_RADIO; }
 
 void tapCard(const Card& c) {
     if (c.id != s_confirm) s_confirm = NONE;
@@ -579,16 +632,7 @@ void tapCard(const Card& c) {
         case LK_CALL:  Settings::toggleLoraLookupCall(); break;
         case LK_OGN:   Settings::toggleLoraLookupOgn(); break;
         case LK_FEED:  Settings::toggleLoraLookupFeed(); break;
-        case CH_USE: {
-            // Stepped round to, the way the chats' own chip does it: a channel
-            // that cannot be sent on is passed over.
-            Lora::Proto p; uint8_t want = 0;
-            if (!Lora::channelRowKey(s_chan, p, want)) break;
-            const uint8_t was = Lora::Chan::txPick(p);
-            for (int k = 0; k < 64 && Lora::Chan::txPick(p) != want; k++) if (Lora::Chan::txStep(p) == was) break;
-            status(Lora::Chan::txPick(p) == want ? "SENDS ON THIS ONE NOW" : "THIS ONE CAN ONLY BE HEARD");
-            break;
-        }
+        case CH_USE: status(sendOn(s_chan) ? "SENDS ON THIS ONE NOW" : "THIS ONE CAN ONLY BE HEARD"); break;
         case CH_REMOVE:
             if (sure(CH_REMOVE)) {
                 status(Lora::channelDropRow(s_chan) ? "CHANNEL REMOVED" : "NOT REMOVED");
@@ -602,7 +646,7 @@ void tapCard(const Card& c) {
 LoraSetHit goBack() {
     s_confirm = NONE;
     if (s_edit != Edit::NONE) { cancelEdit(); return LoraSetHit::NONE; }
-    if (s_view == V_MAIN) return LoraSetHit::BACK;
+    if (s_view == V_MAIN || (s_view == s_door && (s_view != V_PICK || s_pick == CH_OPEN))) return LoraSetHit::BACK;
     s_view = s_view == V_PICK ? pickFrom() : s_view == V_CHANNEL ? V_CHANNELS : V_MAIN;
     return LoraSetHit::NONE;
 }
@@ -627,7 +671,7 @@ const char* uiLoraMyName() {
 
 void uiLoraSettingsInit(TFT_eSPI& t, bool fresh) {
     if (s_bootRegion < 0) s_bootRegion = Settings::loraRegion();
-    if (fresh) { s_view = V_MAIN; s_chScroll = 0; }
+    if (fresh) { s_view = s_door = V_MAIN; s_chScroll = 0; }
     cancelEdit();
     s_confirm = NONE;
     s_status[0] = '\0';
@@ -635,14 +679,21 @@ void uiLoraSettingsInit(TFT_eSPI& t, bool fresh) {
     // The picture renderer opens a page by its number: a view, 20 and up the
     // answers to one setting, 50 and up a line being typed.
     if (const char* e = getenv("SQUACHSIM_LORASET")) {
-        static const uint8_t P[7] = { LISTEN, PRESET, REGION, TX, HOPS, LOOK, DETECT };
+        static const uint8_t P[8] = { LISTEN, PRESET, REGION, TX, HOPS, LOOK, DETECT, CH_OPEN };
         const int v = atoi(e);
         if (v >= 50) startEdit(v == 50 ? Edit::NAME : Edit::CH_NAME, v == 50 ? "SQUACHY" : "campfire");
-        else if (v >= 20) { s_pick = P[(v - 20) % 7]; s_view = V_PICK; }
+        else if (v >= 20) { s_pick = P[(v - 20) % 8]; s_view = V_PICK; }
         else s_view = (uint8_t)v;
     }
 #endif
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+}
+
+void uiLoraSettingsOpenAt(LoraSetDoor d, uint32_t now) {
+    s_now = now;
+    if (d == LoraSetDoor::OPEN_MESHCORE) s_pick = CH_OPEN;
+    s_view = s_door = d == LoraSetDoor::SENDING ? V_SEND : d == LoraSetDoor::CHANNELS ? V_CHANNELS : V_PICK;
+    status(d == LoraSetDoor::SENDING ? "SENDING IS OFF. SET A POWER." : d == LoraSetDoor::CHANNELS ? "ONLY ONE SO FAR. ADD ANOTHER?" : "ONLY PUBLIC SO FAR. TAP TO ADD.");
 }
 
 void uiLoraSettingsTick(TFT_eSPI& t, uint32_t now, bool resting) {
@@ -669,7 +720,8 @@ LoraSetHit uiLoraSettingsTap(int x, int y, uint32_t now) {
         if (!i) return goBack();
         if (s_edit != Edit::NONE) { commitEdit(); return LoraSetHit::NONE; }
         if (i == 3) { MeshUi::more(s_list, s_chScroll); return LoraSetHit::NONE; }
-        s_addProto = i == 2 ? Lora::Proto::MESHCORE : Lora::Proto::MESHTASTIC;
+        if (i == 2) { s_pick = CH_OPEN; s_view = V_PICK; return LoraSetHit::NONE; }
+        s_addProto = Lora::Proto::MESHTASTIC;
         s_addName[0] = '\0';
         startEdit(Edit::CH_NAME, "");
         return LoraSetHit::NONE;
@@ -678,7 +730,7 @@ LoraSetHit uiLoraSettingsTap(int x, int y, uint32_t now) {
     if (s_view == V_PICK) {
         Choice c[12];
         const uint8_t n = choices(c, 12);
-        for (uint8_t i = 0; i < n; i++) if (choiceRect(i, n).has(x, y)) { choose(i); s_view = pickFrom(); break; }
+        for (uint8_t i = 0; i < n; i++) if (choiceRect(i, n).has(x, y)) { choose(i); if (s_pick != CH_OPEN) s_view = pickFrom(); break; }
         return LoraSetHit::NONE;
     }
     if (s_view == V_CHANNELS) {
@@ -705,7 +757,7 @@ void uiLoraSettingsKey(char c, uint32_t now) {
     if (s_edit == Edit::NONE) {
         if (c == 'w' || c == 'W') uiLoraSettingsScrollBy(-36);
         else if (c == 's' || c == 'S') uiLoraSettingsScrollBy(36);
-        else if (c == '\b' && s_view != V_MAIN) goBack();
+        else if (c == '\b' && s_view != V_MAIN && goBack() == LoraSetHit::BACK) s_view = s_door = V_MAIN;
         return;
     }
     if (c == '\b') { if (s_bufN) s_buf[--s_bufN] = '\0'; return; }

@@ -27,6 +27,12 @@ enum class LoraSetHit : uint8_t { NONE = 0, BACK };
 // `fresh`: from the LORA page (top of the main list); false keeps where it
 // was, for coming back from an ALERT card.
 void       uiLoraSettingsInit(TFT_eSPI& t, bool fresh);
+// After Init, from a button that needs something set first: SENDING when
+// sending is off, and when there is no other channel to send on, the open
+// MeshCore ones to pick from, or the list for Meshtastic, which has no such
+// thing. BACK on that page leaves for where the button was.
+enum class LoraSetDoor : uint8_t { SENDING, CHANNELS, OPEN_MESHCORE };
+void       uiLoraSettingsOpenAt(LoraSetDoor d, uint32_t now);
 // `resting`: whether WiFi and Bluetooth scanning are resting right now
 // (DetectionEngine::radiosResting()), for the DETECTIONS row to say so.
 void       uiLoraSettingsTick(TFT_eSPI& t, uint32_t now, bool resting);

@@ -27,6 +27,7 @@
 #include "lora_profiles.h"
 #include "lora_meshtastic.h"
 #include "lora_meshcore.h"
+#include "lora_channels.h"
 #include "ui_lorachat.h"
 #include "gnss.h"
 #include "settings.h"
@@ -446,6 +447,7 @@ bool channelAdd(Proto p, const char* name, const char* key, char* msg, size_t ca
     c.keyLen = 16;
     for (int k = 0; k < 16; k++) c.key[k] = (uint8_t)(0x5A ^ (k * 37) ^ (key && key[0] ? key[k % strlen(key)] : 0));
     s_chans.push_back(c);
+    if (p == Proto::MESHCORE) MeshCore::addChannel(c.name, c.derived ? nullptr : key); else Meshtastic::addChannel(c.name, key);
     if (msg && cap) snprintf(msg, cap, "ADDED AND STORED");
     return true;
 }
@@ -462,7 +464,10 @@ bool channelRowKey(uint8_t row, Proto& proto, uint8_t& idx) {
 
 bool channelDropRow(uint8_t row) {
     if (row >= s_chans.size() || s_chans[row].builtIn) return false;
+    Proto p; uint8_t i = 0;
+    if (channelRowKey(row, p, i)) { if (p == Proto::MESHCORE) MeshCore::removeChannel(i); else Meshtastic::removeChannel(i); }
     s_chans.erase(s_chans.begin() + row);
+    Chan::txPrune();
     return true;
 }
 void channelKeyPreview(uint8_t row, char* out, size_t cap) {

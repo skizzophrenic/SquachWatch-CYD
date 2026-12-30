@@ -672,18 +672,15 @@ bool uiLoraChatTap(int x, int y, uint32_t now) {
 }
 
 #if LORACHAT_COMPOSE
-void uiLoraChatStepChannel(uint32_t now) {
+bool uiLoraChatStepChannel(uint32_t now) {
     if (s_tab == 2) {
         snprintf(s_status, sizeof s_status, s_peer ? "PRIVATE: ONLY THEY CAN READ IT" : "TAP A NAME FIRST");
         s_statusAt = now;
-        return;
+        return true;
     }
     const Lora::Proto p = tabProto(s_tab);
     const uint8_t was = Lora::Chan::txPick(p);
-    if (Lora::Chan::txStep(p) == was) {
-        snprintf(s_status, sizeof s_status, "NO OTHER CHANNEL: LORA SETTINGS");
-        s_statusAt = now;
-    }
+    return Lora::Chan::txStep(p) != was;
 }
 
 void uiLoraChatKey(char c, uint32_t now) {
@@ -720,7 +717,7 @@ void uiLoraChatKey(char c, uint32_t now) {
 }
 #else
 void uiLoraChatKey(char, uint32_t) {}
-void uiLoraChatStepChannel(uint32_t) {}
+bool uiLoraChatStepChannel(uint32_t) { return true; }
 #endif
 
 LoraChatHit uiLoraChatHit(TFT_eSPI& t, int x, int y) {

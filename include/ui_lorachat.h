@@ -43,8 +43,9 @@ uint16_t    uiLoraChatUnread();
 // deletes, '\n' sends what is typed on the open tab's network.
 void        uiLoraChatKey(char c, uint32_t now);
 // The T-Deck compose line's channel chip (CHANNEL above): step the open tab's
-// network to its next channel that can be sent on (Lora::Chan::txStep).
-void        uiLoraChatStepChannel(uint32_t now);
+// network to its next channel that can be sent on (Lora::Chan::txStep). False
+// when there is no other: the page then opens the list, to add one.
+bool        uiLoraChatStepChannel(uint32_t now);
 
 #if defined(WIO_TRACKER_L2_PRO)
 void uiLoraChatEditText(TFT_eSPI& t);

@@ -117,7 +117,8 @@ a keyboard, it can also **send**.
   nickname, or SQUACHY. Your message appears in the list as YOU.
 - **The channel button**, between BACK and SEND, says which channel you send
   on. Tap it to step to the next one you can send on (channels you added in
-  LORA SETTINGS > CHANNELS included), and round again to the default.
+  LORA SETTINGS > CHANNELS included), and round again to the default. With
+  only one so far, it opens the page to add another.
 - **Private messages (DMs):** the **DMs** tab holds private conversations
   on both networks, and its chip reads PRIVATE. To start one, tap a line in
   the MESHTASTIC tab (it opens a DM with whoever said it), or tap a node's
@@ -171,8 +172,10 @@ tap the one you want.
 
 **CHANNELS** lists the channels it can read and send on. **+ MESHTASTIC** adds
 one by name and base64 key (16 bytes for AES-128 or 32 for AES-256, the kind
-the Meshtastic apps make for a new private channel); **+ MESHCORE** adds a
-`#tag` (no key needed) or a hex key. Tap a channel to send on it, or to remove
+the Meshtastic apps make for a new private channel); **+ MESHCORE** shows
+the open channels people use (`#test`, `#bot`, `#wardriving`, `#emergency` and
+more): the name is the key, so one tap turns one on or off. TYPE ONE there
+takes any other `#tag`, or a name and a hex key. Tap a channel to send on it, or to remove
 one of yours. The built-in ones stay.
 
 **CHATS**

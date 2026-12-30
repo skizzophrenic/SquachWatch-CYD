@@ -6986,11 +6986,29 @@ static void enterLoraHome() {
 #endif
 }
 #if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
+static AppState s_loraSetFrom = AppState::LORA_HOME;   // where BACK goes
 static void enterLoraSettings(bool fresh) {
+    if (fresh) s_loraSetFrom = AppState::LORA_HOME;
     s_backToLora = AppState::CLEAR;
     state = AppState::LORA_SETTINGS;
     transitionStart = millis();
     uiLoraSettingsInit(*canvas, fresh);
+}
+
+// LORA SETTINGS straight at the page a button needs, and back to the button.
+static void openLoraSettingsAt(LoraSetDoor d) {
+    const AppState from = state;
+    enterLoraSettings(true);
+    s_loraSetFrom = from;
+    uiLoraSettingsOpenAt(d, millis());
+}
+// The channel button: the next one, or where to get another.
+static void loraChannelPressed(uint32_t now) {
+    if (!uiLoraChatStepChannel(now)) openLoraSettingsAt(uiLoraChatTab() == 1 ? LoraSetDoor::OPEN_MESHCORE : LoraSetDoor::CHANNELS);
+}
+static void leaveLoraSettings() {
+    if (s_loraSetFrom == AppState::LORA_CHAT) enterLoraChat();
+    else enterLoraHome();
 }
 
 #if defined(WIO_TRACKER_L2_PRO)
@@ -7012,12 +7030,15 @@ static void finishLoraText(bool save, uint32_t now) {
 }
 #endif
 // SEND, on the LORA page and in the chats: ENTER where there are keys, the
-// keyboard where there are none. (With sending off, ENTER says so.)
+// keyboard where there are none. With sending off, the page that turns it on.
 static void loraSendPressed(uint32_t now) {
+    if (!Settings::loraTxDbm()) { openLoraSettingsAt(LoraSetDoor::SENDING); return; }
 #if defined(WIO_TRACKER_L2_PRO)
-    if (Settings::loraTxDbm()) { openLoraText(); return; }
-#endif
+    (void)now;
+    openLoraText();
+#else
     uiLoraChatKey('\n', now);
+#endif
 }
 
 // SQUACHWATCH DETECTIONS on LORA SETTINGS: OFF ON LORA PAGE rests WiFi and
@@ -16370,11 +16391,11 @@ void loop() {
 #endif
 #if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
                     if (hit == LoraChatHit::COMPOSE) { loraSendPressed(now); break; }
+                    if (hit == LoraChatHit::CHANNEL) { loraChannelPressed(now); break; }
 #endif
                     if (hit == LoraChatHit::TAB_MESHTASTIC) uiLoraChatSelect(0);
                     else if (hit == LoraChatHit::TAB_MESHCORE) uiLoraChatSelect(1);
                     else if (hit == LoraChatHit::TAB_DMS) uiLoraChatSelect(2);
-                    else if (hit == LoraChatHit::CHANNEL) uiLoraChatStepChannel(now);
                     else uiLoraChatTap(gestureStartX, gestureStartY, now);
                 }
             }
@@ -16395,7 +16416,7 @@ void loop() {
                     switch (uiLoraHomeHit(*canvas, gestureStartX, gestureStartY)) {
                         case LoraHomeHit::BACK:            enterClear(); break;
                         case LoraHomeHit::SETTINGS:        enterLoraSettings(true); break;
-                        case LoraHomeHit::CHANNEL:         uiLoraChatStepChannel(now); break;
+                        case LoraHomeHit::CHANNEL:         loraChannelPressed(now); break;
                         case LoraHomeHit::COMPOSE:         loraSendPressed(now); break;
                         case LoraHomeHit::TAB_MESHTASTIC:  uiLoraHomeSetTab(0); break;
                         case LoraHomeHit::TAB_MESHCORE:    uiLoraHomeSetTab(1); break;
@@ -16439,7 +16460,7 @@ void loop() {
                 gestureActive = false;
                 if (!gestureMoved && now - gestureDownMs <= TAP_MAX_MS) {
                     lastTouch = now;
-                    if (uiLoraSettingsTap(gestureStartX, gestureStartY, now) == LoraSetHit::BACK) enterLoraHome();
+                    if (uiLoraSettingsTap(gestureStartX, gestureStartY, now) == LoraSetHit::BACK) leaveLoraSettings();
 #if defined(WIO_TRACKER_L2_PRO)
                     else if (uiLoraSettingsEditing()) openLoraText();
 #endif
