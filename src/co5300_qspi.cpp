@@ -59,6 +59,8 @@ void reinit() {
 void writeReg(uint8_t reg, const uint8_t* data, size_t len) {
     if (!s_ready) return;
     wait();
+    // Queued like the pixels, never polled: a polled send right behind a queued
+    // one can wait for the bus for ever (see src/wio_l2.cpp, landed()).
     spi_transaction_ext_t t;
     memset(&t, 0, sizeof t);
     t.base.flags     = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
@@ -75,7 +77,7 @@ void writeReg(uint8_t reg, const uint8_t* data, size_t len) {
         t.base.tx_buffer = tmp;
         t.base.length    = 8 * len;
     }
-    spi_device_polling_transmit(s_dev, &t.base);
+    spi_device_transmit(s_dev, &t.base);
 }
 
 bool begin() {

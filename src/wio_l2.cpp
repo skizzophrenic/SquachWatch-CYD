@@ -55,32 +55,42 @@ const uint8_t INIT[] = {
     0x29, 1, 0x00,                              // on, with the empty byte this chip wants after it
 };
 spi_device_handle_t dev = nullptr;
-spi_transaction_ext_t tx;                       // the one piece on the wire
-bool inFlight = false;
+// What is on the wire: a piece is three sends, its rows, "memory write" and the
+// pixels. EVERYTHING goes through the driver's queue. A polled send right behind
+// a queued one can wait for the bus for ever when the interrupt is on the other
+// core (espressif/esp-idf#18527, fixed there 2026-09-17, not in the IDF this is
+// built with): this board stopped dead that way within minutes, 2026-12-30.
+spi_transaction_ext_t tx[3];
+int onWire = 0;
 uint16_t* fillRun = nullptr;
 int16_t winX0, winX1, winY;
 
 void landed() {
-    if (!inFlight) return;
     spi_transaction_t* done = nullptr;
-    spi_device_get_trans_result(dev, &done, portMAX_DELAY);
-    inFlight = false;
+    for (; onWire; onWire--) spi_device_get_trans_result(dev, &done, portMAX_DELAY);
+}
+bool send(uint8_t cmd, uint8_t r, uint32_t mode, const void* data, size_t len) {
+    spi_transaction_ext_t& t = tx[onWire];
+    memset(&t, 0, sizeof t);
+    t.base.flags = mode | SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
+    t.base.cmd = cmd; t.base.addr = (uint32_t)r << 8;
+    t.command_bits = 8; t.address_bits = 24;
+    t.base.length = 8 * len;
+    if (len && len <= 4) { t.base.flags |= SPI_TRANS_USE_TXDATA; memcpy(t.base.tx_data, data, len); }
+    else t.base.tx_buffer = len ? data : nullptr;
+    const esp_err_t e = spi_device_queue_trans(dev, &t.base, portMAX_DELAY);
+    if (e != ESP_OK) { Serial.printf("[wio] the panel's queue: %d\n", (int)e); return false; }
+    onWire++;
+    return true;
 }
 void reg(uint8_t r, const uint8_t* data = nullptr, size_t len = 0) {
     if (!dev) return;
     landed();
-    spi_transaction_ext_t t;
-    memset(&t, 0, sizeof t);
-    t.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
-    t.base.cmd = 0x02; t.base.addr = (uint32_t)r << 8;
-    t.command_bits = 8; t.address_bits = 24;
     uint8_t tmp[12];                            // INIT is in flash, where DMA can't read
-    if (len) {
-        if (len > sizeof tmp) len = sizeof tmp;
-        memcpy(tmp, data, len);
-        t.base.tx_buffer = tmp; t.base.length = 8 * len;
-    }
-    spi_device_polling_transmit(dev, &t.base);
+    if (len > sizeof tmp) len = sizeof tmp;
+    if (len) memcpy(tmp, data, len);
+    send(0x02, r, 0, tmp, len);
+    landed();
 }
 void span(uint8_t r, int16_t a, int16_t b) {
     const uint8_t v[4] = { (uint8_t)(a >> 8), (uint8_t)a, (uint8_t)(b >> 8), (uint8_t)b };
@@ -99,7 +109,7 @@ bool panelUp() {
     spi_device_interface_config_t d;
     memset(&d, 0, sizeof d);
     d.mode = 3; d.clock_speed_hz = QSPI_HZ; d.spics_io_num = IO_CS;
-    d.flags = SPI_DEVICE_HALFDUPLEX; d.queue_size = 2;
+    d.flags = SPI_DEVICE_HALFDUPLEX; d.queue_size = 3;
     e = spi_bus_add_device(SPI3_HOST, &d, &dev);
     if (e != ESP_OK) { dev = nullptr; Serial.printf("[wio] the panel would not add: %d\n", (int)e); return false; }
     fillRun = (uint16_t*)heap_caps_malloc(FILL_PX * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
@@ -221,18 +231,11 @@ void setWindow(int16_t x, int16_t y, int16_t right, int16_t) {
 bool queuePixels(const uint16_t* wire, size_t count, bool) {
     const int w = winX1 - winX0 + 1;
     if (!up || w <= 0 || !count || count % w || count > MAX_PIXELS) return false;
-    const int rows = count / w;
-    span(0x2B, winY, winY + rows - 1);
-    reg(0x2C);
+    const int rows = count / w, last = winY + rows - 1;
+    const uint8_t at[4] = { (uint8_t)(winY >> 8), (uint8_t)winY, (uint8_t)(last >> 8), (uint8_t)last };
+    landed();
     winY += rows;
-    memset(&tx, 0, sizeof tx);
-    tx.base.flags = SPI_TRANS_MODE_QIO | SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
-    tx.base.cmd = 0x32; tx.base.addr = 0x2C00;
-    tx.command_bits = 8; tx.address_bits = 24;
-    tx.base.tx_buffer = wire; tx.base.length = count * 16;
-    const esp_err_t e = spi_device_queue_trans(dev, &tx.base, portMAX_DELAY);
-    if (e != ESP_OK) { Serial.printf("[wio] the panel's queue: %d\n", (int)e); return false; }
-    return inFlight = true;
+    return send(0x02, 0x2B, 0, at, 4) && send(0x02, 0x2C, 0, nullptr, 0) && send(0x32, 0x2C, SPI_TRANS_MODE_QIO, wire, count * 2);
 }
 void wait() { landed(); }
 // A landscape frame, a row of the panel at a time: for when the push can't.
