@@ -338,7 +338,7 @@ static uint16_t duskAt(int y) {
     const float f = (float)(y - headH()) / (O->yt - headH()); return O->red ? ramp(FIRE, 3, f) : ramp(SKY, 4, f);
 }
 // What he is up to, from when he began it: a few numbers a frame.
-static void surferPrep(float dt) {
+SMALL static void surferPrep(float dt) {
     const auto& u = K->surf; const int z = O->z; const float sc = O->sc = O->wd ? .95f : z > 1 ? 1.7f : O->tall ? .95f : .9f, lag = s_behind * s_rowMs / 1000, PI2 = 6.2832f;
     auto soft = [](float p) { p = clampv(p, 0.f, 1.f); return p * p * (3 - 2 * p); };
     const float q = s_t - u.upAt - lag, p = clampv(q / (u.len * .72f + .01f), 0.f, 1.f), e = soft(p); float ang = 0, drop = 0;
@@ -367,7 +367,7 @@ static void surferPrep(float dt) {
         O->loose = t < 1.9f; O->bang = up < 1 ? t * 11.4f * f : 0; O->brdX = O->gx - (int)(f * 34 * z * up * (1 - home)); O->brdY = O->gy - (int)(sinf(up * 3.1416f) * 46 * z);
         for (int i = 0; i < 9; i++) if (t > .45f && t < 1.9f) { const float b = part(s_t * 1.3f + i * .29f); O->add(O->gx + (int)((hashf(i, 21) - .5f) * 40 * z), O->gy - (int)(b * 9 * z), (b < .5f ? 2 : 1) * z, i % 3 ? WH : CY); }
     } else {
-        if (u.trick == Trick::NONE) O->ang = remainderf(O->ang, PI2);
+        if (u.trick == Trick::NONE) O->ang -= PI2 * lroundf(O->ang / PI2);
         O->ang += (ang - O->ang) * fminf(dt * 16, 1);
     }
     O->flip = turn || fabsf(O->ang) > .04f; s_turning = O->flip;
@@ -513,6 +513,28 @@ static void seaPaint() {
     }
     if (O->sl > 0) { const int16_t *la = K->y2, *lb = K->y2 + w2; for (int k = S.x0 / 2; k < S.x1 / 2; k++) if (lb[k] > s0 && la[k] < s1) S.col2(k * 2, la[k], lb[k], WH); }
 }
+SMALL static void surfSay() {
+    const int W = S.W, z = O->z, y0 = headH(); const auto& u = K->surf; char b[12];
+    // How that went, always in the same place, and what the three buoys make of
+    // it. The one on 6 has never liked anything.
+    const float ago = s_t - u.showAt; const bool shown = u.show != Trick::NONE && ago >= 0 && ago < 2.2f;
+    if (shown && !S.off(y0 + 12 * z, 30 * z)) {
+        static const char* const NAME[] = { "", "PAGE UP", "PAGE DOWN", "DOUBLE CLICK", "TOKEN RING", "HOT SWAP", "SCREEN GRAB", "JUMPED THE SHARK", "UPSIDE DOWNLOAD", "SERIES OF TUBES", "DROPPED PACKET" };
+        const char* const n = NAME[(int)u.show]; const int q = Strip::fits(n, W - 112 * z, z + 1, z), y = y0 + 13 * z; if (u.pts) snprintf(b, sizeof b, "+%u", u.pts); else snprintf(b, sizeof b, "SPLASH");
+        for (int s = 1; s >= 0; s--) { S.tr(n, W - 4 * z + s * z, y + s * z, q, s ? BLK : u.pts ? VY : WH); S.tr(b, W - 4 * z + s * z, y + 9 * q + s * z, q, s ? BLK : CY); }
+    }
+    if (shown) for (int i = 0; i < 3; i++) {
+        const int ch = 1 + 5 * i, x = (int)waveX(2407 + 5 * ch); const float t = ago - .3f - i * .14f; if (t <= 0 || t > 1.5f || !seen(2407 + 5 * ch) || S.miss(x - 9 * z, 18 * z)) continue;
+        const float up = fminf(fminf(t * 7, 1), (1.5f - t) * 7); const int y = O->buoy[i] - 13 * z - (int)(up * 15 * z); if (S.off(y, 32 * z)) continue;
+        const int n = u.show == Trick::WET ? (i == 0 ? 1 : i == 1 ? 0 : 10) : i == 1 ? 2 + (int)(hashf(u.turn, 41) * 2.9f) : 7 + (int)(hashf(u.turn, 40 + i) * 3.9f);
+        S.r(x - z / 2, y + 12 * z, z, O->buoy[i] - y - 12 * z, WH); S.r(x - 8 * z, y, 16 * z, 12 * z, WH); S.o(x - 8 * z, y, 16 * z, 12 * z, BLK); snprintf(b, sizeof b, "%d", n); S.tc(b, x, y + 2 * z, z, BLK);
+    }
+}
+SMALL static void surfScore(int x, int y) {
+    const int W = S.W, z = O->z, y0 = headH(); const auto& u = K->surf; char b[24];
+    const float got = (s_t - u.gotAt) / .9f; if (u.got && got >= 0 && got < 1) { snprintf(b, sizeof b, "+%u", u.got); const int gyy = y - (int)((40 + 22 * got) * z), least = y0 + 33 * z; S.tc(b, x + (x > W / 2 ? -34 : 34) * z, gyy < least ? least : gyy, 2 * z, u.got > 10 ? CY : VY); }
+    if (!S.off(y0 + 3 * z, 8 * z)) { snprintf(b, sizeof b, "SCORE %lu", (unsigned long)u.score); S.t(b, 4 * z, y0 + 3 * z, z, VY); snprintf(b, sizeof b, "BIGGEST AIR %d FT", (int)(u.best * .6f + .5f)); S.tr(b, W - 4 * z, y0 + 3 * z, z, CY); }
+}
 static void wavePaint() {
     const int W = S.W, z = O->z, y0 = headH(), y1 = S.H - barH(), yb = O->yb, yt = O->yt; char b[40];
     // dusk, as far down as the sea leaves it
@@ -538,20 +560,7 @@ static void wavePaint() {
         const int x = 3 * z;                          // always here: only a jump takes him up this far, and he goes in front
         S.a(x, y, w, 20 * z, BLK, 22); S.o(x, y, w, 20 * z, WH); S.t(b, x + 3 * z, y + 2 * z, z, VY); S.t(c, x + 3 * z, y + 11 * z, z, WH);
     }
-    // How that went, always in the same place, and what the three buoys make of
-    // it. The one on 6 has never liked anything.
-    const float ago = s_t - u.showAt; const bool shown = u.show != Trick::NONE && ago >= 0 && ago < 2.2f;
-    if (shown && !S.off(y0 + 12 * z, 30 * z)) {
-        static const char* const NAME[] = { "", "PAGE UP", "PAGE DOWN", "DOUBLE CLICK", "TOKEN RING", "HOT SWAP", "SCREEN GRAB", "JUMPED THE SHARK", "UPSIDE DOWNLOAD", "SERIES OF TUBES", "DROPPED PACKET" };
-        const char* const n = NAME[(int)u.show]; const int q = Strip::fits(n, W - 112 * z, z + 1, z), y = y0 + 13 * z; if (u.pts) snprintf(b, sizeof b, "+%u", u.pts); else snprintf(b, sizeof b, "SPLASH");
-        for (int s = 1; s >= 0; s--) { S.tr(n, W - 4 * z + s * z, y + s * z, q, s ? BLK : u.pts ? VY : WH); S.tr(b, W - 4 * z + s * z, y + 9 * q + s * z, q, s ? BLK : CY); }
-    }
-    if (shown) for (int i = 0; i < 3; i++) {
-        const int ch = 1 + 5 * i, x = (int)waveX(2407 + 5 * ch); const float t = ago - .3f - i * .14f; if (t <= 0 || t > 1.5f || !seen(2407 + 5 * ch) || S.miss(x - 9 * z, 18 * z)) continue;
-        const float up = fminf(fminf(t * 7, 1), (1.5f - t) * 7); const int y = O->buoy[i] - 13 * z - (int)(up * 15 * z); if (S.off(y, 32 * z)) continue;
-        const int n = u.show == Trick::WET ? (i == 0 ? 1 : i == 1 ? 0 : 10) : i == 1 ? 2 + (int)(hashf(u.turn, 41) * 2.9f) : 7 + (int)(hashf(u.turn, 40 + i) * 3.9f);
-        S.r(x - z / 2, y + 12 * z, z, O->buoy[i] - y - 12 * z, WH); S.r(x - 8 * z, y, 16 * z, 12 * z, WH); S.o(x - 8 * z, y, 16 * z, 12 * z, BLK); snprintf(b, sizeof b, "%d", n); S.tc(b, x, y + 2 * z, z, BLK);
-    }
+    surfSay();
     // a buoy on each channel, sharks round the camera
     for (int i = 0; i < 3; i++) { const int ch = 1 + 5 * i, y = O->buoy[i]; if (S.off(y - 15 * z, 19 * z) || !seen(2407 + 5 * ch)) continue; const int x = (int)waveX(2407 + 5 * ch); if (S.miss(x - 8 * z, 16 * z)) continue; snprintf(b, sizeof b, "%d", ch); const int w = Strip::tw(b, z); S.tri(x - 6 * z, y, x + 6 * z, y, x, y - 15 * z, ACC3[i]); S.r(x - 7 * z, y, 14 * z, 3 * z, WH); S.r(x - w / 2 - z, y - 10 * z, w + z, 9 * z, BLK); S.tc(b, x, y - 9 * z, z, WH); }
     if (wet && verdict().kind == Kind::STEADY && seen(verdict().mhz)) for (int i = 0; i < 3; i++) { const float o = i * 2.1f + s_t * 1.1f; const int x = (int)(waveX(verdict().mhz) + sinf(o) * 20 * z), y = frontY(x) + 2 * z, d = cosf(o) > 0 ? z : -z; S.tri(x - 6 * d, y, x + 5 * d, y, x + 3 * d, y - 11 * z, rgb(90, 100, 130)); S.r(x - 9 * z, y, 18 * z, z, WH); }
@@ -564,8 +573,7 @@ static void wavePaint() {
     if (O->loose) turned(O->brdX, O->brdY + y - O->gy, O->bang, O->bcw, -30 * z, 30 * z, -2.5f * z, 2.5f * z, 31 * z, [z](uint16_t& o, int u, int v) { const int j = abs(v / z - 2); if (u >= j * 5 * z && u < (60 - j * 5) * z) o = wireOrder(j ? VP : VY); });
     else if (!S.off(y - 11 * z, 23 * z) && !S.miss(x - 30 * z, 60 * z)) for (int d = -30; d < 30; d += 3) { int h = (int)lroundf((d + 1.5f) * z * O->tilt); if (h > yb + 2 * z - y) h = yb + 2 * z - y; for (int j = -2; j <= 2; j++) if (d >= -30 + abs(j) * 5 && d + 3 <= 30 - abs(j) * 5) S.r(x + d * z, y + h + j * z, 3 * z, z, j == 0 ? VY : VP); }
     for (int i = 0; i < O->dots; i++) { const auto& d = O->dot[i]; if (d.y < S.y1 && d.y + d.s > S.y0 && d.x < S.x1 && d.x + d.s > S.x0) S.r(d.x, d.y, d.s, d.s, d.c); }
-    const float got = (s_t - u.gotAt) / .9f; if (u.got && got >= 0 && got < 1) { snprintf(b, sizeof b, "+%u", u.got); const int gyy = y - (int)((40 + 22 * got) * z), least = y0 + 33 * z; S.tc(b, x + (x > W / 2 ? -34 : 34) * z, gyy < least ? least : gyy, 2 * z, u.got > 10 ? CY : VY); }
-    if (!S.off(y0 + 3 * z, 8 * z)) { snprintf(b, sizeof b, "SCORE %lu", (unsigned long)u.score); S.t(b, 4 * z, y0 + 3 * z, z, VY); snprintf(b, sizeof b, "BIGGEST AIR %d FT", (int)(u.best * .6f + .5f)); S.tr(b, W - 4 * z, y0 + 3 * z, z, CY); }
+    surfScore(x, y);
     head("SURF REPORT");
     // the report
     if (S.off(y1 - O->ft, O->ft)) return;

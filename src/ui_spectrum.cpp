@@ -18,6 +18,7 @@
 #if defined(ESP32)
 #pragma GCC optimize("O2")
 #endif
+#define SMALL __attribute__((noinline, optimize("Os")))      // for what is worked out once a picture, or is only words
 using namespace SpectrumModel;
 namespace Sig = SpectrumSigs;
 using SK = SpectrumSigs::Kind;
@@ -215,43 +216,7 @@ static void keep(const char* k, uint8_t v) { Preferences p; if (p.begin(NVS_NS, 
 static bool known(uint16_t key) { for (int i = 0; i < s_knownN; i++) if (Sig::same(K->known[i], key)) return true; return false; }
 static void watchFrom(uint32_t now) { s_watchAt = now | 1; s_knownN = 0; }
 
-void uiSpectrumPushRow(uint32_t now) {
-    s_now = now;
-    if (!K || V.hold) return;
-    if (s_tick && now - s_tick < 500) s_rowMs = clampv(s_rowMs + ((float)(now - s_tick) - s_rowMs) * .08f, 20.f, 400.f);
-    s_n++; s_t = now / 1000.f; s_tick = now; s_behind = fminf(s_behind + 1, 3);
-    const uint8_t* lv = level(); const uint8_t* pk = peak();
-    for (int b = 0; b < BINS; b++) {
-        K->sm[b] = (uint16_t)(K->sm[b] + ((int)(pk[b] << 8) - (int)K->sm[b]) * 7 / 32);
-        const int v = K->sm[b] >> 8; K->smv[b] = (uint8_t)(v > 100 ? 100 : v);
-        if (K->smv[b] >= K->top[b]) K->top[b] = K->smv[b]; else if (!(s_n & 15) && K->top[b]) K->top[b]--;
-    }
-    s_histHead = (s_histHead + s_histN - 1) % s_histN; if (s_histHave < s_histN) s_histHave++;
-    uint8_t* row = s_hist + (size_t)HC / 2 * s_histHead;
-    for (int c = 0; c < HC; c += 2) {
-        auto q = [&](int i) { int v = lv[2 * i] > lv[2 * i + 1] ? lv[2 * i] : lv[2 * i + 1]; v /= 7; return v > 15 ? 15 : v; };
-        row[c >> 1] = (uint8_t)(q(c) << 4 | q(c + 1));
-    }
-    if (s_n % SET == 0) {
-        const uint8_t* old = s_ridgeHave ? ridgeRow(0) : nullptr;
-        s_ridgeHead = (s_ridgeHead + s_ridgeN - 1) % s_ridgeN; if (s_ridgeHave < s_ridgeN) s_ridgeHave++;
-        uint8_t* q = s_ridge + (size_t)RC * s_ridgeHead;
-        for (int i = 0; i < RC; i++) {
-            int sum = 0, n = 0;
-            for (int b = i * 4 - 4; b <= i * 4 + 7; b++) if (b >= 0 && b < BINS) { sum += K->smv[b]; n++; }
-            q[i] = (uint8_t)(old ? (sum / n * 3 + old[i] * 2) / 5 : sum / n);      // a swell, not a splash
-            // What this stretch usually does: learned fast at first, then over minutes.
-            if (s_n < 240) K->usual[i] = (uint8_t)(K->usual[i] + ((int)q[i] - K->usual[i]) / (s_n < 60 ? 2 : 6));
-            else if (s_n % 48 == 0 && K->usual[i] != q[i]) K->usual[i] = (uint8_t)(K->usual[i] + (q[i] > K->usual[i] ? 1 : -1));
-        }
-    }
-    sweepRow(now);
-    if (!s_watchAt) watchFrom(now);
-    // Everyone heard in the first fifteen seconds of a watch was here already.
-    if (now - s_watchAt < 15000) for (int i = 0; i < Sig::count(); i++) {
-        const uint16_t k = Sig::key(Sig::at(i));
-        if (!known(k) && s_knownN < Sig::MAX * 2) K->known[s_knownN++] = k;
-    }
+SMALL static void surferRow() {
     // The surfer: he rides the busiest channel, and goes for the coins that come
     // in near it. A coin is a hopper heard, on the wave that was new just then.
     auto& u = K->surf; const uint32_t id = s_n / SET; const int deep = seaDeep();
@@ -306,6 +271,45 @@ void uiSpectrumPushRow(uint32_t now) {
         }
     }
     u.hx[s_n & 3] = u.x; u.hy[s_n & 3] = u.y;
+}
+void uiSpectrumPushRow(uint32_t now) {
+    s_now = now;
+    if (!K || V.hold) return;
+    if (s_tick && now - s_tick < 500) s_rowMs = clampv(s_rowMs + ((float)(now - s_tick) - s_rowMs) * .08f, 20.f, 400.f);
+    s_n++; s_t = now / 1000.f; s_tick = now; s_behind = fminf(s_behind + 1, 3);
+    const uint8_t* lv = level(); const uint8_t* pk = peak();
+    for (int b = 0; b < BINS; b++) {
+        K->sm[b] = (uint16_t)(K->sm[b] + ((int)(pk[b] << 8) - (int)K->sm[b]) * 7 / 32);
+        const int v = K->sm[b] >> 8; K->smv[b] = (uint8_t)(v > 100 ? 100 : v);
+        if (K->smv[b] >= K->top[b]) K->top[b] = K->smv[b]; else if (!(s_n & 15) && K->top[b]) K->top[b]--;
+    }
+    s_histHead = (s_histHead + s_histN - 1) % s_histN; if (s_histHave < s_histN) s_histHave++;
+    uint8_t* row = s_hist + (size_t)HC / 2 * s_histHead;
+    for (int c = 0; c < HC; c += 2) {
+        auto q = [&](int i) { int v = lv[2 * i] > lv[2 * i + 1] ? lv[2 * i] : lv[2 * i + 1]; v /= 7; return v > 15 ? 15 : v; };
+        row[c >> 1] = (uint8_t)(q(c) << 4 | q(c + 1));
+    }
+    if (s_n % SET == 0) {
+        const uint8_t* old = s_ridgeHave ? ridgeRow(0) : nullptr;
+        s_ridgeHead = (s_ridgeHead + s_ridgeN - 1) % s_ridgeN; if (s_ridgeHave < s_ridgeN) s_ridgeHave++;
+        uint8_t* q = s_ridge + (size_t)RC * s_ridgeHead;
+        for (int i = 0; i < RC; i++) {
+            int sum = 0, n = 0;
+            for (int b = i * 4 - 4; b <= i * 4 + 7; b++) if (b >= 0 && b < BINS) { sum += K->smv[b]; n++; }
+            q[i] = (uint8_t)(old ? (sum / n * 3 + old[i] * 2) / 5 : sum / n);      // a swell, not a splash
+            // What this stretch usually does: learned fast at first, then over minutes.
+            if (s_n < 240) K->usual[i] = (uint8_t)(K->usual[i] + ((int)q[i] - K->usual[i]) / (s_n < 60 ? 2 : 6));
+            else if (s_n % 48 == 0 && K->usual[i] != q[i]) K->usual[i] = (uint8_t)(K->usual[i] + (q[i] > K->usual[i] ? 1 : -1));
+        }
+    }
+    sweepRow(now);
+    if (!s_watchAt) watchFrom(now);
+    // Everyone heard in the first fifteen seconds of a watch was here already.
+    if (now - s_watchAt < 15000) for (int i = 0; i < Sig::count(); i++) {
+        const uint16_t k = Sig::key(Sig::at(i));
+        if (!known(k) && s_knownN < Sig::MAX * 2) K->known[s_knownN++] = k;
+    }
+    surferRow();
 }
 
 // ---- the band under each column ----
