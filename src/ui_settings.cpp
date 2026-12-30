@@ -1,5 +1,6 @@
 // SquachWatch-CYD — settings screen implementation
 #include "ui_settings.h"
+#include "daily_recap.h"
 #include "log_share.h"
 #include "sd_save.h"
 #include "ui_ask.h"
@@ -154,6 +155,7 @@ static const SettingsRow ALL_ROWS[] = {
     // The owner's own WiFi names, between what the board filters out and
     // what it has been told to ignore.
     SettingsRow::MY_ALERTS,
+    SettingsRow::DAILY_RECAP,
     SettingsRow::IGNORED_DEVICES,
 #if defined(SENSE_CYD_APP)
     // Beside what the detector listens for: what the board's radio senses
@@ -2053,6 +2055,10 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             snprintf(valBuf, valBufN, "%u", (unsigned)MyAlerts::count());
             value = valBuf;
             break;
+        case SettingsRow::DAILY_RECAP:
+            label = "DAILY RECAP";
+            value = DailyRecap::label();
+            break;
         case SettingsRow::IGNORED_DEVICES:
             // "IGNORED DEVICES" is the destination screen's title; the row
             // itself is shortened for the same reason TYPE FILTER above is
@@ -2563,6 +2569,7 @@ static bool rowIsDefault(SettingsRow r) {
         case SettingsRow::UPDATE_CHECK:   return Settings::updateCheck();
         case SettingsRow::SD_SAVE:        return Settings::sdSave();
         case SettingsRow::NEWS_FEED:      return !Settings::newsFeed();
+        case SettingsRow::DAILY_RECAP:    return DailyRecap::hour() == 0;
         case SettingsRow::WATCH_QUIET_TAGS: return Settings::quietTrackers();
 #if SQW_SOUND_ROWS
         case SettingsRow::SOUND_MODE:     return Settings::soundMode() == 0;
@@ -2600,6 +2607,7 @@ static void resetRow(SettingsRow r) {
         case SettingsRow::UPDATE_CHECK:   if (!rowIsDefault(r)) Settings::toggleUpdateCheck(); break;
         case SettingsRow::SD_SAVE:        if (!rowIsDefault(r)) Settings::toggleSdSave(); break;
         case SettingsRow::NEWS_FEED:      if (!rowIsDefault(r)) Settings::toggleNewsFeed(); break;
+        case SettingsRow::DAILY_RECAP:    while (!rowIsDefault(r) && guard++ < 8) DailyRecap::cycleHour(); break;
         case SettingsRow::WATCH_QUIET_TAGS: if (!rowIsDefault(r)) Settings::toggleQuietTrackers(); break;
 #if SQW_SOUND_ROWS
         case SettingsRow::SOUND_MODE:     while (!rowIsDefault(r) && guard++ < 4) Settings::cycleSoundMode(); break;

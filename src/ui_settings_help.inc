@@ -21,6 +21,7 @@ static const RowHelp HELP[] = {
     { SettingsRow::DETECTION_FILTER, "Turn off kinds you never want to see",
       "A kind you turn off is ignored completely: no alert, and nothing in the LOG. To keep the LOG and only cut alerts, use ALERT FILTER instead." },
     { SettingsRow::MY_ALERTS, "WiFi names of your own to alert on", nullptr },
+    { SettingsRow::DAILY_RECAP, "The last 24 hours by kind, at this hour", nullptr },
     { SettingsRow::IGNORED_DEVICES, "Devices you hushed. Let them back in here", nullptr },
 #if SQW_SOUND_ROWS
     { SettingsRow::SOUND, "What it plays, how loud and how often", nullptr },

@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include "detection.h"
 
+// The LOG on one kind only (DAILY RECAP's rows); uiLogInit() without
+// back clears it.
+void uiLogSetType(DetectionType t);
 void uiLogInit(TFT_eSPI& t, bool back = false);   // back: from a row's card, the list where it was
 void uiLogLeave();                   // from loop() whenever the LOG is not up: lets its index go
 void uiLogTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng);

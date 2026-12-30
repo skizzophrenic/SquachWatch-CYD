@@ -146,7 +146,7 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_spectrum.cpp \
             $(SRC)/spectrum_model.cpp $(SRC)/spectrum_sigs.cpp \
             $(SRC)/ui_outfit.cpp \
-            $(SRC)/ui_outfit_unlock.cpp \
+            $(SRC)/ui_outfit_unlock.cpp $(SRC)/daily_recap.cpp \
             $(SRC)/ignore_list.cpp \
             $(SRC)/ui_ignorelist.cpp $(SRC)/ui_watchlist.cpp $(SRC)/ui_notice.cpp $(SRC)/ui_busy.cpp $(SRC)/ui_battery.cpp $(SRC)/say_hi.cpp $(SRC)/ui_sayhi.cpp $(SRC)/plain_words.cpp $(SRC)/police_card.cpp $(SRC)/card_text.cpp \
             $(SRC)/ui_detfilter.cpp \

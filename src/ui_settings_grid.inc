@@ -26,7 +26,7 @@ static const char* const NAME[TILES] = { "ALERTS", "SQUACHY", "SCREEN", "TOOLS",
 // Every row, by button. BACK ends one. A row is in one place only; the pages
 // some of them open are the lists' own (DESK_ROWS, SOUND_ROWS...).
 static const SettingsRow ROWS[] = {
-    SettingsRow::TURNED_OFF, SettingsRow::DETECTION_FILTER, SettingsRow::CONFIDENCE, SettingsRow::WATCH_TARGET, SettingsRow::MY_ALERTS,
+    SettingsRow::TURNED_OFF, SettingsRow::DETECTION_FILTER, SettingsRow::CONFIDENCE, SettingsRow::WATCH_TARGET, SettingsRow::MY_ALERTS, SettingsRow::DAILY_RECAP,
     SettingsRow::IGNORED_DEVICES, SettingsRow::AUTO_QUIET,
 #if !defined(TWATCH_S3)
     SettingsRow::ALERT_CARD,
