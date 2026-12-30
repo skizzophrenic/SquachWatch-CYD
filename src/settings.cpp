@@ -740,6 +740,15 @@ void load() {
     s_background = (Background)s_prefs.getUChar("bg", (uint8_t)Background::SYNTHWAVE);
     if ((uint8_t)s_background >= BACKGROUND_COUNT) s_background = Background::DIGITAL;
     s_inverted   = s_prefs.getBool("inv", false);
+#if defined(WIO_TRACKER_L2_PRO)
+    // This board used to start with every colour inverted, and turning INVERT
+    // on was the cure. It starts right now, so an INVERT saved before that is
+    // let go, once.
+    if (!s_prefs.getBool("invok", false)) {
+        if (s_inverted) { s_inverted = false; s_prefs.putBool("inv", false); }
+        s_prefs.putBool("invok", true);
+    }
+#endif
     s_rgbSwapped = s_prefs.getBool("rgbswap", false);
     s_colorChecked = s_prefs.getBool("colorchk", false);
 #if defined(TAB5)

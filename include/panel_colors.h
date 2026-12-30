@@ -35,7 +35,11 @@ constexpr bool PANEL_NEEDS_INVERSION = true;
 // Confirmed on the stick 2026-10-04.
 constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(WIO_TRACKER_L2_PRO)
-constexpr bool PANEL_NEEDS_INVERSION = true;
+// Inversion OFF (0x20). LovyanGFX's NV3031B driver ignores its own config's
+// `invert`, so Meshtastic, which sets it, runs this panel with inversion off
+// too. true here sent 0x21: every colour inverted, seen on a real board
+// 2026-12-30.
+constexpr bool PANEL_NEEDS_INVERSION = false;
 #elif defined(WS_S3_35B)
 // Waveshare's AXS15231B sequence leaves inversion off (invertDisplay(false)).
 // A 3.5B owner reports the colours look right with it off (#177).

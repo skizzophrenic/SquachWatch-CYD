@@ -34,7 +34,7 @@ public:
         p.pin_rst = -1;
         p.memory_width = p.panel_width = PANEL_W;
         p.memory_height = p.panel_height = PANEL_H;
-        p.invert = true;
+        // p.invert does nothing on this panel: see include/panel_colors.h.
         p.rgb_order = true;
         p.bus_shared = false;
         lcd.config(p);
