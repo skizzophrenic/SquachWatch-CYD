@@ -143,7 +143,7 @@ scroll, or MORE for the next page; tap a row to change it.
 | **CUSTOM** | A frequency of your own, for a mesh that is not on its network's standard spot (Meshtastic's override frequency, or a MeshCore group's own radio settings). Type `915.0`, or `915.0 250 11 5` for MHz, bandwidth in kHz, spreading factor and coding rate; empty turns it off. Both networks listen and send there. It must sit inside the region's band (EU 863–870, US 902–928, AU 915–928, TW 920–925 MHz) |
 | **TX POWER** | OFF, 10, 20 or 22 dBm, the same setting as LORA TX. OFF means the chats cannot send |
 | **HOPS** | How many times a Meshtastic message you send may be relayed, 1 to 7 (3 is stock) |
-| **REGION** | AUTO (from the time zone), EU, US, AU or TW. Takes effect at the next restart |
+| **REGION** | AUTO (from the time zone), EU, US, AU or TW. Takes effect at the next restart. A new board has no time zone yet, so AUTO starts it on Europe's band: the LORA page says so until you set either one |
 | **CHANNELS** | The channels the T-Deck can read and send on. **+ MESHTASTIC** adds one by name and base64 key (16 bytes for AES-128 or 32 for AES-256, the kind the Meshtastic apps make for a new private channel); **+ MESHCORE** adds a `#tag` (no key needed) or a hex key. REMOVE takes one of yours off; BUILT IN ones stay |
 | **NAME** | Your name on both networks. Empty means the default (squad nickname, or SQUACHY) |
 | **SHORT NAME** | Meshtastic's four letters |

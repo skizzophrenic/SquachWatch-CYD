@@ -1014,6 +1014,10 @@ void drawChats(TFT_eSPI& t, uint32_t now) {
     if (!s_pKept[c]) {
         small(t, 10, CHAT_ROWS_Y + 4, c == 2 ? "no private messages yet: tap a Meshtastic line to start one"
                                      : c ? "no MeshCore messages yet" : "no Meshtastic messages yet", dim(Theme::WHITE, 120));
+        // REGION on AUTO goes by the time zone, and a new board has none: it
+        // listens to Europe's band, wherever it is, and hears nobody.
+        if (c < 2 && Settings::loraRegion() == 0 && !strcmp(Settings::timeZoneName(), "UTC") && Lora::region() == Lora::REGION_EU)
+            small(t, 10, CHAT_ROWS_Y + 16, "On Europe's band. Not there? LORA SETTINGS, REGION", Theme::AMBER);
         return;
     }
     for (uint8_t i = 0; i < s_pKept[c]; i++) {
