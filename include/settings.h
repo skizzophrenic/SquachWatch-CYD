@@ -375,7 +375,7 @@ namespace Settings {
     void       cycleCpuMhz();
 
     // The watch's two battery knobs, both only while POWER SAVER is on.
-    // BLE LISTEN: how much of each 100 ms the Bluetooth receiver is open,
+    // BLE LISTEN: how much of the time the Bluetooth receiver is open,
     // 25, 50 or 75 percent. The receiver is the watch's whole battery story
     // (about 100 mA whenever it is open), and a tracker announcing itself
     // every second or two is still caught within seconds at 25. Off the

@@ -411,10 +411,22 @@ void radioReport(bool withScan) {
     esp_wifi_set_channel(ch ? ch : 1, WIFI_SECOND_CHAN_NONE);
 #endif
 }
-static volatile uint8_t s_windowReq = 0;   // a WINDOW command waiting for the next restart
+// How long one turn of the Bluetooth scan is, in ms. The WiFi sniffer hears in what is left of it.
+//
+// A router says its name every 102.4 ms. The turn used to be 100, near enough to walk in step with
+// that: a router whose beacon fell in Bluetooth's part of the turn stayed there for three seconds
+// at a time, and the sniffer had moved on by then. At 85 each beacon lands 17 ms further along, so
+// the second or third falls in WiFi's part whatever the first did. Measured on a 2.8" CYD on
+// 2026-12-30, the same quarter of the radio's time for WiFi both ways, 14 goes of 8 seconds each:
+// 6.4 different routers heard in 8 s at 100, 14.1 at 85; 10.8 WiFi devices of any kind and 15.6;
+// Bluetooth 7.5 and 7.9. On an ESP32-S3, 9 goes each: 9.6 routers and 14.6, Bluetooth 12.4 and 12.6.
+// 75, 60, 120 and 130 ms did as well. What it must not be is a near neighbor of 102.4 or half of it.
+static const uint8_t SCAN_TURN_MS = 85;
+static uint16_t scanMs(uint8_t percent) { const uint16_t ms = (uint16_t)((SCAN_TURN_MS * percent + 50) / 100); return ms ? ms : 1; }
+static volatile uint8_t s_windowReq = 0;   // a WINDOW command waiting for the next restart, percent of the turn
 static bool             s_windowPending = false;
 void setScanWindow(uint8_t w) { if (w >= 1 && w <= 100) { s_windowReq = w; s_windowPending = true; } }
-static uint8_t s_baseWindow = 75;   // matches the setWindow(75) at init
+static uint8_t s_baseWindow = 75;   // matches the setWindow at init
 static bool    s_boosted    = false;
 void setScanWindowBase(uint8_t w) {
     if (w < 1 || w > 100 || w == s_baseWindow) return;
@@ -426,10 +438,10 @@ void setScanBoost(bool on) {
     setScanWindow(on ? 99 : s_baseWindow);
 }
 // BENCH: INTERVAL N (ms), with the window in the same message; see scanFlushOnHost.
-static volatile uint16_t s_intervalReq = 0;
+static volatile uint16_t s_intervalReq = 0, s_windowMsReq = 0;
 void setScanInterval(uint16_t ms, uint8_t w) {
     if (ms < 20 || ms > 1000 || w < 1 || w > ms) return;
-    s_intervalReq = ms; s_windowReq = w; s_windowPending = true;
+    s_intervalReq = ms; s_windowMsReq = w; s_windowPending = true;
 }
 static volatile uint8_t s_scanPin = 0;   // 0 auto, 1 active, 2 passive -- the bench's say
 void setScanPin(uint8_t pin) { s_scanPin = pin > 2 ? 0 : pin; }
@@ -1331,7 +1343,7 @@ bool DetectionEngine::init() {
     // comes once the rate of adverts says the room can afford it -- see
     // scanModeTick() below.
     scan->setActiveScan(false);
-    scan->setInterval(100);
+    scan->setInterval(SCAN_TURN_MS);
     // The Bluetooth scan and the WiFi sniffer share one radio, and the scan
     // window is the share. Measured on the bench 2026-09-15, four minutes each
     // at the same spot: window 99 gave 44 WiFi frames and 2641 adverts, 75 gave
@@ -1339,7 +1351,8 @@ bool DetectionEngine::init() {
     // the sniffer was deaf -- one frame a second in a house with a router
     // beaconing ten times a second -- and 75 buys it twenty times that for a
     // dip in adverts inside run-to-run noise. 50 costs half the adverts.
-    scan->setWindow(75);
+    // (Percent. The turn itself was 100 ms then; see SCAN_TURN_MS.)
+    scan->setWindow(scanMs(75));
     scan->setDuplicateFilter(false);
     // How long an active scan waits for a device's reply before reporting
     // it as it is and letting its record go. The library's default is the
@@ -1792,7 +1805,8 @@ static void scanFlushOnHost(struct ble_npl_event*) {
     const uint32_t nowMs = millis();
     (void)nowMs;
     if (s_intervalReq) { scan->setInterval(s_intervalReq); s_intervalReq = 0; }
-    if (s_windowReq) { scan->setWindow(s_windowReq); s_windowReq = 0; }
+    if (s_windowReq) { scan->setWindow(scanMs(s_windowReq)); s_windowReq = 0; }
+    if (s_windowMsReq) { scan->setWindow(s_windowMsReq); s_windowMsReq = 0; }
     const bool passive = s_wantPassive;
     if (passive != s_passiveNow) { scan->setActiveScan(!passive); s_passiveNow = passive; }
 #if SQW_BT5
