@@ -42,8 +42,10 @@ bool     s_lutReady = false;
 // at (row, x) and (row, x+1) are one aligned 16-bit load, so a pair costs the
 // same strided walk as a column would. Columns outside the frame hash as 0.
 const int32_t MAX_PAIRS = TAB5_LOGICAL_W / 2 + 1;
-uint32_t s_pairHash[MAX_PAIRS];
-bool     s_valid = false;
+// One set for each of the two pictures (Tab5Panel::hidden()): what a column is
+// compared with is what that picture holds, not what the glass shows.
+uint32_t s_pairHash[2][MAX_PAIRS];
+bool     s_valid[2] = { false, false };
 const uint8_t* s_lastSrc = nullptr;
 int32_t  s_lastW = 0, s_lastH = 0;
 uint32_t s_pushCount = 0;
@@ -113,21 +115,25 @@ void begin() {
     invalidate();
 }
 
-void invalidate() { s_valid = false; }
+void invalidate() { s_valid[0] = s_valid[1] = false; }
 int32_t lastRows() { return s_lastRows; }
 
 bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
     if (!Tab5Panel::up() || !src || !s_lutReady) return false;
     if (w <= 0 || h <= 0 || h > TAB5_LOGICAL_H) return false;
     if (src != s_lastSrc || w != s_lastW || h != s_lastH) {
-        s_valid = false;
+        invalidate();
         s_lastSrc = src; s_lastW = w; s_lastH = h;
     }
-    // Every 64th push goes out whole, so a hash collision cannot leave a
-    // wrong column on the panel for the rest of the session.
-    const bool full = !s_valid || (s_pushCount % 64) == 0;
+    int k = 0;
+    uint8_t* const fb = reinterpret_cast<uint8_t*>(Tab5Panel::hidden(k));
+    uint32_t* const rec = s_pairHash[k];
+    const bool full = !s_valid[k];
     const bool flip = Tab5Panel::flipped();
-    s_pushCount++;
+    // A few columns go out whatever they hold, across the screen and round
+    // again, so a hash collision cannot leave a wrong one there for the rest
+    // of the session. (That was a whole picture every 64th push, and a hitch.)
+    const int32_t AGAIN = 5, turn = (int32_t)(s_pushCount++ / 2 * AGAIN % MAX_PAIRS);
     // The film for this push, if the show handed one: its row and column maps (frame -> picture).
     s_filmOn = false;
     {
@@ -140,7 +146,6 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
         }
     }
 
-    uint8_t* const fb = reinterpret_cast<uint8_t*>(Tab5Panel::frameBuffer());
     const uint32_t lineBytes = Tab5Panel::lineBytes();
     int32_t rows = 0;
     int32_t runStart = -1, runRows = 0;   // the native rows written since the last sync
@@ -154,8 +159,8 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
         const uint32_t hsh = pairHash(src + fx, w, h, two);
         // A film plays over columns whose 8-bit frame never changes (the key stays the key), so they always go out.
         const bool inFilm = s_filmOn && fx + 1 >= s_film.x0 && fx < s_film.x0 + s_film.dw;
-        const bool changed = full || inFilm || pi >= MAX_PAIRS || hsh != s_pairHash[pi];
-        if (pi < MAX_PAIRS) s_pairHash[pi] = hsh;
+        const bool changed = full || inFilm || pi >= MAX_PAIRS || hsh != rec[pi] || (pi >= turn && pi < turn + AGAIN);
+        if (pi < MAX_PAIRS) rec[pi] = hsh;
         if (!changed) { flush(); continue; }
         for (int32_t c = fx; c < fx + (two ? 2 : 1); c++) {
             const int32_t lx = x + c;
@@ -172,7 +177,8 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
         }
     }
     flush();
-    s_valid = true;
+    Tab5Panel::show();
+    s_valid[k] = true;
     s_lastRows = rows;
     return true;
 }
@@ -182,16 +188,18 @@ bool push(const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
 // framebuffer is the slowest memory on the board.
 void strip565(int32_t y, int32_t w, int32_t n, const uint16_t* px) {
     static const int32_t TILE = 16, TX = TAB5_LOGICAL_W / TILE, TY = 24;
-    static uint32_t s_tile[TY][TX];
+    static uint32_t s_tile[2][TY][TX];                        // a set for each of the two pictures, as in push()
     static bool     s_dirty[TX];
     static uint32_t s_pic = 0;
-    uint8_t* const fb = reinterpret_cast<uint8_t*>(Tab5Panel::frameBuffer());
+    static int      k = 0;
+    static uint8_t* fb = nullptr;
+    if (y == 0) fb = reinterpret_cast<uint8_t*>(Tab5Panel::hidden(k));
     if (!fb || !px || y < 0 || n <= 0 || y + n > TAB5_LOGICAL_H || w != TAB5_LOGICAL_W) return;
     const uint32_t lineBytes = Tab5Panel::lineBytes();
     const bool flip = Tab5Panel::flipped();
     const int32_t row = y / n < TY ? y / n : TY - 1;
     if (y == 0) { memset(s_dirty, 0, sizeof s_dirty); s_pic++; }
-    const bool full = y / n >= TY || (s_pic & 63) == 1;       // now and then the lot, as push() does
+    const bool full = y / n >= TY || (s_pic & 127) - 1u < 2;  // now and then the lot, both pictures
     // The same mapping as expandCol(): a logical column is two native rows,
     // and this strip is a run of n words in each.
     const int32_t at = flip ? y : TAB5_NATIVE_W / TAB5_SCALE - y - n;
@@ -201,8 +209,8 @@ void strip565(int32_t y, int32_t w, int32_t n, const uint16_t* px) {
             const uint32_t* p = (const uint32_t*)(px + (size_t)r * w + t * TILE);
             for (int32_t k = 0; k < TILE / 2; k++) h = FramePush::hashStep(h, p[k]);
         }
-        if (!full && h == s_tile[row][t]) continue;
-        s_tile[row][t] = h; s_dirty[t] = true;
+        if (!full && h == s_tile[k][row][t]) continue;
+        s_tile[k][row][t] = h; s_dirty[t] = true;
         for (int32_t x = t * TILE; x < (t + 1) * TILE; x++) {
             const uint16_t* s = px + x;
             for (int32_t r = 0; r < n; r++, s += w) {
@@ -220,7 +228,9 @@ void strip565(int32_t y, int32_t w, int32_t n, const uint16_t* px) {
         const int32_t nx = (flip ? TX - 1 - t : t) * TILE * TAB5_SCALE;
         Tab5Panel::sync(fb + (size_t)nx * lineBytes, (uint32_t)(TILE * TAB5_SCALE) * lineBytes);
     }
-    s_valid = false;
+    Tab5Panel::show();
+    fb = nullptr;
+    invalidate();
 }
 
 }  // namespace Tab5Blit

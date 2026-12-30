@@ -6,6 +6,10 @@
 #include <M5GFX.h>
 #include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
 #include <esp_cache.h>
+#include <esp_lcd_mipi_dsi.h>
+#include <esp_lcd_panel_ops.h>
+#include <esp_timer.h>
+#include <string.h>
 #include <esp_chip_info.h>
 #include <stdio.h>
 
@@ -18,6 +22,36 @@ bool      s_flip = false;
 const char* s_panel = "?";
 const char* s_touch = "?";
 char      s_rev[8] = "?";
+
+// The two pictures (hidden(), show()).
+struct Peek : lgfx::Panel_DSI {                          // M5GFX keeps the driver's handle to itself
+    static esp_lcd_panel_handle_t handle(lgfx::Panel_DSI* p) { return p->*(&Peek::_disp_panel_handle); }
+};
+esp_lcd_panel_handle_t s_dpi = nullptr;
+uint16_t* s_two[2] = { nullptr, nullptr };
+bool      s_pair = false;                                // both are there and the driver says when it refreshes
+int       s_shown = 0;
+volatile uint32_t s_turns = 0;                           // refreshes so far
+volatile uint32_t s_turnAt = 0;                          // and when, in us
+uint32_t  s_tradedAt = 0;
+bool      s_letGo = true;                                // the glass is done with the hidden one
+
+bool IRAM_ATTR refreshed(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*) {
+    s_turns = s_turns + 1; s_turnAt = (uint32_t)esp_timer_get_time();
+    return false;
+}
+bool waitLetGo() {
+    // The driver takes the picture for the next refresh as the one before
+    // ends, and says so just after: one that ended as we traded may have taken
+    // the old picture again, so it has to be a clear moment later.
+    const uint32_t from = micros();
+    while (!s_letGo) {
+        if ((int32_t)(s_turnAt - s_tradedAt) > 100) { s_letGo = true; break; }
+        if (micros() - from > 60000) return false;
+        delay(1);
+    }
+    return true;
+}
 }
 
 namespace Tab5Panel {
@@ -43,6 +77,19 @@ bool begin() {
         return false;
     }
     s_up = true;
+    {
+        s_dpi = Peek::handle(dsi);
+        void *a = nullptr, *b = nullptr;
+        esp_lcd_dpi_panel_event_callbacks_t cb = {};
+        cb.on_frame_buf_complete = refreshed;
+        if (s_dpi && esp_lcd_dpi_panel_get_frame_buffer(s_dpi, 2, &a, &b) == ESP_OK && a == s_fb && b &&
+            esp_lcd_dpi_panel_register_event_callbacks(s_dpi, &cb, nullptr) == ESP_OK) {
+            const uint32_t was = s_turns; delay(100);
+            s_two[0] = (uint16_t*)a; s_two[1] = (uint16_t*)b;
+            s_pair = s_turns - was >= 2;
+            Serial.printf("[tab5] %s: %u refreshes in 100 ms\n", s_pair ? "no tearing, two pictures" : "one picture", (unsigned)(s_turns - was));
+        } else Serial.println("[tab5] one picture: the driver gave no second");
+    }
     // Which of the three Tab5 panels M5GFX picked, told apart by the DSI
     // timing it set for each (M5GFX.cpp, the board_M5Tab5 branch): ST7121 at
     // 70 MHz, ILI9881C with a 140 back porch, ST7123 otherwise.
@@ -79,6 +126,34 @@ M5GFX&    gfx()         { return s_gfx; }
 bool      hasTouch()    { return s_up && s_gfx.touch() != nullptr; }
 uint16_t* frameBuffer() { return s_fb; }
 uint32_t  lineBytes()   { return s_lineBytes; }
+
+uint16_t* hidden(int& which) {
+    which = 0;
+    if (!s_pair) return s_fb;
+    if (!waitLetGo()) {                                  // it stopped saying: the first picture, from now on
+        Serial.println("[tab5] the refresh went quiet: one picture");
+        direct(); s_pair = false;
+        return s_fb;
+    }
+    which = 1 - s_shown;
+    return s_two[which];
+}
+void show() {
+    if (!s_pair) return;
+    const int k = 1 - s_shown;
+    // A picture of the driver's own is not copied, only pointed at. One row is
+    // named for it to write back; the rest was, by sync().
+    if (esp_lcd_panel_draw_bitmap(s_dpi, 0, 0, TAB5_NATIVE_W, 1, s_two[k]) != ESP_OK) return;
+    s_tradedAt = (uint32_t)esp_timer_get_time(); s_letGo = false; s_shown = k;
+}
+void direct() {
+    if (!s_pair || s_shown == 0) return;
+    waitLetGo();
+    const size_t all = (size_t)s_lineBytes * TAB5_NATIVE_H;
+    memcpy(s_two[0], s_two[1], all);
+    sync(s_two[0], all);
+    show();
+}
 
 void sync(const void* p, uint32_t bytes) {
     // The framebuffer is in PSRAM behind the P4's cache; the DSI DMA reads

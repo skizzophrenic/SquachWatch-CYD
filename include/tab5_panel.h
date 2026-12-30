@@ -24,6 +24,19 @@ namespace Tab5Panel {
     uint16_t* frameBuffer();
     uint32_t  lineBytes();
 
+    // There are two of them, and the glass shows one: a picture is written into
+    // the other, hidden(), and show() trades them between two refreshes, so half
+    // a picture is never seen. `which` says which of the two it is, 0 or 1: what
+    // it still holds is the picture before the one showing. hidden() waits, a
+    // refresh at most, until the glass has let go of it.
+    // (On a panel driver that will not say when it refreshes there is only the
+    // first, and the picture shows while it is written, as it did before.)
+    uint16_t* hidden(int& which);
+    void show();
+    // Before anything draws straight to the glass through gfx(), which knows
+    // only the first of the two: that one, with what is showing in it.
+    void direct();
+
     // Write the cache back for `bytes` from `p` so the DSI engine sees it.
     void sync(const void* p, uint32_t bytes);
 
