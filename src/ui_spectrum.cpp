@@ -176,12 +176,11 @@ static bool pagesReady();
 static uint8_t s_lutLook;
 // The chip's own memory first, while it leaves this much: every dot of a page is
 // worked out from these, and out in PSRAM that took a 2.8" S3 twice as long.
-// The radio is still to start: with 28 KB left here that S3 ran on 7, and the
-// ESP32-C5's radio takes 38 of it.
+// The radio is still to start, and the ESP32-C5's takes 38 KB of it.
 #if defined(CONFIG_IDF_TARGET_ESP32C5)
 constexpr size_t SPARE = 62 * 1024;
 #else
-constexpr size_t SPARE = 40 * 1024;
+constexpr size_t SPARE = 28 * 1024;
 #endif
 static void* grab(size_t n) {
     void* p = nullptr;

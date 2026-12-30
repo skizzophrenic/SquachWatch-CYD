@@ -49,12 +49,14 @@ struct Strip {
         spr->setColorDepth(16);
 #if defined(ESP32)
         spr->setAttribute(PSRAM_ENABLE, false);      // every pixel is touched several times: keep it in fast memory
-#if defined(CONFIG_SPIRAM_USE_MALLOC)
-        heap_caps_malloc_extmem_enable(1u << 20);    // or a piece this big goes to the slow memory all the same
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+        // Or a piece this big goes to the slow memory all the same, and
+        // FramePush::stripSend() cannot send from there. An S3 cannot spare it.
+        heap_caps_malloc_extmem_enable(1u << 20);
 #endif
 #endif
         x0 = 0; x1 = step = w; p = buf = (uint16_t*)spr->createSprite(w, n);
-#if defined(ESP32) && defined(CONFIG_SPIRAM_USE_MALLOC)
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
         heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 #endif
         font = (uint8_t(*)[5])malloc(96 * 5);
