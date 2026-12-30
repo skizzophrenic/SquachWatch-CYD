@@ -1,5 +1,6 @@
 // SquachWatch-CYD — POWER SAVER screen implementation
 #include "ui_power.h"
+#include "extra_backgrounds.h"   // WATERFALL, SERVER ROOM, ARCADE, PIPES
 #include "ui_scroll.h"
 #include "theme.h"
 #include "ui_cards.h"
@@ -184,7 +185,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
         // Fills rather than skips -- see the note in drawActiveBackground.
         case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
-        default:                              Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
+        default:                              if (!Theme::drawExtraBackground(t, Settings::background(), now, bgTop, bodyBottom)) Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
     }
     Theme::restorePalette(saved);
 

@@ -5,6 +5,7 @@
 // SERIOUS MODE keeps its own: one radio at a time, in the two plain windows
 // further down (SCAN.LOG while it listens, RESULTS.LOG after).
 #include "ui_rawscan.h"
+#include "extra_backgrounds.h"   // WATERFALL, SERVER ROOM, ARCADE, PIPES
 #include "list_ui.h"
 #include "theme.h"
 #include "privacy.h"
@@ -1032,7 +1033,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
         // Fills rather than skips -- see the note in drawActiveBackground.
         case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
-        default:                               Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
+        default:                               if (!Theme::drawExtraBackground(t, Settings::background(), now, bgTop, bodyBottom)) Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
     }
     Theme::restorePalette(saved);
 #if defined(SQW_SMALL)

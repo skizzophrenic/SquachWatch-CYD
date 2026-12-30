@@ -6,6 +6,7 @@
 // ones at the bottom turn a page. SERIOUS MODE keeps its own rows and gets
 // only the page buttons.
 #include "ui_log.h"
+#include "extra_backgrounds.h"   // WATERFALL, SERVER ROOM, ARCADE, PIPES
 #include "cold_ram.h"
 #include "list_ui.h"
 #include "clock.h"
@@ -615,7 +616,7 @@ if (!Theme::stillBackdrop(t)) switch (Settings::background()) {
         case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
         // Fills rather than skips -- see the note in drawActiveBackground.
         case Settings::Background::BLACK:      t.fillRect(0, bgTop, t.width(), bodyBottom - bgTop, Theme::BG); break;
-        default:                               Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
+        default:                               if (!Theme::drawExtraBackground(t, Settings::background(), now, bgTop, bodyBottom)) Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
     }
     Theme::restorePalette(saved);
     // Title bar

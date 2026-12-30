@@ -1,5 +1,6 @@
 // SquachWatch-CYD — SECURITY submenu. See include/ui_security.h.
 #include "ui_security.h"
+#include "extra_backgrounds.h"   // WATERFALL, SERVER ROOM, ARCADE, PIPES
 #include "ui_scroll.h"
 #include "ui_ask.h"
 #include "theme.h"
@@ -146,7 +147,7 @@ void uiSecurityTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         case Settings::Background::SYNTHWAVE: Theme::drawSynthwave(t, now, bgTop, bodyBottom); break;
         case Settings::Background::ALLEY:     Theme::drawAlley(t, now, bgTop, bodyBottom); break;
         case Settings::Background::BLACK:     t.fillRect(0, bgTop, w, bodyBottom - bgTop, Theme::BG); break;
-        default:                              Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
+        default:                              if (!Theme::drawExtraBackground(t, Settings::background(), now, bgTop, bodyBottom)) Theme::drawDigitalRain(t, now, bgTop, bodyBottom, true); break;
     }
     Theme::restorePalette(saved);
 

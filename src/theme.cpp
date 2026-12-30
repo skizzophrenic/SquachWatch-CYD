@@ -1,5 +1,6 @@
 // SquachWatch-CYD — theme implementation
 #include "plain_words.h"
+#include "extra_backgrounds.h"   // WATERFALL, SERVER ROOM, ARCADE, PIPES
 #include "due.h"
 #include "theme.h"
 #include "ui_ask.h"
@@ -1529,6 +1530,7 @@ void drawAlley(TFT_eSPI& t, uint32_t now, int yStart, int yEnd, bool advance) {
 void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
                           const DetectionEngine& eng, bool advance) {
     if (stillBackdrop(t)) return;
+    setExtraBackgroundEngine(&eng);
     const uint32_t bgT0 = micros();
     switch (Settings::background()) {
         case Settings::Background::STARFIELD:  drawStarfield(t, now, yStart, yEnd); break;
@@ -1547,7 +1549,7 @@ void drawActiveBackground(TFT_eSPI& t, uint32_t now, int yStart, int yEnd,
         // background started repainting the whole band. Drawing nothing
         // here would smear rather than go black.
         case Settings::Background::BLACK:      t.fillRect(0, yStart, t.width(), yEnd - yStart, BG); break;
-        default:                               drawDigitalRain(t, now, yStart, yEnd, advance); break;
+        default:                               if (!Theme::drawExtraBackground(t, Settings::background(), now, yStart, yEnd)) drawDigitalRain(t, now, yStart, yEnd, advance); break;
     }
     const uint32_t bgDt = micros() - bgT0;
     s_bgUsAvg = s_bgUsAvg ? s_bgUsAvg + ((int32_t)bgDt - (int32_t)s_bgUsAvg) / 8 : bgDt;
