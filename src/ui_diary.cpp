@@ -21,6 +21,8 @@ void uiDiaryInit(TFT_eSPI& t) {
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
 
+bool uiDiaryTodayHit(int x, int y, int w, int h) { return MeshUi::bar(w, h, 1, 3).has(x, y); }
+
 static void formatDuration(uint32_t ms, char* buf, size_t n) {
     uint32_t sec  = ms / 1000;
     uint32_t days = sec / 86400; sec %= 86400;
@@ -35,7 +37,7 @@ static void formatDuration(uint32_t ms, char* buf, size_t n) {
 void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     const int w = t.width(), h = t.height(), top = MeshUi::headH();
     const bool tiny = Theme::compact(), port = h > w;
-    const MeshUi::Rect back = MeshUi::bar(t, 0, 2);
+    const MeshUi::Rect back = MeshUi::bar(t, 0, 3);
     const int gap = tiny ? 2 : 4, y0 = top + (tiny ? 2 : 5), foot = back.y - (tiny ? 2 : 5);
     MeshUi::page(t, now, top);
 
@@ -89,7 +91,8 @@ void uiDiaryTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     stat("BOOTS",         num(Squachy::bootCount()), Theme::VAPOR_PINK);
 
     MeshUi::button(t, back, "< BACK");
-    const MeshUi::Rect v = MeshUi::bar(t, 1, 2);
+    MeshUi::button(t, MeshUi::bar(t, 1, 3), "TODAY");
+    const MeshUi::Rect v = MeshUi::bar(t, 2, 3);
     MeshUi::textOn(t);
     MeshUi::words(t, v.x + v.w / 2, v.y + (v.h - t.fontHeight()) / 2, v.w, FIRMWARE_VERSION, Theme::W95_LIGHT, 1);
     t.setTextFont(1);

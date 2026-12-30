@@ -208,7 +208,7 @@ UI_SRCS := $(SRC)/theme.cpp \
             $(SRC)/news_feed.cpp \
             $(SRC)/show_memory.cpp \
             $(SRC)/ui_zone.cpp \
-            $(SRC)/ui_diary.cpp \
+            $(SRC)/ui_diary.cpp $(SRC)/daily_recap.cpp \
             $(SRC)/ui_hunt.cpp \
             $(SRC)/ui_outfit.cpp \
             $(SRC)/ui_outfit_unlock.cpp \

@@ -59,10 +59,11 @@ ListScroll s_list;
 ListTouch  s_touch;
 int        s_bodyTop = 16;                 // where the list starts on the screen, as last drawn
 uint8_t    s_view = V_ALL;
-// The LOG on one kind (0xFF: all kinds): a DAILY RECAP row opens it so.
-// Only the rows the board holds for this boot; the top strip says which
-// kind, and a tap on it goes back to every kind.
+// The LOG on one kind (0xFF: all kinds): a DAILY RECAP square opens it so. The
+// top strip says which kind, and a tap on it goes back to every kind. The kept
+// rows of it are tagged as the SERIOUS ones are otherwise (keptTag()).
 uint8_t    s_type = 0xFF;
+uint8_t keptView() { return s_type == 0xFF ? s_view : (uint8_t)V_SERIOUS; }
 bool typeOk(DetectionType t) { return s_type == 0xFF || (uint8_t)t == s_type; }
 uint8_t    s_ord[64], s_ordN = 0;          // LOG_CAP rows in the ring at most
 uint16_t   s_cnt[V_N];                     // how many under each button
@@ -90,7 +91,7 @@ uint32_t dayOfEpoch(uint32_t e) {
     return day;
 }
 uint8_t keptTag(uint16_t row, const BlackBox::DetRecord& r, void*) {
-    const uint8_t tags = tagsOf(r.type < (uint8_t)DetectionType::COUNT ? (DetectionType)r.type : DetectionType::UNKNOWN, 0);
+    const uint8_t tags = s_type != 0xFF ? r.type == s_type : tagsOf(r.type < (uint8_t)DetectionType::COUNT ? (DetectionType)r.type : DetectionType::UNKNOWN, 0);
     for (uint8_t v = 0; v < V_N; v++) if (under(tags, v)) s_keptCnt[v]++;
     const uint32_t d = dayOfEpoch(r.epoch);
     if ((!s_dayN || s_dayOf[s_dayN - 1] != d) && s_dayN < DAYS) {
@@ -126,14 +127,14 @@ static void invalidatePage() { s_pageGot = 0; }
 // The next kept row up (-1) or down (+1) that is under the chosen button.
 static int keptNext(int row, int dir) {
     const int n = LogIndex::count();
-    for (row += dir; row >= 0 && row < n; row += dir) if (s_view == V_ALL || under(LogIndex::tagOf((uint16_t)row), s_view)) return row;
+    for (row += dir; row >= 0 && row < n; row += dir) if (keptView() == V_ALL || under(LogIndex::tagOf((uint16_t)row), keptView())) return row;
     return -1;
 }
 // The k-th of them. Walks from the last one asked for, which is next door.
 static int keptAt(int k) {
     static int atK = 0, atRow = 0; static uint8_t view = V_ALL; static uint32_t gen = 0;
-    if (s_view == V_ALL) return k < LogIndex::count() ? k : -1;
-    if (view != s_view || gen != s_ordAt || atRow < 0) { view = s_view; gen = s_ordAt; atK = 0; atRow = keptNext(-1, 1); }
+    if (keptView() == V_ALL) return k < LogIndex::count() ? k : -1;
+    if (view != keptView() || gen != s_ordAt || atRow < 0) { view = keptView(); gen = s_ordAt; atK = 0; atRow = keptNext(-1, 1); }
     while (atRow >= 0 && atK < k) { atRow = keptNext(atRow, 1); atK++; }
     while (atRow >= 0 && atK > k) { atRow = keptNext(atRow, -1); atK--; }
     return atRow;
@@ -277,7 +278,7 @@ static int rowOf(const DetectionEngine& eng, int place) {
 }
 
 void uiLogScroll(int delta) { s_list.step(delta); }
-void uiLogSetType(DetectionType t) { s_type = (uint8_t)t; s_view = V_ALL; s_list.top = 0; s_relay = true; invalidatePage(); }
+void uiLogSetType(DetectionType t) { s_type = (uint8_t)t; s_view = V_ALL; s_list.top = 0; s_relay = true; s_indexWanted = true; invalidatePage(); }
 
 int uiLogRowAt(int x, int y) { (void)x; return s_list.rowAt(y - s_bodyTop); }
 
@@ -343,11 +344,11 @@ void layout(const DetectionEngine& eng, uint32_t now) {
     }
     uint16_t rows = s_ordN;
     const uint16_t kn = LogIndex::count();
-    for (uint8_t k = 0; k < s_dayN && s_type == 0xFF; k++) {   // one kind: this boot's rows only
+    for (uint8_t k = 0; k < s_dayN; k++) {
         const uint16_t to = k + 1 < s_dayN ? s_dayRow[k + 1] : kn;
         uint16_t in = 0;
-        if (s_view == V_ALL) in = to - s_dayRow[k];
-        else for (uint16_t r = s_dayRow[k]; r < to; r++) if (under(LogIndex::tagOf(r), s_view)) in++;
+        if (keptView() == V_ALL) in = to - s_dayRow[k];
+        else for (uint16_t r = s_dayRow[k]; r < to; r++) if (under(LogIndex::tagOf(r), keptView())) in++;
         if (in) { head(rows, s_dayOf[k]); rows += in; }
     }
     s_list.rows = rows;
@@ -526,7 +527,7 @@ void drawChips(TFT_eSPI& t, const Geo& g, int w) {
         const uint16_t c = Theme::colorFor(ty);
         t.fillRect(3, y, cw, ch, c);
         char b[40];
-        snprintf(b, sizeof b, "%s  %u", detectionTypeName(ty), (unsigned)s_ordN);
+        snprintf(b, sizeof b, "%s  %u", detectionTypeName(ty), (unsigned)s_list.rows);
         t.setTextSize(2); const int nh = t.fontHeight();
         small(t, 9, y + (ch - nh) / 2, b, Theme::BLACK);
         t.setTextSize(1);
@@ -591,7 +592,7 @@ LogTap uiLogTouch(const DetectionEngine& eng, int w, int h, int x, int y, bool v
     if (b > 0)  return LogTap::CLEAR;
     if (inList) { row = rowOf(eng, uiLogRowAt(s_touch.x, s_touch.y)); return row >= 0 ? LogTap::OPEN : LogTap::NONE; }
     if (!Settings::serious() && geo(w, h).chips && s_touch.y >= Theme::LIST_TOP && s_touch.y < s_bodyTop && (uiLogRowCount(eng) || s_type != 0xFF)) {
-        if (s_type != 0xFF) s_type = 0xFF;   // the kind's strip: back to every kind
+        if (s_type != 0xFF) { s_type = 0xFF; s_indexWanted = true; }   // the kind's strip: back to every kind
         else s_view = (uint8_t)(s_touch.x * V_N / w);
         s_list.top = 0; s_relay = true; invalidatePage();
     }

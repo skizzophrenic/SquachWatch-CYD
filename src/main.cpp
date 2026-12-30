@@ -2210,6 +2210,7 @@ static int stickSweepId(int x, int y) {
             return r == BeaconWarnHit::NONE ? -1 : (int)r;
         }
         case AppState::SAY_HI: { const SayHiHit r = uiSayHiHit(x, y, w, h); return r == SayHiHit::NONE ? -1 : (int)r; }
+        case AppState::RECAP: { DetectionType k = DetectionType::UNKNOWN; const RecapHit r = uiRecapHit(*canvas, x, y, k); return r == RecapHit::NONE ? -1 : r == RecapHit::KIND ? 16 + (int)k : (int)r; }
         case AppState::OUTFIT: return uiOutfitHit(*canvas, x, y);
         case AppState::CRYPTID_GUIDE: { const CryptidHit r = uiCryptidGuideHit(*canvas, x, y); return r == CryptidHit::NONE ? -1 : (int)r; }
         case AppState::IGNORE_LIST: {
@@ -4961,10 +4962,7 @@ static bool stickBackPoint(StickPt& at) {
 #endif
         case AppState::OUTFIT:      return sweep([&](int x, int y) { return uiOutfitHit(*canvas, x, y) == OUTFIT_BACK; });
         case AppState::DIARY:       return put(w / 2, h / 2);   // anywhere
-        case AppState::RECAP: {                                      // its [ BACK ], bottom left
-            const auto bar = Theme::computeButtonBar(w, h);
-            return put(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
-        }
+        case AppState::RECAP:       return sweep([&](int x, int y) { DetectionType k; return uiRecapHit(*canvas, x, y, k) == RecapHit::BACK; });
         // Screens whose BACK is only found by a test that answers without
         // acting. The choice on a question screen is the safe one.
 #if SQW_LOG_SHARE
@@ -5485,11 +5483,14 @@ static bool readingScreen() {
 // Leaving the card by any route that acknowledges it: Squachy hears about
 // it, and the next waiting catch takes the screen, or the main screen does.
 static void enterLog(bool back = false);   // further down; a card opened from LOG goes back to it
-// DAILY RECAP (daily_recap.h): its card, at the hour picked, on the home
-// screen, the desk or SIGNAL only -- never over a menu or another card.
-static void enterRecap(uint32_t now) {
+// DAILY RECAP (daily_recap.h): its page, at the hour picked, on the home
+// screen, the desk or in the NEWSROOM only -- never over a menu, another card,
+// a film or a game, nor under a finger.
+static bool s_recapDiary = false, s_logFromRecap = false;   // where its BACK goes, and the LOG's
+static void enterRecap(uint32_t now, bool fromDiary) {
     state = AppState::RECAP;
     transitionStart = now;
+    s_recapDiary = fromDiary;
     uiRecapInit(*canvas, engine, now);
 }
 static void recapLoop(uint32_t now) {
@@ -5497,7 +5498,11 @@ static void recapLoop(uint32_t now) {
     if (now - lastLook < 4000) return;
     lastLook = now;
     if (state != AppState::CLEAR && state != AppState::DESK && state != AppState::SIGNAL) return;
-    if (DailyRecap::due()) enterRecap(now);
+    if (Security::locked() || Squachy::isHeld() || now - lastTouch < 5000) return;
+#if !defined(SQW_STEPPING_STONE)
+    if (state == AppState::SIGNAL && uiSignalFilmOn()) return;
+#endif
+    if (DailyRecap::due()) enterRecap(now, false);
 }
 static void backToRawScan();   // ...and one opened from SCAN's list, to that
 static void enterHunt();
@@ -5727,6 +5732,7 @@ static void enterLog(bool back) {
     s_logClearArmedAt = 0;          // a SURE? left armed elsewhere must not clear on one tap
     uiLogArmClear(false);
     s_infoPending    = false;
+    if (!back) s_logFromRecap = false;
     uiLogInit(*canvas, back);
 }
 
@@ -7192,9 +7198,11 @@ static uint16_t boardBatteryMv() {
 #endif
 }
 static uint8_t boardBatteryPct(uint16_t mv) { return BattLog::cellPct(mv); }
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(CYD40)
 // An empty socket reads 4.16 V here (cell_guess.h). The look at it takes an
-// eighth of a second, so it has a task of its own, gone when it is done.
+// eighth of a second, so it has a task of its own, gone when it is done. The
+// 4.0" CYD has the same charger, and no room to waste: without 2.5 KB for the
+// task the pin is believed.
 #define CELL_LOOK 1
 static CellGuess         s_cell;
 static uint16_t          s_cellV[CellGuess::N];
@@ -7220,7 +7228,7 @@ static bool boardHasCell(uint32_t now, uint16_t mv) {
     }
     if (!s_cellLook && s_cell.sample(now, mv)) {
         s_cellLook = 1;
-        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) s_cellLook = 0;
+        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) { s_cellLook = 0; s_cell.heard(now, 0); }
     }
     return s_cell.is == CellGuess::CELL;
 }
@@ -9888,7 +9896,8 @@ void setup() {
 
     // Seed the PRNG so the digital rain starts in a fresh-looking state
     // on every boot.
-#if defined(SQW_S3) || defined(CROWPANEL7) || defined(NM_CYD_C5) || defined(TAB5) || defined(ZLX_ESP32_2)
+#if defined(SQW_S3) || defined(CROWPANEL7) || defined(NM_CYD_C5) || defined(TAB5) || defined(ZLX_ESP32_2) || defined(CYD40) || defined(E32R28T)
+    // (On the 4.0" CYD and the E32R28T it is the battery, which hardly moves.)
     // GPIO34 is not an ADC pin on an S3 (it is an octal PSRAM line on these
     // boards, the CrowPanel's N16R8 module included): analogRead() refuses
     // it and the seed was a constant. The hardware RNG instead -- before WiFi
@@ -14410,7 +14419,7 @@ void loop() {
             // Pages, drags and the buttons on top are uiLogTouch()'s own.
             int row = -1;
             switch (uiLogTouch(engine, tft.width(), tft.height(), tp.x, tp.y, tp.valid, touchJustDown, touchJustUp, now, row)) {
-                case LogTap::BACK: enterClear(); break;
+                case LogTap::BACK: if (s_logFromRecap) enterRecap(now, s_recapDiary); else enterClear(); break;
                 // CLR asks first. It sits where MODE sits on the home
                 // screen, so a home-screen habit wiped the whole log in
                 // one tap. First tap arms it (SURE?), a second within
@@ -15449,8 +15458,13 @@ void loop() {
                 DetectionType k = DetectionType::UNKNOWN;
                 const RecapHit h = uiRecapHit(*canvas, tp.x, tp.y, k);
                 if (h != RecapHit::NONE) lastTouch = now;
-                if (h == RecapHit::BACK) enterClear();
-                else if (h == RecapHit::KIND) { enterLog(); uiLogSetType(k); }
+                if (h == RecapHit::BACK) { if (s_recapDiary) enterDiary(); else enterClear(); }
+                else if (h == RecapHit::MORE) uiRecapMore();
+                else if (h == RecapHit::KIND || h == RecapHit::LOG) {
+                    enterLog();
+                    if (h == RecapHit::KIND) uiLogSetType(k);
+                    s_logFromRecap = true;
+                }
             }
             break;
         }
@@ -16886,10 +16900,11 @@ void loop() {
         case AppState::DIARY: {
             drawTwoBand([&](TFT_eSPI& t, bool) { uiDiaryTick(t, now, engine); });
             // Simple read-only info panel — any tap takes you back,
-            // no button bar or scroll needed.
+            // but for the one button that goes on to today.
             if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                 lastTouch = now;
-                if (s_settingsTrip) enterSettings();   // back to the list it was opened from
+                if (uiDiaryTodayHit(tp.x, tp.y, tft.width(), tft.height())) enterRecap(now, true);
+                else if (s_settingsTrip) enterSettings();   // back to the list it was opened from
                 else                goHome();
             }
             break;

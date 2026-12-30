@@ -4430,6 +4430,7 @@ bool uiSignalMovieHolds(const Detection& d) {
     if (d.stops >= 2 && isTracker(d.type)) return false;
     return !MustHear::is(d) || Theater::ready();   // a film off the card keeps its place; the loop says it over the picture
 }
+bool uiSignalFilmOn() { return advOn() || (s_runN && isMovieNight(s_run[s_idx].kind)); }
 // Room for a serious catch right now? Not on top of another: it waits its few
 // seconds, still owed.
 bool uiSignalCanBreak() {

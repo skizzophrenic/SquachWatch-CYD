@@ -27,6 +27,7 @@ void uiSignalBreaking(const Detection& d, uint32_t now);
 // Movie night keeps the screen: true while a movie is on and this catch is not
 // a tag that is following you, the one thing that stops the movie.
 bool uiSignalMovieHolds(const Detection& d);
+bool uiSignalFilmOn();        // a film or a game is on: nothing that can wait may take the screen
 bool uiSignalCanBreak();
 // The guest on the monitor right now: its MAC, to find the row a tap opens
 // (the show keeps copies; the log moves under it). nullptr when nobody is on.

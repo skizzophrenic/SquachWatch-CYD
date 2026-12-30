@@ -171,6 +171,23 @@ static void seedKept(uint32_t epoch, int more) {
     }
     Clock::setEpoch(epoch);
 }
+// SQUACHSIM_DAY=n for the DAILY RECAP: n more, met through the 24 hours before
+// now, as somebody who drives to work and back meets them.
+static void seedToday(uint32_t epoch, int n) {
+    static const uint8_t WHEN[24] = { 1, 1, 0, 0, 0, 0, 1, 2, 9, 16, 5, 4, 5, 11, 7, 4, 5, 9, 22, 14, 6, 4, 3, 2 };   // oldest hour first
+    static const struct { DetectionType t; uint8_t in; } W[] = { { DetectionType::RING, 30 }, { DetectionType::CAMERA, 22 }, { DetectionType::IBEACON, 16 },
+        { DetectionType::AIRTAG, 9 }, { DetectionType::FLOCK, 8 }, { DetectionType::TILE, 6 }, { DetectionType::SAMSUNG_TAG, 4 }, { DetectionType::META, 3 }, { DetectionType::DRONE, 2 } };
+    int sum = 0; for (uint8_t v : WHEN) sum += v;
+    for (int k = 0; k < n; k++) {
+        int at = (int)((long)k * sum / n), h = 0; while (at >= WHEN[h]) at -= WHEN[h++];
+        Clock::setEpoch(epoch - (uint32_t)(23 - h) * 3600u - 1800u + (uint32_t)(at * 1700 / WHEN[h]));
+        int w = (k * 37 + k / 7) % 100, i = 0; while (w >= W[i].in) w -= W[i++].in;
+        Detection d{};
+        d.mac[0] = 0xC0; d.mac[4] = (uint8_t)(k >> 8); d.mac[5] = (uint8_t)k; d.type = W[i].t; d.rssi = -70; d.hits = 3;
+        BlackBox::noteDetection(d, false);
+    }
+    Clock::setEpoch(epoch);
+}
 // SQUACHSIM_HAND="40:120,200;60:300,90-300,20,8": a finger on LOG or SCAN. At
 // frame 40, a tap; at 60, a drag from one place to another over 8 frames.
 // Whatever it opens or leaves for is printed, not done.
@@ -1587,7 +1604,12 @@ int main(int argc, char** argv) {
     }
     else if (screen == "wifipass")   uiWifiPassInit(frame, "SquachNet");
     else if (screen == "petunlock")  uiPetUnlockInit(frame);
-    else if (screen == "recap")      uiRecapInit(frame, engine, now);
+    else if (screen == "recap") {
+        BlackBox::begin();
+        const char* ep = getenv("SQUACHSIM_EPOCH"); const char* day = getenv("SQUACHSIM_DAY");
+        if (day) seedToday(ep ? (uint32_t)strtoul(ep, nullptr, 10) : 1797447600u, atoi(day));
+        uiRecapInit(frame, engine, now);
+    }
     else if (screen == "unlock")     uiOutfitUnlockInit(frame, (uint8_t)(outfitIdx < 0 ? 2 : outfitIdx));
     else if (screen == "sysprops") {
         // The real path: a version arrives, then the release's own lines if
