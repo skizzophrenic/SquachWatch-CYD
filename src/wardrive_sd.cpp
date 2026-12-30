@@ -12,6 +12,7 @@
 #if defined(CYD_GPS) && !defined(TDECK_PLUS) && !defined(WIO_TRACKER_L2_PRO)   // those two: wardrive.cpp
 #include "wardrive.h"
 #include "wardrive_capture.h"
+#include "cold_ram.h"
 #include "gnss.h"
 #include <Arduino.h>
 #include <Preferences.h>
@@ -102,6 +103,13 @@ bool s_on = false;
 Q*         s_wifiQ = nullptr;
 Q*         s_bleQ  = nullptr;
 SeenTable  s_seen  = {};
+#if defined(CYD_GPS_AUTO)
+// On a CYD that found its GPS by itself, half the table lives in the chip's slow
+// memory, all but the last of it: a card, a module, NEWSROOM and this at once
+// is as full as a CYD gets (2026-12-30).
+COLD_RAM Heard s_seenCold[SeenTable::PER];
+COLD_CLEAR(s_seenCold);
+#endif
 char*      s_rows  = nullptr;
 uint16_t   s_rowLen = 0, s_rowCount = 0;
 uint32_t   s_rowSince = 0;          // millis() of the oldest unflushed row
@@ -191,11 +199,25 @@ void flush() {
     s_rowLen = 0; s_rowCount = 0; s_rowWifi = 0; s_rowBle = 0;
 }
 
+Heard* newBlock(uint8_t b) {
+#if defined(CYD_GPS_AUTO)
+    if (!b) { memset(s_seenCold, 0, sizeof s_seenCold); return s_seenCold; }
+#endif
+    (void)b;
+    return new (std::nothrow) Heard[SeenTable::PER]();
+}
+void freeBlock(Heard* p) {
+#if defined(CYD_GPS_AUTO)
+    if (p == s_seenCold) return;
+#endif
+    delete[] p;
+}
+
 bool allocate() {
     if (!s_wifiQ) s_wifiQ = new (std::nothrow) Q();
     if (!s_bleQ)  s_bleQ  = new (std::nothrow) Q();
     for (uint8_t b = 0; b < SeenTable::BLOCKS; b++)
-        if (!s_seen.block[b]) s_seen.block[b] = new (std::nothrow) Seen[SeenTable::PER]();
+        if (!s_seen.block[b]) s_seen.block[b] = newBlock(b);
     if (!s_rows) s_rows = new (std::nothrow) char[ROWS_B];
     bool all = s_wifiQ && s_bleQ && s_rows;
     for (uint8_t b = 0; b < SeenTable::BLOCKS; b++) all = all && s_seen.block[b];
@@ -220,7 +242,7 @@ bool release() {
     if (__atomic_load_n(&s_users, __ATOMIC_SEQ_CST)) return false;
     delete s_wifiQ; s_wifiQ = nullptr;
     delete s_bleQ;  s_bleQ  = nullptr;
-    for (uint8_t b = 0; b < SeenTable::BLOCKS; b++) { delete[] s_seen.block[b]; s_seen.block[b] = nullptr; }
+    for (uint8_t b = 0; b < SeenTable::BLOCKS; b++) { freeBlock(s_seen.block[b]); s_seen.block[b] = nullptr; }
     delete[] s_rows; s_rows = nullptr;
     s_rowLen = 0; s_rowCount = 0;
     s_paused = false;

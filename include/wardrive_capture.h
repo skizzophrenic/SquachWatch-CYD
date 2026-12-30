@@ -68,7 +68,19 @@ inline float metres(int32_t la1, int32_t lo1, int32_t la2, int32_t lo2) {
     return sqrtf(dx * dx + dy * dy);
 }
 
-// The CYD GPS builds' table: 128 entries in two blocks of 64 (1,280 bytes
+// One device in the CYD GPS builds' table: 12 bytes, where Seen is 20. The
+// place is in steps of 0.0001 degree (11 m) and the time in steps of 2 s, with
+// only their low bits kept: the place comes round again after 700 km and the
+// time after 18 hours, and neither can fool a check for 50 m and 5 minutes for
+// longer than those 5 minutes. All zeros is an empty entry.
+struct Heard {
+    uint8_t  mac[6];
+    uint16_t when;          // bit 15: Bluetooth. The rest: epoch / 2
+    int16_t  la, lo;
+};
+static_assert(sizeof(Heard) == 12, "a wardrive entry is 12 bytes");
+
+// The CYD GPS builds' table: 128 entries in two blocks of 64 (768 bytes
 // each). On the user's CYD with a card mounted the largest free block was
 // 10,740 bytes, and 256 entries with 32-deep queues left it at 5,620 with
 // wardriving on, under the pause line. No single wardrive allocation goes
@@ -77,7 +89,7 @@ inline float metres(int32_t la1, int32_t lo1, int32_t la2, int32_t lo2) {
 struct SeenTable {
     static const uint8_t  BLOCKS = 2;
     static const uint16_t PER = 64;
-    Seen* block[BLOCKS];
+    Heard* block[BLOCKS];
 };
 // True when this device is worth a row here and now, and then remembers it.
 // wardrive_seen.cpp, CYD GPS builds only.

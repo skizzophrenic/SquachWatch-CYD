@@ -7,7 +7,7 @@
 #include "wardrive.h"
 #include "test_util.h"
 
-using Wardrive::Seen;
+using Wardrive::Heard;
 using Wardrive::SeenTable;
 using Wardrive::seenWorthWriting;
 
@@ -16,7 +16,7 @@ static const uint32_t N_SEEN = (uint32_t)SeenTable::BLOCKS * SeenTable::PER;
 static void mac(uint8_t* m, uint32_t k) { m[0] = 0x02; m[1] = 0xAA; m[2] = (uint8_t)(k >> 24); m[3] = (uint8_t)(k >> 16); m[4] = (uint8_t)(k >> 8); m[5] = (uint8_t)k; }
 
 static void fresh(SeenTable& t) {
-    for (uint8_t b = 0; b < SeenTable::BLOCKS; b++) { delete[] t.block[b]; t.block[b] = new Seen[SeenTable::PER](); }
+    for (uint8_t b = 0; b < SeenTable::BLOCKS; b++) { delete[] t.block[b]; t.block[b] = new Heard[SeenTable::PER](); }
 }
 
 int main() {
@@ -38,6 +38,25 @@ int main() {
     ck("same spot, 301 s after that row: a row", seenWorthWriting(t, W, m, LA + 6000, LO, T0 + 401));
     ck("same spot, soon after: no row", !seenWorthWriting(t, W, m, LA + 6000, LO, T0 + 402));
 
+    ck("30 m off, five seconds on: no row", !seenWorthWriting(t, W, m, LA + 6000 + 2700, LO, T0 + 407));
+    ck("67 m the other way: a row", seenWorthWriting(t, W, m, LA + 6000, LO - 7930, T0 + 408));
+    ck("and back again: a row", seenWorthWriting(t, W, m, LA + 6000, LO, T0 + 409));
+
+    suite("The equator, the date line, and the clock coming round");
+    mac(m, 2);
+    ck("on the equator: a row", seenWorthWriting(t, W, m, 400, 1799999000, T0));
+    ck("a step over both lines: no row", !seenWorthWriting(t, W, m, -400, 1799999900, T0 + 20));
+    ck("100 m past them: a row", seenWorthWriting(t, W, m, -9400, 1799999900, T0 + 40));
+    ck("a day later: a row", seenWorthWriting(t, W, m, -9400, 1799999900, T0 + 40 + 86400));
+    ck("the clock set back an hour: a row", seenWorthWriting(t, W, m, -9400, 1799999900, T0 + 40 + 82800));
+    // the clock's low bits come round to zero inside this one's five minutes
+    const uint32_t WRAP = (T0 / 65536u + 1) * 65536u;
+    mac(m, 3);
+    ck("just before the time comes round: a row", seenWorthWriting(t, W, m, LA, LO, WRAP - 60));
+    ck("just after: no row", !seenWorthWriting(t, W, m, LA, LO, WRAP + 60));
+    ck("five minutes on: a row", seenWorthWriting(t, W, m, LA, LO, WRAP + 242));
+
+    mac(m, 1);
     suite("Bluetooth and WiFi kept apart");
     ck("the same address over Bluetooth: its own row", seenWorthWriting(t, B, m, LA + 6000, LO, T0 + 403));
     ck("and then a repeat of its own", !seenWorthWriting(t, B, m, LA + 6000, LO, T0 + 404));
