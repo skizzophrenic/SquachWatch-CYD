@@ -25,6 +25,7 @@ jobs = []                                         # name, arguments, settings, s
 for size in ('480x320', '320x480'):
     jobs += [(p, [p], {}, size, 6, 4, 1) for p in PAGES]
     jobs += [('settings page %d' % i, ['settings'], {'SQUACHSIM_PAGE': str(i)}, size, 6, 2, 1) for i in range(11)]
+    jobs.append(('recap', ['recap'], {'SQUACHSIM_DAY': '140', 'SQUACHSIM_T0': '90000000'}, size, 6, 12, 1))
     jobs.append(('MODE menu', ['settings'], {'SQUACHSIM_MODES': '1'}, size, 6, 4, 1))
     jobs += [('home, background %d' % i, ['clear', '--bg', str(i)], {}, size, 20, 3, 1) for i in range(12)]
     jobs += [('menu, costume %d' % i, ['settings', '--outfit', str(i)], {}, size, 6, 3, 1) for i in range(21)]
