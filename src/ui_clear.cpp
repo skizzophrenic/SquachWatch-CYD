@@ -2968,6 +2968,7 @@ static bool petLayerFor(TFT_eSPI& t, int w, int h) {
     }
     if (!s_petLayer) {
         s_petLayer = new TFT_eSprite(&t);
+        s_petLayer->setTextFont(1);          // see FastSprite
         s_petLayer->setColorDepth(8);
 #if defined(ESP_PLATFORM)
         s_petLayer->setAttribute(PSRAM_ENABLE, true);

@@ -24,6 +24,7 @@ static int chip(const char* s, int x, int y, int z, uint16_t c, bool solid = fal
 }
 static void chipR(const char* s, int x, int y, int z, uint16_t c) { chip(s, x - Strip::tw(s, z) - 7 * z, y, z, c); }
 
+static int lit(int x);
 static void scanPrep() {
     N->n = Sig::count(); N->at = -1;
     if (V.mark >= 0) for (int i = 0; i < N->n; i++) { const auto& q = Sig::at(i); if (q.half && fabsf(V.mark - q.mhz) <= q.half + 1) { N->at = i; break; } }
@@ -46,6 +47,7 @@ static void scanPrep() {
     const int R = W / 160 < 1 ? 1 : W / 160;
     columns(K->smv, BINS, K->a, W); soften(K->a, K->c, W, R); soften(K->a, K->c, W, R);
     columns(peak(), BINS, K->b, W); soften(K->b, K->c, W, R); soften(K->b, K->c, W, R);
+    for (int x = 0; x < W; x++) K->c[x] = (uint8_t)lit(x);
     for (int x = 0; x < W; x++) { K->y[x] = (int16_t)((N->gb << 4) - K->a[x] * N->gh * 16 / 105); K->y2[x] = (int16_t)((N->gb << 4) - (K->b[x] > 100 ? 100 : K->b[x]) * N->gh * 16 / 105); }
 }
 // A soft line through y[] (sixteenths of a row), th sixteenths thick.
@@ -60,7 +62,7 @@ static void curve(const int16_t* y, int w, int th, int bottom, uint16_t (*col)(i
         for (int j = t >> 4; j << 4 < e; j++) { const int q = ((j + 1) << 4 < e ? (j + 1) << 4 : e) - (j << 4 > t ? j << 4 : t); S.dot(x, j, c, q * k / 16); }
     }
 }
-static int lit(int x) {             // 0..32: is this column the chosen signal's?
+static int lit(int x) {             // 0..32: is this column the chosen signal's? Once a picture, into K->c
     if (N->at < 0) return 0;
     const float mid = N->fromMid + (N->mid - N->fromMid) * N->e, half = N->fromHalf + (N->half - N->fromHalf) * N->e;
     const float d = fabsf(V.lo + (float)x / S.W * V.span - mid) - half;
@@ -84,15 +86,15 @@ static void scanPaint() {
     if (!S.off(gy - 2, gh + 4)) {
         for (int i = 1; i < 4; i++) S.a(0, gy + gh * i / 4, W, 1, U_LN, 14);
         for (int x = S.x0; x < S.x1; x++) {
-            const int k = lit(x), top = K->y[x] >> 4, h = gb - top; const uint16_t col = mixc(U_ID, c, k);
+            const int k = K->c[x], top = K->y[x] >> 4, h = gb - top; const uint16_t col = mixc(U_ID, c, k);
             if (k && N->s.half) S.a(x, gy, 1, gh, c, k * 4 / 32);
             int y = top > S.y0 ? top : S.y0; const int e = gb < S.y1 ? gb : S.y1; if (y >= e) continue;
             // The haze under the line, thicker the higher: 5 + sixteenths of the way up, stepped and not divided.
             int up = (gb - y) * 16, m = up / h; up -= m * h; const int st = 16 / h, sr = 16 % h;
             for (uint16_t* q = S.p + (y - S.y0) * S.step + x; y < e; y++, q += S.step) { *q = wireOrder(mixc(wireOrder(*q), col, 5 + m)); m -= st; up -= sr; if (up < 0) { up += h; m--; } }
         }
-        curve(K->y2, W, 16 * z, gb, [](int x) { return mixc(U_ID, s_acc, lit(x)); }, 11);
-        curve(K->y, W, 27 * z, gb, [](int x) { const int k = lit(x); return mixc(mixc(U_ID, U_TX, 8), mixc(s_acc, U_TX, 11), k); }, 32);
+        curve(K->y2, W, 16 * z, gb, [](int x) { return mixc(U_ID, s_acc, K->c[x]); }, 11);
+        curve(K->y, W, 27 * z, gb, [](int x) { const int k = K->c[x]; return mixc(mixc(U_ID, U_TX, 8), mixc(s_acc, U_TX, 11), k); }, 32);
         if (N->at >= 0 && N->s.kind == SK::BLUETOOTH) for (int i = 0; i < Sig::bursts(); i++) if (seen(Sig::burstMhz(i))) S.rr((int)bx(Sig::burstMhz(i), W) - 2 * z, gb - Sig::burstLevel(i) * gh / 110 - 2 * z, 5 * z, 5 * z, 5 * z / 2, U_TX);
     }
     S.r(0, gb, W, z, U_LN);

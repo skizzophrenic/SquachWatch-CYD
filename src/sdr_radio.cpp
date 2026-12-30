@@ -10,13 +10,28 @@
 #include <soc/dport_reg.h>
 #include <soc/dport_access.h>
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+#include <esp_private/esp_modem_clock.h>
+#endif
 
 // The chip's ROM. Receiver on, transmitter off; none of these tunes anything.
 extern "C" {
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+void phy_pbus_workmode(void);
+void phy_pbus_xpd_rx_on(int);
+void phy_pbus_xpd_tx_off(void);
+void phy_set_rxclk_en(int);
+void phy_force_rx_gain(unsigned, unsigned, unsigned);
+#define rom_pbus_workmode   phy_pbus_workmode
+#define rom_pbus_xpd_rx_on  phy_pbus_xpd_rx_on
+#define rom_pbus_xpd_tx_off phy_pbus_xpd_tx_off
+#define rom_set_rxclk_en    phy_set_rxclk_en
+#else
 void rom_pbus_workmode(void);
 void rom_pbus_xpd_rx_on(int);
 void rom_pbus_xpd_tx_off(void);
 void rom_set_rxclk_en(int);
+#endif
 }
 
 namespace SdrRadio {
@@ -28,6 +43,16 @@ static const uint32_t STATUS  = 0x60033d94u;
 static const uint32_t LANES   = 0x60033dc4u;
 static const uint32_t GAINREG = 0x3ff5c02cu;
 static const uint32_t ADCREG  = 0x3ff460a0u;
+#elif defined(CONFIG_IDF_TARGET_ESP32C5)
+// The engine is given 128 KB of the chip's memory at a time and fills the upper
+// half of it from the start. The block under this one holds the firmware's own
+// variables, so it gets the one that is all heap. (Measured 2026-12-30: owner
+// bits 0x400 = the block at 0x40840000, 0x10000 = its upper half.)
+static const uint32_t BANK    = 0x40850000u;
+static const uint32_t DUMP    = 0x600a9000u;      // +4 control, +8 source and rate, +12 writer, +24 lanes
+static const uint32_t OWNER   = 0x60095004u;
+static const uint32_t OWN_IT  = 0x00010400u;
+static const uint32_t GAINREG = 0x600a702cu;
 #else
 static const uint32_t BANK    = 0x3fcd0000u;
 static const uint32_t CTRL    = 0x60033d5cu;
@@ -35,12 +60,20 @@ static const uint32_t LANES   = 0x60033d90u;
 static const uint32_t OWNER   = 0x600c101cu;
 static const uint32_t GAINREG = 0x6001c02cu;
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+static const uint32_t BANK_LEN = 0x1100u;         // 1024 samples and some room
+static const unsigned MOST     = 1024;
+#else
 static const uint32_t BANK_LEN = 0x10000u;
+static const unsigned MOST     = 16380;
+#endif
 static const uint32_t MARK     = 0xa5a0055au;   // a word the engine never writes
 static const char* s_err = "";
 static bool s_bank = false;
 static int  s_gain = -1;
+#if !defined(CONFIG_IDF_TARGET_ESP32C5)
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+#endif
 
 const char* lastError() { return s_err; }
 
@@ -101,6 +134,9 @@ bool begin() {
     cfg.dynamic_tx_buf_num = 1;
     cfg.cache_tx_buf_num = 1;
     cfg.mgmt_sbuf_num = 6;
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+    cfg.rx_mgmt_buf_num = 1;
+#endif
     if (esp_wifi_init(&cfg) != ESP_OK)                 { s_err = "wifi init";  return false; }
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
     if (esp_wifi_set_mode(WIFI_MODE_NULL) != ESP_OK)   { s_err = "wifi mode";  return false; }
@@ -113,12 +149,23 @@ bool begin() {
     wifi_promiscuous_filter_t none = { 0 };
     esp_wifi_set_promiscuous_filter(&none);
     if (esp_wifi_set_promiscuous(true) != ESP_OK)      { s_err = "listen";     return false; }
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+    // One of the engine's switches is in the Bluetooth block, and answers only
+    // while that block has its clock.
+    modem_clock_module_enable(PERIPH_BT_MODULE);
+    REG_WRITE(0x600a9c04u, 0xffffffffu);
+    REG_WRITE(0x600a0800u, REG_READ(0x600a0800u) | BIT(2));
+#endif
     return tune(1);
 }
 
 unsigned gainMax() { return (REG_READ(GAINREG) >> 8) & 127u; }
 
 static void applyGain() {
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+    phy_force_rx_gain(s_gain >= 0, s_gain < 0 ? 0 : (unsigned)s_gain, 0);
+    return;
+#endif
     const uint32_t g = REG_READ(GAINREG);
     if (s_gain < 0) REG_WRITE(GAINREG, g & ~BIT(23));
     else            REG_WRITE(GAINREG, (g & 0x007fffffu) | ((uint32_t)s_gain << 24) | BIT(23));
@@ -139,11 +186,45 @@ bool tune(uint8_t ch) {
     return true;
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+// While the engine owns the block nothing in it may be read or written, and the
+// stack is in it: so this is one function that keeps everything in registers,
+// in memory of its own, called with every interrupt off. (A critical section
+// lets the most urgent ones through, and one of those was a crash.)
+static uint32_t IRAM_ATTR __attribute__((noinline, optimize("O2"))) grab(uint32_t mode, uint32_t lanes, uint32_t ctrl, uint32_t was, uint32_t turns) {
+    volatile uint32_t* const d = (volatile uint32_t*)DUMP;
+    volatile uint32_t* const own = (volatile uint32_t*)OWNER;
+    d[1] = 0; d[3] = 0; d[2] = mode; d[6] = lanes;
+    *own = OWN_IT;
+    __asm__ __volatile__("fence rw, rw" ::: "memory");
+    (void)*own;
+    d[1] = ctrl; d[1] = ctrl | BIT(31); d[1] = ctrl | BIT(31) | BIT(19); d[1] = ctrl | BIT(31);
+    while (!(d[1] & BIT(18)) && --turns) {}
+    d[1] = 0;
+    *own = was;
+    __asm__ __volatile__("fence rw, rw" ::: "memory");
+    (void)*own;
+    return turns;
+}
+#endif
+
 const uint32_t* capture(unsigned n, uint32_t* us) {
-    if (!s_bank || n < 256 || n > 16380) { s_err = "args"; return nullptr; }
+    if (!s_bank || n < 256 || n > MOST) { s_err = "args"; return nullptr; }
     volatile uint32_t* iq = (volatile uint32_t*)BANK;
     iq[0] = iq[n / 2] = iq[n - 1] = MARK;
     bool done = false;
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+    REG_WRITE(0x600a20b4u, REG_READ(0x600a20b4u) & ~BIT(1));
+    const uint32_t mode  = (REG_READ(DUMP + 8) & ~0x00fe0000u) | (15u << 17) | (1u << 21);     // the receiver's samples, 40 MS/s
+    const uint32_t lanes = (REG_READ(DUMP + 24) & ~0x01ffffffu) | 24u | (25u << 6) | (26u << 12) | (27u << 18) | BIT(24);
+    const uint32_t was = REG_READ(OWNER);
+    uint32_t irq;
+    __asm__ __volatile__("csrrci %0, mstatus, 8" : "=r"(irq) :: "memory");
+    const uint32_t t0 = ESP.getCycleCount();
+    done = grab(mode, lanes, n, was, 4000) != 0;           // 27 us; 4000 turns are 350
+    const uint32_t cyc = ESP.getCycleCount() - t0;
+    if (irq & 8) __asm__ __volatile__("csrsi mstatus, 8" ::: "memory");
+#else
     const uint32_t limit = (n / 40 + 400) * (uint32_t)ESP.getCpuFreqMHz();
     // The bank belongs to the engine until it is handed back, and nothing
     // else may run on this core meanwhile.
@@ -185,6 +266,7 @@ const uint32_t* capture(unsigned n, uint32_t* us) {
 #endif
     const uint32_t cyc = ESP.getCycleCount() - t0;
     portEXIT_CRITICAL(&s_mux);
+#endif
     if (us) *us = cyc / ESP.getCpuFreqMHz();
     if (!done || iq[0] == MARK || iq[n / 2] == MARK || iq[n - 1] == MARK) { s_err = "capture timed out"; return nullptr; }
     return (const uint32_t*)BANK;

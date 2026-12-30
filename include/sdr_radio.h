@@ -12,8 +12,10 @@
 #if defined(ESP32)
 #include <sdkconfig.h>
 #endif
-// The Tab5 captures on its ESP32-C6 (sdr_radio_tab5.cpp).
-#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3) || (defined(TAB5) && !defined(CROWPANEL_P4))
+// The Tab5 captures on its ESP32-C6 (sdr_radio_tab5.cpp). Of the ESP32-C5
+// boards only the Marauder V8, the one it was tried on.
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3) || (defined(TAB5) && !defined(CROWPANEL_P4)) || \
+    (defined(CONFIG_IDF_TARGET_ESP32C5) && defined(MARAUDER_V8))
 #define SQW_SDR 1
 #else
 #define SQW_SDR 0
@@ -44,7 +46,7 @@ bool claimBank();
 // WiFi up in receive, nothing joined, nothing sent. After claimBank().
 bool begin();
 bool tune(uint8_t channel);           // 1..13
-// n samples (256..16380) at 40 MS/s. nullptr when the capture failed. Each
+// n samples (256..16380, on the ESP32-C5 at most 1024) at 40 MS/s. nullptr when the capture failed. Each
 // word: I bits 0-9, Q bits 10-19 (signed), receiver gain index bits 20-27.
 const uint32_t* capture(unsigned n, uint32_t* us = nullptr);
 void setGain(int index);              // -1 = the chip's own automatic gain

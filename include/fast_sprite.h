@@ -42,7 +42,12 @@ extern FastSprite* g_frameSprite;
 
 class FastSprite : public TFT_eSprite {
 public:
-    explicit FastSprite(TFT_eSPI* tft) : TFT_eSprite(tft) {}
+    // Built with its custom fonts (LOAD_GFXFF, the ESP32-C5 boards), the library
+    // never sets a new sprite's pointer to one. In dirty memory the first letter
+    // drawn followed it to nowhere: SPECTRUM crashed opening on the Marauder V8,
+    // now and then, 2026-12-30. setTextFont() clears it, and every sprite made
+    // here has to be told.
+    explicit FastSprite(TFT_eSPI* tft) : TFT_eSprite(tft) { setTextFont(1); }
 
     // The buffer's own size and start, which is NOT what width()/height()
     // report: with a datum viewport set those return the VIEWPORT's size, and

@@ -293,4 +293,14 @@ void busUnlock();
 // for a register-fed transfer takes one only when this is false.
 bool pushHoldsBus();
 
+#if defined(NM_CYD_C5)
+// SPECTRUM's strips, which are not a frame: the strip is on its way when
+// stripSend() returns, so leave it alone until the next one or stripWait().
+// False: the driver would not start, send it some other way. stripWait() gives
+// the bus back too, so call it before anything else uses that: touch, or the
+// radio's capture, which takes the memory the strip is in.
+bool stripSend(TFT_eSPI& tft, int32_t x, int32_t y, int32_t w, int32_t n, const uint16_t* px);
+void stripWait(TFT_eSPI& tft);
+#endif
+
 }  // namespace FramePush

@@ -8680,7 +8680,11 @@ static void beamStop() {
 static const SpectrumBeam SPEC_BEAM = { beamUntil, beamStart, beamStop };
 static const SpectrumBeam* const spectrumBeam = &SPEC_BEAM;
 #else
-static void spectrumFlush() {}
+static void spectrumFlush() {
+#if defined(NM_CYD_C5)
+    FramePush::stripWait(tft);
+#endif
+}
 static constexpr const SpectrumBeam* spectrumBeam = nullptr;
 static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
 #if defined(FREENOVE_S3)
@@ -8691,6 +8695,9 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
         tft.pushPixelsDMA(s_specDma, (uint32_t)w * n);
         return;
     }
+#endif
+#if defined(NM_CYD_C5)
+    if (FramePush::stripSend(tft, x, y, w, n, px)) return;
 #endif
     const bool sw = tft.getSwapBytes();
     tft.setSwapBytes(false);                 // they come in wire order

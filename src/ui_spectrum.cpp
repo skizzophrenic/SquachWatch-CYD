@@ -47,6 +47,19 @@ static uint16_t heat(int v) {                  // v: 0..100
 }
 static uint32_t hashi(int a, int b, int c = 0) { return ((uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u ^ (uint32_t)c * 83492791u) * 2654435761u; }
 static float hashf(int a, int b, int c = 0) { return (hashi(a, b, c) >> 8) / 16777216.f; }
+static int hashn(int n, int a, int b, int c = 0) { return (int)((uint64_t)(hashi(a, b, c) >> 8) * (unsigned)n >> 24); }      // hashf() * n, cut to a whole number
+// What is worked out for every column or every dot is worked out in whole
+// numbers: the ESP32-C5 has no decimals of its own, and they were a quarter of
+// every picture there. A sine, for one: once, and then turned on by as much
+// again each time.
+struct Spin {
+    int32_t s, c, ds, dc;                      // 30 places after the point
+    Spin(float at, float by) : s((int32_t)(sinf(at) * 1073741824.f)), c((int32_t)(cosf(at) * 1073741824.f)), ds((int32_t)(sinf(by) * 1073741824.f)), dc((int32_t)(cosf(by) * 1073741824.f)) {}
+    void on() { const int32_t q = (int32_t)(((int64_t)s * dc + (int64_t)c * ds) >> 30); c = (int32_t)(((int64_t)c * dc - (int64_t)s * ds) >> 30); s = q; }
+    int of(int n, int more) const { return (int)((((int64_t)more << 30) + (int64_t)n * s) / (1 << 30)); }      // more + n times the sine
+};
+constexpr float Q20 = 1048576.f;               // 20 places after the point, for a spot along a row,
+constexpr int   HAIR = 200;                    // and a hair more, so that the start of a cell never falls in the one before
 template <class T> static T clampv(T v, T a, T b) { return v < a ? a : v > b ? b : v; }
 
 // ---- what the reader has set ----
@@ -163,11 +176,17 @@ static bool pagesReady();
 static uint8_t s_lutLook;
 // The chip's own memory first, while it leaves 28 KB: every dot of a page is
 // worked out from these, and out in PSRAM that took a 2.8" S3 twice as long.
+// The ESP32-C5 has the radio still to start, which takes 38 KB of what is left.
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+constexpr size_t SPARE = 62 * 1024;
+#else
+constexpr size_t SPARE = 28 * 1024;
+#endif
 static void* grab(size_t n) {
     void* p = nullptr;
 #if defined(ESP32)
     if (psramFound()) {
-        if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > n + 28 * 1024) p = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > n + SPARE) p = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         if (!p) p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
     }
 #endif
@@ -191,13 +210,13 @@ bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     // The strip first: it is the one big piece.
     // Tall strips where there is room: the picture is painted once for each.
     if (!(w >= 640 && S.begin(panel, w, h, 40)) && !S.begin(panel, w, h, roomy && w < 480 ? 32 : 20)) return false;
-#if defined(CYD35)
+#if defined(CYD35) || defined(NM_CYD_C5)
     S.halve();
 #endif
     K = (Work*)grab(sizeof(Work));
-    s_hist = (uint8_t*)grab((size_t)HC / 2 * s_histN);
     s_ridge = (uint8_t*)grab((size_t)RC * s_ridgeN);
     pagesBegin();
+    s_hist = (uint8_t*)grab((size_t)HC / 2 * s_histN);     // last: big, and the least read
     if (!K || !s_hist || !s_ridge || !pagesReady()) { uiSpectrumEnd(); return false; }
     K->surf.x = .5f; for (float& x : K->surf.hx) x = .5f; s_lutLook = 255;
     s_tick = 0; s_rowMs = 80; s_behind = 1;
@@ -315,13 +334,13 @@ void uiSpectrumPushRow(uint32_t now) {
 // ---- the band under each column ----
 // The strongest slice under a column, or between two slices when zoomed in.
 static void columns(const uint8_t* v, int n, uint8_t* out, int w) {
-    const float per = (float)n / 80, step = V.span / w * per; float p = (V.lo - 2402) * per;
+    const float per = (float)n / 80; const int step = (int)lroundf(V.span / w * per * Q20); int p = (int)lroundf((V.lo - 2402) * per * Q20) + HAIR;
     for (int x = 0; x < w; x++, p += step) {
-        if (step < .9f) {
-            const int i = clampv((int)p, 0, n - 1), j = i + 1 < n ? i + 1 : i;
-            out[x] = (uint8_t)(v[i] + (int)((v[j] - v[i]) * (p - i)));
+        if (step < (int)(.9f * Q20)) {
+            const int i = clampv(p >> 20, 0, n - 1), j = i + 1 < n ? i + 1 : i;
+            out[x] = (uint8_t)(v[i] + (v[j] - v[i]) * ((p - (i << 20)) >> 8) / 4096);
         } else {
-            const int a = clampv((int)p, 0, n - 1); int e = (int)(p + step); if (e <= a) e = a + 1; if (e > n) e = n;
+            const int a = clampv(p >> 20, 0, n - 1); int e = (p + step) >> 20; if (e <= a) e = a + 1; if (e > n) e = n;
             uint8_t m = 0; for (int b = a; b < e; b++) if (v[b] > m) m = v[b];
             out[x] = m;
         }
@@ -360,7 +379,7 @@ static void bar() {
     const uint16_t base = pg == CITY ? rgb(20, 10, 42) : pg == SCAN ? U_BG : pg == SWEEP ? rgb(6, 12, 18) : rgb(8, 10, 48), face = pg == CITY ? rgb(44, 22, 82) : pg == SCAN ? U_S2 : pg == SWEEP ? rgb(28, 38, 48) : rgb(20, 44, 96);
     const bool on = pg == CITY ? V.watch : pg == WAVE ? V.peak : V.sheet;
     S.r(0, y1, W, bh, base);
-    if (pg == CITY) for (int q = 0; q < W; q += 2) S.a(q, y1, 2, bh, hashf(q >> 3, 7) < .5f ? PK : CY, 2 + (int)(3 * hashf(q >> 2, 3, s_n >> 4)));
+    if (pg == CITY) for (int q = 0; q < W; q += 2) S.a(q, y1, 2, bh, hashi(q >> 3, 7) >> 31 ? CY : PK, 2 + hashn(3, q >> 2, 3, s_n >> 4));
     if (pg == WAVE) for (int q = 0; q < W; q += 2) { const int h = K->c[q >> 1]; S.a(q, y1, 2, h, rgb(0, 200, 220), 18); S.a(q, y1 + h, 2, z, WH, 22); }
     const int Y = y1 + 2 + (pg == WAVE ? z : 0), h = bh - (z == 2 ? 4 : 5) - (pg == WAVE ? z : 0), kh = h - z;
     Key k[6]; barKeys(k);

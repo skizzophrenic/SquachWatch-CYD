@@ -701,7 +701,8 @@ It only listens, and only on WiFi channels 1 to 13. It is on the ESP32 and
 ESP32-S3 boards with a touch screen, except the CrowPanel 7
 and the Wio Tracker L2 Pro; an ESP32 board needs the new flash layout. The Tab5
 has it too: the first time you open it there, it offers a one-minute update for
-the Tab5's radio. It is new: the names it gives signals are guesses.
+the Tab5's radio. So does the Marauder V8, on 2.4 GHz like the rest: its 5 GHz
+side is not part of this. It is new: the names it gives signals are guesses.
 
 ## The alert card
 

@@ -96,6 +96,7 @@ void Co5300TFT::drawChar(int32_t x, int32_t y, uint16_t c, uint32_t color, uint3
     const bool transparent = (color == bg);
     const uint16_t key = (uint16_t)~color;
     TFT_eSprite s(this);
+    s.setTextFont(1);                    // see FastSprite
     s.setColorDepth(16);
     if (!s.createSprite(w, h)) return;
     s.fillSprite(transparent ? key : (uint16_t)bg);
@@ -115,6 +116,7 @@ int16_t Co5300TFT::drawChar(uint16_t uniCode, int32_t x, int32_t y, uint8_t font
     const bool transparent = (textcolor == textbgcolor);
     const uint16_t key = (uint16_t)~textcolor;
     TFT_eSprite s(this);
+    s.setTextFont(1);                    // see FastSprite
     s.setColorDepth(16);
     if (!s.createSprite(w, h)) return (int16_t)w;
     s.fillSprite(transparent ? key : (uint16_t)textbgcolor);

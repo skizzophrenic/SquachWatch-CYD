@@ -1,6 +1,7 @@
 // SPECTRUM's verdicts, on made-up bands.
 #include "spectrum_model.h"
 #include "spectrum_sigs.h"
+#include "spectrum_fix.h"
 #include "test_util.h"
 #include <string.h>
 #include <functional>
@@ -130,6 +131,39 @@ int main() {
       ck("WiFi on 6 and 7 is one", SpectrumSigs::same(SpectrumSigs::key(a), SpectrumSigs::key(b)));
       b.ch = 11; ck("6 and 11 are two", !SpectrumSigs::same(SpectrumSigs::key(a), SpectrumSigs::key(b)));
       b = a; b.kind = SpectrumSigs::Kind::CAMERA; b.mhz = 2437; ck("a camera is not a WiFi", !SpectrumSigs::same(SpectrumSigs::key(a), SpectrumSigs::key(b))); }
+
+    suite("The sums in whole numbers agree with the decimal ones");
+    {
+        static SpectrumFix::Tables t; SpectrumFix::prepare(t);
+        const double PI2 = 6.283185307179586; const int N = SpectrumFix::N;
+        double worst = 0, worstLoud = 0; srand(5);
+        // Noise as quiet as the receiver's own, up to a signal that fills it.
+        for (int round = 0; round < 48; round++) {
+            const double loud = round < 16 ? 5 : round < 32 ? 60 : 505, f1 = rand() % 256 + (rand() % 100) / 100.0;
+            int si[N], sq[N]; int32_t re[N], im[N];
+            for (int i = 0; i < N; i++) {
+                const double a = PI2 * f1 * i / N, n = round < 16 ? 1 : 0.02;
+                si[i] = (int)lround(loud * (1 - n) * cos(a) * (round < 16 ? 0 : 1) + loud * n * (rand() % 2001 - 1000) / 1000.0);
+                sq[i] = (int)lround(loud * (1 - n) * sin(a) * (round < 16 ? 0 : 1) + loud * n * (rand() % 2001 - 1000) / 1000.0);
+                re[t.rev[i]] = SpectrumFix::point(t, i, si[i]); im[t.rev[i]] = SpectrumFix::point(t, i, sq[i]);
+            }
+            SpectrumFix::fft(t, re, im);
+            for (int k = 0; k < N; k++) {
+                double x = 0, y = 0;
+                for (int i = 0; i < N; i++) { const double w = 0.5 - 0.5 * cos(PI2 * i / (N - 1)), c = cos(PI2 * k * i / N), s = -sin(PI2 * k * i / N); x += w * (si[i] * c - sq[i] * s); y += w * (si[i] * s + sq[i] * c); }
+                const double want = 10 * log10(x * x + y * y + 1), got = SpectrumFix::db(t, SpectrumFix::power(re[k], im[k])) / 256.0;
+                // From 11 dB under the quiet floor; beside something loud, to 55 dB under that.
+                if (want > 27 && want > 20 * log10(loud * 128) - 55) worst = fmax(worst, fabs(got - want));
+                if (want > 60) worstLoud = fmax(worstLoud, fabs(got - want));
+            }
+        }
+        ck("within a tenth of a decibel from the floor up", worst < 0.1);
+        ck("and closer still for anything loud", worstLoud < 0.03);
+        bool round = true;
+        for (int q = 20 * 256; q < 96 * 256; q += 7) if (abs(SpectrumFix::db(t, SpectrumFix::back(t, q)) - q) > (q < 27 * 256 ? 45 : q < 40 * 256 ? 9 : 2)) round = false;
+        ck("there and back again", round);
+        ck("nothing at all is no signal", SpectrumFix::back(t, 0) == 0 && SpectrumFix::db(t, 0) == SpectrumFix::QUARTER);
+    }
 
     suite("Out of range input is ignored");
     uint8_t z[HOP_MAX] = { 0 };

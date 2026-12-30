@@ -8,6 +8,7 @@
 #endif
 #if defined(NM_CYD_C5)
 #include <soc/pcr_reg.h>
+#include <esp_memory_utils.h>
 #endif
 #if defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
 #include <esp_heap_caps.h>
@@ -669,6 +670,14 @@ static bool pushDma(TFT_eSPI& tft, int32_t w) {
 // this bus has a preamble to catch, and the ~30 ms of a whole frame was too
 // long to wait (the T-Deck heard MeshCore's preambles and missed every
 // header, 2026-10-12); a chunk is about a millisecond.
+#if defined(NM_CYD_C5)
+static void dmaLetGo() {
+    CLEAR_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_DMA_TX_ENA | SPI_DMA_RX_ENA);
+    SET_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_BUF_AFIFO_RST | SPI_DMA_AFIFO_RST);
+    CLEAR_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_BUF_AFIFO_RST | SPI_DMA_AFIFO_RST);
+    SQW_SPI_LATCH();
+}
+#endif
 static void busStepAside();   // below, with the bus mutex it hands over
 static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t rows, int32_t ly) {
     (void)tft;
@@ -729,10 +738,7 @@ static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t r
     // driver leaves the engine's DMA enables set, and a register-fed
     // transfer with DMA_TX_ENA on waits for descriptors that never come:
     // that was the hang after the first chunk (2026-10-02).
-    CLEAR_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_DMA_TX_ENA | SPI_DMA_RX_ENA);
-    SET_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_BUF_AFIFO_RST | SPI_DMA_AFIFO_RST);
-    CLEAR_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_BUF_AFIFO_RST | SPI_DMA_AFIFO_RST);
-    SQW_SPI_LATCH();
+    dmaLetGo();
 #endif
     // On the S3 the library's own post-transfer callback (dma_end_callback in
     // its S3 processor port) clears SPI_DMA_CONF_REG after every transaction,
@@ -781,6 +787,48 @@ static inline void sqwC5SpiClockRestore(uint32_t pcr) {
     (void)pcr;
 #endif
 }
+
+#if SQW_PUSH_DMA
+// ---- a strip at a time (SPECTRUM) ----
+static bool     s_stripBus = false, s_stripOut = false;      // the bus is ours; a strip is on the wire
+static uint32_t s_stripPcr = 0;
+static void stripIn() {
+    if (!s_stripOut) return;
+    spi_transaction_t* done = nullptr;
+    spi_device_get_trans_result(dmaHAL, &done, portMAX_DELAY);
+    dmaLetGo();
+    s_stripOut = false;
+}
+bool stripSend(TFT_eSPI& tft, int32_t x, int32_t y, int32_t w, int32_t n, const uint16_t* px) {
+    // Out of the chip's own memory only: the driver would copy anything else,
+    // and has nowhere to put it.
+    if (!esp_ptr_dma_capable(px) || (!tft.DMA_Enabled && !tft.initDMA(false))) { stripWait(tft); return false; }
+    stripIn();
+    if (!s_stripBus) {
+        // In the order a frame does it: see pushNow() for the why of each.
+        tft.startWrite();
+        s_stripPcr = sqwC5SpiClockRaise();
+        spi_device_acquire_bus(dmaHAL, portMAX_DELAY);
+        s_stripBus = true;
+    }
+    tft.setAddrWindow(x, y, w, n);
+    static spi_transaction_t t;
+    memset(&t, 0, sizeof t);
+    t.tx_buffer = px;
+    t.length    = (size_t)w * n * 16;
+    s_stripOut = spi_device_queue_trans(dmaHAL, &t, portMAX_DELAY) == ESP_OK;
+    if (!s_stripOut) stripWait(tft);
+    return s_stripOut;
+}
+void stripWait(TFT_eSPI& tft) {
+    stripIn();
+    if (!s_stripBus) return;
+    s_stripBus = false;
+    spi_device_release_bus(dmaHAL);
+    sqwC5SpiClockRestore(s_stripPcr);
+    tft.endWrite();
+}
+#endif
 
 #endif
 

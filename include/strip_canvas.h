@@ -45,11 +45,18 @@ struct Strip {
         end();
         W = w; H = h; rows = n; half = 0;
         spr = new TFT_eSprite(panel);
+        spr->setTextFont(1);                         // see FastSprite
         spr->setColorDepth(16);
 #if defined(ESP32)
         spr->setAttribute(PSRAM_ENABLE, false);      // every pixel is touched several times: keep it in fast memory
+#if defined(CONFIG_SPIRAM_USE_MALLOC)
+        heap_caps_malloc_extmem_enable(1u << 20);    // or a piece this big goes to the slow memory all the same
+#endif
 #endif
         x0 = 0; x1 = step = w; p = buf = (uint16_t*)spr->createSprite(w, n);
+#if defined(ESP32) && defined(CONFIG_SPIRAM_USE_MALLOC)
+        heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+#endif
         font = (uint8_t(*)[5])malloc(96 * 5);
         if (!p || !font) { end(); return false; }
         spr->setTextWrap(false);
@@ -153,15 +160,20 @@ struct Strip {
     // A ring from r0 to r1, `f` of the way round from the top in c, the rest in bg.
     void ring(int cx, int cy, int r0, int r1, float f, uint16_t c, uint16_t bg) {
         if (off(cy - r1 - 1, 2 * r1 + 3) || miss(cx - r1 - 1, 2 * r1 + 3)) return;
-        const float ang = f * 6.2832f, ex = sinf(ang), ey = -cosf(ang);
+        // In whole numbers but for the two edges: a chip without decimals of its
+        // own spent a tenth of a picture on two of these.
+        const float ang = f * 6.2832f; const int64_t ex = (int64_t)(sinf(ang) * 1073741824.f), ey = (int64_t)(-cosf(ang) * 1073741824.f);
         for (int j = -r1 - 1; j <= r1 + 1; j++) {
             if (cy + j < y0 || cy + j >= y1) continue;
             for (int i = cx - r1 - 1 < x0 ? x0 - cx : -r1 - 1; i <= r1 + 1 && cx + i < x1; i++) {
                 const int d2 = i * i + j * j;
                 if (d2 > (r1 + 1) * (r1 + 1) || (r0 > 1 && d2 < (r0 - 1) * (r0 - 1))) continue;
-                const float d = sqrtf((float)d2), e = fminf(d - r0, r1 - d) + .5f;
-                const int k = e >= 1 ? 32 : (int)(e * 32);
-                if (k <= 0) continue;
+                int k = 32;
+                if (4 * d2 < (2 * r0 + 1) * (2 * r0 + 1) || 4 * d2 > (2 * r1 - 1) * (2 * r1 - 1)) {
+                    const float d = sqrtf((float)d2), e = fminf(d - r0, r1 - d) + .5f;
+                    k = e >= 1 ? 32 : (int)(e * 32);
+                    if (k <= 0) continue;
+                }
                 const bool right = i > 0 || (i == 0 && j < 0), cw = i * ey - j * ex >= 0;
                 dot(cx + i, cy + j, f >= 1 || (f <= .5f ? right && cw : right || cw) ? c : bg, k);
             }
