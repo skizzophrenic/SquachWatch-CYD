@@ -128,17 +128,30 @@ ATGM336H, a u-blox NEO-6M or M10, and most others. Wire it like this:
 | GND | GND on CN1 |
 | RX  | not connected |
 
-The order of the pins on both plugs is printed on the board. Power the module
-from 3.3V: GPIO 35 is not 5 V tolerant. The module's RX is not connected, so
+The 3.5" board from LCDWiki / Hosyond (E32R35T, "3.5" LCD Display ESP32-32E"
+on the back) has no P3 or CN1. One cable into its **I2C** plug does it:
+
+| Module | I2C plug |
+|---|---|
+| TX  | IO25 (or IO32) |
+| VCC | 3.3V |
+| GND | GND |
+| RX  | not connected |
+
+Its UART plug carries 5V: not that one.
+
+The order of the pins is printed on the board. Go by that and not by the
+colors of the wires: red can turn out to be GND. Power the module
+from 3.3V: the board's pins are not 5 V tolerant. The module's RX is not connected, so
 the firmware cannot configure the module. It runs on the module's defaults.
 
-The board watches GPIO 35. When something on it starts talking, it listens at
+The board watches those pins. When something on one starts talking, it listens at
 9600, 38400 and 115200 baud: two good sentences and it says GPS FOUND, and
 WARDRIVE appears under Settings > TOOLS. That takes ten to twenty seconds
 after a restart, and works for a module plugged in later too. It needs no view
 of the sky for that, only for the first fix. With nothing there it uses no
 memory and shows nothing about GPS, except one line in DIAGNOSTICS: "none
-heard on pin 35". (A module's TX and RX labels are its own: TX is the wire
+heard". (A module's TX and RX labels are its own: TX is the wire
 that talks, and the one to use.)
 
 The old two-slot layout has no room to look for one. There the `cyd-gps` and
