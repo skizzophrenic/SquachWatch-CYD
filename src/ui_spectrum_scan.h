@@ -89,7 +89,7 @@ static void scanPaint() {
             int y = top > S.y0 ? top : S.y0; const int e = gb < S.y1 ? gb : S.y1; if (y >= e) continue;
             // The haze under the line, thicker the higher: 5 + sixteenths of the way up, stepped and not divided.
             int up = (gb - y) * 16, m = up / h; up -= m * h; const int st = 16 / h, sr = 16 % h;
-            for (uint16_t* q = S.p + (y - S.y0) * W + x; y < e; y++, q += W) { *q = wireOrder(mixc(wireOrder(*q), col, 5 + m)); m -= st; up -= sr; if (up < 0) { up += h; m--; } }
+            for (uint16_t* q = S.p + (y - S.y0) * S.step + x; y < e; y++, q += W) { *q = wireOrder(mixc(wireOrder(*q), col, 5 + m)); m -= st; up -= sr; if (up < 0) { up += h; m--; } }
         }
         curve(K->y2, W, 16 * z, gb, [](int x) { return mixc(U_ID, s_acc, lit(x)); }, 11);
         curve(K->y, W, 27 * z, gb, [](int x) { const int k = lit(x); return mixc(mixc(U_ID, U_TX, 8), mixc(s_acc, U_TX, 11), k); }, 32);
@@ -154,7 +154,7 @@ static void scanPaint() {
             const uint8_t* A = histRow(k); const uint8_t* D = histRow(k + 1); const int a = (int)ceilf(Strip::inset(j, lh, 5 * z)), fade = clampv((j * 100 / ih - 55) * 29 / 45, 0, 29);
             uint16_t pal[17]; for (int q = 0; q < 16; q++) pal[q] = mixc(base[q], U_S1, fade); pal[16] = pal[15];
             for (int n = n0; n <= n9; n++) { const int m = n < HC ? n : HC - 1; mix[n - n0] = (cell(A, m) * (16 - fr) + cell(D, m) * fr) << 4; }
-            int32_t p = p0 + dp * a; uint16_t* o = S.p + (yL + j - S.y0) * W + x0 + a;
+            int32_t p = p0 + dp * a; uint16_t* o = S.p + (yL + j - S.y0) * S.step + x0 + a;
             for (int i = a; i < lw - a; i++, p += dp) {
                 const int32_t* c = mix + (p >> 16) - n0; const int v = c[0] + ((c[1] - c[0]) * (int)(p >> 8 & 255) >> 8);
                 *o++ = wireOrder(mixc(pal[v >> 8], pal[(v >> 8) + 1], v >> 3 & 31));

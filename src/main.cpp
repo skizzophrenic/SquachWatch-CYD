@@ -8617,8 +8617,46 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), (uint32_t)w * n * 16 - 1);
     SET_PERI_REG_MASK(SPI_CMD_REG(SPI_PORT), SPI_USR);
 }
+// Which line the panel is refreshing: 0 to 479 along its long side, then a few
+// that are not seen. (Measured 2026-12-29: 484 lines, 17.15 ms, and 36 us to
+// ask at 16 MHz. At 6 MHz the answer comes back wrong.)
+static int panelLine() {
+    SPIClass& bus = tft.getSPIinstance();
+    bus.beginTransaction(SPISettings(16000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(TFT_CS, LOW);
+    digitalWrite(TFT_DC, LOW);  bus.transfer(0x45);
+    digitalWrite(TFT_DC, HIGH);
+    uint32_t v = 0; for (int i = 0; i < 3; i++) v = v << 8 | bus.transfer(0);
+    digitalWrite(TFT_CS, HIGH);
+    bus.endTransaction();
+    return (int)(v >> 7 & 511);
+}
+// A frame takes longer to send than the panel takes to refresh, so it is begun
+// where the refresh that is running stays ahead of it to the end and the next
+// one does not catch up: then no refresh ever shows half of one frame and half
+// of another.
+static bool spectrumBeam(bool done) {
+    static const int LINES = 484, REFRESH = 17150;       // us
+    static uint32_t began = 0; static int took = 25000;
+    if (done) {
+        spectrumFlush();
+        const int us = (int)(micros() - began); took += (us > took ? us - took : (us - took) / 8);      // up at once, down slowly
+        return false;
+    }
+    spectrumFlush();
+    int at = panelLine() * (REFRESH / LINES), from = REFRESH - took + 700, to = 2 * REFRESH - took - 700;
+    if (from < 200) from = 200;
+    if (to < from) to = from;
+    int wait = at < from ? from - at : at > to ? REFRESH - at + from : 0;
+    const uint32_t t0 = micros();
+    if (wait > 2000) delay(wait / 1000 - 1);
+    while ((int)(micros() - t0) < wait) {}
+    began = micros();
+    return tft.getRotation() == 3;                       // upside down, the refresh runs from the right
+}
 #else
 static void spectrumFlush() {}
+static constexpr SpectrumBeam spectrumBeam = nullptr;
 static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
 #if defined(FREENOVE_S3)
     if (s_specDma && (size_t)w * n <= SPEC_DMA_PX) {
@@ -8747,9 +8785,11 @@ static bool spectrumListen() {
 #if defined(TAB5)
         uiSpectrumDraw(spectrumStrip, millis(), true);      // strip565() finds what changed by itself, and has to see it all
 #else
-        uiSpectrumDraw(spectrumStrip, millis());
 #if !defined(FREENOVE_S3_35)
+        uiSpectrumDraw(spectrumStrip, millis(), false, spectrumBeam);
         spectrumFlush();
+#else
+        uiSpectrumDraw(spectrumStrip, millis());
 #endif
 #endif
         const uint32_t t1 = micros();

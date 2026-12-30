@@ -10,6 +10,7 @@ void uiSpectrumEnd();
 void uiSpectrumPushRow(uint32_t now);                 // this sweep into the histories
 // A strip of n rows at a time, in full colour and in the order the wire wants.
 using SpectrumOut = void (*)(int x, int y, int w, int n, uint16_t* px);
-void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all = false);   // only what changed since the last one, or all of it
+using SpectrumBeam = bool (*)(bool done);    // called before what has to go out in step with the panel's refresh, and after it; true if that runs from the right
+void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all = false, SpectrumBeam beam = nullptr);   // only what changed since the last one, or all of it
 bool uiSpectrumTouch(bool down, int x, int y, uint32_t now);   // every pass; true: BACK
 void uiSpectrumKey(char k);   // the console's hands: m l t + - [ ] and 0-3 for a tab
