@@ -688,7 +688,7 @@ at the top.
 | **SIGNAL CITY** | A skyline, one building per slice of the band, taller where it is busier. The river underneath is the last while: tap it to go back in time |
 | **SCANNER** | Tap a signal and it says what it probably is and how sure it is. **NAME** gives it a name the board remembers |
 | **BUG SWEEP** | A plain signal meter for walking a room: how strong, which way it is going, and what is not usually here. **LEARN THIS PLACE** teaches it what is normal, **LOG** notes the level at a door, a clock, a vent |
-| **SURF REPORT** | The band as waves rolling in, taller where it is busier. Squachy surfs the busiest channel and goes after the coins, which are Bluetooth hops |
+| **SURF REPORT** | The band as waves rolling in, taller where it is busier. Squachy surfs the busiest channel and goes after the coins, which are Bluetooth hops. He throws tricks, rides the barrel and sometimes falls in, and the channel buoys hold up scorecards. Tap him and he jumps |
 
 **LOOK** changes the colors, **-** and **+** zoom, and a tap puts a marker on
 one frequency.
