@@ -4,6 +4,7 @@
 #include "wio_l2.h"
 #include <Arduino.h>
 #include <Wire.h>
+#include "i2c_free.h"
 #include <string.h>
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
@@ -146,7 +147,13 @@ bool powerUp() {
 
 bool begin() {
     if (up) return true;
-    rails = powerUp();
+    // Three goes: after a crash one of the chips can still be holding the line (i2c_free.h).
+    for (uint8_t go = 0; go < 3 && !rails; go++) {
+        if (go) { Wire.end(); delay(20); }
+        const uint8_t held = i2cFree(47, 48);
+        if (held) Serial.printf("[wio] the I2C line was held, free after %u clocks\n", (unsigned)held);
+        rails = powerUp();
+    }
     if (!rails) { Serial.println("[wio] TCA9535 power setup failed"); return false; }
     if (!wr(LIGHT, 0, 1) || !wr(LIGHT, 1, 1) || !wr(LIGHT, 2, 0) ||
         !wr(LIGHT, 4, 0x4e) || !wr(LIGHT, 5, 0xf0)) return false;

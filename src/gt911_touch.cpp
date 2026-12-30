@@ -2,6 +2,7 @@
 #include "gt911_touch.h"
 #include <Arduino.h>
 #include <Wire.h>
+#include "i2c_free.h"
 #if defined(CROWPANEL7)
 #include "crowpanel7_board.h"
 #include "crowpanel7_backlight.h"
@@ -151,6 +152,11 @@ static bool identify() {
 }
 
 bool begin() {
+#if defined(TDECK_PLUS)
+    // The keyboard is on this line too, and neither chip has a reset: a restart in mid-message
+    // left both dead until the power switch.
+    i2cFree(PIN_I2C_SDA, PIN_I2C_SCL);
+#endif
     Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, I2C_HZ);
     delay(20);
 #if defined(CROWPANEL7)
