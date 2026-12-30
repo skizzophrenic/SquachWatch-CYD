@@ -51,6 +51,13 @@ bool autoLdro(uint8_t sf, uint16_t bwKhz10) {
     return symbolUs(sf, bwKhz10) >= 16380;
 }
 
+uint32_t headBlocks(uint8_t sf, uint16_t bwKhz10, uint8_t bytes) {
+    if (sf < 7 || sf > 12) return 0;
+    const int32_t perBlock = ((int32_t)sf - (autoLdro(sf, bwKhz10) ? 2 : 0)) * 4;
+    const int32_t left = 8 * (int32_t)bytes - (((int32_t)sf - 2) * 4 - 20);
+    return left <= 0 ? 0 : (uint32_t)((left + perBlock - 1) / perBlock);
+}
+
 uint32_t timeOnAirUs(uint8_t sf, uint16_t bwKhz10, uint8_t cr, uint16_t preamble,
                      uint8_t len, bool crc, bool implicit, bool forceLdro) {
     if (sf < 5 || sf > 12 || !bwKhz10) return 0;

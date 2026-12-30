@@ -113,6 +113,21 @@ int main() {
         ck("SF7 at 125 kHz is not", !autoLdro(7, 1250));
         ck("62.5 kHz SF8 symbol is 4096 us", symbolUs(8, 625) == 4096u);
         ck("an impossible SF is zero, not a wild number", timeOnAirUs(4, 1250, 5, 8, 20, true, false, false) == 0);
+        ck("LongFast has 13 bytes in after two blocks", headBlocks(11, 2500, 13) == 2);
+        // headBlocks against the formula itself: a frame of N bytes and no CRC
+        // is over exactly when its N bytes are in.
+        uint32_t off = 0, presets = 0;
+        for (uint8_t i = 0; i < profileCount(); i++) {
+            const Profile& p = profile(i);
+            if (strncmp(p.name, "MT ", 3) || p.sf < 7) continue;
+            presets++;
+            for (uint8_t n = 1; n < 40; n++) {
+                const uint32_t body = timeOnAirUs(p.sf, p.bwKhz10, p.cr, 16, n, false, false, false) - timeOnAirUs(p.sf, p.bwKhz10, p.cr, 16, 0, false, false, false);
+                const uint32_t sym = symbolUs(p.sf, p.bwKhz10);
+                if ((body + sym / 2) / sym != headBlocks(p.sf, p.bwKhz10, n) * p.cr) off++;
+            }
+        }
+        ck("and agrees with the formula on every Meshtastic preset", presets >= 8 && off == 0);
         ck("a zero bandwidth is zero", timeOnAirUs(9, 0, 5, 8, 20, true, false, false) == 0);
         // The Class B beacon: implicit header, 17 bytes, no CRC.
         const Profile& bc = byName("WAN Beacon");

@@ -77,6 +77,8 @@ public:
     int16_t  readReg(uint16_t a, uint8_t* d, uint8_t n) { return readRegister(a, d, n); }
     uint16_t devErrors()  { return getDeviceErrors(); }
     int16_t  clearErrors() { return clearDeviceErrors(); }
+    int16_t  readBuf(uint8_t* d, uint8_t n) { return readBuffer(d, n, 0); }
+    int16_t  writeBuf(const uint8_t* d, uint8_t n) { return writeBuffer(d, n, 0); }
 };
 
 #if LORA_SHARED_BUS
@@ -460,6 +462,15 @@ bool transmit(const uint8_t* d, uint8_t n, int8_t dbm) {
 #if LORA_BENCH_TX
 bool benchTransmit(const uint8_t* d, uint8_t n, int8_t dbm) { return transmit(d, n, dbm); }
 #endif
+
+bool readHead(uint8_t* d, uint8_t n) {
+    if (!s_radio || !s_up.ok || n > 16) return false;
+    return s_radio->readBuf(d, n) == RADIOLIB_ERR_NONE;
+}
+void clearHead() {
+    static const uint8_t Z[16] = { 0 };
+    if (s_radio && s_up.ok) s_radio->writeBuf(Z, sizeof Z);
+}
 
 int16_t rssiNow() {
     if (!s_radio || !s_up.ok) return -200;

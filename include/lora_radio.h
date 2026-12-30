@@ -63,6 +63,15 @@ bool waitIrq(uint32_t ms);
 // ms/epoch/profile/proto; the caller has those. False if the read failed.
 bool readPacket(Lora::Packet& pk);
 
+// The first n bytes (16 at most) of the frame coming in right now, as far as
+// the chip has them: it writes its buffer as it demodulates, and the buffer
+// can be read in reception. Bytes that have not landed read as clearHead()
+// left them, so clearHead() goes before the reception, or the last frame's
+// bytes would pass for this one's. Good for a reception that was started
+// fresh (a CAD hit), where the frame lands at offset 0.
+bool readHead(uint8_t* d, uint8_t n);
+void clearHead();
+
 // The instantaneous RSSI, for the noise floor and the spectrum sweep.
 int16_t rssiNow();
 // Tune only (no modem reconfiguration), for a sweep; the modem stays in RX.

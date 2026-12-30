@@ -106,6 +106,11 @@ uint32_t timeOnAirUs(uint8_t sf, uint16_t bwKhz10, uint8_t cr, uint16_t preamble
                      uint8_t len, bool crc, bool implicit, bool forceLdro);
 // The symbol time, which the scheduler paces CAD rounds by.
 uint32_t symbolUs(uint8_t sf, uint16_t bwKhz10);
+// How many blocks of symbols after the header's own it takes for a frame's
+// first `bytes` bytes to be in (explicit header). The header's block carries a
+// few bits of them. LongFast: 13 bytes in two blocks, 82 ms at 4/5 (the bench
+// read 2 bytes at once, 7 at 48 ms and 13 at 85).
+uint32_t headBlocks(uint8_t sf, uint16_t bwKhz10, uint8_t bytes);
 // True when the chip would switch LDRO on by itself (symbol time >= 16.38 ms).
 bool autoLdro(uint8_t sf, uint16_t bwKhz10);
 

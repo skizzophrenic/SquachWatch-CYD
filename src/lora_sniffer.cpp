@@ -183,10 +183,52 @@ uint32_t homeMs(const Profile& peek) {
     return ms < 20 ? 20u : (uint32_t)ms;
 }
 
+// ---- hanging up on repeats ---------------------------------------------------
+// A Meshtastic message is repeated by the nodes around it, and a LongFast
+// frame is half a second to a second long: with one radio on two networks,
+// every repeat sat through is that long deaf to MeshCore. The first bytes say
+// who sent a frame and its number, and they are in the chip's buffer a third
+// of a second after it starts. So the frames heard whole lately are
+// remembered, and a copy of one is dropped there and then.
+struct Heard { uint32_t from, id, ms; uint16_t airMs; bool direct; };
+const uint8_t  HEARD_N = 24;
+const uint32_t HEARD_MS = 10u * 60u * 1000u;          // Msgs::note's own window
+Heard   s_heard[HEARD_N];
+uint8_t s_heardAt = 0;
+uint32_t s_peekAfter = 0;          // the repeat just dropped is still on the air until here
+
+bool directCopy(const Meshtastic::Header& h) { return h.hopStart && h.hopLimit >= h.hopStart; }
+
+void heardNote(const Packet& pk) {
+    if (pk.proto != Proto::MESHTASTIC || (pk.flags & PK_CRC_ERR)) return;
+    Meshtastic::Header h;
+    if (!Meshtastic::parseHeader(pk.data, pk.len, h)) return;
+    Heard* e = nullptr;
+    for (Heard& k : s_heard) if (k.ms && k.from == h.from && k.id == h.id) e = &k;
+    if (!e) { e = &s_heard[s_heardAt]; s_heardAt = (uint8_t)((s_heardAt + 1) % HEARD_N); e->direct = false; }
+    e->from = h.from; e->id = h.id; e->ms = pk.ms ? pk.ms : 1; e->airMs = (uint16_t)(pk.toaUs / 1000);
+    if (directCopy(h)) e->direct = true;
+}
+
+// The copy to drop, or null: heard whole already, not for us (a direct
+// message sent again wants its answer again), and not the sender's own copy
+// of something so far heard only through a relay, which carries the one true
+// signal reading.
+const Heard* repeatOf(const uint8_t head[16]) {
+    Meshtastic::Header h;
+    if (Survey::recording() >= 0 || !Meshtastic::parseHeader(head, 16, h)) return nullptr;
+    if (h.to == (0x5A5A0000u | (uint32_t)(ESP.getEfuseMac() & 0xFFFF))) return nullptr;
+    for (const Heard& k : s_heard)
+        if (k.ms && k.from == h.from && k.id == h.id && millis() - k.ms < HEARD_MS)
+            return directCopy(h) && !k.direct ? nullptr : &k;
+    return nullptr;
+}
+
 void push(Packet& pk) {
     pk.ms = millis();
     pk.epoch = Clock::trusted() ? Clock::nowEpoch() : 0;
     classify(pk);
+    heardNote(pk);
     if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(50)) != pdTRUE) return;
     if (s_ring && s_cap) {
         memcpy(&s_ring[s_head], &pk, sizeof pk);
@@ -257,6 +299,11 @@ void noiseSample() {
 bool catchAfterHit(uint8_t idx, const Profile& p, uint16_t f, bool quick = false) {
     const uint32_t frameMs = maxFrameMs(p);
     bool header = false, preamble = (f & LoraRadio::IRQ_PREAMBLE) != 0;
+    // When to look at a Meshtastic frame's first bytes: once the blocks that
+    // hold them are in, at the preset's coding rate, and again at the slowest
+    // one for a sender that uses that. 0 = not (any more).
+    const uint32_t blockUs = symbolUs(p.sf, p.bwKhz10) * headBlocks(p.sf, p.bwKhz10, 13);   // who for, who from, its number, the hops
+    uint32_t headAt = 0; uint8_t headTry = 0;
     const uint32_t t0 = millis();
     const uint32_t hdrBy = headerDeadlineMs(p);
     const uint32_t preBy = quick ? (symbolUs(p.sf, p.bwKhz10) * 4u) / 1000 + 6 : preambleDeadlineMs(p);
@@ -271,10 +318,32 @@ bool catchAfterHit(uint8_t idx, const Profile& p, uint16_t f, bool quick = false
             if (el >= hdrBy) { LoraRadio::standby(); return false; }   // noise: no header came
             if (wait > hdrBy - el) wait = hdrBy - el;
         }
+        if (headAt) {
+            const int32_t left = (int32_t)(headAt - millis());
+            if (left <= 0) {
+                uint8_t head[16];
+                headTry++;
+                headAt = headTry < 2 ? headAt + (blockUs * 3u) / 1000 : 0;
+                const Heard* k = LoraRadio::readHead(head, sizeof head) ? repeatOf(head) : nullptr;
+                if (k) {
+                    LoraRadio::standby();
+                    s_stats.repeats++;
+                    // Looking at the rest of it would only find symbols that
+                    // are not a preamble, again and again.
+                    s_peekAfter = t0 + k->airMs;
+                    return false;
+                }
+                continue;
+            }
+            if (wait > (uint32_t)left) wait = (uint32_t)left;
+        }
         if (!LoraRadio::waitIrq(wait)) continue;
         f = LoraRadio::irq();
         if (f & LoraRadio::IRQ_PREAMBLE) preamble = true;
-        if (f & LoraRadio::IRQ_HDR_VALID) { header = true; preamble = true; }
+        if (f & LoraRadio::IRQ_HDR_VALID) {
+            header = true; preamble = true;
+            if (quick && p.hint == Proto::MESHTASTIC && !headTry) headAt = millis() + (blockUs * p.cr) / 1000 + 12;
+        }
         if (f & LoraRadio::IRQ_TIMEOUT) { LoraRadio::clearIrq(f); return false; }
         if (handleIrq(idx)) return true;
     }
@@ -317,6 +386,10 @@ void homeAndPeek(uint8_t& onIdx, bool& listening, uint32_t& lastNoise) {
         const uint32_t now = millis();
         uint32_t until = homeSince + stay;
         if ((int32_t)(busyUntil - until) > 0) until = busyUntil;
+        if (s_peekAfter) {
+            if ((int32_t)(s_peekAfter - now) <= 0) s_peekAfter = 0;
+            else if ((int32_t)(s_peekAfter - until) > 0) until = s_peekAfter;
+        }
         if ((int32_t)(now - until) >= 0) break;
         if (!LoraRadio::waitIrq(until - now)) continue;
         LoraRadio::busHold();
@@ -338,7 +411,9 @@ void homeAndPeek(uint8_t& onIdx, bool& listening, uint32_t& lastNoise) {
     // The look. Tune and start the CAD in one turn on the bus.
     listenSettle(millis());
     LoraRadio::busHold();
-    const bool cadOn = LoraRadio::apply(pp) && LoraRadio::startCad(cadSymbols(pp), true, maxFrameMs(pp), cadPeak(pp));
+    const bool tuned = LoraRadio::apply(pp);
+    if (tuned) LoraRadio::clearHead();                     // see catchAfterHit's look at the first bytes
+    const bool cadOn = tuned && LoraRadio::startCad(cadSymbols(pp), true, maxFrameMs(pp), cadPeak(pp));
     LoraRadio::busRelease();
     onIdx = peek; s_current = peek; listening = false;     // home wants a retune now
     if (!cadOn) { vTaskDelay(pdMS_TO_TICKS(100)); return; }
@@ -589,7 +664,7 @@ static void namesSave(uint32_t now) {
 // The T-Deck's message ring goes to flash 30 quiet seconds after it changes,
 // at most once every five minutes, one sector per loop pass. It comes back
 // at boot before the radio task exists, so the very first frame lands on top
-// of it. SAVE CHATS (LORA SETTINGS) off: nothing is read or written, and
+// of it. KEEP CHATS (LORA SETTINGS) off: nothing is read or written, and
 // turning it off erases what is there.
 #if SQW_CHAT_SAVE
 static const uint32_t CHAT_QUIET_MS = 30000u;
@@ -2633,7 +2708,7 @@ bool console(const char* line) {
     }
     if (strncasecmp(a, "MCADVERT", 8) == 0) {
         if (s_lock && xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) == pdTRUE) { McDm::advertNow(); xSemaphoreGive(s_lock); }
-        Serial.println(Settings::loraTxDbm() ? "[lora] MeshCore advert queued" : "[lora] LORA TX is off (LORA SETTINGS > TX POWER)");
+        Serial.println(Settings::loraTxDbm() ? "[lora] MeshCore advert queued" : "[lora] LORA TX is off (LORA SETTINGS > SENDING > POWER)");
         return true;
     }
     if (strncasecmp(a, "MCDM", 4) == 0 && (a[4] == ' ' || a[4] == '\t')) {
@@ -2642,7 +2717,7 @@ bool console(const char* line) {
         const uint32_t num = (uint32_t)strtoul(q, &end, 16);
         while (end && *end == ' ') end++;
         if (!num || !end || !*end) { Serial.println("[lora] LORA MCDM <first 8 hex of their key> <text>  -- LORA MCKEYS lists them"); return true; }
-        if (!Settings::loraTxDbm()) { Serial.println("[lora] LORA TX is off (LORA SETTINGS > TX POWER)"); return true; }
+        if (!Settings::loraTxDbm()) { Serial.println("[lora] LORA TX is off (LORA SETTINGS > SENDING > POWER)"); return true; }
         Serial.printf("[lora] MeshCore DM to %08lx: %s" "\n", (unsigned long)num, sendDm(Proto::MESHCORE, num, end) ? "queued" : "REFUSED (not a contact? LORA MCKEYS)");
         return true;
     }
@@ -2675,7 +2750,7 @@ bool console(const char* line) {
         const uint32_t num = (uint32_t)strtoul(q, &end, 16);
         while (end && *end == ' ') end++;
         if (!num || !end || !*end) { Serial.println("[lora] LORA DM !<node> <text>  -- e.g. LORA DM !27cc63cc hello"); return true; }
-        if (!Settings::loraTxDbm()) { Serial.println("[lora] LORA TX is off (LORA SETTINGS > TX POWER)"); return true; }
+        if (!Settings::loraTxDbm()) { Serial.println("[lora] LORA TX is off (LORA SETTINGS > SENDING > POWER)"); return true; }
         sendDm(Proto::MESHTASTIC, num, end);
         return true;
     }
@@ -2710,9 +2785,9 @@ bool console(const char* line) {
         char s[96];
         statusLine(s, sizeof s);
         Serial.printf("[lora] %s\n", s);
-        Serial.printf("[lora] %lu frames, %lu crc errors, %lu header errors, %lu stray preambles; cad %lu rounds %lu hits; air %lu ms; noise %d dBm\n",
+        Serial.printf("[lora] %lu frames, %lu crc errors, %lu header errors, %lu stray preambles; cad %lu rounds %lu hits, %lu repeats dropped; air %lu ms; noise %d dBm\n",
                       (unsigned long)s_stats.packets, (unsigned long)s_stats.crcErrors, (unsigned long)s_stats.headerErrors,
-                      (unsigned long)s_stats.preambles, (unsigned long)s_stats.cadRounds, (unsigned long)s_stats.cadHits,
+                      (unsigned long)s_stats.preambles, (unsigned long)s_stats.cadRounds, (unsigned long)s_stats.cadHits, (unsigned long)s_stats.repeats,
                       (unsigned long)s_stats.airtimeMs, (int)s_stats.noiseDbm);
         return true;
     }

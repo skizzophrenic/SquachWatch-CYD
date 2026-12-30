@@ -29,6 +29,7 @@ struct Stats {
     uint32_t preambles;     // preambles that never became a header
     uint32_t cadRounds;     // CAD checks run
     uint32_t cadHits;       // ...that heard something
+    uint32_t repeats;       // copies of a message already here, dropped part way (BOTH)
     uint32_t airtimeMs;     // sum of the time on air of every frame read
     uint32_t listenMs;      // how long the radio has been in RX or CAD in total
     int16_t  noiseDbm;      // the quietest recent instantaneous RSSI reading
