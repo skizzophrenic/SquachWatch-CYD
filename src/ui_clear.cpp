@@ -2951,6 +2951,9 @@ static TFT_eSprite* s_petLayer = nullptr;
 // drawn in (every colour in their code checked, 2026-10-09). It was 0x2125
 // first -- which is C1iPPY's outline, so he came out with none.
 static const uint16_t PET_KEY16 = 0x06C0;
+// The layer's rows with something on them, from the last time: all that has to
+// be wiped before the next. Everything, for a new layer.
+static int s_petRowA = 0, s_petRowB = 0;
 
 static bool petLayerFor(TFT_eSPI& t, int w, int h) {
     if (!Theme::large()) return false;
@@ -2974,6 +2977,7 @@ static bool petLayerFor(TFT_eSPI& t, int w, int h) {
             s_petLayer = nullptr;
             return false;
         }
+        s_petRowA = 0; s_petRowB = lh;
     }
     return true;
 }
@@ -2989,10 +2993,11 @@ static void drawPets(TFT_eSPI& t, uint32_t now, int w, int h, int bandTop, int p
     }
     Pet::setZoom(2);
     TFT_eSprite& L = *s_petLayer;
-    L.fillRect(0, 0, L.width(), L.height(), PET_KEY16);   // fillSprite, which the emulator lacks
+    if (s_petRowB > s_petRowA) L.fillRect(0, s_petRowA, L.width(), s_petRowB - s_petRowA, PET_KEY16);   // fillSprite, which the emulator lacks
 #if defined(ESP_PLATFORM)
     // The key as the layer stores it, whatever 8 bits the 16 came down to.
-    const uint8_t PET_KEY8 = L.getPointer() ? ((const uint8_t*)L.getPointer())[0] : 0;
+    static uint8_t PET_KEY8 = 0;
+    if (s_petRowA == 0 && s_petRowB == L.height() && L.getPointer()) PET_KEY8 = ((const uint8_t*)L.getPointer())[0];
 #endif
     // ...and as the layer reads it back, which is not always the 16 bits
     // that went in: the sprite stores fewer, and gives back what it kept.
@@ -3000,20 +3005,33 @@ static void drawPets(TFT_eSPI& t, uint32_t now, int w, int h, int bandTop, int p
     Pet::tick(L, now, w / 2, bandTop / 2, petFloor / 2);
     const int lw = L.width(), lh = L.height();
 #if defined(ESP_PLATFORM)
-    // The layer's own bytes on a board: 38,400 of them, a run at a time.
+    // The layer's own bytes on a board: 38,400 of them, a run at a time, and
+    // four at a time where there is nobody, which is nearly everywhere.
     const uint8_t* buf = (const uint8_t*)L.getPointer();
     if (buf && L.getColorDepth() == 8) {
+        typedef uint32_t __attribute__((may_alias)) Four;
+        const uint8_t key = PET_KEY8; const uint32_t key4 = key * 0x01010101u;
+        int a = lh, b = 0;
         for (int y = 0; y < lh; y++) {
-            const uint8_t* row = buf + (size_t)y * lw;
+            const uint8_t* const row = buf + (size_t)y * lw;
             int x = 0;
             while (x < lw) {
                 const uint8_t c = row[x];
                 int e = x + 1;
+                if (c == key) {
+                    while (e < lw && ((uintptr_t)(row + e) & 3) && row[e] == c) e++;
+                    if (!((uintptr_t)(row + e) & 3)) while (e + 4 <= lw && *(const Four*)(row + e) == key4) e += 4;
+                }
                 while (e < lw && row[e] == c) e++;
-                if (c != PET_KEY8) t.fillRect(x * 2, y * 2, (e - x) * 2, 2, L.color8to16(c));
+                if (c != key) {
+                    t.fillRect(x * 2, y * 2, (e - x) * 2, 2, L.color8to16(c));
+                    if (y < a) a = y;
+                    b = y + 1;
+                }
                 x = e;
             }
         }
+        s_petRowA = a < b ? a : 0; s_petRowB = b;
         Pet::drawHeldBalloons(t);
         return;
     }
