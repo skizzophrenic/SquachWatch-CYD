@@ -10907,9 +10907,10 @@ static void gpsPort(uint32_t baud) {          // 0 closes it
     if (s_gpsOpen) { CYD_GPS_SERIAL.end(); s_gpsOpen = false; }
     if (!baud) { pinMode(CYD_GPS_RX, INPUT); return; }
     s_cydGpsBaud = baud;
-    // A second's sentences come in one burst: at the quick speeds most of it
-    // lands between two frames of the bigger panel.
-    CYD_GPS_SERIAL.setRxBufferSize(baud > 9600 ? 1024 : 512);
+    // Room for two frames of the bigger panel at each speed, and no more: it is
+    // held for as long as there is a module. What overruns it in a long wait
+    // fails its checksum, and the next second says it all again.
+    CYD_GPS_SERIAL.setRxBufferSize(baud > 38400 ? 1024 : baud > 9600 ? 512 : 256);
     CYD_GPS_SERIAL.begin(baud, SERIAL_8N1, s_cydGpsPin, -1);
     s_gpsOpen = true;
 }
@@ -10952,9 +10953,10 @@ static void cydGpsBaudTick(uint32_t now) {
 #elif defined(CYD_GPS_AUTO)
     if (s_gpsFind.at == GpsFind::At::HERE) return;
     // The core gives up the ghost (ESP_ERROR_CHECK) if the port cannot have
-    // its 1.5 KB, so it is only asked for when there is plenty.
-    bool room = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= 4096 &&
-                heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 8192;
+    // its 1.5 KB, so it is only asked for when there is plenty. Once it has
+    // it, what is left is not held against it: the next speed asks no more.
+    bool room = s_gpsOpen || (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= 4096 &&
+                              heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 8192);
 #if defined(SENSE_CYD_APP)
     room = room && !senseCydRunning();
 #endif
