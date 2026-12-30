@@ -8600,7 +8600,12 @@ static int panelLine() {
 #endif
 #if SQW_SPECTRUM
 // SPECTRUM's picture, a strip of rows at a time, straight to the glass.
-#if defined(FREENOVE_S3_35)
+#if defined(FREENOVE_S3_35) || defined(WIO_TRACKER_L2_PRO)
+#define SPEC_QSPI 1        // four-lane panels, sent to by their own drivers
+#else
+#define SPEC_QSPI 0
+#endif
+#if SPEC_QSPI
 static uint16_t* s_specDma = nullptr;
 static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     const size_t all = (size_t)w * n;
@@ -8609,7 +8614,7 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     const uint8_t rot = tft.getRotation() & 3;
     int32_t x0, y0, pw, ph;
     QspiTFT::toPanel(rot, x, y, w, n, x0, y0, pw, ph);
-    St77922::wait();
+    QspiPanel::wait();
     uint16_t* d = s_specDma;
     if (rot == 0)      memcpy(d, px, all * 2);
     else if (rot == 2) for (size_t i = 0; i < all; i++) d[i] = px[all - 1 - i];
@@ -8618,8 +8623,8 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
         const int step = rot == 1 ? -w : w;
         for (int c = 0; c < n; c++, s += step) *d++ = *s;
     }
-    St77922::setWindow(x0, y0, x0 + pw - 1, y0 + ph - 1);
-    St77922::queuePixels(s_specDma, all, true);
+    QspiPanel::setWindow(x0, y0, x0 + pw - 1, y0 + ph - 1);
+    QspiPanel::queuePixels(s_specDma, all, true);
 }
 #elif defined(TAB5)
 static void spectrumStrip(int, int y, int w, int n, uint16_t* px) { Tab5Blit::strip565(y, w, n, px); }
@@ -8821,7 +8826,7 @@ static bool spectrumListen() {
     const int w = tft.width(), h = tft.height();
     SpectrumModel::reset();
     SpectrumSigs::reset();
-#if defined(FREENOVE_S3_35)
+#if SPEC_QSPI
     s_specDma = (uint16_t*)heap_caps_malloc(480 * 22 * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!s_specDma) Serial.println("[spectrum] no memory for the panel's buffer");
 #elif defined(FREENOVE_S3)
@@ -8857,7 +8862,7 @@ static bool spectrumListen() {
 #if defined(TAB5)
         uiSpectrumDraw(spectrumStrip, millis(), true);      // strip565() finds what changed by itself, and has to see it all
 #else
-#if !defined(FREENOVE_S3_35)
+#if !SPEC_QSPI
         uiSpectrumDraw(spectrumStrip, millis(), false, spectrumBeam);
         spectrumFlush();
 #else

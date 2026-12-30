@@ -12,20 +12,19 @@
 #if defined(ESP32)
 #include <sdkconfig.h>
 #endif
-// The Tab5 captures on its ESP32-C6 (sdr_radio_tab5.cpp). Of the ESP32-C5
-// boards only the Marauder V8, the one it was tried on.
+// The Tab5 captures on its ESP32-C6 (sdr_radio_tab5.cpp).
 #if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3) || (defined(TAB5) && !defined(CROWPANEL_P4)) || \
-    (defined(CONFIG_IDF_TARGET_ESP32C5) && defined(MARAUDER_V8))
+    defined(CONFIG_IDF_TARGET_ESP32C5)
 #define SQW_SDR 1
 #else
 #define SQW_SDR 0
 #endif
 
-// The SPECTRUM screen: not the small boards yet (no touch), nor the CrowPanel 7 and the Wio, whose
-// panels are not TFT_eSPI's (spectrumStrip()), nor the Waveshare 3.5B, whose
+// The SPECTRUM screen: not the small boards yet (no touch), nor the CrowPanel 7, whose
+// panel is not TFT_eSPI's (spectrumStrip()), nor the Waveshare 3.5B, whose
 // panel only takes whole frames. On the classic ESP32 only the
 // new flash layout (BOOT_SIGNAL) has the room.
-#if SQW_SDR && !defined(SQW_SMALL) && !defined(CROWPANEL7) && !defined(WIO_TRACKER_L2_PRO) && !defined(WS_S3_35B) && \
+#if SQW_SDR && !defined(SQW_SMALL) && !defined(CROWPANEL7) && !defined(WS_S3_35B) && \
     (!defined(CONFIG_IDF_TARGET_ESP32) || defined(BOOT_SIGNAL))
 #define SQW_SPECTRUM 1
 #else
