@@ -421,6 +421,11 @@ namespace Squachy {
     // pending. An outfit is marked as announced the moment it is handed
     // out here, so it never repeats across a reboot.
     bool consumeOutfitUnlock(uint8_t& outIdx);
+    // Outfits that arrived together (an update that adds several, open
+    // from the start) get ONE card, which steps through them. The outfit
+    // indices of the card just handed out by consumeOutfitUnlock(), and how
+    // many; 1 for an ordinary single unlock.
+    uint8_t outfitUnlockBatch(uint8_t* out, uint8_t cap);
 
     // Name of an outfit by index, for the popup -- outfitName() only
     // ever reports the one currently worn.

@@ -919,6 +919,8 @@ static uint32_t s_lastDetectionAt     = 0;  // millis() of the last catch, for t
 // they are shown one popup at a time. Runtime-only -- s_outfitAnnounced is
 // what actually persists, and it is written the moment a popup is consumed.
 static uint8_t  s_outfitQueue[8];
+static uint32_t s_outfitBatchPending = 0;   // a batch waiting for its card (outfitUnlockBatch)
+static uint32_t s_outfitBatchShown   = 0;   // the batch of the card handed out last
 static uint8_t  s_outfitQueueN = 0;
 static bool     s_haveLastDetection   = false;
 
@@ -1414,6 +1416,11 @@ enum class OutfitId : uint8_t {
     STRIPES,
     MOTH_HOOD,
     RED_WINGS,
+    BLACK_HOODIE,   // HOODIE, from SquachEmit (retrodroid32), worn from the start
+    // Six more, drawn on the S3 boards only (SQW_OUTFITS_PLUS below).
+    // The ids exist everywhere so the mesh agrees on the numbering: a classic
+    // CYD shows a visitor in one of them as plain Squachy.
+    GHILLIE, LAB_COAT, LUMBERJACK, DJ, EIGHT_BIT, DISGUISE,
     COUNT
 };
 
@@ -1421,6 +1428,15 @@ struct OutfitDef { const char* name; uint32_t threshold; };
 // Threshold sentinel: this outfit is not unlocked by lifetime count at
 // all, so no reachable total should ever satisfy it.
 static const uint32_t OUTFIT_BY_EVENT = 0xFFFFFFFFu;
+// GHILLIE..DISGUISE. Drawn on the S3 boards (and the emulator); a
+// classic CYD's build has no flash for their art, so there they never unlock.
+#if defined(SQW_S3) || !defined(ARDUINO_ARCH_ESP32)
+#define SQW_OUTFITS_PLUS 1
+static const uint32_t OUTFIT_PLUS = 0;
+#else
+#define SQW_OUTFITS_PLUS 0
+static const uint32_t OUTFIT_PLUS = OUTFIT_BY_EVENT;
+#endif
 // Names are what the settings row and the outfit screen print, so they are
 // kept short: "TANOOKI SQUACH" and "CAPTAIN SQUACH" were fourteen characters
 // and ran off the end of the OUTFIT row. Dropping the redundant "SQUACH"
@@ -1469,6 +1485,22 @@ static const OutfitDef OUTFITS[] = {
     { "STRIPES",        OUTFIT_BY_EVENT },
     { "MOTH HOOD",      OUTFIT_BY_EVENT },
     { "RED WINGS",      OUTFIT_BY_EVENT },
+    // The HOODIE, from retrodroid32's SquachEmit (its R14.20-22
+    // art, redrawn on this body). Open from the start, like UNICORN.
+    { "HOODIE",         0 },
+    // Open from the start on the S3 boards; not in the classic CYDs'
+    // two-slot builds, which have no flash to spare for them.
+#if SQW_OUTFITS_PLUS
+    { "GHILLIE",        OUTFIT_PLUS },
+    { "LAB COAT",       OUTFIT_PLUS },
+    { "LUMBERJACK",     OUTFIT_PLUS },
+    { "DJ",             OUTFIT_PLUS },
+    { "8-BIT",          OUTFIT_PLUS },
+    { "DISGUISE",       OUTFIT_PLUS },
+#else
+    {"", OUTFIT_PLUS}, {"", OUTFIT_PLUS}, {"", OUTFIT_PLUS},   // (unnamed here: never unlocked)
+    {"", OUTFIT_PLUS}, {"", OUTFIT_PLUS}, {"", OUTFIT_PLUS},   // (unnamed here: never unlocked)
+#endif
 };
 static const uint8_t OUTFITS_N = sizeof(OUTFITS) / sizeof(OUTFITS[0]);
 static_assert(OUTFITS_N == (uint8_t)OutfitId::COUNT, "OUTFITS must match OutfitId");
@@ -1486,6 +1518,9 @@ static_assert(SquachMesh::OUTFIT_N == (uint8_t)OutfitId::COUNT, "SquachMesh::OUT
 // stops being a contiguous prefix. Testing each index independently is
 // what makes a hole in the middle representable.
 static bool outfitUnlocked(uint8_t i) {
+#if !SQW_OUTFITS_PLUS
+    if (i >= (uint8_t)OutfitId::GHILLIE) return false;   // no art for them in this build
+#endif
     if (s_allOutfitsUnlocked)                     return true;
     // OUTFIT_BY_EVENT says "not earned by counting"; which event is a
     // property of the outfit, so it is switched on here rather than
@@ -1542,8 +1577,25 @@ static void refreshOutfitUnlocks() {
         }
     }
 
-    const uint32_t fresh = nowMask & ~s_outfitAnnounced;
+    uint32_t fresh = nowMask & ~s_outfitAnnounced;
     if (!fresh) return;
+    // Two or more of the free-from-the-start ones at once means an
+    // update just added them. They share one card (see outfitUnlockBatch()):
+    // the first is queued, carrying the rest, and the rest are marked seen.
+#if SQW_OUTFITS_PLUS
+    uint32_t batch = 0;
+    for (uint8_t i = 1; i < OUTFITS_N; i++)
+        if ((fresh & (1u << i)) && OUTFITS[i].threshold == 0) batch |= (1u << i);
+    if (batch & (batch - 1)) {
+        uint8_t first = 0;
+        while (!(batch & (1u << first))) first++;
+        s_outfitBatchPending = batch;
+        fresh &= ~batch;
+        fresh |= (1u << first);
+        s_outfitAnnounced |= batch & ~(1u << first);
+        s_petPrefs.putUInt("outfitSeen", s_outfitAnnounced);
+    }
+#endif
     for (uint8_t i = 1; i < OUTFITS_N; i++) {
         if (!(fresh & (1u << i))) continue;
         if (s_outfitQueueN >= (uint8_t)(sizeof(s_outfitQueue) / sizeof(s_outfitQueue[0]))) break;
@@ -3069,6 +3121,8 @@ void unlockWolfPelt() {
 bool consumeOutfitUnlock(uint8_t& outIdx) {
     if (s_outfitQueueN == 0) return false;
     outIdx = s_outfitQueue[0];
+    s_outfitBatchShown = (s_outfitBatchPending & (1u << outIdx)) ? s_outfitBatchPending : 0;
+    if (s_outfitBatchShown) s_outfitBatchPending = 0;
     for (uint8_t i = 1; i < s_outfitQueueN; i++) s_outfitQueue[i - 1] = s_outfitQueue[i];
     s_outfitQueueN--;
     // Marked seen at the moment it is handed out, not when the popup is
@@ -3078,6 +3132,13 @@ bool consumeOutfitUnlock(uint8_t& outIdx) {
     s_outfitAnnounced |= (1u << outIdx);
     s_petPrefs.putUInt("outfitSeen", s_outfitAnnounced);
     return true;
+}
+
+uint8_t outfitUnlockBatch(uint8_t* out, uint8_t cap) {
+    uint8_t n = 0;
+    for (uint8_t i = 1; i < OUTFITS_N && n < cap; i++)
+        if (s_outfitBatchShown & (1u << i)) out[n++] = i;
+    return n ? n : 1;
 }
 
 const char* outfitNameAt(uint8_t idx) {
@@ -5177,6 +5238,91 @@ static void parkaSleeve(TFT_eSPI& t, int x0, int y0, int x1, int y1, float s);
 static void parkaMitt(TFT_eSPI& t, int x, int y, int sg, float ux, float uy, float s);
 static void uniHorn(TFT_eSPI& t, int cx, int by, uint32_t now, float s);
 
+// ---- the S3 outfits' colours (GHILLIE..DISGUISE) -------------------
+static const uint16_t GH_DARK   = 0x21C2;   // ghillie: (38, 56, 22)
+static const uint16_t GH_MID    = 0x5345;   // olive drab
+static const uint16_t GH_LIGHT  = 0x8468;
+static const uint16_t GH_BROWN  = 0x6A85;
+static const uint16_t GH_TAN    = 0x9C4A;
+static const uint16_t LC_WHITE  = 0xEF9E;   // lab coat
+static const uint16_t LC_SHADE  = 0xB5F9;
+static const uint16_t LC_INK    = 0x3A09;
+static const uint16_t LC_SHIRT  = 0x963D;
+static const uint16_t LC_PENB   = 0x2B1A;
+static const uint16_t LC_PENR   = 0xD186;
+static const uint16_t LC_LENS   = 0xFDC7;
+static const uint16_t LC_FRAME  = 0x632D;
+static const uint16_t LJ_RED    = 0xC104;   // lumberjack flannel
+static const uint16_t LJ_DARK   = 0x6862;
+static const uint16_t LJ_BLACK  = 0x1882;
+static const uint16_t LJ_STRAP  = 0x7A85;
+static const uint16_t LJ_CAP    = 0xE505;
+static const uint16_t LJ_CAPDK  = 0xAB62;
+static const uint16_t DJ_BAND   = 0x2105;   // dj
+static const uint16_t DJ_CUP    = 0x39E9;
+static const uint16_t DJ_GLOW   = 0x071F;
+static const uint16_t DJ_GOLD   = 0xFE45;
+static const uint16_t DJ_GOLDDK = 0xB402;
+static const uint16_t DG_NOSE   = 0xF552;   // disguise
+static const uint16_t DG_NOSEDK = 0xCBCD;
+static const uint16_t DG_HAIR   = 0x18A2;
+
+#if SQW_OUTFITS_PLUS
+// GHILLIE's hood: strands of burlap and leaves hanging off his crown and down
+// both sides of his head, his face left clear. Each strand sways a little on
+// its own phase, so he rustles.
+static void ghillieHood(TFT_eSPI& t, int cx2, int hy, uint32_t now, float scale) {
+    using namespace Theme;
+    auto S = [scale](int v) { return (int)(v * scale); };
+    const int sw = S(2) > 1 ? S(2) : 2;
+    static const uint16_t C[5] = { GH_DARK, GH_MID, GH_BROWN, GH_LIGHT, GH_TAN };
+    // A cap of the stuff over his crown first, then the strands from it.
+    t.fillRoundRect(cx2 - S(17) - 1, hy - S(5) - 1, S(34) + 2, S(11) + 2, S(5), BLACK);
+    t.fillRoundRect(cx2 - S(17), hy - S(5), S(34), S(11), S(5), GH_MID);
+    // Strands: base x along the crown, length longer at the sides.
+    static const int8_t X[11] = { -16, -13, -10, -6, -2, 2, 6, 10, 13, 16, 0 };
+    static const int8_t L[11] = {  22,  17,   9,  6,  5, 5, 6,  9, 17, 22, 4 };
+    for (uint8_t i = 0; i < 11; i++) {
+        const float ph = (float)((now + i * 173u) % 2200u) / 2200.0f * 6.2831853f;
+        const int bx = cx2 + S(X[i]), by = hy - S(3);
+        const int ex = bx + (int)(sinf(ph) * scale * 1.5f) + (X[i] < -8 ? -S(2) : X[i] > 8 ? S(2) : 0);
+        const int ey = hy + S(L[i]);
+        wideLine(t, bx, by, ex, ey, sw + 2, BLACK);
+        wideLine(t, bx, by, ex, ey, sw, C[i % 5]);
+        // A leaf at the end of every other one.
+        if (i & 1) {
+            t.fillEllipse(ex, ey, S(2) + 1, S(1) + 1, BLACK);
+            t.fillEllipse(ex, ey, S(2), S(1) > 0 ? S(1) : 1, C[(i + 2) % 5]);
+        }
+    }
+    // Tufts across the top so the cap reads as shaggy, not as a beret.
+    for (int8_t k = -3; k <= 3; k++) {
+        const int x = cx2 + k * S(4);
+        const int y = hy - S(5) - ((k & 1) ? S(2) : 0);
+        t.fillTriangle(x - S(2), hy - S(3), x + S(2), hy - S(3), x + ((k & 1) ? S(1) : -S(1)), y - S(2),
+                       C[(k + 3) % 5]);
+    }
+}
+
+// DJ's music notes: two of them drifting up beside his head in turn.
+static void djNotes(TFT_eSPI& t, int cx2, int hy, uint32_t now, float scale) {
+    using namespace Theme;
+    auto S = [scale](int v) { return (int)(v * scale); };
+    for (uint8_t i = 0; i < 2; i++) {
+        const uint32_t ph = (now + i * 900u) % 1800u;
+        const float u = (float)ph / 1800.0f;
+        const int8_t side = i ? 1 : -1;
+        const int x = cx2 + side * (S(25) + (int)(sinf(u * 6.2831853f) * S(2)));
+        const int y = hy + S(14) - (int)(u * S(20));
+        const uint16_t c = i ? DJ_GLOW : Theme::VAPOR_PINK;
+        const int r = S(2) > 1 ? S(2) : 2, st = S(1) > 0 ? S(1) : 1;
+        t.fillEllipse(x, y, r + 1, r, c);
+        t.fillRect(x + r, y - S(7), st, S(7), c);
+        t.fillRect(x + r, y - S(7), S(3), st + 1, c);
+    }
+}
+#endif
+
 static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float scale, OutfitId outfit) {
     if (outfit == OutfitId::NONE) return;
     auto S = [scale](int v) { return (int)(v * scale); };
@@ -6100,6 +6246,83 @@ static void drawOutfit(TFT_eSPI& t, int cx2, int hy, uint32_t now, Mood m, float
         case OutfitId::YZZERD: yzFront(t, cx2, hy, now, m, scale); break;
         case OutfitId::OVER9000: o9Front(t, cx2, hy, now, m, scale); break;
         case OutfitId::SHAMBLER: shFront(t, cx2, hy, now, m, scale); break;
+#if SQW_OUTFITS_PLUS
+        case OutfitId::GHILLIE: ghillieHood(t, cx2, hy, now, scale); break;
+        case OutfitId::LAB_COAT: {
+            // Safety goggles pushed up on his forehead, over the shades: the
+            // strap round his head, two round amber lenses on it.
+            const int bw = S(2) > 1 ? S(2) : 2;
+            t.fillRect(cx2 - S(15), hy + S(1), S(30), bw + 2, BLACK);
+            t.fillRect(cx2 - S(15), hy + S(1) + 1, S(30), bw, LC_INK);
+            for (int8_t sg = -1; sg <= 1; sg += 2) {
+                const int x = cx2 + sg * S(6), y = hy + S(2);
+                t.fillCircle(x, y, S(4) + 1, BLACK);
+                t.fillCircle(x, y, S(4), LC_FRAME);
+                t.fillCircle(x, y, S(3), LC_LENS);
+                t.fillCircle(x - S(1), y - S(1), S(1) > 0 ? S(1) : 1, WHITE);
+            }
+            break;
+        }
+        case OutfitId::LUMBERJACK: {
+            // A knit beanie, mustard, with the cuff turned up and ribbed.
+            inked(BLACK, LJ_CAP, [&](int ox, int oy, uint16_t c) {
+                t.fillRoundRect(cx2 - S(15) + ox, hy - S(7) + oy, S(30), S(13), S(7), c);
+            });
+            t.fillRect(cx2 - S(16) - 1, hy + S(1) - 1, S(32) + 2, S(5) + 2, BLACK);
+            t.fillRect(cx2 - S(16), hy + S(1), S(32), S(5), LJ_CAPDK);
+            for (int x = cx2 - S(14); x < cx2 + S(15); x += S(3) > 2 ? S(3) : 3)
+                t.drawFastVLine(x, hy + S(2), S(3), LJ_CAP);
+            t.fillEllipse(cx2 - S(6), hy - S(3), S(3), S(1) > 0 ? S(1) : 1, blend(LJ_CAP, WHITE, 90));
+            break;
+        }
+        case OutfitId::DJ: {
+            // Big over-ear headphones: a thick band over his crown, a cup on
+            // each ear with a ring that pulses to the beat, and the notes.
+            const int bw = S(3) > 2 ? S(3) : 3;
+            const int bcx = cx2, bcy = hy + S(11), br = S(18);
+            for (uint8_t pass = 0; pass < 2; pass++) {
+                float px = (float)(bcx - br), py = (float)bcy;
+                for (uint8_t i = 1; i <= 12; i++) {
+                    const float a = 3.14159265f + 3.14159265f * (float)i / 12.0f;
+                    const float nx = (float)bcx + cosf(a) * (float)br, ny = (float)bcy + sinf(a) * (float)br;
+                    wideLine(t, px, py, nx, ny, pass == 0 ? bw + 2 : bw, pass == 0 ? BLACK : DJ_BAND);
+                    px = nx; py = ny;
+                }
+            }
+            const bool beat = ((now / 250) & 1u) != 0;
+            for (int8_t sg = -1; sg <= 1; sg += 2) {
+                const int x = cx2 + sg * S(18) - S(5);
+                t.fillRoundRect(x - 1, hy + S(5) - 1, S(10) + 2, S(14) + 2, S(4), BLACK);
+                t.fillRoundRect(x, hy + S(5), S(10), S(14), S(4), DJ_CUP);
+                t.fillCircle(x + S(5), hy + S(12), S(3), beat ? DJ_GLOW : blend(DJ_GLOW, BLACK, 140));
+                t.fillCircle(x + S(5), hy + S(12), S(1) > 0 ? S(1) : 1, DJ_BAND);
+            }
+            djNotes(t, cx2, hy, now, scale);
+            break;
+        }
+        case OutfitId::DISGUISE: {
+            // The novelty glasses: thick black frames over his shades, bushy
+            // brows on them, a big pink nose off the bridge and a moustache
+            // across his top lip. Fooling nobody.
+            const int fw = S(2) > 1 ? S(2) : 2;
+            for (int8_t sg = -1; sg <= 1; sg += 2) {
+                const int x = sg < 0 ? cx2 - S(13) : cx2 + S(1);
+                for (int k = 0; k < fw; k++)
+                    t.drawRoundRect(x + k, hy + S(5) + k, S(12) - 2 * k, S(9) - 2 * k, S(2), BLACK);
+                wideLine(t, x + S(1), hy + S(3), x + S(11), hy + S(3) + (sg < 0 ? S(1) : -S(1)), S(3), DG_HAIR);
+            }
+            t.fillRect(cx2 - S(1), hy + S(8), S(2), fw, BLACK);
+            // The nose hangs from the bridge, over where his own would be.
+            t.fillEllipse(cx2, hy + S(13), S(4) + 1, S(5) + 1, BLACK);
+            t.fillEllipse(cx2, hy + S(13), S(4), S(5), DG_NOSE);
+            t.fillEllipse(cx2 + S(1), hy + S(15), S(2), S(2), DG_NOSEDK);
+            t.fillCircle(cx2 - S(1), hy + S(11), S(1) > 0 ? S(1) : 1, WHITE);
+            // Moustache: two lobes either side of the nose's foot.
+            for (int8_t sg = -1; sg <= 1; sg += 2)
+                t.fillEllipse(cx2 + sg * S(5), hy + S(18), S(5), S(2) + 1, DG_HAIR);
+            break;
+        }
+#endif
         default: break;
     }
 }
@@ -6188,6 +6411,9 @@ static int outfitReach(OutfitId o) {
         case OutfitId::PARKA:    return 16;
         case OutfitId::SHARK:    return 18;
         case OutfitId::SPACE:    return  9;
+        case OutfitId::GHILLIE:  return 10;   // the tufts on his crown
+        case OutfitId::LUMBERJACK: return 8;  // the beanie's dome
+        case OutfitId::DJ:       return 10;   // the headband, and the notes beside it
         default:                 return CREST_REACH;
     }
 }
@@ -6254,6 +6480,15 @@ static const int OVERFLOW_PCT = 10;
 // own: this is our Squachy, not a visitor: the cuff's ring is where the
 // chain goes, and only ours wears the chain.
 static void ankleCuff(TFT_eSPI& t, float scale, bool own);
+// HOODIE's cloth (from SquachEmit). Not true black: on the 8-bit
+// panels everything that dark collapses to one black and the hood, pocket
+// and strings vanish, so a charcoal navy with a lighter trim.
+static const uint16_t HD_INK    = 0x0863;   // (10, 12, 24)  outline
+static const uint16_t HD_FABRIC = 0x296B;   // (43, 46, 88)
+static const uint16_t HD_SHADE  = 0x10C8;   // (23, 26, 68)
+static const uint16_t HD_TRIM   = 0x5B12;   // (93, 97, 144)
+static const uint16_t HD_PALE   = 0xBF3D;   // (188, 228, 232) drawstrings
+
 static void prisonStripes(TFT_eSPI& t, int cx2, int hy, float scale, uint16_t furMain, uint16_t furLight, bool own) {
     auto S = [scale](int v) { return (int)(v * scale); };
     // From the shoulders down -- or from his hands, when they are up in the
@@ -6693,6 +6928,13 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         // blue has four levels, and everything below the first one is black.
         furMain  = (uint16_t)0x316C;
         furLight = (uint16_t)0x62D6;
+#if SQW_OUTFITS_PLUS
+    } else if (outfitNow == OutfitId::GHILLIE) {
+        // The suit is olive all over, arms and legs too; his head comes back
+        // at the neck, under the hood (see the head group).
+        furMain  = GH_MID;
+        furLight = GH_LIGHT;
+#endif
     } else if (outfitNow == OutfitId::SHADOW) {
         // Mostly black -- furLight stays a touch lighter than pure
         // black purely so edges/highlights (ears, arm outlines) don't
@@ -7121,7 +7363,104 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     } else if (!torsoHidden)
         t.fillRoundRect(cx2 - S(torsoHalf()), hy + S(23), S(2 * torsoHalf()), S(18), S(5), furMain);
 
-    if (outfitNow == OutfitId::SPACE) {
+    // Anything worn ON the torso has to go on here, between the torso and the
+    // arms. drawOutfit() runs last, so a garment drawn there is painted over
+    // his own sleeves -- fine for SHADOW's thin belt, wrong for a suit front.
+    // The torso is also the largest flat area he has, and until now only three
+    // outfits used it at all, which is most of why the hat-only ones read as
+    // nothing from across a room.
+#if SQW_OUTFITS_PLUS
+    if (outfitNow == OutfitId::GHILLIE) {
+        // Burlap strips and leaves over the olive suit, a ragged fringe
+        // hanging past his waist. Fixed spots, so it does not crawl.
+        static const int8_t P[12][3] = { {-8, 25, 0}, {-2, 27, 3}, {5, 25, 1}, {9, 29, 2}, {-9, 31, 4},
+                                         {-3, 33, 1}, {3, 31, 2}, {8, 35, 0}, {-6, 37, 3}, {1, 38, 4},
+                                         {6, 40, 1}, {-1, 42, 0} };
+        static const uint16_t C[5] = { GH_DARK, GH_BROWN, GH_LIGHT, GH_TAN, GH_MID };
+        const int r1 = S(1) > 0 ? S(1) : 1;
+        for (uint8_t i = 0; i < 12; i++)
+            t.fillEllipse(cx2 + S(P[i][0]), hy + S(P[i][1]), S(3), r1 + 1, C[P[i][2]]);
+        const int sw = S(2) > 1 ? S(2) : 2;
+        for (int8_t k = -4; k <= 4; k++) {
+            const int x = cx2 + k * S(2) + k * S(1) / 2;
+            const int len = S(4) + ((k * 7) & 3) * S(1);
+            wideLine(t, x, hy + S(39), x + (k & 1 ? 1 : -1), hy + S(39) + len, sw, C[(k + 4) % 5]);
+        }
+    } else if (outfitNow == OutfitId::LAB_COAT) {
+        // A white coat, longer than he is broad at the top: open down the
+        // front over a pale shirt, grey lapels, a breast pocket with two pens.
+        const int th = torsoHalf();
+        const int top = hy + S(23), hgt = S(22);
+        t.fillRoundRect(cx2 - S(th) - S(1) - 1, top - 1, S(2 * th + 2) + 2, hgt + 2, S(4), LC_INK);
+        t.fillRoundRect(cx2 - S(th) - S(1), top, S(2 * th + 2), hgt, S(4), LC_WHITE);
+        t.fillTriangle(cx2 - S(4), top, cx2 + S(4), top, cx2, top + S(10), LC_SHIRT);
+        t.fillRect(cx2 - S(1), top + S(4), S(2), S(8), LC_PENB);                 // the tie
+        t.fillTriangle(cx2 - S(4), top, cx2 - S(8), top, cx2 - S(1), top + S(12), LC_SHADE);
+        t.fillTriangle(cx2 + S(4), top, cx2 + S(8), top, cx2 + S(1), top + S(12), LC_SHADE);
+        t.drawFastVLine(cx2, top + S(12), hgt - S(12), LC_SHADE);                // the opening
+        const int bt = S(1) > 0 ? S(1) : 1;
+        for (int k = 0; k < 2; k++) t.fillCircle(cx2 + S(2), top + S(14) + k * S(4), bt, LC_INK);
+        // Pocket on his left (our right), the pens' clips over its edge.
+        t.drawRect(cx2 + S(4), top + S(5), S(6), S(5), LC_SHADE);
+        t.fillRect(cx2 + S(5), top + S(3), bt + 1, S(4), LC_PENB);
+        t.fillRect(cx2 + S(7), top + S(3), bt + 1, S(4), LC_PENR);
+    } else if (outfitNow == OutfitId::LUMBERJACK) {
+        // Red-and-black buffalo check: dark bands both ways, black where they
+        // cross. Then the suspenders over it.
+        const int th = torsoHalf();
+        const int x0 = cx2 - S(th), y0 = hy + S(23), w = S(2 * th), h = S(18);
+        t.fillRoundRect(x0 - 1, y0 - 1, w + 2, h + 2, S(5), BLACK);
+        t.fillRoundRect(x0, y0, w, h, S(5), LJ_RED);
+        const int cell = S(4) > 2 ? S(4) : 3;
+        for (int x = x0 + cell; x + cell / 2 < x0 + w; x += 2 * cell)
+            t.fillRect(x, y0 + S(1), cell, h - S(2), LJ_DARK);
+        for (int y = y0 + cell; y + cell / 2 < y0 + h; y += 2 * cell) {
+            t.fillRect(x0 + S(1), y, w - S(2), cell, LJ_DARK);
+            for (int x = x0 + cell; x + cell / 2 < x0 + w; x += 2 * cell) t.fillRect(x, y, cell, cell, LJ_BLACK);
+        }
+        for (int8_t sg = -1; sg <= 1; sg += 2) {
+            const int sx = cx2 + sg * S(6) - S(1);
+            t.fillRect(sx - 1, y0, S(3) + 2, h, BLACK);
+            t.fillRect(sx, y0, S(3), h, LJ_STRAP);
+            t.fillCircle(sx + S(1), y0 + S(3), S(1) > 0 ? S(1) : 1, DJ_GOLD);
+        }
+    } else if (outfitNow == OutfitId::DJ) {
+        // A gold chain dipping across his chest, a record for a medallion.
+        const int r = S(1) > 0 ? S(1) : 1;
+        for (int i = 0; i <= 10; i++) {
+            const float u = (float)i / 10.0f;
+            const int x = cx2 - S(9) + (int)(u * S(18));
+            const int y = hy + S(24) + (int)(sinf(u * 3.14159265f) * S(8));
+            t.fillCircle(x, y, r + 1, DJ_GOLDDK);
+            t.fillCircle(x, y, r, DJ_GOLD);
+        }
+        t.fillCircle(cx2, hy + S(35), S(4) + 1, DJ_GOLD);
+        t.fillCircle(cx2, hy + S(35), S(4), BLACK);
+        t.drawCircle(cx2, hy + S(35), S(3), DJ_BAND);
+        t.fillCircle(cx2, hy + S(35), S(1) + 1, DJ_GLOW);
+    } else
+#endif
+    if (outfitNow == OutfitId::BLACK_HOODIE) {
+        // Pullover: outlined body, dark side seams, a kangaroo pocket, two
+        // drawstrings and a ribbed hem -- all inside the torso's own bounds.
+        const int th = torsoHalf();
+        const int top = hy + S(23);
+        const int one = S(1) > 0 ? S(1) : 1;
+        t.fillRoundRect(cx2 - S(th) - 1, top - 1, S(2 * th) + 2, S(18) + 2, S(5), HD_INK);
+        t.fillRoundRect(cx2 - S(th), top, S(2 * th), S(18), S(5), HD_FABRIC);
+        t.fillRect(cx2 - S(th) + S(1), hy + S(31), S(2), S(7), HD_SHADE);
+        t.fillRect(cx2 + S(th) - S(3), hy + S(31), S(2), S(7), HD_SHADE);
+        t.fillRoundRect(cx2 - S(10), hy + S(32), S(20), S(7), S(2), HD_INK);
+        t.fillRoundRect(cx2 - S(9), hy + S(33), S(18), S(5), S(2), HD_SHADE);
+        t.drawFastHLine(cx2 - S(6), hy + S(34), S(12), HD_TRIM);
+        t.drawLine(cx2 - S(8), hy + S(35), cx2 - S(10), hy + S(37), HD_TRIM);
+        t.drawLine(cx2 + S(8), hy + S(35), cx2 + S(10), hy + S(37), HD_TRIM);
+        t.drawFastHLine(cx2 - S(th) + S(3), hy + S(39), S(2 * th) - S(6), HD_TRIM);
+        t.drawFastVLine(cx2 - S(3), hy + S(25), S(7), HD_PALE);
+        t.drawFastVLine(cx2 + S(3), hy + S(25), S(8), HD_PALE);
+        t.fillCircle(cx2 - S(3), hy + S(32), one, HD_TRIM);
+        t.fillCircle(cx2 + S(3), hy + S(33), one, HD_TRIM);
+    } else if (outfitNow == OutfitId::SPACE) {
         t.fillRoundRect(cx2 - S(torsoHalf()), hy + S(23), S(2 * torsoHalf()), S(18), S(5), (uint16_t)0xE71D);
         t.fillRect(cx2 - S(torsoHalf()), hy + S(30), S(2 * torsoHalf()), S(2), (uint16_t)0x6BB0);
         t.fillRoundRect(cx2 - S(5), hy + S(33), S(10), S(6), 2, (uint16_t)0x2967);
@@ -7192,9 +7531,19 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // Side is decided by the SHOULDER, not the hand: DANCE throws both
     // arms to the same side of centre, and keying off the hand would
     // file both of them as the same arm.
+    // Outfits with sleeves: the arm chain paints them in this colour, and a
+    // cuff and his own hand go on the end afterwards (cuffHand below).
+    uint16_t sleeveCol = 0, cuffCol = 0;
+    if (outfitNow == OutfitId::BLACK_HOODIE) { sleeveCol = HD_FABRIC; cuffCol = HD_SHADE; }
+#if SQW_OUTFITS_PLUS
+    else if (outfitNow == OutfitId::LAB_COAT)   { sleeveCol = LC_WHITE; cuffCol = LC_SHADE; }
+    else if (outfitNow == OutfitId::LUMBERJACK) { sleeveCol = LJ_RED;   cuffCol = LJ_DARK; }
+#endif
+    const bool sleeved = sleeveCol != 0;
     // One arm held out from the shoulder. Yzzerd's sleeves are one flat color,
     // because their bells and cuffs are.
     if (yz) pen.L = Look::flat(YZ_SLEEVE);
+    else if (sleeved) pen.L = Look::flat(sleeveCol);   // the sleeved outfits
     auto limbTo = [&](int x0, int y0, int x1, int y1, int w = 0) {
         const bool right = x0 >= cx2;
         if (!right) { s_armL0x = x0; s_armL0y = y0; s_armL1x = x1; s_armL1y = y1; }
@@ -7214,6 +7563,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // Every pose that does not say otherwise leaves them hanging.
     s_armL0x = cx2 - S(14); s_armL0y = hy + S(24); s_armL1x = cx2 - S(14); s_armL1y = hy + S(42);
     s_armR0x = cx2 + S(14); s_armR0y = hy + S(24); s_armR1x = cx2 + S(14); s_armR1y = hy + S(42);
+    const uint16_t handFur = furLight;   // the cuffed hands are his own fur
 
     if (rg && !rig.front && (rig.armL || rig.armR)) {
         if (rig.armL) limbTo(cx2 - S(11), hy + S(26), cx2 + (int)(rig.lx * scale) - (int)(rig.wide * (t.width() / 2 - S(24))), hy + (int)(rig.ly * scale)); else restArm(-1, (int)ps.arm);
@@ -7456,6 +7806,30 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         restArm(1, (int)ps.arm);
     }
 
+    if (sleeved) {
+        furLight = handFur;
+        // A dark cuff and a fur hand at the end of each sleeve, along the
+        // line the arm was actually drawn on (s_arm*), so posed arms get
+        // them too.
+        auto cuffHand = [&](int x0, int y0, int x1, int y1) {
+            const int cx = x0 + 80 * (x1 - x0) / 100, cy = y0 + 80 * (y1 - y0) / 100;
+            const int ex = x0 + 92 * (x1 - x0) / 100, ey = y0 + 92 * (y1 - y0) / 100;
+            wideLine(t, cx, cy, ex, ey, S(8), cuffCol);
+            wideLine(t, ex, ey, x1, y1, S(7), handFur);
+            t.fillCircle(x1, y1, S(3) > 1 ? S(3) : 1, handFur);
+        };
+        cuffHand(s_armL0x, s_armL0y, s_armL1x, s_armL1y);
+        cuffHand(s_armR0x, s_armR0y, s_armR1x, s_armR1y);
+    }
+    if (outfitNow == OutfitId::BLACK_HOODIE) {
+        // The hood, behind his head and following its bob (the same anchor
+        // as the head, hh below), never across his face.
+        const int hhLive = hy + s_headDrop + actHead;
+        t.fillRoundRect(cx2 - S(19), hhLive - S(2), S(38), S(29), S(9), HD_INK);
+        t.fillRoundRect(cx2 - S(18), hhLive - S(1), S(36), S(27), S(8), HD_FABRIC);
+        t.drawRoundRect(cx2 - S(17), hhLive, S(34), S(25), S(8), HD_TRIM);
+    }
+
     // ---- PARKA's hood shell ----------------------------------------------
     // Drawn HERE: after every arm and shoulder, before his head. In the
     // garment slot it went on before the sleeves, so their outlines were
@@ -7487,6 +7861,9 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     // face inside the opening is the same colour as the coat around it and
     // the whole hood stops reading.
     if (outfitNow == OutfitId::PARKA) { furMain = FUR_MAIN; furLight = FUR_LIGHT; }
+#if SQW_OUTFITS_PLUS
+    if (outfitNow == OutfitId::GHILLIE) { furMain = furMain0; furLight = furLight0; }
+#endif
     // YZZERD the same, after the sleeves and collar go on behind his head.
     if (outfitNow == OutfitId::YZZERD) { yzBehindHead(t, cx2, hh, scale); furMain = furMain0; furLight = furLight0; }
     if (outfitNow == OutfitId::OVER9000) { o9BehindHead(t, cx2, hh, scale); furMain = furMain0; furLight = furLight0; }
@@ -7693,6 +8070,52 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
             t.drawFastVLine(x + (sg < 0 ? 1 : S(6) - 2), hh + S(10), S(6), band);
         }
     }
+
+#if SQW_OUTFITS_PLUS
+    // ---- 8-BIT ------------------------------------------------------------
+    // Everything drawn of him so far, read back off the canvas and redrawn as
+    // chunky blocks in a 256-colour palette (3-3-2 bits). One sample from the
+    // middle of each block. The grid is fixed to the screen, not to him, so
+    // the blocks do not shimmer as he bobs; the box is his frame and a little
+    // air, so a sliver of background around him goes blocky too -- he is a
+    // sprite. Not on the outfit screen's small previews: below scale 1.5 a
+    // block is a pixel or two and there is nothing to see.
+    if (outfitNow == OutfitId::EIGHT_BIT && scale >= 1.5f) {
+        const int B = (int)(scale * 2.0f + 0.5f);
+        // Only the blocks whose middle lands on him: head (and crest), the
+        // torso with the arms hanging either side, the legs and feet. The
+        // stair-stepped edge that leaves is the look; a plain box around
+        // him turned a slab of the background into blocks too.
+        auto onHim = [&](int x, int y) {
+            const int dx = x - cx2;
+            if (y >= hh - S(6) && y < hh + S(25)) return dx >= -S(17) && dx < S(17);
+            if (y >= hy + S(21) && y < hy + S(46)) return dx >= -S(20) && dx < S(20);
+            if (y >= hy + S(46) && y < hy + S(57)) return dx >= -S(15) && dx < S(15);
+            return false;
+        };
+        const int bx0 = ((cx2 - S(22)) / B) * B, bx1 = cx2 + S(22);
+        int by0 = ((hh - S(8)) / B) * B;
+        const int by1 = hy + S(57);
+        if (by0 < 0) by0 = 0;
+        const int W = t.width(), H = t.height();
+        for (int y = by0; y < by1 && y < H; y += B) {
+            if (!DrawBand::has(y, y + B)) continue;
+            int sy = y + B / 2;
+            if (sy < DrawBand::top(sy)) sy = DrawBand::top(sy);
+            if (sy >= DrawBand::bot(sy + 1)) sy = DrawBand::bot(sy + 1) - 1;
+            if (sy >= H) sy = H - 1;
+            for (int x = bx0 < 0 ? 0 : bx0; x < bx1 && x < W; x += B) {
+                int sx = x + B / 2;
+                if (sx >= W) sx = W - 1;
+                if (!onHim(sx, y + B / 2)) continue;
+                const uint16_t c = t.readPixel(sx, sy);
+                uint16_t r = (c >> 11) & 0x1C, g = (c >> 5) & 0x38, b = c & 0x18;
+                r |= r >> 3; g |= g >> 3; b |= (b >> 2) | (b >> 4);
+                t.fillRect(x, y, B, B, (uint16_t)((r << 11) | (g << 5) | b));
+            }
+        }
+    }
+#endif
 
     // ---- props ---------------------------------------------------------
     // Drawn last, so they sit in front of the costume as well as the body.
