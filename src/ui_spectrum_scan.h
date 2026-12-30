@@ -50,7 +50,7 @@ static void scanPrep() {
 }
 // A soft line through y[] (sixteenths of a row), th sixteenths thick.
 static void curve(const int16_t* y, int w, int th, int bottom, uint16_t (*col)(int), int k) {
-    for (int x = 0; x < w; x++) {
+    for (int x = S.x0; x < S.x1 && x < w; x++) {
         const int a = y[x], l = (a + (x ? y[x - 1] : a)) / 2, r = (a + (x + 1 < w ? y[x + 1] : a)) / 2;
         int t = a < l ? a : l; if (r < t) t = r;
         int e = a > l ? a : l; if (r > e) e = r;
@@ -83,13 +83,13 @@ static void scanPaint() {
     const int gy = N->gy, gh = N->gh, gb = N->gb;
     if (!S.off(gy - 2, gh + 4)) {
         for (int i = 1; i < 4; i++) S.a(0, gy + gh * i / 4, W, 1, U_LN, 14);
-        for (int x = 0; x < W; x++) {
+        for (int x = S.x0; x < S.x1; x++) {
             const int k = lit(x), top = K->y[x] >> 4, h = gb - top; const uint16_t col = mixc(U_ID, c, k);
             if (k && N->s.half) S.a(x, gy, 1, gh, c, k * 4 / 32);
             int y = top > S.y0 ? top : S.y0; const int e = gb < S.y1 ? gb : S.y1; if (y >= e) continue;
             // The haze under the line, thicker the higher: 5 + sixteenths of the way up, stepped and not divided.
             int up = (gb - y) * 16, m = up / h; up -= m * h; const int st = 16 / h, sr = 16 % h;
-            for (uint16_t* q = S.p + (y - S.y0) * S.step + x; y < e; y++, q += W) { *q = wireOrder(mixc(wireOrder(*q), col, 5 + m)); m -= st; up -= sr; if (up < 0) { up += h; m--; } }
+            for (uint16_t* q = S.p + (y - S.y0) * S.step + x; y < e; y++, q += S.step) { *q = wireOrder(mixc(wireOrder(*q), col, 5 + m)); m -= st; up -= sr; if (up < 0) { up += h; m--; } }
         }
         curve(K->y2, W, 16 * z, gb, [](int x) { return mixc(U_ID, s_acc, lit(x)); }, 11);
         curve(K->y, W, 27 * z, gb, [](int x) { const int k = lit(x); return mixc(mixc(U_ID, U_TX, 8), mixc(s_acc, U_TX, 11), k); }, 32);
@@ -121,7 +121,7 @@ static void scanPaint() {
     int y = N->cy0; const int dx = (int)((1 - N->e) * 14 * z), lw = tall ? W - 2 * m : (wd ? 64 : 92) * z, ytop = y, hx = wd ? m + lw + g : m;
     const int i0 = s.half ? mhzBin(s.mhz) : mhzBin(Sig::bursts() ? Sig::burstMhz(0) : 2442);
     auto spark = [&](int x0, int w, int h, int yb) {
-        if (S.off(yb - h, h + 1)) return;
+        if (S.off(yb - h, h + 1) || S.miss(x0, w)) return;
         constexpr int P = 24; uint8_t A[P], q[P]; const int st = s_histN / P;
         for (int j = 0; j < P; j++) { A[j] = 0; for (int r = 0; r < st; r++) { const int ago = (P - 1 - j) * st + r; if (ago >= s_histHave) continue; const uint8_t* o = histRow(ago); for (int i = i0 / 2 - 4; i <= i0 / 2 + 4; i++) if (i >= 0 && i < HC && cell(o, i) * 7 > A[j]) A[j] = (uint8_t)(cell(o, i) * 7); } }
         soften(A, q, P, 1);
@@ -143,19 +143,20 @@ static void scanPaint() {
     }
     // the close-up
     const int yL = wd ? ytop : y, lh = tall ? (H >= 400 ? 84 : 50) * z : y1 - g - yL, x0 = m, cx = tall ? m : m + lw + g, cw = W - m - cx, cy = tall ? y + lh + g : y, ch = y1 - g - cy;
-    if (!S.off(yL, lh)) {
+    if (!S.off(yL, lh) && !S.miss(x0, lw)) {
         const float sp = s.half ? fminf(80, s.half * 2 + 9) : 80, lo = clampv((s.half ? s.mhz : 2442) - sp / 2, 2402.f, 2482 - sp); const int ih = lh - 12 * z;
         S.rr(x0, yL, lw, lh, 5 * z, U_S1);
         const int32_t p0 = (int32_t)((lo - 2402) * HC / 80 * 65536), dp = (int32_t)(sp / lw * HC / 80 * 65536);
         uint16_t base[16]; for (int q = 0; q < 16; q++) base[q] = glow(q * 7);
-        const int n0 = p0 >> 16, n9 = clampv((int)((p0 + dp * (lw - 1)) >> 16) + 1, n0, n0 + HC); int32_t mix[HC + 2];      // the cells in view, between two rows
+        const int ia = S.x0 > x0 ? S.x0 - x0 : 0, ie = S.x1 < x0 + lw ? S.x1 - x0 : lw;      // of it, what is in hand
+        const int n0 = (p0 + dp * ia) >> 16, n9 = clampv((int)((p0 + dp * (ie - 1)) >> 16) + 1, n0, n0 + HC); int32_t mix[HC + 2];      // the cells in view, between two rows
         for (int j = S.y0 > yL ? S.y0 - yL : 0; j < ih && yL + j < S.y1; j++) {
             const int f16 = j * 32 / (3 * z), k = f16 >> 4, fr = f16 & 15; if (k + 1 >= s_histHave) break;
             const uint8_t* A = histRow(k); const uint8_t* D = histRow(k + 1); const int a = (int)ceilf(Strip::inset(j, lh, 5 * z)), fade = clampv((j * 100 / ih - 55) * 29 / 45, 0, 29);
             uint16_t pal[17]; for (int q = 0; q < 16; q++) pal[q] = mixc(base[q], U_S1, fade); pal[16] = pal[15];
             for (int n = n0; n <= n9; n++) { const int m = n < HC ? n : HC - 1; mix[n - n0] = (cell(A, m) * (16 - fr) + cell(D, m) * fr) << 4; }
-            int32_t p = p0 + dp * a; uint16_t* o = S.p + (yL + j - S.y0) * S.step + x0 + a;
-            for (int i = a; i < lw - a; i++, p += dp) {
+            const int i0 = a > ia ? a : ia, i9 = lw - a < ie ? lw - a : ie; int32_t p = p0 + dp * i0; uint16_t* o = S.p + (yL + j - S.y0) * S.step + x0 + i0;
+            for (int i = i0; i < i9; i++, p += dp) {
                 const int32_t* c = mix + (p >> 16) - n0; const int v = c[0] + ((c[1] - c[0]) * (int)(p >> 8 & 255) >> 8);
                 *o++ = wireOrder(mixc(pal[v >> 8], pal[(v >> 8) + 1], v >> 3 & 31));
             }

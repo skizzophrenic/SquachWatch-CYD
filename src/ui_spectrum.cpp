@@ -598,7 +598,19 @@ static void piece(SpectrumOut out, int i, bool all) {
     }
     S.flip();
 }
-void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, SpectrumBeam beam) {
+// The parts of a page that move, as rows a to b, cut where nothing crosses the
+// cut: at the shore, or under the graph. The rest is words and keys.
+struct Band { int a, b; };
+static int bandsOf(Band* q) {
+    const int y1 = S.H - barH();
+    switch (V.page) {
+        case CITY: q[0] = { headH(), T->st + 11 * T->z }; q[1] = { q[0].b, y1 - T->ft }; return 2;
+        case SCAN: q[0] = { N->gy - 2, N->cy0 }; q[1] = { N->cy0, y1 }; return 2;
+        case WAVE: q[0] = { headH(), O->yb + 7 * O->z }; return 1;
+        default:   q[0] = { headH(), y1 }; return 1;
+    }
+}
+void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, const SpectrumBeam* beam) {
     if (!K) return;
     s_now = now;
     if (!V.hold) {
@@ -606,31 +618,49 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, SpectrumBeam beam) 
         s_t = now / 1000.f; s_behind -= dt / s_rowMs; s_behind = clampv(s_behind + (want - s_behind) * fminf(dt / 700, 1), 0.f, 3.f);
     }
     s_drawn = now;
-    // A panel lying on its side refreshes from left to right. What is sent down
-    // it in rows is cut across by that all the time; sent in columns, and begun
-    // just behind the refresh, it never is. Only where the panel can be asked:
-    // for the rest columns are just more to send.
+    // A panel refreshes along its long side. Lying down that is from left to
+    // right, and what is sent in rows is cut across by it all the time; sent in
+    // columns, and begun just behind the refresh, it never is. Only where the
+    // panel can be asked: for the rest columns are just more to send.
     if (s_noCols && now - s_noCols > 2000) s_noCols = 0;
-    const bool cols = beam && V.page == WAVE && S.W > S.H && S.W < 640 && !s_noCols && !all;       // (all of it goes to something that is not a panel)
-    if (cols != s_cols) { s_cols = cols; if (!all) memset(K->sent, 0, sizeof K->sent); }    // other pieces than the last time
+    const bool lie = S.W > S.H, sync = beam && !all && S.W < 640; s_cols = sync && lie && !s_noCols;
     PREP[V.page]();
+    Band q[2]; const int nb = sync && (s_cols || !lie) ? bandsOf(q) : 0;
+    static uint8_t s_cut; const uint8_t cut = (uint8_t)(V.page << 2 | (nb ? 2 : 0) | (s_cols ? 1 : 0));
+    if (cut != s_cut) { s_cut = cut; if (!all) memset(K->sent, 0, sizeof K->sent); }       // other pieces than the last time
     bool same; const int still = stillFrom(same); const int w0 = V.page == WAVE ? O->yb + 7 * O->z : S.H, w1 = S.H - barH();      // the words of the surf report
+    int n[2] = { 0, 0 }, wide[2] = { 0, 0 };
+    for (int k = 0; k < nb; k++) { const int h = q[k].b - q[k].a; wide[k] = s_cols ? S.rows * S.W / h & ~3 : S.rows; n[k] = ((s_cols ? S.W : h) + wide[k] - 1) / wide[k]; }
+    auto part = [&](int k) {
+        const bool back = beam->start(V.page * 2 + k);
+        for (int j = 0; j < n[k]; j++) {
+            const int at = (back ? n[k] - 1 - j : j) * wide[k];
+            if (s_cols) S.col(at, at + wide[k] < S.W ? at + wide[k] : S.W, q[k].a, q[k].b);
+            else { S.at(q[k].a + at); if (S.y1 > q[k].b) S.y1 = q[k].b; }
+            piece(out, (k ? n[0] : 0) + at / wide[k], false);
+        }
+        beam->stop();
+    };
     // One strip a frame goes out whatever it is, in turn, in case the glass and
     // the record ever disagree.
-    int i = 0; const int c0 = s_cols ? headH() : S.H, c1 = s_cols ? w0 : S.H;
-    if (s_cols) {
-        const int w = S.rows * S.W / (c1 - c0) & ~3;
-        const int n = (S.W + w - 1) / w; const bool back = beam(false);
-        for (; i < n; i++) { const int k = back ? n - 1 - i : i, x = k * w; S.col(x, x + w < S.W ? x + w : S.W, c0, c1); piece(out, k, all); }
-        beam(true);
+    auto rest = [&]() {
+        int i = n[0] + n[1];
+        for (int y = 0; y < S.H; y = S.y1, i++) {
+            for (int k = 0; k < nb; k++) if (y == q[k].a) y = q[k].b;
+            S.at(y); for (int k = 0; k < nb; k++) if (y < q[k].a && S.y1 > q[k].a) S.y1 = q[k].a;
+            if (same && !all && i != K->next && (S.y0 >= still || (S.y0 >= w0 && S.y1 <= w1))) continue;
+            piece(out, i, all);
+        }
+        if (++K->next >= i) K->next = 0;
+    };
+    // Whichever can go now goes, and the words fill in a wait.
+    bool left = true;
+    for (int todo = (1 << nb) - 1; todo || left;) {
+        int k = -1, wait = 0;
+        for (int p = 0; p < nb; p++) if (todo >> p & 1) { const int w = beam->until(V.page * 2 + p); if (k < 0 || w < wait) { k = p; wait = w; } }
+        if (left && (k < 0 || wait > 1500)) { rest(); left = false; continue; }
+        part(k); todo &= ~(1 << k);
     }
-    for (int y = 0; y < S.H; y = S.y1, i++) {
-        if (y == c0) y = c1;
-        S.at(y); if (y < c0 && S.y1 > c0) S.y1 = c0;
-        if (same && !all && i != K->next && (S.y0 >= still || (S.y0 >= w0 && S.y1 <= w1))) continue;
-        piece(out, i, all);
-    }
-    if (++K->next >= i) K->next = 0;
 }
 
 // ---- hands ----

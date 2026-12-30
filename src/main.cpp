@@ -8582,6 +8582,10 @@ static const size_t SPEC_DMA_PX = 480 * 22;
 #include <soc/dport_reg.h>
 #include <soc/spi_reg.h>
 static bool s_specGoing = false;
+constexpr int SPEC_REFRESH = 17150;           // one refresh of the panel, us
+// How the part of a page that is being sent keeps clear of the refresh, and how
+// each part did: `early` and `late` say where the refresh has to be at its start.
+static struct { int16_t early[8], late[8]; int8_t part; int at, earlyNow, lateNow; uint32_t began, parts, torn; } s_beam = { {}, {}, -1, 0, 0, 0, 0, 0, 0 };
 static void spectrumWait() { while (READ_PERI_REG(SPI_CMD_REG(SPI_PORT)) & SPI_USR) {} }
 static void spectrumFlush() {                 // before anything else uses the bus: the touch chip is on it too
     if (!s_specGoing) return;
@@ -8602,6 +8606,14 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     }
     spectrumWait();
     WRITE_PERI_REG(SPI_DMA_OUT_LINK_REG(SPI_PORT), 0);
+    if (s_beam.part >= 0) {
+        const bool lie = tft.width() > tft.height(); int a = lie ? x : y, e = a + (lie ? w : n);
+        if (tft.getRotation() >= 2) { const int was = a; a = 480 - e; e = 480 - was; }
+        const int now = (int)(micros() - s_beam.began), gone = now + w * n * 16 / (SPI_FREQUENCY / 1000000) + 40;
+        const int late = gone - a * SPEC_REFRESH / 484, early = e * SPEC_REFRESH / 484 - now;
+        if (late > s_beam.lateNow) s_beam.lateNow = late;
+        if (early > s_beam.earlyNow) s_beam.earlyNow = early;
+    }
     tft.setAddrWindow(x, y, w, n);
     int left = w * n * 2, k = 0; uint8_t* p = (uint8_t*)px;
     for (; left > 0 && k < 6; k++) {
@@ -8631,31 +8643,39 @@ static int panelLine() {
     bus.endTransaction();
     return (int)(v >> 7 & 511);
 }
-// A frame takes longer to send than the panel takes to refresh, so it is begun
-// where the refresh that is running stays ahead of it to the end and the next
-// one does not catch up: then no refresh ever shows half of one frame and half
-// of another.
-static bool spectrumBeam(bool done) {
-    static const int LINES = 484, REFRESH = 17150;       // us
-    static uint32_t began = 0; static int took = 25000;
-    if (done) {
-        spectrumFlush();
-        const int us = (int)(micros() - began); took += (us > took ? us - took : (us - took) / 8);      // up at once, down slowly
-        return false;
-    }
+// Each part of a page is begun where the refresh that is running stays ahead of
+// it to the end and the next one does not catch up: then none of them ever shows
+// half of one frame and half of another. How each part gets on is noted as it is
+// sent (spectrumStrip()), so where that is comes from the last few times.
+static int beamAt() { return panelLine() * SPEC_REFRESH / 484; }
+static int beamUntil(int p) {
     spectrumFlush();
-    int at = panelLine() * (REFRESH / LINES), from = REFRESH - took + 700, to = 2 * REFRESH - took - 700;
-    if (from < 200) from = 200;
-    const int wait = to < from ? 0 : at < from ? from - at : at > to ? REFRESH - at + from : 0;     // too slow a wire to fit: nothing to wait for
-    const uint32_t t0 = micros();
+    int from = s_beam.early[p] + 350, to = SPEC_REFRESH - s_beam.late[p] - 350; if (from < 0) from = 0;
+    if (to < from) return 0;                             // too much for two refreshes: nothing to wait for
+    const int at = beamAt();
+    return at < from ? from - at : at > to ? SPEC_REFRESH - at + from : 0;
+}
+static bool beamStart(int p) {
+    const int wait = beamUntil(p); const uint32_t t0 = micros();
     if (wait > 2000) delay(wait / 1000 - 1);
     while ((int)(micros() - t0) < wait) {}
-    began = micros();
-    return tft.getRotation() == 3;                       // upside down, the refresh runs from the right
+    s_beam.at = beamAt(); s_beam.began = micros(); s_beam.part = (int8_t)p; s_beam.lateNow = s_beam.earlyNow = -SPEC_REFRESH;
+    return tft.getRotation() >= 2;                       // upside down, the refresh runs from the far end
 }
+static void beamStop() {
+    spectrumFlush();
+    auto learn = [](int16_t& was, int now) { was = (int16_t)(now > was ? now : was + (now - was) / 8); };      // up at once, down slowly
+    if (s_beam.lateNow > -SPEC_REFRESH) {                // (nothing had changed: nothing to learn)
+        s_beam.parts++; if (s_beam.at < s_beam.earlyNow || s_beam.at > SPEC_REFRESH - s_beam.lateNow) s_beam.torn++;
+        learn(s_beam.late[s_beam.part], s_beam.lateNow); learn(s_beam.early[s_beam.part], s_beam.earlyNow);
+    }
+    s_beam.part = -1;
+}
+static const SpectrumBeam SPEC_BEAM = { beamUntil, beamStart, beamStop };
+static const SpectrumBeam* const spectrumBeam = &SPEC_BEAM;
 #else
 static void spectrumFlush() {}
-static constexpr SpectrumBeam spectrumBeam = nullptr;
+static constexpr const SpectrumBeam* spectrumBeam = nullptr;
 static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
 #if defined(FREENOVE_S3)
     if (s_specDma && (size_t)w * n <= SPEC_DMA_PX) {
@@ -8801,6 +8821,9 @@ static bool spectrumListen() {
                           shown * 1000.0f / (millis() - said), (unsigned)SpectrumEngine::sweepUs, (unsigned)SpectrumEngine::tuneUs,
                           (unsigned)(t1 - t0), SpectrumEngine::floorDb, (unsigned)SpectrumEngine::lost,
                           (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(), a, b);
+#if defined(CYD35)
+            Serial.printf(" TORN %u of %u |", (unsigned)s_beam.torn, (unsigned)s_beam.parts); s_beam.torn = s_beam.parts = 0;
+#endif
             for (int i = 0; i < SpectrumSigs::count(); i++) {
                 const auto& q = SpectrumSigs::at(i);
                 SpectrumSigs::name(q, b, sizeof b);

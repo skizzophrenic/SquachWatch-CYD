@@ -156,7 +156,7 @@ struct Strip {
         const float ang = f * 6.2832f, ex = sinf(ang), ey = -cosf(ang);
         for (int j = -r1 - 1; j <= r1 + 1; j++) {
             if (cy + j < y0 || cy + j >= y1) continue;
-            for (int i = -r1 - 1; i <= r1 + 1; i++) {
+            for (int i = cx - r1 - 1 < x0 ? x0 - cx : -r1 - 1; i <= r1 + 1 && cx + i < x1; i++) {
                 const int d2 = i * i + j * j;
                 if (d2 > (r1 + 1) * (r1 + 1) || (r0 > 1 && d2 < (r0 - 1) * (r0 - 1))) continue;
                 const float d = sqrtf((float)d2), e = fminf(d - r0, r1 - d) + .5f;

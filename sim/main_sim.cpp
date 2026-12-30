@@ -1116,13 +1116,14 @@ int main(int argc, char** argv) {
         else if (screen == "spectrum") {
             // SQUACHSIM_SPECTRUM=quiet|wifi|camera|jammer: a made-up band.
             // SQUACHSIM_SPECMARK=MHz puts the marker on.
-            // SQUACHSIM_BEAM=1 sends SURF REPORT in columns, as the 3.5" CYD does; 2 from the right, as it does upside down.
+            // SQUACHSIM_BEAM=1 sends a page in the parts the 3.5" CYD does, in columns when it lies down; 2 from the far end.
             static bool started = false;
             const char* sc = getenv("SQUACHSIM_SPECTRUM"); if (!sc) sc = "wifi";
             static TFT_eSprite* glass = &frame;
             auto out = [](int x0, int y, int w, int n, uint16_t* px) { for (int j = 0; j < n; j++) for (int x = 0; x < w; x++) glass->drawPixel(x0 + x, y + j, px[j * w + x]); };
             static const char* const bm = getenv("SQUACHSIM_BEAM");
-            const SpectrumBeam beam = bm ? +[](bool) { return *bm == '2'; } : (SpectrumBeam)nullptr;
+            static const SpectrumBeam BM = { [](int) { return 0; }, [](int) { return *bm == '2'; }, []() {} };
+            const SpectrumBeam* const beam = bm ? &BM : nullptr;
             const bool first = !started;
             if (!started) { SpectrumModel::reset(); SpectrumSigs::reset(); uiSpectrumInit(&frame, frame.width(), frame.height()); frame.setColorDepth(16); started = true; }
             static uint32_t rs = 7; auto rnd = [&](int n) { rs = rs * 1103515245u + 12345u; return (int)((rs >> 16) % (uint32_t)n); };

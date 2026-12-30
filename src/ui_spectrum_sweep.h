@@ -158,7 +158,7 @@ static void sweepPaint() {
     // the meter
     const int X = m, Y = hd + z, cw = wd ? 96 * z : W - 2 * m, ch = wd ? y1 - Y - g : (tall ? H >= 400 ? 128 : 88 : 72) * z; W3->meter = { (int16_t)X, (int16_t)Y, (int16_t)cw, (int16_t)ch };
     const int ix = X + 6 * z, iw = cw - 12 * z, mhh = (cw * 5 < ch * 12 ? 9 : 8) * z, my = Y + ch - 13 * z - mhh; const bool narrow = cw * 5 < ch * 12; const int ty = Y + (narrow ? 6 : 5) * z;
-    if (!S.off(Y, ch)) {
+    if (!S.off(Y, ch) && !S.miss(X, cw)) {
         S.rr(X, Y, cw, ch, 4 * z, Z_S1);
         if (live && db * 100 > 72 * DB2) { const int k = (int)(16 + 16 * sinf(s_t * 7)); S.a(X, Y + 5 * z, 2 * z, ch - 10 * z, Z_HI, k); S.a(X + cw - 2 * z, Y + 5 * z, 2 * z, ch - 10 * z, Z_HI, k); }
         if (!live) {
@@ -202,7 +202,7 @@ static void sweepPaint() {
         if (!live) S.tc("NO SIGNAL TO FOLLOW", cx + cwid / 2, cy0 + h / 2 - 4 * z, z, Z_MU);
         else if (!S.off(cy0, h + z)) {
             int prev = -1;
-            for (int i = 0; i < cwid; i++) {
+            for (int i = S.x0 > cx ? S.x0 - cx - 1 : 0; i < cwid && cx + i < S.x1; i++) {      // (from one before, to join on to)
                 const int q = (cwid - 1 - i) * 119 * 16 / (cwid - 1), k = q >> 4, fr = q & 15; if (k >= W3->pastN) continue;
                 const int u = W3->past[k], v2 = W3->past[k + 1 < W3->pastN ? k + 1 : k], t = yo(u + (v2 - u) * fr / 16), tall1 = yb - t > 1 ? yb - t : 1;
                 for (int y = t > S.y0 ? t : S.y0; y < yb && y < S.y1; y++) S.dot(cx + i, y, lvl((yb - y) * DB2 / h), 4 + 13 * (yb - y) / tall1);
@@ -216,7 +216,7 @@ static void sweepPaint() {
         }
     } else if (tab == 1) {                      // before and now, and who that is
         const int kh = 14 * z, rh = 11 * z, want = clampv(W3->n, 1, tall ? 7 : 4), h = clampv(h0 - kh - 10 * z - want * rh - 5 * z, 18 * z, 90 * z), yb = cy0 + h; W3->chart = { (int16_t)x0, (int16_t)cy0, (int16_t)w0, (int16_t)(h + 9 * z) };
-        if (!S.off(cy0, h + z)) for (int i = 0; i < w0; i++) { const int o = K->b[i] * 112 / 100, a = (o > 100 ? 100 : o) * h / 100, v = K->a[i] * h / 100; const bool over = W3->news && K->a[i] - o > 13; S.r(x0 + i, yb - a, 1, a, Z_WAS); if (over) S.r(x0 + i, yb - v, 1, v - a, Z_HI); S.r(x0 + i, yb - v, 1, z, over ? Z_TX : Z_MU); }
+        if (!S.off(cy0, h + z)) for (int i = S.x0 > x0 ? S.x0 - x0 : 0; i < w0 && x0 + i < S.x1; i++) { const int o = K->b[i] * 112 / 100, a = (o > 100 ? 100 : o) * h / 100, v = K->a[i] * h / 100; const bool over = W3->news && K->a[i] - o > 13; S.r(x0 + i, yb - a, 1, a, Z_WAS); if (over) S.r(x0 + i, yb - v, 1, v - a, Z_HI); S.r(x0 + i, yb - v, 1, z, over ? Z_TX : Z_MU); }
         S.r(x0, yb, w0, 1, Z_LN);
         if (V.span < 30) for (int q = 0; q < 3; q++) { const int f = 12 + 38 * q; snprintf(b, sizeof b, "%d", (int)(V.lo + V.span * f / 100 + .5f)); S.tc(b, x0 + w0 * f / 100, yb + 2 * z, z, Z_MU); }
         else for (int q = 1; q <= 11; q += 5) if (seen(2407 + 5 * q)) { snprintf(b, sizeof b, "%d", q); S.tc(b, x0 + (int)bx(2407 + 5 * q, w0), yb + 2 * z, z, Z_MU); }
