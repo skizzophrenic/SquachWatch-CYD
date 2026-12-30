@@ -5528,11 +5528,13 @@ static void leaveAlert() {
     }
     if (cardReturn()) return;
     enterClear();
+#if !defined(SQW_STEPPING_STONE)
     if (story && state == AppState::SIGNAL)   // back in NEWSROOM: now it is the top story
         for (uint8_t i = 0; i < engine.logCount(); i++) {
             const Detection* d = engine.logAt(i);
             if (d && d->type == lastAlertType && !memcmp(d->mac, s_alertMac, 6)) { uiSignalBreaking(*d, millis()); break; }
         }
+#endif
     alertHeldToast();
 }
 
@@ -7126,7 +7128,7 @@ void boardBatteryLine(char* out, size_t n) {
 // The SYSTEM page's BATTERY row, from the AXP173 (meowkit_board.cpp).
 void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5) || (defined(CARDPUTER_ADV) && !defined(SQUACHSIM))   // SQUACHSIM: the Zero borrows the ADV's flag, not its cell
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO) || defined(E32R28T) || defined(CYD40) || defined(ZLX_ESP32_2) || defined(WAVESHARE_C5) || (defined(CARDPUTER_ADV) && !defined(SQUACHSIM))   // SQUACHSIM: the Zero borrows the ADV's flag, not its cell
 // The Freenove S3's battery: a 1-cell LiPo on its JST, a TP4054 charging it
 // from USB, and a 200K/200K divider from the cell to GPIO9 (ADC1, so WiFi does
 // not take it away) -- GPIO8 on the 3.5", per Freenove's battery sketch. The
@@ -7141,7 +7143,7 @@ void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
 #define BOARD_BAT_ADC 4
 #elif defined(CARDPUTER_ADV)
 #define BOARD_BAT_ADC 10
-#elif defined(E32R28T)
+#elif defined(E32R28T) || defined(CYD40)   // the 4.0in's divider is on GPIO34 too (LCDWiki E32R40T spec)
 #define BOARD_BAT_ADC 34
 #elif defined(ZLX_ESP32_2)
 #define BOARD_BAT_ADC 1
@@ -9793,6 +9795,10 @@ void setup() {
 
 #if defined(TAB5_BATTERY)
     boardBatteryPrintLog();
+    uiClearSetBatterySource(boardBatteryState);
+#endif
+#if defined(CYD40)
+    { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO%d %u mV)\n", b, BOARD_BAT_ADC, (unsigned)analogReadMilliVolts(BOARD_BAT_ADC)); }
     uiClearSetBatterySource(boardBatteryState);
 #endif
 #if defined(MARAUDER_V8)
