@@ -179,6 +179,10 @@ static uint8_t s_lutLook;
 // The radio is still to start, and the ESP32-C5's takes 38 KB of it.
 #if defined(CONFIG_IDF_TARGET_ESP32C5)
 constexpr size_t SPARE = 62 * 1024;
+#elif defined(CONFIG_IDF_TARGET_ESP32P4)
+// Its radio is a second chip, and the link to that takes 75 KB with its WiFi:
+// with 28 left here a Tab5's never answered.
+constexpr size_t SPARE = 120 * 1024;
 #else
 constexpr size_t SPARE = 28 * 1024;
 #endif
