@@ -10392,12 +10392,12 @@ void consoleFrameShot() {
         for (int x = 0; x < w && n < cap - 3; x++) { const uint8_t v = px[y * w + x]; line[n++] = HX[v >> 4]; line[n++] = HX[v & 15]; }
         line[n] = 0;
         Serial.println(line);
-        Serial.flush();   // a row at a time: at 2 Mbaud whole rows went missing on the PC
+        serialFlush();   // a row at a time: at 2 Mbaud whole rows went missing on the PC
     }
     free(line);
     Serial.println("#SHOT END");
 #if defined(SQW_S3) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WAVESHARE_C5)
-    Serial.flush();
+    serialFlush();
     Serial.setTxTimeoutMs(0);
 #endif
 }
@@ -12566,7 +12566,7 @@ void loop() {
             Serial.printf("[sdcat] %s %lu bytes\n", g_devSdPath, (unsigned long)fl.size());
             uint8_t b[256];
             int got;
-            while ((got = fl.read(b, sizeof b)) > 0) { Serial.write(b, got); Serial.flush(); }
+            while ((got = fl.read(b, sizeof b)) > 0) { Serial.write(b, got); serialFlush(); }
             fl.close();
             Serial.println("\n[sdcat] end");
         }

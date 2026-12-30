@@ -1,5 +1,6 @@
 // The WiFi move onto the updater layout. See include/ota_move.h.
 #include "ota_move.h"
+#include "serial_flush.h"
 
 #if SQW_MOVE
 #include <Preferences.h>
@@ -196,7 +197,7 @@ Fail commit(const char* ssid, const char* pass, const char* version) {
     s_phase = Phase::MAP;
     delay(400);   // the DO NOT UNPLUG screen is up before anything happens
     Serial.println("[move] rewriting the storage map");
-    Serial.flush();
+    serialFlush();
     const uint32_t t0 = micros();
     const int rc = writeMap((const uint8_t*)tbl);
     const uint32_t us = micros() - t0;

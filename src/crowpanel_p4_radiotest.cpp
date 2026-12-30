@@ -7,6 +7,7 @@
 #include <Preferences.h>
 extern "C" {
 #include "esp_hosted.h"
+#include "serial_flush.h"
 #include "esp_hosted_transport_config.h"
 #include "esp_hosted_ota.h"
 #if defined(CROWPANEL_P4_C6_WRITE)
@@ -110,7 +111,7 @@ void probe() {
                 Serial.printf("[write] activate: %s\n", esp_err_to_name(e));
                 Serial.println("[write] RESULT: written, restarting to check the hello");
                 p.end();
-                Serial.flush();
+                serialFlush();
                 delay(500);
                 ESP.restart();
             }

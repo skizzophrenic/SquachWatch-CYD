@@ -1,5 +1,6 @@
 // Art packs onto the SD card over the cable -- see include/art_packs.h.
 #include "serial_drain.h"
+#include "serial_flush.h"
 #include "art_packs.h"
 #include "alley_bg.h"
 #include "pack_shelf.h"
@@ -397,7 +398,7 @@ size_t bigConsole() {
     Serial.printf("[theater] fast: %u free in one piece, buffer %u\n", (unsigned)big, (unsigned)(ring >= 1024 ? ring : 0));
     if (ring < 1024) { if (!consoleRestoreFrame()) s_frameGone = true; return 0; }
     const uint32_t baud = Serial.baudRate();
-    Serial.flush(); Serial.end();
+    serialFlush(); Serial.end();
     if (!Serial.setRxBufferSize(ring)) ring = 0;
     Serial.begin(baud);
     if (Serial.baudRate() == 0) {   // it would not come up with that much: back as it was
@@ -407,7 +408,7 @@ size_t bigConsole() {
 }
 void smallConsole() {
     const uint32_t baud = Serial.baudRate();
-    Serial.flush(); Serial.end(); Serial.setRxBufferSize(256); Serial.begin(baud);
+    serialFlush(); Serial.end(); Serial.setRxBufferSize(256); Serial.begin(baud);
     if (!consoleRestoreFrame()) s_frameGone = true;
 }
 

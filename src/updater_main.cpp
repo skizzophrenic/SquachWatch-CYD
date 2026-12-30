@@ -30,6 +30,7 @@
 #include <WiFi.h>
 #include <Preferences.h>
 #include "panel_colors.h"
+#include "serial_flush.h"
 #include <TFT_eSPI.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -362,7 +363,7 @@ bool startApp(const char* why) {
     headline("STARTING", GREEN);
     detail("SquachWatch");
     noBar();
-    Serial.flush();
+    serialFlush();
     delay(s_fancy ? 5000 : 1200);   // long enough to read why
     ESP.restart();
     return true;
@@ -459,7 +460,7 @@ void setup() {
             headline("INSTALLED", GREEN);
             detail(r.to[0] ? r.to : "");
             noBar();
-            Serial.flush();
+            serialFlush();
             delay(s_fancy ? 5000 : 1500);   // "we now return you..."
             ESP.restart();
         }

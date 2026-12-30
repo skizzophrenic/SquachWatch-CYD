@@ -1,5 +1,6 @@
 // Faster memory, and the board's own test for it. See fastmem.h.
 #include "fastmem.h"
+#include "serial_flush.h"
 
 #if defined(ARDUINO)
 #include <sdkconfig.h>   // the CONFIG_ names below: without it this file is quietly empty
@@ -262,7 +263,7 @@ bool console(const char* a) {
         if (!off) save(NEW);
 #ifdef FASTMEM_BENCH
     } else if (strncasecmp(a, "BREAK ", 6) == 0) { s_break = (uint8_t)atoi(a + 6);
-        if (s_break == 3) { Serial.println("[fastmem] breaking it now"); Serial.flush(); s_break = 1; guarded(nullptr, 0, nullptr, nullptr, true); }
+        if (s_break == 3) { Serial.println("[fastmem] breaking it now"); serialFlush(); s_break = 1; guarded(nullptr, 0, nullptr, nullptr, true); }
         if (s_break == 4) { s_break = 0; s_sum[s_spot] ^= 1; s_nextSpot = millis() + 2000; }
 #endif
     } else if (*a) return false;
