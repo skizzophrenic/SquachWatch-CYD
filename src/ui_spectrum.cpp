@@ -180,9 +180,10 @@ static uint8_t s_lutLook;
 #if defined(CONFIG_IDF_TARGET_ESP32C5)
 constexpr size_t SPARE = 62 * 1024;
 #elif defined(CONFIG_IDF_TARGET_ESP32P4)
-// Its radio is a second chip, and the link to that takes 75 KB with its WiFi:
-// with 28 left here a Tab5's never answered.
-constexpr size_t SPARE = 120 * 1024;
+// None of it here. The radio is a second chip, and the link to that wants all
+// there is: with 28 KB left for it a Tab5's never answered, and with 120 it
+// did, but no capture came through. (With all of it, 89 are free as it runs.)
+constexpr size_t SPARE = 1024 * 1024;
 #else
 constexpr size_t SPARE = 28 * 1024;
 #endif
