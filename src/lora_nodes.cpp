@@ -1,5 +1,6 @@
 // SquachWatch-CYD — the node table. See include/lora_nodes.h.
 #include "lora_nodes.h"
+#include "psram_array.h"   // the tables in PSRAM on boards with it
 #include "lora_meshtastic.h"
 #include "lora_meshcore.h"
 #include "lora_lorawan.h"
@@ -15,7 +16,7 @@
 namespace Lora {
 namespace Nodes {
 
-static Node    s_nodes[CAP];
+static SQW_PSRAM_ARRAY(Node, s_nodes, CAP);
 static uint8_t s_n = 0;
 
 uint8_t     count() { return s_n; }
