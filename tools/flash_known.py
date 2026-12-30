@@ -76,6 +76,7 @@ BOARDS = {
     # GT911 touch, keyboard, trackball, SX1262, GPS. Native USB with its MAC as
     # the serial number. Its factory image was read off first
     # (sim/out/tdeck_plus/tdeck_plus_factory.bin). Bring-up began 2026-10-12.
+    "b8:1f:3f:d0:50:14": ("wio-tracker-l2-pro", "Seeed Wio Tracker L2 Pro (LCD), ESP32-S3, native USB (first run here 2026-12-30)"),
     "30:ed:a0:a5:c3:f8": ("tdeck-plus",  "LilyGo T-Deck Plus, ESP32-S3, native USB"),
     # The retail MeowKit (MeowKit-S3, the Kickstarter unit): ESP32-S3-WROOM-1-
     # N16R8, ST7789 320x240, FT6336, AXP173, PCA9557. Its USB-C goes to a
