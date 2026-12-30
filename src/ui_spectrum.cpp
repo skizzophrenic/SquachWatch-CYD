@@ -609,24 +609,39 @@ static void dress(int x0, int x1, int y0, int y1) {
         s_lutLook = V.look;
     }
     // A picture is mostly runs of one color, and of a few dozen colors: each is
-    // worked out once, not once a pixel (20 ms of a CYD's frame was this).
+    // worked out once, not once a dot, and a run is gone over two dots at a
+    // time. What this needs is in hand and not behind K: read through K, all of
+    // it was fetched again after every dot written (26 ms of a frame on the
+    // 3.5" S3, now 7).
+    uint16_t L[2][64]; memcpy(L, K->lut, sizeof L);
+    uint16_t* const seen = K->seen; uint8_t* const bright = K->bright;
     for (int y = y0; y < y1; y++) {
-        uint16_t* q = S.p + (y - S.y0) * S.step + x0;
-        const uint16_t* lut = K->lut[y & 1]; uint16_t was = 0, now = lut[0];
-        for (uint16_t* const e = q + x1 - x0; q < e; q++) {
-            if (*q != was) {
-                was = *q; const int at = (was ^ was >> 7) & 127;
-                if (K->seen[at] != was) {
-                    const uint16_t c = wireOrder(was); const int r = c >> 11, g = c >> 5 & 63, b = c & 31;
-                    int v = (r * 77 * 2 + g * 140 + b * 60 * 2) >> 8;
-                    int m = r * 2 > g ? r * 2 : g; if (b * 2 > m) m = b * 2;
-                    m = m * 5 / 8; if (m > v) v = m;
-                    K->seen[at] = was; K->bright[at] = (uint8_t)(v > 63 ? 63 : v);
-                }
-                now = lut[K->bright[at]];
+        const uint16_t* const lut = L[y & 1];
+        uint32_t was = 0, now = lut[0] | (uint32_t)lut[0] << 16;                // two dots of it, before and after
+        auto one = [&](uint32_t w) -> uint32_t {
+            if (w == (was & 0xFFFF)) return now & 0xFFFF;
+            const int at = (w ^ w >> 7) & 127;
+            if (seen[at] != w) {
+                const uint16_t c = wireOrder((uint16_t)w); const int r = c >> 11, g = c >> 5 & 63, b = c & 31;
+                int v = (r * 77 * 2 + g * 140 + b * 60 * 2) >> 8;
+                int m = r * 2 > g ? r * 2 : g; if (b * 2 > m) m = b * 2;
+                m = m * 5 / 8; if (m > v) v = m;
+                seen[at] = (uint16_t)w; bright[at] = (uint8_t)(v > 63 ? 63 : v);
             }
-            *q = now;
+            const uint32_t c = lut[bright[at]];
+            was = w | w << 16; now = c | c << 16;
+            return c;
+        };
+        uint16_t* q = S.p + (y - S.y0) * S.step + x0; uint16_t* const e = q + (x1 - x0);
+        if (((uintptr_t)q & 2) && q < e) { *q = (uint16_t)one(*q); q++; }
+        Px2* d = (Px2*)q;
+        for (Px2* const de = d + (e - q) / 2; d < de; d++) {
+            const uint32_t two = *d;
+            if (two == was) { *d = now; continue; }
+            const uint32_t a = one(two & 0xFFFF), b = one(two >> 16);
+            *d = a | b << 16;
         }
+        if ((uint16_t*)d < e) *(uint16_t*)d = (uint16_t)one(*(uint16_t*)d);
     }
 }
 // Which part of the strip in hand is not what the glass already shows, in
