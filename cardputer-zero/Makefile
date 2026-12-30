@@ -484,7 +484,7 @@ $(OBJ_DIR)/gen/ui_clear.cpp: $(SRC)/ui_clear.cpp tools/fw_patch.py Makefile
 	@$(FW_PATCH) $< $@ \
 	  '#if SQUACH_LORA && (defined(TWATCH_S3) || defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the LORA pill (see Makefile)' \
 	  '3:#if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))' '#if SQUACH_LORA   // CM0: the LORA pill (include, tiles, draw)' \
-	  '                          || Settings::loraListen() != 0   // the LORA pill is up whenever the radio is on (2026-10-15)' \
+	  '                          || (!SQW_LORA_BUTTON && Settings::loraListen() != 0)   // the LORA pill, where it is not a button' \
 	  '                          // CM0: the tiles stay on the top row, beside the pill (iconMargin below)' \
 	  '                               + (gpsLabelShown() ? gpsLabelW() + 2 : 0)   // the GPS label, left of the icons' \
 	  "$$GPS_MARGIN_CM0" \
