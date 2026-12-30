@@ -15,7 +15,7 @@
 // one antenna gives no direction. A filled dot was heard directly, a hollow
 // one only through relays, and signal strength is never drawn as distance.
 //
-// Opened by Enter on the home screen and by the LORA pill. Built only with
+// Opened by Enter on the home screen and by the LORA button. Built only with
 // SQUACH_LORA on the T-Deck.
 #pragma once
 #include <TFT_eSPI.h>

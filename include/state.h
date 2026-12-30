@@ -290,5 +290,6 @@ enum class ButtonId : uint8_t {
     NONE  = 255,
     SCAN  = 0,
     LOG   = 1,
-    CLR   = 2
+    CLR   = 2,
+    LORA  = 3    // the T-Deck's and the L2 Pro's, while their radio is on
 };

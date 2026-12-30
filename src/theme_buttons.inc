@@ -48,6 +48,9 @@ static const uint16_t BTN_ICON[BI_NONE][14] = {       // 14 rows of 14 dots, fro
     { 0x0000, 0x0000, 0xFFF0, 0x8010, 0xB6D8, 0xB6DC, 0xB6DC, 0xB6DC, 0xB6D8, 0x8010, 0xFFF0, 0x0000, 0x0000, 0x0000 },   // BATTERY
     { 0x0FC0, 0x1FE0, 0x33F0, 0x27F0, 0x2FF0, 0x3FF0, 0x3FF0, 0x1FE0, 0x0FC0, 0x0FC0, 0x0000, 0x0FC0, 0x0FC0, 0x0780 },   // BULB
     { 0x0300, 0x0300, 0x0780, 0x0780, 0xFFFC, 0x7FF8, 0x3FF0, 0x1FE0, 0x1FE0, 0x3FF0, 0x3CF0, 0x7038, 0x6018, 0x0000 },   // STAR
+#if SQW_LORA_BUTTON
+    { 0x1800, 0x1800, 0x1800, 0x18C0, 0x1FE0, 0x1FE0, 0x1020, 0x1020, 0x1FE0, 0x1B60, 0x1FE0, 0x1B60, 0x1FE0, 0x1FE0 },   // LORA: a walkie-talkie
+#endif
 };
 
 static uint16_t lmix(uint16_t c, uint16_t base, int pct) { return blend(c, base, (uint16_t)(256 - pct * 256 / 100)); }
@@ -62,10 +65,16 @@ static uint8_t lookWord(const char* label, char* out, size_t n) {
     for (uint8_t i = 0; i < 8; i++) if (!strcmp(out, W[i])) return i;
     if (!strcmp(out, "AGAIN")) return BI_SCAN;
     if (!strcmp(out, "LIST")) return BI_LOG;
+#if SQW_LORA_BUTTON
+    if (!strncmp(out, "LORA", 4) && (!out[4] || (out[4] == ' ' && out[5] >= '0' && out[5] <= '9'))) return BI_LORA;   // "LORA", "LORA 3"
+#endif
     return BI_NONE;
 }
 static uint16_t lookColor(uint8_t icon, const char* s) {
     if (icon == BI_LOG) return VAPOR_PINK;
+#if SQW_LORA_BUTTON
+    if (icon == BI_LORA) return GREEN;
+#endif
     if (icon == BI_MODE || icon == BI_WIFI) return VAPOR_YELLOW;
     // What throws something away is red wherever it is.
     if (icon == BI_CLEAR || icon == BI_WARN || !strcmp(s, "REMOVE") || !strcmp(s, "WIPE?") || !strcmp(s, "FORGET")) return RED;

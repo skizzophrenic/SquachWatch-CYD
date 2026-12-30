@@ -67,11 +67,12 @@ bench it caught 26 of 26 test messages across both networks.
 Since v1.37.0 the T-Deck listens the way the watches do, and because it has
 a keyboard, it can also **send**.
 
-- **Listening:** the same networks, presets, band choice, pill and **LORA
+- **Listening:** the same networks, presets, band choice and **LORA
   CHATS** as the watches. Settings > TOOLS > **LORA** (or LORA SETTINGS >
   LISTEN) cycles BOTH, MESHTASTIC, MESHCORE, LORAWAN and OFF.
 - **The LORA page** (since v1.39.0): press **Enter** on the main screen, or
-  tap the LORA pill, which stays up whenever the radio is on. A radar of the
+  tap **LORA**, the green button between LOG and MODE. It is there whenever
+  the radio is on and shows how many messages are unread. A radar of the
   nodes heard: one that has sent its position sits at its real bearing and
   distance once the T-Deck has a GPS fix, the rest wait on the dotted rim,
   because one antenna cannot tell direction. A filled dot was heard directly,

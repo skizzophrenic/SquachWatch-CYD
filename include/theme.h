@@ -5,6 +5,15 @@
 #include <TFT_eSPI.h>
 #include "state.h"
 
+// A LoRa radio and a screen wide enough for a fourth button on the main one.
+#ifndef SQW_LORA_BUTTON
+#if (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)) && defined(SQUACH_LORA) && SQUACH_LORA
+#define SQW_LORA_BUTTON 1
+#else
+#define SQW_LORA_BUTTON 0
+#endif
+#endif
+
 namespace Settings { enum class FontKind : uint8_t; }
 
 class DetectionEngine;
@@ -392,7 +401,11 @@ namespace Theme {
     // drawPicButton() is drawButton() with one picked for it, in a color if given.
     enum : uint8_t { BI_SCAN, BI_LOG, BI_MODE, BI_BACK, BI_CLEAR, BI_BLE, BI_WIFI, BI_WARN, BI_SQUAD,
                      BI_SEND, BI_TYPE, BI_HUNT, BI_DICE, BI_PEN, BI_PLUS, BI_CHECK, BI_CROSS, BI_BUBBLE, BI_SMILE, BI_HOME,
-                     BI_LOCK, BI_BATTERY, BI_BULB, BI_STAR, BI_NONE };
+                     BI_LOCK, BI_BATTERY, BI_BULB, BI_STAR,
+#if SQW_LORA_BUTTON
+                     BI_LORA,
+#endif
+                     BI_NONE };
     void picture(TFT_eSPI& t, uint8_t pic, int x, int y, int s, uint16_t c);
     void drawPicButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool on, uint8_t pic, uint16_t col = 0);
     bool buttonLooksOn();             // false: the plain ones, Serious Mode's, or a board with no touch screen
@@ -478,9 +491,16 @@ namespace Theme {
     StripGeom computeStrip(int screenW, int screenH, int n);
     void drawStrip(TFT_eSPI& t, const char* const* label, int n, int on = -1);
     int  hitStrip(int x, int y, int screenW, int screenH, int n);
+#if SQW_LORA_BUTTON
+    // The main screen's fourth button, LORA, between LOG and MODE: how many
+    // messages are unread, or -1 while the radio is off and it is not there.
+    void setLoraButton(int unread);
+#endif
+    // The main screen's buttons as they stand, and how many there are (3 or 4).
+    StripGeom computeHomeBar(int screenW, int screenH, int& n);
     // The nearest of the three, all the way to the foot of the screen: no
     // dead ground between them or under them.
-    ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH);
+    ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH, ButtonBarMode mode = ButtonBarMode::MAIN);
 
     // 1-pixel horizontal scanline (used on the boot screen).
     void drawScanline(TFT_eSPI& t, int y, uint16_t color = VAPOR_PURPLE);

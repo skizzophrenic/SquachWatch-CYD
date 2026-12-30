@@ -2354,8 +2354,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         auto addR = [&](int x, int y, int rw, int rh) {
             if (n < cap) { s_stickRect[n] = { (int16_t)x, (int16_t)y, (int16_t)rw, (int16_t)rh }; add(x + rw / 2, y + rh / 2); }
         };
-        const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
-        for (int b = 0; b < 3; b++) addR(bar.x[b], bar.y, bar.w[b], bar.h);   // SCAN, LOG, DESK
+        int barN;
+        const Theme::StripGeom bar = Theme::computeHomeBar(w, h, barN);
+        for (int b = 0; b < barN; b++) addR(bar.x[b], bar.y, bar.w[b], bar.h);   // SCAN, LOG, LORA where there is one, MODE
         if (n < cap) s_stickRect[n] = { 0, 0, 0, 0 };   // the menu: a frame round it, not lit
         add(13, 11);
         int16_t rx[STICK_STOPS_MAX], ry[STICK_STOPS_MAX], rw[STICK_STOPS_MAX], rh[STICK_STOPS_MAX];
@@ -2368,9 +2369,9 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
         // The bar first, left to right, then the menu, the tiles, and any
         // card that is up. Squachy and his pet are not stops on these boards:
         // a cursor parked on him is clutter, and he gets poked by a shake.
-        add(w / 6 + 2, h - 16);         // SCAN
-        add(w / 2, h - 16);             // LOG
-        add(w * 5 / 6 - 4, h - 16);     // DESK
+        int barN;                       // SCAN, LOG, LORA where there is one, MODE
+        const Theme::StripGeom hb = Theme::computeHomeBar(w, h, barN);
+        for (int b = 0; b < barN; b++) add(hb.x[b] + hb.w[b] / 2, h - 16);
         add(13, 11);                    // the menu
 #if defined(CORES3)
         if (!Settings::rotationLocked()) add(w - 13, 11);
@@ -3201,7 +3202,12 @@ static int stickRegionId(int x, int y) {
     const int w = tft.width(), h = tft.height();
     // HUNT is not one: its BACK and STOP are a centred pair of their own.
     const bool barScreen = state == AppState::CLEAR || state == AppState::DIAGNOSTICS;
-    if (barScreen) {
+    if (state == AppState::CLEAR) {
+        int barN;
+        const Theme::StripGeom bar = Theme::computeHomeBar(w, h, barN);
+        for (int b = 0; b < barN; b++)
+            if (x >= bar.x[b] && x < bar.x[b] + bar.w[b] && y >= bar.y && y < bar.y + bar.h) return 9100 + b;
+    } else if (barScreen) {
         const Theme::ButtonBarGeom bar = Theme::computeButtonBar(w, h);
         for (int b = 0; b < 3; b++)
             if (x >= bar.x[b] && x < bar.x[b] + bar.w[b] && y >= bar.y && y < bar.y + bar.h) return 9100 + b;
@@ -10566,35 +10572,27 @@ static int16_t s_loraBadgeX = -1, s_loraBadgeY = 0, s_loraBadgeW = 0, s_loraBadg
 void twatchLoraBadge(TFT_eSPI& t) {
     s_loraBadgeX = -1;
     const uint16_t u = uiLoraChatUnread();
-    if (Settings::loraListen() == 0) return;
-#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
-    // Up whenever the radio is on, not only with something unread: with
-    // nothing new the chats were three taps away through Settings, and the
-    // keyboard is right there (asked for 2026-10-15). The watch keeps the
-    // pill for unread only; its bar is already full.
+#if SQW_LORA_BUTTON
+    // Not a pill there but a button of its own beside LOG, up for as long as
+    // the radio is on: the pill was too small to hit and pushed the counters
+    // down into Squachy's hair (2026-12-30).
+    (void)t;
+    Theme::setLoraButton(Settings::loraListen() == 0 ? -1 : (int)u);
 #else
-    if (!u) return;
-#endif
+    if (Settings::loraListen() == 0 || !u) return;
     char txt[20];
-    if (u) snprintf(txt, sizeof txt, "LORA %u NEW", (unsigned)u);
-    else   snprintf(txt, sizeof txt, "LORA");
+    snprintf(txt, sizeof txt, "LORA %u NEW", (unsigned)u);
     t.setTextSize(Theme::uiTextSize(t, 1));
     const int w = t.textWidth(txt) + 10, h = t.fontHeight() + 6;
     const int x = (t.width() - w) / 2;
-#if defined(TWATCH_S3)
     const int y = s_gpsOn ? 4 + h + 3 : 4;   // under the watch's GPS counter
-#else
-    // The T-Deck's GPS is the small label at the right end of the bar, not a
-    // counter up here, so a fix no longer pushes the pill down (it did, on the
-    // TERMINAL screen too, until 2026-11-22).
-    const int y = 4;
-#endif
     t.fillRoundRect(x, y, w, h, 4, Theme::BG);
     t.drawRoundRect(x, y, w, h, 4, Theme::PINK);
     t.setTextColor(Theme::PINK, Theme::BG);
     t.setCursor(x + 5, y + 3);
     t.print(txt);
     s_loraBadgeX = (int16_t)x; s_loraBadgeY = (int16_t)y; s_loraBadgeW = (int16_t)w; s_loraBadgeH = (int16_t)h;
+#endif
 }
 #if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
 // The T-Deck has a speaker and no buzzer: the squad's ding-dong for a new
@@ -13649,7 +13647,9 @@ void loop() {
     if (Theme::consumePetUnlock())      Squachy::unlockPet();
 
             bool boring = Settings::boringMode();
-            ButtonId barBtn = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height()) : ButtonId::NONE;
+            ButtonId barBtn = tp.valid ? Theme::hitTestButtonBar(tp.x, tp.y, tft.width(), tft.height(),
+                                                                 s_scanPickerOpen ? Theme::ButtonBarMode::SCAN_PICKER : Theme::ButtonBarMode::MAIN)
+                                       : ButtonId::NONE;
 
             // Left/right 10% slivers of the screen (excluding the button
             // bar row itself, so its own leftmost/rightmost buttons still
@@ -14043,6 +14043,9 @@ void loop() {
                     if (barAimAt == ButtonId::SCAN || barAimAt == ButtonId::LOG) enterRawScan(barAimAt == ButtonId::SCAN);
                 } else if (barAimAt == ButtonId::LOG) { Squachy::trigger(Squachy::Event::LOG_OPENED); enterLog(); }
                 else if (barAimAt == ButtonId::SCAN)  pressScan();
+#if SQW_LORA_BUTTON
+                else if (barAimAt == ButtonId::LORA)  { sqActive = false; enterLoraHome(); }
+#endif
             }
             if (touchJustUp && clrHoldActive) {
                 clrHoldActive = false;

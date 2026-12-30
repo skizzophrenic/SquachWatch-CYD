@@ -4965,7 +4965,7 @@ void uiClearTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     const bool tilesLow = eng.watching() ||
                           eng.huntKind()  != DetectionEngine::WatchKind::NONE
 #if SQUACH_LORA && (defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO))
-                          || Settings::loraListen() != 0   // the LORA pill is up whenever the radio is on (2026-10-15)
+                          || (!SQW_LORA_BUTTON && Settings::loraListen() != 0)   // the LORA pill, where it is not a button
 #endif
                           ;
 #endif

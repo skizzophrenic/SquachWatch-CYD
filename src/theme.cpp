@@ -1085,7 +1085,37 @@ void drawStrip(TFT_eSPI& t, const char* const* label, int n, int on) {
     }
 }
 
+#if SQW_LORA_BUTTON
+static int s_loraUnread = -1;
+void setLoraButton(int unread) { s_loraUnread = unread; }
+#endif
+StripGeom computeHomeBar(int screenW, int screenH, int& n) {
+#if SQW_LORA_BUTTON
+    if (s_loraUnread >= 0) { n = 4; return computeStrip(screenW, screenH, 4); }
+#endif
+    n = 3;
+    const ButtonBarGeom b = computeButtonBar(screenW, screenH);
+    StripGeom g = {}; g.y = b.y; g.h = b.h;
+    for (int i = 0; i < 3; i++) { g.x[i] = b.x[i]; g.w[i] = b.w[i]; }
+    return g;
+}
+
 void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
+#if SQW_LORA_BUTTON
+    if (mode == ButtonBarMode::MAIN && s_loraUnread >= 0) {
+        char lora[12]; snprintf(lora, sizeof lora, s_loraUnread > 99 ? "LORA 99" : s_loraUnread ? "LORA %d" : "LORA", s_loraUnread);
+        const char* const L[4] = { "SCAN", "LOG", lora, "MODE" };
+        const int on = highlighted == ButtonId::SCAN ? 0 : highlighted == ButtonId::LOG ? 1 : highlighted == ButtonId::LORA ? 2 : highlighted == ButtonId::CLR ? 3 : -1;
+        if (buttonLooksOn() && Settings::buttonLook() == LOOK_DOCK) {
+            const ButtonBarGeom b = computeButtonBar(t.width(), t.height());
+            lookDockBar(t, b, L, 4, on, s_fingerY >= b.y && s_fingerX >= 0 ? s_fingerX * 4 / t.width() : -1);
+            return;
+        }
+        const StripGeom q = computeStrip(t.width(), t.height(), 4);
+        for (int i = 0; i < 4; i++) drawButton(t, q.x[i], q.y, q.w[i], q.h, L[i], on == i);
+        return;
+    }
+#endif
     ButtonBarGeom g = computeButtonBar(t.width(), t.height());
 #if !defined(SQW_SMALL)
     if (buttonLooksOn() && Settings::buttonLook() == LOOK_DOCK) {
@@ -1114,9 +1144,17 @@ void drawButtonBar(TFT_eSPI& t, ButtonId highlighted, ButtonBarMode mode) {
                highlighted == ButtonId::CLR);
 }
 
-ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH) {
+ButtonId hitTestButtonBar(int x, int y, int screenW, int screenH, ButtonBarMode mode) {
     ButtonBarGeom g = computeButtonBar(screenW, screenH);
     if (y < g.y || y >= screenH || x < 0 || x >= screenW) return ButtonId::NONE;
+#if SQW_LORA_BUTTON
+    if (mode == ButtonBarMode::MAIN && s_loraUnread >= 0) {
+        static const ButtonId B[4] = { ButtonId::SCAN, ButtonId::LOG, ButtonId::LORA, ButtonId::CLR };
+        return B[x * 4 / screenW];
+    }
+#else
+    (void)mode;
+#endif
     return x * 3 < screenW ? ButtonId::SCAN : x * 3 < screenW * 2 ? ButtonId::LOG : ButtonId::CLR;
 }
 
