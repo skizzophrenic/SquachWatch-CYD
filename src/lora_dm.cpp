@@ -118,7 +118,7 @@ void oweNodeInfo(uint32_t num, uint8_t hops, bool wantResponse, uint32_t now) {
 void reset() {
     s_ready = false; s_me = 0; s_rnd = nullptr; s_onState = nullptr;
     memset(s_priv, 0, sizeof s_priv); memset(s_pub, 0, sizeof s_pub);
-    memset(s_peer, 0, sizeof s_peer); memset(s_out, 0, sizeof s_out); memset(s_owed, 0, sizeof s_owed);
+    s_peer.wipe(); s_out.wipe(); memset(s_owed, 0, sizeof s_owed);
     s_keysDirty = false;
 }
 
@@ -184,7 +184,7 @@ bool forgetKey(uint32_t num) {
 uint8_t keyCount() { uint8_t n = 0; for (auto& p : s_peer) if (p.num && !isZero(p.pub)) n++; return n; }
 bool    keysDirty() { return s_keysDirty; }
 void    keysSaved() { s_keysDirty = false; }
-void    clearKeys() { memset(s_peer, 0, sizeof s_peer); s_keysDirty = true; }
+void    clearKeys() { s_peer.wipe(); s_keysDirty = true; }
 
 // Saved as a version byte, then 36 bytes a key: node number LE, public key.
 size_t keysBytesNeeded() { return 1 + (size_t)PEERS * 36; }

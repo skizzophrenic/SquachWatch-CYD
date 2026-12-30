@@ -75,7 +75,7 @@ bool lookup(uint32_t num, char* tag, size_t tagCap, char* name, size_t nameCap) 
 }
 
 uint8_t count() { return s_n; }
-void clear() { s_n = 0; s_clock = 0; s_dirty = false; memset(s_e, 0, sizeof s_e); }
+void clear() { s_n = 0; s_clock = 0; s_dirty = false; s_e.wipe(); }
 bool dirty() { return s_dirty; }
 void markSaved() { s_dirty = false; }
 

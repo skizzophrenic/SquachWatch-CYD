@@ -104,7 +104,7 @@ uint32_t peerId(const uint8_t pub[32]) {
 void reset() {
     s_ready = false; s_rnd = nullptr; s_onText = nullptr; s_onState = nullptr;
     memset(s_seed, 0, sizeof s_seed); memset(s_pub, 0, sizeof s_pub); memset(s_prv, 0, sizeof s_prv);
-    memset(s_c, 0, sizeof s_c); memset(s_out, 0, sizeof s_out); memset(s_owed, 0, sizeof s_owed);
+    s_c.wipe(); s_out.wipe(); memset(s_owed, 0, sizeof s_owed);
     memset(s_seen, 0, sizeof s_seen);
     s_dirty = false; s_advertDue = false; s_advertSent = false; s_advertMs = 0; s_lastStamp = 0;
 }
@@ -159,7 +159,7 @@ bool contactName(uint32_t peer, char* out, size_t cap) {
 uint8_t contactCount() { uint8_t n = 0; for (auto& c : s_c) if (!isZero(c.pub, 32)) n++; return n; }
 bool    contactsDirty() { return s_dirty; }
 void    contactsSaved() { s_dirty = false; }
-void    clearContacts() { memset(s_c, 0, sizeof s_c); s_dirty = true; }
+void    clearContacts() { s_c.wipe(); s_dirty = true; }
 
 // Version byte, then 64 bytes a contact: the key and a 32-byte name.
 size_t contactsBytesNeeded() { return 1 + (size_t)CONTACTS * 64; }
