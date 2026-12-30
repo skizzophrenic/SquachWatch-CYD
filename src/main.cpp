@@ -5,7 +5,7 @@
 #include <Arduino.h>
 #include "cable_guess.h"
 #include "cell_guess.h"
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) && !defined(SQUACHSIM)
 #include "soc/usb_serial_jtag_struct.h"
 #endif
 #include "serial_drain.h"
@@ -3880,7 +3880,11 @@ static void tdeckKeysTick(uint32_t now) {
     at = now;
     Wire.beginTransmission(TDECK_KBD);
     if (Wire.endTransmission() != 0) return;
+#if defined(SQUACHSIM)
+    tdeckKeyLight(Settings::keyLight() && !s_screenDimmed);      // the web version has no CHARGE MODE
+#else
     tdeckKeyLight(Settings::keyLight() && !s_screenDimmed && !chargeModeOn());
+#endif
     if (Wire.requestFrom((int)TDECK_KBD, 1) != 1) return;
     const uint8_t k = (uint8_t)Wire.read();
     if (k == 0 || k == 0x0C) return;             // nothing, or alt+C (its own)
@@ -7301,7 +7305,7 @@ static bool boardBatteryState(uint8_t& pct, bool& charging) {
             { const int gp = Ws35::batteryPercent(); if (gp >= 0 && gp <= 100) p = (uint8_t)gp; }   // the chip's own gauge
 #endif
             const bool wasChg = chg;
-#if defined(TDECK_PLUS)
+#if defined(TDECK_PLUS) && !defined(SQUACHSIM)
             // A computer on the other end sends the USB a frame every millisecond.
             static uint32_t frame = 0;
             const uint32_t f = USB_SERIAL_JTAG.fram_num.sof_frame_index;
