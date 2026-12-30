@@ -98,6 +98,13 @@ class TFT_eSPI;
 #else
   #define SQW_PUSH_TILES 0
 #endif
+// The 3.5" and 4" screens say which line they are refreshing, and the squares
+// go out round it (beamBegin(), below).
+#if SQW_PUSH_TILES && (defined(CYD35) || defined(SQW_PUSH_PANEL_TEST))
+  #define SQW_PUSH_BEAM 1
+#else
+  #define SQW_PUSH_BEAM 0
+#endif
 #if defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
   #define SQW_PUSH_ASYNC 1
 #else
@@ -216,6 +223,14 @@ bool available();
 // be put back on the ordinary push over the console without reflashing.
 void setEnabled(bool on);
 bool enabled();
+
+#if SQW_PUSH_BEAM
+// No tearing: from here on nothing that moves is sent while the refresh is
+// going through it. `line` asks the panel which line it is on, 0 to 483 along
+// its long side. False, and nothing changes, if the answers make no sense: a
+// panel that does not say, or whose data line back is not connected.
+bool beamBegin(int (*line)());
+#endif
 
 // Forget what the panel shows, so the next push sends every row. Call it
 // after anything that could have drawn on the panel without going through

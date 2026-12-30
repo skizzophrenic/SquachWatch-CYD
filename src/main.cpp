@@ -8542,6 +8542,22 @@ static void tab5RadioUpdatePrompt(const char* wants = nullptr) {   // the screen
 }
 #endif
 
+#if defined(CYD35)
+// Which line the panel is refreshing: 0 to 479 along its long side, then a few
+// that are not seen. (Measured 2026-12-29: 484 lines, 17.15 ms, and 36 us to
+// ask at 16 MHz. At 6 MHz the answer comes back wrong.)
+static int panelLine() {
+    SPIClass& bus = tft.getSPIinstance();
+    bus.beginTransaction(SPISettings(16000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(TFT_CS, LOW);
+    digitalWrite(TFT_DC, LOW);  bus.transfer(0x45);
+    digitalWrite(TFT_DC, HIGH);
+    uint32_t v = 0; for (int i = 0; i < 3; i++) v = v << 8 | bus.transfer(0);
+    digitalWrite(TFT_CS, HIGH);
+    bus.endTransaction();
+    return (int)(v >> 7 & 511);
+}
+#endif
 #if SQW_SPECTRUM
 // SPECTRUM's picture, a strip of rows at a time, straight to the glass.
 #if defined(FREENOVE_S3_35)
@@ -8632,20 +8648,6 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     // three was in the wrong place, 2026-12-29, read back from the panel.
     for (int i = 0; i < 400 && !(READ_PERI_REG(SPI_DMA_RSTATUS_REG(SPI_PORT)) & 1u << 30); i++) {}
     SET_PERI_REG_MASK(SPI_CMD_REG(SPI_PORT), SPI_USR);
-}
-// Which line the panel is refreshing: 0 to 479 along its long side, then a few
-// that are not seen. (Measured 2026-12-29: 484 lines, 17.15 ms, and 36 us to
-// ask at 16 MHz. At 6 MHz the answer comes back wrong.)
-static int panelLine() {
-    SPIClass& bus = tft.getSPIinstance();
-    bus.beginTransaction(SPISettings(16000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(TFT_CS, LOW);
-    digitalWrite(TFT_DC, LOW);  bus.transfer(0x45);
-    digitalWrite(TFT_DC, HIGH);
-    uint32_t v = 0; for (int i = 0; i < 3; i++) v = v << 8 | bus.transfer(0);
-    digitalWrite(TFT_CS, HIGH);
-    bus.endTransaction();
-    return (int)(v >> 7 & 511);
 }
 // Each part of a page is begun where the refresh that is running stays ahead of
 // it to the end and the next one does not catch up: then none of them ever shows
@@ -9498,6 +9500,9 @@ void setup() {
     // Builds a 512-byte lookup table and nothing else; it touches no bus
     // and can go anywhere after the display is up.
     FramePush::begin();
+#if defined(CYD35)
+    FramePush::beamBegin(panelLine);
+#endif
 #if SQW_LOOK_TABLE && !SQW_FRAME_PUSH
     FramePush::relook();      // the panel came up before the settings did
 #endif

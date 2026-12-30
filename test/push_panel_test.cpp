@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>
+#include <cmath>
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include "serious.h"      // before the panel is renamed below: it brings the emulator's
@@ -35,7 +36,16 @@ static void chipWrite(uint32_t r, uint32_t v) {
     if (r == 101) g_dlen = v;
     else if (r >= 200 && r < 264) g_fifo[(r - 200) / 4] = v;
 }
+// Its clock moves only with the wire and with waiting, and it refreshes its long side every 17150 us.
+static double g_us = 1000; static const double LAP = 17150;
+static uint32_t chipMicros() { return (uint32_t)(g_us += .25); }
+static void chipDelay(uint32_t ms) { g_us = (double)((uint64_t)(g_us / 1000) + ms) * 1000 + 3; }
+static double g_when[GLASS][GLASS / 16];                 // when each sixteen dots were last sent
+static int  g_turn = 1, g_deaf = 0;
+static int  glassLine() { g_us += 36; return g_deaf ? 511 : (int)(fmod(g_us, LAP) / LAP * 484); }
 static void chipGo() {
+    g_us += 6.6;
+    for (int i = 0; i < 2 && g_w; i++) { const int a = g_at + i * 16; if (a < g_w * g_h) g_when[g_y0 + a / g_w][(g_x0 + a % g_w) / 16] = g_us; }
     if (!g_open || g_dlen != 511) g_bad++;
     for (int i = 0; i < 32; i++, g_at++) {
         if (g_at >= g_w * g_h) { g_bad++; return; }      // more than the window holds
@@ -48,8 +58,10 @@ static void chipGo() {
 
 struct PanelStub {
     void startWrite() { g_open = true; }
+    int  getRotation() { return g_turn; }
     void endWrite() { if (g_at != g_w * g_h) g_bad++; g_open = false; }
     void setAddrWindow(int x, int y, int w, int h) {
+        g_us += 10;
         if (g_windows && g_at != g_w * g_h) g_bad++;     // the window before was not filled
         if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > GLASS || y + h > GLASS) { g_bad++; return; }
         g_x0 = x; g_y0 = y; g_w = w; g_h = h; g_at = 0; g_windows++; g_dlen = 0;
@@ -58,6 +70,8 @@ struct PanelStub {
 #define TFT_eSPI PanelStub
 #define SQW_PUSH_PANEL_TEST 1
 #define ARDUINO_ARCH_ESP32 1
+#define micros chipMicros
+#define delay chipDelay
 #define CONFIG_IDF_TARGET_ESP32 1
 #include "../src/frame_push.cpp"
 
@@ -79,6 +93,24 @@ static void scribble(uint8_t* f, int w, int h) {
 static long wrong(const uint8_t* f, int w, int h, int y) {
     long n = 0;
     for (int r = 0; r < h; r++) for (int i = 0; i < w; i++) n += g_glass[y + r][i] != FramePush::rgb332Wire(f[r * w + i]);
+    return n;
+}
+
+// How many dots lie on a tear after a push: two neighbors that both changed, and
+// the refresh showed one of them a turn before the other. `was` is the frame before.
+static long tornDots(const uint8_t* was, const uint8_t* f, int w, int h, int y) {
+    const bool lie = w > 320, back = g_turn >= 2;
+    const auto turn = [&](int r, int c) {
+        const double line = lie ? (back ? 479 - (c * 16 + 8) : c * 16 + 8) : (back ? 479 - (y + r) : y + r);
+        return ceil((g_when[y + r][c] - line * LAP / 484) / LAP);
+    };
+    const auto moved = [&](int r, int c) { return memcmp(was + r * w + c * 16, f + r * w + c * 16, 16) != 0; };
+    long n = 0;
+    for (int r = 0; r < h; r++) for (int c = 0; c < w / 16; c++) {
+        if (!moved(r, c)) continue;
+        if (c + 1 < w / 16 && moved(r, c + 1) && turn(r, c) != turn(r, c + 1)) n++;
+        if (r + 1 < h && moved(r + 1, c) && turn(r, c) != turn(r + 1, c)) n += 16;
+    }
     return n;
 }
 
@@ -146,6 +178,40 @@ int main() {
         for (int y = 0; y < 120; y++) for (int x = 0; x < 320; x++) g_glass[y][x] = 0x1234;
         for (pushes = 0; wrong(top, 320, 120, 0) && pushes < 1000; pushes++) FramePush::push(tft, top, 320, 120, 0, 0);
         ck("also where only half the screen is being drawn", pushes < 200);
+    }
+
+    suite("The 3.5\" goes round its refresh");
+    {
+        g_deaf = 1; ck("a panel that does not say where it is: nothing changes", !FramePush::beamBegin(glassLine)); g_deaf = 0;
+        static uint8_t half[2][480 * 160], old[480 * 160];
+        struct Way { int w, h, turn; const char* name; };
+        static const Way ways[] = { { 480, 160, 1, "lying down" }, { 480, 160, 3, "lying down, the other way up" },
+                                    { 320, 240, 0, "standing" }, { 320, 240, 2, "standing on its head" } };
+        long before[4], after[4], some[4]; bool right = true, told = true, soon = true;
+        for (int pass = 0; pass < 3; pass++) {
+            if (pass == 1) told = FramePush::beamBegin(glassLine) && FramePush::s_lap > 16900 && FramePush::s_lap < 17400;
+            FramePush::s_patience = pass == 1 ? 40000 : 9000;
+            for (int k = 0; k < 4; k++) {
+                const Way& v = ways[k]; g_turn = v.turn; long torn = 0; Stale st[2]; g_seed = 77;
+                for (int i = 0; i < 300; i++) for (int b = 0; b < 2; b++) {
+                    memcpy(old, half[b], sizeof old); scribble(half[b], v.w, v.h);
+                    g_us += 9000 + rnd() % 14000;                    // the drawing
+                    const double t = g_us; const long was = g_sent;
+                    right &= FramePush::push(tft, half[b], v.w, v.h, 0, b * v.h);
+                    if (pass == 2 && g_us - t > (g_sent - was) * 0.36 + 9000 + 1500) soon = false;
+                    if (i) { st[b].see(wrong(half[b], v.w, v.h, b * v.h)); torn += tornDots(old, half[b], v.w, v.h, b * v.h); }
+                }
+                right &= st[0].fine() && st[1].fine(); (pass == 0 ? before : pass == 1 ? after : some)[k] = torn;
+            }
+        }
+        ck("it takes the panel's time", told);
+        ck("the picture is right after every push", right);
+        for (int k = 0; k < 4; k++) {
+            printf("    %s: torn dots %ld before, %ld with all the time in the world, %ld as it is set\n", ways[k].name, before[k], after[k], some[k]);
+            ck(ways[k].name, before[k] > 0 && after[k] * 50 <= before[k] && some[k] * 3 <= before[k]);
+        }
+        ck("and it never stands waiting longer than it was told", soon);
+        g_turn = 1;
     }
 
     suite("What it turns down");

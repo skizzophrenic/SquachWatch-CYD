@@ -784,6 +784,170 @@ static inline void sqwC5SpiClockRestore(uint32_t pcr) {
 
 #endif
 
+#if SQW_PUSH_BEAM
+// ---- round the refresh ----
+// The panel redraws the glass line by line, along its long side, about 58 times
+// a second. What is sent while that line goes through it shows half of the old
+// picture and half of the new: a tear. There is no memory here for a picture of
+// the whole screen, and none is needed. The changed squares are taken as
+// things, squares that touch, and a thing goes out when the refresh is not in
+// it: at once when the refresh is far enough off, or else from the line just
+// passed, close behind it. Things apart from each other need not agree; nobody
+// can see that one star moved a sixtieth of a second before another.
+//
+// Counted on films of NEWSROOM, 2026-12-29, a frame sent top to bottom had 5 to
+// 59 torn dots, and nearly every frame of the ads and movies a tear to be seen.
+// This way it is 0 to 1, for one to four milliseconds of standing and waiting.
+static int    (*s_line)() = nullptr;
+static uint32_t s_lap = 0;                               // us from one refresh to the next
+static uint32_t s_patience = 9000;                       // us a push may stand and wait, all told
+static const int32_t BEAM_LINES = 484, BEAM_LEAD = 16;   // the ones not seen included; how far off is off
+#if defined(SPI_FREQUENCY)
+static const uint32_t TILE_US = 2048 / (SPI_FREQUENCY / 1000000) + 1;
+#else
+static const uint32_t TILE_US = 27;
+#endif
+static const uint32_t WINDOW_US = 10;
+
+bool beamBegin(int (*line)()) {
+    uint32_t sum = 0;
+    for (int i = 0; i < 3; i++) {
+        const int a = line(); const uint32_t t = micros(); delay(6);
+        const int b = line(); const uint32_t us = micros() - t;
+        const int went = (b - a + BEAM_LINES) % BEAM_LINES;
+        const uint32_t lap = went ? us * BEAM_LINES / went : 0;
+        if (a >= BEAM_LINES || b >= BEAM_LINES || lap < 12000 || lap > 25000) { Serial.println("[push] the panel does not say where its refresh is"); return false; }
+        sum += lap;
+    }
+    s_lap = sum / 3; s_line = line;
+    Serial.printf("[push] no tearing: the panel refreshes every %u us\n", (unsigned)s_lap);
+    return true;
+}
+
+namespace {
+struct Beam {
+    TFT_eSPI& tft; const uint8_t* src; int32_t w, x, y;
+    bool lie, back; int32_t n, per, base;                // slices across the refresh's way, `per` lines each
+    uint32_t since, at;                                  // when it was asked, and where it was (us into the refresh)
+    uint32_t left[32], thing[32], best[32];              // a bit for each square of a slice
+    uint32_t patience;
+
+    uint32_t now() const { return (at + (micros() - since)) % s_lap; }
+    int32_t  comes(int32_t i) const { return (base + i * per) * (int32_t)s_lap / BEAM_LINES; }          // the refresh reaches slice i
+    int32_t  gone(int32_t i) const { return comes(i + 1) + BEAM_LEAD * (int32_t)s_lap / BEAM_LINES; }   // and is well past it
+    static uint32_t cost(uint32_t m) { return __builtin_popcount(m) * TILE_US + __builtin_popcount(m & ~(m << 1)) * WINDOW_US; }
+
+    // The first thing left in `from`, into `thing`; its slices a to e.
+    void pick(const uint32_t* from, int32_t& a, int32_t& e) {
+        memset(thing, 0, sizeof thing);
+        for (a = 0; !from[a]; a++) {}
+        thing[a] = from[a] & (0u - from[a]); e = a;
+        for (bool more = true; more;) {
+            more = false;
+            const auto grow = [&](int32_t i) {
+                uint32_t m = thing[i] | (i > a ? thing[i - 1] : 0) | (i + 1 < n ? thing[i + 1] : 0), was;
+                if (!m) return;
+                do { was = m; m = (m | m << 1 | m >> 1) & from[i]; } while (m != (was & from[i]));
+                if (m & ~thing[i]) { thing[i] |= m; more = true; if (i > e) e = i; }
+            };
+            for (int32_t i = a; i < n && i <= e + 1; i++) grow(i);
+            for (int32_t i = e; i >= a; i--) grow(i);
+        }
+    }
+    void send(int32_t i, uint32_t m) {
+        const int32_t o = back ? n - 1 - i : i;
+        while (m) {
+            const int32_t r0 = __builtin_ctz(m), r1 = r0 + __builtin_ctz(~(m >> r0));
+            m &= r1 > 31 ? 0u : ~0u << r1;
+            const int32_t tx = lie ? o : r0, ty = lie ? r0 : o, across = lie ? 1 : r1 - r0, down = lie ? r1 - r0 : 1;
+            tft.setAddrWindow(x + tx * TILE_W, y + ty * TILE_H, across * TILE_W, down * TILE_H);
+            WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), 511);
+            pushTiles(src + (size_t)ty * TILE_H * w + tx * TILE_W, w, (uint32_t)across, (uint32_t)(down * TILE_H));
+        }
+    }
+    // One thing, begun when the refresh is at t0: how long it would have to stand and
+    // wait (go = false; `late` if the next refresh would catch it all the same), or out it goes.
+    int32_t run(const uint32_t* m, int32_t a, int32_t e, int32_t t0, bool go, bool wait, bool& late) {
+        const uint32_t began = micros();
+        int32_t all = 0; for (int32_t i = a; i <= e; i++) all += cost(m[i]);
+        // Done before the refresh is there, this one or, once it is past, the next?
+        const int32_t until = comes(a) > t0 ? comes(a) - t0 : t0 >= gone(e) ? (int32_t)s_lap - t0 + comes(a) : 0;
+        const bool free = until > all + 60;
+        late = false;
+        if (!go && free) return 0;
+        int32_t on = a; while (on <= e && gone(on) <= t0) on++;   // the first it has not passed
+        int32_t before = a, stood = 0, t = 0; const int32_t passed = on;
+        if (free) { before = passed; on = a; }
+        while (on <= e || before < passed) {
+            if (go) t = (int32_t)(micros() - began);
+            int32_t i;
+            if (on <= e && (free || t0 + t >= gone(on))) i = on++;
+            else if (before < passed) i = before++;                // behind it there is time
+            else {
+                const int32_t more = gone(on) - t0 - t;
+                stood += more; t += more;
+                if (go && wait) stand(began, t);
+                i = on++;
+            }
+            if (go) { send(i, m[i]); continue; }
+            t += (int32_t)cost(m[i]);
+            if (i < passed && !free && t > (int32_t)s_lap - t0 + comes(i)) late = true;
+        }
+        return stood;
+    }
+    static void stand(uint32_t since, int32_t us) {
+        while ((int32_t)(micros() - since) < us - 1200) delay(1);
+        while ((int32_t)(micros() - since) < us) {}
+    }
+    // So much of it that it has to begin with the refresh: how long until the next.
+    int32_t next(int32_t a, int32_t t0) const { return (int32_t)s_lap - t0 + comes(a) + 100; }
+    int32_t waits(int32_t a, int32_t e) {
+        const int32_t t0 = (int32_t)now(); bool late;
+        const int32_t w = run(thing, a, e, t0, false, false, late);
+        return late ? next(a, t0) + run(thing, a, e, comes(a) + 100, false, false, late) : w;
+    }
+    void out(const uint32_t* m, int32_t a, int32_t e, bool wait) {
+        int32_t t0 = (int32_t)now(); bool late = false;
+        if (wait) run(m, a, e, t0, false, false, late);
+        if (late) { stand(micros(), next(a, t0)); t0 = comes(a) + 100; }
+        run(m, a, e, t0, true, wait, late);
+        for (int32_t i = a; i <= e; i++) left[i] &= ~m[i];
+    }
+    void all() {
+        for (;;) {
+            uint32_t todo[32]; bool any = false; int32_t least = 0x7fffffff, ba = 0, be = 0;
+            memcpy(todo, left, sizeof todo);
+            for (;;) {
+                int32_t i = 0; while (i < n && !todo[i]) i++;
+                if (i == n) break;
+                int32_t a, e; pick(todo, a, e); any = true;
+                for (i = a; i <= e; i++) todo[i] &= ~thing[i];
+                const int32_t w = waits(a, e);
+                if (w < 40) out(thing, a, e, true);
+                else if (w < least) { least = w; ba = a; be = e; memcpy(best, thing, sizeof best); }
+            }
+            if (!any) return;
+            if (least == 0x7fffffff) continue;
+            const bool wait = (uint32_t)least <= patience;
+            if (wait) patience -= least;
+            out(best, ba, be, wait);
+        }
+    }
+};
+}
+// The changed squares of a frame, `mask` as nextTileRect() has it.
+static void pushRound(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t x, int32_t y, const uint32_t* mask, int32_t blocks, int32_t tw, int at) {
+    Beam v = { tft, src, w, x, y, w > 320, tft.getRotation() >= 2, 0, 0, 0, micros(), (uint32_t)at * s_lap / BEAM_LINES, {}, {}, {}, s_patience };
+    v.n = v.lie ? tw : blocks; v.per = v.lie ? TILE_W : TILE_H;
+    v.base = v.lie ? x : y; if (v.back) v.base = 480 - v.base - v.n * v.per;
+    for (int32_t r = 0; r < blocks; r++) {
+        if (!v.lie) { v.left[v.back ? blocks - 1 - r : r] = mask[r]; continue; }
+        for (uint32_t m = mask[r]; m; m &= m - 1) { const int32_t t = __builtin_ctz(m); v.left[v.back ? tw - 1 - t : t] |= 1u << r; }
+    }
+    v.all();
+}
+#endif
+
 #if SQW_PUSH_TILES
 // The classic boards' push: hash every tile, send the ones that changed.
 static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
@@ -796,6 +960,11 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     SQW_PUSH_CLOCK(tHash);
     static uint32_t mask[MAX_ROWS / TILE_H];
     const uint32_t all = (1u << tw) - 1;
+#if SQW_PUSH_BEAM
+    const bool round = s_line && blocks <= 32 && (w == 480 || w == 320);
+#else
+    const bool round = false;
+#endif
     volatile uint32_t* const rec = s_rowHash;               // whole words only: see begin()
     uint32_t k = (uint32_t)(first * tw);
     const uint32_t* p = (const uint32_t*)src;
@@ -816,7 +985,8 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
         }
         // Mostly changed is all changed: one window for the lot, and a new
         // screen goes out whole.
-        const bool most = __builtin_popcount(m) * 4 > tw * 3;
+        // (Round the refresh those come after the rest: they would only tie things together.)
+        const bool most = !round && __builtin_popcount(m) * 4 > tw * 3;
         mask[b] = most || (s_stale >> (first + b) & 1) ? all : m;
     }
     s_stale &= ~((blocks >= 64 ? ~0ull : (1ull << blocks) - 1) << first);
@@ -826,9 +996,11 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     static int16_t next = 0;
     static uint8_t missed = 0;
     const int32_t nb = (next >> 1) - first;
+    uint32_t again = 0;                                     // and those did not change: any time will do
     if (nb >= 0 && nb < blocks) {
         const uint32_t low = all >> (tw / 2);
-        mask[nb] |= (next & 1) ? all & ~low : low;
+        again = ((next & 1) ? all & ~low : low) & ~mask[nb];
+        if (!round) mask[nb] |= again;
         if (++next >= 2 * (TILES / tw)) next = 0;
         missed = 0;
     } else if (++missed > 3) { next = (int16_t)(2 * first); missed = 0; }   // its band is not being drawn
@@ -838,6 +1010,18 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     // transaction, chip select held low, data/command left on data after each
     // window. The burst length is set after the window, whose commands use it.
     SQW_PUSH_CLOCK(tWire);
+#if SQW_PUSH_BEAM
+    if (round) {
+        int32_t moved = 0; for (int32_t b = 0; b < blocks; b++) moved += __builtin_popcount(mask[b]);
+        const int at = moved ? s_line() : 0;
+        tft.startWrite();
+        if (moved) pushRound(tft, src, w, x, y, mask, blocks, tw, at);
+        tiles = moved;
+        // A new screen goes out whole: the squares that look unchanged after all the others.
+        for (int32_t b = 0; b < blocks; b++) mask[b] = moved * 4 > blocks * tw * 3 ? all & ~mask[b] : 0;
+        if (again) mask[nb] |= again;
+    } else
+#endif
     tft.startWrite();
     TileRect r;
     for (int32_t at = 0; nextTileRect(mask, blocks, at, r);) {
