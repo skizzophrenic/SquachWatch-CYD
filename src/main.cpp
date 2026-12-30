@@ -8646,8 +8646,7 @@ static bool spectrumBeam(bool done) {
     spectrumFlush();
     int at = panelLine() * (REFRESH / LINES), from = REFRESH - took + 700, to = 2 * REFRESH - took - 700;
     if (from < 200) from = 200;
-    if (to < from) to = from;
-    int wait = at < from ? from - at : at > to ? REFRESH - at + from : 0;
+    const int wait = to < from ? 0 : at < from ? from - at : at > to ? REFRESH - at + from : 0;     // too slow a wire to fit: nothing to wait for
     const uint32_t t0 = micros();
     if (wait > 2000) delay(wait / 1000 - 1);
     while ((int)(micros() - t0) < wait) {}

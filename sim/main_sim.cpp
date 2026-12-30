@@ -1116,10 +1116,13 @@ int main(int argc, char** argv) {
         else if (screen == "spectrum") {
             // SQUACHSIM_SPECTRUM=quiet|wifi|camera|jammer: a made-up band.
             // SQUACHSIM_SPECMARK=MHz puts the marker on.
+            // SQUACHSIM_BEAM=1 sends SURF REPORT in columns, as the 3.5" CYD does; 2 from the right, as it does upside down.
             static bool started = false;
             const char* sc = getenv("SQUACHSIM_SPECTRUM"); if (!sc) sc = "wifi";
             static TFT_eSprite* glass = &frame;
             auto out = [](int x0, int y, int w, int n, uint16_t* px) { for (int j = 0; j < n; j++) for (int x = 0; x < w; x++) glass->drawPixel(x0 + x, y + j, px[j * w + x]); };
+            static const char* const bm = getenv("SQUACHSIM_BEAM");
+            const SpectrumBeam beam = bm ? +[](bool) { return *bm == '2'; } : (SpectrumBeam)nullptr;
             const bool first = !started;
             if (!started) { SpectrumModel::reset(); SpectrumSigs::reset(); uiSpectrumInit(&frame, frame.width(), frame.height()); frame.setColorDepth(16); started = true; }
             static uint32_t rs = 7; auto rnd = [&](int n) { rs = rs * 1103515245u + 12345u; return (int)((rs >> 16) % (uint32_t)n); };
@@ -1154,10 +1157,10 @@ int main(int argc, char** argv) {
             // SQUACHSIM_SPECKEYS: uiSpectrumKey()'s letters, pressed 40 frames before the end.
             // SQUACHSIM_SPECTAP=x,y: a tap 10 frames before it.
             const char* tapAt = getenv("SQUACHSIM_SPECTAP"); int tx = 0, ty = 0;
-            if (first && getenv("SQUACHSIM_SPECMARK")) { uiSpectrumDraw(out, n * 60); const int mx = (int)((atof(getenv("SQUACHSIM_SPECMARK")) - 2402) / 80 * frame.width()); uiSpectrumTouch(true, mx, frame.height() / 4, 0); uiSpectrumTouch(false, 0, 0, 60); }
+            if (first && getenv("SQUACHSIM_SPECMARK")) { uiSpectrumDraw(out, n * 60, false, beam); const int mx = (int)((atof(getenv("SQUACHSIM_SPECMARK")) - 2402) / 80 * frame.width()); uiSpectrumTouch(true, mx, frame.height() / 4, 0); uiSpectrumTouch(false, 0, 0, 60); }
             if (n == 460) for (const char* k = getenv("SQUACHSIM_SPECKEYS"); k && *k; k++) uiSpectrumKey(*k);
             if (tapAt && sscanf(tapAt, "%d,%d", &tx, &ty) == 2 && (n == 490 || n == 491)) uiSpectrumTouch(n == 490, tx, ty, n * 60);
-            uiSpectrumDraw(out, n * 60);
+            uiSpectrumDraw(out, n * 60, false, beam);
         }
         else if (screen == "hunt")     { if (poseIdx == 12) huntFilm(engine, t); engine.loop(); if (getenv("SQUACHSIM_OFFER")) { static Detection od; simMakeDetection(od, (DetectionType)atoi(getenv("SQUACHSIM_OFFER")), t); uiHuntSetOffer(&od); } uiHuntTick(frame, t, engine); }
         // SQUACHSIM_SCANMS=ms: each half of the sweep, from its start (none: over at

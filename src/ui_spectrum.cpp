@@ -608,9 +608,10 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, SpectrumBeam beam) 
     s_drawn = now;
     // A panel lying on its side refreshes from left to right. What is sent down
     // it in rows is cut across by that all the time; sent in columns, and begun
-    // just behind the refresh, it never is.
+    // just behind the refresh, it never is. Only where the panel can be asked:
+    // for the rest columns are just more to send.
     if (s_noCols && now - s_noCols > 2000) s_noCols = 0;
-    const bool cols = V.page == WAVE && S.W > S.H && S.W < 640 && !s_noCols && !all;       // (all of it goes to something that is not a panel)
+    const bool cols = beam && V.page == WAVE && S.W > S.H && S.W < 640 && !s_noCols && !all;       // (all of it goes to something that is not a panel)
     if (cols != s_cols) { s_cols = cols; if (!all) memset(K->sent, 0, sizeof K->sent); }    // other pieces than the last time
     PREP[V.page]();
     bool same; const int still = stillFrom(same); const int w0 = V.page == WAVE ? O->yb + 7 * O->z : S.H, w1 = S.H - barH();      // the words of the surf report
@@ -619,9 +620,9 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, SpectrumBeam beam) 
     int i = 0; const int c0 = s_cols ? headH() : S.H, c1 = s_cols ? w0 : S.H;
     if (s_cols) {
         const int w = S.rows * S.W / (c1 - c0) & ~3;
-        const int n = (S.W + w - 1) / w; const bool back = beam && beam(false);
+        const int n = (S.W + w - 1) / w; const bool back = beam(false);
         for (; i < n; i++) { const int k = back ? n - 1 - i : i, x = k * w; S.col(x, x + w < S.W ? x + w : S.W, c0, c1); piece(out, k, all); }
-        if (beam) beam(true);
+        beam(true);
     }
     for (int y = 0; y < S.H; y = S.y1, i++) {
         if (y == c0) y = c1;
