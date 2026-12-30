@@ -9128,7 +9128,7 @@ void setup() {
     pinMode(23, OUTPUT); digitalWrite(23, HIGH);   // the WT32-SC01's backlight
 #endif
     pinMode(27, OUTPUT); digitalWrite(27, HIGH);
-#if !defined(FREENOVE32) && !defined(CROWPANEL28) && !defined(CYD32C) && !defined(CYD35C)   // not a spare pin on the Freenove, and the 2432S032C's touch SCL; both light 27 alone
+#if !defined(FREENOVE32) && !defined(CROWPANEL28) && !defined(CYD32C) && !defined(CYD35)   // not a spare pin on the Freenove, the 2432S032C's touch SCL, and on the 3.5" LCDWiki's I2C plug, where a GPS may be; they light 27 alone
     pinMode(32, OUTPUT); digitalWrite(32, HIGH);  // AWOK's real BL pin; unused GPIO on the other two boards
 #endif
 #endif
@@ -9309,7 +9309,7 @@ void setup() {
 #endif
     ledcSetup(BL_CH_CAP, 5000, 8);
     ledcAttachPin(BL_PIN_CAP, BL_CH_CAP);
-#if !defined(FREENOVE32) && !defined(CROWPANEL28) && !defined(CYD32C) && !defined(CYD35C)   // see the pinMode(32) above; a channel with no pin is harmless to write
+#if !defined(FREENOVE32) && !defined(CROWPANEL28) && !defined(CYD32C) && !defined(CYD35)   // see the pinMode(32) above; a channel with no pin is harmless to write
     ledcSetup(BL_CH_AWOK, 5000, 8);
     ledcAttachPin(BL_PIN_AWOK, BL_CH_AWOK);
 #endif
@@ -10904,11 +10904,26 @@ static int8_t         s_cydGpsPin = CYD_GPS_RX;
 // it is told). The port is open only while listening for one and once one has
 // been heard; its memory is the heap's again otherwise.
 static GpsFind s_gpsFind;
+#if defined(CYD35) && !defined(CYD35C) && !defined(CYD40)
+static const uint8_t kGpsWatch[] = { CYD_GPS_RX, 25, 32 };   // and the I2C plug of the 3.5" LCDWiki board
+#else
+static const uint8_t kGpsWatch[] = { CYD_GPS_RX };
+#endif
+static_assert(sizeof kGpsWatch <= GpsFind::PINS, "more pins than GpsFind watches");
+// Pulled down where the chip can, so an empty pin rests low (35 cannot be).
+static void gpsPinsQuiet() { for (uint8_t p : kGpsWatch) pinMode(p, p < 34 ? INPUT_PULLDOWN : INPUT); }
+static uint8_t gpsPinsHigh() {
+    uint8_t m = 0;
+    for (uint8_t i = 0; i < sizeof kGpsWatch; i++) if (digitalRead(kGpsWatch[i])) m |= (uint8_t)(1u << i);
+    return m;
+}
 bool gpsHere() { return s_gpsFind.at == GpsFind::At::HERE || Gnss::faked(); }
 static void gpsPort(uint32_t baud) {          // 0 closes it
     GpsPort::close();
-    if (!baud) { pinMode(CYD_GPS_RX, INPUT); return; }
+    gpsPinsQuiet();
+    if (!baud) return;
     s_cydGpsBaud = baud;
+    s_cydGpsPin = (int8_t)kGpsWatch[s_gpsFind.pin];
     // Half a kilobyte is most of a second's sentences at any speed, and it is
     // held for as long as there is a module. What overruns it in a long wait
     // fails its checksum, and the next second says it all again.
@@ -10916,7 +10931,7 @@ static void gpsPort(uint32_t baud) {          // 0 closes it
 }
 static void cydGpsStart() {
     Gnss::reset();
-    pinMode(CYD_GPS_RX, INPUT);
+    gpsPinsQuiet();
     Wardrive::sdBegin();
 }
 #else
@@ -10960,15 +10975,15 @@ static void cydGpsBaudTick(uint32_t now) {
 #if defined(SENSE_CYD_APP)
     room = room && !senseCydRunning();
 #endif
-    switch (s_gpsFind.step(now, Gnss::good(), digitalRead(CYD_GPS_RX) != 0, room)) {
+    switch (s_gpsFind.step(now, Gnss::good(), gpsPinsHigh(), room)) {
         case GpsFind::Do::NOTHING: break;
         case GpsFind::Do::OPEN:    gpsPort(s_gpsFind.baud()); break;
         case GpsFind::Do::CLOSE:
             gpsPort(0);
-            Serial.printf("[gps] no module on GPIO%d\n", (int)CYD_GPS_RX);
+            Serial.printf("[gps] no module on GPIO%d\n", (int)s_cydGpsPin);
             break;
         case GpsFind::Do::FOUND: {
-            Serial.printf("[gps] a module on GPIO%d at %lu baud\n", (int)CYD_GPS_RX, (unsigned long)s_cydGpsBaud);
+            Serial.printf("[gps] a module on GPIO%d at %lu baud\n", (int)s_cydGpsPin, (unsigned long)s_cydGpsBaud);
             // Said on the screen the first time this board ever meets one.
             Preferences p;
             if (p.begin("wardrive", false)) {
@@ -11167,9 +11182,10 @@ static void cydGpsTick(uint32_t now) {
         const Gnss::Sky k = Gnss::sky();
         const Gnss::Fix& f = Gnss::fix();
 #if defined(CYD_GPS_AUTO)
-        static const char* const AT[] = { "no module heard, watching the pin", "listening for a module now", "a module is here" };
-        Serial.printf("[gps] %s (the pin reads %s)\n", AT[(uint8_t)s_gpsFind.at], digitalRead(CYD_GPS_RX) ? "high" : "low");
-        Serial.printf("[gps] %lu baud; %lu good, %lu bad; in view %u, heard %u, used %u; %s\n", (unsigned long)s_cydGpsBaud,
+        static const char* const AT[] = { "no module heard, watching", "listening for a module now", "a module is here" };
+        Serial.printf("[gps] %s:", AT[(uint8_t)s_gpsFind.at]);
+        for (uint8_t p : kGpsWatch) Serial.printf(" GPIO%d %s", (int)p, digitalRead(p) ? "high" : "low");
+        Serial.printf("\n[gps] %lu baud; %lu good, %lu bad; in view %u, heard %u, used %u; %s\n", (unsigned long)s_cydGpsBaud,
                       (unsigned long)Gnss::good(), (unsigned long)Gnss::bad(), k.view, k.heard, f.used,
                       Gnss::faked() ? "bench fix" : Gnss::fresh(now) ? "fixed" : "no fix");
 #else   // the whole story, on the boards with the room for it

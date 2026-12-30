@@ -20,6 +20,8 @@ struct Bench {
     int      noise = 0;           // an empty pin: 0 rests low, 1 rests high, 2 flickers
     bool     memory = true;
     uint32_t foundAt = 0;
+    uint8_t  pin = 0, openPin = 0;      // where the module, or the noise, is; the rest rest low
+    uint8_t  alsoFlickers = 0;          // these pins flicker as well, a bit each
     unsigned rnd = 7;
     void run(uint32_t ms) {
         for (const uint32_t end = now + ms; now < end; now += 40) {
@@ -29,10 +31,12 @@ struct Bench {
             const bool burst = now % 1000 < 300;
             if (moduleBaud) high = !burst || (rnd >> 16 & 1);
             else            high = noise == 2 ? (rnd >> 16 & 3) != 0 : noise == 1;
-            if (moduleBaud && openAt == moduleBaud && now % 1000 == 280) good += 5;
+            if (moduleBaud && openAt == moduleBaud && openPin == pin && now % 1000 == 280) good += 5;
+            uint8_t pins = (uint8_t)((high ? 1u : 0u) << pin);
+            if ((rnd >> 20 & 3) != 0) pins |= alsoFlickers;
             if (openAt) openMs += 40;
-            switch (f.step(now, good, high, memory)) {
-                case GpsFind::Do::OPEN:  opens++; openAt = f.baud(); break;
+            switch (f.step(now, good, pins, memory)) {
+                case GpsFind::Do::OPEN:  opens++; openAt = f.baud(); openPin = f.pin; break;
                 case GpsFind::Do::CLOSE: closes++; openAt = 0; break;
                 case GpsFind::Do::FOUND: foundAt = now; break;
                 case GpsFind::Do::NOTHING: break;
@@ -73,6 +77,22 @@ int main() {
         t.moduleBaud = 9600; t.run(60000);
         ck("found", t.f.at == GpsFind::At::HERE);
         ck("within twenty seconds", t.foundAt - was < 20000);
+    }
+
+    suite("More than one pin to watch");
+    for (uint8_t p : { (uint8_t)1, (uint8_t)2 }) {
+        Bench t; t.pin = p; t.moduleBaud = 9600; t.run(30000);
+        ck(p == 1 ? "found on the second pin" : "found on the third", t.f.at == GpsFind::At::HERE && t.openPin == p && t.f.pin == p);
+        ck("as quickly", t.foundAt < 20000);
+    }
+    {
+        Bench t; t.pin = 2; t.moduleBaud = 115200; t.alsoFlickers = 3; t.run(60000);
+        ck("with the other two flickering: found in the first round", t.f.at == GpsFind::At::HERE && t.openPin == 2 && t.foundAt < 40000);
+    }
+    {
+        Bench t; t.noise = 2; t.alsoFlickers = 6; t.run(3600000);
+        ck("three flickering pins are not a GPS", t.f.at != GpsFind::At::HERE);
+        ck("and the port is open under a tenth of the hour", t.openMs < 3600000 / 10);
     }
 
     suite("Memory");

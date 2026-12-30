@@ -120,7 +120,7 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
     }
 #if defined(CYD_GPS)
     // One line for whoever is wiring one up and wondering.
-    if (info.gpsShown && !gpsHere()) y = drawLine(t, y, Theme::CYAN, "GPS:", "none heard on pin 35");
+    if (info.gpsShown && !gpsHere()) y = drawLine(t, y, Theme::CYAN, "GPS:", "none heard");
     else if (info.gpsShown) {
         if (info.gpsGood == 0)
             y = drawLine(t, y, Theme::CYAN, "GPS:", "no data from the module");
