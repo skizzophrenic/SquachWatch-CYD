@@ -182,9 +182,10 @@ bool mergeBeacon(const uint8_t* ies, uint16_t len, Info& out, uint32_t now) {
         // OUI (3), OUI type, counter, pack header, message size, count.
         // Parrot's drones send the same pack under their own OUI,
         // 90:3A:E6, and without ASD-STAN's 0x0D type byte.
-        const bool asd    = memcmp(body, ASD_OUI, 3) == 0 && body[3] == ODID_APP_CODE;
-        const bool parrot = memcmp(body, PARROT_OUI, 3) == 0;
-        if (id == IE_VENDOR && ieLen >= 8 && (asd || parrot))
+        const bool room   = id == IE_VENDOR && ieLen >= 8;     // asked first: the last element of a frame may hold none of these bytes
+        const bool asd    = room && memcmp(body, ASD_OUI, 3) == 0 && body[3] == ODID_APP_CODE;
+        const bool parrot = room && memcmp(body, PARROT_OUI, 3) == 0;
+        if (asd || parrot)
             return mergePack(body + 5, (uint16_t)(ieLen - 5), out, now);
         i = (uint16_t)(i + 2 + ieLen);
     }
