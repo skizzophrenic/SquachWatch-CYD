@@ -2,6 +2,7 @@
 // Not in the old two-slot stepping-stone build (extra_script.py).
 #if !defined(SQW_STEPPING_STONE)
 #include "plain_words.h"
+#include "near_text.h"
 #include "due.h"
 #include <string>
 #include "film_sound.h"
@@ -91,12 +92,12 @@ constexpr Pal PAL_CLEAR = { rgb(10, 58, 30),  rgb(15, 79, 42) };   // and green 
 uint32_t s_rng = 0x9E3779B9u;
 inline uint32_t rnd() { s_rng ^= s_rng << 13; s_rng ^= s_rng >> 17; s_rng ^= s_rng << 5; return s_rng; }
 inline uint32_t hash32(uint32_t x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
-SHARED float unit(uint32_t x) { return (hash32(x) & 0xFFFF) / 65536.0f; }
+NEAR_FN SHARED float unit(uint32_t x) { return (hash32(x) & 0xFFFF) / 65536.0f; }
 // Motion: how far through [a, b) t is, and two curves.
-SHARED float prog(uint32_t t, uint32_t a, uint32_t b) { return t <= a ? 0.0f : t >= b ? 1.0f : (float)(t - a) / (float)(b - a); }
+NEAR_FN SHARED float prog(uint32_t t, uint32_t a, uint32_t b) { return t <= a ? 0.0f : t >= b ? 1.0f : (float)(t - a) / (float)(b - a); }
 inline float out3(float x) { const float y = 1.0f - x; return 1.0f - y * y * y; }
 inline float ease(float x) { return x < 0.5f ? 2 * x * x : 1 - (-2 * x + 2) * (-2 * x + 2) / 2; }
-uint16_t mix565(uint16_t a, uint16_t b, float k) {
+NEAR_FN uint16_t mix565(uint16_t a, uint16_t b, float k) {
     const int ar = a >> 11, ag = (a >> 5) & 63, ab = a & 31, br = b >> 11, bg = (b >> 5) & 63, bb = b & 31;
     return (uint16_t)(((int)(ar + (br - ar) * k) << 11) | ((int)(ag + (bg - ag) * k) << 5) | (int)(ab + (bb - ab) * k));
 }
@@ -688,7 +689,7 @@ uint16_t s_deckUsed[DECK_N];
 #endif
 struct PickMemo { uint32_t tag; uint8_t i; };
 PickMemo s_memo[16]; uint8_t s_memoAt = 0;
-uint8_t deckPick(uint8_t n, uint8_t bankId, uint8_t slot) {
+NEAR_FN uint8_t deckPick(uint8_t n, uint8_t bankId, uint8_t slot) {
     if (n <= 1) return 0;
     const uint32_t tag = hash32(s_loop * 2654435761u ^ (s_idx * 40503u + 1u) ^ (bankId * 977u) ^ (slot * 131u + 7u)) | 1u;
     for (const PickMemo& m : s_memo) if (m.tag == tag) return m.i < n ? m.i : 0;
@@ -753,16 +754,16 @@ int STRIP_H = 26;    // the newsreel strip's height
 int NAME_H = 20, ROLE_H = 13;   // the lower third's two tiers
 int LOW_Y   = 61;    // the lower third's top, measured from the bottom
 int ANCHOR_FEET = 65;
-SHARED int SX(int v) { return v * W / 320; }
-SHARED int SY(int v) { return v * H / 240; }
+NEAR_FN SHARED int SX(int v) { return v * W / 320; }
+NEAR_FN SHARED int SY(int v) { return v * H / 240; }
 // Most of a set is small shapes placed from some corner x, y, their four numbers all in 320ths and
 // 240ths: packed into one word, each is one call in place of five (nearly 300 of them, 9 KB).
 constexpr uint32_t at4(int x, int y, int w, int h) { return (uint32_t)(uint8_t)x | (uint32_t)(uint8_t)y << 8 | (uint32_t)(uint8_t)w << 16 | (uint32_t)(uint8_t)h << 24; }
 struct Spot { int x, y, w, h; Spot(int x0, int y0, uint32_t r) : x(x0 + SX((int8_t)r)), y(y0 + SY((int8_t)(r >> 8))), w(SX(r >> 16 & 255)), h(SY(r >> 24)) {} };
-__attribute__((noinline)) void box4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillRect(s.x, s.y, s.w, s.h, c); }
+NEAR_FN __attribute__((noinline)) void box4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillRect(s.x, s.y, s.w, s.h, c); }
 __attribute__((noinline)) void oval4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillEllipse(s.x, s.y, s.w, s.h, c); }
-__attribute__((noinline)) void soft4(TFT_eSPI& t, int x, int y, uint32_t r, int round, uint16_t c) { const Spot s(x, y, r); t.fillRoundRect(s.x, s.y, s.w, s.h, round, c); }
-__attribute__((noinline)) void dot3(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillCircle(s.x, s.y, SY(r >> 16 & 255), c); }
+NEAR_FN __attribute__((noinline)) void soft4(TFT_eSPI& t, int x, int y, uint32_t r, int round, uint16_t c) { const Spot s(x, y, r); t.fillRoundRect(s.x, s.y, s.w, s.h, round, c); }
+NEAR_FN __attribute__((noinline)) void dot3(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); t.fillCircle(s.x, s.y, SY(r >> 16 & 255), c); }
 // ---- the tape --------------------------------------------------------------
 // The look is a VHS recording of a broadcast: no snow, but scanlines, colour
 // that slips off its edges, the wobble and the ragged bottom rows a tape has,
@@ -941,7 +942,7 @@ template <class F> inline void sfRuns(const ShowFonts::Size& z, const ShowFonts:
         if (v < 15) on = !on;
     }
 }
-SHARED int sfCap(uint8_t code) { return sfSz(code).cap; }
+NEAR_FN SHARED int sfCap(uint8_t code) { return sfSz(code).cap; }
 int sfCapOf(uint8_t code) { return sfCap(code); }
 inline int sfLine(uint8_t code) { return sfSz(code).lineH; }
 inline bool tiny() { return H < 180; }   // the 1.14in panels: one thing at a time
@@ -963,7 +964,7 @@ inline char sfCh(uint8_t code, const char* s, const char* p) {
 }
 // How far one letter of s moves the pen.
 int sfAdv(const char* s, const char* p, uint8_t code) { const char c = sfCh(code, s, p); return c >= 32 && c < 127 ? sfG(sfSz(code), c).adv : 0; }
-int sfW(const char* s, uint8_t code) {
+NEAR_FN int sfW(const char* s, uint8_t code) {
     int w = 0;
     for (const char* p = s; *p; p++) w += sfAdv(s, p, code);
     return w;
@@ -979,7 +980,7 @@ int plainC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, in
 int textBlock(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, int maxN = 3);
 int bigC(TFT_eSPI& t, uint8_t face, int cx, int y, const char* s, int maxW, int capPx, uint16_t c, uint16_t o, uint16_t drop, int depth);
 // The biggest size of `face`, up to `cap`, that fits s in maxW.
-uint8_t sfFit(uint8_t face, const char* s, int maxW, int cap) {
+NEAR_FN uint8_t sfFit(uint8_t face, const char* s, int maxW, int cap) {
     uint8_t code = sf(face, cap);
     while (((code - 16) & 7) > 0 && sfW(s, code) > maxW) code--;
     return code;
@@ -1219,8 +1220,8 @@ void coverText(int x, int y, int w, int h) {
         if (ex < x + w && ex + ew > x) { e.size = 0; tqPut(i, e); }
     }
 }
-void bar(TFT_eSPI& t, int x, int y, int w, int h, uint16_t c) { if (w <= 0 || h <= 0) return; coverText(x, y, w, h); t.fillRect(x, y, w, h, c); }
-__attribute__((noinline)) void bar4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); bar(t, s.x, s.y, s.w, s.h, c); }
+NEAR_FN void bar(TFT_eSPI& t, int x, int y, int w, int h, uint16_t c) { if (w <= 0 || h <= 0) return; coverText(x, y, w, h); t.fillRect(x, y, w, h, c); }
+NEAR_FN __attribute__((noinline)) void bar4(TFT_eSPI& t, int x, int y, uint32_t r, uint16_t c) { const Spot s(x, y, r); bar(t, s.x, s.y, s.w, s.h, c); }
 // The deck's own words: big blocky white letters with a black edge, the way a
 // VCR printed over whatever the tape was showing.
 constexpr uint16_t C_VCR_BLUE = rgb(20, 24, 176);
@@ -1810,7 +1811,7 @@ void bubble(TFT_eSPI& t, const char* lines, const Spk& k, int avoidX) {
     for (int i = 0; i < n; i++) ftC(t, x + w / 2, y + (ts > 1 ? 5 : 4) + i * LH, ln[i], C_INK, code);
 }
 // Squachy, in a given outfit (or his own with -1), feet at (cx, baseY).
-void squachy(TFT_eSPI& t, Costume c, int cx, int baseY, uint32_t now, float scale, bool talking, VP pose, bool wave = false) {
+NEAR_FN void squachy(TFT_eSPI& t, Costume c, int cx, int baseY, uint32_t now, float scale, bool talking, VP pose, bool wave = false) {
     Squachy::setOutfitPreview(c.base);
     Squachy::setOutfitTop(c.top);
     // On a set they sit still: a slow breath, not the splash's bounce. The

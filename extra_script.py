@@ -120,6 +120,10 @@ env.Append(CXXFLAGS=["-fno-threadsafe-statics"])
 # jump's target to the start of a word, a cycle saved for the bytes of flash
 # it takes to fetch: code that is mostly run once a picture loses by it.
 TIGHT = ["-mno-target-align"] if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s2", "esp32s3") else []
+SLIM_DRAW = ["-freciprocal-math", "-fno-reorder-blocks", "-ftree-switch-conversion", "-frename-registers",
+             "-fno-tree-dominator-opts"] if env.BoardConfig().get("build.mcu", "") == "esp32" and _updater_layout() else []
+DRAWS = ("ui_signal", "ui_clear", "ui_desk", "ui_log", "ui_alert", "ui_settings", "ui_outfit", "squachy", "theme", "pet",
+         "clock", "alert_skin", "police_card", "mesh_ui")
 def _lto(env, node):
     if not str(node).endswith((".c", ".cpp", ".cc")):
         return node
@@ -129,9 +133,14 @@ def _lto(env, node):
     # the firmware keeps the framework's standard.
     if "/alley/" in str(node).replace("\\", "/"):
         cxx = [f for f in cxx if not f.startswith("-std=")] + ["-std=gnu++17"]
+    # DRAWING, on the classic boards: smaller for the same pictures. A division by a fixed number is
+    # one multiply (831 of them went through the C library), a table answers a switch that only
+    # looks a value up, and the framework's block shuffling is off. By name, so that what listens,
+    # measures and decides (detection, trail, HUMAN SENSING, LoRa, GPS) is built as it always was.
+    draw = SLIM_DRAW if os.path.basename(str(node)).startswith(DRAWS) and "/src/" in "/" + str(node).replace("\\", "/") else []
     # -fno-caller-saves: a value that has to live through a call stays put, not saved
     # and fetched again round each one. Our drawing code is mostly calls: 7 KB less, and quicker.
-    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects", "-fno-caller-saves"] + TIGHT,
+    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-flto", "-ffat-lto-objects", "-fno-caller-saves"] + TIGHT + draw,
                       CXXFLAGS=cxx)
 env.AddBuildMiddleware(_lto, "*")
 env.Append(LINKFLAGS=["-flto", "-Os", "-ffat-lto-objects"] + TIGHT + (["-Wl,--size-opt"] if TIGHT else []))
@@ -150,14 +159,24 @@ env.Append(LINKFLAGS=["-Wl,--defsym,%s=abort" % s for s in (
 
 # Library code that is linked and never run, left out of the updater-layout
 # classic boards, SquachWatch and the updater alike: three of the C library's
-# four printf engines, and the hotspot half of WiFi. See src/slim_link.cpp.
+# four printf engines, the hotspot half of WiFi, IPv6 and the phone apps'
+# WiFi setup. See src/slim_link.cpp.
 if env.BoardConfig().get("build.mcu", "") == "esp32" and _updater_layout():
-    env.Append(BUILD_FLAGS=["-DSQW_SLIM_LINK=1"])
+    env.Append(BUILD_FLAGS=["-DSQW_SLIM_LINK=1"] + ([] if os.environ.get("SQW_UPDATER", "").strip() == "1" else ["-DSQW_NEAR_TEXT=1"]))
     env.Append(LINKFLAGS=["-Wl,--defsym,%s=%s" % p for p in [
         ("_vfprintf_r", "sqw_vfprintf_r"), ("vfprintf", "sqw_vfprintf"),
         ("_vfiprintf_r", "sqw_vfprintf_r"), ("vfiprintf", "sqw_vfprintf"),
         ("_svfiprintf_r", "_svfprintf_r"), ("__ssprint_r", "sqw_ssprint_r")] + [
-        (f, "sqw_no_hotspot") for f in ("hostap_init", "hostap_deinit", "wpa_ap_join", "wpa_ap_remove", "wpa_receive")]])
+        (f, "sqw_no_hotspot") for f in ("hostap_init", "hostap_deinit", "wpa_ap_join", "wpa_ap_remove", "wpa_receive",
+                                          "net80211_softap_funcs_init")] + [
+        (f, "sqw_no_net") for f in ("nd6_tmr", "nd6_cleanup_netif", "nd6_restart_netif", "nd6_reachability_hint",
+                                      "nd6_get_destination_mtu", "mld6_stop", "mld6_report_groups", "ip6addr_aton",
+                                      "ip6_route", "ip6_select_source_address", "ip6_chksum_pseudo", "icmp6_dest_unreach",
+                                      "netif_ip6_addr_set", "netif_ip6_addr_set_state",
+                                      "esp_smartconfig_stop", "wifi_prov_mgr_deinit")] + [
+        (f, "sqw_no_route") for f in ("ip6_output_if", "ip6_output_if_src", "ethip6_output", "netif_get_ip6_addr_match",
+                                        "mld6_joingroup", "mld6_joingroup_netif", "mld6_leavegroup", "mld6_leavegroup_netif")] + [
+        ("ip6_input", "sqw_no_ip6_input")]])
 
 # The Arduino core's own error lines (log_e: "nvs_open failed", "xSemaphore-
 # CreateMutex failed"...) off. They were on at the framework's default level,

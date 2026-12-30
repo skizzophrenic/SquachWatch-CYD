@@ -4,7 +4,9 @@
 // 1. The hotspot. SquachWatch joins networks and never is one, but the WiFi library's security
 //    half (WPA for the stations of an access point) came along: 8.5 KB. The five ways into it
 //    are only taken when an access point starts; ESP-IDF's own CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
-//    leaves the same five out.
+//    leaves the same five out. The driver's own half goes the same way as there: a chip that is
+//    never an access point does not fill in its table of access point functions
+//    (net80211_softap_funcs_init, empty in ESP-IDF's wifi_init.c then), and 10 KB is let go.
 //
 // 2. Three printf engines of four. The C library has one to a string and one to a stream, each
 //    with and without decimals: 49 KB (measured 2026-12-27). All of them come down to the string
@@ -24,6 +26,16 @@
 extern "C" int _svfprintf_r(struct _reent* r, FILE* fp, const char* f, va_list ap);
 
 KEEP int sqw_no_hotspot() { return 0; }
+
+// 4. IPv6, 15 KB, and the two phone apps' ways to hand a board its WiFi name (SmartConfig and
+//    provisioning), 4 KB. Our networks are IPv4 and typed in. Nothing here ever asks for an IPv6
+//    address, so these are the ways in from the code the two share: a neighbour's packet is given
+//    back unread, there is no route to an IPv6 address and no text reads as one, and the timers
+//    have nothing to do. extra_script.py has which name goes to which.
+extern "C" unsigned char pbuf_free(void* p);
+KEEP int sqw_no_net() { return 0; }                                  // done; or none; or not an address
+KEEP int sqw_no_route() { return -4; }                               // lwIP's ERR_RTE
+KEEP int sqw_no_ip6_input(void* p, void*) { pbuf_free(p); return 0; }
 
 // To a stream: made in memory first, then written in one go.
 KEEP int sqw_vfprintf_r(struct _reent* r, FILE* fp, const char* f, va_list ap) {
