@@ -199,10 +199,10 @@ static void* grab(size_t n) {
     if (p) memset(p, 0, n);
     return p;
 }
-void uiSpectrumEnd() {
+SMALL void uiSpectrumEnd() {
     S.end(); free(s_hist); free(s_ridge); free(K); s_hist = s_ridge = nullptr; K = nullptr; pagesEnd(); guyEnd();
 }
-bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
+SMALL bool uiSpectrumInit(TFT_eSPI* panel, int w, int h) {
     uiSpectrumEnd();
     s_panel = panel;
 #if defined(ESP32)
@@ -296,7 +296,7 @@ SMALL static void surferRow() {
     }
     u.hx[s_n & 3] = u.x; u.hy[s_n & 3] = u.y;
 }
-void uiSpectrumPushRow(uint32_t now) {
+SMALL void uiSpectrumPushRow(uint32_t now) {
     s_now = now;
     if (!K || V.hold) return;
     if (s_tick && now - s_tick < 500) s_rowMs = clampv(s_rowMs + ((float)(now - s_tick) - s_rowMs) * .08f, 20.f, 400.f);
@@ -367,14 +367,14 @@ static int zOf(int w) { return w >= 480 ? 2 : 1; }
 static int barH() { return S.W >= 480 ? 42 : 30; }
 static uint16_t s_acc = CY;                    // the page's own colour this frame
 struct Key { int16_t x, e; };
-static void barKeys(Key* k) {
+SMALL static void barKeys(Key* k) {
     static const uint8_t wt[] = { 100, 100, 100, 130, 98, 98 };
     const int z = zOf(S.W), m = z == 2 ? 8 : 5, gp = 3 * z, room = S.W - 2 * m - 4 * gp;
     int sum = 0, x = m * 626;
     for (uint8_t w : wt) sum += w;
     for (int i = 0; i < 6; i++) { const int w = room * wt[i] * 626 / sum; k[i].x = (int16_t)((x + 313) / 626); k[i].e = (int16_t)((x + w + 313) / 626); x += w + (i == 4 ? 0 : gp * 626); }
 }
-static void bar() {
+SMALL static void bar() {
     static const uint16_t GLY[][7] = {
         { 0x030, 0x060, 0x0C0, 0x1FF, 0x0C0, 0x060, 0x030 }, { 0 }, { 0x010, 0x038, 0x07C, 0x0FE, 0x0F6, 0x0EE, 0x07C },
         { 0x07C, 0x082, 0x139, 0x129, 0x139, 0x082, 0x07C }, { 0x1F0, 0x108, 0x144, 0x102, 0x084, 0x048, 0x030 }, { 0x038, 0x07C, 0x06C, 0x07C, 0x038, 0x010, 0x010 }, { 0x01E, 0x01C, 0x010, 0x038, 0x07C, 0x0FE, 0x1FF } };
@@ -422,7 +422,7 @@ static void bar() {
 
 // The top line of the two show pages.
 static int headH() { return S.W >= 480 ? 26 : 16; }
-static void head(const char* name) {
+SMALL static void head(const char* name) {
     const int z = zOf(S.W), th = headH(), y = (th - 8 * z) / 2;
     if (S.off(0, th)) return;
     S.r(0, 0, S.W, th, TB); S.t(name, 4, y, z, CY);
@@ -431,7 +431,7 @@ static void head(const char* name) {
     if (V.span < 80) { char r[12]; snprintf(r, sizeof r, "%d-%d", (int)V.lo, (int)(V.lo + V.span)); const int l = 4 + Strip::tw(name, z), e = S.W - 4 - Strip::tw(q, z), w = Strip::tw(r, z); if (e - l > w + 8) S.t(r, (l + e - w) / 2, y, z, WH); }
 }
 // Channel numbers under a picture, or MHz once zoomed right in.
-static void axis(int y, int z) {
+SMALL static void axis(int y, int z) {
     if (S.off(y, 8 * z)) return;
     char n[6];
     if (V.span <= 20) {
@@ -815,7 +815,7 @@ static int barKeyAt(int x) {
     for (int i = 0; i < 6; i++) { const int q = x < k[i].x ? k[i].x - x : x >= k[i].e ? x - k[i].e + 1 : 0; if (q < d) { d = q; best = i; } }
     return best;
 }
-bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
+SMALL bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
     static bool was = false, moved, used, scrub; static int x0, y0, lx, ly; static uint32_t t0; static float lo0, yaw0;
     if (down && !was) {
         x0 = lx = x; y0 = ly = y; t0 = now; moved = used = false; lo0 = V.lo; yaw0 = V.yaw;
@@ -847,7 +847,7 @@ bool uiSpectrumTouch(bool down, int x, int y, uint32_t now) {
     else waveTap(x0, y0);
     return false;
 }
-void uiSpectrumKey(char k) {
+SMALL void uiSpectrumKey(char k) {
     switch (k) {
         case 'm': act(1); break;
         case 'l': act(2); break;

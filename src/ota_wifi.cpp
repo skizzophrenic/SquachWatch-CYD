@@ -1081,6 +1081,12 @@ void download() {
         s_state = State::DONE;
         return;
     }
+#if defined(OTA_ONE_SLOT)
+    // A 4 MB board's build is too big for any slot but the updater layout's
+    // own, so there is no other way in, and the installer below is left out
+    // of it. (The 8 MB boards keep it: some are still on their old layout.)
+    fail(Fail::WRITE_ERROR);
+#else
     s_state = State::DOWNLOADING;
     s_downloadStarted = true;
     s_rx = 0;
@@ -1165,6 +1171,7 @@ void download() {
     if (f != Fail::NONE) { fail(f); return; }
     s_state = State::DONE;
     OtaCore::restartSoon(4000);
+#endif
 }
 
 void run(void*) {

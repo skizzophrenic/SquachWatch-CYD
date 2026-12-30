@@ -426,6 +426,7 @@ const char* takeBootNote(const char** sub, bool* good) {
     return h;
 }
 
+#if !defined(OTA_ONE_SLOT)
 void refreshOther() {
     s_otherOk     = false;
     s_otherVer[0] = '\0';
@@ -477,6 +478,7 @@ Fail switchToOther() {
     restartSoon(1500);
     return Fail::NONE;
 }
+#endif  // OTA_ONE_SLOT
 
 void restartSoon(uint32_t ms) {
     s_restart   = true;

@@ -5340,7 +5340,7 @@ static void enterAlert(const Detection& d) {
     // NEARBY shows no place, because the board may have moved since.
     {
         const uint32_t nowMs = millis();
-        if (Gnss::fresh(nowMs) && !d.restored && nowMs - d.lastSeen <= Gnss::FRESH_MS)
+        if (gpsHere() && Gnss::fresh(nowMs) && !d.restored && nowMs - d.lastSeen <= Gnss::FRESH_MS)
             uiAlertSetPlace(true, Gnss::fix().lat7, Gnss::fix().lon7, Gnss::faked());
     }
 #endif
@@ -10869,9 +10869,11 @@ static void wardriveBegin() {
 static bool     s_cydGpsClockSet = false;   // set from GPS once this boot
 // Raw bytes off the wire, before the parser: tells "nothing on the pin" apart
 // from "something there the parser does not take" (GPS STATUS prints both).
+#if !defined(CYD_GPS_AUTO)
 static uint32_t s_cydGpsBytes = 0;
 static char     s_cydGpsRaw[48] = {};
 static uint32_t s_cydGpsRawAt = 0;
+#endif
 static uint32_t s_cydGpsFirstFixMs = 0;     // millis() of the first real fix, 0 until then
 
 // The module's baud is a guess until a sentence arrives. The CYD's ATGM336H
@@ -11165,7 +11167,10 @@ static void cydGpsTick(uint32_t now) {
 #if defined(CYD_GPS_AUTO)
         static const char* const AT[] = { "no module heard, watching the pin", "listening for a module now", "a module is here" };
         Serial.printf("[gps] %s (the pin reads %s)\n", AT[(uint8_t)s_gpsFind.at], digitalRead(CYD_GPS_RX) ? "high" : "low");
-#endif
+        Serial.printf("[gps] %lu baud; %lu good, %lu bad; in view %u, heard %u, used %u; %s\n", (unsigned long)s_cydGpsBaud,
+                      (unsigned long)Gnss::good(), (unsigned long)Gnss::bad(), k.view, k.heard, f.used,
+                      Gnss::faked() ? "bench fix" : Gnss::fresh(now) ? "fixed" : "no fix");
+#else   // the whole story, on the boards with the room for it
 #if defined(CYD_GPS_I2C)
         Serial.printf("[gps] status: I2C 0x50, %lu reads, %lu with no answer; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
                       (unsigned long)WsGps::cycles(), (unsigned long)WsGps::fails(),
@@ -11195,6 +11200,7 @@ static void cydGpsTick(uint32_t now) {
         } else {
             Serial.println("no position");
         }
+#endif  // CYD_GPS_AUTO
 #if defined(WD_FLASH)
         Serial.printf("[wardrive] %s; %lu rows kept of %lu in flash; this boot %lu written, %lu skipped as repeats, %lu dropped\n",
                       cydWardriveStateName(Wardrive::sdState(now)),
@@ -11211,6 +11217,9 @@ static void cydGpsTick(uint32_t now) {
     }
     else if (cmd == 4) {
         Gnss::fake(g_consoleFakeLat7, g_consoleFakeLon7, Clock::isSet() ? Clock::nowEpoch() : 0, now);
+#if defined(CYD_GPS_AUTO)
+        Serial.println("[gps] BENCH FIX: rows say FAKE");
+#else
         char la[16], lo[16];
         SdRow::degreesText(la, sizeof la, g_consoleFakeLat7, 7);
         SdRow::degreesText(lo, sizeof lo, g_consoleFakeLon7, 7);
@@ -11221,6 +11230,7 @@ static void cydGpsTick(uint32_t now) {
         Serial.printf("[gps] BENCH FIX at %s,%s: SD rows written now carry FAKE, and the clock is left alone\n",
                       la, lo);
 #endif
+#endif  // CYD_GPS_AUTO
     }
     else if (cmd == 5) {
         Wardrive::setEnabled(true);
@@ -11266,8 +11276,10 @@ static void cydGpsTick(uint32_t now) {
 #endif
     while (CYD_GPS_SERIAL.available()) {
         const char c = (char)CYD_GPS_SERIAL.read();
+#if !defined(CYD_GPS_AUTO)
         s_cydGpsBytes++;
         s_cydGpsRaw[s_cydGpsRawAt++ % sizeof s_cydGpsRaw] = c;
+#endif
         Gnss::feed(c, now);
     }
 #endif

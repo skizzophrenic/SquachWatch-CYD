@@ -3,7 +3,7 @@
 constexpr uint16_t HOT = rgb(255, 24, 110);          // a jammed band, in the city
 static const uint16_t ACC3[] = { CY, PK, VY };       // round channels 1, 6 and 11
 static int near3(float mhz) { return mhz < 2424.5f ? 0 : mhz < 2449.5f ? 1 : 2; }
-static void sayIt() {
+SMALL static void sayIt() {
     headline(K->say.a, sizeof K->say.a, K->say.b, sizeof K->say.b);
     const Kind k = verdict().kind; K->say.c = k == Kind::FLOODED ? RD : k == Kind::STEADY ? AM : GR;
 }
@@ -25,7 +25,7 @@ struct CityState {
 };
 static CityState* T = nullptr;
 static bool cityScrub(int y) { return y >= T->st + 11 * T->z && y < S.H - barH(); }
-static void cityScrubTo(int x) {
+SMALL static void cityScrubTo(int x) {
     const int x0 = 6 * T->z, w = S.W - 52 * T->z, most = s_histHave - 12;
     V.back = clampv((int)((1 - (float)(x - x0) / w) * (s_histN - 12)), 0, most > 0 ? most : 0); if (V.back < 3) V.back = 0;
 }
@@ -599,7 +599,7 @@ static void wavePaint() {
     if (S.off(y1 - O->ft, O->ft)) return;
     const int q = Strip::fits(O->a, W - 6, O->wd ? 3 : 2 * z, z); S.tc(O->a, W / 2, y1 - (O->wd ? 46 : 29 * z), q, O->c); S.tc(O->b, W / 2, y1 - 11 * z, Strip::fits(O->b, W - 6, z, 1), VB);
 }
-static void waveTap(int x, int y) {
+SMALL static void waveTap(int x, int y) {
     if (abs(x - O->gx) < 36 * O->sc && y > O->gy - 90 * O->sc && y < O->gy + 6 * O->z) { K->surf.poke = true; return; }      // him: jump
     if (y < O->yt) { V.swing = true; return; }                     // the sky puts it all back
     if (y >= O->yb) { V.mark = -1; return; }

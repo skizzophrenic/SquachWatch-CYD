@@ -17,7 +17,7 @@ static uint16_t glow(int v) {       // softer than heat(): the close-up's own
     static const uint16_t st[] = { rgb(18, 16, 36), rgb(74, 26, 120), rgb(214, 44, 124), rgb(255, 168, 72), rgb(255, 246, 222) };
     return ramp(st, 5, v / 78.f);
 }
-static int chip(const char* s, int x, int y, int z, uint16_t c, bool solid = false) {
+SMALL static int chip(const char* s, int x, int y, int z, uint16_t c, bool solid = false) {
     const int w = Strip::tw(s, z) + 7 * z;
     S.rr(x, y, w, 11 * z, 11 * z / 2, solid ? c : mixc(U_BG, c, 8)); S.t(s, x + 4 * z, y + 2 * z, z, solid ? U_BG : c);
     return w;
@@ -222,7 +222,7 @@ static void scanPaint() {
         }
     }
 }
-static void scanTap(int x, int y) {
+SMALL static void scanTap(int x, int y) {
     auto in = [x, y](decltype(N->tabs[0])& q) { return x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h; };
     if (V.sheet) { for (int i = 0; i < 6; i++) if (in(N->sheet[i])) { nameIt(N->key, i); V.tab = 2; } V.sheet = false; return; }
     if (N->at >= 0) {

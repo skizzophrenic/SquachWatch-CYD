@@ -25,6 +25,9 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#if defined(ESP32)
+#include <sdkconfig.h>   // CONFIG_IDF_TARGET_ESP32
+#endif
 
 namespace OtaCore {
 
@@ -111,6 +114,14 @@ bool        takeAvailableNotice();
 const char* buildName();        // the PlatformIO environment, e.g. "cyd-fast"
 uint32_t    maxImageSize();
 
+// A 4 MB board on the updater layout has one SquachWatch slot, and no build
+// that knows this fits any other: there is never a version to go back to.
+#if defined(SQW_SHARE_HEADS) && !defined(SQW_UPDATER) && CONFIG_IDF_TARGET_ESP32
+#define OTA_ONE_SLOT 1
+inline void        refreshOther()  {}
+inline const char* otherVersion()  { return nullptr; }
+inline Fail        switchToOther() { return Fail::DAMAGED; }
+#else
 // Refreshes otherVersion(). Reads flash, so call it when a screen opens.
 void        refreshOther();
 // The version in the other slot, or nullptr when there is nothing there this
@@ -121,6 +132,7 @@ const char* otherVersion();
 // Points the bootloader at the other slot and restarts shortly after. Same
 // probation as an update. Fail::DAMAGED if the bootloader would not take it.
 Fail switchToOther();
+#endif
 
 // The updater layout (partitions_updater.csv): this board has ONE SquachWatch
 // slot and a separate small updater program, instead of two equal slots. An

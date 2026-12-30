@@ -27,12 +27,12 @@ static SweepState* W3 = nullptr;
 // ---- the place it was taught ----
 constexpr uint8_t PLACE_MAGIC = 0xB5;
 static bool taught() { return K->place.magic == PLACE_MAGIC; }
-static void placeLoad() {
+SMALL static void placeLoad() {
     Preferences p; memset(&K->place, 0, sizeof K->place);
     if (p.begin(NVS_NS, true)) { if (p.getBytesLength("place") == sizeof K->place) p.getBytes("place", &K->place, sizeof K->place); p.end(); }
     if (K->place.n > Sig::MAX * 2) K->place.magic = 0;
 }
-static void placeLearn() {
+SMALL static void placeLearn() {
     if (taught()) K->place.magic = 0;
     else {
         K->place.magic = PLACE_MAGIC; K->place.n = 0;
@@ -98,11 +98,11 @@ static void sweepPrep() {
 }
 
 // ---- drawing ----
-static int badge(const char* s, int x, int y, int z, uint16_t c, bool solid) {
+SMALL static int badge(const char* s, int x, int y, int z, uint16_t c, bool solid) {
     const int w = Strip::tw(s, z) + 7 * z; S.rr(x, y, w, 11 * z, 3 * z, solid ? c : mixc(Z_BG, c, 8)); S.t(s, x + 4 * z, y + 2 * z, z, solid ? Z_BG : c); return w;
 }
 // Seven bars with cut ends, sharp at any size. The unlit ones stay faintly there.
-static void digit(int on, int x, int y, int w, int h, int t, uint16_t c, uint16_t gh) {
+SMALL static void digit(int on, int x, int y, int w, int h, int t, uint16_t c, uint16_t gh) {
     if (S.off(y, h)) return;
     const int g = t > 4 ? 1 : 0, m = y + (h - t) / 2;
     auto H = [&](int Y, uint16_t q, char cut) { for (int j = 0; j < t; j++) { const int i = (cut == 'm' ? abs(2 * j + 1 - t) / 2 + 1 : cut == 't' ? j : t - 1 - j) + g; S.r(x + i, Y + j, w - 2 * i, 1, q); } };
@@ -120,11 +120,11 @@ static int number(int n, int x, int y, int h, uint16_t c, uint16_t gh) {
     digit(n > 9 ? SEG[n / 10] : 0, x, y, w, h, t, c, gh); digit(SEG[n % 10], x + w + gap, y, w, h, t, c, gh);
     return w * 2 + gap;
 }
-static void arrow(int x, int y, int z, int d, uint16_t c) {
+SMALL static void arrow(int x, int y, int z, int d, uint16_t c) {
     if (d > 3) S.tri(x, y + 6 * z, x + 7 * z, y + 6 * z, x + 7 * z / 2, y, c); else if (d < -3) S.tri(x, y + z, x + 7 * z, y + z, x + 7 * z / 2, y + 7 * z, c); else S.r(x, y + 3 * z, 7 * z, 2 * z, c);
 }
 // Words into a column `n` letters wide; how many lines, and drawn when y says where.
-static int wrapped(const char* s, int n, int x, int y, int z, uint16_t c, int most = 9) {
+SMALL static int wrapped(const char* s, int n, int x, int y, int z, uint16_t c, int most = 9) {
     int lines = 0; char b[44]; if (n > 43) n = 43;
     while (*s && lines < most) {
         int k = (int)strlen(s); if (k > n) { k = n; while (k > 0 && s[k] != ' ') k--; if (!k) k = n; }
@@ -133,7 +133,7 @@ static int wrapped(const char* s, int n, int x, int y, int z, uint16_t c, int mo
     }
     return lines;
 }
-static void sweepSheet(int z, int y1, int m, bool wd, bool tall) {
+SMALL static void sweepSheet(int z, int y1, int m, bool wd, bool tall) {
     if (!V.sheet) return;
     const int W = S.W, w0 = (tall ? 216 : wd ? 220 : 270) * z, w = w0 < W - 2 * m ? w0 : W - 2 * m, h = (wd ? 112 : 136) * z, x = (W - w) / 2, Y = (y1 - h) / 2, cw = (w - 20 * z) / 2, rh = (h - 22 * z) / 4; char b[16];
     S.a(0, 0, W, y1, Z_BG, 24); S.rr(x, Y, w, h, 5 * z, Z_S2); S.t("WHERE ARE YOU?", x + 8 * z, Y + 7 * z, z, Z_TX);
@@ -246,7 +246,7 @@ static void sweepPaint() {
     sweepSheet(z, y1, m, wd, tall);
 }
 static void sweepLog() { V.sheet = !V.sheet; W3->logv = W3->live ? bandAt(W3->mhz) : -1; }
-static void sweepTap(int x, int y) {
+SMALL static void sweepTap(int x, int y) {
     if (V.sheet) {
         for (int i = 0; i < 8; i++) if (W3->sheet[i].has(x, y) && W3->logv >= 0) {
             if (W3->ptOf != W3->key) { memset(W3->pt, 0, sizeof W3->pt); W3->ptOf = W3->key; }        // another signal: another list
