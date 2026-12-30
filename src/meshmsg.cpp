@@ -360,13 +360,17 @@ uint32_t Counter::reserve(uint32_t stored) {
 bool parseVersion(const char* s, uint8_t v[3]) {
     if (!s) return false;
     if (*s == 'v' || *s == 'V') s++;
+    // v is only written once all three are read: a test build called by its
+    // commit, "8a67ecb", left an 8 in it and told the squad it ran 8.0.0.
+    uint8_t got[3];
     for (int i = 0; i < 3; i++) {
         if (*s < '0' || *s > '9') return false;
         unsigned n = 0;
         while (*s >= '0' && *s <= '9') { n = n * 10 + (unsigned)(*s - '0'); s++; if (n > 255) return false; }
-        v[i] = (uint8_t)n;
+        got[i] = (uint8_t)n;
         if (i < 2) { if (*s != '.') return false; s++; }
     }
+    for (int i = 0; i < 3; i++) v[i] = got[i];
     return true;
 }
 
