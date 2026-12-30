@@ -146,7 +146,7 @@ uint8_t hourOf(int slot) { return (uint8_t)((s_d.hourNow + 1 + slot) % 24); }
 // What he has to say about it.
 void says(char* b, size_t n) {
     if (!s_d.all)              { snprintf(b, n, "Nobody all day. I alphabetized the cables."); return; }
-    if (s_d.follow)            { snprintf(b, n, "Something came along with us today. Read that one."); return; }
+    if (s_d.follow)            { snprintf(b, n, "Something followed us. Go look in the LOG."); return; }
     if (s_d.by[(int)DetectionType::AXON]) { snprintf(b, n, "We had police company today."); return; }
     char h[8] = "";
     if (s_d.top >= 0) DailyRecap::hourWord(h, sizeof h, hourOf(s_d.top));
