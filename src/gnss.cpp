@@ -1,5 +1,6 @@
 // SquachWatch-CYD — GNSS sentence parser. See gnss.h.
 #include "gnss.h"
+#include "decimal_text.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -103,9 +104,8 @@ void onGga(char** f, uint8_t n, uint32_t nowMs) {
     s_phone = false;
     s_fix.valid = true;
     s_fix.lat7 = la; s_fix.lon7 = lo;
-    s_fix.altM = (int16_t)atof(f[9]);
-    const float hdop = atof(f[8]);
-    int acc = (int)(hdop * 4.0f + 0.5f);
+    s_fix.altM = (int16_t)atoi(f[9]);
+    const int acc = (int)((decimalText(f[8], 3) * 4 + 500) / 1000);      // the dilution times four metres
     s_fix.accM = (uint8_t)(acc < 1 ? 1 : acc > 255 ? 255 : acc);
     s_fix.atMs = nowMs;
     // The time of this fix, on the date the last RMC gave.

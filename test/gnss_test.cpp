@@ -5,6 +5,7 @@
 // So the coordinates are checked to the last digit the format carries, and
 // the date arithmetic against dates worked out by hand.
 #include "gnss.h"
+#include "decimal_text.h"
 #include "test_util.h"
 #include <cstdio>
 #include <cstring>
@@ -94,6 +95,12 @@ int main() {
     ck("fake is a fix", Gnss::fix().valid && Gnss::faked());
     Gnss::sentence(nmea("GNGGA,000000.00,4042.76800,N,07400.36000,W,1,06,1.0,5.0,M,0.0,M,,"), 200);
     ck("a real fix ends the fake", !Gnss::faked() && Gnss::fix().valid);
+
+    suite("Decimals without the C library");
+    ck("a southern latitude, exactly", decimalText("-33.857", 7) == -338570000);
+    ck("stops at the space, and at places it was not asked for", decimalText("40.71280009 -74.0", 7) == 407128000);
+    ck("the far east, which fills the number", decimalText("179.9999999", 7) == 1799999999);
+    ck("no dot, no digits, nothing", decimalText("7", 3) == 7000 && decimalText("0.9", 3) == 900 && decimalText("", 3) == 0 && decimalText("-.5", 1) == -5);
 
     return report();
 }

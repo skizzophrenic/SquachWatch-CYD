@@ -6,6 +6,7 @@
 #include "clock.h"
 #include "sd_save.h"
 #include "scan_num.h"
+#include "decimal_text.h"   // GPS FAKE
 #ifndef SQW_ENV
 #define SQW_ENV "unknown"   // the emulator; extra_script.py sets it for a board
 #endif
@@ -930,11 +931,9 @@ void pollSerial() {
         if (strcasecmp(line, "GPS RAW") == 0)    { g_consoleGps = 10; continue; }
         if (strncasecmp(line, "GPS FAKE ", 9) == 0) {
             // Decimal degrees, e.g. GPS FAKE 40.7128 -74.0060.
-            const double la = atof(line + 9);
             const char* sp = strchr(line + 9, ' ');
-            const double lo = sp ? atof(sp + 1) : 0;
-            g_consoleFakeLat7 = (int32_t)(la * 10000000.0);
-            g_consoleFakeLon7 = (int32_t)(lo * 10000000.0);
+            g_consoleFakeLat7 = decimalText(line + 9, 7);
+            g_consoleFakeLon7 = sp ? decimalText(sp + 1, 7) : 0;
             g_consoleGps = 4;
             continue;
         }
