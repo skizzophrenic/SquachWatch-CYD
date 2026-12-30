@@ -2223,6 +2223,7 @@ int main(int argc, char** argv) {
                     else if (line.rfind("@MISS", 0) == 0) Encounters::forceMiss((uint8_t)atoi(line.c_str() + 5));
                     else if (line.rfind("@ENC", 0) == 0) Encounters::force((Encounters::Kind)atoi(line.c_str() + 4), line.find("SHINY") != std::string::npos);
                     else if (line == "@FREE") Encounters::setFree(true);
+                    else if (line == "@PEER") { static SquachMesh::Peer walkIn; walkIn.outfit = 3; uiClearSetGuest(&walkIn); }   // somebody real, at this frame
                     else if (line == "@ROLL") uiClearFreeRoll();
                     else if (line == "@PLAY") uiClearDiePlayNow();   // the waiting die goes over to be booted
                     // "@POSE n ms": he holds VisitPose n for ms milliseconds.

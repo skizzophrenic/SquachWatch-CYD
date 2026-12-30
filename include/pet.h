@@ -52,7 +52,7 @@ namespace Pet {
     // the Field Guide borrows at its own scale; and his perch on the DESK
     // clock's plate.
     bool mothmanTap(int x, int y, uint32_t now);
-    void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, bool powered = false);
+    void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, uint8_t look = 0);   // look: 1 powered up, 2 gold (a shiny one)
     void drawMothmanPerch(TFT_eSPI& t, int x, int y, uint32_t now);
 
     // C1iPPY. A catch he should have an opinion about (a DetectionType);

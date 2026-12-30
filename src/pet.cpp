@@ -1090,9 +1090,11 @@ static bool mothmanOut() {
 
 // Wings first, then the body over their roots, then the red eyes. Powered,
 // the wings go red, beat faster and a ring pulses round him.
-void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, bool powered) {
-    const uint16_t wing = powered ? 0xA165 : 0x51ED;
-    const uint16_t shade = powered ? 0x5825 : 0x2947;
+void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, uint8_t look) {
+    const bool powered = look == 1, gold = look == 2;
+    const uint16_t wing = powered ? 0xA165 : gold ? 0xFE60 : 0x51ED;
+    const uint16_t shade = powered ? 0x5825 : gold ? 0xB3E0 : 0x2947;
+    const uint16_t fur = gold ? 0x8AA0 : 0x39CA;
     const int flap = (int)(3.0f * sinf(now / (powered ? 40.0f : 95.0f)));
     for (int side : {-1, 1}) {
         const int tip = x + side * 15 * scale;
@@ -1103,8 +1105,8 @@ void drawMothman(TFT_eSPI& t, int x, int y, int scale, uint32_t now, bool powere
         t.drawLine(x + side * 2 * scale, y - 3 * scale,
                    x + side * 5 * scale, y - 8 * scale, wing);
     }
-    t.fillCircle(x, y + 2 * scale, 5 * scale, 0x39CA);
-    t.fillCircle(x, y - 3 * scale, 5 * scale, 0x39CA);
+    t.fillCircle(x, y + 2 * scale, 5 * scale, fur);
+    t.fillCircle(x, y - 3 * scale, 5 * scale, fur);
     t.fillCircle(x - 2 * scale, y - 3 * scale, scale, 0xFA08);
     t.fillCircle(x + 2 * scale, y - 3 * scale, scale, 0xFA08);
     if (powered) t.drawCircle(x, y, (16 + (now / 90) % 4) * scale, 0xF986);

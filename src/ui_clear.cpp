@@ -2869,12 +2869,24 @@ static const Goblin::Visitor* goblinHere(uint32_t now) {
     return g;
 }
 
+// A die is out, or whoever it rolled has only just come: nobody walks in on
+// that. The dice only ever start on an empty screen, but with a squad board in
+// the room a real one could be at the door while the die was still rolling --
+// and went first, so the visitor it had rolled never came. A visit already
+// under way is left to finish, and after a quarter of a minute a real one goes
+// first again.
+static bool encHasFloor(uint32_t now) {
+    if (s_vp != VisitPhase::GONE && !encGuestHere()) return false;
+    return s_die != Die::NONE || ((s_encPeerOn || s_encGobOn) && now - s_encAt < 15000);
+}
+
 // Whoever WOULD be visiting right now, before the visit machine has decided
 // what to do about it. Not what gets drawn -- see visitHosting().
 static const SquachMesh::Peer* rawGuest(uint32_t now) {
     // The tutorial's DEMO visitor comes first: while it runs, it is the
     // lesson, and a real peer turning up must not walk onto the stage.
     if (const SquachMesh::Peer* d = MeshTutor::guest()) return d;
+    if (encHasFloor(now)) return s_encPeerOn ? &s_encPeer : s_encGobOn && goblinHere(now) ? &s_goblinPeer : nullptr;
     if (s_guest) return s_guest;          // the emulator's --peer, when set
     // CROWD NONE: nobody in range visits. The dice's visitors are not in
     // range, they are the board's own, and they have a switch of their own
@@ -2906,8 +2918,9 @@ static const SquachMesh::Peer* rawGuest(uint32_t now) {
 static uint32_t rawGuestId(uint32_t now) {
     s_rawGoblin = nullptr;
     if (MeshTutor::guest()) return 0x7070u;
-    if (s_guest) return 0x5111u;
-    if (Settings::meshCrowd() == 0) {     // the dice's own still come: see rawGuest()
+    const bool ours = encHasFloor(now);
+    if (s_guest && !ours) return 0x5111u;
+    if (ours || Settings::meshCrowd() == 0) {     // the dice's own still come: see rawGuest()
         if (s_encPeerOn) return 0xE6C00000u | (s_encSeq & 0xFFFFu);
         if (s_encGobOn) if (const Goblin::Visitor* g = goblinHere(now)) {
             s_rawGoblin = g;
@@ -3718,6 +3731,7 @@ void encStart(Kind k, uint32_t now) {
     if (Encounters::activeShiny()) {
         if (k == Kind::DRIFTER || k == Kind::TWIN) s_encPeer.aura = true;
         if (k == Kind::GOBLIN) s_encGob.hue = 30;
+        Squachy::announce("It's a SHINY one!");     // in words: the sparkles alone went by unnoticed
     }
     s_encGR = 0;
     for (auto& sp : s_trail) sp.at = 0;
@@ -4375,7 +4389,11 @@ void drawElderBody(TFT_eSPI& t, int cx, int feetY, int H, uint16_t col, bool wav
     elderBox(t, cx + R(4),  y0 + R(80), R(14), R(20), R(4), col, cut);
 }
 void drawElder(TFT_eSPI& t, int cx, int feetY, int H, bool waving, float eyes, bool flare, uint32_t now, int cut = 32767) {
-    const uint16_t BODY = 0x1044, RIM = 0xFB65, GLOW = 0xFDA0, CORE = 0xFF75;
+    // A shiny one is gold all through.
+    const bool gold = Encounters::activeShiny();
+    // A dark shape against the sunset; on the black skies that is no shape at
+    // all, so there he is dusk purple.
+    const uint16_t BODY = gold ? 0x9320 : ridge() ? 0x1044 : 0x39AB, RIM = gold ? 0xFFE0 : 0xFB65, GLOW = gold ? Theme::WHITE : 0xFDA0, CORE = 0xFF75;
     drawElderBody(t, cx, feetY, H, RIM, waving, -1, -1, cut);     // the rim first, a pixel up and left
     drawElderBody(t, cx, feetY, H, BODY, waving, 0, 0, cut);
     if (eyes <= 0.0f) return;
@@ -4599,7 +4617,7 @@ static void encounterBack(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
             const int bob = (int)(2 * u * sinf(ms / 260.0f));
             // The ground in front of him, kept and put back over his lower half.
             const bool cut = ridge() && stripSave(t, x - 16 * scale, hz, 32 * scale, 6 * scale + 3 * u);
-            Pet::drawMothman(t, x, hz - 2 * scale + bob, scale, now, false);
+            Pet::drawMothman(t, x, hz - 2 * scale + bob, scale, now, shiny ? 2 : 0);
             if (cut) stripRestore(t);
             if (shiny) shinyAt(t, x, hz - 6 * scale, 15 * scale, now, u);
             reachUp(0, 1200, now);
