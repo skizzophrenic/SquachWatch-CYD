@@ -317,6 +317,7 @@ struct WaveState {
     uint8_t shine[27]; int16_t ga[27], gb[27];  // how lit a crest is, and where the sun lies on it
     // Him: turned how far and how wide, how deep in the water, and his board when it is not under him.
     Squachy::VisitPose pose; bool flip, gone, loose; int face, floor, brdX, brdY; float sc, ang, cw, sink, bang, bcw, tube;
+    static const int TUBE = 96; uint8_t tubeW[TUBE][6], tubeRow; int16_t tubeUp;       // the barrel: half of how wide each band is, by the row
     struct Dot { int16_t x, y; uint8_t s; uint16_t c; } dot[56]; int dots;      // spray, foam and splashes
     struct Coin { int16_t x, y; uint8_t r, turn; } coin[COINS]; int coins;
     uint16_t sky[160]; struct { int16_t x, y; } star[26]; int skyFor;      // worked out once: rows of dusk, and what is in it
@@ -338,6 +339,7 @@ static uint16_t duskAt(int y) {
     const float f = (float)(y - headH()) / (O->yt - headH()); return O->red ? ramp(FIRE, 3, f) : ramp(SKY, 4, f);
 }
 // What he is up to, from when he began it: a few numbers a frame.
+static void tubePrep();
 SMALL static void surferPrep(float dt) {
     const auto& u = K->surf; const int z = O->z; const float sc = O->sc = O->wd ? .95f : z > 1 ? 1.7f : O->tall ? .95f : .9f, lag = s_behind * s_rowMs / 1000, PI2 = 6.2832f;
     auto soft = [](float p) { p = clampv(p, 0.f, 1.f); return p * p * (3 - 2 * p); };
@@ -375,32 +377,39 @@ SMALL static void surferPrep(float dt) {
         const float mid = 40 * sc; O->loose = true; O->bang = O->ang;
         O->brdX = O->gx - (int)(sinf(O->ang) * mid); O->brdY = O->gy - (int)(mid - cosf(O->ang) * mid) + (int)drop; if (O->brdY > O->yb) O->brdY = O->yb;
     }
+    tubePrep();
     if (O->tube > .6f) for (int i = 0; i < 8; i++) { const float b = part(s_t * 1.7f + i * .37f); O->add(O->gx + f * (int)((25 + 6 * hashf(i, 31)) * z + 20 * sc), O->gy - (int)((58 - 58 * b * b) * sc), z * (1 + (i & 1)), i & 1 ? WH : CY); }
 }
 // The barrel: the wave rears up behind him, goes over his head and comes down
 // in front. Five bands from the outside in; what is inside is left as it was.
+// How wide each band is, row by row, is worked out once a picture (tubePrep()):
+// done again for every strip it took 5 ms, and the picture was cut in two.
+static float tubeIn(int j) { return (j < 2 ? j * .09f : .09f + (j - 1) * .2275f) * O->z * O->tube; }
+SMALL static void tubePrep() {
+    const int z = O->z; const float ry = 52 * O->sc * O->tube, rx = (30 * z + 26 * O->sc) * (.5f + .5f * O->tube); O->tubeUp = 0; if (ry < 8 * z) return;
+    O->tubeUp = (int16_t)(ry * 1.92f); O->tubeRow = (uint8_t)z; while (O->tubeUp > O->tubeRow * WaveState::TUBE) O->tubeRow++;
+    for (int j = 0; j < 6; j++) {
+        const float in = tubeIn(j), h = ry - 17 * in, w = rx - 15 * in;
+        for (int i = 0; i < WaveState::TUBE; i++) { const float d = ((i + .5f) * O->tubeRow - ry - 7 * in) / h, v = 1 - (d > 0 ? d * d * .3f : d * d); O->tubeW[i][j] = h > 0 && v > 0 ? (uint8_t)(w * sqrtf(v) / (z > 2 ? 2 : 1)) : 0; }
+    }
+}
 static void tubePaint(int gx, int gy) {
-    const int z = O->z, f = O->face, base = gy + 3 * z; const float k = O->tube, sc = O->sc, rx = (30 * z + 26 * sc) * (.5f + .5f * k), ry = 52 * sc * k, cy = base - ry * .92f;
-    const int top = (int)(cy - ry), wide = (int)rx + 2 * z;
-    if (ry < 8 * z || S.off(top, base - top) || S.miss(gx - wide, 2 * wide)) return;
+    const int z = O->z, f = O->face, base = gy + 3 * z, top = base - O->tubeUp, st = O->tubeRow, wide = 42 * z + (int)(26 * O->sc);
+    if (!O->tubeUp || S.off(top, O->tubeUp) || S.miss(gx - wide, 2 * wide)) return;
     static const uint16_t BAND[] = { rgb(120, 236, 240), rgb(0, 168, 200), rgb(0, 112, 160), rgb(0, 142, 182), rgb(0, 84, 134), rgb(0, 118, 164) };
-    const int flow = (int)(s_t * 5);
-    for (int y = top > S.y0 ? top : S.y0; y < base && y < S.y1; y++) {
-        int l[6], e[6];                          // how far back and how far forward each band begins, from him
-        for (int j = 0; j < 6; j++) {
-            const float m = j < 2 ? j * .09f : .09f + (j - 1) * .2275f, h = ry - 17 * z * m * k, d = (y - cy - 7 * z * m * k) / h, v = 1 - (d > 0 ? d * d * .3f : d * d);
-            if (h > 0 && v > 0) { const float w = (rx - 15 * z * m * k) * sqrtf(v), at = 10 * z * m * k; l[j] = (int)(at - w); e[j] = (int)(at + w); } else { l[j] = 999; e[j] = 999; }
+    const int flow = (int)(s_t * 5), lip = (int)(O->tubeUp * .4583f), un = z > 2 ? 2 : 1; int at[6]; for (int j = 0; j < 6; j++) at[j] = (int)(10 * tubeIn(j));
+    for (int i = S.y0 > top ? (S.y0 - top) / st : 0; i * st < O->tubeUp; i++) {
+        const int y = top + i * st, hi = y + st > base ? base - y : st; if (y >= S.y1) break;
+        const uint8_t* const w = O->tubeW[i]; if (!w[0]) continue;
+        auto span = [&](int a, int b, uint16_t q) { if (b > a) S.r(f > 0 ? gx + a : gx - b, y, b - a, hi, q); };
+        const int over = lip - i * st;                                    // the lip hangs down to here
+        int j = 0;
+        for (; j < 5; j++) {
+            const uint16_t q = j ? BAND[1 + (j + flow) % 5] : BAND[0]; const int l = at[j] - w[j] * un, e = at[j] + w[j] * un;
+            if (!w[j + 1]) { span(l, e, q); break; }                       // the roof
+            span(l, at[j + 1] - w[j + 1] * un, q); if (over > 0) span(at[j + 1] + w[j + 1] * un, e, over < 3 * z ? WH : q);
         }
-        if (l[0] == 999) continue;
-        auto span = [&](int a, int b, uint16_t q) { if (b > a) S.r(f > 0 ? gx + a : gx - b, y, b - a, 1, q); };
-        const int over = (int)(cy - ry * .12f) - y;                       // the lip hangs down to here
-        for (int j = 0; j < 5; j++) {
-            if (l[j] == 999) break;
-            const uint16_t q = j ? BAND[1 + (j + flow) % 5] : BAND[0];
-            if (l[j + 1] == 999) { span(l[j], e[j], q); break; }           // the roof
-            span(l[j], l[j + 1], q); if (over > 0) span(e[j + 1], e[j], over < 3 * z ? WH : q);
-        }
-        if (l[5] != 999) { S.a(f > 0 ? gx + l[5] : gx - e[5], y, e[5] - l[5], 1, rgb(0, 24, 70), 13); }
+        if (j == 5) { const int l = at[5] - w[5] * un, e = at[5] + w[5] * un; S.a(f > 0 ? gx + l : gx - e, y, e - l, hi, rgb(0, 24, 70), 13); }
     }
 }
 static void wavePrep() {
