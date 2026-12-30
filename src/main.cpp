@@ -507,6 +507,8 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_wifinets.h"
 #include "log_share.h"
 #include "ui_logshare.h"
+#include "ui_squadmap.h"
+#include "squad_share.h"
 // SHARE LOGS holds the WiFi radio the way an update does: nothing else may
 // rest it, scan with it or call it deaf while it is serving.
 static inline bool logShareActive() {
@@ -4960,6 +4962,10 @@ static bool stickBackPoint(StickPt& at) {
 #endif
         case AppState::OUTFIT:      return sweep([&](int x, int y) { return uiOutfitHit(*canvas, x, y) == OUTFIT_BACK; });
         case AppState::DIARY:       return put(w / 2, h / 2);   // anywhere
+        case AppState::SQUAD_MAP: {                                  // its [ BACK ], bottom left
+            const auto bar = Theme::computeButtonBar(w, h);
+            return put(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
+        }
         // Screens whose BACK is only found by a test that answers without
         // acting. The choice on a question screen is the safe one.
 #if SQW_LOG_SHARE
@@ -5091,6 +5097,10 @@ static bool takeWatch() {
     const WatchList::Event e = engine.watchEvent();
     if (e == WatchList::Event::NONE) return false;
     s_watchEv = e;
+#if SQUACH_MESH
+    const int i = engine.watchFocus();
+    if (i >= 0) SquadShare::watchSeen((uint8_t)i, millis());   // a squad mate shared it: they hear
+#endif
     return true;
 }
 // The extra button on a card that is in front of something else.
@@ -11754,6 +11764,9 @@ void loop() {
     // is the only way in for the one serial command the firmware takes.
     Clock::pollSerial();
     runtimeTick(millis());
+#if SQUACH_MESH
+    SquadShare::tick(millis());   // squad shares that came in, and their toasts
+#endif
     if (state != AppState::DESK && state != AppState::BOOT) {
         const uint8_t t = uiDeskTimerTick(millis(), false);
         if (t) Theme::showToast(t == 1 ? "FOCUS DONE" : "BREAK OVER", t == 1 ? "Five minutes off" : "Back to it", Theme::GREEN, 5000);
@@ -15211,6 +15224,7 @@ void loop() {
                     case MeshMenuRow::SQUAD:    enterSquad(true);              break;
                     case MeshMenuRow::PHRASE:   enterMeshPhrase();             break;
                     case MeshMenuRow::NAME:     enterPhone();                  break;
+                    case MeshMenuRow::MAP:      state = AppState::SQUAD_MAP; transitionStart = now; uiSquadMapInit(*canvas); break;
                     case MeshMenuRow::BACK:     enterSettings();               break;
                     default: break;
                 }
@@ -15408,6 +15422,22 @@ void loop() {
             }
             break;
         }
+#if SQUACH_MESH
+        case AppState::SQUAD_MAP: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiSquadMapTick(t, now); Theme::drawToast(t, now); });
+            if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
+                const MapHit h = uiSquadMapHit(*canvas, tp.x, tp.y);
+                if (h != MapHit::NONE) lastTouch = now;
+                if (h == MapHit::BACK) enterMeshMenu();
+                else if (h == MapHit::SHARE) {
+                    const bool ok = SquadShare::shareSpot(now);
+                    Theme::showToast(ok ? "SPOT SENT" : "NO GPS FIX YET", ok ? "The squad gets a pin" : "Or no squad set up",
+                                     ok ? Theme::GREEN : Theme::AMBER);
+                }
+            }
+            break;
+        }
+#endif
 #if SQW_LOG_SHARE
         case AppState::LOG_SHARE: {
             // Sharing owns the screen, as an update does: no dimming and no

@@ -282,6 +282,7 @@ enum class AppState : uint8_t {
     SERIOUS_ASK      = 46, // first boot: Squachy, or SERIOUS MODE. See serious.h
     SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
     LOG_SHARE        = 52, // SHARE LOGS, from the WIFI page. See ui_logshare.h.
+    SQUAD_MAP        = 55, // SQUAD MAP, from the SQUACHMESH menu. See ui_squadmap.h.
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };
 

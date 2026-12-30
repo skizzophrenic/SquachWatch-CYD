@@ -1,5 +1,6 @@
 // SquachWatch-CYD — SquachMesh messages at runtime. See include/meshtalk.h.
 #include "meshtalk.h"
+#include "squad_share.h"
 #include "cold_ram.h"
 #include "gnss.h"
 
@@ -513,6 +514,8 @@ void deliver(const Slot& s, uint32_t now) {
         s_inbox.unknownLine = false;
         s_inbox.ctr         = base;
         memcpy(s_inbox.body, body, sizeof s_inbox.body);
+        // A shared watch, a sighting of one, a spot (squad_share.h), in words.
+        SquadShare::onText(s.mac, s.name, s_inbox.body, sizeof s_inbox.body, now);
         arrived(s, now);
         return;
     }
