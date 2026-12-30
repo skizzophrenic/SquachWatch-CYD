@@ -4,7 +4,10 @@
 #include "wio_l2.h"
 #include <Arduino.h>
 #include <Wire.h>
-#include <LovyanGFX.hpp>
+#include <string.h>
+#include <driver/spi_master.h>
+#include <esp_heap_caps.h>
+#include "frame_push.h"
 
 namespace WioL2 {
 namespace {
@@ -14,40 +17,101 @@ constexpr uint8_t TOUCH_RESET = 1, GPS_RESET = 1 << 1, AMP = 1 << 4;
 constexpr uint8_t GPS = 1 << 5, SD_POWER = 1 << 6, DIVIDER = 1 << 7;
 constexpr uint8_t POWER = GPS | SD_POWER | DIVIDER | TOUCH_RESET;
 bool up, rails;
-int16_t winX, winY, winW;
 
-class Display : public lgfx::LGFX_Device {
-    lgfx::Bus_SPI bus;
-    lgfx::Panel_NV3031B lcd;
-public:
-    Display() {
-        auto b = bus.config();
-        b.spi_host = SPI3_HOST;
-        b.spi_mode = 3;
-        b.freq_write = 40000000;
-        b.pin_sclk = 42;
-        b.pin_io0 = 41; b.pin_io1 = 40; b.pin_io2 = 39; b.pin_io3 = 38;
-        bus.config(b);
-        lcd.setBus(&bus);
-        auto p = lcd.config();
-        p.pin_cs = 46;
-        p.pin_rst = -1;
-        p.memory_width = p.panel_width = PANEL_W;
-        p.memory_height = p.panel_height = PANEL_H;
-        // p.invert does nothing on this panel: see include/panel_colors.h.
-        p.rgb_order = true;
-        p.bus_shared = false;
-        lcd.config(p);
-        setPanel(&lcd);
-    }
-    void swapColors(bool swap) {
-        auto p = lcd.config();
-        p.rgb_order = !swap;
-        lcd.config(p);
-        lcd.setRotation(0);
-    }
+// The panel, an NV3031B on a four-lane bus of its own. A command is 0x02 with
+// the register in a 24-bit address, all on one lane; pixels are 0x32 with
+// "memory write" there, and four lanes after it. The start-up sequence is
+// LovyanGFX's (Panel_NV3031B, FreeBSD licence, (c) its authors), which drove
+// this panel here until 2026-12-30. Its sender stood and watched the wire, on
+// the core that draws; this one queues a piece and sleeps until it has gone.
+constexpr int IO_CS = 46, IO_CLK = 42, IO_D0 = 41, IO_D1 = 40, IO_D2 = 39, IO_D3 = 38;
+constexpr int QSPI_HZ = 40000000;
+constexpr size_t MAX_PIXELS = 0x4000, FILL_PX = 512;
+constexpr uint8_t PAUSE = 0x80;                 // or'ed into the count: milliseconds to wait follow the bytes
+const uint8_t INIT[] = {
+    0xFD, 2, 0x06, 0x08,
+    0x60, 1, 0x0C,
+    0x61, 2, 0x07, 0x04,
+    0xB4, 1, 0x01,
+    0xB1, 3, 0x0F, 0x02, 0x03,
+    0xB5, 4, 0x02, 0x02, 0x0A, 0x14,
+    0xB6, 5, 0x44, 0x01, 0x9F, 0x00, 0x02,
+    0xDF, 1, 0x11,
+    0x67, 1, 0x21,
+    0x68, 4, 0x90, 0x4F, 0x27, 0x21,
+    0xE1, 2, 0x20, 0x69,
+    0xE4, 2, 0x69, 0x20,
+    0xE2, 6, 0x10, 0x12, 0x12, 0x30, 0x39, 0x3F,
+    0xE5, 6, 0x3F, 0x33, 0x2D, 0x12, 0x12, 0x10,
+    0xE0, 8, 0x06, 0x06, 0x0B, 0x12, 0x11, 0x11, 0x0E, 0x19,
+    0xE3, 8, 0x19, 0x13, 0x14, 0x14, 0x14, 0x12, 0x08, 0x05,
+    0xE6, 2, 0x00, 0xFF,
+    0xE7, 6, 0x01, 0x04, 0x03, 0x03, 0x00, 0x12,
+    0xE8, 3, 0x00, 0x70, 0x00,
+    0xEC, 1, 0x54,
+    0xFD, 2, 0xFA, 0xFC,
+    0x3A, 1, 0x55,                              // 16-bit colour
+    0x11, 0 | PAUSE, 100,                       // awake
+    0x29, 1, 0x00,                              // on, with the empty byte this chip wants after it
 };
-Display screen;
+spi_device_handle_t dev = nullptr;
+spi_transaction_ext_t tx;                       // the one piece on the wire
+bool inFlight = false;
+uint16_t* fillRun = nullptr;
+int16_t winX0, winX1, winY;
+
+void landed() {
+    if (!inFlight) return;
+    spi_transaction_t* done = nullptr;
+    spi_device_get_trans_result(dev, &done, portMAX_DELAY);
+    inFlight = false;
+}
+void reg(uint8_t r, const uint8_t* data = nullptr, size_t len = 0) {
+    if (!dev) return;
+    landed();
+    spi_transaction_ext_t t;
+    memset(&t, 0, sizeof t);
+    t.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
+    t.base.cmd = 0x02; t.base.addr = (uint32_t)r << 8;
+    t.command_bits = 8; t.address_bits = 24;
+    uint8_t tmp[12];                            // INIT is in flash, where DMA can't read
+    if (len) {
+        if (len > sizeof tmp) len = sizeof tmp;
+        memcpy(tmp, data, len);
+        t.base.tx_buffer = tmp; t.base.length = 8 * len;
+    }
+    spi_device_polling_transmit(dev, &t.base);
+}
+void span(uint8_t r, int16_t a, int16_t b) {
+    const uint8_t v[4] = { (uint8_t)(a >> 8), (uint8_t)a, (uint8_t)(b >> 8), (uint8_t)b };
+    reg(r, v, 4);
+}
+bool panelUp() {
+    spi_bus_config_t bus;
+    memset(&bus, 0, sizeof bus);
+    bus.mosi_io_num = IO_D0; bus.miso_io_num = IO_D1; bus.sclk_io_num = IO_CLK;
+    bus.quadwp_io_num = IO_D2; bus.quadhd_io_num = IO_D3;
+    bus.data4_io_num = bus.data5_io_num = bus.data6_io_num = bus.data7_io_num = -1;
+    bus.max_transfer_sz = MAX_PIXELS * 2 + 8;
+    bus.flags = SPICOMMON_BUSFLAG_MASTER | SPICOMMON_BUSFLAG_GPIO_PINS | SPICOMMON_BUSFLAG_QUAD;
+    esp_err_t e = spi_bus_initialize(SPI3_HOST, &bus, SPI_DMA_CH_AUTO);
+    if (e != ESP_OK) { Serial.printf("[wio] the panel's bus would not start: %d\n", (int)e); return false; }
+    spi_device_interface_config_t d;
+    memset(&d, 0, sizeof d);
+    d.mode = 3; d.clock_speed_hz = QSPI_HZ; d.spics_io_num = IO_CS;
+    d.flags = SPI_DEVICE_HALFDUPLEX; d.queue_size = 2;
+    e = spi_bus_add_device(SPI3_HOST, &d, &dev);
+    if (e != ESP_OK) { dev = nullptr; Serial.printf("[wio] the panel would not add: %d\n", (int)e); return false; }
+    fillRun = (uint16_t*)heap_caps_malloc(FILL_PX * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    reg(0x00);                                  // a nothing first: it settles the bus
+    for (size_t i = 0; i < sizeof INIT;) {
+        const uint8_t r = INIT[i], n = INIT[i + 1] & ~PAUSE; const bool pause = INIT[i + 1] & PAUSE;
+        reg(r, INIT + i + 2, n);
+        i += 2 + n;
+        if (pause) delay(INIT[i++]);
+    }
+    return fillRun != nullptr;
+}
 
 bool wr(uint8_t addr, uint8_t reg, uint8_t value) {
     Wire.beginTransmission(addr);
@@ -80,8 +144,8 @@ bool begin() {
         if (!wr(LIGHT, 0x14 + i, 200) || !wr(LIGHT, 0x18 + i, 0)) return false;
     }
     if (!wr(LIGHT, 2, 0x0f) || !wr(LIGHT, 0x0f, 0x55)) return false;
-    up = screen.init();
-    screen.setRotation(0); // FramePush rotates into native panel coordinates.
+    up = panelUp();
+    colorOrder(false);     // upright: FramePush turns the picture into the panel's own coordinates
     Serial.printf("[wio] NV3031B %s\n", up ? "ready" : "init failed");
     return up;
 }
@@ -120,7 +184,7 @@ uint16_t batteryMv() {
 }
 void sleep() {
     if (!rails) return;
-    if (up) screen.sleep();
+    if (up) reg(0x10);
     backlight(0);
     wr(LIGHT, 0, 0);
     wr(EXIO, 3, 0);
@@ -128,29 +192,60 @@ void sleep() {
     rails = up = false;
 }
 void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t c) {
-    if (up) screen.fillRect(x, y, w, h, c);
+    if (!up || w <= 0 || h <= 0) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > PANEL_W) w = PANEL_W - x;
+    if (y + h > PANEL_H) h = PANEL_H - y;
+    if (w <= 0 || h <= 0) return;
+    landed();
+    const int some = (int)w * h < (int)FILL_PX ? w * h : FILL_PX;
+    for (int i = 0; i < some; i++) fillRun[i] = (uint16_t)(c << 8 | c >> 8);
+    setWindow(x, y, x + w - 1, y + h - 1);
+    for (const int rows = FILL_PX / w; h > 0; h -= rows) queuePixels(fillRun, (size_t)w * (h < rows ? h : rows), false);
+    landed();
 }
-void invert(bool on) { if (up) screen.invertDisplay(on); }
-void colorOrder(bool swap) { if (up) screen.swapColors(swap); }
+void invert(bool on) { if (up) reg(on ? 0x21 : 0x20); }
+void colorOrder(bool swap) {
+    const uint8_t v = swap ? 0xC8 : 0xC0;
+    if (up) reg(0x36, &v, 1);
+}
 
 void setWindow(int16_t x, int16_t y, int16_t right, int16_t) {
-    winX = x; winY = y; winW = right - x + 1;
+    winX0 = x; winX1 = right; winY = y;
+    if (up) span(0x2A, x, right);
 }
+// Whole rows of the window, from memory DMA can read. Each piece names the rows
+// it goes to, and it is on its way when this returns: wait() before the memory
+// is used again.
 bool queuePixels(const uint16_t* wire, size_t count, bool) {
-    if (!up || winW <= 0 || count % winW) return false;
-    const int rows = count / winW;
-    // By DMA: without it the library feeds the wire by hand, 64 bytes at a time,
-    // and the wire stood idle for two thirds of a frame.
-    screen.pushImageDMA(winX, winY, winW, rows, reinterpret_cast<const lgfx::swap565_t*>(wire));
+    const int w = winX1 - winX0 + 1;
+    if (!up || w <= 0 || !count || count % w || count > MAX_PIXELS) return false;
+    const int rows = count / w;
+    span(0x2B, winY, winY + rows - 1);
+    reg(0x2C);
     winY += rows;
-    return true;
+    memset(&tx, 0, sizeof tx);
+    tx.base.flags = SPI_TRANS_MODE_QIO | SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
+    tx.base.cmd = 0x32; tx.base.addr = 0x2C00;
+    tx.command_bits = 8; tx.address_bits = 24;
+    tx.base.tx_buffer = wire; tx.base.length = count * 16;
+    const esp_err_t e = spi_device_queue_trans(dev, &tx.base, portMAX_DELAY);
+    if (e != ESP_OK) { Serial.printf("[wio] the panel's queue: %d\n", (int)e); return false; }
+    return inFlight = true;
 }
+void wait() { landed(); }
+// A landscape frame, a row of the panel at a time: for when the push can't.
 void pushFallback(const uint8_t* rgb332, int width, int height) {
     if (!up || !rgb332 || width != PANEL_H || height != PANEL_W) return;
-    screen.setRotation(1);
-    screen.pushImage(0, 0, width, height, reinterpret_cast<const lgfx::rgb332_t*>(rgb332));
-    screen.setRotation(0);
+    landed();
+    setWindow(0, 0, PANEL_W - 1, PANEL_H - 1);
+    for (int py = 0; py < PANEL_H; py++) {
+        landed();
+        for (int px = 0; px < PANEL_W; px++) fillRun[px] = FramePush::rgb332Wire(rgb332[(PANEL_W - 1 - px) * width + py]);
+        queuePixels(fillRun, PANEL_W, false);
+    }
+    landed();
 }
-void wait() {} // pushImage completes each chunk before returning.
 } // namespace WioL2
 #endif

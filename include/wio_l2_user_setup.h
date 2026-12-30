@@ -1,4 +1,4 @@
-// TFT_eSPI supplies the application canvas and fonts. LovyanGFX drives QSPI.
+// TFT_eSPI supplies the application canvas and fonts. src/wio_l2.cpp drives the panel.
 #pragma once
 #define USER_SETUP_INFO "SquachWatch / Wio Tracker L2 Pro"
 #define ST7789_DRIVER
