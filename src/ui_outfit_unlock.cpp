@@ -6,12 +6,23 @@
 #include "squachy.h"
 #include "detection.h"
 #include <Arduino.h>
+#include <stdio.h>
 
 static uint8_t  s_outfitIdx = 0;
 static uint32_t s_openedAt  = 0;
 // Which card this is. Everything structural below is shared; only the
 // headline, what stands on the stage, and the footer line differ.
 static bool     s_petCard   = false;
+// Several outfits on one card (Squachy::outfitUnlockBatch), shown in
+// turn, BATCH_STEP_MS each.
+static uint8_t  s_batch[12];
+static uint8_t  s_batchN = 1;
+static const uint32_t BATCH_STEP_MS = 1400;
+// The outfit on show right now: the card's own, or the batch's turn.
+static uint8_t shownOutfit(uint32_t now) {
+    if (s_batchN <= 1) return s_outfitIdx;
+    return s_batch[((now - s_openedAt) / BATCH_STEP_MS) % s_batchN];
+}
 
 // Long enough that a touch still settling from whatever screen was up
 // when this opened cannot dismiss it, short enough that a player who
@@ -34,11 +45,13 @@ static void openCard(TFT_eSPI& t) {
 void uiOutfitUnlockInit(TFT_eSPI& t, uint8_t outfitIdx) {
     s_outfitIdx = outfitIdx;
     s_petCard   = false;
+    s_batchN    = Squachy::outfitUnlockBatch(s_batch, sizeof s_batch);
     openCard(t);
 }
 
 void uiPetUnlockInit(TFT_eSPI& t) {
     s_petCard = true;
+    s_batchN  = 1;
     openCard(t);
 }
 
@@ -244,7 +257,7 @@ void uiOutfitUnlockTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
         // new costume without switching the player into it. Cleared
         // immediately after -- leaving it set would take over every
         // other screen that draws him.
-        Squachy::setOutfitPreview((int8_t)s_outfitIdx);
+        Squachy::setOutfitPreview((int8_t)shownOutfit(now));
         Squachy::drawWaving(t, w / 2, footerTop - 4, now, scale, nullptr, false, 0);
         Squachy::setOutfitPreview(-1);
     }
@@ -255,13 +268,23 @@ void uiOutfitUnlockTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng) {
     // this moment -- SettingsRow::PET is skipped entirely while the pet is
     // locked, so earning it makes a new row appear with nothing to say so.
     const char* name = s_petCard ? (SQW_GRID ? "SETTINGS > SQUACHY" : "SETTINGS > PET")
-                                 : Squachy::outfitNameAt(s_outfitIdx);
+                                 : Squachy::outfitNameAt(shownOutfit(now));
     t.setTextSize(2);
     t.setTextColor(Theme::VAPOR_YELLOW);
     int nw = t.textWidth(name);
     t.setCursor((w - nw) / 2, footerTop + 2);
     t.print(name);
 
+    // A batch says how many came.
+    if (s_batchN > 1) {
+        char line[48];
+        snprintf(line, sizeof line, "%u NEW OUTFITS", (unsigned)s_batchN);
+        Theme::bodyFontOn(t);
+        t.setTextColor(Theme::VAPOR_PINK);
+        t.setCursor((w - t.textWidth(line)) / 2, footerTop + 22);
+        t.print(line);
+        Theme::bodyFontOff(t);
+    } else
     // Blinks, so it reads as a prompt rather than a label.
     if (((now / 500) % 2) == 0) {
 #if defined(SQW_SMALL)
