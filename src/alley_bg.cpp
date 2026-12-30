@@ -400,7 +400,8 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
 #endif
     const uint8_t* lut = dimLut();
 #if defined(ARDUINO_ARCH_ESP32)
-    FramePush::busLock();
+    const bool card = !s_ram;      // out of memory it needs no bus, and the last frame may still be going out on it
+    if (card) FramePush::busLock();
 #endif
     uint8_t rows[12 * FR];
     const uint32_t base = s_frOff + (uint32_t)f * FR_BYTES;
@@ -429,7 +430,7 @@ bool paint(TFT_eSPI& t, uint8_t f, int feetX, int feetY, int size, bool mirror,
         }
     }
 #if defined(ARDUINO_ARCH_ESP32)
-    FramePush::busUnlock();
+    if (card) FramePush::busUnlock();
 #endif
     failed(ok);
     return ok;
@@ -451,7 +452,8 @@ bool drawScene(TFT_eSPI& t, int yTop, int yBottom, int floor) {
     if (yBottom > t.height()) yBottom = t.height();
     const uint8_t* lut = dimLut();
 #if defined(ARDUINO_ARCH_ESP32)
-    FramePush::busLock();
+    const bool card = !s_ram;      // out of memory it needs no bus, and the last frame may still be going out on it
+    if (card) FramePush::busLock();
 #endif
     bool ok = srcOpen();
 #if SQW_ALLEY_BIG
@@ -519,7 +521,7 @@ bool drawScene(TFT_eSPI& t, int yTop, int yBottom, int floor) {
         }
     }
 #if defined(ARDUINO_ARCH_ESP32)
-    FramePush::busUnlock();
+    if (card) FramePush::busUnlock();
 #endif
     failed(ok);
     return ok;
