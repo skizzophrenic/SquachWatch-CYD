@@ -942,7 +942,12 @@ static uint32_t s_lap = 0;                               // us from one refresh 
 static uint32_t s_patience = SQW_TILE_DMA ? 14000 : 9000;   // us a push may stand and wait, all told (in a task of its own it costs little)
 static const int32_t BEAM_LINES = MAX_ROWS + 4, BEAM_LEAD = 16;   // four are not seen; how far off is off
 #if SQW_TILE_DMA
-static const uint32_t TILE_US = 2048 / WIRE_MHZ + 1, WINDOW_US = 40;   // both measured on the S3
+static const uint32_t TILE_US = 2048 / WIRE_MHZ + 1, WINDOW_US =   // both measured on the boards
+#if defined(NM_CYD_C5)
+    60;
+#else
+    40;
+#endif
 #elif defined(SPI_FREQUENCY)
 static const uint32_t TILE_US = 2048 / (SPI_FREQUENCY / 1000000) + 1, WINDOW_US = 10;
 #else
