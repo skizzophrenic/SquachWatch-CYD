@@ -8627,6 +8627,10 @@ static void spectrumStrip(int x, int y, int w, int n, uint16_t* px) {
     SET_PERI_REG_MASK(SPI_DMA_CONF_REG(SPI_PORT), SPI_OUT_DATA_BURST_EN | SPI_OUTDSCR_BURST_EN);
     WRITE_PERI_REG(SPI_DMA_OUT_LINK_REG(SPI_PORT), ((uint32_t)list & SPI_OUTLINK_ADDR) | SPI_OUTLINK_START);
     WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), (uint32_t)w * n * 16 - 1);
+    // Not before the first of it is here (bit 30: its 64 bytes are full). The wire
+    // does not wait, and what comes late lands a few dots to the side: one dot in
+    // three was in the wrong place, 2026-12-29, read back from the panel.
+    for (int i = 0; i < 400 && !(READ_PERI_REG(SPI_DMA_RSTATUS_REG(SPI_PORT)) & 1u << 30); i++) {}
     SET_PERI_REG_MASK(SPI_CMD_REG(SPI_PORT), SPI_USR);
 }
 // Which line the panel is refreshing: 0 to 479 along its long side, then a few
