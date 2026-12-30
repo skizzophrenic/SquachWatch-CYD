@@ -8650,7 +8650,7 @@ static int panelLine() {
 static int beamAt() { return panelLine() * SPEC_REFRESH / 484; }
 static int beamUntil(int p) {
     spectrumFlush();
-    int from = s_beam.early[p] + 350, to = SPEC_REFRESH - s_beam.late[p] - 350; if (from < 0) from = 0;
+    int from = s_beam.early[p] + 400, to = SPEC_REFRESH - s_beam.late[p] - 400; if (from < 0) from = 0;
     if (to < from) return 0;                             // too much for two refreshes: nothing to wait for
     const int at = beamAt();
     return at < from ? from - at : at > to ? SPEC_REFRESH - at + from : 0;
@@ -8664,7 +8664,7 @@ static bool beamStart(int p) {
 }
 static void beamStop() {
     spectrumFlush();
-    auto learn = [](int16_t& was, int now) { was = (int16_t)(now > was ? now : was + (now - was) / 8); };      // up at once, down slowly
+    auto learn = [](int16_t& was, int now) { was = (int16_t)(now > was ? now : was + (now - was) / 32); };     // up at once, down slowly
     if (s_beam.lateNow > -SPEC_REFRESH) {                // (nothing had changed: nothing to learn)
         s_beam.parts++; if (s_beam.at < s_beam.earlyNow || s_beam.at > SPEC_REFRESH - s_beam.lateNow) s_beam.torn++;
         learn(s_beam.late[s_beam.part], s_beam.lateNow); learn(s_beam.early[s_beam.part], s_beam.earlyNow);

@@ -653,6 +653,9 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, const SpectrumBeam*
         }
         if (++K->next >= i) K->next = 0;
     };
+    // Squachy is drawn before anything is under way: in the middle of a part it
+    // would hold that up, one time in two. (Kept by halves he takes as long every time.)
+    if (nb && (V.page == CITY || V.page == WAVE) && G && G->spr && G->kw == G->w && G->kh == G->h) guyReady(G->scale, G->pose);
     // Whichever can go now goes, and the words fill in a wait.
     bool left = true;
     for (int todo = (1 << nb) - 1; todo || left;) {
