@@ -8571,10 +8571,11 @@ static void tab5RadioUpdatePrompt(const char* wants = nullptr) {   // the screen
 }
 #endif
 
-#if defined(CYD35)
-// Which line the panel is refreshing: 0 to 479 along its long side, then a few
-// that are not seen. (Measured 2026-12-29: 484 lines, 17.15 ms, and 36 us to
-// ask at 16 MHz. At 6 MHz the answer comes back wrong.)
+#if SQW_PUSH_BEAM
+// Which line the panel is refreshing, along its long side, then a few that are
+// not seen. (Measured on the 3.5", 2026-12-29: 484 lines, 17.15 ms, and 36 us to
+// ask at 16 MHz. At 6 MHz the answer comes back wrong. The day after, 324 lines:
+// the 2.8" Freenove S3 11.82 ms, the Marauder V8 8.76.)
 static int panelLine() {
     SPIClass& bus = tft.getSPIinstance();
     bus.beginTransaction(SPISettings(16000000, MSBFIRST, SPI_MODE0));
@@ -9536,7 +9537,7 @@ void setup() {
     // Builds a 512-byte lookup table and nothing else; it touches no bus
     // and can go anywhere after the display is up.
     FramePush::begin();
-#if defined(CYD35)
+#if SQW_PUSH_BEAM
     FramePush::beamBegin(panelLine);
 #endif
 #if SQW_LOOK_TABLE && !SQW_FRAME_PUSH

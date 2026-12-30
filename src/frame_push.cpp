@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "serious.h"
 #include "frame_push.h"
 #if defined(MEOWKIT)
@@ -12,8 +13,13 @@
 #endif
 #if defined(NM_CYD_C5) || SQW_PUSH_DMA_ONLY
 #include <esp_heap_caps.h>
+#if !defined(SQW_PUSH_PANEL_TEST)
 #include <driver/spi_master.h>
+#endif
 #include <string.h>
+#endif
+#if SQW_TILE_DMA && !defined(SQW_PUSH_PANEL_TEST)
+#include <esp_timer.h>
 #endif
 #if SQW_PUSH_QSPI
 #if defined(WS_S3_AMOLED175)
@@ -146,26 +152,38 @@ static void filmTake() {
 }
 static inline bool filmRow(int32_t ly) { return s_film.pix && ly >= s_film.y0 && ly < s_film.y0 + s_film.dh; }
 // Rows [ly, ly + n) of a w-wide frame, converted into b: the film's pixels
-// where the frame holds the key.
-static void filmPatchRows(uint16_t* b, const uint8_t* p, int32_t w, int32_t ly, int32_t n) {
+// where the frame holds the key. Or `across` columns of them from lx on, p and
+// b then starting there too.
+static void filmPatchRows(uint16_t* b, const uint8_t* p, int32_t w, int32_t ly, int32_t n, int32_t lx = 0, int32_t across = 0) {
     const Film16& f = s_film;
     if (!f.pix) return;
-    const int32_t xa = f.x0 < 0 ? 0 : f.x0, xb = f.x0 + f.dw > w ? w : f.x0 + f.dw;
+    if (!across) across = w;
+    const int32_t xa = std::max<int32_t>(f.x0 - lx, 0), xb = std::min<int32_t>(f.x0 + f.dw - lx, across);
     if (xb <= xa) return;
     for (int32_t i = 0; i < n; i++) {
         const int32_t fy = ly + i - f.y0;
         if (fy < 0 || fy >= f.dh) continue;
         const uint16_t* srow = f.pix + (size_t)s_filmRow[fy] * f.sw;
         const uint8_t* s = p + (size_t)i * w;
-        uint16_t* d = b + (size_t)i * w;
-        for (int32_t x = xa; x < xb; x++) if (s[x] == FILM_KEY) d[x] = srow[s_filmCol[x - f.x0]];
+        uint16_t* d = b + (size_t)i * across;
+        for (int32_t x = xa; x < xb; x++) if (s[x] == FILM_KEY) d[x] = srow[s_filmCol[x + lx - f.x0]];
     }
 }
+#if SQW_TILE_DMA
+// The tiles it covers of a block of eight rows, a bit each.
+static uint32_t filmTiles(int32_t block) {
+    const Film16& f = s_film;
+    if (!f.pix || (block + 1) * TILE_H <= f.y0 || block * TILE_H >= f.y0 + f.dh || f.x0 + f.dw <= 0) return 0;
+    const int32_t a = std::max<int32_t>(f.x0, 0) / TILE_W, e = std::min<int32_t>((f.x0 + f.dw + TILE_W - 1) / TILE_W, 31);
+    return a < e ? (1u << e) - (1u << a) : 0;
+}
+#endif
 #else
+static inline uint32_t filmTiles(int32_t) { return 0; }
 void setFilm(const Film16&) {}
 static inline void filmTake() {}
 static inline bool filmRow(int32_t) { return false; }
-static inline void filmPatchRows(uint16_t*, const uint8_t*, int32_t, int32_t, int32_t) {}
+static inline void filmPatchRows(uint16_t*, const uint8_t*, int32_t, int32_t, int32_t, int32_t = 0, int32_t = 0) {}
 #endif
 #if !SQW_PUSH_TILES
 static uint32_t s_frameNo = 0;
@@ -287,7 +305,8 @@ static inline uint32_t rowHash(const uint8_t* row, int32_t w) {
     #define SQW_SPI_LATCH() do { } while (0)
 #endif
 
-#if SQW_PUSH_TILES
+#if SQW_TILE_DMA      // by DMA: rectOut(), further down
+#elif SQW_PUSH_TILES
 // A rectangle of the frame, already inside its window: `across` tiles wide,
 // `lines` rows (a multiple of eight), the frame `stride` pixels wide. In bursts
 // of two tile widths, the next converting while the one before is on the wire;
@@ -315,6 +334,13 @@ static void pushTiles(const uint8_t* line, int32_t stride, uint32_t across, uint
     }
     while (READ_PERI_REG(SPI_CMD_REG(SPI_PORT)) & SPI_USR) {}
 }
+// Tiles of the frame at `src`, which stands at x, y: `across` by `down` from tx, ty.
+static void rectOut(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t x, int32_t y, int32_t tx, int32_t ty, int32_t across, int32_t down) {
+    tft.setAddrWindow(x + tx * TILE_W, y + ty * TILE_H, across * TILE_W, down * TILE_H);
+    WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), 511);
+    pushTiles(src + (size_t)ty * TILE_H * w + tx * TILE_W, w, (uint32_t)across, (uint32_t)(down * TILE_H));
+}
+static inline uint32_t wireAt() { return micros(); }      // when the wire is free: this push waits for it
 #else
 // 32 pixels into 16 words, in the order the FIFO sends them: two pixels per
 // word, the first pixel in the low half.
@@ -678,6 +704,70 @@ static void dmaLetGo() {
     SQW_SPI_LATCH();
 }
 #endif
+#if SQW_TILE_DMA
+// ---- tiles by DMA ----
+// The next piece is made ready while the one before is on the wire, also from
+// one rectangle to the next; only the window has to wait for it.
+#if defined(SQW_C5_DMA_HZ)
+static const uint32_t WIRE_MHZ = SQW_C5_DMA_HZ / 1000000;
+#else
+static const uint32_t WIRE_MHZ = SPI_FREQUENCY / 1000000;
+#endif
+static spi_transaction_t s_tileTr[2];
+static uint8_t  s_tileK = 0;
+static bool     s_tileOut = false;                        // one is on the wire
+static uint32_t s_tileEnds = 0;                           // and will be off it then
+static void tileIn(bool registers) {
+    if (s_tileOut) {
+        spi_transaction_t* done = nullptr;
+        spi_device_get_trans_result(dmaHAL, &done, portMAX_DELAY);
+        s_tileOut = false;
+    }
+#if defined(NM_CYD_C5)
+    if (registers) dmaLetGo();                            // before the library writes one again
+#else
+    (void)registers;
+#endif
+}
+static inline uint32_t wireAt() {
+    const uint32_t t = micros();
+    return s_tileOut && (int32_t)(s_tileEnds - t) > 0 ? s_tileEnds : t;
+}
+static void rectOut(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t x, int32_t y, int32_t tx, int32_t ty, int32_t across, int32_t down) {
+    const int32_t px = tx * TILE_W, pw = across * TILE_W, most = s_bounceW * CHUNK_ROWS / pw;
+    int32_t py = ty * TILE_H, rows = down * TILE_H;
+    const uint8_t* p = src + (size_t)py * w + px;
+    for (bool first = true; rows > 0 && s_dmaState > 0; first = false) {
+        const int32_t n = rows < most ? rows : most;
+        uint16_t* const b = s_bounce[s_tileK & 1];
+        uint32_t* b4 = (uint32_t*)b;
+        for (int32_t r = 0; r < n; r++) {
+            const uint32_t* p4 = (const uint32_t*)(p + (size_t)r * w);
+            for (int32_t i = 0; i < pw; i += 4) {
+                const uint32_t v = *p4++;
+                b4[0] = (uint32_t)s_lut[v & 0xff]         | ((uint32_t)s_lut[(v >> 8) & 0xff] << 16);
+                b4[1] = (uint32_t)s_lut[(v >> 16) & 0xff] | ((uint32_t)s_lut[v >> 24] << 16);
+                b4 += 2;
+            }
+        }
+        filmPatchRows(b, p, w, py, n, px, pw);
+        tileIn(first);
+        if (first) tft.setAddrWindow(x + px, y + py, pw, rows);
+        spi_transaction_t& t = s_tileTr[s_tileK & 1];
+        memset(&t, 0, sizeof t);
+        t.tx_buffer = b;
+        t.length    = (size_t)n * pw * 16;
+        s_tileEnds  = micros() + (uint32_t)t.length / WIRE_MHZ;
+        if (spi_device_queue_trans(dmaHAL, &t, portMAX_DELAY) != ESP_OK) {
+            Serial.println("[push] DMA queue failed; the plain push takes over");
+            s_dmaState = -1;
+            return;
+        }
+        s_tileOut = true; s_tileK++;
+        p += (size_t)n * w; py += n; rows -= n;
+    }
+}
+#else
 static void busStepAside();   // below, with the bus mutex it hands over
 static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t rows, int32_t ly) {
     (void)tft;
@@ -745,6 +835,7 @@ static int32_t pushRowsDma(TFT_eSPI& tft, const uint8_t* p, int32_t w, int32_t r
     // so its register-fed writes work again without any help from here.
     return pushed;
 }
+#endif  // SQW_TILE_DMA
 #endif  // !SQW_PUSH_QSPI
 #endif  // SQW_PUSH_DMA
 
@@ -848,14 +939,17 @@ void stripWait(TFT_eSPI& tft) {
 // This way it is 0 to 1, for one to four milliseconds of standing and waiting.
 static int    (*s_line)() = nullptr;
 static uint32_t s_lap = 0;                               // us from one refresh to the next
-static uint32_t s_patience = 9000;                       // us a push may stand and wait, all told
-static const int32_t BEAM_LINES = 484, BEAM_LEAD = 16;   // the ones not seen included; how far off is off
-#if defined(SPI_FREQUENCY)
-static const uint32_t TILE_US = 2048 / (SPI_FREQUENCY / 1000000) + 1;
+static uint32_t s_patience = SQW_TILE_DMA ? 14000 : 9000;   // us a push may stand and wait, all told (in a task of its own it costs little)
+static const int32_t BEAM_LINES = MAX_ROWS + 4, BEAM_LEAD = 16;   // four are not seen; how far off is off
+#if SQW_TILE_DMA
+static const uint32_t TILE_US = 2048 / WIRE_MHZ + 1, WINDOW_US = 30;
+#elif defined(SPI_FREQUENCY)
+static const uint32_t TILE_US = 2048 / (SPI_FREQUENCY / 1000000) + 1, WINDOW_US = 10;
 #else
-static const uint32_t TILE_US = 27;
+static const uint32_t TILE_US = 27, WINDOW_US = 10;
 #endif
-static const uint32_t WINDOW_US = 10;
+// The most slices there are across the refresh's way: the 2.8" ones upright have forty blocks.
+static const int32_t SLICES = SQW_TILE_DMA ? 40 : 32;
 
 bool beamBegin(int (*line)()) {
     uint32_t sum = 0;
@@ -864,7 +958,7 @@ bool beamBegin(int (*line)()) {
         const int b = line(); const uint32_t us = micros() - t;
         const int went = (b - a + BEAM_LINES) % BEAM_LINES;
         const uint32_t lap = went ? us * BEAM_LINES / went : 0;
-        if (a >= BEAM_LINES || b >= BEAM_LINES || lap < 12000 || lap > 25000) { Serial.println("[push] the panel does not say where its refresh is"); return false; }
+        if (a >= BEAM_LINES || b >= BEAM_LINES || lap < 7500 || lap > 25000) { Serial.println("[push] the panel does not say where its refresh is"); return false; }
         sum += lap;
     }
     s_lap = sum / 3; s_line = line;
@@ -877,10 +971,10 @@ struct Beam {
     TFT_eSPI& tft; const uint8_t* src; int32_t w, x, y;
     bool lie, back; int32_t n, per, base;                // slices across the refresh's way, `per` lines each
     uint32_t since, at;                                  // when it was asked, and where it was (us into the refresh)
-    uint32_t left[32], thing[32], best[32];              // a bit for each square of a slice
+    uint32_t left[SLICES], thing[SLICES], best[SLICES];  // a bit for each square of a slice
     uint32_t patience;
 
-    uint32_t now() const { return (at + (micros() - since)) % s_lap; }
+    uint32_t now() const { return (at + (wireAt() - since)) % s_lap; }
     int32_t  comes(int32_t i) const { return (base + i * per) * (int32_t)s_lap / BEAM_LINES; }          // the refresh reaches slice i
     int32_t  gone(int32_t i) const { return comes(i + 1) + BEAM_LEAD * (int32_t)s_lap / BEAM_LINES; }   // and is well past it
     static uint32_t cost(uint32_t m) { return __builtin_popcount(m) * TILE_US + __builtin_popcount(m & ~(m << 1)) * WINDOW_US; }
@@ -907,16 +1001,13 @@ struct Beam {
         while (m) {
             const int32_t r0 = __builtin_ctz(m), r1 = r0 + __builtin_ctz(~(m >> r0));
             m &= r1 > 31 ? 0u : ~0u << r1;
-            const int32_t tx = lie ? o : r0, ty = lie ? r0 : o, across = lie ? 1 : r1 - r0, down = lie ? r1 - r0 : 1;
-            tft.setAddrWindow(x + tx * TILE_W, y + ty * TILE_H, across * TILE_W, down * TILE_H);
-            WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), 511);
-            pushTiles(src + (size_t)ty * TILE_H * w + tx * TILE_W, w, (uint32_t)across, (uint32_t)(down * TILE_H));
+            rectOut(tft, src, w, x, y, lie ? o : r0, lie ? r0 : o, lie ? 1 : r1 - r0, lie ? r1 - r0 : 1);
         }
     }
     // One thing, begun when the refresh is at t0: how long it would have to stand and
     // wait (go = false; `late` if the next refresh would catch it all the same), or out it goes.
     int32_t run(const uint32_t* m, int32_t a, int32_t e, int32_t t0, bool go, bool wait, bool& late) {
-        const uint32_t began = micros();
+        const uint32_t began = wireAt();
         int32_t all = 0; for (int32_t i = a; i <= e; i++) all += cost(m[i]);
         // Done before the refresh is there, this one or, once it is past, the next?
         const int32_t until = comes(a) > t0 ? comes(a) - t0 : t0 >= gone(e) ? (int32_t)s_lap - t0 + comes(a) : 0;
@@ -927,7 +1018,7 @@ struct Beam {
         int32_t before = a, stood = 0, t = 0; const int32_t passed = on;
         if (free) { before = passed; on = a; }
         while (on <= e || before < passed) {
-            if (go) t = (int32_t)(micros() - began);
+            if (go) t = (int32_t)(wireAt() - began);
             int32_t i;
             if (on <= e && (free || t0 + t >= gone(on))) i = on++;
             else if (before < passed) i = before++;                // behind it there is time
@@ -943,10 +1034,25 @@ struct Beam {
         }
         return stood;
     }
+#if SQW_TILE_DMA
+    // Asleep, the drawing has the core; the last stretch awake, to be on time.
+    static void stand(uint32_t since, int32_t us) {
+        static SemaphoreHandle_t up = nullptr; static esp_timer_handle_t clock = nullptr;
+        if (!clock) {
+            up = xSemaphoreCreateBinary();
+            esp_timer_create_args_t a = {}; a.callback = [](void*) { xSemaphoreGive(up); }; a.name = "beam";
+            if (!up || esp_timer_create(&a, &clock) != ESP_OK) clock = nullptr;
+        }
+        const int32_t more = us - (int32_t)(micros() - since) - 60;
+        if (clock && more > 100 && esp_timer_start_once(clock, more) == ESP_OK) xSemaphoreTake(up, pdMS_TO_TICKS(40));
+        while ((int32_t)(micros() - since) < us) {}
+    }
+#else
     static void stand(uint32_t since, int32_t us) {
         while ((int32_t)(micros() - since) < us - 1200) delay(1);
         while ((int32_t)(micros() - since) < us) {}
     }
+#endif
     // So much of it that it has to begin with the refresh: how long until the next.
     int32_t next(int32_t a, int32_t t0) const { return (int32_t)s_lap - t0 + comes(a) + 100; }
     int32_t waits(int32_t a, int32_t e) {
@@ -963,7 +1069,7 @@ struct Beam {
     }
     void all() {
         for (;;) {
-            uint32_t todo[32]; bool any = false; int32_t least = 0x7fffffff, ba = 0, be = 0;
+            uint32_t todo[SLICES]; bool any = false; int32_t least = 0x7fffffff, ba = 0, be = 0;
             memcpy(todo, left, sizeof todo);
             for (;;) {
                 int32_t i = 0; while (i < n && !todo[i]) i++;
@@ -985,9 +1091,9 @@ struct Beam {
 }
 // The changed squares of a frame, `mask` as nextTileRect() has it.
 static void pushRound(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t x, int32_t y, const uint32_t* mask, int32_t blocks, int32_t tw, int at) {
-    Beam v = { tft, src, w, x, y, w > 320, tft.getRotation() >= 2, 0, 0, 0, micros(), (uint32_t)at * s_lap / BEAM_LINES, {}, {}, {}, s_patience };
+    Beam v = { tft, src, w, x, y, w == MAX_ROWS, tft.getRotation() >= 2, 0, 0, 0, micros(), (uint32_t)at * s_lap / BEAM_LINES, {}, {}, {}, s_patience };
     v.n = v.lie ? tw : blocks; v.per = v.lie ? TILE_W : TILE_H;
-    v.base = v.lie ? x : y; if (v.back) v.base = 480 - v.base - v.n * v.per;
+    v.base = v.lie ? x : y; if (v.back) v.base = MAX_ROWS - v.base - v.n * v.per;
     for (int32_t r = 0; r < blocks; r++) {
         if (!v.lie) { v.left[v.back ? blocks - 1 - r : r] = mask[r]; continue; }
         for (uint32_t m = mask[r]; m; m &= m - 1) { const int32_t t = __builtin_ctz(m); v.left[v.back ? tw - 1 - t : t] |= 1u << r; }
@@ -997,19 +1103,47 @@ static void pushRound(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t x, i
 #endif
 
 #if SQW_PUSH_TILES
-// The classic boards' push: hash every tile, send the ones that changed.
+// The bus for a whole frame, and back.
+#if SQW_TILE_DMA
+#if defined(NM_CYD_C5)
+static uint32_t s_tilePcr = 0;
+#endif
+static void wireOpen(TFT_eSPI& tft) {          // each step for the reason the other DMA push, below, gives
+    tft.startWrite();
+#if defined(NM_CYD_C5)
+    s_tilePcr = sqwC5SpiClockRaise();
+#endif
+    if (!s_pushHolds) { spi_device_acquire_bus(dmaHAL, portMAX_DELAY); s_pushHolds = true; }
+}
+static void wireShut(TFT_eSPI& tft) {
+    tileIn(true);
+#if defined(NM_CYD_C5)
+    s_pushHolds = false; spi_device_release_bus(dmaHAL);
+    sqwC5SpiClockRestore(s_tilePcr);
+#endif
+    tft.endWrite();
+}
+#else
+static inline void wireOpen(TFT_eSPI& tft) { tft.startWrite(); }
+static inline void wireShut(TFT_eSPI& tft) { tft.endWrite(); }
+#endif
+
+// Hash every tile, send the ones that changed.
 static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int32_t x, int32_t y) {
     if (!s_ready || !s_enabled || !src) return false;
     const int32_t tw = w / TILE_W, blocks = h / TILE_H, first = y / TILE_H;
     if (w <= 0 || h <= 0 || y < 0 || tw > 31 || (w % TILE_W) || (h % TILE_H) || (y % TILE_H) ||
         first + blocks > 64 || (first + blocks) * tw > TILES) return false;
+#if SQW_TILE_DMA
+    if (!pushDma(tft, MAX_ROWS)) return false;
+#endif
     if (s_validW != w) { s_validW = w; s_stale = ~0ull; }   // a rotation: the tiles are other tiles now
 
     SQW_PUSH_CLOCK(tHash);
     static uint32_t mask[MAX_ROWS / TILE_H];
     const uint32_t all = (1u << tw) - 1;
 #if SQW_PUSH_BEAM
-    const bool round = s_line && blocks <= 32 && (w == 480 || w == 320);
+    const bool round = s_line && blocks <= (w == MAX_ROWS ? 32 : SLICES);
 #else
     const bool round = false;
 #endif
@@ -1034,6 +1168,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
         // Mostly changed is all changed: one window for the lot, and a new
         // screen goes out whole.
         // (Round the refresh those come after the rest: they would only tie things together.)
+        m |= filmTiles(first + b) & all;                    // it goes every frame: the key never changes
         const bool most = !round && __builtin_popcount(m) * 4 > tw * 3;
         mask[b] = most || (s_stale >> (first + b) & 1) ? all : m;
     }
@@ -1062,7 +1197,7 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
     if (round) {
         int32_t moved = 0; for (int32_t b = 0; b < blocks; b++) moved += __builtin_popcount(mask[b]);
         const int at = moved ? s_line() : 0;
-        tft.startWrite();
+        wireOpen(tft);
         if (moved) pushRound(tft, src, w, x, y, mask, blocks, tw, at);
         tiles = moved;
         // A new screen goes out whole: the squares that look unchanged after all the others.
@@ -1070,16 +1205,14 @@ static bool pushNow(TFT_eSPI& tft, const uint8_t* src, int32_t w, int32_t h, int
         if (again) mask[nb] |= again;
     } else
 #endif
-    tft.startWrite();
+    wireOpen(tft);
     TileRect r;
     for (int32_t at = 0; nextTileRect(mask, blocks, at, r);) {
-        const int32_t across = r.x1 - r.x0, lines = (r.y1 - r.y0) * TILE_H;
-        tft.setAddrWindow(x + r.x0 * TILE_W, y + r.y0 * TILE_H, across * TILE_W, lines);
-        WRITE_PERI_REG(SPI_MOSI_DLEN_REG(SPI_PORT), 511);
-        pushTiles(src + (size_t)r.y0 * TILE_H * w + r.x0 * TILE_W, w, (uint32_t)across, (uint32_t)lines);
-        tiles += across * (r.y1 - r.y0);
+        const int32_t across = r.x1 - r.x0, down = r.y1 - r.y0;
+        rectOut(tft, src, w, x, y, r.x0, r.y0, across, down);
+        tiles += across * down;
     }
-    tft.endWrite();
+    wireShut(tft);
     SQW_PUSH_CHARGE(s_wireUs, tWire);
     s_lastRows += (tiles * TILE_W * TILE_H + w - 1) / w;   // as whole rows' worth, for the [frame] line
     return true;
@@ -1319,7 +1452,7 @@ static void pusherTask(void*) {
             // own 8-bit image push, from here, so the frame still arrives.
             s_tft->pushImage(s_jobX, s_jobY, s_jobW, s_jobH, (uint8_t*)s_jobSrc, true, nullptr);
 #endif
-            s_valid = false;
+            invalidate();
         }
         xSemaphoreGiveRecursive(s_bus);
         xSemaphoreGive(s_done);
@@ -1360,6 +1493,7 @@ void asyncWait() {
     xSemaphoreGive(s_done);
 }
 
+#if !SQW_TILE_DMA
 // The pusher, mid-frame, letting a waiter in: the lock given up, a yield so
 // the waiter (the same priority) gets the core, and the lock taken back,
 // which blocks until the waiter is done. Only when this task holds it: a
@@ -1380,6 +1514,7 @@ static void busStepAside() {
         xSemaphoreTakeRecursive(s_bus, portMAX_DELAY);
     }
 }
+#endif
 void busWant()   { s_busWanted = true; }
 bool pushHoldsBus() { return s_pushHolds; }
 void busLock()   { if (s_bus) xSemaphoreTakeRecursive(s_bus, portMAX_DELAY); s_busWanted = false; }

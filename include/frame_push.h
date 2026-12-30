@@ -93,14 +93,19 @@ class TFT_eSPI;
 // pixels instead of whole rows. A row that changed in one place used to go out
 // all 320 pixels wide; measured on real frames, a third to two thirds of what
 // the home screens sent was pixels the panel already had.
-#if SQW_FRAME_PUSH && !SQW_PUSH_DMA_ONLY && !defined(NM_CYD_C5) && defined(CONFIG_IDF_TARGET_ESP32)
+// The 2.8" Freenove S3 and the Marauder V8 do the same by DMA, from the push
+// task (-DSQW_TILE_DMA=1 in platformio.ini).
+#ifndef SQW_TILE_DMA
+#define SQW_TILE_DMA 0
+#endif
+#if SQW_FRAME_PUSH && (SQW_TILE_DMA || (!SQW_PUSH_DMA_ONLY && !defined(NM_CYD_C5) && defined(CONFIG_IDF_TARGET_ESP32)))
   #define SQW_PUSH_TILES 1
 #else
   #define SQW_PUSH_TILES 0
 #endif
-// The 3.5" and 4" screens say which line they are refreshing, and the squares
-// go out round it (beamBegin(), below).
-#if SQW_PUSH_TILES && (defined(CYD35) || defined(SQW_PUSH_PANEL_TEST))
+// The 3.5" and 4" screens say which line they are refreshing, and so do the two
+// above: the squares go out round it (beamBegin(), below).
+#if SQW_PUSH_TILES && (defined(CYD35) || SQW_TILE_DMA || defined(SQW_PUSH_PANEL_TEST))
   #define SQW_PUSH_BEAM 1
 #else
   #define SQW_PUSH_BEAM 0
@@ -226,8 +231,8 @@ bool enabled();
 
 #if SQW_PUSH_BEAM
 // No tearing: from here on nothing that moves is sent while the refresh is
-// going through it. `line` asks the panel which line it is on, 0 to 483 along
-// its long side. False, and nothing changes, if the answers make no sense: a
+// going through it. `line` asks the panel which line it is on, along its
+// long side. False, and nothing changes, if the answers make no sense: a
 // panel that does not say, or whose data line back is not connected.
 bool beamBegin(int (*line)());
 #endif
