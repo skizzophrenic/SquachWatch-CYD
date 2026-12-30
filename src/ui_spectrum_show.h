@@ -315,12 +315,14 @@ struct WaveState {
     // The sea, a column in two: what shows of each wave, the nearest first.
     struct Bit { uint16_t y : 10, row : 5, dry : 1; uint16_t c; }* sea;
     uint8_t shine[27]; int16_t ga[27], gb[27];  // how lit a crest is, and where the sun lies on it
-    struct Dot { int16_t x, y; uint8_t s; uint16_t c; } dot[48]; int dots;      // spray, foam and splashes
+    // Him: turned how far and how wide, how deep in the water, and his board when it is not under him.
+    Squachy::VisitPose pose; bool flip, gone, loose; int face, floor, brdX, brdY; float sc, ang, cw, sink, bang, bcw, tube;
+    struct Dot { int16_t x, y; uint8_t s; uint16_t c; } dot[56]; int dots;      // spray, foam and splashes
     struct Coin { int16_t x, y; uint8_t r, turn; } coin[COINS]; int coins;
     uint16_t sky[160]; struct { int16_t x, y; } star[26]; int skyFor;      // worked out once: rows of dusk, and what is in it
     int cutMhz, cutX, cutY, gx, gy, buoy[3];    // where the reading is, he is, and the buoys are
     char a[40], b[48]; uint16_t c;              // the report
-    void add(int x, int y, int s, uint16_t c) { if (dots < 48) dot[dots++] = { (int16_t)x, (int16_t)y, (uint8_t)s, c }; }
+    void add(int x, int y, int s, uint16_t c) { if (dots < 56) dot[dots++] = { (int16_t)x, (int16_t)y, (uint8_t)s, c }; }
 };
 static WaveState* O = nullptr;
 static float seaY(float u) { return O->yb - (O->yb - O->yt) * (1 - powf(1 - u, 1.8f)); }
@@ -334,6 +336,72 @@ static float part(float v) { return v - floorf(v); }
 static uint16_t duskAt(int y) {
     static const uint16_t SKY[] = { rgb(8, 2, 40), rgb(80, 10, 110), rgb(255, 80, 120), rgb(255, 180, 90) }, FIRE[] = { rgb(20, 0, 0), rgb(120, 10, 10), rgb(255, 110, 30) };
     const float f = (float)(y - headH()) / (O->yt - headH()); return O->red ? ramp(FIRE, 3, f) : ramp(SKY, 4, f);
+}
+// What he is up to, from when he began it: a few numbers a frame.
+static void surferPrep(float dt) {
+    const auto& u = K->surf; const int z = O->z; const float sc = O->sc = O->wd ? .95f : z > 1 ? 1.7f : O->tall ? .95f : .9f, lag = s_behind * s_rowMs / 1000, PI2 = 6.2832f;
+    auto soft = [](float p) { p = clampv(p, 0.f, 1.f); return p * p * (3 - 2 * p); };
+    const float q = s_t - u.upAt - lag, p = clampv(q / (u.len * .72f + .01f), 0.f, 1.f), e = soft(p); float ang = 0, drop = 0;
+    if (u.trick == Trick::NONE || q < .08f) O->face = O->left ? -1 : 1;
+    const int f = O->face; typedef Squachy::VisitPose Pose;
+    O->pose = u.air > 3 ? Pose::CHEER : Pose::CROUCH; O->cw = O->bcw = 1; O->sink = O->tube = 0; O->gone = O->loose = false; O->floor = 32767; bool turn = false;
+    switch (u.trick) {
+        case Trick::UP:    ang = -f * PI2 * e; turn = true; O->pose = Pose::CROUCH; break;
+        case Trick::DOWN:  ang = f * PI2 * e; turn = true; O->pose = Pose::CROUCH; break;
+        case Trick::TWICE: ang = (u.flip2 ? f : -f) * 2 * PI2 * e; turn = true; O->pose = Pose::CROUCH; break;
+        case Trick::RING:  O->cw = O->bcw = cosf(e * 2 * PI2); turn = true; break;
+        case Trick::SWAP:  O->bcw = cosf(e * 2 * PI2); drop = sinf(p * 3.1416f) * 13 * z; O->loose = true; break;
+        case Trick::GRAB:  ang = -f * .55f * sinf(p * 3.1416f); turn = true; O->pose = Pose::SELFIE; break;
+        case Trick::HAND:  ang = f * PI2 / 2 * soft(q * 2.5f) * soft((u.len - q) * 2.5f); turn = true; O->pose = Pose::HANDS_UP; O->floor = O->gy + 2 * z; break;
+        case Trick::TUBE:  O->tube = soft(q * 1.6f) * soft((u.len - q) * 1.6f); O->pose = Pose::CROUCH; break;
+        default: break;
+    }
+    // In the water: down he goes, his board without him, and up again.
+    const float t = u.fellAt > 0 ? s_t - u.fellAt - lag : -1; const bool wet = t >= 0 && t < WET_S - .1f;
+    if (wet) {
+        O->pose = Pose::HANDS_UP; O->floor = O->gy + 2 * z;
+        if (t < .7f) { O->ang += dt * 9 * f; O->sink = t * t * 180 * sc; turn = true; }
+        else if (t < 1.5f) { O->gone = true; O->ang = 0; }
+        else { O->ang = 0; O->sink = (1 - soft((t - 1.5f) / .7f)) * 84 * sc; }
+        const float up = clampv(t / 1.1f, 0.f, 1.f), home = soft((t - 1.3f) / .6f);
+        O->loose = t < 1.9f; O->bang = up < 1 ? t * 11.4f * f : 0; O->brdX = O->gx - (int)(f * 34 * z * up * (1 - home)); O->brdY = O->gy - (int)(sinf(up * 3.1416f) * 46 * z);
+        for (int i = 0; i < 9; i++) if (t > .45f && t < 1.9f) { const float b = part(s_t * 1.3f + i * .29f); O->add(O->gx + (int)((hashf(i, 21) - .5f) * 40 * z), O->gy - (int)(b * 9 * z), (b < .5f ? 2 : 1) * z, i % 3 ? WH : CY); }
+    } else {
+        if (u.trick == Trick::NONE) O->ang = remainderf(O->ang, PI2);
+        O->ang += (ang - O->ang) * fminf(dt * 16, 1);
+    }
+    O->flip = turn || fabsf(O->ang) > .04f; s_turning = O->flip;
+    if (!wet && (O->flip || O->loose) && u.trick != Trick::HAND) {        // the board goes where his feet go
+        const float mid = 40 * sc; O->loose = true; O->bang = O->ang;
+        O->brdX = O->gx - (int)(sinf(O->ang) * mid); O->brdY = O->gy - (int)(mid - cosf(O->ang) * mid) + (int)drop; if (O->brdY > O->yb) O->brdY = O->yb;
+    }
+    if (O->tube > .6f) for (int i = 0; i < 8; i++) { const float b = part(s_t * 1.7f + i * .37f); O->add(O->gx + f * (int)((25 + 6 * hashf(i, 31)) * z + 20 * sc), O->gy - (int)((58 - 58 * b * b) * sc), z * (1 + (i & 1)), i & 1 ? WH : CY); }
+}
+// The barrel: the wave rears up behind him, goes over his head and comes down
+// in front. Five bands from the outside in; what is inside is left as it was.
+static void tubePaint(int gx, int gy) {
+    const int z = O->z, f = O->face, base = gy + 3 * z; const float k = O->tube, sc = O->sc, rx = (30 * z + 26 * sc) * (.5f + .5f * k), ry = 52 * sc * k, cy = base - ry * .92f;
+    const int top = (int)(cy - ry), wide = (int)rx + 2 * z;
+    if (ry < 8 * z || S.off(top, base - top) || S.miss(gx - wide, 2 * wide)) return;
+    static const uint16_t BAND[] = { rgb(120, 236, 240), rgb(0, 168, 200), rgb(0, 112, 160), rgb(0, 142, 182), rgb(0, 84, 134), rgb(0, 118, 164) };
+    const int flow = (int)(s_t * 5);
+    for (int y = top > S.y0 ? top : S.y0; y < base && y < S.y1; y++) {
+        int l[6], e[6];                          // how far back and how far forward each band begins, from him
+        for (int j = 0; j < 6; j++) {
+            const float m = j < 2 ? j * .09f : .09f + (j - 1) * .2275f, h = ry - 17 * z * m * k, d = (y - cy - 7 * z * m * k) / h, v = 1 - (d > 0 ? d * d * .3f : d * d);
+            if (h > 0 && v > 0) { const float w = (rx - 15 * z * m * k) * sqrtf(v), at = 10 * z * m * k; l[j] = (int)(at - w); e[j] = (int)(at + w); } else { l[j] = 999; e[j] = 999; }
+        }
+        if (l[0] == 999) continue;
+        auto span = [&](int a, int b, uint16_t q) { if (b > a) S.r(f > 0 ? gx + a : gx - b, y, b - a, 1, q); };
+        const int over = (int)(cy - ry * .12f) - y;                       // the lip hangs down to here
+        for (int j = 0; j < 5; j++) {
+            if (l[j] == 999) break;
+            const uint16_t q = j ? BAND[1 + (j + flow) % 5] : BAND[0];
+            if (l[j + 1] == 999) { span(l[j], e[j], q); break; }           // the roof
+            span(l[j], l[j + 1], q); if (over > 0) span(e[j + 1], e[j], over < 3 * z ? WH : q);
+        }
+        if (l[5] != 999) { S.a(f > 0 ? gx + l[5] : gx - e[5], y, e[5] - l[5], 1, rgb(0, 24, 70), 13); }
+    }
 }
 static void wavePrep() {
     const int W = S.W, H = S.H, z = O->z = zOf(W), y0 = headH(), y1 = H - barH(), D = seaDeep(); O->tall = H > W; O->wd = z == 2 && !O->tall; sayIt(); s_acc = rgb(255, 150, 90);
@@ -397,7 +465,8 @@ static void wavePrep() {
     const int gx = O->gx = clampv((int)lroundf(waveX(2402 + was(u.hx) * 80)), 32 * z, W - 32 * z), gy = O->gy = O->yb - (int)lroundf(was(u.hy) * O->amp / 100);
     // what he leaves behind him, and what he comes down in
     const int back = O->left ? -1 : 1; const float go = clampv(fabsf(O->lean) * 1.6f, .25f, 1.f);
-    if (u.air < 3) for (int i = 0; i < 14; i++) { const float p = part(s_t * 1.4f + i * .43f); O->add(gx + back * (int)((30 + p * 30 * go) * z), gy + (int)(back * 30 * z * O->tilt) - (int)(sinf(p * 3.14f) * hashf(i, 3) * 20 * go * z), 2 * z, i & 1 ? WH : CY); }
+    surferPrep(dt < 0 || dt > .5f ? 0 : dt);
+    if (u.air < 3 && !O->gone && O->sink < 1) for (int i = 0; i < 14; i++) { const float p = part(s_t * 1.4f + i * .43f); O->add(gx + back * (int)((30 + p * 30 * go) * z), gy + (int)(back * 30 * z * O->tilt) - (int)(sinf(p * 3.14f) * hashf(i, 3) * 20 * go * z), 2 * z, i & 1 ? WH : CY); }
     const float down = (s_t - u.landAt) / .55f; if (u.landAt > 0 && down >= 0 && down < 1) for (int i = 0; i < 16; i++) { const float o = (i - 7.5f) / 7.5f; O->add(gx + (int)(o * (26 + 26 * down) * z), gy - (int)(sinf(down * 3.14f) * (8 + 18 * hashf(i, 8)) * z), 2 * z, i & 1 ? WH : CY); }
     if (V.peak) for (int x = 0; x < W; x += 3) K->a[x] = (uint8_t)(K->a[x] * O->amp / 100);
     for (int q = 0; q < W; q += 2) K->c[q >> 1] = (uint8_t)((2.2f + 1.5f * sinf(q * 22.f / W + s_t * 2.4f) + .8f * sinf(q * 51.f / W - s_t * 3)) * z);      // the water along the keys
@@ -406,7 +475,7 @@ static void wavePrep() {
     switch (v.kind) {
         case Kind::STEADY:  snprintf(O->b, sizeof O->b, "A shark. It never sleeps. It films."); break;
         case Kind::FLOODED: snprintf(O->b, sizeof O->b, "Everyone out of the water."); break;
-        case Kind::QUIET:   snprintf(O->b, sizeof O->b, "Flat. Glass. Bring a book."); break;
+        case Kind::QUIET:   snprintf(O->b, sizeof O->b, "Flat. Glass. Tap him, he's bored."); break;
         case Kind::BUSY:    snprintf(O->b, sizeof O->b, "Clean sets on %u. Locals unfriendly.", v.busyCh); break;
         default:            snprintf(O->b, sizeof O->b, "%s", K->say.b); break;
     }
@@ -469,15 +538,33 @@ static void wavePaint() {
         const int x = 3 * z;                          // always here: only a jump takes him up this far, and he goes in front
         S.a(x, y, w, 20 * z, BLK, 22); S.o(x, y, w, 20 * z, WH); S.t(b, x + 3 * z, y + 2 * z, z, VY); S.t(c, x + 3 * z, y + 11 * z, z, WH);
     }
+    // How that went, always in the same place, and what the three buoys make of
+    // it. The one on 6 has never liked anything.
+    const float ago = s_t - u.showAt; const bool shown = u.show != Trick::NONE && ago >= 0 && ago < 2.2f;
+    if (shown && !S.off(y0 + 12 * z, 30 * z)) {
+        static const char* const NAME[] = { "", "PAGE UP", "PAGE DOWN", "DOUBLE CLICK", "TOKEN RING", "HOT SWAP", "SCREEN GRAB", "JUMPED THE SHARK", "UPSIDE DOWNLOAD", "SERIES OF TUBES", "DROPPED PACKET" };
+        const char* const n = NAME[(int)u.show]; const int q = Strip::fits(n, W - 112 * z, z + 1, z), y = y0 + 13 * z; if (u.pts) snprintf(b, sizeof b, "+%u", u.pts); else snprintf(b, sizeof b, "SPLASH");
+        for (int s = 1; s >= 0; s--) { S.tr(n, W - 4 * z + s * z, y + s * z, q, s ? BLK : u.pts ? VY : WH); S.tr(b, W - 4 * z + s * z, y + 9 * q + s * z, q, s ? BLK : CY); }
+    }
+    if (shown) for (int i = 0; i < 3; i++) {
+        const int ch = 1 + 5 * i, x = (int)waveX(2407 + 5 * ch); const float t = ago - .3f - i * .14f; if (t <= 0 || t > 1.5f || !seen(2407 + 5 * ch) || S.miss(x - 9 * z, 18 * z)) continue;
+        const float up = fminf(fminf(t * 7, 1), (1.5f - t) * 7); const int y = O->buoy[i] - 13 * z - (int)(up * 15 * z); if (S.off(y, 32 * z)) continue;
+        const int n = u.show == Trick::WET ? (i == 0 ? 1 : i == 1 ? 0 : 10) : i == 1 ? 2 + (int)(hashf(u.turn, 41) * 2.9f) : 7 + (int)(hashf(u.turn, 40 + i) * 3.9f);
+        S.r(x - z / 2, y + 12 * z, z, O->buoy[i] - y - 12 * z, WH); S.r(x - 8 * z, y, 16 * z, 12 * z, WH); S.o(x - 8 * z, y, 16 * z, 12 * z, BLK); snprintf(b, sizeof b, "%d", n); S.tc(b, x, y + 2 * z, z, BLK);
+    }
     // a buoy on each channel, sharks round the camera
     for (int i = 0; i < 3; i++) { const int ch = 1 + 5 * i, y = O->buoy[i]; if (S.off(y - 15 * z, 19 * z) || !seen(2407 + 5 * ch)) continue; const int x = (int)waveX(2407 + 5 * ch); if (S.miss(x - 8 * z, 16 * z)) continue; snprintf(b, sizeof b, "%d", ch); const int w = Strip::tw(b, z); S.tri(x - 6 * z, y, x + 6 * z, y, x, y - 15 * z, ACC3[i]); S.r(x - 7 * z, y, 14 * z, 3 * z, WH); S.r(x - w / 2 - z, y - 10 * z, w + z, 9 * z, BLK); S.tc(b, x, y - 9 * z, z, WH); }
     if (wet && verdict().kind == Kind::STEADY && seen(verdict().mhz)) for (int i = 0; i < 3; i++) { const float o = i * 2.1f + s_t * 1.1f; const int x = (int)(waveX(verdict().mhz) + sinf(o) * 20 * z), y = frontY(x) + 2 * z, d = cosf(o) > 0 ? z : -z; S.tri(x - 6 * d, y, x + 5 * d, y, x + 3 * d, y - 11 * z, rgb(90, 100, 130)); S.r(x - 9 * z, y, 18 * z, z, WH); }
     // Squachy on his board, and what flies off it
-    const float sc = O->wd ? .95f : z > 1 ? 1.7f : O->tall ? .95f : .9f; const int x = O->gx; int y = O->gy; if (y < y0 + (int)(77 * sc) - 4 * z) y = y0 + (int)(77 * sc) - 4 * z;
-    squach(x, y, sc, u.air > 3 ? Squachy::VisitPose::CHEER : Squachy::VisitPose::CROUCH);
-    if (!S.off(y - 11 * z, 23 * z) && !S.miss(x - 30 * z, 60 * z)) for (int d = -30; d < 30; d += 3) { int h = (int)lroundf((d + 1.5f) * z * O->tilt); if (h > yb + 2 * z - y) h = yb + 2 * z - y; for (int j = -2; j <= 2; j++) if (d >= -30 + abs(j) * 5 && d + 3 <= 30 - abs(j) * 5) S.r(x + d * z, y + h + j * z, 3 * z, z, j == 0 ? VY : VP); }
+    const float sc = O->sc; const int x = O->gx; int y = O->gy; if (y < y0 + (int)(77 * sc) - 4 * z) y = y0 + (int)(77 * sc) - 4 * z;
+    if (O->tube > 0) tubePaint(x, y);
+    s_floor = O->floor;
+    if (!O->gone && !(O->flip && squachTurned(x, y - 40 * sc + O->sink, 40 * sc, sc, O->ang, O->cw, O->pose))) { if (O->sink < 1) s_floor = 32767; squach(x, y + (int)O->sink, sc, O->pose); }
+    s_floor = 32767;
+    if (O->loose) turned(O->brdX, O->brdY + y - O->gy, O->bang, O->bcw, -30 * z, 30 * z, -2.5f * z, 2.5f * z, 31 * z, [z](uint16_t& o, int u, int v) { const int j = abs(v / z - 2); if (u >= j * 5 * z && u < (60 - j * 5) * z) o = wireOrder(j ? VP : VY); });
+    else if (!S.off(y - 11 * z, 23 * z) && !S.miss(x - 30 * z, 60 * z)) for (int d = -30; d < 30; d += 3) { int h = (int)lroundf((d + 1.5f) * z * O->tilt); if (h > yb + 2 * z - y) h = yb + 2 * z - y; for (int j = -2; j <= 2; j++) if (d >= -30 + abs(j) * 5 && d + 3 <= 30 - abs(j) * 5) S.r(x + d * z, y + h + j * z, 3 * z, z, j == 0 ? VY : VP); }
     for (int i = 0; i < O->dots; i++) { const auto& d = O->dot[i]; if (d.y < S.y1 && d.y + d.s > S.y0 && d.x < S.x1 && d.x + d.s > S.x0) S.r(d.x, d.y, d.s, d.s, d.c); }
-    const float got = (s_t - u.gotAt) / .9f; if (u.got && got >= 0 && got < 1) { snprintf(b, sizeof b, "+%u", u.got); S.tc(b, x + 24 * z, y - (int)((40 + 22 * got) * z), 2 * z, u.got > 10 ? CY : VY); }
+    const float got = (s_t - u.gotAt) / .9f; if (u.got && got >= 0 && got < 1) { snprintf(b, sizeof b, "+%u", u.got); const int gyy = y - (int)((40 + 22 * got) * z), least = y0 + 33 * z; S.tc(b, x + (x > W / 2 ? -34 : 34) * z, gyy < least ? least : gyy, 2 * z, u.got > 10 ? CY : VY); }
     if (!S.off(y0 + 3 * z, 8 * z)) { snprintf(b, sizeof b, "SCORE %lu", (unsigned long)u.score); S.t(b, 4 * z, y0 + 3 * z, z, VY); snprintf(b, sizeof b, "BIGGEST AIR %d FT", (int)(u.best * .6f + .5f)); S.tr(b, W - 4 * z, y0 + 3 * z, z, CY); }
     head("SURF REPORT");
     // the report
@@ -485,6 +572,7 @@ static void wavePaint() {
     const int q = Strip::fits(O->a, W - 6, O->wd ? 3 : 2 * z, z); S.tc(O->a, W / 2, y1 - (O->wd ? 46 : 29 * z), q, O->c); S.tc(O->b, W / 2, y1 - 11 * z, Strip::fits(O->b, W - 6, z, 1), VB);
 }
 static void waveTap(int x, int y) {
+    if (abs(x - O->gx) < 36 * O->sc && y > O->gy - 90 * O->sc && y < O->gy + 6 * O->z) { K->surf.poke = true; return; }      // him: jump
     if (y < O->yt) { V.swing = true; return; }                     // the sky puts it all back
     if (y >= O->yb) { V.mark = -1; return; }
     const float u = 1 - powf(1 - clampv((float)(O->yb - y) / (O->yb - O->yt), 0.f, 1.f), 1 / 1.8f);

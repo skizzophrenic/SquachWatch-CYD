@@ -87,6 +87,10 @@ constexpr int COLS = 800;                      // the widest this is drawn: the 
 #else
 constexpr int COLS = 480;
 #endif
+// What he can do on a wave. From HAND on he stays on the water.
+enum class Trick : uint8_t { NONE, UP, DOWN, TWICE, RING, SWAP, GRAB, SHARK, HAND, TUBE, WET };
+constexpr uint16_t TRICK_PTS[] = { 0, 50, 50, 120, 60, 40, 30, 200, 80, 100, 0 };
+constexpr float WET_S = 2.5f;                  // how long he is in the water
 struct Work {
     uint16_t sm[BINS];                         // the level, smoothed, 8.8
     uint8_t  smv[BINS], top[BINS], usual[RC];
@@ -98,6 +102,7 @@ struct Work {
         float hx[4], hy[4];                    // where he was, the last four rows
         float gotAt, landAt; uint8_t got, hop; // a coin, the end of a jump; the last hop heard
         struct { uint32_t id; uint8_t mhz; } coin[COINS];      // on which wave, and where
+        float upAt, len, showAt, fellAt; uint16_t pts; Trick trick, show; uint8_t turn; bool poke, flip2;      // what he is doing, and what he did
     } surf;
     Named    name[NAMED];
     uint16_t lut[2][64];                  // the look's colors, and the same on a scan line; in wire order
@@ -265,8 +270,41 @@ void uiSpectrumPushRow(uint32_t now) {
     const Curve sea(deep, (float)(s_n % SET) / SET); int sum = 0;
     for (int i = -6; i <= 6; i++) sum += sea.at(clampv((int)(u.x * RC) + i, 0, RC - 1));
     const float g = sum / (13 * 256.f), up = g - u.was; u.was = g; u.since++;
-    if (u.y <= g + .5f) { u.y = g; u.air = 0; if (u.since > 60 || (u.since > 22 && up > -.2f && up < .15f && g > 22)) { u.v = 5 + hashf(s_n, 3) * 4; u.y += u.v; u.since = 0; } }
-    else { u.v -= .75f; u.y += u.v; u.air++; if (u.y - g > u.best) u.best = u.y - g; if (u.y < g) { if (u.air > 5) u.landAt = s_t; u.y = g; u.v = 0; } }
+    const bool wet = u.fellAt > 0 && s_t - u.fellAt < WET_S;
+    auto done = [&](bool ok) {
+        u.show = ok ? u.trick : Trick::WET; u.pts = ok ? TRICK_PTS[(int)u.trick] : 0; u.score += u.pts; u.showAt = s_t;
+        if (!ok) u.fellAt = s_t;
+        u.trick = Trick::NONE; u.since = 0;
+    };
+    if (u.trick >= Trick::HAND && s_t - u.upAt > u.len) done(true);
+    if (u.y <= g + .5f) {
+        u.y = g; u.air = 0;
+        if (wet || u.trick != Trick::NONE) u.poke = false;             // busy
+        else if (u.poke || u.since > 60 || (u.since > 22 && up > -.2f && up < .15f && g > 22)) {
+            u.turn++; u.since = 0; u.upAt = s_t; u.flip2 = false;
+            const Verdict& vd = verdict(); const bool cam = u.turn % 2 && vd.kind == Kind::STEADY && fabsf(vd.mhz - 2402 - u.x * 80) < 16;
+            if (!u.poke && !cam && u.turn % 5 == 3 && channelPct(vd.busyCh) >= 10) { u.trick = Trick::TUBE; u.len = 3.6f; }
+            else if (!u.poke && !cam && u.turn % 7 == 5) { u.trick = Trick::HAND; u.len = 2.6f; }
+            else {
+                static const Trick JUMP[] = { Trick::UP, Trick::SWAP, Trick::DOWN, Trick::GRAB, Trick::RING };
+                u.v = cam ? 9.5f : (u.poke ? 7 : 5) + hashf(s_n, 3) * (u.poke ? 2 : 4); u.y += u.v;
+                u.len = u.v / .375f * s_rowMs / 1000;
+                u.trick = cam ? Trick::SHARK : JUMP[(int)(hashf(u.turn, 5) * 4.99f)];
+                if (u.v > 8.3f && (u.trick == Trick::UP || u.trick == Trick::DOWN)) u.trick = Trick::TWICE;
+            }
+            u.poke = false;
+        }
+    } else {
+        // Another tap on his way up is another flip, if there is time for it.
+        if (u.poke) { u.poke = false; if (u.trick != Trick::NONE && u.trick < Trick::SHARK && s_t - u.upAt < u.len * .6f) { u.flip2 = u.trick == Trick::DOWN; u.trick = Trick::TWICE; } }
+        u.v -= .75f; u.y += u.v; u.air++; if (u.y - g > u.best) u.best = u.y - g;
+        if (u.y < g) {
+            if (u.air > 5) u.landAt = s_t;
+            u.y = g; u.v = 0;
+            // The sea comes up to meet him: with half a flip to go he goes in.
+            if (u.trick != Trick::NONE && u.trick < Trick::HAND) done(s_t - u.upAt > u.len * .7f && (u.trick == Trick::SHARK || hashf(s_n, 9) > .07f));
+        }
+    }
     u.hx[s_n & 3] = u.x; u.hy[s_n & 3] = u.y;
 }
 
@@ -383,11 +421,13 @@ static void markLine(int y, int h) { if (V.mark >= 0 && seen(V.mark)) for (int j
 // other screen, and each strip takes its rows from that. HOLE is a color no
 // costume has (all 22 of them, in every pose used here).
 constexpr uint8_t HOLE = 0x9A;
+static int s_floor = 32767;                    // nothing of him from this row down: he is in the water
+static bool s_turning = false;                 // he is in the middle of a flip: all of him is wanted, smaller if need be
 static bool s_cols = false; static uint32_t s_noCols = 0;      // the picture is going out in columns; since when it cannot
 struct Guy {
     FastSprite* spr; int16_t w, h, up; uint8_t box; bool there;   // box: which size he is in; 2 for neither
     int16_t kw, kh, kx, ky; bool side; uint32_t no;      // how much of him is kept (all, or a half: the top or a side), and from where; when there was last no room
-    Squachy::VisitPose pose; float scale; uint32_t at;
+    Squachy::VisitPose pose; float scale, mag; uint32_t at;     // mag: how much smaller he is kept than he is drawn
     uint16_t lut[256];                                   // his 8 bits, in the strip's 16
 };
 static Guy* G = nullptr;
@@ -431,13 +471,13 @@ static void guyFill(int kx, int ky, float scale, Squachy::VisitPose pose) {
 }
 static bool guyReady(float scale, Squachy::VisitPose pose) {
 #if defined(TAB5)
-    return false;                      // its strips are 40 rows and it has the time
+    if (!s_turning) return false;      // its strips are 40 rows and it has the time
 #endif
     if (!G) {
         if (!(G = (Guy*)grab(sizeof *G))) return false;
         for (int c = 0; c < 256; c++) G->lut[c] = wireOrder(of8((uint8_t)c));
     }
-    if (G->spr && (G->scale != scale || (G->side != s_cols && (G->kh < G->h || G->kw < G->w)))) guyDrop();
+    if (G->spr && (G->scale != scale || (G->side != s_cols && (G->kh < G->h || G->kw < G->w)) || (s_turning ? G->kh < G->h || G->kw < G->w : G->mag < 1))) guyDrop();
     while (G->box < 2) {
         if (!G->spr) {
             if (G->no && s_now - G->no < 2000) return false;                   // look again in a while
@@ -445,15 +485,15 @@ static bool guyReady(float scale, Squachy::VisitPose pose) {
             // over 4500 moments of every costume. Most are in the first, the
             // three with something flying round them in the second.
             static const uint8_t BOX[2][3] = { { 50, 116, 25 }, { 81, 94, 19 } };
-            G->w = (int16_t)((int)(BOX[G->box][0] * scale) * 2); G->up = (int16_t)(BOX[G->box][1] * scale); G->h = (int16_t)(G->up + (int)(BOX[G->box][2] * scale));
-            G->kw = G->w; G->kh = G->h; G->side = s_cols;
+            auto size = [&](float mag) { const float s = scale * mag; G->mag = mag; G->w = (int16_t)((int)(BOX[G->box][0] * s) * 2); G->up = (int16_t)(BOX[G->box][1] * s); G->h = (int16_t)(G->up + (int)(BOX[G->box][2] * s)); G->kw = G->w; G->kh = G->h; };
+            size(1); G->side = s_cols;
 #if defined(ESP32)
             // (With PSRAM he goes there, and there is always room.) Where the
             // second is too much for a CYD he is kept a half at a time and
             // drawn twice a frame, which is still not once a strip. (The dots by
             // the seam are in both: his outline goes by the ones next to it.)
             const size_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT; auto fits = [&](size_t spare) { const size_t n = (size_t)G->kw * G->kh; return heap_caps_get_free_size(caps) >= n + spare && heap_caps_get_largest_free_block(caps) >= n + 512; };
-            if (!psramFound() && !fits(20 * 1024)) { if (s_cols) G->kw = (int16_t)(G->w / 2 + 4); else G->kh = (int16_t)((G->h + 1) / 2 + 3); if (!fits(8 * 1024)) { G->no = s_now; return false; } }
+            if (!psramFound() && !fits(20 * 1024)) { if (s_turning) size(.7f); else if (s_cols) G->kw = (int16_t)(G->w / 2 + 4); else G->kh = (int16_t)((G->h + 1) / 2 + 3); if (!fits(8 * 1024)) { G->no = s_now; return false; } }
 #endif
             G->spr = new FastSprite(s_panel);
             G->spr->setColorDepth(8);
@@ -463,8 +503,8 @@ static bool guyReady(float scale, Squachy::VisitPose pose) {
             if (!G->spr->createSprite(G->kw, G->kh)) { guyDrop(); G->no = s_now; return false; }
             G->scale = scale; G->there = false;
         }
-        if (G->there && G->pose == pose && (G->at == s_now || (G->kh == G->h && G->kw == G->w && s_now - G->at < 45))) return true;       // 22 times a second is plenty for him
-        guyFill(0, 0, scale, pose);
+        if (G->there && G->pose == pose && (G->at == s_now || (G->kh == G->h && G->kw == G->w && s_now - G->at < (s_turning ? 90u : 45u)))) return true;       // 22 times a second is plenty for him
+        guyFill(0, 0, scale * G->mag, pose);
         if (G->box || !guyCut()) return true;
         guyDrop(); G->box++;
     }
@@ -475,7 +515,7 @@ static void squach(int cx, int y, float scale, Squachy::VisitPose pose = Squachy
     if (S.off(y - (int)(116 * scale), (int)(142 * scale)) || S.miss(cx - (int)(82 * scale), (int)(164 * scale))) return;
     if (!guyReady(scale, pose)) {
         const int tall = (int)(84 * scale);
-        if (S.off(y - tall, tall + 12)) return;
+        if (S.off(y - tall, tall + 12) || s_floor < 32767) return;
         if (s_cols) { s_noCols = s_now; return; }          // he can only be drawn into whole rows: a while without columns, then
         if (S.half) S.spr->setViewport(0, S.lower() ? S.rows : 0, S.W, S.rows);
         guyPose(*S.spr, cx, y - S.y0, scale, pose);
@@ -488,12 +528,47 @@ static void squach(int cx, int y, float scale, Squachy::VisitPose pose = Squachy
         const int m = G->w / 2, a1 = G->kw == G->w ? a : p ? (a > m ? a : m) : a, e1 = G->kw == G->w ? e : p ? e : (e < m ? e : m), kx = p ? G->w - G->kw : 0;
         if (a1 >= e1) continue;
         if (G->kw < G->w && kx != G->kx) guyFill(kx, 0, scale, pose);
-        for (int j = top > S.y0 ? top : S.y0; j < top + G->h && j < S.y1; j++) {
+        for (int j = top > S.y0 ? top : S.y0; j < top + G->h && j < S.y1 && j < s_floor; j++) {
             const int ky = G->kh == G->h || j - top < (G->h + 1) / 2 ? 0 : G->h - G->kh; if (ky != G->ky) guyFill(0, ky, scale, pose);
             const auto* r = guyRow(j - top); uint16_t* o = S.p + (j - S.y0) * S.step + left;
             for (int x = a1; x < e1; x++) if (!hole(r[x])) o[x] = guyInk(r[x]);
         }
     }
+}
+
+// A thing turned by `ang` about (cx, cy), and `cw` as wide (less than nothing is
+// its back): for every dot of the strip in hand that falls on it, which of its
+// own dots that is. It is u0 to u1 across and v0 to v1 down from the middle.
+// Each row is cut to length first, so nothing is asked dot by dot.
+template <class F> static void turned(float cx, float cy, float ang, float cw, float u0, float u1, float v0, float v1, int reach, F ink) {
+    if (fabsf(cw) < .08f) cw = cw < 0 ? -.08f : .08f;
+    const float ca = cosf(ang), sa = sinf(ang), ux = ca / cw, uy = sa / cw; const int top = (int)cy - reach, end = (int)cy + reach + 1;
+    if (S.off(top, end - top) || S.miss((int)cx - reach, 2 * reach + 1)) return;
+    for (int y = top > S.y0 ? top : S.y0; y < end && y < S.y1 && y < s_floor; y++) {
+        const float dy = y - cy; float a = S.x0 > cx - reach ? S.x0 : cx - reach, e = S.x1 < cx + reach ? S.x1 : cx + reach;
+        auto cut = [&](float k, float c, float lo, float hi) {          // where lo <= k * (x - cx) + c < hi
+            if (fabsf(k) < 1e-4f) { if (c < lo || c >= hi) e = a - 1; return; }
+            float p = (lo - c) / k + cx, q = (hi - c) / k + cx; if (p > q) { const float t = p; p = q; q = t; }
+            if (p > a) a = p; if (q < e) e = q;
+        };
+        cut(ux, uy * dy, u0 + .01f, u1 - .01f); cut(-sa, ca * dy, v0 + .01f, v1 - .01f);
+        const int x0 = (int)ceilf(a), x1 = (int)ceilf(e); if (x0 >= x1 || x0 < S.x0 || x1 > S.x1) continue;
+        int32_t u = (int32_t)((ux * (x0 - cx) + uy * dy - u0) * 65536), v = (int32_t)((-sa * (x0 - cx) + ca * dy - v0) * 65536); const int32_t du = (int32_t)(ux * 65536), dv = (int32_t)(-sa * 65536);
+        uint16_t* o = S.p + (y - S.y0) * S.step + x0;
+        for (int n = x1 - x0; n > 0; n--, u += du, v += dv) ink(*o++, u >> 16, v >> 16);
+    }
+}
+// Him, turned about the middle: (cx, cy) is `mid` over his feet. Nothing from row `sea` down.
+static bool squachTurned(float cx, float cy, float mid, float scale, float ang, float cw, Squachy::VisitPose pose) {
+    if (!guyReady(scale, pose) || G->kw < G->w || G->kh < G->h) return false;
+    const float m = G->mag, inv = 1 / m; const int w = G->w, h = G->h, pv = G->up - (int)(mid * m); const auto* const px = guyRow(0);
+    // (Kept smaller, he is drawn that much bigger: a step across him is a smaller one.)
+    turned(cx, cy, ang, cw, -w / 2 * inv, w / 2 * inv, -pv * inv, (h - pv) * inv, (int)((w / 2 > pv ? w / 2 : pv) * inv * 1.12f), [&](uint16_t& o, int u, int v) {
+        if (m < 1) { u = (int)(u * m); v = (int)(v * m); }
+        if (u < 0 || v < 0 || u >= w || v >= h) return;
+        const auto c = px[v * w + u]; if (!hole(c)) o = guyInk(c);
+    });
+    return true;
 }
 
 static void markAt(int x);
@@ -624,6 +699,7 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, const SpectrumBeam*
     // panel can be asked: for the rest columns are just more to send.
     if (s_noCols && now - s_noCols > 2000) s_noCols = 0;
     const bool lie = S.W > S.H, sync = beam && !all && S.W < 640; s_cols = sync && lie && !s_noCols;
+    s_turning = false;
     PREP[V.page]();
     Band q[2]; const int nb = sync && (s_cols || !lie) ? bandsOf(q) : 0;
     static uint8_t s_cut; const uint8_t cut = (uint8_t)(V.page << 2 | (nb ? 2 : 0) | (s_cols ? 1 : 0));
@@ -655,7 +731,7 @@ void uiSpectrumDraw(SpectrumOut out, uint32_t now, bool all, const SpectrumBeam*
     };
     // Squachy is drawn before anything is under way: in the middle of a part it
     // would hold that up, one time in two. (Kept by halves he takes as long every time.)
-    if (nb && (V.page == CITY || V.page == WAVE) && G && G->spr && G->kw == G->w && G->kh == G->h) guyReady(G->scale, G->pose);
+    if (nb && (V.page == CITY || V.page == WAVE) && G && G->spr && G->kw == G->w && G->kh == G->h) guyReady(G->scale, V.page == WAVE ? O->pose : G->pose);
     // Whichever can go now goes, and the words fill in a wait.
     bool left = true;
     for (int todo = (1 << nb) - 1; todo || left;) {
