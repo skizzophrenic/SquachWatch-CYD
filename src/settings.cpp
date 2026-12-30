@@ -337,6 +337,12 @@ const char* backgroundName(Background b) {
         case Background::SYNTHWAVE: return "SYNTHWAVE";
         case Background::BLACK:     return "BLACK";
         case Background::ALLEY:     return "ALLEY CAT";
+#if SQW_BG_PLUS
+        case Background::WATERFALL: return "WATERFALL";
+        case Background::SERVERS:   return "SERVER ROOM";
+        case Background::ARCADE:    return "ARCADE";
+        case Background::PIPES:     return "PIPES";
+#endif
         default:                    return "?";
     }
 }
@@ -1118,6 +1124,10 @@ bool backgroundSelectable(Background b) {
     // ALLEY is never in the ring: it comes with the ALLEY CAT pet (her cat
     // belongs in her alley), and alleyMode() puts it up while she is out.
     if (b == Background::ALLEY) return false;
+#if !SQW_BG_PLUS
+    // The four S3 backgrounds have no art in this build.
+    if ((uint8_t)b >= (uint8_t)Background::WATERFALL) return false;
+#endif
     // BLACK is the other conditional one, and it is gated on boring mode
     // rather than hidden behind a second setting: somebody who has already
     // turned the mascot off is exactly the person who wants the option, and

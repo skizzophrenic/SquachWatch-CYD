@@ -507,6 +507,8 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_wifinets.h"
 #include "log_share.h"
 #include "ui_logshare.h"
+#include "ui_snake.h"
+#include "extra_backgrounds.h"   // Theme::arcadeCabinetAt
 // SHARE LOGS holds the WiFi radio the way an update does: nothing else may
 // rest it, scan with it or call it deaf while it is serving.
 static inline bool logShareActive() {
@@ -4960,6 +4962,10 @@ static bool stickBackPoint(StickPt& at) {
 #endif
         case AppState::OUTFIT:      return sweep([&](int x, int y) { return uiOutfitHit(*canvas, x, y) == OUTFIT_BACK; });
         case AppState::DIARY:       return put(w / 2, h / 2);   // anywhere
+        case AppState::SNAKE: {                                      // its [ BACK ], bottom left
+            const auto bar = Theme::computeButtonBar(w, h);
+            return put(bar.x[0] + bar.w[0] / 2, bar.y + bar.h / 2);
+        }
         // Screens whose BACK is only found by a test that answers without
         // acting. The choice on a question screen is the safe one.
 #if SQW_LOG_SHARE
@@ -13765,6 +13771,15 @@ void loop() {
                 // may be standing over the die.
                 lastTouch = now;
                 sqActive  = false;
+#if SQW_BG_PLUS
+            } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
+                       tp.x >= edgeZoneW && tp.x < tft.width() - edgeZoneW &&   // the edges still change the scene
+                       Theme::arcadeCabinetAt(tp.x, tp.y, now) >= 0) {
+                // ARCADE: a cabinet is a game of SNAKE.
+                lastTouch = now;
+                sqActive  = false;
+                state = AppState::SNAKE; transitionStart = now; uiSnakeInit(*canvas, now);
+#endif
             } else if (touchJustDown && (now - lastTouch) > TOUCH_DEBOUNCE_MS &&
                        Theme::backgroundTap(tp.x, tp.y, now)) {
                 // Something tappable in the background itself claimed
@@ -15405,6 +15420,14 @@ void loop() {
             } else if (r == WifiPassResult::BACK) {
                 uiWifiPassClear();
                 enterUpdate();
+            }
+            break;
+        }
+        case AppState::SNAKE: {
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiSnakeTick(t, now); });
+            if (touchJustDown && (now - lastTouch) > 60) {
+                lastTouch = now;
+                if (uiSnakeTap(*canvas, tp.x, tp.y, now)) enterClear();
             }
             break;
         }
