@@ -2142,12 +2142,8 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
                 case Wardrive::SdState::OFF:             value = "OFF"; break;
                 case Wardrive::SdState::NO_CARD:         value = "NO CARD"; break;
                 case Wardrive::SdState::LOW_MEMORY:      value = "LOW MEMORY"; break;
-#if defined(CARDPUTER_ADV)
                 // Why it is waiting: NO GPS, FINDING 3 SATS.
                 case Wardrive::SdState::WAITING_FOR_FIX: value = Gnss::status(millis(), valBuf, valBufN); break;
-#else
-                case Wardrive::SdState::WAITING_FOR_FIX: value = "WAITING FOR FIX"; break;
-#endif
                 case Wardrive::SdState::LOGGING:
                     snprintf(valBuf, valBufN, "ON  %lu", (unsigned long)Wardrive::written());
                     value = valBuf;
