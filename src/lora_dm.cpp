@@ -1,5 +1,6 @@
 // SquachWatch-CYD — Meshtastic direct messages. See include/lora_dm.h.
 #include "lora_dm.h"
+#include "psram_array.h"   // the tables in PSRAM on boards with it
 #include "lora_crypto.h"
 #include <string.h>
 
@@ -46,9 +47,9 @@ bool     s_ready = false;
 uint32_t s_me = 0;
 uint8_t  s_priv[32], s_pub[32];
 RandomFn s_rnd = nullptr;
-Peer     s_peer[PEERS];
+SQW_PSRAM_ARRAY(Peer, s_peer, PEERS);
 bool     s_keysDirty = false;
-Pending  s_out[OUTBOX];
+SQW_PSRAM_ARRAY(Pending, s_out, OUTBOX);
 static const uint8_t OWED = 8;
 Owed     s_owed[OWED];
 StateFn  s_onState = nullptr;

@@ -1,5 +1,6 @@
 // SquachWatch-CYD — MeshCore direct messages. See include/lora_mcdm.h.
 #include "lora_mcdm.h"
+#include "psram_array.h"   // the tables in PSRAM on boards with it
 #include "lora_crypto.h"
 #include <string.h>
 #include <stdio.h>
@@ -35,9 +36,9 @@ struct Owed { Job job; uint8_t contact; uint8_t ack[6]; uint8_t pathLenByte; uin
 bool     s_ready = false;
 uint8_t  s_seed[32], s_pub[32], s_prv[64];
 RandomFn s_rnd = nullptr;
-Contact  s_c[CONTACTS];
+SQW_PSRAM_ARRAY(Contact, s_c, CONTACTS);
 bool     s_dirty = false;
-Pending  s_out[OUTBOX];
+SQW_PSRAM_ARRAY(Pending, s_out, OUTBOX);
 static const uint8_t OWED = 6;
 Owed     s_owed[OWED];
 bool     s_advertDue = false;
