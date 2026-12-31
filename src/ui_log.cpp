@@ -6,6 +6,7 @@
 // ones at the bottom turn a page. SERIOUS MODE keeps its own rows and gets
 // only the page buttons.
 #include "ui_log.h"
+#include "trail.h"
 #include "cold_ram.h"
 #include "list_ui.h"
 #include "clock.h"
