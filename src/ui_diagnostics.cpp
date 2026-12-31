@@ -1,6 +1,7 @@
 // SquachWatch-CYD — on-device diagnostics screen implementation
 #include "ui_diagnostics.h"
 #include "clock.h"
+#include "ota_core.h"
 #include "theme.h"
 #include "mesh_ui.h"
 #include "store_room.h"
@@ -66,6 +67,7 @@ void uiDiagnosticsTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, co
 
     y = drawLine(t, y, Theme::CYAN, "BOARD:", "%s (%s)", info.boardName,
                  info.usingCapTouch ? "capacitive" : "resistive");
+    y = drawLine(t, y, Theme::CYAN, "BUILD:", "%s %s", OtaCore::buildName(), OtaCore::runningVersion());
     y = drawLine(t, y, Theme::CYAN, "RESET:", "%s", info.resetReason);
     // Only after an actual panic, and only when the breadcrumb survived. A
     // blank line here means a clean boot, not a missing feature.

@@ -286,13 +286,12 @@ WiFi network joins it for about a second, asks squachwatch.com for the latest
 version of its own build, and lets go again, all before Bluetooth starts;
 **UPDATE CHECK** under Settings > WIFI turns that off. And every board's hello
 to its squad carries its version, so a board that hears a member running
-something newer knows without touching WiFi. Either way a **System
-Properties** window opens over the main screen after the intro, and waits
-for you. Its **Update** tab says what you are running, what is out and where
-it was heard; **Notes** has the release's own lines when the site sent them;
-**Board** has the build, both firmware slots, uptime and memory. **Update
-now** downloads and installs it, **Later** (or a tap outside) closes it, and
-the **Look for updates every boot** box is the same switch as UPDATE CHECK.
+something newer knows without touching WiFi. Either way a **SquachWatch
+Setup** window opens over the main screen after the intro, run by an actual
+wizard, with what's new in it. **Update now** downloads and installs it
+without asking again. **Later** (or a tap outside) closes it and keeps it
+away for the next five starts, unless something newer still comes out. Left
+alone for a minute, it closes by itself and asks again at the next start.
 Until you install it, the SYSTEM row reads UPDATE and UPDATE FIRMWARE names
 the version.
 

@@ -503,7 +503,6 @@ static void usage() {
         "  --peername NAME   give that visitor a custom name\n"
         "  --crowd N         clear screen: N squad members in range, roaming with ours\n"
         "  --ondesk          desk screen: the squad under the clock (DESK MODE > SQUAD ON DESK)\n"
-        "  --tab N           sysprops screen: 0 update, 1 notes, 2 board\n"
         "  --beacons         turn IBEACON on, which gives it a counter column\n"
         "  --from NAME       sysprops screen: heard from that squad member, not the site\n"
         "  --frames N        animation warm-up frames before capture (default 90)\n"
@@ -1327,7 +1326,7 @@ int main(int argc, char** argv) {
         else if (screen == "invite")   uiInviteTick(frame, t, engine);
         else if (screen == "wifipass") uiWifiPassTick(frame, t);
         else if (screen == "petunlock" || screen == "unlock") uiOutfitUnlockTick(frame, t, engine);
-        else if (screen == "sysprops") uiSysPropsTick(frame, t, engine);
+        else if (screen == "sysprops") uiSysPropsTick(frame, t);
         else if (screen == "wifinets") uiWifiNetsTick(frame, t);
         else if (screen == "myalerts") uiMyAlertsTick(frame, t);
         else if (screen == "recap")    uiRecapTick(frame, t);
@@ -1638,25 +1637,14 @@ int main(int argc, char** argv) {
         // The real path: a version arrives, then the release's own lines if
         // it came from the site. --from makes it a squad member's hello,
         // which carries a number and no notes.
-        OtaCore::noteAvailable("1.24.1", heardFrom.c_str());
+        OtaCore::noteAvailable("2.0.0", heardFrom.c_str());
         if (heardFrom.empty()) {
-            static const char* const NEWS[2] = {
-                "No more phantom Flock alerts",
-                "Nameless gadgets stay nameless",
+            static const char* const NEWS[4] = {
+                "SPECTRUM: live airwaves", "A redrawn Squachy", "Settings as big buttons", "Twelve new movies",
             };
-            OtaCore::noteRelease(getenv("SQUACHSIM_RELNAME") ? getenv("SQUACHSIM_RELNAME") : "Ghost Town", NEWS, 2);
+            OtaCore::noteRelease(getenv("SQUACHSIM_RELNAME") ? getenv("SQUACHSIM_RELNAME") : "Say Cheese", NEWS, 4);
         }
         uiSysPropsInit(frame);
-        // The tab a tap would have opened, for rendering one of them.
-        if (tabIdx > 0 && tabIdx < 3) {
-            // The same arithmetic as geom() in ui_sysprops.cpp.
-            const int ww = frame.width()  - 8 < 300 ? frame.width()  - 8 : 300;
-            const int wh = frame.height() - 8 < 232 ? frame.height() - 8 : 232;
-            const int tw = (ww - 8) / 3;
-            const int wx = (frame.width()  - ww) / 2;
-            const int wy = (frame.height() - wh) / 2;
-            uiSysPropsTouch(frame, wx + 4 + tabIdx * tw + tw / 2, wy + 3 + 18 + 3 + 10);
-        }
     }
 #if SQW_BATTERY
     else if (screen == "sayhi") {

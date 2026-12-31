@@ -69,6 +69,8 @@ const char* newsAt(uint8_t i)    { return i < s_newsN ? s_news[i] : ""; }
 const char* availableVersion()   { return s_avail; }
 const char* availableFrom()      { return s_availFrom; }
 bool        takeAvailableNotice(){ if (s_availSaid || !s_avail[0]) return false; s_availSaid = true; return true; }
+bool        popUpDue()           { return takeAvailableNotice(); }
+void        popUpLater()         {}
 const char* buildName()                        { return "sim"; }
 uint32_t    maxImageSize()                     { return 1966080; }
 void        refreshOther()                     {}

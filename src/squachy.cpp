@@ -3080,6 +3080,7 @@ bool consumeOutfitUnlock(uint8_t& outIdx) {
     return true;
 }
 
+uint8_t wizardOutfit() { return (uint8_t)OutfitId::YZZERD; }
 const char* outfitNameAt(uint8_t idx) {
     if (idx >= OUTFITS_N) return "";
     return OUTFITS[idx].name;

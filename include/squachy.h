@@ -425,6 +425,7 @@ namespace Squachy {
     // Name of an outfit by index, for the popup -- outfitName() only
     // ever reports the one currently worn.
     const char* outfitNameAt(uint8_t idx);
+    uint8_t     wizardOutfit();      // YZZERD's index: he runs the setup window
 
     // Forces the whole draw path to render a given outfit regardless of
     // which one is actually selected, so the unlock popup can show off

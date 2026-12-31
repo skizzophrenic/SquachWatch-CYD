@@ -5974,7 +5974,11 @@ static void settingsSay(const char* head, const char* sub, uint32_t ms) {
     Theme::showToast(head, sub, Theme::CYAN, ms);
     s_settingsSay = millis() + ms;
 }
+// UPDATE NOW in the setup window was a yes: the page it leads to does not ask
+// again. Forgotten if that update is canceled or fails.
+static bool s_updateYes = false;
 static void enterUpdate() {
+    s_updateYes = false;
     if (OtaCore::underLauncher()) {        // the other slots are not ours to write (ota_core.h)
         settingsSay("USE LAUNCHER", "Restart and tap mid-screen", 6000);
         if (state != AppState::SETTINGS) goHome();
@@ -6446,9 +6450,6 @@ static bool cornerClaimed(int x, int y) {
 static void enterSysProps() {
     state = AppState::SYS_PROPS;
     transitionStart = millis();
-    // Squachy said this line out loud until now, and two boards talking to
-    // each other painted over it. Taken here so he does not say it twice.
-    (void)OtaCore::takeAvailableNotice();
     uiSysPropsInit(*canvas);
 }
 
@@ -13428,7 +13429,7 @@ void loop() {
                 // Something newer is out: the window says so before the
                 // board gets on with its day. Not over the first-boot
                 // walkthrough, which has a screen of its own to finish.
-                else if (OtaCore::availableVersion()[0] && !Security::locked()) enterSysProps();
+                else if (!Security::locked() && OtaCore::popUpDue()) enterSysProps();
 #if defined(SENSE_CYD_APP)
                 // Switched off with HUMAN SENSING up: straight back to it.
                 else if (Settings::sensing() && !Security::locked()) enterSensing();
@@ -13503,8 +13504,8 @@ void loop() {
         case AppState::SYS_PROPS: {
             // A detection still takes the screen. The window can open on a
             // board nobody is watching -- a squad member's hello brings the
-            // news -- and it has no timeout, so without this it held every
-            // alert back until somebody happened to tap it.
+            // news -- so without this it held every alert back until somebody
+            // happened to tap it.
             {
                 const Detection* latest = freshCatch(now);
                 if (latest &&
@@ -13517,7 +13518,9 @@ void loop() {
                 }
                 if (takeWatch()) { enterWatchAlert(); break; }
             }
-            drawTwoBand([&](TFT_eSPI& t, bool advance) { uiSysPropsTick(t, now, engine, advance); });
+            // Nobody there: back to work, and it asks again at the next start.
+            if ((int32_t)(now - transitionStart) > 60000) { goHome(); break; }
+            drawTwoBand([&](TFT_eSPI& t, bool) { uiSysPropsTick(t, now); });
             if (touchJustDown) {
                 switch (uiSysPropsTouch(*canvas, tp.x, tp.y)) {
                     case SysPropsHit::UPDATE_NOW:
@@ -13527,10 +13530,10 @@ void loop() {
                         enterUpdate();
                         if (!beginWifiUpdate()) {
                             Theme::showToast("CAN'T START UPDATE", updateRefusedWhy(), Theme::AMBER);
-                        }
+                        } else s_updateYes = true;
                         break;
-                    case SysPropsHit::CLOSE: goHome(); break;
-                    case SysPropsHit::NONE:  break;
+                    case SysPropsHit::CLOSE: OtaCore::popUpLater(); goHome(); break;
+                    case SysPropsHit::NONE:  transitionStart = now; break;      // somebody is there
                 }
                 lastTouch = now;
             }
@@ -13543,10 +13546,10 @@ void loop() {
             // site the news comes later, in a squad member's hello -- which on
             // the bench landed a few seconds either side of that moment, so
             // the window came up on one boot and not the next. Once per
-            // version: takeAvailableNotice() answers once, and a newer version
+            // version: popUpDue() answers once, and a newer version
             // arms it again. Not over a visit's banter any more either: being
             // painted over by it is why this is a window at all.
-            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
+            if (now - transitionStart > 1500 && OtaCore::popUpDue()) {
                 enterSysProps();
                 break;
             }
@@ -15465,6 +15468,16 @@ void loop() {
             // keeps all three away until it is over.
             if (OtaBle::state() != OtaBle::State::OFF || OtaWifi::state() != OtaWifi::State::OFF ||
                 OtaCore::restartPending()) lastTouch = now;
+            // Already said yes, in the setup window. The one-time move to the
+            // roomier layout still asks: it has a warning worth reading.
+            if (s_updateYes) switch (OtaWifi::state()) {
+                case OtaWifi::State::READY:
+                    s_updateYes = false;
+                    if (!OtaWifi::moving() && !OtaWifi::upToDate()) { lendFrameToDownload(); OtaWifi::install(); }
+                    break;
+                case OtaWifi::State::OFF: case OtaWifi::State::FAILED: s_updateYes = false; break;
+                default: break;
+            }
             {
                 // Without the frame buffer every draw lands on the panel as it
                 // happens, so a full redraw each frame would flicker. Redraw
@@ -16540,7 +16553,7 @@ void loop() {
             // The same late news as on the main screen (see CLEAR). An alert
             // already takes the desk over a focus block, so this may too, and
             // LATER comes back here: deskActive stays set through the window.
-            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
+            if (now - transitionStart > 1500 && OtaCore::popUpDue()) {
                 enterSysProps();
                 break;
             }
@@ -16652,7 +16665,7 @@ void loop() {
             // SIGNAL MODE: the broadcast (ui_signal.h). A fresh catch cuts in
             // as BREAKING, or takes the screen outright when DESK ALERT is
             // FULL SCREEN, as the desk does.
-            if (now - transitionStart > 1500 && OtaCore::takeAvailableNotice()) {
+            if (now - transitionStart > 1500 && OtaCore::popUpDue()) {
 #if defined(BOOT_SIGNAL)
                 showIntroEnd(now, true);
 #endif

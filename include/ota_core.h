@@ -111,6 +111,10 @@ const char* newsAt(uint8_t i);
 constexpr uint8_t NEWS_MAX = 4;
 // True once per newer version heard of: the moment to open the update window.
 bool        takeAvailableNotice();
+// The same, for the window: not while LATER is resting. LATER keeps it away for
+// five starts, or until something newer still comes out.
+bool        popUpDue();
+void        popUpLater();
 const char* buildName();        // the PlatformIO environment, e.g. "cyd-fast"
 uint32_t    maxImageSize();
 

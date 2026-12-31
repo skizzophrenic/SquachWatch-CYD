@@ -300,6 +300,29 @@ bool takeAvailableNotice() {
     s_availSaid = true;
     return true;
 }
+// Kept as "2.0.0/5": the version put off, and how many starts are left.
+static void restFor(Preferences& p, unsigned starts) {
+    char b[24];
+    snprintf(b, sizeof b, "%s/%u", s_avail, starts);
+    p.putString("later", b);
+}
+bool popUpDue() {
+    if (!takeAvailableNotice()) return false;
+    Preferences p;
+    p.begin(NVS_NS, false);
+    const String was = p.isKey("later") ? p.getString("later", "") : String();
+    const int cut = was.indexOf('/');
+    const int left = cut > 0 && was.substring(0, cut) == s_avail ? atoi(was.c_str() + cut + 1) : 0;
+    if (left > 0) restFor(p, left - 1);
+    p.end();
+    return left <= 0;
+}
+void popUpLater() {
+    Preferences p;
+    p.begin(NVS_NS, false);
+    restFor(p, 5);
+    p.end();
+}
 
 const char* buildName()      { return SQW_ENV; }
 uint32_t maxImageSize() {
