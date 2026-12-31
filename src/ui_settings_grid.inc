@@ -392,7 +392,10 @@ static void status(uint8_t c, char* b, size_t n) {
 #endif
                 "DESK CLOCK", "LOW POWER",
             };
-            snprintf(b, n, "%s", Wardrive::enabled() ? "WARDRIVE ON" : IN[(s_nowMs / 2500) % (sizeof IN / sizeof IN[0])]); return;
+#if defined(CYD_GPS) || defined(TWATCH_S3)      // the CYD's web version has no wardrive log to ask
+            if (Wardrive::enabled()) { snprintf(b, n, "WARDRIVE ON"); return; }
+#endif
+            snprintf(b, n, "%s", IN[(s_nowMs / 2500) % (sizeof IN / sizeof IN[0])]); return;
         }
         case TROPHIES: snprintf(b, n, "%u CAUGHT", (unsigned)s_dexCaught); return;
         case SQUAD:    content(SettingsRow::SQUACHMESH, vb, sizeof vb, l, v); break;
