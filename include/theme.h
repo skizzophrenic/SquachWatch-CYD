@@ -17,6 +17,7 @@
 namespace Settings { enum class FontKind : uint8_t; }
 
 class DetectionEngine;
+class FastSprite;      // fast_sprite.h: the main frame
 
 namespace Theme {
     // Background and chrome — NOT constexpr. These are runtime
@@ -216,7 +217,7 @@ namespace Theme {
     void drawPageButton(TFT_eSPI& t, int x, int y, int w, int h, const char* label, bool off = false, char icon = 0);
     // A page arriving from the right (or back from the left), over the last
     // drawn frame. For frames redrawn whole every time.
-    void drawTransitionSlide(TFT_eSprite& f, uint32_t elapsedMs, uint32_t totalMs, bool fromLeft);
+    void drawTransitionSlide(FastSprite& f, uint32_t elapsedMs, uint32_t totalMs, bool fromLeft);
     // A screen's name in the row between the corner icons, for the screens
     // whose rows start right under them.
 

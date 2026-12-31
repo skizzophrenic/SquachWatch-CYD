@@ -10507,7 +10507,13 @@ bool consoleCardAway() {
 // it into a PNG and the screen can be checked without a camera.
 void consoleFrameShot() {
     if (!frameBufferOk || frame.getColorDepth() != 8 || !frame.getPointer()) { Serial.println("[sense] shot: no 8-bit frame"); return; }
-    const uint8_t* px = (const uint8_t*)frame.getPointer();
+    const uint8_t* px = frame.buf() ? frame.buf() : (const uint8_t*)frame.getPointer();   // the emulator has no buf()
+#if SQW_PUSH_ASYNC
+    // The boards that push in the background swap two buffers, and the console
+    // is read before the next frame is drawn: what the panel shows is in the
+    // other one. (getPointer() was the older picture every second time.)
+    if (s_frameB && FramePush::asyncOn()) px = s_frameB;
+#endif
     const int w = frame.width(), h = frame.height();
 #if defined(SQW_S3) || (defined(TAB5) && !defined(CROWPANEL_P4)) || defined(WAVESHARE_C5)
     // Native USB drops what the host has not read yet (setup()); a shot is

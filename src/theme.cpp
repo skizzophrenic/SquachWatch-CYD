@@ -2334,8 +2334,13 @@ void drawGlitchText(TFT_eSPI& t, int y, const char* text,
     t.print(text);
 }
 
-void drawTransitionSlide(TFT_eSprite& f, uint32_t elapsedMs, uint32_t totalMs, bool fromLeft) {
+void drawTransitionSlide(FastSprite& f, uint32_t elapsedMs, uint32_t totalMs, bool fromLeft) {
+    // The buffer being drawn, not getPointer(): that is always the sprite's
+    // first one, and the boards that push in the background swap two. Every
+    // other frame of the slide moved the picture already on its way out and
+    // left the new one where it was. The emulator has no buf().
     uint8_t* p = (uint8_t*)f.getPointer();
+    if (p && f.buf()) p = f.buf();
     if (!p || elapsedMs >= totalMs) return;
     // Fast at first and settling: a square curve, over a third of the panel.
 #if defined(ESP_PLATFORM)
