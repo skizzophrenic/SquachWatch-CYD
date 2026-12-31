@@ -457,8 +457,14 @@ void shades(const Pen& p, int fx, int sy, uint16_t col, uint8_t shut, float lid,
         if (!dark && lid == 0.0f && room >= R_MOON) t.fillCircle(fx + sg * p.S(6.6f) + p.S(1.6f), sy + p.S(10.4f), most(1, p.S(0.9f)), room == R_MOON ? (uint16_t)TFT_WHITE : lit);
     }
 }
-void eyes(const Pen& p, int fx, int y, int px, int py) {
+// wink: the left one is shut.
+void eyes(const Pen& p, int fx, int y, int px, int py, bool wink = false) {
     for (int sg = -1; sg <= 1; sg += 2) {
+        if (wink && sg < 0) {
+            const int x = fx - p.S(5.9f), w = p.S(3.3f), a = y + p.S(0.9f), b = y - p.S(1.3f), k = most(2, p.S(1.6f));
+            wideLine(p.t, x - w, a, x, b, k, TFT_BLACK); wideLine(p.t, x, b, x + w, a, k, TFT_BLACK);
+            continue;
+        }
         p.t.fillEllipse(fx + sg * p.S(5.9f), y, p.S(2.8f), p.S(2.7f), TFT_WHITE);
         p.t.fillCircle(fx + sg * p.S(5.9f) + px, y + py, most(1, p.S(1.0f)), TFT_BLACK);
     }

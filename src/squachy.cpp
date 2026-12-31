@@ -7573,7 +7573,8 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
     {
         const int sd = (int)s_shadeDrop + (int)(shadeMove * scale);
         // His eyes, over the top of them or under them.
-        if (sd > S(1)) Look::eyes(pen, fx, hh + S(8), 0, 0);
+        const bool over = sd > S(1);
+        if (over) Look::eyes(pen, fx, hh + S(8), 0, 0, rg && rig.shut == 1);
         else if (sd < -S(1)) {
             int px = 0, py = 0;
             if (pose == ReactPose::LOOK_UP) py = -S(1.4f);
@@ -7599,7 +7600,7 @@ static void drawBody(TFT_eSPI& t, int cx, int hy, int headTopY, uint32_t now, Mo
         }
         if (t3) t3Shades(t, fx, hh + sd, blink, scale);
         else {
-            Look::shades(pen, fx, hh + sd, SHADE_TINTS[activeShadeIdx() % 4], rg && rig.shut ? (uint8_t)(rig.shut & 3) : blink ? 3 : 0, lid, now, room.kind);
+            Look::shades(pen, fx, hh + sd, SHADE_TINTS[activeShadeIdx() % 4], rg && rig.shut ? (uint8_t)(over ? 0 : rig.shut & 3) : blink ? 3 : 0, lid, now, room.kind);
             if (outfitNow == OutfitId::SHAMBLER && !blink) shCrack(t, fx, hh + sd, scale);
         }
         if (!ghost && (!(pen.tiny || pen.dressed) || browTilt != 0.0f || browUp != 0.0f)) Look::brows(pen, fx, hh, browTilt, browUp + (sd < -S(1) ? -1.5f : 0.0f), mouth == Look::M_SMIRK);

@@ -223,7 +223,9 @@ static void pose(uint8_t g, float t, Rig& r) {
             r.size = 1 - 0.58f * back + 0.65f * close; r.dy = -34 * back + 27 * close; r.off = 0.20f * back;
             if (t < 2500) r.walk = 1; else if (in(t, 5100, 6400)) r.walk = -1;
             if (in(t, 2700, 5000)) { const float k = hold(t, 2700, 2950, 4700, 5000), v = 5 * sinf(t / 110.0f); armR(r, 23, 8 + v, k); armL(r, -23, 8 - v, k); }
-            if (t > 6400) { r.head = 3 * hump(t, 6400, 6750); r.up = -1.5f * close; r.shade = 3.0f * hold(t, 6900, 7100, 8500, 8700); r.mouth = t < 6700 ? (int8_t)Look::M_OH : -1; r.shut = t < 8900 ? 4 : 0; }
+            if (t > 6400) { r.head = 3 * hump(t, 6400, 6750); r.up = -1.5f * close; r.shade = 4.6f * hold(t, 6900, 7100, 8500, 8700); r.mouth = t < 6700 ? (int8_t)Look::M_OH : -1; r.shut = t < 8900 ? 4 : 0; }
+            if (in(t, 6720, 7320)) { r.front = true; armR(r, 14, 12 + r.shade, hold(t, 6720, 6880, 7120, 7320)); }   // pulls his glasses down
+            if (in(t, 7600, 8300)) { r.shut = 1; r.mouth = Look::M_SMIRK; r.headX = -hump(t, 7600, 8300); }           // and a wink
             break; }
         default: break;
     }
