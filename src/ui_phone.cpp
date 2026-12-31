@@ -695,7 +695,9 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
         if (msg()) {
             Theme::bodyFontOn(t);
             t.setTextColor(Theme::WHITE);
-            t.setCursor(caseX() + UW - 12 - t.textWidth(rem), (dY + dH + KY + 4 - t.fontHeight()) / 2);
+            const int rw = t.textWidth(rem), rx = caseX() + UW - 12 - rw, ry = (dY + dH + KY + 4 - t.fontHeight()) / 2;
+            t.fillRect(rx - 4, KY - 15, rw + 7, 7, shell(95));           // the traces stop short of the words
+            t.setCursor(rx, ry);
             t.print(rem);
             Theme::bodyFontOff(t);
         }
