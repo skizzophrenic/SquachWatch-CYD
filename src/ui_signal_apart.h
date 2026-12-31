@@ -53,7 +53,7 @@ const Kit KITS[4] = {
         { "BATTERY PACK", "Or two old doorbell wires, if you have them.", 23, 2 },
         { "BACK PLATE", "Four long screws hold all of this to a house.", 25, 3 } },
       { "Something moves", "The WiFi wakes up", "We hear it" }, "MOTION, AND YOU", "VIDEO, OVER WIFI",
-      2, { 50, 9 }, "2 STAR SCREWS UNDERNEATH", "One screw left over. The house won't notice." },
+      2, { 50, 9 }, "2 STAR SCREWS (NEWER: 1)", "One screw left over. The house won't notice." },
     { "FLIPPER ZERO", "4 IN LONG", false, {
         { "FRONT SHELL", "A round pad, a back button and a small orange screen.", 28, 4 },
         { "MAIN BOARD", "Bluetooth, and a radio for garage doors and gates.", 32, 4 },
