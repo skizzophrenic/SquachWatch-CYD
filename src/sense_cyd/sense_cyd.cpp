@@ -874,6 +874,9 @@ static void command(char* line) {
     if (!s_model) { note("HUMAN SENSING is not open"); return; }
     note("router %u/s rssi %d state %u score %u trust %u motion %.2f (floor %.2f) still %.3f (floor %.3f)", s_model->rate(), s_model->rssi(), (unsigned)s_model->state(),
          s_model->score(), s_model->trust(), s_model->motion(), s_model->motionFloor(), s_model->still(), s_model->stillFloor());
+#if defined(SQW_WIFI_GUARD)
+    { extern volatile uint32_t g_wifiMislabeled; note("mislabeled packets skipped: %lu", (unsigned long)g_wifiMislabeled); }
+#endif
     sendStat(millis());
   } else if (!strcasecmp(line, "stat")) {
     sendStat(millis());

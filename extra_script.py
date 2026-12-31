@@ -102,6 +102,23 @@ if os.environ.get("SQW_UPDATER", "").strip() == "1":
     env.Replace(SRC_FILTER=["-<*>", "+<updater_main.cpp>", "+<updater_screen.cpp>", "+<ota_core.cpp>", "+<art_shelf.cpp>", "+<slim_link.cpp>"])
     # Sized against its own slot (1 MB; 1.5 on the C5s), not SquachWatch's (app_partition_name).
     env.BoardConfig().update("build.app_partition_name", "updater")
+# A check on each packet the ESP32-S3's WiFi library takes off the radio (src/wifi_guard.cpp has the
+# why): this build links a copy of libpp.a whose table of packet routines has ours in one place.
+# The copy's folder goes in front of the framework's own, which is added later. The updater never
+# reads the signal.
+if os.environ.get("SQW_UPDATER", "").strip() != "1" and env.BoardConfig().get("build.mcu", "") == "esp32s3":
+    import shutil
+    _tool = os.path.join(env.PioPlatform().get_package_dir("toolchain-xtensa-esp32s3"), "bin", "xtensa-esp32s3-elf-")
+    _dir = os.path.join(env.subst("$BUILD_DIR"), "wifi_guard")
+    os.makedirs(_dir, exist_ok=True)
+    shutil.copyfile(os.path.join(env.PioPlatform().get_package_dir("framework-arduinoespressif32"), "tools", "sdk", "esp32s3", "lib", "libpp.a"),
+                    os.path.join(_dir, "libpp.a"))
+    subprocess.check_call([_tool + "ar", "x", "libpp.a", "wdev.o"], cwd=_dir)
+    subprocess.check_call([_tool + "objcopy", "--redefine-sym", "wDev_ProcessRxSucData=sqw_wifi_packet", "wdev.o"], cwd=_dir)
+    subprocess.check_call([_tool + "objcopy", "--weaken-symbol=sqw_wifi_packet", "wdev.o"], cwd=_dir)
+    subprocess.check_call([_tool + "ar", "r", "libpp.a", "wdev.o"], cwd=_dir)
+    env.Prepend(LIBPATH=[_dir])
+    env.Append(BUILD_FLAGS=["-DSQW_WIFI_GUARD=1"])
 # No lock around a function-local static's first use: ~4.7 KB of guard code
 # (measured 2026-12-02). The screens run on the loop task; the statics in the
 # radio callbacks are plain data, not constructed objects.
