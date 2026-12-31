@@ -1361,9 +1361,31 @@ SquachWatch-CYD/
   (GPL-3.0-or-later).
 - Freenove ESP32-S3 Display 2.8" port: **greasy-electronics**.
 - NMTech NM-Display 2.8 port: **jcarr**.
+- Waveshare ESP32-S3-Touch-LCD-3.5 port (PR #158): **Heerinks**. The 3.5B was
+  tested by **Jester-X1**.
+- Waveshare ESP32-S3-Touch-AMOLED-1.75C port (PR #176): **dandinu**.
+- M5Stack CoreS3 port (PR #183), and squad menus that take every tap
+  (PR #212): **H3llawts**.
+- M5Stack Tough port (PR #219): **electromechpro**.
+- Wireless-Tag WT32-SC01 build (PR #228): **thumpersecure**.
+- 2.8" boards with touch on the screen's own wires: wiring by **jabone**. The
+  CrowPanel Miner 2.8's pins: **erikpunch**.
+- SHARE LOGS (PR #98), the SD log that writes every row (PR #216) and catching a
+  karma attack by what it does (PR #218): **SteamWolfAU**.
+- DAILY RECAP (PR #262), Parrot drones over WiFi (PR #257), and moving LoRa's
+  and Bluetooth's tables to the roomier memory (PRs #258, #259):
+  **retrodroid32**.
+- Battery readout on the 4.0" CYD (PR #246): **crashf**.
+- Taiwan's LoRa plan and the Taipei time zone (PR #162): **ninedter**.
+- The E32R28T's speaker (PR #130): **infyrno1010101**.
+- A Tab5 power-up that no longer counts as a crash (PR #236):
+  **RamiNoodle733**.
+- The Cardputer Zero app's log rows and window size (PRs #229, #230):
+  **Afrodoc555**. The CI's updater build (PR #238): **anphonic**.
 - Freenove 3.2" pin work: **DevOpsDAdams**.
 - 3.5" capacitive (ESP32-3248S035C) build: **VV-B0Y**.
-- Waveshare ESP32-C5-Touch-LCD-2.8 port: **bobsdinner-cell**.
+- Waveshare ESP32-C5-Touch-LCD-2.8 port, and its speaker, battery, GPS and
+  clock (PR #80): **bobsdinner-cell**.
 - Waveshare ESP32-C5-Touch-LCD-3.5 port and its LC76G GPS: **slickrick773**.
 - The E32R28T build with its battery reading: **phreakmonkey**.
 - Meshtastic channels with 32-byte keys: **rbales79**. The Meshtastic Turbo
