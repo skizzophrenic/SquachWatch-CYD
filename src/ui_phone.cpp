@@ -186,10 +186,11 @@ void readout(TFT_eSPI& t, int x, int y, int w, int h) {
 // who is on the line. 0 = not rung yet this opening.
 static uint32_t s_ringFrom = 0;
 
-bool typing() { return !pin() && Settings::phoneQwerty(); }
+// Never on a small screen: those type on real keys, and draw no board to touch.
+bool typing() { return !pin() && !Theme::compact() && Settings::phoneQwerty(); }
 // The QWERTY board, on whatever is typed so far.
 void openKeys() {
-    if (!typing() || Theme::compact()) return;
+    if (!typing()) return;
     KeysJob j;
     j.buf = s_buf; j.max = s_max;
     j.kind = msg() ? Qwerty::Kind::MESSAGE : Qwerty::Kind::NAME;
@@ -419,7 +420,7 @@ void uiPhoneKey(char c) {
 #endif
     if (c == '\r') c = Qwerty::OK;
     if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-    if (typing() && !Theme::compact()) {
+    if (typing()) {
         const bool ok = msg() ? c >= ' ' && c < 0x7F : (c >= 'A' && c <= 'Z') || c == ' ';
         if (ok || c == Qwerty::BKSP || c == Qwerty::OK) took(uiKeysKey(c, millis()));
         return;
@@ -448,6 +449,9 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
         s_done = true;
         return;
     }
+    // A small screen draws neither the switch nor the keypad, so there is nothing
+    // else here to press. (Their boxes still sat top left, and ENTER found them.)
+    if (Theme::compact()) return;
     // The layout switch. Pending multi-tap letters are committed first, so
     // switching mid-letter keeps the letter rather than half of a cycle.
     if (x >= s_toggleX && x <= s_toggleX + btnW() && y >= s_toggleY && y <= s_toggleY + btnH()) {
@@ -725,7 +729,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 bool uiPhoneBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
     if (pin() && !s_pinBack) return false;
 #if SQUACH_MESH
-    if (typing() && !Theme::compact()) return uiKeysBack(x, y, w, h);
+    if (typing()) return uiKeysBack(x, y, w, h);
 #endif
     x = BX; y = (int16_t)s_backY; w = (int16_t)btnW(); h = btnH();
     return s_backY > 0;
