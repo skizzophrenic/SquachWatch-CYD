@@ -169,6 +169,7 @@ bool        moving()                   { return false; }   // no storage-map mov
 bool        refreshing()               { return false; }   // no updater to refresh on Linux
 void        setNoteHook(void (*)(const char*)) {}
 void        install()                  {}
+bool        idle()                     { return true; }
 bool        canTryAgain()              { return false; }   // OK only: trying again would say the same
 void        tryAgain()                 {}
 uint8_t     percent()                  { return 0; }

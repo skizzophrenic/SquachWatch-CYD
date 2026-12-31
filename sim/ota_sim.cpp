@@ -249,6 +249,7 @@ bool        moving()        { return false; }   // the emulator is never on the 
 bool        refreshing()    { return false; }   // and has no updater to refresh
 void        setNoteHook(void (*)(const char*)) {}
 void        install()       { if (s_state == State::READY) { s_state = State::DOWNLOADING; s_t0 = millis(); } }
+bool        idle()          { return s_state == State::OFF; }
 bool        canTryAgain()   { return s_state == State::FAILED; }
 void        tryAgain()      { rescan(); }
 

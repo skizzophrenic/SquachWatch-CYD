@@ -108,8 +108,10 @@ void palette() {
     Theme::BG = INK; Theme::TASKBAR = PAN; Theme::PURPLE = LIN; Theme::CYAN = TXT; Theme::PINK = AMB; Theme::VAPOR_PINK = MID;
     Theme::VAPOR_PURPLE = TXT; Theme::VAPOR_BLUE = COOL; Theme::VAPOR_YELLOW = AMB; Theme::GREEN = OKG; Theme::AMBER = AMB; Theme::RED = RED;
 }
+static bool s_plain = false;
+void plain(bool on) { s_plain = on; }
 uint16_t look(uint16_t c) {
-    const uint8_t k = Settings::seriousLook(); if (!k) return c;
+    const uint8_t k = Settings::seriousLook(); if (!k || s_plain) return c;
     const int r = (c >> 11) * 255 / 31, g = (c >> 5 & 63) * 255 / 63, b = (c & 31) * 255 / 31, l = (r * 77 + g * 150 + b * 29) >> 8;
     const bool hi0 = r > 200 && g < 60;      // the red of a warning, which has little light of its own
     if (k == 1) { const int v = l < 80 ? l * 7 / 10 : 100 + (l - 80) * 155 / 160 + (hi0 ? 120 : 0); return (uint16_t)((v > 255 ? 31 : v < 0 ? 0 : v >> 3) << 11); }      // night red: brightness only

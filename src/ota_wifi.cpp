@@ -694,12 +694,11 @@ Fail writeUpdater(const esp_partition_t* up) {
     Serial.printf("[ota] updater refresh: %lu bytes into the updater's slot\n", (unsigned long)size);
     // From here the slot is incomplete until every check below has passed.
     Shelf::forget(true);   // the show reads its letters out of this slot
-    const uint32_t BLK = 64 * 1024, room = (size + BLK - 1) / BLK * BLK;
+    // Erased a block ahead of the writing, not all of it first: that is two and a half seconds of
+    // nothing on the bar while the site is already sending.
+    const uint32_t BLK = 64 * 1024;
+    uint32_t erased = 0;
     Fail f = Fail::NONE;
-    for (uint32_t a = 0; a < room && f == Fail::NONE; a += BLK) {
-        if (esp_partition_erase_range(up, a, BLK) != ESP_OK) f = Fail::WRITE_ERROR;
-        vTaskDelay(1);
-    }
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
     sqw_sha256_starts(&sha, 0);
@@ -723,6 +722,11 @@ Fail writeUpdater(const esp_partition_t* up) {
         const int n = c.read(buf, want);
         if (n <= 0) continue;
         if (got == 0 && buf[0] != 0xE9) { f = Fail::NOT_FIRMWARE; break; }   // not an ESP32 program
+        while (f == Fail::NONE && erased < got + (uint32_t)n) {
+            if (esp_partition_erase_range(up, erased, BLK) != ESP_OK) f = Fail::WRITE_ERROR;
+            erased += BLK;
+        }
+        if (f != Fail::NONE) break;
         if (esp_partition_write(up, got, buf, (size_t)n) != ESP_OK) { f = Fail::WRITE_ERROR; break; }
         sqw_sha256_update(&sha, buf, (size_t)n);
         got += (uint32_t)n;
@@ -1712,6 +1716,7 @@ bool        moving()        { return refreshing(); }
 #endif
 void        install()       { if (s_state == State::READY) s_install = true; }
 
+bool idle() { return s_state == State::OFF && !s_task; }
 bool canTryAgain() { return s_state == State::FAILED && !s_downloadStarted && !s_task; }
 void tryAgain() {
     if (!canTryAgain()) return;

@@ -262,6 +262,8 @@ void DetectionEngine::finishRawScan() { if (sweepDone()) s_sweeping = false; }
 uint32_t DetectionEngine::rawScanLeftMs() const { return s_sweeping && !sweepDone() ? sweepMs() - (millis() - s_sweepAt) : 0; }
 bool DetectionEngine::detectionPaused() const { return s_sweeping; }
 void DetectionEngine::startUpdateRadio() {}
+void DetectionEngine::wifiRoom(bool) {}
+bool DetectionEngine::wifiRoomy() { return false; }
 void DetectionEngine::stopUpdateRadio() {}
 
 // ---- hunt (the watch list is src/detection_watch.cpp, the firmware's own) ----

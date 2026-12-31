@@ -6331,6 +6331,7 @@ bool consoleRestoreFrame() { restoreFrameBuffer(); return frameBufferOk; }
 static bool beginWifiUpdate() {
     lendFrameToDownload();
     engine.startUpdateRadio();
+    engine.wifiRoom(true);
     if (OtaWifi::begin()) return true;
     engine.stopUpdateRadio();
     restoreFrameBuffer();
@@ -12592,6 +12593,15 @@ void loop() {
                       (unsigned long)s_loopHeapFree, (unsigned long)s_loopHeapLargest);
     }
     crashCrumbTick(now, engine.lifetimeTotal(), (uint8_t)state);
+    // An update that did not end in a restart: WiFi back to a sniffer's budget, with the frame home first.
+    if (engine.wifiRoomy() && !s_frameLent && OtaWifi::idle() && !engine.detectionPaused()) engine.wifiRoom(false);
+#if SQW_SERIOUS
+    {   // CHECK COLORS asks what this glass makes of red, green and blue: never through NIGHT RED or DAYLIGHT.
+        static bool s_plainNow = false;
+        const bool plain = state == AppState::COLOR_CHECK;
+        if (plain != s_plainNow) { s_plainNow = plain; Serious::plain(plain); FramePush::relook(); FramePush::invalidate(); }
+    }
+#endif
     // Confirms a probationary image once it has run long enough, and drives a
     // Bluetooth update's flash work -- the BLE callbacks only hand it jobs.
     OtaCore::tick(now);

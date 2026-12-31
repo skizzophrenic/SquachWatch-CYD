@@ -444,6 +444,10 @@ public:
     bool     detectionPaused() const;
     void     startUpdateRadio();
     void     stopUpdateRadio();
+    // More received packets at once, for a download on a board that keeps to two (detection.cpp). Between
+    // startUpdateRadio() and the join; back to two once the download is over and the frame is home.
+    void     wifiRoom(bool more);
+    static bool wifiRoomy();
     // The watch's duty cycle: WiFi off (and BLE scanning too, if asked)
     // until wakeRadios(). False when something else owns the radio.
     bool     restRadios(bool bleToo);

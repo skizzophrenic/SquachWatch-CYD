@@ -122,6 +122,7 @@ bool        upToDate();
 // This update also moves the board onto the updater layout (ota_move.h):
 // the READY screen warns first. Meaningful from READY on.
 bool        moving();
+bool        idle();               // nothing under way, and no task of ours still unwinding
 void        install();          // READY -> DOWNLOADING
 
 // From FAILED, before anything was downloaded: back to the network list.

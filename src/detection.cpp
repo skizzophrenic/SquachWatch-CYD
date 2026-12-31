@@ -1132,6 +1132,79 @@ void DetectionEngine::resetLifetime() {
     saveLifetimeByType();
 }
 
+#if !SQW_WIFI_HOSTED
+// The driver on a sniffer's budget (init() says why), with room for rxDyn received packets.
+static esp_err_t slimInit(int rxDyn) {
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    cfg.static_rx_buf_num  = 2;    // the DMA landing zone; 2 is the floor
+    cfg.dynamic_rx_buf_num = rxDyn;
+    cfg.static_tx_buf_num  = 0;
+    cfg.dynamic_tx_buf_num = 8;
+    cfg.tx_buf_type        = 1;
+    cfg.cache_tx_buf_num   = 1;    // cannot be zero with dynamic TX
+    cfg.ampdu_rx_enable    = 0;
+    cfg.ampdu_tx_enable    = 0;
+    cfg.amsdu_tx_enable    = 0;
+#if defined(SENSE_CYD_APP)
+    // HUMAN SENSING reads channel state from this same driver: with
+    // csi_enable 0, esp_wifi_set_csi(true) fails (ESP_FAIL) on every try,
+    // and each try held the loop up for seconds (bench, 2026-11-08).
+    cfg.csi_enable         = 1;
+#else
+    cfg.csi_enable         = 0;
+#endif
+    cfg.mgmt_sbuf_num      = 6;    // the floor
+    cfg.nvs_enable         = 0;
+    return esp_wifi_init(&cfg);
+}
+static void armSniffer() {
+    wifi_promiscuous_filter_t filter;
+    filter.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
+    esp_wifi_set_promiscuous_filter(&filter);
+    esp_wifi_set_promiscuous_rx_cb([](void* buf, wifi_promiscuous_pkt_type_t) {
+        if (g_sniffMuted) return;   // HUMAN SENSING has the channel (include/detection.h)
+        const wifi_promiscuous_pkt_t* pkt = (const wifi_promiscuous_pkt_t*)buf;
+        onWifiFrame(pkt->payload, pkt->rx_ctrl.sig_len, pkt->rx_ctrl.sig_len, pkt->rx_ctrl.rssi, pkt->rx_ctrl.channel);
+    });
+}
+#if SQW_WIFI_RX_DYN < 16
+// A download needs more than a sniffer's two. The site may have four packets on their way at once, and
+// one lost holds the next ones in the driver's hands until it is sent again: with two, the hands are
+// full, the one that is missing has nowhere to land, and nothing is heard until the board restarts.
+// Proven 2026-12-30: two stopped at 1-20 KB on two networks, sixteen took the whole file.
+static bool s_roomy = false;
+bool DetectionEngine::wifiRoomy() { return s_roomy; }
+void DetectionEngine::wifiRoom(bool more) {
+    if (more == s_roomy) return;
+    bool sniffing = false;
+    esp_wifi_get_promiscuous(&sniffing);
+    esp_wifi_set_promiscuous(false);
+    esp_wifi_stop();
+    esp_wifi_deinit();
+    delay(10);   // as init(): the teardown finishes on its own task
+    const esp_err_t rc = slimInit(more ? 16 : SQW_WIFI_RX_DYN);
+    if (rc == ESP_OK) {
+        esp_netif_t* sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+        if (sta) esp_netif_attach_wifi_station(sta);
+        esp_wifi_set_mode(WIFI_MODE_STA);
+        esp_wifi_start();
+        s_roomy = more;
+    }
+    armSniffer();
+    if (sniffing) { esp_wifi_set_promiscuous(true); setSniffChannel(_wifiChannel ? _wifiChannel : 1); }
+    Serial.printf("[wifi] room for %d packets (%d), heap %lu, largest %lu\n", more ? 16 : SQW_WIFI_RX_DYN, (int)rc,
+                  (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
+#else
+bool DetectionEngine::wifiRoomy() { return false; }   // these have the sixteen always
+void DetectionEngine::wifiRoom(bool) {}
+#endif
+#else
+bool DetectionEngine::wifiRoomy() { return false; }
+void DetectionEngine::wifiRoom(bool) {}
+#endif
+
 bool DetectionEngine::init() {
     if (g_engine) return true;
     g_engine = this;
@@ -1231,27 +1304,7 @@ bool DetectionEngine::init() {
         // that has settled tears down synchronously. The classic ESP32 never
         // showed it. Ten milliseconds is the margin.
         delay(10);
-        wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-        cfg.static_rx_buf_num  = 2;    // the DMA landing zone; 2 is the floor
-        cfg.dynamic_rx_buf_num = SQW_WIFI_RX_DYN;
-        cfg.static_tx_buf_num  = 0;
-        cfg.dynamic_tx_buf_num = 8;
-        cfg.tx_buf_type        = 1;
-        cfg.cache_tx_buf_num   = 1;    // cannot be zero with dynamic TX
-        cfg.ampdu_rx_enable    = 0;
-        cfg.ampdu_tx_enable    = 0;
-        cfg.amsdu_tx_enable    = 0;
-#if defined(SENSE_CYD_APP)
-        // HUMAN SENSING reads channel state from this same driver: with
-        // csi_enable 0, esp_wifi_set_csi(true) fails (ESP_FAIL) on every try,
-        // and each try held the loop up for seconds (bench, 2026-11-08).
-        cfg.csi_enable         = 1;
-#else
-        cfg.csi_enable         = 0;
-#endif
-        cfg.mgmt_sbuf_num      = 6;    // the floor
-        cfg.nvs_enable         = 0;
-        const esp_err_t rc = esp_wifi_init(&cfg);
+        const esp_err_t rc = slimInit(SQW_WIFI_RX_DYN);
         if (rc == ESP_OK) {
             esp_netif_t* sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
             if (sta) esp_netif_attach_wifi_station(sta);
@@ -1285,14 +1338,7 @@ bool DetectionEngine::init() {
                       (int)be, (unsigned)s5Count, s5On ? "on" : "off (BAND 2)");
     }
 #endif
-    wifi_promiscuous_filter_t filter;
-    filter.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
-    esp_wifi_set_promiscuous_filter(&filter);
-    esp_wifi_set_promiscuous_rx_cb([](void* buf, wifi_promiscuous_pkt_type_t) {
-        if (g_sniffMuted) return;   // HUMAN SENSING has the channel (include/detection.h)
-        const wifi_promiscuous_pkt_t* pkt = (const wifi_promiscuous_pkt_t*)buf;
-        onWifiFrame(pkt->payload, pkt->rx_ctrl.sig_len, pkt->rx_ctrl.sig_len, pkt->rx_ctrl.rssi, pkt->rx_ctrl.channel);
-    });
+    armSniffer();
 
 #endif  // SQW_WIFI_HOSTED
 

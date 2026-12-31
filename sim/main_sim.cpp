@@ -1580,7 +1580,7 @@ int main(int argc, char** argv) {
         uiWatchAlertInit(frame);
     }
     else if (screen == "diagnostics") uiDiagnosticsInit(frame);
-    else if (screen == "colorcheck") uiColorCheckInit(frame);
+    else if (screen == "colorcheck") { Serious::plain(true); uiColorCheckInit(frame); }   // as main.cpp does
     else if (screen == "ask")        {}
     else if (screen == "icons")      {}
     else if (screen == "boot")       uiBootInit(frame);

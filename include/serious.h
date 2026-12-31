@@ -38,4 +38,5 @@ int  askHit(int x, int y, int w, int h);     // 0 Squachy, 1 serious, -1 neither
 void tour(TFT_eSPI& t);                      // the page after SERIOUS is picked for the first time: where everything is
 bool tourHit(int x, int y);                  // on its START, while it is the page last drawn
 uint16_t look(uint16_t c);                   // a colour as the picked look shows it
+void plain(bool on);                         // every colour as it is, for CHECK COLORS; the pushers want relook() after
 }
