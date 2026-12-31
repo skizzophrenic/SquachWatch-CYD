@@ -1430,6 +1430,27 @@ int main(int argc, char** argv) {
         else return false;
         return true;
     };
+    // Letters typed on the on-screen keyboard as real taps, press then release, in
+    // the middle of the keys it laid out. '^' holds the next one down, so a frame
+    // can show it going down; '`' is DEL, '|' SHIFT, '~' the page of marks.
+    auto simType = [&](const std::string& seq, uint32_t t, bool pass) {
+        bool hold = false;
+        for (char c : seq) {
+            if (c == '^') { hold = true; continue; }
+            const char want = c == '`' ? Qwerty::BKSP : c == '|' ? Qwerty::SHIFT : c == '~' ? Qwerty::SYM : c;
+            const Qwerty::Key* k = Qwerty::keyStore();
+            for (uint8_t i = 0; i < Qwerty::KEY_N; i++, k++) {
+                if (k->ch != want && !(want >= 'a' && want <= 'z' && k->ch == want - 32) && !(want >= 'A' && want <= 'Z' && k->ch == want + 32)) continue;
+                const int x = k->x + k->w / 2, y = k->y + k->h / 2;
+                if (pass) uiWifiPassTouch(x, y, t, WifiPassTouch::DOWN); else uiPhoneTouch(x, y, t, PhoneTouch::DOWN);
+                if (!hold) { if (pass) uiWifiPassTouch(x, y, t + 60, WifiPassTouch::UP); else uiPhoneTouch(x, y, t + 60, PhoneTouch::UP); }
+                break;
+            }
+            tick(t + 80);
+            hold = false;
+            t += 120;
+        }
+    };
 
     // Per-screen init, where the screen has one.
     if      (screen == "clear" || screen == "zonecard" || screen == "holidaycard") {
@@ -1624,7 +1645,7 @@ int main(int argc, char** argv) {
         const int p = (poseIdx >= 0 && poseIdx < 8) ? poseIdx : 2;
         uiInviteDemo(PAGES[p], 4821, p == 1 || p == 4 || p == 6 ? "BIGFOOT" : "YETI", p == 0 || p == 3 || p == 5 || p == 7);
     }
-    else if (screen == "wifipass")   uiWifiPassInit(frame, "SquachNet");
+    else if (screen == "wifipass")   { uiWifiPassInit(frame, "SquachNet"); simType(typeSeq, now, true); }
     else if (screen == "petunlock")  uiPetUnlockInit(frame);
     else if (screen == "recap") {
         BlackBox::begin();
@@ -1720,7 +1741,9 @@ int main(int argc, char** argv) {
         }
         if (screen == "myalerts") uiMyAlertsInit(frame);
         else if (getenv("SQUACHSIM_ADDR")) uiWifiPassInitText(frame, "ADDRESS, COLONS OPTIONAL", "LIKE A4C138112233", "", 17, false);   // ADD on the WATCH LIST
+        else if (getenv("SQUACHSIM_LABEL")) uiWifiPassInitText(frame, "NAME FOR", "A4:C1:38:11:22:33", getenv("SQUACHSIM_LABEL"), WatchList::LABEL_MAX, true, false, true);
         else uiWifiPassInitText(frame, "WIFI NAME TO WATCH", "* = anything, ? = one", "veh9*", MyAlerts::PAT_MAX, false);
+        simType(typeSeq, now, true);
     }
     else if (screen == "lora") {
         SimLora::Config lc;
@@ -1899,7 +1922,8 @@ int main(int argc, char** argv) {
     else if (screen == "phone")      {
         // Set rather than toggled: the NVS shim may remember a previous run.
         if (Settings::phoneQwerty() != qwerty) Settings::togglePhoneQwerty();
-        uiPhoneInit(frame);
+        if (getenv("SQUACHSIM_MESSAGE")) uiPhoneInitMessage(frame, getenv("SQUACHSIM_MESSAGE"));
+        else uiPhoneInit(frame);
         uint32_t tnow = now;
         if (!qwerty) {
             // Key centres, computed the same way ui_phone.cpp lays them out.
@@ -1913,31 +1937,9 @@ int main(int argc, char** argv) {
                 tnow += 120;
             }
         } else {
-            // Letters typed as real taps, press then release, at key centres
-            // from the same Qwerty::layout the screen draws. A '^' holds the
-            // NEXT key down without releasing it, so a frame can show the
-            // preview box and the armed key.
-            Qwerty::Key keys[Qwerty::KEY_N];
-            const uint8_t kn = Qwerty::layout(frame.width(), Qwerty::BAND_TOP,
-                                              frame.height() - Qwerty::BAND_BOTTOM_INSET, keys);
             tick(tnow);                  // the screen lays its keys out on draw
-            bool hold = false;
-            for (size_t i = 0; i < typeSeq.size(); i++) {
-                char c = typeSeq[i];
-                if (c == '^') { hold = true; continue; }
-                if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-                for (uint8_t k = 0; k < kn; k++) {
-                    if (keys[k].ch != c) continue;
-                    const int cx = keys[k].x + keys[k].w / 2, cy = keys[k].y + keys[k].h / 2;
-                    uiPhoneTouch(cx, cy, tnow, PhoneTouch::DOWN);
-                    if (!hold) uiPhoneTouch(cx, cy, tnow, PhoneTouch::UP);
-                    break;
-                }
-                hold = false;
-                tnow += 120;
-            }
+            simType(typeSeq, tnow, false);
         }
-    
 #if SQW_LETTER_WHEEL
         // SQUACHSIM_TYPE=BIG turns the wheel to each letter; _TURN=n steps it on.
         if (const char* ty = getenv("SQUACHSIM_TYPE")) for (; *ty; ty++) { for (int k = 0; k < *ty - 'A'; k++) uiPhoneWheel(1); uiPhoneWheelTake(); }

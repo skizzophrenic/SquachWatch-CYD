@@ -6506,7 +6506,8 @@ static void enterAlertKeyboard(AlertTyping what, const char* prompt, const char*
     s_alertTyping = what;
     state = AppState::WIFI_PASS;
     transitionStart = millis();
-    uiWifiPassInitText(*canvas, prompt, subject, initial, maxLen, allowEmpty);
+    uiWifiPassInitText(*canvas, prompt, subject, initial, maxLen, allowEmpty, false,
+                       what != AlertTyping::PATTERN && what != AlertTyping::WATCH_MAC);
 }
 // SAY HI, from a Pwnagotchi's card: the page, and where BACK goes from it.
 static AppState s_hiBack = AppState::CLEAR;

@@ -1,11 +1,9 @@
 // SquachWatch-CYD — typing a WiFi password on the board.
 //
-// Its own keyboard rather than the payphone's QWERTY board, because that one
-// is uppercase-only with a handful of punctuation keys -- right for a name or
-// a message, wrong for a password, which is case-sensitive and usually has
-// symbols in it. This one has SHIFT and a symbols page with every printable
-// ASCII mark. It types on RELEASE with the same jump filter the payphone
-// uses, because a resistive panel's last samples as the finger lifts are junk.
+// The same keyboard as everywhere else (ui_keys.h), in two cases and with a
+// page of every printable ASCII mark. A password is the one thing it does not
+// help with: no letter of one is likelier than another, so the key you see is
+// the key you get.
 //
 // The text is hidden by default (the last character shows briefly) with a
 // SHOW toggle, and uiWifiPassClear() wipes the buffer once it has been used.
@@ -21,9 +19,11 @@ void           uiWifiPassInit(TFT_eSPI& t, const char* ssid);
 // and labels): `prompt` replaces "PASSWORD FOR" in the header, `subject` is
 // the line beside it, the text shows from the start, it opens holding
 // `initial`, takes at most `maxLen` characters, and OK takes an empty field
-// when `allowEmpty` (an optional label). uiWifiPassSsid() returns `subject`.
+// when `allowEmpty` (an optional label). `words` is for text made of them: it
+// leans toward likely letters and offers to finish the word.
+// uiWifiPassSsid() returns `subject`.
 void           uiWifiPassInitText(TFT_eSPI& t, const char* prompt, const char* subject, const char* initial,
-                                  uint8_t maxLen, bool allowEmpty, bool secret = false);
+                                  uint8_t maxLen, bool allowEmpty, bool secret = false, bool words = false);
 void           uiWifiPassTick(TFT_eSPI& t, uint32_t now);
 // The next tick draws everything, not only what changed. For a caller whose
 // buffer does not keep the last frame (the 3.5"'s half-height sprite).

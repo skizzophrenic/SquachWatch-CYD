@@ -16,12 +16,9 @@
 // only -- it rides in the advert, and letters are what every decoder accepts.
 //
 // And for anybody who hates multi-tap regardless, a QWERTY board: one button
-// away, and remembered once chosen. It is drawn by this same screen rather
-// than a screen of its own because the text being typed lives here, and
-// switching layouts mid-word keeps what you have typed -- which is the entire
-// point of a bailout. Its geometry, hit test and touch filter are pure
-// arithmetic in qwerty.cpp, host-tested against every pixel of both
-// rotations and both boards.
+// away, and remembered once chosen. It is ui_keys.cpp's, the one every other
+// screen types on, handed the text that lives here -- so switching layouts
+// mid-word keeps what you have typed, which is the entire point of a bailout.
 #include "ui_phone.h"
 #include "mesh_ui.h"
 
@@ -30,7 +27,8 @@
 #include "theme.h"
 #include "settings.h"
 #include "squachy.h"
-#include "qwerty.h"
+#include "ui_keys.h"
+#include "frame_push.h"
 #include "meshmsg.h"
 #include <Arduino.h>   // millis(), for the PIN pad's wrong-guess shake
 #include <stdio.h>
@@ -107,15 +105,6 @@ uint8_t  s_tapIx   = 0;       // which letter of that key
 uint32_t s_tapAt   = 0;
 bool     s_done    = false;
 
-// QWERTY. The keys are laid out by the draw and read by the hit test, for the
-// same reason as s_backY below: one computation, so the two cannot disagree
-// about where anything is.
-Qwerty::Key* const  s_keys    = Qwerty::keyStore();   // shared with the WiFi password keyboard
-uint8_t             s_keyN    = 0;
-int8_t              s_armed   = -1;     // the key a release would type
-bool                s_sliding = false;  // a press that started on a key
-Qwerty::TouchFilter s_filter;
-
 // The one real tuning parameter. Too short and you cannot type a letter
 // twice in a row; too long and typing feels stuck. 800ms is the traditional
 // value, and it is traditional because it works.
@@ -131,7 +120,6 @@ const uint32_t MULTITAP_MS = 800;
 // letter, it would cycle it, A to B.
 const uint32_t BOUNCE_MS = 60;
 uint32_t s_lastUpAt   = 0;
-int8_t   s_lastQwKey  = -1;     // what the last QWERTY release typed
 int8_t   s_lastPadKey = -1;     // the last keypad key pressed
 
 inline bool msg() { return s_mode == Mode::MESSAGE; }
@@ -198,6 +186,25 @@ void readout(TFT_eSPI& t, int x, int y, int w, int h) {
 // who is on the line. 0 = not rung yet this opening.
 static uint32_t s_ringFrom = 0;
 
+bool typing() { return !pin() && Settings::phoneQwerty(); }
+// The QWERTY board, on whatever is typed so far.
+void openKeys() {
+    if (!typing() || Theme::compact()) return;
+    KeysJob j;
+    j.buf = s_buf; j.max = s_max;
+    j.kind = msg() ? Qwerty::Kind::MESSAGE : Qwerty::Kind::NAME;
+    j.words = msg(); j.empty = true; j.pad = true;
+    j.ask = msg() ? "YOUR MESSAGE" : "NAME YOUR SQUACHY";
+    uiKeysOpen(j, s_panelW, s_panelH);
+}
+void took(KeysHit h) {
+    s_len = (uint8_t)strlen(s_buf);
+    if (h == KeysHit::OK)      saveAndClose();
+    if (h == KeysHit::SHUFFLE) shuffleName();
+    if (h == KeysHit::BACK)  { s_msgOk = false; s_done = true; }
+    if (h == KeysHit::PAD)     Settings::togglePhoneQwerty();
+}
+
 void start(const char* text) {
     s_ringFrom = 0;
     s_len = 0;
@@ -209,8 +216,7 @@ void start(const char* text) {
     commitPending();
     s_done    = false;
     s_msgOk   = false;
-    s_armed   = -1;
-    s_sliding = false;
+    openKeys();
 }
 
 } // namespace
@@ -220,108 +226,27 @@ void start(const char* text) {
 // row, or above BACK in the free strip beside the handset. It names the OTHER
 // layout: the button says where it takes you, not where you are.
 const int BX = 4;
-static bool typing() { return !pin() && Settings::phoneQwerty(); }
 namespace {
-int btnH() { return s_panelH < 200 || (typing() && s_panelH < 300) ? 26 : Theme::large() ? 44 : 34; }
+int btnH() { return s_panelH < 200 ? 26 : Theme::large() ? 44 : 34; }
 int btnW() {
     if (s_panelH < 200) return 68;
     const int half = (s_panelW - 14) / 2;
-    if (typing() || upright()) return half < 150 ? half : 150;
+    if (upright()) return half < 150 ? half : 150;
     return s_caseX - 10 < 132 ? s_caseX - 10 : 132;
 }
 }
 static int backY(int screenH) { return screenH - btnH() - 6; }
-// What the keyboard leaves under it: that row, and a margin either side.
-static int bandInset() { return btnH() + 12; }
-static_assert(26 + 12 == Qwerty::BAND_BOTTOM_INSET, "qwerty.h's tests lay the board out over a 26-row BACK");
-
 static int s_toggleX = 0, s_toggleY = 0;
 static void toggleRect(int w, int h) {
-    const bool row = typing() || upright();
+    const bool row = upright();
     s_toggleX = row ? w - BX - btnW() : BX;
     s_toggleY = backY(h) - (row ? 0 : btnH() + 6);
-}
-
-// How far outside the board a press can land and still count: the gutters
-// and a hair past the outer keys, so a press on the readout or the chrome is
-// never mistaken for a letter.
-static const int PRESS_REACH = 6;
-// How far a slide can drift off the whole board before the preview clears.
-// Releasing out there types nothing -- a way to change your mind that costs
-// nothing to learn.
-static const int SLIDE_REACH = 12;
-
-// What a key says. Letters are themselves; the controls borrow the keypad's
-// own words, DEL rather than an arrow the 5x7 font does not have.
-static const char* keyLabel(char c) {
-    static char one[2];
-    switch (c) {
-        case Qwerty::BKSP: return "DEL";
-        case Qwerty::CLR:  return "CLR";
-        case Qwerty::SHUF: return "SHUFFLE";
-        case Qwerty::OK:   return "OK";
-        case ' ':          return "SPACE";
-        default: one[0] = c; one[1] = '\0'; return one;
-    }
 }
 
 // The small print under a keypad digit.
 static const char* padLabel(int i) {
     if (msg() && i == 0) return ".,?!'-";
     return KEY_L[i];
-}
-
-// QWERTY_TRACE: every press, every slide sample (raw, filtered, the filter's
-// agreement count, the key under it) and every release, over serial -- the
-// data the touch filter's three constants are tuned against. Off in every
-// shipping build; switched on for a bench session with
-//   PLATFORMIO_BUILD_FLAGS=-DQWERTY_TRACE pio run -e cyd-fast -t upload ...
-#ifdef QWERTY_TRACE
-#include <Arduino.h>
-static const char* traceKey(int k) { return k >= 0 ? keyLabel(s_keys[k].ch) : "-"; }
-#define QW_TRACE(...) Serial.printf(__VA_ARGS__)
-#else
-#define QW_TRACE(...) do {} while (0)
-#endif
-
-static void qwertyPress(int x, int y, uint32_t now) {
-    s_filter.down(x, y);
-    s_armed   = (int8_t)Qwerty::keyAt(s_keys, s_keyN, x, y, PRESS_REACH);
-    s_sliding = (s_armed >= 0);
-    // The panel dropping out for a frame -- see BOUNCE_MS. Armed to
-    // nothing, so this press's own release types nothing.
-    if (s_armed >= 0 && s_armed == s_lastQwKey && now - s_lastUpAt < BOUNCE_MS) {
-        QW_TRACE("[qw] bounce absorbed on %s\n", traceKey(s_armed));
-        s_armed   = -1;
-        s_sliding = false;
-        return;
-    }
-    QW_TRACE("[qw] D %d,%d %lu key=%s\n", x, y, (unsigned long)millis(), traceKey(s_armed));
-}
-
-static void qwertyFollow(int x, int y) {
-    s_filter.move(x, y);
-    s_armed = (int8_t)Qwerty::keyAt(s_keys, s_keyN, s_filter.x, s_filter.y, SLIDE_REACH);
-    QW_TRACE("[qw] M %d,%d f=%d,%d cn=%u key=%s\n", x, y, s_filter.x, s_filter.y,
-             (unsigned)s_filter.cn, traceKey(s_armed));
-}
-
-static void qwertyRelease() {
-    // Nothing is read from the touch here, deliberately. The finger has gone,
-    // and the samples just before it went are the ones the filter exists to
-    // throw away. Whatever was armed is what gets typed.
-    s_sliding = false;
-    const int k = s_armed;
-    s_armed = -1;
-    QW_TRACE("[qw] U %lu typed=%s\n", (unsigned long)millis(), traceKey(k));
-    s_lastQwKey = (int8_t)k;
-    if (k < 0) return;
-    const char c = s_keys[k].ch;
-    if      (c == Qwerty::BKSP) deleteLast();
-    else if (c == Qwerty::CLR)  { commitPending(); s_len = 0; s_buf[0] = '\0'; }
-    else if (c == Qwerty::SHUF) shuffleName();
-    else if (c == Qwerty::OK)   saveAndClose();
-    else                        appendChar(c);
 }
 
 void uiPhoneInit(TFT_eSPI& t) {
@@ -494,6 +419,11 @@ void uiPhoneKey(char c) {
 #endif
     if (c == '\r') c = Qwerty::OK;
     if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+    if (typing() && !Theme::compact()) {
+        const bool ok = msg() ? c >= ' ' && c < 0x7F : (c >= 'A' && c <= 'Z') || c == ' ';
+        if (ok || c == Qwerty::BKSP || c == Qwerty::OK) took(uiKeysKey(c, millis()));
+        return;
+    }
     if      (c == Qwerty::BKSP) deleteLast();
     else if (c == Qwerty::OK)   saveAndClose();
     else if (pin())             { if (c >= '0' && c <= '9') appendChar(c); }
@@ -503,16 +433,10 @@ void uiPhoneKey(char c) {
 
 void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
     if (pin()) { if (phase == PhoneTouch::DOWN) pinTouch(x, y, now); return; }
-    // Only a QWERTY press that landed on a key has any use for the rest of a
-    // gesture. The keypad never sets s_sliding, so for it these are the no-ops
-    // they have always been, and a gesture that starts on chrome never turns
-    // into a letter however it moves afterwards.
-    if (phase == PhoneTouch::MOVE) { if (s_sliding) qwertyFollow(x, y); return; }
-    if (phase == PhoneTouch::UP) {
-        s_lastUpAt = now;
-        if (s_sliding) qwertyRelease();
-        return;
-    }
+    if (typing()) { took(uiKeysTouch(x, y, now, (KeysTouch)phase)); return; }
+    // The keypad acts on the press, and has no use for the rest of it.
+    if (phase == PhoneTouch::UP) s_lastUpAt = now;
+    if (phase != PhoneTouch::DOWN) return;
 
     // BACK leaves WITHOUT saving, which is the whole reason it exists: OK was
     // the only way out, so backing away from a half-typed name meant
@@ -528,13 +452,10 @@ void uiPhoneTouch(int x, int y, uint32_t now, PhoneTouch phase) {
     // switching mid-letter keeps the letter rather than half of a cycle.
     if (x >= s_toggleX && x <= s_toggleX + btnW() && y >= s_toggleY && y <= s_toggleY + btnH()) {
         commitPending();
-        s_sliding = false;
-        s_armed = -1;
         Settings::togglePhoneQwerty();
+        openKeys();
         return;
     }
-
-    if (Settings::phoneQwerty()) { qwertyPress(x, y, now); return; }
 
     for (int i = 0; i < 12; i++) {
         const int kx = keysX() + (i % 3) * (KW + KGAP);
@@ -701,39 +622,42 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
     if (Theme::compact()) { drawSmall(t, now); return; }
     const int w = t.width(), h = t.height();
 
+    if (!s_ringFrom) s_ringFrom = now ? now : 1;
+    // TH3 0N3: RING RING, then OPERATOR. -- the case's bells shaking while it
+    // rings. Then the board is yours as usual; a tap meanwhile still types, it
+    // just is not shown until the call is over.
+    const uint32_t ring = now - s_ringFrom;
+    const bool call = Squachy::th3Wearing() && ring < 2800u, bell = call && ring < 1800u && ((ring / 300u) % 2u) == 0;
+    const char* say = !call ? nullptr : ring >= 1800u ? "OPERATOR." : bell ? "RING RING" : "";
+    if (typing()) {
+#if defined(CYD35) || SQW_PUSH_ASYNC
+        uiKeysRedraw();          // this buffer did not keep the last frame
+#endif
+        uiKeysTick(t, now, msg() ? "YOUR MESSAGE" : Squachy::nickname(), say);
+        s_len = (uint8_t)strlen(s_buf);          // DEL held down works by itself
+        return;
+    }
+
     // The window closing is what commits a letter, so it is checked every
     // frame rather than only on the next tap -- otherwise the caret keeps
     // claiming the last letter is editable long after it stopped being.
     if (s_liveKey >= 0 && (now - s_tapAt) >= MULTITAP_MS) commitPending();
 
-    // The QWERTY board has the whole page; the keypad is on the handset, which
-    // stands in front of the scenery.
-    const bool qw = Settings::phoneQwerty();
-    const int ux = qw ? 2 : caseX(), uy = qw ? 4 : UY, uw = qw ? w - 4 : UW;
-    if (qw) MeshUi::page(t, now, 0);
-    else  { Theme::drawActiveBackground(t, now, 0, h, eng, advance); clearPhone(t); }
+    // The handset, standing in front of the scenery.
+    const int ux = caseX(), uy = UY, uw = UW;
+    Theme::drawActiveBackground(t, now, 0, h, eng, advance);
+    clearPhone(t);
 
     // ---- readout ----------------------------------------------------
-    // On QWERTY the readout spans the width, less the preview box to its
-    // right. Everything below -- the right-alignment and the caret -- is the
-    // same code for both boards.
-    const int dX = qw ? 10 : caseX() + 12, dY = qw ? 10 : UY + 10;
-    const int dW = qw ? w - 66 : UW - 24, dH = qw ? 26 : UH * 26 / 224;
+    const int dX = caseX() + 12, dY = UY + 10, dW = UW - 24, dH = UH * 26 / 224;
     readout(t, dX, dY, dW, dH);
     t.setTextSize(2);
     t.setTextWrap(false);
     t.setTextColor(Theme::GREEN);
-    if (!s_ringFrom) s_ringFrom = now ? now : 1;
-    const uint32_t ring = now - s_ringFrom;
-    if (Squachy::th3Wearing() && ring < 2800u) {
-        // RING RING, then OPERATOR. -- the case's bells shaking while it
-        // rings. Then the board is yours as usual; a tap meanwhile still
-        // types, it just is not shown until the call is over.
-        const bool on = ring < 1800u && ((ring / 300u) % 2u) == 0;
-        const char* say = ring < 1800u ? (on ? "RING RING" : "") : "OPERATOR.";
+    if (call) {
         t.setCursor(dX + (dW - t.textWidth(say)) / 2, dY + (dH - 14) / 2);
         t.print(say);
-        if (on) {
+        if (bell) {
             for (int k = 0; k < 2; k++) {
                 t.drawCircle(ux + 8, uy + 8, 6 + k * 4, Theme::VAPOR_YELLOW);
                 t.drawCircle(ux + uw - 9, uy + 8, 6 + k * 4, Theme::VAPOR_YELLOW);
@@ -767,43 +691,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 
     s_backY = backY(h);
 
-    if (qw) {
-        // ---- preview ------------------------------------------------------
-        // What a release would type, in a fixed box beside the readout rather
-        // than a bubble floating over the key. Phones float it because your
-        // eye is somewhere else; this screen is 42mm tall and the whole board
-        // is inside one glance. A fixed box also never runs off the top on
-        // row one, which a floating one does on every press there. Idle, it
-        // says how much of a message is left.
-        const int pw = 34, px = w - 10 - pw;
-        t.fillRoundRect(px, dY - 2, pw + 4, dH + 4, 6, s_armed >= 0 ? Theme::VAPOR_PINK : MeshUi::face());
-        if (s_armed >= 0) {
-            const char* lab = keyLabel(s_keys[s_armed].ch);
-            t.setTextSize(2);
-            if (t.textWidth(lab) > pw - 4) t.setTextSize(1);
-            t.setTextColor(Theme::labelOn(Theme::VAPOR_PINK));
-            t.setCursor(px + 2 + (pw - t.textWidth(lab)) / 2, dY + (dH - t.fontHeight()) / 2);
-            t.print(lab);
-        } else {
-            char n[4];
-            snprintf(n, sizeof n, "%u", (unsigned)(s_max - s_len));
-            MeshUi::textOn(t);
-            t.setTextColor(s_len + 5 >= s_max ? Theme::AMBER : Theme::W95_LIGHT);
-            t.setCursor(px + 2 + (pw - t.textWidth(n)) / 2, dY + (dH - t.fontHeight()) / 2);
-            t.print(n);
-            t.setTextFont(1);
-        }
-
-        // ---- keys ---------------------------------------------------------
-        // Laid out here, every frame, and read by the hit test -- see s_keys.
-        s_keyN = Qwerty::layout(w, Qwerty::BAND_TOP, h - bandInset(), s_keys, msg());
-        for (uint8_t i = 0; i < s_keyN; i++) {
-            const Qwerty::Key& k = s_keys[i];
-            const bool lit = (s_armed == (int8_t)i);
-            const bool go = k.ch == Qwerty::OK, del = k.ch == Qwerty::BKSP;
-            MeshUi::key(t, k.x, k.y, k.w, k.h, keyLabel(k.ch), lit || go, go && !lit ? Theme::GREEN : lit ? Theme::VAPOR_PINK : del ? Theme::VAPOR_PINK : 0);
-        }
-    } else {
+    {
         if (msg()) {
             Theme::bodyFontOn(t);
             t.setTextColor(Theme::WHITE);
@@ -824,7 +712,7 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 
     // ---- layout switch ----------------------------------------------------
     toggleRect(w, h);
-    Theme::drawPicButton(t, s_toggleX, s_toggleY, btnW(), btnH(), qw ? "[ KEYPAD ]" : "[ QWERTY ]", false, qw ? Theme::BI_MODE : Theme::BI_TYPE, Theme::VAPOR_YELLOW);
+    Theme::drawPicButton(t, s_toggleX, s_toggleY, btnW(), btnH(), "[ QWERTY ]", false, Theme::BI_TYPE, Theme::VAPOR_YELLOW);
 
 }
 
@@ -834,6 +722,9 @@ void uiPhoneTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, bool adv
 // FORGOT / WIPE? in the same place: false there, so ESC never wipes.
 bool uiPhoneBackRect(int16_t& x, int16_t& y, int16_t& w, int16_t& h) {
     if (pin() && !s_pinBack) return false;
+#if SQUACH_MESH
+    if (typing() && !Theme::compact()) return uiKeysBack(x, y, w, h);
+#endif
     x = BX; y = (int16_t)s_backY; w = (int16_t)btnW(); h = btnH();
     return s_backY > 0;
 }

@@ -1,24 +1,58 @@
-// SquachWatch-CYD — QWERTY geometry. See include/qwerty.h.
+// SquachWatch-CYD — the keyboard's arithmetic. See include/qwerty.h.
 #include "qwerty.h"
 
-#if SQUACH_MESH
+#include <string.h>
 
 namespace Qwerty {
 
 namespace {
-const int MARGIN  = 4;    // off each screen edge
-const int GAP     = 2;    // between keys in a row
-const int ROW_GAP = 4;    // between rows
-const int ROW_MIN = 26, ROW_MAX = 40;
+#include "keywords.inc"
+
+const int GAP = 2, ROW_GAP = 4;      // between keys, and between rows
 
 inline int iabs(int v) { return v < 0 ? -v : v; }
 
-void put(Key* out, uint8_t& n, int x, int y, int w, int h, char ch) {
-    out[n].x = (int16_t)x; out[n].y = (int16_t)y;
-    out[n].w = (int16_t)w; out[n].h = (int16_t)h;
-    out[n].ch = ch;
-    n++;
+struct Row {
+    Key* out; uint8_t& n; int x, y, h;
+    void put(int w, char ch) {
+        out[n++] = { (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, ch };
+        x += w + GAP;
+    }
+    // `count` of them sharing out `all` to the last pixel, so no key is an odd one.
+    void put(const char* s, int count, int all) {
+        const int x0 = x;
+        for (int i = 0; i < count; i++) { x = x0 + i * (all + GAP) / count; put((i + 1) * (all + GAP) / count - i * (all + GAP) / count - GAP, s[i]); }
+    }
+};
+
+// How far off a key's middle that is. False when it is too far for one press to
+// have been that key, however good a word it would make.
+bool near(const Key& k, int x, int y, int& ox, int& oy) {
+    const int cx = k.x + k.w / 2, cy = k.y + k.h / 2;
+    const int flat = k.w > 40 ? k.w / 2 - 20 : 0;      // a wide key is a line, not a point
+    ox = iabs(x - cx) - flat;
+    if (ox < 0) ox = 0;
+    oy = iabs(y - cy);
+    return ox <= (k.w / 2 - flat) * 7 / 4 + 4 && oy <= k.h * 7 / 8 + 4;
 }
+// How far a finger strays, and what a miss of (ox, oy) costs in sixteenths of
+// a nat. It is a distance on the glass: the same number of pixels on every
+// small panel, whatever its keys, and more of them on the big sharp ones.
+int cost(const Key& k, int ox, int oy) {
+    const int sx = k.w < 60 ? 8 + k.w / 20 : k.w > 130 ? 20 : 11 + (k.w - 60) / 8, sy = sx * 3 / 4;
+    return 8 * ox * ox / (sx * sx) + 8 * oy * oy / (sy * sy);
+}
+// 16 * -ln(p / 4096)
+int rare(uint32_t p) {
+    if (!p) p = 1;
+    int e = 0;
+    uint32_t v = p;
+    while (v >= 2) { v >>= 1; e++; }
+    const int frac = (int)((p << 4 >> e) - 16);         // how far on to the next power of two
+    const int c = (12 * 16 - e * 16 - frac) * 11 / 16;  // sixteenths of a power of two, to nats
+    return c < 0 ? 0 : c;
+}
+int column(char c) { return c >= 'A' && c <= 'Z' ? c - 'A' : 26; }
 } // namespace
 
 Key* keyStore() {
@@ -26,95 +60,54 @@ Key* keyStore() {
     return keys;
 }
 
-uint8_t layout(int w, int bandTop, int bandBottom, Key out[KEY_N], bool message) {
-    const int avail = w - 2 * MARGIN;
-
-    // A message needs digits and punctuation that a name does not, so its
-    // board has a fifth row -- the digits, on top, where every keyboard puts
-    // them -- and a few more keys on the bottom two rows.
-    const int rows = message ? 5 : 4;
-
-    // Row height from the band, clamped. Portrait has far more height than a
-    // keyboard wants, and a 54px key is not a better key, just a taller one.
-    int rh = (bandBottom - bandTop - (rows - 1) * ROW_GAP) / rows;
-    const int w1 = (avail - 9 * GAP) / 10;               // rows 0 and 1: ten keys across
-    const int tall = w1 > ROW_MAX ? w1 : ROW_MAX;         // a wide key may be as tall as it is wide
-    if (rh > tall) rh = tall;
-    if (rh < ROW_MIN) rh = ROW_MIN;
-    // Anchored to the bottom of the band, where BACK is and where the hand
-    // already is, rather than floating mid-screen with a gap under it.
-    int y = bandBottom - (rows * rh + (rows - 1) * ROW_GAP);
-
+uint8_t layout(Kind kind, int w, int top, int bottom, Key out[KEY_N], bool shift, bool sym) {
+    const bool name = kind == Kind::NAME, text = kind == Kind::TEXT;
+    const int rows = name ? 4 : 5, m = 2, avail = w - 2 * m;
+    const int w1 = (avail - 9 * GAP) / 10, w2 = (avail - 8 * GAP) / 9;
+    int h = (bottom - top - (rows - 1) * ROW_GAP) / rows;
+    if (h < 18) h = 18;
     uint8_t n = 0;
+    Row r = { out, n, 0, bottom - (rows * h + (rows - 1) * ROW_GAP), h };
+    // Every row starts at the margin, and its last key ends at the other one.
+    auto begin = [&]() { r.x = m; };
+    auto end   = [&]() { out[n - 1].w = (int16_t)(m + avail - out[n - 1].x); r.y += h + ROW_GAP; };
+    static const char* const ABC[4] = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
+    static const char* const MARKS[4] = { "!@#$%^&*()", "-_=+[]{}\\|", ";:'\"<>/~`", "?.,!@-_" };
+    const char* const* page = text && sym ? MARKS : ABC;
 
-    // Rows 0 and 1: ten keys across the full width.
-    const int x1 = MARGIN + (avail - (10 * w1 + 9 * GAP)) / 2;
-    if (message) {
-        static const char R0[] = "1234567890";
-        for (int i = 0; i < 10; i++)
-            put(out, n, x1 + i * (w1 + GAP), y, w1, rh, R0[i]);
-        y += rh + ROW_GAP;
-    }
-    static const char R1[] = "QWERTYUIOP";
-    for (int i = 0; i < 10; i++)
-        put(out, n, x1 + i * (w1 + GAP), y, w1, rh, R1[i]);
-
-    // Row 2: nine keys over the same width, so each is wider. This is the
-    // whole return on un-staggering.
-    static const char R2[] = "ASDFGHJKL";
-    const int w2    = (avail - 8 * GAP) / 9;
-    const int span2 = 9 * w2 + 8 * GAP;
-    const int x2    = MARGIN + (avail - span2) / 2;
-    const int y2    = y + rh + ROW_GAP;
-    for (int i = 0; i < 9; i++)
-        put(out, n, x2 + i * (w2 + GAP), y2, w2, rh, R2[i]);
-
-    // Row 3: seven letters on row two's grid -- and on the message board an
-    // apostrophe after them -- then backspace in what is left.
-    //
-    // Backspace is placed AFTER the last key -- from where it actually ends,
-    // plus its own gap -- rather than at a position chosen for it. The first
-    // mockup did it the other way round, put backspace at a fixed x, and it
-    // landed on top of M. Built in this order there is no x at which the two
-    // can meet, whatever the screen width or however many keys come before.
-    static const char R3[] = "ZXCVBNM";
-    const int y3 = y2 + rh + ROW_GAP;
-    for (int i = 0; i < 7; i++)
-        put(out, n, x2 + i * (w2 + GAP), y3, w2, rh, R3[i]);
-    const int keys3 = message ? 8 : 7;
-    if (message) put(out, n, x2 + 7 * (w2 + GAP), y3, w2, rh, '\'');
-    const int lastEnd = x2 + keys3 * w2 + (keys3 - 1) * GAP;   // one past the last column
-    const int bx      = lastEnd + BKSP_GAP;
-    put(out, n, bx, y3, (x2 + span2) - bx, rh, BKSP);
-
-    // Row 4 on row two's span. Space takes what is left; the rest are sized
-    // for what it costs to miss them.
-    const int y4 = y3 + rh + ROW_GAP;
-    if (!message) {
-        // Shuffle, space, OK. Shuffle is where CLR was: it clears too, and
-        // then lands on a curated name instead of on nothing.
-        const int cw = w2 * 2, ow = w2 * 2;
-        const int sw = span2 - cw - ow - 2 * GAP;
-        put(out, n, x2,                       y4, cw, rh, SHUF);
-        put(out, n, x2 + cw + GAP,            y4, sw, rh, ' ');
-        put(out, n, x2 + cw + GAP + sw + GAP, y4, ow, rh, OK);
+    if (!name) { begin(); r.put(page[0], 10, avail); end(); }
+    begin(); r.put(page[1], 10, avail); end();
+    begin(); r.put(page[2], 9, avail);  end();
+    // Backspace takes what the letters leave, with a wider gap in front of it.
+    begin();
+    if (text) {
+        const int side = (avail - 7 * w1 - 8 * GAP) / 2;
+        r.put(side, sym ? NONE : SHIFT);
+        r.put(page[3], 7, 7 * w1 + 6 * GAP);
     } else {
-        // Clear, the two marks that end most sentences' clauses, space, the
-        // three that end the rest, OK. Space is still the widest key on the
-        // board after OK -- 50px landscape, 38 portrait.
-        const int ow = w2 * 3 / 2;
-        const int sw = span2 - 6 * w2 - ow - 7 * GAP;
-        int x = x2;
-        put(out, n, x, y4, w2, rh, CLR); x += w2 + GAP;
-        put(out, n, x, y4, w2, rh, ','); x += w2 + GAP;
-        put(out, n, x, y4, w2, rh, '.'); x += w2 + GAP;
-        put(out, n, x, y4, sw, rh, ' '); x += sw + GAP;
-        put(out, n, x, y4, w2, rh, '?'); x += w2 + GAP;
-        put(out, n, x, y4, w2, rh, '!'); x += w2 + GAP;
-        put(out, n, x, y4, w2, rh, '-'); x += w2 + GAP;
-        put(out, n, x, y4, ow, rh, OK);
+        r.put(page[3], 7, (avail + GAP) * 7 / 9 - GAP);
+        if (!name) r.put(w2, '\'');
     }
+    r.x += GAP;
+    r.put(10, BKSP); end();
+    begin();
+    if (name) {
+        r.put(w2 * 2, SHUF);
+        r.put(avail - 4 * w2 - 2 * GAP, ' ');
+    } else if (text) {
+        r.put(w2 * 7 / 4, SYM);
+        r.put(w2, ',');
+        r.put(avail - 2 * (w2 * 7 / 4) - 2 * w2 - 4 * GAP, ' ');
+        r.put(w2, '.');
+    } else {
+        r.put(w2, ','); r.put(w2, '.');
+        r.put(avail - 5 * w2 - w2 * 3 / 2 - 6 * GAP, ' ');
+        r.put(w2, '?'); r.put(w2, '!'); r.put(w2, '-');
+    }
+    r.put(10, OK); end();
 
+    if (text && !sym && !shift)
+        for (uint8_t i = 0; i < n; i++) if (out[i].ch >= 'A' && out[i].ch <= 'Z') out[i].ch |= 0x20;
     return n;
 }
 
@@ -123,11 +116,118 @@ int keyAt(const Key* keys, uint8_t n, int x, int y, int reach) {
     long bestD = (long)reach * reach + 1;
     for (uint8_t i = 0; i < n; i++) {
         const Key& k = keys[i];
+        if (k.ch == NONE) continue;
         const int r = k.x + k.w - 1, b = k.y + k.h - 1;
         const int dx = (x < k.x) ? (k.x - x) : (x > r ? x - r : 0);
         const int dy = (y < k.y) ? (k.y - y) : (y > b ? y - b : 0);
         const long d = (long)dx * dx + (long)dy * dy;
         if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+}
+
+void Aim::learn(const Key& k, int x, int y) {
+    // Quick to pick up at first, then steady. Never more than half a key.
+    const int a = n < 12 ? 12 : n < 40 ? n : 40;
+    if (n < 40) n++;
+    auto step = [&](int16_t& v, int off) {
+        const int most = 8 * 128, to = v + (off * 128 - v) / a;
+        v = (int16_t)(to > most ? most : to < -most ? -most : to);
+    };
+    step(dx, x - (k.x + k.w / 2));
+    step(dy, y - (k.y + k.h / 2));
+}
+
+void Words::think(const Key* keys, uint8_t n, const char* typed) {
+    static const uint16_t MASS[4] = { 1400, 500, 200, 27 }; // how much more the first groups are said
+    static const uint8_t  LATE[4] = { 0, 14, 28, 57 };      // the same as a cost
+    guesses = 0;
+    uint32_t next[27] = {}, all = 0;
+
+    // What it costs to have meant each letter by each touch.
+    uint8_t miss[LEN][26];
+    const uint8_t m = len < LEN ? len : LEN;
+    memset(miss, 255, sizeof miss);
+    for (uint8_t k = 0; k < n; k++) {
+        const char c = (char)(keys[k].ch & ~0x20);
+        if (c < 'A' || c > 'Z' || (keys[k].ch & 0x40) == 0) continue;
+        for (uint8_t i = 0; i < m; i++) {
+            int ox, oy;
+            near(keys[k], at[i][0], at[i][1], ox, oy);
+            const int v = cost(keys[k], ox, oy) + 8;
+            miss[i][c - 'A'] = (uint8_t)(v > 254 ? 254 : v);
+        }
+    }
+    for (uint8_t i = 0; i < m; i++) if (typed[i] >= 'A' && typed[i] <= 'Z') miss[i][typed[i] - 'A'] = 0;
+
+    int  score[GUESSES] = { 170, 170, 170 };                // worse than this is not a guess
+    char w[16] = "";
+    uint8_t wl = 0;
+    bool word = false;
+    for (size_t p = 0; p < sizeof WORDS;) {
+        const uint8_t head = WORDS[p++];
+        wl = head & 15;
+        for (bool last = false; !last; p++) {
+            last = WORDS[p] & 0x80;
+            if (WORDS[p] & 0x7F) w[wl++] = (char)(WORDS[p] & 0x7F);
+        }
+        const uint8_t tier = (head >> 4) & 3, ap = head >> 6;
+        if (wl < m) continue;
+        int  s = LATE[tier] + (wl > m ? 6 * (wl - m) : 0);
+        const bool same = !memcmp(w, typed, m);
+        if (same) { next[wl > m ? w[m] - 'A' : 26] += MASS[tier]; all += MASS[tier]; }
+        else for (uint8_t i = 0; i < m && s < score[GUESSES - 1]; i++) s += miss[i][w[i] - 'A'];
+        if (same && wl == m && !ap) { word = m > 0; continue; }                   // it is what you have
+        if (!m || s >= score[GUESSES - 1]) continue;
+        int8_t at_ = GUESSES - 1;
+        for (; at_ > 0 && score[at_ - 1] > s; at_--) { score[at_] = score[at_ - 1]; memcpy(guess[at_], guess[at_ - 1], sizeof guess[0]); }
+        score[at_] = s;
+        const uint8_t cut = (uint8_t)(wl - ap);
+        memcpy(guess[at_], w, cut);
+        if (ap) guess[at_][cut] = '\'';
+        memcpy(guess[at_] + cut + (ap ? 1 : 0), w + cut, ap);
+        guess[at_][wl + (ap ? 1 : 0)] = 0;
+        if (guesses < GUESSES) guesses++;
+    }
+
+    // Already a word: that comes first, and whatever else it might be after it.
+    if (word) {
+        memmove(guess[1], guess[0], sizeof guess[0] * (GUESSES - 1));
+        memcpy(guess[0], typed, m);
+        guess[0][m] = 0;
+        if (guesses < GUESSES) guesses++;
+    }
+
+    // Next letter: three parts what the words say to one part what usually
+    // follows the last one, and all of the second when no word fits.
+    const uint8_t* row = PAIRS + 14 * (m ? column(typed[m - 1]) : 26);
+    static const uint16_t HALF[16] = { 4096, 2484, 1507, 914, 554, 336, 204, 124, 75, 46, 28, 17, 10, 6, 4, 2 };
+    for (uint8_t c = 0; c < 27; c++) {
+        const uint32_t pair = HALF[(row[c / 2] >> (c & 1 ? 4 : 0)) & 15];
+        const uint32_t p = all ? (pair + 3 * (uint32_t)((uint64_t)next[c] * 4096 / all)) / 4 : pair;
+        const int v = rare(p);
+        unlikely[c] = (uint8_t)(v > 255 ? 255 : v);
+    }
+}
+
+int meant(const Key* keys, uint8_t n, int x, int y, int reach, const Words& words) {
+    const int at = keyAt(keys, n, x, y, reach);
+    if (at < 0) return at;
+    const Key& k = keys[at];
+    // Its rim: the outer third of an ordinary key, and no more than that of a
+    // long one, or the ends of the space bar would be up for grabs.
+    const int mx = (k.w < k.h ? k.w : k.h) * 5 / 16, my = k.h * 3 / 16;
+    if (x >= k.x + mx && x < k.x + k.w - mx && y >= k.y + my && y < k.y + k.h - my) return at;
+    int best = at, bestC = 32000;
+    for (uint8_t i = 0; i < n; i++) {
+        const char ch = keys[i].ch;
+        int ox, oy;
+        if (ch == NONE || !near(keys[i], x, y, ox, oy)) continue;
+        const bool letter = ((ch & ~0x20) >= 'A' && (ch & ~0x20) <= 'Z') || ch == ' ';
+        const int un = letter ? words.unlikely[column((char)(ch & ~0x20))]
+                     : ch >= '0' && ch <= '9' ? 104 : ch < ' ' ? 51 : 80;
+        const int c = cost(keys[i], ox, oy) + un * 13 / 16;
+        if (c < bestC) { bestC = c; best = i; }
     }
     return best;
 }
@@ -157,4 +257,3 @@ void TouchFilter::move(int px, int py) {
 }
 
 } // namespace Qwerty
-#endif // SQUACH_MESH

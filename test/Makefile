@@ -48,10 +48,9 @@ squachmesh_test_SRCS         := $(SRC)/squachmesh.cpp
 # The codec is #if SQUACH_MESH so it stays out of every shipping board.
 # The test is the one place that wants it compiled regardless of build env.
 squachmesh_test_FLAGS        := -DSQUACH_MESH=1
-wio_keyboard_test_SRCS       := $(SRC)/ui_wifipass.cpp
+wio_keyboard_test_SRCS       := $(SRC)/ui_wifipass.cpp $(SRC)/ui_keys.cpp $(SRC)/qwerty.cpp
 wio_keyboard_test_FLAGS      := -DWIO_TRACKER_L2_PRO=1
 qwerty_test_SRCS             := $(SRC)/qwerty.cpp
-qwerty_test_FLAGS            := -DSQUACH_MESH=1
 # The protocol without the cipher -- see the top of meshmsg_test.cpp.
 meshmsg_test_SRCS            := $(SRC)/meshmsg.cpp $(SRC)/meshwords.cpp
 meshmsg_test_FLAGS           := -DSQUACH_MESH=1

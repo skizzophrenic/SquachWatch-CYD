@@ -1032,6 +1032,14 @@ QWERTY board. A message arrives as a **red** bubble with the sender's name in
 it, so it is never mistaken for the Squachys' own chatter, and nothing is sent
 until you have confirmed it.
 
+The on-screen keyboard is the same one everywhere, and it helps. It learns
+which way your finger leans and takes that off, a press between two keys goes
+to the one that makes a word, and three guesses at the whole word stand over
+the keys: tap one and it is typed, with a space after it. Slide to change your
+mind before you let go, hold delete to keep deleting, and tap SHIFT twice for
+capitals until you tap it again. A WiFi password gets none of the guessing:
+the key you see is the key you get.
+
 **Settings → SQUACHMESH → MESSAGES**, then **PHRASE**: one of you ROLLs five
 words and reads them out, the other ENTERs the same five. Setting a phrase
 freezes the screen for about three seconds on purpose — it is 20,000 rounds of

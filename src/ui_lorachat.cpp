@@ -741,7 +741,7 @@ LoraChatHit uiLoraChatHit(TFT_eSPI& t, int x, int y, int tabsY, int tabsH) {
 
 #if defined(WIO_TRACKER_L2_PRO)
 void uiLoraChatEditText(TFT_eSPI& t) {
-    uiWifiPassInitText(t, "SEND", s_tab == 2 ? "DIRECT MESSAGE" : s_tab == 1 ? "MESHCORE" : "MESHTASTIC", s_compose, s_tab == 1 ? 120 : 160, false);
+    uiWifiPassInitText(t, "SEND", s_tab == 2 ? "DIRECT MESSAGE" : s_tab == 1 ? "MESHCORE" : "MESHTASTIC", s_compose, s_tab == 1 ? 120 : 160, false, false, true);
 }
 void uiLoraChatFinishText(bool save, uint32_t now) {
     if (!save) return;
