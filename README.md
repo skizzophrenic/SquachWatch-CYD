@@ -156,12 +156,13 @@ answer is in [docs/FAQ.md](docs/FAQ.md).
 | Waveshare ESP32-C5-Touch-LCD-2.8 | BETA | An ESP32-C5 with a 2.8" capacitive touchscreen and 32 MB flash. Scans 5 GHz too. Not yet on the flasher: `pio run -e waveshare-c5-28 -t upload`. [docs/WAVESHARE-C5-28.md](docs/WAVESHARE-C5-28.md) |
 | LilyGo T-Deck Plus | Yes | ESP32-S3 handheld: 2.8" screen, capacitive touch, a real keyboard that types into the message and password screens, speaker, GPS for **wardriving**, SD card, 2000 mAh battery, and **LoRa**: it listens to Meshtastic and MeshCore at once like the T-Watch, and can **send** to their public channels from the keyboard (off until you turn on LORA TX), with private messages too. The trackball moves a cursor through every screen and presses where it is; Backspace is BACK. LoRa details in [docs/LORA.md](docs/LORA.md#on-the-lilygo-t-deck-plus), pins in [docs/PINOUT.md](docs/PINOUT.md) |
 | MeowKit-S3 (the Kickstarter MeowKit) | Yes | ESP32-S3 handheld: 320×240 screen, capacitive touch, joystick and A/B buttons that drive the cursor (A presses, B is BACK), the power button for POCKET MODE, battery readout, SD card. On the web flasher: pick the CH340 port when the browser asks. Back its own firmware up first if you may want it back. [docs/MEOWKIT.md](docs/MEOWKIT.md) |
+| M5Stack Tough | Community, test list (?lab=1) | 320×240 screen with capacitive touch, microSD, speaker. No status light and no BOOT button. Tested by electromechpro. `pio run -e m5tough` |
 | M5Stack CoreS3 | Experimental | 320×240 capacitive touchscreen, PMIC-controlled brightness, 2.4 GHz WiFi, BLE, microSD, speaker alerts and battery gauge. Build with `pio run -e cores3`. Upload over USB-C with `pio run -e cores3 -t upload`. Optional M5Stack CardKB on red Port A (I²C): arrows move the highlight, Tab cycles targets, Enter selects, and Esc goes back. Type directly in name, message, WiFi and PIN fields. Optional NMEA GPS on blue Port C (module TX to GPIO18). Use the serial command GPS STATUS to check reception. |
 | Seeed Studio Wio Tracker L2 Pro (LCD) | BETA | 320×240 touch, Wi-Fi and BLE, GPS, microSD, speaker and SX1262. Tap the LoRa compose field to type a channel message or DM. [Board notes and build instructions](docs/WIO-TRACKER-L2-PRO.md) |
 | M5Stack StickS3 | Yes | 1.14" screen, landscape, two buttons. A keychain: shake and knock poke Squachy, FOB MODE. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | M5Stack Cardputer ADV | Yes | Driven from its keyboard, with hotkeys. Not the original Cardputer. SD card, the XL mod EXT screen, and a Grove GPS for **wardriving**. [docs/SMALL-BOARDS.md](docs/SMALL-BOARDS.md) |
 | LilyGo T-Watch S3 / S3 Plus | Yes | On your wrist, with a battery and a buzz. Listens to **LoRa**; the S3 Plus adds **GPS**. See [On the watch](#on-the-watch) |
-| M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). Reads a microSD card (the HD movie pack), and Alley Cat is built in. No sound or battery yet. [docs/TAB5.md](docs/TAB5.md) |
+| M5Stack Tab5 | Yes | 5" 1280×720 tablet on an ESP32-P4, whose radio is a separate ESP32-C6. WiFi and Bluetooth detection both work. On its first boot it offers a one-time update for the radio chip (about 15 seconds; keep it plugged in). Reads a microSD card (the HD movie pack), and Alley Cat is built in. Has its speaker and a battery meter. [docs/TAB5.md](docs/TAB5.md) |
 | Elecrow CrowPanel Advanced 10.1" ESP32-P4 | Community, test list (?lab=1) | 1024×600 touchscreen on an ESP32-P4 with an ESP32-C6 radio: the Tab5's build in a bigger frame. WiFi and Bluetooth detection both work. Tested by ak-rex. `pio run -e crowpanel-p4`. [docs/CROWPANEL-P4.md](docs/CROWPANEL-P4.md) |
 | 2.4" CYD with an ST7789 — ESP32-2432S024R | Community, test list (?lab=1) | The RL Phantom's wiring with an ST7789 screen. Tested by IMXNOOBX |
 | Hosyond / LCDWiki 4.0" CYD — E32R40T | Community, test list (?lab=1) | 320×480 ST7796S, resistive touch, speaker. Tested by mjwgeek |
@@ -519,6 +520,12 @@ MODE moves you on to TERMINAL MODE.
   Markets, In Memoriam, Corrections, Cold Case and more), commercials for
   the outfits and pets, viewer mail from your squad, and bloopers. The lines
   come off a deck, so nobody repeats until the rest have been said.
+- **The showpieces.** One a show, in turn. **CHOPPER 1337** flies over hills
+  that are tonight's devices, taller for a stronger signal. **THE MAIN
+  EVENT** is two of tonight's gadgets boxing, best of three: tap **PLAY** to
+  take over, then PUNCH, BLOCK and SPECIAL. **GREETZ** is a 1980s cracktro
+  that thanks what the board caught. **TAKE IT APART** opens up one gadget
+  and says what each part does; tap the words for the next part.
 - **The band.** Every other show closes with Kilowatt, a one-man band with a
   guitar made from a CYD. The WiFi router is on drums: it hits one each time
   your board hears a packet. There are 11 songs with words to follow, one
@@ -800,6 +807,7 @@ the screen.
 | **IGNORE** | The alert card, or a LOG row | That one device never raises an alert again, and its LOG row wears an IGNORED tag. UN-IGNORE undoes it; Settings → IGNORED lists them all, and under them whatever is snoozed, with the time left and a WAKE button |
 | **SNOOZE** | The alert card | The same, for a while: tap it and pick 10 MIN, 30 MIN, 1 HOUR or 4 HOURS from the chips that come up |
 | **AUTO SNOOZE** | Settings: OFF, AFTER 5, AFTER 10 | After that many alerts a device has to come 7 dB closer than it ever has before it may interrupt again. Its allowance comes back after half an hour. The alert that uses up the last one says QUIET UNLESS IT NEARS |
+| **WHILE YOU WERE BUSY** | Automatic | Come back to the main screen after a minute or more in a menu or on a hunt, and if two or more new devices turned up meanwhile, one page lists them, the serious ones first. A serious one that is still around gets its own alert card right after |
 | **ALERT FILTER** | Settings: ALL, MED+, HIGH ONLY | The lowest confidence allowed to take over the screen |
 | **TYPE FILTER** | Settings | Whole detection types on or off. An off type is dropped, not logged. IBEACON and LISTENER start off; RECORDER starts on |
 | **MY ALERTS** | Settings | Up to eight WiFi names of your own to alert on, each with an optional label for the alert card. Plain text catches names that start with it; `*` stands for anything and `?` for one character, so `veh*` catches `veh912` and `veh9??` catches `veh901`. Patterns need at least two fixed characters. A duress wipe clears the list |
