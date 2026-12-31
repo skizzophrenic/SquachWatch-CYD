@@ -83,15 +83,20 @@ void DetectionEngine::checkWatchBle(const uint8_t* mac, int8_t rssi) {
     WatchList::heard(mac, true, rssi, millis());
     if (_watchBle && memcmp(mac, _watchMac, 6) == 0) recordWatchRssi(rssi);
 }
-void DetectionEngine::checkWatchWifi(const uint8_t* mac, int8_t rssi) {
-    WatchList::heard(mac, false, rssi, millis());
-    if (!_watchBle && memcmp(mac, _watchMac, 6) == 0) recordWatchRssi(rssi);
+void DetectionEngine::checkWatchWifi(const uint8_t* mac, int8_t rssi, bool own) {
+    WatchList::heard(mac, false, rssi, millis(), own);
+    if (own && !_watchBle && memcmp(mac, _watchMac, 6) == 0) recordWatchRssi(rssi);
 }
 
-// One reading every two seconds: enough of a trend to draw, a minute of it.
+// One reading every two seconds, the strongest of them: enough of a trend to
+// draw, a minute of it.
 void DetectionEngine::recordWatchRssi(int8_t rssi) {
     const uint32_t now = millis();
-    if (now - _watchRssiLastMs < WATCH_RSSI_SAMPLE_MS && _watchRssiCount > 0) return;
+    if (now - _watchRssiLastMs < WATCH_RSSI_SAMPLE_MS && _watchRssiCount > 0) {
+        int8_t& last = _watchRssiHist[(_watchRssiHead + WATCH_RSSI_CAP - 1) % WATCH_RSSI_CAP];
+        if (rssi > last) last = rssi;
+        return;
+    }
     _watchRssiLastMs = now;
     _watchRssiHist[_watchRssiHead] = rssi;
     _watchRssiHead = (uint8_t)((_watchRssiHead + 1) % WATCH_RSSI_CAP);

@@ -10,6 +10,7 @@
 #include "spam_watch.h"
 #include "must_hear.h"
 #include "watch_list.h"
+#include "steady.h"
 #include "hunt_meter.h"
 #include "karma.h"
 #include <Preferences.h>
@@ -22,7 +23,7 @@
 struct RawBleResult {
     uint8_t mac[6];
     int8_t  rssi;
-    int8_t  prev;       // the reading before this one; equal to rssi until there is one
+    Steady::Ring past;  // for the NEARBY list's closer/further arrow
     char    name[24];   // empty if the device didn't advertise one
     uint8_t kind;       // RawBleKind: what its advert looks like, for the unnamed ones
 };
@@ -346,7 +347,7 @@ public:
     void IRAM_ATTR postWiFi(const uint8_t* mac, int8_t rssi, uint8_t channel,
                             const char* ssid = nullptr, bool encrypted = false,
                             bool pwnagotchi = false, bool drone = false,
-                            bool probeResp = false);
+                            bool probeResp = false, bool other = false);
 
     // Called from the promiscuous WiFi Rx callback (IRAM_ATTR context)
     // when a deauthentication management frame is seen. A single
@@ -728,6 +729,7 @@ private:
         bool    pwnagotchi;// ssid holds a pwnagotchi's name, not a network's
         bool    drone;     // a Remote ID beacon; ssid holds its serial, or nothing
         bool    probeResp; // a probe response, not a beacon: kept out of the AP table
+        bool    other;     // the frame was sent TO this one: rssi is the sender's, not its own
     };
 
     // WiFi mailbox (filled in IRAM, drained in loop)
@@ -834,7 +836,7 @@ private:
     volatile uint8_t  _movedHead = 0, _movedTail = 0;
     void noteMoved(const uint8_t* from, const uint8_t* to);
     void announce(Detection& row);                          // an old row that is news again
-    void checkWatchWifi(const uint8_t* mac, int8_t rssi);   // called from processWiFiQ()
+    void checkWatchWifi(const uint8_t* mac, int8_t rssi, bool own);   // called from processWiFiQ()
 
     // Watch RSSI history ring buffer -- see watchRssiCount()/watchRssiAt()
     // above. 40 samples at the ~2s sample throttle is a bit over a
@@ -877,7 +879,7 @@ private:
         _huntBleKind = kind; _huntSeenMs = 0; _huntSeenRssi = 0;
         _huntOthersN = 0; _swapReady = false;
     }
-    void checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel);
+    void checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel, bool own);
 
     // The aircraft heard lately, and one note from the WiFi task: written
     // there while empty, read and emptied by the loop.

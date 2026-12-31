@@ -238,7 +238,6 @@ const Detection* uiLogRow(const DetectionEngine& eng, int idx) {
     row.restored  = 1;
     row.firstSeen = r.epoch;        // a wall-clock second, not a millis() stamp
     row.hits      = r.hits ? r.hits : 1;
-    row.prevRssi  = r.rssi;
     memcpy(row.name, r.name, sizeof row.name);
     row.name[sizeof row.name - 1] = '\0';
     // The vendor is a pointer into the signature tables everywhere else, and
@@ -479,11 +478,11 @@ void drawRow(TFT_eSPI& t, const Detection& d, int y, const Geo& g, int w, uint32
     if (live) snprintf(b, sizeof b, "%s", near == Plain::Range::CLOSE ? "Very close" : near == Plain::Range::NEAR ? "Near" : "Far");
     else if (!d.restored) agoWords(b, sizeof b, secAgo(d, now));
     else snprintf(b, sizeof b, "Was %s", near == Plain::Range::CLOSE ? "very close" : near == Plain::Range::NEAR ? "near" : "far");
-    const int delta = (int)d.rssi - (int)d.prevRssi;
-    if (live && (delta >= 4 || delta <= -4)) strcat(b, delta > 0 ? ", coming closer" : ", moving off");
+    const int8_t way = live ? Trail::trend(d) : 0;
+    if (way) strcat(b, way > 0 ? ", coming closer" : ", moving off");
     if (t.textWidth(b) > right - x) if (char* c = strchr(b, ',')) *c = 0;
     cut(t, b, right - x);
-    small(t, x, y2, b, !live ? Theme::blend(Theme::CYAN, Theme::BG, 100) : delta >= 4 ? Theme::GREEN : Theme::CYAN);
+    small(t, x, y2, b, !live ? Theme::blend(Theme::CYAN, Theme::BG, 100) : way > 0 ? Theme::GREEN : Theme::CYAN);
     x += t.textWidth(b) + 8;
     const char* reg = Regulars::nameFor(d.mac); char pv[40];
     snprintf(b, sizeof b, "%s", reg ? reg : d.name[0] ? Privacy::name(d.name, pv, sizeof pv) : "");

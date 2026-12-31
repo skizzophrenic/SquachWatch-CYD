@@ -107,6 +107,48 @@ int main() {
     Trail::noteSighting(same, -60, 200000); Trail::noteSighting(same, -59, 200500);
     ck("two readings in one second are one sample", same.sparkCount == 1);
 
+    suite("Nobody moved: real signals off a board left on a desk");
+    // Bluetooth from across the room, a neighbour's, and two boards right beside it.
+    static const int8_t DESK[4][24] = {
+        { -57, -60, -60, -60, -57, -60, -67, -60, -61, -60, -74, -57, -60, -61, -59, -59, -60, -57, -61, -58, -57, -61, -55, -60 },
+        { -69, -72, -76, -76, -69, -70, -76, -71, -75, -69, -76, -77, -70, -72, -71, -76, -75, -69, -70, -74, -76, -71, -69, -73 },
+        { -17, -23, -22, -22, -23, -22, -17, -14, -14, -14, -13, -14, -14, -22, -17, -17, -17, -13, -71, -22, -22, -22, -14, -13 },
+        { -13, -13, -13, -13, -22, -22, -22, -23, -22, -20, -13, -14, -13, -14, -13, -13, -20, -64, -20, -20, -23, -22, -23, -23 } };
+    int moved = 0;
+    for (auto& s : DESK) {
+        Detection d; memset(&d, 0, sizeof d); now = 500000;
+        for (int8_t v : s) { Trail::noteSighting(d, v, now); now += 4096; moved += Trail::trend(d) != 0; }
+    }
+    ck("never says closer or further", moved == 0);
+    Detection hop; memset(&hop, 0, sizeof hop); now = 0; moved = 0;
+    for (int i = 0; i < 200; i++) { Trail::noteSighting(hop, (int8_t)(i % 3 == 0 ? -60 : i % 3 == 1 ? -66 : -74), now); now += 700; moved += Trail::trend(hop) != 0; }
+    ck("three channels, one of them deaf: the strongest is kept", moved == 0 && Trail::sparkAt(hop, 1) == -60);
+
+    suite("Somebody did: walking up, and walking off");
+    Detection walk; memset(&walk, 0, sizeof walk); now = 900000; int at = -1;
+    for (int i = 0; i < 12; i++) { Trail::noteSighting(walk, (int8_t)(i & 1 ? -78 : -81), now); now += 4096; }
+    ck("standing", Trail::trend(walk) == 0);
+    for (int i = 1; i <= 10; i++) { Trail::noteSighting(walk, (int8_t)(-80 + i * 5 / 2 + (i & 1)), now); now += 4096; if (at < 0 && Trail::trend(walk) == 1) at = i; }
+    ck("closer, inside twenty seconds", at > 0 && at <= 5);
+    for (int i = 1; i <= 8; i++) { Trail::noteSighting(walk, (int8_t)(-54 - i * 4), now); now += 4096; }
+    ck("and off again", Trail::trend(walk) == -1);
+
+    suite("The router talking to a camera is not the camera");
+    Detection cam; memset(&cam, 0, sizeof cam); now = 2000000; moved = 0; bool own = true;
+    for (int i = 0; i < 90; i++) {
+        Trail::noteSighting(cam, i % 3 == 2 ? -70 : -45, now, i % 3 == 2); now += 1500;
+        if (i > 2) { own = own && cam.rssi == -70; moved += Trail::trend(cam) != 0; }
+    }
+    ck("its own strength is the one kept", own);
+    ck("and it never moved", moved == 0);
+    for (int i = 0; i < 60; i++) { Trail::noteSighting(cam, -45, now, false); now += 1500; }
+    ck("a minute of silence: the router's will do", cam.rssi == -45 && cam.borrowed);
+    ck("but says nothing about moving", Trail::trend(cam) == 0);
+    Trail::noteSighting(cam, -71, now);
+    ck("it speaks: its own again, from the start", cam.rssi == -71 && !cam.borrowed && cam.sparkCount == 1 && Trail::trend(cam) == 0);
+    Detection first; memset(&first, 0, sizeof first); Trail::noteSighting(first, -50, 77000, false);
+    ck("only ever spoken to: still seen, with a strength", first.rssi == -50 && first.sparkCount == 1);
+
     suite("A fourth stop drops the oldest");
     Detection four; memset(&four, 0, sizeof four);
     Places::reset(); now = 60000;

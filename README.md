@@ -1110,9 +1110,9 @@ from that board's side is ADD TO SQUAD, in person.
 - **The inbox.** The SQUAD screen keeps the last few messages beside the
   visitor, newest first; tap one to reply. They live in memory only and are
   gone after a restart.
-- **Arrows on NEARBY.** Each device shows a green up-arrow when it has come
-  closer since its last reading and a red down-arrow when it has moved away;
-  under four dB of change shows nothing, which is what a still device does.
+- **Arrows on NEARBY.** Each device shows a green up-arrow while it is coming
+  closer and a red down-arrow while it is moving away;
+  the few dB a still device wobbles by show nothing.
 - **First of its kind.** The first time this board ever catches a type, the
   card says so and Squachy marks the occasion when you get back to him.
 - **FILL on the message screen.** Eight openings that end in a blank, MEET AT,

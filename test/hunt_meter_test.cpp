@@ -190,6 +190,10 @@ int main() {
     suite("Holding a WiFi channel");
     HuntTuner u; uint8_t ch = 0; uint16_t ms = 0;
     u.reset();
+    u.spokenTo(3, 500);
+    ck("spoken to on 3: go and listen there", u.home() == 3 && u.next(600, ch, ms) && ch == 3);
+    ck("its own voice elsewhere wins", u.heard(9, -80, 700) && u.home() == 9);
+    u.reset();
     ck("no channel known: sweep", !u.next(1000, ch, ms));
     ck("heard on 6", u.heard(6, -60, 1000) && u.home() == 6);
     uint32_t home = 0, away = 0, now = 1000; bool seen[14] = {}; 

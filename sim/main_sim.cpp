@@ -144,7 +144,7 @@ static void seedDay(DetectionEngine& eng) {
         for (int b = 0; b < 6; b++) d.mac[b] = (uint8_t)(0x10 * (i + 1) + b);
         d.rssi = A[i].r; d.type = A[i].ty; d.conf = confidenceFor(A[i].ty); d.vendor = A[i].v; snprintf(d.name, sizeof d.name, "%s", A[i].n);
         d.firstSeen = now - A[i].first * 60000u; d.lastSeen = A[i].last < 0 ? now - 900 : now - A[i].last * 60000u;
-        d.active = A[i].last < 0; d.hits = (uint16_t)(3 + i * 7); d.stops = A[i].stops; d.prevRssi = (int8_t)(d.rssi - A[i].slope);
+        d.active = A[i].last < 0; d.hits = (uint16_t)(3 + i * 7); d.stops = A[i].stops;
         static const int8_t W[12] = { 0, 3, -2, 1, 4, -1, 2, -3, 1, 3, -1, 0 };
         for (int k = 0; k < Detection::SPARK_N; k++) d.spark[k] = (int8_t)(d.rssi - A[i].slope * (Detection::SPARK_N - 1 - k) / 3 + W[(k + i * 5) % 12]);
         d.sparkHead = 0; d.sparkCount = Detection::SPARK_N;
@@ -263,7 +263,9 @@ static void seedDetections(DetectionEngine& eng) {
         // Not when SQUACHSIM_ONLY picked them: those are all here now.
         d.restored  = (i >= 4 && !only) ? 1 : 0;
         d.active    = (i >= 4 && !only) ? false : true;
-        d.prevRssi  = (int8_t)(d.rssi - (i % 3 == 0 ? 7 : (i % 3 == 1 ? -8 : 1)));
+        // The last half minute: one coming closer, one moving off, one holding.
+        for (int k = 0; k < Detection::SPARK_N; k++) d.spark[k] = (int8_t)(d.rssi - (k < 9 ? (i % 3 == 0 ? 9 : i % 3 == 1 ? -9 : 1) : 0));
+        d.sparkCount = Detection::SPARK_N;
         eng.postBle(d);
         // The Ring is a regular: seen on three days, so the LOG names it.
         if (seeds[i].type == DetectionType::RING)

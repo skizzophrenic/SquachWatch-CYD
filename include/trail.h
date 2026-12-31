@@ -12,18 +12,45 @@
 #include <stdint.h>
 #include "state.h"
 #include "places.h"
+#include "steady.h"
 
 namespace Trail {
 
-// A sighting at `nowMs`: samples the signal every ~4 s and notes the place.
-inline void noteSighting(Detection& d, int8_t rssi, uint32_t nowMs) {
+// One reading of its signal: the row's strength now, and one sample every ~4 s,
+// the strongest of them. (Bluetooth adverts go out on three channels, and one of
+// the three is often 10 dB down: the strongest is the steady one.)
+//
+// `own`: the device itself sent what was heard. A WiFi data frame also names who
+// it is FOR, and the strength of that one is the sender's. A router talking to a
+// camera was written down as the camera at the router's strength, then the camera
+// answered, and the two taking turns read as a camera coming closer and moving
+// off with nobody moving. So the other end's strength only stands in while the
+// device has said nothing itself for a minute, and the two are never compared.
+inline void takeReading(Detection& d, int8_t rssi, uint32_t nowMs, bool own = true) {
+    const uint8_t ago = (uint8_t)(nowMs >> 13);
+    if (own) {
+        if (d.borrowed) { d.borrowed = 0; d.sparkCount = 0; }
+        d.ownAt = ago;
+    } else if (!d.borrowed) {
+        if (d.sparkCount && (uint8_t)(ago - d.ownAt) < 8) return;
+        d.borrowed = 1; d.sparkCount = 0;
+    }
+    d.rssi = rssi;
     const uint8_t at = (uint8_t)(nowMs >> 12);
     if (d.sparkCount == 0 || d.sparkAt != at) {
         d.spark[d.sparkHead] = rssi;
         d.sparkHead = (uint8_t)((d.sparkHead + 1) % Detection::SPARK_N);
         if (d.sparkCount < Detection::SPARK_N) d.sparkCount++;
         d.sparkAt = at;
+    } else {
+        int8_t& last = d.spark[(uint8_t)((d.sparkHead + Detection::SPARK_N - 1) % Detection::SPARK_N)];
+        if (rssi > last) last = rssi;
     }
+}
+
+// A sighting at `nowMs`: its signal, and the place.
+inline void noteSighting(Detection& d, int8_t rssi, uint32_t nowMs, bool own = true) {
+    takeReading(d, rssi, nowMs, own);
     const uint8_t  place  = Places::current();
     const uint16_t nowMin = (uint16_t)(nowMs / 60000u);
     if (!place) return;
@@ -87,15 +114,13 @@ inline bool following(const Detection& d) {
     return d.stops >= FOLLOW_STOPS && spanMin(d) >= FOLLOW_MIN && atEveryStop(d);
 }
 
-// Closer, further or holding, from the last minute's readings: the newest
-// against the mean of the three before it, with a 3 dB dead band.
+// Closer, further or holding, for everything that says so (the alert cards, LOG,
+// LOCKED ON, the NEARBY arrows). See moving() in steady.h.
 inline int8_t trend(const Detection& d) {
-    if (d.sparkCount < 4) return 0;
-    const int now = sparkAt(d, 0);
-    const int before = (sparkAt(d, 1) + sparkAt(d, 2) + sparkAt(d, 3)) / 3;
-    if (now >= before + 3) return 1;
-    if (now <= before - 3) return -1;
-    return 0;
+    if (d.borrowed) return 0;      // that strength is somebody else's
+    int8_t v[Steady::N]; const uint8_t n = d.sparkCount < Steady::N ? d.sparkCount : Steady::N;
+    for (uint8_t i = 0; i < n; i++) v[i] = sparkAt(d, i);
+    return Steady::moving(v, n);
 }
 
 }  // namespace Trail

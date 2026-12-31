@@ -200,7 +200,9 @@ void setWhen(uint8_t i, uint8_t bits) {
     changed();
 }
 
-void heard(const uint8_t* m, bool isBle, int8_t rssi, uint32_t now) {
+// `own`: false when it was only spoken to, and the strength is the speaker's.
+// Then it is here (BACK, its last-seen time), but no closer and no further.
+void heard(const uint8_t* m, bool isBle, int8_t rssi, uint32_t now, bool own) {
     if (!s_n) return;
     const int at = find(m, isBle);
     if (at < 0) return;
@@ -208,7 +210,7 @@ void heard(const uint8_t* m, bool isBle, int8_t rssi, uint32_t now) {
     const uint8_t want = s_rec[at].flags;
     const bool fresh = l.heardAt ? now - l.heardAt >= GONE_MS && (int32_t)(now - l.heardAt) > 0
                                  : (want & EITHER) || now - s_bootAt >= GONE_MS;   // a typed one was never heard before: always news
-    l.rssi = rssi;
+    if (own || fresh || !l.avg) l.rssi = rssi;
     if (fresh) {
         uint32_t n = 0;
         const Seen s = seen((uint8_t)at, now, n);
@@ -216,10 +218,10 @@ void heard(const uint8_t* m, bool isBle, int8_t rssi, uint32_t now) {
         l.first = !l.heardAt && !s_rec[at].day;
     }
     if (fresh || !l.avg) {
-        l.avg = l.bar = (int16_t)(rssi * 8);
+        l.avg = l.bar = (int16_t)(own ? rssi * 8 : 0);   // 0: not known yet, its own first reading sets it
         l.closerAt = stamp(now);               // arriving is its own news
         if (fresh && (want & WHEN_BACK)) raise((uint8_t)at, Event::BACK, now);
-    } else {
+    } else if (own) {
         l.avg = (int16_t)(l.avg + (rssi * 8 - l.avg) / 4);
         if (l.avg < l.bar) l.bar = l.avg;
         if (l.avg - l.bar >= CLOSER_DB * 8 && now - l.closerAt >= CLOSER_GAP) {

@@ -60,7 +60,7 @@ void          rename(uint8_t i, const char* s);
 uint8_t       when(uint8_t i);                // WHEN_* bits
 void          setWhen(uint8_t i, uint8_t bits);
 
-void heard(const uint8_t* mac, bool ble, int8_t rssi, uint32_t now);
+void heard(const uint8_t* mac, bool ble, int8_t rssi, uint32_t now, bool own = true);
 // The tag at `from` has moved to `to` (an AirTag changes its address every
 // quarter of an hour near its owner). True when it was on the list.
 bool follow(const uint8_t* from, const uint8_t* to);

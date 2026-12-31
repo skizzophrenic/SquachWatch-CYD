@@ -1017,8 +1017,9 @@ static void onWifiFrame(const uint8_t* frame, uint16_t sigLen, uint16_t avail, i
         // addr2 (transmitter) is at offset 10
         g_engine->postWiFi(frame + 10, rssi, channel);
     } else if (type == 2) {
-        // Data frame: addr1 (DA) and addr2 (SA) both interesting
-        g_engine->postWiFi(frame + 4,  rssi, channel);
+        // Data frame: who it is for (addr1) and who sent it (addr2) are both
+        // here. The strength is the sender's alone; the other one is marked.
+        g_engine->postWiFi(frame + 4,  rssi, channel, nullptr, false, false, false, false, true);
         g_engine->postWiFi(frame + 10, rssi, channel);
     } else if (type == 0 && (subtype == 8 || subtype == 5)) {
         // A probe response (5) is laid out as a beacon is, and it is how a
@@ -2339,7 +2340,7 @@ void DetectionEngine::outSeenClear(int type) {
 
 void IRAM_ATTR DetectionEngine::postWiFi(const uint8_t* mac, int8_t rssi, uint8_t channel,
                                          const char* ssid, bool encrypted,
-                                         bool pwnagotchi, bool drone, bool probeResp) {
+                                         bool pwnagotchi, bool drone, bool probeResp, bool other) {
     if (!mac) return;
     // Group-addressed (broadcast/multicast) destinations can never be a
     // real device: bit 0 of byte 0 is the I/G bit, and every OUI in
@@ -2382,6 +2383,7 @@ void IRAM_ATTR DetectionEngine::postWiFi(const uint8_t* mac, int8_t rssi, uint8_
     e.pwnagotchi = pwnagotchi;
     e.drone      = drone;
     e.probeResp  = probeResp;
+    e.other = other;
     _wifiQHead = next;
 }
 
@@ -2477,7 +2479,6 @@ void DetectionEngine::processDeauthQ() {
                 const uint8_t slot = (_logHead + LOG_CAP - 1 - i) % LOG_CAP;
                 Detection& row = _log[slot];
                 if (row.type != DetectionType::DEAUTH || memcmp(row.mac, e.mac, 6) != 0) continue;
-                row.prevRssi  = row.rssi;
                 row.rssi      = e.rssi;
                 row.channel   = e.channel;
                 row.hits      = burst;
@@ -2552,14 +2553,6 @@ void DetectionEngine::postBle(Detection d) {
             // nearby instead of meaning anything. rssi/lastSeen still
             // update on every packet regardless, since those drive
             // "is it still actually here" freshness, not the count.
-            {
-                const uint8_t nowAt = (uint8_t)(millis() >> 11);
-                if (_log[slot].prevAt != nowAt) {
-                    _log[slot].prevRssi = _log[slot].rssi;
-                    _log[slot].prevAt   = nowAt;
-                }
-            }
-            _log[slot].rssi = d.rssi;
             _log[slot].lastSeen = millis();
             Trail::noteSighting(_log[slot], d.rssi, millis());
             Trail::noteOwner(_log[slot], d.owner, millis());
@@ -2606,7 +2599,6 @@ void DetectionEngine::postBle(Detection d) {
                               d.mac[0], d.mac[1], d.mac[2]);
                 noteMoved(r.mac, d.mac);
                 memcpy(r.mac, d.mac, 6);
-                r.prevRssi = r.rssi;
                 r.rssi     = d.rssi;
                 r.lastSeen = now;
                 pushLog(_foldNew);
@@ -2635,8 +2627,6 @@ void DetectionEngine::postBle(Detection d) {
                           d.mac[0], d.mac[1], d.mac[2], (int)d.rssi, (unsigned long)((now - r.lastSeen) / 1000));
             noteMoved(r.mac, d.mac);
             memcpy(r.mac, d.mac, 6);
-            r.prevRssi = r.rssi;
-            r.rssi     = d.rssi;
             r.lastSeen = now;
             Trail::noteSighting(r, d.rssi, now);
             MustHear::noteAlong(r);
@@ -2658,10 +2648,6 @@ void DetectionEngine::postLora(Detection d) {
         // A row kept from before this boot has no lastSeen to measure from,
         // and the first frame of a new boot is news either way.
         const bool gone = row.restored || (now - row.lastSeen) > LORA_GONE_MS;
-        {
-            const uint8_t nowAt = (uint8_t)(now >> 11);
-            if (row.prevAt != nowAt) { row.prevRssi = row.rssi; row.prevAt = nowAt; }
-        }
         row.rssi     = d.rssi;
         row.lastSeen = now;
         Bingo::note(d.type);
@@ -2699,15 +2685,15 @@ void DetectionEngine::postRawBle(RawBleResult r) {
     // again just refreshes its existing row instead of duplicating it.
     for (uint8_t i = 0; i < _rawBleCount; i++) {
         if (memcmp(_rawBle[i].mac, r.mac, 6) == 0) {
-            _rawBle[i].prev = _rawBle[i].rssi;   // for the NEARBY list's closer/further arrow
             _rawBle[i].rssi = r.rssi;
+            _rawBle[i].past.take(r.rssi, millis());
             if (r.name[0]) strncpy(_rawBle[i].name, r.name, sizeof(_rawBle[i].name) - 1);
             if (r.kind > _rawBle[i].kind) _rawBle[i].kind = r.kind;   // the best guess yet
             return;
         }
     }
     if (_rawBleCount < RAW_BLE_CAP) {
-        r.prev = r.rssi;
+        r.past.n = 0; r.past.take(r.rssi, millis());
         _rawBle[_rawBleCount++] = r;
     }
     // else: full -- ignore further new devices until the next
@@ -3097,10 +3083,11 @@ void DetectionEngine::checkHuntBle(const uint8_t* mac, int8_t rssi) {
     _hunt.push(rssi, now);
 }
 
-void DetectionEngine::checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel) {
+void DetectionEngine::checkHuntWifi(const uint8_t* mac, int8_t rssi, uint8_t channel, bool own) {
     if (_huntKind != WatchKind::WIFI) return;
     if (memcmp(mac, _huntMac, 6) != 0) return;
     const uint32_t now = millis();
+    if (!own) { _huntTune.spokenTo(channel, now); return; }   // it is on this channel, and that is all this says
     // A strong access point is heard on the channels next door too, weaker
     // than it is. Those readings would drag the gauge down.
     if (_huntTune.heard(channel, rssi, now)) _hunt.push(rssi, now);
@@ -3199,8 +3186,8 @@ void DetectionEngine::processWiFiQ() {
         // anything) it ends up matching below -- a watched AP's own
         // MAC shows up here as addr2 (probe/data) or addr3/BSSID
         // (beacon), same offsets postWiFi() was already called with.
-        checkWatchWifi(e.mac, e.rssi);
-        checkHuntWifi(e.mac, e.rssi, e.channel);
+        checkWatchWifi(e.mac, e.rssi, !e.other);
+        checkHuntWifi(e.mac, e.rssi, e.channel, !e.other);
         // Every beacon tells the places tracker what networks are about (its
         // SSID names the network; a pwnagotchi's or a drone's is not one).
         if (e.ssid[0] && !e.pwnagotchi && !e.drone && !e.probeResp) Places::noteBssid(e.mac, e.rssi, e.ssid, millis());
@@ -3305,21 +3292,13 @@ void DetectionEngine::processWiFiQ() {
             if (memcmp(_log[slot].mac, e.mac, 6) == 0 &&
                 _log[slot].type == t) {
                 bool reactivating = !_log[slot].active;
-                Bingo::note(t);
-                Dex::note(t, e.rssi);
-                Regulars::note(e.mac, t);
                 _log[slot].hits++;
-                {
-                    const uint8_t nowAt = (uint8_t)(millis() >> 11);
-                    if (_log[slot].prevAt != nowAt) {
-                        _log[slot].prevRssi = _log[slot].rssi;
-                        _log[slot].prevAt   = nowAt;
-                    }
-                }
-                _log[slot].rssi = e.rssi;
                 _log[slot].lastSeen = millis();
                 _log[slot].channel = e.channel;
-                Trail::noteSighting(_log[slot], e.rssi, millis());
+                Trail::noteSighting(_log[slot], e.rssi, millis(), !e.other);
+                Bingo::note(t);
+                Dex::note(t, _log[slot].rssi);
+                Regulars::note(e.mac, t);
                 const bool surer = t != DetectionType::EVILTWIN && MustHear::surer(_log[slot], conf);
                 if (surer && matchedBySsid) {
                     strncpy(_log[slot].name, e.ssid, sizeof(_log[slot].name) - 1);
@@ -3345,6 +3324,7 @@ void DetectionEngine::processWiFiQ() {
         memset(&d, 0, sizeof(d));
         memcpy(d.mac, e.mac, 6);
         d.rssi    = e.rssi;
+        d.borrowed = e.other;
         d.channel = e.channel;
         d.type    = t;
         d.conf    = (t == DetectionType::EVILTWIN) ? confidenceFor(t) : conf;
@@ -3423,9 +3403,7 @@ void DetectionEngine::pushLog(const Detection& d) {
     _log[_logHead].owed = MustHear::PAID;
     _log[_logHead].told = 0;
     MustHear::owe(_log[_logHead], true);
-    _log[_logHead].prevRssi = d.rssi;                 // no trend on a first sight
-    _log[_logHead].prevAt   = (uint8_t)(millis() >> 11);
-    Trail::noteSighting(_log[_logHead], d.rssi, millis());
+    Trail::noteSighting(_log[_logHead], d.rssi, millis(), !d.borrowed);
     if (d.owner) _log[_logHead].ownerMin = (uint16_t)(millis() / 60000u);
     _logHead = (_logHead + 1) % LOG_CAP;
     if (_logCount < LOG_CAP) _logCount++;

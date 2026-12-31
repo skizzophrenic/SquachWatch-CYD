@@ -317,6 +317,13 @@ public:
         return true;
     }
 
+    // Somebody was heard talking TO it here: the channel, but not its strength.
+    void spokenTo(uint8_t ch, uint32_t now) {
+        if (!ch) return;
+        if (!_home) { _home = ch; _level = -100; }
+        if (ch == _home) _heard = now;
+    }
+
     // Where to go next and for how long. False: no channel to hold, sweep.
     bool next(uint32_t now, uint8_t& ch, uint16_t& ms) {
         if (!_home) return false;

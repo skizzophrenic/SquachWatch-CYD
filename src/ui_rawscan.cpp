@@ -544,8 +544,7 @@ static void drawList(TFT_eSPI& t, const DetectionEngine& eng, bool isBle,
             rssi = r->rssi; addr = r->mac;
             snprintf(name, sizeof name, "%s", r->name[0] ? Privacy::name(r->name, pv, sizeof pv) : rawBleKindLabel(r->kind));
             Privacy::mac(line2, sizeof line2, r->mac);
-            const int d = (int)r->rssi - (int)r->prev;
-            arrow = d >= 4 ? 1 : d <= -4 ? -1 : 0;
+            arrow = r->past.trend();
         } else {
             ic = I_NET; icC = ON;
             rssi = eng.rawWifiRssi((uint8_t)idx); addr = eng.rawWifiBssid((uint8_t)idx);
@@ -1108,7 +1107,6 @@ static bool cardFor(const DetectionEngine& eng, bool ble, uint8_t idx, uint32_t 
     d.type = DetectionType::UNKNOWN;
     d.firstSeen = d.lastSeen = now;
     d.hits = 1;
-    d.prevRssi = d.rssi;
     for (uint8_t i = 0; i < eng.logCount(); i++) {
         const Detection* l = eng.logAt(i);
         if (l && !memcmp(l->mac, d.mac, 6) && (l->channel == 0) == (d.channel == 0)) { d = *l; break; }

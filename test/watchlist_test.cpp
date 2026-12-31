@@ -57,6 +57,13 @@ int main() {
     for (int k = 0; k < 40; k++) { t += 2000; heard(keys, true, -60, t); }
     ck("twenty closer says so once", take(at, t) == Event::CLOSER && take(at, t) == Event::NONE);
 
+    for (int k = 0; k < 60; k++) { t += 2000; heard(keys, true, -80, t); }
+    take(at, t); t += 700000;
+    for (int k = 0; k < 40; k++) { t += 2000; heard(keys, true, -80, t); tick(t); }
+    while (take(at, t) != Event::NONE) {}
+    for (int k = 0; k < 90; k++) { t += 2000; heard(keys, true, k % 3 ? -45 : -80, t, k % 3 == 0); }
+    ck("a loud router talking to it is not it coming closer", take(at, t) == Event::NONE);
+
     suite("Old news");
     setWhen(0, WHEN_BACK);
     t += 70000; heard(keys, true, -60, t);

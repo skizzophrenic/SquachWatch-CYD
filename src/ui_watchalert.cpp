@@ -98,11 +98,13 @@ WatchView gather(const DetectionEngine& eng) {
         v.rssi = eng.watchRssiAt(n - 1);
         int r = v.rssi; if (r < -100) r = -100; if (r > -30) r = -30;
         v.f = (float)(r + 100) / 70.0f;
-        if (n >= 4) {
-            const int before = (eng.watchRssiAt(n - 2) + eng.watchRssiAt(n - 3) + eng.watchRssiAt(n - 4)) / 3;
-            if (v.rssi - before >= 3) v.trend = 1;
-            else if (before - v.rssi >= 3) v.trend = -1;
+        // Two of these make one of the four-second readings the rule wants.
+        int8_t s[Steady::N]; uint8_t k = 0;
+        for (; k < Steady::N && 2 * k + 2 <= n; k++) {
+            const int8_t a = eng.watchRssiAt((uint8_t)(n - 1 - 2 * k)), b = eng.watchRssiAt((uint8_t)(n - 2 - 2 * k));
+            s[k] = a > b ? a : b;
         }
+        v.trend = Steady::moving(s, k);
     }
     return v;
 }
