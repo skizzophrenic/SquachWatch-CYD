@@ -253,13 +253,13 @@ void card(TFT_eSPI& t, const Rect& r, const char* title, const char* sub, uint16
     }
     t.setTextFont(1); t.setTextSize(1);
 }
-void device(TFT_eSPI& t, const Rect& r, DetectionType ty, const char* name, uint16_t col, bool on, bool lit) {
+void device(TFT_eSPI& t, const Rect& r, DetectionType ty, const char* name, uint16_t col, bool on, bool lit, bool small) {
     const uint16_t fill = lit ? Theme::blend(face(), col, 110) : face(on ? 72 : 36);
     t.fillRoundRect(r.x, r.y, r.w, r.h, 5, fill);
     t.drawRoundRect(r.x, r.y, r.w, r.h, 5, on ? col : face());
     t.setTextWrap(false);
     textOn(t, r.h >= 58 ? 99 : 12);
-    if (t.textWidth(name) > r.w - 4) t.setTextFont(1);
+    if (small || t.textWidth(name) > r.w - 4) t.setTextFont(1);
     int foot = r.y + r.h - t.fontHeight() - 2;
     const int room = foot - r.y - 2;
     if (room < 14) foot = r.y + (r.h - t.fontHeight()) / 2 + 1;        // too low for a picture

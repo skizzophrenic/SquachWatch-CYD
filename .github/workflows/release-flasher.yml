@@ -412,7 +412,12 @@ jobs:
           if os.path.exists(nf):
               head = open(nf, encoding="utf-8").read(4096)
               m = re.search(r"<!--\s*name:\s*(.+?)\s*-->", head)
-              if m: name = m.group(1)[:19]
+              if m: name = m.group(1)
+              # A board has room for 19 letters: <!-- short: ... --> says it
+              # in that, or it ends at the last whole word that fits.
+              m = re.search(r"<!--\s*short:\s*(.+?)\s*-->", head)
+              if m: name = m.group(1)
+              if len(name) > 19: name = name[:20].rsplit(" ", 1)[0][:19]
               m = re.search(r"<!--\s*board:\s*(.+?)\s*-->", head)
               if m: news = [x.strip()[:38] for x in m.group(1).split("|") if x.strip()][:4]
           print("manifest: name %r, %d line(s)" % (name, len(news)))

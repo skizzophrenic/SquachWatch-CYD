@@ -1658,7 +1658,7 @@ static void rowPanel(TFT_eSPI& t, int w, int y, int hgt) {
 
 // ---- the controls at a row's right-hand end ----------------------------------------
 // The whole row is the target; these only say what the row is at.
-static int switchW() { return Theme::large() ? 56 : (Theme::compact() ? 30 : 41); }
+static int switchW() { return Theme::large() ? 60 : (Theme::compact() ? 30 : 41); }
 // A switch that says which way it is: the word inside, the knob at the on
 // side. `slide` is 0..256 along the way from off to on, for the frames after
 // a tap -- the knob gets there in about 120 ms rather than appearing.

@@ -8,6 +8,7 @@
 #include <esp_heap_caps.h>
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
 
 namespace {
 
@@ -212,10 +213,21 @@ void drawUpdateTab(TFT_eSPI& t, const Geom& g) {
     y += LINE;
 
     const char* name = OtaCore::releaseName();
-    if (name[0]) snprintf(buf, sizeof buf, "v%s  %s", OtaCore::availableVersion(), name);
-    else         snprintf(buf, sizeof buf, "v%s", OtaCore::availableVersion());
+    snprintf(buf, sizeof buf, "v%s", OtaCore::availableVersion());
+    if (name[0]) {
+        // Its name beside it, or on a line of its own when that is too long.
+        const size_t at = strlen(buf);
+        snprintf(buf + at, sizeof buf - at, "  %s", name);
+        if (!Theme::compact() && t.textWidth(buf) > g.pw - 16 - labelCol(t)) buf[at] = 0;
+        else name = "";
+    }
     row(t, g, y, "Available", buf, NAVY, true);
     y += LINE;
+    if (name[0]) {
+        fit(t, name, g.pw - 16, buf, sizeof buf);
+        text(t, std::min(g.px + 8 + labelCol(t), g.px + g.pw - 8 - (int)t.textWidth(buf)), y, buf, NAVY);
+        y += LINE;
+    }
 
     const char* from = OtaCore::availableFrom();
     if (from[0]) snprintf(buf, sizeof buf, "%s's board", from);

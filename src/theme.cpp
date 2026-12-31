@@ -222,24 +222,32 @@ static const int ROTATE_ICON_W = Theme::TITLE_ICON_W;
 static const int ROTATE_HIT_W  = 55;
 static const int ROTATE_HIT_H  = 50;
 
-static void drawRotateIcon(TFT_eSPI& t, int w, int barH) {
+void drawBarPill(TFT_eSPI& t, int x, int w, uint16_t c) {
+    const int y = 0, h = LIST_TOP + 1;            // some lists start on the very next row
+    x++; w -= 2;
+    if (!buttonLooksOn()) {
+        t.fillRoundRect(x, y, w, h, 3, blend(c, BG, 205));
+        t.drawRoundRect(x, y, w, h, 3, blend(c, BG, 38));
+        return;
+    }
+    drawLookButton(t, x, y, w, h, "", c, false, false);
+    const uint8_t look = Settings::buttonLook();         // the bright ones: a dark window for the picture
+    if (look == LOOK_GLOSS || look == LOOK_KEYS) t.fillRect(x + 2, y + 2, w - 4, h - (look == LOOK_KEYS ? 5 : 4), blend(c, BG, 218));
+}
+
+static void drawRotateIcon(TFT_eSPI& t, int w) {
     int x0 = w - ROTATE_ICON_W;
-    t.fillRect(x0, 0, ROTATE_ICON_W, barH, BG);
-    int cx = x0 + ROTATE_ICON_W / 2;
-    int cy = barH / 2;
-    int r  = 6;
-    // Ring sweeps clockwise from 30 to 330 degrees (drawArc's 0 is 12
-    // o'clock), leaving a 60 degree gap centered at the top for the
-    // arrowhead to sit in.
-    t.drawArc(cx, cy, r, r - 2, 30, 180, CYAN, BG, true);
-    t.drawArc(cx, cy, r, r - 2, 180, 330, VAPOR_PINK, BG, true);
-    // Arrowhead at the ring's clockwise end (330 degrees), pointing
-    // further clockwise (i.e. back up towards the gap) to read as
-    // motion, not just a stray triangle.
-    t.fillTriangle(cx + 1, cy - r,
-                    cx - 4, cy - 3,
-                    cx - 2, cy - 1,
-                    VAPOR_PINK);
+    drawBarPill(t, x0, ROTATE_ICON_W, VAPOR_PINK);
+    // Drawn by hand, a bit a pixel, the left one lowest: an arc and a triangle
+    // this small came out ragged. The tail fades, so it reads as turning.
+    static const uint16_t RING[13] = { 0x01F0, 0x03FC, 0x020E, 0x0006, 0x0003, 0x0003, 0x0003, 0x1803, 0x1803, 0x0C06, 0x0E0E, 0x07FC, 0x01F0 };
+    static const uint16_t HEAD[13] = { 0x1000, 0x1800, 0x1C00, 0x1F00, 0x1F80, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 };
+    const int gx = x0 + (ROTATE_ICON_W - 13) / 2, gy = 2;
+    const uint16_t tail = blend(BG, CYAN, 140);
+    for (int y = 0; y < 13; y++) for (int x = 0; x < 13; x++) {
+        if ((RING[y] >> x) & 1)      t.drawPixel(gx + x, gy + y, x > 8 && y > 6 ? tail : CYAN);
+        else if ((HEAD[y] >> x) & 1) t.drawPixel(gx + x, gy + y, VAPOR_PINK);
+    }
 }
 
 bool rotateButtonHit(int x, int y, int w) {
@@ -257,13 +265,10 @@ static const int SETTINGS_HIT_H  = 50;
 // cyan glyph disappears against the synthwave sun.
 static const int ICON_BOX_H      = Theme::TITLE_ICON_BAND_H;
 
-static void drawSettingsIcon(TFT_eSPI& t, int barH) {
-    t.fillRect(0, 0, SETTINGS_ICON_W, barH, BG);
-    int cx = SETTINGS_ICON_W / 2;
-    int y0 = barH / 2 - 5;
-    t.drawFastHLine(cx - 9, y0,      18, CYAN);
-    t.drawFastHLine(cx - 9, y0 + 5,  18, VAPOR_PINK);
-    t.drawFastHLine(cx - 9, y0 + 10, 18, CYAN);
+static void drawSettingsIcon(TFT_eSPI& t) {
+    drawBarPill(t, 0, SETTINGS_ICON_W, CYAN);
+    const int x0 = SETTINGS_ICON_W / 2 - 7, y0 = 3;
+    for (int i = 0; i < 3; i++) t.fillRect(x0, y0 + i * 4, 14, 2, i == 1 ? VAPOR_PINK : CYAN);
 }
 
 void drawBevel(TFT_eSPI& t, int x, int y, int w, int h, uint16_t face,
@@ -324,11 +329,11 @@ int titleBarRightIconsX(int w) {
     return w;
 }
 
-static void drawLockIcon(TFT_eSPI& t, int w, int barH) {
+static void drawLockIcon(TFT_eSPI& t, int w) {
     const int x0 = lockIconX(w);
-    t.fillRect(x0, 0, LOCK_ICON_W, barH, BG);
+    drawBarPill(t, x0, LOCK_ICON_W, AMBER);
     const int cx = x0 + LOCK_ICON_W / 2;
-    const int cy = barH / 2;
+    const int cy = 7;
     // A little shackle over a body.
     t.drawFastHLine(cx - 3, cy - 4, 6, AMBER);
     t.drawFastVLine(cx - 3, cy - 4, 3, AMBER);
@@ -485,7 +490,7 @@ bool pinnedBackHit(int x, int y, int screenW, int screenH) {
 void drawTitleBar(TFT_eSPI& t, const char* title) {
     (void)title;
     int w = t.width();
-    drawSettingsIcon(t, ICON_BOX_H);
+    drawSettingsIcon(t);
     s_barIcons = true;
     // Gone when rotation is locked, not just on AWOK. It used to keep
     // drawing while locked, on the reasoning that leaving the control
@@ -496,7 +501,7 @@ void drawTitleBar(TFT_eSPI& t, const char* title) {
     // was turned on in the first place.
     const bool show = s_rotateIconVisible && !Settings::rotationLocked();
     if (show) {
-        drawRotateIcon(t, w, ICON_BOX_H);
+        drawRotateIcon(t, w);
         s_rotateIconDrawn = true;
     } else if (s_rotateIconDrawn) {
         // Clear exactly once, on the transition. Doing it unconditionally
@@ -511,7 +516,7 @@ void drawTitleBar(TFT_eSPI& t, const char* title) {
     // repaints its whole top band from the background first, so a lock that
     // was there last frame and is not now leaves nothing behind -- no erase
     // needed, unlike the rotate icon above, which predates that repaint.
-    if (Security::enabled()) drawLockIcon(t, w, ICON_BOX_H);
+    if (Security::enabled()) drawLockIcon(t, w);
 }
 
 uint8_t uiTextSize(TFT_eSPI& t, uint8_t base) {

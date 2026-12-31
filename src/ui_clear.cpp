@@ -2059,19 +2059,21 @@ static int16_t drawCornerClock(TFT_eSPI& t, int w) {
 }
 #endif
 #if defined(CYD_GPS)
-// The GPS label, left of the right-hand icons in the top bar: there only
-// while the GPS has a fresh fix (or a bench fix typed in on the console), and
-// always red, whatever the theme or the rain colour (2026-10-18). Drawn
-// straight after the background like the watch's corner clock. Returns where
-// the WATCH pill's free span must end, or -1.
-static const int GPS_LABEL_W_PLAIN = 22;
+// The GPS pin, left of the right-hand icons in the top bar. Amber and hopping
+// while the module looks for a fix, with the satellites it can hear so far;
+// green and stuck in the ground once it has one, with the satellites in use.
+// Not there at all while no module is talking. Drawn straight after the
+// background like the watch's corner clock. Returns where the WATCH pill's
+// free span must end, or -1.
+static const int GPS_LABEL_W_PLAIN = 30;
+static bool gpsTalking() { const uint32_t at = Gnss::lastGoodMs(); return at && millis() - at < 5000; }
 #if defined(CARDPUTER_ADV)
 // With wardrive on, the label is a wardrive tag: green rows written, amber
 // satellites heard while it waits, red when there is no GPS or no card.
 // With it off, the label is the one every GPS board has.
 static const int GPS_LABEL_W_WD = 52;
 static int gpsLabelW() { return Wardrive::enabled() ? GPS_LABEL_W_WD : GPS_LABEL_W_PLAIN; }
-static bool gpsLabelShown() { return Wardrive::enabled() || Gnss::fresh(millis()) || Gnss::faked(); }
+static bool gpsLabelShown() { return Wardrive::enabled() || Gnss::fresh(millis()) || Gnss::faked() || gpsTalking(); }
 static void wardriveTag(char* buf, size_t n, uint16_t& col) {
     const uint32_t now = millis();
     const bool talking = Gnss::lastGoodMs() && now - Gnss::lastGoodMs() < 5000;
@@ -2089,23 +2091,62 @@ static void wardriveTag(char* buf, size_t n, uint16_t& col) {
 }
 #else
 static int gpsLabelW() { return GPS_LABEL_W_PLAIN; }
-static bool gpsLabelShown() { return gpsHere() && (Gnss::fresh(millis()) || Gnss::faked()); }
+static bool gpsLabelShown() { return gpsHere() && (Gnss::fresh(millis()) || Gnss::faked() || gpsTalking()); }
 #endif
+static void drawGpsPin(TFT_eSPI& t, int x, int lw) {
+    const uint32_t now = millis();
+    const bool fix = Gnss::fresh(now) || Gnss::faked();
+    static int8_t had = -1;
+    static uint32_t since = 0;
+    if ((int8_t)fix != had) { since = had < 0 ? now - 1000u : now; had = fix; }      // the first look is not news
+    const uint32_t age = now - since;
+    const unsigned sats = fix ? Gnss::fix().used : Gnss::sky().heard;
+    const bool bare = fix && !sats;                             // a position with no count to go with it
+    const uint16_t col = fix ? Theme::GREEN : Theme::AMBER;
+    const int cx = bare ? x + lw / 2 : x + 8, ground = 14;
+    int up;                                                     // how far off the ground
+    const int k = (int)(now / 70u % 14u);
+    if (!fix) up = k < 6 ? (k < 2 ? k + 1 : k < 4 ? 2 : 5 - k) : 0;
+    else up = age < 240u ? (int)(240u - age) / 20 : 0;          // a fix drops it in
+    // The ring it makes when it lands.
+    const int ring = fix ? (age >= 240u && age < 600u ? 2 + (int)(age - 240u) / 90 : 2) : k > 7 && k < 12 ? k - 6 : 1;
+    t.drawFastHLine(cx - ring, ground, ring * 2 + 1, Theme::blend(TFT_BLACK, col, 110));
+    static const uint8_t HALF[11] = { 2, 3, 4, 4, 4, 4, 3, 3, 2, 1, 0 };
+    const uint16_t lit = Theme::blend(col, TFT_WHITE, 130), dim = Theme::blend(TFT_BLACK, col, 150);
+    for (int i = 0; i < 11; i++) {
+        const int y = ground - 11 - up + i, r = HALF[i];
+        if (y < 1) continue;                                    // inside the pill
+        t.drawFastHLine(cx - r, y, r * 2 + 1, col);
+        if (r > 1) { t.drawPixel(cx - r, y, lit); t.drawFastHLine(cx + r - 1, y, 2, dim); }
+    }
+    if (ground - 8 - up >= 1) t.fillRect(cx - 1, ground - 8 - up, 3, 3, TFT_BLACK);
+    if (bare) return;
+    char n[4];
+    snprintf(n, sizeof n, "%u", sats > 99u ? 99u : sats);
+    t.setTextColor(fix ? (uint16_t)TFT_WHITE : col);
+    t.setCursor(x + 15 + (sats < 10 ? 3 : 0), 5);
+    t.print(n);
+}
 static int16_t drawGpsLabel(TFT_eSPI& t, int w) {
     if (!gpsLabelShown()) return -1;
-    uint16_t col = 0xF800;          // TFT_RED, not a theme colour
-    char txt[12] = "GPS";
-#if defined(CARDPUTER_ADV)
-    if (Wardrive::enabled()) wardriveTag(txt, sizeof txt, col);
-#endif
     const int lw = gpsLabelW();
     const int right = Theme::titleBarRightIconsX(w) - 2;
     const int x = right - lw;
     t.setTextSize(1);
-    t.fillRect(x, 0, lw, 20, TFT_BLACK);
-    t.setTextColor(col, TFT_BLACK);
-    t.setCursor(x + (lw - (t.textWidth(txt) - 1)) / 2, 6);
-    t.print(txt);
+#if defined(CARDPUTER_ADV)
+    if (Wardrive::enabled()) {
+        uint16_t col;
+        char txt[12];
+        wardriveTag(txt, sizeof txt, col);
+        Theme::drawBarPill(t, x, lw, col);
+        t.setTextColor(col);
+        t.setCursor(x + (lw - (t.textWidth(txt) - 1)) / 2, 5);
+        t.print(txt);
+        return (int16_t)(x - 4);
+    }
+#endif
+    Theme::drawBarPill(t, x, lw, Gnss::fresh(millis()) || Gnss::faked() ? Theme::GREEN : Theme::AMBER);
+    drawGpsPin(t, x, lw);
     return (int16_t)(x - 4);
 }
 #endif
@@ -2130,15 +2171,14 @@ static void drawWatchPill(TFT_eSPI& t, int screenW, bool watching, bool hunting,
     if (spanR < 0) spanR = screenW - 54;
     int x = spanL + ((spanR - spanL) - bw) / 2;
     if (x < spanL) x = spanL;
-    const int y = (20 - bh) / 2;
-    t.fillRoundRect(x, y, bw, bh, 4, Theme::BG);
-    t.drawRoundRect(x, y, bw, bh, 4, accent);
+    const int y = 0;
+    Theme::drawBarPill(t, x, bw, accent);
     // An eye: open for a passive watch, with a line through it for a hunt.
     t.drawCircle(x + 9, y + bh / 2, 4, accent);
     t.fillCircle(x + 9, y + bh / 2, 1, accent);
     if (hunting) t.drawFastHLine(x + 3, y + bh / 2, 12, accent);
-    t.setTextColor(accent, Theme::BG);
-    t.setCursor(x + 16, y + (bh - 8) / 2);
+    t.setTextColor(accent);
+    t.setCursor(x + 16, y + (bh - 8) / 2 + 1);
     t.print(txt);
     // A finger-sized target: the bar is only 20px tall, so grow downward.
     s_wpX = (int16_t)(x - 4); s_wpY = (int16_t)0;

@@ -549,7 +549,8 @@ static int rowsUsed() { const int left = s_lay.n - s_lay.at * s_lay.per; return 
 static bool covers() { return rowsUsed() >= s_lay.g.rows; }      // no wallpaper shows: none need be drawn
 static void ground(TFT_eSPI& t) {
     const int y0 = Theme::titleBarH();
-    t.fillRect(0, y0, s_lay.w, (covers() ? s_lay.g.barY : s_lay.g.top + rowsUsed() * s_lay.g.ch + 1) - y0, Theme::BG);
+    t.drawFastHLine(Theme::TITLE_ICON_W, y0, Theme::titleBarRightIconsX(s_lay.w) - Theme::TITLE_ICON_W, Theme::BG);   // the corner buttons end a row lower
+    t.fillRect(0, y0 + 1, s_lay.w, (covers() ? s_lay.g.barY : s_lay.g.top + rowsUsed() * s_lay.g.ch + 1) - y0 - 1, Theme::BG);
 }
 static int pickBand(TFT_eSPI& t) { return isFontRow(s_pick) ? previewHeight(t, t.width()) + 4 : Theme::large() ? 54 : 34; }
 static int radioBand() { return s_sheet != S_RADIO ? 0 : Theme::large() ? 24 : 14; }     // the line that says alerts pause

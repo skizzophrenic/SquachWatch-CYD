@@ -156,6 +156,9 @@ namespace Theme {
     // high at its end of the top edge, painted after the screen below.
     static const int TITLE_ICON_W      = 28;
     static const int TITLE_ICON_BAND_H = 20;
+    // The ground under anything in that band: the counters' own rounded box in
+    // colour c, so the menu, the GPS, the lock and rotate read as one set.
+    void drawBarPill(TFT_eSPI& t, int x, int w, uint16_t c);
     static const int LIST_TOP       = 16;   // under the corner icons
     // The Settings group header's height: 14, or 20 on the large panels,
     // whose heading is set at size 2 (drawListHeading).

@@ -56,7 +56,8 @@ int  tag(TFT_eSPI& t, int right, int cy, const char* s, uint16_t col);
 void tile(TFT_eSPI& t, const Rect& r, const char* value, const char* label, uint16_t col, bool big = true);
 // One kind of device on a square of its own: its picture, its short name. One
 // that is not `on` (switched off, not caught yet) stands behind a blind.
-void device(TFT_eSPI& t, const Rect& r, DetectionType ty, const char* name, uint16_t col, bool on, bool lit = false);
+// `small` is for a row where one of the names only fits that way.
+void device(TFT_eSPI& t, const Rect& r, DetectionType ty, const char* name, uint16_t col, bool on, bool lit = false, bool small = false);
 // A list with nothing in it: him, saying what would go there. `shorter` is
 // for a screen with no room for the rest of it.
 void empty(TFT_eSPI& t, uint32_t now, const List& l, const char* says, const char* shorter);

@@ -24,9 +24,9 @@ static const char* const EXPLAIN_TEXT[] = {
     // RAVEN
     "A Raven gunshot-detection sensor, usually mounted on a streetlight or rooftop. It listens constantly, not just after something happens. Matched on Raven's own Bluetooth service IDs, which have not been checked against real hardware -- hence the middling confidence. ShotSpotter sensors are filed here too, on ShotSpotter's own registered WiFi prefix, but only a sensor with its WiFi up can be heard: most backhaul over cellular and say nothing.",
     // AIRTAG
-    "An Apple AirTag on Apple's Find My network. Fine on keys and luggage; also a known way to track a person or car. Not yours and been with you a while? Check bags and the car. On boards with RING, it can be made to beep once it has been away from its owner.",
+    "An Apple AirTag on Apple's Find My network. Fine on keys and luggage; also a known way to track a person or car. On boards with RING, it can be made to beep once it has been away from its owner.",
     // DRONE
-    "A drone broadcasting Remote ID, the wireless 'license plate' the FAA requires most drones to transmit. It is decoded, not just spotted: where the aircraft is, and often where the person flying it is standing. Heard over Bluetooth and in WiFi beacons. Not its camera feed -- that stays private, which is rather the point of the complaint. SquachWatch does not listen for the newer Bluetooth 5 long-range form yet, so some drones will not show.",
+    "A drone broadcasting Remote ID, the wireless 'license plate' the FAA requires most drones to transmit. It is decoded, not just spotted: where the aircraft is, and often where the person flying it is standing. Heard over Bluetooth and in WiFi beacons. Not its camera feed -- that stays private, which is rather the point of the complaint. Some drones use only the newer long-range Bluetooth, and just the S3 boards can hear that.",
     // ALPR
     "An automated license-plate reader from a vendor other than Flock. Same idea: logs every plate that passes, usually feeding a shared database.",
     // CAMERA

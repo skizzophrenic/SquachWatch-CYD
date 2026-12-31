@@ -283,11 +283,15 @@ void uiRecapTick(TFT_eSPI& t, uint32_t now) {
     if (p.barsH) bars(t, p, now);
 
     const int per = p.cols * p.rows;
+    bool small = false;
+    MeshUi::textOn(t, p.cellH >= 58 ? 99 : 12);
+    for (int i = 0; i < s_d.kinds; i++) small |= t.textWidth(nameFor((DetectionType)s_d.kind[i], p.cell - 4)) > p.cell - 4;
+    t.setTextFont(1);
     for (int i = 0; i < per && s_page * per + i < s_d.kinds; i++) {
         const DetectionType k = (DetectionType)s_d.kind[s_page * per + i];
         const MeshUi::Rect r = cellAt(p, i);
         const uint16_t c = Theme::colorFor(k);
-        MeshUi::device(t, r, k, nameFor(k, p.cell - 4), c, true);
+        MeshUi::device(t, r, k, nameFor(k, p.cell - 4), c, true, false, small);
         snprintf(b, sizeof b, "%u", (unsigned)s_d.by[(uint8_t)k]);
         t.setTextFont(1); t.setTextSize(1);
         MeshUi::tag(t, r.x + r.w - 2, r.y + (Theme::large() ? 11 : 8), b, c);

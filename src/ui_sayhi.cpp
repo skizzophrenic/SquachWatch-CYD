@@ -1,6 +1,7 @@
 // SquachWatch-CYD — the SAY HI page. See include/ui_sayhi.h.
 #include "ui_sayhi.h"
 #include "theme.h"
+#include "mesh_ui.h"
 #include "ui_ask.h"
 #include <Arduino.h>
 #include <stdio.h>
@@ -21,7 +22,7 @@ int noteH(int h) { return h < 150 ? 3 : Theme::large() ? 26 : 18; }
 Rect cell(int i, int w, int h) {
     const bool two = w > h || (w >= 230 && h <= 250);
     const int gap = h < 150 ? 3 : 5, rows = two ? SayHi::LINES / 2 + 1 : SayHi::LINES + 1;
-    const int y0 = Theme::titleBarH() + noteH(h), y1 = Theme::computeStrip(w, h, 1).y - gap;
+    const int y0 = MeshUi::headH() + noteH(h), y1 = Theme::computeStrip(w, h, 1).y - gap;
     int ch = (y1 - y0 - (rows - 1) * gap) / rows;
     if (ch > 64) ch = 64;
     const int cw = two ? (w - 3 * gap) / 2 : w - 2 * gap;
@@ -55,8 +56,8 @@ void centred(TFT_eSPI& t, const Rect& r, int y, const char* s, uint16_t col) {
 // A box with its name at the top and a line at the foot, both in the size the
 // other pages use for words.
 void frame(TFT_eSPI& t, const Rect& r, const char* head, uint16_t col, const char* foot, uint16_t footCol) {
-    t.fillRect(r.x, r.y, r.w, r.h, Theme::BG);
-    t.drawRect(r.x, r.y, r.w, r.h, col);
+    t.fillRoundRect(r.x, r.y, r.w, r.h, 6, MeshUi::face());
+    t.drawRoundRect(r.x, r.y, r.w, r.h, 6, col);
     Theme::bodyFontOn(t);
     centred(t, r, r.y + 5, head, col);
     centred(t, r, r.y + r.h - t.fontHeight() - 4, foot, footCol);
@@ -71,9 +72,9 @@ void uiSayHiTick(TFT_eSPI& t, uint32_t now) {
     const bool on = SayHi::sending(now);
     if (on) s_pick = false;
     char b[48];
-    Theme::pageBackdrop(t, now);
-    snprintf(b, sizeof b, "SAY HI TO %s", SayHi::who());
-    Theme::titleStrip(t, b);
+    MeshUi::page(t, now, MeshUi::headH());
+    snprintf(b, sizeof b, "TO %s", SayHi::who());
+    MeshUi::header(t, "SAY HI", b, Theme::BI_SMILE);
     t.setTextWrap(false);
 
     if (s_pick) {
@@ -81,9 +82,8 @@ void uiSayHiTick(TFT_eSPI& t, uint32_t now) {
             Theme::bodyFontOn(t);
             const char* say = "It shows on its screen. Sends for a minute.";
             if (t.textWidth(say) > w - 8) say = "Shows on its screen for a while.";
-            t.fillRect(0, Theme::titleBarH(), w, noteH(h) - 3, Theme::BG);
             t.setTextColor(Theme::WHITE);
-            t.setCursor(6, Theme::titleBarH() + (noteH(h) - 3 - t.fontHeight()) / 2);
+            t.setCursor((w - t.textWidth(say)) / 2, MeshUi::headH() + (noteH(h) - t.fontHeight()) / 2);
             t.print(say);
             Theme::bodyFontOff(t);
         }
@@ -105,7 +105,7 @@ void uiSayHiTick(TFT_eSPI& t, uint32_t now) {
     if (f != s_face) { if (s_face) s_faceAt = now | 1u; s_face = f; }
 
     const bool side = w > h, small = h < 150;
-    const int y0 = Theme::titleBarH() + 4, y1 = Theme::computeStrip(w, h, 2).y - 4;
+    const int y0 = MeshUi::headH() + 4, y1 = Theme::computeStrip(w, h, 2).y - 4;
     const int bw = side ? (w - 12) / 2 : w - 8, bh = side ? y1 - y0 : (y1 - y0 - 4) / 2;
     const Rect a = { 4, y0, bw, bh }, c = { side ? w - 4 - bw : 4, side ? y0 : y1 - bh, bw, bh };
     Theme::bodyFontOn(t);

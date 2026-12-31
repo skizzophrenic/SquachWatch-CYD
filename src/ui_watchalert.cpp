@@ -274,13 +274,14 @@ void drawOperator(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng, int hin
     // A little under the scope's height, so the headset band clears his bubble.
     int sh = 2 * R - 6;
     if (sh > gap * 13 / 10) sh = gap * 13 / 10;
-    const float sc = (float)sh / 60.0f;
-    const int feet = rcy + (int)(26.5f * sc);
+    const float grown = 1.07f;                  // Look::GROW, how much taller he is drawn than asked for
+    const float sc = (float)sh / 60.0f / grown;
+    const int feet = rcy + (int)(26.5f * grown * sc);
     (void)advance;
     Squachy::setHeadset(true);
     Squachy::setBubbleSmall(true);    // the big panels' own size covered his face
     // Up off his face by as much of its two lines as there is room for.
-    int lift = feet - (int)(58.0f * sc) - 2;
+    int lift = feet - (int)(58.0f * grown * sc) - 3;
     lift = lift < 0 ? 0 : lift > 60 ? 60 : lift;
     Squachy::drawWaving(t, sx, feet, now, sc, s_line, now - s_lineAt < 2500, 0, false, lift);
     Squachy::setBubbleSmall(false);

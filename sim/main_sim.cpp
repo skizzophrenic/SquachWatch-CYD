@@ -397,6 +397,29 @@ static int renderTouchCal(TFT_eSPI& tft, int W, int H, int skip, int want,
 // One fix burst from sim/gps_sample.nmea, for --gps: satellites in view, a
 // GGA with a fix and an RMC with the date.
 static void gpsFeed(uint32_t nowMs) {
+    // SQUACHSIM_GPSHUNT=n: no fix yet, n satellites heard. n:ms: that many
+    // after ms, one at a time, and then the fix.
+    static uint32_t from = 0;
+    if (!from) from = nowMs;
+    const char* hunt = getenv("SQUACHSIM_GPSHUNT");
+    const char* till = hunt ? strchr(hunt, ':') : nullptr;
+    if (hunt && (!till || nowMs - from < (uint32_t)atoi(till + 1))) {
+        const int n = till ? (int)((uint64_t)atoi(hunt) * (nowMs - from) / (uint32_t)atoi(till + 1)) : atoi(hunt);
+        auto send = [nowMs](std::string s) {
+            uint8_t sum = 0;
+            for (char c : s) sum ^= (uint8_t)c;
+            char end[8]; snprintf(end, sizeof end, "*%02X", sum);
+            Gnss::sentence(("$" + s + end).c_str(), nowMs);
+        };
+        const int pages = n > 4 ? (n + 3) / 4 : 1;
+        for (int p = 0; p < pages; p++) {
+            std::string s = "GNGSV," + std::to_string(pages) + "," + std::to_string(p + 1) + "," + std::to_string(n > 4 ? n : 4);
+            for (int i = p * 4; i < p * 4 + 4 && i < (n > 4 ? n : 4); i++) s += "," + std::to_string(i + 1) + ",45,120," + (i < n ? "24" : "");
+            send(s);
+        }
+        send("GNGGA,120000.000,,,,,0,00,99.9,,M,,M,,");
+        return;
+    }
     static const char* const BURST[] = {
         "$GNGSV,1,1,04,02,45,120,24,05,30,210,29,12,60,045,34,15,20,300,39*67",
         "$GNGGA,120000.000,3351.4000,S,15112.9000,E,1,08,1.2,25.3,M,22.1,M,,*6D",
@@ -1621,7 +1644,7 @@ int main(int argc, char** argv) {
                 "No more phantom Flock alerts",
                 "Nameless gadgets stay nameless",
             };
-            OtaCore::noteRelease("Ghost Town", NEWS, 2);
+            OtaCore::noteRelease(getenv("SQUACHSIM_RELNAME") ? getenv("SQUACHSIM_RELNAME") : "Ghost Town", NEWS, 2);
         }
         uiSysPropsInit(frame);
         // The tab a tap would have opened, for rendering one of them.

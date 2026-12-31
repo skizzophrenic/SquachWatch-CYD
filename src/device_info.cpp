@@ -200,7 +200,7 @@ const Device kDevices[] = {
     { DetectionType::AIRTAG, "NEW AIRTAG", nullptr, "Not set up",
       "An AirTag nobody has set up: fresh out of the box, or reset. It isn't linked to a phone, so nobody can use it to see where you are until somebody sets it up." },
     { DetectionType::AIRTAG, "FIND MY TAG", "Find My", nullptr,
-      "Another brand's tag on Apple's Find My network, or a newer AirTag. It can follow a bag, a car or a person just the same. Not yours and been with you a while? Check bags and the car." },
+      "Another brand's tag on Apple's Find My network, or a newer AirTag. It can follow a bag, a car or a person just the same." },
 };
 const uint8_t kDeviceCount = sizeof(kDevices) / sizeof(kDevices[0]);
 

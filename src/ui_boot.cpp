@@ -198,7 +198,9 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
         // panels keep the measured 1.95 exactly -- this is the one screen
         // where the constant was chosen against a render, and it still holds
         // there.
-        float bootScale = 1.95f;
+        // drawWaving() draws him 1.07 times what it is asked for (Look::GROW).
+        const float grown = 1.07f;
+        float bootScale = h > w ? 1.95f : 1.79f;
         int   gap = 34;                                   // drawWaving's own: one 14-row line
         // On the big panels his line is set at the 2.8"'s size rather than
         // double: one short line instead of two or three big ones, so the
@@ -216,7 +218,7 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
             // bubble sits that hair's height higher again.
             const int bh   = Squachy::bubbleHeight(t, BOOT_LINES[s_bootLineIdx]);
             const int band = (h - 21) - (bh + 8) - (sy + 16);   // feet, bubble, subtitle
-            bootScale = (float)(band - 6) / 68.0f;
+            bootScale = (float)(band - 6) / 68.0f / grown;
             // The cap is the width, not a constant: about 70 units across with
             // his wave, so a tall portrait screen grows him into its sky
             // instead of leaving it empty above a small figure.
@@ -226,8 +228,8 @@ void uiBootTick(TFT_eSPI& t, uint32_t now) {
             gap = bh + 8 + (int)(10.0f * bootScale);
         } else if (w >= 400) {
             const int band = (h - 21) - 34 - (sy + 16);   // feet, bubble, subtitle
-            bootScale = (float)(band - 10) / 58.0f;       // 10 rows of air at the top
-            if (bootScale < 1.95f) bootScale = 1.95f;
+            bootScale = (float)(band - 10) / 58.0f / grown;       // 10 rows of air at the top
+            if (bootScale < 1.79f) bootScale = 1.79f;
             if (bootScale > 3.2f)  bootScale = 3.2f;
         }
         Squachy::drawWaving(t, w / 2, h - 21, now, bootScale, BOOT_LINES[s_bootLineIdx],
