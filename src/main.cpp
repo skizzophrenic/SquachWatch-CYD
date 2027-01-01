@@ -12051,7 +12051,8 @@ void loop() {
             !(state == AppState::SAY_HI && SayHi::sending(now) && !PoliceCard::is(*owed)) &&   // a minute at most, and all but police gear can wait it out
             (int32_t)(now - lastTouch) > (int32_t)(over || PoliceCard::is(*owed) ? 2500 : OWED_IDLE_MS)) {
             const Detection* d = freshCatch(now);
-            if (d && d->owed && alertMayInterrupt(*d)) enterAlertOver(*d, over || state == AppState::LOG || state == AppState::SETTINGS || state == AppState::SAY_HI ? state : AppState::CLEAR);
+            if (d && d->owed && alertMayInterrupt(*d)) { enterAlertOver(*d, over || state == AppState::LOG || state == AppState::SETTINGS || state == AppState::SAY_HI ? state : AppState::CLEAR);
+                now = millis(); }   // its timer started just now, after this pass read the clock: older than that, the card closed after one frame
         }
     }
     // Nothing is said with the page that says so off the screen, however it went.
@@ -14471,7 +14472,7 @@ void loop() {
                 } else {
                     leaveAlert();
                 }
-            } else if ((now - alertStart) > alertStaysMs() &&
+            } else if ((int32_t)(now - alertStart) > (int32_t)alertStaysMs() &&
                        !s_alertByHand) {
                 leaveAlert();   // a card opened from LOG stays until it is closed
             }
