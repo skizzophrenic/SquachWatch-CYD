@@ -1678,7 +1678,8 @@ int main(int argc, char** argv) {
         }
         if (tabIdx >= 0) Guide::jump((uint16_t)tabIdx, 0);
         // SQUACHSIM_GUIDE_TAPS: "X,Y" a tap, "wMS" a wait, "s" a picture of it
-        // onto the end of SQUACHSIM_GUIDE_SHOTS, "h" the finger stays down.
+        // onto the end of SQUACHSIM_GUIDE_SHOTS, "h" the finger stays down,
+        // "X,Y>X,Y" a drag.
         if (const char* q = getenv("SQUACHSIM_GUIDE_TAPS")) {
             FILE* f = fopen(getenv("SQUACHSIM_GUIDE_SHOTS"), "wb"); uint32_t at = 1000; char* e;
             auto run = [&](uint32_t ms) { for (const uint32_t to = at + ms; at < to; at += 20) { if (Guide::touch(false, 0, 0, at)) { printf("left the guide\n"); Guide::open(at); } Guide::tick(frame, at); } };
@@ -1687,7 +1688,12 @@ int main(int argc, char** argv) {
                 if (*q == ' ') q++;
                 else if (*q == 'w') { run((uint32_t)strtol(q + 1, &e, 10)); q = e; }
                 else if (*q == 's') { q++; for (int i = 0; i < 320 * 240; i++) { const uint16_t c = frame.readPixel(i % 320, i / 320); fputc((uint8_t)((c & 0xE000) >> 8 | (c & 0x0700) >> 6 | (c & 0x0018) >> 3), f); } }
-                else { const bool hold = *q == 'h'; if (hold) q++; const int x = (int)strtol(q, &e, 10), y = (int)strtol(e + 1, &e, 10); q = e;
+                else { const bool hold = *q == 'h'; if (hold) q++; int x = (int)strtol(q, &e, 10), y = (int)strtol(e + 1, &e, 10); q = e;
+                       if (*q == '>') {
+                           const int X = (int)strtol(q + 1, &e, 10), Y = (int)strtol(e + 1, &e, 10); q = e;
+                           for (int k = 0; k < 12; k++, at += 20) { Guide::touch(true, x + (X - x) * k / 12, y + (Y - y) * k / 12, at); Guide::tick(frame, at); }
+                           x = X; y = Y;
+                       }
                        for (int k = 0; k < 4; k++, at += 20) { Guide::touch(true, x, y, at); Guide::tick(frame, at); } if (!hold) run(140); }
             }
             fclose(f);

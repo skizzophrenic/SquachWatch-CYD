@@ -1,7 +1,7 @@
 // THE FIELD GUIDE's reader: see guide.h.
 //
 // The file (everything little-endian):
-//   0    "SQGUIDE" 1, width, height, the file's own size, then where the spelling
+//   0    "SQGUIDE" 2, width, height, the file's own size, then where the spelling
 //        words, the list of screens and the list of pictures start, and how many
 //   40   the screens the board goes to by number, and the size of the biggest
 //   54   each menu's color; 63: each bag's first thing and how many; 82: each menu's icon
@@ -36,13 +36,15 @@ namespace Theater { bool reelPark() __attribute__((weak)); void reelUnpark() __a
 
 namespace Guide {
 namespace {
-enum Op  : uint8_t { END, HEAD, T1, T2, RECT, BOX, PIC, PICFUN, FACE, WORD, DOTS, MASK, CROP, ANIM, SQ, NUM, CHECK, PROG, NATIVE };
-enum Act : uint8_t { A_NONE, GO, REP, JUMP, HOME, BACK, EXIT, FUN, SAY, SKY, TICK, UNPACK, KEY, A_NUM, FLASH, BOOM, QUIET };
+enum Op  : uint8_t { END, HEAD, T1, T2, RECT, BOX, PIC, PICFUN, FACE, WORD, DOTS, MASK, CROP, ANIM, SQ, NUM, CHECK, PROG, NATIVE, ZOOM };
+enum Act : uint8_t { A_NONE, GO, REP, JUMP, HOME, BACK, EXIT, FUN, SAY, SKY, TICK, UNPACK, KEY, A_NUM, FLASH, BOOM, QUIET, A_ZOOM };
 enum Cond: uint8_t { C_NONE, FUNOFF, BAG, TYPED, NOFIX, NOGPS };
 enum Pics: uint16_t { P_SQUACHY, P_STORM, P_STORM_LIT, P_CLOUD, P_CLOUD_LIT };
 const uint32_t HITS = 14;                        // where a screen's buttons start
 const uint8_t  HIT = 13, DEEP = 24;
 const char* const NAME = "field_guide.sqb";
+const float    BIG[] = { 1, 1.5f, 2, 2.5f, 3, 4, 5 };     // a drawing's zooms: 1 is all of it
+const uint8_t  BIGS = sizeof BIG / sizeof BIG[0];
 
 #if defined(ESP_PLATFORM)
 // The card's one file slot may be a film's, and its wires the panel's.
@@ -80,6 +82,8 @@ struct State {
     char     word[41] = "", num[11] = "5";
     uint64_t ticks = 0;
     uint32_t flashAt = 0, heard = 0; float mi = -1, was = -1; bool far = false;      // the storm counter
+    uint16_t zoom = 0xFFFF; uint8_t zl = 2; bool onZoom = false, zmove = false, drag = false; uint8_t zHeld = 0, miss = 0; int16_t dx = 0, dy = 0;      // the drawing being looked at up close
+    float    zx = .5f, zy = .5f, zX = 0, zY = 0, zw = 1, zh = 1, dX = 0, dY = 0;     // its spot in the middle; its corner and size on the screen; the corner when the finger landed
     uint8_t* p = nullptr;
 } *s = nullptr;
 
@@ -102,7 +106,7 @@ int get() {
 void get(uint8_t* to, uint32_t n) { while (n--) *to++ = (uint8_t)get(); }
 bool readHead(int fd) {
     uint8_t b[100];
-    if (::read(fd, b, sizeof b) != (int)sizeof b || memcmp(b, "SQGUIDE\x01", 8) || rd16(b + 8) != 320 || rd16(b + 10) != 240) return false;
+    if (::read(fd, b, sizeof b) != (int)sizeof b || memcmp(b, "SQGUIDE\x02", 8) || rd16(b + 8) != 320 || rd16(b + 10) != 240) return false;
     const off_t size = ::lseek(fd, 0, SEEK_END);
     if (size < 128 || (uint32_t)size != rd32(b + 12)) return false;          // half a copy is no copy
     s_h.words = rd32(b + 16); s_h.pages = rd32(b + 20); s_h.pics = rd32(b + 24); s_h.nPages = rd32(b + 28); s_h.nPics = rd32(b + 32);
@@ -176,6 +180,84 @@ void crop(TFT_eSPI& t, const uint8_t* o) {
     seek(p.at + 4u * sy, 4); get(b, 4);
     seek(p.at + 4u * (p.h + 1u) + rd32(b), 0x7FFFFFFF);
     dots(t, 0x7FFFFFFF, p.w, (int16_t)rd16(o + 6), o[8], sx, cw, ch, -1);
+}
+// A drawing at the zoom picked, over the whole screen but the bottom row. Each
+// row of it on the screen is an even mix of the rows and dots it covers, so
+// neither the small nor the big ones turn to steps.
+void zoomed(TFT_eSPI& t) {
+    const int VW = 320, VH = 198;
+    const Pic p = picAt(s->zoom);
+    const float fit = (float)VW / p.w < (float)VH / p.h ? (float)VW / p.w : (float)VH / p.h, k = fit * BIG[s->zl], w = p.w * k, h = p.h * k;
+    auto corner = [](float& c, float n, float v) { if (n <= v) return (v - n) / 2; float a = v / 2 - c * n; if (a > 0) a = 0; if (a < v - n) a = v - n; c = (v / 2 - a) / n; return a; };
+    const float X = corner(s->zx, w, VW), Y = corner(s->zy, h, VH);
+    s->zX = X; s->zY = Y; s->zw = w; s->zh = h; s->zmove = false;
+    t.fillRect(0, 0, VW, VH, TFT_WHITE);
+    const int x0 = X > 0 ? (int)X : 0, x1 = X > 0 ? (int)(X + w) : VW, y0 = Y > 0 ? (int)Y : 0, y1 = Y > 0 ? (int)(Y + h) : VH, n = x1 - x0;
+    // 16.16 for where a dot of the screen falls in a row; sizes here are small enough
+    const int32_t step = (int32_t)(65536 / k), from = (int32_t)((x0 + .5f - X) / k * 65536);
+    uint8_t* m = (uint8_t*)malloc((size_t)p.w + 1 + (size_t)n * 4);
+    if (!m) return;
+    uint16_t* sum = (uint16_t*)m; uint8_t *lo = m + n * 2, *hi = lo + n, *row = hi + n;      // the mix so far, the last two rows at this width, and a row as it is
+    int have = -1, before = -1;                                              // the rows in `hi` and `lo`
+    const uint32_t body = p.at + 4u * (p.h + 1u);
+    auto next = [&](int r) {                                                 // row r into `hi`, what was there into `lo`
+        if (r > p.h - 1) r = p.h - 1;
+        if (r < 0) r = 0;
+        before = have;
+        if (r == have) { memcpy(lo, hi, n); return; }
+        if (r != have + 1 || have < 0) { uint8_t b[4]; seek(p.at + 4u * r, 4); get(b, 4); seek(body + rd32(b), 0x7FFFFFFF); }
+        uint8_t* q = lo; lo = hi; hi = q; have = r;
+        static const uint8_t GRAY[8] = { 0, 38, 76, 113, 150, 180, 218, 255 };
+        for (int c = 0; c < p.w && !s->bad; ) {
+            const int b = get();
+            if (b >= 128) { for (int i = b - 127; i-- && c < p.w; ) row[c++] = GRAY[get() >> 5]; }
+            else { int i = b - 63; const uint8_t v = b >= 64 ? GRAY[get() >> 5] : 255; if (b < 63) i = b + 1; else if (b == 63) { i = get(); i |= get() << 8; } while (i-- && c < p.w) row[c++] = v; }
+        }
+        int32_t at = from;
+        if (step <= 65536) {                                                 // bigger than it is: between two dots
+            at -= 32768;
+            for (int i = 0; i < n; i++, at += step) {
+                int a = at >> 16; const int f = (at >> 8) & 255; int e = a + 1;
+                if (a < 0) a = 0;
+                if (e > p.w - 1) e = p.w - 1;
+                if (a > e) a = e;
+                hi[i] = (uint8_t)((row[a] * (256 - f) + row[e] * f) >> 8);
+            }
+        } else for (int i = 0; i < n; i++, at += step) {                     // smaller: all the dots it covers
+            int a = (at - step / 2) >> 16, e = (at + step / 2) >> 16; uint32_t v = 0;
+            if (a < 0) a = 0;
+            if (e > p.w - 1) e = p.w - 1;
+            if (a > e) a = e;
+            for (int j = a; j <= e; j++) v += row[j];
+            hi[i] = (uint8_t)(v / (uint32_t)(e - a + 1));
+        }
+    };
+    auto dot = [&](int y, int a, int e, uint8_t v) { if (v < 218) t.drawFastHLine(x0 + a, y, e - a, of332(v < 38 ? 0 : v < 113 ? 0x49 : v < 165 ? 0x92 : 0xB6)); };
+    auto kind = [](uint8_t v) { return v < 38 ? 0 : v < 113 ? 1 : v < 165 ? 2 : v < 218 ? 3 : 4; };
+    for (int y = y0; y < y1 && !s->bad; y++) {
+        const float at = (y + .5f - Y) / k;
+        int f = 0, rows = 1;
+        if (k >= 1) {
+            const float a = at - .5f; const int r = a < 0 ? 0 : (int)a; f = a < 0 ? 0 : (int)((a - r) * 256);
+            if (before != r || have != (r + 1 < p.h ? r + 1 : p.h - 1)) { if (have != r) next(r); next(r + 1); }
+        } else {
+            int a = (int)(at - .5f / k), e = (int)(at + .5f / k);
+            if (e > p.h - 1) e = p.h - 1;
+            if (a > e) a = e;
+            memset(sum, 0, (size_t)n * 2); rows = e - a + 1;
+            for (int r = a; r <= e; r++) { if (r != have) next(r); for (int i = 0; i < n; i++) sum[i] += hi[i]; }
+        }
+        auto val = [&](int i) { if (k >= 1) return (uint8_t)((lo[i] * (256 - f) + hi[i] * f) >> 8); const int d = (255 - sum[i] / rows) * 3 / 2; return (uint8_t)(d > 255 ? 0 : 255 - d); };      // a thin line shrunk is a faint one: half as dark again
+        int a = 0; uint8_t v = val(0);
+        for (int i = 1; i < n; i++) { const uint8_t u = val(i); if (kind(u) != kind(v)) { dot(y, a, i, v); a = i; v = u; } }
+        dot(y, a, n, v);
+    }
+    free(m); s->left = 0;
+    if (!s->zl) return;                                                      // all of it is up: no need to say which part
+    const float q = 34.0f / (p.w > p.h ? p.w : p.h); const int a = (int)(p.w * q), b = (int)(p.h * q), x = 316 - a;
+    auto part = [](float c, float n, float v, int m, int& at, int& len) { at = n <= v ? 0 : (int)(-c / n * m); len = n <= v ? m : (int)(v / n * m); if (len < 3) len = 3; if (at + len > m) at = m - len; };
+    int px, pw, py, ph; part(X, w, VW, a, px, pw); part(Y, h, VH, b, py, ph);
+    t.fillRect(x - 1, 3, a + 2, b + 2, TFT_BLACK); t.fillRect(x, 4, a, b, of332(0xB7)); t.fillRect(x + px, 4 + py, pw, ph, of332(0xE5));
 }
 // The next frame of the one that moves: how long it stays up goes in aNext.
 void frame(TFT_eSPI& t, uint32_t now) {
@@ -393,6 +475,7 @@ void run(TFT_eSPI& t, const uint8_t* o, const uint8_t* end, bool down, uint32_t 
                 if (o[9] == 1 && ticked(o[10])) c = Theme::GREEN;
                 if (o[9] == 2 && s->word[0] && s->word[strlen(s->word) - 1] == (char)o[10]) c = Theme::VAPOR_YELLOW;
                 if (o[9] == 3) on = s->flashAt != 0;
+                if (o[9] == 4 && s->zl == (o[10] ? BIGS - 1 : 0)) c = of332(0x6E);      // as far as it goes
                 if (down) t.fillRect(x, y, w, h, Theme::BG);
                 face(t, x, y, w, h, c, on, down); shift = nullptr; o += 11; break;
             }
@@ -410,6 +493,12 @@ void run(TFT_eSPI& t, const uint8_t* o, const uint8_t* end, bool down, uint32_t 
             }
             case MASK: { const uint16_t c = rd16(o + 5); picture(t, rd16(o), (int16_t)rd16(o + 2), o[4] + (c == 256 + 14 ? s_ink.dy : 0), c == 256 + 14 ? s_ink.word : color(c)); o += 7; break; }
             case CROP: crop(t, o); o += 12; break;
+            case ZOOM: {
+                if (s->zoom != rd16(o)) { s->zoom = rd16(o); s->zl = 2; s->zx = s->zy = .5f; }
+                s->onZoom = true; zoomed(t); t.fillRect(0, 198, 320, 42, TFT_BLACK);
+                char b[12]; const int z = (int)(BIG[s->zl] * 10); if (z % 10) snprintf(b, sizeof b, "%d.%dx", z / 10, z % 10); else snprintf(b, sizeof b, "%dx", z / 10);
+                text(t, b, 196 - (int)strlen(b) * 6, 209, 2, Theme::WHITE); o += 2; break;
+            }
             case ANIM: {
                 const uint16_t i = rd16(o + (s->fun ? 0 : 2)); const Pic p = picAt(i);
                 s->anim = i; s->ax = (int16_t)rd16(o + 4); s->ay = o[6]; s->aw = (int16_t)p.w; s->aN = p.n; s->aI = 0; s->aPos = p.at; s->aFirst = 0;
@@ -526,6 +615,7 @@ bool act(const uint8_t* h, uint32_t now) {
         }
         case FLASH:  s->flashAt = now ? now : 1; s->far = false; break;
         case BOOM:   if (s->flashAt) { s->was = s->mi; s->mi = (now - s->flashAt) / 5000.0f; s->flashAt = 0; } s->heard = now ? now : 1; s->far = false; break;
+        case A_ZOOM: if (n ? s->zl < BIGS - 1 : s->zl > 0) s->zl += n ? 1 : -1; break;
         case QUIET:  s->flashAt = s->heard = 0; s->mi = s->was = -1; s->far = false; break;
         default:     return false;
     }
@@ -608,14 +698,16 @@ void tick(TFT_eSPI& t, uint32_t now) {
     s->upright = false;
     if (s->sayUntil && (int32_t)(now - s->sayUntil) >= 0) { s->sayUntil = 0; if (s->anim != 0xFFFF) s->dirty = true; }
     const bool moves = s->anim != 0xFFFF && s->aN > 1;
+    if (s->zmove && !s->dirty && s->page != 0xFFFF) { File f; zoomed(t); return; }      // being dragged about
     if (s->page != 0xFFFF && !s->dirty && !(moves && (int32_t)(now - s->aNext) >= 0) && !(s->native > 1 && now - s->tickAt >= 120) && s->lit == s->shown && now - s->drawn < 20000) return;
     File f;
     if (s->page == 0xFFFF) load(now);
     if (s->bad) return;
     const uint8_t *ops = s->p + rd16(s->p + 12), *end = s->p + rd16(s->p);
     if (s->dirty || now - s->drawn >= 20000) {   // and once in a while for good measure: the frame is lent out now and then
-        s->dirty = false; s->anim = 0xFFFF; s->native = 0; s->drawn = s->tickAt = now;
-        run(t, ops, end, false, now);
+        s->dirty = false; s->anim = 0xFFFF; s->native = 0; const uint16_t was = s->zoom; s->drawn = s->tickAt = now;
+        s->onZoom = false; run(t, ops, end, false, now);
+        if (!s->onZoom && was != 0xFFFF) s->zoom = 0xFFFF;                   // off it: the next look starts over
         if ((s->shown = s->lit) >= 0) paint(t, s->lit, true, now);
         return;
     }
@@ -639,15 +731,31 @@ bool touch(bool down, int x, int y, uint32_t now) {
     if (s->page == 0xFFFF) { s->fn = 0; s->finger = down; return false; }   // not up yet
     if (down) {
         if (!s->finger) { s->finger = true; s->fn = 0; }
+        s->miss = 0;
         if (s->fn == 3) { s->fx[0] = s->fx[1]; s->fy[0] = s->fy[1]; s->fx[1] = s->fx[2]; s->fy[1] = s->fy[2]; s->fn = 2; }
         s->fx[s->fn] = (int16_t)x; s->fy[s->fn] = (int16_t)y; s->fn++; s->fSeen = now;
         const int i = s->fn > 1 ? under(s->fx[s->fn - 2], s->fy[s->fn - 2]) : -1;
         if (s->fn > 1) s->lit = (int8_t)i;
+        if (s->onZoom && s->fn > 1) {                                        // the drawing goes where the finger does
+            const int X = s->fx[s->fn - 2], Y = s->fy[s->fn - 2];
+            if (!s->zHeld) { s->zHeld = Y < 198 ? 1 : 2; s->drag = false; s->dx = (int16_t)X; s->dy = (int16_t)Y; s->dX = s->zX; s->dY = s->zY; }
+            else if (s->zHeld == 1) {
+                const int a = X - s->dx, b = Y - s->dy;
+                if (abs(a) + abs(b) > 9) s->drag = true;
+                if (s->drag) { s->zx = (160 - s->dX - a) / s->zw; s->zy = (99 - s->dY - b) / s->zh; s->zmove = true; }
+            }
+            if (s->zHeld == 1) s->lit = -1;
+        }
         return false;
     }
-    if (!s->finger || now - s->fSeen < 60) return false;                      // a gap shorter than that is the panel losing the finger
+    if (!s->finger || ++s->miss < 3 || now - s->fSeen < 60) return false;     // a gap shorter than that is the panel losing the finger, and one look after a slow drawing is not enough to tell
     s->finger = false; const int at = s->fn > 1 ? s->fn - 2 : 0; const int i = s->fn ? under(s->fx[at], s->fy[at]) : -1; s->fn = 0;
     s->lit = -1;
+    const uint8_t held = s->zHeld; s->zHeld = 0;
+    if (s->onZoom && held == 1) {                                            // it stayed put: that spot to the middle
+        if (!s->drag) { s->zx = (s->dx - s->zX) / s->zw; s->zy = (s->dy - s->zY) / s->zh; if (!s->zl) s->zl = 2; show(now); }
+        return false;
+    }
     return i >= 0 && act(hitAt(i), now);
 }
 }
