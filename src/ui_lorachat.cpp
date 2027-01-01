@@ -57,7 +57,14 @@ struct Row {
 
 const uint8_t  KEEP  = 24;       // the newest this many of the open tab
 Row            s_rows[KEEP];
-uint8_t        s_rowN   = 0;
+uint16_t       s_rowN   = 0;
+// The ring keeps up to 256 messages but only KEEP rows are copied out, so
+// the rows are a window that follows the scroll. s_rows[0] is the view's
+// message number s_base (0 = the newest), and s_viewN is how many the view
+// has in all, which is how far it scrolls.
+uint16_t       s_base   = 0;
+uint16_t       s_viewN  = 0;
+uint32_t       s_anchorMs = 0;   // looking back: the newest shown message's time, to keep it in place
 uint8_t        s_tab    = 0;     // 0 Meshtastic, 1 MeshCore, 2 DMs
 uint32_t       s_peer   = 0;     // the DMs tab: the open conversation, 0 = the list
 Lora::Proto    s_peerProto = Lora::Proto::MESHTASTIC;
@@ -66,6 +73,7 @@ uint32_t       s_sig    = 0xFFFFFFFFu;
 uint8_t        s_sigTab = 0xFF;
 uint32_t       s_sigPeer = 0;
 uint32_t       s_sigAt  = 0;
+uint16_t       s_sigBase = 0;
 uint16_t       s_count[3] = { 0, 0, 0 };
 uint16_t       s_dmUnread = 0;
 // The ring's running total when the chats were last looked at; the unread
@@ -73,7 +81,8 @@ uint16_t       s_dmUnread = 0;
 uint32_t       s_seenTotal = 0;
 // Where each drawn row is, for a tap: its top and bottom on screen.
 int            s_rowTop[KEEP], s_rowBot[KEEP];
-uint8_t        s_rowsDrawn = 0, s_rowsFrom = 0;
+uint8_t        s_rowsDrawn = 0;
+uint16_t       s_rowsFrom = 0;
 // The open conversation's header line: where "< ALL" was drawn.
 int            s_headY = -100;
 
@@ -130,14 +139,47 @@ uint16_t netCol(Lora::Proto p) { return p == Lora::Proto::MESHCORE ? Theme::PINK
 // Walk the ring newest first, count every tab, and copy the open tab's
 // newest KEEP. Only when something changed -- or, in a conversation, every
 // half second, because an ACK moves a mark without moving the ring.
+// A message of the open view (a channel tab, or one DM conversation).
+bool inView(const Lora::Msgs::Msg& m) {
+    if (isDm(m)) return s_tab == 2 && s_peer && m.peer == s_peer && m.proto == s_peerProto;
+    const uint8_t c = m.proto == Lora::Proto::MESHTASTIC ? 0 : m.proto == Lora::Proto::MESHCORE ? 1 : 0xFF;
+    return c == s_tab;
+}
+bool talkView() { return s_tab != 2 || s_peer; }
+
+// The row for the view's message i, or nullptr when it is outside the window.
+const Row* rowAt(int i) {
+    if (i < (int)s_base || i >= (int)s_base + (int)s_rowN) return nullptr;
+    return &s_rows[i - s_base];
+}
+
+// Looking back and new ones came in: the newest shown message moves down the
+// list by as many, so the scroll follows it instead of the page jumping.
+void followAnchor(uint16_t n) {
+    if (!s_scroll || !s_anchorMs || !talkView()) return;
+    Lora::Msgs::Msg m;
+    int newer = 0;
+    for (uint16_t i = 0; i < n; i++) {
+        if (!Lora::msgAt(i, m)) return;   // the radio had the lock: leave it
+        if (inView(m) && m.ms > s_anchorMs && m.saved != Lora::Msgs::SAVED_UNDATED) newer++;
+    }
+    s_scroll = newer;
+}
+
+// Where the window starts for the scroll: a few newer than it, the rest older.
+uint16_t baseFor(int scroll) { return scroll > 4 ? (uint16_t)(scroll - 4) : 0; }
+
 void refresh(uint32_t now) {
     const uint32_t sig = ringTotal();
     const bool stale = s_tab == 2 && now - s_sigAt > 500;
-    if (sig == s_sig && s_sigTab == s_tab && s_sigPeer == s_peer && !stale) return;
     const bool same = s_sigTab == s_tab && s_sigPeer == s_peer;
-    const uint8_t hadN = s_rowN;
+    if (sig != s_sig && same) followAnchor(Lora::msgCount());
+    const uint16_t base = talkView() ? baseFor(s_scroll) : 0;
+    if (sig == s_sig && same && base == s_sigBase && !stale) return;
+    const uint16_t hadN = s_rowN, hadBase = s_base, hadViewN = s_viewN;
     const uint16_t had[4] = { s_count[0], s_count[1], s_count[2], s_dmUnread };
-    s_sig = sig; s_sigTab = s_tab; s_sigPeer = s_peer; s_sigAt = now;
+    s_sig = sig; s_sigTab = s_tab; s_sigPeer = s_peer; s_sigAt = now; s_sigBase = base;
+    s_base = base; s_viewN = 0;
     s_rowN = 0; s_count[0] = s_count[1] = s_count[2] = 0; s_dmUnread = 0;
     const uint16_t n = Lora::msgCount();
     Lora::Msgs::Msg m;
@@ -147,7 +189,7 @@ void refresh(uint32_t now) {
             // round again next time.
             s_sig = sig + 1;
             if (!same) return;
-            if (s_rowN < hadN) s_rowN = hadN;
+            if (s_rowN < hadN) { s_rowN = hadN; s_base = hadBase; s_viewN = hadViewN; }
             s_count[0] = had[0]; s_count[1] = had[1]; s_count[2] = had[2]; s_dmUnread = had[3];
             return;
         }
@@ -157,7 +199,8 @@ void refresh(uint32_t now) {
             if (unread) s_dmUnread++;
             if (s_tab != 2) continue;
             if (s_peer) {
-                if (m.peer != s_peer || m.proto != s_peerProto || s_rowN >= KEEP) continue;
+                if (m.peer != s_peer || m.proto != s_peerProto) continue;
+                if (s_viewN++ < base || s_rowN >= KEEP) continue;
                 Row& r = s_rows[s_rowN++];
                 snprintf(r.sender, sizeof r.sender, "%s", m.mine ? "YOU" : (m.sender[0] ? m.sender : "?"));
                 r.chan[0] = '\0';
@@ -168,7 +211,7 @@ void refresh(uint32_t now) {
             } else {
                 // The list: one row a conversation, its newest line.
                 Row* r = nullptr;
-                for (uint8_t k = 0; k < s_rowN; k++) if (s_rows[k].peer == m.peer && s_rows[k].proto == m.proto) { r = &s_rows[k]; break; }
+                for (uint16_t k = 0; k < s_rowN; k++) if (s_rows[k].peer == m.peer && s_rows[k].proto == m.proto) { r = &s_rows[k]; break; }
                 if (!r) {
                     if (s_rowN >= KEEP) continue;
                     r = &s_rows[s_rowN++];
@@ -190,7 +233,8 @@ void refresh(uint32_t now) {
         const uint8_t c = m.proto == Lora::Proto::MESHTASTIC ? 0 : m.proto == Lora::Proto::MESHCORE ? 1 : 0xFF;
         if (c > 1) continue;
         s_count[c]++;
-        if (c != s_tab || s_rowN >= KEEP) continue;
+        if (c != s_tab) continue;
+        if (s_viewN++ < base || s_rowN >= KEEP) continue;
         Row& r = s_rows[s_rowN++];
         snprintf(r.sender, sizeof r.sender, "%s", m.sender[0] ? m.sender : "?");
         chanName(m.proto, m.chan, r.chan, sizeof r.chan);
@@ -202,6 +246,7 @@ void refresh(uint32_t now) {
         r.mine = false; r.dmState = 0; r.unread = 0;
         r.saved = m.saved;
     }
+    if (!talkView()) s_viewN = s_rowN;   // the DMs list: a row a conversation, all in
 }
 
 void age(uint32_t now, uint32_t ms, char* out, size_t cap, uint8_t saved = 0) {
@@ -339,8 +384,10 @@ void note(uint8_t k, int top, int bot) { if (k < KEEP) { s_rowTop[k] = top; s_ro
 void drawTalk(TFT_eSPI& t, uint32_t now, int top, int foot) {
     int yb = foot - 4;
     uint8_t k = 0;
-    for (int i = s_scroll; i < s_rowN && yb > top + 8; i++, k++) {
-        const Row& r = s_rows[i];
+    for (int i = s_scroll; i < s_viewN && yb > top + 8; i++, k++) {
+        const Row* rp = rowAt(i);
+        if (!rp) break;
+        const Row& r = *rp;
         const bool mine = r.mine || !strcmp(r.sender, "YOU"), fresh = !mine && !r.saved && now - r.ms < FRESH_MS;
         const uint16_t net = s_tab == 2 ? netCol(r.proto) : tabCol(s_tab);
         MeshUi::textOn(t);
@@ -389,8 +436,16 @@ void drawPeople(TFT_eSPI& t, uint32_t now, int top, int foot) {
 }  // namespace
 
 void uiLoraChatInit(TFT_eSPI& t) {
-    s_scroll = 0;
+    s_scroll = 0; s_anchorMs = 0;
     s_sig = 0xFFFFFFFFu;
+    s_seenTotal = ringTotal();
+    t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
+}
+
+// Back from something that covered the chats (an alert): the same tab and
+// the same place in it, not the top.
+void uiLoraChatResume(TFT_eSPI& t) {
+    s_sig = 0xFFFFFFFFu;   // redraw; refresh() moves the scroll past what came in
     s_seenTotal = ringTotal();
     t.fillRect(0, 0, t.width(), t.height(), Theme::BG);
 }
@@ -422,8 +477,12 @@ void uiLoraChatScroll(int delta) {
     if (s_tab != 2 || s_peer) delta = -delta;      // the newest is at the bottom there
 #endif
     s_scroll += delta;
-    if (s_scroll > (int)s_rowN - 1) s_scroll = (int)s_rowN - 1;
+    if (s_scroll > (int)s_viewN - 1) s_scroll = (int)s_viewN - 1;
     if (s_scroll < 0) s_scroll = 0;
+    // The window follows on the next refresh (baseFor); the anchor is the
+    // newest message shown, for when more arrive while looking back.
+    const Row* r = rowAt(s_scroll);
+    s_anchorMs = s_scroll && r && r->saved != Lora::Msgs::SAVED_UNDATED ? r->ms : 0;
 }
 
 #if !SQUACH_LORA_FAKE   // the emulator's own drives the LORA page's badge
@@ -442,7 +501,7 @@ void uiLoraChatTick(TFT_eSPI& t, uint32_t now) {
     if (s_tab == 2 && s_peer) markSeen(s_peer, now);
     const bool talk = s_tab != 2 || s_peer, typed = s_composeN || saying(now);
     const int top = tabTop() + TABS_H + 4, foot = MeshUi::bar(t, 0, 3).y - 4 - (typed ? 26 : 0);
-    s_rowsDrawn = 0; s_rowsFrom = (uint8_t)s_scroll;
+    s_rowsDrawn = 0; s_rowsFrom = (uint16_t)s_scroll;
     MeshUi::page(t, now, MeshUi::headH());
     if (s_rowN) { if (talk) drawTalk(t, now, top, foot); else drawPeople(t, now, top, foot); }
     else {
@@ -479,6 +538,7 @@ uint8_t uiLoraChatTab() { return s_tab; }
 void uiLoraChatSay(const char* s, uint32_t now) { snprintf(s_status, sizeof s_status, "%s", s); s_statusAt = now; }
 
 void uiLoraChatBrief(TFT_eSPI& t, uint32_t now, int tabsY, int tabsH) {
+    s_scroll = 0; s_anchorMs = 0;   // the newest, so the window starts at the top
     refresh(now);
     const int rowH = 18, y0 = tabsY + tabsH + 3, foot = MeshUi::bar(t, 0, 3).y;
     const bool typed = s_composeN || saying(now);
@@ -532,7 +592,7 @@ void uiLoraChatTick(TFT_eSPI& t, uint32_t now) {
     const int w = t.width(), h = t.height();
     int bodyBottom = h - Theme::pinnedBackH(w) - 2;
     t.fillRect(0, 0, w, bodyBottom, Theme::BG);
-    s_rowsDrawn = 0; s_rowsFrom = (uint8_t)s_scroll; s_headY = -100;
+    s_rowsDrawn = 0; s_rowsFrom = (uint16_t)s_scroll; s_headY = -100;
 
     // The three tabs, the open one filled. A narrow screen drops the counts,
     // then the long names.
@@ -596,8 +656,10 @@ void uiLoraChatTick(TFT_eSPI& t, uint32_t now) {
 
     const uint16_t accent = tabCol(s_tab);
     const int lineH = Theme::bubbleTextH() + 1;
-    for (int i = s_scroll; i < s_rowN && y < bodyBottom - 12; i++) {
-        const Row& r = s_rows[i];
+    for (int i = s_scroll; i < s_viewN && y < bodyBottom - 12; i++) {
+        const Row* rp = rowAt(i);
+        if (!rp) break;
+        const Row& r = *rp;
         const int top = y;
         t.setTextSize(1);
         char ago[8];
@@ -659,9 +721,9 @@ bool uiLoraChatTap(int x, int y, uint32_t now) {
     if (s_tab == 2 && s_peer && y >= s_headY - 4 && y < s_headY + 12) { s_peer = 0; s_scroll = 0; s_sig = 0xFFFFFFFFu; return true; }
     for (uint8_t k = 0; k < s_rowsDrawn; k++) {
         if (y < s_rowTop[k] || y > s_rowBot[k]) continue;
-        const uint8_t i = (uint8_t)(s_rowsFrom + k);
-        if (i >= s_rowN) return false;
-        const Row& r = s_rows[i];
+        const Row* rp = rowAt(s_rowsFrom + k);
+        if (!rp) return false;
+        const Row& r = *rp;
         // The DMs list: open that conversation. The MESHTASTIC tab: start (or
         // reopen) one with whoever said that line.
         if (s_tab == 2 && !s_peer) { uiLoraChatOpenDm(r.peer, r.proto); return true; }

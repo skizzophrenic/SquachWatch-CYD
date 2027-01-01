@@ -1356,6 +1356,13 @@ int main(int argc, char** argv) {
                 for (; loraTyped < want && loraTyped < len; loraTyped++)
                     uiLoraChatKey(loraType[loraTyped] == '|' ? '\n' : loraType[loraTyped], t);
             }
+            // SQUACHSIM_LORASCROLL=n: looking back n messages (once the list is in).
+            static bool scrolled = false;
+            if (!scrolled && t >= now + 2 * STEP_MS) {
+                scrolled = true;
+                if (const char* sc = getenv("SQUACHSIM_LORASCROLL"))
+                    for (int k = atoi(sc); k > 0; k--) { uiLoraChatTick(frame, t); uiLoraChatScroll(-1); }
+            }
             uiLoraChatTick(frame, t);
         }
         else if (screen == "sensing") {
