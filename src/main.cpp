@@ -6838,7 +6838,11 @@ static bool secretNamespace(const char* ns) {
     // duress wipe is for.
     // "myalerts" is the WiFi names the owner asked to be warned about, which
     // says what they are watching for.
+    // "nvs.net80211" is the WiFi library's own copy of the last network it
+    // joined, password and all, which it writes without being asked; "sqwupd"
+    // is an update's, on its way to the updater.
     return !strcmp(ns, "meshtalk") || !strcmp(ns, "ignore") || !strcmp(ns, "otawifi") ||
+           !strcmp(ns, "nvs.net80211") || !strcmp(ns, "sqwupd") ||
            !strcmp(ns, "loradm") || !strcmp(ns, "loranames") || !strcmp(ns, "regulars") ||
            !strcmp(ns, "myalerts") ||
            // What they keep an eye on, and where NEWSROOM and SPECTRUM were left.
