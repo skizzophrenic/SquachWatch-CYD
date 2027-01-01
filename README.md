@@ -617,9 +617,9 @@ board is on the new layout, MODE finds it.
        alt="Four pages of the field guide on a 2.8 inch CYD: the front page with OUTDOORS, HOUSE, CAR, WEATHER, SPY STUFF, TECH, WORKSHOP and GET READY; I FOUND A TRACKER asking if you feel safe right now; a figure eight loop tying itself; and the night sky with the North Star marked">
 </p>
 
-**BETA, on the 2.8" CYD.** A book on the SD card for when you're in a jam:
-outdoors, the house, the car, the weather, trackers, the internet, a board that
-won't flash. It asks a short question, you tap yes or no, and it gives you the
+**BETA, on the 2.8" CYD and the Wio Tracker L2 Pro.** A book on the SD card for
+when you're in a jam: outdoors, the house, the car, the weather, trackers, the
+internet, a board that won't flash. It asks a short question, you tap yes or no, and it gives you the
 next thing to do. There are knots that tie themselves, a compass that uses the
 sun, a unit converter, packing lists you can tick off, big phrases to hold up
 in twelve languages, and a look inside an AirTag and a doorbell. It works with

@@ -2869,7 +2869,7 @@
     var mp = document.getElementById('moviePackRow');
     if (mp && mp.dataset.ready === '1') { mp.hidden = !(any && card); show('moviePackSmall', !hd); show('moviePackHd', hd); }
     // The boards built with SQW_GUIDE in platformio.ini. Keep them in step.
-    var guide = /^cyd(-std|-ili9341|-ili9341-fast)?-next$/.test(env || '');
+    var guide = /^(cyd(-std|-ili9341|-ili9341-fast)?-next|wio-tracker-l2-pro)$/.test(env || '');
     var gr = document.getElementById('guideRow');
     if (gr && gr.dataset.ready === '1') gr.hidden = !(any && guide);
     show('wigleRow', any && wdInside);

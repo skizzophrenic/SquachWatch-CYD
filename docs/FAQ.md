@@ -375,7 +375,7 @@ Yes, on boards with NEWSROOM and a microSD slot: that's **SquachWatch Theater**,
 
 A book on the SD card for when you're in a jam (**BETA**, new in v2.0). Lost, no power, a pan on fire, a flat tire, a tornado warning, a tracker in your bag, no internet, a board that won't flash. It asks a short question, you tap yes or no, and it gives you the next thing to do. It also ties knots for you, finds north from the sun, converts units, reads resistors, shows what's inside an AirTag and a doorbell, and holds up big phrases in twelve languages for when nobody around you speaks yours. None of it needs WiFi or a phone.
 
-**Which boards?** The 2.8" CYD (ESP32-2432S028R), in all four of its builds. Others after v2.0.
+**Which boards?** The 2.8" CYD (ESP32-2432S028R), in all four of its builds, and the Seeed Wio Tracker L2 Pro. Others after v2.0.
 
 **How do I get it?** Download `field_guide.sqb` (13 MB) with the flasher's FIELD GUIDE button or from the [v2.0.0 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v2.0.0). Copy that one file to the top of a FAT32 card, or into the `theater` folder if the movies are on there. Don't rename it. Put the card in and restart. Then it's **MODE > FIELD GUIDE**.
 
