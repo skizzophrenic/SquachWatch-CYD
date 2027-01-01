@@ -96,6 +96,7 @@ extern float g_simHuntAt, g_simHuntRate;
 #include "ui_update.h"
 #include "ui_wifipass.h"
 #include "daily_recap.h"
+#include "guide.h"
 #include "ui_outfit_unlock.h"
 #include "ui_sysprops.h"
 #include "ota_core.h"
@@ -1329,6 +1330,7 @@ int main(int argc, char** argv) {
         else if (screen == "wifipass") uiWifiPassTick(frame, t);
         else if (screen == "petunlock" || screen == "unlock") uiOutfitUnlockTick(frame, t, engine);
         else if (screen == "sysprops") uiSysPropsTick(frame, t);
+        else if (screen == "guide")    Guide::tick(frame, t);
         else if (screen == "wifinets") uiWifiNetsTick(frame, t);
         else if (screen == "myalerts") uiMyAlertsTick(frame, t);
         else if (screen == "recap")    uiRecapTick(frame, t);
@@ -1512,6 +1514,7 @@ int main(int argc, char** argv) {
         // MODE's menu. SQUACHSIM_TAPS="x,y;x,y": pressed there first, one after
         // the other. SQUACHSIM_HOLD="x,y": a finger resting there.
         if (getenv("SQUACHSIM_BIGBTN") && !Settings::bigButtons()) Settings::toggleBigButtons();
+        Guide::look();
         if (getenv("SQUACHSIM_MODES")) uiSettingsGridModes(Settings::serious() ? GridMode::SERIOUS : Settings::boringMode() ? GridMode::TERM : GridMode::HOME);
         for (const char* p = getenv("SQUACHSIM_TAPS"); p && *p; p = strchr(p, ';') ? strchr(p, ';') + 1 : nullptr) {
             int tx = 0, ty = 0; bool out = false;
@@ -1656,6 +1659,40 @@ int main(int argc, char** argv) {
         uiRecapInit(frame, engine, now);
     }
     else if (screen == "unlock")     uiOutfitUnlockInit(frame, (uint8_t)(outfitIdx < 0 ? 2 : outfitIdx));
+    else if (screen == "guide") {
+        // SQUACHSIM_GUIDE is the card's file. SQUACHSIM_GUIDE_ALL=FILE: every
+        // screen in it, one after another, as the frame's own bytes (or only
+        // the ones in SQUACHSIM_GUIDE_ONLY, "PAGE:MENU PAGE:MENU ...").
+        if (!Guide::open(now)) { fprintf(stderr, "no guide\n"); return 1; }
+        if (const char* all = getenv("SQUACHSIM_GUIDE_ALL")) {
+            FILE* f = fopen(all, "wb"); const char* only = getenv("SQUACHSIM_GUIDE_ONLY"); int bad = 0, n = 0;
+            auto one = [&](int p, int m) {
+                const bool ok = Guide::jump((uint16_t)p, (uint8_t)m);
+                Guide::tick(frame, 100); n++;
+                if (!ok || Guide::touch(false, 0, 0, 100)) { bad++; fprintf(stderr, "screen %d would not read\n", p); Guide::open(now); }
+                for (int i = 0; i < 320 * 240; i++) { const uint16_t c = frame.readPixel(i % 320, i / 320); const uint8_t b = (uint8_t)((c & 0xE000) >> 8 | (c & 0x0700) >> 6 | (c & 0x0018) >> 3); fputc(b, f); }
+            };
+            if (only) { char* q = nullptr; for (const char* p = only; *p; p = q) { const int id = (int)strtol(p, &q, 10); int m = 255; if (*q == ':') m = (int)strtol(q + 1, &q, 10); one(id, m); while (*q == ' ') q++; } }
+            else for (int p = 0; p < Guide::pages(); p++) one(p, p % 9);
+            fclose(f); printf("%d screens, %d bad\n", n, bad); return bad ? 1 : 0;
+        }
+        if (tabIdx >= 0) Guide::jump((uint16_t)tabIdx, 0);
+        // SQUACHSIM_GUIDE_TAPS: "X,Y" a tap, "wMS" a wait, "s" a picture of it
+        // onto the end of SQUACHSIM_GUIDE_SHOTS, "h" the finger stays down.
+        if (const char* q = getenv("SQUACHSIM_GUIDE_TAPS")) {
+            FILE* f = fopen(getenv("SQUACHSIM_GUIDE_SHOTS"), "wb"); uint32_t at = 1000; char* e;
+            auto run = [&](uint32_t ms) { for (const uint32_t to = at + ms; at < to; at += 20) { if (Guide::touch(false, 0, 0, at)) { printf("left the guide\n"); Guide::open(at); } Guide::tick(frame, at); } };
+            run(60);
+            for (; *q; ) {
+                if (*q == ' ') q++;
+                else if (*q == 'w') { run((uint32_t)strtol(q + 1, &e, 10)); q = e; }
+                else if (*q == 's') { q++; for (int i = 0; i < 320 * 240; i++) { const uint16_t c = frame.readPixel(i % 320, i / 320); fputc((uint8_t)((c & 0xE000) >> 8 | (c & 0x0700) >> 6 | (c & 0x0018) >> 3), f); } }
+                else { const bool hold = *q == 'h'; if (hold) q++; const int x = (int)strtol(q, &e, 10), y = (int)strtol(e + 1, &e, 10); q = e;
+                       for (int k = 0; k < 4; k++, at += 20) { Guide::touch(true, x, y, at); Guide::tick(frame, at); } if (!hold) run(140); }
+            }
+            fclose(f);
+        }
+    }
     else if (screen == "sysprops") {
         // The real path: a version arrives, then the release's own lines if
         // it came from the site. --from makes it a squad member's hello,

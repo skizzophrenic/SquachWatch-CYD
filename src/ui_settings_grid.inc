@@ -4,6 +4,7 @@
 // end of ui_settings.cpp, whose rows, values and help these are.
 #include "ui_settings_icons.h"
 #include "mesh_ui.h"
+#include "guide.h"
 // The two screens that take the radio. The picture renderer has neither, and
 // draws both buttons all the same.
 #if !defined(ESP32) && !defined(__EMSCRIPTEN__)
@@ -19,10 +20,10 @@
 #endif
 namespace Grid {
 enum Cat : uint8_t { ALERTS, SQUACHY, SCREEN, TOOLS, TROPHIES, SQUAD, WIFI, SYSTEM, CATS,
-                     M_HOME = CATS, M_NEWS, M_TERM, M_DESK, M_SERIOUS, M_RADIO,     // MODE's menu
+                     M_HOME = CATS, M_NEWS, M_TERM, M_DESK, M_SERIOUS, M_RADIO, M_GUIDE,     // MODE's menu, in GridMode's order
                      R_SENSE, R_SPEC, TILES };                                      // RADIO TOOLS, a page of it
 static const char* const NAME[TILES] = { "ALERTS", "SQUACHY", "SCREEN", "TOOLS", "TROPHIES", "SQUAD", "WIFI", "SYSTEM",
-                                         "SQUACHY", "NEWSROOM", "TERMINAL", "DESK CLOCK", "SERIOUS", "RADIO TOOLS", "HUMAN SENSING", "SPECTRUM" };
+                                         "SQUACHY", "NEWSROOM", "TERMINAL", "DESK CLOCK", "SERIOUS", "RADIO TOOLS", "FIELD GUIDE", "HUMAN SENSING", "SPECTRUM" };
 // Every row, by button. BACK ends one. A row is in one place only; the pages
 // some of them open are the lists' own (DESK_ROWS, SOUND_ROWS...).
 static const SettingsRow ROWS[] = {
@@ -112,7 +113,7 @@ static uint16_t color(uint8_t c) {
         case TOOLS:  return Theme::GREEN;   case TROPHIES: return Theme::VAPOR_YELLOW; case SQUAD: return Theme::PINK;
         case WIFI:   return Theme::VAPOR_BLUE; default: return Theme::VAPOR_PURPLE;
         case M_HOME: return Theme::VAPOR_YELLOW; case M_NEWS: return Theme::VAPOR_PINK; case M_TERM: return Theme::GREEN;
-        case M_DESK: return Theme::VAPOR_BLUE; case M_SERIOUS: return Theme::AMBER; case M_RADIO: return Theme::CYAN; case R_SENSE: return Theme::AMBER; case R_SPEC: return Theme::CYAN;
+        case M_DESK: return Theme::VAPOR_BLUE; case M_SERIOUS: return Theme::AMBER; case M_RADIO: return Theme::CYAN; case M_GUIDE: return Theme::VAPOR_PURPLE; case R_SENSE: return Theme::AMBER; case R_SPEC: return Theme::CYAN;
     }
 }
 static const uint8_t ROWS_MAX = LIST_MAX_N + 8;
@@ -129,6 +130,15 @@ enum Sheet : uint8_t { S_NONE, S_MODES, S_RADIO };
 static uint8_t s_sheet = S_NONE, s_radioFrom = S_NONE, s_modeNow = 0, s_modeHit = 0;
 static const bool RADIO_TOOLS_HERE = GRID_SENSE || GRID_SPEC;
 static uint8_t catCards(uint8_t c, SettingsRow* out);
+// THE FIELD GUIDE has a button only while the card in the slot has one on it.
+static uint8_t guideTile(uint8_t* out, uint8_t n) {
+#if SQW_GUIDE
+    if (Guide::here()) out[n++] = M_GUIDE;
+#else
+    (void)out;
+#endif
+    return n;
+}
 static uint8_t tiles(uint8_t* out) {
     uint8_t n = 0;
     if (s_sheet == S_NONE) {         // a button with nothing behind it (SERIOUS MODE has no trophies) is left off
@@ -145,13 +155,13 @@ static uint8_t tiles(uint8_t* out) {
         if (GRID_SPEC)  out[n++] = R_SPEC;
         return n;
     }
-    if (Settings::serious()) { out[n++] = M_SERIOUS; out[n++] = M_TERM; out[n++] = M_DESK; if (RADIO_TOOLS_HERE) out[n++] = M_RADIO; out[n++] = M_HOME; return n; }
+    if (Settings::serious()) { out[n++] = M_SERIOUS; out[n++] = M_TERM; out[n++] = M_DESK; if (RADIO_TOOLS_HERE) out[n++] = M_RADIO; n = guideTile(out, n); out[n++] = M_HOME; return n; }
     out[n++] = M_HOME; out[n++] = M_NEWS; out[n++] = M_TERM; out[n++] = M_DESK;
 #if SQW_SERIOUS
     out[n++] = M_SERIOUS;
 #endif
     if (RADIO_TOOLS_HERE) out[n++] = M_RADIO;
-    return n;
+    return guideTile(out, n);
 }
 struct Geo { int16_t top, bottom, barY, barH, cols, rows, cw, ch; };
 static int titleTop() { return Theme::TITLE_ICON_BAND_H + 2; }
@@ -317,6 +327,8 @@ struct Lay {
     int* scroll;                     // a page behind Settings: where it keeps its place
 };
 static Lay s_lay;
+// The last button takes the room left over beside it: a field guide makes seven.
+static int span(const Geo& g, int i, int n) { return i == n - 1 && s_lay.tile[i] == M_GUIDE ? g.cw * (g.cols - i % g.cols) : g.cw; }
 static bool front() { return s_sheet || (s_page == SettingsPage::MAIN && s_cat < 0); }
 enum Hit : int8_t { NOTHING = -1, BACK = -2, HELP = -3, ON = -4, PREV = -5 };
 static int qW()    { return s_lay.help ? (Theme::large() ? 72 : 46) : 0; }
@@ -331,7 +343,8 @@ static int hitAt(int x, int y) {     // a cell of this page, or one of Hit
     int c = x / g.cw, r = y < g.top ? 0 : (y - g.top) / g.ch;
     if (c >= g.cols) c = g.cols - 1;
     if (r >= g.rows) r = g.rows - 1;
-    const int i = r * g.cols + c;
+    int i = r * g.cols + c;
+    if (s_sheet == S_MODES && i >= s_lay.n && s_lay.tile[s_lay.n - 1] == M_GUIDE) i = s_lay.n - 1;      // the wide one (span)
     return s_lay.at * s_lay.per + i < s_lay.n ? i : NOTHING;
 }
 
@@ -380,6 +393,7 @@ static void status(uint8_t c, char* b, size_t n) {
         case M_DESK:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "TIME AND ALERTS"); return;
         case M_SERIOUS: snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : Settings::serious() ? "THE COUNTS" : "NO SQUACHY"); return;
         case M_RADIO:  snprintf(b, n, "%s", !GRID_SENSE || (GRID_SPEC && (s_nowMs / 2500) & 1) ? "SPECTRUM" : "HUMAN SENSING"); return;     // what is in there, in turn
+        case M_GUIDE:  snprintf(b, n, "IN A JAM?"); return;
         case R_SENSE:  snprintf(b, n, "FEEL PEOPLE MOVE"); return;
         case R_SPEC:   snprintf(b, n, "SEE THE AIRWAVES"); return;
         case TOOLS: {                                                      // what is in there, a word at a time
@@ -452,13 +466,15 @@ static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t no
     int ty = wide ? y + (h - nameH - statH) / 2 : y + h - bw + 3;
     nameFont(t, w, wide);
     t.setTextColor(Theme::WHITE);
-    if (c == R_SENSE && t.textWidth(name) >= tw) name = "SENSING";
+    if (c >= CATS && t.textWidth(name) >= tw) {      // a narrow one: the word that matters
+        if (c == R_SENSE) name = "SENSING"; else if (c == M_DESK) name = "CLOCK"; else if (c == M_RADIO) name = "RADIO"; else if (c == M_GUIDE) name = "GUIDE";
+    }
     if (c == M_SERIOUS && !ser && t.textWidth("SERIOUS MODE") < tw) name = "SERIOUS MODE";
     const int nx = wide ? tx : tx + (tw - t.textWidth(name)) / 2;
     t.setCursor(nx, ty); t.print(name); t.setCursor(nx + 1, ty); t.print(name);
     t.setTextFont(Theme::large() ? 2 : 1); t.setTextSize(1);
     if (c >= CATS && t.textWidth(st) > tw) {   // the square watch: fewer words
-        static const char* const SHORT[] = { "HOME", "HIS TV SHOW", "JUST DATA", "TIME, ALERTS", "NO SQUACHY", "SENSING", "FINDS MOTION", "SEE AIRWAVES" };
+        static const char* const SHORT[] = { "HOME", "HIS TV SHOW", "JUST DATA", "TIME, ALERTS", "NO SQUACHY", "SENSING", "IN A JAM?", "FINDS MOTION", "SEE AIRWAVES" };
         snprintf(st, sizeof st, "%s", SHORT[c - CATS]);
     }
     while (st[0] && t.textWidth(st) > tw) st[strlen(st) - 1] = 0;
@@ -582,7 +598,7 @@ static void draw(TFT_eSPI& t, uint32_t now, int w, int h) {
             const char* s = "Alerts pause while one of these is open"; if (t.textWidth(s) > w - 4) s = "Alerts pause while these are open";
             t.setCursor((w - t.textWidth(s)) / 2, titleTop() + 3); t.print(s);
         }
-        for (uint8_t c = 0; c < s_lay.n; c++) { int x, y; cell(g, c, x, y); tile(t, s_lay.tile[c], x, y, g.cw, g.ch, now); }
+        for (uint8_t c = 0; c < s_lay.n; c++) { int x, y; cell(g, c, x, y); tile(t, s_lay.tile[c], x, y, span(g, c, s_lay.n), g.ch, now); }
         bar(t, "< BACK");
         return;
     }

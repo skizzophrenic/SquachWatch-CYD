@@ -300,7 +300,7 @@ bool        uiSettingsGridBack();    // one level up; true when that is out of S
 uint8_t     uiSettingsGridPlace();   // which page is up, and how deep it is
 uint8_t     uiSettingsGridDepth();
 // MODE's menu: every mode as a button, on the same pages.
-enum class GridMode : uint8_t { HOME, NEWS, TERM, DESK, SERIOUS, NONE };
+enum class GridMode : uint8_t { HOME, NEWS, TERM, DESK, SERIOUS, NONE, GUIDE };   // GUIDE: the field guide, only with one on the card (guide.h)
 void        uiSettingsGridModes(GridMode now);
 GridMode    uiSettingsGridModeTaken();
 #endif

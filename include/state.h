@@ -281,6 +281,7 @@ enum class AppState : uint8_t {
     SIGNAL           = 45, // SIGNAL MODE: the broadcast as a home screen. See ui_signal.h.
     LOG_SHARE        = 52, // SHARE LOGS, from the WIFI page. See ui_logshare.h.
     RECAP            = 54, // DAILY RECAP: the last 24 hours by kind. See daily_recap.h.
+    GUIDE            = 55, // THE FIELD GUIDE, off the SD card, from MODE. See guide.h.
     CRYPTID_GUIDE    = 43  // CRYPTID FIELD GUIDE, from Settings: Mothman's page. See ui_cryptid_guide.h.
 };
 

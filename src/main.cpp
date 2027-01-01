@@ -197,6 +197,7 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for it
 #include "blackbox.h"
 #include "gnss.h"
 #include "gps_find.h"    // gpsHere(): is there a GPS on this board
+#include "guide.h"       // THE FIELD GUIDE, off the SD card
 #if defined(CYD_GPS_AUTO)
 #include "gps_port.h"
 #endif
@@ -5495,7 +5496,7 @@ static bool readingScreen() {
         case AppState::POWER_SAVER: case AppState::MESH_MENU:        case AppState::SECURITY:
         case AppState::SQUAD:       case AppState::STATUS_LIGHT:     case AppState::WIFI_NETS:
         case AppState::BINGO:       case AppState::DEX:              case AppState::CRYPTID_GUIDE:
-        case AppState::SAY_HI:      case AppState::RECAP:
+        case AppState::SAY_HI:      case AppState::RECAP:            case AppState::GUIDE:
             return true;
         default:
             return false;
@@ -5535,6 +5536,9 @@ static bool cardReturn() {
     s_cardReturn = AppState::CLEAR;
     if (back == AppState::RAWSCAN) { backToRawScan(); return true; }
     if (back == AppState::LOG) { enterLog(true); return true; }
+#if SQW_GUIDE
+    if (back == AppState::GUIDE) { state = AppState::GUIDE; transitionStart = millis() - TRANSITION_MS; Guide::redraw(); return true; }   // the page it was on
+#endif
     if (back == AppState::SAY_HI) { state = AppState::SAY_HI; transitionStart = millis(); return true; }
     if (back == AppState::SETTINGS) { s_settingsTrip = true; enterSettings(); return true; }
     if (back == AppState::HUNT && engine.huntKind() != DetectionEngine::WatchKind::NONE) { enterHunt(); return true; }
@@ -5829,7 +5833,18 @@ static void enterDesk() {
 // MODE: every mode on one page, with a picture each (ui_settings_grid.inc).
 // BACK is the screen it was opened from, as it is for Settings.
 static GridMode s_modesFrom = GridMode::NONE;
+#if SQW_GUIDE
+static void goHome();
+static void enterGuide() {
+    if (!Guide::open(millis())) { Theme::showToast("NO FIELD GUIDE", "It lives on the SD card", Theme::AMBER); goHome(); return; }
+    state = AppState::GUIDE;
+    transitionStart = millis() - TRANSITION_MS;      // no glitch: it draws only what changes, and that would stay
+}
+#endif
 static void enterModes(GridMode from) {
+#if SQW_GUIDE
+    Guide::look();                                   // is there one on the card that is in just now
+#endif
     s_modesFrom = from;
     s_settingsTrip = false;
     enterSettings();
@@ -5838,6 +5853,9 @@ static void enterModes(GridMode from) {
 static void enterSignal();
 static bool s_seriousTour = false;   // SERIOUS_ASK is showing its second page: where everything is
 static void goMode(GridMode m, uint32_t now) {
+#if SQW_GUIDE
+    if (m == GridMode::GUIDE) { enterGuide(); return; }
+#endif
     s_settingsFromSignal = false; s_backToDesk = false; s_backToSignal = false;
     // SQUACHY picked from her alley: the plain home screen, without her.
     if (m == GridMode::HOME && s_modesFrom == GridMode::HOME) Settings::leaveAlley();
@@ -10564,6 +10582,7 @@ static const char* timedScreenName(AppState s) {
         case AppState::ALERT:       return "ALERT";
         case AppState::WATCH_ALERT: return "WATCH";
         case AppState::SENSING:     return "SENSING";
+        case AppState::GUIDE:       return "GUIDE";
         default:                    return nullptr;
     }
 }
@@ -12051,11 +12070,15 @@ void loop() {
             !(state == AppState::SAY_HI && SayHi::sending(now) && !PoliceCard::is(*owed)) &&   // a minute at most, and all but police gear can wait it out
             (int32_t)(now - lastTouch) > (int32_t)(over || PoliceCard::is(*owed) ? 2500 : OWED_IDLE_MS)) {
             const Detection* d = freshCatch(now);
-            if (d && d->owed && alertMayInterrupt(*d)) enterAlertOver(*d, over || state == AppState::LOG || state == AppState::SETTINGS || state == AppState::SAY_HI ? state : AppState::CLEAR);
+            if (d && d->owed && alertMayInterrupt(*d)) { enterAlertOver(*d, over || state == AppState::LOG || state == AppState::SETTINGS || state == AppState::SAY_HI || state == AppState::GUIDE ? state : AppState::CLEAR);
+                now = millis(); }   // its timer started just now, after this pass read the clock: older than that, the card closed after one frame
         }
     }
     // Nothing is said with the page that says so off the screen, however it went.
     if (state != AppState::SAY_HI) SayHi::stop();
+#if SQW_GUIDE
+    if (state != AppState::GUIDE && s_cardReturn != AppState::GUIDE) Guide::close();      // 2 KB back
+#endif
     // A list of networks to add from: the sweep ends, the radio goes back to
     // work, the list stays.
     if (state == AppState::WIFI_ADD || state == AppState::SQUAD_UPDATE) engine.finishRawScan();
@@ -13466,6 +13489,20 @@ void loop() {
             break;
         }
 #endif
+#if SQW_GUIDE
+        case AppState::GUIDE: {
+            if (tp.valid) lastTouch = now;
+            if (Guide::touch(tp.valid, tp.x, tp.y, now)) {
+                const bool gone = !Guide::here();
+                Guide::close();
+                if (gone) Theme::showToast("FIELD GUIDE", "The SD card stopped answering", Theme::AMBER);
+                goHome();
+                break;
+            }
+            Guide::tick(*canvas, now);
+            break;
+        }
+#endif
         case AppState::BINGO: {
             drawTwoBand([&](TFT_eSPI& t, bool advance) { uiBingoTick(t, now, engine, advance); });
             if (touchJustDown) {
@@ -14471,7 +14508,7 @@ void loop() {
                 } else {
                     leaveAlert();
                 }
-            } else if ((now - alertStart) > alertStaysMs() &&
+            } else if ((int32_t)(now - alertStart) > (int32_t)alertStaysMs() &&
                        !s_alertByHand) {
                 leaveAlert();   // a card opened from LOG stays until it is closed
             }

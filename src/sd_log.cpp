@@ -453,7 +453,7 @@ bool SdLog::logEvents(const Detection* ring, uint8_t cap, uint8_t from, uint8_t 
     return true;
 }
 
-#if SQW_LOG_SHARE
+#if SQW_LOG_SHARE || (defined(SQW_GUIDE) && SQW_GUIDE)
 fs::FS* SdLog::card() { return CARD.cardType() == CARD_NONE ? nullptr : &CARD; }
 #endif
 
