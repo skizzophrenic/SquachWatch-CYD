@@ -621,11 +621,11 @@ board is on the new layout, MODE finds it.
 outdoors, the house, the car, the weather, trackers, the internet, a board that
 won't flash. It asks a short question, you tap yes or no, and it gives you the
 next thing to do. There are knots that tie themselves, a compass that uses the
-sun, a unit converter, packing lists you can tick off, and a look inside an
-AirTag and a doorbell. It works with no WiFi and no phone, and alerts still
-come through.
+sun, a unit converter, packing lists you can tick off, big phrases to hold up
+in twelve languages, and a look inside an AirTag and a doorbell. It works with
+no WiFi and no phone, and alerts still come through.
 
-Copy `field_guide.sqb` (12 MB, from the flasher's FIELD GUIDE button or the
+Copy `field_guide.sqb` (13 MB, from the flasher's FIELD GUIDE button or the
 [v2.0.0 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v2.0.0))
 to the top of a FAT32 card, or into its `theater` folder, and restart. **MODE >
 FIELD GUIDE** appears once the board finds it. Every page names whose advice it

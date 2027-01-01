@@ -373,15 +373,17 @@ Yes, on boards with NEWSROOM and a microSD slot: that's **SquachWatch Theater**,
 
 ## What's the FIELD GUIDE?
 
-A book on the SD card for when you're in a jam (**BETA**, new in v2.0). Lost, no power, a pan on fire, a flat tire, a tornado warning, a tracker in your bag, no internet, a board that won't flash. It asks a short question, you tap yes or no, and it gives you the next thing to do. It also ties knots for you, finds north from the sun, converts units, reads resistors, and shows what's inside an AirTag and a doorbell. None of it needs WiFi or a phone.
+A book on the SD card for when you're in a jam (**BETA**, new in v2.0). Lost, no power, a pan on fire, a flat tire, a tornado warning, a tracker in your bag, no internet, a board that won't flash. It asks a short question, you tap yes or no, and it gives you the next thing to do. It also ties knots for you, finds north from the sun, converts units, reads resistors, shows what's inside an AirTag and a doorbell, and holds up big phrases in twelve languages for when nobody around you speaks yours. None of it needs WiFi or a phone.
 
 **Which boards?** The 2.8" CYD (ESP32-2432S028R), in all four of its builds. Others after v2.0.
 
-**How do I get it?** Download `field_guide.sqb` (12 MB) with the flasher's FIELD GUIDE button or from the [v2.0.0 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v2.0.0). Copy that one file to the top of a FAT32 card, or into the `theater` folder if the movies are on there. Don't rename it. Put the card in and restart. Then it's **MODE > FIELD GUIDE**.
+**How do I get it?** Download `field_guide.sqb` (13 MB) with the flasher's FIELD GUIDE button or from the [v2.0.0 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v2.0.0). Copy that one file to the top of a FAT32 card, or into the `theater` folder if the movies are on there. Don't rename it. Put the card in and restart. Then it's **MODE > FIELD GUIDE**.
 
 **I don't see the button.** It only shows up when the board finds the file, so check the card first. Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 (that erases the card). Cheap no-name cards and the ones given away at conferences fail a lot, so try another one.
 
 **Whose advice is it?** Not ours. Every page names who it came from (the National Weather Service, the CDC, the National Park Service, the U.S. Army's survival book and so on), and **WHO SAYS SO?** tells you where to read the original. We put it into short words that fit the screen. They didn't write those words or approve them. A few pages are plain know-how and say so.
+
+**Can I trust the phrases?** Most are word for word from Wikivoyage and Wiktionary, and we made the rest politer. They've been checked with Google Translate, not by native speakers. If you speak one of the twelve and something's off, please [open an issue](https://github.com/skizzophrenic/SquachWatch-CYD/issues).
 
 **Is there first aid in it?** No. For that, call for help, and take a real class when you have a free Saturday.
 
