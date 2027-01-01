@@ -435,14 +435,23 @@ static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t no
     for (int j = 0; j < h; j += step) t.fillRect(x, y + j, w, j + step > h ? h - j : step, mix(col, Theme::TASKBAR, dn ? 55 : 4 + 34 * j / h));
     t.drawRect(x, y, w, h, dn ? Theme::WHITE : mix(col, Theme::BG, 75));
     chamferTop(t, x, x + w, y); chamferBottom(t, x, x + w, y + h);
-    const bool wide = w > h * 3 / 2;          // held upright: the picture beside the words
+    const bool dbl = w > s_lay.g.cw;          // the one that fills the row (span): laid out like the rest, in the middle
+    const bool wide = (dbl ? s_lay.g.cw - 4 : w) > h * 3 / 2;          // held upright: the picture beside the words
     const bool him = c == SQUACHY || c == M_HOME, ser = Settings::serious();
     const char* name = !ser ? NAME[c] : c == M_HOME ? "NORMAL" : c == M_TERM ? "LIVE LOG" : c == M_SERIOUS ? "SUMMARY" : NAME[c];
-    nameFont(t, w, wide);
+    nameFont(t, dbl ? s_lay.g.cw - 4 : w, wide);
     const int nameH = t.fontHeight(), statH = Theme::large() ? 18 : 11;
     const int s = Theme::large() ? (h > 130 ? 4 : 3) : h < 56 ? 1 : h > 100 ? 3 : 2, is = 16 * s;
     const int bw = wide ? 0 : nameH + statH + 6;
-    const int ix = wide ? x + 4 : x + (w - is) / 2, iy = wide ? y + (h - is) / 2 : y + (h - bw - is) / 2 + 1;
+    char st[24]; status(c, st, sizeof st);
+    int in = 4;
+    if (dbl && wide) {                        // the picture and its words, as one, in the middle
+        int tw = t.textWidth(name) + 1;
+        t.setTextFont(Theme::large() ? 2 : 1); t.setTextSize(1);
+        if (t.textWidth(st) > tw) tw = t.textWidth(st);
+        in = (w - is - 5 - tw) / 2; if (in < 4) in = 4;
+    }
+    const int ix = wide ? x + in : x + (w - is) / 2, iy = wide ? y + (h - is) / 2 : y + (h - bw - is) / 2 + 1;
     if (him && !ser && (c == M_HOME || !Settings::boringMode())) {
         // Himself, in whatever he has on.
         const int cx = ix + is / 2, bot = wide ? y + h - 2 : y + h - bw + 1, top = wide && bot - is - 12 > y + 2 ? bot - is - 12 : y + 2;   // beside the words: no wider than a picture
@@ -461,10 +470,9 @@ static void tile(TFT_eSPI& t, uint8_t c, int x, int y, int w, int h, uint32_t no
             }
         }
     }
-    char st[24]; status(c, st, sizeof st);
     const int tx = wide ? ix + is + 5 : x + 2, tw = wide ? x + w - tx - 1 : w - 4;
     int ty = wide ? y + (h - nameH - statH) / 2 : y + h - bw + 3;
-    nameFont(t, w, wide);
+    nameFont(t, dbl ? s_lay.g.cw - 4 : w, wide);
     t.setTextColor(Theme::WHITE);
     if (c >= CATS && t.textWidth(name) >= tw) {      // a narrow one: the word that matters
         if (c == R_SENSE) name = "SENSING"; else if (c == M_DESK) name = "CLOCK"; else if (c == M_RADIO) name = "RADIO"; else if (c == M_GUIDE) name = "GUIDE";
