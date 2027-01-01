@@ -19,7 +19,7 @@ Tap **SETTINGS** in the top-right corner of the LoRa page, then **RADIO**. Set *
 
 Tap **SEND** on the LoRa page or in a chat to open the keyboard. **OK** sends the text and **Back** cancels the edit. The button between **BACK** and **SEND** shows the channel you send on; tap it for the next one. To reply privately, open the sender from the Meshtastic chat, or select a known peer from the radar. The LoRa settings use the same keyboard for the node name and channel details. Channel keys open masked. Sending is off until you set **SENDING > POWER**. The L2 Pro offers up to 14 dBm on EU868 and 22 dBm on US915. [LoRa channels, presets and direct messages](LORA.md#on-the-lilygo-t-deck-plus)
 
-Press **WAKE** or **BOOT** to toggle pocket mode. To wake from **Power Off**, press **BOOT**. The speaker starts at 85% and the volume setting keeps your chosen level. The battery readout uses cell voltage and a percentage estimate. Insert a FAT-formatted microSD card for detection logs and WiGLE CSV files. GPS-tagged records require a current position fix. `GPS STATUS` reports receiver activity, satellites and fix state.
+Press **WAKE** or **BOOT** to toggle pocket mode. To wake from **Power Off**, press **BOOT**. The speaker starts at 85% and the volume setting keeps your chosen level. The battery readout uses cell voltage and a percentage estimate. Insert a FAT-formatted microSD card for detection logs and WiGLE CSV files. With `field_guide.sqb` on it, **MODE > FIELD GUIDE** opens the [field guide](FAQ.md#whats-the-field-guide). GPS-tagged records require a current position fix. `GPS STATUS` reports receiver activity, satellites and fix state.
 
 ## Hardware
 
