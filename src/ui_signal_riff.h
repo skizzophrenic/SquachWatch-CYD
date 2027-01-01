@@ -771,7 +771,12 @@ bool theaterSeg(TFT_eSPI& t, const DetectionEngine& eng, uint32_t now, uint32_t 
         duck = want ? (duck + st > 1 ? 1 : duck + st) : (duck - st < 0 ? 0 : duck - st);
         s_rowSink = (int)(duck * duck * (3 - 2 * duck) * SY(40) + 0.5f);
     }
-    castRow(t, now, rl.who, rl.react, segT, heads);
+    // The segment's clock waits at HOLD while a film runs. The row's goes on,
+    // or whoever was on his way for popcorn stands in the aisle all night.
+    static uint32_t rowT = 0, rowAt = 0;
+    const uint32_t rowDt = now - rowAt; rowAt = now;
+    if (segT < HOLD) rowT = segT; else if (rowDt < 400) rowT += rowDt;
+    castRow(t, now, rl.who, rl.react, rowT, heads);
     s_rowSink = 0;
     char crawl[112]; snprintf(crawl, sizeof crawl, isGame ? "# SQUACHWATCH THEATER  # %s  # YOU PICK WHAT HAPPENS  # " SHOW_K_BAR " FOR THE REMOTE  " : "# SQUACHWATCH THEATER  # %s  # " SHOW_K_REMOTE " FOR THE REMOTE  ", Theater::title());
     strip(t, eng, now, "THEATER", crawl, C_YEL);
