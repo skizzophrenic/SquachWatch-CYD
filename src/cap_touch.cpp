@@ -55,13 +55,11 @@ bool read(uint16_t& x, uint16_t& y) {
     uint8_t xl = Wire.read();
     uint8_t yh = Wire.read();
     uint8_t yl = Wire.read();
-#if defined(WS_S3_35)
-    // 0 = finger up; more than 2 is not a touch count on this chip, it is a
-    // bad read (all ones on a bus error) and would be a phantom tap.
-    if (fingerNum == 0 || (fingerNum & 0x0F) > 2) return false;
-#else
-    if (fingerNum == 0) return false;
-#endif
+    if (ADDR == 0x38) {
+        // FT6336 TD_STATUS: the low nibble holds zero, one or two contacts.
+        const uint8_t contacts = fingerNum & 0x0F;
+        if (contacts == 0 || contacts > 2) return false;
+    } else if (fingerNum == 0) return false;
 
     x = ((uint16_t)(xh & 0x0F) << 8) | xl;
     y = ((uint16_t)(yh & 0x0F) << 8) | yl;

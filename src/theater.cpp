@@ -27,6 +27,7 @@
 #endif
 #if SQW_THEATER_JPEG
 #include <JPEGDEC.h>
+#include <atomic>
 #include <new>
 #include "frame_push.h"   // SQW_FILM16: the picture goes to the push in full colour
 #else
@@ -47,6 +48,17 @@ namespace {
 struct Bus { Bus() { FramePush::busWant(); FramePush::busLock(); } ~Bus() { FramePush::busUnlock(); } };
 #else
 struct Bus { };
+#endif
+
+#if SQW_THEATER_JPEG
+// Protect the shared pairs while copying them; SD work and logging stay outside.
+portMUX_TYPE s_reelMux = portMUX_INITIALIZER_UNLOCKED;
+struct ReelGuard {
+    ReelGuard() { portENTER_CRITICAL(&s_reelMux); }
+    ~ReelGuard() { portEXIT_CRITICAL(&s_reelMux); }
+};
+#else
+struct ReelGuard {};
 #endif
 
 constexpr uint32_t MAGIC = 0x4C525153u;   // "SQRL"
@@ -76,11 +88,17 @@ uint32_t s_cur = 0, s_curOff = 0, s_lastOff = 0;
 int32_t  s_lastI = -1;
 // A game reel jumps about: where the clip it jumped to starts (its frame,
 // and where that frame is in the file), so reading on starts there and not
-// from the top. s_hintOff 0: none.
-volatile uint32_t s_hintI = 0, s_hintOff = 0;
+// from the top. An offset of zero means no hint.
+struct SeekHint { uint32_t frame, offset; };
+SeekHint s_hint{};
+SeekHint hintGet() { ReelGuard lock; return s_hint; }
+void hintSet(uint32_t frame, uint32_t offset) {
+    ReelGuard lock;
+    s_hint = {frame, offset};
+}
 inline void hintSeek(uint32_t i) {
-    const uint32_t hi = s_hintI, ho = s_hintOff;
-    if (ho && hi <= i && (s_cur > i || s_cur < hi)) { s_cur = hi; s_curOff = ho; }
+    const SeekHint h = hintGet();
+    if (h.offset && h.frame <= i && (s_cur > i || s_cur < h.frame)) { s_cur = h.frame; s_curOff = h.offset; }
 }
 Riff*    s_riff = nullptr;
 // The riff file's CLEAR spans (film ms): the back row ducks for them.
@@ -288,7 +306,7 @@ uint8_t  s_gremN = 0;
 bool     s_gspots = false;
 GameNode s_gnode;
 char     s_gpath[96] = "";
-void gameFree() { free(s_gi); s_gi = nullptr; s_gn = 0; s_gat = -1; s_gEnds = 0; s_gflags = 0; s_gheat = 0; s_ghist.at = -1; s_gpath[0] = 0; s_hintOff = 0; s_gremN = 0; s_gspots = false; }
+void gameFree() { free(s_gi); s_gi = nullptr; s_gn = 0; s_gat = -1; s_gEnds = 0; s_gflags = 0; s_gheat = 0; s_ghist.at = -1; s_gpath[0] = 0; hintSet(0, 0); s_gremN = 0; s_gspots = false; }
 void loadGame(const char* path) {
     gameFree();
     int n = 0;
@@ -397,10 +415,24 @@ int      s_front = 0, s_prev = 1, s_tgt = 2;   // on screen, the one before, the
 volatile int32_t s_frontI = -1;        // its film frame
 volatile int32_t s_backI = -1;         // the other picture's frame, once ready
 volatile int32_t s_want = -1;          // the frame the task is making
-volatile bool    s_busy = false;
+// Publishes the worker's writes before the loop reuses its picture/file state.
+std::atomic<bool> s_busy{false};
 volatile bool    s_jbad = false;       // the reel stopped reading
 TaskHandle_t     s_jtask = nullptr;
-uint32_t s_jsumD = 0, s_jn = 0, s_jat = 0;
+struct JpegStats { uint32_t us, frames; };
+JpegStats s_jstats{};
+uint32_t s_jat = 0;
+void jpegStatsAdd(uint32_t us) {
+    ReelGuard lock;
+    s_jstats.us += us;
+    s_jstats.frames++;
+}
+JpegStats jpegStatsTake() {
+    ReelGuard lock;
+    const JpegStats result = s_jstats;
+    s_jstats = {};
+    return result;
+}
 // RGB565 to dithered RGB332: each channel's bits for each of the 16 Bayer
 // cells (2 KB), three looks and two ORs a pixel.
 uint8_t s_lr[16][32], s_lg[16][64], s_lb[16][32];
@@ -485,17 +517,26 @@ void jpegTask(void*) {
         if (i < 0) { s_busy = false; continue; }
         const uint32_t t0 = micros();
         const bool ok = makeFrame((uint32_t)i, s_jpic[s_tgt]);
-        if (ok) { s_backI = i; s_jsumD += micros() - t0; s_jn++; }
+        if (ok) { s_backI = i; jpegStatsAdd(micros() - t0); }
         else s_jbad = true;
         s_busy = false;
+        // A notification for the next frame may already be pending. Block
+        // even then, so continuous playback leaves CPU0's idle/watchdog task
+        // time to run, as the soundtrack's card worker does between reads.
+        vTaskDelay(1);
     }
 }
-// Waits for the task to put the reel down (close(), a new reel).
-void jpegIdle() { for (int k = 0; k < 400 && s_busy; k++) vTaskDelay(1); }
+// A slow card is not permission to close a live file or free a live picture.
+// Keep yielding until the worker has actually put the reel down. Never wait
+// while holding the card/panel bus: the worker may need it to finish a read.
+void jpegIdle() { while (s_busy.load(std::memory_order_acquire)) vTaskDelay(1); }
 bool jpegStart() {
     const uint32_t pic = (uint32_t)s_w * s_h;
     if (pic > s_jpicCap) {
         jpegIdle();
+        // The push task can still hold an RGB565 picture after the decoder
+        // finishes; owning the bus alone does not mean that push has ended.
+        FramePush::asyncWait();
         for (int k = 0; k < 3; k++) { free(s_jpic[k]); s_jpic[k] = nullptr; }
         s_jpicCap = 0;
         for (int k = 0; k < 3; k++) if (!(s_jpic[k] = heap_caps_malloc((size_t)pic * PXB, MALLOC_CAP_SPIRAM))) return false;
@@ -535,7 +576,9 @@ const uint16_t* picture16() {
 
 void close() {
 #if SQW_THEATER_JPEG
-    jpegIdle(); s_frontI = s_backI = -1; s_jbad = false;
+    jpegIdle();
+    FramePush::asyncWait();
+    s_frontI = s_backI = -1; s_jbad = false;
 #endif
     free(s_cap); s_cap = nullptr; s_capHave = 0;
     if (s_fd >= 0) { Bus bus; ::close(s_fd); s_fd = -1; }
@@ -798,9 +841,9 @@ bool gameGive(int f) {
     if (f <= 0 || f >= 32 || (s_gflags >> f & 1)) return false;
     s_gflags |= 1u << f;
     if (s_gat >= 0) {   // its choices again, with the new flag (where the film is reading stays put)
-        const uint32_t hi = s_hintI, ho = s_hintOff; const int at = s_gat;
+        const SeekHint hint = hintGet(); const int at = s_gat;
         gameGo(at, false);
-        s_hintI = hi; s_hintOff = ho;
+        hintSet(hint.frame, hint.offset);
     }
     return true;
 }
@@ -871,7 +914,7 @@ bool gameGo(int k, bool enter) {
         depth++; const bool ok = gameGo(checkTo, true); depth--; return ok;
     }
     s_gat = k;
-    s_hintOff = 0; s_hintI = g.frame; s_hintOff = g.off;
+    hintSet(g.frame, g.off);
     return true;
 }
 bool gamePick(int i) {
@@ -1149,10 +1192,13 @@ bool frame(uint32_t ms, Sink sink, void* ctx, uint8_t* work, size_t workLen) {
         s_usRead = 0;
         if (!SQW_FILM16 && s_frontI >= 0) sink(ctx, 0, 0, s_w, s_h, (const uint8_t*)s_jpic[s_front]);   // full colour: picture16()
         s_us = micros() - t0;
-        if (millis() - s_jat >= 5000 && s_jn) {
-            Serial.printf("[theater] jpeg: %lu us a frame on the other core, %lu new frames in %lu s; on screen %ld of %lu\n", (unsigned long)(s_jsumD / s_jn),
-                          (unsigned long)s_jn, (unsigned long)((millis() - s_jat) / 1000), (long)s_frontI, (unsigned long)i);
-            s_jsumD = 0; s_jn = 0; s_jat = millis();
+        if (millis() - s_jat >= 5000) {
+            const JpegStats stats = jpegStatsTake();
+            if (stats.frames) {
+                Serial.printf("[theater] jpeg: %lu us a frame on the other core, %lu new frames in %lu s; on screen %ld of %lu\n", (unsigned long)(stats.us / stats.frames),
+                              (unsigned long)stats.frames, (unsigned long)((millis() - s_jat) / 1000), (long)s_frontI, (unsigned long)i);
+                s_jat = millis();
+            }
         }
         return true;
     }
