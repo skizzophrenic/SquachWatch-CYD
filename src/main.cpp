@@ -7300,7 +7300,7 @@ static bool boardHasCell(uint32_t now, uint16_t mv) {
     }
     if (!s_cellLook && s_cell.sample(now, mv)) {
         s_cellLook = 1;
-        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) { s_cellLook = 0; s_cell.heard(now, 0); }
+        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) { s_cellLook = 0; s_cell.heard(now, CellGuess::STILL); }
     }
     return s_cell.is == CellGuess::CELL;
 }

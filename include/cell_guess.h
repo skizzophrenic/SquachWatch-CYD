@@ -7,9 +7,14 @@
 // battery sits still. Measured on the 2.8" S3, 2026-12-29: a saw of 45 mV.
 //
 // So: 64 readings, two milliseconds apart, and is there a BEAT in them? Not
-// "do they move", which a radio can do to a tired battery. Three looks that
-// hear the same beat are an empty socket. Plain code, no Arduino:
-// test/cell_guess_test.cpp holds it.
+// "do they move", which a radio can do to a tired battery. Plain code, no
+// Arduino: test/cell_guess_test.cpp holds it.
+//
+// One look is not an answer. On the same S3 with no battery, 2027-01-01, 69
+// looks of 120 heard no beat, because a slow drift lay over it; one of those
+// used to put the lamp on for five minutes. What none of the 120 did was sit
+// still. So a still look means a battery, a beat means none, and a look that
+// moves without a beat is only a small vote, which the next beat outweighs.
 #pragma once
 #include <stdint.h>
 
@@ -17,12 +22,15 @@ struct CellGuess {
     enum Is : uint8_t { ASKING, CELL, EMPTY };
     static constexpr uint8_t  N = 64;
     static constexpr uint16_t LOW_MV = 3980, HIGH_MV = 4340;   // where a charger holds an empty socket, give or take
+    static constexpr uint8_t  STILL = 0, MOVES = 1;           // what beat() says when there is none
+    static constexpr int8_t   SURE = 8, MOST = 16;            // votes: to answer at all, and to change the answer
     Is       is = ASKING;
-    uint8_t  same = 0, last = 0, out = 0;
+    int8_t   votes = 0;                                       // over 0: nothing plugged in
+    uint8_t  seen = STILL, last = 0, still = 0, out = 0;
     uint32_t at = 0;
     bool     looked = false;
 
-    // How many readings one beat takes, or 0 if they have none: how alike the
+    // How many readings one beat takes, or STILL or MOVES: how alike the
     // readings are to themselves a little later. Unlike at half a beat, alike
     // again at a whole one.
     static uint8_t beat(const uint16_t* v, uint8_t n) {
@@ -35,7 +43,7 @@ struct CellGuess {
             return s * n / (n - k);
         };
         const int64_t all = like(0);
-        if (all < 81LL * n) return 0;                  // under 9 mV either way: sitting still
+        if (all < 81LL * n) return STILL;              // under 9 mV either way
         bool dip = false;
         int64_t best = 0;
         uint8_t where = 0;
@@ -44,26 +52,45 @@ struct CellGuess {
             if (!dip) dip = c * 100 < -30 * all;
             else if (c > best) { best = c; where = k; }
         }
-        return best * 2 >= all ? where : 0;
+        return best * 2 >= all ? where : MOVES;
     }
+
+    // The same beat: as long, twice as long or half, give or take. A look can
+    // hear every second one.
+    static bool alike(uint8_t a, uint8_t b) {
+        auto near = [](int x, int y) { return x - y <= 3 && y - x <= 3; };
+        return near(a, b) || near(a, 2 * b) || near(2 * a, b);
+    }
+
+    void plugged() { is = CELL; votes = -MOST; still = out = 0; }
 
     // Every plain reading (two seconds apart). True: take a look and give
     // what beat() says of it to heard().
     bool sample(uint32_t ms, uint16_t mv) {
-        if (mv < 2500) { is = EMPTY; same = 0; return false; }          // the pin just floats
+        if (mv < 2500) { is = EMPTY; votes = MOST; still = out = 0; return false; }   // the pin just floats
         if (mv < LOW_MV || mv > HIGH_MV) {                               // no charger holds it there
-            if (is != EMPTY || ++out >= 3) { is = CELL; same = out = 0; }
+            if (is != EMPTY || ++out >= 3) plugged();
             return false;
         }
         out = 0;
-        const uint32_t wait = is == ASKING || same ? 0 : is == EMPTY ? 20000UL : 300000UL;
+        // Again at once while there is any doubt.
+        const bool soon = is == ASKING || seen > MOVES || still || (is == EMPTY ? votes < SURE : votes > -SURE);
+        const uint32_t wait = soon ? 0 : is == CELL && seen == STILL ? 300000UL : 20000UL;
         return !looked || ms - at >= wait;
     }
     void heard(uint32_t ms, uint8_t b) {
-        at = ms; looked = true;
-        if (!b) { is = CELL; same = 0; return; }
-        const bool alike = same && b + 2 >= last && b <= last + 2;
-        same = alike ? (uint8_t)(same + 1) : 1; last = b;
-        if (same >= (is == CELL ? 5 : 3)) { is = EMPTY; same = 0; }
+        at = ms; looked = true; seen = b;
+        if (b == STILL) {
+            if (is != EMPTY || ++still >= 2) plugged();
+            return;
+        }
+        still = 0;
+        const bool same = b > MOVES && last && alike(b, last);
+        if (b > MOVES) last = b;
+        votes = (int8_t)(votes + (same ? 4 : -1));
+        if (votes > MOST) votes = MOST;
+        if (votes < -MOST) votes = -MOST;
+        if (votes >= (is == CELL ? MOST : SURE)) is = EMPTY;
+        else if (votes <= (is == EMPTY ? -MOST : -SURE)) is = CELL;
     }
 };
