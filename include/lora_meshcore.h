@@ -160,6 +160,10 @@ uint16_t buildPathReturn(const uint8_t secret[32], uint8_t destHash, uint8_t our
 // The receipt for a DM that came direct: a bare ACK, by flood (we keep no
 // path to answer along).
 uint16_t buildAck(const uint8_t ack[6], uint8_t* f);
+// How many bytes of its key each repeater adds to a flood we start (1-3;
+// MeshCore's "path hash mode" + 1). Every builder here uses it. 1 by default.
+void    setFloodHashSize(uint8_t n);
+uint8_t floodHashSize();
 // Our advert by flood: public key, timestamp, Ed25519 signature over the
 // three, app data = flags 0x81 (a chat node, with a name) and the name.
 uint16_t buildAdvert(const uint8_t pub[32], const uint8_t prv[64], uint32_t stamp, const char* name, uint8_t* f);

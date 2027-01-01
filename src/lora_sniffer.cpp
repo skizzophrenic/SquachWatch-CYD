@@ -995,6 +995,7 @@ void forgetNames() {
 static void wanHook(const LoRaWAN::Decoded& d, const Packet& pk, uint32_t now);   // with takeOperatorHit, below
 
 bool begin() {
+    MeshCore::setFloodHashSize(Settings::loraPathHash());   // PATH HASH (#255)
     s_lock = xSemaphoreCreateMutex();
     // Before the radio, like the channel keys below: the names are the
     // decoders', and the radio task is not running yet to race this.

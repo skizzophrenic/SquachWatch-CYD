@@ -242,6 +242,15 @@ int main() {
         const uint16_t an = buildAck(ack6, f);
         memset(&pk, 0, sizeof pk); memcpy(pk.data, f, an); pk.len = (uint8_t)an;
         ck("a bare ACK decodes with its four bytes", decode(pk, d) && d.f.type == TYPE_ACK && !memcmp(d.ackCrc, ack, 4));
+        // PATH HASH (#255): a flood we start asks for 2-byte hashes in its
+        // path-length byte, and still decodes with no hops in it.
+        setFloodHashSize(2);
+        const uint16_t a2 = buildAck(ack6, f);
+        memset(&pk, 0, sizeof pk); memcpy(pk.data, f, a2); pk.len = (uint8_t)a2;
+        ck("PATH HASH 2: the flood says 2-byte hashes, no hops", f[1] == 0x40 && decode(pk, d) && d.f.hashSize == 2 && d.f.type == TYPE_ACK);
+        setFloodHashSize(9);
+        ck("PATH HASH out of range is 1", floodHashSize() == 1);
+        setFloodHashSize(1);
     }
 
     suite("Our advert");

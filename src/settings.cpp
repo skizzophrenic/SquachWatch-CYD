@@ -287,6 +287,7 @@ static bool     s_loraAnnounce = true;
 static uint8_t  s_loraDetect   = 0;   // ON
 static bool     s_loraAlerts   = true;
 static uint8_t  s_loraHops     = 3;
+static uint8_t  s_loraPathHash = 1;
 static bool     s_loraMsgSnd   = true;
 static bool     s_loraSaveCh   = true;
 static uint8_t  s_loraLook     = 0;   // FANCY
@@ -642,6 +643,8 @@ bool loraAlerts()       { return s_loraAlerts; }
 void toggleLoraAlerts() { s_loraAlerts = !s_loraAlerts; s_prefs.putBool("loraAlrt", s_loraAlerts); }
 uint8_t loraHops() { return s_loraHops; }
 void cycleLoraHops() { s_loraHops = (uint8_t)(s_loraHops >= 7 ? 1 : s_loraHops + 1); s_prefs.putUChar("loraHops", s_loraHops); }
+uint8_t loraPathHash() { return s_loraPathHash; }
+void cycleLoraPathHash() { s_loraPathHash = (uint8_t)(s_loraPathHash >= 3 ? 1 : s_loraPathHash + 1); s_prefs.putUChar("loraPathHash", s_loraPathHash); }
 bool loraMsgSound()       { return s_loraMsgSnd; }
 void toggleLoraMsgSound() { s_loraMsgSnd = !s_loraMsgSnd; s_prefs.putBool("loraMsgSnd", s_loraMsgSnd); }
 uint8_t loraLook() { return s_loraLook; }
@@ -941,6 +944,8 @@ void load() {
     s_loraAlerts   = s_prefs.getBool("loraAlrt", true);
     s_loraHops     = s_prefs.getUChar("loraHops", 3);
     if (s_loraHops < 1 || s_loraHops > 7) s_loraHops = 3;
+    s_loraPathHash = s_prefs.getUChar("loraPathHash", 1);
+    if (s_loraPathHash < 1 || s_loraPathHash > 3) s_loraPathHash = 1;
     s_loraMsgSnd   = s_prefs.getBool("loraMsgSnd", true);
     s_loraSaveCh   = s_prefs.getBool("loraSaveCh", true);
     s_loraLook     = s_prefs.getUChar("loraLook", 0);
