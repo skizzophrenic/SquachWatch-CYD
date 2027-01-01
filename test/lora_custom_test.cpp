@@ -53,6 +53,11 @@ int main() {
        c.freqHz == 920125000u && c.bwKhz10 == 2500 && c.sf == 9 && c.cr == 5);
     ck("TW: the old EU frequency is rejected",
        !parseCustom("869.525", c, why, sizeof why) && strstr(why, "920-925"));
+    setRegion(REGION_JP);
+    ck("JP: 920.5-923.5 MHz only (#192)", parseCustom("923.375", c, why, sizeof why) &&
+       !parseCustom("920.4", c, why, sizeof why) && !parseCustom("923.6", c, why, sizeof why) && strstr(why, "920.5-923.5"));
+    ck("JP: LongFast at 923.375, Meshtastic only", regionName() && !strcmp(regionName(), "JP 920") &&
+       profileCount() == 1 && profile(0).freqHz == 923375000u && profile(0).hint == Proto::MESHTASTIC);
 
     suite("The rows CUSTOM adds (US 915)");
     setRegion(REGION_US);

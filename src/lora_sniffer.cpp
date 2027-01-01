@@ -1085,8 +1085,9 @@ bool begin() {
             for (const char* a : AMERICAS) if (z && strncmp(z, a, strlen(a)) == 0) { r = 2; break; }
             for (const char* a : ANZ)      if (z && strncmp(z, a, strlen(a)) == 0) { r = 3; break; }
             if (z && strcmp(z, "TAIWAN") == 0) r = Settings::LORA_REGION_TW;
+            if (z && strcmp(z, "JAPAN") == 0)  r = Settings::LORA_REGION_JP;
         }
-        setRegion(r == Settings::LORA_REGION_TW ? REGION_TW : r == 2 ? REGION_US : r == 3 ? REGION_AU : REGION_EU);
+        setRegion(r == Settings::LORA_REGION_JP ? REGION_JP : r == Settings::LORA_REGION_TW ? REGION_TW : r == 2 ? REGION_US : r == 3 ? REGION_AU : REGION_EU);
         Serial.printf("[lora] band plan %s (%s)\n", regionName(), Settings::loraRegion() == 0 ? "from the time zone" : "set by LORA REGION");
     }
     uint64_t mask = 0;
@@ -1322,6 +1323,7 @@ static const int8_t EU_MESH_DBM_MAX = 14;  // Seeed Wio Tracker L2 Pro EU868 spe
 #else
 static const int8_t EU_MESH_DBM_MAX = 22;
 #endif
+static const int8_t JP_DBM_MAX = 13;       // Meshtastic's JP plan (RDEF(JP, ..., 13, ...))
 
 // The sniffer parked, the preset applied, the frame out, and back to whatever
 // the radio was doing.
@@ -1408,6 +1410,7 @@ bool sendText(Proto p, const char* name, const char* text, int8_t dbm, int16_t c
     if (!meshProfile(p, idx)) return false;
     const Profile& prof = profile(idx);
     if (prof.group == PG_MESH_EU && dbm > EU_MESH_DBM_MAX) dbm = EU_MESH_DBM_MAX;
+    if (region() == REGION_JP && dbm > JP_DBM_MAX) dbm = JP_DBM_MAX;   // Japan: 13 dBm (#192)
     // Which channel: the default when none is named, else exactly the one
     // named -- or nothing at all (see the header).
     const char* primary = presetChannel(prof);
@@ -1472,6 +1475,7 @@ static void dmTick(uint32_t now) {
     const Profile& prof = profile(idx);
     int8_t dbm = (int8_t)Settings::loraTxDbm();
     if (prof.group == PG_MESH_EU && dbm > EU_MESH_DBM_MAX) dbm = EU_MESH_DBM_MAX;
+    if (region() == REGION_JP && dbm > JP_DBM_MAX) dbm = JP_DBM_MAX;   // Japan: 13 dBm (#192)
     const uint32_t me = myMeshtasticNum();
     for (int k = 0; k < 2; k++) {
         Dm::Out o;
@@ -1582,6 +1586,7 @@ static void mcTick(uint32_t now) {
     const Profile& prof = profile(idx);
     int8_t dbm = (int8_t)Settings::loraTxDbm();
     if (prof.group == PG_MESH_EU && dbm > EU_MESH_DBM_MAX) dbm = EU_MESH_DBM_MAX;
+    if (region() == REGION_JP && dbm > JP_DBM_MAX) dbm = JP_DBM_MAX;   // Japan: 13 dBm (#192)
     const char* name = MyName::longName(Settings::loraName(), Squachy::nickname());
     for (int k = 0; k < 2; k++) {
         McDm::Out o;
@@ -2770,7 +2775,8 @@ bool console(const char* line) {
         if (strcasecmp(v, "AUTO") == 0) r = 0; else if (strcasecmp(v, "EU") == 0) r = 1; else if (strcasecmp(v, "US") == 0) r = 2;
         else if (strcasecmp(v, "AU") == 0) r = 3;
         else if (strcasecmp(v, "TW") == 0) r = Settings::LORA_REGION_TW;
-        if (r == 255) { Serial.printf("[lora] band plan %s; LORA REGION AUTO|EU|US|AU|TW (restarts)\n", regionName()); return true; }
+        else if (strcasecmp(v, "JP") == 0) r = Settings::LORA_REGION_JP;
+        if (r == 255) { Serial.printf("[lora] band plan %s; LORA REGION AUTO|EU|US|AU|TW|JP (restarts)\n", regionName()); return true; }
         Settings::setLoraRegion(r);
         Serial.println("[lora] band plan saved; restarting to apply");
         delay(200);

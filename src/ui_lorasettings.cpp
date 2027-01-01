@@ -113,8 +113,8 @@ void radioWords(const Lora::Profile& p, char* out, size_t cap) {
     snprintf(out, cap, "%s MHz SF%u %s", mhz, (unsigned)p.sf, bw);
 }
 const char* presetName(const Lora::Profile& p) { return strncmp(p.name, "MT ", 3) == 0 ? p.name + 3 : p.name; }
-const char* const REGIONS[] = { "AUTO", "EUROPE", "AMERICAS", "AUSTRALIA", "TAIWAN" };
-const char* regionWord(uint8_t g) { return REGIONS[g < 5 ? g : 0]; }
+const char* const REGIONS[] = { "AUTO", "EUROPE", "AMERICAS", "AUSTRALIA", "TAIWAN", "JAPAN" };
+const char* regionWord(uint8_t g) { return REGIONS[g < 6 ? g : 0]; }
 
 void build() {
     s_n = 0;
@@ -305,8 +305,8 @@ uint8_t choices(Choice* c, uint8_t cap) {
             break;
         }
         case REGION:
-            for (uint8_t i = 0; i < 5; i++) {
-                static const char* const S[5] = { "BY TIME ZONE", "868 MHz", "915 MHz", "915 MHz, + NZ", "920 MHz" };
+            for (uint8_t i = 0; i < 6; i++) {
+                static const char* const S[6] = { "BY TIME ZONE", "868 MHz", "915 MHz", "915 MHz, + NZ", "920 MHz", "921-923 MHz" };
                 one(regionWord(i), S[i], Settings::loraRegion() == i);
             }
             break;

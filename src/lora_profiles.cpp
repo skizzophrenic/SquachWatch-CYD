@@ -160,6 +160,14 @@ static const Profile PROFILES_TW[] = {
     { "MT MediumFast", 920125000, 2500, 9, 5, 0x2B, 16, PF_CRC, 0, Proto::MESHTASTIC, PG_MESH_US },
 };
 
+// Japan (upstream issue #192): Meshtastic's JP plan is 920.5-923.5 MHz at
+// 13 dBm (RadioInterface.cpp's RDEF(JP, ...)); LongFast's slot there is
+// djb2("LongFast") % 12 = 11: 920.5 + 0.125 + 11 x 0.25 = 923.375 MHz.
+// Meshtastic only, like Taiwan: MeshCore has no Japan preset to match.
+static const Profile PROFILES_JP[] = {
+    { "MT LongFast", 923375000, 2500, 11, 5, 0x2B, 16, PF_CRC, 0, Proto::MESHTASTIC, PG_MESH_US },
+};
+
 static const Profile* s_tab = PROFILES_EU;
 static uint8_t        s_n   = (uint8_t)(sizeof(PROFILES_EU) / sizeof(PROFILES_EU[0]));
 static uint8_t        s_region = REGION_EU;
@@ -174,10 +182,11 @@ static int16_t s_cuIdx[2]  = { -1, -1 };
 static uint8_t s_cuBase[2] = { 0, 0 };
 
 void setRegion(uint8_t r) {
-    s_region = (r == REGION_US || r == REGION_AU || r == REGION_TW) ? r : (uint8_t)REGION_EU;
+    s_region = (r == REGION_US || r == REGION_AU || r == REGION_TW || r == REGION_JP) ? r : (uint8_t)REGION_EU;
     if (s_region == REGION_US)      { s_tab = PROFILES_US; s_n = (uint8_t)(sizeof(PROFILES_US) / sizeof(PROFILES_US[0])); }
     else if (s_region == REGION_AU) { s_tab = PROFILES_AU; s_n = (uint8_t)(sizeof(PROFILES_AU) / sizeof(PROFILES_AU[0])); }
     else if (s_region == REGION_TW) { s_tab = PROFILES_TW; s_n = (uint8_t)(sizeof(PROFILES_TW) / sizeof(PROFILES_TW[0])); }
+    else if (s_region == REGION_JP) { s_tab = PROFILES_JP; s_n = (uint8_t)(sizeof(PROFILES_JP) / sizeof(PROFILES_JP[0])); }
     else                            { s_tab = PROFILES_EU; s_n = (uint8_t)(sizeof(PROFILES_EU) / sizeof(PROFILES_EU[0])); }
     s_cuN = 0; s_cuIdx[0] = s_cuIdx[1] = -1;   // made from the old table: set again after this
 }
@@ -187,6 +196,7 @@ const char* regionName() {
         case REGION_US: return "US 915";
         case REGION_AU: return "AU 915";
         case REGION_TW: return "TW 920";
+        case REGION_JP: return "JP 920";
         default: return "EU 868";
     }
 }
@@ -225,6 +235,7 @@ bool parseCustom(const char* s, Custom& out, char* why, size_t cap) {
     const Band b = s_region == REGION_US ? Band{ 902000000u, 928000000u, "US 915 IS 902-928 MHz" }
                  : s_region == REGION_AU ? Band{ 915000000u, 928000000u, "AU 915 IS 915-928 MHz" }
                  : s_region == REGION_TW ? Band{ 920000000u, 925000000u, "TW 920 IS 920-925 MHz" }
+                 : s_region == REGION_JP ? Band{ 920500000u, 923500000u, "JP 920 IS 920.5-923.5 MHz" }
                  :                         Band{ 863000000u, 870000000u, "EU 868 IS 863-870 MHz" };
     if (hz < b.lo || hz > b.hi) return fail(b.say);
     out.freqHz = hz;
