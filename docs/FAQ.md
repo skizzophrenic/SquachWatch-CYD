@@ -25,6 +25,7 @@ Just want to flash a board and go? **[Open the web flasher](https://squachwatch.
 - [What's with the Sasquach on the screen?](#whats-with-the-sasquach-on-the-screen)
 - [What's NEWSROOM?](#whats-newsroom)
 - [Movies and games from an SD card?](#movies-and-games-from-an-sd-card)
+- [What's the FIELD GUIDE?](#whats-the-field-guide)
 - [Is this legal?](#is-this-legal)
 - [Bugs, contributing and the license](#bugs-contributing-and-the-license)
 
@@ -369,6 +370,22 @@ Yes, on boards with NEWSROOM and a microSD slot: that's **SquachWatch Theater**,
 **It says NO SD CARD or the list is empty.** Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 with a tool like Rufus (that erases the card). The `theater` folder belongs at the top of the card. If unzipping put it inside another folder, the board looks one folder down too (the release after v1.56.0); before that, move it up yourself. No NEWSROOM at all on a classic CYD? It's still on the old layout: run MOVE + UPDATE from Settings, one time.
 
 **Can I make my own?** Yes: `tools/theater/` has the scripts that turn a video into a reel, its audio into a soundtrack, and a story into a game. The web emulator has no card, so test on the board. **Stuck in a game?** Tap **TV** on the strip at the bottom for the remote, then NEWSROOM.
+
+## What's the FIELD GUIDE?
+
+A book on the SD card for when you're in a jam (**BETA**, new in v2.0). Lost, no power, a pan on fire, a flat tire, a tornado warning, a tracker in your bag, no internet, a board that won't flash. It asks a short question, you tap yes or no, and it gives you the next thing to do. It also ties knots for you, finds north from the sun, converts units, reads resistors, and shows what's inside an AirTag and a doorbell. None of it needs WiFi or a phone.
+
+**Which boards?** The 2.8" CYD (ESP32-2432S028R), in all four of its builds. Others after v2.0.
+
+**How do I get it?** Download `field_guide.sqb` (12 MB) with the flasher's FIELD GUIDE button or from the [v2.0.0 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v2.0.0). Copy that one file to the top of a FAT32 card, or into the `theater` folder if the movies are on there. Don't rename it. Put the card in and restart. Then it's **MODE > FIELD GUIDE**.
+
+**I don't see the button.** It only shows up when the board finds the file, so check the card first. Cards over 32 GB come formatted exFAT, which the board can't read: format it FAT32 (that erases the card). Cheap no-name cards and the ones given away at conferences fail a lot, so try another one.
+
+**Whose advice is it?** Not ours. Every page names who it came from (the National Weather Service, the CDC, the National Park Service, the U.S. Army's survival book and so on), and **WHO SAYS SO?** tells you where to read the original. We put it into short words that fit the screen. They didn't write those words or approve them. A few pages are plain know-how and say so.
+
+**Is there first aid in it?** No. For that, call for help, and take a real class when you have a free Saturday.
+
+**Will alerts still come through?** Yes. An alert opens over the page, and closing it puts you back where you were.
 
 ## Is this legal?
 

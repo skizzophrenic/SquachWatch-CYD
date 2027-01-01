@@ -401,6 +401,7 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
     <div id="clockRow"><h3>SET THE CLOCK</h3><p>Sends this computer's time and time zone to the board. A fresh install does it by itself.</p><button type="button" id="clockBtn">SET TIME &amp; ZONE</button><p class="result" id="clockResult" aria-live="polite"></p></div>
     <div id="packRow"><h3>ART PACKS</h3><p id="packDesc"></p><button type="button" id="packBtn">ADD ART PACKS</button><p class="result" id="packResult" aria-live="polite"></p></div>
     <div id="moviePackRow" hidden><h3>MOVIE NIGHT</h3><p id="moviePackDesc">Films and games for NEWSROOM. Unzip onto a microSD card with a card reader. Needs v1.56.0 or newer.</p><div class="row"><a class="btn" id="moviePackSmall" href="#" target="_blank" rel="noopener">GET THE FILMS</a><a class="btn" id="moviePackHd" href="#" target="_blank" rel="noopener">GET THE HD FILMS</a></div></div>
+    <div id="guideRow" hidden><h3>FIELD GUIDE</h3><p>A book for when you're in a jam (BETA). Copy this one file onto a microSD card, restart, and it's under MODE. Needs v2.0 or newer.</p><div class="row"><a class="btn" id="guideFile" href="#" target="_blank" rel="noopener">GET THE GUIDE</a></div></div>
     <div id="wigleRow"><h3>WARDRIVE LOG</h3><p>With WARDRIVE on, this board keeps its log inside. This saves it as a file for WiGLE.</p><button type="button" id="wigleBtn">GET MY LOG</button><p class="result" id="wigleResult" aria-live="polite"></p></div>
     <div id="wigleUpRow"><h3>SEND IT TO WIGLE</h3><p>Sends wardrive files to your WiGLE account, or gives your board your key so it uploads by itself.</p><button type="button" id="wigleUpBtn" aria-expanded="false" aria-controls="wiglePanel">UPLOAD TO WIGLE</button>
       <div class="wigle-panel" id="wiglePanel" hidden>
@@ -1036,6 +1037,11 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
   document.getElementById('moviePackSmall').href = base + 'squachwatch_theater_pack.zip';
   document.getElementById('moviePackHd').href = base + 'squachwatch_theater_hd_pack.zip';
   document.getElementById('moviePackRow').dataset.ready = '1';
+  // The field guide: one file on the same kind of release. Blank keeps its row hidden.
+  var GUIDE_TAG = '';
+  if (!GUIDE_TAG) return;
+  document.getElementById('guideFile').href = 'https://github.com/skizzophrenic/SquachWatch-CYD/releases/download/' + GUIDE_TAG + '/field_guide.sqb';
+  document.getElementById('guideRow').dataset.ready = '1';
 })();
 
 (function () {
@@ -2115,6 +2121,10 @@ ewt-install-dialog,ewt-no-port-picked-dialog{--md-sys-color-primary:#00fff5;--md
                                    : 'Puts ALLEY CAT and friends on the board\'s SD card over this cable. Card in, no card reader needed.';
     var mp = document.getElementById('moviePackRow');
     if (mp && mp.dataset.ready === '1') { mp.hidden = !(any && card); show('moviePackSmall', !hd); show('moviePackHd', hd !== false); }
+    // The boards built with SQW_GUIDE in platformio.ini. Keep them in step.
+    var guide = !SQ.chosen || /^cyd(-std|-ili9341|-ili9341-fast)?-next$/.test(env || '');
+    var gr = document.getElementById('guideRow');
+    if (gr && gr.dataset.ready === '1') gr.hidden = !(any && guide);
     show('wigleRow', any && wdInside);
     show('wigleUpRow', any && wardrive);
     var tf = document.getElementById('toolsFor');

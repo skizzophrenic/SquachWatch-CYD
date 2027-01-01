@@ -1070,6 +1070,19 @@
       document.getElementById('moviePackRow').dataset.ready = '1';
     })();
     </script>
+    <div class="identify-row" id="guideRow" hidden>
+      <a class="identify-btn identify-link" id="guideFile" href="#" target="_blank" rel="noopener">[ FIELD GUIDE ]</a>
+      <p class="tool-desc">A book for when you're in a jam (BETA). Copy this one file onto a microSD card, restart, and it's under MODE. Needs v2.0+.</p>
+    </div>
+    <script>
+    // The field guide: one file on a release, like the movie packs. Blank keeps its row hidden.
+    (function () {
+      var GUIDE_TAG = '';
+      if (!GUIDE_TAG) return;
+      document.getElementById('guideFile').href = 'https://github.com/skizzophrenic/SquachWatch-CYD/releases/download/' + GUIDE_TAG + '/field_guide.sqb';
+      document.getElementById('guideRow').dataset.ready = '1';
+    })();
+    </script>
     <div class="identify-row" id="wigleRow">
       <button id="wigleBtn" class="identify-btn">[ DOWNLOAD WIGLE FILE ]</button>
       <p class="tool-desc">With WARDRIVE on, this board keeps its log inside: this saves it as a file for WiGLE.</p>
@@ -2855,6 +2868,10 @@
                                    : 'Puts the art packs (ALLEY CAT and friends) on the board\'s SD card over this cable. Card in, no card reader needed.';
     var mp = document.getElementById('moviePackRow');
     if (mp && mp.dataset.ready === '1') { mp.hidden = !(any && card); show('moviePackSmall', !hd); show('moviePackHd', hd); }
+    // The boards built with SQW_GUIDE in platformio.ini. Keep them in step.
+    var guide = /^cyd(-std|-ili9341|-ili9341-fast)?-next$/.test(env || '');
+    var gr = document.getElementById('guideRow');
+    if (gr && gr.dataset.ready === '1') gr.hidden = !(any && guide);
     show('wigleRow', any && wdInside);
     show('wigleUpRow', any && wardrive);
     var tf = document.getElementById('toolsFor');

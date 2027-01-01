@@ -610,6 +610,28 @@ is not in the old two-slot build a classic CYD uses only to make the
 [move to the new layout](#more-room-on-the-classic-boards-v1540); once the
 board is on the new layout, MODE finds it.
 
+### Field guide
+
+<p align="center">
+  <img src="docs/field-guide.png" width="656"
+       alt="Four pages of the field guide on a 2.8 inch CYD: the front page with OUTDOORS, HOUSE, CAR, WEATHER, SPY STUFF, TECH, WORKSHOP and GET READY; I FOUND A TRACKER asking if you feel safe right now; a figure eight loop tying itself; and the night sky with the North Star marked">
+</p>
+
+**BETA, on the 2.8" CYD.** A book on the SD card for when you're in a jam:
+outdoors, the house, the car, the weather, trackers, the internet, a board that
+won't flash. It asks a short question, you tap yes or no, and it gives you the
+next thing to do. There are knots that tie themselves, a compass that uses the
+sun, a unit converter, packing lists you can tick off, and a look inside an
+AirTag and a doorbell. It works with no WiFi and no phone, and alerts still
+come through.
+
+Copy `field_guide.sqb` (12 MB, from the flasher's FIELD GUIDE button or the
+[v2.0.0 release page](https://github.com/skizzophrenic/SquachWatch-CYD/releases/tag/v2.0.0))
+to the top of a FAT32 card, or into its `theater` folder, and restart. **MODE >
+FIELD GUIDE** appears once the board finds it. Every page names whose advice it
+is. We put it in short words; the people it came from didn't write those or
+approve them. [More in the FAQ](docs/FAQ.md#whats-the-field-guide).
+
 ### Human sensing
 
 <p align="center">
