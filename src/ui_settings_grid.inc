@@ -393,7 +393,7 @@ static void status(uint8_t c, char* b, size_t n) {
         case M_DESK:   snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : "TIME AND ALERTS"); return;
         case M_SERIOUS: snprintf(b, n, "%s", s_modeNow == c ? "ON NOW" : Settings::serious() ? "THE COUNTS" : "NO SQUACHY"); return;
         case M_RADIO:  snprintf(b, n, "%s", !GRID_SENSE || (GRID_SPEC && (s_nowMs / 2500) & 1) ? "SPECTRUM" : "HUMAN SENSING"); return;     // what is in there, in turn
-        case M_GUIDE:  snprintf(b, n, "IN A JAM?"); return;
+        case M_GUIDE:  snprintf(b, n, "IN A JAM? (BETA)"); return;
         case R_SENSE:  snprintf(b, n, "FEEL PEOPLE MOVE"); return;
         case R_SPEC:   snprintf(b, n, "SEE THE AIRWAVES"); return;
         case TOOLS: {                                                      // what is in there, a word at a time

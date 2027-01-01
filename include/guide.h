@@ -14,7 +14,7 @@ bool here();                                     // the card had a whole one, la
 void look();                                     // look at the card again: a few ms
 bool open(uint32_t now);                         // to its front page. False: no guide, or no memory to read it with
 void close();
-void tick(TFT_eSPI& t, uint32_t now);            // draws what changed, over what it drew before
+bool tick(TFT_eSPI& t, uint32_t now);            // draws what changed, over what it drew before. True: something did
 bool touch(bool down, int x, int y, uint32_t now);   // every loop. True: BACK off the front page, or the card is gone
 void redraw();                                   // something else has been on the screen
 #if !defined(ESP_PLATFORM)

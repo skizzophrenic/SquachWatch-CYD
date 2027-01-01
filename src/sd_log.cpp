@@ -10,6 +10,9 @@
 #include <SPI.h>
 #include "outfit_pack.h"
 #include "frame_push.h"   // busLock(): the card shares the panel's bus
+#if defined(WIO_TRACKER_L2_PRO)
+#include "wio_l2.h"
+#endif
 
 // sdBusRestore() (sd_log.h): set when the card took the original board's own wire.
 static bool s_ownBus = false;
@@ -176,7 +179,13 @@ bool SdLog::begin(bool early) {
     SD_MMC.setPins(47, 48, 21);
     if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
 #elif defined(WIO_TRACKER_L2_PRO)
-    if (!SD_MMC.setPins(2, 3, 1) || !SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES)) {
+    bool mounted = SD_MMC.setPins(2, 3, 1) && SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES);
+    if (!mounted && WioL2::cardRestart()) {
+        SD_MMC.end();
+        mounted = SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, SD_MAX_FILES);
+        Serial.printf("[sd] a card is in but did not answer; after its power was off for a moment it %s\n", mounted ? "does" : "still does not");
+    }
+    if (!mounted) {
 #elif defined(NMTECH28)
     // SDMMC, one bit wide: CLK 11, CMD 10, D0 9, as the stock firmware's SD
     // test mounts it (SD_MMC.setPins(11, 10, 9), then begin in 1-bit mode).

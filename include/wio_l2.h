@@ -8,6 +8,7 @@ bool begin();
 bool ready();
 void backlight(uint8_t duty);
 void amp(bool on);
+bool cardRestart();          // the card slot's power off and on. False: no card in it
 bool wakePressed(uint32_t now);
 uint16_t batteryMv();
 void sleep();

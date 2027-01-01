@@ -186,6 +186,20 @@ bool wakePressed(uint32_t now) {
     return pressed;
 }
 void amp(bool on) { if (rails) wr(EXIO, 3, on ? POWER | AMP : POWER); }
+// A restart of the board leaves the card's power on, and some cards never answer
+// again after one (a DEF CON badge's 1 GB, 2027-01-01). P02 is the slot's own
+// switch, low with a card in. Its wires are let go first, or they feed the card.
+bool cardRestart() {
+    if (!rails) return false;
+    Wire.beginTransmission(EXIO); Wire.write(0);
+    if (Wire.endTransmission(false) || Wire.requestFrom(EXIO, (uint8_t)1) != 1 || (Wire.read() & 4)) return false;
+    for (uint8_t pin = 1; pin <= 3; pin++) pinMode(pin, INPUT);
+    const bool off = wr(EXIO, 3, POWER & ~SD_POWER);
+    delay(400);
+    const bool on = wr(EXIO, 3, POWER);
+    delay(50);
+    return off && on;
+}
 uint16_t batteryMv() {
     if (!rails) return 0;
     // ADS1115 AIN0, single conversion, +/-4.096 V, 128 SPS, 2:1 divider.

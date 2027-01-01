@@ -685,31 +685,31 @@ int  pages() { return (int)s_h.nPages; }
 bool jump(uint16_t page, uint8_t menu) { if (!s || s->bad) return false; s->deep = 0; push(s_h.home); push(page); s->menu[0] = menu; show(0); return true; }
 #endif
 
-void tick(TFT_eSPI& t, uint32_t now) {
-    if (!s || s->bad) return;
+bool tick(TFT_eSPI& t, uint32_t now) {
+    if (!s || s->bad) return false;
     if (t.width() < 320 || t.height() < 240) {
         // Every page is laid out for a screen on its side.
         static const char* const SAY[] = { "The pages are wide.", "On the home screen, tap the", "round arrow at the top to", "turn it, then come back.", "", "Tap anywhere to leave." };
         const int x = t.width() / 2 - 78; int y = t.height() / 2 - 70; s->upright = true;
         t.fillScreen(Theme::BG); text(t, "TURN ME", t.width() / 2 - 42, y, 2, Theme::CYAN); text(t, "SIDEWAYS", t.width() / 2 - 48, y + 20, 2, Theme::CYAN); y += 52;
         for (const char* q : SAY) { text(t, q, x, y, 1, Theme::WHITE); y += 14; }
-        return;
+        return true;
     }
     s->upright = false;
     if (s->sayUntil && (int32_t)(now - s->sayUntil) >= 0) { s->sayUntil = 0; if (s->anim != 0xFFFF) s->dirty = true; }
     const bool moves = s->anim != 0xFFFF && s->aN > 1;
-    if (s->zmove && !s->dirty && s->page != 0xFFFF) { File f; zoomed(t); return; }      // being dragged about
-    if (s->page != 0xFFFF && !s->dirty && !(moves && (int32_t)(now - s->aNext) >= 0) && !(s->native > 1 && now - s->tickAt >= 120) && s->lit == s->shown && now - s->drawn < 20000) return;
+    if (s->zmove && !s->dirty && s->page != 0xFFFF) { File f; zoomed(t); return true; }      // being dragged about
+    if (s->page != 0xFFFF && !s->dirty && !(moves && (int32_t)(now - s->aNext) >= 0) && !(s->native > 1 && now - s->tickAt >= 120) && s->lit == s->shown && now - s->drawn < 20000) return false;
     File f;
     if (s->page == 0xFFFF) load(now);
-    if (s->bad) return;
+    if (s->bad) return false;
     const uint8_t *ops = s->p + rd16(s->p + 12), *end = s->p + rd16(s->p);
     if (s->dirty || now - s->drawn >= 20000) {   // and once in a while for good measure: the frame is lent out now and then
         s->dirty = false; s->anim = 0xFFFF; s->native = 0; const uint16_t was = s->zoom; s->drawn = s->tickAt = now;
         s->onZoom = false; run(t, ops, end, false, now);
         if (!s->onZoom && was != 0xFFFF) s->zoom = 0xFFFF;                   // off it: the next look starts over
         if ((s->shown = s->lit) >= 0) paint(t, s->lit, true, now);
-        return;
+        return true;
     }
     if (s->lit != s->shown) {
         if (s->shown >= 0) paint(t, s->shown, false, now);
@@ -720,6 +720,7 @@ void tick(TFT_eSPI& t, uint32_t now) {
         const uint16_t over = rd16(s->p + 4);
         if (over != 0xFFFF) { run(t, ops + over, end, false, now); if (s->lit >= 0) paint(t, s->lit, true, now); }
     } else if (s->native > 1 && now - s->tickAt >= 120) { s->tickAt = now; native(t, now); }
+    return true;
 }
 
 // A press is settled when the finger has gone, by where it was just before: a

@@ -923,6 +923,9 @@ static uint8_t*     s_frameB = nullptr;
 // The screen the last pushed frame belonged to. A new one is carried across
 // into the other buffer once (see pushFrame()).
 static int          s_pushedState = -1;
+// A screen that draws only what changes says so here each time it has: the
+// other buffer gets a copy of that frame as well.
+static bool         s_frameKeep = false;
 #endif
 #if defined(NM_CYD_C5) && !defined(WS_C5_35) && !defined(ZLX_ESP32_2)
 // The touch sample pushFrame() takes while the bus is free, for pollTouch().
@@ -10403,8 +10406,8 @@ static inline void pushFrame(int x, int y) {
             // between the two every frame (DIAGNOSTICS' button bar, found on
             // the board 2026-10-03). Once per screen change: the copy is the
             // 13 ms that was too dear every frame.
-            if ((int)state != s_pushedState) {
-                s_pushedState = (int)state;
+            if ((int)state != s_pushedState || s_frameKeep) {
+                s_pushedState = (int)state; s_frameKeep = false;
                 memcpy(frame.buf(), s_frameB, (size_t)frame.bufW() * (size_t)frame.bufH());
             }
             s_pushAccumUs += micros() - t0;
@@ -13499,7 +13502,11 @@ void loop() {
                 goHome();
                 break;
             }
+#if SQW_PUSH_ASYNC
+            s_frameKeep = Guide::tick(*canvas, now);         // it draws only what changes: the other frame needs that too
+#else
             Guide::tick(*canvas, now);
+#endif
             break;
         }
 #endif
