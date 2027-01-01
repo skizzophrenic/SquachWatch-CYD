@@ -47,10 +47,9 @@ class TFT_eSPI;
 #ifndef SQW_ART_PACK
   #define SQW_ART_PACK 0
 #endif
-// Her alley at 1.5x on a 480x320 (fits() below): only the Freenove 3.5in
-// and the emulator carry that code; every other board is 320x240 and keeps
-// the bytes.
-#if !defined(ARDUINO_ARCH_ESP32) || defined(FREENOVE_S3_35) || (defined(TAB5) && !defined(CROWPANEL_P4))
+// Her alley at 1.5x on a 480x320 Freenove 3.5in/4.0in (fits() below).
+// The emulator and Tab5 also carry the scaling code.
+#if !defined(ARDUINO_ARCH_ESP32) || defined(FREENOVE_S3_35) || defined(FREENOVE_S3_40) || (defined(TAB5) && !defined(CROWPANEL_P4))
   #define SQW_ALLEY_BIG 1
 #else
   #define SQW_ALLEY_BIG 0

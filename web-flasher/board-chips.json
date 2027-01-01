@@ -75,6 +75,10 @@
   "chip": "esp32s3",
   "flash": "16MB"
  },
+ "freenove-s3-40": {
+  "chip": "esp32s3",
+  "flash": "16MB"
+ },
  "freenove-s3-40mhz": {
   "chip": "esp32s3",
   "flash": "16MB"
