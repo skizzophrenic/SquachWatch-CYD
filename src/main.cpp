@@ -5094,6 +5094,7 @@ static void enterDesk();
 // pages is entered, so a stale one can never bounce a later BACK.
 static AppState s_backToLora = AppState::CLEAR;
 static void enterLoraChat();
+static void resumeLoraChat();
 static void enterLoraHome();
 static void enterLoraSettings(bool fresh);
 static bool onLoraPage() {
@@ -5167,7 +5168,7 @@ static void enterClear() {
 #endif
         if (to == AppState::LORA_HOME)          { enterLoraHome(); return; }
         if (to == AppState::LORA_SETTINGS)      { enterLoraSettings(false); return; }
-        if (to == AppState::LORA_CHAT)          { enterLoraChat(); return; }
+        if (to == AppState::LORA_CHAT)          { resumeLoraChat(); return; }   // where the scroll was
     }
 #endif
     Settings::deskActive(false);
@@ -7002,6 +7003,16 @@ static void enterLoraChat() {
     state = AppState::LORA_CHAT;
     transitionStart = millis();
     uiLoraChatInit(*canvas);
+}
+// Back to the chats from an alert: the tab and the scroll as they were, not
+// the top of the newest.
+static void resumeLoraChat() {
+#if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)
+    s_backToLora = AppState::CLEAR;
+#endif
+    state = AppState::LORA_CHAT;
+    transitionStart = millis();
+    uiLoraChatResume(*canvas);
 }
 static void enterLoraHome() {
 #if defined(TDECK_PLUS) || defined(WIO_TRACKER_L2_PRO)

@@ -10,6 +10,7 @@
 enum class LoraChatHit : uint8_t { NONE = 0, TAB_MESHTASTIC, TAB_MESHCORE, CHANNEL, TAB_DMS, COMPOSE, BACK };
 
 void        uiLoraChatInit(TFT_eSPI& t);
+void        uiLoraChatResume(TFT_eSPI& t);   // back from an alert, keeping the tab and the scroll
 void        uiLoraChatTick(TFT_eSPI& t, uint32_t now);
 void        uiLoraChatScroll(int delta);   // positive = older
 LoraChatHit uiLoraChatHit(TFT_eSPI& t, int x, int y);

@@ -192,6 +192,22 @@ std::vector<Lora::Msgs::Msg> msgsAt(uint32_t now) {
         snprintf(m.text, sizeof m.text, "%s", d.text);
         v.push_back(m);
     }
+    // SQUACHSIM_LORAMANY=n: n more numbered lines on each of MeshCore and Meshtastic, 15 s apart going back
+    // from 20 minutes ago, for scrolling past the screen's window of rows.
+    if (const char* many = getenv("SQUACHSIM_LORAMANY")) {
+        const int n = atoi(many);
+        for (int k = 0; k < 2 * n; k++) {
+            const int64_t t = (int64_t)now - 1200000 - (int64_t)(k / 2) * 15000 - (k & 1);
+            if (t < 1) break;
+            Lora::Msgs::Msg m{};
+            m.proto = (k & 1) ? Lora::Proto::MESHTASTIC : Lora::Proto::MESHCORE; m.chan = 0; m.port = (k & 1) ? 1 : 2;
+            m.senderId = (k & 1) ? 0x51ad0001u : 0;
+            m.ms = (uint32_t)t; m.rssi = -90; m.snr4 = 12;
+            snprintf(m.sender, sizeof m.sender, "%s", "OLD TIMER");
+            snprintf(m.text, sizeof m.text, "message number %d", k / 2 + 1);
+            v.push_back(m);
+        }
+    }
     for (auto m : s_sent) {
         if (m.ms > now) continue;
         // A DM typed in the emulator: dots, then its tick three seconds later.
