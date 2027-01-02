@@ -219,6 +219,13 @@ room_sense_c5_test_FLAGS := -DSENSE_CYD_APP=1 -DROOM_SENSE_C5
 # The angle step under every sinf() and cosf() on the boards (slim_link.cpp).
 TESTS += quick_angle_test
 
+# Real Theater JPEG lifetime with a deterministic slow worker/panel.
+TESTS += theater_lifetime_test
+theater_lifetime_test_FLAGS := -Ifakes -Wno-unused-variable -Wno-misleading-indentation -Wno-address
+TESTS += cap_touch_test
+TESTS += theater_sync_test
+theater_sync_test_FLAGS := -pthread -Ifakes -Wno-unused-variable -Wno-misleading-indentation -Wno-address
+
 .PHONY: all clean
 all: $(addprefix run-,$(TESTS))
 
@@ -295,3 +302,7 @@ mesh_visit_appearance_test_FLAGS := -DSQUACH_MESH=1
 
 # It compiles the push into itself. Down here, or it would be the default target.
 $(OUT)/push_panel_test $(OUT)/push_tiles_dma_test: $(SRC)/frame_push.cpp ../include/frame_push.h
+$(OUT)/theater_lifetime_test: $(SRC)/theater.cpp ../include/frame_push.h fakes/JPEGDEC.h fakes/reel_mutex.h
+$(OUT)/theater_sync_test: $(SRC)/theater.cpp ../include/frame_push.h fakes/JPEGDEC.h fakes/reel_mutex.h
+$(OUT)/cap_touch_test: $(SRC)/cap_touch.cpp ../include/cap_touch.h fakes/Wire.h
+$(OUT)/cap_touch_test: override CXXFLAGS := -Ifakes $(CXXFLAGS)

@@ -80,6 +80,7 @@ web flasher offers:
 | `freenove-s3-gps` | The same Freenove 2.8" with a GPS module on its UART port (TX into GPIO44); see [PINOUT](PINOUT.md). Display at 80 MHz |
 | `freenove-s3-gps-40mhz` | The GPS build with the screen at 40 MHz: the flasher's default for the GPS row, as for the plain 2.8" |
 | `freenove-s3-35` | Freenove ESP32-S3 3.5", FNK0104N (BETA) |
+| `freenove-s3-40` | Freenove ESP32-S3 4.0", FNK0104S, ST7796 SPI (community board, first release in `?lab=1`); see [FREENOVE-S3-40](FREENOVE-S3-40.md) |
 | `waveshare-s3-35` | Waveshare ESP32-S3-Touch-LCD-3.5 / 3.5-C, ST7796: [WAVESHARE-S3-35](WAVESHARE-S3-35.md). On the flasher's test list (?lab=1) |
 | `waveshare-s3-35b` | Waveshare ESP32-S3-Touch-LCD-3.5B / 3.5B-C, AXS15231B: a different board from the 3.5, same doc. On the flasher's test list (?lab=1) |
 | `crowpanel7` | Elecrow CrowPanel Advance 7.0 (BETA) — see below |
@@ -92,8 +93,7 @@ web flasher offers:
 | `cardputer-adv` | M5Stack Cardputer ADV — not the original Cardputer |
 | `twatch-s3` | LilyGo T-Watch S3 / S3 Plus |
 
-The rest are not on the flasher: `freenove-s3-40` is the Freenove
-ESP32-S3 4.0" (FNK0104S), run on one board so far; `meowkit` is the retail
+The rest are not on the flasher: `meowkit` is the retail
 MeowKit-S3 (see [MEOWKIT](MEOWKIT.md)); `waveshare-c5-28` is the
 Waveshare ESP32-C5-Touch-LCD-2.8, and `waveshare-c5-28-gps` adds a wired GPS
 module with WiGLE wardriving (see [WAVESHARE-C5-28](WAVESHARE-C5-28.md));
