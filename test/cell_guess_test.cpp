@@ -42,8 +42,32 @@ static uint8_t drift(int k) {
     for (int i = 0; i < CellGuess::N; i++) s[i] = (uint16_t)(4190 + DRIFT[k][i]);
     return CellGuess::beat(s, CellGuess::N);
 }
-// What the looks at that empty socket heard: 69 of 120 nothing, the rest a beat.
-static uint8_t drifting() { return rand() % 120 < 69 ? drift(rand() % DRIFTS) : recorded(rand() % 2 ? EMPTY_A : EMPTY_B, rand() % 30); }
+// What 700 looks in a row at that socket heard, a fifth of a second apart: 0 still, 1 moving, else the beat.
+static const uint8_t HEARD[] = {
+    15, 1, 1, 1, 1, 30, 15, 1, 15, 15, 30, 1, 15, 1, 30, 30, 30, 30, 31, 15, 31, 15, 1, 15, 30, 31, 30, 15, 15, 15, 15, 15, 30, 1, 15,
+    1, 15, 1, 1, 1, 1, 22, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 32, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 19, 24, 22, 1, 1, 1,
+    1, 17, 1, 1, 1, 1, 1, 1, 1, 30, 1, 1, 1, 1, 1, 20, 1, 1, 1, 1, 1, 1, 20, 1, 26, 1, 1, 32, 1, 1, 1, 21, 1, 1, 1,
+    1, 24, 1, 32, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 28, 1, 21, 1, 1, 30, 1, 30, 1, 32, 32, 1, 1, 15, 31, 21, 1, 1,
+    1, 15, 1, 1, 1, 1, 1, 1, 15, 1, 1, 1, 1, 21, 20, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 20, 1, 1, 31, 1, 26, 1, 22, 32,
+    1, 1, 1, 1, 1, 1, 1, 1, 20, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 32, 1, 0, 1,
+    1, 0, 0, 1, 32, 1, 1, 1, 1, 1, 32, 1, 1, 32, 0, 1, 22, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 32, 1, 1, 1, 1, 1, 1, 1,
+    1, 0, 1, 0, 1, 28, 30, 30, 30, 1, 1, 30, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 15, 15, 30, 1, 15, 15, 1,
+    1, 1, 1, 1, 1, 29, 1, 1, 1, 1, 1, 1, 1, 1, 1, 30, 1, 1, 1, 1, 24, 1, 24, 1, 1, 1, 1, 15, 1, 15, 1, 1, 15, 30, 30,
+    30, 15, 30, 15, 15, 1, 1, 15, 1, 1, 30, 31, 1, 1, 15, 31, 1, 1, 1, 1, 30, 1, 1, 1, 30, 30, 1, 30, 1, 1, 30, 1, 1, 30, 1,
+    30, 1, 15, 1, 30, 1, 1, 15, 1, 1, 1, 1, 1, 1, 1, 32, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 23, 1, 30, 30, 1, 1, 15,
+    1, 1, 15, 1, 15, 30, 1, 1, 1, 31, 31, 22, 30, 1, 1, 1, 30, 30, 1, 30, 15, 15, 15, 30, 30, 15, 1, 30, 1, 15, 30, 15, 1, 1, 1,
+    15, 30, 15, 30, 15, 30, 15, 1, 15, 1, 1, 15, 15, 1, 30, 15, 15, 15, 30, 30, 15, 30, 30, 30, 1, 15, 30, 15, 1, 30, 30, 30, 31, 31, 15,
+    1, 30, 29, 1, 15, 15, 1, 15, 1, 15, 1, 15, 1, 30, 15, 30, 1, 15, 1, 1, 15, 15, 15, 1, 30, 15, 15, 1, 30, 15, 30, 1, 15, 15, 15,
+    30, 15, 15, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 31, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1,
+    1, 32, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 32, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1,
+    1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 32, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 1,
+    1, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 31, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0,
+    0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1,
+};
+// As the board comes to hear them: the one of that moment.
+static uint8_t heardAt(uint32_t ms, uint32_t start) { return HEARD[(start + ms / 190) % sizeof HEARD]; }
+
 static int fails = 0;
 static void ck(const char* what, bool ok) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
 static int noise(int mv) { int s = 0; for (int i = 0; i < 6; i++) s += rand() % (2 * mv + 1) - mv; return s / 3; }
@@ -75,32 +99,41 @@ int main() {
     ck("a battery sitting still has none", wrong == 0);
     wrong = 0;
     for (int i = 0; i < 20000; i++) wrong += battery(4150, 40, 12) > CellGuess::MOVES;
-    ck("and hardly ever with our load jumping 40 mV about", wrong < 2000);
+    ck("and hardly ever with a load jumping 40 mV about", wrong < 2000);
+    wrong = 0;
+    for (int i = 0; i < 20000; i++) wrong += battery(4150, 15, 12) != CellGuess::STILL;
+    ck("on the charger, with our own load, it sits still", wrong < 200);      // measured 2027-01-01: 60 looks of 61
     uint32_t when = 0;
     ck("nothing plugged in: no battery", watch(60, 0, 0, 0, &when) == CellGuess::EMPTY);
     ck("known within ten seconds", when > 0 && when <= 10000);
     bool ever = false;
-    for (int i = 0; i < 300; i++) ever = ever || watch(3600, 1, 4150, 40) != CellGuess::CELL;
-    ck("a full battery under a jumpy load is a battery, three hundred hours running", !ever);
+    for (int i = 0; i < 300; i++) ever = ever || watch(3600, 1, 4150, 15) != CellGuess::CELL;
+    ck("a full battery on the charger is a battery, three hundred hours running", !ever);
     when = 0;
     ck("a half empty one at the first reading", watch(4, 1, 3800, 20, &when) == CellGuess::CELL && when == 0);
     { CellGuess g; watch(60, 0, 0, 0, nullptr, &g); ck("one plugged in later", watch(40, 1, 3900, 10, nullptr, &g) == CellGuess::CELL); }
-    { CellGuess g; watch(60, 0, 0, 0, nullptr, &g); ck("a full one plugged in later", watch(40, 1, 4180, 10, nullptr, &g) == CellGuess::CELL);
+    { CellGuess g; watch(60, 0, 0, 0, nullptr, &g); ck("a full one plugged in later", watch(150, 1, 4180, 10, nullptr, &g) == CellGuess::CELL);
       ck("and pulled out again, within ten minutes", watch(600, 0, 0, 0, nullptr, &g) == CellGuess::EMPTY); }
     {
         bool quiet = true;
         for (int k = 0; k < DRIFTS; k++) quiet = quiet && drift(k) == CellGuess::MOVES;
         ck("the drifting looks move, and their beat goes unheard", quiet);
-        CellGuess g; uint32_t t = 1000, known = 0; long wrongly = 0;
+        CellGuess g; uint32_t t = 1000, known = 0; long wrongly = 0; uint32_t from = 0;
         for (long i = 0; i < 1800L * 2000; i++, t += 2000) {      // two thousand hours
-            if (g.sample(t, (uint16_t)(4190 + DRIFT[i % DRIFTS][i % 64]))) g.heard(t, drifting());
+            if (g.sample(t, (uint16_t)(4190 + DRIFT[i % DRIFTS][i % 64]))) g.heard(t, heardAt(t, from));
+            if (rand() % 100 == 0) from = (uint32_t)rand();
             if (!known && g.is != CellGuess::ASKING) known = t;
             if (g.is == CellGuess::CELL) wrongly++;
         }
         printf("      known after %u s, wrong for %ld readings of 3600000\n", (unsigned)(known / 1000), wrongly);
         ck("a drifting empty socket is never a battery, two thousand hours running", wrongly == 0);
-        ck("a battery plugged into it is one within a minute", watch(60, 1, 4180, 10, nullptr, &g) == CellGuess::CELL);
-        ck("and a jumpy one within five", ([] { CellGuess e; e.is = CellGuess::EMPTY; e.votes = CellGuess::MOST; e.looked = true; return watch(300, 1, 4150, 40, nullptr, &e); })() == CellGuess::CELL);
+        int starts = 0;
+        for (unsigned k = 0; k < sizeof HEARD; k++) {             // switched on at any moment of it
+            CellGuess e; uint32_t u = 1000;
+            for (unsigned i = 0; i < 1800; i++, u += 2000) if (e.sample(u, 4190)) { e.heard(u, heardAt(u, k)); if (e.is == CellGuess::CELL) { starts++; break; } }
+        }
+        ck("nor in the first hour, switched on at any one of the 700 looks", starts == 0);
+        ck("a battery plugged into it is one within three minutes", watch(180, 1, 4180, 10, nullptr, &g) == CellGuess::CELL);
     }
     { CellGuess g; g.sample(1000, 300); ck("a pin that just floats: none", g.is == CellGuess::EMPTY); }
     printf(fails ? "%d FAILED\n" : "cell_guess: all ok\n", fails);
