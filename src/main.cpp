@@ -7294,17 +7294,30 @@ static void cellLookTask(void*) {
     s_cellLook = 2;
     vTaskDelete(nullptr);
 }
+// What was proven before the last restart.
+static void cellRecall() {
+    static bool did = false;
+    if (did) return;
+    did = true;
+    Preferences p;
+    if (p.begin("sqwboard", true)) { if (p.getBool("cell", false)) s_cell.is = CellGuess::CELL; p.end(); }
+}
 static bool boardHasCell(uint32_t now, uint16_t mv) {
+    cellRecall();
+    const CellGuess::Is was = s_cell.is;
     if (s_cellLook == 2) {
-        const CellGuess::Is was = s_cell.is;
         const uint8_t beat = CellGuess::beat(s_cellV, CellGuess::N);
         s_cell.heard(now, beat);
         s_cellLook = 0;
-        if (s_cell.is != was) Serial.printf("[batt] %s\n", s_cell.is == CellGuess::CELL ? "a battery is plugged in" : "no battery: only the charger is on that pin");
     }
     if (!s_cellLook && s_cell.sample(now, mv)) {
         s_cellLook = 1;
-        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) { s_cellLook = 0; s_cell.heard(now, CellGuess::STILL); }
+        if (xTaskCreatePinnedToCore(cellLookTask, "cell", 2560, nullptr, 2, nullptr, 0) != pdPASS) { s_cellLook = 0; s_cell.heard(now, CellGuess::MOVES); }
+    }
+    if (s_cell.is != was) {
+        const bool cell = s_cell.is == CellGuess::CELL;
+        Serial.printf("[batt] %s\n", cell ? "a battery: no charger holds the pin that low" : "no battery: only the charger is on that pin");
+        if (cell || was == CellGuess::CELL) { Preferences p; if (p.begin("sqwboard", false)) { if (cell) p.putBool("cell", true); else p.remove("cell"); p.end(); } }
     }
     return s_cell.is == CellGuess::CELL;
 }
@@ -7322,9 +7335,14 @@ void boardBatteryLine(char* out, size_t n) {
         at = now;
         const uint16_t mv = boardBatteryMv();
 #if CELL_LOOK
-        const bool none = mv < 2500 || s_cell.is == CellGuess::EMPTY;
+        cellRecall();
+        const bool none = mv < 2500 || s_cell.is != CellGuess::CELL;
 #else
         const bool none = mv < 2500;
+#endif
+#if CELL_LOOK
+        if (none && mv >= 2500 && s_cell.is == CellGuess::ASKING) snprintf(line, sizeof line, "NONE SEEN YET");
+        else
 #endif
         if (none) snprintf(line, sizeof line, "NONE");
         else snprintf(line, sizeof line, "%u%% %u.%02uV", (unsigned)boardBatteryPct(mv),

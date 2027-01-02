@@ -77,14 +77,13 @@ static uint8_t battery(int mv, int load, int often) {
     for (uint8_t i = 0; i < CellGuess::N; i++) { if (rand() % 100 < often) l = rand() % 2 ? load : 0; s[i] = (uint16_t)(mv - l + noise(5)); }
     return CellGuess::beat(s, CellGuess::N);
 }
-static CellGuess::Is watch(int secs, int kind, int mv, int load, uint32_t* when = nullptr, CellGuess* keep = nullptr) {
-    CellGuess own; CellGuess& g = keep ? *keep : own;
-    static uint32_t t = 1000;
-    const uint32_t t0 = t;
-    const CellGuess::Is was = g.is;
-    for (int i = 0; i < secs / 2; i++, t += 2000) {
-        const uint16_t now = kind ? (uint16_t)(mv - (rand() % 2 ? load : 0) + noise(3)) : EMPTY_A[rand() % 125];
-        if (g.sample(t, now)) g.heard(t, kind ? battery(mv, load, 12) : recorded(rand() % 2 ? EMPTY_A : EMPTY_B, rand() % 30));
+// `secs` of plain readings two seconds apart. heard: 0 the recording that hunts,
+// 1 the 700 looks that drift, 2 dead still, 3 a battery with a load of `load` mV.
+static CellGuess::Is run(CellGuess& g, uint32_t& t, long secs, int kind, int mv, int load = 0, uint32_t* when = nullptr) {
+    const uint32_t t0 = t, from = (uint32_t)rand(); const CellGuess::Is was = g.is;
+    for (long i = 0; i < secs / 2; i++, t += 2000) {
+        const int now = kind == 3 ? mv - (rand() % 2 ? load : 0) + noise(3) : mv + noise(50);
+        if (g.sample(t, (uint16_t)now)) g.heard(t, kind == 0 ? recorded(rand() % 2 ? EMPTY_A : EMPTY_B, rand() % 30) : kind == 1 ? heardAt(t, from) : kind == 2 ? CellGuess::STILL : battery(mv, load, 12));
         if (when && g.is != was) { *when = t - t0; when = nullptr; }
     }
     return g.is;
@@ -97,45 +96,34 @@ int main() {
     int wrong = 0;
     for (int i = 0; i < 20000; i++) wrong += battery(4150, 0, 0) != CellGuess::STILL;
     ck("a battery sitting still has none", wrong == 0);
-    wrong = 0;
-    for (int i = 0; i < 20000; i++) wrong += battery(4150, 40, 12) > CellGuess::MOVES;
-    ck("and hardly ever with a load jumping 40 mV about", wrong < 2000);
-    wrong = 0;
-    for (int i = 0; i < 20000; i++) wrong += battery(4150, 15, 12) != CellGuess::STILL;
-    ck("on the charger, with our own load, it sits still", wrong < 200);      // measured 2027-01-01: 60 looks of 61
-    uint32_t when = 0;
-    ck("nothing plugged in: no battery", watch(60, 0, 0, 0, &when) == CellGuess::EMPTY);
-    ck("known within ten seconds", when > 0 && when <= 10000);
-    bool ever = false;
-    for (int i = 0; i < 300; i++) ever = ever || watch(3600, 1, 4150, 15) != CellGuess::CELL;
-    ck("a full battery on the charger is a battery, three hundred hours running", !ever);
-    when = 0;
-    ck("a half empty one at the first reading", watch(4, 1, 3800, 20, &when) == CellGuess::CELL && when == 0);
-    { CellGuess g; watch(60, 0, 0, 0, nullptr, &g); ck("one plugged in later", watch(40, 1, 3900, 10, nullptr, &g) == CellGuess::CELL); }
-    { CellGuess g; watch(60, 0, 0, 0, nullptr, &g); ck("a full one plugged in later", watch(150, 1, 4180, 10, nullptr, &g) == CellGuess::CELL);
-      ck("and pulled out again, within ten minutes", watch(600, 0, 0, 0, nullptr, &g) == CellGuess::EMPTY); }
-    {
-        bool quiet = true;
-        for (int k = 0; k < DRIFTS; k++) quiet = quiet && drift(k) == CellGuess::MOVES;
-        ck("the drifting looks move, and their beat goes unheard", quiet);
-        CellGuess g; uint32_t t = 1000, known = 0; long wrongly = 0; uint32_t from = 0;
-        for (long i = 0; i < 1800L * 2000; i++, t += 2000) {      // two thousand hours
-            if (g.sample(t, (uint16_t)(4190 + DRIFT[i % DRIFTS][i % 64]))) g.heard(t, heardAt(t, from));
-            if (rand() % 100 == 0) from = (uint32_t)rand();
-            if (!known && g.is != CellGuess::ASKING) known = t;
-            if (g.is == CellGuess::CELL) wrongly++;
-        }
-        printf("      known after %u s, wrong for %ld readings of 3600000\n", (unsigned)(known / 1000), wrongly);
-        ck("a drifting empty socket is never a battery, two thousand hours running", wrongly == 0);
-        int starts = 0;
-        for (unsigned k = 0; k < sizeof HEARD; k++) {             // switched on at any moment of it
-            CellGuess e; uint32_t u = 1000;
-            for (unsigned i = 0; i < 1800; i++, u += 2000) if (e.sample(u, 4190)) { e.heard(u, heardAt(u, k)); if (e.is == CellGuess::CELL) { starts++; break; } }
-        }
-        ck("nor in the first hour, switched on at any one of the 700 looks", starts == 0);
-        ck("a battery plugged into it is one within three minutes", watch(180, 1, 4180, 10, nullptr, &g) == CellGuess::CELL);
+    bool quiet = true;
+    for (int k = 0; k < DRIFTS; k++) quiet = quiet && drift(k) == CellGuess::MOVES;
+    ck("the drifting looks move, and their beat goes unheard", quiet);
+
+    // Nothing plugged in: never a battery, whatever it is doing.
+    for (int kind = 0; kind < 3; kind++) {
+        static const char* const SAY[] = { "an empty socket that hunts is never a battery", "nor one that drifts", "nor one that holds dead still" };
+        int lit = 0;
+        for (int k = 0; k < 200; k++) { CellGuess g; uint32_t t = 1000 + rand() % 9000; for (int h = 0; h < 10; h++) { run(g, t, 3600, kind, 4170); lit += g.is == CellGuess::CELL; } }
+        ck(SAY[kind], lit == 0);                       // two thousand hours of each
     }
+    { CellGuess g; uint32_t t = 1000, when = 0; run(g, t, 60, 0, 4170, 0, &when); ck("the hunting one is known for what it is within ten seconds", g.is == CellGuess::EMPTY && when <= 10000); }
+    { CellGuess g; uint32_t t = 1000; for (int i = 0; i < 400; i++, t += 2000) g.sample(t, i % 15 ? 3800 : 4170); ck("a voltage that only dips now and then proves nothing", g.is != CellGuess::CELL); }
     { CellGuess g; g.sample(1000, 300); ck("a pin that just floats: none", g.is == CellGuess::EMPTY); }
+
+    // A battery.
+    { CellGuess g; uint32_t t = 1000, when = 0; run(g, t, 60, 3, 3750, 40, &when); ck("a battery in use is one within half a minute", g.is == CellGuess::CELL && when <= 30000); }
+    { CellGuess g; uint32_t t = 1000; run(g, t, 60, 0, 4170); run(g, t, 60, 3, 3800, 20); ck("also one plugged in where there was none", g.is == CellGuess::CELL); }
+    {
+        CellGuess g; uint32_t t = 1000; bool kept = true;
+        run(g, t, 60, 3, 3800, 20);
+        for (int h = 0; h < 300; h++) kept = kept && run(g, t, 3600, 3, 4180, 15) == CellGuess::CELL;
+        ck("and still one on the charger, three hundred hours on", kept);
+        for (int h = 0; h < 300; h++) kept = kept && run(g, t, 3600, 3, 4000, 45) == CellGuess::CELL;
+        ck("and off it with our load pulling it about", kept);
+        ck("pulled out, it is gone within five minutes of hunting", run(g, t, 300, 0, 4170) == CellGuess::EMPTY);
+    }
+    { CellGuess g; g.is = CellGuess::CELL; uint32_t t = 1000; ck("remembered from before a restart, full and on the charger", run(g, t, 3600, 3, 4180, 15) == CellGuess::CELL); }
     printf(fails ? "%d FAILED\n" : "cell_guess: all ok\n", fails);
     return fails ? 1 : 0;
 }

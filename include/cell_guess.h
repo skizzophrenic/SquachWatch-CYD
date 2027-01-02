@@ -1,36 +1,33 @@
-// SquachWatch-CYD -- is there a battery in the socket at all?
+// Is a battery plugged in? On boards with no pin from the charger to say so
+// (the Freenove S3s, the 4.0" CYD) the charger itself drives the empty socket,
+// to 4.1 or 4.2 V, which reads as a full battery.
 //
-// On the Freenove boards the charger feeds its own empty socket: with nothing
-// plugged in the pin reads 4.16 V, which is a nearly full battery to anybody
-// who only looks once. But a charger with nothing to charge fills a small
-// capacitor, stops, lets it fall and starts again, 35 times a second, and a
-// battery sits still. Measured on the 2.8" S3, 2026-12-29: a saw of 45 mV.
+// It often hunts there, charging the socket's own capacitor, letting go and
+// starting again, some thirty times a second: 64 readings two milliseconds
+// apart have a BEAT in them that no battery has. Hearing it a few times over
+// means nothing is plugged in. NOT hearing it means nothing at all: with no
+// battery the 2.8" S3 held steady for half an hour (2027-01-01), exactly as a
+// full battery does, and twice a rule that took stillness for a battery put a
+// lamp on the home screen of a board without one.
 //
-// So: 64 readings, two milliseconds apart, and is there a BEAT in them? Not
-// "do they move", which a radio can do to a tired battery. Plain code, no
-// Arduino: test/cell_guess_test.cpp holds it.
-//
-// One look is not an answer. On the same S3 with no battery, 2027-01-01, 820
-// looks: a slow drift hid the beat in two of three, and one in eight sat still
-// (the charger had let go for a moment). Either used to put the lamp on for
-// five minutes. So they are counted, two seconds apart: a still one is +1, the
-// same beat again -4, one that only moves says nothing. That socket never got
-// past 6. A battery is +40, and it takes a minute and a half to be sure of one
-// the charger has filled; any voltage no charger holds says so at once.
+// So a battery has to prove itself, with a voltage no charger ever holds: under
+// 3.9 V for half a minute, which is what running off it comes to. main.cpp
+// remembers that, so once is enough, until the beat is heard again. Plain
+// code, no Arduino: test/cell_guess_test.cpp holds it.
 #pragma once
 #include <stdint.h>
 
 struct CellGuess {
     enum Is : uint8_t { ASKING, CELL, EMPTY };
     static constexpr uint8_t  N = 64;
-    static constexpr uint16_t LOW_MV = 3980, HIGH_MV = 4340;   // where a charger holds an empty socket, give or take
+    static constexpr uint16_t FLOATS_MV = 2500, PROOF_MV = 3900, CHARGER_MV = 4050;   // under this nothing drives the pin; under that only a battery does; a charger holds it over the last
+    static constexpr uint8_t  PROOF = 15;                     // readings in a row, two seconds apart
     static constexpr uint8_t  STILL = 0, MOVES = 1;           // what beat() says when there is none
-    static constexpr int8_t   FULL = 40, NONE = -12, MOST = 60, LEAST = -24;   // the count: a battery from here, nothing plugged in from there, and how far it goes
+    static constexpr int8_t   NONE = -12, GONE = -24;         // the count that says nothing is plugged in, and that a proven one is gone
     Is       is = ASKING;
-    int8_t   count = 0;
-    uint8_t  seen = MOVES, last = 0, out = 0;
+    int8_t   count = 0;                                       // the same beat again -4, a still look +1, never over 0
+    uint8_t  last = 0, low = 0, looks = 0;
     uint32_t at = 0;
-    bool     looked = false;
 
     // How many readings one beat takes, or STILL or MOVES: how alike the
     // readings are to themselves a little later. Unlike at half a beat, alike
@@ -64,33 +61,28 @@ struct CellGuess {
         return near(a, b) || near(a, 2 * b) || near(2 * a, b);
     }
 
-    void plugged() { is = CELL;  count = MOST;  out = 0; }
-    void nothing() { is = EMPTY; count = LEAST; out = 0; }
-
     // Every plain reading (two seconds apart). True: take a look and give
     // what beat() says of it to heard().
     bool sample(uint32_t ms, uint16_t mv) {
-        if (mv < 2500) { nothing(); return false; }                     // the pin just floats
-        if (mv < LOW_MV || mv > HIGH_MV) {                               // no charger holds it there
-            if (is != EMPTY || ++out >= 3) plugged();
+        if (mv < FLOATS_MV) { is = EMPTY; count = 0; low = 0; return false; }
+        if (mv < PROOF_MV) {
+            if (low < PROOF) low++;
+            if (low == PROOF) { is = CELL; count = 0; }
             return false;
         }
-        out = 0;
-        // Again at once while there is any doubt.
-        const bool sure = is == CELL ? count == MOST && seen == STILL : is == EMPTY && count <= NONE && seen != STILL;
-        const uint32_t wait = !sure ? 0 : is == CELL ? 300000UL : 20000UL;
-        return !looked || ms - at >= wait;
+        low = 0;
+        if (is == EMPTY || mv < CHARGER_MV) return false;     // only proof changes the first, and a load makes a battery's own voltage jump about in the second
+        return !looks || ms - at >= (count < 0 || looks < 15 ? 0UL : 20000UL);
     }
     void heard(uint32_t ms, uint8_t b) {
-        at = ms; looked = true; seen = b;
+        at = ms; if (looks < 15) looks++;
         int c = count;
         if (b == STILL) c++;
         else if (b > MOVES) {
             if (last && alike(b, last)) c -= 4;
             last = b;
         }
-        count = (int8_t)(c > MOST ? MOST : c < LEAST ? LEAST : c);
-        if (count >= FULL) is = CELL;
-        else if (count <= NONE) is = EMPTY;
+        count = (int8_t)(c > 0 ? 0 : c);
+        if (count <= (is == CELL ? GONE : NONE)) { is = EMPTY; count = 0; looks = 0; }
     }
 };
