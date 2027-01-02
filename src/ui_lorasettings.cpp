@@ -16,6 +16,7 @@
 #include "lora_profiles.h"
 #include "lora_myname.h"
 #include "lora_channels.h"
+#include "lora_meshcore.h"
 #include "settings.h"
 #include "theme.h"
 #include "mesh_ui.h"
@@ -43,6 +44,7 @@ enum Id : uint8_t {
     LOOK, DETECT, ONSCREEN,
     LK_ALL, LK_CALL, LK_OGN, LK_FEED,
     CH_USE, CH_REMOVE, CH_OPEN,
+    PATHHASH,                                                      // MeshCore path hash size (#255)
 };
 uint8_t  s_pick = NONE;                       // V_PICK: whose answers are up
 
@@ -189,6 +191,13 @@ void build() {
         SAY(s.value, "%s", sn);
         SAY(s.hint, "SHOWN ON MESHTASTIC");
         onOff(add(ANNOUNCE, "SAY YOUR NAME"), Settings::loraAnnounce(), "MESHTASTIC SEES IT", "MESHTASTIC SEES NUMBERS");
+        {   // How many bytes of its key each MeshCore repeater adds to a
+            // flood this board starts (#255). A tap steps 1, 2, 3.
+            Card& ph = add(PATHHASH, "PATH HASH");
+            SAY(ph.value, "%u BYTE%s", (unsigned)Settings::loraPathHash(), Settings::loraPathHash() == 1 ? "" : "S");
+            if (Settings::loraPathHash() == 1) SAY(ph.hint, "MESHCORE: THE USUAL");
+            else { SAY(ph.hint, "NEEDS NEWER REPEATERS"); ph.col = Theme::AMBER; }
+        }
         break;
     }
     case V_CHATS: {
@@ -621,6 +630,7 @@ void tapCard(const Card& c) {
             if (Settings::loraAnnounce()) Lora::identityChanged();
             break;
         case MSGSOUND: Settings::toggleLoraMsgSound(); break;
+        case PATHHASH: Settings::cycleLoraPathHash(); MeshCore::setFloodHashSize(Settings::loraPathHash()); break;
         case SAVECHATS:
             Settings::toggleLoraSaveChats();
             Lora::saveChatsChanged();

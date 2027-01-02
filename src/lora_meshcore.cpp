@@ -10,6 +10,19 @@
 
 namespace MeshCore {
 
+// ---- the path hash size our floods ask for ---------------------------------------
+// MeshCore's companion "path hash mode" (CMD_SET_PATH_HASH_MODE): a flood we
+// start says in its path-length byte how many bytes of its key each repeater
+// adds as it passes it on (Mesh::sendFlood(..., path_hash_size)). 1 is the
+// old way and what every repeater understands; 2 or 3 tell repeaters apart
+// in a big mesh, and need repeaters new enough to read the size from the
+// byte. Upstream issue #255 asked where to set it.
+static uint8_t s_floodHash = 1;
+void setFloodHashSize(uint8_t n) { s_floodHash = (n >= 1 && n <= 3) ? n : 1; }
+uint8_t floodHashSize() { return s_floodHash; }
+static uint8_t floodPathByte() { return (uint8_t)((s_floodHash - 1) << 6); }   // no hops yet
+
+
 using namespace LoraCrypto;
 
 const char* typeName(uint8_t t) {
@@ -286,7 +299,7 @@ uint16_t sealGroupText(const Channel& c, uint32_t stamp, const char* name, const
     const uint16_t plen = (uint16_t)(5 + tl);
     const uint16_t clen = (uint16_t)((plen + 15) & ~15);
     f[0] = 0x15;          // flood, GRP_TXT
-    f[1] = 0x00;          // no path yet
+    f[1] = floodPathByte();   // no path yet
     f[2] = c.hash;
     Aes128 aes; aes.setKey(c.key);
     for (uint16_t off = 0; off < clen; off = (uint16_t)(off + 16)) aes.encryptBlock(plain + off, f + 5 + off);
@@ -345,7 +358,7 @@ uint16_t buildDirectText(const uint8_t secret[32], const uint8_t destPub[32], co
     memcpy(plain + 5, text, n);
     if (ack) ackFor(plain, 5 + n, ourPub, ack);
     f[0] = (uint8_t)((TYPE_TXT_MSG << 2) | ROUTE_FLOOD);
-    f[1] = 0x00;                                 // no path yet
+    f[1] = floodPathByte();                      // no path yet
     f[2] = destPub[0];
     f[3] = ourPub[0];
     const uint16_t s = sealSecret(secret, plain, (uint16_t)(5 + n), f + 4);
@@ -365,7 +378,7 @@ uint16_t buildPathReturn(const uint8_t secret[32], uint8_t destHash, uint8_t our
     plain[n++] = TYPE_ACK;
     memcpy(plain + n, ack, 6); n = (uint16_t)(n + 6);
     f[0] = (uint8_t)((TYPE_PATH << 2) | ROUTE_FLOOD);
-    f[1] = 0x00;
+    f[1] = floodPathByte();
     f[2] = destHash;
     f[3] = ourHash;
     const uint16_t s = sealSecret(secret, plain, n, f + 4);
@@ -375,7 +388,7 @@ uint16_t buildPathReturn(const uint8_t secret[32], uint8_t destHash, uint8_t our
 uint16_t buildAck(const uint8_t ack[6], uint8_t* f) {
     if (!f || !ack) return 0;
     f[0] = (uint8_t)((TYPE_ACK << 2) | ROUTE_FLOOD);
-    f[1] = 0x00;
+    f[1] = floodPathByte();
     memcpy(f + 2, ack, 6);
     return 8;
 }
@@ -397,7 +410,7 @@ uint16_t buildAdvert(const uint8_t pub[32], const uint8_t prv[64], uint32_t stam
     memcpy(msg, pub, 32); wr32le(msg + 32, stamp); memcpy(msg + 36, app, appLen);
     ed25519Sign(sig, msg, 36 + appLen, pub, prv);
     f[0] = (uint8_t)((TYPE_ADVERT << 2) | ROUTE_FLOOD);
-    f[1] = 0x00;
+    f[1] = floodPathByte();
     return (uint16_t)(2 + 32 + 4 + 64 + appLen);
 }
 
