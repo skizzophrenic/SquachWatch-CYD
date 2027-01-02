@@ -7341,7 +7341,7 @@ void boardBatteryLine(char* out, size_t n) {
         const bool none = mv < 2500;
 #endif
 #if CELL_LOOK
-        if (none && mv >= 2500 && s_cell.is == CellGuess::ASKING) snprintf(line, sizeof line, "NONE SEEN YET");
+        if (none && mv >= 2500 && s_cell.is == CellGuess::ASKING) snprintf(line, sizeof line, "NONE SEEN");
         else
 #endif
         if (none) snprintf(line, sizeof line, "NONE");
