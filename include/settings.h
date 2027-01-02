@@ -509,8 +509,9 @@ namespace Settings {
     uint8_t     loraTxDbm();
     void        cycleLoraTx();         // OFF -> 10 dBm -> 20 dBm -> 22 dBm -> OFF
     const char* loraTxName();
-    // Saved band plan at boot: 0 AUTO (time zone), 1 EU, 2 US, 3 AU, 4 TW.
+    // Saved band plan at boot: 0 AUTO (time zone), 1 EU, 2 US, 3 AU, 4 TW, 5 JP.
     constexpr uint8_t LORA_REGION_TW = 4;
+    constexpr uint8_t LORA_REGION_JP = 5;
     uint8_t     loraRegion();
     void        setLoraRegion(uint8_t r);
     uint8_t     loraFocus();

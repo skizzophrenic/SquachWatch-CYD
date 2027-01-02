@@ -550,7 +550,7 @@ uint8_t loraMode()  { return s_loraMode; }
 void cycleLoraMode() { s_loraMode = (uint8_t)((s_loraMode + 1) % 3); s_prefs.putUChar("loraMode", s_loraMode); }
 static bool taiwanRadioPlan() {
 #if SQUACH_LORA
-    return Lora::region() == Lora::REGION_TW;
+    return Lora::region() == Lora::REGION_TW || Lora::region() == Lora::REGION_JP;   // Meshtastic-only plans
 #else
     return false;
 #endif
@@ -598,7 +598,7 @@ const char* loraTxName() {
     }
 }
 uint8_t loraRegion() { return s_loraRegion; }
-void setLoraRegion(uint8_t r) { s_loraRegion = r > LORA_REGION_TW ? 0 : r; s_prefs.putUChar("loraRgn", s_loraRegion); }
+void setLoraRegion(uint8_t r) { s_loraRegion = r > LORA_REGION_JP ? 0 : r; s_prefs.putUChar("loraRgn", s_loraRegion); }
 uint8_t loraFocus() { return s_loraFocus; }
 void setLoraFocus(uint8_t ix) { s_loraFocus = ix; s_prefs.putUChar("loraFocus", ix); }
 // Keys: 8, 9, 9 and 9 characters, inside NVS's limit of 15, and none of them is
@@ -924,7 +924,7 @@ void load() {
     if (s_loraListen > 4) s_loraListen = 3;
     s_loraTx = s_prefs.getUChar("loraTx", 0);
     if (s_loraTx != 10 && s_loraTx != 20 && s_loraTx != 22) s_loraTx = 0;   // 22 came with #138 and was lost at every restart
-    if (s_loraRegion > LORA_REGION_TW) s_loraRegion = 0;
+    if (s_loraRegion > LORA_REGION_JP) s_loraRegion = 0;
     // False, every time, unless somebody has said otherwise on this board.
     s_loraLookups  = s_prefs.getBool("loraLkup", false);
     s_loraLkCall   = s_prefs.getBool("loraLkCal", false);
