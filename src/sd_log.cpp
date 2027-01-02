@@ -58,7 +58,14 @@ DRESULT ff_sd_write(uint8_t pdrv, const uint8_t* buffer, DWORD sector, UINT coun
 DRESULT ff_sd_ioctl(uint8_t pdrv, uint8_t cmd, void* buff);
 static void cardWires(bool on) {
     if (!s_ownBus) return;
-    if (on) { pinMatrixOutAttach(18, VSPICLK_OUT_IDX, false, false); pinMatrixOutAttach(23, VSPID_OUT_IDX, false, false); return; }
+    if (on) {
+        // The answer wire too: the intro's fast push gives it to the screen's
+        // pin (sdBusRestore() in sd_log.h), and with HUMAN SENSING opened during
+        // the intro the card did not come back after the visit.
+        pinMatrixInAttach(19, VSPIQ_IN_IDX, false);
+        pinMatrixOutAttach(18, VSPICLK_OUT_IDX, false, false); pinMatrixOutAttach(23, VSPID_OUT_IDX, false, false);
+        return;
+    }
     // Eight clocks with the card no longer chosen: only then does it let go of
     // its answer wire. The library leaves them out, and it was the screen's own
     // traffic that happened to give them.
